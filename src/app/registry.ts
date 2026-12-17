@@ -1,0 +1,108 @@
+/**
+ * Source registry. Register a new source by importing it and adding it to DATA_SOURCES (see docs/adding-a-source.md).
+ * The built-in meta source `dutch-data` carries `dutch_data_sources`, so the server is testable end to end and an
+ * agent can see what is enabled.
+ */
+import { Effect, Schema } from "effect";
+import type { SourceEnvName } from "../config.ts";
+import { CacheStore } from "../core/cache/store.ts";
+import { AppConfig, type Config } from "../core/config.ts";
+import { ConfigError } from "../core/errors.ts";
+import { defineTool, type Source, type ToolDef } from "../core/tool.ts";
+import { runtimeName, runtimeVersion } from "../runtime/index.ts";
+import { VERSION } from "../version.ts";
+
+/** Data sources, in the order tools are listed. Ported sources are appended here (Tasks 18-23). */
+const DATA_SOURCES: readonly Source[] = [];
+
+const META_ID = "dutch-data";
+
+/** False when SOURCES names other sources. The meta source is always selected. */
+function selected(config: Config, s: Source): boolean {
+  const ids = config.sources;
+  return ids === undefined || s.id === META_ID || ids.includes(s.id);
+}
+
+function missingEnv(config: Config, s: Source): SourceEnvName[] {
+  return (s.requiresEnv ?? []).filter((name) => !config.sourceEnv[name]);
+}
+
+function sourceInfo(config: Config, s: Source) {
+  const missing = missingEnv(config, s);
+  const on = selected(config, s);
+  return {
+    id: s.id,
+    name: s.name,
+    homepage: s.homepage,
+    description: s.description,
+    enabled: on && missing.length === 0,
+    ...(on ? {} : { disabledBy: "SOURCES" }),
+    ...(missing.length ? { missingEnv: missing } : {}),
+    ...(s.optionalEnv?.length ? { optionalEnv: s.optionalEnv.map((name) => ({ name, set: Boolean(config.sourceEnv[name]) })) } : {}),
+    tools: s.tools.filter((t) => config.rawTools || !t.raw).map((t) => t.name),
+  };
+}
+
+/** The meta source, listing `data`. Exported so tests can list fake sources. */
+export function makeMetaSource(data: readonly Source[]): Source {
+  const sourcesTool = defineTool({
+    name: "dutch_data_sources",
+    title: "List Dutch data sources",
+    description:
+      "Which Dutch data sources this server has, whether each is enabled, its tools, and cache stats. Call first when " +
+      "unsure which source answers a question.",
+    parameters: Schema.Struct({}),
+    readOnly: true,
+    handler: () =>
+      Effect.gen(function* () {
+        const config = yield* AppConfig;
+        const store = yield* CacheStore;
+        const cache = yield* store.stats();
+        return {
+          server: { name: "dutch-data", version: VERSION, runtime: `${runtimeName()} ${runtimeVersion()}` },
+          sources: data.map((s) => sourceInfo(config, s)),
+          cache: cache.map((c) => ({ source: c.source, entries: c.entries, expired: c.expired, mb: Math.round((c.bytes / 1048576) * 100) / 100 })),
+        };
+      }),
+  });
+  return {
+    id: META_ID,
+    name: "dutch-data",
+    homepage: "https://github.com/j3lte/dutch-data",
+    description: "Meta tools: which sources are available",
+    defaultTtlSeconds: 0,
+    tools: [sourcesTool],
+  };
+}
+
+export const metaSource: Source = makeMetaSource(DATA_SOURCES);
+
+export const sources: readonly Source[] = [metaSource, ...DATA_SOURCES];
+
+/** Fails with ConfigError when SOURCES names an unknown source (checked at startup). */
+export function checkSourceSelection(config: Config, list: readonly Source[] = sources): Effect.Effect<void, ConfigError> {
+  const ids = config.sources;
+  if (!ids) return Effect.void;
+  const known = list.filter((s) => s.id !== META_ID).map((s) => s.id);
+  const unknown = ids.filter((id) => !known.includes(id));
+  if (!unknown.length) return Effect.void;
+  return Effect.fail(new ConfigError({ message: `SOURCES: unknown source ${unknown.join(", ")} (known: ${known.join(", ")})` }));
+}
+
+/** Sources selected by SOURCES whose required env vars are set. */
+export function enabledSources(config: Config, list: readonly Source[] = sources): Source[] {
+  return list.filter((s) => selected(config, s) && missingEnv(config, s).length === 0);
+}
+
+/** Every tool of the enabled sources (raw passthroughs only with RAW_TOOLS). Names are unique (tests check). */
+export function enabledTools(config: Config, list: readonly Source[] = sources): ToolDef[] {
+  return enabledSources(config, list).flatMap((s) => s.tools.filter((t) => config.rawTools || !t.raw));
+}
+
+/** Tell the cache store each source's size cap. Call once at startup. */
+export function registerLimits(list: readonly Source[] = sources): Effect.Effect<void, never, CacheStore> {
+  return Effect.gen(function* () {
+    const store = yield* CacheStore;
+    yield* Effect.forEach(list, (s) => store.setLimits(s.id, { maxMb: s.cacheMaxMb ?? 50 }), { discard: true });
+  });
+}
