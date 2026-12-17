@@ -354,9 +354,14 @@ describe("stdio program", () => {
         yield* waitFor(() => world().calls.length > 0);
         const started = Date.now();
         yield* io.end;
-        yield* Fiber.await(fiber).pipe(Effect.timeout("2 seconds"));
+        const exit = yield* Fiber.await(fiber).pipe(Effect.timeout("2 seconds"));
         expect(Date.now() - started).toBeLessThan(2000);
         expect(world().calls[0]?.signal?.aborted).toBe(true);
+        // ends as an interrupt that runMain's teardown turns into exit code 0 (not 130)
+        expect(Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)).toBe(true);
+        let code: number | undefined;
+        Runtime.defaultTeardown(exit, (c) => (code = c));
+        expect(code).toBe(0);
       }),
       { route: () => new Promise<Response>(() => {}) },
     ));
