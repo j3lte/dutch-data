@@ -153,36 +153,32 @@ function scanPage(s: Scan, r: Page, re: RegExp, limit: number): boolean {
  * alternation from phraseRegex, client-side: the service has no full-text search). With `re` the scan is sequential on purpose: it stops as soon as `limit`
  * matches are found. Without, the first page gives the total and the remaining pages (≤ 4) load in parallel.
  */
-export function searchMany(z: Zoek, limit: number, opt: { from?: number; re?: RegExp; pages?: number } = {}): Effect.Effect<ScanResult, RechtspraakError, Upstream | Cache> {
-  return Effect.gen(function* () {
-    const pages = Math.min(opt.pages ?? SCAN_MAX, SCAN_MAX);
-    const start = opt.from ?? 0;
-    const re = opt.re;
-    if (!re) return yield* listPages(z, limit, start, pages);
-    const s: Scan = { from: start, totaal: Number.NaN, gescand: 0, hits: [], posities: [] };
-    for (let i = 0; i < pages; i++) if (scanPage(s, yield* search(z, PAGE_MAX, s.from), re, limit)) break;
-    const out: ScanResult = { totaal: s.totaal, gescand: s.gescand, hits: s.hits, posities: s.posities };
-    if (s.from < s.totaal) out.volgende = s.from;
-    return out;
-  });
-}
+export const searchMany = Effect.fn("rechtspraak.searchMany")(function* (z: Zoek, limit: number, opt: { from?: number; re?: RegExp; pages?: number } = {}): Effect.fn.Return<ScanResult, RechtspraakError, Upstream | Cache> {
+  const pages = Math.min(opt.pages ?? SCAN_MAX, SCAN_MAX);
+  const start = opt.from ?? 0;
+  const re = opt.re;
+  if (!re) return yield* listPages(z, limit, start, pages);
+  const s: Scan = { from: start, totaal: Number.NaN, gescand: 0, hits: [], posities: [] };
+  for (let i = 0; i < pages; i++) if (scanPage(s, yield* search(z, PAGE_MAX, s.from), re, limit)) break;
+  const out: ScanResult = { totaal: s.totaal, gescand: s.gescand, hits: s.hits, posities: s.posities };
+  if (s.from < s.totaal) out.volgende = s.from;
+  return out;
+});
 
-function listPages(z: Zoek, limit: number, start: number, pages: number): Effect.Effect<ScanResult, RechtspraakError, Upstream | Cache> {
-  return Effect.gen(function* () {
-    const firstSize = Math.min(PAGE_MAX, limit);
-    const first = yield* search(z, firstSize, start);
-    const totaal = first.totaal;
-    const hits = first.hits;
-    const end = Math.min(start + limit, totaal, start + pages * PAGE_MAX);
-    if (first.hits.length === firstSize && start + firstSize < end) {
-      const offsets: number[] = [];
-      for (let off = start + firstSize; off < end; off += PAGE_MAX) offsets.push(off);
-      const rest = yield* Effect.forEach(offsets, (off) => search(z, Math.min(PAGE_MAX, end - off), off), { concurrency: CONCURRENCY });
-      for (const page of rest) for (const h of page.hits) hits.push(h);
-    }
-    const from = start + hits.length;
-    const out: ScanResult = { totaal, gescand: hits.length, hits };
-    if (from < totaal) out.volgende = from;
-    return out;
-  });
-}
+const listPages = Effect.fn("rechtspraak.listPages")(function* (z: Zoek, limit: number, start: number, pages: number): Effect.fn.Return<ScanResult, RechtspraakError, Upstream | Cache> {
+  const firstSize = Math.min(PAGE_MAX, limit);
+  const first = yield* search(z, firstSize, start);
+  const totaal = first.totaal;
+  const hits = first.hits;
+  const end = Math.min(start + limit, totaal, start + pages * PAGE_MAX);
+  if (first.hits.length === firstSize && start + firstSize < end) {
+    const offsets: number[] = [];
+    for (let off = start + firstSize; off < end; off += PAGE_MAX) offsets.push(off);
+    const rest = yield* Effect.forEach(offsets, (off) => search(z, Math.min(PAGE_MAX, end - off), off), { concurrency: CONCURRENCY });
+    for (const page of rest) for (const h of page.hits) hits.push(h);
+  }
+  const from = start + hits.length;
+  const out: ScanResult = { totaal, gescand: hits.length, hits };
+  if (from < totaal) out.volgende = from;
+  return out;
+});

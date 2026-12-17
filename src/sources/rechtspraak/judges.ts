@@ -143,6 +143,7 @@ export interface RechterZoekResultaat {
 }
 
 type OrsEffect<A> = Effect.Effect<A, RechtspraakError, Upstream | Cache>;
+type OrsEffectFn<A> = Effect.fn.Return<A, RechtspraakError, Upstream | Cache>;
 
 /** Judges by name fragment (`%` = wildcard; initials work: "V. van den Brink"). `alle` includes former judges. */
 export function zoekRechters(q: string, o: { alle?: boolean; max?: number; vanaf?: number } = {}): OrsEffect<RechterZoekResultaat> {
@@ -169,27 +170,25 @@ export interface RechterUitsprakenResultaat {
  * Rulings linked to a judge (Open Rechtspraak id), newest-registered first; ≤ SCAN_MAX pages of 100. The first page
  * gives the total; the remaining pages are independent and fetched in parallel (through the throttle).
  */
-export function rechterUitspraken(id: string, o: { max?: number; vanaf?: number } = {}): OrsEffect<RechterUitsprakenResultaat> {
-  return Effect.gen(function* () {
-    const want = Math.min(o.max ?? 20, ORS_PAGE_MAX * SCAN_MAX);
-    const start = o.vanaf ?? 0;
-    const first = yield* verdictPage(id, Math.min(ORS_PAGE_MAX, want), start);
-    const totaal = first.count;
-    const uitspraken = first.rows;
-    const end = Math.min(start + want, totaal);
-    let offset = start + first.rows.length;
-    if (first.rows.length === Math.min(ORS_PAGE_MAX, want) && offset < end) {
-      const offsets: number[] = [];
-      for (let off = offset; off < end; off += ORS_PAGE_MAX) offsets.push(off);
-      const pages = yield* Effect.forEach(offsets, (off) => verdictPage(id, Math.min(ORS_PAGE_MAX, end - off), off), { concurrency: CONCURRENCY });
-      for (const page of pages) for (const r of page.rows) uitspraken.push(r);
-      offset = start + uitspraken.length;
-    }
-    const out: RechterUitsprakenResultaat = { totaal, uitspraken };
-    if (offset < totaal) out.volgende = offset;
-    return out;
-  });
-}
+export const rechterUitspraken = Effect.fn("rechtspraak.rechterUitspraken")(function* (id: string, o: { max?: number; vanaf?: number } = {}): OrsEffectFn<RechterUitsprakenResultaat> {
+  const want = Math.min(o.max ?? 20, ORS_PAGE_MAX * SCAN_MAX);
+  const start = o.vanaf ?? 0;
+  const first = yield* verdictPage(id, Math.min(ORS_PAGE_MAX, want), start);
+  const totaal = first.count;
+  const uitspraken = first.rows;
+  const end = Math.min(start + want, totaal);
+  let offset = start + first.rows.length;
+  if (first.rows.length === Math.min(ORS_PAGE_MAX, want) && offset < end) {
+    const offsets: number[] = [];
+    for (let off = offset; off < end; off += ORS_PAGE_MAX) offsets.push(off);
+    const pages = yield* Effect.forEach(offsets, (off) => verdictPage(id, Math.min(ORS_PAGE_MAX, end - off), off), { concurrency: CONCURRENCY });
+    for (const page of pages) for (const r of page.rows) uitspraken.push(r);
+    offset = start + uitspraken.length;
+  }
+  const out: RechterUitsprakenResultaat = { totaal, uitspraken };
+  if (offset < totaal) out.volgende = offset;
+  return out;
+});
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Leading titles and forms of address in toon_naam: "dhr. mr.dr. A. van den Brink" → "a. van den brink". */
@@ -226,13 +225,11 @@ function judgeLookupError(r: RechterZoekResultaat, name: string): ToolInputError
 }
 
 /** Name or id → exactly one judge (former judges included: their rulings stay linked). */
-export function resolveJudge(q: string): Effect.Effect<{ id: string; naam?: string }, RechtspraakError | ToolInputError, Upstream | Cache> {
-  return Effect.gen(function* () {
-    const name = q.trim();
-    if (isJudgeId(name)) return { id: name.toLowerCase() };
-    const r = yield* zoekRechters(name, { alle: true, max: 10 });
-    const pick = pickJudge(r, name);
-    if (pick) return { id: pick.id, naam: pick.naam };
-    return yield* judgeLookupError(r, name);
-  });
-}
+export const resolveJudge = Effect.fn("rechtspraak.resolveJudge")(function* (q: string): Effect.fn.Return<{ id: string; naam?: string }, RechtspraakError | ToolInputError, Upstream | Cache> {
+  const name = q.trim();
+  if (isJudgeId(name)) return { id: name.toLowerCase() };
+  const r = yield* zoekRechters(name, { alle: true, max: 10 });
+  const pick = pickJudge(r, name);
+  if (pick) return { id: pick.id, naam: pick.naam };
+  return yield* judgeLookupError(r, name);
+});

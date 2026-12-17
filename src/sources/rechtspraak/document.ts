@@ -300,36 +300,32 @@ type DocError = RechtspraakError | ToolInputError;
 type DocServices = Upstream | Cache | CacheStore;
 
 /** A fresh stored full document (`doc:<ECLI>`), never fetched: a metadata request can be served from it. */
-function storedFull(key: string): Effect.Effect<Doc | undefined, never, CacheStore> {
-  return Effect.gen(function* () {
-    const store = yield* CacheStore;
-    const row = yield* store.get(SOURCE, key);
-    if (!row || row.freshUntil <= (yield* Clock.currentTimeMillis)) return undefined;
-    try {
-      return JSON.parse(row.body) as Doc;
-    } catch {
-      return undefined;
-    }
-  });
-}
+const storedFull = Effect.fn("rechtspraak.storedFull")(function* (key: string): Effect.fn.Return<Doc | undefined, never, CacheStore> {
+  const store = yield* CacheStore;
+  const row = yield* store.get(SOURCE, key);
+  if (!row || row.freshUntil <= (yield* Clock.currentTimeMillis)) return undefined;
+  try {
+    return JSON.parse(row.body) as Doc;
+  } catch {
+    return undefined;
+  }
+});
 
 /**
  * Fetch + parse one document (cached 30 days). A metadata-only request (`return=META`, ~3 KB instead of 10–100 KB)
  * is cached separately, and served from the full document when that is cached already.
  */
-export function getDoc(ecli: string, meta = false): Effect.Effect<Doc, DocError, DocServices> {
-  return Effect.gen(function* () {
-    const e = yield* fromPure(() => normEcli(ecli));
-    const fullKey = `doc:${e}`;
-    if (meta) {
-      const full = yield* storedFull(fullKey);
-      if (full) return full;
-    }
-    const url = `${BASE}/uitspraken/content?id=${encodeURIComponent(e)}${meta ? "&return=META" : ""}`;
-    const fetch = Effect.flatMap(getXml(url), (xml) => fromPure(() => parseDoc(xml)));
-    return yield* cachedFor(meta ? `meta:${e}` : fullKey, DOC_TTL, fetch);
-  });
-}
+export const getDoc = Effect.fn("rechtspraak.getDoc")(function* (ecli: string, meta = false): Effect.fn.Return<Doc, DocError, DocServices> {
+  const e = yield* fromPure(() => normEcli(ecli));
+  const fullKey = `doc:${e}`;
+  if (meta) {
+    const full = yield* storedFull(fullKey);
+    if (full) return full;
+  }
+  const url = `${BASE}/uitspraken/content?id=${encodeURIComponent(e)}${meta ? "&return=META" : ""}`;
+  const fetch = Effect.flatMap(getXml(url), (xml) => fromPure(() => parseDoc(xml)));
+  return yield* cachedFor(meta ? `meta:${e}` : fullKey, DOC_TTL, fetch);
+});
 
 /**
  * getDoc, or undefined for an ECLI the service does not know (404). A 404 is final: the cache never answers it with a

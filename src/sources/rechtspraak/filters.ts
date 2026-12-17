@@ -94,7 +94,7 @@ function ljnClause(f: Filters, input: FilterInput): void {
 /** The clauses that need no value list, in `uitleg` order (the parket clause needs the type and courts first). */
 const INPUT_CLAUSES: readonly ((f: Filters, input: FilterInput) => void)[] = [typeClause, parketClause, dateClause, modifiedClause, ljnClause];
 
-type FilterEffect<A> = Effect.Effect<A, RechtspraakError | ToolInputError, Upstream | Cache>;
+type FilterEffectFn<A> = Effect.fn.Return<A, RechtspraakError | ToolInputError, Upstream | Cache>;
 
 /** The filters from the (already loaded) value lists and the input; throws ToolInputError for an unknown name or date. */
 function applyClauses(input: FilterInput, courts: string[], areas: string[], instList: Instantie[] | undefined, rgList: Rechtsgebied[] | undefined): Filters {
@@ -106,28 +106,24 @@ function applyClauses(input: FilterInput, courts: string[], areas: string[], ins
   return f;
 }
 
-export function buildFilters(input: FilterInput): FilterEffect<Filters> {
-  return Effect.gen(function* () {
-    const courts = splitValues(input.court);
-    const areas = splitValues(input.area);
-    // both lists are cached for 30 days; on a cold cache they load in parallel
-    const [instList, rgList] = yield* Effect.all([courts.length ? instanties() : Effect.succeed(undefined), areas.length ? rechtsgebieden() : Effect.succeed(undefined)], {
-      concurrency: "unbounded",
-    });
-    return yield* fromPure(() => applyClauses(input, courts, areas, instList, rgList));
+export const buildFilters = Effect.fn("rechtspraak.buildFilters")(function* (input: FilterInput): FilterEffectFn<Filters> {
+  const courts = splitValues(input.court);
+  const areas = splitValues(input.area);
+  // both lists are cached for 30 days; on a cold cache they load in parallel
+  const [instList, rgList] = yield* Effect.all([courts.length ? instanties() : Effect.succeed(undefined), areas.length ? rechtsgebieden() : Effect.succeed(undefined)], {
+    concurrency: "unbounded",
   });
-}
+  return yield* fromPure(() => applyClauses(input, courts, areas, instList, rgList));
+});
 
 /**
  * 0 hits with return=DOC: count without it (1 request). Tuchtrecht, for one, is indexed without text here (the text
  * is on tuchtrecht.overheid.nl).
  */
-export function withoutTextNote(f: Filters, totaal: number): Effect.Effect<{ let?: string }, RechtspraakError, Upstream | Cache> {
-  return Effect.gen(function* () {
-    if (totaal !== 0 || !f.zoek.alleenDoc) return {};
-    const n = yield* count({ ...f.zoek, alleenDoc: false });
-    return n
-      ? { let: `${n} ECLI's zonder tekst op rechtspraak.nl (bv. tuchtrecht: tekst op tuchtrecht.overheid.nl, url in het document). Herhaal met includeWithoutText: true.` }
-      : {};
-  });
-}
+export const withoutTextNote = Effect.fn("rechtspraak.withoutTextNote")(function* (f: Filters, totaal: number): Effect.fn.Return<{ let?: string }, RechtspraakError, Upstream | Cache> {
+  if (totaal !== 0 || !f.zoek.alleenDoc) return {};
+  const n = yield* count({ ...f.zoek, alleenDoc: false });
+  return n
+    ? { let: `${n} ECLI's zonder tekst op rechtspraak.nl (bv. tuchtrecht: tekst op tuchtrecht.overheid.nl, url in het document). Herhaal met includeWithoutText: true.` }
+    : {};
+});

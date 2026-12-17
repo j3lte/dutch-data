@@ -56,25 +56,23 @@ function byDatum(a: Record<string, unknown>, b: Record<string, unknown>): number
 }
 
 /** Up to `max` rulings linked to `start` (one metadata request each), oldest first. */
-export function appealChain(start: string, max: number): Effect.Effect<Chain, RechtspraakError | ToolInputError, Upstream | Cache | CacheStore> {
-  return Effect.gen(function* () {
-    const seen = new Map<string, Record<string, unknown>>();
-    let frontier = [start];
-    let gestopt = false;
-    // breadth-first, one level per round; a level's documents are independent and load in parallel
-    while (frontier.length) {
-      const room = max - seen.size;
-      if (room <= 0) {
-        gestopt = true;
-        break;
-      }
-      const batch = frontier.slice(0, room);
-      if (frontier.length > room) gestopt = true;
-      const docs = yield* Effect.forEach(batch, (e) => findDoc(e, true), { concurrency: CONCURRENCY });
-      for (let i = 0; i < batch.length; i++) seen.set(batch[i] as string, chainRow(batch[i] as string, docs[i]));
-      if (gestopt) break;
-      frontier = nextLevel(docs, seen);
+export const appealChain = Effect.fn("rechtspraak.appealChain")(function* (start: string, max: number): Effect.fn.Return<Chain, RechtspraakError | ToolInputError, Upstream | Cache | CacheStore> {
+  const seen = new Map<string, Record<string, unknown>>();
+  let frontier = [start];
+  let gestopt = false;
+  // breadth-first, one level per round; a level's documents are independent and load in parallel
+  while (frontier.length) {
+    const room = max - seen.size;
+    if (room <= 0) {
+      gestopt = true;
+      break;
     }
-    return { documenten: uniformRows([...seen.values()]).sort(byDatum), gestopt };
-  });
-}
+    const batch = frontier.slice(0, room);
+    if (frontier.length > room) gestopt = true;
+    const docs = yield* Effect.forEach(batch, (e) => findDoc(e, true), { concurrency: CONCURRENCY });
+    for (let i = 0; i < batch.length; i++) seen.set(batch[i] as string, chainRow(batch[i] as string, docs[i]));
+    if (gestopt) break;
+    frontier = nextLevel(docs, seen);
+  }
+  return { documenten: uniformRows([...seen.values()]).sort(byDatum), gestopt };
+});
