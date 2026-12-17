@@ -7,7 +7,7 @@
  *   bun run build --no-smoke build only
  */
 import { spawnSync } from "node:child_process";
-import { chmodSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const root = join(import.meta.dirname, "..");
@@ -40,8 +40,10 @@ async function build(): Promise<void> {
   // Bun may carry a shebang of its own; normalise to exactly one node shebang
   code = code.replace(/^#!.*\n/, "");
   code = SHEBANG + code;
+  // Not chmod +x: the release workflow commits dist/ through the GitHub API (signed commits, no git credentials),
+  // which refuses executable files. Nothing runs the file directly: npm makes `bin` targets executable on install,
+  // and the plugin and the Docker image start it with bun.
   writeFileSync(outFile, code);
-  chmodSync(outFile, 0o755);
 
   // bun:sqlite must stay a dynamic import(): a static import is hoisted into the bundle and breaks loading under
   // Node. node:sqlite must not appear as a literal at all: older Bun (1.2.x, 1.3.0) resolves a literal import("node:sqlite")
