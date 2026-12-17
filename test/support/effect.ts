@@ -16,6 +16,7 @@ import { Cache, cacheLayer } from "../../src/core/cache/cache.ts";
 import { CacheStore, cacheStoreLayer } from "../../src/core/cache/store.ts";
 import { AppConfig, configFromEnv } from "../../src/core/config.ts";
 import { SqliteFiles, sqliteFilesLayer } from "../../src/core/db.ts";
+import { Upstream, upstreamLayer } from "../../src/core/http/upstream.ts";
 import { isLogLevel, loggerLayer } from "../../src/core/log.ts";
 
 export interface FetchCall {
@@ -23,6 +24,8 @@ export interface FetchCall {
   method: string;
   headers: Record<string, string>;
   body?: string;
+  /** The fetch's abort signal, for cancellation tests. */
+  signal?: AbortSignal;
 }
 
 export type Route = (url: URL, call: FetchCall) => Response | undefined | Promise<Response | undefined>;
@@ -33,7 +36,7 @@ export interface TestWorld {
 }
 
 /** Services `runTest` provides. Grows as core tasks land. */
-export type TestServices = AppConfig | HttpClient.HttpClient | SqliteFiles | CacheStore | Cache | Breaker | Scope.Scope;
+export type TestServices = AppConfig | HttpClient.HttpClient | SqliteFiles | CacheStore | Cache | Breaker | Upstream | Scope.Scope;
 
 /** Services `testLayer` must build; `Scope` comes from `Effect.scoped`. A service missing from the layer fails to compile. */
 type LayerServices = Exclude<TestServices, Scope.Scope>;
@@ -68,7 +71,7 @@ function fakeFetch(w: TestWorld, route: Route): typeof globalThis.fetch {
       headers[k] = v;
     });
     const body = typeof init?.body === "string" ? init.body : undefined;
-    const call: FetchCall = { url, method: init?.method ?? req?.method ?? "GET", headers, ...(body === undefined ? {} : { body }) };
+    const call: FetchCall = { url, method: init?.method ?? req?.method ?? "GET", headers, ...(body === undefined ? {} : { body }), ...(init?.signal ? { signal: init.signal } : {}) };
     w.calls.push(call);
     return (await route(new URL(url), call)) ?? text(`no mock route for ${url}`, 404);
   };
@@ -83,7 +86,8 @@ function testLayer(w: TestWorld, o: TestOptions): Layer.Layer<LayerServices> {
   const logger = loggerLayer(logLevel !== undefined && isLogLevel(logLevel) ? logLevel : "error");
   const store = cacheStoreLayer.pipe(Layer.provide(Layer.merge(config, sqliteFilesLayer)));
   const cache = cacheLayer.pipe(Layer.provideMerge(store));
-  const base = Layer.mergeAll(http, config, logger, sqliteFilesLayer, cache, breakerLayer);
+  const upstream = upstreamLayer.pipe(Layer.provideMerge(Layer.mergeAll(http, cache, breakerLayer)));
+  const base = Layer.mergeAll(upstream, config, logger, sqliteFilesLayer);
   return o.clock === "test" ? Layer.merge(base, TestClock.layer()) : base;
 }
 
