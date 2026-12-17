@@ -1,7 +1,7 @@
 /**
  * Effect test support. `runTest(effect, { route, env, clock })` runs an effect with every service the code under test
- * needs, backed by fakes: a fake fetch over a route table (unmatched URL -> 404 `no mock route for <url>`), a temp
- * CACHE_DIR (also in AppConfig; `env` overrides it) and, with `clock: "test"`, a TestClock. Later tasks add their services (AppConfig, logger, cache, ...) to
+ * needs, backed by fakes: a fake fetch over a route table (unmatched URL -> 404 `no mock route for <url>`), the stderr logger (level `error`, or env LOG_LEVEL) and a temp
+ * CACHE_DIR (also in AppConfig; `env` overrides it) and, with `clock: "test"`, a TestClock. Later tasks add their services (AppConfig, cache, ...) to
  * `TestServices` and to `testLayer`.
  */
 import { mkdtempSync, rmSync } from "node:fs";
@@ -12,6 +12,7 @@ import type { Scope } from "effect";
 import { FetchHttpClient, type HttpClient } from "effect/http";
 import { TestClock } from "effect/testing";
 import { AppConfig, configFromEnv } from "../../src/core/config.ts";
+import { isLogLevel, loggerLayer } from "../../src/core/log.ts";
 
 export interface FetchCall {
   url: string;
@@ -74,7 +75,9 @@ function testLayer(w: TestWorld, o: TestOptions): Layer.Layer<LayerServices> {
   const http = FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch, fakeFetch(w, o.route ?? (() => undefined)))));
   // A bad `env` is a test bug: die instead of widening every test's error type with ConfigError
   const config = Layer.orDie(configFromEnv({ CACHE_DIR: w.cacheDir, ...o.env }));
-  const base = Layer.merge(http, config);
+  const logLevel = process.env.LOG_LEVEL;
+  const logger = loggerLayer(logLevel !== undefined && isLogLevel(logLevel) ? logLevel : "error");
+  const base = Layer.mergeAll(http, config, logger);
   return o.clock === "test" ? Layer.merge(base, TestClock.layer()) : base;
 }
 
