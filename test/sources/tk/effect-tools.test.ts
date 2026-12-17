@@ -4,7 +4,8 @@ import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { CacheStore, type Row as CacheRow } from "../../../src/core/cache/store.ts";
 import { ToolInputError, UpstreamError } from "../../../src/core/errors.ts";
-import { LICENTIE } from "../../../src/sources/tk/debatdirect.ts";
+import { ddAgenda, DD_LIVE_STALE_S, LICENTIE } from "../../../src/sources/tk/debatdirect.ts";
+import { today as todayAms } from "../../../src/lib/dates.ts";
 import { AGENDA_STALE_S } from "../../../src/sources/tk/tools/agenda.ts";
 import { json, text } from "../../support/effect.ts";
 import { effectTools } from "../../../src/sources/tk/index.ts";
@@ -1020,6 +1021,28 @@ describe("tk_transcript video", () => {
     expect(r.video?.licentie).toBe(LICENTIE);
   });
 
+  test("Debat Direct cut off (breaker open): the transcript still comes back, video says until when", async () => {
+    mock((url) => {
+      if (url.host === "cdn.debatdirect.tweedekamer.nl") return json({ message: "boom" }, 503);
+      const e = entity(url);
+      if (e === "Activiteit") return json({ value: [{ Datum: "2026-12-09T00:00:00+01:00", Onderwerp: "Energieraad", Soort: "Plenair debat" }] });
+      if (e === "Vergadering")
+        return json({
+          value: [{ Id: "vg", Titel: "35e vergadering", Soort: "Plenair", Verslag: [{ Id: "vs1", Soort: "Tussenpublicatie", Status: "Ongecorrigeerd", GewijzigdOp: "2026-12-09T12:08:03" }] }],
+        });
+      if (e === "Verslag/vs1/resource") return text(fixture("vlos-sample.xml"), 200, "application/xml");
+      return undefined;
+    });
+    // 5 counted failures within 60 s open the tk-debatdirect breaker; the 6th call meets it open
+    for (let i = 0; i < 5; i++) await call("tk_transcript", { activity: "2026A09195", video: true, maxChars: 500 });
+    const ddCalls = h.calls.filter((c) => c.url.includes("debatdirect")).length;
+    const r = (await call("tk_transcript", { activity: "2026A09195", video: true, maxChars: 500 })) as T;
+    expect(h.calls.filter((c) => c.url.includes("debatdirect")).length).toBe(ddCalls); // cut off: not asked again
+    expect(r.speeches.length).toBeGreaterThan(0);
+    expect(String(r.video?.fout)).toMatch(/^Debat Direct \(experimental API\) unavailable: cut off after repeated failures, retry in \d+ s$/);
+    expect(r.video?.licentie).toBe(LICENTIE);
+  });
+
   test("without video no Debat Direct request is made", async () => {
     const calls = route([PLEN]);
     const r = (await call("tk_transcript", { activity: "2026A09195", maxChars: 500 })) as T;
@@ -1080,5 +1103,21 @@ describe("the Kamer agenda is never more than 1 h stale", () => {
     const gone = await outcome("tk_agenda", { since: "2026-12-17" });
     expect(gone.isError).toBe(true);
     expect(gone.text).toContain("HTTP 503");
+  });
+});
+
+describe("Debat Direct staleness", () => {
+  function stored(key: string): Promise<CacheRow | undefined> {
+    return run(Effect.flatMap(Effect.service(CacheStore), (store) => store.get("tk", key)));
+  }
+  test("a running day stands in for 1 h at most; a settled day keeps the default class (30 days)", async () => {
+    const today = todayAms();
+    mock((url) => (url.pathname.startsWith("/api/agenda/") ? json({ debates: [] }) : undefined));
+    await run(ddAgenda(today));
+    await run(ddAgenda("2020-01-06"));
+    const live = await stored(`dd:/agenda/${today}`);
+    const settled = await stored("dd:/agenda/2020-01-06");
+    expect(live && live.staleUntil - live.fetchedAt).toBe(DD_LIVE_STALE_S * 1000);
+    expect(settled && settled.staleUntil - settled.fetchedAt).toBe(2_592_000 * 1000);
   });
 });

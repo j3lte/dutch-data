@@ -1,6 +1,6 @@
 /** Agenda, debates, stenograms (verslagen) and toezeggingen. */
-import { Effect, Schema } from "effect";
-import { inputError, ToolInputError, UpstreamError } from "../../../core/errors.ts";
+import { Clock, Effect, Schema } from "effect";
+import { inputError, SourceUnavailable, ToolInputError, UpstreamError } from "../../../core/errors.ts";
 import { intDefault, optBool, optOneOf, optStr, str } from "../../../core/schema.ts";
 import { defineTool, type ToolDef } from "../../../core/tool.ts";
 import { LICENTIE } from "../debatdirect.ts";
@@ -257,10 +257,19 @@ function withVideo(out: Record<string, unknown>, v: ParsedVerslag, shown: readon
       video: { debatten: sv.debatten, licentie: LICENTIE },
     })),
     Effect.catchIf(
-      (err) => err instanceof UpstreamError || err instanceof ToolInputError,
-      (err) => Effect.succeed({ ...out, video: { fout: err.message, licentie: LICENTIE } }),
+      (err) => err instanceof UpstreamError || err instanceof ToolInputError || err instanceof SourceUnavailable,
+      (err) => Effect.map(videoFailure(err), (fout) => ({ ...out, video: { fout, licentie: LICENTIE } })),
     ),
   );
+}
+
+/** Why there is no video; Debat Direct's breaker open (repeated failures) is said as clientMessage says it. */
+function videoFailure(err: UpstreamError | ToolInputError | SourceUnavailable): Effect.Effect<string> {
+  if (!(err instanceof SourceUnavailable)) return Effect.succeed(err.message);
+  return Effect.map(Clock.currentTimeMillis, (now) => {
+    const secs = Math.max(1, Math.ceil((err.until - now) / 1000));
+    return `Debat Direct (experimental API) unavailable: cut off after repeated failures, retry in ${secs} s`;
+  });
 }
 
 /** Vergaderingen that have a verslag, newest first, with the verslag versions (Soort/Status). */
