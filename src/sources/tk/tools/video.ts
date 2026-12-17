@@ -1,0 +1,187 @@
+/** Debate video on Debat Direct: watch links and clipped HLS URLs (experimental upstream API, see debatdirect.ts). */
+import { z } from "zod";
+import { ToolInputError } from "../../../errors.ts";
+import { day, today } from "../../../lib/dates.ts";
+import { and, lit } from "../../../lib/odata.ts";
+import { norm } from "../../../lib/text.ts";
+import { defineTool, type ToolDef } from "../../types.ts";
+import { clipUrl, ddAgenda, ddDebate, ddMs, ddPeople, type DdDebate, type DdPerson, LICENTIE, pageUrl } from "../debatdirect.ts";
+import type { Activiteit } from "../model.ts";
+import { isGuid, list, ND, trim, TTL } from "../odata.ts";
+import { dayField, top } from "../schemas.ts";
+import { inRoom, matchSegments, roomOf, speakerTurns, type TkActivity, type Turn, turnMatches, type VideoMatch } from "../video-match.ts";
+
+const ACTIVITEIT_NR = /^\d{4}A\d+$/i;
+
+// ---------- the Kamer side ----------
+
+function dossierNumbers(a: Activiteit): string[] {
+  const out = new Set<string>();
+  for (const z of a.Zaak ?? []) for (const k of z.Kamerstukdossier ?? []) if (k.Nummer != null) out.add(String(k.Nummer));
+  return [...out];
+}
+
+/** Planned end, or null when it is not after the start (the feed stores an overnight end on the start day). */
+function plannedEnd(a: Activiteit): string | null {
+  if (!a.Aanvangstijd || !a.Eindtijd) return null;
+  return Date.parse(a.Eindtijd) > Date.parse(a.Aanvangstijd) ? a.Eindtijd : null;
+}
+
+function toActivity(a: Activiteit, nummer: string): TkActivity {
+  return {
+    nummer,
+    onderwerp: trim(a.Onderwerp) ?? "",
+    soort: a.Soort ?? "",
+    datum: day(a.Datum) ?? today(),
+    van: a.Aanvangstijd ?? null,
+    tot: plannedEnd(a),
+    zaal: a.Reservering?.[0]?.Zaal?.[0]?.Naam ?? null,
+    dossiers: dossierNumbers(a),
+  };
+}
+
+/** An activiteit by number with what the match needs: day, planned times, room, dossiers (1 call, cached). */
+export async function tkActivity(nr: string): Promise<TkActivity> {
+  const nummer = nr.trim().toUpperCase();
+  const { rows } = await list<Activiteit>(
+    "Activiteit",
+    {
+      $filter: and(ND, `Nummer eq ${lit(nummer)}`),
+      $select: "Nummer,Soort,Onderwerp,Datum,Aanvangstijd,Eindtijd",
+      $expand:
+        `Reservering($filter=${ND};$select=Id;$expand=Zaal($select=Naam)),` +
+        `Zaak($filter=${ND};$select=Id;$expand=Kamerstukdossier($filter=${ND};$select=Nummer))`,
+    },
+    1,
+    TTL.activiteit,
+  );
+  const a = rows[0];
+  if (!a) throw new ToolInputError(`activiteit ${nummer} not found`, "Find activiteit numbers with tk_debate or tk_agenda.");
+  return toActivity(a, nummer);
+}
+
+function withDetails(ds: readonly DdDebate[], date: string): Promise<DdDebate[]> {
+  return Promise.all(ds.map((d) => ddDebate(d.id, date)));
+}
+
+/**
+ * The Debat Direct segment(s) of an activiteit. With a known room every debate there is fetched (dossiers are only
+ * in the detail); without one the day's list is matched on title and time, and only the matches are fetched.
+ */
+export async function findSegments(a: TkActivity): Promise<VideoMatch> {
+  const room = roomOf(a);
+  const cands = inRoom(room, await ddAgenda(a.datum));
+  const m = matchSegments(a, room ? await withDetails(cands, a.datum) : cands);
+  if (!m)
+    throw new ToolInputError(
+      `no Debat Direct video found for ${a.nummer} on ${a.datum}`,
+      `List that day with tk_video date "${a.datum}"; besloten and procedure meetings are not filmed.`,
+    );
+  return room ? m : { ...m, segments: await withDetails(m.segments, a.datum) };
+}
+
+// ---------- output ----------
+
+function hhmmss(seconds: number): string {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  return [h, m, seconds % 60].map((x) => String(x).padStart(2, "0")).join(":");
+}
+
+function duration(d: DdDebate): string | null {
+  if (!d.startedAt || !d.endedAt) return null;
+  const s = Math.round((ddMs(d.endedAt) - ddMs(d.startedAt)) / 1000);
+  return s >= 0 ? hhmmss(s) : null;
+}
+
+function segmentRow(d: DdDebate): Record<string, unknown> {
+  return {
+    id: d.id,
+    naam: d.name,
+    zaal: d.locationName,
+    van: d.startedAt ?? null,
+    tot: d.endedAt ?? null,
+    duur: duration(d),
+    pagina: pageUrl(d),
+    hls: d.startedAt ? clipUrl(d, d.startedAt, d.endedAt) : null,
+  };
+}
+
+function fragmentRow(seg: DdDebate, t: Turn, p: DdPerson): Record<string, unknown> {
+  return { spreker: p.naam, fractie: p.fractie, rol: t.rol, van: t.van, tot: t.tot, pagina: pageUrl(seg, t.van), hls: clipUrl(seg, t.van, t.tot) };
+}
+
+/** Turns of the people matching `speaker` over all segments, in order; the first `n` as clips. */
+async function fragments(segs: readonly DdDebate[], speaker: string, n: number): Promise<Record<string, unknown>> {
+  const first = segs[0];
+  if (!first) return { totaalFragmenten: 0, fragmenten: [] };
+  const people = await ddPeople(first.debateDate);
+  const needle = speaker.trim().toLowerCase();
+  const rows: Record<string, unknown>[] = [];
+  for (const seg of segs)
+    for (const t of speakerTurns(seg)) {
+      const p = people.get(t.personId);
+      if (p && turnMatches(p, needle)) rows.push(fragmentRow(seg, t, p));
+    }
+  return { totaalFragmenten: rows.length, fragmenten: rows.slice(0, n) };
+}
+
+async function resolve(activity: string): Promise<{ activiteit: string | null; onderwerp: string | null; match: VideoMatch }> {
+  const q = activity.trim();
+  if (isGuid(q)) {
+    const d = await ddDebate(q);
+    return { activiteit: null, onderwerp: d.name, match: { segments: [d], zeker: true, reden: "id" } };
+  }
+  if (!ACTIVITEIT_NR.test(q))
+    throw new ToolInputError(
+      `"${activity}" is not an activiteit number or Debat Direct debate id`,
+      'Use 2026A00692 (from tk_debate or tk_agenda), or list a day with tk_video date "YYYY-MM-DD".',
+    );
+  const a = await tkActivity(q);
+  return { activiteit: a.nummer, onderwerp: a.onderwerp, match: await findSegments(a) };
+}
+
+async function listDay(date: string, query: string | undefined, n: number): Promise<Record<string, unknown>> {
+  const needle = query ? norm(query) : undefined;
+  const all = (await ddAgenda(date)).filter((d) => !needle || norm(d.name).includes(needle));
+  return {
+    datum: date,
+    totaal: all.length,
+    items: all.slice(0, n).map((d) => ({
+      id: d.id,
+      naam: d.name,
+      soort: d.debateType ?? null,
+      zaal: d.locationName,
+      van: d.startedAt ?? d.startsAt ?? null,
+      tot: d.endedAt ?? d.endsAt ?? null,
+      pagina: pageUrl(d),
+    })),
+  };
+}
+
+const video = defineTool({
+  name: "tk_video",
+  title: "Debate video (Debat Direct)",
+  description:
+    "Watch and clip links for a debate: Debat Direct page and HLS URL (VLC, yt-dlp, ffmpeg). speaker: clips of one " +
+    "person's turns. No activity: a day's debates.",
+  inputSchema: z.object({
+    activity: z.string().min(1).optional().describe("Activiteit number (2026A00692) or Debat Direct debate id; omit to list a day"),
+    date: dayField().optional().describe("Listing: YYYY-MM-DD; default today"),
+    query: z.string().min(1).optional().describe("Listing: word in the debate name"),
+    speaker: z.string().min(1).optional().describe('Clips of one speaker\'s turns: name part or fractie, e.g. "SGP"'),
+    top: top(50),
+  }),
+  readOnly: true,
+  positional: ["activity"],
+  async handler({ activity, date, query, speaker, top: n }) {
+    if (!activity) return listDay(date ?? today(), query, n);
+    const { activiteit, onderwerp, match } = await resolve(activity);
+    const out: Record<string, unknown> = { activiteit, onderwerp, zeker: match.zeker, reden: match.reden, segmenten: match.segments.map(segmentRow) };
+    if (speaker) Object.assign(out, await fragments(match.segments, speaker, n));
+    out.licentie = LICENTIE;
+    return out;
+  },
+});
+
+export const videoTools: ToolDef[] = [video];

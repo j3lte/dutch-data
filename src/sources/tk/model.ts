@@ -153,6 +153,11 @@ export interface Agendapunt {
   Onderwerp?: S;
 }
 
+/** A room booking; Zaal is a list in the feed (one room). Plenary activiteiten have no Reservering. */
+export interface Reservering {
+  Zaal?: { Naam?: S }[];
+}
+
 export interface Activiteit {
   Id?: string;
   Nummer?: S;
@@ -169,6 +174,7 @@ export interface Activiteit {
   ActiviteitActor?: Actor[];
   Agendapunt?: Agendapunt[];
   Zaak?: Zaak[];
+  Reservering?: Reservering[];
 }
 
 export interface Toezegging {
