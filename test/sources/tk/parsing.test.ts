@@ -174,10 +174,13 @@ describe("xml", () => {
     expect(first?.spreker.length).toBeGreaterThan(0);
     expect(first?.tekst).not.toContain("<");
     expect(first?.tijd).toMatch(/^\d\d:\d\d$/);
+    expect(first?.begin).toMatch(/^2026-12-09T\d\d:\d\d:\d\d$/);
+    expect(all.zaal).toBe("Plenaire zaal");
+    expect(all.datum).toBe("2026-12-09");
     expect(all.speeches.some((x) => x.voorzitter)).toBe(true);
     expect(all.speeches.some((x) => x.fractie === "JA21")).toBe(true);
     // uniform rows: every key present, null for missing
-    for (const s of all.speeches) expect(Object.keys(s).sort()).toEqual(["fractie", "functie", "spreker", "tekst", "tijd", "voorzitter"]);
+    for (const s of all.speeches) expect(Object.keys(s).sort()).toEqual(["begin", "eind", "fractie", "functie", "spreker", "tekst", "tijd", "voorzitter"]);
     const one = parseVlos(xml, "2026A09195");
     expect(one.speeches.length).toBeGreaterThan(0);
     expect(one.speeches.length).toBeLessThan(all.speeches.length); // the opening is outside the debate

@@ -147,10 +147,11 @@ export interface ParsedVerslag extends Vlos {
  * gets a new stamp, so a stale parse is never served.
  */
 export function parsedVerslag(v: Verslag, parlisid?: string): Promise<ParsedVerslag> {
-  const key = `verslag:${v.Id}:${v.GewijzigdOp ?? ""}:${parlisid ?? "*"}`;
+  // verslag2: parses before 2026-12-17 lacked begin/eind, zaal and datum
+  const key = `verslag2:${v.Id}:${v.GewijzigdOp ?? ""}:${parlisid ?? "*"}`;
   return cached(SOURCE_ID, key, TTL.verslag, async () => {
     const xml = await fetchXmlText(`${BASE}/Verslag/${v.Id}/resource`);
-    if (parlisid && !xml.includes(`<parlisid>${parlisid}</parlisid>`)) return { found: false, titel: null, activiteiten: [], speeches: [] };
+    if (parlisid && !xml.includes(`<parlisid>${parlisid}</parlisid>`)) return { found: false, titel: null, zaal: null, datum: null, activiteiten: [], speeches: [] };
     return { found: true, ...parseVlos(xml, parlisid) };
   });
 }

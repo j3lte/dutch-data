@@ -142,6 +142,11 @@ function speakerKey(x: Speech): string {
   return `${x.spreker}${x.fractie ? ` (${x.fractie})` : x.functie ? `, ${x.functie}` : ""}`;
 }
 
+/** A speech as shown without video: begin/eind only feed the video links. */
+function plainSpeech(s: Speech): Omit<Speech, "begin" | "eind"> {
+  return { spreker: s.spreker, fractie: s.fractie, functie: s.functie, voorzitter: s.voorzitter, tijd: s.tijd, tekst: s.tekst };
+}
+
 /** Speeches within a character budget: the speech that crosses it is cut. */
 function budget(speeches: readonly Speech[], max: number): { shown: Speech[]; tekens: number; afgekapt: boolean } {
   const shown: Speech[] = [];
@@ -206,7 +211,7 @@ const transcript = defineTool({
         tekens: b.tekens,
         afgekapt: b.afgekapt,
         woordenPerSpreker,
-        speeches: b.shown,
+        speeches: b.shown.map(plainSpeech),
       };
     }
     throw new ToolInputError(

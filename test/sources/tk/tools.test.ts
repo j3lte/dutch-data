@@ -522,6 +522,8 @@ describe("agenda and transcripts", () => {
     let chars = 0;
     for (const s of r.speeches) {
       expect(s.fractie).toBe("JA21");
+      // without video the output keeps its fields: no begin/eind
+      expect(Object.keys(s).sort()).toEqual(["fractie", "functie", "spreker", "tekst", "tijd", "voorzitter"]);
       chars += String(s.tekst).length;
     }
     expect(chars).toBeLessThanOrEqual(150 + 4); // budget plus the " […]" marker
