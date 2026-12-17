@@ -1,0 +1,310 @@
+import { describe, expect, test } from "bun:test";
+import { chmodSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Effect, Exit, Fiber, Ref } from "effect";
+import { TestClock } from "effect/testing";
+import { Cache, type CacheRoute } from "../../src/core/cache/cache.ts";
+import { StaleNotes, staleLimitSeconds, staleLine, type StaleNote } from "../../src/core/cache/stale.ts";
+import { UpstreamError } from "../../src/core/errors.ts";
+import { loggerLayer } from "../../src/core/log.ts";
+import { runTest, runTestExit } from "../support/effect.ts";
+
+const START = Date.parse("2026-12-17T12:00:00Z");
+const MIN = 60_000;
+
+function upstream503(): UpstreamError {
+  return new UpstreamError({ source: "tk", status: 503, message: "503 Service Unavailable", reason: "status" });
+}
+
+function route(o: Partial<CacheRoute<number>> = {}): CacheRoute<number> {
+  return { source: "tk", key: "k", ttlSeconds: 600, ...o };
+}
+
+/** Runs `f` with a StaleNotes ref; returns its result and the notes. */
+function withNotes<A, E, R>(f: Effect.Effect<A, E, R>): Effect.Effect<{ value: A; notes: StaleNote[] }, E, R> {
+  return Effect.gen(function* () {
+    const ref = yield* Ref.make<StaleNote[]>([]);
+    const value = yield* f.pipe(Effect.provideService(StaleNotes, ref));
+    return { value, notes: yield* Ref.get(ref) };
+  });
+}
+
+function never(): Effect.Effect<number> {
+  return Effect.die(new Error("fetch must not run"));
+}
+
+describe("staleLimitSeconds", () => {
+  test("TTL classes", () => {
+    expect(staleLimitSeconds(0)).toBe(3600);
+    expect(staleLimitSeconds(600)).toBe(3600);
+    expect(staleLimitSeconds(601)).toBe(86400);
+    expect(staleLimitSeconds(3600)).toBe(86400);
+    expect(staleLimitSeconds(3601)).toBe(2592000);
+  });
+});
+
+describe("staleLine", () => {
+  test("hours", () => {
+    expect(
+      staleLine(
+        { source: "tk", fetchedAt: Date.parse("2026-12-17T14:02:00Z"), reason: "HTTP 503: 503 Service Unavailable" },
+        Date.parse("2026-12-17T20:02:00Z"),
+      ),
+    ).toBe("stale: tk data from 2026-12-17T14:02Z (6 h old); HTTP 503: 503 Service Unavailable");
+  });
+
+  test("minutes under an hour, days from 48 h", () => {
+    const fetchedAt = Date.parse("2026-12-17T14:02:30Z");
+    expect(staleLine({ source: "cbs", fetchedAt, reason: "r" }, fetchedAt + 59 * MIN)).toBe("stale: cbs data from 2026-12-17T14:02Z (59 min old); r");
+    expect(staleLine({ source: "cbs", fetchedAt, reason: "r" }, fetchedAt + 47 * 60 * MIN)).toContain("(47 h old)");
+    expect(staleLine({ source: "cbs", fetchedAt, reason: "r" }, fetchedAt + 48 * 60 * MIN)).toContain("(2 d old)");
+  });
+});
+
+describe("Cache.cached", () => {
+  test("a fresh hit makes no fetch; an expired row refetches and stores", () =>
+    runTest(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(START);
+        const cache = yield* Cache;
+        expect(yield* cache.cached(route(), Effect.succeed(1))).toBe(1);
+        expect(yield* cache.cached(route(), never())).toBe(1);
+        yield* TestClock.adjust("11 minutes");
+        expect(yield* cache.cached(route(), Effect.succeed(2))).toBe(2);
+        expect(yield* cache.cached(route(), never())).toBe(2);
+      }),
+      { clock: "test" },
+    ));
+
+  test("each caller gets its own copy of an object value", () =>
+    runTest(
+      Effect.gen(function* () {
+        const cache = yield* Cache;
+        const r = { source: "tk", key: "o", ttlSeconds: 600 };
+        const a = yield* cache.cached(r, Effect.succeed({ n: 1 }));
+        a.n = 99;
+        expect((yield* cache.cached(r, Effect.succeed({ n: 2 }))).n).toBe(1);
+      }),
+    ));
+
+  test("fresh: true refetches; valid false refetches", () =>
+    runTest(
+      Effect.gen(function* () {
+        const cache = yield* Cache;
+        yield* cache.cached(route(), Effect.succeed(1));
+        expect(yield* cache.cached(route({ fresh: true }), Effect.succeed(2))).toBe(2);
+        expect(yield* cache.cached(route({ valid: (v) => v !== 2 }), Effect.succeed(3))).toBe(3);
+      }),
+    ));
+
+  test("expired row within the stale limit + counted failure: old value and one note", () =>
+    runTest(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(START);
+        const cache = yield* Cache;
+        yield* cache.cached(route(), Effect.succeed(1));
+        yield* TestClock.adjust("30 minutes");
+        const { value, notes } = yield* withNotes(cache.cached(route(), Effect.fail(upstream503())));
+        expect(value).toBe(1);
+        expect(notes).toEqual([{ source: "tk", fetchedAt: START, reason: "HTTP 503: 503 Service Unavailable" }]);
+      }),
+      { clock: "test" },
+    ));
+
+  test("fallback without StaleNotes in context still answers", () =>
+    runTest(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(START);
+        const cache = yield* Cache;
+        yield* cache.cached(route(), Effect.succeed(1));
+        yield* TestClock.adjust("30 minutes");
+        expect(yield* cache.cached(route(), Effect.fail(upstream503()))).toBe(1);
+      }),
+      { clock: "test" },
+    ));
+
+  test("past the stale limit: the error", async () => {
+    const exit = await runTestExit(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(START);
+        const cache = yield* Cache;
+        yield* cache.cached(route(), Effect.succeed(1));
+        yield* TestClock.adjust("61 minutes");
+        return yield* cache.cached(route(), Effect.fail(upstream503()));
+      }),
+      { clock: "test" },
+    );
+    expect(Exit.isFailure(exit)).toBe(true);
+    expect(JSON.stringify(exit)).toContain("UpstreamError");
+  });
+
+  test("a 404 never falls back and records no note", () =>
+    runTest(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(START);
+        const cache = yield* Cache;
+        yield* cache.cached(route(), Effect.succeed(1));
+        yield* TestClock.adjust("11 minutes");
+        const gone = new UpstreamError({ source: "tk", status: 404, message: "404 Not Found", reason: "status" });
+        const { value, notes } = yield* withNotes(Effect.flip(cache.cached(route(), Effect.fail(gone))));
+        expect(value).toBe(gone);
+        expect(notes).toEqual([]);
+      }),
+      { clock: "test" },
+    ));
+
+  test("staleSeconds overrides the TTL class: 59 min falls back, 61 min fails", () =>
+    runTest(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(START);
+        const cache = yield* Cache;
+        const day = route({ ttlSeconds: 86400, staleSeconds: 3600 });
+        yield* cache.cached(day, Effect.succeed(1));
+        yield* TestClock.adjust("59 minutes");
+        // fresh: true forces the fetch while the row is still fresh
+        expect(yield* cache.cached({ ...day, fresh: true }, Effect.fail(upstream503()))).toBe(1);
+        yield* TestClock.adjust("2 minutes");
+        const err = yield* Effect.flip(cache.cached({ ...day, fresh: true }, Effect.fail(upstream503())));
+        expect(err).toBeInstanceOf(UpstreamError);
+      }),
+      { clock: "test" },
+    ));
+
+  test("CACHE_DISABLED: always fetches, no fallback", () =>
+    runTest(
+      Effect.gen(function* () {
+        const cache = yield* Cache;
+        expect(yield* cache.cached(route(), Effect.succeed(1))).toBe(1);
+        expect(yield* cache.cached(route(), Effect.succeed(2))).toBe(2);
+        const err = yield* Effect.flip(cache.cached(route(), Effect.fail(upstream503())));
+        expect(err).toBeInstanceOf(UpstreamError);
+      }),
+      { env: { CACHE_DISABLED: "true" } },
+    ));
+});
+
+describe("shared in-flight fetch", () => {
+  interface Probe {
+    runs: number;
+    interrupts: number;
+    fetch: Effect.Effect<number>;
+  }
+
+  function probe(): Probe {
+    const p: Probe = {
+      runs: 0,
+      interrupts: 0,
+      fetch: Effect.suspend(() => {
+        p.runs++;
+        return Effect.sleep("1 second").pipe(
+          Effect.as(7),
+          Effect.onInterrupt(() => Effect.sync(() => void p.interrupts++)),
+        );
+      }),
+    };
+    return p;
+  }
+
+  function settle(): Effect.Effect<void> {
+    return Effect.gen(function* () {
+      for (let i = 0; i < 20; i++) yield* Effect.yieldNow;
+    });
+  }
+
+  test("two concurrent callers share one fetch", () =>
+    runTest(
+      Effect.gen(function* () {
+        const cache = yield* Cache;
+        const p = probe();
+        const a = yield* Effect.forkChild(cache.cached(route(), p.fetch));
+        const b = yield* Effect.forkChild(cache.cached(route(), p.fetch));
+        yield* settle();
+        yield* TestClock.adjust("1 second");
+        expect(yield* Fiber.join(a)).toBe(7);
+        expect(yield* Fiber.join(b)).toBe(7);
+        expect(p.runs).toBe(1);
+      }),
+      { clock: "test" },
+    ));
+
+  test("interrupting one caller leaves the other's result intact", () =>
+    runTest(
+      Effect.gen(function* () {
+        const cache = yield* Cache;
+        const p = probe();
+        const a = yield* Effect.forkChild(cache.cached(route(), p.fetch));
+        const b = yield* Effect.forkChild(cache.cached(route(), p.fetch));
+        yield* settle();
+        yield* Fiber.interrupt(a);
+        yield* TestClock.adjust("1 second");
+        expect(yield* Fiber.join(b)).toBe(7);
+        expect(p.runs).toBe(1);
+        expect(p.interrupts).toBe(0);
+      }),
+      { clock: "test" },
+    ));
+
+  test("interrupting both callers interrupts the fetch once; the next call fetches anew", () =>
+    runTest(
+      Effect.gen(function* () {
+        const cache = yield* Cache;
+        const p = probe();
+        const a = yield* Effect.forkChild(cache.cached(route(), p.fetch));
+        const b = yield* Effect.forkChild(cache.cached(route(), p.fetch));
+        yield* settle();
+        yield* Fiber.interrupt(a);
+        yield* Fiber.interrupt(b);
+        expect(p.interrupts).toBe(1);
+        const c = yield* Effect.forkChild(cache.cached(route(), p.fetch));
+        yield* settle();
+        yield* TestClock.adjust("1 second");
+        expect(yield* Fiber.join(c)).toBe(7);
+        expect(p.runs).toBe(2);
+      }),
+      { clock: "test" },
+    ));
+});
+
+describe("Review Focus 3: read-only CACHE_DIR", () => {
+  // root ignores permission bits: the directory would be writable
+  const isRoot = typeof process.getuid === "function" && process.getuid() === 0;
+
+  async function readOnlyRun(cacheDir: (ro: string) => string): Promise<string[]> {
+    const ro = mkdtempSync(join(tmpdir(), "dutch-data-ro-"));
+    chmodSync(ro, 0o500);
+    const lines: string[] = [];
+    try {
+      await runTest(
+        Effect.gen(function* () {
+          const cache = yield* Cache;
+          expect(yield* cache.cached(route(), Effect.succeed(1))).toBe(1);
+          expect(yield* cache.cached(route(), Effect.succeed(2))).toBe(2);
+          expect(yield* cache.cached(route({ key: "other" }), Effect.succeed(3))).toBe(3);
+          expect(yield* cache.cached(route({ source: "cbs" }), Effect.succeed(4))).toBe(4);
+          const err = yield* Effect.flip(cache.cached(route(), Effect.fail(upstream503())));
+          expect(err).toBeInstanceOf(UpstreamError);
+        }).pipe(Effect.provide(loggerLayer("debug", (l) => lines.push(l)))),
+        { env: { CACHE_DIR: cacheDir(ro) } },
+      );
+    } finally {
+      chmodSync(ro, 0o700);
+      rmSync(ro, { recursive: true, force: true });
+    }
+    return lines.filter((l) => l.includes(" WARN "));
+  }
+
+  function expectOneWarnPerSource(warns: string[]): void {
+    expect(warns.filter((l) => l.includes("source=tk"))).toHaveLength(1);
+    expect(warns.filter((l) => l.includes("source=cbs"))).toHaveLength(1);
+    expect(warns).toHaveLength(2);
+  }
+
+  test.skipIf(isRoot)("read-only directory: fetched values, no fallback, no failure, one warning per source", async () => {
+    expectOneWarnPerSource(await readOnlyRun((ro) => ro));
+  });
+
+  test.skipIf(isRoot)("directory that can't be created: same", async () => {
+    expectOneWarnPerSource(await readOnlyRun((ro) => join(ro, "sub")));
+  });
+});
