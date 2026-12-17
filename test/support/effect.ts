@@ -1,7 +1,7 @@
 /**
  * Effect test support. `runTest(effect, { route, env, clock })` runs an effect with every service the code under test
  * needs, backed by fakes: a fake fetch over a route table (unmatched URL -> 404 `no mock route for <url>`), a temp
- * CACHE_DIR and, with `clock: "test"`, a TestClock. Later tasks add their services (AppConfig, logger, cache, ...) to
+ * CACHE_DIR (also in AppConfig; `env` overrides it) and, with `clock: "test"`, a TestClock. Later tasks add their services (AppConfig, logger, cache, ...) to
  * `TestServices` and to `testLayer`.
  */
 import { mkdtempSync, rmSync } from "node:fs";
@@ -11,6 +11,7 @@ import { Effect, Exit, Layer } from "effect";
 import type { Scope } from "effect";
 import { FetchHttpClient, type HttpClient } from "effect/http";
 import { TestClock } from "effect/testing";
+import { AppConfig, configFromEnv } from "../../src/core/config.ts";
 
 export interface FetchCall {
   url: string;
@@ -27,7 +28,10 @@ export interface TestWorld {
 }
 
 /** Services `runTest` provides. Grows as core tasks land. */
-export type TestServices = HttpClient.HttpClient | Scope.Scope;
+export type TestServices = AppConfig | HttpClient.HttpClient | Scope.Scope;
+
+/** Services `testLayer` must build; `Scope` comes from `Effect.scoped`. A service missing from the layer fails to compile. */
+type LayerServices = Exclude<TestServices, Scope.Scope>;
 
 export interface TestOptions {
   env?: Record<string, string>;
@@ -66,9 +70,12 @@ function fakeFetch(w: TestWorld, route: Route): typeof globalThis.fetch {
   return fake as typeof globalThis.fetch;
 }
 
-function testLayer(w: TestWorld, o: TestOptions): Layer.Layer<HttpClient.HttpClient> {
+function testLayer(w: TestWorld, o: TestOptions): Layer.Layer<LayerServices> {
   const http = FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch, fakeFetch(w, o.route ?? (() => undefined)))));
-  return o.clock === "test" ? Layer.merge(http, TestClock.layer()) : http;
+  // A bad `env` is a test bug: die instead of widening every test's error type with ConfigError
+  const config = Layer.orDie(configFromEnv({ CACHE_DIR: w.cacheDir, ...o.env }));
+  const base = Layer.merge(http, config);
+  return o.clock === "test" ? Layer.merge(base, TestClock.layer()) : base;
 }
 
 function begin(): TestWorld {
@@ -78,7 +85,7 @@ function begin(): TestWorld {
 
 function run<A, E, X>(effect: Effect.Effect<A, E, TestServices>, o: TestOptions, exec: (e: Effect.Effect<A, E>) => Promise<X>): Promise<X> {
   const w = begin();
-  const provided = effect.pipe(Effect.scoped, Effect.provide(testLayer(w, o))) as Effect.Effect<A, E>;
+  const provided = effect.pipe(Effect.scoped, Effect.provide(testLayer(w, o)));
   return exec(provided).finally(() => rmSync(w.cacheDir, { recursive: true, force: true }));
 }
 

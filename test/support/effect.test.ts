@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { Effect, Fiber } from "effect";
 import { HttpClient } from "effect/http";
 import { TestClock } from "effect/testing";
+import { AppConfig } from "../../src/core/config.ts";
 import { runTest, text, world } from "./effect.ts";
 
 test("runTest provides a fake fetch and records calls", async () => {
@@ -30,4 +31,12 @@ test("TestClock: a 60 s sleep completes after adjust", async () => {
     { clock: "test" },
   );
   expect(out).toBe("woke");
+});
+
+test("AppConfig comes from env with the temp CACHE_DIR", async () => {
+  const c = await runTest(Effect.service(AppConfig), { env: { OUTPUT_FORMAT: "json" } });
+  expect(c.outputFormat).toBe("json");
+  expect(c.cacheDir).toBe(world().cacheDir);
+  const d = await runTest(Effect.service(AppConfig), { env: { CACHE_DIR: "/x" } });
+  expect(d.cacheDir).toBe("/x");
 });
