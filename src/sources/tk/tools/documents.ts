@@ -2,12 +2,13 @@
 import { Clock, Effect, Schema } from "effect";
 import { Cache } from "../../../core/cache/cache.ts";
 import type { Upstream } from "../../../core/http/upstream.ts";
-import { fromPure, inputError, SourceUnavailable, ToolInputError, UpstreamError } from "../../../core/errors.ts";
+import { fromPure, inputError, ToolInputError, UpstreamError } from "../../../core/errors.ts";
 import { intDefault, oneOfDefault, optBool, optInt, optOneOf, optStr, str } from "../../../core/schema.ts";
 import { defineTool, type ToolDef } from "../../../core/tool.ts";
 import { actorLabel, finalBesluit, kamerstuk, outcome } from "../analysis.ts";
 import { documentText, fetchXmlText, kamerstukRef, resolveDocument, resourceUrl, type DocText } from "../documents.ts";
-import { fileToText, NoPdfTextError, type PdfText } from "../files.ts";
+import type { PdfText } from "../../../core/pdf-text.ts";
+import { fileToText, NoPdfTextError } from "../files.ts";
 import type { Document, Kamerstukdossier, Zaak } from "../model.ts";
 import { clean, dateRange, isGuid, list, lower, ND, SOURCE_ID, trim, truncatedNavs, TTL, type Tk, type TkError } from "../odata.ts";
 import { idIn, personIds } from "../persons.ts";
@@ -501,11 +502,12 @@ const text = defineTool({
   },
 });
 
-/** Why a bijlage's text could not be read, as one line (the call itself goes on). */
-function failureText(e: TkError): string {
+/** Why a bijlage's text could not be read, as one line (the call itself goes on); a cut-off as clientMessage says it. */
+function failureText(e: TkError, now: number): string {
   if (e instanceof ToolInputError) return e.hint ? `${e.message} ${e.hint}` : e.message;
   if (e instanceof UpstreamError) return e.message;
-  return e instanceof SourceUnavailable ? `${e.source} upstream unavailable: cut off after repeated failures` : String(e);
+  const secs = Math.max(1, Math.ceil((e.until - now) / 1000));
+  return `${e.source} upstream unavailable: cut off after repeated failures, retry in ${secs} s`;
 }
 
 function bijlageRow(b: Document, includeText: boolean | undefined, max: number): TkFile<Record<string, unknown>> {
@@ -521,7 +523,7 @@ function bijlageRow(b: Document, includeText: boolean | undefined, max: number):
       const cut = r.text.length > max;
       return { ...base, bron: r.bron, tekens: r.text.length, tekst: cut ? `${r.text.slice(0, max)} […]` : r.text, fout: null };
     }),
-    Effect.catch((e) => Effect.succeed({ ...base, bron: null, tekens: null, tekst: null, fout: failureText(e) })),
+    Effect.catch((e) => Effect.map(Clock.currentTimeMillis, (now) => ({ ...base, bron: null, tekens: null, tekst: null, fout: failureText(e, now) }))),
   );
 }
 

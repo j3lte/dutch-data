@@ -1,5 +1,4 @@
-// Offline: the Effect SRU client (sru.ts) and document lookups (documents.ts) that the old-style tools reach through
-// legacy/ until Task 23 ports them.
+// Offline: the SRU client (sru.ts) and document lookups (documents.ts).
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { Breaker } from "../../../src/core/breaker.ts";

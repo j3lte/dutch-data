@@ -10,7 +10,8 @@ import { kamerstuk } from "./analysis.ts";
 import type { Document, DocumentPublicatie, Vergadering, Verslag } from "./model.ts";
 import { BASE, isGuid, list, ND, SOURCE_ID, TTL, type Tk, type TkError } from "./odata.ts";
 import { and, lit } from "../../lib/odata.ts";
-import { fileToText, type PdfText } from "./files.ts";
+import type { PdfText } from "../../core/pdf-text.ts";
+import { fileToText } from "./files.ts";
 import { parseVlos, signatories, stripBom, xmlToText, type Vlos } from "./xml.ts";
 
 export const REFERENCE_HINT = 'Use a document number (2026D12345), a zaak number (2026Z12345), a kamerstuk ("36600-VII nr 12" or "37020-XIV-87") or a GUID.';

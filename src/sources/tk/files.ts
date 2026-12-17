@@ -11,9 +11,10 @@ import { execFile } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Context, Effect, Layer, Result } from "effect";
+import { type Context, Effect, Layer, Result } from "effect";
 import { fromPure, inputError, ToolInputError, UpstreamError } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
+import { PdfText, type PdfResult } from "../../core/pdf-text.ts";
 import { SOURCE_ID, type TkError } from "./odata.ts";
 import { xmlToText } from "./xml.ts";
 import { readZipEntry, ZipError } from "./zip.ts";
@@ -51,11 +52,6 @@ function noPdfTextMessage(url: string, reason: "no-reader" | "no-text"): [string
     "Reading PDF text failed: `pdftotext` (poppler) is not installed and the built-in PDF reader (dist/pdf.js) is missing.",
     `Reinstall dutch-data, or install poppler (macOS: brew install poppler; Debian/Ubuntu: apt install poppler-utils; Windows: scoop install poppler), or open the PDF: ${url}`,
   ];
-}
-
-export interface PdfResult {
-  text: string;
-  bron: string;
 }
 
 function pdfResult(text: string, url: string): Effect.Effect<PdfResult, ToolInputError> {
@@ -111,18 +107,6 @@ export interface PdfTextOptions {
   /** The built-in reader's time limit, ms. Default 30 s. */
   pdfJsTimeoutMs?: number;
 }
-
-export class PdfText extends Context.Service<
-  PdfText,
-  {
-    /** Whether pdftotext can be started; probed once per layer, on first use. */
-    hasPdftotext: Effect.Effect<boolean>;
-    /** Whether the built-in reader loads; loaded once per layer, on first use. */
-    hasPdfJs: Effect.Effect<boolean>;
-    /** Text of a PDF: pdftotext, then the built-in reader once if that fails; or the built-in reader alone. */
-    text(bytes: Uint8Array, url: string): Effect.Effect<PdfResult, ToolInputError>;
-  }
->()("dutch-data/PdfText") {}
 
 /**
  * pdftotext on a file, as a child process killed when the effect is interrupted. Its output is UTF-8 text; a failure

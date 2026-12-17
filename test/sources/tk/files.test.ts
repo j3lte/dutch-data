@@ -8,7 +8,8 @@ import { Effect, Fiber } from "effect";
 import { TestClock } from "effect/testing";
 import { ToolInputError } from "../../../src/core/errors.ts";
 import { ddAgenda } from "../../../src/sources/tk/debatdirect.ts";
-import { fileToText, makePdfTextLayer, PdfText } from "../../../src/sources/tk/files.ts";
+import { PdfText } from "../../../src/core/pdf-text.ts";
+import { fileToText, makePdfTextLayer } from "../../../src/sources/tk/files.ts";
 import { runTest, text, world } from "../../support/effect.ts";
 
 const PDF_URL = "https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0/Document/d1/resource";

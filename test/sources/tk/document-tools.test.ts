@@ -302,6 +302,21 @@ describe("tk_attachments includeText cap", () => {
   });
 });
 
+describe("tk_attachments when downloads are cut off", () => {
+  test("bijlagen past the open breaker get fout in clientMessage wording, the call still succeeds", async () => {
+    const bijlagen: Record<string, unknown>[] = [];
+    for (let i = 1; i <= 10; i++) bijlagen.push({ Id: `b${i}`, DocumentNummer: `2026D${i}`, Onderwerp: `Bijlage ${i}`, ContentType: "application/pdf", ContentLength: 1024 });
+    mock((url) => {
+      if (url.pathname.endsWith("/resource")) return new Response("down", { status: 503 });
+      return entity(url) === "Document" ? json({ value: [{ Id: "d1", DocumentNummer: "2026D61434", Soort: "Brief regering", BijlageDocument: bijlagen }] }) : undefined;
+    });
+    const r = (await call("tk_attachments", { reference: "2026D61434", includeText: true }, { pdftotext: true })) as { bijlagen: Record<string, unknown>[] };
+    const fouten = r.bijlagen.map((b) => String(b.fout));
+    expect(fouten.some((f) => /^tk upstream unavailable: cut off after repeated failures, retry in \d+ s$/.test(f))).toBe(true);
+    expect(fouten.every((f) => f.length > 0 && f !== "null")).toBe(true);
+  });
+});
+
 describe("file extraction failures are tool errors with the file URL", () => {
   const brief = { Id: "d1", DocumentNummer: "2026D61434", Soort: "Brief regering", ContentType: "application/pdf", ContentLength: 10, BijlageDocument: [] };
   const URL_D1 = "https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0/Document/d1/resource";

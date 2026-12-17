@@ -19,7 +19,8 @@ import { SqliteFiles, sqliteFilesLayer } from "../../src/core/db.ts";
 import { Upstream, upstreamLayer } from "../../src/core/http/upstream.ts";
 import { isLogLevel, loggerLayer } from "../../src/core/log.ts";
 import { Memo, memoLayer } from "../../src/core/memo.ts";
-import { PdfText, pdfTextLayer } from "../../src/sources/tk/files.ts";
+import type { PdfText } from "../../src/core/pdf-text.ts";
+import { pdfTextLayer } from "../../src/sources/tk/files.ts";
 
 export interface FetchCall {
   url: string;
