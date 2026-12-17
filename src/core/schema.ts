@@ -15,6 +15,11 @@ export interface StrOptions {
   pattern?: RegExp;
   /** Decode error for a value that misses `pattern` (an LLM-actionable hint, e.g. "use YYYY-MM-DD"). */
   message?: string;
+  /**
+   * `min` counts the trimmed value, like zod's `.trim().min(n)` did: "  " is too short for `min: 1`. The decoded
+   * value keeps its whitespace (handlers trim); the JSON Schema is unchanged.
+   */
+  trim?: boolean;
 }
 
 export interface IntOptions {
@@ -49,9 +54,16 @@ function minLength(min: number): SchemaAST.Check<string> {
   return Schema.isMinLength(min, { toJsonSchema: () => ({ minLength: min }) });
 }
 
+/** min on the trimmed value, with zod's message (what 0.2.0 answered for blank input). */
+function trimmedMinLength(min: number): SchemaAST.Check<string> {
+  return Schema.makeFilter((s: string) => s.trim().length >= min || `Too small: expected string to have >=${min} characters`, {
+    toJsonSchema: () => ({ minLength: min }),
+  });
+}
+
 function stringChecks(o: StrOptions): SchemaAST.Check<string>[] {
   const checks: SchemaAST.Check<string>[] = [];
-  if (o.min !== undefined) checks.push(minLength(o.min));
+  if (o.min !== undefined) checks.push(o.trim ? trimmedMinLength(o.min) : minLength(o.min));
   if (o.pattern !== undefined) checks.push(Schema.isPattern(unicode(o.pattern), o.message ? { message: o.message } : undefined));
   return checks;
 }

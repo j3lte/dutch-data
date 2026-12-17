@@ -16,7 +16,7 @@ import { isGeo, isTime } from "./select.ts";
 
 // ---------- shared field descriptions ----------
 
-const TABLE = str("Table id, e.g. `03759ned`.", { min: 1 });
+const TABLE = str("Table id, e.g. `03759ned`.", { min: 1, trim: true });
 const REGIONS = optStr("Names or codes, comma list, e.g. `Utrecht (PV)`, `GM*`. Default NL01.");
 const LEVEL = optOneOf("All areas of this level.", LEVELS);
 const WITHIN = optStr("Parent area for `level`, e.g. `Zeeland`.");
@@ -78,7 +78,7 @@ const searchTablesTool = defineTool({
     "Find CBS StatLine tables (Dutch official statistics) by title words, when you lack a table id. All words must match; titles are " +
     "Dutch. Returns ids, title, period, status, best first. Next: cbs_table_info.",
   parameters: Schema.Struct({
-    query: str("Title words, e.g. `werkloosheid gemeente`.", { min: 1 }),
+    query: str("Title words, e.g. `werkloosheid gemeente`.", { min: 1, trim: true }),
     includeDiscontinued: boolDefault("Include discontinued tables.", false),
     english: boolDefault("English tables (`…ENG`) instead.", false),
     deep: boolDefault("Also search table descriptions.", false),
@@ -118,7 +118,7 @@ const codesTool = defineTool({
     "measure codes for cbs_query. Includes historical codes; levels mix.",
   parameters: Schema.Struct({
     table: TABLE,
-    dimension: str("Dimension id (`RegioS`, `Herkomstland`) or `Measure`.", { min: 1 }),
+    dimension: str("Dimension id (`RegioS`, `Herkomstland`) or `Measure`.", { min: 1, trim: true }),
     search: optStr("Id or title fragment, e.g. `turk`."),
     group: optStr("Hierarchy group id or title, e.g. `GMPV26`."),
     limit: intDefault("Max codes; `totaal` has the full count.", 200, { min: 1, max: 20_000 }),
@@ -237,7 +237,7 @@ const rawTool = defineTool({
     "Raw OData GET on CBS for what cbs_query can't express ($count, `<Dim>Groups`). v4: filtering on Value gives 400. v3: codes are " +
     "space-padded; ranges and $orderby silently wrong.",
   parameters: Schema.Struct({
-    path: str("Path under datasets.cbs.nl/odata/v1 (`CBS/03759ned/Observations`), or a full opendata/dataderden.cbs.nl URL.", { min: 1 }),
+    path: str("Path under datasets.cbs.nl/odata/v1 (`CBS/03759ned/Observations`), or a full opendata/dataderden.cbs.nl URL.", { min: 1, trim: true }),
     params: Schema.optionalKey(
       Schema.Union([Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Finite])), Schema.String]).annotate({
         description: "OData options ($filter, $select, $top, …), object or string.",

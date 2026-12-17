@@ -706,3 +706,21 @@ describe("Effect port", () => {
     expect(calls.slice(n).some((c) => c.url.includes("ODataCatalog") || c.url.endsWith("/CBS/Datasets?$select=Identifier%2CModified%2CStatus%2CObservationCount"))).toBe(false);
   });
 });
+
+describe("blank text inputs", () => {
+  // 0.2.0 trimmed these with zod (`.trim().min(1)`): blank input was refused with zod's message before any request
+  const MSG = "Too small: expected string to have >=1 characters";
+  test.each([
+    ["cbs_search_tables", { query: "  " }, "query"],
+    ["cbs_table_info", { table: "  " }, "table"],
+    ["cbs_query", { table: " \t" }, "table"],
+    ["cbs_codes", { table: "03759ned", dimension: "  " }, "dimension"],
+    ["cbs_raw", { path: "  " }, "path"],
+    ["cbs_table_info", { table: "" }, "table"],
+  ] as const)("%s %j is refused as in 0.2.0", async (name, input, field) => {
+    const r = await outcome(name, input);
+    expect(r.isError).toBe(true);
+    expect(r.text).toBe(`invalid input:\n  ${field}: ${MSG}`);
+    expect(calls).toHaveLength(0);
+  });
+});
