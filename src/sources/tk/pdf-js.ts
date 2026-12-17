@@ -56,7 +56,7 @@ export async function readPdf(open: OpenPdf, bytes: Uint8Array, signal?: AbortSi
 /**
  * Text of all pages, normalised like the pdftotext path (no trailing spaces, at most one blank line). `signal` is the
  * caller's time limit (files.ts races this call against it). Errors stay plain Errors: this module is bundled
- * separately (dist/pdf.js), so error classes from src/errors.ts would not be the caller's classes.
+ * separately (dist/pdf.js), so error classes from src/core/errors.ts would not be the caller's classes.
  */
 export async function pdfTextJs(bytes: Uint8Array, signal?: AbortSignal): Promise<string> {
   const { getDocument } = await getResolvedPDFJS();

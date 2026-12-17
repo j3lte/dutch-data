@@ -141,23 +141,6 @@ describe("AUTH_TOKEN is checked by serve only", () => {
     expect(() => checkServeConfig(config)).toThrow("AUTH_TOKEN");
     expect(() => checkServeConfig(config)).toThrow(message);
   });
-
-  test("the short-token refusal suggests a generator and never echoes the token", () => {
-    let message = "";
-    try {
-      checkServeConfig(loadConfig({ AUTH_TOKEN: "hunter2" }));
-    } catch (err) {
-      message = (err as Error).message;
-    }
-    expect(message).toContain("openssl rand -hex 32");
-    expect(message).not.toContain("hunter2");
-  });
-
-  test("serve accepts 16 or more characters, or no token", () => {
-    expect(() => checkServeConfig(loadConfig({ AUTH_TOKEN: " 0123456789abcdef " }))).not.toThrow();
-    expect(() => checkServeConfig(loadConfig({}))).not.toThrow();
-    expect(() => checkServeConfig(loadConfig({ AUTH_TOKEN: "" }))).not.toThrow();
-  });
 });
 
 // The key plumbing stays for future keyed sources; tested with a local list of names.

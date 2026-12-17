@@ -227,7 +227,7 @@ export function httpApp(config: Config, list: readonly Source[] = sources): Laye
 export function checkServe(config: Config): Effect.Effect<void, ConfigError> {
   return Effect.try({
     try: () => checkServeConfig(config),
-    catch: (e) => new ConfigError({ message: e instanceof Error ? e.message : String(e) }),
+    catch: (e) => (e instanceof ConfigError ? e : new ConfigError({ message: e instanceof Error ? e.message : String(e) })),
   });
 }
 

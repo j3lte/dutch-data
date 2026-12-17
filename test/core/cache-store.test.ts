@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Context, Effect, Layer } from "effect";
 import { AppConfig } from "../../src/core/config.ts";
@@ -377,4 +379,34 @@ describe("two instances on one dir (Review Focus 5)", () => {
         }
       }),
     ));
+});
+
+describe("two processes on one file (Review Focus 5, spawned)", () => {
+  test("each writes 200 rows to one cache file: no lock errors, all 400 rows there", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "dutch-data-procs-"));
+    const script = join(import.meta.dir, "..", "fixtures", "cache-writer.ts");
+    function run(tag: string): Promise<string> {
+      return new Promise((resolve, reject) => {
+        const base: Record<string, string | undefined> = { ...process.env };
+        delete base.LOG_LEVEL;
+        const p = spawn(process.execPath, [script, tag], { env: { ...base, CACHE_DIR: dir }, stdio: ["ignore", "ignore", "pipe"] });
+        let err = "";
+        p.stderr.on("data", (d: Buffer) => (err += d.toString()));
+        p.on("error", reject);
+        p.on("close", (code) => (code === 0 ? resolve(err) : reject(new Error(`writer ${tag} exited ${code}: ${err}`))));
+      });
+    }
+    try {
+      const stderr = await Promise.all([run("a"), run("b")]);
+      expect(stderr.join("")).toBe("");
+      const db = await openDb(join(dir, "shared.db"));
+      try {
+        expect(db.prepare("SELECT COUNT(*) AS n FROM entries").get<{ n: number }>()?.n).toBe(400);
+      } finally {
+        db.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 20_000);
 });

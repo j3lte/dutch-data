@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { toPlain } from "../src/format.ts";
+import { formatResult, toPlain } from "../src/format.ts";
 
 describe("toPlain", () => {
   test.each<[string, unknown, unknown]>([
@@ -20,5 +20,17 @@ describe("toPlain", () => {
     expect(toPlain(undefined)).toBeUndefined();
     const s = Symbol("s");
     expect(toPlain(s)).toBe(s);
+  });
+});
+
+describe("formatResult", () => {
+  test("TOON moves long multi-line texts below the structure", () => {
+    const tekst = `Paragraaf 1\n${"x".repeat(250)}\nParagraaf 2`;
+    const out = formatResult({ tabel: "85458NED", tekst, kort: "a\nb" }, "toon");
+    expect(out).toBe(`tabel: 85458NED\ntekst: "<text below: tekst>"\nkort: "a\\nb"\n\n--- tekst ---\n${tekst}`);
+  });
+
+  test("ndjson writes one line per element", () => {
+    expect(formatResult([{ a: 1 }, { a: 2 }], "ndjson")).toBe('{"a":1}\n{"a":2}');
   });
 });
