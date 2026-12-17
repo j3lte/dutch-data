@@ -40,10 +40,33 @@ export function nlDate(d: string): string {
   if (!isDay(d)) throw badDay(d);
   // Sample the offset at 00:00 UTC, 1–2 hours after local midnight: EU clocks change at 01:00 UTC, so no change
   // falls in between. Noon would give the wrong offset on the two change days (2026-03-29 midnight is +01:00).
-  let off = "+0";
-  for (const p of OFFSET_FMT.formatToParts(new Date(`${d}T00:00:00Z`))) if (p.type === "timeZoneName") off = p.value.replace("GMT", "") || "+0";
+  const off = offsetAt(new Date(`${d}T00:00:00Z`));
   const [h = "0", m = "00"] = off.slice(1).split(":");
   return `${d}T00:00:00${off[0]}${h.padStart(2, "0")}:${m}`;
+}
+
+/** Europe/Amsterdam's UTC offset at an instant, as Intl spells it without "GMT": "+1", "+2". */
+function offsetAt(at: Date): string {
+  for (const p of OFFSET_FMT.formatToParts(at)) if (p.type === "timeZoneName") return p.value.replace("GMT", "") || "+0";
+  return "+0";
+}
+
+const LOCAL_STAMP = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.\d+)?$/;
+
+/**
+ * A Europe/Amsterdam wall-clock time without offset ("2026-12-09T14:02:55", as stenograms write it) with its offset
+ * in the compact form Debat Direct uses: "2026-12-09T14:02:55+0100". In the repeated autumn hour the first (summer)
+ * occurrence wins; a time in the skipped spring hour gets +0100. Fractional seconds are dropped (Debat Direct works in
+ * whole seconds). Anything else, an impossible time like 25:00:00 included, is returned unchanged.
+ */
+export function amsterdamStamp(local: string): string {
+  const base = LOCAL_STAMP.exec(local)?.[1];
+  if (!base) return local;
+  const wall = Date.parse(`${base}Z`);
+  if (Number.isNaN(wall)) return local;
+  // the right offset is the one in force at the instant it implies
+  for (const h of [2, 1]) if (offsetAt(new Date(wall - h * 3_600_000)) === `+${h}`) return `${base}+0${h}00`;
+  return `${base}+0100`;
 }
 
 /** Date part (YYYY-MM-DD) of an ISO timestamp or DateTimeOffset, as written (no time-zone shift); null for null. */

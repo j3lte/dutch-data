@@ -1,0 +1,130 @@
+/**
+ * Debat Direct (debatdirect.tweedekamer.nl): the Tweede Kamer's video of plenary and commissie debates.
+ *
+ * EXPERIMENTAL: this is the undocumented API behind the Debat Direct apps, read from the web app's bundle (app
+ * version 12.25.2, 2026-12-17). The Kamer runs it, but it has no public docs and can change without notice; the live
+ * tests (test/live/tk.live.ts, "video …") catch that. Read-only GETs on the CDN mirror of
+ * api.debatdirect.tweedekamer.nl. The `stream-share` MP4 renderer is deliberately not used: it submits a job.
+ *
+ * Verified 2026-12-17: /agenda/{day} back to at least 2012; video is one HLS stream per room per day, and the web
+ * app's own trick (`&start=…&end=…` on that playlist) makes the server return a playlist cut to the range, no auth,
+ * also across midnight (an 11.9 h overnight debate stays on its start day's stream).
+ */
+import { ToolInputError, UpstreamError } from "../../errors.ts";
+import { fetchJson, Throttle } from "../../http-client.ts";
+import { addDays, today } from "../../lib/dates.ts";
+import { SOURCE_ID } from "./odata.ts";
+
+export const DD_API = "https://cdn.debatdirect.tweedekamer.nl/api";
+export const DD_SITE = "https://debatdirect.tweedekamer.nl";
+/** Licentievoorwaarden Audiovisueel Materiaal Tweede Kamer: research/journalism use, attribution, edit notice. */
+export const LICENTIE = "https://www.tweedekamer.nl/contact-en-bezoek/persinformatie/audiovisuele-vergaderbeelden-afnemen";
+
+export interface DdEvent {
+  eventStart: string;
+  eventType: string;
+  objectId?: string;
+}
+
+export interface DdDebate {
+  id: string;
+  name: string;
+  slug: string;
+  debateType?: string;
+  debateDate: string;
+  /** Debat Direct writes "2026-12-16T10:02:08+0100": parse with ddMs, never Date.parse. */
+  startedAt?: string | null;
+  endedAt?: string | null;
+  startsAt?: string;
+  endsAt?: string;
+  locationId: string;
+  locationName: string;
+  categoryIds?: string[];
+  dossierIds?: string[];
+  events?: DdEvent[];
+  video?: { catchup?: { url?: string; vodUrl?: string } };
+}
+
+export interface DdPerson {
+  naam: string;
+  fractie: string | null;
+  functie: string | null;
+}
+
+interface DdActors {
+  politicians?: { id: string; name?: string; partyId?: string; title?: string | null }[];
+  parties?: { id: string; shorthand?: string }[];
+}
+
+// a different server from the gegevensmagazijn: its own throttle
+const throttle = new Throttle(5);
+const COMPACT_OFFSET = /([+-]\d\d)(\d\d)$/;
+const WEEK = 7 * 86_400;
+const QUARTER_HOUR = 900;
+
+/** Epoch ms of a Debat Direct ("+0100") or ISO ("+01:00") timestamp; NaN when it is not one. */
+export function ddMs(stamp: string): number {
+  return Date.parse(stamp.replace(COMPACT_OFFSET, "$1:$2"));
+}
+
+/** Cache TTL for a day's data: settled after two days (a week), else a quarter of an hour (debates run late). */
+export function ddTtl(date: string): number {
+  return date < addDays(today(), -2) ? WEEK : QUARTER_HOUR;
+}
+
+/** Errors name Debat Direct: "tk upstream error" alone reads as the gegevensmagazijn, which is still fine. */
+async function get<T>(path: string, ttl: number): Promise<T> {
+  try {
+    return await fetchJson<T>(`${DD_API}${path}`, { source: SOURCE_ID, throttle, timeoutMs: 20_000, cache: { key: `dd:${path}`, ttl } });
+  } catch (err) {
+    if (err instanceof UpstreamError) throw new UpstreamError(err.source, err.status, `Debat Direct (experimental API): ${err.message}`, err.url);
+    throw err;
+  }
+}
+
+/** The day's debates (all rooms), as on the Debat Direct agenda. */
+export async function ddAgenda(date: string): Promise<DdDebate[]> {
+  return (await get<{ debates?: DdDebate[] }>(`/agenda/${date}`, ddTtl(date))).debates ?? [];
+}
+
+/** One debate with its events, dossiers and video URLs. An unknown id is bad input. */
+export async function ddDebate(id: string, date?: string): Promise<DdDebate> {
+  try {
+    return await get<DdDebate>(`/debates/${encodeURIComponent(id)}`, date ? ddTtl(date) : QUARTER_HOUR);
+  } catch (err) {
+    if (err instanceof UpstreamError && err.status === 404)
+      throw new ToolInputError(`Debat Direct has no debate ${id}`, 'List a day\'s debates with tk_video date "YYYY-MM-DD".');
+    throw err;
+  }
+}
+
+/** Politicians of a day by Debat Direct id, with their fractie (shorthand) or, for bewindspersonen, their title. */
+export async function ddPeople(date: string): Promise<Map<string, DdPerson>> {
+  const a = await get<DdActors>(`/actors/${date}`, ddTtl(date));
+  const party = new Map<string, string>();
+  for (const p of a.parties ?? []) if (p.shorthand) party.set(p.id, p.shorthand);
+  const out = new Map<string, DdPerson>();
+  for (const p of a.politicians ?? []) {
+    const functie = p.title && p.title !== "Tweede Kamerlid" ? p.title : null;
+    out.set(p.id, { naam: p.name ?? "?", fractie: (p.partyId && party.get(p.partyId)) || null, functie });
+  }
+  return out;
+}
+
+/** The Debat Direct page of a debate; `at` (a timestamp) makes the player seek there. */
+export function pageUrl(d: DdDebate, at?: string): string {
+  const url = `${DD_SITE}/${d.debateDate}/${d.categoryIds?.[0] ?? "overig"}/${d.locationId}/${d.slug}`;
+  return at ? `${url}?pdt=${encodeURIComponent(at)}&auto=1` : url;
+}
+
+/**
+ * HLS playlist of [start, end] of the debate's room stream: the VOD playlist once the debate ended, else the live
+ * catchup playlist (from start, no end). Null when Debat Direct has no video for it.
+ */
+export function clipUrl(d: DdDebate, start: string, end?: string | null): string | null {
+  const c = d.video?.catchup;
+  const base = d.endedAt ? (c?.vodUrl ?? c?.url) : c?.url;
+  if (!base) return null;
+  const range = `start=${encodeURIComponent(start)}${end ? `&end=${encodeURIComponent(end)}` : ""}`;
+  return `${base}${base.includes("?") ? "&" : "?"}${range}`;
+}

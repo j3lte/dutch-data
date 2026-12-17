@@ -4,7 +4,7 @@
  * Fixed ids (2026Z26558, 37020-XIV nr 87, 2026A05563 …) are settled records verified on 2026-12-15.
  */
 import { hasPdftotext } from "../../src/sources/tk/files.ts";
-import { assert, callTool, type LiveCase } from "./index.ts";
+import { assert, callTool, type LiveCase, rejects } from "./index.ts";
 
 type Obj = Record<string, unknown>;
 
@@ -382,6 +382,65 @@ export const cases: LiveCase[] = [
     async run() {
       const r = obj(await callTool("tk_text", { reference: "ah-tk-20262027-61", maxChars: 300 }));
       assert(String(r.titel).includes("Maeijer"), `titel, got ${r.titel}`);
+    },
+  },
+  {
+    name: "video 2026A00692",
+    async run() {
+      const r = obj(await callTool("tk_video", { activity: "2026A00692" }));
+      const seg = arr(r.segmenten)[0] ?? {};
+      assert(seg.zaal === "Troelstrazaal", `zaal, got ${seg.zaal}`);
+      const body = await (await fetch(String(seg.hls))).text();
+      assert(body.startsWith("#EXTM3U"), `HLS playlist, got ${body.slice(0, 80)}`);
+    },
+  },
+  {
+    name: "video 2026A09593 split by the votes",
+    async run() {
+      const r = obj(await callTool("tk_video", { activity: "2026A09593" }));
+      assert(arr(r.segmenten).length === 2, `two segments, got ${arr(r.segmenten).length}`);
+    },
+  },
+  {
+    name: "video procedural items: one segment each",
+    async run() {
+      for (const [nr, want] of [
+        ["2026A09442", "Regeling van werkzaamheden"],
+        ["2026A09423", "Extra regeling van werkzaamheden"],
+        ["2026A09198", "Stemmingen"],
+      ]) {
+        const segs = arr(obj(await callTool("tk_video", { activity: nr })).segmenten);
+        assert(segs.length === 1 && segs[0]?.naam === want, `${nr}: one "${want}", got ${segs.map((s) => s.naam).join(" | ")}`);
+      }
+    },
+  },
+  {
+    name: "video refuses cancelled and besloten",
+    async run() {
+      await rejects(callTool("tk_video", { activity: "2026A06013" }), /geannuleerd/);
+      await rejects(callTool("tk_video", { activity: "2026A05806" }), /besloten/);
+    },
+  },
+  {
+    name: "video day listing",
+    async run() {
+      assert(items(await callTool("tk_video", { date: "2026-12-16" })).length > 10, "debates of 2026-12-16");
+    },
+  },
+  {
+    name: "video speaker turns",
+    async run() {
+      const r = obj(await callTool("tk_video", { activity: "2026A00692", speaker: "keijzer" }));
+      assert(arr(r.fragmenten).length > 0, "turns of Keijzer");
+    },
+  },
+  {
+    name: "transcript video",
+    async run() {
+      const r = obj(await callTool("tk_transcript", { activity: "2026A07260", video: true, maxChars: 300 }));
+      const s = arr(r.speeches)[0] ?? {};
+      assert(String(s.hls).startsWith("https://"), `hls, got ${s.hls}`);
+      assert(String(s.pagina).includes("?pdt="), `pagina, got ${s.pagina}`);
     },
   },
 ];

@@ -1,0 +1,292 @@
+{
+  "debates": [
+    {
+      "id": "512e33a8-e01c-4347-a21f-ab94729204d0",
+      "name": "Vreemdelingen- en asielbeleid",
+      "slug": "vreemdelingen-en-asielbeleid-10-00",
+      "debateType": "Commissiedebat",
+      "debateDate": "2026-12-10",
+      "startedAt": "2026-12-10T09:31:07+0100",
+      "endedAt": "2026-12-10T12:50:19+0100",
+      "startsAt": "2026-12-10T09:31:07+0100",
+      "endsAt": "2026-12-10T12:50:21+0100",
+      "locationId": "troelstrazaal",
+      "locationName": "Troelstrazaal",
+      "categoryIds": [
+        "justitie-veiligheid"
+      ]
+    },
+    {
+      "id": "edac3661-498e-488b-b662-5df134cb934f",
+      "name": "Digitale autonomie",
+      "slug": "digitale-autonomie-10-00",
+      "debateType": "Commissiedebat",
+      "debateDate": "2026-12-10",
+      "startedAt": "2026-12-10T09:34:14+0100",
+      "endedAt": "2026-12-10T12:51:32+0100",
+      "startsAt": "2026-12-10T09:34:14+0100",
+      "endsAt": "2026-12-10T12:51:34+0100",
+      "locationId": "klompezaal",
+      "locationName": "Klompézaal",
+      "categoryIds": [
+        "binnenlandse-zaken"
+      ]
+    },
+    {
+      "id": "233fa207-36d2-4972-8f7b-4f48794863d7",
+      "name": "Procedurevergadering commissie voor de Rijksuitgaven en commissie voor Financiën",
+      "slug": "procedurevergadering-commissie-voor-de-rijksuitgaven-en-commissie-voor-financien-10-00",
+      "debateType": "Procedurevergadering",
+      "debateDate": "2026-12-10",
+      "startedAt": "2026-12-10T10:00:04+0100",
+      "endedAt": "2026-12-10T10:18:38+0100",
+      "startsAt": "2026-12-10T10:00:00+0100",
+      "endsAt": "2026-12-10T11:00:00+0100",
+      "locationId": "wttewaall-van-stoetwegenzaal",
+      "locationName": "Wttewaall van Stoetwegenzaal",
+      "categoryIds": [
+        "financien"
+      ]
+    },
+    {
+      "id": "24ceacd0-3503-44a3-8503-78467b2e9b02",
+      "name": "Weerbare Zorg",
+      "slug": "weerbare-zorg-10-00",
+      "debateType": "Rondetafelgesprek",
+      "debateDate": "2026-12-10",
+      "startedAt": "2026-12-10T10:03:33+0100",
+      "endedAt": "2026-12-10T13:59:58+0100",
+      "startsAt": "2026-12-10T10:03:33+0100",
+      "endsAt": "2026-12-10T13:59:59+0100",
+      "locationId": "groen-van-prinstererzaal",
+      "locationName": "Groen van Prinstererzaal",
+      "categoryIds": [
+        "zorg-gezondheid"
+      ]
+    },
+    {
+      "id": "1880fcd3-f381-4c47-a173-6594842950d4",
+      "name": "Opening",
+      "slug": "opening-10-15",
+      "debateType": "Opening",
+      "debateDate": "2026-12-10",
+      "startedAt": "2026-12-10T10:14:56+0100",
+      "endedAt": "2026-12-10T10:15:04+0100",
+      "startsAt": "2026-12-10T10:14:56+0100",
+      "endsAt": "2026-12-10T10:15:04+0100",
+      "locationId": "plenaire-zaal",
+      "locationName": "Plenaire zaal",
+      "categoryIds": [
+        "overig"
+      ]
+    },
+    {
+      "id": "16a0e7a9-341b-43b3-8f1b-26ff6038dc63",
+      "name": "Mededelingen",
+      "slug": "mededelingen-10-16",
+      "debateType": "Mededelingen",
+      "debateDate": "2026-12-10",
+      "startedAt": "2026-12-10T10:15:04+0100",
+      "endedAt": "2026-12-10T10:15:06+0100",
+      "startsAt": "2026-12-10T10:15:04+0100",
+      "endsAt": "2026-12-10T10:15:06+0100",
+      "locationId": "plenaire-zaal",
+      "locationName": "Plenaire zaal",
+      "categoryIds": [
+        "overig"
+      ]
+    },
+    {
+      "id": "e3cd340a-2c3a-4553-a5a9-996675d5d84e",
+      "name": "Landbouw- en Visserijraad d.d. 14-15 december 2026",
+      "slug": "onder-voorbehoud-landbouw-en-visserijraad-dd-14-en-15-december-2026-10-17",
+      "debateType": "Plenair debat",
+      "debateDate": "2026-12-10",
+      "startedAt": "2026-12-10T10:15:06+0100",
+      "endedAt": "2026-12-10T10:51:43+0100",
+      "startsAt": "2026-12-10T10:15:06+0100",
+      "endsAt": "2026-12-10T10:51:43+0100",
+      "locationId": "plenaire-zaal",
+      "locationName": "Plenaire zaal",
+      "categoryIds": [
+        "internationaal"
+      ]
+    },
+    {
+      "id": "e0b17a86-da61-49e9-b96d-bc99aae261ab",
+      "name": "Raad Buitenlandse Zaken d.d. 14 december 2026",
+      "slug": "onder-voorbehoud-raad-buitenlandse-zaken-dd-14-december-2026-10-40",
+      "debateType": "Plenair debat",
+      "debateDate": "2026-12-10",
+      "startedAt": "2026-12-10T10:51:43+0100",
+      "endedAt": "2026-12-10T11:17:55+0100",
+      "startsAt": "2026-12-10T10:51:43+0100",
+      "endsAt": "2026-12-10T11:17:55+0100",
+      "locationId": "plenaire-zaal",
+      "locationName": "Plenaire zaal",
+      "categoryIds": [
+        "internationaal"
+      ]
+    },
+    {
+      "id": "53c090b9-fe3c-4a4f-8df9-60a32bf681bc",
+      "name": "Expertgroep Gezondheid IJmond over haar derde advies",
+      "slug": "expertgroep-gezondheid-ijmond-over-haar-derde-advies-11-15",
+      "debateType": "Technische briefing",
+      "debateDate": "2026-12-10",
+      "startedAt": "2026-12-10T11:16:43+0100",
+      "endedAt": "2026-12-10T11:53:21+0100",
+      "startsAt": "2026-12-10T11:16:43+0100",
+      "endsAt": "2026-12-10T11:53:23+0100",
+      "locationId": "wttewaall-van-stoetwegenzaal",
+      "locationName": "Wttewaall van Stoetwegenzaal",
+      "categoryIds": [
+        "klimaat"
+      ]
+    },
+    {
+      "id": "f914da16-c3e3-42fd-8b40-63e3257ca7aa",
+      "name": "Europese top d.d. 17-18 december 2026",
+      "slug": "europese-top-van-17-en-18-december-2026-10-40",
+      "debateType": "Plenair debat",
+      "debateDate": "2026-12-10",
+      "startedAt": "2026-12-10T11:17:55+0100",
+      "endedAt": "2026-12-10T13:52:40+0100",
+      "startsAt": "2026-12-10T11:17:55+0100",
+      "endsAt": "2026-12-10T13:52:40+0100",
+      "locationId": "plenaire-zaal",
+      "locationName": "Plenaire zaal",
+      "categoryIds": [
+        "internationaal"
+      ]
+    },
+    {
+      "id": "e7ccd4e0-9b82-4c6d-a972-020d7d9070d9",
+      "name": "Mededelingen",
+      "slug": "mededelingen-13-55",
+      "debateType": "Mededelingen",
+      "debateDate": "2026-12-10",
+      "startedAt": "2026-12-10T13:52:40+0100",
+      "endedAt": "2026-12-10T13:52:50+0100",
+      "startsAt": "2026-12-10T13:52:40+0100",
+      "endsAt": "2026-12-10T13:52:50+0100",
+      "locationId": "plenaire-zaal",
+      "locationName": "Plenaire zaal",
+      "categoryIds": [
+        "overig"
+      ]
+    },
+    {
+      "id": "804250fc-c6da-463e-995c-7c3726282cfd",
+      "name": "Regeling van werkzaamheden",
+      "slug": "regeling-van-werkzaamheden-13-56",
+      "debateType": "Regeling van werkzaamheden",
+      "debateDate": "2026-12-10",
+      "startedAt": "2026-12-10T13:52:50+0100",
+      "endedAt": "2026-12-10T13:53:45+0100",
+      "startsAt": "2026-12-10T13:52:50+0100",
+      "endsAt": "2026-12-10T13:53:45+0100",
+      "locationId": "plenaire-zaal",
+      "locationName": "Plenaire zaal",
+      "categoryIds": [
+        "overig"
+      ]
+    },
+    {
+      "id": "8c61b2d8-2189-45cd-935c-f7160c19a93a",
+      "name": "Extra regeling van werkzaamheden",
+      "slug": "regeling-van-werkzaamheden-13-50",
+      "debateType": "Regeling van werkzaamheden",
+      "debateDate": "2026-12-10",
+      "startedAt": "2026-12-10T13:53:45+0100",
+      "endedAt": "2026-12-10T13:56:36+0100",
+      "startsAt": "2026-12-10T13:53:45+0100",
+      "endsAt": "2026-12-10T13:56:36+0100",
+      "locationId": "plenaire-zaal",
+      "locationName": "Plenaire zaal",
+      "categoryIds": [
+        "overig"
+      ]
+    },
+    {
+      "id": "86890219-41e2-4287-9bab-75d4592c2c2f",
+      "name": "Europese top d.d. 17-18 december 2026",
+      "slug": "europese-top-van-17-en-18-december-2026-14-00",
+      "debateType": "Plenair debat",
+      "debateDate": "2026-12-10",
+      "startedAt": "2026-12-10T13:56:36+0100",
+      "endedAt": "2026-12-10T15:34:00+0100",
+      "startsAt": "2026-12-10T13:56:36+0100",
+      "endsAt": "2026-12-10T15:34:00+0100",
+      "locationId": "plenaire-zaal",
+      "locationName": "Plenaire zaal",
+      "categoryIds": [
+        "internationaal"
+      ]
+    },
+    {
+      "id": "05112403-f107-4474-a77a-9c26663bee8a",
+      "name": "Regeling van werkzaamheden (stemmingen)",
+      "slug": "regeling-van-werkzaamheden-stemmingen-15-30",
+      "debateType": "Regeling van werkzaamheden",
+      "debateDate": "2026-12-10",
+      "startedAt": "2026-12-10T15:34:00+0100",
+      "endedAt": "2026-12-10T15:42:17+0100",
+      "startsAt": "2026-12-10T15:34:00+0100",
+      "endsAt": "2026-12-10T15:42:17+0100",
+      "locationId": "plenaire-zaal",
+      "locationName": "Plenaire zaal",
+      "categoryIds": [
+        "overig"
+      ]
+    },
+    {
+      "id": "39c79626-5208-4907-9087-8686dde0e37f",
+      "name": "Stemmingen",
+      "slug": "stemmingen-15-31",
+      "debateType": "Stemmingen",
+      "debateDate": "2026-12-10",
+      "startedAt": "2026-12-10T15:42:17+0100",
+      "endedAt": "2026-12-10T17:15:35+0100",
+      "startsAt": "2026-12-10T15:42:17+0100",
+      "endsAt": "2026-12-10T17:15:35+0100",
+      "locationId": "plenaire-zaal",
+      "locationName": "Plenaire zaal",
+      "categoryIds": [
+        "stemmingen"
+      ]
+    },
+    {
+      "id": "1710cf49-98c8-4c03-984e-0997b1066f71",
+      "name": "Wet vervanging abonnementstarief Wmo 2015",
+      "slug": "wijziging-van-de-wet-maatschappelijke-ondersteuning-2015-teneinde-gemeenten-in-staat-te-stellen-voor-meer-voorzieningen-een-eigen-bijdrage-van-de-client-te-vragen-die-afhankelijk-is-van-zijn-15-20",
+      "debateType": "Plenair debat",
+      "debateDate": "2026-12-10",
+      "startedAt": "2026-12-10T17:15:35+0100",
+      "endedAt": "2026-12-11T01:00:08+0100",
+      "startsAt": "2026-12-10T17:15:35+0100",
+      "endsAt": "2026-12-11T01:00:08+0100",
+      "locationId": "plenaire-zaal",
+      "locationName": "Plenaire zaal",
+      "categoryIds": [
+        "bestuur"
+      ]
+    },
+    {
+      "id": "1f8f5bab-5d86-466b-81e6-e1c0408814ce",
+      "name": "Wetenschapstoets Wet op de Defensiegereedheid",
+      "slug": "wetenschapstoets-wet-op-de-defensiegereedheid-16-15",
+      "debateType": "Technische briefing",
+      "debateDate": "2026-12-10",
+      "startedAt": "2026-12-10T17:18:23+0100",
+      "endedAt": "2026-12-10T18:14:26+0100",
+      "startsAt": "2026-12-10T17:18:23+0100",
+      "endsAt": "2026-12-10T18:14:27+0100",
+      "locationId": "thorbeckezaal",
+      "locationName": "Thorbeckezaal",
+      "categoryIds": [
+        "defensie"
+      ]
+    }
+  ]
+}

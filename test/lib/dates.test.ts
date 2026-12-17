@@ -1,7 +1,7 @@
 /** Calendar-day helpers (src/lib/dates.ts). */
 import { describe, expect, test } from "bun:test";
 import { ToolInputError } from "../../src/errors.ts";
-import { addDays, day, isDay, nlDate, today, utcToday } from "../../src/lib/dates.ts";
+import { addDays, amsterdamStamp, day, isDay, nlDate, today, utcToday } from "../../src/lib/dates.ts";
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -74,5 +74,22 @@ describe("today", () => {
     expect(nl).toMatch(ISO_DAY);
     expect(utc).toMatch(ISO_DAY);
     expect([utc, addDays(utc, 1)]).toContain(nl);
+  });
+});
+
+describe("amsterdamStamp", () => {
+  test.each([
+    ["2026-12-09T14:02:55", "2026-12-09T14:02:55+0100"], // winter
+    ["2026-06-15T10:00:00", "2026-06-15T10:00:00+0200"], // summer
+    ["2026-03-29T01:30:00", "2026-03-29T01:30:00+0100"], // before spring-forward (02:00 → 03:00)
+    ["2026-03-29T03:30:00", "2026-03-29T03:30:00+0200"],
+    ["2026-10-25T01:30:00", "2026-10-25T01:30:00+0200"], // before fall-back (03:00 → 02:00)
+    ["2026-10-25T02:30:00", "2026-10-25T02:30:00+0200"], // ambiguous hour: first occurrence
+    ["2026-10-25T04:00:00", "2026-10-25T04:00:00+0100"],
+    ["2026-12-16T10:02:08+0100", "2026-12-16T10:02:08+0100"], // already has an offset: unchanged
+    ["2026-12-09T14:02:55.123", "2026-12-09T14:02:55+0100"], // fractional seconds dropped
+    ["2026-12-09T25:00:00", "2026-12-09T25:00:00"], // not a time: unchanged, no throw
+  ])("%s → %s", (local, want) => {
+    expect(amsterdamStamp(local)).toBe(want);
   });
 });

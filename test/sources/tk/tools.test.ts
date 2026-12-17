@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ToolInputError, UpstreamError } from "../../../src/errors.ts";
 import { runTool } from "../../../src/mcp/tools.ts";
+import { LICENTIE } from "../../../src/sources/tk/debatdirect.ts";
 import { setPdfJsModule, setPdfJsTimeoutMs, setPdftotextAvailable } from "../../../src/sources/tk/files.ts";
 import { source } from "../../../src/sources/tk/index.ts";
 import { cleanupTempDirs, json, mockFetch, restoreFetch, text, useTempConfig } from "../../helpers.ts";
@@ -17,8 +18,8 @@ afterEach(() => restoreFetch());
 afterAll(() => cleanupTempDirs());
 
 describe("registry", () => {
-  test("30 tools, all tk_-prefixed, unique, read-only, described", () => {
-    expect(source.tools).toHaveLength(30);
+  test("31 tools, all tk_-prefixed, unique, read-only, described", () => {
+    expect(source.tools).toHaveLength(31);
     const names = new Set(source.tools.map((t) => t.name));
     expect(names.size).toBe(source.tools.length);
     for (const t of source.tools) {
@@ -49,6 +50,8 @@ describe("registry", () => {
       ["tk_text", { reference: "kst-37020-XIV-87", maxChars: 5000, offset: 100 }],
       ["tk_transcript", { activity: "2026A05563", speaker: "SGP", query: "mantelzorg" }],
       ["tk_agenda", { since: "2026-12-16", days: 7, committee: "DiZa", kind: "stemming", details: true }],
+      ["tk_video", { activity: "2026A00692", speaker: "Keijzer", top: 10 }],
+      ["tk_video", { date: "2026-12-16", query: "stikstof" }],
       ["tk_commitments", { status: "Openstaand", overdue: true, ministry: "financi" }],
       ["tk_raw", { path: "Persoon/$count" }],
       ["tk_changes", { since: "2026-12-14T10:00:00Z", entitySets: ["Zaak"] }],
@@ -522,6 +525,8 @@ describe("agenda and transcripts", () => {
     let chars = 0;
     for (const s of r.speeches) {
       expect(s.fractie).toBe("JA21");
+      // without video the output keeps its fields: no begin/eind
+      expect(Object.keys(s).sort()).toEqual(["fractie", "functie", "spreker", "tekst", "tijd", "voorzitter"]);
       chars += String(s.tekst).length;
     }
     expect(chars).toBeLessThanOrEqual(150 + 4); // budget plus the " […]" marker
@@ -1149,5 +1154,269 @@ describe("agenda top", () => {
     await call("tk_agenda", { since: "2026-12-17" });
     // limit + 1: the extra row tells a cut list
     expect(calls.map((c) => param(new URL(c.url), "$top"))).toEqual(["11", "101"]);
+  });
+});
+
+describe("tk_video", () => {
+  const SM = {
+    id: "e396e9d2-36f5-40c6-9a6c-0ca3fda43743",
+    name: "Sociale media en kinderrechten",
+    slug: "sociale-media-en-kinderrechten-10-00",
+    debateType: "Commissiedebat",
+    debateDate: "2026-12-16",
+    startedAt: "2026-12-16T10:02:08+0100",
+    endedAt: "2026-12-16T14:21:48+0100",
+    locationId: "troelstrazaal",
+    locationName: "Troelstrazaal",
+    categoryIds: ["digitale-zaken"],
+  };
+  const PLEN = {
+    id: "aef811ae-1e37-4f1b-9406-d16d4541eb86",
+    name: "Wijziging van de Omgevingswet",
+    slug: "wijziging-van-de-omgevingswet-14-04",
+    debateType: "Plenair debat",
+    debateDate: "2026-12-16",
+    startedAt: "2026-12-16T14:04:49+0100",
+    endedAt: "2026-12-17T01:59:17+0100",
+    locationId: "plenaire-zaal",
+    locationName: "Plenaire zaal",
+    categoryIds: ["landbouw-natuur-voedselkwaliteit"],
+  };
+  const DETAIL = {
+    ...SM,
+    dossierIds: ["22112"],
+    video: { catchup: { url: "https://live.example/troelstrazaal/index.m3u8?hd=1", vodUrl: "https://vod.example/troelstrazaal/index.m3u8?hd=1" } },
+    events: [
+      { eventStart: "2026-12-16T14:21:48+0100", eventType: "debate_end", objectId: SM.id },
+      { eventStart: "2026-12-16T10:03:08+0100", eventType: "speaker", objectId: "p-k" },
+      { eventStart: "2026-12-16T10:07:59+0100", eventType: "interrupter", objectId: "p-o" },
+      { eventStart: "2026-12-16T10:08:40+0100", eventType: "speaker", objectId: "p-k" },
+    ],
+  };
+  const ACT = {
+    Nummer: "2026A00692",
+    Soort: "Commissiedebat",
+    Onderwerp: "Sociale media en kinderrechten",
+    Datum: "2026-12-16T00:00:00+01:00",
+    Aanvangstijd: "2026-12-16T10:00:00+01:00",
+    Eindtijd: "2026-12-16T14:00:00+01:00",
+    Reservering: [{ Id: "r1", Zaal: [{ Naam: "Troelstrazaal" }] }],
+    Zaak: [],
+  };
+
+  function route(activiteit: Record<string, unknown> | null) {
+    return mockFetch((url) => {
+      if (entity(url) === "Activiteit") return json({ value: activiteit ? [activiteit] : [] });
+      if (url.host !== "cdn.debatdirect.tweedekamer.nl") return undefined;
+      if (url.pathname === "/api/agenda/2026-12-16") return json({ debates: [SM, PLEN] });
+      if (url.pathname === `/api/debates/${SM.id}`) return json(DETAIL);
+      if (url.pathname === `/api/debates/${PLEN.id}`) return json({ ...PLEN, video: { catchup: { vodUrl: "https://vod.example/plenairezaal/index.m3u8" } } });
+      if (url.pathname === "/api/actors/2026-12-16")
+        return json({
+          politicians: [
+            { id: "p-k", name: "Mona Keijzer", partyId: "bbb", title: "Tweede Kamerlid" },
+            { id: "p-o", name: "Iemand Anders", partyId: "sp", title: "Tweede Kamerlid" },
+          ],
+          parties: [
+            { id: "bbb", shorthand: "BBB" },
+            { id: "sp", shorthand: "SP" },
+          ],
+        });
+      return undefined;
+    });
+  }
+
+  type Video = Record<string, unknown> & { segmenten: Record<string, unknown>[]; fragmenten?: Record<string, unknown>[] };
+
+  test("activity → its segment: page link, HLS clip, duration, licence", async () => {
+    route(ACT);
+    const r = (await call("tk_video", { activity: "2026a00692" })) as Video;
+    expect(r.activiteit).toBe("2026A00692");
+    expect(r.zeker).toBe(true);
+    expect(r.segmenten).toHaveLength(1);
+    const s = r.segmenten[0] ?? {};
+    expect(String(s.pagina)).toStartWith("https://debatdirect.tweedekamer.nl/2026-12-16/digitale-zaken/troelstrazaal/");
+    expect(String(s.hls)).toStartWith("https://vod.example/troelstrazaal/index.m3u8?hd=1&start=");
+    expect(s.zaal).toBe("Troelstrazaal");
+    expect(s.duur).toBe("04:19:40");
+    expect(r.licentie).toBe(LICENTIE);
+  });
+
+  test("speaker: that person's turns as clips", async () => {
+    route(ACT);
+    const r = (await call("tk_video", { activity: "2026A00692", speaker: "KEIJZER" })) as Video;
+    expect(r.totaalFragmenten).toBe(2);
+    const f = r.fragmenten?.[0] ?? {};
+    expect(f.spreker).toBe("Mona Keijzer");
+    expect(f.fractie).toBe("BBB");
+    expect(f.van).toBe("2026-12-16T10:03:08+0100");
+    expect(f.tot).toBe("2026-12-16T10:07:59+0100");
+    expect(String(f.hls)).toContain("&end=2026-12-16T10%3A07%3A59%2B0100");
+    expect(String(f.pagina)).toContain("?pdt=");
+  });
+
+  test("a Debat Direct debate id skips the Kamer lookup", async () => {
+    const calls = route(null);
+    const r = (await call("tk_video", { activity: SM.id })) as Video;
+    expect(r.activiteit).toBeNull();
+    expect(r.segmenten[0]?.id).toBe(SM.id);
+    expect(calls.some((c) => c.url.includes("gegevensmagazijn"))).toBe(false);
+  });
+
+  test("no activity: the day's debates, filtered by name", async () => {
+    route(null);
+    const r = (await call("tk_video", { date: "2026-12-16", query: "sociale" })) as { totaal: number; items: Record<string, unknown>[] };
+    expect(r.items).toHaveLength(1);
+    expect(r.items[0]?.zaal).toBe("Troelstrazaal");
+    expect(String(r.items[0]?.pagina)).toStartWith("https://debatdirect.tweedekamer.nl/2026-12-16/");
+  });
+
+  test("no Debat Direct debate in the activiteit's room → ToolInputError", async () => {
+    route({ ...ACT, Reservering: [{ Id: "r2", Zaal: [{ Naam: "Thorbeckezaal" }] }] });
+    await expect(call("tk_video", { activity: "2026A00692" })).rejects.toThrow(/no Debat Direct video/);
+  });
+
+  test("unknown activiteit → ToolInputError", async () => {
+    route(null);
+    await expect(call("tk_video", { activity: "2026A00001" })).rejects.toThrow(/not found/);
+  });
+
+  test.each([
+    ["Geannuleerd", /geannuleerd/],
+    ["Verplaatst", /verplaatst/],
+  ])("status %s → ToolInputError before any Debat Direct call", async (status, re) => {
+    const calls = route({ ...ACT, Status: status, Reservering: [] });
+    await expect(call("tk_video", { activity: "2026A00692" })).rejects.toThrow(re);
+    expect(calls.some((c) => c.url.includes("debatdirect"))).toBe(false);
+  });
+
+  test("a besloten meeting with no title match is not guessed by time", async () => {
+    route({ ...ACT, Onderwerp: "Procedurevergadering commissie voor de Verzoekschriften", Besloten: true });
+    await expect(call("tk_video", { activity: "2026A00692" })).rejects.toThrow(/besloten/);
+  });
+
+  test("speaker needs an activity; query only filters the listing", async () => {
+    route(ACT);
+    await expect(call("tk_video", { date: "2026-12-16", speaker: "keijzer" })).rejects.toThrow(/speaker/);
+    await expect(call("tk_video", { activity: "2026A00692", query: "stikstof" })).rejects.toThrow(/query/);
+  });
+
+  test("details are fetched only for debates that can match (procedural items match on the list)", async () => {
+    const STEM = { ...PLEN, id: "5f0e0000-0000-4000-8000-00000000000a", name: "Stemmingen", slug: "stemmingen-15-42", debateType: "Stemmingen", startedAt: "2026-12-16T15:42:00+0100", endedAt: "2026-12-16T16:20:00+0100" };
+    const detail = (d: Record<string, unknown>) => json({ ...d, video: { catchup: { vodUrl: "https://vod.example/plenairezaal/index.m3u8" } } });
+    const plenary = (act: Record<string, unknown>) =>
+      mockFetch((url) => {
+        if (entity(url) === "Activiteit") return json({ value: [act] });
+        if (url.pathname === "/api/agenda/2026-12-16") return json({ debates: [PLEN, STEM] });
+        if (url.pathname === `/api/debates/${PLEN.id}`) return detail(PLEN);
+        if (url.pathname === `/api/debates/${STEM.id}`) return detail(STEM);
+        return undefined;
+      });
+    const details = (calls: { url: string }[]) => calls.filter((c) => c.url.includes("/api/debates/")).map((c) => c.url.split("/").pop());
+    const stem = { ...ACT, Nummer: "2026A09198", Soort: "Stemmingen", Onderwerp: "STEMMINGEN over de Omgevingswet", Aanvangstijd: "2026-12-16T15:30:00+01:00", Reservering: [] };
+    let calls = plenary(stem);
+    expect(((await call("tk_video", { activity: "2026A09198" })) as Video).segmenten.map((x) => x.naam)).toEqual(["Stemmingen"]);
+    expect(details(calls)).toEqual([STEM.id]);
+    const wet = { ...stem, Nummer: "2026A09593", Soort: "Plenair debat (wetgeving)", Onderwerp: "Wijziging van de Omgevingswet", Aanvangstijd: "2026-12-16T14:00:00+01:00" };
+    calls = plenary(wet);
+    expect(((await call("tk_video", { activity: "2026A09593" })) as Video).segmenten.map((x) => x.naam)).toEqual([PLEN.name]);
+    expect(details(calls)).toEqual([PLEN.id]);
+  });
+
+  test("an activiteit without a date → ToolInputError", async () => {
+    route({ ...ACT, Datum: null });
+    await expect(call("tk_video", { activity: "2026A00692" })).rejects.toThrow(/no date/);
+  });
+});
+
+describe("tk_transcript video", () => {
+  const PLEN = {
+    id: "75f27696-0000-4000-8000-000000000001",
+    name: "Energieraad",
+    slug: "energieraad-10-00",
+    debateDate: "2026-12-09",
+    startedAt: "2026-12-09T10:00:00+0100",
+    endedAt: "2026-12-09T18:00:00+0100",
+    locationId: "plenaire-zaal",
+    locationName: "Plenaire zaal",
+    categoryIds: ["economische-zaken"],
+  };
+
+  function route(agenda: unknown[]) {
+    return mockFetch((url) => {
+      const e = entity(url);
+      if (e === "Activiteit") return json({ value: [{ Datum: "2026-12-09T00:00:00+01:00", Onderwerp: "Energieraad", Soort: "Plenair debat" }] });
+      if (e === "Vergadering")
+        return json({
+          value: [
+            { Id: "vg", Titel: "35e vergadering", Soort: "Plenair", Verslag: [{ Id: "vs1", Soort: "Tussenpublicatie", Status: "Ongecorrigeerd", GewijzigdOp: "2026-12-09T12:08:03" }] },
+          ],
+        });
+      if (e === "Verslag/vs1/resource") return text(fixture("vlos-sample.xml"), 200, "application/xml");
+      if (url.pathname === "/api/agenda/2026-12-09") return json({ debates: agenda });
+      if (url.pathname === `/api/debates/${PLEN.id}`) return json({ ...PLEN, video: { catchup: { vodUrl: "https://vod.example/plenairezaal/index.m3u8?hd=1" } } });
+      return undefined;
+    });
+  }
+
+  type T = Record<string, unknown> & { speeches: Record<string, unknown>[]; video?: Record<string, unknown> };
+
+  test("every shown speech gets a seek link and an HLS clip of exactly that speech", async () => {
+    route([PLEN]);
+    const r = (await call("tk_transcript", { activity: "2026A09195", video: true, maxChars: 2000 })) as T;
+    expect(r.speeches.length).toBeGreaterThan(0);
+    for (const s of r.speeches) {
+      expect(String(s.van)).toMatch(/^\d\d:\d\d:\d\d$/);
+      expect(String(s.hls)).toStartWith("https://vod.example/plenairezaal/index.m3u8?hd=1&start=2026-12-09T10%3A");
+      expect(String(s.hls)).toContain("%2B0100&end=2026-12-09T");
+      expect(String(s.pagina)).toStartWith("https://debatdirect.tweedekamer.nl/2026-12-09/economische-zaken/plenaire-zaal/energieraad-10-00?pdt=");
+    }
+    expect(r.video?.licentie).toBe(LICENTIE);
+    expect(r.video?.debatten).toEqual([
+      {
+        id: PLEN.id,
+        naam: "Energieraad",
+        pagina: "https://debatdirect.tweedekamer.nl/2026-12-09/economische-zaken/plenaire-zaal/energieraad-10-00",
+        hls: "https://vod.example/plenairezaal/index.m3u8?hd=1&start=2026-12-09T10%3A00%3A00%2B0100&end=2026-12-09T18%3A00%3A00%2B0100",
+      },
+    ]);
+  });
+
+  test("no Debat Direct debate covers the speech → null video fields, the call still succeeds", async () => {
+    route([{ ...PLEN, locationName: "Troelstrazaal", locationId: "troelstrazaal" }]);
+    const r = (await call("tk_transcript", { activity: "2026A09195", video: true, maxChars: 500 })) as T;
+    expect(r.speeches.length).toBeGreaterThan(0);
+    for (const s of r.speeches) {
+      expect(s.hls).toBeNull();
+      expect(s.pagina).toBeNull();
+    }
+    expect(r.video?.debatten).toEqual([]);
+  });
+
+  test("Debat Direct down: the transcript still comes back, video says what failed", async () => {
+    mockFetch((url) => {
+      if (url.host === "cdn.debatdirect.tweedekamer.nl") return json({ message: "boom" }, 503);
+      const e = entity(url);
+      if (e === "Activiteit") return json({ value: [{ Datum: "2026-12-09T00:00:00+01:00", Onderwerp: "Energieraad", Soort: "Plenair debat" }] });
+      if (e === "Vergadering")
+        return json({
+          value: [
+            { Id: "vg", Titel: "35e vergadering", Soort: "Plenair", Verslag: [{ Id: "vs1", Soort: "Tussenpublicatie", Status: "Ongecorrigeerd", GewijzigdOp: "2026-12-09T12:08:03" }] },
+          ],
+        });
+      if (e === "Verslag/vs1/resource") return text(fixture("vlos-sample.xml"), 200, "application/xml");
+      return undefined;
+    });
+    const r = (await call("tk_transcript", { activity: "2026A09195", video: true, maxChars: 500 })) as T;
+    expect(r.speeches.length).toBeGreaterThan(0);
+    expect(String(r.video?.fout)).toContain("Debat Direct");
+    expect(r.video?.licentie).toBe(LICENTIE);
+  });
+
+  test("without video no Debat Direct request is made", async () => {
+    const calls = route([PLEN]);
+    const r = (await call("tk_transcript", { activity: "2026A09195", maxChars: 500 })) as T;
+    expect(r.video).toBeUndefined();
+    expect(calls.some((c) => c.url.includes("debatdirect"))).toBe(false);
   });
 });

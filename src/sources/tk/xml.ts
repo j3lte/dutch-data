@@ -91,11 +91,18 @@ export interface Speech {
   functie: string | null;
   voorzitter: boolean;
   tijd: string | null;
+  /** markeertijdbegin/-eind as written: Amsterdam wall clock without offset ("2026-12-09T10:16:12"). */
+  begin: string | null;
+  eind: string | null;
   tekst: string;
 }
 
 export interface Vlos {
   titel: string | null;
+  /** The vergadering's room ("Plenaire zaal", "Troelstrazaal"): Debat Direct streams per room. */
+  zaal: string | null;
+  /** The vergadering's day, YYYY-MM-DD. */
+  datum: string | null;
   /** Activiteit numbers (2026A…) found in the verslag. */
   activiteiten: string[];
   speeches: Speech[];
@@ -147,12 +154,15 @@ function parseSpeech(seg: string): Speech | null {
   const verslagnaam = tagText(sp, "verslagnaam");
   const fractie = tagText(sp, "fractie");
   const naam = [aanhef, verslagnaam].filter(Boolean).join(" ");
+  const begin = tagText(seg, "markeertijdbegin") ?? null;
   return {
     spreker: decode(naam),
     fractie: fractie ? decode(fractie) : null,
     functie: fractie ? null : (tagText(sp, "functie") ?? null),
     voorzitter: tagText(seg, "isvoorzitter") === "true",
-    tijd: tagText(seg, "markeertijdbegin")?.slice(11, 16) ?? null,
+    tijd: begin?.slice(11, 16) ?? null,
+    begin,
+    eind: tagText(seg, "markeertijdeind") ?? null,
     // drop the "De heer X (PVV):" / "De voorzitter:" header line
     tekst: xmlToText(tekst).replace(SPEAKER_HEADER, ""),
   };
@@ -170,7 +180,14 @@ export function parseVlos(xml: string, parlisid?: string): Vlos {
     if (sp) speeches.push(sp);
   }
   const titel = tagText(xml, "titel");
-  return { titel: titel ? decode(titel) : null, activiteiten: activiteitNummers(xml), speeches };
+  const zaal = tagText(xml, "zaal");
+  return {
+    titel: titel ? decode(titel) : null,
+    zaal: zaal ? decode(zaal) : null,
+    datum: tagText(xml, "datum")?.slice(0, 10) ?? null,
+    activiteiten: activiteitNummers(xml),
+    speeches,
+  };
 }
 
 const SOORT_RANK: Record<string, number> = { Eindpublicatie: 0, Voorpublicatie: 1, Tussenpublicatie: 2 };

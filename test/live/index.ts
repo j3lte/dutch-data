@@ -11,6 +11,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { closeAll } from "../../src/cache.ts";
 import { getConfig } from "../../src/config.ts";
+import { ToolInputError } from "../../src/errors.ts";
 import { sources } from "../../src/sources/index.ts";
 
 export interface LiveCase {
@@ -31,6 +32,17 @@ export async function callTool(name: string, input: Record<string, unknown> = {}
 
 export function assert(cond: unknown, message: string): asserts cond {
   if (!cond) throw new Error(message);
+}
+
+/** The call fails with a ToolInputError whose message or hint matches `re`. */
+export async function rejects(p: Promise<unknown>, re: RegExp): Promise<void> {
+  try {
+    await p;
+  } catch (e) {
+    assert(e instanceof ToolInputError && re.test(`${e.message} ${e.hint ?? ""}`), `wrong error: ${(e as Error).message}`);
+    return;
+  }
+  throw new Error("expected a ToolInputError");
 }
 
 async function main(): Promise<void> {
