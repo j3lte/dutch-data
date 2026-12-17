@@ -12,6 +12,7 @@ import type { Scope } from "effect";
 import { FetchHttpClient, type HttpClient } from "effect/http";
 import { TestClock } from "effect/testing";
 import { AppConfig, configFromEnv } from "../../src/core/config.ts";
+import { SqliteFiles, sqliteFilesLayer } from "../../src/core/db.ts";
 import { isLogLevel, loggerLayer } from "../../src/core/log.ts";
 
 export interface FetchCall {
@@ -29,7 +30,7 @@ export interface TestWorld {
 }
 
 /** Services `runTest` provides. Grows as core tasks land. */
-export type TestServices = AppConfig | HttpClient.HttpClient | Scope.Scope;
+export type TestServices = AppConfig | HttpClient.HttpClient | SqliteFiles | Scope.Scope;
 
 /** Services `testLayer` must build; `Scope` comes from `Effect.scoped`. A service missing from the layer fails to compile. */
 type LayerServices = Exclude<TestServices, Scope.Scope>;
@@ -77,7 +78,7 @@ function testLayer(w: TestWorld, o: TestOptions): Layer.Layer<LayerServices> {
   const config = Layer.orDie(configFromEnv({ CACHE_DIR: w.cacheDir, ...o.env }));
   const logLevel = process.env.LOG_LEVEL;
   const logger = loggerLayer(logLevel !== undefined && isLogLevel(logLevel) ? logLevel : "error");
-  const base = Layer.mergeAll(http, config, logger);
+  const base = Layer.mergeAll(http, config, logger, sqliteFilesLayer);
   return o.clock === "test" ? Layer.merge(base, TestClock.layer()) : base;
 }
 
