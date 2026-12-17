@@ -264,7 +264,8 @@ export const listChunked = Effect.fn("tk.listChunked")(function* <T>(
   since: string,
   until: string,
   chunks = 6,
-  cache = false,): TkFn<T[]> {
+  cache = false,
+): TkFn<T[]> {
   const parts = yield* Effect.forEach(
     splitRange(since, until, chunks),
     ([s, e]) => list<T>(path, { ...p, $filter: filterFor(s, e) }, Number.POSITIVE_INFINITY, cache ? votesTtl(e) : 0),

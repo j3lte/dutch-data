@@ -24,7 +24,7 @@ interface Entry {
 function make(): Context.Service.Shape<typeof Memo> {
   const entries = new Map<string, Entry>();
   return {
-    get: Effect.fn("core.get")(function* <A, E, R>(key: string, ttlMs: number, load: Effect.Effect<A, E, R>): Effect.fn.Return<A, E, R> {
+    get: Effect.fn("core.memo.get")(function* <A, E, R>(key: string, ttlMs: number, load: Effect.Effect<A, E, R>): Effect.fn.Return<A, E, R> {
       const now = yield* Clock.currentTimeMillis;
       const hit = entries.get(key);
       // a key is only ever loaded by one kind of `load`, so its value is that load's A

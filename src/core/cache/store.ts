@@ -513,7 +513,7 @@ function get(st: State, disabled: boolean, source: string, key: string): Effect.
   return withDb<Row | undefined>(st, source, undefined, (db, _h, now) => db.prepare(ROW_SELECT).get<Row>(key, now));
 }
 
-const put = Effect.fn("core.put")(function* (st: State, disabled: boolean, source: string, row: Row): Effect.fn.Return<void> {
+const put = Effect.fn("core.store.put")(function* (st: State, disabled: boolean, source: string, row: Row): Effect.fn.Return<void> {
   if (disabled) return;
   const maxMb = maxMbOf(st, source);
   const stored = yield* withDb(st, source, true, (db, h, now) => putRow(db, h, row, maxMb, now));
@@ -585,7 +585,7 @@ const clear = Effect.fn("core.clear")(
   (effect, st) => effect.pipe(Semaphore.withPermit(st.lock), Effect.uninterruptible),
 );
 
-const query = Effect.fn("core.query")(function* (st: State, source: string, sql: string): Effect.fn.Return<unknown[], ToolInputError> {
+const query = Effect.fn("core.store.query")(function* (st: State, source: string, sql: string): Effect.fn.Return<unknown[], ToolInputError> {
   if (!SOURCE_ID.test(source)) return yield* new ToolInputError({ message: invalidSource(source).message });
   const h = yield* handleFor(st, source);
   const db = yield* openHandle(st, h);

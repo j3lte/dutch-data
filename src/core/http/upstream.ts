@@ -437,7 +437,7 @@ const exchange = Effect.fn("core.exchange")(function* <A>(ctx: Ctx, x: Exchange,
   }
 });
 
-const run = Effect.fn("core.run")(function* <A>(ctx: Ctx, breaker: Context.Service.Shape<typeof Breaker>, spec: RequestSpec, consume: Consume<A>) {
+const run = Effect.fn("core.upstream.run")(function* <A>(ctx: Ctx, breaker: Context.Service.Shape<typeof Breaker>, spec: RequestSpec, consume: Consume<A>) {
   const problem = targetProblem(spec.url);
   if (problem) return yield* fail(spec, "refused", problem);
   const settings = yield* UpstreamSettings;
@@ -548,7 +548,8 @@ const scanResponse = Effect.fn("core.scanResponse")(function* (
   ctx: Ctx,
   res: HttpClientResponse.HttpClientResponse,
   spec: RequestSpec,
-  push: (chunk: Uint8Array) => boolean,): Effect.fn.Return<Scanned, UpstreamError> {
+  push: (chunk: Uint8Array) => boolean,
+): Effect.fn.Return<Scanned, UpstreamError> {
   const settings = yield* UpstreamSettings;
   const x: Exchange = {
     spec,

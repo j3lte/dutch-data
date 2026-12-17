@@ -101,7 +101,7 @@ const fetchAndStore = Effect.fn("core.fetchAndStore")(function* <A, E, R>(store:
   return { text, value: undefined };
 });
 
-const join = Effect.fn("core.join")(function* <E, R>(flights: Flights, id: string, run: Effect.Effect<Settled, E, R>): Effect.fn.Return<Flight, never, R> {
+const join = Effect.fn("core.cache.join")(function* <E, R>(flights: Flights, id: string, run: Effect.Effect<Settled, E, R>): Effect.fn.Return<Flight, never, R> {
   const existing = flights.get(id);
   if (existing) {
     existing.waiters++;
@@ -160,7 +160,8 @@ const cached = Effect.fn("core.cached")(function* <A, E, R>(
   store: Context.Service.Shape<typeof CacheStore>,
   flights: Flights,
   route: CacheRoute<A>,
-  fetch: Effect.Effect<A, E, R>,): Effect.fn.Return<A, E, R> {
+  fetch: Effect.Effect<A, E, R>,
+): Effect.fn.Return<A, E, R> {
   const stored = decodeRow(yield* store.get(route.source, route.key), route.valid);
   const now = yield* Clock.currentTimeMillis;
   if (stored && !route.fresh && stored.row.freshUntil > now) return stored.value;

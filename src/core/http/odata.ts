@@ -117,7 +117,8 @@ export const getJson = Effect.fn("core.getJson")(function* <T, E = never>(url: s
  */
 export const followNextLinks = Effect.fn("core.followNextLinks")(function* <T, E = never>(
   first: string | undefined,
-  o: ODataSpec<E> & { max: number; maxPages?: number; seed?: readonly T[] },): Effect.fn.Return<Followed<T>, Errors | E, Upstream> {
+  o: ODataSpec<E> & { max: number; maxPages?: number; seed?: readonly T[] },
+): Effect.fn.Return<Followed<T>, Errors | E, Upstream> {
   const rows: T[] = o.seed ? [...o.seed] : [];
   const maxPages = o.maxPages ?? Number.POSITIVE_INFINITY;
   let count: number | undefined;
