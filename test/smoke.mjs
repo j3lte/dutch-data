@@ -3,7 +3,8 @@
 //   node test/smoke.mjs node|bun [path/to/dutch-data.js]
 // 1. --version   2. cache via the runtime's SQLite driver (write, json_extract, stats, clear one source, clear all
 //    leaves foreign files alone)
-// 3. stdio MCP: initialize + tools/list + tools/call, stdout carries JSON-RPC only   4. serve: /healthz + MCP
+// 3. stdio MCP: initialize + tools/list + tools/call, stdout carries JSON-RPC only   4. serve: /healthz, MCP session
+//    (initialize, then tools/list: the request body read by the server and again by the MCP handler), 413 over 4 MiB
 // 5. the built-in PDF reader next to the bundle (dist/pdf.js) extracts text from a fixture
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -115,13 +116,27 @@ async function httpServer() {
   try {
     const health = await fetch(`http://127.0.0.1:${port}/healthz`);
     check(health.status === 200 && (await health.text()) === "ok", "serve: /healthz");
-    const res = await fetch(`http://127.0.0.1:${port}/mcp`, {
-      method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": "2025-06-18" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
-    });
+    const mcp = `http://127.0.0.1:${port}/mcp`;
+    const headers = { "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": "2025-06-18" };
+    const initialize = { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "smoke", version: "1" } };
+    const init = await fetch(mcp, { method: "POST", headers, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: initialize }) });
+    const session = init.headers.get("mcp-session-id");
+    await init.text();
+    check(init.status === 200 && Boolean(session), "serve: initialize gives an Mcp-Session-Id");
+    const res = await fetch(mcp, { method: "POST", headers: { ...headers, "mcp-session-id": session ?? "" }, body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }) });
     const body = await res.text();
     check(res.status === 200 && body.includes("dutch_data_sources"), "serve: tools/list over HTTP");
+    const big = "x".repeat(4 * 1024 * 1024 + 1);
+    const declared = await fetch(mcp, { method: "POST", headers, body: big });
+    check(declared.status === 413, `serve: 413 for a body over 4 MiB (got ${declared.status})`);
+    const chunks = new ReadableStream({
+      start(c) {
+        for (let i = 0; i < 5; i++) c.enqueue(new TextEncoder().encode("x".repeat(1024 * 1024)));
+        c.close();
+      },
+    });
+    const streamed = await fetch(mcp, { method: "POST", headers, body: chunks, duplex: "half" }).catch((e) => ({ status: `error ${e?.cause?.code ?? e}` }));
+    check(streamed.status === 413, `serve: 413 for a streamed body over 4 MiB (got ${streamed.status})`);
   } finally {
     child.kill("SIGTERM");
   }
@@ -137,12 +152,12 @@ async function main() {
   // cache through the runtime's driver: two sources, json_extract, stats, clear one, clear all. stats and clear-all
   // only cover registered source ids, so use real ones
   for (const src of ["cbs", "tk"]) {
-    const ins = run(["cache", "query", src, `INSERT INTO cache (key, body, fetched_at, expires_at, bytes) VALUES ('k', '{"a":42}', 1, 9999999999999, 8) RETURNING key`]);
+    const ins = run(["cache", "query", src, `INSERT INTO entries (key, body, fetched_at, fresh_until, stale_until, bytes) VALUES ('k', '{"a":42}', 1, 9999999999999, 9999999999999, 8) RETURNING key`]);
     check(ins.status === 0, `cache: insert into ${src}.db${ins.status ? `: ${ins.stderr}` : ""}`);
   }
   const stamp = parseJson(run(["cache", "query", "cbs", "PRAGMA application_id"]).stdout)?.[0]?.application_id;
   check(stamp === 0x64646361, "cache: new files carry the application_id stamp");
-  const q = run(["cache", "query", "cbs", "SELECT json_extract(body, '$.a') AS a FROM cache WHERE key = 'k'"]);
+  const q = run(["cache", "query", "cbs", "SELECT json_extract(body, '$.a') AS a FROM entries WHERE key = 'k'"]);
   check(parseJson(q.stdout)?.[0]?.a === 42, "cache: json_extract");
   const notes = "not a cache file, keep me";
   writeFileSync(join(cacheDir, "notes.db"), notes);

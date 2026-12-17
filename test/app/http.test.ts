@@ -10,7 +10,7 @@ import { AppConfig, type Config } from "../../src/core/config.ts";
 import { loggerLayer } from "../../src/core/log.ts";
 import { str } from "../../src/core/schema.ts";
 import { defineTool, type Source, type ToolServices } from "../../src/core/tool.ts";
-import { loadConfig } from "../../src/config.ts";
+import { loadConfig } from "../../src/core/config.ts";
 import { runTest } from "../support/effect.ts";
 
 const echo = defineTool({

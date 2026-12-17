@@ -5,10 +5,9 @@
  * and fail with ToolInputError / UpstreamError / SourceUnavailable; anything else is a defect ("internal error").
  */
 import type { Effect, Schema } from "effect";
-import type { SourceEnvName } from "../config.ts";
 import type { Cache } from "./cache/cache.ts";
 import type { CacheStore } from "./cache/store.ts";
-import type { AppConfig } from "./config.ts";
+import type { AppConfig, SourceEnvName } from "./config.ts";
 import type { SqliteFiles } from "./db.ts";
 import type { SourceUnavailable, ToolInputError, UpstreamError } from "./errors.ts";
 import type { Upstream } from "./http/upstream.ts";

@@ -8,7 +8,7 @@ import { UpstreamError } from "../../../src/core/errors.ts";
 import { getJson } from "../../../src/core/http/odata.ts";
 import { UpstreamSettings } from "../../../src/core/http/settings.ts";
 import { CBS } from "../../../src/sources/cbs/http.ts";
-import { CapError, capRefusal, v3Fetch } from "../../../src/sources/cbs/v3.ts";
+import { capAsUpstream, CapError, capRefusal, v3Fetch } from "../../../src/sources/cbs/v3.ts";
 import { json, runTest, runTestExit, text, world, type Route } from "../../support/effect.ts";
 
 const O = { source: "testsrc" };
@@ -26,6 +26,12 @@ describe("row cap", () => {
   test("capRefusal: the cap message is a CapError, anything else is not a refusal", () => {
     expect(capRefusal(JSON.stringify(CAP_BODY), "m")).toBeInstanceOf(CapError);
     expect(capRefusal("Bad Request - Error in query syntax.", "m")).toBeUndefined();
+  });
+  test("capAsUpstream: the cap message is a refusal of the given source, anything else is not", () => {
+    const err = capAsUpstream("politie", JSON.stringify(CAP_BODY), "m");
+    expect(err).toBeInstanceOf(UpstreamError);
+    expect([err?.source, err?.status, err?.reason, err?.message]).toEqual(["politie", 500, "refused", "m"]);
+    expect(capAsUpstream("cbs", "Bad Request - Error in query syntax.", "m")).toBeUndefined();
   });
   test("CBS requests refuse the cap without a retry (an UpstreamError, no stale fallback)", async () => {
     const exit = await runTestExit(getJson(API, CBS).pipe(fastRetry), { route: () => json(CAP_BODY, 500) });

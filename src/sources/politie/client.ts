@@ -10,11 +10,11 @@
 import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { type SourceUnavailable, type ToolInputError, UpstreamError } from "../../core/errors.ts";
-import { getJson, type ODataSpec } from "../../core/http/odata.ts";
+import { getJson, parse, type ODataSpec } from "../../core/http/odata.ts";
 import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
 import type { Memo } from "../../core/memo.ts";
 import { odataMessage, qs, type RawRow } from "../../lib/odata.ts";
-import { capRefusal, V3_CAP, v3Fetch } from "../cbs/lib.ts";
+import { capAsUpstream, V3_CAP, v3Fetch } from "../cbs/lib.ts";
 
 export const SOURCE = "politie";
 export const HOST = "https://dataderden.cbs.nl";
@@ -52,16 +52,18 @@ export type Pol<A> = Effect.Effect<A, PolitieError | ToolInputError, PolitieServ
 export const DERDEN_BREAKER = "politie-derden";
 export const PDOK_BREAKER = "politie-pdok";
 
-/** The row cap outside `rows` (catalog, metadata): a refusal, never retried (v3Fetch handles it for data). */
-function capAsRefusal(body: string, message: string): UpstreamError | undefined {
-  return capRefusal(body, message) ? new UpstreamError({ source: SOURCE, status: 500, message, reason: "refused" }) : undefined;
-}
-
 /**
  * dataderden calls, attributed to `politie` (own cache file and stats). Filtered calls take 0.35–0.7 s, a Feed page
  * of 10 000 rows ≈ 1.5 s: 60 s leaves room for slow moments; an unexplained 500 is retried once.
  */
-const DERDEN: ODataSpec<UpstreamError> = { source: SOURCE, timeoutMs: 60_000, retries: 1, breakerKey: DERDEN_BREAKER, refuse: capAsRefusal };
+const DERDEN: ODataSpec<UpstreamError> = {
+  source: SOURCE,
+  timeoutMs: 60_000,
+  retries: 1,
+  breakerKey: DERDEN_BREAKER,
+  // the row cap outside `rows` (catalog, metadata): a refusal, never retried (v3Fetch handles it for data)
+  refuse: (body, message) => capAsUpstream(SOURCE, body, message),
+};
 const HEADERS = { accept: "application/json" };
 
 /** Portal link for citing a table. */
@@ -131,17 +133,9 @@ function papiGet<T>(u: string, path: string, missingOk: boolean): Effect.Effect<
         return yield* new UpstreamError({ source: SOURCE, status: res.status, message: `api.politie.nl refused ${path}: ${odataMessage(body)}`, url: u, reason: "status" });
       }
       if (!body.trim()) return null;
-      return yield* parseBody<T>(body, u, res.status);
+      return yield* parse<T>(body, u, SOURCE, res.status);
     }),
   );
-}
-
-function parseBody<T>(body: string, u: string, status: number): Effect.Effect<T, UpstreamError> {
-  try {
-    return Effect.succeed(JSON.parse(body) as T);
-  } catch {
-    return Effect.fail(new UpstreamError({ source: SOURCE, status, message: `invalid JSON from ${new URL(u).host}`, url: u, reason: "refused" }));
-  }
 }
 
 /**

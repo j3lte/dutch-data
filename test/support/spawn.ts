@@ -1,5 +1,5 @@
 /**
- * Spawned entry-point tests: run `src/app/main.ts` in a child process (this runtime) with a temp CACHE_DIR, to see
+ * Spawned entry-point tests: run `src/main.ts` in a child process (this runtime) with a temp CACHE_DIR, to see
  * exit codes, signals and the real stdout/stderr split.
  */
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const ROOT = join(import.meta.dir, "..", "..");
-const MAIN = join(ROOT, "src", "app", "main.ts");
+const MAIN = join(ROOT, "src", "main.ts");
 
 export interface Spawned {
   proc: ChildProcessWithoutNullStreams;

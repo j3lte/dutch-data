@@ -14,13 +14,12 @@
  */
 import { Cause, Data, Effect, Layer, Runtime } from "effect";
 import { FetchHttpClient } from "effect/http";
-import type { OutputFormat } from "../config.ts";
 import { breakerLayer } from "../core/breaker.ts";
 import { cacheLayer } from "../core/cache/cache.ts";
 import { memoLayer } from "../core/memo.ts";
 import { pdfTextLayer } from "../sources/tk/files.ts";
 import { CacheStore, cacheStoreLayer } from "../core/cache/store.ts";
-import { AppConfig, configFromEnv, configLayer, parseFormatFlags, type Config } from "../core/config.ts";
+import { AppConfig, configFromEnv, configLayer, parseFormatFlags, type Config, type OutputFormat } from "../core/config.ts";
 import { sqliteFilesLayer } from "../core/db.ts";
 import { ConfigError } from "../core/errors.ts";
 import { upstreamLayer } from "../core/http/upstream.ts";

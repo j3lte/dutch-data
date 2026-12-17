@@ -5,13 +5,7 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sources as effectSources } from "../src/app/registry.ts";
-import { sources as oldSources } from "../src/sources/index.ts";
-
-// Both registries until the old one is removed (Task 24), in the old registry's order (the README's).
-const ORDER = ["cbs", "politie", "tk", "rechtspraak", "overheid"];
-const byId = new Map([...oldSources, ...effectSources].map((s) => [s.id, s] as const));
-const sources = [...ORDER.flatMap((id) => byId.get(id) ?? []), ...[...byId.values()].filter((s) => !ORDER.includes(s.id))];
+import { sources } from "../src/app/registry.ts";
 
 const root = join(import.meta.dirname, "..");
 const readmePath = join(root, "README.md");

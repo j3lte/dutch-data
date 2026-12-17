@@ -23,4 +23,4 @@ export { gebieden, regionMembers, type Gebied } from "./regions.ts";
 export { isGeo, isTime, matchCode } from "./select.ts";
 export type { CatEntry, Cell, Code, CodeList, Column, Dim, Measure, Meta, Query, Result, Row } from "./types.ts";
 export { vastCode } from "./util.ts";
-export { CapError, capRefusal, V3_CAP, v3Fetch, type V3Options } from "./v3.ts";
+export { capAsUpstream, CapError, capRefusal, V3_CAP, v3Fetch, type V3Options } from "./v3.ts";

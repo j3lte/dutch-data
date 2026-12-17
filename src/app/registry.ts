@@ -4,7 +4,7 @@
  * agent can see what is enabled.
  */
 import { Effect, Schema } from "effect";
-import type { SourceEnvName } from "../config.ts";
+import type { SourceEnvName } from "../core/config.ts";
 import { CacheStore } from "../core/cache/store.ts";
 import { AppConfig, type Config } from "../core/config.ts";
 import { ConfigError } from "../core/errors.ts";

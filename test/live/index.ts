@@ -9,10 +9,8 @@
  */
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { closeAll } from "../../src/cache.ts";
-import { getConfig } from "../../src/config.ts";
-import { ToolInputError as EffectToolInputError } from "../../src/core/errors.ts";
-import { ToolInputError } from "../../src/errors.ts";
+import { loadConfig } from "../../src/core/config.ts";
+import { ToolInputError } from "../../src/core/errors.ts";
 import { closeTools } from "../support/call-tool.ts";
 
 export { callTool } from "../support/call-tool.ts";
@@ -31,9 +29,7 @@ export async function rejects(p: Promise<unknown>, re: RegExp): Promise<void> {
   try {
     await p;
   } catch (e) {
-    // the old registry throws src/errors.ts's class, the Effect registry src/core/errors.ts's (until Task 24)
-    const input = e instanceof ToolInputError || e instanceof EffectToolInputError;
-    assert(input && re.test(`${e.message} ${e.hint ?? ""}`), `wrong error: ${(e as Error).message}`);
+    assert(e instanceof ToolInputError && re.test(`${e.message} ${e.hint ?? ""}`), `wrong error: ${(e as Error).message}`);
     return;
   }
   throw new Error("expected a ToolInputError");
@@ -45,7 +41,7 @@ async function main(): Promise<void> {
   const files = readdirSync(dir)
     .filter((f) => f.endsWith(".live.ts") && (!fileFilter || f.startsWith(fileFilter)))
     .sort();
-  console.error(`cache: ${getConfig().cacheDir}`);
+  console.error(`cache: ${loadConfig(process.env).cacheDir}`);
   let failed = 0;
   let passed = 0;
   for (const f of files) {
@@ -63,7 +59,6 @@ async function main(): Promise<void> {
       }
     }
   }
-  closeAll();
   await closeTools();
   console.error(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

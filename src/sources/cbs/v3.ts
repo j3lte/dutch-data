@@ -23,9 +23,9 @@ export function capRefusal(body: string, message: string): CapError | undefined 
   return CAP_MESSAGE.test(body) ? new CapError({ message }) : undefined;
 }
 
-/** The row-cap 500 where nothing falls back to the Feed: a refusal (never retried, never a stale fallback). */
-export function capAsUpstream(body: string, message: string): UpstreamError | undefined {
-  return CAP_MESSAGE.test(body) ? new UpstreamError({ source: "cbs", status: 500, message, reason: "refused" }) : undefined;
+/** The row-cap 500 where nothing falls back to the Feed: a refusal of `source` (never retried, never a stale fallback). */
+export function capAsUpstream(source: string, body: string, message: string): UpstreamError | undefined {
+  return CAP_MESSAGE.test(body) ? new UpstreamError({ source, status: 500, message, reason: "refused" }) : undefined;
 }
 
 export interface V3Options extends Omit<ODataSpec, "refuse"> {

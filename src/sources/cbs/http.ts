@@ -30,7 +30,12 @@ export const CBS_MAX_BYTES = 256 * 1024 * 1024;
  * Request options of every CBS call. A row-cap 500 without a fallback fails as a refusal (no retries); v3Fetch and
  * cbs_raw pass their own `refuse` to act on it.
  */
-export const CBS: ODataSpec<UpstreamError> = { source: SOURCE_ID, timeoutMs: CBS_TIMEOUT_MS, maxBytes: CBS_MAX_BYTES, refuse: capAsUpstream };
+export const CBS: ODataSpec<UpstreamError> = {
+  source: SOURCE_ID,
+  timeoutMs: CBS_TIMEOUT_MS,
+  maxBytes: CBS_MAX_BYTES,
+  refuse: (body, message) => capAsUpstream(SOURCE_ID, body, message),
+};
 
 export type CbsError = UpstreamError | SourceUnavailable;
 

@@ -3,11 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { FALLBACK_HEADING, REQUIRES_HEADING } from "../scripts/skill-requires.ts";
-import { sources as effectSources } from "../src/app/registry.ts";
-import { sources as oldSources } from "../src/sources/index.ts";
-
-// both registries until the old one is removed (Task 24)
-const sources = [...oldSources, ...effectSources];
+import { sources } from "../src/app/registry.ts";
 
 const skillsDir = join(import.meta.dirname, "..", "skills");
 const skills = readdirSync(skillsDir).filter((d) => statSync(join(skillsDir, d)).isDirectory());

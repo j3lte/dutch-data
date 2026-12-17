@@ -2,9 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { Effect, Exit } from "effect";
-import { AppConfig, configFromEnv, configLayer, parseFormatFlags } from "../../src/core/config.ts";
+import { AppConfig, checkServeConfig, configFromEnv, configLayer, loadConfig, parseFormatFlags, readSourceEnv } from "../../src/core/config.ts";
 import { ConfigError } from "../../src/core/errors.ts";
-import { loadConfig } from "../../src/config.ts";
 
 type Env = Record<string, string | undefined>;
 
@@ -122,5 +121,59 @@ describe("parseFormatFlags", () => {
   });
   test("unknown flags stay in rest", () => {
     expect(parseFormatFlags(["--x"])).toEqual({ format: undefined, rest: ["--x"] });
+  });
+});
+
+// stdio and CLI runs never use the token, so a launcher that left ${AUTH_TOKEN} unexpanded must not stop them
+describe("AUTH_TOKEN is checked by serve only", () => {
+  test.each(["${user_config.auth_token}", " ${AUTH_TOKEN} ", "short"])("loadConfig (mcp, CLI) accepts %p", (token) => {
+    expect(() => loadConfig({ AUTH_TOKEN: token })).not.toThrow();
+  });
+
+  test.each([
+    ["${user_config.auth_token}", "unexpanded placeholder"],
+    [" ${AUTH_TOKEN} ", "unexpanded placeholder"],
+    ["short-token", "at least 16 characters"],
+    ["0123456789abcde", "at least 16 characters"],
+  ])("serve refuses %p", (token, message) => {
+    const config = loadConfig({ AUTH_TOKEN: token });
+    expect(() => checkServeConfig(config)).toThrow(ConfigError);
+    expect(() => checkServeConfig(config)).toThrow("AUTH_TOKEN");
+    expect(() => checkServeConfig(config)).toThrow(message);
+  });
+
+  test("the short-token refusal suggests a generator and never echoes the token", () => {
+    let message = "";
+    try {
+      checkServeConfig(loadConfig({ AUTH_TOKEN: "hunter2" }));
+    } catch (err) {
+      message = (err as Error).message;
+    }
+    expect(message).toContain("openssl rand -hex 32");
+    expect(message).not.toContain("hunter2");
+  });
+
+  test("serve accepts 16 or more characters, or no token", () => {
+    expect(() => checkServeConfig(loadConfig({ AUTH_TOKEN: " 0123456789abcdef " }))).not.toThrow();
+    expect(() => checkServeConfig(loadConfig({}))).not.toThrow();
+    expect(() => checkServeConfig(loadConfig({ AUTH_TOKEN: "" }))).not.toThrow();
+  });
+});
+
+// The key plumbing stays for future keyed sources; tested with a local list of names.
+describe("readSourceEnv", () => {
+  const NAMES = ["EXAMPLE_KEY", "EXAMPLE_SECRET"] as const;
+  test("reads <NAME>; empty string = unset; unlisted names are ignored", () => {
+    expect(readSourceEnv({ EXAMPLE_KEY: "k", EXAMPLE_SECRET: "", OTHER_KEY: "x" }, NAMES)).toEqual({ EXAMPLE_KEY: "k" });
+  });
+  test("plugin-prefixed keys win; unexpanded placeholders are unset", () => {
+    const env = {
+      EXAMPLE_KEY: "shell",
+      DUTCH_DATA_EXAMPLE_KEY: "plugin",
+      DUTCH_DATA_EXAMPLE_SECRET: "${user_config.example_secret}",
+      EXAMPLE_SECRET: "shell",
+    };
+    expect(readSourceEnv(env, NAMES)).toEqual({ EXAMPLE_KEY: "plugin", EXAMPLE_SECRET: "shell" });
+    expect(readSourceEnv({ EXAMPLE_KEY: "${user_config.example_key}" }, NAMES)).toEqual({});
   });
 });

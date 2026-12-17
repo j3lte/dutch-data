@@ -11,6 +11,7 @@
 import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { inputError, UpstreamError, type SourceUnavailable, type ToolInputError } from "../../core/errors.ts";
+import { parse } from "../../core/http/odata.ts";
 import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
 import { addDays, nlDate, today } from "../../lib/dates.ts";
 import { and, lit, odataMessage, qs } from "../../lib/odata.ts";
@@ -156,14 +157,6 @@ export function buildUrl(path: string, p: Params = {}): string {
   return `${BASE}/${path}${qs(p)}`;
 }
 
-function parseBody<T>(body: string, url: string, status: number): Effect.Effect<T, UpstreamError> {
-  try {
-    return Effect.succeed(JSON.parse(body) as T);
-  } catch {
-    return Effect.fail(new UpstreamError({ source: SOURCE_ID, status, message: `invalid JSON from ${new URL(url).host}`, url, reason: "refused" }));
-  }
-}
-
 /** GET one OData URL. HTTP 400 (bad query) becomes a ToolInputError with the server's message. */
 export function getJson<T>(url: string): Effect.Effect<T, TkError, Upstream> {
   return Effect.scoped(
@@ -174,7 +167,7 @@ export function getJson<T>(url: string): Effect.Effect<T, TkError, Upstream> {
       // read: size cap + byte stats like Upstream.json (which can't be used: it would fail on the 400 we want to read)
       const body = yield* up.read(res, spec);
       if (res.status === 400) return yield* inputError(`Tweede Kamer OData rejected the query: ${odataMessage(body)}`, HINT_400);
-      return yield* parseBody<T>(body, url, res.status);
+      return yield* parse<T>(body, url, SOURCE_ID, res.status);
     }),
   );
 }

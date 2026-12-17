@@ -1,6 +1,6 @@
 /**
- * OData GET and server-driven paging on `Upstream` (port of the I/O half of `src/lib/odata.ts`; the pure builders
- * `lit/and/or/qs/odataMessage` stay there). Every call is attributed to the caller's source.
+ * OData GET and server-driven paging on `Upstream` (the pure builders `lit/and/or/qs/odataMessage` are in
+ * `src/lib/odata.ts`). Every call is attributed to the caller's source.
  *
  * Servers differ in how they report errors: some send `{ error: { message } }` (v4) or `{ "odata.error": … }` (v3)
  * with 400/404, others send every error, syntax errors too, as an HTTP 500 with a plain-text body. So these statuses
@@ -67,7 +67,8 @@ function tuning(o: ODataSpec<unknown>): Omit<RequestSpec, "url" | "source"> {
   return t;
 }
 
-function parse<T>(body: string, url: string, source: string, status: number): Effect.Effect<T, UpstreamError> {
+/** JSON.parse, or a refusal naming the host when the body is not JSON (an HTML error page). */
+export function parse<T>(body: string, url: string, source: string, status: number): Effect.Effect<T, UpstreamError> {
   try {
     return Effect.succeed(JSON.parse(body) as T);
   } catch {

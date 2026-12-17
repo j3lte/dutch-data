@@ -9,6 +9,7 @@
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { bunPlatformLeaks, type BuildMeta } from "./bundle-guards.ts";
 
 const root = join(import.meta.dirname, "..");
 const outFile = join(root, "dist", "dutch-data.js");
@@ -27,6 +28,7 @@ async function build(): Promise<void> {
     outdir: join(root, "dist"),
     naming: "dutch-data.js",
     define: { __VERSION__: JSON.stringify(pkg.version), __PDF_MODULE__: JSON.stringify("./pdf.js") },
+    metafile: true,
   });
   if (!result.success) {
     for (const log of result.logs) console.error(log);
@@ -35,6 +37,10 @@ async function build(): Promise<void> {
   if (result.outputs.length !== 1) {
     throw new Error(`expected one output file, got ${result.outputs.map((o) => o.path).join(", ")}`);
   }
+
+  // @effect/platform-bun stays behind the dynamic import() of src/runtime/bun.ts: Node never evaluates it
+  const leaks = result.metafile ? bunPlatformLeaks(result.metafile as BuildMeta) : ["no metafile from Bun.build"];
+  if (leaks.length) throw new Error(`@effect/platform-bun on the Node path:\n  ${leaks.join("\n  ")}`);
 
   let code = readFileSync(outFile, "utf8");
   // Bun may carry a shebang of its own; normalise to exactly one node shebang

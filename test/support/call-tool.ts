@@ -1,16 +1,14 @@
 /**
  * `callTool` for the live tests: run a tool by name with raw input, the CLI's way (decode, then the handler, no
  * deadline), returning the handler's data. A tool of the Effect registry (`src/app/registry.ts`) runs on the real
- * services (env config, cache, fetch) and throws its failure as is (ToolInputError, UpstreamError, ...); a tool still in
- * the old registry runs through its zod schema. Both registries until the old one is removed (Task 24).
+ * services (env config, cache, fetch) and throws its failure as is (ToolInputError, UpstreamError, ...).
  */
 import { Cause, Effect, Exit, Layer, ManagedRuntime, Schema } from "effect";
 import { servicesLayer } from "../../src/app/cli.ts";
 import { registerLimits, sources as effectSources } from "../../src/app/registry.ts";
-import { loadConfig } from "../../src/config.ts";
+import { loadConfig } from "../../src/core/config.ts";
 import { loggerLayer } from "../../src/core/log.ts";
 import type { ToolDef, ToolServices } from "../../src/core/tool.ts";
-import { sources as oldSources } from "../../src/sources/index.ts";
 
 const effectTools = new Map<string, ToolDef>(effectSources.flatMap((s) => s.tools).map((t) => [t.name, t] as const));
 
@@ -39,12 +37,6 @@ export async function callTool(name: string, input: Record<string, unknown> = {}
     if (Exit.isSuccess(exit)) return exit.value;
     throw Cause.squash(exit.cause);
   }
-  for (const s of oldSources)
-    for (const old of s.tools)
-      if (old.name === name) {
-        const parsed = old.inputSchema.parse(input);
-        return old.handler(parsed);
-      }
   throw new Error(`no tool ${name}`);
 }
 

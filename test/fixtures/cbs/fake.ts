@@ -4,7 +4,7 @@
  * row cap → HTTP 500, ODataFeed paging). Observations are generated from the tables' code lists and evaluated
  * against the $filter the client sends (eq, in, startswith, or-groups, and), so handlers are tested end to end.
  */
-import { json } from "../../helpers.ts";
+import { json } from "../../support/effect.ts";
 
 export interface FakeCode {
   id: string;

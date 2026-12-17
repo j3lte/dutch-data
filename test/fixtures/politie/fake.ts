@@ -4,7 +4,7 @@
  * v4 (population, Kerncijfers wijken en buurten, Gebieden in Nederland), PDOK Locatieserver + WFS, and api.politie.nl.
  */
 import { fakeCbs, type FakeTable } from "../cbs/fake.ts";
-import { json } from "../../helpers.ts";
+import { json } from "../../support/effect.ts";
 import { CBS_TABLES, POLITIE_TABLES, WIJKBUURT } from "./tables.ts";
 
 export const DESCRIPTION =
