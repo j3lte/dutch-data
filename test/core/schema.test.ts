@@ -1,0 +1,139 @@
+import { describe, expect, test } from "bun:test";
+import { Effect, Exit, Schema } from "effect";
+import {
+  boolDefault,
+  inputJsonSchema,
+  int,
+  intDefault,
+  oneOf,
+  oneOfDefault,
+  optInt,
+  optOneOf,
+  optStr,
+  optStrList,
+  str,
+  strList,
+} from "../../src/core/schema.ts";
+import { defineTool } from "../../src/core/tool.ts";
+import { expectParity, snapshotTool } from "../support/parity.ts";
+
+// rechtspraak_search's 0.2.0 input, rebuilt with the helpers (the real tool moves in Task 18)
+const searchParameters = Schema.Struct({
+  court: optStrList("Court(s), OR: code (HR, RBAMS), name, place or group (rechtbanken, tucht).", { item: { min: 1 } }),
+  area: optStrList("Legal area(s), OR; main areas include sub-areas.", { item: { min: 1 } }),
+  type: optOneOf("conclusie = A-G opinion (HR becomes PHR).", ["uitspraak", "conclusie"]),
+  date: optStr("Decision date: 2024, 2024-03-15, a..b or 2024.."),
+  modified: optStr("Modified since (2026-12-01) or a..b."),
+  ljn: optStr("Old LJN (AA1005); add includeWithoutText."),
+  includeWithoutText: boolDefault("Also ECLIs without text (tuchtrecht, old).", false),
+  summaryRegex: optStr("Words or phrases joined by |, no regex; scans summaries of scanPages x 1000 hits."),
+  limit: intDefault("Hits to return.", 20, { min: 1, max: 5000 }),
+  offset: intDefault("Pass `volgende` to continue.", 0, { min: 0 }),
+  oldestFirst: boolDefault("Oldest-modified first.", false),
+  scanPages: optInt("Pages of 1000 to scan (default 3).", { min: 1, max: 5 }),
+  withMetadata: boolDefault("Add areas, procedures, relaties (+1 request per hit).", false),
+});
+
+const search = defineTool({
+  name: "rechtspraak_search",
+  title: "Search Dutch court rulings",
+  description:
+    "Find published Dutch court rulings by court, area, date, type, modified date or LJN; newest-modified first. No full-text, party or judge filter: narrow, then summaryRegex scans summaries. Counts: rechtspraak_count. Returns totaal, volgende, filters (check them), uitspraken.",
+  parameters: searchParameters,
+  readOnly: true,
+  handler: () => Effect.succeed(null),
+});
+
+/** The tools/list entry McpServer builds for a read-only, open-world tool (fields in its order). */
+function listEntry(): unknown {
+  return {
+    name: search.name,
+    title: search.title,
+    description: search.description,
+    inputSchema: inputJsonSchema(search.parameters),
+    annotations: { title: search.title, readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  };
+}
+
+function decode<S extends Schema.Top & { readonly DecodingServices: never }>(s: S, input: unknown) {
+  return Schema.decodeUnknownExit(s)(input);
+}
+
+describe("schema helpers", () => {
+  test("rechtspraak_search rebuilt with the helpers: parity with 0.2.0; input schema no larger than zod's", () => {
+    expectParity(search);
+    const zod = snapshotTool("rechtspraak_search");
+    expect(JSON.stringify(inputJsonSchema(search.parameters)).length).toBeLessThanOrEqual(JSON.stringify(zod.inputSchema).length);
+    // the spec's 1 890 bytes is not reachable: McpServer's own annotations (title again, destructiveHint,
+    // idempotentHint) add 85 bytes, accepted in the spec; measured with McpTest: 2 010 bytes, zod 1 955
+    expect(JSON.stringify(listEntry()).length).toBeLessThanOrEqual(JSON.stringify(zod).length + 85);
+  });
+
+  test("every helper sets the description", () => {
+    const s = Schema.Struct({
+      a: str("A"),
+      b: optStr("B"),
+      c: int("C"),
+      d: optInt("D"),
+      e: intDefault("E", 1),
+      f: boolDefault("F", true),
+      g: oneOf("G", ["x", "y"]),
+      h: optOneOf("H", ["x", "y"]),
+      i: oneOfDefault("I", ["x", "y"], "y"),
+      j: strList("J"),
+      k: optStrList("K"),
+    });
+    const props = inputJsonSchema(s).properties as Record<string, { description?: string }>;
+    for (const [k, v] of Object.entries(props)) expect(v.description).toBe(k.toUpperCase());
+  });
+
+  test("optional helpers use optionalKey: no anyOf with null, not required", () => {
+    const s = Schema.Struct({ a: optStr("A"), b: optInt("B"), c: optOneOf("C", ["x", "y"]), d: optStrList("D"), e: str("E") });
+    const json = inputJsonSchema(s);
+    expect(JSON.stringify(json)).not.toContain("anyOf");
+    expect(json.required).toEqual(["e"]);
+    expect(Exit.isSuccess(decode(s, { e: "x" }))).toBe(true);
+    // optionalKey: a present undefined is not "absent"
+    expect(Exit.isFailure(decode(s, { e: "x", a: undefined }))).toBe(true);
+  });
+
+  test("intDefault decodes {} to the default, rejects 0, shows default in JSON Schema", () => {
+    const s = Schema.Struct({ limit: intDefault("Hits to return.", 20, { min: 1, max: 3000 }) });
+    expect(decode(s, {})).toEqual(Exit.succeed({ limit: 20 }));
+    expect(Exit.isFailure(decode(s, { limit: 0 }))).toBe(true);
+    expect(Exit.isFailure(decode(s, { limit: 3001 }))).toBe(true);
+    expect(Exit.isFailure(decode(s, { limit: 1.5 }))).toBe(true);
+    expect(inputJsonSchema(s).properties).toEqual({
+      limit: { type: "integer", minimum: 1, maximum: 3000, description: "Hits to return.", default: 20 },
+    });
+  });
+
+  test("boolDefault and oneOfDefault apply their defaults", () => {
+    const s = Schema.Struct({ b: boolDefault("B", false), o: oneOfDefault("O", ["a", "b"], "b") });
+    expect(decode(s, {})).toEqual(Exit.succeed({ b: false, o: "b" }));
+    expect(Exit.isFailure(decode(s, { o: "c" }))).toBe(true);
+  });
+
+  test("str: min length and pattern are checked and exported", () => {
+    const s = Schema.Struct({ year: str("Year.", { min: 4, pattern: /^\d{4}$/ }) });
+    expect(Exit.isSuccess(decode(s, { year: "2024" }))).toBe(true);
+    expect(Exit.isFailure(decode(s, { year: "24x4" }))).toBe(true);
+    expect(inputJsonSchema(s).properties).toEqual({ year: { type: "string", minLength: 4, pattern: "^\\d{4}$", description: "Year." } });
+  });
+
+  test("strList: minItems and item checks", () => {
+    const s = Schema.Struct({ ecli: strList("ECLIs.", { min: 1, item: { min: 1 } }) });
+    expect(Exit.isFailure(decode(s, { ecli: [] }))).toBe(true);
+    expect(Exit.isFailure(decode(s, { ecli: [""] }))).toBe(true);
+    expect(Exit.isSuccess(decode(s, { ecli: ["ECLI:NL:HR:2024:1"] }))).toBe(true);
+    expect(inputJsonSchema(s).properties).toEqual({
+      ecli: { type: "array", items: { type: "string", minLength: 1 }, minItems: 1, description: "ECLIs." },
+    });
+  });
+
+  test("Review Focus 1 (decode side): unknown properties are ignored", () => {
+    expect(decode(searchParameters, { court: ["HR"], bogus: 1 })).toEqual(
+      Exit.succeed({ court: ["HR"], includeWithoutText: false, limit: 20, offset: 0, oldestFirst: false, withMetadata: false }),
+    );
+  });
+});

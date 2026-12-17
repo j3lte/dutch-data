@@ -1,0 +1,121 @@
+/**
+ * Field helpers for tool input schemas. The description is what the model sees, so every helper takes one. Optional
+ * fields use `Schema.optionalKey`: `Schema.optional` emits `anyOf [T, null]` in the JSON Schema, which costs bytes in
+ * every tools/list. Defaults are applied on decode and shown as `default` in the JSON Schema, like zod's `.default()`.
+ * The annotation goes on before the decoding default: annotating afterwards drops it from the JSON Schema.
+ */
+import { Effect, Schema, type JsonSchema, type SchemaAST } from "effect";
+import { Tool } from "effect/ai";
+
+export type JsonSchemaObject = JsonSchema.JsonSchema;
+
+export interface StrOptions {
+  /** Minimum length. */
+  min?: number;
+  pattern?: RegExp;
+}
+
+export interface IntOptions {
+  min?: number;
+  max?: number;
+}
+
+export interface StrListOptions {
+  /** Minimum number of items. */
+  min?: number;
+  item?: StrOptions;
+}
+
+/** Effect exports a pattern to JSON Schema only for unicode-mode regexps; a pattern invalid in that mode throws here. */
+function unicode(p: RegExp): RegExp {
+  return p.flags.includes("u") ? p : new RegExp(p.source, `${p.flags}u`);
+}
+
+/**
+ * Effect exports a string's `minLength` as code points (ceil(length / 2): the fewest code points a string of that
+ * UTF-16 length can have); zod exported the length itself, and the model saw that number. Decoding still checks the
+ * UTF-16 length, as zod did.
+ */
+function minLength(min: number): SchemaAST.Check<string> {
+  return Schema.isMinLength(min, { toJsonSchema: () => ({ minLength: min }) });
+}
+
+function stringChecks(o: StrOptions): SchemaAST.Check<string>[] {
+  const checks: SchemaAST.Check<string>[] = [];
+  if (o.min !== undefined) checks.push(minLength(o.min));
+  if (o.pattern !== undefined) checks.push(Schema.isPattern(unicode(o.pattern)));
+  return checks;
+}
+
+/** One check for both bounds, so the decode error names the range ("between 1 and 100"). */
+function intChecks(o: IntOptions): SchemaAST.Check<number>[] {
+  if (o.min !== undefined && o.max !== undefined) return [Schema.isBetween({ minimum: o.min, maximum: o.max })];
+  if (o.min !== undefined) return [Schema.isGreaterThanOrEqualTo(o.min)];
+  if (o.max !== undefined) return [Schema.isLessThanOrEqualTo(o.max)];
+  return [];
+}
+
+function plainString(o: StrOptions): Schema.String {
+  const [first, ...rest] = stringChecks(o);
+  return first ? Schema.String.check(first, ...rest) : Schema.String;
+}
+
+function plainInt(o: IntOptions): Schema.Int {
+  const [first, ...rest] = intChecks(o);
+  return first ? Schema.Int.check(first, ...rest) : Schema.Int;
+}
+
+function plainStrList(o: StrListOptions): Schema.$Array<Schema.String> {
+  const list = Schema.Array(plainString(o.item ?? {}));
+  return o.min === undefined ? list : list.check(Schema.isMinLength(o.min));
+}
+
+export function str(description: string, o: StrOptions = {}) {
+  return plainString(o).annotate({ description });
+}
+
+export function optStr(description: string, o: StrOptions = {}) {
+  return Schema.optionalKey(str(description, o));
+}
+
+export function int(description: string, o: IntOptions = {}) {
+  return plainInt(o).annotate({ description });
+}
+
+export function optInt(description: string, o: IntOptions = {}) {
+  return Schema.optionalKey(int(description, o));
+}
+
+export function intDefault(description: string, value: number, o: IntOptions = {}) {
+  return plainInt(o).annotate({ description, default: value }).pipe(Schema.withDecodingDefaultKey(Effect.succeed(value)));
+}
+
+export function boolDefault(description: string, value: boolean) {
+  return Schema.Boolean.annotate({ description, default: value }).pipe(Schema.withDecodingDefaultKey(Effect.succeed(value)));
+}
+
+export function oneOf<const L extends readonly [string, ...string[]]>(description: string, values: L) {
+  return Schema.Literals(values).annotate({ description });
+}
+
+export function optOneOf<const L extends readonly [string, ...string[]]>(description: string, values: L) {
+  return Schema.optionalKey(oneOf(description, values));
+}
+
+export function oneOfDefault<const L extends readonly [string, ...string[]]>(description: string, values: L, value: L[number]) {
+  const literals = Schema.Literals(values).annotate({ description, default: value });
+  return literals.pipe(Schema.withDecodingDefaultKey<Schema.Literals<L>>(Effect.succeed(value)));
+}
+
+export function strList(description: string, o: StrListOptions = {}) {
+  return plainStrList(o).annotate({ description });
+}
+
+export function optStrList(description: string, o: StrListOptions = {}) {
+  return Schema.optionalKey(strList(description, o));
+}
+
+/** The input JSON Schema the Toolkit emits for `s` (the CLI derives its flags from it; parity tests compare it). */
+export function inputJsonSchema(s: Schema.Top): JsonSchemaObject {
+  return Tool.getJsonSchemaFromSchema(s);
+}

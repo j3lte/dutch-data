@@ -1,0 +1,71 @@
+/**
+ * One tool, shared by the CLI and the MCP servers (stdio and HTTP), and the source that groups tools.
+ * Name: `<source>_<verb>[_<noun>]`, snake_case. The description is written for an LLM: when to use it, what it
+ * returns, which other tool to call first. Handlers return JSON-serialisable data (omit keys instead of undefined)
+ * and fail with ToolInputError / UpstreamError / SourceUnavailable; anything else is a defect ("internal error").
+ */
+import type { Effect, Schema } from "effect";
+import type { SourceEnvName } from "../config.ts";
+import type { Cache } from "./cache/cache.ts";
+import type { CacheStore } from "./cache/store.ts";
+import type { AppConfig } from "./config.ts";
+import type { SqliteFiles } from "./db.ts";
+import type { SourceUnavailable, ToolInputError, UpstreamError } from "./errors.ts";
+import type { Upstream } from "./http/upstream.ts";
+
+/** Services a handler may use. Grows when a source needs more (PdfText, Task 23). */
+export type ToolServices = AppConfig | Upstream | Cache | CacheStore | SqliteFiles;
+
+export type ToolFailure = ToolInputError | UpstreamError | SourceUnavailable;
+
+export type Parameters = Schema.Struct<Schema.Struct.Fields>;
+
+export interface ToolDef<S extends Parameters = Parameters> {
+  name: string;
+  title?: string;
+  description: string;
+  /** Input schema, built with the helpers in schema.ts. */
+  parameters: S;
+  /** All tools are read-only (MCP annotation readOnlyHint). */
+  readOnly: true;
+  /**
+   * Raw passthrough to the source's own API (GET, host-restricted, size-capped) for queries the other tools don't
+   * cover. Hidden when RAW_TOOLS=false.
+   */
+  raw?: true;
+  /**
+   * Force JSON for this tool's result, whatever the format setting says: for output that is a standard format of its
+   * own (GeoJSON), which TOON would make invalid and larger.
+   */
+  outputFormat?: "json";
+  /** CLI only: input properties that may be given as positional arguments, in order. */
+  positional?: readonly string[];
+  /** MCP deadline per call. 180 for tools that reach CBS observations, overheid CSV or Socrata; default 60. */
+  deadlineSeconds?: 60 | 180;
+  // method syntax on purpose: bivariant parameter, so ToolDef<Specific> fits in ToolDef[]
+  handler(input: S["Type"]): Effect.Effect<unknown, ToolFailure, ToolServices>;
+}
+
+export interface Source {
+  /** Short id: tool prefix (`cbs` → `cbs_*`), cache file (`<CACHE_DIR>/cbs.db`), CLI namespace. [a-z0-9-]+ */
+  id: string;
+  /** Human name, e.g. "CBS StatLine". */
+  name: string;
+  homepage: string;
+  /** One line: what data this source answers. */
+  description: string;
+  /** Env vars without which the source is disabled (its tools are not registered). */
+  requiresEnv?: readonly SourceEnvName[];
+  /** Env vars that unlock extra endpoints or higher limits. */
+  optionalEnv?: readonly SourceEnvName[];
+  /** Default cache TTL for this source's responses, seconds. Tools pick shorter/longer TTLs per call. */
+  defaultTtlSeconds: number;
+  /** Upper bound of the source's cache file (stored JSON), MB. Default 50. */
+  cacheMaxMb?: number;
+  tools: readonly ToolDef[];
+}
+
+/** Identity helper that keeps the handler's input type inferred from the schema. */
+export function defineTool<S extends Parameters>(def: ToolDef<S>): ToolDef {
+  return def as unknown as ToolDef;
+}
