@@ -4,7 +4,7 @@
  * vermist, nieuws, wijkagenten, politiebureaus), CBS population for per-1000 rates (through the cbs source) and PDOK
  * for addresses and boundaries. Public, no key.
  */
-import type { Source } from "../types.ts";
+import type { Source } from "../../core/tool.ts";
 import { DAY_S } from "./client.ts";
 import { tools } from "./tools.ts";
 

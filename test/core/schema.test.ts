@@ -14,6 +14,7 @@ import {
   optStr,
   optStrList,
   str,
+  strDefault,
   strList,
 } from "../../src/core/schema.ts";
 import { defineTool } from "../../src/core/tool.ts";
@@ -156,5 +157,27 @@ describe("schema helpers", () => {
     expect(decode(searchParameters, { court: ["HR"], bogus: 1 })).toEqual(
       Exit.succeed({ court: ["HR"], includeWithoutText: false, limit: 20, offset: 0, oldestFirst: false, withMetadata: false }),
     );
+  });
+});
+
+describe("trim (zod's .trim())", () => {
+  const s = Schema.Struct({
+    a: str("A field.", { min: 1, trim: true }),
+    b: optStr("B field.", { pattern: /^\d{4}$/, trim: true }),
+    c: strDefault("C field.", "dflt", { trim: true }),
+  });
+  function decode(input: unknown): Exit.Exit<unknown, unknown> {
+    return Schema.decodeUnknownExit(s as unknown as Schema.Decoder<unknown>)(input);
+  }
+  test("the handler gets the trimmed value; min and pattern judge it trimmed", () => {
+    const ok = decode({ a: " x ", b: " 2024 ", c: "  y " });
+    expect(Exit.isSuccess(ok) ? ok.value : undefined).toEqual({ a: "x", b: "2024", c: "y" });
+    expect(Exit.isSuccess(decode({ a: "x" })) && (decode({ a: "x" }) as Exit.Success<unknown>).value).toEqual({ a: "x", c: "dflt" });
+    expect(Exit.isFailure(decode({ a: "  " }))).toBe(true);
+    expect(Exit.isFailure(decode({ a: "x", b: " 24 " }))).toBe(true);
+  });
+  test("the JSON Schema is the same as without trim", () => {
+    const plain = Schema.Struct({ a: str("A field.", { min: 1 }), b: optStr("B field.", { pattern: /^\d{4}$/ }), c: strDefault("C field.", "dflt") });
+    expect(inputJsonSchema(s)).toEqual(inputJsonSchema(plain));
   });
 });

@@ -4,7 +4,7 @@
  * every tools/list. Defaults are applied on decode and shown as `default` in the JSON Schema, like zod's `.default()`.
  * The annotation goes on before the decoding default: annotating afterwards drops it from the JSON Schema.
  */
-import { Effect, Schema, type JsonSchema, type SchemaAST } from "effect";
+import { Effect, Schema, SchemaTransformation, type JsonSchema, type SchemaAST } from "effect";
 import { Tool } from "effect/ai";
 
 export type JsonSchemaObject = JsonSchema.JsonSchema;
@@ -16,8 +16,8 @@ export interface StrOptions {
   /** Decode error for a value that misses `pattern` (an LLM-actionable hint, e.g. "use YYYY-MM-DD"). */
   message?: string;
   /**
-   * `min` counts the trimmed value, like zod's `.trim().min(n)` did: "  " is too short for `min: 1`. The decoded
-   * value keeps its whitespace (handlers trim); the JSON Schema is unchanged.
+   * Trim on decode, like zod's `.trim()`: `min` and `pattern` judge the trimmed value ("  " is too short for
+   * `min: 1`, with zod's message) and the handler gets it trimmed. The JSON Schema is the same as without `trim`.
    */
   trim?: boolean;
 }
@@ -61,10 +61,19 @@ function trimmedMinLength(min: number): SchemaAST.Check<string> {
   });
 }
 
+/** pattern on the trimmed value, with Effect's own message unless `message` is given. */
+function trimmedPattern(p: RegExp, message: string | undefined): SchemaAST.Check<string> {
+  const re = unicode(p);
+  return Schema.makeFilter((s: string) => re.test(s.trim()) || (message ?? `Expected a string matching the RegExp ${re.source}`), {
+    toJsonSchema: () => ({ pattern: re.source }),
+  });
+}
+
 function stringChecks(o: StrOptions): SchemaAST.Check<string>[] {
   const checks: SchemaAST.Check<string>[] = [];
   if (o.min !== undefined) checks.push(o.trim ? trimmedMinLength(o.min) : minLength(o.min));
-  if (o.pattern !== undefined) checks.push(Schema.isPattern(unicode(o.pattern), o.message ? { message: o.message } : undefined));
+  if (o.pattern !== undefined)
+    checks.push(o.trim ? trimmedPattern(o.pattern, o.message) : Schema.isPattern(unicode(o.pattern), o.message ? { message: o.message } : undefined));
   return checks;
 }
 
@@ -91,12 +100,22 @@ function plainStrList(o: StrListOptions): Schema.$Array<Schema.String> {
   return o.min === undefined ? list : list.check(Schema.isMinLength(o.min));
 }
 
-export function str(description: string, o: StrOptions = {}) {
-  return plainString(o).annotate({ description });
+/** A string field. Its type is a codec from string to string: with `trim` the decoded value is trimmed. */
+export function str(description: string, o: StrOptions = {}): Schema.Codec<string, string> {
+  const s = plainString(o).annotate({ description });
+  // the checks and the description stay on the encoded side: the JSON Schema is built from it
+  return o.trim ? s.pipe(Schema.decode(SchemaTransformation.trim())) : s;
 }
 
 export function optStr(description: string, o: StrOptions = {}) {
   return Schema.optionalKey(str(description, o));
+}
+
+/** A string with a decoding default (shown as `default`); with `trim` the given value is trimmed, as in `str`. */
+export function strDefault(description: string, value: string, o: StrOptions = {}): Schema.withDecodingDefaultKey<Schema.Codec<string, string>> {
+  const s = plainString(o).annotate({ description, default: value });
+  const codec: Schema.Codec<string, string> = o.trim ? s.pipe(Schema.decode(SchemaTransformation.trim())) : s;
+  return codec.pipe(Schema.withDecodingDefaultKey(Effect.succeed(value)));
 }
 
 export function int(description: string, o: IntOptions = {}) {

@@ -65,11 +65,11 @@ describe("raw tools", () => {
 
 describe("SOURCES selection", () => {
   test("only the named sources (plus the meta source) are enabled", () => {
-    // cbs (Task 21) is in the Effect registry
-    useTempConfig({ SOURCES: "politie, TK" });
+    // cbs (Task 21) and politie (Task 20) are in the Effect registry
+    useTempConfig({ SOURCES: " TK" });
     const ids = enabledSources().map((s) => s.id);
-    expect(ids).toEqual(["dutch-data", "politie", "tk"]);
-    for (const t of enabledTools()) expect(t.name).toMatch(/^(dutch_data|politie|tk)_/);
+    expect(ids).toEqual(["dutch-data", "tk"]);
+    for (const t of enabledTools()) expect(t.name).toMatch(/^(dutch_data|tk)_/);
     expect(() => checkSourceSelection()).not.toThrow();
   });
 
@@ -89,8 +89,8 @@ describe("dutch_data_sources", () => {
     if (!tool) throw new Error("missing meta tool");
     const data = (await tool.handler({})) as { server: { name: string }; sources: { id: string; enabled: boolean; tools: string[] }[]; cache: unknown[] };
     expect(data.server.name).toBe("dutch-data");
-    // rechtspraak (Task 18), overheid (Task 19) and cbs (Task 21) are in the Effect registry (src/app/registry.ts)
-    expect(data.sources.map((s) => s.id)).toEqual(["politie", "tk"]);
+    // rechtspraak (Task 18), overheid (Task 19), cbs (Task 21) and politie (Task 20) are in the Effect registry (src/app/registry.ts)
+    expect(data.sources.map((s) => s.id)).toEqual(["tk"]);
     for (const s of data.sources) expect(typeof s.enabled).toBe("boolean");
     expect(Array.isArray(data.cache)).toBe(true);
   });

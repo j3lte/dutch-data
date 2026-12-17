@@ -2,47 +2,25 @@
  * Discovery, location, api.politie.nl and raw tools against the fake (test/fixtures/politie): output shapes, input
  * errors with hints, and the upstream quirks the handlers work around (204 = none, ignored radii, unreliable `last`).
  */
-import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { ToolInputError } from "../../../src/errors.ts";
-import { runTool } from "../../../src/mcp/tools.ts";
+import { describe, expect, test } from "bun:test";
+import { Effect } from "effect";
+import { McpProtocol, McpTest } from "effect/ai";
+import { BUDGETS } from "../../../scripts/tool-size.ts";
+import { toolRegistrations } from "../../../src/app/mcp/toolkit.ts";
+import { CacheStore, type Row as CacheRow } from "../../../src/core/cache/store.ts";
+import { AppConfig } from "../../../src/core/config.ts";
+import { CBS_MAX_BYTES, CBS_TIMEOUT_MS } from "../../../src/sources/cbs/lib.ts";
 import { source } from "../../../src/sources/politie/index.ts";
-import type { ToolDef } from "../../../src/sources/types.ts";
 import { fakePolitie, uid } from "../../fixtures/politie/fake.ts";
-import { cleanupTempDirs, mockFetch, restoreFetch, useTempConfig, type FetchCall } from "../../helpers.ts";
+import type { FetchCall } from "../../support/effect.ts";
+import { expectParity } from "../../support/parity.ts";
+import { call, decodes, h, inputError, outcome, tool, useRoute, useSession } from "./harness.ts";
 
 type Row = Record<string, unknown>;
-let calls: FetchCall[];
-
-beforeEach(() => {
-  useTempConfig();
-  calls = mockFetch(fakePolitie());
-});
-afterEach(() => restoreFetch());
-afterAll(() => cleanupTempDirs());
-
-function tool(name: string): ToolDef {
-  const t = source.tools.find((x) => x.name === name);
-  if (!t) throw new Error(`no tool ${name}`);
-  return t;
-}
-
-async function call<T = Row>(name: string, input: Record<string, unknown> = {}): Promise<T> {
-  const t = tool(name);
-  return (await t.handler(t.inputSchema.parse(input))) as T;
-}
-
-async function inputError(name: string, input: Record<string, unknown>): Promise<ToolInputError> {
-  try {
-    await call(name, input);
-  } catch (e) {
-    expect(e).toBeInstanceOf(ToolInputError);
-    return e as ToolInputError;
-  }
-  throw new Error("expected a ToolInputError");
-}
+useSession();
 
 function papiCalls(path: string): URL[] {
-  return calls.map((c) => new URL(c.url)).filter((u) => u.hostname === "api.politie.nl" && u.pathname === path);
+  return h.calls.map((c) => new URL(c.url)).filter((u) => u.hostname === "api.politie.nl" && u.pathname === path);
 }
 
 describe("input schemas accept the documented examples", () => {
@@ -60,7 +38,7 @@ describe("input schemas accept the documented examples", () => {
     ["politie_raw", { table: "47013NED", entity: "TypedDataSet", params: { $filter: "RegioS eq 'GM0363'", $top: 5 } }],
     ["politie_raw", { table: "47013NED", params: "$filter=Perioden eq '2025JJ00'&$select=RegioS" }],
   ])("%s %j", (name, input) => {
-    expect(tool(name).inputSchema.safeParse(input).success).toBe(true);
+    expect(decodes(name, input)).toBe(true);
   });
 
   test.each([
@@ -70,7 +48,7 @@ describe("input schemas accept the documented examples", () => {
     ["politie_trend", { from: "15" }],
     ["politie_find_region", { query: "" }],
   ])("%s rejects %j", (name, input) => {
-    expect(tool(name).inputSchema.safeParse(input).success).toBe(false);
+    expect(decodes(name, input)).toBe(false);
   });
 });
 
@@ -79,7 +57,7 @@ describe("discovery", () => {
     const t = await call<Row[]>("politie_tables");
     expect(t.map((r) => r.id).sort()).toEqual(["47008NED", "47013NED", "47015NED", "47018NED", "47021NED", "47022NED", "47024NED", "47025NED"]);
     expect(Object.keys(t[0] as Row)).toEqual(["id", "titel", "frequentie", "periode", "gewijzigd", "rijen", "samenvatting"]);
-    expect(new URL((calls[0] as FetchCall).url).searchParams.get("$filter")).toBe("Catalog eq 'Politie'");
+    expect(new URL((h.calls[0] as FetchCall).url).searchParams.get("$filter")).toBe("Catalog eq 'Politie'");
   });
 
   test("politie_table_info: dimensions with counts, topics, latest period, next update", async () => {
@@ -257,7 +235,7 @@ describe("politie_raw", () => {
     const o = await call<Row>("politie_raw", { table: "47013NED", params: { $filter: "RegioS eq 'GM0363' and Perioden eq '2025JJ00'", $select: "RegioS,SoortMisdrijf,GeregistreerdeMisdrijven_1" }, limit: 3 });
     expect(o).toMatchObject({ tabel: "47013NED", entiteit: "TypedDataSet", api: "https://dataderden.cbs.nl/ODataApi/OData/47013NED/TypedDataSet", aantal: 3, afgekapt: true });
     expect((o.rijen as Row[])[0]).toEqual({ RegioS: "GM0363", SoortMisdrijf: "0.0.0", GeregistreerdeMisdrijven_1: 19200 });
-    const sent = calls.find((c) => c.url.includes("/TypedDataSet")) as FetchCall;
+    const sent = h.calls.find((c) => c.url.includes("/TypedDataSet")) as FetchCall;
     expect(new URL(sent.url).searchParams.get("$top")).toBe("4");
   });
 
@@ -276,12 +254,144 @@ describe("politie_raw", () => {
   });
 
   test("upstream 500 text becomes an isError result", async () => {
-    restoreFetch();
     const route = fakePolitie();
-    mockFetch((u) => (u.pathname.endsWith("/TypedDataSet") ? new Response("Bad Request - Error in query syntax.", { status: 500 }) : route(u)));
-    const t = tool("politie_raw");
-    const r = await runTool(t, t.inputSchema.parse({ table: "47013NED", params: { $filter: "RegioS eq 'GM0363' and" } }));
+    useRoute((u) => (u.pathname.endsWith("/TypedDataSet") ? new Response("Bad Request - Error in query syntax.", { status: 500 }) : route(u)));
+    const r = await outcome("politie_raw", { table: "47013NED", params: { $filter: "RegioS eq 'GM0363' and" } });
     expect(r.isError).toBe(true);
-    expect(r.content[0]?.text).toContain("Error in query syntax");
+    expect(r.text).toContain("Error in query syntax");
+  });
+});
+
+describe("Effect port", () => {
+  test.each(source.tools.map((t) => [t.name, t] as const))("%s: input schema parity with 0.2.0", (_name, t) => {
+    expectParity(t);
+  });
+  test("politie_raw params is a record whose values are checked; radiusKm and the uuid as in 0.2.0", () => {
+    expect(decodes("politie_raw", { table: "47013NED", params: { $top: 5, $filter: "a" } })).toBe(true);
+    expect(decodes("politie_raw", { table: "47013NED", params: { $top: true } })).toBe(false);
+    expect(decodes("politie_raw", { table: "47013NED", params: { $top: Number.NaN } })).toBe(false);
+    expect(decodes("politie_wanted", { radiusKm: 0.5 })).toBe(true);
+    expect(decodes("politie_wanted", { radiusKm: 26 })).toBe(false);
+    expect(decodes("politie_wanted", { radiusKm: Number.POSITIVE_INFINITY })).toBe(false);
+    expect(decodes("politie_case", { uuid: "  3c467367-26c4  " })).toBe(true);
+  });
+  test("text inputs are trimmed on decode as zod did; blank required ones get 0.2.0's message", async () => {
+    const r = await outcome("politie_find_region", { query: "  " });
+    expect(r.text).toBe("invalid input:\n  query: Too small: expected string to have >=1 characters");
+    expect(h.calls).toHaveLength(0);
+    const o = await call<{ uuid: string }>("politie_case", { uuid: `  ${uid("gz", 1)} ` });
+    expect(o.uuid).toBe(uid("gz", 1));
+  });
+  test("tools/list bytes through the real McpServer stay within the source's tool-size budget", async () => {
+    const bytes = await h.session.run(
+      Effect.gen(function* () {
+        const config = yield* AppConfig;
+        const client = yield* McpTest.makeClient(toolRegistrations(config, [source]), { protocols: [McpProtocol.v2025_11_25] });
+        const { tools: listed } = yield* client.listTools();
+        expect(listed.map((t) => t.name)).toEqual(source.tools.map((t) => t.name));
+        return listed.reduce((n, t) => n + new TextEncoder().encode(JSON.stringify(t)).length, 0);
+      }),
+    );
+    expect(bytes).toBeLessThanOrEqual(BUDGETS.politie as number);
+  });
+  /**
+   * Every tool and whether one of its code paths can run an observation query: a politie TypedDataSet query
+   * (query.ts, politie_raw) or a CBS one through the cbs surface (population: 03759ned / Kerncijfers wijken en
+   * buurten; hierarchy: Gebieden in Nederland), as cbs counts them.
+   */
+  const REACHES_OBSERVATIONS: Record<string, boolean> = {
+    politie_tables: false, // catalog
+    politie_table_info: false, // TableInfos, DataProperties, code lists
+    politie_methodology: false, // TableInfos
+    politie_find_region: false, // code lists and the WijkenEnBuurten GeoDetail search
+    politie_crime_types: false, // code list
+    politie_area: true, // hierarchy + population
+    politie_address: true, // PDOK + hierarchy
+    politie_crimes: true,
+    politie_nuisance: true,
+    politie_clearance: true,
+    politie_response_times: true,
+    politie_trend: true,
+    politie_year_to_date: true,
+    politie_breakdown: true,
+    politie_ranking: true,
+    politie_geojson: true,
+    politie_neighbourhood_profile: true,
+    politie_wanted: false, // api.politie.nl + PDOK
+    politie_missing: false,
+    politie_case: false,
+    politie_news: false,
+    politie_community_officer: false,
+    politie_stations: false,
+    politie_urgent: false,
+    politie_raw: true, // TypedDataSet
+  };
+  test("deadline: 180 s exactly for the tools that can run an observation query, the default 60 s for the rest", () => {
+    expect(Object.keys(REACHES_OBSERVATIONS).sort()).toEqual(source.tools.map((t) => t.name).sort());
+    for (const t of source.tools) {
+      if (REACHES_OBSERVATIONS[t.name]) expect(t.deadlineSeconds, t.name).toBe(180);
+      else expect(t.deadlineSeconds, t.name).toBeUndefined();
+    }
+    expect(CBS_TIMEOUT_MS).toBe(120_000);
+    expect(CBS_MAX_BYTES).toBe(256 * 1024 * 1024);
+  });
+});
+
+describe("person data is never more than 1 h stale", () => {
+  function rowsLike(pattern: string): Promise<CacheRow[]> {
+    return h.session.run(
+      Effect.gen(function* () {
+        const store = yield* CacheStore;
+        const keys = (yield* store.query("politie", `SELECT key FROM entries WHERE key LIKE '${pattern}'`)) as { key: string }[];
+        const out: CacheRow[] = [];
+        for (const k of keys) {
+          const row = yield* store.get("politie", k.key);
+          if (row) out.push(row);
+        }
+        return out;
+      }),
+    );
+  }
+  /** Move stored rows `ageMs` into the past, keeping their fresh and stale spans. */
+  function age(rows: readonly CacheRow[], ageMs: number): Promise<void> {
+    const now = Date.now();
+    return h.session.run(
+      Effect.gen(function* () {
+        const store = yield* CacheStore;
+        for (const r of rows) {
+          const shift = now - ageMs - r.fetchedAt;
+          yield* store.put("politie", { ...r, fetchedAt: r.fetchedAt + shift, freshUntil: r.freshUntil + shift, staleUntil: r.staleUntil + shift });
+        }
+      }),
+    );
+  }
+  const DOWN = () => new Response("down", { status: 503 });
+
+  test.each([
+    ["politie_wanted", {}, "papi:%/v5/gezocht?%"],
+    ["politie_missing", {}, "papi:%/v5/vermist?%"],
+    ["politie_case", { uuid: uid("gz", 1) }, "papi:%/v5/gezocht-zaak?%"],
+  ] as const)("%s: stored rows stand in for 1 h only", async (name, input, pattern) => {
+    const first = await outcome(name, input);
+    expect(first.isError).toBe(false);
+    const stored = await rowsLike(pattern);
+    expect(stored.length).toBeGreaterThan(0);
+    for (const r of stored) expect(r.staleUntil - r.fetchedAt).toBe(3_600_000);
+    // 50 min old and past its TTL (the case TTL, 24 h, is cut short here): the stored rows answer an upstream 503,
+    // with a stale line
+    await age(
+      stored.map((r) => ({ ...r, freshUntil: r.fetchedAt + 1 })),
+      50 * 60_000,
+    );
+    useRoute(DOWN);
+    const stale = await outcome(name, input);
+    expect(stale.isError).toBe(false);
+    expect(stale.text).toBe(first.text);
+    expect(stale.stale[0]).toMatch(/^stale: politie data from .*HTTP 503/);
+    // 2 h old: an error, no stale answer
+    await age(await rowsLike(pattern), 2 * 3_600_000);
+    const gone = await outcome(name, input);
+    expect(gone.isError).toBe(true);
+    expect(gone.text).toContain("HTTP 503");
   });
 });

@@ -2,10 +2,11 @@
  * PDOK: Locatieserver (address / postcode / place / CBS code / coordinate → point + gemeente, wijk, buurt codes) and
  * the CBS boundary WFS services (gemeente/provincie/landsdeel from gebiedsindelingen, wijk/buurt from wijkenbuurten).
  */
-import { cached } from "../../cache.ts";
-import { ToolInputError, UpstreamError } from "../../errors.ts";
-import { fetchJson, request } from "../../http-client.ts";
-import { DAY_S, SOURCE, url, type Params } from "./client.ts";
+import { Clock, Effect } from "effect";
+import { Cache } from "../../core/cache/cache.ts";
+import { fromPure, inputError, UpstreamError } from "../../core/errors.ts";
+import { Upstream } from "../../core/http/upstream.ts";
+import { DAY_S, PDOK_BREAKER, SOURCE, url, type Params, type Pol, type PolitieError } from "./client.ts";
 import { round } from "../../lib/numbers.ts";
 import { getFeatureParams, type FeatureCollection } from "../../lib/wfs.ts";
 import { escapeXml } from "../../lib/xml.ts";
@@ -55,7 +56,7 @@ interface LocDoc {
 
 function point(s: string): { lat: number; lon: number } {
   const m = s.match(POINT);
-  if (!m) throw new ToolInputError(`PDOK returned no coordinate (${s})`);
+  if (!m) throw inputError(`PDOK returned no coordinate (${s})`);
   return { lon: Number(m[1]), lat: Number(m[2]) };
 }
 
@@ -70,10 +71,13 @@ function toLoc(d: LocDoc, approx = false): Loc {
 
 const FL = "type,weergavenaam,centroide_ll,gemeentecode,wijkcode,buurtcode";
 
-async function ask(p: Params, base = LOC): Promise<LocDoc | undefined> {
-  const u = url(base, { fl: FL, rows: 1, ...p }, false);
-  const j = await fetchJson<{ response?: { docs?: LocDoc[] } }>(u, { source: SOURCE, cache: { key: `pdok:${u}`, ttl: LOC_TTL } });
-  return j.response?.docs?.[0];
+function ask(p: Params, base = LOC): Pol<LocDoc | undefined> {
+  return Effect.gen(function* () {
+    const u = url(base, { fl: FL, rows: 1, ...p }, false);
+    const up = yield* Upstream;
+    const j = yield* up.json<{ response?: { docs?: LocDoc[] } }>({ source: SOURCE, url: u, breakerKey: PDOK_BREAKER, cache: { key: `pdok:${u}`, ttlSeconds: LOC_TTL } });
+    return j.response?.docs?.[0];
+  });
 }
 
 function quote(s: string): string {
@@ -94,9 +98,15 @@ const CODE_FIELDS: readonly { re: RegExp; field: string; type: string; from: num
 ];
 
 /** "lat,lon": reverse geocode to the nearest address so the wijk/buurt codes come along. */
-async function nearestAddress(s: string, lat: number, lon: number): Promise<Loc> {
-  const d = await ask({ lat, lon, type: "adres" }, REVERSE);
-  return d ? { ...toLoc(d), lat, lon, naam: `${s} (bij ${d.weergavenaam})` } : { naam: s, type: "coördinaat", lat, lon };
+function nearestAddress(s: string, lat: number, lon: number): Pol<Loc> {
+  return Effect.flatMap(ask({ lat, lon, type: "adres" }, REVERSE), (d) =>
+    d ? Effect.map(fromLoc(d), (l) => ({ ...l, lat, lon, naam: `${s} (bij ${d.weergavenaam})` })) : Effect.succeed({ naam: s, type: "coördinaat", lat, lon }),
+  );
+}
+
+/** toLoc as a step (a doc without a coordinate is an input error). */
+function fromLoc(d: LocDoc, approx = false): Pol<Loc> {
+  return fromPure(() => toLoc(d, approx));
 }
 
 /** postcode [huisnummer] → an address in it (postcode docs carry no wijk/buurt codes). */
@@ -136,17 +146,19 @@ export function attemptsFor(s: string): Attempt[] {
 }
 
 /** Address, postcode [+ huisnummer], plaats, gemeente, CBS code (GM/WK/BU) or "lat,lon" → point + CBS codes. Usually 1 call. */
-export async function locate(input: string): Promise<Loc> {
-  const s = input.trim();
-  if (!s) throw new ToolInputError("location is empty", "Give an address ('Dam 1, Amsterdam'), postcode ('3511AB'), plaats, gemeente, wijk/buurt code or 'lat,lon'.");
-  const m = s.match(LATLON);
-  if (m) return nearestAddress(s, Number(m[1]), Number(m[2]));
-  // fallbacks depend on the previous answer: sequential
-  for (const a of attemptsFor(s)) {
-    const d = await ask(a.p);
-    if (d) return toLoc(d, a.approx);
-  }
-  throw new ToolInputError(`location not found: ${input}`, "Try 'Straat 12, Plaats', a postcode with huisnummer ('3511AB 99') or a gemeente/wijk/buurt code.");
+export function locate(input: string): Pol<Loc> {
+  return Effect.gen(function* () {
+    const s = input.trim();
+    if (!s) return yield* inputError("location is empty", "Give an address ('Dam 1, Amsterdam'), postcode ('3511AB'), plaats, gemeente, wijk/buurt code or 'lat,lon'.");
+    const m = s.match(LATLON);
+    if (m) return yield* nearestAddress(s, Number(m[1]), Number(m[2]));
+    // fallbacks depend on the previous answer: sequential
+    for (const a of attemptsFor(s)) {
+      const d = yield* ask(a.p);
+      if (d) return yield* fromLoc(d, a.approx);
+    }
+    return yield* inputError(`location not found: ${input}`, "Try 'Straat 12, Plaats', a postcode with huisnummer ('3511AB 99') or a gemeente/wijk/buurt code.");
+  });
 }
 
 /** Great-circle distance in km, 2 decimals. */
@@ -242,7 +254,7 @@ interface WfsFeature {
 
 /** WFS GetFeature → simplified features. The cache stores the simplified version (2 MB of raw polygons per layer
  * would crowd the 25 MB cache), one entry per precision. */
-async function wfs(path: string, typeName: string, propertyNames: string, decimals: number, filter?: [string, string]): Promise<{ props: Record<string, string | null>; geometry: Geometry | null }[]> {
+function wfs(path: string, typeName: string, propertyNames: string, decimals: number, filter?: [string, string]): Pol<WfsShape[]> {
   const p: Params = {
     ...getFeatureParams(typeName),
     outputFormat: "application/json",
@@ -252,10 +264,17 @@ async function wfs(path: string, typeName: string, propertyNames: string, decima
   if (filter)
     p.filter = `<Filter><PropertyIsEqualTo><PropertyName>${escapeXml(filter[0])}</PropertyName><Literal>${escapeXml(filter[1])}</Literal></PropertyIsEqualTo></Filter>`;
   const u = url(`${WFS}/${path}/wfs/v1_0`, p, false);
-  return cached(SOURCE, `wfs:${decimals}:${u}`, WFS_TTL, async () => {
-    const j = await fetchJson<FeatureCollection<WfsFeature>>(u, { source: SOURCE, timeoutMs: 60_000 });
-    return (j.features ?? []).map((f) => ({ props: f.properties, geometry: f.geometry ? simplifyGeometry(f.geometry, decimals) : null }));
-  });
+  const fetch = Effect.flatMap(Upstream, (up) =>
+    Effect.map(up.json<FeatureCollection<WfsFeature>>({ source: SOURCE, url: u, timeoutMs: 60_000, breakerKey: PDOK_BREAKER }), (j) =>
+      (j.features ?? []).map((f) => ({ props: f.properties, geometry: f.geometry ? simplifyGeometry(f.geometry, decimals) : null })),
+    ),
+  );
+  return Effect.flatMap(Cache, (cache) => cache.cached({ source: SOURCE, key: `wfs:${decimals}:${u}`, ttlSeconds: WFS_TTL }, fetch));
+}
+
+interface WfsShape {
+  props: Record<string, string | null>;
+  geometry: Geometry | null;
 }
 
 /**
@@ -263,17 +282,26 @@ async function wfs(path: string, typeName: string, propertyNames: string, decima
  * of the current year, then earlier years, until one answers (a missing year is HTTP 404). Cached for a week, so
  * the yearly switch needs no code change. Never next year: the politie data uses the current indeling.
  */
-export async function newestRelease(service: "wijkenbuurten" | "gebiedsindelingen"): Promise<number> {
-  return cached(SOURCE, `pdok-release:${service}`, RELEASE_TTL, async () => {
-    const now = new Date().getUTCFullYear();
+export function newestRelease(service: "wijkenbuurten" | "gebiedsindelingen"): Pol<number> {
+  const probe = Effect.gen(function* () {
+    const now = new Date(yield* Clock.currentTimeMillis).getUTCFullYear();
     // newest first, stopping at the first hit (usually 1–2 tiny requests): sequential on purpose
-    for (let y = now; y >= now - RELEASE_LOOKBACK; y--) {
-      const res = await request(`${WFS}/${service}/${y}/wfs/v1_0?request=GetCapabilities&service=WFS`, { source: SOURCE, timeoutMs: 30_000, allowStatus: [404] });
-      await res.body?.cancel();
-      if (res.ok) return y;
-    }
-    throw new UpstreamError(SOURCE, 404, `no ${service} release on PDOK for ${now - RELEASE_LOOKBACK}–${now}`, `${WFS}/${service}`);
+    for (let y = now; y >= now - RELEASE_LOOKBACK; y--) if (yield* releaseExists(service, y)) return y;
+    return yield* new UpstreamError({ source: SOURCE, status: 404, message: `no ${service} release on PDOK for ${now - RELEASE_LOOKBACK}–${now}`, url: `${WFS}/${service}`, reason: "status" });
   });
+  return Effect.flatMap(Cache, (cache) => cache.cached({ source: SOURCE, key: `pdok-release:${service}`, ttlSeconds: RELEASE_TTL }, probe));
+}
+
+/** GetCapabilities of one yearly release: 2xx = it exists, 404 = not (yet). The body is not read. */
+function releaseExists(service: string, y: number): Effect.Effect<boolean, PolitieError, Upstream> {
+  return Effect.scoped(
+    Effect.flatMap(Upstream, (up) =>
+      Effect.map(
+        up.request({ source: SOURCE, url: `${WFS}/${service}/${y}/wfs/v1_0?request=GetCapabilities&service=WFS`, timeoutMs: 30_000, allowStatus: [404], breakerKey: PDOK_BREAKER }),
+        (res) => res.status >= 200 && res.status < 300,
+      ),
+    ),
+  );
 }
 
 /**
@@ -281,23 +309,29 @@ export async function newestRelease(service: "wijkenbuurten" | "gebiedsindelinge
  * from the newest wijkenbuurten (it lags a year: the politie data uses the newer indeling, so a few changed codes get
  * no value).
  */
-export async function boundaries(level: string, gm: string | undefined, decimals: number): Promise<{ feats: Boundary[]; bron: string }> {
-  if (level === "BU" || level === "WK") {
-    if (!gm) throw new ToolInputError("wijk/buurt boundaries need a gemeente", "Pass within: '<gemeente>' (e.g. Amsterdam).");
+export function boundaries(level: string, gm: string | undefined, decimals: number): Pol<{ feats: Boundary[]; bron: string }> {
+  if (level === "BU" || level === "WK") return wijkBuurtBoundaries(level, gm, decimals);
+  return Effect.gen(function* () {
+    const layer = ({ GM: "gemeente", PV: "provincie", LD: "landsdeel" } as Record<string, string>)[level];
+    if (!layer) return yield* inputError(`no boundaries for level ${level}`, "GeoJSON levels: gemeente, provincie, landsdeel, wijk, buurt.");
+    const path = `gebiedsindelingen/${yield* newestRelease("gebiedsindelingen")}`;
+    const fs = yield* wfs(path, `gebiedsindelingen:${layer}_gegeneraliseerd`, "statcode,statnaam,geom", decimals);
+    return {
+      feats: fs.map((f) => ({ code: String(f.props.statcode ?? ""), naam: String(f.props.statnaam ?? ""), geometry: f.geometry })),
+      bron: `${WFS}/${path} (${layer}_gegeneraliseerd)`,
+    };
+  });
+}
+
+function wijkBuurtBoundaries(level: "BU" | "WK", gm: string | undefined, decimals: number): Pol<{ feats: Boundary[]; bron: string }> {
+  return Effect.gen(function* () {
+    if (!gm) return yield* inputError("wijk/buurt boundaries need a gemeente", "Pass within: '<gemeente>' (e.g. Amsterdam).");
     const [layer, code, naam] = level === "BU" ? ["buurten", "buurtcode", "buurtnaam"] : ["wijken", "wijkcode", "wijknaam"];
-    const path = `wijkenbuurten/${await newestRelease("wijkenbuurten")}`;
-    const fs = await wfs(path, `wijkenbuurten:${layer}`, `${code},${naam},geom`, decimals, ["gemeentecode", gm]);
+    const path = `wijkenbuurten/${yield* newestRelease("wijkenbuurten")}`;
+    const fs = yield* wfs(path, `wijkenbuurten:${layer}`, `${code},${naam},geom`, decimals, ["gemeentecode", gm]);
     return {
       feats: fs.map((f) => ({ code: String(f.props[code] ?? ""), naam: String(f.props[naam] ?? ""), geometry: f.geometry })),
       bron: `${WFS}/${path} (${layer})`,
     };
-  }
-  const layer = ({ GM: "gemeente", PV: "provincie", LD: "landsdeel" } as Record<string, string>)[level];
-  if (!layer) throw new ToolInputError(`no boundaries for level ${level}`, "GeoJSON levels: gemeente, provincie, landsdeel, wijk, buurt.");
-  const path = `gebiedsindelingen/${await newestRelease("gebiedsindelingen")}`;
-  const fs = await wfs(path, `gebiedsindelingen:${layer}_gegeneraliseerd`, "statcode,statnaam,geom", decimals);
-  return {
-    feats: fs.map((f) => ({ code: String(f.props.statcode ?? ""), naam: String(f.props.statnaam ?? ""), geometry: f.geometry })),
-    bron: `${WFS}/${path} (${layer}_gegeneraliseerd)`,
-  };
+  });
 }

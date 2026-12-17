@@ -534,18 +534,18 @@ describe("HTTP MCP handler hardening", () => {
       const init = await messages(await createHttpHandler(useTempConfig(env)).handle(post(INIT), "ip"));
       return String(init[0]?.result?.instructions ?? "");
     };
-    // cbs (Task 21) is served by the Effect app: politie stands in for a single old-registry source
-    const politieOnly = await instructions({ SOURCES: "politie" });
-    expect(politieOnly).toContain("Politie");
-    expect(politieOnly).not.toContain("Rechtspraak");
-    expect(politieOnly).toContain("politie_raw");
-    expect(politieOnly).not.toContain("tk_raw");
-    const noRaw = await instructions({ SOURCES: "politie,tk", RAW_TOOLS: "false" });
+    // cbs (Task 21) and politie (Task 20) are served by the Effect app: tk is the one old-registry source left
+    const tkOnly = await instructions({ SOURCES: "tk" });
+    expect(tkOnly).toContain("Tweede Kamer");
+    expect(tkOnly).not.toContain("Rechtspraak");
+    expect(tkOnly).toContain("tk_raw");
+    expect(tkOnly).not.toContain("politie_raw");
+    const noRaw = await instructions({ SOURCES: "tk", RAW_TOOLS: "false" });
     expect(noRaw).toContain("Tweede Kamer");
     expect(noRaw).not.toContain("_raw");
     const all = await instructions({});
-    // rechtspraak_raw (Task 18), overheid_get/overheid_ckan (Task 19) and cbs_raw (Task 21) are served by the Effect app (test/app/mcp.test.ts)
-    for (const name of ["tk_raw", "politie_raw"]) expect(all).toContain(name);
+    // rechtspraak_raw (Task 18), overheid_get/overheid_ckan (Task 19), cbs_raw (Task 21) and politie_raw (Task 20) are served by the Effect app (test/app/mcp.test.ts)
+    for (const name of ["tk_raw"]) expect(all).toContain(name);
   });
 });
 
