@@ -12,18 +12,16 @@ import { VERSION } from "../../version.ts";
 import { sources } from "../registry.ts";
 import { instructions, PROTOCOLS, toolRegistrations } from "./toolkit.ts";
 
-export function stdioProgram(config: Config, list: readonly Source[] = sources): Effect.Effect<void, never, Stdio.Stdio | ToolServices> {
-  return Effect.gen(function* () {
-    yield* Effect.logInfo("dutch-data MCP server on stdio").pipe(Effect.annotateLogs({ version: VERSION }));
-    const server = McpServer.layerStdio({
-      name: "dutch-data",
-      version: VERSION,
-      instructions: instructions(config, list),
-      protocols: PROTOCOLS,
-      registrations: toolRegistrations(config, list),
-      onStdinEnd: "interrupt",
-    });
-    // a bad protocol list is a bug, not a runtime condition
-    return yield* Layer.launch(server).pipe(Effect.orDie);
+export const stdioProgram = Effect.fn("app.stdioProgram")(function* (config: Config, list: readonly Source[] = sources): Effect.fn.Return<void, never, Stdio.Stdio | ToolServices> {
+  yield* Effect.logInfo("dutch-data MCP server on stdio").pipe(Effect.annotateLogs({ version: VERSION }));
+  const server = McpServer.layerStdio({
+    name: "dutch-data",
+    version: VERSION,
+    instructions: instructions(config, list),
+    protocols: PROTOCOLS,
+    registrations: toolRegistrations(config, list),
+    onStdinEnd: "interrupt",
   });
-}
+  // a bad protocol list is a bug, not a runtime condition
+  return yield* Layer.launch(server).pipe(Effect.orDie);
+});

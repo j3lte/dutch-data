@@ -117,66 +117,58 @@ function parseJson(body: string): { ok: true; value: unknown } | { ok: false } {
  * A POST to the MCP path: size cap, batch cap and per-tool-call charge. The body is read once with the 4 MiB cap;
  * the request caches it, so McpServer reads the same bytes. Invalid JSON goes on to McpServer's parse error.
  */
-function refusePost(gate: Gate, req: Request, key: string, info: RequestInfo): Effect.Effect<Response | undefined> {
-  return Effect.gen(function* () {
-    const body = yield* Effect.result(Effect.provideService(req.text, HttpIncomingMessage.MaxBodySize, ByteSize.bytes(MAX_BODY)));
-    if (body._tag === "Failure") return tooLarge(body.failure) ? text(413, "request body too large") : text(400, "could not read the request body");
-    const parsed = parseJson(body.success);
-    if (!parsed.ok) return undefined;
-    if (Array.isArray(parsed.value) && parsed.value.length > MAX_BATCH)
-      return jsonRpcError(400, -32600, `batch too large: at most ${MAX_BATCH} messages per request`);
-    const calls = toolCalls(parsed.value);
-    info.tool = calls.names;
-    return refuseBatch(gate, key, calls.count, yield* Clock.currentTimeMillis);
-  });
-}
+const refusePost = Effect.fn("app.refusePost")(function* (gate: Gate, req: Request, key: string, info: RequestInfo): Effect.fn.Return<Response | undefined> {
+  const body = yield* Effect.result(Effect.provideService(req.text, HttpIncomingMessage.MaxBodySize, ByteSize.bytes(MAX_BODY)));
+  if (body._tag === "Failure") return tooLarge(body.failure) ? text(413, "request body too large") : text(400, "could not read the request body");
+  const parsed = parseJson(body.success);
+  if (!parsed.ok) return undefined;
+  if (Array.isArray(parsed.value) && parsed.value.length > MAX_BATCH)
+    return jsonRpcError(400, -32600, `batch too large: at most ${MAX_BATCH} messages per request`);
+  const calls = toolCalls(parsed.value);
+  info.tool = calls.names;
+  return refuseBatch(gate, key, calls.count, yield* Clock.currentTimeMillis);
+});
 
 /** The steps in the order of the module comment; each refusal short-circuits the rest. */
-function route<E>(gate: Gate, next: Effect.Effect<Response, E>, info: RequestInfo): Effect.Effect<Response, E, Request> {
-  return Effect.gen(function* () {
-    const req = yield* HttpServerRequest.HttpServerRequest;
-    const path = pathOf(req);
-    if (path === "/healthz") return yield* next;
-    if (path !== gate.config.mcpPath) return text(404, "not found");
-    const origin = req.headers["origin"];
-    if (origin !== undefined && !originAllowed(origin, gate.config.allowedOrigins)) return text(403, "origin not allowed");
-    const key = clientKey(req.headers["x-forwarded-for"], Option.getOrElse(req.remoteAddress, () => "unknown"), gate.config);
-    const now = yield* Clock.currentTimeMillis;
-    const refused = refuseAuth(gate, req.headers["authorization"], key, now) ?? refuseRate(gate, key, 1, now);
-    if (refused) return refused;
-    // The Origin was checked above (normalised, `*` allowed); McpServer's own check compares raw strings only.
-    const checked = req.modify({ headers: Headers.remove(req.headers, "origin") });
-    const refusedPost = checked.method === "POST" ? yield* refusePost(gate, checked, key, info) : undefined;
-    return refusedPost ?? (yield* Effect.provideService(next, HttpServerRequest.HttpServerRequest, checked));
-  });
-}
+const route = Effect.fn("app.route")(function* <E>(gate: Gate, next: Effect.Effect<Response, E>, info: RequestInfo): Effect.fn.Return<Response, E, Request> {
+  const req = yield* HttpServerRequest.HttpServerRequest;
+  const path = pathOf(req);
+  if (path === "/healthz") return yield* next;
+  if (path !== gate.config.mcpPath) return text(404, "not found");
+  const origin = req.headers["origin"];
+  if (origin !== undefined && !originAllowed(origin, gate.config.allowedOrigins)) return text(403, "origin not allowed");
+  const key = clientKey(req.headers["x-forwarded-for"], Option.getOrElse(req.remoteAddress, () => "unknown"), gate.config);
+  const now = yield* Clock.currentTimeMillis;
+  const refused = refuseAuth(gate, req.headers["authorization"], key, now) ?? refuseRate(gate, key, 1, now);
+  if (refused) return refused;
+  // The Origin was checked above (normalised, `*` allowed); McpServer's own check compares raw strings only.
+  const checked = req.modify({ headers: Headers.remove(req.headers, "origin") });
+  const refusedPost = checked.method === "POST" ? yield* refusePost(gate, checked, key, info) : undefined;
+  return refusedPost ?? (yield* Effect.provideService(next, HttpServerRequest.HttpServerRequest, checked));
+});
 
 /** An unexpected failure becomes a response; a server-side one is logged (never sent) with its cause. */
-function failureResponse<E>(cause: Cause.Cause<E>): Effect.Effect<Response> {
-  return Effect.gen(function* () {
-    const [res] = yield* HttpServerError.causeResponse(cause);
-    if (res.status < 500) return res;
-    yield* Effect.logError("http handler failed", cause);
-    return text(500, "internal error");
-  });
-}
+const failureResponse = Effect.fn("app.failureResponse")(function* <E>(cause: Cause.Cause<E>): Effect.fn.Return<Response> {
+  const [res] = yield* HttpServerError.causeResponse(cause);
+  if (res.status < 500) return res;
+  yield* Effect.logError("http handler failed", cause);
+  return text(500, "internal error");
+});
 
-function logRequest(gate: Gate, req: Request, exit: Exit.Exit<Response, unknown>, started: number, info: RequestInfo): Effect.Effect<void> {
-  return Effect.gen(function* () {
-    const path = pathOf(req);
-    const ms = (yield* Clock.currentTimeMillis) - started;
-    yield* Effect.logInfo("http").pipe(
-      Effect.annotateLogs({
-        method: req.method,
-        path: path === gate.config.mcpPath ? "<mcp>" : path,
-        // 499: the client went away before an answer
-        status: Exit.isSuccess(exit) ? exit.value.status : 499,
-        ms: Math.round(ms),
-        tool: info.tool,
-      }),
-    );
-  });
-}
+const logRequest = Effect.fn("app.logRequest")(function* (gate: Gate, req: Request, exit: Exit.Exit<Response, unknown>, started: number, info: RequestInfo): Effect.fn.Return<void> {
+  const path = pathOf(req);
+  const ms = (yield* Clock.currentTimeMillis) - started;
+  yield* Effect.logInfo("http").pipe(
+    Effect.annotateLogs({
+      method: req.method,
+      path: path === gate.config.mcpPath ? "<mcp>" : path,
+      // 499: the client went away before an answer
+      status: Exit.isSuccess(exit) ? exit.value.status : 499,
+      ms: Math.round(ms),
+      tool: info.tool,
+    }),
+  );
+});
 
 function makeGate(config: Config): Gate {
   return {
@@ -192,16 +184,15 @@ function guard(config: Config) {
   return Effect.sync(() => {
     const gate = makeGate(config);
     // the router requires `unhandled` in the error type; every failure is turned into a response below
-    return (next: Effect.Effect<Response, Types.unhandled>): Effect.Effect<Response, Types.unhandled, Request> =>
-      Effect.gen(function* () {
-        const req = yield* HttpServerRequest.HttpServerRequest;
-        const started = yield* Clock.currentTimeMillis;
-        const info: RequestInfo = {};
-        return yield* route(gate, next, info).pipe(
-          Effect.catchCause(failureResponse),
-          Effect.onExit((exit) => logRequest(gate, req, exit, started, info)),
-        );
-      });
+    return Effect.fn("app.guard")(function* (next: Effect.Effect<Response, Types.unhandled>): Effect.fn.Return<Response, Types.unhandled, Request> {
+      const req = yield* HttpServerRequest.HttpServerRequest;
+      const started = yield* Clock.currentTimeMillis;
+      const info: RequestInfo = {};
+      return yield* route(gate, next, info).pipe(
+        Effect.catchCause(failureResponse),
+        Effect.onExit((exit) => logRequest(gate, req, exit, started, info)),
+      );
+    });
   });
 }
 
@@ -231,25 +222,23 @@ export function checkServe(config: Config): Effect.Effect<void, ConfigError> {
   });
 }
 
-function startupLog(config: Config): Effect.Effect<void, never, HttpServer.HttpServer> {
-  return Effect.gen(function* () {
-    const server = yield* HttpServer.HttpServer;
-    const port = "port" in server.address ? server.address.port : config.port;
-    yield* Effect.logInfo("dutch-data MCP server on HTTP").pipe(
-      Effect.annotateLogs({
-        version: VERSION,
-        runtime: runtimeName(),
-        url: `http://${config.host}:${port}`,
-        auth: config.authToken ? "bearer" : "none",
-        rateLimitPerMin: config.rateLimitPerMin,
-      }),
+const startupLog = Effect.fn("app.startupLog")(function* (config: Config): Effect.fn.Return<void, never, HttpServer.HttpServer> {
+  const server = yield* HttpServer.HttpServer;
+  const port = "port" in server.address ? server.address.port : config.port;
+  yield* Effect.logInfo("dutch-data MCP server on HTTP").pipe(
+    Effect.annotateLogs({
+      version: VERSION,
+      runtime: runtimeName(),
+      url: `http://${config.host}:${port}`,
+      auth: config.authToken ? "bearer" : "none",
+      rateLimitPerMin: config.rateLimitPerMin,
+    }),
+  );
+  if (!config.authToken && !isLoopbackHost(config.host))
+    yield* Effect.logWarning("no AUTH_TOKEN and HOST is not loopback: anyone who can reach this port can use the server").pipe(
+      Effect.annotateLogs({ host: config.host, hint: "set AUTH_TOKEN, a secret MCP_PATH, or an authenticating proxy" }),
     );
-    if (!config.authToken && !isLoopbackHost(config.host))
-      yield* Effect.logWarning("no AUTH_TOKEN and HOST is not loopback: anyone who can reach this port can use the server").pipe(
-        Effect.annotateLogs({ host: config.host, hint: "set AUTH_TOKEN, a secret MCP_PATH, or an authenticating proxy" }),
-      );
-  });
-}
+});
 
 function causeText(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
@@ -261,12 +250,10 @@ function listenFailed(config: Config, e: HttpServerError.ServeError): Effect.Eff
 }
 
 /** Serve `httpApp` on HOST:PORT with the runtime's HTTP server until interrupted. */
-export function runHttp(config: Config, list: readonly Source[] = sources): Effect.Effect<never, ConfigError | ListenError, ToolServices> {
-  return Effect.gen(function* () {
-    yield* checkServe(config);
-    const platform = yield* Effect.promise(() => loadPlatform());
-    const served = HttpRouter.serve(httpApp(config, list), { disableLogger: true, disableListenLog: true });
-    const app = Layer.mergeAll(served, Layer.effectDiscard(startupLog(config))).pipe(Layer.provide(platform.httpServer({ host: config.host, port: config.port })));
-    return yield* Layer.launch(app).pipe(Effect.catchTag("ServeError", (e) => listenFailed(config, e)));
-  });
-}
+export const runHttp = Effect.fn("app.runHttp")(function* (config: Config, list: readonly Source[] = sources): Effect.fn.Return<never, ConfigError | ListenError, ToolServices> {
+  yield* checkServe(config);
+  const platform = yield* Effect.promise(() => loadPlatform());
+  const served = HttpRouter.serve(httpApp(config, list), { disableLogger: true, disableListenLog: true });
+  const app = Layer.mergeAll(served, Layer.effectDiscard(startupLog(config))).pipe(Layer.provide(platform.httpServer({ host: config.host, port: config.port })));
+  return yield* Layer.launch(app).pipe(Effect.catchTag("ServeError", (e) => listenFailed(config, e)));
+});

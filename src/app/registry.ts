@@ -58,17 +58,16 @@ export function makeMetaSource(data: readonly Source[]): Source {
       "unsure which source answers a question.",
     parameters: Schema.Struct({}),
     readOnly: true,
-    handler: () =>
-      Effect.gen(function* () {
-        const config = yield* AppConfig;
-        const store = yield* CacheStore;
-        const cache = yield* store.stats();
-        return {
-          server: { name: "dutch-data", version: VERSION, runtime: `${runtimeName()} ${runtimeVersion()}` },
-          sources: data.map((s) => sourceInfo(config, s)),
-          cache: cache.map((c) => ({ source: c.source, entries: c.entries, expired: c.expired, mb: Math.round((c.bytes / 1048576) * 100) / 100 })),
-        };
-      }),
+    handler: Effect.fn("app.dutch_data_sources")(function* () {
+      const config = yield* AppConfig;
+      const store = yield* CacheStore;
+      const cache = yield* store.stats();
+      return {
+        server: { name: "dutch-data", version: VERSION, runtime: `${runtimeName()} ${runtimeVersion()}` },
+        sources: data.map((s) => sourceInfo(config, s)),
+        cache: cache.map((c) => ({ source: c.source, entries: c.entries, expired: c.expired, mb: Math.round((c.bytes / 1048576) * 100) / 100 })),
+      };
+    }),
   });
   return {
     id: META_ID,
@@ -105,9 +104,7 @@ export function enabledTools(config: Config, list: readonly Source[] = sources):
 }
 
 /** Tell the cache store each source's size cap. Call once at startup. */
-export function registerLimits(list: readonly Source[] = sources): Effect.Effect<void, never, CacheStore> {
-  return Effect.gen(function* () {
-    const store = yield* CacheStore;
-    yield* Effect.forEach(list, (s) => store.setLimits(s.id, { maxMb: s.cacheMaxMb ?? 50 }), { discard: true });
-  });
-}
+export const registerLimits = Effect.fn("app.registerLimits")(function* (list: readonly Source[] = sources): Effect.fn.Return<void, never, CacheStore> {
+  const store = yield* CacheStore;
+  yield* Effect.forEach(list, (s) => store.setLimits(s.id, { maxMb: s.cacheMaxMb ?? 50 }), { discard: true });
+});

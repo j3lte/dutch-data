@@ -309,24 +309,22 @@ function parsedInput(tool: ToolDef, argv: readonly string[], source: Source): Ef
 }
 
 /** Run `dutch-data <sourceId> <command> …`: the text for stdout and the stale lines for stderr. */
-export function runCli(sourceId: string, argv: readonly string[], list: readonly Source[] = sources): Effect.Effect<CliResult, CliError, ToolServices> {
-  return Effect.gen(function* () {
-    const source = list.find((s) => s.id === sourceId);
-    if (!source) return yield* new CliError({ message: `unknown source or command "${sourceId}"\n\n${cliHelp(list)}` });
-    const { format, help, rest } = cliOptions(argv);
-    const [command, ...args] = rest;
-    if (!command) return { text: sourceHelp(source), stale: [] };
-    const tool = findTool(source, command);
-    if (!tool) return yield* new CliError({ message: `unknown command "${command}" for ${source.id}\n\n${sourceHelp(source)}` });
-    if (help) return { text: usage(source, tool), stale: [] };
-    const refused = refusal(yield* AppConfig, list, source, tool);
-    if (refused) return yield* new CliError({ message: refused });
-    const input = yield* parsedInput(tool, args, source);
-    const outcome = yield* runTool(tool, input, { decode: true, deadline: false, format });
-    if (outcome.isError) return yield* new CliError({ message: failureText(outcome.text, source, tool) });
-    return { text: outcome.text, stale: outcome.stale };
-  });
-}
+export const runCli = Effect.fn("app.runCli")(function* (sourceId: string, argv: readonly string[], list: readonly Source[] = sources): Effect.fn.Return<CliResult, CliError, ToolServices> {
+  const source = list.find((s) => s.id === sourceId);
+  if (!source) return yield* new CliError({ message: `unknown source or command "${sourceId}"\n\n${cliHelp(list)}` });
+  const { format, help, rest } = cliOptions(argv);
+  const [command, ...args] = rest;
+  if (!command) return { text: sourceHelp(source), stale: [] };
+  const tool = findTool(source, command);
+  if (!tool) return yield* new CliError({ message: `unknown command "${command}" for ${source.id}\n\n${sourceHelp(source)}` });
+  if (help) return { text: usage(source, tool), stale: [] };
+  const refused = refusal(yield* AppConfig, list, source, tool);
+  if (refused) return yield* new CliError({ message: refused });
+  const input = yield* parsedInput(tool, args, source);
+  const outcome = yield* runTool(tool, input, { decode: true, deadline: false, format });
+  if (outcome.isError) return yield* new CliError({ message: failureText(outcome.text, source, tool) });
+  return { text: outcome.text, stale: outcome.stale };
+});
 
 // ---------------------------------------------------------------------------------------------------------------
 // entry point
@@ -409,29 +407,23 @@ function toolCommand(sourceId: string): Command {
     );
 }
 
-function cacheStats(_args: readonly string[], { config, io }: Ctx): Effect.Effect<void, never, CacheStore> {
-  return Effect.gen(function* () {
-    const store = yield* CacheStore;
-    io.out(line(formatResult({ dir: config.cacheDir, sources: yield* store.stats() }, "pretty")));
-  });
-}
+const cacheStats = Effect.fn("app.cacheStats")(function* (_args: readonly string[], { config, io }: Ctx): Effect.fn.Return<void, never, CacheStore> {
+  const store = yield* CacheStore;
+  io.out(line(formatResult({ dir: config.cacheDir, sources: yield* store.stats() }, "pretty")));
+});
 
-function cacheClear(args: readonly string[], { io }: Ctx): Effect.Effect<void, never, CacheStore> {
-  return Effect.gen(function* () {
-    const removed = yield* (yield* CacheStore).clear(args[0]);
-    io.out(line(removed.length ? `removed: ${removed.join(", ")}` : "nothing to remove"));
-  });
-}
+const cacheClear = Effect.fn("app.cacheClear")(function* (args: readonly string[], { io }: Ctx): Effect.fn.Return<void, never, CacheStore> {
+  const removed = yield* (yield* CacheStore).clear(args[0]);
+  io.out(line(removed.length ? `removed: ${removed.join(", ")}` : "nothing to remove"));
+});
 
-function cacheQuery(args: readonly string[], { io }: Ctx): Effect.Effect<void, CliExit, CacheStore> {
+const cacheQuery = Effect.fn("app.cacheQuery")(function* (args: readonly string[], { io }: Ctx): Effect.fn.Return<void, CliExit, CacheStore> {
   const [source, sql] = args;
-  if (!source || !sql) return exitWith(io, 1, "usage: dutch-data cache query <source> <sql>");
-  return Effect.gen(function* () {
-    const store = yield* CacheStore;
-    const rows = yield* store.query(source, sql).pipe(Effect.catchTag("ToolInputError", (e) => exitWith(io, 1, `cache query failed: ${e.message}`)));
-    io.out(line(formatResult(rows, "pretty")));
-  });
-}
+  if (!source || !sql) return yield* exitWith(io, 1, "usage: dutch-data cache query <source> <sql>");
+  const store = yield* CacheStore;
+  const rows = yield* store.query(source, sql).pipe(Effect.catchTag("ToolInputError", (e) => exitWith(io, 1, `cache query failed: ${e.message}`)));
+  io.out(line(formatResult(rows, "pretty")));
+});
 
 const CACHE_COMMANDS = new Map<string, Command>([
   ["stats", cacheStats],
@@ -446,12 +438,10 @@ function cacheCommand(args: readonly string[], ctx: Ctx): Effect.Effect<void, Cl
   return command(rest, ctx);
 }
 
-function mcpCommand(_args: readonly string[], { config, list }: Ctx): Effect.Effect<void, never, ToolServices> {
-  return Effect.gen(function* () {
-    const platform = yield* Effect.promise(() => loadPlatform());
-    yield* stdioProgram(config, list).pipe(Effect.provide(platform.stdio));
-  });
-}
+const mcpCommand = Effect.fn("app.mcpCommand")(function* (_args: readonly string[], { config, list }: Ctx): Effect.fn.Return<void, never, ToolServices> {
+  const platform = yield* Effect.promise(() => loadPlatform());
+  yield* stdioProgram(config, list).pipe(Effect.provide(platform.stdio));
+});
 
 function serveCommand(_args: readonly string[], { config, io, list }: Ctx): Effect.Effect<void, CliExit, ToolServices> {
   return runHttp(config, list).pipe(
@@ -484,13 +474,14 @@ function serverFormat(cmd: string, args: readonly string[], io: CliIO): Effect.E
 }
 
 /** Config from env (with the --toon/--json override); a bad value or an unknown id in SOURCES exits with code 2. */
-function startupConfig(env: Record<string, string | undefined>, outputFormat: OutputFormat | undefined, ctx: Pick<Ctx, "io" | "list">): Effect.Effect<Config, CliExit> {
-  return Effect.gen(function* () {
+const startupConfig = Effect.fn("app.startupConfig")(
+  function* (env: Record<string, string | undefined>, outputFormat: OutputFormat | undefined, ctx: Pick<Ctx, "io" | "list">) {
     const config = yield* Effect.service(AppConfig).pipe(Effect.provide(configFromEnv(env, outputFormat ? { outputFormat } : {})));
     yield* checkSourceSelection(config, ctx.list);
     return config;
-  }).pipe(Effect.catchTag("ConfigError", (e) => configError(ctx.io, e)));
-}
+  },
+  (effect, _env, _outputFormat, ctx): Effect.Effect<Config, CliExit> => effect.pipe(Effect.catchTag("ConfigError", (e) => configError(ctx.io, e))),
+);
 
 /** Every service a tool may use, for this process's config. Scoped: cache handles close when the program ends. */
 export function servicesLayer(config: Config): Layer.Layer<ToolServices> {
@@ -501,18 +492,16 @@ export function servicesLayer(config: Config): Layer.Layer<ToolServices> {
   return Layer.mergeAll(upstream, appConfig, sqliteFilesLayer, memoLayer, pdfTextLayer);
 }
 
-function command(cmd: string, args: readonly string[], env: Record<string, string | undefined>, io: CliIO, list: readonly Source[]): Effect.Effect<void, CliExit> {
-  return Effect.gen(function* () {
-    const server = SERVER_COMMANDS.has(cmd);
-    const outputFormat = server ? yield* serverFormat(cmd, args, io) : undefined;
-    const config = yield* startupConfig(env, outputFormat, { io, list });
-    // CLI runs stay quiet on stderr unless LOG_LEVEL asks otherwise
-    const level: LogLevel = server || config.logLevelSet ? config.logLevel : "warn";
-    const run = COMMANDS.get(cmd) ?? toolCommand(cmd);
-    const program = registerLimits(list).pipe(Effect.andThen(run(server ? [] : args, { config, io, list })));
-    return yield* program.pipe(Effect.provide(servicesLayer(config)), Effect.provide(loggerLayer(level)));
-  });
-}
+const command = Effect.fn("app.command")(function* (cmd: string, args: readonly string[], env: Record<string, string | undefined>, io: CliIO, list: readonly Source[]): Effect.fn.Return<void, CliExit> {
+  const server = SERVER_COMMANDS.has(cmd);
+  const outputFormat = server ? yield* serverFormat(cmd, args, io) : undefined;
+  const config = yield* startupConfig(env, outputFormat, { io, list });
+  // CLI runs stay quiet on stderr unless LOG_LEVEL asks otherwise
+  const level: LogLevel = server || config.logLevelSet ? config.logLevel : "warn";
+  const run = COMMANDS.get(cmd) ?? toolCommand(cmd);
+  const program = registerLimits(list).pipe(Effect.andThen(run(server ? [] : args, { config, io, list })));
+  return yield* program.pipe(Effect.provide(servicesLayer(config)), Effect.provide(loggerLayer(level)));
+});
 
 /** A defect outside any tool: `fatal:` with its cause on stderr, exit 1. */
 function fatal(io: CliIO, defect: unknown): Effect.Effect<never, CliExit> {
