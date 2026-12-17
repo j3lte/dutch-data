@@ -4,7 +4,7 @@
  * doesn't need). Reading stops as soon as the answer is known (no group/order/count: the first offset+limit matches)
  * or at MAX_CSV_BYTES. URLs come from callers or catalog records: public-only.
  */
-import { Effect } from "effect";
+import { Effect, type Scope } from "effect";
 import { fromPure, inputError, ToolInputError } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
@@ -185,33 +185,32 @@ function sinkFailure(e: unknown): Effect.Effect<never, ToolInputError> {
   return e instanceof ToolInputError ? Effect.fail(e) : Effect.die(e);
 }
 
-export function csv(url: string, s: Spec): Effect.Effect<Result, ToolFailure, Upstream> {
-  return Effect.scoped(
-    Effect.gen(function* () {
-      const upstream = yield* Upstream;
-      const spec = requestSpec(url, { timeoutMs: CSV_TIMEOUT_MS, retries: 1 });
-      const res = yield* open(spec);
-      const ct = res.headers["content-type"] ?? "";
-      if (NOT_CSV.test(ct))
-        return yield* inputError(`not a CSV file but ${ct}: ${url}`, "Pick a CSV resource with `resource` (see overheid_dataset), or another access type.");
-      const sink = createSink(s, s.filters);
-      const reader = csvReader(sink);
-      const scanned = yield* upstream.scan(res, spec, (chunk) => reader.push(chunk));
-      if (reader.error !== undefined) return yield* sinkFailure(reader.error);
-      const partial = scanned.stopped || scanned.over;
-      if (!partial) yield* fromPure(() => reader.end());
-      const tooBig = reader.tooBig || scanned.over;
-      const { rijen, totaal } = sink.result();
-      const notes = tooBig ? [`gestopt na ${MAX_CSV_BYTES / 1048576} MB; resultaten onvolledig`] : [];
-      return {
-        request: url,
-        ...(partial ? {} : { totaal }),
-        rijen: s.count && !s.group ? [] : rijen,
-        ...notesOf(notes),
-      };
-    }),
-  );
-}
+export const csv = Effect.fn("overheid.csv")(
+  function* (url: string, s: Spec): Effect.fn.Return<Result, ToolFailure, Upstream | Scope.Scope> {
+    const upstream = yield* Upstream;
+    const spec = requestSpec(url, { timeoutMs: CSV_TIMEOUT_MS, retries: 1 });
+    const res = yield* open(spec);
+    const ct = res.headers["content-type"] ?? "";
+    if (NOT_CSV.test(ct))
+      return yield* inputError(`not a CSV file but ${ct}: ${url}`, "Pick a CSV resource with `resource` (see overheid_dataset), or another access type.");
+    const sink = createSink(s, s.filters);
+    const reader = csvReader(sink);
+    const scanned = yield* upstream.scan(res, spec, (chunk) => reader.push(chunk));
+    if (reader.error !== undefined) return yield* sinkFailure(reader.error);
+    const partial = scanned.stopped || scanned.over;
+    if (!partial) yield* fromPure(() => reader.end());
+    const tooBig = reader.tooBig || scanned.over;
+    const { rijen, totaal } = sink.result();
+    const notes = tooBig ? [`gestopt na ${MAX_CSV_BYTES / 1048576} MB; resultaten onvolledig`] : [];
+    return {
+      request: url,
+      ...(partial ? {} : { totaal }),
+      rijen: s.count && !s.group ? [] : rijen,
+      ...notesOf(notes),
+    };
+  },
+  Effect.scoped,
+);
 
 export function csvSchema(url: string): Effect.Effect<Row, ToolFailure, Upstream> {
   return Effect.map(csv(url, { filters: [], limit: 3 }), (r) => {

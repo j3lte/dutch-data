@@ -47,7 +47,7 @@ describe("Effect.fn", () => {
 
   test("span names in src/ are unique and <area>.<name>", () => {
     const names = spanNames();
-    expect(names.size).toBeGreaterThan(30);
+    expect(names.size).toBeGreaterThan(250);
     const dupes = [...names].filter(([, files]) => files.length > 1);
     expect(dupes).toEqual([]);
     const bad = [...names.keys()].filter((n) => !/^(core|app|cbs|politie|tk|rechtspraak|overheid)\.[A-Za-z0-9_.]+$/.test(n));

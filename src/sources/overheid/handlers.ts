@@ -2,7 +2,7 @@
  * Tool handlers for the overheid source. Output keeps the original skill's (Dutch) JSON shapes; row arrays have
  * one key set per row (null for missing) so TOON can print them as tables, and every list is bounded.
  */
-import { Effect } from "effect";
+import { Effect, type Scope } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, type ToolInputError, UpstreamError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
@@ -51,6 +51,7 @@ export function toFilters(i: CatalogFilterInput): Filters {
 // ---------- overheid_route (vraag) ----------
 
 type Out = Effect.Effect<unknown, ToolFailure, Upstream | Cache>;
+type OutFn = Effect.fn.Return<unknown, ToolFailure, Upstream | Cache>;
 
 export function routeQuestion(i: CatalogFilterInput & { question: string; top: number }): Out {
   return Effect.map(search(i.question, toFilters(i), i.top), (cat) => routeAnswer(i.question, cat));
@@ -296,18 +297,16 @@ function rowOutput(head: Row, r: Result, notes: string[]): Row {
   return { ...head, ...resultHead(r), getoond: b.rows.length, ...notesOf(notes), rijen: b.rows };
 }
 
-export function queryDataset(i: QueryInput): Out {
-  return Effect.gen(function* () {
-    const t = yield* resolveTarget(i.dataset, i.type, i.resource);
-    yield* fromPure(() => assertQueryable(t, i.dataset));
-    const head = targetHead(t);
-    if (i.schema) return { ...head, ...(yield* schema(t.type, t.endpoint, i.layer)) };
-    const spec = yield* fromPure(() => toSpec(i));
-    const r = yield* query(t.type, t.endpoint, spec);
-    const notes = queryNotes(r, i, t.type);
-    return i.geo && !i.group ? geoOutput(head, r, notes) : rowOutput(head, r, notes);
-  });
-}
+export const queryDataset = Effect.fn("overheid.queryDataset")(function* (i: QueryInput): OutFn {
+  const t = yield* resolveTarget(i.dataset, i.type, i.resource);
+  yield* fromPure(() => assertQueryable(t, i.dataset));
+  const head = targetHead(t);
+  if (i.schema) return { ...head, ...(yield* schema(t.type, t.endpoint, i.layer)) };
+  const spec = yield* fromPure(() => toSpec(i));
+  const r = yield* query(t.type, t.endpoint, spec);
+  const notes = queryNotes(r, i, t.type);
+  return i.geo && !i.group ? geoOutput(head, r, notes) : rowOutput(head, r, notes);
+});
 
 // ---------- overheid_get (get) ----------
 
@@ -394,21 +393,20 @@ function reply(r: Reply, body: Body): unknown {
 }
 
 /** GET any public http(s) URL (SSRF guard on every hop). No API key is ever attached (dutch-data supports none for these APIs). */
-export function getUrl(i: { url: string }): Effect.Effect<unknown, ToolFailure, Upstream> {
-  return Effect.scoped(
-    Effect.gen(function* () {
-      const url = yield* fromPure(() => httpUrl(i.url));
-      const spec = requestSpec(url, { headers: { accept: "application/json" }, timeoutMs: 30_000 });
-      const res = yield* open(spec);
-      const ct = res.headers["content-type"] ?? "";
-      const r: Reply = { url, status: res.status, ct, mime: (ct.split(";")[0] ?? "").trim().toLowerCase() };
-      // refused before the body is read; the scope releases the unread response
-      if (BINARY_TYPE.test(r.mime)) return yield* binary(url, r.mime);
-      const body = yield* readCapped(res, spec, MAX_GET_BYTES);
-      return yield* fromPure(() => reply(r, body));
-    }),
-  );
-}
+export const getUrl = Effect.fn("overheid.getUrl")(
+  function* (i: { url: string }): Effect.fn.Return<unknown, ToolFailure, Upstream | Scope.Scope> {
+    const url = yield* fromPure(() => httpUrl(i.url));
+    const spec = requestSpec(url, { headers: { accept: "application/json" }, timeoutMs: 30_000 });
+    const res = yield* open(spec);
+    const ct = res.headers["content-type"] ?? "";
+    const r: Reply = { url, status: res.status, ct, mime: (ct.split(";")[0] ?? "").trim().toLowerCase() };
+    // refused before the body is read; the scope releases the unread response
+    if (BINARY_TYPE.test(r.mime)) return yield* binary(url, r.mime);
+    const body = yield* readCapped(res, spec, MAX_GET_BYTES);
+    return yield* fromPure(() => reply(r, body));
+  },
+  Effect.scoped,
+);
 
 // ---------- overheid_ckan (raw) ----------
 
@@ -435,17 +433,15 @@ export function parseParams(s: string | undefined): Record<string, string> {
   return out;
 }
 
-export function ckanAction(i: { action: string; params?: string }): Out {
-  return Effect.gen(function* () {
-    const action = i.action.trim();
-    if (!READ_ACTION.test(action))
-      return yield* inputError(`'${action}' is not a read-only CKAN action`, "Use e.g. package_search, package_show, organization_list, organization_show, tag_list.");
-    const p = yield* fromPure(() => parseParams(i.params));
-    const notes = rowsNotes(action, p);
-    const raw = yield* ckan<unknown>(action, p, HOUR);
-    return boundedCkan(raw, notes);
-  });
-}
+export const ckanAction = Effect.fn("overheid.ckanAction")(function* (i: { action: string; params?: string }): OutFn {
+  const action = i.action.trim();
+  if (!READ_ACTION.test(action))
+    return yield* inputError(`'${action}' is not a read-only CKAN action`, "Use e.g. package_search, package_show, organization_list, organization_show, tag_list.");
+  const p = yield* fromPure(() => parseParams(i.params));
+  const notes = rowsNotes(action, p);
+  const raw = yield* ckan<unknown>(action, p, HOUR);
+  return boundedCkan(raw, notes);
+});
 
 /** Caps `rows` in `p` (in place): 20 without `fl`, the server cap with it; the notes say so. */
 function rowsNotes(action: string, p: Record<string, string>): string[] {

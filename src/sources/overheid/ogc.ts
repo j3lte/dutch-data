@@ -56,22 +56,20 @@ function collections(base: string): Effect.Effect<Collection[], ToolFailure, Ups
   return cachedFor("ogc-collections", url, DAY, fetch);
 }
 
-function ogcCollection(endpoint: string, laag?: string): Effect.Effect<{ base: string; id: string }, ToolFailure, Upstream | Cache> {
-  return Effect.gen(function* () {
-    const m = OGC_BASE.exec(endpoint);
-    if (!m) return yield* inputError(`not an OGC API endpoint: ${endpoint}`, "Expected …/ogc/v1[/collections/<id>].");
-    const base = m[1] as string;
-    if (m[2] && !laag) return { base, id: decodeURIComponent(m[2]) };
-    const cols = yield* collections(base);
-    const want = laag?.toLowerCase();
-    const c = want ? cols.find((x) => x.id === laag || x.title.toLowerCase() === want) : cols.length === 1 ? cols[0] : undefined;
-    if (!c) {
-      const ids = cols.map((x) => x.id);
-      return yield* inputError("choose a collection with `layer`", `Collections: ${ids.slice(0, 100).join(", ")}${ids.length > 100 ? ", …" : ""}`);
-    }
-    return { base, id: c.id };
-  });
-}
+const ogcCollection = Effect.fn("overheid.ogcCollection")(function* (endpoint: string, laag?: string): Effect.fn.Return<{ base: string; id: string }, ToolFailure, Upstream | Cache> {
+  const m = OGC_BASE.exec(endpoint);
+  if (!m) return yield* inputError(`not an OGC API endpoint: ${endpoint}`, "Expected …/ogc/v1[/collections/<id>].");
+  const base = m[1] as string;
+  if (m[2] && !laag) return { base, id: decodeURIComponent(m[2]) };
+  const cols = yield* collections(base);
+  const want = laag?.toLowerCase();
+  const c = want ? cols.find((x) => x.id === laag || x.title.toLowerCase() === want) : cols.length === 1 ? cols[0] : undefined;
+  if (!c) {
+    const ids = cols.map((x) => x.id);
+    return yield* inputError("choose a collection with `layer`", `Collections: ${ids.slice(0, 100).join(", ")}${ids.length > 100 ? ", …" : ""}`);
+  }
+  return { base, id: c.id };
+});
 
 /**
  * CQL2-text for conditions the server can evaluate (Part 3 filter, queryable properties). LIKE values are sent as
@@ -106,18 +104,16 @@ function conformance(cs: readonly string[]): { filter: boolean; casei: boolean }
   return { filter: cs.some((c) => FILTER_CONF.test(c)) && cs.some((c) => CQL2_TEXT.test(c)), casei: cs.some((c) => CASEI.test(c)) };
 }
 
-function ogcCaps(base: string, id: string): Effect.Effect<Caps, ToolFailure, Upstream | Cache> {
-  return Effect.gen(function* () {
-    const confUrl = `${base}/conformance?f=json`;
-    const fetch = getJson<{ conformsTo?: string[] }>(confUrl).pipe(
-      Effect.catchIf(absent, () => Effect.succeed({ conformsTo: [] as string[] })),
-      Effect.map((j) => conformance(j.conformsTo ?? [])),
-    );
-    const conf = yield* cachedFor("ogc-conformance", confUrl, DAY, fetch);
-    if (!conf.filter) return { filter: false, casei: false, queryables: [] };
-    return { ...conf, queryables: yield* queryables(base, id) };
-  });
-}
+const ogcCaps = Effect.fn("overheid.ogcCaps")(function* (base: string, id: string): Effect.fn.Return<Caps, ToolFailure, Upstream | Cache> {
+  const confUrl = `${base}/conformance?f=json`;
+  const fetch = getJson<{ conformsTo?: string[] }>(confUrl).pipe(
+    Effect.catchIf(absent, () => Effect.succeed({ conformsTo: [] as string[] })),
+    Effect.map((j) => conformance(j.conformsTo ?? [])),
+  );
+  const conf = yield* cachedFor("ogc-conformance", confUrl, DAY, fetch);
+  if (!conf.filter) return { filter: false, casei: false, queryables: [] };
+  return { ...conf, queryables: yield* queryables(base, id) };
+});
 
 function queryables(base: string, id: string): Effect.Effect<string[], ToolFailure, Upstream | Cache> {
   return Effect.map(queryableProps(base, id), (props) => (props ? props.map((p) => p.veld) : []));
@@ -285,24 +281,22 @@ function nextPage(j: FeaturePage, st: Paged, p: Plan, seen: ReadonlySet<string>)
   return href;
 }
 
-function fetchPages(first: string, p: Plan): Effect.Effect<Paged, ToolFailure, Upstream> {
-  return Effect.gen(function* () {
-    const st: Paged = { feats: [], matched: undefined, passed: 0, dropped: false, complete: false, enough: false, looped: false };
-    const seen = new Set<string>();
-    // sequential on purpose: the next page's URL comes from this page's links
-    for (let next: string | undefined = first; next && st.feats.length < p.cap; ) {
-      seen.add(next);
-      // `next` comes from the server's response: fetched public-only like every other URL here
-      const j: FeaturePage = yield* getJson<FeaturePage>(next, { timeoutMs: TIMEOUT_MS });
-      // the re-check throws on an unknown field (an input error)
-      const n = yield* fromPure(() => addPage(st, j, p.check));
-      if (pageDone(st, n, p)) break;
-      next = nextPage(j, st, p, seen);
-      if (!next) st.complete = !st.looped;
-    }
-    return st;
-  });
-}
+const fetchPages = Effect.fn("overheid.fetchPages")(function* (first: string, p: Plan): Effect.fn.Return<Paged, ToolFailure, Upstream> {
+  const st: Paged = { feats: [], matched: undefined, passed: 0, dropped: false, complete: false, enough: false, looped: false };
+  const seen = new Set<string>();
+  // sequential on purpose: the next page's URL comes from this page's links
+  for (let next: string | undefined = first; next && st.feats.length < p.cap; ) {
+    seen.add(next);
+    // `next` comes from the server's response: fetched public-only like every other URL here
+    const j: FeaturePage = yield* getJson<FeaturePage>(next, { timeoutMs: TIMEOUT_MS });
+    // the re-check throws on an unknown field (an input error)
+    const n = yield* fromPure(() => addPage(st, j, p.check));
+    if (pageDone(st, n, p)) break;
+    next = nextPage(j, st, p, seen);
+    if (!next) st.complete = !st.looped;
+  }
+  return st;
+});
 
 function fetched(first: string, id: string, st: Paged, p: Plan): Fetched {
   const capped = (p.scan || Boolean(p.check)) && !st.complete && !st.enough && st.feats.length >= MAX_SCAN;
@@ -326,28 +320,24 @@ function ignoredNote(st: Paged, p: Plan): string | undefined {
   );
 }
 
-export function ogc(endpoint: string, s: Spec): Effect.Effect<Result, ToolFailure, Upstream | Cache> {
-  return Effect.gen(function* () {
-    const want = yield* fromPure(() => depth(s));
-    const col = yield* ogcCollection(endpoint, s.laag);
-    const caps = yield* ogcCaps(col.base, col.id);
-    const p = plan(s, caps, want);
-    const first = itemsUrl(col, s, caps, p);
-    const st = yield* fetchPages(first, p);
-    const r = yield* fromPure(() => finish(fetched(first, col.id, st, p), s, p.verify.length ? [...p.local, ...p.verify] : p.local));
-    const ignored = ignoredNote(st, p);
-    if (ignored) r.let = [...(r.let ?? []), ignored];
-    return r;
-  });
-}
+export const ogc = Effect.fn("overheid.ogc")(function* (endpoint: string, s: Spec): Effect.fn.Return<Result, ToolFailure, Upstream | Cache> {
+  const want = yield* fromPure(() => depth(s));
+  const col = yield* ogcCollection(endpoint, s.laag);
+  const caps = yield* ogcCaps(col.base, col.id);
+  const p = plan(s, caps, want);
+  const first = itemsUrl(col, s, caps, p);
+  const st = yield* fetchPages(first, p);
+  const r = yield* fromPure(() => finish(fetched(first, col.id, st, p), s, p.verify.length ? [...p.local, ...p.verify] : p.local));
+  const ignored = ignoredNote(st, p);
+  if (ignored) r.let = [...(r.let ?? []), ignored];
+  return r;
+});
 
-export function ogcSchema(endpoint: string, laag?: string): Effect.Effect<Row, ToolFailure, Upstream | Cache> {
-  return Effect.gen(function* () {
-    const { base, id } = yield* ogcCollection(endpoint, laag);
-    const props = yield* queryableProps(base, id);
-    if (props) return { collectie: id, velden: props };
-    const j = yield* getJson<FeaturePage>(`${base}/collections/${encodeURIComponent(id)}/items?f=json&limit=1`, { timeoutMs: TIMEOUT_MS });
-    const f = j.features?.[0] as { properties?: Row } | undefined;
-    return { collectie: id, velden: Object.keys(f?.properties ?? {}).map((k) => ({ veld: k, type: null, titel: null })) };
-  });
-}
+export const ogcSchema = Effect.fn("overheid.ogcSchema")(function* (endpoint: string, laag?: string): Effect.fn.Return<Row, ToolFailure, Upstream | Cache> {
+  const { base, id } = yield* ogcCollection(endpoint, laag);
+  const props = yield* queryableProps(base, id);
+  if (props) return { collectie: id, velden: props };
+  const j = yield* getJson<FeaturePage>(`${base}/collections/${encodeURIComponent(id)}/items?f=json&limit=1`, { timeoutMs: TIMEOUT_MS });
+  const f = j.features?.[0] as { properties?: Row } | undefined;
+  return { collectie: id, velden: Object.keys(f?.properties ?? {}).map((k) => ({ veld: k, type: null, titel: null })) };
+});

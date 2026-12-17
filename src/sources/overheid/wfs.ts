@@ -50,24 +50,20 @@ function typeNames(caps: string): string[] {
   return out;
 }
 
-function featureTypes(base: string): Effect.Effect<string[], ToolFailure, Upstream | Cache> {
-  return Effect.gen(function* () {
-    const url = `${base}?service=WFS&version=2.0.0&request=GetCapabilities`;
-    const types = yield* cachedFor("wfs-types", url, DAY, Effect.map(getText(url, { timeoutMs: TIMEOUT_MS }), typeNames));
-    if (!types.length) return yield* inputError(`no FeatureTypes in ${url}`, "Is this a WFS endpoint? Check the dataset's resources with overheid_dataset.");
-    return types;
-  });
-}
+const featureTypes = Effect.fn("overheid.featureTypes")(function* (base: string): Effect.fn.Return<string[], ToolFailure, Upstream | Cache> {
+  const url = `${base}?service=WFS&version=2.0.0&request=GetCapabilities`;
+  const types = yield* cachedFor("wfs-types", url, DAY, Effect.map(getText(url, { timeoutMs: TIMEOUT_MS }), typeNames));
+  if (!types.length) return yield* inputError(`no FeatureTypes in ${url}`, "Is this a WFS endpoint? Check the dataset's resources with overheid_dataset.");
+  return types;
+});
 
-function wfsType(base: string, laag?: string): Effect.Effect<string, ToolFailure, Upstream | Cache> {
-  return Effect.gen(function* () {
-    const types = yield* featureTypes(base);
-    const want = laag?.toLowerCase();
-    const t = want ? types.find((x) => x === laag || x.split(":").pop()?.toLowerCase() === want) : types.length === 1 ? types[0] : undefined;
-    if (!t) return yield* inputError("choose a feature type with `layer`", `Feature types: ${types.slice(0, 100).join(", ")}${types.length > 100 ? ", …" : ""}`);
-    return t;
-  });
-}
+const wfsType = Effect.fn("overheid.wfsType")(function* (base: string, laag?: string): Effect.fn.Return<string, ToolFailure, Upstream | Cache> {
+  const types = yield* featureTypes(base);
+  const want = laag?.toLowerCase();
+  const t = want ? types.find((x) => x === laag || x.split(":").pop()?.toLowerCase() === want) : types.length === 1 ? types[0] : undefined;
+  if (!t) return yield* inputError("choose a feature type with `layer`", `Feature types: ${types.slice(0, 100).join(", ")}${types.length > 100 ? ", …" : ""}`);
+  return t;
+});
 
 /** One GetFeature target: endpoint, feature type and the parameters every request shares. */
 interface WfsQuery {
@@ -116,50 +112,44 @@ function pageUrl(q: WfsQuery, s: Spec, page: number, start: number): string {
 }
 
 /** Up to `want` features; a scan pages from the start and applies offset locally, otherwise the server skips via startIndex. */
-function fetchFeatures(q: WfsQuery, s: Spec, scan: boolean, want: number): Effect.Effect<Paged, ToolFailure, Upstream> {
-  return Effect.gen(function* () {
-    const page = Math.min(PAGE, want);
-    const st: Paged = { first: "", feats: [], matched: undefined, complete: false };
-    // sequential on purpose: a short page ends the scan
-    for (let start = scan ? 0 : (s.offset ?? 0); st.feats.length < want; start += page) {
-      const u = pageUrl(q, s, page, start);
-      st.first ||= u;
-      const j = yield* getJson<FeatureCollection<Row>>(u, { timeoutMs: TIMEOUT_MS });
-      st.matched ??= j.numberMatched;
-      const got = j.features ?? [];
-      for (const f of got) st.feats.push(f);
-      if (got.length < page) {
-        st.complete = true;
-        break;
-      }
+const fetchFeatures = Effect.fn("overheid.fetchFeatures")(function* (q: WfsQuery, s: Spec, scan: boolean, want: number): Effect.fn.Return<Paged, ToolFailure, Upstream> {
+  const page = Math.min(PAGE, want);
+  const st: Paged = { first: "", feats: [], matched: undefined, complete: false };
+  // sequential on purpose: a short page ends the scan
+  for (let start = scan ? 0 : (s.offset ?? 0); st.feats.length < want; start += page) {
+    const u = pageUrl(q, s, page, start);
+    st.first ||= u;
+    const j = yield* getJson<FeatureCollection<Row>>(u, { timeoutMs: TIMEOUT_MS });
+    st.matched ??= j.numberMatched;
+    const got = j.features ?? [];
+    for (const f of got) st.feats.push(f);
+    if (got.length < page) {
+      st.complete = true;
+      break;
     }
-    return st;
-  });
-}
+  }
+  return st;
+});
 
-export function wfs(endpoint: string, s: Spec): Effect.Effect<Result, ToolFailure, Upstream | Cache> {
-  return Effect.gen(function* () {
-    const base = endpoint.split("?")[0] as string;
-    const q = wfsQuery(base, yield* wfsType(base, s.laag), s);
-    if (s.count && !s.group) return yield* wfsCount(q);
-    const scan = needsScan(s, []);
-    const want = scan ? MAX_SCAN : s.limit;
-    const st = yield* fetchFeatures(q, s, scan, want);
-    const local: Spec = scan ? s : { ...s, offset: 0 };
-    const capped = scan && !st.complete && st.feats.length >= want;
-    const r = yield* fromPure(() => finish({ request: st.first, feats: st.feats, laag: q.type, matched: st.matched, complete: st.complete, capped }, local, []));
-    if (q.notes.length) r.let = [...(r.let ?? []), ...q.notes];
-    return r;
-  });
-}
+export const wfs = Effect.fn("overheid.wfs")(function* (endpoint: string, s: Spec): Effect.fn.Return<Result, ToolFailure, Upstream | Cache> {
+  const base = endpoint.split("?")[0] as string;
+  const q = wfsQuery(base, yield* wfsType(base, s.laag), s);
+  if (s.count && !s.group) return yield* wfsCount(q);
+  const scan = needsScan(s, []);
+  const want = scan ? MAX_SCAN : s.limit;
+  const st = yield* fetchFeatures(q, s, scan, want);
+  const local: Spec = scan ? s : { ...s, offset: 0 };
+  const capped = scan && !st.complete && st.feats.length >= want;
+  const r = yield* fromPure(() => finish({ request: st.first, feats: st.feats, laag: q.type, matched: st.matched, complete: st.complete, capped }, local, []));
+  if (q.notes.length) r.let = [...(r.let ?? []), ...q.notes];
+  return r;
+});
 
-export function wfsSchema(endpoint: string, laag?: string): Effect.Effect<Row, ToolFailure, Upstream | Cache> {
-  return Effect.gen(function* () {
-    const base = endpoint.split("?")[0] as string;
-    const type = yield* wfsType(base, laag);
-    const u = `${base}?${new URLSearchParams({ ...getFeatureParams(type), outputFormat: "application/json", count: "1" })}`;
-    const j = yield* getJson<FeatureCollection<{ properties?: Row }>>(u, { timeoutMs: TIMEOUT_MS });
-    const props = j.features?.[0]?.properties ?? {};
-    return { featuretype: type, velden: Object.entries(props).map(([k, v]) => ({ veld: k, voorbeeld: v ?? null })) };
-  });
-}
+export const wfsSchema = Effect.fn("overheid.wfsSchema")(function* (endpoint: string, laag?: string): Effect.fn.Return<Row, ToolFailure, Upstream | Cache> {
+  const base = endpoint.split("?")[0] as string;
+  const type = yield* wfsType(base, laag);
+  const u = `${base}?${new URLSearchParams({ ...getFeatureParams(type), outputFormat: "application/json", count: "1" })}`;
+  const j = yield* getJson<FeatureCollection<{ properties?: Row }>>(u, { timeoutMs: TIMEOUT_MS });
+  const props = j.features?.[0]?.properties ?? {};
+  return { featuretype: type, velden: Object.entries(props).map(([k, v]) => ({ veld: k, voorbeeld: v ?? null })) };
+});

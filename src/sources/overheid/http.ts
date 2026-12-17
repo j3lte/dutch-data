@@ -95,29 +95,32 @@ function withHint(url: string, e: OverheidHttpError): OverheidHttpError {
   return new UpstreamError({ source: e.source, status: e.status, message: e.message + hint, reason: e.reason, ...(e.url === undefined ? {} : { url: e.url }) });
 }
 
-/** GET JSON (uncached). */
-export function getJson<T>(url: string, o: GetOptions = {}): Effect.Effect<T, OverheidHttpError, Upstream> {
-  return Effect.gen(function* () {
+/** GET JSON (uncached). The transform lists every parameter: with fewer, Effect.fn takes its arity from the transform. */
+export const getJson = Effect.fn("overheid.getJson")(
+  function* <T>(url: string, o: GetOptions = {}): Effect.fn.Return<T, OverheidHttpError, Upstream> {
     const upstream = yield* Upstream;
     return yield* upstream.json<T>(requestSpec(url, o));
-  }).pipe(Effect.mapError((e) => withHint(url, e)));
-}
+  },
+  (effect, url: string, _o?: GetOptions) => Effect.mapError(effect, (e) => withHint(url, e)),
+);
 
 /** GET text (uncached). */
-export function getText(url: string, o: GetOptions = {}): Effect.Effect<string, OverheidHttpError, Upstream> {
-  return Effect.gen(function* () {
+export const getText = Effect.fn("overheid.getText")(
+  function* (url: string, o: GetOptions = {}): Effect.fn.Return<string, OverheidHttpError, Upstream> {
     const upstream = yield* Upstream;
     return yield* upstream.text(requestSpec(url, o));
-  }).pipe(Effect.mapError((e) => withHint(url, e)));
-}
+  },
+  (effect, url: string, _o?: GetOptions) => Effect.mapError(effect, (e) => withHint(url, e)),
+);
 
 /** GET with the body left unread (streamed CSV, size-capped reads); it is released when the caller's scope closes. */
-export function open(spec: RequestSpec): Effect.Effect<HttpClientResponse.HttpClientResponse, OverheidHttpError, Upstream | Scope.Scope> {
-  return Effect.gen(function* () {
+export const open = Effect.fn("overheid.open")(
+  function* (spec: RequestSpec): Effect.fn.Return<HttpClientResponse.HttpClientResponse, OverheidHttpError, Upstream | Scope.Scope> {
     const upstream = yield* Upstream;
     return yield* upstream.request(spec);
-  }).pipe(Effect.mapError((e) => withHint(spec.url, e)));
-}
+  },
+  (effect, spec) => Effect.mapError(effect, (e) => withHint(spec.url, e)),
+);
 
 /** Short stable cache key for a URL: `<kind>:<sha256 prefix>`. */
 export function cacheKey(kind: string, url: string): string {
@@ -125,12 +128,10 @@ export function cacheKey(kind: string, url: string): string {
 }
 
 /** `fetch` cached under (kind, url) for `ttl` seconds. Store trimmed values, not whole upstream documents. */
-export function cachedFor<A, E, R>(kind: string, url: string, ttl: number, fetch: Effect.Effect<A, E, R>): Effect.Effect<A, E, R | Cache> {
-  return Effect.gen(function* () {
-    const cache = yield* Cache;
-    return yield* cache.cached({ source: SOURCE, key: cacheKey(kind, url), ttlSeconds: ttl }, fetch);
-  });
-}
+export const cachedFor = Effect.fn("overheid.cachedFor")(function* <A, E, R>(kind: string, url: string, ttl: number, fetch: Effect.Effect<A, E, R>): Effect.fn.Return<A, E, R | Cache> {
+  const cache = yield* Cache;
+  return yield* cache.cached({ source: SOURCE, key: cacheKey(kind, url), ttlSeconds: ttl }, fetch);
+});
 
 export interface Capped {
   text: string;
@@ -142,19 +143,17 @@ export interface Capped {
  * Read at most `maxBytes` of a response body. Returns the decoded text and whether it was cut off; the rest of the
  * stream is cancelled, so an oversized answer is never buffered whole.
  */
-export function readCapped(res: HttpClientResponse.HttpClientResponse, spec: RequestSpec, maxBytes: number): Effect.Effect<Capped, UpstreamError, Upstream> {
-  return Effect.gen(function* () {
-    const upstream = yield* Upstream;
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    const scanned = yield* upstream.scan(res, { ...spec, maxBytes }, (chunk) => {
-      chunks.push(chunk);
-      size += chunk.byteLength;
-      return false;
-    });
-    const all = Buffer.concat(chunks, size);
-    const kept = scanned.over ? all.subarray(0, maxBytes) : all;
-    // TextDecoder, not Buffer#toString: it drops a leading BOM; a multi-byte character cut at the limit becomes U+FFFD
-    return { text: new TextDecoder("utf-8").decode(kept), bytes: kept.byteLength, truncated: scanned.over };
+export const readCapped = Effect.fn("overheid.readCapped")(function* (res: HttpClientResponse.HttpClientResponse, spec: RequestSpec, maxBytes: number): Effect.fn.Return<Capped, UpstreamError, Upstream> {
+  const upstream = yield* Upstream;
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  const scanned = yield* upstream.scan(res, { ...spec, maxBytes }, (chunk) => {
+    chunks.push(chunk);
+    size += chunk.byteLength;
+    return false;
   });
-}
+  const all = Buffer.concat(chunks, size);
+  const kept = scanned.over ? all.subarray(0, maxBytes) : all;
+  // TextDecoder, not Buffer#toString: it drops a leading BOM; a multi-byte character cut at the limit becomes U+FFFD
+  return { text: new TextDecoder("utf-8").decode(kept), bytes: kept.byteLength, truncated: scanned.over };
+});

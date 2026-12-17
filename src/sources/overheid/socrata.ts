@@ -77,15 +77,13 @@ function socrataResult(url: string, rows: Row[], s: Spec): Result {
   return { request: url, rijen: rows };
 }
 
-export function socrata(endpoint: string, s: Spec): Effect.Effect<Result, ToolFailure, Upstream> {
-  return Effect.gen(function* () {
-    const url = yield* fromPure(() => socrataUrl(endpoint, s));
-    const rows = yield* getJson<unknown>(url, { trusted: trusted(url), timeoutMs: SOCRATA_TIMEOUT_MS, retries: 1 });
-    if (!Array.isArray(rows))
-      return yield* new UpstreamError({ source: SOURCE, status: 200, message: "Socrata answered with something other than a row list", url, reason: "refused" });
-    return socrataResult(url, rows as Row[], s);
-  });
-}
+export const socrata = Effect.fn("overheid.socrata")(function* (endpoint: string, s: Spec): Effect.fn.Return<Result, ToolFailure, Upstream> {
+  const url = yield* fromPure(() => socrataUrl(endpoint, s));
+  const rows = yield* getJson<unknown>(url, { trusted: trusted(url), timeoutMs: SOCRATA_TIMEOUT_MS, retries: 1 });
+  if (!Array.isArray(rows))
+    return yield* new UpstreamError({ source: SOURCE, status: 200, message: "Socrata answered with something other than a row list", url, reason: "refused" });
+  return socrataResult(url, rows as Row[], s);
+});
 
 interface SocrataView {
   name?: string;
@@ -93,25 +91,23 @@ interface SocrataView {
   columns?: { fieldName?: string; dataTypeName?: string; name?: string }[];
 }
 
-export function socrataSchema(endpoint: string): Effect.Effect<Row, ToolFailure, Upstream | Cache> {
-  return Effect.gen(function* () {
-    const { domain, id } = yield* fromPure(() => socrataParts(endpoint));
-    const url = `https://${domain}/api/views/${id}.json`;
-    // the view document carries column stats (~100s of KB for RDW): cache only what the schema shows
-    const v = yield* cachedFor(
-      "socrata-view",
-      url,
-      DAY,
-      Effect.map(getJson<SocrataView>(url, { trusted: trusted(url) }), (j) => ({
-        name: j.name ?? null,
-        rowsUpdatedAt: j.rowsUpdatedAt ?? null,
-        columns: (j.columns ?? []).map((c) => ({ veld: c.fieldName ?? "", type: c.dataTypeName ?? null, titel: c.name ?? null })),
-      })),
-    );
-    return {
-      naam: v.name,
-      rijenBijgewerkt: v.rowsUpdatedAt ? new Date(v.rowsUpdatedAt * 1000).toISOString().slice(0, 10) : null,
-      velden: v.columns,
-    };
-  });
-}
+export const socrataSchema = Effect.fn("overheid.socrataSchema")(function* (endpoint: string): Effect.fn.Return<Row, ToolFailure, Upstream | Cache> {
+  const { domain, id } = yield* fromPure(() => socrataParts(endpoint));
+  const url = `https://${domain}/api/views/${id}.json`;
+  // the view document carries column stats (~100s of KB for RDW): cache only what the schema shows
+  const v = yield* cachedFor(
+    "socrata-view",
+    url,
+    DAY,
+    Effect.map(getJson<SocrataView>(url, { trusted: trusted(url) }), (j) => ({
+      name: j.name ?? null,
+      rowsUpdatedAt: j.rowsUpdatedAt ?? null,
+      columns: (j.columns ?? []).map((c) => ({ veld: c.fieldName ?? "", type: c.dataTypeName ?? null, titel: c.name ?? null })),
+    })),
+  );
+  return {
+    naam: v.name,
+    rijenBijgewerkt: v.rowsUpdatedAt ? new Date(v.rowsUpdatedAt * 1000).toISOString().slice(0, 10) : null,
+    velden: v.columns,
+  };
+});

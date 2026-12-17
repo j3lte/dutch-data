@@ -242,7 +242,6 @@ export interface PopulationInput extends GeoInput, Bounded {
   ascending?: boolean | undefined;
 }
 
-type Demo<A> = Effect.Effect<A, MetaError, MetaServices>;
 type DemoFn<A> = Effect.fn.Return<A, MetaError, MetaServices>;
 
 /** Population by region, period, sex and age band (03759ned). Bands are summed from single years with `pct` of the total. */

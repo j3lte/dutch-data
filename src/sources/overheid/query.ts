@@ -77,15 +77,13 @@ function access(d: CkanPackage, rs: readonly CkanResource[], resource: string | 
   return classify({ ...d, identifier: undefined, resources: [r] } as CkanPackage);
 }
 
-function datasetTarget(a: string, type: string | undefined, resource: string | undefined): Effect.Effect<Target, ToolFailure, Upstream | Cache> {
-  return Effect.gen(function* () {
-    const d = yield* ckan<CkanPackage>("package_show", { id: datasetId(a) }, DAY);
-    const rs = Array.isArray(d.resources) ? d.resources : [];
-    const list = rs.slice(0, 30).map((r, i) => `${i + 1}=${r.name ?? "?"} (${fmt(r.format)})`);
-    const t = yield* fromPure(() => access(d, rs, resource, list));
-    return targetOf(d, t, type, list);
-  });
-}
+const datasetTarget = Effect.fn("overheid.datasetTarget")(function* (a: string, type: string | undefined, resource: string | undefined): Effect.fn.Return<Target, ToolFailure, Upstream | Cache> {
+  const d = yield* ckan<CkanPackage>("package_show", { id: datasetId(a) }, DAY);
+  const rs = Array.isArray(d.resources) ? d.resources : [];
+  const list = rs.slice(0, 30).map((r, i) => `${i + 1}=${r.name ?? "?"} (${fmt(r.format)})`);
+  const t = yield* fromPure(() => access(d, rs, resource, list));
+  return targetOf(d, t, type, list);
+});
 
 function targetOf(d: CkanPackage, t: Toegang, type: string | undefined, list: string[]): Target {
   return {
@@ -100,13 +98,11 @@ function targetOf(d: CkanPackage, t: Toegang, type: string | undefined, list: st
 }
 
 /** Dataset name/url, direct endpoint URL or RDW 4x4 id → { type, endpoint, dataset? }. */
-export function resolveTarget(arg: string, type?: string, resource?: string): Effect.Effect<Target, ToolFailure, Upstream | Cache> {
-  return Effect.gen(function* () {
-    const a = arg.trim();
-    const direct = yield* fromPure(() => directTarget(a, type));
-    return direct ?? (yield* datasetTarget(a, type, resource));
-  });
-}
+export const resolveTarget = Effect.fn("overheid.resolveTarget")(function* (arg: string, type?: string, resource?: string): Effect.fn.Return<Target, ToolFailure, Upstream | Cache> {
+  const a = arg.trim();
+  const direct = yield* fromPure(() => directTarget(a, type));
+  return direct ?? (yield* datasetTarget(a, type, resource));
+});
 
 type Query = Effect.Effect<Result, ToolFailure, Upstream | Cache>;
 type SchemaQuery = Effect.Effect<Row, ToolFailure, Upstream | Cache>;
