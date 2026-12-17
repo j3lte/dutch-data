@@ -1,6 +1,8 @@
 // Offline: OData helpers, XML/VLOS/SRU parsing, the zip reader. No network.
 import { describe, expect, test } from "bun:test";
-import { ToolInputError } from "../../../src/errors.ts";
+import { Exit, Schema } from "effect";
+import { ToolInputError } from "../../../src/core/errors.ts";
+import { ToolInputError as OldToolInputError } from "../../../src/errors.ts";
 import { documentFilter, parseKamerstuk } from "../../../src/sources/tk/documents.ts";
 import { docxToText, fileKind } from "../../../src/sources/tk/files.ts";
 import { addDays, isDay, nlDate } from "../../../src/lib/dates.ts";
@@ -68,10 +70,12 @@ describe("odata helpers", () => {
       expect([d, isDay(d)]).toEqual([d, ok]);
   });
   test("an impossible date is a ToolInputError (schema and helpers), not a RangeError", () => {
-    expect(since.safeParse("2026-02-30").success).toBe(false);
-    expect(since.safeParse("2026-02-28").success).toBe(true);
-    expect(() => addDays("2026-02-30", 1)).toThrow(ToolInputError);
-    expect(() => nlDate("2026-02-30")).toThrow(ToolInputError);
+    const s = Schema.Struct({ since });
+    expect(Exit.isSuccess(Schema.decodeUnknownExit(s)({ since: "2026-02-30" }))).toBe(false);
+    expect(Exit.isSuccess(Schema.decodeUnknownExit(s)({ since: "2026-02-28" }))).toBe(true);
+    // src/lib/dates.ts still throws the old class until the old tree goes (Task 24)
+    expect(() => addDays("2026-02-30", 1)).toThrow(OldToolInputError);
+    expect(() => nlDate("2026-02-30")).toThrow(OldToolInputError);
   });
   test("activeOn: TotEnMet is the last day, inclusive; Van the first", () => {
     // the 2023 term ended on 2023-12-05 (TotEnMet 2023-12-05T00:00), the new one started 2023-12-06 (Van 2023-12-06T00:00)
@@ -301,8 +305,8 @@ describe("files and zip", () => {
       } catch (e) {
         err = e;
       }
-      expect(err).toBeInstanceOf(ToolInputError);
-      expect((err as ToolInputError).hint).toContain("https://example.test/Document/d/resource");
+      expect(err).toBeInstanceOf(OldToolInputError);
+      expect((err as OldToolInputError).hint).toContain("https://example.test/Document/d/resource");
     }
   });
   test("DOCX → text: paragraphs, tabs, breaks, entities", () => {

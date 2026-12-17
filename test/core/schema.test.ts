@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { Effect, Exit, Schema } from "effect";
+import { Cause, Effect, Exit, Option, Schema, SchemaIssue } from "effect";
 import {
   boolDefault,
   inputJsonSchema,
@@ -178,6 +178,27 @@ describe("trim (zod's .trim())", () => {
   });
   test("the JSON Schema is the same as without trim", () => {
     const plain = Schema.Struct({ a: str("A field.", { min: 1 }), b: optStr("B field.", { pattern: /^\d{4}$/ }), c: strDefault("C field.", "dflt") });
+    expect(inputJsonSchema(s)).toEqual(inputJsonSchema(plain));
+  });
+});
+
+describe("refine (zod's .refine())", () => {
+  const formatIssues = SchemaIssue.makeFormatterStandardSchemaV1();
+  const DAY = { pattern: /^\d{4}-\d{2}-\d{2}$/, message: "expected YYYY-MM-DD", refine: { test: (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && s !== "2026-02-30", message: "not a real calendar date" } };
+  const s = Schema.Struct({ d: optStr("Day.", DAY) });
+  function messages(input: unknown): string[] {
+    const exit = Schema.decodeUnknownExit(s as unknown as Schema.Decoder<unknown>)(input, { errors: "all" });
+    if (Exit.isSuccess(exit)) return [];
+    const err = Cause.findErrorOption(exit.cause);
+    return Option.isSome(err) && Schema.isSchemaError(err.value) ? formatIssues(err.value.issue).issues.map((i) => i.message) : ["?"];
+  }
+  test("its message, also next to a failed pattern (both, as zod reported them)", () => {
+    expect(messages({ d: "2026-02-28" })).toEqual([]);
+    expect(messages({ d: "2026-02-30" })).toEqual(["not a real calendar date"]);
+    expect(messages({ d: "10-12-2026" })).toEqual(["expected YYYY-MM-DD", "not a real calendar date"]);
+  });
+  test("adds nothing to the JSON Schema", () => {
+    const plain = Schema.Struct({ d: optStr("Day.", { pattern: DAY.pattern, message: DAY.message }) });
     expect(inputJsonSchema(s)).toEqual(inputJsonSchema(plain));
   });
 });

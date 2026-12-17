@@ -93,9 +93,10 @@ describe("runCli", () => {
   });
 
   test("--help and -h print the command usage, wherever they appear", async () => {
-    const usage = await runCli("tk", ["person", "--help"]);
-    expect(usage.startsWith("dutch-data tk person <name> [flags]")).toBe(true);
-    expect(await runCli("tk", ["-h", "person"])).toBe(usage);
+    // tk person (Task 22: an Effect tool) → tk document, still in the old registry
+    const usage = await runCli("tk", ["document", "--help"]);
+    expect(usage.startsWith("dutch-data tk document <document> [flags]")).toBe(true);
+    expect(await runCli("tk", ["-h", "document"])).toBe(usage);
   });
 
   test("output flags pick the encoding", async () => {
@@ -106,22 +107,21 @@ describe("runCli", () => {
   });
 
   test("raw tools with RAW_TOOLS=false, and sources left out by SOURCES, are refused", async () => {
-    useTempConfig({ RAW_TOOLS: "false" });
-    await expect(runCli("tk", ["raw", "x"])).rejects.toThrow("tk_raw is a raw tool and RAW_TOOLS=false");
+    // tk raw is an Effect tool since Task 22: Task 23 re-enables this case in test/app/cli.test.ts
     useTempConfig({ SOURCES: "cbs" });
-    await expect(runCli("tk", ["parties"])).rejects.toThrow("Tweede Kamer open data is not in SOURCES (cbs)");
+    await expect(runCli("tk", ["document", "2026D1"])).rejects.toThrow("Tweede Kamer open data is not in SOURCES (cbs)");
   });
 
   test("invalid input names the flag and shows the usage", async () => {
-    const err = await runCli("tk", ["person"]).catch((e: unknown) => e);
+    const err = await runCli("tk", ["document"]).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(CliError);
-    expect((err as Error).message).toStartWith("invalid input:\n  --name: ");
-    expect((err as Error).message).toContain("dutch-data tk person <name> [flags]");
+    expect((err as Error).message).toStartWith("invalid input:\n  --document: ");
+    expect((err as Error).message).toContain("dutch-data tk document <document> [flags]");
   });
 
   test("an upstream failure is a CliError without a stack trace", async () => {
     mockFetch(() => undefined);
-    const err = await runCli("tk", ["parties"]).catch((e: unknown) => e);
+    const err = await runCli("tk", ["document", "2026D1"]).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(CliError);
     expect((err as Error).message).not.toContain("    at ");
   });

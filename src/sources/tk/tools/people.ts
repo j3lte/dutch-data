@@ -1,13 +1,14 @@
 /** Members, fracties, commissies, composition on a date, integrity registers. */
-import { z } from "zod";
-import { ToolInputError } from "../../../errors.ts";
-import { defineTool, type ToolDef } from "../../types.ts";
+import { Effect, Schema } from "effect";
+import { fromPure, inputError } from "../../../core/errors.ts";
+import { oneOf, optBool, optStr, str } from "../../../core/schema.ts";
+import { defineTool, type ToolDef } from "../../../core/tool.ts";
 import type { Commissie, CommissieZetelPersoon, Fractie, FractieZetelPersoon, Persoon } from "../model.ts";
-import { activeOn, BASE, clean, groupBy, isGuid, list, lower, naam, nameFilter, ND, PAGE, TTL, type NameParts } from "../odata.ts";
+import { activeOn, BASE, clean, groupBy, isGuid, list, lower, naam, nameFilter, ND, PAGE, TTL, type ListResult, type NameParts, type Tk } from "../odata.ts";
 import { day, nlDate, today } from "../../../lib/dates.ts";
 import { and, lit } from "../../../lib/odata.ts";
 import { idIn, personIds } from "../persons.ts";
-import { COMMITTEE, dayField, member, party, since, top } from "../schemas.ts";
+import { COMMITTEE, DAY_FIELD, member, party, since, top } from "../schemas.ts";
 
 const X_FRACTIE = `FractieZetelPersoon($filter=TotEnMet eq null and ${ND};$select=Functie;$expand=FractieZetel($select=Id;$expand=Fractie($select=Afkorting)))`;
 const PERSOON_NAAM = "Persoon($select=Roepnaam,Tussenvoegsel,Achternaam)";
@@ -23,52 +24,52 @@ function sortedNames(xs: (string | null)[]): string[] {
 }
 
 /** Current member id → fractie afkorting (1 call, cached). */
-export async function fractieMap(): Promise<Map<string, string | null>> {
-  const { rows } = await list<Persoon>(
-    "Persoon",
-    { $filter: and(ND, "Functie eq 'Tweede Kamerlid'"), $select: "Id", $expand: X_FRACTIE },
-    PAGE,
-    TTL.fractieMap,
+export function fractieMap(): Tk<Map<string, string | null>> {
+  return Effect.map(
+    list<Persoon>("Persoon", { $filter: and(ND, "Functie eq 'Tweede Kamerlid'"), $select: "Id", $expand: X_FRACTIE }, PAGE, TTL.fractieMap),
+    ({ rows }) => {
+      const m = new Map<string, string | null>();
+      for (const p of rows) if (p.Id) m.set(p.Id, curFractie(p));
+      return m;
+    },
   );
-  const m = new Map<string, string | null>();
-  for (const p of rows) if (p.Id) m.set(p.Id, curFractie(p));
-  return m;
 }
 
 const members = defineTool({
   name: "tk_members",
   title: "Current Kamerleden",
-  description:
-    "The 150 current members, optionally of one fractie, with fractie, functie, geslacht, woonplaats. A past date: tk_composition.",
-  inputSchema: z.object({ party }),
+  description: "The 150 current members, optionally of one fractie, with fractie, functie, geslacht, woonplaats. A past date: tk_composition.",
+  parameters: Schema.Struct({ party: party() }),
   readOnly: true,
   positional: ["party"],
-  async handler({ party: f }) {
-    const { rows } = await list<Persoon>(
-      "Persoon",
-      {
-        $filter: and(
-          ND,
-          "Functie eq 'Tweede Kamerlid'",
-          f && `FractieZetelPersoon/any(z: z/TotEnMet eq null and z/Verwijderd eq false and z/FractieZetel/Fractie/Afkorting eq ${lit(f)})`,
-        ),
-        $select: "Id,Roepnaam,Tussenvoegsel,Achternaam,Geslacht,Geboortedatum,Woonplaats",
-        $orderby: "Achternaam",
-        $expand: X_FRACTIE,
-      },
-      PAGE,
-      TTL.composition,
-    );
-    if (f && !rows.length) throw new ToolInputError(`no current members for fractie "${f}"`, "Use the exact afkorting from tk_parties (case-sensitive).");
-    return rows.map((p) => ({
-      id: p.Id ?? null,
-      naam: naam(p),
-      fractie: curFractie(p),
-      functie: p.FractieZetelPersoon?.[0]?.Functie ?? null,
-      geslacht: p.Geslacht ?? null,
-      geboortedatum: p.Geboortedatum ?? null,
-      woonplaats: p.Woonplaats ?? null,
-    }));
+  handler({ party: f }) {
+    return Effect.gen(function* () {
+      const { rows } = yield* list<Persoon>(
+        "Persoon",
+        {
+          $filter: and(
+            ND,
+            "Functie eq 'Tweede Kamerlid'",
+            f && `FractieZetelPersoon/any(z: z/TotEnMet eq null and z/Verwijderd eq false and z/FractieZetel/Fractie/Afkorting eq ${lit(f)})`,
+          ),
+          $select: "Id,Roepnaam,Tussenvoegsel,Achternaam,Geslacht,Geboortedatum,Woonplaats",
+          $orderby: "Achternaam",
+          $expand: X_FRACTIE,
+        },
+        PAGE,
+        TTL.composition,
+      );
+      if (f && !rows.length) return yield* inputError(`no current members for fractie "${f}"`, "Use the exact afkorting from tk_parties (case-sensitive).");
+      return rows.map((p) => ({
+        id: p.Id ?? null,
+        naam: naam(p),
+        fractie: curFractie(p),
+        functie: p.FractieZetelPersoon?.[0]?.Functie ?? null,
+        geslacht: p.Geslacht ?? null,
+        geboortedatum: p.Geboortedatum ?? null,
+        woonplaats: p.Woonplaats ?? null,
+      }));
+    });
   },
 });
 
@@ -91,31 +92,31 @@ const PERSON_DETAILS = [
 const person = defineTool({
   name: "tk_person",
   title: "Find a person / profile",
-  description:
-    "Find current or former Kamerleden by name (max 10). details: full profile (fracties, commissies, loopbaan, " +
-    "nevenfuncties, reizen).",
-  inputSchema: z.object({
-    name: z.string().min(1).describe('Name ("van der plas") or Persoon GUID'),
-    details: z.boolean().optional().describe("Full profile of the best match"),
+  description: "Find current or former Kamerleden by name (max 10). details: full profile (fracties, commissies, loopbaan, " + "nevenfuncties, reizen).",
+  parameters: Schema.Struct({
+    name: str('Name ("van der plas") or Persoon GUID', { min: 1 }),
+    details: optBool("Full profile of the best match"),
   }),
   readOnly: true,
   positional: ["name"],
-  async handler({ name, details }) {
-    const q = name.trim();
-    const filter = and(ND, isGuid(q) ? `Id eq ${q}` : nameFilter(q));
-    const { rows } = await list<Persoon>(
-      "Persoon",
-      {
-        $filter: filter,
-        $select: "Id,Roepnaam,Tussenvoegsel,Achternaam,Initialen,Functie,Geboortedatum,Geboorteplaats,Woonplaats",
-        $orderby: "Functie desc,Achternaam",
-        $expand: details ? PERSON_DETAILS : X_FRACTIE,
-      },
-      details ? 2 : 10,
-    );
-    if (!rows.length) throw new ToolInputError(`no person matches "${name}"`, 'Try only the achternaam, e.g. "plas"; accents matter (Yeşilgöz).');
-    if (!details) return rows.map((p) => ({ id: p.Id ?? null, naam: naam(p), functie: p.Functie ?? null, fractie: curFractie(p) }));
-    return { ...profile(rows[0] as Persoon), let_op: rows.length > 1 ? "meerdere matches; verfijn de naam" : undefined };
+  handler({ name, details }) {
+    return Effect.gen(function* () {
+      const q = name.trim();
+      const filter = yield* fromPure(() => and(ND, isGuid(q) ? `Id eq ${q}` : nameFilter(q)));
+      const { rows } = yield* list<Persoon>(
+        "Persoon",
+        {
+          $filter: filter,
+          $select: "Id,Roepnaam,Tussenvoegsel,Achternaam,Initialen,Functie,Geboortedatum,Geboorteplaats,Woonplaats",
+          $orderby: "Functie desc,Achternaam",
+          $expand: details ? PERSON_DETAILS : X_FRACTIE,
+        },
+        details ? 2 : 10,
+      );
+      if (!rows.length) return yield* inputError(`no person matches "${name}"`, 'Try only the achternaam, e.g. "plas"; accents matter (Yeşilgöz).');
+      if (!details) return rows.map((p) => ({ id: p.Id ?? null, naam: naam(p), functie: p.Functie ?? null, fractie: curFractie(p) }));
+      return { ...profile(rows[0] as Persoon), let_op: rows.length > 1 ? "meerdere matches; verfijn de naam" : undefined };
+    });
   },
 });
 
@@ -151,43 +152,43 @@ function profile(p: Persoon): Record<string, unknown> {
 const parties = defineTool({
   name: "tk_parties",
   title: "Fracties and seats",
-  description:
-    "Fracties with seats, most first; afkorting is the exact `party` value other tools take. Seats change after splits: " +
-    "always query.",
-  inputSchema: z.object({
-    includeMembers: z.boolean().optional().describe("Add voorzitter and member names"),
-    includeInactive: z.boolean().optional().describe("Include historical fracties"),
+  description: "Fracties with seats, most first; afkorting is the exact `party` value other tools take. Seats change after splits: " + "always query.",
+  parameters: Schema.Struct({
+    includeMembers: optBool("Add voorzitter and member names"),
+    includeInactive: optBool("Include historical fracties"),
   }),
   readOnly: true,
-  async handler({ includeMembers, includeInactive }) {
-    const { rows } = await list<Fractie>(
-      "Fractie",
-      {
-        $filter: includeInactive ? ND : and(ND, "DatumInactief eq null"),
-        $select: "Id,Afkorting,NaamNL,AantalZetels,DatumActief,DatumInactief",
-        $orderby: "AantalZetels desc,Afkorting",
-        $expand: includeMembers
-          ? `FractieZetel($filter=${ND};$select=Id;$expand=FractieZetelPersoon($filter=${ND} and TotEnMet eq null;$select=Functie;$expand=${PERSOON_NAAM}))`
-          : undefined,
-      },
-      includeInactive ? Number.POSITIVE_INFINITY : PAGE,
-      TTL.composition,
-    );
-    return rows.map((f) => {
-      const row = {
-        id: f.Id ?? null,
-        afkorting: f.Afkorting ?? null,
-        naam: f.NaamNL ?? null,
-        zetels: f.AantalZetels ?? null,
-        actief: day(f.DatumActief),
-        inactief: day(f.DatumInactief),
-      };
-      if (!includeMembers) return row;
-      const leden: FractieZetelPersoon[] = [];
-      for (const z of f.FractieZetel ?? []) for (const l of z.FractieZetelPersoon ?? []) leden.push(l);
-      let voorzitter: string | null = null;
-      for (const l of leden) if (l.Functie === "Fractievoorzitter") voorzitter = naam(l.Persoon);
-      return { ...row, voorzitter, leden: sortedNames(leden.map((l) => naam(l.Persoon))) };
+  handler({ includeMembers, includeInactive }) {
+    return Effect.gen(function* () {
+      const { rows } = yield* list<Fractie>(
+        "Fractie",
+        {
+          $filter: includeInactive ? ND : and(ND, "DatumInactief eq null"),
+          $select: "Id,Afkorting,NaamNL,AantalZetels,DatumActief,DatumInactief",
+          $orderby: "AantalZetels desc,Afkorting",
+          $expand: includeMembers
+            ? `FractieZetel($filter=${ND};$select=Id;$expand=FractieZetelPersoon($filter=${ND} and TotEnMet eq null;$select=Functie;$expand=${PERSOON_NAAM}))`
+            : undefined,
+        },
+        includeInactive ? Number.POSITIVE_INFINITY : PAGE,
+        TTL.composition,
+      );
+      return rows.map((f) => {
+        const row = {
+          id: f.Id ?? null,
+          afkorting: f.Afkorting ?? null,
+          naam: f.NaamNL ?? null,
+          zetels: f.AantalZetels ?? null,
+          actief: day(f.DatumActief),
+          inactief: day(f.DatumInactief),
+        };
+        if (!includeMembers) return row;
+        const leden: FractieZetelPersoon[] = [];
+        for (const z of f.FractieZetel ?? []) for (const l of z.FractieZetelPersoon ?? []) leden.push(l);
+        let voorzitter: string | null = null;
+        for (const l of leden) if (l.Functie === "Fractievoorzitter") voorzitter = naam(l.Persoon);
+        return { ...row, voorzitter, leden: sortedNames(leden.map((l) => naam(l.Persoon))) };
+      });
     });
   },
 });
@@ -195,57 +196,63 @@ const parties = defineTool({
 const committees = defineTool({
   name: "tk_committees",
   title: "Commissies and their members",
-  description:
-    "Active Kamercommissies; with committee or includeMembers also leden and plaatsvervangers with fractie. On a past " +
-    "date: tk_composition.",
-  inputSchema: z.object({
-    committee: z.string().min(1).optional().describe(COMMITTEE),
-    includeMembers: z.boolean().optional().describe("Add members of every commissie"),
+  description: "Active Kamercommissies; with committee or includeMembers also leden and plaatsvervangers with fractie. On a past " + "date: tk_composition.",
+  parameters: Schema.Struct({
+    committee: optStr(COMMITTEE, { min: 1 }),
+    includeMembers: optBool("Add members of every commissie"),
   }),
   readOnly: true,
   positional: ["committee"],
-  async handler({ committee: q, includeMembers }) {
-    const detail = Boolean(q) || Boolean(includeMembers);
-    const persoon = "Persoon($select=Id,Roepnaam,Tussenvoegsel,Achternaam)";
-    // $expand depth max is 5 → member→fractie comes from a parallel second call
-    const [fm, { rows }] = await Promise.all([
-      detail ? fractieMap() : Promise.resolve(new Map<string, string | null>()),
-      list<Commissie>(
-        "Commissie",
-        {
-          $filter: and(ND, "DatumInactief eq null", "NaamNL ne null", q && `(Afkorting eq ${lit(q)} or contains(tolower(NaamNL),${lower(q)}))`),
-          $select: "Id,Afkorting,NaamNL,Soort",
-          $orderby: "NaamNL",
-          $expand: detail
-            ? `CommissieZetel($filter=${ND};$select=Gewicht;$orderby=Gewicht;$expand=` +
-              `CommissieZetelVastPersoon($filter=${ND} and TotEnMet eq null;$select=Functie;$expand=${persoon}),` +
-              `CommissieZetelVervangerPersoon($filter=${ND} and TotEnMet eq null;$select=Functie;$expand=${persoon}))`
-            : undefined,
-        },
-        PAGE,
-        TTL.composition,
-      ),
-    ]);
-    if (q && !rows.length) throw new ToolInputError(`no active commissie matches "${q}"`, "List all commissies with tk_committees without arguments.");
-    function seats(c: Commissie, k: "CommissieZetelVastPersoon" | "CommissieZetelVervangerPersoon"): { naam: string | null; fractie: string | null; functie: string | null }[] {
-      const out: { naam: string | null; fractie: string | null; functie: string | null }[] = [];
-      for (const z of c.CommissieZetel ?? [])
-        for (const x of (z[k] ?? []) as CommissieZetelPersoon[])
-          out.push({ naam: naam(x.Persoon), fractie: (x.Persoon?.Id && fm.get(x.Persoon.Id)) || null, functie: x.Functie ?? null });
-      return out;
-    }
-    const out = [];
-    for (const c of rows) {
-      const row = { id: c.Id ?? null, afkorting: c.Afkorting ?? null, naam: c.NaamNL ?? null, soort: c.Soort ?? null };
-      if (!detail) {
-        out.push(row);
-        continue;
+  handler({ committee: q, includeMembers }) {
+    return Effect.gen(function* () {
+      const detail = Boolean(q) || Boolean(includeMembers);
+      const persoon = "Persoon($select=Id,Roepnaam,Tussenvoegsel,Achternaam)";
+      // $expand depth max is 5 → member→fractie comes from a parallel second call
+      const [fm, { rows }] = yield* Effect.all(
+        [
+          detail ? fractieMap() : Effect.succeed(new Map<string, string | null>()),
+          list<Commissie>(
+            "Commissie",
+            {
+              $filter: and(ND, "DatumInactief eq null", "NaamNL ne null", q && `(Afkorting eq ${lit(q)} or contains(tolower(NaamNL),${lower(q)}))`),
+              $select: "Id,Afkorting,NaamNL,Soort",
+              $orderby: "NaamNL",
+              $expand: detail
+                ? `CommissieZetel($filter=${ND};$select=Gewicht;$orderby=Gewicht;$expand=` +
+                  `CommissieZetelVastPersoon($filter=${ND} and TotEnMet eq null;$select=Functie;$expand=${persoon}),` +
+                  `CommissieZetelVervangerPersoon($filter=${ND} and TotEnMet eq null;$select=Functie;$expand=${persoon}))`
+                : undefined,
+            },
+            PAGE,
+            TTL.composition,
+          ),
+        ],
+        { concurrency: "unbounded" },
+      );
+      if (q && !rows.length) return yield* inputError(`no active commissie matches "${q}"`, "List all commissies with tk_committees without arguments.");
+      function seats(
+        c: Commissie,
+        k: "CommissieZetelVastPersoon" | "CommissieZetelVervangerPersoon",
+      ): { naam: string | null; fractie: string | null; functie: string | null }[] {
+        const out: { naam: string | null; fractie: string | null; functie: string | null }[] = [];
+        for (const z of c.CommissieZetel ?? [])
+          for (const x of (z[k] ?? []) as CommissieZetelPersoon[])
+            out.push({ naam: naam(x.Persoon), fractie: (x.Persoon?.Id && fm.get(x.Persoon.Id)) || null, functie: x.Functie ?? null });
+        return out;
       }
-      const leden = seats(c, "CommissieZetelVastPersoon");
-      const plaatsvervangers = seats(c, "CommissieZetelVervangerPersoon");
-      if (leden.length + plaatsvervangers.length > 0) out.push({ ...row, leden, plaatsvervangers });
-    }
-    return out;
+      const out = [];
+      for (const c of rows) {
+        const row = { id: c.Id ?? null, afkorting: c.Afkorting ?? null, naam: c.NaamNL ?? null, soort: c.Soort ?? null };
+        if (!detail) {
+          out.push(row);
+          continue;
+        }
+        const leden = seats(c, "CommissieZetelVastPersoon");
+        const plaatsvervangers = seats(c, "CommissieZetelVervangerPersoon");
+        if (leden.length + plaatsvervangers.length > 0) out.push({ ...row, leden, plaatsvervangers });
+      }
+      return out;
+    });
   },
 });
 
@@ -260,59 +267,68 @@ interface FractieTally {
 const composition = defineTool({
   name: "tk_composition",
   title: "Composition on a date",
-  description:
-    "Seats per fractie (with fractievoorzitter) on a past date, or one fractie's or commissie's members then. Today: " +
-    "tk_members / tk_parties.",
-  inputSchema: z.object({
-    date: dayField().optional().describe("YYYY-MM-DD; default today"),
-    party: z.string().min(1).optional().describe("Fractie afkorting or name part"),
-    committee: z.string().min(1).optional().describe(COMMITTEE),
-    includeMembers: z.boolean().optional().describe("Member names for every fractie"),
+  description: "Seats per fractie (with fractievoorzitter) on a past date, or one fractie's or commissie's members then. Today: " + "tk_members / tk_parties.",
+  parameters: Schema.Struct({
+    date: optStr("YYYY-MM-DD; default today", DAY_FIELD),
+    party: optStr("Fractie afkorting or name part", { min: 1 }),
+    committee: optStr(COMMITTEE, { min: 1 }),
+    includeMembers: optBool("Member names for every fractie"),
   }),
   readOnly: true,
   positional: ["date"],
-  async handler({ date, party: f, committee: c, includeMembers }) {
-    const d = date ?? today();
-    const zetelsP = list<FractieZetelPersoon>(
-      "FractieZetelPersoon",
-      {
-        $filter: and(ND, activeOn(d), f && `(FractieZetel/Fractie/Afkorting eq ${lit(f)} or contains(tolower(FractieZetel/Fractie/NaamNL),${lower(f)}))`),
-        $select: "Functie,Persoon_Id",
-        $expand: `${PERSOON_NAAM},FractieZetel($select=Id;$expand=Fractie($select=Afkorting,NaamNL))`,
-      },
-      Number.POSITIVE_INFINITY,
-    );
-    if (c) return { datum: d, commissies: await committeeOn(d, c, zetelsP) };
-    const { rows } = await zetelsP;
-    return { datum: d, zetels: rows.length, fracties: seatsPerFractie(rows, Boolean(f) || Boolean(includeMembers)) };
+  handler({ date, party: f, committee: c, includeMembers }) {
+    return Effect.gen(function* () {
+      const d = date ?? today();
+      const zetels = list<FractieZetelPersoon>(
+        "FractieZetelPersoon",
+        {
+          $filter: and(ND, activeOn(d), f && `(FractieZetel/Fractie/Afkorting eq ${lit(f)} or contains(tolower(FractieZetel/Fractie/NaamNL),${lower(f)}))`),
+          $select: "Functie,Persoon_Id",
+          $expand: `${PERSOON_NAAM},FractieZetel($select=Id;$expand=Fractie($select=Afkorting,NaamNL))`,
+        },
+        Number.POSITIVE_INFINITY,
+      );
+      if (c) return { datum: d, commissies: yield* committeeOn(d, c, zetels) };
+      const { rows } = yield* zetels;
+      return { datum: d, zetels: rows.length, fracties: seatsPerFractie(rows, Boolean(f) || Boolean(includeMembers)) };
+    });
   },
 });
 
 type CommissieLid = { naam: string | null; fractie: string | null; functie: string | null };
 
 /** Members of the commissie(s) matching `c` on day d, with the fractie each sat in that day. */
-async function committeeOn(d: string, c: string, zetelsP: Promise<{ rows: FractieZetelPersoon[] }>): Promise<Record<string, CommissieLid[]>> {
-  const [z, com] = await Promise.all([
-    zetelsP,
-    list<CommissieZetelPersoon>(
-      "CommissieZetelVastPersoon",
-      {
-        $filter: and(ND, activeOn(d), `(CommissieZetel/Commissie/Afkorting eq ${lit(c)} or contains(tolower(CommissieZetel/Commissie/NaamNL),${lower(c)}))`),
-        $select: "Functie,Persoon_Id",
-        $expand: `${PERSOON_NAAM},CommissieZetel($select=Id;$expand=Commissie($select=NaamNL))`,
-      },
-      Number.POSITIVE_INFINITY,
-    ),
-  ]);
-  if (!com.rows.length) throw new ToolInputError(`no commissie "${c}" with members on ${d}`, "Check the name with tk_committees.");
-  const fr = new Map<string, string | null>();
-  for (const r of z.rows) if (r.Persoon_Id) fr.set(r.Persoon_Id, r.FractieZetel?.Fractie?.Afkorting ?? null);
-  const byCom: Record<string, CommissieLid[]> = {};
-  for (const r of com.rows) {
-    const key = r.CommissieZetel?.Commissie?.NaamNL ?? "?";
-    (byCom[key] ??= []).push({ naam: naam(r.Persoon), fractie: (r.Persoon_Id && fr.get(r.Persoon_Id)) || null, functie: r.Functie ?? null });
-  }
-  return byCom;
+function committeeOn(d: string, c: string, zetels: Tk<ListResult<FractieZetelPersoon>>): Tk<Record<string, CommissieLid[]>> {
+  return Effect.gen(function* () {
+    const [z, com] = yield* Effect.all(
+      [
+        zetels,
+        list<CommissieZetelPersoon>(
+          "CommissieZetelVastPersoon",
+          {
+            $filter: and(
+              ND,
+              activeOn(d),
+              `(CommissieZetel/Commissie/Afkorting eq ${lit(c)} or contains(tolower(CommissieZetel/Commissie/NaamNL),${lower(c)}))`,
+            ),
+            $select: "Functie,Persoon_Id",
+            $expand: `${PERSOON_NAAM},CommissieZetel($select=Id;$expand=Commissie($select=NaamNL))`,
+          },
+          Number.POSITIVE_INFINITY,
+        ),
+      ],
+      { concurrency: "unbounded" },
+    );
+    if (!com.rows.length) return yield* inputError(`no commissie "${c}" with members on ${d}`, "Check the name with tk_committees.");
+    const fr = new Map<string, string | null>();
+    for (const r of z.rows) if (r.Persoon_Id) fr.set(r.Persoon_Id, r.FractieZetel?.Fractie?.Afkorting ?? null);
+    const byCom: Record<string, CommissieLid[]> = {};
+    for (const r of com.rows) {
+      const key = r.CommissieZetel?.Commissie?.NaamNL ?? "?";
+      (byCom[key] ??= []).push({ naam: naam(r.Persoon), fractie: (r.Persoon_Id && fr.get(r.Persoon_Id)) || null, functie: r.Functie ?? null });
+    }
+    return byCom;
+  });
 }
 
 /** Seats per fractie (most first) with fractievoorzitter, and the sorted member names when asked. */
@@ -338,75 +354,96 @@ function seatsPerFractie(rows: readonly FractieZetelPersoon[], withLeden: boolea
     });
 }
 
+const REGISTERS = ["nevenfuncties", "reizen", "geschenken"] as const;
+
 const register = defineTool({
   name: "tk_register",
   title: "Nevenfuncties, reizen, geschenken",
-  description:
-    "Integrity registers: nevenfuncties (no member: members ranked by count; with member: with inkomsten), reizen, " +
-    "geschenken (newest first).",
-  inputSchema: z.object({
-    register: z.enum(["nevenfuncties", "reizen", "geschenken"]).describe("Which register"),
+  description: "Integrity registers: nevenfuncties (no member: members ranked by count; with member: with inkomsten), reizen, " + "geschenken (newest first).",
+  parameters: Schema.Struct({
+    register: oneOf("Which register", REGISTERS),
     member: member(),
     since,
     top: top(),
   }),
   readOnly: true,
   positional: ["register"],
-  async handler({ register: kind, member: lid, since: s, top: n }) {
-    const cur = "Persoon/Functie eq 'Tweede Kamerlid'";
-    const ids = lid ? await personIds(lid) : undefined;
-    if (kind === "nevenfuncties") {
-      if (!lid) {
-        const { rows: r } = await groupBy<{ Persoon?: NameParts; n: number }>("PersoonNevenfunctie", "Persoon/Roepnaam,Persoon/Tussenvoegsel,Persoon/Achternaam", {
-          filter: and(ND, "IsActief eq true", cur),
-          orderby: "n desc",
-          top: n,
-        });
-        return r.map((x) => ({ lid: naam(x.Persoon), actieveNevenfuncties: x.n }));
-      }
-      const { rows } = await list<{
-        Omschrijving?: string | null;
-        PeriodeVan?: string | null;
-        VergoedingSoort?: string | null;
-        Persoon?: NameParts | null;
-        PersoonNevenfunctieInkomsten?: unknown[];
-      }>(
-        "PersoonNevenfunctie",
-        {
-          // this entity spells it PersoonId (PersoonReis/PersoonGeschenk: Persoon_Id)
-          $filter: and(ND, "IsActief eq true", ids && idIn("PersoonId", ids)),
-          $select: "Omschrijving,PeriodeVan,VergoedingSoort",
-          $expand: `${PERSOON_NAAM},PersoonNevenfunctieInkomsten($filter=${ND};$select=Jaar,Bedrag,Frequentie)`,
-        },
-        PAGE,
-      );
-      return rows.map((r) => ({
+  handler({ register: kind, member: lid, since: s, top: n }) {
+    return Effect.gen(function* () {
+      const ids = lid ? yield* personIds(lid) : undefined;
+      if (kind !== "nevenfuncties") return yield* travelsOrGifts(kind === "reizen", ids, s, n);
+      return ids ? yield* nevenfuncties(ids) : yield* nevenfunctieRanking(n);
+    });
+  },
+});
+
+const CURRENT_MEMBER = "Persoon/Functie eq 'Tweede Kamerlid'";
+
+/** Current members ranked by their number of active nevenfuncties. */
+function nevenfunctieRanking(n: number): Tk<Record<string, unknown>[]> {
+  return Effect.map(
+    groupBy<{ Persoon?: NameParts; n: number }>("PersoonNevenfunctie", "Persoon/Roepnaam,Persoon/Tussenvoegsel,Persoon/Achternaam", {
+      filter: and(ND, "IsActief eq true", CURRENT_MEMBER),
+      orderby: "n desc",
+      top: n,
+    }),
+    ({ rows }) => rows.map((x) => ({ lid: naam(x.Persoon), actieveNevenfuncties: x.n })),
+  );
+}
+
+interface Nevenfunctie {
+  Omschrijving?: string | null;
+  PeriodeVan?: string | null;
+  VergoedingSoort?: string | null;
+  Persoon?: NameParts | null;
+  PersoonNevenfunctieInkomsten?: unknown[];
+}
+
+/** The active nevenfuncties of the persons `ids`, with their inkomsten. */
+function nevenfuncties(ids: readonly string[]): Tk<Record<string, unknown>[]> {
+  return Effect.map(
+    list<Nevenfunctie>(
+      "PersoonNevenfunctie",
+      {
+        // this entity spells it PersoonId (PersoonReis/PersoonGeschenk: Persoon_Id)
+        $filter: and(ND, "IsActief eq true", idIn("PersoonId", ids)),
+        $select: "Omschrijving,PeriodeVan,VergoedingSoort",
+        $expand: `${PERSOON_NAAM},PersoonNevenfunctieInkomsten($filter=${ND};$select=Jaar,Bedrag,Frequentie)`,
+      },
+      PAGE,
+    ),
+    ({ rows }) =>
+      rows.map((r) => ({
         lid: naam(r.Persoon),
         omschrijving: r.Omschrijving ?? null,
         sinds: r.PeriodeVan ?? null,
         vergoeding: r.VergoedingSoort ?? null,
         inkomsten: r.PersoonNevenfunctieInkomsten?.length ? clean(r.PersoonNevenfunctieInkomsten) : null,
-      }));
-    }
-    const reis = kind === "reizen";
-    const { rows, count: c } = await list<Record<string, unknown> & { Persoon?: NameParts | null; Datum?: string | null }>(
+      })),
+  );
+}
+
+/** Reizen or geschenken, newest first, of the persons `ids` or of all current members. */
+function travelsOrGifts(reis: boolean, ids: readonly string[] | undefined, s: string | undefined, n: number): Tk<Record<string, unknown>> {
+  return Effect.map(
+    list<Record<string, unknown> & { Persoon?: NameParts | null; Datum?: string | null }>(
       reis ? "PersoonReis" : "PersoonGeschenk",
       {
         // PersoonReis.Van is an ISO date *string*; PersoonGeschenk.Datum a DateTimeOffset
-        $filter: and(ND, ids ? idIn("Persoon_Id", ids) : cur, s && (reis ? `Van ge ${lit(s)}` : `Datum ge ${nlDate(s)}`)),
+        $filter: and(ND, ids ? idIn("Persoon_Id", ids) : CURRENT_MEMBER, s && (reis ? `Van ge ${lit(s)}` : `Datum ge ${nlDate(s)}`)),
         $count: "true",
         $orderby: reis ? "Van desc" : "Datum desc",
         $select: reis ? "Doel,Bestemming,Van,TotEnMet,BetaaldDoor" : "Omschrijving,Datum",
         $expand: PERSOON_NAAM,
       },
       n,
-    );
-    return {
+    ),
+    ({ rows, count: c }) => ({
       totaal: c ?? rows.length,
       getoond: rows.length,
       items: rows.map(({ Persoon, Datum, ...r }) => (reis ? { lid: naam(Persoon), ...r } : { lid: naam(Persoon), ...r, datum: day(Datum) })),
-    };
-  },
-});
+    }),
+  );
+}
 
 export const peopleTools: ToolDef[] = [members, person, parties, committees, composition, register];

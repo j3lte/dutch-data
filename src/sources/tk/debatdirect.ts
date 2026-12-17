@@ -10,10 +10,11 @@
  * app's own trick (`&start=…&end=…` on that playlist) makes the server return a playlist cut to the range, no auth,
  * also across midnight (an 11.9 h overnight debate stays on its start day's stream).
  */
-import { ToolInputError, UpstreamError } from "../../errors.ts";
-import { fetchJson, Throttle } from "../../http-client.ts";
+import { Effect } from "effect";
+import { inputError, UpstreamError } from "../../core/errors.ts";
+import { Upstream } from "../../core/http/upstream.ts";
 import { addDays, today } from "../../lib/dates.ts";
-import { SOURCE_ID } from "./odata.ts";
+import { SOURCE_ID, type Tk } from "./odata.ts";
 
 export const DD_API = "https://cdn.debatdirect.tweedekamer.nl/api";
 export const DD_SITE = "https://debatdirect.tweedekamer.nl";
@@ -56,8 +57,15 @@ interface DdActors {
   parties?: { id: string; shorthand?: string }[];
 }
 
-// a different server from the gegevensmagazijn: its own throttle
-const throttle = new Throttle(5);
+// a different server from the gegevensmagazijn: its own throttle, and its own breaker (an experimental API that
+// fails must not cut off the OData tools)
+const THROTTLE = { key: "tk-debatdirect", perSecond: 5 } as const;
+export const DD_BREAKER = "tk-debatdirect";
+/**
+ * A day still running (TTL a quarter of an hour) changes by the minute: a stored copy stands in for an hour at most,
+ * not the day its TTL class would allow. Settled days keep the default.
+ */
+export const DD_LIVE_STALE_S = 3600;
 const COMPACT_OFFSET = /([+-]\d\d)(\d\d)$/;
 const WEEK = 7 * 86_400;
 const QUARTER_HOUR = 900;
@@ -73,34 +81,41 @@ export function ddTtl(date: string): number {
 }
 
 /** Errors name Debat Direct: "tk upstream error" alone reads as the gegevensmagazijn, which is still fine. */
-async function get<T>(path: string, ttl: number): Promise<T> {
-  try {
-    return await fetchJson<T>(`${DD_API}${path}`, { source: SOURCE_ID, throttle, timeoutMs: 20_000, cache: { key: `dd:${path}`, ttl } });
-  } catch (err) {
-    if (err instanceof UpstreamError) throw new UpstreamError(err.source, err.status, `Debat Direct (experimental API): ${err.message}`, err.url);
-    throw err;
-  }
+function get<T>(path: string, ttl: number): Tk<T> {
+  return Effect.gen(function* () {
+    const up = yield* Upstream;
+    const cache = { key: `dd:${path}`, ttlSeconds: ttl, ...(ttl <= QUARTER_HOUR ? { staleSeconds: DD_LIVE_STALE_S } : {}) };
+    return yield* up.json<T>({ source: SOURCE_ID, url: `${DD_API}${path}`, throttle: THROTTLE, timeoutMs: 20_000, breakerKey: DD_BREAKER, cache });
+  }).pipe(Effect.mapError(named));
+}
+
+function named<E>(err: E): E | UpstreamError {
+  if (!(err instanceof UpstreamError)) return err;
+  const message = `Debat Direct (experimental API): ${err.message}`;
+  return new UpstreamError({ source: err.source, status: err.status, message, reason: err.reason, ...(err.url === undefined ? {} : { url: err.url }) });
 }
 
 /** The day's debates (all rooms), as on the Debat Direct agenda. */
-export async function ddAgenda(date: string): Promise<DdDebate[]> {
-  return (await get<{ debates?: DdDebate[] }>(`/agenda/${date}`, ddTtl(date))).debates ?? [];
+export function ddAgenda(date: string): Tk<DdDebate[]> {
+  return Effect.map(get<{ debates?: DdDebate[] }>(`/agenda/${date}`, ddTtl(date)), (r) => r.debates ?? []);
 }
 
 /** One debate with its events, dossiers and video URLs. An unknown id is bad input. */
-export async function ddDebate(id: string, date?: string): Promise<DdDebate> {
-  try {
-    return await get<DdDebate>(`/debates/${encodeURIComponent(id)}`, date ? ddTtl(date) : QUARTER_HOUR);
-  } catch (err) {
-    if (err instanceof UpstreamError && err.status === 404)
-      throw new ToolInputError(`Debat Direct has no debate ${id}`, 'List a day\'s debates with tk_video date "YYYY-MM-DD".');
-    throw err;
-  }
+export function ddDebate(id: string, date?: string): Tk<DdDebate> {
+  return get<DdDebate>(`/debates/${encodeURIComponent(id)}`, date ? ddTtl(date) : QUARTER_HOUR).pipe(
+    Effect.catchIf(
+      (err) => err instanceof UpstreamError && err.status === 404,
+      () => Effect.fail(inputError(`Debat Direct has no debate ${id}`, 'List a day\'s debates with tk_video date "YYYY-MM-DD".')),
+    ),
+  );
 }
 
 /** Politicians of a day by Debat Direct id, with their fractie (shorthand) or, for bewindspersonen, their title. */
-export async function ddPeople(date: string): Promise<Map<string, DdPerson>> {
-  const a = await get<DdActors>(`/actors/${date}`, ddTtl(date));
+export function ddPeople(date: string): Tk<Map<string, DdPerson>> {
+  return Effect.map(get<DdActors>(`/actors/${date}`, ddTtl(date)), people);
+}
+
+function people(a: DdActors): Map<string, DdPerson> {
   const party = new Map<string, string>();
   for (const p of a.parties ?? []) if (p.shorthand) party.set(p.id, p.shorthand);
   const out = new Map<string, DdPerson>();

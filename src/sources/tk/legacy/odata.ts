@@ -1,0 +1,339 @@
+// Promise copy for the tk tools still in the old registry (tools/documents.ts, tools/video.ts) until Task 23 ports them: delete then.
+/**
+ * Tiny OData v4 client for the Tweede Kamer gegevensmagazijn: odata.metadata=none, server-driven paging, parallel
+ * date-range chunking, bounded concurrency, $apply helpers, optional caching through src/cache.ts.
+ *
+ * Verified limits (2026-12-15): $top ≤ 250 (251 → HTTP 400, also with $apply); pages of 250, also inside $expand
+ * lists; $expand depth ≤ 5; $batch unsupported (405); no gzip; $search silently ignored.
+ * Root pages are followed through @odata.nextLink (list, applyPages). A nested $expand list longer than 250 carries
+ * its own `<Nav>@odata.nextLink`, which is NOT followed: tools whose nested lists can get that long report it with
+ * truncatedNavs().
+ */
+import { cached } from "../../../cache.ts";
+import { ToolInputError } from "../../../errors.ts";
+import { readText, request, Throttle } from "../../../http-client.ts";
+import { pool } from "../../../lib/concurrency.ts";
+import { addDays, nlDate, today } from "../../../lib/dates.ts";
+import { parseJson } from "../../../lib/json.ts";
+import { and, followNextLinks, lit, odataMessage, qs } from "../../../lib/odata.ts";
+
+export const SOURCE_ID = "tk";
+export const BASE = "https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0";
+/** Server max for $top and the page size (also nested $expand lists). */
+export const PAGE = 250;
+/** Soft-deleted rows stay in the feed: filter on the root and on every expanded collection. */
+export const ND = "Verwijderd eq false";
+
+/** Cache TTLs in seconds. Conservative: the Kamer changes daily, published texts hardly ever. */
+export const TTL = {
+  /** Current members / fracties / commissies: change a few times a year. */
+  composition: 6 * 3600,
+  /** Member → fractie map used to label commissie members. */
+  fractieMap: 12 * 3600,
+  /** Official-publication XML (kst-…): immutable once published. */
+  publication: 30 * 86_400,
+  /** Text extracted from a document's PDF/DOCX file. */
+  fileText: 7 * 86_400,
+  /** SRU full-text search result pages: new publications arrive daily. */
+  search: 3600,
+  /** SRU identifier → manifestation URL. */
+  publicationLookup: 7 * 86_400,
+  /** Activiteit lookup by number (date, subject). */
+  activiteit: 86_400,
+  /** Vergaderingen of a day with their verslagen: new Tussenpublicaties appear within hours. */
+  vergadering: 15 * 60,
+  /** Parsed stenogram, keyed by Verslag id + GewijzigdOp (a new version gets a new stamp). */
+  verslag: 7 * 86_400,
+  /** Date of the last executed vote session. */
+  lastVoteDay: 30 * 60,
+  /** Vote pages of a date range that ended more than two days ago / one that is still open. */
+  votesPast: 86_400,
+  votesRecent: 15 * 60,
+} as const;
+
+// 4–6 parallel GETs are fine for this server (no $batch); space the starts a little.
+const throttle = new Throttle(12);
+const ACCEPT_JSON = "application/json;odata.metadata=none";
+const HINT_400 =
+  "Check entity, property and navigation names (tweede-kamer skill, references/model.md) and the hard rules: " +
+  "$top ≤ 250, $expand depth ≤ 5, Verwijderd eq false on every expanded collection, string literals in single quotes, " +
+  "dates as 2026-12-01T00:00:00+01:00.";
+
+export type Params = Record<string, string | number | undefined>;
+
+export interface Page<T> {
+  value?: T[];
+  "@odata.count"?: number;
+  "@odata.nextLink"?: string;
+}
+
+export interface ListResult<T> {
+  rows: T[];
+  count?: number;
+  /** More rows exist upstream than `max` let through (cut, or a nextLink left unfollowed). */
+  more?: true;
+}
+
+// ---------- literals ----------
+
+const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Lower-cased string literal, for contains(tolower(X), …). */
+export function lower(s: string): string {
+  return lit(s.toLowerCase());
+}
+
+export function isGuid(s: string): boolean {
+  return GUID.test(s);
+}
+
+const WORDS = /\s+/;
+/**
+ * Each word costs ~17 nodes of the server's 100-node $filter limit: on Persoon itself 5 words pass, 6 are refused
+ * (live 2026-12-17). Under a navigation path or a lambda far fewer fit: filter on persons.ts' Persoon ids there.
+ */
+const MAX_NAME_WORDS = 5;
+
+/**
+ * Every word of `q` must occur in the person's roepnaam, tussenvoegsel or achternaam (case-insensitive), so
+ * "van der plas" finds Caroline van der Plas. `p` prefixes the properties ("Persoon/"). No words (blank input) is a
+ * ToolInputError: an empty clause would match everyone, or be an HTTP 400 in a lambda.
+ */
+export function nameFilter(q: string, p = ""): string {
+  const words: string[] = [];
+  for (const t of q.toLowerCase().split(WORDS)) {
+    if (!t) continue;
+    const w = lit(t);
+    words.push(`(contains(tolower(${p}Roepnaam),${w}) or contains(tolower(${p}Tussenvoegsel),${w}) or contains(tolower(${p}Achternaam),${w}))`);
+  }
+  if (!words.length) throw new ToolInputError("the name is empty", 'Give (part of) a name, e.g. "wilders" or "van der plas".');
+  if (words.length > MAX_NAME_WORDS)
+    throw new ToolInputError(`"${q}" has more than ${MAX_NAME_WORDS} words`, 'Leave out initials and middle names, e.g. "caroline van der plas".');
+  return and(...words);
+}
+
+// ---------- dates (day arithmetic and Amsterdam offsets: src/lib/dates.ts) ----------
+
+/** Filter clauses for an inclusive [since, until] day range on `field`. */
+export function dateRange(field: string, since?: string, until?: string): (string | undefined)[] {
+  return [since ? `${field} ge ${nlDate(since)}` : undefined, until ? `${field} lt ${nlDate(addDays(until, 1))}` : undefined];
+}
+
+/**
+ * Rows with a Van/TotEnMet period that cover day `d` (seats, commissie memberships). TotEnMet is the last day,
+ * inclusive, stored as that day's midnight: the 2021 Kamer has TotEnMet 2023-12-05T00:00, the next one Van
+ * 2023-12-06T00:00 (live 2026-12-17). `p` prefixes the properties inside a lambda.
+ */
+export function activeOn(d: string, p = ""): string {
+  return `${p}Van lt ${nlDate(addDays(d, 1))} and (${p}TotEnMet eq null or ${p}TotEnMet ge ${nlDate(d)})`;
+}
+
+/** Split [since, until] into ≤ n contiguous day ranges (for parallel paging). */
+export function splitRange(since: string, until: string, n: number): [string, string][] {
+  const days = Math.max(1, Math.round((Date.parse(until) - Date.parse(since)) / 864e5) + 1);
+  const step = Math.ceil(days / Math.min(n, days));
+  const out: [string, string][] = [];
+  for (let s = since; s <= until; s = addDays(s, step)) {
+    const e = addDays(s, step - 1);
+    out.push([s, e < until ? e : until]);
+  }
+  return out;
+}
+
+/** Cache TTL for vote data of a range ending on `until`: settled ranges keep longer. */
+export function votesTtl(until: string | undefined): number {
+  return until && until < addDays(today(), -2) ? TTL.votesPast : TTL.votesRecent;
+}
+
+// ---------- HTTP ----------
+
+export function buildUrl(path: string, p: Params = {}): string {
+  return `${BASE}/${path}${qs(p)}`;
+}
+
+/** GET one OData URL. HTTP 400 (bad query) becomes a ToolInputError with the server's message. */
+export async function getJson<T>(url: string): Promise<T> {
+  const opts = { source: SOURCE_ID, headers: { accept: ACCEPT_JSON }, throttle, timeoutMs: 30_000, allowStatus: [400] };
+  const res = await request(url, opts);
+  // readText: size cap + byte stats like fetchJson (which can't be used: it would throw on the 400 we want to read)
+  const body = await readText(res, opts);
+  if (res.status === 400) throw new ToolInputError(`Tweede Kamer OData rejected the query: ${odataMessage(body)}`, HINT_400);
+  return parseJson<T>(body, url, SOURCE_ID, res.status);
+}
+
+/** One request (entity by key, $count, $apply). With ttl > 0 served from / stored in the tk cache. */
+export function one<T>(path: string, p: Params = {}, ttl = 0): Promise<T> {
+  const url = buildUrl(path, p);
+  if (ttl <= 0) return getJson<T>(url);
+  return cached(SOURCE_ID, url, ttl, () => getJson<T>(url));
+}
+
+/**
+ * $top for a list capped at `max`: one row more than `max`, so a cut shows as an extra row (with $top the server sends
+ * no nextLink). At max = 250 that would be an HTTP 400, so $top is left out: the server's own page of 250 then carries
+ * a nextLink when there is more. Above 250, server paging too.
+ */
+function listTop(max: number): number | undefined {
+  return max < PAGE ? max + 1 : undefined;
+}
+
+async function fetchList<T>(path: string, p: Params, max: number): Promise<ListResult<T>> {
+  const params: Params = { ...p };
+  if (params.$top === undefined) params.$top = listTop(max);
+  const rows: T[] = [];
+  // skiptoken paging is inherently sequential; callers parallelise by splitting the filter instead
+  const { next, count } = await followNextLinks(buildUrl(path, params), (u) => getJson<Page<T>>(u), rows, max);
+  const more = rows.length > max || next !== undefined;
+  if (rows.length > max) rows.length = max;
+  const out: ListResult<T> = count === undefined ? { rows } : { rows, count };
+  if (more) out.more = true;
+  return out;
+}
+
+/** Collection query with server-driven paging; `max` caps the rows fetched. ttl > 0 caches the whole result. */
+export function list<T>(path: string, p: Params = {}, max = 25, ttl = 0): Promise<ListResult<T>> {
+  if (ttl <= 0) return fetchList<T>(path, p, max);
+  return cached(SOURCE_ID, `list:${max}:${buildUrl(path, p)}`, ttl, () => fetchList<T>(path, p, max));
+}
+
+/**
+ * All rows of a large date-bounded collection: split the range into chunks and page each chunk in parallel.
+ * `filterFor(since, until)` returns the $filter per chunk. Each chunk is cached with votesTtl(chunk end) when
+ * `cache` is set.
+ */
+export async function listChunked<T>(
+  path: string,
+  p: Params,
+  filterFor: (since: string, until: string) => string,
+  since: string,
+  until: string,
+  chunks = 6,
+  cache = false,
+): Promise<T[]> {
+  const parts = await pool(
+    splitRange(since, until, chunks),
+    ([s, e]) => list<T>(path, { ...p, $filter: filterFor(s, e) }, Number.POSITIVE_INFINITY, cache ? votesTtl(e) : 0),
+    chunks,
+  );
+  const rows: T[] = [];
+  for (const part of parts) for (const r of part.rows) rows.push(r);
+  return rows;
+}
+
+/** Server-side count ($count=true&$top=0). ttl > 0 caches it. */
+export async function count(set: string, filter?: string, ttl = 0): Promise<number> {
+  const page = await one<Page<unknown>>(set, { $filter: filter, $count: "true", $top: 0 }, ttl);
+  return page["@odata.count"] ?? 0;
+}
+
+/** $apply results are paged at 250 rows like collections; more than this many pages is not a tool's job. */
+export const MAX_APPLY_PAGES = 10;
+
+export interface ApplyResult<T> {
+  rows: T[];
+  /** More groups exist upstream than were read (row or page cap hit). */
+  afgekapt: boolean;
+}
+
+/**
+ * An $apply query, following @odata.nextLink ($skip) up to `max` rows and MAX_APPLY_PAGES pages. `$top` inside
+ * the params must be ≤ 250 (the server rejects more, also with $apply).
+ */
+export async function applyPages<T>(path: string, p: Params, max = Number.POSITIVE_INFINITY): Promise<ApplyResult<T>> {
+  const rows: T[] = [];
+  const { next } = await followNextLinks(buildUrl(path, p), (u) => getJson<Page<T>>(u), rows, max, MAX_APPLY_PAGES);
+  const afgekapt = rows.length > max || next !== undefined;
+  if (rows.length > max) rows.length = max;
+  return { rows, afgekapt };
+}
+
+export interface GroupByOptions {
+  filter?: string;
+  aggregate?: string;
+  orderby?: string;
+  top?: number;
+}
+
+/**
+ * $apply groupby with $count (or a custom aggregate); optional plain $orderby/$top (not inside $apply: HTTP 400).
+ * Follows the pages of a large grouping (e.g. moties per lid since 2018: > 250 groups) up to MAX_APPLY_PAGES.
+ */
+export function groupBy<T = Record<string, unknown>>(set: string, props: string, opts: GroupByOptions = {}): Promise<ApplyResult<T>> {
+  const agg = opts.aggregate ?? "$count as n";
+  return applyPages<T>(
+    set,
+    {
+      $apply: `${opts.filter ? `filter(${opts.filter})/` : ""}groupby((${props}),aggregate(${agg}))`,
+      $orderby: opts.orderby,
+      $top: opts.top,
+    },
+    opts.top ?? Number.POSITIVE_INFINITY,
+  );
+}
+
+// ---------- shaping ----------
+
+const NESTED_NEXT = "@odata.nextLink";
+
+/**
+ * Navigation paths whose nested $expand list was cut at 250 rows (`<Nav>@odata.nextLink` present), e.g.
+ * ["Document", "Besluit/Stemming"]. One pass over the rows; unique, in first-seen order.
+ */
+export function truncatedNavs(rows: readonly unknown[]): string[] {
+  const found = new Set<string>();
+  function walk(x: unknown, path: string): void {
+    if (Array.isArray(x)) {
+      for (const v of x) walk(v, path);
+      return;
+    }
+    if (!x || typeof x !== "object") return;
+    for (const k in x) {
+      if (!Object.hasOwn(x, k)) continue;
+      if (k.endsWith(NESTED_NEXT)) found.add(path + k.slice(0, -NESTED_NEXT.length));
+      else {
+        const v = (x as Record<string, unknown>)[k];
+        if (v && typeof v === "object") walk(v, `${path}${k}/`);
+      }
+    }
+  }
+  for (const r of rows) walk(r, "");
+  return [...found];
+}
+
+export interface NameParts {
+  Roepnaam?: string | null;
+  Tussenvoegsel?: string | null;
+  Achternaam?: string | null;
+}
+
+export function naam(p?: NameParts | null): string | null {
+  if (!p) return null;
+  const parts: string[] = [];
+  if (p.Roepnaam) parts.push(p.Roepnaam);
+  if (p.Tussenvoegsel) parts.push(p.Tussenvoegsel);
+  if (p.Achternaam) parts.push(p.Achternaam);
+  return parts.join(" ");
+}
+
+export function trim(s?: string | null): string | null {
+  return s ? s.trim() : null;
+}
+
+/** Drop OData annotations (`@odata.*`, `X@odata.nextLink`) and undefined values, recursively. O(n). */
+export function clean(x: unknown): unknown {
+  if (Array.isArray(x)) {
+    const out = new Array<unknown>(x.length);
+    for (let i = 0; i < x.length; i++) out[i] = clean(x[i]);
+    return out;
+  }
+  if (x && typeof x === "object") {
+    const out: Record<string, unknown> = {};
+    for (const k in x) {
+      if (!Object.hasOwn(x, k) || k.includes("@odata")) continue;
+      const v = (x as Record<string, unknown>)[k];
+      if (v !== undefined) out[k] = clean(v);
+    }
+    return out;
+  }
+  return x;
+}

@@ -11,8 +11,10 @@ import { loadConfig } from "../../src/config.ts";
 import { loggerLayer } from "../../src/core/log.ts";
 import type { ToolDef, ToolServices } from "../../src/core/tool.ts";
 import { sources as oldSources } from "../../src/sources/index.ts";
+import { effectTools as tkEffectTools } from "../../src/sources/tk/index.ts";
 
-const effectTools = new Map<string, ToolDef>(effectSources.flatMap((s) => s.tools.map((t) => [t.name, t] as const)));
+// the tk Effect tools are in neither registry until Task 23
+const effectTools = new Map<string, ToolDef>([...effectSources.flatMap((s) => s.tools), ...tkEffectTools].map((t) => [t.name, t] as const));
 
 let runtime: ManagedRuntime.ManagedRuntime<ToolServices, never> | undefined;
 

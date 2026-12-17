@@ -5,10 +5,10 @@ import { day, today } from "../../../lib/dates.ts";
 import { and, lit } from "../../../lib/odata.ts";
 import { norm } from "../../../lib/text.ts";
 import { defineTool, type ToolDef } from "../../types.ts";
-import { clipUrl, ddAgenda, ddDebate, ddMs, ddPeople, type DdDebate, type DdPerson, LICENTIE, pageUrl } from "../debatdirect.ts";
+import { clipUrl, ddAgenda, ddDebate, ddMs, ddPeople, type DdDebate, type DdPerson, LICENTIE, pageUrl } from "../legacy/debatdirect.ts";
 import type { Activiteit } from "../model.ts";
-import { isGuid, list, ND, trim, TTL } from "../odata.ts";
-import { dayField, top } from "../schemas.ts";
+import { isGuid, list, ND, trim, TTL } from "../legacy/odata.ts";
+import { dayField, top } from "../legacy/schemas.ts";
 import {
   ddKind,
   inRoom,

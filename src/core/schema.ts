@@ -20,6 +20,16 @@ export interface StrOptions {
    * `min: 1`, with zod's message) and the handler gets it trimmed. The JSON Schema is the same as without `trim`.
    */
   trim?: boolean;
+  /**
+   * A further check with its own message, like zod's `.refine()` (a real calendar date). It runs even when `pattern`
+   * fails, so both messages show, as zod's did. Adds nothing to the JSON Schema.
+   */
+  refine?: Refinement;
+}
+
+export interface Refinement {
+  test(s: string): boolean;
+  message: string;
 }
 
 export interface IntOptions {
@@ -69,11 +79,16 @@ function trimmedPattern(p: RegExp, message: string | undefined): SchemaAST.Check
   });
 }
 
+function refinement(r: Refinement, trim: boolean | undefined): SchemaAST.Check<string> {
+  return Schema.makeFilter((s: string) => r.test(trim ? s.trim() : s) || r.message, { toJsonSchema: () => ({}) });
+}
+
 function stringChecks(o: StrOptions): SchemaAST.Check<string>[] {
   const checks: SchemaAST.Check<string>[] = [];
   if (o.min !== undefined) checks.push(o.trim ? trimmedMinLength(o.min) : minLength(o.min));
   if (o.pattern !== undefined)
     checks.push(o.trim ? trimmedPattern(o.pattern, o.message) : Schema.isPattern(unicode(o.pattern), o.message ? { message: o.message } : undefined));
+  if (o.refine !== undefined) checks.push(refinement(o.refine, o.trim));
   return checks;
 }
 

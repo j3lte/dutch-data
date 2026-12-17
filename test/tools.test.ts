@@ -51,7 +51,9 @@ describe("per-tool output format", () => {
   });
 });
 
-describe("raw tools", () => {
+// tk_raw, the last raw tool of the old registry, is an Effect tool since Task 22 (its RAW_TOOLS handling:
+// test/app/registry.test.ts); Task 23 moves tk out and Task 24 removes this file's registry
+describe.skip("raw tools", () => {
   test("every source has at least one raw passthrough, hidden with RAW_TOOLS=false", () => {
     const withRaw = new Set(sources.filter((s) => s.tools.some((t) => t.raw)).map((s) => s.id));
     for (const s of sources) if (s.id !== "dutch-data" && s.tools.length) expect(withRaw.has(s.id)).toBe(true);
