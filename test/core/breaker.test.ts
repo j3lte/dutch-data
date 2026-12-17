@@ -1,0 +1,167 @@
+import { describe, expect, test } from "bun:test";
+import { Clock, Deferred, Effect, Fiber, Ref } from "effect";
+import { TestClock } from "effect/testing";
+import { BREAKER, Breaker } from "../../src/core/breaker.ts";
+import { SourceUnavailable, UpstreamError } from "../../src/core/errors.ts";
+import { loggerLayer } from "../../src/core/log.ts";
+import { runTest } from "../support/effect.ts";
+
+const SEC = 1000;
+
+function up(reason: UpstreamError["reason"], status: number): UpstreamError {
+  return new UpstreamError({ source: "tk", status, message: `${status}`, reason });
+}
+
+const fail503 = Effect.fail(up("status", 503));
+
+/** Guards a failing effect `n` times through key "tk", counting how often it ran. */
+function failTimes(n: number, runs: Ref.Ref<number>, gapMs = 0, err: UpstreamError = up("status", 503)) {
+  return Effect.gen(function* () {
+    const breaker = yield* Breaker;
+    for (let i = 0; i < n; i++) {
+      const eff = Ref.update(runs, (r) => r + 1).pipe(Effect.andThen(Effect.fail(err)));
+      yield* Effect.flip(breaker.guard("tk", "tk", eff));
+      if (gapMs > 0) yield* TestClock.adjust(gapMs);
+    }
+  });
+}
+
+function guardTk<A, E, R>(e: Effect.Effect<A, E, R>) {
+  return Breaker.use((b) => b.guard("tk", "tk", e));
+}
+
+function openIt() {
+  return Effect.gen(function* () {
+    yield* failTimes(BREAKER.failures, yield* Ref.make(0));
+  });
+}
+
+describe("Breaker", () => {
+  test("4 counted failures stay closed, 5th opens; open rejects without running", () =>
+    runTest(
+      Effect.gen(function* () {
+        const breaker = yield* Breaker;
+        const runs = yield* Ref.make(0);
+        yield* failTimes(4, runs);
+        expect((yield* breaker.state("tk"))._tag).toBe("closed");
+        yield* failTimes(1, runs);
+        const st = yield* breaker.state("tk");
+        expect(st).toEqual({ _tag: "open", until: (yield* Clock.currentTimeMillis) + BREAKER.openMs });
+        const err = yield* Effect.flip(guardTk(Ref.update(runs, (r) => r + 1)));
+        expect(err).toBeInstanceOf(SourceUnavailable);
+        expect((err as SourceUnavailable).source).toBe("tk");
+        expect(yield* Ref.get(runs)).toBe(5);
+      }),
+      { clock: "test" },
+    ));
+
+  test("5 failures spread over more than 60 s stay closed", () =>
+    runTest(
+      Effect.gen(function* () {
+        const breaker = yield* Breaker;
+        yield* failTimes(6, yield* Ref.make(0), 20 * SEC);
+        expect((yield* breaker.state("tk"))._tag).toBe("closed");
+      }),
+      { clock: "test" },
+    ));
+
+  test("404 and refused do not count; success resets the count", () =>
+    runTest(
+      Effect.gen(function* () {
+        const breaker = yield* Breaker;
+        const runs = yield* Ref.make(0);
+        yield* failTimes(10, runs, 0, up("status", 404));
+        yield* failTimes(10, runs, 0, up("refused", 0));
+        expect((yield* breaker.state("tk"))._tag).toBe("closed");
+        yield* failTimes(4, runs);
+        yield* guardTk(Effect.void);
+        yield* failTimes(4, runs);
+        expect((yield* breaker.state("tk"))._tag).toBe("closed");
+      }),
+      { clock: "test" },
+    ));
+
+  test("half-open: one probe runs, concurrent call rejected; probe success closes", () =>
+    runTest(
+      Effect.gen(function* () {
+        const breaker = yield* Breaker;
+        yield* openIt();
+        yield* TestClock.adjust(BREAKER.openMs);
+        const gate = yield* Deferred.make<void>();
+        const runs = yield* Ref.make(0);
+        const probe = yield* Effect.forkChild(guardTk(Ref.update(runs, (r) => r + 1).pipe(Effect.andThen(Deferred.await(gate)))));
+        yield* Effect.yieldNow;
+        expect((yield* breaker.state("tk"))._tag).toBe("half-open");
+        const second = yield* Effect.flip(guardTk(Ref.update(runs, (r) => r + 1)));
+        expect(second).toBeInstanceOf(SourceUnavailable);
+        yield* Deferred.succeed(gate, undefined);
+        yield* Fiber.join(probe);
+        expect(yield* Ref.get(runs)).toBe(1);
+        expect(yield* breaker.state("tk")).toEqual({ _tag: "closed", failures: [] });
+      }),
+      { clock: "test" },
+    ));
+
+  test("probe failure reopens for another 30 s", () =>
+    runTest(
+      Effect.gen(function* () {
+        const breaker = yield* Breaker;
+        yield* openIt();
+        yield* TestClock.adjust(BREAKER.openMs);
+        yield* Effect.flip(guardTk(fail503));
+        const now = yield* Clock.currentTimeMillis;
+        expect(yield* breaker.state("tk")).toEqual({ _tag: "open", until: now + BREAKER.openMs });
+        yield* TestClock.adjust(BREAKER.openMs - 1);
+        expect(yield* Effect.flip(guardTk(Effect.void))).toBeInstanceOf(SourceUnavailable);
+      }),
+      { clock: "test" },
+    ));
+
+  test("interrupted probe returns to open with the old deadline; next call probes", () =>
+    runTest(
+      Effect.gen(function* () {
+        const breaker = yield* Breaker;
+        yield* openIt();
+        yield* TestClock.adjust(BREAKER.openMs);
+        const probe = yield* Effect.forkChild(guardTk(Effect.never));
+        yield* Effect.yieldNow;
+        expect((yield* breaker.state("tk"))._tag).toBe("half-open");
+        yield* Fiber.interrupt(probe);
+        const st = yield* breaker.state("tk");
+        expect(st._tag).toBe("open");
+        expect(yield* guardTk(Effect.succeed(7))).toBe(7);
+        expect(yield* breaker.state("tk")).toEqual({ _tag: "closed", failures: [] });
+      }),
+      { clock: "test" },
+    ));
+
+  test("keys are independent", () =>
+    runTest(
+      Effect.gen(function* () {
+        const breaker = yield* Breaker;
+        yield* openIt();
+        expect(yield* breaker.guard("cbs", "cbs", Effect.succeed(1))).toBe(1);
+        expect((yield* breaker.state("cbs"))._tag).toBe("closed");
+        expect((yield* breaker.state("tk"))._tag).toBe("open");
+      }),
+      { clock: "test" },
+    ));
+
+  test("logs warn on open and info on close", () => {
+    const lines: string[] = [];
+    return runTest(
+      Effect.gen(function* () {
+        yield* openIt();
+        yield* TestClock.adjust(BREAKER.openMs);
+        yield* guardTk(Effect.void);
+        const warn = lines.filter((l) => l.includes(" WARN breaker open"));
+        expect(warn).toHaveLength(1);
+        expect(warn[0]).toContain("key=tk");
+        expect(warn[0]).toContain(`until=${BREAKER.openMs}`);
+        expect(lines.filter((l) => l.includes(" INFO breaker closed"))).toHaveLength(1);
+      }).pipe(Effect.provide(loggerLayer("debug", (l) => lines.push(l)))),
+      { clock: "test" },
+    );
+  });
+});
+
