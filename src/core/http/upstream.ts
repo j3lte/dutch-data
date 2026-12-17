@@ -10,21 +10,31 @@
  *   (seconds or HTTP date) up to `maxRetryAfterMs`; a longer one fails at once. A wait that would end past the
  *   deadline's margin is not started (`reason: "deadline"`).
  * - The whole exchange, retries included, runs inside the source's `Breaker`.
+ * - Redirects are followed by hand (`redirect: "manual"`), at most `maxRedirects`: caller headers (API keys) never
+ *   reach another origin, 303 (and 301/302 after POST) continue as GET without body, an invalid `Location` or a
+ *   non-http(s) target is refused. With `publicOnly` every hop passes `checkPublicUrl` first.
+ * - `json`, `text` and `bytes` stream the body within what is left of the attempt's budget, refusing more than
+ *   `maxBytes` (a declared `content-length` over it before reading). A failing read (reset, timeout) retries the whole
+ *   exchange like a network error; a read the deadline cuts short fails `reason: "deadline"`.
+ * - With `cache`, `json` and `text` go through `Cache.cached`, the whole exchange being the fetch.
  *
- * Interruption reaches the fetch (its abort signal), backoff sleeps and throttle waits. `request` hands back the
- * response with its body unread: it stays open until the caller's `Scope` closes.
+ * Refusals (invalid URL, SSRF, bad or too many redirects, oversized body, invalid JSON, full throttle queue) fail
+ * `reason: "refused"` at once: never retried, never counted, no stale fallback.
  *
- * Task 11 adds redirects by hand, the SSRF guard, body caps and body-read retries to `json`, `text` and `bytes`.
+ * Interruption reaches the fetch (its abort signal), the body read (the stream is cancelled), DNS lookups, backoff
+ * sleeps and throttle waits. `request` hands back the response with its body unread: it stays open until the
+ * caller's `Scope` closes.
  */
-import { Clock, Context, Effect, Layer, Option, Random } from "effect";
+import { Clock, Context, Effect, Layer, Option, Random, Stream } from "effect";
 import type { Scope } from "effect";
-import { HttpBody, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
+import { FetchHttpClient, HttpBody, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import type { HttpClientError } from "effect/http";
 import { USER_AGENT } from "../../version.ts";
 import { Breaker } from "../breaker.ts";
 import { Cache, type CacheRoute } from "../cache/cache.ts";
 import { attemptBudget, fitsBudget } from "../deadline.ts";
 import { SourceUnavailable, UpstreamError, type UpstreamReason } from "../errors.ts";
+import { checkPublicUrl } from "./public-url.ts";
 import { UpstreamSettings } from "./settings.ts";
 import { throttleWait, type Slots, type ThrottleSpec } from "./throttle.ts";
 
@@ -40,11 +50,11 @@ export interface RequestSpec {
   /** Retries after the first attempt. Default `UpstreamSettings.retries`. */
   retries?: number;
   throttle?: ThrottleSpec;
-  /** Refuse non-public targets (caller-supplied URLs). Task 11. */
+  /** Refuse non-public targets (caller-supplied URLs), checked on every redirect hop. */
   publicOnly?: boolean;
   /** Status codes returned instead of failed (e.g. a 404 the caller handles). */
   allowStatus?: readonly number[];
-  /** Refuse bodies larger than this. Default `UpstreamSettings.maxBytes`. Task 11. */
+  /** `json`/`text`/`bytes` refuse bodies larger than this. Default `UpstreamSettings.maxBytes`. */
   maxBytes?: number;
   /** Breaker key; default `source`. */
   breakerKey?: string;
@@ -83,19 +93,42 @@ interface Ctx {
   stats: Map<string, HttpStats>;
 }
 
+/** One request of a redirect chain. */
+interface Hop {
+  url: string;
+  method: Method;
+  body: string | undefined;
+  headers: Record<string, string>;
+}
+
+type Method = NonNullable<RequestSpec["method"]>;
+
 /** What one exchange carries across its tries. */
 interface Exchange {
   spec: RequestSpec;
-  request: HttpClientRequest.HttpClientRequest;
+  first: Hop;
   routeMs: number;
   retries: number;
   stats: HttpStats;
+  /** Clock time the current try's budget started: the body read gets what is left of it. */
+  started: number;
+}
+
+/** Why a try produced no usable response; retried. */
+interface Failed {
+  _tag: "failed";
+  reason: "network" | "timeout";
+  message: string;
 }
 
 /** One try's outcome: a response (any status), or why there is none. Refusals and deadline cut-offs fail instead. */
-type Outcome =
-  | { _tag: "response"; res: HttpClientResponse.HttpClientResponse }
-  | { _tag: "failed"; reason: "network" | "timeout"; message: string };
+type Outcome = { _tag: "response"; res: HttpClientResponse.HttpClientResponse } | Failed;
+
+/** What reading an accepted response gave: the value, or a failure that retries the exchange. */
+type Read<A> = { _tag: "value"; value: A } | Failed;
+
+/** Reads an accepted response. Its errors (refusals, deadline cut-offs) end the exchange. */
+type Consume<A> = (x: Exchange, res: HttpClientResponse.HttpClientResponse) => Effect.Effect<Read<A>, UpstreamError>;
 
 function fail(spec: RequestSpec, reason: UpstreamReason, message: string, status = 0): Effect.Effect<never, UpstreamError> {
   return Effect.fail(new UpstreamError({ source: spec.source, status, message, url: spec.url, reason }));
@@ -121,11 +154,48 @@ function targetProblem(url: string): string | undefined {
   return u.protocol === "https:" || u.protocol === "http:" ? undefined : `only http(s) URLs are supported, got ${u.protocol}`;
 }
 
-function buildRequest(spec: RequestSpec): HttpClientRequest.HttpClientRequest {
-  let req = HttpClientRequest.make(spec.method ?? "GET")(spec.url);
+function firstHop(spec: RequestSpec): Hop {
+  return { url: spec.url, method: spec.method ?? "GET", body: spec.body, headers: { "user-agent": USER_AGENT, ...spec.headers } };
+}
+
+function buildRequest(hop: Hop): HttpClientRequest.HttpClientRequest {
+  let req = HttpClientRequest.make(hop.method)(hop.url);
   // the caller's headers (set after the body) decide the content type, as with plain fetch
-  if (spec.body !== undefined) req = HttpClientRequest.setBody(req, HttpBody.text(spec.body, "text/plain;charset=UTF-8"));
-  return HttpClientRequest.setHeaders(req, { "user-agent": USER_AGENT, ...spec.headers });
+  if (hop.body !== undefined) req = HttpClientRequest.setBody(req, HttpBody.text(hop.body, "text/plain;charset=UTF-8"));
+  return HttpClientRequest.setHeaders(req, hop.headers);
+}
+
+/** Headers that may follow a redirect to another origin; everything else (API keys, auth) is dropped. */
+const CROSS_ORIGIN_SAFE = new Set(["user-agent", "accept", "accept-language"]);
+
+function crossOriginHeaders(headers: Record<string, string>): Record<string, string> {
+  const kept: Record<string, string> = {};
+  for (const k in headers) if (CROSS_ORIGIN_SAFE.has(k.toLowerCase())) kept[k] = headers[k] as string;
+  return kept;
+}
+
+/** The Location of a 3xx response; undefined when `res` is the final response. */
+function redirectLocation(res: HttpClientResponse.HttpClientResponse): string | undefined {
+  return res.status >= 300 && res.status < 400 ? res.headers.location : undefined;
+}
+
+/**
+ * The hop a redirect leads to: caller headers never reach another origin, 303 (and 301/302 after POST) continue as
+ * GET without body. An invalid Location or a non-http(s) target is a refusal, never retried.
+ */
+function redirectHop(spec: RequestSpec, hop: Hop, status: number, location: string): Effect.Effect<Hop, UpstreamError> {
+  let next: URL;
+  try {
+    next = new URL(location, hop.url);
+  } catch {
+    return fail(spec, "refused", "redirect with an invalid Location header", status);
+  }
+  if (next.protocol !== "https:" && next.protocol !== "http:")
+    return fail(spec, "refused", `redirect to an unsupported scheme (${next.protocol})`, status);
+  const headers = next.origin === new URL(hop.url).origin ? hop.headers : crossOriginHeaders(hop.headers);
+  const asGet = status === 303 || ((status === 301 || status === 302) && hop.method === "POST");
+  const url = next.toString();
+  return Effect.succeed(asGet ? { url, method: "GET", body: undefined, headers } : { ...hop, url, headers });
 }
 
 /** The fetch error's own message, as the old client reported it. */
@@ -136,7 +206,35 @@ function transportMessage(e: HttpClientError.HttpClientError): Outcome {
   return { _tag: "failed", reason: "network", message: err?.message || String(cause ?? e.message) };
 }
 
-/** One try: throttle slot, deadline-capped budget, send. */
+/** One request of the chain, no redirect handling. */
+function sendHop(ctx: Ctx, hop: Hop): Effect.Effect<Outcome, never, Scope.Scope> {
+  return ctx.client.execute(buildRequest(hop)).pipe(
+    Effect.map((res): Outcome => ({ _tag: "response", res })),
+    Effect.catchTag("HttpClientError", (e) => Effect.succeed(transportMessage(e))),
+    Effect.provideService(HttpClient.TracerPropagationEnabled, false),
+    Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
+  );
+}
+
+/** One fetch, following redirects by hand (see `redirectHop`); with `publicOnly` every hop is checked first. */
+function follow(ctx: Ctx, x: Exchange): Effect.Effect<Outcome, UpstreamError, Scope.Scope> {
+  return Effect.gen(function* () {
+    const { maxRedirects } = yield* UpstreamSettings;
+    let hop = x.first;
+    for (let n = 0; n <= maxRedirects; n++) {
+      if (x.spec.publicOnly) yield* checkPublicUrl(hop.url, x.spec.source);
+      const out = yield* sendHop(ctx, hop);
+      if (out._tag === "failed") return out;
+      const location = redirectLocation(out.res);
+      if (location === undefined) return out;
+      yield* discard(out.res);
+      hop = yield* redirectHop(x.spec, hop, out.res.status, location);
+    }
+    return yield* fail(x.spec, "refused", "too many redirects");
+  });
+}
+
+/** One try: throttle slot, deadline-capped budget, send (all hops and SSRF checks within the budget). */
 function attempt(ctx: Ctx, x: Exchange): Effect.Effect<Outcome, UpstreamError, Scope.Scope> {
   return Effect.gen(function* () {
     const { spec } = x;
@@ -144,12 +242,9 @@ function attempt(ctx: Ctx, x: Exchange): Effect.Effect<Outcome, UpstreamError, S
     const budget = yield* attemptBudget(x.routeMs);
     if (budget === undefined) return yield* fail(spec, "deadline", NO_TIME);
     x.stats.calls++;
-    yield* Effect.logDebug("http").pipe(Effect.annotateLogs({ source: spec.source, method: x.request.method, url: spec.url }));
-    const send = ctx.client.execute(x.request).pipe(
-      Effect.map((res): Outcome => ({ _tag: "response", res })),
-      Effect.catchTag("HttpClientError", (e) => Effect.succeed(transportMessage(e))),
-      Effect.provideService(HttpClient.TracerPropagationEnabled, false),
-    );
+    x.started = yield* Clock.currentTimeMillis;
+    yield* Effect.logDebug("http").pipe(Effect.annotateLogs({ source: spec.source, method: x.first.method, url: spec.url }));
+    const send = follow(ctx, x);
     const cut = budget < x.routeMs;
     const out = yield* send.pipe(
       Effect.timeoutOrElse({
@@ -177,28 +272,52 @@ function discard(res: HttpClientResponse.HttpClientResponse | undefined): Effect
   });
 }
 
-/** The first ERROR_BODY_BYTES of an error body, for the message; never the whole (maybe endless) body. */
-async function readErrorText(web: Response, signal: AbortSignal): Promise<string> {
-  if (!web.body) return "";
-  const reader = web.body.getReader();
+/** A bounded read: what arrived, whether it went past the limit, and the stream's error if it failed. */
+interface Drained {
+  chunks: Uint8Array[];
+  size: number;
+  over: boolean;
+  error?: unknown;
+}
+
+/**
+ * Read `body` to its end, or until more than `limit` bytes arrived, it fails, or `signal` aborts (interruption, a
+ * timeout). The stream is cancelled whenever the read stops early, so an oversized or abandoned body is never
+ * buffered and its source learns it is no longer wanted. Never rejects.
+ */
+async function readUpTo(body: ReadableStream<Uint8Array>, limit: number, signal: AbortSignal): Promise<Drained> {
+  const reader = body.getReader();
   const stop = () => void reader.cancel().catch(() => undefined);
   signal.addEventListener("abort", stop, { once: true });
-  const chunks: Uint8Array[] = [];
-  let size = 0;
+  const d: Drained = { chunks: [], size: 0, over: false };
   try {
-    while (size < ERROR_BODY_BYTES) {
+    for (;;) {
       const { done, value } = await reader.read();
-      if (done) break;
-      chunks.push(value);
-      size += value.byteLength;
+      if (done) return d;
+      d.chunks.push(value);
+      d.size += value.byteLength;
+      if (d.size > limit) return { ...d, over: true };
     }
-  } catch {
-    // what arrived is enough for a message
+  } catch (error) {
+    return { ...d, error };
   } finally {
     signal.removeEventListener("abort", stop);
     stop();
   }
-  return Buffer.concat(chunks, size).subarray(0, ERROR_BODY_BYTES).toString("utf8");
+}
+
+/** The chunks as one buffer; a single chunk is wrapped, not copied. */
+function joined(d: Drained): Uint8Array {
+  const only = d.chunks.length === 1 ? d.chunks[0] : undefined;
+  return only ?? Buffer.concat(d.chunks, d.size);
+}
+
+/** The first ERROR_BODY_BYTES of an error body, for the message; never the whole (maybe endless) body. */
+async function readErrorText(web: Response, signal: AbortSignal): Promise<string> {
+  if (!web.body) return "";
+  // a failed read still leaves what arrived, enough for a message
+  const d = await readUpTo(web.body, ERROR_BODY_BYTES, signal);
+  return Buffer.from(joined(d)).subarray(0, ERROR_BODY_BYTES).toString("utf8");
 }
 
 /** `<status> <statusText>: <first 300 chars of the body>`; the body read is bounded by what the deadline leaves. */
@@ -262,56 +381,113 @@ function accepted(spec: RequestSpec, out: Outcome): HttpClientResponse.HttpClien
   return (status >= 200 && status < 300) || spec.allowStatus?.includes(status) ? out.res : undefined;
 }
 
-/** The retry loop. */
-function exchange(ctx: Ctx, x: Exchange): Effect.Effect<HttpClientResponse.HttpClientResponse, UpstreamError, Scope.Scope> {
+/** The retry loop: a failed try, or a failed read of an accepted response, retries the whole exchange. */
+function exchange<A>(ctx: Ctx, x: Exchange, consume: Consume<A>): Effect.Effect<A, UpstreamError, Scope.Scope> {
   return Effect.gen(function* () {
     for (let i = 0; ; i++) {
       const out = yield* attempt(ctx, x);
       const res = accepted(x.spec, out);
-      if (res) return res;
-      yield* backoffOrFail(x, out, i);
+      const read = res ? yield* consume(x, res) : out;
+      if (read._tag === "value") return read.value;
+      yield* backoffOrFail(x, read, i);
     }
   });
 }
 
-function request(ctx: Ctx, breaker: Context.Service.Shape<typeof Breaker>, spec: RequestSpec) {
+function run<A>(ctx: Ctx, breaker: Context.Service.Shape<typeof Breaker>, spec: RequestSpec, consume: Consume<A>) {
   return Effect.gen(function* () {
     const problem = targetProblem(spec.url);
     if (problem) return yield* fail(spec, "refused", problem);
     const settings = yield* UpstreamSettings;
     const x: Exchange = {
       spec,
-      request: buildRequest(spec),
+      first: firstHop(spec),
       routeMs: spec.timeoutMs ?? settings.timeoutMs,
       retries: spec.retries ?? settings.retries,
       stats: statFor(ctx.stats, spec.source),
+      started: 0,
     };
-    return yield* breaker.guard(spec.breakerKey ?? spec.source, spec.source, exchange(ctx, x));
+    return yield* breaker.guard(spec.breakerKey ?? spec.source, spec.source, exchange(ctx, x, consume));
   });
 }
 
-/** The body as bytes. Task 11 replaces this with the streamed, capped read. */
-function readAll(ctx: Ctx, spec: RequestSpec, res: HttpClientResponse.HttpClientResponse): Effect.Effect<Uint8Array, UpstreamError> {
-  return res.arrayBuffer.pipe(
-    Effect.map((buf) => {
-      statFor(ctx.stats, spec.source).bytes += buf.byteLength;
-      return new Uint8Array(buf);
-    }),
-    Effect.catchTag("HttpClientError", () => fail(spec, "network", "connection failed while reading the response body", res.status)),
-  );
+function keep(_x: Exchange, res: HttpClientResponse.HttpClientResponse): Effect.Effect<Read<HttpClientResponse.HttpClientResponse>> {
+  return Effect.succeed({ _tag: "value", value: res });
 }
 
-function fetchBytes(ctx: Ctx, breaker: Context.Service.Shape<typeof Breaker>, spec: RequestSpec): Effect.Effect<Uint8Array, Errors> {
-  return Effect.scoped(request(ctx, breaker, spec).pipe(Effect.flatMap((res) => readAll(ctx, spec, res))));
+const READ = "while reading the response body";
+
+/** A failing body read, as a retryable failure (the old client's wording). */
+function readFailure(error: unknown): Failed {
+  const e = error instanceof Error ? error : undefined;
+  if (e?.name === "TimeoutError" || e?.name === "AbortError") return { _tag: "failed", reason: "timeout", message: `timeout ${READ}` };
+  const why = e?.message ? `: ${e.message.slice(0, 200)}` : "";
+  return { _tag: "failed", reason: "network", message: `connection failed ${READ}${why}` };
 }
 
-const decoder = new TextDecoder();
+/** What is left of the try's budget for reading the body, and whether the deadline (not the route) set it. */
+function readBudget(x: Exchange): Effect.Effect<{ ms: number; cut: boolean }, UpstreamError> {
+  return Effect.gen(function* () {
+    const routeLeft = Math.max(0, x.routeMs - ((yield* Clock.currentTimeMillis) - x.started));
+    const ms = yield* attemptBudget(routeLeft);
+    if (ms === undefined) return yield* fail(x.spec, "deadline", `timeout ${READ}; ${NO_TIME}`);
+    return { ms, cut: ms < routeLeft };
+  });
+}
 
-function parseJson<A>(spec: RequestSpec, text: string): Effect.Effect<A, UpstreamError> {
-  return Effect.try({
-    // a route's JSON is the caller's A; validation is the route's job (CacheRoute.valid, Schema in the tool)
-    try: () => JSON.parse(text) as A,
-    catch: () => new UpstreamError({ source: spec.source, status: 0, message: `invalid JSON from ${new URL(spec.url).host}`, url: spec.url, reason: "refused" }),
+/** The body stream: the fetch's own, or (another HttpClient) the response's Effect stream. */
+function bodyOf(res: HttpClientResponse.HttpClientResponse): ReadableStream<Uint8Array> | null {
+  const web = webOf(res);
+  return web ? web.body : Stream.toReadableStream(res.stream);
+}
+
+/**
+ * The body of an accepted response, capped at `maxBytes` (a declared length over it is refused unread) and bounded by
+ * what is left of the try's budget. A read the deadline cuts fails `deadline`; a reset or route timeout is a retryable
+ * failure; too many bytes is a refusal.
+ */
+function readBody(x: Exchange, res: HttpClientResponse.HttpClientResponse): Effect.Effect<Read<Uint8Array>, UpstreamError> {
+  return Effect.gen(function* () {
+    const max = x.spec.maxBytes ?? (yield* UpstreamSettings).maxBytes;
+    const declared = Number(res.headers["content-length"] ?? "0");
+    if (declared > max) {
+      yield* discard(res);
+      return yield* fail(x.spec, "refused", `response too large (${declared} bytes, limit ${max})`, res.status);
+    }
+    const body = bodyOf(res);
+    if (!body) return { _tag: "value", value: new Uint8Array(0) };
+    const { ms, cut } = yield* readBudget(x);
+    const d = yield* Effect.promise((signal) => readUpTo(body, max, signal)).pipe(
+      Effect.timeoutOrElse({
+        duration: ms,
+        orElse: () => (cut ? fail(x.spec, "deadline", `timeout ${READ}; ${NO_TIME}`) : Effect.succeed(undefined)),
+      }),
+    );
+    if (!d) return { _tag: "failed", reason: "timeout", message: `timeout ${READ}` };
+    if (d.error !== undefined) return readFailure(d.error);
+    if (d.over) return yield* fail(x.spec, "refused", `response too large (over ${max} bytes)`, res.status);
+    x.stats.bytes += d.size;
+    return { _tag: "value", value: joined(d) };
+  });
+}
+
+/** Keeps a BOM like the old client's `Buffer.toString`; callers that care strip it. */
+const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+
+function readText(x: Exchange, res: HttpClientResponse.HttpClientResponse): Effect.Effect<Read<string>, UpstreamError> {
+  return readBody(x, res).pipe(Effect.map((r) => (r._tag === "value" ? { _tag: "value", value: decoder.decode(r.value) } : r)));
+}
+
+/** Invalid JSON (an HTML error page) is a refusal naming the host, as `src/lib/json.ts` words it. */
+function readJson<A>(x: Exchange, res: HttpClientResponse.HttpClientResponse): Effect.Effect<Read<A>, UpstreamError> {
+  return Effect.flatMap(readText(x, res), (r) => {
+    if (r._tag !== "value") return Effect.succeed(r);
+    try {
+      // a route's JSON is the caller's A; validation is the route's job (CacheRoute.valid, Schema in the tool)
+      return Effect.succeed<Read<A>>({ _tag: "value", value: JSON.parse(r.value) as A });
+    } catch {
+      return fail(x.spec, "refused", `invalid JSON from ${new URL(x.spec.url).host}`, res.status);
+    }
   });
 }
 
@@ -324,15 +500,18 @@ const make = Effect.gen(function* () {
   const breaker = yield* Breaker;
   const cache = yield* Cache;
   const ctx: Ctx = { client, slots: new Map(), stats: new Map() };
-  const text = (spec: RequestSpec) => fetchBytes(ctx, breaker, spec).pipe(Effect.map((b) => decoder.decode(b)));
+  // the response lives until the read is done: then the scope closes and the fetch is released
+  function body<A>(spec: RequestSpec, consume: Consume<A>): Effect.Effect<A, Errors> {
+    return Effect.scoped(run(ctx, breaker, spec, consume));
+  }
   return Upstream.of({
-    request: (spec) => request(ctx, breaker, spec),
+    request: (spec) => run(ctx, breaker, spec, keep),
     json: <A>(spec: RequestSpec & { cache?: CacheOption<A> }) => {
       const s = { ...spec, headers: { accept: "application/json", ...spec.headers } };
-      return routed(cache, s, spec.cache, text(s).pipe(Effect.flatMap((t) => parseJson<A>(s, t))));
+      return routed(cache, s, spec.cache, body(s, readJson<A>));
     },
-    text: (spec) => routed(cache, spec, spec.cache, text(spec)),
-    bytes: (spec) => fetchBytes(ctx, breaker, spec),
+    text: (spec) => routed(cache, spec, spec.cache, body(spec, readText)),
+    bytes: (spec) => body(spec, readBody),
     stats: () => Effect.sync(() => Object.fromEntries([...ctx.stats].map(([k, v]) => [k, { ...v }]))),
   });
 });

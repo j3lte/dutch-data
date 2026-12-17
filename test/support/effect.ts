@@ -26,6 +26,8 @@ export interface FetchCall {
   body?: string;
   /** The fetch's abort signal, for cancellation tests. */
   signal?: AbortSignal;
+  /** The fetch's redirect mode. */
+  redirect?: RequestInit["redirect"];
 }
 
 export type Route = (url: URL, call: FetchCall) => Response | undefined | Promise<Response | undefined>;
@@ -70,8 +72,9 @@ function fakeFetch(w: TestWorld, route: Route): typeof globalThis.fetch {
     new Headers(init?.headers ?? req?.headers).forEach((v, k) => {
       headers[k] = v;
     });
-    const body = typeof init?.body === "string" ? init.body : undefined;
-    const call: FetchCall = { url, method: init?.method ?? req?.method ?? "GET", headers, ...(body === undefined ? {} : { body }), ...(init?.signal ? { signal: init.signal } : {}) };
+    const raw = init?.body;
+    const body = typeof raw === "string" ? raw : raw instanceof Uint8Array ? new TextDecoder().decode(raw) : undefined;
+    const call: FetchCall = { url, method: init?.method ?? req?.method ?? "GET", headers, ...(body === undefined ? {} : { body }), ...(init?.signal ? { signal: init.signal } : {}), ...(init?.redirect ? { redirect: init.redirect } : {}) };
     w.calls.push(call);
     return (await route(new URL(url), call)) ?? text(`no mock route for ${url}`, 404);
   };
