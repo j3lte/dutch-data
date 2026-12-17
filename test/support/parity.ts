@@ -1,8 +1,9 @@
 /**
  * Tool input parity with 0.2.0: a converted tool's JSON Schema (as the Toolkit emits it) must describe the same input
  * as the zod schema did (`test/fixtures/tools-list-v020.json`). Compared per property: type, enum, bounds, lengths,
- * pattern, default, description, items, anyOf; and the `required` list. `$schema` and `additionalProperties` differ
- * by construction and are ignored, as are the safe-integer bounds both libraries add to unbounded integers.
+ * pattern, default, description, items, anyOf, a record's value and key schemas; and the `required` list. The root's
+ * `$schema`, `additionalProperties` and `propertyNames` differ by construction and are ignored, as are the safe-integer
+ * bounds both libraries add to unbounded integers.
  */
 import { expect } from "bun:test";
 import snapshot from "../fixtures/tools-list-v020.json";
@@ -21,9 +22,25 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-/** The compared keywords of one property schema, recursively for `items` and `anyOf`. */
-export function normalizeProperty(schema: unknown): Record<string, unknown> {
-  if (!isRecord(schema)) return {};
+/** Object keys are strings in JSON anyway: zod states it, Effect leaves it out. */
+function isStringKeys(v: unknown): boolean {
+  return isRecord(v) && Object.keys(v).length === 1 && v.type === "string";
+}
+
+/** `type: ["string", "number"]` (zod) says the same as `anyOf: [{type: "string"}, {type: "number"}]` (Effect). */
+function typeListAsAnyOf(schema: Record<string, unknown>): Record<string, unknown> {
+  if (!Array.isArray(schema.type) || schema.anyOf !== undefined) return schema;
+  const { type, ...rest } = schema;
+  return { ...rest, anyOf: type.map((t: unknown) => ({ type: t })) };
+}
+
+/**
+ * The compared keywords of one property schema, recursively for `items`, `anyOf`, a record's value schema
+ * (`additionalProperties`, when an object: a boolean says nothing about values) and its key schema (`propertyNames`).
+ */
+export function normalizeProperty(input: unknown): Record<string, unknown> {
+  if (!isRecord(input)) return {};
+  const schema = typeListAsAnyOf(input);
   const out: Record<string, unknown> = {};
   for (const k of KEYS) {
     const v = schema[k];
@@ -32,6 +49,8 @@ export function normalizeProperty(schema: unknown): Record<string, unknown> {
   }
   if (schema.items !== undefined) out.items = normalizeProperty(schema.items);
   if (Array.isArray(schema.anyOf)) out.anyOf = schema.anyOf.map(normalizeProperty);
+  if (isRecord(schema.additionalProperties)) out.additionalProperties = normalizeProperty(schema.additionalProperties);
+  if (isRecord(schema.propertyNames) && !isStringKeys(schema.propertyNames)) out.propertyNames = normalizeProperty(schema.propertyNames);
   return out;
 }
 

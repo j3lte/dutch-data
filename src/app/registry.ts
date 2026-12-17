@@ -10,10 +10,11 @@ import { AppConfig, type Config } from "../core/config.ts";
 import { ConfigError } from "../core/errors.ts";
 import { defineTool, type Source, type ToolDef } from "../core/tool.ts";
 import { runtimeName, runtimeVersion } from "../runtime/index.ts";
+import { source as rechtspraak } from "../sources/rechtspraak/index.ts";
 import { VERSION } from "../version.ts";
 
 /** Data sources, in the order tools are listed. Ported sources are appended here (Tasks 18-23). */
-const DATA_SOURCES: readonly Source[] = [];
+const DATA_SOURCES: readonly Source[] = [rechtspraak];
 
 const META_ID = "dutch-data";
 

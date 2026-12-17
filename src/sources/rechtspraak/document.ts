@@ -9,9 +9,12 @@
  *   inhoudsindicatie?, (uitspraak | conclusie)?  DocBook subset; section/@role = procesverloop|overwegingen|beslissing
  * Unknown ECLI → 404. Judges are not in the metadata (only in the text: "gewezen door …").
  */
-import { cached, peek } from "../../cache.ts";
-import { ToolInputError, UpstreamError } from "../../errors.ts";
-import { BASE, DOC_TTL, getXml, isNotFound, SOURCE } from "./client.ts";
+import { Clock, Effect } from "effect";
+import type { Cache } from "../../core/cache/cache.ts";
+import { CacheStore } from "../../core/cache/store.ts";
+import { fromPure, inputError, type ToolInputError, UpstreamError } from "../../core/errors.ts";
+import type { Upstream } from "../../core/http/upstream.ts";
+import { BASE, cachedFor, DOC_TTL, getXml, isNotFound, SOURCE, type RechtspraakError } from "./client.ts";
 import { attr, elements, firstElement, firstText, plainText, rootElement, text, type XmlElement } from "./xml.ts";
 
 export interface Relatie {
@@ -210,7 +213,7 @@ export function parseDoc(xml: string): Doc {
   const { reg, txt } = descriptions(xml);
   const regXml = reg?.inner ?? txt?.inner ?? "";
   const ecli = firstText(regXml, "dcterms:identifier");
-  if (!ecli) throw new UpstreamError(SOURCE, 0, "not an open-rechtspraak document");
+  if (!ecli) throw new UpstreamError({ source: SOURCE, status: 0, message: "not an open-rechtspraak document", reason: "refused" });
   const creator = firstElement(regXml, "dcterms:creator");
   // key order = output order: identity first, then metadata, then text
   const d: Doc = {
@@ -289,33 +292,51 @@ export function normEcli(s: string): string {
   let e = s.trim();
   if (HTTP_URL.test(e)) e = ecliInUrl(e);
   e = e.trim().toUpperCase();
-  if (!ECLI_RE.test(e)) throw new ToolInputError(`not an ECLI: "${s}"`, "Format: ECLI:NL:<court code>:<year>:<number>, e.g. ECLI:NL:HR:2024:1000.");
+  if (!ECLI_RE.test(e)) throw inputError(`not an ECLI: "${s}"`, "Format: ECLI:NL:<court code>:<year>:<number>, e.g. ECLI:NL:HR:2024:1000.");
   return e;
+}
+
+type DocError = RechtspraakError | ToolInputError;
+type DocServices = Upstream | Cache | CacheStore;
+
+/** A fresh stored full document (`doc:<ECLI>`), never fetched: a metadata request can be served from it. */
+function storedFull(key: string): Effect.Effect<Doc | undefined, never, CacheStore> {
+  return Effect.gen(function* () {
+    const store = yield* CacheStore;
+    const row = yield* store.get(SOURCE, key);
+    if (!row || row.freshUntil <= (yield* Clock.currentTimeMillis)) return undefined;
+    try {
+      return JSON.parse(row.body) as Doc;
+    } catch {
+      return undefined;
+    }
+  });
 }
 
 /**
  * Fetch + parse one document (cached 30 days). A metadata-only request (`return=META`, ~3 KB instead of 10–100 KB)
  * is cached separately, and served from the full document when that is cached already.
  */
-export async function getDoc(ecli: string, meta = false): Promise<Doc> {
-  const e = normEcli(ecli);
-  const fullKey = `doc:${e}`;
-  if (meta) {
-    const full = await peek<Doc>(SOURCE, fullKey, DOC_TTL);
-    if (full) return full;
-  }
-  const url = `${BASE}/uitspraken/content?id=${encodeURIComponent(e)}${meta ? "&return=META" : ""}`;
-  return cached(SOURCE, meta ? `meta:${e}` : fullKey, DOC_TTL, async () => parseDoc(await getXml(url)));
+export function getDoc(ecli: string, meta = false): Effect.Effect<Doc, DocError, DocServices> {
+  return Effect.gen(function* () {
+    const e = yield* fromPure(() => normEcli(ecli));
+    const fullKey = `doc:${e}`;
+    if (meta) {
+      const full = yield* storedFull(fullKey);
+      if (full) return full;
+    }
+    const url = `${BASE}/uitspraken/content?id=${encodeURIComponent(e)}${meta ? "&return=META" : ""}`;
+    const fetch = Effect.flatMap(getXml(url), (xml) => fromPure(() => parseDoc(xml)));
+    return yield* cachedFor(meta ? `meta:${e}` : fullKey, DOC_TTL, fetch);
+  });
 }
 
-/** getDoc, or undefined for an ECLI the service does not know (404). */
-export async function findDoc(ecli: string, meta = false): Promise<Doc | undefined> {
-  try {
-    return await getDoc(ecli, meta);
-  } catch (err) {
-    if (isNotFound(err)) return undefined;
-    throw err;
-  }
+/**
+ * getDoc, or undefined for an ECLI the service does not know (404). A 404 is final: the cache never answers it with a
+ * stored copy (spec: a 404 means gone upstream).
+ */
+export function findDoc(ecli: string, meta = false): Effect.Effect<Doc | undefined, DocError, DocServices> {
+  return getDoc(ecli, meta).pipe(Effect.catchIf(isNotFound, () => Effect.succeed(undefined)));
 }
 
 /** Paragraphs matching `re`, with `ctx` paragraphs of context; gaps marked "…". */

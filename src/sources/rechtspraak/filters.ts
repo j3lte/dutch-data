@@ -2,15 +2,19 @@
  * Tool filter input → search parameters (court/area names resolved to URIs), plus an explanation (`filters` in the
  * output) of how every name was resolved, so the model can check it.
  */
-import { ToolInputError } from "../../errors.ts";
+import { Effect } from "effect";
+import type { Cache } from "../../core/cache/cache.ts";
+import { fromPure, inputError, type ToolInputError } from "../../core/errors.ts";
+import type { Upstream } from "../../core/http/upstream.ts";
+import type { RechtspraakError } from "./client.ts";
 import { dateRange } from "./dates.ts";
 import { indexInstanties, instanties, matchInstantie, matchRechtsgebied, rechtsgebieden, type Instantie, type Rechtsgebied } from "./lists.ts";
 import { count, type Zoek } from "./search.ts";
 import { splitValues } from "./text.ts";
 
 export interface FilterInput {
-  court?: string[] | undefined;
-  area?: string[] | undefined;
+  court?: readonly string[] | undefined;
+  area?: readonly string[] | undefined;
   type?: "uitspraak" | "conclusie" | undefined;
   date?: string | undefined;
   modified?: string | undefined;
@@ -40,7 +44,7 @@ function courtClause(f: Filters, list: Instantie[], courts: string[]): void {
   const idx = indexInstanties(list);
   const hits: Instantie[] = [];
   for (const q of courts) for (const i of matchInstantie(idx, q)) hits.push(i);
-  if (!hits.length) throw new ToolInputError(`no current court for "${courts.join(", ")}"`, "See rechtspraak_values (list: \"courts\").");
+  if (!hits.length) throw inputError(`no current court for "${courts.join(", ")}"`, "See rechtspraak_values (list: \"courts\").");
   f.zoek.instanties = [...new Set(hits.map((i) => i.id))];
   f.uitleg.instanties = hits.map(courtLabel);
 }
@@ -90,12 +94,11 @@ function ljnClause(f: Filters, input: FilterInput): void {
 /** The clauses that need no value list, in `uitleg` order (the parket clause needs the type and courts first). */
 const INPUT_CLAUSES: readonly ((f: Filters, input: FilterInput) => void)[] = [typeClause, parketClause, dateClause, modifiedClause, ljnClause];
 
-export async function buildFilters(input: FilterInput): Promise<Filters> {
+type FilterEffect<A> = Effect.Effect<A, RechtspraakError | ToolInputError, Upstream | Cache>;
+
+/** The filters from the (already loaded) value lists and the input; throws ToolInputError for an unknown name or date. */
+function applyClauses(input: FilterInput, courts: string[], areas: string[], instList: Instantie[] | undefined, rgList: Rechtsgebied[] | undefined): Filters {
   const f: Filters = { zoek: { alleenDoc: !input.includeWithoutText, sort: input.oldestFirst ? "ASC" : "DESC" }, uitleg: {} };
-  const courts = splitValues(input.court);
-  const areas = splitValues(input.area);
-  // both lists are cached for 30 days; on a cold cache they load in parallel
-  const [instList, rgList] = await Promise.all([courts.length ? instanties() : undefined, areas.length ? rechtsgebieden() : undefined]);
   if (instList) courtClause(f, instList, courts);
   if (rgList) areaClause(f, rgList, areas);
   for (const clause of INPUT_CLAUSES) clause(f, input);
@@ -103,14 +106,28 @@ export async function buildFilters(input: FilterInput): Promise<Filters> {
   return f;
 }
 
+export function buildFilters(input: FilterInput): FilterEffect<Filters> {
+  return Effect.gen(function* () {
+    const courts = splitValues(input.court);
+    const areas = splitValues(input.area);
+    // both lists are cached for 30 days; on a cold cache they load in parallel
+    const [instList, rgList] = yield* Effect.all([courts.length ? instanties() : Effect.succeed(undefined), areas.length ? rechtsgebieden() : Effect.succeed(undefined)], {
+      concurrency: "unbounded",
+    });
+    return yield* fromPure(() => applyClauses(input, courts, areas, instList, rgList));
+  });
+}
+
 /**
  * 0 hits with return=DOC: count without it (1 request). Tuchtrecht, for one, is indexed without text here (the text
  * is on tuchtrecht.overheid.nl).
  */
-export async function withoutTextNote(f: Filters, totaal: number): Promise<{ let?: string }> {
-  if (totaal !== 0 || !f.zoek.alleenDoc) return {};
-  const n = await count({ ...f.zoek, alleenDoc: false });
-  return n
-    ? { let: `${n} ECLI's zonder tekst op rechtspraak.nl (bv. tuchtrecht: tekst op tuchtrecht.overheid.nl, url in het document). Herhaal met includeWithoutText: true.` }
-    : {};
+export function withoutTextNote(f: Filters, totaal: number): Effect.Effect<{ let?: string }, RechtspraakError, Upstream | Cache> {
+  return Effect.gen(function* () {
+    if (totaal !== 0 || !f.zoek.alleenDoc) return {};
+    const n = yield* count({ ...f.zoek, alleenDoc: false });
+    return n
+      ? { let: `${n} ECLI's zonder tekst op rechtspraak.nl (bv. tuchtrecht: tekst op tuchtrecht.overheid.nl, url in het document). Herhaal met includeWithoutText: true.` }
+      : {};
+  });
 }

@@ -5,29 +5,21 @@
  *   bun run test:live cbs population  cases whose name contains "population"
  *
  * Each test/live/<source>.live.ts exports `cases: LiveCase[]`. A case calls tool handlers through `callTool`
- * (same path as the CLI: schema parse, handler) and throws on a wrong result.
+ * (test/support/call-tool.ts, same path as the CLI: decode, handler) and throws on a wrong result.
  */
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { closeAll } from "../../src/cache.ts";
 import { getConfig } from "../../src/config.ts";
+import { ToolInputError as EffectToolInputError } from "../../src/core/errors.ts";
 import { ToolInputError } from "../../src/errors.ts";
-import { sources } from "../../src/sources/index.ts";
+import { closeTools } from "../support/call-tool.ts";
+
+export { callTool } from "../support/call-tool.ts";
 
 export interface LiveCase {
   name: string;
   run(): Promise<void>;
-}
-
-/** Run a tool by name with raw input (validated by its schema), returning the handler's data. */
-export async function callTool(name: string, input: Record<string, unknown> = {}): Promise<unknown> {
-  for (const s of sources)
-    for (const t of s.tools)
-      if (t.name === name) {
-        const parsed = t.inputSchema.parse(input);
-        return t.handler(parsed);
-      }
-  throw new Error(`no tool ${name}`);
 }
 
 export function assert(cond: unknown, message: string): asserts cond {
@@ -39,7 +31,9 @@ export async function rejects(p: Promise<unknown>, re: RegExp): Promise<void> {
   try {
     await p;
   } catch (e) {
-    assert(e instanceof ToolInputError && re.test(`${e.message} ${e.hint ?? ""}`), `wrong error: ${(e as Error).message}`);
+    // the old registry throws src/errors.ts's class, the Effect registry src/core/errors.ts's (until Task 24)
+    const input = e instanceof ToolInputError || e instanceof EffectToolInputError;
+    assert(input && re.test(`${e.message} ${e.hint ?? ""}`), `wrong error: ${(e as Error).message}`);
     return;
   }
   throw new Error("expected a ToolInputError");
@@ -70,6 +64,7 @@ async function main(): Promise<void> {
     }
   }
   closeAll();
+  await closeTools();
   console.error(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 }

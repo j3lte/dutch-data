@@ -2,17 +2,20 @@
  * Tool handlers for rechtspraak (definitions and input schemas: tools.ts). Each orchestrates: resolve the input,
  * build the query, fetch, shape the output. Output keys are Dutch, like the service's own vocabulary.
  */
-import { ToolInputError } from "../../errors.ts";
-import { pool } from "../../lib/concurrency.ts";
+import { Effect } from "effect";
+import type { Cache } from "../../core/cache/cache.ts";
+import type { CacheStore } from "../../core/cache/store.ts";
+import { fromPure, inputError, type ToolInputError } from "../../core/errors.ts";
+import type { Upstream } from "../../core/http/upstream.ts";
 import { today } from "../../lib/dates.ts";
 import { boundText, fittingRows, MAX_OUTPUT_BYTES, uniformRows } from "../../lib/output.ts";
 import { normQuotes } from "../../lib/text.ts";
 import { appealChain } from "./chain.ts";
-import { BASE, CONCURRENCY, DOC_MAX, getXml, PAGE_MAX, REQUESTS_PER_SECOND, SCAN_MAX } from "./client.ts";
+import { BASE, CONCURRENCY, DOC_MAX, getXml, PAGE_MAX, REQUESTS_PER_SECOND, SCAN_MAX, type RechtspraakError } from "./client.ts";
 import { findDoc, normEcli, type Deel, type Doc } from "./document.ts";
 import { buildFilters, withoutTextNote, type FilterInput, type Filters } from "./filters.ts";
 import { groups, MAX_GROUPS, type GroupBy } from "./groups.ts";
-import { isJudgeId, rechterUitspraken, resolveJudge, zoekRechters } from "./judges.ts";
+import { isJudgeId, rechterUitspraken, resolveJudge, zoekRechters, type RechterUitspraak, type RechterUitsprakenResultaat } from "./judges.ts";
 import { actief, instanties, procedures, rechtsgebieden, relaties } from "./lists.ts";
 import { boundRulings, eclis, rulingView, type RulingOptions } from "./ruling-view.ts";
 import { count, searchMany, type Hit, type ScanResult } from "./search.ts";
@@ -21,6 +24,9 @@ import { noRegexNote, phraseRegex } from "./text.ts";
 const JUDGE_SOURCE = "openrechtspraak.nl (Open State Foundation), gescrapet uit het rechtersregister van de Rechtspraak";
 
 type Row = Hit | Record<string, unknown>;
+
+/** What a handler may fail with and use. */
+type Handled<A> = Effect.Effect<A, RechtspraakError | ToolInputError, Upstream | Cache | CacheStore>;
 
 // ---------- search ----------
 
@@ -51,15 +57,8 @@ function short(d: Doc): Record<string, unknown> {
 }
 
 /** One return=META request per hit; an unknown document (404) keeps the hit as it is. */
-function withMetadata(hits: Hit[]): Promise<Row[]> {
-  return pool(
-    hits,
-    async (h) => {
-      const d = await findDoc(h.ecli, true);
-      return d ? { ...h, ...short(d) } : { ...h };
-    },
-    CONCURRENCY,
-  );
+function withMetadata(hits: Hit[]): Handled<Row[]> {
+  return Effect.forEach(hits, (h) => Effect.map(findDoc(h.ecli, true), (d): Row => (d ? { ...h, ...short(d) } : { ...h })), { concurrency: CONCURRENCY });
 }
 
 interface ShownRows {
@@ -88,27 +87,35 @@ function addNote(out: Record<string, unknown>, note: string | undefined): void {
   if (note) out.let = typeof out.let === "string" ? `${note} ${out.let}` : note;
 }
 
-export async function searchRulings(input: SearchInput): Promise<Record<string, unknown>> {
-  if (input.withMetadata && input.limit > DOC_MAX)
-    throw new ToolInputError(`withMetadata fetches one document per hit: limit must be ≤ ${DOC_MAX}`, "Lower limit, or drop withMetadata.");
-  const phrase = input.summaryRegex;
-  const re = phrase ? phraseRegex(phrase, "summaryRegex") : undefined;
-  const f = await buildFilters(input);
-  const r = await searchMany(f.zoek, input.limit, scanOptions(input, re));
-  const rows = input.withMetadata ? await withMetadata(r.hits) : r.hits;
-  const shown = fitSearchRows(rows, r, { offset: input.offset, limit: input.limit, filtered: re !== undefined });
+/** The search output: counts, paging, the filters as resolved, the rows and the notes. */
+function searchOutput(r: ScanResult, f: Filters, shown: ShownRows, phrase: string | undefined): Record<string, unknown> {
   const out: Record<string, unknown> = { totaal: r.totaal, getoond: shown.rows.length };
-  if (re) {
+  if (phrase) {
     out.tekstfilter = phrase;
     out.gescand = r.gescand;
   }
   if (shown.volgende !== undefined) out.volgende = shown.volgende;
   out.filters = f.uitleg;
   out.uitspraken = uniformRows(shown.rows);
-  Object.assign(out, await withoutTextNote(f, r.totaal));
-  if (shown.let) out.let = shown.let;
-  if (phrase && !shown.rows.length) addNote(out, noRegexNote(phrase, "summaryRegex"));
   return out;
+}
+
+export function searchRulings(input: SearchInput): Handled<Record<string, unknown>> {
+  return Effect.gen(function* () {
+    if (input.withMetadata && input.limit > DOC_MAX)
+      return yield* inputError(`withMetadata fetches one document per hit: limit must be ≤ ${DOC_MAX}`, "Lower limit, or drop withMetadata.");
+    const phrase = input.summaryRegex;
+    const re = phrase ? yield* fromPure(() => phraseRegex(phrase, "summaryRegex")) : undefined;
+    const f = yield* buildFilters(input);
+    const r = yield* searchMany(f.zoek, input.limit, scanOptions(input, re));
+    const rows = input.withMetadata ? yield* withMetadata(r.hits) : r.hits;
+    const shown = fitSearchRows(rows, r, { offset: input.offset, limit: input.limit, filtered: re !== undefined });
+    const out = searchOutput(r, f, shown, phrase);
+    Object.assign(out, yield* withoutTextNote(f, r.totaal));
+    if (shown.let) out.let = shown.let;
+    if (phrase && !shown.rows.length) addNote(out, noRegexNote(phrase, "summaryRegex"));
+    return out;
+  });
 }
 
 // ---------- count ----------
@@ -136,58 +143,71 @@ const GROUP_OUTPUT: Record<GroupBy, GroupOutput> = {
   court: { total: false, byCount: true },
 };
 
-async function groupedCount(per: GroupBy, f: Filters): Promise<Record<string, unknown>> {
-  const gs = await groups(per, f);
-  if (gs.length > MAX_GROUPS) throw new ToolInputError(`groupBy ${per} gives more than ${MAX_GROUPS} groups`, "Narrow date, court or area.");
-  const spec = GROUP_OUTPUT[per];
-  const queries = gs.map((g) => g.zoek);
-  if (spec.total) queries.push(f.zoek);
-  const counts = await pool(queries, count, CONCURRENCY);
-  const groepen = gs.map((g, i) => ({ groep: g.label, aantal: counts[i] as number }));
-  if (spec.byCount) groepen.sort((a, b) => b.aantal - a.aantal);
-  const out: Record<string, unknown> = { per, filters: f.uitleg };
-  if (spec.total) out.totaal = counts[gs.length];
-  out.groepen = groepen;
-  if (spec.let) out.let = spec.let;
-  return out;
+function groupedCount(per: GroupBy, f: Filters): Handled<Record<string, unknown>> {
+  return Effect.gen(function* () {
+    const gs = yield* groups(per, f);
+    if (gs.length > MAX_GROUPS) return yield* inputError(`groupBy ${per} gives more than ${MAX_GROUPS} groups`, "Narrow date, court or area.");
+    const spec = GROUP_OUTPUT[per];
+    const queries = gs.map((g) => g.zoek);
+    if (spec.total) queries.push(f.zoek);
+    const counts = yield* Effect.forEach(queries, count, { concurrency: CONCURRENCY });
+    const groepen = gs.map((g, i) => ({ groep: g.label, aantal: counts[i] as number }));
+    if (spec.byCount) groepen.sort((a, b) => b.aantal - a.aantal);
+    const out: Record<string, unknown> = { per, filters: f.uitleg };
+    if (spec.total) out.totaal = counts[gs.length];
+    out.groepen = groepen;
+    if (spec.let) out.let = spec.let;
+    return out;
+  });
 }
 
-export async function countRulings(input: CountInput): Promise<Record<string, unknown>> {
-  const f = await buildFilters(input);
-  if (input.groupBy) return groupedCount(input.groupBy, f);
-  const totaal = await count(f.zoek);
-  return { totaal, filters: f.uitleg, ...(await withoutTextNote(f, totaal)) };
+export function countRulings(input: CountInput): Handled<Record<string, unknown>> {
+  return Effect.gen(function* () {
+    const f = yield* buildFilters(input);
+    if (input.groupBy) return yield* groupedCount(input.groupBy, f);
+    const totaal = yield* count(f.zoek);
+    return { totaal, filters: f.uitleg, ...(yield* withoutTextNote(f, totaal)) };
+  });
 }
 
 // ---------- ruling, chain ----------
 
 export interface RulingInput {
-  ecli: string[];
+  ecli: readonly string[];
   metaOnly: boolean;
   chars: number;
   match?: string | undefined;
   part?: Deel | undefined;
 }
 
-export async function readRulings(input: RulingInput): Promise<unknown> {
-  const list = eclis(input.ecli);
-  if (list.length > DOC_MAX) throw new ToolInputError(`max ${DOC_MAX} ECLIs per call`);
-  const o: RulingOptions = {
+/** The view options of a ruling call; throws ToolInputError for a bad `match`. */
+function rulingOptions(input: RulingInput): RulingOptions {
+  return {
     metaOnly: input.metaOnly,
     chars: input.chars,
     part: input.part,
     re: input.match ? phraseRegex(input.match, "match") : undefined,
     noHits: input.match ? noRegexNote(input.match, "match") : undefined,
   };
-  const out = await pool(list, (e) => rulingView(e, o), CONCURRENCY);
-  boundRulings(out, MAX_OUTPUT_BYTES);
-  return out.length === 1 ? out[0] : out;
 }
 
-export async function followChain(input: { ecli: string; max: number }): Promise<Record<string, unknown>> {
-  const start = normEcli(input.ecli);
-  const { documenten, gestopt } = await appealChain(start, input.max);
-  return { start, documenten, ...(gestopt ? { let: `gestopt na ${input.max} documenten (max)` } : {}) };
+export function readRulings(input: RulingInput): Handled<unknown> {
+  return Effect.gen(function* () {
+    const list = yield* fromPure(() => eclis(input.ecli));
+    if (list.length > DOC_MAX) return yield* inputError(`max ${DOC_MAX} ECLIs per call`);
+    const o = yield* fromPure(() => rulingOptions(input));
+    const out = yield* Effect.forEach(list, (e) => rulingView(e, o), { concurrency: CONCURRENCY });
+    boundRulings(out, MAX_OUTPUT_BYTES);
+    return out.length === 1 ? out[0] : out;
+  });
+}
+
+export function followChain(input: { ecli: string; max: number }): Handled<Record<string, unknown>> {
+  return Effect.gen(function* () {
+    const start = yield* fromPure(() => normEcli(input.ecli));
+    const { documenten, gestopt } = yield* appealChain(start, input.max);
+    return { start, documenten, ...(gestopt ? { let: `gestopt na ${input.max} documenten (max)` } : {}) };
+  });
 }
 
 // ---------- judges ----------
@@ -199,19 +219,21 @@ export interface JudgesInput {
   offset: number;
 }
 
-export async function findJudges(input: JudgesInput): Promise<Record<string, unknown>> {
-  const q = input.name.trim();
-  if (isJudgeId(q)) throw new ToolInputError("rechtspraak_judges searches by name", "Pass an id to rechtspraak_judge_rulings instead.");
-  const r = await zoekRechters(q, { alle: input.includeFormer, max: input.limit, vanaf: input.offset });
-  const next = input.offset + r.rechters.length;
-  return {
-    totaal: r.totaal,
-    getoond: r.rechters.length,
-    ...(next < r.totaal ? { volgende: next } : {}),
-    filters: { naam: q, ookVertrokken: input.includeFormer },
-    bron: JUDGE_SOURCE,
-    rechters: r.rechters,
-  };
+export function findJudges(input: JudgesInput): Handled<Record<string, unknown>> {
+  return Effect.gen(function* () {
+    const q = input.name.trim();
+    if (isJudgeId(q)) return yield* inputError("rechtspraak_judges searches by name", "Pass an id to rechtspraak_judge_rulings instead.");
+    const r = yield* zoekRechters(q, { alle: input.includeFormer, max: input.limit, vanaf: input.offset });
+    const next = input.offset + r.rechters.length;
+    return {
+      totaal: r.totaal,
+      getoond: r.rechters.length,
+      ...(next < r.totaal ? { volgende: next } : {}),
+      filters: { naam: q, ookVertrokken: input.includeFormer },
+      bron: JUDGE_SOURCE,
+      rechters: r.rechters,
+    };
+  });
 }
 
 export interface JudgeRulingsInput {
@@ -220,28 +242,31 @@ export interface JudgeRulingsInput {
   offset: number;
 }
 
-export async function judgeRulings(input: JudgeRulingsInput): Promise<Record<string, unknown>> {
-  const j = await resolveJudge(input.judge);
-  const u = await rechterUitspraken(j.id, { max: input.limit, vanaf: input.offset });
-  let rows = u.uitspraken;
-  let volgende = u.volgende;
-  let note = "";
-  const fit = fittingRows(rows, MAX_OUTPUT_BYTES);
-  if (fit < rows.length) {
-    volgende = input.offset + fit;
-    note = ` Uitvoer ingekort tot ${fit} van ${rows.length} uitspraken (~${MAX_OUTPUT_BYTES / 1000} KB): ga verder met offset ${volgende}.`;
-    rows = rows.slice(0, fit);
-  }
-  return {
-    ...(j.naam ? { rechter: j.naam } : {}),
-    id: j.id,
-    totaal: u.totaal,
-    getoond: rows.length,
-    ...(volgende !== undefined ? { volgende } : {}),
-    bron: JUDGE_SOURCE,
-    let: `Koppeling rechter↔uitspraak komt van Open Rechtspraak, niet van de Rechtspraak, en loopt achter: controleer recente uitspraken via rechtspraak_search en rechtspraak_ruling (match: <naam>).${note}`,
-    uitspraken: rows,
-  };
+/** The linked rulings that fit the output cap, where the next call continues, and a note when cut. */
+function fitJudgeRows(u: RechterUitsprakenResultaat, offset: number): { rows: RechterUitspraak[]; volgende?: number | undefined; note: string } {
+  const fit = fittingRows(u.uitspraken, MAX_OUTPUT_BYTES);
+  if (fit >= u.uitspraken.length) return { rows: u.uitspraken, volgende: u.volgende, note: "" };
+  const volgende = offset + fit;
+  const note = ` Uitvoer ingekort tot ${fit} van ${u.uitspraken.length} uitspraken (~${MAX_OUTPUT_BYTES / 1000} KB): ga verder met offset ${volgende}.`;
+  return { rows: u.uitspraken.slice(0, fit), volgende, note };
+}
+
+export function judgeRulings(input: JudgeRulingsInput): Handled<Record<string, unknown>> {
+  return Effect.gen(function* () {
+    const j = yield* resolveJudge(input.judge);
+    const u = yield* rechterUitspraken(j.id, { max: input.limit, vanaf: input.offset });
+    const { rows, volgende, note } = fitJudgeRows(u, input.offset);
+    return {
+      ...(j.naam ? { rechter: j.naam } : {}),
+      id: j.id,
+      totaal: u.totaal,
+      getoond: rows.length,
+      ...(volgende !== undefined ? { volgende } : {}),
+      bron: JUDGE_SOURCE,
+      let: `Koppeling rechter↔uitspraak komt van Open Rechtspraak, niet van de Rechtspraak, en loopt achter: controleer recente uitspraken via rechtspraak_search en rechtspraak_ruling (match: <naam>).${note}`,
+      uitspraken: rows,
+    };
+  });
 }
 
 // ---------- value lists, info, raw ----------
@@ -265,28 +290,31 @@ export function rowFilter(filter: string | undefined): (row: object) => boolean 
   };
 }
 
-async function courtList(input: ValuesInput, has: (row: object) => boolean): Promise<Record<string, unknown>> {
-  const now = today();
-  const l = (await instanties()).filter((i) => (input.includeHistorical || actief(i, now)) && has(i));
-  return { aantal: l.length, ...(input.includeHistorical ? {} : { let: "alleen huidige instanties; includeHistorical: true voor historische" }), instanties: l };
+function courtList(input: ValuesInput, has: (row: object) => boolean): Handled<Record<string, unknown>> {
+  return Effect.map(instanties(), (all) => {
+    const now = today();
+    const l = all.filter((i) => (input.includeHistorical || actief(i, now)) && has(i));
+    return { aantal: l.length, ...(input.includeHistorical ? {} : { let: "alleen huidige instanties; includeHistorical: true voor historische" }), instanties: l };
+  });
 }
 
-export async function valueList(input: ValuesInput): Promise<unknown> {
-  const has = rowFilter(input.filter);
-  switch (input.list) {
-    case "courts":
-      return courtList(input, has);
-    case "areas":
-      return (await rechtsgebieden()).filter(has);
-    case "procedures":
-      return (await procedures()).filter(has);
-    case "relations":
-      return (await relaties()).filter(has);
-  }
+/** One value list, filtered. */
+const VALUE_LISTS: Record<(typeof LISTS)[number], (input: ValuesInput, has: (row: object) => boolean) => Handled<unknown>> = {
+  courts: courtList,
+  areas: (_input, has) => Effect.map(rechtsgebieden(), (l) => l.filter(has)),
+  procedures: (_input, has) => Effect.map(procedures(), (l) => l.filter(has)),
+  relations: (_input, has) => Effect.map(relaties(), (l) => l.filter(has)),
+};
+
+export function valueList(input: ValuesInput): Handled<unknown> {
+  return VALUE_LISTS[input.list](input, rowFilter(input.filter));
 }
 
-export async function info(): Promise<Record<string, unknown>> {
-  const [all, doc, conc] = await Promise.all([count({}), count({ alleenDoc: true }), count({ type: "Conclusie", alleenDoc: true })]);
+export function info(): Handled<Record<string, unknown>> {
+  return Effect.map(Effect.all([count({}), count({ alleenDoc: true }), count({ type: "Conclusie", alleenDoc: true })], { concurrency: "unbounded" }), infoOutput);
+}
+
+function infoOutput([all, doc, conc]: [number, number, number]): Record<string, unknown> {
   return {
     bron: BASE,
     eclis_totaal: all,
@@ -352,14 +380,17 @@ function rawUrl(path: string): URL {
   try {
     url = new URL(path.trim().replace(LEADING_SLASHES, ""), `${BASE}/`);
   } catch {
-    throw new ToolInputError(`not a valid path: "${path}"`);
+    throw inputError(`not a valid path: "${path}"`);
   }
-  if (url.origin !== BASE) throw new ToolInputError("only paths on data.rechtspraak.nl are allowed", "Pass a relative path like 'uitspraken/zoeken?max=1'.");
+  if (url.origin !== BASE) throw inputError("only paths on data.rechtspraak.nl are allowed", "Pass a relative path like 'uitspraken/zoeken?max=1'.");
   return url;
 }
 
-export async function rawXml(input: { path: string; chars: number }): Promise<Record<string, unknown>> {
-  const url = rawUrl(input.path);
-  const xml = await getXml(url.toString());
-  return { url: url.toString(), tekens: xml.length, ...rawText(xml, input.chars) };
+/** Uncached on purpose: a raw path is the caller's own query (no reuse to speak of, unbounded keys), and a stale copy of it would hide that it failed. */
+export function rawXml(input: { path: string; chars: number }): Handled<Record<string, unknown>> {
+  return Effect.gen(function* () {
+    const url = yield* fromPure(() => rawUrl(input.path));
+    const xml = yield* getXml(url.toString());
+    return { url: url.toString(), tekens: xml.length, ...rawText(xml, input.chars) };
+  });
 }

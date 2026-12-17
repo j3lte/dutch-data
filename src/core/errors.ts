@@ -2,7 +2,7 @@
  * Tagged errors a tool may fail with on purpose. The MCP layer turns the expected ones into `isError: true` results
  * with a short, LLM-readable message (`clientMessage`); anything else becomes a generic "internal error".
  */
-import { Cause, Data } from "effect";
+import { Cause, Data, Effect } from "effect";
 
 export type UpstreamReason = "network" | "timeout" | "status" | "refused" | "deadline";
 
@@ -17,6 +17,11 @@ export class UpstreamError extends Data.TaggedError("UpstreamError")<{
 
 /** Bad or ambiguous input. `hint` tells the model how to fix the call. */
 export class ToolInputError extends Data.TaggedError("ToolInputError")<{ message: string; hint?: string }> {}
+
+/** A ToolInputError from today's positional `(message, hint)`, for code that builds many of them. */
+export function inputError(message: string, hint?: string): ToolInputError {
+  return new ToolInputError(hint === undefined ? { message } : { message, hint });
+}
 
 /** Circuit breaker open for `source` until the epoch-ms `until`. */
 export class SourceUnavailable extends Data.TaggedError("SourceUnavailable")<{ source: string; until: number }> {}
@@ -39,6 +44,20 @@ export function isCounted(e: unknown): boolean {
 /** Failure after which a fallback source may be tried. */
 export function isFallbackEligible(e: unknown): boolean {
   return isCounted(e) || (e instanceof UpstreamError && e.reason === "deadline") || e instanceof SourceUnavailable;
+}
+
+/**
+ * Run a pure, synchronous function that reports bad input by throwing (date ranges, ECLIs, name lookups: they stay plain
+ * functions). A thrown `ToolInputError` or `UpstreamError` becomes the failure; anything else thrown is a defect.
+ */
+export function fromPure<A>(f: () => A): Effect.Effect<A, ToolInputError | UpstreamError> {
+  return Effect.suspend(() => {
+    try {
+      return Effect.succeed(f());
+    } catch (e) {
+      return e instanceof ToolInputError || e instanceof UpstreamError ? Effect.fail(e) : Effect.die(e);
+    }
+  });
 }
 
 const GENERIC = { message: "Internal error while running the tool.", expected: false } as const;

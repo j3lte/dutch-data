@@ -1,5 +1,5 @@
 /** Date syntax of the tools: 2024 | 2024-03 | 2024-03-15 | a..b | 2024.. (open end = today). */
-import { ToolInputError } from "../../errors.ts";
+import { inputError } from "../../core/errors.ts";
 import { isDay, today } from "../../lib/dates.ts";
 
 const YEAR = /^\d{4}$/;
@@ -40,7 +40,7 @@ export function dateRange(s: string, now?: string): [string, string] {
   const b = sep >= 0 ? input.slice(sep + 2).trim() : input;
   // today() only for an open end: callers resolve closed ranges (one per count group) in loops
   const r: [string, string] = [a ? low(a) : "1900-01-01", b ? high(b) : (now ?? today())];
-  if (!isDay(r[0]) || !isDay(r[1])) throw new ToolInputError(`bad date "${s}"`, DATE_HINT);
-  if (r[0] > r[1]) throw new ToolInputError(`date range "${s}" is reversed`, DATE_HINT);
+  if (!isDay(r[0]) || !isDay(r[1])) throw inputError(`bad date "${s}"`, DATE_HINT);
+  if (r[0] > r[1]) throw inputError(`date range "${s}" is reversed`, DATE_HINT);
   return r;
 }

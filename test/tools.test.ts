@@ -88,7 +88,8 @@ describe("dutch_data_sources", () => {
     if (!tool) throw new Error("missing meta tool");
     const data = (await tool.handler({})) as { server: { name: string }; sources: { id: string; enabled: boolean; tools: string[] }[]; cache: unknown[] };
     expect(data.server.name).toBe("dutch-data");
-    expect(data.sources.map((s) => s.id)).toEqual(["cbs", "politie", "tk", "rechtspraak", "overheid"]);
+    // rechtspraak is in the Effect registry (src/app/registry.ts) since Task 18
+    expect(data.sources.map((s) => s.id)).toEqual(["cbs", "politie", "tk", "overheid"]);
     for (const s of data.sources) expect(typeof s.enabled).toBe("boolean");
     expect(Array.isArray(data.cache)).toBe(true);
   });

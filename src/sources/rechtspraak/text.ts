@@ -1,5 +1,5 @@
 /** Text normalisation and caller-supplied search phrases. */
-import { ToolInputError } from "../../errors.ts";
+import { inputError } from "../../core/errors.ts";
 import { escapeRegExp } from "../../lib/text.ts";
 
 const LIST_SEP = /\s*[,;]\s*/;
@@ -22,14 +22,14 @@ const ALTERNATIVE = "|";
  * Whitespace inside a phrase matches any whitespace run, so "gewezen door" also finds "gewezen  door".
  */
 export function phraseRegex(pattern: string, param: string): RegExp {
-  if (pattern.length > MAX_PATTERN) throw new ToolInputError(`${param}: longer than ${MAX_PATTERN} characters`, "Use a few words or phrases separated by |.");
+  if (pattern.length > MAX_PATTERN) throw inputError(`${param}: longer than ${MAX_PATTERN} characters`, "Use a few words or phrases separated by |.");
   const parts: string[] = [];
   for (const raw of pattern.split(ALTERNATIVE)) {
     const words = raw.trim().split(WS_SPLIT);
     if (words.length === 1 && words[0] === "") continue;
     parts.push(words.map(escapeRegExp).join("\\s+"));
   }
-  if (!parts.length) throw new ToolInputError(`${param}: no words given`, "Use words or phrases separated by |, e.g. 'ontruiming|huurachterstand'.");
+  if (!parts.length) throw inputError(`${param}: no words given`, "Use words or phrases separated by |, e.g. 'ontruiming|huurachterstand'.");
   return new RegExp(parts.join("|"), "i");
 }
 

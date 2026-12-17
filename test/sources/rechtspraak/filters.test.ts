@@ -1,11 +1,11 @@
 // Offline tests: filter clauses, count groups, court ranking, and "today" in Europe/Amsterdam (fixed system clock).
-import { afterAll, afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { dateRange } from "../../../src/sources/rechtspraak/dates.ts";
 import { buildFilters, type FilterInput } from "../../../src/sources/rechtspraak/filters.ts";
 import { clip, groups, type GroupBy } from "../../../src/sources/rechtspraak/groups.ts";
 import { actief, courtRank, type Instantie } from "../../../src/sources/rechtspraak/lists.ts";
 import type { Zoek } from "../../../src/sources/rechtspraak/search.ts";
-import { cleanupTempDirs, mockFetch, restoreFetch, text, useTempConfig, type FetchCall } from "../../helpers.ts";
+import { runTest, text, world, type Route } from "../../support/effect.ts";
 import { fixture } from "./fixtures.ts";
 
 const RG = "http://psi.rechtspraak.nl/rechtsgebied#";
@@ -13,23 +13,22 @@ const HR = "http://standaarden.overheid.nl/owms/terms/Hoge_Raad_der_Nederlanden"
 const PHR = "http://standaarden.overheid.nl/owms/terms/Parket_bij_de_Hoge_Raad";
 
 /** Value lists from the fixtures; anything else is a 404 (the tests here send no searches). */
-function lists(): FetchCall[] {
-  return mockFetch((u) => {
-    if (u.pathname === "/Waardelijst/Instanties") return text(fixture("instanties.xml"), 200, "application/xml");
-    if (u.pathname === "/Waardelijst/Rechtsgebieden") return text(fixture("rechtsgebieden.xml"), 200, "application/xml");
-    return undefined;
-  });
+const lists: Route = (u) => {
+  if (u.pathname === "/Waardelijst/Instanties") return text(fixture("instanties.xml"), 200, "application/xml");
+  if (u.pathname === "/Waardelijst/Rechtsgebieden") return text(fixture("rechtsgebieden.xml"), 200, "application/xml");
+  return undefined;
+};
+
+function filtersOf(input: FilterInput) {
+  return runTest(buildFilters(input), { route: lists });
 }
 
-beforeEach(() => {
-  useTempConfig();
-});
+function groupsOf(per: GroupBy, zoek: Zoek, now?: string) {
+  return runTest(groups(per, { zoek, uitleg: {} }, now), { route: lists });
+}
+
 afterEach(() => {
-  restoreFetch();
   setSystemTime(); // back to the real clock
-});
-afterAll(() => {
-  cleanupTempDirs();
 });
 
 describe("today is Amsterdam's, not UTC's", () => {
@@ -46,9 +45,9 @@ describe("today is Amsterdam's, not UTC's", () => {
   });
   test("count groups default to Amsterdam's year and month", async () => {
     setSystemTime(new Date("2026-12-31T23:30:00Z"));
-    const months = await groups("month", { zoek: {}, uitleg: {} });
+    const months = await groupsOf("month", {});
     expect(months).toEqual([{ label: "2027-01", zoek: { datum: ["2027-01-01", "2027-01-01"] } }]);
-    const years = await groups("year", { zoek: {}, uitleg: {} });
+    const years = await groupsOf("year", {});
     expect(years.map((g) => g.label)).toEqual(["2018", "2019", "2020", "2021", "2022", "2023", "2024", "2025", "2026", "2027"]);
   });
   test("a court abolished on 31 December is no longer current from Amsterdam's midnight", () => {
@@ -60,7 +59,7 @@ describe("today is Amsterdam's, not UTC's", () => {
   });
   test("an open date filter ends today in Amsterdam", async () => {
     setSystemTime(new Date("2026-12-31T23:30:00Z"));
-    const f = await buildFilters({ date: "2027-01-01.." });
+    const f = await filtersOf({ date: "2027-01-01.." });
     expect(f.zoek.datum).toEqual(["2027-01-01", "2027-01-01"]);
   });
 });
@@ -83,19 +82,17 @@ describe("filter clauses without value lists (no requests)", () => {
     ["ljn: trimmed, upper case", { ljn: " aa1005 " }, { alleenDoc: true, sort: "DESC", ljn: "AA1005" }, { ljn: "AA1005", alleenMetTekst: true }],
     ["a court list of only separators is no court filter", { court: [" , "] }, { alleenDoc: true, sort: "DESC" }, { alleenMetTekst: true }],
   ])("%s", async (_name, input, zoek, uitleg) => {
-    const calls = lists();
-    const f = await buildFilters(input);
+    const f = await filtersOf(input);
     expect(f.zoek).toEqual(zoek);
     expect(f.uitleg).toEqual(uitleg);
     expect(Object.keys(f.uitleg)).toEqual(Object.keys(uitleg)); // key order is output order
-    expect(calls).toHaveLength(0);
+    expect(world().calls).toHaveLength(0);
   });
 });
 
 describe("filter clauses with value lists", () => {
   test("every clause, in output order; conclusies at the Hoge Raad go to the Parket", async () => {
-    lists();
-    const f = await buildFilters({ court: ["HR", "RBAMS, hr"], area: ["strafrecht", "belasting"], type: "conclusie", date: "2024", modified: "2026-12-01", ljn: "x" });
+    const f = await filtersOf({ court: ["HR", "RBAMS, hr"], area: ["strafrecht", "belasting"], type: "conclusie", date: "2024", modified: "2026-12-01", ljn: "x" });
     expect(f.zoek.instanties).toEqual([PHR, "http://standaarden.overheid.nl/owms/terms/Rechtbank_Amsterdam"]);
     expect(f.zoek.rechtsgebieden).toEqual([`${RG}strafrecht`, `${RG}bestuursrecht_belastingrecht`]);
     expect(Object.keys(f.uitleg)).toEqual(["instanties", "rechtsgebieden", "type", "let", "uitspraakdatum", "gewijzigd", "ljn", "alleenMetTekst"]);
@@ -104,15 +101,14 @@ describe("filter clauses with value lists", () => {
     expect(f.uitleg.let).toMatch(/Parket \(PHR\)/);
   });
   test("uitspraken at the Hoge Raad stay there", async () => {
-    lists();
-    const f = await buildFilters({ court: ["HR"], type: "uitspraak" });
+    const f = await filtersOf({ court: ["HR"], type: "uitspraak" });
     expect(f.zoek.instanties).toEqual([HR]);
     expect(f.uitleg.let).toBeUndefined();
   });
   test("a group without current members is an input error", async () => {
     const kanton = "<Instantie><Identifier>http://x/KGAMS</Identifier><Naam>Kantongerecht Amsterdam</Naam><Type>Kantongerecht</Type><EndDate>2001-12-31</EndDate></Instantie>";
-    mockFetch(() => text(`<Instanties>${kanton}</Instanties>`, 200, "application/xml"));
-    await expect(buildFilters({ court: ["kantongerechten"] })).rejects.toThrow(/no current court for "kantongerechten"/);
+    const route: Route = () => text(`<Instanties>${kanton}</Instanties>`, 200, "application/xml");
+    await expect(runTest(buildFilters({ court: ["kantongerechten"] }), { route })).rejects.toThrow(/no current court for "kantongerechten"/);
   });
 });
 
@@ -139,19 +135,16 @@ describe("count groups", () => {
     ],
     ["court", { instanties: [HR, "http://unknown"] }, ["Hoge Raad"]],
   ])("%s %j", async (per, zoek, labels) => {
-    lists();
-    const g = await groups(per, { zoek, uitleg: {} }, "2026-12-17");
+    const g = await groupsOf(per, zoek, "2026-12-17");
     expect(g.map((x) => x.label)).toEqual(labels);
   });
   test("every sub-area once; each group narrows the search to one id", async () => {
-    lists();
-    const g = await groups("subarea", { zoek: { alleenDoc: true }, uitleg: {} }, "2026-12-17");
+    const g = await groupsOf("subarea", { alleenDoc: true }, "2026-12-17");
     expect(g).toHaveLength(28);
     expect(g[0]?.zoek).toEqual({ alleenDoc: true, rechtsgebieden: [`${RG}bestuursrecht_ambtenarenrecht`] });
   });
   test("court groups without a court filter: the 20 current main courts", async () => {
-    lists();
-    const g = await groups("court", { zoek: {}, uitleg: {} }, "2026-12-17");
+    const g = await groupsOf("court", {}, "2026-12-17");
     expect(g).toHaveLength(20);
     expect(g.map((x) => x.label)).toContain("Hoge Raad");
     expect(g.map((x) => x.label)).not.toContain("Rechtbank Utrecht"); // abolished in 2013

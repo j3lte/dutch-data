@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { Cause } from "effect";
-import { ConfigError, SourceUnavailable, ToolInputError, ToolTimeout, UpstreamError, clientMessage, isCounted, isFallbackEligible, type UpstreamReason } from "../../src/core/errors.ts";
+import { Cause, Effect, Exit } from "effect";
+import { ConfigError, SourceUnavailable, ToolInputError, ToolTimeout, UpstreamError, clientMessage, fromPure, isCounted, isFallbackEligible, type UpstreamReason } from "../../src/core/errors.ts";
 
 const now = 1_000_000;
 const msg = (e: unknown) => clientMessage(Cause.fail(e), now);
@@ -47,5 +47,19 @@ describe("classification", () => {
   test("Error.message equals the field", () => {
     expect(new ToolInputError({ message: "bad" }).message).toBe("bad");
     expect(new ConfigError({ message: "cfg" }).message).toBe("cfg");
+  });
+});
+
+describe("fromPure", () => {
+  test("a thrown ToolInputError or UpstreamError becomes the failure; the value passes through", async () => {
+    const bad = new ToolInputError({ message: "bad", hint: "h" });
+    expect(await Effect.runPromise(Effect.flip(fromPure(() => { throw bad; })))).toBe(bad);
+    const up = upstream({ reason: "refused" });
+    expect(await Effect.runPromise(Effect.flip(fromPure(() => { throw up; })))).toBe(up);
+    expect(await Effect.runPromise(fromPure(() => 42))).toBe(42);
+  });
+  test("anything else thrown is a defect", async () => {
+    const exit = await Effect.runPromiseExit(fromPure(() => { throw new TypeError("bug"); }));
+    expect(Exit.isFailure(exit) && Cause.hasDies(exit.cause)).toBe(true);
   });
 });

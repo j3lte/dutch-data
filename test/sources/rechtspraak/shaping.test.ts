@@ -1,6 +1,6 @@
 // Offline tests: output shaping helpers of the tool handlers (search paging/cut, ECLI lists, value filters, chain, bounds).
 import { describe, expect, test } from "bun:test";
-import { ToolInputError } from "../../../src/errors.ts";
+import { ToolInputError } from "../../../src/core/errors.ts";
 import { fittingRows, jsonSize, MAX_OUTPUT_BYTES } from "../../../src/lib/output.ts";
 import { chainRow, nextLevel } from "../../../src/sources/rechtspraak/chain.ts";
 import type { Doc, Relatie } from "../../../src/sources/rechtspraak/document.ts";

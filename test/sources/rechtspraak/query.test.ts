@@ -1,6 +1,6 @@
 // Offline tests: input resolution (courts, areas, dates, ECLIs), query building, regex guard, output shaping.
 import { describe, expect, test } from "bun:test";
-import { ToolInputError } from "../../../src/errors.ts";
+import { ToolInputError } from "../../../src/core/errors.ts";
 import { uniformRows } from "../../../src/lib/output.ts";
 import { dateRange, isoDate } from "../../../src/sources/rechtspraak/dates.ts";
 import { normEcli, snippets } from "../../../src/sources/rechtspraak/document.ts";
@@ -10,6 +10,7 @@ import { bareName, isJudgeId } from "../../../src/sources/rechtspraak/judges.ts"
 import { indexInstanties, matchInstantie, matchRechtsgebied, parseInstanties, parseRechtsgebieden } from "../../../src/sources/rechtspraak/lists.ts";
 import { searchUrl } from "../../../src/sources/rechtspraak/search.ts";
 import { phraseRegex, splitValues } from "../../../src/sources/rechtspraak/text.ts";
+import { runTest } from "../../support/effect.ts";
 import { fixture } from "./fixtures.ts";
 
 function inputError(fn: () => unknown): ToolInputError {
@@ -159,21 +160,21 @@ describe("query building", () => {
 describe("count groups", () => {
   const f: Filters = { zoek: { alleenDoc: true, datum: ["2024-11-15", "2025-02-10"] }, uitleg: {} };
   test("month groups clip to the date range", async () => {
-    const g = await groups("month", f);
+    const g = await runTest(groups("month", f));
     expect(g.map((x) => x.label)).toEqual(["2024-11", "2024-12", "2025-01", "2025-02"]);
     expect(g[0]?.zoek.datum).toEqual(["2024-11-15", "2024-11-30"]);
     expect(g[3]?.zoek.datum).toEqual(["2025-02-01", "2025-02-10"]);
   });
   test("year groups: default last 10 years", async () => {
-    const g = await groups("year", { zoek: {}, uitleg: {} }, "2026-12-17");
+    const g = await runTest(groups("year", { zoek: {}, uitleg: {} }, "2026-12-17"));
     expect(g.map((x) => x.label)).toEqual(["2017", "2018", "2019", "2020", "2021", "2022", "2023", "2024", "2025", "2026"]);
     expect(g[9]?.zoek.datum).toEqual(["2026-01-01", "2026-12-17"]);
   });
   test("type groups", async () => {
-    expect((await groups("type", f)).map((x) => x.zoek.type)).toEqual(["Uitspraak", "Conclusie"]);
+    expect((await runTest(groups("type", f))).map((x) => x.zoek.type)).toEqual(["Uitspraak", "Conclusie"]);
   });
   test("a very long month range stops building past the cap", async () => {
-    const g = await groups("month", { zoek: { datum: ["1900-01-01", "2026-12-31"] }, uitleg: {} });
+    const g = await runTest(groups("month", { zoek: { datum: ["1900-01-01", "2026-12-31"] }, uitleg: {} }));
     expect(g.length).toBe(61);
   });
 });

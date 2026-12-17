@@ -1,5 +1,10 @@
 /** Count groups for rechtspraak_count: the filters' search split per year, month, type, area, sub-area or court. */
+import { Effect } from "effect";
+import type { Cache } from "../../core/cache/cache.ts";
+import { fromPure, type ToolInputError } from "../../core/errors.ts";
+import type { Upstream } from "../../core/http/upstream.ts";
 import { today } from "../../lib/dates.ts";
+import type { RechtspraakError } from "./client.ts";
 import { dateRange } from "./dates.ts";
 import type { Filters } from "./filters.ts";
 import { actief, instanties, rechtsgebieden, type Instantie, type Rechtsgebied } from "./lists.ts";
@@ -69,43 +74,52 @@ function isSubArea(r: Rechtsgebied, parents: ReadonlySet<string> | undefined): b
   return r.ouder !== null && (!parents || parents.has(r.ouder));
 }
 
+type GroupEffect = Effect.Effect<Group[], RechtspraakError | ToolInputError, Upstream | Cache>;
+
 /** The sub-areas of the `area` filter; without one, the main areas (`mainByDefault`) or every sub-area. */
-async function areaGroups(z: Zoek, mainByDefault: boolean): Promise<Group[]> {
-  const list = await rechtsgebieden();
-  const parents = chosenAreaNames(list, z.rechtsgebieden);
-  const mainAreas = mainByDefault && !parents;
-  const sel = list.filter((r) => (mainAreas ? !r.ouder : isSubArea(r, parents)));
-  return sel.map((r) => ({ label: r.ouder ? `${r.ouder} › ${r.naam}` : r.naam, zoek: { ...z, rechtsgebieden: [r.id] } }));
+function areaGroups(z: Zoek, mainByDefault: boolean): GroupEffect {
+  return Effect.map(rechtsgebieden(), (list) => {
+    const parents = chosenAreaNames(list, z.rechtsgebieden);
+    const mainAreas = mainByDefault && !parents;
+    const sel = list.filter((r) => (mainAreas ? !r.ouder : isSubArea(r, parents)));
+    return sel.map((r) => ({ label: r.ouder ? `${r.ouder} › ${r.naam}` : r.naam, zoek: { ...z, rechtsgebieden: [r.id] } }));
+  });
 }
 
 /** groupBy area: the 4 main areas, or the sub-areas of `area`. */
-function mainAreaGroups(z: Zoek): Promise<Group[]> {
+function mainAreaGroups(z: Zoek): GroupEffect {
   return areaGroups(z, true);
 }
 
 /** groupBy subarea: all sub-areas, or those of `area`. */
-function subAreaGroups(z: Zoek): Promise<Group[]> {
+function subAreaGroups(z: Zoek): GroupEffect {
   return areaGroups(z, false);
 }
 
 /** Each court of `court`, else the current main courts. */
-async function courtGroups(z: Zoek, now: string): Promise<Group[]> {
-  const list = await instanties();
-  const chosen = z.instanties ? new Set(z.instanties) : undefined;
-  const sel: Instantie[] = list.filter((i) => (chosen ? chosen.has(i.id) : actief(i, now) && MAIN_COURT_TYPES.has(i.type)));
-  return sel.map((i) => ({ label: i.naam, zoek: { ...z, instanties: [i.id] } }));
+function courtGroups(z: Zoek, now: string): GroupEffect {
+  return Effect.map(instanties(), (list) => {
+    const chosen = z.instanties ? new Set(z.instanties) : undefined;
+    const sel: Instantie[] = list.filter((i) => (chosen ? chosen.has(i.id) : actief(i, now) && MAIN_COURT_TYPES.has(i.type)));
+    return sel.map((i) => ({ label: i.naam, zoek: { ...z, instanties: [i.id] } }));
+  });
 }
 
-const GROUPERS: Record<GroupBy, (z: Zoek, now: string) => Group[] | Promise<Group[]>> = {
-  year: yearGroups,
-  month: monthGroups,
-  type: typeGroups,
+/** Period groups need no value list (pure; dateRange throws on a bad range). */
+function pure(f: (z: Zoek, now: string) => Group[]): (z: Zoek, now: string) => GroupEffect {
+  return (z, now) => fromPure(() => f(z, now));
+}
+
+const GROUPERS: Record<GroupBy, (z: Zoek, now: string) => GroupEffect> = {
+  year: pure(yearGroups),
+  month: pure(monthGroups),
+  type: pure(typeGroups),
   area: mainAreaGroups,
   subarea: subAreaGroups,
   court: courtGroups,
 };
 
 /** Count groups for rechtspraak_count: one search (max=0) each. `now` defaults to today in Europe/Amsterdam. */
-export async function groups(per: GroupBy, f: Filters, now = today()): Promise<Group[]> {
+export function groups(per: GroupBy, f: Filters, now = today()): GroupEffect {
   return GROUPERS[per](f.zoek, now);
 }

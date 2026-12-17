@@ -1,14 +1,16 @@
 /**
  * HTTP access for Open Data van de Rechtspraak (data.rechtspraak.nl, XML) and Open Rechtspraak
- * (openrechtspraak.nl, JSON). Retries, backoff and the User-Agent come from src/http-client.ts.
+ * (openrechtspraak.nl, JSON). Retries, backoff and the User-Agent come from src/core/http/upstream.ts.
  *
  * Service rules (rechtspraak.nl open-data page): "niet mogelijk meer dan 10 requests/calls per seconde" and no
- * full-set downloads. One module-level throttle (8/s) covers every request of this source, Open Rechtspraak
+ * full-set downloads. One throttle key (8/s) covers every request of this source, Open Rechtspraak
  * included (it documents no limit; sharing the throttle keeps us polite), and the tools cap pages and documents
  * per call (SCAN_MAX, DOC_MAX).
  */
-import { UpstreamError } from "../../errors.ts";
-import { fetchJson, readText, request, Throttle } from "../../http-client.ts";
+import { Effect } from "effect";
+import { Cache } from "../../core/cache/cache.ts";
+import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
+import { type SourceUnavailable, UpstreamError } from "../../core/errors.ts";
 
 export const SOURCE = "rechtspraak";
 export const BASE = "https://data.rechtspraak.nl";
@@ -44,7 +46,10 @@ export const ORS_TTL = DAY_S;
 /** Deep `from` offsets take 7–10 s and a page of 1000 entries is ~550 KB: more than the 15 s default allows. */
 const TIMEOUT_MS = 60_000;
 
-export const throttle = new Throttle(REQUESTS_PER_SECOND);
+/** One throttle key for every request of this source, Open Rechtspraak included. */
+export const THROTTLE = { key: SOURCE, perSecond: REQUESTS_PER_SECOND } as const;
+
+export type RechtspraakError = UpstreamError | SourceUnavailable;
 
 const BOM = /^\uFEFF/;
 
@@ -61,27 +66,45 @@ function problemMessage(body: string): string {
 }
 
 /**
- * GET an XML resource of data.rechtspraak.nl. Throws UpstreamError (status 404 for an unknown ECLI; 400 with the
+ * GET an XML resource of data.rechtspraak.nl. Fails with UpstreamError (status 404 for an unknown ECLI; 400 with the
  * service's validation message).
  */
-export async function getXml(url: string): Promise<string> {
-  const res = await request(url, {
-    source: SOURCE,
-    throttle,
-    timeoutMs: TIMEOUT_MS,
-    headers: { accept: "application/xml, application/atom+xml" },
-    allowStatus: [400],
-  });
-  const body = await readText(res, { source: SOURCE });
-  if (res.status === 400) throw new UpstreamError(SOURCE, 400, problemMessage(body), url);
-  return body.replace(BOM, "");
+export function getXml(url: string): Effect.Effect<string, RechtspraakError, Upstream> {
+  return Effect.scoped(
+    Effect.gen(function* () {
+      const upstream = yield* Upstream;
+      const spec: RequestSpec = {
+        source: SOURCE,
+        url,
+        throttle: THROTTLE,
+        timeoutMs: TIMEOUT_MS,
+        headers: { accept: "application/xml, application/atom+xml" },
+        allowStatus: [400],
+      };
+      const res = yield* upstream.request(spec);
+      const body = yield* upstream.read(res, spec);
+      if (res.status === 400) return yield* new UpstreamError({ source: SOURCE, status: 400, message: problemMessage(body), url, reason: "status" });
+      return body.replace(BOM, "");
+    }),
+  );
 }
 
 /** GET a JSON route of Open Rechtspraak (`path` relative to /api/v1). Uncached: callers cache parsed results. */
-export function getOrsJson<T>(path: string): Promise<T> {
-  return fetchJson<T>(`${ORS_BASE}/${path}`, { source: SOURCE, throttle, timeoutMs: TIMEOUT_MS });
+export function getOrsJson<T>(path: string): Effect.Effect<T, RechtspraakError, Upstream> {
+  return Effect.gen(function* () {
+    const upstream = yield* Upstream;
+    return yield* upstream.json<T>({ source: SOURCE, url: `${ORS_BASE}/${path}`, throttle: THROTTLE, timeoutMs: TIMEOUT_MS });
+  });
 }
 
 export function isNotFound(err: unknown): boolean {
   return err instanceof UpstreamError && err.status === 404;
+}
+
+/** `fetch` through the cache under this source's `key`, fresh for `ttlSeconds` (fallback limit from the TTL's class). */
+export function cachedFor<A, E, R>(key: string, ttlSeconds: number, fetch: Effect.Effect<A, E, R>): Effect.Effect<A, E, R | Cache> {
+  return Effect.gen(function* () {
+    const cache = yield* Cache;
+    return yield* cache.cached({ source: SOURCE, key, ttlSeconds }, fetch);
+  });
 }
