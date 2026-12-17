@@ -5,7 +5,8 @@
 import { describe, expect, test } from "bun:test";
 import { Effect, Exit } from "effect";
 import { withDeadline } from "../../src/core/deadline.ts";
-import { UpstreamError } from "../../src/core/errors.ts";
+import { BREAKER, Breaker } from "../../src/core/breaker.ts";
+import { SourceUnavailable, UpstreamError } from "../../src/core/errors.ts";
 import { followNextLinks, getJson } from "../../src/core/http/odata.ts";
 import { Upstream } from "../../src/core/http/upstream.ts";
 import { json, runTest, runTestExit, text, world } from "../support/effect.ts";
@@ -114,6 +115,34 @@ describe("getJson", () => {
     const err = failure(exit) as UpstreamError;
     expect(err.status).toBe(500);
     expect(err.source).toBe("testsrc");
+  });
+
+  test("a persistent 500 opens the cutoff after 5 calls; the 6th makes no request", async () => {
+    const r = await runTest(
+      Effect.gen(function* () {
+        for (let i = 0; i < BREAKER.failures; i++) yield* Effect.flip(getJson(API, { ...O, retries: 0 }));
+        const before = world().calls.length;
+        const sixth = yield* Effect.flip(getJson(API, { ...O, retries: 0 }));
+        return { before, sixth, state: yield* Breaker.use((b) => b.state("testsrc")) };
+      }),
+      { route: () => text("boom", 500) },
+    );
+    expect(r.state._tag).toBe("open");
+    expect(r.sixth).toBeInstanceOf(SourceUnavailable);
+    expect(world().calls.length).toBe(r.before);
+  });
+
+  test("a 500 the caller refuses does not reset counted failures", async () => {
+    const state = await runTest(
+      Effect.gen(function* () {
+        for (let i = 0; i < BREAKER.failures - 1; i++) yield* Effect.flip(getJson(API, { ...O, retries: 0 }));
+        yield* Effect.flip(getJson(`${API}&$top=1`, { ...O, retries: 0, refuse: tooBig }));
+        return yield* Breaker.use((b) => b.state("testsrc"));
+      }),
+      { route: (u) => (u.searchParams.has("$top") ? json({ "odata.error": { message: { value: "result too big" } } }, 500) : text("boom", 500)) },
+    );
+    expect(state).toMatchObject({ _tag: "closed" });
+    expect((state as { failures: number[] }).failures.length).toBe(BREAKER.failures - 1);
   });
 
   test("invalid JSON is refused naming the host, with the status", async () => {

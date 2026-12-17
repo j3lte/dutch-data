@@ -9,7 +9,8 @@
  * - Retries on network errors, timeouts, 429 and 5xx: backoff `backoffMs × 2^i × [0.75, 1.25)`, or `Retry-After`
  *   (seconds or HTTP date) up to `maxRetryAfterMs`; a longer one fails at once. A wait that would end past the
  *   deadline's margin is not started (`reason: "deadline"`).
- * - The whole exchange, retries included, runs inside the source's `Breaker`.
+ * - The whole exchange, retries included, runs inside the source's `Breaker`. A 429/5xx handed back through
+ *   `allowStatus` is inconclusive for it: no success, no counted failure.
  * - Redirects are followed by hand (`redirect: "manual"`), at most `maxRedirects`: caller headers (API keys) never
  *   reach another origin, 303 (and 301/302 after POST) continue as GET without body, an invalid `Location` or a
  *   non-http(s) target is refused. With `publicOnly` every hop passes `checkPublicUrl` first.
@@ -132,6 +133,8 @@ interface Exchange {
   stats: HttpStats;
   /** Clock time the current try's budget started: the body read gets what is left of it. */
   started: number;
+  /** Status of the response handed back (an `allowStatus` 5xx included), for the breaker's verdict. */
+  status?: number;
 }
 
 /** Why a try produced no usable response; retried. */
@@ -432,7 +435,10 @@ const exchange = Effect.fn("core.exchange")(function* <A>(ctx: Ctx, x: Exchange,
     const out = yield* attempt(ctx, x);
     const res = accepted(x.spec, out);
     const read = res ? yield* consume(x, res) : out;
-    if (read._tag === "value") return read.value;
+    if (read._tag === "value") {
+      if (res) x.status = res.status;
+      return read.value;
+    }
     yield* backoffOrFail(x, read, i);
   }
 });
@@ -449,7 +455,8 @@ const run = Effect.fn("core.upstream.run")(function* <A>(ctx: Ctx, breaker: Cont
     stats: statFor(ctx.stats, spec.source),
     started: 0,
   };
-  return yield* breaker.guard(spec.breakerKey ?? spec.source, spec.source, exchange(ctx, x, consume));
+  // An allowed 429/5xx handed back as a value is not a success: it must not wipe the source's counted failures
+  return yield* breaker.guard(spec.breakerKey ?? spec.source, spec.source, exchange(ctx, x, consume), () => isRetryableStatus(x.status ?? 200));
 });
 
 function keep(_x: Exchange, res: HttpClientResponse.HttpClientResponse): Effect.Effect<Read<HttpClientResponse.HttpClientResponse>> {

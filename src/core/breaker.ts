@@ -9,6 +9,9 @@
  *   says nothing about the source, so the breaker goes back to open with its old, already expired deadline and the next
  *   call probes again: it can never stay stuck in half-open.
  *
+ * A success the caller marks `inconclusive` (a 5xx handed back as a value so its body can be read) is not a success:
+ * it neither resets the failures nor closes a probe, it says nothing either way (like an interrupt).
+ *
  * Time comes from `Clock`, so TestClock drives it. State is in memory per process.
  */
 import { Cause, Clock, Context, Effect, Exit, Layer, Ref, Result } from "effect";
@@ -21,7 +24,7 @@ export type BreakerState = { _tag: "closed"; failures: number[] } | { _tag: "ope
 export class Breaker extends Context.Service<
   Breaker,
   {
-    guard<A, E, R>(key: string, source: string, effect: Effect.Effect<A, E, R>): Effect.Effect<A, E | SourceUnavailable, R>;
+    guard<A, E, R>(key: string, source: string, effect: Effect.Effect<A, E, R>, inconclusive?: (a: A) => boolean): Effect.Effect<A, E | SourceUnavailable, R>;
     state(key: string): Effect.Effect<BreakerState>;
   }
 >()("dutch-data/Breaker") {}
@@ -54,10 +57,13 @@ function recordFailure(s: BreakerState, now: number): BreakerState {
   return failures.length >= BREAKER.failures ? { _tag: "open", until: now + BREAKER.openMs } : { _tag: "closed", failures };
 }
 
-function isFailureThatCounts(exit: Exit.Exit<unknown, unknown>): boolean {
-  if (Exit.isSuccess(exit)) return false;
+/** What a call's exit says about the source. */
+type Verdict = "success" | "counted" | "neutral";
+
+function verdictOf<A>(exit: Exit.Exit<A, unknown>, inconclusive: ((a: A) => boolean) | undefined): Verdict {
+  if (Exit.isSuccess(exit)) return inconclusive?.(exit.value) ? "neutral" : "success";
   const err = Cause.findError(exit.cause);
-  return Result.isSuccess(err) && isCounted(err.success);
+  return Result.isSuccess(err) && isCounted(err.success) ? "counted" : "neutral";
 }
 
 function logOpen(key: string, until: number): Effect.Effect<void> {
@@ -78,9 +84,9 @@ const make = Effect.gen(function* () {
     });
 
   /** Outcome of a call admitted while closed. A late result after the breaker moved on is ignored. */
-  const settleRun = Effect.fn("core.settleRun")(function* (key: string, exit: Exit.Exit<unknown, unknown>): Effect.fn.Return<void> {
-    const success = Exit.isSuccess(exit);
-    if (!success && !isFailureThatCounts(exit)) return;
+  const settleRun = Effect.fn("core.settleRun")(function* (key: string, verdict: Verdict): Effect.fn.Return<void> {
+    if (verdict === "neutral") return;
+    const success = verdict === "success";
     const now = yield* Clock.currentTimeMillis;
     let opened: number | undefined;
     yield* update(key, (s) => {
@@ -92,13 +98,13 @@ const make = Effect.gen(function* () {
     if (opened !== undefined) yield* logOpen(key, opened);
   });
 
-  const settleProbe = Effect.fn("core.settleProbe")(function* (key: string, probeFrom: number, exit: Exit.Exit<unknown, unknown>): Effect.fn.Return<void> {
+  const settleProbe = Effect.fn("core.settleProbe")(function* (key: string, probeFrom: number, verdict: Verdict): Effect.fn.Return<void> {
     const now = yield* Clock.currentTimeMillis;
-    if (Exit.isSuccess(exit)) {
+    if (verdict === "success") {
       yield* update(key, () => CLOSED);
       return yield* logClosed(key);
     }
-    if (!isFailureThatCounts(exit)) {
+    if (verdict === "neutral") {
       yield* update(key, () => ({ _tag: "open", until: probeFrom }));
       return;
     }
@@ -107,7 +113,7 @@ const make = Effect.gen(function* () {
     yield* logOpen(key, until);
   });
 
-  function guard<A, E, R>(key: string, source: string, effect: Effect.Effect<A, E, R>): Effect.Effect<A, E | SourceUnavailable, R> {
+  function guard<A, E, R>(key: string, source: string, effect: Effect.Effect<A, E, R>, inconclusive?: (a: A) => boolean): Effect.Effect<A, E | SourceUnavailable, R> {
     // Uninterruptible from admission to the exit hook: a probe that is admitted always settles, so half-open can't stick
     return Effect.uninterruptibleMask((restore) =>
       Effect.gen(function* () {
@@ -115,8 +121,8 @@ const make = Effect.gen(function* () {
         const admission = yield* Ref.modify(ref, (states) => admit(states, key, now));
         if (admission._tag === "reject") return yield* new SourceUnavailable({ source, until: admission.until });
         const run = restore(effect);
-        if (admission._tag === "run") return yield* run.pipe(Effect.onExit((exit) => settleRun(key, exit)));
-        return yield* run.pipe(Effect.onExit((exit) => settleProbe(key, admission.probeFrom, exit)));
+        if (admission._tag === "run") return yield* run.pipe(Effect.onExit((exit) => settleRun(key, verdictOf(exit, inconclusive))));
+        return yield* run.pipe(Effect.onExit((exit) => settleProbe(key, admission.probeFrom, verdictOf(exit, inconclusive))));
       }),
     );
   }

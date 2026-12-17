@@ -135,6 +135,25 @@ describe("Breaker", () => {
       { clock: "test" },
     ));
 
+  test("an inconclusive success neither resets failures nor closes a probe", () =>
+    runTest(
+      Effect.gen(function* () {
+        const breaker = yield* Breaker;
+        const is500 = (n: number) => n === 500;
+        yield* failTimes(4, yield* Ref.make(0));
+        expect(yield* breaker.guard("tk", "tk", Effect.succeed(500), is500)).toBe(500);
+        expect((yield* breaker.state("tk")) as { failures: number[] }).toMatchObject({ _tag: "closed", failures: [0, 0, 0, 0] });
+        yield* failTimes(1, yield* Ref.make(0));
+        expect((yield* breaker.state("tk"))._tag).toBe("open");
+        yield* TestClock.adjust(BREAKER.openMs);
+        yield* breaker.guard("tk", "tk", Effect.succeed(500), is500);
+        expect((yield* breaker.state("tk"))._tag).toBe("open");
+        expect(yield* breaker.guard("tk", "tk", Effect.succeed(200), is500)).toBe(200);
+        expect((yield* breaker.state("tk"))._tag).toBe("closed");
+      }),
+      { clock: "test" },
+    ));
+
   test("keys are independent", () =>
     runTest(
       Effect.gen(function* () {

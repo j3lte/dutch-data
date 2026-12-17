@@ -102,7 +102,8 @@ export const getJson = Effect.fn("core.getJson")(function* <T, E = never>(url: s
   if (got.status === 500) {
     const refused = o.refuse?.(got.body, message);
     if (refused !== undefined) return yield* Effect.fail(refused);
-    // other 500s: retried by Upstream's own policy (this time without reading the body ourselves)
+    // other 500s: retried by Upstream's own policy (this time without reading the body ourselves); the first 500 was
+    // inconclusive for the cutoff, this exchange is the one it counts
     if (!NOT_SUPPORTED.test(message)) return yield* up.json<T>(spec);
   }
   const detail = `${message} (GET ${shortUrl(url)})`;
