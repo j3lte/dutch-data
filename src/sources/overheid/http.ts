@@ -1,15 +1,17 @@
 /**
- * HTTP for the overheid source: shared http-client (UA, retries, timeouts) plus a hint on a 401/403 from an API that
- * needs a personal key (no key is ever sent). Every URL is fetched with `publicOnly` (no private/loopback/link-local
+ * HTTP for the overheid source: src/core/http/upstream.ts (UA, retries, timeouts) plus a hint on a 401/403 from an API
+ * that needs a personal key (no key is ever sent). Every URL is fetched with `publicOnly` (no private/loopback/link-local
  * targets, redirects re-checked) unless the caller marks it `trusted`: only URLs this source builds itself on a fixed
  * public host (the CKAN API, RDW Socrata) may skip the check. Caller-supplied URLs, catalog resource URLs and links
  * taken from upstream responses (OGC `next`) are never trusted.
  */
 import { createHash } from "node:crypto";
-import { cached } from "../../cache.ts";
-import { UpstreamError } from "../../errors.ts";
-import { fetchJson, fetchText, request, type RequestOptions } from "../../http-client.ts";
-import { drain } from "../../lib/stream.ts";
+import { Effect } from "effect";
+import type { Scope } from "effect";
+import type { HttpClientResponse } from "effect/http";
+import { Cache } from "../../core/cache/cache.ts";
+import { type SourceUnavailable, UpstreamError } from "../../core/errors.ts";
+import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
 
 export const SOURCE = "overheid";
 /** TTLs in seconds. */
@@ -17,13 +19,15 @@ export const HOUR = 3600;
 export const DAY = 24 * HOUR;
 export const WEEK = 7 * DAY;
 
+export type OverheidHttpError = UpstreamError | SourceUnavailable;
+
 export interface GetOptions {
   /** URL built by this source on a fixed public host: skip the SSRF check. */
   trusted?: boolean;
   timeoutMs?: number;
   retries?: number;
   headers?: Record<string, string>;
-  /** Statuses returned instead of thrown (CKAN answers errors with a JSON body). */
+  /** Statuses returned instead of failed (CKAN answers errors with a JSON body). */
   allowStatus?: readonly number[];
 }
 
@@ -70,9 +74,11 @@ export function keyHint(url: string, status: number): string {
   );
 }
 
-function requestOptions(o: GetOptions): RequestOptions {
+/** The request spec of a GET of `url`: public-only unless trusted, 30 s and 2 retries unless the route says otherwise. */
+export function requestSpec(url: string, o: GetOptions = {}): RequestSpec {
   return {
     source: SOURCE,
+    url,
     headers: o.headers ?? {},
     publicOnly: !o.trusted,
     timeoutMs: o.timeoutMs ?? 30_000,
@@ -81,31 +87,36 @@ function requestOptions(o: GetOptions): RequestOptions {
   };
 }
 
-async function withKeyHint<T>(url: string, p: Promise<T>): Promise<T> {
-  try {
-    return await p;
-  } catch (err) {
-    if (err instanceof UpstreamError && (err.status === 401 || err.status === 403)) {
-      const hint = keyHint(url, err.status);
-      if (hint) throw new UpstreamError(err.source, err.status, err.message + hint, err.url);
-    }
-    throw err;
-  }
+/** A 401/403 from a keyed API's host, with the hint appended to its message. */
+function withHint(url: string, e: OverheidHttpError): OverheidHttpError {
+  if (!(e instanceof UpstreamError)) return e;
+  const hint = keyHint(url, e.status);
+  if (!hint) return e;
+  return new UpstreamError({ source: e.source, status: e.status, message: e.message + hint, reason: e.reason, ...(e.url === undefined ? {} : { url: e.url }) });
 }
 
 /** GET JSON (uncached). */
-export function getJson<T>(url: string, o: GetOptions = {}): Promise<T> {
-  return withKeyHint(url, fetchJson<T>(url, requestOptions(o)));
+export function getJson<T>(url: string, o: GetOptions = {}): Effect.Effect<T, OverheidHttpError, Upstream> {
+  return Effect.gen(function* () {
+    const upstream = yield* Upstream;
+    return yield* upstream.json<T>(requestSpec(url, o));
+  }).pipe(Effect.mapError((e) => withHint(url, e)));
 }
 
 /** GET text (uncached). */
-export function getText(url: string, o: GetOptions = {}): Promise<string> {
-  return withKeyHint(url, fetchText(url, requestOptions(o)));
+export function getText(url: string, o: GetOptions = {}): Effect.Effect<string, OverheidHttpError, Upstream> {
+  return Effect.gen(function* () {
+    const upstream = yield* Upstream;
+    return yield* upstream.text(requestSpec(url, o));
+  }).pipe(Effect.mapError((e) => withHint(url, e)));
 }
 
-/** GET with the body left unread (streamed CSV, size-capped reads). */
-export function open(url: string, o: GetOptions = {}): Promise<Response> {
-  return withKeyHint(url, request(url, requestOptions(o)));
+/** GET with the body left unread (streamed CSV, size-capped reads); it is released when the caller's scope closes. */
+export function open(spec: RequestSpec): Effect.Effect<HttpClientResponse.HttpClientResponse, OverheidHttpError, Upstream | Scope.Scope> {
+  return Effect.gen(function* () {
+    const upstream = yield* Upstream;
+    return yield* upstream.request(spec);
+  }).pipe(Effect.mapError((e) => withHint(spec.url, e)));
 }
 
 /** Short stable cache key for a URL: `<kind>:<sha256 prefix>`. */
@@ -113,20 +124,37 @@ export function cacheKey(kind: string, url: string): string {
   return `${kind}:${createHash("sha256").update(url).digest("base64url").slice(0, 32)}`;
 }
 
-/** `fetcher()` cached under (kind, url) for `ttl` seconds. Store trimmed values, not whole upstream documents. */
-export function cachedFor<T>(kind: string, url: string, ttl: number, fetcher: () => Promise<T>): Promise<T> {
-  return cached(SOURCE, cacheKey(kind, url), ttl, fetcher);
+/** `fetch` cached under (kind, url) for `ttl` seconds. Store trimmed values, not whole upstream documents. */
+export function cachedFor<A, E, R>(kind: string, url: string, ttl: number, fetch: Effect.Effect<A, E, R>): Effect.Effect<A, E, R | Cache> {
+  return Effect.gen(function* () {
+    const cache = yield* Cache;
+    return yield* cache.cached({ source: SOURCE, key: cacheKey(kind, url), ttlSeconds: ttl }, fetch);
+  });
+}
+
+export interface Capped {
+  text: string;
+  bytes: number;
+  truncated: boolean;
 }
 
 /**
  * Read at most `maxBytes` of a response body. Returns the decoded text and whether it was cut off; the rest of the
  * stream is cancelled, so an oversized answer is never buffered whole.
  */
-export async function readCapped(res: Response, maxBytes: number): Promise<{ text: string; bytes: number; truncated: boolean }> {
-  if (!res.body) return { text: "", bytes: 0, truncated: false };
-  const d = await drain(res.body, maxBytes);
-  const all = Buffer.concat(d.chunks, d.size);
-  const kept = d.over ? all.subarray(0, maxBytes) : all;
-  // TextDecoder, not Buffer#toString: it drops a leading BOM; a multi-byte character cut at the limit becomes U+FFFD
-  return { text: new TextDecoder("utf-8").decode(kept), bytes: kept.byteLength, truncated: d.over };
+export function readCapped(res: HttpClientResponse.HttpClientResponse, spec: RequestSpec, maxBytes: number): Effect.Effect<Capped, UpstreamError, Upstream> {
+  return Effect.gen(function* () {
+    const upstream = yield* Upstream;
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    const scanned = yield* upstream.scan(res, { ...spec, maxBytes }, (chunk) => {
+      chunks.push(chunk);
+      size += chunk.byteLength;
+      return false;
+    });
+    const all = Buffer.concat(chunks, size);
+    const kept = scanned.over ? all.subarray(0, maxBytes) : all;
+    // TextDecoder, not Buffer#toString: it drops a leading BOM; a multi-byte character cut at the limit becomes U+FFFD
+    return { text: new TextDecoder("utf-8").decode(kept), bytes: kept.byteLength, truncated: scanned.over };
+  });
 }

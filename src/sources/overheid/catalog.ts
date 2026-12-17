@@ -5,7 +5,11 @@
  * dataset instead of ~8 KB), the total and facet counts (organisation, format) together. Responses are cached
  * (searches 1 h, datasets and facet overviews 24 h, bronhouder words 7 days).
  */
-import { ToolInputError } from "../../errors.ts";
+import { Effect } from "effect";
+import type { Cache } from "../../core/cache/cache.ts";
+import { inputError, type ToolInputError } from "../../core/errors.ts";
+import type { Upstream } from "../../core/http/upstream.ts";
+import type { ToolFailure } from "../../core/tool.ts";
 import { classify, type CkanPackage, type Toegang } from "./access.ts";
 import { cachedFor, getJson, HOUR, WEEK } from "./http.ts";
 import { norm } from "../../lib/text.ts";
@@ -53,7 +57,7 @@ function ckanError(action: string, e: CkanEnvelope<unknown>["error"]): ToolInput
     msg = [e.__type, ...fields].filter(Boolean).join(" ");
   }
   const notFound = e?.__type === "Not Found Error" || /not found/i.test(msg);
-  return new ToolInputError(
+  return inputError(
     `CKAN ${action}: ${msg || "request failed"}`,
     notFound && action === "package_show"
       ? "Find the dataset name with overheid_search_datasets or overheid_route (the `naam` field)."
@@ -62,17 +66,19 @@ function ckanError(action: string, e: CkanEnvelope<unknown>["error"]): ToolInput
 }
 
 /** CKAN action call (GET), uncached. CKAN errors (400/404/409 + JSON envelope) become ToolInputError. */
-async function ckanFetch<T>(action: string, url: string): Promise<T> {
-  // CKAN answers bad input with 400/404/409 and a JSON envelope: read it instead of throwing a bare status
-  const j = await getJson<CkanEnvelope<T>>(url, { trusted: true, allowStatus: [400, 403, 404, 409] });
-  if (!j || typeof j !== "object" || !j.success) throw ckanError(action, j?.error);
-  return j.result as T;
+function ckanFetch<T>(action: string, url: string): Effect.Effect<T, ToolFailure, Upstream> {
+  return Effect.gen(function* () {
+    // CKAN answers bad input with 400/404/409 and a JSON envelope: read it instead of failing with a bare status
+    const j = yield* getJson<CkanEnvelope<T>>(url, { trusted: true, allowStatus: [400, 403, 404, 409] });
+    if (!j || typeof j !== "object" || !j.success) return yield* ckanError(action, j?.error);
+    return j.result as T;
+  });
 }
 
 /** CKAN action call (GET), cached by URL. Returns `result`. */
-export function ckan<T>(action: string, params: CkanParams, ttl = HOUR): Promise<T> {
+export function ckan<T>(action: string, params: CkanParams, ttl = HOUR): Effect.Effect<T, ToolFailure, Upstream | Cache> {
   const url = ckanUrl(action, params);
-  return cachedFor(`ckan-${action}`, url, ttl, () => ckanFetch<T>(action, url));
+  return cachedFor(`ckan-${action}`, url, ttl, ckanFetch<T>(action, url));
 }
 
 // ---------- filters ----------
@@ -87,7 +93,7 @@ export interface Filters {
   org?: string;
   thema?: string;
   /** File types, e.g. ["CSV", "WFS"]. */
-  formaat?: string[];
+  formaat?: readonly string[];
   auteur?: string;
   api?: boolean;
   hvd?: boolean;
@@ -273,17 +279,19 @@ const GENERIC = new Set(
 );
 
 /** Words naming bronhouders (places, agencies) in the catalog — from the authority facet; 1 call, cached 7 days. */
-export function authorityWords(): Promise<Set<string>> {
+function wordsOf(r: PackageSearch): string[] {
+  const out = new Set<string>();
+  for (const i of r.search_facets?.authority?.items ?? []) {
+    for (const w of norm(label(i.name) ?? "").split(WORD_SPLIT)) if (w.length >= 3 && !GENERIC.has(w)) out.add(w);
+  }
+  return [...out];
+}
+
+export function authorityWords(): Effect.Effect<Set<string>, ToolFailure, Upstream | Cache> {
   const url = ckanUrl("package_search", { rows: 0, "facet.field": JSON.stringify(["authority"]), "facet.limit": -1 });
   // cache the derived word list, not the whole facet response (every bronhouder URI)
-  return cachedFor("authority-words", url, WEEK, async () => {
-    const r = await ckanFetch<PackageSearch>("package_search", url);
-    const out = new Set<string>();
-    for (const i of r.search_facets?.authority?.items ?? []) {
-      for (const w of norm(label(i.name) ?? "").split(WORD_SPLIT)) if (w.length >= 3 && !GENERIC.has(w)) out.add(w);
-    }
-    return [...out];
-  }).then((ws) => new Set(ws));
+  const words = cachedFor("authority-words", url, WEEK, Effect.map(ckanFetch<PackageSearch>("package_search", url), wordsOf));
+  return Effect.map(words, (ws) => new Set(ws));
 }
 
 function facet(r: PackageSearch, k: string, lab: (s: string) => string = (s) => s): [string, number][] {
@@ -293,68 +301,84 @@ function facet(r: PackageSearch, k: string, lab: (s: string) => string = (s) => 
   return out;
 }
 
+type Search = Effect.Effect<PackageSearch | undefined, ToolFailure, Upstream | Cache>;
+
+/** One attempt of `search`; `placeNote` is set when it searched words at a named bronhouder. */
+interface Attempt {
+  wijze: Zoekwijze;
+  run: Search;
+}
+
+/** Search attempt 3: place/organisation words as a bronhouder filter, the rest as words ("laadpalen rotterdam"). */
+function placeAttempt(base: CkanParams, fq: string | undefined, noYears: readonly string[], note: { text?: string }): Search {
+  return Effect.gen(function* () {
+    if (noYears.length < 2) return undefined;
+    const known = yield* authorityWords();
+    const places = noYears.filter((t) => known.has(t));
+    const rest = noYears.filter((t) => !known.has(t));
+    if (!places.length || !rest.length) return undefined;
+    note.text = `geen treffers voor '${rest.join(" ")}' bij bronhouder '${places.join(" ")}' — getoonde datasets komen van andere bronhouders`;
+    const fq2 = [fq, authorityFq(places)].filter(Boolean).join(" AND ");
+    return yield* ckan<PackageSearch>("package_search", { ...base, fq: fq2, q: rest.join(" ") });
+  });
+}
+
+function attempts(ws: readonly string[], base: CkanParams, fq: string | undefined, note: { text?: string }): Attempt[] {
+  const noYears = ws.filter((t) => !YEAR.test(t));
+  const none: Search = Effect.succeed(undefined);
+  return [
+    { wijze: ws.length ? "alle woorden" : "filter", run: ckan<PackageSearch>("package_search", { ...base, q: ws.join(" ") || undefined }) },
+    {
+      wijze: "alle woorden",
+      run: noYears.length && noYears.length < ws.length ? ckan<PackageSearch>("package_search", { ...base, q: noYears.join(" ") }) : none,
+    },
+    { wijze: "woorden + bronhouder", run: placeAttempt(base, fq, noYears, note) },
+    {
+      wijze: "een van de woorden",
+      run: noYears.length > 1 ? ckan<PackageSearch>("package_search", { ...base, q: `text:(${noYears.join(" OR ")})` }) : none,
+    },
+  ];
+}
+
 /**
  * Hits + total + facets in one call. Attempts, cheapest first; a later one only runs when the previous found < 3
  * datasets: 1. all words  2. without years (titles rarely carry them)  3. place/organisation words as a bronhouder
  * filter (authority), the rest as words — "laadpalen rotterdam"  4. any word (Solr ranks rare words first).
  */
-export async function search(q: string, f: Filters = {}, rows = 10, sort?: string): Promise<SearchResult> {
-  const ws = terms(q);
-  const fq = buildFq(f);
-  const base: CkanParams = {
-    rows: Math.min(rows, MAX_ROWS),
-    fl: FL,
-    fq,
-    sort,
-    "facet.field": JSON.stringify(["organization", "res_format"]),
-    "facet.limit": 10,
-  };
-  const noYears = ws.filter((t) => !YEAR.test(t));
-  let placeNote: string | undefined;
-  const attempts: [Zoekwijze, () => Promise<PackageSearch | undefined>][] = [
-    [ws.length ? "alle woorden" : "filter", () => ckan<PackageSearch>("package_search", { ...base, q: ws.join(" ") || undefined })],
-    [
-      "alle woorden",
-      async () => (noYears.length && noYears.length < ws.length ? ckan<PackageSearch>("package_search", { ...base, q: noYears.join(" ") }) : undefined),
-    ],
-    [
-      "woorden + bronhouder",
-      async () => {
-        if (noYears.length < 2) return undefined;
-        const known = await authorityWords();
-        const places = noYears.filter((t) => known.has(t));
-        const rest = noYears.filter((t) => !known.has(t));
-        if (!places.length || !rest.length) return undefined;
-        placeNote = `geen treffers voor '${rest.join(" ")}' bij bronhouder '${places.join(" ")}' — getoonde datasets komen van andere bronhouders`;
-        const fq2 = [fq, authorityFq(places)].filter(Boolean).join(" AND ");
-        return ckan<PackageSearch>("package_search", { ...base, fq: fq2, q: rest.join(" ") });
-      },
-    ],
-    [
-      "een van de woorden",
-      async () => (noYears.length > 1 ? ckan<PackageSearch>("package_search", { ...base, q: `text:(${noYears.join(" OR ")})` }) : undefined),
-    ],
-  ];
-  let r: PackageSearch = { count: -1, results: [] };
-  let zoekwijze: Zoekwijze = "filter";
-  for (const [wijze, run] of attempts) {
-    const x = await run(); // sequential on purpose: each attempt only runs when the previous one missed
-    if (x && wijze === "woorden + bronhouder" && x.count > 0) {
-      placeNote = undefined;
-      // a hit at the named bronhouder is precise: don't let the any-word search (always more hits) replace it
-      if (x.count >= r.count) [r, zoekwijze] = [x, wijze];
-      break;
+export function search(q: string, f: Filters = {}, rows = 10, sort?: string): Effect.Effect<SearchResult, ToolFailure, Upstream | Cache> {
+  return Effect.gen(function* () {
+    const ws = terms(q);
+    const fq = buildFq(f);
+    const base: CkanParams = {
+      rows: Math.min(rows, MAX_ROWS),
+      fl: FL,
+      fq,
+      sort,
+      "facet.field": JSON.stringify(["organization", "res_format"]),
+      "facet.limit": 10,
+    };
+    const note: { text?: string } = {};
+    let r: PackageSearch = { count: -1, results: [] };
+    let zoekwijze: Zoekwijze = "filter";
+    for (const { wijze, run } of attempts(ws, base, fq, note)) {
+      const x = yield* run; // sequential on purpose: each attempt only runs when the previous one missed
+      if (x && wijze === "woorden + bronhouder" && x.count > 0) {
+        note.text = undefined;
+        // a hit at the named bronhouder is precise: don't let the any-word search (always more hits) replace it
+        if (x.count >= r.count) [r, zoekwijze] = [x, wijze];
+        break;
+      }
+      if (x && x.count > r.count) [r, zoekwijze] = [x, wijze];
+      if (r.count >= 3) break;
     }
-    if (x && x.count > r.count) [r, zoekwijze] = [x, wijze];
-    if (r.count >= 3) break;
-  }
-  if (zoekwijze !== "een van de woorden") placeNote = undefined;
-  return {
-    totaal: Math.max(r.count, 0),
-    zoekwijze,
-    ...(placeNote ? { let: placeNote } : {}),
-    organisaties: facet(r, "organization"),
-    formaten: facet(r, "res_format", fmt),
-    datasets: (Array.isArray(r.results) ? r.results : []).map(toHit),
-  };
+    const placeNote = zoekwijze === "een van de woorden" ? note.text : undefined;
+    return {
+      totaal: Math.max(r.count, 0),
+      zoekwijze,
+      ...(placeNote ? { let: placeNote } : {}),
+      organisaties: facet(r, "organization"),
+      formaten: facet(r, "res_format", fmt),
+      datasets: (Array.isArray(r.results) ? r.results : []).map(toHit),
+    };
+  });
 }

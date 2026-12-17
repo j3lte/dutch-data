@@ -7,7 +7,9 @@ import {
   intDefault,
   oneOf,
   oneOfDefault,
+  optBool,
   optInt,
+  optNumList,
   optOneOf,
   optStr,
   optStrList,
@@ -129,6 +131,25 @@ describe("schema helpers", () => {
     expect(inputJsonSchema(s).properties).toEqual({
       ecli: { type: "array", items: { type: "string", minLength: 1 }, minItems: 1, description: "ECLIs." },
     });
+  });
+
+  test("optBool: optional boolean, described, no default", () => {
+    const s = Schema.Struct({ geo: optBool("Geo.") });
+    expect(decode(s, {})).toEqual(Exit.succeed({}));
+    expect(decode(s, { geo: true })).toEqual(Exit.succeed({ geo: true }));
+    expect(Exit.isFailure(decode(s, { geo: "yes" }))).toBe(true);
+    expect(inputJsonSchema(s).properties).toEqual({ geo: { type: "boolean", description: "Geo." } });
+    expect(inputJsonSchema(s).required ?? []).toEqual([]);
+  });
+
+  test("optNumList: finite numbers only, item count bounds exported as minItems/maxItems", () => {
+    const s = Schema.Struct({ bbox: optNumList("Box.", { min: 4, max: 4 }) });
+    expect(decode(s, { bbox: [4.8, 52.3, 5, 52.4] })).toEqual(Exit.succeed({ bbox: [4.8, 52.3, 5, 52.4] }));
+    expect(Exit.isFailure(decode(s, { bbox: [1, 2, 3] }))).toBe(true);
+    expect(Exit.isFailure(decode(s, { bbox: [1, 2, 3, 4, 5] }))).toBe(true);
+    expect(Exit.isFailure(decode(s, { bbox: [1, 2, 3, Number.POSITIVE_INFINITY] }))).toBe(true);
+    expect(Exit.isFailure(decode(s, { bbox: [1, 2, 3, Number.NaN] }))).toBe(true);
+    expect(inputJsonSchema(s).properties).toEqual({ bbox: { type: "array", items: { type: "number" }, minItems: 4, maxItems: 4, description: "Box." } });
   });
 
   test("Review Focus 1 (decode side): unknown properties are ignored", () => {

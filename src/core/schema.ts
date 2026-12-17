@@ -20,6 +20,13 @@ export interface IntOptions {
   max?: number;
 }
 
+export interface NumListOptions {
+  /** Minimum number of items. */
+  min?: number;
+  /** Maximum number of items. */
+  max?: number;
+}
+
 export interface StrListOptions {
   /** Minimum number of items. */
   min?: number;
@@ -92,6 +99,25 @@ export function intDefault(description: string, value: number, o: IntOptions = {
 
 export function boolDefault(description: string, value: boolean) {
   return Schema.Boolean.annotate({ description, default: value }).pipe(Schema.withDecodingDefaultKey(Effect.succeed(value)));
+}
+
+export function optBool(description: string) {
+  return Schema.optionalKey(Schema.Boolean.annotate({ description }));
+}
+
+/** Item count bounds as one check when both are given (a bounding box: exactly 4). */
+function listLength(o: NumListOptions): SchemaAST.Check<readonly unknown[]>[] {
+  if (o.min !== undefined && o.max !== undefined) return [Schema.isBetweenLength(o.min, o.max)];
+  if (o.min !== undefined) return [Schema.isMinLength(o.min)];
+  if (o.max !== undefined) return [Schema.isMaxLength(o.max)];
+  return [];
+}
+
+/** A list of finite numbers (no NaN or infinity: zod's `z.number()` refused them too). */
+export function optNumList(description: string, o: NumListOptions = {}) {
+  const list = Schema.Array(Schema.Finite);
+  const [first, ...rest] = listLength(o);
+  return Schema.optionalKey((first ? list.check(first, ...rest) : list).annotate({ description }));
 }
 
 export function oneOf<const L extends readonly [string, ...string[]]>(description: string, values: L) {

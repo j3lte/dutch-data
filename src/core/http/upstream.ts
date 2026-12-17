@@ -62,6 +62,13 @@ export interface RequestSpec {
 
 export type CacheOption<A> = Omit<CacheRoute<A>, "source">;
 
+/** What `scan` read: bytes pushed, whether `push` stopped it, whether it stopped past `maxBytes`. */
+export interface Scanned {
+  bytes: number;
+  stopped: boolean;
+  over: boolean;
+}
+
 export interface HttpStats {
   calls: number;
   bytes: number;
@@ -83,6 +90,13 @@ export class Upstream extends Context.Service<
      * response is already in hand, the exchange cannot be retried): reset -> `network`, stall -> `timeout`.
      */
     read(res: HttpClientResponse.HttpClientResponse, spec: RequestSpec): Effect.Effect<string, UpstreamError>;
+    /**
+     * The body of a `request()` response streamed chunk by chunk into `push` (true = stop reading), under `read`'s
+     * read budget and failure rules, for a body read only as far as the answer needs (a CSV scan, a capped text).
+     * Unlike `read`, more than `maxBytes` is no refusal: reading stops with `over`, and the caller answers from what
+     * arrived. `push` must not throw (a thrown error is a defect).
+     */
+    scan(res: HttpClientResponse.HttpClientResponse, spec: RequestSpec, push: (chunk: Uint8Array) => boolean): Effect.Effect<Scanned, UpstreamError>;
     stats(): Effect.Effect<Record<string, HttpStats>>;
   }
 >()("dutch-data/Upstream") {}
@@ -312,6 +326,41 @@ async function readUpTo(body: ReadableStream<Uint8Array>, limit: number, signal:
   }
 }
 
+/** A bounded scan: what `readUpTo` reports, without keeping the chunks, plus a `push` that threw. */
+interface ScanState extends Scanned {
+  error?: unknown;
+  thrown?: { error: unknown };
+}
+
+/**
+ * Feed `body` to `push` until it ends, `push` returns true, more than `limit` bytes arrived, it fails, or `signal`
+ * aborts. The stream is cancelled whenever the scan stops early. Never rejects.
+ */
+async function scanUpTo(body: ReadableStream<Uint8Array>, limit: number, signal: AbortSignal, push: (chunk: Uint8Array) => boolean): Promise<ScanState> {
+  const reader = body.getReader();
+  const stop = () => void reader.cancel().catch(() => undefined);
+  signal.addEventListener("abort", stop, { once: true });
+  const s: ScanState = { bytes: 0, stopped: false, over: false };
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return s;
+      s.bytes += value.byteLength;
+      try {
+        if (push(value)) return { ...s, stopped: true };
+      } catch (error) {
+        return { ...s, thrown: { error } };
+      }
+      if (s.bytes > limit) return { ...s, over: true };
+    }
+  } catch (error) {
+    return { ...s, error };
+  } finally {
+    signal.removeEventListener("abort", stop);
+    stop();
+  }
+}
+
 /** The chunks as one buffer; a single chunk is wrapped, not copied. */
 function joined(d: Drained): Uint8Array {
   const only = d.chunks.length === 1 ? d.chunks[0] : undefined;
@@ -514,6 +563,44 @@ function readResponse(ctx: Ctx, res: HttpClientResponse.HttpClientResponse, spec
   });
 }
 
+/** `scan`: like `readResponse`, but streamed into `push` and never refused for its size. */
+function scanResponse(
+  ctx: Ctx,
+  res: HttpClientResponse.HttpClientResponse,
+  spec: RequestSpec,
+  push: (chunk: Uint8Array) => boolean,
+): Effect.Effect<Scanned, UpstreamError> {
+  return Effect.gen(function* () {
+    const settings = yield* UpstreamSettings;
+    const x: Exchange = {
+      spec,
+      first: firstHop(spec),
+      routeMs: spec.timeoutMs ?? settings.timeoutMs,
+      retries: 0,
+      stats: statFor(ctx.stats, spec.source),
+      started: yield* Clock.currentTimeMillis,
+    };
+    const body = bodyOf(res);
+    if (!body) return { bytes: 0, stopped: false, over: false };
+    const max = spec.maxBytes ?? settings.maxBytes;
+    const { ms, cut } = yield* readBudget(x);
+    const d = yield* Effect.promise((signal) => scanUpTo(body, max, signal, push)).pipe(
+      Effect.timeoutOrElse({
+        duration: ms,
+        orElse: () => (cut ? fail(spec, "deadline", `timeout ${READ}; ${NO_TIME}`) : Effect.succeed(undefined)),
+      }),
+    );
+    if (!d) return yield* fail(spec, "timeout", `timeout ${READ}`, res.status);
+    if (d.thrown) return yield* Effect.die(d.thrown.error);
+    if (d.error !== undefined) {
+      const f = readFailure(d.error);
+      return yield* fail(spec, f.reason, f.message, res.status);
+    }
+    x.stats.bytes += d.bytes;
+    return { bytes: d.bytes, stopped: d.stopped, over: d.over };
+  });
+}
+
 function routed<A>(cache: Context.Service.Shape<typeof Cache>, spec: RequestSpec, route: CacheOption<A> | undefined, fetch: Effect.Effect<A, Errors>) {
   return route ? cache.cached({ ...route, source: spec.source }, fetch) : fetch;
 }
@@ -536,6 +623,7 @@ const make = Effect.gen(function* () {
     text: (spec) => routed(cache, spec, spec.cache, body(spec, readText)),
     bytes: (spec) => body(spec, readBody),
     read: (res, spec) => readResponse(ctx, res, spec),
+    scan: (res, spec, push) => scanResponse(ctx, res, spec, push),
     stats: () => Effect.sync(() => Object.fromEntries([...ctx.stats].map(([k, v]) => [k, { ...v }]))),
   });
 });

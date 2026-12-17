@@ -543,8 +543,8 @@ describe("HTTP MCP handler hardening", () => {
     expect(noRaw).toContain("Tweede Kamer");
     expect(noRaw).not.toContain("_raw");
     const all = await instructions({});
-    // rechtspraak_raw is served by the Effect app since Task 18 (test/app/mcp.test.ts)
-    for (const name of ["cbs_raw", "tk_raw", "politie_raw", "overheid_get"]) expect(all).toContain(name);
+    // rechtspraak_raw (Task 18) and overheid_get/overheid_ckan (Task 19) are served by the Effect app (test/app/mcp.test.ts)
+    for (const name of ["cbs_raw", "tk_raw", "politie_raw"]) expect(all).toContain(name);
   });
 });
 

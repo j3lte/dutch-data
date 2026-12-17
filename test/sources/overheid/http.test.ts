@@ -1,15 +1,10 @@
 // 401/403 hint for APIs that need a personal key: dutch-data sends no keys, so the hint says so and points to a
 // keyless route. Host matching is exact host or subdomain, https only. Offline: mocked fetch.
-import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { UpstreamError } from "../../../src/errors.ts";
+import { describe, expect, test } from "bun:test";
+import { Effect } from "effect";
+import { UpstreamError } from "../../../src/core/errors.ts";
 import { getJson, keyHint } from "../../../src/sources/overheid/http.ts";
-import { cleanupTempDirs, mockFetch, restoreFetch, text, useTempConfig } from "../../helpers.ts";
-
-beforeEach(() => {
-  useTempConfig();
-});
-afterEach(() => restoreFetch());
-afterAll(() => cleanupTempDirs());
+import { runTest, text, world } from "../../support/effect.ts";
 
 describe("keyHint", () => {
   test.each([
@@ -44,24 +39,18 @@ describe("keyHint", () => {
 
 describe("requests", () => {
   test("no credentials are sent; a 401 from a keyed host carries the hint", async () => {
-    const calls = mockFetch(() => text("unauthorized", 401));
     // trusted skips the DNS-based public-host check, which needs the network
-    const err = await getJson("https://api.dataplatform.knmi.nl/open-data/v1/datasets", { trusted: true, retries: 0 }).then(
-      () => undefined,
-      (e: unknown) => e,
-    );
+    const err = await runTest(Effect.flip(getJson("https://api.dataplatform.knmi.nl/open-data/v1/datasets", { trusted: true, retries: 0 })), {
+      route: () => text("unauthorized", 401),
+    });
     expect(err).toBeInstanceOf(UpstreamError);
     expect((err as UpstreamError).status).toBe(401);
     expect((err as UpstreamError).message).toContain("does not support (yet)");
-    expect(calls).toHaveLength(1);
-    expect(Object.keys(calls[0]!.headers).sort()).toEqual(["accept", "user-agent"]);
+    expect(world().calls).toHaveLength(1);
+    expect(Object.keys(world().calls[0]!.headers).sort()).toEqual(["accept", "user-agent"]);
   });
   test("a 401 from another host is left as is", async () => {
-    mockFetch(() => text("unauthorized", 401));
-    const err = await getJson("https://data.overheid.nl/x", { trusted: true, retries: 0 }).then(
-      () => undefined,
-      (e: unknown) => e,
-    );
+    const err = await runTest(Effect.flip(getJson("https://data.overheid.nl/x", { trusted: true, retries: 0 })), { route: () => text("unauthorized", 401) });
     expect(err).toBeInstanceOf(UpstreamError);
     expect((err as UpstreamError).message).not.toContain("personal key");
   });

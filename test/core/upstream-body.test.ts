@@ -393,6 +393,95 @@ describe("Upstream read", () => {
     ));
 });
 
+describe("Upstream scan", () => {
+  /** `request()`, then `scan()` of its body into `push`. */
+  function requestThenScan(spec: Spec, push: (chunk: Uint8Array) => boolean) {
+    return Effect.scoped(
+      Upstream.use((u) =>
+        Effect.gen(function* () {
+          const full = { url: URL_X, ...spec };
+          const res = yield* u.request(full);
+          return yield* u.scan(res, full, push);
+        }),
+      ),
+    );
+  }
+
+  /** A body of `n` chunks of 10 bytes; records how many were pulled and whether the stream was cancelled. */
+  function chunked(n: number, state: { pulled: number; cancelled: boolean }): Response {
+    return new Response(
+      new ReadableStream<Uint8Array>({
+        pull(c) {
+          if (state.pulled++ >= n) return c.close();
+          c.enqueue(encoder.encode("0123456789"));
+        },
+        cancel() {
+          state.cancelled = true;
+        },
+      }),
+    );
+  }
+
+  test("pushes every chunk to the end and counts the bytes", async () => {
+    const got: string[] = [];
+    const r = await runTest(
+      Effect.gen(function* () {
+        const scanned = yield* requestThenScan({ source: "s" }, (c) => {
+          got.push(new TextDecoder().decode(c));
+          return false;
+        });
+        return { scanned, stats: yield* Upstream.use((u) => u.stats()) };
+      }),
+      { route: () => chunked(3, { pulled: 0, cancelled: false }) },
+    );
+    expect(got.join("")).toBe("0123456789".repeat(3));
+    expect(r.scanned).toEqual({ bytes: 30, stopped: false, over: false });
+    expect(r.stats.s?.bytes).toBe(30);
+  });
+
+  test("push returning true stops the read and cancels the stream", async () => {
+    const state = { pulled: 0, cancelled: false };
+    const r = await runTest(requestThenScan({ source: "s" }, () => true), { route: () => chunked(1000, state) });
+    expect(r).toEqual({ bytes: 10, stopped: true, over: false });
+    expect(state.cancelled).toBe(true);
+    expect(state.pulled).toBeLessThan(10);
+  });
+
+  test("more than maxBytes stops with over (no refusal): the caller answers from what it got", async () => {
+    const state = { pulled: 0, cancelled: false };
+    const r = await runTest(requestThenScan({ source: "s", maxBytes: 25 }, () => false), { route: () => chunked(1000, state) });
+    expect(r).toEqual({ bytes: 30, stopped: false, over: true });
+    expect(state.cancelled).toBe(true);
+  });
+
+  test("a reset mid-body fails with reason network", async () => {
+    const err = failure(await runTestExit(requestThenScan({ source: "s" }, () => false), { route: () => resetMidBody() }));
+    expect(err).toMatchObject({ reason: "network", message: "connection failed while reading the response body: terminated" });
+  });
+
+  test("a stalled body fails with reason timeout after the route timeout, stream cancelled", () => {
+    const state = { cancelled: false };
+    return runTest(
+      Effect.gen(function* () {
+        const { exit, at } = yield* drive(requestThenScan({ source: "s", timeoutMs: 30 }, () => false), 10);
+        expect(failure(exit)).toMatchObject({ reason: "timeout", message: "timeout while reading the response body" });
+        expect(at).toBeLessThanOrEqual(60);
+        expect(state.cancelled).toBe(true);
+      }),
+      { ...T, route: () => stalledBody(state) },
+    );
+  });
+
+  test("the deadline cuts the scan: reason deadline", () =>
+    runTest(
+      Effect.gen(function* () {
+        const { exit } = yield* drive(requestThenScan({ source: "s", timeoutMs: 120_000 }, () => false).pipe(withDeadline("t", 60)), 1000);
+        expect(failure(exit)).toMatchObject({ reason: "deadline" });
+      }),
+      { ...T, route: () => stalledBody({ cancelled: false }) },
+    ));
+});
+
 describe("Upstream cache routing", () => {
   const START = Date.parse("2026-12-17T12:00:00Z");
   const cache = { key: "k", ttlSeconds: 600 };

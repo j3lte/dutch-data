@@ -9,7 +9,6 @@ import { ConfigError, getConfig, type SourceEnvName } from "../config.ts";
 import { runtimeName, runtimeVersion } from "../runtime/index.ts";
 import { VERSION } from "../version.ts";
 import { source as cbs } from "./cbs/index.ts";
-import { source as overheid } from "./overheid/index.ts";
 import { source as politie } from "./politie/index.ts";
 import { source as tk } from "./tk/index.ts";
 import { defineTool, type Source, type ToolDef } from "./types.ts";
@@ -17,8 +16,8 @@ import { defineTool, type Source, type ToolDef } from "./types.ts";
 export type { Source, ToolDef } from "./types.ts";
 
 /** Data sources, in the order tools are listed. */
-// rechtspraak moved to the Effect registry (src/app/registry.ts)
-const DATA_SOURCES: readonly Source[] = [cbs, politie, tk, overheid];
+// rechtspraak and overheid moved to the Effect registry (src/app/registry.ts)
+const DATA_SOURCES: readonly Source[] = [cbs, politie, tk];
 
 /** False when SOURCES names other sources. The meta source is always selected. */
 function selected(s: Source): boolean {
