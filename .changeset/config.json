@@ -1,6 +1,6 @@
 {
   "$schema": "https://unpkg.com/@changesets/config@4.1.0/schema.json",
-  "changelog": ["@changesets/changelog-github", { "repo": "j3lte/dutch-data" }],
+  "changelog": ["../scripts/changelog.ts", { "repo": "j3lte/dutch-data", "maintainers": ["j3lte"] }],
   "commit": false,
   "access": "public",
   "baseBranch": "main",
