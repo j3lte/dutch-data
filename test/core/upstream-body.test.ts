@@ -322,6 +322,77 @@ function withNotes<A, E, R>(f: Effect.Effect<A, E, R>): Effect.Effect<{ value: A
   });
 }
 
+describe("Upstream read", () => {
+  /** `request()` (400 allowed), then `read()` of its body. */
+  function requestThenRead(spec: Spec) {
+    return Effect.scoped(
+      Upstream.use((u) =>
+        Effect.gen(function* () {
+          const full = { url: URL_X, allowStatus: [400], ...spec };
+          const res = yield* u.request(full);
+          return yield* u.read(res, full);
+        }),
+      ),
+    );
+  }
+
+  test("reads the body of a request() response as text (BOM kept) and counts the bytes", async () => {
+    const r = await runTest(
+      Effect.gen(function* () {
+        const body = yield* requestThenRead({ source: "r" });
+        return { body, stats: yield* Upstream.use((u) => u.stats()) };
+      }),
+      { route: () => text("\ufeffoops", 400) },
+    );
+    expect(r.body).toBe("\ufeffoops");
+    expect(r.stats.r?.bytes).toBe(7);
+  });
+
+  test("a body over maxBytes is refused, not counted, not fallback-eligible", async () => {
+    const err = failure(await runTestExit(requestThenRead({ source: "r", maxBytes: 100 }), { route: () => text("x".repeat(500), 400) }));
+    expect(err).toMatchObject({ reason: "refused", status: 400, message: "response too large (over 100 bytes)" });
+    expect(isCounted(err)).toBe(false);
+    expect(isFallbackEligible(err)).toBe(false);
+  });
+
+  test("a declared content-length over the cap is refused unread", async () => {
+    const err = failure(
+      await runTestExit(requestThenRead({ source: "r", maxBytes: 100 }), { route: () => new Response("{}", { status: 400, headers: { "content-length": "5000" } }) }),
+    );
+    expect(err).toMatchObject({ reason: "refused", message: "response too large (5000 bytes, limit 100)" });
+  });
+
+  test("a reset mid-body fails with reason network (no retry: the response is in hand)", async () => {
+    const err = failure(await runTestExit(requestThenRead({ source: "r" }), { route: () => resetMidBody() }));
+    expect(err).toBeInstanceOf(UpstreamError);
+    expect(err).toMatchObject({ reason: "network", message: "connection failed while reading the response body: terminated" });
+    expect(calls()).toBe(1);
+  });
+
+  test("a stalled body fails with reason timeout after the route timeout, stream cancelled", () => {
+    const state = { cancelled: false };
+    return runTest(
+      Effect.gen(function* () {
+        const { exit, at } = yield* drive(requestThenRead({ source: "r", timeoutMs: 30 }), 10);
+        expect(failure(exit)).toMatchObject({ reason: "timeout", message: "timeout while reading the response body" });
+        expect(at).toBeLessThanOrEqual(60);
+        expect(state.cancelled).toBe(true);
+      }),
+      { ...T, route: () => stalledBody(state) },
+    );
+  });
+
+  test("the deadline cuts the read: reason deadline", () =>
+    runTest(
+      Effect.gen(function* () {
+        const { exit } = yield* drive(requestThenRead({ source: "r", timeoutMs: 120_000 }).pipe(withDeadline("t", 60)), 1000);
+        expect(failure(exit)).toMatchObject({ reason: "deadline" });
+        expect(isFallbackEligible(failure(exit))).toBe(true);
+      }),
+      { ...T, route: () => stalledBody({ cancelled: false }) },
+    ));
+});
+
 describe("Upstream cache routing", () => {
   const START = Date.parse("2026-12-17T12:00:00Z");
   const cache = { key: "k", ttlSeconds: 600 };

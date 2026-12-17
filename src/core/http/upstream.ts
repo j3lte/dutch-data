@@ -77,6 +77,12 @@ export class Upstream extends Context.Service<
     json<A>(spec: RequestSpec & { cache?: CacheOption<A> }): Effect.Effect<A, Errors>;
     text(spec: RequestSpec & { cache?: CacheOption<string> }): Effect.Effect<string, Errors>;
     bytes(spec: RequestSpec): Effect.Effect<Uint8Array, Errors>;
+    /**
+     * The body of a `request()` response as text, under the same caps and deadline rules as `text`: `maxBytes`, a
+     * read budget of the route timeout (starting now) capped by the deadline. A failing read is final here (the
+     * response is already in hand, the exchange cannot be retried): reset -> `network`, stall -> `timeout`.
+     */
+    read(res: HttpClientResponse.HttpClientResponse, spec: RequestSpec): Effect.Effect<string, UpstreamError>;
     stats(): Effect.Effect<Record<string, HttpStats>>;
   }
 >()("dutch-data/Upstream") {}
@@ -491,6 +497,23 @@ function readJson<A>(x: Exchange, res: HttpClientResponse.HttpClientResponse): E
   });
 }
 
+/** `read`: a fresh budget for a response `request()` handed back; a failed read cannot retry, so it fails. */
+function readResponse(ctx: Ctx, res: HttpClientResponse.HttpClientResponse, spec: RequestSpec): Effect.Effect<string, UpstreamError> {
+  return Effect.gen(function* () {
+    const settings = yield* UpstreamSettings;
+    const x: Exchange = {
+      spec,
+      first: firstHop(spec),
+      routeMs: spec.timeoutMs ?? settings.timeoutMs,
+      retries: 0,
+      stats: statFor(ctx.stats, spec.source),
+      started: yield* Clock.currentTimeMillis,
+    };
+    const r = yield* readText(x, res);
+    return r._tag === "value" ? r.value : yield* fail(spec, r.reason, r.message, res.status);
+  });
+}
+
 function routed<A>(cache: Context.Service.Shape<typeof Cache>, spec: RequestSpec, route: CacheOption<A> | undefined, fetch: Effect.Effect<A, Errors>) {
   return route ? cache.cached({ ...route, source: spec.source }, fetch) : fetch;
 }
@@ -512,6 +535,7 @@ const make = Effect.gen(function* () {
     },
     text: (spec) => routed(cache, spec, spec.cache, body(spec, readText)),
     bytes: (spec) => body(spec, readBody),
+    read: (res, spec) => readResponse(ctx, res, spec),
     stats: () => Effect.sync(() => Object.fromEntries([...ctx.stats].map(([k, v]) => [k, { ...v }]))),
   });
 });
