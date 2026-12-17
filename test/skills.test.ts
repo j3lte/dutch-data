@@ -5,9 +5,8 @@ import { join } from "node:path";
 import { FALLBACK_HEADING, REQUIRES_HEADING } from "../scripts/skill-requires.ts";
 import { sources as effectSources } from "../src/app/registry.ts";
 import { sources as oldSources } from "../src/sources/index.ts";
-import { effectTools as tkEffectTools } from "../src/sources/tk/index.ts";
 
-// both registries until the old one is removed (Task 24), plus the tk tools in neither until Task 23
+// both registries until the old one is removed (Task 24)
 const sources = [...oldSources, ...effectSources];
 
 const skillsDir = join(import.meta.dirname, "..", "skills");
@@ -15,7 +14,6 @@ const skills = readdirSync(skillsDir).filter((d) => statSync(join(skillsDir, d))
 
 const toolNames = new Set<string>();
 for (const s of sources) for (const t of s.tools) toolNames.add(t.name);
-for (const t of tkEffectTools) toolNames.add(t.name);
 const prefixes = [...new Set(sources.map((s) => s.id.replace(/-/g, "_")))];
 /** Upstream API field names that look like tool names. */
 const NOT_TOOLS = new Set(["rechtspraak_id"]);

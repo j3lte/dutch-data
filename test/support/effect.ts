@@ -19,6 +19,7 @@ import { SqliteFiles, sqliteFilesLayer } from "../../src/core/db.ts";
 import { Upstream, upstreamLayer } from "../../src/core/http/upstream.ts";
 import { isLogLevel, loggerLayer } from "../../src/core/log.ts";
 import { Memo, memoLayer } from "../../src/core/memo.ts";
+import { PdfText, pdfTextLayer } from "../../src/sources/tk/files.ts";
 
 export interface FetchCall {
   url: string;
@@ -39,7 +40,7 @@ export interface TestWorld {
 }
 
 /** Services `runTest` provides. Grows as core tasks land. */
-export type TestServices = AppConfig | HttpClient.HttpClient | SqliteFiles | CacheStore | Cache | Breaker | Upstream | Memo | Scope.Scope;
+export type TestServices = AppConfig | HttpClient.HttpClient | SqliteFiles | CacheStore | Cache | Breaker | Upstream | Memo | PdfText | Scope.Scope;
 
 /** Services `testLayer` must build; `Scope` comes from `Effect.scoped`. A service missing from the layer fails to compile. */
 type LayerServices = Exclude<TestServices, Scope.Scope>;
@@ -91,7 +92,7 @@ function testLayer(w: TestWorld, o: TestOptions): Layer.Layer<LayerServices> {
   const store = cacheStoreLayer.pipe(Layer.provide(Layer.merge(config, sqliteFilesLayer)));
   const cache = cacheLayer.pipe(Layer.provideMerge(store));
   const upstream = upstreamLayer.pipe(Layer.provideMerge(Layer.mergeAll(http, cache, breakerLayer)));
-  const base = Layer.mergeAll(upstream, config, logger, sqliteFilesLayer, memoLayer);
+  const base = Layer.mergeAll(upstream, config, logger, sqliteFilesLayer, memoLayer, pdfTextLayer);
   return o.clock === "test" ? Layer.merge(base, TestClock.layer()) : base;
 }
 

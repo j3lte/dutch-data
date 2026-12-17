@@ -27,7 +27,7 @@ const meta = makeMetaSource(data);
 const all = [meta, ...data];
 
 describe("registry", () => {
-  test("starts with only the meta source until sources are ported", () => {
+  test("the meta source comes first, with dutch_data_sources", () => {
     expect(sources[0]).toBe(metaSource);
     expect(metaSource.id).toBe("dutch-data");
     expect(metaSource.tools.map((t) => t.name)).toEqual(["dutch_data_sources"]);
@@ -77,5 +77,39 @@ describe("registry", () => {
       }),
     );
     expect(stats.map((s) => [s.source, s.maxMb])).toEqual([["cbs", 200], ["tk", 50]]);
+  });
+
+});
+
+describe("the real registry (every data source since Task 23)", () => {
+  test("the five data sources in their README order, after the meta source", () => {
+    expect(sources.map((s) => s.id)).toEqual(["dutch-data", "cbs", "politie", "tk", "rechtspraak", "overheid"]);
+  });
+
+  test("every data source has at least one raw passthrough, hidden with RAW_TOOLS=false", () => {
+    for (const s of sources) if (s.id !== "dutch-data") expect([s.id, s.tools.some((t) => t.raw)]).toEqual([s.id, true]);
+    const all = enabledTools(cfg()).map((t) => t.name);
+    const noRaw = enabledTools(cfg({ RAW_TOOLS: "false" })).map((t) => t.name);
+    expect(all).toContain("tk_raw");
+    expect(noRaw.length).toBeLessThan(all.length);
+    for (const s of sources) for (const t of s.tools) if (t.raw) expect(noRaw).not.toContain(t.name);
+  });
+
+  test("SOURCES=tk enables tk and the meta source only", () => {
+    const config = cfg({ SOURCES: " TK" });
+    expect(enabledSources(config).map((s) => s.id)).toEqual(["dutch-data", "tk"]);
+    for (const t of enabledTools(config)) expect(t.name).toMatch(/^(dutch_data|tk)_/);
+    expect(Effect.runSync(Effect.exit(checkSourceSelection(config)))._tag).toBe("Success");
+  });
+
+  test("registerLimits gives tk's cache its 100 MB", async () => {
+    const stats = await runTest(
+      Effect.gen(function* () {
+        yield* registerLimits();
+        const store = yield* CacheStore;
+        return yield* store.stats("tk");
+      }),
+    );
+    expect(stats.map((s) => [s.source, s.maxMb])).toEqual([["tk", 100]]);
   });
 });

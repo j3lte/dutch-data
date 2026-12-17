@@ -1,23 +1,9 @@
-/** Shared offline helpers for the tk tests: tool calls, URL helpers, fixtures and an in-memory zip (DOCX) builder. */
+/** Shared offline helpers for the tk tests: URL helpers, fixtures and an in-memory zip (DOCX) builder. */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { deflateRawSync } from "node:zlib";
-import { source } from "../../../src/sources/tk/index.ts";
-import type { ToolDef } from "../../../src/sources/types.ts";
 
 const API = "/OData/v4/2.0/";
-
-export function tool(name: string): ToolDef {
-  const t = source.tools.find((x) => x.name === name);
-  if (!t) throw new Error(`no tool ${name}`);
-  return t;
-}
-
-/** Run a tool's handler with schema-parsed input (same path as the CLI). */
-export async function call(name: string, input: Record<string, unknown> = {}): Promise<unknown> {
-  const t = tool(name);
-  return t.handler(t.inputSchema.parse(input));
-}
 
 /** Entity set (path after the API root) of an OData URL. */
 export function entity(url: URL): string {

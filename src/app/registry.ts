@@ -14,11 +14,11 @@ import { source as cbs } from "../sources/cbs/index.ts";
 import { source as overheid } from "../sources/overheid/index.ts";
 import { source as politie } from "../sources/politie/index.ts";
 import { source as rechtspraak } from "../sources/rechtspraak/index.ts";
+import { source as tk } from "../sources/tk/index.ts";
 import { VERSION } from "../version.ts";
 
-/** Data sources, in the order tools are listed. Ported sources are appended here (Tasks 18-23). */
-// final order (Task 24): cbs, politie, tk, rechtspraak, overheid
-const DATA_SOURCES: readonly Source[] = [cbs, politie, rechtspraak, overheid];
+/** Data sources, in the order tools are listed. */
+const DATA_SOURCES: readonly Source[] = [cbs, politie, tk, rechtspraak, overheid];
 
 const META_ID = "dutch-data";
 

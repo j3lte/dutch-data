@@ -3,7 +3,7 @@
  *   bun run test:live tk [case-filter]
  * Fixed ids (2026Z26558, 37020-XIV nr 87, 2026A05563 …) are settled records verified on 2026-12-15.
  */
-import { hasPdftotext } from "../../src/sources/tk/files.ts";
+import { probePdftotext } from "../../src/sources/tk/files.ts";
 import { assert, callTool, type LiveCase, rejects } from "./index.ts";
 
 type Obj = Record<string, unknown>;
@@ -346,7 +346,7 @@ export const cases: LiveCase[] = [
     name: "text pdf",
     async run() {
       const r = obj(await callTool("tk_text", { reference: "2026D00767", maxChars: 200 }));
-      if (await hasPdftotext()) assert(r.bron === "pdf" && String(r.tekst).length > 0, "pdf text");
+      if (await probePdftotext()) assert(r.bron === "pdf" && String(r.tekst).length > 0, "pdf text");
       else assert(r.tekst === null && String(r.url).endsWith("/resource"), "message + URL without poppler");
     },
   },

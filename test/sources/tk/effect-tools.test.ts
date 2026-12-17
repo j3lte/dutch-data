@@ -1,5 +1,5 @@
-// Offline: the tk tools on Effect (people, votes, agenda, generic) against a mocked gegevensmagazijn / Debat Direct,
-// one test session (cache, fake fetch) per test. The document and video tools: tools.test.ts (old registry until Task 23).
+// Offline: the tk tools (people, votes, agenda, generic; registry checks for all 31) against a mocked gegevensmagazijn /
+// Debat Direct, one test session (cache, fake fetch) per test. The document and video tools: document-tools.test.ts.
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { CacheStore, type Row as CacheRow } from "../../../src/core/cache/store.ts";
@@ -8,27 +8,66 @@ import { ddAgenda, DD_LIVE_STALE_S, LICENTIE } from "../../../src/sources/tk/deb
 import { today as todayAms } from "../../../src/lib/dates.ts";
 import { AGENDA_STALE_S } from "../../../src/sources/tk/tools/agenda.ts";
 import { json, text } from "../../support/effect.ts";
-import { effectTools } from "../../../src/sources/tk/index.ts";
+import { source } from "../../../src/sources/tk/index.ts";
 import { expectParity } from "../../support/parity.ts";
 import { call, decoded, decodes, h, mock, outcome, run, tool, useSession } from "./harness.ts";
 import { entity, fixture, param } from "./tk-helpers.ts";
 
+
+const ONE = "one or a few OData requests";
+const AGG = "aggregation, measured live well under 60 s on long ranges";
+const DEADLINE_TABLE: [string, 60 | 180, string][] = [
+  ["tk_members", 60, ONE],
+  ["tk_person", 60, ONE],
+  ["tk_parties", 60, ONE],
+  ["tk_committees", 60, ONE],
+  ["tk_composition", 60, ONE],
+  ["tk_register", 60, ONE],
+  ["tk_motions", 60, ONE],
+  ["tk_vote", 60, ONE],
+  ["tk_votes", 60, `${AGG}: 6.6 s for 4 301 besluiten (cap 5 000)`],
+  ["tk_voting_behaviour", 60, AGG],
+  ["tk_agreement_matrix", 60, `${AGG}: 9.3 s for 7 188 stemmingen`],
+  ["tk_dissenters", 60, AGG],
+  ["tk_success_rate", 60, `${AGG}: 3.2 s per lid since 2018`],
+  ["tk_ranking", 60, AGG],
+  ["tk_case", 60, ONE],
+  ["tk_search", 60, `${ONE}: 250 documents matching "e" 3.3 s live`],
+  ["tk_document", 60, ONE],
+  ["tk_dossier", 60, "three parallel lists, documents capped at 2 000: 21501-20 all 1.3 s live"],
+  ["tk_questions", 60, `${ONE}: 250 since 2018 1.9 s live`],
+  ["tk_fulltext_search", 60, "one SRU request: 250 hits 1.7 s live"],
+  ["tk_text", 60, "one document: download plus extraction, each capped (60 s file, 30 s pdf.js)"],
+  ["tk_attachments", 60, "at most 10 bijlagen read, 3 at a time: 10 PDFs of 76 MB 6.2 s (pdftotext), 5.4 s (pdf.js) live"],
+  ["tk_debate", 60, ONE],
+  ["tk_transcript", 60, "one verslag XML plus Debat Direct for video"],
+  ["tk_agenda", 60, ONE],
+  ["tk_commitments", 60, ONE],
+  ["tk_video", 60, "a handful of Debat Direct requests: a plenary with speaker clips 0.9 s live"],
+  ["tk_raw", 60, "one passthrough request (apply: at most 10 pages)"],
+  ["tk_count", 60, ONE],
+  ["tk_changes", 60, "one count per entity set, in parallel"],
+  ["tk_group_by", 60, "$apply, at most 10 pages"],
+];
+
 useSession();
 
 describe("registry", () => {
-  // 31 tk tools in all: these 22 on Effect, 9 still old-style (tools.test.ts) until Task 23
-  test("22 tools, all tk_-prefixed, unique, read-only, described", () => {
-    expect(effectTools).toHaveLength(22);
-    const names = new Set(effectTools.map((t) => t.name));
-    expect(names.size).toBe(effectTools.length);
-    for (const t of effectTools) {
+  test("31 tools in 0.2.0's order, all tk_-prefixed, unique, read-only, described", () => {
+    expect(source.tools).toHaveLength(31);
+    const names = new Set(source.tools.map((t) => t.name));
+    expect(names.size).toBe(source.tools.length);
+    for (const t of source.tools) {
       expect(t.name).toMatch(/^tk_[a-z_]+$/);
       expect(t.readOnly).toBe(true);
       expect(t.description.length).toBeGreaterThan(80);
       for (const p of t.positional ?? []) expect(Object.keys(t.parameters.fields)).toContain(p);
     }
   });
-  test.each(effectTools.map((t) => [t.name, t] as const))("%s: input schema parity with 0.2.0", (_, t) => {
+  test("cache limit 100 MB (document texts and parsed stenograms)", () => {
+    expect(source.cacheMaxMb).toBe(100);
+  });
+  test.each(source.tools.map((t) => [t.name, t] as const))("%s: input schema parity with 0.2.0", (_, t) => {
     expectParity(t);
   });
   test("schemas accept the documented examples", () => {
@@ -49,6 +88,14 @@ describe("registry", () => {
       ["tk_commitments", { status: "Openstaand", overdue: true, ministry: "financi" }],
       ["tk_raw", { path: "Persoon/$count" }],
       ["tk_changes", { since: "2026-12-14T10:00:00Z", entitySets: ["Zaak"] }],
+      ["tk_fulltext_search", { query: '"vaste lasten" mantelzorg', chamber: "EK", kind: "kamerstuk", subrubriek: "Motie", dossier: "37020-XIV" }],
+      ["tk_text", { reference: "kst-37020-XIV-87", maxChars: 5000, offset: 100 }],
+      ["tk_video", { activity: "2026A00692", speaker: "Keijzer", top: 10 }],
+      ["tk_video", { date: "2026-12-16", query: "stikstof" }],
+      ["tk_questions", { open: true, member: "van der plas", party: "BBB", addressedTo: "financiën", since: "2026-01-01" }],
+      ["tk_attachments", { reference: "2026D61434", includeText: true, maxChars: 8000 }],
+      ["tk_dossier", { dossier: "36600-VII", all: true }],
+      ["tk_search", { query: "stikstof", target: "document", kind: "Brief regering" }],
     ];
     for (const [name, input] of examples) expect([name, decodes(name, input)]).toEqual([name, true]);
     expect(decodes("tk_votes", { date: "10-12-2026" })).toBe(false);
@@ -64,14 +111,27 @@ describe("registry", () => {
     ["tk_changes", { since: "yesterday" }, "  since: expected YYYY-MM-DD or an ISO timestamp\n  since: not a real calendar date"],
     ["tk_changes", { since: "2026-02-30T10:00:00Z" }, "  since: not a real calendar date"],
     ["tk_motions", { member: "   " }, "  member: Too small: expected string to have >=1 characters"],
+    ["tk_questions", { member: "   " }, "  member: Too small: expected string to have >=1 characters"],
+    ["tk_video", { date: "16-12-2026" }, "  date: expected YYYY-MM-DD\n  date: not a real calendar date"],
+    ["tk_video", { date: "2026-02-30" }, "  date: not a real calendar date"],
+    ["tk_fulltext_search", { since: "2026-13-01" }, "  since: not a real calendar date"],
+    ["tk_case", { zaak: "" }, "  zaak: Too small: expected string to have >=1 characters"],
   ] as const)("%s %j: 0.2.0's validation message", async (name, input, lines) => {
     const r = await outcome(name, input);
     expect(r.isError).toBe(true);
     expect(r.text).toBe(`invalid input:\n${lines}`);
     expect(h.calls).toHaveLength(0);
   });
-  test("no tk tool reaches CBS observations, overheid CSV or Socrata: all keep the default 60 s deadline", () => {
-    for (const t of effectTools) expect([t.name, t.deadlineSeconds]).toEqual([t.name, undefined]);
+  // Measured live without cache (2026-12-17): the aggregations stay far below 60 s (agreement matrix 2025-09-01..2026-12-16:
+  // 9.3 s for 7 188 stemmingen; votes over half a year: 6.6 s near the 5 000-besluit cap; success rate per lid since
+  // 2018: 3.2 s), and so do the heaviest document calls (table). No tk tool needs 180 s; each is listed with its reason.
+  const DEADLINES: [string, 60 | 180, string][] = DEADLINE_TABLE;
+  test("every tk tool's deadline is listed with a reason", () => {
+    expect(DEADLINES.map(([n]) => n).sort()).toEqual(source.tools.map((t) => t.name).sort());
+    for (const [name, secs, why] of DEADLINES) {
+      expect(why.length).toBeGreaterThan(10);
+      expect([name, tool(name).deadlineSeconds ?? 60]).toEqual([name, secs]);
+    }
   });
 });
 
@@ -727,7 +787,7 @@ describe("member filters match every word of the name", () => {
     expect(f).toContain(`ZaakActor/any(a: (a/Relatie eq 'Indiener' or a/Relatie eq 'Medeindiener') and a/Persoon_Id in (${PLAS},${OTHER}))`);
     expect(f).not.toContain("ActorNaam");
   });
-  // tk_questions (still old-style until Task 23): tools.test.ts
+  // tk_questions: document-tools.test.ts
   test("tk_commitments: inside the ToegezegdAan lambda", async () => {
     const calls = mock(persons());
     await call("tk_commitments", { member: "van der plas", overdue: true, ministry: "landbouw", since: "2020-01-01" });
@@ -753,21 +813,18 @@ describe("member filters match every word of the name", () => {
   test("more people match than an id list should hold → ToolInputError asking for more of the name", async () => {
     const many = Array.from({ length: 60 }, (_, i) => `${String(i).padStart(8, "0")}-2222-3333-4444-555555555555`);
     mock((url) => (entity(url) === "Persoon" ? json({ value: many.slice(0, Number(param(url, "$top")) || 250).map((Id) => ({ Id })) }) : json({ value: [] })));
-    // tk_questions here in 0.2.0; it is still old-style (tools.test.ts keeps that case), so an Effect tool takes its place
-    const err = await call("tk_motions", { member: "de" }).catch((e: unknown) => e);
+    const err = await call("tk_questions", { member: "de" }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ToolInputError);
     expect((err as ToolInputError).hint).toContain("more of the name");
   });
   test("the lookup is cached: a second call with the same name asks the server once", async () => {
     const calls = mock(persons());
-    // tk_questions + tk_motions in 0.2.0: the two share no cache until Task 23 (old cache vs Effect cache)
-    await call("tk_commitments", { member: "van der plas" });
+    await call("tk_questions", { member: "van der plas" });
     await call("tk_motions", { member: "van der plas" });
     expect(calls.filter((c) => entity(new URL(c.url)) === "Persoon")).toHaveLength(1);
   });
   test("a whitespace-only name is refused instead of matching everyone or sending an empty lambda", async () => {
-    // tk_questions: tools.test.ts
-    for (const name of ["tk_motions", "tk_commitments", "tk_register"]) {
+    for (const name of ["tk_questions", "tk_motions", "tk_commitments", "tk_register"]) {
       const input = name === "tk_register" ? { register: "reizen", member: "   " } : { member: "   " };
       expect([name, decodes(name, input)]).toEqual([name, false]);
     }
@@ -869,7 +926,7 @@ describe("soft-deleted rows and nested truncation", () => {
       if (e === "Activiteit") return json({ value: [{ Nummer: "2026A00692", ActiviteitActor: [], Agendapunt: [], Zaak: [] }] });
       return undefined;
     });
-    // tk_case and tk_document (old-style until Task 23): tools.test.ts
+    // tk_case and tk_document: document-tools.test.ts
     await call("tk_debate", { query: "2026A00692" });
     for (const c of calls) expect(param(new URL(c.url), "$filter")).toStartWith("Verwijderd eq false and ");
   });

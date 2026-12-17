@@ -1,5 +1,5 @@
 /** Calendar-day helpers (YYYY-MM-DD strings), Europe/Amsterdam-aware where "today" or midnight matters. */
-import { ToolInputError } from "../errors.ts";
+import { inputError, type ToolInputError } from "../core/errors.ts";
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const OFFSET_FMT = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Amsterdam", timeZoneName: "shortOffset" });
@@ -13,7 +13,7 @@ export function isDay(d: string): boolean {
 }
 
 function badDay(d: string): ToolInputError {
-  return new ToolInputError(`"${d}" is not a valid date`, "Use a real calendar date as YYYY-MM-DD, e.g. 2026-02-28.");
+  return inputError(`"${d}" is not a valid date`, "Use a real calendar date as YYYY-MM-DD, e.g. 2026-02-28.");
 }
 
 /** Today in Europe/Amsterdam, YYYY-MM-DD. */

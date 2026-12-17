@@ -124,6 +124,20 @@ describe("MCP toolkit", () => {
     );
   });
 
+  test("instructions on the real registry: tk_raw among the raw passthroughs, none with RAW_TOOLS=false", () => {
+    const base = { sources: undefined, rawTools: true, sourceEnv: {} } as unknown as Config;
+    const all = instructions(base);
+    for (const name of ["tk_raw", "cbs_raw", "politie_raw", "rechtspraak_raw", "overheid_get", "overheid_ckan"]) expect(all).toContain(name);
+    const tkOnly = instructions({ ...base, sources: ["tk"] } as Config);
+    expect(tkOnly).toContain("Tweede Kamer");
+    expect(tkOnly).not.toContain("Rechtspraak");
+    expect(tkOnly).toContain("tk_raw");
+    expect(tkOnly).not.toContain("politie_raw");
+    const noRaw = instructions({ ...base, sources: ["tk"], rawTools: false } as Config);
+    expect(noRaw).toContain("Tweede Kamer");
+    expect(noRaw).not.toContain("_raw");
+  });
+
   for (const [label, protocols] of [
     ["2025-11-25", V2025],
     ["2026-07-28", V2026],

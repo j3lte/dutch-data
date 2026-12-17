@@ -58,10 +58,10 @@ function unicode(p: RegExp): RegExp {
 /**
  * Effect exports a string's `minLength` as code points (ceil(length / 2): the fewest code points a string of that
  * UTF-16 length can have); zod exported the length itself, and the model saw that number. Decoding still checks the
- * UTF-16 length, as zod did.
+ * UTF-16 length, as zod did, with zod's message (what 0.2.0 answered).
  */
 function minLength(min: number): SchemaAST.Check<string> {
-  return Schema.isMinLength(min, { toJsonSchema: () => ({ minLength: min }) });
+  return Schema.isMinLength(min, { message: `Too small: expected string to have >=${min} characters`, toJsonSchema: () => ({ minLength: min }) });
 }
 
 /** min on the trimmed value, with zod's message (what 0.2.0 answered for blank input). */

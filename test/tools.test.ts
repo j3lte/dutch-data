@@ -3,7 +3,7 @@ import { z } from "zod";
 import { UpstreamError, ToolInputError } from "../src/errors.ts";
 import { formatResult, toPlain } from "../src/format.ts";
 import { runTool } from "../src/mcp/tools.ts";
-import { checkSourceSelection, enabledSources, enabledTools, sources } from "../src/sources/index.ts";
+import { enabledTools, sources } from "../src/sources/index.ts";
 import { defineTool } from "../src/sources/types.ts";
 import { parseToolArgs } from "../src/cli/index.ts";
 import { cleanupTempDirs, useTempConfig } from "./helpers.ts";
@@ -51,39 +51,8 @@ describe("per-tool output format", () => {
   });
 });
 
-// tk_raw, the last raw tool of the old registry, is an Effect tool since Task 22 (its RAW_TOOLS handling:
-// test/app/registry.test.ts); Task 23 moves tk out and Task 24 removes this file's registry
-describe.skip("raw tools", () => {
-  test("every source has at least one raw passthrough, hidden with RAW_TOOLS=false", () => {
-    const withRaw = new Set(sources.filter((s) => s.tools.some((t) => t.raw)).map((s) => s.id));
-    for (const s of sources) if (s.id !== "dutch-data" && s.tools.length) expect(withRaw.has(s.id)).toBe(true);
-    const all = enabledTools().length;
-    useTempConfig({ RAW_TOOLS: "false" });
-    const names = enabledTools().map((t) => t.name);
-    expect(names.length).toBeLessThan(all);
-    for (const s of sources) for (const t of s.tools) if (t.raw) expect(names).not.toContain(t.name);
-  });
-});
-
-describe("SOURCES selection", () => {
-  test("only the named sources (plus the meta source) are enabled", () => {
-    // cbs (Task 21) and politie (Task 20) are in the Effect registry
-    useTempConfig({ SOURCES: " TK" });
-    const ids = enabledSources().map((s) => s.id);
-    expect(ids).toEqual(["dutch-data", "tk"]);
-    for (const t of enabledTools()) expect(t.name).toMatch(/^(dutch_data|tk)_/);
-    expect(() => checkSourceSelection()).not.toThrow();
-  });
-
-  test("all, * or empty selects everything; unknown ids fail at startup", () => {
-    for (const v of ["all", "*", ""]) {
-      useTempConfig({ SOURCES: v });
-      expect(enabledSources().length).toBe(sources.length);
-    }
-    useTempConfig({ SOURCES: "tk,knmi" });
-    expect(() => checkSourceSelection()).toThrow("unknown source knmi");
-  });
-});
+// raw passthroughs and SOURCES selection: every data source is in the Effect registry since Task 23 (this registry has
+// only the meta source left); test/app/registry.test.ts checks them on the real sources
 
 describe("dutch_data_sources", () => {
   test("output shape", async () => {
@@ -91,8 +60,8 @@ describe("dutch_data_sources", () => {
     if (!tool) throw new Error("missing meta tool");
     const data = (await tool.handler({})) as { server: { name: string }; sources: { id: string; enabled: boolean; tools: string[] }[]; cache: unknown[] };
     expect(data.server.name).toBe("dutch-data");
-    // rechtspraak (Task 18), overheid (Task 19), cbs (Task 21) and politie (Task 20) are in the Effect registry (src/app/registry.ts)
-    expect(data.sources.map((s) => s.id)).toEqual(["tk"]);
+    // every data source is in the Effect registry (src/app/registry.ts) since Task 23
+    expect(data.sources).toEqual([]);
     for (const s of data.sources) expect(typeof s.enabled).toBe("boolean");
     expect(Array.isArray(data.cache)).toBe(true);
   });

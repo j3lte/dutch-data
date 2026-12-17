@@ -8,14 +8,13 @@ import { stats as cacheStats, setCacheLimits } from "../cache.ts";
 import { ConfigError, getConfig, type SourceEnvName } from "../config.ts";
 import { runtimeName, runtimeVersion } from "../runtime/index.ts";
 import { VERSION } from "../version.ts";
-import { source as tk } from "./tk/index.ts";
 import { defineTool, type Source, type ToolDef } from "./types.ts";
 
 export type { Source, ToolDef } from "./types.ts";
 
 /** Data sources, in the order tools are listed. */
-// cbs, politie, rechtspraak and overheid moved to the Effect registry (src/app/registry.ts)
-const DATA_SOURCES: readonly Source[] = [tk];
+// every data source moved to the Effect registry (src/app/registry.ts, tk last in Task 23); Task 24 removes this file
+const DATA_SOURCES: readonly Source[] = [];
 
 /** False when SOURCES names other sources. The meta source is always selected. */
 function selected(s: Source): boolean {

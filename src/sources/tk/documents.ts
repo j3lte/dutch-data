@@ -1,17 +1,17 @@
 /**
  * Document lookup and text: official-publication XML first (clean, structured; appears a few days after
  * registration), else the document's own PDF/DOCX. Stenograms: Vergadering → Verslag (VLOS XML).
- * Task 23 adds `documentText` (it needs the PdfText service); until then it lives in legacy/documents.ts.
  */
 import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, type SourceUnavailable, type UpstreamError } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
 import { kamerstuk } from "./analysis.ts";
-import type { Document, Vergadering, Verslag } from "./model.ts";
-import { BASE, isGuid, list, ND, SOURCE_ID, TTL, type Tk } from "./odata.ts";
+import type { Document, DocumentPublicatie, Vergadering, Verslag } from "./model.ts";
+import { BASE, isGuid, list, ND, SOURCE_ID, TTL, type Tk, type TkError } from "./odata.ts";
 import { and, lit } from "../../lib/odata.ts";
-import { parseVlos, stripBom, type Vlos } from "./xml.ts";
+import { fileToText, type PdfText } from "./files.ts";
+import { parseVlos, signatories, stripBom, xmlToText, type Vlos } from "./xml.ts";
 
 export const REFERENCE_HINT = 'Use a document number (2026D12345), a zaak number (2026Z12345), a kamerstuk ("36600-VII nr 12" or "37020-XIV-87") or a GUID.';
 
@@ -89,6 +89,39 @@ export function fetchXmlText(url: string): Effect.Effect<string, UpstreamError |
   return Effect.gen(function* () {
     const up = yield* Upstream;
     return stripBom(yield* up.text({ source: SOURCE_ID, url, timeoutMs: 60_000 }));
+  });
+}
+
+export interface DocText {
+  text: string;
+  bron: string;
+  /** Signatories from publication XML (<al-groep>); used for a motie's indieners. */
+  ondertekenaars?: string[];
+}
+
+/** Best available text: publication XML (cached long) else the document's PDF/DOCX (cached a week). */
+export function documentText(d: Document): Effect.Effect<DocText, TkError, Upstream | Cache | PdfText> {
+  return Effect.gen(function* () {
+    const cache = yield* Cache;
+    let pub: DocumentPublicatie | undefined;
+    for (const p of d.HuidigeDocumentVersie?.DocumentPublicatie ?? []) {
+      if (p.DocumentType === "Xml") {
+        pub = p;
+        break;
+      }
+    }
+    if (pub) {
+      const { Id, Identifier } = pub;
+      const read = Effect.map(fetchXmlText(`${BASE}/DocumentPublicatie/${Id}/resource`), (xml): DocText => ({
+        text: xmlToText(xml),
+        bron: `publicatie-xml (${Identifier})`,
+        ondertekenaars: signatories(xml),
+      }));
+      return yield* cache.cached({ source: SOURCE_ID, key: `pubxml:${Id}`, ttlSeconds: TTL.publication }, read);
+    }
+    if (!d.ContentType) return yield* inputError(`document ${d.DocumentNummer ?? d.Id} has no file`, "Check its metadata with tk_document.");
+    const file = fileToText(resourceUrl(d), d.ContentType);
+    return yield* cache.cached({ source: SOURCE_ID, key: `filetext:${d.Id}:${d.ContentLength ?? ""}`, ttlSeconds: TTL.fileText }, file);
   });
 }
 

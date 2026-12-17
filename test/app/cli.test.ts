@@ -233,6 +233,36 @@ describe("runCli", () => {
   });
 });
 
+describe("runCli on the real registry (tk)", () => {
+  function tk(argv: readonly string[], env: Record<string, string> = {}) {
+    return runTestExit(runCli("tk", argv).pipe(Effect.map((r) => r.text)), { env });
+  }
+  async function tkError(argv: readonly string[], env: Record<string, string> = {}): Promise<string> {
+    const exit = await tk(argv, env);
+    if (Exit.isSuccess(exit)) throw new Error("expected a CliError");
+    return (Cause.squash(exit.cause) as CliError).message;
+  }
+  test("commands, usage with --help / -h, unknown command", async () => {
+    const help = await tk([]);
+    expect(Exit.isSuccess(help) && help.value).toContain("Commands:");
+    const usage = await tk(["person", "--help"]);
+    if (!Exit.isSuccess(usage)) throw new Error("no usage");
+    expect(usage.value.startsWith("dutch-data tk person <name> [flags]")).toBe(true);
+    const h = await tk(["-h", "person"]);
+    expect(Exit.isSuccess(h) && h.value).toBe(usage.value);
+    expect(await tkError(["nope"])).toStartWith('unknown command "nope" for tk');
+  });
+  test("tk raw with RAW_TOOLS=false, and tk left out by SOURCES, are refused", async () => {
+    expect(await tkError(["raw", "x"], { RAW_TOOLS: "false" })).toBe("tk_raw is a raw tool and RAW_TOOLS=false");
+    expect(await tkError(["parties"], { SOURCES: "cbs" })).toContain("Tweede Kamer open data is not in SOURCES (cbs)");
+  });
+  test("invalid input names the flag and shows the usage", async () => {
+    const msg = await tkError(["person"]);
+    expect(msg).toStartWith("invalid input:\n  --name: ");
+    expect(msg).toContain("dutch-data tk person <name> [flags]");
+  });
+});
+
 /** cliMain in process, with captured output. */
 async function main(argv: readonly string[], env: Record<string, string> = {}) {
   const dir = mkdtempSync(join(tmpdir(), "dutch-data-cli-"));
@@ -368,8 +398,12 @@ describe("main.ts (spawned)", () => {
 
   test("OUTPUT_FORMAT=json + mcp --toon answers in TOON (the flag wins)", async () => {
     const text = await sourcesText(mcp(["--toon"], { OUTPUT_FORMAT: "json" }));
-    // TOON: no fake source in the real registry yet, so the list is empty
+    // TOON on the real registry: indented keys, a counted list of the five sources, inline tool lists
     expect(text).toStartWith("server:\n  name: dutch-data\n");
+    expect(text).toContain("\nsources[5]:\n  - id: cbs\n");
+    expect(text).toContain("\n  - id: tk\n    name: Tweede Kamer open data\n");
+    expect(text).toMatch(/\n {4}tools\[31\]: tk_members,tk_person,[a-z_,]+,tk_raw\n/);
+    expect(() => JSON.parse(text)).toThrow();
   });
 
   test("mcp --toon --json and mcp --bogus: usage on stderr, exit 2", async () => {

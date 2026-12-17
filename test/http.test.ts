@@ -102,7 +102,7 @@ describe("HTTP MCP handler", () => {
       ),
     );
     const content = call[0]?.result?.content as { type: string; text: string }[];
-    expect(content[0]?.text).toContain("sources[");
+    expect(content[0]?.text).toContain("sources: []"); // every data source is in the Effect registry since Task 23
   });
 });
 
@@ -529,21 +529,7 @@ describe("HTTP MCP handler hardening", () => {
     expect(http[1]).toContain("tool=dutch_data_sources");
   });
 
-  test("instructions name only the enabled sources and raw tools", async () => {
-    const instructions = async (env: Record<string, string>): Promise<string> => {
-      const init = await messages(await createHttpHandler(useTempConfig(env)).handle(post(INIT), "ip"));
-      return String(init[0]?.result?.instructions ?? "");
-    };
-    // cbs (Task 21) and politie (Task 20) are served by the Effect app: tk is the one old-registry source left, and
-    // its raw tool tk_raw is an Effect tool since Task 22 (no raw tool is left here; Task 23 moves tk and its test)
-    const tkOnly = await instructions({ SOURCES: "tk" });
-    expect(tkOnly).toContain("Tweede Kamer");
-    expect(tkOnly).not.toContain("Rechtspraak");
-    expect(tkOnly).not.toContain("politie_raw");
-    const noRaw = await instructions({ SOURCES: "tk", RAW_TOOLS: "false" });
-    expect(noRaw).toContain("Tweede Kamer");
-    expect(noRaw).not.toContain("_raw");
-  });
+  // instructions naming sources and raw tools: test/app/mcp.test.ts (on the real registry since Task 23)
 });
 
 describe("HTTP MCP handler routing", () => {

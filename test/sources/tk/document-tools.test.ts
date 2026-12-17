@@ -1,49 +1,16 @@
-// Offline: tool handlers against a mocked gegevensmagazijn / SRU, temp CACHE_DIR per test.
-import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
+// Offline: the tk document and video tools (tk_case, tk_search, tk_document, tk_dossier, tk_questions,
+// tk_fulltext_search, tk_text, tk_attachments, tk_video) against a mocked gegevensmagazijn / SRU / Debat Direct, one
+// test session per test. PDF readers: a PdfText layer per call (`pdf` option), never module state.
+import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ToolInputError, UpstreamError } from "../../../src/errors.ts";
-import { runTool } from "../../../src/mcp/tools.ts";
+import { ToolInputError } from "../../../src/core/errors.ts";
 import { LICENTIE } from "../../../src/sources/tk/debatdirect.ts";
-import { setPdfJsModule, setPdfJsTimeoutMs, setPdftotextAvailable } from "../../../src/sources/tk/files.ts";
-import { source } from "../../../src/sources/tk/index.ts";
-import { cleanupTempDirs, json, mockFetch, restoreFetch, text, useTempConfig } from "../../helpers.ts";
-import { call, DOCUMENT_XML, entity, fixture, makeZip, param, tool } from "./tk-helpers.ts";
+import { json, text } from "../../support/effect.ts";
+import { call, decodes, mock, outcome, useSession } from "./harness.ts";
+import { DOCUMENT_XML, entity, fixture, makeZip, param } from "./tk-helpers.ts";
 
-beforeEach(() => {
-  useTempConfig();
-  setPdftotextAvailable(undefined);
-});
-afterEach(() => restoreFetch());
-afterAll(() => cleanupTempDirs());
-
-describe("registry", () => {
-  // 31 tk tools in all: these 9 old-style ones here, the 22 Effect tools in effect-tools.test.ts (until Task 23)
-  test("9 old-style tools, all tk_-prefixed, unique, read-only, described", () => {
-    expect(source.tools).toHaveLength(9);
-    const names = new Set(source.tools.map((t) => t.name));
-    expect(names.size).toBe(source.tools.length);
-    for (const t of source.tools) {
-      expect(t.name).toMatch(/^tk_[a-z_]+$/);
-      expect(t.readOnly).toBe(true);
-      expect(t.description.length).toBeGreaterThan(80);
-      for (const p of t.positional ?? []) expect(Object.keys(t.inputSchema.shape)).toContain(p);
-    }
-  });
-  test("every input field has a description", () => {
-    for (const t of source.tools)
-      for (const [k, f] of Object.entries(t.inputSchema.shape)) expect(`${t.name}.${k}: ${(f as { description?: string }).description ?? ""}`).not.toMatch(/: $/);
-  });
-  test("schemas accept the documented examples", () => {
-    const examples: [string, Record<string, unknown>][] = [
-      ["tk_fulltext_search", { query: '"vaste lasten" mantelzorg', chamber: "EK", kind: "kamerstuk", subrubriek: "Motie", dossier: "37020-XIV" }],
-      ["tk_text", { reference: "kst-37020-XIV-87", maxChars: 5000, offset: 100 }],
-      ["tk_video", { activity: "2026A00692", speaker: "Keijzer", top: 10 }],
-      ["tk_video", { date: "2026-12-16", query: "stikstof" }],
-    ];
-    for (const [name, input] of examples) expect(tool(name).inputSchema.safeParse(input).success).toBe(true);
-  });
-});
+useSession();
 
 describe("documents", () => {
   const motieDoc = {
@@ -60,12 +27,14 @@ describe("documents", () => {
   };
 
   test("tk_text: publication XML with motie clauses, cut at maxChars, cached", async () => {
-    const calls = mockFetch((url) => {
+    const calls = mock((url) => {
       if (entity(url) === "Document") return json({ value: [motieDoc] });
       if (entity(url) === "DocumentPublicatie/pub1/resource") return text(fixture("motie-kst-37020-XIV-87.xml"), 200, "application/xml");
       return undefined;
     });
-    const r = (await call("tk_text", { reference: "37020-XIV nr 87", maxChars: 200 })) as Record<string, unknown> & { motie: { dictum: string[]; indieners: string[] } };
+    const r = (await call("tk_text", { reference: "37020-XIV nr 87", maxChars: 200 })) as Record<string, unknown> & {
+      motie: { dictum: string[]; indieners: string[] };
+    };
     expect(r.document).toBe("2026D61434");
     expect(r.kamerstuk).toBe("37020-XIV nr. 87");
     expect(r.bron).toBe("publicatie-xml (kst-37020-XIV-87)");
@@ -81,37 +50,32 @@ describe("documents", () => {
   });
 
   test("tk_text: PDF without pdftotext is read by the built-in pdf.js reader", async () => {
-    setPdftotextAvailable(false);
     const pdf = readFileSync(join(import.meta.dirname, "../../fixtures/tk/motie.pdf"));
-    mockFetch((url) => {
+    mock((url) => {
       if (url.pathname.endsWith("/resource")) return new Response(pdf, { headers: { "content-type": "application/pdf" } });
       return entity(url) === "Document" ? json({ value: [{ ...motieDoc, Soort: "Brief regering", HuidigeDocumentVersie: null }] }) : undefined;
     });
-    const r = (await call("tk_text", { reference: "2026D61434" })) as Record<string, unknown>;
+    const r = (await call("tk_text", { reference: "2026D61434" }, { pdftotext: false })) as Record<string, unknown>;
     expect(r.bron).toBe("pdf");
     expect(r.tekst).toBe("Motie van het lid Ten Hove\nverzoekt de regering de PDF-lezer te testen");
   });
 
   test("tk_text: a PDF without a text layer (scan) returns a message and the URL", async () => {
-    setPdftotextAvailable(false);
-    setPdfJsModule({ pdfTextJs: async () => "  \n" });
-    mockFetch((url) => {
+    mock((url) => {
       if (url.pathname.endsWith("/resource")) return new Response(new Uint8Array([37, 80, 68, 70]));
       return entity(url) === "Document" ? json({ value: [{ ...motieDoc, Soort: "Brief regering", HuidigeDocumentVersie: null }] }) : undefined;
     });
-    const r = (await call("tk_text", { reference: "2026D61434" })) as Record<string, unknown>;
-    setPdfJsModule(undefined);
+    const r = (await call("tk_text", { reference: "2026D61434" }, { pdftotext: false, pdfJs: { pdfTextJs: async () => "  \n" } })) as Record<string, unknown>;
     expect(r.tekst).toBeNull();
     expect(String(r.melding)).toContain("no text layer");
     expect(r.url).toBe("https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0/Document/d1/resource");
   });
 
   test("tk_text: no pdftotext and no built-in reader returns metadata, a message and the URL", async () => {
-    setPdftotextAvailable(false);
-    setPdfJsModule(null);
-    const calls = mockFetch((url) => (entity(url) === "Document" ? json({ value: [{ ...motieDoc, Soort: "Brief regering", HuidigeDocumentVersie: null }] }) : undefined));
-    const r = (await call("tk_text", { reference: "2026D61434" })) as Record<string, unknown>;
-    setPdfJsModule(undefined);
+    const calls = mock((url) =>
+      entity(url) === "Document" ? json({ value: [{ ...motieDoc, Soort: "Brief regering", HuidigeDocumentVersie: null }] }) : undefined,
+    );
+    const r = (await call("tk_text", { reference: "2026D61434" }, { pdftotext: false, pdfJs: null })) as Record<string, unknown>;
     expect(r.tekst).toBeNull();
     expect(r.bron).toBe("pdf");
     expect(r.url).toBe("https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0/Document/d1/resource");
@@ -120,15 +84,14 @@ describe("documents", () => {
   });
 
   test("tk_text: unparseable reference and missing document → ToolInputError", async () => {
-    mockFetch(() => json({ value: [] }));
+    mock(() => json({ value: [] }));
     await expect(call("tk_text", { reference: "de motie over stikstof" })).rejects.toBeInstanceOf(ToolInputError);
     await expect(call("tk_text", { reference: "2026D00001" })).rejects.toThrow(/no document found/);
   });
 
   test("tk_attachments: DOCX text through the zip reader, failures per bijlage", async () => {
-    setPdftotextAvailable(false);
     const docx = makeZip({ "word/document.xml": DOCUMENT_XML });
-    mockFetch((url) => {
+    mock((url) => {
       if (entity(url) === "Document")
         return json({
           value: [
@@ -136,7 +99,13 @@ describe("documents", () => {
               ...motieDoc,
               Soort: "Brief regering",
               BijlageDocument: [
-                { Id: "b1", DocumentNummer: "2026D2", Onderwerp: "Beslisnota", ContentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", ContentLength: 2048 },
+                {
+                  Id: "b1",
+                  DocumentNummer: "2026D2",
+                  Onderwerp: "Beslisnota",
+                  ContentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                  ContentLength: 2048,
+                },
                 { Id: "b2", DocumentNummer: "2026D3", Onderwerp: "Rapport", ContentType: "application/pdf", ContentLength: 4096 },
               ],
             },
@@ -145,17 +114,32 @@ describe("documents", () => {
       if (entity(url) === "Document/b1/resource") return new Response(docx, { headers: { "content-type": "application/octet-stream" } });
       return undefined;
     });
-    const r = (await call("tk_attachments", { reference: "2026D61434", includeText: true })) as { aantal: number; bijlagen: Record<string, unknown>[] };
+    const r = (await call("tk_attachments", { reference: "2026D61434", includeText: true }, { pdftotext: false })) as {
+      aantal: number;
+      bijlagen: Record<string, unknown>[];
+    };
     expect(r.aantal).toBe(2);
-    expect(r.bijlagen[0]).toEqual({ document: "2026D2", onderwerp: "Beslisnota", type: expect.stringContaining("wordprocessingml"), kb: 2, bron: "docx", tekens: 41, tekst: "Beslisnota\nBedrag: € 10 & meer\nRegel\ntwee", fout: null });
+    expect(r.bijlagen[0]).toEqual({
+      document: "2026D2",
+      onderwerp: "Beslisnota",
+      type: expect.stringContaining("wordprocessingml"),
+      kb: 2,
+      bron: "docx",
+      tekens: 41,
+      tekst: "Beslisnota\nBedrag: € 10 & meer\nRegel\ntwee",
+      fout: null,
+    });
     expect(r.bijlagen[1]?.tekst).toBeNull();
     expect(String(r.bijlagen[1]?.fout)).toContain("Document/b2/resource");
     expect(Object.keys(r.bijlagen[1] ?? {})).toEqual(Object.keys(r.bijlagen[0] ?? {}));
   });
 
   test("tk_fulltext_search: SRU query and parsed items; diagnostics → ToolInputError", async () => {
-    const calls = mockFetch((url) => (url.hostname === "repository.overheid.nl" ? text(fixture("sru-sample.xml"), 200, "application/xml") : undefined));
-    const r = (await call("tk_fulltext_search", { query: "abonnementstarief", kind: "kamerstuk", top: 2 })) as { totaal: number; items: Record<string, unknown>[] };
+    const calls = mock((url) => (url.hostname === "repository.overheid.nl" ? text(fixture("sru-sample.xml"), 200, "application/xml") : undefined));
+    const r = (await call("tk_fulltext_search", { query: "abonnementstarief", kind: "kamerstuk", top: 2 })) as {
+      totaal: number;
+      items: Record<string, unknown>[];
+    };
     expect(r.totaal).toBe(1);
     expect(r.items[0]?.lezen).toBe("36713 nr 8");
     expect(r.items[0]?.xml).toBeUndefined();
@@ -163,14 +147,13 @@ describe("documents", () => {
     expect(q).toContain('cql.textAndIndexes="abonnementstarief"');
     expect(q).toContain('w.publicatienaam=="Kamerstuk"');
     expect(new URL(calls[0]?.url ?? "").searchParams.get("maximumRecords")).toBe("2");
-    restoreFetch();
-    mockFetch(() => text(fixture("sru-diagnostic.xml"), 200, "application/xml"));
+    mock(() => text(fixture("sru-diagnostic.xml"), 200, "application/xml"));
     await expect(call("tk_fulltext_search", { query: "((" })).rejects.toBeInstanceOf(ToolInputError);
     await expect(call("tk_fulltext_search", {})).rejects.toThrow(/query or a dossier/);
   });
 
   test("tk_text: publication id via SRU lookup", async () => {
-    mockFetch((url) => {
+    mock((url) => {
       if (url.hostname === "repository.overheid.nl" && url.pathname === "/sru") return text(fixture("sru-sample.xml"));
       if (url.pathname.endsWith("kst-36713-8.xml")) return text(fixture("motie-kst-37020-XIV-87.xml"));
       return undefined;
@@ -183,10 +166,13 @@ describe("documents", () => {
   });
 
   test("tk_dossier: wetsvoorstellen, motie counts per outcome, documents", async () => {
-    mockFetch((url) => {
+    mock((url) => {
       const e = entity(url);
       if (e === "Kamerstukdossier") return json({ value: [{ Nummer: 37097, Toevoeging: null, Titel: "Rookverbod" }] });
-      if (e === "Document") return json({ value: [{ DocumentNummer: "2026D1", Volgnummer: 2, Soort: "Voorstel van wet", Onderwerp: "Voorstel", Datum: "2026-12-14T00:00:00+01:00" }] });
+      if (e === "Document")
+        return json({
+          value: [{ DocumentNummer: "2026D1", Volgnummer: 2, Soort: "Voorstel van wet", Onderwerp: "Voorstel", Datum: "2026-12-14T00:00:00+01:00" }],
+        });
       if (e === "Zaak")
         return json({
           value: [
@@ -198,7 +184,9 @@ describe("documents", () => {
       return undefined;
     });
     const r = (await call("tk_dossier", { dossier: "37097" })) as Record<string, unknown>;
-    expect(r.wetsvoorstellen).toEqual([{ nummer: "2026Z1", soort: "Wetgeving", onderwerp: "Wet", gestart: "2026-12-14", uitslag: null, uitslagDatum: null, afgedaan: false }]);
+    expect(r.wetsvoorstellen).toEqual([
+      { nummer: "2026Z1", soort: "Wetgeving", onderwerp: "Wet", gestart: "2026-12-14", uitslag: null, uitslagDatum: null, afgedaan: false },
+    ]);
     expect(r.moties).toEqual({ totaal: 2, aangenomen: 1, "geen stemming": 1 });
     expect(r.amendementen).toBeUndefined();
     expect(r.documenten).toEqual([{ nr: 2, soort: "Voorstel van wet", onderwerp: "Voorstel", datum: "2026-12-14", document: "2026D1" }]);
@@ -206,7 +194,7 @@ describe("documents", () => {
   });
 
   test("tk_questions: answered / open / uitstel, uniform rows", async () => {
-    mockFetch((url) =>
+    mock((url) =>
       entity(url) === "Zaak"
         ? json({
             "@odata.count": 2,
@@ -221,13 +209,25 @@ describe("documents", () => {
                 ],
                 Document: [{ Soort: "Antwoord schriftelijke vragen", Datum: "2026-12-10T00:00:00+01:00" }],
               },
-              { Nummer: "2026Z2", Onderwerp: "Open", GestartOp: "2026-12-01T00:00:00+01:00", ZaakActor: [], Document: [{ Soort: "Mededeling (uitstel antwoord)" }] },
+              {
+                Nummer: "2026Z2",
+                Onderwerp: "Open",
+                GestartOp: "2026-12-01T00:00:00+01:00",
+                ZaakActor: [],
+                Document: [{ Soort: "Mededeling (uitstel antwoord)" }],
+              },
             ],
           })
         : undefined,
     );
     const r = (await call("tk_questions", { open: false })) as { items: Record<string, unknown>[] };
-    expect(r.items[0]).toMatchObject({ indiener: "A (SGP)", gerichtAan: "minister van Financiën", beantwoord: "2026-12-10", uitstelMededeling: false, dagenOpen: null });
+    expect(r.items[0]).toMatchObject({
+      indiener: "A (SGP)",
+      gerichtAan: "minister van Financiën",
+      beantwoord: "2026-12-10",
+      uitstelMededeling: false,
+      dagenOpen: null,
+    });
     expect(r.items[1]?.beantwoord).toBe(false);
     expect(r.items[1]?.uitstelMededeling).toBe(true);
     expect(typeof r.items[1]?.dagenOpen).toBe("number");
@@ -237,7 +237,7 @@ describe("documents", () => {
 
 describe("tk_dossier outcome", () => {
   test("latest final besluit by date, not an arbitrary one; date shown", async () => {
-    const calls = mockFetch((url) => {
+    const calls = mock((url) => {
       const e = entity(url);
       if (e === "Kamerstukdossier") return json({ value: [{ Nummer: 36600, Toevoeging: "XXIII" }] });
       if (e === "Document") return json({ value: [] });
@@ -276,17 +276,24 @@ describe("tk_dossier outcome", () => {
 
 describe("tk_attachments includeText cap", () => {
   test("reads the first 10 bijlagen and lists the rest by number", async () => {
-    setPdftotextAvailable(false);
     const docx = makeZip({ "word/document.xml": DOCUMENT_XML });
     const bijlagen: Record<string, unknown>[] = [];
     for (let i = 1; i <= 12; i++)
-      bijlagen.push({ Id: `b${i}`, DocumentNummer: `2026D${i}`, Onderwerp: `Bijlage ${i}`, ContentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", ContentLength: 1024 });
-    const calls = mockFetch((url) => {
+      bijlagen.push({
+        Id: `b${i}`,
+        DocumentNummer: `2026D${i}`,
+        Onderwerp: `Bijlage ${i}`,
+        ContentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ContentLength: 1024,
+      });
+    const calls = mock((url) => {
       if (entity(url) === "Document") return json({ value: [{ Id: "d1", DocumentNummer: "2026D61434", Soort: "Brief regering", BijlageDocument: bijlagen }] });
       if (url.pathname.endsWith("/resource")) return new Response(docx);
       return undefined;
     });
-    const r = (await call("tk_attachments", { reference: "2026D61434", includeText: true })) as Record<string, unknown> & { bijlagen: Record<string, unknown>[] };
+    const r = (await call("tk_attachments", { reference: "2026D61434", includeText: true })) as Record<string, unknown> & {
+      bijlagen: Record<string, unknown>[];
+    };
     expect(r.aantal).toBe(12);
     expect(r.bijlagen).toHaveLength(10);
     expect(r.nietGelezen).toEqual(["2026D11 Bijlage 11", "2026D12 Bijlage 12"]);
@@ -304,62 +311,58 @@ describe("file extraction failures are tool errors with the file URL", () => {
       return entity(url) === "Document" ? json({ value: [doc] }) : undefined;
     };
   }
-  afterEach(() => {
-    setPdfJsModule(undefined);
-    setPdfJsTimeoutMs(undefined);
-  });
   test("pdftotext fails → the built-in reader is tried once", async () => {
     // forced "available": either the binary is missing (ENOENT) or it rejects the garbage; both must fall back
-    setPdftotextAvailable(true);
     let used = 0;
-    setPdfJsModule({
+    const pdfJs = {
       pdfTextJs: async () => {
         used++;
         return "tekst via pdf.js";
       },
-    });
-    const calls = mockFetch(route(brief, new TextEncoder().encode("%PDF-1.7 garbage")));
-    const r = (await call("tk_text", { reference: "2026D61434" })) as Record<string, unknown>;
+    };
+    const calls = mock(route(brief, new TextEncoder().encode("%PDF-1.7 garbage")));
+    const r = (await call("tk_text", { reference: "2026D61434" }, { pdftotext: true, pdfJs })) as Record<string, unknown>;
     expect(r.tekst).toBe("tekst via pdf.js");
     expect(used).toBe(1);
     expect(calls.filter((c) => c.url.endsWith("/resource"))).toHaveLength(1); // downloaded once
   });
   test("both readers fail → ToolInputError with the URL", async () => {
-    setPdftotextAvailable(true);
-    setPdfJsModule({
-      pdfTextJs: async () => {
+    const pdfJs = {
+      pdfTextJs: async (): Promise<string> => {
         throw new Error("Invalid PDF structure");
       },
-    });
-    mockFetch(route(brief, new TextEncoder().encode("%PDF-1.7 garbage")));
-    const res = await runTool(tool("tk_text"), { reference: "2026D61434", maxChars: 20_000 });
+    };
+    mock(route(brief, new TextEncoder().encode("%PDF-1.7 garbage")));
+    const res = await outcome("tk_text", { reference: "2026D61434" }, { pdftotext: true, pdfJs });
     expect(res.isError).toBe(true);
-    expect(res.content[0]?.text).toContain(URL_D1);
-    expect(res.content[0]?.text).not.toContain("Internal error");
+    expect(res.text).toContain(URL_D1);
+    expect(res.text).not.toContain("Internal error");
   });
   test("pdf.js time limit → ToolInputError with the URL", async () => {
-    setPdftotextAvailable(false);
-    setPdfJsTimeoutMs(20);
-    setPdfJsModule({ pdfTextJs: () => new Promise<string>(() => undefined) });
-    mockFetch(route(brief, new Uint8Array([37, 80, 68, 70])));
-    const err = await call("tk_text", { reference: "2026D61434" }).catch((e: unknown) => e);
+    let aborted = false;
+    const pdfJs = {
+      pdfTextJs: (_: Uint8Array, signal?: AbortSignal) => new Promise<string>(() => signal?.addEventListener("abort", () => void (aborted = true))),
+    };
+    mock(route(brief, new Uint8Array([37, 80, 68, 70])));
+    const err = await call("tk_text", { reference: "2026D61434" }, { pdftotext: false, pdfJs, pdfJsTimeoutMs: 20 }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ToolInputError);
     expect((err as ToolInputError).message).toContain("too long");
     expect((err as ToolInputError).hint).toContain(URL_D1);
+    expect(aborted).toBe(true); // the reader's signal stops pdf.js
   });
   test("corrupt DOCX → ToolInputError with the URL (not Internal error)", async () => {
     const docx = { ...brief, ContentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
-    mockFetch(route(docx, new TextEncoder().encode("PK but not really a zip archive at all")));
-    const res = await runTool(tool("tk_text"), { reference: "2026D61434", maxChars: 20_000 });
+    mock(route(docx, new TextEncoder().encode("PK but not really a zip archive at all")));
+    const res = await outcome("tk_text", { reference: "2026D61434" });
     expect(res.isError).toBe(true);
-    expect(res.content[0]?.text).toContain(URL_D1);
+    expect(res.text).toContain(URL_D1);
   });
 });
 
 describe("SRU manifestation URLs", () => {
   test("only known publication hosts are fetched", async () => {
     const evil = fixture("sru-sample.xml").replace(/<gzd:url>[^<]*<\/gzd:url>/, "<gzd:url>http://169.254.169.254/latest/meta-data</gzd:url>");
-    const calls = mockFetch((url) => (url.hostname === "repository.overheid.nl" ? text(evil, 200, "application/xml") : text("secret")));
+    const calls = mock((url) => (url.hostname === "repository.overheid.nl" ? text(evil, 200, "application/xml") : text("secret")));
     await expect(call("tk_text", { reference: "kst-36713-8" })).rejects.toBeInstanceOf(ToolInputError);
     expect(calls.every((c) => new URL(c.url).hostname === "repository.overheid.nl")).toBe(true);
   });
@@ -413,7 +416,7 @@ describe("tk_video", () => {
   };
 
   function route(activiteit: Record<string, unknown> | null) {
-    return mockFetch((url) => {
+    return mock((url) => {
       if (entity(url) === "Activiteit") return json({ value: activiteit ? [activiteit] : [] });
       if (url.host !== "cdn.debatdirect.tweedekamer.nl") return undefined;
       if (url.pathname === "/api/agenda/2026-12-16") return json({ debates: [SM, PLEN] });
@@ -510,10 +513,18 @@ describe("tk_video", () => {
   });
 
   test("details are fetched only for debates that can match (procedural items match on the list)", async () => {
-    const STEM = { ...PLEN, id: "5f0e0000-0000-4000-8000-00000000000a", name: "Stemmingen", slug: "stemmingen-15-42", debateType: "Stemmingen", startedAt: "2026-12-16T15:42:00+0100", endedAt: "2026-12-16T16:20:00+0100" };
+    const STEM = {
+      ...PLEN,
+      id: "5f0e0000-0000-4000-8000-00000000000a",
+      name: "Stemmingen",
+      slug: "stemmingen-15-42",
+      debateType: "Stemmingen",
+      startedAt: "2026-12-16T15:42:00+0100",
+      endedAt: "2026-12-16T16:20:00+0100",
+    };
     const detail = (d: Record<string, unknown>) => json({ ...d, video: { catchup: { vodUrl: "https://vod.example/plenairezaal/index.m3u8" } } });
     const plenary = (act: Record<string, unknown>) =>
-      mockFetch((url) => {
+      mock((url) => {
         if (entity(url) === "Activiteit") return json({ value: [act] });
         if (url.pathname === "/api/agenda/2026-12-16") return json({ debates: [PLEN, STEM] });
         if (url.pathname === `/api/debates/${PLEN.id}`) return detail(PLEN);
@@ -521,11 +532,24 @@ describe("tk_video", () => {
         return undefined;
       });
     const details = (calls: { url: string }[]) => calls.filter((c) => c.url.includes("/api/debates/")).map((c) => c.url.split("/").pop());
-    const stem = { ...ACT, Nummer: "2026A09198", Soort: "Stemmingen", Onderwerp: "STEMMINGEN over de Omgevingswet", Aanvangstijd: "2026-12-16T15:30:00+01:00", Reservering: [] };
+    const stem = {
+      ...ACT,
+      Nummer: "2026A09198",
+      Soort: "Stemmingen",
+      Onderwerp: "STEMMINGEN over de Omgevingswet",
+      Aanvangstijd: "2026-12-16T15:30:00+01:00",
+      Reservering: [],
+    };
     let calls = plenary(stem);
     expect(((await call("tk_video", { activity: "2026A09198" })) as Video).segmenten.map((x) => x.naam)).toEqual(["Stemmingen"]);
     expect(details(calls)).toEqual([STEM.id]);
-    const wet = { ...stem, Nummer: "2026A09593", Soort: "Plenair debat (wetgeving)", Onderwerp: "Wijziging van de Omgevingswet", Aanvangstijd: "2026-12-16T14:00:00+01:00" };
+    const wet = {
+      ...stem,
+      Nummer: "2026A09593",
+      Soort: "Plenair debat (wetgeving)",
+      Onderwerp: "Wijziging van de Omgevingswet",
+      Aanvangstijd: "2026-12-16T14:00:00+01:00",
+    };
     calls = plenary(wet);
     expect(((await call("tk_video", { activity: "2026A09593" })) as Video).segmenten.map((x) => x.naam)).toEqual([PLEN.name]);
     expect(details(calls)).toEqual([PLEN.id]);
@@ -537,9 +561,83 @@ describe("tk_video", () => {
   });
 });
 
+/** Every tool below turns an upstream 500 into an isError result with the source's message, never a stack. */
+const ERROR_CASES: [string, Record<string, unknown>][] = [
+  ["tk_search", { query: "stikstof" }],
+  ["tk_case", { zaak: "2026Z26558" }],
+  ["tk_document", { document: "2026D61434" }],
+];
 
-// The cases of the tk_ Effect-tool groups (effect-tools.test.ts) that exercise the tools still old-style here.
-describe("member filters on the old-style tools", () => {
+describe("upstream error → isError", () => {
+  test.each(ERROR_CASES)("%s", async (name, input) => {
+    mock(() => new Response("boom", { status: 503 }));
+    const res = await outcome(name, input);
+    expect(res.isError).toBe(true);
+    expect(res.text).toContain("tk upstream error (HTTP 503)");
+  });
+});
+
+describe("output shapes", () => {
+  test("tk_search: zaken and documents with totaal/getoond", async () => {
+    const calls = mock((url) =>
+      entity(url) === "Document"
+        ? json({
+            "@odata.count": 9,
+            value: [
+              {
+                DocumentNummer: "2026D1",
+                Soort: "Motie",
+                Onderwerp: "Stikstof",
+                Datum: "2026-12-01T00:00:00+01:00",
+                Volgnummer: 5,
+                Kamerstukdossier: [{ Nummer: 35334, Toevoeging: null }],
+              },
+            ],
+          })
+        : json({
+            "@odata.count": 4,
+            value: [{ Nummer: "2026Z1", Soort: "Motie", Onderwerp: "Stikstof", GestartOp: "2026-12-01T00:00:00+01:00", Afgedaan: false }],
+          }),
+    );
+    expect(await call("tk_search", { query: "Stikstof", top: 1 })).toEqual({
+      totaal: 4,
+      getoond: 1,
+      items: [{ Nummer: "2026Z1", Soort: "Motie", Onderwerp: "Stikstof", Afgedaan: false, datum: "2026-12-01" }],
+    });
+    expect(await call("tk_search", { query: "stikstof", target: "document", top: 1 })).toEqual({
+      totaal: 9,
+      getoond: 1,
+      items: [{ DocumentNummer: "2026D1", Soort: "Motie", Onderwerp: "Stikstof", datum: "2026-12-01", kamerstuk: "35334 nr. 5" }],
+    });
+    expect(param(new URL(calls[0]?.url ?? ""), "$filter")).toContain("contains(tolower(Onderwerp),'stikstof')");
+  });
+
+  test("tk_case: the zaak without annotations; bad number and not found → ToolInputError", async () => {
+    mock((url) =>
+      param(url, "$filter").includes("2026Z26558")
+        ? json({ value: [{ Id: "z1", Nummer: "2026Z26558", Soort: "Motie", "@odata.etag": "x", Besluit: [] }] })
+        : json({ value: [] }),
+    );
+    expect(await call("tk_case", { zaak: "2026Z26558" })).toEqual({ Id: "z1", Nummer: "2026Z26558", Soort: "Motie", Besluit: [] });
+    await expect(call("tk_case", { zaak: "2026D1" })).rejects.toThrow(/not a zaak number/);
+    await expect(call("tk_case", { zaak: "2026Z99999" })).rejects.toThrow(/not found/);
+  });
+
+  test("tk_document: metadata plus resource URL; bad number → ToolInputError", async () => {
+    mock(() => json({ value: [{ Id: "d1", DocumentNummer: "2026D61434", Soort: "Motie", ContentType: "application/pdf", Zaak: [] }] }));
+    expect(await call("tk_document", { document: "2026D61434" })).toEqual({
+      Id: "d1",
+      DocumentNummer: "2026D61434",
+      Soort: "Motie",
+      ContentType: "application/pdf",
+      Zaak: [],
+      resource: "https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0/Document/d1/resource",
+    });
+    await expect(call("tk_document", { document: "37020-XIV nr 87" })).rejects.toThrow(/not a document number/);
+  });
+});
+
+describe("member filters on tk_questions", () => {
   const PLAS = "11111111-2222-3333-4444-555555555555";
   function persons(rows: unknown[] = [], ids = [PLAS]): (url: URL) => Response {
     return (url) => (entity(url) === "Persoon" ? json({ value: ids.map((Id) => ({ Id })) }) : json({ "@odata.count": rows.length, value: rows }));
@@ -548,7 +646,7 @@ describe("member filters on the old-style tools", () => {
     return param(new URL(c?.url ?? ""), "$filter");
   }
   test("tk_questions: indiener by Persoon id, not ActorNaam", async () => {
-    const calls = mockFetch(persons());
+    const calls = mock(persons());
     await call("tk_questions", { member: "caroline van der plas" });
     const f = filterOf(calls[1]);
     expect(f).toContain(`ZaakActor/any(a: a/Relatie eq 'Indiener' and a/Persoon_Id in (${PLAS}))`);
@@ -556,25 +654,25 @@ describe("member filters on the old-style tools", () => {
   });
   test("more people match than an id list should hold → ToolInputError asking for more of the name", async () => {
     const many = Array.from({ length: 60 }, (_, i) => `${String(i).padStart(8, "0")}-2222-3333-4444-555555555555`);
-    mockFetch((url) => (entity(url) === "Persoon" ? json({ value: many.slice(0, Number(param(url, "$top")) || 250).map((Id) => ({ Id })) }) : json({ value: [] })));
+    mock((url) => (entity(url) === "Persoon" ? json({ value: many.slice(0, Number(param(url, "$top")) || 250).map((Id) => ({ Id })) }) : json({ value: [] })));
     const err = await call("tk_questions", { member: "de" }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ToolInputError);
     expect((err as ToolInputError).hint).toContain("more of the name");
   });
   test("the lookup is cached: a second call with the same name asks the server once", async () => {
-    const calls = mockFetch(persons());
+    const calls = mock(persons());
     await call("tk_questions", { member: "van der plas" });
     await call("tk_questions", { member: "van der plas" });
     expect(calls.filter((c) => entity(new URL(c.url)) === "Persoon")).toHaveLength(1);
   });
   test("a whitespace-only name is refused", () => {
-    expect(tool("tk_questions").inputSchema.safeParse({ member: "   " }).success).toBe(false);
+    expect(decodes("tk_questions", { member: "   " })).toBe(false);
   });
 });
 
-describe("soft-deleted rows and nested truncation (old-style tools)", () => {
+describe("soft-deleted rows and nested truncation (document tools)", () => {
   test("single-key lookups filter Verwijderd on the root and on expanded collections", async () => {
-    const calls = mockFetch((url) => {
+    const calls = mock((url) => {
       const e = entity(url);
       if (e === "Zaak") return json({ value: [{ Nummer: "2026Z26558" }] });
       if (e === "Document") return json({ value: [{ Id: "d1", DocumentNummer: "2026D61434" }] });
@@ -588,12 +686,12 @@ describe("soft-deleted rows and nested truncation (old-style tools)", () => {
     expect(param(new URL(calls[1]?.url ?? ""), "$expand")).toContain("Kamerstukdossier($filter=Verwijderd eq false;");
   });
   test("tk_document: no resource URL without a file", async () => {
-    mockFetch(() => json({ value: [{ Id: "d1", DocumentNummer: "2026D61434", ContentType: null }] }));
+    mock(() => json({ value: [{ Id: "d1", DocumentNummer: "2026D61434", ContentType: null }] }));
     const r = (await call("tk_document", { document: "2026D61434" })) as Record<string, unknown>;
     expect(r.resource).toBeNull();
   });
   test("tk_case flags a nested list cut at 250", async () => {
-    mockFetch(() => json({ value: [{ Nummer: "2026Z1", Document: [], "Document@odata.nextLink": "https://x" }] }));
+    mock(() => json({ value: [{ Nummer: "2026Z1", Document: [], "Document@odata.nextLink": "https://x" }] }));
     const r = (await call("tk_case", { zaak: "2026Z1" })) as Record<string, unknown>;
     expect(String(r.let_op)).toContain("Document");
   });

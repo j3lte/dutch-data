@@ -1,8 +1,8 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { z } from "zod";
-import { CliError, parseToolArgs, runCli, splitFlag, takePositional } from "../src/cli/index.ts";
+import { parseToolArgs, runCli, splitFlag, takePositional } from "../src/cli/index.ts";
 import { defineTool } from "../src/sources/types.ts";
-import { cleanupTempDirs, mockFetch, restoreFetch, useTempConfig } from "./helpers.ts";
+import { cleanupTempDirs, restoreFetch, useTempConfig } from "./helpers.ts";
 
 beforeEach(() => {
   useTempConfig();
@@ -87,42 +87,13 @@ describe("runCli", () => {
     await expect(runCli("nope", [])).rejects.toThrow('unknown source or command "nope"');
   });
 
-  test("no command lists the source's commands; an unknown command says which source", async () => {
-    expect(await runCli("tk", [])).toContain("Commands:");
-    await expect(runCli("tk", ["nope"])).rejects.toThrow('unknown command "nope" for tk');
-  });
-
-  test("--help and -h print the command usage, wherever they appear", async () => {
-    // tk person (Task 22: an Effect tool) → tk document, still in the old registry
-    const usage = await runCli("tk", ["document", "--help"]);
-    expect(usage.startsWith("dutch-data tk document <document> [flags]")).toBe(true);
-    expect(await runCli("tk", ["-h", "document"])).toBe(usage);
-  });
-
+  // every data source is in the Effect registry since Task 23 (the old registry is empty): the per-source cases run
+  // there, on the real tk tools too (test/app/cli.test.ts)
   test("output flags pick the encoding", async () => {
     const pretty = await runCli("dutch-data", ["sources"]);
     expect(pretty).toContain('\n  "server": {');
     expect(JSON.parse(await runCli("dutch-data", ["sources", "--json"])).server.name).toBe("dutch-data");
-    expect(await runCli("dutch-data", ["--toon", "sources"])).toContain("sources[");
+    expect(await runCli("dutch-data", ["--toon", "sources"])).toContain("sources: []");
   });
 
-  test("raw tools with RAW_TOOLS=false, and sources left out by SOURCES, are refused", async () => {
-    // tk raw is an Effect tool since Task 22: Task 23 re-enables this case in test/app/cli.test.ts
-    useTempConfig({ SOURCES: "cbs" });
-    await expect(runCli("tk", ["document", "2026D1"])).rejects.toThrow("Tweede Kamer open data is not in SOURCES (cbs)");
-  });
-
-  test("invalid input names the flag and shows the usage", async () => {
-    const err = await runCli("tk", ["document"]).catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(CliError);
-    expect((err as Error).message).toStartWith("invalid input:\n  --document: ");
-    expect((err as Error).message).toContain("dutch-data tk document <document> [flags]");
-  });
-
-  test("an upstream failure is a CliError without a stack trace", async () => {
-    mockFetch(() => undefined);
-    const err = await runCli("tk", ["document", "2026D1"]).catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(CliError);
-    expect((err as Error).message).not.toContain("    at ");
-  });
 });

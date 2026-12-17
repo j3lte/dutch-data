@@ -18,6 +18,7 @@ import type { OutputFormat } from "../config.ts";
 import { breakerLayer } from "../core/breaker.ts";
 import { cacheLayer } from "../core/cache/cache.ts";
 import { memoLayer } from "../core/memo.ts";
+import { pdfTextLayer } from "../sources/tk/files.ts";
 import { CacheStore, cacheStoreLayer } from "../core/cache/store.ts";
 import { AppConfig, configFromEnv, configLayer, parseFormatFlags, type Config } from "../core/config.ts";
 import { sqliteFilesLayer } from "../core/db.ts";
@@ -498,7 +499,7 @@ export function servicesLayer(config: Config): Layer.Layer<ToolServices> {
   const store = cacheStoreLayer.pipe(Layer.provide(Layer.merge(appConfig, sqliteFilesLayer)));
   const cache = cacheLayer.pipe(Layer.provideMerge(store));
   const upstream = upstreamLayer.pipe(Layer.provideMerge(Layer.mergeAll(FetchHttpClient.layer, cache, breakerLayer)));
-  return Layer.mergeAll(upstream, appConfig, sqliteFilesLayer, memoLayer);
+  return Layer.mergeAll(upstream, appConfig, sqliteFilesLayer, memoLayer, pdfTextLayer);
 }
 
 function command(cmd: string, args: readonly string[], env: Record<string, string | undefined>, io: CliIO, list: readonly Source[]): Effect.Effect<void, CliExit> {
