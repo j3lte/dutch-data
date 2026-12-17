@@ -1,0 +1,91 @@
+/**
+ * Effect test support. `runTest(effect, { route, env, clock })` runs an effect with every service the code under test
+ * needs, backed by fakes: a fake fetch over a route table (unmatched URL -> 404 `no mock route for <url>`), a temp
+ * CACHE_DIR and, with `clock: "test"`, a TestClock. Later tasks add their services (AppConfig, logger, cache, ...) to
+ * `TestServices` and to `testLayer`.
+ */
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Effect, Exit, Layer } from "effect";
+import type { Scope } from "effect";
+import { FetchHttpClient, type HttpClient } from "effect/http";
+import { TestClock } from "effect/testing";
+
+export interface FetchCall {
+  url: string;
+  method: string;
+  headers: Record<string, string>;
+  body?: string;
+}
+
+export type Route = (url: URL, call: FetchCall) => Response | undefined | Promise<Response | undefined>;
+
+export interface TestWorld {
+  calls: FetchCall[];
+  cacheDir: string;
+}
+
+/** Services `runTest` provides. Grows as core tasks land. */
+export type TestServices = HttpClient.HttpClient | Scope.Scope;
+
+export interface TestOptions {
+  env?: Record<string, string>;
+  route?: Route;
+  clock?: "live" | "test";
+}
+
+let current: TestWorld = { calls: [], cacheDir: "" };
+
+/** The current test's recorded fetch calls and cache dir. Stays readable after `runTest` returns. */
+export function world(): TestWorld {
+  return current;
+}
+
+export function json(data: unknown, status = 200, headers: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", ...headers } });
+}
+
+export function text(body: string, status = 200, contentType = "text/plain"): Response {
+  return new Response(body, { status, headers: { "content-type": contentType } });
+}
+
+function fakeFetch(w: TestWorld, route: Route): typeof globalThis.fetch {
+  const fake = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    const req = input instanceof Request ? input : undefined;
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const headers: Record<string, string> = {};
+    new Headers(init?.headers ?? req?.headers).forEach((v, k) => {
+      headers[k] = v;
+    });
+    const body = typeof init?.body === "string" ? init.body : undefined;
+    const call: FetchCall = { url, method: init?.method ?? req?.method ?? "GET", headers, ...(body === undefined ? {} : { body }) };
+    w.calls.push(call);
+    return (await route(new URL(url), call)) ?? text(`no mock route for ${url}`, 404);
+  };
+  return fake as typeof globalThis.fetch;
+}
+
+function testLayer(w: TestWorld, o: TestOptions): Layer.Layer<HttpClient.HttpClient> {
+  const http = FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch, fakeFetch(w, o.route ?? (() => undefined)))));
+  return o.clock === "test" ? Layer.merge(http, TestClock.layer()) : http;
+}
+
+function begin(): TestWorld {
+  current = { calls: [], cacheDir: mkdtempSync(join(tmpdir(), "dutch-data-test-")) };
+  return current;
+}
+
+function run<A, E, X>(effect: Effect.Effect<A, E, TestServices>, o: TestOptions, exec: (e: Effect.Effect<A, E>) => Promise<X>): Promise<X> {
+  const w = begin();
+  const provided = effect.pipe(Effect.scoped, Effect.provide(testLayer(w, o))) as Effect.Effect<A, E>;
+  return exec(provided).finally(() => rmSync(w.cacheDir, { recursive: true, force: true }));
+}
+
+export function runTest<A, E>(effect: Effect.Effect<A, E, TestServices>, o: TestOptions = {}): Promise<A> {
+  return run(effect, o, (e) => Effect.runPromise(e));
+}
+
+export function runTestExit<A, E>(effect: Effect.Effect<A, E, TestServices>, o: TestOptions = {}): Promise<Exit.Exit<A, E>> {
+  return run(effect, o, (e) => Effect.runPromiseExit(e));
+}
