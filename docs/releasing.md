@@ -27,7 +27,7 @@ Releases run in [`.github/workflows/release.yml`](../.github/workflows/release.y
    - `docker`: `ghcr.io/j3lte/dutch-data:X.Y.Z`, `:X.Y`, `:X` (from 1.0 on) and `:latest`, for linux/amd64 and
      linux/arm64.
 
-The actions in `release.yml` are pinned to full commit SHAs, with the version in a comment. To update one, resolve
+The actions in every workflow are pinned to full commit SHAs, with the version in a comment. To update one, resolve
 the new tag (`gh api repos/OWNER/REPO/git/ref/tags/vX.Y.Z`; for an annotated tag, follow `.object.url` to the commit)
 and change the SHA and the comment together.
 
