@@ -117,13 +117,14 @@ function byStart(ds: readonly DdDebate[]): DdDebate[] {
 }
 
 /** The procedural kind of a Soort or debate name ("Extra regeling …", "Regeling … (stemmingen)"), if any. */
-function proceduralKind(s: string): string | undefined {
+export function proceduralKind(s: string): string | undefined {
   const k = norm(s).replace(PAREN, "").replace(EXTRA, "").trim();
   // six kinds: a scan is fine
   return PROCEDURAL.find((p) => k.startsWith(p));
 }
 
-function ddKind(d: DdDebate): string | undefined {
+/** The procedural kind of a Debat Direct debate (Stemmingen, Regeling, …), if any. */
+export function ddKind(d: DdDebate): string | undefined {
   return proceduralKind(d.debateType ?? d.name);
 }
 
@@ -228,7 +229,11 @@ const TURN_END = new Set(["speaker", "interrupter", "chairman", "suspended", "de
  * that runs to the next such event (or a schorsing, or the end). The same person continuing is one turn.
  */
 export function speakerTurns(d: DdDebate): Turn[] {
-  const events = (d.events ?? []).map((e) => ({ e, t: ddMs(e.eventStart) })).sort((x, y) => x.t - y.t);
+  // Debat Direct lists events newest first: reversed, the stable sort keeps events of the same second in real order
+  const events = [...(d.events ?? [])]
+    .reverse()
+    .map((e) => ({ e, t: ddMs(e.eventStart) }))
+    .sort((x, y) => x.t - y.t);
   const out: Turn[] = [];
   let open: Turn | undefined;
   for (const { e } of events) {

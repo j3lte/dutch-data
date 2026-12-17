@@ -9,7 +9,18 @@ import { clipUrl, ddAgenda, ddDebate, ddMs, ddPeople, type DdDebate, type DdPers
 import type { Activiteit } from "../model.ts";
 import { isGuid, list, ND, trim, TTL } from "../odata.ts";
 import { dayField, top } from "../schemas.ts";
-import { inRoom, matchSegments, roomOf, speakerTurns, type TkActivity, type Turn, turnMatches, type VideoMatch } from "../video-match.ts";
+import {
+  ddKind,
+  inRoom,
+  matchSegments,
+  proceduralKind,
+  roomOf,
+  speakerTurns,
+  type TkActivity,
+  type Turn,
+  turnMatches,
+  type VideoMatch,
+} from "../video-match.ts";
 
 const ACTIVITEIT_NR = /^\d{4}A\d+$/i;
 
@@ -81,15 +92,24 @@ function noVideo(a: TkActivity): ToolInputError {
 }
 
 /**
- * The Debat Direct segment(s) of an activiteit. With a known room every debate there is fetched (dossiers are only
- * in the detail); without one the day's list is matched on title and time, and only the matches are fetched.
+ * Dossiers are only in a debate's detail: in a known room fetch it for the debates a dossier can decide. Procedural
+ * items match on kind and time from the list, and are never a debate's segment, so they need none.
+ */
+function withDossiers(a: TkActivity, cands: readonly DdDebate[]): Promise<DdDebate[]> {
+  if (proceduralKind(a.soort)) return Promise.resolve([...cands]);
+  return Promise.all(cands.map((d) => (ddKind(d) ? d : ddDebate(d.id, a.datum))));
+}
+
+/**
+ * The Debat Direct segment(s) of an activiteit. Without a known room the day's list is matched on title only. The
+ * matched segments are fetched for their video URLs (already-fetched details come from the cache).
  */
 export async function findSegments(a: TkActivity): Promise<VideoMatch> {
   const room = roomOf(a);
   const cands = inRoom(room, await ddAgenda(a.datum));
-  const m = matchSegments(a, room ? await withDetails(cands, a.datum) : cands);
+  const m = matchSegments(a, room ? await withDossiers(a, cands) : cands);
   if (!m) throw noVideo(a);
-  return room ? m : { ...m, segments: await withDetails(m.segments, a.datum) };
+  return { ...m, segments: await withDetails(m.segments, a.datum) };
 }
 
 // ---------- output ----------
@@ -153,6 +173,13 @@ async function resolve(activity: string): Promise<{ activiteit: string | null; o
   return { activiteit: a.nummer, onderwerp: a.onderwerp, match: await findSegments(a) };
 }
 
+/** speaker without activity, or query with one, would be ignored without a word: say so instead. */
+function checkInputs(activity: string | undefined, speaker: string | undefined, query: string | undefined): void {
+  if (speaker && !activity)
+    throw new ToolInputError("speaker needs an activity", 'Give the debate: tk_video activity "2026A00692" speaker "keijzer" (list a day first to find it).');
+  if (query && activity) throw new ToolInputError("query filters the day listing; it does nothing with an activity", "Drop query, or drop activity to list a day.");
+}
+
 async function listDay(date: string, query: string | undefined, n: number): Promise<Record<string, unknown>> {
   const needle = query ? norm(query) : undefined;
   const all = (await ddAgenda(date)).filter((d) => !needle || norm(d.name).includes(needle));
@@ -187,6 +214,7 @@ const video = defineTool({
   readOnly: true,
   positional: ["activity"],
   async handler({ activity, date, query, speaker, top: n }) {
+    checkInputs(activity, speaker, query);
     if (!activity) return listDay(date ?? today(), query, n);
     const { activiteit, onderwerp, match } = await resolve(activity);
     const out: Record<string, unknown> = { activiteit, onderwerp, zeker: match.zeker, reden: match.reden, segmenten: match.segments.map(segmentRow) };

@@ -160,6 +160,20 @@ describe("speakerTurns", () => {
       { personId: "A", rol: "spreker", van: "2026-12-16T10:02:00+0100", tot: "2026-12-16T10:05:00+0100" },
     ]);
   });
+  test("events in the same second keep their real order (Debat Direct lists events newest first)", () => {
+    const events: DdEvent[] = [
+      { eventStart: "2026-12-16T10:00:05+0100", eventType: "speaker", objectId: "b" },
+      { eventStart: "2026-12-16T10:00:05+0100", eventType: "chairman", objectId: "c" },
+      { eventStart: "2026-12-16T10:00:00+0100", eventType: "speaker", objectId: "a" },
+    ];
+    const turns = speakerTurns(dd("d", "Debat", "2026-12-16T10:00:00+0100", "2026-12-16T11:00:00+0100", { events }));
+    expect(turns.map((t) => `${t.personId} ${t.van.slice(11, 19)}-${t.tot?.slice(11, 19)}`)).toEqual([
+      "a 10:00:00-10:00:05",
+      "c 10:00:05-10:00:05",
+      "b 10:00:05-11:00:00",
+    ]);
+  });
+
   test("the last turn of a running debate has no end", () => {
     const events: DdEvent[] = [{ eventStart: "2026-12-17T15:02:30+0100", eventType: "chairman", objectId: "C" }];
     const turns = speakerTurns(dd("d", "Debat", "2026-12-17T15:02:30+0100", "", { endedAt: null, events }));

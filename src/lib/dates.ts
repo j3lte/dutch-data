@@ -51,19 +51,22 @@ function offsetAt(at: Date): string {
   return "+0";
 }
 
-const LOCAL_STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/;
+const LOCAL_STAMP = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.\d+)?$/;
 
 /**
  * A Europe/Amsterdam wall-clock time without offset ("2026-12-09T14:02:55", as stenograms write it) with its offset
  * in the compact form Debat Direct uses: "2026-12-09T14:02:55+0100". In the repeated autumn hour the first (summer)
- * occurrence wins; a time in the skipped spring hour gets +0100. Anything else is returned unchanged.
+ * occurrence wins; a time in the skipped spring hour gets +0100. Fractional seconds are dropped (Debat Direct works in
+ * whole seconds). Anything else, an impossible time like 25:00:00 included, is returned unchanged.
  */
 export function amsterdamStamp(local: string): string {
-  if (!LOCAL_STAMP.test(local)) return local;
-  const wall = Date.parse(`${local}Z`);
+  const base = LOCAL_STAMP.exec(local)?.[1];
+  if (!base) return local;
+  const wall = Date.parse(`${base}Z`);
+  if (Number.isNaN(wall)) return local;
   // the right offset is the one in force at the instant it implies
-  for (const h of [2, 1]) if (offsetAt(new Date(wall - h * 3_600_000)) === `+${h}`) return `${local}+0${h}00`;
-  return `${local}+0100`;
+  for (const h of [2, 1]) if (offsetAt(new Date(wall - h * 3_600_000)) === `+${h}`) return `${base}+0${h}00`;
+  return `${base}+0100`;
 }
 
 /** Date part (YYYY-MM-DD) of an ISO timestamp or DateTimeOffset, as written (no time-zone shift); null for null. */

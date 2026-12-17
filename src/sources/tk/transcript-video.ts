@@ -19,8 +19,8 @@ export interface SpeechVideo {
 export interface TranscriptVideo {
   /** One entry per speech, in the same order. */
   links: SpeechVideo[];
-  /** The Debat Direct debates the speeches fall in. */
-  debatten: { id: string; naam: string; pagina: string }[];
+  /** The Debat Direct debates the speeches fall in, with the whole segment as HLS. */
+  debatten: { id: string; naam: string; pagina: string; hls: string | null }[];
 }
 
 interface Window {
@@ -30,6 +30,14 @@ interface Window {
 }
 
 const NONE: SpeechVideo = { van: null, tot: null, pagina: null, hls: null };
+const OFFSET = /[+-]\d{4}$/;
+
+/** A stenogram time with its Amsterdam offset; null when it is not a time, so no URL goes out without an offset. */
+function stamp(local: string | null): string | null {
+  if (!local) return null;
+  const s = amsterdamStamp(local);
+  return OFFSET.test(s) && !Number.isNaN(ddMs(s)) ? s : null;
+}
 
 /** The room's debates as time windows; a debate still running ends now. */
 function windows(agenda: readonly DdDebate[], now: number): Window[] {
@@ -44,17 +52,18 @@ function windows(agenda: readonly DdDebate[], now: number): Window[] {
 
 /** The debate containing a speech's begin; a room has a few dozen debates a day at most, so a scan is fine. */
 function containing(ws: readonly Window[], s: Speech): DdDebate | undefined {
-  if (!s.begin) return undefined;
-  const t = ddMs(amsterdamStamp(s.begin));
+  const from = stamp(s.begin);
+  if (!from) return undefined;
+  const t = ddMs(from);
   for (const w of ws) if (w.start <= t && t < w.end) return w.d;
   return undefined;
 }
 
 function link(s: Speech, d: DdDebate | undefined): SpeechVideo {
-  if (!d || !s.begin) return NONE;
-  const from = amsterdamStamp(s.begin);
-  const to = s.eind ? amsterdamStamp(s.eind) : null;
-  return { van: s.begin.slice(11, 19), tot: s.eind?.slice(11, 19) ?? null, pagina: pageUrl(d, from), hls: clipUrl(d, from, to) };
+  const from = stamp(s.begin);
+  if (!d || !from) return NONE;
+  const to = stamp(s.eind);
+  return { van: from.slice(11, 19), tot: to?.slice(11, 19) ?? null, pagina: pageUrl(d, from), hls: clipUrl(d, from, to) };
 }
 
 /** Watch and clip links for `speeches` of a verslag held in `zaal` on `datum`. */
@@ -70,6 +79,6 @@ export async function speechVideo(v: { zaal: string | null; datum: string | null
   for (const d of await Promise.all([...ids].map((id) => ddDebate(id, datum)))) details.set(d.id, d);
   return {
     links: speeches.map((s, i) => link(s, details.get(hits[i]?.id ?? ""))),
-    debatten: [...details.values()].map((d) => ({ id: d.id, naam: d.name, pagina: pageUrl(d) })),
+    debatten: [...details.values()].map((d) => ({ id: d.id, naam: d.name, pagina: pageUrl(d), hls: d.startedAt ? clipUrl(d, d.startedAt, d.endedAt) : null })),
   };
 }

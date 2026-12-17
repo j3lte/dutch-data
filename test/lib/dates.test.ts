@@ -87,6 +87,8 @@ describe("amsterdamStamp", () => {
     ["2026-10-25T02:30:00", "2026-10-25T02:30:00+0200"], // ambiguous hour: first occurrence
     ["2026-10-25T04:00:00", "2026-10-25T04:00:00+0100"],
     ["2026-12-16T10:02:08+0100", "2026-12-16T10:02:08+0100"], // already has an offset: unchanged
+    ["2026-12-09T14:02:55.123", "2026-12-09T14:02:55+0100"], // fractional seconds dropped
+    ["2026-12-09T25:00:00", "2026-12-09T25:00:00"], // not a time: unchanged, no throw
   ])("%s → %s", (local, want) => {
     expect(amsterdamStamp(local)).toBe(want);
   });
