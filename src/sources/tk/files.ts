@@ -11,7 +11,7 @@ import { execFile } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Context, Effect, Layer, Result } from "effect";
+import { type Context, Effect, Layer, Result, type Scope } from "effect";
 import { fromPure, inputError, ToolInputError, UpstreamError } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
 import { PdfText, type PdfResult } from "../../core/pdf-text.ts";
@@ -131,18 +131,17 @@ function asError(e: unknown): Error {
 }
 
 /** PDF text through pdftotext, the file in a private temp dir that a finalizer removes. */
-function pdftotextText(command: string, bytes: Uint8Array): Effect.Effect<string, Error> {
-  return Effect.scoped(
-    Effect.gen(function* () {
-      const dir = yield* Effect.acquireRelease(Effect.tryPromise({ try: () => mkdtemp(join(tmpdir(), "dutch-data-tk-")), catch: asError }), (d) =>
-        Effect.promise(() => rm(d, { recursive: true, force: true }).catch(() => undefined)),
-      );
-      const path = join(dir, "document.pdf");
-      yield* Effect.tryPromise({ try: () => writeFile(path, bytes), catch: asError });
-      return normalise(yield* runPdftotext(command, path));
-    }),
-  );
-}
+const pdftotextText = Effect.fn("tk.pdftotextText")(
+  function* (command: string, bytes: Uint8Array): Effect.fn.Return<string, Error, Scope.Scope> {
+    const dir = yield* Effect.acquireRelease(Effect.tryPromise({ try: () => mkdtemp(join(tmpdir(), "dutch-data-tk-")), catch: asError }), (d) =>
+      Effect.promise(() => rm(d, { recursive: true, force: true }).catch(() => undefined)),
+    );
+    const path = join(dir, "document.pdf");
+    yield* Effect.tryPromise({ try: () => writeFile(path, bytes), catch: asError });
+    return normalise(yield* runPdftotext(command, path));
+  },
+  Effect.scoped,
+);
 
 /** The built-in reader within its time limit; the fiber's AbortSignal stops pdf.js; failures carry the URL. */
 function pdfJsText(reader: PdfJsModule, bytes: Uint8Array, url: string, limitMs: number): Effect.Effect<PdfResult, ToolInputError> {
@@ -155,41 +154,35 @@ function pdfJsText(reader: PdfJsModule, bytes: Uint8Array, url: string, limitMs:
   );
 }
 
-function makePdfText(o: PdfTextOptions): Effect.Effect<Context.Service.Shape<typeof PdfText>> {
-  return Effect.gen(function* () {
-    const command = o.command ?? "pdftotext";
-    const limitMs = o.pdfJsTimeoutMs ?? PDF_JS_TIMEOUT_MS;
-    // a probe cut short by an interrupted call must not leave the cached answer unset: run it to its end
-    const hasPdftotext = yield* Effect.cached(
-      o.pdftotext === undefined ? Effect.uninterruptible(Effect.promise(() => probePdftotext(command))) : Effect.succeed(o.pdftotext),
-    );
-    const pdfJs = yield* Effect.cached(o.pdfJs === undefined ? Effect.uninterruptible(Effect.promise(loadPdfJs)) : Effect.succeed(o.pdfJs ?? undefined));
-    function viaPdfJs(bytes: Uint8Array, url: string): Effect.Effect<PdfResult, ToolInputError> {
-      return Effect.flatMap(pdfJs, (reader) => (reader ? pdfJsText(reader, bytes, url, limitMs) : Effect.fail(new NoPdfTextError(url))));
-    }
-    function fallback(bytes: Uint8Array, url: string, err: Error): Effect.Effect<PdfResult, ToolInputError> {
-      return Effect.gen(function* () {
-        yield* Effect.logWarning("pdftotext failed, trying the built-in PDF reader").pipe(Effect.annotateLogs({ url, error: err.message }));
-        const reader = yield* pdfJs;
-        if (!reader) return yield* unreadable("PDF", url, err);
-        return yield* pdfJsText(reader, bytes, url, limitMs);
-      });
-    }
-    return {
-      hasPdftotext,
-      hasPdfJs: Effect.map(pdfJs, (m) => m !== undefined),
-      text(bytes, url) {
-        return Effect.gen(function* () {
-          if (!(yield* hasPdftotext)) return yield* viaPdfJs(bytes, url);
-          const r = yield* Effect.result(pdftotextText(command, bytes));
-          // no text layer (a scan): pdf.js would find none either, so pdfResult's error is not a reason to fall back
-          if (Result.isSuccess(r)) return yield* pdfResult(r.success, url);
-          return yield* fallback(bytes, url, r.failure);
-        });
-      },
-    };
+const makePdfText = Effect.fn("tk.makePdfText")(function* (o: PdfTextOptions): Effect.fn.Return<Context.Service.Shape<typeof PdfText>> {
+  const command = o.command ?? "pdftotext";
+  const limitMs = o.pdfJsTimeoutMs ?? PDF_JS_TIMEOUT_MS;
+  // a probe cut short by an interrupted call must not leave the cached answer unset: run it to its end
+  const hasPdftotext = yield* Effect.cached(
+    o.pdftotext === undefined ? Effect.uninterruptible(Effect.promise(() => probePdftotext(command))) : Effect.succeed(o.pdftotext),
+  );
+  const pdfJs = yield* Effect.cached(o.pdfJs === undefined ? Effect.uninterruptible(Effect.promise(loadPdfJs)) : Effect.succeed(o.pdfJs ?? undefined));
+  function viaPdfJs(bytes: Uint8Array, url: string): Effect.Effect<PdfResult, ToolInputError> {
+    return Effect.flatMap(pdfJs, (reader) => (reader ? pdfJsText(reader, bytes, url, limitMs) : Effect.fail(new NoPdfTextError(url))));
+  }
+  const fallback = Effect.fn("tk.pdfFallback")(function* (bytes: Uint8Array, url: string, err: Error): Effect.fn.Return<PdfResult, ToolInputError> {
+    yield* Effect.logWarning("pdftotext failed, trying the built-in PDF reader").pipe(Effect.annotateLogs({ url, error: err.message }));
+    const reader = yield* pdfJs;
+    if (!reader) return yield* unreadable("PDF", url, err);
+    return yield* pdfJsText(reader, bytes, url, limitMs);
   });
-}
+  return {
+    hasPdftotext,
+    hasPdfJs: Effect.map(pdfJs, (m) => m !== undefined),
+    text: Effect.fn("tk.pdfText")(function* (bytes, url) {
+      if (!(yield* hasPdftotext)) return yield* viaPdfJs(bytes, url);
+      const r = yield* Effect.result(pdftotextText(command, bytes));
+      // no text layer (a scan): pdf.js would find none either, so pdfResult's error is not a reason to fall back
+      if (Result.isSuccess(r)) return yield* pdfResult(r.success, url);
+      return yield* fallback(bytes, url, r.failure);
+    }),
+  };
+});
 
 /** PdfText with `o`'s overrides (tests): forced probe, a fake reader, a shorter time limit. */
 export function makePdfTextLayer(o: PdfTextOptions = {}): Layer.Layer<PdfText> {
@@ -207,12 +200,13 @@ function isTooLarge(e: unknown): boolean {
 }
 
 /** Binary body, streamed (shared size cap + stats) so a file without a content-length can't exceed MAX_FILE_BYTES. */
-function download(url: string): Effect.Effect<Uint8Array, TkError, Upstream> {
-  return Effect.gen(function* () {
+const download = Effect.fn("tk.download")(
+  function* (url: string): Effect.fn.Return<Uint8Array, TkError, Upstream> {
     const up = yield* Upstream;
     return yield* up.bytes({ source: SOURCE_ID, url, timeoutMs: 60_000, maxBytes: MAX_FILE_BYTES });
-  }).pipe(Effect.catchIf(isTooLarge, () => Effect.fail(tooLarge(url, MAX_FILE_BYTES))));
-}
+  },
+  (effect, url) => effect.pipe(Effect.catchIf(isTooLarge, () => Effect.fail(tooLarge(url, MAX_FILE_BYTES)))),
+);
 
 /** Text of a DOCX (word/document.xml). A broken or hostile archive is a ToolInputError pointing at `url`. */
 export function docxToText(bytes: Uint8Array, url = "the file's resource URL (tk_document)"): string {
@@ -228,17 +222,15 @@ export function docxToText(bytes: Uint8Array, url = "the file's resource URL (tk
 }
 
 /** Text of a PDF or DOCX file at `url`. */
-export function fileToText(url: string, contentType: string): Effect.Effect<PdfResult, TkError, Upstream | PdfText> {
-  return Effect.gen(function* () {
-    const kind = fileKind(contentType);
-    if (!kind || kind === "doc") return yield* inputError(`no text extractor for ${contentType || "this file type"}`, `Open the file directly: ${url}`);
-    if (kind === "docx") {
-      const bytes = yield* download(url);
-      return { text: yield* fromPure(() => docxToText(bytes, url)), bron: "docx" };
-    }
-    const pdf = yield* PdfText;
-    // check before downloading: without a reader the bytes are useless
-    if (!(yield* pdf.hasPdftotext) && !(yield* pdf.hasPdfJs)) return yield* new NoPdfTextError(url);
-    return yield* pdf.text(yield* download(url), url);
-  });
-}
+export const fileToText = Effect.fn("tk.fileToText")(function* (url: string, contentType: string): Effect.fn.Return<PdfResult, TkError, Upstream | PdfText> {
+  const kind = fileKind(contentType);
+  if (!kind || kind === "doc") return yield* inputError(`no text extractor for ${contentType || "this file type"}`, `Open the file directly: ${url}`);
+  if (kind === "docx") {
+    const bytes = yield* download(url);
+    return { text: yield* fromPure(() => docxToText(bytes, url)), bron: "docx" };
+  }
+  const pdf = yield* PdfText;
+  // check before downloading: without a reader the bytes are useless
+  if (!(yield* pdf.hasPdftotext) && !(yield* pdf.hasPdfJs)) return yield* new NoPdfTextError(url);
+  return yield* pdf.text(yield* download(url), url);
+});

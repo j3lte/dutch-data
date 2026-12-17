@@ -12,7 +12,7 @@ import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { inputError } from "../../core/errors.ts";
 import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
-import { SOURCE_ID, TTL, type Tk } from "./odata.ts";
+import { SOURCE_ID, TTL, type TkFn } from "./odata.ts";
 import { decode } from "../../lib/xml.ts";
 
 export const SRU = "https://repository.overheid.nl/sru";
@@ -216,29 +216,25 @@ export function sruUrl(o: SruOptions): string {
 
 const SRU_HINT = 'Use plain words or "quoted phrases"; narrow with since/until, kind, subrubriek or dossier.';
 
-function fetchSru(url: string): Tk<SruResult> {
-  return Effect.gen(function* () {
-    const up = yield* Upstream;
-    const spec: RequestSpec = { source: SOURCE_ID, url, throttle: THROTTLE, timeoutMs: 25_000, breakerKey: SRU_BREAKER };
-    const xml = yield* up.text(spec);
-    const diag = sruDiagnostic(xml);
-    if (diag) return yield* inputError(`full-text search rejected the query: ${diag}`, SRU_HINT);
-    return parseSru(xml);
-  });
-}
+const fetchSru = Effect.fn("tk.fetchSru")(function* (url: string): TkFn<SruResult> {
+  const up = yield* Upstream;
+  const spec: RequestSpec = { source: SOURCE_ID, url, throttle: THROTTLE, timeoutMs: 25_000, breakerKey: SRU_BREAKER };
+  const xml = yield* up.text(spec);
+  const diag = sruDiagnostic(xml);
+  if (diag) return yield* inputError(`full-text search rejected the query: ${diag}`, SRU_HINT);
+  return parseSru(xml);
+});
 
-export function sruSearch(o: SruOptions, ttl: number = TTL.search): Tk<SruResult> {
-  return Effect.gen(function* () {
-    if ((o.start ?? 1) > SRU_MAX_START)
-      return yield* inputError(
-        `the full-text index serves only the first 10 000 hits (start ≤ ${SRU_MAX_START})`,
-        "Narrow the search with since/until, kind or dossier instead of paging deeper.",
-      );
-    const url = sruUrl(o);
-    const cache = yield* Cache;
-    return yield* cache.cached({ source: SOURCE_ID, key: `sru:${url}`, ttlSeconds: ttl }, fetchSru(url));
-  });
-}
+export const sruSearch = Effect.fn("tk.sruSearch")(function* (o: SruOptions, ttl: number = TTL.search): TkFn<SruResult> {
+  if ((o.start ?? 1) > SRU_MAX_START)
+    return yield* inputError(
+      `the full-text index serves only the first 10 000 hits (start ≤ ${SRU_MAX_START})`,
+      "Narrow the search with since/until, kind or dossier instead of paging deeper.",
+    );
+  const url = sruUrl(o);
+  const cache = yield* Cache;
+  return yield* cache.cached({ source: SOURCE_ID, key: `sru:${url}`, ttlSeconds: ttl }, fetchSru(url));
+});
 
 /**
  * Hosts that serve officiële publicaties. The manifestation URL comes out of a search response; anything else (a
@@ -247,19 +243,17 @@ export function sruSearch(o: SruOptions, ttl: number = TTL.search): Tk<SruResult
 const PUBLICATION_HOSTS = new Set(["repository.overheid.nl", "zoek.officielebekendmakingen.nl"]);
 
 /** XML (or PDF for blg-) manifestation of a publication id such as kst-37020-XIV-87, h-tk-…, ah-tk-…, blg-…. */
-export function publicationUrl(id: string): Tk<{ url: string; meta: SruItem } | null> {
-  return Effect.gen(function* () {
-    const { items } = yield* sruSearch({ identifier: id, top: 1, relevantie: true }, TTL.publicationLookup);
-    const it = items[0];
-    if (!it?.xml) return null;
-    if (!isPublicationHost(it.xml))
-      return yield* inputError(
-        `publication ${id} points to an unexpected location (${it.xml.slice(0, 120)})`,
-        `Open it on officielebekendmakingen.nl: ${it.url ?? id}`,
-      );
-    return { url: it.xml, meta: it };
-  });
-}
+export const publicationUrl = Effect.fn("tk.publicationUrl")(function* (id: string): TkFn<{ url: string; meta: SruItem } | null> {
+  const { items } = yield* sruSearch({ identifier: id, top: 1, relevantie: true }, TTL.publicationLookup);
+  const it = items[0];
+  if (!it?.xml) return null;
+  if (!isPublicationHost(it.xml))
+    return yield* inputError(
+      `publication ${id} points to an unexpected location (${it.xml.slice(0, 120)})`,
+      `Open it on officielebekendmakingen.nl: ${it.url ?? id}`,
+    );
+  return { url: it.xml, meta: it };
+});
 
 function isPublicationHost(url: string): boolean {
   let u: URL;

@@ -8,7 +8,7 @@ import { Clock, Effect } from "effect";
 import { amsterdamStamp } from "../../lib/dates.ts";
 import { clipUrl, ddAgenda, ddDebate, ddMs, type DdDebate, pageUrl } from "./debatdirect.ts";
 import { inRoom, roomKey } from "./video-match.ts";
-import type { Tk } from "./odata.ts";
+import type { TkFn } from "./odata.ts";
 import type { Speech } from "./xml.ts";
 
 export interface SpeechVideo {
@@ -69,26 +69,24 @@ function link(s: Speech, d: DdDebate | undefined): SpeechVideo {
 }
 
 /** Watch and clip links for `speeches` of a verslag held in `zaal` on `datum`. */
-export function speechVideo(v: { zaal: string | null; datum: string | null }, speeches: readonly Speech[]): Tk<TranscriptVideo> {
-  return Effect.gen(function* () {
-    if (!v.zaal || !v.datum) return { links: speeches.map(() => NONE), debatten: [] };
-    const datum = v.datum;
-    const agenda = yield* ddAgenda(datum);
-    const ws = windows(inRoom(roomKey(v.zaal), agenda), yield* Clock.currentTimeMillis);
-    const hits = speeches.map((s) => containing(ws, s));
-    const ids = new Set<string>();
-    for (const d of hits) if (d) ids.add(d.id);
-    // only the debates the speeches fall in carry video URLs worth fetching
-    const details = new Map<string, DdDebate>();
-    for (const d of yield* Effect.forEach([...ids], (id) => ddDebate(id, datum), { concurrency: 4 })) details.set(d.id, d);
-    return {
-      links: speeches.map((s, i) => link(s, details.get(hits[i]?.id ?? ""))),
-      debatten: [...details.values()].map((d) => ({
-        id: d.id,
-        naam: d.name,
-        pagina: pageUrl(d),
-        hls: d.startedAt ? clipUrl(d, d.startedAt, d.endedAt) : null,
-      })),
-    };
-  });
-}
+export const speechVideo = Effect.fn("tk.speechVideo")(function* (v: { zaal: string | null; datum: string | null }, speeches: readonly Speech[]): TkFn<TranscriptVideo> {
+  if (!v.zaal || !v.datum) return { links: speeches.map(() => NONE), debatten: [] };
+  const datum = v.datum;
+  const agenda = yield* ddAgenda(datum);
+  const ws = windows(inRoom(roomKey(v.zaal), agenda), yield* Clock.currentTimeMillis);
+  const hits = speeches.map((s) => containing(ws, s));
+  const ids = new Set<string>();
+  for (const d of hits) if (d) ids.add(d.id);
+  // only the debates the speeches fall in carry video URLs worth fetching
+  const details = new Map<string, DdDebate>();
+  for (const d of yield* Effect.forEach([...ids], (id) => ddDebate(id, datum), { concurrency: 4 })) details.set(d.id, d);
+  return {
+    links: speeches.map((s, i) => link(s, details.get(hits[i]?.id ?? ""))),
+    debatten: [...details.values()].map((d) => ({
+      id: d.id,
+      naam: d.name,
+      pagina: pageUrl(d),
+      hls: d.startedAt ? clipUrl(d, d.startedAt, d.endedAt) : null,
+    })),
+  };
+});

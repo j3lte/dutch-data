@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect";
 import { inputError } from "../../../core/errors.ts";
 import { optBool, optInt, optStr, optStrList, str } from "../../../core/schema.ts";
 import { defineTool, type ToolDef } from "../../../core/tool.ts";
-import { applyPages, clean, count, groupBy, list, MAX_APPLY_PAGES, one, PAGE, truncatedNavs, type Params, type Tk } from "../odata.ts";
+import { applyPages, clean, count, groupBy, list, MAX_APPLY_PAGES, one, PAGE, truncatedNavs, type Params, type TkFn } from "../odata.ts";
 import { isDay, nlDate } from "../../../lib/dates.ts";
 
 const ENTITY_SET = /^[A-Z][A-Za-z]+$/;
@@ -77,16 +77,14 @@ const changes = defineTool({
   }),
   readOnly: true,
   positional: ["since"],
-  handler({ since, entitySets }) {
-    return Effect.gen(function* () {
-      const sets: readonly string[] = entitySets?.length ? entitySets : DEFAULT_SETS;
-      const at = nlDate(since);
-      const n = yield* Effect.forEach(sets, (set) => count(set, `ApiGewijzigdOp gt ${at}`), { concurrency: 6 });
-      const out: Record<string, number> = {};
-      for (let i = 0; i < sets.length; i++) out[sets[i] as string] = n[i] ?? 0;
-      return out;
-    });
-  },
+  handler: Effect.fn("tk.tk_changes")(function* ({ since, entitySets }) {
+    const sets: readonly string[] = entitySets?.length ? entitySets : DEFAULT_SETS;
+    const at = nlDate(since);
+    const n = yield* Effect.forEach(sets, (set) => count(set, `ApiGewijzigdOp gt ${at}`), { concurrency: 6 });
+    const out: Record<string, number> = {};
+    for (let i = 0; i < sets.length; i++) out[sets[i] as string] = n[i] ?? 0;
+    return out;
+  }),
 });
 
 const raw = defineTool({
@@ -128,31 +126,29 @@ interface RawInput {
   top?: number;
 }
 
-function rawQuery(o: RawInput): Tk<unknown> {
-  return Effect.gen(function* () {
-    if (o.path.endsWith("/resource"))
-      return yield* inputError("binary resources are not returned by tk_raw", "Read documents with tk_text, stenograms with tk_transcript.");
-    const p: Params = {
-      $filter: o.filter,
-      $select: o.select,
-      $expand: o.expand,
-      $orderby: o.orderby,
-      $apply: o.apply,
-      $compute: o.compute,
-      $count: o.count ? "true" : undefined,
-    };
-    // a single entity or a $count is one response, not a collection to page
-    if (SINGLE_PATH.test(o.path) && !o.apply) return clean(yield* one<unknown>(o.path, p));
-    if (o.apply) {
-      // $top above 250 is an HTTP 400 with $apply too: larger tops are reached by following the pages
-      if (o.top !== undefined && o.top <= PAGE) p.$top = o.top;
-      const r = yield* applyPages<unknown>(o.path, p, o.top ?? MAX_RAW);
-      return shaped(r.rows, undefined, r.afgekapt);
-    }
-    const r = yield* list<unknown>(o.path, p, o.top ?? 25);
-    return shaped(r.rows, r.count, r.more === true);
-  });
-}
+const rawQuery = Effect.fn("tk.rawQuery")(function* (o: RawInput): TkFn<unknown> {
+  if (o.path.endsWith("/resource"))
+    return yield* inputError("binary resources are not returned by tk_raw", "Read documents with tk_text, stenograms with tk_transcript.");
+  const p: Params = {
+    $filter: o.filter,
+    $select: o.select,
+    $expand: o.expand,
+    $orderby: o.orderby,
+    $apply: o.apply,
+    $compute: o.compute,
+    $count: o.count ? "true" : undefined,
+  };
+  // a single entity or a $count is one response, not a collection to page
+  if (SINGLE_PATH.test(o.path) && !o.apply) return clean(yield* one<unknown>(o.path, p));
+  if (o.apply) {
+    // $top above 250 is an HTTP 400 with $apply too: larger tops are reached by following the pages
+    if (o.top !== undefined && o.top <= PAGE) p.$top = o.top;
+    const r = yield* applyPages<unknown>(o.path, p, o.top ?? MAX_RAW);
+    return shaped(r.rows, undefined, r.afgekapt);
+  }
+  const r = yield* list<unknown>(o.path, p, o.top ?? 25);
+  return shaped(r.rows, r.count, r.more === true);
+});
 
 /** Rows as is, or an object when there is a count or a truncation to report. */
 function shaped(rows: unknown[], c: number | undefined, more: boolean): unknown {

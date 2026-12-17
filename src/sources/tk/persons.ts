@@ -9,25 +9,23 @@
 import { Effect } from "effect";
 import { fromPure, inputError } from "../../core/errors.ts";
 import { and } from "../../lib/odata.ts";
-import { isGuid, list, nameFilter, ND, TTL, type Tk } from "./odata.ts";
+import { isGuid, list, nameFilter, ND, TTL, type TkFn } from "./odata.ts";
 
 /** More matches than this: the name is too unspecific ("de"), and a longer id list would only bloat the URL. */
 export const MAX_PERSONS = 50;
 
 /** Ids of the Personen with every word of `name` in roepnaam, tussenvoegsel or achternaam. Cached like composition. */
-export function personIds(name: string): Tk<string[]> {
-  return Effect.gen(function* () {
-    const filter = yield* fromPure(() => and(ND, nameFilter(name)));
-    const { rows, more } = yield* list<{ Id?: string | null }>("Persoon", { $filter: filter, $select: "Id" }, MAX_PERSONS, TTL.composition);
-    if (more)
-      return yield* inputError(`more than ${MAX_PERSONS} people match "${name}"`, 'Give more of the name, e.g. "caroline van der plas" instead of "van".');
-    const ids: string[] = [];
-    // ids go into the next $filter unquoted: only well-formed GUIDs
-    for (const r of rows) if (r.Id && isGuid(r.Id)) ids.push(r.Id);
-    if (!ids.length) return yield* inputError(`no person matches "${name}"`, 'Try only the achternaam, e.g. "plas"; accents matter (Yeşilgöz).');
-    return ids;
-  });
-}
+export const personIds = Effect.fn("tk.personIds")(function* (name: string): TkFn<string[]> {
+  const filter = yield* fromPure(() => and(ND, nameFilter(name)));
+  const { rows, more } = yield* list<{ Id?: string | null }>("Persoon", { $filter: filter, $select: "Id" }, MAX_PERSONS, TTL.composition);
+  if (more)
+    return yield* inputError(`more than ${MAX_PERSONS} people match "${name}"`, 'Give more of the name, e.g. "caroline van der plas" instead of "van".');
+  const ids: string[] = [];
+  // ids go into the next $filter unquoted: only well-formed GUIDs
+  for (const r of rows) if (r.Id && isGuid(r.Id)) ids.push(r.Id);
+  if (!ids.length) return yield* inputError(`no person matches "${name}"`, 'Try only the achternaam, e.g. "plas"; accents matter (Yeşilgöz).');
+  return ids;
+});
 
 /** `<prop> in (<guid>,…)`: one node in the server's count, however many ids. */
 export function idIn(prop: string, ids: readonly string[]): string {

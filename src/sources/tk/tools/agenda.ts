@@ -8,7 +8,7 @@ import { type ParsedVerslag, parsedVerslag, vergaderingById, vergaderingen as fi
 import { speechVideo, type TranscriptVideo } from "../transcript-video.ts";
 import { actorLabel } from "../analysis.ts";
 import type { Activiteit, Actor, Toezegging, Vergadering } from "../model.ts";
-import { dateRange, isGuid, list, lower, ND, trim, TTL, type Tk } from "../odata.ts";
+import { dateRange, isGuid, list, lower, ND, trim, TTL, type Tk, type TkFn } from "../odata.ts";
 import { idIn, personIds } from "../persons.ts";
 import { addDays, day, nlDate, today } from "../../../lib/dates.ts";
 import { and, lit } from "../../../lib/odata.ts";
@@ -40,52 +40,50 @@ const agenda = defineTool({
     top: top(100, MAX_AGENDA),
   }),
   readOnly: true,
-  handler(o) {
-    return Effect.gen(function* () {
-      const van = o.since ?? today();
-      const tot = o.until ?? addDays(van, o.days - 1);
-      const c = o.committee;
-      const { rows, count: n } = yield* list<Activiteit>(
-        "Activiteit",
-        {
-          $filter: and(
-            ND,
-            `Datum ge ${nlDate(van)}`,
-            `Datum lt ${nlDate(addDays(tot, 1))}`,
-            c && `(Voortouwafkorting eq ${lit(c)} or contains(tolower(Voortouwnaam),${lower(c)}))`,
-            o.kind && `contains(tolower(Soort),${lower(o.kind)})`,
-          ),
-          $count: "true",
-          // Aanvangstijd nulls sort first; Nummer keeps the order stable
-          $orderby: "Datum,Aanvangstijd,Nummer",
-          $select: "Nummer,Soort,Onderwerp,Datum,Aanvangstijd,Eindtijd,Locatie,Status,Besloten,Voortouwafkorting",
-          $expand: o.details ? `Agendapunt($filter=${ND};$orderby=Volgorde;$select=Onderwerp)` : undefined,
-        },
-        o.all ? MAX_AGENDA : o.top,
-        { ttl: 0, staleSeconds: AGENDA_STALE_S },
-      );
-      return {
-        van,
-        tot,
-        totaal: n ?? rows.length,
-        getoond: rows.length,
-        items: rows.map((a) => {
-          const row = {
-            nummer: a.Nummer ?? null,
-            datum: day(a.Datum),
-            tijd: a.Aanvangstijd ? `${a.Aanvangstijd.slice(11, 16)}–${a.Eindtijd?.slice(11, 16) ?? ""}` : null,
-            soort: a.Soort ?? null,
-            onderwerp: trim(a.Onderwerp),
-            locatie: a.Locatie ?? null,
-            status: a.Status ?? null,
-            besloten: a.Besloten ?? false,
-            voortouw: a.Voortouwafkorting ?? null,
-          };
-          return o.details ? { ...row, agendapunten: (a.Agendapunt ?? []).map((p) => trim(p.Onderwerp)) } : row;
-        }),
-      };
-    });
-  },
+  handler: Effect.fn("tk.tk_agenda")(function* (o) {
+    const van = o.since ?? today();
+    const tot = o.until ?? addDays(van, o.days - 1);
+    const c = o.committee;
+    const { rows, count: n } = yield* list<Activiteit>(
+      "Activiteit",
+      {
+        $filter: and(
+          ND,
+          `Datum ge ${nlDate(van)}`,
+          `Datum lt ${nlDate(addDays(tot, 1))}`,
+          c && `(Voortouwafkorting eq ${lit(c)} or contains(tolower(Voortouwnaam),${lower(c)}))`,
+          o.kind && `contains(tolower(Soort),${lower(o.kind)})`,
+        ),
+        $count: "true",
+        // Aanvangstijd nulls sort first; Nummer keeps the order stable
+        $orderby: "Datum,Aanvangstijd,Nummer",
+        $select: "Nummer,Soort,Onderwerp,Datum,Aanvangstijd,Eindtijd,Locatie,Status,Besloten,Voortouwafkorting",
+        $expand: o.details ? `Agendapunt($filter=${ND};$orderby=Volgorde;$select=Onderwerp)` : undefined,
+      },
+      o.all ? MAX_AGENDA : o.top,
+      { ttl: 0, staleSeconds: AGENDA_STALE_S },
+    );
+    return {
+      van,
+      tot,
+      totaal: n ?? rows.length,
+      getoond: rows.length,
+      items: rows.map((a) => {
+        const row = {
+          nummer: a.Nummer ?? null,
+          datum: day(a.Datum),
+          tijd: a.Aanvangstijd ? `${a.Aanvangstijd.slice(11, 16)}–${a.Eindtijd?.slice(11, 16) ?? ""}` : null,
+          soort: a.Soort ?? null,
+          onderwerp: trim(a.Onderwerp),
+          locatie: a.Locatie ?? null,
+          status: a.Status ?? null,
+          besloten: a.Besloten ?? false,
+          voortouw: a.Voortouwafkorting ?? null,
+        };
+        return o.details ? { ...row, agendapunten: (a.Agendapunt ?? []).map((p) => trim(p.Onderwerp)) } : row;
+      }),
+    };
+  }),
 });
 
 const debate = defineTool({
@@ -100,27 +98,25 @@ const debate = defineTool({
   }),
   readOnly: true,
   positional: ["query"],
-  handler({ query, since: s, until: u, top: n }) {
-    return Effect.gen(function* () {
-      const q = query.trim();
-      const byNr = ACTIVITEIT_NR.test(q);
-      const { rows, count: c } = yield* list<Activiteit>(
-        "Activiteit",
-        {
-          $filter: and(ND, byNr ? `Nummer eq ${lit(q.toUpperCase())}` : `contains(tolower(Onderwerp),${lower(q)})`, ...(byNr ? [] : dateRange("Datum", s, u))),
-          $orderby: "Datum desc",
-          $count: "true",
-          $select: "Nummer,Soort,Onderwerp,Datum,Status,Voortouwnaam",
-          $expand:
-            `ActiviteitActor($filter=${ND};$orderby=Volgorde;$select=ActorNaam,ActorFractie,Relatie,Functie,Spreektijd),` +
-            `Agendapunt($filter=${ND};$orderby=Volgorde;$select=Onderwerp),Zaak($filter=${ND};$select=Nummer,Soort,Onderwerp)`,
-        },
-        byNr ? 1 : n,
-      );
-      if (!rows.length) return yield* inputError(`no activiteit matches "${query}"`, "Try a shorter word, or find the date with tk_agenda.");
-      return { totaal: c ?? rows.length, items: rows.map(debateRow) };
-    });
-  },
+  handler: Effect.fn("tk.tk_debate")(function* ({ query, since: s, until: u, top: n }) {
+    const q = query.trim();
+    const byNr = ACTIVITEIT_NR.test(q);
+    const { rows, count: c } = yield* list<Activiteit>(
+      "Activiteit",
+      {
+        $filter: and(ND, byNr ? `Nummer eq ${lit(q.toUpperCase())}` : `contains(tolower(Onderwerp),${lower(q)})`, ...(byNr ? [] : dateRange("Datum", s, u))),
+        $orderby: "Datum desc",
+        $count: "true",
+        $select: "Nummer,Soort,Onderwerp,Datum,Status,Voortouwnaam",
+        $expand:
+          `ActiviteitActor($filter=${ND};$orderby=Volgorde;$select=ActorNaam,ActorFractie,Relatie,Functie,Spreektijd),` +
+          `Agendapunt($filter=${ND};$orderby=Volgorde;$select=Onderwerp),Zaak($filter=${ND};$select=Nummer,Soort,Onderwerp)`,
+      },
+      byNr ? 1 : n,
+    );
+    if (!rows.length) return yield* inputError(`no activiteit matches "${query}"`, "Try a shorter word, or find the date with tk_agenda.");
+    return { totaal: c ?? rows.length, items: rows.map(debateRow) };
+  }),
 });
 
 /** An activiteit's actors per role: deelnemers with fractie and spreektijd, bewindspersonen with functie, afgemeld. */
@@ -207,43 +203,41 @@ interface TranscriptOptions {
 }
 
 /** The first verslag (best-ranked) that contains the activiteit, cut to the speeches asked for. */
-function transcriptOf(activity: string, o: TranscriptOptions): Tk<Record<string, unknown>> {
-  return Effect.gen(function* () {
-    const { parlisid, cands, titel } = yield* verslagCandidates(activity);
-    // sequential on purpose: stop at the first (best-ranked) verslag that contains the activiteit. When the best
-    // version of a vergadering lacks it, its older versions (a day can have a dozen Tussenpublicaties, each a
-    // multi-MB download) won't have it either: skip to the next vergadering.
-    const zonder = new Set<string>();
-    for (const c of cands) {
-      const vg = c.vergadering.Id ?? "";
-      if (zonder.has(vg)) continue;
-      const v = yield* parsedVerslag(c, parlisid);
-      if (!v.found) {
-        zonder.add(vg);
-        continue;
-      }
-      const { speeches, woordenPerSpreker } = selectSpeeches(v.speeches, o.speaker, o.query);
-      const b = budget(speeches, o.max);
-      const out: Record<string, unknown> = {
-        vergadering: trim(c.vergadering.Titel),
-        activiteit: parlisid ?? null,
-        onderwerp: titel,
-        verslag: `${c.Soort}/${c.Status}`,
-        bijdragen: speeches.length,
-        getoond: b.shown.length,
-        tekens: b.tekens,
-        afgekapt: b.afgekapt,
-        woordenPerSpreker,
-        speeches: b.shown.map(plainSpeech),
-      };
-      return o.video ? yield* withVideo(out, v, b.shown) : out;
+const transcriptOf = Effect.fn("tk.transcriptOf")(function* (activity: string, o: TranscriptOptions): TkFn<Record<string, unknown>> {
+  const { parlisid, cands, titel } = yield* verslagCandidates(activity);
+  // sequential on purpose: stop at the first (best-ranked) verslag that contains the activiteit. When the best
+  // version of a vergadering lacks it, its older versions (a day can have a dozen Tussenpublicaties, each a
+  // multi-MB download) won't have it either: skip to the next vergadering.
+  const zonder = new Set<string>();
+  for (const c of cands) {
+    const vg = c.vergadering.Id ?? "";
+    if (zonder.has(vg)) continue;
+    const v = yield* parsedVerslag(c, parlisid);
+    if (!v.found) {
+      zonder.add(vg);
+      continue;
     }
-    return yield* inputError(
-      parlisid ? `no published verslag contains ${parlisid} yet` : "no verslag found",
-      "Verslagen appear within hours (Tussenpublicatie) to weeks (Eindpublicatie) after a debate; list available ones with tk_transcript without activity.",
-    );
-  });
-}
+    const { speeches, woordenPerSpreker } = selectSpeeches(v.speeches, o.speaker, o.query);
+    const b = budget(speeches, o.max);
+    const out: Record<string, unknown> = {
+      vergadering: trim(c.vergadering.Titel),
+      activiteit: parlisid ?? null,
+      onderwerp: titel,
+      verslag: `${c.Soort}/${c.Status}`,
+      bijdragen: speeches.length,
+      getoond: b.shown.length,
+      tekens: b.tekens,
+      afgekapt: b.afgekapt,
+      woordenPerSpreker,
+      speeches: b.shown.map(plainSpeech),
+    };
+    return o.video ? yield* withVideo(out, v, b.shown) : out;
+  }
+  return yield* inputError(
+    parlisid ? `no published verslag contains ${parlisid} yet` : "no verslag found",
+    "Verslagen appear within hours (Tussenpublicatie) to weeks (Eindpublicatie) after a debate; list available ones with tk_transcript without activity.",
+  );
+});
 
 /**
  * The result plus Debat Direct links: per speech (van, tot, pagina, hls) and the debates they fall in. Debat Direct is
@@ -295,36 +289,34 @@ function listVerslagen(s: string, u: string | undefined, query: string | undefin
 }
 
 /** Verslagen to search, best first: for an activiteit those of its day (same-title vergadering, then plenair). */
-function verslagCandidates(activity: string): Tk<{ parlisid?: string; cands: VerslagCandidate[]; titel: string | null }> {
-  return Effect.gen(function* () {
-    const q = activity.trim();
-    if (isGuid(q)) return { cands: rankVerslagen(yield* vergaderingById(q)), titel: null };
-    if (!ACTIVITEIT_NR.test(q))
-      return yield* inputError(
-        `"${activity}" is not an activiteit number or vergadering GUID`,
-        "Use 2026A05563 (from tk_debate) or omit activity to list vergaderingen.",
-      );
-    const parlisid = q.toUpperCase();
-    const { rows } = yield* list<Activiteit>(
-      "Activiteit",
-      { $filter: and(ND, `Nummer eq ${lit(parlisid)}`), $select: "Datum,Onderwerp,Soort" },
-      1,
-      TTL.activiteit,
+const verslagCandidates = Effect.fn("tk.verslagCandidates")(function* (activity: string): TkFn<{ parlisid?: string; cands: VerslagCandidate[]; titel: string | null }> {
+  const q = activity.trim();
+  if (isGuid(q)) return { cands: rankVerslagen(yield* vergaderingById(q)), titel: null };
+  if (!ACTIVITEIT_NR.test(q))
+    return yield* inputError(
+      `"${activity}" is not an activiteit number or vergadering GUID`,
+      "Use 2026A05563 (from tk_debate) or omit activity to list vergaderingen.",
     );
-    const a = rows[0];
-    if (!a) return yield* inputError(`activiteit ${q} not found`, "Find activiteit numbers with tk_debate or tk_agenda.");
-    const titel = trim(a.Onderwerp);
-    const d0 = day(a.Datum) ?? today();
-    const vergaderingen = yield* findVergaderingen(and(ND, ...dateRange("Datum", d0, d0)));
-    // likely match first: a commissie vergadering with the same title, then the plenary of that day
-    const t = (titel ?? "").toLowerCase();
-    const keyed = vergaderingen.map((v) => ({ v, same: (v.Titel ?? "").trim().toLowerCase() === t ? 1 : 0, plenair: v.Soort === "Plenair" ? 1 : 0 }));
-    keyed.sort((x, y) => y.same - x.same || y.plenair - x.plenair);
-    const cands: VerslagCandidate[] = [];
-    for (const k of keyed) for (const c of rankVerslagen([k.v])) cands.push(c);
-    return { parlisid, cands, titel };
-  });
-}
+  const parlisid = q.toUpperCase();
+  const { rows } = yield* list<Activiteit>(
+    "Activiteit",
+    { $filter: and(ND, `Nummer eq ${lit(parlisid)}`), $select: "Datum,Onderwerp,Soort" },
+    1,
+    TTL.activiteit,
+  );
+  const a = rows[0];
+  if (!a) return yield* inputError(`activiteit ${q} not found`, "Find activiteit numbers with tk_debate or tk_agenda.");
+  const titel = trim(a.Onderwerp);
+  const d0 = day(a.Datum) ?? today();
+  const vergaderingen = yield* findVergaderingen(and(ND, ...dateRange("Datum", d0, d0)));
+  // likely match first: a commissie vergadering with the same title, then the plenary of that day
+  const t = (titel ?? "").toLowerCase();
+  const keyed = vergaderingen.map((v) => ({ v, same: (v.Titel ?? "").trim().toLowerCase() === t ? 1 : 0, plenair: v.Soort === "Plenair" ? 1 : 0 }));
+  keyed.sort((x, y) => y.same - x.same || y.plenair - x.plenair);
+  const cands: VerslagCandidate[] = [];
+  for (const k of keyed) for (const c of rankVerslagen([k.v])) cands.push(c);
+  return { parlisid, cands, titel };
+});
 
 /** Speeches by speaker (name part or fractie) and/or containing a word; words per speaker over the whole verslag. */
 function selectSpeeches(
@@ -362,48 +354,46 @@ const commitments = defineTool({
     top: top(),
   }),
   readOnly: true,
-  handler(o) {
-    return Effect.gen(function* () {
-      const laat = Boolean(o.overdue);
-      const ids = o.member ? yield* personIds(o.member) : undefined;
-      const { rows, count: c } = yield* list<Toezegging>(
-        "Toezegging",
-        {
-          $filter: and(
-            ND,
-            o.ministry && `contains(tolower(Ministerie),${lower(o.ministry)})`,
-            o.status && `Status eq ${lit(o.status)}`,
-            // DatumNakoming 0001-01-01 means "no date"
-            laat && `Status eq 'Openstaand' and DatumNakoming gt 1900-01-01T00:00:00Z and DatumNakoming lt ${nlDate(today())}`,
-            ids && `ToegezegdAan/any(t: ${idIn("t/Persoon_Id", ids)})`,
-            ...dateRange("Aanmaakdatum", o.since, o.until),
-          ),
-          $count: "true",
-          $orderby: laat ? "DatumNakoming" : "Aanmaakdatum desc",
-          $select: "Nummer,Aanmaakdatum,Naam,Functie,Ministerie,Status,DatumNakoming,Tekst",
-          // where it was promised, and the letter(s) that fulfilled it
-          $expand: `Activiteit($filter=${ND};$select=Nummer,Soort,Onderwerp),KamerbriefNakoming($filter=${ND};$select=DocumentNummer,Onderwerp,Datum)`,
-        },
-        o.top,
-      );
-      return {
-        totaal: c ?? rows.length,
-        getoond: rows.length,
-        items: rows.map((t) => ({
-          Nummer: t.Nummer ?? null,
-          Aanmaakdatum: day(t.Aanmaakdatum),
-          Naam: t.Naam ?? null,
-          Functie: t.Functie ?? null,
-          Ministerie: t.Ministerie ?? null,
-          Status: t.Status ?? null,
-          DatumNakoming: t.DatumNakoming?.startsWith("0001") ? null : day(t.DatumNakoming),
-          Tekst: t.Tekst ?? null,
-          toegezegdIn: (t.Activiteit ?? []).map((a) => `${a.Nummer} ${a.Soort}: ${trim(a.Onderwerp)}`),
-          nakoming: t.KamerbriefNakoming?.length ? t.KamerbriefNakoming.map((d) => `${d.DocumentNummer} (${day(d.Datum)}) ${trim(d.Onderwerp)}`) : null,
-        })),
-      };
-    });
-  },
+  handler: Effect.fn("tk.tk_commitments")(function* (o) {
+    const laat = Boolean(o.overdue);
+    const ids = o.member ? yield* personIds(o.member) : undefined;
+    const { rows, count: c } = yield* list<Toezegging>(
+      "Toezegging",
+      {
+        $filter: and(
+          ND,
+          o.ministry && `contains(tolower(Ministerie),${lower(o.ministry)})`,
+          o.status && `Status eq ${lit(o.status)}`,
+          // DatumNakoming 0001-01-01 means "no date"
+          laat && `Status eq 'Openstaand' and DatumNakoming gt 1900-01-01T00:00:00Z and DatumNakoming lt ${nlDate(today())}`,
+          ids && `ToegezegdAan/any(t: ${idIn("t/Persoon_Id", ids)})`,
+          ...dateRange("Aanmaakdatum", o.since, o.until),
+        ),
+        $count: "true",
+        $orderby: laat ? "DatumNakoming" : "Aanmaakdatum desc",
+        $select: "Nummer,Aanmaakdatum,Naam,Functie,Ministerie,Status,DatumNakoming,Tekst",
+        // where it was promised, and the letter(s) that fulfilled it
+        $expand: `Activiteit($filter=${ND};$select=Nummer,Soort,Onderwerp),KamerbriefNakoming($filter=${ND};$select=DocumentNummer,Onderwerp,Datum)`,
+      },
+      o.top,
+    );
+    return {
+      totaal: c ?? rows.length,
+      getoond: rows.length,
+      items: rows.map((t) => ({
+        Nummer: t.Nummer ?? null,
+        Aanmaakdatum: day(t.Aanmaakdatum),
+        Naam: t.Naam ?? null,
+        Functie: t.Functie ?? null,
+        Ministerie: t.Ministerie ?? null,
+        Status: t.Status ?? null,
+        DatumNakoming: t.DatumNakoming?.startsWith("0001") ? null : day(t.DatumNakoming),
+        Tekst: t.Tekst ?? null,
+        toegezegdIn: (t.Activiteit ?? []).map((a) => `${a.Nummer} ${a.Soort}: ${trim(a.Onderwerp)}`),
+        nakoming: t.KamerbriefNakoming?.length ? t.KamerbriefNakoming.map((d) => `${d.DocumentNummer} (${day(d.Datum)}) ${trim(d.Onderwerp)}`) : null,
+      })),
+    };
+  }),
 });
 
 export const agendaTools: ToolDef[] = [agenda, debate, transcript, commitments];

@@ -29,6 +29,7 @@ const MAX_BIJLAGE_TEXTS = 10;
 
 /** A tk step that may read a document's own file (PDF/DOCX). */
 type TkFile<A> = Effect.Effect<A, TkError, Upstream | Cache | PdfText>;
+type TkFileFn<A> = Effect.fn.Return<A, TkError, Upstream | Cache | PdfText>;
 
 /** `let_op` for nested $expand lists the server cut at 250 rows (their nextLink is not followed). */
 function nestedNote(rows: readonly unknown[]): { let_op?: string } {
@@ -60,29 +61,27 @@ const caseTool = defineTool({
   parameters: Schema.Struct({ zaak: str("Zaak number (2026Z26558) or GUID", { min: 1 }) }),
   readOnly: true,
   positional: ["zaak"],
-  handler({ zaak }) {
-    return Effect.gen(function* () {
-      const q = zaak.trim();
-      if (!isGuid(q) && !ZAAK_NR.test(q))
-        return yield* inputError(`"${zaak}" is not a zaak number`, "Zaak numbers look like 2026Z26558; for 2026D… use tk_document.");
-      const { rows } = yield* list<Record<string, unknown>>(
-        "Zaak",
-        {
-          $filter: and(ND, isGuid(q) ? `Id eq ${q}` : `Nummer eq ${lit(q.toUpperCase())}`),
-          $select: "Id,Nummer,Soort,Titel,Onderwerp,Status,GestartOp,Afgedaan,Vergaderjaar,Kabinetsappreciatie",
-          $expand:
-            `ZaakActor($filter=${ND};$select=ActorNaam,ActorFractie,Relatie),Kamerstukdossier($filter=${ND};$select=Nummer,Toevoeging,Titel),` +
-            `Document($filter=${ND};$orderby=Datum;$select=DocumentNummer,Soort,Onderwerp,Datum,Volgnummer),` +
-            `Besluit($filter=${ND};$select=BesluitSoort,BesluitTekst,StemmingsSoort),` +
-            `Activiteit($filter=${ND};$orderby=Datum;$select=Nummer,Soort,Onderwerp,Datum,Status),` +
-            `GerelateerdNaar($filter=${ND};$select=Nummer,Soort,Onderwerp),VervangenDoor($filter=${ND};$select=Nummer,Soort,Onderwerp)`,
-        },
-        1,
-      );
-      if (!rows[0]) return yield* inputError(`zaak ${zaak} not found`, "Find zaak numbers with tk_search or tk_motions.");
-      return { ...(clean(rows[0]) as Record<string, unknown>), ...nestedNote(rows) };
-    });
-  },
+  handler: Effect.fn("tk.tk_case")(function* ({ zaak }) {
+    const q = zaak.trim();
+    if (!isGuid(q) && !ZAAK_NR.test(q))
+      return yield* inputError(`"${zaak}" is not a zaak number`, "Zaak numbers look like 2026Z26558; for 2026D… use tk_document.");
+    const { rows } = yield* list<Record<string, unknown>>(
+      "Zaak",
+      {
+        $filter: and(ND, isGuid(q) ? `Id eq ${q}` : `Nummer eq ${lit(q.toUpperCase())}`),
+        $select: "Id,Nummer,Soort,Titel,Onderwerp,Status,GestartOp,Afgedaan,Vergaderjaar,Kabinetsappreciatie",
+        $expand:
+          `ZaakActor($filter=${ND};$select=ActorNaam,ActorFractie,Relatie),Kamerstukdossier($filter=${ND};$select=Nummer,Toevoeging,Titel),` +
+          `Document($filter=${ND};$orderby=Datum;$select=DocumentNummer,Soort,Onderwerp,Datum,Volgnummer),` +
+          `Besluit($filter=${ND};$select=BesluitSoort,BesluitTekst,StemmingsSoort),` +
+          `Activiteit($filter=${ND};$orderby=Datum;$select=Nummer,Soort,Onderwerp,Datum,Status),` +
+          `GerelateerdNaar($filter=${ND};$select=Nummer,Soort,Onderwerp),VervangenDoor($filter=${ND};$select=Nummer,Soort,Onderwerp)`,
+      },
+      1,
+    );
+    if (!rows[0]) return yield* inputError(`zaak ${zaak} not found`, "Find zaak numbers with tk_search or tk_motions.");
+    return { ...(clean(rows[0]) as Record<string, unknown>), ...nestedNote(rows) };
+  }),
 });
 
 function searchDocuments(filter: string, n: number): Tk<Record<string, unknown>> {
@@ -143,14 +142,12 @@ const search = defineTool({
   }),
   readOnly: true,
   positional: ["query"],
-  handler({ query, target, kind, since: s, until: u, top: n }) {
-    return Effect.gen(function* () {
-      const inDoc = target === "document";
-      const range = yield* fromPure(() => dateRange(inDoc ? "Datum" : "GestartOp", s, u));
-      const filter = and(ND, `contains(tolower(Onderwerp),${lower(query)})`, kind && `Soort eq ${lit(kind)}`, ...range);
-      return yield* inDoc ? searchDocuments(filter, n) : searchZaken(filter, n);
-    });
-  },
+  handler: Effect.fn("tk.tk_search")(function* ({ query, target, kind, since: s, until: u, top: n }) {
+    const inDoc = target === "document";
+    const range = yield* fromPure(() => dateRange(inDoc ? "Datum" : "GestartOp", s, u));
+    const filter = and(ND, `contains(tolower(Onderwerp),${lower(query)})`, kind && `Soort eq ${lit(kind)}`, ...range);
+    return yield* inDoc ? searchDocuments(filter, n) : searchZaken(filter, n);
+  }),
 });
 
 const documentTool = defineTool({
@@ -160,30 +157,28 @@ const documentTool = defineTool({
   parameters: Schema.Struct({ document: str("Document number (2026D61434) or GUID", { min: 1 }) }),
   readOnly: true,
   positional: ["document"],
-  handler({ document }) {
-    return Effect.gen(function* () {
-      const q = document.trim();
-      if (!isGuid(q) && !DOC_NR.test(q))
-        return yield* inputError(
-          `"${document}" is not a document number`,
-          'Document numbers look like 2026D61434. For a kamerstuk ("37020-XIV nr 87") use tk_text.',
-        );
-      const { rows } = yield* list<Document>(
-        "Document",
-        {
-          $filter: and(ND, isGuid(q) ? `Id eq ${q}` : `DocumentNummer eq ${lit(q.toUpperCase())}`),
-          $select: "Id,DocumentNummer,Soort,Titel,Onderwerp,Datum,Vergaderjaar,Volgnummer,Organisatie,ContentType,ContentLength",
-          $expand:
-            `DocumentActor($filter=${ND};$select=ActorNaam,ActorFractie,Relatie),Kamerstukdossier($filter=${ND};$select=Nummer,Toevoeging,Titel),` +
-            `Zaak($filter=${ND};$select=Nummer,Soort,Onderwerp),BijlageDocument($filter=${ND};$select=DocumentNummer,Onderwerp)`,
-        },
-        1,
+  handler: Effect.fn("tk.tk_document")(function* ({ document }) {
+    const q = document.trim();
+    if (!isGuid(q) && !DOC_NR.test(q))
+      return yield* inputError(
+        `"${document}" is not a document number`,
+        'Document numbers look like 2026D61434. For a kamerstuk ("37020-XIV nr 87") use tk_text.',
       );
-      const d = rows[0];
-      if (!d) return yield* inputError(`document ${document} not found`, "Find document numbers with tk_search (target document).");
-      return { ...(clean(d) as Record<string, unknown>), resource: d.ContentType ? resourceUrl(d) : null };
-    });
-  },
+    const { rows } = yield* list<Document>(
+      "Document",
+      {
+        $filter: and(ND, isGuid(q) ? `Id eq ${q}` : `DocumentNummer eq ${lit(q.toUpperCase())}`),
+        $select: "Id,DocumentNummer,Soort,Titel,Onderwerp,Datum,Vergaderjaar,Volgnummer,Organisatie,ContentType,ContentLength",
+        $expand:
+          `DocumentActor($filter=${ND};$select=ActorNaam,ActorFractie,Relatie),Kamerstukdossier($filter=${ND};$select=Nummer,Toevoeging,Titel),` +
+          `Zaak($filter=${ND};$select=Nummer,Soort,Onderwerp),BijlageDocument($filter=${ND};$select=DocumentNummer,Onderwerp)`,
+      },
+      1,
+    );
+    const d = rows[0];
+    if (!d) return yield* inputError(`document ${document} not found`, "Find document numbers with tk_search (target document).");
+    return { ...(clean(d) as Record<string, unknown>), resource: d.ContentType ? resourceUrl(d) : null };
+  }),
 });
 
 const MAX_DOSSIER_DOCS = 2000;
@@ -232,60 +227,58 @@ const dossier = defineTool({
   }),
   readOnly: true,
   positional: ["dossier"],
-  handler({ dossier: ref, all }) {
-    return Effect.gen(function* () {
-      const m = DOSSIER.exec(ref.trim());
-      if (!m) return yield* inputError(`can't parse dossier "${ref}"`, 'Use the dossier number with optional toevoeging, e.g. "37097" or "36600-VII".');
-      const nr = m[1];
-      const toev = m[2] ? m[2].toUpperCase() : null;
-      function kf(p: string): string {
-        return `${p}Nummer eq ${nr} and ${p}Toevoeging ${toev ? `eq ${lit(toev)}` : "eq null"}`;
-      }
-      const inDossier = `Kamerstukdossier/any(k: ${kf("k/")})`;
-      const [ks, docs, zaken] = yield* Effect.all(
-        [
-          list<Kamerstukdossier>("Kamerstukdossier", { $filter: and(ND, kf("")), $select: "Nummer,Toevoeging,Titel,Afgesloten,HoogsteVolgnummer,Kamer" }, 1),
-          list<Document>(
-            "Document",
-            { $filter: and(ND, inDossier), $orderby: "Volgnummer", $select: "DocumentNummer,Volgnummer,Soort,Onderwerp,Datum" },
-            all ? MAX_DOSSIER_DOCS : 500,
-          ),
-          list<Zaak>(
-            "Zaak",
-            {
-              $filter: and(
-                ND,
-                inDossier,
-                "(Soort eq 'Wetgeving' or Soort eq 'Initiatiefwetgeving' or Soort eq 'Motie' or Soort eq 'Amendement' or Soort eq 'Begroting')",
-              ),
-              $select: "Nummer,Soort,Onderwerp,GestartOp,Afgedaan",
-              // newest vote first (nested $orderby on the single-valued chain works, live 2026-12-17)
-              $expand:
-                `Besluit($filter=${ND} and startswith(BesluitSoort,'Stemmen');$orderby=Agendapunt/Activiteit/Datum desc;` +
-                "$select=BesluitSoort;$expand=Agendapunt($select=Id;$expand=Activiteit($select=Datum)))",
-            },
-            Number.POSITIVE_INFINITY,
-          ),
-        ],
-        { concurrency: "unbounded" },
-      );
-      if (!ks.rows[0]) return yield* inputError(`dossier ${ref} not found`, "Check the number (and toevoeging, e.g. 36600-VII) with tk_search.");
-      const { wetsvoorstellen, tel } = dossierZaken(zaken.rows);
-      return {
-        dossier: ks.rows[0],
-        wetsvoorstellen,
-        moties: tel.Motie,
-        amendementen: tel.Amendement,
-        documenten: docs.rows.map((d) => ({
-          nr: d.Volgnummer ?? null,
-          soort: d.Soort ?? null,
-          onderwerp: trim(d.Onderwerp),
-          datum: day(d.Datum),
-          document: d.DocumentNummer ?? null,
-        })),
-      };
-    });
-  },
+  handler: Effect.fn("tk.tk_dossier")(function* ({ dossier: ref, all }) {
+    const m = DOSSIER.exec(ref.trim());
+    if (!m) return yield* inputError(`can't parse dossier "${ref}"`, 'Use the dossier number with optional toevoeging, e.g. "37097" or "36600-VII".');
+    const nr = m[1];
+    const toev = m[2] ? m[2].toUpperCase() : null;
+    function kf(p: string): string {
+      return `${p}Nummer eq ${nr} and ${p}Toevoeging ${toev ? `eq ${lit(toev)}` : "eq null"}`;
+    }
+    const inDossier = `Kamerstukdossier/any(k: ${kf("k/")})`;
+    const [ks, docs, zaken] = yield* Effect.all(
+      [
+        list<Kamerstukdossier>("Kamerstukdossier", { $filter: and(ND, kf("")), $select: "Nummer,Toevoeging,Titel,Afgesloten,HoogsteVolgnummer,Kamer" }, 1),
+        list<Document>(
+          "Document",
+          { $filter: and(ND, inDossier), $orderby: "Volgnummer", $select: "DocumentNummer,Volgnummer,Soort,Onderwerp,Datum" },
+          all ? MAX_DOSSIER_DOCS : 500,
+        ),
+        list<Zaak>(
+          "Zaak",
+          {
+            $filter: and(
+              ND,
+              inDossier,
+              "(Soort eq 'Wetgeving' or Soort eq 'Initiatiefwetgeving' or Soort eq 'Motie' or Soort eq 'Amendement' or Soort eq 'Begroting')",
+            ),
+            $select: "Nummer,Soort,Onderwerp,GestartOp,Afgedaan",
+            // newest vote first (nested $orderby on the single-valued chain works, live 2026-12-17)
+            $expand:
+              `Besluit($filter=${ND} and startswith(BesluitSoort,'Stemmen');$orderby=Agendapunt/Activiteit/Datum desc;` +
+              "$select=BesluitSoort;$expand=Agendapunt($select=Id;$expand=Activiteit($select=Datum)))",
+          },
+          Number.POSITIVE_INFINITY,
+        ),
+      ],
+      { concurrency: "unbounded" },
+    );
+    if (!ks.rows[0]) return yield* inputError(`dossier ${ref} not found`, "Check the number (and toevoeging, e.g. 36600-VII) with tk_search.");
+    const { wetsvoorstellen, tel } = dossierZaken(zaken.rows);
+    return {
+      dossier: ks.rows[0],
+      wetsvoorstellen,
+      moties: tel.Motie,
+      amendementen: tel.Amendement,
+      documenten: docs.rows.map((d) => ({
+        nr: d.Volgnummer ?? null,
+        soort: d.Soort ?? null,
+        onderwerp: trim(d.Onderwerp),
+        datum: day(d.Datum),
+        document: d.DocumentNummer ?? null,
+      })),
+    };
+  }),
 });
 
 const ANTWOORD = "Antwoord schriftelijke vragen";
@@ -324,31 +317,29 @@ const questions = defineTool({
     top: top(),
   }),
   readOnly: true,
-  handler(o) {
-    return Effect.gen(function* () {
-      const ids = o.member ? yield* personIds(o.member) : undefined;
-      const clauses = yield* fromPure(() => questionClauses(o, ids));
-      const { rows, count: c } = yield* list<Zaak>(
-        "Zaak",
-        {
-          $filter: and(ND, "Soort eq 'Schriftelijke vragen'", ...clauses),
-          $count: "true",
-          $orderby: "GestartOp desc",
-          $select: "Nummer,Onderwerp,GestartOp",
-          $expand:
-            `ZaakActor($filter=${ND} and Relatie ne 'Voortouwcommissie';$select=ActorNaam,ActorFractie,Relatie,Functie),` +
-            `Document($filter=${ND};$select=DocumentNummer,Soort,Datum)`,
-        },
-        o.top,
-      );
-      const now = yield* Clock.currentTimeMillis;
-      return {
-        totaal: c ?? rows.length,
-        getoond: rows.length,
-        items: rows.map((z) => questionRow(z, now)),
-      };
-    });
-  },
+  handler: Effect.fn("tk.tk_questions")(function* (o) {
+    const ids = o.member ? yield* personIds(o.member) : undefined;
+    const clauses = yield* fromPure(() => questionClauses(o, ids));
+    const { rows, count: c } = yield* list<Zaak>(
+      "Zaak",
+      {
+        $filter: and(ND, "Soort eq 'Schriftelijke vragen'", ...clauses),
+        $count: "true",
+        $orderby: "GestartOp desc",
+        $select: "Nummer,Onderwerp,GestartOp",
+        $expand:
+          `ZaakActor($filter=${ND} and Relatie ne 'Voortouwcommissie';$select=ActorNaam,ActorFractie,Relatie,Functie),` +
+          `Document($filter=${ND};$select=DocumentNummer,Soort,Datum)`,
+      },
+      o.top,
+    );
+    const now = yield* Clock.currentTimeMillis;
+    return {
+      totaal: c ?? rows.length,
+      getoond: rows.length,
+      items: rows.map((z) => questionRow(z, now)),
+    };
+  }),
 });
 
 /** Answer date (undefined: no answer yet; null: answered, date unknown) and whether uitstel was announced. */
@@ -408,47 +399,43 @@ const fulltext = defineTool({
   }),
   readOnly: true,
   positional: ["query"],
-  handler(o) {
-    return Effect.gen(function* () {
-      const term = o.query?.trim();
-      if (!term && !o.dossier) return yield* inputError("give a query or a dossier", 'E.g. query "mantelzorg" with kind kamerstuk and since 2026-11-01.');
-      const r = yield* sruSearch({
-        term,
-        soort: o.kind,
-        subrubriek: o.subrubriek,
-        kamer: o.chamber,
-        dossier: o.dossier,
-        since: o.since,
-        until: o.until,
-        top: o.top,
-        start: o.start,
-        relevantie: o.relevance,
-        alleOverheden: o.allGovernments,
-      });
-      return {
-        totaal: r.totaal,
-        getoond: r.items.length,
-        items: r.items.map(({ xml: _xml, ...x }) => x),
-      };
+  handler: Effect.fn("tk.tk_fulltext_search")(function* (o) {
+    const term = o.query?.trim();
+    if (!term && !o.dossier) return yield* inputError("give a query or a dossier", 'E.g. query "mantelzorg" with kind kamerstuk and since 2026-11-01.');
+    const r = yield* sruSearch({
+      term,
+      soort: o.kind,
+      subrubriek: o.subrubriek,
+      kamer: o.chamber,
+      dossier: o.dossier,
+      since: o.since,
+      until: o.until,
+      top: o.top,
+      start: o.start,
+      relevantie: o.relevance,
+      alleOverheden: o.allGovernments,
     });
-  },
+    return {
+      totaal: r.totaal,
+      getoond: r.items.length,
+      items: r.items.map(({ xml: _xml, ...x }) => x),
+    };
+  }),
 });
 
 /** Text of an official-publication id found by tk_fulltext_search (kst-, h-tk-, ah-tk-, blg-, stb-, …). */
-function publicationText(id: string): TkFile<{ meta: Record<string, unknown>; text: string; bron: string }> {
-  return Effect.gen(function* () {
-    const p = yield* publicationUrl(id);
-    if (!p) return yield* inputError(`publication ${id} not found`, "Use an id from tk_fulltext_search (e.g. kst-37020-XIV-87, h-tk-20262027-34-5).");
-    const { lezen: _lezen, xml: _xml, ...meta } = p.meta;
-    if (PDF_URL.test(p.url)) {
-      const r = yield* fileToText(p.url, "application/pdf");
-      return { meta, text: r.text, bron: r.bron };
-    }
-    const cache = yield* Cache;
-    const text = yield* cache.cached({ source: SOURCE_ID, key: `pubtext:${id}`, ttlSeconds: TTL.publication }, Effect.map(fetchXmlText(p.url), xmlToText));
-    return { meta, text, bron: "officielebekendmakingen" };
-  });
-}
+const publicationText = Effect.fn("tk.publicationText")(function* (id: string): TkFileFn<{ meta: Record<string, unknown>; text: string; bron: string }> {
+  const p = yield* publicationUrl(id);
+  if (!p) return yield* inputError(`publication ${id} not found`, "Use an id from tk_fulltext_search (e.g. kst-37020-XIV-87, h-tk-20262027-34-5).");
+  const { lezen: _lezen, xml: _xml, ...meta } = p.meta;
+  if (PDF_URL.test(p.url)) {
+    const r = yield* fileToText(p.url, "application/pdf");
+    return { meta, text: r.text, bron: r.bron };
+  }
+  const cache = yield* Cache;
+  const text = yield* cache.cached({ source: SOURCE_ID, key: `pubtext:${id}`, ttlSeconds: TTL.publication }, Effect.map(fetchXmlText(p.url), xmlToText));
+  return { meta, text, bron: "officielebekendmakingen" };
+});
 
 function isNoPdfText(e: unknown): e is NoPdfTextError {
   return e instanceof NoPdfTextError;
@@ -461,29 +448,27 @@ function readPublication(q: string, max: number, offset: number | undefined): Tk
   );
 }
 
-function readDocument(q: string, max: number, offset: number | undefined): TkFile<Record<string, unknown>> {
-  return Effect.gen(function* () {
-    const d = yield* resolveDocument(q);
-    const meta = {
-      document: d.DocumentNummer ?? null,
-      soort: d.Soort ?? null,
-      kamerstuk: kamerstukRef(d),
-      datum: day(d.Datum),
-      onderwerp: trim(d.Onderwerp),
-    };
-    const bijlagen = (d.BijlageDocument ?? []).map((b) => `${b.DocumentNummer} ${trim(b.Onderwerp) ?? ""}`.trim());
-    const extra = bijlagen.length ? { bijlagen } : {};
-    const r = yield* Effect.result(documentText(d));
-    if (r._tag === "Failure") {
-      const err = r.failure;
-      if (isNoPdfText(err)) return { ...meta, bron: "pdf", ...extra, melding: `${err.message} ${err.hint}`, url: err.url, tekst: null };
-      return yield* Effect.fail(err);
-    }
-    const t: DocText = r.success;
-    const motie = MOTIE.test(d.Soort ?? "") ? motieParts(t.text, t.ondertekenaars) : undefined;
-    return { ...meta, bron: t.bron, ...(motie ? { motie } : {}), ...extra, ...textWindow(t.text, max, offset) };
-  });
-}
+const readDocument = Effect.fn("tk.readDocument")(function* (q: string, max: number, offset: number | undefined): TkFileFn<Record<string, unknown>> {
+  const d = yield* resolveDocument(q);
+  const meta = {
+    document: d.DocumentNummer ?? null,
+    soort: d.Soort ?? null,
+    kamerstuk: kamerstukRef(d),
+    datum: day(d.Datum),
+    onderwerp: trim(d.Onderwerp),
+  };
+  const bijlagen = (d.BijlageDocument ?? []).map((b) => `${b.DocumentNummer} ${trim(b.Onderwerp) ?? ""}`.trim());
+  const extra = bijlagen.length ? { bijlagen } : {};
+  const r = yield* Effect.result(documentText(d));
+  if (r._tag === "Failure") {
+    const err = r.failure;
+    if (isNoPdfText(err)) return { ...meta, bron: "pdf", ...extra, melding: `${err.message} ${err.hint}`, url: err.url, tekst: null };
+    return yield* Effect.fail(err);
+  }
+  const t: DocText = r.success;
+  const motie = MOTIE.test(d.Soort ?? "") ? motieParts(t.text, t.ondertekenaars) : undefined;
+  return { ...meta, bron: t.bron, ...(motie ? { motie } : {}), ...extra, ...textWindow(t.text, max, offset) };
+});
 
 const text = defineTool({
   name: "tk_text",
@@ -538,25 +523,23 @@ const attachments = defineTool({
   }),
   readOnly: true,
   positional: ["reference"],
-  handler({ reference, includeText, maxChars: max }) {
-    return Effect.gen(function* () {
-      const d = yield* resolveDocument(reference);
-      const bs = d.BijlageDocument ?? [];
-      // every bijlage read is a download plus extraction: bound the work per call
-      const read = includeText && bs.length > MAX_BIJLAGE_TEXTS ? bs.slice(0, MAX_BIJLAGE_TEXTS) : bs;
-      const rest = read === bs ? [] : bs.slice(MAX_BIJLAGE_TEXTS);
-      const items = yield* Effect.forEach(read, (b) => bijlageRow(b, includeText, max), { concurrency: 3 });
-      const hoofddocument = { document: d.DocumentNummer ?? null, soort: d.Soort ?? null, onderwerp: trim(d.Onderwerp) };
-      if (!rest.length) return { hoofddocument, aantal: bs.length, bijlagen: items };
-      return {
-        hoofddocument,
-        aantal: bs.length,
-        bijlagen: items,
-        nietGelezen: rest.map((b) => `${b.DocumentNummer} ${trim(b.Onderwerp) ?? ""}`.trim()),
-        let_op: `tekst van de eerste ${MAX_BIJLAGE_TEXTS} bijlagen; lees de andere met tk_text (reference = het documentnummer)`,
-      };
-    });
-  },
+  handler: Effect.fn("tk.tk_attachments")(function* ({ reference, includeText, maxChars: max }) {
+    const d = yield* resolveDocument(reference);
+    const bs = d.BijlageDocument ?? [];
+    // every bijlage read is a download plus extraction: bound the work per call
+    const read = includeText && bs.length > MAX_BIJLAGE_TEXTS ? bs.slice(0, MAX_BIJLAGE_TEXTS) : bs;
+    const rest = read === bs ? [] : bs.slice(MAX_BIJLAGE_TEXTS);
+    const items = yield* Effect.forEach(read, (b) => bijlageRow(b, includeText, max), { concurrency: 3 });
+    const hoofddocument = { document: d.DocumentNummer ?? null, soort: d.Soort ?? null, onderwerp: trim(d.Onderwerp) };
+    if (!rest.length) return { hoofddocument, aantal: bs.length, bijlagen: items };
+    return {
+      hoofddocument,
+      aantal: bs.length,
+      bijlagen: items,
+      nietGelezen: rest.map((b) => `${b.DocumentNummer} ${trim(b.Onderwerp) ?? ""}`.trim()),
+      let_op: `tekst van de eerste ${MAX_BIJLAGE_TEXTS} bijlagen; lees de andere met tk_text (reference = het documentnummer)`,
+    };
+  }),
 });
 
 export const documentTools: ToolDef[] = [caseTool, search, documentTool, dossier, questions, fulltext, text, attachments];

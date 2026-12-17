@@ -14,7 +14,7 @@ import { Effect } from "effect";
 import { inputError, UpstreamError } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
 import { addDays, today } from "../../lib/dates.ts";
-import { SOURCE_ID, type Tk } from "./odata.ts";
+import { SOURCE_ID, type Tk, type TkError } from "./odata.ts";
 
 export const DD_API = "https://cdn.debatdirect.tweedekamer.nl/api";
 export const DD_SITE = "https://debatdirect.tweedekamer.nl";
@@ -81,13 +81,14 @@ export function ddTtl(date: string): number {
 }
 
 /** Errors name Debat Direct: "tk upstream error" alone reads as the gegevensmagazijn, which is still fine. */
-function get<T>(path: string, ttl: number): Tk<T> {
-  return Effect.gen(function* () {
+const get = Effect.fn("tk.get")(
+  function* <T>(path: string, ttl: number): Effect.fn.Return<T, TkError, Upstream> {
     const up = yield* Upstream;
     const cache = { key: `dd:${path}`, ttlSeconds: ttl, ...(ttl <= QUARTER_HOUR ? { staleSeconds: DD_LIVE_STALE_S } : {}) };
     return yield* up.json<T>({ source: SOURCE_ID, url: `${DD_API}${path}`, throttle: THROTTLE, timeoutMs: 20_000, breakerKey: DD_BREAKER, cache });
-  }).pipe(Effect.mapError(named));
-}
+  },
+  Effect.mapError(named),
+);
 
 function named<E>(err: E): E | UpstreamError {
   if (!(err instanceof UpstreamError)) return err;

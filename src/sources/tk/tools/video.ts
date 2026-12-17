@@ -8,7 +8,7 @@ import { and, lit } from "../../../lib/odata.ts";
 import { norm } from "../../../lib/text.ts";
 import { clipUrl, ddAgenda, ddDebate, ddMs, ddPeople, type DdDebate, type DdPerson, LICENTIE, pageUrl } from "../debatdirect.ts";
 import type { Activiteit } from "../model.ts";
-import { isGuid, list, ND, trim, TTL, type Tk } from "../odata.ts";
+import { isGuid, list, ND, trim, TTL, type Tk, type TkFn } from "../odata.ts";
 import { DAY_FIELD, top } from "../schemas.ts";
 import {
   ddKind,
@@ -60,26 +60,24 @@ function toActivity(a: Activiteit, nummer: string): TkActivity {
 }
 
 /** An activiteit by number with what the match needs: day, planned start, room, besloten, dossiers (1 call, cached). */
-export function tkActivity(nr: string): Tk<TkActivity> {
-  return Effect.gen(function* () {
-    const nummer = nr.trim().toUpperCase();
-    const { rows } = yield* list<Activiteit>(
-      "Activiteit",
-      {
-        $filter: and(ND, `Nummer eq ${lit(nummer)}`),
-        $select: "Nummer,Soort,Onderwerp,Datum,Aanvangstijd,Status,Besloten",
-        $expand:
-          `Reservering($filter=${ND};$select=Id;$expand=Zaal($select=Naam)),` +
-          `Zaak($filter=${ND};$select=Id;$expand=Kamerstukdossier($filter=${ND};$select=Nummer))`,
-      },
-      1,
-      TTL.activiteit,
-    );
-    const a = rows[0];
-    if (!a) return yield* inputError(`activiteit ${nummer} not found`, "Find activiteit numbers with tk_debate or tk_agenda.");
-    return yield* fromPure(() => toActivity(a, nummer));
-  });
-}
+export const tkActivity = Effect.fn("tk.tkActivity")(function* (nr: string): TkFn<TkActivity> {
+  const nummer = nr.trim().toUpperCase();
+  const { rows } = yield* list<Activiteit>(
+    "Activiteit",
+    {
+      $filter: and(ND, `Nummer eq ${lit(nummer)}`),
+      $select: "Nummer,Soort,Onderwerp,Datum,Aanvangstijd,Status,Besloten",
+      $expand:
+        `Reservering($filter=${ND};$select=Id;$expand=Zaal($select=Naam)),` +
+        `Zaak($filter=${ND};$select=Id;$expand=Kamerstukdossier($filter=${ND};$select=Nummer))`,
+    },
+    1,
+    TTL.activiteit,
+  );
+  const a = rows[0];
+  if (!a) return yield* inputError(`activiteit ${nummer} not found`, "Find activiteit numbers with tk_debate or tk_agenda.");
+  return yield* fromPure(() => toActivity(a, nummer));
+});
 
 function withDetails(ds: readonly DdDebate[], date: string): Tk<DdDebate[]> {
   return Effect.forEach(ds, (d) => ddDebate(d.id, date), { concurrency: 4 });
@@ -107,15 +105,13 @@ function withDossiers(a: TkActivity, cands: readonly DdDebate[]): Tk<DdDebate[]>
  * The Debat Direct segment(s) of an activiteit. Without a known room the day's list is matched on title only. The
  * matched segments are fetched for their video URLs (already-fetched details come from the cache).
  */
-export function findSegments(a: TkActivity): Tk<VideoMatch> {
-  return Effect.gen(function* () {
-    const room = roomOf(a);
-    const cands = inRoom(room, yield* ddAgenda(a.datum));
-    const m = matchSegments(a, room ? yield* withDossiers(a, cands) : cands);
-    if (!m) return yield* noVideo(a);
-    return { ...m, segments: yield* withDetails(m.segments, a.datum) };
-  });
-}
+export const findSegments = Effect.fn("tk.findSegments")(function* (a: TkActivity): TkFn<VideoMatch> {
+  const room = roomOf(a);
+  const cands = inRoom(room, yield* ddAgenda(a.datum));
+  const m = matchSegments(a, room ? yield* withDossiers(a, cands) : cands);
+  if (!m) return yield* noVideo(a);
+  return { ...m, segments: yield* withDetails(m.segments, a.datum) };
+});
 
 // ---------- output ----------
 
@@ -166,22 +162,20 @@ function speakerFragments(segs: readonly DdDebate[], people: ReadonlyMap<string,
   return { totaalFragmenten: rows.length, fragmenten: rows.slice(0, n) };
 }
 
-function resolve(activity: string): Tk<{ activiteit: string | null; onderwerp: string | null; match: VideoMatch }> {
-  return Effect.gen(function* () {
-    const q = activity.trim();
-    if (isGuid(q)) {
-      const d = yield* ddDebate(q);
-      return { activiteit: null, onderwerp: d.name, match: { segments: [d], zeker: true, reden: "id" } };
-    }
-    if (!ACTIVITEIT_NR.test(q))
-      return yield* inputError(
-        `"${activity}" is not an activiteit number or Debat Direct debate id`,
-        'Use 2026A00692 (from tk_debate or tk_agenda), or list a day with tk_video date "YYYY-MM-DD".',
-      );
-    const a = yield* tkActivity(q);
-    return { activiteit: a.nummer, onderwerp: a.onderwerp, match: yield* findSegments(a) };
-  });
-}
+const resolve = Effect.fn("tk.resolve")(function* (activity: string): TkFn<{ activiteit: string | null; onderwerp: string | null; match: VideoMatch }> {
+  const q = activity.trim();
+  if (isGuid(q)) {
+    const d = yield* ddDebate(q);
+    return { activiteit: null, onderwerp: d.name, match: { segments: [d], zeker: true, reden: "id" } };
+  }
+  if (!ACTIVITEIT_NR.test(q))
+    return yield* inputError(
+      `"${activity}" is not an activiteit number or Debat Direct debate id`,
+      'Use 2026A00692 (from tk_debate or tk_agenda), or list a day with tk_video date "YYYY-MM-DD".',
+    );
+  const a = yield* tkActivity(q);
+  return { activiteit: a.nummer, onderwerp: a.onderwerp, match: yield* findSegments(a) };
+});
 
 /** speaker without activity, or query with one, would be ignored without a word: say so instead. */
 function checkInputs(activity: string | undefined, speaker: string | undefined, query: string | undefined): Effect.Effect<void, ToolInputError> {
@@ -231,17 +225,15 @@ const video = defineTool({
   }),
   readOnly: true,
   positional: ["activity"],
-  handler({ activity, date, query, speaker, top: n }) {
-    return Effect.gen(function* () {
-      yield* checkInputs(activity, speaker, query);
-      if (!activity) return yield* listDay(date ?? today(), query, n);
-      const { activiteit, onderwerp, match } = yield* resolve(activity);
-      const out: Record<string, unknown> = { activiteit, onderwerp, zeker: match.zeker, reden: match.reden, segmenten: match.segments.map(segmentRow) };
-      if (speaker) Object.assign(out, yield* fragments(match.segments, speaker, n));
-      out.licentie = LICENTIE;
-      return out;
-    });
-  },
+  handler: Effect.fn("tk.tk_video")(function* ({ activity, date, query, speaker, top: n }) {
+    yield* checkInputs(activity, speaker, query);
+    if (!activity) return yield* listDay(date ?? today(), query, n);
+    const { activiteit, onderwerp, match } = yield* resolve(activity);
+    const out: Record<string, unknown> = { activiteit, onderwerp, zeker: match.zeker, reden: match.reden, segmenten: match.segments.map(segmentRow) };
+    if (speaker) Object.assign(out, yield* fragments(match.segments, speaker, n));
+    out.licentie = LICENTIE;
+    return out;
+  }),
 });
 
 export const videoTools: ToolDef[] = [video];

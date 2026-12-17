@@ -8,7 +8,7 @@ import { fromPure, inputError, type SourceUnavailable, type UpstreamError } from
 import { Upstream } from "../../core/http/upstream.ts";
 import { kamerstuk } from "./analysis.ts";
 import type { Document, DocumentPublicatie, Vergadering, Verslag } from "./model.ts";
-import { BASE, isGuid, list, ND, SOURCE_ID, TTL, type Tk, type TkError } from "./odata.ts";
+import { BASE, isGuid, list, ND, SOURCE_ID, TTL, type Tk, type TkFn, type TkError } from "./odata.ts";
 import { and, lit } from "../../lib/odata.ts";
 import type { PdfText } from "../../core/pdf-text.ts";
 import { fileToText } from "./files.ts";
@@ -67,16 +67,14 @@ export function documentFilter(q: string): string {
 }
 
 /** Resolve a reference to one Document row with its publications and bijlagen (1 call). */
-export function resolveDocument(q: string): Tk<Document> {
-  return Effect.gen(function* () {
-    const filter = yield* fromPure(() => and(ND, documentFilter(q)));
-    const { rows } = yield* list<Document>("Document", { $filter: filter, $select: DOC_SELECT, $expand: DOC_EXPAND, $orderby: "Datum" }, 10);
-    if (!rows.length) return yield* inputError(`no document found for "${q}"`, `${REFERENCE_HINT} Find numbers with tk_search or tk_fulltext_search.`);
-    // for a zaak prefer the document whose Soort is a main kind (Motie, Amendement, Brief …), not a bijlage
-    for (const r of rows) if (r.Soort !== "Bijlage") return r;
-    return rows[0] as Document;
-  });
-}
+export const resolveDocument = Effect.fn("tk.resolveDocument")(function* (q: string): TkFn<Document> {
+  const filter = yield* fromPure(() => and(ND, documentFilter(q)));
+  const { rows } = yield* list<Document>("Document", { $filter: filter, $select: DOC_SELECT, $expand: DOC_EXPAND, $orderby: "Datum" }, 10);
+  if (!rows.length) return yield* inputError(`no document found for "${q}"`, `${REFERENCE_HINT} Find numbers with tk_search or tk_fulltext_search.`);
+  // for a zaak prefer the document whose Soort is a main kind (Motie, Amendement, Brief …), not a bijlage
+  for (const r of rows) if (r.Soort !== "Bijlage") return r;
+  return rows[0] as Document;
+});
 
 export function kamerstukRef(d: Document): string | null {
   return kamerstuk(d.Kamerstukdossier?.[0], d.Volgnummer);
@@ -86,12 +84,10 @@ export function resourceUrl(d: Document): string {
   return `${BASE}/Document/${d.Id}/resource`;
 }
 
-export function fetchXmlText(url: string): Effect.Effect<string, UpstreamError | SourceUnavailable, Upstream> {
-  return Effect.gen(function* () {
-    const up = yield* Upstream;
-    return stripBom(yield* up.text({ source: SOURCE_ID, url, timeoutMs: 60_000 }));
-  });
-}
+export const fetchXmlText = Effect.fn("tk.fetchXmlText")(function* (url: string): Effect.fn.Return<string, UpstreamError | SourceUnavailable, Upstream> {
+  const up = yield* Upstream;
+  return stripBom(yield* up.text({ source: SOURCE_ID, url, timeoutMs: 60_000 }));
+});
 
 export interface DocText {
   text: string;
@@ -101,30 +97,28 @@ export interface DocText {
 }
 
 /** Best available text: publication XML (cached long) else the document's PDF/DOCX (cached a week). */
-export function documentText(d: Document): Effect.Effect<DocText, TkError, Upstream | Cache | PdfText> {
-  return Effect.gen(function* () {
-    const cache = yield* Cache;
-    let pub: DocumentPublicatie | undefined;
-    for (const p of d.HuidigeDocumentVersie?.DocumentPublicatie ?? []) {
-      if (p.DocumentType === "Xml") {
-        pub = p;
-        break;
-      }
+export const documentText = Effect.fn("tk.documentText")(function* (d: Document): Effect.fn.Return<DocText, TkError, Upstream | Cache | PdfText> {
+  const cache = yield* Cache;
+  let pub: DocumentPublicatie | undefined;
+  for (const p of d.HuidigeDocumentVersie?.DocumentPublicatie ?? []) {
+    if (p.DocumentType === "Xml") {
+      pub = p;
+      break;
     }
-    if (pub) {
-      const { Id, Identifier } = pub;
-      const read = Effect.map(fetchXmlText(`${BASE}/DocumentPublicatie/${Id}/resource`), (xml): DocText => ({
-        text: xmlToText(xml),
-        bron: `publicatie-xml (${Identifier})`,
-        ondertekenaars: signatories(xml),
-      }));
-      return yield* cache.cached({ source: SOURCE_ID, key: `pubxml:${Id}`, ttlSeconds: TTL.publication }, read);
-    }
-    if (!d.ContentType) return yield* inputError(`document ${d.DocumentNummer ?? d.Id} has no file`, "Check its metadata with tk_document.");
-    const file = fileToText(resourceUrl(d), d.ContentType);
-    return yield* cache.cached({ source: SOURCE_ID, key: `filetext:${d.Id}:${d.ContentLength ?? ""}`, ttlSeconds: TTL.fileText }, file);
-  });
-}
+  }
+  if (pub) {
+    const { Id, Identifier } = pub;
+    const read = Effect.map(fetchXmlText(`${BASE}/DocumentPublicatie/${Id}/resource`), (xml): DocText => ({
+      text: xmlToText(xml),
+      bron: `publicatie-xml (${Identifier})`,
+      ondertekenaars: signatories(xml),
+    }));
+    return yield* cache.cached({ source: SOURCE_ID, key: `pubxml:${Id}`, ttlSeconds: TTL.publication }, read);
+  }
+  if (!d.ContentType) return yield* inputError(`document ${d.DocumentNummer ?? d.Id} has no file`, "Check its metadata with tk_document.");
+  const file = fileToText(resourceUrl(d), d.ContentType);
+  return yield* cache.cached({ source: SOURCE_ID, key: `filetext:${d.Id}:${d.ContentLength ?? ""}`, ttlSeconds: TTL.fileText }, file);
+});
 
 // ---------- verslagen ----------
 
@@ -153,7 +147,7 @@ export interface ParsedVerslag extends Vlos {
  * Parsed stenogram (optionally cut to one activiteit), cached per Verslag id + GewijzigdOp: a corrected version
  * gets a new stamp, so a stale parse is never served.
  */
-export function parsedVerslag(v: Verslag, parlisid?: string): Tk<ParsedVerslag> {
+export const parsedVerslag = Effect.fn("tk.parsedVerslag")(function* (v: Verslag, parlisid?: string): TkFn<ParsedVerslag> {
   // verslag2: parses before 2026-12-17 lacked begin/eind, zaal and datum
   const key = `verslag2:${v.Id}:${v.GewijzigdOp ?? ""}:${parlisid ?? "*"}`;
   const parse = Effect.map(fetchXmlText(`${BASE}/Verslag/${v.Id}/resource`), (xml): ParsedVerslag => {
@@ -161,8 +155,6 @@ export function parsedVerslag(v: Verslag, parlisid?: string): Tk<ParsedVerslag> 
       return { found: false, titel: null, zaal: null, datum: null, activiteiten: [], speeches: [] };
     return { found: true, ...parseVlos(xml, parlisid) };
   });
-  return Effect.gen(function* () {
-    const cache = yield* Cache;
-    return yield* cache.cached({ source: SOURCE_ID, key, ttlSeconds: TTL.verslag }, parse);
-  });
-}
+  const cache = yield* Cache;
+  return yield* cache.cached({ source: SOURCE_ID, key, ttlSeconds: TTL.verslag }, parse);
+});

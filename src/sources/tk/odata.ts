@@ -8,7 +8,7 @@
  * its own `<Nav>@odata.nextLink`, which is NOT followed: tools whose nested lists can get that long report it with
  * truncatedNavs().
  */
-import { Effect } from "effect";
+import { Effect, type Scope } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { inputError, UpstreamError, type SourceUnavailable, type ToolInputError } from "../../core/errors.ts";
 import { parse } from "../../core/http/odata.ts";
@@ -152,35 +152,33 @@ export type TkError = UpstreamError | SourceUnavailable | ToolInputError;
 
 /** A tk step on the gegevensmagazijn: the services every one of them needs. */
 export type Tk<A> = Effect.Effect<A, TkError, Upstream | Cache>;
+export type TkFn<A> = Effect.fn.Return<A, TkError, Upstream | Cache>;
 
 export function buildUrl(path: string, p: Params = {}): string {
   return `${BASE}/${path}${qs(p)}`;
 }
 
 /** GET one OData URL. HTTP 400 (bad query) becomes a ToolInputError with the server's message. */
-export function getJson<T>(url: string): Effect.Effect<T, TkError, Upstream> {
-  return Effect.scoped(
-    Effect.gen(function* () {
-      const up = yield* Upstream;
-      const spec: RequestSpec = { source: SOURCE_ID, url, headers: { accept: ACCEPT_JSON }, throttle: THROTTLE, timeoutMs: TIMEOUT_MS, allowStatus: [400] };
-      const res = yield* up.request(spec);
-      // read: size cap + byte stats like Upstream.json (which can't be used: it would fail on the 400 we want to read)
-      const body = yield* up.read(res, spec);
-      if (res.status === 400) return yield* inputError(`Tweede Kamer OData rejected the query: ${odataMessage(body)}`, HINT_400);
-      return yield* parse<T>(body, url, SOURCE_ID, res.status);
-    }),
-  );
-}
+export const getJson = Effect.fn("tk.getJson")(
+  function* <T>(url: string): Effect.fn.Return<T, TkError, Upstream | Scope.Scope> {
+    const up = yield* Upstream;
+    const spec: RequestSpec = { source: SOURCE_ID, url, headers: { accept: ACCEPT_JSON }, throttle: THROTTLE, timeoutMs: TIMEOUT_MS, allowStatus: [400] };
+    const res = yield* up.request(spec);
+    // read: size cap + byte stats like Upstream.json (which can't be used: it would fail on the 400 we want to read)
+    const body = yield* up.read(res, spec);
+    if (res.status === 400) return yield* inputError(`Tweede Kamer OData rejected the query: ${odataMessage(body)}`, HINT_400);
+    return yield* parse<T>(body, url, SOURCE_ID, res.status);
+  },
+  Effect.scoped,
+);
 
 /** One request (entity by key, $count, $apply). With ttl > 0 served from / stored in the tk cache. */
-export function one<T>(path: string, p: Params = {}, ttl = 0): Tk<T> {
+export const one = Effect.fn("tk.one")(function* <T>(path: string, p: Params = {}, ttl = 0): TkFn<T> {
   const url = buildUrl(path, p);
-  if (ttl <= 0) return getJson<T>(url);
-  return Effect.gen(function* () {
-    const cache = yield* Cache;
-    return yield* cache.cached({ source: SOURCE_ID, key: url, ttlSeconds: ttl }, getJson<T>(url));
-  });
-}
+  if (ttl <= 0) return yield* getJson<T>(url);
+  const cache = yield* Cache;
+  return yield* cache.cached({ source: SOURCE_ID, key: url, ttlSeconds: ttl }, getJson<T>(url));
+});
 
 interface Followed<T> {
   rows: T[];
@@ -196,23 +194,21 @@ interface Followed<T> {
  * core/http/odata.ts's followNextLinks: that one reads pages with the core getJson, where a 400 is an upstream error;
  * here it is the caller's query the server rejected (a ToolInputError with HINT_400), as in 0.2.0.
  */
-function follow<T>(first: string, max: number, maxPages = Number.POSITIVE_INFINITY): Effect.Effect<Followed<T>, TkError, Upstream> {
-  return Effect.gen(function* () {
-    const rows: T[] = [];
-    let count: number | undefined;
-    let url: string | undefined = first;
-    for (let pages = 0; url && rows.length < max && pages < maxPages; pages++) {
-      const page: Page<T> = yield* getJson<Page<T>>(url);
-      count ??= page["@odata.count"];
-      for (const r of page.value ?? []) rows.push(r);
-      url = page["@odata.nextLink"];
-    }
-    const res: Followed<T> = { rows };
-    if (url !== undefined) res.next = url;
-    if (count !== undefined) res.count = count;
-    return res;
-  });
-}
+const follow = Effect.fn("tk.follow")(function* <T>(first: string, max: number, maxPages = Number.POSITIVE_INFINITY): Effect.fn.Return<Followed<T>, TkError, Upstream> {
+  const rows: T[] = [];
+  let count: number | undefined;
+  let url: string | undefined = first;
+  for (let pages = 0; url && rows.length < max && pages < maxPages; pages++) {
+    const page: Page<T> = yield* getJson<Page<T>>(url);
+    count ??= page["@odata.count"];
+    for (const r of page.value ?? []) rows.push(r);
+    url = page["@odata.nextLink"];
+  }
+  const res: Followed<T> = { rows };
+  if (url !== undefined) res.next = url;
+  if (count !== undefined) res.count = count;
+  return res;
+});
 
 /**
  * $top for a list capped at `max`: one row more than `max`, so a cut shows as an extra row (with $top the server sends
@@ -223,19 +219,17 @@ function listTop(max: number): number | undefined {
   return max < PAGE ? max + 1 : undefined;
 }
 
-function fetchList<T>(path: string, p: Params, max: number): Effect.Effect<ListResult<T>, TkError, Upstream> {
-  return Effect.gen(function* () {
-    const params: Params = { ...p };
-    if (params.$top === undefined) params.$top = listTop(max);
-    // skiptoken paging is inherently sequential; callers parallelise by splitting the filter instead
-    const { rows, next, count } = yield* follow<T>(buildUrl(path, params), max);
-    const more = rows.length > max || next !== undefined;
-    if (rows.length > max) rows.length = max;
-    const out: ListResult<T> = count === undefined ? { rows } : { rows, count };
-    if (more) out.more = true;
-    return out;
-  });
-}
+const fetchList = Effect.fn("tk.fetchList")(function* <T>(path: string, p: Params, max: number): Effect.fn.Return<ListResult<T>, TkError, Upstream> {
+  const params: Params = { ...p };
+  if (params.$top === undefined) params.$top = listTop(max);
+  // skiptoken paging is inherently sequential; callers parallelise by splitting the filter instead
+  const { rows, next, count } = yield* follow<T>(buildUrl(path, params), max);
+  const more = rows.length > max || next !== undefined;
+  if (rows.length > max) rows.length = max;
+  const out: ListResult<T> = count === undefined ? { rows } : { rows, count };
+  if (more) out.more = true;
+  return out;
+});
 
 /** Caching for a list: a TTL, and optionally how long a stored copy may stand in for a failed fetch. */
 export interface ListCache {
@@ -251,40 +245,35 @@ function listRoute(key: string, c: ListCache) {
  * Collection query with server-driven paging; `max` caps the rows fetched. A ttl > 0 caches the whole result; a
  * `ListCache` with ttl 0 stores it only as a fallback for a failed fetch (its `staleSeconds` says for how long).
  */
-export function list<T>(path: string, p: Params = {}, max = 25, cache: number | ListCache = 0): Tk<ListResult<T>> {
+export const list = Effect.fn("tk.list")(function* <T>(path: string, p: Params = {}, max = 25, cache: number | ListCache = 0): TkFn<ListResult<T>> {
   const c = typeof cache === "number" ? { ttl: cache } : cache;
-  if (c.ttl <= 0 && c.staleSeconds === undefined) return fetchList<T>(path, p, max);
-  return Effect.gen(function* () {
-    const store = yield* Cache;
-    return yield* store.cached(listRoute(`list:${max}:${buildUrl(path, p)}`, c), fetchList<T>(path, p, max));
-  });
-}
+  if (c.ttl <= 0 && c.staleSeconds === undefined) return yield* fetchList<T>(path, p, max);
+  const store = yield* Cache;
+  return yield* store.cached(listRoute(`list:${max}:${buildUrl(path, p)}`, c), fetchList<T>(path, p, max));
+});
 
 /**
  * All rows of a large date-bounded collection: split the range into chunks and page each chunk in parallel.
  * `filterFor(since, until)` returns the $filter per chunk. Each chunk is cached with votesTtl(chunk end) when
  * `cache` is set.
  */
-export function listChunked<T>(
+export const listChunked = Effect.fn("tk.listChunked")(function* <T>(
   path: string,
   p: Params,
   filterFor: (since: string, until: string) => string,
   since: string,
   until: string,
   chunks = 6,
-  cache = false,
-): Tk<T[]> {
-  return Effect.gen(function* () {
-    const parts = yield* Effect.forEach(
-      splitRange(since, until, chunks),
-      ([s, e]) => list<T>(path, { ...p, $filter: filterFor(s, e) }, Number.POSITIVE_INFINITY, cache ? votesTtl(e) : 0),
-      { concurrency: chunks },
-    );
-    const rows: T[] = [];
-    for (const part of parts) for (const r of part.rows) rows.push(r);
-    return rows;
-  });
-}
+  cache = false,): TkFn<T[]> {
+  const parts = yield* Effect.forEach(
+    splitRange(since, until, chunks),
+    ([s, e]) => list<T>(path, { ...p, $filter: filterFor(s, e) }, Number.POSITIVE_INFINITY, cache ? votesTtl(e) : 0),
+    { concurrency: chunks },
+  );
+  const rows: T[] = [];
+  for (const part of parts) for (const r of part.rows) rows.push(r);
+  return rows;
+});
 
 /** Server-side count ($count=true&$top=0). ttl > 0 caches it. */
 export function count(set: string, filter?: string, ttl = 0): Tk<number> {
@@ -304,14 +293,12 @@ export interface ApplyResult<T> {
  * An $apply query, following @odata.nextLink ($skip) up to `max` rows and MAX_APPLY_PAGES pages. `$top` inside
  * the params must be ≤ 250 (the server rejects more, also with $apply).
  */
-export function applyPages<T>(path: string, p: Params, max = Number.POSITIVE_INFINITY): Effect.Effect<ApplyResult<T>, TkError, Upstream> {
-  return Effect.gen(function* () {
-    const { rows, next } = yield* follow<T>(buildUrl(path, p), max, MAX_APPLY_PAGES);
-    const afgekapt = rows.length > max || next !== undefined;
-    if (rows.length > max) rows.length = max;
-    return { rows, afgekapt };
-  });
-}
+export const applyPages = Effect.fn("tk.applyPages")(function* <T>(path: string, p: Params, max = Number.POSITIVE_INFINITY): Effect.fn.Return<ApplyResult<T>, TkError, Upstream> {
+  const { rows, next } = yield* follow<T>(buildUrl(path, p), max, MAX_APPLY_PAGES);
+  const afgekapt = rows.length > max || next !== undefined;
+  if (rows.length > max) rows.length = max;
+  return { rows, afgekapt };
+});
 
 export interface GroupByOptions {
   filter?: string | undefined;
