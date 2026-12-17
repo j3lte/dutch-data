@@ -15,10 +15,18 @@ function bindFailure<E>(cause: Cause.Cause<E>): Layer.Layer<unknown, HttpServerE
   return Layer.effectDiscard(failed) as Layer.Layer<unknown, HttpServerError.ServeError | E>;
 }
 
-// disablePreemptiveShutdown: on SIGTERM/SIGINT, in-flight calls are interrupted at once (fetches aborted, cache
-// handles closed) instead of the platform's 20 s drain, which outlasts Docker's 10 s stop grace (then SIGKILL)
+/**
+ * `Bun.serve` options. idleTimeout: the platform default 0 keeps idle keep-alive connections and clients that stopped
+ * reading open forever; 255 s is Bun's maximum (and what 0.2.0 used). disablePreemptiveShutdown: on SIGTERM/SIGINT,
+ * in-flight calls are interrupted at once (fetches aborted, cache handles closed) instead of the platform's 20 s
+ * drain, which outlasts Docker's 10 s stop grace (then SIGKILL).
+ */
+export function serveOptions(o: { host: string; port: number }) {
+  return { hostname: o.host, port: o.port, idleTimeout: 255, disablePreemptiveShutdown: true } as const;
+}
+
 export const platform: Platform = {
   stdio: BunStdio.layer,
-  httpServer: (o) => BunHttpServer.layer({ hostname: o.host, port: o.port, disablePreemptiveShutdown: true }).pipe(Layer.catchCause(bindFailure)),
+  httpServer: (o) => BunHttpServer.layer(serveOptions(o)).pipe(Layer.catchCause(bindFailure)),
   runMain: (effect) => BunRuntime.runMain(effect, { teardown: signalTeardown() }),
 };
