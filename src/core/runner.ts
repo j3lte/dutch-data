@@ -11,9 +11,8 @@
  *    cause and never sent to the client.
  */
 import { Cause, Clock, Effect, Exit, Ref, Schema, SchemaIssue } from "effect";
-import { formatResult } from "../format.ts";
+import { formatResult, type Format } from "../format.ts";
 import { StaleNotes, staleLine, type StaleNote } from "./cache/stale.ts";
-import type { OutputFormat } from "./config.ts";
 import { withDeadline } from "./deadline.ts";
 import { clientMessage, ToolInputError } from "./errors.ts";
 import type { ToolDef, ToolServices } from "./tool.ts";
@@ -29,8 +28,8 @@ export interface RunOptions {
   decode: boolean;
   /** Apply the tool's deadline (MCP); false in the CLI. */
   deadline: boolean;
-  /** Result encoding unless the tool overrides it. */
-  format: OutputFormat;
+  /** Result encoding: TOON or JSON (MCP), also pretty JSON or NDJSON (CLI). A tool's JSON override replaces TOON only. */
+  format: Format;
 }
 
 const DEFAULT_DEADLINE_SECONDS = 60;
@@ -56,6 +55,11 @@ function decodeInput(tool: ToolDef, input: unknown): Effect.Effect<unknown, Tool
   return (decoded as Effect.Effect<unknown, Schema.SchemaError>).pipe(Effect.mapError(inputError));
 }
 
+/** The tool's own format (GeoJSON is always JSON) wins over TOON; the CLI's pretty JSON and NDJSON stay. */
+function resultFormat(tool: ToolDef, format: Format): Format {
+  return format === "toon" && tool.outputFormat ? tool.outputFormat : format;
+}
+
 /** Decode, handle (under the deadline when asked) and format; fails with the handler's errors or a defect. */
 function execute(tool: ToolDef, input: unknown, o: RunOptions) {
   const handled = (o.decode ? decodeInput(tool, input) : Effect.succeed(input)).pipe(
@@ -63,7 +67,7 @@ function execute(tool: ToolDef, input: unknown, o: RunOptions) {
     Effect.flatMap((decoded) => tool.handler(decoded as never)),
   );
   const bounded = o.deadline ? handled.pipe(withDeadline(tool.name, tool.deadlineSeconds ?? DEFAULT_DEADLINE_SECONDS)) : handled;
-  return bounded.pipe(Effect.map((data) => formatResult(data, tool.outputFormat ?? o.format)));
+  return bounded.pipe(Effect.map((data) => formatResult(data, resultFormat(tool, o.format))));
 }
 
 /** One line per source: the oldest value it served decides the line. */

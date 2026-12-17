@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { readdirSync } from "node:fs";
 import { Cause, Context, Effect, Exit, Fiber, Layer, Queue, Runtime, Schema, Sink, Stdio, Stream } from "effect";
 import { McpProtocol, McpTest } from "effect/ai";
 import { TestClock } from "effect/testing";
@@ -16,6 +17,7 @@ import { runTest, world } from "../support/effect.ts";
 import { snapshotTool } from "../support/parity.ts";
 import { loadPlatform } from "../../src/runtime/index.ts";
 import { signalTeardown } from "../../src/runtime/teardown.ts";
+import { idIs, INIT_2025_06, spawnMain } from "../support/spawn.ts";
 
 const HOUR = 3_600_000;
 
@@ -345,8 +347,40 @@ describe("stdio program", () => {
       { route: () => new Promise<Response>(() => {}) },
     ));
 
-  test.todo("spawned `bun src/app/main.ts mcp`: malformed JSON line → parse error, next request answered (Task 17)");
-  test.todo("Review Focus 2 spawned: close stdin during a slow call → exit 0 within 2 s, no -wal file left (Task 17)");
+  test("spawned `main.ts mcp`: a malformed JSON line gets a parse error, the server keeps answering", async () => {
+    const s = spawnMain(["mcp"]);
+    try {
+      s.send(INIT_2025_06);
+      await s.waitLine(idIs(1));
+      s.send(INITIALIZED);
+      s.send("{not json");
+      s.send(JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }));
+      const list = JSON.parse(await s.waitLine(idIs(2))) as { result: { tools: Array<{ name: string }> } };
+      expect(list.result.tools.map((t) => t.name)).toContain("dutch_data_sources");
+      expect(s.lines().some((l) => (JSON.parse(l) as { error?: { code: number } }).error?.code === -32700)).toBe(true);
+      expect(s.proc.exitCode).toBeNull();
+    } finally {
+      s.cleanup();
+    }
+  });
+
+  test("Review Focus 2 spawned: stdin closing after a tool call → exit 0 within 2 s, no -wal file left", async () => {
+    const s = spawnMain(["mcp"]);
+    try {
+      s.send(INIT_2025_06);
+      await s.waitLine(idIs(1));
+      s.send(INITIALIZED);
+      s.send(JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "dutch_data_sources", arguments: {} } }));
+      await s.waitLine(idIs(2));
+      const started = Date.now();
+      s.proc.stdin.end();
+      expect(await s.exited).toBe(0);
+      expect(Date.now() - started).toBeLessThan(2000);
+      expect(readdirSync(s.cacheDir).filter((f) => f.endsWith("-wal"))).toEqual([]);
+    } finally {
+      s.cleanup();
+    }
+  });
 });
 
 describe("platform", () => {
