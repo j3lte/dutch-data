@@ -56,20 +56,18 @@ export function v4All<T = RawRow>(url: string): Effect.Effect<T[], CbsError, Ups
  * time). $skip pages are only disjoint under a stable order, so they are sorted on the observation key `Id`
  * (supported on Observations, verified 2026-12) unless the query already orders (ranking with $top).
  */
-export function v4Parallel(url: string): Effect.Effect<RawRow[], CbsError, Upstream> {
-  return Effect.gen(function* () {
-    const ordered = ORDERBY.test(url) ? url : `${url}&$orderby=Id`;
-    const first = yield* cbsJson<PageLike<RawRow>>(`${ordered}&$count=true`);
-    const firstRows = first.value ?? [];
-    const total = first["@odata.count"] ?? 0;
-    const page = firstRows.length;
-    if (!first["@odata.nextLink"] || !page || total <= page) return firstRows;
-    const skips: number[] = [];
-    for (let k = page; k < total; k += page) skips.push(k);
-    const rest = yield* Effect.forEach(skips, (k) => cbsJson<PageLike<RawRow>>(`${ordered}&$skip=${k}&$top=${page}`), { concurrency: 4 });
-    const out: RawRow[] = [];
-    for (const r of firstRows) out.push(r);
-    for (const p of rest) for (const r of p.value ?? []) out.push(r);
-    return out;
-  });
-}
+export const v4Parallel = Effect.fn("cbs.v4Parallel")(function* (url: string): Effect.fn.Return<RawRow[], CbsError, Upstream> {
+  const ordered = ORDERBY.test(url) ? url : `${url}&$orderby=Id`;
+  const first = yield* cbsJson<PageLike<RawRow>>(`${ordered}&$count=true`);
+  const firstRows = first.value ?? [];
+  const total = first["@odata.count"] ?? 0;
+  const page = firstRows.length;
+  if (!first["@odata.nextLink"] || !page || total <= page) return firstRows;
+  const skips: number[] = [];
+  for (let k = page; k < total; k += page) skips.push(k);
+  const rest = yield* Effect.forEach(skips, (k) => cbsJson<PageLike<RawRow>>(`${ordered}&$skip=${k}&$top=${page}`), { concurrency: 4 });
+  const out: RawRow[] = [];
+  for (const r of firstRows) out.push(r);
+  for (const p of rest) for (const r of p.value ?? []) out.push(r);
+  return out;
+});

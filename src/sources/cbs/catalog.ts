@@ -139,14 +139,12 @@ function indexCatalog(entries: CatEntry[]): CatalogIndex {
 type CatalogServices = Upstream | Cache | Memo;
 
 /** Disk cache (24 h) behind a short in-memory memo (parsed and indexed once per process every few minutes). */
-function memoized(key: string, load: Effect.Effect<CatEntry[], CbsError, Upstream>): Effect.Effect<CatalogIndex, CbsError, CatalogServices> {
-  return Effect.gen(function* () {
-    const memo = yield* Memo;
-    const cache = yield* Cache;
-    const stored = cache.cached({ source: SOURCE_ID, key, ttlSeconds: DAY_S }, load);
-    return yield* memo.get(`${SOURCE_ID}:${key}`, MEMO_MS, Effect.map(stored, indexCatalog));
-  });
-}
+const memoized = Effect.fn("cbs.memoized")(function* (key: string, load: Effect.Effect<CatEntry[], CbsError, Upstream>): Effect.fn.Return<CatalogIndex, CbsError, CatalogServices> {
+  const memo = yield* Memo;
+  const cache = yield* Cache;
+  const stored = cache.cached({ source: SOURCE_ID, key, ttlSeconds: DAY_S }, load);
+  return yield* memo.get(`${SOURCE_ID}:${key}`, MEMO_MS, Effect.map(stored, indexCatalog));
+});
 
 /** CBS catalog (nl + en, all statuses). Shared, do not mutate the entries. */
 export function catalog(): Effect.Effect<CatEntry[], CbsError, CatalogServices> {
@@ -159,35 +157,31 @@ export function catalogDerden(): Effect.Effect<CatEntry[], CbsError, CatalogServ
 }
 
 /** Find a table by id (case-insensitive): CBS first, then dataderden. */
-export function findTable(id: string): Effect.Effect<CatEntry, CbsError | ToolInputError, CatalogServices> {
-  return Effect.gen(function* () {
-    const k = id.trim().toLowerCase();
-    const hit = (yield* memoized("catalog", fetchCatalog())).byId.get(k);
-    if (hit) return hit;
-    const d = (yield* memoized("catalog-derden", fetchDerden())).byId.get(k);
-    if (d) return d;
-    return yield* inputError(`table ${id} not found in the CBS or dataderden catalog`, "Find table ids with cbs_search_tables.");
-  });
-}
+export const findTable = Effect.fn("cbs.findTable")(function* (id: string): Effect.fn.Return<CatEntry, CbsError | ToolInputError, CatalogServices> {
+  const k = id.trim().toLowerCase();
+  const hit = (yield* memoized("catalog", fetchCatalog())).byId.get(k);
+  if (hit) return hit;
+  const d = (yield* memoized("catalog-derden", fetchDerden())).byId.get(k);
+  if (d) return d;
+  return yield* inputError(`table ${id} not found in the CBS or dataderden catalog`, "Find table ids with cbs_search_tables.");
+});
 
 function yearOf(e: CatEntry): number {
   return Number(e.title.match(YEAR_IN_TITLE)?.[0] ?? 0);
 }
 
 /** Latest Dutch table whose title matches `re` (e.g. Kerncijfers wijken en buurten <year>), or that year's. */
-export function latestTable(re: RegExp, year?: string): Effect.Effect<CatEntry, CbsError | ToolInputError, CatalogServices> {
-  return Effect.gen(function* () {
-    const xs: { e: CatEntry; y: number }[] = [];
-    for (const e of yield* catalog()) if (e.lang === "nl" && re.test(e.title) && (!year || e.title.includes(year))) xs.push({ e, y: yearOf(e) });
-    if (!xs.length) return yield* inputError(`no CBS table matches ${re}${year ? ` for ${year}` : ""}`);
-    // tables titled with a future year (e.g. "Gebieden in Nederland 2027") are early, partial releases
-    const now = new Date().getFullYear();
-    const current = year ? xs : xs.filter((x) => x.y <= now);
-    const pick = current.length ? current : xs;
-    pick.sort((a, b) => b.y - a.y || b.e.modified.localeCompare(a.e.modified));
-    return (pick[0] as { e: CatEntry }).e;
-  });
-}
+export const latestTable = Effect.fn("cbs.latestTable")(function* (re: RegExp, year?: string): Effect.fn.Return<CatEntry, CbsError | ToolInputError, CatalogServices> {
+  const xs: { e: CatEntry; y: number }[] = [];
+  for (const e of yield* catalog()) if (e.lang === "nl" && re.test(e.title) && (!year || e.title.includes(year))) xs.push({ e, y: yearOf(e) });
+  if (!xs.length) return yield* inputError(`no CBS table matches ${re}${year ? ` for ${year}` : ""}`);
+  // tables titled with a future year (e.g. "Gebieden in Nederland 2027") are early, partial releases
+  const now = new Date().getFullYear();
+  const current = year ? xs : xs.filter((x) => x.y <= now);
+  const pick = current.length ? current : xs;
+  pick.sort((a, b) => b.y - a.y || b.e.modified.localeCompare(a.e.modified));
+  return (pick[0] as { e: CatEntry }).e;
+});
 
 const SYNONYMS: ReadonlyMap<string, readonly string[]> = new Map(Object.entries({
   gemeente: ["regio", "gemeenten"],
@@ -317,18 +311,16 @@ export interface DescriptionHit {
 }
 
 /** Server-side search in v4 dataset descriptions (titles often omit the topic, e.g. werkloosheid). 1 call, cached 24 h. */
-export function searchDescriptions(q: string, all = false, top = 15): Effect.Effect<DescriptionHit[], CbsError, Upstream | Cache> {
-  return Effect.gen(function* () {
-    const terms = norm(q)
-      .split(/[\s,;]+/)
-      .filter((w) => w.length > 2);
-    if (!terms.length) return [];
-    const f = and(...terms.map((w) => `contains(tolower(Description),${lit(w)})`), !all && "Status eq 'Regulier'");
-    const url = `${V4}/CBS/Datasets${qs({ $filter: f, $select: "Identifier,Title,Modified", $orderby: "Modified desc", $top: top })}`;
-    const cache = yield* Cache;
-    const fetch = Effect.map(cbsJson<ODataPage<V4DatasetRow>>(url), (j) =>
-      j.value.map((r): DescriptionHit => ({ id: r.Identifier, title: (r.Title ?? r.Identifier).trim(), modified: String(r.Modified).slice(0, 10) })),
-    );
-    return yield* cache.cached({ source: SOURCE_ID, key: `descriptions:${url}`, ttlSeconds: DAY_S }, fetch);
-  });
-}
+export const searchDescriptions = Effect.fn("cbs.searchDescriptions")(function* (q: string, all = false, top = 15): Effect.fn.Return<DescriptionHit[], CbsError, Upstream | Cache> {
+  const terms = norm(q)
+    .split(/[\s,;]+/)
+    .filter((w) => w.length > 2);
+  if (!terms.length) return [];
+  const f = and(...terms.map((w) => `contains(tolower(Description),${lit(w)})`), !all && "Status eq 'Regulier'");
+  const url = `${V4}/CBS/Datasets${qs({ $filter: f, $select: "Identifier,Title,Modified", $orderby: "Modified desc", $top: top })}`;
+  const cache = yield* Cache;
+  const fetch = Effect.map(cbsJson<ODataPage<V4DatasetRow>>(url), (j) =>
+    j.value.map((r): DescriptionHit => ({ id: r.Identifier, title: (r.Title ?? r.Identifier).trim(), modified: String(r.Modified).slice(0, 10) })),
+  );
+  return yield* cache.cached({ source: SOURCE_ID, key: `descriptions:${url}`, ttlSeconds: DAY_S }, fetch);
+});

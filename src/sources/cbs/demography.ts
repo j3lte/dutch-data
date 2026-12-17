@@ -243,28 +243,27 @@ export interface PopulationInput extends GeoInput, Bounded {
 }
 
 type Demo<A> = Effect.Effect<A, MetaError, MetaServices>;
+type DemoFn<A> = Effect.fn.Return<A, MetaError, MetaServices>;
 
 /** Population by region, period, sex and age band (03759ned). Bands are summed from single years with `pct` of the total. */
-export function population(input: PopulationInput): Demo<Result> {
-  return Effect.gen(function* () {
-    const meta = yield* getMeta(T_BEV);
-    const [g, ages] = yield* Effect.all([geoSel(meta, input), getCodes(meta, "Leeftijd")], { concurrency: "unbounded" });
-    const lt = input.ageBands?.trim();
-    const bands = lt && BAND_SPEC.test(lt) ? yield* fromPure(() => ageBands(ages, lt)) : undefined;
-    const f = populationFilters(input, g, lt, bands);
-    const q = yield* buildQuery(T_BEV, f, input.measures ?? "Bevolking op 1 januari", { top: bands ? undefined : input.top, asc: !!input.ascending });
-    // refused before fetching: the single years can be summed into bands for one measure only
-    if (bands && q.measures.length !== 1) return yield* inputError("age bands sum one measure", `measures matched ${q.measures.length}; pick one (e.g. "Bevolking op 1 januari").`);
-    // with bands the single years collapse into one row per band; `top` applies after summing
-    const p = yield* planWithin(q, input.maxRows ?? MAX_ROWS, (pl) => (bands ? Math.min(rowsWithout(pl, ["Leeftijd"], bands.length), input.top ?? Infinity) : resultRows(q, pl)));
-    const r = yield* run(q, p);
-    if (!bands) return r;
-    const k = (yield* fromPure(() => firstMeasure(q.measures))).key;
-    r.rijen = rankBands(bandShares(r.rijen, k, bands), k, input);
-    r.kolommen.pct = { id: "berekend", titel: "Aandeel leeftijdsgroep in totaal (zelfde regio, periode, geslacht)", eenheid: "%" };
-    return r;
-  });
-}
+export const population = Effect.fn("cbs.population")(function* (input: PopulationInput): DemoFn<Result> {
+  const meta = yield* getMeta(T_BEV);
+  const [g, ages] = yield* Effect.all([geoSel(meta, input), getCodes(meta, "Leeftijd")], { concurrency: "unbounded" });
+  const lt = input.ageBands?.trim();
+  const bands = lt && BAND_SPEC.test(lt) ? yield* fromPure(() => ageBands(ages, lt)) : undefined;
+  const f = populationFilters(input, g, lt, bands);
+  const q = yield* buildQuery(T_BEV, f, input.measures ?? "Bevolking op 1 januari", { top: bands ? undefined : input.top, asc: !!input.ascending });
+  // refused before fetching: the single years can be summed into bands for one measure only
+  if (bands && q.measures.length !== 1) return yield* inputError("age bands sum one measure", `measures matched ${q.measures.length}; pick one (e.g. "Bevolking op 1 januari").`);
+  // with bands the single years collapse into one row per band; `top` applies after summing
+  const p = yield* planWithin(q, input.maxRows ?? MAX_ROWS, (pl) => (bands ? Math.min(rowsWithout(pl, ["Leeftijd"], bands.length), input.top ?? Infinity) : resultRows(q, pl)));
+  const r = yield* run(q, p);
+  if (!bands) return r;
+  const k = (yield* fromPure(() => firstMeasure(q.measures))).key;
+  r.rijen = rankBands(bandShares(r.rijen, k, bands), k, input);
+  r.kolommen.pct = { id: "berekend", titel: "Aandeel leeftijdsgroep in totaal (zelfde regio, periode, geslacht)", eenheid: "%" };
+  return r;
+});
 
 /** Region (default NL01), period (default the latest), sex; age bands are fetched as their single years + the total (10000). */
 function populationFilters(input: PopulationInput, region: string | undefined, lt: string | undefined, bands: readonly Band[] | undefined): Record<string, string> {
@@ -338,29 +337,27 @@ export interface PyramidResult {
 }
 
 /** Age pyramid: men and women per age band (03759ned), one per region (and period when several are asked). */
-export function pyramid(input: PyramidInput): Demo<PyramidResult> {
-  return Effect.gen(function* () {
-    const meta = yield* getMeta(T_BEV);
-    const [g, ages] = yield* Effect.all([geoSel(meta, input), getCodes(meta, "Leeftijd")], { concurrency: "unbounded" });
-    const bands = yield* fromPure(() => ageBands(ages, pyramidSpec(input.bandWidth ?? 5)));
-    const ids = bands.flatMap((b) => b.ids);
-    const q = yield* buildQuery(T_BEV, { ...regionPeriod(g, input.period), Geslacht: "3000,4000", Leeftijd: ids.join(",") }, "Bevolking op 1 januari");
-    // one entry per region × period × band (men and women side by side)
-    const p = yield* planWithin(q, input.maxRows ?? MAX_ROWS, (pl) => rowsWithout(pl, ["Leeftijd", "Geslacht"], bands.length));
-    const r = yield* run(q, p);
-    const k = (yield* fromPure(() => firstMeasure(q.measures))).key;
-    const groups = pyramidGroups(sumBands(r.rijen, "Leeftijd", k, bands), k, fixedRegion(r));
-    const piramides: Pyramid[] = [];
-    for (const grp of groups.values()) piramides.push(toPyramid(grp, bands));
-    return {
-      tabel: r.tabel,
-      bron: r.bron,
-      ...(r.vast.Perioden ? { periode: r.vast.Perioden } : {}),
-      piramides,
-      ...(r.voorlopig?.length ? { voorlopig: r.voorlopig } : {}),
-    };
-  });
-}
+export const pyramid = Effect.fn("cbs.pyramid")(function* (input: PyramidInput): DemoFn<PyramidResult> {
+  const meta = yield* getMeta(T_BEV);
+  const [g, ages] = yield* Effect.all([geoSel(meta, input), getCodes(meta, "Leeftijd")], { concurrency: "unbounded" });
+  const bands = yield* fromPure(() => ageBands(ages, pyramidSpec(input.bandWidth ?? 5)));
+  const ids = bands.flatMap((b) => b.ids);
+  const q = yield* buildQuery(T_BEV, { ...regionPeriod(g, input.period), Geslacht: "3000,4000", Leeftijd: ids.join(",") }, "Bevolking op 1 januari");
+  // one entry per region × period × band (men and women side by side)
+  const p = yield* planWithin(q, input.maxRows ?? MAX_ROWS, (pl) => rowsWithout(pl, ["Leeftijd", "Geslacht"], bands.length));
+  const r = yield* run(q, p);
+  const k = (yield* fromPure(() => firstMeasure(q.measures))).key;
+  const groups = pyramidGroups(sumBands(r.rijen, "Leeftijd", k, bands), k, fixedRegion(r));
+  const piramides: Pyramid[] = [];
+  for (const grp of groups.values()) piramides.push(toPyramid(grp, bands));
+  return {
+    tabel: r.tabel,
+    bron: r.bron,
+    ...(r.vast.Perioden ? { periode: r.vast.Perioden } : {}),
+    piramides,
+    ...(r.voorlopig?.length ? { voorlopig: r.voorlopig } : {}),
+  };
+});
 
 const PYRAMID_MAX = 100;
 
@@ -434,22 +431,20 @@ export interface OriginInput extends GeoInput, Bounded {
 }
 
 /** Population by herkomst (85458NED) with `pct` of the region's total. */
-export function origin(input: OriginInput): Demo<Result> {
-  return Effect.gen(function* () {
-    const meta = yield* getMeta(T_HERKOMST);
-    const [g, cl] = yield* Effect.all([geoSel(meta, input), getCodes(meta, "Herkomstland")], { concurrency: "unbounded" });
-    const f = originFilters(input, g, cl);
-    const q = yield* buildQuery(T_HERKOMST, f, undefined, { top: input.top, asc: !!input.ascending });
-    const r = yield* run(q, yield* planWithin(q, input.maxRows ?? MAX_ROWS));
-    // no total row selected (top on one country): no shares, no pct key
-    const dims = q.meta.dims.map((d) => d.id);
-    const k = (yield* fromPure(() => firstMeasure(q.measures))).key;
-    if (addShare(r, dims, "Herkomstland", "T001040", k)) {
-      r.kolommen.pct = { id: "berekend", titel: "Aandeel in totaal herkomst (T001040) van dezelfde regio/periode", eenheid: "%" };
-    }
-    return r;
-  });
-}
+export const origin = Effect.fn("cbs.origin")(function* (input: OriginInput): DemoFn<Result> {
+  const meta = yield* getMeta(T_HERKOMST);
+  const [g, cl] = yield* Effect.all([geoSel(meta, input), getCodes(meta, "Herkomstland")], { concurrency: "unbounded" });
+  const f = originFilters(input, g, cl);
+  const q = yield* buildQuery(T_HERKOMST, f, undefined, { top: input.top, asc: !!input.ascending });
+  const r = yield* run(q, yield* planWithin(q, input.maxRows ?? MAX_ROWS));
+  // no total row selected (top on one country): no shares, no pct key
+  const dims = q.meta.dims.map((d) => d.id);
+  const k = (yield* fromPure(() => firstMeasure(q.measures))).key;
+  if (addShare(r, dims, "Herkomstland", "T001040", k)) {
+    r.kolommen.pct = { id: "berekend", titel: "Aandeel in totaal herkomst (T001040) van dezelfde regio/periode", eenheid: "%" };
+  }
+  return r;
+});
 
 /** Region, period, herkomst selection (with the total row for pct), age, sex and birth country of a herkomst query. */
 function originFilters(input: OriginInput, region: string | undefined, cl: CodeList): Record<string, string> {
@@ -477,17 +472,15 @@ export interface MigrationInput extends GeoInput, Bounded {
 }
 
 /** Births, deaths, immigration, emigration, moves and growth per region (37259ned), plus net migration saldo's. */
-export function migration(input: MigrationInput): Demo<Result> {
-  return Effect.gen(function* () {
-    const meta = yield* getMeta(T_ONTW);
-    const f = regionPeriod(yield* geoSel(meta, input), input.period);
-    addSex(f, input.sex);
-    const q = yield* buildQuery(T_ONTW, f, input.measures ?? MIGRATIE_DEFAULT, { top: input.top, asc: !!input.ascending });
-    const r = yield* run(q, yield* planWithin(q, input.maxRows ?? MAX_ROWS));
-    addSaldos(r, q.measures);
-    return r;
-  });
-}
+export const migration = Effect.fn("cbs.migration")(function* (input: MigrationInput): DemoFn<Result> {
+  const meta = yield* getMeta(T_ONTW);
+  const f = regionPeriod(yield* geoSel(meta, input), input.period);
+  addSex(f, input.sex);
+  const q = yield* buildQuery(T_ONTW, f, input.measures ?? MIGRATIE_DEFAULT, { top: input.top, asc: !!input.ascending });
+  const r = yield* run(q, yield* planWithin(q, input.maxRows ?? MAX_ROWS));
+  addSaldos(r, q.measures);
+  return r;
+});
 
 /** Derived: net international migration (immigratie − emigratie) and net domestic moves, when both parts are there. */
 function addSaldos(r: Result, measures: readonly Measure[]): void {
@@ -520,21 +513,19 @@ export interface MigrationByCountryInput extends GeoInput, Bounded {
 }
 
 /** Immigration and emigration by country of birth (85468NED) or nationality (85451NED). */
-export function migrationByCountry(input: MigrationByCountryInput): Demo<Result> {
-  return Effect.gen(function* () {
-    const table = input.by === "nationaliteit" ? T_IMMI_NAT : T_IMMI;
-    const meta = yield* getMeta(table);
-    const dim = meta.dims.find((d) => /geboorteland|nationaliteit/i.test(d.id))?.id;
-    if (!dim) return yield* new UpstreamError({ source: SOURCE_ID, status: 0, message: `${table} has no Geboorteland/Nationaliteit dimension any more`, reason: "refused" });
-    const [g, cl] = yield* Effect.all([geoSel(meta, input), getCodes(meta, dim)], { concurrency: "unbounded" });
-    const f = countryFilters(input, g, dim, cl);
-    const q = yield* buildQuery(table, f, input.measures ?? "Immigratie,Emigratie,Migratiesaldo", { top: input.top, asc: !!input.ascending });
-    const r = yield* run(q, yield* planWithin(q, input.maxRows ?? MAX_ROWS));
-    const note = `rows mix hierarchy levels (totals, continents, CBS groupings like "Afrika (exclusief Marokko)", single countries): don't sum them; see cbs_codes ${table} ${dim}`;
-    addNote(r, note);
-    return r;
-  });
-}
+export const migrationByCountry = Effect.fn("cbs.migrationByCountry")(function* (input: MigrationByCountryInput): DemoFn<Result> {
+  const table = input.by === "nationaliteit" ? T_IMMI_NAT : T_IMMI;
+  const meta = yield* getMeta(table);
+  const dim = meta.dims.find((d) => /geboorteland|nationaliteit/i.test(d.id))?.id;
+  if (!dim) return yield* new UpstreamError({ source: SOURCE_ID, status: 0, message: `${table} has no Geboorteland/Nationaliteit dimension any more`, reason: "refused" });
+  const [g, cl] = yield* Effect.all([geoSel(meta, input), getCodes(meta, dim)], { concurrency: "unbounded" });
+  const f = countryFilters(input, g, dim, cl);
+  const q = yield* buildQuery(table, f, input.measures ?? "Immigratie,Emigratie,Migratiesaldo", { top: input.top, asc: !!input.ascending });
+  const r = yield* run(q, yield* planWithin(q, input.maxRows ?? MAX_ROWS));
+  const note = `rows mix hierarchy levels (totals, continents, CBS groupings like "Afrika (exclusief Marokko)", single countries): don't sum them; see cbs_codes ${table} ${dim}`;
+  addNote(r, note);
+  return r;
+});
 
 /** Region, period, country selection (default: top level of the hierarchy plus continents), age and sex. */
 function countryFilters(input: MigrationByCountryInput, region: string | undefined, dim: string, cl: CodeList): Record<string, string> {

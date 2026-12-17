@@ -75,14 +75,12 @@ export function rowsWithout(p: Plan, dims: readonly string[], per: number): numb
 export type Planned = Plan & { cls: Record<string, CodeList> };
 
 /** Plan a query and refuse it before fetching when it can return more than `maxRows` rows (see resultRows). */
-export function planWithin(q: Query, maxRows: number, rows: (p: Plan) => number = (p) => resultRows(q, p)): Effect.Effect<Planned, MetaError, Upstream | Cache> {
-  return Effect.gen(function* () {
-    const p = yield* plan(q);
-    const hint = q.top && q.meta.backend === "v3" ? `${q.meta.id} is a v3 table: \`top\` ranks after fetching every row. ${MAX_ROWS_HINT}` : MAX_ROWS_HINT;
-    yield* fromPure(() => assertMaxRows(rows(p), maxRows, hint));
-    return p;
-  });
-}
+export const planWithin = Effect.fn("cbs.planWithin")(function* (q: Query, maxRows: number, rows: (p: Plan) => number = (p) => resultRows(q, p)): Effect.fn.Return<Planned, MetaError, Upstream | Cache> {
+  const p = yield* plan(q);
+  const hint = q.top && q.meta.backend === "v3" ? `${q.meta.id} is a v3 table: \`top\` ranks after fetching every row. ${MAX_ROWS_HINT}` : MAX_ROWS_HINT;
+  yield* fromPure(() => assertMaxRows(rows(p), maxRows, hint));
+  return p;
+});
 
 /** Refuse before fetching: a selection estimated above `maxRows` rows. */
 export function assertMaxRows(rows: number, maxRows: number, hint = MAX_ROWS_HINT): void {
@@ -90,15 +88,13 @@ export function assertMaxRows(rows: number, maxRows: number, hint = MAX_ROWS_HIN
 }
 
 /** Code lists of every dimension (from the query when buildQuery loaded them), then compile(). */
-export function plan(q: Query): Effect.Effect<Planned, MetaError, Upstream | Cache> {
-  return Effect.gen(function* () {
-    const cls: Record<string, CodeList> = { ...q.cls };
-    const missing = q.meta.dims.filter((d) => !cls[d.id]);
-    const lists = yield* Effect.forEach(missing, (d) => getCodes(q.meta, d.id), { concurrency: 4 });
-    for (let i = 0; i < missing.length; i++) cls[(missing[i] as Dim).id] = lists[i] as CodeList;
-    return { ...(yield* fromPure(() => compile(q, cls))), cls };
-  });
-}
+export const plan = Effect.fn("cbs.plan")(function* (q: Query): Effect.fn.Return<Planned, MetaError, Upstream | Cache> {
+  const cls: Record<string, CodeList> = { ...q.cls };
+  const missing = q.meta.dims.filter((d) => !cls[d.id]);
+  const lists = yield* Effect.forEach(missing, (d) => getCodes(q.meta, d.id), { concurrency: 4 });
+  for (let i = 0; i < missing.length; i++) cls[(missing[i] as Dim).id] = lists[i] as CodeList;
+  return { ...(yield* fromPure(() => compile(q, cls))), cls };
+});
 
 function codeList(cls: Record<string, CodeList>, dimId: string): CodeList {
   const cl = cls[dimId];
@@ -328,14 +324,12 @@ export function column(m: Measure): Column {
  * Run a query: parallel requests, v4 long → wide pivot, labels from cached code lists. `planned`: the plan a caller
  * already made (to check its size first).
  */
-export function run(q: Query, planned?: Planned): Effect.Effect<Result, MetaError, Upstream | Cache> {
-  return Effect.gen(function* () {
-    const p = planned ?? (yield* plan(q));
-    const raw = yield* fetchRows(q, p);
-    const { fixed, varying, rows } = yield* fromPure(() => pivot(q, p.cls, raw));
-    return toResult(q, p, fixed, dropEmptyRows(q, varying, rows));
-  });
-}
+export const run = Effect.fn("cbs.run")(function* (q: Query, planned?: Planned): Effect.fn.Return<Result, MetaError, Upstream | Cache> {
+  const p = planned ?? (yield* plan(q));
+  const raw = yield* fetchRows(q, p);
+  const { fixed, varying, rows } = yield* fromPure(() => pivot(q, p.cls, raw));
+  return toResult(q, p, fixed, dropEmptyRows(q, varying, rows));
+});
 
 /** The pivoted rows as a Result: v3 ranked client-side (it ignores $orderby), provisional periods, notes. */
 function toResult(q: Query, p: Planned, fixed: Record<string, string>, kept: { rows: Row[]; dropped: number }): Result {
@@ -415,35 +409,33 @@ export interface BuildOptions {
  * Build a Query from user-level input: a selection string per dimension id (case-insensitive; missing → the
  * dimension's total code / latest period), and a measure string (ids, column keys or title fragments; none = all).
  */
-export function buildQuery(table: string, dims: Record<string, string>, measures?: string, o: BuildOptions = {}): Effect.Effect<Query, MetaError, MetaServices> {
-  return Effect.gen(function* () {
-    const { meta, ms } = yield* metaAndMeasures(table, measures, o);
-    const lower = new Map<string, string>();
-    for (const k in dims) lower.set(k.toLowerCase(), dims[k] as string);
-    const known = new Set(meta.dims.map((d) => d.id.toLowerCase()));
-    for (const k of lower.keys())
-      if (!known.has(k)) return yield* inputError(`${meta.id} has no dimension ${k}`, `Dimensions: ${meta.dims.map((d) => d.id).join(", ")} (see cbs_table_info).`);
-    const sel: Record<string, Sel> = {};
-    const cls: Record<string, CodeList> = {};
-    yield* Effect.forEach(
-      meta.dims,
-      (d) =>
-        Effect.gen(function* () {
-          const cl = yield* getCodes(meta, d.id);
-          cls[d.id] = cl;
-          sel[d.id] = yield* fromPure(() => dimSel(meta, d, cl, lower.get(d.id.toLowerCase())));
-        }),
-      { concurrency: 4, discard: true },
-    );
-    if (o.top && ms.length !== 1) {
-      const list = ms.map((x) => `${x.id}=${x.title}`).join("; ").slice(0, 400);
-      return yield* inputError(`top ranks one measure; the measures matched ${ms.length}`, `Pick one: ${list}.`);
-    }
-    const q: Query = { meta, sel, measures: ms, cls };
-    if (o.top) q.top = { n: o.top, desc: !o.asc };
-    return q;
-  });
-}
+export const buildQuery = Effect.fn("cbs.buildQuery")(function* (table: string, dims: Record<string, string>, measures?: string, o: BuildOptions = {}): Effect.fn.Return<Query, MetaError, MetaServices> {
+  const { meta, ms } = yield* metaAndMeasures(table, measures, o);
+  const lower = new Map<string, string>();
+  for (const k in dims) lower.set(k.toLowerCase(), dims[k] as string);
+  const known = new Set(meta.dims.map((d) => d.id.toLowerCase()));
+  for (const k of lower.keys())
+    if (!known.has(k)) return yield* inputError(`${meta.id} has no dimension ${k}`, `Dimensions: ${meta.dims.map((d) => d.id).join(", ")} (see cbs_table_info).`);
+  const sel: Record<string, Sel> = {};
+  const cls: Record<string, CodeList> = {};
+  yield* Effect.forEach(
+    meta.dims,
+    (d) =>
+      Effect.gen(function* () {
+        const cl = yield* getCodes(meta, d.id);
+        cls[d.id] = cl;
+        sel[d.id] = yield* fromPure(() => dimSel(meta, d, cl, lower.get(d.id.toLowerCase())));
+      }),
+    { concurrency: 4, discard: true },
+  );
+  if (o.top && ms.length !== 1) {
+    const list = ms.map((x) => `${x.id}=${x.title}`).join("; ").slice(0, 400);
+    return yield* inputError(`top ranks one measure; the measures matched ${ms.length}`, `Pick one: ${list}.`);
+  }
+  const q: Query = { meta, sel, measures: ms, cls };
+  if (o.top) q.top = { n: o.top, desc: !o.asc };
+  return q;
+});
 
 /** One dimension's selection: the user's string, else its default code (total / latest period). */
 function dimSel(meta: Meta, d: Dim, cl: CodeList, v: string | undefined): Sel {
@@ -458,15 +450,13 @@ function dimSel(meta: Meta, d: Dim, cl: CodeList, v: string | undefined): Sel {
  * The table's metadata and the measures asked. Served from v3 because v4 lags, but asked for by v4 measure ids
  * (shortcuts, politie): use v4 after all; when v4 doesn't know them either, the v3 error stands.
  */
-function metaAndMeasures(table: string, measures: string | undefined, o: BuildOptions): Effect.Effect<{ meta: Meta; ms: Measure[] }, MetaError, MetaServices> {
-  return Effect.gen(function* () {
-    const meta = yield* getMeta(table, o.v3);
-    const first = yield* Effect.result(fromPure(() => resolveMeasures(meta, measures)));
-    if (first._tag === "Success") return { meta, ms: first.success };
-    if (o.v3 || !meta.note) return yield* Effect.fail(first.failure);
-    const m4 = yield* getMeta(table, false, true);
-    const second = yield* Effect.result(fromPure(() => resolveMeasures(m4, measures)));
-    if (second._tag === "Success") return { meta: m4, ms: second.success };
-    return yield* Effect.fail(first.failure);
-  });
-}
+const metaAndMeasures = Effect.fn("cbs.metaAndMeasures")(function* (table: string, measures: string | undefined, o: BuildOptions): Effect.fn.Return<{ meta: Meta; ms: Measure[] }, MetaError, MetaServices> {
+  const meta = yield* getMeta(table, o.v3);
+  const first = yield* Effect.result(fromPure(() => resolveMeasures(meta, measures)));
+  if (first._tag === "Success") return { meta, ms: first.success };
+  if (o.v3 || !meta.note) return yield* Effect.fail(first.failure);
+  const m4 = yield* getMeta(table, false, true);
+  const second = yield* Effect.result(fromPure(() => resolveMeasures(m4, measures)));
+  if (second._tag === "Success") return { meta: m4, ms: second.success };
+  return yield* Effect.fail(first.failure);
+});

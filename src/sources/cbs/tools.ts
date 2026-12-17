@@ -180,23 +180,21 @@ interface CountOnly {
 }
 
 /** filters, plus region/level/within on the geo dimension and period on the time dimension unless filters set them. */
-function queryFilters(input: QueryInput): Effect.Effect<Record<string, string>, MetaError, MetaServices> {
-  return Effect.gen(function* () {
-    const f = yield* fromPure(() => parseFilters(input.filters));
-    const meta = yield* getMeta(input.table, input.v3);
-    const keys = new Set(Object.keys(f).map((k) => k.toLowerCase()));
-    const g = meta.dims.find(isGeo);
-    if (g && !keys.has(g.id.toLowerCase())) {
-      const gs = yield* geoSel(meta, { regions: input.region, level: input.level, within: input.within });
-      if (gs) f[g.id] = gs;
-    } else if (!g && (input.region || input.level || input.within)) {
-      return yield* inputError(`${meta.id} has no region dimension`, `Dimensions: ${meta.dims.map((d) => d.id).join(", ")}.`);
-    }
-    const t = meta.dims.find(isTime);
-    if (t && input.period && !keys.has(t.id.toLowerCase())) f[t.id] = input.period;
-    return f;
-  });
-}
+const queryFilters = Effect.fn("cbs.queryFilters")(function* (input: QueryInput): Effect.fn.Return<Record<string, string>, MetaError, MetaServices> {
+  const f = yield* fromPure(() => parseFilters(input.filters));
+  const meta = yield* getMeta(input.table, input.v3);
+  const keys = new Set(Object.keys(f).map((k) => k.toLowerCase()));
+  const g = meta.dims.find(isGeo);
+  if (g && !keys.has(g.id.toLowerCase())) {
+    const gs = yield* geoSel(meta, { regions: input.region, level: input.level, within: input.within });
+    if (gs) f[g.id] = gs;
+  } else if (!g && (input.region || input.level || input.within)) {
+    return yield* inputError(`${meta.id} has no region dimension`, `Dimensions: ${meta.dims.map((d) => d.id).join(", ")}.`);
+  }
+  const t = meta.dims.find(isTime);
+  if (t && input.period && !keys.has(t.id.toLowerCase())) f[t.id] = input.period;
+  return f;
+});
 
 function countOnly(q: Parameters<typeof plan>[0]): Effect.Effect<CountOnly, MetaError, MetaServices> {
   return Effect.map(plan(q), (p) => {
@@ -218,15 +216,13 @@ const queryTool = defineTool({
   readOnly: true,
   positional: ["table"],
   deadlineSeconds: OBSERVATIONS,
-  handler(input) {
-    return Effect.gen(function* () {
-      const table = input.table.trim();
-      const f = yield* queryFilters({ ...input, table });
-      const q = yield* buildQuery(table, f, input.measures, { top: input.top, asc: input.ascending, v3: input.v3 });
-      if (input.countOnly) return yield* countOnly(q);
-      return yield* run(q, yield* planWithin(q, input.maxRows));
-    });
-  },
+  handler: Effect.fn("cbs.cbs_query")(function* (input) {
+    const table = input.table.trim();
+    const f = yield* queryFilters({ ...input, table });
+    const q = yield* buildQuery(table, f, input.measures, { top: input.top, asc: input.ascending, v3: input.v3 });
+    if (input.countOnly) return yield* countOnly(q);
+    return yield* run(q, yield* planWithin(q, input.maxRows));
+  }),
 });
 
 const rawTool = defineTool({

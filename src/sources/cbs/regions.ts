@@ -42,18 +42,16 @@ function gebiedRow(row: Record<string, Cell>, kolommen: Record<string, { titel: 
 }
 
 /** Every gemeente of the latest (or that year's) "Gebieden in Nederland". One call (~440 KB), cached with Modified. */
-export function gebieden(year?: string): Effect.Effect<Gebied[], MetaError, MetaServices> {
-  return Effect.gen(function* () {
-    const t = yield* latestTable(GEBIEDEN, year);
-    const cache = yield* Cache;
-    const fetch = Effect.gen(function* () {
-      const r = yield* run(yield* buildQuery(t.id, { RegioS: "*" }, "*"));
-      return { modified: t.modified, rows: r.rijen.map((row) => gebiedRow(row, r.kolommen)) };
-    });
-    const stored = yield* cache.cached({ source: SOURCE_ID, key: `gebieden:${t.id}`, ttlSeconds: META_TTL_S, valid: (v) => v.modified === t.modified }, fetch);
-    return stored.rows;
+export const gebieden = Effect.fn("cbs.gebieden")(function* (year?: string): Effect.fn.Return<Gebied[], MetaError, MetaServices> {
+  const t = yield* latestTable(GEBIEDEN, year);
+  const cache = yield* Cache;
+  const fetch = Effect.gen(function* () {
+    const r = yield* run(yield* buildQuery(t.id, { RegioS: "*" }, "*"));
+    return { modified: t.modified, rows: r.rijen.map((row) => gebiedRow(row, r.kolommen)) };
   });
-}
+  const stored = yield* cache.cached({ source: SOURCE_ID, key: `gebieden:${t.id}`, ttlSeconds: META_TTL_S, valid: (v) => v.modified === t.modified }, fetch);
+  return stored.rows;
+});
 
 export interface GebiedenBron {
   tabel: string;
@@ -96,13 +94,11 @@ function regionRank(key: string): number {
 }
 
 /** Gemeenten of any higher region (provincie, COROP, GGD, veiligheidsregio, arbeidsmarktregio, …), by code or name. */
-export function regionMembers(naam: string, year?: string): Effect.Effect<RegionMembers, MetaError, MetaServices> {
-  return Effect.gen(function* () {
-    const groups = matchingRegions(yield* gebieden(year), regionQuery(naam));
-    if (!groups.size) return yield* inputError(`"${naam}" not found as a region in Gebieden in Nederland`, "Use a code (PV26, VR13, GG3406, CR17, AM…) or the exact name (e.g. \"GGD Regio Utrecht\").");
-    return membersOf(groups);
-  });
-}
+export const regionMembers = Effect.fn("cbs.regionMembers")(function* (naam: string, year?: string): Effect.fn.Return<RegionMembers, MetaError, MetaServices> {
+  const groups = matchingRegions(yield* gebieden(year), regionQuery(naam));
+  if (!groups.size) return yield* inputError(`"${naam}" not found as a region in Gebieden in Nederland`, "Use a code (PV26, VR13, GG3406, CR17, AM…) or the exact name (e.g. \"GGD Regio Utrecht\").");
+  return membersOf(groups);
+});
 
 /** The preferred matching region with its gemeenten, summed inwoners and the other matches. */
 function membersOf(groups: ReadonlyMap<string, Gebied[]>): RegionMembers {
@@ -184,22 +180,20 @@ export interface GeoInput {
 }
 
 /** regions / level / within → selection string for the geo dimension of a table (undefined: not given, or no geo dim). */
-export function geoSel(meta: Meta, o: GeoInput): Effect.Effect<string | undefined, MetaError, MetaServices> {
-  return Effect.gen(function* () {
-    const gd = meta.dims.find(isGeo);
-    if (!gd) return undefined;
-    if (o.regions?.trim()) return o.regions;
-    if (!o.level && !o.within) return undefined;
-    const lvl = o.level ? LEVEL_PREFIX[o.level] : "GM";
-    const cl = yield* getCodes(meta, gd.id);
-    yield* fromPure(() => assertLevel(meta.id, cl, lvl, o.level));
-    if (!o.within) return `${lvl}*`;
-    const within = o.within;
-    const parent = yield* fromPure(() => withinParent(gd, cl, lvl, within));
-    const local = descendantPrefix(lvl, parent) ?? provincieGroup(cl, lvl, parent);
-    return local ?? (yield* gemeentenOf({ meta, gd, cl, lvl, parent, within, level: o.level }));
-  });
-}
+export const geoSel = Effect.fn("cbs.geoSel")(function* (meta: Meta, o: GeoInput): Effect.fn.Return<string | undefined, MetaError, MetaServices> {
+  const gd = meta.dims.find(isGeo);
+  if (!gd) return undefined;
+  if (o.regions?.trim()) return o.regions;
+  if (!o.level && !o.within) return undefined;
+  const lvl = o.level ? LEVEL_PREFIX[o.level] : "GM";
+  const cl = yield* getCodes(meta, gd.id);
+  yield* fromPure(() => assertLevel(meta.id, cl, lvl, o.level));
+  if (!o.within) return `${lvl}*`;
+  const within = o.within;
+  const parent = yield* fromPure(() => withinParent(gd, cl, lvl, within));
+  const local = descendantPrefix(lvl, parent) ?? provincieGroup(cl, lvl, parent);
+  return local ?? (yield* gemeentenOf({ meta, gd, cl, lvl, parent, within, level: o.level }));
+});
 
 /** A level the table lacks (wijken in a gemeente table) would select nothing and look like "no data": refuse it. */
 function assertLevel(table: string, cl: CodeList, lvl: string, level: Level | undefined): void {
@@ -258,16 +252,14 @@ interface WithinInput {
 }
 
 /** Gemeenten of a higher region via Gebieden in Nederland (only those the table has); other combinations are refused. */
-function gemeentenOf(w: WithinInput): Effect.Effect<string, MetaError, MetaServices> {
-  return Effect.gen(function* () {
-    if (w.lvl !== "GM" || w.parent.startsWith("GM"))
-      return yield* inputError(`within "${w.within}" (${w.parent}) with level ${w.level ?? "gemeente"} is not supported`, `Select the ${w.gd.id} codes directly, e.g. filters {"${w.gd.id}": "GM*"} or a list of codes.`);
-    const have = new Set(w.cl.codes.map((c) => c.id));
-    const members = (yield* regionMembers(w.parent)).gemeenten.filter((g) => have.has(g.code)).map((g) => g.code);
-    if (!members.length) return yield* inputError(`none of the gemeenten of ${w.within} are in ${w.meta.id}`);
-    return members.join(",");
-  });
-}
+const gemeentenOf = Effect.fn("cbs.gemeentenOf")(function* (w: WithinInput): Effect.fn.Return<string, MetaError, MetaServices> {
+  if (w.lvl !== "GM" || w.parent.startsWith("GM"))
+    return yield* inputError(`within "${w.within}" (${w.parent}) with level ${w.level ?? "gemeente"} is not supported`, `Select the ${w.gd.id} codes directly, e.g. filters {"${w.gd.id}": "GM*"} or a list of codes.`);
+  const have = new Set(w.cl.codes.map((c) => c.id));
+  const members = (yield* regionMembers(w.parent)).gemeenten.filter((g) => have.has(g.code)).map((g) => g.code);
+  if (!members.length) return yield* inputError(`none of the gemeenten of ${w.within} are in ${w.meta.id}`);
+  return members.join(",");
+});
 
 export type RegionLookup =
   | (Gebied & { tabel: string; titel: string; bron: string })
@@ -281,14 +273,12 @@ const REGION_CODE = /^[A-Z]{2}\d+/;
  * A gemeente's regions (by name or GM code), the member gemeenten of a higher region, or (no name) every gemeente
  * with its provincie.
  */
-export function regionLookup(naam: string | undefined, year?: string): Effect.Effect<RegionLookup, MetaError, MetaServices> {
-  return Effect.gen(function* () {
-    const [rows, bron] = yield* Effect.all([gebieden(year), gebiedenBron(year)], { concurrency: "unbounded" });
-    if (!naam?.trim()) return allGemeenten(rows, bron);
-    const hit = asRegionName(naam) ? undefined : gemeenteHit(rows, naam, bron);
-    return hit ?? { ...(yield* regionMembers(naam, year)), ...bron };
-  });
-}
+export const regionLookup = Effect.fn("cbs.regionLookup")(function* (naam: string | undefined, year?: string): Effect.fn.Return<RegionLookup, MetaError, MetaServices> {
+  const [rows, bron] = yield* Effect.all([gebieden(year), gebiedenBron(year)], { concurrency: "unbounded" });
+  if (!naam?.trim()) return allGemeenten(rows, bron);
+  const hit = asRegionName(naam) ? undefined : gemeenteHit(rows, naam, bron);
+  return hit ?? { ...(yield* regionMembers(naam, year)), ...bron };
+});
 
 /** Every gemeente with its provincie. */
 function allGemeenten(rows: readonly Gebied[], bron: GebiedenBron): RegionLookup {

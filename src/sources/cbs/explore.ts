@@ -49,32 +49,29 @@ function hit(e: CatEntry): SearchHit {
 }
 
 type Explore<A> = Effect.Effect<A, MetaError, MetaServices>;
+type ExploreFn<A> = Effect.fn.Return<A, MetaError, MetaServices>;
 
 /** Search the catalog titles; no hit (or `deep`): also v4 descriptions server-side, then partial title matches. */
-export function searchTables(input: SearchInput): Explore<SearchHit[]> {
-  return Effect.gen(function* () {
-    const wanted = input.catalog?.trim();
-    const cat = wanted ? yield* derdenCatalog(wanted) : yield* catalog();
-    const sopts = { all: !!input.includeDiscontinued, lang: input.english ? "en" : wanted ? "all" : "nl", top: input.limit ?? 15 };
-    const hits = searchCatalog(cat, input.query, sopts);
-    if ((!hits.length || input.deep) && !input.english && !wanted) return (yield* deepSearch(cat, input.query, hits, sopts)).map(hit);
-    return hits.map(hit);
-  });
-}
+export const searchTables = Effect.fn("cbs.searchTables")(function* (input: SearchInput): ExploreFn<SearchHit[]> {
+  const wanted = input.catalog?.trim();
+  const cat = wanted ? yield* derdenCatalog(wanted) : yield* catalog();
+  const sopts = { all: !!input.includeDiscontinued, lang: input.english ? "en" : wanted ? "all" : "nl", top: input.limit ?? 15 };
+  const hits = searchCatalog(cat, input.query, sopts);
+  if ((!hits.length || input.deep) && !input.english && !wanted) return (yield* deepSearch(cat, input.query, hits, sopts)).map(hit);
+  return hits.map(hit);
+});
 
 /** Tables of one third-party catalog on dataderden.cbs.nl ("derden": all of them). */
-function derdenCatalog(wanted: string): Explore<readonly CatEntry[]> {
-  return Effect.gen(function* () {
-    const derden = yield* catalogDerden();
-    const n = norm(wanted);
-    const cat = n === "derden" ? derden : derden.filter((e) => norm(e.catalog) === n);
-    if (!cat.length) {
-      const names = [...new Set(derden.map((e) => e.catalog))];
-      return yield* inputError(`no third-party catalog "${wanted}" on dataderden.cbs.nl`, `Catalogs: ${names.join(", ")} (or "derden" for all).`);
-    }
-    return cat;
-  });
-}
+const derdenCatalog = Effect.fn("cbs.derdenCatalog")(function* (wanted: string): ExploreFn<readonly CatEntry[]> {
+  const derden = yield* catalogDerden();
+  const n = norm(wanted);
+  const cat = n === "derden" ? derden : derden.filter((e) => norm(e.catalog) === n);
+  if (!cat.length) {
+    const names = [...new Set(derden.map((e) => e.catalog))];
+    return yield* inputError(`no third-party catalog "${wanted}" on dataderden.cbs.nl`, `Catalogs: ${names.join(", ")} (or "derden" for all).`);
+  }
+  return cat;
+});
 
 /**
  * Titles often omit the topic: add the tables whose descriptions match (server-side, v4) to the title hits; with
@@ -134,13 +131,11 @@ export interface TableInfo {
 }
 
 /** Dimensions (code counts, periods, geo levels, groups) and measures of a table. */
-export function tableInfo(table: string, all = false, v3 = false): Explore<TableInfo> {
-  return Effect.gen(function* () {
-    const meta = yield* getMeta(table, v3);
-    const dims = yield* Effect.forEach(meta.dims, (d) => Effect.map(getCodes(meta, d.id), (cl) => infoDimension(d, cl, all)), { concurrency: 4 });
-    return infoOf(meta, dims, all);
-  });
-}
+export const tableInfo = Effect.fn("cbs.tableInfo")(function* (table: string, all = false, v3 = false): ExploreFn<TableInfo> {
+  const meta = yield* getMeta(table, v3);
+  const dims = yield* Effect.forEach(meta.dims, (d) => Effect.map(getCodes(meta, d.id), (cl) => infoDimension(d, cl, all)), { concurrency: 4 });
+  return infoOf(meta, dims, all);
+});
 
 /** One dimension of cbs_table_info: code count, then periods, geo levels or examples, and top groups. */
 function infoDimension(d: Dim, cl: CodeList, all: boolean): InfoDimension {
@@ -234,19 +229,17 @@ function capped<T>(meta: { id: string; bron: string }, dimensie: string, list: r
 }
 
 /** Code list of one dimension (or the measures), filtered by a search fragment and/or a hierarchy group. */
-export function codes(input: CodesInput): Explore<CodesResult<MeasureInfo> | CodesResult<CodeInfo>> {
-  return Effect.gen(function* () {
-    const meta = yield* getMeta(input.table, !!input.v3);
-    const n = norm(input.search ?? "");
-    const lim = input.limit ?? 200;
-    if (MEASURE_DIM.test(input.dimension.trim())) return measureCodes(meta, n, lim);
-    const want = input.dimension.trim().toLowerCase();
-    const d = meta.dims.find((x) => x.id.toLowerCase() === want);
-    if (!d) return yield* inputError(`${meta.id} has no dimension ${input.dimension}`, `Dimensions: ${meta.dims.map((x) => x.id).join(", ")}, or Measure.`);
-    const cl = yield* getCodes(meta, d.id);
-    return yield* fromPure(() => dimCodes(meta, d, cl, { group: input.group, n, lim }));
-  });
-}
+export const codes = Effect.fn("cbs.codes")(function* (input: CodesInput): ExploreFn<CodesResult<MeasureInfo> | CodesResult<CodeInfo>> {
+  const meta = yield* getMeta(input.table, !!input.v3);
+  const n = norm(input.search ?? "");
+  const lim = input.limit ?? 200;
+  if (MEASURE_DIM.test(input.dimension.trim())) return measureCodes(meta, n, lim);
+  const want = input.dimension.trim().toLowerCase();
+  const d = meta.dims.find((x) => x.id.toLowerCase() === want);
+  if (!d) return yield* inputError(`${meta.id} has no dimension ${input.dimension}`, `Dimensions: ${meta.dims.map((x) => x.id).join(", ")}, or Measure.`);
+  const cl = yield* getCodes(meta, d.id);
+  return yield* fromPure(() => dimCodes(meta, d, cl, { group: input.group, n, lim }));
+});
 
 function measureCodes(meta: Meta, n: string, lim: number): CodesResult<MeasureInfo> {
   const out: MeasureInfo[] = [];
@@ -294,13 +287,11 @@ export interface MethodologyResult {
 }
 
 /** Methodology text (toelichting) of a table as plain text, whole or one numbered section. */
-export function methodology(table: string, section?: string, v3 = false): Explore<MethodologyResult> {
-  return Effect.gen(function* () {
-    const meta = yield* getMeta(table, v3);
-    const html = yield* getDescription(meta);
-    return methodologyOf(meta, html, section);
-  });
-}
+export const methodology = Effect.fn("cbs.methodology")(function* (table: string, section?: string, v3 = false): ExploreFn<MethodologyResult> {
+  const meta = yield* getMeta(table, v3);
+  const html = yield* getDescription(meta);
+  return methodologyOf(meta, html, section);
+});
 
 function methodologyOf(meta: Meta, html: string, section: string | undefined): MethodologyResult {
   const text = html
@@ -357,15 +348,13 @@ export function rawParams(p: Record<string, string | number> | string | undefine
 }
 
 /** Raw OData GET on a CBS host (v4 path relative to datasets.cbs.nl/odata/v1, or a full CBS URL). */
-export function rawQuery(path: string, params: Record<string, string | number> | string | undefined, limit = 500): Effect.Effect<RawPage | RawEntity, MetaError, Upstream> {
-  return Effect.gen(function* () {
-    const req = yield* fromPure(() => rawRequest(rawUrl(path), rawParams(params), limit));
-    const j = yield* rawGet(req.url);
-    const shown = decodedUrl(req.url);
-    if (isPage(j)) return rawPage(j, { url: shown, limit: req.limit, added: req.added });
-    return { url: shown, waarde: j };
-  });
-}
+export const rawQuery = Effect.fn("cbs.rawQuery")(function* (path: string, params: Record<string, string | number> | string | undefined, limit = 500): Effect.fn.Return<RawPage | RawEntity, MetaError, Upstream> {
+  const req = yield* fromPure(() => rawRequest(rawUrl(path), rawParams(params), limit));
+  const j = yield* rawGet(req.url);
+  const shown = decodedUrl(req.url);
+  if (isPage(j)) return rawPage(j, { url: shown, limit: req.limit, added: req.added });
+  return { url: shown, waarde: j };
+});
 
 /** A v4 path or a full URL; only https on the three CBS OData hosts. */
 export function rawUrl(path: string): URL {

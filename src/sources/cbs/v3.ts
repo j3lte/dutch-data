@@ -38,19 +38,17 @@ export interface V3Options extends Omit<ODataSpec, "refuse"> {
 type V3Error = UpstreamError | SourceUnavailable;
 
 /** Rows of a v3 ODataApi URL; above the row cap (or with `feed`) the ODataFeed pages of 10 000 instead. */
-export function v3Fetch<T = RawRow>(url: string, v: V3Options): Effect.Effect<T[], V3Error, Upstream> {
-  return Effect.gen(function* () {
-    const { feed, max, ...spec } = v;
-    // the fallback below depends on the cap being recognised, whatever options the caller passes
-    const o: ODataSpec<CapError> = { ...spec, refuse: capRefusal };
-    const feedUrl = url.replace("/ODataApi/", "/ODataFeed/");
-    const viaFeed = getJson<PageLike<T>, CapError>(feedUrl, o);
-    const first = feed ? viaFeed : getJson<PageLike<T>, CapError>(url, o).pipe(Effect.catchTag("CapError", () => viaFeed));
-    const page = yield* first.pipe(Effect.catchTag("CapError", (e) => Effect.fail(capToUpstream(spec.source, e, feedUrl))));
-    const rest = yield* followNextLinks<T>(page["odata.nextLink"], { ...spec, max: max ?? Number.POSITIVE_INFINITY, seed: page.value ?? [] });
-    return rest.rows;
-  });
-}
+export const v3Fetch = Effect.fn("cbs.v3Fetch")(function* <T = RawRow>(url: string, v: V3Options): Effect.fn.Return<T[], V3Error, Upstream> {
+  const { feed, max, ...spec } = v;
+  // the fallback below depends on the cap being recognised, whatever options the caller passes
+  const o: ODataSpec<CapError> = { ...spec, refuse: capRefusal };
+  const feedUrl = url.replace("/ODataApi/", "/ODataFeed/");
+  const viaFeed = getJson<PageLike<T>, CapError>(feedUrl, o);
+  const first = feed ? viaFeed : getJson<PageLike<T>, CapError>(url, o).pipe(Effect.catchTag("CapError", () => viaFeed));
+  const page = yield* first.pipe(Effect.catchTag("CapError", (e) => Effect.fail(capToUpstream(spec.source, e, feedUrl))));
+  const rest = yield* followNextLinks<T>(page["odata.nextLink"], { ...spec, max: max ?? Number.POSITIVE_INFINITY, seed: page.value ?? [] });
+  return rest.rows;
+});
 
 /** A cap refusal from the Feed itself (it pages, so it should not happen): a refusal, not a defect. */
 function capToUpstream(source: string, e: CapError, url: string): UpstreamError {
