@@ -27,13 +27,19 @@ export interface Spawned {
 
 const SIGNALS: Record<string, number> = { SIGINT: 2, SIGTERM: 15, SIGKILL: 9 };
 
-/** Start `main.ts <args>`; env is merged over the parent's minus LOG_LEVEL / OUTPUT_FORMAT, plus a temp CACHE_DIR. */
-export function spawnMain(args: readonly string[], env: Record<string, string> = {}): Spawned {
+/** Path of the preload that sends every fetch of the child to a local fake upstream (env FAKE_UPSTREAM). */
+export const FAKE_UPSTREAM_PRELOAD = join(import.meta.dir, "fake-upstream-preload.ts");
+
+/**
+ * Start `main.ts <args>`; env is merged over the parent's minus LOG_LEVEL / OUTPUT_FORMAT, plus a temp CACHE_DIR.
+ * `runtimeArgs` go before the script (e.g. `--preload <file>`).
+ */
+export function spawnMain(args: readonly string[], env: Record<string, string> = {}, runtimeArgs: readonly string[] = []): Spawned {
   const cacheDir = mkdtempSync(join(tmpdir(), "dutch-data-spawn-"));
   const base: Record<string, string | undefined> = { ...process.env };
   delete base.LOG_LEVEL;
   delete base.OUTPUT_FORMAT;
-  const proc = spawn(process.execPath, [MAIN, ...args], { cwd: ROOT, env: { ...base, CACHE_DIR: cacheDir, ...env } });
+  const proc = spawn(process.execPath, [...runtimeArgs, MAIN, ...args], { cwd: ROOT, env: { ...base, CACHE_DIR: cacheDir, ...env } });
   let out = "";
   let err = "";
   proc.stdout.setEncoding("utf8").on("data", (c: string) => {
