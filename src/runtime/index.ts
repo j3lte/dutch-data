@@ -1,7 +1,9 @@
 /**
- * The ONLY place that checks for Bun. Everything Bun-specific (bun:sqlite, Bun.serve) is loaded through dynamic
- * import() behind isBun(), so the Node path never touches it.
+ * The ONLY place that checks for Bun. Everything Bun-specific (bun:sqlite, Bun.serve, @effect/platform-bun) is loaded
+ * through dynamic import() behind isBun(), so the Node path never touches it.
  */
+import type { Effect, Layer, Stdio } from "effect";
+import type { HttpServer, HttpServerError } from "effect/http";
 
 export type RuntimeName = "bun" | "node";
 
@@ -23,4 +25,20 @@ export function runtimeName(): RuntimeName {
 
 export function runtimeVersion(): string {
   return bunGlobal()?.version ?? process.versions.node;
+}
+
+/** What the entry point needs from the runtime: stdio, an HTTP server, and a main runner with today's exit codes. */
+export interface Platform {
+  stdio: Layer.Layer<Stdio.Stdio>;
+  httpServer(o: { host: string; port: number }): Layer.Layer<HttpServer.HttpServer, HttpServerError.ServeError>;
+  /** Exit 0 on success (stdin closed included), 130 on SIGINT, 143 on SIGTERM, 1 on failure. */
+  runMain<E, A>(effect: Effect.Effect<A, E>): void;
+}
+
+let platform: Promise<Platform> | undefined;
+
+/** The platform for this runtime, imported once. */
+export function loadPlatform(): Promise<Platform> {
+  platform ??= isBun() ? import("./bun.ts").then((m) => m.platform) : import("./node.ts").then((m) => m.platform);
+  return platform;
 }
