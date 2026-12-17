@@ -6,7 +6,7 @@ import { Clock, Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, UpstreamError } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
-import { DAY_S, PDOK_BREAKER, SOURCE, url, type Params, type Pol, type PolitieError } from "./client.ts";
+import { DAY_S, PDOK_BREAKER, SOURCE, url, type Params, type Pol, type PolFn, type PolitieError } from "./client.ts";
 import { round } from "../../lib/numbers.ts";
 import { getFeatureParams, type FeatureCollection } from "../../lib/wfs.ts";
 import { escapeXml } from "../../lib/xml.ts";
@@ -71,14 +71,12 @@ function toLoc(d: LocDoc, approx = false): Loc {
 
 const FL = "type,weergavenaam,centroide_ll,gemeentecode,wijkcode,buurtcode";
 
-function ask(p: Params, base = LOC): Pol<LocDoc | undefined> {
-  return Effect.gen(function* () {
-    const u = url(base, { fl: FL, rows: 1, ...p }, false);
-    const up = yield* Upstream;
-    const j = yield* up.json<{ response?: { docs?: LocDoc[] } }>({ source: SOURCE, url: u, breakerKey: PDOK_BREAKER, cache: { key: `pdok:${u}`, ttlSeconds: LOC_TTL } });
-    return j.response?.docs?.[0];
-  });
-}
+const ask = Effect.fn("politie.ask")(function* (p: Params, base = LOC): PolFn<LocDoc | undefined> {
+  const u = url(base, { fl: FL, rows: 1, ...p }, false);
+  const up = yield* Upstream;
+  const j = yield* up.json<{ response?: { docs?: LocDoc[] } }>({ source: SOURCE, url: u, breakerKey: PDOK_BREAKER, cache: { key: `pdok:${u}`, ttlSeconds: LOC_TTL } });
+  return j.response?.docs?.[0];
+});
 
 function quote(s: string): string {
   return s.replace(QUOTES, "");
@@ -146,20 +144,18 @@ export function attemptsFor(s: string): Attempt[] {
 }
 
 /** Address, postcode [+ huisnummer], plaats, gemeente, CBS code (GM/WK/BU) or "lat,lon" → point + CBS codes. Usually 1 call. */
-export function locate(input: string): Pol<Loc> {
-  return Effect.gen(function* () {
-    const s = input.trim();
-    if (!s) return yield* inputError("location is empty", "Give an address ('Dam 1, Amsterdam'), postcode ('3511AB'), plaats, gemeente, wijk/buurt code or 'lat,lon'.");
-    const m = s.match(LATLON);
-    if (m) return yield* nearestAddress(s, Number(m[1]), Number(m[2]));
-    // fallbacks depend on the previous answer: sequential
-    for (const a of attemptsFor(s)) {
-      const d = yield* ask(a.p);
-      if (d) return yield* fromLoc(d, a.approx);
-    }
-    return yield* inputError(`location not found: ${input}`, "Try 'Straat 12, Plaats', a postcode with huisnummer ('3511AB 99') or a gemeente/wijk/buurt code.");
-  });
-}
+export const locate = Effect.fn("politie.locate")(function* (input: string): PolFn<Loc> {
+  const s = input.trim();
+  if (!s) return yield* inputError("location is empty", "Give an address ('Dam 1, Amsterdam'), postcode ('3511AB'), plaats, gemeente, wijk/buurt code or 'lat,lon'.");
+  const m = s.match(LATLON);
+  if (m) return yield* nearestAddress(s, Number(m[1]), Number(m[2]));
+  // fallbacks depend on the previous answer: sequential
+  for (const a of attemptsFor(s)) {
+    const d = yield* ask(a.p);
+    if (d) return yield* fromLoc(d, a.approx);
+  }
+  return yield* inputError(`location not found: ${input}`, "Try 'Straat 12, Plaats', a postcode with huisnummer ('3511AB 99') or a gemeente/wijk/buurt code.");
+});
 
 /** Great-circle distance in km, 2 decimals. */
 export function km(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
@@ -282,15 +278,16 @@ interface WfsShape {
  * of the current year, then earlier years, until one answers (a missing year is HTTP 404). Cached for a week, so
  * the yearly switch needs no code change. Never next year: the politie data uses the current indeling.
  */
-export function newestRelease(service: "wijkenbuurten" | "gebiedsindelingen"): Pol<number> {
+export const newestRelease = Effect.fn("politie.newestRelease")(function* (service: "wijkenbuurten" | "gebiedsindelingen"): PolFn<number> {
   const probe = Effect.gen(function* () {
     const now = new Date(yield* Clock.currentTimeMillis).getUTCFullYear();
     // newest first, stopping at the first hit (usually 1–2 tiny requests): sequential on purpose
     for (let y = now; y >= now - RELEASE_LOOKBACK; y--) if (yield* releaseExists(service, y)) return y;
     return yield* new UpstreamError({ source: SOURCE, status: 404, message: `no ${service} release on PDOK for ${now - RELEASE_LOOKBACK}–${now}`, url: `${WFS}/${service}`, reason: "status" });
   });
-  return Effect.flatMap(Cache, (cache) => cache.cached({ source: SOURCE, key: `pdok-release:${service}`, ttlSeconds: RELEASE_TTL }, probe));
-}
+  const cache = yield* Cache;
+  return yield* cache.cached({ source: SOURCE, key: `pdok-release:${service}`, ttlSeconds: RELEASE_TTL }, probe);
+});
 
 /** GetCapabilities of one yearly release: 2xx = it exists, 404 = not (yet). The body is not read. */
 function releaseExists(service: string, y: number): Effect.Effect<boolean, PolitieError, Upstream> {
@@ -309,29 +306,25 @@ function releaseExists(service: string, y: number): Effect.Effect<boolean, Polit
  * from the newest wijkenbuurten (it lags a year: the politie data uses the newer indeling, so a few changed codes get
  * no value).
  */
-export function boundaries(level: string, gm: string | undefined, decimals: number): Pol<{ feats: Boundary[]; bron: string }> {
-  if (level === "BU" || level === "WK") return wijkBuurtBoundaries(level, gm, decimals);
-  return Effect.gen(function* () {
-    const layer = ({ GM: "gemeente", PV: "provincie", LD: "landsdeel" } as Record<string, string>)[level];
-    if (!layer) return yield* inputError(`no boundaries for level ${level}`, "GeoJSON levels: gemeente, provincie, landsdeel, wijk, buurt.");
-    const path = `gebiedsindelingen/${yield* newestRelease("gebiedsindelingen")}`;
-    const fs = yield* wfs(path, `gebiedsindelingen:${layer}_gegeneraliseerd`, "statcode,statnaam,geom", decimals);
-    return {
-      feats: fs.map((f) => ({ code: String(f.props.statcode ?? ""), naam: String(f.props.statnaam ?? ""), geometry: f.geometry })),
-      bron: `${WFS}/${path} (${layer}_gegeneraliseerd)`,
-    };
-  });
-}
+export const boundaries = Effect.fn("politie.boundaries")(function* (level: string, gm: string | undefined, decimals: number): PolFn<{ feats: Boundary[]; bron: string }> {
+  if (level === "BU" || level === "WK") return yield* wijkBuurtBoundaries(level, gm, decimals);
+  const layer = ({ GM: "gemeente", PV: "provincie", LD: "landsdeel" } as Record<string, string>)[level];
+  if (!layer) return yield* inputError(`no boundaries for level ${level}`, "GeoJSON levels: gemeente, provincie, landsdeel, wijk, buurt.");
+  const path = `gebiedsindelingen/${yield* newestRelease("gebiedsindelingen")}`;
+  const fs = yield* wfs(path, `gebiedsindelingen:${layer}_gegeneraliseerd`, "statcode,statnaam,geom", decimals);
+  return {
+    feats: fs.map((f) => ({ code: String(f.props.statcode ?? ""), naam: String(f.props.statnaam ?? ""), geometry: f.geometry })),
+    bron: `${WFS}/${path} (${layer}_gegeneraliseerd)`,
+  };
+});
 
-function wijkBuurtBoundaries(level: "BU" | "WK", gm: string | undefined, decimals: number): Pol<{ feats: Boundary[]; bron: string }> {
-  return Effect.gen(function* () {
-    if (!gm) return yield* inputError("wijk/buurt boundaries need a gemeente", "Pass within: '<gemeente>' (e.g. Amsterdam).");
-    const [layer, code, naam] = level === "BU" ? ["buurten", "buurtcode", "buurtnaam"] : ["wijken", "wijkcode", "wijknaam"];
-    const path = `wijkenbuurten/${yield* newestRelease("wijkenbuurten")}`;
-    const fs = yield* wfs(path, `wijkenbuurten:${layer}`, `${code},${naam},geom`, decimals, ["gemeentecode", gm]);
-    return {
-      feats: fs.map((f) => ({ code: String(f.props[code] ?? ""), naam: String(f.props[naam] ?? ""), geometry: f.geometry })),
-      bron: `${WFS}/${path} (${layer})`,
-    };
-  });
-}
+const wijkBuurtBoundaries = Effect.fn("politie.wijkBuurtBoundaries")(function* (level: "BU" | "WK", gm: string | undefined, decimals: number): PolFn<{ feats: Boundary[]; bron: string }> {
+  if (!gm) return yield* inputError("wijk/buurt boundaries need a gemeente", "Pass within: '<gemeente>' (e.g. Amsterdam).");
+  const [layer, code, naam] = level === "BU" ? ["buurten", "buurtcode", "buurtnaam"] : ["wijken", "wijkcode", "wijknaam"];
+  const path = `wijkenbuurten/${yield* newestRelease("wijkenbuurten")}`;
+  const fs = yield* wfs(path, `wijkenbuurten:${layer}`, `${code},${naam},geom`, decimals, ["gemeentecode", gm]);
+  return {
+    feats: fs.map((f) => ({ code: String(f.props[code] ?? ""), naam: String(f.props[naam] ?? ""), geometry: f.geometry })),
+    bron: `${WFS}/${path} (${layer})`,
+  };
+});

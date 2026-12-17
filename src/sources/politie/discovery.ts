@@ -1,7 +1,7 @@
 /** Discovery: tables, table info, methodology text, region and category lookups, hierarchy, address → codes, raw OData. */
 import { Clock, Effect } from "effect";
 import { fromPure, inputError } from "../../core/errors.ts";
-import { CAP, DATA_TTL, HOST, portal, rows, type Params, type Pol, type RawRow } from "./client.ts";
+import { CAP, DATA_TTL, HOST, portal, rows, type Params, type Pol, type PolFn, type RawRow } from "./client.ts";
 import { dim, politieTable, politieTables, props, tableInfo, type DimItem, type Prop, type TableInfo, type TableRow } from "./meta.ts";
 import { LOC, locate } from "./pdok.ts";
 import { population } from "./population.ts";
@@ -44,20 +44,18 @@ interface DimInfo {
 }
 
 /** Dimensions (with counts and examples), topics, latest period, next update. */
-export function info(table: string): Pol<Record<string, unknown>> {
-  return Effect.gen(function* () {
-    const t = yield* politieTable(table);
-    const [ti, ps] = yield* Effect.all([tableInfo(t), props(t)], { concurrency: "unbounded" });
-    const dimProps = ps.filter((p) => p.Type.includes("Dimension"));
-    const dims = yield* Effect.forEach(
-      dimProps,
-      (p) => Effect.map(dim(t, p.Key), (d): DimInfo => ({ key: p.Key, titel: p.Title, aantal: d.length, voorbeeld: d.slice(0, 5).map((x) => `${x.Key}=${x.Title}`) })),
-      { concurrency: 4 },
-    );
-    const periods = dims.some((d) => d.key === "Perioden") ? yield* dim(t, "Perioden") : [];
-    return infoOf(t, ti, ps, dims, periods);
-  });
-}
+export const info = Effect.fn("politie.info")(function* (table: string): PolFn<Record<string, unknown>> {
+  const t = yield* politieTable(table);
+  const [ti, ps] = yield* Effect.all([tableInfo(t), props(t)], { concurrency: "unbounded" });
+  const dimProps = ps.filter((p) => p.Type.includes("Dimension"));
+  const dims = yield* Effect.forEach(
+    dimProps,
+    (p) => Effect.map(dim(t, p.Key), (d): DimInfo => ({ key: p.Key, titel: p.Title, aantal: d.length, voorbeeld: d.slice(0, 5).map((x) => `${x.Key}=${x.Title}`) })),
+    { concurrency: 4 },
+  );
+  const periods = dims.some((d) => d.key === "Perioden") ? yield* dim(t, "Perioden") : [];
+  return infoOf(t, ti, ps, dims, periods);
+});
 
 function infoOf(t: string, ti: TableInfo, ps: readonly Prop[], dims: readonly DimInfo[], periods: readonly DimItem[]): Record<string, unknown> {
   const geoDetail = ps
@@ -86,13 +84,11 @@ function infoOf(t: string, ti: TableInfo, ps: readonly Prop[], dims: readonly Di
 }
 
 /** Methodology text (TableInfos Description), optionally one numbered section (1 toelichting … 5 meer informatie). */
-export function methodology(table: string, section?: number): Pol<Record<string, unknown>> {
-  return Effect.gen(function* () {
-    const t = yield* politieTable(table);
-    const d = (yield* tableInfo(t)).Description.replace(CR, "").replace(TAGS, "");
-    return yield* fromPure(() => methodologyOf(t, d, section));
-  });
-}
+export const methodology = Effect.fn("politie.methodology")(function* (table: string, section?: number): PolFn<Record<string, unknown>> {
+  const t = yield* politieTable(table);
+  const d = (yield* tableInfo(t)).Description.replace(CR, "").replace(TAGS, "");
+  return yield* fromPure(() => methodologyOf(t, d, section));
+});
 
 function methodologyOf(t: string, text: string, section: number | undefined): Record<string, unknown> {
   let d = text;
@@ -106,24 +102,22 @@ function methodologyOf(t: string, text: string, section: number | undefined): Re
 }
 
 /** Region codes by name: gemeenten, provincies, eenheden, landsdelen (47013), woonplaatsen (47015), wijken/buurten (47022). */
-export function findRegion(q: string, level: Level | undefined, gemeente: string | undefined, top: number): Pol<unknown[]> {
-  return Effect.gen(function* () {
-    const want = levelPrefix(level);
-    const wantWb = !want || isWijkBuurt(want);
-    const wantRegio = !want || !isWijkBuurt(want);
-    // resolved up front: an unknown gemeente is an input error, not an empty answer
-    const gm = gemeente?.trim() ? (yield* resolveGeo(gemeente, "misdrijven", "GM")).code : undefined;
-    const [wb, lists] = yield* Effect.all(
-      [
-        // no wijk/buurt match is an empty answer here, not an error (as before: any failure of the search)
-        wantWb ? Effect.orElseSucceed(searchWijkBuurt(q, want, "misdrijven", gm), (): Geo[] => []) : Effect.succeed<Geo[]>([]),
-        wantRegio ? Effect.all([dim("47013NED", "RegioS"), dim("47015NED", "Plaatsen")], { concurrency: "unbounded" }) : Effect.succeed<DimItem[][]>([]),
-      ],
-      { concurrency: "unbounded" },
-    );
-    return regionHits(wb, lists, { q, want, top });
-  });
-}
+export const findRegion = Effect.fn("politie.findRegion")(function* (q: string, level: Level | undefined, gemeente: string | undefined, top: number): PolFn<unknown[]> {
+  const want = levelPrefix(level);
+  const wantWb = !want || isWijkBuurt(want);
+  const wantRegio = !want || !isWijkBuurt(want);
+  // resolved up front: an unknown gemeente is an input error, not an empty answer
+  const gm = gemeente?.trim() ? (yield* resolveGeo(gemeente, "misdrijven", "GM")).code : undefined;
+  const [wb, lists] = yield* Effect.all(
+    [
+      // no wijk/buurt match is an empty answer here, not an error (as before: any failure of the search)
+      wantWb ? Effect.orElseSucceed(searchWijkBuurt(q, want, "misdrijven", gm), (): Geo[] => []) : Effect.succeed<Geo[]>([]),
+      wantRegio ? Effect.all([dim("47013NED", "RegioS"), dim("47015NED", "Plaatsen")], { concurrency: "unbounded" }) : Effect.succeed<DimItem[][]>([]),
+    ],
+    { concurrency: "unbounded" },
+  );
+  return regionHits(wb, lists, { q, want, top });
+});
 
 function regionHits(wb: readonly Geo[], lists: readonly (readonly DimItem[])[], o: { q: string; want: string | undefined; top: number }): unknown[] {
   const { want, top } = o;
@@ -149,29 +143,27 @@ export function crimeTypes(q: string | undefined, ds: DatasetName): Pol<{ tabel:
 }
 
 /** Hierarchy (provincie, eenheid, landsdeel, veiligheidsregio or member gemeenten) + inwoners of a region. */
-export function area(input: string, level: Level | undefined): Pol<Record<string, unknown>> {
-  return Effect.gen(function* () {
-    if (!input.trim()) return yield* inputError("region is empty", "Give a name or code, e.g. Utrecht, 'Amsterdam (RE)', PV26, WK0363AB.");
-    const geo = yield* resolveGeo(input, "misdrijven", levelPrefix(level));
-    const [names, h] = yield* Effect.all([regioNames(), hierarchy()], { concurrency: "unbounded" });
-    const res: Record<string, unknown> = { code: geo.code, naam: geo.naam, kind: geo.kind };
-    if (geo.kind === "GM") parentsOf(res, h.byGm.get(geo.code), names);
-    else if (geo.kind === "PV" || geo.kind === "RE" || geo.kind === "LD") {
-      const ms = yield* membersOf(geo.code);
-      res.gemeenten = ms.map((m) => `${names.get(m) ?? h.byGm.get(m)?.naam ?? m} (${m})`);
-    } else if (isWijkBuurt(geo.kind)) {
-      const gm = `GM${geo.code.slice(2, 6)}`;
-      res.gemeente = `${names.get(gm) ?? gm} (${gm})`;
-    }
-    if (geo.kind !== "WP") {
-      const year = new Date(yield* Clock.currentTimeMillis).getFullYear();
-      const pop = yield* population([geo.code], [year]);
-      res.inwoners = pop.get(geo.code, year);
-      res.bevolking = pop.bron;
-    }
-    return res;
-  });
-}
+export const area = Effect.fn("politie.area")(function* (input: string, level: Level | undefined): PolFn<Record<string, unknown>> {
+  if (!input.trim()) return yield* inputError("region is empty", "Give a name or code, e.g. Utrecht, 'Amsterdam (RE)', PV26, WK0363AB.");
+  const geo = yield* resolveGeo(input, "misdrijven", levelPrefix(level));
+  const [names, h] = yield* Effect.all([regioNames(), hierarchy()], { concurrency: "unbounded" });
+  const res: Record<string, unknown> = { code: geo.code, naam: geo.naam, kind: geo.kind };
+  if (geo.kind === "GM") parentsOf(res, h.byGm.get(geo.code), names);
+  else if (geo.kind === "PV" || geo.kind === "RE" || geo.kind === "LD") {
+    const ms = yield* membersOf(geo.code);
+    res.gemeenten = ms.map((m) => `${names.get(m) ?? h.byGm.get(m)?.naam ?? m} (${m})`);
+  } else if (isWijkBuurt(geo.kind)) {
+    const gm = `GM${geo.code.slice(2, 6)}`;
+    res.gemeente = `${names.get(gm) ?? gm} (${gm})`;
+  }
+  if (geo.kind !== "WP") {
+    const year = new Date(yield* Clock.currentTimeMillis).getFullYear();
+    const pop = yield* population([geo.code], [year]);
+    res.inwoners = pop.get(geo.code, year);
+    res.bevolking = pop.bron;
+  }
+  return res;
+});
 
 /** A gemeente's provincie, eenheid, landsdeel and veiligheidsregio onto `res`. */
 function parentsOf(res: Record<string, unknown>, g: GemeenteRegio | undefined, names: ReadonlyMap<string, string>): void {
@@ -183,18 +175,16 @@ function parentsOf(res: Record<string, unknown>, g: GemeenteRegio | undefined, n
 }
 
 /** Address / postcode / plaats / code / lat,lon → coordinates, gemeente/wijk/buurt codes and the gemeente's regions. */
-export function address(location: string): Pol<Record<string, unknown>> {
-  return Effect.gen(function* () {
-    const loc = yield* locate(location);
-    const out: Record<string, unknown> = { ...loc };
-    if (loc.gemeente) {
-      const [names, h] = yield* Effect.all([regioNames(), hierarchy()], { concurrency: "unbounded" });
-      addressRegions(out, loc.gemeente, names, h);
-    }
-    out.bron = LOC;
-    return out;
-  });
-}
+export const address = Effect.fn("politie.address")(function* (location: string): PolFn<Record<string, unknown>> {
+  const loc = yield* locate(location);
+  const out: Record<string, unknown> = { ...loc };
+  if (loc.gemeente) {
+    const [names, h] = yield* Effect.all([regioNames(), hierarchy()], { concurrency: "unbounded" });
+    addressRegions(out, loc.gemeente, names, h);
+  }
+  out.bron = LOC;
+  return out;
+});
 
 function addressRegions(out: Record<string, unknown>, gemeente: string, names: ReadonlyMap<string, string>, h: Hierarchy): void {
   out.gemeenteNaam = names.get(gemeente) ?? h.byGm.get(gemeente)?.naam ?? null;
@@ -227,15 +217,13 @@ function parseParams(params: Readonly<Record<string, string | number>> | string 
 }
 
 /** Raw OData GET on a Politie table (dataderden.cbs.nl only), rows trimmed and capped. */
-export function raw(table: string, entity: string, params: Readonly<Record<string, string | number>> | string | undefined, limit: number, feed: boolean): Pol<Record<string, unknown>> {
-  return Effect.gen(function* () {
-    const t = yield* politieTable(table);
-    const e = entity.trim() || "TypedDataSet";
-    const p = yield* fromPure(() => rawParams(e, entity, params, { limit, feed }));
-    const got = yield* rows<RawRow>(t, e, p, { ttl: DATA_TTL, feed, max: limit + 1 });
-    return rawResult({ t, e, feed, limit }, got);
-  });
-}
+export const raw = Effect.fn("politie.raw")(function* (table: string, entity: string, params: Readonly<Record<string, string | number>> | string | undefined, limit: number, feed: boolean): PolFn<Record<string, unknown>> {
+  const t = yield* politieTable(table);
+  const e = entity.trim() || "TypedDataSet";
+  const p = yield* fromPure(() => rawParams(e, entity, params, { limit, feed }));
+  const got = yield* rows<RawRow>(t, e, p, { ttl: DATA_TTL, feed, max: limit + 1 });
+  return rawResult({ t, e, feed, limit }, got);
+});
 
 /** The OData options of a raw call, refused when the entity or an option is not allowed. */
 function rawParams(e: string, entity: string, params: Readonly<Record<string, string | number>> | string | undefined, o: { limit: number; feed: boolean }): Params {

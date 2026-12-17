@@ -4,7 +4,7 @@
  */
 import { Effect } from "effect";
 import { fromPure, inputError } from "../../core/errors.ts";
-import { DATA_TTL, rows, type Pol, type RawRow } from "./client.ts";
+import { DATA_TTL, rows, type Pol, type PolFn, type RawRow } from "./client.ts";
 import { catKey, dim, geoKey, topics, type DimItem, type Prop } from "./meta.ts";
 import { population, type Population } from "./population.ts";
 import { DATASETS, geoTitles, isWijkBuurt, plainName, tableFor, type DatasetName, type Geo } from "./regions.ts";
@@ -154,19 +154,17 @@ interface TablePlan {
 }
 
 /** The table for the level and the period groups against its code list. */
-function tableAndGroups(ds: DatasetName, kind: string, periode: string | undefined): Pol<TablePlan> {
-  return Effect.gen(function* () {
-    // wijk/buurt: complete years come from the yearly table, everything else from the monthly one
-    const t = yield* fromPure(() => tableFor(ds, kind, false));
-    const groups = yield* resolvePeriodGroups(t, periode);
-    const tj = DATASETS[ds].wijkJaar;
-    if (!isWijkBuurt(kind) || !tj || tj === t || !onlyWholeYears(groups)) return { t, groups };
-    // the yearly table is a shortcut: any failure keeps the monthly one
-    const gj = yield* Effect.orElseSucceed(resolvePeriodGroups(tj, periode), () => null);
-    if (gj && [...gj.values()].every((ks) => ks.length === 1)) return { t: tj, groups: gj };
-    return { t, groups };
-  });
-}
+const tableAndGroups = Effect.fn("politie.tableAndGroups")(function* (ds: DatasetName, kind: string, periode: string | undefined): PolFn<TablePlan> {
+  // wijk/buurt: complete years come from the yearly table, everything else from the monthly one
+  const t = yield* fromPure(() => tableFor(ds, kind, false));
+  const groups = yield* resolvePeriodGroups(t, periode);
+  const tj = DATASETS[ds].wijkJaar;
+  if (!isWijkBuurt(kind) || !tj || tj === t || !onlyWholeYears(groups)) return { t, groups };
+  // the yearly table is a shortcut: any failure keeps the monthly one
+  const gj = yield* Effect.orElseSucceed(resolvePeriodGroups(tj, periode), () => null);
+  if (gj && [...gj.values()].every((ks) => ks.length === 1)) return { t: tj, groups: gj };
+  return { t, groups };
+});
 
 /** Topics to fetch: every number topic, or in analysis mode the main one plus `extra`. */
 function selectTopics(all: Prop[], q: QuerySpec): Prop[] {
@@ -430,26 +428,24 @@ export function finishCells(s: Sums, f: Finish): { cells: Cell[]; onvolledig: st
 }
 
 /** One server call: filter on geo + category + periods, select only the needed topics, sum months client-side. */
-export function query(q: QuerySpec): Pol<QueryResult> {
-  return Effect.gen(function* () {
-    const { t, groups } = yield* tableAndGroups(q.ds, yield* fromPure(() => queryKind(q)), q.periode);
-    const [gk, ck, allTopics] = yield* Effect.all([geoKey(t), catKey(t), topics(t)], { concurrency: "unbounded" });
-    // string topics (47018/47024 Gemeentenaam, SoortRegio) are blank on wijk/buurt rows: skip
-    const tps = yield* fromPure(() => selectTopics(allTopics.filter((p) => p.Datatype !== "String"), q));
-    const catCount = ck ? Effect.map(dim(t, ck), (d) => d.length) : Effect.succeed(0);
-    const [cats, nCats] = yield* Effect.all([resolveCategories(t, q.soort, DATASETS[q.ds].totaal), catCount], { concurrency: "unbounded" });
-    yield* fromPure(() => checkRowCount(q, groups.size, cats));
-    const f = and(geoClause(gk, q), catClause(ck, cats, nCats), periodFilter([...groups.values()].flat()));
-    const sel = [gk, ck, "Perioden", ...tps.map((p) => p.Key)].filter(Boolean).join(",");
-    const data = yield* rows<RawRow>(t, "TypedDataSet", { $filter: f, $select: sel }, { ttl: DATA_TTL });
-    const tkeys = tps.map((p) => ({ key: p.Key, out: slug(p.Title), pct: p.Unit === "%" }));
-    const sums = sumRows(data, { gk, ck, p2g: periodIndex(groups), catTitle: catTitles(cats), tkeys });
-    const titles = yield* regionTitles(t, q, sums.cells.values());
-    const { cells, onvolledig, partial } = finishCells(sums, { titles, groups, tkeys });
-    const out: QueryResult = { table: t, cells, topics: tps };
-    if (onvolledig.length) out.onvolledig = onvolledig;
-    if (partial.size) out.partial = partial;
-    if (q.rates) out.bevolking = yield* addRates(cells, tps, q.prefix);
-    return out;
-  });
-}
+export const query = Effect.fn("politie.query")(function* (q: QuerySpec): PolFn<QueryResult> {
+  const { t, groups } = yield* tableAndGroups(q.ds, yield* fromPure(() => queryKind(q)), q.periode);
+  const [gk, ck, allTopics] = yield* Effect.all([geoKey(t), catKey(t), topics(t)], { concurrency: "unbounded" });
+  // string topics (47018/47024 Gemeentenaam, SoortRegio) are blank on wijk/buurt rows: skip
+  const tps = yield* fromPure(() => selectTopics(allTopics.filter((p) => p.Datatype !== "String"), q));
+  const catCount = ck ? Effect.map(dim(t, ck), (d) => d.length) : Effect.succeed(0);
+  const [cats, nCats] = yield* Effect.all([resolveCategories(t, q.soort, DATASETS[q.ds].totaal), catCount], { concurrency: "unbounded" });
+  yield* fromPure(() => checkRowCount(q, groups.size, cats));
+  const f = and(geoClause(gk, q), catClause(ck, cats, nCats), periodFilter([...groups.values()].flat()));
+  const sel = [gk, ck, "Perioden", ...tps.map((p) => p.Key)].filter(Boolean).join(",");
+  const data = yield* rows<RawRow>(t, "TypedDataSet", { $filter: f, $select: sel }, { ttl: DATA_TTL });
+  const tkeys = tps.map((p) => ({ key: p.Key, out: slug(p.Title), pct: p.Unit === "%" }));
+  const sums = sumRows(data, { gk, ck, p2g: periodIndex(groups), catTitle: catTitles(cats), tkeys });
+  const titles = yield* regionTitles(t, q, sums.cells.values());
+  const { cells, onvolledig, partial } = finishCells(sums, { titles, groups, tkeys });
+  const out: QueryResult = { table: t, cells, topics: tps };
+  if (onvolledig.length) out.onvolledig = onvolledig;
+  if (partial.size) out.partial = partial;
+  if (q.rates) out.bevolking = yield* addRates(cells, tps, q.prefix);
+  return out;
+});

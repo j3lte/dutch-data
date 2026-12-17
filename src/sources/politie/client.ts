@@ -7,7 +7,7 @@
  * (the ODataFeed variant pages by 10 000 via `odata.nextLink`), `$skip` only works on the Feed, `$orderby` and filters
  * on topics are silently ignored, and every error is an HTTP 500 with a plain-text body.
  */
-import { Effect } from "effect";
+import { Effect, type Scope } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { type SourceUnavailable, type ToolInputError, UpstreamError } from "../../core/errors.ts";
 import { getJson, parse, type ODataSpec } from "../../core/http/odata.ts";
@@ -47,6 +47,7 @@ export type PolitieServices = Upstream | Cache | Memo;
 
 /** A politie step: upstream failures or bad input, on the politie services. */
 export type Pol<A> = Effect.Effect<A, PolitieError | ToolInputError, PolitieServices>;
+export type PolFn<A> = Effect.fn.Return<A, PolitieError | ToolInputError, PolitieServices>;
 
 /** Breaker keys: dataderden and PDOK fail on their own, apart from api.politie.nl (the default key `politie`). */
 export const DERDEN_BREAKER = "politie-derden";
@@ -95,16 +96,14 @@ export interface RowsOptions {
 }
 
 /** Every row of a query: ODataApi first (fast); if the result exceeds 10 000 rows, page the ODataFeed. */
-export function rows<T = RawRow>(table: string, entity: string, p: Params, o: RowsOptions = {}): Effect.Effect<T[], PolitieError, Upstream | Cache> {
-  return Effect.gen(function* () {
-    const apiUrl = url(`${API}/${table}/${entity}`, p);
-    const { refuse: _refuse, ...spec } = DERDEN;
-    const fetchAll = v3Fetch<T>(apiUrl, { ...spec, ...(o.feed ? { feed: true } : {}), ...(o.max === undefined ? {} : { max: o.max }) });
-    if (!o.ttl) return yield* fetchAll;
-    const cache = yield* Cache;
-    return yield* cache.cached({ source: SOURCE, key: `rows:${o.feed ? "feed:" : ""}${o.max ?? ""}:${apiUrl}`, ttlSeconds: o.ttl }, fetchAll);
-  });
-}
+export const rows = Effect.fn("politie.rows")(function* <T = RawRow>(table: string, entity: string, p: Params, o: RowsOptions = {}): Effect.fn.Return<T[], PolitieError, Upstream | Cache> {
+  const apiUrl = url(`${API}/${table}/${entity}`, p);
+  const { refuse: _refuse, ...spec } = DERDEN;
+  const fetchAll = v3Fetch<T>(apiUrl, { ...spec, ...(o.feed ? { feed: true } : {}), ...(o.max === undefined ? {} : { max: o.max }) });
+  if (!o.ttl) return yield* fetchAll;
+  const cache = yield* Cache;
+  return yield* cache.cached({ source: SOURCE, key: `rows:${o.feed ? "feed:" : ""}${o.max ?? ""}:${apiUrl}`, ttlSeconds: o.ttl }, fetchAll);
+});
 
 /** One OData document (TableInfos, catalog), cached. */
 export function derdenCached<T>(u: string, ttl: number): Effect.Effect<T, PolitieError, Upstream | Cache> {
@@ -120,35 +119,32 @@ export interface PapiOptions {
   staleSeconds?: number;
 }
 
-function papiGet<T>(u: string, path: string, missingOk: boolean): Effect.Effect<T | null, PolitieError, Upstream> {
-  return Effect.scoped(
-    Effect.gen(function* () {
-      const up = yield* Upstream;
-      const spec: RequestSpec = { source: SOURCE, url: u, headers: HEADERS, timeoutMs: 30_000, allowStatus: [400, 404] };
-      const res = yield* up.request(spec);
-      if (res.status === 204) return null;
-      const body = yield* up.read(res, spec);
-      if (res.status === 400 || res.status === 404) {
-        if (missingOk) return null;
-        return yield* new UpstreamError({ source: SOURCE, status: res.status, message: `api.politie.nl refused ${path}: ${odataMessage(body)}`, url: u, reason: "status" });
-      }
-      if (!body.trim()) return null;
-      return yield* parse<T>(body, u, SOURCE, res.status);
-    }),
-  );
-}
+const papiGet = Effect.fn("politie.papiGet")(
+  function* <T>(u: string, path: string, missingOk: boolean): Effect.fn.Return<T | null, PolitieError, Upstream | Scope.Scope> {
+    const up = yield* Upstream;
+    const spec: RequestSpec = { source: SOURCE, url: u, headers: HEADERS, timeoutMs: 30_000, allowStatus: [400, 404] };
+    const res = yield* up.request(spec);
+    if (res.status === 204) return null;
+    const body = yield* up.read(res, spec);
+    if (res.status === 400 || res.status === 404) {
+      if (missingOk) return null;
+      return yield* new UpstreamError({ source: SOURCE, status: res.status, message: `api.politie.nl refused ${path}: ${odataMessage(body)}`, url: u, reason: "status" });
+    }
+    if (!body.trim()) return null;
+    return yield* parse<T>(body, u, SOURCE, res.status);
+  },
+  Effect.scoped,
+);
 
 /**
  * GET api.politie.nl. 204 No Content (nothing found, e.g. no urgent message) → null. `missingOk`: 400/404 → null too
  * (a case id of the other kind). Other 400s are the API's paging rules: maxnumberofitems ≤ 25, offset a multiple of it.
  */
-export function papi<T>(path: string, p: Params = {}, o: PapiOptions = {}): Effect.Effect<T | null, PolitieError, Upstream | Cache> {
-  return Effect.gen(function* () {
-    const u = url(`${PAPI}/${path}`, p, false);
-    const get = papiGet<T>(u, path, !!o.missingOk);
-    if (!o.ttl) return yield* get;
-    const cache = yield* Cache;
-    const route = { source: SOURCE, key: `papi:${u}`, ttlSeconds: o.ttl, ...(o.staleSeconds === undefined ? {} : { staleSeconds: o.staleSeconds }) };
-    return yield* cache.cached(route, get);
-  });
-}
+export const papi = Effect.fn("politie.papi")(function* <T>(path: string, p: Params = {}, o: PapiOptions = {}): Effect.fn.Return<T | null, PolitieError, Upstream | Cache> {
+  const u = url(`${PAPI}/${path}`, p, false);
+  const get = papiGet<T>(u, path, !!o.missingOk);
+  if (!o.ttl) return yield* get;
+  const cache = yield* Cache;
+  const route = { source: SOURCE, key: `papi:${u}`, ttlSeconds: o.ttl, ...(o.staleSeconds === undefined ? {} : { staleSeconds: o.staleSeconds }) };
+  return yield* cache.cached(route, get);
+});

@@ -8,7 +8,7 @@
  */
 import { Effect } from "effect";
 import { fromPure, inputError } from "../../core/errors.ts";
-import { LIVE_TTL, PAPI, PERSON_STALE_S, SLOW_TTL, papi, type Params, type Pol } from "./client.ts";
+import { LIVE_TTL, PAPI, PERSON_STALE_S, SLOW_TTL, papi, type Params, type Pol, type PolFn } from "./client.ts";
 import { inPoly, km, locate, type Geometry, type Loc } from "./pdok.ts";
 import { norm } from "../../lib/text.ts";
 import { cut, strip } from "./text.ts";
@@ -149,33 +149,29 @@ interface ScanSpec {
 }
 
 /** Page through gezocht/vermist in parallel batches until `top` items match or `maxScan` items are scanned. */
-function scanCases(x: ScanSpec, f: CaseFilter): Pol<Scan> {
-  return Effect.gen(function* () {
-    const s: Scan = { items: [], total: undefined, scanned: 0, done: false };
-    for (let offset = 0; !s.done && s.items.length < x.top && offset < x.maxScan; offset += PAGE * BATCH) {
-      const offsets = pageOffsets(offset, x.maxScan, s.total);
-      if (!offsets.length) break;
-      const pages = yield* Effect.forEach(
-        offsets,
-        (off) => papi<CasePage>(`v5/${x.kind}`, { ...x.p, types: x.type, maxnumberofitems: PAGE, offset: off }, { ttl: LIVE_TTL, staleSeconds: PERSON_STALE_S }),
-        { concurrency: BATCH },
-      );
-      addPages(s, pages, f);
-    }
-    return s;
-  });
-}
+const scanCases = Effect.fn("politie.scanCases")(function* (x: ScanSpec, f: CaseFilter): PolFn<Scan> {
+  const s: Scan = { items: [], total: undefined, scanned: 0, done: false };
+  for (let offset = 0; !s.done && s.items.length < x.top && offset < x.maxScan; offset += PAGE * BATCH) {
+    const offsets = pageOffsets(offset, x.maxScan, s.total);
+    if (!offsets.length) break;
+    const pages = yield* Effect.forEach(
+      offsets,
+      (off) => papi<CasePage>(`v5/${x.kind}`, { ...x.p, types: x.type, maxnumberofitems: PAGE, offset: off }, { ttl: LIVE_TTL, staleSeconds: PERSON_STALE_S }),
+      { concurrency: BATCH },
+    );
+    addPages(s, pages, f);
+  }
+  return s;
+});
 
 /** gezocht / vermist (v5): 25 per page; `search` and `openOnly` filter client-side over the first 200 items. */
-export function cases(kind: "gezocht" | "vermist", o: CasesInput): Pol<Record<string, unknown>> {
-  return Effect.gen(function* () {
-    const { loc, p } = yield* near(o.near, o.radiusKm);
-    const f: CaseFilter = { zoek: o.search?.trim() ? norm(o.search) : undefined, openOnly: !!o.openOnly };
-    const filtering = !!f.zoek || f.openOnly;
-    const s = yield* scanCases({ kind, p, type: o.type, top: o.top, maxScan: filtering ? Math.max(o.top, SCAN) : o.top }, f);
-    return casesResult({ kind, loc, p, filtering, top: o.top }, s);
-  });
-}
+export const cases = Effect.fn("politie.cases")(function* (kind: "gezocht" | "vermist", o: CasesInput): PolFn<Record<string, unknown>> {
+  const { loc, p } = yield* near(o.near, o.radiusKm);
+  const f: CaseFilter = { zoek: o.search?.trim() ? norm(o.search) : undefined, openOnly: !!o.openOnly };
+  const filtering = !!f.zoek || f.openOnly;
+  const s = yield* scanCases({ kind, p, type: o.type, top: o.top, maxScan: filtering ? Math.max(o.top, SCAN) : o.top }, f);
+  return casesResult({ kind, loc, p, filtering, top: o.top }, s);
+});
 
 function casesResult(x: { kind: string; loc: Loc | undefined; p: Params; filtering: boolean; top: number }, s: Scan): Record<string, unknown> {
   const { kind, loc, p, filtering } = x;
@@ -233,15 +229,13 @@ function contentText(field: unknown): string | null {
 }
 
 /** One case (gezocht or vermist) by uuid: all published fields, signalementen without images, the full text. */
-export function zaak(uuid: string): Pol<Record<string, unknown>> {
-  return Effect.gen(function* () {
-    // a uuid is either kind; try gezocht first (most cases), then vermist
-    const o = { ttl: SLOW_TTL, missingOk: true, staleSeconds: PERSON_STALE_S };
-    const d = (yield* papi<Doc>("v5/gezocht-zaak", { uid: uuid }, o)) ?? (yield* papi<Doc>("v5/vermist-zaak", { uid: uuid }, o));
-    if (!d) return yield* inputError(`no case ${uuid}`, "Take the uuid from politie_wanted or politie_missing.");
-    return caseOut(d);
-  });
-}
+export const zaak = Effect.fn("politie.zaak")(function* (uuid: string): PolFn<Record<string, unknown>> {
+  // a uuid is either kind; try gezocht first (most cases), then vermist
+  const o = { ttl: SLOW_TTL, missingOk: true, staleSeconds: PERSON_STALE_S };
+  const d = (yield* papi<Doc>("v5/gezocht-zaak", { uid: uuid }, o)) ?? (yield* papi<Doc>("v5/vermist-zaak", { uid: uuid }, o));
+  if (!d) return yield* inputError(`no case ${uuid}`, "Take the uuid from politie_wanted or politie_missing.");
+  return caseOut(d);
+});
 
 function caseOut(d: Doc): Record<string, unknown> {
   const doc = caseDocument(d);
@@ -279,25 +273,23 @@ function ymd(s: string | undefined, field: string): string | undefined {
 }
 
 /** Police news (v4): server-side `query`, date range and lat/lon radius; 25 per page. */
-export function nieuws(o: NewsInput): Pol<Record<string, unknown>> {
-  return Effect.gen(function* () {
-    const fromdate = yield* fromPure(() => ymd(o.from, "from"));
-    const todate = yield* fromPure(() => ymd(o.to, "to"));
-    const { loc, p } = yield* near(o.near, o.radiusKm);
-    const items: Record<string, unknown>[] = [];
-    // pages stop at iterator.last, which only the previous page tells: sequential (top ≤ 100 → ≤ 4 pages)
-    for (let offset = 0; items.length < o.top; offset += PAGE) {
-      const j = yield* papi<NewsPage>("v4/nieuws", { ...p, query: o.query?.trim() || undefined, fromdate, todate, maxnumberofitems: PAGE, offset }, { ttl: LIVE_TTL });
-      if (!j) break;
-      for (const n of j.nieuwsberichten) items.push(newsItem(n, loc));
-      if (j.iterator.last || !j.nieuwsberichten.length) break;
-    }
-    const out: Record<string, unknown> = { bron: `${PAPI}/v4/nieuws` };
-    addNear(out, loc, p);
-    out.items = items.slice(0, o.top);
-    return out;
-  });
-}
+export const nieuws = Effect.fn("politie.nieuws")(function* (o: NewsInput): PolFn<Record<string, unknown>> {
+  const fromdate = yield* fromPure(() => ymd(o.from, "from"));
+  const todate = yield* fromPure(() => ymd(o.to, "to"));
+  const { loc, p } = yield* near(o.near, o.radiusKm);
+  const items: Record<string, unknown>[] = [];
+  // pages stop at iterator.last, which only the previous page tells: sequential (top ≤ 100 → ≤ 4 pages)
+  for (let offset = 0; items.length < o.top; offset += PAGE) {
+    const j = yield* papi<NewsPage>("v4/nieuws", { ...p, query: o.query?.trim() || undefined, fromdate, todate, maxnumberofitems: PAGE, offset }, { ttl: LIVE_TTL });
+    if (!j) break;
+    for (const n of j.nieuwsberichten) items.push(newsItem(n, loc));
+    if (j.iterator.last || !j.nieuwsberichten.length) break;
+  }
+  const out: Record<string, unknown> = { bron: `${PAPI}/v4/nieuws` };
+  addNear(out, loc, p);
+  out.items = items.slice(0, o.top);
+  return out;
+});
 
 interface NewsPage {
   iterator: { last?: boolean };
@@ -345,12 +337,10 @@ export function agentsNear(loc: Loc): Pol<Agent[]> {
   );
 }
 
-export function wijkagent(location: string, top: number): Pol<Record<string, unknown>> {
-  return Effect.gen(function* () {
-    const loc = yield* locate(location);
-    return agentsOut(loc, yield* agentsNear(loc), top);
-  });
-}
+export const wijkagent = Effect.fn("politie.wijkagent")(function* (location: string, top: number): PolFn<Record<string, unknown>> {
+  const loc = yield* locate(location);
+  return agentsOut(loc, yield* agentsNear(loc), top);
+});
 
 function agentsOut(loc: Loc, agents: readonly Agent[], top: number): Record<string, unknown> {
   const ags = agents.map((w) => {
@@ -382,13 +372,11 @@ interface Bureau {
   url?: string;
 }
 
-export function bureaus(location: string, radiusKm: number | undefined, top: number): Pol<Record<string, unknown>> {
-  return Effect.gen(function* () {
-    const loc = yield* locate(location);
-    const j = yield* papi<{ politiebureaus?: Bureau[] }>("v4/politiebureaus", { lat: loc.lat, lon: loc.lon, radius: radius(radiusKm), maxnumberofitems: 10 }, { ttl: SLOW_TTL });
-    return bureausOut(loc, j?.politiebureaus ?? [], top);
-  });
-}
+export const bureaus = Effect.fn("politie.bureaus")(function* (location: string, radiusKm: number | undefined, top: number): PolFn<Record<string, unknown>> {
+  const loc = yield* locate(location);
+  const j = yield* papi<{ politiebureaus?: Bureau[] }>("v4/politiebureaus", { lat: loc.lat, lon: loc.lon, radius: radius(radiusKm), maxnumberofitems: 10 }, { ttl: SLOW_TTL });
+  return bureausOut(loc, j?.politiebureaus ?? [], top);
+});
 
 function bureausOut(loc: Loc, list: readonly Bureau[], top: number): Record<string, unknown> {
   return {

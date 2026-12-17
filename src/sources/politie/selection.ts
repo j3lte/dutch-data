@@ -1,7 +1,7 @@
 /** Period and category (soort misdrijf / overlast) selection against a table's code lists. */
 import { Effect } from "effect";
 import { fromPure, inputError } from "../../core/errors.ts";
-import type { Pol } from "./client.ts";
+import type { Pol, PolFn } from "./client.ts";
 import { catKey, dim, type DimItem } from "./meta.ts";
 import { pushTo } from "../../lib/multimap.ts";
 import { lit, or } from "../../lib/odata.ts";
@@ -23,14 +23,12 @@ export function periods(t: string): Pol<string[]> {
 }
 
 /** Latest month key of a table. */
-export function latestMonth(t: string): Pol<string> {
-  return Effect.gen(function* () {
-    let last = "";
-    for (const k of yield* periods(t)) if (k.includes("MM") && k > last) last = k;
-    if (!last) return yield* inputError(`${t} has no monthly periods`);
-    return last;
-  });
-}
+export const latestMonth = Effect.fn("politie.latestMonth")(function* (t: string): PolFn<string> {
+  let last = "";
+  for (const k of yield* periods(t)) if (k.includes("MM") && k > last) last = k;
+  if (!last) return yield* inputError(`${t} has no monthly periods`);
+  return last;
+});
 
 export function mm(y: number | string, m: number): string {
   return `${y}MM${String(m).padStart(2, "0")}`;
@@ -234,11 +232,9 @@ export function oneCategory(all: readonly DimItem[], spec: string | undefined, d
 }
 
 /** Categories of table `t` for a spec; null when the table has no category dimension (47008 reactietijd). */
-export function resolveCategories(t: string, spec?: string, dflt?: string): Pol<DimItem[] | null> {
-  return Effect.gen(function* () {
-    const ck = yield* catKey(t);
-    if (!ck) return null;
-    const items = yield* dim(t, ck);
-    return yield* fromPure(() => matchCategories(items, spec, dflt));
-  });
-}
+export const resolveCategories = Effect.fn("politie.resolveCategories")(function* (t: string, spec?: string, dflt?: string): PolFn<DimItem[] | null> {
+  const ck = yield* catKey(t);
+  if (!ck) return null;
+  const items = yield* dim(t, ck);
+  return yield* fromPure(() => matchCategories(items, spec, dflt));
+});

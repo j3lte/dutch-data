@@ -2,7 +2,7 @@
 import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { inputError } from "../../core/errors.ts";
-import { API, CATALOG, META_TTL, SOURCE, derdenCached, derdenJson, url, type Pol } from "./client.ts";
+import { API, CATALOG, META_TTL, SOURCE, derdenCached, derdenJson, url, type Pol, type PolFn } from "./client.ts";
 
 export interface Prop {
   Key: string;
@@ -60,15 +60,13 @@ export function politieTables(): Pol<TableRow[]> {
 }
 
 /** Normalise a table id and check it belongs to the Politie catalog (the catalog call is cached). */
-export function politieTable(id: string): Pol<string> {
-  return Effect.gen(function* () {
-    const t = id.trim().toUpperCase();
-    if (!TABLE_ID.test(t)) return yield* inputError(`"${id}" is not a Politie table id`, "Table ids look like 47013NED; list them with politie_tables.");
-    const known = yield* politieTables();
-    for (const x of known) if (x.id.toUpperCase() === t) return x.id;
-    return yield* inputError(`${t} is not in the Politie catalog`, `Tables: ${known.map((x) => x.id).join(", ")} (politie_tables).`);
-  });
-}
+export const politieTable = Effect.fn("politie.politieTable")(function* (id: string): PolFn<string> {
+  const t = id.trim().toUpperCase();
+  if (!TABLE_ID.test(t)) return yield* inputError(`"${id}" is not a Politie table id`, "Table ids look like 47013NED; list them with politie_tables.");
+  const known = yield* politieTables();
+  for (const x of known) if (x.id.toUpperCase() === t) return x.id;
+  return yield* inputError(`${t} is not in the Politie catalog`, `Tables: ${known.map((x) => x.id).join(", ")} (politie_tables).`);
+});
 
 /** `fetch` through the politie cache under `key` for the metadata TTL. */
 function metaCached<A>(key: string, fetch: Pol<A>): Pol<A> {
@@ -112,13 +110,11 @@ export function isGeoProp(p: Prop): boolean {
   return p.Type.startsWith("Geo") || p.Key === "Plaatsen";
 }
 
-export function geoKey(t: string): Pol<string> {
-  return Effect.gen(function* () {
-    const p = (yield* props(t)).find(isGeoProp);
-    if (!p) return yield* inputError(`${t} has no regional dimension`);
-    return p.Key;
-  });
-}
+export const geoKey = Effect.fn("politie.geoKey")(function* (t: string): PolFn<string> {
+  const p = (yield* props(t)).find(isGeoProp);
+  if (!p) return yield* inputError(`${t} has no regional dimension`);
+  return p.Key;
+});
 
 /** The category dimension (SoortMisdrijf, Overlast), if any. */
 export function catKey(t: string): Pol<string | undefined> {
@@ -133,11 +129,9 @@ export interface TableInfo {
   Description: string;
 }
 
-export function tableInfo(t: string): Pol<TableInfo> {
-  return Effect.gen(function* () {
-    const j = yield* derdenCached<{ value: TableInfo[] }>(url(`${API}/${t}/TableInfos`, { $select: "Title,Modified,Frequency,Period,Description" }), META_TTL);
-    const ti = j.value[0];
-    if (!ti) return yield* inputError(`no TableInfos for ${t}`);
-    return ti;
-  });
-}
+export const tableInfo = Effect.fn("politie.tableInfo")(function* (t: string): PolFn<TableInfo> {
+  const j = yield* derdenCached<{ value: TableInfo[] }>(url(`${API}/${t}/TableInfos`, { $select: "Title,Modified,Frequency,Period,Description" }), META_TTL);
+  const ti = j.value[0];
+  if (!ti) return yield* inputError(`no TableInfos for ${t}`);
+  return ti;
+});

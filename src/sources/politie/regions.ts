@@ -6,7 +6,7 @@
 import { Effect } from "effect";
 import { fromPure, inputError, ToolInputError } from "../../core/errors.ts";
 import { gebieden as cbsGebieden, type Gebied } from "../cbs/lib.ts";
-import { META_TTL, rows, type Pol } from "./client.ts";
+import { META_TTL, rows, type Pol, type PolFn } from "./client.ts";
 import { dim, geoKey } from "./meta.ts";
 import { pushTo } from "../../lib/multimap.ts";
 import { and, lit, or } from "../../lib/odata.ts";
@@ -116,27 +116,25 @@ function options(gs: readonly Geo[], n = 10): string {
 }
 
 /** Code → title for any table; WijkenEnBuurten is a GeoDetail (no full list), so it is looked up by key, 40 per call, in parallel. */
-export function geoTitles(t: string, codes: readonly string[]): Pol<Map<string, string>> {
-  return Effect.gen(function* () {
-    const gk = yield* geoKey(t);
-    const m = new Map<string, string>();
-    if (gk !== "WijkenEnBuurten") {
-      for (const x of yield* dim(t, gk)) m.set(x.Key, x.Title);
-      return m;
-    }
-    const uniq = [...new Set(codes)];
-    const chunks: string[][] = [];
-    for (let i = 0; i < uniq.length; i += 40) chunks.push(uniq.slice(i, i + 40));
-    const parts = yield* Effect.forEach(
-      chunks,
-      (chunk) =>
-        rows<{ Key: string; Title: string }>(t, "WijkenEnBuurten", { $filter: or(chunk.map((c) => `Key eq ${lit(pad(gk, c))}`)), $select: "Key,Title" }, { ttl: META_TTL }),
-      { concurrency: 4 },
-    );
-    for (const part of parts) for (const x of part) m.set(x.Key.trim(), x.Title.trim());
+export const geoTitles = Effect.fn("politie.geoTitles")(function* (t: string, codes: readonly string[]): PolFn<Map<string, string>> {
+  const gk = yield* geoKey(t);
+  const m = new Map<string, string>();
+  if (gk !== "WijkenEnBuurten") {
+    for (const x of yield* dim(t, gk)) m.set(x.Key, x.Title);
     return m;
-  });
-}
+  }
+  const uniq = [...new Set(codes)];
+  const chunks: string[][] = [];
+  for (let i = 0; i < uniq.length; i += 40) chunks.push(uniq.slice(i, i + 40));
+  const parts = yield* Effect.forEach(
+    chunks,
+    (chunk) =>
+      rows<{ Key: string; Title: string }>(t, "WijkenEnBuurten", { $filter: or(chunk.map((c) => `Key eq ${lit(pad(gk, c))}`)), $select: "Key,Title" }, { ttl: META_TTL }),
+    { concurrency: 4 },
+  );
+  for (const part of parts) for (const x of part) m.set(x.Key.trim(), x.Title.trim());
+  return m;
+});
 
 /**
  * How a wijk/buurt title matches a search: the whole title, the title without its bracketed suffix ("Rijswijk" for
@@ -214,14 +212,12 @@ function tiered(r: readonly WbRow[], nq: string): WijkBuurtHits | undefined {
  * the best tier comes back: exact titles, else titles without their bracketed suffix, else whole-word matches, else
  * fragments.
  */
-export function searchWijkBuurtTiered(q: string, kind: string | undefined, ds: DatasetName, gemeente?: string): Pol<WijkBuurtHits> {
-  return Effect.gen(function* () {
-    const gm = gemeente ? (yield* resolveGeo(gemeente, "misdrijven", "GM")).code : undefined;
-    const h = yield* findWijkBuurt(q, kind, ds, gm);
-    if (!h) return yield* inputError(`no ${whatOf(kind)} matches "${q}"${gm ? ` in ${gm}` : ""}`, "Search with politie_find_region, or give the code (WK0363AB, BU0363AD01).");
-    return h;
-  });
-}
+export const searchWijkBuurtTiered = Effect.fn("politie.searchWijkBuurtTiered")(function* (q: string, kind: string | undefined, ds: DatasetName, gemeente?: string): PolFn<WijkBuurtHits> {
+  const gm = gemeente ? (yield* resolveGeo(gemeente, "misdrijven", "GM")).code : undefined;
+  const h = yield* findWijkBuurt(q, kind, ds, gm);
+  if (!h) return yield* inputError(`no ${whatOf(kind)} matches "${q}"${gm ? ` in ${gm}` : ""}`, "Search with politie_find_region, or give the code (WK0363AB, BU0363AD01).");
+  return h;
+});
 
 /** Wijken/buurten for a search: the exact titles if any, else every title containing the name. */
 export function searchWijkBuurt(q: string, kind: string | undefined, ds: DatasetName, gemeente?: string): Pol<Geo[]> {
@@ -257,20 +253,18 @@ interface Qualified {
  * a fragment: "(PV)", "(VR)", "(NB)" are no gemeenten). Undefined when the brackets hold no gemeente; a name that
  * fits several gemeenten ("Bergen") is an input error.
  */
-function qualifiedName(input: string): Pol<Qualified | undefined> {
-  return Effect.gen(function* () {
-    const m = input.trim().match(QUALIFIED);
-    if (!m) return undefined;
-    const name = m[1] as string;
-    const part = (m[2] as string).trim();
-    if (GM_CODE.test(part)) return { name, gm: part.toUpperCase() };
-    const hits = gemeentenNamed(yield* regioNames(), part);
-    if (hits.length > 1)
-      return yield* inputError(`"${part}" in "${input.trim()}" fits ${hits.length} gemeenten`, `Candidates: ${options(hits)}. Put the gemeente code in brackets: "${name} (${hits[0]?.code})".`);
-    const gm = hits[0];
-    return gm && { name, gm: gm.code };
-  });
-}
+const qualifiedName = Effect.fn("politie.qualifiedName")(function* (input: string): PolFn<Qualified | undefined> {
+  const m = input.trim().match(QUALIFIED);
+  if (!m) return undefined;
+  const name = m[1] as string;
+  const part = (m[2] as string).trim();
+  if (GM_CODE.test(part)) return { name, gm: part.toUpperCase() };
+  const hits = gemeentenNamed(yield* regioNames(), part);
+  if (hits.length > 1)
+    return yield* inputError(`"${part}" in "${input.trim()}" fits ${hits.length} gemeenten`, `Candidates: ${options(hits)}. Put the gemeente code in brackets: "${name} (${hits[0]?.code})".`);
+  const gm = hits[0];
+  return gm && { name, gm: gm.code };
+});
 
 /** Gemeenten whose title is `name`, or whose title without its suffix is ("Bergen" → Bergen (NH.) and Bergen (L.)). */
 function gemeentenNamed(names: ReadonlyMap<string, string>, name: string): Geo[] {
@@ -301,17 +295,15 @@ function wijkOverItsBuurten(gs: readonly Geo[]): Geo | undefined {
  * is accepted alone only when the name is not a gemeente/provincie (`isRegio`). An input that already names the
  * gemeente in brackets gets codes as the way out, not the same brackets again.
  */
-function pickWijkBuurt(h: WijkBuurtHits, input: string, kind: string | undefined, isRegio: boolean): Pol<Geo> {
-  return Effect.gen(function* () {
-    const one = h.geos.length === 1 ? h.geos[0] : wijkOverItsBuurten(h.geos);
-    if (one && (h.tier !== "substring" || !isRegio)) return one;
-    const what = whatOf(kind);
-    const c = yield* wbCandidates(h);
-    if (h.geos.length === 1) return yield* inputError(`no region named "${input}" in this table`, `Only a ${what} contains the name: ${c.text}. Pass its code if you mean it.`);
-    const way = QUALIFIED.test(input.trim()) ? "Pass a code." : `Pass a code, or add the gemeente in brackets: "${input.trim()} (${c.gemeente})".`;
-    return yield* inputError(`"${input}" matches ${h.geos.length} ${what === "wijk/buurt" ? "wijken/buurten" : `${what}en`}`, `Candidates: ${c.text}. ${way}`);
-  });
-}
+const pickWijkBuurt = Effect.fn("politie.pickWijkBuurt")(function* (h: WijkBuurtHits, input: string, kind: string | undefined, isRegio: boolean): PolFn<Geo> {
+  const one = h.geos.length === 1 ? h.geos[0] : wijkOverItsBuurten(h.geos);
+  if (one && (h.tier !== "substring" || !isRegio)) return one;
+  const what = whatOf(kind);
+  const c = yield* wbCandidates(h);
+  if (h.geos.length === 1) return yield* inputError(`no region named "${input}" in this table`, `Only a ${what} contains the name: ${c.text}. Pass its code if you mean it.`);
+  const way = QUALIFIED.test(input.trim()) ? "Pass a code." : `Pass a code, or add the gemeente in brackets: "${input.trim()} (${c.gemeente})".`;
+  return yield* inputError(`"${input}" matches ${h.geos.length} ${what === "wijk/buurt" ? "wijken/buurten" : `${what}en`}`, `Candidates: ${c.text}. ${way}`);
+});
 
 /** A wijk/buurt inside the gemeente the input names in brackets ("Rijswijk (Altena)"). */
 function wijkBuurtIn(q: Qualified, input: string, kind: string | undefined, ds: DatasetName): Pol<Geo> {
@@ -322,26 +314,22 @@ function wijkBuurtIn(q: Qualified, input: string, kind: string | undefined, ds: 
  * One wijk/buurt by name. "Centrum (Alkmaar)": search inside that gemeente; when the part in brackets is no gemeente,
  * the whole input is the name.
  */
-function oneWijkBuurt(input: string, kind: string | undefined, ds: DatasetName, isRegio: boolean): Pol<Geo> {
-  return Effect.gen(function* () {
-    const q = yield* qualifiedName(input);
-    if (q) return yield* wijkBuurtIn(q, input, kind, ds);
-    return yield* pickWijkBuurt(yield* searchWijkBuurtTiered(input, kind, ds), input, kind, isRegio);
-  });
-}
+const oneWijkBuurt = Effect.fn("politie.oneWijkBuurt")(function* (input: string, kind: string | undefined, ds: DatasetName, isRegio: boolean): PolFn<Geo> {
+  const q = yield* qualifiedName(input);
+  if (q) return yield* wijkBuurtIn(q, input, kind, ds);
+  return yield* pickWijkBuurt(yield* searchWijkBuurtTiered(input, kind, ds), input, kind, isRegio);
+});
 
 function noRegion(input: string): ToolInputError {
   return inputError(`no region matches "${input}"`, `Search with politie_find_region ("${input}").`);
 }
 
 /** A code (GM0363, WK0363AB, …) with its title from the table that would serve it. */
-function geoByCode(code: string, ds: DatasetName): Pol<Geo> {
-  return Effect.gen(function* () {
-    const kind = code.slice(0, 2);
-    const t = yield* fromPure(() => tableFor(ds, kind, false));
-    return { code, naam: (yield* geoTitles(t, [code])).get(code) ?? code, kind };
-  });
-}
+const geoByCode = Effect.fn("politie.geoByCode")(function* (code: string, ds: DatasetName): PolFn<Geo> {
+  const kind = code.slice(0, 2);
+  const t = yield* fromPure(() => tableFor(ds, kind, false));
+  return { code, naam: (yield* geoTitles(t, [code])).get(code) ?? code, kind };
+});
 
 /** A name to resolve: as typed (for messages), normalised, and its base form. */
 interface NameQuery {
@@ -398,28 +386,24 @@ function pickFromPool(list: readonly Geo[], normed: readonly string[], nq: NameQ
 }
 
 /** A region or woonplaats by name: the region table first, then the woonplaats table (when it may answer). */
-function regionByName(nq: NameQuery, D: Dataset): Pol<Geo | undefined> {
-  return Effect.gen(function* () {
-    // the woonplaats pool only when the region pool has no answer: sequential
-    for (const [t, d] of yield* regionPools(D, nq.want)) {
-      const hit = yield* matchPool(t, d, nq, t === D.regio);
-      if (hit) return hit;
-    }
-    return undefined;
-  });
-}
+const regionByName = Effect.fn("politie.regionByName")(function* (nq: NameQuery, D: Dataset): PolFn<Geo | undefined> {
+  // the woonplaats pool only when the region pool has no answer: sequential
+  for (const [t, d] of yield* regionPools(D, nq.want)) {
+    const hit = yield* matchPool(t, d, nq, t === D.regio);
+    if (hit) return hit;
+  }
+  return undefined;
+});
 
 /** A region or woonplaats whose whole title is the input ("Bergen (NH.)", "Utrecht (PV)"). */
-function exactRegion(nq: NameQuery, D: Dataset): Pol<Geo | undefined> {
-  return Effect.gen(function* () {
-    for (const [t, d] of yield* regionPools(D, nq.want)) {
-      const { list, normed } = yield* poolEntries(t, d, nq.want);
-      const i = normed.indexOf(nq.q);
-      if (i >= 0) return list[i];
-    }
-    return undefined;
-  });
-}
+const exactRegion = Effect.fn("politie.exactRegion")(function* (nq: NameQuery, D: Dataset): PolFn<Geo | undefined> {
+  for (const [t, d] of yield* regionPools(D, nq.want)) {
+    const { list, normed } = yield* poolEntries(t, d, nq.want);
+    const i = normed.indexOf(nq.q);
+    if (i >= 0) return list[i];
+  }
+  return undefined;
+});
 
 /** A wijk/buurt whose whole title is the input ("Rijswijk (NB)"); undefined when none is. */
 function exactWijkBuurt(input: string, ds: DatasetName): Pol<Geo | undefined> {
@@ -434,59 +418,51 @@ function exactWijkBuurt(input: string, ds: DatasetName): Pol<Geo | undefined> {
  * names); then, when the brackets name a gemeente, a wijk/buurt inside it, never a same-named region elsewhere.
  * Undefined: resolve as usual (a type suffix like "(VR)" or "(NB)" names no gemeente).
  */
-function bracketed(nq: NameQuery, ds: DatasetName, D: Dataset): Pol<Geo | undefined> {
-  return Effect.gen(function* () {
-    const exact = yield* exactRegion(nq, D);
-    if (exact || nq.want) return exact;
-    const q = yield* qualifiedName(nq.input);
-    if (q) return yield* wijkBuurtIn(q, nq.input, undefined, ds);
-    return D.wijkMaand ? yield* exactWijkBuurt(nq.input, ds) : undefined;
-  });
-}
+const bracketed = Effect.fn("politie.bracketed")(function* (nq: NameQuery, ds: DatasetName, D: Dataset): PolFn<Geo | undefined> {
+  const exact = yield* exactRegion(nq, D);
+  if (exact || nq.want) return exact;
+  const q = yield* qualifiedName(nq.input);
+  if (q) return yield* wijkBuurtIn(q, nq.input, undefined, ds);
+  return D.wijkMaand ? yield* exactWijkBuurt(nq.input, ds) : undefined;
+});
 
 /** Whether a base name is a gemeente or provincie in the region table. */
-function isRegioName(regio: string, b: string): Pol<boolean> {
-  return Effect.gen(function* () {
-    for (const x of yield* dim(regio, yield* geoKey(regio))) {
-      const k = x.Key.slice(0, 2);
-      if ((k === "GM" || k === "PV") && base(x.Title) === b) return true;
-    }
-    return false;
-  });
-}
+const isRegioName = Effect.fn("politie.isRegioName")(function* (regio: string, b: string): PolFn<boolean> {
+  for (const x of yield* dim(regio, yield* geoKey(regio))) {
+    const k = x.Key.slice(0, 2);
+    if ((k === "GM" || k === "PV") && base(x.Title) === b) return true;
+  }
+  return false;
+});
 
 /** A name no region table knows: a wijk/buurt. */
-function wijkBuurtByName(input: string, ds: DatasetName, D: Dataset): Pol<Geo> {
-  return Effect.gen(function* () {
-    // a gemeente/provincie name that matched nothing above (not in this table) must not become a wijk that merely
-    // contains it ("Friesland" → "Lemmer-Frieslandpark")
-    const isRegio = yield* isRegioName(D.regio, base(input));
-    return yield* oneWijkBuurt(input, undefined, ds, isRegio).pipe(
-      Effect.catchIf(
-        (e): e is ToolInputError => e instanceof ToolInputError && e.message.startsWith("no wijk/buurt matches"),
-        () => Effect.fail(noRegion(input)),
-      ),
-    );
-  });
-}
+const wijkBuurtByName = Effect.fn("politie.wijkBuurtByName")(function* (input: string, ds: DatasetName, D: Dataset): PolFn<Geo> {
+  // a gemeente/provincie name that matched nothing above (not in this table) must not become a wijk that merely
+  // contains it ("Friesland" → "Lemmer-Frieslandpark")
+  const isRegio = yield* isRegioName(D.regio, base(input));
+  return yield* oneWijkBuurt(input, undefined, ds, isRegio).pipe(
+    Effect.catchIf(
+      (e): e is ToolInputError => e instanceof ToolInputError && e.message.startsWith("no wijk/buurt matches"),
+      () => Effect.fail(noRegion(input)),
+    ),
+  );
+});
 
 /**
  * Name or code → Geo, against the code list of the table that would serve it. `want` = level prefix (GM, PV, RE, LD,
  * NL, WP, WK, BU) to resolve a name at one level ("Utrecht" + PV → PV26).
  */
-export function resolveGeo(input: string, ds: DatasetName, want?: string): Pol<Geo> {
-  return Effect.gen(function* () {
-    const D = DATASETS[ds];
-    const code = input.trim().toUpperCase();
-    if (REGIO_CODE.test(code) || WB_CODE.test(code)) return yield* geoByCode(code, ds);
-    if (want === "WK" || want === "BU") return yield* oneWijkBuurt(input, want, ds, false);
-    const nq: NameQuery = { input, q: norm(input), b: base(input), want };
-    const hit = (QUALIFIED.test(input.trim()) ? yield* bracketed(nq, ds, D) : undefined) ?? (yield* regionByName(nq, D));
-    if (hit) return hit;
-    if (D.wijkMaand && !want) return yield* wijkBuurtByName(input, ds, D);
-    return yield* noRegion(input);
-  });
-}
+export const resolveGeo = Effect.fn("politie.resolveGeo")(function* (input: string, ds: DatasetName, want?: string): PolFn<Geo> {
+  const D = DATASETS[ds];
+  const code = input.trim().toUpperCase();
+  if (REGIO_CODE.test(code) || WB_CODE.test(code)) return yield* geoByCode(code, ds);
+  if (want === "WK" || want === "BU") return yield* oneWijkBuurt(input, want, ds, false);
+  const nq: NameQuery = { input, q: norm(input), b: base(input), want };
+  const hit = (QUALIFIED.test(input.trim()) ? yield* bracketed(nq, ds, D) : undefined) ?? (yield* regionByName(nq, D));
+  if (hit) return hit;
+  if (D.wijkMaand && !want) return yield* wijkBuurtByName(input, ds, D);
+  return yield* noRegion(input);
+});
 
 /** Comma-separated regions → Geos (resolved in parallel). No input → Nederland. */
 export function resolveGeos(spec: string | undefined, ds: DatasetName, level?: Level): Pol<Geo[]> {
@@ -562,16 +538,14 @@ function indexHierarchy(gs: readonly Gebied[]): Hierarchy {
 }
 
 /** Gemeenten (current indeling) inside a PV/RE/LD/VR code. */
-export function membersOf(code: string): Pol<string[]> {
-  return Effect.gen(function* () {
-    const k = code.slice(0, 2);
-    if (!["PV", "RE", "LD", "VR"].includes(k))
-      return yield* inputError(`within ${code}: not a provincie, eenheid, landsdeel or veiligheidsregio`, "Use e.g. 'Gelderland', 'Utrecht (PV)', 'Amsterdam (RE)', RE05, LD03 or VR13.");
-    const ms = (yield* hierarchy()).members.get(code);
-    if (!ms?.length) return yield* inputError(`no gemeenten found in ${code}`, "Check the code with politie_area.");
-    return ms;
-  });
-}
+export const membersOf = Effect.fn("politie.membersOf")(function* (code: string): PolFn<string[]> {
+  const k = code.slice(0, 2);
+  if (!["PV", "RE", "LD", "VR"].includes(k))
+    return yield* inputError(`within ${code}: not a provincie, eenheid, landsdeel or veiligheidsregio`, "Use e.g. 'Gelderland', 'Utrecht (PV)', 'Amsterdam (RE)', RE05, LD03 or VR13.");
+  const ms = (yield* hierarchy()).members.get(code);
+  if (!ms?.length) return yield* inputError(`no gemeenten found in ${code}`, "Check the code with politie_area.");
+  return ms;
+});
 
 /** Name of each RegioS code of 47013NED (gemeenten, provincies, eenheden, landsdelen). */
 export function regioNames(): Pol<Map<string, string>> {
