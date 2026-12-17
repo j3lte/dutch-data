@@ -1,0 +1,195 @@
+/**
+ * How is a catalog dataset accessed, and does a sibling source (cbs_*, politie_*, tk_*, rechtspraak_* tools)
+ * already wrap it? Pure: works on a CKAN record (package_search hit with `res_url`/`res_format`, or package_show
+ * with `resources`). Each regex runs over the record's handful of URLs once.
+ */
+import { fmt } from "./text.ts";
+
+export interface CkanResource {
+  name?: string;
+  format?: string;
+  url?: string;
+  description?: string;
+  size?: string | number | null;
+}
+
+/** The DCAT-AP-DONL fields this source reads from a CKAN package. */
+export interface CkanPackage {
+  name: string;
+  title?: string;
+  identifier?: string;
+  organization?: string | { name?: string } | null;
+  authority?: string;
+  publisher?: string;
+  res_format?: string[];
+  res_url?: string[];
+  resources?: CkanResource[];
+  theme?: string[];
+  modified?: string;
+  metadata_modified?: string;
+  frequency?: string;
+  high_value?: boolean | string;
+  access_rights?: string;
+  dataset_status?: string;
+  license_id?: string;
+  notes?: string;
+  basis_register?: string;
+  source_catalog?: string;
+  contact_point_name?: string;
+  contact_point_email?: string;
+}
+
+/** Access route. Same key set for every dataset (null when absent). */
+export interface Toegang {
+  /** cbs-odata | politie-odata | odata | tweede-kamer | rechtspraak | ogc-api | wfs | wms | wcs | atom | socrata | arcgis | sparql | download | webpagina | onbekend */
+  type: string;
+  /** What to call: API base or the best download URL. */
+  endpoint: string | null;
+  /** StatLine table id or RDW 4x4 id. */
+  tabel: string | null;
+  /** Sibling skill + tools that cover it. */
+  skill: string | null;
+}
+
+const CBS_TABLE = /(opendata|dataderden)\.cbs\.nl\/OData(?:Api|Feed)\/OData\/([0-9A-Za-z]+)/;
+const POLITIE_AUTHORITY = /Politie$/i;
+const POLITIE_VIEWER = /data\.politie\.nl/;
+const TK_AUTHORITY = /Tweede_Kamer/i;
+const TK_HOST = /tweedekamer\.nl/;
+const TK_ODATA = /gegevensmagazijn\.tweedekamer\.nl/;
+const RS_AUTHORITY = /raadvoorderechtspraak/i;
+const RS_HOST = /(?:data|uitspraken)\.rechtspraak\.nl|rechtspraak\.nl\/uitspraken\/open-data/i;
+const RDW = /opendata\.rdw\.nl\/(?:api\/(?:v3\/)?views|resource)\/([a-z0-9]{4}-[a-z0-9]{4})/;
+const OGC = /\/ogc\/v\d/;
+const QUERY_OR_HASH = /[?#].*$/;
+const QUERY = /\?.*$/;
+const WFS = /service=wfs|\/wfs\b/i;
+const WMS = /service=wms|\/wms\b/i;
+const WCS = /service=wcs|\/wcs\b/i;
+const ATOM = /atom/i;
+const ARCGIS = /\/(FeatureServer|MapServer)\b/;
+const SPARQL = /sparql/i;
+const FILE_FORMAT = /^(CSV|XLSX|XLS|ODS|JSON|GEOJSON|GPKG|SHP|ZIP|XML|GML|KML|TAR XZ)$/;
+const HTML_URL = /\.html?($|\?)/;
+
+interface Res {
+  format: string;
+  url: string;
+}
+
+/** What the rules look at: identifier, authority and resources of one record. */
+interface Rec {
+  id: string;
+  auth: string;
+  res: Res[];
+  /** The identifier and every resource URL. */
+  all: string[];
+}
+
+function resourcesOf(d: CkanPackage): Res[] {
+  if (Array.isArray(d.resources)) return d.resources.map((r) => ({ format: fmt(r.format), url: r.url ?? "" }));
+  const fs = Array.isArray(d.res_format) ? d.res_format : [];
+  const us = Array.isArray(d.res_url) ? d.res_url : [];
+  return us.map((url, i) => ({ format: fmt(fs[i]), url }));
+}
+
+function record(d: CkanPackage): Rec {
+  const id = d.identifier ?? "";
+  const res = resourcesOf(d);
+  const all = [id];
+  for (const r of res) all.push(r.url);
+  return { id, auth: d.authority ?? "", res, all };
+}
+
+function toegang(type: string, endpoint?: string, tabel?: string, skill?: string): Toegang {
+  return { type, endpoint: endpoint ?? null, tabel: tabel ?? null, skill: skill ?? null };
+}
+
+/** First URL (identifier or resource) matching `re`. */
+function find(r: Rec, re: RegExp): string | undefined {
+  for (const u of r.all) if (re.test(u)) return u;
+  return undefined;
+}
+
+/** First resource of format `f` or with a URL matching `re`. */
+function byFormat(r: Rec, f: string, re: RegExp): Res | undefined {
+  for (const x of r.res) if (x.format === f || re.test(x.url)) return x;
+  return undefined;
+}
+
+function cbsTable(r: Rec): Toegang | undefined {
+  const cbs = CBS_TABLE.exec(r.id);
+  if (!cbs) return undefined;
+  const tabel = cbs[2] as string;
+  if (POLITIE_AUTHORITY.test(r.auth) || find(r, POLITIE_VIEWER))
+    return toegang("politie-odata", `https://dataderden.cbs.nl/ODataApi/OData/${tabel}`, tabel, `politie-data: politie_* tools, tabel ${tabel}`);
+  return toegang(
+    "cbs-odata",
+    cbs[1] === "opendata" ? `https://datasets.cbs.nl/odata/v1/CBS/${tabel}` : `https://dataderden.cbs.nl/ODataApi/OData/${tabel}`,
+    tabel,
+    `cbs-data: cbs_* tools, tabel ${tabel}`,
+  );
+}
+
+function tweedeKamer(r: Rec): Toegang | undefined {
+  if (!TK_AUTHORITY.test(r.auth) && !find(r, TK_HOST)) return undefined;
+  const u = find(r, TK_ODATA);
+  return toegang(u ? "odata" : "tweede-kamer", u ?? "https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0", undefined, "tweede-kamer: tk_* tools");
+}
+
+function rechtspraak(r: Rec): Toegang | undefined {
+  if (!RS_AUTHORITY.test(r.auth) && !find(r, RS_HOST)) return undefined;
+  return toegang("rechtspraak", "https://data.rechtspraak.nl/uitspraken/zoeken", undefined, "rechtspraak: rechtspraak_* tools");
+}
+
+function rdw(r: Rec): Toegang | undefined {
+  const u = find(r, RDW);
+  if (!u) return undefined;
+  const four = RDW.exec(u)?.[1] as string;
+  return toegang("socrata", `https://opendata.rdw.nl/resource/${four}.json`, four);
+}
+
+/** A file download that is not a web page. */
+function fileUrl(r: Rec): string | undefined {
+  for (const x of r.res) if (FILE_FORMAT.test(x.format) && !HTML_URL.test(x.url)) return x.url;
+  return undefined;
+}
+
+/** An Atom feed, but not the data.politie.nl viewer (its tables are cbs-odata). */
+function atomUrl(r: Rec): string | undefined {
+  const atom = byFormat(r, "ATOM", ATOM);
+  return atom && !POLITIE_VIEWER.test(atom.url) ? atom.url : undefined;
+}
+
+/** Sources with their own tools (sibling skills) and RDW: checked first, in this order. */
+const SIBLING_RULES: readonly ((r: Rec) => Toegang | undefined)[] = [cbsTable, tweedeKamer, rechtspraak, rdw];
+
+/**
+ * Then the access routes, in order of preference (OGC API over WFS, a file over a web service). The URL may be ""
+ * (a resource of the right format without a URL): only undefined means "no match".
+ */
+const ROUTES: readonly [type: string, url: (r: Rec) => string | undefined][] = [
+  ["ogc-api", (r) => find(r, OGC)?.replace(QUERY_OR_HASH, "")],
+  ["wfs", (r) => byFormat(r, "WFS", WFS)?.url],
+  ["arcgis", (r) => find(r, ARCGIS)?.replace(QUERY, "")],
+  ["sparql", (r) => find(r, SPARQL)],
+  ["download", fileUrl],
+  ["atom", atomUrl],
+  ["wcs", (r) => byFormat(r, "WCS", WCS)?.url],
+  ["wms", (r) => byFormat(r, "WMS", WMS)?.url],
+];
+
+/** Decide how a dataset is accessed and whether a sibling source wraps it. Pure (no network). */
+export function classify(d: CkanPackage): Toegang {
+  const r = record(d);
+  for (const rule of SIBLING_RULES) {
+    const t = rule(r);
+    if (t) return t;
+  }
+  for (const [type, url] of ROUTES) {
+    const u = url(r);
+    if (u !== undefined) return toegang(type, u);
+  }
+  const page = r.res[0]?.url || r.id;
+  return page ? toegang("webpagina", page) : toegang("onbekend");
+}

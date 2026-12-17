@@ -1,0 +1,194 @@
+---
+name: tweede-kamer
+description: Dutch House of Representatives (Tweede Kamer) open data — Kamerleden/MPs, fracties/parties and seats, commissies, composition on a past date, stemmingen/votes and voting behaviour (per fractie, agreement between parties, members voting against their party), moties, amendementen, wetsvoorstellen and Kamerstukdossiers, documents and their full text, schriftelijke vragen and answers, the Kamer agenda, debates and stenograms (who said what), toezeggingen of ministers, nevenfuncties, reizen and geschenken, and full-text search in Tweede and Eerste Kamer publications since 1995. Use whenever the user asks about Dutch parliament even when the Tweede Kamer isn't named ("how did PVV vote on…", "wie zit er in de commissie Digitale Zaken", "welke moties over stikstof zijn aangenomen", "agenda Tweede Kamer morgen", "wat zei de SGP over mantelzorg in het debat", "hoeveel zetels had de VVD in 2024", "is de wet betaalbare huur aangenomen", "welke Kamerleden stelden de meeste vragen").
+---
+
+# Tweede Kamer open data
+
+Source: the Tweede Kamer gegevensmagazijn, `https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0` (public OData v4,
+no key), plus full-text search in officiële publicaties (KOOP SRU, `repository.overheid.nl/sru`). Data is live and
+reflects the current Kamer (post-2025-election fracties such as PRO, Groep Markuszower, Lid Keijzer): **never assume
+members, fracties, seat counts or votes from memory — query them.**
+
+## Data access: MCP tools first, direct API as fallback
+
+1. **Use the tools** of the `dutch-data` MCP server. They are named here without a prefix; your client may show
+   them namespaced. They resolve regions and periods, page, cache, and keep results small.
+2. **The tools don't cover the question:** use this source's raw passthrough tool (named below), if the server
+   offers it (`RAW_TOOLS` can switch it off).
+3. **No tools, or a tool keeps failing** on an upstream error that other input doesn't fix: say so, then query the
+   public API yourself with what you have (a web fetch tool, `curl`). "Direct API fallback" at the end of this
+   skill lists endpoints and ready-to-run requests. Keep requests small (`$top`, `$select`, filters), respect the
+   rate limits, and cite the URL you used.
+4. Never answer from memory.
+
+Connect the server:
+- Claude Code: `/plugin marketplace add j3lte/dutch-data`, then `/plugin install dutch-data@dutch-data`
+- Other MCP clients (Claude Desktop, Cursor, Codex, Gemini CLI, …): `bunx --bun @j3lte/dutch-data mcp`
+  (or `npx -y @j3lte/dutch-data mcp`)
+- claude.ai, ChatGPT and other web clients: the URL of a self-hosted server
+- Setup per client: https://github.com/j3lte/dutch-data/blob/main/docs/clients.md
+
+## Tools
+
+Lists of members, fracties and commissies are cached 6 h, published texts up to 30 days, vote pages of past periods
+1 day (recent ones 15 min), search results 1 h.
+
+| Question | Tool call (requests) |
+|---|---|
+| Who sits in the Kamer / fractie X | `tk_members` party `"SGP"` (1) |
+| Composition on a past date (seats, fractievoorzitters; one fractie's or commissie's members) | `tk_composition` date `"2024-03-01"` [party `"PVV"` \| committee `"DiZa"` \| includeMembers] (1–2; seats should sum to 150) |
+| Person profile (fracties, commissies, contact, loopbaan, nevenfuncties, reizen, geschenken) | `tk_person` name `"van der plas"`, details true (1) |
+| Fracties, seats, chair, members | `tk_parties` [includeMembers] [includeInactive] (1) |
+| Commissies and members | `tk_committees` committee `"DiZa"` or `"digitale zaken"` (2 parallel) |
+| Moties/amendementen with outcome (period, fractie, lid, onderwerp, uitslag) | `tk_motions` since `"2026-11-01"`, party `"SGP"`, query `"stikstof"`, outcome `"aangenomen"` [kind `"Amendement"`] (1) |
+| Exact vote on one item (hoofdelijk: per member, split fracties under `verdeeld`, absent members under `afwezigeLeden`) | `tk_vote` reference `"2026Z26558"` / `"2026D61434"` / `"37020-XIV nr 87"` (1) |
+| Everything voted on a day, narrowed server-side (e.g. adopted moties SGP opposed) | `tk_votes` [date `"2026-12-10"`] party `"SGP"`, vote `"Tegen"`, kind `"Motie"`, outcome `"aangenomen"` (default: last vote day; only until: the last vote day on or before it) (1 count + 1–4) |
+| A fractie's vote counts / agreement of two fracties | `tk_voting_behaviour` party `"PVV"`, since `"2026-09-01"`, compareWith `"VVD"` (3 counts + 1 hoofdelijk) |
+| Agreement matrix of all fracties + "voted with the result" % | `tk_agreement_matrix` since `"2026-09-01"` [table true] [parties `["PVV","VVD"]`] (1 count + ~12 parallel, 5–20 s) |
+| Members voting against their fractie (hoofdelijk only) | `tk_dissenters` since `"2026-01-01"` (1) |
+| Adoption rate of moties/amendementen per fractie or lid | `tk_success_rate` [kind `"Amendement"`] [per `"lid"`] (3 aggregates) |
+| Most active members (moties, schriftelijke vragen, …) | `tk_ranking` kind `"Schriftelijke vragen"` [per `"fractie"`] (1 aggregate), then e.g. `tk_questions` member for that person's open ones |
+| Zaak with documents, besluiten, activiteiten | `tk_case` zaak `"2026Z26558"` (1) |
+| Bill / dossier history and outcomes | `tk_dossier` dossier `"37097"` / `"36600-VII"` (3 parallel; the first 500 documents, all: up to 2 000) |
+| Written questions, answered or not | `tk_questions` [open true] [member] [party] [addressedTo `"financiën"`] (1) |
+| Find zaken/documents by title | `tk_search` query `"woningbouw"` [target `"document"`] [kind `"Motie"`] (1) |
+| **Full-text search** in kamerstukken, Handelingen, Kamervragen of Tweede and Eerste Kamer (body text, back to 1995) | `tk_fulltext_search` query `"\"vaste lasten\" mantelzorg"` [chamber `"TK"`\|`"EK"`] [kind `"kamerstuk"`\|`"handelingen"`\|`"antwoorden"`\|`"vragen"`\|`"staatsblad"`] [subrubriek `"Motie"`] [dossier `"37020-XIV"`] [since] [relevance] → read a hit with `tk_text` reference = its `lezen` (1) |
+| Document metadata + download URL | `tk_document` document `"2026D61434"` (1) |
+| **Read** a motie/amendement/brief/kamerstuk/rapport (motie clauses split out) | `tk_text` reference `"37020-XIV nr 87"` / `"2026D61434"` / `"2026Z26558"` / `"kst-37020-XIV-87"` [maxChars] [offset] (2) |
+| Attachments (beslisnota's, rapporten), optionally with text | `tk_attachments` reference `"2026D00766"` [includeText: the first 10, the rest listed under `nietGelezen`] (1 + 1 per bijlage read) |
+| What was said in a debate (stenogram), by speaker/fractie/term | find the 2026A… with `tk_debate`, then `tk_transcript` activity `"2026A05563"` (only that debate out of the day's verslag; a Vergadering GUID gives the whole meeting) [speaker `"SGP"`] [query `"mantelzorg"`] (2–4) |
+| Which meetings have a verslag | `tk_transcript` since `"2026-12-08"` [query (title word)] (1) |
+| Agenda | `tk_agenda` [since] [days 7] [committee `"DiZa"`] [kind `"stemming"`] [details] [all] (1) |
+| One debate: participants, ministers, agenda, zaken | `tk_debate` query `"2026A00692"` or `"sociale media"` (1) |
+| Toezeggingen (ministers' commitments), overdue, with the debate where made + fulfilling letter | `tk_commitments` status `"Openstaand"` [overdue] [ministry `"financi"`] [member] (1) |
+| Integrity registers | `tk_register` register `"nevenfuncties"` \| `"reizen"` \| `"geschenken"` [member] (1) |
+| What changed since (sync check) | `tk_changes` since `"2026-12-14"` (13 parallel counts) |
+| Counts / distributions / exact Soort values | `tk_count` entitySet `"Zaak"`, filter `"…"` · `tk_group_by` entitySet `"Activiteit"`, properties `"Soort"`, filter `"…"` → `{groepen, afgekapt, rows}` |
+| Anything else | `tk_raw` path `"Zaak"`, filter, select, expand, orderby, apply, count, top — read [references/api.md](references/api.md) and [references/recipes.md](references/recipes.md) first |
+
+Lists default to top 25 (`tk_agenda` and `tk_votes`: 100) and report `totaal`/`getoond`: say "showing 25 of 1968".
+`tk_votes` refuses a period with more than 5 000 besluiten and `tk_agreement_matrix` one with more than 8 000 (a year
+has ~5 000–7 000): narrow the period, or use `tk_voting_behaviour` for one fractie's totals.
+
+Hoofdelijke stemmingen record one row per member, no fractie rows. Every vote tool derives a fractie's position from
+the majority of its present members: `tk_vote`/`tk_motions` list a fractie on one side only, put split fracties under
+`verdeeld` (with their voor/tegen counts) and absent members under `afwezigeLeden` (`nietDeelgenomen` holds only
+fracties with nobody present); `tk_votes` with party shows that majority (`"verdeeld"` on a tie) and `vote` matches
+it. `tk_voting_behaviour` and `tk_agreement_matrix` count those majorities (exact ties left out and reported);
+handRaiseOnly restores fractie-level votes only. Agreement (`percentageGelijk`, the matrix) leaves out votes where either
+fractie did not take part (Niet deelgenomen). Per-member dissent: `tk_dissenters`.
+
+`tk_fulltext_search` uses the official-publications SRU index (see
+[references/documents.md](references/documents.md#full-text-search-sru)); use it when the word is in the body, not
+the title. It is occasionally slow or down for minutes (timeouts are retried; then try again later rather than
+looping).
+
+## Inputs
+
+- Dates: `YYYY-MM-DD`, Europe/Amsterdam, inclusive (`until` includes that day).
+- `party`: the fractie afkorting exactly as `tk_parties` returns it, case-sensitive (`PVV`, `GroenLinks-PvdA` in 2024,
+  `PRO` now, `Groep Markuszower`). In votes the column is the fractie *name used at the vote* (`Keijzer` for fractie
+  `Lid Keijzer`).
+- Ids: zaak `2026Z12345`, document `2026D12345`, activiteit `2026A01234`, toezegging `TZ202612-072`, kamerstuk
+  `"37020-XIV nr 87"` or `"36600-VII-12"` (dossier[-toevoeging] nr volgnummer), dossier `"36600-VII"`, publication
+  `kst-37020-XIV-87`, `h-tk-20262027-34-5`, `ah-tk-20262027-512`, `blg-1285356`. A zaak number where a document is
+  expected (`tk_text`, `tk_attachments`) resolves to the zaak's main document.
+- `member` filters (and `tk_person` name) are case-insensitive; every word must occur in the roepnaam, tussenvoegsel
+  or achternaam (`"plas"`, `"van der plas"`, `"caroline van der plas"`), at most 5 words; initials don't match. No
+  match, or more than 50 people matching (`"de"`), is an error asking for more of the name. `tk_person` details
+  profiles the best match and says `let_op` when the name matched more than one person.
+- Dates must be real calendar dates (`2026-02-30` is refused).
+
+## Writing your own queries (`tk_raw`, `tk_count`, `tk_group_by`)
+
+Read [references/api.md](references/api.md) first (limits + gotchas), then
+[references/recipes.md](references/recipes.md) (verified query patterns per domain),
+[references/model.md](references/model.md) (entities, fields, relations),
+[references/vocab.md](references/vocab.md) (exact `Soort`/`Status` values) and
+[references/documents.md](references/documents.md) (publication XML, PDF/DOCX, stenograms, SRU).
+
+Hard rules (each one is an HTTP 400 or wrong data otherwise):
+
+- `$top` ≤ 250 (also with `$apply`); pages are 250 — `tk_raw` follows `@odata.nextLink` up to its `top`. Nested
+  `$expand` lists are cut at 250 too, with a `<Nav>@odata.nextLink` that is not followed: `tk_raw` and `tk_case` then
+  say `afgekapt` / `let_op`.
+- `$expand` depth ≤ 5. Deeper → a second call, join yourself.
+- `$filter` ≤ 100 nodes ("node count limit of '100'"): a few `contains(tolower(a/Persoon/…))` clauses inside a lambda
+  already exceed it. Look ids up first, then `a/Persoon_Id in (<guid>,…)` (one node).
+- `Verwijderd eq false` on the root **and** every expanded collection.
+- `$search` is silently ignored → use `contains(tolower(Onderwerp),'…')`.
+- Ask for the answer, not rows: `tk_count`, `tk_group_by` (`$apply=groupby` + `$orderby=n desc` + `$top`), `$it`
+  lambdas for cross-row comparisons. Always `select`. No `$batch`, no gzip — parallel calls instead.
+- Dates are local `DateTimeOffset`: `ge 2026-12-01T00:00:00+01:00`.
+
+## Domain cheatsheet
+
+- **Current member**: `Persoon.Functie eq 'Tweede Kamerlid'`; fractie via `FractieZetelPersoon` with `TotEnMet eq null`.
+- **Vote chain**: `Zaak` ⇄ `Besluit` (`BesluitSoort` `Stemmen - aangenomen|verworpen|aangehouden|uitstellen|…`) →
+  `Stemming` rows. Handopsteken: one row per fractie, weight `FractieGrootte`. Hoofdelijk: one row per member, no
+  fractie rows. Majority = 76 of 150. `Vergissing` = a fractie (hoofdelijk: a member) declared its vote a mistake; the
+  official result does not change. A zaak can have several vote besluiten: `uitstellen` only postpones, the last
+  real vote decides (`tk_vote` lists them oldest first with `datum`; `tk_dossier` reports the deciding one).
+- **Motion filer**: `ZaakActor.Relatie` `Indiener` / `Medeindiener`; `ActorFractie` holds the fractie name.
+- **Kamerstuk citation**: `Kamerstukdossier.Nummer[-Toevoeging] nr. Document.Volgnummer` (e.g. 37020-XIV nr. 87).
+- **Document text**: published kamerstukken have clean XML (`tk_text` uses it first, `bron` says so); fresh documents
+  and bijlagen only have their PDF (~89%) or DOCX (~11%); `tk_text` reads both (PDF through `pdftotext` when the
+  server has it, else a built-in reader). A scanned PDF has no text: then `tk_text` returns metadata, a `melding`
+  and the file `url` — give the user the URL. Stenograms: VLOS XML per vergadering; `tk_transcript` cuts out one
+  activiteit.
+- **Vergaderjaar** runs September–September (`2026-2027`).
+
+## Answering
+
+- Cite identifiers (zaaknummer, kamerstuk, document number, activiteit number, date) so the user can look them up on
+  tweedekamer.nl or officielebekendmakingen.nl.
+- When summarising a document, read it with `tk_text` first. Quote the dictum of a motie literally. Say when text was
+  cut (`afgekapt`, continue with offset = `volgende`) or comes from an ongecorrigeerd verslag
+  (`Tussenpublicatie/Ongecorrigeerd`).
+- Say the period and filters you used, and the total vs shown count.
+- Vote results: give uitslag, voor/tegen seats and which fracties voted each way; mention niet deelgenomen, and for a
+  hoofdelijke stemming the split fracties (`verdeeld`) and absent members (`afwezigeLeden`).
+- Data is live; the agenda can change (`Status` Verplaatst/Geannuleerd) — mention any status other than Gepland.
+
+## Beyond the Tweede Kamer
+
+- **Eerste Kamer**: this API is the Tweede Kamer's. It knows senators only at the edges (checked 2026-12-15): 85
+  `Persoon` rows with `Functie eq 'Eerste Kamerlid'`, without EK fractie seats, nevenfuncties or EK votes (their
+  `Stemming` rows are from earlier Tweede Kamer membership), named "B.O. Dittrich (EK/D66)" as `ActiviteitActor` in
+  joint activities (delegations); `Kamerstukdossier.Kamer` is `Eerste Kamer` (224) or `Eerste Kamer en Tweede Kamer`
+  (498). EK votes, agenda and composition exist only as HTML on eerstekamer.nl (`/stemmingen_per_vergaderdag`,
+  `/stemmingen_fractiegewijs` = votes per fractie, `/wetsvoorstel/<nr>_<titel>`). EK documents and Handelingen are in
+  the SRU index: `tk_fulltext_search` chamber `"EK"`. Say that a bill's Eerste Kamer vote can't be queried here.
+- **Enacted law** (after the Eerste Kamer): the Staatsblad publication — `tk_fulltext_search` kind `"staatsblad"`,
+  query on the law's title (`"\"betaalbare huur\""`: 13 hits, newest first, incl. the act `stb-2024-197`; a dossier
+  number also matches unrelated decrees), read it with `tk_text` reference `"stb-2024-197"` — then the current text
+  in the Basiswettenbestand (wetten.overheid.nl) via the `overheid-data` skill (`overheid_sources` query `"wetten"`).
+- **Elections** (results per gemeente/stembureau): Kiesraad, via `overheid-data` (`overheid_sources` query
+  `"kiesraad"`); seats now: `tk_parties`.
+- **Gemeenteraad / Provinciale Staten / waterschap**: OpenBesluitvorming, via `overheid-data` (`overheid_sources`
+  query `"ori"`).
+- **Woo documents and begroting figures** behind a debate: `overheid-data` (`overheid_sources` query
+  `"open-overheid"`, `"rijksfinancien"`).
+- **Court rulings** on a law or a minister's policy: `rechtspraak`. Statistics for context: `cbs-data`. Crime figures
+  behind a debate: `politie-data`.
+
+## Direct API fallback
+
+Only when the tools are unavailable (see "Data access" above). OData v4 at
+`https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0` (`…` below): public, no key, JSON. Limits:
+[references/api.md](references/api.md); entities and relations: [references/model.md](references/model.md).
+
+| Need | Request |
+|---|---|
+| Seats per party | `…/Fractie?$filter=Verwijderd eq false and DatumInactief eq null&$select=Afkorting,NaamNL,AantalZetels&$orderby=AantalZetels desc` |
+| Find a person | `…/Persoon?$filter=contains(tolower(Achternaam),'omtzigt')&$select=Id,Roepnaam,Tussenvoegsel,Achternaam` |
+| Latest motions | `…/Zaak?$filter=Soort eq 'Motie' and Verwijderd eq false&$orderby=GestartOp desc&$top=10&$select=Nummer,Titel,Onderwerp,GestartOp` |
+| How each party voted on a case | `…/Zaak?$filter=Nummer eq '2026Z28567'&$select=Nummer,Titel&$expand=Besluit($filter=Verwijderd eq false and StemmingsSoort ne null;$select=BesluitTekst;$expand=Stemming($select=ActorFractie,Soort,FractieGrootte;$filter=Verwijderd eq false))` |
+| A document's file (PDF/DOCX) | `…/Document/<Id>/resource`; published kamerstukken as XML via `…/DocumentPublicatie/<Id>/resource` |
+
+- Always filter `Verwijderd eq false`: deleted rows stay in the feed.
+- `$top` ≤ 250 and pages of 250 (follow `@odata.nextLink`, also `<Nav>@odata.nextLink` inside expanded lists);
+  `$expand` at most 5 levels deep; no `$batch`.
+- `$search` is ignored: use `contains(tolower(Onderwerp),'term')`.
+- Cite the Zaak/Kamerstuk number and the URL.

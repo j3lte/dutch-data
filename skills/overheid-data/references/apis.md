@@ -1,0 +1,113 @@
+# Request patterns for sources without their own skill
+
+✅ = called live 2026-12-15 · 📄 = from official docs only (host not reachable from the dev sandbox; verify).
+PDOK, RDW, ArcGIS, WFS and CSV are wrapped by `overheid_query` (see SKILL.md); the patterns below are for writing
+your own requests or for the sources `overheid_query` doesn't speak (call those GET URLs with `overheid_get`). Full list
+with keys/docs: `overheid_sources` (query = registry id for one source).
+
+## PDOK — OGC API Features / WFS ✅
+No key. Find the dataset's exact endpoint with `overheid_search_datasets` query `"<onderwerp>"`, org
+`"nationaalgeoregister-nl"` → `toegang.endpoint`.
+- Collections: `https://api.pdok.nl/kadaster/brk-bestuurlijke-gebieden/ogc/v1/collections?f=json`
+- Features: `…/collections/<id>/items?f=json&limit=1000&bbox=<lon,lat,lon,lat>` (GeoJSON, WGS84; `crs=` for RD New
+  `http://www.opengis.net/def/crs/EPSG/0/28992`), follow `links[rel=next]` (cursor). No `numberMatched` on PDOK.
+- Filters: PDOK supports OGC API Features Part 3 + CQL2-text on the collection's `/queryables` only:
+  `&filter=CASEI(naam) LIKE CASEI('%berg%')&filter-lang=cql2-text`; a non-queryable property → HTTP 400. No `skipGeometry`/`properties`.
+- BAG: `https://api.pdok.nl/kadaster/bag/ogc/v2` · BGT/BRT/BRK similar. Location API: `https://api.pdok.nl/kadaster/location-api/v1`.
+- Geocoding (Locatieserver): `https://api.pdok.nl/bzk/locatieserver/search/v3_1/free?q=Damrak 1 Amsterdam&fq=type:adres&rows=1&fl=weergavenaam,centroide_ll,gemeentecode,buurtcode`
+  (the politie_* tools wrap this for address → buurtcode).
+- WFS 2.0: `<wfs>?service=WFS&version=2.0.0&request=GetFeature&typeNames=<layer>&outputFormat=application/json&count=1000`.
+
+## RDW — Socrata SODA ✅
+`https://opendata.rdw.nl/resource/<4x4>.json` · no key (an app token raises the rate limit). 4x4 id = `toegang.tabel`.
+SoQL does filtering and aggregation server-side in one call:
+- `?kenteken=AB123C` (exact field match, kenteken without dashes, uppercase)
+- `?$select=merk,count(*) as n&$where=datum_eerste_toelating>'20240101'&$group=merk&$order=n DESC&$limit=10`
+Main datasets (ids from the catalog ✅): Gekentekende voertuigen `m9d7-ebf2`, brandstof `8ys7-d773`, assen `3huj-srit`, keuringen `vkij-7mwc` — all via `overheid_search_datasets` org `"opendata-rdw-nl"`.
+`overheid_query` dataset `"m9d7-ebf2"` takes the 4x4 id directly.
+
+## ArcGIS FeatureServer (municipal hubs) ✅
+`<…/FeatureServer/0>/query?where=1=1&outFields=*&f=geojson&resultRecordCount=2000&resultOffset=0` ·
+`maxRecordCount` (often 1000-2000) caps a page; `exceededTransferLimit` means more. Counts: `&returnCountOnly=true` · stats: `&outStatistics=[{"statisticType":"count","onStatisticField":"OBJECTID","outStatisticFieldName":"n"}]&groupByFieldsForStatistics=<veld>`.
+
+## Officiële publicaties — SRU 2.0 ✅
+`https://repository.overheid.nl/sru?query=<CQL>&maximumRecords=50&startRecord=1` (XML).
+CQL: `c.product-area==officielepublicaties AND dt.type==gemeenteblad AND dt.creator=="Utrecht" AND cql.textAndIndexes="parkeren"`;
+`sortBy` only inside the CQL (`… sortBy dt.modified/sort.descending`). Kamerstukken full text: the tk_* full-text tool
+(skill tweede-kamer; Eerste Kamer as chamber: ~66 000 publications with `dt.creator=="Eerste Kamer der Staten-Generaal"`).
+Enacted law: `w.publicatienaam==Staatsblad AND cql.textAndIndexes="betaalbare huur"` (search the law's title; a dossier
+number matches unrelated decrees). Sending `Accept: application/json` returns JSON instead of XML (the manual calls
+JSON support limited). Limits: `maximumRecords` ≤ 1000, `startRecord` 1-based and < 10 000 (deeper → immediate 504:
+narrow by date), "fair use" without numbers and no rate-limit headers (30 quick requests were all served); the service
+has outages of minutes (timeouts, 500/504 on every query) — retry later.
+
+## Wetten (BWB) — SRU ✅
+`https://zoekservice.overheid.nl/sru/Search?x-connection=BWB&operation=searchRetrieve&version=1.2&query=overheidbwb.titel any "omgevingswet"&maximumRecords=10`
+→ record: `dcterms:identifier` (BWBR…), `dcterms:title`, `dcterms:type` (wet, amvb, ministeriele-regeling),
+`overheidbwb:locatie_toestand` (XML of the current version in repository.officiele-overheidspublicaties.nl).
+Read it at `https://wetten.overheid.nl/<BWB-id>`; a Juriconnect reference from a ruling (`jci1.31:c:BWBR…&artikel=…`)
+resolves at `https://wetten.overheid.nl/<jci-id>` (send a browser User-Agent: curl's default gets no answer).
+Lokale regelgeving: `x-connection=cvdr` ✅.
+
+## Rechtspraak ✅
+Use the rechtspraak_* tools (skill `rechtspraak`): they resolve courts/areas, throttle to the 10 requests/s limit
+and cap downloads. Raw: index `https://data.rechtspraak.nl/uitspraken/zoeken?max=100&return=DOC&subject=<rechtsgebied-uri>&date=2026-01-01&date=2026-12-31`
+(Atom; ECLI + court + date + summary per entry; `max=0` = count only), document `https://data.rechtspraak.nl/uitspraken/content?id=<ECLI>`.
+No full-text search. Details: `rechtspraak/references/api.md`.
+Judges (functions, nevenfuncties, rulings per judge): openrechtspraak.nl (Open State Foundation, JSON), via the
+rechtspraak_* judge tools; details in the rechtspraak skill's references.
+
+## Luchtmeetnet ✅
+`https://api.luchtmeetnet.nl/open_api` · no key · 100 requests / 5 min · paged (`page`, `pagination.last_page`).
+`/stations?page=1` · `/stations/<NL…>` · `/measurements?station_number=NL10418&formula=NO2&start=<ISO>&end=<ISO>` · `/lki?station_number=…`.
+Without `start`/`end`, `/lki` and `/measurements` return the last 7 days (redirected to `iq.luchtmeetnet.nl`).
+
+## KNMI Data Platform 📄 (auth checked live)
+`https://api.dataplatform.knmi.nl/open-data/v1/datasets/<dataset>/versions/<v>/files` (list) → `…/files/<name>/url` (temporary download URL).
+Needs a personal key, which dutch-data does not support (yet): `overheid_get` gets 401. The files are NetCDF/HDF5 (not text).
+Header `Authorization: <key>` (no "Bearer"). No key → 401; the anonymous shared key from the docs page returned 429
+"Rate Limit Exceeded" on 2026-12-15 (everyone shares its quota): register a free personal key. Daily station data:
+dataset `etmaalgegevensKNMIstations` (check the catalog at dataplatform.knmi.nl). Time series per point: EDR API (separate key).
+
+## Rijkswaterstaat WaterWebservices (DD-API 2.0) ✅
+The old host `waterwebservices.rijkswaterstaat.nl` (`…_DBO` paths) is switched off (404). The tools are GET-only, so give
+the user these requests instead of calling them. POST JSON to
+`https://ddapi20-waterwebservices.rijkswaterstaat.nl/`:
+- `METADATASERVICES/OphalenCatalogus` (`{"CatalogusFilter":{"Grootheden":true,"Compartimenten":true}}`) → `LocatieLijst`
+  (2 492 locations; `Code` is a name such as `hoekvanholland`, `lobith.bovenrijn.haven`; `Lat`/`Lon` ETRS89), `AquoMetadataLijst`.
+- `ONLINEWAARNEMINGENSERVICES/OphalenLaatsteWaarnemingen`:
+  `{"LocatieLijst":[{"Code":"hoekvanholland"}],"AquoPlusWaarnemingMetadataLijst":[{"AquoMetadata":{"Compartiment":{"Code":"OW"},"Grootheid":{"Code":"WATHTE"}}}]}`
+- `ONLINEWAARNEMINGENSERVICES/OphalenWaarnemingen` (period):
+  `{"Locatie":{"Code":"hoekvanholland"},"AquoPlusWaarnemingMetadata":{"AquoMetadata":{"Compartiment":{"Code":"OW"},"Grootheid":{"Code":"WATHTE"}}},"Periode":{"Begindatumtijd":"2026-12-14T00:00:00.000+01:00","Einddatumtijd":"2026-12-14T01:00:00.000+01:00"}}`
+Answers carry `"Succesvol":true` and `WaarnemingenLijst`.
+
+## DUO ✅
+CKAN at `https://onderwijsdata.duo.nl/api/3/action/package_search?q=…` (same API as data.overheid.nl); resources are CSV per peiljaar.
+
+## OpenBesluitvorming (formerly Open Raadsinformatie) ✅
+`api.openraadsinformatie.nl` is offline; openraadsinformatie.nl now opens OpenBesluitvorming. No key, JSON:
+- `https://openbesluitvorming.nl/api/search?query=laadpalen&organization=utrecht&sort=date_desc&offset=0` →
+  `{results[24], totalCount (estimate), hasMore}`; `sort` = `date_desc|date_asc|title_asc|relevance`; page size fixed at 24, page with `offset`.
+- `/api/sources?implemented=true` → 336 source keys (case-sensitive: `utrecht`, `provincie-utrecht`); `/api/stats`
+  (6.6 M documents, 309 gemeenten, 8 provincies, 13 waterschappen).
+- `/api/entities/<entityId>` → `title, organization, date, markdownText, pdfUrl, sourceUrl, meetingId`.
+
+## Woo-publicaties (open.overheid.nl) ✅
+`https://open.overheid.nl/overheid/openbaarmakingen/api/v0/zoek?q=stikstof&start=0` → `{totaal, resultaten[20], filters}`;
+fixed page size 20 (`rows` is ignored), `start` = 0-based offset. `resultaten[].document`: `titel, publisher, aanbieder,
+openbaarmakingsdatum, pid` (pid = document page; no summary field). `filters`: documentsoort, informatiecategorie, organisatie, thema.
+
+## TenderNed (aanbestedingen) ✅
+`https://www.tenderned.nl/papi/tenderned-rs-tns/v2/publicaties?page=0&size=100&publicatieDatumVanaf=2026-12-01` →
+`{content[], totalElements, totalPages}` (Spring paging, newest first, ~148 000 publications). Per item: `publicatieId,
+publicatieDatum, typePublicatie, aanbestedingNaam, opdrachtgeverNaam, sluitingsDatum, procedure, typeOpdracht, europees`.
+
+## Catalog bronhouder filter
+`authority` is an untokenized, case-sensitive URI (`http://standaarden.overheid.nl/owms/terms/Kiesraad`): use wildcards,
+`fq=authority:(*Kiesraad*)` (39) — `authority:(kiesraad)` matches nothing. The `author` filter of
+`overheid_search_datasets` / `overheid_route` builds this for you.
+Kiesraad's election results sit under organization `data-overheid-nl`, not `kiesraad`.
+
+## Not open / key required
+BRP (persons), CBS microdata, KVK API (paid), DNB Statistics API (free registration), developer.overheid.nl API register (free key, `X-Api-Key`), KNMI (free personal key; shared anonymous key often 429).
+dutch-data sends no keys, so the keyed APIs answer 401/403 through `overheid_get`; use their keyless alternative (`let`/`sleutel` in `overheid_sources`) where there is one.

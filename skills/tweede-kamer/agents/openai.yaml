@@ -1,0 +1,4 @@
+# Codex skill metadata (picker name and description). Model-invoked: no policy block.
+interface:
+  display_name: "Tweede Kamer"
+  short_description: "Dutch parliament: members, votes, motions, documents and debates"

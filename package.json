@@ -1,0 +1,70 @@
+{
+  "name": "@j3lte/dutch-data",
+  "version": "0.1.0",
+  "description": "Dutch public data (CBS, Politie, Tweede Kamer, Rechtspraak, data.overheid.nl) for LLM agents: CLI, MCP server and Claude skills",
+  "type": "module",
+  "license": "MIT",
+  "author": "Jelte Lagendijk (https://github.com/j3lte)",
+  "homepage": "https://github.com/j3lte/dutch-data#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/j3lte/dutch-data.git"
+  },
+  "bugs": "https://github.com/j3lte/dutch-data/issues",
+  "keywords": [
+    "netherlands",
+    "dutch",
+    "open-data",
+    "cbs",
+    "statline",
+    "politie",
+    "tweede-kamer",
+    "rechtspraak",
+    "mcp",
+    "model-context-protocol",
+    "claude"
+  ],
+  "bin": {
+    "dutch-data": "dist/dutch-data.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=24.0.0",
+    "bun": ">=1.2.0"
+  },
+  "scripts": {
+    "dev": "bun run src/main.ts",
+    "dev:mcp": "bun run src/main.ts mcp",
+    "dev:serve": "bun run src/main.ts serve",
+    "build": "bun run scripts/build.ts",
+    "typecheck": "bun node_modules/typescript-native/bin/tsc --noEmit",
+    "test": "bun test",
+    "smoke": "node test/smoke.mjs node && node test/smoke.mjs bun",
+    "check:versions": "bun run scripts/check-versions.ts",
+    "check:complexity": "bun run scripts/complexity.ts",
+    "check:pack": "bun run scripts/check-pack.ts",
+    "check:tool-size": "bun run scripts/tool-size.ts --check",
+    "package:skills": "bun run scripts/package-skills.ts",
+    "changeset": "changeset",
+    "version": "changeset version && bun run scripts/check-versions.ts --write && bun run build",
+    "inspect": "bunx @modelcontextprotocol/inspector bun run src/main.ts mcp",
+    "test:live": "bun run test/live/index.ts",
+    "docs": "bun run scripts/gen-docs.ts"
+  },
+  "devDependencies": {
+    "@changesets/changelog-github": "^2.0.1",
+    "@changesets/cli": "^3.2.0",
+    "@modelcontextprotocol/server": "^2.5.0",
+    "@toon-format/toon": "^4.4.0",
+    "@types/bun": "^1.4.5",
+    "typescript": "^6.0.3",
+    "typescript-native": "npm:typescript@^7.0.2",
+    "unpdf": "^3.1.0",
+    "zod": "^4.6.7"
+  }
+}

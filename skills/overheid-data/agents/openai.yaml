@@ -1,0 +1,4 @@
+# Codex skill metadata (picker name and description). Model-invoked: no policy block.
+interface:
+  display_name: "Dutch Government Data"
+  short_description: "Find and query data.overheid.nl datasets and government APIs"

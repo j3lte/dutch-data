@@ -1,0 +1,9 @@
+<Instanties>
+  <Instantie><Identifier>http://standaarden.overheid.nl/owms/terms/Hoge_Raad_der_Nederlanden</Identifier><Naam>Hoge Raad</Naam><Afkorting>HR</Afkorting><Type>TypeHr</Type><BeginDate>1838-01-01</BeginDate></Instantie>
+  <Instantie><Identifier>http://standaarden.overheid.nl/owms/terms/Rechtbank_Utrecht</Identifier><Naam>Rechtbank Utrecht</Naam><Afkorting>RBUTR</Afkorting><Type>Rechtbank</Type><BeginDate>1913-01-01</BeginDate><EndDate>2012-12-31</EndDate></Instantie>
+  <Instantie><Identifier>http://standaarden.overheid.nl/owms/terms/Rechtbank_Midden-Nederland</Identifier><Naam>Rechtbank Midden-Nederland</Naam><Afkorting>RBMNE</Afkorting><Type>Rechtbank</Type><BeginDate>2013-01-01</BeginDate></Instantie>
+  <Instantie><Identifier>http://psi.rechtspraak.nl/agut</Identifier><Naam>Ambtenarengerecht Utrecht</Naam><Afkorting>AGUTR</Afkorting><Type>AndereGerechtelijkeInstantie</Type><BeginDate>1913-01-01</BeginDate></Instantie>
+  <Instantie><Identifier>http://standaarden.overheid.nl/owms/terms/Rechtbank_Amsterdam</Identifier><Naam>Rechtbank Amsterdam</Naam><Afkorting>RBAMS</Afkorting><Type>Rechtbank</Type><BeginDate>1913-01-01</BeginDate></Instantie>
+  <Instantie><Identifier>http://standaarden.overheid.nl/owms/terms/Gerechtshof_Amsterdam</Identifier><Naam>Gerechtshof Amsterdam</Naam><Afkorting>GHAMS</Afkorting><Type>Gerechtshof</Type><BeginDate>1913-01-01</BeginDate></Instantie>
+  <Instantie><Identifier>http://standaarden.overheid.nl/owms/terms/Gerechtshof_Den_Haag</Identifier><Naam>Gerechtshof Den Haag</Naam><Afkorting>GHDHA</Afkorting><Type>Gerechtshof</Type><BeginDate>2013-01-01</BeginDate></Instantie>
+</Instanties>

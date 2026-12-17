@@ -1,0 +1,402 @@
+/**
+ * Curated registry of Dutch government open data sources: which API serves which need, how to access it, and
+ * which sibling source (tools + skill) already wraps it. The data.overheid.nl catalog is the
+ * long tail; these are the sources worth knowing by heart (several aren't in the catalog at all,
+ * e.g. the Tweede Kamer OData API, or are listed there with stale URLs).
+ *
+ * `trefwoorden` drive overheid_route: lowercase, unaccented; a token matches a keyword when one is a
+ * prefix of the other (min. 4 chars), so "inbraken" hits "inbraak", "kamerleden" hits "kamerlid".
+ * `geverifieerd`: "live" = called from this skill's tests/exploration; "docs" = from the official docs
+ * page only (the dev sandbox couldn't reach the host) — check `docs` before relying on details.
+ */
+export interface Bron {
+  id: string;
+  naam: string;
+  beheerder: string;
+  wat: string;
+  trefwoorden: string[];
+  /**
+   * Sibling source that already wraps this one: skill name, tool-name prefix and example tasks for those tools.
+   * `<woorden>` in the first example is replaced by the question's content words.
+   */
+  skill?: { naam: string; tools: string; voorbeelden: string[] };
+  api: { type: string; basis: string; docs?: string; sleutel: string; voorbeeld?: string };
+  /** data.overheid.nl organization slug, when the catalog mirrors this source's datasets */
+  catalogusOrg?: string;
+  /** catalog bronhouder label (authority), for sources whose datasets sit under another organization */
+  catalogusBron?: string;
+  /** words/phrases that mean the question is about another source (e.g. "eerste kamer" for the Tweede Kamer) */
+  uitsluiten?: string[];
+  geverifieerd: "live" | "docs";
+  let?: string;
+}
+
+export const BRONNEN: readonly Bron[] = [
+  {
+    id: "cbs",
+    naam: "CBS StatLine",
+    beheerder: "Centraal Bureau voor de Statistiek",
+    wat: "Officiële statistiek (~6 000 tabellen): bevolking, leeftijd, herkomst, migratie, arbeid, werkloosheid, inkomen, woningen, WOZ, prijzen/inflatie, economie, zorg, onderwijs, energie, verkeer, per gemeente/wijk/buurt.",
+    trefwoorden: [
+      "cbs", "statline", "statistiek", "bevolking", "inwoners", "leeftijd", "geboorte", "sterfte", "herkomst", "migratie",
+      "immigratie", "emigratie", "nationaliteit", "huishoudens", "werkloosheid", "werkgelegenheid", "banen", "arbeid",
+      "inkomen", "armoede", "uitkering", "bijstand", "woningen", "woningvoorraad", "woz", "huizenprijzen", "koopwoningen",
+      "inflatie", "consumentenprijzen", "prijzen", "economie", "bbp", "faillissement", "bedrijven", "toerisme", "overnachtingen",
+      "kerncijfers", "wijken", "buurten", "gemeenten", "provincies", "corop", "gebiedsindeling", "energieverbruik",
+      "gezondheid", "levensverwachting", "zorgkosten", "jeugdzorg", "wmo", "onderwijsniveau", "opleidingsniveau", "landbouw", "veestapel",
+    ],
+    skill: { naam: "cbs-data", tools: "cbs_*", voorbeelden: ["zoek StatLine-tabellen op '<woorden>' en haal waarden per gemeente op", "bevolking/kerncijfers van een gemeente (bv. Utrecht)", "kerncijfers wijken en buurten (bv. buurt Jordaan)"] },
+    api: { type: "OData v4 (v3 fallback)", basis: "https://datasets.cbs.nl/odata/v1/CBS/<tabel>", docs: "https://www.cbs.nl/nl-nl/onze-diensten/open-data", sleutel: "geen" },
+    catalogusOrg: "centraal-bureau-voor-de-statistiek",
+    geverifieerd: "live",
+  },
+  {
+    id: "politie",
+    naam: "Politie open data",
+    beheerder: "Politie (via CBS dataderden) + api.politie.nl",
+    wat: "Geregistreerde misdrijven en overlast per gemeente/wijk/buurt (maandelijks), ophelderingen, reactietijden; live: opsporingsberichten, vermisten, politienieuws, wijkagenten, bureaus.",
+    trefwoorden: [
+      "politie", "misdrijven", "misdrijf", "criminaliteit", "inbraak", "woninginbraak", "diefstal", "fietsendiefstal",
+      "geweld", "mishandeling", "fraude", "cybercrime", "overlast", "aangifte", "opheldering", "reactietijd", "veiligheid",
+      "veilig", "gezocht", "opsporing", "opsporingsbericht", "vermist", "vermiste", "wijkagent", "politiebureau",
+    ],
+    skill: { naam: "politie-data", tools: "politie_*", voorbeelden: ["geregistreerde misdrijven per maand voor '<woorden>' (gemeente/wijk/buurt)", "buurtprofiel voor een adres (bv. Damrak 1 Amsterdam)", "opsporingsberichten / vermisten bij een plaats (bv. Utrecht)"] },
+    api: { type: "OData v3 + REST", basis: "https://dataderden.cbs.nl/ODataApi/OData/<tabel> · https://api.politie.nl/v5", docs: "https://data.politie.nl", sleutel: "geen" },
+    catalogusOrg: "centraal-bureau-voor-de-statistiek-derden",
+    geverifieerd: "live",
+  },
+  {
+    id: "tweede-kamer",
+    naam: "Tweede Kamer Gegevensmagazijn",
+    beheerder: "Tweede Kamer der Staten-Generaal",
+    wat: "Kamerleden, fracties, commissies, stemmingen, moties, amendementen, Kamervragen, Kamerstukken, dossiers/wetsvoorstellen, agenda, debatten, verslagen (stenogrammen), toezeggingen. Niet in de data.overheid.nl-catalogus.",
+    trefwoorden: [
+      "tweede kamer", "kamerlid", "kamerleden", "fractie", "fracties", "partij", "commissie", "stemming", "stemmingen",
+      "stemgedrag", "motie", "moties", "amendement", "kamervragen", "kamerstuk", "kamerstukken", "wetsvoorstel", "dossier",
+      "debat", "plenair", "toezegging", "toezeggingen", "parlement", "staten-generaal", "stenogram", "handelingen", "nevenfuncties",
+    ],
+    uitsluiten: ["eerste kamer", "senaat", "senator", "senatoren", "verkiezingsuitslag", "verkiezingsuitslagen"],
+    skill: { naam: "tweede-kamer", tools: "tk_*", voorbeelden: ["moties, stemmingen en Kamerstukken over '<woorden>'", "stemgedrag van een fractie (bv. VVD)", "volledige tekst van Kamerstukken doorzoeken (bv. woningbouw)"] },
+    api: { type: "OData v4", basis: "https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0", docs: "https://opendata.tweedekamer.nl", sleutel: "geen" },
+    geverifieerd: "live",
+  },
+  {
+    id: "officiele-publicaties",
+    naam: "Officiële publicaties (KOOP SRU)",
+    beheerder: "KOOP",
+    wat: "Volledige tekst van Staatscourant, Staatsblad, Tractatenblad, Kamerstukken/Handelingen en decentrale bladen (gemeenteblad, provinciaal blad, waterschapsblad): bekendmakingen, verordeningen, vergunningen.",
+    trefwoorden: [
+      "staatscourant", "staatsblad", "gemeenteblad", "provinciaal", "waterschapsblad", "bekendmaking", "bekendmakingen",
+      "publicatie", "verordening", "vergunning", "omgevingsvergunning", "regeling", "besluit", "officiele",
+    ],
+    skill: { naam: "tweede-kamer", tools: "tk_*", voorbeelden: ["volledige tekst van Kamerstukken doorzoeken op '<woorden>' (alleen Staten-Generaal)"] },
+    api: {
+      type: "SRU 2.0 (XML)",
+      basis: "https://repository.overheid.nl/sru",
+      docs: "https://data.overheid.nl/sites/default/files/dataset/b1b5e205-7162-48b2-b314-5ce75a94828c/resources/HandleidingSRU2.0.pdf",
+      sleutel: "geen",
+      voorbeeld: "https://repository.overheid.nl/sru?query=c.product-area==officielepublicaties AND dt.type==gemeenteblad AND cql.textAndIndexes=\"parkeren\"&maximumRecords=10",
+    },
+    geverifieerd: "live",
+    let: "Zonder w.organisatietype-filter domineren gemeentebladen; sortBy alleen binnen CQL. maximumRecords ≤ 1000; alleen de eerste 10 000 treffers (startRecord ≥ 10 000 → 504): vernauw op datum. Fair use zonder getal, geen rate-limit-headers; storingen van minuten (time-outs, 500/504) komen voor.",
+  },
+  {
+    id: "wetten",
+    naam: "Basiswettenbestand (wetten.overheid.nl)",
+    beheerder: "KOOP",
+    wat: "Geldende landelijke wet- en regelgeving (wetten, AMvB's, ministeriële regelingen) met versies per datum.",
+    trefwoorden: ["wet", "wetten", "wetgeving", "regelgeving", "wetsartikel", "artikel", "amvb", "bwb", "geldende"],
+    api: {
+      type: "SRU 1.2 (XML) + XML-repository",
+      basis: "https://zoekservice.overheid.nl/sru/Search?x-connection=BWB",
+      docs: "https://data.overheid.nl/sites/default/files/dataset/ab78ba3f-bc07-49cc-95f2-0e23b8653181/resources/Handleiding%2BSRU%2BBWB.pdf",
+      sleutel: "geen",
+      voorbeeld: "https://zoekservice.overheid.nl/sru/Search?x-connection=BWB&operation=searchRetrieve&version=1.2&query=overheidbwb.titel any \"omgevingswet\"&maximumRecords=10",
+    },
+    geverifieerd: "live",
+    let: "Record: dcterms:identifier (BWBR…) → https://wetten.overheid.nl/<BWB-id>; overheidbwb:locatie_toestand = XML van de geldende versie. Lokale regelgeving (CVDR): x-connection=cvdr. Wetsverwijzingen in uitspraken (Juriconnect jci1.31:c:BWBR…): https://wetten.overheid.nl/<jci-id>.",
+  },
+  {
+    id: "pdok",
+    naam: "PDOK (geo: BAG, BRK, BGT, BRT, bestuurlijke grenzen, CBS-gebieden)",
+    beheerder: "Kadaster / PDOK",
+    wat: "Landelijke geodata als OGC API Features, WFS/WMS en downloads: adressen en gebouwen (BAG), percelen (BRK), bestuurlijke gebieden, topografie, wijk- en buurtgrenzen. Locatieserver/Location API voor geocoderen.",
+    trefwoorden: [
+      "pdok", "kaart", "kaarten", "geo", "geodata", "geometrie", "geojson", "grenzen", "grens", "coordinaten", "adres", "adressen",
+      "postcode", "geocoderen", "bag", "gebouw", "gebouwen", "pand", "panden", "bouwjaar", "perceel", "percelen", "kadaster",
+      "bgt", "brt", "topografie", "luchtfoto", "wfs", "wms", "bestuurlijke",
+    ],
+    skill: { naam: "politie-data", tools: "politie_*", voorbeelden: ["adres geocoderen naar buurtcode via de PDOK Locatieserver (bv. Damrak 1 Amsterdam)", "gemeente-, wijk- of buurtgrenzen als GeoJSON"] },
+    api: {
+      type: "OGC API Features / WFS / WMS / Solr",
+      basis: "https://api.pdok.nl/<beheerder>/<dataset>/ogc/v1 · https://service.pdok.nl/<beheerder>/<dataset>/wfs/v1_0",
+      docs: "https://www.pdok.nl/datasets",
+      sleutel: "geen",
+      voorbeeld: "https://api.pdok.nl/bzk/locatieserver/search/v3_1/free?q=Damrak 1 Amsterdam&rows=1 · https://api.pdok.nl/kadaster/bag/ogc/v2/collections · https://api.pdok.nl/kadaster/location-api/v1/collections",
+    },
+    catalogusOrg: "nationaalgeoregister-nl",
+    geverifieerd: "live",
+    let: "De catalogus (organisatie nationaalgeoregister-nl, ~7 700 datasets) bevat per dataset de exacte WFS/WMS/OGC-URL. brk/bag.basisregistraties.overheid.nl-URL's in oude records zijn uitgefaseerd.",
+  },
+  {
+    id: "rdw",
+    naam: "RDW Open Data",
+    beheerder: "RDW",
+    wat: "Gekentekende voertuigen (merk, model, brandstof, APK-vervaldatum, emissie, gewicht), parkeerdata (garages, tarieven, gebieden), erkende bedrijven.",
+    trefwoorden: ["rdw", "kenteken", "kentekens", "voertuig", "voertuigen", "auto", "autos", "apk", "brandstof", "elektrisch", "parkeren", "parkeergarage", "motor", "vrachtwagen"],
+    api: {
+      type: "Socrata SODA (JSON/CSV, SoQL)",
+      basis: "https://opendata.rdw.nl/resource/<4x4-id>.json",
+      docs: "https://opendata.rdw.nl",
+      sleutel: "geen (een app token geeft een hogere limiet; dutch-data ondersteunt dat token (nog) niet)",
+      voorbeeld: "https://opendata.rdw.nl/resource/m9d7-ebf2.json?kenteken=XX999X",
+    },
+    catalogusOrg: "opendata-rdw-nl",
+    geverifieerd: "live",
+    let: "overheid_query (dataset = <4x4-id> of catalogusnaam) spreekt SoQL. SoQL: $select, $where, $group, $order, $limit (server-side aggregatie in één call). Dataset-id staat in de catalogus-identifier (…/api/views/<id>).",
+  },
+  {
+    id: "knmi",
+    naam: "KNMI Data Platform",
+    beheerder: "KNMI",
+    wat: "Weer en klimaat: waarnemingen (temperatuur, neerslag, wind, zon) per station, radar, modelverwachtingen, klimaatreeksen.",
+    trefwoorden: ["knmi", "weer", "temperatuur", "neerslag", "regen", "wind", "zonneschijn", "klimaat", "hittegolf", "storm", "radar", "weerstation", "vorst"],
+    api: {
+      type: "REST (bestanden) + OGC EDR",
+      basis: "https://api.dataplatform.knmi.nl/open-data/v1/datasets/<dataset>/versions/<versie>/files",
+      docs: "https://developer.dataplatform.knmi.nl/open-data-api",
+      sleutel:
+        "ja: eigen gratis sleutel (de gedeelde anonieme sleutel op de docs-pagina gaf live 429); header Authorization zonder 'Bearer'. dutch-data ondersteunt die sleutel (nog) niet",
+    },
+    geverifieerd: "docs",
+    let: "Open Data API levert bestanden (NetCDF/HDF5); EDR API voor tijdreeksen per locatie heeft een eigen sleutel. Live 2026-12-15: zonder sleutel 401, de gedeelde anonieme sleutel gaf 429 (limiet van alle gebruikers samen op). dutch-data ondersteunt de eigen gratis sleutel (nog) niet: zeg dat deze data een KNMI-sleutel vraagt in plaats van waarden te raden.",
+  },
+  {
+    id: "rws-water",
+    naam: "Rijkswaterstaat WaterWebservices",
+    beheerder: "Rijkswaterstaat",
+    wat: "Waterstanden, debieten, golfhoogte, watertemperatuur, waterkwaliteit per meetlocatie (Waterinfo).",
+    trefwoorden: ["waterstand", "waterstanden", "waterhoogte", "waterpeil", "debiet", "golfhoogte", "getij", "eb", "vloed", "watertemperatuur", "waterkwaliteit", "waterinfo", "rijkswaterstaat"],
+    api: {
+      type: "REST (POST JSON), DD-API 2.0",
+      basis: "https://ddapi20-waterwebservices.rijkswaterstaat.nl/ONLINEWAARNEMINGENSERVICES/OphalenWaarnemingen",
+      docs: "https://rijkswaterstaatdata.nl",
+      sleutel: "geen",
+      voorbeeld: "POST …/ONLINEWAARNEMINGENSERVICES/OphalenLaatsteWaarnemingen {\"LocatieLijst\":[{\"Code\":\"hoekvanholland\"}],\"AquoPlusWaarnemingMetadataLijst\":[{\"AquoMetadata\":{\"Compartiment\":{\"Code\":\"OW\"},\"Grootheid\":{\"Code\":\"WATHTE\"}}}]}",
+    },
+    geverifieerd: "live",
+    let: "De oude host waterwebservices.rijkswaterstaat.nl (paden met _DBO) is uitgeschakeld (404). DD-API 2.0: paden zonder _DBO, locatiecodes zijn namen (hoekvanholland, lobith.bovenrijn.haven) uit METADATASERVICES/OphalenCatalogus. Geodata van RWS staat als WFS/WMS in de catalogus.",
+  },
+  {
+    id: "luchtmeetnet",
+    naam: "Luchtmeetnet",
+    beheerder: "RIVM e.a.",
+    wat: "Luchtkwaliteit: metingen NO2, PM10, PM2.5, O3 per meetstation (uurwaarden), luchtkwaliteitsindex.",
+    trefwoorden: ["luchtkwaliteit", "fijnstof", "stikstofdioxide", "no2", "pm10", "pm25", "ozon", "smog", "luchtvervuiling", "luchtmeetnet"],
+    api: {
+      type: "REST JSON",
+      basis: "https://api.luchtmeetnet.nl/open_api",
+      docs: "https://api-docs.luchtmeetnet.nl",
+      sleutel: "geen (fair use: 100 requests per 5 min)",
+      voorbeeld: "https://api.luchtmeetnet.nl/open_api/stations?page=1",
+    },
+    geverifieerd: "live",
+    let: "/lki en /measurements zonder start/end geven de laatste 7 dagen (redirect naar iq.luchtmeetnet.nl).",
+  },
+  {
+    id: "rechtspraak",
+    naam: "Open Data van de Rechtspraak",
+    beheerder: "Raad voor de rechtspraak",
+    wat: "Gepubliceerde rechterlijke uitspraken (ECLI-index + volledige tekst).",
+    trefwoorden: ["rechtspraak", "uitspraak", "uitspraken", "vonnis", "arrest", "jurisprudentie", "ecli", "rechter", "rechters", "raadsheer", "rechtbank", "hoge raad"],
+    api: {
+      type: "REST (Atom/XML)",
+      basis: "https://data.rechtspraak.nl/uitspraken/zoeken · https://data.rechtspraak.nl/uitspraken/content?id=<ECLI>",
+      docs: "https://www.rechtspraak.nl/uitspraken/open-data",
+      sleutel: "geen (max 10 requests/s)",
+    },
+    skill: { naam: "rechtspraak", tools: "rechtspraak_*", voorbeelden: ["uitspraken zoeken op instantie, rechtsgebied, periode en onderwerp ('<woorden>')", "één uitspraak ophalen per ECLI", "uitspraken tellen per jaar of rechtsgebied", "rechter opzoeken met nevenfuncties (openrechtspraak.nl)"] },
+    geverifieerd: "live",
+    let: "Twee stappen: ECLI's zoeken in de index, daarna documenten per ECLI ophalen. Geen volledige dump. Rechters en hun nevenfuncties: openrechtspraak.nl (via de rechtspraak_* tools). Gepubliceerd is maar een klein deel van alle uitspraken: aantallen zaken staan niet in deze bron (CBS: strafzaken 85812NED t/m 2023, alle zaken 70229ned t/m 2016; WODC Criminaliteit en Rechtshandhaving).",
+  },
+  {
+    id: "duo",
+    naam: "DUO Onderwijsdata",
+    beheerder: "Dienst Uitvoering Onderwijs",
+    wat: "Scholen en vestigingen (adressen, BRIN), leerlingen- en studentenaantallen, examenresultaten, zittenblijvers, diploma's, per school/gemeente.",
+    trefwoorden: ["duo", "school", "scholen", "basisschool", "middelbare", "leerlingen", "studenten", "examen", "examens", "slagingspercentage", "brin", "mbo", "hbo", "universiteit", "onderwijs", "diploma"],
+    api: { type: "CKAN + CSV-downloads", basis: "https://onderwijsdata.duo.nl/api/3/action/package_search", docs: "https://onderwijsdata.duo.nl", sleutel: "geen" },
+    catalogusOrg: "dienst-uitvoering-onderwijs",
+    geverifieerd: "live",
+    let: "Bestanden zijn CSV per peiljaar; de catalogus geeft de directe downloadlinks. Onderwijs-statistiek op hoger niveau: CBS.",
+  },
+  {
+    id: "kiesraad",
+    naam: "Kiesraad verkiezingsuitslagen",
+    beheerder: "Kiesraad",
+    wat: "Officiële verkiezingsuitslagen (EML-bestanden per stembureau/gemeente) voor TK, PS, GR, EP, waterschappen.",
+    trefwoorden: ["verkiezing", "verkiezingen", "verkiezingsuitslag", "uitslag", "uitslagen", "stemmen", "stembureau", "opkomst", "kiesraad", "zetels"],
+    api: { type: "Downloads (EML XML, ZIP)", basis: "https://data.overheid.nl/data/api/3/action/package_search?fq=authority:*Kiesraad", docs: "https://www.verkiezingsuitslagen.nl", sleutel: "geen" },
+    catalogusOrg: "kiesraad",
+    catalogusBron: "Kiesraad",
+    geverifieerd: "live",
+    let: "De uitslagdatasets (EML-zips per verkiezing, bv. verkiezingsuitslag-tweede-kamer-2021) staan onder catalogus-organisatie data-overheid-nl met bronhouder Kiesraad, niet onder organisatie kiesraad: filter met author: kiesraad. Veel gemeenten publiceren ook eigen uitslagbestanden. Zetelverdeling TK: ook de tk_* tools (fracties).",
+  },
+  {
+    id: "dnb",
+    naam: "DNB statistieken",
+    beheerder: "De Nederlandsche Bank",
+    wat: "Financiële statistiek: rentes, hypotheken, spaartegoeden, betalingsbalans, banken, pensioenfondsen, verzekeraars.",
+    trefwoorden: ["dnb", "rente", "hypotheek", "hypotheken", "sparen", "spaargeld", "banken", "pensioenfonds", "pensioen", "verzekeraars", "betalingsbalans", "financieel"],
+    api: { type: "REST (DNB Statistics API)", basis: "via mijn.dnb.nl → DNB API Services", docs: "https://www.dnb.nl/statistieken/statistiekdata-via-api-services/", sleutel: "ja: gratis 'Public'-abonnement na registratie (My DNB); dutch-data ondersteunt die sleutel (nog) niet, zonder sleutel: datasetpagina's op dnb.nl met CSV-export" },
+    catalogusOrg: "de-nederlandsche-bank",
+    geverifieerd: "docs",
+    let: "Zonder sleutel: datasetpagina's op dnb.nl (catalogus-links) met CSV-export.",
+  },
+  {
+    id: "kvk",
+    naam: "KVK Handelsregister",
+    beheerder: "Kamer van Koophandel",
+    wat: "Bedrijven en vestigingen (basisprofiel, zoeken). Open dataset met basisbedrijfsgegevens zonder persoonsgegevens.",
+    trefwoorden: ["kvk", "handelsregister", "bedrijf", "onderneming", "vestiging", "kvknummer", "rechtsvorm", "sbi"],
+    api: { type: "REST", basis: "https://api.kvk.nl/api/v2/zoeken", docs: "https://developers.kvk.nl", sleutel: "ja, betaald (per bevraging); dutch-data ondersteunt die sleutel (nog) niet, zonder sleutel: open dataset via kvk.nl" },
+    geverifieerd: "docs",
+    let: "Aantallen bedrijven per regio/SBI: CBS (gratis, geaggregeerd).",
+  },
+  {
+    id: "ori",
+    naam: "OpenBesluitvorming (Open Raadsinformatie)",
+    beheerder: "Open State Foundation / VNG / Ontola",
+    wat: "Raads-, Staten- en waterschapsdocumenten: vergaderingen, agenda's, moties, raadsvoorstellen, notulen; ~6,6 mln documenten van 309 gemeenten, 8 provincies en 13 waterschappen, volledige tekst.",
+    trefwoorden: ["gemeenteraad", "raadsvoorstel", "raadsinformatie", "raadsvergadering", "raadsleden", "raadsbesluit", "statenvergadering", "provinciale staten", "waterschap", "wethouder", "openbesluitvorming"],
+    api: {
+      type: "REST JSON",
+      basis: "https://openbesluitvorming.nl/api/search?query=<term>&organization=<bron-key>&sort=date_desc&offset=0",
+      docs: "https://github.com/ontola/openbesluitvorming",
+      sleutel: "geen",
+      voorbeeld: "https://openbesluitvorming.nl/api/search?query=laadpalen&organization=utrecht · /api/sources?implemented=true (bron-keys) · /api/entities/<entityId> (markdownText, pdfUrl)",
+    },
+    geverifieerd: "live",
+    let: "De oude API api.openraadsinformatie.nl (v0/v1) is offline; openraadsinformatie.nl verwijst naar OpenBesluitvorming. 24 resultaten per pagina (offset), totalCount is een schatting; organization-keys zijn hoofdlettergevoelig (utrecht, provincie-utrecht).",
+  },
+  {
+    id: "eerste-kamer",
+    naam: "Eerste Kamer",
+    beheerder: "Eerste Kamer der Staten-Generaal",
+    wat: "Kamerstukken I, Handelingen I en brieven aan de Eerste Kamer (volledige tekst via officiële publicaties). Geen open data-API voor EK-stemmingen, -agenda of -samenstelling: alleen HTML op eerstekamer.nl (/stemmingen_per_vergaderdag, /stemmingen_fractiegewijs, /wetsvoorstel/<nr>); het Tweede Kamer-gegevensmagazijn kent senatoren alleen als Persoon (Functie Eerste Kamerlid) zonder EK-fractie.",
+    trefwoorden: ["eerste kamer", "senaat", "senator", "senatoren", "eerstekamer"],
+    skill: { naam: "tweede-kamer", tools: "tk_*", voorbeelden: ["volledige tekst doorzoeken op '<woorden>' met kamer = Eerste Kamer (EK)", "dossier van een wetsvoorstel (Tweede Kamer-kant)"] },
+    api: {
+      type: "SRU 2.0 (XML/JSON)",
+      basis: "https://repository.overheid.nl/sru?query=c.product-area==officielepublicaties AND dt.creator==\"Eerste Kamer der Staten-Generaal\" AND cql.textAndIndexes=\"<term>\"",
+      docs: "https://www.eerstekamer.nl",
+      sleutel: "geen",
+    },
+    geverifieerd: "live",
+    let: "~66 000 publicaties met creator Eerste Kamer. Aangenomen wet: Staatsblad (w.publicatienaam==Staatsblad, zoek op de titel van de wet), daarna geldende tekst in het Basiswettenbestand (bron wetten).",
+  },
+  {
+    id: "open-overheid",
+    naam: "Woo-publicaties (open.overheid.nl)",
+    beheerder: "KOOP / ministeries",
+    wat: "Actief en op verzoek openbaar gemaakte overheidsdocumenten (Wet open overheid): Woo-besluiten, beslisnota's, adviezen, onderzoeksrapporten, Kamerbrief-bijlagen van ministeries en andere organisaties.",
+    trefwoorden: ["woo", "wob", "woo-verzoek", "woo-besluit", "openbaarmaking", "openbaar gemaakt", "beslisnota", "beslisnotas", "plooi"],
+    api: {
+      type: "REST JSON",
+      basis: "https://open.overheid.nl/overheid/openbaarmakingen/api/v0/zoek?q=<term>&start=0",
+      docs: "https://open.overheid.nl",
+      sleutel: "geen",
+      voorbeeld: "https://open.overheid.nl/overheid/openbaarmakingen/api/v0/zoek?q=stikstof",
+    },
+    geverifieerd: "live",
+    let: "Antwoord {totaal, resultaten[20], filters{documentsoort, informatiecategorie, organisatie, thema}}; vaste paginagrootte 20 (rows wordt genegeerd), start = 0-based offset. resultaten[].document: titel, publisher, aanbieder, openbaarmakingsdatum, pid (link). Gemeentelijke Woo-lijsten staan los in de catalogus.",
+  },
+  {
+    id: "tenderned",
+    naam: "TenderNed aanbestedingen",
+    beheerder: "PIANOo / Ministerie van Economische Zaken",
+    wat: "Aankondigingen van overheidsopdrachten (aanbestedingen, gunningen, rectificaties) van alle aanbestedende diensten: opdrachtgever, procedure, type opdracht, sluitingsdatum, Europees of nationaal.",
+    trefwoorden: ["aanbesteding", "aanbestedingen", "tender", "tenders", "tenderned", "overheidsopdracht", "overheidsopdrachten", "gunning", "inkoop"],
+    api: {
+      type: "REST JSON (Spring pages)",
+      basis: "https://www.tenderned.nl/papi/tenderned-rs-tns/v2/publicaties?page=0&size=100",
+      docs: "https://www.tenderned.nl",
+      sleutel: "geen",
+      voorbeeld: "https://www.tenderned.nl/papi/tenderned-rs-tns/v2/publicaties?page=0&size=10&publicatieDatumVanaf=2026-12-01",
+    },
+    geverifieerd: "live",
+    let: "{content[], totalElements, totalPages}; ~148 000 publicaties, nieuwste eerst; publicatieDatumVanaf filtert. Velden: publicatieId, publicatieDatum, typePublicatie, aanbestedingNaam, opdrachtgeverNaam, sluitingsDatum, procedure, typeOpdracht, europees. Catalogus: aankondigingen-van-overheidsopdrachten---tenderned.",
+  },
+  {
+    id: "rijksfinancien",
+    naam: "Rijksfinanciën (begrotingen en uitgaven)",
+    beheerder: "Ministerie van Financiën",
+    wat: "Rijksbegroting, suppletoire begrotingen en jaarverslagen per hoofdstuk/artikel (budgettaire tabellen), fiscale regelingen, zbo's.",
+    trefwoorden: ["rijksbegroting", "rijksuitgaven", "suppletoire", "rijksfinancien", "miljoenennota", "begrotingsstaat", "budgettaire"],
+    api: { type: "Downloads (CSV) + API", basis: "https://www.rijksfinancien.nl/open-data", docs: "https://www.rijksfinancien.nl/open-data/api-documentatie", sleutel: "geen" },
+    geverifieerd: "docs",
+    let: "Catalogus: budgettaire-tabellen, fiscale-regelingen-*. Begrotingsdebatten en -stukken zelf: tk_* tools (dossier <begrotingsnummer>, bv. 36600-VII).",
+  },
+  {
+    id: "rivm",
+    naam: "RIVM data",
+    beheerder: "RIVM",
+    wat: "Volksgezondheid en milieu: infectieziekten, vaccinatiegraad, geluid, stikstofdepositie, Atlas Leefomgeving-kaarten (WMS/WFS).",
+    trefwoorden: ["rivm", "vaccinatie", "infectieziekte", "corona", "covid", "stikstof", "depositie", "geluid", "geluidsoverlast", "milieu", "volksgezondheid"],
+    api: { type: "Downloads + WMS/WFS (GeoNetwork-catalogus)", basis: "https://data.rivm.nl/meta/srv/dut/catalog.search", docs: "https://www.rivm.nl/onderwerpen/open-data", sleutel: "geen" },
+    geverifieerd: "docs",
+    let: "RIVM-geodata staat in de catalogus (authority Rijksinstituut_voor_Volksgezondheid_en_Milieu); luchtkwaliteit: Luchtmeetnet.",
+  },
+  {
+    id: "ndw",
+    naam: "NDW verkeersdata",
+    beheerder: "Nationaal Dataportaal Wegverkeer",
+    wat: "Actuele en historische verkeersintensiteiten, snelheden, files, wegwerkzaamheden, matrixborden (DATEX II).",
+    trefwoorden: ["verkeer", "files", "file", "verkeersintensiteit", "snelheid", "wegwerkzaamheden", "snelweg", "ndw", "datex"],
+    api: { type: "Bestanden (DATEX II XML, gz)", basis: "https://opendata.ndw.nu", docs: "https://docs.ndw.nu", sleutel: "geen" },
+    geverifieerd: "live",
+    let: "Verkeersongevallen: BRON/ongevallendata (Rijkswaterstaat) in de catalogus; verkeersdoden: CBS.",
+  },
+  {
+    id: "gemeenten",
+    naam: "Gemeentelijke dataportalen",
+    beheerder: "Gemeenten (Amsterdam, Rotterdam, Den Haag, Utrecht, Groningen, Eindhoven, …)",
+    wat: "Lokale data: afvalcontainers, parkeren, bomen, laadpalen, evenementen, subsidies, wijkmonitors, verkiezingsuitslagen per stembureau.",
+    trefwoorden: ["afval", "afvalcontainer", "bomen", "boom", "laadpaal", "laadpalen", "evenementen", "subsidie", "subsidies", "speeltuin", "openbare", "verlichting", "wijkmonitor", "buurtmonitor"],
+    api: { type: "divers (CKAN, ArcGIS Hub, WFS, REST)", basis: "zie catalogus: organisatie gemeente-*/data-*-nl", docs: "https://data.overheid.nl/dataset", sleutel: "meestal geen" },
+    geverifieerd: "live",
+    let: "Amsterdam heeft een eigen REST/WFS (api.data.amsterdam.nl). Filter de catalogus op org (bv. gemeente-rotterdam, data-utrecht-nl) of author (bronhouder).",
+  },
+  {
+    id: "dataoverheid",
+    naam: "data.overheid.nl catalogus",
+    beheerder: "KOOP",
+    wat: "Centrale catalogus (~21 000 datasets, CKAN 2.8, DCAT-AP-DONL): verwijst naar de bron-API of download van elke dataset.",
+    trefwoorden: ["dataset", "datasets", "open data", "catalogus", "dataoverheid"],
+    api: { type: "CKAN Action API", basis: "https://data.overheid.nl/data/api/3/action", docs: "https://data.overheid.nl/ondersteuning/data-publiceren/api", sleutel: "geen" },
+    geverifieerd: "live",
+    let: "Dit is de long tail: gebruik overheid_route of overheid_search_datasets.",
+  },
+  {
+    id: "api-register",
+    naam: "developer.overheid.nl API-register",
+    beheerder: "Developer Overheid (BZK)",
+    wat: "Register van overheids-API's (ook niet-open: BRP, Digikoppeling, DSO) met specs en contactpunten.",
+    trefwoorden: ["api-register", "openapi", "api's", "developer"],
+    api: { type: "REST", basis: "https://api.developer.overheid.nl/api-register/v1/apis", docs: "https://apis.developer.overheid.nl/apis/key-aanvragen", sleutel: "ja: gratis read-only sleutel, header X-Api-Key; dutch-data ondersteunt die sleutel (nog) niet" },
+    geverifieerd: "docs",
+    let: "Handig om te checken of een API bestaat en wie hem beheert; data zelf komt van de bron.",
+  },
+];
+
+/** Not open / restricted: answer with the reason instead of routing. */
+export const NIET_OPEN: readonly { trefwoorden: string[]; uitleg: string }[] = [
+  { trefwoorden: ["brp", "persoonsgegevens", "bsn", "burgerservicenummer"], uitleg: "BRP (personen) is niet open: alleen voor overheidsorganisaties via RvIG/GBA-V. Aantallen inwoners: CBS." },
+  { trefwoorden: ["microdata"], uitleg: "CBS-microdata (catalogus-organisatie cbs-microdata) is alleen via Remote Access voor erkende onderzoeksinstellingen, niet open." },
+  { trefwoorden: ["belastingaangifte", "inkomen van"], uitleg: "Individuele inkomensgegevens (BRI) zijn niet open; geaggregeerd inkomen per gebied: CBS." },
+];
+
+/** Registry lookups, built once. */
+export const BRON_BY_ID: ReadonlyMap<string, Bron> = new Map(BRONNEN.map((b) => [b.id, b]));
+/** Registry position per id: catalog matching keeps the registry order as tie-breaker. */
+export const BRON_INDEX: ReadonlyMap<string, number> = new Map(BRONNEN.map((b, i) => [b.id, i]));

@@ -1,0 +1,13 @@
+{
+  "success": true,
+  "result": {
+    "name": "test-instroom",
+    "title": "Instroom (test)",
+    "organization": { "name": "data-overheid-nl" },
+    "resources": [
+      { "name": "Instroom 2023", "format": "http://publications.europa.eu/resource/authority/file-type/CSV", "url": "https://93.184.216.34/files/instroom-2023.csv" },
+      { "name": "Instroom 2024", "format": "http://publications.europa.eu/resource/authority/file-type/CSV", "url": "https://93.184.216.34/files/instroom-2024.csv" },
+      { "name": "Toelichting", "format": "http://publications.europa.eu/resource/authority/file-type/PDF", "url": "https://93.184.216.34/files/toelichting.pdf" }
+    ]
+  }
+}

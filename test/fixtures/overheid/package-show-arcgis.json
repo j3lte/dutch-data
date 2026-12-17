@@ -1,0 +1,21 @@
+{
+  "success": true,
+  "result": {
+    "name": "test-laadpalen",
+    "title": "Laadpalen (test)",
+    "identifier": "https://data.example/laadpalen",
+    "organization": { "name": "data-hilversum-nl" },
+    "authority": "http://standaarden.overheid.nl/owms/terms/Hilversum_(gemeente)",
+    "publisher": "http://standaarden.overheid.nl/owms/terms/Hilversum_(gemeente)",
+    "license_id": "http://creativecommons.org/publicdomain/zero/1.0/deed.nl",
+    "access_rights": "http://publications.europa.eu/resource/authority/access-right/PUBLIC",
+    "dataset_status": "http://data.overheid.nl/status/beschikbaar",
+    "notes": "Voorkeurslocaties   voor\nlaadpalen.",
+    "contact_point_name": "Gemeente Hilversum",
+    "modified": "2026-10-01T00:00:00",
+    "resources": [
+      { "name": "Laadpalen FeatureServer", "format": "http://publications.europa.eu/resource/authority/file-type/JSON", "url": "https://93.184.216.34/arcgis/rest/services/Laadpalen/FeatureServer", "description": "ArcGIS service" },
+      { "name": "Kaart", "format": "http://publications.europa.eu/resource/authority/file-type/HTML", "url": "https://93.184.216.34/kaart.html", "size": "1234" }
+    ]
+  }
+}

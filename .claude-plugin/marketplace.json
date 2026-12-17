@@ -1,0 +1,17 @@
+{
+  "name": "dutch-data",
+  "owner": { "name": "Jelte Lagendijk", "url": "https://github.com/j3lte" },
+  "metadata": {
+    "description": "Dutch public data (CBS, Politie, Tweede Kamer, Rechtspraak, data.overheid.nl) for Claude Code"
+  },
+  "plugins": [
+    {
+      "name": "dutch-data",
+      "source": "./",
+      "version": "0.1.0",
+      "description": "Query Dutch public data (CBS, Politie, Tweede Kamer, Rechtspraak, data.overheid.nl) from Claude Code",
+      "category": "data",
+      "tags": ["netherlands", "open-data", "statistics", "government"]
+    }
+  ]
+}

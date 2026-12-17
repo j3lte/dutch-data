@@ -1,0 +1,210 @@
+/**
+ * Routing a data need over the curated registry (bronnen.ts): keyword scoring, closed-data flags, which registry
+ * source a catalog hit belongs to, and next-step advice that names tools (overheid_*, or the sibling sources'
+ * cbs_*, politie_*, tk_*, rechtspraak_* tools).
+ */
+import { BRON_BY_ID, BRON_INDEX, BRONNEN, NIET_OPEN, type Bron } from "./bronnen.ts";
+import type { Toegang } from "./access.ts";
+import type { Hit } from "./catalog.ts";
+import { phraseText, terms, tokMatch, YEAR } from "./text.ts";
+
+export interface Match {
+  bron: Bron;
+  score: number;
+  op: string[];
+}
+
+/** The question's words, plus the parts of hyphenated ones: "woo-besluiten" also counts as "woo" + "besluiten". */
+function tokensOf(ws: readonly string[]): Set<string> {
+  const tokens = new Set<string>();
+  for (const t of ws) {
+    tokens.add(t);
+    if (t.includes("-")) for (const p of t.split("-")) if (p.length > 1) tokens.add(p);
+  }
+  return tokens;
+}
+
+/** The question as matched against keywords: phrase text for multi-word keywords, tokens for single words. */
+interface Question {
+  text: string;
+  tokens: ReadonlySet<string>;
+}
+
+function hasKeyword(q: Question, k: string): boolean {
+  return k.includes(" ") ? q.text.includes(` ${k} `) : q.tokens.has(k);
+}
+
+/** Score of one keyword: 3 for a phrase, else the best token match (2 exact, 1 partial, 0 none). */
+function keywordScore(q: Question, k: string): number {
+  if (k.includes(" ")) return q.text.includes(` ${k} `) ? 3 : 0;
+  let best = 0;
+  for (const t of q.tokens) {
+    const m = tokMatch(t, k);
+    if (m > best) best = m;
+    if (best === 2) break;
+  }
+  return best;
+}
+
+/** One source against the question; undefined when an exclusion word occurs or nothing matches. */
+function scoreBron(b: Bron, q: Question): Match | undefined {
+  if (b.uitsluiten?.some((k) => hasKeyword(q, k))) return undefined;
+  let score = 0;
+  const op = new Set<string>();
+  for (const k of b.trefwoorden) {
+    const m = keywordScore(q, k);
+    if (!m) continue;
+    score += m;
+    op.add(k);
+  }
+  return score ? { bron: b, score, op: [...op] } : undefined;
+}
+
+/**
+ * Score registry sources against the question's words. Multi-word keywords match as phrases.
+ * Nested loops over sources × keywords × question words: all three are small constants (~25 sources, ≤ 30 keywords,
+ * a sentence's words), independent of data size.
+ */
+export function route(q: string, ws: readonly string[] = terms(q)): Match[] {
+  const question: Question = { text: phraseText(q), tokens: tokensOf(ws) };
+  const out: Match[] = [];
+  for (const b of BRONNEN) {
+    const m = scoreBron(b, question);
+    if (m) out.push(m);
+  }
+  return out.sort((a, b) => b.score - a.score);
+}
+
+/** Explanations for closed data (BRP, microdata, individual income) the question asks about. */
+export function nietOpen(q: string): string[] {
+  const text = phraseText(q);
+  const ws = new Set(terms(q));
+  const out: string[] = [];
+  for (const n of NIET_OPEN) {
+    if (n.trefwoorden.some((k) => (k.includes(" ") ? text.includes(` ${k} `) : ws.has(k)))) out.push(n.uitleg);
+  }
+  return out;
+}
+
+// catalog organisation / bronhouder label → registry id (first registry entry wins, as before)
+const BY_ORG = new Map<string, string>();
+const BY_AUTHORITY = new Map<string, string>();
+for (const b of BRONNEN) {
+  if (b.catalogusOrg && !BY_ORG.has(b.catalogusOrg)) BY_ORG.set(b.catalogusOrg, b.id);
+  if (b.catalogusBron && !BY_AUTHORITY.has(b.catalogusBron)) BY_AUTHORITY.set(b.catalogusBron, b.id);
+}
+
+const PDOK = /pdok\.nl/;
+
+/** Sibling sources and PDOK, recognised by the access route; first match wins. */
+const BY_ACCESS: readonly [test: (t: Toegang) => boolean, bron: string][] = [
+  [(t) => t.type === "politie-odata", "politie"],
+  [(t) => t.type === "cbs-odata", "cbs"],
+  [(t) => Boolean(t.skill?.startsWith("tweede-kamer")), "tweede-kamer"],
+  [(t) => t.type === "rechtspraak", "rechtspraak"],
+  [(t) => PDOK.test(t.endpoint ?? ""), "pdok"],
+];
+
+/** By catalog organisation or bronhouder label; when both name a source, the one listed first in the registry. */
+function byCatalog(h: Pick<Hit, "organisatie" | "bron">): string | undefined {
+  const byOrg = h.organisatie ? BY_ORG.get(h.organisatie) : undefined;
+  const byBron = h.bron ? BY_AUTHORITY.get(h.bron) : undefined;
+  if (byOrg && byBron) return (BRON_INDEX.get(byOrg) ?? 0) <= (BRON_INDEX.get(byBron) ?? 0) ? byOrg : byBron;
+  return byOrg ?? byBron;
+}
+
+/** Which registry source does a catalog hit belong to (by organisation or classification)? */
+export function bronVoor(h: Pick<Hit, "toegang" | "organisatie" | "bron">): string | undefined {
+  for (const [test, bron] of BY_ACCESS) if (test(h.toegang)) return bron;
+  if (h.organisatie === "nationaalgeoregister-nl") return undefined; // NGR lists every geo publisher, not just PDOK
+  return byCatalog(h);
+}
+
+export type HitView = Hit & { bronId: string | null };
+
+export function hitView(h: Hit): HitView {
+  return { ...h, bronId: bronVoor(h) ?? null };
+}
+
+/** Compact view of a registry source. Same key set for every source (null when absent). */
+export function bronView(b: Bron, extra: { score: number; op: string[] } | undefined = undefined): Record<string, unknown> {
+  return {
+    id: b.id,
+    naam: b.naam,
+    ...(extra ? { score: extra.score, op: extra.op } : {}),
+    wat: b.wat,
+    skill: b.skill?.naam ?? null,
+    tools: b.skill?.tools ?? null,
+    voorbeelden: b.skill?.voorbeelden ?? null,
+    api: { type: b.api.type, basis: b.api.basis, docs: b.api.docs ?? null, sleutel: b.api.sleutel, voorbeeld: b.api.voorbeeld ?? null },
+    geverifieerd: b.geverifieerd,
+    let: b.let ?? null,
+  };
+}
+
+/** Registry matches plus votes from catalog hits (e.g. CBS tables for a question without CBS keywords), top 4. */
+export function rank(ms: readonly Match[], datasets: readonly HitView[]): Match[] {
+  const votes = new Map<string, number>();
+  for (const d of datasets) if (d.bronId) votes.set(d.bronId, (votes.get(d.bronId) ?? 0) + 1);
+  const scored = new Map<string, Match>();
+  for (const m of ms) scored.set(m.bron.id, { ...m });
+  for (const [id, v] of votes) {
+    const m = scored.get(id);
+    if (m) m.score += v * 0.5;
+    else {
+      const bron = BRON_BY_ID.get(id);
+      if (bron) scored.set(id, { bron, score: v * 0.5, op: [`${v} catalogus-treffers`] });
+    }
+  }
+  return [...scored.values()].sort((a, b) => b.score - a.score).slice(0, 4);
+}
+
+/** Registry sources with a sibling skill that is not the main way in (PDOK, publications, Eerste Kamer). */
+const SKILL_NOT_PRIMARY = new Set(["pdok", "officiele-publicaties", "eerste-kamer"]);
+const QUERYABLE_TYPES = new Set(["socrata", "arcgis", "ogc-api", "wfs", "download"]);
+
+/** The top source: its covering sibling skill with a filled-in example call, or its API (not for data.overheid itself). */
+function topTip(top: Match | undefined, ws: readonly string[]): string | undefined {
+  if (!top) return undefined;
+  const { bron } = top;
+  if (bron.skill && !SKILL_NOT_PRIMARY.has(bron.id)) {
+    const words = ws.filter((t) => !YEAR.test(t)).join(" ") || "<woorden>";
+    const example = (bron.skill.voorbeelden[0] ?? "").replace("<woorden>", words);
+    return `Gedekt door skill ${bron.skill.naam} (tools ${bron.skill.tools}): ${example}`;
+  }
+  if (bron.id === "dataoverheid") return undefined;
+  return `Bron: ${bron.naam} — ${bron.api.type} ${bron.api.basis} (sleutel: ${bron.api.sleutel})`;
+}
+
+/** Sibling skills of the first (up to 3) catalog hits that are tables (StatLine and the like). */
+function tableSkills(datasets: readonly HitView[]): Set<string> {
+  const tables = new Set<string>();
+  for (const d of datasets) {
+    if (tables.size >= 3) break;
+    if (d.toegang.skill && d.toegang.tabel) tables.add(d.toegang.skill);
+  }
+  return tables;
+}
+
+/** How to go on with the catalog hits: query the first queryable one, else look at the first one's details. */
+function datasetTip(datasets: readonly HitView[]): string | undefined {
+  const q = datasets.find((d) => QUERYABLE_TYPES.has(d.toegang.type));
+  if (q)
+    return `Bevragen (${q.toegang.type}): overheid_query {dataset: "${q.naam}", schema: true} → overheid_query {dataset: "${q.naam}", filter: ["veld=waarde"], limit: 25}`;
+  if (datasets.length) return `Details + endpoints van een dataset: overheid_dataset {id: "${datasets[0]?.naam}"}`;
+  return undefined;
+}
+
+/** Next steps, as tool calls. */
+export function advise(ms: readonly Match[], datasets: readonly HitView[], vrij: readonly string[], ws: readonly string[] = []): string[] {
+  const tips: string[] = [];
+  const top = topTip(ms[0], ws);
+  if (top) tips.push(top);
+  const tables = tableSkills(datasets);
+  for (const t of tables) tips.push(`Catalogus-tabel: ${t}`);
+  const next = tables.size ? undefined : datasetTip(datasets);
+  if (next) tips.push(next);
+  if (!datasets.length) tips.push("Niets in de catalogus: probeer synoniemen, overheid_search_datasets met theme/org/author, of de bronnen hierboven direct.");
+  for (const x of vrij) tips.push(`Niet open: ${x}`);
+  return tips;
+}

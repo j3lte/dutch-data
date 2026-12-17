@@ -1,0 +1,50 @@
+{
+  "help": "https://data.overheid.nl/data/api/3/action/help_show?name=package_search",
+  "success": true,
+  "result": {
+    "count": 3,
+    "sort": "score desc, metadata_modified desc",
+    "results": [
+      {
+        "name": "83723ned-kerncijfers",
+        "title": "Kerncijfers wijken en buurten",
+        "identifier": "https://opendata.cbs.nl/ODataApi/OData/83723NED",
+        "organization": "centraal-bureau-voor-de-statistiek",
+        "authority": "http://standaarden.overheid.nl/owms/terms/Centraal_Bureau_voor_de_Statistiek",
+        "res_format": ["http://publications.europa.eu/resource/authority/file-type/JSON"],
+        "res_url": ["https://opendata.cbs.nl/ODataApi/OData/83723NED"],
+        "theme": ["http://standaarden.overheid.nl/owms/terms/Bestuur"],
+        "modified": "2026-11-02T10:00:00",
+        "frequency": "http://publications.europa.eu/resource/authority/frequency/ANNUAL",
+        "access_rights": "http://publications.europa.eu/resource/authority/access-right/PUBLIC",
+        "dataset_status": "http://data.overheid.nl/status/beschikbaar"
+      },
+      {
+        "name": "11398-open-data-rdw--keuringen",
+        "title": "Open Data RDW: Keuringen",
+        "identifier": "https://opendata.rdw.nl/api/views/vkij-7mwc",
+        "organization": "opendata-rdw-nl",
+        "authority": "http://standaarden.overheid.nl/owms/terms/RDW_(Dienst_Wegverkeer)",
+        "res_format": ["http://publications.europa.eu/resource/authority/file-type/CSV"],
+        "res_url": ["https://opendata.rdw.nl/api/views/vkij-7mwc/rows.csv?accessType=DOWNLOAD"],
+        "modified": "2026-12-01T06:00:00",
+        "high_value": "true",
+        "access_rights": "http://publications.europa.eu/resource/authority/access-right/PUBLIC",
+        "dataset_status": "http://data.overheid.nl/status/beschikbaar"
+      },
+      {
+        "name": "geheim-register",
+        "title": "Gesloten register",
+        "organization": "data-overheid-nl",
+        "res_format": [],
+        "res_url": [],
+        "access_rights": "http://publications.europa.eu/resource/authority/access-right/NON_PUBLIC",
+        "dataset_status": "http://data.overheid.nl/status/niet_beschikbaar"
+      }
+    ],
+    "search_facets": {
+      "organization": { "items": [ { "name": "opendata-rdw-nl", "count": 1 }, { "name": "centraal-bureau-voor-de-statistiek", "count": 2 } ] },
+      "res_format": { "items": [ { "name": "http://publications.europa.eu/resource/authority/file-type/CSV", "count": 1 }, { "name": "http://publications.europa.eu/resource/authority/file-type/JSON", "count": 2 } ] }
+    }
+  }
+}

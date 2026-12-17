@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Proceduresoorten xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#artikel81ROzaken</Identifier>
+    <Naam>Artikel 81 RO-zaken</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#bodemzaak</Identifier>
+    <Naam>Bodemzaak</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#cassatie</Identifier>
+    <Naam>Cassatie</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#cassatieInHetBelangDerWet</Identifier>
+    <Naam>Cassatie in het belang der wet</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#conservatoireMaatregel</Identifier>
+    <Naam>Conservatoire maatregel</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#eersteAanlegEnkelvoudig</Identifier>
+    <Naam>Eerste aanleg - enkelvoudig</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#eersteAanlegMeervoudig</Identifier>
+    <Naam>Eerste aanleg - meervoudig</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#eersteEnEnigeAanleg</Identifier>
+    <Naam>Eerste en enige aanleg</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#herziening</Identifier>
+    <Naam>Herziening</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#hogerBeroep</Identifier>
+    <Naam>Hoger beroep</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#hogerBeroepKortGeding</Identifier>
+    <Naam>Hoger beroep kort geding</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#kortGeding</Identifier>
+    <Naam>Kort geding</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#mondelingeUitspraak</Identifier>
+    <Naam>Mondelinge uitspraak</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#peek</Identifier>
+    <Naam>Peek</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#prejudicieleBeslissing</Identifier>
+    <Naam>Prejudiciële beslissing</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#prejudicieelVerzoek</Identifier>
+    <Naam>Prejudicieel verzoek</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#prejudicieleSpoedprocedure(PPU)</Identifier>
+    <Naam>Prejudiciële spoedprocedure (PPU)</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#proceskostenveroordeling</Identifier>
+    <Naam>Proceskostenveroordeling</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#procesverbaal</Identifier>
+    <Naam>Proces-verbaal</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#raadkamer</Identifier>
+    <Naam>Raadkamer</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#rekestprocedure</Identifier>
+    <Naam>Rekestprocedure</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#schadevergoedingsuitspraak</Identifier>
+    <Naam>Schadevergoedingsuitspraak</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#tussenuitspraakBestuurlijkeLus</Identifier>
+    <Naam>Tussenuitspraak bestuurlijke lus</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#uitspraakNaPrejudicieleBeslissing</Identifier>
+    <Naam>Uitspraak na prejudiciële beslissing</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#vereenvoudigdeBehandeling</Identifier>
+    <Naam>Vereenvoudigde behandeling</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#versneldeBehandeling</Identifier>
+    <Naam>Versnelde behandeling</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#verstek</Identifier>
+    <Naam>Verstek</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#verwijzingNaHogeRaad</Identifier>
+    <Naam>Verwijzing na Hoge Raad</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#verzet</Identifier>
+    <Naam>Verzet</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#voorlopigeVoorziening</Identifier>
+    <Naam>Voorlopige voorziening</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#voorlopigeVoorzieningbodemzaak</Identifier>
+    <Naam>Voorlopige voorziening+bodemzaak</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#wraking</Identifier>
+    <Naam>Wraking</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#opTegenspraak</Identifier>
+    <Naam>Op tegenspraak</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#belemmeringenwetPrivaatrecht</Identifier>
+    <Naam>Belemmeringenwet Privaatrecht</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#artikel80aROzaken</Identifier>
+    <Naam>Artikel 80a RO-zaken</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#beschikking</Identifier>
+    <Naam>Beschikking</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#tussenbeschikking</Identifier>
+    <Naam>Tussenbeschikking</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#herroeping</Identifier>
+    <Naam>Herroeping</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#verschoning</Identifier>
+    <Naam>Verschoning</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#tussenuitspraak</Identifier>
+    <Naam>Tussenuitspraak</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#geheimhoudingsbeslissing</Identifier>
+    <Naam>Geheimhoudingsbeslissing</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#NCC</Identifier>
+    <Naam>NCC</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#NCCA</Identifier>
+    <Naam>NCCA</Naam>
+  </Proceduresoort>
+  <Proceduresoort>
+    <Identifier>http://psi.rechtspraak.nl/procedure#beslissingRC</Identifier>
+    <Naam>Beslissing RC</Naam>
+  </Proceduresoort>
+</Proceduresoorten>

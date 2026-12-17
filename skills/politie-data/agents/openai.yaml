@@ -1,0 +1,4 @@
+# Codex skill metadata (picker name and description). Model-invoked: no policy block.
+interface:
+  display_name: "Politie Data"
+  short_description: "Dutch police open data: crime, overlast, response times, wanted"

@@ -1,0 +1,4 @@
+# allow-list: the image only needs the bundle
+*
+!dist/
+!dist/dutch-data.js

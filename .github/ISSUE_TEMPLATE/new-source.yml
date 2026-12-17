@@ -1,0 +1,60 @@
+name: New data source
+description: A Dutch public data API the tools can't reach yet. One source per issue.
+labels: [new-source, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A new source needs every point under [New sources](https://github.com/j3lte/dutch-data/blob/main/SCOPE.md#new-sources) in `SCOPE.md`. Work on it starts only after this issue is accepted.
+
+        First check whether `overheid_search_datasets` and `overheid_get` already reach the data: many government APIs are in the data.overheid.nl catalogue.
+  - type: input
+    id: provider
+    attributes:
+      label: Provider
+      description: The public body that publishes the data.
+      placeholder: De Nederlandse Bank
+    validations:
+      required: true
+  - type: input
+    id: docs
+    attributes:
+      label: API documentation
+      description: Link to the official API documentation.
+      placeholder: https://...
+    validations:
+      required: true
+  - type: dropdown
+    id: access
+    attributes:
+      label: Access
+      options:
+        - Public, no key
+        - Free key, anyone can get one
+        - Paid, or restricted to some users
+    validations:
+      required: true
+  - type: input
+    id: licence
+    attributes:
+      label: Licence or terms
+      description: The licence of the data, or a link to the terms of use.
+      placeholder: CC0, CC-BY 4.0, ...
+    validations:
+      required: true
+  - type: textarea
+    id: questions
+    attributes:
+      label: Questions it would answer
+      description: At least three real questions, and what the existing tools return for them today.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: It is a documented API, not a website to scrape.
+          required: true
+        - label: I searched open and closed issues for a duplicate.
+          required: true

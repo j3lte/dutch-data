@@ -1,0 +1,437 @@
+/**
+ * Fake CBS tables for the tool tests. Values are chosen so that sums and shares are easy to check by hand.
+ */
+import type { FakeCode, FakeTable, Obs } from "./fake.ts";
+
+// ---------- 03759ned: population by sex, age, marital status, region ----------
+
+const AGES: FakeCode[] = [{ id: "10000", title: "Totaal" }];
+for (let a = 0; a <= 104; a++) AGES.push({ id: `a${a}`, title: `${a} jaar` });
+AGES.push({ id: "a105", title: "105 jaar of ouder" });
+// overlapping open-ended code next to the single years (03759ned has it): must never be summed into a band
+AGES.push({ id: "p95", title: "95 jaar of ouder" });
+const AGE_OF = new Map<string, number>();
+for (let a = 0; a <= 105; a++) AGE_OF.set(`a${a}`, a);
+
+/** Region weight; GM0001 is an abolished gemeente without values. */
+const REGION: Record<string, number> = { NL01: 100, PV26: 10, PV29: 5, CR17: 7, GM0344: 4, GM0307: 3, GM0363: 8, GM0518: 6, GM1695: 1, GM1714: 2 };
+
+/** Units per age code: one per single year, ×2 for 65+ in Noord-Beveland (an older gemeente); total = sum of singles. */
+function ageUnits(region: string, age: string): number {
+  const old = region === "GM1695" ? 2 : 1;
+  if (age === "10000") return 65 + 41 * old; // 0..64 → 65, 65..104 + 105+ → 41 codes
+  if (age === "p95") return 999;
+  const a = AGE_OF.get(age) ?? 0;
+  return a >= 65 ? old : 1;
+}
+
+export function bevValue(o: Obs): number | null {
+  const r = REGION[o.RegioS as string];
+  if (r === undefined) return null;
+  const sex = o.Geslacht === "T001038" ? 2 : 1;
+  const year = Number((o.Perioden as string).slice(0, 4)) - 2023;
+  const bs = o.BurgerlijkeStaat === "T001019" ? 1 : 0;
+  const v = r * sex * ageUnits(o.RegioS as string, o.Leeftijd as string) * year * bs;
+  return o.Measure === "M000365" ? v + 0.5 : v;
+}
+
+export const BEVOLKING: FakeTable = {
+  id: "03759ned",
+  title: "Bevolking op 1 januari en gemiddeld; geslacht, leeftijd en regio",
+  backend: "v4",
+  summary: "Bevolking op 1 januari",
+  description:
+    "<p>INHOUDSOPGAVE</p>\n1. Toelichting\n2. Definities\n\n1. TOELICHTING\nBevolking naar geslacht &amp; leeftijd. Zie <a href='https://www.cbs.nl/x'>CBS</a>.\n2. DEFINITIES EN VERKLARING VAN SYMBOLEN\nBevolking: alle ingezetenen.\n",
+  dims: [
+    { id: "BurgerlijkeStaat", kind: "Dimension", codes: [{ id: "T001019", title: "Totaal burgerlijke staat" }, { id: "1010", title: "Ongehuwd" }] },
+    { id: "Geslacht", kind: "Dimension", codes: [{ id: "T001038", title: "Totaal mannen en vrouwen" }, { id: "3000", title: "Mannen" }, { id: "4000", title: "Vrouwen" }] },
+    { id: "Leeftijd", kind: "Dimension", codes: AGES },
+    {
+      id: "RegioS",
+      kind: "GeoDimension",
+      title: "Regio's",
+      codes: [
+        { id: "NL01", title: "Nederland", group: "NL" },
+        { id: "PV26", title: "Utrecht (PV)", group: "PV" },
+        { id: "PV29", title: "Zeeland (PV)", group: "PV" },
+        { id: "CR17", title: "Utrecht (CR)", group: "CRPV26" },
+        { id: "GM0344", title: "Utrecht (gemeente)", group: "GMPV26" },
+        { id: "GM0307", title: "Amersfoort", group: "GMPV26" },
+        { id: "GM0363", title: "Amsterdam", group: "GMPV27" },
+        { id: "GM0518", title: "'s-Gravenhage (gemeente)", group: "GMPV28" },
+        { id: "GM1695", title: "Noord-Beveland", group: "GMPV29" },
+        { id: "GM1714", title: "Sluis", group: "GMPV29" },
+        // abolished gemeente named like the provincie, as GM0877 Zeeland in the real table
+        { id: "GM0001", title: "Zeeland", group: "GMPV29", description: "Opgeheven per 01-01-1994, overgegaan naar:\r\n- Landerd (GM1685)" },
+      ],
+      groups: [
+        { id: "NL", title: "Nederland" },
+        { id: "PV", title: "Provincies" },
+        { id: "CRPV", title: "COROP gebieden per provincie" },
+        { id: "CRPV26", title: "Utrecht (PV)", parent: "CRPV" },
+        { id: "GMPV", title: "Gemeenten per provincie" },
+        { id: "GMPV26", title: "Utrecht (PV)", parent: "GMPV" },
+        { id: "GMPV27", title: "Noord-Holland (PV)", parent: "GMPV" },
+        { id: "GMPV28", title: "Zuid-Holland (PV)", parent: "GMPV" },
+        { id: "GMPV29", title: "Zeeland (PV)", parent: "GMPV" },
+      ],
+    },
+    {
+      id: "Perioden",
+      kind: "TimeDimension",
+      codes: [
+        { id: "2024JJ00", title: "2024", status: "Definitief" },
+        { id: "2025JJ00", title: "2025", status: "Definitief" },
+        { id: "2026JJ00", title: "2026", status: "Voorlopig" },
+      ],
+    },
+  ],
+  measures: [
+    { id: "M000352", title: "Bevolking op 1 januari" },
+    { id: "M000365", title: "Gemiddelde bevolking", type: "Double" },
+  ],
+  value: bevValue,
+};
+
+// ---------- 85458NED: herkomst ----------
+
+const HERKOMST_W: Record<string, number> = { T001040: 100, "1012600": 40, "2012605": 60, H007933: 15, H008859: 45, H008766: 5 };
+const HERKOMST_R: Record<string, number> = { NL01: 100, GM0599: 7, GM0363: 9 };
+
+export const HERKOMST: FakeTable = {
+  id: "85458NED",
+  title: "Bevolking; herkomstland, geboorteland, leeftijd, regio, 1 januari",
+  backend: "v4",
+  dims: [
+    { id: "Geboorteland", kind: "Dimension", codes: [{ id: "T001638", title: "Totaal" }, { id: "G1", title: "Nederland" }, { id: "G2", title: "Buitenland" }] },
+    { id: "Geslacht", kind: "Dimension", codes: [{ id: "T001038", title: "Totaal mannen en vrouwen" }, { id: "3000", title: "Mannen" }, { id: "4000", title: "Vrouwen" }] },
+    { id: "Leeftijd", kind: "Dimension", codes: [{ id: "10000", title: "Totaal" }, { id: "70100", title: "0 tot 5 jaar" }] },
+    {
+      id: "RegioS",
+      kind: "GeoDimension",
+      codes: [
+        { id: "NL01", title: "Nederland" },
+        { id: "GM0599", title: "Rotterdam" },
+        { id: "GM0363", title: "Amsterdam" },
+      ],
+    },
+    {
+      id: "Herkomstland",
+      kind: "Dimension",
+      codes: [
+        { id: "T001040", title: "Totaal" },
+        { id: "1012600", title: "Nederland", group: "1" },
+        { id: "2012605", title: "Buiten Nederland", group: "1" },
+        { id: "H007933", title: "Europa (exclusief Nederland)", group: "1" },
+        { id: "H008859", title: "Buiten Europa", group: "1" },
+        { id: "H008766", title: "Turkije", group: "3" },
+      ],
+      groups: [
+        { id: "1", title: "Totalen" },
+        { id: "3", title: "Buiten Europa: 5 grote groepen" },
+      ],
+    },
+    { id: "Perioden", kind: "TimeDimension", codes: [{ id: "2026JJ00", title: "2026" }] },
+  ],
+  measures: [{ id: "M000352", title: "Bevolking" }],
+  value(o) {
+    const w = (HERKOMST_W[o.Herkomstland as string] ?? 0) * (HERKOMST_R[o.RegioS as string] ?? 0);
+    const g = o.Geboorteland === "T001638" ? 1 : 0.5;
+    const s = o.Geslacht === "T001038" ? 1 : 0.5;
+    const l = o.Leeftijd === "10000" ? 1 : 0.1;
+    return w * g * s * l;
+  },
+};
+
+// ---------- 37259ned: population change ----------
+
+const ONTW: [string, string, string | undefined, number][] = [
+  ["M000352", "Bevolking op 1 januari", undefined, 900_000],
+  ["M000167", "Immigratie", "Vestiging in de gemeente", 30_000],
+  ["M000168", "Emigratie inclusief administratieve c...", "Vertrek uit de gemeente", 20_000],
+  ["M003485_1", "Uit andere gemeente", "Vestiging in de gemeente", 40_000],
+  ["M003485_2", "Naar andere gemeente", "Vertrek uit de gemeente", 45_000],
+  ["M004453", "Vestigingsoverschot inclusief correcties", undefined, 5_000],
+  ["D000128_2", "Levend geboren kinderen", "Levend geboren kinderen", 10_000],
+  ["M000134_2", "Overledenen", "Overledenen", 6_000],
+  ["M000315", "Geboorteoverschot", undefined, 4_000],
+  ["M000101_2", "Bevolkingsgroei", undefined, 9_000],
+  ["M000101_3", "Bevolkingsgroei, relatief", undefined, 10],
+];
+const ONTW_BASE = new Map(ONTW.map(([id, , , v]) => [id, v]));
+
+export const ONTWIKKELING: FakeTable = {
+  id: "37259ned",
+  title: "Bevolkingsontwikkeling; levend geborenen, overledenen en migratie per regio",
+  backend: "v4",
+  dims: [
+    { id: "Geslacht", kind: "Dimension", codes: [{ id: "T001038", title: "Mannen en vrouwen" }, { id: "3000", title: "Mannen" }, { id: "4000", title: "Vrouwen" }] },
+    { id: "RegioS", kind: "GeoDimension", codes: [{ id: "NL01", title: "Nederland" }, { id: "GM0363", title: "Amsterdam" }] },
+    { id: "Perioden", kind: "TimeDimension", codes: [{ id: "2023JJ00", title: "2023" }, { id: "2024JJ00", title: "2024" }] },
+  ],
+  measures: ONTW.map(([id, title, group]) => ({ id, title, ...(group ? { group } : {}) })),
+  value(o) {
+    // a missing observation: Amsterdam's 2023 emigration
+    if (o.RegioS === "GM0363" && o.Perioden === "2023JJ00" && o.Measure === "M000168") return null;
+    const r = o.RegioS === "NL01" ? 10 : 1;
+    const s = o.Geslacht === "T001038" ? 1 : 0.5;
+    const y = o.Perioden === "2024JJ00" ? 1000 : 0;
+    return ((ONTW_BASE.get(o.Measure as string) ?? 0) + y) * r * s;
+  },
+};
+
+// ---------- 85468NED / 85451NED: immigration by country of birth / nationality ----------
+
+function immiTable(id: string, dim: "Geboorteland" | "Nationaliteit", title: string): FakeTable {
+  return {
+    id,
+    title,
+    backend: "v4",
+    dims: [
+      { id: "Geslacht", kind: "Dimension", codes: [{ id: "T001038", title: "Totaal mannen en vrouwen" }, { id: "3000", title: "Mannen" }, { id: "4000", title: "Vrouwen" }] },
+      { id: "Leeftijd", kind: "Dimension", codes: [{ id: "10000", title: "Totaal" }, { id: "51300", title: "0 tot 20 jaar" }] },
+      {
+        id: dim,
+        kind: "Dimension",
+        codes: [
+          { id: "T001175", title: "Totaal" },
+          { id: "G008691", title: "Nederland", group: "1" },
+          { id: "G008806", title: "Totaal buiten Nederland", group: "1" },
+          { id: "G2", title: "Afrika", group: "2" },
+          { id: "G3", title: "Afrika (exclusief Marokko)", group: "2" },
+          { id: "G4", title: "Marokko", group: "3" },
+          { id: "G5", title: "Syrië", group: "3" },
+          // starts with "Nederland" but is a country, not the top-level total
+          { id: "G6", title: "Nederlands-Nieuw-Guinea", group: "3" },
+        ],
+      },
+      { id: "RegioS", kind: "GeoDimension", codes: [{ id: "NL01", title: "Nederland" }, { id: "GM0363", title: "Amsterdam" }] },
+      { id: "Perioden", kind: "TimeDimension", codes: [{ id: "2023JJ00", title: "2023" }, { id: "2024JJ00", title: "2024" }] },
+    ],
+    measures: [
+      { id: "M000167", title: "Immigratie" },
+      { id: "M000168", title: "Emigratie inclusief administratieve c..." },
+      { id: "M000244", title: "Migratiesaldo inclusief administratie..." },
+      { id: "M000100", title: "Administratieve opnemingen" },
+    ],
+    value(o) {
+      const c = { T001175: 1000, G008691: 100, G008806: 900, G2: 50, G3: 30, G4: 20, G5: 80 }[o[dim] as string] ?? 0;
+      const m = { M000167: 3, M000168: 2, M000244: 1, M000100: 0.1 }[o.Measure as string] ?? 0;
+      const r = o.RegioS === "NL01" ? 10 : 1;
+      return c * m * r;
+    },
+  };
+}
+
+export const IMMI = immiTable("85468NED", "Geboorteland", "Immigratie en emigratie; geslacht, leeftijd, geboorteland, regio");
+export const IMMI_NAT = immiTable("85451NED", "Nationaliteit", "Immi- en emigratie; geslacht, leeftijd, nationaliteit, regio");
+
+// ---------- Kerncijfers wijken en buurten 2026 / 2025 ----------
+
+const WB_CODES: FakeCode[] = [
+  { id: "NL00", title: "Nederland" },
+  { id: "GM0363", title: "Amsterdam" },
+  { id: "WK0363AB", title: "Jordaan" },
+  { id: "BU0363AB01", title: "Jordaan-Noord" },
+  { id: "WK036301", title: "Binnenstad" },
+  { id: "GM0344", title: "Utrecht" },
+  { id: "WK034401", title: "Binnenstad" },
+  { id: "BU03440532", title: "Wilhelminapark en omgeving" },
+  { id: "BU03441041", title: "Rijnenburg" },
+];
+const INWONERS: Record<string, number> = {
+  NL00: 18_000_000,
+  GM0363: 940_000,
+  WK0363AB: 19_355,
+  BU0363AB01: 9_000,
+  WK036301: 1_000,
+  GM0344: 378_000,
+  WK034401: 17_000,
+  BU03440532: 2_000,
+  BU03441041: 50,
+};
+const WOZ: Record<string, number> = { WK0363AB: 556, BU0363AB01: 600, WK036301: 700, WK034401: 500, BU03440532: 1136, BU03441041: 1093 };
+const INKOMEN: Record<string, number> = { WK0363AB: 45.8, BU0363AB01: 47, WK034401: 40 };
+const GEMEENTE: Record<string, string> = { NL00: "Nederland", GM0363: "Amsterdam", WK0363AB: "Amsterdam", BU0363AB01: "Amsterdam", WK036301: "Amsterdam" };
+
+const WB_DIM = { id: "WijkenEnBuurten", kind: "GeoDetailDimension" as const, codes: WB_CODES };
+
+export const KWB_2026: FakeTable = {
+  id: "86358NED",
+  title: "Kerncijfers wijken en buurten 2026",
+  backend: "v4",
+  dims: [WB_DIM],
+  measures: [
+    { id: "GM000C", title: "Gemeentenaam", group: "Regioaanduiding", type: "String", unit: "naam" },
+    { id: "T001036", title: "Aantal inwoners", group: "Bevolking" },
+    // defined, but no values yet in the newest table
+    { id: "M001642", title: "Gemiddelde WOZ-waarde van woningen", group: "Wonen en vastgoed", unit: "x 1 000 euro" },
+  ],
+  value(o) {
+    const c = o.WijkenEnBuurten as string;
+    if (o.Measure === "GM000C") return GEMEENTE[c] ?? "Utrecht";
+    if (o.Measure === "T001036") return INWONERS[c] ?? null;
+    return null;
+  },
+};
+
+export const KWB_2025: FakeTable = {
+  id: "86165NED",
+  title: "Kerncijfers wijken en buurten 2025",
+  backend: "v4",
+  dims: [WB_DIM],
+  measures: [
+    { id: "T001036", title: "Aantal inwoners", group: "Bevolking" },
+    { id: "M001642", title: "Gemiddelde WOZ-waarde van woningen", group: "Wonen en vastgoed", unit: "x 1 000 euro" },
+    { id: "M000224", title: "Gemiddeld inkomen per inwoner", group: "Inkomen", unit: "x 1 000 euro" },
+  ],
+  value(o) {
+    const c = o.WijkenEnBuurten as string;
+    if (o.Measure === "T001036") return (INWONERS[c] ?? 0) - 5;
+    if (o.Measure === "M001642") return WOZ[c] ?? null;
+    return INKOMEN[c] ?? null;
+  },
+};
+
+// ---------- Gebieden in Nederland ----------
+
+const GEBIEDEN_ROWS: Record<string, Record<string, string | number>> = {
+  GM0344: { PV0001: "PV26", PV0002: "Utrecht", VR0001: "VR09", VR0002: "Utrecht", GG0001: "GG2514", GG0002: "GGD Regio Utrecht", INW: 378_000 },
+  GM0307: { PV0001: "PV26", PV0002: "Utrecht", VR0001: "VR09", VR0002: "Utrecht", GG0001: "GG2514", GG0002: "GGD Regio Utrecht", INW: 160_000 },
+  GM0363: { PV0001: "PV27", PV0002: "Noord-Holland", VR0001: "VR13", VR0002: "Amsterdam-Amstelland", GG0001: "GG3406", GG0002: "GGD Amsterdam", INW: 940_000 },
+  GM0362: { PV0001: "PV27", PV0002: "Noord-Holland", VR0001: "VR13", VR0002: "Amsterdam-Amstelland", GG0001: "GG3406", GG0002: "GGD Amsterdam", INW: 95_000 },
+};
+
+function gebiedenTable(id: string, year: string): FakeTable {
+  return {
+    id,
+    title: `Gebieden in Nederland ${year}`,
+    backend: "v4",
+    dims: [
+      {
+        id: "RegioS",
+        kind: "GeoDimension",
+        codes: [
+          { id: "GM0344", title: "Utrecht (gemeente)" },
+          { id: "GM0307", title: "Amersfoort" },
+          { id: "GM0363", title: "Amsterdam" },
+          { id: "GM0362", title: "Amstelveen" },
+        ],
+      },
+    ],
+    measures: [
+      { id: "GM000C_1", title: "Naam", group: "Codes en namen van gemeenten", type: "String" },
+      { id: "PV0001", title: "Code", group: "Provincies", type: "String" },
+      { id: "PV0002", title: "Naam", group: "Provincies", type: "String" },
+      { id: "VR0001", title: "Code", group: "Veiligheidsregio's", type: "String" },
+      { id: "VR0002", title: "Naam", group: "Veiligheidsregio's", type: "String" },
+      { id: "GG0001", title: "Code", group: "GGD-regio's", type: "String" },
+      { id: "GG0002", title: "Naam", group: "GGD-regio's", type: "String" },
+      { id: "INW", title: "Inwonertal", group: "Statistische gegevens" },
+    ],
+    value(o) {
+      const row = GEBIEDEN_ROWS[o.RegioS as string] ?? {};
+      if (o.Measure === "GM000C_1") return "x";
+      return row[o.Measure as string] ?? null;
+    },
+  };
+}
+
+export const GEBIEDEN_2026 = gebiedenTable("86247NED", "2026");
+/** An early release titled with a future year: never picked as "the latest". */
+export const GEBIEDEN_FUTURE = gebiedenTable("99999NED", "2099");
+
+// ---------- v3: a dataderden table and a table where v4 lags v3 ----------
+
+export const POLITIE: FakeTable = {
+  id: "47013NED",
+  title: "Geregistreerde misdrijven en aangiften; soort misdrijf, gemeente 2026",
+  backend: "derden",
+  catalog: "Politie",
+  dims: [
+    { id: "SoortMisdrijf", kind: "Dimension", codes: [{ id: "0.0.0", title: "Totaal misdrijven" }, { id: "1.1.1", title: "1.1.1 Diefstal/inbraak woning" }] },
+    { id: "RegioS", kind: "GeoDimension", codes: [{ id: "NL01", title: "Nederland" }, { id: "GM0363", title: "Amsterdam" }, { id: "GM0344", title: "Utrecht" }] },
+    {
+      id: "Perioden",
+      kind: "TimeDimension",
+      codes: [
+        { id: "2025MM01", title: "2025 januari" },
+        { id: "2025MM02", title: "2025 februari" },
+        { id: "2025JJ00", title: "2025", status: "Voorlopig" },
+      ],
+    },
+  ],
+  measures: [
+    { id: "GeregistreerdeMisdrijven_1", title: "Geregistreerde misdrijven" },
+    { id: "Aangiften_2", title: "Aangiften" },
+  ],
+  value(o) {
+    const r = { NL01: 1000, GM0363: 100, GM0344: 50 }[o.RegioS as string] ?? 0;
+    const s = o.SoortMisdrijf === "0.0.0" ? 10 : 1;
+    const p = (o.Perioden as string).endsWith("JJ00") ? 12 : 1;
+    return r * s * p * (o.Measure === "Aangiften_2" ? 0.5 : 1);
+  },
+  capAt: 4,
+};
+
+export const LAGGING: FakeTable = {
+  id: "85322NED",
+  title: "Slachtofferschap traditionele criminaliteit; regio",
+  backend: "lag",
+  dims: [
+    { id: "Marges", kind: "Dimension", codes: [{ id: "MW00000", title: "Waarde" }, { id: "MOG0095", title: "Ondergrens 95%-interval" }] },
+    { id: "RegioS", kind: "GeoDimension", codes: [{ id: "NL01", title: "Nederland" }] },
+    { id: "Perioden", kind: "TimeDimension", codes: [{ id: "2021JJ00", title: "2021" }, { id: "2023JJ00", title: "2023" }, { id: "2025JJ00", title: "2025" }] },
+  ],
+  measures: [{ id: "TotaalSlachtoffers_1", title: "Totaal slachtoffers", unit: "%" }],
+  value: (o) => (o.Marges === "MW00000" ? 15 : 14),
+};
+
+/** An English table and a discontinued one, for search. */
+export const ENGLISH: FakeTable = {
+  id: "85510ENG",
+  title: "Population; sex, age and nationality, 1 January",
+  backend: "v3",
+  lang: "en",
+  status: "Regular",
+  dims: [{ id: "Periods", kind: "TimeDimension", codes: [{ id: "2026JJ00", title: "2026" }] }],
+  measures: [{ id: "Population_1", title: "Population" }],
+};
+
+export const DISCONTINUED: FakeTable = {
+  id: "37296ned",
+  title: "Bevolking; kerncijfers",
+  backend: "v4",
+  status: "Gediscontinueerd",
+  modified: "2019-01-01",
+  description: "Werkloosheid en bevolking, kerncijfers",
+  dims: [{ id: "Perioden", kind: "TimeDimension", codes: [{ id: "2018JJ00", title: "2018" }] }],
+  measures: [{ id: "M1", title: "Bevolking" }],
+};
+
+export const ARBEID: FakeTable = {
+  id: "80590ned",
+  title: "Arbeidsdeelname en kerncijfers per maand",
+  backend: "v4",
+  // the title doesn't mention werkloosheid: found through the description search
+  description: "Werkloosheid en arbeidsdeelname per maand",
+  dims: [{ id: "Perioden", kind: "TimeDimension", codes: [{ id: "2026MM10", title: "2026 oktober" }] }],
+  measures: [{ id: "M2", title: "Werkloze beroepsbevolking" }],
+};
+
+export const ALL_TABLES: FakeTable[] = [
+  BEVOLKING,
+  HERKOMST,
+  ONTWIKKELING,
+  IMMI,
+  IMMI_NAT,
+  KWB_2026,
+  KWB_2025,
+  GEBIEDEN_2026,
+  GEBIEDEN_FUTURE,
+  POLITIE,
+  LAGGING,
+  ENGLISH,
+  DISCONTINUED,
+  ARBEID,
+];

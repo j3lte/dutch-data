@@ -1,0 +1,173 @@
+// Offline tests: filter clauses, count groups, court ranking, and "today" in Europe/Amsterdam (fixed system clock).
+import { afterAll, afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
+import { dateRange } from "../../../src/sources/rechtspraak/dates.ts";
+import { buildFilters, type FilterInput } from "../../../src/sources/rechtspraak/filters.ts";
+import { clip, groups, type GroupBy } from "../../../src/sources/rechtspraak/groups.ts";
+import { actief, courtRank, type Instantie } from "../../../src/sources/rechtspraak/lists.ts";
+import type { Zoek } from "../../../src/sources/rechtspraak/search.ts";
+import { cleanupTempDirs, mockFetch, restoreFetch, text, useTempConfig, type FetchCall } from "../../helpers.ts";
+import { fixture } from "./fixtures.ts";
+
+const RG = "http://psi.rechtspraak.nl/rechtsgebied#";
+const HR = "http://standaarden.overheid.nl/owms/terms/Hoge_Raad_der_Nederlanden";
+const PHR = "http://standaarden.overheid.nl/owms/terms/Parket_bij_de_Hoge_Raad";
+
+/** Value lists from the fixtures; anything else is a 404 (the tests here send no searches). */
+function lists(): FetchCall[] {
+  return mockFetch((u) => {
+    if (u.pathname === "/Waardelijst/Instanties") return text(fixture("instanties.xml"), 200, "application/xml");
+    if (u.pathname === "/Waardelijst/Rechtsgebieden") return text(fixture("rechtsgebieden.xml"), 200, "application/xml");
+    return undefined;
+  });
+}
+
+beforeEach(() => {
+  useTempConfig();
+});
+afterEach(() => {
+  restoreFetch();
+  setSystemTime(); // back to the real clock
+});
+afterAll(() => {
+  cleanupTempDirs();
+});
+
+describe("today is Amsterdam's, not UTC's", () => {
+  // 23:30 UTC on 31 December is 00:30 on 1 January in Amsterdam (winter, +01:00); 22:30 UTC in July is 00:30 (+02:00)
+  test.each([
+    ["2026-12-31T23:30:00Z", "2026-12-01..", ["2026-12-01", "2027-01-01"]],
+    ["2026-12-31T23:30:00Z", "2027-01-01..", ["2027-01-01", "2027-01-01"]], // reversed if "today" were UTC's
+    ["2026-07-14T22:30:00Z", "2026-07..", ["2026-07-01", "2026-07-15"]],
+    ["2026-07-14T21:30:00Z", "2026-07..", ["2026-07-01", "2026-07-14"]], // 23:30 in Amsterdam: same day
+    ["2026-12-31T23:30:00Z", "2026", ["2026-01-01", "2026-12-31"]], // a closed range does not depend on the clock
+  ])("at %s, %s is %j", (now, s, want) => {
+    setSystemTime(new Date(now));
+    expect(dateRange(s)).toEqual(want as [string, string]);
+  });
+  test("count groups default to Amsterdam's year and month", async () => {
+    setSystemTime(new Date("2026-12-31T23:30:00Z"));
+    const months = await groups("month", { zoek: {}, uitleg: {} });
+    expect(months).toEqual([{ label: "2027-01", zoek: { datum: ["2027-01-01", "2027-01-01"] } }]);
+    const years = await groups("year", { zoek: {}, uitleg: {} });
+    expect(years.map((g) => g.label)).toEqual(["2018", "2019", "2020", "2021", "2022", "2023", "2024", "2025", "2026", "2027"]);
+  });
+  test("a court abolished on 31 December is no longer current from Amsterdam's midnight", () => {
+    const court: Instantie = { id: "x", naam: "Oud", afkorting: "OUD", type: "Rechtbank", begin: null, eind: "2026-12-31" };
+    setSystemTime(new Date("2026-12-31T22:30:00Z")); // 23:30 in Amsterdam
+    expect(actief(court)).toBe(true);
+    setSystemTime(new Date("2026-12-31T23:30:00Z"));
+    expect(actief(court)).toBe(false);
+  });
+  test("an open date filter ends today in Amsterdam", async () => {
+    setSystemTime(new Date("2026-12-31T23:30:00Z"));
+    const f = await buildFilters({ date: "2027-01-01.." });
+    expect(f.zoek.datum).toEqual(["2027-01-01", "2027-01-01"]);
+  });
+});
+
+describe("filter clauses without value lists (no requests)", () => {
+  test.each<[string, FilterInput, Zoek, Record<string, unknown>]>([
+    ["defaults: only with text, newest first", {}, { alleenDoc: true, sort: "DESC" }, { alleenMetTekst: true }],
+    ["includeWithoutText, oldestFirst", { includeWithoutText: true, oldestFirst: true }, { alleenDoc: false, sort: "ASC" }, { alleenMetTekst: false }],
+    ["type", { type: "uitspraak" }, { alleenDoc: true, sort: "DESC", type: "Uitspraak" }, { type: "Uitspraak", alleenMetTekst: true }],
+    ["conclusie without HR: no parket switch", { type: "conclusie" }, { alleenDoc: true, sort: "DESC", type: "Conclusie" }, { type: "Conclusie", alleenMetTekst: true }],
+    ["date", { date: "2024-02" }, { alleenDoc: true, sort: "DESC", datum: ["2024-02-01", "2024-02-29"] }, { uitspraakdatum: "2024-02-01 t/m 2024-02-29", alleenMetTekst: true }],
+    ["modified, one day: since", { modified: "2026-12-01" }, { alleenDoc: true, sort: "DESC", gewijzigd: ["2026-12-01"] }, { gewijzigd: "2026-12-01 t/m nu", alleenMetTekst: true }],
+    ["modified, one month: since its first day", { modified: "2026-11" }, { alleenDoc: true, sort: "DESC", gewijzigd: ["2026-11-01"] }, { gewijzigd: "2026-11-01 t/m nu", alleenMetTekst: true }],
+    [
+      "modified, a range",
+      { modified: "2026-11..2026-12-10" },
+      { alleenDoc: true, sort: "DESC", gewijzigd: ["2026-11-01", "2026-12-10"] },
+      { gewijzigd: "2026-11-01 t/m 2026-12-10", alleenMetTekst: true },
+    ],
+    ["ljn: trimmed, upper case", { ljn: " aa1005 " }, { alleenDoc: true, sort: "DESC", ljn: "AA1005" }, { ljn: "AA1005", alleenMetTekst: true }],
+    ["a court list of only separators is no court filter", { court: [" , "] }, { alleenDoc: true, sort: "DESC" }, { alleenMetTekst: true }],
+  ])("%s", async (_name, input, zoek, uitleg) => {
+    const calls = lists();
+    const f = await buildFilters(input);
+    expect(f.zoek).toEqual(zoek);
+    expect(f.uitleg).toEqual(uitleg);
+    expect(Object.keys(f.uitleg)).toEqual(Object.keys(uitleg)); // key order is output order
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe("filter clauses with value lists", () => {
+  test("every clause, in output order; conclusies at the Hoge Raad go to the Parket", async () => {
+    lists();
+    const f = await buildFilters({ court: ["HR", "RBAMS, hr"], area: ["strafrecht", "belasting"], type: "conclusie", date: "2024", modified: "2026-12-01", ljn: "x" });
+    expect(f.zoek.instanties).toEqual([PHR, "http://standaarden.overheid.nl/owms/terms/Rechtbank_Amsterdam"]);
+    expect(f.zoek.rechtsgebieden).toEqual([`${RG}strafrecht`, `${RG}bestuursrecht_belastingrecht`]);
+    expect(Object.keys(f.uitleg)).toEqual(["instanties", "rechtsgebieden", "type", "let", "uitspraakdatum", "gewijzigd", "ljn", "alleenMetTekst"]);
+    expect(f.uitleg.instanties).toEqual(["Hoge Raad (HR)", "Rechtbank Amsterdam (RBAMS)", "Hoge Raad (HR)"]); // labels per input, as resolved
+    expect(f.uitleg.rechtsgebieden).toEqual(["Strafrecht (incl. subgebieden)", "Bestuursrecht › Belastingrecht"]);
+    expect(f.uitleg.let).toMatch(/Parket \(PHR\)/);
+  });
+  test("uitspraken at the Hoge Raad stay there", async () => {
+    lists();
+    const f = await buildFilters({ court: ["HR"], type: "uitspraak" });
+    expect(f.zoek.instanties).toEqual([HR]);
+    expect(f.uitleg.let).toBeUndefined();
+  });
+  test("a group without current members is an input error", async () => {
+    const kanton = "<Instantie><Identifier>http://x/KGAMS</Identifier><Naam>Kantongerecht Amsterdam</Naam><Type>Kantongerecht</Type><EndDate>2001-12-31</EndDate></Instantie>";
+    mockFetch(() => text(`<Instanties>${kanton}</Instanties>`, 200, "application/xml"));
+    await expect(buildFilters({ court: ["kantongerechten"] })).rejects.toThrow(/no current court for "kantongerechten"/);
+  });
+});
+
+describe("count groups", () => {
+  test.each([
+    ["2024-01-01", "2024-12-31", "2024-03-10", "2024-06-01", ["2024-03-10", "2024-06-01"]],
+    ["2024-01-01", "2024-12-31", "2023-06-01", "2025-01-01", ["2024-01-01", "2024-12-31"]],
+    ["2024-02-01", "2024-02-29", "2024-02-15", "2030-01-01", ["2024-02-15", "2024-02-29"]],
+  ])("clip [%s, %s] to [%s, %s]", (lo, hi, a, b, want) => {
+    expect(clip(lo, hi, a, b)).toEqual(want as [string, string]);
+  });
+  test.each<[GroupBy, Zoek, string[]]>([
+    ["area", {}, ["Bestuursrecht", "Civiel recht", "Strafrecht", "Internationaal publiekrecht"]],
+    [
+      "area",
+      { rechtsgebieden: [`${RG}strafrecht`] },
+      ["Strafrecht › Europees strafrecht", "Strafrecht › Internationaal strafrecht", "Strafrecht › Materieel strafrecht", "Strafrecht › Penitentiair strafrecht", "Strafrecht › Strafprocesrecht"],
+    ],
+    ["area", { rechtsgebieden: [`${RG}bestuursrecht_belastingrecht`] }, []], // a sub-area has no sub-areas
+    [
+      "subarea",
+      { rechtsgebieden: [`${RG}strafrecht`] },
+      ["Strafrecht › Europees strafrecht", "Strafrecht › Internationaal strafrecht", "Strafrecht › Materieel strafrecht", "Strafrecht › Penitentiair strafrecht", "Strafrecht › Strafprocesrecht"],
+    ],
+    ["court", { instanties: [HR, "http://unknown"] }, ["Hoge Raad"]],
+  ])("%s %j", async (per, zoek, labels) => {
+    lists();
+    const g = await groups(per, { zoek, uitleg: {} }, "2026-12-17");
+    expect(g.map((x) => x.label)).toEqual(labels);
+  });
+  test("every sub-area once; each group narrows the search to one id", async () => {
+    lists();
+    const g = await groups("subarea", { zoek: { alleenDoc: true }, uitleg: {} }, "2026-12-17");
+    expect(g).toHaveLength(28);
+    expect(g[0]?.zoek).toEqual({ alleenDoc: true, rechtsgebieden: [`${RG}bestuursrecht_ambtenarenrecht`] });
+  });
+  test("court groups without a court filter: the 20 current main courts", async () => {
+    lists();
+    const g = await groups("court", { zoek: {}, uitleg: {} }, "2026-12-17");
+    expect(g).toHaveLength(20);
+    expect(g.map((x) => x.label)).toContain("Hoge Raad");
+    expect(g.map((x) => x.label)).not.toContain("Rechtbank Utrecht"); // abolished in 2013
+  });
+});
+
+describe("court ranking (ties in a partial name match)", () => {
+  function court(type: string, eind: string | null = null): Instantie {
+    return { id: type, naam: type, afkorting: null, type, begin: null, eind };
+  }
+  test.each([
+    [court("TypeHr"), 1],
+    [court("Rechtbank"), 6],
+    [court("Kantongerecht"), 10],
+    [court("Onbekend"), 50],
+    [court("TypeHr", "2012-12-31"), 101], // historical after every current court
+    [court("Rechtbank", "2030-01-01"), 6], // abolished only in the future: still current
+  ])("%j → %d", (i, rank) => expect(courtRank(i, "2026-12-17")).toBe(rank));
+});

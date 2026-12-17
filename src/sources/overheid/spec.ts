@@ -1,0 +1,351 @@
+/**
+ * One normalized query spec for every protocol (Socrata, ArcGIS, OGC API Features, WFS, CSV), its parsing from tool
+ * input, and the client-side engine for what a server can't do: filter → group/aggregate → order → select →
+ * offset/limit, in one streaming pass (rows are fed one by one; grouping keeps running aggregates, not values).
+ */
+import { ToolInputError } from "../../errors.ts";
+
+export type Row = Record<string, unknown>;
+export type Op = "=" | "!=" | ">" | ">=" | "<" | "<=" | "~";
+export interface Cond {
+  veld: string;
+  op: Op;
+  waarde: string;
+}
+export type AggFn = "count" | "sum" | "avg" | "min" | "max";
+export interface Agg {
+  fn: AggFn;
+  veld?: string;
+}
+export interface Order {
+  veld: string;
+  desc: boolean;
+}
+export interface Spec {
+  filters: Cond[];
+  /** Native expression for the backend (SoQL / ArcGIS SQL); ANDed with filters. */
+  where?: string;
+  select?: string[];
+  group?: string[];
+  agg?: Agg;
+  order?: Order;
+  limit: number;
+  offset?: number;
+  count?: boolean;
+  /** minLon,minLat,maxLon,maxLat (WGS84) */
+  bbox?: number[];
+  geo?: boolean;
+  /** Layer / collection / feature type. */
+  laag?: string;
+}
+export interface Result {
+  request: string;
+  totaal?: number;
+  /** Lower bound when only part of the matches could be counted (a client-side scan stopped at its cap). */
+  totaalMinimaal?: number;
+  rijen: Row[];
+  let?: string[];
+  laag?: string;
+}
+
+/** A Result's `let`, only when there are notes (no empty list in the output). */
+export function notesOf(notes: string[]): { let?: string[] } {
+  return notes.length ? { let: notes } : {};
+}
+
+const COND = /^\s*([^=!<>~]+?)\s*(!=|>=|<=|=|>|<|~)\s*(.*)$/;
+const HAS_OP = /[=<>~]/;
+export const NUM = /^-?\d+(\.\d+)?$/;
+const ORDER = /^(.*?)(?:\s+(asc|desc))?$/i;
+const AGG_FNS = new Set<string>(["count", "sum", "avg", "min", "max"]);
+
+const FILTER_HINT = "Use veld=waarde; operators: = != > >= < <= and ~ (contains), e.g. 'kenteken=AB123C' or 'naam~berg'.";
+
+/** "veld>=10", "naam~utrecht", "kenteken=AB12CD" → Cond */
+export function parseCond(s: string): Cond {
+  const m = COND.exec(s);
+  if (!m) throw new ToolInputError(`filter '${s}' is not a condition`, FILTER_HINT);
+  return { veld: m[1] as string, op: m[2] as Op, waarde: m[3] as string };
+}
+
+/**
+ * Filter list → conditions. The CLI splits array flags on commas, so a value such as "Jaar, Land van herkomst"
+ * arrives as two items; an item without any operator is glued back onto the previous condition.
+ */
+export function parseFilters(list: readonly string[] | undefined): Cond[] {
+  const out: Cond[] = [];
+  for (const raw of list ?? []) {
+    const prev = out[out.length - 1];
+    if (prev && !HAS_OP.test(raw)) {
+      prev.waarde = `${prev.waarde}, ${raw.trim()}`;
+      continue;
+    }
+    out.push(parseCond(raw));
+  }
+  return out;
+}
+
+export function parseAgg(s?: string): Agg | undefined {
+  if (!s) return undefined;
+  const [fn = "", veld] = s.split(":");
+  if (!AGG_FNS.has(fn) || (fn !== "count" && !veld))
+    throw new ToolInputError(`agg '${s}' is not valid`, "Use count, sum:veld, avg:veld, min:veld or max:veld.");
+  return veld ? { fn: fn as AggFn, veld } : { fn: fn as AggFn };
+}
+
+export function parseOrder(s?: string): Order | undefined {
+  if (!s?.trim()) return undefined;
+  const m = ORDER.exec(s.trim()) as RegExpExecArray;
+  return { veld: m[1] as string, desc: /^desc$/i.test(m[2] ?? "") };
+}
+
+/** Output column of an aggregate: "aantal" for count, else "<fn>_<veld>". */
+export function aggName(a: Agg): string {
+  return a.fn === "count" ? "aantal" : `${a.fn}_${a.veld}`;
+}
+
+export function isNum(v: string): boolean {
+  return NUM.test(v);
+}
+
+/** SQL/SoQL/CQL string literal. */
+export function sqlLit(v: string): string {
+  return `'${v.replace(/'/g, "''")}'`;
+}
+
+const LIKE_SPECIAL = /[\\%_]/g;
+/** A `~` value with a LIKE wildcard (% or _) in it: needs escaping, or local matching. */
+export const LIKE_WILDCARD = /[%_]/;
+
+/** Escape %, _ and the escape character itself with a backslash, for `LIKE … ESCAPE '\'` (or PostgreSQL's default). */
+export function likeEscape(v: string): string {
+  return v.replace(LIKE_SPECIAL, "\\$&");
+}
+
+/** Client-side scans need every row (group, order, non-server filters). */
+export function needsScan(s: Spec, local: readonly Cond[]): boolean {
+  return Boolean(s.group || s.order || local.length);
+}
+
+// ---------- client-side engine ----------
+
+const collator = new Intl.Collator("nl");
+
+interface Compiled {
+  veld: string;
+  op: Op;
+  raw: string;
+  lower: string;
+  num: number | undefined;
+}
+
+function compile(c: Cond): Compiled {
+  return { veld: c.veld, op: c.op, raw: c.waarde, lower: c.waarde.toLowerCase(), num: NUM.test(c.waarde) ? Number(c.waarde) : undefined };
+}
+
+function text(v: unknown): string {
+  if (v == null) return "";
+  return typeof v === "object" ? JSON.stringify(v) : String(v);
+}
+
+/** Numbers compare as numbers, text case-insensitively (=, !=, ~) or by Dutch collation (<, >). */
+function testCond(v: unknown, c: Compiled): boolean {
+  const a = text(v);
+  if (c.op === "~") return a.toLowerCase().includes(c.lower);
+  const cmp = c.num !== undefined && NUM.test(a) ? Number(a) - c.num : undefined;
+  switch (c.op) {
+    case "=":
+      return cmp !== undefined ? cmp === 0 : a.toLowerCase() === c.lower;
+    case "!=":
+      return cmp !== undefined ? cmp !== 0 : a.toLowerCase() !== c.lower;
+  }
+  const d = cmp ?? collator.compare(a, c.raw);
+  switch (c.op) {
+    case ">":
+      return d > 0;
+    case ">=":
+      return d >= 0;
+    case "<":
+      return d < 0;
+    default:
+      return d <= 0;
+  }
+}
+
+/**
+ * Every filtered (and grouped) field exists in the first row; an unknown one is an input error with the field list.
+ * Own keys only: with `in`, Object.prototype names (constructor, toString, __proto__) would pass and filter on a
+ * function's text.
+ */
+function assertFields(r: Row, conds: readonly Compiled[], group: readonly string[] | undefined): void {
+  for (const c of conds) if (!Object.hasOwn(r, c.veld)) throw unknownField(c.veld, r);
+  if (group) for (const g of group) if (!Object.hasOwn(r, g)) throw unknownField(g, r);
+}
+
+function passes(r: Row, conds: readonly Compiled[]): boolean {
+  for (const c of conds) if (!testCond(r[c.veld], c)) return false; // conds: a handful of filters
+  return true;
+}
+
+/** AND of conditions, compiled once, for re-checking rows; an unknown field throws on the first row (like the sink). */
+export function condFilter(cs: readonly Cond[]): (r: Row) => boolean {
+  const conds = cs.map(compile);
+  let checked = false;
+  return (r: Row): boolean => {
+    if (!checked) {
+      checked = true;
+      assertFields(r, conds, undefined);
+    }
+    return passes(r, conds);
+  };
+}
+
+/** One condition against one row (tests and one-off checks; the engine compiles conditions once). */
+export function matches(r: Row, c: Cond): boolean {
+  if (!Object.hasOwn(r, c.veld)) throw unknownField(c.veld, r);
+  return testCond(r[c.veld], compile(c));
+}
+
+function unknownField(veld: string, r: Row): ToolInputError {
+  const keys = Object.keys(r);
+  return new ToolInputError(
+    `unknown field '${veld}'`,
+    `Fields: ${keys.slice(0, 60).join(", ")}${keys.length > 60 ? ", …" : ""} (overheid_query with schema: true lists them).`,
+  );
+}
+
+interface Group {
+  key: Row;
+  n: number;
+  sum: number;
+  cnt: number;
+  min: number;
+  max: number;
+}
+
+export interface Sink {
+  /** Feed one row; returns true when the answer is complete (the caller may stop reading). */
+  add(r: Row): boolean;
+  result(): { rijen: Row[]; totaal: number };
+}
+
+/** The running aggregate of a group (one per distinct key), created on its first row. */
+function groupOf(groups: Map<string, Group>, by: readonly string[], r: Row): Group {
+  const vals = by.map((g) => r[g] ?? null);
+  const k = JSON.stringify(vals);
+  let e = groups.get(k);
+  if (!e) {
+    const key: Row = {};
+    for (let i = 0; i < by.length; i++) key[by[i] as string] = vals[i];
+    e = { key, n: 0, sum: 0, cnt: 0, min: Number.POSITIVE_INFINITY, max: Number.NEGATIVE_INFINITY };
+    groups.set(k, e);
+  }
+  return e;
+}
+
+/** Fold one value into sum/min/max; empty and non-numeric values don't count. */
+function accumulate(e: Group, v: unknown): void {
+  if (v == null || v === "") return;
+  const x = Number(v);
+  if (Number.isNaN(x)) return;
+  e.sum += x;
+  e.cnt++;
+  if (x < e.min) e.min = x;
+  if (x > e.max) e.max = x;
+}
+
+/** A group's aggregate value; avg/min/max of a group without numbers is null. */
+const AGG_VALUE: Record<AggFn, (e: Group) => number | null> = {
+  count: (e) => e.n,
+  sum: (e) => e.sum,
+  avg: (e) => (e.cnt === 0 ? null : e.sum / e.cnt),
+  min: (e) => (e.cnt === 0 ? null : e.min),
+  max: (e) => (e.cnt === 0 ? null : e.max),
+};
+
+function groupRows(groups: ReadonlyMap<string, Group>, agg: Agg): Row[] {
+  const name = aggName(agg);
+  const value = AGG_VALUE[agg.fn];
+  const rs: Row[] = [];
+  for (const e of groups.values()) {
+    const row: Row = { ...e.key };
+    row[name] = value(e);
+    rs.push(row);
+  }
+  return rs;
+}
+
+/** Only the keys asked for, null when a row lacks one. */
+export function project(r: Row, keys: readonly string[]): Row {
+  const o: Row = {};
+  for (const k of keys) o[k] = r[k] ?? null;
+  return o;
+}
+
+/** Streaming filter → group/aggregate → order → select → offset/limit. O(n) per row fed, one sort at the end. */
+export function createSink(s: Spec, local: readonly Cond[]): Sink {
+  const conds = local.map(compile);
+  const agg = s.agg ?? { fn: "count" };
+  const groups = s.group ? new Map<string, Group>() : undefined;
+  const kept: Row[] = [];
+  const off = s.offset ?? 0;
+  // without grouping, ordering or counting, the first offset+limit matches are the answer
+  const enough = s.group || s.order || s.count ? Number.POSITIVE_INFINITY : off + s.limit;
+  let matched = 0;
+  let checked = false;
+  return {
+    add(r: Row): boolean {
+      if (!checked) {
+        checked = true;
+        assertFields(r, conds, s.group);
+      }
+      if (!passes(r, conds)) return false;
+      matched++;
+      if (groups && s.group) {
+        const e = groupOf(groups, s.group, r);
+        e.n++;
+        if (agg.veld) accumulate(e, r[agg.veld]);
+        return false;
+      }
+      kept.push(r);
+      return kept.length >= enough;
+    },
+    result(): { rijen: Row[]; totaal: number } {
+      let rs: Row[] = kept;
+      let order = s.order;
+      if (groups) {
+        rs = groupRows(groups, agg);
+        order ??= { veld: aggName(agg), desc: true };
+      }
+      if (order) rs = sortRows(rs, order);
+      if (s.select && !s.group) {
+        const sel = s.select;
+        rs = rs.map((r) => project(r, sel));
+      }
+      return { rijen: rs.slice(off, off + s.limit), totaal: matched };
+    },
+  };
+}
+
+/** Stable sort on one column; sort keys computed once per row (numbers numerically, text by Dutch collation). */
+export function sortRows(rows: readonly Row[], o: Order): Row[] {
+  const keyed = rows.map((r, i) => {
+    const v = r[o.veld];
+    const str = v == null ? "" : text(v);
+    const num = typeof v === "number" ? v : NUM.test(str) ? Number(str) : undefined;
+    return { r, i, num, str };
+  });
+  const dir = o.desc ? -1 : 1;
+  keyed.sort((a, b) => {
+    const c = a.num !== undefined && b.num !== undefined ? a.num - b.num : collator.compare(a.str, b.str);
+    return c ? c * dir : a.i - b.i;
+  });
+  return keyed.map((k) => k.r);
+}
+
+/** filter → group/aggregate → order → select → offset/limit, on plain rows. */
+export function localQuery(rows: readonly Row[], s: Spec, local: readonly Cond[]): { rijen: Row[]; totaal: number } {
+  const sink = createSink(s, local);
+  for (const r of rows) sink.add(r);
+  return sink.result();
+}

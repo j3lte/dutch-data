@@ -1,0 +1,113 @@
+/** Output shaping (src/lib/output.ts): uniform rows for TOON, byte caps with a record of what was cut. */
+import { describe, expect, test } from "bun:test";
+import { boundJson, boundRows, boundText, fittingRows, jsonSize, MAX_OUTPUT_BYTES, uniformRows, type Cut } from "../../src/lib/output.ts";
+
+describe("jsonSize", () => {
+  test.each([
+    [{ a: 1 }, 7],
+    ["é", 3],
+    [null, 4],
+    [undefined, 4],
+    [[1, 2], 5],
+  ])("%j → %d", (v, want) => {
+    expect(jsonSize(v)).toBe(want);
+  });
+});
+
+describe("uniformRows", () => {
+  test.each([
+    {
+      name: "missing keys → null, first-seen column order",
+      rows: [{ a: 1 }, { b: 2 }],
+      want: [
+        { a: 1, b: null },
+        { a: null, b: 2 },
+      ],
+    },
+    {
+      name: "present-but-undefined values → null",
+      rows: [{ a: 1, b: undefined }, { a: 2, b: 3 }],
+      want: [
+        { a: 1, b: null },
+        { a: 2, b: 3 },
+      ],
+    },
+    { name: "empty", rows: [], want: [] },
+  ])("$name", ({ rows, want }) => {
+    const out = uniformRows(rows);
+    expect(out).toEqual([...want]);
+    for (const r of out) expect(Object.keys(r)).toEqual(Object.keys(want[0] ?? {}));
+  });
+  test("uniform rows come back as the same array; the input is never mutated", () => {
+    const same = [{ a: 1 }, { a: 2 }];
+    expect(uniformRows(same)).toBe(same);
+    const rows: Record<string, unknown>[] = [{ a: 1 }, { b: 2 }];
+    uniformRows(rows);
+    expect(rows).toEqual([{ a: 1 }, { b: 2 }]);
+  });
+});
+
+describe("fittingRows / boundRows", () => {
+  const big = Array.from({ length: 100 }, (_, i) => ({ i, pad: "x".repeat(100) }));
+  const cases: { name: string; rows: unknown[]; max: number; n: number }[] = [
+    { name: "all fit", rows: [{ a: 1 }, { a: 2 }], max: 1000, n: 2 },
+    { name: "cut", rows: big, max: 1000, n: 8 },
+    { name: "at least one row", rows: big, max: 10, n: 1 },
+    { name: "no rows", rows: [], max: 10, n: 0 },
+  ];
+  test.each(cases)("$name", ({ rows, max, n }) => {
+    expect(fittingRows(rows, max)).toBe(n);
+    const b = boundRows(rows, max);
+    expect(b.rows.length).toBe(n);
+    expect(b.truncated).toBe(n < rows.length);
+    if (n === rows.length) expect(b.rows).toBe(rows);
+  });
+});
+
+describe("boundText", () => {
+  test.each([
+    ["abcdef", 3, "abc", true],
+    ["abc", 3, "abc", false],
+    ["", 0, "", false],
+  ])("%j cut at %d", (s, max, text, truncated) => {
+    expect(boundText(s, max)).toEqual({ text, truncated });
+  });
+});
+
+describe("boundJson", () => {
+  test("small values come back unchanged", () => {
+    const small = { a: [1, 2, 3] };
+    const cuts: Cut[] = [];
+    expect(boundJson(small, 1000, cuts)).toBe(small);
+    expect(cuts).toEqual([]);
+  });
+  test("a long string is shortened and reported", () => {
+    const cuts: Cut[] = [];
+    expect(boundJson("x".repeat(100), 20, cuts, "tekst")).toBe(`${"x".repeat(12)}…`);
+    expect(cuts).toEqual([{ pad: "tekst", getoond: 12, totaal: 100 }]);
+  });
+  test("an array is cut from the end; one oversized element is shrunk instead of dropped", () => {
+    const cuts: Cut[] = [];
+    const out = boundJson(["a".repeat(50), "b".repeat(50), "c".repeat(50)], 120, cuts) as string[];
+    expect(out).toEqual(["a".repeat(50), "b".repeat(50)]);
+    expect(cuts).toEqual([{ pad: "result", getoond: 2, totaal: 3 }]);
+    const c2: Cut[] = [];
+    const one = boundJson([{ list: Array.from({ length: 100 }, (_, i) => i) }], 200, c2) as { list: number[] }[];
+    expect(one.length).toBe(1);
+    expect(jsonSize(one)).toBeLessThanOrEqual(200);
+    expect(c2.map((c) => c.pad)).toEqual(["result[0].list"]); // the array itself kept its one element
+  });
+  test("an object keeps its small members whole and shrinks the large ones", () => {
+    const names = Array.from({ length: 2000 }, (_, i) => `dataset-${i}`);
+    const cuts: Cut[] = [];
+    const b = boundJson({ count: 2000, sort: "score desc", results: names }, 5000, cuts) as { count: number; sort: string; results: string[] };
+    expect(jsonSize(b)).toBeLessThanOrEqual(5000);
+    expect(b.count).toBe(2000);
+    expect(b.sort).toBe("score desc");
+    expect(b.results.length).toBeGreaterThan(100);
+    expect(cuts).toEqual([{ pad: "result.results", getoond: b.results.length, totaal: 2000 }]);
+  });
+  test("the default cap is ~250 KB", () => {
+    expect(MAX_OUTPUT_BYTES).toBe(250_000);
+  });
+});

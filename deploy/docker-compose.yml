@@ -1,0 +1,16 @@
+# docker compose up -d   (from this folder, after: cp .env.example .env && edit .env)
+services:
+  dutch-data:
+    # pin a release (e.g. :0.1) once you rely on it; :latest follows every release
+    image: ghcr.io/j3lte/dutch-data:latest
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      # loopback only: put a TLS reverse proxy in front. Docker bypasses host firewalls (ufw) for published ports,
+      # so "3000:3000" would expose the server on every interface.
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - dutch-data-cache:/data
+
+volumes:
+  dutch-data-cache:

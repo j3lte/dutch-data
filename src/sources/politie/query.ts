@@ -1,0 +1,442 @@
+/**
+ * The core data query: one server call filtered on geo + category + periods, selecting only the topics needed;
+ * months are summed client-side into the requested period groups; optional per-1000 rates from CBS population.
+ */
+import { ToolInputError } from "../../errors.ts";
+import { DATA_TTL, rows, type RawRow } from "./client.ts";
+import { catKey, dim, geoKey, topics, type DimItem, type Prop } from "./meta.ts";
+import { population } from "./population.ts";
+import { DATASETS, geoTitles, isWijkBuurt, plainName, tableFor, type DatasetName, type Geo } from "./regions.ts";
+import { periodFilter, resolveCategories, resolvePeriodGroups } from "./selection.ts";
+import { num, round } from "../../lib/numbers.ts";
+import { and, lit, or } from "../../lib/odata.ts";
+import { slug } from "../../lib/text.ts";
+import { pad } from "./text.ts";
+
+export type Val = string | number | null | undefined;
+
+/** One output row: region × category × period group, one key per topic (title slug). */
+export interface Cell {
+  regio: string;
+  code: string;
+  soort?: string;
+  soortCode?: string;
+  periode: string;
+  [topic: string]: Val;
+}
+
+export interface QuerySpec {
+  ds: DatasetName;
+  geos?: Geo[];
+  /** Geo code prefix instead of a list (`GM`, `BU0363`): every area of that level. */
+  prefix?: string;
+  /** Category spec (see selection.ts); default the total. */
+  soort?: string | undefined;
+  periode?: string | undefined;
+  /** Analysis mode: fetch only the main topic (`topic`, else the first count) plus `extra` keys. */
+  one?: boolean;
+  topic?: string | undefined;
+  extra?: string[];
+  /** Fetch region titles (off for big wijk/buurt lists: titles are looked up for the output rows only). */
+  titles?: boolean;
+  /** Add inwoners + per-1000 columns. */
+  rates?: boolean;
+  /** Refuse before fetching when regions × categories × periods is above this (output rows of a data table). */
+  maxRows?: number | undefined;
+  /** The caller folds the periods into one row per region × category (year_to_date): not counted for maxRows. */
+  collapsePeriods?: boolean;
+}
+
+export interface QueryResult {
+  table: string;
+  cells: Cell[];
+  topics: Prop[];
+  bevolking?: string[];
+  /** Summed periods with months missing in the source (a topic null in some months): the sum covers fewer months. */
+  onvolledig?: string[];
+  /** Per partial cell: the topics (output keys) known in some but not all of its months. Not output. */
+  partial?: Map<Cell, Set<string>>;
+}
+
+/** A percentage topic and the counts it is a share of (output keys). */
+export interface PctParts {
+  num: string;
+  den: string;
+  decimals: number;
+}
+
+/**
+ * Percentage topics that can be recomputed from their counts (output keys of the reachable tables, verified
+ * 2026-12): over summed months or several periods the share is 100·Σnum/Σden, never a sum or mean of percentages.
+ * Other % topics can only be shown per single period.
+ */
+const PCT_PARTS: Readonly<Record<string, PctParts>> = {
+  // 47008NED Reactietijd Prio 1: share of meldingen answered within 15 minutes (1 decimal)
+  reactietijd_0_tot_15_minuten_relatief: { num: "reactietijd_0_tot_15_minuten", den: "totaal", decimals: 1 },
+  // 47025NED ophelderingspercentage (whole %)
+  ophelderingen_pct: { num: "ophelderingen", den: "geregistreerde_misdrijven", decimals: 0 },
+};
+
+/** Counts behind a % topic (by output key), or undefined when it can't be recomputed. */
+export function pctParts(key: string): PctParts | undefined {
+  return PCT_PARTS[key];
+}
+
+/** A % from summed counts; null when a count is missing or the base is 0. */
+export function pctFrom(numerator: number | null, denominator: number | null, decimals: number): number | null {
+  return numerator != null && denominator ? round((100 * numerator) / denominator, decimals) : null;
+}
+
+/** Most incomplete sums listed by name; the rest are counted. */
+const MAX_ONVOLLEDIG = 20;
+
+/** The topic an analysis uses: `want` by title fragment or key, else the first count (not a %). */
+export function pickTopic(tps: readonly Prop[], want?: string): Prop {
+  let p: Prop | undefined;
+  if (want) {
+    const s = slug(want);
+    p = tps.find((x) => slug(x.Title).includes(s) || x.Key === want);
+  } else p = tps.find((x) => x.Unit !== "%") ?? tps[0];
+  if (!p) throw new ToolInputError(`no topic matches "${want ?? ""}"`, `Topics: ${tps.map((x) => slug(x.Title)).join(", ")}.`);
+  return p;
+}
+
+/** Add inwoners + per-1000 rates to cells (count topics only; % and string topics skipped). */
+export async function addRates(cells: Cell[], tps: readonly Prop[], prefix?: string): Promise<string[]> {
+  const years = new Set<number>();
+  const codes = new Set<string>();
+  for (const c of cells) {
+    years.add(Number(c.periode.slice(0, 4)));
+    codes.add(c.code);
+  }
+  const pop = await population([...codes], [...years], prefix);
+  const keys: string[] = [];
+  for (const p of tps) if (p.Unit !== "%" && p.Datatype !== "String") keys.push(slug(p.Title));
+  for (const c of cells) {
+    const n = pop.get(c.code, Number(c.periode.slice(0, 4)));
+    c.inwoners = n;
+    // a handful of topics per cell
+    for (const k of keys) {
+      const v = num(c[k]);
+      c[`${k}_per_1000`] = n && v != null ? round((1000 * v) / n, 2) : null;
+    }
+  }
+  return pop.bron;
+}
+
+/** Geo level of a query: the prefix's, else the regions' (one level per call), else Nederland. */
+function queryKind(q: QuerySpec): string {
+  const kinds = new Set((q.geos ?? []).map((g) => g.kind));
+  if (kinds.size > 1) assertOneLevel([...kinds]);
+  return q.prefix?.slice(0, 2) ?? [...kinds][0] ?? "NL";
+}
+
+/** Regions of several kinds share one table only when they are all gemeente/regio, or all wijk/buurt. */
+function assertOneLevel(ks: readonly string[]): void {
+  if (ks.some((k) => k === "WP" || isWijkBuurt(k)) && !ks.every(isWijkBuurt))
+    throw new ToolInputError("a mix of gemeente/regio, woonplaats and wijk/buurt codes needs separate calls", "Ask one level per call.");
+}
+
+/** Every group is a whole year: a JJ key, or a year summed from its months. */
+export function onlyWholeYears(groups: ReadonlyMap<string, readonly string[]>): boolean {
+  for (const ks of groups.values()) if (ks.length <= 1 && !(ks[0] ?? "").includes("JJ")) return false;
+  return true;
+}
+
+interface TablePlan {
+  t: string;
+  groups: Map<string, string[]>;
+}
+
+/** The table for the level and the period groups against its code list. */
+async function tableAndGroups(ds: DatasetName, kind: string, periode: string | undefined): Promise<TablePlan> {
+  // wijk/buurt: complete years come from the yearly table, everything else from the monthly one
+  const t = tableFor(ds, kind, false);
+  const groups = await resolvePeriodGroups(t, periode);
+  const tj = DATASETS[ds].wijkJaar;
+  if (!isWijkBuurt(kind) || !tj || tj === t || !onlyWholeYears(groups)) return { t, groups };
+  const gj = await resolvePeriodGroups(tj, periode).catch(() => null);
+  if (gj && [...gj.values()].every((ks) => ks.length === 1)) return { t: tj, groups: gj };
+  return { t, groups };
+}
+
+/** Topics to fetch: every number topic, or in analysis mode the main one plus `extra`. */
+function selectTopics(all: Prop[], q: QuerySpec): Prop[] {
+  if (!q.one) return all;
+  const main = pickTopic(all, q.topic);
+  const extra = new Set(q.extra ?? []);
+  // a % over summed months is recomputed from its counts: fetch them along
+  const parts = main.Unit === "%" ? pctParts(slug(main.Title)) : undefined;
+  if (parts) for (const p of all) if (slug(p.Title) === parts.num || slug(p.Title) === parts.den) extra.add(p.Key);
+  return all.filter((p) => p === main || extra.has(p.Key));
+}
+
+/** Refuse before fetching when regions × categories × periods is above maxRows. */
+function checkRowCount(q: QuerySpec, periods: number, cats: readonly DimItem[] | null): void {
+  if (q.maxRows === undefined) return;
+  const est = (q.collapsePeriods ? 1 : periods) * (q.geos?.length ?? 1) * (cats?.length ?? 1);
+  if (est > q.maxRows)
+    throw new ToolInputError(
+      `this selection gives up to ${est} rows (more than maxRows ${q.maxRows})`,
+      "Narrow it: fewer regions, one category instead of 'alle', fewer periods (a year instead of laatste:N months), or raise maxRows if you really need every row.",
+    );
+}
+
+/** Geo clause: the listed codes (padded keys), else every code with the prefix. */
+export function geoClause(gk: string, q: QuerySpec): string | undefined {
+  if (q.geos?.length) return or(q.geos.map((g) => `${gk} eq ${lit(pad(gk, g.code))}`));
+  return q.prefix && `startswith(${gk},${lit(q.prefix)})`;
+}
+
+/** Category clause; none when the table has no categories or every category is asked for. */
+export function catClause(ck: string | undefined, cats: readonly DimItem[] | null, catCount: number): string | undefined {
+  if (!ck || !cats || cats.length >= catCount) return undefined;
+  return or(cats.map((c) => `${ck} eq ${lit(c.Key.padEnd(6))}`));
+}
+
+/** Period key → the label of the group it is summed into. */
+function periodIndex(groups: ReadonlyMap<string, readonly string[]>): Map<string, string> {
+  const p2g = new Map<string, string>();
+  for (const [lab, ks] of groups) for (const k of ks) p2g.set(k, lab);
+  return p2g;
+}
+
+function catTitles(cats: readonly DimItem[] | null): Map<string, string> {
+  const m = new Map<string, string>();
+  for (const c of cats ?? []) m.set(c.Key, c.Title);
+  return m;
+}
+
+/** A fetched topic: its key in the table, its key in the output (title slug), whether it is a %. */
+interface TopicKey {
+  key: string;
+  out: string;
+  pct: boolean;
+}
+
+interface SumContext {
+  gk: string;
+  ck: string | undefined;
+  p2g: Map<string, string>;
+  catTitle: Map<string, string>;
+  tkeys: readonly TopicKey[];
+}
+
+/** A % topic recomputed from its counts over summed months: its index in the topics, the raw keys of its counts. */
+interface PctPair {
+  i: number;
+  num: string;
+  den: string;
+  decimals: number;
+}
+
+/**
+ * Running sums of one cell: the months summed, the months with a number per topic (topic order), and per % pair its
+ * counts summed over the months where both are known (pair order).
+ */
+interface Acc {
+  months: number;
+  filled: number[];
+  pairNum: number[];
+  pairDen: number[];
+  pairMonths: number[];
+}
+
+/** Summed cells by region|category|period, with their running sums. */
+interface Sums {
+  cells: Map<string, Cell>;
+  acc: Map<string, Acc>;
+  pairs: PctPair[];
+}
+
+function newCell(x: SumContext, code: string, sc: string | undefined, per: string): Cell {
+  if (!x.ck) return { regio: "", code, periode: per };
+  return { regio: "", code, soort: x.catTitle.get(sc as string) ?? sc, soortCode: sc, periode: per };
+}
+
+/** The % topics that can be recomputed from counts that are fetched too (a handful of topics). */
+function pctPairs(tkeys: readonly TopicKey[]): PctPair[] {
+  const keyOf = new Map<string, string>();
+  for (const tk of tkeys) keyOf.set(tk.out, tk.key);
+  const out: PctPair[] = [];
+  for (let i = 0; i < tkeys.length; i++) {
+    const tk = tkeys[i] as TopicKey;
+    const parts = tk.pct ? pctParts(tk.out) : undefined;
+    const n = parts && keyOf.get(parts.num);
+    const d = parts && keyOf.get(parts.den);
+    if (parts && n && d) out.push({ i, num: n, den: d, decimals: parts.decimals });
+  }
+  return out;
+}
+
+function newAcc(topics: number, pairs: number): Acc {
+  return { months: 0, filled: new Array<number>(topics).fill(0), pairNum: new Array<number>(pairs).fill(0), pairDen: new Array<number>(pairs).fill(0), pairMonths: new Array<number>(pairs).fill(0) };
+}
+
+/** Sum one row's topics into a cell, counting per topic the months with a number. A null keeps an absent topic null. */
+function addTopics(c: Cell, r: RawRow, tkeys: readonly TopicKey[], filled: number[]): void {
+  for (let i = 0; i < tkeys.length; i++) {
+    const tk = tkeys[i] as TopicKey;
+    const raw = r[tk.key];
+    if (typeof raw !== "number") {
+      c[tk.out] ??= null;
+      continue;
+    }
+    c[tk.out] = (num(c[tk.out]) ?? 0) + raw;
+    filled[i] = (filled[i] ?? 0) + 1;
+  }
+}
+
+/** The counts behind each % pair, only in a month where both are known: a share of sums over the same months. */
+function addPairs(a: Acc, r: RawRow, pairs: readonly PctPair[]): void {
+  for (let j = 0; j < pairs.length; j++) {
+    const p = pairs[j] as PctPair;
+    const n = r[p.num];
+    const d = r[p.den];
+    if (typeof n !== "number" || typeof d !== "number") continue;
+    a.pairNum[j] = (a.pairNum[j] ?? 0) + n;
+    a.pairDen[j] = (a.pairDen[j] ?? 0) + d;
+    a.pairMonths[j] = (a.pairMonths[j] ?? 0) + 1;
+  }
+}
+
+/** Add one fetched row (one period key) to its cell. */
+function addRow(s: Sums, x: SumContext, r: RawRow): void {
+  const per = x.p2g.get(String(r.Perioden));
+  if (per === undefined) return;
+  const code = String(r[x.gk]).trim();
+  const sc = x.ck ? String(r[x.ck]).trim() : undefined;
+  const id = `${code}|${sc ?? ""}|${per}`;
+  let c = s.cells.get(id);
+  let a = s.acc.get(id);
+  if (!c || !a) {
+    c = newCell(x, code, sc, per);
+    a = newAcc(x.tkeys.length, s.pairs.length);
+    s.cells.set(id, c);
+    s.acc.set(id, a);
+  }
+  a.months++;
+  // months with a number, per topic: fewer than the label's months = a partial sum
+  addTopics(c, r, x.tkeys, a.filled);
+  addPairs(a, r, s.pairs);
+}
+
+/** Sum the fetched months into cells per region × category × period group (one pass). */
+export function sumRows(data: readonly RawRow[], x: SumContext): Sums {
+  const s: Sums = { cells: new Map(), acc: new Map(), pairs: pctPairs(x.tkeys) };
+  for (const r of data) addRow(s, x, r);
+  return s;
+}
+
+/** Region titles: the names the caller resolved, the rest looked up (unless titles are off). */
+async function regionTitles(t: string, q: QuerySpec, cells: Iterable<Cell>): Promise<Map<string, string>> {
+  const known = new Map<string, string>();
+  for (const g of q.geos ?? []) if (g.naam) known.set(g.code, plainName(g.naam));
+  const missing: string[] = [];
+  if (q.titles !== false) for (const c of cells) if (!known.has(c.code)) missing.push(c.code);
+  const titles = missing.length ? await geoTitles(t, missing) : new Map<string, string>();
+  for (const [k, v] of known) titles.set(k, v);
+  return titles;
+}
+
+/**
+ * Summed months: percentages can't be summed → recompute from their counts, summed over the months where both are
+ * known (else the share divides sums over different months), or null. Returns the months behind each topic's value.
+ */
+function recomputePct(c: Cell, tkeys: readonly TopicKey[], pairs: readonly PctPair[], a: Acc): number[] {
+  const got = [...a.filled];
+  for (let i = 0; i < tkeys.length; i++) {
+    const tk = tkeys[i] as TopicKey;
+    if (!tk.pct) continue;
+    c[tk.out] = null;
+    got[i] = 0;
+  }
+  for (let j = 0; j < pairs.length; j++) {
+    const p = pairs[j] as PctPair;
+    const months = a.pairMonths[j] ?? 0;
+    c[(tkeys[p.i] as TopicKey).out] = months ? pctFrom(a.pairNum[j] ?? 0, a.pairDen[j] ?? 0, p.decimals) : null;
+    got[p.i] = months;
+  }
+  return got;
+}
+
+/** Partial sums: the first MAX_ONVOLLEDIG by name, the rest counted; per cell the topics that are partial. */
+interface Partials {
+  notes: string[];
+  count: number;
+  topics: Map<Cell, Set<string>>;
+}
+
+/**
+ * The topics known in some but not all `want` months (unknown in every month is null, not partial), and how to say
+ * it: "2 of 3 months" when every known topic has the same months, else per partial topic.
+ */
+function partialTopics(got: readonly number[], want: number, tkeys: readonly TopicKey[]): { text: string; topics: Set<string> } | undefined {
+  const topics = new Set<string>();
+  const each: string[] = [];
+  // undefined: no known topic yet; null: known topics differ in months
+  let same: number | null | undefined;
+  for (let i = 0; i < got.length; i++) {
+    const g = got[i] as number;
+    if (g === 0) continue;
+    same = same === undefined || same === g ? g : null;
+    if (g >= want) continue;
+    const out = (tkeys[i] as TopicKey).out;
+    topics.add(out);
+    each.push(`${out} ${g} of ${want} months`);
+  }
+  if (!topics.size) return undefined;
+  return { text: same == null ? each.join(", ") : `${same} of ${want} months`, topics };
+}
+
+function notePartial(p: Partials, c: Cell, got: readonly number[], want: number, tkeys: readonly TopicKey[]): void {
+  if (want <= 1) return;
+  const part = partialTopics(got, want, tkeys);
+  if (!part) return;
+  p.count++;
+  p.topics.set(c, part.topics);
+  if (p.notes.length < MAX_ONVOLLEDIG) p.notes.push(`${c.regio} (${c.code})${c.soortCode ? ` ${c.soortCode}` : ""} ${c.periode}: ${part.text}`);
+}
+
+interface Finish {
+  titles: Map<string, string>;
+  groups: Map<string, string[]>;
+  tkeys: readonly TopicKey[];
+}
+
+/** Name the cells, fix % topics over summed months, and list the sums that miss months (per topic). */
+export function finishCells(s: Sums, f: Finish): { cells: Cell[]; onvolledig: string[]; partial: Map<Cell, Set<string>> } {
+  const cells: Cell[] = [];
+  const p: Partials = { notes: [], count: 0, topics: new Map() };
+  for (const [id, c] of s.cells) {
+    c.regio = f.titles.get(c.code) ?? c.code;
+    const a = s.acc.get(id) ?? newAcc(f.tkeys.length, s.pairs.length);
+    const got = a.months > 1 ? recomputePct(c, f.tkeys, s.pairs, a) : a.filled;
+    notePartial(p, c, got, f.groups.get(c.periode)?.length ?? a.months, f.tkeys);
+    cells.push(c);
+  }
+  if (p.count > MAX_ONVOLLEDIG) p.notes.push(`… and ${p.count - MAX_ONVOLLEDIG} more`);
+  return { cells, onvolledig: p.notes, partial: p.topics };
+}
+
+/** One server call: filter on geo + category + periods, select only the needed topics, sum months client-side. */
+export async function query(q: QuerySpec): Promise<QueryResult> {
+  const { t, groups } = await tableAndGroups(q.ds, queryKind(q), q.periode);
+  const [gk, ck, allTopics] = await Promise.all([geoKey(t), catKey(t), topics(t)]);
+  // string topics (47018/47024 Gemeentenaam, SoortRegio) are blank on wijk/buurt rows: skip
+  const tps = selectTopics(allTopics.filter((p) => p.Datatype !== "String"), q);
+  const [cats, catCount] = await Promise.all([resolveCategories(t, q.soort, DATASETS[q.ds].totaal), ck ? dim(t, ck).then((d) => d.length) : Promise.resolve(0)]);
+  checkRowCount(q, groups.size, cats);
+  const f = and(geoClause(gk, q), catClause(ck, cats, catCount), periodFilter([...groups.values()].flat()));
+  const sel = [gk, ck, "Perioden", ...tps.map((p) => p.Key)].filter(Boolean).join(",");
+  const data = await rows<RawRow>(t, "TypedDataSet", { $filter: f, $select: sel }, { ttl: DATA_TTL });
+  const tkeys = tps.map((p) => ({ key: p.Key, out: slug(p.Title), pct: p.Unit === "%" }));
+  const sums = sumRows(data, { gk, ck, p2g: periodIndex(groups), catTitle: catTitles(cats), tkeys });
+  const titles = await regionTitles(t, q, sums.cells.values());
+  const { cells, onvolledig, partial } = finishCells(sums, { titles, groups, tkeys });
+  const out: QueryResult = { table: t, cells, topics: tps };
+  if (onvolledig.length) out.onvolledig = onvolledig;
+  if (partial.size) out.partial = partial;
+  if (q.rates) out.bevolking = await addRates(cells, tps, q.prefix);
+  return out;
+}

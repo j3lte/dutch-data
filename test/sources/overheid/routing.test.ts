@@ -1,0 +1,232 @@
+// Pure routing, text and classification logic (no network).
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import { classify } from "../../../src/sources/overheid/access.ts";
+import { BRON_BY_ID, BRONNEN } from "../../../src/sources/overheid/bronnen.ts";
+import { toHit } from "../../../src/sources/overheid/catalog.ts";
+import { advise, bronVoor, bronView, hitView, nietOpen, rank, route } from "../../../src/sources/overheid/routing.ts";
+import { fmt, label, licentie, terms, tokMatch } from "../../../src/sources/overheid/text.ts";
+import { cleanupTempDirs, useTempConfig } from "../../helpers.ts";
+
+const FT = "http://publications.europa.eu/resource/authority/file-type/";
+
+beforeEach(() => {
+  useTempConfig();
+});
+afterAll(() => cleanupTempDirs());
+
+describe("text", () => {
+  test("terms drops stopwords and numbers, keeps years", () => {
+    expect(terms("Hoeveel woninginbraken waren er in Utrecht in 2024, top 10?")).toEqual(["woninginbraken", "utrecht", "2024", "top"]);
+    expect(terms("Één café")).toEqual(["cafe"]); // accents folded, "een" is a stopword
+  });
+  test.each([
+    ["kenteken", "kenteken", 2],
+    ["kentekens", "kenteken", 1],
+    ["inbraken", "inbraak", 1],
+    ["kamerleden", "kamerlid", 1],
+    ["misdrijven", "misdrijf", 1],
+    ["woninginbraken", "woningen", 0], // compound ≠ stem
+    ["wet", "wetten", 0], // < 4 chars: exact only
+  ] as const)("tokMatch(%s, %s) = %d", (t, k, want) => {
+    expect(tokMatch(t, k)).toBe(want);
+  });
+  test("labels, formats, licenses", () => {
+    expect(label("http://standaarden.overheid.nl/owms/terms/Openbare_orde_en_veiligheid")).toBe("Openbare orde en veiligheid");
+    expect(label("http://standaarden.overheid.nl/owms/terms/Utrecht_(gemeente)")).toBe("Utrecht (gemeente)");
+    expect(label("http://standaarden.overheid.nl/owms/terms/Verkeer_(thema)")).toBe("Verkeer");
+    expect(label("http://x/terms/bad%zz")).toBe("bad%zz"); // malformed escape does not throw
+    expect(fmt(`${FT}WFS_SRVC`)).toBe("WFS");
+    expect(fmt(`${FT}RDF_TURTLE`)).toBe("RDF TURTLE");
+    expect(fmt("https://data.overheid.nl/format/unknown")).toBe("?");
+    expect(licentie("http://creativecommons.org/licenses/by/4.0/deed.nl")).toBe("CC-BY-4.0");
+    expect(licentie("http://creativecommons.org/publicdomain/zero/1.0/deed.nl")).toBe("CC0-1.0");
+    expect(licentie("http://creativecommons.org/publicdomain/mark/1.0/deed.nl")).toBe("Public Domain Mark");
+    expect(licentie("http://standaarden.overheid.nl/owms/terms/geslotenlicentie")).toBe("gesloten licentie");
+  });
+});
+
+describe("routing", () => {
+  const top = (q: string) => route(q)[0]?.bron.id;
+  test.each([
+    ["hoeveel woninginbraken in Utrecht", "politie"],
+    ["hoe stemde de VVD over moties", "tweede-kamer"],
+    ["wie zitten er in de Tweede Kamer", "tweede-kamer"],
+    ["aantal inwoners per gemeente", "cbs"],
+    ["APK vervaldatum kenteken", "rdw"],
+    ["waterstand Lobith", "rws-water"],
+    ["fijnstof Eindhoven", "luchtmeetnet"],
+    ["neerslag De Bilt vorige maand", "knmi"],
+    ["uitspraken rechtbank huurrecht", "rechtspraak"],
+    ["gemeentegrenzen geojson", "pdok"],
+    ["slagingspercentage examens per school", "duo"],
+    ["gemeenteblad parkeerverordening", "officiele-publicaties"],
+    ["woo-besluiten over stikstof", "open-overheid"], // hyphenated word split
+    ["aanbestedingen van de gemeente Utrecht", "tenderned"],
+    ["raadsvoorstel laadpalen gemeenteraad Utrecht", "ori"],
+    ["rijksbegroting defensie uitgaven", "rijksfinancien"],
+    ["hoe stemde de eerste kamer over het wetsvoorstel", "eerste-kamer"],
+    ["senaat stemming pensioenwet", "eerste-kamer"],
+    ["verkiezingsuitslag tweede kamer 2023 per gemeente", "kiesraad"],
+    ["uitslag stemming motie stikstof", "tweede-kamer"], // 'uitslag' alone is a vote result
+    ["nevenfuncties van rechters", "rechtspraak"],
+    ["Hoe stemde de Eerste Kamer?", "eerste-kamer"], // phrases match through punctuation
+    ["Eerste Kamer, stemming pensioenwet", "eerste-kamer"],
+    ["moties over verkiezingen", "tweede-kamer"],
+  ])("%s → %s", (q, want) => {
+    expect(top(q)).toBe(want);
+  });
+  test("budget words of a gemeente don't route to Rijksfinanciën", () => {
+    expect(top("begroting gemeente Amsterdam")).not.toBe("rijksfinancien");
+  });
+  test("generic election words don't drop the Tweede Kamer", () => {
+    expect(route("kamervragen over de opkomst bij verkiezingen").map((m) => m.bron.id)).toContain("tweede-kamer");
+  });
+  test("'kamer' alone doesn't route to the Tweede Kamer", () => {
+    expect(route("kamerverhuur studenten").some((m) => m.bron.id === "tweede-kamer")).toBe(false);
+  });
+  test("closed data is flagged", () => {
+    expect(nietOpen("BSN van inwoners")[0]).toMatch(/BRP/);
+    expect(nietOpen("inkomen van mijn buurman")[0]).toMatch(/BRI/);
+    expect(nietOpen("inwoners per gemeente")).toEqual([]);
+  });
+  test("registry is well-formed; sibling skills name a tool prefix, never a shell command", () => {
+    const ids = BRONNEN.map((b) => b.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const b of BRONNEN) {
+      expect(b.trefwoorden.every((k) => k === k.toLowerCase())).toBe(true);
+      expect(b.api.basis.length).toBeGreaterThan(5);
+      expect(b.api.sleutel.length).toBeGreaterThan(1);
+      const text = JSON.stringify(b);
+      expect(text).not.toContain("bun ");
+      expect(text).not.toContain(".ts ");
+      if (b.skill) expect(b.skill.tools).toMatch(/^(cbs|politie|tk|rechtspraak)_\*$/);
+    }
+  });
+  test("bronView has one key set for every source", () => {
+    const keys = new Set(BRONNEN.map((b) => Object.keys(bronView(b)).join(",")));
+    expect(keys.size).toBe(1);
+    const knmi = bronView(BRON_BY_ID.get("knmi")!);
+    expect(knmi).toMatchObject({ skill: null });
+    expect((knmi.api as { sleutel: string }).sleutel).toContain("dutch-data ondersteunt die sleutel (nog) niet");
+    expect(Object.keys(knmi).filter((k) => k.startsWith("sleutel"))).toEqual([]); // no key status: dutch-data sends none
+  });
+});
+
+describe("advise", () => {
+  test("prefers a covering sibling and fills in the search words", () => {
+    const tips = advise(route("werkloosheid per gemeente"), [], [], ["werkloosheid", "gemeente"]);
+    expect(tips[0]).toBe("Gedekt door skill cbs-data (tools cbs_*): zoek StatLine-tabellen op 'werkloosheid gemeente' en haal waarden per gemeente op");
+  });
+  test("Eerste Kamer advice names the source, not a covering skill", () => {
+    const tips = advise(route("hoe stemde de eerste kamer over het wetsvoorstel"), [], [], ["wetsvoorstel"]);
+    expect(tips[0]).toStartWith("Bron: Eerste Kamer");
+    expect(tips.join(" ")).not.toContain("Gedekt door skill");
+  });
+  test("rechtspraak questions route to the rechtspraak tools", () => {
+    expect(advise(route("uitspraken van de hoge raad over witwassen"), [], [])[0]).toStartWith("Gedekt door skill rechtspraak (tools rechtspraak_*)");
+  });
+  test("a queryable catalog hit gets overheid_query calls; no hits a search tip", () => {
+    const hit = hitView(toHit({ name: "rdw-x", title: "x", identifier: "https://opendata.rdw.nl/api/views/m9d7-ebf2" }));
+    const tips = advise([], [hit], []);
+    expect(tips[0]).toContain('overheid_query {dataset: "rdw-x", schema: true}');
+    expect(advise([], [], ["BRP is niet open"]).join("\n")).toContain("overheid_search_datasets");
+  });
+  test("catalog votes lift a source that the words missed", () => {
+    const cbsHit = hitView(toHit({ name: "t", title: "t", identifier: "https://opendata.cbs.nl/ODataApi/OData/83723NED" }));
+    const ranked = rank(route("fietsenstallingen"), [cbsHit, cbsHit]);
+    expect(ranked.some((m) => m.bron.id === "cbs" && m.op.includes("2 catalogus-treffers"))).toBe(true);
+  });
+});
+
+describe("classify", () => {
+  test("CBS StatLine table → cbs_* tools", () => {
+    const t = classify({
+      name: "x",
+      identifier: "https://opendata.cbs.nl/ODataApi/OData/83723NED",
+      authority: "http://standaarden.overheid.nl/owms/terms/Centraal_Bureau_voor_de_Statistiek",
+      res_format: [`${FT}JSON`],
+      res_url: ["https://opendata.cbs.nl/ODataApi/OData/83723NED"],
+    });
+    expect(t).toEqual({ type: "cbs-odata", tabel: "83723NED", endpoint: "https://datasets.cbs.nl/odata/v1/CBS/83723NED", skill: "cbs-data: cbs_* tools, tabel 83723NED" });
+  });
+  test("Politie table on dataderden → politie_* tools", () => {
+    const t = classify({
+      name: "x",
+      identifier: "https://dataderden.cbs.nl/ODataApi/OData/47022NED",
+      authority: "http://standaarden.overheid.nl/owms/terms/Politie",
+      res_url: ["https://data.politie.nl/#/Politie/nl/dataset/47022NED/table"],
+      res_format: [`${FT}ATOM`],
+    });
+    expect(t).toMatchObject({ type: "politie-odata", tabel: "47022NED", skill: "politie-data: politie_* tools, tabel 47022NED" });
+  });
+  test("RDW → Socrata resource", () => {
+    expect(
+      classify({ name: "x", identifier: "https://opendata.rdw.nl/api/views/ynha-fuwp", res_url: ["https://opendata.rdw.nl/api/v3/views/ynha-fuwp/export.csv?accessType=DOWNLOAD"], res_format: [`${FT}CSV`] }),
+    ).toMatchObject({ type: "socrata", tabel: "ynha-fuwp", endpoint: "https://opendata.rdw.nl/resource/ynha-fuwp.json" });
+  });
+  test("PDOK: OGC API preferred over WFS/WMS", () => {
+    const d = {
+      name: "x",
+      title: "x",
+      identifier: "https://nationaalgeoregister.nl/geonetwork?uuid=x",
+      organization: "nationaalgeoregister-nl",
+      res_format: [`${FT}WFS_SRVC`, `${FT}WMS_SRVC`, `${FT}HTML`],
+      res_url: [
+        "https://service.pdok.nl/kadaster/brk-bestuurlijke-gebieden/wfs/v1_0?request=GetCapabilities&service=WFS",
+        "https://service.pdok.nl/x/wms/v1_0",
+        "https://api.pdok.nl/kadaster/brk-bestuurlijke-gebieden/ogc/v1",
+      ],
+    };
+    expect(classify(d)).toEqual({ type: "ogc-api", endpoint: "https://api.pdok.nl/kadaster/brk-bestuurlijke-gebieden/ogc/v1", tabel: null, skill: null });
+    expect(bronVoor(toHit(d))).toBe("pdok");
+  });
+  test("non-PDOK geo, ArcGIS, downloads, web pages", () => {
+    expect(classify({ name: "x", res_format: [`${FT}WFS_SRVC`], res_url: ["https://geodata.utrecht.nl/geoserver/wfs?request=GetCapabilities"] }).type).toBe("wfs");
+    expect(classify({ name: "x", res_format: [`${FT}JSON`], res_url: ["https://services-eu1.arcgis.com/a/arcgis/rest/services/X/FeatureServer/0/query?f=json"] })).toMatchObject({
+      type: "arcgis",
+      endpoint: "https://services-eu1.arcgis.com/a/arcgis/rest/services/X/FeatureServer/0/query",
+    });
+    expect(classify({ name: "x", res_format: [`${FT}CSV`], res_url: ["https://data.groningen.nl/x.csv"] })).toMatchObject({ type: "download", endpoint: "https://data.groningen.nl/x.csv" });
+    expect(classify({ name: "x", res_format: [`${FT}HTML`], res_url: ["https://www.dnb.nl/x"] }).type).toBe("webpagina");
+    expect(classify({ name: "x" }).type).toBe("onbekend");
+    const geo = toHit({ name: "x", title: "x", organization: "nationaalgeoregister-nl", res_format: [`${FT}WFS_SRVC`], res_url: ["https://geo.rijkswaterstaat.nl/wfs"] });
+    expect(bronVoor(geo)).toBeUndefined(); // NGR ≠ PDOK
+  });
+  test("Rechtspraak and Tweede Kamer datasets → sibling tools", () => {
+    const d = {
+      name: "uitspraken-rechtspraak-nl",
+      title: "Uitspraken rechtspraak.nl",
+      authority: "https://data.overheid.nl/organisatie/raadvoorderechtspraak",
+      res_format: [`${FT}HTML`],
+      res_url: ["http://uitspraken.rechtspraak.nl/rss"],
+    };
+    expect(classify(d)).toMatchObject({ type: "rechtspraak", skill: "rechtspraak: rechtspraak_* tools" });
+    expect(bronVoor(toHit(d))).toBe("rechtspraak");
+    const tk = toHit({ name: "tk", title: "tk", res_url: ["https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0/Persoon"], res_format: [`${FT}JSON`] });
+    expect(tk.toegang).toMatchObject({ type: "odata", skill: "tweede-kamer: tk_* tools" });
+    expect(bronVoor(tk)).toBe("tweede-kamer");
+  });
+  test("Kiesraad datasets live under organization data-overheid-nl: matched on bronhouder", () => {
+    const h = toHit({
+      name: "verkiezingsuitslag-tweede-kamer-2021",
+      title: "Verkiezingsuitslag Tweede Kamer 2021",
+      organization: { name: "data-overheid-nl" },
+      authority: "http://standaarden.overheid.nl/owms/terms/Kiesraad",
+      res_format: [`${FT}ZIP`],
+      res_url: ["https://data.overheid.nl/x/EML_bestanden_TK2021_deel_1.zip"],
+    });
+    expect(bronVoor(h)).toBe("kiesraad");
+  });
+  test("toHit: uniform keys, flags non-public and unavailable datasets", () => {
+    const h = toHit({
+      name: "x",
+      title: "x",
+      access_rights: "http://publications.europa.eu/resource/authority/access-right/NON_PUBLIC",
+      dataset_status: "http://data.overheid.nl/status/niet_beschikbaar",
+    });
+    expect(h.niet_open).toBe("niet publiek, status niet beschikbaar");
+    const open = toHit({ name: "y", title: "y", dataset_status: "http://data.overheid.nl/status/beschikbaar" });
+    expect(open.niet_open).toBeNull();
+    expect(Object.keys(h)).toEqual(Object.keys(open));
+  });
+});

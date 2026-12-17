@@ -1,0 +1,11 @@
+<Rechtsgebieden>
+  <Rechtsgebied><Identifier>http://psi.rechtspraak.nl/rechtsgebied#bestuursrecht</Identifier><Naam>Bestuursrecht</Naam>
+    <Rechtsgebied><Identifier>http://psi.rechtspraak.nl/rechtsgebied#bestuursrecht_belastingrecht</Identifier><Naam>Belastingrecht</Naam></Rechtsgebied>
+    <Rechtsgebied><Identifier>http://psi.rechtspraak.nl/rechtsgebied#bestuursrecht_mededingingsrecht</Identifier><Naam>Mededingingsrecht</Naam></Rechtsgebied>
+  </Rechtsgebied>
+  <Rechtsgebied><Identifier>http://psi.rechtspraak.nl/rechtsgebied#civielRecht</Identifier><Naam>Civiel recht</Naam>
+    <Rechtsgebied><Identifier>http://psi.rechtspraak.nl/rechtsgebied#civielRecht_mededingingsrecht</Identifier><Naam>Mededingingsrecht</Naam></Rechtsgebied>
+    <Rechtsgebied><Identifier>http://psi.rechtspraak.nl/rechtsgebied#civielRecht_personenEnFamilierecht</Identifier><Naam>Personen- en familierecht</Naam></Rechtsgebied>
+  </Rechtsgebied>
+  <Rechtsgebied><Identifier>http://psi.rechtspraak.nl/rechtsgebied#strafrecht</Identifier><Naam>Strafrecht</Naam></Rechtsgebied>
+</Rechtsgebieden>

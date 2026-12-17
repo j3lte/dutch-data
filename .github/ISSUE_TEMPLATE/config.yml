@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or "how do I...?"
+    url: https://github.com/j3lte/dutch-data/discussions/categories/q-a
+    about: Ask in Q&A. Issues are for bugs, changes to tools and skills, and new data sources.
+  - name: Security problem
+    url: https://github.com/j3lte/dutch-data/security/advisories/new
+    about: Report it privately. See SECURITY.md for what is in scope.
+  - name: Is my request in scope?
+    url: https://github.com/j3lte/dutch-data/blob/main/SCOPE.md
+    about: What the project is, the bar every issue must clear, and what a new data source needs.

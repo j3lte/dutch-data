@@ -1,0 +1,135 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun test
+      - name: Build (includes smoke tests on node and bun)
+        run: bun run build
+      - name: dist/ is up to date
+        # porcelain also catches untracked build outputs (dist/pdf.js, its licence file), which git diff misses
+        run: |
+          if [ -n "$(git status --porcelain dist/)" ]; then
+            git status --porcelain dist/
+            echo "::error::dist/ is stale. Run \`bun run build\` and commit everything under dist/."
+            exit 1
+          fi
+      - name: npm package contents (file allowlist, size budget)
+        run: bun run check:pack
+      - run: bun run check:versions
+      - name: Every function at most cyclomatic complexity 15
+        run: bun run check:complexity
+      - name: tools/list stays within its byte budget per source
+        run: bun run check:tool-size
+      - name: README tool tables are up to date
+        run: bun run docs --check
+      - name: Validate plugin
+        run: |
+          npm install -g @anthropic-ai/claude-code@latest
+          claude plugin validate .
+
+  # A PR that changes what users get (changedFilePatterns in .changeset/config.json: src/, dist/, skills/, the plugin
+  # manifests, the Dockerfile) must add a changeset, or an empty one (`bun run changeset --empty`). Pull requests only:
+  # a push to main is the merge itself, and the version PR (changeset-release/*) is the one that consumes the changesets.
+  # Only this repository's own changeset-release/* branch skips the check: a fork can name a branch anything.
+  changeset:
+    if: >-
+      github.event_name == 'pull_request' &&
+      !(startsWith(github.head_ref, 'changeset-release/') &&
+      github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # changeset status diffs against the merge base with the base branch
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - run: bun install --frozen-lockfile
+      - name: Changeset present for user-facing changes
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: bun run changeset status --since="origin/$BASE_REF"
+
+  smoke:
+    needs: check
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # the pinned Bun and the oldest supported Bun (engines floor); the oldest supported Node and the current LTS
+        runtime: [bun, bun-1.2, node-24, node-26]
+    steps:
+      - uses: actions/checkout@v4
+      - if: matrix.runtime == 'bun'
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - if: matrix.runtime == 'bun-1.2'
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.2.0"
+      - if: matrix.runtime == 'node-24'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - if: matrix.runtime == 'node-26'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Smoke test dist/dutch-data.js
+        run: node test/smoke.mjs ${{ startsWith(matrix.runtime, 'bun') && 'bun' || 'node' }}
+
+  docker:
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build image (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: dutch-data:ci
+      - name: Health check
+        run: |
+          docker run -d --name dd -p 3000:3000 dutch-data:ci
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3000/healthz; then exit 0; fi
+            sleep 1
+          done
+          docker logs dd
+          exit 1
+      - name: pdftotext and the SQLite cache work in the image
+        run: |
+          docker exec dd pdftotext -v
+          docker exec dd bun dutch-data.js cache query ci "INSERT INTO cache (key, body, fetched_at, expires_at, bytes) VALUES ('k', '1', 1, 2, 1) RETURNING key"

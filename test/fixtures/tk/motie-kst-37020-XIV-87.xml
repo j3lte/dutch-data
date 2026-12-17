@@ -1,0 +1,44 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<officiele-publicatie xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://technische-documentatie.oep.overheid.nl/repository/schemas/op-consolidated/op-consolidated_2014-05-15/xsd/op-xsd-2014-05-15.xsd">
+  <metadata>
+    <meta name="OVERHEIDop.externMetadataRecord" scheme="" content="https://zoek.officielebekendmakingen.nl/kst-37020-XIV-87/metadata.xml" />
+  </metadata>
+  <kamerstuk>
+    <kamerstukkop>
+      <tekstregel inhoud="vergaderjaar">Vergaderjaar 2026-2027</tekstregel>
+      <tekstregel inhoud="kameraanduiding">Tweede Kamer der Staten-Generaal</tekstregel>
+      <tekstregel inhoud="kamernummer">2</tekstregel>
+      <tekstregel inhoud="documenttype">Kamerstukken</tekstregel>
+    </kamerstukkop>
+    <dossier>
+      <dossiernummer>
+        <dossiernr>37 020</dossiernr>
+        <begrotingshoofdstuk>XIV</begrotingshoofdstuk>
+      </dossiernummer>
+      <titel>Vaststelling van de begrotingsstaten van het Ministerie van Landbouw, Visserij, Voedselzekerheid en Natuur (XIV) en het Diergezondheidsfonds (F) voor het jaar 2027</titel>
+    </dossier>
+    <stuk>
+      <stuknr>Nr. <ondernummer kamer="2">87</ondernummer></stuknr>
+      <titel>MOTIE VAN HET LID TEN HOVE C.S.</titel>
+      <datumtekst>Voorgesteld <datum isodatum="2026-11-26">26 november 2026</datum></datumtekst>
+      <algemeen>
+        <vrije-tekst>
+          <tekst status="goed">
+            <al>De Kamer,</al>
+            <al>gehoord de beraadslaging,</al>
+            <al>constaterende dat de Europese Commissie de Vogel- en Habitatrichtlijn tegen het licht houdt;</al>
+            <al>overwegende dat de uitkomst daarvan van belang kan zijn voor de wijze waarop Nederland het stikstofbeleid vormgeeft;</al>
+            <al>overwegende dat besluiten over de definitieve beëindiging van landbouwbedrijven of het blijvend uit productie nemen van landbouwgrond ingrijpende en onomkeerbare gevolgen hebben voor boerengezinnen en het platteland;</al>
+            <al>verzoekt de regering om, totdat de Europese Commissie de uitkomsten van haar beoordeling bekend heeft gemaakt, besluiten over stikstofmaatregelen met dergelijke onomkeerbare gevolgen aan te houden, en de Kamer te informeren over de maatregelen die het betreft,</al>
+            <al>en gaat over tot de orde van de dag.</al>
+            <al-groep>
+              <al>Ten Hove</al>
+              <al>Keijzer</al>
+              <al>Van der Plas</al>
+            </al-groep>
+          </tekst>
+        </vrije-tekst>
+      </algemeen>
+    </stuk>
+  </kamerstuk>
+</officiele-publicatie>

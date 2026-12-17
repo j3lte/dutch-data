@@ -1,0 +1,41 @@
+# fly launch --copy-config --no-deploy && fly volumes create dutch_data_cache --size 1
+# TOKEN=$(openssl rand -hex 32) && echo "AUTH_TOKEN: $TOKEN"   # keep it: Fly secrets can't be read back
+# fly secrets set AUTH_TOKEN="$TOKEN"
+# fly deploy
+app = "dutch-data"
+primary_region = "ams"
+
+[build]
+  image = "ghcr.io/j3lte/dutch-data:latest"
+
+[env]
+  HOST = "0.0.0.0"
+  PORT = "3000"
+  CACHE_DIR = "/data"
+  LOG_LEVEL = "info"
+  # Fly's proxy sets X-Forwarded-For
+  TRUST_PROXY = "true"
+  # a public instance: no raw passthrough tools (overheid_get fetches any public URL on the server's behalf)
+  RAW_TOOLS = "false"
+
+[[mounts]]
+  source = "dutch_data_cache"
+  destination = "/data"
+
+[http_service]
+  internal_port = 3000
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    method = "GET"
+    path = "/healthz"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

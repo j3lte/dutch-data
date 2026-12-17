@@ -1,0 +1,427 @@
+name: release
+
+# Changesets (https://changesets.dev/guide/automating). On every push to main, select-mode picks one of:
+#   version  pending changesets: open or update the "chore(release): version packages" PR. `bun run version` bumps
+#            package.json, plugin.json and marketplace.json, writes CHANGELOG.md and rebuilds dist/.
+#   publish  no changesets, and package.json's version is not on npm yet (the version PR was merged): verify and pack,
+#            smoke-test the tarball on every supported runtime and the Docker image, publish to npm, then create the
+#            GitHub release (skill zips) and push the Docker image.
+#   none     nothing to do.
+# workflow_dispatch (from main only) (re)creates the GitHub release and the Docker image of a version that is already
+# on npm, from the commit it was built from: the hand-published first release, or a follow-up job that failed in a
+# run that can no longer be re-run.
+#
+# Action refs are pinned to full commit SHAs: `publish` holds id-token: write and `docker` holds packages: write, and a
+# moved tag must not change what runs there.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version already on npm to create the GitHub release and Docker image for (e.g. 0.1.0)
+        required: true
+        type: string
+
+# read-only by default; each job that writes asks for exactly the scope it needs
+permissions:
+  contents: read
+
+# Never cancel a release halfway; a newer run waits for the running one. GitHub keeps only one *pending* run per
+# group: a newer run replaces a waiting one, which is then cancelled (see docs/releasing.md, "When a release fails").
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PACKAGE: "@j3lte/dutch-data"
+
+jobs:
+  select-mode:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    outputs:
+      mode: ${{ steps.mode.outputs.mode }}
+      publish-plan-artifact-id: ${{ steps.mode.outputs.publish-plan-artifact-id }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      # Changesets v3 runs on node (^22.11 || ^24 || >=26)
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 26
+      - run: bun install --frozen-lockfile
+      - id: mode
+        uses: changesets/action/select-mode@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
+
+  version:
+    needs: select-mode
+    if: needs.select-mode.outputs.mode == 'version'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # commit the version changes to changeset-release/main
+      pull-requests: write # open or update the version PR
+      actions: write # dispatch ci.yml on the version PR's branch
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 26
+      - run: bun install --frozen-lockfile
+      # `bun run version` rebuilds dist/ (and smoke-tests it on node and bun), so the PR carries a dist/ with the new
+      # version.
+      - id: version
+        uses: changesets/action/version@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
+        with:
+          script: bun run version
+          commit-message: "chore(release): version packages"
+          pr-title: "chore(release): version packages"
+      # Commits and PRs made with GITHUB_TOKEN start no workflows (GitHub's guard against loops), so ci.yml would never
+      # run on the version PR and its required checks would wait forever. workflow_dispatch is the one trigger
+      # GITHUB_TOKEN may fire: run ci.yml on the PR's branch; its checks land on the PR's head commit.
+      - name: Run ci on the version PR
+        if: steps.version.outputs.pr-number != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ steps.version.outputs.pr-number }}
+        run: |
+          branch=$(gh pr view "$PR" --json headRefName --jq .headRefName)
+          gh workflow run ci.yml --ref "$branch"
+          echo "Started ci on $branch for #$PR" >> "$GITHUB_STEP_SUMMARY"
+
+  pack:
+    needs: select-mode
+    if: needs.select-mode.outputs.mode == 'publish'
+    runs-on: ubuntu-latest
+    outputs:
+      pack-dir-artifact-id: ${{ steps.pack.outputs.pack-dir-artifact-id }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 26
+      - run: bun install --frozen-lockfile
+      - run: bun run check:versions
+      - run: bun run typecheck
+      - run: bun test
+      - name: Build (includes smoke tests on node and bun)
+        run: bun run build
+      - name: dist/ matches the commit
+        # porcelain also catches untracked build outputs (dist/pdf.js, its licence file), which git diff misses
+        run: |
+          if [ -n "$(git status --porcelain dist/)" ]; then
+            git status --porcelain dist/
+            echo "::error::dist/ is stale in this commit. Run \`bun run build\` and commit everything under dist/."
+            exit 1
+          fi
+      - name: npm package contents
+        run: bun run check:pack
+      - id: pack
+        uses: changesets/action/pack@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
+        with:
+          publish-plan-artifact-id: ${{ needs.select-mode.outputs.publish-plan-artifact-id }}
+
+  # The tarball that is about to be published, on every runtime ci.yml's smoke matrix covers: `pack` only runs the
+  # pinned Bun and Node 26. The pinned Bun and the oldest supported Bun (engines floor); the oldest supported Node and
+  # the current LTS.
+  smoke:
+    needs: pack
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [bun, bun-1.2, node-24, node-26]
+    steps:
+      # test/smoke.mjs and its fixtures; the bundle under test comes from the tarball
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - if: matrix.runtime == 'bun'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - if: matrix.runtime == 'bun-1.2'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.2.0"
+      - if: matrix.runtime == 'node-24'
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - if: matrix.runtime == 'node-26'
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 26
+      # the artifact `pack` uploaded: packages/<name>-<version>.tgz and publish-plan.json
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.pack.outputs.pack-dir-artifact-id }}
+          path: ${{ runner.temp }}/pack
+          merge-multiple: true
+      - name: Unpack the tarball
+        run: |
+          tarballs=("$RUNNER_TEMP"/pack/packages/*.tgz)
+          if [ "${#tarballs[@]}" -ne 1 ] || [ ! -f "${tarballs[0]}" ]; then
+            echo "::error::expected one tarball in the pack artifact, found: ${tarballs[*]}"
+            exit 1
+          fi
+          mkdir "$RUNNER_TEMP/package"
+          tar -xzf "${tarballs[0]}" -C "$RUNNER_TEMP/package" --strip-components=1
+      - name: Smoke test the packed dist/dutch-data.js
+        run: node test/smoke.mjs ${{ startsWith(matrix.runtime, 'bun') && 'bun' || 'node' }} "$RUNNER_TEMP/package/dist/dutch-data.js"
+
+  # The image the docker job pushes after publish, built and checked here first (ci.yml's docker job): it starts,
+  # answers /healthz, has pdftotext and a working SQLite cache. linux/amd64 only, no push.
+  docker-smoke:
+    needs: select-mode
+    if: needs.select-mode.outputs.mode == 'publish'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - name: Build image (no push)
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          push: false
+          load: true
+          tags: dutch-data:release
+      - name: Health check
+        run: |
+          docker run -d --name dd -p 3000:3000 dutch-data:release
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3000/healthz; then exit 0; fi
+            sleep 1
+          done
+          docker logs dd
+          exit 1
+      - name: pdftotext and the SQLite cache work in the image
+        run: |
+          docker exec dd pdftotext -v
+          docker exec dd bun dutch-data.js cache query ci "INSERT INTO cache (key, body, fetched_at, expires_at, bytes) VALUES ('k', '1', 1, 2, 1) RETURNING key"
+
+  publish:
+    needs: [pack, smoke, docker-smoke]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing (OIDC) and the provenance attestation
+    outputs:
+      published: ${{ steps.publish.outputs.published }}
+      published-packages: ${{ steps.publish.outputs.published-packages }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      # trusted publishing needs npm >= 11.5.1 (Node 26 ships 11.x). In pre mode (`changeset pre enter next`)
+      # Changesets publishes to the `next` dist-tag, so `latest` never points at a prerelease.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 26
+      - run: bun install --frozen-lockfile
+      - id: publish
+        uses: changesets/action/publish@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
+        env:
+          # fail closed: without it npm publishes without provenance when it cannot make one. The dispatch path of the
+          # released job reads the commit from this attestation (a tarball publish records no gitHead).
+          NPM_CONFIG_PROVENANCE: "true"
+        with:
+          pack-dir-artifact-id: ${{ needs.pack.outputs.pack-dir-artifact-id }}
+          # the tag and the release come from the github-release job: this job keeps contents: read
+          create-github-releases: false
+          push-git-tags: false
+
+  # The version that was just published (or the one asked for on workflow_dispatch) and the commit it came from.
+  released:
+    needs: publish
+    # !cancelled(): on workflow_dispatch everything before this job is skipped
+    if: ${{ !cancelled() && (needs.publish.outputs.published == 'true' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      sha: ${{ steps.resolve.outputs.sha }}
+      prerelease: ${{ steps.resolve.outputs.prerelease }}
+      latest: ${{ steps.resolve.outputs.latest }}
+    steps:
+      - id: resolve
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISHED: ${{ needs.publish.outputs.published-packages }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          fail() {
+            echo "::error::$1"
+            exit 1
+          }
+          require_version() {
+            if ! [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then fail "not a version: '$1'"; fi
+          }
+          # Sets sha to the commit $PACKAGE@$version was built from, so the release and the image match what npm has:
+          # 1. gitHead, which npm records when it publishes from a git checkout (the hand-published 0.1.0);
+          # 2. else the SLSA provenance attestation. A CI publish uploads a tarball (`changeset publish
+          #    --from-pack-dir`), so npm records no gitHead; the provenance names the commit, trusted only when this
+          #    repository's workflow built it.
+          resolve_npm_commit() {
+            local spec="$PACKAGE@$version" meta url attestations
+            # a missing package or version makes `npm view` exit 1 with a JSON error on stdout
+            if ! meta=$(npm view "$spec" version gitHead dist.attestations.url --json 2> /dev/null); then
+              if jq -e '.error.code == "E404"' <<< "$meta" > /dev/null 2>&1; then fail "$spec is not on npm"; fi
+              fail "npm view $spec failed: $meta"
+            fi
+            # one field found prints a bare string, several print an object: `objects` handles both
+            sha=$(jq -r 'objects | .gitHead // empty' <<< "$meta")
+            if [ -n "$sha" ]; then
+              echo "$spec: commit $sha from gitHead"
+              return
+            fi
+            url=$(jq -r 'objects | .["dist.attestations.url"] // empty' <<< "$meta")
+            if [ -z "$url" ]; then fail "$spec has neither a gitHead nor a provenance attestation"; fi
+            if ! attestations=$(curl -fsSL "$url"); then fail "could not fetch the attestations of $spec ($url)"; fi
+            if ! sha=$(jq -r --arg repo "https://github.com/$GITHUB_REPOSITORY" '
+              .attestations[]
+              | select(.predicateType == "https://slsa.dev/provenance/v1")
+              | .bundle.dsseEnvelope.payload | @base64d | fromjson | .predicate.buildDefinition
+              | select(.externalParameters.workflow.repository == $repo)
+              | .resolvedDependencies[0].digest.gitCommit' <<< "$attestations"); then
+              fail "unreadable attestations for $spec ($url)"
+            fi
+            if [ -z "$sha" ]; then fail "$spec has no provenance attestation from https://github.com/$GITHUB_REPOSITORY"; fi
+            echo "$spec: commit $sha from the provenance attestation"
+          }
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            # the workflow file that runs comes from the dispatched ref: only main's is trusted
+            if [ "$GITHUB_REF" != refs/heads/main ]; then
+              fail "run this from main (gh workflow run release.yml --ref main -f version=...), not $GITHUB_REF"
+            fi
+            version="$INPUT_VERSION"
+            require_version "$version"
+            resolve_npm_commit
+            # `latest` only moves when this is npm's latest version (re-creating an older release must not move it)
+            npm_latest=$(npm view "$PACKAGE" dist-tags.latest)
+          else
+            version=$(jq -r --arg name "$PACKAGE" '.[] | select(.name == $name) | .version' <<< "$PUBLISHED")
+            require_version "$version"
+            sha="$GITHUB_SHA"
+            npm_latest=""
+          fi
+          if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then fail "no commit for $PACKAGE@$version (got '$sha')"; fi
+          at_sha=$(gh api -H "Accept: application/vnd.github.raw+json" \
+            "repos/$GITHUB_REPOSITORY/contents/package.json?ref=$sha" | jq -r .version)
+          if [ "$at_sha" != "$version" ]; then fail "package.json at $sha has version $at_sha, not $version"; fi
+          prerelease=false
+          if [[ "$version" == *-* ]]; then prerelease=true; fi
+          latest=false
+          if [ "$prerelease" = false ] && { [ -z "$npm_latest" ] || [ "$npm_latest" = "$version" ]; }; then latest=true; fi
+          {
+            echo "version=$version"
+            echo "sha=$sha"
+            echo "prerelease=$prerelease"
+            echo "latest=$latest"
+          } >> "$GITHUB_OUTPUT"
+          echo "release v$version from $sha (prerelease: $prerelease, latest: $latest)"
+
+  github-release:
+    needs: released
+    # without !cancelled() the implicit success() skips this job on workflow_dispatch, where released's ancestors
+    # (select-mode .. publish) are skipped
+    if: ${{ !cancelled() && needs.released.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the tag and the release
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.released.outputs.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - run: bun run package:skills
+      - name: Create the release with its changelog entry and the skill zips
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.released.outputs.version }}
+          SHA: ${{ needs.released.outputs.sha }}
+          PRERELEASE: ${{ needs.released.outputs.prerelease }}
+          LATEST: ${{ needs.released.outputs.latest }}
+        run: |
+          tag="v$VERSION"
+          # this version's CHANGELOG.md section, without its "## x.y.z" heading
+          awk -v heading="## $VERSION" '$0 == heading { on = 1; next } on && /^## / { exit } on' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then echo "Release $tag" > notes.md; fi
+          if gh release view "$tag" > /dev/null 2>&1; then
+            # a re-run: the release exists, refresh its skill zips
+            gh release upload "$tag" out/skills/*.zip --clobber
+          else
+            flags=(--latest="$LATEST")
+            if [ "$PRERELEASE" = true ]; then flags+=(--prerelease); fi
+            gh release create "$tag" out/skills/*.zip --target "$SHA" --title "$tag" --notes-file notes.md "${flags[@]}"
+          fi
+
+  docker:
+    needs: released
+    # !cancelled(): see github-release
+    if: ${{ !cancelled() && needs.released.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.released.outputs.sha }}
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # A prerelease (1.2.0-rc.1) gets only its full version: semver skips {{major}}.{{minor}} and {{major}} for
+      # prereleases. `:0` would float across breaking 0.x minors, so {{major}} starts at 1.0. The floating tags
+      # (`:X.Y`, `:X`, `latest`) are set for npm's latest version only, so re-creating an older version's image on
+      # workflow_dispatch never moves them backwards.
+      - id: meta
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
+        with:
+          images: ghcr.io/${{ github.repository }}
+          flavor: |
+            latest=false
+          tags: |
+            type=semver,pattern={{version}},value=${{ needs.released.outputs.version }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ needs.released.outputs.version }},enable=${{ needs.released.outputs.latest == 'true' }}
+            type=semver,pattern={{major}},value=${{ needs.released.outputs.version }},enable=${{ needs.released.outputs.latest == 'true' && !startsWith(needs.released.outputs.version, '0.') }}
+            type=raw,value=latest,enable=${{ needs.released.outputs.latest == 'true' }}
+          labels: |
+            org.opencontainers.image.revision=${{ needs.released.outputs.sha }}
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}

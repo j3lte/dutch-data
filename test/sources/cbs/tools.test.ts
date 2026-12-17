@@ -1,0 +1,569 @@
+/**
+ * Every cbs_* tool end to end against a fake CBS (test/fixtures/cbs): input schema accepts the documented examples,
+ * handler output shape, request counts, ToolInputError on bad input, upstream errors → isError.
+ */
+import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { ToolInputError } from "../../../src/errors.ts";
+import { formatResult } from "../../../src/format.ts";
+import { runTool } from "../../../src/mcp/tools.ts";
+import { source } from "../../../src/sources/cbs/index.ts";
+import type { Result } from "../../../src/sources/cbs/types.ts";
+import type { ToolDef } from "../../../src/sources/types.ts";
+import { fakeCbs } from "../../fixtures/cbs/fake.ts";
+import { ALL_TABLES } from "../../fixtures/cbs/tables.ts";
+import { cleanupTempDirs, json, mockFetch, restoreFetch, useTempConfig, type FetchCall } from "../../helpers.ts";
+
+let calls: FetchCall[];
+
+beforeEach(() => {
+  useTempConfig();
+  calls = mockFetch(fakeCbs(ALL_TABLES));
+});
+afterEach(() => restoreFetch());
+afterAll(() => cleanupTempDirs());
+
+function tool(name: string): ToolDef {
+  const t = source.tools.find((x) => x.name === name);
+  if (!t) throw new Error(`no tool ${name}`);
+  return t;
+}
+
+async function call<T = Result>(name: string, input: Record<string, unknown> = {}): Promise<T> {
+  const t = tool(name);
+  return (await t.handler(t.inputSchema.parse(input))) as T;
+}
+
+function observationCalls(): FetchCall[] {
+  return calls.filter((c) => c.url.includes("/Observations") || c.url.includes("/TypedDataSet"));
+}
+
+/** Every row of every array has the same keys (TOON tabulates them). */
+function uniform(rows: readonly Record<string, unknown>[]): boolean {
+  const first = JSON.stringify(Object.keys(rows[0] ?? {}).sort());
+  return rows.every((r) => JSON.stringify(Object.keys(r).sort()) === first);
+}
+
+describe("registry", () => {
+  test("tool names, read-only, described fields", () => {
+    expect(source.tools.map((t) => t.name)).toEqual([
+      "cbs_search_tables",
+      "cbs_table_info",
+      "cbs_codes",
+      "cbs_methodology",
+      "cbs_query",
+      "cbs_raw",
+      "cbs_population",
+      "cbs_age_pyramid",
+      "cbs_origin",
+      "cbs_migration",
+      "cbs_migration_by_country",
+      "cbs_neighbourhood",
+      "cbs_region",
+    ]);
+    for (const t of source.tools) {
+      expect(t.readOnly).toBe(true);
+      expect(t.name).toMatch(/^cbs_[a-z_]+$/);
+      for (const [k, v] of Object.entries(t.inputSchema.shape)) expect([t.name, k, (v as { description?: string }).description?.length ?? 0]).not.toEqual([t.name, k, 0]);
+    }
+    expect(source.cacheMaxMb).toBe(100);
+  });
+});
+
+describe("cbs_search_tables", () => {
+  test("title search, ranked, uniform rows; catalog cached (warm search = 0 calls)", async () => {
+    const hits = await call<Record<string, unknown>[]>("cbs_search_tables", { query: "bevolking regio" });
+    expect(hits.map((h) => h.id)).toEqual(["03759ned", "85458NED", "37259ned"]);
+    expect(hits[0]).toEqual({
+      id: "03759ned",
+      titel: "Bevolking op 1 januari en gemiddeld; geslacht, leeftijd en regio",
+      periode: "2020-2026",
+      frequentie: "Perjaar",
+      gewijzigd: "2026-06-01",
+      status: "Regulier",
+      rijen: 100,
+      catalogus: "CBS",
+      api: "v4",
+    });
+    expect(uniform(hits)).toBe(true);
+    const n = calls.length;
+    await call("cbs_search_tables", { query: "bevolking leeftijd" });
+    expect(calls.length).toBe(n);
+  });
+  test("no title hit → description search (1 call); discontinued only when asked", async () => {
+    const hits = await call<{ id: string }[]>("cbs_search_tables", { query: "werkloosheid" });
+    expect(hits.map((h) => h.id)).toEqual(["80590ned"]);
+    expect(calls.some((c) => c.url.includes("contains(tolower(Description)"))).toBe(true);
+    const all = await call<{ id: string }[]>("cbs_search_tables", { query: "werkloosheid", includeDiscontinued: true });
+    expect(all.map((h) => h.id).sort()).toEqual(["37296ned", "80590ned"]);
+  });
+  test("English tables and third-party catalogs", async () => {
+    expect((await call<{ id: string }[]>("cbs_search_tables", { query: "population nationality", english: true })).map((h) => h.id)).toEqual(["85510ENG"]);
+    const pol = await call<{ id: string; catalogus: string; api: string }[]>("cbs_search_tables", { query: "misdrijven", catalog: "Politie" });
+    expect(pol).toMatchObject([{ id: "47013NED", catalogus: "Politie", api: "v3" }]);
+    await expect(call("cbs_search_tables", { query: "x", catalog: "Nope" })).rejects.toThrow(ToolInputError);
+  });
+});
+
+describe("cbs_table_info / cbs_codes / cbs_methodology", () => {
+  test("info: dimensions with code counts, periods, geo levels, groups; measures", async () => {
+    const info = await call<Record<string, unknown> & { dimensies: Record<string, unknown>[]; measures: Record<string, unknown>[] }>("cbs_table_info", { table: "03759NED" });
+    expect(info).toMatchObject({ id: "03759ned", api: "v4", onderwerpen: 2, bron: "https://opendata.cbs.nl/statline/#/CBS/nl/dataset/03759ned/table" });
+    const byId = Object.fromEntries(info.dimensies.map((d) => [d.id, d]));
+    expect(byId.Perioden).toMatchObject({ van: "2024JJ00", tot: "2026JJ00", nietDefinitief: ["2026JJ00:Voorlopig"] });
+    expect(byId.RegioS).toMatchObject({ niveaus: { NL: 1, PV: 2, CR: 1, GM: 7 } });
+    expect(byId.Leeftijd).toMatchObject({ codes: 108 });
+    expect(info.measures[0]).toEqual({ id: "M000352", key: "bevolking_op_1_januari", titel: "Bevolking op 1 januari", eenheid: "aantal", groep: null });
+    expect(Object.keys(info).slice(0, 4)).toEqual(["id", "titel", "samenvatting", "periode"]);
+  });
+  test("info on an unknown table → ToolInputError pointing at search", async () => {
+    const r = await runTool(tool("cbs_table_info"), { table: "00000xyz" });
+    expect(r.isError).toBe(true);
+    expect(r.content[0]?.text).toContain("cbs_search_tables");
+  });
+  test("codes: search, group, measures; metadata cached (second call 0 requests)", async () => {
+    const c = await call<Record<string, unknown>>("cbs_codes", { table: "85458NED", dimension: "herkomstland", search: "turk" });
+    expect(c).toEqual({
+      tabel: "85458NED",
+      bron: "https://opendata.cbs.nl/statline/#/CBS/nl/dataset/85458NED/table",
+      dimensie: "Herkomstland",
+      totaal: 1,
+      codes: [{ id: "H008766", titel: "Turkije", groep: "3=Buiten Europa: 5 grote groepen", status: null }],
+    });
+    const g = await call<{ codes: { id: string }[] }>("cbs_codes", { table: "03759ned", dimension: "RegioS", group: "GMPV26" });
+    expect(g.codes.map((x) => x.id)).toEqual(["GM0344", "GM0307"]);
+    const n = calls.length;
+    const ms = await call<{ tabel: string; dimensie: string; totaal: number; codes: { id: string }[] }>("cbs_codes", { table: "37259ned", dimension: "Measure", search: "migratie" });
+    expect(ms).toMatchObject({ tabel: "37259ned", dimensie: "Measure", totaal: 2 });
+    expect(ms.codes.map((m) => m.id)).toEqual(["M000167", "M000168"]);
+    // measures are capped like any code list
+    const one = await call<{ totaal: number; codes: unknown[]; let?: string }>("cbs_codes", { table: "37259ned", dimension: "Measure", limit: 1 });
+    expect(one.codes.length).toBe(1);
+    expect(one.totaal).toBeGreaterThan(1);
+    expect(one.let).toContain("more");
+    await call("cbs_codes", { table: "03759ned", dimension: "RegioS" });
+    expect(calls.length).toBe(n + 4); // 37259ned metadata only (Properties, Dimensions, MeasureCodes, MeasureGroups)
+    await expect(call("cbs_codes", { table: "03759ned", dimension: "Nope" })).rejects.toThrow(ToolInputError);
+  });
+  test("methodology: plain text, sections, one section", async () => {
+    const all = await call<{ secties: string[]; tekst: string }>("cbs_methodology", { table: "03759ned" });
+    expect(all.secties).toEqual(["1. TOELICHTING", "2. DEFINITIES EN VERKLARING VAN SYMBOLEN"]);
+    expect(all.tekst).not.toContain("<");
+    const one = await call<{ sectie: string; tekst: string }>("cbs_methodology", { table: "03759ned", section: 1 });
+    expect(one.sectie).toBe("1");
+    expect(one.tekst).toBe("1. TOELICHTING\nBevolking naar geslacht & leeftijd. Zie CBS (https://www.cbs.nl/x).");
+    const missing = await call<{ let?: string }>("cbs_methodology", { table: "03759ned", section: "9" });
+    expect(missing.let).toContain("not found");
+  });
+});
+
+describe("cbs_query", () => {
+  test("regions × periods in one request; defaults go to vast; uniform rows", async () => {
+    await call("cbs_table_info", { table: "03759ned" }); // warm the metadata
+    const before = calls.length;
+    const r = await call("cbs_query", { table: "03759ned", region: "Utrecht,Den Haag", period: "2024..2025", measures: "Bevolking op 1 januari" });
+    expect(calls.length - before).toBe(1); // warm: one data request
+    expect(r.vast).toEqual({ BurgerlijkeStaat: "Totaal burgerlijke staat (T001019)", Geslacht: "Totaal mannen en vrouwen (T001038)", Leeftijd: "Totaal (10000)" });
+    expect(r.rijen).toEqual([
+      { RegioS: "GM0344", RegioS_titel: "Utrecht (gemeente)", Perioden: "2024JJ00", Perioden_titel: "2024", bevolking_op_1_januari: 4 * 2 * 106 * 1 },
+      { RegioS: "GM0344", RegioS_titel: "Utrecht (gemeente)", Perioden: "2025JJ00", Perioden_titel: "2025", bevolking_op_1_januari: 4 * 2 * 106 * 2 },
+      { RegioS: "GM0518", RegioS_titel: "'s-Gravenhage (gemeente)", Perioden: "2024JJ00", Perioden_titel: "2024", bevolking_op_1_januari: 6 * 2 * 106 * 1 },
+      { RegioS: "GM0518", RegioS_titel: "'s-Gravenhage (gemeente)", Perioden: "2025JJ00", Perioden_titel: "2025", bevolking_op_1_januari: 6 * 2 * 106 * 2 },
+    ]);
+    expect(r.voorlopig).toEqual([]);
+    expect(r.kolommen).toEqual({ bevolking_op_1_januari: { id: "M000352", titel: "Bevolking op 1 januari", eenheid: "aantal" } });
+    expect(formatResult(r, "toon")).toContain("rijen[4]{RegioS,RegioS_titel,Perioden,Perioden_titel,bevolking_op_1_januari}:");
+  });
+  test("server-side top on all gemeenten; provisional period listed", async () => {
+    const r = await call("cbs_query", { table: "03759ned", filters: { RegioS: "gemeenten" }, measures: "M000352", top: 2 });
+    expect(r.rijen.map((x) => x.RegioS)).toEqual(["GM0363", "GM0518"]);
+    expect(r.voorlopig).toEqual(["2026JJ00"]);
+    const u = new URL(observationCalls().at(-1)?.url ?? "");
+    expect(u.searchParams.get("$orderby")).toBe("Value desc");
+  });
+  test("level + within a provincie uses the table's group; historical codes without values are dropped", async () => {
+    const r = await call("cbs_query", { table: "03759ned", level: "gemeente", within: "Zeeland", period: "2025", measures: "M000352" });
+    expect(r.rijen.map((x) => x.RegioS)).toEqual(["GM1695", "GM1714"]);
+    expect(r.legeRijenWeggelaten).toBe(1);
+    expect(observationCalls().at(-1)?.url).toContain(encodeURIComponent("RegioS in ('GM1695','GM1714','GM0001')"));
+  });
+  test("within a region the table doesn't carry (veiligheidsregio) → Gebieden in Nederland members", async () => {
+    const r = await call("cbs_query", { table: "03759ned", level: "gemeente", within: "VR13", period: "2025", measures: "M000352" });
+    // GM0362 is not in the fake 03759ned: one gemeente left, so RegioS is fixed (vast) and the row has only the value
+    expect(r.vast.RegioS).toBe("Amsterdam (GM0363)");
+    expect(r.rijen).toEqual([{ bevolking_op_1_januari: 8 * 2 * 106 * 2 }]);
+  });
+  test.each(["__proto__=1", '{"__proto__":"1"}', "constructor=1"])("filters %s is refused as an unknown dimension", async (filters) => {
+    // a plain object would drop "__proto__" (or match "constructor") and query the whole table instead
+    await expect(call("cbs_query", { table: "03759ned", filters })).rejects.toThrow(/has no dimension (__proto__|constructor)/);
+  });
+
+  test("filters as object, string and JSON; several measures; countOnly makes no data request", async () => {
+    const a = await call("cbs_query", { table: "03759ned", region: "NL01", filters: { Geslacht: "3000,4000" }, period: "2026" });
+    const b = await call("cbs_query", { table: "03759ned", region: "NL01", filters: "Geslacht=Mannen,Vrouwen", period: "2026" });
+    const c = await call("cbs_query", { table: "03759ned", region: "NL01", filters: '{"Geslacht":"3000,4000"}', period: "2026" });
+    expect(a.rijen).toEqual(b.rijen);
+    expect(a.rijen).toEqual(c.rijen);
+    expect(a.rijen).toEqual([
+      { Geslacht: "3000", Geslacht_titel: "Mannen", bevolking_op_1_januari: 100 * 106 * 3, gemiddelde_bevolking: 100 * 106 * 3 + 0.5 },
+      { Geslacht: "4000", Geslacht_titel: "Vrouwen", bevolking_op_1_januari: 100 * 106 * 3, gemiddelde_bevolking: 100 * 106 * 3 + 0.5 },
+    ]);
+    const n = observationCalls().length;
+    const est = await call<Record<string, unknown>>("cbs_query", { table: "03759ned", filters: { RegioS: "*", Leeftijd: "*" }, countOnly: true });
+    expect(est).toMatchObject({ schatting: 11 * 108 * 2, eenheid: "observaties", requests: 1 });
+    expect(observationCalls().length).toBe(n);
+  });
+  test("maxRows refuses an oversized selection before fetching", async () => {
+    const n = observationCalls().length;
+    await expect(call("cbs_query", { table: "03759ned", filters: { RegioS: "*", Leeftijd: "*" }, measures: "M000352", maxRows: 100 })).rejects.toThrow(/maxRows/);
+    expect(observationCalls().length).toBe(n);
+    const r = await call("cbs_query", { table: "03759ned", filters: { RegioS: "*", Leeftijd: "*" }, measures: "M000352", maxRows: 2000 });
+    expect(r.rijen.length).toBe(10 * 108); // GM0001 has no values: dropped
+  });
+  test("v3 `top` ranks after fetching every row: maxRows still counts the full selection", async () => {
+    const n = observationCalls().length;
+    const args = { table: "47013NED", filters: { SoortMisdrijf: "*", RegioS: "*", Perioden: "*" }, measures: "Aangiften", top: 1 };
+    const err = await call("cbs_query", { ...args, maxRows: 10 }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ToolInputError);
+    expect((err as ToolInputError).message).toContain("up to 18 rows");
+    expect((err as ToolInputError).hint).toContain("v3 table");
+    expect(observationCalls().length).toBe(n);
+    // v4 ranks server-side: top bounds the rows
+    const v4 = await call("cbs_query", { table: "03759ned", filters: { RegioS: "*", Leeftijd: "*" }, measures: "M000352", top: 5, maxRows: 10 });
+    expect(v4.rijen.length).toBe(5);
+  });
+  test("a month the yearly table lacks is refused with the available periods", async () => {
+    const err = await call("cbs_query", { table: "03759ned", period: "2024-03" }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ToolInputError);
+    expect((err as ToolInputError).hint).toBe("Available periods: years 2024JJ00 … 2026JJ00.");
+  });
+  test("bad input → ToolInputError with a hint", async () => {
+    await expect(call("cbs_query", { table: "03759ned", filters: { Nope: "x" } })).rejects.toThrow(/no dimension nope/);
+    await expect(call("cbs_query", { table: "03759ned", top: 3 })).rejects.toThrow(/one measure/);
+    await expect(call("cbs_query", { table: "03759ned", filters: { RegioS: "@Utrecht (PV)" } })).rejects.toThrow(/ambiguous/);
+    await expect(call("cbs_query", { table: "03759ned", period: "1990" })).rejects.toThrow(ToolInputError);
+    await expect(call("cbs_query", { table: "03759ned", filters: "Geslacht" })).rejects.toThrow(/Dim=values/);
+    const r = await runTool(tool("cbs_query"), { table: "03759ned", region: "Centrum-Noord" });
+    expect(r.isError).toBe(true);
+  });
+  test("v3 (dataderden): padded keys, OR-ed eq, provisional periods, Feed paging over the row cap", async () => {
+    const r = await call("cbs_query", { table: "47013NED", region: "Amsterdam", period: "2025-01,2025-02,2025", filters: { SoortMisdrijf: "1.1.1" } });
+    expect(r.api).toBe("v3");
+    expect(r.bron).toBe("https://dataderden.cbs.nl/ODataApi/OData/47013NED");
+    expect(r.rijen.map((x) => [x.Perioden, x.geregistreerde_misdrijven])).toEqual([
+      ["2025MM01", 100],
+      ["2025MM02", 100],
+      ["2025JJ00", 1200],
+    ]);
+    expect(r.voorlopig).toEqual(["2025JJ00"]);
+    expect(observationCalls().at(-1)?.url).toContain(encodeURIComponent("RegioS eq 'GM0363'")); // width 6: no padding needed
+    const nl = await call("cbs_query", { table: "47013NED", region: "NL01", period: "2025-01", measures: "Aangiften" });
+    expect(nl.vast.SoortMisdrijf).toBe("Totaal misdrijven (0.0.0)"); // default: the total code
+    expect(nl.rijen).toEqual([{ aangiften: 5000 }]);
+    expect(observationCalls().at(-1)?.url).toContain(encodeURIComponent("RegioS eq 'NL01  '")); // padded
+    // 2 kinds × 3 regions × 3 periods = 18 rows > fake cap 4 → ODataApi 500 → ODataFeed pages
+    const big = await call("cbs_query", { table: "47013NED", filters: { SoortMisdrijf: "*", RegioS: "*", Perioden: "*" }, measures: "Aangiften" });
+    expect(big.rijen.length).toBe(18);
+    expect(calls.some((c) => c.url.includes("/ODataFeed/") && c.url.includes("%24skip=16"))).toBe(true);
+  });
+  test("a table where v4 lags v3 is served from v3 with a note", async () => {
+    const r = await call("cbs_query", { table: "85322NED", filters: { Marges: "MW00000" }, measures: "Totaal slachtoffers" });
+    expect(r.api).toBe("v3");
+    expect(r.vast.Perioden).toBe("2025 (2025JJ00)");
+    expect(r.let).toContain("lags");
+    expect(r.rijen).toEqual([{ totaal_slachtoffers: 15 }]);
+    expect(r.vast.RegioS).toBe("Nederland (NL01)");
+  });
+  test("upstream HTTP errors become isError results with the OData message", async () => {
+    restoreFetch();
+    mockFetch((url) => (url.hostname === "opendata.cbs.nl" ? json({ error: { message: "boom" } }, 400) : undefined));
+    const r = await runTool(tool("cbs_search_tables"), { query: "x" });
+    expect(r.isError).toBe(true);
+    expect(r.content[0]?.text).toContain("upstream error");
+  });
+});
+
+describe("cbs_raw", () => {
+  test("v4 path with params; rows capped; only CBS hosts", async () => {
+    const r = await call<{ url: string; aantal: number; rijen: unknown[] }>("cbs_raw", { path: "CBS/03759ned/Dimensions", params: { $select: "Identifier" } });
+    expect(r.aantal).toBe(5);
+    expect(r.url).toBe("https://datasets.cbs.nl/odata/v1/CBS/03759ned/Dimensions?$select=Identifier&$top=501");
+    const p = await call<{ waarde: { Title: string } }>("cbs_raw", { path: "CBS/03759ned/Properties" });
+    expect(p.waarde.Title).toContain("Bevolking");
+    expect(calls.at(-1)?.url).not.toContain("top"); // not a collection: v4 answers 400 on $top
+    // without $top the server is asked for one row beyond the limit, not a whole page
+    const capped = await call<{ url: string; rijen: unknown[]; afgekapt?: boolean; let: string }>("cbs_raw", { path: "CBS/03759ned/LeeftijdCodes", limit: 10 });
+    expect(capped.url).toEndWith("/LeeftijdCodes?$top=11");
+    expect(capped.rijen.length).toBe(10);
+    expect(capped.afgekapt).toBe(true);
+    expect(capped.let).toContain("first 10 rows");
+    // the caller's own $top is kept
+    const own = await call<{ url: string; rijen: unknown[]; afgekapt?: boolean; let: string }>("cbs_raw", { path: "CBS/03759ned/LeeftijdCodes", params: { $top: 20 }, limit: 10 });
+    expect(own.url).toEndWith("?$top=20");
+    expect(own.afgekapt).toBe(true);
+    expect(own.let).toContain("showing 10 of 20");
+    const all = await call<{ rijen: unknown[]; afgekapt?: boolean }>("cbs_raw", { path: "CBS/03759ned/GeslachtCodes" });
+    expect(all.afgekapt).toBeUndefined();
+    const q = await call<{ rijen: { Value: number }[] }>("cbs_raw", {
+      path: "CBS/03759ned/Observations",
+      params: "$filter=Measure eq 'M000352' and RegioS eq 'GM0363' and Geslacht eq 'T001038' and Leeftijd eq '10000' and BurgerlijkeStaat eq 'T001019' and Perioden eq '2026JJ00'&$select=Value",
+    });
+    expect(q.rijen).toEqual([{ Value: 8 * 2 * 106 * 3 }]);
+    await expect(call("cbs_raw", { path: "https://example.com/x" })).rejects.toThrow(ToolInputError);
+    await expect(call("cbs_raw", { path: "http://datasets.cbs.nl/odata/v1/CBS/x" })).rejects.toThrow(ToolInputError);
+  });
+  test("v3 URLs get $format=json; $top stays within the ODataApi row cap", async () => {
+    await call("cbs_raw", { path: "https://dataderden.cbs.nl/ODataApi/OData/47013NED/TableInfos" });
+    expect(calls.at(-1)?.url).toContain("$format=json");
+    await call("cbs_raw", { path: "https://dataderden.cbs.nl/ODataApi/OData/47013NED/TypedDataSet", limit: 2 });
+    expect(calls.at(-1)?.url).toContain("$top=3");
+    // over the row cap (the fake caps 47013NED at 4): a ToolInputError pointing at $top/$filter or the ODataFeed
+    const err = await call("cbs_raw", { path: "https://dataderden.cbs.nl/ODataApi/OData/47013NED/TypedDataSet", limit: 10_000 }).catch((e: unknown) => e);
+    expect(calls.at(-1)?.url).toContain("$top=10000");
+    expect(err).toBeInstanceOf(ToolInputError);
+    expect((err as ToolInputError).hint).toContain("/ODataFeed/");
+  });
+  test("v3 limit at the row cap still detects a cut: $top stays at the cap, one row fewer is shown", async () => {
+    const page = mockFetch(() => json({ value: Array.from({ length: 10_000 }, (_, i) => ({ i })) }));
+    const r = await call<{ aantal: number; rijen: unknown[]; afgekapt?: boolean; let?: string }>("cbs_raw", {
+      path: "https://opendata.cbs.nl/ODataApi/OData/03759ned/TypedDataSet",
+      limit: 10_000,
+    });
+    expect(page.at(-1)?.url).toContain("$top=10000");
+    expect(r.afgekapt).toBe(true);
+    expect(r.aantal).toBe(9_999);
+    expect(r.rijen.length).toBe(9_999);
+    expect(r.let).toContain("there are more");
+  });
+  test("a malformed %-escape in the path is an input error with a hint, not a URIError", async () => {
+    for (const path of ["CBS/03759ned/Dimensions%E0%A4%A", "https://opendata.cbs.nl/ODataApi/OData/03759ned/Typed%ZZDataSet"]) {
+      const err = await call("cbs_raw", { path }).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ToolInputError);
+      expect((err as ToolInputError).hint).toContain("%25");
+    }
+  });
+});
+
+describe("demographic shortcuts", () => {
+  test("cbs_population: age bands summed from single years with pct (overlapping 95+ code ignored)", async () => {
+    const r = await call("cbs_population", { regions: "Utrecht (PV)", ageBands: "0-17,18-64,65+", period: "2025" });
+    expect(r.rijen).toEqual([
+      { leeftijd: "0-17", bevolking_op_1_januari: 10 * 2 * 18 * 2, pct: 16.98 },
+      { leeftijd: "18-64", bevolking_op_1_januari: 10 * 2 * 47 * 2, pct: 44.34 },
+      { leeftijd: "65+", bevolking_op_1_januari: 10 * 2 * 41 * 2, pct: 38.68 },
+    ]);
+    expect(r.kolommen.pct?.id).toBe("berekend");
+    expect(observationCalls().length).toBe(1);
+  });
+  test("cbs_population: overlapping bands each count every age in them; `tot` excludes the upper age", async () => {
+    const r = await call("cbs_population", { regions: "Utrecht (PV)", ageBands: "65+,80+", period: "2025" });
+    expect(r.rijen).toEqual([
+      { leeftijd: "65+", bevolking_op_1_januari: 10 * 2 * 41 * 2, pct: 38.68 },
+      { leeftijd: "80+", bevolking_op_1_januari: 10 * 2 * 26 * 2, pct: 24.53 },
+    ]);
+    // the same band twice ("65+,65+", "0-14,0 tot 15") is one row with the single count, not two doubled rows
+    const dup = await call("cbs_population", { regions: "Utrecht (PV)", ageBands: "65+,65+", period: "2025" });
+    expect(dup.rijen).toEqual([{ leeftijd: "65+", bevolking_op_1_januari: 10 * 2 * 41 * 2, pct: 38.68 }]);
+    const same = await call("cbs_population", { regions: "Utrecht (PV)", ageBands: "0-14,0 tot 15", period: "2025" });
+    expect(same.rijen.map((x) => [x.leeftijd, x.bevolking_op_1_januari])).toEqual([["0-14", 10 * 2 * 15 * 2]]);
+    const tot = await call("cbs_population", { regions: "Utrecht (PV)", ageBands: "0 tot 18,18 t/m 64", period: "2025" });
+    expect(tot.rijen.map((x) => [x.leeftijd, x.bevolking_op_1_januari])).toEqual([
+      ["0-17", 10 * 2 * 18 * 2],
+      ["18-64", 10 * 2 * 47 * 2],
+    ]);
+  });
+  test("shortcuts refuse an oversized selection before fetching (maxRows)", async () => {
+    const n = observationCalls().length;
+    // 7 gemeenten × 3 years = 21 rows
+    await expect(call("cbs_population", { level: "gemeente", period: "2024..2026", maxRows: 10 })).rejects.toThrow(/up to 21 rows.*maxRows 10/);
+    // with bands: rows per band, not per single year: 7 × 3 × 2 bands
+    await expect(call("cbs_population", { level: "gemeente", period: "2024..2026", ageBands: "0-17,65+", maxRows: 41 })).rejects.toThrow(/up to 42 rows/);
+    // pyramid: regions × periods × bands (20 five-year bands + 100+)
+    await expect(call("cbs_age_pyramid", { regions: "NL01,PV26", period: "2024,2025", maxRows: 80 })).rejects.toThrow(/up to 84 rows/);
+    await expect(call("cbs_migration", { level: "gemeente", period: "2023..2024", maxRows: 1 })).rejects.toThrow(/maxRows 1/);
+    await expect(call("cbs_neighbourhood", { within: "Amsterdam", maxRows: 1 })).rejects.toThrow(/maxRows 1/);
+    expect(observationCalls().length).toBe(n);
+    // top bounds a band ranking (rows after summing)
+    const top = await call("cbs_population", { level: "gemeente", ageBands: "65+", top: 2, sortBy: "pct", maxRows: 2 });
+    expect(top.rijen.length).toBe(2);
+  });
+  test("cbs_population: age bands over two measures are refused before any data request", async () => {
+    const n = observationCalls().length;
+    const err = await call("cbs_population", { regions: "NL01", ageBands: "65+", measures: "Bevolking op 1 januari,Gemiddelde bevolking" }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ToolInputError);
+    expect((err as ToolInputError).message).toBe("age bands sum one measure");
+    expect(observationCalls().length).toBe(n);
+  });
+  test("level wijk on a table without wijken is refused, not an empty result", async () => {
+    const err = await call("cbs_population", { level: "wijk", within: "Utrecht" }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ToolInputError);
+    expect((err as ToolInputError).message).toBe("03759ned has no wijk codes");
+    expect((err as ToolInputError).hint).toContain("cbs_neighbourhood");
+  });
+  test("cbs_population: rank gemeenten of a provincie by share of 65-plussers", async () => {
+    const r = await call("cbs_population", { level: "gemeente", within: "Zeeland", ageBands: "65+", top: 2, sortBy: "pct" });
+    expect(r.rijen).toEqual([
+      { RegioS: "GM1695", RegioS_titel: "Noord-Beveland", leeftijd: "65+", bevolking_op_1_januari: 2 * 82 * 3, pct: 55.78 },
+      { RegioS: "GM1714", RegioS_titel: "Sluis", leeftijd: "65+", bevolking_op_1_januari: 2 * 2 * 41 * 3, pct: 38.68 },
+    ]);
+  });
+  test("cbs_population: sex alle splits men and women, each with its own total", async () => {
+    const r = await call("cbs_population", { regions: "NL01", ageBands: "80+", sex: "alle" });
+    expect(r.rijen.map((x) => [x.Geslacht, x.pct])).toEqual([
+      ["3000", 24.53],
+      ["4000", 24.53],
+    ]);
+    expect(uniform(r.rijen)).toBe(true);
+  });
+  test("cbs_population without bands: plain query with server-side top", async () => {
+    const r = await call("cbs_population", { level: "gemeente", top: 1 });
+    expect(r.rijen.map((x) => x.RegioS)).toEqual(["GM0363"]);
+  });
+  test("cbs_age_pyramid: men/women per band, shares of the total", async () => {
+    const r = await call<{ tabel: string; periode: string; piramides: { regio: string; code: string; totaal: number; groepen: Record<string, unknown>[] }[] }>("cbs_age_pyramid", {
+      regions: "Utrecht",
+      bandWidth: 25,
+    });
+    expect(Object.keys(r)).toEqual(["tabel", "bron", "periode", "piramides", "voorlopig"]);
+    expect(r.periode).toBe("2026 (2026JJ00)");
+    const p = r.piramides[0];
+    expect(p).toMatchObject({ regio: "Utrecht (gemeente)", code: "GM0344", totaal: 4 * 106 * 3 * 2 });
+    expect(p?.groepen.map((g) => g.leeftijd)).toEqual(["0-24", "25-49", "50-74", "75-99", "100+"]);
+    expect(p?.groepen[0]).toEqual({ leeftijd: "0-24", mannen: 4 * 25 * 3, vrouwen: 4 * 25 * 3, pct: 23.58 });
+    expect(p?.groepen[4]).toEqual({ leeftijd: "100+", mannen: 4 * 6 * 3, vrouwen: 4 * 6 * 3, pct: 5.66 });
+  });
+  test("a name shared by an abolished gemeente and a provincie resolves to the current region", async () => {
+    const r = await call<{ piramides: { code: string; totaal: number }[] }>("cbs_age_pyramid", { regions: "Zeeland", bandWidth: 50 });
+    expect(r.piramides.map((p) => p.code)).toEqual(["PV29"]);
+    expect(r.piramides[0]?.totaal).toBe(5 * 2 * 106 * 3);
+    // the abolished code is still reachable by code
+    const old = await call("cbs_query", { table: "03759ned", region: "GM0001", period: "2024", measures: "M000352" });
+    expect(old.vast.RegioS).toBe("Zeeland (GM0001)");
+  });
+  test("cbs_age_pyramid: several periods give one pyramid each", async () => {
+    const r = await call<{ periode?: string; piramides: { periode?: string }[] }>("cbs_age_pyramid", { regions: "NL01", period: "2024,2025" });
+    expect(r.periode).toBeUndefined();
+    expect(r.piramides.map((p) => p.periode)).toEqual(["2024 (2024JJ00)", "2025 (2025JJ00)"]);
+  });
+  test("cbs_origin: top of the herkomst hierarchy with pct of the total", async () => {
+    const r = await call("cbs_origin", { regions: "Rotterdam,Amsterdam" });
+    const rot = r.rijen.filter((x) => x.RegioS === "GM0599").map((x) => [x.Herkomstland, x.pct]);
+    expect(rot).toEqual([
+      ["T001040", 100],
+      ["1012600", 40],
+      ["2012605", 60],
+      ["H007933", 15],
+      ["H008859", 45],
+    ]);
+    expect(uniform(r.rijen)).toBe(true);
+    const turk = await call("cbs_origin", { regions: "NL01", countries: "Turkije" }); // total added for pct
+    expect(turk.rijen.map((x) => [x.Herkomstland, x.pct])).toEqual([
+      ["T001040", 100],
+      ["H008766", 5],
+    ]);
+    const all = await call("cbs_origin", { regions: "NL01", countries: "*" }); // like detail, not "T001040,*"
+    const detail = await call("cbs_origin", { regions: "NL01", detail: true });
+    expect(all.rijen).toEqual(detail.rijen);
+    expect(all.kolommen.pct?.id).toBe("berekend");
+    const ranked = await call("cbs_origin", { level: "gemeente", countries: "Turkije", top: 2 });
+    expect(ranked.vast.Herkomstland).toBe("Turkije (H008766)");
+    expect(ranked.kolommen.pct).toBeUndefined();
+    expect(ranked.rijen.every((x) => !("pct" in x))).toBe(true);
+  });
+  test("cbs_migration: components + computed saldo's (null when a component is missing)", async () => {
+    const r = await call("cbs_migration", { regions: "Amsterdam", period: "2023..2024" });
+    expect(r.rijen.map((x) => [x.Perioden, x.saldo_buitenlandse_migratie, x.saldo_binnenlandse_verhuizingen])).toEqual([
+      ["2023JJ00", null, -5000],
+      ["2024JJ00", 10_000, -5000],
+    ]);
+    expect(r.kolommen.saldo_buitenlandse_migratie?.id).toBe("berekend");
+    expect(uniform(r.rijen)).toBe(true);
+    const one = await call("cbs_migration", { level: "gemeente", measures: "Immigratie", top: 1 });
+    expect(one.kolommen.saldo_buitenlandse_migratie).toBeUndefined();
+  });
+  test("cbs_migration_by_country: totals + continents by default, nationality table, warning note", async () => {
+    const r = await call("cbs_migration_by_country", { period: "2024" });
+    expect(r.tabel).toBe("85468NED");
+    expect(r.rijen.map((x) => x.Geboorteland)).toEqual(["T001175", "G008691", "G008806", "G2", "G3"]); // not G6 Nederlands-Nieuw-Guinea
+    const every = await call("cbs_migration_by_country", { period: "2024", countries: "*", measures: "Immigratie" });
+    expect(every.rijen.length).toBe(8);
+    expect(r.rijen[0]).toMatchObject({ immigratie: 30_000, emigratie_inclusief_administratieve_c: 20_000, migratiesaldo_inclusief_administratie: 10_000 });
+    expect(r.let).toContain("don't sum");
+    const nat = await call("cbs_migration_by_country", { by: "nationaliteit", regions: "Amsterdam", countries: "Syrië", measures: "Immigratie" });
+    expect(nat.tabel).toBe("85451NED");
+    expect(nat.vast.Nationaliteit).toBe("Syrië (G5)");
+    expect(nat.rijen).toEqual([{ immigratie: 240 }]);
+  });
+});
+
+describe("cbs_neighbourhood", () => {
+  test("profile from the newest table, WOZ and income filled from the previous year", async () => {
+    const r = await call<Result & { jaar: string; aangevuld?: string }>("cbs_neighbourhood", { areas: "Jordaan" });
+    expect(r.tabel).toBe("86358NED");
+    expect(r.jaar).toBe("2026");
+    expect(r.vast.WijkenEnBuurten).toBe("Jordaan (WK0363AB)");
+    expect(r.rijen).toEqual([
+      { gemeentenaam: "Amsterdam", aantal_inwoners: 19_355, gemiddelde_woz_waarde_van_woningen: 556, gemiddeld_inkomen_per_inwoner: 45.8 },
+    ]);
+    expect(r.kolommen.aantal_inwoners?.jaar).toBe("2026");
+    expect(r.kolommen.gemiddelde_woz_waarde_van_woningen?.jaar).toBe("2025");
+    expect(r.aangevuld).toContain("86165NED (2025)");
+  });
+  test("ambiguous name → ToolInputError; within a gemeente resolves it", async () => {
+    await expect(call("cbs_neighbourhood", { areas: "Binnenstad" })).rejects.toThrow(/ambiguous/);
+    const r = await call<Result>("cbs_neighbourhood", { areas: "Binnenstad", within: "Utrecht", measures: "Aantal inwoners" });
+    expect(r.vast.WijkenEnBuurten).toBe("Binnenstad (WK034401)");
+  });
+  test("ranking falls back to the newest table with values", async () => {
+    const r = await call<Result & { jaar: string }>("cbs_neighbourhood", { within: "Utrecht", level: "buurt", rankBy: "Gemiddelde WOZ-waarde van woningen", top: 2 });
+    expect(r.tabel).toBe("86165NED");
+    expect(r.jaar).toBe("2025");
+    expect(r.rijen.map((x) => [x.WijkenEnBuurten, x.gemiddelde_woz_waarde_van_woningen])).toEqual([
+      ["BU03440532", 1136],
+      ["BU03441041", 1093],
+    ]);
+    expect(r.let).toContain("no values for this yet");
+  });
+  test("listing wijken of a gemeente; top without rankBy is refused", async () => {
+    const r = await call<Result>("cbs_neighbourhood", { within: "Amsterdam", measures: "Aantal inwoners" });
+    expect(r.rijen.map((x) => x.WijkenEnBuurten)).toEqual(["WK0363AB", "WK036301"]);
+    await expect(call("cbs_neighbourhood", { within: "Amsterdam", top: 3 })).rejects.toThrow(/rankBy/);
+    await expect(call("cbs_neighbourhood", {})).rejects.toThrow(ToolInputError);
+  });
+});
+
+describe("cbs_region", () => {
+  test("a gemeente's regions; the future-year table is ignored", async () => {
+    const r = await call<Record<string, unknown>>("cbs_region", { name: "Utrecht" });
+    expect(r).toMatchObject({
+      code: "GM0344",
+      naam: "Utrecht (gemeente)",
+      provincies: { code: "PV26", naam: "Utrecht" },
+      veiligheidsregio_s: { code: "VR09", naam: "Utrecht" },
+      ggd_regio_s: { code: "GG2514", naam: "GGD Regio Utrecht" },
+      inwonertal: 378_000,
+      tabel: "86247NED",
+    });
+    expect(calls.some((c) => c.url.includes("99999NED"))).toBe(false);
+  });
+  test("members of a veiligheidsregio / GGD with summed inwoners", async () => {
+    const vr = await call<Record<string, unknown>>("cbs_region", { name: "VR13" });
+    expect(vr).toMatchObject({ soort: "veiligheidsregio's", code: "VR13", naam: "Amsterdam-Amstelland", aantal: 2, inwoners: 1_035_000 });
+    const ggd = await call<Record<string, unknown>>("cbs_region", { name: "GGD Regio Utrecht" });
+    expect(ggd).toMatchObject({ code: "GG2514", gemeenten: [{ code: "GM0344", naam: "Utrecht (gemeente)" }, { code: "GM0307", naam: "Amersfoort" }] });
+    const pv = await call<Record<string, unknown>>("cbs_region", { name: "Utrecht (PV)" });
+    expect(pv).toMatchObject({ soort: "provincies", code: "PV26", aantal: 2 });
+    // the suffix picks the region type: the veiligheidsregio, not the provincie of the same name
+    const vrU = await call<Record<string, unknown>>("cbs_region", { name: "Utrecht (VR)" });
+    expect(vrU).toMatchObject({ soort: "veiligheidsregio's", code: "VR09", aantal: 2 });
+    expect(vrU.ookGevonden).toBeUndefined();
+    await expect(call("cbs_region", { name: "Utrecht (CR)" })).rejects.toThrow(ToolInputError);
+    await expect(call("cbs_region", { name: "Atlantis" })).rejects.toThrow(ToolInputError);
+  });
+  test("no name: every gemeente with its provincie; cached (second call 0 requests)", async () => {
+    const r = await call<{ gemeenten: Record<string, unknown>[] }>("cbs_region", {});
+    expect(r.gemeenten[0]).toEqual({ code: "GM0344", naam: "Utrecht (gemeente)", provincie: "Utrecht" });
+    const n = calls.length;
+    await call("cbs_region", { name: "Amsterdam" });
+    expect(calls.length).toBe(n);
+  });
+});

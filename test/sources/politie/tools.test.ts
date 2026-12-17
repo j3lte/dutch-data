@@ -1,0 +1,287 @@
+/**
+ * Discovery, location, api.politie.nl and raw tools against the fake (test/fixtures/politie): output shapes, input
+ * errors with hints, and the upstream quirks the handlers work around (204 = none, ignored radii, unreliable `last`).
+ */
+import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { ToolInputError } from "../../../src/errors.ts";
+import { runTool } from "../../../src/mcp/tools.ts";
+import { source } from "../../../src/sources/politie/index.ts";
+import type { ToolDef } from "../../../src/sources/types.ts";
+import { fakePolitie, uid } from "../../fixtures/politie/fake.ts";
+import { cleanupTempDirs, mockFetch, restoreFetch, useTempConfig, type FetchCall } from "../../helpers.ts";
+
+type Row = Record<string, unknown>;
+let calls: FetchCall[];
+
+beforeEach(() => {
+  useTempConfig();
+  calls = mockFetch(fakePolitie());
+});
+afterEach(() => restoreFetch());
+afterAll(() => cleanupTempDirs());
+
+function tool(name: string): ToolDef {
+  const t = source.tools.find((x) => x.name === name);
+  if (!t) throw new Error(`no tool ${name}`);
+  return t;
+}
+
+async function call<T = Row>(name: string, input: Record<string, unknown> = {}): Promise<T> {
+  const t = tool(name);
+  return (await t.handler(t.inputSchema.parse(input))) as T;
+}
+
+async function inputError(name: string, input: Record<string, unknown>): Promise<ToolInputError> {
+  try {
+    await call(name, input);
+  } catch (e) {
+    expect(e).toBeInstanceOf(ToolInputError);
+    return e as ToolInputError;
+  }
+  throw new Error("expected a ToolInputError");
+}
+
+function papiCalls(path: string): URL[] {
+  return calls.map((c) => new URL(c.url)).filter((u) => u.hostname === "api.politie.nl" && u.pathname === path);
+}
+
+describe("input schemas accept the documented examples", () => {
+  test.each([
+    ["politie_table_info", { table: "47022NED" }],
+    ["politie_methodology", { table: "47013NED", section: 2 }],
+    ["politie_find_region", { query: "centrum", level: "wijk", gemeente: "Utrecht" }],
+    ["politie_crime_types", { query: "1.4", dataset: "misdrijven" }],
+    ["politie_crimes", { regions: "Amsterdam,Rotterdam", category: "1.1.1", period: "2025", perInhabitant: true }],
+    ["politie_ranking", { level: "buurt", within: "Amsterdam", period: "laatste:12", perInhabitant: true, top: 10 }],
+    ["politie_geojson", { level: "gemeente", within: "Utrecht (PV)", maxFeatures: 50, precision: 3 }],
+    ["politie_wanted", { type: "nationale-opsporingslijst", near: "Eindhoven", radiusKm: 10, openOnly: true }],
+    ["politie_case", { uuid: "3c467367-26c4-4f69-a6d8-ff7fc4eb644e" }],
+    ["politie_news", { query: "inbraak", from: "2026-12-01", to: "2026-12-15" }],
+    ["politie_raw", { table: "47013NED", entity: "TypedDataSet", params: { $filter: "RegioS eq 'GM0363'", $top: 5 } }],
+    ["politie_raw", { table: "47013NED", params: "$filter=Perioden eq '2025JJ00'&$select=RegioS" }],
+  ])("%s %j", (name, input) => {
+    expect(tool(name).inputSchema.safeParse(input).success).toBe(true);
+  });
+
+  test.each([
+    ["politie_wanted", { radiusKm: 0 }],
+    ["politie_case", { uuid: "../etc" }],
+    ["politie_geojson", { maxFeatures: 601 }],
+    ["politie_trend", { from: "15" }],
+    ["politie_find_region", { query: "" }],
+  ])("%s rejects %j", (name, input) => {
+    expect(tool(name).inputSchema.safeParse(input).success).toBe(false);
+  });
+});
+
+describe("discovery", () => {
+  test("politie_tables: only the Politie catalog", async () => {
+    const t = await call<Row[]>("politie_tables");
+    expect(t.map((r) => r.id).sort()).toEqual(["47008NED", "47013NED", "47015NED", "47018NED", "47021NED", "47022NED", "47024NED", "47025NED"]);
+    expect(Object.keys(t[0] as Row)).toEqual(["id", "titel", "frequentie", "periode", "gewijzigd", "rijen", "samenvatting"]);
+    expect(new URL((calls[0] as FetchCall).url).searchParams.get("$filter")).toBe("Catalog eq 'Politie'");
+  });
+
+  test("politie_table_info: dimensions with counts, topics, latest period, next update", async () => {
+    const o = await call<Row>("politie_table_info", { table: "47018NED" });
+    expect(o).toMatchObject({ tabel: "47018NED", gewijzigd: "2026-12-15", laatstePeriode: "2025JJ00", volgendeUpdate: "15 januari 2027" });
+    const dims = o.dimensies as Row[];
+    expect(dims.map((d) => d.key)).toEqual(["SoortMisdrijf", "Perioden", "WijkenEnBuurten"]);
+    expect(dims[0]).toMatchObject({ aantal: 7, voorbeeld: ["0.0.0=Totaal misdrijven", "1.1.1=1.1.1 Diefstal/inbraak woning", "1.2.3=1.2.3 Diefstal van brom-, snor-, fietsen", "1.4.5=1.4.5 Mishandeling", "1.4.6=1.4.6 Straatroof"] });
+    expect(dims[2]?.aantal).toBeNull();
+    expect((o.onderwerpen as Row[]).map((x) => x.key)).toEqual(["GeregistreerdeMisdrijven_1", "Gemeentenaam_2", "SoortRegio_3"]);
+  });
+
+  test("politie_table_info: a CBS table or a malformed id is an input error", async () => {
+    const e = await inputError("politie_table_info", { table: "83765NED" });
+    expect(e.message).toContain("not in the Politie catalog");
+    await inputError("politie_table_info", { table: "../x" });
+  });
+
+  test("politie_methodology: whole text without tags, or one section", async () => {
+    const all = await call<Row>("politie_methodology", { table: "47013NED" });
+    expect(String(all.tekst)).toContain("Misdrijf: een strafbaar feit.");
+    expect(String(all.tekst)).not.toContain("\n\n\n");
+    const two = await call<Row>("politie_methodology", { table: "47013NED", section: 2 });
+    expect(two.sectie).toBe(2);
+    expect(String(two.tekst).startsWith("2. DEFINITIES")).toBe(true);
+    expect(String(two.tekst)).not.toContain("KOPPELINGEN");
+    await inputError("politie_methodology", { table: "47013NED", section: 5 });
+  });
+
+  test("politie_find_region: regions, woonplaatsen and wijken/buurten in one answer", async () => {
+    const all = await call<Row[]>("politie_find_region", { query: "utrecht" });
+    expect(all).toEqual([
+      { code: "PV26", naam: "Utrecht (PV)", kind: "provincie" },
+      { code: "GM0344", naam: "Utrecht (gemeente)", kind: "gemeente" },
+      { code: "WP3165", naam: "Utrecht", kind: "woonplaats" },
+    ]);
+    const wk = await call<Row[]>("politie_find_region", { query: "jordaan", level: "wijk" });
+    expect(wk).toEqual([{ code: "WK0363AB", naam: "Jordaan (GM0363)", kind: "wijk" }]);
+    const bu = await call<Row[]>("politie_find_region", { query: "jordaan", level: "buurt", gemeente: "Amsterdam" });
+    expect(bu.map((x) => x.code)).toEqual(["BU0363AB01", "BU0363AB02"]);
+    expect(await call<Row[]>("politie_find_region", { query: "nergens", level: "buurt" })).toEqual([]);
+    await inputError("politie_find_region", { query: "centrum", gemeente: "Atlantis" });
+  });
+
+  test("politie_crime_types: codes without the code prefix in the title; overlast types", async () => {
+    expect(await call<Row>("politie_crime_types", { query: "1.4" })).toEqual({
+      tabel: "47013NED",
+      bron: "https://data.politie.nl/#/Politie/nl/dataset/47013NED/table",
+      soorten: [
+        { code: "1.4.5", titel: "Mishandeling" },
+        { code: "1.4.6", titel: "Straatroof" },
+      ],
+    });
+    const ov = await call<{ tabel: string; soorten: Row[] }>("politie_crime_types", { dataset: "overlast" });
+    expect(ov.tabel).toBe("47021NED");
+    expect(ov.soorten.map((x) => x.code)).toEqual(["0.0.0", "E33", "E35", "E38"]);
+  });
+
+  test("politie_area: a gemeente's regions; an eenheid's gemeenten; a wijk's gemeente", async () => {
+    const gm = await call<Row>("politie_area", { region: "Amsterdam" });
+    expect(gm).toMatchObject({
+      code: "GM0363",
+      kind: "GM",
+      provincie: "Noord-Holland (PV27)",
+      eenheid: "Amsterdam (RE) (RE05)",
+      landsdeel: "West-Nederland (LD) (LD03)",
+      veiligheidsregio: "Amsterdam-Amstelland (VR13)",
+      inwoners: 931_000,
+    });
+    const re = await call<Row>("politie_area", { region: "RE03" });
+    expect(re.gemeenten).toEqual(["Utrecht (gemeente) (GM0344)", "Amersfoort (GM0307)"]);
+    expect(re.inwoners).toBe(371_000 + 161_000);
+    const wk = await call<Row>("politie_area", { region: "WK0363AB" });
+    expect(wk).toMatchObject({ kind: "WK", gemeente: "Amsterdam (GM0363)", inwoners: 19_355 });
+  });
+
+  test("politie_address: codes + the gemeente's regions; lat,lon reverse geocodes", async () => {
+    const a = await call<Row>("politie_address", { location: "3511AB 99" });
+    expect(a).toMatchObject({ naam: "Oudegracht 99, 3511AE Utrecht", gemeente: "GM0344", wijk: "WK034401", buurt: "BU03440001", eenheid: "Midden-Nederland (RE) (RE03)" });
+    const r = await call<Row>("politie_address", { location: "52.3731, 4.8926" });
+    expect(r).toMatchObject({ naam: "52.3731, 4.8926 (bij Dam 1, 1012JS Amsterdam)", buurt: "BU0363AE02" });
+    const e = await inputError("politie_address", { location: "Nergensstraat 1, Nergens" });
+    expect(e.hint).toContain("postcode");
+  });
+});
+
+describe("api.politie.nl", () => {
+  test("politie_wanted near a place: radius snapped to an allowed value, 4 pages in parallel at most", async () => {
+    const o = await call<Row>("politie_wanted", { near: "Dam 1, Amsterdam", radiusKm: 3 });
+    expect(o).toMatchObject({ bij: "Dam 1, 1012JS Amsterdam", straalKm: 5, totaal: 7, getoond: 7 });
+    const sent = papiCalls("/v5/gezocht");
+    expect(sent[0]?.searchParams.get("radius")).toBe("5.0");
+    expect(sent.every((u) => u.searchParams.get("maxnumberofitems") === "25")).toBe(true);
+    const item = (o.items as Row[])[0] as Row;
+    expect(Object.keys(item)).toEqual(["uuid", "type", "titel", "delict", "plaats", "datum", "bijgewerkt", "opgelost", "intro", "url"]);
+    expect(String(item.intro).length).toBeLessThanOrEqual(280);
+  });
+
+  test("politie_wanted search + openOnly scan client-side and report what was scanned", async () => {
+    const o = await call<Row>("politie_wanted", { search: "overval", openOnly: true });
+    // overvallen: i % 7 == 0 → 0, 7, …, 56 (9); opgelost: i % 5 == 0 → drops 0 and 35
+    expect((o.items as Row[]).map((x) => x.uuid)).toEqual([7, 14, 21, 28, 42, 49, 56].map((i) => uid("gz", i)));
+    expect(o.gescand).toBe(60);
+    // one batch of 4 parallel pages (offset 75 included: the total is unknown until the first answer)
+    expect(papiCalls("/v5/gezocht").length).toBe(4);
+  });
+
+  test("politie_wanted top limits the pages", async () => {
+    const o = await call<Row>("politie_wanted", { top: 5, type: "getuigenoproep" });
+    expect(o).toMatchObject({ totaal: 20, getoond: 5 });
+    expect(o.gescand).toBeUndefined();
+    expect(papiCalls("/v5/gezocht").length).toBe(1);
+  });
+
+  test("politie_missing", async () => {
+    const o = await call<Row>("politie_missing", {});
+    expect(o).toMatchObject({ bron: "https://api.politie.nl/v5/vermist", totaal: 10, getoond: 10 });
+  });
+
+  test("politie_case: gezocht first, vermist second, unknown uuid → input error", async () => {
+    const gz = await call<Row>("politie_case", { uuid: uid("gz", 1) });
+    expect(gz).toMatchObject({ uuid: uid("gz", 1), titel: "Zaak 1", tekst: "Op 1 december is & was\n\nTweede blok" });
+    expect(gz.signalementen).toEqual([{ geslacht: "man", lengte: "1.80" }]);
+    // empty strings, "false" and empty lists are left out
+    expect(Object.keys(gz)).not.toContain("zaaknummer");
+    expect(Object.keys(gz)).not.toContain("afbeeldingSlachtoffer");
+    expect(Object.keys(gz)).not.toContain("lijsten");
+    const vm = await call<Row>("politie_case", { uuid: uid("vm", 1) });
+    expect(vm).toMatchObject({ uuid: uid("vm", 1), titel: "Vermist 1", signalementen: [], tekst: null });
+    expect(papiCalls("/v5/gezocht-zaak").length).toBe(2);
+    const e = await inputError("politie_case", { uuid: uid("gz", 999) });
+    expect(e.hint).toContain("politie_wanted");
+  });
+
+  test("politie_news: dates validated and sent as YYYYMMDD; pages stop at `last`", async () => {
+    const o = await call<Row>("politie_news", { from: "2026-12-01", top: 30 });
+    expect((o.items as Row[]).length).toBe(30);
+    expect(papiCalls("/v4/nieuws").map((u) => u.searchParams.get("offset"))).toEqual(["0", "25"]);
+    expect(papiCalls("/v4/nieuws")[0]?.searchParams.get("fromdate")).toBe("20261201");
+    await inputError("politie_news", { from: "1 december" });
+    const near = await call<Row>("politie_news", { near: "3511AB 99", top: 1 });
+    expect((near.items as Row[])[0]).toMatchObject({ titel: "Nieuws 0", afstandKm: expect.any(Number) });
+  });
+
+  test("politie_community_officer: the responsible officer first, malformed polygons tolerated", async () => {
+    const o = await call<Row>("politie_community_officer", { location: "Dam 1, Amsterdam" });
+    const ags = o.wijkagenten as Row[];
+    expect(ags.map((a) => [a.naam, a.verantwoordelijk])).toEqual([
+      ["Agent Dam", true],
+      ["Agent Ver", false],
+      ["Agent Kapot", false],
+    ]);
+    expect(ags[2]?.afstandKm).toBeNull();
+    expect(papiCalls("/v4/wijkagenten")[0]?.searchParams.get("radius")).toBe("0.5");
+  });
+
+  test("politie_stations: address joined, HTML stripped, empty fields null", async () => {
+    const o = await call<Row>("politie_stations", { location: "3511AB 99", radiusKm: 2 });
+    expect(o.bureaus).toEqual([
+      { naam: "Utrecht Kroonstraat", adres: "Kroonstraat 25, 3511 RC, Utrecht", afstandKm: expect.any(Number), openingstijden: "Maandag t/m vrijdag", info: null, url: "https://www.politie.nl/b/1" },
+      { naam: "Zonder adres", adres: null, afstandKm: null, openingstijden: null, info: null, url: "https://www.politie.nl/b/2" },
+    ]);
+    expect(papiCalls("/v4/politiebureaus")[0]?.searchParams.get("radius")).toBe("2.0");
+  });
+
+  test("politie_urgent: 204 → no items, never cached", async () => {
+    expect(await call<Row>("politie_urgent")).toEqual({ bron: "https://api.politie.nl/v5/urgentpolitiebericht", items: [] });
+    await call("politie_urgent");
+    expect(papiCalls("/v5/urgentpolitiebericht").length).toBe(2);
+  });
+});
+
+describe("politie_raw", () => {
+  test("rows trimmed, limit + 1 fetched to flag a cut-off", async () => {
+    const o = await call<Row>("politie_raw", { table: "47013NED", params: { $filter: "RegioS eq 'GM0363' and Perioden eq '2025JJ00'", $select: "RegioS,SoortMisdrijf,GeregistreerdeMisdrijven_1" }, limit: 3 });
+    expect(o).toMatchObject({ tabel: "47013NED", entiteit: "TypedDataSet", api: "https://dataderden.cbs.nl/ODataApi/OData/47013NED/TypedDataSet", aantal: 3, afgekapt: true });
+    expect((o.rijen as Row[])[0]).toEqual({ RegioS: "GM0363", SoortMisdrijf: "0.0.0", GeregistreerdeMisdrijven_1: 19200 });
+    const sent = calls.find((c) => c.url.includes("/TypedDataSet")) as FetchCall;
+    expect(new URL(sent.url).searchParams.get("$top")).toBe("4");
+  });
+
+  test("a query string works too; a dimension entity is not capped by $top", async () => {
+    const o = await call<Row>("politie_raw", { table: "47013NED", entity: "SoortMisdrijf", params: "$select=Key,Title" });
+    expect(o.aantal).toBe(7);
+    expect(o.afgekapt).toBeUndefined();
+    expect((o.rijen as Row[])[6]).toMatchObject({ Key: "2.6.10", Title: "2.6.10 Bestrijdingsmiddelen" });
+  });
+
+  test("only Politie tables, only $ options, $skip only on the feed", async () => {
+    await inputError("politie_raw", { table: "83765NED" });
+    await inputError("politie_raw", { table: "47013NED", params: { filter: "x" } });
+    await inputError("politie_raw", { table: "47013NED", params: { $skip: 10 } });
+    await inputError("politie_raw", { table: "47013NED", entity: "../../x" });
+  });
+
+  test("upstream 500 text becomes an isError result", async () => {
+    restoreFetch();
+    const route = fakePolitie();
+    mockFetch((u) => (u.pathname.endsWith("/TypedDataSet") ? new Response("Bad Request - Error in query syntax.", { status: 500 }) : route(u)));
+    const t = tool("politie_raw");
+    const r = await runTool(t, t.inputSchema.parse({ table: "47013NED", params: { $filter: "RegioS eq 'GM0363' and" } }));
+    expect(r.isError).toBe(true);
+    expect(r.content[0]?.text).toContain("Error in query syntax");
+  });
+});

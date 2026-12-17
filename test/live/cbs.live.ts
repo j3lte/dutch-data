@@ -1,0 +1,266 @@
+/**
+ * Live smoke tests for the cbs_* tools (network). `bun run test:live cbs [name filter]`.
+ */
+import { ToolInputError } from "../../src/errors.ts";
+import type { Result } from "../../src/sources/cbs/types.ts";
+import { assert, callTool, type LiveCase } from "./index.ts";
+
+type Obj = Record<string, unknown>;
+
+async function result(name: string, input: Obj): Promise<Result> {
+  return (await callTool(name, input)) as Result;
+}
+
+export const cases: LiveCase[] = [
+  {
+    name: "search",
+    async run() {
+      const hits = (await callTool("cbs_search_tables", { query: "bevolking leeftijd regio" })) as { id: string }[];
+      assert(hits.some((x) => x.id === "03759ned"), `03759ned not in ${hits.map((x) => x.id).join(",")}`);
+    },
+  },
+  {
+    name: "search english",
+    async run() {
+      const hits = (await callTool("cbs_search_tables", { query: "population nationality", english: true })) as { id: string }[];
+      assert(hits[0]?.id.endsWith("ENG"), `first hit ${hits[0]?.id}`);
+    },
+  },
+  {
+    name: "search descriptions",
+    async run() {
+      const hits = (await callTool("cbs_search_tables", { query: "werkloosheid", deep: true })) as { id: string }[];
+      assert(hits.length >= 2, `only ${hits.length} hits`);
+    },
+  },
+  {
+    name: "search politie catalog",
+    async run() {
+      const hits = (await callTool("cbs_search_tables", { query: "misdrijven", catalog: "Politie" })) as { id: string; api: string }[];
+      assert(hits.length > 0 && hits.every((h) => h.api === "v3"), "no v3 Politie tables");
+    },
+  },
+  {
+    name: "info",
+    async run() {
+      const r = (await callTool("cbs_table_info", { table: "03759ned" })) as { api: string; dimensies: unknown[] };
+      assert(r.api === "v4" && r.dimensies.length === 5, `api ${r.api}, ${r.dimensies.length} dims`);
+    },
+  },
+  {
+    name: "info derden",
+    async run() {
+      const r = (await callTool("cbs_table_info", { table: "47013NED" })) as { api: string };
+      assert(r.api === "v3", `api ${r.api}`);
+    },
+  },
+  {
+    name: "codes",
+    async run() {
+      const r = (await callTool("cbs_codes", { table: "85458NED", dimension: "Herkomstland", search: "turkije" })) as { codes: { id: string }[] };
+      assert(r.codes.some((c) => c.id === "H008766"), "Turkije H008766 missing");
+    },
+  },
+  {
+    name: "codes Measure",
+    async run() {
+      const r = (await callTool("cbs_codes", { table: "37259ned", dimension: "Measure", search: "migratie" })) as { tabel: string; totaal: number; codes: unknown[] };
+      assert(r.tabel === "37259ned" && r.codes.length >= 1 && r.totaal === r.codes.length, `measures ${JSON.stringify(r).slice(0, 200)}`);
+      const capped = (await callTool("cbs_codes", { table: "37259ned", dimension: "Measure", limit: 2 })) as { totaal: number; codes: unknown[] };
+      assert(capped.codes.length === 2 && capped.totaal > 2, `capped ${capped.codes.length}/${capped.totaal}`);
+    },
+  },
+  {
+    name: "methodology",
+    async run() {
+      const r = (await callTool("cbs_methodology", { table: "37259ned", section: 1 })) as { tekst: string; secties: string[] };
+      assert(r.tekst.length > 200 && r.tekst.startsWith("1. "), `text ${r.tekst.slice(0, 40)}`);
+      assert(r.secties.length >= 2, `${r.secties.length} sections`);
+    },
+  },
+  {
+    name: "query",
+    async run() {
+      const r = await result("cbs_query", { table: "03759ned", region: "Amsterdam,Rotterdam", period: "2020..2025", measures: "Bevolking op 1 januari" });
+      assert(r.rijen.length === 12, `${r.rijen.length} rows`);
+    },
+  },
+  {
+    name: "query top",
+    async run() {
+      const r = await result("cbs_query", { table: "03759ned", filters: { RegioS: "gemeenten" }, period: "2025", measures: "M000352", top: 3 });
+      assert(r.rijen[0]?.RegioS === "GM0363", `first ${r.rijen[0]?.RegioS}`);
+    },
+  },
+  {
+    name: "query within provincie",
+    async run() {
+      const r = await result("cbs_query", { table: "03759ned", level: "gemeente", within: "Utrecht (PV)", period: "2025", measures: "M000352" });
+      assert(r.rijen.length === 26, `${r.rijen.length} gemeenten`);
+    },
+  },
+  {
+    name: "query within veiligheidsregio",
+    async run() {
+      const r = await result("cbs_query", { table: "37259ned", level: "gemeente", within: "VR13", period: "2025", measures: "Immigratie" });
+      assert(r.rijen.length === 6, `${r.rijen.length} gemeenten`);
+    },
+  },
+  {
+    name: "query count split",
+    async run() {
+      // split on Geslacht, one code per request: each request must still select Geslacht (or men and women merge)
+      const r = (await callTool("cbs_query", {
+        table: "03759ned",
+        filters: { RegioS: "gemeenten", Leeftijd: "*", Geslacht: "3000,4000" },
+        measures: "M000352",
+        countOnly: true,
+      })) as { requests: number; urls?: string[] };
+      assert(r.requests >= 2, `${r.requests} requests`);
+      assert(r.urls?.every((u) => (new URL(u).searchParams.get("$select") ?? "").split(",").includes("Geslacht")), "a chunk lacks Geslacht in $select");
+    },
+  },
+  {
+    name: "query v4 lags",
+    async run() {
+      // v4 lagged v3 here (2026-12: v4 2021+2023, v3 2021+2023+2025) → served from v3; passes too once v4 catches up
+      const r = await result("cbs_query", { table: "85322NED", filters: { Marges: "MW00000", RegioS: "NL01" }, period: "laatste", measures: "Totaal slachtoffers" });
+      const year = Number(r.vast.Perioden?.match(/\((\d{4})JJ00\)/)?.[1]);
+      assert(year >= 2025, `latest period ${r.vast.Perioden}`);
+    },
+  },
+  {
+    name: "query v3",
+    async run() {
+      const r = await result("cbs_query", { table: "03759ned", v3: true, region: "Utrecht", period: "2020..2022", measures: "Bevolking op 1 januari" });
+      assert(r.api === "v3" && r.rijen.length === 3, `api ${r.api}, ${r.rijen.length} rows`);
+    },
+  },
+  {
+    name: "query derden",
+    async run() {
+      const r = await result("cbs_query", { table: "47013NED", region: "Amsterdam", period: "2025", filters: { SoortMisdrijf: "1.1.1" } });
+      const v = r.rijen[0]?.geregistreerde_misdrijven;
+      assert(typeof v === "number" && v > 0, `geregistreerde_misdrijven ${v}`);
+    },
+  },
+  {
+    name: "raw",
+    async run() {
+      const r = (await callTool("cbs_raw", { path: "CBS/03759ned/Dimensions" })) as { rijen: unknown[] };
+      assert(r.rijen.length === 5, `${r.rijen.length} dimensions`);
+      // no $top: one row beyond the limit, not a page of 100 000 observations
+      const o = (await callTool("cbs_raw", { path: "CBS/03759ned/Observations", limit: 5 })) as { url: string; rijen: unknown[]; afgekapt?: boolean };
+      assert(o.url.endsWith("$top=6") && o.rijen.length === 5 && o.afgekapt === true, `observations ${o.url} ${o.rijen.length}`);
+      const p = (await callTool("cbs_raw", { path: "CBS/03759ned/Properties" })) as { waarde?: unknown };
+      assert(!!p.waarde, "Properties is no collection: no $top");
+    },
+  },
+  {
+    name: "population bands",
+    async run() {
+      const r = await result("cbs_population", { regions: "Utrecht (PV)", ageBands: "0-17,18-64,65+", period: "2025" });
+      assert(r.rijen.length === 3, `${r.rijen.length} rows`);
+      const sum = r.rijen.reduce((a, x) => a + (typeof x.pct === "number" ? x.pct : 0), 0);
+      assert(Math.abs(sum - 100) < 0.1, `pct sums to ${sum}`);
+    },
+  },
+  {
+    name: "population overlapping and tot bands",
+    async run() {
+      const r = await result("cbs_population", { ageBands: "65+,80+,0 tot 15", period: "2025" });
+      const [p65, p80, kids] = r.rijen.map((x) => x.bevolking_op_1_januari as number);
+      assert(r.rijen.map((x) => x.leeftijd).join() === "65+,80+,0-14", `labels ${r.rijen.map((x) => x.leeftijd).join()}`);
+      assert((p65 ?? 0) > 3_000_000 && (p80 ?? 0) > 800_000 && (p80 ?? 0) < (p65 ?? 0) / 2, `65+ ${p65}, 80+ ${p80}`);
+      assert((kids ?? 0) > 2_500_000 && (kids ?? 0) < 3_000_000, `0-14 ${kids}`);
+      // the same band twice (also spelled differently) is one row with the single count, not doubled
+      const dup = await result("cbs_population", { ageBands: "65+,65+,0-14,0 tot 15", period: "2025" });
+      assert(dup.rijen.map((x) => x.leeftijd).join() === "65+,0-14", `labels ${dup.rijen.map((x) => x.leeftijd).join()}`);
+      assert(dup.rijen[0]?.bevolking_op_1_januari === p65 && dup.rijen[1]?.bevolking_op_1_januari === kids, `65+ ${dup.rijen[0]?.bevolking_op_1_januari}`);
+    },
+  },
+  {
+    name: "period the table lacks",
+    async run() {
+      try {
+        await callTool("cbs_query", { table: "03759ned", period: "2024-03" });
+      } catch (e) {
+        assert(e instanceof ToolInputError && /Available periods: years/.test(e.hint ?? ""), `got ${(e as Error).message}`);
+        return;
+      }
+      throw new Error("expected an input error for 2024-03");
+    },
+  },
+  {
+    name: "region suffix picks the type",
+    async run() {
+      const r = (await callTool("cbs_region", { name: "Utrecht (VR)" })) as Obj;
+      assert(r.code === "VR09", `code ${r.code}`);
+    },
+  },
+  {
+    name: "population ranking",
+    async run() {
+      const r = await result("cbs_population", { level: "gemeente", within: "Zeeland", ageBands: "65+", top: 3, sortBy: "pct" });
+      assert(r.rijen.length === 3 && typeof r.rijen[0]?.pct === "number", "no ranking");
+      assert((r.rijen[0]?.pct as number) >= (r.rijen[2]?.pct as number), "not sorted");
+    },
+  },
+  {
+    name: "age pyramid",
+    async run() {
+      const r = (await callTool("cbs_age_pyramid", { regions: "Utrecht", bandWidth: 10 })) as { piramides: { groepen: unknown[] }[] };
+      assert(r.piramides[0]?.groepen.length === 11, `${r.piramides[0]?.groepen.length} bands`);
+    },
+  },
+  {
+    name: "origin",
+    async run() {
+      const r = await result("cbs_origin", { regions: "Rotterdam" });
+      assert(r.rijen.find((x) => x.Herkomstland === "T001040")?.pct === 100, "total is not 100%");
+    },
+  },
+  {
+    name: "migration",
+    async run() {
+      const r = await result("cbs_migration", { regions: "Amsterdam", period: "2023..2024" });
+      assert(r.rijen.length === 2 && typeof r.rijen[0]?.saldo_buitenlandse_migratie === "number", "no saldo");
+    },
+  },
+  {
+    name: "migration by country",
+    async run() {
+      const r = await result("cbs_migration_by_country", { period: "2024" });
+      assert(r.rijen.length > 5, `${r.rijen.length} rows`);
+    },
+  },
+  {
+    name: "neighbourhood profile",
+    async run() {
+      const r = await result("cbs_neighbourhood", { areas: "Jordaan" });
+      const v = r.rijen[0]?.aantal_inwoners;
+      assert(typeof v === "number" && v > 1000, `aantal_inwoners ${v}`);
+    },
+  },
+  {
+    name: "neighbourhood ranking",
+    async run() {
+      const r = await result("cbs_neighbourhood", { within: "Utrecht", level: "buurt", rankBy: "Aantal inwoners", top: 3 });
+      assert(r.rijen.length === 3, `${r.rijen.length} rows`);
+    },
+  },
+  {
+    name: "region",
+    async run() {
+      const r = (await callTool("cbs_region", { name: "Utrecht" })) as { provincies?: { code: string } };
+      assert(r.provincies?.code === "PV26", `provincie ${r.provincies?.code}`);
+    },
+  },
+  {
+    name: "region members",
+    async run() {
+      const r = (await callTool("cbs_region", { name: "VR13" })) as { aantal: number };
+      assert(r.aantal === 6, `${r.aantal} gemeenten`);
+    },
+  },
+];

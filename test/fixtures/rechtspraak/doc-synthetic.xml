@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<open-rechtspraak>
+  <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+    <rdf:Description>
+      <dcterms:identifier>ECLI:NL:HR:2024:1000</dcterms:identifier>
+      <dcterms:modified>2025-03-21T21:48:13</dcterms:modified>
+      <dcterms:issued rdfs:label="Publicatiedatum">2024-07-01</dcterms:issued>
+      <dcterms:creator rdfs:label="Instantie" resourceIdentifier="http://standaarden.overheid.nl/owms/terms/Hoge_Raad_der_Nederlanden" scheme="overheid.RechterlijkeMacht">Hoge Raad</dcterms:creator>
+      <dcterms:date rdfs:label="Uitspraakdatum">2024-07-02</dcterms:date>
+      <psi:zaaknummer rdfs:label="Zaaknr">22/01514</psi:zaaknummer>
+      <dcterms:type rdf:language="nl" resourceIdentifier="http://psi.rechtspraak.nl/uitspraak">Uitspraak</dcterms:type>
+      <psi:procedure rdf:language="nl" rdfs:label="Procedure" resourceIdentifier="http://psi.rechtspraak.nl/procedure#cassatie">Cassatie</psi:procedure>
+      <dcterms:subject rdfs:label="Rechtsgebied" resourceIdentifier="http://psi.rechtspraak.nl/rechtsgebied#strafrecht">Strafrecht</dcterms:subject>
+      <dcterms:spatial rdfs:label="Zittingsplaats">Den Haag</dcterms:spatial>
+      <dcterms:alternative rdf:language="nl">Witwaszaak</dcterms:alternative>
+      <dcterms:relation rdfs:label="Formele relatie" ecli:resourceIdentifier="ECLI:NL:PHR:2024:482" psi:type="http://psi.rechtspraak.nl/conclusie" psi:aanleg="http://psi.rechtspraak.nl/eerdereAanleg">Conclusie: ECLI:NL:PHR:2024:482</dcterms:relation>
+      <dcterms:relation rdfs:label="Formele relatie" ecli:resourceIdentifier="ECLI:NL:GHDHA:2022:1" psi:type="http://psi.rechtspraak.nl/hogerBeroep" psi:aanleg="http://psi.rechtspraak.nl/eerdereAanleg" psi:gevolg="http://psi.rechtspraak.nl/gevolg#bekrachtiging/bevestiging">Hoger beroep: ECLI:NL:GHDHA:2022:1, Bekrachtiging/bevestiging</dcterms:relation>
+      <dcterms:references rdfs:label="Wetsverwijzing" bwb:resourceIdentifier="jci1.31:c:BWBR0001854&amp;artikel=420bis&amp;g=2024-07-02">Wetboek van Strafrecht 420bis</dcterms:references>
+      <dcterms:references rdfs:label="Wetsverwijzing" bwb:resourceIdentifier="jci1.31:c:BWBR0001854&amp;artikel=420bis&amp;g=2024-07-02">Wetboek van Strafrecht 420bis</dcterms:references>
+      <dcterms:hasVersion rdfs:label="Vindplaatsen"><rdf:list><rdf:li>Rechtspraak.nl</rdf:li><rdf:li>RvdW 2024/724</rdf:li></rdf:list></dcterms:hasVersion>
+    </rdf:Description>
+    <rdf:Description rdf:about="http://deeplink.rechtspraak.nl/uitspraak?id=ECLI:NL:HR:2024:1000">
+      <dcterms:identifier>http://deeplink.rechtspraak.nl/uitspraak?id=ECLI:NL:HR:2024:1000</dcterms:identifier>
+      <dcterms:issued rdfs:label="Publicatiedatum">2024-07-02</dcterms:issued>
+      <dcterms:abstract resourceIdentifier="../../rs:inhoudsindicatie" />
+    </rdf:Description>
+  </rdf:RDF>
+  <inhoudsindicatie id="x" xmlns="http://www.rechtspraak.nl/schema/rechtspraak-1.0"><parablock><para>Gewoontewitwassen &amp; bewijs.</para><para>HR: art. 81.1 RO.</para></parablock></inhoudsindicatie>
+  <uitspraak id="y" xmlns="http://www.rechtspraak.nl/schema/rechtspraak-1.0"><uitspraak.info><parablock><para>HOGE RAAD</para></parablock><para /></uitspraak.info>
+    <section><title>1 Procesverloop</title><parablock><para><emphasis role="bold">Nummer </emphasis>22/01514</para></parablock>
+    <orderedlist><listitem><para>eerste</para></listitem></orderedlist></section>
+    <section role="overwegingen"><title><nr>2</nr> Beoordeling</title><paragroup><nr>2.1</nr><para>Het hof heeft geoordeeld.</para></paragroup>
+      <section><title>2.2 Subkop</title><para>Genest deel.</para></section></section>
+    <section role="beslissing"><title>3 Beslissing</title><para>De Hoge Raad verwerpt het beroep.</para>
+      <mediaobject><imageobject><imagedata fileref="3d324ce8-4589" align="center" depth="10" width="10" format="image/png"/></imageobject></mediaobject></section></uitspraak>
+</open-rechtspraak>

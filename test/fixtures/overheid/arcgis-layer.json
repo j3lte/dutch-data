@@ -1,0 +1,11 @@
+{
+  "name": "laadpalen_preferred_locations",
+  "geometryType": "esriGeometryPoint",
+  "maxRecordCount": 2,
+  "fields": [
+    { "name": "OBJECTID", "type": "esriFieldTypeOID", "alias": "ObjectID" },
+    { "name": "street", "type": "esriFieldTypeString", "alias": "Straat" },
+    { "name": "city", "type": "esriFieldTypeString", "alias": "Plaats" },
+    { "name": "charging_points", "type": "esriFieldTypeInteger", "alias": "Laadpunten" }
+  ]
+}

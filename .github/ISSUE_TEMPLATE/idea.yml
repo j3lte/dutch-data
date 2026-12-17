@@ -1,0 +1,46 @@
+name: Idea or feedback
+description: A change to an existing tool or skill, grounded in a failure you saw. One change per issue.
+labels: [enhancement, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        An idea stays open only if it clears **both** parts of the bar in [`SCOPE.md`](https://github.com/j3lte/dutch-data/blob/main/SCOPE.md):
+
+        1. **Observed failure**: something went wrong in a real tool call or session, not a hypothetical improvement.
+        2. **Fits the project**: read-only, official public data, answers that cite their source; not a setting that suits one deployment or one workflow.
+
+        A data source the tools can't reach yet is a [New data source](https://github.com/j3lte/dutch-data/issues/new?template=new-source.yml) issue.
+  - type: checkboxes
+    id: read-scope
+    attributes:
+      label: Before filing
+      options:
+        - label: I've read `SCOPE.md`.
+          required: true
+        - label: This issue is about one change.
+          required: true
+        - label: I searched open and closed issues for a duplicate.
+          required: true
+  - type: input
+    id: target
+    attributes:
+      label: Tool or skill
+      description: Which existing tool or skill this changes.
+      placeholder: politie_ranking, or skills/cbs-data
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: What went wrong
+      description: The question you asked, the tool call that ran (name and input), what it returned, and why that was a problem. Include the client and model.
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: Proposed change
+      description: The smallest change that fixes it. Describe it; don't paste a rewritten SKILL.md or a full spec.
+    validations:
+      required: true

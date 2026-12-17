@@ -1,0 +1,52 @@
+/** Calendar-day helpers (YYYY-MM-DD strings), Europe/Amsterdam-aware where "today" or midnight matters. */
+import { ToolInputError } from "../errors.ts";
+
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const OFFSET_FMT = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Amsterdam", timeZoneName: "shortOffset" });
+const DAY_FMT = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Amsterdam" });
+
+/** YYYY-MM-DD that is a real calendar date (2026-02-30 is not: Date would roll it over or fail). */
+export function isDay(d: string): boolean {
+  if (!DAY_RE.test(d)) return false;
+  const t = new Date(`${d}T12:00:00Z`);
+  return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d;
+}
+
+function badDay(d: string): ToolInputError {
+  return new ToolInputError(`"${d}" is not a valid date`, "Use a real calendar date as YYYY-MM-DD, e.g. 2026-02-28.");
+}
+
+/** Today in Europe/Amsterdam, YYYY-MM-DD. */
+export function today(): string {
+  return DAY_FMT.format(new Date());
+}
+
+/** Today in UTC, YYYY-MM-DD (one day behind Amsterdam between midnight and 01:00/02:00 local time). */
+export function utcToday(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+/** `d` plus `n` days (negative goes back). Throws ToolInputError when `d` is not a real calendar day. */
+export function addDays(d: string, n: number): string {
+  if (!isDay(d)) throw badDay(d);
+  const t = new Date(`${d}T12:00:00Z`);
+  t.setUTCDate(t.getUTCDate() + n);
+  return t.toISOString().slice(0, 10);
+}
+
+/** YYYY-MM-DD → DateTimeOffset literal at Europe/Amsterdam midnight (+01:00 or +02:00); anything else passes through. */
+export function nlDate(d: string): string {
+  if (!DAY_RE.test(d)) return d;
+  if (!isDay(d)) throw badDay(d);
+  // Sample the offset at 00:00 UTC, 1–2 hours after local midnight: EU clocks change at 01:00 UTC, so no change
+  // falls in between. Noon would give the wrong offset on the two change days (2026-03-29 midnight is +01:00).
+  let off = "+0";
+  for (const p of OFFSET_FMT.formatToParts(new Date(`${d}T00:00:00Z`))) if (p.type === "timeZoneName") off = p.value.replace("GMT", "") || "+0";
+  const [h = "0", m = "00"] = off.slice(1).split(":");
+  return `${d}T00:00:00${off[0]}${h.padStart(2, "0")}:${m}`;
+}
+
+/** Date part (YYYY-MM-DD) of an ISO timestamp or DateTimeOffset, as written (no time-zone shift); null for null. */
+export function day(s?: string | null): string | null {
+  return s ? s.slice(0, 10) : null;
+}

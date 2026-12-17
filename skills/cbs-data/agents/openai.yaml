@@ -1,0 +1,4 @@
+# Codex skill metadata (picker name and description). Model-invoked: no policy block.
+interface:
+  display_name: "CBS Statistics"
+  short_description: "Dutch official statistics from any CBS StatLine table"

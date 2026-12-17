@@ -1,0 +1,47 @@
+{
+  "name": "dutch-data",
+  "version": "0.1.0",
+  "description": "Query Dutch public data from Claude Code: CBS StatLine statistics, Politie crime data, Tweede Kamer (parliament), Rechtspraak (court rulings) and data.overheid.nl",
+  "author": {
+    "name": "Jelte Lagendijk",
+    "url": "https://github.com/j3lte"
+  },
+  "homepage": "https://github.com/j3lte/dutch-data",
+  "repository": "https://github.com/j3lte/dutch-data",
+  "license": "MIT",
+  "keywords": [
+    "netherlands",
+    "dutch",
+    "open-data",
+    "cbs",
+    "statline",
+    "politie",
+    "tweede-kamer",
+    "rechtspraak",
+    "mcp"
+  ],
+  "userConfig": {
+    "output_format": {
+      "type": "string",
+      "title": "Tool output format",
+      "description": "toon (fewer tokens, default) or json",
+      "options": [
+        "toon",
+        "json"
+      ],
+      "default": "toon"
+    },
+    "allow_raw_tools": {
+      "type": "boolean",
+      "title": "Raw API tools",
+      "description": "Expose the raw passthrough tools (cbs_raw, tk_raw, …) for queries the other tools don't cover",
+      "default": true
+    },
+    "sources": {
+      "type": "string",
+      "title": "Sources",
+      "description": "Comma-separated sources to load (cbs, politie, tk, rechtspraak, overheid); empty = all. Fewer sources = fewer tool definitions in every prompt",
+      "default": ""
+    }
+  }
+}

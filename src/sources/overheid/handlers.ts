@@ -1,0 +1,435 @@
+/**
+ * Tool handlers for the overheid source. Output keeps the original skill's (Dutch) JSON shapes; row arrays have
+ * one key set per row (null for missing) so TOON can print them as tables, and every list is bounded.
+ */
+import { ToolInputError, UpstreamError } from "../../errors.ts";
+import { classify, type CkanPackage } from "./access.ts";
+import { BRON_BY_ID, BRONNEN } from "./bronnen.ts";
+import { ckan, MAX_ROWS, search, SITE, toHit, type Filters, type PackageSearch } from "./catalog.ts";
+import { DAY, HOUR, open, readCapped } from "./http.ts";
+import { datasetId, isQueryable, query, QUERYABLE, resolveTarget, schema, type Target } from "./query.ts";
+import { advise, bronVoor, bronView, hitView, nietOpen, rank, route } from "./routing.ts";
+import { boundJson, boundRows, MAX_OUTPUT_BYTES, uniformRows, type Cut } from "../../lib/output.ts";
+import { notesOf, parseAgg, parseFilters, parseOrder, type Result, type Row, type Spec } from "./spec.ts";
+import { fmt, label, licentie, terms } from "./text.ts";
+
+/** `get`: largest body read; JSON beyond this is refused, text is cut. */
+export const MAX_GET_BYTES = 512 * 1024;
+const MAX_GET_TEXT = 100_000;
+const MAX_RESOURCES = 100;
+
+export interface CatalogFilterInput {
+  org?: string;
+  theme?: string;
+  formats?: string[];
+  author?: string;
+  apiOnly?: boolean;
+  highValue?: boolean;
+  baseRegistry?: boolean;
+  openOnly?: boolean;
+  since?: string;
+}
+
+export function toFilters(i: CatalogFilterInput): Filters {
+  const f: Filters = {};
+  if (i.org) f.org = i.org;
+  if (i.theme) f.thema = i.theme;
+  if (i.formats?.length) f.formaat = i.formats;
+  if (i.author) f.auteur = i.author;
+  if (i.apiOnly) f.api = true;
+  if (i.highValue) f.hvd = true;
+  if (i.baseRegistry) f.basis = true;
+  if (i.openOnly) f.open = true;
+  if (i.since) f.sinds = i.since;
+  return f;
+}
+
+// ---------- overheid_route (vraag) ----------
+
+export async function routeQuestion(i: CatalogFilterInput & { question: string; top: number }): Promise<unknown> {
+  const q = i.question;
+  const ws = terms(q);
+  const ms = route(q, ws);
+  const no = nietOpen(q);
+  const cat = await search(q, toFilters(i), i.top);
+  const datasets = cat.datasets.map(hitView);
+  const ranked = rank(ms, datasets);
+  return {
+    vraag: q,
+    zoektermen: ws,
+    ...(no.length ? { niet_open: no } : {}),
+    bronnen: ranked.map((m) => bronView(m.bron, { score: m.score, op: m.op })),
+    catalogus: {
+      totaal: cat.totaal,
+      zoekwijze: cat.zoekwijze,
+      ...(cat.let ? { let: cat.let } : {}),
+      organisaties: Object.fromEntries(cat.organisaties.slice(0, 6)),
+      formaten: Object.fromEntries(cat.formaten.slice(0, 6)),
+      datasets,
+    },
+    advies: advise(ranked, datasets, no, ws),
+  };
+}
+
+// ---------- overheid_search_datasets (zoek) ----------
+
+export async function searchDatasets(i: CatalogFilterInput & { query?: string; recent?: boolean; top: number }): Promise<unknown> {
+  const q = i.query?.trim() ?? "";
+  const f = toFilters(i);
+  if (!q && !Object.keys(f).length)
+    throw new ToolInputError("give search words or at least one filter", "E.g. query 'fietsenstallingen', or theme 'criminaliteit' with apiOnly: true.");
+  const r = await search(q, f, i.top, i.recent ? "metadata_modified desc" : undefined);
+  return {
+    ...(q ? { zoek: q } : {}),
+    filters: f,
+    totaal: r.totaal,
+    zoekwijze: r.zoekwijze,
+    ...(r.let ? { let: r.let } : {}),
+    getoond: r.datasets.length,
+    organisaties: Object.fromEntries(r.organisaties),
+    formaten: Object.fromEntries(r.formaten),
+    datasets: r.datasets.map(hitView),
+  };
+}
+
+// ---------- overheid_dataset (dataset) ----------
+
+const WS = /\s+/g;
+
+export async function datasetDetails(i: { id: string }): Promise<unknown> {
+  const d = await ckan<CkanPackage>("package_show", { id: datasetId(i.id) }, DAY);
+  const h = toHit(d);
+  const b = bronVoor(h);
+  const rs = Array.isArray(d.resources) ? d.resources : [];
+  const resources = rs.slice(0, MAX_RESOURCES).map((r) => ({
+    naam: r.name ?? null,
+    formaat: fmt(r.format),
+    url: r.url ?? null,
+    beschrijving: r.description ? r.description.replace(WS, " ").slice(0, 200) : null,
+    bytes: r.size != null && r.size !== "" && !Number.isNaN(Number(r.size)) ? Number(r.size) : null,
+  }));
+  const contact = [d.contact_point_name, d.contact_point_email].filter(Boolean).join(" · ");
+  return {
+    naam: d.name,
+    titel: d.title,
+    url: `${SITE}/${d.name}`,
+    beschrijving: (d.notes ?? "").replace(WS, " ").slice(0, 800),
+    organisatie: h.organisatie,
+    bron: h.bron,
+    uitgever: label(d.publisher),
+    thema: h.thema,
+    gewijzigd: h.gewijzigd,
+    frequentie: h.frequentie,
+    licentie: licentie(d.license_id),
+    toegangsrechten: label(d.access_rights),
+    status: label(d.dataset_status),
+    hvd: h.hvd,
+    ...(d.basis_register === "true" ? { basisregistratie: true } : {}),
+    identifier: d.identifier,
+    bronCatalogus: d.source_catalog,
+    ...(contact ? { contact } : {}),
+    toegang: classify(d),
+    ...(b ? { bronId: b } : {}),
+    ...(h.niet_open ? { niet_open: h.niet_open } : {}),
+    ...(rs.length > MAX_RESOURCES ? { resourcesTotaal: rs.length } : {}),
+    resources,
+  };
+}
+
+// ---------- overheid_sources (bronnen) ----------
+
+export function listSources(i: { query?: string }): unknown {
+  const q = i.query?.trim() ?? "";
+  if (!q) {
+    return BRONNEN.map((b) => ({ id: b.id, naam: b.naam, skill: b.skill?.naam ?? null, tools: b.skill?.tools ?? null, api: b.api.type, sleutel: b.api.sleutel, wat: b.wat }));
+  }
+  const exact = BRON_BY_ID.get(q.toLowerCase());
+  if (exact) return bronView(exact);
+  const ms = route(q);
+  if (!ms.length) throw new ToolInputError(`no registry source for '${q}'`, `Try overheid_route with the question, or overheid_sources without a query for the full list.`);
+  return ms.map((m) => bronView(m.bron, { score: m.score, op: m.op }));
+}
+
+// ---------- overheid_catalog_overview (overzicht) ----------
+
+const OVERVIEW_FIELDS = ["organization", "res_format", "license_id", "access_rights", "high_value", "basis_register", "dataset_status", "frequency"];
+
+export async function catalogOverview(): Promise<unknown> {
+  const r = await ckan<PackageSearch>("package_search", { rows: 0, "facet.field": JSON.stringify(OVERVIEW_FIELDS), "facet.limit": -1 }, DAY);
+  function f(k: string, lab: (x: string) => string = (x) => x): Record<string, number> {
+    const items = [...(r.search_facets?.[k]?.items ?? [])].sort((a, b) => b.count - a.count);
+    const out: Record<string, number> = {};
+    for (const it of items) {
+      const name = lab(it.name);
+      out[name] = (out[name] ?? 0) + it.count;
+    }
+    return out;
+  }
+  return {
+    totaal: r.count,
+    organisaties: f("organization"),
+    formaten: f("res_format", fmt),
+    licenties: f("license_id", (x) => licentie(x) ?? x),
+    toegangsrechten: f("access_rights", (x) => label(x) ?? x),
+    status: f("dataset_status", (x) => label(x) ?? x),
+    frequentie: f("frequency", (x) => (label(x) ?? x).toLowerCase()),
+    hvd: f("high_value"),
+    basisregistratie: f("basis_register"),
+  };
+}
+
+// ---------- overheid_query (data) ----------
+
+export interface QueryInput {
+  dataset: string;
+  filter?: string[];
+  where?: string;
+  select?: string[];
+  group?: string[];
+  agg?: string;
+  order?: string;
+  limit: number;
+  offset?: number;
+  count?: boolean;
+  bbox?: number[];
+  geo?: boolean;
+  layer?: string;
+  resource?: string;
+  type?: string;
+  schema?: boolean;
+}
+
+const SIBLING_TYPE = /odata|tweede-kamer|rechtspraak/;
+const SIBLING_TOOLS: Record<string, string> = { "cbs-data": "cbs_*", "politie-data": "politie_*", "tweede-kamer": "tk_*", rechtspraak: "rechtspraak_*" };
+/** Access types with a native where expression (SoQL, ArcGIS SQL). */
+const NATIVE_WHERE = new Set(["socrata", "arcgis"]);
+const OUTPUT_KB = Math.round(MAX_OUTPUT_BYTES / 1000);
+
+/** A sibling source wraps the dataset, or overheid_query can't speak its access type: an input error with the way out. */
+function assertQueryable(t: Target, dataset: string): void {
+  if (t.skill && SIBLING_TYPE.test(t.type)) {
+    const skill = t.skill.split(":")[0] ?? t.skill;
+    throw new ToolInputError(
+      `dataset ${t.dataset ?? dataset} is covered by skill ${skill}`,
+      `Use the ${SIBLING_TOOLS[skill] ?? skill} tools${t.tabel ? ` (table ${t.tabel})` : ""} instead of overheid_query.`,
+    );
+  }
+  if (!isQueryable(t.type)) {
+    throw new ToolInputError(
+      `access type '${t.type}' (${t.endpoint || "no endpoint"}) cannot be queried`,
+      `overheid_query speaks ${QUERYABLE.join(", ")}. ${t.resources?.length ? `Pick a resource with \`resource\` (number or name): ${t.resources.join(" · ")}` : "Pass `type` for a direct URL."}`,
+    );
+  }
+}
+
+function targetHead(t: Target): Row {
+  return {
+    ...(t.dataset ? { dataset: t.dataset } : {}),
+    ...(t.titel ? { titel: t.titel } : {}),
+    type: t.type,
+    endpoint: t.endpoint,
+  };
+}
+
+/** Tool input → query spec. Parsing order (filter, agg, order) decides which input error comes first. */
+function toSpec(i: QueryInput): Spec {
+  const spec: Spec = { filters: parseFilters(i.filter), limit: i.limit };
+  if (i.where) spec.where = i.where;
+  if (i.select?.length) spec.select = i.select;
+  if (i.group?.length) spec.group = i.group;
+  const agg = parseAgg(i.agg);
+  if (agg) spec.agg = agg;
+  const order = parseOrder(i.order);
+  if (order) spec.order = order;
+  if (i.offset) spec.offset = i.offset;
+  if (i.count) spec.count = true;
+  if (i.bbox) spec.bbox = i.bbox;
+  if (i.geo) spec.geo = true;
+  if (i.layer) spec.laag = i.layer;
+  return spec;
+}
+
+function queryNotes(r: Result, i: QueryInput, type: string): string[] {
+  const notes = [...(r.let ?? [])];
+  if (i.where && !NATIVE_WHERE.has(type)) notes.push(`where genegeerd: alleen socrata en arcgis kennen een native where (gebruik filter)`);
+  return notes;
+}
+
+/** request, layer and totals of a query result, in output order. */
+function resultHead(r: Result): Row {
+  return {
+    request: r.request,
+    ...(r.laag ? { laag: r.laag } : {}),
+    ...(r.totaal !== undefined ? { totaal: r.totaal } : {}),
+    ...(r.totaalMinimaal !== undefined ? { totaalMinimaal: r.totaalMinimaal } : {}),
+  };
+}
+
+/** A GeoJSON FeatureCollection, cut to the output budget. */
+function geoOutput(head: Row, r: Result, notes: string[]): Row {
+  const b = boundRows(r.rijen, MAX_OUTPUT_BYTES);
+  if (b.truncated) notes.push(`uitvoer ingekort tot ${b.rows.length} features (~${OUTPUT_KB} KB): verklein limit of gebruik bbox/select`);
+  return { ...head, ...resultHead(r), ...notesOf(notes), type: "FeatureCollection", features: b.rows };
+}
+
+/** Uniform rows (one key set), cut to the output budget. */
+function rowOutput(head: Row, r: Result, notes: string[]): Row {
+  const b = boundRows(uniformRows(r.rijen), MAX_OUTPUT_BYTES);
+  if (b.truncated) notes.push(`uitvoer ingekort tot ${b.rows.length} rijen (~${OUTPUT_KB} KB): verklein limit of gebruik select`);
+  return { ...head, ...resultHead(r), getoond: b.rows.length, ...notesOf(notes), rijen: b.rows };
+}
+
+export async function queryDataset(i: QueryInput): Promise<unknown> {
+  const t = await resolveTarget(i.dataset, i.type, i.resource);
+  assertQueryable(t, i.dataset);
+  const head = targetHead(t);
+  if (i.schema) return { ...head, ...(await schema(t.type, t.endpoint, i.layer)) };
+  const r = await query(t.type, t.endpoint, toSpec(i));
+  const notes = queryNotes(r, i, t.type);
+  return i.geo && !i.group ? geoOutput(head, r, notes) : rowOutput(head, r, notes);
+}
+
+// ---------- overheid_get (get) ----------
+
+const SCHEME = /^([a-z][a-z0-9+.-]*):/i;
+const JSON_TYPE = /json/i;
+/**
+ * Binary bodies are useless as text (and often large): refused by content type before the body is read. SVG is XML,
+ * so image/svg+xml stays readable. application/octet-stream is not in the list: JSON and text files are often served
+ * with it (object stores, file shares), so it is read like a missing content type (capped) and textReply's NUL-byte
+ * check refuses it when it really is binary.
+ */
+const BINARY_TYPE =
+  /^(?:image\/(?!svg)|audio\/|video\/|font\/|application\/(?:pdf|zip|gzip|x-gzip|x-zip-compressed|x-7z-compressed|x-rar-compressed|vnd\.rar|x-tar|x-bzip2|msword|vnd\.ms-|vnd\.openxmlformats-|vnd\.oasis\.opendocument|x-shapefile|geopackage|x-sqlite3|vnd\.sqlite3|vnd\.apache\.parquet|x-parquet|x-netcdf|x-hdf))/i;
+const BINARY_HINT =
+  "overheid_get returns JSON and text only. A CSV file can be queried with overheid_query; for other files give the user the URL.";
+
+function binary(url: string, type: string): ToolInputError {
+  return new ToolInputError(`${url} is ${type}, not JSON or text`, BINARY_HINT);
+}
+
+/** An answer of overheid_get, before its body is read. */
+interface Reply {
+  url: string;
+  status: number;
+  /** content-type header ("" when absent) */
+  ct: string;
+  /** its media type, lowercase */
+  mime: string;
+}
+
+type Body = Awaited<ReturnType<typeof readCapped>>;
+
+function httpUrl(raw: string): string {
+  const url = raw.trim();
+  const scheme = SCHEME.exec(url)?.[1]?.toLowerCase();
+  if (scheme !== "http" && scheme !== "https") throw new ToolInputError(`only http(s) URLs are allowed, got '${url.slice(0, 40)}'`, "Pass a full https:// URL.");
+  return url;
+}
+
+function looksJson(ct: string, text: string): boolean {
+  const trimmed = text.trimStart();
+  return JSON_TYPE.test(ct) || trimmed.startsWith("{") || trimmed.startsWith("[");
+}
+
+function isRowList(data: unknown): data is Row[] {
+  return Array.isArray(data) && data.every((x) => x !== null && typeof x === "object" && !Array.isArray(x));
+}
+
+/** The parsed JSON body; undefined when it doesn't parse and the content type didn't claim JSON (then it is text). */
+function jsonReply(r: Reply, body: Body): { data: unknown } | undefined {
+  if (body.truncated)
+    throw new ToolInputError(
+      `response larger than ${MAX_GET_BYTES / 1024} KB: ${r.url}`,
+      "Narrow the request with the API's own paging/limit parameters (e.g. $limit, rows, size, page).",
+    );
+  try {
+    const data = JSON.parse(body.text) as unknown;
+    // Socrata and friends omit null fields: give row lists one key set so TOON prints a table
+    return { data: isRowList(data) ? uniformRows(data) : data };
+  } catch {
+    if (JSON_TYPE.test(r.ct)) throw new UpstreamError("overheid", r.status, `invalid JSON from ${new URL(r.url).host}`, r.url);
+    return undefined;
+  }
+}
+
+function textReply(r: Reply, body: Body): unknown {
+  // no, a generic (octet-stream) or a wrong content type: NUL characters don't occur in text
+  if (body.text.includes("\u0000")) throw binary(r.url, r.mime ? `binary (${r.mime})` : "binary (no content type)");
+  const cut = body.text.length > MAX_GET_TEXT || body.truncated;
+  return {
+    url: r.url,
+    status: r.status,
+    contentType: r.ct || null,
+    ...(cut ? { afgekapt: true } : {}),
+    tekst: body.text.slice(0, MAX_GET_TEXT),
+  };
+}
+
+/** GET any public http(s) URL. No API key is ever attached (dutch-data supports none for these APIs). */
+export async function getUrl(i: { url: string }): Promise<unknown> {
+  const url = httpUrl(i.url);
+  const res = await open(url, { headers: { accept: "application/json" }, timeoutMs: 30_000 });
+  const ct = res.headers.get("content-type") ?? "";
+  const r: Reply = { url, status: res.status, ct, mime: (ct.split(";")[0] ?? "").trim().toLowerCase() };
+  if (BINARY_TYPE.test(r.mime)) {
+    await res.body?.cancel();
+    throw binary(url, r.mime);
+  }
+  const body = await readCapped(res, MAX_GET_BYTES);
+  const json = looksJson(ct, body.text) ? jsonReply(r, body) : undefined;
+  return json ? json.data : textReply(r, body);
+}
+
+// ---------- overheid_ckan (raw) ----------
+
+/** Read-only CKAN actions: *_show, *_list, *_search, *_autocomplete (writes need POST + a key anyway). */
+const READ_ACTION = /^[a-z][a-z_]*_(show|list|search|autocomplete)$/;
+const PARAM_SPLIT = /&|\s+(?=[A-Za-z_.]+=)/;
+/** Without `fl`, a package_search hit is ~8 KB: keep the page small. */
+const ROWS_WITHOUT_FL = 20;
+
+/** Query string → params. Values are decoded like a URL query (%20 and + are spaces; a stray % stays as it is). */
+export function parseParams(s: string | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!s?.trim()) return out;
+  for (const part of s.trim().split(PARAM_SPLIT)) {
+    if (!part) continue;
+    const eq = part.indexOf("=");
+    if (eq <= 0) throw new ToolInputError(`parameter '${part}' is not key=value`, "Use a query string such as 'q=luchtkwaliteit&rows=5&fl=name,title'.");
+    // one key=value per part (split on &): URLSearchParams decodes it and keeps any further '=' in the value
+    for (const [k, v] of new URLSearchParams(part)) {
+      out[k.trim()] = v.trim();
+      break;
+    }
+  }
+  return out;
+}
+
+export async function ckanAction(i: { action: string; params?: string }): Promise<unknown> {
+  const action = i.action.trim();
+  if (!READ_ACTION.test(action))
+    throw new ToolInputError(`'${action}' is not a read-only CKAN action`, "Use e.g. package_search, package_show, organization_list, organization_show, tag_list.");
+  const p = parseParams(i.params);
+  const notes: string[] = [];
+  if ("rows" in p) {
+    const max = p.fl ? MAX_ROWS : ROWS_WITHOUT_FL;
+    const rows = Number(p.rows);
+    if (!Number.isFinite(rows) || rows > max) {
+      p.rows = String(max);
+      notes.push(`rows begrensd tot ${max}${p.fl ? "" : " (zonder fl; geef fl=name,title,… voor meer)"}`);
+    }
+  } else if (action === "package_search" && !p.fl) p.rows = String(Math.min(10, ROWS_WITHOUT_FL));
+  const raw = await ckan<unknown>(action, p, HOUR);
+  // package_list (~21 000 names), organization_list with all_fields and facet.limit=-1 are megabytes
+  const cuts: Cut[] = [];
+  const result = boundJson(raw, MAX_OUTPUT_BYTES, cuts);
+  if (cuts.length) {
+    const where = cuts.slice(0, 5).map((c) => `${c.pad} ${c.getoond} van ${c.totaal}`);
+    notes.push(
+      `uitvoer ingekort tot ~${Math.round(MAX_OUTPUT_BYTES / 1000)} KB (${where.join("; ")}${cuts.length > 5 ? "; …" : ""}): ` +
+        "verklein met rows en fl (package_search), facet.limit, of limit en offset (package_list, organization_list, tag_list)",
+    );
+  }
+  return notes.length ? { let: notes, result } : result;
+}

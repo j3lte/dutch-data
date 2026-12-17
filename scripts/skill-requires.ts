@@ -1,0 +1,73 @@
+/**
+ * Insert (or refresh) the standard "Data access" section (MCP tools first, raw tool second, direct API as fallback)
+ * in every skills/<name>/SKILL.md, right before the first "## " heading. Idempotent. test/skills.test.ts checks
+ * that every skill has it, and a "Direct API fallback" section (written per skill).
+ *   bun run scripts/skill-requires.ts
+ */
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+export const REQUIRES_HEADING = "## Data access: MCP tools first, direct API as fallback";
+/** Earlier heading of the same block, replaced on the next run. */
+const LEGACY_HEADINGS = ["## Requires the dutch-data MCP server"];
+/** Every skill ends with this section: public endpoints and ready-to-run requests for when the tools are missing. */
+export const FALLBACK_HEADING = "## Direct API fallback";
+
+export const REQUIRES_BLOCK = `${REQUIRES_HEADING}
+
+1. **Use the tools** of the \`dutch-data\` MCP server. They are named here without a prefix; your client may show
+   them namespaced. They resolve regions and periods, page, cache, and keep results small.
+2. **The tools don't cover the question:** use this source's raw passthrough tool (named below), if the server
+   offers it (\`RAW_TOOLS\` can switch it off).
+3. **No tools, or a tool keeps failing** on an upstream error that other input doesn't fix: say so, then query the
+   public API yourself with what you have (a web fetch tool, \`curl\`). "${FALLBACK_HEADING.slice(3)}" at the end of this
+   skill lists endpoints and ready-to-run requests. Keep requests small (\`$top\`, \`$select\`, filters), respect the
+   rate limits, and cite the URL you used.
+4. Never answer from memory.
+
+Connect the server:
+- Claude Code: \`/plugin marketplace add j3lte/dutch-data\`, then \`/plugin install dutch-data@dutch-data\`
+- Other MCP clients (Claude Desktop, Cursor, Codex, Gemini CLI, …): \`bunx --bun @j3lte/dutch-data mcp\`
+  (or \`npx -y @j3lte/dutch-data mcp\`)
+- claude.ai, ChatGPT and other web clients: the URL of a self-hosted server
+- Setup per client: https://github.com/j3lte/dutch-data/blob/main/docs/clients.md
+`;
+
+/** The skill text with the block inserted before the first "## " heading (replacing an existing block). */
+export function withRequires(text: string): string {
+  let heading = REQUIRES_HEADING;
+  let start = text.indexOf(heading);
+  for (const h of LEGACY_HEADINGS) {
+    if (start >= 0) break;
+    heading = h;
+    start = text.indexOf(h);
+  }
+  if (start >= 0) {
+    const next = text.indexOf("\n## ", start + heading.length);
+    return `${text.slice(0, start)}${REQUIRES_BLOCK}${next >= 0 ? text.slice(next) : ""}`;
+  }
+  const first = text.search(/^## /m);
+  if (first < 0) return `${text.trimEnd()}\n\n${REQUIRES_BLOCK}`;
+  return `${text.slice(0, first)}${REQUIRES_BLOCK}\n${text.slice(first)}`;
+}
+
+function main(): void {
+  const dir = join(import.meta.dirname, "..", "skills");
+  for (const d of readdirSync(dir, { withFileTypes: true })) {
+    if (!d.isDirectory()) continue;
+    const file = join(dir, d.name, "SKILL.md");
+    let text: string;
+    try {
+      text = readFileSync(file, "utf8");
+    } catch {
+      continue;
+    }
+    const next = withRequires(text);
+    if (next !== text) {
+      writeFileSync(file, next);
+      console.error(`updated ${file}`);
+    }
+  }
+}
+
+if (import.meta.main) main();

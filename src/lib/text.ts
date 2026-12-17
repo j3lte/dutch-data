@@ -1,0 +1,65 @@
+/** Source-agnostic name helpers: comparing Dutch region/measure titles and splitting user lists. */
+
+const DIACRITICS = /[\u0300-\u036f]/g;
+const SPACES = /\s+/g;
+const CURLY_QUOTES = /[\u2018\u2019`]/g;
+const REGEX_SPECIAL = /[.*+?^${}()|[\]\\]/g;
+const NON_SLUG = /[^a-z0-9]+/g;
+const EDGE_UNDERSCORES = /^_+|_+$/g;
+const PERCENT = /%/g;
+const EURO = /€/g;
+const TRAILING_PARENS = /\s*\([^)]*\)\s*$/;
+
+/** Lower case, no diacritics, single spaces: for comparing names. */
+export function norm(s: string): string {
+  return s.toLowerCase().normalize("NFD").replace(DIACRITICS, "").replace(SPACES, " ").trim();
+}
+
+/** norm, plus curly quotes and backticks as a straight `'` (court and person names: "’s-Hertogenbosch"). */
+export function normQuotes(s: string): string {
+  return norm(s).replace(CURLY_QUOTES, "'");
+}
+
+/** `s` as a literal inside a RegExp (every syntax character escaped). */
+export function escapeRegExp(s: string): string {
+  return s.replace(REGEX_SPECIAL, "\\$&");
+}
+
+/** Column key from a title: `Aantal inwoners (%)` → `aantal_inwoners_pct`. */
+export function slug(s: string): string {
+  return s.toLowerCase().replace(PERCENT, "pct").replace(EURO, "eur").normalize("NFD").replace(DIACRITICS, "").replace(NON_SLUG, "_").replace(EDGE_UNDERSCORES, "");
+}
+
+/** Common names that differ from the CBS/Politie title (the provincie is "Fryslân" there). */
+const ALIAS: ReadonlyMap<string, string> = new Map(Object.entries({
+  "den haag": "'s-gravenhage",
+  "the hague": "'s-gravenhage",
+  "den bosch": "'s-hertogenbosch",
+  friesland: "fryslan",
+}));
+
+/** Titles carry suffixes ("Utrecht (PV)", "Utrecht (gemeente)", "Hengelo (O.)"): strip them, apply aliases. */
+export function base(s: string): string {
+  const b = norm(s.replace(TRAILING_PARENS, ""));
+  return ALIAS.get(b) ?? b;
+}
+
+/** Split on commas outside parentheses ("Utrecht (PV),Utrecht" → 2 parts); empty parts are dropped. */
+export function splitList(s: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === "(") depth++;
+    else if (ch === ")") depth--;
+    else if (ch === "," && depth === 0) {
+      const part = s.slice(start, i).trim();
+      if (part) out.push(part);
+      start = i + 1;
+    }
+  }
+  const last = s.slice(start).trim();
+  if (last) out.push(last);
+  return out;
+}

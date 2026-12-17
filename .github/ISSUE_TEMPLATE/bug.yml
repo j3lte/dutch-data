@@ -1,0 +1,98 @@
+name: Bug
+description: A tool, skill, server or CLI did the wrong thing. One bug per issue.
+labels: [bug, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Keep it short and put the repro first. If an agent wrote this for you, cut it down to the repro before you post. See [CONTRIBUTING.md](https://github.com/j3lte/dutch-data/blob/main/CONTRIBUTING.md).
+
+        A figure that is wrong in the upstream data itself (CBS, Politie, ...) is the provider's to fix. Security problems go to a [private advisory](https://github.com/j3lte/dutch-data/security/advisories/new), not here.
+  - type: dropdown
+    id: area
+    attributes:
+      label: What went wrong
+      options:
+        - A tool returned an error
+        - A tool returned a wrong or misleading answer
+        - A skill sent the agent to the wrong tool or misread a result
+        - HTTP server or Docker image
+        - Install, plugin or packaging
+        - Something else
+    validations:
+      required: true
+  - type: dropdown
+    id: source
+    attributes:
+      label: Source
+      options:
+        - cbs
+        - politie
+        - overheid
+        - rechtspraak
+        - tk
+        - None (server, CLI or packaging)
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Tool call or command
+      description: The tool name and its exact input, or the CLI command. The smallest call that shows the bug.
+      placeholder: |
+        cbs_population {"regions": "Utrecht", "period": "2024"}
+        or: dutch-data cbs population Utrecht --period 2024
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: The output or error. Paste the relevant part, not the whole session.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: The right answer, and where it can be checked (table id, URL, ECLI, document id).
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `dutch-data --version`, or the plugin version. Many bugs are already fixed on the latest release.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: run
+    attributes:
+      label: How you run it
+      options:
+        - Claude Code plugin
+        - npx or bunx (stdio MCP server)
+        - CLI
+        - Self-hosted HTTP server or Docker
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Runtime and client
+      description: Node or Bun version, MCP client and version, and the model if a skill is involved.
+      placeholder: Node 26.1, Claude Code 2.3.1, Opus
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: This issue is about one problem.
+          required: true
+        - label: I searched open and closed issues for a duplicate.
+          required: true

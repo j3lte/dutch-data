@@ -1,0 +1,336 @@
+/**
+ * OGC API Features (PDOK and others). Server-side: CQL2-text filters on the collection's queryables (OGC API
+ * Features Part 3, PDOK), else equality as query parameters; bbox; paging via `links[rel=next]`. Client-side:
+ * other filters, group, order, count (PDOK has no `numberMatched`: counting means paging, max 10 000 features).
+ * A non-queryable property in a server filter is an HTTP 400 on PDOK; no `skipGeometry`/`properties`. There is no
+ * server offset (PDOK pages with a cursor), so `offset` means fetching every feature before it.
+ */
+import { ToolInputError, UpstreamError } from "../../errors.ts";
+import { featureRow, finish, MAX_SCAN, type Fetched } from "./features.ts";
+import { cachedFor, DAY, getJson } from "./http.ts";
+import { condFilter, isNum, LIKE_WILDCARD, needsScan, sqlLit, type Cond, type Result, type Row, type Spec } from "./spec.ts";
+
+const OGC_BASE = /^(.*\/ogc\/v\d[^/]*)(?:\/collections\/([^/?#]+))?/;
+const FILTER_CONF = /ogcapi-features-3\/[\d.]+\/conf\/filter$/;
+const CQL2_TEXT = /cql2-text$/;
+const CASEI = /case-insensitive-comparison$/;
+const TIMEOUT_MS = 60_000;
+const PAGE = 1000;
+/** Query parameters of OGC API Features (Parts 1–3, CRS) and common paging: never a property filter parameter. */
+const RESERVED = new Set([
+  "f",
+  "limit",
+  "offset",
+  "startindex",
+  "cursor",
+  "page",
+  "bbox",
+  "bbox-crs",
+  "crs",
+  "datetime",
+  "filter",
+  "filter-lang",
+  "filter-crs",
+  "properties",
+  "skipgeometry",
+  "sortby",
+  "ids",
+  "q",
+]);
+const BACKSLASH = /\\/;
+
+interface Collection {
+  id: string;
+  title: string;
+}
+
+async function collections(base: string): Promise<Collection[]> {
+  const url = `${base}/collections?f=json`;
+  return cachedFor("ogc-collections", url, DAY, async () => {
+    const j = await getJson<{ collections?: { id?: string; title?: string }[] }>(url);
+    return (j.collections ?? []).map((c) => ({ id: c.id ?? "", title: c.title ?? "" }));
+  });
+}
+
+async function ogcCollection(endpoint: string, laag?: string): Promise<{ base: string; id: string }> {
+  const m = OGC_BASE.exec(endpoint);
+  if (!m) throw new ToolInputError(`not an OGC API endpoint: ${endpoint}`, "Expected …/ogc/v1[/collections/<id>].");
+  const base = m[1] as string;
+  if (m[2] && !laag) return { base, id: decodeURIComponent(m[2]) };
+  const cols = await collections(base);
+  const want = laag?.toLowerCase();
+  const c = want ? cols.find((x) => x.id === laag || x.title.toLowerCase() === want) : cols.length === 1 ? cols[0] : undefined;
+  if (!c) {
+    const ids = cols.map((x) => x.id);
+    throw new ToolInputError("choose a collection with `layer`", `Collections: ${ids.slice(0, 100).join(", ")}${ids.length > 100 ? ", …" : ""}`);
+  }
+  return { base, id: c.id };
+}
+
+/**
+ * CQL2-text for conditions the server can evaluate (Part 3 filter, queryable properties). LIKE values are sent as
+ * they are: escaping differs per backend (PDOK's GeoPackage/SQLite has no escape character), so ogc() keeps a `~`
+ * value with %, _ or a backslash local.
+ */
+export function cql2(cs: readonly Cond[], casei: boolean): string {
+  return cs
+    .map((c) => {
+      if (c.op === "~") return casei ? `CASEI(${c.veld}) LIKE CASEI(${sqlLit(`%${c.waarde}%`)})` : `${c.veld} LIKE ${sqlLit(`%${c.waarde}%`)}`;
+      return `${c.veld} ${c.op === "!=" ? "<>" : c.op} ${isNum(c.waarde) ? c.waarde : sqlLit(c.waarde)}`;
+    })
+    .join(" AND ");
+}
+
+export interface Caps {
+  filter: boolean;
+  casei: boolean;
+  queryables: string[];
+}
+
+/**
+ * A 4xx, or a 200 that isn't JSON, is a real answer ("not supported here") and may be cached as absent. 5xx, 429 and
+ * network errors are transient: they throw, so a 24 h cache entry never records a passing outage as "no filter".
+ */
+function absent(err: unknown): boolean {
+  if (!(err instanceof UpstreamError) || err.status === 429) return false;
+  return (err.status >= 400 && err.status < 500) || (err.status >= 200 && err.status < 300);
+}
+
+async function ogcCaps(base: string, id: string): Promise<Caps> {
+  const confUrl = `${base}/conformance?f=json`;
+  const conf = await cachedFor("ogc-conformance", confUrl, DAY, async () => {
+    const j = await getJson<{ conformsTo?: string[] }>(confUrl).catch((err: unknown) => {
+      if (absent(err)) return { conformsTo: [] as string[] };
+      throw err;
+    });
+    const cs = j.conformsTo ?? [];
+    return { filter: cs.some((c) => FILTER_CONF.test(c)) && cs.some((c) => CQL2_TEXT.test(c)), casei: cs.some((c) => CASEI.test(c)) };
+  });
+  if (!conf.filter) return { filter: false, casei: false, queryables: [] };
+  return { ...conf, queryables: await queryables(base, id) };
+}
+
+async function queryables(base: string, id: string): Promise<string[]> {
+  const props = await queryableProps(base, id);
+  return props ? props.map((p) => p.veld) : [];
+}
+
+/** Queryable properties (null when the server has no /queryables). */
+async function queryableProps(base: string, id: string): Promise<{ veld: string; type: string | null; titel: string | null }[] | null> {
+  const url = `${base}/collections/${encodeURIComponent(id)}/queryables?f=json`;
+  return cachedFor("ogc-queryables", url, DAY, async () => {
+    const j = await getJson<{ properties?: Record<string, { type?: string; format?: string; title?: string }> }>(url).catch((err: unknown) => {
+      if (absent(err)) return undefined;
+      throw err;
+    });
+    if (!j?.properties) return null;
+    return Object.entries(j.properties).map(([k, v]) => ({ veld: k, type: v.type ?? v.format ?? null, titel: v.title ?? null }));
+  });
+}
+
+interface FeaturePage {
+  features?: Row[];
+  numberMatched?: number;
+  links?: { rel?: string; href?: string }[];
+}
+
+function withLimit(href: string, limit: number): string {
+  try {
+    const u = new URL(href);
+    u.searchParams.set("limit", String(limit));
+    return u.toString();
+  } catch {
+    return href; // relative or odd link: fetched as given (and refused there if invalid)
+  }
+}
+
+/** Where the filters run and how far to page. */
+interface Plan {
+  server: Cond[];
+  local: Cond[];
+  /** Server filters sent as plain query parameters (no Part 3): many servers ignore an unknown one, so re-checked. */
+  verify: Cond[];
+  check: ((r: Row) => boolean) | undefined;
+  /** Every feature is needed: a local filter, group, order or count. */
+  scan: boolean;
+  /** offset + limit */
+  want: number;
+  /** Most features to fetch. */
+  cap: number;
+  /** numberMatched answers a count when every filter ran on the server. */
+  countOnly: boolean;
+}
+
+/** What paging fetched. */
+interface Paged {
+  feats: Row[];
+  matched: number | undefined;
+  /** Re-checked features that passed. */
+  passed: number;
+  /** A re-checked feature failed: the server ignored a query-parameter filter. */
+  dropped: boolean;
+  complete: boolean;
+  /** Enough re-checked features passed before the end. */
+  enough: boolean;
+  /** A `next` link repeated one fetched before (a looping cursor): paging stopped, but not at the end. */
+  looped: boolean;
+}
+
+/** No server offset: every feature before `offset` is fetched, so offset + limit stays within one scan. */
+function depth(s: Spec): number {
+  const want = (s.offset ?? 0) + s.limit;
+  if (want > MAX_SCAN)
+    throw new ToolInputError(
+      `offset + limit (${want}) is over ${MAX_SCAN}: OGC API Features has no server offset, so every feature before it would be fetched`,
+      "Narrow with filter (server-side on queryable fields) or bbox instead of paging that deep.",
+    );
+  return want;
+}
+
+/**
+ * Server-side: CQL2 for queryable properties (incl. ~ via LIKE); without Part 3 only equality as query params, and
+ * never for a property named like one of the request's own parameters (limit, f, bbox, …).
+ */
+export function serverSide(c: Cond, caps: Caps, queryable: ReadonlySet<string>): boolean {
+  if (!caps.filter) return c.op === "=" && !RESERVED.has(c.veld.toLowerCase());
+  if (!queryable.has(c.veld)) return false;
+  return c.op !== "~" || (caps.casei && !LIKE_WILDCARD.test(c.waarde) && !BACKSLASH.test(c.waarde));
+}
+
+function plan(s: Spec, caps: Caps, want: number): Plan {
+  const queryable = new Set(caps.queryables);
+  const server: Cond[] = [];
+  const local: Cond[] = [];
+  for (const c of s.filters) (serverSide(c, caps, queryable) ? server : local).push(c);
+  // A plain query parameter for an unknown property is ignored by many servers: re-check those rows locally.
+  const verify = caps.filter ? [] : server;
+  const check = verify.length ? condFilter(verify) : undefined;
+  const scan = needsScan(s, local) || Boolean(s.count);
+  return {
+    server,
+    local,
+    verify,
+    check,
+    scan,
+    want,
+    // re-checked rows may fail, so keep paging (up to the scan cap) until enough of them pass
+    cap: scan || check ? MAX_SCAN : want,
+    countOnly: Boolean(s.count) && !local.length && !s.group,
+  };
+}
+
+function itemsUrl(col: { base: string; id: string }, s: Spec, caps: Caps, p: Plan): string {
+  const q = new URLSearchParams({ f: "json", limit: String(Math.min(PAGE, p.scan ? PAGE : p.want)) });
+  if (caps.filter && p.server.length) {
+    q.set("filter", cql2(p.server, caps.casei));
+    q.set("filter-lang", "cql2-text");
+  } else for (const c of p.server) q.set(c.veld, c.waarde);
+  if (s.bbox) q.set("bbox", s.bbox.join(","));
+  if (s.geo) q.set("crs", "http://www.opengis.net/def/crs/OGC/1.3/CRS84");
+  return `${col.base}/collections/${encodeURIComponent(col.id)}/items?${q}`;
+}
+
+/** Add one page; returns its feature count. */
+function addPage(st: Paged, j: FeaturePage, check: Plan["check"]): number {
+  st.matched ??= j.numberMatched;
+  const page = j.features ?? [];
+  for (const f of page) {
+    st.feats.push(f);
+    if (!check) continue;
+    if (check(featureRow(f))) st.passed++;
+    else st.dropped = true;
+  }
+  return page.length;
+}
+
+/** Stop after a page of `n` features? */
+function pageDone(st: Paged, n: number, p: Plan): boolean {
+  if (n === 0) {
+    st.complete = true;
+    return true;
+  }
+  if (p.countOnly && st.matched !== undefined && !st.dropped) return true;
+  if (!p.scan && p.check && st.passed >= p.want) {
+    st.enough = true;
+    return true;
+  }
+  return false;
+}
+
+function nextHref(links: FeaturePage["links"]): string | undefined {
+  for (const l of links ?? []) if (l.rel === "next") return l.href;
+  return undefined;
+}
+
+/**
+ * The next page's URL; undefined when paging stops: at the end (no next link), or at a link fetched before. The
+ * latter is a looping cursor, not the end: it sets `looped`, so the count is reported as a minimum.
+ */
+function nextPage(j: FeaturePage, st: Paged, p: Plan, seen: ReadonlySet<string>): string | undefined {
+  let href = nextHref(j.links);
+  // the server ignores a query-parameter filter: page on in full pages instead of `limit`-sized ones
+  if (href && st.dropped && !p.scan) href = withLimit(href, PAGE);
+  if (href && seen.has(href)) {
+    st.looped = true;
+    return undefined;
+  }
+  return href;
+}
+
+async function fetchPages(first: string, p: Plan): Promise<Paged> {
+  const st: Paged = { feats: [], matched: undefined, passed: 0, dropped: false, complete: false, enough: false, looped: false };
+  const seen = new Set<string>();
+  for (let next: string | undefined = first; next && st.feats.length < p.cap; ) {
+    seen.add(next);
+    // `next` comes from the server's response: fetched public-only like every other URL here
+    const j: FeaturePage = await getJson<FeaturePage>(next, { timeoutMs: TIMEOUT_MS });
+    if (pageDone(st, addPage(st, j, p.check), p)) break;
+    next = nextPage(j, st, p, seen);
+    if (!next) st.complete = !st.looped;
+  }
+  return st;
+}
+
+function fetched(first: string, id: string, st: Paged, p: Plan): Fetched {
+  const capped = (p.scan || Boolean(p.check)) && !st.complete && !st.enough && st.feats.length >= MAX_SCAN;
+  // numberMatched counts what the server filtered: valid only when nothing had to be filtered here
+  const matched = !p.local.length && !st.dropped ? st.matched : undefined;
+  return { request: first, feats: st.feats, laag: id, matched, complete: st.complete, capped, looped: st.looped };
+}
+
+/**
+ * Every re-checked feature failed: the server ignored the query-parameter filter (no Part 3), so the answer is 0
+ * rows after a scan of up to MAX_SCAN features. Say so, and what narrows that scan on such a server (only bbox: the
+ * filter itself can't run there, and limit doesn't shorten a scan that finds nothing).
+ */
+function ignoredNote(st: Paged, p: Plan): string | undefined {
+  if (!p.check || st.passed > 0 || !st.feats.length) return undefined;
+  const conds = p.verify.map((c) => `${c.veld}${c.op}${c.waarde}`).join(", ");
+  return (
+    `de server negeerde filter ${conds} (geen OGC API Features Part 3: als query-parameter gestuurd en hier ` +
+    `nagecontroleerd): geen van de ${st.feats.length} doorzochte features voldoet. Dit filter loopt op deze server ` +
+    "niet server-side: beperk de te doorzoeken features met bbox"
+  );
+}
+
+export async function ogc(endpoint: string, s: Spec): Promise<Result> {
+  const want = depth(s);
+  const col = await ogcCollection(endpoint, s.laag);
+  const caps = await ogcCaps(col.base, col.id);
+  const p = plan(s, caps, want);
+  const first = itemsUrl(col, s, caps, p);
+  const st = await fetchPages(first, p);
+  const r = finish(fetched(first, col.id, st, p), s, p.verify.length ? [...p.local, ...p.verify] : p.local);
+  const ignored = ignoredNote(st, p);
+  if (ignored) r.let = [...(r.let ?? []), ignored];
+  return r;
+}
+
+export async function ogcSchema(endpoint: string, laag?: string): Promise<Row> {
+  const { base, id } = await ogcCollection(endpoint, laag);
+  const props = await queryableProps(base, id);
+  if (props) return { collectie: id, velden: props };
+  const j = await getJson<FeaturePage>(`${base}/collections/${encodeURIComponent(id)}/items?f=json&limit=1`, { timeoutMs: TIMEOUT_MS });
+  const f = j.features?.[0] as { properties?: Row } | undefined;
+  return { collectie: id, velden: Object.keys(f?.properties ?? {}).map((k) => ({ veld: k, type: null, titel: null })) };
+}

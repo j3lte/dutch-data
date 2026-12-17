@@ -1,0 +1,140 @@
+---
+name: cbs-data
+description: Query any CBS StatLine table (Statistics Netherlands open data, cbs_* tools) — search the ~6 000-table catalog, understand a table's dimensions, codes and measures, and fetch exactly the slice needed in as few requests as possible. Shortcuts for demographics (population by age, sex, year, provincie/gemeente), age pyramids, herkomst (country of origin), immigratie/emigratie, bevolkingsontwikkeling, Kerncijfers wijken en buurten and gebiedsindelingen (gemeente → provincie/COROP/GGD/veiligheidsregio). Use whenever the user asks for Dutch official statistics ("hoeveel inwoners heeft…", "aandeel 65-plussers per gemeente", "hoeveel immigranten kwamen er in 2024", "herkomst bevolking Rotterdam", "gemiddelde WOZ-waarde in mijn wijk", "welke gemeenten horen bij GGD Utrecht", "zoek een CBS-tabel over…", "CBS cijfers over werkloosheid/inkomen/woningen/inflatie/bbp/…", "how many people live in…", "population of Dutch municipalities"), even when CBS isn't named.
+---
+
+# CBS StatLine open data
+
+Statistics Netherlands (CBS) publishes ~6 000 tables, public, no key:
+
+- **OData v4** `https://datasets.cbs.nl/odata/v1/CBS/<id>`: the default. Real `in`/range filters, `$count` with
+  filter, server-side ranking on values, 100 000 observations per page, code hierarchies (groups).
+- **OData v3** `https://opendata.cbs.nl` (English `…ENG` tables, tables missing in v4) and `https://dataderden.cbs.nl`
+  (third-party catalogs, e.g. Politie). Used automatically when v4 doesn't serve a table or lags v3 (misses the
+  newest periods; `let` says so).
+
+Never quote figures from memory — query them.
+
+## Data access: MCP tools first, direct API as fallback
+
+1. **Use the tools** of the `dutch-data` MCP server. They are named here without a prefix; your client may show
+   them namespaced. They resolve regions and periods, page, cache, and keep results small.
+2. **The tools don't cover the question:** use this source's raw passthrough tool (named below), if the server
+   offers it (`RAW_TOOLS` can switch it off).
+3. **No tools, or a tool keeps failing** on an upstream error that other input doesn't fix: say so, then query the
+   public API yourself with what you have (a web fetch tool, `curl`). "Direct API fallback" at the end of this
+   skill lists endpoints and ready-to-run requests. Keep requests small (`$top`, `$select`, filters), respect the
+   rate limits, and cite the URL you used.
+4. Never answer from memory.
+
+Connect the server:
+- Claude Code: `/plugin marketplace add j3lte/dutch-data`, then `/plugin install dutch-data@dutch-data`
+- Other MCP clients (Claude Desktop, Cursor, Codex, Gemini CLI, …): `bunx --bun @j3lte/dutch-data mcp`
+  (or `npx -y @j3lte/dutch-data mcp`)
+- claude.ai, ChatGPT and other web clients: the URL of a self-hosted server
+- Setup per client: https://github.com/j3lte/dutch-data/blob/main/docs/clients.md
+
+## Tools
+
+The catalog is cached 24 h; a table's metadata and code lists until the table's `Modified` stamp in the catalog
+changes (at most 30 days), so warm queries are **one request**.
+
+| Question | Tool call |
+|---|---|
+| Find a table | `cbs_search_tables` query `"werkloosheid gemeente"` · query `"population age"`, english true · includeDiscontinued true · deep true (also searches descriptions) · catalog `"Politie"` |
+| What's in a table (dims, code counts, groups, measures) | `cbs_table_info` table `"85458NED"` → `cbs_codes` table `"85458NED"`, dimension `"Herkomstland"`, search `"turk"` · table `"37259ned"`, dimension `"Measure"`, search `"migratie"` |
+| Any slice of any table | `cbs_query` table, filters `{"Dim": "values"}`, region, period, measures (unset dims → total code, latest period) |
+| Top/bottom N server-side | `cbs_query` table `"03759ned"`, filters `{"RegioS": "gemeenten"}`, period `"2025"`, measures `"M000352"`, top 10 (ascending true for the smallest) |
+| Gemeenten in a provincie / GGD / veiligheidsregio | level `"gemeente"`, within `"Utrecht (PV)"` · within `"VR13"` · within `"GGD Regio Utrecht"` |
+| Wijken/buurten of a gemeente | level `"buurt"`, within `"Utrecht"` |
+| Size before fetching (0 requests) | `cbs_query` … countOnly true. Results above maxRows (default 2 500) are refused, also by the shortcuts (`cbs_population`, `cbs_age_pyramid`, `cbs_origin`, `cbs_migration*`, `cbs_neighbourhood`): narrow or raise it. A `top` on a v3 table (dataderden) ranks after fetching every row, so it still counts the full selection |
+| Population by age band / sex / year (bands get `pct`) | `cbs_population` regions `"Utrecht,Amersfoort"`, period `"2015..2025"`, ageBands `"0-17,18-64,65+"` (sex `"v"`) · ranking: level `"gemeente"`, ageBands `"65+"`, top 10, sortBy `"pct"`. `0-17` and `0 t/m 17` include 17; `0 tot 18` (CBS style) = 0-17; bands may overlap (`65+,80+`); a band listed twice counts once |
+| Age pyramid | `cbs_age_pyramid` regions `"Zeeland"`, bandWidth 5 |
+| Herkomst (country of origin) + share | `cbs_origin` regions `"Rotterdam"` (detail true, byBirthCountry true, countries `"Turkije,Marokko"`) |
+| Births, deaths, immigration, emigration, moves, growth | `cbs_migration` regions `"Amsterdam"`, period `"2015..2025"` |
+| Immigration by geboorteland / nationaliteit | `cbs_migration_by_country` period `"2024"` (detail true) · by `"nationaliteit"` |
+| Neighbourhood profile (inwoners, leeftijd, herkomst, WOZ, inkomen, …) | `cbs_neighbourhood` areas `"Jordaan"` · areas `"Binnenstad"`, within `"Utrecht"` · areas `"BU0363AD01"` |
+| Rank wijken/buurten (falls back to an older table if the newest has no values yet) | `cbs_neighbourhood` within `"Utrecht"`, level `"buurt"`, rankBy `"Gemiddelde WOZ-waarde van woningen"`, top 10 |
+| Gemeente → provincie, COROP, GGD, VR, arbeidsmarktregio … / members of a region | `cbs_region` name `"Utrecht"` · name `"Utrecht (PV)"` · name `"VR13"` |
+| Methodology | `cbs_methodology` table `"37259ned"` (lists `secties`) → section 1 |
+| Raw OData | `cbs_raw` path `"CBS/03759ned/Observations"`, params `{"$filter": "…", "$select": "…"}` (no `$top` given: `$top=limit+1` is added; `afgekapt` marks a cut-off; v3 hosts show at most 9 999 rows) |
+
+Selections (`filters` values, `region`/`regions`, `period`), comma-separated: codes (`GM0363`), titles (`Amsterdam`,
+`Utrecht (PV)`, `Den Haag`), `*`, prefixes `GM*`/`BU0363*`, levels `gemeenten`/`provincies`/`wijken`/`buurten`,
+groups `@GMPV26` (a title like `@Utrecht (PV)` errors when several groups share it). `region`/`regions` wins over
+`level`/`within`; `within` without `level` lists gemeenten. Periods: `2025`, `2015..2025`,
+`laatste`, `laatste:N` = the last N periods counted in **years** unless suffixed (`laatste:5` = 5 years,
+`laatste:12m` months, `laatste:4k`/`4q` quarters; a table without years: its last N periods), `2025-03`, `2025Q1`,
+codes (`2025JJ00`). sex: `m`, `v`, `alle` (both as separate rows), `totaal`, or Geslacht codes (`3000`, `4000`). Note:
+the politie tools count `laatste:N` in months. A month or quarter the table lacks errors with the available periods
+per frequency (a yearly table has no `2024-03`). "Utrecht" = the gemeente; an
+ambiguous name errors with the candidates. `measures`: id, column key or title fragment (a fragment may match
+several).
+
+## Output
+
+`{tabel, titel, bron, api, vast, kolommen, rijen, voorlopig}`: `vast` = dimensions fixed to one code (what the
+numbers are filtered on — read it), `kolommen` = column key → measure id/title/unit/group, rows carry the `<Dim>` code
++ `<Dim>_titel` of each varying dimension and one column per measure. `voorlopig` lists provisional periods (`[]` =
+none); `legeRijenWeggelaten` counts all-null rows dropped (historical codes in a group/prefix selection); `let` is a
+note to pass on. Computed columns (`pct`, `saldo_*`) are in `kolommen` with `id: "berekend"` and their base.
+`cbs_neighbourhood` adds `kolommen[].jaar` (table year, not reference year) and `aangevuld` when values come from an
+older table. `cbs_age_pyramid` returns `piramides[]` with men/women per band. `cbs_codes` returns `{tabel, bron,
+dimensie, totaal, codes}` for a dimension and for `Measure` alike (capped by `limit`).
+
+## Writing your own queries
+
+Read [references/api.md](references/api.md) (v4 vs v3 behaviour, limits, efficiency rules), then
+[references/tables.md](references/tables.md) (key tables, codes, structure differences; starting ids for labour,
+income, prices, housing, economy, health, education, safety) and [references/recipes.md](references/recipes.md)
+(verified tool calls).
+
+## Related skills
+
+- Registered crime, aangiften, overlast, police response times per gemeente/wijk/buurt → `politie-data`. CBS itself
+  has the victim survey (Veiligheidsmonitor `85146NED`, counts unreported crime too) and suspects (`85655NED`).
+- Court rulings → `rechtspraak`. Case counts are CBS: prosecution/trial `85812NED` (to 2023); all-court `70229ned`
+  stopped in 2016.
+- Kamerleden, votes, moties, kamerstukken → `tweede-kamer`.
+- Data CBS doesn't publish (addresses/geo, vehicles, weather, water, air quality, laws, local datasets) →
+  `overheid-data` (`overheid_route` question `"<need>"`).
+
+## Answering
+
+- Cite table id + `bron` link, period and region code; say when figures are `voorlopig`.
+- Check `vast`: an unspecified dimension defaults to its total (e.g. all ages, both sexes). Say which.
+- Compare regions with rates/shares, not absolute counts (`cbs_origin` and age bands give `pct`; divide by the
+  population otherwise).
+- Kerncijfers wijken en buurten: wijk/buurt numbers are rounded to 5; newer tables fill in over 1–2 years
+  (income, WOZ lag) — `cbs_neighbourhood` fills from older tables and labels the table year per column; codes follow
+  that year's indeling. Gemeente totals can differ from the sum of buurten.
+- Herkomst replaced migratieachtergrond in 2022: born abroad → own birth country; born in NL → the parents' birth
+  country (mother's first). Don't mix with old migratieachtergrond tables (`cbs_methodology` table `"85458NED"`).
+- Emigratie in 37259ned/85468NED includes administrative corrections (vertrek onbekend waarheen).
+- Gemeente series use each year's boundaries: herindelingen cause jumps (e.g. Weesp → Amsterdam 2022). Mention
+  them for growth over time; `cbs_region`/`cbs_methodology` don't list them — check `cbs_codes` table, dimension
+  `"RegioS"`, search `"<naam>"`.
+- Averages for small buurten/bedrijventerreinen (few homes or residents) dominate rankings; report the size
+  (measures `"Woningvoorraad,Aantal inwoners"`) next to the ranked value.
+- Breakdown dimensions mix hierarchy levels (totals, continents, CBS groupings, countries): never sum all rows.
+- `null` = unknown/secret/not applicable, never 0.
+
+## Direct API fallback
+
+Only when the tools are unavailable (see "Data access" above). Public, no key, JSON; URL-encode spaces and quotes if
+your fetch tool doesn't. Full behaviour and limits: [references/api.md](references/api.md).
+
+| Need | Request |
+|---|---|
+| Find a table | `https://datasets.cbs.nl/odata/v1/CBS/Datasets?$filter=contains(Title,'werkloosheid')&$select=Identifier,Title,Modified&$top=10` |
+| Dimensions and measures of a table | `https://datasets.cbs.nl/odata/v1/CBS/03759ned/Dimensions`, `…/MeasureCodes`, `…/RegioSCodes` |
+| Region code by name | `https://opendata.cbs.nl/ODataApi/OData/03759ned/RegioS?$filter=startswith(Title,'Utrecht')&$select=Key,Title` (gemeente = `Utrecht (gemeente)`, provincie = `(PV)`) |
+| Data, v4 (one row per observation) | `https://datasets.cbs.nl/odata/v1/CBS/03759ned/Observations?$filter=RegioS in ('GM0344','GM0307') and Perioden eq '2025JJ00' and Geslacht eq 'T001038' and Leeftijd eq '10000' and BurgerlijkeStaat eq 'T001019' and Measure eq 'M000352'&$select=RegioS,Perioden,Value` |
+| Data, v3 (one column per measure) | `https://opendata.cbs.nl/ODataApi/OData/03759ned/TypedDataSet?$filter=RegioS eq 'GM0344' and Perioden eq '2025JJ00' and Geslacht eq 'T001038' and Leeftijd eq '10000' and BurgerlijkeStaat eq 'T001019'&$select=RegioS,Perioden,BevolkingOp1Januari_1` |
+
+- Fix every dimension you don't break down to its total code (from `<Dim>Codes`), or you get every combination.
+- Periods: `2025JJ00` year, `2025KW01` quarter, `2025MM03` month. Use `ge`/`le` ranges on v4 only: v3 silently
+  applies just the first comparison, so list v3 periods with `or`.
+- v3 caps a result at 10 000 rows (HTTP 500 above; page with `/ODataFeed/` instead of `/ODataApi/`) and pads codes to
+  a fixed width (`'NL01  '`). v4 pages by 100 000 rows: follow `@odata.nextLink`.
+- Cite the table id and the StatLine page `https://opendata.cbs.nl/statline/#/CBS/nl/dataset/<id>/table`.

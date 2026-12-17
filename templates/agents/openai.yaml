@@ -1,0 +1,4 @@
+# Codex skill metadata (picker name and description). Model-invoked: no policy block.
+interface:
+  display_name: "<Source Name>"
+  short_description: "<What it answers, one line, under 64 characters>"

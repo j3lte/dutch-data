@@ -1,0 +1,134 @@
+// Token cost of `tools/list`: the bytes of tool JSON (name, title, description, inputSchema, annotations) a client
+// receives, per source and per tool. Clients without deferred tool loading send all of it with every prompt.
+//
+//   bun run scripts/tool-size.ts            per-source table, then every tool (largest first)
+//   bun run scripts/tool-size.ts --check    fail when a source exceeds its budget (BUDGETS below)
+//
+// The payload is the real one: a tools/list request through the HTTP MCP handler, every source and raw tool enabled.
+// Bytes are UTF-8 bytes of JSON.stringify(tool); the total is JSON.stringify(tools), so it includes the separators.
+import { createHttpHandler } from "../src/mcp/http.ts";
+import { loadConfig, setConfig } from "../src/config.ts";
+import { setLogLevel } from "../src/log.ts";
+import { sources } from "../src/sources/index.ts";
+
+/** Bytes of tool JSON per source. Raise a budget only with a reason: every byte is paid on every prompt. */
+export const BUDGETS: Readonly<Record<string, number>> = {
+  "dutch-data": 450,
+  cbs: 17_300,
+  politie: 22_900,
+  tk: 27_500,
+  rechtspraak: 9_200,
+  overheid: 9_100,
+};
+
+export interface ToolSize {
+  name: string;
+  source: string;
+  bytes: number;
+}
+
+export interface SourceSize {
+  source: string;
+  tools: number;
+  bytes: number;
+  budget?: number;
+}
+
+const encoder = new TextEncoder();
+
+function byteLength(value: unknown): number {
+  return encoder.encode(JSON.stringify(value)).length;
+}
+
+/** Bytes per tool, largest first. `sourceOf` maps a tool name to its source id (unknown names: "?"). */
+export function measureTools(tools: readonly { name: string }[], sourceOf: ReadonlyMap<string, string>): ToolSize[] {
+  const out = tools.map((t) => ({ name: t.name, source: sourceOf.get(t.name) ?? "?", bytes: byteLength(t) }));
+  return out.sort((a, b) => b.bytes - a.bytes || a.name.localeCompare(b.name));
+}
+
+/** Per-source totals, largest first, each with its budget when it has one. */
+export function sumBySource(tools: readonly ToolSize[], budgets: Readonly<Record<string, number>> = BUDGETS): SourceSize[] {
+  const by = new Map<string, SourceSize>();
+  for (const t of tools) {
+    let s = by.get(t.source);
+    if (!s) {
+      const budget = budgets[t.source];
+      s = { source: t.source, tools: 0, bytes: 0, ...(budget === undefined ? {} : { budget }) };
+      by.set(t.source, s);
+    }
+    s.tools++;
+    s.bytes += t.bytes;
+  }
+  return [...by.values()].sort((a, b) => b.bytes - a.bytes);
+}
+
+/** One message per source over its budget or without one. Empty: all within budget. */
+export function overBudget(sizes: readonly SourceSize[]): string[] {
+  const out: string[] = [];
+  for (const s of sizes) {
+    if (s.budget === undefined) out.push(`${s.source}: no budget in scripts/tool-size.ts (${s.bytes} bytes)`);
+    else if (s.bytes > s.budget) out.push(`${s.source}: ${s.bytes} bytes, budget ${s.budget} (+${s.bytes - s.budget})`);
+  }
+  return out;
+}
+
+function kb(bytes: number): string {
+  return `${(bytes / 1000).toFixed(1)} KB`;
+}
+
+/** Plain-text report: sources, then tools. `total` is the size of the whole tools array. */
+export function formatReport(sizes: readonly SourceSize[], tools: readonly ToolSize[], total: number): string {
+  const lines = ["source        tools     bytes    budget"];
+  for (const s of sizes) {
+    const budget = s.budget === undefined ? "-" : String(s.budget);
+    lines.push(`${s.source.padEnd(12)}  ${String(s.tools).padStart(5)}  ${String(s.bytes).padStart(8)}  ${budget.padStart(8)}`);
+  }
+  lines.push(`total         ${String(tools.length).padStart(5)}  ${String(total).padStart(8)}  (${kb(total)}, ~${Math.round(total / 4)} tokens)`, "");
+  for (const t of tools) lines.push(`${String(t.bytes).padStart(6)}  ${t.source.padEnd(12)}  ${t.name}`);
+  return lines.join("\n");
+}
+
+function toolSources(): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const s of sources) for (const t of s.tools) out.set(t.name, s.id);
+  return out;
+}
+
+/** The tools array of a tools/list response, which may come as JSON or as one SSE event. */
+export function toolsFromBody(body: string): { name: string }[] {
+  const data = body.trimStart().startsWith("{") ? body : (/^data: (.*)$/m.exec(body)?.[1] ?? "");
+  const msg = JSON.parse(data) as { result?: { tools?: { name: string }[] } };
+  if (!msg.result?.tools) throw new Error(`tools/list: unexpected response ${body.slice(0, 200)}`);
+  return msg.result.tools;
+}
+
+/** tools/list through the HTTP MCP handler with every source and raw tool enabled. */
+async function listTools(): Promise<{ name: string }[]> {
+  const config = loadConfig({ RAW_TOOLS: "true" });
+  setConfig(config);
+  setLogLevel("error"); // the handler logs each request to stderr
+  const handler = createHttpHandler(config);
+  try {
+    const req = new Request("http://localhost/mcp", {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": "2025-06-18" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    });
+    return toolsFromBody(await (await handler.handle(req, "127.0.0.1")).text());
+  } finally {
+    await handler.close();
+  }
+}
+
+async function main(args: string[]): Promise<number> {
+  const list = await listTools();
+  const tools = measureTools(list, toolSources());
+  const sizes = sumBySource(tools);
+  console.log(formatReport(sizes, tools, byteLength(list)));
+  if (!args.includes("--check")) return 0;
+  const over = overBudget(sizes);
+  for (const msg of over) console.error(`over budget: ${msg}`);
+  return over.length ? 1 : 0;
+}
+
+if (import.meta.main) process.exit(await main(process.argv.slice(2)));

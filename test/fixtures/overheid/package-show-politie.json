@@ -1,0 +1,13 @@
+{
+  "success": true,
+  "result": {
+    "name": "5251-geregistreerde-misdrijven",
+    "title": "Geregistreerde misdrijven; soort misdrijf, wijk, buurt, maandcijfers",
+    "identifier": "https://dataderden.cbs.nl/ODataApi/OData/47022NED",
+    "organization": { "name": "centraal-bureau-voor-de-statistiek-derden" },
+    "authority": "http://standaarden.overheid.nl/owms/terms/Politie",
+    "resources": [
+      { "name": "Tabel", "format": "http://publications.europa.eu/resource/authority/file-type/ATOM", "url": "https://data.politie.nl/#/Politie/nl/dataset/47022NED/table" }
+    ]
+  }
+}

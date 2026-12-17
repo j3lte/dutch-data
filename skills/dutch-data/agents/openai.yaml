@@ -1,0 +1,4 @@
+# Codex skill metadata (picker name and description). Model-invoked: no policy block.
+interface:
+  display_name: "Dutch Public Data"
+  short_description: "Route a question about the Netherlands to the right open data source"

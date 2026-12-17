@@ -1,0 +1,130 @@
+/**
+ * overheid_query plumbing: resolve a dataset name / catalog URL / endpoint URL / RDW 4x4 id to an access type and
+ * endpoint, then dispatch to the protocol client.
+ */
+import { ToolInputError } from "../../errors.ts";
+import { classify, type CkanPackage, type CkanResource, type Toegang } from "./access.ts";
+import { arcgis, arcgisSchema } from "./arcgis.ts";
+import { ckan } from "./catalog.ts";
+import { csv, csvSchema } from "./csv.ts";
+import { DAY } from "./http.ts";
+import { ogc, ogcSchema } from "./ogc.ts";
+import { socrata, socrataSchema } from "./socrata.ts";
+import type { Result, Row, Spec } from "./spec.ts";
+import { fmt } from "./text.ts";
+import { wfs, wfsSchema } from "./wfs.ts";
+
+/** Access types overheid_query speaks ("download" = CSV file). */
+export const QUERYABLE = ["socrata", "arcgis", "ogc-api", "wfs", "download"] as const;
+export const QUERY_TYPES = ["socrata", "arcgis", "ogc-api", "wfs", "csv", "download"] as const;
+export type QueryType = (typeof QUERY_TYPES)[number];
+const QUERYABLE_SET = new Set<string>(QUERY_TYPES);
+
+const RDW_ID = /^[a-z0-9]{4}-[a-z0-9]{4}$/;
+const DATASET_URL = /^https?:\/\/data\.overheid\.nl\/(?:en\/)?(?:community\/)?dataset\//i;
+const HTTP_URL = /^https?:\/\//i;
+const ANY_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+const CSV_URL = /\.csv(\?|$)/i;
+const PATH_TAIL = /[/?#].*$/;
+const DIGITS = /^\d+$/;
+
+export function isQueryable(type: string): boolean {
+  return QUERYABLE_SET.has(type);
+}
+
+export interface Target {
+  type: string;
+  endpoint: string;
+  dataset?: string;
+  titel?: string;
+  skill?: string;
+  tabel?: string;
+  /** "1=name (FORMAT)" per resource, for error hints. */
+  resources?: string[];
+}
+
+/** data.overheid.nl dataset URL or name → CKAN id. */
+export function datasetId(arg: string): string {
+  return arg.trim().replace(DATASET_URL, "").replace(PATH_TAIL, "");
+}
+
+/** An RDW 4x4 id or a direct http(s) endpoint (not a catalog page): no catalog call. Undefined for a dataset. */
+function directTarget(a: string, type: string | undefined): Target | undefined {
+  if (RDW_ID.test(a)) return { type: "socrata", endpoint: `https://opendata.rdw.nl/resource/${a}.json` };
+  if (ANY_SCHEME.test(a) && !HTTP_URL.test(a))
+    throw new ToolInputError(`only http(s) URLs can be queried, got '${a.slice(0, 40)}'`, "Pass a data.overheid.nl dataset name, a dataset URL or an http(s) endpoint.");
+  if (!HTTP_URL.test(a) || DATASET_URL.test(a)) return undefined;
+  return { type: type ?? (CSV_URL.test(a) ? "download" : classify({ name: "", res_url: [a], res_format: [] }).type), endpoint: a };
+}
+
+/** A resource by number (1-based) or by a word in its name. */
+export function pickResource(rs: readonly CkanResource[], resource: string): CkanResource | undefined {
+  const n = DIGITS.test(resource) ? Number(resource) : 0;
+  if (n >= 1 && n <= rs.length) return rs[n - 1];
+  const want = resource.toLowerCase();
+  return rs.find((x) => x.name?.toLowerCase().includes(want));
+}
+
+/** Access of the whole dataset, or of the one resource asked for (`list` names the resources in the error). */
+function access(d: CkanPackage, rs: readonly CkanResource[], resource: string | undefined, list: readonly string[]): Toegang {
+  if (!resource) return classify(d);
+  const r = pickResource(rs, resource);
+  if (!r) throw new ToolInputError(`resource '${resource}' not found in ${d.name}`, `Resources: ${list.join(" · ")}`);
+  return classify({ ...d, identifier: undefined, resources: [r] } as CkanPackage);
+}
+
+async function datasetTarget(a: string, type: string | undefined, resource: string | undefined): Promise<Target> {
+  const d = await ckan<CkanPackage>("package_show", { id: datasetId(a) }, DAY);
+  const rs = Array.isArray(d.resources) ? d.resources : [];
+  const list = rs.slice(0, 30).map((r, i) => `${i + 1}=${r.name ?? "?"} (${fmt(r.format)})`);
+  const t = access(d, rs, resource, list);
+  return {
+    type: type ?? t.type,
+    endpoint: t.endpoint ?? "",
+    dataset: d.name,
+    ...(d.title ? { titel: d.title } : {}),
+    ...(t.skill ? { skill: t.skill } : {}),
+    ...(t.tabel ? { tabel: t.tabel } : {}),
+    resources: list,
+  };
+}
+
+/** Dataset name/url, direct endpoint URL or RDW 4x4 id → { type, endpoint, dataset? }. */
+export async function resolveTarget(arg: string, type?: string, resource?: string): Promise<Target> {
+  const a = arg.trim();
+  return directTarget(a, type) ?? datasetTarget(a, type, resource);
+}
+
+export function query(type: string, endpoint: string, s: Spec): Promise<Result> {
+  switch (type) {
+    case "socrata":
+      return socrata(endpoint, s);
+    case "arcgis":
+      return arcgis(endpoint, s);
+    case "ogc-api":
+      return ogc(endpoint, s);
+    case "wfs":
+      return wfs(endpoint, s);
+    case "download":
+    case "csv":
+      return csv(endpoint, s);
+  }
+  throw new ToolInputError(`type '${type}' cannot be queried`, `Queryable types: ${QUERYABLE.join(", ")}.`);
+}
+
+export function schema(type: string, endpoint: string, laag?: string): Promise<Row> {
+  switch (type) {
+    case "socrata":
+      return socrataSchema(endpoint);
+    case "arcgis":
+      return arcgisSchema(endpoint, laag);
+    case "ogc-api":
+      return ogcSchema(endpoint, laag);
+    case "wfs":
+      return wfsSchema(endpoint, laag);
+    case "download":
+    case "csv":
+      return csvSchema(endpoint);
+  }
+  throw new ToolInputError(`no schema for type '${type}'`, `Queryable types: ${QUERYABLE.join(", ")}.`);
+}

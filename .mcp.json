@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "dutch-data": {
+      "command": "bun",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/dist/dutch-data.js", "mcp"],
+      "env": {
+        "OUTPUT_FORMAT": "${user_config.output_format}",
+        "RAW_TOOLS": "${user_config.allow_raw_tools}",
+        "SOURCES": "${user_config.sources}"
+      }
+    }
+  }
+}

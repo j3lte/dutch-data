@@ -1,0 +1,20 @@
+{
+  "$schema": "https://unpkg.com/@changesets/config@4.1.0/schema.json",
+  "changelog": ["@changesets/changelog-github", { "repo": "j3lte/dutch-data" }],
+  "commit": false,
+  "access": "public",
+  "baseBranch": "main",
+  "format": false,
+  "changedFilePatterns": [
+    "src/**",
+    "dist/**",
+    "skills/**",
+    ".claude-plugin/**",
+    ".mcp.json",
+    "Dockerfile"
+  ],
+  "fixed": [],
+  "linked": [],
+  "updateInternalDependencies": "patch",
+  "ignore": []
+}
