@@ -72,8 +72,14 @@ export function ddTtl(date: string): number {
   return date < addDays(today(), -2) ? WEEK : QUARTER_HOUR;
 }
 
-function get<T>(path: string, ttl: number): Promise<T> {
-  return fetchJson<T>(`${DD_API}${path}`, { source: SOURCE_ID, throttle, timeoutMs: 20_000, cache: { key: `dd:${path}`, ttl } });
+/** Errors name Debat Direct: "tk upstream error" alone reads as the gegevensmagazijn, which is still fine. */
+async function get<T>(path: string, ttl: number): Promise<T> {
+  try {
+    return await fetchJson<T>(`${DD_API}${path}`, { source: SOURCE_ID, throttle, timeoutMs: 20_000, cache: { key: `dd:${path}`, ttl } });
+  } catch (err) {
+    if (err instanceof UpstreamError) throw new UpstreamError(err.source, err.status, `Debat Direct (experimental API): ${err.message}`, err.url);
+    throw err;
+  }
 }
 
 /** The day's debates (all rooms), as on the Debat Direct agenda. */

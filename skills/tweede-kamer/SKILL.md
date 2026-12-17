@@ -142,8 +142,9 @@ Hard rules (each one is an HTTP 400 or wrong data otherwise):
 - **Video** (Debat Direct, experimental: an undocumented API of the Kamer's own apps, can change without notice): one
   HLS stream per room per day, back to at least 2012; an `hls` URL is that stream cut to a time range (plays in VLC or
   Safari; yt-dlp or ffmpeg download it, on the user's side). `tk_video` matches an activiteit by day, room, title and
-  dossier (no shared id): check `zeker` and `reden`. A plenary debate can be several segments (split by the votes or
-  a schorsing). Stenogram times match the video to the second, so `tk_transcript` video clips are exact.
+  dossier (no shared id): check `zeker` and `reden`. Stemmingen, Regeling and other procedural items match on kind and
+  time (`reden` `soort+tijd`). Cancelled, moved, undated and unmatched besloten activiteiten return an error, not a
+  guess. A plenary debate can be several segments (split by the votes or a schorsing). Stenogram times match the video to the second, so `tk_transcript` video clips are exact.
 
 ## Answering
 

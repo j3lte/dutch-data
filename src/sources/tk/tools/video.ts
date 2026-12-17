@@ -21,10 +21,17 @@ function dossierNumbers(a: Activiteit): string[] {
   return [...out];
 }
 
-/** Planned end, or null when it is not after the start (the feed stores an overnight end on the start day). */
-function plannedEnd(a: Activiteit): string | null {
-  if (!a.Aanvangstijd || !a.Eindtijd) return null;
-  return Date.parse(a.Eindtijd) > Date.parse(a.Aanvangstijd) ? a.Eindtijd : null;
+/** Statuses that mean the meeting did not and will not take place on its date. */
+const NO_MEETING = new Set(["geannuleerd", "verplaatst"]);
+
+/** Cancelled, moved or undated activiteiten have no video: say so instead of matching some other debate. */
+function filmable(a: Activiteit, nummer: string): string {
+  const status = a.Status?.toLowerCase();
+  if (status && NO_MEETING.has(status))
+    throw new ToolInputError(`activiteit ${nummer} is ${status}: there is no video`, "A moved meeting is on tk_agenda under its new date, often as a new activiteit.");
+  const datum = day(a.Datum);
+  if (!datum) throw new ToolInputError(`activiteit ${nummer} has no date yet: there is no video`, "Check its planning with tk_agenda.");
+  return datum;
 }
 
 function toActivity(a: Activiteit, nummer: string): TkActivity {
@@ -32,22 +39,22 @@ function toActivity(a: Activiteit, nummer: string): TkActivity {
     nummer,
     onderwerp: trim(a.Onderwerp) ?? "",
     soort: a.Soort ?? "",
-    datum: day(a.Datum) ?? today(),
+    datum: filmable(a, nummer),
     van: a.Aanvangstijd ?? null,
-    tot: plannedEnd(a),
     zaal: a.Reservering?.[0]?.Zaal?.[0]?.Naam ?? null,
+    besloten: a.Besloten === true,
     dossiers: dossierNumbers(a),
   };
 }
 
-/** An activiteit by number with what the match needs: day, planned times, room, dossiers (1 call, cached). */
+/** An activiteit by number with what the match needs: day, planned start, room, besloten, dossiers (1 call, cached). */
 export async function tkActivity(nr: string): Promise<TkActivity> {
   const nummer = nr.trim().toUpperCase();
   const { rows } = await list<Activiteit>(
     "Activiteit",
     {
       $filter: and(ND, `Nummer eq ${lit(nummer)}`),
-      $select: "Nummer,Soort,Onderwerp,Datum,Aanvangstijd,Eindtijd",
+      $select: "Nummer,Soort,Onderwerp,Datum,Aanvangstijd,Status,Besloten",
       $expand:
         `Reservering($filter=${ND};$select=Id;$expand=Zaal($select=Naam)),` +
         `Zaak($filter=${ND};$select=Id;$expand=Kamerstukdossier($filter=${ND};$select=Nummer))`,
@@ -64,6 +71,15 @@ function withDetails(ds: readonly DdDebate[], date: string): Promise<DdDebate[]>
   return Promise.all(ds.map((d) => ddDebate(d.id, date)));
 }
 
+function noVideo(a: TkActivity): ToolInputError {
+  const hint = `List that day's filmed debates with tk_video date "${a.datum}".`;
+  if (a.besloten) return new ToolInputError(`activiteit ${a.nummer} is besloten (closed): not filmed`, hint);
+  return new ToolInputError(
+    `no Debat Direct video found for ${a.nummer} on ${a.datum}`,
+    `${hint} It may be besloten, not filmed, or not on Debat Direct's agenda yet.`,
+  );
+}
+
 /**
  * The Debat Direct segment(s) of an activiteit. With a known room every debate there is fetched (dossiers are only
  * in the detail); without one the day's list is matched on title and time, and only the matches are fetched.
@@ -72,11 +88,7 @@ export async function findSegments(a: TkActivity): Promise<VideoMatch> {
   const room = roomOf(a);
   const cands = inRoom(room, await ddAgenda(a.datum));
   const m = matchSegments(a, room ? await withDetails(cands, a.datum) : cands);
-  if (!m)
-    throw new ToolInputError(
-      `no Debat Direct video found for ${a.nummer} on ${a.datum}`,
-      `List that day with tk_video date "${a.datum}"; besloten and procedure meetings are not filmed.`,
-    );
+  if (!m) throw noVideo(a);
   return room ? m : { ...m, segments: await withDetails(m.segments, a.datum) };
 }
 

@@ -1,0 +1,349 @@
+{
+  "debates": [
+    {
+      "id": "5ef4ba22-4c39-4d8a-8d6d-d156b6572544",
+      "name": "Procedurevergadering commissie voor Onderwijs, Cultuur en Wetenschap",
+      "slug": "procedurevergadering-onderwijs-cultuur-en-wetenschap-10-15",
+      "debateType": "Procedurevergadering",
+      "debateDate": "2026-12-17",
+      "startedAt": "2026-12-17T10:15:10+0100",
+      "endedAt": "2026-12-17T10:35:26+0100",
+      "startsAt": "2026-12-17T10:15:00+0100",
+      "endsAt": "2026-12-17T11:15:00+0100",
+      "locationId": "klompezaal",
+      "locationName": "Klompézaal",
+      "categoryIds": [
+        "onderwijs-cultuur-wetenschap"
+      ]
+    },
+    {
+      "id": "f54c6946-65c9-41e2-a0c5-6e80c24bafd6",
+      "name": "Opening",
+      "slug": "opening-10-15",
+      "debateType": "Opening",
+      "debateDate": "2026-12-17",
+      "startedAt": "2026-12-17T10:15:25+0100",
+      "endedAt": "2026-12-17T10:15:32+0100",
+      "startsAt": "2026-12-17T10:15:25+0100",
+      "endsAt": "2026-12-17T10:15:32+0100",
+      "locationId": "plenaire-zaal",
+      "locationName": "Plenaire zaal",
+      "categoryIds": [
+        "overig"
+      ]
+    },
+    {
+      "id": "bf76e501-edbb-4060-9028-a450652244df",
+      "name": "Mededelingen",
+      "slug": "mededelingen-10-16",
+      "debateType": "Mededelingen",
+      "debateDate": "2026-12-17",
+      "startedAt": "2026-12-17T10:15:32+0100",
+      "endedAt": "2026-12-17T10:15:40+0100",
+      "startsAt": "2026-12-17T10:15:32+0100",
+      "endsAt": "2026-12-17T10:15:40+0100",
+      "locationId": "plenaire-zaal",
+      "locationName": "Plenaire zaal",
+      "categoryIds": [
+        "overig"
+      ]
+    },
+    {
+      "id": "a2840ff5-ed51-405f-af97-407a9a9bab56",
+      "name": "Hamerstukken",
+      "slug": "hamerstukken-10-15",
+      "debateType": "Hamerstukken",
+      "debateDate": "2026-12-17",
+      "startedAt": "2026-12-17T10:15:40+0100",
+      "endedAt": "2026-12-17T10:15:49+0100",
+      "startsAt": "2026-12-17T10:15:40+0100",
+      "endsAt": "2026-12-17T10:15:49+0100",
+      "locationId": "plenaire-zaal",
+      "locationName": "Plenaire zaal",
+      "categoryIds": [
+        "overig"
+      ]
+    },
+    {
+      "id": "28a65c3b-a0d8-4366-a6f2-08ad6baded84",
+      "name": "Spoedwet vervangen omgevingswaarden stikstofdepositie door omgevingswaarden stikstofemissie",
+      "slug": "spoedwet-vervangen-omgevingswaarden-stikstofdepositie-door-omgevingswaarden-stikstofemissie-10-18",
+      "debateType": "Plenair debat",
+      "debateDate": "2026-12-17",
+      "startedAt": "2026-12-17T10:15:49+0100",
+      "endedAt": "2026-12-17T14:11:13+0100",
+      "startsAt": "2026-12-17T10:15:49+0100",
+      "endsAt": "2026-12-17T14:11:13+0100",
+      "locationId": "plenaire-zaal",
+      "locationName": "Plenaire zaal",
+      "categoryIds": [
+        "landbouw"
+      ]
+    },
+    {
+      "id": "ef8c0b97-4be5-49b7-b423-58e2b4ff4d4c",
+      "name": "Procedurevergadering commissie voor Volksgezondheid, Welzijn en Sport",
+      "slug": "procedurevergadering-commissie-voor-volksgezondheid-welzijn-en-sport-10-15",
+      "debateType": "Procedurevergadering",
+      "debateDate": "2026-12-17",
+      "startedAt": "2026-12-17T10:16:52+0100",
+      "endedAt": "2026-12-17T11:08:25+0100",
+      "startsAt": "2026-12-17T10:15:00+0100",
+      "endsAt": "2026-12-17T11:30:00+0100",
+      "locationId": "thorbeckezaal",
+      "locationName": "Thorbeckezaal",
+      "categoryIds": [
+        "zorg-gezondheid"
+      ]
+    },
+    {
+      "id": "8bfac482-2978-42df-bfea-af8958660b5d",
+      "name": "Procedurevergadering commissie voor Defensie",
+      "slug": "procedurevergadering-defensie-10-45",
+      "debateType": "Procedurevergadering",
+      "debateDate": "2026-12-17",
+      "startedAt": "2026-12-17T10:46:04+0100",
+      "endedAt": "2026-12-17T11:03:16+0100",
+      "startsAt": "2026-12-17T10:45:00+0100",
+      "endsAt": "2026-12-17T11:15:00+0100",
+      "locationId": "suze-groenewegzaal",
+      "locationName": "Suze Groenewegzaal",
+      "categoryIds": [
+        "defensie"
+      ]
+    },
+    {
+      "id": "03baef2b-ef83-41d0-90e0-e697c18c6ee9",
+      "name": "Procedurevergadering commissie voor Binnenlandse Zaken",
+      "slug": "procedurevergadering-binnenlandse-zaken-11-30",
+      "debateType": "Procedurevergadering",
+      "debateDate": "2026-12-17",
+      "startedAt": "2026-12-17T11:30:53+0100",
+      "endedAt": "2026-12-17T11:50:33+0100",
+      "startsAt": "2026-12-17T11:30:00+0100",
+      "endsAt": "2026-12-17T12:30:00+0100",
+      "locationId": "suze-groenewegzaal",
+      "locationName": "Suze Groenewegzaal",
+      "categoryIds": [
+        "binnenlandse-zaken"
+      ]
+    },
+    {
+      "id": "68ff5220-3f4f-414b-a9ac-1559c078fd06",
+      "name": "Procedurevergadering commissie voor Digitale Zaken",
+      "slug": "procedurevergadering-digitale-zaken-12-00",
+      "debateType": "Procedurevergadering",
+      "debateDate": "2026-12-17",
+      "startedAt": "2026-12-17T12:03:04+0100",
+      "endedAt": "2026-12-17T12:24:02+0100",
+      "startsAt": "2026-12-17T12:00:00+0100",
+      "endsAt": "2026-12-17T12:45:00+0100",
+      "locationId": "wttewaall-van-stoetwegenzaal",
+      "locationName": "Wttewaall van Stoetwegenzaal",
+      "categoryIds": [
+        "digitale-zaken"
+      ]
+    },
+    {
+      "id": "9452e589-b1c5-4f4d-8d23-1c61657082ba",
+      "name": "Procedurevergadering commissie voor Europese Zaken",
+      "slug": "procedurevergadering-europese-zaken-11-30",
+      "debateType": "Procedurevergadering",
+      "debateDate": "2026-12-17",
+      "startedAt": "2026-12-17T12:45:14+0100",
+      "endedAt": "2026-12-17T12:51:40+0100",
+      "startsAt": "2026-12-17T12:45:00+0100",
+      "endsAt": "2026-12-17T13:30:00+0100",
+      "locationId": "aletta-jacobszaal",
+      "locationName": "Aletta Jacobszaal",
+      "categoryIds": [
+        "europese-zaken"
+      ]
+    },
+    {
+      "id": "b70e2bbf-19c5-4a08-b0cf-8758bca63161",
+      "name": "Procedurevergadering commissie voor Asiel en Migratie",
+      "slug": "procedurevergadering-asiel-en-migratie-13-00",
+      "debateType": "Procedurevergadering",
+      "debateDate": "2026-12-17",
+      "startedAt": "2026-12-17T13:00:37+0100",
+      "endedAt": "2026-12-17T13:05:45+0100",
+      "startsAt": "2026-12-17T13:00:00+0100",
+      "endsAt": "2026-12-17T14:00:00+0100",
+      "locationId": "klompezaal",
+      "locationName": "Klompézaal",
+      "categoryIds": [
+        "justitie-veiligheid"
+      ]
+    },
+    {
+      "id": "e8bfb0b2-514d-4cf2-846d-da1e1287218e",
+      "name": "Regeling van werkzaamheden (stemmingen)",
+      "slug": "regeling-van-werkzaamheden-stemmingen-14-00",
+      "debateType": "Regeling van werkzaamheden",
+      "debateDate": "2026-12-17",
+      "startedAt": "2026-12-17T14:11:13+0100",
+      "endedAt": "2026-12-17T14:12:41+0100",
+      "startsAt": "2026-12-17T14:11:13+0100",
+      "endsAt": "2026-12-17T14:12:41+0100",
+      "locationId": "plenaire-zaal",
+      "locationName": "Plenaire zaal",
+      "categoryIds": [
+        "overig"
+      ]
+    },
+    {
+      "id": "023821b0-7380-43ab-9af5-3ef85f6b4f5d",
+      "name": "Stemmingen",
+      "slug": "stemmingen-14-05",
+      "debateType": "Stemmingen",
+      "debateDate": "2026-12-17",
+      "startedAt": "2026-12-17T14:12:41+0100",
+      "endedAt": "2026-12-17T14:26:21+0100",
+      "startsAt": "2026-12-17T14:12:41+0100",
+      "endsAt": "2026-12-17T14:26:21+0100",
+      "locationId": "plenaire-zaal",
+      "locationName": "Plenaire zaal",
+      "categoryIds": [
+        "stemmingen"
+      ]
+    },
+    {
+      "id": "02ec99e6-2ca0-455d-acdd-9bc761fea7fc",
+      "name": "Mededelingen",
+      "slug": "mededelingen-14-26",
+      "debateType": "Mededelingen",
+      "debateDate": "2026-12-17",
+      "startedAt": "2026-12-17T14:26:21+0100",
+      "endedAt": "2026-12-17T14:26:30+0100",
+      "startsAt": "2026-12-17T14:26:21+0100",
+      "endsAt": "2026-12-17T14:26:30+0100",
+      "locationId": "plenaire-zaal",
+      "locationName": "Plenaire zaal",
+      "categoryIds": [
+        "overig"
+      ]
+    },
+    {
+      "id": "da17621e-c71f-4ce0-a66f-24657024b27c",
+      "name": "Regeling van werkzaamheden",
+      "slug": "regeling-van-werkzaamheden-14-50",
+      "debateType": "Regeling van werkzaamheden",
+      "debateDate": "2026-12-17",
+      "startedAt": "2026-12-17T14:26:30+0100",
+      "endedAt": "2026-12-17T14:28:05+0100",
+      "startsAt": "2026-12-17T14:26:30+0100",
+      "endsAt": "2026-12-17T14:28:05+0100",
+      "locationId": "plenaire-zaal",
+      "locationName": "Plenaire zaal",
+      "categoryIds": [
+        "overig"
+      ]
+    },
+    {
+      "id": "a8133a8f-8d5d-44e3-bd3f-2f32fc1f073c",
+      "name": "Mededelingen",
+      "slug": "mededelingen-14-45",
+      "debateType": "Mededelingen",
+      "debateDate": "2026-12-17",
+      "startedAt": "2026-12-17T14:26:32+0100",
+      "endedAt": "2026-12-17T14:26:41+0100",
+      "startsAt": "2026-12-17T14:10:00+0100",
+      "endsAt": "2026-12-17T14:11:13+0100",
+      "locationId": "plenaire-zaal",
+      "locationName": "Plenaire zaal",
+      "categoryIds": [
+        "overig"
+      ]
+    },
+    {
+      "id": "90802d8d-3877-4ea7-820a-db1b8b528a6b",
+      "name": "Spoedwet vervangen omgevingswaarden stikstofdepositie door omgevingswaarden stikstofemissie",
+      "slug": "spoedwet-vervangen-omgevingswaarden-stikstofdepositie-door-omgevingswaarden-stikstofemissie-14-28",
+      "debateType": "Plenair debat",
+      "debateDate": "2026-12-17",
+      "startedAt": "2026-12-17T14:28:05+0100",
+      "endedAt": "2026-12-17T14:30:48+0100",
+      "startsAt": "2026-12-17T14:28:05+0100",
+      "endsAt": "2026-12-17T14:30:48+0100",
+      "locationId": "plenaire-zaal",
+      "locationName": "Plenaire zaal",
+      "categoryIds": [
+        "landbouw"
+      ]
+    },
+    {
+      "id": "1d8f5e87-eb9f-42ad-8d32-cac6ee409b41",
+      "name": "Procedurevergadering commissie voor Buitenlandse Handel en Ontwikkelingssamenwerking",
+      "slug": "procedurevergadering-commissie-voor-buitenlandse-handel-en-ontwikkelingssamenwerking-13-30",
+      "debateType": "Procedurevergadering",
+      "debateDate": "2026-12-17",
+      "startedAt": "2026-12-17T14:31:33+0100",
+      "endedAt": "2026-12-17T14:51:08+0100",
+      "startsAt": "2026-12-17T13:30:00+0100",
+      "endsAt": "2026-12-17T14:00:00+0100",
+      "locationId": "suze-groenewegzaal",
+      "locationName": "Suze Groenewegzaal",
+      "categoryIds": [
+        "internationaal"
+      ]
+    },
+    {
+      "id": "310b62bd-77d7-4dfb-a02d-a014ba9b40c2",
+      "name": "Energiearmoede",
+      "slug": "energiearmoede-15-00",
+      "debateType": "Plenair debat",
+      "debateDate": "2026-12-17",
+      "startedAt": "2026-12-17T15:02:27+0100",
+      "startsAt": "2026-12-17T15:02:27+0100",
+      "endsAt": "2026-12-17T22:00:00+0100",
+      "locationId": "plenaire-zaal",
+      "locationName": "Plenaire zaal",
+      "categoryIds": [
+        "sociale-zaken-werk"
+      ]
+    },
+    {
+      "id": "60d458ee-e469-41dc-8bc7-5ca824f01323",
+      "name": "Regeling van werkzaamheden (stemmingen)",
+      "slug": "regeling-van-werkzaamheden-stemmingen-22-00",
+      "debateType": "Regeling van werkzaamheden",
+      "debateDate": "2026-12-17",
+      "startsAt": "2026-12-17T22:00:00+0100",
+      "endsAt": "2026-12-17T22:05:00+0100",
+      "locationId": "plenaire-zaal",
+      "locationName": "Plenaire zaal",
+      "categoryIds": [
+        "overig"
+      ]
+    },
+    {
+      "id": "f4e191b7-2696-4cee-a978-815fd3979a62",
+      "name": "Stemmingen",
+      "slug": "stemmingen-22-05",
+      "debateType": "Stemmingen",
+      "debateDate": "2026-12-17",
+      "startsAt": "2026-12-17T22:05:00+0100",
+      "endsAt": "2026-12-17T22:55:00+0100",
+      "locationId": "plenaire-zaal",
+      "locationName": "Plenaire zaal",
+      "categoryIds": [
+        "stemmingen"
+      ]
+    },
+    {
+      "id": "d87c7c77-690f-4a50-a012-7f853ed41416",
+      "name": "Mededelingen",
+      "slug": "mededelingen-22-55",
+      "debateType": "Mededelingen",
+      "debateDate": "2026-12-17",
+      "startsAt": "2026-12-17T22:55:00+0100",
+      "endsAt": "2026-12-17T23:00:00+0100",
+      "locationId": "plenaire-zaal",
+      "locationName": "Plenaire zaal",
+      "categoryIds": [
+        "overig"
+      ]
+    }
+  ]
+}

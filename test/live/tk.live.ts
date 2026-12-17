@@ -4,7 +4,7 @@
  * Fixed ids (2026Z26558, 37020-XIV nr 87, 2026A05563 …) are settled records verified on 2026-12-15.
  */
 import { hasPdftotext } from "../../src/sources/tk/files.ts";
-import { assert, callTool, type LiveCase } from "./index.ts";
+import { assert, callTool, type LiveCase, rejects } from "./index.ts";
 
 type Obj = Record<string, unknown>;
 
@@ -399,6 +399,26 @@ export const cases: LiveCase[] = [
     async run() {
       const r = obj(await callTool("tk_video", { activity: "2026A09593" }));
       assert(arr(r.segmenten).length === 2, `two segments, got ${arr(r.segmenten).length}`);
+    },
+  },
+  {
+    name: "video procedural items: one segment each",
+    async run() {
+      for (const [nr, want] of [
+        ["2026A09442", "Regeling van werkzaamheden"],
+        ["2026A09423", "Extra regeling van werkzaamheden"],
+        ["2026A09198", "Stemmingen"],
+      ]) {
+        const segs = arr(obj(await callTool("tk_video", { activity: nr })).segmenten);
+        assert(segs.length === 1 && segs[0]?.naam === want, `${nr}: one "${want}", got ${segs.map((s) => s.naam).join(" | ")}`);
+      }
+    },
+  },
+  {
+    name: "video refuses cancelled and besloten",
+    async run() {
+      await rejects(callTool("tk_video", { activity: "2026A06013" }), /geannuleerd/);
+      await rejects(callTool("tk_video", { activity: "2026A05806" }), /besloten/);
     },
   },
   {

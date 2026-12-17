@@ -1,10 +1,10 @@
 /** Agenda, debates, stenograms (verslagen) and toezeggingen. */
 import { z } from "zod";
-import { ToolInputError } from "../../../errors.ts";
+import { ToolInputError, UpstreamError } from "../../../errors.ts";
 import { defineTool, type ToolDef } from "../../types.ts";
 import { LICENTIE } from "../debatdirect.ts";
 import { type ParsedVerslag, parsedVerslag, vergaderingById, vergaderingen as findVergaderingen } from "../documents.ts";
-import { speechVideo } from "../transcript-video.ts";
+import { speechVideo, type TranscriptVideo } from "../transcript-video.ts";
 import { actorLabel } from "../analysis.ts";
 import type { Activiteit, Actor, Toezegging, Vergadering } from "../model.ts";
 import { dateRange, isGuid, list, lower, ND, trim, TTL } from "../odata.ts";
@@ -225,9 +225,18 @@ const transcript = defineTool({
   },
 });
 
-/** The result plus Debat Direct links: per speech (van, tot, pagina, hls) and the debates they fall in. */
+/**
+ * The result plus Debat Direct links: per speech (van, tot, pagina, hls) and the debates they fall in. Debat Direct is
+ * an experimental API: when it fails the transcript still comes back, with `video.fout` saying why.
+ */
 async function withVideo(out: Record<string, unknown>, v: ParsedVerslag, shown: readonly Speech[]): Promise<Record<string, unknown>> {
-  const sv = await speechVideo(v, shown);
+  let sv: TranscriptVideo;
+  try {
+    sv = await speechVideo(v, shown);
+  } catch (err) {
+    if (!(err instanceof UpstreamError || err instanceof ToolInputError)) throw err;
+    return { ...out, video: { fout: err.message, licentie: LICENTIE } };
+  }
   return {
     ...out,
     speeches: shown.map((s, i) => ({ ...plainSpeech(s), ...sv.links[i] })),

@@ -1280,6 +1280,25 @@ describe("tk_video", () => {
     route(null);
     await expect(call("tk_video", { activity: "2026A00001" })).rejects.toThrow(/not found/);
   });
+
+  test.each([
+    ["Geannuleerd", /geannuleerd/],
+    ["Verplaatst", /verplaatst/],
+  ])("status %s → ToolInputError before any Debat Direct call", async (status, re) => {
+    const calls = route({ ...ACT, Status: status, Reservering: [] });
+    await expect(call("tk_video", { activity: "2026A00692" })).rejects.toThrow(re);
+    expect(calls.some((c) => c.url.includes("debatdirect"))).toBe(false);
+  });
+
+  test("a besloten meeting with no title match is not guessed by time", async () => {
+    route({ ...ACT, Onderwerp: "Procedurevergadering commissie voor de Verzoekschriften", Besloten: true });
+    await expect(call("tk_video", { activity: "2026A00692" })).rejects.toThrow(/besloten/);
+  });
+
+  test("an activiteit without a date → ToolInputError", async () => {
+    route({ ...ACT, Datum: null });
+    await expect(call("tk_video", { activity: "2026A00692" })).rejects.toThrow(/no date/);
+  });
 });
 
 describe("tk_transcript video", () => {
@@ -1337,6 +1356,26 @@ describe("tk_transcript video", () => {
       expect(s.pagina).toBeNull();
     }
     expect(r.video?.debatten).toEqual([]);
+  });
+
+  test("Debat Direct down: the transcript still comes back, video says what failed", async () => {
+    mockFetch((url) => {
+      if (url.host === "cdn.debatdirect.tweedekamer.nl") return json({ message: "boom" }, 503);
+      const e = entity(url);
+      if (e === "Activiteit") return json({ value: [{ Datum: "2026-12-09T00:00:00+01:00", Onderwerp: "Energieraad", Soort: "Plenair debat" }] });
+      if (e === "Vergadering")
+        return json({
+          value: [
+            { Id: "vg", Titel: "35e vergadering", Soort: "Plenair", Verslag: [{ Id: "vs1", Soort: "Tussenpublicatie", Status: "Ongecorrigeerd", GewijzigdOp: "2026-12-09T12:08:03" }] },
+          ],
+        });
+      if (e === "Verslag/vs1/resource") return text(fixture("vlos-sample.xml"), 200, "application/xml");
+      return undefined;
+    });
+    const r = (await call("tk_transcript", { activity: "2026A09195", video: true, maxChars: 500 })) as T;
+    expect(r.speeches.length).toBeGreaterThan(0);
+    expect(String(r.video?.fout)).toContain("Debat Direct");
+    expect(r.video?.licentie).toBe(LICENTIE);
   });
 
   test("without video no Debat Direct request is made", async () => {

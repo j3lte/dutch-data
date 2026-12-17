@@ -2,8 +2,8 @@
  * Live smoke tests for the overheid source (data.overheid.nl, RDW, PDOK, ArcGIS hubs, CSV downloads).
  * `bun run test:live overheid [name filter]`. dutch-data sends no API keys: a keyed API answers 401 with a hint.
  */
-import { ToolInputError, UpstreamError } from "../../src/errors.ts";
-import { assert, callTool, type LiveCase } from "./index.ts";
+import { UpstreamError } from "../../src/errors.ts";
+import { assert, callTool, type LiveCase, rejects } from "./index.ts";
 
 type Obj = Record<string, unknown>;
 
@@ -14,15 +14,6 @@ function obj(v: unknown): Obj {
 function arr(v: unknown): Obj[] {
   assert(Array.isArray(v), `expected an array, got ${JSON.stringify(v)?.slice(0, 200)}`);
   return v as Obj[];
-}
-async function rejects(p: Promise<unknown>, re: RegExp): Promise<void> {
-  try {
-    await p;
-  } catch (e) {
-    assert(e instanceof ToolInputError && re.test(`${e.message} ${e.hint ?? ""}`), `wrong error: ${(e as Error).message}`);
-    return;
-  }
-  throw new Error("expected a ToolInputError");
 }
 
 const PDOK_BG = "81774-bestuurlijke-gebieden";
