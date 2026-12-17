@@ -62,9 +62,9 @@ function messageText(parts: ReadonlyArray<unknown>): string {
   return parts.map((p) => (typeof p === "string" ? p : jsonText(p))).join(" ");
 }
 
-const stderrWrite = (line: string): void => {
+function stderrWrite(line: string): void {
   process.stderr.write(`${line}\n`);
-};
+}
 
 /** Replaces Effect's default logger with one writing today's line format; events below `level` are dropped. */
 export function loggerLayer(level: LogLevel, write: (line: string) => void = stderrWrite): Layer.Layer<never> {

@@ -63,18 +63,25 @@ describe("loggerLayer", () => {
     expect(lines[0]).toContain("INFO loud");
   });
 
-  test("nothing goes to stdout", async () => {
-    const original = process.stdout.write.bind(process.stdout);
+  test("default writer: one line on stderr, nothing on stdout", async () => {
+    const out0 = process.stdout.write.bind(process.stdout);
+    const err0 = process.stderr.write.bind(process.stderr);
     let out = "";
-    process.stdout.write = ((c: string | Uint8Array) => {
-      out += typeof c === "string" ? c : Buffer.from(c).toString("utf8");
-      return true;
-    }) as typeof process.stdout.write;
+    let err = "";
+    const grab = (sink: (s: string) => void) =>
+      ((c: string | Uint8Array) => {
+        sink(typeof c === "string" ? c : Buffer.from(c).toString("utf8"));
+        return true;
+      }) as typeof process.stdout.write;
+    process.stdout.write = grab((s) => (out += s));
+    process.stderr.write = grab((s) => (err += s));
     try {
-      await Effect.runPromise(Effect.logError("boom").pipe(Effect.provide(loggerLayer("debug", () => {}))));
+      await Effect.runPromise(Effect.logError("boom").pipe(Effect.provide(loggerLayer("debug"))));
     } finally {
-      process.stdout.write = original;
+      process.stdout.write = out0;
+      process.stderr.write = err0;
     }
     expect(out).toBe("");
+    expect(err).toMatch(/^\S+Z ERROR boom\n$/);
   });
 });
