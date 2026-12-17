@@ -6,7 +6,8 @@ Toolkit that gives LLM agents access to Dutch public data. One codebase, three w
    The repo is its own plugin marketplace (`.claude-plugin/`).
 2. **npm package** `@j3lte/dutch-data`: CLI plus stdio MCP server for other MCP clients
    (`bunx --bun @j3lte/dutch-data mcp`, or `npx -y @j3lte/dutch-data mcp`).
-3. **Self-hostable HTTP MCP server**: stateless Streamable HTTP (`dutch-data serve`), Docker image on GHCR.
+3. **Self-hostable HTTP MCP server**: Streamable HTTP (`dutch-data serve`), Docker image on GHCR. 2026-07-28 clients
+   are served without sessions; 2025-era clients get a session in memory (see `src/app/http/server.ts`).
 
 Sources: **CBS StatLine** (`cbs`), **Politie** (`politie`), **data.overheid.nl + curated government APIs** (`overheid`),
 **Rechtspraak** (`rechtspraak`), **Tweede Kamer** (`tk`). All read-only, public, no API keys. An API that needs a key
@@ -17,12 +18,12 @@ Sources: **CBS StatLine** (`cbs`), **Politie** (`politie`), **data.overheid.nl +
 ```sh
 bun install
 bun run dev -- <args>        # CLI from source, e.g. bun run dev -- cbs search-tables werkloosheid
-bun run dev:mcp              # stdio MCP server from source
+bun run dev:mcp              # stdio MCP server from source (add `-- --json` or `-- --toon` to force an encoding)
 bun run dev:serve            # HTTP MCP server from source (127.0.0.1:3000/mcp)
 bun run typecheck            # tsc --noEmit with TypeScript 7 (typescript-native)
 bun test                     # unit tests, offline (mocked fetch, temp CACHE_DIR)
-bun run test:live            # live smoke tests against the real APIs (network)
-bun run build                # dist/dutch-data.js + dist/pdf.js, then smoke tests on node and bun
+bun run test:live            # live smoke tests against the real APIs (network; use a temp CACHE_DIR)
+bun run build                # dist/dutch-data.js + dist/pdf.js, bundle guards, then smoke tests on node and bun
 bun run check:versions       # package.json, plugin.json, marketplace.json in sync
 bun run check:complexity     # every function at most CCN 15 (--top 20 lists the worst)
 bun run check:pack           # npm package: exact file allowlist, tarball size budget
@@ -34,25 +35,44 @@ bun run inspect              # MCP Inspector on the stdio server
 ## Layout
 
 ```
-src/main.ts            argv router: mcp | serve | cache | sources | <source> <command>
-src/config.ts          env parsing, frozen typed config (single source of truth for env vars)
-src/log.ts             stderr-only logger
-src/runtime/           the ONLY place that checks globalThis.Bun; Bun.serve vs node:http adapters
+src/main.ts            entry point: runs the CLI router (src/app/cli.ts) under the runtime's runMain (exit codes)
+src/app/cli.ts         argv router: mcp | serve | cache | sources | <source> <command>; CLI derived from the registry
+src/app/registry.ts    source registry (DATA_SOURCES) + built-in meta tool `dutch_data_sources`
+src/app/mcp/           toolkit.ts: ToolDefs as an effect/ai Toolkit for McpServer; stdio.ts: the stdio server
+src/app/http/          server.ts: HTTP MCP server (McpServer.layerHttp, /healthz, router middleware);
+                       guards.ts: pure bearer, Origin, proxy, rate-limit and batch checks
+src/core/config.ts     env parsing, `AppConfig` service (single source of truth for env vars)
+src/core/log.ts        Effect logger: stderr only, today's line format
+src/core/errors.ts     tagged errors (UpstreamError, ToolInputError, SourceUnavailable, ToolTimeout, ConfigError),
+                       client messages, which failures count for the cutoff and the stale fallback
+src/core/tool.ts       ToolDef, Source, defineTool, ToolServices (what a handler may use)
+src/core/schema.ts     field helpers for tool input schemas (str, optStr, intDefault, oneOf, strList, …)
+src/core/runner.ts     one tool call: decode, stale notes, deadline, format, error mapping (MCP and CLI)
+src/core/deadline.ts   per-call deadline (60 s, or 180 s for long-route tools) and each attempt's time budget
+src/core/breaker.ts    per-source cutoff: 5 counted failures in 60 s open it for 30 s, then one probe
+src/core/cache/        store.ts: per-source SQLite file <CACHE_DIR>/<source>.db (versioned, bounded, ownership
+                       stamp); cache.ts: `Cache` (TTL, shared in-flight fetch, stale fallback); stale.ts: limits, notes
+src/core/http/         upstream.ts: `Upstream` (UA, timeouts, retry/backoff, Retry-After, throttle, redirects, size cap,
+                       breaker, cache routing); public-url.ts: SSRF guard; throttle.ts; settings.ts; odata.ts (paging)
+src/core/memo.ts       short-lived in-memory values per process (parsed catalogs)
+src/core/db.ts         `SqliteFiles` service over src/db/
+src/core/pdf-text.ts   `PdfText` service tag (implementation: src/sources/tk/files.ts)
 src/db/                SqliteDb adapter: bun:sqlite (bun.ts) and node:sqlite (node.ts), loaded lazily
-src/cache.ts           bounded per-source SQLite cache, <CACHE_DIR>/<source>.db
-src/http-client.ts     fetch wrapper: UA, timeout, retry/backoff, throttle, UpstreamError, cache routing
+src/runtime/           the ONLY place that checks globalThis.Bun; platform layers (stdio, HTTP server, runMain) for
+                       Bun (bun.ts, @effect/platform-bun) and Node (node.ts, @effect/platform-node)
+src/format.ts          result encoding: TOON, JSON, pretty, NDJSON
 src/sources/<id>/      one folder per data source; index.ts exports a `Source` (tools = ToolDef[])
-src/net/public-url.ts  SSRF guard: http(s) on public hosts only (CIDR table for IPv4/IPv6, DNS-resolved)
-src/lib/               shared, source-agnostic helpers (text, OData, dates, numbers, concurrency, output bounds)
-src/sources/index.ts   source registry + built-in meta tool `dutch_data_sources`
-src/mcp/               registerTools(), stdio server, stateless HTTP handler
-src/cli/               generic CLI derived from the tool registry (no per-source CLI code)
+src/lib/               shared, source-agnostic pure helpers (text, OData builders, dates, numbers, XML, WFS, output)
 skills/<name>/SKILL.md skills: bare tool names, no shell commands; "Data access" block (scripts/skill-requires.ts)
                        and a per-skill "Direct API fallback" section (test/skills.test.ts enforces both)
 skills/<name>/agents/openai.yaml  Codex picker metadata (display_name, short_description)
 templates/             skill templates (kept outside skills/ so they are never loaded)
+scripts/build.ts       builds dist/; scripts/bundle-guards.ts checks the bundle's module graph (platform-bun off the
+                       Node path)
 dist/dutch-data.js     COMMITTED bundle (node target); rebuild and commit after any src change
 dist/pdf.js            COMMITTED built-in PDF reader (unpdf/pdf.js), imported only when pdftotext is missing
+test/support/          effect.ts (runTest, fake upstream routes, TestClock), parity.ts, spawn.ts, call-tool.ts
+test/resilience/       failure injection: MCP (McpTest), HTTP app, spawned processes
 .changeset/            pending changesets; the release workflow turns them into CHANGELOG.md and a version bump
 SCOPE.md               what the project is, the bar for issues, what a new source needs
 CONTRIBUTING.md        where each request goes, rules for issues written with AI, pull requests
@@ -93,18 +113,24 @@ commit specs or plans, and never put them in `docs/`, which holds user-facing do
 
 ## Hard rules
 
-- **stdout belongs to the stdio MCP transport.** Log with `src/log.ts` (stderr). Never `console.log` in `src/`
-  except the CLI's final result output in `src/cli/`.
+- **stdout belongs to the stdio MCP transport.** Log with Effect's `Effect.log*` (the logger in `src/core/log.ts`
+  writes to stderr). Never write to stdout in `src/` except the CLI's final result output in `src/app/cli.ts`.
 - **Runtime boundary.** Only `src/runtime/index.ts` checks for Bun. `bun:sqlite` is imported only in `src/db/bun.ts`,
-  `node:sqlite` only in `src/db/node.ts`, `Bun.serve` only in `src/runtime/serve-bun.ts`; all via dynamic `import()`.
+  `node:sqlite` only in `src/db/node.ts`, `@effect/platform-bun` (and with it `Bun.serve`) only in
+  `src/runtime/bun.ts`, `@effect/platform-node` only in `src/runtime/node.ts`; all loaded via dynamic `import()`.
+  `scripts/bundle-guards.ts` fails the build when `@effect/platform-bun` lands on the Node path.
   Everything else must run unchanged on Node ≥ 24 and Bun ≥ 1.2. No other Bun-only APIs (`Bun.file`, `Bun.argv`, …).
   Development and CI use the latest Bun, pinned in `.bun-version`; the CI smoke matrix also runs the bundle on Bun
   1.2.0, the `engines` floor. Never write a literal `import("node:sqlite")`: Bun 1.2.x and 1.3.0 resolve it at load
   time and refuse to start (see `src/db/node.ts`).
-- **All tools are read-only** and never expose arbitrary SQL. `cache.query()` is internal/CLI only.
-- **Errors**: sources throw `UpstreamError` (HTTP) or `ToolInputError` (bad input, with a hint the LLM can act on).
-  The MCP layer turns them into `isError: true` results. Never leak stack traces to clients.
-- **Secrets**: API keys come from env via `src/config.ts` only. Never log tokens, keys or request bodies.
+- **All tools are read-only** and never expose arbitrary SQL. `CacheStore.query` is internal/CLI only
+  (`dutch-data cache query`).
+- **Errors** are tagged (`src/core/errors.ts`) and part of every function's type. Handlers fail with
+  `ToolInputError` (bad input, with a hint the LLM can act on), `UpstreamError` (from `Upstream`) or
+  `SourceUnavailable` (open cutoff); the runner adds `ToolTimeout`. The runner turns them into `isError: true`
+  results with their client message. Anything else is a defect: the client gets "Internal error while running the
+  tool.", the log gets the cause. Never leak stack traces to clients, never let `unknown` errors reach the MCP layer.
+- **Secrets**: API keys come from env via `src/core/config.ts` only. Never log tokens, keys or request bodies.
 - **Versions**: `package.json`, `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` always match.
   Never bump them by hand: every user-facing change adds a changeset (`bun run changeset`), and the release
   workflow's version PR (`bun run version`) bumps all three, writes `CHANGELOG.md` and rebuilds `dist/`
@@ -115,22 +141,49 @@ commit specs or plans, and never put them in `docs/`, which holds user-facing do
 
 ### Style
 
-- **Function declarations** for every named function: `function parsePeriod(s: string): Period { … }`, also when
-  exported (`export function …`, `export async function …`). Arrow functions only for short inline callbacks
-  (`rows.map((r) => r.id)`) and for closures that must capture `this`-less lexical state. No `const fn = () => {}`
-  at module scope.
+- **Function declarations** for every named plain function: `function parsePeriod(s: string): Period { … }`, also
+  when exported (`export function …`). Arrow functions only for short inline callbacks (`rows.map((r) => r.id)`) and
+  for closures that must capture `this`-less lexical state. No `const fn = () => {}` at module scope, with one
+  exception: effectful functions (below).
 - TypeScript strict, `noUncheckedIndexedAccess`. No `any`: use `unknown` and narrow. `import type` for types
   (`verbatimModuleSyntax`). Relative imports carry the `.ts` extension.
 - **TypeScript 7 type-checks** (`typescript-native`, an npm alias, called by path in `bun run typecheck`).
   `typescript` is TypeScript 6 on purpose: `scripts/complexity.ts` needs its compiler API (TS 7 has no stable one yet)
   and editors that load the workspace `tsserver.js` need it (TS 7 ships none). Nothing else imports either.
-- Small pure functions over classes; a class only when it owns a resource with a lifecycle (a DB handle, a throttle).
+- Small pure functions over classes; a class only when it owns a resource with a lifecycle (a DB handle). Effect's
+  own class idioms are the other exception: `Context.Service` tags and `Data.TaggedError` / `Schema.TaggedError`.
 - Named exports only, no default exports. One concept per file; `index.ts` re-exports nothing it does not own.
-- Data contracts with zod v4 schemas (tool inputs). Describe every field (`.describe(…)`): the description is what
-  the LLM sees.
+- **Tool input schemas** use Effect `Schema`, built with the helpers in `src/core/schema.ts` (`str`, `optStr`,
+  `strDefault`, `int`, `optInt`, `intDefault`, `boolDefault`, `optBool`, `oneOf`, `optOneOf`, `oneOfDefault`,
+  `strList`, `optStrList`, `optNumList`). Every helper takes the field's description: describe every field, it is
+  what the LLM sees. String options: `min`, `pattern`, `message` (the decode error for a missed pattern, written as a
+  hint), `trim`, `refine` (an extra check with its own message). Optional fields use `Schema.optionalKey` (the
+  `opt*` helpers), never `Schema.optional`: it emits `anyOf [T, null]` and costs bytes in every `tools/list`.
+  Defaults are decoding defaults, shown as `default` in the JSON Schema.
 - Comments explain *why* (API quirks, limits, data caveats), not what the code does. Keep the upstream quirks the
   original skills documented: they were hard-won.
 - No new runtime dependencies without a strong reason. Everything is bundled into `dist/`; deps are devDependencies.
+- `@effect/sql-sqlite-node` / `@effect/sql-sqlite-bun` are not used on purpose: they import `node:sqlite` /
+  `bun:sqlite` statically, which breaks the one bundle for both runtimes (and Bun 1.2.x refuses to start on a
+  literal `node:sqlite` import). The own adapters in `src/db/` stay, wrapped as the `SqliteFiles` service.
+
+### Effect conventions
+
+- **Effectful functions** are `const name = Effect.fn("<area>.<name>")(function* (…) { … })`, where `<area>` is the
+  source id (`cbs`, `tk`, …), `core.<module>` or `app`. This is the one allowed module-scope `const` function: the
+  name becomes a tracing span and a named frame in error causes, and `test/core/effect-fn.test.ts` keeps the names
+  unique across `src/`. Plain helpers (no Effect in the result) stay function declarations.
+- **Services** are `Context.Service` tags provided by layers (`AppConfig`, `Upstream`, `Cache`, `CacheStore`,
+  `Breaker`, `SqliteFiles`, `Memo`, `PdfText`). No module-level mutable state: throttles, probes, stats and
+  in-flight maps live inside a service, so each test builds a fresh world. A handler may only require
+  `ToolServices` (`src/core/tool.ts`).
+- **Errors** in signatures: `Effect.fn.Return<A, ToolInputError | UpstreamError, …>`. Wrap a third-party Promise
+  (fetch, pdf.js, child process, `dns.lookup`) in one place with interruption wired in; no floating promises.
+- **Parallel work** uses `Effect.forEach` / `Effect.all` with a `concurrency` bound: the first failure interrupts
+  the siblings. Never `yield*` in a loop when the iterations don't depend on each other.
+- Effect is pinned to an exact version (`effect`, `@effect/platform-node`, `@effect/platform-bun`): `effect/ai`,
+  `effect/http` and the Toolkit are unstable APIs. An upgrade is its own change and runs the full acceptance
+  checklist, including the server, CLI, cache, plugin and Docker part.
 
 ### Complexity and reuse
 
@@ -164,11 +217,15 @@ This code processes tables with 10⁵–10⁶ observations. Every pass over data
 - **Fewest requests wins.** Push filtering, projection, ordering and limits to the server (`$filter`, `$select`,
   `$top`, `$orderby`, `$count`, `in` filters) instead of fetching and filtering locally. One request with an `in`
   filter beats N requests.
-- **Cache metadata aggressively** (catalogs, table metadata, code lists) through `src/cache.ts` with a TTL that
-  matches how often upstream changes; validate against upstream `Modified` stamps where available. Concurrent callers
-  of the same key share one in-flight fetch.
-- **Independent requests run in parallel** (`Promise.all`), bounded by the source's throttle. Never `await` in a loop
-  when the iterations don't depend on each other.
+- **Cache metadata aggressively** (catalogs, table metadata, code lists) through the `Cache` (`cache:` on
+  `Upstream.json`/`text`, or `Cache.cached`) with a TTL that matches how often upstream changes; validate against
+  upstream `Modified` stamps where available. Concurrent callers of the same key share one in-flight fetch. A cached
+  route also gives the stale fallback when the source is down: set `staleSeconds` where the default class (1 h for
+  TTL ≤ 10 min, 24 h for ≤ 1 h, 30 days beyond) is wrong, e.g. 1 h for data about people.
+- **Versioned cache.** Bump `CACHE_SCHEMA_VERSION` in `src/core/cache/store.ts` whenever the table layout or the
+  stored value format changes; a different version wipes the file on open (with its `-wal`/`-shm`).
+- **Independent requests run in parallel** (`Effect.forEach`/`Effect.all` with `concurrency`), bounded by the
+  source's throttle.
 - **Lazy everything**: import runtime-specific modules and heavy source modules only when used; open a source's DB
   on first use; don't do work at module load beyond building constants.
 - Stream large HTTP bodies; never buffer twice. Use prepared statements (the adapter caches them by SQL).
@@ -176,10 +233,21 @@ This code processes tables with 10⁵–10⁶ observations. Every pass over data
 
 ## Testing
 
-- `bun test` must stay offline: mock `fetch` (see `test/helpers.ts`), use a temp `CACHE_DIR` per test.
-- Every tool: input schema accepts the documented examples; handler output shape; upstream error → `isError: true`.
+- `bun test` (Bun's runner) must stay offline. Effect code runs through `runTest` / `runTestExit` from
+  `test/support/effect.ts`: every service on fakes, a fake fetch over a route table (`json`, `text`; an unmatched URL
+  is a 404), a temp `CACHE_DIR`, the recorded calls in `world()`, and `clock: "test"` for `TestClock`.
+- Time-dependent behaviour (retries, backoff, throttle waits, breaker, 60/180 s deadlines, stale limits) is tested on
+  `TestClock`, never with real sleeps.
+- MCP behaviour goes through `McpTest.makeClient` from `effect/ai` (in memory, real JSON-RPC encoding) over
+  `toolRegistrations` (`src/app/mcp/toolkit.ts`).
+- Every tool: input schema accepts the documented examples and keeps parity with 0.2.0 (`expectParity`,
+  `test/support/parity.ts`); handler output shape; upstream error → `isError: true`; `deadlineSeconds` matches the
+  routes it can reach.
+- Failure injection lives in `test/resilience/`: MCP (McpTest), the HTTP app, and spawned processes
+  (`test/support/spawn.ts`: exit codes, signals, stdin closing, stdout/stderr split).
 - Pure parsing/selection logic (periods, region names, OData filter building) gets table-driven unit tests.
-- Live tests (`test/live/*.live.ts`, `bun run test:live`) hit real APIs; they are not part of `bun test`.
+- Live tests (`test/live/*.live.ts`, `bun run test:live`) hit real APIs through `test/support/call-tool.ts`; they
+  are not part of `bun test`. Run them with a temp cache: `CACHE_DIR=$(mktemp -d) bun run test:live <source>`.
 - `test/smoke.mjs` runs the built `dist/` under both node and bun (stdio MCP, HTTP, CLI, cache).
 
 ## Acceptance checklist
@@ -209,6 +277,9 @@ When touching the server, CLI, cache, plugin, packaging or Docker:
       `pdftotext -v` works inside the container.
 - [ ] `bun run package:skills` produces one zip per skill in `out/skills/`.
 - [ ] The CI workflow passes on a branch before merging to `main`.
+
+When upgrading Effect (`effect`, `@effect/platform-node`, `@effect/platform-bun`, pinned exactly):
+- [ ] Every check above, both lists, plus `bun run test:live` for every source.
 
 ## Data etiquette
 

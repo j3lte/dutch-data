@@ -14,7 +14,7 @@ Only the latest release gets fixes. Update before you report.
 
 ## In scope
 
-- Bypassing the SSRF guard (`src/net/public-url.ts`): a tool that fetches a caller-supplied URL reaching a private,
+- Bypassing the SSRF guard (`src/core/http/public-url.ts`): a tool that fetches a caller-supplied URL reaching a private,
   loopback, link-local or otherwise non-public address.
 - Bypassing bearer-token auth, the `Origin` allow-list or the rate limit of the HTTP server.
 - A tool input that makes the server use unbounded memory, CPU or upstream requests.

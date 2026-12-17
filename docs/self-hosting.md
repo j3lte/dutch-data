@@ -1,8 +1,11 @@
 # Self-hosting the HTTP MCP server
 
-Web clients (claude.ai, ChatGPT, the xAI API) only speak remote MCP. `dutch-data serve` is a stateless Streamable
-HTTP MCP server: every request gets a fresh server instance, so it scales horizontally and needs no sticky
-sessions. It serves the 2026-07-28 protocol revision and falls back to stateless serving for 2025-era clients.
+Web clients (claude.ai, ChatGPT, the xAI API) only speak remote MCP. `dutch-data serve` is a Streamable HTTP MCP
+server. Clients on the 2026-07-28 protocol revision are served without sessions. 2025-era clients (2025-11-25 back
+to 2024-11-05) get a session (`Mcp-Session-Id`) that lives in the memory of the process that created it, at most
+1 000 per process (at capacity a new session evicts the least recently used idle one; its client gets `404` and
+starts over). Behind several replicas without sticky sessions those clients break: run one replica, or route on
+`Mcp-Session-Id`.
 
 Endpoints: `POST <MCP_PATH>` (default `/mcp`) and `GET /healthz` (no auth, returns `ok`).
 
@@ -89,6 +92,9 @@ address and no `AUTH_TOKEN` is set. `serve` refuses to start (exit code 2) when 
 characters or still an unexpanded placeholder (`${…}`), rather than run with a weak token or without auth. The stdio
 server (`mcp`) and CLI runs never use `AUTH_TOKEN` and ignore it.
 
+Without auth, anyone who reaches the server can also open sessions until the limit and so evict other clients' idle
+sessions; set `AUTH_TOKEN` (or a secret path) on any server others can reach.
+
 The right token always passes. Failed bearer attempts (a wrong or missing token) are counted per client: past 10 per
 minute, further failures get `429` with `Retry-After` instead of `401` until the bucket refills. A correct token is
 never held back by that, so clients behind one proxy (without `TRUST_PROXY` they all share the proxy's address)
@@ -119,7 +125,16 @@ error instead of waiting.
 ## Cache
 
 One SQLite file per source in `CACHE_DIR` (`/data` in the image), WAL mode, bounded per source and pruned
-automatically. Several instances may share a volume on one host (SQLite locking); don't share it over NFS.
+automatically. Several instances may share a volume on one host (SQLite locking); don't share it over NFS. The
+cache format is versioned: the first start of a release with a new format wipes the old files once and starts
+empty.
+
+When an upstream API is down, a tool answers from the newest stored copy if it is recent enough (1 hour for live
+data and anything about people, 24 hours for searches and listings, 30 days for statistics, documents and
+metadata), with a second text block naming the source, when the data was fetched, how old it is and why the live
+call failed. Per source, 5 failed calls within 60 s stop calls to that source for 30 s (stale data or a fast
+error instead of a timeout), then one call tests it again. A tool call ends after 60 s (180 s for tools that
+query CBS or Politie observation tables, and the data.overheid.nl CSV/Socrata tools).
 Inspect or clear it inside the container:
 
 ```sh
@@ -143,4 +158,6 @@ docker exec dutch-data bun dutch-data.js cache clear cbs
 docker compose pull && docker compose up -d     # within the pinned tag
 ```
 
-The cache schema is created on first use; clearing it (`cache clear`) is always safe.
+The cache schema is created on first use, and recreated when a release changes its format; clearing it
+(`cache clear`) is always safe. On `SIGTERM` (`docker stop`) the server stops at once: calls in flight are
+interrupted, not drained.
