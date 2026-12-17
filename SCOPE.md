@@ -8,7 +8,8 @@ judged against the bar below. Issues track changes to the tools, skills and serv
 ## What the project is
 
 - **Official sources.** Data published by a Dutch public body (CBS, Politie, Rechtspraak, Tweede Kamer, ministries,
-  provinces, municipalities, agencies) through a documented API.
+  provinces, municipalities, agencies) through mostly documented, stable APIs. An undocumented API that the public
+  body runs for its own apps is allowed as experimental (the code says so, a live test watches it). Not scraping.
 - **Read-only and public.** Tools only read. No tool writes, submits or changes data upstream, and none exposes
   arbitrary SQL.
 - **No keys by default.** The built-in sources need no account. An API that needs a key gets its own source and
@@ -45,7 +46,7 @@ Size is irrelevant: a one-line fix and a rewrite face the same bar. Reactions an
 A new source needs all of these:
 
 1. A Dutch public body publishes it, or it is the official channel for public-sector data (for example PDOK).
-2. A documented, stable API. Not scraping of web pages.
+2. Mostly documented, stable APIs. Experimental is allowed. Not scraping of web pages.
 3. A licence or terms that allow reuse (open data licence, CC0, CC-BY or equivalent).
 4. Questions it answers that no existing tool answers today, with at least three real examples.
 5. A key, if any, that anyone can get for free. A keyed API becomes its own source and skill, with its own key

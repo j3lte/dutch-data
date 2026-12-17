@@ -54,7 +54,7 @@ body:
     attributes:
       label: Checks
       options:
-        - label: It is a documented API, not a website to scrape.
+        - label: It is an API (documented, or experimental), not a website to scrape.
           required: true
         - label: I searched open and closed issues for a duplicate.
           required: true

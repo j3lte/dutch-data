@@ -57,8 +57,9 @@ Lists of members, fracties and commissies are cached 6 h, published texts up to 
 | Document metadata + download URL | `tk_document` document `"2026D61434"` (1) |
 | **Read** a motie/amendement/brief/kamerstuk/rapport (motie clauses split out) | `tk_text` reference `"37020-XIV nr 87"` / `"2026D61434"` / `"2026Z26558"` / `"kst-37020-XIV-87"` [maxChars] [offset] (2) |
 | Attachments (beslisnota's, rapporten), optionally with text | `tk_attachments` reference `"2026D00766"` [includeText: the first 10, the rest listed under `nietGelezen`] (1 + 1 per bijlage read) |
-| What was said in a debate (stenogram), by speaker/fractie/term | find the 2026A… with `tk_debate`, then `tk_transcript` activity `"2026A05563"` (only that debate out of the day's verslag; a Vergadering GUID gives the whole meeting) [speaker `"SGP"`] [query `"mantelzorg"`] (2–4) |
+| What was said in a debate (stenogram), by speaker/fractie/term | find the 2026A… with `tk_debate`, then `tk_transcript` activity `"2026A05563"` (only that debate out of the day's verslag; a Vergadering GUID gives the whole meeting) [speaker `"SGP"`] [query `"mantelzorg"`] [video true: per speech `van`/`tot`, `pagina` (Debat Direct, seeks to the speech) and `hls` clip] (2–4, video +2) |
 | Which meetings have a verslag | `tk_transcript` since `"2026-12-08"` [query (title word)] (1) |
+| **Watch or clip a debate** (Debat Direct video): page link and HLS URL per segment; who spoke when, also before the stenogram is out | `tk_video` activity `"2026A00692"` (or a Debat Direct id) [speaker `"keijzer"` \| `"SGP"`: clips of their turns] · a day's filmed debates: `tk_video` date `"2026-12-16"` [query `"stikstof"`] (2–10) |
 | Agenda | `tk_agenda` [since] [days 7] [committee `"DiZa"`] [kind `"stemming"`] [details] [all] (1) |
 | One debate: participants, ministers, agenda, zaken | `tk_debate` query `"2026A00692"` or `"sociale media"` (1) |
 | Toezeggingen (ministers' commitments), overdue, with the debate where made + fulfilling letter | `tk_commitments` status `"Openstaand"` [overdue] [ministry `"financi"`] [member] (1) |
@@ -138,6 +139,11 @@ Hard rules (each one is an HTTP 400 or wrong data otherwise):
   and the file `url` — give the user the URL. Stenograms: VLOS XML per vergadering; `tk_transcript` cuts out one
   activiteit.
 - **Vergaderjaar** runs September–September (`2026-2027`).
+- **Video** (Debat Direct, experimental: an undocumented API of the Kamer's own apps, can change without notice): one
+  HLS stream per room per day, back to at least 2012; an `hls` URL is that stream cut to a time range (plays in VLC or
+  Safari; yt-dlp or ffmpeg download it, on the user's side). `tk_video` matches an activiteit by day, room, title and
+  dossier (no shared id): check `zeker` and `reden`. A plenary debate can be several segments (split by the votes or
+  a schorsing). Stenogram times match the video to the second, so `tk_transcript` video clips are exact.
 
 ## Answering
 
@@ -150,6 +156,10 @@ Hard rules (each one is an HTTP 400 or wrong data otherwise):
 - Vote results: give uitslag, voor/tegen seats and which fracties voted each way; mention niet deelgenomen, and for a
   hoofdelijke stemming the split fracties (`verdeeld`) and absent members (`afwezigeLeden`).
 - Data is live; the agenda can change (`Status` Verplaatst/Geannuleerd) — mention any status other than Gepland.
+- Video: give the `pagina` link to watch. For a clip compilation collect the `hls` URLs per speech (`tk_transcript`
+  speaker/query + video, or `tk_video` speaker before the stenogram exists). Mention the licence (`licentie`): use for
+  journalism, freedom of expression, education or research only; show the Tweede Kamer as source, say the footage is
+  edited, and delete raw downloads within a month.
 
 ## Beyond the Tweede Kamer
 
@@ -186,6 +196,7 @@ Only when the tools are unavailable (see "Data access" above). OData v4 at
 | Latest motions | `…/Zaak?$filter=Soort eq 'Motie' and Verwijderd eq false&$orderby=GestartOp desc&$top=10&$select=Nummer,Titel,Onderwerp,GestartOp` |
 | How each party voted on a case | `…/Zaak?$filter=Nummer eq '2026Z28567'&$select=Nummer,Titel&$expand=Besluit($filter=Verwijderd eq false and StemmingsSoort ne null;$select=BesluitTekst;$expand=Stemming($select=ActorFractie,Soort,FractieGrootte;$filter=Verwijderd eq false))` |
 | A document's file (PDF/DOCX) | `…/Document/<Id>/resource`; published kamerstukken as XML via `…/DocumentPublicatie/<Id>/resource` |
+| Debate video (Debat Direct, experimental) | `https://cdn.debatdirect.tweedekamer.nl/api/agenda/2026-12-16` → `…/api/debates/<id>` → `video.catchup.vodUrl` plus `&start=<startedAt>&end=<endedAt>` (URL-encoded) |
 
 - Always filter `Verwijderd eq false`: deleted rows stay in the feed.
 - `$top` ≤ 250 and pages of 250 (follow `@odata.nextLink`, also `<Nav>@odata.nextLink` inside expanded lists);

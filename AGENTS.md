@@ -79,8 +79,8 @@ commit specs or plans, and never put them in `docs/`, which holds user-facing do
 ## Scope, issues and routing
 
 - **Judge new work against [SCOPE.md](SCOPE.md)** before you start a new source, tool or behaviour change: official
-  public body, documented API, read-only, no key (or its own keyed source). A new source starts only from an accepted
-  "New data source" issue.
+  public body, mostly documented stable APIs (experimental allowed, no scraping), read-only, no key (or its own keyed
+  source). A new source starts only from an accepted "New data source" issue.
 - **Drafting an issue for this repo:** follow "Issues written with AI" in [CONTRIBUTING.md](CONTRIBUTING.md): one
   problem per issue, the tool call or command first, no pasted specs or rewritten skills. Never file issues for the
   user's own project here.

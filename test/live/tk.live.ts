@@ -384,4 +384,43 @@ export const cases: LiveCase[] = [
       assert(String(r.titel).includes("Maeijer"), `titel, got ${r.titel}`);
     },
   },
+  {
+    name: "video 2026A00692",
+    async run() {
+      const r = obj(await callTool("tk_video", { activity: "2026A00692" }));
+      const seg = arr(r.segmenten)[0] ?? {};
+      assert(seg.zaal === "Troelstrazaal", `zaal, got ${seg.zaal}`);
+      const body = await (await fetch(String(seg.hls))).text();
+      assert(body.startsWith("#EXTM3U"), `HLS playlist, got ${body.slice(0, 80)}`);
+    },
+  },
+  {
+    name: "video 2026A09593 split by the votes",
+    async run() {
+      const r = obj(await callTool("tk_video", { activity: "2026A09593" }));
+      assert(arr(r.segmenten).length === 2, `two segments, got ${arr(r.segmenten).length}`);
+    },
+  },
+  {
+    name: "video day listing",
+    async run() {
+      assert(items(await callTool("tk_video", { date: "2026-12-16" })).length > 10, "debates of 2026-12-16");
+    },
+  },
+  {
+    name: "video speaker turns",
+    async run() {
+      const r = obj(await callTool("tk_video", { activity: "2026A00692", speaker: "keijzer" }));
+      assert(arr(r.fragmenten).length > 0, "turns of Keijzer");
+    },
+  },
+  {
+    name: "transcript video",
+    async run() {
+      const r = obj(await callTool("tk_transcript", { activity: "2026A07260", video: true, maxChars: 300 }));
+      const s = arr(r.speeches)[0] ?? {};
+      assert(String(s.hls).startsWith("https://"), `hls, got ${s.hls}`);
+      assert(String(s.pagina).includes("?pdt="), `pagina, got ${s.pagina}`);
+    },
+  },
 ];
