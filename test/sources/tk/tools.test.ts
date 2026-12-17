@@ -1281,3 +1281,68 @@ describe("tk_video", () => {
     await expect(call("tk_video", { activity: "2026A00001" })).rejects.toThrow(/not found/);
   });
 });
+
+describe("tk_transcript video", () => {
+  const PLEN = {
+    id: "75f27696-0000-4000-8000-000000000001",
+    name: "Energieraad",
+    slug: "energieraad-10-00",
+    debateDate: "2026-12-09",
+    startedAt: "2026-12-09T10:00:00+0100",
+    endedAt: "2026-12-09T18:00:00+0100",
+    locationId: "plenaire-zaal",
+    locationName: "Plenaire zaal",
+    categoryIds: ["economische-zaken"],
+  };
+
+  function route(agenda: unknown[]) {
+    return mockFetch((url) => {
+      const e = entity(url);
+      if (e === "Activiteit") return json({ value: [{ Datum: "2026-12-09T00:00:00+01:00", Onderwerp: "Energieraad", Soort: "Plenair debat" }] });
+      if (e === "Vergadering")
+        return json({
+          value: [
+            { Id: "vg", Titel: "35e vergadering", Soort: "Plenair", Verslag: [{ Id: "vs1", Soort: "Tussenpublicatie", Status: "Ongecorrigeerd", GewijzigdOp: "2026-12-09T12:08:03" }] },
+          ],
+        });
+      if (e === "Verslag/vs1/resource") return text(fixture("vlos-sample.xml"), 200, "application/xml");
+      if (url.pathname === "/api/agenda/2026-12-09") return json({ debates: agenda });
+      if (url.pathname === `/api/debates/${PLEN.id}`) return json({ ...PLEN, video: { catchup: { vodUrl: "https://vod.example/plenairezaal/index.m3u8?hd=1" } } });
+      return undefined;
+    });
+  }
+
+  type T = Record<string, unknown> & { speeches: Record<string, unknown>[]; video?: Record<string, unknown> };
+
+  test("every shown speech gets a seek link and an HLS clip of exactly that speech", async () => {
+    route([PLEN]);
+    const r = (await call("tk_transcript", { activity: "2026A09195", video: true, maxChars: 2000 })) as T;
+    expect(r.speeches.length).toBeGreaterThan(0);
+    for (const s of r.speeches) {
+      expect(String(s.van)).toMatch(/^\d\d:\d\d:\d\d$/);
+      expect(String(s.hls)).toStartWith("https://vod.example/plenairezaal/index.m3u8?hd=1&start=2026-12-09T10%3A");
+      expect(String(s.hls)).toContain("%2B0100&end=2026-12-09T");
+      expect(String(s.pagina)).toStartWith("https://debatdirect.tweedekamer.nl/2026-12-09/economische-zaken/plenaire-zaal/energieraad-10-00?pdt=");
+    }
+    expect(r.video?.licentie).toBe(LICENTIE);
+    expect(r.video?.debatten).toEqual([{ id: PLEN.id, naam: "Energieraad", pagina: "https://debatdirect.tweedekamer.nl/2026-12-09/economische-zaken/plenaire-zaal/energieraad-10-00" }]);
+  });
+
+  test("no Debat Direct debate covers the speech → null video fields, the call still succeeds", async () => {
+    route([{ ...PLEN, locationName: "Troelstrazaal", locationId: "troelstrazaal" }]);
+    const r = (await call("tk_transcript", { activity: "2026A09195", video: true, maxChars: 500 })) as T;
+    expect(r.speeches.length).toBeGreaterThan(0);
+    for (const s of r.speeches) {
+      expect(s.hls).toBeNull();
+      expect(s.pagina).toBeNull();
+    }
+    expect(r.video?.debatten).toEqual([]);
+  });
+
+  test("without video no Debat Direct request is made", async () => {
+    const calls = route([PLEN]);
+    const r = (await call("tk_transcript", { activity: "2026A09195", maxChars: 500 })) as T;
+    expect(r.video).toBeUndefined();
+    expect(calls.some((c) => c.url.includes("debatdirect"))).toBe(false);
+  });
+});

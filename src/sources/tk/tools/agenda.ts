@@ -2,7 +2,9 @@
 import { z } from "zod";
 import { ToolInputError } from "../../../errors.ts";
 import { defineTool, type ToolDef } from "../../types.ts";
-import { parsedVerslag, vergaderingById, vergaderingen as findVergaderingen } from "../documents.ts";
+import { LICENTIE } from "../debatdirect.ts";
+import { type ParsedVerslag, parsedVerslag, vergaderingById, vergaderingen as findVergaderingen } from "../documents.ts";
+import { speechVideo } from "../transcript-video.ts";
 import { actorLabel } from "../analysis.ts";
 import type { Activiteit, Actor, Toezegging, Vergadering } from "../model.ts";
 import { dateRange, isGuid, list, lower, ND, trim, TTL } from "../odata.ts";
@@ -180,11 +182,12 @@ const transcript = defineTool({
     since: since.describe("Listing: YYYY-MM-DD; default 7 days ago"),
     until: until.describe("Listing: YYYY-MM-DD, inclusive"),
     maxChars: z.number().int().min(100).max(500_000).default(20_000).describe("Max characters of speech text in total"),
+    video: z.boolean().optional().describe("Add Debat Direct watch and clip links per speech"),
     top: top(25).describe("Listing: vergaderingen to return"),
   }),
   readOnly: true,
   positional: ["activity"],
-  async handler({ activity, speaker, query, since: s0, until: u, maxChars: max, top: n }) {
+  async handler({ activity, speaker, query, since: s0, until: u, maxChars: max, video, top: n }) {
     if (!activity) return listVerslagen(s0 ?? addDays(today(), -7), u, query, n);
     const { parlisid, cands, titel } = await verslagCandidates(activity);
     // sequential on purpose: stop at the first (best-ranked) verslag that contains the activiteit. When the best
@@ -201,7 +204,7 @@ const transcript = defineTool({
       }
       const { speeches, woordenPerSpreker } = selectSpeeches(v.speeches, speaker, query);
       const b = budget(speeches, max);
-      return {
+      const out: Record<string, unknown> = {
         vergadering: trim(c.vergadering.Titel),
         activiteit: parlisid ?? null,
         onderwerp: titel,
@@ -213,6 +216,7 @@ const transcript = defineTool({
         woordenPerSpreker,
         speeches: b.shown.map(plainSpeech),
       };
+      return video ? withVideo(out, v, b.shown) : out;
     }
     throw new ToolInputError(
       parlisid ? `no published verslag contains ${parlisid} yet` : "no verslag found",
@@ -220,6 +224,16 @@ const transcript = defineTool({
     );
   },
 });
+
+/** The result plus Debat Direct links: per speech (van, tot, pagina, hls) and the debates they fall in. */
+async function withVideo(out: Record<string, unknown>, v: ParsedVerslag, shown: readonly Speech[]): Promise<Record<string, unknown>> {
+  const sv = await speechVideo(v, shown);
+  return {
+    ...out,
+    speeches: shown.map((s, i) => ({ ...plainSpeech(s), ...sv.links[i] })),
+    video: { debatten: sv.debatten, licentie: LICENTIE },
+  };
+}
 
 /** Vergaderingen that have a verslag, newest first, with the verslag versions (Soort/Status). */
 async function listVerslagen(s: string, u: string | undefined, query: string | undefined, n: number): Promise<Record<string, unknown>[]> {
