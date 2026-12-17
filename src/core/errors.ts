@@ -1,0 +1,63 @@
+/**
+ * Tagged errors a tool may fail with on purpose. The MCP layer turns the expected ones into `isError: true` results
+ * with a short, LLM-readable message (`clientMessage`); anything else becomes a generic "internal error".
+ */
+import { Cause, Data } from "effect";
+
+export type UpstreamReason = "network" | "timeout" | "status" | "refused" | "deadline";
+
+/** Upstream API failure. `status` 0 = no response. */
+export class UpstreamError extends Data.TaggedError("UpstreamError")<{
+  source: string;
+  status: number;
+  message: string;
+  url?: string;
+  reason: UpstreamReason;
+}> {}
+
+/** Bad or ambiguous input. `hint` tells the model how to fix the call. */
+export class ToolInputError extends Data.TaggedError("ToolInputError")<{ message: string; hint?: string }> {}
+
+/** Circuit breaker open for `source` until the epoch-ms `until`. */
+export class SourceUnavailable extends Data.TaggedError("SourceUnavailable")<{ source: string; until: number }> {}
+
+/** Tool did not finish within its time budget. */
+export class ToolTimeout extends Data.TaggedError("ToolTimeout")<{ tool: string; seconds: number }> {}
+
+/** Invalid configuration at startup. */
+export class ConfigError extends Data.TaggedError("ConfigError")<{ message: string }> {}
+
+export type ToolError = UpstreamError | ToolInputError | SourceUnavailable | ToolTimeout;
+
+/** Failure that counts toward the circuit breaker: network, timeout, 5xx or 429. */
+export function isCounted(e: unknown): boolean {
+  if (!(e instanceof UpstreamError)) return false;
+  if (e.reason === "network" || e.reason === "timeout") return true;
+  return e.reason === "status" && (e.status >= 500 || e.status === 429);
+}
+
+/** Failure after which a fallback source may be tried. */
+export function isFallbackEligible(e: unknown): boolean {
+  return isCounted(e) || (e instanceof UpstreamError && e.reason === "deadline") || e instanceof SourceUnavailable;
+}
+
+const GENERIC = { message: "Internal error while running the tool.", expected: false } as const;
+
+/** Message for a client: expected errors verbatim, everything else generic. */
+export function clientMessage(cause: Cause.Cause<unknown>, now: number): { message: string; expected: boolean } {
+  for (const reason of cause.reasons) {
+    if (!Cause.isFailReason(reason)) continue;
+    const err = reason.error;
+    if (err instanceof ToolInputError) return { message: err.hint ? `${err.message}\n${err.hint}` : err.message, expected: true };
+    if (err instanceof UpstreamError) {
+      const status = err.status ? ` (HTTP ${err.status})` : "";
+      return { message: `${err.source} upstream error${status}: ${err.message}`, expected: true };
+    }
+    if (err instanceof SourceUnavailable) {
+      const secs = Math.max(1, Math.ceil((err.until - now) / 1000));
+      return { message: `${err.source} upstream unavailable: cut off after repeated failures, retry in ${secs} s`, expected: true };
+    }
+    if (err instanceof ToolTimeout) return { message: `${err.tool} did not finish within ${err.seconds} s`, expected: true };
+  }
+  return { ...GENERIC };
+}
