@@ -18,7 +18,7 @@ const catalogFilters = {
   highValue: optBool("Only EU high-value datasets."),
   baseRegistry: optBool("Only basisregistraties (BAG, BRK, …)."),
   openOnly: optBool("Only public datasets."),
-  since: optStr("Catalog record changed on or after this date.", { pattern: /^\d{4}-\d{2}-\d{2}$/ }),
+  since: optStr("Catalog record changed on or after this date.", { pattern: /^\d{4}-\d{2}-\d{2}$/, message: "use YYYY-MM-DD" }),
 };
 
 const routeTool = defineTool({

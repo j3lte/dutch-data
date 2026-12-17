@@ -124,6 +124,11 @@ describe("source definition", () => {
     ];
     for (const [name, input] of bad) expect(decodes(name, input), name).toBe(false);
   });
+  test("since keeps 0.2.0's validation hint", async () => {
+    const o = await outcome("overheid_search_datasets", { since: "2024" }, () => undefined);
+    expect(o.isError).toBe(true);
+    expect(o.text).toBe("invalid input:\n  since: use YYYY-MM-DD");
+  });
   test.each(source.tools.map((t) => [t.name, t] as const))("%s: input schema parity with 0.2.0", (_name, t) => {
     expectParity(t);
   });

@@ -13,6 +13,8 @@ export interface StrOptions {
   /** Minimum length. */
   min?: number;
   pattern?: RegExp;
+  /** Decode error for a value that misses `pattern` (an LLM-actionable hint, e.g. "use YYYY-MM-DD"). */
+  message?: string;
 }
 
 export interface IntOptions {
@@ -50,7 +52,7 @@ function minLength(min: number): SchemaAST.Check<string> {
 function stringChecks(o: StrOptions): SchemaAST.Check<string>[] {
   const checks: SchemaAST.Check<string>[] = [];
   if (o.min !== undefined) checks.push(minLength(o.min));
-  if (o.pattern !== undefined) checks.push(Schema.isPattern(unicode(o.pattern)));
+  if (o.pattern !== undefined) checks.push(Schema.isPattern(unicode(o.pattern), o.message ? { message: o.message } : undefined));
   return checks;
 }
 
