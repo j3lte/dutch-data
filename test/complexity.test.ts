@@ -36,6 +36,17 @@ describe("measureSource", () => {
     expect(names).toEqual(["helper", "tk_votes.handler", "method"]);
   });
 
+  test("names an Effect.fn generator after its span and counts its decisions", () => {
+    const code = `
+      const f = Effect.fn("core.f")(function* (a) { if (a) return 1; return yield* g(a ? 1 : 2); });
+      const tools = [{ name: "tk_votes", handler: Effect.fn("tk.tk_votes")(function* (q) { return q; }) }];`;
+    const fns = measureSource("x.ts", code);
+    expect(fns.map((f) => [f.name, f.ccn])).toEqual([
+      ["core.f", 3],
+      ["tk.tk_votes", 1],
+    ]);
+  });
+
   test("reports 1-based line numbers", () => {
     expect(measureSource("x.ts", "\n\nfunction f() {}")[0]?.line).toBe(3);
   });

@@ -237,48 +237,44 @@ function sendHop(ctx: Ctx, hop: Hop): Effect.Effect<Outcome, never, Scope.Scope>
 }
 
 /** One fetch, following redirects by hand (see `redirectHop`); with `publicOnly` every hop is checked first. */
-function follow(ctx: Ctx, x: Exchange): Effect.Effect<Outcome, UpstreamError, Scope.Scope> {
-  return Effect.gen(function* () {
-    const { maxRedirects } = yield* UpstreamSettings;
-    let hop = x.first;
-    for (let n = 0; n <= maxRedirects; n++) {
-      if (x.spec.publicOnly) yield* checkPublicUrl(hop.url, x.spec.source);
-      const out = yield* sendHop(ctx, hop);
-      if (out._tag === "failed") return out;
-      const location = redirectLocation(out.res);
-      if (location === undefined) return out;
-      yield* discard(out.res);
-      hop = yield* redirectHop(x.spec, hop, out.res.status, location);
-    }
-    return yield* fail(x.spec, "refused", "too many redirects");
-  });
-}
+const follow = Effect.fn("core.follow")(function* (ctx: Ctx, x: Exchange): Effect.fn.Return<Outcome, UpstreamError, Scope.Scope> {
+  const { maxRedirects } = yield* UpstreamSettings;
+  let hop = x.first;
+  for (let n = 0; n <= maxRedirects; n++) {
+    if (x.spec.publicOnly) yield* checkPublicUrl(hop.url, x.spec.source);
+    const out = yield* sendHop(ctx, hop);
+    if (out._tag === "failed") return out;
+    const location = redirectLocation(out.res);
+    if (location === undefined) return out;
+    yield* discard(out.res);
+    hop = yield* redirectHop(x.spec, hop, out.res.status, location);
+  }
+  return yield* fail(x.spec, "refused", "too many redirects");
+});
 
 /** One try: throttle slot, deadline-capped budget, send (all hops and SSRF checks within the budget). */
-function attempt(ctx: Ctx, x: Exchange): Effect.Effect<Outcome, UpstreamError, Scope.Scope> {
-  return Effect.gen(function* () {
-    const { spec } = x;
-    if (spec.throttle) yield* throttleWait(ctx.slots, spec.throttle, spec.source, spec.url);
-    const budget = yield* attemptBudget(x.routeMs);
-    if (budget === undefined) return yield* fail(spec, "deadline", NO_TIME);
-    x.stats.calls++;
-    x.started = yield* Clock.currentTimeMillis;
-    yield* Effect.logDebug("http").pipe(Effect.annotateLogs({ source: spec.source, method: x.first.method, url: spec.url }));
-    const send = follow(ctx, x);
-    const cut = budget < x.routeMs;
-    const out = yield* send.pipe(
-      Effect.timeoutOrElse({
-        duration: budget,
-        orElse: () =>
-          cut
-            ? fail(spec, "deadline", `timeout after ${Math.round(budget)} ms; ${NO_TIME}`)
-            : Effect.succeed<Outcome>({ _tag: "failed", reason: "timeout", message: "timeout" }),
-      }),
-    );
-    // a fetch that failed with its own timeout/abort reports the attempt's budget, like the old AbortSignal.timeout
-    return out._tag === "failed" && out.reason === "timeout" ? { ...out, message: `timeout after ${Math.round(budget)} ms` } : out;
-  });
-}
+const attempt = Effect.fn("core.attempt")(function* (ctx: Ctx, x: Exchange): Effect.fn.Return<Outcome, UpstreamError, Scope.Scope> {
+  const { spec } = x;
+  if (spec.throttle) yield* throttleWait(ctx.slots, spec.throttle, spec.source, spec.url);
+  const budget = yield* attemptBudget(x.routeMs);
+  if (budget === undefined) return yield* fail(spec, "deadline", NO_TIME);
+  x.stats.calls++;
+  x.started = yield* Clock.currentTimeMillis;
+  yield* Effect.logDebug("http").pipe(Effect.annotateLogs({ source: spec.source, method: x.first.method, url: spec.url }));
+  const send = follow(ctx, x);
+  const cut = budget < x.routeMs;
+  const out = yield* send.pipe(
+    Effect.timeoutOrElse({
+      duration: budget,
+      orElse: () =>
+        cut
+          ? fail(spec, "deadline", `timeout after ${Math.round(budget)} ms; ${NO_TIME}`)
+          : Effect.succeed<Outcome>({ _tag: "failed", reason: "timeout", message: "timeout" }),
+    }),
+  );
+  // a fetch that failed with its own timeout/abort reports the attempt's budget, like the old AbortSignal.timeout
+  return out._tag === "failed" && out.reason === "timeout" ? { ...out, message: `timeout after ${Math.round(budget)} ms` } : out;
+});
 
 function webOf(res: HttpClientResponse.HttpClientResponse): Response | undefined {
   return Option.getOrUndefined(HttpClientResponse.toWeb(res));
@@ -376,25 +372,21 @@ async function readErrorText(web: Response, signal: AbortSignal): Promise<string
 }
 
 /** `<status> <statusText>: <first 300 chars of the body>`; the body read is bounded by what the deadline leaves. */
-function statusMessage(x: Exchange, res: HttpClientResponse.HttpClientResponse): Effect.Effect<string> {
-  return Effect.gen(function* () {
-    const web = webOf(res);
-    const head = `${res.status} ${web?.statusText ?? ""}`.trim();
-    const budget = yield* attemptBudget(x.routeMs);
-    if (!web || budget === undefined) return head;
-    const read = Effect.promise((signal) => readErrorText(web, signal));
-    const body = yield* read.pipe(Effect.timeoutOrElse({ duration: budget, orElse: () => Effect.succeed("") }));
-    return body ? `${head}: ${body.slice(0, 300).replace(/\s+/g, " ")}` : head;
-  });
-}
+const statusMessage = Effect.fn("core.statusMessage")(function* (x: Exchange, res: HttpClientResponse.HttpClientResponse): Effect.fn.Return<string> {
+  const web = webOf(res);
+  const head = `${res.status} ${web?.statusText ?? ""}`.trim();
+  const budget = yield* attemptBudget(x.routeMs);
+  if (!web || budget === undefined) return head;
+  const read = Effect.promise((signal) => readErrorText(web, signal));
+  const body = yield* read.pipe(Effect.timeoutOrElse({ duration: budget, orElse: () => Effect.succeed("") }));
+  return body ? `${head}: ${body.slice(0, 300).replace(/\s+/g, " ")}` : head;
+});
 
 /** The error a failed exchange ends with. */
-function finalError(x: Exchange, out: Outcome): Effect.Effect<never, UpstreamError> {
-  return Effect.gen(function* () {
-    if (out._tag === "failed") return yield* fail(x.spec, out.reason, out.message);
-    return yield* fail(x.spec, "status", yield* statusMessage(x, out.res), out.res.status);
-  });
-}
+const finalError = Effect.fn("core.finalError")(function* (x: Exchange, out: Outcome): Effect.fn.Return<never, UpstreamError> {
+  if (out._tag === "failed") return yield* fail(x.spec, out.reason, out.message);
+  return yield* fail(x.spec, "status", yield* statusMessage(x, out.res), out.res.status);
+});
 
 /** `Retry-After` in ms: seconds or an HTTP date (relative to the Effect clock). */
 export function retryAfterMs(header: string | undefined, now: number): number | undefined {
@@ -413,22 +405,20 @@ function outcomeText(out: Outcome): string {
 }
 
 /** After failed try `i`: fail when it is final, else wait (Retry-After or backoff) if the deadline allows it. */
-function backoffOrFail(x: Exchange, out: Outcome, i: number): Effect.Effect<void, UpstreamError> {
-  return Effect.gen(function* () {
-    const res = out._tag === "response" ? out.res : undefined;
-    const status = res?.status ?? 0;
-    if ((res && !isRetryableStatus(status)) || i >= x.retries) return yield* finalError(x, out);
-    const settings = yield* UpstreamSettings;
-    const after = retryAfterMs(res?.headers["retry-after"], yield* Clock.currentTimeMillis);
-    yield* discard(res);
-    if (after !== undefined && after > settings.maxRetryAfterMs)
-      return yield* fail(x.spec, "status", `rate limited; retry after ${Math.round(after / 1000)} s`, status);
-    const wait = after ?? Math.round(settings.backoffMs * 2 ** i * (0.75 + (yield* Random.next) * 0.5));
-    if (!(yield* fitsBudget(wait))) return yield* fail(x.spec, "deadline", `${outcomeText(out)}; ${NO_TIME} for a retry`, status);
-    x.stats.retries++;
-    yield* Effect.sleep(wait);
-  });
-}
+const backoffOrFail = Effect.fn("core.backoffOrFail")(function* (x: Exchange, out: Outcome, i: number): Effect.fn.Return<void, UpstreamError> {
+  const res = out._tag === "response" ? out.res : undefined;
+  const status = res?.status ?? 0;
+  if ((res && !isRetryableStatus(status)) || i >= x.retries) return yield* finalError(x, out);
+  const settings = yield* UpstreamSettings;
+  const after = retryAfterMs(res?.headers["retry-after"], yield* Clock.currentTimeMillis);
+  yield* discard(res);
+  if (after !== undefined && after > settings.maxRetryAfterMs)
+    return yield* fail(x.spec, "status", `rate limited; retry after ${Math.round(after / 1000)} s`, status);
+  const wait = after ?? Math.round(settings.backoffMs * 2 ** i * (0.75 + (yield* Random.next) * 0.5));
+  if (!(yield* fitsBudget(wait))) return yield* fail(x.spec, "deadline", `${outcomeText(out)}; ${NO_TIME} for a retry`, status);
+  x.stats.retries++;
+  yield* Effect.sleep(wait);
+});
 
 function accepted(spec: RequestSpec, out: Outcome): HttpClientResponse.HttpClientResponse | undefined {
   if (out._tag !== "response") return undefined;
@@ -437,34 +427,30 @@ function accepted(spec: RequestSpec, out: Outcome): HttpClientResponse.HttpClien
 }
 
 /** The retry loop: a failed try, or a failed read of an accepted response, retries the whole exchange. */
-function exchange<A>(ctx: Ctx, x: Exchange, consume: Consume<A>): Effect.Effect<A, UpstreamError, Scope.Scope> {
-  return Effect.gen(function* () {
-    for (let i = 0; ; i++) {
-      const out = yield* attempt(ctx, x);
-      const res = accepted(x.spec, out);
-      const read = res ? yield* consume(x, res) : out;
-      if (read._tag === "value") return read.value;
-      yield* backoffOrFail(x, read, i);
-    }
-  });
-}
+const exchange = Effect.fn("core.exchange")(function* <A>(ctx: Ctx, x: Exchange, consume: Consume<A>): Effect.fn.Return<A, UpstreamError, Scope.Scope> {
+  for (let i = 0; ; i++) {
+    const out = yield* attempt(ctx, x);
+    const res = accepted(x.spec, out);
+    const read = res ? yield* consume(x, res) : out;
+    if (read._tag === "value") return read.value;
+    yield* backoffOrFail(x, read, i);
+  }
+});
 
-function run<A>(ctx: Ctx, breaker: Context.Service.Shape<typeof Breaker>, spec: RequestSpec, consume: Consume<A>) {
-  return Effect.gen(function* () {
-    const problem = targetProblem(spec.url);
-    if (problem) return yield* fail(spec, "refused", problem);
-    const settings = yield* UpstreamSettings;
-    const x: Exchange = {
-      spec,
-      first: firstHop(spec),
-      routeMs: spec.timeoutMs ?? settings.timeoutMs,
-      retries: spec.retries ?? settings.retries,
-      stats: statFor(ctx.stats, spec.source),
-      started: 0,
-    };
-    return yield* breaker.guard(spec.breakerKey ?? spec.source, spec.source, exchange(ctx, x, consume));
-  });
-}
+const run = Effect.fn("core.run")(function* <A>(ctx: Ctx, breaker: Context.Service.Shape<typeof Breaker>, spec: RequestSpec, consume: Consume<A>) {
+  const problem = targetProblem(spec.url);
+  if (problem) return yield* fail(spec, "refused", problem);
+  const settings = yield* UpstreamSettings;
+  const x: Exchange = {
+    spec,
+    first: firstHop(spec),
+    routeMs: spec.timeoutMs ?? settings.timeoutMs,
+    retries: spec.retries ?? settings.retries,
+    stats: statFor(ctx.stats, spec.source),
+    started: 0,
+  };
+  return yield* breaker.guard(spec.breakerKey ?? spec.source, spec.source, exchange(ctx, x, consume));
+});
 
 function keep(_x: Exchange, res: HttpClientResponse.HttpClientResponse): Effect.Effect<Read<HttpClientResponse.HttpClientResponse>> {
   return Effect.succeed({ _tag: "value", value: res });
@@ -481,14 +467,12 @@ function readFailure(error: unknown): Failed {
 }
 
 /** What is left of the try's budget for reading the body, and whether the deadline (not the route) set it. */
-function readBudget(x: Exchange): Effect.Effect<{ ms: number; cut: boolean }, UpstreamError> {
-  return Effect.gen(function* () {
-    const routeLeft = Math.max(0, x.routeMs - ((yield* Clock.currentTimeMillis) - x.started));
-    const ms = yield* attemptBudget(routeLeft);
-    if (ms === undefined) return yield* fail(x.spec, "deadline", `timeout ${READ}; ${NO_TIME}`);
-    return { ms, cut: ms < routeLeft };
-  });
-}
+const readBudget = Effect.fn("core.readBudget")(function* (x: Exchange): Effect.fn.Return<{ ms: number; cut: boolean }, UpstreamError> {
+  const routeLeft = Math.max(0, x.routeMs - ((yield* Clock.currentTimeMillis) - x.started));
+  const ms = yield* attemptBudget(routeLeft);
+  if (ms === undefined) return yield* fail(x.spec, "deadline", `timeout ${READ}; ${NO_TIME}`);
+  return { ms, cut: ms < routeLeft };
+});
 
 /** The body stream: the fetch's own, or (another HttpClient) the response's Effect stream. */
 function bodyOf(res: HttpClientResponse.HttpClientResponse): ReadableStream<Uint8Array> | null {
@@ -501,30 +485,28 @@ function bodyOf(res: HttpClientResponse.HttpClientResponse): ReadableStream<Uint
  * what is left of the try's budget. A read the deadline cuts fails `deadline`; a reset or route timeout is a retryable
  * failure; too many bytes is a refusal.
  */
-function readBody(x: Exchange, res: HttpClientResponse.HttpClientResponse): Effect.Effect<Read<Uint8Array>, UpstreamError> {
-  return Effect.gen(function* () {
-    const max = x.spec.maxBytes ?? (yield* UpstreamSettings).maxBytes;
-    const declared = Number(res.headers["content-length"] ?? "0");
-    if (declared > max) {
-      yield* discard(res);
-      return yield* fail(x.spec, "refused", `response too large (${declared} bytes, limit ${max})`, res.status);
-    }
-    const body = bodyOf(res);
-    if (!body) return { _tag: "value", value: new Uint8Array(0) };
-    const { ms, cut } = yield* readBudget(x);
-    const d = yield* Effect.promise((signal) => readUpTo(body, max, signal)).pipe(
-      Effect.timeoutOrElse({
-        duration: ms,
-        orElse: () => (cut ? fail(x.spec, "deadline", `timeout ${READ}; ${NO_TIME}`) : Effect.succeed(undefined)),
-      }),
-    );
-    if (!d) return { _tag: "failed", reason: "timeout", message: `timeout ${READ}` };
-    if (d.error !== undefined) return readFailure(d.error);
-    if (d.over) return yield* fail(x.spec, "refused", `response too large (over ${max} bytes)`, res.status);
-    x.stats.bytes += d.size;
-    return { _tag: "value", value: joined(d) };
-  });
-}
+const readBody = Effect.fn("core.readBody")(function* (x: Exchange, res: HttpClientResponse.HttpClientResponse): Effect.fn.Return<Read<Uint8Array>, UpstreamError> {
+  const max = x.spec.maxBytes ?? (yield* UpstreamSettings).maxBytes;
+  const declared = Number(res.headers["content-length"] ?? "0");
+  if (declared > max) {
+    yield* discard(res);
+    return yield* fail(x.spec, "refused", `response too large (${declared} bytes, limit ${max})`, res.status);
+  }
+  const body = bodyOf(res);
+  if (!body) return { _tag: "value", value: new Uint8Array(0) };
+  const { ms, cut } = yield* readBudget(x);
+  const d = yield* Effect.promise((signal) => readUpTo(body, max, signal)).pipe(
+    Effect.timeoutOrElse({
+      duration: ms,
+      orElse: () => (cut ? fail(x.spec, "deadline", `timeout ${READ}; ${NO_TIME}`) : Effect.succeed(undefined)),
+    }),
+  );
+  if (!d) return { _tag: "failed", reason: "timeout", message: `timeout ${READ}` };
+  if (d.error !== undefined) return readFailure(d.error);
+  if (d.over) return yield* fail(x.spec, "refused", `response too large (over ${max} bytes)`, res.status);
+  x.stats.bytes += d.size;
+  return { _tag: "value", value: joined(d) };
+});
 
 /** Keeps a BOM like the old client's `Buffer.toString`; callers that care strip it. */
 const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
@@ -547,59 +529,54 @@ function readJson<A>(x: Exchange, res: HttpClientResponse.HttpClientResponse): E
 }
 
 /** `read`: a fresh budget for a response `request()` handed back; a failed read cannot retry, so it fails. */
-function readResponse(ctx: Ctx, res: HttpClientResponse.HttpClientResponse, spec: RequestSpec): Effect.Effect<string, UpstreamError> {
-  return Effect.gen(function* () {
-    const settings = yield* UpstreamSettings;
-    const x: Exchange = {
-      spec,
-      first: firstHop(spec),
-      routeMs: spec.timeoutMs ?? settings.timeoutMs,
-      retries: 0,
-      stats: statFor(ctx.stats, spec.source),
-      started: yield* Clock.currentTimeMillis,
-    };
-    const r = yield* readText(x, res);
-    return r._tag === "value" ? r.value : yield* fail(spec, r.reason, r.message, res.status);
-  });
-}
+const readResponse = Effect.fn("core.readResponse")(function* (ctx: Ctx, res: HttpClientResponse.HttpClientResponse, spec: RequestSpec): Effect.fn.Return<string, UpstreamError> {
+  const settings = yield* UpstreamSettings;
+  const x: Exchange = {
+    spec,
+    first: firstHop(spec),
+    routeMs: spec.timeoutMs ?? settings.timeoutMs,
+    retries: 0,
+    stats: statFor(ctx.stats, spec.source),
+    started: yield* Clock.currentTimeMillis,
+  };
+  const r = yield* readText(x, res);
+  return r._tag === "value" ? r.value : yield* fail(spec, r.reason, r.message, res.status);
+});
 
 /** `scan`: like `readResponse`, but streamed into `push` and never refused for its size. */
-function scanResponse(
+const scanResponse = Effect.fn("core.scanResponse")(function* (
   ctx: Ctx,
   res: HttpClientResponse.HttpClientResponse,
   spec: RequestSpec,
-  push: (chunk: Uint8Array) => boolean,
-): Effect.Effect<Scanned, UpstreamError> {
-  return Effect.gen(function* () {
-    const settings = yield* UpstreamSettings;
-    const x: Exchange = {
-      spec,
-      first: firstHop(spec),
-      routeMs: spec.timeoutMs ?? settings.timeoutMs,
-      retries: 0,
-      stats: statFor(ctx.stats, spec.source),
-      started: yield* Clock.currentTimeMillis,
-    };
-    const body = bodyOf(res);
-    if (!body) return { bytes: 0, stopped: false, over: false };
-    const max = spec.maxBytes ?? settings.maxBytes;
-    const { ms, cut } = yield* readBudget(x);
-    const d = yield* Effect.promise((signal) => scanUpTo(body, max, signal, push)).pipe(
-      Effect.timeoutOrElse({
-        duration: ms,
-        orElse: () => (cut ? fail(spec, "deadline", `timeout ${READ}; ${NO_TIME}`) : Effect.succeed(undefined)),
-      }),
-    );
-    if (!d) return yield* fail(spec, "timeout", `timeout ${READ}`, res.status);
-    if (d.thrown) return yield* Effect.die(d.thrown.error);
-    if (d.error !== undefined) {
-      const f = readFailure(d.error);
-      return yield* fail(spec, f.reason, f.message, res.status);
-    }
-    x.stats.bytes += d.bytes;
-    return { bytes: d.bytes, stopped: d.stopped, over: d.over };
-  });
-}
+  push: (chunk: Uint8Array) => boolean,): Effect.fn.Return<Scanned, UpstreamError> {
+  const settings = yield* UpstreamSettings;
+  const x: Exchange = {
+    spec,
+    first: firstHop(spec),
+    routeMs: spec.timeoutMs ?? settings.timeoutMs,
+    retries: 0,
+    stats: statFor(ctx.stats, spec.source),
+    started: yield* Clock.currentTimeMillis,
+  };
+  const body = bodyOf(res);
+  if (!body) return { bytes: 0, stopped: false, over: false };
+  const max = spec.maxBytes ?? settings.maxBytes;
+  const { ms, cut } = yield* readBudget(x);
+  const d = yield* Effect.promise((signal) => scanUpTo(body, max, signal, push)).pipe(
+    Effect.timeoutOrElse({
+      duration: ms,
+      orElse: () => (cut ? fail(spec, "deadline", `timeout ${READ}; ${NO_TIME}`) : Effect.succeed(undefined)),
+    }),
+  );
+  if (!d) return yield* fail(spec, "timeout", `timeout ${READ}`, res.status);
+  if (d.thrown) return yield* Effect.die(d.thrown.error);
+  if (d.error !== undefined) {
+    const f = readFailure(d.error);
+    return yield* fail(spec, f.reason, f.message, res.status);
+  }
+  x.stats.bytes += d.bytes;
+  return { bytes: d.bytes, stopped: d.stopped, over: d.over };
+});
 
 function routed<A>(cache: Context.Service.Shape<typeof Cache>, spec: RequestSpec, route: CacheOption<A> | undefined, fetch: Effect.Effect<A, Errors>) {
   return route ? cache.cached({ ...route, source: spec.source }, fetch) : fetch;

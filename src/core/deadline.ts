@@ -16,33 +16,28 @@ export const Deadline = Context.Reference<number | undefined>("dutch-data/Deadli
 
 /** Run `self` under a hard stop `seconds` from now. A nested deadline never extends an outer one. */
 export function withDeadline(tool: string, seconds: number) {
-  return <A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, E | ToolTimeout, R> =>
-    Effect.gen(function* () {
-      const now = yield* Clock.currentTimeMillis;
-      const outer = yield* Deadline;
-      const end = Math.min(now + seconds * 1000, outer ?? Infinity);
-      return yield* self.pipe(
-        Effect.provideService(Deadline, end),
-        Effect.timeoutOrElse({ duration: end - now, orElse: () => Effect.fail(new ToolTimeout({ tool, seconds })) }),
-      );
-    });
+  return Effect.fn("core.withDeadline")(function* <A, E, R>(self: Effect.Effect<A, E, R>): Effect.fn.Return<A, E | ToolTimeout, R> {
+    const now = yield* Clock.currentTimeMillis;
+    const outer = yield* Deadline;
+    const end = Math.min(now + seconds * 1000, outer ?? Infinity);
+    return yield* self.pipe(
+      Effect.provideService(Deadline, end),
+      Effect.timeoutOrElse({ duration: end - now, orElse: () => Effect.fail(new ToolTimeout({ tool, seconds })) }),
+    );
+  });
 }
 
 /** Timeout for one attempt: `routeMs` capped at the time left minus the margin; `undefined` when nothing is left. */
-export function attemptBudget(routeMs: number): Effect.Effect<number | undefined> {
-  return Effect.gen(function* () {
-    const deadline = yield* Deadline;
-    if (deadline === undefined) return routeMs;
-    const left = deadline - MARGIN_MS - (yield* Clock.currentTimeMillis);
-    return left <= 0 ? undefined : Math.min(routeMs, left);
-  });
-}
+export const attemptBudget = Effect.fn("core.attemptBudget")(function* (routeMs: number): Effect.fn.Return<number | undefined> {
+  const deadline = yield* Deadline;
+  if (deadline === undefined) return routeMs;
+  const left = deadline - MARGIN_MS - (yield* Clock.currentTimeMillis);
+  return left <= 0 ? undefined : Math.min(routeMs, left);
+});
 
 /** Whether waiting `waitMs` (e.g. a retry backoff) still leaves the margin. Always true without a deadline. */
-export function fitsBudget(waitMs: number): Effect.Effect<boolean> {
-  return Effect.gen(function* () {
-    const deadline = yield* Deadline;
-    if (deadline === undefined) return true;
-    return (yield* Clock.currentTimeMillis) + waitMs <= deadline - MARGIN_MS;
-  });
-}
+export const fitsBudget = Effect.fn("core.fitsBudget")(function* (waitMs: number): Effect.fn.Return<boolean> {
+  const deadline = yield* Deadline;
+  if (deadline === undefined) return true;
+  return (yield* Clock.currentTimeMillis) + waitMs <= deadline - MARGIN_MS;
+});

@@ -204,15 +204,13 @@ function parseTarget(url: string): { u: URL; host: string } | string {
  * has no timeout of its own: the caller bounds it (Upstream runs it inside the attempt's budget); interruption
  * abandons it at once.
  */
-export function checkPublicUrl(url: string, source: string): Effect.Effect<URL, UpstreamError> {
-  return Effect.gen(function* () {
-    const refuse = (message: string) => new UpstreamError({ source, status: 0, message, url, reason: "refused" });
-    const target = parseTarget(url);
-    if (typeof target === "string") return yield* refuse(target);
-    const { u, host } = target;
-    const addrs = isIP(host) ? [host] : yield* Effect.promise((signal) => resolveHost(host, signal));
-    if (addrs.length === 0) return yield* refuse(`host ${host} does not resolve`);
-    if (addrs.some(isNonPublicIp)) return yield* refuse(`host ${host} resolves to a non-public address`);
-    return u;
-  });
-}
+export const checkPublicUrl = Effect.fn("core.checkPublicUrl")(function* (url: string, source: string): Effect.fn.Return<URL, UpstreamError> {
+  const refuse = (message: string) => new UpstreamError({ source, status: 0, message, url, reason: "refused" });
+  const target = parseTarget(url);
+  if (typeof target === "string") return yield* refuse(target);
+  const { u, host } = target;
+  const addrs = isIP(host) ? [host] : yield* Effect.promise((signal) => resolveHost(host, signal));
+  if (addrs.length === 0) return yield* refuse(`host ${host} does not resolve`);
+  if (addrs.some(isNonPublicIp)) return yield* refuse(`host ${host} resolves to a non-public address`);
+  return u;
+});

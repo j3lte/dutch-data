@@ -84,44 +84,40 @@ function copyOf<A>(s: Settled): A {
 }
 
 /** Fetch, then store what JSON can encode. */
-function fetchAndStore<A, E, R>(store: Context.Service.Shape<typeof CacheStore>, route: CacheRoute<A>, fetch: Effect.Effect<A, E, R>): Effect.Effect<Settled, E, R> {
-  return Effect.gen(function* () {
-    const value = yield* fetch;
-    const text = encode(value);
-    if (text === undefined) return { text, value };
-    const now = yield* Clock.currentTimeMillis;
-    const staleSeconds = route.staleSeconds ?? staleLimitSeconds(route.ttlSeconds);
-    yield* store.put(route.source, {
-      key: route.key,
-      body: text,
-      fetchedAt: now,
-      freshUntil: now + route.ttlSeconds * 1000,
-      staleUntil: now + staleSeconds * 1000,
-    });
-    // callers get the round-tripped value, as on a hit: the fetcher's object may hold what JSON drops
-    return { text, value: undefined };
+const fetchAndStore = Effect.fn("core.fetchAndStore")(function* <A, E, R>(store: Context.Service.Shape<typeof CacheStore>, route: CacheRoute<A>, fetch: Effect.Effect<A, E, R>): Effect.fn.Return<Settled, E, R> {
+  const value = yield* fetch;
+  const text = encode(value);
+  if (text === undefined) return { text, value };
+  const now = yield* Clock.currentTimeMillis;
+  const staleSeconds = route.staleSeconds ?? staleLimitSeconds(route.ttlSeconds);
+  yield* store.put(route.source, {
+    key: route.key,
+    body: text,
+    fetchedAt: now,
+    freshUntil: now + route.ttlSeconds * 1000,
+    staleUntil: now + staleSeconds * 1000,
   });
-}
+  // callers get the round-tripped value, as on a hit: the fetcher's object may hold what JSON drops
+  return { text, value: undefined };
+});
 
-function join<E, R>(flights: Flights, id: string, run: Effect.Effect<Settled, E, R>): Effect.Effect<Flight, never, R> {
-  return Effect.gen(function* () {
-    const existing = flights.get(id);
-    if (existing) {
-      existing.waiters++;
-      return existing;
-    }
-    const token = {};
-    const forget = Effect.sync(() => {
-      if (flights.get(id)?.token === token) flights.delete(id);
-    });
-    // detached: the flight outlives any one caller (it keeps the first caller's services); it does not start before
-    // it is registered below
-    const fiber = yield* Effect.forkDetach(run.pipe(Effect.ensuring(forget)));
-    const flight: Flight = { token, fiber, waiters: 1 };
-    flights.set(id, flight);
-    return flight;
+const join = Effect.fn("core.join")(function* <E, R>(flights: Flights, id: string, run: Effect.Effect<Settled, E, R>): Effect.fn.Return<Flight, never, R> {
+  const existing = flights.get(id);
+  if (existing) {
+    existing.waiters++;
+    return existing;
+  }
+  const token = {};
+  const forget = Effect.sync(() => {
+    if (flights.get(id)?.token === token) flights.delete(id);
   });
-}
+  // detached: the flight outlives any one caller (it keeps the first caller's services); it does not start before
+  // it is registered below
+  const fiber = yield* Effect.forkDetach(run.pipe(Effect.ensuring(forget)));
+  const flight: Flight = { token, fiber, waiters: 1 };
+  flights.set(id, flight);
+  return flight;
+});
 
 function leave(flights: Flights, id: string, flight: Flight): Effect.Effect<void> {
   return Effect.suspend(() => {
@@ -144,41 +140,34 @@ function shared<E, R>(flights: Flights, id: string, run: Effect.Effect<Settled, 
   return result as Effect.Effect<Settled, E, R>;
 }
 
-function recordNote(note: { source: string; fetchedAt: number; reason: string }): Effect.Effect<void> {
-  return Effect.gen(function* () {
-    const notes = yield* Effect.serviceOption(StaleNotes);
-    if (Option.isSome(notes)) yield* Ref.update(notes.value, (all) => [...all, note]);
-  });
-}
+const recordNote = Effect.fn("core.recordNote")(function* (note: { source: string; fetchedAt: number; reason: string }): Effect.fn.Return<void> {
+  const notes = yield* Effect.serviceOption(StaleNotes);
+  if (Option.isSome(notes)) yield* Ref.update(notes.value, (all) => [...all, note]);
+});
 
 /** The stored value in place of a failed fetch, when the failure allows it and the row is within its limit. */
-function fallback<A, E>(route: CacheRoute<A>, stored: Stored<A> | undefined, cause: Cause.Cause<E>): Effect.Effect<A, E> {
-  return Effect.gen(function* () {
-    const reason = cause.reasons.find(Cause.isFailReason);
-    const now = yield* Clock.currentTimeMillis;
-    if (!reason || !stored || !isFallbackEligible(reason.error) || stored.row.staleUntil <= now) return yield* Effect.failCause(cause);
-    const fetchedAt = stored.row.fetchedAt;
-    yield* recordNote({ source: route.source, fetchedAt, reason: staleReason(reason.error, now) });
-    yield* Effect.logInfo("serving stale cache entry").pipe(Effect.annotateLogs({ source: route.source, ageSeconds: Math.round((now - fetchedAt) / 1000) }));
-    return stored.value;
-  });
-}
+const fallback = Effect.fn("core.fallback")(function* <A, E>(route: CacheRoute<A>, stored: Stored<A> | undefined, cause: Cause.Cause<E>): Effect.fn.Return<A, E> {
+  const reason = cause.reasons.find(Cause.isFailReason);
+  const now = yield* Clock.currentTimeMillis;
+  if (!reason || !stored || !isFallbackEligible(reason.error) || stored.row.staleUntil <= now) return yield* Effect.failCause(cause);
+  const fetchedAt = stored.row.fetchedAt;
+  yield* recordNote({ source: route.source, fetchedAt, reason: staleReason(reason.error, now) });
+  yield* Effect.logInfo("serving stale cache entry").pipe(Effect.annotateLogs({ source: route.source, ageSeconds: Math.round((now - fetchedAt) / 1000) }));
+  return stored.value;
+});
 
-function cached<A, E, R>(
+const cached = Effect.fn("core.cached")(function* <A, E, R>(
   store: Context.Service.Shape<typeof CacheStore>,
   flights: Flights,
   route: CacheRoute<A>,
-  fetch: Effect.Effect<A, E, R>,
-): Effect.Effect<A, E, R> {
-  return Effect.gen(function* () {
-    const stored = decodeRow(yield* store.get(route.source, route.key), route.valid);
-    const now = yield* Clock.currentTimeMillis;
-    if (stored && !route.fresh && stored.row.freshUntil > now) return stored.value;
-    const exit = yield* Effect.exit(shared(flights, `${route.source}\u0000${route.key}`, fetchAndStore(store, route, fetch)));
-    if (Exit.isSuccess(exit)) return copyOf<A>(exit.value);
-    return yield* fallback(route, stored, exit.cause);
-  });
-}
+  fetch: Effect.Effect<A, E, R>,): Effect.fn.Return<A, E, R> {
+  const stored = decodeRow(yield* store.get(route.source, route.key), route.valid);
+  const now = yield* Clock.currentTimeMillis;
+  if (stored && !route.fresh && stored.row.freshUntil > now) return stored.value;
+  const exit = yield* Effect.exit(shared(flights, `${route.source}\u0000${route.key}`, fetchAndStore(store, route, fetch)));
+  if (Exit.isSuccess(exit)) return copyOf<A>(exit.value);
+  return yield* fallback(route, stored, exit.cause);
+});
 
 export const cacheLayer: Layer.Layer<Cache, never, CacheStore> = Layer.effect(
   Cache,

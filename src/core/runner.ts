@@ -80,26 +80,22 @@ export function staleLines(notes: readonly StaleNote[], now: number): string[] {
   return [...oldest.values()].map((note) => staleLine(note, now));
 }
 
-function failed(tool: ToolDef, cause: Cause.Cause<unknown>, now: number): Effect.Effect<ToolOutcome> {
-  return Effect.gen(function* () {
-    const { message, expected } = clientMessage(cause, now);
-    if (expected) yield* Effect.logInfo("tool error").pipe(Effect.annotateLogs({ tool: tool.name, error: message }));
-    else yield* Effect.logError("tool failed").pipe(Effect.annotateLogs({ tool: tool.name, error: Cause.pretty(cause) }));
-    return { text: message, stale: [], isError: true };
-  });
-}
+const failed = Effect.fn("core.failed")(function* (tool: ToolDef, cause: Cause.Cause<unknown>, now: number): Effect.fn.Return<ToolOutcome> {
+  const { message, expected } = clientMessage(cause, now);
+  if (expected) yield* Effect.logInfo("tool error").pipe(Effect.annotateLogs({ tool: tool.name, error: message }));
+  else yield* Effect.logError("tool failed").pipe(Effect.annotateLogs({ tool: tool.name, error: Cause.pretty(cause) }));
+  return { text: message, stale: [], isError: true };
+});
 
 /** Run one tool call to its outcome. Never fails: errors and defects become `isError` outcomes. */
-export function runTool(tool: ToolDef, input: unknown, o: RunOptions): Effect.Effect<ToolOutcome, never, ToolServices> {
-  return Effect.gen(function* () {
-    const started = yield* Clock.currentTimeMillis;
-    const notes = yield* Ref.make<StaleNote[]>([]);
-    const exit = yield* Effect.exit(Effect.suspend(() => execute(tool, input, o)).pipe(Effect.provideService(StaleNotes, notes)));
-    const now = yield* Clock.currentTimeMillis;
-    yield* Effect.logDebug("tool").pipe(Effect.annotateLogs({ tool: tool.name, ms: now - started }));
-    // an interrupted call (client cancel, shutdown) stays interrupted: nobody waits for an outcome
-    if (Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)) return yield* Effect.interrupt;
-    if (Exit.isFailure(exit)) return yield* failed(tool, exit.cause, now);
-    return { text: exit.value, stale: staleLines(yield* Ref.get(notes), now), isError: false };
-  });
-}
+export const runTool = Effect.fn("core.runTool")(function* (tool: ToolDef, input: unknown, o: RunOptions): Effect.fn.Return<ToolOutcome, never, ToolServices> {
+  const started = yield* Clock.currentTimeMillis;
+  const notes = yield* Ref.make<StaleNote[]>([]);
+  const exit = yield* Effect.exit(Effect.suspend(() => execute(tool, input, o)).pipe(Effect.provideService(StaleNotes, notes)));
+  const now = yield* Clock.currentTimeMillis;
+  yield* Effect.logDebug("tool").pipe(Effect.annotateLogs({ tool: tool.name, ms: now - started }));
+  // an interrupted call (client cancel, shutdown) stays interrupted: nobody waits for an outcome
+  if (Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)) return yield* Effect.interrupt;
+  if (Exit.isFailure(exit)) return yield* failed(tool, exit.cause, now);
+  return { text: exit.value, stale: staleLines(yield* Ref.get(notes), now), isError: false };
+});

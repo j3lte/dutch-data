@@ -87,29 +87,27 @@ function errorBody(read: Effect.Effect<string, UpstreamError>): Effect.Effect<st
  * its filter. A 500 the caller's `refuse` recognises fails as its error (no retries); any other 500 is retried
  * unless the server says the query is not supported (some servers send bad syntax as a 500 too).
  */
-export function getJson<T, E = never>(url: string, o: ODataSpec<E>): Effect.Effect<T, Errors | E, Upstream> {
-  return Effect.gen(function* () {
-    const up = yield* Upstream;
-    const spec: RequestSpec = { source: o.source, url, headers: HEADERS, ...tuning(o) };
-    const got = yield* Effect.scoped(
-      Effect.gen(function* () {
-        const res = yield* up.request({ ...spec, allowStatus: ERROR_BODY_STATUS });
-        if (res.status >= 200 && res.status < 300) return { _tag: "ok" as const, value: yield* parse<T>(yield* up.read(res, spec), url, o.source, res.status) };
-        return { _tag: "error" as const, status: res.status, body: yield* errorBody(up.read(res, spec)) };
-      }),
-    );
-    if (got._tag === "ok") return got.value;
-    const message = odataMessage(got.body);
-    if (got.status === 500) {
-      const refused = o.refuse?.(got.body, message);
-      if (refused !== undefined) return yield* Effect.fail(refused);
-      // other 500s: retried by Upstream's own policy (this time without reading the body ourselves)
-      if (!NOT_SUPPORTED.test(message)) return yield* up.json<T>(spec);
-    }
-    const detail = `${message} (GET ${shortUrl(url)})`;
-    return yield* Effect.fail(new UpstreamError({ source: o.source, status: got.status, message: detail, url, reason: "status" }));
-  });
-}
+export const getJson = Effect.fn("core.getJson")(function* <T, E = never>(url: string, o: ODataSpec<E>): Effect.fn.Return<T, Errors | E, Upstream> {
+  const up = yield* Upstream;
+  const spec: RequestSpec = { source: o.source, url, headers: HEADERS, ...tuning(o) };
+  const got = yield* Effect.scoped(
+    Effect.gen(function* () {
+      const res = yield* up.request({ ...spec, allowStatus: ERROR_BODY_STATUS });
+      if (res.status >= 200 && res.status < 300) return { _tag: "ok" as const, value: yield* parse<T>(yield* up.read(res, spec), url, o.source, res.status) };
+      return { _tag: "error" as const, status: res.status, body: yield* errorBody(up.read(res, spec)) };
+    }),
+  );
+  if (got._tag === "ok") return got.value;
+  const message = odataMessage(got.body);
+  if (got.status === 500) {
+    const refused = o.refuse?.(got.body, message);
+    if (refused !== undefined) return yield* Effect.fail(refused);
+    // other 500s: retried by Upstream's own policy (this time without reading the body ourselves)
+    if (!NOT_SUPPORTED.test(message)) return yield* up.json<T>(spec);
+  }
+  const detail = `${message} (GET ${shortUrl(url)})`;
+  return yield* Effect.fail(new UpstreamError({ source: o.source, status: got.status, message: detail, url, reason: "status" }));
+});
 
 /**
  * Server-driven paging: GET `first`, collect its rows, follow `@odata.nextLink` (v4) or `odata.nextLink` (v3) while
@@ -117,24 +115,21 @@ export function getJson<T, E = never>(url: string, o: ODataSpec<E>): Effect.Effe
  * next. `seed` rows (a first page read elsewhere) lead the result and count towards `max`. Rows are not cut to `max`:
  * the last page is kept whole, the caller trims if it must.
  */
-export function followNextLinks<T, E = never>(
+export const followNextLinks = Effect.fn("core.followNextLinks")(function* <T, E = never>(
   first: string | undefined,
-  o: ODataSpec<E> & { max: number; maxPages?: number; seed?: readonly T[] },
-): Effect.Effect<Followed<T>, Errors | E, Upstream> {
-  return Effect.gen(function* () {
-    const rows: T[] = o.seed ? [...o.seed] : [];
-    const maxPages = o.maxPages ?? Number.POSITIVE_INFINITY;
-    let count: number | undefined;
-    let url = first;
-    for (let pages = 0; url !== undefined && rows.length < o.max && pages < maxPages; pages++) {
-      const page: PageLike<T> = yield* getJson<PageLike<T>, E>(url, o);
-      count ??= page["@odata.count"];
-      for (const r of page.value ?? []) rows.push(r);
-      url = page["@odata.nextLink"] ?? page["odata.nextLink"];
-    }
-    const res: Followed<T> = { rows };
-    if (url !== undefined) res.next = url;
-    if (count !== undefined) res.count = count;
-    return res;
-  });
-}
+  o: ODataSpec<E> & { max: number; maxPages?: number; seed?: readonly T[] },): Effect.fn.Return<Followed<T>, Errors | E, Upstream> {
+  const rows: T[] = o.seed ? [...o.seed] : [];
+  const maxPages = o.maxPages ?? Number.POSITIVE_INFINITY;
+  let count: number | undefined;
+  let url = first;
+  for (let pages = 0; url !== undefined && rows.length < o.max && pages < maxPages; pages++) {
+    const page: PageLike<T> = yield* getJson<PageLike<T>, E>(url, o);
+    count ??= page["@odata.count"];
+    for (const r of page.value ?? []) rows.push(r);
+    url = page["@odata.nextLink"] ?? page["odata.nextLink"];
+  }
+  const res: Followed<T> = { rows };
+  if (url !== undefined) res.next = url;
+  if (count !== undefined) res.count = count;
+  return res;
+});

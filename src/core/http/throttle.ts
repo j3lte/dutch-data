@@ -30,21 +30,19 @@ export function reserve(slots: Slots, t: ThrottleSpec, now: number, maxQueueWait
 }
 
 /** Wait for a slot of `t.key`. */
-export function throttleWait(slots: Slots, t: ThrottleSpec, source: string, url: string): Effect.Effect<void, UpstreamError> {
-  return Effect.gen(function* () {
-    const settings = yield* UpstreamSettings;
-    const deadline = yield* Deadline;
-    const now = yield* Clock.currentTimeMillis;
-    // same rule as fitsBudget, read once so checking and reserving happen in one synchronous step
-    const latestStart = deadline === undefined ? Infinity : deadline - MARGIN_MS;
-    const r = reserve(slots, t, now, settings.maxQueueWaitMs, latestStart);
-    if (r._tag === "full") {
-      const message = `too many queued requests (next slot in ${Math.ceil(r.ms / 1000)} s); try again later`;
-      return yield* new UpstreamError({ source, status: 0, message, url, reason: "refused" });
-    }
-    if (r._tag === "deadline") {
-      return yield* new UpstreamError({ source, status: 0, message: "no time left within the tool's deadline", url, reason: "deadline" });
-    }
-    if (r.ms > 0) yield* Effect.sleep(r.ms);
-  });
-}
+export const throttleWait = Effect.fn("core.throttleWait")(function* (slots: Slots, t: ThrottleSpec, source: string, url: string): Effect.fn.Return<void, UpstreamError> {
+  const settings = yield* UpstreamSettings;
+  const deadline = yield* Deadline;
+  const now = yield* Clock.currentTimeMillis;
+  // same rule as fitsBudget, read once so checking and reserving happen in one synchronous step
+  const latestStart = deadline === undefined ? Infinity : deadline - MARGIN_MS;
+  const r = reserve(slots, t, now, settings.maxQueueWaitMs, latestStart);
+  if (r._tag === "full") {
+    const message = `too many queued requests (next slot in ${Math.ceil(r.ms / 1000)} s); try again later`;
+    return yield* new UpstreamError({ source, status: 0, message, url, reason: "refused" });
+  }
+  if (r._tag === "deadline") {
+    return yield* new UpstreamError({ source, status: 0, message: "no time left within the tool's deadline", url, reason: "deadline" });
+  }
+  if (r.ms > 0) yield* Effect.sleep(r.ms);
+});

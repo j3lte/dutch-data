@@ -314,20 +314,16 @@ function logWarn(message: string, fields: Record<string, unknown>): Effect.Effec
   return Effect.logWarning(message).pipe(Effect.annotateLogs(fields));
 }
 
-function rebuild(h: Handle, damaged: string): Effect.Effect<Step> {
-  return Effect.gen(function* () {
-    yield* logWarn("cache file damaged, rebuilding", { source: h.source, error: damaged });
-    return removeFiles(h.file) ? { kind: "again" } : { kind: "fail", reason: `could not delete damaged ${h.file}` };
-  });
-}
+const rebuild = Effect.fn("core.rebuild")(function* (h: Handle, damaged: string): Effect.fn.Return<Step> {
+  yield* logWarn("cache file damaged, rebuilding", { source: h.source, error: damaged });
+  return removeFiles(h.file) ? { kind: "again" } : { kind: "fail", reason: `could not delete damaged ${h.file}` };
+});
 
-function reset(h: Handle, from: number): Effect.Effect<Step> {
-  return Effect.gen(function* () {
-    if (!removeFiles(h.file)) return { kind: "fail", reason: `could not delete ${h.file} (cache version ${from})` };
-    yield* Effect.logInfo("cache reset").pipe(Effect.annotateLogs({ source: h.source, from, to: CACHE_SCHEMA_VERSION }));
-    return { kind: "again" };
-  });
-}
+const reset = Effect.fn("core.reset")(function* (h: Handle, from: number): Effect.fn.Return<Step> {
+  if (!removeFiles(h.file)) return { kind: "fail", reason: `could not delete ${h.file} (cache version ${from})` };
+  yield* Effect.logInfo("cache reset").pipe(Effect.annotateLogs({ source: h.source, from, to: CACHE_SCHEMA_VERSION }));
+  return { kind: "again" };
+});
 
 function onOpenError(h: Handle, owned: boolean, e: DbOpenError): Effect.Effect<Step> {
   if (!e.damaged) return Effect.succeed({ kind: "fail", reason: e.message });
@@ -349,30 +345,26 @@ function afterSetup(h: Handle, db: SqliteDb, ownership: Ownership): Effect.Effec
   return s.kind === "notours" ? Effect.succeed({ kind: "refuse", reason: notOurs(h.file) }) : reset(h, s.from);
 }
 
-function attemptOpen(st: State, h: Handle): Effect.Effect<Step> {
-  return Effect.gen(function* () {
-    try {
-      mkdirSync(st.cacheDir, { recursive: true });
-    } catch (e) {
-      return { kind: "fail", reason: errorText(e) };
-    }
-    const ownership = headerOwnership(h.file);
-    if (ownership === "foreign") return { kind: "refuse", reason: notOurs(h.file) };
-    const opened = yield* Effect.result(st.files.open(h.file));
-    if (opened._tag === "Failure") return yield* onOpenError(h, ownership !== "unstamped", opened.failure);
-    return yield* afterSetup(h, opened.success, ownership);
-  });
-}
+const attemptOpen = Effect.fn("core.attemptOpen")(function* (st: State, h: Handle): Effect.fn.Return<Step> {
+  try {
+    mkdirSync(st.cacheDir, { recursive: true });
+  } catch (e) {
+    return { kind: "fail", reason: errorText(e) };
+  }
+  const ownership = headerOwnership(h.file);
+  if (ownership === "foreign") return { kind: "refuse", reason: notOurs(h.file) };
+  const opened = yield* Effect.result(st.files.open(h.file));
+  if (opened._tag === "Failure") return yield* onOpenError(h, ownership !== "unstamped", opened.failure);
+  return yield* afterSetup(h, opened.success, ownership);
+});
 
-function openSteps(st: State, h: Handle): Effect.Effect<Exclude<Step, { kind: "again" }>> {
-  return Effect.gen(function* () {
-    for (let i = 0; i < OPEN_ATTEMPTS; i++) {
-      const step = yield* attemptOpen(st, h);
-      if (step.kind !== "again") return step;
-    }
-    return { kind: "fail", reason: "cache file keeps changing under us" } as const;
-  });
-}
+const openSteps = Effect.fn("core.openSteps")(function* (st: State, h: Handle): Effect.fn.Return<Exclude<Step, { kind: "again" }>> {
+  for (let i = 0; i < OPEN_ATTEMPTS; i++) {
+    const step = yield* attemptOpen(st, h);
+    if (step.kind !== "again") return step;
+  }
+  return { kind: "fail", reason: "cache file keeps changing under us" } as const;
+});
 
 /** The open handle, or null while the cache for this source is unusable. */
 function openHandle(st: State, h: Handle): Effect.Effect<SqliteDb | null> {
@@ -380,8 +372,8 @@ function openHandle(st: State, h: Handle): Effect.Effect<SqliteDb | null> {
   return h.db ? Effect.succeed(h.db) : openLocked(st, h);
 }
 
-function openLocked(st: State, h: Handle): Effect.Effect<SqliteDb | null> {
-  return Effect.gen(function* () {
+const openLocked = Effect.fn("core.openLocked")(
+  function* (st: State, h: Handle): Effect.fn.Return<SqliteDb | null> {
     if (h.db) return h.db;
     const now = yield* Clock.currentTimeMillis;
     if (h.db === null && now < h.retryAt) return null;
@@ -396,8 +388,9 @@ function openLocked(st: State, h: Handle): Effect.Effect<SqliteDb | null> {
     h.unavailable = step.reason;
     h.retryAt = now + RETRY_OPEN_MS;
     return null;
-  }).pipe(Semaphore.withPermit(st.lock), Effect.uninterruptible);
-}
+  },
+  (effect, st) => effect.pipe(Semaphore.withPermit(st.lock), Effect.uninterruptible),
+);
 
 function closeHandle(h: Handle): void {
   closeQuietly(h.db);
@@ -494,44 +487,38 @@ function handleFor(st: State, source: string): Effect.Effect<Handle> {
 }
 
 /** A damaged file of ours goes (it is rebuilt on the next open); any other error is logged and costs this call only. */
-function onDbError(h: Handle, e: unknown): Effect.Effect<void> {
-  return Effect.gen(function* () {
-    if (!isDamagedDbError(e)) return yield* Effect.logDebug("cache error").pipe(Effect.annotateLogs({ source: h.source, error: errorText(e) }));
-    yield* logWarn("cache file damaged, resetting", { source: h.source });
-    closeHandle(h);
-    removeFiles(h.file);
-  });
-}
+const onDbError = Effect.fn("core.onDbError")(function* (h: Handle, e: unknown): Effect.fn.Return<void> {
+  if (!isDamagedDbError(e)) return yield* Effect.logDebug("cache error").pipe(Effect.annotateLogs({ source: h.source, error: errorText(e) }));
+  yield* logWarn("cache file damaged, resetting", { source: h.source });
+  closeHandle(h);
+  removeFiles(h.file);
+});
 
 /** Run `f` on the source's open file; `fallback` when the cache is unusable or `f` throws. */
-function withDb<A>(st: State, source: string, fallback: A, f: (db: SqliteDb, h: Handle, now: number) => A): Effect.Effect<A> {
-  return Effect.gen(function* () {
-    const h = yield* handleFor(st, source);
-    const db = yield* openHandle(st, h);
-    if (!db) return fallback;
-    const now = yield* Clock.currentTimeMillis;
-    try {
-      return f(db, h, now);
-    } catch (e) {
-      yield* onDbError(h, e);
-      return fallback;
-    }
-  });
-}
+const withDb = Effect.fn("core.withDb")(function* <A>(st: State, source: string, fallback: A, f: (db: SqliteDb, h: Handle, now: number) => A): Effect.fn.Return<A> {
+  const h = yield* handleFor(st, source);
+  const db = yield* openHandle(st, h);
+  if (!db) return fallback;
+  const now = yield* Clock.currentTimeMillis;
+  try {
+    return f(db, h, now);
+  } catch (e) {
+    yield* onDbError(h, e);
+    return fallback;
+  }
+});
 
 function get(st: State, disabled: boolean, source: string, key: string): Effect.Effect<Row | undefined> {
   if (disabled) return Effect.succeed(undefined);
   return withDb<Row | undefined>(st, source, undefined, (db, _h, now) => db.prepare(ROW_SELECT).get<Row>(key, now));
 }
 
-function put(st: State, disabled: boolean, source: string, row: Row): Effect.Effect<void> {
-  if (disabled) return Effect.void;
-  return Effect.gen(function* () {
-    const maxMb = maxMbOf(st, source);
-    const stored = yield* withDb(st, source, true, (db, h, now) => putRow(db, h, row, maxMb, now));
-    if (!stored) yield* Effect.logDebug("cache value larger than maxMb, not stored").pipe(Effect.annotateLogs({ source, maxMb }));
-  });
-}
+const put = Effect.fn("core.put")(function* (st: State, disabled: boolean, source: string, row: Row): Effect.fn.Return<void> {
+  if (disabled) return;
+  const maxMb = maxMbOf(st, source);
+  const stored = yield* withDb(st, source, true, (db, h, now) => putRow(db, h, row, maxMb, now));
+  if (!stored) yield* Effect.logDebug("cache value larger than maxMb, not stored").pipe(Effect.annotateLogs({ source, maxMb }));
+});
 
 function invalidate(st: State, disabled: boolean, source: string, key: string): Effect.Effect<void> {
   if (disabled) return Effect.void;
@@ -542,15 +529,13 @@ function knownSources(st: State): string[] {
   return [...new Set([...st.limits.keys(), ...st.handles.keys()])].sort();
 }
 
-function statsOne(st: State, source: string): Effect.Effect<CacheStats> {
-  return Effect.gen(function* () {
-    const h = yield* handleFor(st, source);
-    // looking doesn't create a file
-    if (!existsSync(h.file) && !h.db) return toStats(st, h, undefined);
-    const r = yield* withDb<RawStats | undefined>(st, source, undefined, (db, _h, now) => readStats(db, now));
-    return toStats(st, h, r);
-  });
-}
+const statsOne = Effect.fn("core.statsOne")(function* (st: State, source: string): Effect.fn.Return<CacheStats> {
+  const h = yield* handleFor(st, source);
+  // looking doesn't create a file
+  if (!existsSync(h.file) && !h.db) return toStats(st, h, undefined);
+  const r = yield* withDb<RawStats | undefined>(st, source, undefined, (db, _h, now) => readStats(db, now));
+  return toStats(st, h, r);
+});
 
 function stats(st: State, source?: string): Effect.Effect<CacheStats[]> {
   const ids = source === undefined ? knownSources(st).filter((id) => existsSync(join(st.cacheDir, `${id}.db`))) : [source];
@@ -558,64 +543,59 @@ function stats(st: State, source?: string): Effect.Effect<CacheStats[]> {
 }
 
 /** Whether clear() may delete `file`: missing/empty, stamped, or an unstamped file with the 0.1 schema. */
-function deletable(st: State, file: string): Effect.Effect<boolean> {
+const deletable = Effect.fn("core.deletable")(function* (st: State, file: string): Effect.fn.Return<boolean> {
   const ownership = headerOwnership(file);
-  if (ownership !== "unstamped") return Effect.succeed(ownership !== "foreign");
-  return Effect.gen(function* () {
-    const opened = yield* Effect.result(st.files.open(file));
-    if (opened._tag === "Failure") return false;
-    const db = opened.success;
-    try {
-      db.exec("PRAGMA busy_timeout = 5000");
-      return hasV01Schema(db);
-    } catch {
-      return false;
-    } finally {
-      closeQuietly(db);
-    }
-  });
-}
-
-function clearOne(st: State, source: string): Effect.Effect<boolean> {
-  return Effect.gen(function* () {
-    if (!SOURCE_ID.test(source)) return yield* Effect.die(invalidSource(source));
-    const h = st.handles.get(source);
-    if (h) closeHandle(h);
-    st.handles.delete(source);
-    const file = join(st.cacheDir, `${source}.db`);
-    if (!existsSync(file)) return false;
-    if (!(yield* deletable(st, file))) {
-      yield* logWarn("not deleting cache file", { source, error: notOurs(file) });
-      return false;
-    }
-    if (removeFiles(file)) return true;
-    yield* logWarn("could not delete cache file", { source, file });
+  if (ownership !== "unstamped") return ownership !== "foreign";
+  const opened = yield* Effect.result(st.files.open(file));
+  if (opened._tag === "Failure") return false;
+  const db = opened.success;
+  try {
+    db.exec("PRAGMA busy_timeout = 5000");
+    return hasV01Schema(db);
+  } catch {
     return false;
-  });
-}
+  } finally {
+    closeQuietly(db);
+  }
+});
 
-function clear(st: State, source?: string): Effect.Effect<string[]> {
-  const ids = source === undefined ? knownSources(st) : [source];
-  return Effect.gen(function* () {
+const clearOne = Effect.fn("core.clearOne")(function* (st: State, source: string): Effect.fn.Return<boolean> {
+  if (!SOURCE_ID.test(source)) return yield* Effect.die(invalidSource(source));
+  const h = st.handles.get(source);
+  if (h) closeHandle(h);
+  st.handles.delete(source);
+  const file = join(st.cacheDir, `${source}.db`);
+  if (!existsSync(file)) return false;
+  if (!(yield* deletable(st, file))) {
+    yield* logWarn("not deleting cache file", { source, error: notOurs(file) });
+    return false;
+  }
+  if (removeFiles(file)) return true;
+  yield* logWarn("could not delete cache file", { source, file });
+  return false;
+});
+
+const clear = Effect.fn("core.clear")(
+  function* (st: State, source: string | undefined): Effect.fn.Return<string[]> {
+    const ids = source === undefined ? knownSources(st) : [source];
     const removed: string[] = [];
     for (const id of ids) if (yield* clearOne(st, id)) removed.push(id);
     return removed;
-  }).pipe(Semaphore.withPermit(st.lock), Effect.uninterruptible);
-}
+  },
+  (effect, st) => effect.pipe(Semaphore.withPermit(st.lock), Effect.uninterruptible),
+);
 
-function query(st: State, source: string, sql: string): Effect.Effect<unknown[], ToolInputError> {
-  return Effect.gen(function* () {
-    if (!SOURCE_ID.test(source)) return yield* new ToolInputError({ message: invalidSource(source).message });
-    const h = yield* handleFor(st, source);
-    const db = yield* openHandle(st, h);
-    if (!db) return yield* new ToolInputError({ message: `cache for ${source} is unavailable${h.unavailable ? `: ${h.unavailable}` : ""}` });
-    try {
-      return db.prepare(sql).all<unknown>();
-    } catch (e) {
-      return yield* new ToolInputError({ message: errorText(e) });
-    }
-  });
-}
+const query = Effect.fn("core.query")(function* (st: State, source: string, sql: string): Effect.fn.Return<unknown[], ToolInputError> {
+  if (!SOURCE_ID.test(source)) return yield* new ToolInputError({ message: invalidSource(source).message });
+  const h = yield* handleFor(st, source);
+  const db = yield* openHandle(st, h);
+  if (!db) return yield* new ToolInputError({ message: `cache for ${source} is unavailable${h.unavailable ? `: ${h.unavailable}` : ""}` });
+  try {
+    return db.prepare(sql).all<unknown>();
+  } catch (e) {
+    return yield* new ToolInputError({ message: errorText(e) });
+  }
+});
 
 function closeAll(st: State): void {
   for (const h of st.handles.values()) closeHandle(h);

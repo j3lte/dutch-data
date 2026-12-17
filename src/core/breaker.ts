@@ -78,36 +78,34 @@ const make = Effect.gen(function* () {
     });
 
   /** Outcome of a call admitted while closed. A late result after the breaker moved on is ignored. */
-  const settleRun = (key: string, exit: Exit.Exit<unknown, unknown>): Effect.Effect<void> =>
-    Effect.gen(function* () {
-      const success = Exit.isSuccess(exit);
-      if (!success && !isFailureThatCounts(exit)) return;
-      const now = yield* Clock.currentTimeMillis;
-      let opened: number | undefined;
-      yield* update(key, (s) => {
-        if (s._tag !== "closed") return s;
-        const next = success ? CLOSED : recordFailure(s, now);
-        opened = next._tag === "open" ? next.until : undefined;
-        return next;
-      });
-      if (opened !== undefined) yield* logOpen(key, opened);
+  const settleRun = Effect.fn("core.settleRun")(function* (key: string, exit: Exit.Exit<unknown, unknown>): Effect.fn.Return<void> {
+    const success = Exit.isSuccess(exit);
+    if (!success && !isFailureThatCounts(exit)) return;
+    const now = yield* Clock.currentTimeMillis;
+    let opened: number | undefined;
+    yield* update(key, (s) => {
+      if (s._tag !== "closed") return s;
+      const next = success ? CLOSED : recordFailure(s, now);
+      opened = next._tag === "open" ? next.until : undefined;
+      return next;
     });
+    if (opened !== undefined) yield* logOpen(key, opened);
+  });
 
-  const settleProbe = (key: string, probeFrom: number, exit: Exit.Exit<unknown, unknown>): Effect.Effect<void> =>
-    Effect.gen(function* () {
-      const now = yield* Clock.currentTimeMillis;
-      if (Exit.isSuccess(exit)) {
-        yield* update(key, () => CLOSED);
-        return yield* logClosed(key);
-      }
-      if (!isFailureThatCounts(exit)) {
-        yield* update(key, () => ({ _tag: "open", until: probeFrom }));
-        return;
-      }
-      const until = now + BREAKER.openMs;
-      yield* update(key, () => ({ _tag: "open", until }));
-      yield* logOpen(key, until);
-    });
+  const settleProbe = Effect.fn("core.settleProbe")(function* (key: string, probeFrom: number, exit: Exit.Exit<unknown, unknown>): Effect.fn.Return<void> {
+    const now = yield* Clock.currentTimeMillis;
+    if (Exit.isSuccess(exit)) {
+      yield* update(key, () => CLOSED);
+      return yield* logClosed(key);
+    }
+    if (!isFailureThatCounts(exit)) {
+      yield* update(key, () => ({ _tag: "open", until: probeFrom }));
+      return;
+    }
+    const until = now + BREAKER.openMs;
+    yield* update(key, () => ({ _tag: "open", until }));
+    yield* logOpen(key, until);
+  });
 
   function guard<A, E, R>(key: string, source: string, effect: Effect.Effect<A, E, R>): Effect.Effect<A, E | SourceUnavailable, R> {
     // Uninterruptible from admission to the exit hook: a probe that is admitted always settles, so half-open can't stick
