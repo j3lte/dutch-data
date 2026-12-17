@@ -2,8 +2,10 @@
  * CBS StatLine client: the stable surface other sources (politie) build on. Everything goes through the `cbs`
  * cache file (metadata, code lists, catalog) and the shared http client; there are no global flags.
  *
- *   const q = await buildQuery("03759ned", { RegioS: "GM0363,GM0344", Perioden: "2020..2025" }, "M000352");
- *   const r = await run(q);          // { tabel, titel, bron, vast, kolommen, rijen, … }
+ * Every call is an Effect (services: Upstream, Cache, Memo):
+ *
+ *   const q = yield* buildQuery("03759ned", { RegioS: "GM0363,GM0344", Perioden: "2020..2025" }, "M000352");
+ *   const r = yield* run(q);         // { tabel, titel, bron, vast, kolommen, rijen, … }
  *   const k = Object.keys(r.kolommen)[0];  // column key of M000352
  *
  * Two backends, one normalized model:
@@ -14,11 +16,11 @@
  *        ≤10 000 rows per ODataApi call, broken ranges, $orderby ignored.
  */
 export { catalog, catalogDerden, findTable, latestTable, searchCatalog } from "./catalog.ts";
-export { CBS, SOURCE_ID, V3_HOSTS, V4 } from "./http.ts";
-export { getCodes, getMeta } from "./meta.ts";
+export { CBS, CBS_MAX_BYTES, CBS_TIMEOUT_MS, SOURCE_ID, V3_HOSTS, V4, type CbsError } from "./http.ts";
+export { getCodes, getMeta, type MetaError, type MetaServices } from "./meta.ts";
 export { buildQuery, run, type BuildOptions } from "./query.ts";
 export { gebieden, regionMembers, type Gebied } from "./regions.ts";
 export { isGeo, isTime, matchCode } from "./select.ts";
 export type { CatEntry, Cell, Code, CodeList, Column, Dim, Measure, Meta, Query, Result, Row } from "./types.ts";
 export { vastCode } from "./util.ts";
-export { capRefusal, V3_CAP, v3Fetch } from "./v3.ts";
+export { CapError, capRefusal, V3_CAP, v3Fetch, type V3Options } from "./v3.ts";

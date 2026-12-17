@@ -12,9 +12,10 @@ import type { AppConfig } from "./config.ts";
 import type { SqliteFiles } from "./db.ts";
 import type { SourceUnavailable, ToolInputError, UpstreamError } from "./errors.ts";
 import type { Upstream } from "./http/upstream.ts";
+import type { Memo } from "./memo.ts";
 
 /** Services a handler may use. Grows when a source needs more (PdfText, Task 23). */
-export type ToolServices = AppConfig | Upstream | Cache | CacheStore | SqliteFiles;
+export type ToolServices = AppConfig | Upstream | Cache | CacheStore | SqliteFiles | Memo;
 
 export type ToolFailure = ToolInputError | UpstreamError | SourceUnavailable;
 

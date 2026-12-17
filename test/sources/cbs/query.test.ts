@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { ToolInputError, UpstreamError } from "../../../src/errors.ts";
+import { ToolInputError, UpstreamError } from "../../../src/core/errors.ts";
 import { searchCatalog, v4Lags } from "../../../src/sources/cbs/catalog.ts";
 import { addShare, ageBands, sumBands, type Band } from "../../../src/sources/cbs/demography.ts";
 import { V4_PAGE } from "../../../src/sources/cbs/http.ts";

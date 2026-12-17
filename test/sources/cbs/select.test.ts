@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { ToolInputError } from "../../../src/errors.ts";
+import { ToolInputError } from "../../../src/core/errors.ts";
 import { parseDefaultSelection } from "../../../src/sources/cbs/meta.ts";
 import { defaultCode, groupCodes, matchCode, resolveMeasures, resolvePeriods, resolveSel, toPeriodCode } from "../../../src/sources/cbs/select.ts";
 import type { CodeList, Dim, Meta } from "../../../src/sources/cbs/types.ts";

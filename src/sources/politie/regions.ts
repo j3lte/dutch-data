@@ -4,7 +4,7 @@
  * "Gebieden in Nederland", through the cbs source).
  */
 import { ToolInputError } from "../../errors.ts";
-import { gebieden as cbsGebieden } from "../cbs/lib.ts";
+import { gebieden as cbsGebieden } from "../cbs/legacy/lib.ts";
 import { META_TTL, rows } from "./client.ts";
 import { dim, geoKey } from "./meta.ts";
 import { pushTo } from "../../lib/multimap.ts";

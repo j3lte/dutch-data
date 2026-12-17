@@ -12,7 +12,7 @@ import { UpstreamError } from "../../errors.ts";
 import { readText, request, type RequestOptions } from "../../http-client.ts";
 import { parseJson } from "../../lib/json.ts";
 import { getJson, odataMessage, qs, type ODataOptions, type RawRow } from "../../lib/odata.ts";
-import { capRefusal, V3_CAP, v3Fetch } from "../cbs/lib.ts";
+import { capRefusal, V3_CAP, v3Fetch } from "../cbs/legacy/lib.ts";
 
 export const SOURCE = "politie";
 export const HOST = "https://dataderden.cbs.nl";

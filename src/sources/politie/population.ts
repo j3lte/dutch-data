@@ -8,7 +8,7 @@
  * Everything one table needs goes into a single server-side filtered request (1–3 calls in all).
  */
 import { num } from "../../lib/numbers.ts";
-import { buildQuery, getCodes, getMeta, latestTable, run, vastCode, type CatEntry, type Result } from "../cbs/lib.ts";
+import { buildQuery, getCodes, getMeta, latestTable, run, vastCode, type CatEntry, type Result } from "../cbs/legacy/lib.ts";
 import { hierarchy } from "./regions.ts";
 
 const T_BEV = "03759ned";

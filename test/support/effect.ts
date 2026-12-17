@@ -7,7 +7,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Effect, Exit, Layer } from "effect";
+import { Effect, Exit, Layer, ManagedRuntime } from "effect";
 import type { Scope } from "effect";
 import { FetchHttpClient, type HttpClient } from "effect/http";
 import { TestClock } from "effect/testing";
@@ -18,6 +18,7 @@ import { AppConfig, configFromEnv } from "../../src/core/config.ts";
 import { SqliteFiles, sqliteFilesLayer } from "../../src/core/db.ts";
 import { Upstream, upstreamLayer } from "../../src/core/http/upstream.ts";
 import { isLogLevel, loggerLayer } from "../../src/core/log.ts";
+import { Memo, memoLayer } from "../../src/core/memo.ts";
 
 export interface FetchCall {
   url: string;
@@ -38,7 +39,7 @@ export interface TestWorld {
 }
 
 /** Services `runTest` provides. Grows as core tasks land. */
-export type TestServices = AppConfig | HttpClient.HttpClient | SqliteFiles | CacheStore | Cache | Breaker | Upstream | Scope.Scope;
+export type TestServices = AppConfig | HttpClient.HttpClient | SqliteFiles | CacheStore | Cache | Breaker | Upstream | Memo | Scope.Scope;
 
 /** Services `testLayer` must build; `Scope` comes from `Effect.scoped`. A service missing from the layer fails to compile. */
 type LayerServices = Exclude<TestServices, Scope.Scope>;
@@ -90,7 +91,7 @@ function testLayer(w: TestWorld, o: TestOptions): Layer.Layer<LayerServices> {
   const store = cacheStoreLayer.pipe(Layer.provide(Layer.merge(config, sqliteFilesLayer)));
   const cache = cacheLayer.pipe(Layer.provideMerge(store));
   const upstream = upstreamLayer.pipe(Layer.provideMerge(Layer.mergeAll(http, cache, breakerLayer)));
-  const base = Layer.mergeAll(upstream, config, logger, sqliteFilesLayer);
+  const base = Layer.mergeAll(upstream, config, logger, sqliteFilesLayer, memoLayer);
   return o.clock === "test" ? Layer.merge(base, TestClock.layer()) : base;
 }
 
@@ -111,4 +112,29 @@ export function runTest<A, E>(effect: Effect.Effect<A, E, TestServices>, o: Test
 
 export function runTestExit<A, E>(effect: Effect.Effect<A, E, TestServices>, o: TestOptions = {}): Promise<Exit.Exit<A, E>> {
   return run(effect, o, (e) => Effect.runPromiseExit(e));
+}
+
+/**
+ * One world kept across several awaited runs (a test that calls tools one after another and checks what the cache
+ * saved): the services stay up until `dispose`. `world()` points at this session's world while it is the newest.
+ */
+export interface TestSession {
+  world: TestWorld;
+  run<A, E>(effect: Effect.Effect<A, E, TestServices>): Promise<A>;
+  runExit<A, E>(effect: Effect.Effect<A, E, TestServices>): Promise<Exit.Exit<A, E>>;
+  dispose(): Promise<void>;
+}
+
+export function testSession(o: TestOptions = {}): TestSession {
+  const w = begin();
+  const runtime = ManagedRuntime.make(testLayer(w, o));
+  return {
+    world: w,
+    run: (effect) => runtime.runPromise(Effect.scoped(effect)),
+    runExit: (effect) => runtime.runPromiseExit(Effect.scoped(effect)),
+    async dispose() {
+      await runtime.dispose();
+      rmSync(w.cacheDir, { recursive: true, force: true });
+    },
+  };
 }

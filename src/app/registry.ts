@@ -10,12 +10,14 @@ import { AppConfig, type Config } from "../core/config.ts";
 import { ConfigError } from "../core/errors.ts";
 import { defineTool, type Source, type ToolDef } from "../core/tool.ts";
 import { runtimeName, runtimeVersion } from "../runtime/index.ts";
+import { source as cbs } from "../sources/cbs/index.ts";
 import { source as overheid } from "../sources/overheid/index.ts";
 import { source as rechtspraak } from "../sources/rechtspraak/index.ts";
 import { VERSION } from "../version.ts";
 
 /** Data sources, in the order tools are listed. Ported sources are appended here (Tasks 18-23). */
-const DATA_SOURCES: readonly Source[] = [rechtspraak, overheid];
+// final order (Task 24): cbs, politie, tk, rechtspraak, overheid
+const DATA_SOURCES: readonly Source[] = [cbs, rechtspraak, overheid];
 
 const META_ID = "dutch-data";
 

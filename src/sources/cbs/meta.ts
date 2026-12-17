@@ -2,13 +2,16 @@
  * Table metadata (dimensions, measures) and code lists (codes + hierarchy groups), normalized over v4 and v3.
  * Cached per table until the catalog reports a newer `Modified` (30-day TTL as an upper bound).
  */
-import { cached } from "../../cache.ts";
-import { ToolInputError } from "../../errors.ts";
-import { findTable } from "./catalog.ts";
-import { getJson, qs, type ODataPage, type RawRow } from "../../lib/odata.ts";
-import { v3Fetch } from "./v3.ts";
+import { Effect } from "effect";
+import { Cache, type CacheRoute } from "../../core/cache/cache.ts";
+import { inputError, type ToolInputError } from "../../core/errors.ts";
+import type { Upstream } from "../../core/http/upstream.ts";
+import type { Memo } from "../../core/memo.ts";
+import { qs, type ODataPage, type RawRow } from "../../lib/odata.ts";
 import { slug } from "../../lib/text.ts";
-import { CBS, SOURCE_ID, V3_DERDEN, V4, v4All } from "./http.ts";
+import { findTable } from "./catalog.ts";
+import { CBS, cbsJson, SOURCE_ID, V3_DERDEN, V4, v4All, type CbsError } from "./http.ts";
+import { v3Fetch } from "./v3.ts";
 import type { CatEntry, Code, CodeList, Dim, Group, Measure, Meta } from "./types.ts";
 
 /** Metadata and code lists live until the table changes; this TTL only bounds unused entries. */
@@ -55,16 +58,34 @@ function bronOf(e: CatEntry): string {
     : `https://opendata.cbs.nl/statline/#/CBS/${e.lang}/dataset/${e.id}/table`;
 }
 
+/** Services of the metadata lookups: the catalog (memo, cache) and the fetches. */
+export type MetaServices = Upstream | Cache | Memo;
+export type MetaError = CbsError | ToolInputError;
+
+/** `fetch` through the cbs cache under `key`, fresh for the metadata TTL while `valid` holds (the table's Modified). */
+function cachedMeta<A, E, R>(key: string, valid: (v: A) => boolean, fetch: Effect.Effect<A, E, R>): Effect.Effect<A, E, R | Cache> {
+  return Effect.gen(function* () {
+    const cache = yield* Cache;
+    const route: CacheRoute<A> = { source: SOURCE_ID, key, ttlSeconds: META_TTL_S, valid };
+    return yield* cache.cached(route, fetch);
+  });
+}
+
 /**
  * Normalized metadata for a table: v4 unless the table isn't there, `forceV3`, or v4 lags v3 (then v3 with a
  * `note`; `forceV4` keeps v4). Cached until the catalog shows a newer Modified.
  */
-export async function getMeta(id: string, forceV3 = false, forceV4 = false): Promise<Meta> {
-  const e = await findTable(id);
-  const backend = (e.v4 || (forceV4 && e.v4Behind)) && !forceV3 ? "v4" : "v3";
-  const meta = await cached<Meta>(SOURCE_ID, `meta:${backend}:${e.id}`, META_TTL_S, () => (backend === "v4" ? metaV4(e) : metaV3(e)), {
-    valid: (m) => m.modified === e.modified,
+export function getMeta(id: string, forceV3 = false, forceV4 = false): Effect.Effect<Meta, MetaError, MetaServices> {
+  return Effect.gen(function* () {
+    const e = yield* findTable(id);
+    const backend = (e.v4 || (forceV4 && e.v4Behind)) && !forceV3 ? "v4" : "v3";
+    const meta = yield* cachedMeta<Meta, CbsError, Upstream>(`meta:${backend}:${e.id}`, (m) => m.modified === e.modified, backend === "v4" ? metaV4(e) : metaV3(e));
+    return lagNote(e, backend, meta);
   });
+}
+
+/** A table where v4 lags v3: the metadata with a note on which backend serves it and what that means. */
+function lagNote(e: CatEntry, backend: "v4" | "v3", meta: Meta): Meta {
   if (!e.v4Behind) return meta;
   const lag = `datasets.cbs.nl (v4) lags opendata.cbs.nl (v3) for ${e.id} (v4 changed ${e.v4Behind}, v3 ${e.modified}) and can miss the newest periods`;
   const note =
@@ -106,16 +127,31 @@ interface V4Group {
   ParentId?: string | null;
 }
 
-async function metaV4(e: CatEntry): Promise<Meta> {
-  const b = v4Base({ id: e.id, catalog: e.catalog });
-  const [props, dims, mcodes, mgroups] = await Promise.all([
-    getJson<V4Properties>(`${b}/Properties`, CBS),
-    getJson<ODataPage<V4Dimension>>(`${b}/Dimensions`, CBS),
-    getJson<ODataPage<V4MeasureCode>>(`${b}/MeasureCodes${qs({ $select: "Identifier,Title,Unit,Decimals,DataType,MeasureGroupId" })}`, CBS),
-    getJson<ODataPage<V4Group>>(`${b}/MeasureGroups${qs({ $select: "Id,Title,ParentId" })}`, CBS).catch((): ODataPage<V4Group> => ({ value: [] })),
-  ]);
+/** An optional metadata part: a failed fetch counts as empty (measure groups only label columns). */
+function orEmpty<T>(fetch: Effect.Effect<ODataPage<T>, CbsError, Upstream>): Effect.Effect<ODataPage<T>, never, Upstream> {
+  return Effect.orElseSucceed(fetch, (): ODataPage<T> => ({ value: [] }));
+}
+
+function metaV4(e: CatEntry): Effect.Effect<Meta, CbsError, Upstream> {
+  return Effect.gen(function* () {
+    const b = v4Base({ id: e.id, catalog: e.catalog });
+    const [props, dims, mcodes, mgroups] = yield* Effect.all(
+      [
+        cbsJson<V4Properties>(`${b}/Properties`),
+        cbsJson<ODataPage<V4Dimension>>(`${b}/Dimensions`),
+        cbsJson<ODataPage<V4MeasureCode>>(`${b}/MeasureCodes${qs({ $select: "Identifier,Title,Unit,Decimals,DataType,MeasureGroupId" })}`),
+        orEmpty(cbsJson<ODataPage<V4Group>>(`${b}/MeasureGroups${qs({ $select: "Id,Title,ParentId" })}`)),
+      ],
+      { concurrency: 4 },
+    );
+    return v4Meta(e, props, { dims: dims.value, mcodes: mcodes.value, mgroups: mgroups.value });
+  });
+}
+
+/** v4 Properties, Dimensions, MeasureCodes and MeasureGroups → the normalized metadata. */
+function v4Meta(e: CatEntry, props: V4Properties, p: { dims: V4Dimension[]; mcodes: V4MeasureCode[]; mgroups: V4Group[] }): Meta {
   const g = new Map<string, { title: string; parent: string | null }>();
-  for (const x of mgroups.value) g.set(x.Id, { title: x.Title, parent: x.ParentId ?? null });
+  for (const x of p.mgroups) g.set(x.Id, { title: x.Title, parent: x.ParentId ?? null });
   const meta: Meta = {
     id: e.id,
     backend: "v4",
@@ -124,9 +160,9 @@ async function metaV4(e: CatEntry): Promise<Meta> {
     title: props.Title?.trim() ?? e.title,
     modified: e.modified,
     status: props.Status ?? e.status,
-    dims: dims.value.map((d) => ({ id: d.Identifier, title: d.Title, kind: d.Kind, groups: !!d.ContainsGroups, mapYear: d.MapYear || null })),
+    dims: p.dims.map((d) => ({ id: d.Identifier, title: d.Title, kind: d.Kind, groups: !!d.ContainsGroups, mapYear: d.MapYear || null })),
     measures: measureKeys(
-      mcodes.value.map((m) =>
+      p.mcodes.map((m) =>
         measureOf({ id: m.Identifier, title: m.Title, group: groupPath(g, m.MeasureGroupId), unit: m.Unit, decimals: m.Decimals, type: m.DataType }),
       ),
     ),
@@ -184,29 +220,31 @@ export interface V3DataProperty {
   MapYear?: string | null;
 }
 
-async function metaV3(e: CatEntry): Promise<Meta> {
-  const p = `${e.host}/ODataApi/OData/${e.id}`;
-  const [info, props] = await Promise.all([
-    getJson<ODataPage<V3TableInfo>>(`${p}/TableInfos?$format=json`, CBS),
-    getJson<ODataPage<V3DataProperty>>(`${p}/DataProperties?$format=json`, CBS),
-  ]);
-  const ti: V3TableInfo = info.value[0] ?? {};
-  const { dims, topics } = v3Properties(props.value);
-  const meta: Meta = {
-    id: e.id,
-    backend: "v3",
-    host: e.host,
-    catalog: e.catalog,
-    title: ti.Title?.trim() ?? e.title,
-    modified: e.modified,
-    status: ti.OutputStatus ?? e.status,
-    dims,
-    measures: measureKeys(topics),
-    defaults: parseDefaultSelection(ti.DefaultSelection ?? ""),
-    bron: bronOf(e),
-  };
-  setCoverage(meta, { summary: ti.Summary?.trim(), period: ti.Period ?? e.period, freq: ti.Frequency ?? e.freq });
-  return meta;
+function metaV3(e: CatEntry): Effect.Effect<Meta, CbsError, Upstream> {
+  return Effect.gen(function* () {
+    const p = `${e.host}/ODataApi/OData/${e.id}`;
+    const [info, props] = yield* Effect.all(
+      [cbsJson<ODataPage<V3TableInfo>>(`${p}/TableInfos?$format=json`), cbsJson<ODataPage<V3DataProperty>>(`${p}/DataProperties?$format=json`)],
+      { concurrency: "unbounded" },
+    );
+    const ti: V3TableInfo = info.value[0] ?? {};
+    const { dims, topics } = v3Properties(props.value);
+    const meta: Meta = {
+      id: e.id,
+      backend: "v3",
+      host: e.host,
+      catalog: e.catalog,
+      title: ti.Title?.trim() ?? e.title,
+      modified: e.modified,
+      status: ti.OutputStatus ?? e.status,
+      dims,
+      measures: measureKeys(topics),
+      defaults: parseDefaultSelection(ti.DefaultSelection ?? ""),
+      bron: bronOf(e),
+    };
+    setCoverage(meta, { summary: ti.Summary?.trim(), period: ti.Period ?? e.period, freq: ti.Frequency ?? e.freq });
+    return meta;
+  });
 }
 
 function parentId(x: V3DataProperty): string | null {
@@ -242,66 +280,89 @@ interface StoredCodes extends CodeList {
 }
 
 /** Codes (+ hierarchy groups) of one dimension. Cached with the table's Modified. */
-export async function getCodes(meta: Meta, dimId: string): Promise<CodeList> {
-  const d = meta.dims.find((x) => x.id === dimId); // a handful of dimensions
-  if (!d) throw new ToolInputError(`${meta.id} has no dimension ${dimId}`, `Dimensions: ${meta.dims.map((x) => x.id).join(", ")} (see cbs_table_info).`);
-  const stored = await cached<StoredCodes>(
-    SOURCE_ID,
-    `codes2:${meta.backend}:${meta.id}:${dimId}`,
-    META_TTL_S,
-    () => (meta.backend === "v4" ? codesV4(meta, d) : codesV3(meta, d)),
-    { valid: (v) => v.modified === meta.modified },
-  );
-  const out: CodeList = { codes: stored.codes, groups: stored.groups };
-  if (stored.width !== undefined) out.width = stored.width;
-  return out;
+export function getCodes(meta: Meta, dimId: string): Effect.Effect<CodeList, CbsError | ToolInputError, Upstream | Cache> {
+  return Effect.gen(function* () {
+    const d = meta.dims.find((x) => x.id === dimId); // a handful of dimensions
+    if (!d) return yield* inputError(`${meta.id} has no dimension ${dimId}`, `Dimensions: ${meta.dims.map((x) => x.id).join(", ")} (see cbs_table_info).`);
+    const stored = yield* cachedMeta<StoredCodes, CbsError, Upstream>(
+      `codes2:${meta.backend}:${meta.id}:${dimId}`,
+      (v) => v.modified === meta.modified,
+      meta.backend === "v4" ? codesV4(meta, d) : codesV3(meta, d),
+    );
+    const out: CodeList = { codes: stored.codes, groups: stored.groups };
+    if (stored.width !== undefined) out.width = stored.width;
+    return out;
+  });
 }
 
 /** Abolished regions are marked in the code description; fetch just their ids (a few KB) next to the code list. */
 const ABOLISHED_FILTER = "startswith(Description,'Opgeheven per')";
 
 /** Ids of abolished codes of a GeoDimension (empty for other kinds, or when the server refuses the filter). */
-async function abolished(d: Dim, fetchIds: () => Promise<RawRow[]>, key: string): Promise<Set<string>> {
-  if (d.kind !== "GeoDimension") return new Set();
-  try {
-    const out = new Set<string>();
-    for (const r of await fetchIds()) out.add(String(r[key]).trim());
-    return out;
-  } catch {
-    return new Set(); // only a lookup preference: never fail the code list over it
-  }
-}
-
-async function codesV4(meta: Meta, d: Dim): Promise<StoredCodes> {
-  const b = v4Base(meta);
-  const sel = d.kind === "TimeDimension" ? "Identifier,Title,DimensionGroupId,Status" : "Identifier,Title,DimensionGroupId";
-  const [codes, groups, gone] = await Promise.all([
-    v4All<RawRow>(`${b}/${d.id}Codes${qs({ $select: sel })}`),
-    d.groups ? v4All<RawRow>(`${b}/${d.id}Groups${qs({ $select: "Id,Title,ParentId" })}`) : Promise.resolve<RawRow[]>([]),
-    abolished(d, () => v4All<RawRow>(`${b}/${d.id}Codes${qs({ $filter: ABOLISHED_FILTER, $select: "Identifier" })}`), "Identifier"),
-  ]);
-  return {
-    modified: meta.modified,
-    codes: codes.map((c) => {
-      const code: Code = { id: String(c.Identifier), title: String(c.Title ?? c.Identifier).trim(), group: c.DimensionGroupId == null ? null : String(c.DimensionGroupId) };
-      if (c.Status) code.status = String(c.Status);
-      if (gone.has(code.id)) code.opgeheven = true;
-      return code;
+function abolished(d: Dim, fetchIds: Effect.Effect<RawRow[], CbsError, Upstream>, key: string): Effect.Effect<Set<string>, never, Upstream> {
+  if (d.kind !== "GeoDimension") return Effect.succeed(new Set());
+  return fetchIds.pipe(
+    Effect.map((rows) => {
+      const out = new Set<string>();
+      for (const r of rows) out.add(String(r[key]).trim());
+      return out;
     }),
-    groups: groups.map((g): Group => ({ id: String(g.Id), title: String(g.Title ?? g.Id).trim(), parent: g.ParentId == null ? null : String(g.ParentId) })),
-  };
+    // only a lookup preference: never fail the code list over it
+    Effect.orElseSucceed(() => new Set<string>()),
+  );
 }
 
-async function codesV3(meta: Meta, d: Dim): Promise<StoredCodes> {
-  const sel = d.kind === "TimeDimension" ? "Key,Title,Status" : d.kind === "GeoDetailDimension" ? "Key,Title" : "Key,Title,CategoryGroupID";
-  const api = `${meta.host}/ODataApi/OData/${meta.id}`;
-  const [codes, cg, gone] = await Promise.all([
-    v3Fetch<RawRow>(`${api}/${d.id}${qs({ $select: sel, $format: "json" })}`, CBS),
-    getJson<ODataPage<RawRow>>(`${api}/CategoryGroups?$format=json`, CBS).catch((): ODataPage<RawRow> => ({ value: [] })),
-    abolished(d, async () => (await getJson<ODataPage<RawRow>>(`${api}/${d.id}${qs({ $filter: ABOLISHED_FILTER, $select: "Key", $format: "json" })}`, CBS)).value, "Key"),
-  ]);
+function codesV4(meta: Meta, d: Dim): Effect.Effect<StoredCodes, CbsError, Upstream> {
+  return Effect.gen(function* () {
+    const b = v4Base(meta);
+    const sel = d.kind === "TimeDimension" ? "Identifier,Title,DimensionGroupId,Status" : "Identifier,Title,DimensionGroupId";
+    const [codes, groups, gone] = yield* Effect.all(
+      [
+        v4All<RawRow>(`${b}/${d.id}Codes${qs({ $select: sel })}`),
+        d.groups ? v4All<RawRow>(`${b}/${d.id}Groups${qs({ $select: "Id,Title,ParentId" })}`) : Effect.succeed<RawRow[]>([]),
+        abolished(d, v4All<RawRow>(`${b}/${d.id}Codes${qs({ $filter: ABOLISHED_FILTER, $select: "Identifier" })}`), "Identifier"),
+      ],
+      { concurrency: "unbounded" },
+    );
+    return {
+      modified: meta.modified,
+      codes: codes.map((c) => v4Code(c, gone)),
+      groups: groups.map((g): Group => ({ id: String(g.Id), title: String(g.Title ?? g.Id).trim(), parent: g.ParentId == null ? null : String(g.ParentId) })),
+    };
+  });
+}
+
+function v4Code(c: RawRow, gone: ReadonlySet<string>): Code {
+  const code: Code = { id: String(c.Identifier), title: String(c.Title ?? c.Identifier).trim(), group: c.DimensionGroupId == null ? null : String(c.DimensionGroupId) };
+  if (c.Status) code.status = String(c.Status);
+  if (gone.has(code.id)) code.opgeheven = true;
+  return code;
+}
+
+function v3Select(d: Dim): string {
+  if (d.kind === "TimeDimension") return "Key,Title,Status";
+  return d.kind === "GeoDetailDimension" ? "Key,Title" : "Key,Title,CategoryGroupID";
+}
+
+function codesV3(meta: Meta, d: Dim): Effect.Effect<StoredCodes, CbsError, Upstream> {
+  return Effect.gen(function* () {
+    const api = `${meta.host}/ODataApi/OData/${meta.id}`;
+    const [codes, cg, gone] = yield* Effect.all(
+      [
+        v3Fetch<RawRow>(`${api}/${d.id}${qs({ $select: v3Select(d), $format: "json" })}`, CBS),
+        orEmpty(cbsJson<ODataPage<RawRow>>(`${api}/CategoryGroups?$format=json`)),
+        abolished(d, Effect.map(cbsJson<ODataPage<RawRow>>(`${api}/${d.id}${qs({ $filter: ABOLISHED_FILTER, $select: "Key", $format: "json" })}`), (p) => p.value), "Key"),
+      ],
+      { concurrency: "unbounded" },
+    );
+    return v3Codes(meta, d, codes, cg.value, gone);
+  });
+}
+
+/** v3 codes (space-padded keys: their width is kept) and the CategoryGroups of dimension `d`. */
+function v3Codes(meta: Meta, d: Dim, codes: readonly RawRow[], cg: readonly RawRow[], gone: ReadonlySet<string>): StoredCodes {
   const groups: Group[] = [];
-  for (const g of cg.value)
+  for (const g of cg)
     if (g.DimensionKey === d.id) groups.push({ id: String(g.ID), title: String(g.Title ?? g.ID).trim(), parent: g.ParentID == null ? null : String(g.ParentID) });
   let width = 0;
   const out: Code[] = [];
@@ -317,19 +378,15 @@ async function codesV3(meta: Meta, d: Dim): Promise<StoredCodes> {
 }
 
 /** Long methodology text (HTML) of a table, cached with the table's Modified. */
-export async function getDescription(meta: Meta): Promise<string> {
-  const stored = await cached<{ modified: string; text: string }>(
-    SOURCE_ID,
+export function getDescription(meta: Meta): Effect.Effect<string, CbsError, Upstream | Cache> {
+  const fetch: Effect.Effect<string, CbsError, Upstream> =
+    meta.backend === "v4"
+      ? Effect.map(cbsJson<V4Properties>(`${v4Base(meta)}/Properties`), (p) => p.LongDescription ?? "")
+      : Effect.map(cbsJson<ODataPage<V3TableInfo>>(`${meta.host}/ODataApi/OData/${meta.id}/TableInfos?$format=json`), (p) => p.value[0]?.Description ?? "");
+  const stored = cachedMeta<{ modified: string; text: string }, CbsError, Upstream>(
     `toelichting:${meta.backend}:${meta.id}`,
-    META_TTL_S,
-    async () => {
-      const text =
-        meta.backend === "v4"
-          ? ((await getJson<V4Properties>(`${v4Base(meta)}/Properties`, CBS)).LongDescription ?? "")
-          : ((await getJson<ODataPage<V3TableInfo>>(`${meta.host}/ODataApi/OData/${meta.id}/TableInfos?$format=json`, CBS)).value[0]?.Description ?? "");
-      return { modified: meta.modified, text };
-    },
-    { valid: (v) => v.modified === meta.modified },
+    (v) => v.modified === meta.modified,
+    Effect.map(fetch, (text) => ({ modified: meta.modified, text })),
   );
-  return stored.text;
+  return Effect.map(stored, (v) => v.text);
 }

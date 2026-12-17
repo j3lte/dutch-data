@@ -65,10 +65,11 @@ describe("raw tools", () => {
 
 describe("SOURCES selection", () => {
   test("only the named sources (plus the meta source) are enabled", () => {
-    useTempConfig({ SOURCES: "cbs, TK" });
+    // cbs (Task 21) is in the Effect registry
+    useTempConfig({ SOURCES: "politie, TK" });
     const ids = enabledSources().map((s) => s.id);
-    expect(ids).toEqual(["dutch-data", "cbs", "tk"]);
-    for (const t of enabledTools()) expect(t.name).toMatch(/^(dutch_data|cbs|tk)_/);
+    expect(ids).toEqual(["dutch-data", "politie", "tk"]);
+    for (const t of enabledTools()) expect(t.name).toMatch(/^(dutch_data|politie|tk)_/);
     expect(() => checkSourceSelection()).not.toThrow();
   });
 
@@ -77,7 +78,7 @@ describe("SOURCES selection", () => {
       useTempConfig({ SOURCES: v });
       expect(enabledSources().length).toBe(sources.length);
     }
-    useTempConfig({ SOURCES: "cbs,knmi" });
+    useTempConfig({ SOURCES: "tk,knmi" });
     expect(() => checkSourceSelection()).toThrow("unknown source knmi");
   });
 });
@@ -88,8 +89,8 @@ describe("dutch_data_sources", () => {
     if (!tool) throw new Error("missing meta tool");
     const data = (await tool.handler({})) as { server: { name: string }; sources: { id: string; enabled: boolean; tools: string[] }[]; cache: unknown[] };
     expect(data.server.name).toBe("dutch-data");
-    // rechtspraak (Task 18) and overheid (Task 19) are in the Effect registry (src/app/registry.ts)
-    expect(data.sources.map((s) => s.id)).toEqual(["cbs", "politie", "tk"]);
+    // rechtspraak (Task 18), overheid (Task 19) and cbs (Task 21) are in the Effect registry (src/app/registry.ts)
+    expect(data.sources.map((s) => s.id)).toEqual(["politie", "tk"]);
     for (const s of data.sources) expect(typeof s.enabled).toBe("boolean");
     expect(Array.isArray(data.cache)).toBe(true);
   });
