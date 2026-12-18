@@ -27,7 +27,7 @@ import { upstreamLayer } from "../core/http/upstream.ts";
 import { loggerLayer, type LogLevel } from "../core/log.ts";
 import { runTool } from "../core/runner.ts";
 import { inputJsonSchema } from "../core/schema.ts";
-import type { Source, ToolDef, ToolServices } from "../core/tool.ts";
+import type { Source, SourceCommand, ToolDef, ToolServices } from "../core/tool.ts";
 import { formatResult, type Format } from "../format.ts";
 import { loadPlatform } from "../runtime/index.ts";
 import { VERSION } from "../version.ts";
@@ -316,12 +316,13 @@ function parsedInput(tool: ToolDef, argv: readonly string[], source: Source): Ef
 const runSourceCommand = Effect.fn("app.runSourceCommand")(function* (
   source: Source,
   list: readonly Source[],
-  run: (args: readonly string[]) => Effect.Effect<string, ToolInputError, ToolServices>,
+  run: SourceCommand,
   args: readonly string[],
+  format: Format,
 ): Effect.fn.Return<CliResult, CliError, ToolServices> {
   const refused = refusal(yield* AppConfig, list, source);
   if (refused) return yield* new CliError({ message: refused });
-  const text = yield* run(args).pipe(Effect.mapError((e) => new CliError({ message: e.message })));
+  const text = yield* run(args, format).pipe(Effect.mapError((e) => new CliError({ message: e.message })));
   return { text, stale: [] };
 });
 
@@ -332,9 +333,9 @@ export const runCli = Effect.fn("app.runCli")(function* (sourceId: string, argv:
   const { format, help, full, rest } = cliOptions(argv);
   const [command, ...args] = rest;
   if (!command) return { text: sourceHelp(source), stale: [] };
-  // output flags mean nothing to a command (it prints text); --help is passed on, the command answers it
+  // the output flag goes to the command as `format` (one that prints data uses it); --help is passed on
   const sourceCommand = source.commands?.get(command);
-  if (sourceCommand) return yield* runSourceCommand(source, list, sourceCommand, help ? [...args, "--help"] : args);
+  if (sourceCommand) return yield* runSourceCommand(source, list, sourceCommand, help ? [...args, "--help"] : args, format);
   const tool = findTool(source, command);
   if (!tool) return yield* new CliError({ message: `unknown command "${command}" for ${source.id}\n\n${sourceHelp(source)}` });
   if (help) return { text: usage(source, tool), stale: [] };

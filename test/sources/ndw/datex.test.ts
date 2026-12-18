@@ -70,3 +70,20 @@ describe("situations: live shapes", () => {
     expect(n3).toMatchObject({ soort: "werk", oorzaakTekst: "Wegwerkzaamheden", details: ["laneClosures"] });
   });
 });
+
+describe("situations: planned feed", () => {
+  const planned = situations(fixtureXml("planned.xml"));
+  const by = (id: string) => planned.find((s) => s.id === id);
+
+  test("a public event is soort evenement; beheerder is the source name", () => {
+    expect(by("AND01_5B905C1FA21D4159826903D420FE7760")).toMatchObject({ soort: "evenement", beheerder: "Gemeente Breda", start: "2027-05-24T16:00:00Z", eind: "2027-05-27T19:00:00Z" });
+  });
+
+  test("opmerking skips internal notes for the public warning", () => {
+    expect(by("AND01_5B905C1FA21D4159826903D420FE7760")?.opmerking).toBe("Avondvierdaagse Breda-Noord.");
+  });
+
+  test("maintenance works are werk, with the AlertC point", () => {
+    expect(by("AND01_49A3782C759A4D9295C2CF0DB6C3AF4A")).toMatchObject({ soort: "werk", alertc: { primair: 31536 } });
+  });
+});

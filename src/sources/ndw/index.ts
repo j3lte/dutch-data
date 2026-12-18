@@ -4,6 +4,7 @@
  * through VILD (shared/vild.ts), bridge names from FIS (shared/fis.ts).
  */
 import type { Source } from "../../core/tool.ts";
+import { commands } from "./commands.ts";
 import { tools } from "./tools.ts";
 
 export const source: Source = {
@@ -13,6 +14,8 @@ export const source: Source = {
   description: "NDW: traffic jams, accidents and roadworks on Dutch roads now; bridge openings",
   // the feeds change every minute; VILD and FIS lists are cached far longer per route
   defaultTtlSeconds: 60,
-  cacheMaxMb: 20,
+  // the CLI-only commands cache planned roadworks (~5 MB) and the travel-time site index (~10 MB)
+  cacheMaxMb: 100,
+  commands,
   tools,
 };

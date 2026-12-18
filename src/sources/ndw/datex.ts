@@ -6,7 +6,7 @@
  */
 import { attr, elements, firstElement, firstText } from "../../lib/xml-scan.ts";
 
-export type Soort = "file" | "ongeval" | "werk" | "overig";
+export type Soort = "file" | "ongeval" | "werk" | "evenement" | "overig";
 
 export interface AlertC {
   primair: number | null;
@@ -35,11 +35,13 @@ export interface Situation {
   lon: number | null;
   /** externalLocationCode (bridges: the RIS index, ISRS code). */
   extern: string | null;
-  /** generalPublicComment, the operator's free text ("Pijlwagen", "Verkeer wordt omgeleid"). */
+  /** generalPublicComment, the operator's free text ("Pijlwagen", "Verkeer wordt omgeleid"); internal notes skipped. */
   opmerking: string | null;
+  /** the source name: who reported it ("Gemeente Breda", "WNZ-Z [RWS West-Nederland Zuid District Zuid]") */
+  beheerder: string | null;
 }
 
-const RANK: Record<Soort, number> = { overig: 0, werk: 1, ongeval: 2, file: 3 };
+const RANK: Record<Soort, number> = { overig: 0, evenement: 1, werk: 2, ongeval: 3, file: 4 };
 const WORK_TYPES = new Set(["RoadOrCarriagewayOrLaneManagement", "SpeedManagement", "ReroutingManagement", "MaintenanceWorks", "ConstructionWorks", "Roadworks"]);
 const DETAIL_RE = /<sit:(\w+Type)>(\w+)<\/sit:\1>/g;
 // kinds that say nothing about what happens on the road; "other" is no detail either
@@ -50,6 +52,7 @@ const WORKS_TEXT = /werkzaamheden/i;
 function recordSoort(type: string, cause: string | null, causeText: string | null): Soort {
   if (type === "AbnormalTraffic") return "file";
   if (type === "Accident") return "ongeval";
+  if (type === "PublicEvent") return "evenement";
   if (type === "MaintenanceWorks" || type === "ConstructionWorks") return "werk";
   if (WORK_TYPES.has(type) && (cause === "roadMaintenance" || WORKS_TEXT.test(causeText ?? ""))) return "werk";
   return "overig";
@@ -103,6 +106,21 @@ function valueIn(rec: string, tag: string): string | null {
   return el ? (firstText(el.inner, "com:value") ?? null) : null;
 }
 
+/** The first generalPublicComment that is not an internal note (planned works carry the contractor's notes too). */
+function publicComment(rec: string): string | null {
+  for (const c of elements(rec, "sit:generalPublicComment")) {
+    if (firstText(c.inner, "sit:commentType") === "internalNote") continue;
+    const text = firstText(c.inner, "com:value");
+    if (text) return text;
+  }
+  return null;
+}
+
+function addTexts(s: Situation, rec: string): void {
+  s.opmerking ??= publicComment(rec);
+  s.beheerder ??= valueIn(rec, "sit:source");
+}
+
 function empty(id: string): Situation {
   return {
     id,
@@ -121,6 +139,7 @@ function empty(id: string): Situation {
     lon: null,
     extern: null,
     opmerking: null,
+    beheerder: null,
   };
 }
 
@@ -143,7 +162,7 @@ function addRecord(s: Situation, open: string, rec: string, seen: Set<string>): 
   s.fileLengteM = maxOf(s.fileLengteM, num(firstText(rec, "sit:queueLength")));
   s.oorzaak ??= cause;
   s.oorzaakTekst ??= text;
-  s.opmerking ??= valueIn(rec, "sit:generalPublicComment");
+  addTexts(s, rec);
   s.extern ??= firstText(rec, "loc:externalLocationCode") ?? null;
   if (!hasPlace(s)) Object.assign(s, { alertc: alertc(rec) }, position(rec));
 }

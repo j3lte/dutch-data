@@ -77,16 +77,16 @@ export function isoMs(s: string | null): number | null {
   return Number.isFinite(ms) ? ms : null;
 }
 
-function localIso(s: string | null): string | null {
+export function localIso(s: string | null): string | null {
   const ms = isoMs(s);
   return ms === null ? null : amsterdamIso(ms);
 }
 
-function place(p: VildPoint | undefined): string | null {
+export function place(p: VildPoint | undefined): string | null {
   return p ? (p.eerste ?? p.naam) : null;
 }
 
-function codesOf(list: readonly Situation[]): number[] {
+export function codesOf(list: readonly Situation[]): number[] {
   const set = new Set<number>();
   for (const s of list) {
     if (s.alertc.primair !== null) set.add(s.alertc.primair);
