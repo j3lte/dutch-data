@@ -1,6 +1,8 @@
 /**
  * The life of one tool call, shared by MCP (stdio, HTTP) and the CLI (spec "A tool call"):
  *
+ * 0. Refuse an argument string (at any depth, or an object key) over its length cap (`arg-length.ts`): a
+ *    `ToolInputError` naming the argument and the cap, before decoding or handling, on every path.
  * 1. Decode the input when asked (the CLI; McpServer decodes on its own and answers -32602). A failure is a
  *    `ToolInputError` listing each field and its reason.
  * 2. Give the call its own `StaleNotes`, so a stale fallback anywhere below is never silent.
@@ -14,6 +16,7 @@ import { Cause, Clock, Effect, Exit, Ref, Schema, SchemaIssue } from "effect";
 import { formatResult, type Format } from "../format.ts";
 import { StaleNotes, staleLine, type StaleNote } from "./cache/stale.ts";
 import { withDeadline } from "./deadline.ts";
+import { argLengthError } from "./arg-length.ts";
 import { clientMessage, ToolInputError } from "./errors.ts";
 import type { ToolDef, ToolServices } from "./tool.ts";
 
@@ -62,6 +65,8 @@ function resultFormat(tool: ToolDef, format: Format): Format {
 
 /** Decode, handle (under the deadline when asked) and format; fails with the handler's errors or a defect. */
 function execute(tool: ToolDef, input: unknown, o: RunOptions) {
+  const tooLong = argLengthError(input, tool.argLimits);
+  if (tooLong) return Effect.fail(tooLong);
   const handled = (o.decode ? decodeInput(tool, input) : Effect.succeed(input)).pipe(
     // the decoded input is the tool's own schema's Type
     Effect.flatMap((decoded) => tool.handler(decoded as never)),

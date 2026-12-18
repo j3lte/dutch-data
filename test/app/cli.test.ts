@@ -210,6 +210,12 @@ describe("runCli", () => {
     expect(bad.message).toStartWith("invalid input:\n  --limit: ");
   });
 
+  test("an overlong argument names the flag and the limit", async () => {
+    const err = await cliError("fake", ["person", "x".repeat(2001)]);
+    expect(err.message).toStartWith("invalid input:\n  --name: too long: 2001 characters, at most 2000\n");
+    expect(err.message).toContain("dutch-data fake person <name> [flags]");
+  });
+
   test("an upstream failure is a CliError without a stack trace", async () => {
     const err = await cliError("fake", ["parties"]);
     expect(err).toBeInstanceOf(CliError);

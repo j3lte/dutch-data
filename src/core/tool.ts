@@ -46,6 +46,11 @@ export interface ToolDef<S extends Parameters = Parameters> {
    * `"anthropic/alwaysLoad": true`). Only for the entry tool: every upfront tool costs context on every turn.
    */
   alwaysLoad?: true;
+  /**
+   * Raised length caps (code points) for arguments that legitimately take long input, per top-level argument; every
+   * other string argument, nested ones and object keys included, is capped at 2 000 (`src/core/arg-length.ts`).
+   */
+  argLimits?: { readonly [K in keyof S["fields"]]?: number };
   /** MCP deadline per call. 180 for tools that reach CBS observations, overheid CSV or Socrata; default 60. */
   deadlineSeconds?: 60 | 180;
   // method syntax on purpose: bivariant parameter, so ToolDef<Specific> fits in ToolDef[]

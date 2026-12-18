@@ -121,6 +121,8 @@ const queryTool = defineTool({
     type: optOneOf("Force the access type of a direct URL.", QUERY_TYPES),
   }),
   readOnly: true,
+  // Socrata (RDW) answered a 10 856-character URL (414 at 21 656, probed 2026-12): a long SoQL `where` fits
+  argLimits: { where: 8000 },
   positional: ["dataset"],
   // CSV downloads (120 s route) and Socrata scans (90 s route) need more than the default 60 s
   deadlineSeconds: 180,
@@ -153,6 +155,8 @@ const getTool = defineTool({
     url: str("Full public http(s) URL.", { min: 8 }),
   }),
   readOnly: true,
+  // any host: 8 000 is under the common 8 KB request-line limit (nginx, Apache 8 190); RDW took 10 856 (probed 2026-12)
+  argLimits: { url: 8000 },
   positional: ["url"],
   handler(input) {
     return getUrl(input);
@@ -172,6 +176,8 @@ const ckanTool = defineTool({
     params: optStr("Query string, e.g. 'q=luchtkwaliteit&rows=5&fl=name,title'."),
   }),
   readOnly: true,
+  // data.overheid.nl CKAN answered a 3 067-character URL and failed (502) at 4 067 (probed 2026-12)
+  argLimits: { params: 3000 },
   positional: ["action", "params"],
   handler(input) {
     return ckanAction(input);

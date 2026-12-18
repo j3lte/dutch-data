@@ -486,6 +486,8 @@ const rawTool = defineTool({
     feed: boolDefault("Use the ODataFeed (over 10 000 rows, $skip).", false),
   }),
   readOnly: true,
+  // dataderden.cbs.nl answered a 6 103-character URL and refused (400) 8 103 (probed 2026-12)
+  argLimits: { params: 6000 },
   deadlineSeconds: OBSERVATIONS,
   positional: ["table", "entity"],
   handler(input) {

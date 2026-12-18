@@ -243,6 +243,9 @@ const rawTool = defineTool({
     limit: intDefault("Max rows; `afgekapt` marks a cut-off.", 500, { min: 1, max: 10_000 }),
   }),
   readOnly: true,
+  // datasets.cbs.nl answered an 8 090-character URL (414 at 12 090), opendata.cbs.nl 7 268 (400 at 14 468) (probed
+  // 2026-12): a long $filter or a full URL in `path` may go up to that
+  argLimits: { path: 8000, params: 8000 },
   positional: ["path"],
   deadlineSeconds: OBSERVATIONS,
   handler(input) {
