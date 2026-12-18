@@ -194,6 +194,8 @@ const rawTool = defineTool({
   }),
   positional: ["path"],
   readOnly: true,
+  // `path` keeps the 2 000 default on purpose: data.rechtspraak.nl answered a 2 060-character URL and 404s at 2 260
+  // (probed 2026-12), so a higher cap would buy nothing
   handler(input) {
     return rawXml(input);
   },

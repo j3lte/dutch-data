@@ -8,6 +8,9 @@
  * is any object), it answers with the normal invalid-input `isError` result instead of a protocol error, and it adds no
  * bytes to every tools/list.
  *
+ * On MCP, McpServer decodes the arguments before the runner sees them: a value that also breaks a field's own schema
+ * check (a `pattern`) gets that protocol error (-32602) first. The HTTP body limit (4 MiB) bounds what reaches it.
+ *
  * Length is counted in code points, like JSON Schema's `maxLength`: an emoji is one character, not two.
  */
 import { ToolInputError } from "./errors.ts";
