@@ -10,7 +10,8 @@ Steadier answers when a source is down, and output flags for the servers.
   people (wanted and missing persons), 24 hours for searches and listings, 30 days for statistics, documents, rulings
   and metadata. A 4xx never falls back. The CLI prints these lines on stderr.
 - **Faster failures.** Per source (and per extra host: PDOK, the Politie open data server, Tweede Kamer full-text
-  search, Debat Direct), 5 failed calls within 60 s stop calls to it for 30 s, so tools answer stale data or fail at
+  search, Debat Direct, and each host of a URL passed to the data.overheid.nl tools), 5 failed calls within 60 s stop
+  calls to it for 30 s, so tools answer stale data or fail at
   once instead of running into timeouts. A tool call ends after 60 s (180 s for tools that query CBS or Politie
   observation tables and the data.overheid.nl CSV/Socrata tools), answering stale data when it has some.
 - **Cancellation stops upstream work.** A cancelled MCP call, an HTTP client that goes away or a closed stdin now
@@ -28,4 +29,5 @@ Steadier answers when a source is down, and output flags for the servers.
   (date formats, ECLIs, …) are unchanged.
 - **Other changes:** the CLI honours a tool's own JSON format also with `--toon` (`politie_geojson`); an invalid
   JSON body over HTTP gets `200` with JSON-RPC error `-32700` (was `400`); `serve` stops at once on SIGTERM/SIGINT,
-  interrupting calls in flight instead of waiting up to 20 s.
+  interrupting calls in flight (they get `503`) instead of waiting up to 20 s; on Bun, `serve` closes idle connections
+  after 255 s.
