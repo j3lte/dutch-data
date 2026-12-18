@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { gzipSync } from "node:zlib";
-import { Effect } from "effect";
+import { Effect, Fiber } from "effect";
 import { TestClock } from "effect/testing";
 import { json, type Route, runTest, world } from "../../support/effect.ts";
 import { callE, feeds, fixtureXml } from "./helpers.ts";
@@ -140,5 +140,155 @@ describe("ndw_traffic_now", () => {
     const urls = world().calls.map((c) => c.url);
     expect(urls.filter((x) => x.includes("actueel_beeld"))).toHaveLength(1);
     expect(urls.filter((x) => x.includes("/vild/"))).toHaveLength(1);
+  });
+});
+
+/**
+ * The fixture's six situations copied 20 times (120, more than the max limit of 100). Copies 0, 4, 8, 12, 16 lose
+ * the jams' queue length, copies 0, 5, 10, 15 their delay: 15 copies × (9.3 + 3.0) km, 16 copies × (25 + 26) min.
+ */
+function bigFeed(): string {
+  const xml = fixtureXml("actueel_beeld.xml");
+  const first = xml.indexOf("<sit:situation id=");
+  const last = xml.lastIndexOf("</sit:situation>") + "</sit:situation>".length;
+  const body = xml.slice(first, last);
+  const copies: string[] = [];
+  for (let k = 0; k < 20; k++) {
+    let c = body.replace(/(<sit:situation id="[^"]+)"/g, `$1_c${k}"`);
+    if (k % 4 === 0) c = c.replace(/<sit:queueLength>\d+<\/sit:queueLength>/g, "");
+    if (k % 5 === 0) c = c.replace(/<sit:delayTimeValue>[\d.]+<\/sit:delayTimeValue>/g, "");
+    copies.push(c);
+  }
+  return xml.slice(0, first) + copies.join("") + xml.slice(last);
+}
+
+// Gelderland holds the A50 jam (51.95, 5.76), Noord-Brabant the A2/A59 jam (51.71, 5.34); the rest lies far away
+const AREAS: Record<string, string> = {
+  Gelderland: GELDERLAND,
+  "Noord-Brabant": "POLYGON((5.2 51.6,5.5 51.6,5.5 51.8,5.2 51.8,5.2 51.6))",
+};
+const provinces: Route = (u) => {
+  if (u.hostname !== "api.pdok.nl" || !u.searchParams.get("fl")?.includes("geometrie_ll")) return undefined;
+  const q = u.searchParams.get("q") ?? "";
+  return json({ response: { docs: [{ type: "provincie", weergavenaam: q, geometrie_ll: AREAS[q] ?? "POLYGON((3.0 50.0,3.1 50.0,3.1 50.1,3.0 50.1,3.0 50.0))" }] } });
+};
+
+const BIG = bigFeed();
+const bigRoutes: Route = (u, c) => feeds({ traffic: BIG })(u, c) ?? vild(u, c) ?? provinces(u, c) ?? pdok(u, c);
+
+async function big(input: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
+  return await runTest(callE("ndw_traffic_now", input), { route: bigRoutes });
+}
+
+describe("ndw_traffic_now totalen and groepeerOp", () => {
+  const TOTALEN = {
+    perSoort: { file: 40, werk: 40, ongeval: 20, overig: 20 },
+    fileKmTotaal: 184.5,
+    vertragingMinTotaal: 816,
+    langsteFile: { weg: "A50", van: "Grijsoord", tot: "Heteren", km: 9.3 },
+    onbekend: { fileKm: 10, vertragingMin: 8 },
+  };
+
+  test("totalen sum every filtered situation, not just the ones shown; nulls count in onbekend", async () => {
+    const r = await big({ limit: 5 });
+    expect(r.aantal).toBe(120);
+    expect((r.situaties as Row[]).length).toBe(5);
+    expect(r.totalen).toEqual(TOTALEN);
+    expect((await big({ limit: 100 })).totalen).toEqual(TOTALEN);
+  });
+
+  test("totalen follow the filters", async () => {
+    const r = await big({ soort: "file", wegnummer: "A2" });
+    expect(r.aantal).toBe(20);
+    expect(r.totalen).toEqual({
+      perSoort: { file: 20 },
+      fileKmTotaal: 45,
+      vertragingMinTotaal: 416,
+      langsteFile: { weg: "A2", van: "Empel", tot: "Rosmalen", km: 3 },
+      onbekend: { fileKm: 5, vertragingMin: 4 },
+    });
+  });
+
+  test("no jam: zero sums and langsteFile null", async () => {
+    const r = await big({ soort: "werk" });
+    expect(r.totalen).toEqual({ perSoort: { werk: 40 }, fileKmTotaal: 0, vertragingMinTotaal: 0, langsteFile: null, onbekend: { fileKm: 0, vertragingMin: 0 } });
+  });
+
+  test("the small feed has totalen too", async () => {
+    const r = await now();
+    expect(r.totalen).toMatchObject({ fileKmTotaal: 12.3, vertragingMinTotaal: 51, onbekend: { fileKm: 0, vertragingMin: 0 } });
+  });
+
+  test("groepeerOp weg: one row per road, by queue km, instead of situaties; weg null is onbekend", async () => {
+    const r = await big({ groepeerOp: "weg" });
+    expect(r).not.toHaveProperty("situaties");
+    const groepen = r.groepen as Row[];
+    expect(groepen.slice(0, 2)).toEqual([
+      { groep: "A50", situaties: 20, files: 20, fileKm: 139.5, vertragingMin: 400 },
+      { groep: "A2", situaties: 20, files: 20, fileKm: 45, vertragingMin: 416 },
+    ]);
+    const names = groepen.map((g) => g.groep);
+    expect(new Set(names).size).toBe(names.length);
+    expect(names).toContain("A27");
+    expect(names).toContain("onbekend");
+    expect(groepen.reduce((n, g) => n + (g.situaties as number), 0)).toBe(120);
+    expect(r.totalen).toEqual(TOTALEN);
+  });
+
+  test("groepeerOp provincie: the province outlines the provincie filter uses; outside all of them is onbekend", async () => {
+    const r = await big({ groepeerOp: "provincie", soort: "file" });
+    expect(r.groepen).toEqual([
+      { groep: "Gelderland", situaties: 20, files: 20, fileKm: 139.5, vertragingMin: 400 },
+      { groep: "Noord-Brabant", situaties: 20, files: 20, fileKm: 45, vertragingMin: 416 },
+    ]);
+    const all = (await big({ groepeerOp: "provincie" })).groepen as Row[];
+    expect(all.at(-1)?.groep).toBe("onbekend");
+    expect(all.reduce((n, g) => n + (g.situaties as number), 0)).toBe(120);
+  });
+
+  test("limit caps the groups but keeps onbekend, so groepen still add up to aantal; aantalGroepen counts them all", async () => {
+    const r = await big({ groepeerOp: "weg", limit: 1 });
+    const groepen = r.groepen as Row[];
+    expect(groepen.map((g) => g.groep)).toEqual(["A50", "onbekend"]);
+    expect(r.aantalGroepen).toBeGreaterThan(2);
+    expect((await big({ groepeerOp: "weg" })).aantalGroepen).toBe(((await big({ groepeerOp: "weg" })).groepen as Row[]).length);
+  });
+
+  test("wegnummer with groepeerOp weg: matches through ookWeg count under the asked road", async () => {
+    expect((await big({ wegnummer: "A59", groepeerOp: "weg" })).groepen).toEqual([{ groep: "A59", situaties: 20, files: 20, fileKm: 45, vertragingMin: 416 }]);
+    expect(((await big({ wegnummer: "a2", groepeerOp: "weg" })).groepen as Row[]).map((g) => g.groep)).toEqual(["A2"]);
+  });
+
+  test("a province lookup that fails puts its rows in onbekend with a fout; totalen stay", async () => {
+    const down: Route = (u, c) => (u.hostname === "api.pdok.nl" && u.searchParams.get("q") === "Gelderland" ? new Response("boom", { status: 500 }) : bigRoutes(u, c));
+    const r: Record<string, unknown> = await runTest(
+      Effect.gen(function* () {
+        const fiber = yield* Effect.forkChild(callE("ndw_traffic_now", { groepeerOp: "provincie", soort: "file" }));
+        // PDOK's retries back off: advance until they are spent
+        for (let i = 0; i < 600 && !fiber.pollUnsafe(); i++) yield* TestClock.adjust("1 second");
+        return yield* Fiber.join(fiber);
+      }),
+      { route: down, clock: "test" },
+    );
+    expect(r.totalen).toMatchObject({ fileKmTotaal: 184.5 });
+    expect(r.groepen).toEqual([
+      { groep: "Noord-Brabant", situaties: 20, files: 20, fileKm: 45, vertragingMin: 416 },
+      { groep: "onbekend", situaties: 20, files: 20, fileKm: 139.5, vertragingMin: 400 },
+    ]);
+    expect(String(r.fout)).toContain("Gelderland");
+  });
+
+  test("jams without km or delay: a let says the sums are an ondergrens; none, no such note", async () => {
+    expect(String((await big()).let)).toContain("ondergrens");
+    expect(String((await now()).let ?? "")).not.toContain("ondergrens");
+  });
+
+  test("sums take queue km from every soort; langsteFile is a jam only", async () => {
+    const xml = fixtureXml("actueel_beeld.xml");
+    const at = xml.indexOf("</sit:situationRecord>", xml.indexOf('<sit:situation id="NDW06_'));
+    const withQueue = `${xml.slice(0, at)}<sit:queueLength>20000</sit:queueLength>${xml.slice(at)}`;
+    const route: Route = (u, c) => feeds({ traffic: withQueue })(u, c) ?? vild(u, c) ?? pdok(u, c);
+    const r: Record<string, unknown> = await runTest(callE("ndw_traffic_now"), { route });
+    expect(r.totalen).toMatchObject({ fileKmTotaal: 32.3, langsteFile: { weg: "A50", km: 9.3 } });
   });
 });

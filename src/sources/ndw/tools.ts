@@ -7,21 +7,21 @@ import { FEEDS } from "./feed.ts";
 import { bridgeOpenings } from "./bridges.ts";
 import { matrixSigns } from "./msi.ts";
 import { rawFeed } from "./raw.ts";
-import { TRAFFIC_SOORTEN, trafficNow } from "./traffic.ts";
+import { TRAFFIC_GROEPEN, TRAFFIC_SOORTEN, trafficNow } from "./traffic.ts";
 
 const trafficTool = defineTool({
   name: "ndw_traffic_now",
   title: "Traffic jams, accidents and roadworks now",
   description:
-    "Jams, accidents and roadworks on Dutch roads right now (NDW, refreshed each minute): road, from/to, delay, queue " +
-    "length, since when. Filter by road, provincie or place (15 km). soort werk = roadworks active now only; planned " +
-    "roadworks: CLI `dutch-data ndw roadworks-planned`.",
+    "Jams, accidents, roadworks on Dutch roads now (NDW, per min): road, from/to, delay, queue km; " +
+    "totalen over all matches. Filter: road, provincie, place. Planned: CLI `dutch-data ndw roadworks-planned`.",
   parameters: Schema.Struct({
     wegnummer: optStr("Road, e.g. A2, N201.", { trim: true, min: 1 }),
     provincie: optOneOf("Provincie.", PROVINCIES),
-    bij: optStr("Place or address: situations within 15 km, nearest first.", { trim: true, min: 2 }),
+    bij: optStr("Place or address: within 15 km, nearest first.", { trim: true, min: 2 }),
     soort: oneOfDefault("What to list.", TRAFFIC_SOORTEN, "alles"),
-    limit: intDefault("Max situations.", 20, { min: 1, max: 100 }),
+    groepeerOp: optOneOf("groepen (sums per road/provincie), not situaties.", TRAFFIC_GROEPEN),
+    limit: intDefault("Max situaties or groepen.", 20, { min: 1, max: 100 }),
   }),
   readOnly: true,
   handler: (input) => trafficNow(input),
