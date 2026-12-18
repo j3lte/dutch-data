@@ -70,23 +70,22 @@ const waterSeriesTool = defineTool({
 
 /** Shared by the accident tools. No road number: BRON has none (wegbeheerder + straatnaam instead). */
 const accidentFilter = {
-  jaar: intDefault("Year (2022-2024; older years: see the rws skill).", LAST_YEAR, { min: FIRST_YEAR, max: LAST_YEAR }),
-  jaarTot: optInt("Last year of a range, e.g. jaar 2022 + jaarTot 2024.", { min: FIRST_YEAR, max: LAST_YEAR }),
+  jaar: intDefault("Year (2022-2024).", LAST_YEAR, { min: FIRST_YEAR, max: LAST_YEAR }),
+  jaarTot: optInt("Last year of a range.", { min: FIRST_YEAR, max: LAST_YEAR }),
   gemeente: optStr("Gemeente, e.g. 'Utrecht', 'Den Haag'.", { trim: true, min: 2 }),
   provincie: optOneOf("Provincie.", GROUP_VALUES.provincie),
   wegbeheerder: optOneOf("Road authority (Rijk = national roads).", GROUP_VALUES.wegbeheerder),
-  straatnaam: optStr("Part of the street name, e.g. 'Rijksweg 27', 'Biltstraat'.", { trim: true, min: 2 }),
+  straatnaam: optStr("Part of the street name, e.g. 'Rijksweg 27'.", { trim: true, min: 2 }),
   afloop: optOneOf("Outcome: dodelijk fatal, letsel injury, ums damage only.", GROUP_VALUES.afloop),
   aard: optOneOf("Kind of accident.", GROUP_VALUES.aard),
-  bebouwdeKom: optBool("Inside (true) or outside (false) the built-up area."),
+  bebouwdeKom: optBool("Inside (true) or outside the built-up area."),
 };
 
 const accidentCountTool = defineTool({
   name: "rws_accident_count",
   title: "Count road accidents (BRON)",
   description:
-    "Exact count of registered road accidents (BRON, Rijkswaterstaat) 2022-2024, filtered and optionally grouped by year, " +
-    "outcome, kind, provincie, built-up area or road authority. No filter: national. Older years: the rws skill.",
+    "Exact count of registered road accidents (BRON) 2022-2024, optionally grouped. No filter: national. Older years: rws skill.",
   parameters: Schema.Struct({
     ...accidentFilter,
     groepeerOp: optOneOf("Count per value of this field.", ["jaar", "afloop", "aard", "provincie", "bebouwdeKom", "wegbeheerder"]),
@@ -99,8 +98,8 @@ const accidentsTool = defineTool({
   name: "rws_accidents",
   title: "List road accidents (BRON)",
   description:
-    "Registered road accidents (BRON) 2022-2024 matching filters: outcome, kind, parties, speed limit, road situation, light, " +
-    "weather, street, place, lat/lon (no date, no victims). Needs a filter besides the year; totaal says how many match.",
+    "Registered road accidents (BRON) 2022-2024: outcome, kind, parties, road, light, weather, place, lat/lon. No date or " +
+    "victims. Needs a filter besides the year.",
   parameters: Schema.Struct({
     ...accidentFilter,
     limit: intDefault("Accidents to return.", 20, { min: 1, max: 100 }),

@@ -29,8 +29,9 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   overheid: 8_750,
   // measured 3 177 bytes for its three tools (2026-12-18); wetten_raw's description carries the SRU's index list
   wetten: 3_300,
-  // placeholder until the rws tools are measured
-  rws: 6_000,
+  // measured 7 402 bytes for six tools (2026-12-18); the accident tools carry BRON's value lists as enums (provincie,
+  // aard, wegbeheerder) so a misspelled value is refused instead of counting 0
+  rws: 8_200,
 };
 
 export interface ToolSize {
