@@ -1,0 +1,142 @@
+/**
+ * BRON road accidents through Rijkswaterstaat's GeoServer WFS (verkeersongevallen_nederland): 2022-2024, one typeName
+ * per year plus one for the three. Filters are CQL built here from whitelisted fields only, string values quoted with
+ * `'` doubled; counts use resultType=hits, so they are exact and cheap. A GetFeature without a filter is refused
+ * upstream ("Zoeken in de volledige dataset is niet toegestaan"); hits without one work. There is no road-number field
+ * (and Rijk roads have no wegvak_id), so a road filter can't be exact: wegbeheerder and straatnaam instead.
+ */
+import { Effect } from "effect";
+import { inputError, type SourceUnavailable, UpstreamError } from "../../core/errors.ts";
+import { type RequestSpec, Upstream } from "../../core/http/upstream.ts";
+import { qs } from "../../lib/odata.ts";
+import { LOC } from "../shared/pdok.ts";
+
+export const BRON = "https://geo.rijkswaterstaat.nl/services/ogc/gdr/verkeersongevallen_nederland/ows";
+export const FIRST_YEAR = 2022;
+export const LAST_YEAR = 2024;
+const DAY_S = 86_400;
+
+export type Afloop = "dodelijk" | "letsel" | "ums";
+
+export interface AccidentFilter {
+  jaar?: number;
+  jaarTot?: number;
+  gemeente?: string;
+  provincie?: string;
+  wegbeheerder?: string;
+  straatnaam?: string;
+  afloop?: Afloop;
+  aard?: string;
+  bebouwdeKom?: boolean;
+}
+
+const AFLOOP: Record<Afloop, string> = { dodelijk: "Dodelijk", letsel: "Letsel", ums: "Uitsluitend materiele schade" };
+/** LIKE wildcards: GeoServer's ECQL LIKE has no escape clause, so they can't be matched literally. */
+const WILDCARD = /[%_]/;
+const OLDER_YEARS = "The WFS has 2022-2024; older years (2003-2021) and 2025 are yearly zip downloads: see the rws skill (references/bron.md).";
+
+export function cqlString(v: string): string {
+  return `'${v.replace(/'/g, "''")}'`;
+}
+
+function eq(field: string, v: string | undefined): string[] {
+  return v === undefined ? [] : [`${field} = ${cqlString(v)}`];
+}
+
+function like(v: string | undefined): string[] {
+  if (v === undefined) return [];
+  if (WILDCARD.test(v)) throw inputError("straatnaam may not contain % or _", "Give a plain part of the street name, e.g. 'Rijksweg' or 'Catharijnesingel'.");
+  return [`straatnaam LIKE ${cqlString(`%${v}%`)}`];
+}
+
+function kom(v: boolean | undefined): string[] {
+  return v === undefined ? [] : [`bebouwde_kom = '${v ? "Binnen" : "Buiten"}'`];
+}
+
+function years(f: AccidentFilter): string[] {
+  const from = f.jaar ?? LAST_YEAR;
+  return f.jaarTot !== undefined && f.jaarTot !== from ? [`jaar_ongeval BETWEEN ${from} AND ${f.jaarTot}`] : [];
+}
+
+/** The CQL filter for `f`, undefined when nothing filters (a year alone is its typeName). */
+export function cqlFor(f: AccidentFilter): string | undefined {
+  const parts = [
+    ...eq("gemeente", f.gemeente),
+    ...eq("provincie", f.provincie),
+    ...eq("wegbeheerder", f.wegbeheerder),
+    ...like(f.straatnaam),
+    ...eq("verkeersongeval_afloop", f.afloop && AFLOOP[f.afloop]),
+    ...eq("aard_ongeval", f.aard),
+    ...kom(f.bebouwdeKom),
+    ...years(f),
+  ];
+  return parts.length > 0 ? parts.join(" AND ") : undefined;
+}
+
+function inRange(y: number): boolean {
+  return y >= FIRST_YEAR && y <= LAST_YEAR;
+}
+
+export function typeNameFor(f: AccidentFilter): string {
+  const from = f.jaar ?? LAST_YEAR;
+  const to = f.jaarTot ?? from;
+  if (!inRange(from) || !inRange(to)) throw inputError(`no accident data for ${from === to ? from : `${from}-${to}`} in the WFS`, OLDER_YEARS);
+  if (to < from) throw inputError("jaarTot is before jaar", "Give jaarTot ≥ jaar.");
+  return from === to ? `ongevallen_${from}` : `ongevallen_${FIRST_YEAR}_${LAST_YEAR}`;
+}
+
+function wfsSpec(params: Record<string, string | number | undefined>): RequestSpec {
+  return {
+    source: "rws",
+    url: `${BRON}${qs({ service: "WFS", version: "2.0.0", request: "GetFeature", ...params })}`,
+    timeoutMs: 30_000,
+    throttle: { key: "rws-geo", perSecond: 2 },
+    breakerKey: "rws-geo",
+    allowStatus: [400],
+  };
+}
+
+const EXCEPTION = /<ows:ExceptionText>([^<]*)</;
+const MATCHED = /numberMatched="(\d+)"/;
+
+function wfsFailure(url: string, body: string): UpstreamError | undefined {
+  const m = EXCEPTION.exec(body);
+  return m ? new UpstreamError({ source: "rws", status: 400, message: `BRON WFS: ${m[1] ?? "exception"}`, url, reason: "status" }) : undefined;
+}
+
+export const accidentHits = Effect.fn("rws.accidentHits")(function* (typeName: string, cql: string | undefined): Effect.fn.Return<number, UpstreamError | SourceUnavailable, Upstream> {
+  const spec = wfsSpec({ typeNames: typeName, resultType: "hits", cql_filter: cql });
+  const body = yield* (yield* Upstream).text({ ...spec, cache: { key: `hits:${spec.url}`, ttlSeconds: DAY_S, valid: (b) => MATCHED.test(b) } });
+  const failed = wfsFailure(spec.url, body);
+  if (failed) return yield* failed;
+  const n = MATCHED.exec(body)?.[1];
+  if (n === undefined) return yield* new UpstreamError({ source: "rws", status: 200, message: "BRON WFS: no numberMatched in the answer", url: spec.url, reason: "status" });
+  return Number(n);
+});
+
+export const accidentFeatures = Effect.fn("rws.accidentFeatures")(function* (typeName: string, cql: string, count: number): Effect.fn.Return<unknown[], UpstreamError | SourceUnavailable, Upstream> {
+  const spec = wfsSpec({ typeNames: typeName, cql_filter: cql, count, outputFormat: "application/json", srsName: "EPSG:4326" });
+  const body = yield* (yield* Upstream).text({ ...spec, cache: { key: `features:${spec.url}`, ttlSeconds: DAY_S, valid: (b) => b.startsWith("{") } });
+  const failed = wfsFailure(spec.url, body);
+  if (failed) return yield* failed;
+  try {
+    return ((JSON.parse(body) as { features?: unknown[] }).features ?? []) as unknown[];
+  } catch {
+    return yield* new UpstreamError({ source: "rws", status: 200, message: "BRON WFS: the answer is not GeoJSON", url: spec.url, reason: "status" });
+  }
+});
+
+/**
+ * The WFS's own spelling of a gemeente ("'s-Gravenhage" for "Den Haag"): PDOK's gemeentenaam. No match keeps the
+ * input (the count then says 0, with a hint).
+ */
+export const officialGemeente = Effect.fn("rws.officialGemeente")(function* (name: string): Effect.fn.Return<string, UpstreamError | SourceUnavailable, Upstream> {
+  const url = `${LOC}${qs({ q: name, fq: "type:gemeente", fl: "gemeentenaam", rows: 1 })}`;
+  const r = yield* (yield* Upstream).json<{ response?: { docs?: { gemeentenaam?: string }[] } }>({
+    source: "rws",
+    url,
+    breakerKey: "rws-pdok",
+    cache: { key: `gemeente:${name.toLowerCase()}`, ttlSeconds: 30 * DAY_S },
+  });
+  return r.response?.docs?.[0]?.gemeentenaam ?? name;
+});

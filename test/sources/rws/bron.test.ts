@@ -1,0 +1,95 @@
+import { describe, expect, test } from "bun:test";
+import { Effect } from "effect";
+import { ToolInputError, UpstreamError } from "../../../src/core/errors.ts";
+import { accidentFeatures, accidentHits, cqlFor, cqlString, officialGemeente, typeNameFor } from "../../../src/sources/rws/bron.ts";
+import { json, runTest, text, world } from "../../support/effect.ts";
+
+function thrown(f: () => unknown): ToolInputError {
+  try {
+    f();
+  } catch (e) {
+    if (e instanceof ToolInputError) return e;
+    throw e;
+  }
+  throw new Error("expected a ToolInputError");
+}
+
+const HITS = '<?xml version="1.0"?><wfs:FeatureCollection xmlns:wfs="http://www.opengis.net/wfs/2.0" numberMatched="5093" numberReturned="0" timeStamp="2026-12-18T14:00:00Z"/>';
+const EXCEPTION = '<?xml version="1.0"?><ows:ExceptionReport xmlns:ows="http://www.opengis.net/ows/1.1"><ows:Exception><ows:ExceptionText>Illegal property name: foo</ows:ExceptionText></ows:Exception></ows:ExceptionReport>';
+
+describe("cqlString", () => {
+  test("quotes doubled, accents kept", () => {
+    expect(cqlString("'s-Hertogenbosch")).toBe("'''s-Hertogenbosch'");
+    expect(cqlString("Súdwest-Fryslân")).toBe("'Súdwest-Fryslân'");
+  });
+});
+
+describe("cqlFor", () => {
+  test("whitelisted fields, AND-ed; afloop and bebouwdeKom mapped to BRON's values", () => {
+    expect(cqlFor({ gemeente: "'s-Gravenhage", afloop: "dodelijk" })).toBe("gemeente = '''s-Gravenhage' AND verkeersongeval_afloop = 'Dodelijk'");
+    expect(cqlFor({ afloop: "ums" })).toBe("verkeersongeval_afloop = 'Uitsluitend materiele schade'");
+    expect(cqlFor({ bebouwdeKom: true, wegbeheerder: "Rijk" })).toBe("wegbeheerder = 'Rijk' AND bebouwde_kom = 'Binnen'");
+    expect(cqlFor({ bebouwdeKom: false })).toBe("bebouwde_kom = 'Buiten'");
+  });
+  test("straatnaam is a contains match; % and _ are refused", () => {
+    expect(cqlFor({ straatnaam: "Rijksweg" })).toBe("straatnaam LIKE '%Rijksweg%'");
+    expect(thrown(() => cqlFor({ straatnaam: "A_2" })).message).toContain("straatnaam");
+    expect(() => cqlFor({ straatnaam: "100%" })).toThrow(ToolInputError);
+  });
+  test("a year range filters jaar_ongeval; no filter at all is undefined", () => {
+    expect(cqlFor({ jaar: 2022, jaarTot: 2024, provincie: "Utrecht" })).toBe("provincie = 'Utrecht' AND jaar_ongeval BETWEEN 2022 AND 2024");
+    expect(cqlFor({ jaar: 2024 })).toBeUndefined();
+    expect(cqlFor({})).toBeUndefined();
+  });
+});
+
+describe("typeNameFor", () => {
+  test("one year, the range, the default", () => {
+    expect(typeNameFor({ jaar: 2023 })).toBe("ongevallen_2023");
+    expect(typeNameFor({ jaar: 2022, jaarTot: 2024 })).toBe("ongevallen_2022_2024");
+    expect(typeNameFor({ jaar: 2023, jaarTot: 2023 })).toBe("ongevallen_2023");
+    expect(typeNameFor({})).toBe("ongevallen_2024");
+  });
+  test("outside 2022-2024: the hint points at the rws skill's older years", () => {
+    expect(thrown(() => typeNameFor({ jaar: 2021 })).hint).toContain("rws skill");
+    expect(() => typeNameFor({ jaar: 2023, jaarTot: 2022 })).toThrow(ToolInputError);
+  });
+});
+
+describe("WFS calls", () => {
+  test("accidentHits: resultType=hits with the CQL filter, numberMatched parsed", async () => {
+    const n = await runTest(accidentHits("ongevallen_2024", "gemeente = '''s-Gravenhage'"), { route: () => text(HITS, 200, "application/xml") });
+    expect(n).toBe(5093);
+    const u = new URL(world().calls[0]?.url ?? "");
+    expect(u.searchParams.get("resultType")).toBe("hits");
+    expect(u.searchParams.get("typeNames")).toBe("ongevallen_2024");
+    expect(u.searchParams.get("cql_filter")).toBe("gemeente = '''s-Gravenhage'");
+  });
+  test("no filter: no cql_filter parameter", async () => {
+    await runTest(accidentHits("ongevallen_2024", undefined), { route: () => text(HITS, 200, "application/xml") });
+    expect(new URL(world().calls[0]?.url ?? "").searchParams.has("cql_filter")).toBe(false);
+  });
+  test("an ExceptionReport is an UpstreamError with its text", async () => {
+    const e = await runTest(Effect.flip(accidentHits("ongevallen_2024", "x = 1")), { route: () => text(EXCEPTION, 400, "application/xml") });
+    expect(e).toBeInstanceOf(UpstreamError);
+    const e2 = await runTest(Effect.flip(accidentHits("ongevallen_2024", "x = 1")), { route: () => text(EXCEPTION, 200, "application/xml") });
+    expect((e2 as UpstreamError).message).toContain("Illegal property name");
+  });
+  test("accidentFeatures: GeoJSON in EPSG:4326, count", async () => {
+    const fc = { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "Point", coordinates: [5.1, 52.1] }, properties: { jaar_ongeval: 2024 } }] };
+    const f = await runTest(accidentFeatures("ongevallen_2024", "gemeente = 'Utrecht'", 5), { route: () => json(fc) });
+    expect(f).toHaveLength(1);
+    const u = new URL(world().calls[0]?.url ?? "");
+    expect(u.searchParams.get("count")).toBe("5");
+    expect(u.searchParams.get("srsName")).toBe("EPSG:4326");
+    expect(u.searchParams.get("outputFormat")).toBe("application/json");
+  });
+  test("officialGemeente: PDOK's gemeentenaam for a common name", async () => {
+    const name = await runTest(officialGemeente("Den Haag"), { route: (u) => (u.hostname === "api.pdok.nl" ? json({ response: { docs: [{ gemeentenaam: "'s-Gravenhage" }] } }) : undefined) });
+    expect(name).toBe("'s-Gravenhage");
+    expect(new URL(world().calls[0]?.url ?? "").searchParams.get("fq")).toBe("type:gemeente");
+  });
+  test("officialGemeente: no PDOK match keeps the name as given", async () => {
+    expect(await runTest(officialGemeente("Atlantis"), { route: () => json({ response: { docs: [] } }) })).toBe("Atlantis");
+  });
+});
