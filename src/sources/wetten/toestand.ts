@@ -1,0 +1,200 @@
+/**
+ * BWB toestand XML (one version of one regeling) → artikelen. Pure and synchronous.
+ *
+ * Linear: `elements` walks the document with a forward cursor, and every artikel's inner XML is scanned once for
+ * its leden. Same-name nesting in real toestanden: never for `<artikel>` or `<lid>`, but `<lijst>`/`<li>` nest two
+ * deep (a lijst inside a li), so list items are NOT read with `elements`: a lid is flattened to lines by a fixed
+ * number of regex passes, which does not care about nesting.
+ */
+import { attr, ENTITY_CASE, elements, firstElement, firstText } from "../../lib/xml-scan.ts";
+import { decode } from "../../lib/xml.ts";
+import type { ArtikelRef } from "./refs.ts";
+
+export type ArtikelStatus = "geldend" | "vervallen" | "nog niet in werking";
+
+export interface Artikel {
+  /** Artikel number as written in the kop: "3:4", "1a". */
+  nr: string;
+  /** "Artikel 3:4" (the repository's own label when present). */
+  label: string;
+  kop?: string;
+  /** Structure above the artikel: "Hoofdstuk 1 › Titeldeel 1.1". Empty for an artikel at the top level. */
+  pad: string;
+  /** An artikel of a bijlage can share its number with one in the body ("Artikel 1"). */
+  inBijlage: boolean;
+  /** ISO date this version of the artikel took effect. */
+  inWerking?: string;
+  bron?: string;
+  status: ArtikelStatus;
+  leden: { nr: string; tekst: string }[];
+  /** Full text, lid boundaries kept ("1. …\n\n2. …"). */
+  tekst: string;
+}
+
+export interface Toestand {
+  citeertitel?: string;
+  artikelen: Artikel[];
+}
+
+const TOESTAND_ROOT = /<toestand[\s>]/;
+const LIDNR = /<lidnr\b[^>]*>[\s\S]*?<\/lidnr>/g;
+const BLOCK_OPEN = /<(?:li|al|lijst)(?=[\s>])[^>]*>/g;
+const BLOCK_CLOSE = /<\/(?:al|li|lijst)>/g;
+// the li number and the al after it stay on one line: "a. text"
+const LI_NR_END = /<\/li\.nr>\s*(?:<al(?=[\s>])[^>]*>)?/g;
+const TAG = /<[^>]+>/g;
+const WS = /\s+/g;
+const NEWLINES = /\r?\n/;
+const SEGMENT = /^([A-Za-z]+?)(\d.*)$/;
+const MARKER = /^([a-z0-9]+)[.°)](?:\s|$)/i;
+const VERVALLEN_TEXT = /^vervallen\.?$/i;
+const NUMERIC = /^\d+$/;
+const NR_SPLIT = /^(\d+)([a-z]*)$/i;
+
+export function isToestand(xml: string): boolean {
+  return TOESTAND_ROOT.test(xml) && (xml.includes("<artikel") || xml.includes("<regeling"));
+}
+
+export function parseToestand(xml: string, peildatum: string): Toestand {
+  const artikelen = elements(xml, "artikel").map((e) => parseArtikel(e.open, e.inner, peildatum));
+  const citeertitel = firstText(xml, "citeertitel");
+  return citeertitel ? { citeertitel, artikelen } : { artikelen };
+}
+
+function parseArtikel(open: string, inner: string, peildatum: string): Artikel {
+  const variabel = attr(open, "bwb-ng-variabel-deel") ?? "";
+  const kopEl = firstElement(inner, "kop");
+  const nr = kopEl ? (firstText(kopEl.inner, "nr") ?? "") : "";
+  const kop = kopEl ? firstText(kopEl.inner, "titel") : undefined;
+  const afterKop = kopEl ? inner.slice(inner.indexOf("</kop>") + "</kop>".length) : inner;
+  const leden = elements(afterKop, "lid").map((l) => ({
+    nr: firstText(l.inner, "lidnr") ?? "",
+    tekst: flatten(l.inner).join("\n"),
+  }));
+  const tekst = leden.length > 0 ? joinLeden(leden) : flatten(afterKop).join("\n");
+  const inWerking = attr(open, "inwerking");
+  const bron = attr(open, "bron");
+  const artikelNr = nr || lastSegment(variabel).replace(/^Artikel/, "");
+  const a: Artikel = {
+    nr: artikelNr,
+    label: attr(open, "label") ?? `Artikel ${artikelNr}`,
+    pad: padOf(variabel),
+    inBijlage: variabel.startsWith("/Bijlage"),
+    status: statusOf(attr(open, "status"), tekst, inWerking, peildatum),
+    leden,
+    tekst,
+  };
+  if (kop) a.kop = kop;
+  if (inWerking) a.inWerking = inWerking;
+  if (bron) a.bron = bron;
+  return a;
+}
+
+function joinLeden(leden: { nr: string; tekst: string }[]): string {
+  return leden.map((l) => (l.nr ? `${l.nr}. ${l.tekst}` : l.tekst)).join("\n\n");
+}
+
+function statusOf(status: string | undefined, tekst: string, inWerking: string | undefined, peildatum: string): ArtikelStatus {
+  if (status === "vervallen" || VERVALLEN_TEXT.test(tekst)) return "vervallen";
+  if (inWerking && inWerking > peildatum) return "nog niet in werking";
+  return "geldend";
+}
+
+function lastSegment(variabel: string): string {
+  return variabel.slice(variabel.lastIndexOf("/") + 1);
+}
+
+/** `/Hoofdstuk1/Titeldeel1.1/Artikel1:1` → "Hoofdstuk 1 › Titeldeel 1.1" (the artikel itself is the last segment). */
+function padOf(variabel: string): string {
+  const segments = variabel.split("/").filter(Boolean).slice(0, -1);
+  return segments.map(spaceSegment).join(" › ");
+}
+
+function spaceSegment(seg: string): string {
+  const m = SEGMENT.exec(seg);
+  return m?.[1] && m[2] ? `${m[1]} ${m[2]}` : seg;
+}
+
+/** Inner XML of a lid or artikel → one line per `<al>`/`<li>`, a li's number kept in front ("a. text"). */
+function flatten(inner: string): string[] {
+  const flat = inner
+    .replace(LIDNR, "")
+    .replace(LI_NR_END, " ")
+    .replace(BLOCK_OPEN, "\n")
+    .replace(BLOCK_CLOSE, "\n")
+    .replace(TAG, "");
+  const lines: string[] = [];
+  for (const raw of decode(flat, ENTITY_CASE).split(NEWLINES)) {
+    const line = raw.replace(WS, " ").trim();
+    if (line) lines.push(line);
+  }
+  return lines;
+}
+
+type Selection = { artikel: Artikel; tekst: string } | { suggestions: string[] };
+
+export function selectArtikel(t: Toestand, ref: ArtikelRef): Selection {
+  const want = ref.artikel.toLowerCase();
+  const matches = t.artikelen.filter((a) => a.nr.toLowerCase() === want);
+  const artikel = matches.find((a) => !a.inBijlage) ?? matches[0];
+  if (!artikel) return { suggestions: nearestNumbers(t.artikelen, ref.artikel) };
+  if (ref.lid === undefined) return { artikel, tekst: artikel.tekst };
+  const lid = artikel.leden.find((l) => l.nr.toLowerCase() === ref.lid?.toLowerCase());
+  if (!lid) return { suggestions: artikel.leden.map((l) => `${artikel.nr} lid ${l.nr}`) };
+  if (ref.onderdeel === undefined) return { artikel, tekst: lid.tekst };
+  const onderdeel = selectOnderdeel(lid.tekst.split("\n"), ref.onderdeel);
+  if (!onderdeel) {
+    const markers = markersOf(lid.tekst.split("\n")).map((m) => `${artikel.nr} lid ${lid.nr} sub ${m}`);
+    return { suggestions: markers };
+  }
+  return { artikel, tekst: onderdeel };
+}
+
+function markerOf(line: string): string | undefined {
+  return MARKER.exec(line)?.[1]?.toLowerCase();
+}
+
+function markersOf(lines: string[]): string[] {
+  const out: string[] = [];
+  for (const line of lines) {
+    const m = markerOf(line);
+    if (m) out.push(m);
+  }
+  return out;
+}
+
+/** The lines of one onderdeel: from its marker to the next marker of the same kind (letters vs digits). */
+function selectOnderdeel(lines: string[], onderdeel: string): string | undefined {
+  const want = onderdeel.toLowerCase();
+  const numeric = NUMERIC.test(want);
+  const start = lines.findIndex((l) => markerOf(l) === want);
+  if (start < 0) return undefined;
+  let end = start + 1;
+  while (end < lines.length) {
+    const m = markerOf(lines[end] as string);
+    if (m && NUMERIC.test(m) === numeric) break;
+    end++;
+  }
+  return lines.slice(start, end).join("\n");
+}
+
+function numberParts(nr: string): { prefix: string; n: number } | undefined {
+  const colon = nr.indexOf(":");
+  const prefix = colon < 0 ? "" : nr.slice(0, colon);
+  const m = NR_SPLIT.exec(colon < 0 ? nr : nr.slice(colon + 1));
+  return m?.[1] ? { prefix, n: Number(m[1]) } : undefined;
+}
+
+/** Artikel numbers with the same prefix ("3:") closest in number to the one asked for, at most five. */
+function nearestNumbers(artikelen: Artikel[], nr: string): string[] {
+  const want = numberParts(nr);
+  if (!want) return [];
+  const scored: { nr: string; d: number }[] = [];
+  for (const a of artikelen) {
+    const p = a.inBijlage ? undefined : numberParts(a.nr);
+    if (p && p.prefix === want.prefix) scored.push({ nr: a.nr, d: Math.abs(p.n - want.n) });
+  }
+  scored.sort((x, y) => x.d - y.d);
+  return scored.slice(0, 5).map((s) => s.nr);
+}
+
