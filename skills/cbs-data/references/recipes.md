@@ -68,6 +68,22 @@ per band is compared (no `pct`); with gemiddeldeLeeftijd the mean age.
 1988–2014 the 95+ class is in `totaal` (so shares cover everyone) but the bands from 95 have no count (`let`). It is
 refused when regions × periods × bands exceeds maxRows: narrow regions or periods, widen bandWidth, or raise maxRows.
 
+## Per 1 000 inwoners
+
+| Call | What |
+|---|---|
+| `cbs_query` table `"82015NED"`, filters `{"UitkeringenInRelatieMetDeAOW": "10000"}`, level `"gemeente"`, period `"2026-06"`, measures `"D000203_1"`, perInhabitant true, top 10, minInhabitants 10000 | 10 gemeenten with the most bijstandsuitkeringen per 1 000 inwoners (Rotterdam 52.9, Heerlen 43.1, Amsterdam 42.7, verified 2026-12-18) |
+| same, compareTo `"2020-06"`, sortBy `"verschil"` | change in bijstand per 1 000 inwoners since 2020, each month divided by its own year's population |
+
+perInhabitant divides one count measure (eenheid `aantal`, `euro` or `ha`, optionally `x 1 000`/`mln`/`mld`, or
+none) by the population on 1 January of the row's year from 03759ned (quarters and months: that year's 1 January;
+a year the table lacks: the nearest one, named in `let`), wijk/buurt by the newest Kerncijfers wijken en buurten
+(`let` names its year). Any other unit (%, km, code, jaar, an index base) and titles with gemiddeld/gem., relatief,
+mediaan, afstand or "per 1 000 …" are refused before any request. `top` ranks one period; the default floor (5 000
+inwoners per gemeente, 500 per wijk/buurt) applies only when ranking a whole level, never to listed regions. All regions take one extra request, cached for a day. The query is
+planned without `top` (it ranks after the join), so maxRows counts every region. 82015NED has no gemeente values
+for its newest (provisional) months yet: pick a month with values.
+
 ## Herkomst / nationaliteit
 
 | Call | What |

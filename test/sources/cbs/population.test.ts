@@ -1,0 +1,88 @@
+/**
+ * Request planning of the population lookup (src/sources/cbs/population.ts) against the fake CBS: which years and
+ * regions go into the 03759ned request, the gap fill, the level prefix, years outside the table (03759ned in the
+ * fixture: 2024–2026), and the Kerncijfers year for wijken/buurten.
+ */
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { populationOf, tableYears } from "../../../src/sources/cbs/population.ts";
+import { fakeCbs } from "../../fixtures/cbs/fake.ts";
+import { ALL_TABLES } from "../../fixtures/cbs/tables.ts";
+import { testSession, type FetchCall, type TestSession } from "../../support/effect.ts";
+
+let session: TestSession;
+
+beforeEach(() => {
+  session = testSession({ route: fakeCbs(ALL_TABLES) });
+});
+afterEach(() => session.dispose());
+
+function popCalls(): FetchCall[] {
+  return session.world.calls.filter((c) => c.url.includes("03759ned") && c.url.includes("/Observations"));
+}
+
+function filterOf(c: FetchCall | undefined): string {
+  return decodeURIComponent(new URL(c?.url ?? "http://x").searchParams.get("$filter") ?? "");
+}
+
+describe("tableYears", () => {
+  const avail = ["2012JJ00", "2020JJ00", "2024JJ00", "2026JJ00"];
+  test.each<[string, number[], string[]]>([
+    ["years in the table", [2020, 2024], ["2020JJ00", "2024JJ00"]],
+    ["a year beyond the table: the newest", [2027], ["2026JJ00"]],
+    ["a new year next to an old one: each its nearest", [2020, 2027], ["2020JJ00", "2026JJ00"]],
+    ["a year between two: the nearest, ties to the earlier", [2022, 2025], ["2020JJ00", "2024JJ00"]],
+    ["no time dimension (9999): the newest", [9999], ["2026JJ00"]],
+    ["before the table: the oldest", [1990], ["2012JJ00"]],
+    ["duplicates once", [2027, 2026], ["2026JJ00"]],
+  ])("%s", (_n, years, want) => {
+    expect(tableYears(years, avail)).toEqual(want);
+  });
+  test("an empty table gives nothing", () => {
+    expect(tableYears([2025], [])).toEqual([]);
+  });
+});
+
+describe("populationOf request planning", () => {
+  test("a year beyond 03759ned next to an old one fetches both nearest years in one request", async () => {
+    const pop = await session.run(populationOf(["GM0363", "GM0344"], [2024, 2027]));
+    expect(popCalls()).toHaveLength(1);
+    expect(filterOf(popCalls()[0])).toContain("Perioden in ('2024JJ00','2026JJ00')");
+    // 2026: weight 8 × 2 × 106 × 3
+    expect(pop.get("GM0363", 2027)).toBe(5088);
+    expect(pop.year("GM0363", 2027)).toBe(2026);
+    expect(pop.get("GM0363", 2024)).toBe(1696);
+  });
+  test("a whole level by prefix: a year beyond the table still gets its nearest year", async () => {
+    const pop = await session.run(populationOf(["GM0363"], [2020, 2027], "GM"));
+    expect(popCalls()).toHaveLength(1);
+    const f = filterOf(popCalls()[0]);
+    expect(f).toContain("startswith(RegioS,'GM')");
+    expect(f).toContain("Perioden in ('2024JJ00','2026JJ00')");
+    expect(pop.year("GM0363", 2027)).toBe(2026);
+    expect(pop.year("GM0363", 2020)).toBe(2024);
+  });
+  test("no time dimension (9999): the newest year only, no gap fill", async () => {
+    const pop = await session.run(populationOf(["GM0363"], [9999]));
+    expect(popCalls()).toHaveLength(1);
+    expect(filterOf(popCalls()[0])).toContain("Perioden eq '2026JJ00'");
+    expect(pop.get("GM0363", 9999)).toBe(5088);
+  });
+  test("a code without a value in its year is filled from every year since 2012 (a second request)", async () => {
+    const pop = await session.run(populationOf(["GM0344", "GM0001"], [2025]));
+    expect(popCalls()).toHaveLength(2);
+    expect(filterOf(popCalls()[1])).toContain("RegioS eq 'GM0001'");
+    expect(pop.get("GM0001", 2025)).toBeNull();
+  });
+  test("a second lookup of the same regions and years comes from the cache", async () => {
+    await session.run(populationOf(["GM0363"], [2025]));
+    await session.run(populationOf(["GM0363"], [2025]));
+    expect(popCalls()).toHaveLength(1);
+  });
+  test("wijken/buurten: the newest Kerncijfers, its year as the population year", async () => {
+    const pop = await session.run(populationOf(["BU0363AB01"], [2023], "BU0363"));
+    expect(pop.get("BU0363AB01", 2023)).toBe(9_000);
+    expect(pop.year("BU0363AB01", 2023)).toBe(2026);
+    const kwb = session.world.calls.filter((c) => c.url.includes("86358NED") && c.url.includes("/Observations"));
+    expect(filterOf(kwb[0])).toContain("startswith(WijkenEnBuurten,'BU0363')");
+  });
+});

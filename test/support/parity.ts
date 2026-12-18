@@ -93,7 +93,11 @@ const ADDED_SINCE_020: Record<string, Record<string, Record<string, unknown>>> =
   },
   cbs_query: {
     compareTo: CBS_COMPARE_TO,
-    sortBy: { type: "string", enum: ["verschil", "verschil_pct"], description: "With compareTo: rank on verschil or verschil_pct (default; verschil for a %)." },
+    // widened enum (#31): per1000 with perInhabitant
+    sortBy: { type: "string", enum: ["verschil", "verschil_pct", "per1000"], description: "With compareTo: verschil or verschil_pct (default; verschil for a %). With perInhabitant: per1000." },
+    top: { type: "integer", minimum: 1, maximum: 10_000, description: "Top N; needs exactly one measure. Server-side, except with compareTo or perInhabitant." },
+    perInhabitant: { type: "boolean", description: "Add inwoners and per1000 (one count measure); top ranks per1000 (one period); with compareTo compares per1000." },
+    minInhabitants: { type: "integer", minimum: 0, description: "perInhabitant: drop smaller regions (ranking a level: default 5000 gemeente, 500 wijk/buurt)." },
   },
   cbs_population: {
     gemiddeldeLeeftijd: { type: "boolean", description: "Mean + median age per region, one row each; top/ascending rank on it." },

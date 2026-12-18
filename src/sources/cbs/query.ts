@@ -377,7 +377,7 @@ function dropEmptyRows(q: Query, varying: readonly Dim[], rows: Row[]): { rows: 
 }
 
 /** A selection expanded from a prefix, group or `*` (or every code) rather than listed explicitly. */
-function isExpanded(s: Sel | undefined): boolean {
+export function isExpanded(s: Sel | undefined): boolean {
   return !!s?.wide || (!s?.codes && !s?.prefix);
 }
 

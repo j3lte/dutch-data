@@ -9,9 +9,10 @@ import { num } from "../../lib/numbers.ts";
 import { getCodes, getMeta, type MetaError, type MetaServices } from "./meta.ts";
 import { column, MAX_ROWS, planWithin, run } from "./query.ts";
 import { isGeo, isTime, resolvePeriods } from "./select.ts";
+import { attachInwoners, inwonersByPeriod, rateColumn, withRates, type RateTarget } from "./rates.ts";
 import { change } from "./trend.ts";
 import type { Cell, CodeList, Column, Dim, Measure, Meta, Query, Result, Row } from "./types.ts";
-import { addNote } from "./util.ts";
+import { addNote, rankOn } from "./util.ts";
 
 export type ChangeKey = "verschil" | "verschil_pct";
 
@@ -130,16 +131,7 @@ function seriesOf(r: Row, skip: ReadonlySet<string>): { rest: Row; key: string }
 /** Sort on the change (highest first unless ascending), rows without one last in both directions; cut to `top`. */
 export function rankChange(rows: readonly Row[], o: RankOptions): { rows: Row[]; missing: number; key: ChangeKey } {
   const key: ChangeKey = o.sortBy === "verschil" ? "verschil" : "verschil_pct";
-  const sign = o.ascending ? 1 : -1;
-  const keyed = rows.map((r) => ({ r, v: num(r[key]) }));
-  let missing = 0;
-  for (const x of keyed) if (x.v === null) missing++;
-  keyed.sort((a, b) => {
-    if (a.v === null || b.v === null) return a.v === null ? (b.v === null ? 0 : 1) : -1;
-    return sign * (a.v - b.v);
-  });
-  const sorted = keyed.map((x) => x.r);
-  return { rows: o.top ? sorted.slice(0, o.top) : sorted, missing, key };
+  return { ...rankOn(rows, key, o), key };
 }
 
 /** Turn a two-period result into the compared one (in place): paired, ranked rows, change columns, notes. */
@@ -215,9 +207,25 @@ export function compareMeasure(ms: readonly Measure[], sortBy: string | undefine
   return m;
 }
 
-/** Fetch both periods (planned as rows × 2: `top` only shortens the answer) and pair them. */
-export const runCompare = Effect.fn("cbs.runCompare")(function* (q: Query, cmp: ComparePeriods, o: RankOptions & { maxRows?: number | undefined }): Effect.fn.Return<Result, MetaError, MetaServices> {
+/** perInhabitant with compareTo: the regions' rates are compared instead of the counts. */
+export interface CompareRates {
+  target: RateTarget;
+  minInhabitants?: number | undefined;
+}
+
+/**
+ * Fetch both periods (planned as rows × 2: `top` only shortens the answer) and pair them. With `rates`, each period's
+ * count is divided by its own year's population first, and per1000 is what is compared.
+ */
+export const runCompare = Effect.fn("cbs.runCompare")(function* (q: Query, cmp: ComparePeriods, o: RankOptions & { maxRows?: number | undefined; rates?: CompareRates | undefined }): Effect.fn.Return<Result, MetaError, MetaServices> {
   const m = yield* fromPure(() => compareMeasure(q.measures, o.sortBy));
   const r = yield* run(q, yield* planWithin(q, o.maxRows ?? MAX_ROWS, (p) => p.rows));
-  return applyCompare(r, { ...cmp, decimals: m.decimals }, m.key, column(m), o);
+  if (!o.rates) return applyCompare(r, { ...cmp, decimals: m.decimals }, m.key, column(m), o);
+  const t = o.rates.target;
+  // a plain compareTo lists every region; the default floor is for rankings
+  yield* withRates(r, m, t, { minInhabitants: o.rates.minInhabitants, ranked: o.top !== undefined || o.sortBy !== undefined });
+  const inw = inwonersByPeriod(r, t);
+  const out = applyCompare(r, { ...cmp, decimals: 2 }, "per1000", rateColumn(m), o, [m.key, "inwoners"]);
+  attachInwoners(out, t, inw, cmp.cur, cmp.prev);
+  return out;
 });

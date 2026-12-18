@@ -53,7 +53,7 @@ Overlaps:
 - Laws: the text of a law in force → `wetten`; its parliamentary history (wetsvoorstel, moties, debate) → `tweede-kamer`;
   how courts apply it → `rechtspraak`.
 - Court case *counts* are CBS statistics (`cbs-data`); individual rulings are `rechtspraak`.
-- Per-inhabitant rates: `politie-data` adds CBS population itself; for other sources divide by `cbs_population`.
+- Per-inhabitant rates: `politie-data` adds CBS population itself, `cbs_query` with perInhabitant true for a CBS count table (bijstand, bedrijfsvestigingen, …); for other sources divide by `cbs_population`.
 
 ## Answering
 
