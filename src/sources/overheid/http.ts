@@ -74,7 +74,22 @@ export function keyHint(url: string, status: number): string {
   );
 }
 
-/** The request spec of a GET of `url`: public-only unless trusted, 30 s and 2 retries unless the route says otherwise. */
+/**
+ * Cutoff key of an untrusted URL: one per host (`overheid:<host>`), so a caller's failing host never cuts off the
+ * catalog or another host. An unparsable URL keeps the source key (Upstream refuses it before the breaker anyway).
+ */
+function hostBreakerKey(url: string): string {
+  try {
+    return `${SOURCE}:${new URL(url).host}`;
+  } catch {
+    return SOURCE;
+  }
+}
+
+/**
+ * The request spec of a GET of `url`: public-only unless trusted, 30 s and 2 retries unless the route says otherwise.
+ * Trusted URLs (fixed hosts this source builds) share the `overheid` cutoff; untrusted ones get a cutoff per host.
+ */
 export function requestSpec(url: string, o: GetOptions = {}): RequestSpec {
   return {
     source: SOURCE,
@@ -84,6 +99,7 @@ export function requestSpec(url: string, o: GetOptions = {}): RequestSpec {
     timeoutMs: o.timeoutMs ?? 30_000,
     retries: o.retries ?? 2,
     ...(o.allowStatus ? { allowStatus: o.allowStatus } : {}),
+    ...(o.trusted ? {} : { breakerKey: hostBreakerKey(url) }),
   };
 }
 

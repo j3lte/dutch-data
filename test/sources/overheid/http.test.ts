@@ -2,9 +2,10 @@
 // keyless route. Host matching is exact host or subdomain, https only. Offline: mocked fetch.
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
+import { BREAKER, Breaker } from "../../../src/core/breaker.ts";
 import { UpstreamError } from "../../../src/core/errors.ts";
-import { getJson, keyHint } from "../../../src/sources/overheid/http.ts";
-import { runTest, text, world } from "../../support/effect.ts";
+import { getJson, keyHint, requestSpec } from "../../../src/sources/overheid/http.ts";
+import { json, runTest, text, world } from "../../support/effect.ts";
 
 describe("keyHint", () => {
   test.each([
@@ -53,5 +54,27 @@ describe("requests", () => {
     const err = await runTest(Effect.flip(getJson("https://data.overheid.nl/x", { trusted: true, retries: 0 })), { route: () => text("unauthorized", 401) });
     expect(err).toBeInstanceOf(UpstreamError);
     expect((err as UpstreamError).message).not.toContain("personal key");
+  });
+});
+
+describe("cutoff keys", () => {
+  test("a caller-supplied URL gets a breaker per host; URLs this source builds share `overheid`", () => {
+    expect(requestSpec("https://93.184.216.34/x").breakerKey).toBe("overheid:93.184.216.34");
+    expect(requestSpec("https://Data.Example.org:8443/x").breakerKey).toBe("overheid:data.example.org:8443");
+    expect(requestSpec("https://data.overheid.nl/data/api/3/action/package_search", { trusted: true }).breakerKey).toBeUndefined();
+  });
+
+  test("5 failures on a caller's host do not cut off the catalog", async () => {
+    const r = await runTest(
+      Effect.gen(function* () {
+        for (let i = 0; i < BREAKER.failures; i++) yield* Effect.flip(getJson("https://93.184.216.34/x", { retries: 0 }));
+        const callerHost = yield* Breaker.use((b) => b.state("overheid:93.184.216.34"));
+        const catalog = yield* getJson<{ ok: boolean }>("https://data.overheid.nl/data/api/3/action/package_search", { trusted: true, retries: 0 });
+        return { callerHost, catalog };
+      }),
+      { route: (u) => (u.hostname === "93.184.216.34" ? text("boom", 503) : json({ ok: true })) },
+    );
+    expect(r.callerHost._tag).toBe("open");
+    expect(r.catalog).toEqual({ ok: true });
   });
 });
