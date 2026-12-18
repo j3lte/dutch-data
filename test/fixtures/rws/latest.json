@@ -1,0 +1,25 @@
+{
+  "Succesvol": true,
+  "WaarnemingenLijst": [
+    {
+      "Locatie": { "Code": "hoekvanholland", "Naam": "Hoek van Holland", "Lat": 51.976899, "Lon": 4.119827 },
+      "AquoMetadata": { "Compartiment": { "Code": "OW" }, "Grootheid": { "Code": "WATHTE" }, "Hoedanigheid": { "Code": "NAP" }, "Eenheid": { "Code": "cm" }, "ProcesType": "meting" },
+      "MetingenLijst": [{ "Tijdstip": "2026-12-18T13:30:00.000+01:00", "Meetwaarde": { "Waarde_Numeriek": -65.0 } }]
+    },
+    {
+      "Locatie": { "Code": "hoekvanholland", "Naam": "Hoek van Holland" },
+      "AquoMetadata": { "Compartiment": { "Code": "OW" }, "Grootheid": { "Code": "WATHTE" }, "Hoedanigheid": { "Code": "NAP" }, "Eenheid": { "Code": "cm" }, "ProcesType": "astronomisch" },
+      "MetingenLijst": [{ "Tijdstip": "2026-12-18T13:30:00.000+01:00", "Meetwaarde": { "Waarde_Numeriek": -58.0 } }]
+    },
+    {
+      "Locatie": { "Code": "lobith.bovenrijn.tolkamer", "Naam": "Lobith Tolkamer" },
+      "AquoMetadata": { "Compartiment": { "Code": "OW" }, "Grootheid": { "Code": "WATHTE" }, "Hoedanigheid": { "Code": "NAP" }, "Eenheid": { "Code": "cm" }, "ProcesType": "meting" },
+      "MetingenLijst": [{ "Tijdstip": "2026-07-01T10:00:00.000+02:00", "Meetwaarde": { "Waarde_Numeriek": 999999999 } }, { "Tijdstip": "2026-12-18T13:20:00.000+01:00", "Meetwaarde": { "Waarde_Numeriek": 999999999 } }]
+    },
+    {
+      "Locatie": { "Code": "lobith.bovenrijn.tolkamer", "Naam": "Lobith Tolkamer" },
+      "AquoMetadata": { "Compartiment": { "Code": "OW" }, "Grootheid": { "Code": "WATHTE" }, "Hoedanigheid": { "Code": "NAP" }, "Eenheid": { "Code": "cm" }, "ProcesType": "meting" },
+      "MetingenLijst": [{ "Tijdstip": "1988-01-04T00:00:00.000+01:00", "Meetwaarde": { "Waarde_Numeriek": 1210.0 } }]
+    }
+  ]
+}

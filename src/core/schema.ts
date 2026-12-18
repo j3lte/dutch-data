@@ -47,6 +47,8 @@ export interface NumListOptions {
 export interface StrListOptions {
   /** Minimum number of items. */
   min?: number;
+  /** Maximum number of items. */
+  max?: number;
   item?: StrOptions;
 }
 
@@ -112,7 +114,9 @@ function plainInt(o: IntOptions): Schema.Int {
 
 function plainStrList(o: StrListOptions): Schema.$Array<Schema.String> {
   const list = Schema.Array(plainString(o.item ?? {}));
-  return o.min === undefined ? list : list.check(Schema.isMinLength(o.min));
+  const checks = [...(o.min === undefined ? [] : [Schema.isMinLength(o.min)]), ...(o.max === undefined ? [] : [Schema.isMaxLength(o.max)])];
+  const [first, ...rest] = checks;
+  return first ? list.check(first, ...rest) : list;
 }
 
 /** A string field. Its type is a codec from string to string: with `trim` the decoded value is trimmed. */

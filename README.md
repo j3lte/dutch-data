@@ -191,6 +191,19 @@ Dutch national laws and regulations (BWB): find a law, read its artikelen as in 
 | `wetten_text` | Read a Dutch law |
 | `wetten_raw` | Raw BWB SRU search |
 
+### Rijkswaterstaat (`rws`)
+
+Rijkswaterstaat: water levels, discharges and forecasts per measuring location; road accidents (BRON). https://rijkswaterstaatdata.nl
+
+| Tool | What it does |
+|---|---|
+| `rws_water_now` | Latest Rijkswaterstaat water measurements |
+| `rws_water_series` | Rijkswaterstaat water series and forecasts |
+| `rws_locations` | Find Rijkswaterstaat measuring locations |
+| `rws_accident_count` | Count road accidents (BRON) |
+| `rws_accidents` | List road accidents (BRON) |
+| `rws_raw` | Raw Rijkswaterstaat DD-API call |
+
 ### data.overheid.nl (`overheid`)
 
 Which government source/API answers a data need; query Socrata/ArcGIS/OGC/WFS/CSV datasets. https://data.overheid.nl

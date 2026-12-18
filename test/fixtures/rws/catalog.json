@@ -1,0 +1,32 @@
+{
+  "Succesvol": true,
+  "LocatieLijst": [
+    { "Locatie_MessageID": 101, "Code": "hoekvanholland", "Coordinatenstelsel": "ETRS89", "Lat": 51.976899, "Lon": 4.119827, "Naam": "Hoek van Holland" },
+    { "Locatie_MessageID": 102, "Code": "hoekvanholland.meetpaal", "Coordinatenstelsel": "ETRS89", "Lat": 51.98, "Lon": 4.05, "Naam": "Hoek van Holland meetpaal" },
+    { "Locatie_MessageID": 103, "Code": "lobith.bovenrijn.tolkamer", "Coordinatenstelsel": "ETRS89", "Lat": 51.855, "Lon": 6.11, "Naam": "Lobith Tolkamer" },
+    { "Locatie_MessageID": 104, "Code": "lobith.bovenrijn.haven", "Coordinatenstelsel": "ETRS89", "Lat": 51.86, "Lon": 6.1, "Naam": "Lobith Haven" },
+    { "Locatie_MessageID": 105, "Code": "haringvliet.sluis", "Coordinatenstelsel": "ETRS89", "Lat": 51.83, "Lon": 4.04, "Naam": "Haringvliet" },
+    { "Locatie_MessageID": 106, "Code": "haringvliet.10", "Coordinatenstelsel": "ETRS89", "Lat": 51.86, "Lon": 3.86, "Naam": "Haringvliet" },
+    { "Locatie_MessageID": 107, "Code": "vlissingen", "Coordinatenstelsel": "ETRS89", "Lat": 51.44, "Lon": 3.6, "Naam": "Vlissingen" },
+    { "Locatie_MessageID": 108, "Code": "denhelder", "Coordinatenstelsel": "ETRS89", "Lat": 52.96, "Lon": 4.75, "Naam": "Den Helder" }
+  ],
+  "AquoMetadataLijst": [
+    { "AquoMetadata_MessageID": 1, "Compartiment": { "Code": "OW" }, "Grootheid": { "Code": "WATHTE", "Omschrijving": "Waterhoogte" } },
+    { "AquoMetadata_MessageID": 2, "Compartiment": { "Code": "OW" }, "Grootheid": { "Code": "Q", "Omschrijving": "Debiet" } },
+    { "AquoMetadata_MessageID": 3, "Compartiment": { "Code": "OW" }, "Grootheid": { "Code": "T", "Omschrijving": "Temperatuur" } },
+    { "AquoMetadata_MessageID": 4, "Compartiment": { "Code": "LT" }, "Grootheid": { "Code": "T", "Omschrijving": "Temperatuur" } },
+    { "AquoMetadata_MessageID": 5, "Compartiment": { "Code": "OW" }, "Grootheid": { "Code": "Hm0", "Omschrijving": "Significante golfhoogte" } }
+  ],
+  "AquoMetadataLocatieLijst": [
+    { "AquoMetaData_MessageID": 1, "Locatie_MessageID": 101 },
+    { "AquoMetaData_MessageID": 5, "Locatie_MessageID": 102 },
+    { "AquoMetaData_MessageID": 1, "Locatie_MessageID": 103 },
+    { "AquoMetaData_MessageID": 2, "Locatie_MessageID": 103 },
+    { "AquoMetaData_MessageID": 2, "Locatie_MessageID": 104 },
+    { "AquoMetaData_MessageID": 1, "Locatie_MessageID": 105 },
+    { "AquoMetaData_MessageID": 1, "Locatie_MessageID": 106 },
+    { "AquoMetaData_MessageID": 3, "Locatie_MessageID": 107 },
+    { "AquoMetaData_MessageID": 4, "Locatie_MessageID": 107 },
+    { "AquoMetaData_MessageID": 1, "Locatie_MessageID": 108 }
+  ]
+}

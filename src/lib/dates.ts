@@ -68,6 +68,14 @@ function offsetAt(at: Date): string {
   return "+0";
 }
 
+/** Epoch ms → Europe/Amsterdam ISO with its offset, whole seconds: "2026-12-18T13:30:00+01:00". */
+export function amsterdamIso(ms: number): string {
+  const off = offsetAt(new Date(ms));
+  const h = Number(off.slice(1).split(":")[0] ?? "0");
+  const local = new Date(ms + (off[0] === "-" ? -h : h) * 3_600_000).toISOString().slice(0, 19);
+  return `${local}${off[0] ?? "+"}${String(h).padStart(2, "0")}:00`;
+}
+
 const LOCAL_STAMP = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.\d+)?$/;
 
 /**
