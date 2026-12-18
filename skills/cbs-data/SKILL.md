@@ -82,7 +82,9 @@ note to pass on. Computed columns (`pct`, `saldo_*`) are in `kolommen` with `id:
 `verschil_pct` to every row: the previous period present in the result for the same series (same codes on every
 other dimension), never across frequencies (a year is not compared with a quarter). `vorige_periode` may skip
 periods you didn't select: name it when quoting a change. `verschil_pct` is null when the previous value is 0 or
-null. Several measures, `top` or a single period give no trend columns.
+null. Months and quarters are not seasonally adjusted: month on month is not a trend; compare the same month a
+year earlier (select both) or use a seasonally adjusted measure. Several measures, `top` or a single period give no
+trend columns.
 `cbs_neighbourhood` adds `kolommen[].jaar` (table year, not reference year) and `aangevuld` when values come from an
 older table. `cbs_age_pyramid` returns `piramides[]` with men/women per band. `cbs_codes` returns `{tabel, bron,
 dimensie, totaal, codes}` for a dimension and for `Measure` alike (capped by `limit`).

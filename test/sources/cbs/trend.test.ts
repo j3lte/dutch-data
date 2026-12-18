@@ -124,12 +124,36 @@ describe("addTrend", () => {
       ],
     ],
     [
-      "the measure's decimals win when known",
-      rows(["NL01", "2023JJ00", 1.234], ["NL01", "2024JJ00", 2.345]),
-      { ...SPEC, decimals: 1 },
+      "the measure's decimals raise the precision; the values' own fractions are never rounded away",
+      rows(["NL01", "2023JJ00", 1.5], ["NL01", "2024JJ00", 2.25], ["NL01", "2025JJ00", 3.4], ["NL01", "2026JJ00", 4.1]),
+      { ...SPEC, decimals: 0 },
       [
         [null, null, null, null],
-        ["2023JJ00", 1.234, 1.1, 90],
+        ["2023JJ00", 1.5, 0.75, 50],
+        ["2024JJ00", 2.25, 1.15, 51.1],
+        ["2025JJ00", 3.4, 0.7, 20.6],
+      ],
+    ],
+    [
+      "a fall rounds like a rise of the same size",
+      rows(["NL01", "2023JJ00", 400], ["NL01", "2024JJ00", 399], ["NL01", "2025JJ00", 400]),
+      SPEC,
+      [
+        [null, null, null, null],
+        ["2023JJ00", 400, -1, -0.3],
+        ["2024JJ00", 399, 1, 0.3],
+      ],
+    ],
+    [
+      "the same period twice in a series: neither gets nor gives a previous",
+      rows(["NL01", "2023JJ00", 1], ["NL01", "2024JJ00", 2], ["NL01", "2024JJ00", 3], ["NL01", "2025JJ00", 4], ["NL01", "2026JJ00", 8]),
+      SPEC,
+      [
+        [null, null, null, null],
+        [null, null, null, null],
+        [null, null, null, null],
+        [null, null, null, null],
+        ["2025JJ00", 4, 4, 100],
       ],
     ],
     [

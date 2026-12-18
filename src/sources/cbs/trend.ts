@@ -40,7 +40,7 @@ export interface TrendSpec {
   /** Varying dimensions other than time: one series per combination of their codes. */
   series: readonly string[];
   value: string;
-  /** Decimals of the measure (from the metadata); else taken from the two values compared. */
+  /** Decimals of the measure (from the metadata); the two values compared can raise it. */
   decimals?: number;
 }
 
@@ -74,7 +74,7 @@ export function withTrend(q: Query, r: Result): Result {
  * sequences, so a quarter is never compared with a year.
  */
 export function addTrend(rows: Row[], spec: TrendSpec): void {
-  const groups = new Map<string, { ordinal: number; row: Row }[]>();
+  const groups = new Map<string, Point[]>();
   for (const row of rows) {
     for (const k of TREND_KEYS) row[k] = null;
     const p = parsePeriod(String(row[spec.time] ?? ""));
@@ -87,13 +87,22 @@ export function addTrend(rows: Row[], spec: TrendSpec): void {
   }
   for (const g of groups.values()) {
     g.sort((a, b) => a.ordinal - b.ordinal);
-    for (let i = 1; i < g.length; i++) {
-      const prev = g[i - 1] as { ordinal: number; row: Row };
-      const cur = g[i] as { ordinal: number; row: Row };
-      // the same period twice in a series can't be ordered: leave both without a previous
-      if (prev.ordinal !== cur.ordinal) compare(cur.row, prev.row, spec);
-    }
+    for (let i = 1; i < g.length; i++) if (!duplicated(g, i - 1) && !duplicated(g, i)) compare((g[i] as Point).row, (g[i - 1] as Point).row, spec);
   }
+}
+
+interface Point {
+  ordinal: number;
+  row: Row;
+}
+
+/**
+ * The same period twice in one series (should not happen) can't be ordered: such rows neither get a previous
+ * period nor serve as one, so no row is compared with an arbitrary one of the pair.
+ */
+function duplicated(g: readonly Point[], i: number): boolean {
+  const o = (g[i] as Point).ordinal;
+  return g[i - 1]?.ordinal === o || g[i + 1]?.ordinal === o;
 }
 
 /** The trend columns of `row` against `prev`, its previous period in the same series. */
@@ -104,16 +113,21 @@ function compare(row: Row, prev: Row, spec: TrendSpec): void {
   row.vorige_waarde = b;
   if (a === null || b === null) return;
   const d = a - b;
-  row.verschil = round(d, spec.decimals ?? Math.max(decimals(a), decimals(b)));
+  // the values' own precision counts too: a measure with Decimals 0 can still carry fractions
+  row.verschil = roundHalfAway(d, Math.max(spec.decimals ?? 0, decimals(a), decimals(b)));
   // relative to |previous| so a negative base (a migration balance) keeps the sign of the change
-  if (b !== 0) row.verschil_pct = round((100 * d) / Math.abs(b), 1);
+  if (b !== 0) row.verschil_pct = roundHalfAway((100 * d) / Math.abs(b), 1);
+}
+
+/** Round half away from zero: a fall rounds like a rise of the same size (Math.round sends -0.25 to -0.2). */
+function roundHalfAway(x: number, d: number): number {
+  return Math.sign(x) * round(Math.abs(x), d) || 0;
 }
 
 /** Fraction digits of a number as printed (2.9 → 1), at most MAX_DECIMALS. */
 function decimals(x: number): number {
   const s = String(x);
-  const e = s.indexOf("e-");
-  if (e >= 0) return MAX_DECIMALS;
+  if (s.includes("e")) return s.includes("e-") ? MAX_DECIMALS : 0;
   const dot = s.indexOf(".");
   return dot < 0 ? 0 : Math.min(s.length - dot - 1, MAX_DECIMALS);
 }
