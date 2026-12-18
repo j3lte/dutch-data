@@ -116,6 +116,7 @@ const queryTool = defineTool({
     count: optBool("Only count matches (`totaal`)."),
     bbox: optNumList("[minLon, minLat, maxLon, maxLat], WGS84.", { min: 4, max: 4 }),
     geo: optBool("GeoJSON with geometry; keep limit small."),
+    gebied: optStr("Area name ('Utrecht', 'provincie Gelderland', 'Lombok Utrecht'): rows inside it only. OGC API, ArcGIS, WFS."),
     layer: optStr("Layer / collection id or name."),
     resource: optStr("Catalog resource: 1-based number or name part."),
     type: optOneOf("Force the access type of a direct URL.", QUERY_TYPES),

@@ -79,8 +79,12 @@ compiles one spec: `filter` items `veld=waarde` (also `!=`, `>`, `>=`, `<`, `<=`
 and `*` are not wildcards; one condition per item, ANDed; on big tables `~` scans every row — RDW kentekens, ~17 M rows: 13–40 s vs ~1 s for `=` with the exact
 value, which RDW stores in CAPITALS, kentekens without dashes), `where` (native SoQL / ArcGIS SQL), `select`, `group` +
 `agg` (`count` | `sum:v` | `avg:v` | `min:v` | `max:v`; columns `aantal` / `<fn>_<veld>`), `order` (`"veld desc"`),
-`limit` (25, max 1000), `offset`, `count`, `bbox` ([minLon, minLat, maxLon, maxLat], WGS84; ArcGIS and OGC API, WFS
-only without a filter). `where` is ignored by the other types; `group` results are ordered by the aggregate,
+`limit` (25, max 1000), `offset`, `count`, `bbox` ([minLon, minLat, maxLon, maxLat], WGS84; ArcGIS, OGC API and
+WFS), `gebied` (an area name instead of coordinates: `"Utrecht"` is the gemeente, `"provincie Utrecht"`,
+`"Lombok Utrecht"`; ArcGIS, OGC API and WFS only, not with `bbox`, `group`/`agg` or `offset`). With `gebied` the
+answer names the area it used (check it), only rows inside its exact boundary come back, and the server is asked for
+4 × `limit` rows in the surrounding rectangle: when a note says only that many were checked, add a `filter` (e.g. on a
+gemeente or woonplaats column) or raise `limit`; a `count` counts the rectangle. `where` is ignored by the other types; `group` results are ordered by the aggregate,
 descending. `type` forces the access type of a direct URL it can't be guessed from.
 
 | Type | Server-side | Client-side |

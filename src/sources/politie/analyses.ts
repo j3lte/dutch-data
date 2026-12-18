@@ -7,7 +7,8 @@ import { fromPure, inputError } from "../../core/errors.ts";
 import { portal, type PolFn } from "./client.ts";
 import { agentsNear, responsible } from "./live.ts";
 import { catKey, dim, topics, type DimItem, type Prop } from "./meta.ts";
-import { boundaries, locate, type Boundary, type Geometry } from "./pdok.ts";
+import { boundaries, locate, type Boundary } from "./pdok.ts";
+import type { Geometry } from "../../lib/geo.ts";
 import { pctFrom, pctParts, pickTopic, query, type Cell, type PctParts, type QueryResult } from "./query.ts";
 import {
   DATASETS,
