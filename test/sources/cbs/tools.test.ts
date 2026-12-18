@@ -524,6 +524,27 @@ describe("demographic shortcuts", () => {
     const r = await call("cbs_population", { level: "gemeente", top: 1 });
     expect(r.rijen.map((x) => x.RegioS)).toEqual(["GM0363"]);
   });
+  test("cbs_age_pyramid in a year without single years above 94: 95+ counts in the total, 95-99 and 100+ have no count", async () => {
+    type P = { let?: string; piramides: { totaal: number; groepen: { leeftijd: string; mannen: number | null; vrouwen: number | null; pct: number | null }[] }[] };
+    const r = await call<P>("cbs_age_pyramid", { regions: "Utrecht (PV)", period: "2024" });
+    const p = r.piramides[0];
+    // 0..94 one unit each plus 95+ (11 units), × 10 (Utrecht) per sex
+    expect(p?.totaal).toBe(2 * 10 * (95 + 11));
+    expect(p?.groepen[0]).toEqual({ leeftijd: "0-4", mannen: 50, vrouwen: 50, pct: 4.72 });
+    expect(p?.groepen.slice(-2)).toEqual([
+      { leeftijd: "95-99", mannen: null, vrouwen: null, pct: null },
+      { leeftijd: "100+", mannen: null, vrouwen: null, pct: null },
+    ]);
+    expect(r.let).toMatch(/^2024: /);
+    expect(r.let).toContain("95+");
+    const later = await call<P>("cbs_age_pyramid", { regions: "Utrecht (PV)", period: "2025" });
+    expect(later.let).toBeUndefined();
+  });
+  test("cbs_population gemiddeldeLeeftijd with one period: the open-class note names that period", async () => {
+    const r = await call("cbs_population", { regions: "Utrecht (PV)", gemiddeldeLeeftijd: true, period: "2024" });
+    expect(r.let).toContain("2024: no single years above 94");
+    expect(r.let).not.toContain("this period");
+  });
   test("cbs_age_pyramid: men/women per band, shares of the total", async () => {
     const r = await call<{ tabel: string; periode: string; piramides: { regio: string; code: string; totaal: number; groepen: Record<string, unknown>[] }[] }>("cbs_age_pyramid", {
       regions: "Utrecht",

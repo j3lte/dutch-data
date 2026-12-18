@@ -64,7 +64,8 @@ gemiddeldeLeeftijd also ranks on `verschil` (years) by default. A region without
 that absorbed another grows by its inwoners (Noordwijk +81 % 2015-2026 is Noordwijkerhout). With ageBands the count
 per band is compared (no `pct`); with gemiddeldeLeeftijd the mean age.
 
-`cbs_age_pyramid`: bands of bandWidth years (default 5), 100+ last; shares per band of the region's total. It is
+`cbs_age_pyramid`: bands of bandWidth years (default 5), 100+ last; shares per band of the region's total. For
+1988–2014 the 95+ class is in `totaal` (so shares cover everyone) but the bands from 95 have no count (`let`). It is
 refused when regions × periods × bands exceeds maxRows: narrow regions or periods, widen bandWidth, or raise maxRows.
 
 ## Herkomst / nationaliteit

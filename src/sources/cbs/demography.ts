@@ -309,8 +309,7 @@ const bandPopulation = Effect.fn("cbs.bandPopulation")(function* (q: Query, spec
   const used = new Set<string>();
   const rows = bandShares(r.rijen, m.key, bands, open, used);
   if (open && used.size) {
-    const periods = [...used].map((p) => p || vastTitle(r, "Perioden") || "this period");
-    addNote(r, `${periods.join(", ")}: no single years above ${open.lo - 1}, ${open.lo}+ counted as one class (a band that splits it, like ${open.lo + 5}+, has no count)`);
+    addNote(r, `${namePeriods(used, r)}: no single years above ${open.lo - 1}, ${open.lo}+ counted as one class (a band that splits it, like ${open.lo + 5}+, has no count)`);
   }
   if (cmp) {
     // the count per band is compared; a share's change in % would be a % of a %
@@ -321,6 +320,11 @@ const bandPopulation = Effect.fn("cbs.bandPopulation")(function* (q: Query, spec
   r.kolommen.pct = { id: "berekend", titel: "Aandeel leeftijdsgroep in totaal (zelfde regio, periode, geslacht)", eenheid: "%" };
   return r;
 });
+
+/** Period labels for a note; "" (the period is fixed, not in the rows) becomes the `vast` period. */
+function namePeriods(periods: Iterable<string>, r: Pick<Result, "vast">): string {
+  return [...periods].map((p) => p || vastTitle(r, "Perioden") || "this period").join(", ");
+}
 
 /** Age codes for a mean age: single years and open classes ("105 jaar of ouder", and "95 jaar of ouder" for 1988–2014). */
 export interface AgeCodes {
@@ -383,7 +387,8 @@ const averageAge = Effect.fn("cbs.averageAge")(function* (input: PopulationInput
   r.kolommen.gemiddeldeLeeftijd = { id: "berekend", titel: "Gemiddelde leeftijd op 1 januari (leeftijd a telt als a + 0,5; 105+ als 105,5)", eenheid: "jaar" };
   r.kolommen.mediaanLeeftijd = { id: "berekend", titel: "Mediane leeftijd op 1 januari (geïnterpoleerd binnen het leeftijdsjaar)", eenheid: "jaar" };
   addNote(r, "gemiddeldeLeeftijd/mediaanLeeftijd from single years (age a counts as a + 0.5, 105+ as 105.5); null when the ages don't add up to the total");
-  for (const [lo, periods] of stats.openUsed) addNote(r, `${[...periods].join(", ")}: no single years above ${lo - 1}, ${lo}+ counted as ${openWeight(lo, codes)}`);
+  // "" = the period is fixed (one period asked): named from `vast`
+  for (const [lo, periods] of stats.openUsed) addNote(r, `${namePeriods(periods, r)}: no single years above ${lo - 1}, ${lo}+ counted as ${openWeight(lo, codes)}`);
   // compareTo: the mean age per region in both periods, paired; the count and the median leave the rows
   if (cmp) return applyCompare(r, { ...cmp, decimals: 1, sortBy: "verschil" }, "gemiddeldeLeeftijd", r.kolommen.gemiddeldeLeeftijd, input, [m.key, "mediaanLeeftijd"]);
   rankAge(r, input);
@@ -453,7 +458,7 @@ function groupAges(rows: readonly Row[], k: string, codes: AgeCodes): Map<string
     const { rest, key } = otherDims(r, skip);
     let acc = groups.get(key);
     if (!acc) {
-      acc = { rest, total: undefined, single: [], open: new Map(), period: String(r.Perioden_titel ?? r.Perioden ?? "this period") };
+      acc = { rest, total: undefined, single: [], open: new Map(), period: String(r.Perioden_titel ?? r.Perioden ?? "") };
       groups.set(key, acc);
     }
     addAge(acc, id, num(r[k]), codes);
@@ -565,15 +570,21 @@ export function bandShares(rows: readonly Row[], k: string, bands: readonly Band
   return out;
 }
 
+/** The open class's count of one region/period/sex, and its period label ("" when the period is fixed). */
+interface OpenValue {
+  v: number;
+  period: string;
+}
+
 /** Per region/period/sex: the open class's count, for groups without any single year from its lowest age up. */
-function openValues(rows: readonly Row[], k: string, open: OpenClass): Map<string, number> {
-  const val = new Map<string, number>();
+function openValues(rows: readonly Row[], k: string, open: OpenClass): Map<string, OpenValue> {
+  const val = new Map<string, OpenValue>();
   const high = new Set<string>();
   for (const x of rows) {
     const v = num(x[k]);
     if (v === null) continue;
     const id = String(x.Leeftijd);
-    if (id === open.id) val.set(regionPeriodSex(x), v);
+    if (id === open.id) val.set(regionPeriodSex(x), { v, period: String(x.Perioden_titel ?? x.Perioden ?? "") });
     else if (open.high.has(id)) high.add(regionPeriodSex(x));
   }
   for (const key of high) val.delete(key);
@@ -581,16 +592,16 @@ function openValues(rows: readonly Row[], k: string, open: OpenClass): Map<strin
 }
 
 /** Band rows of groups with only the open class: add it to a band covering it, null a band that splits it. */
-function fillOpen(out: Row[], vals: ReadonlyMap<string, number>, k: string, bands: readonly Band[], open: OpenClass, used: Set<string> | undefined): void {
-  if (!vals.size) return;
+function fillOpen(out: Row[], vals: ReadonlyMap<string, OpenValue>, k: string, bands: readonly Band[], open: OpenClass, used: Set<string> | undefined): void {
+  // every such group's period, also when CBS sent no rows for the bands that split the class (no band row to touch);
+  // "" when the period is fixed (in `vast`): the caller names it
+  for (const x of vals.values()) used?.add(x.period);
   const byLabel = new Map(bands.map((b) => [b.label, b]));
   for (const x of out) {
-    const v = vals.get(regionPeriodSex(x));
+    const v = vals.get(regionPeriodSex(x))?.v;
     const b = byLabel.get(String(x.leeftijd));
     if (v === undefined || !b || (b.hi ?? -1) < open.lo) continue;
     x[k] = b.hi === Infinity && (b.lo ?? Infinity) <= open.lo ? (num(x[k]) ?? 0) + v : null;
-    // "" when the period is fixed (in `vast`): the caller names it
-    used?.add(String(x.Perioden_titel ?? x.Perioden ?? ""));
   }
 }
 
@@ -622,6 +633,7 @@ export interface PyramidResult {
   periode?: string;
   piramides: Pyramid[];
   voorlopig?: string[];
+  let?: string;
 }
 
 /** Age pyramid: men and women per age band (03759ned), one per region (and period when several are asked). */
@@ -629,13 +641,18 @@ export const pyramid = Effect.fn("cbs.pyramid")(function* (input: PyramidInput):
   const meta = yield* getMeta(T_BEV);
   const [g, ages] = yield* Effect.all([geoSel(meta, input), getCodes(meta, "Leeftijd")], { concurrency: "unbounded" });
   const bands = yield* fromPure(() => ageBands(ages, pyramidSpec(input.bandWidth ?? 5)));
-  const ids = bands.flatMap((b) => b.ids);
+  // 1988–2014 have "95 jaar of ouder" instead of single years 95..104: fetched for the total
+  const open = reachedOpen(overlapOpen(ages), bands);
+  const ids = [...bands.flatMap((b) => b.ids), ...(open ? [open.id] : [])];
   const q = yield* buildQuery(T_BEV, { ...regionPeriod(g, input.period), Geslacht: "3000,4000", Leeftijd: ids.join(",") }, "Bevolking op 1 januari");
   // one entry per region × period × band (men and women side by side)
   const p = yield* planWithin(q, input.maxRows ?? MAX_ROWS, (pl) => rowsWithout(pl, ["Leeftijd", "Geslacht"], bands.length));
   const r = yield* run(q, p);
   const k = (yield* fromPure(() => firstMeasure(q.measures))).key;
-  const groups = pyramidGroups(sumBands(r.rijen, "Leeftijd", k, bands), k, fixedRegion(r));
+  const used = new Set<string>();
+  const summed = sumBands(r.rijen, "Leeftijd", k, bands);
+  if (open) openInTotal(r.rijen, summed, k, bands, open, used);
+  const groups = pyramidGroups(summed, k, fixedRegion(r));
   const piramides: Pyramid[] = [];
   for (const grp of groups.values()) piramides.push(toPyramid(grp, bands));
   return {
@@ -644,8 +661,24 @@ export const pyramid = Effect.fn("cbs.pyramid")(function* (input: PyramidInput):
     ...(r.vast.Perioden ? { periode: r.vast.Perioden } : {}),
     piramides,
     ...(r.voorlopig?.length ? { voorlopig: r.voorlopig } : {}),
+    ...(used.size ? { let: `${namePeriods(used, r)}: no single years above ${(open?.lo ?? 95) - 1}; ${open?.lo ?? 95}+ is in the total, the bands from ${open?.lo ?? 95} have no count` } : {}),
   };
 });
+
+/**
+ * Pyramid bands split the open class (95-99, 100+): in groups that have only it, those bands get no count and the open
+ * class goes in as an extra cell, so totaal (and every band's pct) still covers everyone.
+ */
+function openInTotal(rows: readonly Row[], summed: Row[], k: string, bands: readonly Band[], open: OpenClass, used: Set<string>): void {
+  const vals = openValues(rows, k, open);
+  if (!vals.size) return;
+  fillOpen(summed, vals, k, bands, open, used);
+  for (const x of rows) {
+    if (x.Leeftijd !== open.id || !vals.has(regionPeriodSex(x))) continue;
+    const { rest } = otherDims(x, new Set(["Leeftijd", "Leeftijd_titel", k]));
+    summed.push({ ...rest, leeftijd: `${open.lo}+ (open)`, [k]: num(x[k]) });
+  }
+}
 
 const PYRAMID_MAX = 100;
 
@@ -700,7 +733,8 @@ function toPyramid(grp: PyramidGroup, bands: readonly Band[]): Pyramid {
     groepen: bands.map((b) => {
       const m = grp.cells.get(`${b.label}|3000`) ?? null;
       const v = grp.cells.get(`${b.label}|4000`) ?? null;
-      return { leeftijd: b.label, mannen: m, vrouwen: v, pct: tot ? pct((m ?? 0) + (v ?? 0), tot) : null };
+      // no count on either side (a band of the open class before 2015) is no share either, not 0 %
+      return { leeftijd: b.label, mannen: m, vrouwen: v, pct: tot && (m !== null || v !== null) ? pct((m ?? 0) + (v ?? 0), tot) : null };
     }),
   };
   if (grp.periode !== undefined) p.periode = grp.periode;
