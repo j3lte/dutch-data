@@ -10,8 +10,9 @@ Toolkit that gives LLM agents access to Dutch public data. One codebase, three w
    are served without sessions; 2025-era clients get a session in memory (see `src/app/http/server.ts`).
 
 Sources: **CBS StatLine** (`cbs`), **Politie** (`politie`), **data.overheid.nl + curated government APIs** (`overheid`),
-**Rechtspraak** (`rechtspraak`), **Tweede Kamer** (`tk`), **Basiswettenbestand / wetten.overheid.nl** (`wetten`). All read-only, public, no API keys. An API that needs a key
-(DNB, KNMI, KVK, …) gets its own source and skill, with its key, rather than a key on a raw tool.
+**Rechtspraak** (`rechtspraak`), **Tweede Kamer** (`tk`), **Basiswettenbestand / wetten.overheid.nl** (`wetten`).
+All read-only, public, no API keys. An API that needs a key (DNB, KNMI, KVK, …) gets its own source and skill, with
+its key, rather than a key on a raw tool.
 
 ## Commands
 
@@ -299,8 +300,10 @@ When upgrading Effect (`effect`, `@effect/platform-node`, `@effect/platform-bun`
 - Answers must cite the source (table id, ECLI, document id, URL). Tools return those ids; keep them in outputs.
 - **Exception: the wetten metadata index.** The BWB SRU has no free-text search, so the `wetten` source builds a local
   index (`<CACHE_DIR>/wetten-index.db`): one bounded full metadata listing (about 23 sequential SRU pages of 1 000
-  records, ~70 MB) about every 30 days, plus a daily catch-up of changed records. It runs in the background only
-  (server daemon fiber, or a detached `dutch-data wetten index --quiet` child after a one-shot CLI call), never
-  inside or per tool call, never in parallel, and one process at a time (lease in the index file). `WETTEN_INDEX=off`
-  disables it in every mode. Law texts are fetched one version at a time, only when read. No other source may bulk
-  download without the same written exception here.
+  records, ~70 MB), repeated at least every 30 days and at each 1 January and 1 July, plus a daily catch-up of
+  changed records. The full build runs in the background only (server daemon fiber, or a detached
+  `dutch-data wetten index --quiet` child after a one-shot CLI call), never per tool call, never in parallel, one
+  process at a time (lease in the index file). The one exception to "background only": a one-shot CLI call may run a
+  catch-up inline, bounded to 5 s (`CLI_CATCH_UP_MS`, a few SRU pages at most); the full build and long gaps always go
+  to the detached child. `WETTEN_INDEX=off` disables all of it in every mode. Law texts are fetched one version at a
+  time, only when read. No other source may bulk download without the same written exception here.

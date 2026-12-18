@@ -48,7 +48,7 @@ Connect the server:
 | One lid / sub | `wetten_text` wet `"BWBR0001840"`, artikel `"6:162 lid 2 sub b"` |
 | Table of contents | `wetten_text` wet `"Sr"` (no artikel, no zoekterm): `inhoud` plus the start of the text |
 | Artikelen with a word | `wetten_text` wet `"Awb"`, zoekterm `"zorgvuldigheid"` (every word must occur) |
-| Paste a JCI id | `wetten_text` wet `"jci1.31:c:BWBR0005537&artikel=3:4&g=2024-01-01"` (the date in the id is the peildatum) |
+| Paste a JCI id | `wetten_text` wet `"jci1.3:c:BWBR0005537&artikel=3:4&g=2024-01-01"` (`jci1.31` is accepted too; the date in the id is the peildatum) |
 | Past version | `wetten_text` … peildatum `"2019-07-01"` |
 | More text per artikel | `chars` up to 20 000 (default 4 000; `ingekort` says the text was cut) |
 | Own CQL on the SRU | `wetten_raw` query `overheidbwb.titel all "kinderopvang" and overheidbwb.geldigheidsdatum=2026-12-18` |
