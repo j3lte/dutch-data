@@ -73,8 +73,23 @@ export function snapshotTool(name: string): SnapshotTool {
   return entry;
 }
 
-/** Fails the test when `tool`'s input JSON Schema differs from its 0.2.0 snapshot. */
+/**
+ * Optional arguments added after 0.2.0, per tool, as their JSON Schema. Additive only: an old call still decodes the
+ * same. Everything else must still match the snapshot, and an added argument must look exactly like this.
+ */
+const ADDED_SINCE_020: Record<string, Record<string, Record<string, unknown>>> = {
+  overheid_query: {
+    gebied: {
+      type: "string",
+      description: "Area name ('Utrecht', 'provincie Gelderland', 'Lombok Utrecht'): rows inside it only. OGC API, ArcGIS, WFS.",
+    },
+  },
+};
+
+/** Fails the test when `tool`'s input JSON Schema differs from its 0.2.0 snapshot (plus its additions since). */
 export function expectParity(tool: ToolDef): void {
   const actual = normalizeInput(inputJsonSchema(tool.parameters));
-  expect(actual).toEqual(normalizeInput(snapshotTool(tool.name).inputSchema));
+  const base = snapshotTool(tool.name).inputSchema;
+  const added = ADDED_SINCE_020[tool.name] ?? {};
+  expect(actual).toEqual(normalizeInput({ ...base, properties: { ...base.properties, ...added } }));
 }
