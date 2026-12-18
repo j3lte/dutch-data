@@ -5,7 +5,11 @@
  * (`advancedQueryCapabilities.supportsPagination`); older servers ignore the offset and answer the first page again.
  * Endpoints come from callers or catalog records, so every request is public-only.
  */
-import { ToolInputError, UpstreamError } from "../../errors.ts";
+import { Effect } from "effect";
+import type { Cache } from "../../core/cache/cache.ts";
+import { inputError, type ToolInputError, UpstreamError } from "../../core/errors.ts";
+import type { Upstream } from "../../core/http/upstream.ts";
+import type { ToolFailure } from "../../core/tool.ts";
 import { cachedFor, DAY, getJson, SOURCE } from "./http.ts";
 import { aggName, isNum, LIKE_WILDCARD, likeEscape, notesOf, sqlLit, type Cond, type Result, type Row, type Spec } from "./spec.ts";
 
@@ -52,50 +56,58 @@ export function arcgisWhere(s: Spec): string {
 }
 
 /** ArcGIS answers errors with HTTP 200 and an `error` object. Code 400 = bad query (field names, SQL). */
-function check<T extends ArcgisError>(j: T, url: string): T {
-  if (!j.error) return j;
+function check<T extends ArcgisError>(j: T, url: string): Effect.Effect<T, ToolInputError | UpstreamError> {
+  if (!j.error) return Effect.succeed(j);
   const msg = `ArcGIS: ${j.error.message ?? "error"} ${(j.error.details ?? []).join(" ")}`.trim();
-  if (j.error.code === 400) throw new ToolInputError(msg, "Check field names and values with overheid_query schema: true.");
-  throw new UpstreamError(SOURCE, j.error.code ?? 0, msg, url);
+  if (j.error.code === 400) return Effect.fail(inputError(msg, "Check field names and values with overheid_query schema: true."));
+  // another code in a 200 answer is the server's own failure: a status error (5xx-like codes count as such)
+  return Effect.fail(new UpstreamError({ source: SOURCE, status: j.error.code ?? 0, message: msg, url, reason: "status" }));
 }
 
-async function arcgisLayer(endpoint: string, laag?: string): Promise<{ url: string; info: LayerInfo }> {
-  let url = endpoint.replace(TRAILING_QUERY, "");
-  if (SERVICE.test(url)) {
-    const svcUrl = `${url}?f=json`;
-    const layers = await cachedFor("arcgis-service", svcUrl, DAY, async () => {
-      const svc = check(await getJson<ArcgisError & { layers?: { id: number; name?: string }[]; tables?: { id: number; name?: string }[] }>(svcUrl), svcUrl);
-      return [...(svc.layers ?? []), ...(svc.tables ?? [])].map((x) => ({ id: x.id, name: x.name ?? "" }));
-    });
-    const want = laag?.toLowerCase();
-    const l = want ? layers.find((x) => String(x.id) === laag || x.name.toLowerCase() === want) : layers.length === 1 ? layers[0] : undefined;
-    if (!l) throw new ToolInputError("choose a layer with `layer`", `Layers: ${layers.map((x) => `${x.id}=${x.name}`).join(", ")}`);
-    url = `${url}/${l.id}`;
-  }
-  const infoUrl = `${url}?f=json`;
-  const info = await cachedFor("arcgis-layer", infoUrl, DAY, async () => {
-    const j = check(
-      await getJson<
-        ArcgisError & {
-          name?: string;
-          geometryType?: string;
-          maxRecordCount?: number;
-          advancedQueryCapabilities?: { supportsPagination?: boolean };
-          fields?: ArcgisField[];
-        }
-      >(infoUrl),
-      infoUrl,
-    );
-    return {
-      name: j.name ?? null,
-      geometryType: j.geometryType ?? null,
-      maxRecordCount: j.maxRecordCount ?? null,
-      pagination: j.advancedQueryCapabilities?.supportsPagination ?? null,
-      fields: (j.fields ?? []).map((f) => ({ name: f.name, type: f.type, ...(f.alias ? { alias: f.alias } : {}) })),
-    };
-  });
-  return { url, info };
+type ServiceDoc = ArcgisError & { layers?: { id: number; name?: string }[]; tables?: { id: number; name?: string }[] };
+type LayerDoc = ArcgisError & {
+  name?: string;
+  geometryType?: string;
+  maxRecordCount?: number;
+  advancedQueryCapabilities?: { supportsPagination?: boolean };
+  fields?: ArcgisField[];
+};
+
+/** A FeatureServer/MapServer URL → its layer URL (by `layer` id or name, or the only one). */
+const layerUrl = Effect.fn("overheid.layerUrl")(function* (url: string, laag: string | undefined): Effect.fn.Return<string, ToolFailure, Upstream | Cache> {
+  const svcUrl = `${url}?f=json`;
+  const fetch = getJson<ServiceDoc>(svcUrl).pipe(
+    Effect.flatMap((j) => check(j, svcUrl)),
+    Effect.map((svc) => [...(svc.layers ?? []), ...(svc.tables ?? [])].map((x) => ({ id: x.id, name: x.name ?? "" }))),
+  );
+  const layers = yield* cachedFor("arcgis-service", svcUrl, DAY, fetch);
+  const want = laag?.toLowerCase();
+  const l = want ? layers.find((x) => String(x.id) === laag || x.name.toLowerCase() === want) : layers.length === 1 ? layers[0] : undefined;
+  if (!l) return yield* inputError("choose a layer with `layer`", `Layers: ${layers.map((x) => `${x.id}=${x.name}`).join(", ")}`);
+  return `${url}/${l.id}`;
+});
+
+function layerInfo(j: LayerDoc): LayerInfo {
+  return {
+    name: j.name ?? null,
+    geometryType: j.geometryType ?? null,
+    maxRecordCount: j.maxRecordCount ?? null,
+    pagination: j.advancedQueryCapabilities?.supportsPagination ?? null,
+    fields: (j.fields ?? []).map((f) => ({ name: f.name, type: f.type, ...(f.alias ? { alias: f.alias } : {}) })),
+  };
 }
+
+const arcgisLayer = Effect.fn("overheid.arcgisLayer")(function* (endpoint: string, laag?: string): Effect.fn.Return<{ url: string; info: LayerInfo }, ToolFailure, Upstream | Cache> {
+  const bare = endpoint.replace(TRAILING_QUERY, "");
+  const url = SERVICE.test(bare) ? yield* layerUrl(bare, laag) : bare;
+  const infoUrl = `${url}?f=json`;
+  const fetch = getJson<LayerDoc>(infoUrl).pipe(
+    Effect.flatMap((j) => check(j, infoUrl)),
+    Effect.map(layerInfo),
+  );
+  const info = yield* cachedFor("arcgis-layer", infoUrl, DAY, fetch);
+  return { url, info };
+});
 
 function attributes(features: ArcgisQuery["features"]): Row[] {
   const out: Row[] = [];
@@ -149,18 +161,17 @@ function laagOf(laag: string | undefined): { laag?: string } {
   return laag ? { laag } : {};
 }
 
-async function arcgisQuery(u: string): Promise<ArcgisQuery> {
-  return check(await getJson<ArcgisQuery>(u, { timeoutMs: TIMEOUT_MS }), u);
+function arcgisQuery(u: string): Effect.Effect<ArcgisQuery, ToolFailure, Upstream> {
+  return Effect.flatMap(getJson<ArcgisQuery>(u, { timeoutMs: TIMEOUT_MS }), (j) => check(j, u));
 }
 
-async function arcgisCount(l: Layer): Promise<Result> {
+function arcgisCount(l: Layer): Effect.Effect<Result, ToolFailure, Upstream> {
   const u = `${l.url}/query?${new URLSearchParams({ ...l.base, returnCountOnly: "true" })}`;
-  const j = await arcgisQuery(u);
-  return { request: u, totaal: j.count ?? 0, rijen: [], ...laagOf(l.laag) };
+  return Effect.map(arcgisQuery(u), (j) => ({ request: u, totaal: j.count ?? 0, rijen: [], ...laagOf(l.laag) }));
 }
 
 /** group: outStatistics + groupByFieldsForStatistics, ordered by the aggregate (largest first) unless asked otherwise. */
-async function arcgisGroup(l: Layer, s: Spec, group: readonly string[]): Promise<Result> {
+function arcgisGroup(l: Layer, s: Spec, group: readonly string[]): Effect.Effect<Result, ToolFailure, Upstream> {
   const agg = s.agg ?? { fn: "count" };
   const stat = [{ statisticType: agg.fn, onStatisticField: agg.veld ?? l.oid ?? "OBJECTID", outStatisticFieldName: aggName(agg) }];
   const u = `${l.url}/query?${new URLSearchParams({
@@ -169,8 +180,7 @@ async function arcgisGroup(l: Layer, s: Spec, group: readonly string[]): Promise
     groupByFieldsForStatistics: group.join(","),
     orderByFields: `${s.order?.veld ?? aggName(agg)} ${s.order && !s.order.desc ? "ASC" : "DESC"}`,
   })}`;
-  const j = await arcgisQuery(u);
-  return { request: u, rijen: attributes(j.features).slice(0, s.limit), ...laagOf(l.laag) };
+  return Effect.map(arcgisQuery(u), (j) => ({ request: u, rijen: attributes(j.features).slice(0, s.limit), ...laagOf(l.laag) }));
 }
 
 /** Object ids detect a server that ignores resultOffset (it repeats the first page): with `select`, ask the id too. */
@@ -240,16 +250,17 @@ export function pagingNote(t: Taken, more: boolean, pages: boolean, n: number): 
   return undefined;
 }
 
-async function fetchRows(l: Layer, s: Spec, p: RowPlan): Promise<{ first: string; rows: Row[]; notes: string[] }> {
+const fetchRows = Effect.fn("overheid.fetchRows")(function* (l: Layer, s: Spec, p: RowPlan): Effect.fn.Return<{ first: string; rows: Row[]; notes: string[] }, ToolFailure, Upstream> {
   const rows: Row[] = [];
   const seen = new Set<unknown>();
   const notes: string[] = [];
   const idOf = rowId(Boolean(s.geo), l.oid);
   let first = "";
+  // sequential on purpose: each page depends on whether the previous one said there is more
   for (let off = s.offset ?? 0; rows.length < s.limit; off += p.page) {
     const u = rowUrl(l, p, off, Math.min(p.page, s.limit - rows.length));
     first ||= u;
-    const j = await arcgisQuery(u);
+    const j = yield* arcgisQuery(u);
     const got: Row[] = s.geo ? ((j.features ?? []) as Row[]) : attributes(j.features);
     const taken = take(rows, seen, got, idOf, s.limit);
     const more = hasMore(j, got.length, p.page);
@@ -258,7 +269,7 @@ async function fetchRows(l: Layer, s: Spec, p: RowPlan): Promise<{ first: string
     if (note || !more) break;
   }
   return { first, rows, notes };
-}
+});
 
 function withoutField(rows: Row[], field: string | undefined): Row[] {
   if (!field) return rows;
@@ -269,28 +280,27 @@ function withoutField(rows: Row[], field: string | undefined): Row[] {
   });
 }
 
-async function arcgisRows(l: Layer, s: Spec): Promise<Result> {
+const arcgisRows = Effect.fn("overheid.arcgisRows")(function* (l: Layer, s: Spec): Effect.fn.Return<Result, ToolFailure, Upstream> {
   const p = rowPlan(l, s);
   if (!p.pages && s.offset)
-    throw new ToolInputError(`layer ${l.laag ?? l.url} does not support paging (no resultOffset)`, "Narrow with filter, where or bbox instead of offset.");
-  const r = await fetchRows(l, s, p);
+    return yield* inputError(`layer ${l.laag ?? l.url} does not support paging (no resultOffset)`, "Narrow with filter, where or bbox instead of offset.");
+  const r = yield* fetchRows(l, s, p);
   return { request: r.first, rijen: withoutField(r.rows, p.extraOid), ...laagOf(l.laag), ...notesOf(r.notes) };
-}
+});
 
-export async function arcgis(endpoint: string, s: Spec): Promise<Result> {
-  const { url, info } = await arcgisLayer(endpoint, s.laag);
+export const arcgis = Effect.fn("overheid.arcgis")(function* (endpoint: string, s: Spec): Effect.fn.Return<Result, ToolFailure, Upstream | Cache> {
+  const { url, info } = yield* arcgisLayer(endpoint, s.laag);
   const l: Layer = { url, info, laag: info.name ?? undefined, oid: oidField(info.fields), base: baseParams(s) };
-  if (s.count && !s.group) return arcgisCount(l);
-  if (s.group) return arcgisGroup(l, s, s.group);
-  return arcgisRows(l, s);
-}
+  if (s.count && !s.group) return yield* arcgisCount(l);
+  if (s.group) return yield* arcgisGroup(l, s, s.group);
+  return yield* arcgisRows(l, s);
+});
 
-export async function arcgisSchema(endpoint: string, laag?: string): Promise<Row> {
-  const { info } = await arcgisLayer(endpoint, laag);
-  return {
+export function arcgisSchema(endpoint: string, laag?: string): Effect.Effect<Row, ToolFailure, Upstream | Cache> {
+  return Effect.map(arcgisLayer(endpoint, laag), ({ info }) => ({
     naam: info.name,
     geometrie: info.geometryType,
     maxRecordCount: info.maxRecordCount,
     velden: info.fields.map((f) => ({ veld: f.name, type: f.type.replace("esriFieldType", "").toLowerCase(), titel: f.alias ?? null })),
-  };
+  }));
 }

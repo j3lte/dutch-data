@@ -2,7 +2,13 @@
  * rechtspraak_ruling output: one ruling as metadata plus its text, a marked part of it or matching fragments, and
  * the bound that keeps many rulings together under the output cap.
  */
+import { Effect } from "effect";
+import type { Cache } from "../../core/cache/cache.ts";
+import type { CacheStore } from "../../core/cache/store.ts";
+import type { ToolInputError } from "../../core/errors.ts";
+import type { Upstream } from "../../core/http/upstream.ts";
 import { fittingRows, jsonSize } from "../../lib/output.ts";
+import type { RechtspraakError } from "./client.ts";
 import { findDoc, normEcli, snippets, type Deel, type Doc } from "./document.ts";
 
 const ECLI_SEP = /[\s,]+/;
@@ -49,9 +55,8 @@ function withPart(r: View, part: Deel, delen: Doc["delen"], o: RulingOptions): V
   return r;
 }
 
-/** One ruling as rechtspraak_ruling shows it; an unknown ECLI is {ecli, fout}, not an error. */
-export async function rulingView(ecli: string, o: RulingOptions): Promise<View> {
-  const d = await findDoc(ecli, o.metaOnly);
+/** One ruling's view from its document; an unknown ECLI is {ecli, fout}, not an error. */
+function viewOf(ecli: string, d: Doc | undefined, o: RulingOptions): View {
   if (!d) return { ecli, fout: "niet gevonden" };
   const { tekst, delen, ...rest } = d;
   const r: View = { ...rest };
@@ -61,6 +66,11 @@ export async function rulingView(ecli: string, o: RulingOptions): Promise<View> 
   if (tekst) return withText(r, tekst, o);
   r.tekst = null;
   return r;
+}
+
+/** One ruling as rechtspraak_ruling shows it; an unknown ECLI is {ecli, fout}, not an error. */
+export function rulingView(ecli: string, o: RulingOptions): Effect.Effect<View, RechtspraakError | ToolInputError, Upstream | Cache | CacheStore> {
+  return Effect.map(findDoc(ecli, o.metaOnly), (d) => viewOf(ecli, d, o));
 }
 
 const CUT_HINT = "vraag minder ECLI's per aanroep, of gebruik part, match of chars";

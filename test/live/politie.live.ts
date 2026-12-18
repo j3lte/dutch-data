@@ -2,7 +2,7 @@
  * Live smoke tests against dataderden.cbs.nl (Politie tables), api.politie.nl, CBS StatLine and PDOK (network).
  * `bun run test:live politie [case]`. One case per tool, small inputs; checks shapes and a few stable facts.
  */
-import { ToolInputError } from "../../src/errors.ts";
+import { ToolInputError } from "../../src/core/errors.ts";
 import { assert, callTool, type LiveCase } from "./index.ts";
 
 type Row = Record<string, unknown>;

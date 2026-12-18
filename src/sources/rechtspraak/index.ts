@@ -3,7 +3,7 @@
  * appeal chains — plus judges and their linked rulings via Open Rechtspraak (openrechtspraak.nl).
  * Public, no key. Service rules: ≤ 10 requests/s (we throttle to 8/s), no full-set downloads.
  */
-import type { Source } from "../types.ts";
+import type { Source } from "../../core/tool.ts";
 import { HOUR_S } from "./client.ts";
 import { tools } from "./tools.ts";
 

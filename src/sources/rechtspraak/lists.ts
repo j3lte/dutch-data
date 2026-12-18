@@ -3,9 +3,11 @@
  * Instantie URIs are inconsistent (`owms/terms/Rechtbank_Amsterdam`, `psi.rechtspraak.nl/agam`, one with a space):
  * always resolve user input through the list, never build a URI by hand.
  */
-import { cached } from "../../cache.ts";
-import { ToolInputError } from "../../errors.ts";
-import { BASE, getXml, LIST_TTL, SOURCE } from "./client.ts";
+import { Effect } from "effect";
+import type { Cache } from "../../core/cache/cache.ts";
+import { inputError } from "../../core/errors.ts";
+import type { Upstream } from "../../core/http/upstream.ts";
+import { BASE, cachedFor, getXml, LIST_TTL, type RechtspraakError } from "./client.ts";
 import { today } from "../../lib/dates.ts";
 import { pushTo } from "../../lib/multimap.ts";
 import { normQuotes } from "../../lib/text.ts";
@@ -78,20 +80,27 @@ export function parseCodes(xml: string, tag: string): Code[] {
   return out;
 }
 
-export function instanties(): Promise<Instantie[]> {
-  return cached(SOURCE, "list:instanties", LIST_TTL, async () => parseInstanties(await getXml(`${BASE}/Waardelijst/Instanties`)));
+type ListEffect<A> = Effect.Effect<A, RechtspraakError, Upstream | Cache>;
+
+/** A value list, cached 30 days under `key`. */
+function list<A>(key: string, path: string, parse: (xml: string) => A): ListEffect<A> {
+  return cachedFor(key, LIST_TTL, Effect.map(getXml(`${BASE}/Waardelijst/${path}`), parse));
 }
 
-export function rechtsgebieden(): Promise<Rechtsgebied[]> {
-  return cached(SOURCE, "list:rechtsgebieden", LIST_TTL, async () => parseRechtsgebieden(await getXml(`${BASE}/Waardelijst/Rechtsgebieden`)));
+export function instanties(): ListEffect<Instantie[]> {
+  return list("list:instanties", "Instanties", parseInstanties);
 }
 
-export function procedures(): Promise<Code[]> {
-  return cached(SOURCE, "list:procedures", LIST_TTL, async () => parseCodes(await getXml(`${BASE}/Waardelijst/Proceduresoorten`), "Proceduresoort"));
+export function rechtsgebieden(): ListEffect<Rechtsgebied[]> {
+  return list("list:rechtsgebieden", "Rechtsgebieden", parseRechtsgebieden);
 }
 
-export function relaties(): Promise<Code[]> {
-  return cached(SOURCE, "list:relaties", LIST_TTL, async () => parseCodes(await getXml(`${BASE}/Waardelijst/FormeleRelaties`), "FormeleRelatie"));
+export function procedures(): ListEffect<Code[]> {
+  return list("list:procedures", "Proceduresoorten", (xml) => parseCodes(xml, "Proceduresoort"));
+}
+
+export function relaties(): ListEffect<Code[]> {
+  return list("list:relaties", "FormeleRelaties", (xml) => parseCodes(xml, "FormeleRelatie"));
 }
 
 // ---------- resolving user input ----------
@@ -252,11 +261,11 @@ export function courtRank(i: Instantie, now: string): number {
 function bestPartial(idx: InstantieIndex, q: string, n: string): Instantie {
   const part = partialMatches(idx, n);
   if (!part.length)
-    throw new ToolInputError(`unknown court "${q}"`, `Look it up with rechtspraak_values (list: "courts", filter: "${q.split(" ")[0]}"), or use the ECLI court code (HR, RBAMS, GHARL).`);
+    throw inputError(`unknown court "${q}"`, `Look it up with rechtspraak_values (list: "courts", filter: "${q.split(" ")[0]}"), or use the ECLI court code (HR, RBAMS, GHARL).`);
   const ranked = part.map((i) => ({ i, rank: courtRank(i, idx.today) })).sort((a, b) => a.rank - b.rank);
   const best = ranked[0]?.rank;
   if (ranked.length === 1 || ranked[1]?.rank !== best) return (ranked[0] as { i: Instantie }).i;
-  throw new ToolInputError(
+  throw inputError(
     `ambiguous court "${q}"`,
     `Candidates: ${ranked
       .slice(0, 12)
@@ -271,7 +280,7 @@ function bestPartial(idx: InstantieIndex, q: string, n: string): Instantie {
  */
 export function matchInstantie(idx: InstantieIndex, q: string): Instantie[] {
   const n = normQuotes(q);
-  if (!n) throw new ToolInputError("empty court name");
+  if (!n) throw inputError("empty court name");
   const group = INST_GROUPS.get(n);
   if (group) return groupMembers(idx, group);
   const direct = directMatch(idx, q, n);
@@ -297,11 +306,11 @@ export function matchRechtsgebied(list: Rechtsgebied[], q: string): Rechtsgebied
   const pool = exact.length ? exact : part;
   if (pool.length === 1) return pool[0] as Rechtsgebied;
   if (!pool.length)
-    throw new ToolInputError(
+    throw inputError(
       `unknown legal area "${q}": there are only ${list.length} coarse areas`,
       "See rechtspraak_values (list: \"areas\"). For a topic like huurrecht use the area (verbintenissenrecht or civiel recht) plus summaryRegex: \"huur\".",
     );
-  throw new ToolInputError(
+  throw inputError(
     `ambiguous legal area "${q}"`,
     `Candidates: ${pool.map((r) => `${r.naam}${r.ouder ? ` (${r.ouder}: ${r.id.split("#")[1]})` : ""}`).join(", ")}. Pass the id suffix, e.g. bestuursrecht_mededingingsrecht.`,
   );

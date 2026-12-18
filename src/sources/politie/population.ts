@@ -7,8 +7,10 @@
  *    wijk/buurt tables use the same indeling. WP (woonplaats): none.
  * Everything one table needs goes into a single server-side filtered request (1–3 calls in all).
  */
+import { Effect } from "effect";
 import { num } from "../../lib/numbers.ts";
 import { buildQuery, getCodes, getMeta, latestTable, run, vastCode, type CatEntry, type Result } from "../cbs/lib.ts";
+import type { Pol, PolFn } from "./client.ts";
 import { hierarchy } from "./regions.ts";
 
 const T_BEV = "03759ned";
@@ -32,21 +34,27 @@ function firstColumn(r: Result): string {
 }
 
 /** The newest Kerncijfers wijken en buurten and, when there is one, the year before (fallback for missing codes). */
-async function kwbTables(): Promise<CatEntry[]> {
-  const now = await latestTable(KWB);
-  const prev = await latestTable(KWB, String(Number(now.title.slice(-4)) - 1)).catch(() => undefined);
+const kwbTables = Effect.fn("politie.kwbTables")(function* (): PolFn<CatEntry[]> {
+  const now = yield* latestTable(KWB);
+  const prev = yield* Effect.orElseSucceed(latestTable(KWB, String(Number(now.title.slice(-4)) - 1)), () => undefined);
   return prev ? [now, prev] : [now];
-}
+});
 
 /** The codes a Kerncijfers table has, comma-joined (a code it lacks would fail the whole request). */
-async function listedCodes(tableId: string, codes: readonly string[]): Promise<string> {
-  const known = new Set((await getCodes(await getMeta(tableId), "WijkenEnBuurten")).codes.map((c) => c.id));
+const listedCodes = Effect.fn("politie.listedCodes")(function* (tableId: string, codes: readonly string[]): PolFn<string> {
+  const known = new Set((yield* getCodes(yield* getMeta(tableId), "WijkenEnBuurten")).codes.map((c) => c.id));
   return codes.filter((c) => known.has(c)).join(",");
-}
+});
 
 /** T001036 (inwoners) for `sel` into `wb`; a code already known (from a newer table) is kept. */
-async function fetchWijkBuurt(tableId: string, sel: string, wb: Map<string, number>): Promise<void> {
-  const r = await run(await buildQuery(tableId, { WijkenEnBuurten: sel }, "T001036"));
+function fetchWijkBuurt(tableId: string, sel: string, wb: Map<string, number>): Pol<void> {
+  return Effect.map(
+    Effect.flatMap(buildQuery(tableId, { WijkenEnBuurten: sel }, "T001036"), (q) => run(q)),
+    (r) => addWijkBuurt(r, wb),
+  );
+}
+
+function addWijkBuurt(r: Result, wb: Map<string, number>): void {
   const k = firstColumn(r);
   const fixed = vastCode(r, "WijkenEnBuurten");
   for (const x of r.rijen) {
@@ -57,32 +65,33 @@ async function fetchWijkBuurt(tableId: string, sel: string, wb: Map<string, numb
 }
 
 /** WK/BU inhabitants: the listed codes, or every code under a WK/BU prefix (one prefix-filtered call). */
-async function wijkBuurtPopulation(wbCodes: readonly string[], prefix: string | undefined, bron: Set<string>): Promise<Map<string, number>> {
+const wijkBuurtPopulation = Effect.fn("politie.wijkBuurtPopulation")(function* (wbCodes: readonly string[], prefix: string | undefined, bron: Set<string>): PolFn<Map<string, number>> {
   const wb = new Map<string, number>();
   const wbPrefix = !!prefix && WB.test(prefix);
   if (!wbCodes.length && !wbPrefix) return wb;
-  for (const t of await kwbTables()) {
+  // the older table only fills what the newer one lacks: sequential
+  for (const t of yield* kwbTables()) {
     const missing = wbCodes.filter((c) => !wb.has(c));
     if (!wbPrefix && !missing.length) break;
-    const sel = wbPrefix ? `${prefix}*` : await listedCodes(t.id, missing);
+    const sel = wbPrefix ? `${prefix}*` : yield* listedCodes(t.id, missing);
     if (!sel) continue;
-    await fetchWijkBuurt(t.id, sel, wb);
+    yield* fetchWijkBuurt(t.id, sel, wb);
     // one population per area: a series over several years divides every year by this newest count
     bron.add(`${t.id} (${t.title}, inwoners 1 januari; the same population for every period)`);
     if (wbPrefix) break;
   }
   return wb;
-}
+});
 
 /** Member gemeenten per politie-eenheid (RE) code. */
-async function eenheidMembers(codes: readonly string[]): Promise<Map<string, string[]>> {
+const eenheidMembers = Effect.fn("politie.eenheidMembers")(function* (codes: readonly string[]): PolFn<Map<string, string[]>> {
   const reCodes = codes.filter((c) => c.startsWith("RE"));
   const reMembers = new Map<string, string[]>();
   if (!reCodes.length) return reMembers;
-  const h = await hierarchy();
+  const h = yield* hierarchy();
   for (const c of reCodes) reMembers.set(c, h.members.get(c) ?? []);
   return reMembers;
-}
+});
 
 /** GM/PV/LD/NL codes to look up: the listed ones plus every eenheid's member gemeenten. */
 function regioCodesOf(codes: readonly string[], reMembers: ReadonlyMap<string, readonly string[]>): Set<string> {
@@ -102,8 +111,14 @@ function put(regio: YearMap, code: string, year: number, v: number): void {
 }
 
 /** M000352 (Bevolking op 1 januari) for the period keys `ks` and the regions `sel` into `regio`. */
-async function fetchBevolking(ks: readonly string[], sel: string, regio: YearMap): Promise<void> {
-  const r = await run(await buildQuery(T_BEV, { RegioS: sel, Perioden: ks.join(",") }, "M000352"));
+function fetchBevolking(ks: readonly string[], sel: string, regio: YearMap): Pol<void> {
+  return Effect.map(
+    Effect.flatMap(buildQuery(T_BEV, { RegioS: sel, Perioden: ks.join(",") }, "M000352"), (q) => run(q)),
+    (r) => addBevolking(r, regio),
+  );
+}
+
+function addBevolking(r: Result, regio: YearMap): void {
   const k = firstColumn(r);
   const fr = vastCode(r, "RegioS");
   const fp = vastCode(r, "Perioden");
@@ -131,31 +146,45 @@ interface RegioRequest {
 }
 
 /** Years beyond the table (e.g. 2027) or gemeenten that didn't exist yet: fetch all years, then take the nearest. */
-async function fillGaps(x: RegioRequest, regio: YearMap): Promise<void> {
+function fillGaps(x: RegioRequest, regio: YearMap): Pol<void> {
+  // a handful of years per code (x.years is small): constant work per code
   const gaps = x.listed.filter((c) => x.years.some((y) => !regio.get(c)?.has(y)));
-  if (!gaps.length || gaps.length > MAX_GAP_CODES) return;
+  if (!gaps.length || gaps.length > MAX_GAP_CODES) return Effect.void;
   const since = x.avail.filter((k) => k >= "2012");
-  if (since.length) await fetchBevolking(since, gaps.join(","), regio);
+  return since.length ? fetchBevolking(since, gaps.join(","), regio) : Effect.void;
 }
 
 /** GM/PV/LD/NL inhabitants per year from 03759ned: the listed codes, or every code under a GM/PV/LD prefix. */
-async function regioPopulation(regioCodes: ReadonlySet<string>, years: readonly number[], geoPrefix: string | undefined, bron: Set<string>): Promise<YearMap> {
+const regioPopulation = Effect.fn("politie.regioPopulation")(function* (regioCodes: ReadonlySet<string>, years: readonly number[], geoPrefix: string | undefined, bron: Set<string>): PolFn<YearMap> {
   const regio: YearMap = new Map();
   if (!regioCodes.size && !geoPrefix) return regio;
-  const meta = await getMeta(T_BEV);
-  const [pcl, rcl] = await Promise.all([getCodes(meta, "Perioden"), getCodes(meta, "RegioS")]);
-  const avail = yearKeys(pcl.codes);
+  const meta = yield* getMeta(T_BEV);
+  const [pcl, rcl] = yield* Effect.all([getCodes(meta, "Perioden"), getCodes(meta, "RegioS")], { concurrency: "unbounded" });
+  yield* fetchRegio({ regioCodes, years, geoPrefix, avail: yearKeys(pcl.codes), known: new Set(rcl.codes.map((c) => c.id)) }, regio);
+  bron.add(`${T_BEV} (Bevolking op 1 januari)`);
+  return regio;
+});
+
+/** What regioPopulation looks up, against the table's own years and region codes. */
+interface RegioLookup {
+  regioCodes: ReadonlySet<string>;
+  years: readonly number[];
+  geoPrefix: string | undefined;
+  avail: string[];
+  known: Set<string>;
+}
+
+/** The asked years (or the latest), then the gaps. */
+const fetchRegio = Effect.fn("politie.fetchRegio")(function* (x: RegioLookup, regio: YearMap): PolFn<void> {
+  const { years, geoPrefix, avail, known } = x;
   const availSet = new Set(avail);
-  const known = new Set(rcl.codes.map((c) => c.id));
   const yrs = years.map((y) => `${y}JJ00`).filter((k) => availSet.has(k));
-  const listed = [...regioCodes].filter((c) => known.has(c));
+  const listed = [...x.regioCodes].filter((c) => known.has(c));
   const sel = geoPrefix ? `${geoPrefix}*` : listed.join(",");
   const last = avail[avail.length - 1];
-  if (sel && (yrs.length || last)) await fetchBevolking(yrs.length ? yrs : [last as string], sel, regio);
-  bron.add(`${T_BEV} (Bevolking op 1 januari)`);
-  await fillGaps({ listed, years, avail }, regio);
-  return regio;
-}
+  if (sel && (yrs.length || last)) yield* fetchBevolking(yrs.length ? yrs : [last as string], sel, regio);
+  yield* fillGaps({ listed, years, avail }, regio);
+});
 
 /** A code's population in `year`, else in the nearest year it has. */
 export function nearestYear(regio: YearMap, code: string, year: number): number | null {
@@ -189,18 +218,22 @@ export function memberSum(ms: readonly string[] | undefined, regio: YearMap, yea
 }
 
 /** Population per code and year; `prefix` (GM, BU0363, …) asks for a whole level in one prefix-filtered call. */
-export async function population(codes: readonly string[], years: readonly number[], prefix?: string): Promise<Population> {
+export const population = Effect.fn("politie.population")(function* (codes: readonly string[], years: readonly number[], prefix?: string): PolFn<Population> {
   const bron = new Set<string>();
-  const wb = await wijkBuurtPopulation(codes.filter((c) => WB.test(c)), prefix, bron);
-  const reMembers = await eenheidMembers(codes);
+  const wb = yield* wijkBuurtPopulation(codes.filter((c) => WB.test(c)), prefix, bron);
+  const reMembers = yield* eenheidMembers(codes);
   const geoPrefix = prefix && REGIO_PREFIX.test(prefix) ? prefix : undefined;
-  const regio = await regioPopulation(regioCodesOf(codes, reMembers), [...new Set(years)], geoPrefix, bron);
+  const regio = yield* regioPopulation(regioCodesOf(codes, reMembers), [...new Set(years)], geoPrefix, bron);
+  return lookup(wb, reMembers, regio, [...bron]);
+});
 
+/** The population lookup over what was fetched. */
+function lookup(wb: ReadonlyMap<string, number>, reMembers: ReadonlyMap<string, string[]>, regio: YearMap, bron: string[]): Population {
   function get(code: string, year: number): number | null {
     if (WB.test(code)) return wb.get(code) ?? null;
     if (code.startsWith("RE")) return memberSum(reMembers.get(code), regio, year);
     return nearestYear(regio, code, year);
   }
 
-  return { get, bron: [...bron] };
+  return { get, bron };
 }

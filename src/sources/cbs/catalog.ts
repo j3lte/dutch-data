@@ -4,12 +4,14 @@
  * Disk-cached for 24 h; the parsed catalog and its id index are also kept in memory for a few minutes, because
  * every tool call resolves a table id through it (≈6 000 entries, 2 MB of JSON).
  */
-import { cached } from "../../cache.ts";
-import { getConfig, type Config } from "../../config.ts";
-import { ToolInputError } from "../../errors.ts";
-import { and, getJson, lit, qs, type ODataPage } from "../../lib/odata.ts";
+import { Effect } from "effect";
+import { Cache } from "../../core/cache/cache.ts";
+import { inputError, type ToolInputError } from "../../core/errors.ts";
+import type { Upstream } from "../../core/http/upstream.ts";
+import { Memo } from "../../core/memo.ts";
+import { and, lit, qs, type ODataPage } from "../../lib/odata.ts";
 import { escapeRegExp, norm } from "../../lib/text.ts";
-import { CBS, SOURCE_ID, V3_CBS, V3_DERDEN, V4 } from "./http.ts";
+import { cbsJson, SOURCE_ID, V3_CBS, V3_DERDEN, V4, type CbsError } from "./http.ts";
 import type { CatEntry } from "./types.ts";
 
 const DAY_S = 86_400;
@@ -72,11 +74,21 @@ function fromV3(r: V3CatalogRow, host: string): CatEntry {
 }
 
 /** Full CBS catalog (nl + en, all statuses). 2 parallel calls per 24 h. */
-async function fetchCatalog(): Promise<CatEntry[]> {
-  const [v3, v4] = await Promise.all([
-    getJson<ODataPage<V3CatalogRow>>(`${V3_CBS}/ODataCatalog/Tables${qs({ $format: "json", $select: CATALOG_SELECT })}`, CBS),
-    getJson<ODataPage<V4DatasetRow>>(`${V4}/CBS/Datasets${qs({ $select: "Identifier,Modified,Status,ObservationCount" })}`, CBS),
-  ]);
+function fetchCatalog(): Effect.Effect<CatEntry[], CbsError, Upstream> {
+  return Effect.map(
+    Effect.all(
+      [
+        cbsJson<ODataPage<V3CatalogRow>>(`${V3_CBS}/ODataCatalog/Tables${qs({ $format: "json", $select: CATALOG_SELECT })}`),
+        cbsJson<ODataPage<V4DatasetRow>>(`${V4}/CBS/Datasets${qs({ $select: "Identifier,Modified,Status,ObservationCount" })}`),
+      ],
+      { concurrency: "unbounded" },
+    ),
+    ([v3, v4]) => joinCatalogs(v3, v4),
+  );
+}
+
+/** v3 catalog rows joined with the v4 dataset list: which tables v4 serves, and whether it lags v3. */
+function joinCatalogs(v3: ODataPage<V3CatalogRow>, v4: ODataPage<V4DatasetRow>): CatEntry[] {
   const in4 = new Map<string, V4DatasetRow>();
   for (const r of v4.value) in4.set(r.Identifier.toLowerCase(), r);
   const seen = new Set<string>();
@@ -105,11 +117,12 @@ async function fetchCatalog(): Promise<CatEntry[]> {
 }
 
 /** Third-party catalogs on dataderden.cbs.nl (Politie, …). 1 call per 24 h. */
-async function fetchDerden(): Promise<CatEntry[]> {
-  const j = await getJson<ODataPage<V3CatalogRow>>(`${V3_DERDEN}/ODataCatalog/Tables${qs({ $format: "json", $select: CATALOG_SELECT })}`, CBS);
-  const out: CatEntry[] = [];
-  for (const r of j.value) out.push(fromV3(r, V3_DERDEN));
-  return out;
+function fetchDerden(): Effect.Effect<CatEntry[], CbsError, Upstream> {
+  return Effect.map(cbsJson<ODataPage<V3CatalogRow>>(`${V3_DERDEN}/ODataCatalog/Tables${qs({ $format: "json", $select: CATALOG_SELECT })}`), (j) => {
+    const out: CatEntry[] = [];
+    for (const r of j.value) out.push(fromV3(r, V3_DERDEN));
+    return out;
+  });
 }
 
 interface CatalogIndex {
@@ -117,70 +130,58 @@ interface CatalogIndex {
   byId: Map<string, CatEntry>;
 }
 
-interface Memo {
-  config: Config;
-  at: number;
-  index: Promise<CatalogIndex>;
-}
-
-const memos = new Map<string, Memo>();
-
 function indexCatalog(entries: CatEntry[]): CatalogIndex {
   const byId = new Map<string, CatEntry>();
   for (const e of entries) byId.set(e.id.toLowerCase(), e);
   return { entries, byId };
 }
 
-/** Disk cache (24 h) behind a short in-memory memo; a new config (tests, other CACHE_DIR) starts fresh. */
-function memoized(key: string, load: () => Promise<CatEntry[]>): Promise<CatalogIndex> {
-  const config = getConfig();
-  const now = Date.now();
-  const m = memos.get(key);
-  if (m && m.config === config && now - m.at < MEMO_MS) return m.index;
-  const index = cached(SOURCE_ID, key, DAY_S, load).then(indexCatalog);
-  memos.set(key, { config, at: now, index });
-  index.catch(() => {
-    if (memos.get(key)?.index === index) memos.delete(key);
-  });
-  return index;
-}
+type CatalogServices = Upstream | Cache | Memo;
+
+/** Disk cache (24 h) behind a short in-memory memo (parsed and indexed once per process every few minutes). */
+const memoized = Effect.fn("cbs.memoized")(function* (key: string, load: Effect.Effect<CatEntry[], CbsError, Upstream>): Effect.fn.Return<CatalogIndex, CbsError, CatalogServices> {
+  const memo = yield* Memo;
+  const cache = yield* Cache;
+  const stored = cache.cached({ source: SOURCE_ID, key, ttlSeconds: DAY_S }, load);
+  return yield* memo.get(`${SOURCE_ID}:${key}`, MEMO_MS, Effect.map(stored, indexCatalog));
+});
 
 /** CBS catalog (nl + en, all statuses). Shared, do not mutate the entries. */
-export async function catalog(): Promise<CatEntry[]> {
-  return (await memoized("catalog", fetchCatalog)).entries;
+export function catalog(): Effect.Effect<CatEntry[], CbsError, CatalogServices> {
+  return Effect.map(memoized("catalog", fetchCatalog()), (i) => i.entries);
 }
 
 /** dataderden.cbs.nl catalog. Shared, do not mutate the entries. */
-export async function catalogDerden(): Promise<CatEntry[]> {
-  return (await memoized("catalog-derden", fetchDerden)).entries;
+export function catalogDerden(): Effect.Effect<CatEntry[], CbsError, CatalogServices> {
+  return Effect.map(memoized("catalog-derden", fetchDerden()), (i) => i.entries);
 }
 
 /** Find a table by id (case-insensitive): CBS first, then dataderden. */
-export async function findTable(id: string): Promise<CatEntry> {
+export const findTable = Effect.fn("cbs.findTable")(function* (id: string): Effect.fn.Return<CatEntry, CbsError | ToolInputError, CatalogServices> {
   const k = id.trim().toLowerCase();
-  const hit = (await memoized("catalog", fetchCatalog)).byId.get(k);
+  const hit = (yield* memoized("catalog", fetchCatalog())).byId.get(k);
   if (hit) return hit;
-  const d = (await memoized("catalog-derden", fetchDerden)).byId.get(k);
+  const d = (yield* memoized("catalog-derden", fetchDerden())).byId.get(k);
   if (d) return d;
-  throw new ToolInputError(`table ${id} not found in the CBS or dataderden catalog`, "Find table ids with cbs_search_tables.");
-}
+  return yield* inputError(`table ${id} not found in the CBS or dataderden catalog`, "Find table ids with cbs_search_tables.");
+});
 
 function yearOf(e: CatEntry): number {
   return Number(e.title.match(YEAR_IN_TITLE)?.[0] ?? 0);
 }
 
 /** Latest Dutch table whose title matches `re` (e.g. Kerncijfers wijken en buurten <year>), or that year's. */
-export async function latestTable(re: RegExp, year?: string): Promise<CatEntry> {
+export const latestTable = Effect.fn("cbs.latestTable")(function* (re: RegExp, year?: string): Effect.fn.Return<CatEntry, CbsError | ToolInputError, CatalogServices> {
   const xs: { e: CatEntry; y: number }[] = [];
-  for (const e of await catalog()) if (e.lang === "nl" && re.test(e.title) && (!year || e.title.includes(year))) xs.push({ e, y: yearOf(e) });
-  if (!xs.length) throw new ToolInputError(`no CBS table matches ${re}${year ? ` for ${year}` : ""}`);
+  for (const e of yield* catalog()) if (e.lang === "nl" && re.test(e.title) && (!year || e.title.includes(year))) xs.push({ e, y: yearOf(e) });
+  if (!xs.length) return yield* inputError(`no CBS table matches ${re}${year ? ` for ${year}` : ""}`);
   // tables titled with a future year (e.g. "Gebieden in Nederland 2027") are early, partial releases
   const now = new Date().getFullYear();
   const current = year ? xs : xs.filter((x) => x.y <= now);
   const pick = current.length ? current : xs;
   pick.sort((a, b) => b.y - a.y || b.e.modified.localeCompare(a.e.modified));
   return (pick[0] as { e: CatEntry }).e;
-}
+});
 
 const SYNONYMS: ReadonlyMap<string, readonly string[]> = new Map(Object.entries({
   gemeente: ["regio", "gemeenten"],
@@ -303,16 +304,23 @@ function termScore(h: Haystack, terms: readonly Term[][]): { score: number; miss
   return { score, missed };
 }
 
+export interface DescriptionHit {
+  id: string;
+  title: string;
+  modified: string;
+}
+
 /** Server-side search in v4 dataset descriptions (titles often omit the topic, e.g. werkloosheid). 1 call, cached 24 h. */
-export async function searchDescriptions(q: string, all = false, top = 15): Promise<{ id: string; title: string; modified: string }[]> {
+export const searchDescriptions = Effect.fn("cbs.searchDescriptions")(function* (q: string, all = false, top = 15): Effect.fn.Return<DescriptionHit[], CbsError, Upstream | Cache> {
   const terms = norm(q)
     .split(/[\s,;]+/)
     .filter((w) => w.length > 2);
   if (!terms.length) return [];
   const f = and(...terms.map((w) => `contains(tolower(Description),${lit(w)})`), !all && "Status eq 'Regulier'");
   const url = `${V4}/CBS/Datasets${qs({ $filter: f, $select: "Identifier,Title,Modified", $orderby: "Modified desc", $top: top })}`;
-  return cached(SOURCE_ID, `descriptions:${url}`, DAY_S, async () => {
-    const j = await getJson<ODataPage<V4DatasetRow>>(url, CBS);
-    return j.value.map((r) => ({ id: r.Identifier, title: (r.Title ?? r.Identifier).trim(), modified: String(r.Modified).slice(0, 10) }));
-  });
-}
+  const cache = yield* Cache;
+  const fetch = Effect.map(cbsJson<ODataPage<V4DatasetRow>>(url), (j) =>
+    j.value.map((r): DescriptionHit => ({ id: r.Identifier, title: (r.Title ?? r.Identifier).trim(), modified: String(r.Modified).slice(0, 10) })),
+  );
+  return yield* cache.cached({ source: SOURCE_ID, key: `descriptions:${url}`, ttlSeconds: DAY_S }, fetch);
+});

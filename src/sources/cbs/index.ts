@@ -1,4 +1,4 @@
-import type { Source } from "../types.ts";
+import type { Source } from "../../core/tool.ts";
 import { tools } from "./tools.ts";
 
 export const source: Source = {

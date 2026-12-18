@@ -1,9 +1,9 @@
 /**
  * Tweede Kamer open data: the gegevensmagazijn OData v4 API (members, fracties, commissies, zaken, votes,
- * documents, agenda, verslagen, toezeggingen) plus full-text search in officiële publicaties (KOOP SRU).
- * Public, no key. Domain knowledge and query recipes: skills/tweede-kamer.
+ * documents, agenda, verslagen, toezeggingen) plus full-text search in officiële publicaties (KOOP SRU) and debate
+ * video on Debat Direct. Public, no key. Domain knowledge and query recipes: skills/tweede-kamer.
  */
-import type { Source } from "../types.ts";
+import type { Source } from "../../core/tool.ts";
 import { agendaTools } from "./tools/agenda.ts";
 import { documentTools } from "./tools/documents.ts";
 import { genericTools } from "./tools/generic.ts";

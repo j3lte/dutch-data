@@ -5,7 +5,11 @@
  * A non-queryable property in a server filter is an HTTP 400 on PDOK; no `skipGeometry`/`properties`. There is no
  * server offset (PDOK pages with a cursor), so `offset` means fetching every feature before it.
  */
-import { ToolInputError, UpstreamError } from "../../errors.ts";
+import { Effect } from "effect";
+import type { Cache } from "../../core/cache/cache.ts";
+import { fromPure, inputError, UpstreamError } from "../../core/errors.ts";
+import type { Upstream } from "../../core/http/upstream.ts";
+import type { ToolFailure } from "../../core/tool.ts";
 import { featureRow, finish, MAX_SCAN, type Fetched } from "./features.ts";
 import { cachedFor, DAY, getJson } from "./http.ts";
 import { condFilter, isNum, LIKE_WILDCARD, needsScan, sqlLit, type Cond, type Result, type Row, type Spec } from "./spec.ts";
@@ -44,28 +48,28 @@ interface Collection {
   title: string;
 }
 
-async function collections(base: string): Promise<Collection[]> {
+function collections(base: string): Effect.Effect<Collection[], ToolFailure, Upstream | Cache> {
   const url = `${base}/collections?f=json`;
-  return cachedFor("ogc-collections", url, DAY, async () => {
-    const j = await getJson<{ collections?: { id?: string; title?: string }[] }>(url);
-    return (j.collections ?? []).map((c) => ({ id: c.id ?? "", title: c.title ?? "" }));
-  });
+  const fetch = Effect.map(getJson<{ collections?: { id?: string; title?: string }[] }>(url), (j) =>
+    (j.collections ?? []).map((c) => ({ id: c.id ?? "", title: c.title ?? "" })),
+  );
+  return cachedFor("ogc-collections", url, DAY, fetch);
 }
 
-async function ogcCollection(endpoint: string, laag?: string): Promise<{ base: string; id: string }> {
+const ogcCollection = Effect.fn("overheid.ogcCollection")(function* (endpoint: string, laag?: string): Effect.fn.Return<{ base: string; id: string }, ToolFailure, Upstream | Cache> {
   const m = OGC_BASE.exec(endpoint);
-  if (!m) throw new ToolInputError(`not an OGC API endpoint: ${endpoint}`, "Expected …/ogc/v1[/collections/<id>].");
+  if (!m) return yield* inputError(`not an OGC API endpoint: ${endpoint}`, "Expected …/ogc/v1[/collections/<id>].");
   const base = m[1] as string;
   if (m[2] && !laag) return { base, id: decodeURIComponent(m[2]) };
-  const cols = await collections(base);
+  const cols = yield* collections(base);
   const want = laag?.toLowerCase();
   const c = want ? cols.find((x) => x.id === laag || x.title.toLowerCase() === want) : cols.length === 1 ? cols[0] : undefined;
   if (!c) {
     const ids = cols.map((x) => x.id);
-    throw new ToolInputError("choose a collection with `layer`", `Collections: ${ids.slice(0, 100).join(", ")}${ids.length > 100 ? ", …" : ""}`);
+    return yield* inputError("choose a collection with `layer`", `Collections: ${ids.slice(0, 100).join(", ")}${ids.length > 100 ? ", …" : ""}`);
   }
   return { base, id: c.id };
-}
+});
 
 /**
  * CQL2-text for conditions the server can evaluate (Part 3 filter, queryable properties). LIKE values are sent as
@@ -96,36 +100,36 @@ function absent(err: unknown): boolean {
   return (err.status >= 400 && err.status < 500) || (err.status >= 200 && err.status < 300);
 }
 
-async function ogcCaps(base: string, id: string): Promise<Caps> {
-  const confUrl = `${base}/conformance?f=json`;
-  const conf = await cachedFor("ogc-conformance", confUrl, DAY, async () => {
-    const j = await getJson<{ conformsTo?: string[] }>(confUrl).catch((err: unknown) => {
-      if (absent(err)) return { conformsTo: [] as string[] };
-      throw err;
-    });
-    const cs = j.conformsTo ?? [];
-    return { filter: cs.some((c) => FILTER_CONF.test(c)) && cs.some((c) => CQL2_TEXT.test(c)), casei: cs.some((c) => CASEI.test(c)) };
-  });
-  if (!conf.filter) return { filter: false, casei: false, queryables: [] };
-  return { ...conf, queryables: await queryables(base, id) };
+function conformance(cs: readonly string[]): { filter: boolean; casei: boolean } {
+  return { filter: cs.some((c) => FILTER_CONF.test(c)) && cs.some((c) => CQL2_TEXT.test(c)), casei: cs.some((c) => CASEI.test(c)) };
 }
 
-async function queryables(base: string, id: string): Promise<string[]> {
-  const props = await queryableProps(base, id);
-  return props ? props.map((p) => p.veld) : [];
+const ogcCaps = Effect.fn("overheid.ogcCaps")(function* (base: string, id: string): Effect.fn.Return<Caps, ToolFailure, Upstream | Cache> {
+  const confUrl = `${base}/conformance?f=json`;
+  const fetch = getJson<{ conformsTo?: string[] }>(confUrl).pipe(
+    Effect.catchIf(absent, () => Effect.succeed({ conformsTo: [] as string[] })),
+    Effect.map((j) => conformance(j.conformsTo ?? [])),
+  );
+  const conf = yield* cachedFor("ogc-conformance", confUrl, DAY, fetch);
+  if (!conf.filter) return { filter: false, casei: false, queryables: [] };
+  return { ...conf, queryables: yield* queryables(base, id) };
+});
+
+function queryables(base: string, id: string): Effect.Effect<string[], ToolFailure, Upstream | Cache> {
+  return Effect.map(queryableProps(base, id), (props) => (props ? props.map((p) => p.veld) : []));
 }
+
+type QueryableDoc = { properties?: Record<string, { type?: string; format?: string; title?: string }> } | undefined;
+type QueryableProp = { veld: string; type: string | null; titel: string | null };
 
 /** Queryable properties (null when the server has no /queryables). */
-async function queryableProps(base: string, id: string): Promise<{ veld: string; type: string | null; titel: string | null }[] | null> {
+function queryableProps(base: string, id: string): Effect.Effect<QueryableProp[] | null, ToolFailure, Upstream | Cache> {
   const url = `${base}/collections/${encodeURIComponent(id)}/queryables?f=json`;
-  return cachedFor("ogc-queryables", url, DAY, async () => {
-    const j = await getJson<{ properties?: Record<string, { type?: string; format?: string; title?: string }> }>(url).catch((err: unknown) => {
-      if (absent(err)) return undefined;
-      throw err;
-    });
-    if (!j?.properties) return null;
-    return Object.entries(j.properties).map(([k, v]) => ({ veld: k, type: v.type ?? v.format ?? null, titel: v.title ?? null }));
-  });
+  const fetch = getJson<QueryableDoc>(url).pipe(
+    Effect.catchIf(absent, () => Effect.succeed<QueryableDoc>(undefined)),
+    Effect.map((j) => (j?.properties ? Object.entries(j.properties).map(([k, v]) => ({ veld: k, type: v.type ?? v.format ?? null, titel: v.title ?? null })) : null)),
+  );
+  return cachedFor("ogc-queryables", url, DAY, fetch);
 }
 
 interface FeaturePage {
@@ -180,7 +184,7 @@ interface Paged {
 function depth(s: Spec): number {
   const want = (s.offset ?? 0) + s.limit;
   if (want > MAX_SCAN)
-    throw new ToolInputError(
+    throw inputError(
       `offset + limit (${want}) is over ${MAX_SCAN}: OGC API Features has no server offset, so every feature before it would be fetched`,
       "Narrow with filter (server-side on queryable fields) or bbox instead of paging that deep.",
     );
@@ -277,19 +281,22 @@ function nextPage(j: FeaturePage, st: Paged, p: Plan, seen: ReadonlySet<string>)
   return href;
 }
 
-async function fetchPages(first: string, p: Plan): Promise<Paged> {
+const fetchPages = Effect.fn("overheid.fetchPages")(function* (first: string, p: Plan): Effect.fn.Return<Paged, ToolFailure, Upstream> {
   const st: Paged = { feats: [], matched: undefined, passed: 0, dropped: false, complete: false, enough: false, looped: false };
   const seen = new Set<string>();
+  // sequential on purpose: the next page's URL comes from this page's links
   for (let next: string | undefined = first; next && st.feats.length < p.cap; ) {
     seen.add(next);
     // `next` comes from the server's response: fetched public-only like every other URL here
-    const j: FeaturePage = await getJson<FeaturePage>(next, { timeoutMs: TIMEOUT_MS });
-    if (pageDone(st, addPage(st, j, p.check), p)) break;
+    const j: FeaturePage = yield* getJson<FeaturePage>(next, { timeoutMs: TIMEOUT_MS });
+    // the re-check throws on an unknown field (an input error)
+    const n = yield* fromPure(() => addPage(st, j, p.check));
+    if (pageDone(st, n, p)) break;
     next = nextPage(j, st, p, seen);
     if (!next) st.complete = !st.looped;
   }
   return st;
-}
+});
 
 function fetched(first: string, id: string, st: Paged, p: Plan): Fetched {
   const capped = (p.scan || Boolean(p.check)) && !st.complete && !st.enough && st.feats.length >= MAX_SCAN;
@@ -313,24 +320,24 @@ function ignoredNote(st: Paged, p: Plan): string | undefined {
   );
 }
 
-export async function ogc(endpoint: string, s: Spec): Promise<Result> {
-  const want = depth(s);
-  const col = await ogcCollection(endpoint, s.laag);
-  const caps = await ogcCaps(col.base, col.id);
+export const ogc = Effect.fn("overheid.ogc")(function* (endpoint: string, s: Spec): Effect.fn.Return<Result, ToolFailure, Upstream | Cache> {
+  const want = yield* fromPure(() => depth(s));
+  const col = yield* ogcCollection(endpoint, s.laag);
+  const caps = yield* ogcCaps(col.base, col.id);
   const p = plan(s, caps, want);
   const first = itemsUrl(col, s, caps, p);
-  const st = await fetchPages(first, p);
-  const r = finish(fetched(first, col.id, st, p), s, p.verify.length ? [...p.local, ...p.verify] : p.local);
+  const st = yield* fetchPages(first, p);
+  const r = yield* fromPure(() => finish(fetched(first, col.id, st, p), s, p.verify.length ? [...p.local, ...p.verify] : p.local));
   const ignored = ignoredNote(st, p);
   if (ignored) r.let = [...(r.let ?? []), ignored];
   return r;
-}
+});
 
-export async function ogcSchema(endpoint: string, laag?: string): Promise<Row> {
-  const { base, id } = await ogcCollection(endpoint, laag);
-  const props = await queryableProps(base, id);
+export const ogcSchema = Effect.fn("overheid.ogcSchema")(function* (endpoint: string, laag?: string): Effect.fn.Return<Row, ToolFailure, Upstream | Cache> {
+  const { base, id } = yield* ogcCollection(endpoint, laag);
+  const props = yield* queryableProps(base, id);
   if (props) return { collectie: id, velden: props };
-  const j = await getJson<FeaturePage>(`${base}/collections/${encodeURIComponent(id)}/items?f=json&limit=1`, { timeoutMs: TIMEOUT_MS });
+  const j = yield* getJson<FeaturePage>(`${base}/collections/${encodeURIComponent(id)}/items?f=json&limit=1`, { timeoutMs: TIMEOUT_MS });
   const f = j.features?.[0] as { properties?: Row } | undefined;
   return { collectie: id, velden: Object.keys(f?.properties ?? {}).map((k) => ({ veld: k, type: null, titel: null })) };
-}
+});

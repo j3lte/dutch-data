@@ -1,0 +1,3938 @@
+[
+  {
+    "name": "cbs_age_pyramid",
+    "title": "Age pyramid",
+    "description": "Age pyramid (03759ned): men and women per age band with share of total, per region and period: `piramides[].groepen[]`.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "regions": {
+          "description": "Names or codes, comma list, e.g. `Utrecht (PV)`, `GM*`. Default NL01.",
+          "type": "string"
+        },
+        "level": {
+          "description": "All areas of this level.",
+          "type": "string",
+          "enum": [
+            "gemeente",
+            "provincie",
+            "wijk",
+            "buurt",
+            "corop",
+            "landsdeel",
+            "woonplaats"
+          ]
+        },
+        "within": {
+          "description": "Parent area for `level`, e.g. `Zeeland`.",
+          "type": "string"
+        },
+        "period": {
+          "description": "`2025`, `2015..2025`, `2025-03`, `2025Q1`, `laatste`, `laatste:N` (N years).",
+          "type": "string"
+        },
+        "bandWidth": {
+          "default": 5,
+          "description": "Band width, years.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        },
+        "maxRows": {
+          "default": 2500,
+          "description": "Max estimated rows, else refused.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "cbs_codes",
+    "title": "List codes of a CBS table dimension",
+    "description": "Codes of a table dimension (id, title, group), or its measures with dimension `Measure`: find region, country, age, period or measure codes for cbs_query. Includes historical codes; levels mix.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "table": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Table id, e.g. `03759ned`."
+        },
+        "dimension": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Dimension id (`RegioS`, `Herkomstland`) or `Measure`."
+        },
+        "search": {
+          "description": "Id or title fragment, e.g. `turk`.",
+          "type": "string"
+        },
+        "group": {
+          "description": "Hierarchy group id or title, e.g. `GMPV26`.",
+          "type": "string"
+        },
+        "limit": {
+          "default": 200,
+          "description": "Max codes; `totaal` has the full count.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20000
+        },
+        "v3": {
+          "default": false,
+          "description": "Force OData v3 (when `let` says so).",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "table",
+        "dimension"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "cbs_methodology",
+    "title": "CBS table methodology",
+    "description": "Methodology (toelichting) of a CBS table: definitions, coverage, method changes, series breaks (why numbers jump). Returns `secties` and text. No herindelingen.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "table": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Table id, e.g. `03759ned`."
+        },
+        "section": {
+          "description": "Section number from `secties`.",
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "v3": {
+          "default": false,
+          "description": "Force OData v3 (when `let` says so).",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "table"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "cbs_migration",
+    "title": "Population change and migration",
+    "description": "Births, deaths, immigration, emigration, moves, growth and saldo's per region and year (37259ned, 1942-now). Emigration includes administrative corrections. By country: cbs_migration_by_country.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "regions": {
+          "description": "Names or codes, comma list, e.g. `Utrecht (PV)`, `GM*`. Default NL01.",
+          "type": "string"
+        },
+        "level": {
+          "description": "All areas of this level.",
+          "type": "string",
+          "enum": [
+            "gemeente",
+            "provincie",
+            "wijk",
+            "buurt",
+            "corop",
+            "landsdeel",
+            "woonplaats"
+          ]
+        },
+        "within": {
+          "description": "Parent area for `level`, e.g. `Zeeland`.",
+          "type": "string"
+        },
+        "period": {
+          "description": "`2025`, `2015..2025`, `2025-03`, `2025Q1`, `laatste`, `laatste:N` (N years).",
+          "type": "string"
+        },
+        "sex": {
+          "description": "`m`, `v`, `alle` (both as rows), `totaal`.",
+          "type": "string"
+        },
+        "measures": {
+          "description": "Instead of the default set: ids, keys or titles.",
+          "type": "string"
+        },
+        "top": {
+          "description": "Server-side top N; needs exactly one measure.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "ascending": {
+          "default": false,
+          "description": "Lowest first.",
+          "type": "boolean"
+        },
+        "maxRows": {
+          "default": 2500,
+          "description": "Max estimated rows, else refused.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "cbs_migration_by_country",
+    "title": "Immigration and emigration by country",
+    "description": "Immigration, emigration, saldo by country of birth (85468NED, 2010-now) or nationality (85451NED) per region and year; continents unless `detail`. Rows mix levels: never sum.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "by": {
+          "default": "geboorteland",
+          "description": "Country of birth or nationality.",
+          "type": "string",
+          "enum": [
+            "geboorteland",
+            "nationaliteit"
+          ]
+        },
+        "regions": {
+          "description": "Names or codes, comma list, e.g. `Utrecht (PV)`, `GM*`. Default NL01.",
+          "type": "string"
+        },
+        "level": {
+          "description": "All areas of this level.",
+          "type": "string",
+          "enum": [
+            "gemeente",
+            "provincie",
+            "wijk",
+            "buurt",
+            "corop",
+            "landsdeel",
+            "woonplaats"
+          ]
+        },
+        "within": {
+          "description": "Parent area for `level`, e.g. `Zeeland`.",
+          "type": "string"
+        },
+        "period": {
+          "description": "`2025`, `2015..2025`, `2025-03`, `2025Q1`, `laatste`, `laatste:N` (N years).",
+          "type": "string"
+        },
+        "detail": {
+          "default": false,
+          "description": "Every country.",
+          "type": "boolean"
+        },
+        "countries": {
+          "description": "Titles or codes, `@group`, `*`.",
+          "type": "string"
+        },
+        "age": {
+          "description": "Leeftijd titles or codes.",
+          "type": "string"
+        },
+        "sex": {
+          "description": "`m`, `v`, `alle` (both as rows), `totaal`.",
+          "type": "string"
+        },
+        "measures": {
+          "description": "Default `Immigratie,Emigratie,Migratiesaldo`.",
+          "type": "string"
+        },
+        "top": {
+          "description": "Server-side top N; needs exactly one measure.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "ascending": {
+          "default": false,
+          "description": "Lowest first.",
+          "type": "boolean"
+        },
+        "maxRows": {
+          "default": 2500,
+          "description": "Max estimated rows, else refused.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "cbs_neighbourhood",
+    "title": "Wijk and buurt figures",
+    "description": "Kerncijfers wijken en buurten: profile of wijken/buurten (inwoners, age, herkomst, housing, WOZ, income), or list/rank those of a gemeente. Gaps in new tables come from older ones (`jaar` per column). Counts rounded to 5.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "areas": {
+          "description": "Names or codes, e.g. `Jordaan,BU0363AD01`. Omit to list `within`.",
+          "type": "string"
+        },
+        "within": {
+          "description": "Gemeente of the areas, or whose to list.",
+          "type": "string"
+        },
+        "level": {
+          "description": "Without `areas`: list wijken (default) or buurten.",
+          "type": "string",
+          "enum": [
+            "gemeente",
+            "wijk",
+            "buurt"
+          ]
+        },
+        "measures": {
+          "description": "Instead of the profile: titles, keys or ids, comma list.",
+          "type": "string"
+        },
+        "rankBy": {
+          "description": "Rank on this one measure.",
+          "type": "string"
+        },
+        "top": {
+          "description": "With rankBy: how many (default 10).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "ascending": {
+          "default": false,
+          "description": "Lowest first.",
+          "type": "boolean"
+        },
+        "year": {
+          "description": "Only this year's table, e.g. `2024`.",
+          "type": "string",
+          "pattern": "^\\d{4}$"
+        },
+        "maxRows": {
+          "default": 2500,
+          "description": "Max estimated rows, else refused.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "cbs_origin",
+    "title": "Population by origin (herkomst)",
+    "description": "Population by herkomstland (85458NED, 2022-now) per region with `pct` of the total; top groups unless `detail`. Replaced migratieachtergrond in 2022: don't mix. Rows mix levels: never sum.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "regions": {
+          "description": "Names or codes, comma list, e.g. `Utrecht (PV)`, `GM*`. Default NL01.",
+          "type": "string"
+        },
+        "level": {
+          "description": "All areas of this level.",
+          "type": "string",
+          "enum": [
+            "gemeente",
+            "provincie",
+            "wijk",
+            "buurt",
+            "corop",
+            "landsdeel",
+            "woonplaats"
+          ]
+        },
+        "within": {
+          "description": "Parent area for `level`, e.g. `Zeeland`.",
+          "type": "string"
+        },
+        "period": {
+          "description": "`2025`, `2015..2025`, `2025-03`, `2025Q1`, `laatste`, `laatste:N` (N years).",
+          "type": "string"
+        },
+        "detail": {
+          "default": false,
+          "description": "All 65 herkomstlanden.",
+          "type": "boolean"
+        },
+        "countries": {
+          "description": "Titles or codes, `@group`, `*`, e.g. `Turkije,Marokko`.",
+          "type": "string"
+        },
+        "age": {
+          "description": "Leeftijd titles or codes.",
+          "type": "string"
+        },
+        "sex": {
+          "description": "`m`, `v`, `alle` (both as rows), `totaal`.",
+          "type": "string"
+        },
+        "byBirthCountry": {
+          "default": false,
+          "description": "Also split born in NL / abroad.",
+          "type": "boolean"
+        },
+        "top": {
+          "description": "N largest rows.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "ascending": {
+          "default": false,
+          "description": "Lowest first.",
+          "type": "boolean"
+        },
+        "maxRows": {
+          "default": 2500,
+          "description": "Max estimated rows, else refused.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "cbs_population",
+    "title": "Population by region, age and sex",
+    "description": "Population on 1 January (03759ned, 1988-now) per region, year, sex, age band; bands get `pct` of the total. Rank with level + top. Herindelingen cause jumps in gemeente series.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "regions": {
+          "description": "Names or codes, comma list, e.g. `Utrecht (PV)`, `GM*`. Default NL01.",
+          "type": "string"
+        },
+        "level": {
+          "description": "All areas of this level.",
+          "type": "string",
+          "enum": [
+            "gemeente",
+            "provincie",
+            "wijk",
+            "buurt",
+            "corop",
+            "landsdeel",
+            "woonplaats"
+          ]
+        },
+        "within": {
+          "description": "Parent area for `level`, e.g. `Zeeland`.",
+          "type": "string"
+        },
+        "period": {
+          "description": "`2025`, `2015..2025`, `2025-03`, `2025Q1`, `laatste`, `laatste:N` (N years).",
+          "type": "string"
+        },
+        "ageBands": {
+          "description": "`0-17,18-64,65+` (upper age included; `0 tot 18` = 0-17) or Leeftijd codes.",
+          "type": "string"
+        },
+        "sex": {
+          "description": "`m`, `v`, `alle` (both as rows), `totaal`.",
+          "type": "string"
+        },
+        "measures": {
+          "description": "Default `M000352` (1 January); `M000365` = average.",
+          "type": "string"
+        },
+        "top": {
+          "description": "N highest rows (by sortBy with bands).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "sortBy": {
+          "description": "With bands: rank on count or share.",
+          "type": "string",
+          "enum": [
+            "value",
+            "pct"
+          ]
+        },
+        "ascending": {
+          "default": false,
+          "description": "Lowest first.",
+          "type": "boolean"
+        },
+        "maxRows": {
+          "default": 2500,
+          "description": "Max estimated rows, else refused.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "cbs_query",
+    "title": "Query any CBS table",
+    "description": "Fetch a slice of any CBS table (call cbs_table_info first). Unset dimensions take their total code and time the latest period: read `vast`. Returns {tabel, bron, vast, kolommen, rijen, voorlopig, let}, a column per measure. Rows mix hierarchy levels: never sum all. null = unknown, not 0.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "table": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Table id, e.g. `03759ned`."
+        },
+        "filters": {
+          "description": "Per dimension id: comma list of codes, titles, `*`, `GM*`, `gemeenten`, `@GMPV26`, e.g. {\"Geslacht\": \"3000,4000\"}.",
+          "anyOf": [
+            {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "region": {
+          "description": "Names or codes, comma list, e.g. `Utrecht (PV)`, `GM*`. Default NL01.",
+          "type": "string"
+        },
+        "level": {
+          "description": "All areas of this level.",
+          "type": "string",
+          "enum": [
+            "gemeente",
+            "provincie",
+            "wijk",
+            "buurt",
+            "corop",
+            "landsdeel",
+            "woonplaats"
+          ]
+        },
+        "within": {
+          "description": "Parent area for `level`, e.g. `Zeeland`.",
+          "type": "string"
+        },
+        "period": {
+          "description": "`2025`, `2015..2025`, `2025-03`, `2025Q1`, `laatste`, `laatste:N` (N years).",
+          "type": "string"
+        },
+        "measures": {
+          "description": "Ids, keys or title fragments, comma list. Default all.",
+          "type": "string"
+        },
+        "top": {
+          "description": "Server-side top N; needs exactly one measure.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "ascending": {
+          "default": false,
+          "description": "Lowest first.",
+          "type": "boolean"
+        },
+        "countOnly": {
+          "default": false,
+          "description": "Only estimate size and requests.",
+          "type": "boolean"
+        },
+        "maxRows": {
+          "default": 2500,
+          "description": "Max estimated rows, else refused.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        },
+        "v3": {
+          "default": false,
+          "description": "Force OData v3 (when `let` says so).",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "table"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "cbs_raw",
+    "title": "Raw CBS OData request",
+    "description": "Raw OData GET on CBS for what cbs_query can't express ($count, `<Dim>Groups`). v4: filtering on Value gives 400. v3: codes are space-padded; ranges and $orderby silently wrong.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Path under datasets.cbs.nl/odata/v1 (`CBS/03759ned/Observations`), or a full opendata/dataderden.cbs.nl URL."
+        },
+        "params": {
+          "description": "OData options ($filter, $select, $top, …), object or string.",
+          "anyOf": [
+            {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              }
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "limit": {
+          "default": 500,
+          "description": "Max rows; `afgekapt` marks a cut-off.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        }
+      },
+      "required": [
+        "path"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "cbs_region",
+    "title": "Regional classification of gemeenten",
+    "description": "Gebieden in Nederland: a gemeente's provincie, COROP, GGD, veiligheidsregio, politie-eenheid, arbeidsmarktregio, …; or a region's gemeenten and inwoners. No name: all gemeenten.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "name": {
+          "description": "Gemeente or region, e.g. `Utrecht`, `Utrecht (PV)`, `VR13`.",
+          "type": "string"
+        },
+        "year": {
+          "description": "Classification year; default current.",
+          "type": "string",
+          "pattern": "^\\d{4}$"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "cbs_search_tables",
+    "title": "Search CBS tables",
+    "description": "Find CBS StatLine tables (Dutch official statistics) by title words, when you lack a table id. All words must match; titles are Dutch. Returns ids, title, period, status, best first. Next: cbs_table_info.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Title words, e.g. `werkloosheid gemeente`."
+        },
+        "includeDiscontinued": {
+          "default": false,
+          "description": "Include discontinued tables.",
+          "type": "boolean"
+        },
+        "english": {
+          "default": false,
+          "description": "English tables (`…ENG`) instead.",
+          "type": "boolean"
+        },
+        "deep": {
+          "default": false,
+          "description": "Also search table descriptions.",
+          "type": "boolean"
+        },
+        "catalog": {
+          "description": "Third-party catalog, e.g. `Politie`; `derden` = all.",
+          "type": "string"
+        },
+        "limit": {
+          "default": 15,
+          "description": "Max tables.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "query"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "cbs_table_info",
+    "title": "Describe a CBS table",
+    "description": "Structure of a CBS table: dimensions (code counts, periods, geo levels, groups), measures (id, title, unit), StatLine link (`bron`). Call before cbs_query. Lists 40 measures unless `all`.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "table": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Table id, e.g. `03759ned`."
+        },
+        "all": {
+          "default": false,
+          "description": "Every measure, code example and group.",
+          "type": "boolean"
+        },
+        "v3": {
+          "default": false,
+          "description": "Force OData v3 (when `let` says so).",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "table"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "dutch_data_sources",
+    "title": "List Dutch data sources",
+    "description": "Which Dutch data sources this server has, whether each is enabled, its tools, and cache stats. Call first when unsure which source answers a question.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {}
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "overheid_catalog_overview",
+    "title": "data.overheid.nl catalog in numbers",
+    "description": "The data.overheid.nl catalog in numbers: datasets per organisation (the `org` slugs), format, license, access rights, status and frequency. Use to find org slugs or describe the catalog.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {}
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "overheid_ckan",
+    "title": "Raw data.overheid.nl CKAN action",
+    "description": "Any read-only CKAN action on data.overheid.nl (*_show, *_list, *_search, *_autocomplete), returning `result`: for Solr q/fq, fl or facets that overheid_search_datasets can't express. OR needs text:(a OR b); pass `fl` (without it rows ≤ 20).",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "action": {
+          "type": "string",
+          "minLength": 3,
+          "description": "CKAN action, e.g. 'package_search'."
+        },
+        "params": {
+          "description": "Query string, e.g. 'q=luchtkwaliteit&rows=5&fl=name,title'.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "overheid_dataset",
+    "title": "One data.overheid.nl dataset in full",
+    "description": "One dataset's full catalog record: license, access rights, bronhouder, `toegang`, every resource URL. Use before recommending a dataset, or to pick a `resource` for overheid_query.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Dataset `naam` from a search, CKAN id or data.overheid.nl URL."
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "overheid_get",
+    "title": "GET a government API URL",
+    "description": "GET a public http(s) URL as JSON or text, for APIs overheid_query doesn't speak (Luchtmeetnet, Woo, TenderNed, SRU). URL patterns: overheid_sources `api.basis`. No API key is sent; binaries and JSON over 512 KB are refused.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "url": {
+          "type": "string",
+          "minLength": 8,
+          "description": "Full public http(s) URL."
+        }
+      },
+      "required": [
+        "url"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "overheid_query",
+    "title": "Query a dataset through its own API",
+    "description": "Rows from one dataset via its own API: Socrata (RDW), ArcGIS, OGC API (PDOK), WFS or CSV. Call `schema: true` first: field names differ per source. Several resources/layers: pass `resource`/`layer` (the error lists them). Returns request (cite it), totaal, rijen; Socrata/CSV values are strings.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "dataset": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Catalog name or URL, RDW 4x4 id ('m9d7-ebf2'), or endpoint URL."
+        },
+        "schema": {
+          "description": "Fields and types instead of rows.",
+          "type": "boolean"
+        },
+        "filter": {
+          "description": "ANDed 'veld=waarde' (or != > >= < <=, ~ contains), e.g. 'merk=TESLA'. '~' is slow on big tables: prefer exact '=' (RDW: CAPITALS, kenteken without dashes).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "where": {
+          "description": "Native filter: SoQL (Socrata) or SQL (ArcGIS).",
+          "type": "string"
+        },
+        "select": {
+          "description": "Columns to return.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "group": {
+          "description": "Group by columns.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "agg": {
+          "description": "With group/count: 'count' or 'sum|avg|min|max:veld'.",
+          "type": "string"
+        },
+        "order": {
+          "description": "'veld' or 'veld desc'.",
+          "type": "string"
+        },
+        "limit": {
+          "default": 25,
+          "description": "Rows to return.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "offset": {
+          "description": "Rows to skip; OGC API: offset + limit ≤ 10 000.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "count": {
+          "description": "Only count matches (`totaal`).",
+          "type": "boolean"
+        },
+        "bbox": {
+          "description": "[minLon, minLat, maxLon, maxLat], WGS84.",
+          "minItems": 4,
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "geo": {
+          "description": "GeoJSON with geometry; keep limit small.",
+          "type": "boolean"
+        },
+        "layer": {
+          "description": "Layer / collection id or name.",
+          "type": "string"
+        },
+        "resource": {
+          "description": "Catalog resource: 1-based number or name part.",
+          "type": "string"
+        },
+        "type": {
+          "description": "Force the access type of a direct URL.",
+          "type": "string",
+          "enum": [
+            "socrata",
+            "arcgis",
+            "ogc-api",
+            "wfs",
+            "csv",
+            "download"
+          ]
+        }
+      },
+      "required": [
+        "dataset"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "overheid_route",
+    "title": "Which Dutch government source answers this data need",
+    "description": "START HERE for 'is there data on…/which API has…' about Dutch government data: matches ~25 curated sources and the data.overheid.nl catalog. Returns bronnen (sibling `tools`: use those), catalogus (datasets, `toegang`), niet_open (closed: say so), advies. `catalogus.let`: that place had no data; don't offer another place's.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "question": {
+          "type": "string",
+          "minLength": 2,
+          "description": "The data need in plain words."
+        },
+        "top": {
+          "default": 8,
+          "description": "Catalog datasets to return.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        },
+        "org": {
+          "description": "Catalog organisation (harvester) slug, e.g. 'opendata-rdw-nl'.",
+          "type": "string"
+        },
+        "theme": {
+          "description": "OWMS theme words, e.g. 'verkeer'.",
+          "type": "string"
+        },
+        "formats": {
+          "description": "File types, any of, e.g. ['CSV'], ['WFS'].",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "author": {
+          "description": "Publisher (bronhouder) words, e.g. 'kiesraad'.",
+          "type": "string"
+        },
+        "apiOnly": {
+          "description": "Only datasets with an API.",
+          "type": "boolean"
+        },
+        "highValue": {
+          "description": "Only EU high-value datasets.",
+          "type": "boolean"
+        },
+        "baseRegistry": {
+          "description": "Only basisregistraties (BAG, BRK, …).",
+          "type": "boolean"
+        },
+        "openOnly": {
+          "description": "Only public datasets.",
+          "type": "boolean"
+        },
+        "since": {
+          "description": "Catalog record changed on or after this date.",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        }
+      },
+      "required": [
+        "question"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "overheid_search_datasets",
+    "title": "Search the data.overheid.nl catalog",
+    "description": "Search the data.overheid.nl catalog (~21 000 datasets) by words and filters (theme, org, format, recency); a plain-language need goes to overheid_route. Words are ANDed; `zoekwijze` says how a miss was relaxed. Returns total, facets, datasets (naam, toegang, niet_open).",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "query": {
+          "description": "Search words, e.g. 'fietsenstallingen'.",
+          "type": "string"
+        },
+        "recent": {
+          "description": "Newest catalog changes first.",
+          "type": "boolean"
+        },
+        "top": {
+          "default": 15,
+          "description": "Datasets to return.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "org": {
+          "description": "Catalog organisation (harvester) slug, e.g. 'opendata-rdw-nl'.",
+          "type": "string"
+        },
+        "theme": {
+          "description": "OWMS theme words, e.g. 'verkeer'.",
+          "type": "string"
+        },
+        "formats": {
+          "description": "File types, any of, e.g. ['CSV'], ['WFS'].",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "author": {
+          "description": "Publisher (bronhouder) words, e.g. 'kiesraad'.",
+          "type": "string"
+        },
+        "apiOnly": {
+          "description": "Only datasets with an API.",
+          "type": "boolean"
+        },
+        "highValue": {
+          "description": "Only EU high-value datasets.",
+          "type": "boolean"
+        },
+        "baseRegistry": {
+          "description": "Only basisregistraties (BAG, BRK, …).",
+          "type": "boolean"
+        },
+        "openOnly": {
+          "description": "Only public datasets.",
+          "type": "boolean"
+        },
+        "since": {
+          "description": "Catalog record changed on or after this date.",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "overheid_sources",
+    "title": "Curated list of Dutch government data sources",
+    "description": "The curated registry of Dutch government data APIs. No query: all sources with API type, key need, sibling tools. An id or topic: api.basis, docs, example, caveats (`let`). `geverifieerd: docs` = not checked live: say so.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "query": {
+          "description": "Registry id or topic words, e.g. 'knmi', 'weer'.",
+          "type": "string"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "politie_address",
+    "title": "Address to CBS codes",
+    "description": "Geocode a place via PDOK: coordinates, gemeente/wijk/buurt codes, eenheid. `benadering: true` = fuzzy.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "location": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Address, postcode, plaats, BU code or 'lat,lon'."
+        }
+      },
+      "required": [
+        "location"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "politie_area",
+    "title": "Region hierarchy and inhabitants",
+    "description": "A region's parents (provincie, eenheid, veiligheidsregio), member gemeenten and inwoners.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "region": {
+          "type": "string",
+          "minLength": 1,
+          "description": "One name/code: 'Utrecht', 'Utrecht (PV)', 'Amsterdam (RE)'."
+        },
+        "level": {
+          "description": "Level for name lookup.",
+          "type": "string",
+          "enum": [
+            "nederland",
+            "landsdeel",
+            "provincie",
+            "gemeente",
+            "eenheid",
+            "woonplaats",
+            "wijk",
+            "buurt"
+          ]
+        }
+      },
+      "required": [
+        "region"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "politie_breakdown",
+    "title": "Which crime types dominate",
+    "description": "Each category of one region ranked by count, with aandeelPct, per period.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "region": {
+          "description": "One name/code: 'Utrecht', 'Utrecht (PV)', 'Amsterdam (RE)'.",
+          "type": "string"
+        },
+        "level": {
+          "description": "Level for name lookup.",
+          "type": "string",
+          "enum": [
+            "nederland",
+            "landsdeel",
+            "provincie",
+            "gemeente",
+            "eenheid",
+            "woonplaats",
+            "wijk",
+            "buurt"
+          ]
+        },
+        "period": {
+          "description": "laatste, laatste:N (N months), 2025, 2025-03, 2020..2025 or list.",
+          "type": "string"
+        },
+        "top": {
+          "default": 25,
+          "description": "Categories per period.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 59
+        },
+        "dataset": {
+          "default": "misdrijven",
+          "description": "Register; opheldering: RE + NL only.",
+          "type": "string",
+          "enum": [
+            "misdrijven",
+            "overlast",
+            "opheldering",
+            "reactietijd"
+          ]
+        },
+        "topic": {
+          "description": "Measure, e.g. aangiften, relatief.",
+          "type": "string"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "politie_case",
+    "title": "One wanted/missing case",
+    "description": "Full text and signalementen of one case (uuid from politie_wanted/politie_missing).",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "uuid": {
+          "type": "string",
+          "pattern": "^[0-9A-Za-z-]{8,64}$",
+          "description": "Uuid from the list."
+        }
+      },
+      "required": [
+        "uuid"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "politie_clearance",
+    "title": "Clearance rates (ophelderingen)",
+    "description": "Ophelderingen and % per politie-eenheid and NL only, quarterly. Hidden since Oct 2024: null, not 0.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "regions": {
+          "description": "Eenheden, comma list: 'Amsterdam (RE)', RE05, NL01.",
+          "type": "string"
+        },
+        "category": {
+          "description": "Fragment ('woning'), code ('1.1.1'), prefix ('1.4'), list or 'alle'.",
+          "type": "string"
+        },
+        "period": {
+          "description": "laatste, laatste:N (N months), 2025, 2025-03, 2020..2025 or list.",
+          "type": "string"
+        },
+        "maxRows": {
+          "default": 2500,
+          "description": "Refuse above N estimated rows.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "politie_community_officer",
+    "title": "Wijkagent for an address",
+    "description": "The responsible wijkagent(en) for an address, plus nearby ones.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "location": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Address, postcode, plaats, BU code or 'lat,lon'."
+        },
+        "top": {
+          "default": 10,
+          "description": "Max results.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 25
+        }
+      },
+      "required": [
+        "location"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "politie_crime_types",
+    "title": "Crime and overlast categories",
+    "description": "Category codes: 59 crime types (0.0.0 total, 1.4 geweld) or 9 overlast types (E33 verward).",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "query": {
+          "description": "Name fragment, code or prefix ('inbraak', '1.4').",
+          "type": "string"
+        },
+        "dataset": {
+          "default": "misdrijven",
+          "description": "Register; opheldering: RE + NL only.",
+          "type": "string",
+          "enum": [
+            "misdrijven",
+            "overlast",
+            "opheldering",
+            "reactietijd"
+          ]
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "politie_crimes",
+    "title": "Registered crime per region",
+    "description": "Registered crimes, aangiften, internetaangiften per region × type × period. Registered ≠ actual crime; null = unknown, not 0.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "regions": {
+          "description": "Names/codes, comma list, one level: 'Utrecht', 'Utrecht (PV)', 'Amsterdam (RE)'.",
+          "type": "string"
+        },
+        "level": {
+          "description": "Level for name lookup.",
+          "type": "string",
+          "enum": [
+            "nederland",
+            "landsdeel",
+            "provincie",
+            "gemeente",
+            "eenheid",
+            "woonplaats",
+            "wijk",
+            "buurt"
+          ]
+        },
+        "period": {
+          "description": "laatste, laatste:N (N months), 2025, 2025-03, 2020..2025 or list.",
+          "type": "string"
+        },
+        "perInhabitant": {
+          "default": false,
+          "description": "Add per-1000-inwoners rates.",
+          "type": "boolean"
+        },
+        "maxRows": {
+          "default": 2500,
+          "description": "Refuse above N estimated rows.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        },
+        "category": {
+          "description": "Fragment ('woning'), code ('1.1.1'), prefix ('1.4'), list or 'alle'.",
+          "type": "string"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "politie_find_region",
+    "title": "Find Politie region codes",
+    "description": "Region codes by name, any level. For ambiguous names and wijk/buurt codes.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Name or part, e.g. 'jordaan'."
+        },
+        "level": {
+          "description": "Only this level.",
+          "type": "string",
+          "enum": [
+            "nederland",
+            "landsdeel",
+            "provincie",
+            "gemeente",
+            "eenheid",
+            "woonplaats",
+            "wijk",
+            "buurt"
+          ]
+        },
+        "gemeente": {
+          "description": "Wijk/buurt search within this gemeente.",
+          "type": "string"
+        },
+        "top": {
+          "default": 50,
+          "description": "Max results.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      },
+      "required": [
+        "query"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "politie_geojson",
+    "title": "Choropleth GeoJSON",
+    "description": "GeoJSON for a crime map of one category. Large: keep within a provincie or gemeente. Values only: politie_ranking.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "level": {
+          "default": "gemeente",
+          "description": "Areas to rank.",
+          "type": "string",
+          "enum": [
+            "nederland",
+            "landsdeel",
+            "provincie",
+            "gemeente",
+            "eenheid",
+            "woonplaats",
+            "wijk",
+            "buurt"
+          ]
+        },
+        "within": {
+          "description": "Provincie/eenheid/VR (gemeenten) or gemeente (wijk/buurt).",
+          "type": "string"
+        },
+        "category": {
+          "description": "ONE type (code or fragment); 'alle' = total.",
+          "type": "string"
+        },
+        "period": {
+          "description": "laatste, laatste:N (N months), 2025, 2025-03, 2020..2025 or list.",
+          "type": "string"
+        },
+        "perInhabitant": {
+          "default": false,
+          "description": "Rank by per-1000 rate.",
+          "type": "boolean"
+        },
+        "minInhabitants": {
+          "description": "Min inwoners for rates (default 500 wijk/buurt, 5000 gemeente).",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "compareTo": {
+          "description": "Period to compare with; ranks by change.",
+          "type": "string"
+        },
+        "minBase": {
+          "default": 20,
+          "description": "Min compareTo count (summed base for % topics).",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "dataset": {
+          "default": "misdrijven",
+          "description": "Register; opheldering: RE + NL only.",
+          "type": "string",
+          "enum": [
+            "misdrijven",
+            "overlast",
+            "opheldering",
+            "reactietijd"
+          ]
+        },
+        "topic": {
+          "description": "Measure, e.g. aangiften, relatief.",
+          "type": "string"
+        },
+        "maxFeatures": {
+          "default": 50,
+          "description": "Feature cap, highest values kept.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 600
+        },
+        "precision": {
+          "default": 3,
+          "description": "Coordinate decimals (3 = 100 m).",
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 5
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "politie_methodology",
+    "title": "Politie table methodology text",
+    "description": "A table's toelichting: definitions, series breaks, release rhythm.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "table": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Table id, e.g. 47013NED."
+        },
+        "section": {
+          "description": "Only section N (1 toelichting, 2 definities, …).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        }
+      },
+      "required": [
+        "table"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "politie_missing",
+    "title": "Missing persons",
+    "description": "Current missing-person notices, like politie_wanted. Real people: quote, link url, don't speculate.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "type": {
+          "description": "Only this type.",
+          "type": "string",
+          "enum": [
+            "vermiste-kinderen",
+            "vermiste-volwassenen",
+            "ongeidentificeerde-personen"
+          ]
+        },
+        "near": {
+          "description": "Address, postcode, plaats or 'lat,lon'.",
+          "type": "string"
+        },
+        "radiusKm": {
+          "description": "Km: 0.5, 2, 5 (default), 10 or 25.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 25
+        },
+        "search": {
+          "description": "Client-side text filter over 200 items.",
+          "type": "string"
+        },
+        "openOnly": {
+          "default": false,
+          "description": "Skip found persons.",
+          "type": "boolean"
+        },
+        "top": {
+          "default": 25,
+          "description": "Max results.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "politie_neighbourhood_profile",
+    "title": "Safety profile of an address or buurt",
+    "description": "Safety of an address/buurt: 12-month crime for buurt vs wijk vs gemeente, top types, overlast, wijkagent.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "location": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Address, postcode or BU code; not a plaats."
+        }
+      },
+      "required": [
+        "location"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "politie_news",
+    "title": "Police news",
+    "description": "Police news, newest first: text search, date range, radius.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "query": {
+          "description": "Search text ('inbraak').",
+          "type": "string"
+        },
+        "near": {
+          "description": "Address, postcode, plaats or 'lat,lon'.",
+          "type": "string"
+        },
+        "radiusKm": {
+          "description": "Km: 0.5, 2, 5 (default), 10 or 25.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 25
+        },
+        "from": {
+          "description": "From date, YYYY-MM-DD.",
+          "type": "string"
+        },
+        "to": {
+          "description": "Until date, YYYY-MM-DD.",
+          "type": "string"
+        },
+        "top": {
+          "default": 25,
+          "description": "Max results.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "politie_nuisance",
+    "title": "Registered overlast per region",
+    "description": "Registered overlast meldingen (not crimes) per region × type × period, e.g. verward persoon (E33).",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "regions": {
+          "description": "Names/codes, comma list, one level: 'Utrecht', 'Utrecht (PV)', 'Amsterdam (RE)'.",
+          "type": "string"
+        },
+        "level": {
+          "description": "Level for name lookup.",
+          "type": "string",
+          "enum": [
+            "nederland",
+            "landsdeel",
+            "provincie",
+            "gemeente",
+            "eenheid",
+            "woonplaats",
+            "wijk",
+            "buurt"
+          ]
+        },
+        "period": {
+          "description": "laatste, laatste:N (N months), 2025, 2025-03, 2020..2025 or list.",
+          "type": "string"
+        },
+        "perInhabitant": {
+          "default": false,
+          "description": "Add per-1000-inwoners rates.",
+          "type": "boolean"
+        },
+        "maxRows": {
+          "default": 2500,
+          "description": "Refuse above N estimated rows.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        },
+        "category": {
+          "description": "Fragment ('woning'), code ('1.1.1'), prefix ('1.4'), list or 'alle'.",
+          "type": "string"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "politie_ranking",
+    "title": "Rank areas",
+    "description": "Rank areas on one category by count, per-1000 rate or change. Counts favour big cities: use perInhabitant for 'veiligste'.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "level": {
+          "default": "gemeente",
+          "description": "Areas to rank.",
+          "type": "string",
+          "enum": [
+            "nederland",
+            "landsdeel",
+            "provincie",
+            "gemeente",
+            "eenheid",
+            "woonplaats",
+            "wijk",
+            "buurt"
+          ]
+        },
+        "within": {
+          "description": "Provincie/eenheid/VR (gemeenten) or gemeente (wijk/buurt).",
+          "type": "string"
+        },
+        "category": {
+          "description": "ONE type (code or fragment); 'alle' = total.",
+          "type": "string"
+        },
+        "period": {
+          "description": "laatste, laatste:N (N months), 2025, 2025-03, 2020..2025 or list.",
+          "type": "string"
+        },
+        "perInhabitant": {
+          "default": false,
+          "description": "Rank by per-1000 rate.",
+          "type": "boolean"
+        },
+        "minInhabitants": {
+          "description": "Min inwoners for rates (default 500 wijk/buurt, 5000 gemeente).",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "compareTo": {
+          "description": "Period to compare with; ranks by change.",
+          "type": "string"
+        },
+        "minBase": {
+          "default": 20,
+          "description": "Min compareTo count (summed base for % topics).",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "dataset": {
+          "default": "misdrijven",
+          "description": "Register; opheldering: RE + NL only.",
+          "type": "string",
+          "enum": [
+            "misdrijven",
+            "overlast",
+            "opheldering",
+            "reactietijd"
+          ]
+        },
+        "topic": {
+          "description": "Measure, e.g. aangiften, relatief.",
+          "type": "string"
+        },
+        "ascending": {
+          "default": false,
+          "description": "Lowest first (safest).",
+          "type": "boolean"
+        },
+        "top": {
+          "default": 25,
+          "description": "Max results.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "politie_raw",
+    "title": "Raw OData on a Politie table",
+    "description": "Raw OData v3 GET on a Politie table. Keys are space-padded ('NL01  '); only eq/or filter reliably; $orderby/$count ignored.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "table": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Table id, e.g. 47013NED."
+        },
+        "entity": {
+          "default": "TypedDataSet",
+          "description": "TypedDataSet, DataProperties, TableInfos or a dimension.",
+          "type": "string"
+        },
+        "params": {
+          "description": "OData options or query string, e.g. {\"$filter\": \"…\", \"$select\": \"…\"}.",
+          "anyOf": [
+            {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              }
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "limit": {
+          "default": 25,
+          "description": "Max results.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "feed": {
+          "default": false,
+          "description": "Use the ODataFeed (over 10 000 rows, $skip).",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "table"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "politie_response_times",
+    "title": "Prio 1 response times",
+    "description": "Prio 1 response times per gemeente: meldingen, time buckets, % on site within 15 min.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "regions": {
+          "description": "Names/codes, comma list, one level: 'Utrecht', 'Utrecht (PV)', 'Amsterdam (RE)'.",
+          "type": "string"
+        },
+        "level": {
+          "description": "Level for name lookup.",
+          "type": "string",
+          "enum": [
+            "nederland",
+            "landsdeel",
+            "provincie",
+            "gemeente",
+            "eenheid",
+            "woonplaats",
+            "wijk",
+            "buurt"
+          ]
+        },
+        "period": {
+          "description": "laatste, laatste:N (N months), 2025, 2025-03, 2020..2025 or list.",
+          "type": "string"
+        },
+        "maxRows": {
+          "default": 2500,
+          "description": "Refuse above N estimated rows.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "politie_stations",
+    "title": "Police stations near a place",
+    "description": "Police stations near a place: address, distance, opening hours.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "location": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Address, postcode, plaats, BU code or 'lat,lon'."
+        },
+        "radiusKm": {
+          "description": "Km: 0.5, 2, 5 (default), 10 or 25.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 25
+        },
+        "top": {
+          "default": 10,
+          "description": "Max results.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        }
+      },
+      "required": [
+        "location"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "politie_table_info",
+    "title": "Politie table dimensions and topics",
+    "description": "Dimensions, topics, latest period and next update of one table. Use before politie_raw.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "table": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Table id, e.g. 47013NED."
+        }
+      },
+      "required": [
+        "table"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "politie_tables",
+    "title": "List Politie open data tables",
+    "description": "The 12 Politie tables with period, last change and rows. Data tools pick tables themselves.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {}
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "politie_trend",
+    "title": "Yearly trend with % change",
+    "description": "Yearly series with % change (default 10 years). The partial current year gets no %: use politie_year_to_date.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "regions": {
+          "description": "Names/codes, comma list, one level: 'Utrecht', 'Utrecht (PV)', 'Amsterdam (RE)'.",
+          "type": "string"
+        },
+        "level": {
+          "description": "Level for name lookup.",
+          "type": "string",
+          "enum": [
+            "nederland",
+            "landsdeel",
+            "provincie",
+            "gemeente",
+            "eenheid",
+            "woonplaats",
+            "wijk",
+            "buurt"
+          ]
+        },
+        "category": {
+          "description": "Fragment ('woning'), code ('1.1.1'), prefix ('1.4'), list or 'alle'.",
+          "type": "string"
+        },
+        "perInhabitant": {
+          "default": false,
+          "description": "Add per-1000-inwoners rates.",
+          "type": "boolean"
+        },
+        "dataset": {
+          "default": "misdrijven",
+          "description": "Register; opheldering: RE + NL only.",
+          "type": "string",
+          "enum": [
+            "misdrijven",
+            "overlast",
+            "opheldering",
+            "reactietijd"
+          ]
+        },
+        "topic": {
+          "description": "Measure, e.g. aangiften, relatief.",
+          "type": "string"
+        },
+        "maxRows": {
+          "default": 2500,
+          "description": "Refuse above N estimated rows.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        },
+        "from": {
+          "description": "First year (default latest-9).",
+          "type": "string",
+          "pattern": "^\\d{4}$"
+        },
+        "to": {
+          "description": "Last year (default latest).",
+          "type": "string",
+          "pattern": "^\\d{4}$"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "politie_urgent",
+    "title": "Urgent police message",
+    "description": "Current urgent police message (warning, child alert); usually none.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {}
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "politie_wanted",
+    "title": "Wanted persons and witness appeals",
+    "description": "Current opsporingsberichten (wanted, getuigenoproepen, …); full text: politie_case. Real people: quote, link url.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "type": {
+          "description": "Only this type.",
+          "type": "string",
+          "enum": [
+            "opsporingsbericht",
+            "getuigenoproep",
+            "nationale-opsporingslijst",
+            "eigenaar-gezocht"
+          ]
+        },
+        "near": {
+          "description": "Address, postcode, plaats or 'lat,lon'.",
+          "type": "string"
+        },
+        "radiusKm": {
+          "description": "Km: 0.5, 2, 5 (default), 10 or 25.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 25
+        },
+        "search": {
+          "description": "Client-side text filter over 200 items.",
+          "type": "string"
+        },
+        "openOnly": {
+          "default": false,
+          "description": "Skip solved cases.",
+          "type": "boolean"
+        },
+        "top": {
+          "default": 25,
+          "description": "Max results.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "politie_year_to_date",
+    "title": "Year to date vs a year earlier",
+    "description": "This year so far (or rolling 12 months) vs a year earlier. Counts only, no % topics.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "regions": {
+          "description": "Names/codes, comma list, one level: 'Utrecht', 'Utrecht (PV)', 'Amsterdam (RE)'.",
+          "type": "string"
+        },
+        "level": {
+          "description": "Level for name lookup.",
+          "type": "string",
+          "enum": [
+            "nederland",
+            "landsdeel",
+            "provincie",
+            "gemeente",
+            "eenheid",
+            "woonplaats",
+            "wijk",
+            "buurt"
+          ]
+        },
+        "category": {
+          "description": "Fragment ('woning'), code ('1.1.1'), prefix ('1.4'), list or 'alle'.",
+          "type": "string"
+        },
+        "perInhabitant": {
+          "default": false,
+          "description": "Add per-1000-inwoners rates.",
+          "type": "boolean"
+        },
+        "dataset": {
+          "default": "misdrijven",
+          "description": "Register; opheldering: RE + NL only.",
+          "type": "string",
+          "enum": [
+            "misdrijven",
+            "overlast",
+            "opheldering",
+            "reactietijd"
+          ]
+        },
+        "topic": {
+          "description": "Measure, e.g. aangiften, relatief.",
+          "type": "string"
+        },
+        "maxRows": {
+          "default": 2500,
+          "description": "Refuse above N estimated rows.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        },
+        "rolling": {
+          "default": false,
+          "description": "Last 12 months vs the 12 before.",
+          "type": "boolean"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "rechtspraak_chain",
+    "title": "Follow a ruling's appeal chain",
+    "description": "Follow a ruling's appeal relations (hoger beroep, A-G conclusie, cassatie; both ways): each linked ruling's metadata, oldest first, 1 request each. Many rulings have none.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "ecli": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Starting ECLI."
+        },
+        "max": {
+          "default": 15,
+          "description": "Rulings to fetch.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        }
+      },
+      "required": [
+        "ecli"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "rechtspraak_count",
+    "title": "Count Dutch court rulings",
+    "description": "Count rulings for rechtspraak_search's filters, optionally per group (1 request each, max 60). Published rulings, not caseload; area groups overlap. Returns totaal or groepen.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "court": {
+          "description": "Court(s), OR: code (HR, RBAMS), name, place or group (rechtbanken, tucht).",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "area": {
+          "description": "Legal area(s), OR; main areas include sub-areas.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "type": {
+          "description": "conclusie = A-G opinion (HR becomes PHR).",
+          "type": "string",
+          "enum": [
+            "uitspraak",
+            "conclusie"
+          ]
+        },
+        "date": {
+          "description": "Decision date: 2024, 2024-03-15, a..b or 2024..",
+          "type": "string"
+        },
+        "modified": {
+          "description": "Modified since (2026-12-01) or a..b.",
+          "type": "string"
+        },
+        "ljn": {
+          "description": "Old LJN (AA1005); add includeWithoutText.",
+          "type": "string"
+        },
+        "includeWithoutText": {
+          "default": false,
+          "description": "Also ECLIs without text (tuchtrecht, old).",
+          "type": "boolean"
+        },
+        "groupBy": {
+          "description": "year (last 10) / month (this year), within date; area/subarea/court split the given area/court.",
+          "type": "string",
+          "enum": [
+            "year",
+            "month",
+            "type",
+            "area",
+            "subarea",
+            "court"
+          ]
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "rechtspraak_info",
+    "title": "Rechtspraak open data: totals and limits",
+    "description": "Live totals, filters, gaps and usage limits of the Rechtspraak open data (no bulk downloads).",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {}
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "rechtspraak_judge_rulings",
+    "title": "Rulings linked to a judge",
+    "description": "Rulings Open Rechtspraak links to one judge, newest registered first, not strictly by datum. Links lag months, totaal is not caseload: confirm in the text (rechtspraak_ruling match 'gewezen door') before attributing.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "judge": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Name of one judge, or its id."
+        },
+        "limit": {
+          "default": 20,
+          "description": "Rulings to return.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500
+        },
+        "offset": {
+          "default": 0,
+          "description": "Pass `volgende` to continue.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "judge"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "rechtspraak_judges",
+    "title": "Find Dutch judges",
+    "description": "Find judges by name in Open Rechtspraak (third party, lags months): functies, nevenfuncties, vertrokken. Public by law: report factually. Rulings: rechtspraak_judge_rulings.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Name, initials help ('V. van den Brink'); % = wildcard. Not 'Brink, V.'."
+        },
+        "includeFormer": {
+          "default": false,
+          "description": "Also former judges.",
+          "type": "boolean"
+        },
+        "limit": {
+          "default": 20,
+          "description": "Judges to return.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "offset": {
+          "default": 0,
+          "description": "Pass `volgende` to continue.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "rechtspraak_raw",
+    "title": "Raw XML from data.rechtspraak.nl",
+    "description": "Raw data.rechtspraak.nl XML for fields the other tools don't expose (skill: schema reference). Returns {url, tekens, xml}.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Path + query on data.rechtspraak.nl, e.g. 'uitspraken/content?id=<ECLI>&return=META'. Set max= on searches."
+        },
+        "chars": {
+          "default": 20000,
+          "description": "Characters; 0 = all (~250 KB cap).",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "path"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "rechtspraak_ruling",
+    "title": "Read a Dutch court ruling",
+    "description": "Read rulings by ECLI: metadata (instantie, datum, relaties, verwijzingen, url), samenvatting and text cut at chars; part or match narrow it ('gewezen door' names the judges). Unknown ECLI: {ecli, fout}.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "ecli": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "ECLI(s), e.g. ECLI:NL:HR:2024:1000; max 50."
+        },
+        "metaOnly": {
+          "default": false,
+          "description": "Metadata and summary only.",
+          "type": "boolean"
+        },
+        "chars": {
+          "default": 8000,
+          "description": "Text characters; 0 = all.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "match": {
+          "description": "Words or phrases joined by |, no regex: only matching paragraphs.",
+          "type": "string"
+        },
+        "part": {
+          "description": "Only this part (old rulings: often none).",
+          "type": "string",
+          "enum": [
+            "procesverloop",
+            "overwegingen",
+            "beslissing"
+          ]
+        }
+      },
+      "required": [
+        "ecli"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "rechtspraak_search",
+    "title": "Search Dutch court rulings",
+    "description": "Find published Dutch court rulings by court, area, date, type, modified date or LJN; newest-modified first. No full-text, party or judge filter: narrow, then summaryRegex scans summaries. Counts: rechtspraak_count. Returns totaal, volgende, filters (check them), uitspraken.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "court": {
+          "description": "Court(s), OR: code (HR, RBAMS), name, place or group (rechtbanken, tucht).",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "area": {
+          "description": "Legal area(s), OR; main areas include sub-areas.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "type": {
+          "description": "conclusie = A-G opinion (HR becomes PHR).",
+          "type": "string",
+          "enum": [
+            "uitspraak",
+            "conclusie"
+          ]
+        },
+        "date": {
+          "description": "Decision date: 2024, 2024-03-15, a..b or 2024..",
+          "type": "string"
+        },
+        "modified": {
+          "description": "Modified since (2026-12-01) or a..b.",
+          "type": "string"
+        },
+        "ljn": {
+          "description": "Old LJN (AA1005); add includeWithoutText.",
+          "type": "string"
+        },
+        "includeWithoutText": {
+          "default": false,
+          "description": "Also ECLIs without text (tuchtrecht, old).",
+          "type": "boolean"
+        },
+        "summaryRegex": {
+          "description": "Words or phrases joined by |, no regex; scans summaries of scanPages x 1000 hits.",
+          "type": "string"
+        },
+        "limit": {
+          "default": 20,
+          "description": "Hits to return.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5000
+        },
+        "offset": {
+          "default": 0,
+          "description": "Pass `volgende` to continue.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "oldestFirst": {
+          "default": false,
+          "description": "Oldest-modified first.",
+          "type": "boolean"
+        },
+        "scanPages": {
+          "description": "Pages of 1000 to scan (default 3).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "withMetadata": {
+          "default": false,
+          "description": "Add areas, procedures, relaties (+1 request per hit).",
+          "type": "boolean"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "rechtspraak_values",
+    "title": "Rechtspraak value lists",
+    "description": "Value lists: courts (afkorting = ECLI code), areas (4 main + 28 sub), procedures (not a filter), relation types. For a court code or exact area name.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "list": {
+          "type": "string",
+          "enum": [
+            "courts",
+            "areas",
+            "procedures",
+            "relations"
+          ],
+          "description": "Which list."
+        },
+        "filter": {
+          "description": "Substring on any field.",
+          "type": "string"
+        },
+        "includeHistorical": {
+          "default": false,
+          "description": "courts: also abolished ones.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "list"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "tk_agenda",
+    "title": "Kamer agenda",
+    "description": "Kamer activiteiten (debates, stemmingen, commissiedebatten …) in a date range, with nummer (2026A…), tijd, status. Participants: tk_debate.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "since": {
+          "description": "First day, YYYY-MM-DD; default today",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "until": {
+          "description": "Last day, YYYY-MM-DD; default since + days - 1",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "days": {
+          "default": 1,
+          "description": "Days from since when until is absent",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 366
+        },
+        "committee": {
+          "description": "Commissie afkorting (\"DiZa\") or name part",
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "description": "Part of the Soort, e.g. \"stemming\", \"commissiedebat\"",
+          "type": "string",
+          "minLength": 1
+        },
+        "details": {
+          "description": "Add agendapunten",
+          "type": "boolean"
+        },
+        "all": {
+          "description": "Every activiteit instead of top",
+          "type": "boolean"
+        },
+        "top": {
+          "default": 100,
+          "description": "Max rows",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "tk_agreement_matrix",
+    "title": "Agreement matrix of all fracties",
+    "description": "Pairwise agreement % of all fracties plus % voted with the result, over a period. Slow; max 8000 besluiten (~16 months).",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "since": {
+          "description": "YYYY-MM-DD; default 90 days ago",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "until": {
+          "description": "YYYY-MM-DD, inclusive",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "parties": {
+          "description": "Only these fracties, e.g. [\"PVV\",\"VVD\"]",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "table": {
+          "description": "One row per fractie",
+          "type": "boolean"
+        },
+        "handRaiseOnly": {
+          "description": "Skip hoofdelijke stemmingen",
+          "type": "boolean"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "tk_attachments",
+    "title": "Bijlagen of a document",
+    "description": "Bijlagen of a document; includeText reads the first 10 (others: tk_text). Unreadable ones get `fout`.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "reference": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Document (2026D61434), zaak (2026Z26558), kamerstuk (\"37020-XIV nr 87\") or GUID"
+        },
+        "includeText": {
+          "description": "Also extract their text",
+          "type": "boolean"
+        },
+        "maxChars": {
+          "default": 8000,
+          "description": "Max characters per bijlage",
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 500000
+        }
+      },
+      "required": [
+        "reference"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "tk_case",
+    "title": "One zaak with everything around it",
+    "description": "One zaak by number: soort, status, actors, dossier, documents, besluiten with outcomes, activiteiten. Per-fractie vote: tk_vote.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "zaak": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Zaak number (2026Z26558) or GUID"
+        }
+      },
+      "required": [
+        "zaak"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "tk_changes",
+    "title": "What changed since",
+    "description": "Rows changed (ApiGewijzigdOp) since a moment, per entity set: a cheap \"what's new\" check before re-querying.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "since": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}(T[\\d:.]+(Z|[+-]\\d{2}:\\d{2}))?$",
+          "description": "Day or ISO timestamp"
+        },
+        "entitySets": {
+          "description": "Entity sets; default the 13 main ones",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Za-z]+$"
+          }
+        }
+      },
+      "required": [
+        "since"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "tk_commitments",
+    "title": "Toezeggingen (ministers' commitments)",
+    "description": "Ministers' toezeggingen (promises) to the Kamer, newest first, with deadline and fulfilling letter. overdue: open ones past deadline.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "status": {
+          "description": "Toezegging status",
+          "type": "string",
+          "enum": [
+            "Openstaand",
+            "Afgedaan",
+            "Deels Afgedaan",
+            "Vervallen"
+          ]
+        },
+        "overdue": {
+          "description": "Only open ones past DatumNakoming",
+          "type": "boolean"
+        },
+        "ministry": {
+          "description": "Ministry name part, e.g. \"financiën\"",
+          "type": "string",
+          "minLength": 1
+        },
+        "member": {
+          "description": "Kamerlid (made to) name, e.g. \"van der plas\"",
+          "type": "string",
+          "minLength": 1
+        },
+        "since": {
+          "description": "Made on/after, YYYY-MM-DD",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "until": {
+          "description": "Made on/before, YYYY-MM-DD",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "top": {
+          "default": 25,
+          "description": "Max rows",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 250
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "tk_committees",
+    "title": "Commissies and their members",
+    "description": "Active Kamercommissies; with committee or includeMembers also leden and plaatsvervangers with fractie. On a past date: tk_composition.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "committee": {
+          "description": "Commissie afkorting (\"DiZa\") or name part",
+          "type": "string",
+          "minLength": 1
+        },
+        "includeMembers": {
+          "description": "Add members of every commissie",
+          "type": "boolean"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "tk_composition",
+    "title": "Composition on a date",
+    "description": "Seats per fractie (with fractievoorzitter) on a past date, or one fractie's or commissie's members then. Today: tk_members / tk_parties.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "date": {
+          "description": "YYYY-MM-DD; default today",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "party": {
+          "description": "Fractie afkorting or name part",
+          "type": "string",
+          "minLength": 1
+        },
+        "committee": {
+          "description": "Commissie afkorting (\"DiZa\") or name part",
+          "type": "string",
+          "minLength": 1
+        },
+        "includeMembers": {
+          "description": "Member names for every fractie",
+          "type": "boolean"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "tk_count",
+    "title": "Count rows (OData)",
+    "description": "Count rows of an entity set matching an OData $filter (1 tiny call) instead of downloading them. Distribution: tk_group_by.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "entitySet": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Za-z]+$",
+          "description": "Entity set, e.g. Zaak, Stemming, ZaakActor"
+        },
+        "filter": {
+          "description": "OData $filter incl. Verwijderd eq false; dates as 2026-12-01T00:00:00+01:00",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "entitySet"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "tk_debate",
+    "title": "One debate: participants, ministers, zaken",
+    "description": "A debate by number (2026A00692) or onderwerp word: deelnemers, spreektijd, bewindspersonen, zaken; the number tk_transcript needs.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Activiteit number (2026A00692) or onderwerp word"
+        },
+        "since": {
+          "description": "YYYY-MM-DD",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "until": {
+          "description": "YYYY-MM-DD, inclusive",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "top": {
+          "default": 5,
+          "description": "Max rows",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        }
+      },
+      "required": [
+        "query"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "tk_dissenters",
+    "title": "Members voting against their fractie",
+    "description": "Kamerleden who voted against their fractie's majority. Only hoofdelijke stemmingen (~50 a year) record member votes.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "since": {
+          "description": "YYYY-MM-DD; default 365 days ago",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "until": {
+          "description": "YYYY-MM-DD, inclusive",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "tk_document",
+    "title": "Document metadata",
+    "description": "Metadata of one document: soort, datum, dossier, ondertekenaars, zaken, bijlagen, `resource` (file URL). Text: tk_text.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "document": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Document number (2026D61434) or GUID"
+        }
+      },
+      "required": [
+        "document"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "tk_dossier",
+    "title": "Kamerstukdossier overview",
+    "description": "A kamerstukdossier: status, wetsvoorstellen with their deciding vote, moties and amendementen per outcome, documents by volgnummer.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "dossier": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Dossier number[-toevoeging], e.g. \"36600-VII\""
+        },
+        "all": {
+          "description": "All documents (max 2000)",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "dossier"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "tk_fulltext_search",
+    "title": "Full-text search in parliamentary publications",
+    "description": "BODY TEXT search in Tweede/Eerste Kamer publications since 1995. Read a hit: tk_text with its `lezen`. Titles only: tk_search.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "query": {
+          "description": "Words and/or \"quoted phrases\"; all must occur",
+          "type": "string"
+        },
+        "kind": {
+          "description": "Publication type; antwoorden = answered Kamervragen, staatsblad = enacted laws",
+          "type": "string",
+          "enum": [
+            "kamerstuk",
+            "handelingen",
+            "antwoorden",
+            "vragen",
+            "agenda",
+            "staatsblad"
+          ]
+        },
+        "subrubriek": {
+          "description": "Kamerstuk subtype, e.g. \"Motie\", \"Brief\"",
+          "type": "string",
+          "minLength": 1
+        },
+        "chamber": {
+          "description": "Only this Kamer's publications",
+          "type": "string",
+          "enum": [
+            "TK",
+            "EK"
+          ]
+        },
+        "dossier": {
+          "description": "Dossier incl. toevoeging, e.g. \"37020-XIV\"",
+          "type": "string",
+          "minLength": 1
+        },
+        "since": {
+          "description": "YYYY-MM-DD",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "until": {
+          "description": "YYYY-MM-DD, inclusive",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "top": {
+          "default": 25,
+          "description": "Max rows",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 250
+        },
+        "start": {
+          "description": "1-based first hit, for paging",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9999
+        },
+        "relevance": {
+          "description": "Order by relevance, not date",
+          "type": "boolean"
+        },
+        "allGovernments": {
+          "description": "Also gemeente/provincie, Staatscourant, Staatsblad",
+          "type": "boolean"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "tk_group_by",
+    "title": "Distribution / ranking (OData $apply)",
+    "description": "Server-side groupby with counts, largest first: distributions, rankings and exact Soort/Status values without downloading rows.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "entitySet": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Za-z]+$",
+          "description": "Entity set, e.g. Zaak, Stemming, ZaakActor"
+        },
+        "properties": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Comma-separated properties, e.g. \"ActorNaam,ActorFractie\""
+        },
+        "filter": {
+          "description": "OData $filter incl. Verwijderd eq false; dates as 2026-12-01T00:00:00+01:00",
+          "type": "string",
+          "minLength": 1
+        },
+        "top": {
+          "description": "Only the N largest groups; default all (up to 2500)",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 250
+        }
+      },
+      "required": [
+        "entitySet",
+        "properties"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "tk_members",
+    "title": "Current Kamerleden",
+    "description": "The 150 current members, optionally of one fractie, with fractie, functie, geslacht, woonplaats. A past date: tk_composition.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "party": {
+          "description": "Fractie afkorting as in tk_parties, case-sensitive (PVV, SGP)",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "tk_motions",
+    "title": "Moties / amendementen with outcome",
+    "description": "Moties (or other zaak kinds) newest first, by period, indiener, onderwerp word and outcome, with their votes. One vote in full: tk_vote.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "kind": {
+          "default": "Motie",
+          "description": "Zaak.Soort, exact, e.g. \"Amendement\"",
+          "type": "string",
+          "minLength": 1
+        },
+        "since": {
+          "description": "YYYY-MM-DD",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "until": {
+          "description": "YYYY-MM-DD, inclusive",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "party": {
+          "description": "Eerste indiener's fractie afkorting (as in tk_parties)",
+          "type": "string",
+          "minLength": 1
+        },
+        "member": {
+          "description": "Indiener or medeindiener name, e.g. \"van der plas\"",
+          "type": "string",
+          "minLength": 1
+        },
+        "query": {
+          "description": "Word or phrase in the onderwerp (title)",
+          "type": "string",
+          "minLength": 1
+        },
+        "outcome": {
+          "description": "Vote outcome",
+          "type": "string",
+          "enum": [
+            "aangenomen",
+            "verworpen",
+            "aangehouden",
+            "aangehouden (al tijdens debat)",
+            "uitstellen",
+            "ingetrokken"
+          ]
+        },
+        "top": {
+          "default": 25,
+          "description": "Max rows",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 250
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "tk_parties",
+    "title": "Fracties and seats",
+    "description": "Fracties with seats, most first; afkorting is the exact `party` value other tools take. Seats change after splits: always query.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "includeMembers": {
+          "description": "Add voorzitter and member names",
+          "type": "boolean"
+        },
+        "includeInactive": {
+          "description": "Include historical fracties",
+          "type": "boolean"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "tk_person",
+    "title": "Find a person / profile",
+    "description": "Find current or former Kamerleden by name (max 10). details: full profile (fracties, commissies, loopbaan, nevenfuncties, reizen).",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Name (\"van der plas\") or Persoon GUID"
+        },
+        "details": {
+          "description": "Full profile of the best match",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "tk_questions",
+    "title": "Schriftelijke vragen and answers",
+    "description": "Schriftelijke vragen newest first, with gericht aan, beantwoord (date or false) and dagenOpen. Who asks most: tk_ranking.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "open": {
+          "description": "Only unanswered questions",
+          "type": "boolean"
+        },
+        "member": {
+          "description": "Indiener name, e.g. \"van der plas\"",
+          "type": "string",
+          "minLength": 1
+        },
+        "party": {
+          "description": "Indiener's fractie afkorting",
+          "type": "string",
+          "minLength": 1
+        },
+        "addressedTo": {
+          "description": "Minister name or function part, e.g. \"financiën\"",
+          "type": "string",
+          "minLength": 1
+        },
+        "since": {
+          "description": "YYYY-MM-DD",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "until": {
+          "description": "YYYY-MM-DD, inclusive",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "top": {
+          "default": 25,
+          "description": "Max rows",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 250
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "tk_ranking",
+    "title": "Most active members / fracties",
+    "description": "Kamerleden or fracties ranked by number of zaken of one kind (schriftelijke vragen, moties, …) in a period.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "kind": {
+          "default": "Motie",
+          "description": "Zaak.Soort, exact, e.g. \"Schriftelijke vragen\"",
+          "type": "string",
+          "minLength": 1
+        },
+        "relation": {
+          "default": "Indiener",
+          "description": "ZaakActor.Relatie to count",
+          "type": "string",
+          "enum": [
+            "Indiener",
+            "Medeindiener",
+            "Gericht aan",
+            "Rapporteur",
+            "Voortouwcommissie",
+            "Volgcommissie"
+          ]
+        },
+        "since": {
+          "description": "YYYY-MM-DD; default 365 days ago",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "until": {
+          "description": "YYYY-MM-DD, inclusive",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "per": {
+          "default": "lid",
+          "description": "Rank members or fracties",
+          "type": "string",
+          "enum": [
+            "lid",
+            "fractie"
+          ]
+        },
+        "party": {
+          "description": "Only members of this fractie",
+          "type": "string",
+          "minLength": 1
+        },
+        "top": {
+          "default": 25,
+          "description": "Max rows",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 250
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "tk_raw",
+    "title": "Raw OData query",
+    "description": "Read-only OData v4 query for what other tk_ tools don't cover. Verwijderd eq false on root and every expand; $search is ignored (use contains).",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "path": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Za-z]+(\\([0-9a-fA-F-]{36}\\)|\\/[0-9a-fA-F-]{36})?(\\/[A-Za-z$][A-Za-z0-9_]*)*$",
+          "description": "Entity set or path: Zaak, Persoon(<guid>)/PersoonReis, Zaak/$count"
+        },
+        "filter": {
+          "description": "$filter",
+          "type": "string",
+          "minLength": 1
+        },
+        "select": {
+          "description": "$select",
+          "type": "string",
+          "minLength": 1
+        },
+        "expand": {
+          "description": "$expand, e.g. ZaakActor($select=ActorNaam)",
+          "type": "string",
+          "minLength": 1
+        },
+        "orderby": {
+          "description": "$orderby",
+          "type": "string",
+          "minLength": 1
+        },
+        "apply": {
+          "description": "$apply",
+          "type": "string",
+          "minLength": 1
+        },
+        "compute": {
+          "description": "$compute",
+          "type": "string",
+          "minLength": 1
+        },
+        "count": {
+          "description": "Add $count=true",
+          "type": "boolean"
+        },
+        "top": {
+          "description": "Max rows; default 25 (with apply: all)",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        }
+      },
+      "required": [
+        "path"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "tk_register",
+    "title": "Nevenfuncties, reizen, geschenken",
+    "description": "Integrity registers: nevenfuncties (no member: members ranked by count; with member: with inkomsten), reizen, geschenken (newest first).",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "register": {
+          "type": "string",
+          "enum": [
+            "nevenfuncties",
+            "reizen",
+            "geschenken"
+          ],
+          "description": "Which register"
+        },
+        "member": {
+          "description": "Kamerlid name, e.g. \"van der plas\"",
+          "type": "string",
+          "minLength": 1
+        },
+        "since": {
+          "description": "YYYY-MM-DD",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "top": {
+          "default": 25,
+          "description": "Max rows",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 250
+        }
+      },
+      "required": [
+        "register"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "tk_search",
+    "title": "Find zaken / documents by title",
+    "description": "Zaken or documents whose title (onderwerp) contains a word, newest first. Words in the body text: tk_fulltext_search.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Word or phrase in the onderwerp (title)"
+        },
+        "target": {
+          "default": "zaak",
+          "description": "What to search",
+          "type": "string",
+          "enum": [
+            "zaak",
+            "document"
+          ]
+        },
+        "kind": {
+          "description": "Exact Soort, e.g. \"Brief regering\"",
+          "type": "string",
+          "minLength": 1
+        },
+        "since": {
+          "description": "YYYY-MM-DD",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "until": {
+          "description": "YYYY-MM-DD, inclusive",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "top": {
+          "default": 25,
+          "description": "Max rows",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 250
+        }
+      },
+      "required": [
+        "query"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "tk_success_rate",
+    "title": "Adoption rate per fractie / member",
+    "description": "Moties or amendementen per fractie (or lid) as eerste indiener in a period: aangenomen, verworpen, pctAangenomen.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "kind": {
+          "default": "Motie",
+          "description": "Zaak.Soort: Motie or Amendement",
+          "type": "string",
+          "minLength": 1
+        },
+        "since": {
+          "description": "YYYY-MM-DD; default 365 days ago",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "until": {
+          "description": "YYYY-MM-DD, inclusive",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "per": {
+          "default": "fractie",
+          "description": "Group per fractie or member",
+          "type": "string",
+          "enum": [
+            "fractie",
+            "lid"
+          ]
+        },
+        "top": {
+          "default": 25,
+          "description": "Rows for per=lid (per fractie: all)",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 250
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "tk_text",
+    "title": "Read a document's text",
+    "description": "Text of a motie, brief, kamerstuk or rapport; a motie's dictum split out (quote it literally). Cut text: continue at offset = volgende.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "reference": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Document (2026D61434), zaak (2026Z26558), kamerstuk (\"37020-XIV nr 87\") or GUID, or tk_fulltext_search id (kst-37020-XIV-87)"
+        },
+        "maxChars": {
+          "default": 20000,
+          "description": "Max characters returned",
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 500000
+        },
+        "offset": {
+          "description": "Start at a previous `volgende`",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "reference"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "tk_transcript",
+    "title": "Stenogram (what was said in a debate)",
+    "description": "What was said in a debate (stenogram), per speech, with woordenPerSpreker. No activity: lists vergaderingen with a verslag.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "activity": {
+          "description": "Activiteit number (2026A05563) or Vergadering GUID",
+          "type": "string",
+          "minLength": 1
+        },
+        "speaker": {
+          "description": "Speaker name part or fractie, e.g. \"SGP\"",
+          "type": "string",
+          "minLength": 1
+        },
+        "query": {
+          "description": "Word in the speeches (listing: in the title)",
+          "type": "string",
+          "minLength": 1
+        },
+        "since": {
+          "description": "Listing: YYYY-MM-DD; default 7 days ago",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "until": {
+          "description": "Listing: YYYY-MM-DD, inclusive",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "maxChars": {
+          "default": 20000,
+          "description": "Max characters of speech text in total",
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 500000
+        },
+        "video": {
+          "description": "Add Debat Direct watch and clip links per speech",
+          "type": "boolean"
+        },
+        "top": {
+          "default": 25,
+          "description": "Listing: vergaderingen to return",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 250
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "tk_video",
+    "title": "Debate video (Debat Direct)",
+    "description": "Watch and clip links for a debate: Debat Direct page and HLS URL (VLC, yt-dlp, ffmpeg). speaker: clips of one person's turns. No activity: a day's debates.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "activity": {
+          "description": "Activiteit number (2026A00692) or Debat Direct debate id; omit to list a day",
+          "type": "string",
+          "minLength": 1
+        },
+        "date": {
+          "description": "Listing: YYYY-MM-DD; default today",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "query": {
+          "description": "Listing: word in the debate name",
+          "type": "string",
+          "minLength": 1
+        },
+        "speaker": {
+          "description": "Clips of one speaker's turns: name part or fractie, e.g. \"SGP\"",
+          "type": "string",
+          "minLength": 1
+        },
+        "top": {
+          "default": 50,
+          "description": "Max rows",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 250
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "tk_vote",
+    "title": "One vote in detail",
+    "description": "Every vote on one motie/amendement/wetsvoorstel, oldest first: uitslag, seats and fracties per side; hoofdelijk: each member's vote.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "reference": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Zaak (2026Z26558), document (2026D61434) or kamerstuk (\"37020-XIV nr 87\")"
+        }
+      },
+      "required": [
+        "reference"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "tk_votes",
+    "title": "Everything voted on a day / period",
+    "description": "Everything voted on in a period (default: the last vote day), narrowed by kind, outcome or one fractie's vote. Max 5000 besluiten.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "date": {
+          "description": "Vote day, YYYY-MM-DD",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "since": {
+          "description": "YYYY-MM-DD",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "until": {
+          "description": "YYYY-MM-DD, inclusive",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "party": {
+          "description": "Fractie whose vote to show",
+          "type": "string",
+          "minLength": 1
+        },
+        "vote": {
+          "description": "Only where party voted so",
+          "type": "string",
+          "enum": [
+            "Voor",
+            "Tegen",
+            "Niet deelgenomen"
+          ]
+        },
+        "kind": {
+          "description": "Zaak.Soort, e.g. \"Motie\"",
+          "type": "string",
+          "minLength": 1
+        },
+        "outcome": {
+          "description": "Vote outcome",
+          "type": "string",
+          "enum": [
+            "aangenomen",
+            "verworpen",
+            "aangehouden",
+            "aangehouden (al tijdens debat)",
+            "uitstellen",
+            "ingetrokken"
+          ]
+        },
+        "all": {
+          "description": "Every item instead of top",
+          "type": "boolean"
+        },
+        "top": {
+          "default": 100,
+          "description": "Max rows",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "tk_voting_behaviour",
+    "title": "A fractie's vote counts / agreement with another",
+    "description": "One fractie's Voor/Tegen/Niet deelgenomen counts in a period; with compareWith, % voted the same. All fracties: tk_agreement_matrix.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "party": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Fractie name used at the vote, e.g. PVV"
+        },
+        "since": {
+          "description": "YYYY-MM-DD; default 90 days ago",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "until": {
+          "description": "YYYY-MM-DD, inclusive",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "compareWith": {
+          "description": "Second fractie, e.g. VVD",
+          "type": "string",
+          "minLength": 1
+        },
+        "handRaiseOnly": {
+          "description": "Skip hoofdelijke stemmingen",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "party"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  }
+]

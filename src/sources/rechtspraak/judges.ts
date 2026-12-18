@@ -7,10 +7,12 @@
  *   /person/<id>/verdicts?limit(≤100)=&offset=          newest `issued` (registration) first
  * `/person/<id>` does not exist; unknown params are ignored (`?ecli=` returns everyone); no ECLI → judge lookup.
  */
-import { cached } from "../../cache.ts";
-import { ToolInputError } from "../../errors.ts";
+import { Effect } from "effect";
+import type { Cache } from "../../core/cache/cache.ts";
+import { inputError, type ToolInputError } from "../../core/errors.ts";
+import type { Upstream } from "../../core/http/upstream.ts";
 import { day } from "../../lib/dates.ts";
-import { getOrsJson, ORS_PAGE_MAX, ORS_TTL, SCAN_MAX, SOURCE } from "./client.ts";
+import { cachedFor, CONCURRENCY, getOrsJson, ORS_PAGE_MAX, ORS_TTL, SCAN_MAX, type RechtspraakError } from "./client.ts";
 import { splitTitle } from "./search.ts";
 import { normQuotes } from "../../lib/text.ts";
 
@@ -140,23 +142,22 @@ export interface RechterZoekResultaat {
   rechters: Rechter[];
 }
 
+type OrsEffect<A> = Effect.Effect<A, RechtspraakError, Upstream | Cache>;
+type OrsEffectFn<A> = Effect.fn.Return<A, RechtspraakError, Upstream | Cache>;
+
 /** Judges by name fragment (`%` = wildcard; initials work: "V. van den Brink"). `alle` includes former judges. */
-export function zoekRechters(q: string, o: { alle?: boolean; max?: number; vanaf?: number } = {}): Promise<RechterZoekResultaat> {
+export function zoekRechters(q: string, o: { alle?: boolean; max?: number; vanaf?: number } = {}): OrsEffect<RechterZoekResultaat> {
   const p = new URLSearchParams({ q, limit: String(Math.min(o.max ?? 20, ORS_PAGE_MAX)), offset: String(o.vanaf ?? 0) });
   if (o.alle) p.set("former_judges", "true");
   const path = `person?${p}`;
-  return cached(SOURCE, `ors:${path}`, ORS_TTL, async () => {
-    const j = await getOrsJson<OrsList<OrsPerson>>(path);
-    return { totaal: Number(j.count), rechters: (j.data ?? []).map(parseRechter) };
-  });
+  const fetch = Effect.map(getOrsJson<OrsList<OrsPerson>>(path), (j) => ({ totaal: Number(j.count), rechters: (j.data ?? []).map(parseRechter) }));
+  return cachedFor(`ors:${path}`, ORS_TTL, fetch);
 }
 
-function verdictPage(id: string, limit: number, offset: number): Promise<{ count: number; rows: RechterUitspraak[] }> {
+function verdictPage(id: string, limit: number, offset: number): OrsEffect<{ count: number; rows: RechterUitspraak[] }> {
   const path = `person/${encodeURIComponent(id)}/verdicts?limit=${limit}&offset=${offset}`;
-  return cached(SOURCE, `ors:${path}`, ORS_TTL, async () => {
-    const j = await getOrsJson<OrsList<OrsVerdict>>(path);
-    return { count: Number(j.count), rows: (j.data ?? []).map(parseRechterUitspraak) };
-  });
+  const fetch = Effect.map(getOrsJson<OrsList<OrsVerdict>>(path), (j) => ({ count: Number(j.count), rows: (j.data ?? []).map(parseRechterUitspraak) }));
+  return cachedFor(`ors:${path}`, ORS_TTL, fetch);
 }
 
 export interface RechterUitsprakenResultaat {
@@ -169,24 +170,25 @@ export interface RechterUitsprakenResultaat {
  * Rulings linked to a judge (Open Rechtspraak id), newest-registered first; ≤ SCAN_MAX pages of 100. The first page
  * gives the total; the remaining pages are independent and fetched in parallel (through the throttle).
  */
-export async function rechterUitspraken(id: string, o: { max?: number; vanaf?: number } = {}): Promise<RechterUitsprakenResultaat> {
+export const rechterUitspraken = Effect.fn("rechtspraak.rechterUitspraken")(function* (id: string, o: { max?: number; vanaf?: number } = {}): OrsEffectFn<RechterUitsprakenResultaat> {
   const want = Math.min(o.max ?? 20, ORS_PAGE_MAX * SCAN_MAX);
   const start = o.vanaf ?? 0;
-  const first = await verdictPage(id, Math.min(ORS_PAGE_MAX, want), start);
+  const first = yield* verdictPage(id, Math.min(ORS_PAGE_MAX, want), start);
   const totaal = first.count;
   const uitspraken = first.rows;
   const end = Math.min(start + want, totaal);
   let offset = start + first.rows.length;
   if (first.rows.length === Math.min(ORS_PAGE_MAX, want) && offset < end) {
-    const pending: Promise<{ rows: RechterUitspraak[] }>[] = [];
-    for (let off = offset; off < end; off += ORS_PAGE_MAX) pending.push(verdictPage(id, Math.min(ORS_PAGE_MAX, end - off), off));
-    for (const page of await Promise.all(pending)) for (const r of page.rows) uitspraken.push(r);
+    const offsets: number[] = [];
+    for (let off = offset; off < end; off += ORS_PAGE_MAX) offsets.push(off);
+    const pages = yield* Effect.forEach(offsets, (off) => verdictPage(id, Math.min(ORS_PAGE_MAX, end - off), off), { concurrency: CONCURRENCY });
+    for (const page of pages) for (const r of page.rows) uitspraken.push(r);
     offset = start + uitspraken.length;
   }
   const out: RechterUitsprakenResultaat = { totaal, uitspraken };
   if (offset < totaal) out.volgende = offset;
   return out;
-}
+});
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Leading titles and forms of address in toon_naam: "dhr. mr.dr. A. van den Brink" → "a. van den brink". */
@@ -200,26 +202,34 @@ export function bareName(n: string): string {
   return normQuotes(n).replace(TITLES, "").trim();
 }
 
-/** Name or id → exactly one judge (former judges included: their rulings stay linked). */
-export async function resolveJudge(q: string): Promise<{ id: string; naam?: string }> {
-  const name = q.trim();
-  if (isJudgeId(name)) return { id: name.toLowerCase() };
-  const r = await zoekRechters(name, { alle: true, max: 10 });
+/** The one judge of a lookup: a single hit, else the single exact (title-less) name match. */
+function pickJudge(r: RechterZoekResultaat, name: string): Rechter | undefined {
+  if (r.rechters.length === 1) return r.rechters[0];
   const wanted = bareName(name);
-  let pick: Rechter | undefined = r.rechters.length === 1 ? r.rechters[0] : undefined;
-  if (!pick) {
-    const exact = r.rechters.filter((x) => bareName(x.naam) === wanted);
-    if (exact.length === 1) pick = exact[0];
-  }
-  if (pick) return { id: pick.id, naam: pick.naam };
+  const exact = r.rechters.filter((x) => bareName(x.naam) === wanted);
+  return exact.length === 1 ? exact[0] : undefined;
+}
+
+/** No judge, or several: the error lists the candidates with their ids. */
+function judgeLookupError(r: RechterZoekResultaat, name: string): ToolInputError {
   if (!r.totaal)
-    throw new ToolInputError(`no judge found for "${name}"`, "Try the last name only, or % as a wildcard (van%brink). rechtspraak_judges lists candidates.");
+    return inputError(`no judge found for "${name}"`, "Try the last name only, or % as a wildcard (van%brink). rechtspraak_judges lists candidates.");
   const lines = r.rechters.map((x) => {
     const f = x.functies[0];
     return `${x.id}  ${x.naam}${f ? ` — ${f.functie ?? "?"}, ${f.organisatie ?? "?"}` : ""}${x.vertrokken ? " (vertrokken)" : ""}`;
   });
-  throw new ToolInputError(
+  return inputError(
     `"${name}" matches ${r.totaal} judges${r.totaal > r.rechters.length ? ` (first ${r.rechters.length} shown)` : ""}`,
     `Pass the id or a more precise name (with initials):\n${lines.join("\n")}`,
   );
 }
+
+/** Name or id → exactly one judge (former judges included: their rulings stay linked). */
+export const resolveJudge = Effect.fn("rechtspraak.resolveJudge")(function* (q: string): Effect.fn.Return<{ id: string; naam?: string }, RechtspraakError | ToolInputError, Upstream | Cache> {
+  const name = q.trim();
+  if (isJudgeId(name)) return { id: name.toLowerCase() };
+  const r = yield* zoekRechters(name, { alle: true, max: 10 });
+  const pick = pickJudge(r, name);
+  if (pick) return { id: pick.id, naam: pick.naam };
+  return yield* judgeLookupError(r, name);
+});

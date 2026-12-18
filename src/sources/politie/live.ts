@@ -6,8 +6,9 @@
  * (→ the whole country); `query` on v5 gezocht/vermist is ignored (filter client-side); `maxnumberofitems` > 25 or an
  * offset that isn't a multiple of it → HTTP 400; v4 gezocht/vermist and v4/nieuws/lokaal are dead (500/204).
  */
-import { ToolInputError } from "../../errors.ts";
-import { LIVE_TTL, PAPI, SLOW_TTL, papi, type Params } from "./client.ts";
+import { Effect } from "effect";
+import { fromPure, inputError } from "../../core/errors.ts";
+import { LIVE_TTL, PAPI, PERSON_STALE_S, SLOW_TTL, papi, type Params, type Pol, type PolFn } from "./client.ts";
 import { inPoly, km, locate, type Geometry, type Loc } from "./pdok.ts";
 import { norm } from "../../lib/text.ts";
 import { cut, strip } from "./text.ts";
@@ -35,10 +36,9 @@ interface Near {
   p: Params;
 }
 
-async function near(bij?: string, straalKm?: number): Promise<Near> {
-  if (!bij?.trim()) return { p: {} };
-  const loc = await locate(bij);
-  return { loc, p: { lat: loc.lat, lon: loc.lon, radius: radius(straalKm) } };
+function near(bij?: string, straalKm?: number): Pol<Near> {
+  if (!bij?.trim()) return Effect.succeed({ p: {} });
+  return Effect.map(locate(bij), (loc) => ({ loc, p: { lat: loc.lat, lon: loc.lon, radius: radius(straalKm) } }));
 }
 
 interface CaseDoc {
@@ -149,24 +149,33 @@ interface ScanSpec {
 }
 
 /** Page through gezocht/vermist in parallel batches until `top` items match or `maxScan` items are scanned. */
-async function scanCases(x: ScanSpec, f: CaseFilter): Promise<Scan> {
+const scanCases = Effect.fn("politie.scanCases")(function* (x: ScanSpec, f: CaseFilter): PolFn<Scan> {
   const s: Scan = { items: [], total: undefined, scanned: 0, done: false };
   for (let offset = 0; !s.done && s.items.length < x.top && offset < x.maxScan; offset += PAGE * BATCH) {
     const offsets = pageOffsets(offset, x.maxScan, s.total);
     if (!offsets.length) break;
-    const pages = await Promise.all(offsets.map((off) => papi<CasePage>(`v5/${x.kind}`, { ...x.p, types: x.type, maxnumberofitems: PAGE, offset: off }, LIVE_TTL)));
+    const pages = yield* Effect.forEach(
+      offsets,
+      (off) => papi<CasePage>(`v5/${x.kind}`, { ...x.p, types: x.type, maxnumberofitems: PAGE, offset: off }, { ttl: LIVE_TTL, staleSeconds: PERSON_STALE_S }),
+      { concurrency: BATCH },
+    );
     addPages(s, pages, f);
   }
   return s;
-}
+});
 
 /** gezocht / vermist (v5): 25 per page; `search` and `openOnly` filter client-side over the first 200 items. */
-export async function cases(kind: "gezocht" | "vermist", o: CasesInput): Promise<Record<string, unknown>> {
-  const { loc, p } = await near(o.near, o.radiusKm);
+export const cases = Effect.fn("politie.cases")(function* (kind: "gezocht" | "vermist", o: CasesInput): PolFn<Record<string, unknown>> {
+  const { loc, p } = yield* near(o.near, o.radiusKm);
   const f: CaseFilter = { zoek: o.search?.trim() ? norm(o.search) : undefined, openOnly: !!o.openOnly };
   const filtering = !!f.zoek || f.openOnly;
-  const s = await scanCases({ kind, p, type: o.type, top: o.top, maxScan: filtering ? Math.max(o.top, SCAN) : o.top }, f);
-  const shown = s.items.slice(0, o.top);
+  const s = yield* scanCases({ kind, p, type: o.type, top: o.top, maxScan: filtering ? Math.max(o.top, SCAN) : o.top }, f);
+  return casesResult({ kind, loc, p, filtering, top: o.top }, s);
+});
+
+function casesResult(x: { kind: string; loc: Loc | undefined; p: Params; filtering: boolean; top: number }, s: Scan): Record<string, unknown> {
+  const { kind, loc, p, filtering } = x;
+  const shown = s.items.slice(0, x.top);
   const out: Record<string, unknown> = { bron: `${PAPI}/v5/${kind}` };
   addNear(out, loc, p);
   out.totaal = s.total ?? 0;
@@ -220,11 +229,15 @@ function contentText(field: unknown): string | null {
 }
 
 /** One case (gezocht or vermist) by uuid: all published fields, signalementen without images, the full text. */
-export async function zaak(uuid: string): Promise<Record<string, unknown>> {
+export const zaak = Effect.fn("politie.zaak")(function* (uuid: string): PolFn<Record<string, unknown>> {
   // a uuid is either kind; try gezocht first (most cases), then vermist
-  const d =
-    (await papi<Doc>("v5/gezocht-zaak", { uid: uuid }, SLOW_TTL, true)) ?? (await papi<Doc>("v5/vermist-zaak", { uid: uuid }, SLOW_TTL, true));
-  if (!d) throw new ToolInputError(`no case ${uuid}`, "Take the uuid from politie_wanted or politie_missing.");
+  const o = { ttl: SLOW_TTL, missingOk: true, staleSeconds: PERSON_STALE_S };
+  const d = (yield* papi<Doc>("v5/gezocht-zaak", { uid: uuid }, o)) ?? (yield* papi<Doc>("v5/vermist-zaak", { uid: uuid }, o));
+  if (!d) return yield* inputError(`no case ${uuid}`, "Take the uuid from politie_wanted or politie_missing.");
+  return caseOut(d);
+});
+
+function caseOut(d: Doc): Record<string, unknown> {
   const doc = caseDocument(d);
   const out = publishedFields(doc);
   const sig = doc.signalementen;
@@ -255,41 +268,44 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function ymd(s: string | undefined, field: string): string | undefined {
   if (!s?.trim()) return undefined;
-  if (!DATE.test(s.trim())) throw new ToolInputError(`${field}: expected YYYY-MM-DD, got "${s}"`);
+  if (!DATE.test(s.trim())) throw inputError(`${field}: expected YYYY-MM-DD, got "${s}"`);
   return s.trim().replace(/-/g, "");
 }
 
 /** Police news (v4): server-side `query`, date range and lat/lon radius; 25 per page. */
-export async function nieuws(o: NewsInput): Promise<Record<string, unknown>> {
-  const fromdate = ymd(o.from, "from");
-  const todate = ymd(o.to, "to");
-  const { loc, p } = await near(o.near, o.radiusKm);
+export const nieuws = Effect.fn("politie.nieuws")(function* (o: NewsInput): PolFn<Record<string, unknown>> {
+  const fromdate = yield* fromPure(() => ymd(o.from, "from"));
+  const todate = yield* fromPure(() => ymd(o.to, "to"));
+  const { loc, p } = yield* near(o.near, o.radiusKm);
   const items: Record<string, unknown>[] = [];
   // pages stop at iterator.last, which only the previous page tells: sequential (top ≤ 100 → ≤ 4 pages)
   for (let offset = 0; items.length < o.top; offset += PAGE) {
-    const j = await papi<{ iterator: { last?: boolean }; nieuwsberichten: NewsItem[] }>(
-      "v4/nieuws",
-      { ...p, query: o.query?.trim() || undefined, fromdate, todate, maxnumberofitems: PAGE, offset },
-      LIVE_TTL,
-    );
+    const j = yield* papi<NewsPage>("v4/nieuws", { ...p, query: o.query?.trim() || undefined, fromdate, todate, maxnumberofitems: PAGE, offset }, { ttl: LIVE_TTL });
     if (!j) break;
-    for (const n of j.nieuwsberichten) {
-      const l = n.locaties?.[0];
-      items.push({
-        datum: n.publicatiedatum ?? null,
-        titel: n.titel ?? null,
-        gebied: n.gebied ?? null,
-        intro: cut(n.introductie),
-        url: n.url ?? null,
-        ...(loc ? { afstandKm: l ? km(loc, { lat: l.latitude, lon: l.longitude }) : null } : {}),
-      });
-    }
+    for (const n of j.nieuwsberichten) items.push(newsItem(n, loc));
     if (j.iterator.last || !j.nieuwsberichten.length) break;
   }
   const out: Record<string, unknown> = { bron: `${PAPI}/v4/nieuws` };
   addNear(out, loc, p);
   out.items = items.slice(0, o.top);
   return out;
+});
+
+interface NewsPage {
+  iterator: { last?: boolean };
+  nieuwsberichten: NewsItem[];
+}
+
+function newsItem(n: NewsItem, loc: Loc | undefined): Record<string, unknown> {
+  const l = n.locaties?.[0];
+  return {
+    datum: n.publicatiedatum ?? null,
+    titel: n.titel ?? null,
+    gebied: n.gebied ?? null,
+    intro: cut(n.introductie),
+    url: n.url ?? null,
+    ...(loc ? { afstandKm: l ? km(loc, { lat: l.latitude, lon: l.longitude }) : null } : {}),
+  };
 }
 
 interface Agent {
@@ -314,14 +330,20 @@ export function responsible(a: Agent, loc: { lat: number; lon: number }): boolea
 }
 
 /** Wijkagenten near a point (smallest radius: the API widens it itself, up to 25 km, when nothing is found). */
-export async function agentsNear(loc: Loc): Promise<Agent[]> {
-  const j = await papi<{ wijkagenten?: Agent[] }>("v4/wijkagenten", { lat: loc.lat, lon: loc.lon, radius: "0.5", maxnumberofitems: PAGE }, SLOW_TTL);
-  return j?.wijkagenten ?? [];
+export function agentsNear(loc: Loc): Pol<Agent[]> {
+  return Effect.map(
+    papi<{ wijkagenten?: Agent[] }>("v4/wijkagenten", { lat: loc.lat, lon: loc.lon, radius: "0.5", maxnumberofitems: PAGE }, { ttl: SLOW_TTL }),
+    (j) => j?.wijkagenten ?? [],
+  );
 }
 
-export async function wijkagent(location: string, top: number): Promise<Record<string, unknown>> {
-  const loc = await locate(location);
-  const ags = (await agentsNear(loc)).map((w) => {
+export const wijkagent = Effect.fn("politie.wijkagent")(function* (location: string, top: number): PolFn<Record<string, unknown>> {
+  const loc = yield* locate(location);
+  return agentsOut(loc, yield* agentsNear(loc), top);
+});
+
+function agentsOut(loc: Loc, agents: readonly Agent[], top: number): Record<string, unknown> {
+  const ags = agents.map((w) => {
     const l = w.locaties?.[0];
     return {
       naam: w.naam ?? null,
@@ -350,13 +372,17 @@ interface Bureau {
   url?: string;
 }
 
-export async function bureaus(location: string, radiusKm: number | undefined, top: number): Promise<Record<string, unknown>> {
-  const loc = await locate(location);
-  const j = await papi<{ politiebureaus?: Bureau[] }>("v4/politiebureaus", { lat: loc.lat, lon: loc.lon, radius: radius(radiusKm), maxnumberofitems: 10 }, SLOW_TTL);
+export const bureaus = Effect.fn("politie.bureaus")(function* (location: string, radiusKm: number | undefined, top: number): PolFn<Record<string, unknown>> {
+  const loc = yield* locate(location);
+  const j = yield* papi<{ politiebureaus?: Bureau[] }>("v4/politiebureaus", { lat: loc.lat, lon: loc.lon, radius: radius(radiusKm), maxnumberofitems: 10 }, { ttl: SLOW_TTL });
+  return bureausOut(loc, j?.politiebureaus ?? [], top);
+});
+
+function bureausOut(loc: Loc, list: readonly Bureau[], top: number): Record<string, unknown> {
   return {
     bron: `${PAPI}/v4/politiebureaus`,
     locatie: loc,
-    bureaus: (j?.politiebureaus ?? []).slice(0, top).map((b) => {
+    bureaus: list.slice(0, top).map((b) => {
       const l = b.locaties?.[0];
       const adres = [b.bezoekadres?.postadres, b.bezoekadres?.postcode, b.bezoekadres?.plaats].filter(Boolean).join(", ");
       return {
@@ -372,12 +398,13 @@ export async function bureaus(location: string, radiusKm: number | undefined, to
 }
 
 /** The current urgent police message; 204 (none) is the usual answer. Uncached: it is the point of the call. */
-export async function urgent(): Promise<Record<string, unknown>> {
-  const j = await papi<Doc>("v5/urgentpolitiebericht");
-  let items: unknown[] = [];
-  if (j) {
-    const docs = j.documenten ?? j.urgentpolitieberichten;
-    items = Array.isArray(docs) ? docs : [j];
-  }
-  return { bron: `${PAPI}/v5/urgentpolitiebericht`, items };
+export function urgent(): Pol<Record<string, unknown>> {
+  return Effect.map(papi<Doc>("v5/urgentpolitiebericht"), (j) => {
+    let items: unknown[] = [];
+    if (j) {
+      const docs = j.documenten ?? j.urgentpolitieberichten;
+      items = Array.isArray(docs) ? docs : [j];
+    }
+    return { bron: `${PAPI}/v5/urgentpolitiebericht`, items };
+  });
 }

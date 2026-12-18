@@ -1,0 +1,149 @@
+/**
+ * Effect test support. `runTest(effect, { route, env, clock })` runs an effect with every service the code under test
+ * needs, backed by fakes: a fake fetch over a route table (unmatched URL -> 404 `no mock route for <url>`), the stderr logger (level `error`, or env LOG_LEVEL) and a temp
+ * CACHE_DIR (also in AppConfig; `env` overrides it) and, with `clock: "test"`, a TestClock. Later tasks add their services (AppConfig, cache, ...) to
+ * `TestServices` and to `testLayer`.
+ */
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Effect, Exit, Layer, ManagedRuntime } from "effect";
+import type { Scope } from "effect";
+import { FetchHttpClient, type HttpClient } from "effect/http";
+import { TestClock } from "effect/testing";
+import { Breaker, breakerLayer } from "../../src/core/breaker.ts";
+import { Cache, cacheLayer } from "../../src/core/cache/cache.ts";
+import { CacheStore, cacheStoreLayer } from "../../src/core/cache/store.ts";
+import { AppConfig, configFromEnv } from "../../src/core/config.ts";
+import { SqliteFiles, sqliteFilesLayer } from "../../src/core/db.ts";
+import { Upstream, upstreamLayer } from "../../src/core/http/upstream.ts";
+import { isLogLevel, loggerLayer } from "../../src/core/log.ts";
+import { Memo, memoLayer } from "../../src/core/memo.ts";
+import type { PdfText } from "../../src/core/pdf-text.ts";
+import { pdfTextLayer } from "../../src/sources/tk/files.ts";
+
+export interface FetchCall {
+  url: string;
+  method: string;
+  headers: Record<string, string>;
+  body?: string;
+  /** The fetch's abort signal, for cancellation tests. */
+  signal?: AbortSignal;
+  /** The fetch's redirect mode. */
+  redirect?: RequestInit["redirect"];
+  /** Bun's `tls` fetch option (SNI and certificate check of a request pinned to an address). */
+  tls?: unknown;
+}
+
+export type Route = (url: URL, call: FetchCall) => Response | undefined | Promise<Response | undefined>;
+
+export interface TestWorld {
+  calls: FetchCall[];
+  cacheDir: string;
+}
+
+/** Services `runTest` provides. Grows as core tasks land. */
+export type TestServices = AppConfig | HttpClient.HttpClient | SqliteFiles | CacheStore | Cache | Breaker | Upstream | Memo | PdfText | Scope.Scope;
+
+/** Services `testLayer` must build; `Scope` comes from `Effect.scoped`. A service missing from the layer fails to compile. */
+type LayerServices = Exclude<TestServices, Scope.Scope>;
+
+export interface TestOptions {
+  env?: Record<string, string>;
+  route?: Route;
+  clock?: "live" | "test";
+}
+
+let current: TestWorld = { calls: [], cacheDir: "" };
+
+/** The current test's recorded fetch calls and cache dir. Stays readable after `runTest` returns. */
+export function world(): TestWorld {
+  return current;
+}
+
+export function json(data: unknown, status = 200, headers: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", ...headers } });
+}
+
+export function text(body: string, status = 200, contentType = "text/plain"): Response {
+  return new Response(body, { status, headers: { "content-type": contentType } });
+}
+
+function tlsOf(init: RequestInit | undefined): { tls?: unknown } {
+  const tls = (init as { tls?: unknown } | undefined)?.tls;
+  return tls === undefined ? {} : { tls };
+}
+
+function fakeFetch(w: TestWorld, route: Route): typeof globalThis.fetch {
+  const fake = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    const req = input instanceof Request ? input : undefined;
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const headers: Record<string, string> = {};
+    new Headers(init?.headers ?? req?.headers).forEach((v, k) => {
+      headers[k] = v;
+    });
+    const raw = init?.body;
+    const body = typeof raw === "string" ? raw : raw instanceof Uint8Array ? new TextDecoder().decode(raw) : undefined;
+    const call: FetchCall = { url, method: init?.method ?? req?.method ?? "GET", headers, ...(body === undefined ? {} : { body }), ...(init?.signal ? { signal: init.signal } : {}), ...(init?.redirect ? { redirect: init.redirect } : {}), ...tlsOf(init) };
+    w.calls.push(call);
+    return (await route(new URL(url), call)) ?? text(`no mock route for ${url}`, 404);
+  };
+  return fake as typeof globalThis.fetch;
+}
+
+function testLayer(w: TestWorld, o: TestOptions): Layer.Layer<LayerServices> {
+  const http = FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch, fakeFetch(w, o.route ?? (() => undefined)))));
+  // A bad `env` is a test bug: die instead of widening every test's error type with ConfigError
+  const config = Layer.orDie(configFromEnv({ CACHE_DIR: w.cacheDir, ...o.env }));
+  const logLevel = process.env.LOG_LEVEL;
+  const logger = loggerLayer(logLevel !== undefined && isLogLevel(logLevel) ? logLevel : "error");
+  const store = cacheStoreLayer.pipe(Layer.provide(Layer.merge(config, sqliteFilesLayer)));
+  const cache = cacheLayer.pipe(Layer.provideMerge(store));
+  const upstream = upstreamLayer.pipe(Layer.provideMerge(Layer.mergeAll(http, cache, breakerLayer)));
+  const base = Layer.mergeAll(upstream, config, logger, sqliteFilesLayer, memoLayer, pdfTextLayer);
+  return o.clock === "test" ? Layer.merge(base, TestClock.layer()) : base;
+}
+
+function begin(): TestWorld {
+  current = { calls: [], cacheDir: mkdtempSync(join(tmpdir(), "dutch-data-test-")) };
+  return current;
+}
+
+function run<A, E, X>(effect: Effect.Effect<A, E, TestServices>, o: TestOptions, exec: (e: Effect.Effect<A, E>) => Promise<X>): Promise<X> {
+  const w = begin();
+  const provided = effect.pipe(Effect.scoped, Effect.provide(testLayer(w, o)));
+  return exec(provided).finally(() => rmSync(w.cacheDir, { recursive: true, force: true }));
+}
+
+export function runTest<A, E>(effect: Effect.Effect<A, E, TestServices>, o: TestOptions = {}): Promise<A> {
+  return run(effect, o, (e) => Effect.runPromise(e));
+}
+
+export function runTestExit<A, E>(effect: Effect.Effect<A, E, TestServices>, o: TestOptions = {}): Promise<Exit.Exit<A, E>> {
+  return run(effect, o, (e) => Effect.runPromiseExit(e));
+}
+
+/**
+ * One world kept across several awaited runs (a test that calls tools one after another and checks what the cache
+ * saved): the services stay up until `dispose`. `world()` points at this session's world while it is the newest.
+ */
+export interface TestSession {
+  world: TestWorld;
+  run<A, E>(effect: Effect.Effect<A, E, TestServices>): Promise<A>;
+  runExit<A, E>(effect: Effect.Effect<A, E, TestServices>): Promise<Exit.Exit<A, E>>;
+  dispose(): Promise<void>;
+}
+
+export function testSession(o: TestOptions = {}): TestSession {
+  const w = begin();
+  const runtime = ManagedRuntime.make(testLayer(w, o));
+  return {
+    world: w,
+    run: (effect) => runtime.runPromise(Effect.scoped(effect)),
+    runExit: (effect) => runtime.runPromiseExit(Effect.scoped(effect)),
+    async dispose() {
+      await runtime.dispose();
+      rmSync(w.cacheDir, { recursive: true, force: true });
+    },
+  };
+}

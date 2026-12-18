@@ -88,6 +88,15 @@ function toolName(obj: ts.ObjectLiteralExpression): string | undefined {
   return undefined;
 }
 
+/** `Effect.fn("core.f")(function* …)`: the span name, so the generator is reported by the name traces show. */
+function effectFnName(call: ts.CallExpression): string | undefined {
+  const callee = call.expression;
+  if (!ts.isCallExpression(callee) || !ts.isPropertyAccessExpression(callee.expression)) return undefined;
+  if (callee.expression.getText() !== "Effect.fn") return undefined;
+  const first = callee.arguments[0];
+  return first && ts.isStringLiteral(first) ? first.text : undefined;
+}
+
 function functionName(fn: ts.FunctionLikeDeclaration, sf: ts.SourceFile): string {
   if (fn.name) return propertyName(fn.name as ts.PropertyName, sf);
   if (ts.isConstructorDeclaration(fn)) return "constructor";
@@ -97,6 +106,10 @@ function functionName(fn: ts.FunctionLikeDeclaration, sf: ts.SourceFile): string
     const prop = propertyName(parent.name, sf);
     const tool = ts.isObjectLiteralExpression(parent.parent) ? toolName(parent.parent) : undefined;
     return tool ? `${tool}.${prop}` : prop;
+  }
+  if (ts.isCallExpression(parent) && parent.arguments[0] === fn) {
+    const span = effectFnName(parent);
+    if (span) return span;
   }
   if (ts.isCallExpression(parent)) return `(callback of ${parent.expression.getText(sf).slice(0, 40)})`;
   return "(anonymous)";

@@ -1,0 +1,464 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { createServer, type Server } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Cause, Effect, Exit, Runtime, Schema } from "effect";
+import { CliError, cliMain, helpText, parseToolArgs, runCli, splitFlag, takePositional, type CliIO, stdoutFailed } from "../../src/app/cli.ts";
+import { makeMetaSource } from "../../src/app/registry.ts";
+import { Cache } from "../../src/core/cache/cache.ts";
+import { UpstreamError } from "../../src/core/errors.ts";
+import { Upstream } from "../../src/core/http/upstream.ts";
+import { boolDefault, intDefault, optInt, optStr, optStrList, str } from "../../src/core/schema.ts";
+import { defineTool, type Source, type ToolDef } from "../../src/core/tool.ts";
+import { VERSION } from "../../src/version.ts";
+import { runTest, runTestExit } from "../support/effect.ts";
+import { idIs, INIT_2025_06, INITIALIZED, runMain, spawnMain } from "../support/spawn.ts";
+
+function fixture(positional: readonly string[]): ToolDef {
+  return defineTool({
+    name: "test_cli",
+    description: "argument parsing fixture",
+    parameters: Schema.Struct({
+      first: optStr("first word"),
+      rest: optStr("the remaining words"),
+      codes: optStrList("codes"),
+      ids: Schema.optionalKey(Schema.Array(Schema.Finite).annotate({ description: "numeric ids" })),
+      top: optInt("rows"),
+      ascending: Schema.optionalKey(Schema.Boolean.annotate({ description: "sort order" })),
+    }),
+    readOnly: true,
+    positional,
+    handler: (input) => Effect.succeed(input),
+  });
+}
+
+const person = defineTool({
+  name: "fake_person",
+  title: "Find a person",
+  description: "Look up a person by name.",
+  parameters: Schema.Struct({ name: str("Name or part of it."), limit: intDefault("Hits.", 20, { min: 1, max: 100 }), active: boolDefault("Only active.", false) }),
+  readOnly: true,
+  positional: ["name"],
+  handler: (input) => Effect.succeed(input),
+});
+
+const raw = defineTool({
+  name: "fake_raw",
+  description: "Raw passthrough.",
+  parameters: Schema.Struct({ path: str("Path.") }),
+  readOnly: true,
+  raw: true,
+  positional: ["path"],
+  handler: (input) => Effect.succeed(input),
+});
+
+const parties = defineTool({
+  name: "fake_parties",
+  description: "Parties. From upstream.",
+  parameters: Schema.Struct({}),
+  readOnly: true,
+  handler: () => Upstream.use((u) => u.json({ source: "fake", url: "https://fake.example/parties", retries: 0 })),
+});
+
+const staleTool = defineTool({
+  name: "fake_stale",
+  description: "Stale.",
+  parameters: Schema.Struct({}),
+  readOnly: true,
+  handler: () =>
+    Cache.use((c) =>
+      c.cached({ source: "fake", key: "k", ttlSeconds: 600 }, Effect.fail(new UpstreamError({ source: "fake", status: 503, message: "503: down", reason: "status" }))),
+    ),
+});
+
+const FAKE: Source = {
+  id: "fake",
+  name: "Fake open data",
+  homepage: "https://fake.example",
+  description: "A fake source for CLI tests",
+  defaultTtlSeconds: 60,
+  tools: [person, raw, parties, staleTool],
+};
+const LIST: readonly Source[] = [makeMetaSource([FAKE]), FAKE];
+
+function cli(sourceId: string, argv: readonly string[]) {
+  return runCli(sourceId, argv, LIST).pipe(Effect.map((r) => r.text));
+}
+
+async function cliError(sourceId: string, argv: readonly string[], env: Record<string, string> = {}): Promise<CliError> {
+  const exit = await runTestExit(cli(sourceId, argv), { env });
+  if (Exit.isSuccess(exit)) throw new Error("expected a CliError");
+  return Cause.squash(exit.cause) as CliError;
+}
+
+describe("splitFlag", () => {
+  test.each<[string, string, string | undefined]>([
+    ["--top", "top", undefined],
+    ["--top=5", "top", "5"],
+    ["--q=a=b", "q", "a=b"],
+    ["--q=", "q", ""],
+  ])("%s", (arg, flag, value) => {
+    expect(splitFlag(arg)).toEqual({ flag, value });
+  });
+});
+
+describe("takePositional", () => {
+  test.each<[string, boolean, string, string, string[]]>([
+    ["one word when not last", false, "string", "a", ["b", "c"]],
+    ["the rest as text when last", true, "string", "a b c", []],
+    ["the rest as array items when last", true, "array", "a,b,c", []],
+  ])("%s", (_, last, type, taken, left) => {
+    const positionals = ["a", "b", "c"];
+    expect(takePositional(positionals, last, type)).toBe(taken);
+    expect(positionals).toEqual(left);
+  });
+});
+
+describe("parseToolArgs", () => {
+  test.each<[string, readonly string[], string[], Record<string, unknown>]>([
+    ["the last positional takes the remaining words", ["first", "rest"], ["a", "b", "c"], { first: "a", rest: "b c" }],
+    ["an array positional takes every remaining item", ["codes"], ["A", "B,C"], { codes: ["A", "B", "C"] }],
+    ["a flag wins over the positional for the same property", ["first"], ["--first", "x", "y"], { first: "x" }],
+    ["everything after -- is positional", ["first", "rest"], ["a", "--", "--top", "5"], { first: "a", rest: "--top 5" }],
+    ["camelCase and kebab-case flag names", [], ["--top=3", "--ascending=false"], { top: 3, ascending: false }],
+    ["a bare boolean flag is true", [], ["--ascending"], { ascending: true }],
+    ["--no-<boolean> is false", [], ["--no-ascending"], { ascending: false }],
+    ["repeated array flags concatenate", [], ["--codes", "a", "--codes=b,c"], { codes: ["a", "b", "c"] }],
+    ["numeric array items are numbers", [], ["--ids", "1,2"], { ids: [1, 2] }],
+    ["a comma escaped with \\ stays inside an item", [], ["--codes", "Jaar\\, Land,b"], { codes: ["Jaar, Land", "b"] }],
+    ["a repeated scalar flag keeps the last value", [], ["--top", "1", "--top", "2"], { top: 2 }],
+    ["fewer positionals than declared", ["first", "rest"], ["a"], { first: "a" }],
+    ["absent flags are omitted, never undefined", [], [], {}],
+  ])("%s", (_, positional, argv, expected) => {
+    const input = parseToolArgs(fixture(positional), argv);
+    expect(input).toEqual(expected);
+    expect(Object.keys(input)).toEqual(Object.keys(expected));
+  });
+
+  test.each<[string, string[], string]>([
+    ["a value flag at the end", ["--top"], "--top needs a value"],
+    ["--no- on a non-boolean without a value", ["--no-top"], "--no-top needs a value"],
+    ["--no- with an inline value", ["--no-ascending=1"], "unknown flag --no-ascending"],
+    ["an unknown flag", ["--nope"], "unknown flag --nope"],
+    ["a bad boolean", ["--ascending=maybe"], '--ascending expects true or false, got "maybe"'],
+    ["a bad number", ["--top=x"], '--top expects a number, got "x"'],
+    ["a positional without a declared slot", ["stray"], 'unexpected argument "stray"'],
+  ])("refuses %s", (_, argv, message) => {
+    expect(() => parseToolArgs(fixture([]), argv)).toThrow(message);
+  });
+
+  test("flags come from the tool's JSON Schema (camelCase → kebab-case)", () => {
+    const t = defineTool({
+      name: "x_y",
+      description: "d",
+      parameters: Schema.Struct({ summaryRegex: optStr("s"), withMetadata: boolDefault("w", false) }),
+      readOnly: true,
+      handler: (i) => Effect.succeed(i),
+    });
+    expect(parseToolArgs(t, ["--summary-regex", "a|b", "--with-metadata"])).toEqual({ summaryRegex: "a|b", withMetadata: true });
+    expect(parseToolArgs(t, ["--summaryRegex=c"])).toEqual({ summaryRegex: "c" });
+  });
+});
+
+describe("runCli", () => {
+  test("unknown source", async () => {
+    expect((await cliError("nope", [])).message).toStartWith('unknown source or command "nope"');
+  });
+
+  test("no command lists the source's commands; an unknown command says which source", async () => {
+    const help = await runTest(cli("fake", []));
+    expect(help).toContain("Commands:");
+    expect(help).toContain("  person                 Find a person");
+    expect(help).toContain("  parties                Parties");
+    expect((await cliError("fake", ["nope"])).message).toStartWith('unknown command "nope" for fake');
+  });
+
+  test("--help and -h print the command usage, wherever they appear", async () => {
+    const usage = await runTest(cli("fake", ["person", "--help"]));
+    expect(usage.startsWith("dutch-data fake person <name> [flags]")).toBe(true);
+    expect(usage).toContain("  --name <string> (required)  Name or part of it.");
+    expect(usage).toContain("  --limit <integer>  Hits.");
+    expect(await runTest(cli("fake", ["-h", "person"]))).toBe(usage);
+  });
+
+  test("a command by its full tool name or in kebab-case", async () => {
+    expect(await runTest(cli("fake", ["fake_person", "Wilders", "--json"]))).toBe('{"name":"Wilders","limit":20,"active":false}');
+  });
+
+  test("output flags pick the encoding", async () => {
+    const pretty = await runTest(cli("dutch-data", ["sources"]));
+    expect(pretty).toContain('\n  "server": {');
+    expect(JSON.parse(await runTest(cli("dutch-data", ["sources", "--json"]))).server.name).toBe("dutch-data");
+    expect(await runTest(cli("dutch-data", ["--toon", "sources"]))).toContain("sources[");
+  });
+
+  test("raw tools with RAW_TOOLS=false, and sources left out by SOURCES, are refused", async () => {
+    expect((await cliError("fake", ["raw", "x"], { RAW_TOOLS: "false" })).message).toBe("fake_raw is a raw tool and RAW_TOOLS=false");
+    // SOURCES=fake is valid for LIST; another known id leaves fake out
+    const other: Source = { ...FAKE, id: "other", name: "Other", tools: [] };
+    const exit = await runTestExit(runCli("fake", ["person", "x"], [makeMetaSource([FAKE, other]), FAKE, other]), { env: { SOURCES: "other" } });
+    expect(Exit.isFailure(exit) && String(exit.cause)).toContain("Fake open data is not in SOURCES (other)");
+  });
+
+  test("invalid input names the flag and shows the usage", async () => {
+    const err = await cliError("fake", ["person"]);
+    expect(err).toBeInstanceOf(CliError);
+    expect(err.message).toStartWith("invalid input:\n  --name: ");
+    expect(err.message).toContain("dutch-data fake person <name> [flags]");
+    const bad = await cliError("fake", ["person", "x", "--limit", "0"]);
+    expect(bad.message).toStartWith("invalid input:\n  --limit: ");
+  });
+
+  test("an upstream failure is a CliError without a stack trace", async () => {
+    const err = await cliError("fake", ["parties"]);
+    expect(err).toBeInstanceOf(CliError);
+    expect(err.message).toStartWith("fake upstream error (HTTP 404)");
+    expect(err.message).not.toContain("    at ");
+  });
+
+  test("a stale answer returns its stale line apart from the result (main prints it on stderr)", async () => {
+    const r = await runTest(
+      Effect.gen(function* () {
+        const { CacheStore } = yield* Effect.promise(() => import("../../src/core/cache/store.ts"));
+        const store = yield* CacheStore;
+        const now = Date.now();
+        yield* store.put("fake", { key: "k", body: JSON.stringify({ a: 1 }), fetchedAt: now - 7_200_000, freshUntil: now - 7_000_000, staleUntil: now + 3_600_000 });
+        return yield* runCli("fake", ["stale", "--json"], LIST);
+      }),
+    );
+    expect(r.text).toBe('{"a":1}');
+    expect(r.stale).toHaveLength(1);
+    expect(r.stale[0]).toStartWith("stale: fake data from ");
+  });
+});
+
+describe("runCli on the real registry (tk)", () => {
+  function tk(argv: readonly string[], env: Record<string, string> = {}) {
+    return runTestExit(runCli("tk", argv).pipe(Effect.map((r) => r.text)), { env });
+  }
+  async function tkError(argv: readonly string[], env: Record<string, string> = {}): Promise<string> {
+    const exit = await tk(argv, env);
+    if (Exit.isSuccess(exit)) throw new Error("expected a CliError");
+    return (Cause.squash(exit.cause) as CliError).message;
+  }
+  test("commands, usage with --help / -h, unknown command", async () => {
+    const help = await tk([]);
+    expect(Exit.isSuccess(help) && help.value).toContain("Commands:");
+    const usage = await tk(["person", "--help"]);
+    if (!Exit.isSuccess(usage)) throw new Error("no usage");
+    expect(usage.value.startsWith("dutch-data tk person <name> [flags]")).toBe(true);
+    const h = await tk(["-h", "person"]);
+    expect(Exit.isSuccess(h) && h.value).toBe(usage.value);
+    expect(await tkError(["nope"])).toStartWith('unknown command "nope" for tk');
+  });
+  test("tk raw with RAW_TOOLS=false, and tk left out by SOURCES, are refused", async () => {
+    expect(await tkError(["raw", "x"], { RAW_TOOLS: "false" })).toBe("tk_raw is a raw tool and RAW_TOOLS=false");
+    expect(await tkError(["parties"], { SOURCES: "cbs" })).toContain("Tweede Kamer open data is not in SOURCES (cbs)");
+  });
+  test("invalid input names the flag and shows the usage", async () => {
+    const msg = await tkError(["person"]);
+    expect(msg).toStartWith("invalid input:\n  --name: ");
+    expect(msg).toContain("dutch-data tk person <name> [flags]");
+  });
+});
+
+/** cliMain in process, with captured output. */
+async function main(argv: readonly string[], env: Record<string, string> = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "dutch-data-cli-"));
+  let out = "";
+  let err = "";
+  const io: CliIO = { out: (s) => void (out += s), err: (s) => void (err += s) };
+  try {
+    const exit = await Effect.runPromiseExit(cliMain(argv, { CACHE_DIR: dir, ...env }, io, LIST));
+    const code = Exit.isSuccess(exit) ? 0 : Runtime.getErrorExitCode(Cause.squash(exit.cause));
+    return { code, out, err, dir, files: existsSync(dir) ? readdirSync(dir) : [] };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+describe("cliMain (in process)", () => {
+  test("--version / -V print the version", async () => {
+    for (const flag of ["--version", "-V"]) expect(await main([flag])).toMatchObject({ code: 0, out: `${VERSION}\n` });
+  });
+
+  test("no argument, --help, -h and help print the help with the sources and the format flags", async () => {
+    const first = await main([]);
+    expect(first.out).toStartWith(`dutch-data ${VERSION} — Dutch public data`);
+    expect(first.out).toContain("  dutch-data mcp [--toon|--json]          stdio MCP server");
+    expect(first.out).toContain("  dutch-data serve [--toon|--json]        HTTP MCP server");
+    expect(first.out).toContain("Sources (dutch-data <source> <command> …):\n  fake         Fake open data: A fake source for CLI tests");
+    expect(first.out).not.toContain("  dutch-data   ");
+    expect(first.out).toBe(`${helpText(LIST)}\n`);
+    for (const flag of ["--help", "-h", "help"]) expect((await main([flag])).out).toBe(first.out);
+  });
+
+  test("a configuration error: stderr `configuration error: …`, exit 2", async () => {
+    const r = await main(["sources"], { LOG_LEVEL: "loud" });
+    expect(r.code).toBe(2);
+    expect(r.err).toStartWith('configuration error: LOG_LEVEL must be error, warn, info or debug, got "loud"');
+    expect(r.out).toBe("");
+    const s = await main(["sources"], { SOURCES: "nope" });
+    expect(s.code).toBe(2);
+    expect(s.err).toStartWith("configuration error: SOURCES: unknown source nope (known: fake)");
+  });
+
+  test("<source> <command>: result on stdout, exit 0; a tool error on stderr, exit 1", async () => {
+    const ok = await main(["fake", "person", "Rutte", "--json"]);
+    expect(ok).toMatchObject({ code: 0, out: '{"name":"Rutte","limit":20,"active":false}\n', err: "" });
+    const bad = await main(["fake", "person"]);
+    expect(bad.code).toBe(1);
+    expect(bad.err).toStartWith("invalid input:\n  --name: ");
+    expect(bad.out).toBe("");
+    const unknown = await main(["nope"]);
+    expect(unknown.code).toBe(1);
+    expect(unknown.err).toStartWith('unknown source or command "nope"');
+  });
+
+  test("sources is the meta tool's alias", async () => {
+    const r = await main(["sources", "--json"]);
+    expect(r.code).toBe(0);
+    expect(JSON.parse(r.out).sources.map((s: { id: string }) => s.id)).toEqual(["fake"]);
+  });
+
+  test("cache stats, clear and query", async () => {
+    const stats = await main(["cache", "stats"]);
+    expect(stats.code).toBe(0);
+    expect(JSON.parse(stats.out)).toMatchObject({ sources: [] });
+    expect((await main(["cache", "clear"])).out).toBe("nothing to remove\n");
+    const q = await main(["cache", "query", "fake", "SELECT 1 AS one"]);
+    expect(q).toMatchObject({ code: 0 });
+    expect(JSON.parse(q.out)).toEqual([{ one: 1 }]);
+    const bad = await main(["cache", "query", "fake", "SELEKT"]);
+    expect(bad.code).toBe(1);
+    expect(bad.err).toStartWith("cache query failed: ");
+    expect(await main(["cache", "query", "fake"])).toMatchObject({ code: 1, err: "usage: dutch-data cache query <source> <sql>\n" });
+    expect(await main(["cache", "nope"])).toMatchObject({ code: 1, err: 'unknown cache command "nope" (stats, clear, query)\n' });
+  });
+
+  test("mcp / serve: both format flags or a leftover argument is a usage error, exit 2", async () => {
+    for (const cmd of ["mcp", "serve"]) {
+      const both = await main([cmd, "--toon", "--json"]);
+      expect(both.code).toBe(2);
+      expect(both.err).toContain("use either --toon or --json, not both");
+      expect(both.err).toContain(`usage: dutch-data ${cmd} [--toon|--json]`);
+      const bogus = await main([cmd, "--bogus"]);
+      expect(bogus.code).toBe(2);
+      expect(bogus.err).toContain(`usage: dutch-data ${cmd} [--toon|--json]`);
+    }
+  });
+
+  test("serve with a short AUTH_TOKEN: configuration error, exit 2", async () => {
+    const r = await main(["serve"], { AUTH_TOKEN: "abc123xyz" });
+    expect(r.code).toBe(2);
+    expect(r.err).toStartWith("configuration error: ");
+    expect(r.err).not.toContain("abc123xyz");
+  });
+});
+
+describe("main.ts (spawned)", () => {
+  const procs: Array<{ cleanup(): void }> = [];
+  afterEach(() => {
+    for (const p of procs.splice(0)) p.cleanup();
+  });
+
+  function mcp(args: string[], env: Record<string, string> = {}) {
+    const s = spawnMain(["mcp", ...args], env);
+    procs.push(s);
+    return s;
+  }
+
+  async function sourcesText(s: ReturnType<typeof mcp>): Promise<string> {
+    s.send(INIT_2025_06);
+    await s.waitLine(idIs(1));
+    s.send(INITIALIZED);
+    s.send(JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "dutch_data_sources", arguments: {} } }));
+    const line = JSON.parse(await s.waitLine(idIs(2))) as { result: { content: Array<{ text: string }> } };
+    return line.result.content[0]?.text ?? "";
+  }
+
+  test("--version, and a CLI run prints only its result on stdout", async () => {
+    expect(await runMain(["--version"])).toMatchObject({ code: 0, stdout: `${VERSION}\n` });
+    const r = await runMain(["sources", "--json"]);
+    expect(r.code).toBe(0);
+    expect(JSON.parse(r.stdout).server.name).toBe("dutch-data");
+  });
+
+  test("a bad env is exit 2 with `configuration error:`", async () => {
+    const r = await runMain(["sources"], { OUTPUT_FORMAT: "xml" });
+    expect(r.code).toBe(2);
+    expect(r.stderr).toStartWith('configuration error: OUTPUT_FORMAT must be toon or json, got "xml"');
+  });
+
+  test("mcp --json answers dutch_data_sources in JSON", async () => {
+    const text = await sourcesText(mcp(["--json"]));
+    expect(JSON.parse(text).server.name).toBe("dutch-data");
+  });
+
+  test("OUTPUT_FORMAT=json + mcp --toon answers in TOON (the flag wins)", async () => {
+    const text = await sourcesText(mcp(["--toon"], { OUTPUT_FORMAT: "json" }));
+    // TOON on the real registry: indented keys, a counted list of the five sources, inline tool lists
+    expect(text).toStartWith("server:\n  name: dutch-data\n");
+    expect(text).toContain("\nsources[5]:\n  - id: cbs\n");
+    expect(text).toContain("\n  - id: tk\n    name: Tweede Kamer open data\n");
+    expect(text).toMatch(/\n {4}tools\[31\]: tk_members,tk_person,[a-z_,]+,tk_raw\n/);
+    expect(() => JSON.parse(text)).toThrow();
+  });
+
+  test("mcp --toon --json and mcp --bogus: usage on stderr, exit 2", async () => {
+    const both = await runMain(["mcp", "--toon", "--json"]);
+    expect(both.code).toBe(2);
+    expect(both.stderr).toContain("usage: dutch-data mcp [--toon|--json]");
+    const bogus = await runMain(["mcp", "--bogus"]);
+    expect(bogus.code).toBe(2);
+    expect(bogus.stderr).toContain("usage: dutch-data mcp [--toon|--json]");
+    expect(bogus.stdout).toBe("");
+  });
+
+  test("SIGINT → exit 130, SIGTERM → exit 143", async () => {
+    for (const [signal, code] of [
+      ["SIGINT", 130],
+      ["SIGTERM", 143],
+    ] as const) {
+      const s = mcp([]);
+      s.send(INIT_2025_06);
+      await s.waitLine(idIs(1));
+      s.proc.kill(signal);
+      expect(await s.exited).toBe(code);
+    }
+  });
+
+  test("serve on a port in use: one ERROR line, no stack, exit 1", async () => {
+    const blocker: Server = createServer();
+    await new Promise<void>((r) => blocker.listen(0, "127.0.0.1", () => r()));
+    const port = (blocker.address() as { port: number }).port;
+    try {
+      const r = await runMain(["serve"], { PORT: String(port), HOST: "127.0.0.1" });
+      expect(r.code).toBe(1);
+      expect(r.stderr.match(/ERROR /g)).toHaveLength(1);
+      expect(r.stderr).toContain(`cannot listen on http://127.0.0.1:${port}`);
+      expect(r.stderr).not.toContain("    at ");
+      expect(r.stdout).toBe("");
+    } finally {
+      blocker.close();
+    }
+  });
+});
+
+describe("stdoutFailed", () => {
+  function run(code: string): { exit: number[]; err: string[] } {
+    const seen = { exit: [] as number[], err: [] as string[] };
+    const e = Object.assign(new Error(`${code}: write failed`), { code });
+    stdoutFailed(e, (c) => void seen.exit.push(c), (t) => void seen.err.push(t));
+    return seen;
+  }
+
+  test("EPIPE: exit 0, nothing on stderr", () => {
+    expect(run("EPIPE")).toEqual({ exit: [0], err: [] });
+  });
+
+  test("any other error: one stderr line, exit 1", () => {
+    expect(run("EIO")).toEqual({ exit: [1], err: ["dutch-data: cannot write the result to stdout: EIO: write failed\n"] });
+  });
+});

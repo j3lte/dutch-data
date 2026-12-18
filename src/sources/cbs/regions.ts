@@ -2,10 +2,11 @@
  * Regional classifications ("Gebieden in Nederland <year>": gemeente → provincie, COROP, GGD, veiligheidsregio,
  * politie-eenheid, arbeidsmarktregio, …) and the region/level/within → selection logic the shortcuts share.
  */
-import { cached } from "../../cache.ts";
-import { ToolInputError } from "../../errors.ts";
+import { Effect } from "effect";
+import { Cache } from "../../core/cache/cache.ts";
+import { fromPure, inputError } from "../../core/errors.ts";
 import { latestTable } from "./catalog.ts";
-import { META_TTL_S, getCodes } from "./meta.ts";
+import { META_TTL_S, getCodes, type MetaError, type MetaServices } from "./meta.ts";
 import { buildQuery, run } from "./query.ts";
 import { isGeo, matchCode } from "./select.ts";
 import { pushTo } from "../../lib/multimap.ts";
@@ -41,25 +42,26 @@ function gebiedRow(row: Record<string, Cell>, kolommen: Record<string, { titel: 
 }
 
 /** Every gemeente of the latest (or that year's) "Gebieden in Nederland". One call (~440 KB), cached with Modified. */
-export async function gebieden(year?: string): Promise<Gebied[]> {
-  const t = await latestTable(GEBIEDEN, year);
-  const stored = await cached<{ modified: string; rows: Gebied[] }>(
-    SOURCE_ID,
-    `gebieden:${t.id}`,
-    META_TTL_S,
-    async () => {
-      const r = await run(await buildQuery(t.id, { RegioS: "*" }, "*"));
-      return { modified: t.modified, rows: r.rijen.map((row) => gebiedRow(row, r.kolommen)) };
-    },
-    { valid: (v) => v.modified === t.modified },
-  );
+export const gebieden = Effect.fn("cbs.gebieden")(function* (year?: string): Effect.fn.Return<Gebied[], MetaError, MetaServices> {
+  const t = yield* latestTable(GEBIEDEN, year);
+  const cache = yield* Cache;
+  const fetch = Effect.gen(function* () {
+    const r = yield* run(yield* buildQuery(t.id, { RegioS: "*" }, "*"));
+    return { modified: t.modified, rows: r.rijen.map((row) => gebiedRow(row, r.kolommen)) };
+  });
+  const stored = yield* cache.cached({ source: SOURCE_ID, key: `gebieden:${t.id}`, ttlSeconds: META_TTL_S, valid: (v) => v.modified === t.modified }, fetch);
   return stored.rows;
+});
+
+export interface GebiedenBron {
+  tabel: string;
+  titel: string;
+  bron: string;
 }
 
 /** Source of the classification. */
-export async function gebiedenBron(year?: string): Promise<{ tabel: string; titel: string; bron: string }> {
-  const t = await latestTable(GEBIEDEN, year);
-  return { tabel: t.id, titel: t.title, bron: `https://opendata.cbs.nl/statline/#/CBS/nl/dataset/${t.id}/table` };
+export function gebiedenBron(year?: string): Effect.Effect<GebiedenBron, MetaError, MetaServices> {
+  return Effect.map(latestTable(GEBIEDEN, year), (t) => ({ tabel: t.id, titel: t.title, bron: `https://opendata.cbs.nl/statline/#/CBS/nl/dataset/${t.id}/table` }));
 }
 
 export interface RegionMembers {
@@ -92,9 +94,14 @@ function regionRank(key: string): number {
 }
 
 /** Gemeenten of any higher region (provincie, COROP, GGD, veiligheidsregio, arbeidsmarktregio, …), by code or name. */
-export async function regionMembers(naam: string, year?: string): Promise<RegionMembers> {
-  const groups = matchingRegions(await gebieden(year), regionQuery(naam));
-  if (!groups.size) throw new ToolInputError(`"${naam}" not found as a region in Gebieden in Nederland`, "Use a code (PV26, VR13, GG3406, CR17, AM…) or the exact name (e.g. \"GGD Regio Utrecht\").");
+export const regionMembers = Effect.fn("cbs.regionMembers")(function* (naam: string, year?: string): Effect.fn.Return<RegionMembers, MetaError, MetaServices> {
+  const groups = matchingRegions(yield* gebieden(year), regionQuery(naam));
+  if (!groups.size) return yield* inputError(`"${naam}" not found as a region in Gebieden in Nederland`, "Use a code (PV26, VR13, GG3406, CR17, AM…) or the exact name (e.g. \"GGD Regio Utrecht\").");
+  return membersOf(groups);
+});
+
+/** The preferred matching region with its gemeenten, summed inwoners and the other matches. */
+function membersOf(groups: ReadonlyMap<string, Gebied[]>): RegionMembers {
   const [bestKey, best] = bestRegion(groups);
   const [soortKey = "", code = "", rnaam = ""] = bestKey.split(":");
   let inwoners = 0;
@@ -173,22 +180,20 @@ export interface GeoInput {
 }
 
 /** regions / level / within → selection string for the geo dimension of a table (undefined: not given, or no geo dim). */
-export async function geoSel(meta: Meta, o: GeoInput): Promise<string | undefined> {
+export const geoSel = Effect.fn("cbs.geoSel")(function* (meta: Meta, o: GeoInput): Effect.fn.Return<string | undefined, MetaError, MetaServices> {
   const gd = meta.dims.find(isGeo);
   if (!gd) return undefined;
   if (o.regions?.trim()) return o.regions;
   if (!o.level && !o.within) return undefined;
   const lvl = o.level ? LEVEL_PREFIX[o.level] : "GM";
-  const cl = await getCodes(meta, gd.id);
-  assertLevel(meta.id, cl, lvl, o.level);
+  const cl = yield* getCodes(meta, gd.id);
+  yield* fromPure(() => assertLevel(meta.id, cl, lvl, o.level));
   if (!o.within) return `${lvl}*`;
-  const parent = withinParent(gd, cl, lvl, o.within);
-  return (
-    descendantPrefix(lvl, parent) ??
-    provincieGroup(cl, lvl, parent) ??
-    (await gemeentenOf({ meta, gd, cl, lvl, parent, within: o.within, level: o.level }))
-  );
-}
+  const within = o.within;
+  const parent = yield* fromPure(() => withinParent(gd, cl, lvl, within));
+  const local = descendantPrefix(lvl, parent) ?? provincieGroup(cl, lvl, parent);
+  return local ?? (yield* gemeentenOf({ meta, gd, cl, lvl, parent, within, level: o.level }));
+});
 
 /** A level the table lacks (wijken in a gemeente table) would select nothing and look like "no data": refuse it. */
 function assertLevel(table: string, cl: CodeList, lvl: string, level: Level | undefined): void {
@@ -196,7 +201,7 @@ function assertLevel(table: string, cl: CodeList, lvl: string, level: Level | un
   for (const c of cl.codes) prefixes.add(c.id.slice(0, 2));
   if (prefixes.has(lvl)) return;
   const levels = LEVELS.filter((l) => prefixes.has(LEVEL_PREFIX[l]));
-  throw new ToolInputError(
+  throw inputError(
     `${table} has no ${level ?? "gemeente"} codes`,
     `Levels in this table: ${levels.join(", ") || "none"}.${lvl === "WK" || lvl === "BU" ? " For wijken and buurten use cbs_neighbourhood (Kerncijfers wijken en buurten)." : ""}`,
   );
@@ -247,14 +252,14 @@ interface WithinInput {
 }
 
 /** Gemeenten of a higher region via Gebieden in Nederland (only those the table has); other combinations are refused. */
-async function gemeentenOf(w: WithinInput): Promise<string> {
+const gemeentenOf = Effect.fn("cbs.gemeentenOf")(function* (w: WithinInput): Effect.fn.Return<string, MetaError, MetaServices> {
   if (w.lvl !== "GM" || w.parent.startsWith("GM"))
-    throw new ToolInputError(`within "${w.within}" (${w.parent}) with level ${w.level ?? "gemeente"} is not supported`, `Select the ${w.gd.id} codes directly, e.g. filters {"${w.gd.id}": "GM*"} or a list of codes.`);
+    return yield* inputError(`within "${w.within}" (${w.parent}) with level ${w.level ?? "gemeente"} is not supported`, `Select the ${w.gd.id} codes directly, e.g. filters {"${w.gd.id}": "GM*"} or a list of codes.`);
   const have = new Set(w.cl.codes.map((c) => c.id));
-  const members = (await regionMembers(w.parent)).gemeenten.filter((g) => have.has(g.code)).map((g) => g.code);
-  if (!members.length) throw new ToolInputError(`none of the gemeenten of ${w.within} are in ${w.meta.id}`);
+  const members = (yield* regionMembers(w.parent)).gemeenten.filter((g) => have.has(g.code)).map((g) => g.code);
+  if (!members.length) return yield* inputError(`none of the gemeenten of ${w.within} are in ${w.meta.id}`);
   return members.join(",");
-}
+});
 
 export type RegionLookup =
   | (Gebied & { tabel: string; titel: string; bron: string })
@@ -268,28 +273,40 @@ const REGION_CODE = /^[A-Z]{2}\d+/;
  * A gemeente's regions (by name or GM code), the member gemeenten of a higher region, or (no name) every gemeente
  * with its provincie.
  */
-export async function regionLookup(naam: string | undefined, year?: string): Promise<RegionLookup> {
-  const [rows, bron] = await Promise.all([gebieden(year), gebiedenBron(year)]);
-  if (!naam?.trim()) {
-    return {
-      ...bron,
-      gemeenten: rows.map((r) => {
-        const pv = r.provincies;
-        return { code: r.code, naam: r.naam, provincie: pv && typeof pv === "object" && typeof pv.naam === "string" ? pv.naam : null };
-      }),
-    };
-  }
+export const regionLookup = Effect.fn("cbs.regionLookup")(function* (naam: string | undefined, year?: string): Effect.fn.Return<RegionLookup, MetaError, MetaServices> {
+  const [rows, bron] = yield* Effect.all([gebieden(year), gebiedenBron(year)], { concurrency: "unbounded" });
+  if (!naam?.trim()) return allGemeenten(rows, bron);
+  const hit = asRegionName(naam) ? undefined : gemeenteHit(rows, naam, bron);
+  return hit ?? { ...(yield* regionMembers(naam, year)), ...bron };
+});
+
+/** Every gemeente with its provincie. */
+function allGemeenten(rows: readonly Gebied[], bron: GebiedenBron): RegionLookup {
+  return {
+    ...bron,
+    gemeenten: rows.map((r) => {
+      const pv = r.provincies;
+      return { code: r.code, naam: r.naam, provincie: pv && typeof pv === "object" && typeof pv.naam === "string" ? pv.naam : null };
+    }),
+  };
+}
+
+/** A region suffix ("(PV)") or a region code other than GM: look among the higher regions, not the gemeenten. */
+function asRegionName(naam: string): boolean {
   const up = naam.toUpperCase().trim();
-  const asRegion = REGION_SUFFIX.test(naam.trim()) || (!up.startsWith("GM") && REGION_CODE.test(up));
-  if (!asRegion) {
-    const n = norm(naam);
-    let hit = rows.filter((r) => r.code === up || norm(r.naam) === n);
-    if (!hit.length) {
-      const b = base(naam);
-      hit = rows.filter((r) => base(r.naam) === b);
-    }
-    if (hit.length === 1) return { ...(hit[0] as Gebied), ...bron };
-    if (hit.length > 1) return { gemeenten: hit, ...bron };
+  return REGION_SUFFIX.test(naam.trim()) || (!up.startsWith("GM") && REGION_CODE.test(up));
+}
+
+/** The gemeente by code or name (exact, else base name); several hits all listed; undefined when none. */
+function gemeenteHit(rows: readonly Gebied[], naam: string, bron: GebiedenBron): RegionLookup | undefined {
+  const up = naam.toUpperCase().trim();
+  const n = norm(naam);
+  let hit = rows.filter((r) => r.code === up || norm(r.naam) === n);
+  if (!hit.length) {
+    const b = base(naam);
+    hit = rows.filter((r) => base(r.naam) === b);
   }
-  return { ...(await regionMembers(naam, year)), ...bron };
+  if (hit.length === 1) return { ...(hit[0] as Gebied), ...bron };
+  if (hit.length > 1) return { gemeenten: hit, ...bron };
+  return undefined;
 }

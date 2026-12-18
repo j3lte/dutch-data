@@ -4,21 +4,28 @@
 //   bun run scripts/tool-size.ts            per-source table, then every tool (largest first)
 //   bun run scripts/tool-size.ts --check    fail when a source exceeds its budget (BUDGETS below)
 //
-// The payload is the real one: a tools/list request through the HTTP MCP handler, every source and raw tool enabled.
+// The payload is the real one: a tools/list request through the HTTP MCP app (`httpApp` as a web handler, the real
+// registry and McpServer), every source and raw tool enabled.
 // Bytes are UTF-8 bytes of JSON.stringify(tool); the total is JSON.stringify(tools), so it includes the separators.
-import { createHttpHandler } from "../src/mcp/http.ts";
-import { loadConfig, setConfig } from "../src/config.ts";
-import { setLogLevel } from "../src/log.ts";
-import { sources } from "../src/sources/index.ts";
+import { Layer } from "effect";
+import { HttpRouter } from "effect/http";
+import { servicesLayer } from "../src/app/cli.ts";
+import { httpApp } from "../src/app/http/server.ts";
+import { sources } from "../src/app/registry.ts";
+import { loadConfig } from "../src/core/config.ts";
+import { loggerLayer } from "../src/core/log.ts";
 
 /** Bytes of tool JSON per source. Raise a budget only with a reason: every byte is paid on every prompt. */
 export const BUDGETS: Readonly<Record<string, number>> = {
-  "dutch-data": 450,
-  cbs: 17_300,
-  politie: 22_900,
-  tk: 27_500,
-  rechtspraak: 9_200,
-  overheid: 9_100,
+  "dutch-data": 420,
+  // set from the Effect app's measurement without the duplicate annotations.title (tk 26 631, politie 21 191, cbs
+  // 15 941, rechtspraak 8 499, overheid 8 404 bytes) plus a little headroom; destructiveHint and idempotentHint, which
+  // McpSchema always adds, cost ~45 bytes per tool over 0.2.0's list
+  cbs: 16_200,
+  politie: 21_500,
+  tk: 27_000,
+  rechtspraak: 8_700,
+  overheid: 8_600,
 };
 
 export interface ToolSize {
@@ -102,21 +109,33 @@ export function toolsFromBody(body: string): { name: string }[] {
   return msg.result.tools;
 }
 
-/** tools/list through the HTTP MCP handler with every source and raw tool enabled. */
+const HEADERS = { "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": "2025-06-18" };
+
+function rpc(body: unknown, headers: Record<string, string> = {}): Request {
+  return new Request("http://localhost/mcp", { method: "POST", headers: { ...HEADERS, ...headers }, body: JSON.stringify(body) });
+}
+
+const INITIALIZE = {
+  jsonrpc: "2.0",
+  id: 0,
+  method: "initialize",
+  params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "tool-size", version: "1" } },
+};
+
+/** tools/list through the HTTP MCP app with every source and raw tool enabled (initialize, then the session's list). */
 async function listTools(): Promise<{ name: string }[]> {
-  const config = loadConfig({ RAW_TOOLS: "true" });
-  setConfig(config);
-  setLogLevel("error"); // the handler logs each request to stderr
-  const handler = createHttpHandler(config);
+  const config = loadConfig({ RAW_TOOLS: "true", CACHE_DISABLED: "true" });
+  // the app logs each request to stderr
+  const layer = Layer.merge(httpApp(config).pipe(Layer.provide(servicesLayer(config))), loggerLayer("error"));
+  const web = HttpRouter.toWebHandler(layer, { disableLogger: true });
   try {
-    const req = new Request("http://localhost/mcp", {
-      method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": "2025-06-18" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
-    });
-    return toolsFromBody(await (await handler.handle(req, "127.0.0.1")).text());
+    const init = await web.handler(rpc(INITIALIZE));
+    const session = init.headers.get("mcp-session-id");
+    if (!session) throw new Error(`initialize: no session (HTTP ${init.status}) ${(await init.text()).slice(0, 200)}`);
+    const res = await web.handler(rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }, { "mcp-session-id": session }));
+    return toolsFromBody(await res.text());
   } finally {
-    await handler.close();
+    await web.dispose();
   }
 }
 

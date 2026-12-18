@@ -1,0 +1,226 @@
+/**
+ * Environment parsing: the single source of truth for every env var the app reads, and the AppConfig service that
+ * carries it. Parsed once into a frozen, typed object. Invalid values fail fast with a ConfigError that names the
+ * variable. Empty strings count as unset (plugin configs expand missing vars to "").
+ */
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { Context, Effect, Layer } from "effect";
+import { ConfigError } from "./errors.ts";
+import { isLogLevel, type LogLevel } from "./log.ts";
+
+/**
+ * API keys/tokens a source may use. Add new ones here, in .claude-plugin/plugin.json (userConfig), .mcp.json,
+ * deploy/.env.example and the README. Each is read from DUTCH_DATA_<NAME>, then <NAME>.
+ * Empty on purpose: a key belongs to a dedicated source whose tools use it, and no current source needs one.
+ */
+export const SOURCE_ENV = [] as const satisfies readonly string[];
+export type SourceEnvName = (typeof SOURCE_ENV)[number];
+
+export interface Config {
+  host: string;
+  port: number;
+  mcpPath: string;
+  /**
+   * AUTH_TOKEN as set (trimmed; empty = unset), placeholders included: only `serve` uses it, and checks it at startup
+   * (checkServeConfig). stdio and CLI runs ignore it.
+   */
+  authToken: string | undefined;
+  /** Normalised origins (scheme://host[:port]); ["*"] allows any. Empty: only requests without Origin. */
+  allowedOrigins: readonly string[];
+  rateLimitPerMin: number;
+  trustProxy: boolean;
+  /**
+   * With trustProxy: how many proxies you run in front of the server. The client key is the Nth X-Forwarded-For
+   * entry from the right (each proxy appends the address it saw; entries further left are client-controlled).
+   */
+  trustedProxyHops: number;
+  cacheDir: string;
+  cacheDisabled: boolean;
+  logLevel: LogLevel;
+  /** LOG_LEVEL was set explicitly (CLI runs stay quiet otherwise). */
+  logLevelSet: boolean;
+  /** Register the raw passthrough tools (`<source>_raw` & co). */
+  rawTools: boolean;
+  /** Source ids to load (SOURCES=cbs,tk); undefined = all. Fewer sources = a smaller tool list in every prompt. */
+  sources: readonly string[] | undefined;
+  /** Text encoding of MCP tool results: TOON (default, fewer tokens) or JSON. */
+  outputFormat: OutputFormat;
+  sourceEnv: Readonly<Partial<Record<SourceEnvName, string>>>;
+}
+
+export type OutputFormat = "toon" | "json";
+
+type Env = Record<string, string | undefined>;
+
+/** A value a launcher failed to expand (e.g. "${user_config.x}") counts as unset. */
+const PLACEHOLDER = /^\$\{[^}]*\}$/;
+
+function str(env: Env, name: string): string | undefined {
+  const v = env[name]?.trim();
+  return v && !PLACEHOLDER.test(v) ? v : undefined;
+}
+
+function int(env: Env, name: string, fallback: number, min: number, max: number): number {
+  const raw = str(env, name);
+  if (raw === undefined) return fallback;
+  if (!/^\d+$/.test(raw)) throw new ConfigError({ message: `${name} must be an integer, got "${raw}"` });
+  const n = Number(raw);
+  if (n < min || n > max) throw new ConfigError({ message: `${name} must be between ${min} and ${max}, got ${n}` });
+  return n;
+}
+
+const TRUE = new Set(["1", "true", "yes", "on"]);
+const FALSE = new Set(["0", "false", "no", "off"]);
+
+function bool(env: Env, name: string, fallback: boolean): boolean {
+  const raw = str(env, name)?.toLowerCase();
+  if (raw === undefined) return fallback;
+  if (TRUE.has(raw)) return true;
+  if (FALSE.has(raw)) return false;
+  throw new ConfigError({ message: `${name} must be true or false, got "${raw}"` });
+}
+
+function origins(env: Env): string[] {
+  const raw = str(env, "ALLOWED_ORIGINS");
+  if (!raw) return [];
+  const out: string[] = [];
+  for (const part of raw.split(",")) {
+    const o = part.trim();
+    if (!o) continue;
+    if (o === "*") return ["*"];
+    let url: URL;
+    try {
+      url = new URL(o);
+    } catch {
+      throw new ConfigError({ message: `ALLOWED_ORIGINS: "${o}" is not a valid origin (expected e.g. https://claude.ai)` });
+    }
+    out.push(url.origin);
+  }
+  return out;
+}
+
+function sourceList(env: Env): readonly string[] | undefined {
+  const raw = str(env, "SOURCES")?.toLowerCase();
+  if (!raw || raw === "all" || raw === "*") return undefined;
+  const ids = raw.split(",").map((s) => s.trim()).filter(Boolean);
+  return ids.length ? Object.freeze(ids) : undefined;
+}
+
+function cacheDir(env: Env): string {
+  return (
+    str(env, "CACHE_DIR") ??
+    str(env, "DUTCH_DATA_CACHE_DIR") ??
+    join(str(env, "XDG_CACHE_HOME") ?? join(homedir(), ".cache"), "dutch-data")
+  );
+}
+
+/** The set values of `names`, each read from DUTCH_DATA_<NAME>, then <NAME>. Exported for tests. */
+export function readSourceEnv<N extends string>(env: Env, names: readonly N[]): Partial<Record<N, string>> {
+  const out: Partial<Record<N, string>> = {};
+  for (const name of names) {
+    // DUTCH_DATA_<NAME> is what the Claude Code plugin passes (from its userConfig), so it does not shadow a key
+    // already exported in the shell; it wins when set
+    const v = str(env, `DUTCH_DATA_${name}`) ?? str(env, name);
+    if (v !== undefined) out[name] = v;
+  }
+  return out;
+}
+
+/** Shortest AUTH_TOKEN serve accepts: the failed-auth throttle is per client, so guessing must be hopeless anyway. */
+export const MIN_AUTH_TOKEN_LENGTH = 16;
+
+/**
+ * AUTH_TOKEN is the exception to "a placeholder counts as unset": it is kept as is, and checkServeConfig refuses it,
+ * because silently running without auth when a launcher failed to expand ${AUTH_TOKEN} would expose the server.
+ */
+function authToken(env: Env): string | undefined {
+  return env.AUTH_TOKEN?.trim() || undefined;
+}
+
+/**
+ * Checks for `serve` only, run at its startup: stdio and CLI runs never use AUTH_TOKEN, so an unexpanded plugin
+ * placeholder must not stop them. Never puts the token itself in a message.
+ */
+export function checkServeConfig(config: Config): void {
+  const token = config.authToken;
+  if (token === undefined) return;
+  if (PLACEHOLDER.test(token))
+    throw new ConfigError({ message: `AUTH_TOKEN is an unexpanded placeholder ("${token}"): set a real token, or unset it to run without auth` });
+  if (token.length < MIN_AUTH_TOKEN_LENGTH)
+    throw new ConfigError({
+      message: `AUTH_TOKEN is too short: use at least ${MIN_AUTH_TOKEN_LENGTH} characters, e.g. a random one from \`openssl rand -hex 32\``,
+    });
+}
+
+export function loadConfig(env: Env = process.env): Config {
+  const mcpPath = str(env, "MCP_PATH") ?? "/mcp";
+  if (!mcpPath.startsWith("/")) throw new ConfigError({ message: `MCP_PATH must start with "/", got "${mcpPath}"` });
+  if (mcpPath === "/healthz") throw new ConfigError({ message: "MCP_PATH cannot be /healthz" });
+
+  const rawLogLevel = str(env, "LOG_LEVEL");
+  const logLevel = (rawLogLevel ?? "info").toLowerCase();
+  if (!isLogLevel(logLevel)) throw new ConfigError({ message: `LOG_LEVEL must be error, warn, info or debug, got "${logLevel}"` });
+
+  const outputFormat = (str(env, "OUTPUT_FORMAT") ?? "toon").toLowerCase();
+  if (outputFormat !== "toon" && outputFormat !== "json")
+    throw new ConfigError({ message: `OUTPUT_FORMAT must be toon or json, got "${outputFormat}"` });
+
+  return Object.freeze({
+    host: str(env, "HOST") ?? "127.0.0.1",
+    port: int(env, "PORT", 3000, 0, 65535),
+    mcpPath,
+    authToken: authToken(env),
+    allowedOrigins: Object.freeze(origins(env)),
+    rateLimitPerMin: int(env, "RATE_LIMIT_PER_MIN", 60, 0, 1_000_000),
+    trustProxy: bool(env, "TRUST_PROXY", false),
+    trustedProxyHops: int(env, "TRUSTED_PROXY_HOPS", 1, 1, 10),
+    cacheDir: cacheDir(env),
+    cacheDisabled: bool(env, "CACHE_DISABLED", false),
+    rawTools: bool(env, "RAW_TOOLS", true),
+    sources: sourceList(env),
+    logLevel,
+    logLevelSet: rawLogLevel !== undefined,
+    outputFormat,
+    sourceEnv: Object.freeze(readSourceEnv(env, SOURCE_ENV)),
+  });
+}
+
+export class AppConfig extends Context.Service<AppConfig, Config>()("dutch-data/AppConfig") {}
+
+export function configLayer(config: Config): Layer.Layer<AppConfig> {
+  return Layer.succeed(AppConfig, config);
+}
+
+/** Parse `env`; `o.outputFormat` (a --toon/--json flag) wins over OUTPUT_FORMAT. Invalid env fails with ConfigError. */
+export function configFromEnv(
+  env: Record<string, string | undefined>,
+  o: { outputFormat?: OutputFormat } = {},
+): Layer.Layer<AppConfig, ConfigError> {
+  return Layer.effect(
+    AppConfig,
+    Effect.try({
+      try: () => {
+        const config = loadConfig(env);
+        return o.outputFormat === undefined ? config : Object.freeze({ ...config, outputFormat: o.outputFormat });
+      },
+      catch: (e) => (e instanceof ConfigError ? e : new ConfigError({ message: e instanceof Error ? e.message : String(e) })),
+    }),
+  );
+}
+
+/** Pull `--toon` / `--json` out of `args`. Other arguments stay in `rest` (the caller rejects leftovers). */
+export function parseFormatFlags(args: readonly string[]): { format?: OutputFormat; rest: string[] } | { error: string } {
+  let format: OutputFormat | undefined;
+  const rest: string[] = [];
+  for (const arg of args) {
+    if (arg !== "--toon" && arg !== "--json") {
+      rest.push(arg);
+      continue;
+    }
+    const flag = arg === "--toon" ? "toon" : "json";
+    if (format !== undefined && format !== flag) return { error: "use either --toon or --json, not both" };
+    format = flag;
+  }
+  return { format, rest };
+}

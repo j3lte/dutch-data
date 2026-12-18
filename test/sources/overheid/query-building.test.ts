@@ -1,6 +1,6 @@
 // Filter/agg parsing, query building per protocol, CSV parsing and the client-side engine (no network).
 import { describe, expect, test } from "bun:test";
-import { ToolInputError } from "../../../src/errors.ts";
+import { ToolInputError } from "../../../src/core/errors.ts";
 import { arcgisWhere } from "../../../src/sources/overheid/arcgis.ts";
 import { authorityFq, buildFq } from "../../../src/sources/overheid/catalog.ts";
 import { createLineSplitter, sniffDelimiter, splitCsvLine } from "../../../src/sources/overheid/csv.ts";

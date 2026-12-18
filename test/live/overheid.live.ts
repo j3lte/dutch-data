@@ -2,7 +2,7 @@
  * Live smoke tests for the overheid source (data.overheid.nl, RDW, PDOK, ArcGIS hubs, CSV downloads).
  * `bun run test:live overheid [name filter]`. dutch-data sends no API keys: a keyed API answers 401 with a hint.
  */
-import { UpstreamError } from "../../src/errors.ts";
+import { UpstreamError } from "../../src/core/errors.ts";
 import { assert, callTool, type LiveCase, rejects } from "./index.ts";
 
 type Obj = Record<string, unknown>;

@@ -8,10 +8,11 @@
  * occasional outages of minutes (500/504 on every query). Diagnostics come back as HTTP 200 with a
  * <…:diagnostic><…:message> whose namespace prefix varies.
  */
-import { cached } from "../../cache.ts";
-import { ToolInputError } from "../../errors.ts";
-import { readText, request, Throttle } from "../../http-client.ts";
-import { SOURCE_ID, TTL } from "./odata.ts";
+import { Effect } from "effect";
+import { Cache } from "../../core/cache/cache.ts";
+import { inputError } from "../../core/errors.ts";
+import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
+import { SOURCE_ID, TTL, type TkFn } from "./odata.ts";
 import { decode } from "../../lib/xml.ts";
 
 export const SRU = "https://repository.overheid.nl/sru";
@@ -33,8 +34,10 @@ export const SOORTEN: ReadonlyMap<string, string> = new Map(Object.entries({
 /** Publication types not issued by the Staten-Generaal. */
 const NOT_PARLIAMENT = new Set(["Staatsblad"]);
 
-// "fair use", no published numbers; 20 sequential + 10 parallel requests were all served
-const throttle = new Throttle(5);
+// "fair use", no published numbers; 20 sequential + 10 parallel requests were all served. Another host than the
+// gegevensmagazijn: its own throttle, and its own breaker (its outages of minutes must not cut off the OData tools)
+const THROTTLE = { key: "tk-sru", perSecond: 5 } as const;
+export const SRU_BREAKER = "tk-sru";
 
 export interface SruOptions {
   term?: string;
@@ -128,20 +131,34 @@ export function buildCql(o: SruOptions): string {
   return parts.join(" AND ") + (o.relevantie ? "" : " sortBy dt.date/sort.descending");
 }
 
-const tagRes = new Map<string, RegExp>();
+const TAGS = [
+  "dcterms:identifier",
+  "dcterms:date",
+  "dcterms:title",
+  "dcterms:creator",
+  "overheidwetgeving:dossiernummer",
+  "overheidwetgeving:ondernummer",
+  "overheidwetgeving:indiener",
+  "overheidwetgeving:publicatienaam",
+  "overheidwetgeving:subrubriek",
+  "overheidwetgeving:documenttitel",
+  "overheidwetgeving:dossiertitel",
+  "gzd:preferredUrl",
+  "gzd:url",
+] as const;
+type Tag = (typeof TAGS)[number];
 
-function all(x: string, tag: string): string[] {
-  let re = tagRes.get(tag);
-  if (!re) {
-    re = new RegExp(`<${tag}(?:\\s[^>]*)?>([^<]*)</${tag}>`, "g");
-    tagRes.set(tag, re);
-  }
+/** One regexp per tag, built once. */
+const TAG_RES: ReadonlyMap<Tag, RegExp> = new Map(TAGS.map((t) => [t, new RegExp(`<${t}(?:\\s[^>]*)?>([^<]*)</${t}>`, "g")]));
+
+function all(x: string, tag: Tag): string[] {
+  const re = TAG_RES.get(tag) as RegExp;
   const out: string[] = [];
   for (const m of x.matchAll(re)) out.push(decode(m[1] ?? "").trim());
   return out;
 }
 
-function first(x: string, tag: string): string | null {
+function first(x: string, tag: Tag): string | null {
   return all(x, tag)[0] ?? null;
 }
 
@@ -197,27 +214,27 @@ export function sruUrl(o: SruOptions): string {
   return `${SRU}?${params}`;
 }
 
-async function fetchSru(url: string): Promise<SruResult> {
-  const opts = { source: SOURCE_ID, throttle, timeoutMs: 25_000 };
-  const xml = await readText(await request(url, opts), opts);
-  const diag = sruDiagnostic(xml);
-  if (diag)
-    throw new ToolInputError(
-      `full-text search rejected the query: ${diag}`,
-      'Use plain words or "quoted phrases"; narrow with since/until, kind, subrubriek or dossier.',
-    );
-  return parseSru(xml);
-}
+const SRU_HINT = 'Use plain words or "quoted phrases"; narrow with since/until, kind, subrubriek or dossier.';
 
-export async function sruSearch(o: SruOptions, ttl: number = TTL.search): Promise<SruResult> {
+const fetchSru = Effect.fn("tk.fetchSru")(function* (url: string): TkFn<SruResult> {
+  const up = yield* Upstream;
+  const spec: RequestSpec = { source: SOURCE_ID, url, throttle: THROTTLE, timeoutMs: 25_000, breakerKey: SRU_BREAKER };
+  const xml = yield* up.text(spec);
+  const diag = sruDiagnostic(xml);
+  if (diag) return yield* inputError(`full-text search rejected the query: ${diag}`, SRU_HINT);
+  return parseSru(xml);
+});
+
+export const sruSearch = Effect.fn("tk.sruSearch")(function* (o: SruOptions, ttl: number = TTL.search): TkFn<SruResult> {
   if ((o.start ?? 1) > SRU_MAX_START)
-    throw new ToolInputError(
+    return yield* inputError(
       `the full-text index serves only the first 10 000 hits (start ≤ ${SRU_MAX_START})`,
       "Narrow the search with since/until, kind or dossier instead of paging deeper.",
     );
   const url = sruUrl(o);
-  return cached(SOURCE_ID, `sru:${url}`, ttl, () => fetchSru(url));
-}
+  const cache = yield* Cache;
+  return yield* cache.cached({ source: SOURCE_ID, key: `sru:${url}`, ttlSeconds: ttl }, fetchSru(url));
+});
 
 /**
  * Hosts that serve officiële publicaties. The manifestation URL comes out of a search response; anything else (a
@@ -226,17 +243,24 @@ export async function sruSearch(o: SruOptions, ttl: number = TTL.search): Promis
 const PUBLICATION_HOSTS = new Set(["repository.overheid.nl", "zoek.officielebekendmakingen.nl"]);
 
 /** XML (or PDF for blg-) manifestation of a publication id such as kst-37020-XIV-87, h-tk-…, ah-tk-…, blg-…. */
-export async function publicationUrl(id: string): Promise<{ url: string; meta: SruItem } | null> {
-  const { items } = await sruSearch({ identifier: id, top: 1, relevantie: true }, TTL.publicationLookup);
+export const publicationUrl = Effect.fn("tk.publicationUrl")(function* (id: string): TkFn<{ url: string; meta: SruItem } | null> {
+  const { items } = yield* sruSearch({ identifier: id, top: 1, relevantie: true }, TTL.publicationLookup);
   const it = items[0];
   if (!it?.xml) return null;
+  if (!isPublicationHost(it.xml))
+    return yield* inputError(
+      `publication ${id} points to an unexpected location (${it.xml.slice(0, 120)})`,
+      `Open it on officielebekendmakingen.nl: ${it.url ?? id}`,
+    );
+  return { url: it.xml, meta: it };
+});
+
+function isPublicationHost(url: string): boolean {
   let u: URL;
   try {
-    u = new URL(it.xml);
+    u = new URL(url);
   } catch {
-    u = new URL("invalid:");
+    return false;
   }
-  if (u.protocol !== "https:" || !PUBLICATION_HOSTS.has(u.hostname))
-    throw new ToolInputError(`publication ${id} points to an unexpected location (${it.xml.slice(0, 120)})`, `Open it on officielebekendmakingen.nl: ${it.url ?? id}`);
-  return { url: it.xml, meta: it };
+  return u.protocol === "https:" && PUBLICATION_HOSTS.has(u.hostname);
 }

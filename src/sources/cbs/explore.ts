@@ -1,15 +1,17 @@
 /**
  * Discovery: catalog search, table info, code lists, methodology text, and raw OData passthrough (CBS hosts only).
  */
-import { ToolInputError } from "../../errors.ts";
-import { catalog, catalogDerden, searchCatalog, searchDescriptions, type SearchOptions } from "./catalog.ts";
-import { getJson } from "../../lib/odata.ts";
+import { Effect } from "effect";
+import { fromPure, inputError } from "../../core/errors.ts";
+import { getJson } from "../../core/http/odata.ts";
 import { norm } from "../../lib/text.ts";
+import { catalog, catalogDerden, searchCatalog, searchDescriptions, type SearchOptions } from "./catalog.ts";
 import { CBS, V3_CBS, V3_DERDEN, V4 } from "./http.ts";
-import { getCodes, getDescription, getMeta } from "./meta.ts";
+import { getCodes, getDescription, getMeta, type MetaError, type MetaServices } from "./meta.ts";
 import { isGeo, isTime } from "./select.ts";
-import type { CatEntry } from "./types.ts";
-import { CapError, V3_CAP } from "./v3.ts";
+import type { CatEntry, CodeList, Dim, Meta } from "./types.ts";
+import { type CapError, capRefusal, V3_CAP } from "./v3.ts";
+import type { Upstream } from "../../core/http/upstream.ts";
 
 export interface SearchInput {
   query: string;
@@ -46,45 +48,49 @@ function hit(e: CatEntry): SearchHit {
   };
 }
 
+type Explore<A> = Effect.Effect<A, MetaError, MetaServices>;
+type ExploreFn<A> = Effect.fn.Return<A, MetaError, MetaServices>;
+
 /** Search the catalog titles; no hit (or `deep`): also v4 descriptions server-side, then partial title matches. */
-export async function searchTables(input: SearchInput): Promise<SearchHit[]> {
+export const searchTables = Effect.fn("cbs.searchTables")(function* (input: SearchInput): ExploreFn<SearchHit[]> {
   const wanted = input.catalog?.trim();
-  const cat = wanted ? await derdenCatalog(wanted) : await catalog();
+  const cat = wanted ? yield* derdenCatalog(wanted) : yield* catalog();
   const sopts = { all: !!input.includeDiscontinued, lang: input.english ? "en" : wanted ? "all" : "nl", top: input.limit ?? 15 };
   const hits = searchCatalog(cat, input.query, sopts);
-  if ((!hits.length || input.deep) && !input.english && !wanted) return (await deepSearch(cat, input.query, hits, sopts)).map(hit);
+  if ((!hits.length || input.deep) && !input.english && !wanted) return (yield* deepSearch(cat, input.query, hits, sopts)).map(hit);
   return hits.map(hit);
-}
+});
 
 /** Tables of one third-party catalog on dataderden.cbs.nl ("derden": all of them). */
-async function derdenCatalog(wanted: string): Promise<readonly CatEntry[]> {
-  const derden = await catalogDerden();
+const derdenCatalog = Effect.fn("cbs.derdenCatalog")(function* (wanted: string): ExploreFn<readonly CatEntry[]> {
+  const derden = yield* catalogDerden();
   const n = norm(wanted);
   const cat = n === "derden" ? derden : derden.filter((e) => norm(e.catalog) === n);
   if (!cat.length) {
     const names = [...new Set(derden.map((e) => e.catalog))];
-    throw new ToolInputError(`no third-party catalog "${wanted}" on dataderden.cbs.nl`, `Catalogs: ${names.join(", ")} (or "derden" for all).`);
+    return yield* inputError(`no third-party catalog "${wanted}" on dataderden.cbs.nl`, `Catalogs: ${names.join(", ")} (or "derden" for all).`);
   }
   return cat;
-}
+});
 
 /**
  * Titles often omit the topic: add the tables whose descriptions match (server-side, v4) to the title hits; with
  * still nothing, partial title matches. Appends to `hits`.
  */
-async function deepSearch(cat: readonly CatEntry[], query: string, hits: CatEntry[], sopts: SearchOptions & { all: boolean; top: number }): Promise<CatEntry[]> {
-  const deep = await searchDescriptions(query, sopts.all, sopts.top);
-  const byId = new Map<string, CatEntry>();
-  for (const e of cat) byId.set(e.id.toLowerCase(), e);
-  const seen = new Set(hits);
-  for (const d of deep) {
-    const e = byId.get(d.id.toLowerCase());
-    if (e && !seen.has(e)) {
-      seen.add(e);
-      hits.push(e);
+function deepSearch(cat: readonly CatEntry[], query: string, hits: CatEntry[], sopts: SearchOptions & { all: boolean; top: number }): Explore<CatEntry[]> {
+  return Effect.map(searchDescriptions(query, sopts.all, sopts.top), (deep) => {
+    const byId = new Map<string, CatEntry>();
+    for (const e of cat) byId.set(e.id.toLowerCase(), e);
+    const seen = new Set(hits);
+    for (const d of deep) {
+      const e = byId.get(d.id.toLowerCase());
+      if (e && !seen.has(e)) {
+        seen.add(e);
+        hits.push(e);
+      }
     }
-  }
-  return hits.length ? hits : searchCatalog(cat, query, { ...sopts, partial: true });
+    return hits.length ? hits : searchCatalog(cat, query, { ...sopts, partial: true });
+  });
 }
 
 export interface InfoDimension {
@@ -108,56 +114,66 @@ export interface MeasureInfo {
   groep: string | null;
 }
 
+export interface TableInfo {
+  id: string;
+  titel: string;
+  samenvatting?: string;
+  periode?: string;
+  frequentie?: string;
+  gewijzigd: string;
+  status: string;
+  api: "v4" | "v3";
+  bron: string;
+  dimensies: InfoDimension[];
+  onderwerpen: number;
+  measures: MeasureInfo[];
+  let?: string;
+}
+
 /** Dimensions (code counts, periods, geo levels, groups) and measures of a table. */
-export async function tableInfo(table: string, all = false, v3 = false) {
-  const meta = await getMeta(table, v3);
-  const dims = await Promise.all(
-    meta.dims.map(async (d): Promise<InfoDimension> => {
-      const cl = await getCodes(meta, d.id);
-      const out: InfoDimension = { id: d.id, titel: d.title, soort: d.kind, codes: cl.codes.length };
-      if (isTime(d)) {
-        const first = cl.codes[0]?.id;
-        const last = cl.codes.at(-1)?.id;
-        if (first) out.van = first;
-        if (last) out.tot = last;
-        const st: string[] = [];
-        for (const c of cl.codes) if (c.status && !/^definitief$/i.test(c.status)) st.push(`${c.id}:${c.status}`);
-        if (st.length) out.nietDefinitief = st.slice(-8);
-      } else if (isGeo(d)) {
-        const lv: Record<string, number> = {};
-        for (const c of cl.codes) {
-          const p = c.id.slice(0, 2);
-          lv[p] = (lv[p] ?? 0) + 1;
-        }
-        out.niveaus = lv;
-      } else out.voorbeelden = cl.codes.slice(0, all ? 999 : 8).map((c) => `${c.id}=${c.title}`);
-      if (cl.groups.length)
-        out.groepen = cl.groups
-          .filter((g) => !g.parent || all)
-          .slice(0, 15)
-          .map((g) => `${g.id}=${g.title}`);
-      return out;
-    }),
-  );
+export const tableInfo = Effect.fn("cbs.tableInfo")(function* (table: string, all = false, v3 = false): ExploreFn<TableInfo> {
+  const meta = yield* getMeta(table, v3);
+  const dims = yield* Effect.forEach(meta.dims, (d) => Effect.map(getCodes(meta, d.id), (cl) => infoDimension(d, cl, all)), { concurrency: 4 });
+  return infoOf(meta, dims, all);
+});
+
+/** One dimension of cbs_table_info: code count, then periods, geo levels or examples, and top groups. */
+function infoDimension(d: Dim, cl: CodeList, all: boolean): InfoDimension {
+  const out: InfoDimension = { id: d.id, titel: d.title, soort: d.kind, codes: cl.codes.length };
+  if (isTime(d)) periodInfo(out, cl);
+  else if (isGeo(d)) {
+    const lv: Record<string, number> = {};
+    for (const c of cl.codes) {
+      const p = c.id.slice(0, 2);
+      lv[p] = (lv[p] ?? 0) + 1;
+    }
+    out.niveaus = lv;
+  } else out.voorbeelden = cl.codes.slice(0, all ? 999 : 8).map((c) => `${c.id}=${c.title}`);
+  if (cl.groups.length)
+    out.groepen = cl.groups
+      .filter((g) => !g.parent || all)
+      .slice(0, 15)
+      .map((g) => `${g.id}=${g.title}`);
+  return out;
+}
+
+/** First and last period, and the last few that are not final. */
+function periodInfo(out: InfoDimension, cl: CodeList): void {
+  const first = cl.codes[0]?.id;
+  const last = cl.codes.at(-1)?.id;
+  if (first) out.van = first;
+  if (last) out.tot = last;
+  const st: string[] = [];
+  for (const c of cl.codes) if (c.status && !/^definitief$/i.test(c.status)) st.push(`${c.id}:${c.status}`);
+  if (st.length) out.nietDefinitief = st.slice(-8);
+}
+
+function infoOf(meta: Meta, dims: InfoDimension[], all: boolean): TableInfo {
   const n = meta.measures.length;
   const notes: string[] = [];
   if (meta.note) notes.push(meta.note);
   if (n > 60 && !all) notes.push(`showing 40 of ${n} measures; all=true for every measure, or cbs_codes ${meta.id} Measure <word>`);
-  const out: {
-    id: string;
-    titel: string;
-    samenvatting?: string;
-    periode?: string;
-    frequentie?: string;
-    gewijzigd: string;
-    status: string;
-    api: "v4" | "v3";
-    bron: string;
-    dimensies: InfoDimension[];
-    onderwerpen: number;
-    measures: MeasureInfo[];
-    let?: string;
-  } = {
+  return {
     id: meta.id,
     titel: meta.title,
     ...(meta.summary ? { samenvatting: meta.summary } : {}),
@@ -172,7 +188,6 @@ export async function tableInfo(table: string, all = false, v3 = false) {
     measures: meta.measures.slice(0, all || n <= 60 ? n : 40).map(measureInfo),
     ...(notes.length ? { let: notes.join("; ") } : {}),
   };
-  return out;
 }
 
 function measureInfo(m: { id: string; key: string; title: string; unit?: string; group?: string }): MeasureInfo {
@@ -214,29 +229,36 @@ function capped<T>(meta: { id: string; bron: string }, dimensie: string, list: r
 }
 
 /** Code list of one dimension (or the measures), filtered by a search fragment and/or a hierarchy group. */
-export async function codes(input: CodesInput): Promise<CodesResult<MeasureInfo> | CodesResult<CodeInfo>> {
-  const meta = await getMeta(input.table, !!input.v3);
+export const codes = Effect.fn("cbs.codes")(function* (input: CodesInput): ExploreFn<CodesResult<MeasureInfo> | CodesResult<CodeInfo>> {
+  const meta = yield* getMeta(input.table, !!input.v3);
   const n = norm(input.search ?? "");
   const lim = input.limit ?? 200;
-  if (MEASURE_DIM.test(input.dimension.trim())) {
-    const out: MeasureInfo[] = [];
-    for (const m of meta.measures) if (!n || norm(`${m.id} ${m.group ?? ""} ${m.title}`).includes(n)) out.push(measureInfo(m));
-    return capped(meta, "Measure", out, lim);
-  }
+  if (MEASURE_DIM.test(input.dimension.trim())) return measureCodes(meta, n, lim);
   const want = input.dimension.trim().toLowerCase();
   const d = meta.dims.find((x) => x.id.toLowerCase() === want);
-  if (!d) throw new ToolInputError(`${meta.id} has no dimension ${input.dimension}`, `Dimensions: ${meta.dims.map((x) => x.id).join(", ")}, or Measure.`);
-  const cl = await getCodes(meta, d.id);
+  if (!d) return yield* inputError(`${meta.id} has no dimension ${input.dimension}`, `Dimensions: ${meta.dims.map((x) => x.id).join(", ")}, or Measure.`);
+  const cl = yield* getCodes(meta, d.id);
+  return yield* fromPure(() => dimCodes(meta, d, cl, { group: input.group, n, lim }));
+});
+
+function measureCodes(meta: Meta, n: string, lim: number): CodesResult<MeasureInfo> {
+  const out: MeasureInfo[] = [];
+  for (const m of meta.measures) if (!n || norm(`${m.id} ${m.group ?? ""} ${m.title}`).includes(n)) out.push(measureInfo(m));
+  return capped(meta, "Measure", out, lim);
+}
+
+/** Codes of a dimension, in a group and matching the search fragment `n`, capped to `lim`. */
+function dimCodes(meta: Meta, d: Dim, cl: CodeList, o: { group: string | undefined; n: string; lim: number }): CodesResult<CodeInfo> {
   const gt = new Map(cl.groups.map((g) => [g.id, g.title]));
   let list = cl.codes;
-  if (input.group?.trim()) {
-    const gq = norm(input.group);
+  if (o.group?.trim()) {
+    const gq = norm(o.group);
     const ids = new Set(cl.groups.filter((g) => g.id.toLowerCase() === gq || norm(g.title).includes(gq)).map((g) => g.id));
-    if (!ids.size) throw new ToolInputError(`no group "${input.group}" in ${d.id}`, cl.groups.length ? `Groups: ${cl.groups.slice(0, 30).map((g) => `${g.id}=${g.title}`).join(", ")}.` : `${d.id} has no groups.`);
+    if (!ids.size) throw inputError(`no group "${o.group}" in ${d.id}`, cl.groups.length ? `Groups: ${cl.groups.slice(0, 30).map((g) => `${g.id}=${g.title}`).join(", ")}.` : `${d.id} has no groups.`);
     list = list.filter((c) => c.group && ids.has(c.group));
   }
-  if (n) list = list.filter((c) => norm(`${c.id} ${c.title}`).includes(n));
-  const out = capped(meta, d.id, list, lim);
+  if (o.n) list = list.filter((c) => norm(`${c.id} ${c.title}`).includes(o.n));
+  const out = capped(meta, d.id, list, o.lim);
   return {
     ...out,
     codes: out.codes.map((c): CodeInfo => {
@@ -254,10 +276,25 @@ const ENTITY = /&(amp|lt|gt|quot|#39|apos|nbsp);/g;
 const SECTION_SPLIT = /\n(?=\d+\. [A-Z][A-Z ,/&-]+\n)/;
 const SECTION_HEAD = /^(\d+)\. ([A-Z][A-Z ,/&-]+)\n/;
 
+export interface MethodologyResult {
+  tabel: string;
+  titel: string;
+  bron: string;
+  sectie?: string;
+  secties: string[];
+  tekst: string;
+  let?: string;
+}
+
 /** Methodology text (toelichting) of a table as plain text, whole or one numbered section. */
-export async function methodology(table: string, section?: string, v3 = false) {
-  const meta = await getMeta(table, v3);
-  const text = (await getDescription(meta))
+export const methodology = Effect.fn("cbs.methodology")(function* (table: string, section?: string, v3 = false): ExploreFn<MethodologyResult> {
+  const meta = yield* getMeta(table, v3);
+  const html = yield* getDescription(meta);
+  return methodologyOf(meta, html, section);
+});
+
+function methodologyOf(meta: Meta, html: string, section: string | undefined): MethodologyResult {
+  const text = html
     .replace(LINK, "$2 ($1)")
     .replace(TAG, "")
     .replace(ENTITY, (e) => ENTITIES[e] ?? e)
@@ -268,13 +305,7 @@ export async function methodology(table: string, section?: string, v3 = false) {
     const m = p.match(SECTION_HEAD);
     if (m) secties.push(`${m[1]}. ${(m[2] as string).trim()}`);
   }
-  const out: { tabel: string; titel: string; bron: string; sectie?: string; secties: string[]; tekst: string; let?: string } = {
-    tabel: meta.id,
-    titel: meta.title,
-    bron: meta.bron,
-    secties,
-    tekst: text.trim(),
-  };
+  const out: MethodologyResult = { tabel: meta.id, titel: meta.title, bron: meta.bron, secties, tekst: text.trim() };
   if (section?.trim()) {
     const want = `${section.trim().replace(/\.$/, "")}. `;
     const p = parts.find((x) => x.startsWith(want));
@@ -306,24 +337,24 @@ export function rawParams(p: Record<string, string | number> | string | undefine
     try {
       return rawParams(JSON.parse(s) as Record<string, string | number>);
     } catch {
-      throw new ToolInputError("params is not valid JSON", 'Pass an object like {"$filter": "…", "$top": 10} or a query string "$filter=…&$top=10".');
+      throw inputError("params is not valid JSON", 'Pass an object like {"$filter": "…", "$top": 10} or a query string "$filter=…&$top=10".');
     }
   }
   return s.split(PARAM_SPLIT).map((kv) => {
     const i = kv.indexOf("=");
-    if (i < 1) throw new ToolInputError(`params: "${kv}" is not key=value`);
+    if (i < 1) throw inputError(`params: "${kv}" is not key=value`);
     return [kv.slice(0, i).trim(), kv.slice(i + 1)];
   });
 }
 
 /** Raw OData GET on a CBS host (v4 path relative to datasets.cbs.nl/odata/v1, or a full CBS URL). */
-export async function rawQuery(path: string, params: Record<string, string | number> | string | undefined, limit = 500): Promise<RawPage | RawEntity> {
-  const req = rawRequest(rawUrl(path), rawParams(params), limit);
-  const j = await rawGet(req.url);
+export const rawQuery = Effect.fn("cbs.rawQuery")(function* (path: string, params: Record<string, string | number> | string | undefined, limit = 500): Effect.fn.Return<RawPage | RawEntity, MetaError, Upstream> {
+  const req = yield* fromPure(() => rawRequest(rawUrl(path), rawParams(params), limit));
+  const j = yield* rawGet(req.url);
   const shown = decodedUrl(req.url);
   if (isPage(j)) return rawPage(j, { url: shown, limit: req.limit, added: req.added });
   return { url: shown, waarde: j };
-}
+});
 
 /** A v4 path or a full URL; only https on the three CBS OData hosts. */
 export function rawUrl(path: string): URL {
@@ -333,10 +364,10 @@ export function rawUrl(path: string): URL {
   try {
     url = new URL(full);
   } catch {
-    throw new ToolInputError(`not a valid path or URL: ${path}`);
+    throw inputError(`not a valid path or URL: ${path}`);
   }
   if (url.protocol !== "https:" || !RAW_HOSTS.has(url.hostname))
-    throw new ToolInputError(`only CBS OData hosts are allowed (${[...RAW_HOSTS].join(", ")})`, 'Use a v4 path like "CBS/03759ned/Observations" or a https://opendata.cbs.nl/ODataApi/… URL.');
+    throw inputError(`only CBS OData hosts are allowed (${[...RAW_HOSTS].join(", ")})`, 'Use a v4 path like "CBS/03759ned/Observations" or a https://opendata.cbs.nl/ODataApi/… URL.');
   assertDecodable(url.pathname, path);
   return url;
 }
@@ -346,7 +377,7 @@ function assertDecodable(pathname: string, path: string): void {
   try {
     decodeURIComponent(pathname);
   } catch {
-    throw new ToolInputError(`malformed %-escape in path: ${path}`, "Write a literal % as %25, or give the path unencoded.");
+    throw inputError(`malformed %-escape in path: ${path}`, "Write a literal % as %25, or give the path unencoded.");
   }
 }
 
@@ -378,15 +409,13 @@ function needsTop(url: URL, query: string): boolean {
 }
 
 /** GET; the v3 row cap becomes a ToolInputError with what to do instead. */
-async function rawGet(url: string): Promise<unknown> {
+function rawGet(url: string): Effect.Effect<unknown, MetaError, Upstream> {
   // the host is one of three fixed CBS hosts (checked in rawUrl): no publicOnly guard needed
-  try {
-    return await getJson<unknown>(url, CBS);
-  } catch (e) {
-    if (e instanceof CapError)
-      throw new ToolInputError(`more than ${V3_CAP} rows: the v3 ODataApi refuses this request`, "Add $top or a narrower $filter, or use the same URL with /ODataFeed/ instead of /ODataApi/ (pages of 10 000).");
-    throw e;
-  }
+  return getJson<unknown, CapError>(url, { ...CBS, refuse: capRefusal }).pipe(
+    Effect.catchTag("CapError", () =>
+      Effect.fail(inputError(`more than ${V3_CAP} rows: the v3 ODataApi refuses this request`, "Add $top or a narrower $filter, or use the same URL with /ODataFeed/ instead of /ODataApi/ (pages of 10 000).")),
+    ),
+  );
 }
 
 /** The URL as shown to the caller: decoded when that is valid, else as sent. */

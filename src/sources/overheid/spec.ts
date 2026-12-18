@@ -3,7 +3,7 @@
  * input, and the client-side engine for what a server can't do: filter → group/aggregate → order → select →
  * offset/limit, in one streaming pass (rows are fed one by one; grouping keeps running aggregates, not values).
  */
-import { ToolInputError } from "../../errors.ts";
+import { inputError, type ToolInputError } from "../../core/errors.ts";
 
 export type Row = Record<string, unknown>;
 export type Op = "=" | "!=" | ">" | ">=" | "<" | "<=" | "~";
@@ -25,15 +25,15 @@ export interface Spec {
   filters: Cond[];
   /** Native expression for the backend (SoQL / ArcGIS SQL); ANDed with filters. */
   where?: string;
-  select?: string[];
-  group?: string[];
+  select?: readonly string[];
+  group?: readonly string[];
   agg?: Agg;
   order?: Order;
   limit: number;
   offset?: number;
   count?: boolean;
   /** minLon,minLat,maxLon,maxLat (WGS84) */
-  bbox?: number[];
+  bbox?: readonly number[];
   geo?: boolean;
   /** Layer / collection / feature type. */
   laag?: string;
@@ -64,7 +64,7 @@ const FILTER_HINT = "Use veld=waarde; operators: = != > >= < <= and ~ (contains)
 /** "veld>=10", "naam~utrecht", "kenteken=AB12CD" → Cond */
 export function parseCond(s: string): Cond {
   const m = COND.exec(s);
-  if (!m) throw new ToolInputError(`filter '${s}' is not a condition`, FILTER_HINT);
+  if (!m) throw inputError(`filter '${s}' is not a condition`, FILTER_HINT);
   return { veld: m[1] as string, op: m[2] as Op, waarde: m[3] as string };
 }
 
@@ -89,7 +89,7 @@ export function parseAgg(s?: string): Agg | undefined {
   if (!s) return undefined;
   const [fn = "", veld] = s.split(":");
   if (!AGG_FNS.has(fn) || (fn !== "count" && !veld))
-    throw new ToolInputError(`agg '${s}' is not valid`, "Use count, sum:veld, avg:veld, min:veld or max:veld.");
+    throw inputError(`agg '${s}' is not valid`, "Use count, sum:veld, avg:veld, min:veld or max:veld.");
   return veld ? { fn: fn as AggFn, veld } : { fn: fn as AggFn };
 }
 
@@ -129,7 +129,13 @@ export function needsScan(s: Spec, local: readonly Cond[]): boolean {
 
 // ---------- client-side engine ----------
 
-const collator = new Intl.Collator("nl");
+// Built on first use, not at module load (loading ICU collation data is startup time every process paid).
+let nlCollator: Intl.Collator | undefined;
+
+function collator(): Intl.Collator {
+  nlCollator ??= new Intl.Collator("nl");
+  return nlCollator;
+}
 
 interface Compiled {
   veld: string;
@@ -159,7 +165,7 @@ function testCond(v: unknown, c: Compiled): boolean {
     case "!=":
       return cmp !== undefined ? cmp !== 0 : a.toLowerCase() !== c.lower;
   }
-  const d = cmp ?? collator.compare(a, c.raw);
+  const d = cmp ?? collator().compare(a, c.raw);
   switch (c.op) {
     case ">":
       return d > 0;
@@ -208,7 +214,7 @@ export function matches(r: Row, c: Cond): boolean {
 
 function unknownField(veld: string, r: Row): ToolInputError {
   const keys = Object.keys(r);
-  return new ToolInputError(
+  return inputError(
     `unknown field '${veld}'`,
     `Fields: ${keys.slice(0, 60).join(", ")}${keys.length > 60 ? ", …" : ""} (overheid_query with schema: true lists them).`,
   );
@@ -337,7 +343,7 @@ export function sortRows(rows: readonly Row[], o: Order): Row[] {
   });
   const dir = o.desc ? -1 : 1;
   keyed.sort((a, b) => {
-    const c = a.num !== undefined && b.num !== undefined ? a.num - b.num : collator.compare(a.str, b.str);
+    const c = a.num !== undefined && b.num !== undefined ? a.num - b.num : collator().compare(a.str, b.str);
     return c ? c * dir : a.i - b.i;
   });
   return keyed.map((k) => k.r);

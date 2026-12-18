@@ -1,6 +1,6 @@
 /** Pure selection and helper logic of the politie source: periods, categories, OData helpers, geo math. No network. */
 import { describe, expect, test } from "bun:test";
-import { ToolInputError } from "../../../src/errors.ts";
+import { ToolInputError } from "../../../src/core/errors.ts";
 import { radius } from "../../../src/sources/politie/live.ts";
 import { inPoly, km, simplifyGeometry, simplifyRing } from "../../../src/sources/politie/pdok.ts";
 import { label, matchCategories, oneCategory, periodFilter, periodGroups } from "../../../src/sources/politie/selection.ts";

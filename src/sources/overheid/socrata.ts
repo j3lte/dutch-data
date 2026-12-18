@@ -3,7 +3,11 @@
  * Socrata returns every value as a string and omits null fields; aggregate columns are turned into numbers here,
  * rows are made uniform by the caller.
  */
-import { ToolInputError, UpstreamError } from "../../errors.ts";
+import { Effect } from "effect";
+import type { Cache } from "../../core/cache/cache.ts";
+import { fromPure, inputError, UpstreamError } from "../../core/errors.ts";
+import type { Upstream } from "../../core/http/upstream.ts";
+import type { ToolFailure } from "../../core/tool.ts";
 import { cachedFor, DAY, getJson, SOURCE } from "./http.ts";
 import { aggName, isNum, likeEscape, sqlLit, type Agg, type Cond, type Result, type Row, type Spec } from "./spec.ts";
 
@@ -11,11 +15,11 @@ const SOCRATA = /^https?:\/\/([^/]+)\/(?:resource|api\/(?:v3\/)?views)\/([a-z0-9
 /** URLs built on this host by this module are trusted (fixed public host, our own path and query). */
 const RDW_HOST = "opendata.rdw.nl";
 /** `~` (contains) scans every row: RDW kentekens (~17 M rows) take 13–40 s. */
-const TIMEOUT_MS = 90_000;
+export const SOCRATA_TIMEOUT_MS = 90_000;
 
 export function socrataParts(endpoint: string): { domain: string; id: string } {
   const m = SOCRATA.exec(endpoint);
-  if (!m) throw new ToolInputError(`not a Socrata endpoint: ${endpoint}`, "Expected https://<host>/resource/<4x4-id>.json or an RDW 4x4 id such as m9d7-ebf2.");
+  if (!m) throw inputError(`not a Socrata endpoint: ${endpoint}`, "Expected https://<host>/resource/<4x4-id>.json or an RDW 4x4 id such as m9d7-ebf2.");
   return { domain: (m[1] as string).toLowerCase(), id: m[2] as string };
 }
 
@@ -57,23 +61,29 @@ function trusted(url: string): boolean {
   return new URL(url).hostname === RDW_HOST;
 }
 
-export async function socrata(endpoint: string, s: Spec): Promise<Result> {
-  const url = socrataUrl(endpoint, s);
-  const rows = await getJson<unknown>(url, { trusted: trusted(url), timeoutMs: TIMEOUT_MS, retries: 1 });
-  if (!Array.isArray(rows)) throw new UpstreamError(SOURCE, 200, "Socrata answered with something other than a row list", url);
+/** Rows with aggregate columns as numbers; a count without group is one number. */
+function socrataResult(url: string, rows: Row[], s: Spec): Result {
   const name = aggName(s.agg ?? { fn: "count" });
   // only aggregate columns become numbers (text columns like "208" stay text)
-  for (const r of rows as Row[]) {
+  for (const r of rows) {
     const v = r[name];
     if (v !== undefined && isNum(String(v))) r[name] = Number(v);
   }
   if (s.count && !s.group) {
-    const first = rows[0] as Row | undefined;
+    const first = rows[0];
     const v = first ? Object.values(first)[0] : 0;
     return { request: url, totaal: Number(v ?? 0), rijen: [] };
   }
-  return { request: url, rijen: rows as Row[] };
+  return { request: url, rijen: rows };
 }
+
+export const socrata = Effect.fn("overheid.socrata")(function* (endpoint: string, s: Spec): Effect.fn.Return<Result, ToolFailure, Upstream> {
+  const url = yield* fromPure(() => socrataUrl(endpoint, s));
+  const rows = yield* getJson<unknown>(url, { trusted: trusted(url), timeoutMs: SOCRATA_TIMEOUT_MS, retries: 1 });
+  if (!Array.isArray(rows))
+    return yield* new UpstreamError({ source: SOURCE, status: 200, message: "Socrata answered with something other than a row list", url, reason: "refused" });
+  return socrataResult(url, rows as Row[], s);
+});
 
 interface SocrataView {
   name?: string;
@@ -81,21 +91,23 @@ interface SocrataView {
   columns?: { fieldName?: string; dataTypeName?: string; name?: string }[];
 }
 
-export async function socrataSchema(endpoint: string): Promise<Row> {
-  const { domain, id } = socrataParts(endpoint);
+export const socrataSchema = Effect.fn("overheid.socrataSchema")(function* (endpoint: string): Effect.fn.Return<Row, ToolFailure, Upstream | Cache> {
+  const { domain, id } = yield* fromPure(() => socrataParts(endpoint));
   const url = `https://${domain}/api/views/${id}.json`;
   // the view document carries column stats (~100s of KB for RDW): cache only what the schema shows
-  const v = await cachedFor("socrata-view", url, DAY, async () => {
-    const j = await getJson<SocrataView>(url, { trusted: trusted(url) });
-    return {
+  const v = yield* cachedFor(
+    "socrata-view",
+    url,
+    DAY,
+    Effect.map(getJson<SocrataView>(url, { trusted: trusted(url) }), (j) => ({
       name: j.name ?? null,
       rowsUpdatedAt: j.rowsUpdatedAt ?? null,
       columns: (j.columns ?? []).map((c) => ({ veld: c.fieldName ?? "", type: c.dataTypeName ?? null, titel: c.name ?? null })),
-    };
-  });
+    })),
+  );
   return {
     naam: v.name,
     rijenBijgewerkt: v.rowsUpdatedAt ? new Date(v.rowsUpdatedAt * 1000).toISOString().slice(0, 10) : null,
     velden: v.columns,
   };
-}
+});

@@ -2,49 +2,20 @@
  * Data and analysis tools end to end against the fake (test/fixtures/politie): table choice per geo level, one
  * filtered request per query, padded keys, month sums, per-1000 rates from CBS population, rankings, maps, profile.
  */
-import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { ToolInputError } from "../../../src/errors.ts";
-import { runTool } from "../../../src/mcp/tools.ts";
+import { describe, expect, test } from "bun:test";
+import { inputJsonSchema } from "../../../src/core/schema.ts";
 import { source } from "../../../src/sources/politie/index.ts";
-import type { ToolDef } from "../../../src/sources/types.ts";
 import type { FakeTable } from "../../fixtures/cbs/fake.ts";
 import { fakePolitie, PDOK_YEARS } from "../../fixtures/politie/fake.ts";
 import { T47008 } from "../../fixtures/politie/tables.ts";
-import { cleanupTempDirs, json, mockFetch, restoreFetch, useTempConfig, type FetchCall } from "../../helpers.ts";
+import { json, type FetchCall } from "../../support/effect.ts";
+import { call, h, inputError, outcome, useRoute, useSession } from "./harness.ts";
 
 type Row = Record<string, unknown>;
-let calls: FetchCall[];
-
-beforeEach(() => {
-  useTempConfig();
-  calls = mockFetch(fakePolitie());
-});
-afterEach(() => restoreFetch());
-afterAll(() => cleanupTempDirs());
-
-function tool(name: string): ToolDef {
-  const t = source.tools.find((x) => x.name === name);
-  if (!t) throw new Error(`no tool ${name}`);
-  return t;
-}
-
-async function call<T = Row>(name: string, input: Record<string, unknown> = {}): Promise<T> {
-  const t = tool(name);
-  return (await t.handler(t.inputSchema.parse(input))) as T;
-}
-
-async function inputError(name: string, input: Record<string, unknown>): Promise<ToolInputError> {
-  try {
-    await call(name, input);
-  } catch (e) {
-    expect(e).toBeInstanceOf(ToolInputError);
-    return e as ToolInputError;
-  }
-  throw new Error("expected a ToolInputError");
-}
+useSession();
 
 function dataCalls(): FetchCall[] {
-  return calls.filter((c) => c.url.includes("/TypedDataSet"));
+  return h.calls.filter((c) => c.url.includes("/TypedDataSet"));
 }
 
 function decoded(c: FetchCall): string {
@@ -65,7 +36,8 @@ describe("registry", () => {
     for (const t of source.tools) {
       expect(t.readOnly).toBe(true);
       expect(t.name).toMatch(/^politie_[a-z_]+$/);
-      for (const [k, v] of Object.entries(t.inputSchema.shape)) expect([t.name, k, ((v as { description?: string }).description ?? "").length > 10]).toEqual([t.name, k, true]);
+      const props = (inputJsonSchema(t.parameters).properties ?? {}) as Record<string, { description?: string }>;
+      for (const [k, v] of Object.entries(props)) expect([t.name, k, (v.description ?? "").length > 10]).toEqual([t.name, k, true]);
     }
     expect(source.tools.filter((t) => t.raw).map((t) => t.name)).toEqual(["politie_raw"]);
     for (const n of ["politie_crimes", "politie_neighbourhood_profile", "politie_wanted"]) expect(source.tools.some((t) => t.name === n)).toBe(true);
@@ -332,7 +304,7 @@ describe("analyses", () => {
         return T47008.value?.(o) ?? null;
       },
     };
-    calls = mockFetch(fakePolitie([t]));
+    useRoute(fakePolitie([t]));
     const o = await call<{ rijen: Row[]; onvolledig?: string[] }>("politie_year_to_date", { regions: "Amstelveen,Amersfoort,Amsterdam", dataset: "reactietijd", topic: "totaal" });
     const by = new Map(o.rijen.map((r) => [r.code, r]));
     // no month known: null, no −100 %
@@ -423,7 +395,7 @@ describe("analyses", () => {
       { rang: 1, regio: "Jordaan-Noord", code: "BU0363AB01", nu: 960, gemeente: "Amsterdam" },
       { rang: 2, regio: "Kop Zeedijk", code: "BU0363AE02", nu: 720, gemeente: "Amsterdam" },
     ]);
-    const titleCalls = calls.filter((c) => c.url.includes("/WijkenEnBuurten") && decoded(c).includes("Key eq"));
+    const titleCalls = h.calls.filter((c) => c.url.includes("/WijkenEnBuurten") && decoded(c).includes("Key eq"));
     expect(titleCalls.length).toBe(1);
   });
 
@@ -465,12 +437,11 @@ describe("analyses", () => {
   });
 
   test("politie_ranking: a % topic without known counts is refused over more than one period", async () => {
-    restoreFetch();
     const t: FakeTable = {
       ...T47008,
       measures: [...T47008.measures, { id: "Reactietijd15Tot30MinutenRelatief_4", title: "Reactietijd 15 tot 30 minuten, relatief", unit: "%", type: "Double" }],
     };
-    calls = mockFetch(fakePolitie([t]));
+    useRoute(fakePolitie([t]));
     const e = await inputError("politie_ranking", { dataset: "reactietijd", topic: "15 tot 30", period: "laatste:3" });
     expect(e.message).toContain("can't be combined");
     const one = await call<{ ranking: Row[] }>("politie_ranking", { dataset: "reactietijd", topic: "15 tot 30", period: "2026-01" });
@@ -526,9 +497,9 @@ describe("analyses", () => {
     expect(capped.features.map((f) => f.properties.code)).toEqual(["BU0363AB01", "BU0363AE02"]);
     expect(capped.metadata).toMatchObject({ features: 2, featuresTotaal: 3 });
     expect(capped.metadata.grenzen).toBe(`https://service.pdok.nl/cbs/wijkenbuurten/${PDOK_YEARS.wijkenbuurten} (buurten)`);
-    const probes = calls.filter((c) => c.url.includes("GetCapabilities")).length;
+    const probes = h.calls.filter((c) => c.url.includes("GetCapabilities")).length;
     await call("politie_geojson", { level: "provincie", period: "2025" });
-    expect(calls.filter((c) => c.url.includes("GetCapabilities")).length).toBe(probes);
+    expect(h.calls.filter((c) => c.url.includes("GetCapabilities")).length).toBe(probes);
     expect(String(capped.metadata.let)).toContain("Afgekapt");
     await inputError("politie_geojson", { level: "buurt" });
     await inputError("politie_geojson", { level: "eenheid" });
@@ -565,22 +536,21 @@ describe("transport", () => {
     const regions = "BU0363AB01,BU0363AB02,BU0363AE02,BU03440001";
     const o = await call<{ rijen: Row[] }>("politie_crimes", { regions, category: "alle", period: "laatste:26", maxRows: 1000 });
     expect(o.rijen.length).toBe(728);
-    const feed = calls.filter((c) => c.url.includes("/ODataFeed/"));
+    const feed = h.calls.filter((c) => c.url.includes("/ODataFeed/"));
     expect(feed.length).toBeGreaterThan(1);
   });
 
   test("query results are cached: a repeat call makes no data request", async () => {
     await call("politie_crimes", { regions: "Amsterdam", period: "2025" });
-    const n = calls.length;
+    const n = h.calls.length;
     await call("politie_crimes", { regions: "Amsterdam", period: "2025" });
-    expect(calls.length).toBe(n);
+    expect(h.calls.length).toBe(n);
   });
 
   test("upstream failure → isError result", async () => {
-    restoreFetch();
-    mockFetch(() => json({ "odata.error": { message: { value: "boom" } } }, 503));
-    const r = await runTool(tool("politie_crimes"), { regions: "GM0363" });
+    useRoute(() => json({ "odata.error": { message: { value: "boom" } } }, 503));
+    const r = await outcome("politie_crimes", { regions: "GM0363" });
     expect(r.isError).toBe(true);
-    expect(r.content[0]?.text).toContain("politie upstream error");
+    expect(r.text).toContain("politie upstream error");
   });
 });

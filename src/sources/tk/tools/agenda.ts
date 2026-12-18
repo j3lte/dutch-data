@@ -1,45 +1,50 @@
 /** Agenda, debates, stenograms (verslagen) and toezeggingen. */
-import { z } from "zod";
-import { ToolInputError, UpstreamError } from "../../../errors.ts";
-import { defineTool, type ToolDef } from "../../types.ts";
+import { Clock, Effect, Schema } from "effect";
+import { inputError, SourceUnavailable, ToolInputError, UpstreamError } from "../../../core/errors.ts";
+import { intDefault, optBool, optOneOf, optStr, str } from "../../../core/schema.ts";
+import { defineTool, type ToolDef } from "../../../core/tool.ts";
 import { LICENTIE } from "../debatdirect.ts";
 import { type ParsedVerslag, parsedVerslag, vergaderingById, vergaderingen as findVergaderingen } from "../documents.ts";
 import { speechVideo, type TranscriptVideo } from "../transcript-video.ts";
 import { actorLabel } from "../analysis.ts";
 import type { Activiteit, Actor, Toezegging, Vergadering } from "../model.ts";
-import { dateRange, isGuid, list, lower, ND, trim, TTL } from "../odata.ts";
+import { dateRange, isGuid, list, lower, ND, trim, TTL, type Tk, type TkFn } from "../odata.ts";
 import { idIn, personIds } from "../persons.ts";
 import { addDays, day, nlDate, today } from "../../../lib/dates.ts";
 import { and, lit } from "../../../lib/odata.ts";
-import { COMMITTEE, member, since, top, until } from "../schemas.ts";
+import { COMMITTEE, dateField, member, since, top, until } from "../schemas.ts";
 import { rankVerslagen, type Speech, type VerslagCandidate } from "../xml.ts";
 
 const ACTIVITEIT_NR = /^\d{4}A\d+$/i;
 const WORDS = /\s+/;
 const MAX_AGENDA = 1000;
+/**
+ * The Kamer agenda is fetched on every call (0.2.0 did not cache it). It is stored as a fallback only: when the API
+ * fails, a copy at most an hour old stands in, never an old agenda presented as current.
+ */
+export const AGENDA_STALE_S = 3600;
 
 const agenda = defineTool({
   name: "tk_agenda",
   title: "Kamer agenda",
   description:
-    "Kamer activiteiten (debates, stemmingen, commissiedebatten …) in a date range, with nummer (2026A…), tijd, status. " +
-    "Participants: tk_debate.",
-  inputSchema: z.object({
-    since: since.describe("First day, YYYY-MM-DD; default today"),
-    until: until.describe("Last day, YYYY-MM-DD; default since + days - 1"),
-    days: z.number().int().min(1).max(366).default(1).describe("Days from since when until is absent"),
-    committee: z.string().min(1).optional().describe(COMMITTEE),
-    kind: z.string().min(1).optional().describe('Part of the Soort, e.g. "stemming", "commissiedebat"'),
-    details: z.boolean().optional().describe("Add agendapunten"),
-    all: z.boolean().optional().describe("Every activiteit instead of top"),
+    "Kamer activiteiten (debates, stemmingen, commissiedebatten …) in a date range, with nummer (2026A…), tijd, status. " + "Participants: tk_debate.",
+  parameters: Schema.Struct({
+    since: dateField("First day, YYYY-MM-DD; default today"),
+    until: dateField("Last day, YYYY-MM-DD; default since + days - 1"),
+    days: intDefault("Days from since when until is absent", 1, { min: 1, max: 366 }),
+    committee: optStr(COMMITTEE, { min: 1 }),
+    kind: optStr('Part of the Soort, e.g. "stemming", "commissiedebat"', { min: 1 }),
+    details: optBool("Add agendapunten"),
+    all: optBool("Every activiteit instead of top"),
     top: top(100, MAX_AGENDA),
   }),
   readOnly: true,
-  async handler(o) {
+  handler: Effect.fn("tk.tk_agenda")(function* (o) {
     const van = o.since ?? today();
     const tot = o.until ?? addDays(van, o.days - 1);
     const c = o.committee;
-    const { rows, count: n } = await list<Activiteit>(
+    const { rows, count: n } = yield* list<Activiteit>(
       "Activiteit",
       {
         $filter: and(
@@ -56,6 +61,7 @@ const agenda = defineTool({
         $expand: o.details ? `Agendapunt($filter=${ND};$orderby=Volgorde;$select=Onderwerp)` : undefined,
       },
       o.all ? MAX_AGENDA : o.top,
+      { ttl: 0, staleSeconds: AGENDA_STALE_S },
     );
     return {
       van,
@@ -77,27 +83,25 @@ const agenda = defineTool({
         return o.details ? { ...row, agendapunten: (a.Agendapunt ?? []).map((p) => trim(p.Onderwerp)) } : row;
       }),
     };
-  },
+  }),
 });
 
 const debate = defineTool({
   name: "tk_debate",
   title: "One debate: participants, ministers, zaken",
-  description:
-    "A debate by number (2026A00692) or onderwerp word: deelnemers, spreektijd, bewindspersonen, zaken; the number " +
-    "tk_transcript needs.",
-  inputSchema: z.object({
-    query: z.string().min(1).describe("Activiteit number (2026A00692) or onderwerp word"),
+  description: "A debate by number (2026A00692) or onderwerp word: deelnemers, spreektijd, bewindspersonen, zaken; the number " + "tk_transcript needs.",
+  parameters: Schema.Struct({
+    query: str("Activiteit number (2026A00692) or onderwerp word", { min: 1 }),
     since,
     until,
     top: top(5, 5),
   }),
   readOnly: true,
   positional: ["query"],
-  async handler({ query, since: s, until: u, top: n }) {
+  handler: Effect.fn("tk.tk_debate")(function* ({ query, since: s, until: u, top: n }) {
     const q = query.trim();
     const byNr = ACTIVITEIT_NR.test(q);
-    const { rows, count: c } = await list<Activiteit>(
+    const { rows, count: c } = yield* list<Activiteit>(
       "Activiteit",
       {
         $filter: and(ND, byNr ? `Nummer eq ${lit(q.toUpperCase())}` : `contains(tolower(Onderwerp),${lower(q)})`, ...(byNr ? [] : dateRange("Datum", s, u))),
@@ -110,9 +114,9 @@ const debate = defineTool({
       },
       byNr ? 1 : n,
     );
-    if (!rows.length) throw new ToolInputError(`no activiteit matches "${query}"`, "Try a shorter word, or find the date with tk_agenda.");
+    if (!rows.length) return yield* inputError(`no activiteit matches "${query}"`, "Try a shorter word, or find the date with tk_agenda.");
     return { totaal: c ?? rows.length, items: rows.map(debateRow) };
-  },
+  }),
 });
 
 /** An activiteit's actors per role: deelnemers with fractie and spreektijd, bewindspersonen with functie, afgemeld. */
@@ -172,110 +176,139 @@ function budget(speeches: readonly Speech[], max: number): { shown: Speech[]; te
 const transcript = defineTool({
   name: "tk_transcript",
   title: "Stenogram (what was said in a debate)",
-  description:
-    "What was said in a debate (stenogram), per speech, with woordenPerSpreker. No activity: lists vergaderingen with " +
-    "a verslag.",
-  inputSchema: z.object({
-    activity: z.string().min(1).optional().describe("Activiteit number (2026A05563) or Vergadering GUID"),
-    speaker: z.string().min(1).optional().describe('Speaker name part or fractie, e.g. "SGP"'),
-    query: z.string().min(1).optional().describe("Word in the speeches (listing: in the title)"),
-    since: since.describe("Listing: YYYY-MM-DD; default 7 days ago"),
-    until: until.describe("Listing: YYYY-MM-DD, inclusive"),
-    maxChars: z.number().int().min(100).max(500_000).default(20_000).describe("Max characters of speech text in total"),
-    video: z.boolean().optional().describe("Add Debat Direct watch and clip links per speech"),
-    top: top(25).describe("Listing: vergaderingen to return"),
+  description: "What was said in a debate (stenogram), per speech, with woordenPerSpreker. No activity: lists vergaderingen with " + "a verslag.",
+  parameters: Schema.Struct({
+    activity: optStr("Activiteit number (2026A05563) or Vergadering GUID", { min: 1 }),
+    speaker: optStr('Speaker name part or fractie, e.g. "SGP"', { min: 1 }),
+    query: optStr("Word in the speeches (listing: in the title)", { min: 1 }),
+    since: dateField("Listing: YYYY-MM-DD; default 7 days ago"),
+    until: dateField("Listing: YYYY-MM-DD, inclusive"),
+    maxChars: intDefault("Max characters of speech text in total", 20_000, { min: 100, max: 500_000 }),
+    video: optBool("Add Debat Direct watch and clip links per speech"),
+    top: top(25, 250, "Listing: vergaderingen to return"),
   }),
   readOnly: true,
   positional: ["activity"],
-  async handler({ activity, speaker, query, since: s0, until: u, maxChars: max, video, top: n }) {
+  handler({ activity, speaker, query, since: s0, until: u, maxChars: max, video, top: n }) {
     if (!activity) return listVerslagen(s0 ?? addDays(today(), -7), u, query, n);
-    const { parlisid, cands, titel } = await verslagCandidates(activity);
-    // sequential on purpose: stop at the first (best-ranked) verslag that contains the activiteit. When the best
-    // version of a vergadering lacks it, its older versions (a day can have a dozen Tussenpublicaties, each a
-    // multi-MB download) won't have it either: skip to the next vergadering.
-    const zonder = new Set<string>();
-    for (const c of cands) {
-      const vg = c.vergadering.Id ?? "";
-      if (zonder.has(vg)) continue;
-      const v = await parsedVerslag(c, parlisid);
-      if (!v.found) {
-        zonder.add(vg);
-        continue;
-      }
-      const { speeches, woordenPerSpreker } = selectSpeeches(v.speeches, speaker, query);
-      const b = budget(speeches, max);
-      const out: Record<string, unknown> = {
-        vergadering: trim(c.vergadering.Titel),
-        activiteit: parlisid ?? null,
-        onderwerp: titel,
-        verslag: `${c.Soort}/${c.Status}`,
-        bijdragen: speeches.length,
-        getoond: b.shown.length,
-        tekens: b.tekens,
-        afgekapt: b.afgekapt,
-        woordenPerSpreker,
-        speeches: b.shown.map(plainSpeech),
-      };
-      return video ? withVideo(out, v, b.shown) : out;
-    }
-    throw new ToolInputError(
-      parlisid ? `no published verslag contains ${parlisid} yet` : "no verslag found",
-      "Verslagen appear within hours (Tussenpublicatie) to weeks (Eindpublicatie) after a debate; list available ones with tk_transcript without activity.",
-    );
+    return transcriptOf(activity, { speaker, query, max, video: Boolean(video) });
   },
+});
+
+interface TranscriptOptions {
+  speaker: string | undefined;
+  query: string | undefined;
+  max: number;
+  video: boolean;
+}
+
+/** The first verslag (best-ranked) that contains the activiteit, cut to the speeches asked for. */
+const transcriptOf = Effect.fn("tk.transcriptOf")(function* (activity: string, o: TranscriptOptions): TkFn<Record<string, unknown>> {
+  const { parlisid, cands, titel } = yield* verslagCandidates(activity);
+  // sequential on purpose: stop at the first (best-ranked) verslag that contains the activiteit. When the best
+  // version of a vergadering lacks it, its older versions (a day can have a dozen Tussenpublicaties, each a
+  // multi-MB download) won't have it either: skip to the next vergadering.
+  const zonder = new Set<string>();
+  for (const c of cands) {
+    const vg = c.vergadering.Id ?? "";
+    if (zonder.has(vg)) continue;
+    const v = yield* parsedVerslag(c, parlisid);
+    if (!v.found) {
+      zonder.add(vg);
+      continue;
+    }
+    const { speeches, woordenPerSpreker } = selectSpeeches(v.speeches, o.speaker, o.query);
+    const b = budget(speeches, o.max);
+    const out: Record<string, unknown> = {
+      vergadering: trim(c.vergadering.Titel),
+      activiteit: parlisid ?? null,
+      onderwerp: titel,
+      verslag: `${c.Soort}/${c.Status}`,
+      bijdragen: speeches.length,
+      getoond: b.shown.length,
+      tekens: b.tekens,
+      afgekapt: b.afgekapt,
+      woordenPerSpreker,
+      speeches: b.shown.map(plainSpeech),
+    };
+    return o.video ? yield* withVideo(out, v, b.shown) : out;
+  }
+  return yield* inputError(
+    parlisid ? `no published verslag contains ${parlisid} yet` : "no verslag found",
+    "Verslagen appear within hours (Tussenpublicatie) to weeks (Eindpublicatie) after a debate; list available ones with tk_transcript without activity.",
+  );
 });
 
 /**
  * The result plus Debat Direct links: per speech (van, tot, pagina, hls) and the debates they fall in. Debat Direct is
  * an experimental API: when it fails the transcript still comes back, with `video.fout` saying why.
  */
-async function withVideo(out: Record<string, unknown>, v: ParsedVerslag, shown: readonly Speech[]): Promise<Record<string, unknown>> {
-  let sv: TranscriptVideo;
-  try {
-    sv = await speechVideo(v, shown);
-  } catch (err) {
-    if (!(err instanceof UpstreamError || err instanceof ToolInputError)) throw err;
-    return { ...out, video: { fout: err.message, licentie: LICENTIE } };
-  }
-  return {
-    ...out,
-    speeches: shown.map((s, i) => ({ ...plainSpeech(s), ...sv.links[i] })),
-    video: { debatten: sv.debatten, licentie: LICENTIE },
-  };
+function withVideo(out: Record<string, unknown>, v: ParsedVerslag, shown: readonly Speech[]): Tk<Record<string, unknown>> {
+  return speechVideo(v, shown).pipe(
+    Effect.map((sv: TranscriptVideo) => ({
+      ...out,
+      speeches: shown.map((s, i) => ({ ...plainSpeech(s), ...sv.links[i] })),
+      video: { debatten: sv.debatten, licentie: LICENTIE },
+    })),
+    Effect.catchIf(
+      (err) => err instanceof UpstreamError || err instanceof ToolInputError || err instanceof SourceUnavailable,
+      (err) => Effect.map(videoFailure(err), (fout) => ({ ...out, video: { fout, licentie: LICENTIE } })),
+    ),
+  );
 }
 
-/** Vergaderingen that have a verslag, newest first, with the verslag versions (Soort/Status). */
-async function listVerslagen(s: string, u: string | undefined, query: string | undefined, n: number): Promise<Record<string, unknown>[]> {
-  const { rows } = await list<Vergadering>(
-    "Vergadering",
-    {
-      $filter: and(ND, ...dateRange("Datum", s, u), query && `contains(tolower(Titel),${lower(query)})`, "Verslag/any(v: v/Verwijderd eq false)"),
-      $orderby: "Datum desc",
-      $select: "Id,Titel,Soort,Datum",
-      $expand: `Verslag($filter=${ND};$select=Soort,Status)`,
-    },
-    n,
-  );
-  return rows.map((v) => {
-    const versions = new Set<string>();
-    for (const x of v.Verslag ?? []) versions.add(`${x.Soort}/${x.Status}`);
-    return { vergadering: v.Id ?? null, datum: day(v.Datum), soort: v.Soort ?? null, titel: trim(v.Titel), verslagen: [...versions] };
+/** Why there is no video; Debat Direct's breaker open (repeated failures) is said as clientMessage says it. */
+function videoFailure(err: UpstreamError | ToolInputError | SourceUnavailable): Effect.Effect<string> {
+  if (!(err instanceof SourceUnavailable)) return Effect.succeed(err.message);
+  return Effect.map(Clock.currentTimeMillis, (now) => {
+    const secs = Math.max(1, Math.ceil((err.until - now) / 1000));
+    return `Debat Direct (experimental API) unavailable: cut off after repeated failures, retry in ${secs} s`;
   });
 }
 
+/** Vergaderingen that have a verslag, newest first, with the verslag versions (Soort/Status). */
+function listVerslagen(s: string, u: string | undefined, query: string | undefined, n: number): Tk<Record<string, unknown>[]> {
+  return Effect.map(
+    list<Vergadering>(
+      "Vergadering",
+      {
+        $filter: and(ND, ...dateRange("Datum", s, u), query && `contains(tolower(Titel),${lower(query)})`, "Verslag/any(v: v/Verwijderd eq false)"),
+        $orderby: "Datum desc",
+        $select: "Id,Titel,Soort,Datum",
+        $expand: `Verslag($filter=${ND};$select=Soort,Status)`,
+      },
+      n,
+    ),
+    ({ rows }) =>
+      rows.map((v) => {
+        const versions = new Set<string>();
+        for (const x of v.Verslag ?? []) versions.add(`${x.Soort}/${x.Status}`);
+        return { vergadering: v.Id ?? null, datum: day(v.Datum), soort: v.Soort ?? null, titel: trim(v.Titel), verslagen: [...versions] };
+      }),
+  );
+}
+
 /** Verslagen to search, best first: for an activiteit those of its day (same-title vergadering, then plenair). */
-async function verslagCandidates(activity: string): Promise<{ parlisid?: string; cands: VerslagCandidate[]; titel: string | null }> {
+const verslagCandidates = Effect.fn("tk.verslagCandidates")(function* (activity: string): TkFn<{ parlisid?: string; cands: VerslagCandidate[]; titel: string | null }> {
   const q = activity.trim();
-  if (isGuid(q)) return { cands: rankVerslagen(await vergaderingById(q)), titel: null };
+  if (isGuid(q)) return { cands: rankVerslagen(yield* vergaderingById(q)), titel: null };
   if (!ACTIVITEIT_NR.test(q))
-    throw new ToolInputError(`"${activity}" is not an activiteit number or vergadering GUID`, "Use 2026A05563 (from tk_debate) or omit activity to list vergaderingen.");
+    return yield* inputError(
+      `"${activity}" is not an activiteit number or vergadering GUID`,
+      "Use 2026A05563 (from tk_debate) or omit activity to list vergaderingen.",
+    );
   const parlisid = q.toUpperCase();
-  const { rows } = await list<Activiteit>("Activiteit", { $filter: and(ND, `Nummer eq ${lit(parlisid)}`), $select: "Datum,Onderwerp,Soort" }, 1, TTL.activiteit);
+  const { rows } = yield* list<Activiteit>(
+    "Activiteit",
+    { $filter: and(ND, `Nummer eq ${lit(parlisid)}`), $select: "Datum,Onderwerp,Soort" },
+    1,
+    TTL.activiteit,
+  );
   const a = rows[0];
-  if (!a) throw new ToolInputError(`activiteit ${q} not found`, "Find activiteit numbers with tk_debate or tk_agenda.");
+  if (!a) return yield* inputError(`activiteit ${q} not found`, "Find activiteit numbers with tk_debate or tk_agenda.");
   const titel = trim(a.Onderwerp);
   const d0 = day(a.Datum) ?? today();
-  const vergaderingen = await findVergaderingen(and(ND, ...dateRange("Datum", d0, d0)));
+  const vergaderingen = yield* findVergaderingen(and(ND, ...dateRange("Datum", d0, d0)));
   // likely match first: a commissie vergadering with the same title, then the plenary of that day
   const t = (titel ?? "").toLowerCase();
   const keyed = vergaderingen.map((v) => ({ v, same: (v.Titel ?? "").trim().toLowerCase() === t ? 1 : 0, plenair: v.Soort === "Plenair" ? 1 : 0 }));
@@ -283,10 +316,14 @@ async function verslagCandidates(activity: string): Promise<{ parlisid?: string;
   const cands: VerslagCandidate[] = [];
   for (const k of keyed) for (const c of rankVerslagen([k.v])) cands.push(c);
   return { parlisid, cands, titel };
-}
+});
 
 /** Speeches by speaker (name part or fractie) and/or containing a word; words per speaker over the whole verslag. */
-function selectSpeeches(all: readonly Speech[], speaker: string | undefined, query: string | undefined): { speeches: Speech[]; woordenPerSpreker: Record<string, number> } {
+function selectSpeeches(
+  all: readonly Speech[],
+  speaker: string | undefined,
+  query: string | undefined,
+): { speeches: Speech[]; woordenPerSpreker: Record<string, number> } {
   const sp = speaker?.toLowerCase();
   const zk = query?.toLowerCase();
   const speeches: Speech[] = [];
@@ -306,23 +343,21 @@ function selectSpeeches(all: readonly Speech[], speaker: string | undefined, que
 const commitments = defineTool({
   name: "tk_commitments",
   title: "Toezeggingen (ministers' commitments)",
-  description:
-    "Ministers' toezeggingen (promises) to the Kamer, newest first, with deadline and fulfilling letter. overdue: open " +
-    "ones past deadline.",
-  inputSchema: z.object({
-    status: z.enum(["Openstaand", "Afgedaan", "Deels Afgedaan", "Vervallen"]).optional().describe("Toezegging status"),
-    overdue: z.boolean().optional().describe("Only open ones past DatumNakoming"),
-    ministry: z.string().min(1).optional().describe('Ministry name part, e.g. "financiën"'),
+  description: "Ministers' toezeggingen (promises) to the Kamer, newest first, with deadline and fulfilling letter. overdue: open " + "ones past deadline.",
+  parameters: Schema.Struct({
+    status: optOneOf("Toezegging status", ["Openstaand", "Afgedaan", "Deels Afgedaan", "Vervallen"]),
+    overdue: optBool("Only open ones past DatumNakoming"),
+    ministry: optStr('Ministry name part, e.g. "financiën"', { min: 1 }),
     member: member("Kamerlid (made to)"),
-    since: since.describe("Made on/after, YYYY-MM-DD"),
-    until: until.describe("Made on/before, YYYY-MM-DD"),
+    since: dateField("Made on/after, YYYY-MM-DD"),
+    until: dateField("Made on/before, YYYY-MM-DD"),
     top: top(),
   }),
   readOnly: true,
-  async handler(o) {
+  handler: Effect.fn("tk.tk_commitments")(function* (o) {
     const laat = Boolean(o.overdue);
-    const ids = o.member ? await personIds(o.member) : undefined;
-    const { rows, count: c } = await list<Toezegging>(
+    const ids = o.member ? yield* personIds(o.member) : undefined;
+    const { rows, count: c } = yield* list<Toezegging>(
       "Toezegging",
       {
         $filter: and(
@@ -358,7 +393,7 @@ const commitments = defineTool({
         nakoming: t.KamerbriefNakoming?.length ? t.KamerbriefNakoming.map((d) => `${d.DocumentNummer} (${day(d.Datum)}) ${trim(d.Onderwerp)}`) : null,
       })),
     };
-  },
+  }),
 });
 
 export const agendaTools: ToolDef[] = [agenda, debate, transcript, commitments];

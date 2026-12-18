@@ -1,15 +1,11 @@
 // 401/403 hint for APIs that need a personal key: dutch-data sends no keys, so the hint says so and points to a
 // keyless route. Host matching is exact host or subdomain, https only. Offline: mocked fetch.
-import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { UpstreamError } from "../../../src/errors.ts";
-import { getJson, keyHint } from "../../../src/sources/overheid/http.ts";
-import { cleanupTempDirs, mockFetch, restoreFetch, text, useTempConfig } from "../../helpers.ts";
-
-beforeEach(() => {
-  useTempConfig();
-});
-afterEach(() => restoreFetch());
-afterAll(() => cleanupTempDirs());
+import { describe, expect, test } from "bun:test";
+import { Effect } from "effect";
+import { BREAKER, Breaker } from "../../../src/core/breaker.ts";
+import { UpstreamError } from "../../../src/core/errors.ts";
+import { getJson, keyHint, requestSpec } from "../../../src/sources/overheid/http.ts";
+import { json, runTest, text, world } from "../../support/effect.ts";
 
 describe("keyHint", () => {
   test.each([
@@ -44,25 +40,41 @@ describe("keyHint", () => {
 
 describe("requests", () => {
   test("no credentials are sent; a 401 from a keyed host carries the hint", async () => {
-    const calls = mockFetch(() => text("unauthorized", 401));
     // trusted skips the DNS-based public-host check, which needs the network
-    const err = await getJson("https://api.dataplatform.knmi.nl/open-data/v1/datasets", { trusted: true, retries: 0 }).then(
-      () => undefined,
-      (e: unknown) => e,
-    );
+    const err = await runTest(Effect.flip(getJson("https://api.dataplatform.knmi.nl/open-data/v1/datasets", { trusted: true, retries: 0 })), {
+      route: () => text("unauthorized", 401),
+    });
     expect(err).toBeInstanceOf(UpstreamError);
     expect((err as UpstreamError).status).toBe(401);
     expect((err as UpstreamError).message).toContain("does not support (yet)");
-    expect(calls).toHaveLength(1);
-    expect(Object.keys(calls[0]!.headers).sort()).toEqual(["accept", "user-agent"]);
+    expect(world().calls).toHaveLength(1);
+    expect(Object.keys(world().calls[0]!.headers).sort()).toEqual(["accept", "user-agent"]);
   });
   test("a 401 from another host is left as is", async () => {
-    mockFetch(() => text("unauthorized", 401));
-    const err = await getJson("https://data.overheid.nl/x", { trusted: true, retries: 0 }).then(
-      () => undefined,
-      (e: unknown) => e,
-    );
+    const err = await runTest(Effect.flip(getJson("https://data.overheid.nl/x", { trusted: true, retries: 0 })), { route: () => text("unauthorized", 401) });
     expect(err).toBeInstanceOf(UpstreamError);
     expect((err as UpstreamError).message).not.toContain("personal key");
+  });
+});
+
+describe("cutoff keys", () => {
+  test("a caller-supplied URL gets a breaker per host; URLs this source builds share `overheid`", () => {
+    expect(requestSpec("https://93.184.216.34/x").breakerKey).toBe("overheid:93.184.216.34");
+    expect(requestSpec("https://Data.Example.org:8443/x").breakerKey).toBe("overheid:data.example.org:8443");
+    expect(requestSpec("https://data.overheid.nl/data/api/3/action/package_search", { trusted: true }).breakerKey).toBeUndefined();
+  });
+
+  test("5 failures on a caller's host do not cut off the catalog", async () => {
+    const r = await runTest(
+      Effect.gen(function* () {
+        for (let i = 0; i < BREAKER.failures; i++) yield* Effect.flip(getJson("https://93.184.216.34/x", { retries: 0 }));
+        const callerHost = yield* Breaker.use((b) => b.state("overheid:93.184.216.34"));
+        const catalog = yield* getJson<{ ok: boolean }>("https://data.overheid.nl/data/api/3/action/package_search", { trusted: true, retries: 0 });
+        return { callerHost, catalog };
+      }),
+      { route: (u) => (u.hostname === "93.184.216.34" ? text("boom", 503) : json({ ok: true })) },
+    );
+    expect(r.callerHost._tag).toBe("open");
+    expect(r.catalog).toEqual({ ok: true });
   });
 });

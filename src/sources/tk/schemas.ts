@@ -1,35 +1,35 @@
-/** Shared zod fields for the tk tools. The descriptions are what the model sees. */
-import { z } from "zod";
+/** Shared input fields for the tk tools (src/core/schema.ts helpers). The descriptions are what the model sees. */
+import { intDefault, optStr, type StrOptions } from "../../core/schema.ts";
 import { isDay } from "../../lib/dates.ts";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A real calendar day as YYYY-MM-DD: 2026-02-30 is refused here instead of failing deep in date arithmetic. */
-export function dayField(): z.ZodString {
-  return z.string().regex(DAY, "expected YYYY-MM-DD").refine(isDay, "not a real calendar date");
-}
+export const DAY_FIELD: StrOptions = { pattern: DAY, message: "expected YYYY-MM-DD", refine: { test: isDay, message: "not a real calendar date" } };
 
-/** Dates are Europe/Amsterdam days (the skill says so); the describe only carries the format. */
-export function dateField(what: string): z.ZodOptional<z.ZodString> {
-  return dayField().optional().describe(what);
+/** Dates are Europe/Amsterdam days (the skill says so); the description only carries the format. */
+export function dateField(what: string) {
+  return optStr(what, DAY_FIELD);
 }
 
 export const since = dateField("YYYY-MM-DD");
 export const until = dateField("YYYY-MM-DD, inclusive");
 
-/** Default and max are in the JSON schema the model sees: the describe doesn't repeat them. */
-export function top(def = 25, max = 250): z.ZodDefault<z.ZodNumber> {
-  return z.number().int().min(1).max(max).default(def).describe("Max rows");
+/** Default and max are in the JSON schema the model sees: the description doesn't repeat them. */
+export function top(def = 25, max = 250, description = "Max rows") {
+  return intDefault(description, def, { min: 1, max });
 }
 
 /** The exact afkorting matters: OData compares case-sensitively, and a wrong one silently matches nothing. */
 export const PARTY = "Fractie afkorting as in tk_parties, case-sensitive (PVV, SGP)";
 
-export const party = z.string().min(1).optional().describe(PARTY);
+export function party(description = PARTY) {
+  return optStr(description, { min: 1 });
+}
 
 /** Trimmed first: a whitespace-only name has no words to match (tk_register would list everyone). */
-export function member(what = "Kamerlid"): z.ZodOptional<z.ZodString> {
-  return z.string().trim().min(1).optional().describe(`${what} name, e.g. "van der plas"`);
+export function member(what = "Kamerlid") {
+  return optStr(`${what} name, e.g. "van der plas"`, { min: 1, trim: true });
 }
 
 export const COMMITTEE = 'Commissie afkorting ("DiZa") or name part';

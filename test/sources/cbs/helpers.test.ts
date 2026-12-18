@@ -1,6 +1,6 @@
 /** Pure helpers of the cbs source: grouping, candidate selection, raw requests, ranking, region matching, merges. */
 import { describe, expect, test } from "bun:test";
-import { ToolInputError } from "../../../src/errors.ts";
+import { ToolInputError } from "../../../src/core/errors.ts";
 import { searchTerms } from "../../../src/sources/cbs/catalog.ts";
 import { bandShares, pyramidSpec, rankBands, sexSel } from "../../../src/sources/cbs/demography.ts";
 import { rawPage, rawRequest, rawUrl } from "../../../src/sources/cbs/explore.ts";

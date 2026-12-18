@@ -2,8 +2,9 @@
  * Live smoke tests against data.rechtspraak.nl and openrechtspraak.nl (network). `bun run test:live rechtspraak [case]`.
  * Sequential, through the source throttle (8/s), so the run stays under the service's 10 requests/s.
  */
-import { ToolInputError } from "../../src/errors.ts";
-import { assert, callTool, type LiveCase } from "./index.ts";
+import { ToolInputError } from "../../src/core/errors.ts";
+import { callTool } from "../support/call-tool.ts";
+import { assert, type LiveCase } from "./index.ts";
 
 type Row = Record<string, unknown>;
 

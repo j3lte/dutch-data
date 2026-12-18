@@ -2,8 +2,9 @@
  * Analyses on top of query(): data tables, trend, year-to-date, breakdown by category, rankings, choropleth GeoJSON
  * and the address safety profile. Every pass over cells is a single loop with Map joins.
  */
-import { ToolInputError } from "../../errors.ts";
-import { portal } from "./client.ts";
+import { Clock, Effect } from "effect";
+import { fromPure, inputError } from "../../core/errors.ts";
+import { portal, type PolFn } from "./client.ts";
 import { agentsNear, responsible } from "./live.ts";
 import { catKey, dim, topics, type DimItem, type Prop } from "./meta.ts";
 import { boundaries, locate, type Boundary, type Geometry } from "./pdok.ts";
@@ -57,15 +58,15 @@ export interface DataInput {
 }
 
 /** misdrijven | overlast | opheldering | reactietijd for regions × categories × periods (one server call). */
-export async function dataTable(ds: DatasetName, o: DataInput): Promise<Record<string, unknown>> {
-  const geos = await resolveGeos(o.regions, ds, o.level);
-  const r = await query({ ds, geos, soort: o.category, periode: o.period, rates: !!o.perInhabitant, maxRows: o.maxRows });
+export const dataTable = Effect.fn("politie.dataTable")(function* (ds: DatasetName, o: DataInput): PolFn<Record<string, unknown>> {
+  const geos = yield* resolveGeos(o.regions, ds, o.level);
+  const r = yield* query({ ds, geos, soort: o.category, periode: o.period, rates: !!o.perInhabitant, maxRows: o.maxRows });
   const out: Record<string, unknown> = src(r.table);
   if (r.bevolking) out.bevolking = r.bevolking;
   flagPartial(out, r);
   out.rijen = r.cells.sort(cellOrder);
   return out;
-}
+});
 
 export interface SeriesInput {
   regions?: string | undefined;
@@ -78,19 +79,19 @@ export interface SeriesInput {
 }
 
 /** Yearly series (default the last 10 years) with % change per year; an incomplete current year is labelled. */
-export async function trend(o: SeriesInput & { from?: string | undefined; to?: string | undefined }): Promise<Record<string, unknown>> {
+export const trend = Effect.fn("politie.trend")(function* (o: SeriesInput & { from?: string | undefined; to?: string | undefined }): PolFn<Record<string, unknown>> {
   const ds = o.dataset;
-  const geos = await resolveGeos(o.regions, ds, o.level);
-  const table = tableFor(ds, (geos[0] as Geo).kind, false);
-  const [last, keys] = await Promise.all([latestMonth(table), periods(table)]);
+  const geos = yield* resolveGeos(o.regions, ds, o.level);
+  const table = yield* fromPure(() => tableFor(ds, (geos[0] as Geo).kind, false));
+  const [last, keys] = yield* Effect.all([latestMonth(table), periods(table)], { concurrency: "unbounded" });
   const ly = Number(last.slice(0, 4));
   // ten years by default, but never before the table's first year
   const first = Number((keys[0] ?? last).slice(0, 4));
   const van = o.from ?? String(Math.max(ly - 9, first));
   const tot = o.to ?? String(ly);
   const rates = !!o.perInhabitant;
-  const r = await query({ ds, geos, soort: o.category, periode: `${van}..${tot}`, one: true, topic: o.topic, rates, maxRows: o.maxRows });
-  const k = slug(pickTopic(r.topics, o.topic).Title);
+  const r = yield* query({ ds, geos, soort: o.category, periode: `${van}..${tot}`, one: true, topic: o.topic, rates, maxRows: o.maxRows });
+  const k = slug((yield* fromPure(() => pickTopic(r.topics, o.topic))).Title);
   const rk = `${k}_per_1000`;
   const series = new Map<string, Cell[]>();
   for (const c of r.cells) {
@@ -123,7 +124,7 @@ export async function trend(o: SeriesInput & { from?: string | undefined; to?: s
   out.reeksen = reeksen;
   out.let = "Een lopend jaar (t/m maand) is niet vergelijkbaar met hele jaren; gebruik politie_year_to_date.";
   return out;
-}
+});
 
 /** One region × category of a year-to-date: the months summed now and a year earlier, and how many are known. */
 interface YtdAgg {
@@ -196,18 +197,18 @@ function dash(k: string): string {
 }
 
 /** Year-to-date (or rolling 12 months) vs the same months a year earlier. */
-export async function yearToDate(o: SeriesInput & { rolling?: boolean | undefined }): Promise<Record<string, unknown>> {
+export const yearToDate = Effect.fn("politie.yearToDate")(function* (o: SeriesInput & { rolling?: boolean | undefined }): PolFn<Record<string, unknown>> {
   const ds = o.dataset;
-  const geos = await resolveGeos(o.regions, ds, o.level);
-  const last = await latestMonth(tableFor(ds, (geos[0] as Geo).kind, false));
+  const geos = yield* resolveGeos(o.regions, ds, o.level);
+  const last = yield* latestMonth(yield* fromPure(() => tableFor(ds, (geos[0] as Geo).kind, false)));
   const li = monthIdx(last);
   const n = o.rolling ? 12 : Number(last.slice(6));
   const cur = `${dash(fromIdx(li - n + 1))}..${dash(last)}`;
   const prev = `${dash(fromIdx(li - n - 11))}..${dash(fromIdx(li - 12))}`;
   const rates = !!o.perInhabitant;
-  const r = await query({ ds, geos, soort: o.category, periode: `${prev},${cur}`, one: true, topic: o.topic, rates, maxRows: o.maxRows, collapsePeriods: true });
-  const main = pickTopic(r.topics, o.topic);
-  if (main.Unit === "%") throw new ToolInputError("year_to_date sums months; pick a count topic, not a percentage", "Use topic 'totaal' (meldingen) or leave topic empty.");
+  const r = yield* query({ ds, geos, soort: o.category, periode: `${prev},${cur}`, one: true, topic: o.topic, rates, maxRows: o.maxRows, collapsePeriods: true });
+  const main = yield* fromPure(() => pickTopic(r.topics, o.topic));
+  if (main.Unit === "%") return yield* inputError("year_to_date sums months; pick a count topic, not a percentage", "Use topic 'totaal' (meldingen) or leave topic empty.");
   const curSet = new Set<string>();
   for (let i = 0; i < n; i++) curSet.add(label(fromIdx(li - n + 1 + i)));
   const k = slug(main.Title);
@@ -217,17 +218,17 @@ export async function yearToDate(o: SeriesInput & { rolling?: boolean | undefine
   if (partial.length) out.onvolledig = partial;
   out.rijen = [...agg.values()].map((a) => ytdRow(a, n, rates));
   return out;
-}
+});
 
 /** Categories of one region ranked, with their share of the total, per period. */
-export async function breakdown(o: { region?: string | undefined; level?: Level | undefined; period?: string | undefined; top: number; dataset: DatasetName; topic?: string | undefined }): Promise<Record<string, unknown>> {
+export const breakdown = Effect.fn("politie.breakdown")(function* (o: { region?: string | undefined; level?: Level | undefined; period?: string | undefined; top: number; dataset: DatasetName; topic?: string | undefined }): PolFn<Record<string, unknown>> {
   const ds = o.dataset;
   const D = DATASETS[ds];
-  if (!D.totaal) throw new ToolInputError(`dataset ${ds} has no categories`, "Use dataset misdrijven, overlast or opheldering.");
-  const geos = await resolveGeos(o.region, ds, o.level);
-  if (geos.length > 1) throw new ToolInputError("breakdown takes one region", "Call it once per region.");
-  const r = await query({ ds, geos, soort: "alle", periode: o.period, one: true, topic: o.topic });
-  const k = slug(pickTopic(r.topics, o.topic).Title);
+  if (!D.totaal) return yield* inputError(`dataset ${ds} has no categories`, "Use dataset misdrijven, overlast or opheldering.");
+  const geos = yield* resolveGeos(o.region, ds, o.level);
+  if (geos.length > 1) return yield* inputError("breakdown takes one region", "Call it once per region.");
+  const r = yield* query({ ds, geos, soort: "alle", periode: o.period, one: true, topic: o.topic });
+  const k = slug((yield* fromPure(() => pickTopic(r.topics, o.topic))).Title);
   const byPer = new Map<string, Cell[]>();
   for (const c of r.cells) pushTo(byPer, c.periode, c);
   const perioden = [...byPer].map(([periode, cs]) => {
@@ -248,7 +249,7 @@ export async function breakdown(o: { region?: string | undefined; level?: Level 
     };
   });
   return { ...src(r.table), regio: plainName((geos[0] as Geo).naam), onderwerp: k, perioden };
-}
+});
 
 export interface AreaInput {
   dataset: DatasetName;
@@ -309,21 +310,21 @@ interface AreaScope {
 }
 
 /** Gemeenten (with names) of a provincie, eenheid or landsdeel by name or code, or of a VRxx code. */
-async function memberGemeenten(inArg: string): Promise<Geo[]> {
-  const parent = VR_CODE.test(inArg) ? inArg.toUpperCase() : (await resolveGeo(inArg, "misdrijven", RE_HINT.test(inArg) ? "RE" : undefined)).code;
-  const [ms, names] = await Promise.all([membersOf(parent), regioNames()]);
+const memberGemeenten = Effect.fn("politie.memberGemeenten")(function* (inArg: string): PolFn<Geo[]> {
+  const parent = VR_CODE.test(inArg) ? inArg.toUpperCase() : (yield* resolveGeo(inArg, "misdrijven", RE_HINT.test(inArg) ? "RE" : undefined)).code;
+  const [ms, names] = yield* Effect.all([membersOf(parent), regioNames()], { concurrency: "unbounded" });
   return ms.map((gm) => ({ code: gm, naam: names.get(gm) ?? gm, kind: "GM" }));
-}
+});
 
-async function areaScope(o: AreaInput): Promise<AreaScope> {
+const areaScope = Effect.fn("politie.areaScope")(function* (o: AreaInput): PolFn<AreaScope> {
   const niveau = levelPrefix(o.level) as string;
   const wb = isWijkBuurt(niveau);
   const inArg = o.within?.trim();
   if (!inArg) return { niveau, wb, prefix: niveau, geos: undefined };
-  if (wb) return { niveau, wb, prefix: niveau + (await resolveGeo(inArg, "misdrijven", "GM")).code.slice(2), geos: undefined };
-  if (niveau === "GM") return { niveau, wb, prefix: undefined, geos: await memberGemeenten(inArg) };
-  throw new ToolInputError("within works with level gemeente (in a provincie, eenheid, landsdeel or VRxx) or wijk/buurt (in a gemeente)", "Drop within, or change the level.");
-}
+  if (wb) return { niveau, wb, prefix: niveau + (yield* resolveGeo(inArg, "misdrijven", "GM")).code.slice(2), geos: undefined };
+  if (niveau === "GM") return { niveau, wb, prefix: undefined, geos: yield* memberGemeenten(inArg) };
+  return yield* inputError("within works with level gemeente (in a provincie, eenheid, landsdeel or VRxx) or wijk/buurt (in a gemeente)", "Drop within, or change the level.");
+});
 
 /** The topic, the category, how it combines over periods, and the periods asked for. */
 interface AreaPlan {
@@ -338,36 +339,38 @@ interface AreaPlan {
 }
 
 /** A % without known counts can only be ranked per single period: refuse a period or compareTo spanning several. */
-async function assertSinglePeriods(t0: string, main: Prop, per: string, vs: string | undefined): Promise<void> {
-  const [a, b] = await Promise.all([resolvePeriodGroups(t0, per), vs ? resolvePeriodGroups(t0, vs) : Promise.resolve(undefined)]);
+const assertSinglePeriods = Effect.fn("politie.assertSinglePeriods")(function* (t0: string, main: Prop, per: string, vs: string | undefined): PolFn<void> {
+  const [a, b] = yield* Effect.all([resolvePeriodGroups(t0, per), vs ? resolvePeriodGroups(t0, vs) : Effect.succeed(undefined)], { concurrency: "unbounded" });
   if (a.size > 1 || (b && b.size > 1))
-    throw new ToolInputError(`${slug(main.Title)} is a percentage that can't be combined over several periods`, "Give one period (e.g. 2025 or 2025-03) for period and for compareTo.");
-}
+    return yield* inputError(`${slug(main.Title)} is a percentage that can't be combined over several periods`, "Give one period (e.g. 2025 or 2025-03) for period and for compareTo.");
+});
 
 /**
  * Areas are compared on one number: one category, resolved before fetching. Several (a prefix, a fragment, a list,
  * or the total with its sub-types for 'alle') would be summed per area into a count of nothing in particular.
  */
-async function areaCategory(t: string, ds: DatasetName, spec: string | undefined): Promise<DimItem | null> {
-  const ck = await catKey(t);
+const areaCategory = Effect.fn("politie.areaCategory")(function* (t: string, ds: DatasetName, spec: string | undefined): PolFn<DimItem | null> {
+  const ck = yield* catKey(t);
   if (!ck) return null;
-  return oneCategory(await dim(t, ck), spec, DATASETS[ds].totaal ?? "0.0.0");
-}
+  const items = yield* dim(t, ck);
+  return yield* fromPure(() => oneCategory(items, spec, DATASETS[ds].totaal ?? "0.0.0"));
+});
 
-async function areaPlan(o: AreaInput, niveau: string): Promise<AreaPlan> {
-  const t0 = tableFor(o.dataset, niveau, false);
-  const [main, cat] = await Promise.all([topics(t0).then((tps) => pickTopic(tps, o.topic)), areaCategory(t0, o.dataset, o.category)]);
+const areaPlan = Effect.fn("politie.areaPlan")(function* (o: AreaInput, niveau: string): PolFn<AreaPlan> {
+  const t0 = yield* fromPure(() => tableFor(o.dataset, niveau, false));
+  const mainTopic = Effect.flatMap(topics(t0), (tps) => fromPure(() => pickTopic(tps, o.topic)));
+  const [main, cat] = yield* Effect.all([mainTopic, areaCategory(t0, o.dataset, o.category)], { concurrency: "unbounded" });
   const isPct = main.Unit === "%";
   // a % over several periods is the share of the summed counts (100·Σnum/Σden); a % without known counts can only
   // be ranked per single period
   const parts: PctParts | undefined = isPct ? pctParts(slug(main.Title)) : undefined;
   const rates = !!o.perInhabitant && !isPct;
-  if (rates && niveau === "WP") throw new ToolInputError("no population for woonplaatsen", "Use level gemeente, wijk or buurt for per-inwoner rates.");
+  if (rates && niveau === "WP") return yield* inputError("no population for woonplaatsen", "Use level gemeente, wijk or buurt for per-inwoner rates.");
   const vs = o.compareTo?.trim() || undefined;
   const per = o.period?.trim() || "laatste";
-  if (isPct && !parts) await assertSinglePeriods(t0, main, per, vs);
+  if (isPct && !parts) yield* assertSinglePeriods(t0, main, per, vs);
   return { cat, isPct, parts, rates, per, vs };
-}
+});
 
 /** Distinct period labels of the cells, sorted. */
 function sortedPeriods(cells: readonly Cell[]): string[] {
@@ -526,10 +529,10 @@ interface AreaValues {
 }
 
 /** Values per area for one level (optionally inside a gemeente/provincie/eenheid/landsdeel/VR), for rankings and maps. */
-async function areaValues(o: AreaInput, keepSmall: boolean): Promise<AreaValues> {
-  const { niveau, wb, prefix, geos } = await areaScope(o);
-  const { cat, isPct, parts, rates, per, vs } = await areaPlan(o, niveau);
-  const r = await query({
+const areaValues = Effect.fn("politie.areaValues")(function* (o: AreaInput, keepSmall: boolean): PolFn<AreaValues> {
+  const { niveau, wb, prefix, geos } = yield* areaScope(o);
+  const { cat, isPct, parts, rates, per, vs } = yield* areaPlan(o, niveau);
+  const r = yield* query({
     ds: o.dataset,
     ...(prefix ? { prefix } : {}),
     ...(geos ? { geos } : {}),
@@ -540,11 +543,11 @@ async function areaValues(o: AreaInput, keepSmall: boolean): Promise<AreaValues>
     titles: !wb,
     rates,
   });
-  const k = slug(pickTopic(r.topics, o.topic).Title);
+  const k = slug((yield* fromPure(() => pickTopic(r.topics, o.topic))).Title);
   const min = o.minBase;
   const minInw = o.minInhabitants ?? MIN_INHABITANTS[niveau] ?? 0;
   const labs = sortedPeriods(r.cells);
-  const curLabs = new Set((await resolvePeriodGroups(r.table, per)).keys());
+  const curLabs = new Set((yield* resolvePeriodGroups(r.table, per)).keys());
   const byGeo = collectAreas(r.cells, { k, parts, vs, curLabs, rates, partial: r.partial });
   // rankings drop small areas (rates on a few hundred inhabitants are noise); maps keep them with rate null
   const x: RowContext = { isPct, parts, rates, vs, min, floor: Math.max(minInw, 1), keepSmall };
@@ -554,26 +557,26 @@ async function areaValues(o: AreaInput, keepSmall: boolean): Promise<AreaValues>
     if (row) list.push(row);
   }
   return { r, k, cat, niveau, prefix, isPct, parts, rates, min, minInw, labs, curLabs, list, vs };
-}
+});
 
 /** Titles (+ gemeente) for wijk/buurt rows, fetched only for the rows shown. */
-async function nameWB(table: string, rowsOut: AreaRow[]): Promise<void> {
-  const [tt, gm] = await Promise.all([
+const nameWB = Effect.fn("politie.nameWB")(function* (table: string, rowsOut: AreaRow[]): PolFn<void> {
+  const [tt, gm] = yield* Effect.all([
     geoTitles(
       table,
       rowsOut.map((g) => g.code),
     ),
     regioNames(),
-  ]);
+  ], { concurrency: "unbounded" });
   for (const g of rowsOut) {
     g.regio = tt.get(g.code) ?? g.code;
     g.gemeente = gm.get(`GM${g.code.slice(2, 6)}`) ?? null;
   }
-}
+});
 
 /** Top/bottom areas by count, per-1000 rate, or change vs another period. */
-export async function ranking(o: AreaInput & { ascending?: boolean | undefined; top: number }): Promise<Record<string, unknown>> {
-  const a = await areaValues(o, false);
+export const ranking = Effect.fn("politie.ranking")(function* (o: AreaInput & { ascending?: boolean | undefined; top: number }): PolFn<Record<string, unknown>> {
+  const a = yield* areaValues(o, false);
   const key = a.vs ? "verschilPct" : a.rates ? "per1000" : "nu";
   const sign = o.ascending ? 1 : -1;
   // one precomputed numeric key per row, then one sort
@@ -584,7 +587,7 @@ export async function ranking(o: AreaInput & { ascending?: boolean | undefined; 
     return sign * (x.v - y.v);
   });
   const shown = keyed.slice(0, o.top).map((x) => x.g);
-  if (isWijkBuurt(a.niveau)) await nameWB(a.r.table, shown);
+  if (isWijkBuurt(a.niveau)) yield* nameWB(a.r.table, shown);
   const out: Record<string, unknown> = {
     ...src(a.r.table),
     onderwerp: a.rates ? `${a.k} per 1000 inwoners` : a.k,
@@ -604,7 +607,7 @@ export async function ranking(o: AreaInput & { ascending?: boolean | undefined; 
   out.ranking = shown.map((g, i) => ({ rang: i + 1, ...g }));
   if (!a.isPct && !a.rates) out.let = "Absolute aantallen: grote gebieden staan bovenaan. Gebruik perInhabitant voor een eerlijke vergelijking.";
   return out;
-}
+});
 
 export interface GeoJsonInput extends AreaInput {
   maxFeatures: number;
@@ -616,8 +619,8 @@ const MAP_LEVELS: ReadonlySet<Level> = new Set<Level>(["gemeente", "provincie", 
 
 function assertMapLevel(o: GeoJsonInput): void {
   if ((o.level === "wijk" || o.level === "buurt") && !o.within?.trim())
-    throw new ToolInputError("wijk/buurt maps need within: '<gemeente>'", "E.g. level buurt, within Amsterdam.");
-  if (!MAP_LEVELS.has(o.level)) throw new ToolInputError(`no boundaries for level ${o.level}`, "GeoJSON levels: gemeente, provincie, landsdeel, wijk, buurt.");
+    throw inputError("wijk/buurt maps need within: '<gemeente>'", "E.g. level buurt, within Amsterdam.");
+  if (!MAP_LEVELS.has(o.level)) throw inputError(`no boundaries for level ${o.level}`, "GeoJSON levels: gemeente, provincie, landsdeel, wijk, buurt.");
 }
 
 type Metric = "per1000" | "nu";
@@ -658,11 +661,11 @@ function mapFeatures(bounds: readonly Boundary[], a: AreaValues, metric: Metric,
  * coordinates rounded to `precision` decimals with near-duplicate vertices dropped, at most `maxFeatures` features
  * (the highest values first when capped).
  */
-export async function geojson(o: GeoJsonInput): Promise<Record<string, unknown>> {
-  assertMapLevel(o);
-  const a = await areaValues(o, true);
+export const geojson = Effect.fn("politie.geojson")(function* (o: GeoJsonInput): PolFn<Record<string, unknown>> {
+  yield* fromPure(() => assertMapLevel(o));
+  const a = yield* areaValues(o, true);
   const gm = isWijkBuurt(a.niveau) ? `GM${(a.prefix ?? "").slice(2, 6)}` : undefined;
-  const b = await boundaries(a.niveau, gm, o.precision);
+  const b = yield* boundaries(a.niveau, gm, o.precision);
   const metric: Metric = a.rates ? "per1000" : "nu";
   const feats = mapFeatures(b.feats, a, metric, !!o.within?.trim());
   const total = feats.length;
@@ -693,26 +696,27 @@ export async function geojson(o: GeoJsonInput): Promise<Record<string, unknown>>
     metadata.minimumInwonersVoorPer1000 = a.minInw;
   }
   return { type: "FeatureCollection", metadata, features };
-}
+});
 
 /** One-stop safety profile for an address or buurt: buurt vs wijk vs gemeente per 1000 (same 12 months), top types, overlast, wijkagent. */
-export async function profile(location: string): Promise<Record<string, unknown>> {
-  const loc = await locate(location);
+export const profile = Effect.fn("politie.profile")(function* (location: string): PolFn<Record<string, unknown>> {
+  const loc = yield* locate(location);
   const bu = loc.buurt?.startsWith("BU") ? loc.buurt : null;
-  if (!bu) throw new ToolInputError(`no buurt for "${loc.naam}" (type ${loc.type})`, "Give an address, postcode (+ huisnummer) or a BU code.");
+  if (!bu) return yield* inputError(`no buurt for "${loc.naam}" (type ${loc.type})`, "Give an address, postcode (+ huisnummer) or a BU code.");
   const wk = loc.wijk ?? `WK${bu.slice(2, 8)}`;
   const gm = `GM${bu.slice(2, 6)}`;
-  const lastYear = String(new Date().getFullYear() - 1);
+  const lastYear = String(new Date(yield* Clock.currentTimeMillis).getFullYear() - 1);
   // the wijk/buurt table (47022) lags a month behind 47013: take the gemeente over exactly the same 12 months
-  const [wbNow, soorten, overlast, ag] = await Promise.all([
+  const [wbNow, soorten, overlast, ag] = yield* Effect.all([
     query({ ds: "misdrijven", geos: [{ code: bu, naam: "", kind: "BU" }, { code: wk, naam: "", kind: "WK" }], periode: "laatste:12", one: true, rates: true }),
     query({ ds: "misdrijven", geos: [{ code: bu, naam: "", kind: "BU" }], soort: "alle", periode: lastYear, one: true }),
     query({ ds: "overlast", geos: [{ code: bu, naam: "", kind: "BU" }], soort: "alle", periode: lastYear, one: true }),
-    agentsNear(loc).catch(() => []),
-  ]);
+    // the wijkagent is a bonus: any failure leaves the list empty
+    Effect.orElseSucceed(agentsNear(loc), () => []),
+  ], { concurrency: 4 });
   const ms = sortedPeriods(wbNow.cells);
   const span = `${ms[0] ?? ""}..${ms[ms.length - 1] ?? ""}`;
-  const gmNow = await query({ ds: "misdrijven", geos: [{ code: gm, naam: "", kind: "GM" }], periode: span, one: true, rates: true });
+  const gmNow = yield* query({ ds: "misdrijven", geos: [{ code: gm, naam: "", kind: "GM" }], periode: span, one: true, rates: true });
 
   function sum12(cells: Cell[], code: string): Record<string, unknown> {
     let n = 0;
@@ -750,4 +754,4 @@ export async function profile(location: string): Promise<Record<string, unknown>
   out.wijkagenten = ag.filter((w) => responsible(w, loc)).map((w) => ({ naam: w.naam ?? null, werkgebied: w.werkgebied ?? null, url: w.url ?? null }));
   out.bronnen = [portal(wbNow.table), portal(gmNow.table), portal(soorten.table), portal(overlast.table), ...(wbNow.bevolking ?? []), ...(gmNow.bevolking ?? []), "https://api.politie.nl/v4/wijkagenten"];
   return out;
-}
+});

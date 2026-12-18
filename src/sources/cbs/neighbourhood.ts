@@ -4,10 +4,11 @@
  * years later, so a profile is filled from up to two older tables (matched by measure title) and every column
  * carries the table year it comes from.
  */
-import { ToolInputError, UpstreamError } from "../../errors.ts";
+import { Effect } from "effect";
+import { fromPure, inputError, UpstreamError } from "../../core/errors.ts";
 import { latestTable } from "./catalog.ts";
 import { SOURCE_ID } from "./http.ts";
-import { getCodes, getMeta } from "./meta.ts";
+import { getCodes, getMeta, type MetaError, type MetaServices } from "./meta.ts";
 import { buildQuery, MAX_ROWS, planWithin, run } from "./query.ts";
 import { geoSel } from "./regions.ts";
 import { isGeo, matchCode } from "./select.ts";
@@ -34,13 +35,16 @@ function yearOfTable(t: CatEntry): string {
 
 function geoDim(meta: Meta): Dim {
   const g = meta.dims.find(isGeo);
-  if (!g) throw new UpstreamError(SOURCE_ID, 0, `${meta.id} has no geo dimension`);
+  if (!g) throw new UpstreamError({ source: SOURCE_ID, status: 0, message: `${meta.id} has no geo dimension`, reason: "refused" });
   return g;
 }
 
+type Kwb<A> = Effect.Effect<A, MetaError, MetaServices>;
+type KwbFn<A> = Effect.fn.Return<A, MetaError, MetaServices>;
+
 /** Table of `back` years before `year`, or undefined. */
-async function olderTable(year: string, back: number): Promise<CatEntry | undefined> {
-  return latestTable(KWB, String(Number(year) - back)).catch(() => undefined);
+function olderTable(year: string, back: number): Kwb<CatEntry | undefined> {
+  return Effect.orElseSucceed(latestTable(KWB, String(Number(year) - back)), () => undefined);
 }
 
 function isEmpty(r: Result): boolean {
@@ -65,46 +69,49 @@ export interface NeighbourhoodInput {
 export type NeighbourhoodResult = Result & { jaar: string; aangevuld?: string };
 
 /** Profile of wijken/buurten by name or code, or a listing/ranking of the wijken/buurten of a gemeente. */
-export async function neighbourhood(input: NeighbourhoodInput): Promise<NeighbourhoodResult> {
-  const t = await latestTable(KWB, input.year);
-  const meta = await getMeta(t.id);
-  const g = geoDim(meta);
-  const sel = await areaSel(meta, g, input);
-  const opts = rankOptions(input);
+export const neighbourhood = Effect.fn("cbs.neighbourhood")(function* (input: NeighbourhoodInput): KwbFn<NeighbourhoodResult> {
+  const t = yield* latestTable(KWB, input.year);
+  const meta = yield* getMeta(t.id);
+  const g = yield* fromPure(() => geoDim(meta));
+  const sel = yield* areaSel(meta, g, input);
+  const opts = yield* fromPure(() => rankOptions(input));
   const profile = !input.measures && !input.rankBy;
   const kq: KwbQuery = { t, sel, ms: measureSpec(meta, input), opts };
-  const q = await buildQuery(t.id, { [g.id]: sel }, kq.ms, opts);
-  const first = await run(q, await planWithin(q, input.maxRows ?? MAX_ROWS));
+  const q = yield* buildQuery(t.id, { [g.id]: sel }, kq.ms, opts);
+  const first = yield* run(q, yield* planWithin(q, input.maxRows ?? MAX_ROWS));
   // explicit measures / rankings: if the newest table has no values yet, use the most recent table that has
-  const { r, jaar, note } = !profile && isEmpty(first) && !input.year ? await olderWithValues(kq, first) : { r: first, jaar: yearOfTable(t), note: undefined };
+  const { r, jaar, note } = !profile && isEmpty(first) && !input.year ? yield* olderWithValues(kq, first) : { r: first, jaar: yearOfTable(t), note: undefined };
   const out = withYear(r, jaar, note);
   if (profile && r.rijen.length && !input.year) {
-    const filled = await fillFromOlder(r, g.id, jaar);
+    const filled = yield* fillFromOlder(r, g.id, jaar);
     if (filled.length) out.aangevuld = `newest table lacks some measures; filled ${filled.join(", ")} — see kolommen[].jaar`;
   }
   return out;
-}
+});
 
 /** The areas named (scoped to the `within` gemeente when given), or the wijken/buurten of `within` (or a `level`). */
-async function areaSel(meta: Meta, g: Dim, input: NeighbourhoodInput): Promise<string> {
-  if (input.areas?.trim()) return input.within ? areasWithin(meta, g, input.areas, input.within) : input.areas;
-  const gs = await geoSel(meta, { level: input.level ?? (input.within ? "wijk" : undefined), within: input.within });
-  if (!gs) throw new ToolInputError("name the areas, or give `within` (a gemeente) to list its wijken or buurten", 'E.g. {"areas": "Jordaan"} or {"within": "Utrecht", "level": "buurt"}.');
+const areaSel = Effect.fn("cbs.areaSel")(function* (meta: Meta, g: Dim, input: NeighbourhoodInput): KwbFn<string> {
+  if (input.areas?.trim()) return input.within ? yield* areasWithin(meta, g, input.areas, input.within) : input.areas;
+  const gs = yield* geoSel(meta, { level: input.level ?? (input.within ? "wijk" : undefined), within: input.within });
+  if (!gs) return yield* inputError("name the areas, or give `within` (a gemeente) to list its wijken or buurten", 'E.g. {"areas": "Jordaan"} or {"within": "Utrecht", "level": "buurt"}.');
   return gs;
-}
+});
 
 /** Names inside one gemeente: "Centrum" within Utrecht → the codes of that gemeente's wijken/buurten. */
-async function areasWithin(meta: Meta, g: Dim, areas: string, within: string): Promise<string> {
-  const cl = await getCodes(meta, g.id);
-  const gm = matchCode(
-    g,
-    cl.codes.filter((c) => c.id.startsWith("GM")),
-    within,
+function areasWithin(meta: Meta, g: Dim, areas: string, within: string): Kwb<string> {
+  return Effect.flatMap(getCodes(meta, g.id), (cl) =>
+    fromPure(() => {
+      const gm = matchCode(
+        g,
+        cl.codes.filter((c) => c.id.startsWith("GM")),
+        within,
+      );
+      const scoped = cl.codes.filter((c) => c.id.slice(2, 6) === gm.slice(2) && WIJK_BUURT.test(c.id));
+      return splitList(areas)
+        .map((x) => matchCode(g, scoped, x))
+        .join(",");
+    }),
   );
-  const scoped = cl.codes.filter((c) => c.id.slice(2, 6) === gm.slice(2) && WIJK_BUURT.test(c.id));
-  return splitList(areas)
-    .map((x) => matchCode(g, scoped, x))
-    .join(",");
 }
 
 /** The ranking measure, the measures asked, or the profile measures of the table. */
@@ -127,7 +134,7 @@ interface RankOptions {
 
 /** Server-side ranking on `rankBy` (top 10 unless given); `top` alone is refused. */
 function rankOptions(input: NeighbourhoodInput): RankOptions {
-  if (input.top && !input.rankBy) throw new ToolInputError("top needs rankBy (the measure to rank on)", 'E.g. {"rankBy": "Gemiddelde WOZ-waarde van woningen", "top": 10}.');
+  if (input.top && !input.rankBy) throw inputError("top needs rankBy (the measure to rank on)", 'E.g. {"rankBy": "Gemiddelde WOZ-waarde van woningen", "top": 10}.');
   return { top: input.rankBy ? (input.top ?? 10) : undefined, asc: !!input.ascending };
 }
 
@@ -140,37 +147,44 @@ interface KwbQuery {
 }
 
 /** The newest of up to two older tables with values for the query; `r` (the newest table's empty result) when none. */
-async function olderWithValues(kq: KwbQuery, r: Result): Promise<{ r: Result; jaar: string; note: string | undefined }> {
+const olderWithValues = Effect.fn("cbs.olderWithValues")(function* (kq: KwbQuery, r: Result): KwbFn<{ r: Result; jaar: string; note: string | undefined }> {
   const jaar = yearOfTable(kq.t);
   for (let back = 1; back <= 2; back++) {
-    const pt = await olderTable(jaar, back);
+    const pt = yield* olderTable(jaar, back);
     if (!pt) break;
-    const pm = await getMeta(pt.id);
-    const r2 = await run(await buildQuery(pt.id, { [geoDim(pm).id]: kq.sel }, kq.ms, kq.opts)).catch(() => undefined);
+    const r2 = yield* olderResult(pt, kq);
     if (r2 && !isEmpty(r2)) return { r: r2, jaar: yearOfTable(pt), note: `${kq.t.id} (${jaar}) has no values for this yet; used ${pt.id}` };
   }
   return { r, jaar, note: undefined };
-}
+});
+
+/** The query on an older table; undefined when fetching it fails (building it may still fail the call, as in 0.2). */
+const olderResult = Effect.fn("cbs.olderResult")(function* (pt: CatEntry, kq: KwbQuery): KwbFn<Result | undefined> {
+  const pm = yield* getMeta(pt.id);
+  const g = yield* fromPure(() => geoDim(pm));
+  const q = yield* buildQuery(pt.id, { [g.id]: kq.sel }, kq.ms, kq.opts);
+  return yield* Effect.orElseSucceed(run(q), () => undefined);
+});
 
 /**
  * Fill profile measures that are absent or all-null from up to two older tables, matched by title. Rows are
  * matched by area code (codes the older indeling doesn't know stay null). Mutates `r`.
  */
-async function fillFromOlder(r: Result, geoId: string, jaar: string): Promise<string[]> {
+const fillFromOlder = Effect.fn("cbs.fillFromOlder")(function* (r: Result, geoId: string, jaar: string): KwbFn<string[]> {
   const filled: string[] = [];
   const fixed = vastCode(r, geoId);
   for (let back = 1; back <= 2; back++) {
     const have = presentTitles(r);
-    const prevT = await olderTable(jaar, back);
+    const prevT = yield* olderTable(jaar, back);
     if (!prevT) break;
-    const pm = await getMeta(prevT.id);
+    const pm = yield* getMeta(prevT.id);
     const missing = missingProfile(pm, have);
     if (!missing.length) break;
-    const done = await fillFrom(r, { table: prevT, meta: pm, missing, geoId, fixed });
+    const done = yield* fillFrom(r, { table: prevT, meta: pm, missing, geoId, fixed });
     if (done) filled.push(done);
   }
   return filled;
-}
+});
 
 /** Normalized titles of the columns that have a value in some row. */
 function presentTitles(r: Result): Set<string> {
@@ -198,9 +212,9 @@ interface OlderFill {
 }
 
 /** Fetch the missing measures for the areas the older table knows and merge them in; a summary, or undefined when it knows none. */
-async function fillFrom(r: Result, o: OlderFill): Promise<string | undefined> {
-  const gid = geoDim(o.meta).id;
-  const pcl = await getCodes(o.meta, gid);
+const fillFrom = Effect.fn("cbs.fillFrom")(function* (r: Result, o: OlderFill): KwbFn<string | undefined> {
+  const gid = (yield* fromPure(() => geoDim(o.meta))).id;
+  const pcl = yield* getCodes(o.meta, gid);
   const prevCodes = new Set(pcl.codes.map((c) => c.id));
   const known: string[] = [];
   for (const x of r.rijen) {
@@ -208,11 +222,11 @@ async function fillFrom(r: Result, o: OlderFill): Promise<string | undefined> {
     if (prevCodes.has(c)) known.push(c); // indeling changes between years
   }
   if (!known.length) return undefined;
-  const r2 = await run(await buildQuery(o.table.id, { [gid]: known.join(",") }, o.missing.map((m) => m.id).join(",")));
+  const r2 = yield* run(yield* buildQuery(o.table.id, { [gid]: known.join(",") }, o.missing.map((m) => m.id).join(",")));
   const prevJaar = yearOfTable(o.table);
   mergeColumns(r, r2, { geoId: o.geoId, fixed: o.fixed, gid, first: known[0] }, prevJaar);
   return `${o.missing.length} from ${o.table.id} (${prevJaar})`;
-}
+});
 
 /**
  * Copy `r2`'s columns into `r` by area code (only where `r` has no value), each labelled with `jaar`; every row gets

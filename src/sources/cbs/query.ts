@@ -4,14 +4,16 @@
  * on the biggest listed dimension and fetched in parallel — then pivoted long → wide with labels from the cached
  * code lists.
  */
-import { ToolInputError, UpstreamError } from "../../errors.ts";
-import { pool } from "../../lib/concurrency.ts";
+import { Effect } from "effect";
+import type { Cache } from "../../core/cache/cache.ts";
+import { fromPure, inputError, UpstreamError } from "../../core/errors.ts";
+import type { Upstream } from "../../core/http/upstream.ts";
 import { and, lit, qs, type RawRow } from "../../lib/odata.ts";
 import { V3_CAP, v3Fetch } from "./v3.ts";
-import { CBS, SOURCE_ID, V4_PAGE, v4All, v4Parallel } from "./http.ts";
-import { getCodes, getMeta, v4Base } from "./meta.ts";
+import { CBS, SOURCE_ID, V4_PAGE, v4All, v4Parallel, type CbsError } from "./http.ts";
+import { getCodes, getMeta, v4Base, type MetaError, type MetaServices } from "./meta.ts";
 import { defaultCode, isTime, pad, resolveMeasures, resolveSel } from "./select.ts";
-import type { Cell, CodeList, Column, Dim, Measure, Query, Result, Row, Sel } from "./types.ts";
+import type { Cell, CodeList, Column, Dim, Measure, Meta, Query, Result, Row, Sel } from "./types.ts";
 
 const PROVISIONAL = /voorlopig|nader voorlopig|provisional/i;
 
@@ -70,29 +72,29 @@ export function rowsWithout(p: Plan, dims: readonly string[], per: number): numb
   return n;
 }
 
+export type Planned = Plan & { cls: Record<string, CodeList> };
+
 /** Plan a query and refuse it before fetching when it can return more than `maxRows` rows (see resultRows). */
-export async function planWithin(q: Query, maxRows: number, rows: (p: Plan) => number = (p) => resultRows(q, p)): Promise<Plan & { cls: Record<string, CodeList> }> {
-  const p = await plan(q);
+export const planWithin = Effect.fn("cbs.planWithin")(function* (q: Query, maxRows: number, rows: (p: Plan) => number = (p) => resultRows(q, p)): Effect.fn.Return<Planned, MetaError, Upstream | Cache> {
+  const p = yield* plan(q);
   const hint = q.top && q.meta.backend === "v3" ? `${q.meta.id} is a v3 table: \`top\` ranks after fetching every row. ${MAX_ROWS_HINT}` : MAX_ROWS_HINT;
-  assertMaxRows(rows(p), maxRows, hint);
+  yield* fromPure(() => assertMaxRows(rows(p), maxRows, hint));
   return p;
-}
+});
 
 /** Refuse before fetching: a selection estimated above `maxRows` rows. */
 export function assertMaxRows(rows: number, maxRows: number, hint = MAX_ROWS_HINT): void {
-  if (rows > maxRows) throw new ToolInputError(`this selection can return up to ${rows} rows (more than maxRows ${maxRows})`, hint);
+  if (rows > maxRows) throw inputError(`this selection can return up to ${rows} rows (more than maxRows ${maxRows})`, hint);
 }
 
 /** Code lists of every dimension (from the query when buildQuery loaded them), then compile(). */
-export async function plan(q: Query): Promise<Plan & { cls: Record<string, CodeList> }> {
+export const plan = Effect.fn("cbs.plan")(function* (q: Query): Effect.fn.Return<Planned, MetaError, Upstream | Cache> {
   const cls: Record<string, CodeList> = { ...q.cls };
-  await Promise.all(
-    q.meta.dims.map(async (d) => {
-      cls[d.id] ??= await getCodes(q.meta, d.id);
-    }),
-  );
-  return { ...compile(q, cls), cls };
-}
+  const missing = q.meta.dims.filter((d) => !cls[d.id]);
+  const lists = yield* Effect.forEach(missing, (d) => getCodes(q.meta, d.id), { concurrency: 4 });
+  for (let i = 0; i < missing.length; i++) cls[(missing[i] as Dim).id] = lists[i] as CodeList;
+  return { ...(yield* fromPure(() => compile(q, cls))), cls };
+});
 
 function codeList(cls: Record<string, CodeList>, dimId: string): CodeList {
   const cl = cls[dimId];
@@ -261,7 +263,8 @@ function readKey(table: string, varying: readonly Dim[], r: RawRow, keyParts: st
   for (let i = 0; i < varying.length; i++) {
     const d = varying[i] as Dim;
     const v = r[d.id];
-    if (v == null) throw new UpstreamError(SOURCE_ID, 0, `${table}: response rows lack ${d.id}, which varies in this query; refusing to merge rows across ${d.id}`);
+    if (v == null)
+      throw new UpstreamError({ source: SOURCE_ID, status: 0, message: `${table}: response rows lack ${d.id}, which varies in this query; refusing to merge rows across ${d.id}`, reason: "refused" });
     keyParts[i] = String(v).trim();
   }
 }
@@ -321,12 +324,16 @@ export function column(m: Measure): Column {
  * Run a query: parallel requests, v4 long → wide pivot, labels from cached code lists. `planned`: the plan a caller
  * already made (to check its size first).
  */
-export async function run(q: Query, planned?: Plan & { cls: Record<string, CodeList> }): Promise<Result> {
+export const run = Effect.fn("cbs.run")(function* (q: Query, planned?: Planned): Effect.fn.Return<Result, MetaError, Upstream | Cache> {
+  const p = planned ?? (yield* plan(q));
+  const raw = yield* fetchRows(q, p);
+  const { fixed, varying, rows } = yield* fromPure(() => pivot(q, p.cls, raw));
+  return toResult(q, p, fixed, dropEmptyRows(q, varying, rows));
+});
+
+/** The pivoted rows as a Result: v3 ranked client-side (it ignores $orderby), provisional periods, notes. */
+function toResult(q: Query, p: Planned, fixed: Record<string, string>, kept: { rows: Row[]; dropped: number }): Result {
   const { meta } = q;
-  const p = planned ?? (await plan(q));
-  const { fixed, varying, rows } = pivot(q, p.cls, await fetchRows(q, p));
-  const kept = dropEmptyRows(q, varying, rows);
-  // v3 ignores $orderby: rank client-side
   const out = q.top && meta.backend === "v3" ? rankRows(kept.rows, (q.measures[0] as Measure).key, q.top) : kept.rows;
   const time = meta.dims.find(isTime);
   const result: Result = {
@@ -345,13 +352,18 @@ export async function run(q: Query, planned?: Plan & { cls: Record<string, CodeL
 }
 
 /** Every response row of the plan's requests (4 in parallel), in request order. */
-async function fetchRows(q: Query, p: Plan): Promise<RawRow[]> {
+function fetchRows(q: Query, p: Plan): Effect.Effect<RawRow[], CbsError, Upstream> {
   const v3 = q.meta.backend === "v3";
   const big = !v3 && p.urls.length === 1 && p.estimate > V4_PAGE;
-  const parts = await pool(p.urls, (u) => (v3 ? v3Fetch(u, CBS) : big ? v4Parallel(u) : v4All(u)), 4);
-  const raw: RawRow[] = [];
-  for (const part of parts) for (const r of part) raw.push(r);
-  return raw;
+  function one(u: string): Effect.Effect<RawRow[], CbsError, Upstream> {
+    if (v3) return v3Fetch(u, CBS);
+    return big ? v4Parallel(u) : v4All(u);
+  }
+  return Effect.map(Effect.forEach(p.urls, one, { concurrency: 4 }), (parts) => {
+    const raw: RawRow[] = [];
+    for (const part of parts) for (const r of part) raw.push(r);
+    return raw;
+  });
 }
 
 /**
@@ -397,51 +409,54 @@ export interface BuildOptions {
  * Build a Query from user-level input: a selection string per dimension id (case-insensitive; missing → the
  * dimension's total code / latest period), and a measure string (ids, column keys or title fragments; none = all).
  */
-export async function buildQuery(table: string, dims: Record<string, string>, measures?: string, o: BuildOptions = {}): Promise<Query> {
-  let meta = await getMeta(table, o.v3);
-  let ms: Measure[];
-  try {
-    ms = resolveMeasures(meta, measures);
-  } catch (e) {
-    // served from v3 because v4 lags, but asked for by v4 measure ids (shortcuts, politie): use v4 after all
-    if (o.v3 || !meta.note) throw e;
-    const m4 = await getMeta(table, false, true);
-    try {
-      ms = resolveMeasures(m4, measures);
-    } catch {
-      throw e;
-    }
-    meta = m4;
-  }
+export const buildQuery = Effect.fn("cbs.buildQuery")(function* (table: string, dims: Record<string, string>, measures?: string, o: BuildOptions = {}): Effect.fn.Return<Query, MetaError, MetaServices> {
+  const { meta, ms } = yield* metaAndMeasures(table, measures, o);
   const lower = new Map<string, string>();
   for (const k in dims) lower.set(k.toLowerCase(), dims[k] as string);
   const known = new Set(meta.dims.map((d) => d.id.toLowerCase()));
   for (const k of lower.keys())
-    if (!known.has(k)) throw new ToolInputError(`${meta.id} has no dimension ${k}`, `Dimensions: ${meta.dims.map((d) => d.id).join(", ")} (see cbs_table_info).`);
+    if (!known.has(k)) return yield* inputError(`${meta.id} has no dimension ${k}`, `Dimensions: ${meta.dims.map((d) => d.id).join(", ")} (see cbs_table_info).`);
   const sel: Record<string, Sel> = {};
   const cls: Record<string, CodeList> = {};
-  const m = meta;
-  await Promise.all(
-    m.dims.map(async (d) => {
-      const cl = await getCodes(m, d.id);
-      cls[d.id] = cl;
-      const v = lower.get(d.id.toLowerCase());
-      if (v !== undefined && v.trim() !== "") sel[d.id] = resolveSel(d, cl, v);
-      else {
-        const c = defaultCode(m, d, cl);
-        if (!c) {
-          const examples = cl.codes.slice(0, 5).map((x) => `${x.id}=${x.title}`);
-          throw new ToolInputError(`no default for ${d.id} in ${m.id}`, `Select it in filters, e.g. {"${d.id}": "*"} or one code (${examples.join("; ")}).`);
-        }
-        sel[d.id] = { codes: [c] };
-      }
-    }),
+  yield* Effect.forEach(
+    meta.dims,
+    (d) =>
+      Effect.gen(function* () {
+        const cl = yield* getCodes(meta, d.id);
+        cls[d.id] = cl;
+        sel[d.id] = yield* fromPure(() => dimSel(meta, d, cl, lower.get(d.id.toLowerCase())));
+      }),
+    { concurrency: 4, discard: true },
   );
   if (o.top && ms.length !== 1) {
     const list = ms.map((x) => `${x.id}=${x.title}`).join("; ").slice(0, 400);
-    throw new ToolInputError(`top ranks one measure; the measures matched ${ms.length}`, `Pick one: ${list}.`);
+    return yield* inputError(`top ranks one measure; the measures matched ${ms.length}`, `Pick one: ${list}.`);
   }
   const q: Query = { meta, sel, measures: ms, cls };
   if (o.top) q.top = { n: o.top, desc: !o.asc };
   return q;
+});
+
+/** One dimension's selection: the user's string, else its default code (total / latest period). */
+function dimSel(meta: Meta, d: Dim, cl: CodeList, v: string | undefined): Sel {
+  if (v !== undefined && v.trim() !== "") return resolveSel(d, cl, v);
+  const c = defaultCode(meta, d, cl);
+  if (c) return { codes: [c] };
+  const examples = cl.codes.slice(0, 5).map((x) => `${x.id}=${x.title}`);
+  throw inputError(`no default for ${d.id} in ${meta.id}`, `Select it in filters, e.g. {"${d.id}": "*"} or one code (${examples.join("; ")}).`);
 }
+
+/**
+ * The table's metadata and the measures asked. Served from v3 because v4 lags, but asked for by v4 measure ids
+ * (shortcuts, politie): use v4 after all; when v4 doesn't know them either, the v3 error stands.
+ */
+const metaAndMeasures = Effect.fn("cbs.metaAndMeasures")(function* (table: string, measures: string | undefined, o: BuildOptions): Effect.fn.Return<{ meta: Meta; ms: Measure[] }, MetaError, MetaServices> {
+  const meta = yield* getMeta(table, o.v3);
+  const first = yield* Effect.result(fromPure(() => resolveMeasures(meta, measures)));
+  if (first._tag === "Success") return { meta, ms: first.success };
+  if (o.v3 || !meta.note) return yield* Effect.fail(first.failure);
+  const m4 = yield* getMeta(table, false, true);
+  const second = yield* Effect.result(fromPure(() => resolveMeasures(m4, measures)));
+  if (second._tag === "Success") return { meta: m4, ms: second.success };
+  return yield* Effect.fail(first.failure);
+});

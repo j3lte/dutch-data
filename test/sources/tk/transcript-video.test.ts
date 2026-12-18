@@ -1,14 +1,11 @@
 /** Debat Direct links per stenogram speech (src/sources/tk/transcript-video.ts). */
-import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { speechVideo } from "../../../src/sources/tk/transcript-video.ts";
 import type { Speech } from "../../../src/sources/tk/xml.ts";
-import { cleanupTempDirs, json, mockFetch, restoreFetch, useTempConfig } from "../../helpers.ts";
+import { json } from "../../support/effect.ts";
+import { mock, run, useSession } from "./harness.ts";
 
-beforeEach(() => {
-  useTempConfig();
-});
-afterEach(() => restoreFetch());
-afterAll(() => cleanupTempDirs());
+useSession();
 
 const PLEN = {
   id: "75f27696-0000-4000-8000-000000000001",
@@ -28,16 +25,18 @@ function speech(begin: string | null, eind: string | null): Speech {
 
 describe("speechVideo", () => {
   test("a time that is not a time gives no link, or no end, instead of a URL without offset", async () => {
-    mockFetch((url) => {
+    mock((url) => {
       if (url.pathname === "/api/agenda/2026-12-09") return json({ debates: [PLEN] });
       if (url.pathname === `/api/debates/${PLEN.id}`) return json({ ...PLEN, video: { catchup: { vodUrl: "https://vod.example/p/index.m3u8?hd=1" } } });
       return undefined;
     });
-    const v = await speechVideo({ zaal: "Plenaire zaal", datum: "2026-12-09" }, [
-      speech("2026-12-09T10:16:12", "2026-12-09T10:20:00"),
-      speech("2026-12-09T10:16:12", "2026-12-09T25:00:00"),
-      speech("2026-12-09T24:61:00", "2026-12-09T10:20:00"),
-    ]);
+    const v = await run(
+      speechVideo({ zaal: "Plenaire zaal", datum: "2026-12-09" }, [
+        speech("2026-12-09T10:16:12", "2026-12-09T10:20:00"),
+        speech("2026-12-09T10:16:12", "2026-12-09T25:00:00"),
+        speech("2026-12-09T24:61:00", "2026-12-09T10:20:00"),
+      ]),
+    );
     expect(v.links[0]?.hls).toContain("&end=2026-12-09T10%3A20%3A00%2B0100");
     expect(v.links[1]?.hls).not.toContain("&end=");
     expect(v.links[1]?.tot).toBeNull();

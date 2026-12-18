@@ -34,7 +34,7 @@ Open an issue first and wait until it is accepted: a pull request without one is
 2. One change per pull request, with tests (`bun test` stays offline; mock `fetch`).
 3. Add a changeset for anything users notice: `bun run changeset`.
 4. Run `bun run build` and commit `dist/` with the source change. CI fails when the committed bundle is stale.
-5. A changed source: `bun run test:live <source>` passes (it calls the real API, so keep it polite).
+5. A changed source: `CACHE_DIR=$(mktemp -d) bun run test:live <source>` passes (it calls the real API, so keep it polite).
 
 New sources follow [`docs/adding-a-source.md`](./docs/adding-a-source.md), after their "New data source" issue is
 accepted.

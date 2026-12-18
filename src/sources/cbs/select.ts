@@ -2,7 +2,7 @@
  * User input → server-side selections, resolved locally against cached code lists: codes, titles, prefixes,
  * geo levels, hierarchy groups, period expressions; defaults for unspecified dimensions; measures.
  */
-import { ToolInputError } from "../../errors.ts";
+import { inputError } from "../../core/errors.ts";
 import { pushTo } from "../../lib/multimap.ts";
 import type { Code, CodeList, Dim, Group, Measure, Meta, Sel } from "./types.ts";
 import { base, norm, slug, splitList } from "../../lib/text.ts";
@@ -109,7 +109,7 @@ function periodPart(ix: PeriodIndex, part: string): readonly string[] {
 /** laatste:5 = last 5 years (or last codes if the table has no years); laatste:12m months, laatste:4k quarters. */
 function latestPeriods(ix: PeriodIndex, part: string, m: RegExpMatchArray): readonly string[] {
   const n = Number(m[2] ?? 1);
-  if (n < 1) throw new ToolInputError(`period ${part}: N must be at least 1`, "Use laatste (the newest period) or laatste:5 (the last 5).");
+  if (n < 1) throw inputError(`period ${part}: N must be at least 1`, "Use laatste (the newest period) or laatste:5 (the last 5).");
   const kind = PERIOD_KIND[(m[3] ?? "").toLowerCase()];
   const pick = kind ? ix.ids.filter((k) => k.slice(4, 6) === kind) : ix.years.length ? ix.years : ix.ids;
   return pick.slice(-n);
@@ -120,7 +120,7 @@ function rangePeriods(ix: PeriodIndex, part: string): string[] {
   const [sa = "", sb = ""] = part.split("..").map((s) => s.trim());
   const ia = rangeEnd(ix, sa, false);
   const ib = rangeEnd(ix, sb, true);
-  if (ia > ib) throw new ToolInputError(`period range ${part}: no periods in the table between these endpoints`, `Available periods: ${available(ix.ids)}.`);
+  if (ia > ib) throw inputError(`period range ${part}: no periods in the table between these endpoints`, `Available periods: ${available(ix.ids)}.`);
   // the frequency of the endpoints: a year range in a table with years and months gives years only
   const kind = ((sa ? ix.ids[ia] : sb ? ix.ids[ib] : undefined) ?? "").slice(4, 6);
   const out: string[] = [];
@@ -130,14 +130,14 @@ function rangePeriods(ix: PeriodIndex, part: string): string[] {
 
 /** A month/quarter spelled out (2024-03, 2024Q1) that the table lacks: an empty result would look like "no data". */
 function knownPeriod(ix: PeriodIndex, part: string, code: string): string {
-  if (!ix.known.has(code)) throw new ToolInputError(`period ${part} (${code}) not in table`, `Available periods: ${available(ix.ids)}.`);
+  if (!ix.known.has(code)) throw inputError(`period ${part} (${code}) not in table`, `Available periods: ${available(ix.ids)}.`);
   return code;
 }
 
 /** Every code starting with `part`, e.g. 2025 in a monthly-only table. */
 function prefixPeriods(ix: PeriodIndex, part: string): string[] {
   const out = ix.ids.filter((k) => k.startsWith(part));
-  if (!out.length) throw new ToolInputError(`period ${part} not in table`, `Available periods: ${available(ix.ids)}.`);
+  if (!out.length) throw inputError(`period ${part} not in table`, `Available periods: ${available(ix.ids)}.`);
   return out;
 }
 
@@ -232,7 +232,7 @@ export function groupCodes(cl: CodeList, q: string): string[] {
   const ids = descendants(childGroups(cl.groups), g.id);
   const out: string[] = [];
   for (const c of cl.codes) if (c.group && ids.has(c.group)) out.push(c.id);
-  if (!out.length) throw new ToolInputError(`group ${g.id} (${g.title}) has no codes`);
+  if (!out.length) throw inputError(`group ${g.id} (${g.title}) has no codes`);
   return out;
 }
 
@@ -245,12 +245,12 @@ function findGroup(groups: readonly Group[], q: string): Group {
   // the same title can label several groups ("Utrecht (PV)" under COROP per provincie and gemeenten per provincie)
   if (!byId.has(n) && byTitle.length > 1) {
     const options = byTitle.map((x) => `@${x.id} (in ${(x.parent && byId.get(x.parent.toLowerCase())?.title) ?? "top"})`);
-    throw new ToolInputError(`group "${q}" is ambiguous`, `Use the group id: ${options.join(", ")}.`);
+    throw inputError(`group "${q}" is ambiguous`, `Use the group id: ${options.join(", ")}.`);
   }
   const g = byId.get(n) ?? byTitle[0] ?? groups.find((x) => norm(x.title).includes(n));
   if (!g) {
     const some = groups.slice(0, 30).map((x) => `${x.id}=${x.title}`);
-    throw new ToolInputError(`no group "${q}"`, some.length ? `Groups: ${some.join(", ")}.` : "This dimension has no groups; list codes with cbs_codes.");
+    throw inputError(`no group "${q}"`, some.length ? `Groups: ${some.join(", ")}.` : "This dimension has no groups; list codes with cbs_codes.");
   }
   return g;
 }
@@ -295,7 +295,7 @@ export function matchCode(dim: Dim, codes: readonly Code[], q: string): string {
   const cands = preferCurrent(nameCandidates(codes, q, n, exact));
   if (cands.length === 1) return (cands[0] as Code).id;
   if (cands.length > 1) return pickCandidate(dim, cands, q, n);
-  throw new ToolInputError(`"${q}" not found in ${dim.id}`, `Search the code list with cbs_codes (dimension ${dim.id}, search "${q.split(" ")[0]}").`);
+  throw inputError(`"${q}" not found in ${dim.id}`, `Search the code list with cbs_codes (dimension ${dim.id}, search "${q.split(" ")[0]}").`);
 }
 
 /** Codes whose title is `q`; when none (or only abolished ones), base names; when still none, title fragments. */
@@ -333,7 +333,7 @@ function pickCandidate(dim: Dim, cands: readonly Code[], q: string, n: string): 
   const [s0, s1] = shortest as [Code, Code];
   if (!geo && norm(s0.title).startsWith(n) && s0.title.length < s1.title.length) return s0.id;
   const options = cands.slice(0, 12).map((c) => `${c.id}=${c.title}`);
-  throw new ToolInputError(`"${q}" is ambiguous in ${dim.id}`, `Candidates: ${options.join("; ")}${cands.length > 12 ? "; …" : ""}. Pass a code instead.`);
+  throw inputError(`"${q}" is ambiguous in ${dim.id}`, `Candidates: ${options.join("; ")}${cands.length > 12 ? "; …" : ""}. Pass a code instead.`);
 }
 
 /** Default selection for an unspecified dimension: its total code, latest period, or NL. */
@@ -389,7 +389,7 @@ function measuresFor(ix: MeasureIndex, part: string, tableId: string): Measure[]
   const s = slug(part);
   const out: Measure[] = [];
   for (const { m, text } of ix.haystack) if (text.includes(n) || (s && m.key.includes(s))) out.push(m);
-  if (!out.length) throw new ToolInputError(`no measure matches "${part}" in ${tableId}`, `List measures with cbs_codes (table ${tableId}, dimension Measure).`);
+  if (!out.length) throw inputError(`no measure matches "${part}" in ${tableId}`, `List measures with cbs_codes (table ${tableId}, dimension Measure).`);
   return out;
 }
 

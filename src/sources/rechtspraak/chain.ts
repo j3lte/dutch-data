@@ -1,7 +1,11 @@
 /** rechtspraak_chain: walk a ruling's formal relations (appeal, cassation, conclusie) breadth-first, metadata only. */
-import { pool } from "../../lib/concurrency.ts";
+import { Effect } from "effect";
+import type { Cache } from "../../core/cache/cache.ts";
+import type { CacheStore } from "../../core/cache/store.ts";
+import type { ToolInputError } from "../../core/errors.ts";
+import type { Upstream } from "../../core/http/upstream.ts";
 import { uniformRows } from "../../lib/output.ts";
-import { CONCURRENCY } from "./client.ts";
+import { CONCURRENCY, type RechtspraakError } from "./client.ts";
 import { findDoc, normEcli, type Doc } from "./document.ts";
 
 export interface Chain {
@@ -52,7 +56,7 @@ function byDatum(a: Record<string, unknown>, b: Record<string, unknown>): number
 }
 
 /** Up to `max` rulings linked to `start` (one metadata request each), oldest first. */
-export async function appealChain(start: string, max: number): Promise<Chain> {
+export const appealChain = Effect.fn("rechtspraak.appealChain")(function* (start: string, max: number): Effect.fn.Return<Chain, RechtspraakError | ToolInputError, Upstream | Cache | CacheStore> {
   const seen = new Map<string, Record<string, unknown>>();
   let frontier = [start];
   let gestopt = false;
@@ -65,10 +69,10 @@ export async function appealChain(start: string, max: number): Promise<Chain> {
     }
     const batch = frontier.slice(0, room);
     if (frontier.length > room) gestopt = true;
-    const docs = await pool(batch, (e) => findDoc(e, true), CONCURRENCY);
+    const docs = yield* Effect.forEach(batch, (e) => findDoc(e, true), { concurrency: CONCURRENCY });
     for (let i = 0; i < batch.length; i++) seen.set(batch[i] as string, chainRow(batch[i] as string, docs[i]));
     if (gestopt) break;
     frontier = nextLevel(docs, seen);
   }
   return { documenten: uniformRows([...seen.values()]).sort(byDatum), gestopt };
-}
+});

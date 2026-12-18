@@ -1,0 +1,538 @@
+/**
+ * The command line: `dutch-data mcp | serve | sources | cache … | <source> <command> [positionals] [--flags]`.
+ *
+ * A hand-written argv router over Effect, not `effect/cli`: the generic `<source> <command>` interface is derived
+ * from the tool registry at run time, and today's help text, flag rules and exit codes must stay word for word
+ * (`effect/cli` brings its own help layout and option grammar).
+ *
+ * Tool commands: the command is the tool name without its `<source>_` prefix (kebab-case also accepted); flags come
+ * from the tool's input JSON Schema (camelCase property → --kebab-case flag). New sources need no CLI code. Tool
+ * runs go through the shared runner (decode, no deadline: the user is watching and Ctrl-C interrupts); stale lines
+ * go to stderr, the result to stdout.
+ *
+ * Exit codes: 0 done, 1 tool or command error, 2 configuration or usage error (mcp/serve), 130 SIGINT, 143 SIGTERM.
+ */
+import { Cause, Data, Effect, Layer, Runtime } from "effect";
+import { FetchHttpClient } from "effect/http";
+import { breakerLayer } from "../core/breaker.ts";
+import { cacheLayer } from "../core/cache/cache.ts";
+import { memoLayer } from "../core/memo.ts";
+import { pdfTextLayer } from "../sources/tk/files.ts";
+import { CacheStore, cacheStoreLayer } from "../core/cache/store.ts";
+import { AppConfig, configFromEnv, configLayer, parseFormatFlags, type Config, type OutputFormat } from "../core/config.ts";
+import { sqliteFilesLayer } from "../core/db.ts";
+import { ConfigError } from "../core/errors.ts";
+import { upstreamLayer } from "../core/http/upstream.ts";
+import { loggerLayer, type LogLevel } from "../core/log.ts";
+import { runTool } from "../core/runner.ts";
+import { inputJsonSchema } from "../core/schema.ts";
+import type { Source, ToolDef, ToolServices } from "../core/tool.ts";
+import { formatResult, type Format } from "../format.ts";
+import { loadPlatform } from "../runtime/index.ts";
+import { VERSION } from "../version.ts";
+import type { ListenError } from "./http/server.ts";
+import { stdioProgram } from "./mcp/stdio.ts";
+import { checkSourceSelection, enabledSources, registerLimits, sources } from "./registry.ts";
+
+// ---------------------------------------------------------------------------------------------------------------
+// tool commands
+
+interface PropSchema {
+  type?: string | string[];
+  description?: string;
+  enum?: unknown[];
+  items?: PropSchema;
+  default?: unknown;
+  anyOf?: PropSchema[];
+}
+
+interface ObjectSchema {
+  properties?: Record<string, PropSchema>;
+  required?: string[];
+}
+
+/** A command-line mistake or a failed tool call: the message goes to stderr, exit code 1, never a stack. */
+export class CliError extends Data.TaggedError("CliError")<{ message: string }> {}
+
+export interface CliResult {
+  text: string;
+  /** One line per source that answered from stale cache (stderr). */
+  stale: readonly string[];
+}
+
+const META_ID = "dutch-data";
+
+// a Map: a plain object would also match inherited names ("toString", "constructor")
+const OUTPUT_FLAGS = new Map<string, Format>([
+  ["--json", "ndjson"],
+  ["--toon", "toon"],
+  ["--pretty", "pretty"],
+]);
+
+function kebab(s: string): string {
+  return s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`).replace(/_/g, "-");
+}
+
+function commandName(source: Source, tool: ToolDef): string {
+  const prefix = `${source.id.replace(/-/g, "_")}_`;
+  return kebab(tool.name.startsWith(prefix) ? tool.name.slice(prefix.length) : tool.name);
+}
+
+function jsonSchema(tool: ToolDef): ObjectSchema {
+  return inputJsonSchema(tool.parameters) as ObjectSchema;
+}
+
+/** Collapse `anyOf` (nullable unions, Effect's number with its NaN/Infinity strings) to the first concrete member. */
+function concrete(p: PropSchema): PropSchema {
+  if (p.anyOf?.length) {
+    for (const member of p.anyOf) if (member.type !== "null") return { ...member, description: p.description ?? member.description };
+  }
+  return p;
+}
+
+function primaryType(p: PropSchema | undefined): string {
+  if (!p) return "string";
+  const t = concrete(p).type;
+  return Array.isArray(t) ? (t.find((x) => x !== "null") ?? "string") : (t ?? "string");
+}
+
+function isNumeric(type: string): boolean {
+  return type === "number" || type === "integer";
+}
+
+function coerceNumber(name: string, raw: string): number {
+  const n = Number(raw);
+  if (raw.trim() === "" || Number.isNaN(n)) throw new CliError({ message: `--${kebab(name)} expects a number, got "${raw}"` });
+  return n;
+}
+
+function coerceBoolean(name: string, raw: string): boolean {
+  if (/^(true|1|yes)$/i.test(raw)) return true;
+  if (/^(false|0|no)$/i.test(raw)) return false;
+  throw new CliError({ message: `--${kebab(name)} expects true or false, got "${raw}"` });
+}
+
+/** Split on commas; "\," keeps a literal comma inside an item (e.g. a filter value "Jaar\, Land"). */
+function coerceArray(p: PropSchema, raw: string): unknown[] {
+  const parts = raw
+    .split(/(?<!\\),/)
+    .map((s) => s.replace(/\\,/g, ",").trim())
+    .filter(Boolean);
+  return isNumeric(primaryType(p.items)) ? parts.map(Number) : parts;
+}
+
+function coerce(name: string, p: PropSchema, raw: string): unknown {
+  const c = concrete(p);
+  const type = primaryType(c);
+  if (isNumeric(type)) return coerceNumber(name, raw);
+  if (type === "boolean") return coerceBoolean(name, raw);
+  return type === "array" ? coerceArray(c, raw) : raw;
+}
+
+function flagLine(name: string, raw: PropSchema, required: boolean): string {
+  const p = concrete(raw);
+  const values = p.enum ?? (p.items ? concrete(p.items).enum : undefined);
+  const hint = values ? values.join("|") : primaryType(p);
+  return `  --${kebab(name)} <${hint}>${required ? " (required)" : ""}${p.description ? `  ${p.description}` : ""}`;
+}
+
+/** `dutch-data <source> <command> <positionals> [flags]`, the description and one line per flag. */
+export function usage(source: Source | undefined, tool: ToolDef): string {
+  const schema = jsonSchema(tool);
+  const required = new Set(schema.required ?? []);
+  const command = source ? `${source.id} ${commandName(source, tool)}` : tool.name;
+  const lines = [`dutch-data ${command}${(tool.positional ?? []).map((p) => ` <${p}>`).join("")} [flags]`, "", tool.description, ""];
+  for (const [name, raw] of Object.entries(schema.properties ?? {})) lines.push(flagLine(name, raw, required.has(name)));
+  return lines.join("\n");
+}
+
+function sourceHelp(source: Source): string {
+  const lines = [`${source.name} — ${source.description}`, source.homepage, "", "Commands:"];
+  for (const t of source.tools) lines.push(`  ${commandName(source, t).padEnd(22)} ${t.title ?? t.description.split(". ")[0]}`);
+  lines.push("", `Help per command: dutch-data ${source.id} <command> --help`);
+  return lines.join("\n");
+}
+
+export function cliHelp(list: readonly Source[] = sources): string {
+  const lines = ["Sources (dutch-data <source> <command> …):"];
+  for (const s of list) if (s.tools.length && s.id !== META_ID) lines.push(`  ${s.id.padEnd(12)} ${s.name}: ${s.description}`);
+  return lines.join("\n");
+}
+
+/** What parsing one tool's argv needs: its schema properties, flag lookup and the input being built. */
+interface ArgContext {
+  tool: ToolDef;
+  source: Source | undefined;
+  props: Record<string, PropSchema>;
+  /** kebab-case and camelCase flag name → property name. */
+  byFlag: Map<string, string>;
+  input: Record<string, unknown>;
+}
+
+/** `--name=value` → { flag: "name", value: "value" }; without `=` the value is undefined. */
+export function splitFlag(arg: string): { flag: string; value: string | undefined } {
+  const flag = arg.slice(2);
+  const eq = flag.indexOf("=");
+  return eq < 0 ? { flag, value: undefined } : { flag: flag.slice(0, eq), value: flag.slice(eq + 1) };
+}
+
+/** A repeated array flag adds its items; any other repeated flag keeps the last value. */
+function assign(input: Record<string, unknown>, name: string, v: unknown): void {
+  const prev = input[name];
+  input[name] = Array.isArray(prev) && Array.isArray(v) ? prev.concat(v) : v;
+}
+
+/** `--no-<flag>` without a value names the property `<flag>`, if there is one. */
+function negatedName(ctx: ArgContext, flag: string, value: string | undefined): string | undefined {
+  return flag.startsWith("no-") && value === undefined ? ctx.byFlag.get(flag.slice(3)) : undefined;
+}
+
+/** Parse the flag at argv[i] into ctx.input. Returns the index of the last argument it used. */
+function readFlag(ctx: ArgContext, argv: readonly string[], i: number): number {
+  const { flag, value } = splitFlag(argv[i] as string);
+  let name = ctx.byFlag.get(flag);
+  if (!name) {
+    name = negatedName(ctx, flag, value);
+    if (name && primaryType(ctx.props[name]) === "boolean") {
+      ctx.input[name] = false;
+      return i;
+    }
+  }
+  if (!name) throw new CliError({ message: `unknown flag --${flag}\n\n${usage(ctx.source, ctx.tool)}` });
+  const p = ctx.props[name] as PropSchema;
+  if (value !== undefined) {
+    assign(ctx.input, name, coerce(name, p, value));
+    return i;
+  }
+  if (primaryType(p) === "boolean") {
+    ctx.input[name] = true;
+    return i;
+  }
+  const next = argv[i + 1];
+  if (next === undefined) throw new CliError({ message: `--${flag} needs a value` });
+  assign(ctx.input, name, coerce(name, p, next));
+  return i + 1;
+}
+
+/** The next positional value; the last positional takes the remaining words: free text, or every item of an array. */
+export function takePositional(positionals: string[], last: boolean, type: string): string {
+  if (!last) return positionals.shift() as string;
+  return positionals.splice(0).join(type === "array" ? "," : " ");
+}
+
+/** Fill the tool's positional properties, in order, unless a flag already set them. */
+function assignPositionals(ctx: ArgContext, positionals: string[]): void {
+  const order = ctx.tool.positional ?? [];
+  for (let k = 0; k < order.length && positionals.length; k++) {
+    const name = order[k] as string;
+    const p = ctx.props[name];
+    if (!p) continue;
+    const raw = takePositional(positionals, k === order.length - 1, primaryType(p));
+    if (ctx.input[name] === undefined) ctx.input[name] = coerce(name, p, raw);
+  }
+}
+
+/**
+ * Parse argv (after the command) into tool input. Throws CliError. Absent flags stay absent (never `undefined`):
+ * optional fields are `Schema.optionalKey`, which refuses a present undefined.
+ */
+export function parseToolArgs(tool: ToolDef, argv: readonly string[], source?: Source): Record<string, unknown> {
+  const props = jsonSchema(tool).properties ?? {};
+  const byFlag = new Map<string, string>();
+  for (const name of Object.keys(props)) {
+    byFlag.set(kebab(name), name);
+    byFlag.set(name, name);
+  }
+  const ctx: ArgContext = { tool, source, props, byFlag, input: {} };
+  const positionals: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i] as string;
+    if (arg === "--") {
+      for (let j = i + 1; j < argv.length; j++) positionals.push(argv[j] as string);
+      break;
+    }
+    if (arg.startsWith("--")) i = readFlag(ctx, argv, i);
+    else positionals.push(arg);
+  }
+  assignPositionals(ctx, positionals);
+  if (positionals.length) throw new CliError({ message: `unexpected argument "${positionals[0]}"\n\n${usage(source, tool)}` });
+  return ctx.input;
+}
+
+export function findTool(source: Source, command: string): ToolDef | undefined {
+  const wanted = kebab(command);
+  for (const t of source.tools) if (commandName(source, t) === wanted || t.name === command) return t;
+  return undefined;
+}
+
+/** Output flags (--json, --toon, --pretty) and --help/-h, wherever they appear; the rest is the command line. */
+function cliOptions(argv: readonly string[]): { format: Format; help: boolean; rest: string[] } {
+  let format: Format = "pretty";
+  let help = false;
+  const rest: string[] = [];
+  for (const a of argv) {
+    const f = OUTPUT_FLAGS.get(a);
+    if (f) format = f;
+    else if (a === "--help" || a === "-h") help = true;
+    else rest.push(a);
+  }
+  return { format, help, rest };
+}
+
+/** Why a raw tool under RAW_TOOLS=false, or a source that SOURCES leaves out or that misses its env, can't run. */
+function refusal(config: Config, list: readonly Source[], source: Source, tool: ToolDef): string | undefined {
+  if (tool.raw && !config.rawTools) return `${tool.name} is a raw tool and RAW_TOOLS=false`;
+  if (enabledSources(config, list).includes(source)) return undefined;
+  const ids = config.sources;
+  if (ids && !ids.includes(source.id)) return `${source.name} is not in SOURCES (${ids.join(",")})`;
+  return `${source.name} is disabled: set ${(source.requiresEnv ?? []).join(", ")}`;
+}
+
+const ISSUE_LINE = /^ {2}(\S+): /;
+
+/** The runner's decode failure names fields (`  limit: …`); on the command line they are flags (`  --limit: …`). */
+function failureText(text: string, source: Source, tool: ToolDef): string {
+  if (!text.startsWith("invalid input:\n")) return text;
+  const lines = text.split("\n").map((line) => line.replace(ISSUE_LINE, (_, field: string) => `  ${field === "input" ? field : `--${kebab(field)}`}: `));
+  return `${lines.join("\n")}\n\n${usage(source, tool)}`;
+}
+
+function parsedInput(tool: ToolDef, argv: readonly string[], source: Source): Effect.Effect<Record<string, unknown>, CliError> {
+  return Effect.suspend(() => {
+    try {
+      return Effect.succeed(parseToolArgs(tool, argv, source));
+    } catch (e) {
+      if (e instanceof CliError) return Effect.fail(e);
+      throw e;
+    }
+  });
+}
+
+/** Run `dutch-data <sourceId> <command> …`: the text for stdout and the stale lines for stderr. */
+export const runCli = Effect.fn("app.runCli")(function* (sourceId: string, argv: readonly string[], list: readonly Source[] = sources): Effect.fn.Return<CliResult, CliError, ToolServices> {
+  const source = list.find((s) => s.id === sourceId);
+  if (!source) return yield* new CliError({ message: `unknown source or command "${sourceId}"\n\n${cliHelp(list)}` });
+  const { format, help, rest } = cliOptions(argv);
+  const [command, ...args] = rest;
+  if (!command) return { text: sourceHelp(source), stale: [] };
+  const tool = findTool(source, command);
+  if (!tool) return yield* new CliError({ message: `unknown command "${command}" for ${source.id}\n\n${sourceHelp(source)}` });
+  if (help) return { text: usage(source, tool), stale: [] };
+  const refused = refusal(yield* AppConfig, list, source, tool);
+  if (refused) return yield* new CliError({ message: refused });
+  const input = yield* parsedInput(tool, args, source);
+  const outcome = yield* runTool(tool, input, { decode: true, deadline: false, format });
+  if (outcome.isError) return yield* new CliError({ message: failureText(outcome.text, source, tool) });
+  return { text: outcome.text, stale: outcome.stale };
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// entry point
+
+/** Where final output goes: stdout for results, stderr for errors and stale lines. */
+export interface CliIO {
+  out(text: string): void;
+  err(text: string): void;
+}
+
+/**
+ * stdout failed under a CLI result. EPIPE is the reader going away (`dutch-data … | head`): exit 0 quietly, as other
+ * shell tools do. Anything else is one stderr line and exit 1, never a stack trace.
+ */
+export function stdoutFailed(e: NodeJS.ErrnoException, exit: (code: number) => void = (code) => process.exit(code), err: (text: string) => void = (text) => void process.stderr.write(text)): void {
+  if (e.code === "EPIPE") return exit(0);
+  err(`dutch-data: cannot write the result to stdout: ${e.message}\n`);
+  exit(1);
+}
+
+function onStdoutError(e: NodeJS.ErrnoException): void {
+  stdoutFailed(e);
+}
+
+/** The only stdout writes outside the stdio transport: the CLI's final result. */
+const processIO: CliIO = {
+  out: (text) => {
+    // a failed write arrives as an 'error' event, which would otherwise crash the process with a stack trace
+    if (!process.stdout.listeners("error").includes(onStdoutError)) process.stdout.on("error", onStdoutError);
+    process.stdout.write(text);
+  },
+  err: (text) => void process.stderr.write(text),
+};
+
+/** Ends the program with `code`; the message (if any) is already on stderr, so the runner reports nothing. */
+export class CliExit extends Data.TaggedError("CliExit")<{ code: number }> {
+  override readonly [Runtime.errorReported] = false;
+  override get [Runtime.errorExitCode](): number {
+    return this.code;
+  }
+}
+
+const HELP = `dutch-data ${VERSION} — Dutch public data (CBS, Politie, Tweede Kamer, Rechtspraak, data.overheid.nl) for LLM agents
+
+Usage:
+  dutch-data mcp [--toon|--json]          stdio MCP server (for Claude Code, Cursor, Codex, …)
+  dutch-data serve [--toon|--json]        HTTP MCP server on HOST:PORT (default 127.0.0.1:3000, path /mcp)
+  dutch-data sources                      list sources, enabled state and tools
+  dutch-data <source> [<command> …]       run a tool; omit the command to list them
+  dutch-data cache stats                  cache files per source
+  dutch-data cache clear [source]         delete a source's cache file (all without argument)
+  dutch-data cache query <source> <sql>   ad-hoc SQL on one source's cache (JSON bodies: json_extract)
+  dutch-data --version | --help
+
+Output: pretty JSON (default), --json (NDJSON), --toon (TOON).
+MCP results (mcp, serve): --toon or --json, else OUTPUT_FORMAT, else TOON.
+Environment: see https://github.com/j3lte/dutch-data#configuration
+`;
+
+export function helpText(list: readonly Source[] = sources): string {
+  return `${HELP}\n${cliHelp(list)}`;
+}
+
+function line(text: string): string {
+  return text.endsWith("\n") ? text : `${text}\n`;
+}
+
+function exitWith(io: CliIO, code: number, message?: string): Effect.Effect<never, CliExit> {
+  return Effect.sync(() => {
+    if (message !== undefined) io.err(line(message));
+  }).pipe(Effect.andThen(Effect.fail(new CliExit({ code }))));
+}
+
+function configError(io: CliIO, e: ConfigError): Effect.Effect<never, CliExit> {
+  return exitWith(io, 2, `configuration error: ${e.message}`);
+}
+
+/** What a command needs besides its arguments. */
+interface Ctx {
+  config: Config;
+  io: CliIO;
+  list: readonly Source[];
+}
+
+type Command = (args: readonly string[], ctx: Ctx) => Effect.Effect<void, CliExit, ToolServices>;
+
+function toolCommand(sourceId: string): Command {
+  return (args, { io, list }) =>
+    runCli(sourceId, args, list).pipe(
+      Effect.matchEffect({
+        onFailure: (e) => exitWith(io, 1, e.message),
+        onSuccess: (r) =>
+          Effect.sync(() => {
+            for (const s of r.stale) io.err(line(s));
+            io.out(line(r.text));
+          }),
+      }),
+    );
+}
+
+const cacheStats = Effect.fn("app.cacheStats")(function* (_args: readonly string[], { config, io }: Ctx): Effect.fn.Return<void, never, CacheStore> {
+  const store = yield* CacheStore;
+  io.out(line(formatResult({ dir: config.cacheDir, sources: yield* store.stats() }, "pretty")));
+});
+
+const cacheClear = Effect.fn("app.cacheClear")(function* (args: readonly string[], { io }: Ctx): Effect.fn.Return<void, never, CacheStore> {
+  const removed = yield* (yield* CacheStore).clear(args[0]);
+  io.out(line(removed.length ? `removed: ${removed.join(", ")}` : "nothing to remove"));
+});
+
+const cacheQuery = Effect.fn("app.cacheQuery")(function* (args: readonly string[], { io }: Ctx): Effect.fn.Return<void, CliExit, CacheStore> {
+  const [source, sql] = args;
+  if (!source || !sql) return yield* exitWith(io, 1, "usage: dutch-data cache query <source> <sql>");
+  const store = yield* CacheStore;
+  const rows = yield* store.query(source, sql).pipe(Effect.catchTag("ToolInputError", (e) => exitWith(io, 1, `cache query failed: ${e.message}`)));
+  io.out(line(formatResult(rows, "pretty")));
+});
+
+const CACHE_COMMANDS = new Map<string, Command>([
+  ["stats", cacheStats],
+  ["clear", cacheClear],
+  ["query", cacheQuery],
+]);
+
+function cacheCommand(args: readonly string[], ctx: Ctx): Effect.Effect<void, CliExit, ToolServices> {
+  const [sub = "stats", ...rest] = args;
+  const command = CACHE_COMMANDS.get(sub);
+  if (!command) return exitWith(ctx.io, 1, `unknown cache command "${sub}" (stats, clear, query)`);
+  return command(rest, ctx);
+}
+
+const mcpCommand = Effect.fn("app.mcpCommand")(function* (_args: readonly string[], { config, list }: Ctx): Effect.fn.Return<void, never, ToolServices> {
+  const platform = yield* Effect.promise(() => loadPlatform());
+  yield* stdioProgram(config, list).pipe(Effect.provide(platform.stdio));
+});
+
+// The HTTP server (router, guards, the platform's HTTP stack) is imported only by `serve`: every other command, the
+// stdio server above all, would pay its module evaluation at startup for nothing.
+function serveCommand(_args: readonly string[], { config, io, list }: Ctx): Effect.Effect<void, CliExit, ToolServices> {
+  return Effect.promise(() => import("./http/server.ts")).pipe(
+    Effect.flatMap(({ runHttp }) => runHttp(config, list)),
+    Effect.catchTags({
+      ConfigError: (e) => configError(io, e),
+      // already logged as one ERROR line
+      ListenError: (_: ListenError) => Effect.fail(new CliExit({ code: 1 })),
+    }),
+  );
+}
+
+const SERVER_COMMANDS = new Map<string, Command>([
+  ["mcp", mcpCommand],
+  ["serve", serveCommand],
+]);
+
+/** Commands besides `<source> …`; a Map, so an argument like "constructor" is never mistaken for one. */
+const COMMANDS = new Map<string, Command>([...SERVER_COMMANDS, ["cache", cacheCommand], ["sources", (args, ctx) => toolCommand(META_ID)(["sources", ...args], ctx)]]);
+
+const VERSION_FLAGS = new Set(["--version", "-V"]);
+const HELP_FLAGS = new Set(["--help", "-h", "help"]);
+
+/** mcp/serve take only --toon or --json. */
+function serverFormat(cmd: string, args: readonly string[], io: CliIO): Effect.Effect<OutputFormat | undefined, CliExit> {
+  const parsed = parseFormatFlags(args);
+  const usageLine = `usage: dutch-data ${cmd} [--toon|--json]`;
+  if ("error" in parsed) return exitWith(io, 2, `${parsed.error}\n${usageLine}`);
+  if (parsed.rest.length) return exitWith(io, 2, `unexpected argument "${parsed.rest[0]}"\n${usageLine}`);
+  return Effect.succeed(parsed.format);
+}
+
+/** Config from env (with the --toon/--json override); a bad value or an unknown id in SOURCES exits with code 2. */
+const startupConfig = Effect.fn("app.startupConfig")(
+  function* (env: Record<string, string | undefined>, outputFormat: OutputFormat | undefined, ctx: Pick<Ctx, "io" | "list">) {
+    const config = yield* Effect.service(AppConfig).pipe(Effect.provide(configFromEnv(env, outputFormat ? { outputFormat } : {})));
+    yield* checkSourceSelection(config, ctx.list);
+    return config;
+  },
+  (effect, _env, _outputFormat, ctx): Effect.Effect<Config, CliExit> => effect.pipe(Effect.catchTag("ConfigError", (e) => configError(ctx.io, e))),
+);
+
+/** Every service a tool may use, for this process's config. Scoped: cache handles close when the program ends. */
+export function servicesLayer(config: Config): Layer.Layer<ToolServices> {
+  const appConfig = configLayer(config);
+  const store = cacheStoreLayer.pipe(Layer.provide(Layer.merge(appConfig, sqliteFilesLayer)));
+  const cache = cacheLayer.pipe(Layer.provideMerge(store));
+  const upstream = upstreamLayer.pipe(Layer.provideMerge(Layer.mergeAll(FetchHttpClient.layer, cache, breakerLayer)));
+  return Layer.mergeAll(upstream, appConfig, sqliteFilesLayer, memoLayer, pdfTextLayer);
+}
+
+const command = Effect.fn("app.command")(function* (cmd: string, args: readonly string[], env: Record<string, string | undefined>, io: CliIO, list: readonly Source[]): Effect.fn.Return<void, CliExit> {
+  const server = SERVER_COMMANDS.has(cmd);
+  const outputFormat = server ? yield* serverFormat(cmd, args, io) : undefined;
+  const config = yield* startupConfig(env, outputFormat, { io, list });
+  // CLI runs stay quiet on stderr unless LOG_LEVEL asks otherwise
+  const level: LogLevel = server || config.logLevelSet ? config.logLevel : "warn";
+  const run = COMMANDS.get(cmd) ?? toolCommand(cmd);
+  const program = registerLimits(list).pipe(Effect.andThen(run(server ? [] : args, { config, io, list })));
+  return yield* program.pipe(Effect.provide(servicesLayer(config)), Effect.provide(loggerLayer(level)));
+});
+
+/** A defect outside any tool: `fatal:` with its cause on stderr, exit 1. */
+function fatal(io: CliIO, defect: unknown): Effect.Effect<never, CliExit> {
+  return exitWith(io, 1, `fatal: ${Cause.pretty(Cause.die(defect))}`);
+}
+
+/** The whole program for `argv` (without node and the script). Fails only with CliExit; interrupts stay interrupts. */
+export function cliMain(argv: readonly string[], env: Record<string, string | undefined>, io: CliIO = processIO, list: readonly Source[] = sources): Effect.Effect<void, CliExit> {
+  const [cmd, ...args] = argv;
+  if (cmd !== undefined && VERSION_FLAGS.has(cmd)) return Effect.sync(() => io.out(`${VERSION}\n`));
+  if (cmd === undefined || HELP_FLAGS.has(cmd)) return Effect.sync(() => io.out(line(helpText(list))));
+  return command(cmd, args, env, io, list).pipe(Effect.catchDefect((d) => fatal(io, d)));
+}

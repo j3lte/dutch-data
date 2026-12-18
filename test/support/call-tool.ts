@@ -1,0 +1,47 @@
+/**
+ * `callTool` for the live tests: run a tool by name with raw input, the CLI's way (decode, then the handler, no
+ * deadline), returning the handler's data. A tool of the Effect registry (`src/app/registry.ts`) runs on the real
+ * services (env config, cache, fetch) and throws its failure as is (ToolInputError, UpstreamError, ...).
+ */
+import { Cause, Effect, Exit, Layer, ManagedRuntime, Schema } from "effect";
+import { servicesLayer } from "../../src/app/cli.ts";
+import { registerLimits, sources as effectSources } from "../../src/app/registry.ts";
+import { loadConfig } from "../../src/core/config.ts";
+import { loggerLayer } from "../../src/core/log.ts";
+import type { ToolDef, ToolServices } from "../../src/core/tool.ts";
+
+const effectTools = new Map<string, ToolDef>(effectSources.flatMap((s) => s.tools).map((t) => [t.name, t] as const));
+
+let runtime: ManagedRuntime.ManagedRuntime<ToolServices, never> | undefined;
+
+/** One runtime per process: one set of DB handles, one throttle per source, as in the server. */
+function services(): ManagedRuntime.ManagedRuntime<ToolServices, never> {
+  if (!runtime) {
+    const config = loadConfig(process.env);
+    runtime = ManagedRuntime.make(Layer.merge(servicesLayer(config), loggerLayer(config.logLevelSet ? config.logLevel : "warn")));
+  }
+  return runtime;
+}
+
+function runEffectTool(t: ToolDef, input: Record<string, unknown>): Effect.Effect<unknown, unknown, ToolServices> {
+  // the helpers in src/core/schema.ts build schemas without decoding services
+  const decoded = Schema.decodeUnknownEffect(t.parameters)(input) as Effect.Effect<ToolDef["parameters"]["Type"], Schema.SchemaError>;
+  return registerLimits(effectSources).pipe(Effect.andThen(decoded), Effect.flatMap((i) => t.handler(i)));
+}
+
+/** Run a tool by name with raw input (validated by its schema), returning the handler's data. */
+export async function callTool(name: string, input: Record<string, unknown> = {}): Promise<unknown> {
+  const t = effectTools.get(name);
+  if (t) {
+    const exit = await services().runPromiseExit(runEffectTool(t, input));
+    if (Exit.isSuccess(exit)) return exit.value;
+    throw Cause.squash(exit.cause);
+  }
+  throw new Error(`no tool ${name}`);
+}
+
+/** Close the Effect services (DB handles). */
+export async function closeTools(): Promise<void> {
+  await runtime?.dispose();
+  runtime = undefined;
+}

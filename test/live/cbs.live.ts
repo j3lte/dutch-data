@@ -1,7 +1,7 @@
 /**
  * Live smoke tests for the cbs_* tools (network). `bun run test:live cbs [name filter]`.
  */
-import { ToolInputError } from "../../src/errors.ts";
+import { ToolInputError } from "../../src/core/errors.ts";
 import type { Result } from "../../src/sources/cbs/types.ts";
 import { assert, callTool, type LiveCase } from "./index.ts";
 

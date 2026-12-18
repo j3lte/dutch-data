@@ -3,14 +3,14 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { FALLBACK_HEADING, REQUIRES_HEADING } from "../scripts/skill-requires.ts";
-import { sources } from "../src/sources/index.ts";
+import { sources } from "../src/app/registry.ts";
 
 const skillsDir = join(import.meta.dirname, "..", "skills");
 const skills = readdirSync(skillsDir).filter((d) => statSync(join(skillsDir, d)).isDirectory());
 
 const toolNames = new Set<string>();
 for (const s of sources) for (const t of s.tools) toolNames.add(t.name);
-const prefixes = sources.map((s) => s.id.replace(/-/g, "_"));
+const prefixes = [...new Set(sources.map((s) => s.id.replace(/-/g, "_")))];
 /** Upstream API field names that look like tool names. */
 const NOT_TOOLS = new Set(["rechtspraak_id"]);
 // `cbs_query`, `tk_votes`, … in backticks (optionally followed by an argument list)

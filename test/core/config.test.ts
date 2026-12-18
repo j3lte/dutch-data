@@ -1,0 +1,162 @@
+import { describe, expect, test } from "bun:test";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { Effect, Exit } from "effect";
+import { AppConfig, checkServeConfig, configFromEnv, configLayer, loadConfig, parseFormatFlags, readSourceEnv } from "../../src/core/config.ts";
+import { ConfigError } from "../../src/core/errors.ts";
+
+type Env = Record<string, string | undefined>;
+
+const read = (env: Env, o?: Parameters<typeof configFromEnv>[1]) =>
+  Effect.runPromise(Effect.service(AppConfig).pipe(Effect.provide(configFromEnv(env, o))));
+const readExit = (env: Env) => Effect.runPromiseExit(Effect.service(AppConfig).pipe(Effect.provide(configFromEnv(env))));
+
+describe("configFromEnv", () => {
+  test("defaults", async () => {
+    const c = await read({});
+    expect(c.host).toBe("127.0.0.1");
+    expect(c.port).toBe(3000);
+    expect(c.mcpPath).toBe("/mcp");
+    expect(c.authToken).toBeUndefined();
+    expect(c.allowedOrigins).toEqual([]);
+    expect(c.rateLimitPerMin).toBe(60);
+    expect(c.trustProxy).toBe(false);
+    expect(c.trustedProxyHops).toBe(1);
+    expect(c.cacheDir).toBe(join(homedir(), ".cache", "dutch-data"));
+    expect(c.cacheDisabled).toBe(false);
+    expect(c.logLevel).toBe("info");
+    expect(c.logLevelSet).toBe(false);
+    expect(c.outputFormat).toBe("toon");
+    expect(c.rawTools).toBe(true);
+    expect(c.sources).toBeUndefined();
+    expect(c.sourceEnv).toEqual({});
+    expect(Object.isFrozen(c)).toBe(true);
+  });
+
+  test("cache dir precedence", async () => {
+    expect((await read({ XDG_CACHE_HOME: "/x" })).cacheDir).toBe(join("/x", "dutch-data"));
+    expect((await read({ XDG_CACHE_HOME: "/x", DUTCH_DATA_CACHE_DIR: "/d" })).cacheDir).toBe("/d");
+    expect((await read({ DUTCH_DATA_CACHE_DIR: "/d", CACHE_DIR: "/c" })).cacheDir).toBe("/c");
+  });
+
+  test("parses values", async () => {
+    const c = await read({
+      HOST: "0.0.0.0",
+      PORT: "8080",
+      MCP_PATH: "/s3cr3t",
+      AUTH_TOKEN: "tok",
+      ALLOWED_ORIGINS: "https://claude.ai, https://chatgpt.com/",
+      RATE_LIMIT_PER_MIN: "0",
+      TRUST_PROXY: "yes",
+      TRUSTED_PROXY_HOPS: "2",
+      CACHE_DISABLED: "1",
+      LOG_LEVEL: "DEBUG",
+      OUTPUT_FORMAT: "json",
+    });
+    expect(c.port).toBe(8080);
+    expect(c.mcpPath).toBe("/s3cr3t");
+    expect(c.allowedOrigins).toEqual(["https://claude.ai", "https://chatgpt.com"]);
+    expect(c.rateLimitPerMin).toBe(0);
+    expect(c.trustProxy).toBe(true);
+    expect(c.trustedProxyHops).toBe(2);
+    expect(c.cacheDisabled).toBe(true);
+    expect(c.logLevel).toBe("debug");
+    expect(c.logLevelSet).toBe(true);
+    expect(c.outputFormat).toBe("json");
+  });
+
+  test("no source keys are read today (SOURCE_ENV is empty)", async () => {
+    expect((await read({ EXAMPLE_KEY: "k", DUTCH_DATA_EXAMPLE_KEY: "p" })).sourceEnv).toEqual({});
+  });
+
+  test.each([
+    [{ PORT: "abc" }, "PORT"],
+    [{ PORT: "70000" }, "PORT"],
+    [{ MCP_PATH: "mcp" }, "MCP_PATH"],
+    [{ MCP_PATH: "/healthz" }, "MCP_PATH"],
+    [{ TRUSTED_PROXY_HOPS: "0" }, "TRUSTED_PROXY_HOPS"],
+    [{ LOG_LEVEL: "loud" }, "LOG_LEVEL"],
+    [{ CACHE_DISABLED: "maybe" }, "CACHE_DISABLED"],
+    [{ ALLOWED_ORIGINS: "not a url" }, "ALLOWED_ORIGINS"],
+    [{ OUTPUT_FORMAT: "xml" }, "OUTPUT_FORMAT"],
+    [{ RAW_TOOLS: "sometimes" }, "RAW_TOOLS"],
+    [{ RATE_LIMIT_PER_MIN: "-1" }, "RATE_LIMIT_PER_MIN"],
+  ])("invalid %p fails with a ConfigError naming the variable", async (env, name) => {
+    const exit = await readExit(env);
+    expect(Exit.isFailure(exit)).toBe(true);
+    const err = Exit.isFailure(exit) ? exit.cause.reasons.map((r) => (r as { error?: unknown }).error)[0] : undefined;
+    expect(err).toBeInstanceOf(ConfigError);
+    expect((err as ConfigError).message).toContain(name);
+  });
+
+  test("OUTPUT_FORMAT=xml message is today's", async () => {
+    const exit = await readExit({ OUTPUT_FORMAT: "xml" });
+    const err = Exit.isFailure(exit) ? (exit.cause.reasons[0] as { error?: ConfigError }).error : undefined;
+    expect(err?.message).toBe('OUTPUT_FORMAT must be toon or json, got "xml"');
+  });
+
+  test("OUTPUT_FORMAT=json gives json; the outputFormat override wins", async () => {
+    expect((await read({ OUTPUT_FORMAT: "json" })).outputFormat).toBe("json");
+    const c = await read({ OUTPUT_FORMAT: "json" }, { outputFormat: "toon" });
+    expect(c.outputFormat).toBe("toon");
+    expect(Object.isFrozen(c)).toBe(true);
+  });
+
+  test("configLayer provides the given config", async () => {
+    const config = loadConfig({ PORT: "1234" });
+    const c = await Effect.runPromise(Effect.service(AppConfig).pipe(Effect.provide(configLayer(config))));
+    expect(c).toBe(config);
+  });
+});
+
+describe("parseFormatFlags", () => {
+  test("--json / --toon", () => {
+    expect(parseFormatFlags(["--json"])).toEqual({ format: "json", rest: [] });
+    expect(parseFormatFlags(["a", "--toon", "b"])).toEqual({ format: "toon", rest: ["a", "b"] });
+    expect(parseFormatFlags(["--json", "--json"])).toEqual({ format: "json", rest: [] });
+  });
+  test("both is an error", () => {
+    expect(parseFormatFlags(["--json", "--toon"])).toEqual({ error: "use either --toon or --json, not both" });
+    expect(parseFormatFlags(["--toon", "--json"])).toEqual({ error: "use either --toon or --json, not both" });
+  });
+  test("unknown flags stay in rest", () => {
+    expect(parseFormatFlags(["--x"])).toEqual({ format: undefined, rest: ["--x"] });
+  });
+});
+
+// stdio and CLI runs never use the token, so a launcher that left ${AUTH_TOKEN} unexpanded must not stop them
+describe("AUTH_TOKEN is checked by serve only", () => {
+  test.each(["${user_config.auth_token}", " ${AUTH_TOKEN} ", "short"])("loadConfig (mcp, CLI) accepts %p", (token) => {
+    expect(() => loadConfig({ AUTH_TOKEN: token })).not.toThrow();
+  });
+
+  test.each([
+    ["${user_config.auth_token}", "unexpanded placeholder"],
+    [" ${AUTH_TOKEN} ", "unexpanded placeholder"],
+    ["short-token", "at least 16 characters"],
+    ["0123456789abcde", "at least 16 characters"],
+  ])("serve refuses %p", (token, message) => {
+    const config = loadConfig({ AUTH_TOKEN: token });
+    expect(() => checkServeConfig(config)).toThrow(ConfigError);
+    expect(() => checkServeConfig(config)).toThrow("AUTH_TOKEN");
+    expect(() => checkServeConfig(config)).toThrow(message);
+  });
+});
+
+// The key plumbing stays for future keyed sources; tested with a local list of names.
+describe("readSourceEnv", () => {
+  const NAMES = ["EXAMPLE_KEY", "EXAMPLE_SECRET"] as const;
+  test("reads <NAME>; empty string = unset; unlisted names are ignored", () => {
+    expect(readSourceEnv({ EXAMPLE_KEY: "k", EXAMPLE_SECRET: "", OTHER_KEY: "x" }, NAMES)).toEqual({ EXAMPLE_KEY: "k" });
+  });
+  test("plugin-prefixed keys win; unexpanded placeholders are unset", () => {
+    const env = {
+      EXAMPLE_KEY: "shell",
+      DUTCH_DATA_EXAMPLE_KEY: "plugin",
+      DUTCH_DATA_EXAMPLE_SECRET: "${user_config.example_secret}",
+      EXAMPLE_SECRET: "shell",
+    };
+    expect(readSourceEnv(env, NAMES)).toEqual({ EXAMPLE_KEY: "plugin", EXAMPLE_SECRET: "shell" });
+    expect(readSourceEnv({ EXAMPLE_KEY: "${user_config.example_key}" }, NAMES)).toEqual({});
+  });
+});

@@ -5,7 +5,7 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sources } from "../src/sources/index.ts";
+import { sources } from "../src/app/registry.ts";
 
 const root = join(import.meta.dirname, "..");
 const readmePath = join(root, "README.md");

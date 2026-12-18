@@ -2,7 +2,11 @@
  * overheid_query plumbing: resolve a dataset name / catalog URL / endpoint URL / RDW 4x4 id to an access type and
  * endpoint, then dispatch to the protocol client.
  */
-import { ToolInputError } from "../../errors.ts";
+import { Effect } from "effect";
+import type { Cache } from "../../core/cache/cache.ts";
+import { fromPure, inputError } from "../../core/errors.ts";
+import type { Upstream } from "../../core/http/upstream.ts";
+import type { ToolFailure } from "../../core/tool.ts";
 import { classify, type CkanPackage, type CkanResource, type Toegang } from "./access.ts";
 import { arcgis, arcgisSchema } from "./arcgis.ts";
 import { ckan } from "./catalog.ts";
@@ -52,7 +56,7 @@ export function datasetId(arg: string): string {
 function directTarget(a: string, type: string | undefined): Target | undefined {
   if (RDW_ID.test(a)) return { type: "socrata", endpoint: `https://opendata.rdw.nl/resource/${a}.json` };
   if (ANY_SCHEME.test(a) && !HTTP_URL.test(a))
-    throw new ToolInputError(`only http(s) URLs can be queried, got '${a.slice(0, 40)}'`, "Pass a data.overheid.nl dataset name, a dataset URL or an http(s) endpoint.");
+    throw inputError(`only http(s) URLs can be queried, got '${a.slice(0, 40)}'`, "Pass a data.overheid.nl dataset name, a dataset URL or an http(s) endpoint.");
   if (!HTTP_URL.test(a) || DATASET_URL.test(a)) return undefined;
   return { type: type ?? (CSV_URL.test(a) ? "download" : classify({ name: "", res_url: [a], res_format: [] }).type), endpoint: a };
 }
@@ -69,15 +73,19 @@ export function pickResource(rs: readonly CkanResource[], resource: string): Cka
 function access(d: CkanPackage, rs: readonly CkanResource[], resource: string | undefined, list: readonly string[]): Toegang {
   if (!resource) return classify(d);
   const r = pickResource(rs, resource);
-  if (!r) throw new ToolInputError(`resource '${resource}' not found in ${d.name}`, `Resources: ${list.join(" · ")}`);
+  if (!r) throw inputError(`resource '${resource}' not found in ${d.name}`, `Resources: ${list.join(" · ")}`);
   return classify({ ...d, identifier: undefined, resources: [r] } as CkanPackage);
 }
 
-async function datasetTarget(a: string, type: string | undefined, resource: string | undefined): Promise<Target> {
-  const d = await ckan<CkanPackage>("package_show", { id: datasetId(a) }, DAY);
+const datasetTarget = Effect.fn("overheid.datasetTarget")(function* (a: string, type: string | undefined, resource: string | undefined): Effect.fn.Return<Target, ToolFailure, Upstream | Cache> {
+  const d = yield* ckan<CkanPackage>("package_show", { id: datasetId(a) }, DAY);
   const rs = Array.isArray(d.resources) ? d.resources : [];
   const list = rs.slice(0, 30).map((r, i) => `${i + 1}=${r.name ?? "?"} (${fmt(r.format)})`);
-  const t = access(d, rs, resource, list);
+  const t = yield* fromPure(() => access(d, rs, resource, list));
+  return targetOf(d, t, type, list);
+});
+
+function targetOf(d: CkanPackage, t: Toegang, type: string | undefined, list: string[]): Target {
   return {
     type: type ?? t.type,
     endpoint: t.endpoint ?? "",
@@ -90,12 +98,16 @@ async function datasetTarget(a: string, type: string | undefined, resource: stri
 }
 
 /** Dataset name/url, direct endpoint URL or RDW 4x4 id → { type, endpoint, dataset? }. */
-export async function resolveTarget(arg: string, type?: string, resource?: string): Promise<Target> {
+export const resolveTarget = Effect.fn("overheid.resolveTarget")(function* (arg: string, type?: string, resource?: string): Effect.fn.Return<Target, ToolFailure, Upstream | Cache> {
   const a = arg.trim();
-  return directTarget(a, type) ?? datasetTarget(a, type, resource);
-}
+  const direct = yield* fromPure(() => directTarget(a, type));
+  return direct ?? (yield* datasetTarget(a, type, resource));
+});
 
-export function query(type: string, endpoint: string, s: Spec): Promise<Result> {
+type Query = Effect.Effect<Result, ToolFailure, Upstream | Cache>;
+type SchemaQuery = Effect.Effect<Row, ToolFailure, Upstream | Cache>;
+
+export function query(type: string, endpoint: string, s: Spec): Query {
   switch (type) {
     case "socrata":
       return socrata(endpoint, s);
@@ -109,10 +121,10 @@ export function query(type: string, endpoint: string, s: Spec): Promise<Result> 
     case "csv":
       return csv(endpoint, s);
   }
-  throw new ToolInputError(`type '${type}' cannot be queried`, `Queryable types: ${QUERYABLE.join(", ")}.`);
+  return Effect.fail(inputError(`type '${type}' cannot be queried`, `Queryable types: ${QUERYABLE.join(", ")}.`));
 }
 
-export function schema(type: string, endpoint: string, laag?: string): Promise<Row> {
+export function schema(type: string, endpoint: string, laag?: string): SchemaQuery {
   switch (type) {
     case "socrata":
       return socrataSchema(endpoint);
@@ -126,5 +138,5 @@ export function schema(type: string, endpoint: string, laag?: string): Promise<R
     case "csv":
       return csvSchema(endpoint);
   }
-  throw new ToolInputError(`no schema for type '${type}'`, `Queryable types: ${QUERYABLE.join(", ")}.`);
+  return Effect.fail(inputError(`no schema for type '${type}'`, `Queryable types: ${QUERYABLE.join(", ")}.`));
 }

@@ -1,26 +1,39 @@
 /**
  * Every cbs_* tool end to end against a fake CBS (test/fixtures/cbs): input schema accepts the documented examples,
- * handler output shape, request counts, ToolInputError on bad input, upstream errors → isError.
+ * handler output shape, request counts, ToolInputError on bad input, upstream errors → isError. Each test runs in one
+ * session (one cache, one fake fetch), so a second call sees what the first stored.
  */
-import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { ToolInputError } from "../../../src/errors.ts";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { Effect, Schema } from "effect";
+import { McpProtocol, McpTest } from "effect/ai";
+import { BUDGETS } from "../../../scripts/tool-size.ts";
+import { toolRegistrations } from "../../../src/app/mcp/toolkit.ts";
+import { CacheStore } from "../../../src/core/cache/store.ts";
+import { AppConfig } from "../../../src/core/config.ts";
+import { ToolInputError } from "../../../src/core/errors.ts";
+import { UpstreamSettings } from "../../../src/core/http/settings.ts";
+import { runTool } from "../../../src/core/runner.ts";
+import { inputJsonSchema } from "../../../src/core/schema.ts";
+import type { ToolDef, ToolServices } from "../../../src/core/tool.ts";
 import { formatResult } from "../../../src/format.ts";
-import { runTool } from "../../../src/mcp/tools.ts";
+import { CBS_MAX_BYTES, CBS_TIMEOUT_MS } from "../../../src/sources/cbs/http.ts";
 import { source } from "../../../src/sources/cbs/index.ts";
 import type { Result } from "../../../src/sources/cbs/types.ts";
-import type { ToolDef } from "../../../src/sources/types.ts";
 import { fakeCbs } from "../../fixtures/cbs/fake.ts";
 import { ALL_TABLES } from "../../fixtures/cbs/tables.ts";
-import { cleanupTempDirs, json, mockFetch, restoreFetch, useTempConfig, type FetchCall } from "../../helpers.ts";
+import { json, testSession, type FetchCall, type Route, type TestSession } from "../../support/effect.ts";
+import { expectParity } from "../../support/parity.ts";
 
+let session: TestSession;
+let route: Route;
 let calls: FetchCall[];
 
 beforeEach(() => {
-  useTempConfig();
-  calls = mockFetch(fakeCbs(ALL_TABLES));
+  route = fakeCbs(ALL_TABLES);
+  session = testSession({ route: (u, c) => route(u, c) });
+  calls = session.world.calls;
 });
-afterEach(() => restoreFetch());
-afterAll(() => cleanupTempDirs());
+afterEach(() => session.dispose());
 
 function tool(name: string): ToolDef {
   const t = source.tools.find((x) => x.name === name);
@@ -28,9 +41,24 @@ function tool(name: string): ToolDef {
   return t;
 }
 
-async function call<T = Result>(name: string, input: Record<string, unknown> = {}): Promise<T> {
+/** Backoff of 1 ms: the retry tests don't wait for real backoff. */
+const fastRetry = Effect.provideService(UpstreamSettings, { ...UpstreamSettings.defaultValue(), backoffMs: 1 });
+
+/** Decode like the CLI, then run the handler. */
+function callE(name: string, input: Record<string, unknown>): Effect.Effect<unknown, unknown, ToolServices> {
   const t = tool(name);
-  return (await t.handler(t.inputSchema.parse(input))) as T;
+  // the helpers in schema.ts build schemas without decoding services
+  const decoded = Schema.decodeUnknownEffect(t.parameters)(input) as Effect.Effect<ToolDef["parameters"]["Type"], Schema.SchemaError>;
+  return Effect.flatMap(decoded, (i) => t.handler(i)).pipe(fastRetry);
+}
+
+function call<T = Result>(name: string, input: Record<string, unknown> = {}): Promise<T> {
+  return session.run(callE(name, input)) as Promise<T>;
+}
+
+/** The tool call as the MCP server runs it: decoded, the result or error as text. */
+function outcome(name: string, input: Record<string, unknown>) {
+  return session.run(runTool(tool(name), input, { decode: true, deadline: false, format: "json" }).pipe(fastRetry));
 }
 
 function observationCalls(): FetchCall[] {
@@ -63,7 +91,8 @@ describe("registry", () => {
     for (const t of source.tools) {
       expect(t.readOnly).toBe(true);
       expect(t.name).toMatch(/^cbs_[a-z_]+$/);
-      for (const [k, v] of Object.entries(t.inputSchema.shape)) expect([t.name, k, (v as { description?: string }).description?.length ?? 0]).not.toEqual([t.name, k, 0]);
+      const props = (inputJsonSchema(t.parameters).properties ?? {}) as Record<string, { description?: string }>;
+      for (const [k, v] of Object.entries(props)) expect([t.name, k, v.description?.length ?? 0]).not.toEqual([t.name, k, 0]);
     }
     expect(source.cacheMaxMb).toBe(100);
   });
@@ -116,9 +145,9 @@ describe("cbs_table_info / cbs_codes / cbs_methodology", () => {
     expect(Object.keys(info).slice(0, 4)).toEqual(["id", "titel", "samenvatting", "periode"]);
   });
   test("info on an unknown table → ToolInputError pointing at search", async () => {
-    const r = await runTool(tool("cbs_table_info"), { table: "00000xyz" });
+    const r = await outcome("cbs_table_info", { table: "00000xyz" });
     expect(r.isError).toBe(true);
-    expect(r.content[0]?.text).toContain("cbs_search_tables");
+    expect(r.text).toContain("cbs_search_tables");
   });
   test("codes: search, group, measures; metadata cached (second call 0 requests)", async () => {
     const c = await call<Record<string, unknown>>("cbs_codes", { table: "85458NED", dimension: "herkomstland", search: "turk" });
@@ -184,7 +213,8 @@ describe("cbs_query", () => {
     const r = await call("cbs_query", { table: "03759ned", level: "gemeente", within: "Zeeland", period: "2025", measures: "M000352" });
     expect(r.rijen.map((x) => x.RegioS)).toEqual(["GM1695", "GM1714"]);
     expect(r.legeRijenWeggelaten).toBe(1);
-    expect(observationCalls().at(-1)?.url).toContain(encodeURIComponent("RegioS in ('GM1695','GM1714','GM0001')"));
+    // Effect's HttpClient sends ' as %27: compare decoded
+    expect(decodeURIComponent(observationCalls().at(-1)?.url ?? "")).toContain("RegioS in ('GM1695','GM1714','GM0001')");
   });
   test("within a region the table doesn't carry (veiligheidsregio) → Gebieden in Nederland members", async () => {
     const r = await call("cbs_query", { table: "03759ned", level: "gemeente", within: "VR13", period: "2025", measures: "M000352" });
@@ -242,7 +272,7 @@ describe("cbs_query", () => {
     await expect(call("cbs_query", { table: "03759ned", filters: { RegioS: "@Utrecht (PV)" } })).rejects.toThrow(/ambiguous/);
     await expect(call("cbs_query", { table: "03759ned", period: "1990" })).rejects.toThrow(ToolInputError);
     await expect(call("cbs_query", { table: "03759ned", filters: "Geslacht" })).rejects.toThrow(/Dim=values/);
-    const r = await runTool(tool("cbs_query"), { table: "03759ned", region: "Centrum-Noord" });
+    const r = await outcome("cbs_query", { table: "03759ned", region: "Centrum-Noord" });
     expect(r.isError).toBe(true);
   });
   test("v3 (dataderden): padded keys, OR-ed eq, provisional periods, Feed paging over the row cap", async () => {
@@ -255,11 +285,11 @@ describe("cbs_query", () => {
       ["2025JJ00", 1200],
     ]);
     expect(r.voorlopig).toEqual(["2025JJ00"]);
-    expect(observationCalls().at(-1)?.url).toContain(encodeURIComponent("RegioS eq 'GM0363'")); // width 6: no padding needed
+    expect(decodeURIComponent(observationCalls().at(-1)?.url ?? "")).toContain("RegioS eq 'GM0363'"); // width 6: no padding needed
     const nl = await call("cbs_query", { table: "47013NED", region: "NL01", period: "2025-01", measures: "Aangiften" });
     expect(nl.vast.SoortMisdrijf).toBe("Totaal misdrijven (0.0.0)"); // default: the total code
     expect(nl.rijen).toEqual([{ aangiften: 5000 }]);
-    expect(observationCalls().at(-1)?.url).toContain(encodeURIComponent("RegioS eq 'NL01  '")); // padded
+    expect(decodeURIComponent(observationCalls().at(-1)?.url ?? "")).toContain("RegioS eq 'NL01  '"); // padded
     // 2 kinds × 3 regions × 3 periods = 18 rows > fake cap 4 → ODataApi 500 → ODataFeed pages
     const big = await call("cbs_query", { table: "47013NED", filters: { SoortMisdrijf: "*", RegioS: "*", Perioden: "*" }, measures: "Aangiften" });
     expect(big.rijen.length).toBe(18);
@@ -274,11 +304,10 @@ describe("cbs_query", () => {
     expect(r.vast.RegioS).toBe("Nederland (NL01)");
   });
   test("upstream HTTP errors become isError results with the OData message", async () => {
-    restoreFetch();
-    mockFetch((url) => (url.hostname === "opendata.cbs.nl" ? json({ error: { message: "boom" } }, 400) : undefined));
-    const r = await runTool(tool("cbs_search_tables"), { query: "x" });
+    route = (url) => (url.hostname === "opendata.cbs.nl" ? json({ error: { message: "boom" } }, 400) : undefined);
+    const r = await outcome("cbs_search_tables", { query: "x" });
     expect(r.isError).toBe(true);
-    expect(r.content[0]?.text).toContain("upstream error");
+    expect(r.text).toContain("upstream error");
   });
 });
 
@@ -323,7 +352,8 @@ describe("cbs_raw", () => {
     expect((err as ToolInputError).hint).toContain("/ODataFeed/");
   });
   test("v3 limit at the row cap still detects a cut: $top stays at the cap, one row fewer is shown", async () => {
-    const page = mockFetch(() => json({ value: Array.from({ length: 10_000 }, (_, i) => ({ i })) }));
+    route = () => json({ value: Array.from({ length: 10_000 }, (_, i) => ({ i })) });
+    const page = calls;
     const r = await call<{ aantal: number; rijen: unknown[]; afgekapt?: boolean; let?: string }>("cbs_raw", {
       path: "https://opendata.cbs.nl/ODataApi/OData/03759ned/TypedDataSet",
       limit: 10_000,
@@ -565,5 +595,132 @@ describe("cbs_region", () => {
     const n = calls.length;
     await call("cbs_region", { name: "Amsterdam" });
     expect(calls.length).toBe(n);
+  });
+});
+
+describe("Effect port", () => {
+  test.each(source.tools.map((t) => [t.name, t] as const))("%s: input schema parity with 0.2.0", (_name, t) => {
+    expectParity(t);
+  });
+  test("filters and params are records whose values are checked", () => {
+    function decodes(name: string, input: unknown): boolean {
+      return Schema.decodeUnknownExit(tool(name).parameters as unknown as Schema.Decoder<unknown>)(input)._tag === "Success";
+    }
+    expect(decodes("cbs_query", { table: "x", filters: { Geslacht: "3000" } })).toBe(true);
+    expect(decodes("cbs_query", { table: "x", filters: "Geslacht=3000" })).toBe(true);
+    expect(decodes("cbs_query", { table: "x", filters: { Geslacht: 3000 } })).toBe(false);
+    expect(decodes("cbs_raw", { path: "x", params: { $top: 5, $filter: "a" } })).toBe(true);
+    expect(decodes("cbs_raw", { path: "x", params: { $top: true } })).toBe(false);
+    expect(decodes("cbs_raw", { path: "x", params: { $top: Number.NaN } })).toBe(false);
+    expect(decodes("cbs_methodology", { table: "x", section: 2 })).toBe(true);
+    expect(decodes("cbs_methodology", { table: "x", section: Number.POSITIVE_INFINITY })).toBe(false);
+    expect(decodes("cbs_region", { year: "24" })).toBe(false);
+  });
+  test("tools/list bytes through the real McpServer stay within the source's tool-size budget", async () => {
+    const bytes = await session.run(
+      Effect.gen(function* () {
+        const config = yield* AppConfig;
+        const client = yield* McpTest.makeClient(toolRegistrations(config, [source]), { protocols: [McpProtocol.v2025_11_25] });
+        const { tools: listed } = yield* client.listTools();
+        expect(listed.map((t) => t.name)).toEqual(source.tools.map((t) => t.name));
+        return listed.reduce((n, t) => n + new TextEncoder().encode(JSON.stringify(t)).length, 0);
+      }),
+    );
+    expect(bytes).toBeLessThanOrEqual(BUDGETS.cbs as number);
+  });
+  /**
+   * Every tool and whether one of its handler's code paths can run an observation query (query.ts `run` →
+   * Observations / TypedDataSet, or cbs_raw's GET of any CBS path) on the CBS route (http.ts: 120 s, 256 MiB).
+   */
+  const REACHES_OBSERVATIONS: Record<string, boolean> = {
+    cbs_search_tables: false, // catalog and v4 descriptions
+    cbs_table_info: false, // metadata and code lists
+    cbs_codes: false, // metadata and code lists
+    cbs_methodology: false, // Properties / TableInfos
+    cbs_query: true,
+    cbs_raw: true, // any path, Observations included
+    cbs_population: true,
+    cbs_age_pyramid: true,
+    cbs_origin: true,
+    cbs_migration: true,
+    cbs_migration_by_country: true,
+    cbs_neighbourhood: true,
+    cbs_region: true, // Gebieden in Nederland is read with run()
+  };
+  test("deadline: 180 s exactly for the tools that can run an observation query, the default 60 s for the rest", () => {
+    expect(Object.keys(REACHES_OBSERVATIONS).sort()).toEqual(source.tools.map((t) => t.name).sort());
+    for (const t of source.tools) {
+      if (REACHES_OBSERVATIONS[t.name]) expect(t.deadlineSeconds, t.name).toBe(180);
+      else expect(t.deadlineSeconds, t.name).toBeUndefined();
+    }
+    expect(CBS_TIMEOUT_MS).toBe(120_000);
+    expect(CBS_MAX_BYTES).toBe(256 * 1024 * 1024);
+  });
+  test("metadata is used only while its Modified matches the catalog's (CacheRoute.valid)", async () => {
+    const title = (await call<{ titel: string }>("cbs_table_info", { table: "03759ned" })).titel;
+    const metaCalls = () => calls.filter((c) => c.url.endsWith("/03759ned/Properties")).length;
+    expect(metaCalls()).toBe(1);
+    const stored = await session.run(
+      Effect.gen(function* () {
+        const store = yield* CacheStore;
+        const row = yield* store.get("cbs", "meta:v4:03759ned");
+        expect(row).toBeDefined();
+        return row!;
+      }),
+    );
+    // same Modified, other title: the stored row is used as is
+    const same = { ...JSON.parse(stored.body), title: "Stored copy" };
+    await session.run(Effect.flatMap(CacheStore, (s) => s.put("cbs", { ...stored, body: JSON.stringify(same) })));
+    expect((await call<{ titel: string }>("cbs_table_info", { table: "03759ned" })).titel).toBe("Stored copy");
+    expect(metaCalls()).toBe(1);
+    // an older Modified (the table changed upstream): refetched although still fresh
+    const old = { ...same, modified: "2000-01-01" };
+    await session.run(Effect.flatMap(CacheStore, (s) => s.put("cbs", { ...stored, body: JSON.stringify(old) })));
+    expect((await call<{ titel: string }>("cbs_table_info", { table: "03759ned" })).titel).toBe(title);
+    expect(metaCalls()).toBe(2);
+  });
+  test("a stored code list past its TTL answers an upstream 503, with a stale line", async () => {
+    const input = { table: "85458NED", dimension: "Herkomstland", search: "turk" };
+    const first = await outcome("cbs_codes", input);
+    expect(first.isError).toBe(false);
+    await session.run(
+      Effect.gen(function* () {
+        const store = yield* CacheStore;
+        const row = yield* store.get("cbs", "codes2:v4:85458NED:Herkomstland");
+        expect(row).toBeDefined();
+        const now = Date.now();
+        yield* store.put("cbs", { ...row!, fetchedAt: now - 40 * 86_400_000, freshUntil: now - 10 * 86_400_000, staleUntil: now + 86_400_000 });
+      }),
+    );
+    route = () => new Response("down", { status: 503 });
+    const second = await outcome("cbs_codes", input);
+    expect(second.isError).toBe(false);
+    expect(second.text).toBe(first.text);
+    expect(second.stale).toHaveLength(1);
+    expect(second.stale[0]).toMatch(/^stale: cbs data from .*HTTP 503/);
+  });
+  test("the parsed catalog is kept in memory: a second tool call reads no catalog", async () => {
+    await call("cbs_search_tables", { query: "bevolking" });
+    const n = calls.length;
+    await call("cbs_table_info", { table: "03759ned" });
+    expect(calls.slice(n).some((c) => c.url.includes("ODataCatalog") || c.url.endsWith("/CBS/Datasets?$select=Identifier%2CModified%2CStatus%2CObservationCount"))).toBe(false);
+  });
+});
+
+describe("blank text inputs", () => {
+  // 0.2.0 trimmed these with zod (`.trim().min(1)`): blank input was refused with zod's message before any request
+  const MSG = "Too small: expected string to have >=1 characters";
+  test.each([
+    ["cbs_search_tables", { query: "  " }, "query"],
+    ["cbs_table_info", { table: "  " }, "table"],
+    ["cbs_query", { table: " \t" }, "table"],
+    ["cbs_codes", { table: "03759ned", dimension: "  " }, "dimension"],
+    ["cbs_raw", { path: "  " }, "path"],
+    ["cbs_table_info", { table: "" }, "table"],
+  ] as const)("%s %j is refused as in 0.2.0", async (name, input, field) => {
+    const r = await outcome(name, input);
+    expect(r.isError).toBe(true);
+    expect(r.text).toBe(`invalid input:\n  ${field}: ${MSG}`);
+    expect(calls).toHaveLength(0);
   });
 });

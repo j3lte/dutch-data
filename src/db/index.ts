@@ -6,7 +6,7 @@ import { isBun } from "../runtime/index.ts";
 import type { OpenDb, SqliteDb } from "./types.ts";
 
 export type { SqlValue, SqliteDb, SqliteStatement } from "./types.ts";
-export { isDamagedDbError } from "./types.ts";
+export { isBusyDbError, isDamagedDbError } from "./types.ts";
 
 let driver: Promise<OpenDb> | undefined;
 

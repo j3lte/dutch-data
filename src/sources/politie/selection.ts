@@ -1,5 +1,7 @@
 /** Period and category (soort misdrijf / overlast) selection against a table's code lists. */
-import { ToolInputError } from "../../errors.ts";
+import { Effect } from "effect";
+import { fromPure, inputError } from "../../core/errors.ts";
+import type { Pol, PolFn } from "./client.ts";
 import { catKey, dim, type DimItem } from "./meta.ts";
 import { pushTo } from "../../lib/multimap.ts";
 import { lit, or } from "../../lib/odata.ts";
@@ -16,17 +18,17 @@ const CODE_PREFIX = /^\d(\.\d+)*$/;
 const PERIOD_HINT = "Use 2025, 2025-03, 2020..2025, 2025-01..2025-06, laatste or laatste:12 (comma lists allowed).";
 
 /** Period keys of a table: `2025MM03` (month), `2025JJ00` (year, complete years only), `2014HJ01` (old tables). */
-export async function periods(t: string): Promise<string[]> {
-  return (await dim(t, "Perioden")).map((x) => x.Key);
+export function periods(t: string): Pol<string[]> {
+  return Effect.map(dim(t, "Perioden"), (d) => d.map((x) => x.Key));
 }
 
 /** Latest month key of a table. */
-export async function latestMonth(t: string): Promise<string> {
+export const latestMonth = Effect.fn("politie.latestMonth")(function* (t: string): PolFn<string> {
   let last = "";
-  for (const k of await periods(t)) if (k.includes("MM") && k > last) last = k;
-  if (!last) throw new ToolInputError(`${t} has no monthly periods`);
+  for (const k of yield* periods(t)) if (k.includes("MM") && k > last) last = k;
+  if (!last) return yield* inputError(`${t} has no monthly periods`);
   return last;
-}
+});
 
 export function mm(y: number | string, m: number): string {
   return `${y}MM${String(m).padStart(2, "0")}`;
@@ -84,13 +86,13 @@ function addYear(x: PeriodContext, y: string): void {
     return;
   }
   const ms = x.byYear.get(y);
-  if (!ms?.length) throw new ToolInputError(`no data for ${y} in ${x.t}`, noDataHint(x.last));
+  if (!ms?.length) throw inputError(`no data for ${y} in ${x.t}`, noDataHint(x.last));
   const lastMonth = ms[ms.length - 1] as string;
   x.g.set(ms.length < 12 ? `${y} (t/m ${MONTHS[Number(lastMonth.slice(6)) - 1]})` : y, ms);
 }
 
 function addMonth(x: PeriodContext, k: string): void {
-  if (!x.avail.has(k)) throw new ToolInputError(`no data for ${label(k)} in ${x.t}`, noDataHint(x.last));
+  if (!x.avail.has(k)) throw inputError(`no data for ${label(k)} in ${x.t}`, noDataHint(x.last));
   x.g.set(label(k), [k]);
 }
 
@@ -101,9 +103,9 @@ function addMonths(x: PeriodContext, from: number, to: number): void {
 
 /** laatste / laatste:N: the latest N months. */
 function addLatest(x: PeriodContext, part: string, count: string | undefined): void {
-  if (!x.last) throw new ToolInputError(`${x.t} has no monthly periods`, "Give a year instead.");
+  if (!x.last) throw inputError(`${x.t} has no monthly periods`, "Give a year instead.");
   const n = Number(count ?? 1);
-  if (n < 1) throw new ToolInputError(`period ${part}: N must be at least 1`, "laatste:N counts months: laatste (the latest month) or laatste:12 (the last 12).");
+  if (n < 1) throw inputError(`period ${part}: N must be at least 1`, "laatste:N counts months: laatste (the latest month) or laatste:12 (the last 12).");
   addMonths(x, monthIdx(x.last) - n + 1, monthIdx(x.last));
 }
 
@@ -129,7 +131,7 @@ function addPart(x: PeriodContext, part: string): void {
   const range = monthRange(part);
   if (range) return addMonths(x, range[0], range[1]);
   const k = toKey(part);
-  if (!k) throw new ToolInputError(`bad period "${part}"`, PERIOD_HINT);
+  if (!k) throw inputError(`bad period "${part}"`, PERIOD_HINT);
   addMonth(x, k);
 }
 
@@ -143,13 +145,13 @@ export function periodGroups(keys: readonly string[], t: string, spec = "laatste
     const part = raw.trim();
     if (part) addPart(x, part);
   }
-  if (!x.g.size) throw new ToolInputError(`empty period "${spec}"`, PERIOD_HINT);
+  if (!x.g.size) throw inputError(`empty period "${spec}"`, PERIOD_HINT);
   return x.g;
 }
 
 /** periodGroups against the live code list of table `t` (label → period keys to sum). */
-export async function resolvePeriodGroups(t: string, spec?: string): Promise<Map<string, string[]>> {
-  return periodGroups(await periods(t), t, spec);
+export function resolvePeriodGroups(t: string, spec?: string): Pol<Map<string, string[]>> {
+  return Effect.flatMap(periods(t), (ks) => fromPure(() => periodGroups(ks, t, spec)));
 }
 
 /**
@@ -201,7 +203,7 @@ export function matchCategories(all: readonly DimItem[], spec: string | undefine
           hit = true;
         }
     }
-    if (!hit) throw new ToolInputError(`no category matches "${s}"`, "List the codes with politie_crime_types (dataset misdrijven or overlast).");
+    if (!hit) throw inputError(`no category matches "${s}"`, "List the codes with politie_crime_types (dataset misdrijven or overlast).");
   }
   return [...out.values()];
 }
@@ -223,15 +225,16 @@ export function oneCategory(all: readonly DimItem[], spec: string | undefined, d
   if (group) return group;
   const names = hits.slice(0, MAX_CANDIDATES).map((x) => `${x.Key} ${x.Title.replace(TITLE_CODE, "")}`);
   if (hits.length > MAX_CANDIDATES) names.push(`… ${hits.length - MAX_CANDIDATES} more`);
-  throw new ToolInputError(
+  throw inputError(
     `category "${s}" matches ${hits.length} types; areas are compared on one`,
     `Candidates: ${names.join(", ")}. Pass one code (politie_crime_types), or leave category empty for the total.`,
   );
 }
 
 /** Categories of table `t` for a spec; null when the table has no category dimension (47008 reactietijd). */
-export async function resolveCategories(t: string, spec?: string, dflt?: string): Promise<DimItem[] | null> {
-  const ck = await catKey(t);
+export const resolveCategories = Effect.fn("politie.resolveCategories")(function* (t: string, spec?: string, dflt?: string): PolFn<DimItem[] | null> {
+  const ck = yield* catKey(t);
   if (!ck) return null;
-  return matchCategories(await dim(t, ck), spec, dflt);
-}
+  const items = yield* dim(t, ck);
+  return yield* fromPure(() => matchCategories(items, spec, dflt));
+});

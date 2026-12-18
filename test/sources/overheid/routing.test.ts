@@ -1,18 +1,12 @@
 // Pure routing, text and classification logic (no network).
-import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { classify } from "../../../src/sources/overheid/access.ts";
 import { BRON_BY_ID, BRONNEN } from "../../../src/sources/overheid/bronnen.ts";
 import { toHit } from "../../../src/sources/overheid/catalog.ts";
 import { advise, bronVoor, bronView, hitView, nietOpen, rank, route } from "../../../src/sources/overheid/routing.ts";
 import { fmt, label, licentie, terms, tokMatch } from "../../../src/sources/overheid/text.ts";
-import { cleanupTempDirs, useTempConfig } from "../../helpers.ts";
 
 const FT = "http://publications.europa.eu/resource/authority/file-type/";
-
-beforeEach(() => {
-  useTempConfig();
-});
-afterAll(() => cleanupTempDirs());
 
 describe("text", () => {
   test("terms drops stopwords and numbers, keeps years", () => {

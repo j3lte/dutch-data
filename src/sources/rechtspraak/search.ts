@@ -6,8 +6,10 @@
  * gives 0 hits, not an error; `from` is 0-based (the tech doc's example is off by one); `sort` orders by
  * modification date, not uitspraakdatum; deep offsets take 7–10 s.
  */
-import { cached } from "../../cache.ts";
-import { BASE, getXml, PAGE_MAX, SCAN_MAX, SEARCH_TTL, SOURCE } from "./client.ts";
+import { Effect } from "effect";
+import type { Cache } from "../../core/cache/cache.ts";
+import type { Upstream } from "../../core/http/upstream.ts";
+import { BASE, cachedFor, CONCURRENCY, getXml, PAGE_MAX, SCAN_MAX, SEARCH_TTL, type RechtspraakError } from "./client.ts";
 import { isoDate } from "./dates.ts";
 import { attr, elements, firstElement, firstText } from "./xml.ts";
 
@@ -100,14 +102,14 @@ export function parseFeed(xml: string): Page {
 }
 
 /** One search call (cached 1 hour). max 0 → count only. */
-export function search(z: Zoek, max: number, from = 0): Promise<Page> {
+export function search(z: Zoek, max: number, from = 0): Effect.Effect<Page, RechtspraakError, Upstream | Cache> {
   const url = searchUrl(z, max, from);
-  return cached(SOURCE, `search:${url.slice(BASE.length)}`, SEARCH_TTL, async () => parseFeed(await getXml(url)));
+  return cachedFor(`search:${url.slice(BASE.length)}`, SEARCH_TTL, Effect.map(getXml(url), parseFeed));
 }
 
 /** Number of ECLIs matching `z` (1 request, max=0). */
-export async function count(z: Zoek): Promise<number> {
-  return (await search(z, 0)).totaal;
+export function count(z: Zoek): Effect.Effect<number, RechtspraakError, Upstream | Cache> {
+  return Effect.map(search(z, 0), (p) => p.totaal);
 }
 
 export interface ScanResult {
@@ -120,55 +122,63 @@ export interface ScanResult {
   posities?: number[];
 }
 
+/** Where a filtered scan stands. */
+interface Scan {
+  from: number;
+  totaal: number;
+  gescand: number;
+  hits: Hit[];
+  posities: number[];
+}
+
+/** Take the matches of one page until `limit`; true when the scan is done. */
+function scanPage(s: Scan, r: Page, re: RegExp, limit: number): boolean {
+  s.totaal = r.totaal;
+  // examined entries only: when `limit` is reached mid-page, the next call resumes right after the last match
+  let k = 0;
+  while (k < r.hits.length && s.hits.length < limit) {
+    const h = r.hits[k++] as Hit;
+    if (re.test(`${h.zaaknummer ?? ""} ${h.samenvatting ?? ""}`)) {
+      s.hits.push(h);
+      s.posities.push(s.from + k - 1);
+    }
+  }
+  s.gescand += k;
+  s.from += k;
+  return s.hits.length >= limit || r.hits.length < PAGE_MAX || s.from >= s.totaal;
+}
+
 /**
  * Up to `limit` hits (≤ SCAN_MAX pages), optionally only those whose case number + summary match `re` (a phrase
  * alternation from phraseRegex, client-side: the service has no full-text search). With `re` the scan is sequential on purpose: it stops as soon as `limit`
  * matches are found. Without, the first page gives the total and the remaining pages (≤ 4) load in parallel.
  */
-export async function searchMany(z: Zoek, limit: number, opt: { from?: number; re?: RegExp; pages?: number } = {}): Promise<ScanResult> {
+export const searchMany = Effect.fn("rechtspraak.searchMany")(function* (z: Zoek, limit: number, opt: { from?: number; re?: RegExp; pages?: number } = {}): Effect.fn.Return<ScanResult, RechtspraakError, Upstream | Cache> {
   const pages = Math.min(opt.pages ?? SCAN_MAX, SCAN_MAX);
   const start = opt.from ?? 0;
-  if (!opt.re) return listPages(z, limit, start, pages);
-  let from = start;
-  let totaal = Number.NaN;
-  let gescand = 0;
-  const hits: Hit[] = [];
-  const posities: number[] = [];
   const re = opt.re;
-  for (let i = 0; i < pages; i++) {
-    const r = await search(z, PAGE_MAX, from);
-    totaal = r.totaal;
-    // examined entries only: when `limit` is reached mid-page, the next call resumes right after the last match
-    let k = 0;
-    while (k < r.hits.length && hits.length < limit) {
-      const h = r.hits[k++] as Hit;
-      if (re.test(`${h.zaaknummer ?? ""} ${h.samenvatting ?? ""}`)) {
-        hits.push(h);
-        posities.push(from + k - 1);
-      }
-    }
-    gescand += k;
-    from += k;
-    if (hits.length >= limit || r.hits.length < PAGE_MAX || from >= totaal) break;
-  }
-  const out: ScanResult = { totaal, gescand, hits, posities };
-  if (from < totaal) out.volgende = from;
+  if (!re) return yield* listPages(z, limit, start, pages);
+  const s: Scan = { from: start, totaal: Number.NaN, gescand: 0, hits: [], posities: [] };
+  for (let i = 0; i < pages; i++) if (scanPage(s, yield* search(z, PAGE_MAX, s.from), re, limit)) break;
+  const out: ScanResult = { totaal: s.totaal, gescand: s.gescand, hits: s.hits, posities: s.posities };
+  if (s.from < s.totaal) out.volgende = s.from;
   return out;
-}
+});
 
-async function listPages(z: Zoek, limit: number, start: number, pages: number): Promise<ScanResult> {
+const listPages = Effect.fn("rechtspraak.listPages")(function* (z: Zoek, limit: number, start: number, pages: number): Effect.fn.Return<ScanResult, RechtspraakError, Upstream | Cache> {
   const firstSize = Math.min(PAGE_MAX, limit);
-  const first = await search(z, firstSize, start);
+  const first = yield* search(z, firstSize, start);
   const totaal = first.totaal;
   const hits = first.hits;
   const end = Math.min(start + limit, totaal, start + pages * PAGE_MAX);
   if (first.hits.length === firstSize && start + firstSize < end) {
-    const rest: Promise<Page>[] = [];
-    for (let off = start + firstSize; off < end; off += PAGE_MAX) rest.push(search(z, Math.min(PAGE_MAX, end - off), off));
-    for (const page of await Promise.all(rest)) for (const h of page.hits) hits.push(h);
+    const offsets: number[] = [];
+    for (let off = start + firstSize; off < end; off += PAGE_MAX) offsets.push(off);
+    const rest = yield* Effect.forEach(offsets, (off) => search(z, Math.min(PAGE_MAX, end - off), off), { concurrency: CONCURRENCY });
+    for (const page of rest) for (const h of page.hits) hits.push(h);
   }
   const from = start + hits.length;
   const out: ScanResult = { totaal, gescand: hits.length, hits };
   if (from < totaal) out.volgende = from;
   return out;
-}
+});

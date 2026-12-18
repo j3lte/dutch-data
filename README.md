@@ -17,7 +17,7 @@ One codebase, three ways to use it:
    remote MCP.
 
 Tool results are encoded as [TOON](https://toonformat.dev) by default: statistical tables cost far fewer tokens
-than JSON. Set `OUTPUT_FORMAT=json` for JSON.
+than JSON. Set `OUTPUT_FORMAT=json`, or start the server with `--json`, for JSON (see [Output format](#output-format)).
 
 ## Quick start
 
@@ -47,7 +47,11 @@ cd deploy && cp .env.example .env    # set AUTH_TOKEN, ALLOWED_ORIGINS
 docker compose up -d                 # http://localhost:3000/mcp
 ```
 
-See [docs/self-hosting.md](docs/self-hosting.md) for TLS, auth options, origins and rate limits.
+See [docs/self-hosting.md](docs/self-hosting.md) for TLS, auth options, origins and rate limits. 2025-era MCP
+clients get a session held in the server's memory (at most 1 000 per process; at capacity a new one evicts the least
+recently used idle session). Behind several replicas they need sticky sessions on `Mcp-Session-Id`, and without
+`AUTH_TOKEN` anyone who reaches the server can evict other clients' idle sessions. 2026-07-28 clients need no
+session.
 
 ### CLI
 
@@ -59,7 +63,8 @@ bunx --bun @j3lte/dutch-data <source> <command> --help
 ```
 
 Every MCP tool is a CLI command: `dutch-data <source> <tool name without prefix>`. Output is pretty JSON;
-`--json` prints NDJSON, `--toon` prints TOON.
+`--json` prints NDJSON, `--toon` prints TOON. A tool with its own format (`politie_geojson`) prints JSON even with
+`--toon`.
 
 ## Requirements
 
@@ -217,6 +222,20 @@ All settings are environment variables. Invalid values stop the server with a me
 | `TRUST_PROXY` | `false` | Use `X-Forwarded-For` for the client IP |
 | `TRUSTED_PROXY_HOPS` | `1` | With `TRUST_PROXY`: number of proxies in front of the server; the client IP is the Nth `X-Forwarded-For` entry from the right (1–10) |
 
+### Output format
+
+`dutch-data mcp` and `dutch-data serve` take `--toon` or `--json` to set the result encoding for that process.
+Precedence: a tool's own format (`politie_geojson` is always JSON) > the flag > `OUTPUT_FORMAT` > TOON. Without a flag
+nothing changes, so the plugin's output format setting keeps working. Both flags at once, or an unknown argument, is a
+usage error (exit code 2).
+
+### Errors
+
+Tool failures come back as `isError: true` results with a message the model can act on (bad input with a hint, an
+upstream error with its HTTP status, a source that is cut off, a call past its deadline). A parameter that fails the
+input schema (wrong type, out of range) is an `isError` result naming the field on protocol 2025-11-25 and later, and
+a JSON-RPC `-32602` error naming the field on older protocols.
+
 No API keys are needed. APIs that require a personal key (KNMI Data Platform, KVK, DNB, the developer.overheid.nl
 API register) are not supported yet: `overheid_route` and `overheid_sources` name them, say a key is needed and point
 to keyless alternatives where there is one.
@@ -225,12 +244,30 @@ to keyless alternatives where there is one.
 
 Responses that rarely change (catalogs, table metadata, code lists, rulings) are cached on disk, one SQLite file
 per source (`<CACHE_DIR>/<source>.db`), bounded in size and pruned automatically. Several processes can share it.
+The cache format is versioned: the first start after an upgrade that changes it wipes the old files once (only
+cached data is lost). Older versions running on the same `CACHE_DIR` keep working.
 
 ```sh
 dutch-data cache stats
 dutch-data cache clear cbs      # one source
 dutch-data cache clear          # everything
+dutch-data cache query cbs "select key, length(body) from entries limit 5"   # ad-hoc SQL, table `entries`
 ```
+
+**When a source is down.** A failed upstream call (network error, timeout, 5xx, 429 after retries) answers from the
+newest stored copy if it is recent enough, and the result gets a second text block such as
+`stale: tk data from 2026-12-17T14:02Z (6 h old); HTTP 503: …`, naming the source, when the data was fetched, its
+age and why the live call failed. Limits: 1 hour for live data (politie urgent, news, wanted and missing persons,
+the Kamer agenda, Debat Direct live) and for anything about people, whatever its cache time; 24 hours for searches
+and listings; 30 days for statistics, documents, rulings and metadata. A 4xx (e.g. an unknown ECLI) never falls back.
+The CLI prints the stale lines on stderr.
+
+**Cutoff.** Per source (and per extra host inside a source: PDOK and the Politie open data server, the Tweede Kamer
+full-text search and Debat Direct), 5 failed calls within 60 s stop calls to it for 30 s: those answer stale data
+or fail at once instead of waiting for timeouts. Then one call tests the source again. A tool call ends after 60 s
+(180 s for tools that query CBS or Politie observation tables and the data.overheid.nl CSV/Socrata tools); a call
+that runs out of time answers stale data when it has some. A cancelled call (MCP cancellation, an HTTP client that
+goes away) stops its upstream requests. CLI runs have no deadline: Ctrl-C stops them.
 
 ## Development
 

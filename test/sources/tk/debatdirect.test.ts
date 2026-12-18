@@ -1,15 +1,28 @@
 /** Debat Direct client (src/sources/tk/debatdirect.ts): URL builders, timestamps, cached GETs, errors. */
-import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { ToolInputError, UpstreamError } from "../../../src/errors.ts";
+import { describe, expect, test } from "bun:test";
+import { Effect } from "effect";
+import { Breaker } from "../../../src/core/breaker.ts";
+import { ToolInputError, UpstreamError } from "../../../src/core/errors.ts";
 import { today } from "../../../src/lib/dates.ts";
-import { clipUrl, ddAgenda, ddDebate, ddMs, ddPeople, ddTtl, type DdDebate, pageUrl } from "../../../src/sources/tk/debatdirect.ts";
-import { cleanupTempDirs, json, mockFetch, restoreFetch, useTempConfig } from "../../helpers.ts";
+import {
+  clipUrl,
+  ddAgenda,
+  ddDebate,
+  ddMs,
+  ddPeople,
+  ddTtl,
+  type DdDebate,
+  DD_BREAKER,
+  DD_LIVE_STALE_S,
+  pageUrl,
+} from "../../../src/sources/tk/debatdirect.ts";
+import { UpstreamSettings } from "../../../src/core/http/settings.ts";
+import { CacheStore } from "../../../src/core/cache/store.ts";
+import { count } from "../../../src/sources/tk/odata.ts";
+import { json } from "../../support/effect.ts";
+import { h, mock, run, useSession } from "./harness.ts";
 
-beforeEach(() => {
-  useTempConfig();
-});
-afterEach(() => restoreFetch());
-afterAll(() => cleanupTempDirs());
+useSession();
 
 const DEBATE: DdDebate = {
   id: "e396e9d2-36f5-40c6-9a6c-0ca3fda43743",
@@ -32,7 +45,9 @@ describe("pageUrl", () => {
     expect(pageUrl(DEBATE, "2026-12-16T10:30:00+0100")).toEndWith("?pdt=2026-12-16T10%3A30%3A00%2B0100&auto=1");
   });
   test("no category → overig", () => {
-    expect(pageUrl({ ...DEBATE, categoryIds: [] })).toBe("https://debatdirect.tweedekamer.nl/2026-12-16/overig/troelstrazaal/sociale-media-en-kinderrechten-10-00");
+    expect(pageUrl({ ...DEBATE, categoryIds: [] })).toBe(
+      "https://debatdirect.tweedekamer.nl/2026-12-16/overig/troelstrazaal/sociale-media-en-kinderrechten-10-00",
+    );
   });
 });
 
@@ -65,19 +80,21 @@ describe("ddMs and ddTtl", () => {
 
 describe("requests", () => {
   test("ddAgenda: the day's debates, cached", async () => {
-    const calls = mockFetch((url) => (url.pathname === "/api/agenda/2026-12-16" ? json({ date: "2026-12-16", debates: [DEBATE] }) : undefined));
-    expect((await ddAgenda("2026-12-16")).map((d) => d.id)).toEqual([DEBATE.id]);
-    await ddAgenda("2026-12-16");
+    const calls = mock((url) => (url.pathname === "/api/agenda/2026-12-16" ? json({ date: "2026-12-16", debates: [DEBATE] }) : undefined));
+    expect((await run(ddAgenda("2026-12-16"))).map((d) => d.id)).toEqual([DEBATE.id]);
+    await run(ddAgenda("2026-12-16"));
     expect(calls).toHaveLength(1);
     expect(calls[0]?.url).toStartWith("https://cdn.debatdirect.tweedekamer.nl/api/");
   });
   test("ddDebate: 404 is bad input, 500 an upstream error", async () => {
-    mockFetch((url) => (url.pathname.endsWith("/missing") ? json({ statusCode: 404 }, 404) : json({ message: "boom" }, 500)));
-    await expect(ddDebate("missing")).rejects.toBeInstanceOf(ToolInputError);
-    await expect(ddDebate("broken")).rejects.toBeInstanceOf(UpstreamError);
+    mock((url) => (url.pathname.endsWith("/missing") ? json({ statusCode: 404 }, 404) : json({ message: "boom" }, 500)));
+    await expect(run(ddDebate("missing"))).rejects.toBeInstanceOf(ToolInputError);
+    const err = await run(ddDebate("broken")).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(UpstreamError);
+    expect((err as UpstreamError).message).toStartWith("Debat Direct (experimental API): ");
   });
   test("ddPeople: politicians with their fractie", async () => {
-    mockFetch(() =>
+    mock(() =>
       json({
         politicians: [
           { id: "p1", name: "Mona Keijzer", partyId: "x", title: "Tweede Kamerlid" },
@@ -86,8 +103,40 @@ describe("requests", () => {
         parties: [{ id: "x", shorthand: "BBB", name: "BoerBurgerBeweging" }],
       }),
     );
-    const people = await ddPeople("2026-12-16");
+    const people = await run(ddPeople("2026-12-16"));
     expect(people.get("p1")).toEqual({ naam: "Mona Keijzer", fractie: "BBB", functie: null });
     expect(people.get("p2")).toEqual({ naam: "Thierry Aartsen", fractie: null, functie: "Minister van Werk en Participatie" });
+  });
+});
+
+describe("its own breaker and staleness", () => {
+  test("Debat Direct failing opens only tk-debatdirect: the gegevensmagazijn still answers", async () => {
+    mock((url) => (url.host === "cdn.debatdirect.tweedekamer.nl" ? json({ message: "down" }, 503) : json({ "@odata.count": 3, value: [] })));
+    // no retries: five counted failures without waiting for backoff and throttle slots
+    const once = Effect.provideService(UpstreamSettings, { ...UpstreamSettings.defaultValue(), retries: 0 });
+    for (let i = 0; i < 5; i++) await run(ddDebate(`d${i}`).pipe(once)).catch(() => undefined);
+    const state = await run(
+      Effect.gen(function* () {
+        const b = yield* Breaker;
+        return [yield* b.state(DD_BREAKER), yield* b.state("tk")];
+      }),
+    );
+    expect(state[0]?._tag).toBe("open");
+    expect(state[1]?._tag).toBe("closed");
+    expect(await run(count("Zaak"))).toBe(3);
+  });
+  test("a running day's routes stand in for an hour at most, settled days keep the default", async () => {
+    expect(DD_LIVE_STALE_S).toBe(3600);
+    mock(() => json({ debates: [] }));
+    await run(ddAgenda(today()));
+    await run(ddAgenda("2012-03-07"));
+    const rows = await run(
+      Effect.gen(function* () {
+        const store = yield* CacheStore;
+        return [yield* store.get("tk", `dd:/agenda/${today()}`), yield* store.get("tk", "dd:/agenda/2012-03-07")];
+      }),
+    );
+    expect(rows.map((r) => (r ? (r.staleUntil - r.fetchedAt) / 1000 : null))).toEqual([3600, 30 * 86_400]);
+    expect(h.calls).toHaveLength(2);
   });
 });
