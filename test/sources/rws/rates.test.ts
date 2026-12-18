@@ -69,6 +69,9 @@ describe("countAccidents perInwoners", () => {
     expect(g[2]?.per100k).toBeNull();
     expect(g.at(-1)).toEqual({ groep: "zonder waarde", aantal: 10, inwoners: null, per100k: null });
     expect(r.totaal).toBe(1510);
+    // the national rate on the total (NL01 = 21 200 in 2024)
+    expect(r.inwoners).toBe(21200);
+    expect(r.per100k).toBe(7122.6);
     expect(r.bronInwoners).toContain("03759ned");
     expect(popCalls()).toBe(1);
   });
@@ -86,6 +89,9 @@ describe("countAccidents perInwoners", () => {
     expect(r.groepen?.map((g) => g.inwoners)).toEqual([848, 848, 848]);
     expect(r.groepen?.map((g) => g.groep)).toEqual(["2022", "2023", "2024"]);
     expect((r.let ?? []).join(" ")).toContain("2022→2024");
+    // the rows carry the rate per year; a multi-year total over one population would read as a yearly rate
+    expect(r.inwoners).toBeUndefined();
+    expect(r.per100k).toBeUndefined();
   });
 
   test("a range without groepeerOp jaar: per100k over the whole range, by the mean of its years' populations", async () => {
@@ -105,13 +111,50 @@ describe("countAccidents perInwoners", () => {
   });
 
   test("no region (no gemeente or provincie filter, no groepeerOp provincie): refused before any request", async () => {
-    for (const i of [{ jaar: 2024 }, { jaar: 2024, groepeerOp: "afloop" as const }, { jaar: 2024, wegbeheerder: "Rijk" }]) {
+    for (const i of [{ jaar: 2024 }, { jaar: 2024, groepeerOp: "afloop" as const }, { jaar: 2024, wegbeheerder: "Rijk" }, { jaar: 2024, gemeente: "Utrecht", groepeerOp: "provincie" as const }]) {
       const exit = await runTestExit(countAccidents({ ...i, perInwoners: true }), { route: route(() => 1) });
       expect(Exit.isFailure(exit)).toBe(true);
+      expect(world().calls).toHaveLength(0);
       const e = await runTest(Effect.flip(countAccidents({ ...i, perInwoners: true })), { route: route(() => 1) });
       expect(e).toBeInstanceOf(ToolInputError);
       expect(world().calls).toHaveLength(0);
     }
+  });
+
+  /** 03759ned's RegioS description for one code (the herindelingen), the rest to the fake CBS. */
+  function withDescription(code: string, description: string): Route {
+    return (u) => (u.pathname.endsWith("/RegioSCodes") && (u.searchParams.get("$filter") ?? "").includes(`Identifier eq '${code}'`) ? json({ value: [{ Identifier: code, Description: description }] }) : cbs(u));
+  }
+
+  test("a gemeente that absorbed another after 1 January of the accident year: the predecessors summed, noted", async () => {
+    const desc = "Gemeentelijke herindeling per 24-03-2024, ontvangen van:\r\n- Amsterdam (GM0363),\r\n... x\r\n- Amersfoort (GM0307),\r\n... x\r\n";
+    const r = (await onClock(countAccidents({ jaar: 2024, gemeente: "Amsterdam", perInwoners: true }), route(() => 233, { Amsterdam: "0363" }, withDescription("GM0363", desc)))) as Out;
+    // 1696 (GM0363) + 636 (GM0307) in 2024
+    expect(r.inwoners).toBe(2332);
+    expect(r.per100k).toBe(9991.4);
+    expect((r.let ?? []).join(" ")).toContain("GM0307");
+  });
+
+  test("a herindeling on 1 January of the accident year is already in that year's population", async () => {
+    const desc = "Gemeentelijke herindeling per 01-01-2024, ontvangen van:\r\n- Amsterdam (GM0363),\r\n- Amersfoort (GM0307),\r\n";
+    const r = (await onClock(countAccidents({ jaar: 2024, gemeente: "Amsterdam", perInwoners: true }), route(() => 233, { Amsterdam: "0363" }, withDescription("GM0363", desc)))) as Out;
+    expect(r.inwoners).toBe(1696);
+    expect(r.let ?? []).toEqual([]);
+  });
+
+  test("a gemeente formed after the accident year: the population of the gemeenten it was formed from", async () => {
+    const desc = "Ontstaan per 01-01-2025, ontvangen van:\r\n- Amersfoort (GM0307),\r\n- 's-Gravenhage (GM0518),\r\n";
+    const r = (await onClock(countAccidents({ jaar: 2024, gemeente: "Utrecht", perInwoners: true }), route(() => 100, { Utrecht: "0344" }, withDescription("GM0344", desc)))) as Out;
+    // 636 + 1272 in 2024, not GM0344's own 848
+    expect(r.inwoners).toBe(1908);
+  });
+
+  test("a slow CBS can't take the counts down: the population lookup gives up after 20 s with a fout", async () => {
+    const hang: Route = () => new Promise<Response>(() => {});
+    const r = (await onClock(countAccidents({ jaar: 2024, groepeerOp: "provincie", perInwoners: true }), route(byProvince, {}, hang))) as Out;
+    expect(r.totaal).toBe(1510);
+    expect(r.inwoners).toBeNull();
+    expect(r.fout).toContain("20 s");
   });
 
   test("population unavailable: the counts still come back, inwoners null and a fout", async () => {

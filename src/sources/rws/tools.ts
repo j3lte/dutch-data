@@ -93,7 +93,7 @@ const accidentCountTool = defineTool({
   name: "rws_accident_count",
   title: "Count road accidents (BRON)",
   description:
-    "Exact count of registered road accidents (BRON) 2022-2024, optionally grouped. No filter: national. Older years: rws skill.",
+    "Exact count of registered road accidents (BRON) 2022-2024, optionally grouped or per 100 000 inhabitants. No filter: national. Older years: rws skill.",
   parameters: Schema.Struct({
     ...accidentFilter,
     groepeerOp: optOneOf("Count per value of this field.", ["jaar", "afloop", "aard", "provincie", "bebouwdeKom", "wegbeheerder"]),

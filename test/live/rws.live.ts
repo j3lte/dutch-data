@@ -121,8 +121,9 @@ export const cases: LiveCase[] = [
     async run() {
       const r = await obj("rws_accident_count", { jaar: 2024, groepeerOp: "provincie", perInwoners: true });
       const g = rows(r.groepen);
-      assert(g[0]?.groep === "Zuid-Holland" && Number(g[0]?.inwoners) > 3_000_000, `first ${JSON.stringify(g[0])}`);
-      assert(g.every((x) => typeof x.per100k === "number"), "every provincie has a per100k");
+      assert(g.length === 12 && g.every((x) => Number(x.inwoners) > 0 && typeof x.per100k === "number"), "every provincie has inwoners and a per100k");
+      assert(g.every((x, i) => i === 0 || Number(g[i - 1]?.per100k) >= Number(x.per100k)), "sorted by per100k, highest first");
+      assert(Number(r.inwoners) > 17_000_000 && typeof r.per100k === "number", `national ${String(r.inwoners)}`);
     },
   },
   {

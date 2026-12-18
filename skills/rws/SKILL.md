@@ -123,12 +123,14 @@ Connect the server:
   A field can't be both a filter and the grouping.
 - **Per 100 000 inhabitants** (`perInwoners: true`): adds `inwoners` and `per100k`, from CBS 03759ned (1 January of
   the accident year; `bronInwoners` cites it). The region is the `gemeente` filter, else the `provincie` filter, else
-  each provincie of `groepeerOp: "provincie"` (then sorted by `per100k`, highest first; "zonder waarde" has none).
-  Without one of those it is refused. Other groupings divide every group by the filter's region; `groepeerOp: "jaar"`
-  uses each year's own population; a range without it divides the whole range by the mean population (a note says
-  so). BRON files older accidents under today's gemeente (Voorne aan Zee in 2022): a gemeente formed after the
-  accident year gets its first year's population, with a note. If CBS fails, the counts still come back with
-  `inwoners` null and a `fout`.
+  each provincie of `groepeerOp: "provincie"` (sorted by `per100k`, highest first, with the national rate on `totaal`).
+  Refused without one of those, and for a gemeente filter with `groepeerOp: "provincie"`. Other groupings divide every
+  group by the filter's region. `groepeerOp: "jaar"` rates each year by its own population (no rate on the total); a
+  range without it divides the whole range by the mean population (a note says so).
+- **Herindelingen:** BRON files older accidents under today's gemeente (Weesp's 2022 accidents under Amsterdam,
+  Voorne aan Zee in 2022). For a gemeente that came out of a herindeling after 1 January of the accident year,
+  `inwoners` is the sum of the gemeenten it came from in that year (a note lists them); grenswijzigingen are ignored.
+  If CBS fails or takes over 20 s, the counts still come back with `inwoners` null and a `fout`.
 - **Not in the data:** date, time and number of victims (not published). Outcome (`afloop`) is the most serious one:
   dodelijk (fatal), letsel (injury), ums (damage only).
 - **Older years** (2003-2021) and **2025**: not in the WFS. See [references/bron.md](references/bron.md) for the
