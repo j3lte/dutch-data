@@ -34,10 +34,19 @@ const PER_YEAR_CODE = /^\d{4}JJ/;
 export function rateMeasure(ms: readonly Measure[]): Measure {
   const m = ms[0];
   if (ms.length !== 1 || !m) throw inputError(`perInhabitant divides one measure; the measures matched ${ms.length}`, `Pick one: ${ms.map((x) => `${x.id}=${x.title}`).join("; ").slice(0, 400)}.`);
-  if (m.type === "String") throw inputError(`${m.id} (${m.title}) is text, not a count`, RATE_HINT);
-  if (!parseUnit(m.unit) || NOT_COUNT_TITLE.test(m.title))
-    throw inputError(`${m.title}${m.unit ? ` (eenheid ${m.unit})` : ""} is not a count`, RATE_HINT);
+  assertCount(m, RATE_HINT);
   return m;
+}
+
+/** A count: adds up over inhabitants and areas (the unit and title rules above). */
+export function isCount(m: Measure): boolean {
+  return m.type !== "String" && !!parseUnit(m.unit) && !NOT_COUNT_TITLE.test(m.title);
+}
+
+/** Refuse a measure that is not a count, with `hint` (the rule of the caller). */
+export function assertCount(m: Measure, hint: string): void {
+  if (m.type === "String") throw inputError(`${m.id} (${m.title}) is text, not a count`, hint);
+  if (!isCount(m)) throw inputError(`${m.title}${m.unit ? ` (eenheid ${m.unit})` : ""} is not a count`, hint);
 }
 
 /** A count unit's multiplier and its name without the multiplier (`aantal` → ""); undefined when not a count. */
@@ -180,7 +189,14 @@ export function rateTarget(q: Query): RateTarget & { m: Measure } {
   return { m, geo: geo.id, time: q.meta.dims.find(isTime)?.id, expanded: isExpanded(q.sel[geo.id]) };
 }
 
+/** Loads the population of the rows' regions and years (default: populationOf; aggregateTo: summed members). */
+export type PopulationLoader = (codes: readonly string[], years: readonly number[]) => Effect.Effect<Population, MetaError, MetaServices>;
+
+/** aggregateTo: sums the fetched gemeente rows into regions (in place) and says how their population is loaded. */
+export type Aggregator = (r: Result) => Effect.Effect<{ result: Result; population: PopulationLoader }, MetaError, MetaServices>;
+
 export interface RateOptions {
+  population?: PopulationLoader | undefined;
   minInhabitants?: number | undefined;
   /** Ranked (top or sortBy): the default floor applies to regions from a level/prefix/group (never to listed ones). */
   ranked: boolean;
@@ -207,7 +223,7 @@ function rateNotes(r: Result, s: RateStats, dropped: number, min: number): void 
 export const withRates = Effect.fn("cbs.withRates")(function* (r: Result, m: Measure, spec: RateTarget, o: RateOptions): Effect.fn.Return<Result, MetaError, MetaServices> {
   const full: RateSpec = { geo: spec.geo, time: spec.time, value: m.key, factor: rateUnit(m.unit).factor, vast: r.vast };
   const { codes, years } = rateInputs(r.rijen, full);
-  const pop = yield* populationOf(codes, years, prefixOf(codes));
+  const pop = yield* (o.population ? o.population(codes, years) : populationOf(codes, years, prefixOf(codes)));
   const stats = applyRates(r.rijen, full, pop);
   const min = o.minInhabitants ?? (o.ranked && spec.expanded ? defaultMin(codes) : 0);
   const dropped = dropSmall(r.rijen, min, (x) => codeOf(x, full.geo, full) ?? "");
@@ -244,6 +260,7 @@ export interface RateQuery {
   sortBy?: string | undefined;
   minInhabitants?: number | undefined;
   maxRows: number;
+  aggregate?: Aggregator | undefined;
 }
 
 /**
@@ -256,10 +273,12 @@ export const rateQuery = Effect.fn("cbs.rateQuery")(function* (q: Query, t: Rate
   const periods = t.time ? (p.counts[t.time] ?? 1) : 1;
   // the same region would appear once per period in one ranking
   if (ranked && periods > 1) return yield* inputError(`top and sortBy per1000 rank one period; this selection has ${periods}`, "Pick one period, or compareTo for the change between two.");
-  const r = yield* run(q, p);
+  const fetched = yield* run(q, p);
+  const agg = o.aggregate ? yield* o.aggregate(fetched) : undefined;
+  const r = agg?.result ?? fetched;
   // a trend over a ranked list means nothing: only a plain answer gets one
   const out = ranked ? r : withTrend(q, r);
-  yield* withRates(out, t.m, t, { minInhabitants: o.minInhabitants, ranked });
+  yield* withRates(out, t.m, t, { minInhabitants: o.minInhabitants, ranked, population: agg?.population });
   if (!ranked) return out;
   const k = rankOn(out.rijen, "per1000", o);
   out.rijen = k.rows;

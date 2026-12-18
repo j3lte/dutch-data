@@ -54,6 +54,7 @@ Overlaps:
   how courts apply it → `rechtspraak`.
 - Court case *counts* are CBS statistics (`cbs-data`); individual rulings are `rechtspraak`.
 - Per-inhabitant rates: `politie-data` adds CBS population itself, `cbs_query` with perInhabitant true for a CBS count table (bijstand, bedrijfsvestigingen, …); for other sources divide by `cbs_population`.
+- Totals per veiligheidsregio, GGD-regio, arbeidsmarktregio or COROP from a gemeente table: `cbs_query` with aggregateTo (counts only).
 
 ## Answering
 

@@ -22,8 +22,8 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   // 15 941, rechtspraak 8 499, overheid 8 404 bytes) plus a little headroom; destructiveHint and idempotentHint, which
   // McpSchema always adds, cost ~45 bytes per tool over 0.2.0's list
   // 16 753 after compareTo on cbs_query and cbs_population (#28, 2026-12-18); 17 172 after perInhabitant and
-  // minInhabitants on cbs_query (#31)
-  cbs: 17_250,
+  // minInhabitants on cbs_query (#31); 17 396 after aggregateTo on cbs_query (#32)
+  cbs: 17_450,
   politie: 21_750,
   tk: 27_000,
   rechtspraak: 8_700,

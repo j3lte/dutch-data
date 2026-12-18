@@ -317,7 +317,13 @@ const GEBIEDEN_ROWS: Record<string, Record<string, string | number>> = {
   GM0362: { PV0001: "PV27", PV0002: "Noord-Holland", VR0001: "VR13", VR0002: "Amsterdam-Amstelland", GG0001: "GG3406", GG0002: "GGD Amsterdam", INW: 95_000 },
 };
 
-function gebiedenTable(id: string, year: string): FakeTable {
+/** 2025: GM0999 (Oud) still exists in VR09 Utrecht; merged into Amersfoort on 1 January 2026. */
+const GEBIEDEN_ROWS_2025: Record<string, Record<string, string | number>> = {
+  ...GEBIEDEN_ROWS,
+  GM0999: { PV0001: "PV26", PV0002: "Utrecht", VR0001: "VR09", VR0002: "Utrecht", GG0001: "GG2514", GG0002: "GGD Regio Utrecht", INW: 5_000 },
+};
+
+function gebiedenTable(id: string, year: string, rows = GEBIEDEN_ROWS): FakeTable {
   return {
     id,
     title: `Gebieden in Nederland ${year}`,
@@ -331,6 +337,7 @@ function gebiedenTable(id: string, year: string): FakeTable {
           { id: "GM0307", title: "Amersfoort" },
           { id: "GM0363", title: "Amsterdam" },
           { id: "GM0362", title: "Amstelveen" },
+          ...(rows.GM0999 ? [{ id: "GM0999", title: "Oud" }] : []),
         ],
       },
     ],
@@ -345,7 +352,7 @@ function gebiedenTable(id: string, year: string): FakeTable {
       { id: "INW", title: "Inwonertal", group: "Statistische gegevens" },
     ],
     value(o) {
-      const row = GEBIEDEN_ROWS[o.RegioS as string] ?? {};
+      const row = rows[o.RegioS as string] ?? {};
       if (o.Measure === "GM000C_1") return "x";
       return row[o.Measure as string] ?? null;
     },
@@ -353,6 +360,7 @@ function gebiedenTable(id: string, year: string): FakeTable {
 }
 
 export const GEBIEDEN_2026 = gebiedenTable("86247NED", "2026");
+export const GEBIEDEN_2025 = gebiedenTable("86059NED", "2025", GEBIEDEN_ROWS_2025);
 /** An early release titled with a future year: never picked as "the latest". */
 export const GEBIEDEN_FUTURE = gebiedenTable("99999NED", "2099");
 
@@ -484,8 +492,59 @@ export const BIJSTAND: FakeTable = {
   },
 };
 
+// ---------- a count table per gemeente over two indelingen (aggregateTo) ----------
+
+/** Per year (2025, 2026): Amstelveen's 2025 value is secret, Oud (GM0999) is gone in 2026. */
+const MISDRIJF: Record<string, [number | null, number | null]> = {
+  NL01: [9000, 9000],
+  PV26: [135, 260],
+  GM0344: [100, 200],
+  GM0307: [30, 60],
+  GM0999: [5, null],
+  GM0363: [400, 800],
+  GM0362: [null, 100],
+};
+
+export const MISDRIJVEN: FakeTable = {
+  id: "85999NED",
+  title: "Geregistreerde misdrijven; regio",
+  backend: "v4",
+  dims: [
+    {
+      id: "RegioS",
+      kind: "GeoDimension",
+      codes: [
+        { id: "NL01", title: "Nederland" },
+        { id: "PV26", title: "Utrecht (PV)" },
+        { id: "GM0344", title: "Utrecht (gemeente)" },
+        { id: "GM0307", title: "Amersfoort" },
+        { id: "GM0999", title: "Oud", description: "Opgeheven per 1 januari 2026" },
+        { id: "GM0363", title: "Amsterdam" },
+        { id: "GM0362", title: "Amstelveen" },
+      ],
+    },
+    {
+      id: "Perioden",
+      kind: "TimeDimension",
+      codes: [
+        { id: "2025JJ00", title: "2025" },
+        { id: "2026JJ00", title: "2026" },
+      ],
+    },
+  ],
+  measures: [
+    { id: "M1", title: "Geregistreerde misdrijven", unit: "aantal" },
+    { id: "M2", title: "Geregistreerde misdrijven per 1 000 inwoners", type: "Double" },
+  ],
+  value(o) {
+    const v = MISDRIJF[o.RegioS as string]?.[o.Perioden === "2025JJ00" ? 0 : 1] ?? null;
+    return o.Measure === "M2" && v !== null ? v / 10 : v;
+  },
+};
+
 export const ALL_TABLES: FakeTable[] = [
   BIJSTAND,
+  MISDRIJVEN,
   BEVOLKING,
   HERKOMST,
   ONTWIKKELING,
@@ -494,6 +553,7 @@ export const ALL_TABLES: FakeTable[] = [
   KWB_2026,
   KWB_2025,
   GEBIEDEN_2026,
+  GEBIEDEN_2025,
   GEBIEDEN_FUTURE,
   POLITIE,
   LAGGING,

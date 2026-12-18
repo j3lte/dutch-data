@@ -1053,3 +1053,82 @@ describe("perInhabitant", () => {
     expect(r.let).toContain("2027→2026");
   });
 });
+
+describe("aggregateTo", () => {
+  const Q = { table: "85999NED", measures: "M1", aggregateTo: "veiligheidsregio" };
+  function dataCalls(): FetchCall[] {
+    return observationCalls().filter((c) => c.url.includes("85999NED"));
+  }
+  test("all gemeenten summed per veiligheidsregio, each year by its own indeling, in one data request", async () => {
+    const r = await call("cbs_query", { ...Q, period: "2025,2026" });
+    expect(dataCalls().length).toBe(1);
+    // no server-side $top, and only gemeenten are fetched
+    const u = new URL(dataCalls()[0]?.url ?? "");
+    expect(u.searchParams.get("$top")).toBeNull();
+    expect(decodeURIComponent(u.searchParams.get("$filter") ?? "")).toContain("startswith(RegioS,'GM')");
+    expect(r.rijen.map((x) => [x.RegioS, x.RegioS_titel, x.Perioden, x.aantalGemeenten, x.geregistreerde_misdrijven])).toEqual([
+      // 2025: Oud (GM0999) still counts for VR09
+      ["VR09", "Utrecht", "2025JJ00", 3, 135],
+      ["VR09", "Utrecht", "2026JJ00", 2, 260],
+      // Amstelveen's 2025 value is secret: no partial sum
+      ["VR13", "Amsterdam-Amstelland", "2025JJ00", 2, null],
+      ["VR13", "Amsterdam-Amstelland", "2026JJ00", 2, 900],
+    ]);
+    expect(uniform(r.rijen)).toBe(true);
+    // one measure over two periods: the trend per region
+    expect(r.rijen[1]?.verschil).toBe(125);
+    expect(r.vast.RegioS).toBeUndefined();
+    expect(r.legeRijenWeggelaten).toBeUndefined();
+    expect(r.aggregatie).toEqual({
+      naar: "veiligheidsregio",
+      indeling: ["86059NED (Gebieden in Nederland 2025)", "86247NED (Gebieden in Nederland 2026)"],
+      ontbrekend: ["VR13 2025JJ00: Amstelveen (GM0362)"],
+    });
+    expect(r.kolommen.aantalGemeenten?.id).toBe("berekend");
+    expect(r.let).toContain("1 region null");
+  });
+  test("top ranks the sums of one period", async () => {
+    const r = await call("cbs_query", { ...Q, period: "2026", top: 1, aggregateTo: "provincie" });
+    expect(r.rijen).toEqual([{ RegioS: "PV27", RegioS_titel: "Noord-Holland", aantalGemeenten: 2, geregistreerde_misdrijven: 900 }]);
+    expect(r.vast.Perioden).toBe("2026 (2026JJ00)");
+  });
+  test("perInhabitant divides the sum by the summed inwoners of the members", async () => {
+    const r = await call("cbs_query", { ...Q, region: "GM0344,GM0307", period: "2026", perInhabitant: true });
+    // 03759ned 2026: Utrecht 4 × 636 = 2544, Amersfoort 3 × 636 = 1908
+    expect(r.rijen).toEqual([{ RegioS: "VR09", RegioS_titel: "Utrecht", aantalGemeenten: 2, geregistreerde_misdrijven: 260, inwoners: 4452, per1000: 58.4 }]);
+    expect(r.inwonersBron).toEqual(["03759ned (Bevolking op 1 januari)"]);
+  });
+  test("compareTo pairs the regions' sums", async () => {
+    const r = await call("cbs_query", { ...Q, period: "2026", compareTo: "2025" });
+    expect(r.rijen).toEqual([
+      { RegioS: "VR09", RegioS_titel: "Utrecht", waarde: 260, vorige_waarde: 135, verschil: 125, verschil_pct: 92.6 },
+      { RegioS: "VR13", RegioS_titel: "Amsterdam-Amstelland", waarde: 900, vorige_waarde: null, verschil: null, verschil_pct: null },
+    ]);
+    expect(r.aggregatie?.ontbrekend).toEqual(["VR13 2025JJ00: Amstelveen (GM0362)"]);
+  });
+  test("within a region: only its gemeenten are fetched", async () => {
+    const r = await call("cbs_query", { ...Q, within: "Utrecht (PV)", period: "2026", aggregateTo: "ggd" });
+    expect(r.rijen.map((x) => [x.RegioS, x.geregistreerde_misdrijven])).toEqual([["GG2514", 260]]);
+  });
+  test("planned on the gemeente rows: maxRows counts what is fetched", async () => {
+    // 5 gemeente codes × 2 periods
+    await expect(call("cbs_query", { ...Q, period: "2025,2026", maxRows: 9 })).rejects.toThrow(/up to 10 rows/);
+    const c = await call<{ schatting: number }>("cbs_query", { ...Q, period: "2025,2026", countOnly: true });
+    expect(c.schatting).toBe(10);
+  });
+  test("refused before any data request: a rate measure, a provincie selection, no region dimension, top over two periods", async () => {
+    await call("cbs_table_info", { table: "85999NED" });
+    const n = observationCalls().length;
+    const cases: Record<string, unknown>[] = [
+      { ...Q, measures: "M2" },
+      { ...Q, measures: "M1,M2" },
+      { ...Q, region: "PV26" },
+      { table: "80590ned", aggregateTo: "ggd" },
+      { ...Q, period: "2025,2026", top: 1 },
+    ];
+    for (const input of cases) expect(await call("cbs_query", input).catch((e: unknown) => e)).toBeInstanceOf(ToolInputError);
+    expect(observationCalls().length).toBe(n);
+    const e = await outcome("cbs_query", { ...Q, measures: "M2" });
+    expect(e.text).toContain("aggregateTo sums counts");
+  });
+});

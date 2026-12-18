@@ -9,7 +9,7 @@ import { num } from "../../lib/numbers.ts";
 import { getCodes, getMeta, type MetaError, type MetaServices } from "./meta.ts";
 import { column, MAX_ROWS, planWithin, run } from "./query.ts";
 import { isGeo, isTime, resolvePeriods } from "./select.ts";
-import { attachInwoners, inwonersByPeriod, rateColumn, withRates, type RateTarget } from "./rates.ts";
+import { attachInwoners, inwonersByPeriod, rateColumn, withRates, type Aggregator, type RateTarget } from "./rates.ts";
 import { change } from "./trend.ts";
 import type { Cell, CodeList, Column, Dim, Measure, Meta, Query, Result, Row } from "./types.ts";
 import { addNote, rankOn } from "./util.ts";
@@ -213,19 +213,29 @@ export interface CompareRates {
   minInhabitants?: number | undefined;
 }
 
+export interface CompareOptions extends RankOptions {
+  maxRows?: number | undefined;
+  rates?: CompareRates | undefined;
+  aggregate?: Aggregator | undefined;
+}
+
 /**
  * Fetch both periods (planned as rows × 2: `top` only shortens the answer) and pair them. With `rates`, each period's
  * count is divided by its own year's population first, and per1000 is what is compared.
  */
-export const runCompare = Effect.fn("cbs.runCompare")(function* (q: Query, cmp: ComparePeriods, o: RankOptions & { maxRows?: number | undefined; rates?: CompareRates | undefined }): Effect.fn.Return<Result, MetaError, MetaServices> {
+export const runCompare = Effect.fn("cbs.runCompare")(function* (q: Query, cmp: ComparePeriods, o: CompareOptions): Effect.fn.Return<Result, MetaError, MetaServices> {
   const m = yield* fromPure(() => compareMeasure(q.measures, o.sortBy));
-  const r = yield* run(q, yield* planWithin(q, o.maxRows ?? MAX_ROWS, (p) => p.rows));
-  if (!o.rates) return applyCompare(r, { ...cmp, decimals: m.decimals }, m.key, column(m), o);
+  const fetched = yield* run(q, yield* planWithin(q, o.maxRows ?? MAX_ROWS, (p) => p.rows));
+  const agg = o.aggregate ? yield* o.aggregate(fetched) : undefined;
+  const r = agg?.result ?? fetched;
+  // the number of member gemeenten may differ between the years: not part of a series
+  const drop = agg ? ["aantalGemeenten"] : [];
+  if (!o.rates) return applyCompare(r, { ...cmp, decimals: m.decimals }, m.key, column(m), o, drop);
   const t = o.rates.target;
   // a plain compareTo lists every region; the default floor is for rankings
-  yield* withRates(r, m, t, { minInhabitants: o.rates.minInhabitants, ranked: o.top !== undefined || o.sortBy !== undefined });
+  yield* withRates(r, m, t, { minInhabitants: o.rates.minInhabitants, ranked: o.top !== undefined || o.sortBy !== undefined, population: agg?.population });
   const inw = inwonersByPeriod(r, t);
-  const out = applyCompare(r, { ...cmp, decimals: 2 }, "per1000", rateColumn(m), o, [m.key, "inwoners"]);
+  const out = applyCompare(r, { ...cmp, decimals: 2 }, "per1000", rateColumn(m), o, [m.key, "inwoners", ...drop]);
   attachInwoners(out, t, inw, cmp.cur, cmp.prev);
   return out;
 });

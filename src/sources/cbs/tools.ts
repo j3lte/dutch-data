@@ -7,6 +7,7 @@ import { fromPure, inputError } from "../../core/errors.ts";
 import { boolDefault, intDefault, oneOfDefault, optBool, optInt, optOneOf, optStr, str } from "../../core/schema.ts";
 import { defineTool, type ToolDef } from "../../core/tool.ts";
 import { migration, migrationByCountry, origin, population, pyramid } from "./demography.ts";
+import { AGGREGATE_TO, aggregateQuery, aggregateTarget, aggregator, type AggregateTo } from "./aggregate.ts";
 import { checkSortBy, compareFilter, compareMeasure, runCompare } from "./compare.ts";
 import { codes, methodology, rawQuery, searchTables, tableInfo } from "./explore.ts";
 import { getMeta, type MetaError, type MetaServices } from "./meta.ts";
@@ -170,6 +171,7 @@ const queryParameters = Schema.Struct({
   ascending: ASC,
   compareTo: COMPARE_TO,
   sortBy: optOneOf("With compareTo: verschil or verschil_pct (default; verschil for a %). With perInhabitant: per1000.", ["verschil", "verschil_pct", "per1000"]),
+  aggregateTo: optOneOf("Sum gemeente rows (counts only) into these regions, each year by its own indeling; top ranks the sum.", AGGREGATE_TO),
   perInhabitant: optBool("Add inwoners and per1000 (one count measure); top ranks per1000 (one period); with compareTo compares per1000."),
   minInhabitants: optInt("perInhabitant: drop smaller regions (ranking a level: default 5000 gemeente, 500 wijk/buurt).", { min: 0 }),
   countOnly: boolDefault("Only estimate size and requests.", false),
@@ -194,7 +196,9 @@ const queryFilters = Effect.fn("cbs.queryFilters")(function* (input: QueryInput)
   const keys = new Set(Object.keys(f).map((k) => k.toLowerCase()));
   const g = meta.dims.find(isGeo);
   if (g && !keys.has(g.id.toLowerCase())) {
-    const gs = yield* geoSel(meta, { regions: input.region, level: input.level, within: input.within });
+    // aggregateTo sums gemeenten: no region asked means all of them
+    const level = input.level ?? (input.aggregateTo && !input.region && !input.within ? "gemeente" : undefined);
+    const gs = yield* geoSel(meta, { regions: input.region, level, within: input.within });
     if (gs) f[g.id] = gs;
   } else if (!g && (input.region || input.level || input.within)) {
     return yield* inputError(`${meta.id} has no region dimension`, `Dimensions: ${meta.dims.map((d) => d.id).join(", ")}.`);
@@ -240,14 +244,16 @@ const queryTool = defineTool({
     const cmp = input.compareTo ? yield* compareFilter(table, f, input.compareTo, input.v3) : undefined;
     // with compareTo `top` ranks the change after pairing, with perInhabitant per1000 after the join: never the
     // values server-side
-    const clientRank = !!cmp || !!input.perInhabitant;
+    const clientRank = !!cmp || !!input.perInhabitant || !!input.aggregateTo;
     const q = yield* buildQuery(table, f, input.measures, { top: clientRank ? undefined : input.top, asc: input.ascending, v3: input.v3 });
     // checked before countOnly: an estimate for a call that would be refused helps no one
     if (cmp) yield* fromPure(() => compareMeasure(q.measures, input.sortBy));
+    const agg = input.aggregateTo ? yield* fromPure(() => aggregateTarget(q, input.aggregateTo as AggregateTo)) : undefined;
     const rt = input.perInhabitant ? yield* fromPure(() => rateTarget(q)) : undefined;
     if (input.countOnly) return yield* countOnly(q);
-    if (cmp) return yield* runCompare(q, cmp, { ...input, rates: rt && { target: rt, minInhabitants: input.minInhabitants } });
-    if (rt) return yield* rateQuery(q, rt, input);
+    if (cmp) return yield* runCompare(q, cmp, { ...input, aggregate: agg && aggregator(agg), rates: rt && { target: rt, minInhabitants: input.minInhabitants } });
+    if (rt) return yield* rateQuery(q, rt, { ...input, aggregate: agg && aggregator(agg) });
+    if (agg) return yield* aggregateQuery(q, agg, input);
     return withTrend(q, yield* run(q, yield* planWithin(q, input.maxRows)));
   }),
 });
