@@ -1,10 +1,11 @@
 /** Tool definitions for NDW: names, descriptions and input schemas (what the model sees). Caveats live in the ndw skill. */
 import { Schema } from "effect";
-import { intDefault, oneOf, oneOfDefault, optOneOf, optStr } from "../../core/schema.ts";
+import { boolDefault, intDefault, oneOf, oneOfDefault, optNum, optOneOf, optStr, str } from "../../core/schema.ts";
 import { PROVINCIES } from "../../lib/provinces.ts";
 import { defineTool, type ToolDef } from "../../core/tool.ts";
 import { FEEDS } from "./feed.ts";
 import { bridgeOpenings } from "./bridges.ts";
+import { matrixSigns } from "./msi.ts";
 import { rawFeed } from "./raw.ts";
 import { TRAFFIC_SOORTEN, trafficNow } from "./traffic.ts";
 
@@ -43,6 +44,25 @@ const bridgesTool = defineTool({
   handler: (input) => bridgeOpenings(input),
 });
 
+const msiTool = defineTool({
+  name: "ndw_matrix_signs",
+  title: "Matrix signs above the lanes now",
+  description:
+    "What the matrix signs (MSI) over a Dutch motorway show now, per gantry (road, carriageway, km): per lane a speed " +
+    "('80' = limit, '90 advies' = advice), X (lane closed), naar links/rechts (merge), open, einde. Blank gantries hidden.",
+  parameters: Schema.Struct({
+    wegnummer: str("Road, e.g. A2.", { trim: true, min: 1 }),
+    vanKm: optNum("From km (hectometre).", { min: 0, max: 400 }),
+    totKm: optNum("To km.", { min: 0, max: 400 }),
+    rijbaan: optOneOf("Main carriageway: R (km rising) or L.", ["L", "R"]),
+    ookLeeg: boolDefault("Also gantries that show nothing.", false),
+    limit: intDefault("Max gantries.", 20, { min: 1, max: 100 }),
+  }),
+  positional: ["wegnummer"],
+  readOnly: true,
+  handler: (input) => matrixSigns(input),
+});
+
 const rawTool = defineTool({
   name: "ndw_raw",
   raw: true,
@@ -59,4 +79,4 @@ const rawTool = defineTool({
   handler: (input) => rawFeed(input),
 });
 
-export const tools: ToolDef[] = [trafficTool, bridgesTool, rawTool];
+export const tools: ToolDef[] = [trafficTool, bridgesTool, msiTool, rawTool];

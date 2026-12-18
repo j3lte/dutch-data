@@ -1,11 +1,11 @@
 /** ndw_raw: the first situations of a feed as DATEX II XML, for fields the tools don't read. */
 import { Effect } from "effect";
 import { elements } from "../../lib/xml-scan.ts";
-import { type Feed, feedXml } from "./feed.ts";
+import { type FEEDS, feedXml } from "./feed.ts";
 
 const MAX_CHARS = 200_000;
 
-export const rawFeed = Effect.fn("ndw.rawFeed")(function* (i: { feed: Feed; limit: number }) {
+export const rawFeed = Effect.fn("ndw.rawFeed")(function* (i: { feed: (typeof FEEDS)[number]; limit: number }) {
   const xml = yield* feedXml(i.feed);
   const all = elements(xml, "sit:situation");
   const parts: string[] = [];
