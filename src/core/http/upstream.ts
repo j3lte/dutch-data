@@ -101,6 +101,11 @@ export class Upstream extends Context.Service<
      */
     scan(res: HttpClientResponse.HttpClientResponse, spec: RequestSpec, push: (chunk: Uint8Array) => boolean): Effect.Effect<Scanned, UpstreamError>;
     stats(): Effect.Effect<Record<string, HttpStats>>;
+    /**
+     * Count `error` for the spec's breaker key as if an exchange had failed with it: for a failure seen outside one
+     * (an allowed 5xx whose follow-up the deadline cut). Not counted while the breaker is open or probing.
+     */
+    count(spec: RequestSpec, error: UpstreamError): Effect.Effect<void>;
   }
 >()("dutch-data/Upstream") {}
 
@@ -644,6 +649,7 @@ const make = Effect.gen(function* () {
     read: (res, spec) => readResponse(ctx, res, spec),
     scan: (res, spec, push) => scanResponse(ctx, res, spec, push),
     stats: () => Effect.sync(() => Object.fromEntries([...ctx.stats].map(([k, v]) => [k, { ...v }]))),
+    count: (spec, error) => Effect.ignore(breaker.guard(spec.breakerKey ?? spec.source, spec.source, Effect.fail(error))),
   });
 });
 

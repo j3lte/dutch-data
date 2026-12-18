@@ -193,6 +193,37 @@ describe("getJson", () => {
   });
 });
 
+describe("getJson: an allowed 500 under a tight deadline", () => {
+  test("a follow-up the deadline cuts still counts the 500 once for the cutoff", async () => {
+    const { reason, state } = await runTest(
+      Effect.gen(function* () {
+        // 200 ms past the margin: the follow-up's first try gets its 500, its backoff (>= 375 ms) no longer fits
+        const exit = yield* Effect.exit(getJson(API, O).pipe(withDeadline("t", 5.2)));
+        const err = Exit.isFailure(exit) ? exit.cause.reasons.find((r) => r._tag === "Fail") : undefined;
+        return {
+          reason: err?._tag === "Fail" ? (err.error as UpstreamError).reason : undefined,
+          state: yield* Breaker.use((b) => b.state("testsrc")),
+        };
+      }),
+      { route: () => text("Internal Server Error", 500), clock: "test" },
+    );
+    expect(reason).toBe("deadline");
+    expect(state._tag).toBe("closed");
+    expect(state._tag === "closed" ? state.failures.length : -1).toBe(1);
+  });
+
+  test("a follow-up that fails on its own (counted) is not counted twice", async () => {
+    const state = await runTest(
+      Effect.gen(function* () {
+        yield* Effect.exit(getJson(API, { ...O, retries: 0 }));
+        return yield* Breaker.use((b) => b.state("testsrc"));
+      }),
+      { route: () => text("Internal Server Error", 500), clock: "test" },
+    );
+    expect(state._tag === "closed" ? state.failures.length : -1).toBe(1);
+  });
+});
+
 describe("followNextLinks", () => {
   const PER = 2;
   /** Pages p0 -> p1 -> ... -> p<n-1> under /p<i>; v3 or v4 nextLink key; count on the first page. */

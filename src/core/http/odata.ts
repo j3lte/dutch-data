@@ -103,8 +103,12 @@ export const getJson = Effect.fn("core.getJson")(function* <T, E = never>(url: s
     const refused = o.refuse?.(got.body, message);
     if (refused !== undefined) return yield* Effect.fail(refused);
     // other 500s: retried by Upstream's own policy (this time without reading the body ourselves); the first 500 was
-    // inconclusive for the cutoff, this exchange is the one it counts
-    if (!NOT_SUPPORTED.test(message)) return yield* up.json<T>(spec);
+    // inconclusive for the cutoff, this exchange is the one it counts. A follow-up the deadline cuts counts nothing,
+    // so the 500 is counted here: else an outage under tight deadlines would never open the cutoff.
+    if (!NOT_SUPPORTED.test(message)) {
+      const error = new UpstreamError({ source: o.source, status: got.status, message, url, reason: "status" });
+      return yield* up.json<T>(spec).pipe(Effect.tapError((e) => (e instanceof UpstreamError && e.reason === "deadline" ? up.count(spec, error) : Effect.void)));
+    }
   }
   const detail = `${message} (GET ${shortUrl(url)})`;
   return yield* Effect.fail(new UpstreamError({ source: o.source, status: got.status, message: detail, url, reason: "status" }));
