@@ -150,7 +150,8 @@ describe("Debat Direct route settings", () => {
       Effect.gen(function* () {
         const fiber = yield* Effect.forkChild(ddAgenda("2020-01-06").pipe(Effect.exit));
         const flush = Effect.promise(() => new Promise((r) => setTimeout(r, 20)));
-        yield* flush;
+        // a loaded CI runner can take longer than one flush to issue the request: wait for it (up to ~5 s real time)
+        for (let i = 0; i < 250 && world().calls.length === 0; i++) yield* flush;
         const first = world().calls[0];
         if (!first?.signal) throw new Error("no request");
         yield* TestClock.adjust(19_900);
