@@ -13,6 +13,7 @@ import { neighbourhood } from "./neighbourhood.ts";
 import { buildQuery, MAX_ROWS, plan, planWithin, run } from "./query.ts";
 import { geoSel, LEVELS, regionLookup } from "./regions.ts";
 import { isGeo, isTime } from "./select.ts";
+import { withTrend } from "./trend.ts";
 
 // ---------- shared field descriptions ----------
 
@@ -210,8 +211,8 @@ const queryTool = defineTool({
   title: "Query any CBS table",
   description:
     "Fetch a slice of any CBS table (call cbs_table_info first). Unset dimensions take their total code and time the latest period: " +
-    "read `vast`. Returns {tabel, bron, vast, kolommen, rijen, voorlopig, let}, a column per measure. Rows mix hierarchy levels: never " +
-    "sum all. null = unknown, not 0.",
+    "read `vast`. Returns {tabel, bron, vast, kolommen, rijen, voorlopig, let}, a column per measure. One measure over several periods " +
+    "adds vorige_periode, vorige_waarde, verschil, verschil_pct per series. Rows mix hierarchy levels: never sum all. null = unknown, not 0.",
   parameters: queryParameters,
   readOnly: true,
   positional: ["table"],
@@ -221,7 +222,7 @@ const queryTool = defineTool({
     const f = yield* queryFilters({ ...input, table });
     const q = yield* buildQuery(table, f, input.measures, { top: input.top, asc: input.ascending, v3: input.v3 });
     if (input.countOnly) return yield* countOnly(q);
-    return yield* run(q, yield* planWithin(q, input.maxRows));
+    return withTrend(q, yield* run(q, yield* planWithin(q, input.maxRows)));
   }),
 });
 
