@@ -105,11 +105,15 @@ calls: one request or none).
   current, incomplete year is labelled `(t/m <maand>)` and gets no % change: "this year vs last year" is
   `politie_year_to_date` (January up to the latest month vs the same months a year earlier, or rolling 12 months).
 - `politie_trend` perMaand true: the mean per calendar month over whole calendar years only (the current incomplete
-  year is left out and named in `let`): `years` back from `to` (default 5, back from the latest whole year), or
-  `from`..`to`; a year that is not whole is refused. `index` = month mean / mean of the 12 month means × 100 (1
-  decimal); `indexPerDag` does the same per day, so February's 28/29 days don't read as a quiet month. Rows
-  fetched = years × 12 per region and category (maxRows). Counts only: a % topic and perInhabitant are refused (the
-  index is already relative). Works at every level, but a mean month below 20 is noise: listed in `kleineAantallen`.
+  year is left out and named in `let`): `years` back from `to` (default 5, back from the latest whole year; fewer
+  whole years than asked is said in `let`), or `from`..`to`; `from` with `years`, `years` without perMaand and a year
+  that is not whole are refused. Per series only the years with all 12 months count (a month missing in some years
+  would tilt it towards other years); the years left out are listed in `onvolledig`. `index` = month mean / mean of
+  the month means × 100 (1 decimal); `indexPerDag` does the same per day, so February's 28/29 days don't read as a
+  quiet month. 12 output rows per region and category count for maxRows. Counts only: a % topic and perInhabitant
+  are refused (the index is already relative). Levels as the dataset has them (misdrijven and overlast down to
+  wijk/buurt, misdrijven also woonplaats; opheldering RE + NL only); fewer than 100 cases behind a month mean is
+  noise: listed in `kleineAantallen`.
 - `location` / `near`: an address (`"Oudegracht 99, Utrecht"`), postcode with or without huisnummer (`"3511AB"`,
   `"3511AB 99"`), plaats, gemeente, GM/WK/BU code or `"lat,lon"`, geocoded with PDOK.
 
@@ -118,12 +122,12 @@ calls: one request or none).
 Data tools: `{tabel, bron, rijen: [{regio, code, soort, soortCode, periode, <measure>…}]}`; with perInhabitant also
 `inwoners`, `<measure>_per_1000` and `bevolking` (the CBS tables used). `politie_trend` returns `reeksen[].jaren`
 with `verschilPct`; with perMaand `reeksen[].maanden` = 12 rows `{maand, gemiddelde, perDag, index, indexPerDag,
-jaren}` (`jaren` = years with a value: a missing or secret month averages fewer years and is listed in `onvolledig`;
-a month with no value at all leaves every index of that series null); `politie_year_to_date` sums only the months with a value (`null` when none) and gives a
-`verschil`/`verschilPct` only when both sides have every month (the rest in `onvolledig`); `politie_ranking` returns
-`ranking[]` with `rang`, `nu`, `per1000`, `vorig`, `verschilPct` and the thresholds applied (`minimumInwoners`,
-`minimumBasis`). A percentage topic (`relatief`, `ophelderingen_pct`) over several periods is the share of the summed
-counts, with that base in `basis`; never add percentages up.
+jaren}` (`jaren` = years averaged; a month with no value in any year is null, the base is then the mean of the known
+months, and the series is listed in `onvolledig`); `politie_year_to_date` sums only the months with a value (`null`
+when none) and gives a `verschil`/`verschilPct` only when both sides have every month (the rest in `onvolledig`);
+`politie_ranking` returns `ranking[]` with `rang`, `nu`, `per1000`, `vorig`, `verschilPct` and the thresholds applied
+(`minimumInwoners`, `minimumBasis`). A percentage topic (`relatief`, `ophelderingen_pct`) over several periods is
+the share of the summed counts, with that base in `basis`; never add percentages up.
 `politie_crime_types` returns `{tabel, bron, soorten}`. `politie_geojson` feature properties: `code`, `naam`,
 `waarde`, `inwoners?`, `per1000?`, `vorig?`, `verschilPct?`. With perInhabitant, wijk/buurt rates use the newest
 Kerncijfers population for every period (`bevolking` says so). `politie_geojson` returns a FeatureCollection with

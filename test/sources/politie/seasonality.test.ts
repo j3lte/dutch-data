@@ -6,7 +6,7 @@
 import { describe, expect, test } from "bun:test";
 import type { FakeTable } from "../../fixtures/cbs/fake.ts";
 import { fakePolitie } from "../../fixtures/politie/fake.ts";
-import { T47013, T47022 } from "../../fixtures/politie/tables.ts";
+import { T47013, T47015, T47022 } from "../../fixtures/politie/tables.ts";
 import type { FetchCall } from "../../support/effect.ts";
 import { call, h, inputError, useRoute, useSession } from "./harness.ts";
 
@@ -52,6 +52,8 @@ describe("politie_trend perMaand", () => {
     // default 5 years, but the table has only 2024 and 2025 whole; 2026 (to March) is left out
     expect(o.periode).toBe("2024..2025");
     expect(o.let).toContain("2026");
+    // 5 asked, 2 whole years exist: said, not silent
+    expect(o.let).toContain("2 whole years");
     const s = o.reeksen[0];
     expect(o.reeksen.length).toBe(1);
     expect(s).toMatchObject({ regio: "Nederland", code: "NL01", soort: "Totaal misdrijven" });
@@ -77,20 +79,62 @@ describe("politie_trend perMaand", () => {
     expect(fromTo.periode).toBe("2024");
     expect((await inputError("politie_trend", { perMaand: true, to: "2026" })).message).toContain("2026");
     expect((await inputError("politie_trend", { perMaand: true, from: "2020" })).message).toContain("2020");
+    // a to before the first whole year names to, not a from nobody gave
+    expect((await inputError("politie_trend", { perMaand: true, to: "2010" })).message).toBe("to 2010 is before the first whole year 2024 in 47013NED");
   });
 
-  test("a missing month counts fewer years and is listed; small counts are flagged", async () => {
+  test("years with from is refused; years without perMaand is refused; years above what exists is noted", async () => {
     useSeasonal();
-    const o = await call<Seasons>("politie_trend", { perMaand: true, regions: "Amstelveen,Bergen (L.)" });
-    const by = new Map(o.reeksen.map((r) => [r.code, r]));
-    expect(by.get("GM0362")?.maanden[1]).toMatchObject({ maand: "februari", gemiddelde: 50, jaren: 1 });
-    expect(by.get("GM0362")?.maanden[0]).toMatchObject({ gemiddelde: 75, jaren: 2 });
-    expect(o.onvolledig).toEqual(["Amstelveen (GM0362): februari 1 of 2 years"]);
-    // Bergen (L.): 10 and 20 a month
-    expect(o.kleineAantallen).toEqual(["Bergen (L.) (GM0893)"]);
+    expect((await inputError("politie_trend", { perMaand: true, from: "2024", years: 2 })).hint).toContain("from");
+    expect((await inputError("politie_trend", { years: 3 })).hint).toContain("perMaand");
+    const o = await call<Seasons>("politie_trend", { perMaand: true, years: 15 });
+    expect(o.periode).toBe("2024..2025");
+    expect(o.let).toContain("15 asked");
+    const one = await call<Seasons>("politie_trend", { perMaand: true, years: 2 });
+    expect(one.let).not.toContain("asked");
   });
 
-  test("a month without any value gives no index", async () => {
+  test("perDag uses each year's own days: February 29 in 2024, 28 in 2025", async () => {
+    useSeasonal();
+    const a = await call<Seasons>("politie_trend", { perMaand: true, from: "2024", to: "2024" });
+    const b = await call<Seasons>("politie_trend", { perMaand: true, from: "2025", to: "2025" });
+    expect(a.reeksen[0]?.maanden[1]).toMatchObject({ gemiddelde: 10_000, perDag: 344.83 });
+    expect(b.reeksen[0]?.maanden[1]).toMatchObject({ gemiddelde: 20_000, perDag: 714.29 });
+  });
+
+  test("woonplaats reads 47015NED", async () => {
+    useRoute(fakePolitie([seasonal(T47015, "Plaatsen")]));
+    const o = await call<Seasons>("politie_trend", { perMaand: true, regions: "WP1182" });
+    expect(o.tabel).toBe("47015NED");
+    expect(o.reeksen[0]?.maanden[11]).toMatchObject({ gemiddelde: 600, jaren: 2 });
+  });
+
+  test("a year missing a month is left out of that series (no trend bias) and listed; small totals are flagged", async () => {
+    useSeasonal();
+    const o = await call<Seasons>("politie_trend", { perMaand: true, regions: "Amstelveen,Bergen (L.),Amsterdam" });
+    const by = new Map(o.reeksen.map((r) => [r.code, r]));
+    // 2025 lacks February: only 2024 counts for every month, not 2 years in January and 1 in February
+    expect(by.get("GM0362")?.maanden[1]).toMatchObject({ maand: "februari", gemiddelde: 50, jaren: 1 });
+    expect(by.get("GM0362")?.maanden[0]).toMatchObject({ gemiddelde: 50, index: 92.3, jaren: 1 });
+    expect(by.get("GM0363")?.maanden[0]).toMatchObject({ gemiddelde: 1200, jaren: 2 });
+    expect(o.onvolledig).toEqual(["Amstelveen (GM0362): 2025 left out (februari missing)"]);
+    // flagged on the count behind a month mean (mean month × years < 100): Bergen (L.) 16 × 2, Amstelveen 54 × 1;
+    // Amsterdam 1 300 × 2 is not
+    expect(o.kleineAantallen).toEqual(["Amstelveen (GM0362)", "Bergen (L.) (GM0893)"]);
+  });
+
+  test("a small series with a month missing every year still gets flagged and indexed", async () => {
+    const t: FakeTable = {
+      ...T47022,
+      value: (o) => (o.WijkenEnBuurten === "WK036100" && (o.Perioden as string).endsWith("MM03") ? null : (T47022.value?.(o) ?? null)),
+    };
+    useRoute(fakePolitie([t]));
+    const o = await call<Seasons>("politie_trend", { perMaand: true, regions: "WK036100" });
+    expect(o.kleineAantallen).toEqual(["Centrum (WK036100)"]);
+    expect(o.reeksen[0]?.maanden[0]).toMatchObject({ gemiddelde: 30, index: 100, jaren: 2 });
+  });
+
+  test("a month without any value: no index for that month, the base over the known months", async () => {
     const t: FakeTable = {
       ...T47013,
       value: (o) => ((o.Perioden as string).endsWith("MM07") ? null : (T47013.value?.(o) ?? null)),
@@ -99,8 +143,27 @@ describe("politie_trend perMaand", () => {
     const o = await call<Seasons>("politie_trend", { perMaand: true, regions: "Amsterdam" });
     const m = o.reeksen[0]?.maanden ?? [];
     expect(m[6]).toMatchObject({ maand: "juli", gemiddelde: null, index: null, jaren: 0 });
-    expect(m[0]).toMatchObject({ gemiddelde: 1200, index: null, indexPerDag: null });
-    expect(o.onvolledig).toEqual(["Amsterdam (GM0363): juli no value in any year, no index"]);
+    // the base is the mean of the 11 known months
+    expect(m[0]).toMatchObject({ gemiddelde: 1200, index: 100, indexPerDag: 98, jaren: 2 });
+    expect(o.onvolledig).toEqual(["Amsterdam (GM0363): no year has all 12 months, each month averages the years it has; juli no value in any year"]);
+  });
+
+  test("notes stay short: a series with no value at all, many empty months counted", async () => {
+    const t: FakeTable = {
+      ...T47013,
+      value(o) {
+        const m = Number((o.Perioden as string).slice(6));
+        if (o.SoortMisdrijf === "1.4.6") return null;
+        if (o.SoortMisdrijf === "1.4.5" && m >= 3 && m <= 7) return null;
+        return T47013.value?.(o) ?? null;
+      },
+    };
+    useRoute(fakePolitie([t]));
+    const o = await call<Seasons>("politie_trend", { perMaand: true, regions: "Amsterdam", category: "1.4.5,1.4.6" });
+    expect(o.onvolledig).toEqual([
+      "Amsterdam (GM0363) 1.4.5: no year has all 12 months, each month averages the years it has; 5 months no value in any year",
+      "Amsterdam (GM0363) 1.4.6: no value in any month",
+    ]);
   });
 
   test("wijk level reads the monthly wijk table", async () => {
@@ -111,15 +174,19 @@ describe("politie_trend perMaand", () => {
     expect(o.reeksen[0]?.maanden[11]).toMatchObject({ gemiddelde: 180, jaren: 2 });
   });
 
-  test("rows planned as years × 12 per region and category; refused above maxRows with a hint", async () => {
+  test("rows planned as 12 per region and category (the output); refused above maxRows with a hint", async () => {
     const e = await inputError("politie_trend", { perMaand: true, regions: "Amsterdam,Utrecht", category: "alle", maxRows: 100 });
-    expect(e.message).toContain("up to 336 rows");
-    expect(e.hint).toContain("years");
+    expect(e.message).toContain("up to 168 rows");
+    expect(e.hint).toContain("raise maxRows");
     expect(dataCalls().length).toBe(0);
+    // one region, every category, default maxRows: 7 × 12 output rows (the real table: 59 × 12 = 708)
+    const ok = await call<Seasons>("politie_trend", { perMaand: true, regions: "Amsterdam", category: "alle", maxRows: 84 });
+    expect(ok.reeksen.length).toBe(7);
   });
 
-  test("a % topic and per-1000 rates are refused", async () => {
+  test("a % topic (before any data request) and per-1000 rates are refused", async () => {
     expect((await inputError("politie_trend", { perMaand: true, regions: "Amersfoort", dataset: "reactietijd", topic: "relatief" })).message).toContain("%");
+    expect(dataCalls().length).toBe(0);
     expect((await inputError("politie_trend", { perMaand: true, perInhabitant: true })).hint).toContain("index");
   });
 });
