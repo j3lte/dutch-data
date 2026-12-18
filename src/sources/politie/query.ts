@@ -47,6 +47,8 @@ export interface QuerySpec {
   maxRows?: number | undefined;
   /** The caller folds the periods into one row per region × category (year_to_date): not counted for maxRows. */
   collapsePeriods?: boolean;
+  /** The hint when maxRows refuses (default: narrow regions, categories, periods). */
+  rowHint?: string;
 }
 
 export interface QueryResult {
@@ -185,7 +187,8 @@ function checkRowCount(q: QuerySpec, periods: number, cats: readonly DimItem[] |
   if (est > q.maxRows)
     throw inputError(
       `this selection gives up to ${est} rows (more than maxRows ${q.maxRows})`,
-      "Narrow it: fewer regions, one category instead of 'alle', fewer periods (a year instead of laatste:N months), or raise maxRows if you really need every row.",
+      q.rowHint ??
+        "Narrow it: fewer regions, one category instead of 'alle', fewer periods (a year instead of laatste:N months), or raise maxRows if you really need every row.",
     );
 }
 

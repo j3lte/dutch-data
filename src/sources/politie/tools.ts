@@ -4,6 +4,7 @@ import { boolDefault, intDefault, oneOfDefault, optInt, optOneOf, optStr, str, s
 import { defineTool, type ToolDef } from "../../core/tool.ts";
 import { breakdown, dataTable, geojson, profile, ranking, trend, yearToDate } from "./analyses.ts";
 import { address, area, crimeTypes, findRegion, info, methodology, raw, tables } from "./discovery.ts";
+import { SEASON_YEARS, seasonality } from "./seasonality.ts";
 import { bureaus, cases, MISSING_TYPES, nieuws, urgent, WANTED_TYPES, wijkagent, zaak } from "./live.ts";
 import { DATASET_NAMES, LEVELS } from "./regions.ts";
 
@@ -237,17 +238,19 @@ const trendTool = defineTool({
   name: "politie_trend",
   title: "Yearly trend with % change",
   description:
-    "Yearly series with % change (default 10 years). The partial current year gets no %: use politie_year_to_date.",
+    "Yearly series with % change (default 10 years). The partial current year gets no %: use politie_year_to_date. perMaand: mean per calendar month + seasonal index.",
   parameters: Schema.Struct({
     ...seriesFields,
     from: optStr("First year (default latest-9).", { pattern: YEAR }),
     to: optStr("Last year (default latest).", { pattern: YEAR }),
+    perMaand: boolDefault("Mean per calendar month over whole years, index vs mean month.", false),
+    years: intDefault("perMaand: whole years back from to.", SEASON_YEARS, { min: 1, max: 15 }),
   }),
   readOnly: true,
   deadlineSeconds: OBSERVATIONS,
   positional: ["regions"],
   handler(input) {
-    return trend(input);
+    return input.perMaand ? seasonality(input) : trend(input);
   },
 });
 

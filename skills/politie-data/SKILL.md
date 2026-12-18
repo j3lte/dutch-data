@@ -48,6 +48,7 @@ calls: one request or none).
 | Police response times (Prio 1) | `politie_response_times` regions `"Tholen"`, period `"2025"` |
 | Ophelderingen (RE + NL only) | `politie_clearance` regions `"NL01"`, period `"2023"` |
 | Long-term trend + % change | `politie_trend` regions `"Utrecht"`, category `"woning"`, from `"2015"` |
+| Seasonality (which months are busy) | `politie_trend` category `"woning"`, perMaand true (national; years 5 by default) |
 | This year so far vs last year | `politie_year_to_date` regions `"Amsterdam"` (category `"fiets"`) · rolling 12 months: rolling true |
 | What crime dominates somewhere | `politie_breakdown` region `"Jordaan"`, period `"2025"` |
 | Top/bottom areas | `politie_ranking` level `"buurt"`, within `"Amsterdam"`, period `"2025"` · level `"gemeente"`, category `"woning"` |
@@ -103,6 +104,12 @@ calls: one request or none).
 - `politie_trend` `from`/`to`: years, default the last 10 (from = latest − 9, not before the table's first year). The
   current, incomplete year is labelled `(t/m <maand>)` and gets no % change: "this year vs last year" is
   `politie_year_to_date` (January up to the latest month vs the same months a year earlier, or rolling 12 months).
+- `politie_trend` perMaand true: the mean per calendar month over whole calendar years only (the current incomplete
+  year is left out and named in `let`): `years` back from `to` (default 5, back from the latest whole year), or
+  `from`..`to`; a year that is not whole is refused. `index` = month mean / mean of the 12 month means × 100 (1
+  decimal); `indexPerDag` does the same per day, so February's 28/29 days don't read as a quiet month. Rows
+  fetched = years × 12 per region and category (maxRows). Counts only: a % topic and perInhabitant are refused (the
+  index is already relative). Works at every level, but a mean month below 20 is noise: listed in `kleineAantallen`.
 - `location` / `near`: an address (`"Oudegracht 99, Utrecht"`), postcode with or without huisnummer (`"3511AB"`,
   `"3511AB 99"`), plaats, gemeente, GM/WK/BU code or `"lat,lon"`, geocoded with PDOK.
 
@@ -110,7 +117,9 @@ calls: one request or none).
 
 Data tools: `{tabel, bron, rijen: [{regio, code, soort, soortCode, periode, <measure>…}]}`; with perInhabitant also
 `inwoners`, `<measure>_per_1000` and `bevolking` (the CBS tables used). `politie_trend` returns `reeksen[].jaren`
-with `verschilPct`; `politie_year_to_date` sums only the months with a value (`null` when none) and gives a
+with `verschilPct`; with perMaand `reeksen[].maanden` = 12 rows `{maand, gemiddelde, perDag, index, indexPerDag,
+jaren}` (`jaren` = years with a value: a missing or secret month averages fewer years and is listed in `onvolledig`;
+a month with no value at all leaves every index of that series null); `politie_year_to_date` sums only the months with a value (`null` when none) and gives a
 `verschil`/`verschilPct` only when both sides have every month (the rest in `onvolledig`); `politie_ranking` returns
 `ranking[]` with `rang`, `nu`, `per1000`, `vorig`, `verschilPct` and the thresholds applied (`minimumInwoners`,
 `minimumBasis`). A percentage topic (`relatief`, `ophelderingen_pct`) over several periods is the share of the summed
