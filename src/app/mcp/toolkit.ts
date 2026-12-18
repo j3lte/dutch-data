@@ -39,6 +39,15 @@ const SOURCE_PHRASE: Record<string, string> = {
 
 const META_ID = "dutch-data";
 
+/**
+ * How to read a result, so a model neither retries a real empty answer nor trusts a failed one. Claude Code cuts
+ * instructions at 4,096 characters (2,048 before v2.1.296): a test keeps the whole text under 2,048.
+ */
+const READING =
+  " A result with isError true is a failure: its message says what went wrong and, for bad input, what to change. " +
+  "Zero results without isError is a real empty answer, not a failure. A `fout` field marks one part that failed " +
+  "(a bijlage, a video, an unknown ECLI); the rest of that result is valid.";
+
 function joinList(items: readonly string[]): string {
   if (items.length <= 1) return items.join("");
   return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
@@ -59,7 +68,7 @@ export function instructions(config: Config, list: readonly Source[] = sources):
     `Dutch public data: ${joinList(names)}. Never quote figures from memory: query them and cite the table id, ECLI or ` +
     "document id the tools return. Results are TOON unless configured as JSON; long texts follow under a `--- path ---` header.";
   if (raw.length) text += ` The raw passthroughs (${raw.join(", ")}) are only for queries the specific tools don't cover.`;
-  return text;
+  return text + READING;
 }
 
 /**
@@ -73,7 +82,8 @@ function makeTool(def: ToolDef) {
   const tool = Tool.make(def.name, { description: def.description, parameters, success: Success, failure: ToolCallFailed })
     .annotate(Tool.Readonly, true)
     .annotate(Tool.OpenWorld, true);
-  return def.title === undefined ? tool : tool.annotate(Tool.Title, def.title);
+  const loaded = def.alwaysLoad ? tool.annotate(Tool.Meta, { "anthropic/alwaysLoad": true }) : tool;
+  return def.title === undefined ? loaded : loaded.annotate(Tool.Title, def.title);
 }
 
 /**

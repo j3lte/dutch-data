@@ -58,6 +58,7 @@ export function makeMetaSource(data: readonly Source[]): Source {
       "unsure which source answers a question.",
     parameters: Schema.Struct({}),
     readOnly: true,
+    alwaysLoad: true,
     handler: Effect.fn("app.dutch_data_sources")(function* () {
       const config = yield* AppConfig;
       const store = yield* CacheStore;
