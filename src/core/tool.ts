@@ -86,11 +86,17 @@ export interface Source {
    * stdout (nothing when empty); an error is stderr and exit 1. Checked before the tools. `format` is the output flag
    * the CLI took off the arguments (--json, --toon, --pretty), for a command that prints data.
    */
-  commands?: ReadonlyMap<string, SourceCommand>;
+  commands?: ReadonlyMap<string, SourceCommandEntry>;
   tools: readonly ToolDef[];
 }
 
 export type SourceCommand = (args: readonly string[], format: Format) => Effect.Effect<string, ToolInputError | UpstreamError | SourceUnavailable, ToolServices>;
+
+/** A CLI-only command: one line for the source help and the README, and the command itself. */
+export interface SourceCommandEntry {
+  summary: string;
+  run: SourceCommand;
+}
 
 /** Identity helper that keeps the handler's input type inferred from the schema. */
 export function defineTool<S extends Parameters>(def: ToolDef<S>): ToolDef {

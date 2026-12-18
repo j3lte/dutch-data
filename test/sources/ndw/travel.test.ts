@@ -21,7 +21,7 @@ const feeds: Route = (u) => {
 const pdok: Route = (u) => (u.hostname === "api.pdok.nl" ? json({ response: { docs: [{ type: "woonplaats", weergavenaam: "Weesp", centroide_ll: "POINT(5.10 52.31)" }] } }) : undefined);
 const routes: Route = (u, c) => feeds(u, c) ?? pdok(u, c);
 
-const run = source.commands?.get("travel-times");
+const run = source.commands?.get("travel-times")?.run;
 type Row = Record<string, unknown>;
 async function travel(args: string[]): Promise<{ aantal: number; rijen: Row[] } & Row> {
   if (!run) throw new Error("no command");

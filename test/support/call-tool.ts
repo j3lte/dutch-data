@@ -40,6 +40,15 @@ export async function callTool(name: string, input: Record<string, unknown> = {}
   throw new Error(`no tool ${name}`);
 }
 
+/** Run a CLI-only source command (`Source.commands`) with raw arguments, returning its JSON output parsed. */
+export async function callCommand(source: string, name: string, args: readonly string[] = []): Promise<unknown> {
+  const c = effectSources.find((s) => s.id === source)?.commands?.get(name);
+  if (!c) throw new Error(`no command ${source} ${name}`);
+  const exit = await services().runPromiseExit(c.run(args, "json"));
+  if (Exit.isSuccess(exit)) return JSON.parse(exit.value);
+  throw Cause.squash(exit.cause);
+}
+
 /** Close the Effect services (DB handles). */
 export async function closeTools(): Promise<void> {
   await runtime?.dispose();

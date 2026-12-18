@@ -71,6 +71,14 @@ Every MCP tool is a CLI command: `dutch-data <source> <tool name without prefix>
 `--json` prints NDJSON, `--toon` prints TOON. A tool with its own format (`politie_geojson`) prints JSON even with
 `--toon`.
 
+A few commands exist only in the CLI, for feeds too big for an MCP tool call (listed per source below as "CLI
+only"). They stream the feed, cache the rows, and are meant to be written to a file:
+
+```sh
+bunx --bun @j3lte/dutch-data ndw roadworks-planned --van 2027-01-09 --tot 2027-01-11 --weg A2 > werk.json
+bunx --bun @j3lte/dutch-data ndw travel-times --bij Utrecht --json > reistijden.ndjson
+```
+
 ## Requirements
 
 Bun ≥ 1.2 **or** Node ≥ 24. Bun is recommended (faster start), preferably the latest; CI tests the bundle on Bun 1.2.0
@@ -196,9 +204,13 @@ Dutch national laws and regulations (BWB): find a law, read its artikelen as in 
 | `wetten_text` | Read a Dutch law |
 | `wetten_raw` | Raw BWB SRU search |
 
+CLI only (not MCP tools):
+
+- `dutch-data wetten index`: Build or catch up the local wetten metadata index (runs in the background on its own)
+
 ### Rijkswaterstaat (`rws`)
 
-Rijkswaterstaat: water levels, discharges and forecasts per measuring location; road accidents (BRON). https://rijkswaterstaatdata.nl
+Rijkswaterstaat: water levels, discharges and forecasts; road accidents (BRON); roads, assets, waterways and closures. https://rijkswaterstaatdata.nl
 
 | Tool | What it does |
 |---|---|
@@ -215,13 +227,19 @@ Rijkswaterstaat: water levels, discharges and forecasts per measuring location; 
 
 ### NDW (Nationaal Dataportaal Wegverkeer) (`ndw`)
 
-NDW: traffic jams, accidents and roadworks on Dutch roads now; bridge openings. https://opendata.ndw.nu
+NDW: traffic jams, accidents and roadworks on Dutch roads now; bridge openings; matrix signs. https://opendata.ndw.nu
 
 | Tool | What it does |
 |---|---|
 | `ndw_traffic_now` | Traffic jams, accidents and roadworks now |
 | `ndw_bridge_openings` | Bridge openings now and planned |
+| `ndw_matrix_signs` | Matrix signs above the lanes now |
 | `ndw_raw` | Raw NDW DATEX II situations |
+
+CLI only (not MCP tools):
+
+- `dutch-data ndw roadworks-planned`: Planned roadworks and events, from the 157 MB planning feed
+- `dutch-data ndw travel-times`: Travel times and delays per road segment now, from the 56 MB measurement feed
 
 ### data.overheid.nl (`overheid`)
 

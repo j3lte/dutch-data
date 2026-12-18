@@ -27,7 +27,7 @@ const pdok: Route = (u) => (u.hostname === "api.pdok.nl" ? json({ response: { do
 const feed: Route = (u) => (u.pathname === "/planningsfeed_wegwerkzaamheden_en_evenementen.xml.gz" ? gz(fixtureXml("planned.xml")) : undefined);
 const routes: Route = (u, c) => feed(u, c) ?? vild(u, c) ?? pdok(u, c);
 
-const run = source.commands?.get("roadworks-planned");
+const run = source.commands?.get("roadworks-planned")?.run;
 type Row = Record<string, unknown>;
 
 async function planned(args: string[]): Promise<{ aantal: number; rijen: Row[] } & Row> {

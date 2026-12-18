@@ -35,7 +35,7 @@ function sru(o: { fail?: boolean } = {}): Route {
   };
 }
 
-const index = commands.get("index") as (args: readonly string[]) => Effect.Effect<string, unknown, never>;
+const index = commands.get("index")?.run as (args: readonly string[]) => Effect.Effect<string, unknown, never>;
 
 /** Runs `wetten index <args>` at the CLI's default log level (warn), capturing the log lines. */
 function runIndex(args: readonly string[], lines: string[]) {

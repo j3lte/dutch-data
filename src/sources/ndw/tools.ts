@@ -48,14 +48,13 @@ const msiTool = defineTool({
   name: "ndw_matrix_signs",
   title: "Matrix signs above the lanes now",
   description:
-    "What the matrix signs (MSI) over a Dutch motorway show now, per gantry (road, carriageway, km): per lane a speed " +
-    "('80' = limit, '90 advies' = advice), X (lane closed), naar links/rechts (merge), open, einde. Blank gantries hidden.",
+    "Matrix signs over a motorway now, per gantry: per lane '80' (limit), '90 advies', X (closed), naar links/rechts, einde.",
   parameters: Schema.Struct({
     wegnummer: str("Road, e.g. A2.", { trim: true, min: 1 }),
     vanKm: optNum("From km (hectometre).", { min: 0, max: 400 }),
     totKm: optNum("To km.", { min: 0, max: 400 }),
-    rijbaan: optOneOf("Main carriageway: R (km rising) or L.", ["L", "R"]),
-    ookLeeg: boolDefault("Also gantries that show nothing.", false),
+    rijbaan: optOneOf("R (km rising) or L.", ["L", "R"]),
+    ookLeeg: boolDefault("Also blank gantries.", false),
     limit: intDefault("Max gantries.", 20, { min: 1, max: 100 }),
   }),
   positional: ["wegnummer"],

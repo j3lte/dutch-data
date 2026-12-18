@@ -1,13 +1,13 @@
 ---
 name: ndw
-description: "Dutch road traffic right now from NDW (Nationaal Dataportaal Wegverkeer, ndw_* tools): traffic jams with delay and queue length, accidents, broken-down vehicles and roadworks on A and N roads, by road, provincie or near a place; bridge openings now and planned (which road bridges are open for shipping, when they open next). Use whenever the user asks about the traffic situation now, even when NDW isn't named (\"staat er file op de A2\", \"hoe lang is de file bij Utrecht\", \"ongeluk op de A12\", \"wegwerkzaamheden in Gelderland nu\", \"is de brug open\", \"wanneer gaat de Julianabrug open\", \"is there a traffic jam near Amsterdam\"). Not for registered accident statistics (rws) or traffic counts over time."
+description: "Dutch road traffic right now from NDW (Nationaal Dataportaal Wegverkeer, ndw_* tools): traffic jams with delay and queue length, accidents, broken-down vehicles and roadworks on A and N roads, by road, provincie or near a place; what the matrix signs above the lanes show (speed limits, closed lanes); bridge openings now and planned (which road bridges are open for shipping, when they open next); through the CLI, planned roadworks and events and travel times per road segment. Use whenever the user asks about the traffic situation now, even when NDW isn't named (\"staat er file op de A2\", \"hoe lang is de file bij Utrecht\", \"ongeluk op de A12\", \"wegwerkzaamheden in Gelderland nu\", \"is de brug open\", \"wanneer gaat de Julianabrug open\", \"welke snelheid staat er boven de A13\", \"wegwerkzaamheden volgend weekend\", \"reistijd A2 nu\", \"is there a traffic jam near Amsterdam\"). Not for registered accident statistics (rws) or traffic counts over time."
 ---
 
 # NDW (ndw)
 
-Source: NDW, Nationaal Dataportaal Wegverkeer. The open DATEX II feeds on `opendata.ndw.nu`: `actueel_beeld` (jams,
-accidents, roadworks and other situations now) and `planningsfeed_brugopeningen` (bridge openings). Both refresh every
-minute. Road numbers and place names come from Rijkswaterstaat's VILD location table, bridge names from FIS
+Source: NDW, Nationaal Dataportaal Wegverkeer. The open feeds on `opendata.ndw.nu`: `actueel_beeld` (jams,
+accidents, roadworks and other situations now), `planningsfeed_brugopeningen` (bridge openings) and
+`Matrixsignaalinformatie` (matrix signs), each refreshed every minute; two big feeds only through the CLI (below). Road numbers and place names come from Rijkswaterstaat's VILD location table, bridge names from FIS
 (vaarweginformatie.nl). Public, no key.
 
 Never quote figures from memory — query them.
@@ -36,6 +36,9 @@ Connect the server:
 - Jam, accident or roadworks on a road now → `ndw_traffic_now` `wegnummer`
 - Traffic around a place or in a provincie now → `ndw_traffic_now` `bij` / `provincie`
 - Is a bridge open, when does it open → `ndw_bridge_openings` `naam` / `bij`
+- What the signs above the lanes show (speed, X, merge) → `ndw_matrix_signs` `wegnummer`, `vanKm`/`totKm`
+- Planned roadworks or events (next weekend, a date) → CLI `dutch-data ndw roadworks-planned` (below)
+- Travel time or delay on a stretch now → CLI `dutch-data ndw travel-times` (below)
 - A DATEX field the tools don't read → `ndw_raw`
 - Not this source: registered accidents per year → `rws` (`rws_accident_count`); road managers, km posts, speed
   limits → `rws` (`rws_road`); waterway bridges and their operating hours → `rws` (`rws_waterway_objects`)
@@ -46,7 +49,34 @@ Connect the server:
 |---|---|---|
 | Situations now, worst first | `ndw_traffic_now` | `wegnummer`, `provincie`, `bij`, `soort` (file, ongeval, werk, alles), `limit` |
 | Bridge openings, open-now first | `ndw_bridge_openings` | `naam`, `bij`, `limit` |
+| Matrix signs per gantry | `ndw_matrix_signs` | `wegnummer`, `vanKm`, `totKm`, `rijbaan` (L/R), `ookLeeg`, `limit` |
 | Raw situations | `ndw_raw` | `feed`, `limit` |
+
+## Only through the CLI (not MCP)
+
+Two NDW feeds are too big for a tool call: the planning feed (12 MB gzip, 157 MB of XML) and the travel times (56 MB
+of XML each minute, plus a 144 MB segment list). The `dutch-data` CLI reads them as a stream and caches the rows
+(planned 1 hour, segment list 7 days). Run them only when the user asks for planned works or travel times, and write
+the output to a file instead of reading it all into the conversation:
+
+```sh
+dutch-data ndw roadworks-planned --van 2027-01-09 --tot 2027-01-11 --weg A2 > /tmp/werk.json
+dutch-data ndw roadworks-planned --bij Utrecht --soort evenement --json > /tmp/evenementen.ndjson
+dutch-data ndw travel-times --weg A2 > /tmp/reistijden.json
+dutch-data ndw travel-times --bij Arnhem --traag 40 --json > /tmp/traag.ndjson
+```
+
+(`bunx --bun @j3lte/dutch-data` or `npx -y @j3lte/dutch-data` when `dutch-data` is not installed; `--help` lists the
+flags.) Then read the file with `jq` or `head`. The first run downloads the feed; later runs use the cache.
+
+- `roadworks-planned`: situations that overlap `--van`..`--tot` (default now to 14 days ahead), sorted by start;
+  `soort` `werk`/`evenement`/`overig`, `beheerder` (the road manager or municipality), `opmerking`, `start`/`eind`
+  local time. `--weg` only finds situations with an AlertC location (mostly A and N roads: about a quarter of the
+  feed); municipal works have `weg: null`, find them with `--bij` or `--zoek` (words in the texts and the beheerder).
+- `travel-times`: per segment `reistijdS`, `normaalS`, `vertragingS` (seconds) and `snelheidKmu`; default the
+  segments at least 60 s slower than normal, worst first. RWS motorway segments (names like `0021hrl0319ra0`) have
+  no normal time: select those by speed with `--traag <km/h>`. `--weg` reads road numbers from segment names, so it
+  misses segments whose name has none; use `--bij` for an area.
 
 ## Interpreting results
 
@@ -62,8 +92,14 @@ Connect the server:
   guarding a stop or works). `oorzaak` is the cause text, or the cause code in Dutch.
 - `richting` is the AlertC direction along the location table (`positive`/`negative`), not a compass direction:
   read the direction from `van` → `tot`.
-- `soort`: `file` = stationary or slow traffic; `ongeval` = accident; `werk` = roadworks active now; everything else
-  (broken-down vehicle, arrow truck, hard shoulder in use, bridge swing) is `overig` and only shows with `alles`.
+- `soort`: `file` = stationary or slow traffic; `ongeval` = accident; `werk` = roadworks active now; `evenement` =
+  a public event; everything else (broken-down vehicle, arrow truck, hard shoulder in use, bridge swing) is `overig`.
+  `evenement` and `overig` only show with `alles`.
+- `ndw_matrix_signs`: one row per gantry (`weg`, `rijbaan`, `km`), `banen` left to right: `80` = speed limit (red
+  ring), `90 advies` = advised speed, `X` = lane closed, `naar links`/`naar rechts` = merge, `open`, `einde` (end of
+  restrictions), `""` = blank; ` (knippert)` = flashing lights. `rijbaan` `L`/`R` is the main carriageway (R = km
+  rising); lower-case letters are parallel carriageways and ramps. Gantries that show nothing are left out unless
+  `ookLeeg`; `sinds` is when the display last changed.
 - `ndw_bridge_openings`: per bridge (RIS index code `ris`) the next 5 openings; `nuOpen` = an opening is in
   progress (certain, no end time, started less than 2 hours ago). `naamBron` says where the name comes from:
   `FIS (nearest, <m> m)` = the nearest FIS bridge within 150 m, `VILD` = the AlertC point's name, null = unnamed.
@@ -72,7 +108,8 @@ Connect the server:
 
 - The road comes from the AlertC code through VILD, not from the feed: near junctions it can be the crossing road.
   A code VILD doesn't know gives `weg: null` (the row stays, with lat/lon); a `let` note says how many.
-- Planned roadworks, travel times, matrix signs and DRIP texts are not in this source yet (follow-up).
+- DRIP texts (the roadside route panels) are not in this source: NDW publishes most of them as images.
+- `ndw_traffic_now` already holds temporary closures and speed limits; the separate feeds for those add nothing.
 - Operators do not always send the end of an opening: after 2 hours without one, a bridge gets `openSinds` and
   `nuOpen: false` (a `let` note says how many). Treat it as unknown, not as open.
 - `provincie` is one of the 12 provinces (Friesland is looked up as Fryslân).
@@ -87,6 +124,7 @@ Only when the tools are unavailable (see "Data access" above). Keyless. The feed
 |---|---|
 | Situations now (DATEX II v3) | `https://opendata.ndw.nu/actueel_beeld.xml.gz` |
 | Bridge openings | `https://opendata.ndw.nu/planningsfeed_brugopeningen.xml.gz` |
+| Matrix signs (SOAP XML, ~9 MB) | `https://opendata.ndw.nu/Matrixsignaalinformatie.xml.gz` |
 | AlertC code → road and name (VILD) | `POST https://geo.rijkswaterstaat.nl/arcgis/rest/services/GDR/vild/MapServer/1/query` form `where=loc_nr in (9398,9390)&outFields=loc_nr,roadnumber,first_name,secnd_name&returnGeometry=false&f=json` |
 
 - One `sit:situation` holds several `sit:situationRecord`s (roadworks: a speed limit plus lane closures): group by

@@ -11,7 +11,7 @@ export const source: Source = {
   id: "ndw",
   name: "NDW (Nationaal Dataportaal Wegverkeer)",
   homepage: "https://opendata.ndw.nu",
-  description: "NDW: traffic jams, accidents and roadworks on Dutch roads now; bridge openings",
+  description: "NDW: traffic jams, accidents and roadworks on Dutch roads now; bridge openings; matrix signs",
   // the feeds change every minute; VILD and FIS lists are cached far longer per route
   defaultTtlSeconds: 60,
   // the CLI-only commands cache planned roadworks (~5 MB) and the travel-time site index (~10 MB)

@@ -150,7 +150,7 @@ export function usage(source: Source | undefined, tool: ToolDef): string {
 function sourceHelp(source: Source): string {
   const lines = [`${source.name} — ${source.description}`, source.homepage, "", "Commands:"];
   for (const t of source.tools) lines.push(`  ${commandName(source, t).padEnd(22)} ${t.title ?? t.description.split(". ")[0]}`);
-  for (const name of source.commands?.keys() ?? []) lines.push(`  ${name.padEnd(22)} see dutch-data ${source.id} ${name} --help`);
+  for (const [name, c] of source.commands ?? []) lines.push(`  ${name.padEnd(22)} ${c.summary} (CLI only)`);
   lines.push("", `Help per command: dutch-data ${source.id} <command> --help`);
   return lines.join("\n");
 }
@@ -335,7 +335,7 @@ export const runCli = Effect.fn("app.runCli")(function* (sourceId: string, argv:
   if (!command) return { text: sourceHelp(source), stale: [] };
   // the output flag goes to the command as `format` (one that prints data uses it); --help is passed on
   const sourceCommand = source.commands?.get(command);
-  if (sourceCommand) return yield* runSourceCommand(source, list, sourceCommand, help ? [...args, "--help"] : args, format);
+  if (sourceCommand) return yield* runSourceCommand(source, list, sourceCommand.run, help ? [...args, "--help"] : args, format);
   const tool = findTool(source, command);
   if (!tool) return yield* new CliError({ message: `unknown command "${command}" for ${source.id}\n\n${sourceHelp(source)}` });
   if (help) return { text: usage(source, tool), stale: [] };

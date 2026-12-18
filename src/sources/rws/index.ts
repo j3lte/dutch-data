@@ -9,7 +9,7 @@ export const source: Source = {
   id: "rws",
   name: "Rijkswaterstaat",
   homepage: "https://rijkswaterstaatdata.nl",
-  description: "Rijkswaterstaat: water levels, discharges and forecasts per measuring location; road accidents (BRON)",
+  description: "Rijkswaterstaat: water levels, discharges and forecasts; road accidents (BRON); roads, assets, waterways and closures",
   // observations minutes, the catalog a week, accident years a day
   defaultTtlSeconds: 600,
   cacheMaxMb: 50,

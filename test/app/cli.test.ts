@@ -12,7 +12,7 @@ import { openDb } from "../../src/db/index.ts";
 import { ToolInputError, UpstreamError } from "../../src/core/errors.ts";
 import { Upstream } from "../../src/core/http/upstream.ts";
 import { boolDefault, intDefault, optInt, optStr, optStrList, str } from "../../src/core/schema.ts";
-import { defineTool, type Source, type ToolDef } from "../../src/core/tool.ts";
+import { defineTool, type Source, type SourceCommandEntry, type ToolDef } from "../../src/core/tool.ts";
 import { source as wetten } from "../../src/sources/wetten/index.ts";
 import { VERSION } from "../../src/version.ts";
 import { runTest, runTestExit } from "../support/effect.ts";
@@ -582,12 +582,13 @@ describe("process mode and extra cache files", () => {
 });
 
 describe("source commands", () => {
-  const commands: Source["commands"] = new Map<string, (args: readonly string[]) => Effect.Effect<string, ToolInputError>>([
-    ["hello", (args: readonly string[]) => Effect.succeed(`hello ${args.join(" ")}`)],
-    ["silent", () => Effect.succeed("")],
-    ["boom", () => Effect.fail(new ToolInputError({ message: "boom failed" }))],
+  const commands: Source["commands"] = new Map<string, SourceCommandEntry>([
+    ["hello", { summary: "Say hello", run: (args: readonly string[]) => Effect.succeed(`hello ${args.join(" ")}`) }],
+    ["silent", { summary: "Say nothing", run: () => Effect.succeed("") }],
+    ["boom", { summary: "Fail", run: () => Effect.fail(new ToolInputError({ message: "boom failed" })) }],
     // same name as the tool: the command wins
-    ["person", () => Effect.succeed("the command")],
+    ["person", { summary: "Shadow the tool", run: () => Effect.succeed("the command") }],
+    ["fmt", { summary: "Echo the output format", run: (_args: readonly string[], format: string) => Effect.succeed(format) }],
   ]);
   const CMD: Source = { ...FAKE, id: "cmd", tools: [person], commands };
   const CMD_ONLY: Source = { ...FAKE, id: "only", name: "Only commands", tools: [], commands };
@@ -626,6 +627,13 @@ describe("source commands", () => {
     expect(help.out).toContain("  person ");
     expect(help.out).toContain("  hello ");
     expect(help.out).toContain("  boom ");
+    expect(help.out).toMatch(/ {2}hello +Say hello \(CLI only\)/);
+  });
+
+  test("a command gets the output flag as its format", async () => {
+    expect((await mainCmd(["cmd", "fmt"])).out.trim()).toBe("pretty");
+    expect((await mainCmd(["cmd", "fmt", "--json"])).out.trim()).toBe("ndjson");
+    expect((await mainCmd(["cmd", "fmt", "--toon"])).out.trim()).toBe("toon");
   });
 
   test("a source with only commands is listed in the help and refused when SOURCES leaves it out", async () => {

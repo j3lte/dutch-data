@@ -10,7 +10,8 @@ Toolkit that gives LLM agents access to Dutch public data. One codebase, three w
    are served without sessions; 2025-era clients get a session in memory (see `src/app/http/server.ts`).
 
 Sources: **CBS StatLine** (`cbs`), **Politie** (`politie`), **data.overheid.nl + curated government APIs** (`overheid`),
-**Rechtspraak** (`rechtspraak`), **Tweede Kamer** (`tk`), **Basiswettenbestand / wetten.overheid.nl** (`wetten`).
+**Rechtspraak** (`rechtspraak`), **Tweede Kamer** (`tk`), **Basiswettenbestand / wetten.overheid.nl** (`wetten`),
+**Rijkswaterstaat** (`rws`), **NDW** (`ndw`).
 All read-only, public, no API keys. An API that needs a key (DNB, KNMI, KVK, …) gets its own source and skill, with
 its key, rather than a key on a raw tool.
 
@@ -67,7 +68,8 @@ src/runtime/           the ONLY place that checks globalThis.Bun; platform layer
                        exit codes on SIGTERM/SIGINT (143/130)
 src/format.ts          result encoding: TOON, JSON, pretty, NDJSON
 src/sources/<id>/      one folder per data source; index.ts exports a `Source` (tools = ToolDef[], optional CLI `commands`,
-                       `extraCacheFiles`); wetten also holds its local index (index-db.ts, indexer.ts, commands.ts)
+                       `extraCacheFiles`); wetten also holds its local index (index-db.ts, indexer.ts, commands.ts);
+                       ndw its CLI-only commands (commands.ts, planned.ts, travel.ts over the streaming reader stream.ts)
 src/lib/               shared, source-agnostic pure helpers (text, OData builders, dates, numbers, XML, WFS, output)
 skills/<name>/SKILL.md skills: bare tool names, no shell commands; "Data access" block (scripts/skill-requires.ts)
                        and a per-skill "Direct API fallback" section (test/skills.test.ts enforces both)
@@ -312,4 +314,11 @@ When upgrading Effect (`effect`, `@effect/platform-node`, `@effect/platform-bun`
   catch-up inline, bounded to 5 s (`CLI_CATCH_UP_MS`, a few SRU pages at most); the full build and long gaps always go
   to the detached child. A failed build or catch-up is not started again automatically within an hour; a catch-up of
   more than 25 000 records becomes a full build. `WETTEN_INDEX=off` disables all of it in every mode. Law texts are fetched one version at a
-  time, only when read. No other source may bulk download without the same written exception here.
+  time, only when read.
+- **Exception: the ndw CLI commands.** `dutch-data ndw roadworks-planned` (the planning feed, 12 MB gzip / 157 MB of
+  XML, hourly) and `dutch-data ndw travel-times` (the measurements, 1.9 MB gzip / 56 MB each minute, plus the segment
+  list, 11.6 MB gzip / 144 MB) read feeds too big for a tool call. They are CLI-only `Source.commands`, never MCP
+  tools: a person or an agent runs one on request and writes the output to a file. Each feed is streamed item by
+  item (`src/sources/ndw/stream.ts`, at most 32 MB compressed and 512 MB of text) and reduced to rows that are
+  cached (planned 1 hour, segment list 7 days, measurements 60 s), so a feed is fetched at most once per period.
+- No other source may bulk download without the same written exception here.
