@@ -30,6 +30,7 @@ bun run check:complexity     # every function at most CCN 15 (--top 20 lists the
 bun run check:pack           # npm package: exact file allowlist, tarball size budget
 bun run check:tool-size      # tools/list bytes per source within budget (no --check: per-tool sizes)
 bun run changeset            # describe a user-facing change (patch/minor/major) for the next release
+bun run check:changesets     # each pending changeset at most 500 characters and 6 lines (CI)
 bun run inspect              # MCP Inspector on the stdio server
 ```
 
@@ -276,6 +277,8 @@ Every change:
       pass.
 - [ ] A change users notice has a changeset (`bun run changeset`); `bunx changeset status --since=main` passes
       (a change under `src/`, `dist/` or `skills/` that users don't notice: `bun run changeset --empty`).
+- [ ] A changeset is a changelog entry, not a PR description: one sentence on what users get, at most a few short
+      bullets (tool names yes, internals no), within 500 characters and 6 lines (`bun run check:changesets`).
 - [ ] A changed source: `bun run test:live <source>` passes (network), and its skill still matches the tools
       (`test/skills.test.ts`: Data access block, Direct API fallback, `agents/openai.yaml`, tool names exist).
 

@@ -77,6 +77,8 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
         run: bun run changeset status --since="origin/$BASE_REF"
+      - name: Changesets short enough for the changelog
+        run: bun run check:changesets
 
   smoke:
     needs: check
