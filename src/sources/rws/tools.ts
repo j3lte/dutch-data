@@ -97,6 +97,7 @@ const accidentCountTool = defineTool({
   parameters: Schema.Struct({
     ...accidentFilter,
     groepeerOp: optOneOf("Count per value of this field.", ["jaar", "afloop", "aard", "provincie", "bebouwdeKom", "wegbeheerder"]),
+    perInwoners: optBool("Add inwoners and per100k (CBS); needs a gemeente/provincie filter or groepeerOp provincie (then sorted by per100k)."),
   }),
   readOnly: true,
   handler: (input) => countAccidents(input),

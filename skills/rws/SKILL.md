@@ -40,6 +40,7 @@ Connect the server:
   threshold → `rws_water_series` with `samenvatting`, `boven` or `onder`
 - A place name is ambiguous or unknown, or which locations measure something → `rws_locations`
 - How many road accidents (per year, outcome, kind, provincie, …) → `rws_accident_count`
+- Accidents per 100 000 inhabitants (which provincie is worst, a gemeente's rate) → `rws_accident_count` with `perInwoners`
 - Which accidents, where and under what circumstances → `rws_accidents`
 - Road managers and km range of an A or N road, or what is at a km (place, speed limit) → `rws_road`
 - Rijkswaterstaat bridges, tunnels, viaducts, locks, pumping stations (count, on a road, in a gemeente, nearby) → `rws_assets`
@@ -56,7 +57,7 @@ Connect the server:
 | Series, forecast, tide | `rws_water_series` | `locatie`, `soort`, `van`, `tot` (local YYYY-MM-DD or YYYY-MM-DDTHH:MM), `grootheid` |
 | Period statistics, exceedance | `rws_water_series` | `samenvatting: true`, `boven`, `onder` (≤ 366 days) |
 | Find location codes | `rws_locations` | `query`, `grootheid` |
-| Count accidents | `rws_accident_count` | `jaar`/`jaarTot`, `gemeente`, `provincie`, `afloop`, `groepeerOp` |
+| Count accidents | `rws_accident_count` | `jaar`/`jaarTot`, `gemeente`, `provincie`, `afloop`, `groepeerOp`, `perInwoners` |
 | List accidents | `rws_accidents` | the same filters, `limit` |
 | Road, or what is at a km | `rws_road` | `wegnummer` (A2, N201), `km` |
 | Assets | `rws_assets` | `soort`, `wegnummer`, `gemeente` or `bij`, `alleenAantal` |
@@ -120,6 +121,14 @@ Connect the server:
   Provincie is spelled as BRON does ("Friesland").
 - **Grouping** (`groepeerOp`): one count per value, plus a "zonder waarde" row when some accidents lack the field.
   A field can't be both a filter and the grouping.
+- **Per 100 000 inhabitants** (`perInwoners: true`): adds `inwoners` and `per100k`, from CBS 03759ned (1 January of
+  the accident year; `bronInwoners` cites it). The region is the `gemeente` filter, else the `provincie` filter, else
+  each provincie of `groepeerOp: "provincie"` (then sorted by `per100k`, highest first; "zonder waarde" has none).
+  Without one of those it is refused. Other groupings divide every group by the filter's region; `groepeerOp: "jaar"`
+  uses each year's own population; a range without it divides the whole range by the mean population (a note says
+  so). BRON files older accidents under today's gemeente (Voorne aan Zee in 2022): a gemeente formed after the
+  accident year gets its first year's population, with a note. If CBS fails, the counts still come back with
+  `inwoners` null and a `fout`.
 - **Not in the data:** date, time and number of victims (not published). Outcome (`afloop`) is the most serious one:
   dodelijk (fatal), letsel (injury), ums (damage only).
 - **Older years** (2003-2021) and **2025**: not in the WFS. See [references/bron.md](references/bron.md) for the

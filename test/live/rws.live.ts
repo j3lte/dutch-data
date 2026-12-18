@@ -117,6 +117,15 @@ export const cases: LiveCase[] = [
     },
   },
   {
+    name: "count per provincie per 100k",
+    async run() {
+      const r = await obj("rws_accident_count", { jaar: 2024, groepeerOp: "provincie", perInwoners: true });
+      const g = rows(r.groepen);
+      assert(g[0]?.groep === "Zuid-Holland" && Number(g[0]?.inwoners) > 3_000_000, `first ${JSON.stringify(g[0])}`);
+      assert(g.every((x) => typeof x.per100k === "number"), "every provincie has a per100k");
+    },
+  },
+  {
     name: "accidents Utrecht",
     async run() {
       const r = await obj("rws_accidents", { gemeente: "Utrecht", afloop: "letsel", limit: 10 });

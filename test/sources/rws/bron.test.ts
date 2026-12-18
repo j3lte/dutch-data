@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { ToolInputError, UpstreamError } from "../../../src/core/errors.ts";
-import { accidentFeatures, accidentHits, cqlFor, officialGemeente, typeNameFor } from "../../../src/sources/rws/bron.ts";
+import { accidentFeatures, accidentHits, cqlFor, gemeenteOf, officialGemeente, typeNameFor } from "../../../src/sources/rws/bron.ts";
 import { json, runTest, text, world } from "../../support/effect.ts";
 
 function thrown(f: () => unknown): ToolInputError {
@@ -94,6 +94,13 @@ describe("WFS calls", () => {
     const haag = await runTest(Effect.flip(officialGemeente("Haag")), { route: pdok(["'s-Gravenhage", "De Bilt"]) });
     expect(haag).toBeInstanceOf(ToolInputError);
     expect(haag.message).toContain("'s-Gravenhage");
+  });
+  test("gemeenteOf: the name with its CBS code (GM + PDOK's gemeentecode); no match: the name, code null", async () => {
+    const pdok = (docs: object[]) => (u: URL) => (u.hostname === "api.pdok.nl" ? json({ response: { docs } }) : undefined);
+    expect(await runTest(gemeenteOf("Den Haag"), { route: pdok([{ gemeentenaam: "'s-Gravenhage", gemeentecode: "0518" }]) })).toEqual({ naam: "'s-Gravenhage", code: "GM0518" });
+    expect(await runTest(gemeenteOf("Den Bosch"), { route: pdok([{ gemeentenaam: "De Bilt", gemeentecode: "0310" }]) })).toEqual({ naam: "'s-Hertogenbosch", code: null });
+    expect(await runTest(gemeenteOf("Atlantis"), { route: pdok([]) })).toEqual({ naam: "Atlantis", code: null });
+    expect(new URL(world().calls[0]?.url ?? "").searchParams.get("fl")).toBe("gemeentenaam,gemeentecode");
   });
   test("officialGemeente: no PDOK match keeps the name as given", async () => {
     expect(await runTest(officialGemeente("Atlantis"), { route: () => json({ response: { docs: [] } }) })).toBe("Atlantis");
