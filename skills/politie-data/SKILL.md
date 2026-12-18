@@ -23,8 +23,8 @@ Never quote figures from memory — query them.
    offers it (`RAW_TOOLS` can switch it off).
 3. **No tools, or a tool keeps failing** on an upstream error that other input doesn't fix: say so, then query the
    public API yourself with what you have (a web fetch tool, `curl`). "Direct API fallback" at the end of this
-   skill lists endpoints and ready-to-run requests. Keep requests small (`$top`, `$select`, filters), respect the
-   rate limits, and cite the URL you used.
+   skill lists endpoints and ready-to-run requests. Keep requests small (a row limit, only the fields you need,
+   filters), respect the rate limits, and cite the URL you used.
 4. Never answer from memory.
 
 Connect the server:

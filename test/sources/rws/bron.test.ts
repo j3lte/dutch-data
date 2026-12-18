@@ -85,9 +85,22 @@ describe("WFS calls", () => {
     expect(u.searchParams.get("outputFormat")).toBe("application/json");
   });
   test("officialGemeente: PDOK's gemeentenaam for a common name", async () => {
-    const name = await runTest(officialGemeente("Den Haag"), { route: (u) => (u.hostname === "api.pdok.nl" ? json({ response: { docs: [{ gemeentenaam: "'s-Gravenhage" }] } }) : undefined) });
+    const name = await runTest(officialGemeente("Den Haag"), { route: (u) => (u.hostname === "api.pdok.nl" ? json({ response: { docs: [{ gemeentenaam: "'s-Gravenhage" }, { gemeentenaam: "De Bilt" }] } }) : undefined) });
     expect(name).toBe("'s-Gravenhage");
     expect(new URL(world().calls[0]?.url ?? "").searchParams.get("fq")).toBe("type:gemeente");
+  });
+  test("officialGemeente: exact, unique suffix, alias; ambiguous and non-matching hits refused", async () => {
+    const pdok = (names: string[]) => (u: URL) => (u.hostname === "api.pdok.nl" ? json({ response: { docs: names.map((gemeentenaam) => ({ gemeentenaam })) } }) : undefined);
+    expect(await runTest(officialGemeente("sudwest fryslan"), { route: pdok(["Súdwest-Fryslân"]) })).toBe("Súdwest-Fryslân");
+    expect(await runTest(officialGemeente("Hengelo"), { route: pdok(["Hengelo (O)"]) })).toBe("Hengelo (O)");
+    expect(await runTest(officialGemeente("Den Bosch"), { route: pdok(["'s-Hertogenbosch", "De Bilt"]) })).toBe("'s-Hertogenbosch");
+    const bergen = await runTest(Effect.flip(officialGemeente("Bergen")), { route: pdok(["Bergen (L)", "Bergen (NH)", "Bergen op Zoom"]) });
+    expect(bergen).toBeInstanceOf(ToolInputError);
+    expect(bergen.message).toContain("Bergen (L)");
+    expect(bergen.message).toContain("Bergen (NH)");
+    const haag = await runTest(Effect.flip(officialGemeente("Haag")), { route: pdok(["'s-Gravenhage", "De Bilt"]) });
+    expect(haag).toBeInstanceOf(ToolInputError);
+    expect(haag.message).toContain("'s-Gravenhage");
   });
   test("officialGemeente: no PDOK match keeps the name as given", async () => {
     expect(await runTest(officialGemeente("Atlantis"), { route: () => json({ response: { docs: [] } }) })).toBe("Atlantis");

@@ -72,6 +72,10 @@ const LATEST = fixture("latest.json");
 
 describe("rws_water_now", () => {
   const latestRoute = routes((u) => (u.pathname.endsWith("/OphalenLaatsteWaarnemingen") ? json(LATEST) : undefined));
+  test("a location without recent data: named in a let note, not silently missing", async () => {
+    const r = await call("rws_water_now", { locaties: ["hoekvanholland", "denhelder"] }, latestRoute);
+    expect(String(r.let)).toContain("denhelder");
+  });
   test("resolves names, one POST with every code, rows for each", async () => {
     const r = (await call("rws_water_now", { locaties: ["Lobith", "hoekvanholland"] }, latestRoute)) as { waarnemingen: Obj[] };
     const posts = world().calls.filter((c) => c.url.includes("OphalenLaatsteWaarnemingen"));
@@ -189,6 +193,18 @@ describe("rws_accident_count", () => {
     expect(bronCalls().map((p) => p.get("typeNames"))).toEqual(["ongevallen_2022", "ongevallen_2023", "ongevallen_2024"]);
     expect(bronCalls().every((p) => p.get("cql_filter") === "verkeersongeval_afloop = 'Dodelijk'")).toBe(true);
   });
+  test("grouping on a field that is also a filter is refused (groups would count outside the filter)", async () => {
+    for (const input of [{ afloop: "dodelijk", groepeerOp: "afloop" }, { provincie: "Utrecht", groepeerOp: "provincie" }, { bebouwdeKom: true, groepeerOp: "bebouwdeKom" }]) {
+      const e = await fails("rws_accident_count", input, bron(() => 1));
+      expect(e).toBeInstanceOf(ToolInputError);
+    }
+    expect(bronCalls()).toHaveLength(0);
+  });
+  test("odd gemeente names reach the CQL as PDOK spells them, quotes doubled", async () => {
+    const r = await call("rws_accident_count", { gemeente: "'s-Hertogenbosch" }, bron(() => 2000));
+    expect(r.aantal).toBe(2000);
+    expect(bronCalls()[0]?.get("cql_filter")).toBe("gemeente = '''s-Hertogenbosch'");
+  });
   test("a nationwide count needs no filter", async () => {
     const r = await call("rws_accident_count", {}, bron(() => 126_380));
     expect(r.aantal).toBe(126_380);
@@ -227,7 +243,25 @@ describe("rws_accidents", () => {
   });
 });
 
+describe("catalog", () => {
+  test("a catalog answer without locations is an upstream error, not cached, not memoised", async () => {
+    let n = 0;
+    const route: Route = (u) => (u.pathname.endsWith("/OphalenCatalogus") ? json(++n === 1 ? { Succesvol: false } : CATALOG) : undefined);
+    const [first, second] = await runTest(Effect.all([Effect.flip(callE("rws_locations", { query: "vlissingen" })), callE("rws_locations", { query: "vlissingen" })]), { route });
+    expect(first).toBeInstanceOf(UpstreamError);
+    expect((second as { locaties: unknown[] }).locaties.length).toBeGreaterThan(0);
+    expect(n).toBe(2);
+  });
+});
+
 describe("rws_raw", () => {
+  test("rws_raw: a 200 without Succesvol is passed through; a non-JSON 400 is an input error with its text", async () => {
+    const ok = await call("rws_raw", { dienst: "CheckWaarnemingenAanwezig", body: "{}" }, routes((u) => (u.pathname.endsWith("/CheckWaarnemingenAanwezig") ? json({ WaarnemingenAanwezig: "true" }) : undefined)));
+    expect(ok.WaarnemingenAanwezig).toBe("true");
+    const e = await fails("rws_raw", { dienst: "OphalenWaarnemingen", body: "{}" }, routes((u) => (u.pathname.endsWith("/OphalenWaarnemingen") ? new Response("Bad Request: body", { status: 400 }) : undefined)));
+    expect(e).toBeInstanceOf(ToolInputError);
+    expect((e as ToolInputError).message).toContain("Bad Request");
+  });
   test("rws_raw: a 204 is the no-data answer, not a JSON refusal", async () => {
     const r = await call("rws_raw", { dienst: "OphalenWaarnemingen", body: "{}" }, routes((u) => (u.pathname.endsWith("/OphalenWaarnemingen") ? new Response(null, { status: 204 }) : undefined)));
     expect(r.Succesvol).toBe(false);

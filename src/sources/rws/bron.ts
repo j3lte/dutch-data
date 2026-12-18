@@ -6,10 +6,11 @@
  * (and Rijk roads have no wegvak_id), so a road filter can't be exact: wegbeheerder and straatnaam instead.
  */
 import { Effect } from "effect";
-import { inputError, type SourceUnavailable, UpstreamError } from "../../core/errors.ts";
+import { fromPure, inputError, type SourceUnavailable, type ToolInputError, UpstreamError } from "../../core/errors.ts";
 import { type RequestSpec, Upstream } from "../../core/http/upstream.ts";
 import { qs } from "../../lib/odata.ts";
 import { LOC } from "../shared/pdok.ts";
+import { normalise } from "./catalog.ts";
 
 export const BRON = "https://geo.rijkswaterstaat.nl/services/ogc/gdr/verkeersongevallen_nederland/ows";
 export const FIRST_YEAR = 2022;
@@ -126,17 +127,40 @@ export const accidentFeatures = Effect.fn("rws.accidentFeatures")(function* (typ
   }
 });
 
+/** Common names whose official form PDOK only finds fuzzily. */
+const ALIASES: Record<string, string> = { "den haag": "'s-Gravenhage", "den bosch": "'s-Hertogenbosch" };
+const SUFFIX = / \([^)]*\)$/;
+
+/** The hit that is this gemeente: exact, else the one "Name (X)", else the alias; undefined when nothing is. */
+function matchGemeente(name: string, hits: readonly string[]): string | undefined {
+  const want = normalise(name);
+  const exact = hits.find((h) => normalise(h) === want);
+  if (exact) return exact;
+  const suffixed = hits.filter((h) => normalise(h.replace(SUFFIX, "")) === want);
+  if (suffixed.length > 1) throw inputError(`'${name}' is ${suffixed.length} gemeenten: ${suffixed.join(", ")}`, "Give the gemeente as written there.");
+  return suffixed[0] ?? ALIASES[want];
+}
+
+/** PDOK's spelling if a hit is this gemeente; no hits keeps the name (the count then says 0, with a hint). */
+export function pickGemeente(name: string, hits: readonly string[]): string {
+  if (hits.length === 0) return name;
+  const m = matchGemeente(name, hits);
+  if (m) return m;
+  throw inputError(`no gemeente '${name}'; close: ${hits.join(", ")}`, "Give the official gemeente name, e.g. 's-Gravenhage.");
+}
+
 /**
- * The WFS's own spelling of a gemeente ("'s-Gravenhage" for "Den Haag"): PDOK's gemeentenaam. No match keeps the
- * input (the count then says 0, with a hint).
+ * The WFS's own spelling of a gemeente ("'s-Gravenhage" for "Den Haag", "Hengelo (O)" for "Hengelo"): PDOK's
+ * gemeentenaam, accepted only when it is this gemeente, never PDOK's fuzzy top hit for something else.
  */
-export const officialGemeente = Effect.fn("rws.officialGemeente")(function* (name: string): Effect.fn.Return<string, UpstreamError | SourceUnavailable, Upstream> {
-  const url = `${LOC}${qs({ q: name, fq: "type:gemeente", fl: "gemeentenaam", rows: 1 })}`;
+export const officialGemeente = Effect.fn("rws.officialGemeente")(function* (name: string): Effect.fn.Return<string, ToolInputError | UpstreamError | SourceUnavailable, Upstream> {
+  const url = `${LOC}${qs({ q: name, fq: "type:gemeente", fl: "gemeentenaam", rows: 5 })}`;
   const r = yield* (yield* Upstream).json<{ response?: { docs?: { gemeentenaam?: string }[] } }>({
     source: "rws",
     url,
     breakerKey: "rws-pdok",
-    cache: { key: `gemeente:${name.toLowerCase()}`, ttlSeconds: 30 * DAY_S },
+    cache: { key: `gemeente:v2:${name.toLowerCase()}`, ttlSeconds: 30 * DAY_S },
   });
-  return r.response?.docs?.[0]?.gemeentenaam ?? name;
+  const hits = (r.response?.docs ?? []).map((d) => d.gemeentenaam).filter((g): g is string => typeof g === "string");
+  return yield* fromPure(() => pickGemeente(name, hits));
 });

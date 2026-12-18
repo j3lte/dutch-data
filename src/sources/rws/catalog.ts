@@ -14,9 +14,19 @@ export interface RwsLocation {
   grootheden: string[];
 }
 
+/** A location's search keys, normalised once when the index is built. */
+interface SearchKey {
+  loc: RwsLocation;
+  code: string;
+  tokens: string[];
+}
+
 export interface CatalogIndex {
   byCode: Map<string, RwsLocation>;
   all: RwsLocation[];
+  /** normalised name → its locations */
+  byName: Map<string, RwsLocation[]>;
+  keys: SearchKey[];
 }
 
 export interface Wanted {
@@ -79,7 +89,17 @@ export function buildIndex(raw: unknown): CatalogIndex {
     const loc = byId.get(link.Locatie_MessageID);
     if (key && loc && !loc.grootheden.includes(key)) loc.grootheden.push(key); // a handful per location
   }
-  return { byCode, all: [...byCode.values()] };
+  const all = [...byCode.values()];
+  const byName = new Map<string, RwsLocation[]>();
+  const keys: SearchKey[] = [];
+  for (const loc of all) {
+    const name = normalise(loc.naam);
+    const same = byName.get(name);
+    if (same) same.push(loc);
+    else byName.set(name, [loc]);
+    keys.push({ loc, code: loc.code.toLowerCase(), tokens: name.split(" ") });
+  }
+  return { byCode, all, byName, keys };
 }
 
 function measures(l: RwsLocation, w: Wanted): boolean {
@@ -90,11 +110,9 @@ function hasGrootheid(l: RwsLocation, grootheid: string): boolean {
   return l.grootheden.some((g) => g.endsWith(`:${grootheid}`));
 }
 
-/** Every query token is a prefix of a name token, or part of the code. */
-function tokensMatch(l: RwsLocation, tokens: readonly string[]): boolean {
-  const name = normalise(l.naam).split(" ");
-  const code = l.code.toLowerCase();
-  return tokens.every((t) => code.includes(t) || name.some((n) => n.startsWith(t)));
+/** Every query token is a prefix of a name token, or part of the code (a name has a handful of tokens). */
+function tokensMatch(k: SearchKey, tokens: readonly string[]): boolean {
+  return tokens.every((t) => k.code.includes(t) || k.tokens.some((n) => n.startsWith(t)));
 }
 
 function byCode(a: RwsLocation, b: RwsLocation): number {
@@ -103,7 +121,8 @@ function byCode(a: RwsLocation, b: RwsLocation): number {
 
 export function searchLocations(ix: CatalogIndex, query: string, grootheid?: string, limit = 20): RwsLocation[] {
   const tokens = normalise(query).split(" ").filter(Boolean);
-  const hits = ix.all.filter((l) => tokensMatch(l, tokens) && (!grootheid || hasGrootheid(l, grootheid)));
+  const hits: RwsLocation[] = [];
+  for (const k of ix.keys) if (tokensMatch(k, tokens) && (!grootheid || hasGrootheid(k.loc, grootheid))) hits.push(k.loc);
   return hits.sort(byCode).slice(0, limit);
 }
 
@@ -116,9 +135,7 @@ function candidates(ls: readonly RwsLocation[]): string {
 
 /** Exact normalised name, else all tokens; narrowed to `want` when given. */
 function nameHits(ix: CatalogIndex, query: string): RwsLocation[] {
-  const q = normalise(query);
-  const exact = ix.all.filter((l) => normalise(l.naam) === q);
-  return exact.length > 0 ? exact : searchLocations(ix, query, undefined, ix.all.length);
+  return ix.byName.get(normalise(query)) ?? searchLocations(ix, query, undefined, ix.all.length);
 }
 
 function pick(query: string, hits: readonly RwsLocation[], want: Wanted | undefined): RwsLocation {
@@ -134,11 +151,19 @@ function pick(query: string, hits: readonly RwsLocation[], want: Wanted | undefi
   );
 }
 
+/** An exact code: it still has to measure what is asked, the DD-API would answer an empty list. */
+function pickCode(l: RwsLocation, want: Wanted | undefined): RwsLocation {
+  if (!want || measures(l, want)) return l;
+  throw inputError(
+    `location ${l.code} does not measure ${want.compartiment}:${want.grootheid}`,
+    `${l.code} measures ${l.grootheden.join(", ") || "nothing listed"}. Find other locations with rws_locations (grootheid filter).`,
+  );
+}
+
 /** A location code or name → one location; ambiguous or unknown input is a ToolInputError with candidates. */
 export function resolveLocation(ix: CatalogIndex, query: string, want?: Wanted): RwsLocation {
   const exact = ix.byCode.get(query.trim()) ?? ix.byCode.get(query.trim().toLowerCase());
-  // an exact code still has to measure what is asked: the DD-API would answer an empty list
-  if (exact) return pick(query, [exact], want);
+  if (exact) return pickCode(exact, want);
   const hits = nameHits(ix, query);
   if (hits.length === 0) throw inputError(`no DD-API location '${query}'`, "Find the location code by name with rws_locations.");
   return pick(query, hits, want);

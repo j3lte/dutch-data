@@ -29,12 +29,24 @@ describe("seriesPeriod", () => {
   test("dates are local midnight with the offset of that day (DST)", () => {
     expect(seriesPeriod("meting", "2026-03-28", "2026-03-30", NOW)).toEqual({ van: "2026-03-28T00:00:00.000+01:00", tot: "2026-03-30T00:00:00.000+02:00" });
   });
+  test("the default period moves in 10-minute steps, so repeated calls share a cache key", () => {
+    const a = seriesPeriod("meting", undefined, undefined, new Date("2026-12-18T12:01:00Z"));
+    const b = seriesPeriod("meting", undefined, undefined, new Date("2026-12-18T12:09:59Z"));
+    expect(b).toEqual(a);
+    expect(a.tot).toBe("2026-12-18T13:00:00.000+01:00");
+  });
   test("a local date-time", () => {
     expect(seriesPeriod("meting", "2026-07-01T10:30", "2026-07-01T12:00", NOW)).toEqual({ van: "2026-07-01T10:30:00.000+02:00", tot: "2026-07-01T12:00:00.000+02:00" });
   });
   test("only van: until van + 24 h (meting) or + 48 h; only tot: 24 h before", () => {
     expect(seriesPeriod("meting", "2026-12-01", undefined, NOW).tot).toBe("2026-12-02T00:00:00.000+01:00");
     expect(seriesPeriod("meting", undefined, "2026-12-02", NOW).van).toBe("2026-12-01T00:00:00.000+01:00");
+  });
+  test("impossible date-times are refused, never a defect or a silent roll-over", () => {
+    for (const bad of ["2026-01-01T25:00", "2026-01-01T10:61", "2026-02-30T10:00"]) expect(() => seriesPeriod("meting", bad, undefined, NOW)).toThrow(ToolInputError);
+  });
+  test("a date-time in the repeated October hour gets a valid offset", () => {
+    expect(seriesPeriod("meting", "2026-10-25T02:30", "2026-10-25T04:00", NOW).van).toMatch(/^2026-10-25T02:30:00\.000\+0[12]:00$/);
   });
   test("more than 93 days, or van not before tot: refused", () => {
     expect(thrown(() => seriesPeriod("meting", "2026-01-01", "2026-04-05", NOW)).hint).toContain("93 days");
@@ -67,6 +79,13 @@ describe("shapeSeries", () => {
     expect(hours).toContain("2026-03-29T01:00:00+01:00");
     expect(hours).toContain("2026-03-29T03:00:00+02:00");
     expect(hours.some((h) => h.startsWith("2026-03-29T02"))).toBe(false);
+  });
+  test("the repeated 2026-10-25 02:00 hour stays two buckets (+02:00, then +01:00)", () => {
+    const pts = every10min("2026-10-24T22:00:00Z", 1000);
+    const r = shapeSeries(pts);
+    expect(r.resolutie).toBe("uur");
+    const twos = (r.punten as { tijd: string }[]).map((b) => b.tijd).filter((t) => t.startsWith("2026-10-25T02:00"));
+    expect(twos).toEqual(["2026-10-25T02:00:00+02:00", "2026-10-25T02:00:00+01:00"]);
   });
   test("missing values are skipped in raw points and in buckets", () => {
     const raw = shapeSeries([{ tijd: "2026-12-18T10:00:00+01:00", waarde: null }, { tijd: "2026-12-18T10:10:00+01:00", waarde: 4 }]);

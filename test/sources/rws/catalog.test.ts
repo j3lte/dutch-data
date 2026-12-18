@@ -32,6 +32,16 @@ describe("resolveLocation", () => {
   test("an exact code wins over name tokens", () => {
     expect(resolveLocation(ix, "hoekvanholland").code).toBe("hoekvanholland");
   });
+  test("a code that is another location's exact name: the code wins, not ambiguous", () => {
+    const raw = RAW as { LocatieLijst: unknown[] };
+    const ix2 = buildIndex({ ...raw, LocatieLijst: [...raw.LocatieLijst, { Locatie_MessageID: 999, Code: "schelde.vlissingen.boei", Naam: "vlissingen", Lat: 51.4, Lon: 3.5 }] });
+    expect(resolveLocation(ix2, "vlissingen").code).toBe("vlissingen");
+    expect(resolveLocation(ix2, "Vlissingen").code).toBe("vlissingen");
+  });
+  test("a code that doesn't measure the grootheid: the hint is about that location, not 'by that name'", () => {
+    const e = thrown(() => resolveLocation(ix, "vlissingen", WATHTE));
+    expect(e.hint).toContain("vlissingen measures OW:T, LT:T");
+  });
   test("narrowed by grootheid: Lobith + WATHTE is one location; without it, ambiguous with both codes", () => {
     expect(resolveLocation(ix, "Lobith", WATHTE).code).toBe("lobith.bovenrijn.tolkamer");
     const e = thrown(() => resolveLocation(ix, "Lobith"));

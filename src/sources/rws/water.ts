@@ -27,13 +27,20 @@ export function checked(raw: unknown): unknown {
   return raw;
 }
 
+/** Locations asked for that came back without a recent value: said, never silently left out. */
+function missingNote(locs: readonly RwsLocation[], rows: readonly { locatie: string }[]): object {
+  const seen = new Set(rows.map((r) => r.locatie));
+  const missing = locs.filter((l) => !seen.has(l.code)).map((l) => l.code);
+  return missing.length > 0 ? { let: [`No recent ${missing.length === 1 ? "value" : "values"} for: ${missing.join(", ")}.`] } : {};
+}
+
 export const waterNow = Effect.fn("rws.waterNow")(function* (i: { locaties: readonly string[]; grootheid: string; compartiment: string }): Effect.fn.Return<object, WaterError, Upstream | Memo> {
   const want = { grootheid: i.grootheid, compartiment: i.compartiment };
   const locs = yield* resolveAll(i.locaties, want);
   const body = { LocatieLijst: locs.map((l) => ({ Code: l.code })), AquoPlusWaarnemingMetadataLijst: [{ AquoMetadata: aquo(want) }] };
   const raw = yield* ddapiQuery("/ONLINEWAARNEMINGENSERVICES/OphalenLaatsteWaarnemingen", body, 30_000, { key: `latest:${JSON.stringify(body)}`, ttlSeconds: 300, staleSeconds: 3_600 });
   const rows = latestRows(yield* fromPure(() => checked(raw)));
-  return { bron: "Rijkswaterstaat WaterWebservices (DD-API)", waarnemingen: rows };
+  return { bron: "Rijkswaterstaat WaterWebservices (DD-API)", waarnemingen: rows, ...missingNote(locs, rows) };
 });
 
 function oneSeries(w: RawWaarneming): object {

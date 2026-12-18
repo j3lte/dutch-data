@@ -19,8 +19,8 @@ Never quote water levels or accident figures from memory: query them and cite th
    offers it (`RAW_TOOLS` can switch it off).
 3. **No tools, or a tool keeps failing** on an upstream error that other input doesn't fix: say so, then query the
    public API yourself with what you have (a web fetch tool, `curl`). "Direct API fallback" at the end of this
-   skill lists endpoints and ready-to-run requests. Keep requests small (`$top`, `$select`, filters), respect the
-   rate limits, and cite the URL you used.
+   skill lists endpoints and ready-to-run requests. Keep requests small (a row limit, only the fields you need,
+   filters), respect the rate limits, and cite the URL you used.
 4. Never answer from memory.
 
 Connect the server:
@@ -45,7 +45,7 @@ Connect the server:
 | Need | Tool | Key arguments |
 |---|---|---|
 | Latest values | `rws_water_now` | `locaties` (≤ 10 names or codes), `grootheid`, `compartiment` |
-| Series, forecast, tide | `rws_water_series` | `locatie`, `soort`, `van`, `tot` (local dates), `grootheid` |
+| Series, forecast, tide | `rws_water_series` | `locatie`, `soort`, `van`, `tot` (local YYYY-MM-DD or YYYY-MM-DDTHH:MM), `grootheid` |
 | Find location codes | `rws_locations` | `query`, `grootheid` |
 | Count accidents | `rws_accident_count` | `jaar`/`jaarTot`, `gemeente`, `provincie`, `afloop`, `groepeerOp` |
 | List accidents | `rws_accidents` | the same filters, `limit` |
@@ -78,9 +78,11 @@ Connect the server:
   country. Counts are exact (server-side).
 - **No road number:** BRON has no road-number field and national roads carry no wegvak id. Use `wegbeheerder: "Rijk"`
   (national roads) and/or `straatnaam` (e.g. "Rijksweg 27"); say that a road filter is approximate.
-- **Gemeente** may be the common name ("Den Haag"): the tool uses the official spelling ("'s-Gravenhage"). Provincie
-  is spelled as BRON does ("Friesland").
+- **Gemeente** must name one gemeente: the official name, a unique name without its suffix ("Hengelo" → "Hengelo (O)")
+  or "Den Haag" / "Den Bosch". An ambiguous name ("Bergen") or a near miss is refused with the candidates.
+  Provincie is spelled as BRON does ("Friesland").
 - **Grouping** (`groepeerOp`): one count per value, plus a "zonder waarde" row when some accidents lack the field.
+  A field can't be both a filter and the grouping.
 - **Not in the data:** date, time and number of victims (not published). Outcome (`afloop`) is the most serious one:
   dodelijk (fatal), letsel (injury), ums (damage only).
 - **Older years** (2003-2021) and **2025**: not in the WFS. See [references/bron.md](references/bron.md) for the

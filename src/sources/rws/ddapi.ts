@@ -26,12 +26,16 @@ export function ddapiSpec(path: string, body: unknown, timeoutMs = 30_000): Requ
   };
 }
 
+function hasLocations(c: { LocatieLijst?: unknown } | null): boolean {
+  return Array.isArray(c?.LocatieLijst) && c.LocatieLijst.length > 0;
+}
+
 const fetchCatalog = Effect.fn("rws.fetchCatalog")(function* (): Effect.fn.Return<CatalogIndex, UpstreamError | SourceUnavailable, Upstream> {
   const up = yield* Upstream;
-  const raw = yield* up.json<unknown>({
-    ...ddapiSpec("/METADATASERVICES/OphalenCatalogus", CATALOG_BODY, 60_000),
-    cache: { key: "catalog:v1", ttlSeconds: 7 * DAY_S },
-  });
+  const spec = ddapiSpec("/METADATASERVICES/OphalenCatalogus", CATALOG_BODY, 60_000);
+  const raw = yield* up.json<{ LocatieLijst?: unknown }>({ ...spec, cache: { key: "catalog:v1", ttlSeconds: 7 * DAY_S, valid: hasLocations } });
+  // a refusal stored anyway is a miss next time (valid); failing here keeps an empty index out of the memo too
+  if (!hasLocations(raw)) return yield* new UpstreamError({ source: "rws", status: 200, message: "DD-API catalog without locations", url: spec.url, reason: "refused" });
   return buildIndex(raw);
 });
 
@@ -48,21 +52,34 @@ function cacheable(b: string): boolean {
   return b === "" || b.includes('"Succesvol"');
 }
 
-/**
- * The DD-API's answer: 204 (empty) is "no data", a 400 carries its own explanation as `{field: message}` (e.g.
- * "Locatie 'x' niet gevonden …", "De startdatum mag niet na de einddatum zijn …"), which is about the input.
- */
-export function ddapiAnswer(body: string, url: string): unknown {
-  if (body === "") return NO_DATA;
-  let parsed: unknown;
+/** The status a stored body had: only 204 ("") and 2xx JSON with `Succesvol` are stored, the rest was a 400. */
+export function storedStatus(body: string): number {
+  if (body === "") return 204;
+  return cacheable(body) ? 200 : 400;
+}
+
+function refusal(body: string): string {
   try {
-    parsed = JSON.parse(body);
+    const parsed = JSON.parse(body) as unknown;
+    return Object.values((parsed ?? {}) as Record<string, unknown>).filter((v): v is string => typeof v === "string").join("; ");
   } catch {
-    throw new UpstreamError({ source: "rws", status: 200, message: "DD-API: the answer is not JSON", url, reason: "refused" });
+    return body.slice(0, 300);
   }
-  if (cacheable(body)) return parsed;
-  const msg = Object.values((parsed ?? {}) as Record<string, unknown>).filter((v): v is string => typeof v === "string").join("; ");
-  throw inputError(`the DD-API refused the request: ${msg || "no reason given"}`, "Check the location code with rws_locations, the grootheid and the period (van before tot).");
+}
+
+/**
+ * The DD-API's answer by status: 204 (empty) is "no data", a 400 carries its own explanation as `{field: message}`
+ * (e.g. "Locatie 'x' niet gevonden …", "De startdatum mag niet na de einddatum zijn …"), which is about the input.
+ */
+export function ddapiAnswer(status: number, body: string, url: string): unknown {
+  if (status === 204 || body === "") return NO_DATA;
+  if (status === 400)
+    throw inputError(`the DD-API refused the request: ${refusal(body) || "no reason given"}`, "Check the location code with rws_locations, the grootheid and the period (van before tot).");
+  try {
+    return JSON.parse(body) as unknown;
+  } catch {
+    throw new UpstreamError({ source: "rws", status, message: "DD-API: the answer is not JSON", url, reason: "refused" });
+  }
 }
 
 /** One DD-API query (not the catalog), read as text so 204 and 400 answers become clear results. */
@@ -74,5 +91,5 @@ export const ddapiQuery = Effect.fn("rws.ddapiQuery")(function* (
 ): Effect.fn.Return<unknown, ToolInputError | UpstreamError | SourceUnavailable, Upstream> {
   const spec = { ...ddapiSpec(path, body, timeoutMs), allowStatus: [400] };
   const text = yield* (yield* Upstream).text({ ...spec, cache: { ...cache, valid: cacheable } });
-  return yield* fromPure(() => ddapiAnswer(text, spec.url));
+  return yield* fromPure(() => ddapiAnswer(storedStatus(text), text, spec.url));
 });

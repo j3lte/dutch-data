@@ -60,7 +60,7 @@ export function accidentRow(feature: unknown): Record<string, unknown> {
 }
 
 /** The filter as used (gemeente in the WFS's spelling), without empty fields. */
-const resolved = Effect.fn("rws.resolvedFilter")(function* (f: AccidentFilter): Effect.fn.Return<AccidentFilter, UpstreamError | SourceUnavailable, Upstream> {
+const resolved = Effect.fn("rws.resolvedFilter")(function* (f: AccidentFilter): Effect.fn.Return<AccidentFilter, BronError, Upstream> {
   const gemeente = f.gemeente === undefined ? undefined : yield* officialGemeente(f.gemeente);
   const out: AccidentFilter = { ...f, jaar: f.jaar ?? LAST_YEAR, ...(gemeente === undefined ? {} : { gemeente }) };
   for (const k of Object.keys(out) as (keyof AccidentFilter)[]) if (out[k] === undefined) delete out[k];
@@ -106,6 +106,8 @@ function zeroNote(f: AccidentFilter, n: number): object {
 
 export const countAccidents = Effect.fn("rws.countAccidents")(function* (i: AccidentFilter & { groepeerOp?: Groep }): Effect.fn.Return<object, BronError, Upstream> {
   const { groepeerOp, ...raw } = i;
+  if (groepeerOp && groepeerOp !== "jaar" && raw[groepeerOp] !== undefined)
+    return yield* inputError(`groepeerOp ${groepeerOp} with a ${groepeerOp} filter`, `Drop the ${groepeerOp} filter to count per ${groepeerOp}, or drop groepeerOp.`);
   const f = yield* resolved(raw);
   const typeName = yield* fromPure(() => typeNameFor(f));
   const bron = citation(typeName, yield* fromPure(() => cqlFor(f)));
