@@ -1,9 +1,11 @@
 /** Tool definitions for the Politie open data (dataderden.cbs.nl tables, api.politie.nl, CBS population, PDOK). */
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 import { boolDefault, intDefault, oneOfDefault, optInt, optOneOf, optStr, str, strDefault } from "../../core/schema.ts";
+import { inputError } from "../../core/errors.ts";
 import { defineTool, type ToolDef } from "../../core/tool.ts";
 import { breakdown, dataTable, geojson, profile, ranking, trend, yearToDate } from "./analyses.ts";
 import { address, area, crimeTypes, findRegion, info, methodology, raw, tables } from "./discovery.ts";
+import { SEASON_YEARS, seasonality } from "./seasonality.ts";
 import { bureaus, cases, MISSING_TYPES, nieuws, urgent, WANTED_TYPES, wijkagent, zaak } from "./live.ts";
 import { DATASET_NAMES, LEVELS } from "./regions.ts";
 
@@ -237,16 +239,20 @@ const trendTool = defineTool({
   name: "politie_trend",
   title: "Yearly trend with % change",
   description:
-    "Yearly series with % change (default 10 years). The partial current year gets no %: use politie_year_to_date.",
+    "Yearly series with % change (default 10 years). The partial current year gets no %: use politie_year_to_date. perMaand: mean per calendar month + seasonal index.",
   parameters: Schema.Struct({
     ...seriesFields,
     from: optStr("First year (default latest-9).", { pattern: YEAR }),
-    to: optStr("Last year (default latest).", { pattern: YEAR }),
+    to: optStr("Last year (default latest; perMaand: latest whole year).", { pattern: YEAR }),
+    perMaand: boolDefault("Mean per calendar month over whole years, index vs mean month.", false),
+    years: optInt(`perMaand: whole years back from to (default ${SEASON_YEARS}); not with from.`, { min: 1, max: 15 }),
   }),
   readOnly: true,
   deadlineSeconds: OBSERVATIONS,
   positional: ["regions"],
   handler(input) {
+    if (input.perMaand) return seasonality(input);
+    if (input.years !== undefined) return Effect.fail(inputError("years works with perMaand only", "Add perMaand true, or use from/to for a yearly trend."));
     return trend(input);
   },
 });

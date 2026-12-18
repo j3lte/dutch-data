@@ -24,7 +24,7 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   // 16 753 after compareTo on cbs_query and cbs_population (#28, 2026-12-18); 17 172 after perInhabitant and
   // minInhabitants on cbs_query (#31)
   cbs: 17_250,
-  politie: 21_500,
+  politie: 21_750,
   tk: 27_000,
   rechtspraak: 8_700,
   // 8 555 after overheid_query's gebied (2026-12-18); +129 for overheid_get's POST body argument (8 684)

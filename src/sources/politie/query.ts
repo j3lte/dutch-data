@@ -47,6 +47,10 @@ export interface QuerySpec {
   maxRows?: number | undefined;
   /** The caller folds the periods into one row per region × category (year_to_date): not counted for maxRows. */
   collapsePeriods?: boolean;
+  /** The caller folds the periods into this many output periods per region × category (seasonality: 12). */
+  rowPeriods?: number;
+  /** The hint when maxRows refuses (default: narrow regions, categories, periods). */
+  rowHint?: string;
 }
 
 export interface QueryResult {
@@ -181,11 +185,12 @@ function selectTopics(all: Prop[], q: QuerySpec): Prop[] {
 /** Refuse before fetching when regions × categories × periods is above maxRows. */
 function checkRowCount(q: QuerySpec, periods: number, cats: readonly DimItem[] | null): void {
   if (q.maxRows === undefined) return;
-  const est = (q.collapsePeriods ? 1 : periods) * (q.geos?.length ?? 1) * (cats?.length ?? 1);
+  const est = (q.collapsePeriods ? 1 : (q.rowPeriods ?? periods)) * (q.geos?.length ?? 1) * (cats?.length ?? 1);
   if (est > q.maxRows)
     throw inputError(
       `this selection gives up to ${est} rows (more than maxRows ${q.maxRows})`,
-      "Narrow it: fewer regions, one category instead of 'alle', fewer periods (a year instead of laatste:N months), or raise maxRows if you really need every row.",
+      q.rowHint ??
+        "Narrow it: fewer regions, one category instead of 'alle', fewer periods (a year instead of laatste:N months), or raise maxRows if you really need every row.",
     );
 }
 

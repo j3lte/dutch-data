@@ -113,6 +113,12 @@ const ADDED_SINCE_020: Record<string, Record<string, Record<string, unknown>>> =
   tk_questions: {
     groupBy: { type: "string", enum: ["gerichtAan", "fractie", "lid"], description: "Stats per group, not rows" },
   },
+  politie_trend: {
+    perMaand: { type: "boolean", default: false, description: "Mean per calendar month over whole years, index vs mean month." },
+    years: { type: "integer", minimum: 1, maximum: 15, description: "perMaand: whole years back from to (default 5); not with from." },
+    // the perMaand default named; an old call decodes the same
+    to: { type: "string", pattern: "^\\d{4}$", description: "Last year (default latest; perMaand: latest whole year)." },
+  },
   overheid_get: {
     body: { type: "string", description: "Query body; makes it a POST (JSON, else a form)." },
   },
