@@ -1,0 +1,89 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { Effect, Schema } from "effect";
+import { sources } from "../../../src/app/registry.ts";
+import { ToolInputError, UpstreamError } from "../../../src/core/errors.ts";
+import { UpstreamSettings } from "../../../src/core/http/settings.ts";
+import type { ToolDef, ToolServices } from "../../../src/core/tool.ts";
+import { source } from "../../../src/sources/rws/index.ts";
+import { json, type Route, runTest, type TestOptions, world } from "../../support/effect.ts";
+
+type Obj = Record<string, unknown>;
+
+export function fixture(name: string): unknown {
+  return JSON.parse(readFileSync(new URL(`../../fixtures/rws/${name}`, import.meta.url), "utf8"));
+}
+const CATALOG = fixture("catalog.json");
+
+function tool(name: string): ToolDef {
+  const t = source.tools.find((x) => x.name === name);
+  if (!t) throw new Error(`no tool ${name}`);
+  return t;
+}
+const fastRetry = Effect.provideService(UpstreamSettings, { ...UpstreamSettings.defaultValue(), backoffMs: 1 });
+
+/** Decode like the CLI, then run the handler. */
+export function callE(name: string, input: Obj = {}): Effect.Effect<Obj, unknown, ToolServices> {
+  const t = tool(name);
+  const decoded = Schema.decodeUnknownEffect(t.parameters)(input) as Effect.Effect<ToolDef["parameters"]["Type"], Schema.SchemaError>;
+  return Effect.flatMap(decoded, (i) => t.handler(i) as Effect.Effect<Obj, unknown, ToolServices>).pipe(fastRetry);
+}
+function call(name: string, input: Obj, route: Route, o: TestOptions = {}): Promise<Obj> {
+  return runTest(callE(name, input), { ...o, route });
+}
+function fails(name: string, input: Obj, route: Route): Promise<unknown> {
+  return runTest(Effect.orDie(Effect.flip(callE(name, input))), { route });
+}
+/** The catalog route plus `more`. */
+function routes(more: Route = () => undefined): Route {
+  return (u, c) => (u.pathname.endsWith("/OphalenCatalogus") ? json(CATALOG) : more(u, c));
+}
+
+describe("rws source", () => {
+  test("registered, read-only tools", () => {
+    expect(sources.some((src) => src.id === "rws" && src.tools.some((t) => t.name === "rws_locations"))).toBe(true);
+    for (const t of source.tools) expect(t.readOnly).toBe(true);
+  });
+});
+
+describe("rws_locations", () => {
+  test("by name: code, naam, lat, lon, grootheden", async () => {
+    const r = (await call("rws_locations", { query: "lobith" }, routes())) as { locaties: Obj[] };
+    expect(r.locaties.map((l) => l.code)).toEqual(["lobith.bovenrijn.haven", "lobith.bovenrijn.tolkamer"]);
+    expect(r.locaties[1]).toEqual({ code: "lobith.bovenrijn.tolkamer", naam: "Lobith Tolkamer", lat: 51.855, lon: 6.11, grootheden: ["OW:WATHTE", "OW:Q"] });
+  });
+  test("narrowed to a grootheid", async () => {
+    const r = (await call("rws_locations", { query: "lobith", grootheid: "WATHTE" }, routes())) as { locaties: Obj[] };
+    expect(r.locaties.map((l) => l.code)).toEqual(["lobith.bovenrijn.tolkamer"]);
+  });
+  test("an upstream 500 is an UpstreamError", async () => {
+    const e = await fails("rws_locations", { query: "lobith" }, () => json({}, 500));
+    expect(e).toBeInstanceOf(UpstreamError);
+    expect(world().calls.length).toBeGreaterThan(0);
+  });
+  test("nothing found: an empty list with a hint in let", async () => {
+    const r = await call("rws_locations", { query: "atlantis" }, routes());
+    expect(r.locaties).toEqual([]);
+    expect(String(r.let)).toContain("shorter");
+  });
+});
+
+describe("rws_raw", () => {
+  test("POSTs the JSON body verbatim to the named DD-API service; raw passthrough", async () => {
+    const body = '{"LocatieLijst":[{"Code":"hoekvanholland"}]}';
+    const r = await call("rws_raw", { dienst: "OphalenLaatsteWaarnemingen", body }, (u) => (u.pathname === "/ONLINEWAARNEMINGENSERVICES/OphalenLaatsteWaarnemingen" ? json({ Succesvol: true, WaarnemingenLijst: [] }) : undefined));
+    expect(r).toEqual({ Succesvol: true, WaarnemingenLijst: [] });
+    expect(world().calls[0]?.method).toBe("POST");
+    expect(world().calls[0]?.body).toBe(body);
+    expect(source.tools.find((t) => t.name === "rws_raw")?.raw).toBe(true);
+  });
+  test("the catalog service lives under METADATASERVICES", async () => {
+    await call("rws_raw", { dienst: "OphalenCatalogus", body: "{}" }, (u) => (u.pathname === "/METADATASERVICES/OphalenCatalogus" ? json({ Succesvol: true }) : undefined));
+    expect(world().calls).toHaveLength(1);
+  });
+  test("a body that is not JSON is a ToolInputError, nothing sent", async () => {
+    const e = await fails("rws_raw", { dienst: "OphalenWaarnemingen", body: "Code=lobith" }, () => json({}));
+    expect(e).toBeInstanceOf(ToolInputError);
+    expect(world().calls).toHaveLength(0);
+  });
+});
