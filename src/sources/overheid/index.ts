@@ -148,16 +148,19 @@ const overviewTool = defineTool({
 const getTool = defineTool({
   name: "overheid_get",
   raw: true,
-  title: "GET a government API URL",
+  title: "GET or POST a government API URL",
   description:
-    "GET a public http(s) URL as JSON or text, for APIs overheid_query doesn't speak (Luchtmeetnet, Woo, TenderNed, " +
-    "SRU). URL patterns: overheid_sources `api.basis`. No API key is sent; binaries and JSON over 512 KB are refused.",
+    "GET a public http(s) URL as JSON or text (POST with `body`: RWS DD-API), for APIs overheid_query doesn't speak " +
+    "(Luchtmeetnet, Woo, TenderNed, SRU). URL patterns: overheid_sources `api.basis`. No API key is sent; binaries and " +
+    "JSON over 512 KB are refused.",
   parameters: Schema.Struct({
     url: str("Full public http(s) URL.", { min: 8 }),
+    body: optStr("Query body; makes it a POST (JSON, else a form)."),
   }),
   readOnly: true,
-  // any host: 8 000 is under the common 8 KB request-line limit (nginx, Apache 8 190); RDW took 10 856 (probed 2026-12)
-  argLimits: { url: 8000 },
+  // any host: 8 000 is under the common 8 KB request-line limit (nginx, Apache 8 190); RDW took 10 856 (probed 2026-12).
+  // A body is a query, not an upload: 16 000 fits a DD-API request with a long location list.
+  argLimits: { url: 8000, body: 16000 },
   positional: ["url"],
   handler(input) {
     return getUrl(input);

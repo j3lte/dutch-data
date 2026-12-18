@@ -4,8 +4,9 @@
  */
 import { Effect, type Scope } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
+import { AppConfig } from "../../core/config.ts";
 import { fromPure, inputError, type ToolInputError, UpstreamError } from "../../core/errors.ts";
-import type { Upstream } from "../../core/http/upstream.ts";
+import type { RequestSpec, Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
 import { classify, type CkanPackage } from "./access.ts";
 import { BRON_BY_ID, BRONNEN } from "./bronnen.ts";
@@ -22,6 +23,8 @@ import { locateArea } from "../shared/pdok.ts";
 /** `get`: largest body read; JSON beyond this is refused, text is cut. */
 export const MAX_GET_BYTES = 512 * 1024;
 const MAX_GET_TEXT = 100_000;
+/** The CLI's --full (written to a file, never into a chat): well past the DD-API catalog (7.5 MB), under Upstream's 64 MB. */
+const FULL_GET_BYTES = 32 * 1024 * 1024;
 const MAX_RESOURCES = 100;
 
 export interface CatalogFilterInput {
@@ -353,6 +356,10 @@ function binary(url: string, type: string): ToolInputError {
 /** An answer of overheid_get, before its body is read. */
 interface Reply {
   url: string;
+  /** the POST body, for the --full hint */
+  body: string | undefined;
+  /** --full: no cut, no 512 KB refusal */
+  full: boolean;
   status: number;
   /** content-type header ("" when absent) */
   ct: string;
@@ -383,7 +390,7 @@ function jsonReply(r: Reply, body: Body): { data: unknown } | undefined {
   if (body.truncated)
     throw inputError(
       `response larger than ${MAX_GET_BYTES / 1024} KB: ${r.url}`,
-      "Narrow the request with the API's own paging/limit parameters (e.g. $limit, rows, size, page).",
+      tooBigHint(r),
     );
   try {
     const data = JSON.parse(body.text) as unknown;
@@ -398,13 +405,13 @@ function jsonReply(r: Reply, body: Body): { data: unknown } | undefined {
 function textReply(r: Reply, body: Body): unknown {
   // no, a generic (octet-stream) or a wrong content type: NUL characters don't occur in text
   if (body.text.includes("\u0000")) throw binary(r.url, r.mime ? `binary (${r.mime})` : "binary (no content type)");
-  const cut = body.text.length > MAX_GET_TEXT || body.truncated;
+  const cut = body.truncated || (!r.full && body.text.length > MAX_GET_TEXT);
   return {
     url: r.url,
     status: r.status,
     contentType: r.ct || null,
     ...(cut ? { afgekapt: true } : {}),
-    tekst: body.text.slice(0, MAX_GET_TEXT),
+    tekst: r.full ? body.text : body.text.slice(0, MAX_GET_TEXT),
   };
 }
 
@@ -415,17 +422,52 @@ function reply(r: Reply, body: Body): unknown {
   return json ? json.data : textReply(r, body);
 }
 
-/** GET any public http(s) URL (SSRF guard on every hop). No API key is ever attached (dutch-data supports none for these APIs). */
+/** A JSON body says so; anything else goes as a form (key=value&…), the other body query APIs take. */
+function bodyType(body: string): string {
+  try {
+    JSON.parse(body);
+    return "application/json";
+  } catch {
+    return "application/x-www-form-urlencoded";
+  }
+}
+
+/**
+ * GET, or POST when a body is given (query APIs that take their parameters in the body, like Rijkswaterstaat's
+ * DD-API). A POST is not retried: a generic endpoint may not be idempotent.
+ */
+/** Single quotes for a shell argument. */
+function shellQuote(s: string): string {
+  return `'${s.replace(/'/g, "'\\''")}'`;
+}
+
+/**
+ * Narrow the request first; when the whole reply is needed, the CLI's --full writes it to a file, from which the agent
+ * reads parts (jq, head) instead of pulling megabytes into the chat.
+ */
+function tooBigHint(r: Reply): string {
+  const cmd = `dutch-data overheid get ${shellQuote(r.url)}${r.body === undefined ? "" : ` --body ${shellQuote(r.body)}`} --full > /tmp/reply.json`;
+  return `Narrow the request with the API's own paging/limit parameters (e.g. $limit, rows, size, page). Need all of it? From a shell: ${cmd}, then read parts of the file (jq, head).`;
+}
+
+function getSpec(url: string, body: string | undefined): RequestSpec {
+  if (body === undefined) return requestSpec(url, { headers: { accept: "application/json" }, timeoutMs: 30_000 });
+  const spec = requestSpec(url, { headers: { accept: "application/json", "content-type": bodyType(body) }, timeoutMs: 30_000, retries: 0 });
+  return { ...spec, method: "POST", body };
+}
+
+/** GET (or POST) any public http(s) URL (SSRF guard on every hop). No API key is ever attached (dutch-data supports none for these APIs). */
 export const getUrl = Effect.fn("overheid.getUrl")(
-  function* (i: { url: string }): Effect.fn.Return<unknown, ToolFailure, Upstream | Scope.Scope> {
+  function* (i: { url: string; body?: string }): Effect.fn.Return<unknown, ToolFailure, Upstream | AppConfig | Scope.Scope> {
     const url = yield* fromPure(() => httpUrl(i.url));
-    const spec = requestSpec(url, { headers: { accept: "application/json" }, timeoutMs: 30_000 });
+    const full = (yield* AppConfig).fullOutput;
+    const spec = getSpec(url, i.body);
     const res = yield* open(spec);
     const ct = res.headers["content-type"] ?? "";
-    const r: Reply = { url, status: res.status, ct, mime: (ct.split(";")[0] ?? "").trim().toLowerCase() };
+    const r: Reply = { url, body: i.body, full, status: res.status, ct, mime: (ct.split(";")[0] ?? "").trim().toLowerCase() };
     // refused before the body is read; the scope releases the unread response
     if (BINARY_TYPE.test(r.mime)) return yield* binary(url, r.mime);
-    const body = yield* readCapped(res, spec, MAX_GET_BYTES);
+    const body = yield* readCapped(res, spec, full ? FULL_GET_BYTES : MAX_GET_BYTES);
     return yield* fromPure(() => reply(r, body));
   },
   Effect.scoped,

@@ -267,18 +267,20 @@ export function findTool(source: Source, command: string): ToolDef | undefined {
   return undefined;
 }
 
-/** Output flags (--json, --toon, --pretty) and --help/-h, wherever they appear; the rest is the command line. */
-function cliOptions(argv: readonly string[]): { format: Format; help: boolean; rest: string[] } {
+/** Output flags (--json, --toon, --pretty), --full and --help/-h, wherever they appear; the rest is the command line. */
+function cliOptions(argv: readonly string[]): { format: Format; help: boolean; full: boolean; rest: string[] } {
   let format: Format = "pretty";
   let help = false;
+  let full = false;
   const rest: string[] = [];
   for (const a of argv) {
     const f = OUTPUT_FLAGS.get(a);
     if (f) format = f;
     else if (a === "--help" || a === "-h") help = true;
+    else if (a === "--full") full = true;
     else rest.push(a);
   }
-  return { format, help, rest };
+  return { format, help, full, rest };
 }
 
 /** Why a raw tool under RAW_TOOLS=false, or a source that SOURCES leaves out or that misses its env, can't run. */
@@ -327,7 +329,7 @@ const runSourceCommand = Effect.fn("app.runSourceCommand")(function* (
 export const runCli = Effect.fn("app.runCli")(function* (sourceId: string, argv: readonly string[], list: readonly Source[] = sources): Effect.fn.Return<CliResult, CliError, ToolServices> {
   const source = list.find((s) => s.id === sourceId);
   if (!source) return yield* new CliError({ message: `unknown source or command "${sourceId}"\n\n${cliHelp(list)}` });
-  const { format, help, rest } = cliOptions(argv);
+  const { format, help, full, rest } = cliOptions(argv);
   const [command, ...args] = rest;
   if (!command) return { text: sourceHelp(source), stale: [] };
   // output flags mean nothing to a command (it prints text); --help is passed on, the command answers it
@@ -336,10 +338,13 @@ export const runCli = Effect.fn("app.runCli")(function* (sourceId: string, argv:
   const tool = findTool(source, command);
   if (!tool) return yield* new CliError({ message: `unknown command "${command}" for ${source.id}\n\n${sourceHelp(source)}` });
   if (help) return { text: usage(source, tool), stale: [] };
-  const refused = refusal(yield* AppConfig, list, source, tool);
+  const config = yield* AppConfig;
+  const refused = refusal(config, list, source, tool);
   if (refused) return yield* new CliError({ message: refused });
   const input = yield* parsedInput(tool, args, source);
-  const outcome = yield* runTool(tool, input, { decode: true, deadline: false, format });
+  // --full: this call only, so a raw tool returns its whole reply (to be written to a file)
+  const run = runTool(tool, input, { decode: true, deadline: false, format });
+  const outcome = yield* (full ? Effect.provideService(run, AppConfig, { ...config, fullOutput: true }) : run);
   if (outcome.isError) return yield* new CliError({ message: failureText(outcome.text, source, tool) });
   return { text: outcome.text, stale: outcome.stale };
 });
@@ -397,7 +402,8 @@ Usage:
   dutch-data cache query <source> <sql>   ad-hoc SQL on one source's cache (JSON bodies: json_extract)
   dutch-data --version | --help
 
-Output: pretty JSON (default), --json (NDJSON), --toon (TOON).
+Output: pretty JSON (default), --json (NDJSON), --toon (TOON). --full: a raw tool's whole reply, no size cap
+(overheid get); write it to a file (> /tmp/reply.json) and read parts of it.
 MCP results (mcp, serve): --toon or --json, else OUTPUT_FORMAT, else TOON.
 Environment: see https://github.com/j3lte/dutch-data#configuration
 `;

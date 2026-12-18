@@ -165,6 +165,24 @@ describe("parseToolArgs", () => {
 });
 
 describe("runCli", () => {
+  test("--full sets AppConfig.fullOutput for that one call, wherever it appears; without it, it stays off", async () => {
+    const probe = defineTool({
+      name: "probe_full",
+      description: "Reports fullOutput.",
+      parameters: Schema.Struct({ q: optStr("Anything.") }),
+      readOnly: true,
+      handler: () =>
+        Effect.gen(function* () {
+          return { full: (yield* AppConfig).fullOutput };
+        }),
+    });
+    const src: Source = { id: "probe", name: "Probe", homepage: "https://probe.example", description: "probe", defaultTtlSeconds: 60, tools: [probe] };
+    const list: readonly Source[] = [makeMetaSource([src]), src];
+    const run = (argv: string[]) => runTest(runCli("probe", argv, list).pipe(Effect.map((r) => JSON.parse(r.text) as { full: boolean })));
+    expect(await run(["full", "--full"])).toEqual({ full: true });
+    expect(await run(["--full", "full", "--q", "x"])).toEqual({ full: true });
+    expect(await run(["full"])).toEqual({ full: false });
+  });
   test("unknown source", async () => {
     expect((await cliError("nope", [])).message).toStartWith('unknown source or command "nope"');
   });

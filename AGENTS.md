@@ -105,7 +105,8 @@ commit specs or plans, and never put them in `docs/`, which holds user-facing do
 
 - **Judge new work against [SCOPE.md](SCOPE.md)** before you start a new source, tool or behaviour change: official
   public body, mostly documented stable APIs (experimental allowed, no scraping), read-only, no key (or its own keyed
-  source). A new source starts only from an accepted "New data source" issue.
+  source). An external contributor's new source starts only from an accepted "New data source" issue; the
+  maintainer (and agents working for them) may start one directly.
 - **Drafting an issue for this repo:** follow "Issues written with AI" in [CONTRIBUTING.md](CONTRIBUTING.md): one
   problem per issue, the tool call or command first, no pasted specs or rewritten skills. Never file issues for the
   user's own project here.
@@ -128,7 +129,8 @@ commit specs or plans, and never put them in `docs/`, which holds user-facing do
   Development and CI use the latest Bun, pinned in `.bun-version`; the CI smoke matrix also runs the bundle on Bun
   1.2.0, the `engines` floor. Never write a literal `import("node:sqlite")`: Bun 1.2.x and 1.3.0 resolve it at load
   time and refuse to start (see `src/db/node.ts`).
-- **All tools are read-only** and never expose arbitrary SQL. `CacheStore.query` is internal/CLI only
+- **All tools are read-only** and never expose arbitrary SQL. POST is allowed for query APIs that take their parameters
+  in the body (Rijkswaterstaat's DD-API, `overheid_get` with `body`): a query, never an upload or a change. `CacheStore.query` is internal/CLI only
   (`dutch-data cache query`).
 - **Errors** are tagged (`src/core/errors.ts`) and part of every function's type. Handlers fail with
   `ToolInputError` (bad input, with a hint the LLM can act on), `UpstreamError` (from `Upstream`) or

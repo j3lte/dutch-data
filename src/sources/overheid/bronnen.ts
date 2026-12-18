@@ -185,7 +185,7 @@ export const BRONNEN: readonly Bron[] = [
       voorbeeld: "POST …/ONLINEWAARNEMINGENSERVICES/OphalenLaatsteWaarnemingen {\"LocatieLijst\":[{\"Code\":\"hoekvanholland\"}],\"AquoPlusWaarnemingMetadataLijst\":[{\"AquoMetadata\":{\"Compartiment\":{\"Code\":\"OW\"},\"Grootheid\":{\"Code\":\"WATHTE\"}}}]}",
     },
     geverifieerd: "live",
-    let: "De oude host waterwebservices.rijkswaterstaat.nl (paden met _DBO) is uitgeschakeld (404). DD-API 2.0: paden zonder _DBO, locatiecodes zijn namen (hoekvanholland, lobith.bovenrijn.haven) uit METADATASERVICES/OphalenCatalogus. Geodata van RWS staat als WFS/WMS in de catalogus.",
+    let: "De oude host waterwebservices.rijkswaterstaat.nl (paden met _DBO) is uitgeschakeld (404). DD-API 2.0: paden zonder _DBO, locatiecodes zijn namen (hoekvanholland, lobith.bovenrijn.haven) uit METADATASERVICES/OphalenCatalogus (7,5 MB: te groot voor overheid_get; via de CLI met --full naar een bestand). Met overheid_get: url = …/ONLINEWAARNEMINGENSERVICES/<dienst>, body = de JSON (POST); korte periodes, antwoorden boven 512 KB worden geweigerd. Geodata van RWS staat als WFS/WMS in de catalogus.",
   },
   {
     id: "luchtmeetnet",

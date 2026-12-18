@@ -25,7 +25,8 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   politie: 21_500,
   tk: 27_000,
   rechtspraak: 8_700,
-  overheid: 8_600,
+  // 8 555 after overheid_query's gebied (2026-12-18); +129 for overheid_get's POST body argument (8 684)
+  overheid: 8_750,
   // measured 3 177 bytes for its three tools (2026-12-18); wetten_raw's description carries the SRU's index list
   wetten: 3_300,
 };

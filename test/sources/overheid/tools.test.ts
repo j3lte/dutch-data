@@ -376,6 +376,35 @@ describe("overheid_get: SSRF guard, no credentials", () => {
     expect(calls()[0]!.body).toBeUndefined();
     expect(Object.keys(calls()[0]!.headers).sort()).toEqual(["accept", "user-agent"]);
   });
+  test("a body makes it a POST: JSON body as application/json, no credentials", async () => {
+    const body = '{"LocatieLijst":[{"Code":"hoekvanholland"}]}';
+    const r = await call("overheid_get", { url: `${PUBLIC}/query`, body }, () => json({ ok: true }));
+    expect(r).toEqual({ ok: true });
+    expect(calls()[0]!.method).toBe("POST");
+    expect(calls()[0]!.body).toBe(body);
+    expect(calls()[0]!.headers["content-type"]).toBe("application/json");
+    expect(Object.keys(calls()[0]!.headers).sort()).toEqual(["accept", "content-type", "user-agent"]);
+  });
+  test("a body that is not JSON is sent as a form", async () => {
+    await call("overheid_get", { url: `${PUBLIC}/query`, body: "q=water&rows=5" }, () => json({}));
+    expect(calls()[0]!.method).toBe("POST");
+    expect(calls()[0]!.headers["content-type"]).toBe("application/x-www-form-urlencoded");
+  });
+  test("a POST is not retried (a generic endpoint may not be idempotent); a GET is", async () => {
+    const post = await fails("overheid_get", { url: `${PUBLIC}/query`, body: "{}" }, () => text("busy", 503));
+    expect(post).toBeInstanceOf(UpstreamError);
+    expect(calls()).toHaveLength(1);
+    await fails("overheid_get", { url: `${PUBLIC}/query` }, () => text("busy", 503));
+    expect(calls().length).toBeGreaterThan(1);
+  });
+  test("a POST to a private address is refused like a GET", async () => {
+    const e = await fails("overheid_get", { url: "http://169.254.169.254/latest", body: "{}" }, () => json({}));
+    expect(e).toBeInstanceOf(UpstreamError);
+    expect(calls()).toHaveLength(0);
+  });
+  test("argument limits: url 8 000, body 16 000", () => {
+    expect(tool("overheid_get").argLimits).toEqual({ url: 8000, body: 16000 });
+  });
   test("text answers are returned cut; oversized JSON is refused", async () => {
     const route: Route = (u) =>
       u.pathname === "/xml" ? text(`<r>${"x".repeat(150_000)}</r>`, 200, "application/xml") : json({ big: "y".repeat(600 * 1024) });
@@ -383,6 +412,20 @@ describe("overheid_get: SSRF guard, no credentials", () => {
     expect(t).toMatchObject({ status: 200, contentType: "application/xml", afgekapt: true });
     expect((t.tekst as string).length).toBe(100_000);
     expect(await fails("overheid_get", { url: `${PUBLIC}/big.json` }, route)).toBeInstanceOf(ToolInputError);
+  });
+  test("the 512 KB cap: the refusal names the CLI's --full with a file; --full (fullOutput) returns it whole", async () => {
+    const big = { big: "y".repeat(600 * 1024) };
+    const e = await fails("overheid_get", { url: `${PUBLIC}/big.json`, body: "{}" }, () => json(big));
+    expect(e).toBeInstanceOf(ToolInputError);
+    const hint = (e as ToolInputError).hint ?? "";
+    expect(hint).toContain("--full");
+    expect(hint).toContain("> /tmp/");
+    expect(hint).toContain("--body");
+    const r = await runTest(callE("overheid_get", { url: `${PUBLIC}/big.json` }), { route: () => json(big), fullOutput: true });
+    expect((r.big as string).length).toBe(600 * 1024);
+    const t = await runTest(callE("overheid_get", { url: `${PUBLIC}/xml` }), { route: () => text(`<r>${"x".repeat(150_000)}</r>`, 200, "application/xml"), fullOutput: true });
+    expect(t.afgekapt).toBeUndefined();
+    expect((t.tekst as string).length).toBe(150_007);
   });
   test("a body over 512 KB is cut at 512 KB without reading the rest", async () => {
     let pulled = 0;

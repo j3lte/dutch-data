@@ -283,6 +283,20 @@ export const cases: LiveCase[] = [
     },
   },
   {
+    name: "get post rws dd-api",
+    async run() {
+      const body = JSON.stringify({
+        LocatieLijst: [{ Code: "hoekvanholland" }],
+        AquoPlusWaarnemingMetadataLijst: [{ AquoMetadata: { Compartiment: { Code: "OW" }, Grootheid: { Code: "WATHTE" } } }],
+      });
+      const r = obj(
+        await callTool("overheid_get", { url: "https://ddapi20-waterwebservices.rijkswaterstaat.nl/ONLINEWAARNEMINGENSERVICES/OphalenLaatsteWaarnemingen", body }),
+      );
+      assert(r.Succesvol === true, `Succesvol ${String(r.Succesvol)}`);
+      assert(arr(r.WaarnemingenLijst).length > 0, "no water level series for Hoek van Holland");
+    },
+  },
+  {
     name: "get refuses private hosts",
     async run() {
       for (const url of ["http://127.0.0.1/", "http://169.254.169.254/latest/meta-data/"]) {

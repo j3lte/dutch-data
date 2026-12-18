@@ -65,6 +65,8 @@ export interface TestOptions {
   clock?: "live" | "test";
   /** AppConfig.processMode (not an env var: the CLI sets it from the command). Default "cli". */
   processMode?: ProcessMode;
+  /** AppConfig.fullOutput (the CLI's --full). Default false. */
+  fullOutput?: boolean;
 }
 
 let current: TestWorld = { calls: [], cacheDir: "", forks: [] };
@@ -121,7 +123,7 @@ function recordingBackground(w: TestWorld): Layer.Layer<Background, never, AppCo
 function testLayer(w: TestWorld, o: TestOptions): Layer.Layer<LayerServices> {
   const http = FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch, fakeFetch(w, o.route ?? (() => undefined)))));
   // A bad `env` is a test bug: die instead of widening every test's error type with ConfigError
-  const config = Layer.orDie(configFromEnv({ CACHE_DIR: w.cacheDir, ...o.env }, o.processMode ? { processMode: o.processMode } : {}));
+  const config = Layer.orDie(configFromEnv({ CACHE_DIR: w.cacheDir, ...o.env }, { ...(o.processMode ? { processMode: o.processMode } : {}), ...(o.fullOutput ? { fullOutput: true } : {}) }));
   const logLevel = process.env.LOG_LEVEL;
   const logger = loggerLayer(logLevel !== undefined && isLogLevel(logLevel) ? logLevel : "error");
   const store = cacheStoreLayer.pipe(Layer.provide(Layer.merge(config, sqliteFilesLayer)));

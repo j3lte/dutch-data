@@ -84,6 +84,9 @@ const ADDED_SINCE_020: Record<string, Record<string, Record<string, unknown>>> =
       description: "Area name ('Utrecht', 'provincie Gelderland', 'Lombok Utrecht'): rows inside it only. OGC API, ArcGIS, WFS.",
     },
   },
+  overheid_get: {
+    body: { type: "string", description: "Query body; makes it a POST (JSON, else a form)." },
+  },
 };
 
 /** Fails the test when `tool`'s input JSON Schema differs from its 0.2.0 snapshot (plus its additions since). */

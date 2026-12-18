@@ -38,8 +38,8 @@ Size is irrelevant: a one-line fix and a rewrite face the same bar. Reactions an
   to fix; report it to them, and here only if a tool should warn about it.
 - **Changes to an existing tool or skill**: the bar above.
 - **New data sources**: in scope when the API meets every point in
-  [New sources](#new-sources). Open a "New data source" issue first; a source starts only after that issue is
-  accepted.
+  [New sources](#new-sources). External contributors open a "New data source" issue first; their source starts only
+  after that issue is accepted. The maintainer may start a source directly.
 
 ## New sources
 

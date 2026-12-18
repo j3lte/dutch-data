@@ -52,6 +52,11 @@ export interface Config {
    * in the background there; "cli" (one-shot commands, the default) exits after its answer.
    */
   processMode: ProcessMode;
+  /**
+   * Not an env var: the CLI's --full, for one call. Raw tools then return their whole reply instead of refusing or
+   * cutting it at their cap; meant for writing to a file, never set by the MCP servers.
+   */
+  fullOutput: boolean;
   /** WETTEN_INDEX: build the local wetten search index automatically (default on; off|false|0 disables it). */
   wettenIndex: boolean;
 }
@@ -192,6 +197,7 @@ export function loadConfig(env: Env = process.env): Config {
     outputFormat,
     sourceEnv: Object.freeze(readSourceEnv(env, SOURCE_ENV)),
     processMode: "cli",
+    fullOutput: false,
     wettenIndex: bool(env, "WETTEN_INDEX", true),
   });
 }
@@ -207,6 +213,8 @@ export interface ConfigOverrides {
   /** A --toon/--json flag: wins over OUTPUT_FORMAT. */
   outputFormat?: OutputFormat;
   processMode?: ProcessMode;
+  /** --full on a tool command. */
+  fullOutput?: boolean;
 }
 
 /** Parse `env`, then apply `o`. Invalid env fails with ConfigError. */
