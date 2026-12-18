@@ -200,6 +200,12 @@ export const cases: LiveCase[] = [
       const pcts = r.rijen.map((x) => x.verschil_pct as number);
       assert(r.rijen.length === 10 && pcts.every((v, i) => typeof v === "number" && (i === 0 || v <= (pcts[i - 1] as number))), `rows ${JSON.stringify(pcts)}`);
       assert(r.vergelekenMet === "2015 (2015JJ00)" && String(r.let).includes("herindelingen"), `vergelekenMet ${r.vergelekenMet}, let ${r.let}`);
+      // 2014 has only "95 jaar of ouder" above 94: 90+ counts it (without it, 2014 → 2015 looked like +27 %)
+      const old = await result("cbs_population", { ageBands: "90+", period: "2015", compareTo: "2014" });
+      const p90 = old.rijen[0]?.verschil_pct as number;
+      assert(p90 > 0 && p90 < 10 && String(old.let).includes("2014"), `90+ 2014 → 2015 ${p90}%, let ${old.let}`);
+      const grijs = await result("cbs_query", { table: "37296ned", measures: "Grijze druk", compareTo: "2015" });
+      assert(grijs.kolommen.verschil?.eenheid === "procentpunt", `grijze druk verschil ${JSON.stringify(grijs.kolommen.verschil)}`);
       const age = await result("cbs_population", { level: "gemeente", gemiddeldeLeeftijd: true, compareTo: "2015", top: 5, sortBy: "verschil" });
       assert(age.rijen.length === 5 && typeof age.rijen[0]?.verschil === "number", `mean age change ${JSON.stringify(age.rijen[0])}`);
     },

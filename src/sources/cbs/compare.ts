@@ -28,6 +28,8 @@ export interface ComparePeriods {
   filter: string;
   /** Decimals of the value compared (the measure's; 1 for a mean age). */
   decimals?: number | undefined;
+  /** The caller's default ranking (a mean age ranks on years); else verschil for a %, verschil_pct for counts. */
+  sortBy?: ChangeKey | undefined;
 }
 
 export interface RankOptions {
@@ -38,15 +40,42 @@ export interface RankOptions {
 
 /** Codes that herindelingen renumber: gemeenten, wijken, buurten. */
 const MUNICIPAL = /^(GM|WK|BU)/;
-const ONE_PERIOD_HINT = "compareTo compares two single periods, e.g. period 2025 (or omitted: the latest), compareTo 2015.";
+const ONE_PERIOD_HINT =
+  "compareTo takes one period of the same frequency as period: e.g. 2015 (a year), 2015-03 (a month) or 2015Q1 (a quarter); period omitted = the latest of that frequency.";
+/** A CBS period code's frequency: `2025KW01` → KW. */
+const KIND_NAME: Readonly<Record<string, string>> = { JJ: "year", HJ: "half year", KW: "quarter", MM: "month" };
+/** `%` and `procent`: a change of a percentage is in procentpunten, and a % of a % misleads. */
+const PERCENT = /^\s*(%|procent)/i;
 
-/** `period` (default the latest) and `compareTo`, each exactly one code of the time dimension, and different. */
-export function pickPeriods(t: Dim, cl: CodeList, period: string, compareTo: string): ComparePeriods {
-  const cur = onePeriod(cl, period, "period");
+function kindOf(code: string): string {
+  return code.slice(4, 6);
+}
+
+function kindName(code: string): string {
+  return KIND_NAME[kindOf(code)] ?? `"${kindOf(code)}" period`;
+}
+
+/**
+ * `compareTo` and `period` (omitted: the latest period of compareTo's frequency), each exactly one code of the time
+ * dimension, of the same frequency (a year minus a quarter means nothing), compareTo the earlier one.
+ */
+export function pickPeriods(t: Dim, cl: CodeList, period: string | undefined, compareTo: string): ComparePeriods {
   const prev = onePeriod(cl, compareTo, "compareTo");
-  if (cur === prev) throw inputError(`period and compareTo must differ (both )`, "compareTo is the period to compare with, e.g. 2015.");
+  const cur = period === undefined ? latestOfKind(cl, kindOf(prev)) : onePeriod(cl, period, "period");
+  if (cur === prev) throw inputError(`period and compareTo must differ (both ${cur})`, "compareTo is the earlier period to compare with, e.g. 2015.");
+  if (kindOf(cur) !== kindOf(prev))
+    throw inputError(`period ${cur} is a ${kindName(cur)}, compareTo ${prev} a ${kindName(prev)}`, "Compare periods of the same frequency, or leave period out: the latest period of compareTo's frequency.");
+  // same frequency: the codes (YYYY + kind + number) order chronologically as strings
+  if (prev > cur) throw inputError(`compareTo must be earlier than period (${prev} is after ${cur})`, "Swap them; ascending true ranks the biggest falls first.");
   const title = new Map(cl.codes.map((c) => [c.id, c.title]));
   return { time: t.id, cur, prev, curTitle: title.get(cur) ?? cur, prevTitle: title.get(prev) ?? prev, filter: `${prev},${cur}` };
+}
+
+/** The newest code of one frequency (code lists are in table order: oldest first). */
+function latestOfKind(cl: CodeList, kind: string): string {
+  let last = "";
+  for (const c of cl.codes) if (kindOf(c.id) === kind) last = c.id;
+  return last;
 }
 
 function onePeriod(cl: CodeList, expr: string, field: string): string {
@@ -60,7 +89,7 @@ export const comparePeriods = Effect.fn("cbs.comparePeriods")(function* (meta: M
   const t = meta.dims.find(isTime);
   if (!t) return yield* inputError(`${meta.id} has no time dimension to compare`, "Drop compareTo.");
   const cl = yield* getCodes(meta, t.id);
-  const p = yield* fromPure(() => pickPeriods(t, cl, period?.trim() || "laatste", compareTo));
+  const p = yield* fromPure(() => pickPeriods(t, cl, period?.trim() || undefined, compareTo));
   p.geo = meta.dims.find(isGeo)?.id;
   return p;
 });
@@ -115,7 +144,9 @@ export function rankChange(rows: readonly Row[], o: RankOptions): { rows: Row[];
 
 /** Turn a two-period result into the compared one (in place): paired, ranked rows, change columns, notes. */
 export function applyCompare(r: Result, spec: ComparePeriods, value: string, col: Column, o: RankOptions, drop: readonly string[] = []): Result {
-  const ranked = rankChange(pairRows(r.rijen, spec, value, drop), o);
+  const pctUnit = isPercent(col.eenheid);
+  const sortBy = o.sortBy ?? spec.sortBy ?? (pctUnit ? "verschil" : "verschil_pct");
+  const ranked = rankChange(pairRows(r.rijen, spec, value, drop), { ...o, sortBy });
   r.rijen = ranked.rows;
   r.kolommen = changeColumns(col, spec);
   r.vast[spec.time] = `${spec.curTitle} (${spec.cur})`;
@@ -128,8 +159,12 @@ export function applyCompare(r: Result, spec: ComparePeriods, value: string, col
   return r;
 }
 
+function isPercent(unit: string | undefined): boolean {
+  return !!unit && PERCENT.test(unit);
+}
+
 function changeColumns(col: Column, spec: ComparePeriods): Record<string, Column> {
-  const unit = col.eenheid ? { eenheid: col.eenheid } : {};
+  const unit = isPercent(col.eenheid) ? { eenheid: "procentpunt" } : col.eenheid ? { eenheid: col.eenheid } : {};
   return {
     waarde: { ...col, titel: `${col.titel}, ${spec.curTitle}` },
     vorige_waarde: { ...col, titel: `${col.titel}, ${spec.prevTitle}` },
@@ -167,9 +202,22 @@ export function changeMeasure(ms: readonly Measure[]): Measure {
   return m;
 }
 
+/** A percentage ranks on its change in procentpunten: verschil_pct would rank a % of a %. */
+export function checkPercentSort(m: Measure, sortBy: string | undefined): void {
+  if (sortBy === "verschil_pct" && isPercent(m.unit))
+    throw inputError(`${m.title} is a percentage: its change is verschil, in procentpunten`, "Use sortBy verschil (the default for a %); verschil_pct would be a % of a %.");
+}
+
+/** The measure a change is computed on, checked against sortBy; refused before any data request. */
+export function compareMeasure(ms: readonly Measure[], sortBy: string | undefined): Measure {
+  const m = changeMeasure(ms);
+  checkPercentSort(m, sortBy);
+  return m;
+}
+
 /** Fetch both periods (planned as rows × 2: `top` only shortens the answer) and pair them. */
 export const runCompare = Effect.fn("cbs.runCompare")(function* (q: Query, cmp: ComparePeriods, o: RankOptions & { maxRows?: number | undefined }): Effect.fn.Return<Result, MetaError, MetaServices> {
-  const m = yield* fromPure(() => changeMeasure(q.measures));
+  const m = yield* fromPure(() => compareMeasure(q.measures, o.sortBy));
   const r = yield* run(q, yield* planWithin(q, o.maxRows ?? MAX_ROWS, (p) => p.rows));
   return applyCompare(r, { ...cmp, decimals: m.decimals }, m.key, column(m), o);
 });

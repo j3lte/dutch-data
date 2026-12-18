@@ -74,7 +74,10 @@ export function snapshotTool(name: string): SnapshotTool {
 }
 
 /** cbs compareTo (#28): on cbs_query and cbs_population. */
-const CBS_COMPARE_TO = { type: "string", description: "One period to compare `period` with, e.g. `2015`: one row per series with the change, ranked." };
+const CBS_COMPARE_TO = {
+  type: "string",
+  description: "One earlier period of the same frequency as `period` (default its latest), e.g. `2015`: one row per series with the change, ranked.",
+};
 
 /**
  * Optional arguments added after 0.2.0, per tool, as their JSON Schema. Additive only: an old call still decodes the
@@ -90,7 +93,7 @@ const ADDED_SINCE_020: Record<string, Record<string, Record<string, unknown>>> =
   },
   cbs_query: {
     compareTo: CBS_COMPARE_TO,
-    sortBy: { type: "string", enum: ["verschil", "verschil_pct"], description: "With compareTo: rank on verschil or verschil_pct (default)." },
+    sortBy: { type: "string", enum: ["verschil", "verschil_pct"], description: "With compareTo: rank on verschil or verschil_pct (default; verschil for a %)." },
   },
   cbs_population: {
     gemiddeldeLeeftijd: { type: "boolean", description: "Mean + median age per region, one row each; top/ascending rank on it." },
@@ -99,7 +102,7 @@ const ADDED_SINCE_020: Record<string, Record<string, Record<string, unknown>>> =
     sortBy: {
       type: "string",
       enum: ["value", "pct", "verschil", "verschil_pct"],
-      description: "With bands: rank on count or share; with compareTo: on verschil or verschil_pct (default).",
+      description: "With bands: rank on count or share; with compareTo: on verschil or verschil_pct (default; verschil for gemiddeldeLeeftijd).",
     },
     top: { type: "integer", minimum: 1, maximum: 10_000, description: "N highest rows (by sortBy with bands or compareTo)." },
   },

@@ -69,6 +69,19 @@ function isAll(s: string | undefined): boolean {
 export interface Band {
   label: string;
   ids: string[];
+  /** Lowest and highest age (Infinity for an open band like 65+); set by ageBands. */
+  lo?: number;
+  hi?: number;
+}
+
+/**
+ * An open class that the single years overlap ("95 jaar of ouder" next to 95…104): 03759ned has single years only up
+ * to 94 for 1988–2014, and this class instead. `high`: the codes it stands for (single years ≥ lo and the top class).
+ */
+export interface OpenClass {
+  id: string;
+  lo: number;
+  high: ReadonlySet<string>;
 }
 
 interface SingleAge {
@@ -121,7 +134,23 @@ function parseBand(b: string, usable: readonly SingleAge[]): Band {
   if (hi < lo) throw inputError(`age band "${b.trim()}" is empty`, "`tot` excludes the upper age (0 tot 15 = 0-14); `-` and `t/m` include it.");
   const ids = usable.filter((x) => x.age >= lo && (x.age <= hi || (x.plus && open))).map((x) => x.id);
   if (!ids.length) throw inputError(`no single-year ages for band ${b}`);
-  return { label: open ? `${lo}+` : `${lo}-${hi}`, ids };
+  return { label: open ? `${lo}+` : `${lo}-${hi}`, ids, lo, hi };
+}
+
+/** The open class the single years overlap (95+), with the codes it replaces; undefined when the list has none. */
+export function overlapOpen(cl: CodeList): OpenClass | undefined {
+  let maxSingle = -1;
+  const all: SingleAge[] = [];
+  for (const c of cl.codes) {
+    const m = c.title.match(SINGLE_AGE);
+    if (!m) continue;
+    const x = { id: c.id, age: Number(m[1]), plus: !!m[2] };
+    all.push(x);
+    if (!x.plus && x.age > maxSingle) maxSingle = x.age;
+  }
+  const open = all.find((x) => x.plus && x.age <= maxSingle);
+  if (!open) return undefined;
+  return { id: open.id, lo: open.age, high: new Set(all.filter((x) => x.id !== open.id && x.age >= open.age).map((x) => x.id)) };
 }
 
 /**
@@ -259,22 +288,30 @@ export const population = Effect.fn("cbs.population")(function* (input: Populati
   const o = cmp ? { ...input, period: cmp.filter } : input;
   if (input.gemiddeldeLeeftijd) return yield* averageAge(o, g, ages, lt, cmp);
   const bands = lt && BAND_SPEC.test(lt) ? yield* fromPure(() => ageBands(ages, lt)) : undefined;
-  const f = populationFilters(o, g, lt, bands);
+  // years without single years above 94 (1988–2014) have only "95 jaar of ouder": fetched when a band reaches 95
+  const open = bands ? reachedOpen(overlapOpen(ages), bands) : undefined;
+  const f = populationFilters(o, g, lt, bands, open);
   const q = yield* buildQuery(T_BEV, f, input.measures ?? "Bevolking op 1 januari", { top: bands || cmp ? undefined : input.top, asc: !!input.ascending });
-  if (bands) return yield* bandPopulation(q, bands, input, cmp);
+  if (bands) return yield* bandPopulation(q, { bands, open }, input, cmp);
   if (cmp) return yield* runCompare(q, cmp, input);
   return yield* run(q, yield* planWithin(q, input.maxRows ?? MAX_ROWS, (pl) => resultRows(q, pl)));
 });
 
 /** Single years summed into bands with `pct` of the total, ranked on count or share, or compared between two periods. */
-const bandPopulation = Effect.fn("cbs.bandPopulation")(function* (q: Query, bands: readonly Band[], input: PopulationInput, cmp: ComparePeriods | undefined): DemoFn<Result> {
+const bandPopulation = Effect.fn("cbs.bandPopulation")(function* (q: Query, spec: { bands: readonly Band[]; open: OpenClass | undefined }, input: PopulationInput, cmp: ComparePeriods | undefined): DemoFn<Result> {
+  const { bands, open } = spec;
   // refused before fetching: the single years can be summed into bands for one measure only
   if (q.measures.length !== 1) return yield* inputError("age bands sum one measure", `measures matched ${q.measures.length}; pick one (e.g. "Bevolking op 1 januari").`);
   const m = yield* fromPure(() => firstMeasure(q.measures));
-  // the single years collapse into one row per band; `top` applies after summing (with compareTo after pairing)
-  const p = yield* planWithin(q, input.maxRows ?? MAX_ROWS, (pl) => Math.min(rowsWithout(pl, ["Leeftijd"], bands.length), cmp ? Infinity : (input.top ?? Infinity)));
+  // the single years collapse into one row per band; `top` cuts after the download, so it does not lift the refusal
+  const p = yield* planWithin(q, input.maxRows ?? MAX_ROWS, (pl) => rowsWithout(pl, ["Leeftijd"], bands.length));
   const r = yield* run(q, p);
-  const rows = bandShares(r.rijen, m.key, bands);
+  const used = new Set<string>();
+  const rows = bandShares(r.rijen, m.key, bands, open, used);
+  if (open && used.size) {
+    const periods = [...used].map((p) => p || vastTitle(r, "Perioden") || "this period");
+    addNote(r, `${periods.join(", ")}: no single years above ${open.lo - 1}, ${open.lo}+ counted as one class (a band that splits it, like ${open.lo + 5}+, has no count)`);
+  }
   if (cmp) {
     // the count per band is compared; a share's change in % would be a % of a %
     r.rijen = rows;
@@ -348,7 +385,7 @@ const averageAge = Effect.fn("cbs.averageAge")(function* (input: PopulationInput
   addNote(r, "gemiddeldeLeeftijd/mediaanLeeftijd from single years (age a counts as a + 0.5, 105+ as 105.5); null when the ages don't add up to the total");
   for (const [lo, periods] of stats.openUsed) addNote(r, `${[...periods].join(", ")}: no single years above ${lo - 1}, ${lo}+ counted as ${openWeight(lo, codes)}`);
   // compareTo: the mean age per region in both periods, paired; the count and the median leave the rows
-  if (cmp) return applyCompare(r, { ...cmp, decimals: 1 }, "gemiddeldeLeeftijd", r.kolommen.gemiddeldeLeeftijd, input, [m.key, "mediaanLeeftijd"]);
+  if (cmp) return applyCompare(r, { ...cmp, decimals: 1, sortBy: "verschil" }, "gemiddeldeLeeftijd", r.kolommen.gemiddeldeLeeftijd, input, [m.key, "mediaanLeeftijd"]);
   rankAge(r, input);
   return r;
 });
@@ -478,11 +515,11 @@ function medianAge(counts: readonly number[], total: number): number {
 }
 
 /** Region (default NL01), period (default the latest), sex; age bands are fetched as their single years + the total (10000). */
-function populationFilters(input: PopulationInput, region: string | undefined, lt: string | undefined, bands: readonly Band[] | undefined): Record<string, string> {
+function populationFilters(input: PopulationInput, region: string | undefined, lt: string | undefined, bands: readonly Band[] | undefined, open?: OpenClass): Record<string, string> {
   const f = regionPeriod(region, input.period);
   addSex(f, input.sex);
   // bands: fetch the single years + the total (10000) in the same call, sum client-side, add pct of total
-  if (bands) f.Leeftijd = [...new Set(["10000", ...bands.flatMap((b) => b.ids)])].join(",");
+  if (bands) f.Leeftijd = [...new Set(["10000", ...bands.flatMap((b) => b.ids), ...(open ? [open.id] : [])])].join(",");
   else if (lt) f.Leeftijd = lt;
   return f;
 }
@@ -502,20 +539,59 @@ function regionPeriodSex(x: Row): string {
   return `${x.RegioS ?? ""}|${x.Perioden ?? ""}|${x.Geslacht ?? ""}`;
 }
 
-/** Single-year rows → one row per band with `pct` of the total (Leeftijd 10000) of the same region, period and sex. */
-export function bandShares(rows: readonly Row[], k: string, bands: readonly Band[]): Row[] {
+/** The open class when some band reaches its lowest age (a band ending below 95 never needs it). */
+function reachedOpen(open: OpenClass | undefined, bands: readonly Band[]): OpenClass | undefined {
+  return open && bands.some((b) => (b.hi ?? -1) >= open.lo) ? open : undefined;
+}
+
+/**
+ * Single-year rows → one row per band with `pct` of the total (Leeftijd 10000) of the same region, period and sex.
+ * `open`: in a group without any single year from its lowest age up, the open class counts in a band that covers all
+ * of it (65+, 95+) and makes a band that splits it (90-99, 100+) null; `used` collects those groups' periods.
+ */
+export function bandShares(rows: readonly Row[], k: string, bands: readonly Band[], open?: OpenClass, used?: Set<string>): Row[] {
   const totals = new Map<string, number>();
   for (const x of rows) {
     const v = num(x[k]);
     if (x.Leeftijd === "10000" && v !== null) totals.set(regionPeriodSex(x), v);
   }
   const out = sumBands(rows, "Leeftijd", k, bands);
+  if (open) fillOpen(out, openValues(rows, k, open), k, bands, open, used);
   for (const x of out) {
     const t = totals.get(regionPeriodSex(x));
     const v = num(x[k]);
     x.pct = t && v !== null ? pct(v, t) : null;
   }
   return out;
+}
+
+/** Per region/period/sex: the open class's count, for groups without any single year from its lowest age up. */
+function openValues(rows: readonly Row[], k: string, open: OpenClass): Map<string, number> {
+  const val = new Map<string, number>();
+  const high = new Set<string>();
+  for (const x of rows) {
+    const v = num(x[k]);
+    if (v === null) continue;
+    const id = String(x.Leeftijd);
+    if (id === open.id) val.set(regionPeriodSex(x), v);
+    else if (open.high.has(id)) high.add(regionPeriodSex(x));
+  }
+  for (const key of high) val.delete(key);
+  return val;
+}
+
+/** Band rows of groups with only the open class: add it to a band covering it, null a band that splits it. */
+function fillOpen(out: Row[], vals: ReadonlyMap<string, number>, k: string, bands: readonly Band[], open: OpenClass, used: Set<string> | undefined): void {
+  if (!vals.size) return;
+  const byLabel = new Map(bands.map((b) => [b.label, b]));
+  for (const x of out) {
+    const v = vals.get(regionPeriodSex(x));
+    const b = byLabel.get(String(x.leeftijd));
+    if (v === undefined || !b || (b.hi ?? -1) < open.lo) continue;
+    x[k] = b.hi === Infinity && (b.lo ?? Infinity) <= open.lo ? (num(x[k]) ?? 0) + v : null;
+    // "" when the period is fixed (in `vast`): the caller names it
+    used?.add(String(x.Perioden_titel ?? x.Perioden ?? ""));
+  }
 }
 
 /** With `top` or `sortBy`: rows with a value, sorted on the count or `pct` (highest first unless ascending), cut to `top`. */

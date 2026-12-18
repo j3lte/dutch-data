@@ -7,7 +7,7 @@ import { fromPure, inputError } from "../../core/errors.ts";
 import { boolDefault, intDefault, oneOfDefault, optBool, optInt, optOneOf, optStr, str } from "../../core/schema.ts";
 import { defineTool, type ToolDef } from "../../core/tool.ts";
 import { migration, migrationByCountry, origin, population, pyramid } from "./demography.ts";
-import { checkSortBy, compareFilter, runCompare } from "./compare.ts";
+import { checkSortBy, compareFilter, compareMeasure, runCompare } from "./compare.ts";
 import { codes, methodology, rawQuery, searchTables, tableInfo } from "./explore.ts";
 import { getMeta, type MetaError, type MetaServices } from "./meta.ts";
 import { neighbourhood } from "./neighbourhood.ts";
@@ -31,7 +31,7 @@ const TOP_ONE = "Server-side top N; needs exactly one measure.";
 const AGE = optStr("Leeftijd titles or codes.");
 const ASC = boolDefault("Lowest first.", false);
 const MAX_ROWS_FIELD = intDefault("Max estimated rows, else refused.", MAX_ROWS, { min: 1, max: 100_000 });
-const COMPARE_TO = optStr("One period to compare `period` with, e.g. `2015`: one row per series with the change, ranked.");
+const COMPARE_TO = optStr("One earlier period of the same frequency as `period` (default its latest), e.g. `2015`: one row per series with the change, ranked.");
 const V3 = boolDefault("Force OData v3 (when `let` says so).", false);
 const YEAR = /^\d{4}$/;
 
@@ -168,7 +168,7 @@ const queryParameters = Schema.Struct({
   top: top(TOP_ONE),
   ascending: ASC,
   compareTo: COMPARE_TO,
-  sortBy: optOneOf("With compareTo: rank on verschil or verschil_pct (default).", ["verschil", "verschil_pct"]),
+  sortBy: optOneOf("With compareTo: rank on verschil or verschil_pct (default; verschil for a %).", ["verschil", "verschil_pct"]),
   countOnly: boolDefault("Only estimate size and requests.", false),
   maxRows: MAX_ROWS_FIELD,
   v3: V3,
@@ -216,7 +216,8 @@ const queryTool = defineTool({
   description:
     "Fetch a slice of any CBS table (call cbs_table_info first). Unset dimensions take their total code and time the latest period: " +
     "read `vast`. A column per measure. One measure over several periods " +
-    "adds vorige_periode, vorige_waarde, verschil, verschil_pct per series. Rows mix hierarchy levels: never sum all. null = unknown, not 0.",
+    "adds vorige_periode, vorige_waarde, verschil, verschil_pct per series; compareTo ranks regions on the change between two periods. " +
+    "Rows mix hierarchy levels: never sum all. null = unknown, not 0.",
   parameters: queryParameters,
   readOnly: true,
   positional: ["table"],
@@ -228,6 +229,8 @@ const queryTool = defineTool({
     const cmp = input.compareTo ? yield* compareFilter(table, f, input.compareTo, input.v3) : undefined;
     // with compareTo `top` ranks the change after pairing, never the values server-side
     const q = yield* buildQuery(table, f, input.measures, { top: cmp ? undefined : input.top, asc: input.ascending, v3: input.v3 });
+    // checked before countOnly: an estimate for a call that would be refused helps no one
+    if (cmp) yield* fromPure(() => compareMeasure(q.measures, input.sortBy));
     if (input.countOnly) return yield* countOnly(q);
     if (cmp) return yield* runCompare(q, cmp, input);
     return withTrend(q, yield* run(q, yield* planWithin(q, input.maxRows)));
@@ -279,7 +282,7 @@ const populationTool = defineTool({
     sex: SEX,
     measures: optStr("Default `M000352` (1 January); `M000365` = average."),
     top: top("N highest rows (by sortBy with bands or compareTo)."),
-    sortBy: optOneOf("With bands: rank on count or share; with compareTo: on verschil or verschil_pct (default).", ["value", "pct", "verschil", "verschil_pct"]),
+    sortBy: optOneOf("With bands: rank on count or share; with compareTo: on verschil or verschil_pct (default; verschil for gemiddeldeLeeftijd).", ["value", "pct", "verschil", "verschil_pct"]),
     ascending: ASC,
     compareTo: COMPARE_TO,
     maxRows: MAX_ROWS_FIELD,

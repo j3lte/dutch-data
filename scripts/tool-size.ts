@@ -21,8 +21,8 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   // set from the Effect app's measurement without the duplicate annotations.title (tk 26 631, politie 21 191, cbs
   // 15 941, rechtspraak 8 499, overheid 8 404 bytes) plus a little headroom; destructiveHint and idempotentHint, which
   // McpSchema always adds, cost ~45 bytes per tool over 0.2.0's list
-  // 16 567 after compareTo on cbs_query and cbs_population (#28, 2026-12-18); headroom for perInhabitant (#31)
-  cbs: 16_900,
+  // 16 753 after compareTo on cbs_query and cbs_population (#28, 2026-12-18); headroom for perInhabitant (#31)
+  cbs: 17_100,
   politie: 21_500,
   tk: 27_000,
   rechtspraak: 8_700,

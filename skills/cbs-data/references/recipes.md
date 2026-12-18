@@ -44,7 +44,9 @@ cbs_raw path "CBS/03759ned/Observations", params {
 
 Age bands are summed client-side from single years fetched in the same call as the total (`10000`), so every
 band row carries `pct` of the total: one request for any number of regions × years × bands. `top` without bands
-ranks server-side; with bands it keeps the N highest after summing, ordered by sortBy (`value` or `pct`). ageBands
+ranks server-side; with bands it keeps the N highest after summing, ordered by sortBy (`value` or `pct`).
+1988–2014 have no single years above 94: a band that covers all of 95+ (65+, 90+, 95+) counts the "95 jaar of
+ouder" class, a band that splits it (90-99, 100+) has no count for those years (`let` names them). ageBands
 also takes Leeftijd codes or titles (`10000` = total, `*` = every single year).
 
 gemiddeldeLeeftijd computes the mean age per region / period / sex from the single years (age a counts as a + 0.5,
@@ -53,9 +55,11 @@ the exact age on 1 January; 105+ as 105.5) and the median, interpolated within t
 to the region's total, else the mean is null. One row per region, so every gemeente fits in one call; `top` and
 ascending rank on the mean (sortBy is for bands). Not combined with ageBands.
 
-compareTo pairs one period with `period` (default the latest): both come in one request, planned as regions × 2
-rows against maxRows (`top` only shortens the answer). Rows are ranked on sortBy (`verschil_pct` by default,
-`verschil`; highest first unless ascending). A region without a value in one period (new or merged gemeente) or a
+compareTo pairs one earlier period with `period` (default the latest period of compareTo's frequency: a quarter
+is never compared with a year): both come in one request, planned as regions × 2 rows against maxRows (`top` only
+shortens the answer). Rows are ranked on sortBy (`verschil_pct` by default, `verschil`; highest first unless
+ascending). For a % measure `verschil` is in procentpunten and is the default (verschil_pct is refused: a % of a %);
+gemiddeldeLeeftijd also ranks on `verschil` (years) by default. A region without a value in one period (new or merged gemeente) or a
 0 base has no `verschil_pct` and sorts last; `let` counts them. Herindelingen distort gemeente pairs: a gemeente
 that absorbed another grows by its inwoners (Noordwijk +81 % 2015-2026 is Noordwijkerhout). With ageBands the count
 per band is compared (no `pct`); with gemiddeldeLeeftijd the mean age.

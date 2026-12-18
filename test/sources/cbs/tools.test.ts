@@ -423,8 +423,9 @@ describe("demographic shortcuts", () => {
     await expect(call("cbs_migration", { level: "gemeente", period: "2023..2024", maxRows: 1 })).rejects.toThrow(/maxRows 1/);
     await expect(call("cbs_neighbourhood", { within: "Amsterdam", maxRows: 1 })).rejects.toThrow(/maxRows 1/);
     expect(observationCalls().length).toBe(n);
-    // top bounds a band ranking (rows after summing)
-    const top = await call("cbs_population", { level: "gemeente", ageBands: "65+", top: 2, sortBy: "pct", maxRows: 2 });
+    // top cuts a band ranking after the download: it does not lift the refusal (7 gemeenten × 1 band)
+    await expect(call("cbs_population", { level: "gemeente", ageBands: "65+", top: 2, sortBy: "pct", maxRows: 6 })).rejects.toThrow(/up to 7 rows/);
+    const top = await call("cbs_population", { level: "gemeente", ageBands: "65+", top: 2, sortBy: "pct", maxRows: 7 });
     expect(top.rijen.length).toBe(2);
   });
   test("cbs_population: age bands over two measures are refused before any data request", async () => {
@@ -865,9 +866,49 @@ describe("compareTo", () => {
   });
   test("cbs_population: age bands compare the count per band (pct dropped)", async () => {
     const r = await call("cbs_population", { regions: "Utrecht (PV)", ageBands: "65+", period: "2025", compareTo: "2024" });
-    // 2024 has no single years 95..104 / 105+ in the fixture: 65..94 only
-    expect(r.rijen).toEqual([{ leeftijd: "65+", waarde: 1640, vorige_waarde: 600, verschil: 1040, verschil_pct: 173.3 }]);
+    // 2024 has no single years 95..104 / 105+ in the fixture: 65..94 plus the open class 95+ (11 units)
+    expect(r.rijen).toEqual([{ leeftijd: "65+", waarde: 1640, vorige_waarde: 820, verschil: 820, verschil_pct: 100 }]);
     expect(r.kolommen.pct).toBeUndefined();
+    expect(r.let).toContain("95+");
+  });
+  test("age bands in a year without single years above 94 count the open class 95+; a band that splits it is null", async () => {
+    const r = await call("cbs_population", { regions: "Utrecht (PV)", ageBands: "0-17,90+,100+,90-99", period: "2024..2025" });
+    expect(r.rijen.map((x) => [x.Perioden, x.leeftijd, x.bevolking_op_1_januari])).toEqual([
+      ["2024JJ00", "0-17", 10 * 2 * 18],
+      ["2024JJ00", "90+", 10 * 2 * (5 + 11)],
+      ["2024JJ00", "100+", null],
+      ["2024JJ00", "90-99", null],
+      ["2025JJ00", "0-17", 10 * 2 * 18 * 2],
+      ["2025JJ00", "90+", 10 * 2 * 16 * 2],
+      ["2025JJ00", "100+", 10 * 2 * 6 * 2],
+      ["2025JJ00", "90-99", 10 * 2 * 10 * 2],
+    ]);
+    expect(r.let).toContain("2024");
+    expect(r.let).not.toContain("2025");
+    // the open class is fetched in the same call
+    expect(decodeURIComponent(observationCalls().at(-1)?.url ?? "")).toContain("'p95'");
+    // one period (fixed in vast): the note names it
+    const one = await call("cbs_population", { regions: "Utrecht (PV)", ageBands: "90+", period: "2024" });
+    expect(one.rijen).toEqual([{ leeftijd: "90+", bevolking_op_1_januari: 10 * 2 * 16, pct: 15.09 }]);
+    expect(one.let).toMatch(/^2024: /);
+  });
+  test("cbs_query: the time dimension in filters is replaced by the two periods", async () => {
+    const r = await call("cbs_query", { table: "03759ned", region: "GM0344", filters: { perioden: "2025" }, compareTo: "2024", measures: "M000352" });
+    expect(r.vast.Perioden).toBe("2025 (2025JJ00)");
+    expect(r.vast.RegioS).toBe("Utrecht (gemeente) (GM0344)");
+    expect(r.rijen).toEqual([{ waarde: 1696, vorige_waarde: 848, verschil: 848, verschil_pct: 100 }]);
+  });
+  test("cbs_query: a % measure has verschil in procentpunt; sortBy verschil_pct is refused", async () => {
+    const r = await call("cbs_query", { table: "85322NED", filters: { Marges: "MW00000" }, period: "2025", compareTo: "2021", measures: "TotaalSlachtoffers_1" });
+    expect(r.kolommen.verschil?.eenheid).toBe("procentpunt");
+    const err = await call("cbs_query", { table: "85322NED", filters: { Marges: "MW00000" }, period: "2025", compareTo: "2021", measures: "TotaalSlachtoffers_1", sortBy: "verschil_pct" }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ToolInputError);
+  });
+  test("cbs_query: countOnly with compareTo validates the measures first; compareTo after period is refused", async () => {
+    const two = await call("cbs_query", { table: "03759ned", compareTo: "2024", countOnly: true }).catch((e: unknown) => e);
+    expect(two).toBeInstanceOf(ToolInputError);
+    const later = await call("cbs_query", { table: "03759ned", period: "2024", compareTo: "2025", measures: "M000352" }).catch((e: unknown) => e);
+    expect((later as ToolInputError).message).toMatch(/earlier/);
   });
   test("cbs_population: gemiddeldeLeeftijd per gemeente compares the mean age; a missing mean sorts last", async () => {
     const n = observationCalls().length;
@@ -883,7 +924,10 @@ describe("compareTo", () => {
     ]);
     expect(Object.keys(r.rijen[0] ?? {})).toEqual(CHANGE_KEYS);
     expect(r.kolommen.waarde?.eenheid).toBe("jaar");
-    expect(r.let).toContain("1 row without verschil");
+    expect(r.let).toContain("1 row without verschil (");
+    // without sortBy the mean age ranks on verschil (years) too
+    const dflt = await call("cbs_population", { level: "gemeente", gemiddeldeLeeftijd: true, period: "2025", compareTo: "2024" });
+    expect(dflt.let).toContain("1 row without verschil (");
     // 7 gemeenten × 2 periods, whatever top asks
     await expect(call("cbs_population", { level: "gemeente", gemiddeldeLeeftijd: true, period: "2025", compareTo: "2024", top: 1, maxRows: 13 })).rejects.toThrow(/up to 14 rows/);
   });

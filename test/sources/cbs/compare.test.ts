@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { applyCompare, pairRows, pickPeriods, rankChange, type ComparePeriods } from "../../../src/sources/cbs/compare.ts";
+import { applyCompare, checkPercentSort, pairRows, pickPeriods, rankChange, type ComparePeriods } from "../../../src/sources/cbs/compare.ts";
 import type { CodeList, Result, Row } from "../../../src/sources/cbs/types.ts";
 
 const CMP: ComparePeriods = { time: "Perioden", cur: "2025JJ00", prev: "2015JJ00", curTitle: "2025", prevTitle: "2015", geo: "RegioS", filter: "2015JJ00,2025JJ00" };
@@ -72,12 +72,35 @@ describe("pickPeriods", () => {
   test("one period each, filter lists both", () => {
     expect(pickPeriods({ id: "Perioden", kind: "TimeDimension", title: "" }, cl, "laatste", "2015")).toMatchObject({ cur: "2025JJ00", prev: "2015JJ00", filter: "2015JJ00,2025JJ00" });
   });
-  test.each([
-    ["a range", "2025", "2015..2016", /one period/],
-    ["the same period", "2025", "2025", /differ/],
-    ["several periods for period", "laatste:2", "2015", /one period/],
-  ])("refuses %s", (_, period, vs, err) => {
-    expect(() => pickPeriods({ id: "Perioden", kind: "TimeDimension", title: "" }, cl, period, vs)).toThrow(err);
+  const T = { id: "Perioden", kind: "TimeDimension", title: "" };
+  const mixed: CodeList = { codes: ["2015JJ00", "2024KW03", "2024JJ00", "2025JJ00", "2025KW01", "2025KW02"].map((id) => ({ id, title: id })), groups: [] };
+  test.each<[string, CodeList, string | undefined, string, RegExp]>([
+    ["a range", cl, "2025", "2015..2016", /one period/],
+    ["the same period, naming it", cl, "2025", "2025", /must differ \(both 2025JJ00\)/],
+    ["several periods for period", cl, "laatste:2", "2015", /one period/],
+    ["a quarter against a year", mixed, "2025KW01", "2015", /quarter.*year/],
+    ["a year against a quarter", mixed, "2025", "2024KW03", /year.*quarter/],
+    ["compareTo after period", cl, "2015", "2025", /earlier/],
+  ])("refuses %s", (_, codes, period, vs, err) => {
+    expect(() => pickPeriods(T, codes, period, vs)).toThrow(err);
+  });
+  test.each<[string, string | undefined, string, string, string]>([
+    ["period omitted: the latest year for a year", undefined, "2015", "2025JJ00", "2015JJ00"],
+    ["period omitted: the latest quarter for a quarter", undefined, "2024KW03", "2025KW02", "2024KW03"],
+    ["two quarters", "2025KW01", "2024KW03", "2025KW01", "2024KW03"],
+  ])("%s", (_, period, vs, cur, prev) => {
+    expect(pickPeriods(T, mixed, period, vs)).toMatchObject({ cur, prev });
+  });
+  test("a monthly-only table: a bare year matches 12 months, the hint shows a month", () => {
+    const months: CodeList = { codes: ["2015MM01", "2015MM02", "2025MM01"].map((id) => ({ id, title: id })), groups: [] };
+    let hint = "";
+    try {
+      pickPeriods(T, months, undefined, "2015");
+    } catch (e) {
+      hint = String((e as { hint?: string }).hint);
+    }
+    expect(hint).toContain("2015-03");
+    expect(pickPeriods(T, months, undefined, "2015-02")).toMatchObject({ cur: "2025MM01", prev: "2015MM02" });
   });
 });
 
@@ -98,6 +121,21 @@ describe("applyCompare", () => {
   test("legeRijenWeggelaten counts region × period rows, not rows of the answer: left out", () => {
     const r = applyCompare({ ...result(obs(["GM1", "2015JJ00", 1], ["GM1", "2025JJ00", 2])), legeRijenWeggelaten: 4 }, CMP, "v", { id: "M1", titel: "B" }, {});
     expect(r.legeRijenWeggelaten).toBeUndefined();
+  });
+  test("a % measure: verschil is in procentpunt and ranks by default (not a % of a %)", () => {
+    const rs = obs(["PV1", "2015JJ00", 10], ["PV1", "2025JJ00", 12], ["PV2", "2015JJ00", 40], ["PV2", "2025JJ00", 44]);
+    const r = applyCompare(result(rs), CMP, "v", { id: "M1", titel: "Grijze druk", eenheid: "%" }, {});
+    expect(r.kolommen.verschil?.eenheid).toBe("procentpunt");
+    expect(r.kolommen.waarde?.eenheid).toBe("%");
+    // by verschil: PV2 +4 before PV1 +2 (by verschil_pct PV1 +20 % would lead)
+    expect(r.rijen.map((x) => x.RegioS)).toEqual(["PV2", "PV1"]);
+    expect(() => checkPercentSort({ id: "M1", key: "v", title: "Grijze druk", unit: "%" }, "verschil_pct")).toThrow(/procentpunt/);
+    expect(() => checkPercentSort({ id: "M1", key: "v", title: "Bevolking", unit: "aantal" }, "verschil_pct")).not.toThrow();
+  });
+  test("a caller's default sort (mean age: verschil in years)", () => {
+    const rs = obs(["PV1", "2015JJ00", 10], ["PV1", "2025JJ00", 12], ["PV2", "2015JJ00", 40], ["PV2", "2025JJ00", 44]);
+    expect(applyCompare(result(rs), { ...CMP, sortBy: "verschil" }, "v", { id: "x", titel: "Leeftijd", eenheid: "jaar" }, {}).rijen.map((x) => x.RegioS)).toEqual(["PV2", "PV1"]);
+    expect(applyCompare(result(obs(["PV1", "2015JJ00", 10], ["PV1", "2025JJ00", 12], ["PV2", "2015JJ00", 40], ["PV2", "2025JJ00", 44])), CMP, "v", { id: "x", titel: "B" }, {}).rijen.map((x) => x.RegioS)).toEqual(["PV1", "PV2"]);
   });
   test("no herindelingen note without gemeenten, wijken or buurten", () => {
     const r = applyCompare(result(obs(["PV26", "2015JJ00", 1], ["PV26", "2025JJ00", 2])), CMP, "v", { id: "M1", titel: "B" }, {});
