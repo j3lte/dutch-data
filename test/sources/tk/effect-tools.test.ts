@@ -422,8 +422,8 @@ describe("votes", () => {
     };
     expect(t.hoofdelijk).toBe("uitgesloten");
     expect(t.tabel).toEqual([
-      { fractie: "PVV", metUitslagMee: 0, n: 6, nietDeelgenomenPct: 0, PVV: 100, SGP: 0 },
-      { fractie: "SGP", metUitslagMee: 100, n: 6, nietDeelgenomenPct: 0, PVV: 0, SGP: 100 },
+      { fractie: "PVV", metUitslagMee: 0, n: 6, mogelijk: 6, nietDeelgenomen: 0, nietDeelgenomenPct: 0, PVV: 100, SGP: 0 },
+      { fractie: "SGP", metUitslagMee: 100, n: 6, mogelijk: 6, nietDeelgenomen: 0, nietDeelgenomenPct: 0, PVV: 0, SGP: 100 },
     ]);
   });
 

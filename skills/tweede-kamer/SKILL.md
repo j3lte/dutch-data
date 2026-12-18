@@ -81,11 +81,12 @@ handRaiseOnly restores fractie-level votes only. Agreement (`percentageGelijk`, 
 fractie did not take part (Niet deelgenomen). Per-member dissent: `tk_dissenters`.
 
 Participation: `tk_agreement_matrix` gives per fractie `deelname` {`mogelijk`, `nietDeelgenomen`,
-`nietDeelgenomenPct`} (table: column `nietDeelgenomenPct`). `mogelijk` counts only the stemmingen in which the fractie
+`nietDeelgenomenPct`} (table: the same three columns). `mogelijk` counts only the stemmingen in which the fractie
 had a row, so a fractie that split off, merged or entered mid-period is measured over its own lifetime; compare
-fracties by the %, not the counts. It is fractie-level: hoofdelijk counts a fractie as taking part when one member
+fracties by the %, not the counts. The highest `mogelijk` can be below `stemmingen`: a few besluiten (e.g. aangehouden)
+have no vote rows at all. It is fractie-level: hoofdelijk counts a fractie as taking part when one member
 voted (a tie too), so individual absent members (`afwezigeLeden` in `tk_vote`) are not in it. Fracties are not ranked
-by it; a fractie that never voted in the period is listed last.
+by it; fracties with no counted votes are listed last.
 
 `tk_fulltext_search` uses the official-publications SRU index (see
 [references/documents.md](references/documents.md#full-text-search-sru)); use it when the word is in the body, not
