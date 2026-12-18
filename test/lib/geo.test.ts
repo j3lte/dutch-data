@@ -91,9 +91,20 @@ describe("geo", () => {
     expect(representativePoint({ type: "LineString", coordinates: [[0, 0], [1, 1], [2, 2]] })).toEqual([1, 1]);
     expect(representativePoint({ type: "MultiLineString", coordinates: [[[0, 0], [4, 4], [8, 8]]] })).toEqual([4, 4]);
     expect(representativePoint({ type: "Polygon", coordinates: [[[0, 0], [2, 0], [2, 2], [0, 2], [0, 0]]] })).toEqual([1, 1]);
-    // U-shape: the bbox centre falls outside, so the first vertex is used
+    // U-shape: the bbox centre falls outside; the widest inside stretch of the line through the centre is used
     const u = { type: "Polygon", coordinates: [[[0, 0], [3, 0], [3, 3], [2, 3], [2, 1], [1, 1], [1, 3], [0, 3], [0, 0]]] };
-    expect(representativePoint(u)).toEqual([0, 0]);
+    expect(representativePoint(u)).toEqual([0.5, 1.5]);
+    // ring: the bbox centre is in the hole, so the point must land on the ring itself
+    const ring = {
+      type: "Polygon",
+      coordinates: [
+        [[0, 0], [4, 0], [4, 4], [0, 4], [0, 0]],
+        [[1, 1], [3, 1], [3, 3], [1, 3], [1, 1]],
+      ],
+    };
+    const p = representativePoint(ring)!;
+    expect(p).toEqual([0.5, 2]);
+    expect(inPoly(p[0], p[1], ring)).toBe(true);
     expect(representativePoint({ type: "GeometryCollection", coordinates: [] })).toBeNull();
     expect(representativePoint({ type: "Point", coordinates: ["x"] })).toBeNull();
   });

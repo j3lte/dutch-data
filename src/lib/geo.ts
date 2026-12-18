@@ -94,7 +94,6 @@ export function simplifyGeometry(g: Geometry, decimals: number): Geometry | null
   return null;
 }
 
-
 const WKT_HEAD = /^\s*(POINT|LINESTRING|MULTILINESTRING|POLYGON|MULTIPOLYGON)\s*(\(.*\))\s*$/i;
 const WKT_TYPES: Record<string, string> = {
   POINT: "Point",
@@ -218,12 +217,39 @@ export function representativePoint(g: Geometry): [number, number] | null {
     const line = positionsOf(firstLine(g), []);
     return (line[Math.floor(line.length / 2)]?.slice(0, 2) as [number, number] | undefined) ?? null;
   }
-  const outer = polygonsOf(g)[0]?.[0];
-  if (!outer) return null;
-  const ring = positionsOf(outer, []);
-  const box = bboxOf({ type: "LineString", coordinates: ring });
+  const rings = polygonsOf(g)[0];
+  if (!rings?.[0]) return null;
+  const all = rings.map((r) => positionsOf(r, []));
+  const outer = all[0] as Position[];
+  const box = bboxOf({ type: "LineString", coordinates: outer });
   if (!box) return null;
   const cx = (box[0] + box[2]) / 2;
   const cy = (box[1] + box[3]) / 2;
-  return inRing(cx, cy, ring) ? [cx, cy] : ((ring[0]?.slice(0, 2) as [number, number] | undefined) ?? null);
+  if (inPoly(cx, cy, { type: "Polygon", coordinates: rings })) return [cx, cy];
+  return scanPoint(all, cy) ?? ((outer[0]?.slice(0, 2) as [number, number] | undefined) ?? null);
+}
+
+/**
+ * A point inside a polygon (outer ring + holes) on the horizontal line `y`: the middle of the widest stretch between
+ * crossings. Same half-open edge rule as inRing, so crossings pair up as inside stretches. Null when the line misses.
+ */
+function scanPoint(rings: readonly Position[][], y: number): [number, number] | null {
+  const xs: number[] = [];
+  for (const ring of rings)
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [xi = 0, yi = 0] = ring[i] as Position;
+      const [xj = 0, yj = 0] = ring[j] as Position;
+      if (yi > y !== yj > y) xs.push(xi + ((y - yi) * (xj - xi)) / (yj - yi));
+    }
+  xs.sort((a, b) => a - b);
+  let best: [number, number] | null = null;
+  let width = 0;
+  for (let k = 0; k + 1 < xs.length; k += 2) {
+    const w = (xs[k + 1] as number) - (xs[k] as number);
+    if (w > width) {
+      width = w;
+      best = [((xs[k] as number) + (xs[k + 1] as number)) / 2, y];
+    }
+  }
+  return best;
 }

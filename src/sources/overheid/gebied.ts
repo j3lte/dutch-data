@@ -8,7 +8,7 @@ import { inPoly, representativePoint, type Geometry } from "../../lib/geo.ts";
 import type { Area } from "../shared/pdok.ts";
 import { featureRow } from "./features.ts";
 import { SOURCE } from "./http.ts";
-import type { Row, Spec } from "./spec.ts";
+import { project, type Row, type Spec } from "./spec.ts";
 
 /** The Locatieserver for overheid: its cache file, and the per-host breaker key overheid uses for api.pdok.nl. */
 export const OVERHEID_PDOK = { source: SOURCE, breakerKey: `${SOURCE}:api.pdok.nl` };
@@ -67,9 +67,10 @@ export function withinArea(features: readonly Row[], area: Area): { inside: Row[
   return { inside, noGeometry };
 }
 
-/** A feature as the row the non-geo answer gives: ArcGIS attributes, else id + properties. */
-export function plainRow(type: string, f: Row): Row {
-  return type === "arcgis" ? { ...((f.properties as Row | undefined) ?? {}) } : featureRow(f);
+/** A feature as the row the non-geo answer gives: ArcGIS attributes, else id + properties; only `select` when given. */
+export function plainRow(type: string, f: Row, select?: readonly string[]): Row {
+  const row = type === "arcgis" ? { ...((f.properties as Row | undefined) ?? {}) } : featureRow(f);
+  return select?.length ? project(row, select) : row;
 }
 
 /** "Gemeente Utrecht (gemeente)": which area was used, so an ambiguous name can be corrected. */

@@ -91,6 +91,14 @@ describe("overheid_query gebied", () => {
     expect((geo.features as Obj[]).map((f) => f.id)).toEqual([1, 5]);
   });
 
+  test("select gives the same columns with and without gebied (no extra id)", async () => {
+    const f = [pt(1, 5.05, 52.05)];
+    const plain = await call({ dataset: OGC, type: "ogc-api", select: ["naam"] }, ogcRoute(f));
+    const area = await call({ dataset: OGC, type: "ogc-api", select: ["naam"], gebied: "Test" }, ogcRoute(f));
+    expect(area.rijen).toEqual(plain.rijen);
+    expect(area.rijen).toEqual([{ naam: "f1" }]);
+  });
+
   test("over-fetch: 4 × limit (at least 100) is asked, and a short answer says so", async () => {
     const many = [pt(1, 5.05, 52.05), ...Array.from({ length: 99 }, (_, i) => pt(100 + i, 5.3, 52.3))];
     const r = await call({ dataset: OGC, type: "ogc-api", gebied: "Test", limit: 5 }, ogcRoute(many));

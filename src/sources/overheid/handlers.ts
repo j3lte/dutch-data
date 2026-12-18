@@ -315,7 +315,7 @@ const areaQuery = Effect.fn("overheid.areaQuery")(function* (t: Target, i: Query
   const { inside, noGeometry } = withinArea(r.rijen, area);
   const kept = inside.slice(0, spec.limit);
   const notes = [...queryNotes(r, i, t.type), ...areaNotes({ area, fetched: r.rijen.length, asked: asked.limit, kept: kept.length, limit: spec.limit, noGeometry })];
-  const shaped: Result = { request: r.request, rijen: i.geo ? kept : kept.map((f) => plainRow(t.type, f)), ...(r.laag ? { laag: r.laag } : {}) };
+  const shaped: Result = { request: r.request, rijen: i.geo ? kept : kept.map((f) => plainRow(t.type, f, spec.select)), ...(r.laag ? { laag: r.laag } : {}) };
   return i.geo ? geoOutput(head, shaped, notes) : rowOutput(head, shaped, notes);
 });
 

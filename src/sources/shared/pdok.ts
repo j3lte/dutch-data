@@ -160,7 +160,6 @@ export const locate = Effect.fn("shared.pdok.locate")(function* (c: PdokCaller, 
   return yield* inputError(`location not found: ${input}`, "Try 'Straat 12, Plaats', a postcode with huisnummer ('3511AB 99') or a gemeente/wijk/buurt code.");
 });
 
-
 /** An area: its display name, Locatieserver type and boundary, plus the envelope for a server-side bbox. */
 export interface Area {
   naam: string;
@@ -212,13 +211,22 @@ function compareKeys(a: number[], b: number[]): number {
   return 0;
 }
 
-/** The doc the name most likely means (at most AREA_ROWS docs, a few words: the inner loops are tiny). */
-function bestArea(docs: readonly AreaDoc[], name: string): AreaDoc | undefined {
+/** The docs, most likely meant first (at most AREA_ROWS docs, a few words: the inner loops are tiny). */
+function rankAreas(docs: readonly AreaDoc[], name: string): AreaDoc[] {
   const q = name.trim().toLowerCase();
   const words = q.split(WORDS).filter(Boolean);
   const keyed = docs.map((d, i) => ({ d, k: rankKey(d, words, q, i) }));
   keyed.sort((a, b) => compareKeys(a.k, b.k));
-  return keyed[0]?.d;
+  return keyed.map((x) => x.d);
+}
+
+/** The first ranked doc with a polygon (a doc can carry a point or no geometry). */
+function firstArea(docs: readonly AreaDoc[]): Area | undefined {
+  for (const d of docs) {
+    const a = toArea(d);
+    if (a) return a;
+  }
+  return undefined;
 }
 
 /** An area doc → Area, or undefined when its geometry is no polygon (a point or a line is no area). */
@@ -238,8 +246,7 @@ export const locateArea = Effect.fn("shared.pdok.locateArea")(function* (c: Pdok
   if (!s) return yield* inputError("gebied is empty", AREA_HINT);
   const m = s.match(TYPE_PREFIX);
   const q = m ? (m[2] as string) : s;
-  const doc = bestArea(yield* askArea(c, q, m ? `type:${(m[1] as string).toLowerCase()}` : AREA_TYPES, AREA_ROWS), q);
-  const area = doc ? toArea(doc) : undefined;
+  const area = firstArea(rankAreas(yield* askArea(c, q, m ? `type:${(m[1] as string).toLowerCase()}` : AREA_TYPES, AREA_ROWS), q));
   if (area) return area;
   const other = (yield* askArea(c, q, undefined, 1))[0];
   if (other) return yield* inputError(`"${name}" is a ${other.type ?? "location"} (${other.weergavenaam}), not an area`, AREA_HINT);

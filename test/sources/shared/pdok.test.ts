@@ -61,6 +61,17 @@ describe("locateArea", () => {
     expect(new URL(world().calls[0]!.url).searchParams.get("rows")).toBe("10");
   });
 
+  test("the top-ranked doc has no polygon: the next candidate is used", async () => {
+    const route = () =>
+      docs(
+        { type: "gemeente", weergavenaam: "Gemeente Utrecht", geometrie_ll: "POINT(5.1 52.1)" },
+        { type: "woonplaats", weergavenaam: "Utrecht, Utrecht, Utrecht", geometrie_ll: SQUARE },
+      );
+    const a = await runTest(locateArea(CALLER, "Utrecht"), { route });
+    expect(a.naam).toBe("Utrecht, Utrecht, Utrecht");
+    expect(world().calls).toHaveLength(1);
+  });
+
   test("only a point matches: input error saying it is not an area", async () => {
     const exit = await runTestExit(locateArea(CALLER, "3512KT"), {
       route: (u) => (u.searchParams.get("fq")?.startsWith("type:(") ? docs() : docs({ type: "postcode", weergavenaam: "3512KT Utrecht", geometrie_ll: "POINT(5.1 52.1)" })),
