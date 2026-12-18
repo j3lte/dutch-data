@@ -52,6 +52,7 @@ Lists of members, fracties and commissies are cached 6 h, published texts up to 
 | Zaak with documents, besluiten, activiteiten | `tk_case` zaak `"2026Z26558"` (1) |
 | Bill / dossier history and outcomes | `tk_dossier` dossier `"37097"` / `"36600-VII"` (3 parallel; the first 500 documents, all: up to 2 000) |
 | Written questions, answered or not | `tk_questions` [open true] [member] [party] [addressedTo `"financiën"`] (1) |
+| Answer times of written questions per ministry, fractie or lid (which ministry answers slowest, share within 3 weeks) | `tk_questions` groupBy `"gerichtAan"`\|`"fractie"`\|`"lid"` [since] [until] (default: the last year) [party] [member] [addressedTo] → per group `n`, `beantwoord`, `open`, `mediaanDagen`, `gemDagen`, `pctBinnen21`, `pctMetUitstel`, `langstOpen` (1 count + ≤ 12 parallel; max 4 000 questions, a year has ~2 000–3 100) |
 | Find zaken/documents by title | `tk_search` query `"woningbouw"` [target `"document"`] [kind `"Motie"`] (1) |
 | **Full-text search** in kamerstukken, Handelingen, Kamervragen of Tweede and Eerste Kamer (body text, back to 1995) | `tk_fulltext_search` query `"\"vaste lasten\" mantelzorg"` [chamber `"TK"`\|`"EK"`] [kind `"kamerstuk"`\|`"handelingen"`\|`"antwoorden"`\|`"vragen"`\|`"staatsblad"`] [subrubriek `"Motie"`] [dossier `"37020-XIV"`] [since] [relevance] → read a hit with `tk_text` reference = its `lezen` (1) |
 | Document metadata + download URL | `tk_document` document `"2026D61434"` (1) |
@@ -71,6 +72,15 @@ Lists of members, fracties and commissies are cached 6 h, published texts up to 
 Lists default to top 25 (`tk_agenda` and `tk_votes`: 100) and report `totaal`/`getoond`: say "showing 25 of 1968".
 `tk_votes` refuses a period with more than 5 000 besluiten and `tk_agreement_matrix` one with more than 8 000 (a year
 has ~5 000–7 000): narrow the period, or use `tk_voting_behaviour` for one fractie's totals.
+
+`tk_questions` groupBy counts days from `GestartOp` to the first "Antwoord schriftelijke vragen" document. Open
+questions are censored: they count in `open` and enter the median at their current age as a lower bound, so
+`mediaanDagen` reads `"≥35"` when they could still raise it; `gemDagen` covers answered ones only; `pctBinnen21` leaves
+out open questions younger than 21 days. `pctMetUitstel` = share with a "Mededeling (uitstel antwoord)". Withdrawn
+questions are left out (`ingetrokken`). `gerichtAan` groups by the portfolio in the bewindspersoon's Functie (minister
+and staatssecretaris of one ministry together; a "minister voor …" keeps its own row; renamed ministries are separate
+rows), and a question to two ministries counts in both. `fractie`/`lid` take the indiener (first signer) only, not the
+medeindieners. Say the median is a lower bound when it carries "≥".
 
 Hoofdelijke stemmingen record one row per member, no fractie rows. Every vote tool derives a fractie's position from
 the majority of its present members: `tk_vote`/`tk_motions` list a fractie on one side only, put split fracties under

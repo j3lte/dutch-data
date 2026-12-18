@@ -10,11 +10,12 @@ import { documentText, fetchXmlText, kamerstukRef, resolveDocument, resourceUrl,
 import type { PdfText } from "../../../core/pdf-text.ts";
 import { fileToText, NoPdfTextError } from "../files.ts";
 import type { Document, Kamerstukdossier, Zaak } from "../model.ts";
-import { clean, dateRange, isGuid, list, lower, ND, SOURCE_ID, trim, truncatedNavs, TTL, type Tk, type TkError } from "../odata.ts";
+import { clean, count, dateRange, isGuid, list, listChunked, lower, ND, PAGE, SOURCE_ID, trim, truncatedNavs, TTL, votesTtl, type Tk, type TkError, type TkFn } from "../odata.ts";
 import { idIn, personIds } from "../persons.ts";
-import { day } from "../../../lib/dates.ts";
+import { addDays, day, dayAt } from "../../../lib/dates.ts";
 import { and, lit } from "../../../lib/odata.ts";
 import { DOCUMENT_REF, member, ONDERWERP, party, since, top, until } from "../schemas.ts";
+import { ANTWOORD, answerState, GROUP_BY, questionStats, type GroupBy } from "../question-stats.ts";
 import { publicationUrl, sruSearch } from "../sru.ts";
 import { motieParts, xmlToText } from "../xml.ts";
 
@@ -281,8 +282,6 @@ const dossier = defineTool({
   }),
 });
 
-const ANTWOORD = "Antwoord schriftelijke vragen";
-
 interface QuestionFilter {
   open?: boolean;
   party?: string;
@@ -303,27 +302,95 @@ function questionClauses(o: QuestionFilter, ids: readonly string[] | undefined):
   ];
 }
 
+const SCHRIFTELIJK = "Soort eq 'Schriftelijke vragen'";
+/**
+ * groupBy reads every question of the period: ~2 000–3 100 a year (2019–2025, live 2026-12-18). A page of 250 with
+ * its actors and documents takes ~10 s, so the period is split into parallel date chunks (≤ 12, one or two pages
+ * each) under the 180 s deadline; more than this many questions is refused before anything is listed.
+ */
+const MAX_STATS_QUESTIONS = 4000;
+const STATS_EXPAND =
+  `ZaakActor($filter=${ND} and (Relatie eq 'Indiener' or Relatie eq 'Gericht aan');$select=ActorNaam,ActorFractie,Relatie,Functie),` +
+  `Document($filter=${ND} and (startswith(Soort,'Antwoord') or startswith(Soort,'Mededeling'));$select=Soort,Datum)`;
+
+const STATS_NOTE =
+  "dagen = eerste antwoorddocument min GestartOp; open vragen tellen in open en in de mediaan als ondergrens (hun leeftijd): " +
+  "'≥' = open vragen kunnen de mediaan nog verhogen; gemDagen alleen beantwoorde; pctBinnen21 zonder open vragen jonger dan 21 dagen; " +
+  "pctMetUitstel = met mededeling van uitstel; ingetrokken vragen niet meegeteld";
+const GROUP_NOTES: Record<GroupBy, string> = {
+  gerichtAan:
+    "groep = portefeuille uit de functie (minister en staatssecretaris van één ministerie samen; 'minister voor …' eigen rij; minister-president = Algemene Zaken); " +
+    "een vraag aan meerdere ministeries telt in elk",
+  fractie: "groep = fractie van de indiener (eerste ondertekenaar), medeindieners niet meegeteld",
+  lid: "groep = de indiener (eerste ondertekenaar), medeindieners niet meegeteld",
+};
+
+interface StatsInput extends QuestionFilter {
+  groupBy: GroupBy;
+  top: number;
+}
+
+/** Period of a groupBy call: until (default today) and since (default one year before until). */
+function statsPeriod(o: StatsInput, now: number): { s: string; u: string } {
+  const u = o.until ?? dayAt(now);
+  return { s: o.since ?? addDays(u, -364), u };
+}
+
+const questionStatsResult = Effect.fn("tk.questionStatsResult")(function* (o: StatsInput, ids: readonly string[] | undefined): TkFn<Record<string, unknown>> {
+  const now = yield* Clock.currentTimeMillis;
+  const { s, u } = statsPeriod(o, now);
+  const clauses = yield* fromPure(() => questionClauses({ ...o, since: undefined, until: undefined }, ids));
+  function filterFor(a: string, b: string): string {
+    return and(ND, SCHRIFTELIJK, ...clauses, ...dateRange("GestartOp", a, b));
+  }
+  const n = yield* count("Zaak", filterFor(s, u), votesTtl(u));
+  if (n > MAX_STATS_QUESTIONS)
+    return yield* inputError(
+      `${n} schriftelijke vragen from ${s} to ${u}: more than groupBy reads at once (max ${MAX_STATS_QUESTIONS})`,
+      "Use a shorter period (a year has ~2 000–3 100 questions) or narrow with party, member or addressedTo.",
+    );
+  const chunks = Math.min(12, Math.max(1, Math.ceil(n / PAGE)));
+  const rows = n ? yield* listChunked<Zaak>("Zaak", { $select: "Nummer,GestartOp", $expand: STATS_EXPAND }, filterFor, s, u, chunks, true) : [];
+  const st = questionStats(rows, o.groupBy, dayAt(now));
+  return {
+    van: s,
+    tot: u,
+    groupBy: o.groupBy,
+    vragen: st.vragen,
+    ingetrokken: st.ingetrokken,
+    groepen: st.groepen.length,
+    getoond: Math.min(o.top, st.groepen.length),
+    let_op: `${STATS_NOTE}; ${GROUP_NOTES[o.groupBy]}`,
+    items: st.groepen.slice(0, o.top),
+  };
+});
+
 const questions = defineTool({
   name: "tk_questions",
   title: "Schriftelijke vragen and answers",
-  description: "Schriftelijke vragen newest first, with gericht aan, beantwoord (date or false) and dagenOpen. Who asks most: " + "tk_ranking.",
+  description:
+    "Schriftelijke vragen newest first, with gericht aan, beantwoord (date or false) and dagenOpen. groupBy: answer times per group " +
+    "(default: last year). Who asks most: tk_ranking.",
   parameters: Schema.Struct({
     open: optBool("Only unanswered questions"),
     member: member("Indiener"),
     party: party("Indiener's fractie afkorting"),
     addressedTo: optStr('Minister name or function part, e.g. "financiën"', { min: 1 }),
+    groupBy: optOneOf("Stats per group, not rows", GROUP_BY),
     since,
     until,
     top: top(),
   }),
   readOnly: true,
+  deadlineSeconds: 180,
   handler: Effect.fn("tk.tk_questions")(function* (o) {
     const ids = o.member ? yield* personIds(o.member) : undefined;
+    if (o.groupBy) return yield* questionStatsResult({ ...o, groupBy: o.groupBy }, ids);
     const clauses = yield* fromPure(() => questionClauses(o, ids));
     const { rows, count: c } = yield* list<Zaak>(
       "Zaak",
       {
-        $filter: and(ND, "Soort eq 'Schriftelijke vragen'", ...clauses),
+        $filter: and(ND, SCHRIFTELIJK, ...clauses),
         $count: "true",
         $orderby: "GestartOp desc",
         $select: "Nummer,Onderwerp,GestartOp",
@@ -341,17 +408,6 @@ const questions = defineTool({
     };
   }),
 });
-
-/** Answer date (undefined: no answer yet; null: answered, date unknown) and whether uitstel was announced. */
-function answerState(docs: readonly Document[]): { antwoord: string | null | undefined; uitstel: boolean } {
-  let antwoord: string | null | undefined;
-  let uitstel = false;
-  for (const d of docs) {
-    if (antwoord === undefined && d.Soort?.startsWith(ANTWOORD)) antwoord = day(d.Datum);
-    if (d.Soort === "Mededeling (uitstel antwoord)") uitstel = true;
-  }
-  return { antwoord, uitstel };
-}
 
 function questionRow(z: Zaak, now: number): Record<string, unknown> {
   const { antwoord, uitstel } = answerState(z.Document ?? []);

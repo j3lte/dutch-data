@@ -110,6 +110,9 @@ const ADDED_SINCE_020: Record<string, Record<string, Record<string, unknown>>> =
     },
     top: { type: "integer", minimum: 1, maximum: 10_000, description: "N highest rows (by sortBy with bands or compareTo)." },
   },
+  tk_questions: {
+    groupBy: { type: "string", enum: ["gerichtAan", "fractie", "lid"], description: "Stats per group, not rows" },
+  },
   overheid_get: {
     body: { type: "string", description: "Query body; makes it a POST (JSON, else a form)." },
   },
