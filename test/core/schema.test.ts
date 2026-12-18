@@ -56,7 +56,7 @@ function listEntry(): unknown {
     title: search.title,
     description: search.description,
     inputSchema: slimSchema(inputJsonSchema(search.parameters)),
-    annotations: { readOnlyHint: true },
+    annotations: { readOnlyHint: true, destructiveHint: false },
   };
 }
 

@@ -18,19 +18,20 @@ import { loggerLayer } from "../src/core/log.ts";
 /** Bytes of tool JSON per source. Raise a budget only with a reason: every byte is paid on every prompt. */
 export const BUDGETS: Readonly<Record<string, number>> = {
   "dutch-data": 420,
-  // Reset 2026-12-18 after slimTool (src/app/mcp/toolkit.ts): read-only tools send only readOnlyHint, and the input
-  // schemas lose additionalProperties true, minLength 1 and the max-safe-integer maximum (103 848 -> 92 394 bytes in
-  // all). Each budget is the slim measurement rounded up to 100 plus 200 bytes of headroom; growth past it needs a reason.
-  cbs: 16_300, // 16 036
-  politie: 19_200, // 18 950
-  tk: 24_100, // 23 874
-  rechtspraak: 7_600, // 7 402
-  overheid: 8_100, // 7 889
+  // Reset 2026-12-18 after slimTool (src/app/mcp/toolkit.ts): read-only tools send only readOnlyHint and
+  // destructiveHint false, and the input schemas lose additionalProperties true, minLength 1 and the max-safe-integer
+  // maximum (103 848 -> 94 914 bytes in all). Each budget is the slim measurement rounded up to 100 plus 200 bytes of
+  // headroom; growth past it needs a reason.
+  cbs: 16_600, // 16 348
+  politie: 19_800, // 19 550
+  tk: 24_900, // 24 642
+  rechtspraak: 7_900, // 7 618
+  overheid: 8_300, // 8 081
   // wetten_raw's description carries the SRU's index list
-  wetten: 3_100, // 2 834
+  wetten: 3_200, // 2 906
   // the accident tools carry BRON's value lists as enums (provincie, aard, wegbeheerder), rws_assets its 12 asset kinds
-  rws: 12_000, // 11 782
-  ndw: 3_400, // 3 185
+  rws: 12_300, // 12 022
+  ndw: 3_500, // 3 281
 };
 
 export interface ToolSize {

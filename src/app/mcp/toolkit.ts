@@ -89,6 +89,12 @@ function makeTool(def: ToolDef) {
 /** Schema keys whose value is a map of property names to schemas: the names in it are not keywords. */
 const PROPERTY_MAPS = new Set(["properties", "patternProperties", "$defs", "definitions"]);
 
+/**
+ * Schema keys whose value is copied as is: data values (`const`, `default`, `enum`, `examples`), and `not`, where
+ * dropping `minLength: 1` would turn "not a non-empty string" into "not anything".
+ */
+const VERBATIM = new Set(["const", "default", "enum", "examples", "not"]);
+
 /** True for a keyword that only restates what a client assumes anyway. */
 function restatesDefault(key: string, value: unknown): boolean {
   return (
@@ -101,8 +107,8 @@ function restatesDefault(key: string, value: unknown): boolean {
 /**
  * The JSON Schema without keywords that cost bytes in every tools/list and tell a client nothing it acts on:
  * `additionalProperties: true` (JSON Schema's default), `minLength: 1` and `maximum: Number.MAX_SAFE_INTEGER`
- * (Schema's integer bound). McpServer still decodes every call with the tool's Effect Schema, so an empty string or
- * an unknown key is refused exactly as before.
+ * (Schema's integer bound). McpServer still decodes every call with the tool's Effect Schema, so an empty string is
+ * refused and an unknown key ignored exactly as before.
  */
 export function slimSchema(schema: unknown): unknown {
   if (Array.isArray(schema)) return schema.map(slimSchema);
@@ -110,19 +116,25 @@ export function slimSchema(schema: unknown): unknown {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(schema)) {
     if (restatesDefault(key, value)) continue;
-    out[key] = PROPERTY_MAPS.has(key) && typeof value === "object" && value !== null
+    if (VERBATIM.has(key)) out[key] = value;
+    else out[key] = PROPERTY_MAPS.has(key) && typeof value === "object" && value !== null
       ? Object.fromEntries(Object.entries(value).map(([name, s]) => [name, slimSchema(s)]))
       : slimSchema(value);
   }
   return out;
 }
 
-/** The hints that differ from the MCP spec defaults; destructive and idempotent mean nothing for a read-only tool. */
+/**
+ * The hints that differ from the MCP spec defaults, plus `destructiveHint: false` on a read-only tool: the spec
+ * says it means nothing there, but a client that reads it without readOnlyHint would assume the default (true).
+ */
 function slimHints(a: McpSchema.Tool["annotations"]): Record<string, boolean> {
   if (!a) return {};
   const out: Record<string, boolean> = {};
-  if (a.readOnlyHint) out.readOnlyHint = true;
-  else {
+  if (a.readOnlyHint) {
+    out.readOnlyHint = true;
+    out.destructiveHint = false;
+  } else {
     if (a.destructiveHint === false) out.destructiveHint = false;
     if (a.idempotentHint === true) out.idempotentHint = true;
   }
@@ -133,7 +145,7 @@ function slimHints(a: McpSchema.Tool["annotations"]): Record<string, boolean> {
 /**
  * The tool as tools/list sends it, minus bytes no client needs: no `annotations.title` (McpServer copies `Tool.Title`
  * there and to the top-level `title`, which is all clients read), only the hints that differ from the spec defaults
- * (a read-only tool sends `{ readOnlyHint: true }`), and the input schema through {@link slimSchema}.
+ * (a read-only tool sends `{ readOnlyHint: true, destructiveHint: false }`), and the input schema through {@link slimSchema}.
  *
  * McpSchema.ToolAnnotations fills the default hints back in on construction, and Tool is encoded as is (its
  * encoding passes optional keys through), so the result is a copy with Tool's prototype and the slim fields set

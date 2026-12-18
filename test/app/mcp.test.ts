@@ -427,8 +427,9 @@ describe("stdio program", () => {
         expect(out.find((l) => l.id === 1)?.result?.capabilities).toEqual({ logging: {}, completions: {}, tools: { listChanged: true } });
         const tools = out.find((l) => l.id === 2)?.result?.tools ?? [];
         expect(tools.length).toBe(7);
-        // the title is the top-level `title` only; of the hints only readOnlyHint is sent (see slimTool)
-        for (const t of tools) expect(t.annotations).toEqual({ readOnlyHint: true });
+        // the title is the top-level `title` only; readOnlyHint plus an explicit destructiveHint false (a client that
+        // reads destructiveHint without readOnlyHint would otherwise assume the default, true); see slimTool
+        for (const t of tools) expect(t.annotations).toEqual({ readOnlyHint: true, destructiveHint: false });
         expect(tools.find((t) => t.name === "fake_echo")?.title).toBe("Echo");
         yield* Fiber.interrupt(fiber);
       }),
@@ -543,6 +544,18 @@ describe("slimSchema", () => {
       },
       required: ["a"],
     });
+  });
+
+  test("values and negated subschemas are left alone: not, const, default, enum, examples", () => {
+    const input = {
+      type: "object",
+      properties: {
+        a: { not: { type: "string", minLength: 1 } },
+        b: { type: "object", default: { additionalProperties: true }, const: { minLength: 1 }, examples: [{ minLength: 1 }] },
+        c: { enum: [{ maximum: Number.MAX_SAFE_INTEGER }] },
+      },
+    };
+    expect(slimSchema(input)).toEqual(input);
   });
 
   test("a property named like a keyword is kept", () => {
