@@ -208,7 +208,20 @@ describe("checkedLookup (the connect-time lookup of Node's fetch)", () => {
   });
 });
 
-describe("pinning under node (undici dispatcher)", () => {
+/** Why the node fixture can't run here (no `node` on PATH, or one older than 24 that can't import .ts), or undefined. */
+function nodeProblem(): string | undefined {
+  const node = Bun.which("node");
+  if (!node) return "no node on PATH";
+  const version = spawnSync(node, ["--version"], { encoding: "utf8" }).stdout.trim();
+  const major = Number(/^v(\d+)/.exec(version)?.[1]);
+  return major >= 24 ? undefined : `node ${version || "of unknown version"} on PATH, needs >= 24`;
+}
+
+const NODE_PROBLEM = nodeProblem();
+// bun test lists skipped tests by count only: say why
+if (NODE_PROBLEM) console.warn(`public-url.test.ts: skipping the node pinning tests: ${NODE_PROBLEM}`);
+
+describe.skipIf(NODE_PROBLEM !== undefined)(`pinning under node (undici dispatcher)${NODE_PROBLEM ? `: skipped, ${NODE_PROBLEM}` : ""}`, () => {
   const script = join(import.meta.dir, "..", "fixtures", "node", "pinning.mjs");
 
   function runFixture(env: Record<string, string>): unknown {
