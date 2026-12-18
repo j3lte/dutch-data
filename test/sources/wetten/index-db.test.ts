@@ -288,6 +288,51 @@ describe("versions", () => {
     expect(r.all.map((h) => h.artikel.nr)).toEqual(["3:46"]);
   });
 
+  // titles from the live index (2026-12-18): bm25 favours titles that repeat the word ("kinderopvangtoeslag")
+  const NEAR_CORPUS = [
+    "Besluit landelijk register kinderopvang, register buitenlandse kinderopvang en personenregister kinderopvang",
+    "Wijzigingswet Wet kinderopvang (recht op kinderopvangtoeslag)",
+    "Wijzigingswet Wet kinderopvang (aanspraak kinderopvangtoeslag Oekraïense ontheemden, enz.)",
+    "Subsidieregeling pakket rechtsbijstand herstelregelingen kinderopvangtoeslag 2026",
+    "Beleidsregel kwijtschelding studieschulden gedupeerden kinderopvangtoeslagproblematiek",
+    "Wet kinderopvang",
+    "Besluit departementale herindeling kinderopvang",
+    "Wijzigingswet Vreemdelingenwet 2000 (uitbreiding gebruik biometrische kenmerken in vreemdelingenketen)",
+    "Wijzigingsbesluit Vreemdelingenbesluit 2000, enz. (aanpassing buitenschuldbeleid voor alleenstaande minderjarige vreemdelingen)",
+    "Wijzigingswet Vreemdelingenwet 2000 (aanscherping van het openbare ordebeleid voor criminele vreemdelingen)",
+    "Vreemdelingenwet 2000",
+    "Vreemdelingenbesluit 2000",
+    "Voorschrift Vreemdelingen 2000",
+    "Beleidsregel boeteoplegging Arbeidstijdenwet en Arbeidstijdenbesluit 2013",
+    "Beleidsregel boeteoplegging Arbeidstijdenwet en Arbeidstijdenbesluit vervoer (binnenvaart)",
+    "Arbeidstijdenwet",
+    "Arbeidstijdenbesluit",
+    "Wet bestuurlijke boete Arbeidstijdenwet",
+  ].map((titel, i) => version(`BWBR90${String(i).padStart(5, "0")}`, titel));
+  // the live index has ~22,000 regelingen: bm25's term weights only show the problem against a corpus that size
+  const FILLER = Array.from({ length: 20_000 }, (_, i) => version(`BWBR80${String(i).padStart(5, "0")}`, `Regeling houdende regels over onderwerp ${i} van algemene aard en enkele andere zaken`));
+
+  const NEAR_CASES: [string, string][] = [
+    ["kinderopvang", "Wet kinderopvang"],
+    ["vreemdelingen", "Vreemdelingenwet 2000"],
+    ["arbeidstijden", "Arbeidstijdenwet"],
+  ];
+
+  for (const fts of [true, false]) {
+    test(`a short title holding the query as a phrase or compound start beats bm25 (${fts ? "FTS" : "LIKE"})`, async () => {
+      const tops = await runTest(
+        Effect.gen(function* () {
+          const db = yield* openIndexDb({ fts });
+          yield* seed(db, [...FILLER, ...NEAR_CORPUS]);
+          const out: (string | undefined)[] = [];
+          for (const [q] of NEAR_CASES) out.push((yield* db.search({ query: q, peildatum: "2026-12-18", max: 5 }))[0]?.titel);
+          return out;
+        }),
+      );
+      expect(tops).toEqual(NEAR_CASES.map(([, t]) => t));
+    });
+  }
+
   test("with FTS5 available the state says so", async () => {
     const st = await runTest(Effect.flatMap(indexDb(), (db) => db.state()));
     expect(st.fts).toBe(true);

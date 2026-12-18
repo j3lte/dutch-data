@@ -387,6 +387,14 @@ const V_COLS =
 const VALID_ON = "v.gen = ? AND v.geldig_vanaf <= ? AND (v.geldig_tot IS NULL OR v.geldig_tot >= ?)";
 const FILTERS = "AND (? IS NULL OR lower(v.type) = lower(?)) AND (? IS NULL OR v.rechtsgebied LIKE ? ESCAPE '\\')";
 const EXACT = "(lower(v.titel) = ? OR lower(coalesce(v.citeertitel, '')) = ? OR lower(coalesce(v.afkorting, '')) = ?) DESC";
+/**
+ * Next after an exact name: a short title (at most one word more than the query) that holds the query as a whole phrase
+ * ("Wet kinderopvang") or starts with it as a compound ("Arbeidstijdenwet"). citeertitel and afkorting are empty in
+ * nearly every SRU record, so EXACT rarely fires on a bare subject word, and bm25 rewards long titles that repeat it
+ * ("… kinderopvangtoeslag …"). Parameters: the needle, its escaped LIKE prefix, the query's word count.
+ */
+const NEAR =
+  "((instr(' ' || lower(v.titel) || ' ', ' ' || ? || ' ') > 0 OR lower(v.titel) LIKE ? ESCAPE '\\') AND length(trim(v.titel)) - length(replace(trim(v.titel), ' ', '')) <= ?) DESC";
 const V_UPSERT = `INSERT INTO versions (gen, bwb_id, geldig_vanaf, geldig_tot, titel, citeertitel, afkorting, type, authority,
     rechtsgebied, overheidsdomein, zicht_vanaf, toestand_uri, xml_url, modified)
   VALUES (?, ?, ?, ?, ?, COALESCE(?, (SELECT citeertitel FROM laws WHERE xml_url = ?)), ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -578,6 +586,11 @@ function needleOf(input: string): string {
   return input.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
+/** EXACT then NEAR parameters for `needle`; `words` is the query's word count. */
+function rankParams(needle: string, words: number): SqlValue[] {
+  return [needle, needle, needle, needle, `${needle.replace(LIKE_SPECIAL, "\\$&")}%`, words];
+}
+
 function filterParams(q: IndexQuery): SqlValue[] {
   const type = q.type ?? null;
   // the stored list is JSON: match one whole element ("Bestuursrecht"), not a substring of another
@@ -588,22 +601,22 @@ function filterParams(q: IndexQuery): SqlValue[] {
 function searchFts(db: SqliteDb, gen: number, q: IndexQuery, words: readonly string[]): VersionRow[] {
   const sql = `SELECT ${V_COLS} FROM versions_fts JOIN versions v ON v.id = versions_fts.rowid
     WHERE versions_fts MATCH ? AND ${VALID_ON} ${FILTERS}
-    ORDER BY ${EXACT}, ${BM25_VERSIONS}, length(v.titel) LIMIT ?`;
-  const needle = needleOf(q.query);
-  return db.prepare(sql).all<VersionRow>(ftsMatch(words), gen, q.peildatum, q.peildatum, ...filterParams(q), needle, needle, needle, q.max);
+    ORDER BY ${EXACT}, ${NEAR}, ${BM25_VERSIONS}, length(v.titel) LIMIT ?`;
+  const rank = rankParams(needleOf(q.query), words.length);
+  return db.prepare(sql).all<VersionRow>(ftsMatch(words), gen, q.peildatum, q.peildatum, ...filterParams(q), ...rank, q.max);
 }
 
 const V_HAY = "(v.titel || ' ' || coalesce(v.citeertitel, '') || ' ' || coalesce(v.afkorting, '') || ' ' || v.rechtsgebied || ' ' || v.overheidsdomein || ' ' || coalesce(v.authority, ''))";
 
-/** Without FTS5: every word somewhere in the name/subject columns; exact name first, then words in the title. */
+/** Without FTS5: every word somewhere in the name/subject columns; exact name first, then a near title, then words in the title. */
 function searchLike(db: SqliteDb, gen: number, q: IndexQuery, words: readonly string[]): VersionRow[] {
   const all = words.map(() => `AND ${V_HAY} LIKE ? ESCAPE '\\'`).join(" ");
   const inTitle = words.map(() => "(v.titel LIKE ? ESCAPE '\\')").join(" + ");
   const sql = `SELECT ${V_COLS} FROM versions v WHERE ${VALID_ON} ${FILTERS} ${all}
-    ORDER BY ${EXACT}, (${inTitle}) DESC, length(v.titel) LIMIT ?`;
+    ORDER BY ${EXACT}, ${NEAR}, (${inTitle}) DESC, length(v.titel) LIMIT ?`;
   const likes = words.map(likeArg);
-  const needle = needleOf(q.query);
-  return db.prepare(sql).all<VersionRow>(gen, q.peildatum, q.peildatum, ...filterParams(q), ...likes, needle, needle, needle, ...likes, q.max);
+  const rank = rankParams(needleOf(q.query), words.length);
+  return db.prepare(sql).all<VersionRow>(gen, q.peildatum, q.peildatum, ...filterParams(q), ...likes, ...rank, ...likes, q.max);
 }
 
 function search(db: SqliteDb, fts: boolean, q: IndexQuery): BwbVersion[] {

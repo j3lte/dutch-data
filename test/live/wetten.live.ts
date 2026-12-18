@@ -106,9 +106,9 @@ export const cases: LiveCase[] = [
     async run() {
       const o = await obj("wetten_search", { query: "kinderopvang" });
       assert(!notes(o).some((n) => n.includes("live gezocht")), `answered live: ${notes(o).join(" | ")}`);
-      // the index ranks by bm25 over all titles: Wet kinderopvang is among the hits, not necessarily in the top 3
+      // the near-title tier puts the law itself ahead of bm25's long "kinderopvangtoeslag" titles
       const titles = rows(o.regelingen).map((x) => x.titel);
-      assert(titles.includes("Wet kinderopvang"), `hits: ${titles.join(" | ")}`);
+      assert(titles.slice(0, 3).includes("Wet kinderopvang"), `top 3: ${titles.slice(0, 3).join(" | ")}`);
     },
   },
 ];
