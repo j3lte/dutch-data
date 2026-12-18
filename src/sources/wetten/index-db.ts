@@ -128,7 +128,10 @@ export interface IndexDb {
   /** Artikelen containing every word across the stored (downloaded) laws, best first. */
   searchAllArtikelen(words: string, max: number): Effect.Effect<ArtikelHit[]>;
   evictLaws(maxMb: number): Effect.Effect<void>;
-  /** Closes the handle (checkpoints the WAL); the next call reopens. For `cache clear`. */
+  /**
+   * Closes the handle (checkpoints the WAL); the next call reopens. Not called by `cache clear`: the cache store removes
+   * the file by name (`extraCacheFiles`) and holds no handle on it.
+   */
   close(): Effect.Effect<void>;
 }
 
@@ -850,7 +853,7 @@ function make(st: St): IndexDb {
 }
 
 /** A fresh index over <CACHE_DIR>/wetten-index.db; nothing is opened until the first call. Use `indexDb` instead. */
-export const openIndexDb = Effect.fn("wetten.db.make")(function* (options: IndexOptions = {}): Effect.fn.Return<IndexDb, never, SqliteFiles | AppConfig> {
+export const openIndexDb = Effect.fn("wetten.db.open")(function* (options: IndexOptions = {}): Effect.fn.Return<IndexDb, never, SqliteFiles | AppConfig> {
   const config = yield* AppConfig;
   const st: St = {
     file: join(config.cacheDir, INDEX_FILE),
@@ -872,7 +875,7 @@ export const openIndexDb = Effect.fn("wetten.db.make")(function* (options: Index
  * The process's index (one handle per process, kept in `Memo` for good: no new service tag, so `ToolServices` stays
  * source-agnostic). The handle is never closed explicitly; WAL keeps the file consistent when the process exits.
  */
-export const indexDb = Effect.fn("wetten.db.open")(function* (): Effect.fn.Return<IndexDb, never, SqliteFiles | AppConfig | Memo> {
+export const indexDb = Effect.fn("wetten.db.shared")(function* (): Effect.fn.Return<IndexDb, never, SqliteFiles | AppConfig | Memo> {
   const memo = yield* Memo;
   return yield* memo.get("wetten:index-db", Number.POSITIVE_INFINITY, openIndexDb());
 });
