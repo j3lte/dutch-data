@@ -335,9 +335,27 @@ export interface CliIO {
   err(text: string): void;
 }
 
+/**
+ * stdout failed under a CLI result. EPIPE is the reader going away (`dutch-data … | head`): exit 0 quietly, as other
+ * shell tools do. Anything else is one stderr line and exit 1, never a stack trace.
+ */
+export function stdoutFailed(e: NodeJS.ErrnoException, exit: (code: number) => void = (code) => process.exit(code), err: (text: string) => void = (text) => void process.stderr.write(text)): void {
+  if (e.code === "EPIPE") return exit(0);
+  err(`dutch-data: cannot write the result to stdout: ${e.message}\n`);
+  exit(1);
+}
+
+function onStdoutError(e: NodeJS.ErrnoException): void {
+  stdoutFailed(e);
+}
+
 /** The only stdout writes outside the stdio transport: the CLI's final result. */
 const processIO: CliIO = {
-  out: (text) => void process.stdout.write(text),
+  out: (text) => {
+    // a failed write arrives as an 'error' event, which would otherwise crash the process with a stack trace
+    if (!process.stdout.listeners("error").includes(onStdoutError)) process.stdout.on("error", onStdoutError);
+    process.stdout.write(text);
+  },
   err: (text) => void process.stderr.write(text),
 };
 

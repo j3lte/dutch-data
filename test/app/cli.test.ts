@@ -4,7 +4,7 @@ import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Cause, Effect, Exit, Runtime, Schema } from "effect";
-import { CliError, cliMain, helpText, parseToolArgs, runCli, splitFlag, takePositional, type CliIO } from "../../src/app/cli.ts";
+import { CliError, cliMain, helpText, parseToolArgs, runCli, splitFlag, takePositional, type CliIO, stdoutFailed } from "../../src/app/cli.ts";
 import { makeMetaSource } from "../../src/app/registry.ts";
 import { Cache } from "../../src/core/cache/cache.ts";
 import { UpstreamError } from "../../src/core/errors.ts";
@@ -443,5 +443,22 @@ describe("main.ts (spawned)", () => {
     } finally {
       blocker.close();
     }
+  });
+});
+
+describe("stdoutFailed", () => {
+  function run(code: string): { exit: number[]; err: string[] } {
+    const seen = { exit: [] as number[], err: [] as string[] };
+    const e = Object.assign(new Error(`${code}: write failed`), { code });
+    stdoutFailed(e, (c) => void seen.exit.push(c), (t) => void seen.err.push(t));
+    return seen;
+  }
+
+  test("EPIPE: exit 0, nothing on stderr", () => {
+    expect(run("EPIPE")).toEqual({ exit: [0], err: [] });
+  });
+
+  test("any other error: one stderr line, exit 1", () => {
+    expect(run("EIO")).toEqual({ exit: [1], err: ["dutch-data: cannot write the result to stdout: EIO: write failed\n"] });
   });
 });

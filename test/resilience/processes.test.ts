@@ -265,3 +265,21 @@ describe("HTTP server process", () => {
     }, 15_000);
   }
 });
+
+describe("CLI output into a closed pipe (dutch-data … | head)", () => {
+  // ~1.4 MB of JSON: far more than a pipe buffer, offline
+  const BIG = "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 200000) SELECT x FROM c";
+
+  test("EPIPE on stdout ends quietly: exit 0, nothing on stderr", async () => {
+    const s = spawnMain(["cache", "query", "cbs", BIG]);
+    s.proc.stdin.end();
+    // the reader goes away before the result is written, like `head` after its lines
+    s.proc.stdout.destroy();
+    try {
+      expect(await s.exited).toBe(0);
+      expect(s.stderr()).toBe("");
+    } finally {
+      s.cleanup();
+    }
+  }, 20_000);
+});

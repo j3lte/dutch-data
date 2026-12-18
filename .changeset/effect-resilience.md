@@ -27,7 +27,8 @@ Steadier answers when a source is down, and output flags for the servers.
 - **Invalid parameters** come back as an `isError` result naming the field on protocol 2025-11-25 and later, and as
   JSON-RPC error `-32602` on older protocols. Generic validation messages are worded differently; the custom hints
   (date formats, ECLIs, …) are unchanged.
-- **Other changes:** the CLI honours a tool's own JSON format also with `--toon` (`politie_geojson`); an invalid
+- **Other changes:** piping CLI output into a reader that stops early (`dutch-data … | head`) ends quietly with exit
+  code 0 instead of a stack trace (other stdout write errors: one line on stderr, exit 1); the CLI honours a tool's own JSON format also with `--toon` (`politie_geojson`); an invalid
   JSON body over HTTP gets `200` with JSON-RPC error `-32700` (was `400`); `serve` stops at once on SIGTERM/SIGINT,
   interrupting calls in flight (they get `503`) instead of waiting up to 20 s; on Bun, `serve` closes idle connections
   after 255 s.
