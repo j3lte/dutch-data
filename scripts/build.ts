@@ -27,7 +27,14 @@ async function build(): Promise<void> {
     external: ["bun:sqlite"],
     outdir: join(root, "dist"),
     naming: "dutch-data.js",
-    define: { __VERSION__: JSON.stringify(pkg.version), __PDF_MODULE__: JSON.stringify("./pdf.js") },
+    define: {
+      __VERSION__: JSON.stringify(pkg.version),
+      __PDF_MODULE__: JSON.stringify("./pdf.js"),
+      // @effect/platform-node's internal/http.js passes `typeof __filename === "string" ? __filename : import.meta.url`
+      // to createRequire. Left alone, Bun shims __filename with the absolute path of that file on the build machine,
+      // which makes dist/ differ per checkout and ships the builder's directory. undefined selects import.meta.url.
+      __filename: "undefined",
+    },
     metafile: true,
   });
   if (!result.success) {
@@ -61,6 +68,8 @@ async function build(): Promise<void> {
   if (!/import\(\s*["']bun:sqlite["']\s*\)/.test(code)) throw new Error(`dynamic import("bun:sqlite") missing from the bundle`);
   if (/import\(\s*["']node:sqlite["']\s*\)/.test(code))
     throw new Error(`literal import("node:sqlite") in the bundle: old Bun versions fail to load it (see src/db/node.ts)`);
+  // a build-machine path makes dist/ differ per checkout (CI checks dist/ is up to date) and leaks the directory
+  if (code.includes(root)) throw new Error(`dist/dutch-data.js contains the build directory ${root}: find what inlines it`);
   // the PDF reader must stay out of the main bundle (it is ~3x its size)
   if (code.includes("getDocumentProxy") || code.includes("AnnotationEditorParamsType"))
     throw new Error("pdf.js ended up in dutch-data.js: import ./pdf-js.ts only through loadPdfJs() in src/sources/tk/files.ts");
