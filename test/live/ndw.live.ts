@@ -1,9 +1,11 @@
 /**
  * Live smoke tests against NDW's open DATEX II feeds (opendata.ndw.nu), with VILD (GDR) and FIS for names. Network.
- * `CACHE_DIR=$(mktemp -d) bun run test:live ndw [case]`.
+ * `CACHE_DIR=$(mktemp -d) bun run test:live ndw [case]`. The CLI cases download the big feeds (12 + 13.5 MB gzip):
+ * opendata.ndw.nu answers 429 after a few big downloads within minutes, so keep one case per command and reuse the
+ * CACHE_DIR when rerunning within the hour.
  */
 import { roadKey } from "../../src/lib/roads.ts";
-import { callTool } from "../support/call-tool.ts";
+import { callCommand, callTool } from "../support/call-tool.ts";
 import { assert, type LiveCase } from "./index.ts";
 
 type Row = Record<string, unknown>;
@@ -17,9 +19,35 @@ function rows(x: unknown): Row[] {
   return x as Row[];
 }
 
-const SOORTEN = new Set(["file", "ongeval", "werk", "overig"]);
+const SOORTEN = new Set(["file", "ongeval", "werk", "evenement", "overig"]);
 
 export const cases: LiveCase[] = [
+  {
+    name: "matrix signs A2",
+    async run() {
+      const r = await obj("ndw_matrix_signs", { wegnummer: "A2", ookLeeg: true, limit: 100 });
+      const list = rows(r.portalen);
+      assert(list.length > 0 && list.every((g) => g.weg === "A2" && Array.isArray(g.banen)), "no A2 gantries with lanes");
+    },
+  },
+  {
+    // CLI only; one download of the 12 MB planning feed (opendata.ndw.nu answers 429 to repeated big downloads)
+    name: "roadworks planned (CLI)",
+    async run() {
+      const r = (await callCommand("ndw", "roadworks-planned", ["--limit", "20"])) as Row;
+      assert(Number(r.aantal) > 0, "no planned situations in the next 14 days");
+      assert(rows(r.rijen).every((x) => x.soort === "werk" || x.soort === "evenement" || x.soort === "overig"), "unexpected soort");
+    },
+  },
+  {
+    name: "travel times (CLI)",
+    async run() {
+      const r = (await callCommand("ndw", "travel-times", ["--min-delay", "0", "--limit", "50"])) as Row;
+      const list = rows(r.rijen);
+      assert(list.length === 50 && list.every((x) => Number(x.reistijdS) > 0), "no segments with a travel time");
+      assert(String(r.bron).startsWith("NDW reistijden, 20"), `bron: ${r.bron}`);
+    },
+  },
   {
     name: "traffic now",
     async run() {

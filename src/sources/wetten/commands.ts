@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { Clock, Effect, References } from "effect";
 import { AppConfig } from "../../core/config.ts";
 import { inputError, ToolInputError } from "../../core/errors.ts";
-import type { ToolServices } from "../../core/tool.ts";
+import type { SourceCommandEntry, ToolServices } from "../../core/tool.ts";
 import { INDEX_FILE, indexDb } from "./index-db.ts";
 import { buildIndex, type CatchUpResult, catchUp, indexOwner } from "./indexer.ts";
 
@@ -83,4 +83,6 @@ const indexCommand = Effect.fn("wetten.indexCommand")(function* (args: readonly 
   return opts.quiet ? "" : yield* summary(startedAt);
 });
 
-export const commands: ReadonlyMap<string, (args: readonly string[]) => Effect.Effect<string, ToolInputError, ToolServices>> = new Map([["index", indexCommand]]);
+export const commands: ReadonlyMap<string, SourceCommandEntry> = new Map([
+  ["index", { summary: "Build or catch up the local wetten metadata index (runs in the background on its own)", run: indexCommand }],
+]);

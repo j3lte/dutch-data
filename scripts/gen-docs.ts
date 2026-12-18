@@ -30,6 +30,11 @@ export function renderSources(): string {
     out.push("| Tool | What it does |", "|---|---|");
     for (const t of s.tools) out.push(`| \`${t.name}\` | ${cell(t.title ?? firstSentence(t.description))} |`);
     out.push("");
+    if (s.commands?.size) {
+      out.push("CLI only (not MCP tools):", "");
+      for (const [name, c] of s.commands) out.push(`- \`dutch-data ${s.id} ${name}\`: ${cell(c.summary)}`);
+      out.push("");
+    }
   }
   return out.join("\n");
 }

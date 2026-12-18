@@ -12,8 +12,9 @@ algorithms, fewest requests) apply to every source.
      (`<CACHE_DIR>/<id>.db`), the default cutoff key and the CLI namespace (`dutch-data <id> <command>`).
    - Put the API client in its own module(s) (`client.ts`, `http.ts`, …); keep `index.ts` (or `tools.ts`) to tool
      definitions.
-   - Optional: `commands` (CLI-only `dutch-data <id> <name>` commands for work a person or a spawned child starts, such
-     as building a local index; never exposed over MCP) and `extraCacheFiles` (more SQLite files of the source in
+   - Optional: `commands` (CLI-only `dutch-data <id> <name>` commands, each `{ summary, run }`, for work a person or a
+     spawned child starts, such as building a local index or reading a feed too big for a tool call; never exposed
+     over MCP; `run` gets the raw arguments and the output format; the README lists them under the source) and `extraCacheFiles` (more SQLite files of the source in
      `CACHE_DIR`, each with its own `application_id`, so `cache clear <id>` removes them too, only while the stamp
      matches). See `src/sources/wetten/index.ts`. A source that builds a bulk index needs the written exception in
      AGENTS.md "Data etiquette".
@@ -75,7 +76,8 @@ algorithms, fewest requests) apply to every source.
    cases in `test/live/<id>.live.ts` (`CACHE_DIR=$(mktemp -d) bun run test:live <id>`).
 8. **Skill**: copy [templates/SKILL.md](../templates/SKILL.md) to `skills/<name>/SKILL.md` and
    [templates/agents/openai.yaml](../templates/agents/openai.yaml) to `skills/<name>/agents/openai.yaml`; long
-   reference material in `skills/<name>/references/`. Bare tool names only, no shell commands. Run
+   reference material in `skills/<name>/references/`. Bare tool names only, no shell commands except the source's
+   own CLI-only `dutch-data <id> <command>` (see `skills/ndw/SKILL.md`). Run
    `bun run scripts/skill-requires.ts` (inserts the "Data access" block) and write the "Direct API fallback"
    section with live-verified requests. Frontmatter must be valid YAML, `description` ≤ 1 024 characters.
 9. **Routing**: add a row to the table in `skills/dutch-data/SKILL.md`, and to `overheid_route`'s curated list if

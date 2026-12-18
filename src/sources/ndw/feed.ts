@@ -11,8 +11,9 @@ import { Upstream } from "../../core/http/upstream.ts";
 export const NDW = "https://opendata.ndw.nu";
 export const SOURCE = "ndw";
 export const BREAKER = "ndw";
+/** The DATEX II situation feeds (ndw_raw); feedXml also reads the matrix signs. */
 export const FEEDS = ["actueel_beeld", "planningsfeed_brugopeningen"] as const;
-export type Feed = (typeof FEEDS)[number];
+export type Feed = (typeof FEEDS)[number] | "Matrixsignaalinformatie";
 
 const MAX_GZ = 8 * 1024 * 1024;
 const MAX_XML = 64 * 1024 * 1024;

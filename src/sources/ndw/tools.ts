@@ -1,10 +1,11 @@
 /** Tool definitions for NDW: names, descriptions and input schemas (what the model sees). Caveats live in the ndw skill. */
 import { Schema } from "effect";
-import { intDefault, oneOf, oneOfDefault, optOneOf, optStr } from "../../core/schema.ts";
+import { boolDefault, intDefault, oneOf, oneOfDefault, optNum, optOneOf, optStr, str } from "../../core/schema.ts";
 import { PROVINCIES } from "../../lib/provinces.ts";
 import { defineTool, type ToolDef } from "../../core/tool.ts";
 import { FEEDS } from "./feed.ts";
 import { bridgeOpenings } from "./bridges.ts";
+import { matrixSigns } from "./msi.ts";
 import { rawFeed } from "./raw.ts";
 import { TRAFFIC_SOORTEN, trafficNow } from "./traffic.ts";
 
@@ -14,7 +15,7 @@ const trafficTool = defineTool({
   description:
     "Jams, accidents and roadworks on Dutch roads right now (NDW, refreshed each minute): road, from/to, delay, queue " +
     "length, since when. Filter by road, provincie or place (15 km). soort werk = roadworks active now only; planned " +
-    "roadworks are not in this source yet.",
+    "roadworks: CLI `dutch-data ndw roadworks-planned`.",
   parameters: Schema.Struct({
     wegnummer: optStr("Road, e.g. A2, N201.", { trim: true, min: 1 }),
     provincie: optOneOf("Provincie.", PROVINCIES),
@@ -43,6 +44,24 @@ const bridgesTool = defineTool({
   handler: (input) => bridgeOpenings(input),
 });
 
+const msiTool = defineTool({
+  name: "ndw_matrix_signs",
+  title: "Matrix signs above the lanes now",
+  description:
+    "Matrix signs over a motorway now, per gantry: per lane '80' (limit), '90 advies', X (closed), naar links/rechts, einde.",
+  parameters: Schema.Struct({
+    wegnummer: str("Road, e.g. A2.", { trim: true, min: 1 }),
+    vanKm: optNum("From km (hectometre).", { min: 0, max: 400 }),
+    totKm: optNum("To km.", { min: 0, max: 400 }),
+    rijbaan: optOneOf("R (km rising) or L.", ["L", "R"]),
+    ookLeeg: boolDefault("Also blank gantries.", false),
+    limit: intDefault("Max gantries.", 20, { min: 1, max: 100 }),
+  }),
+  positional: ["wegnummer"],
+  readOnly: true,
+  handler: (input) => matrixSigns(input),
+});
+
 const rawTool = defineTool({
   name: "ndw_raw",
   raw: true,
@@ -59,4 +78,4 @@ const rawTool = defineTool({
   handler: (input) => rawFeed(input),
 });
 
-export const tools: ToolDef[] = [trafficTool, bridgesTool, rawTool];
+export const tools: ToolDef[] = [trafficTool, bridgesTool, msiTool, rawTool];

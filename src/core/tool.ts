@@ -14,6 +14,7 @@ import type { SourceUnavailable, ToolInputError, UpstreamError } from "./errors.
 import type { Upstream } from "./http/upstream.ts";
 import type { Memo } from "./memo.ts";
 import type { PdfText } from "./pdf-text.ts";
+import type { Format } from "../format.ts";
 
 /** Services a handler may use. Grows when a source needs more. */
 export type ToolServices = AppConfig | Upstream | Cache | CacheStore | SqliteFiles | Memo | PdfText | Background;
@@ -82,10 +83,19 @@ export interface Source {
   /**
    * CLI only, never MCP: `dutch-data <id> <name> [args]` runs the command with its raw arguments (`--help` included)
    * instead of a tool, for work a person or a spawned child starts (building a local index). The text is printed on
-   * stdout (nothing when empty); a ToolInputError is stderr and exit 1. Checked before the tools.
+   * stdout (nothing when empty); an error is stderr and exit 1. Checked before the tools. `format` is the output flag
+   * the CLI took off the arguments (--json, --toon, --pretty), for a command that prints data.
    */
-  commands?: ReadonlyMap<string, (args: readonly string[]) => Effect.Effect<string, ToolInputError, ToolServices>>;
+  commands?: ReadonlyMap<string, SourceCommandEntry>;
   tools: readonly ToolDef[];
+}
+
+export type SourceCommand = (args: readonly string[], format: Format) => Effect.Effect<string, ToolInputError | UpstreamError | SourceUnavailable, ToolServices>;
+
+/** A CLI-only command: one line for the source help and the README, and the command itself. */
+export interface SourceCommandEntry {
+  summary: string;
+  run: SourceCommand;
 }
 
 /** Identity helper that keeps the handler's input type inferred from the schema. */
