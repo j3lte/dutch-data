@@ -1,4 +1,4 @@
 # Codex skill metadata (picker name and description). Model-invoked: no policy block.
 interface:
   display_name: "Rijkswaterstaat"
-  short_description: "Water levels, forecasts and road accident counts (BRON)"
+  short_description: "Water levels, accidents, roads, assets, waterway bridges and locks"

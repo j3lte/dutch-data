@@ -1,13 +1,15 @@
 ---
 name: rws
-description: "Rijkswaterstaat open data (rws_* tools): current and past water levels, discharge (debiet), water and air temperature, wave height and wind per measuring location (Waterinfo / WaterWebservices), water level forecasts and tide (astronomisch getij), and registered road accidents (BRON verkeersongevallen 2022-2024: exact counts per gemeente, provincie, outcome, kind, built-up area, road authority, and accident lists with place and circumstances). Use whenever the user asks about water levels or accidents in the Netherlands, even when Rijkswaterstaat isn't named (\"hoe hoog staat het water bij Lobith\", \"waterstand Hoek van Holland\", \"verwachting waterstand Rotterdam\", \"debiet Rijn\", \"getij Vlissingen\", \"hoeveel verkeersongevallen in Utrecht\", \"dodelijke ongelukken 2024 per provincie\", \"aantal ongevallen op rijkswegen\"). Older accident years (2003-2021, 2025) come from yearly downloads explained here."
+description: "Rijkswaterstaat open data (rws_* tools): water levels, discharge, temperature, waves and wind per measuring location (now, series, forecasts, tide); registered road accidents (BRON 2022-2024: counts and lists); A and N roads (managers, km posts, speed limits); Rijkswaterstaat bridges, tunnels, viaducts, locks; waterway bridges, locks and berths with operating hours and closures (Notices to Skippers). Use whenever the user asks about water, accidents, roads, bridges, locks or waterways in the Netherlands, even when Rijkswaterstaat isn't named (\"waterstand Lobith\", \"verwachting waterstand Rotterdam\", \"dodelijke ongelukken 2024 per provincie\", \"maximumsnelheid A2 km 45\", \"wie beheert de A12\", \"bedieningstijden Erasmusbrug\", \"welke sluizen zijn gestremd op de Maas\"). Older accident years come from yearly downloads explained here."
 ---
 
 # Rijkswaterstaat (rws)
 
 Source: Rijkswaterstaat. Water from WaterWebservices DD-API 2.0 (`ddapi20-waterwebservices.rijkswaterstaat.nl`), road
-accidents from BRON (Bestand geRegistreerde Ongevallen in Nederland) through its WFS on `geo.rijkswaterstaat.nl`.
-Public, no key, CC-0.
+accidents from BRON (Bestand geRegistreerde Ongevallen in Nederland) through its WFS on `geo.rijkswaterstaat.nl`;
+roads (Nationaal Wegenbestand, maximum speeds) and assets (DISK) from the GDR ArcGIS services on the same host;
+waterways from FIS (`vaarweginformatie.nl` dataservice 1.4) and the Notices to Skippers on the same site.
+Public, no key.
 
 Never quote water levels or accident figures from memory: query them and cite the location code or the WFS filter.
 
@@ -37,6 +39,10 @@ Connect the server:
 - A place name is ambiguous or unknown, or which locations measure something → `rws_locations`
 - How many road accidents (per year, outcome, kind, provincie, …) → `rws_accident_count`
 - Which accidents, where and under what circumstances → `rws_accidents`
+- Road managers and km range of an A or N road, or what is at a km (place, speed limit) → `rws_road`
+- Rijkswaterstaat bridges, tunnels, viaducts, locks, pumping stations (count, on a road, in a gemeente, nearby) → `rws_assets`
+- Waterway bridges, locks, lock chambers, berths, with operating hours → `rws_waterway_objects`
+- Closed bridges, locks or fairways (Notices to Skippers) → `rws_closures` (experimental)
 - Other DD-API services or grootheden the tools don't cover → `rws_raw`
 - Not this source: weather (KNMI) and air quality → `overheid-data`; traffic jams now → (ndw, coming later)
 
@@ -49,6 +55,10 @@ Connect the server:
 | Find location codes | `rws_locations` | `query`, `grootheid` |
 | Count accidents | `rws_accident_count` | `jaar`/`jaarTot`, `gemeente`, `provincie`, `afloop`, `groepeerOp` |
 | List accidents | `rws_accidents` | the same filters, `limit` |
+| Road, or what is at a km | `rws_road` | `wegnummer` (A2, N201), `km` |
+| Assets | `rws_assets` | `soort`, `wegnummer`, `gemeente` or `bij`, `alleenAantal` |
+| Waterway objects | `rws_waterway_objects` | `soort` (brug, sluis, kolk, ligplaats), `naam`, `vaarweg` or `bij`, `metBedieningstijden` |
+| Closures (experimental) | `rws_closures` | `van`, `tot` (≤ 31 days), `vaarweg`, `naam`, `ookHinder`, `metReden` |
 | Raw DD-API call | `rws_raw` | `dienst`, `body` (JSON) |
 
 ## Water
@@ -88,6 +98,28 @@ Connect the server:
 - **Older years** (2003-2021) and **2025**: not in the WFS. See [references/bron.md](references/bron.md) for the
   yearly downloads and their layout.
 
+## Roads and assets
+
+- `rws_road A2` lists the road managers (beheerders) with their km ranges; with `km` it gives per carriageway (R =
+  increasing km, L = decreasing) the nearest hectometre post, lat/lon, street, place, gemeente and the speed limit.
+  A time-dependent limit reads `{overdag: 100, buiten: 130, van: "06:00", tot: "19:00"}`: 100 between those hours,
+  130 outside them. Main carriageways only; exits and parallel carriageways are left out.
+- `rws_assets` covers what Rijkswaterstaat manages (DISK), not municipal or provincial bridges. `aantal` is the
+  total match, `objecten` at most `limit`. `bij` is a 10 km radius. Names can be missing (`null`).
+
+## Waterways
+
+- `rws_waterway_objects` needs `naam`, `vaarweg` or `bij` (25 km). A fairway name can belong to several fairways
+  ("Maas" is 7 stretches): the tool takes them all. Partial names work when they point to one fairway.
+- Operating hours (`metBedieningstijden`) come as seasons from a date (`vanaf: "04-01"`, until the next season) with
+  hours per weekday (`ma` … `zo`, `feestdag`), plus holidays and fixed-date exceptions. "geen bediening" = not
+  operated that day. A lock chamber (`kolk`) shows its lock's hours.
+- The first call on a cold cache reads a whole FIS list (a few seconds to 15 s); later calls use the cache.
+- `rws_closures` is **experimental**: it reads the website's own API, which can change without notice. Default
+  BLOCKED notices (NOSERV no service, OBSTRU obstruction) from now to 7 days ahead; `ookHinder` adds height/width
+  limits and delays. A notice without `tot` is open-ended. `metReden` adds the reason (REPAIR, WORK, …) and text.
+  Always tell the user to check vaarweginformatie.nl before sailing.
+
 ## Gotchas
 
 - Lobith and other river stations also report old yearly maxima; `rws_water_now` drops series that are more than
@@ -98,11 +130,13 @@ Connect the server:
 ## References
 
 - [references/bron.md](references/bron.md): BRON yearly downloads (2003-2025), files and columns.
+- NWB and DISK on the GDR services: https://geo.rijkswaterstaat.nl/arcgis/rest/services/GDR
+- FIS dataservice: https://www.vaarweginformatie.nl/wfswms/dataservice/1.4/geogeneration
 
 ## Direct API fallback
 
-Only when the tools are unavailable (see "Data access" above). Both APIs are keyless. DD-API calls are POST with a
-JSON body; the WFS is GET.
+Only when the tools are unavailable (see "Data access" above). All APIs are keyless. DD-API calls are POST with a
+JSON body; the WFS, GDR (ArcGIS) and FIS are GET.
 
 | Need | Request |
 |---|---|
@@ -112,8 +146,19 @@ JSON body; the WFS is GET.
 | Count accidents | `https://geo.rijkswaterstaat.nl/services/ogc/gdr/verkeersongevallen_nederland/ows?service=WFS&version=2.0.0&request=GetFeature&typeNames=ongevallen_2024&resultType=hits&cql_filter=gemeente%3D%27Utrecht%27` |
 | List accidents (GeoJSON) | `…/ows?service=WFS&version=2.0.0&request=GetFeature&typeNames=ongevallen_2024&count=20&outputFormat=application/json&srsName=EPSG:4326&cql_filter=gemeente%3D%27Utrecht%27` |
 
+| A2 wegvakken at km 45 | `https://geo.rijkswaterstaat.nl/arcgis/rest/services/GDR/nwb_wegen/MapServer/2/query?where=wegnummer%3D%27002%27%20AND%20wegnr_hmp%3D%27A2%27%20AND%20beginkm%3C%3D45%20AND%20eindkm%3E%3D45&outFields=wvk_id,stt_naam,wegbehnaam&returnGeometry=false&f=json` |
+| Speed limit of a wegvak | `…/GDR/maximum_snelheden/MapServer/0/query?where=wvk_id%3D255341016&outFields=maxshd,maxshd_alt,begintijd,eindtijd&returnGeometry=false&f=json` |
+| Count movable bridges on the A7 | `…/GDR/disk_beheerobjecten/MapServer/4/query?where=route%3D%27A7%27&returnCountOnly=true&f=json` |
+| AlertC location 7965 (VILD) | `…/GDR/vild/MapServer/1/query?where=loc_nr%3D7965&outFields=loc_nr,roadnumber,first_name&outSR=4326&f=json` |
+| FIS generation, then bridges | `https://www.vaarweginformatie.nl/wfswms/dataservice/1.4/geogeneration`, then `…/1.4/<GeoGeneration>/bridge?count=500&offset=0` |
+| Closures next 7 days | `https://www.vaarweginformatie.nl/frp/api/messages/nts/summaries?validFrom=<ms>&validUntil=<ms>&ntsTypes=FTM&limitationGroup=BLOCKED` |
+
 - Location codes come from the catalog (`LocatieLijst[].Code`). No data for that combination or period is HTTP 204
   with an empty body; a 400 explains itself (`{"period": "De startdatum mag niet na de einddatum zijn …"}`). Keep series periods short: two years of 10-minute values are 76 MB.
 - A GetFeature without `cql_filter` (or bbox) is refused; `resultType=hits` without one works. Double a `'` inside a
   CQL string ('''s-Gravenhage').
-- Cite the location code and the time, or the typeName and the filter.
+- GDR: `wegnummer` is zero-padded and shared by A2 and N2 ("002"): add `wegnr_hmp='A2'`. On the left carriageway
+  `beginkm > eindkm`. Errors come as HTTP 200 with `{"error": …}`; long `IN` lists need POST (form body).
+- FIS: `count` is capped at 500 without a word, page with `offset` until `TotalCount`; an old generation is 410;
+  there are no server-side filters. Geometry is WKT, lon first.
+- Cite the location code and the time, the typeName and the filter, or the FIS / NtS id.
