@@ -65,11 +65,19 @@ function bounds(soort: Soort, van: string | undefined, tot: string | undefined, 
   return soort === "meting" ? [t - span, t] : [t, t + span];
 }
 
-export function seriesPeriod(soort: Soort, van: string | undefined, tot: string | undefined, now: Date): { van: string; tot: string } {
+/** The period in epoch ms: at most `maxDays` (93 for points or buckets, 366 for a summary, fetched in pieces). */
+export function seriesBounds(soort: Soort, van: string | undefined, tot: string | undefined, now: Date, maxDays = MAX_SPAN_DAYS): [number, number] {
   const [a, b] = bounds(soort, van, tot, now);
   if (a >= b) throw inputError("van is not before tot", "Give van earlier than tot.");
-  if (b - a > MAX_SPAN_DAYS * 24 * HOUR_MS)
-    throw inputError("period too long", `At most ${MAX_SPAN_DAYS} days per call (two years of 10-minute values are 76 MB): split it.`);
+  if (b - a > maxDays * 24 * HOUR_MS) {
+    const hint = maxDays === MAX_SPAN_DAYS ? `At most ${MAX_SPAN_DAYS} days per call: split it, or use samenvatting (up to 366 days).` : `At most ${maxDays} days per call: split it.`;
+    throw inputError("period too long", hint);
+  }
+  return [a, b];
+}
+
+export function seriesPeriod(soort: Soort, van: string | undefined, tot: string | undefined, now: Date): { van: string; tot: string } {
+  const [a, b] = seriesBounds(soort, van, tot, now);
   return { van: ddapiTime(a), tot: ddapiTime(b) };
 }
 

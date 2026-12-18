@@ -27,6 +27,8 @@ export interface RawWaarneming {
     Hoedanigheid?: { Code?: string };
     Eenheid?: { Code?: string };
     ProcesType?: string;
+    WaardeBepalingsMethode?: { Code?: string; Omschrijving?: string };
+    WaardeBewerkingsMethode?: { Code?: string; Omschrijving?: string };
   };
   MetingenLijst?: RawMeting[];
 }

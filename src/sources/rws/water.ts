@@ -7,7 +7,8 @@ import { amsterdamIso } from "../../lib/dates.ts";
 import { resolveLocation, type RwsLocation, type Wanted } from "./catalog.ts";
 import { catalog, ddapiQuery } from "./ddapi.ts";
 import { ddapiFailure, latestRows, type RawWaarneming, waarde, waarnemingen } from "./observations.ts";
-import { seriesPeriod, shapeSeries, type Soort } from "./series.ts";
+import { ddapiTime, seriesBounds, shapeSeries, type Soort } from "./series.ts";
+import { addChunk, finishSummary, MAX_SUMMARY_DAYS, newSummary, summaryChunks, type Thresholds } from "./summary.ts";
 
 type WaterError = ToolInputError | UpstreamError | SourceUnavailable;
 
@@ -51,25 +52,79 @@ function oneSeries(w: RawWaarneming): object {
   return { procestype: w.AquoMetadata?.ProcesType ?? "", hoedanigheid: w.AquoMetadata?.Hoedanigheid?.Code ?? null, ...shapeSeries(punten) };
 }
 
-export const waterSeries = Effect.fn("rws.waterSeries")(function* (i: {
+interface SeriesInput {
   locatie: string;
   grootheid: string;
   compartiment: string;
   soort: Soort;
   van?: string;
   tot?: string;
-}): Effect.fn.Return<object, WaterError, Upstream | Memo> {
+  samenvatting?: boolean;
+  boven?: number;
+  onder?: number;
+}
+
+function seriesBody(code: string, want: Wanted, soort: Soort, van: string, tot: string): object {
+  return { Locatie: { Code: code }, AquoPlusWaarnemingMetadata: { AquoMetadata: { ...aquo(want), ProcesType: soort } }, Periode: { Begindatumtijd: van, Einddatumtijd: tot } };
+}
+
+/** One OphalenWaarnemingen POST, cached like every series call (a summary and a plain call share pieces). */
+const fetchSeries = Effect.fn("rws.fetchSeries")(function* (code: string, want: Wanted, soort: Soort, van: string, tot: string): Effect.fn.Return<unknown, WaterError, Upstream> {
+  const body = seriesBody(code, want, soort, van, tot);
+  return yield* ddapiQuery("/ONLINEWAARNEMINGENSERVICES/OphalenWaarnemingen", body, 60_000, { key: `series:${JSON.stringify(body)}`, ttlSeconds: soort === "meting" ? 600 : 1_800 });
+});
+
+function thresholds(i: SeriesInput): Thresholds {
+  const t: Thresholds = {};
+  if (i.boven !== undefined) t.boven = i.boven;
+  if (i.onder !== undefined) t.onder = i.onder;
+  return t;
+}
+
+function emptyNote(empty: readonly [number, number][]): object {
+  return empty.length > 0 ? { let: [`No data from ${empty.map(([a, b]) => `${amsterdamIso(a)} to ${amsterdamIso(b)}`).join(", ")}: counted in ontbrekend.`] } : {};
+}
+
+/**
+ * Summary mode: the period in pieces of at most 93 days, one after the other, each reduced before the next is
+ * fetched (a year of 10-minute values is ~16 MB of JSON; never all of it in memory). A piece without data (204) is
+ * missing data; a piece that fails fails the call, since a maximum over part of the year would be a wrong answer.
+ */
+const waterSummary = Effect.fn("rws.waterSummary")(function* (i: SeriesInput, loc: RwsLocation, a: number, b: number): Effect.fn.Return<object, WaterError, Upstream> {
+  const want = { grootheid: i.grootheid, compartiment: i.compartiment };
+  const state = newSummary(thresholds(i));
+  const empty: [number, number][] = [];
+  let eenheid = "";
+  // sequential on purpose: each piece is reduced and dropped before the next arrives
+  for (const [from, to] of summaryChunks(a, b)) {
+    const raw = yield* fetchSeries(loc.code, want, i.soort, ddapiTime(from), ddapiTime(to));
+    if (ddapiFailure(raw)) {
+      empty.push([from, to]);
+      continue;
+    }
+    const list = waarnemingen(raw);
+    eenheid ||= list[0]?.AquoMetadata?.Eenheid?.Code ?? "";
+    addChunk(state, list, from, to);
+  }
+  if (state.series.size === 0) return yield* inputError("the DD-API returned no observations", "No data for this location, grootheid and period. Check the location's grootheden with rws_locations, or another period.");
+  const series = finishSummary(state, a, b);
+  return { locatie: loc.code, naam: loc.naam, grootheid: i.grootheid, eenheid, van: ddapiTime(a), tot: ddapiTime(b), series, ...emptyNote(empty) };
+});
+
+function isSummary(i: SeriesInput): boolean {
+  return i.samenvatting === true || i.boven !== undefined || i.onder !== undefined;
+}
+
+export const waterSeries = Effect.fn("rws.waterSeries")(function* (i: SeriesInput): Effect.fn.Return<object, WaterError, Upstream | Memo> {
   const want = { grootheid: i.grootheid, compartiment: i.compartiment };
   const now = new Date(yield* Clock.currentTimeMillis);
-  const period = yield* fromPure(() => seriesPeriod(i.soort, i.van, i.tot, now));
+  const summary = isSummary(i);
+  const [a, b] = yield* fromPure(() => seriesBounds(i.soort, i.van, i.tot, now, summary ? MAX_SUMMARY_DAYS : undefined));
   const [loc] = yield* resolveAll([i.locatie], want);
   if (!loc) return yield* inputError(`no location '${i.locatie}'`, "Find the code with rws_locations.");
-  const body = {
-    Locatie: { Code: loc.code },
-    AquoPlusWaarnemingMetadata: { AquoMetadata: { ...aquo(want), ProcesType: i.soort } },
-    Periode: { Begindatumtijd: period.van, Einddatumtijd: period.tot },
-  };
-  const raw = yield* ddapiQuery("/ONLINEWAARNEMINGENSERVICES/OphalenWaarnemingen", body, 60_000, { key: `series:${JSON.stringify(body)}`, ttlSeconds: i.soort === "meting" ? 600 : 1_800 });
+  if (summary) return yield* waterSummary(i, loc, a, b);
+  const period = { van: ddapiTime(a), tot: ddapiTime(b) };
+  const raw = yield* fetchSeries(loc.code, want, i.soort, period.van, period.tot);
   const list = waarnemingen(yield* fromPure(() => checked(raw)));
   const eenheid = list[0]?.AquoMetadata?.Eenheid?.Code ?? "";
   return { locatie: loc.code, naam: loc.naam, grootheid: i.grootheid, eenheid, van: period.van, tot: period.tot, series: list.map(oneSeries) };
