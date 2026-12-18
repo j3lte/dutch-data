@@ -3,16 +3,22 @@
  * node:sqlite, dynamic import). Closing a handle is the caller's job.
  */
 import { Context, Data, Effect, Layer } from "effect";
-import { isDamagedDbError, openDb, type SqliteDb } from "../db/index.ts";
+import { isBusyDbError, isDamagedDbError, openDb, type SqliteDb } from "../db/index.ts";
 
-export class DbOpenError extends Data.TaggedError("DbOpenError")<{ file: string; damaged: boolean; message: string }> {}
+/** `busy`: another connection held the lock during the open probe (SQLITE_BUSY): try again later, the file is fine. */
+export class DbOpenError extends Data.TaggedError("DbOpenError")<{ file: string; damaged: boolean; busy: boolean; message: string }> {}
 
 export class SqliteFiles extends Context.Service<SqliteFiles, { open(file: string): Effect.Effect<SqliteDb, DbOpenError> }>()(
   "dutch-data/SqliteFiles",
 ) {}
 
 function toOpenError(file: string, e: unknown): DbOpenError {
-  return new DbOpenError({ file, damaged: isDamagedDbError(e), message: e instanceof Error ? e.message : String(e) });
+  return new DbOpenError({
+    file,
+    damaged: isDamagedDbError(e),
+    busy: isBusyDbError(e),
+    message: e instanceof Error ? e.message : String(e),
+  });
 }
 
 /** Both drivers open lazily: a non-database file only fails on the first read, so probe once and close on failure. */

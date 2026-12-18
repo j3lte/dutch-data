@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
 import { DbOpenError, SqliteFiles } from "../../src/core/db.ts";
+import { openDb } from "../../src/db/index.ts";
 import { runTest } from "../support/effect.ts";
 
 function withTempDir<T>(fn: (dir: string) => Promise<T>): Promise<T> {
@@ -38,12 +39,30 @@ describe("SqliteFiles", () => {
       expect(err.file).toBe(file);
     }));
 
+  test("a file another connection holds exclusively fails with busy: true (the probe meets SQLITE_BUSY)", () =>
+    withTempDir(async (dir) => {
+      const file = join(dir, "locked.db");
+      const holder = await openDb(file);
+      try {
+        holder.exec("CREATE TABLE t (id INTEGER)");
+        holder.exec("BEGIN EXCLUSIVE");
+        const err = await runTest(Effect.flip(openVia(file)));
+        expect(err).toBeInstanceOf(DbOpenError);
+        expect(err.busy).toBe(true);
+        expect(err.damaged).toBe(false);
+      } finally {
+        holder.exec("ROLLBACK");
+        holder.close();
+      }
+    }));
+
   test("an uncreatable path fails with damaged: false", () =>
     withTempDir(async (dir) => {
       const file = join(dir, "missing", "deeper", "x.db");
       const err = await runTest(Effect.flip(openVia(file)));
       expect(err).toBeInstanceOf(DbOpenError);
       expect(err.damaged).toBe(false);
+      expect(err.busy).toBe(false);
     }));
 });
 

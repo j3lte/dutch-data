@@ -377,6 +377,8 @@ const reset = Effect.fn("core.reset")(function* (h: Handle, from: number, judged
 });
 
 function onOpenError(h: Handle, owned: boolean, e: DbOpenError, judged: FileIdentity | undefined): Effect.Effect<Step> {
+  // the open probe runs before setup() sets busy_timeout: a process initialising the file holds the lock
+  if (e.busy) return Effect.succeed({ kind: "busy" });
   if (!e.damaged) return Effect.succeed({ kind: "fail", reason: e.message });
   return owned ? rebuild(h, e.message, judged) : Effect.succeed({ kind: "refuse", reason: notOurs(h.file) });
 }

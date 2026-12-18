@@ -7,7 +7,7 @@ import { Context, Effect, Fiber, Layer } from "effect";
 import { TestClock } from "effect/testing";
 import { AppConfig } from "../../src/core/config.ts";
 import { CACHE_APPLICATION_ID, CACHE_SCHEMA_VERSION, CacheStore, cacheStoreLayer, type Row } from "../../src/core/cache/store.ts";
-import { SqliteFiles } from "../../src/core/db.ts";
+import { DbOpenError, SqliteFiles } from "../../src/core/db.ts";
 import { loggerLayer } from "../../src/core/log.ts";
 import { openDb, type SqliteDb, type SqliteStatement } from "../../src/db/index.ts";
 import { V020Cache } from "../fixtures/cache-v020.ts";
@@ -557,6 +557,38 @@ describe("SQLITE_BUSY: retried asynchronously, never a long synchronous busy wai
             yield* settle();
             yield* Fiber.interrupt(get);
             expect(get.pollUnsafe()?._tag).toBe("Failure");
+          }),
+        );
+      }),
+      { clock: "test" },
+    ));
+});
+
+describe("opening a file another process is initialising", () => {
+  test("SQLITE_BUSY on open is retried on Effect.sleep, not taken as an unusable cache", () =>
+    runTest(
+      Effect.gen(function* () {
+        let busyOpens = 2;
+        const files = Layer.effect(
+          SqliteFiles,
+          Effect.gen(function* () {
+            const real = yield* SqliteFiles;
+            return SqliteFiles.of({
+              open: (file) =>
+                busyOpens-- > 0
+                  ? Effect.fail(new DbOpenError({ file, damaged: false, busy: true, message: "database is locked" }))
+                  : real.open(file),
+            });
+          }),
+        );
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const store = Context.get(yield* Layer.build(Layer.fresh(cacheStoreLayer).pipe(Layer.provide(files))), CacheStore);
+            const put = yield* Effect.forkChild(store.put("tk", row("a", "1")));
+            yield* TestClock.adjust("1 second");
+            yield* Fiber.join(put);
+            expect(busyOpens).toBeLessThan(0);
+            expect((yield* store.get("tk", "a"))?.body).toBe("1");
           }),
         );
       }),
