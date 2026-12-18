@@ -87,6 +87,8 @@ export function motieParts(text: string, indieners: string[] = []): MotieParts {
 
 export interface Speech {
   spreker: string;
+  /** objectid of the <spreker>: stable per person across verslagen. Absent in parses cached before it existed. */
+  persoon?: string | null;
   fractie: string | null;
   functie: string | null;
   voorzitter: boolean;
@@ -124,6 +126,7 @@ const PARLISID = /<parlisid>([^<]+)<\/parlisid>/g;
 const ACTIVITEIT_NR = /^\d{4}A\d+$/;
 const ACTIVITEIT_SPLIT = /(?=<activiteit )/;
 const SPEECH_OPEN = /<(woordvoerder|interrumpant)\b[^>]*>/g;
+const SPREKER_ID = /<spreker\b[^>]*\bobjectid="([^"]+)"/;
 const SPEAKER_HEADER = /^[^\n]{0,120}:\n/;
 
 /** Activiteit numbers in a VLOS document. */
@@ -140,9 +143,37 @@ function activiteitNummers(xml: string): string[] {
 /** The part of the verslag about one activiteit ("" when absent), or all of it. */
 function activiteitBody(xml: string, parlisid?: string): string {
   if (!parlisid) return xml;
+  return activiteitParts(xml, parlisid).join("");
+}
+
+const OWN_PARLISID = /<parlisid>(\d{4}A\d+)<\/parlisid>/;
+
+interface ActiviteitPart {
+  /** The activiteit's own number: the first <parlisid> after <activiteit>; later ones are zaken or mentions. */
+  own: string | undefined;
+  body: string;
+}
+
+function splitActiviteiten(xml: string): ActiviteitPart[] {
+  const out: ActiviteitPart[] = [];
+  for (const body of xml.split(ACTIVITEIT_SPLIT)) out.push({ own: OWN_PARLISID.exec(body)?.[1], body });
+  return out;
+}
+
+/**
+ * Every <activiteit> part of one activiteit, in order: a debate resumed after the Regeling van werkzaamheden or a
+ * schorsing is a second part with the same number (APB 2025A05180 on 2025-09-17). A number that is no part's own
+ * falls back to the parts that mention it.
+ */
+function activiteitParts(xml: string, parlisid: string): string[] {
+  const parts = splitActiviteiten(xml);
+  const own: string[] = [];
+  for (const p of parts) if (p.own === parlisid) own.push(p.body);
+  if (own.length) return own;
   const needle = `<parlisid>${parlisid}</parlisid>`;
-  for (const part of xml.split(ACTIVITEIT_SPLIT)) if (part.includes(needle)) return part;
-  return "";
+  const mentioned: string[] = [];
+  for (const p of parts) if (p.body.includes(needle)) mentioned.push(p.body);
+  return mentioned;
 }
 
 /** One speech segment (from its tag to the next speech tag); null when it has no text. */
@@ -157,6 +188,7 @@ function parseSpeech(seg: string): Speech | null {
   const begin = tagText(seg, "markeertijdbegin") ?? null;
   return {
     spreker: decode(naam),
+    persoon: SPREKER_ID.exec(seg)?.[1] ?? null,
     fractie: fractie ? decode(fractie) : null,
     functie: fractie ? null : (tagText(sp, "functie") ?? null),
     voorzitter: tagText(seg, "isvoorzitter") === "true",
@@ -168,9 +200,8 @@ function parseSpeech(seg: string): Speech | null {
   };
 }
 
-/** Parse VLOS XML into speeches in document order. `parlisid` limits to one activiteit (2026A…). */
-export function parseVlos(xml: string, parlisid?: string): Vlos {
-  const body = activiteitBody(xml, parlisid);
+/** Speeches in a piece of VLOS XML, in document order. */
+function speechesIn(body: string): Speech[] {
   const starts: number[] = [];
   for (const m of body.matchAll(SPEECH_OPEN)) starts.push(m.index);
   const speeches: Speech[] = [];
@@ -179,6 +210,12 @@ export function parseVlos(xml: string, parlisid?: string): Vlos {
     const sp = parseSpeech(body.slice(starts[i], starts[i + 1] ?? body.length));
     if (sp) speeches.push(sp);
   }
+  return speeches;
+}
+
+/** Parse VLOS XML into speeches in document order. `parlisid` limits to one activiteit (2026A…). */
+export function parseVlos(xml: string, parlisid?: string): Vlos {
+  const speeches = speechesIn(activiteitBody(xml, parlisid));
   const titel = tagText(xml, "titel");
   const zaal = tagText(xml, "zaal");
   return {
@@ -188,6 +225,66 @@ export function parseVlos(xml: string, parlisid?: string): Vlos {
     activiteiten: activiteitNummers(xml),
     speeches,
   };
+}
+
+/** Words one speaker spoke in one activiteit. Ministers and staatssecretarissen have a functie and no fractie. */
+export interface SpeakerWords {
+  naam: string;
+  /** The speaker's objectid in VLOS: the same person across verslagen (not a Persoon id). */
+  persoon: string | null;
+  fractie: string | null;
+  functie: string | null;
+  woorden: number;
+}
+
+const AANHEF = /^(?:De heer|Mevrouw|Kamerlid|Minister|Staatssecretaris|Minister-president)\s+/i;
+const WORD = /\S+/g;
+
+function wordCount(s: string): number {
+  return s.match(WORD)?.length ?? 0;
+}
+
+/** Words per speaker in document order of first speech; the chair's speeches (isvoorzitter) are left out. */
+function speakerWords(speeches: readonly Speech[]): SpeakerWords[] {
+  const by = new Map<string, SpeakerWords>();
+  for (const x of speeches) {
+    if (x.voorzitter) continue;
+    const naam = x.spreker.replace(AANHEF, "");
+    const persoon = x.persoon ?? null;
+    const key = `${persoon ?? naam}\u0000${x.fractie ?? ""}\u0000${x.functie ?? ""}`;
+    let w = by.get(key);
+    if (!w) {
+      w = { naam, persoon, fractie: x.fractie, functie: x.functie, woorden: 0 };
+      by.set(key, w);
+    }
+    w.woorden += wordCount(x.tekst);
+  }
+  return [...by.values()];
+}
+
+/** A motion read out (Motietekst) and the chair's note on it ("Zij krijgt nr. …", Motieinfo): not counted as speech. */
+const MOTIE_GROUP = /<alineagroep type="Motie(?:tekst|info)">[\s\S]*?<\/alineagroep>/g;
+
+/**
+ * Words per speaker for every activiteit (2026A…) in a VLOS document, summed over all its own <activiteit> parts (a
+ * resumed debate has several); a part counts only for its own number, never for one it merely mentions. An
+ * interruption counts for the interrupter; motion texts are left out.
+ */
+export function wordsPerActiviteit(xml: string): Record<string, SpeakerWords[]> {
+  const parts = splitActiviteiten(xml);
+  const speeches = new Map<string, Speech[]>();
+  for (const p of parts) {
+    if (!p.own) continue;
+    let list = speeches.get(p.own);
+    if (!list) {
+      list = [];
+      speeches.set(p.own, list);
+    }
+    for (const x of speechesIn(p.body.replace(MOTIE_GROUP, ""))) list.push(x);
+  }
+  const out: Record<string, SpeakerWords[]> = {};
+  for (const [nr, list] of speeches) out[nr] = speakerWords(list);
+  return out;
 }
 
 const SOORT_RANK: Record<string, number> = { Eindpublicatie: 0, Voorpublicatie: 1, Tussenpublicatie: 2 };

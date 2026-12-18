@@ -172,6 +172,7 @@ Dutch House of Representatives: members, parties, votes, motions, documents, deb
 | `tk_debate` | One debate: participants, ministers, zaken |
 | `tk_transcript` | Stenogram (what was said in a debate) |
 | `tk_commitments` | Toezeggingen (ministers' commitments) |
+| `tk_speaking_stats` | Words spoken per fractie or lid |
 | `tk_video` | Debate video (Debat Direct) |
 | `tk_count` | Count rows (OData) |
 | `tk_group_by` | Distribution / ranking (OData $apply) |

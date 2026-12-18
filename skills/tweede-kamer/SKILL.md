@@ -59,6 +59,7 @@ Lists of members, fracties and commissies are cached 6 h, published texts up to 
 | **Read** a motie/amendement/brief/kamerstuk/rapport (motie clauses split out) | `tk_text` reference `"37020-XIV nr 87"` / `"2026D61434"` / `"2026Z26558"` / `"kst-37020-XIV-87"` [maxChars] [offset] (2) |
 | Attachments (beslisnota's, rapporten), optionally with text | `tk_attachments` reference `"2026D00766"` [includeText: the first 10, the rest listed under `nietGelezen`] (1 + 1 per bijlage read) |
 | What was said in a debate (stenogram), by speaker/fractie/term | find the 2026A… with `tk_debate`, then `tk_transcript` activity `"2026A05563"` (only that debate out of the day's verslag; a Vergadering GUID gives the whole meeting) [speaker `"SGP"`] [query `"mantelzorg"`] [video true: per speech `van`/`tot`, `pagina` (Debat Direct, seeks to the speech) and `hls` clip] (2–4, video +2) |
+| **Who spoke most** on a subject: words per fractie or lid over the debates (plenair + commissie) in a period | `tk_speaking_stats` onderwerp `"stikstof"` since `"2025-01-01"` until `"2025-12-31"` [per `"lid"`] → rows `{debatten, woorden, aandeelPct}`, plus `gebruikt`, `zonderVerslag`, `voorlopig`, `fout` (1 + per debate day 1 Vergadering query + 1 stenogram per vergadering, both cached; max 60 debates, more is refused: narrow the period or onderwerp; since defaults to 90 days, 14 without onderwerp) |
 | Which meetings have a verslag | `tk_transcript` since `"2026-12-08"` [query (title word)] (1) |
 | **Watch or clip a debate** (Debat Direct video): page link and HLS URL per segment; who spoke when, also before the stenogram is out | `tk_video` activity `"2026A00692"` (or a Debat Direct id) [speaker `"keijzer"` \| `"SGP"`: clips of their turns] · a day's filmed debates: `tk_video` date `"2026-12-16"` [query `"stikstof"`] (activity 3–10, day listing 1) |
 | Agenda | `tk_agenda` [since] [days 7] [committee `"DiZa"`] [kind `"stemming"`] [details] [all] (1) |
@@ -157,7 +158,15 @@ Hard rules (each one is an HTTP 400 or wrong data otherwise):
   and bijlagen only have their PDF (~89%) or DOCX (~11%); `tk_text` reads both (PDF through `pdftotext` when the
   server has it, else a built-in reader). A scanned PDF has no text: then `tk_text` returns metadata, a `melding`
   and the file `url` — give the user the URL. Stenograms: VLOS XML per vergadering; `tk_transcript` cuts out one
-  activiteit.
+  activiteit. `tk_speaking_stats` counts words (whitespace-separated, speaker header left out) per speaker in each
+  debate's stenogram, over every part of a debate resumed later that day: the chair (voorzitter) and motion texts
+  read out (plus "Zij krijgt nr. …") are not counted, ministers and staatssecretarissen form `kabinet`, other
+  speakers without a fractie `overig`, an interruption counts for the interrupter; `aandeelPct` is over all counted
+  words, kabinet included. Per lid a member is one row across a fractie switch (shown with the latest fractie).
+  Debates are matched on the activiteit's onderwerp (title) only, accents included: "financiën", not "financien".
+  A debate whose stenogram is not out yet is listed under `zonderVerslag`; one read from a Voor- or
+  Tussenpublicatie (uncorrected, possibly incomplete) under `voorlopig`; one whose download failed under `fout`,
+  and the shares then cover the debates that were read.
 - **Vergaderjaar** runs September–September (`2026-2027`).
 - **Video** (Debat Direct, experimental: an undocumented API of the Kamer's own apps, can change without notice): one
   HLS stream per room per day, back to at least 2012; an `hls` URL is that stream cut to a time range (plays in VLC or

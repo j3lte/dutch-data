@@ -25,7 +25,8 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   // minInhabitants on cbs_query (#31); 17 409 after aggregateTo on cbs_query (#32)
   cbs: 17_450,
   politie: 21_750,
-  tk: 27_000,
+  // 27 701 after rebasing tk_speaking_stats (#32, 885 bytes) on #39 and #41 (raise approved for the new tool)
+  tk: 27_800,
   rechtspraak: 8_700,
   // 8 555 after overheid_query's gebied (2026-12-18); +129 for overheid_get's POST body argument (8 684)
   overheid: 8_750,

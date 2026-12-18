@@ -382,6 +382,15 @@ export const cases: LiveCase[] = [
     },
   },
   {
+    name: "speaking stats stikstof 2025",
+    async run() {
+      const r = obj(await callTool("tk_speaking_stats", { onderwerp: "stikstof", since: "2025-01-01", until: "2025-12-31" }));
+      assert(Number(r.gebruikt) > 0, `debates read, got ${r.gebruikt}`);
+      const rows = arr(r.rijen);
+      assert(rows.some((x) => x.fractie === "kabinet") && rows.some((x) => x.fractie === "BBB"), "kabinet and BBB rows");
+    },
+  },
+  {
     name: "fulltext search",
     async run() {
       assert(Number(obj(await callTool("tk_fulltext_search", { query: "abonnementstarief", kind: "kamerstuk", top: 2 })).totaal) > 0, "hits");

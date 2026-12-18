@@ -182,7 +182,7 @@ describe("xml", () => {
     expect(all.speeches.some((x) => x.voorzitter)).toBe(true);
     expect(all.speeches.some((x) => x.fractie === "JA21")).toBe(true);
     // uniform rows: every key present, null for missing
-    for (const s of all.speeches) expect(Object.keys(s).sort()).toEqual(["begin", "eind", "fractie", "functie", "spreker", "tekst", "tijd", "voorzitter"]);
+    for (const s of all.speeches) expect(Object.keys(s).sort()).toEqual(["begin", "eind", "fractie", "functie", "persoon", "spreker", "tekst", "tijd", "voorzitter"]);
     const one = parseVlos(xml, "2026A09195");
     expect(one.speeches.length).toBeGreaterThan(0);
     expect(one.speeches.length).toBeLessThan(all.speeches.length); // the opening is outside the debate
