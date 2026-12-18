@@ -71,7 +71,7 @@ export const BEVOLKING: FakeTable = {
         { id: "PV29", title: "Zeeland (PV)", group: "PV" },
         { id: "CR17", title: "Utrecht (CR)", group: "CRPV26" },
         { id: "GM0344", title: "Utrecht (gemeente)", group: "GMPV26" },
-        { id: "GM0307", title: "Amersfoort", group: "GMPV26" },
+        { id: "GM0307", title: "Amersfoort", group: "GMPV26", description: "Gemeentelijke herindeling per 01-01-2026, ontvangen van:\r\n- Amersfoort (GM0307),\r\n- Oud (GM0999),\r\n" },
         { id: "GM0363", title: "Amsterdam", group: "GMPV27" },
         { id: "GM0518", title: "'s-Gravenhage (gemeente)", group: "GMPV28" },
         { id: "GM1695", title: "Noord-Beveland", group: "GMPV29" },
@@ -317,7 +317,15 @@ const GEBIEDEN_ROWS: Record<string, Record<string, string | number>> = {
   GM0362: { PV0001: "PV27", PV0002: "Noord-Holland", VR0001: "VR13", VR0002: "Amsterdam-Amstelland", GG0001: "GG3406", GG0002: "GGD Amsterdam", INW: 95_000 },
 };
 
-function gebiedenTable(id: string, year: string): FakeTable {
+/** 2025: GM0999 (Oud) still exists in VR09 Utrecht; merged into Amersfoort on 1 January 2026. */
+const GEBIEDEN_ROWS_2025: Record<string, Record<string, string | number>> = {
+  ...GEBIEDEN_ROWS,
+  GM0999: { PV0001: "PV26", PV0002: "Utrecht", VR0001: "VR09", VR0002: "Utrecht", GG0001: "GG2514", GG0002: "GGD Regio Utrecht", INW: 5_000 },
+  // in GGD Regio Utrecht in 2025, GGD Amsterdam in 2026 (a move between regions, as Leerdam and Zederik in 2019)
+  GM0362: { ...(GEBIEDEN_ROWS.GM0362 as Record<string, string | number>), GG0001: "GG2514", GG0002: "GGD Regio Utrecht" },
+};
+
+function gebiedenTable(id: string, year: string, rows = GEBIEDEN_ROWS): FakeTable {
   return {
     id,
     title: `Gebieden in Nederland ${year}`,
@@ -331,6 +339,7 @@ function gebiedenTable(id: string, year: string): FakeTable {
           { id: "GM0307", title: "Amersfoort" },
           { id: "GM0363", title: "Amsterdam" },
           { id: "GM0362", title: "Amstelveen" },
+          ...(rows.GM0999 ? [{ id: "GM0999", title: "Oud" }] : []),
         ],
       },
     ],
@@ -345,7 +354,7 @@ function gebiedenTable(id: string, year: string): FakeTable {
       { id: "INW", title: "Inwonertal", group: "Statistische gegevens" },
     ],
     value(o) {
-      const row = GEBIEDEN_ROWS[o.RegioS as string] ?? {};
+      const row = rows[o.RegioS as string] ?? {};
       if (o.Measure === "GM000C_1") return "x";
       return row[o.Measure as string] ?? null;
     },
@@ -353,6 +362,7 @@ function gebiedenTable(id: string, year: string): FakeTable {
 }
 
 export const GEBIEDEN_2026 = gebiedenTable("86247NED", "2026");
+export const GEBIEDEN_2025 = gebiedenTable("86059NED", "2025", GEBIEDEN_ROWS_2025);
 /** An early release titled with a future year: never picked as "the latest". */
 export const GEBIEDEN_FUTURE = gebiedenTable("99999NED", "2099");
 
@@ -484,8 +494,77 @@ export const BIJSTAND: FakeTable = {
   },
 };
 
+// ---------- a count table per gemeente over two indelingen (aggregateTo) ----------
+
+/** Per year (2025, 2026): Amstelveen's 2025 value is secret, Oud (GM0999) is gone in 2026. */
+const MISDRIJF: Record<string, [number | null, number | null]> = {
+  NL01: [9000, 9000],
+  PV26: [135, 260],
+  GM0344: [100, 200],
+  GM0307: [30, 60],
+  GM0999: [5, null],
+  GM0363: [400, 800],
+  GM0362: [null, 100],
+};
+
+export const MISDRIJVEN: FakeTable = {
+  id: "85999NED",
+  title: "Geregistreerde misdrijven; regio",
+  backend: "v4",
+  dims: [
+    {
+      id: "RegioS",
+      kind: "GeoDimension",
+      codes: [
+        { id: "NL01", title: "Nederland" },
+        { id: "PV26", title: "Utrecht (PV)" },
+        { id: "GM0344", title: "Utrecht (gemeente)" },
+        { id: "GM0307", title: "Amersfoort" },
+        { id: "GM0999", title: "Oud", description: "Opgeheven per 1 januari 2026" },
+        { id: "GM0363", title: "Amsterdam" },
+        { id: "GM0362", title: "Amstelveen" },
+      ],
+    },
+    {
+      id: "Perioden",
+      kind: "TimeDimension",
+      codes: [
+        // before the first loadable Gebieden in Nederland (2013): refused
+        { id: "2012JJ00", title: "2012" },
+        { id: "2025JJ00", title: "2025" },
+        { id: "2026JJ00", title: "2026" },
+        // beyond the newest indeling (2026): the nearest one
+        { id: "2027JJ00", title: "2027" },
+      ],
+    },
+  ],
+  measures: [
+    { id: "M1", title: "Geregistreerde misdrijven", unit: "aantal" },
+    { id: "M2", title: "Geregistreerde misdrijven per 1 000 inwoners", type: "Double" },
+  ],
+  value(o) {
+    const v = MISDRIJF[o.RegioS as string]?.[o.Perioden === "2025JJ00" ? 0 : 1] ?? null;
+    return o.Measure === "M2" && v !== null ? v / 10 : v;
+  },
+};
+
+/** Without a time dimension: the year is in the title (and period), so the 2025 indeling applies. */
+export const MISDRIJVEN_2025: FakeTable = {
+  id: "85998NED",
+  title: "Misdrijven per gemeente 2025",
+  backend: "v4",
+  period: "2025",
+  dims: [MISDRIJVEN.dims[0] as FakeTable["dims"][number]],
+  measures: [{ id: "M1", title: "Misdrijven", unit: "aantal" }],
+  value(o) {
+    return MISDRIJF[o.RegioS as string]?.[0] ?? null;
+  },
+};
+
 export const ALL_TABLES: FakeTable[] = [
   BIJSTAND,
+  MISDRIJVEN,
+  MISDRIJVEN_2025,
   BEVOLKING,
   HERKOMST,
   ONTWIKKELING,
@@ -494,6 +573,7 @@ export const ALL_TABLES: FakeTable[] = [
   KWB_2026,
   KWB_2025,
   GEBIEDEN_2026,
+  GEBIEDEN_2025,
   GEBIEDEN_FUTURE,
   POLITIE,
   LAGGING,

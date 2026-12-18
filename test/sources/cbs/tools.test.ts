@@ -1053,3 +1053,121 @@ describe("perInhabitant", () => {
     expect(r.let).toContain("2027→2026");
   });
 });
+
+describe("aggregateTo", () => {
+  const Q = { table: "85999NED", measures: "M1", aggregateTo: "veiligheidsregio" };
+  function dataCalls(): FetchCall[] {
+    return observationCalls().filter((c) => c.url.includes("85999NED"));
+  }
+  test("all gemeenten summed per veiligheidsregio, each year by its own indeling, in one data request", async () => {
+    const r = await call("cbs_query", { ...Q, period: "2025,2026" });
+    expect(dataCalls().length).toBe(1);
+    // no server-side $top, and only gemeenten are fetched
+    const u = new URL(dataCalls()[0]?.url ?? "");
+    expect(u.searchParams.get("$top")).toBeNull();
+    expect(decodeURIComponent(u.searchParams.get("$filter") ?? "")).toContain("startswith(RegioS,'GM')");
+    expect(r.rijen.map((x) => [x.RegioS, x.RegioS_titel, x.Perioden, x.aantalGemeenten, x.geregistreerde_misdrijven])).toEqual([
+      // 2025: Oud (GM0999) still counts for VR09
+      ["VR09", "Utrecht", "2025JJ00", 3, 135],
+      ["VR09", "Utrecht", "2026JJ00", 2, 260],
+      // Amstelveen's 2025 value is secret: no partial sum
+      ["VR13", "Amsterdam-Amstelland", "2025JJ00", 2, null],
+      ["VR13", "Amsterdam-Amstelland", "2026JJ00", 2, 900],
+    ]);
+    expect(uniform(r.rijen)).toBe(true);
+    // one measure over two periods: the trend per region
+    expect(r.rijen[1]?.verschil).toBe(125);
+    expect(r.vast.RegioS).toBeUndefined();
+    expect(r.legeRijenWeggelaten).toBeUndefined();
+    expect(r.aggregatie).toEqual({
+      naar: "veiligheidsregio",
+      indeling: ["86059NED (Gebieden in Nederland 2025)", "86247NED (Gebieden in Nederland 2026)"],
+      ontbrekend: ["VR13 2025JJ00: Amstelveen (GM0362)"],
+    });
+    expect(r.kolommen.aantalGemeenten?.id).toBe("berekend");
+    expect(r.let).toContain("1 region-period with a null sum");
+    // Oud (GM0999) merged into Amersfoort inside VR09: other codes, same area, not flagged
+    expect(r.let).not.toContain("other member gemeenten");
+  });
+  test("top ranks the sums of one period", async () => {
+    const r = await call("cbs_query", { ...Q, period: "2026", top: 1, aggregateTo: "provincie" });
+    expect(r.rijen).toEqual([{ RegioS: "PV27", RegioS_titel: "Noord-Holland", aantalGemeenten: 2, geregistreerde_misdrijven: 900 }]);
+    expect(r.vast.Perioden).toBe("2026 (2026JJ00)");
+  });
+  test("perInhabitant divides the sum by the summed inwoners of the members", async () => {
+    const r = await call("cbs_query", { ...Q, region: "GM0344,GM0307", period: "2026", perInhabitant: true });
+    // 03759ned 2026: Utrecht 4 × 636 = 2544, Amersfoort 3 × 636 = 1908
+    expect(r.rijen).toEqual([{ RegioS: "VR09", RegioS_titel: "Utrecht", aantalGemeenten: 2, geregistreerde_misdrijven: 260, inwoners: 4452, per1000: 58.4 }]);
+    expect(r.inwonersBron).toEqual(["03759ned (Bevolking op 1 januari)"]);
+  });
+  test("compareTo pairs the regions' sums", async () => {
+    const r = await call("cbs_query", { ...Q, period: "2026", compareTo: "2025" });
+    expect(r.rijen).toEqual([
+      { RegioS: "VR09", RegioS_titel: "Utrecht", waarde: 260, vorige_waarde: 135, verschil: 125, verschil_pct: 92.6 },
+      { RegioS: "VR13", RegioS_titel: "Amsterdam-Amstelland", waarde: 900, vorige_waarde: null, verschil: null, verschil_pct: null },
+    ]);
+    expect(r.aggregatie?.ontbrekend).toEqual(["VR13 2025JJ00: Amstelveen (GM0362)"]);
+    expect(r.aggregatie?.ledenGewijzigd).toBeUndefined();
+  });
+  test("a gemeente that moved between regions flags both (one herindeling request for the members)", async () => {
+    // Amstelveen was in GG2514 in 2025, in GG3406 in 2026
+    const n = calls.length;
+    const r = await call("cbs_query", { ...Q, period: "2026", compareTo: "2025", aggregateTo: "ggd" });
+    expect(r.aggregatie?.ledenGewijzigd).toEqual(["GG2514", "GG3406"]);
+    expect(r.let).toContain("other member gemeenten");
+    const her = calls.slice(n).filter((c) => c.url.includes("/RegioSCodes") && c.url.includes("03759ned"));
+    expect(her.length).toBe(1);
+    expect(decodeURIComponent(her[0]?.url ?? "")).toContain("Identifier in (");
+  });
+  test("a year before the first loadable Gebieden in Nederland (2013) is refused before any data request", async () => {
+    await call("cbs_table_info", { table: "85999NED" });
+    const n = calls.length;
+    const e = await call("cbs_query", { ...Q, period: "2012,2025" }).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(ToolInputError);
+    expect((e as ToolInputError).message).toContain("2013");
+    expect(observationCalls().filter((c) => c.url.includes("85999NED") || c.url.includes("Gebieden")).length).toBe(0);
+    expect(calls.length).toBe(n);
+  });
+  test("a year beyond the newest indeling takes the nearest, and says so", async () => {
+    const r = await call("cbs_query", { ...Q, period: "2027" });
+    expect(r.aggregatie?.indeling).toEqual(["86247NED (Gebieden in Nederland 2026)"]);
+    expect(r.let).toContain("2027: the 2026 indeling");
+  });
+  test("a table without a time dimension is classified by its own year", async () => {
+    const r = await call("cbs_query", { table: "85998NED", measures: "M1", aggregateTo: "veiligheidsregio" });
+    expect(r.rijen.map((x) => [x.RegioS, x.aantalGemeenten, x.misdrijven])).toEqual([
+      // 2025: Oud (GM0999) is a member; the 2026 indeling would leave it out
+      ["VR09", 3, 135],
+      ["VR13", 2, null],
+    ]);
+    expect(r.aggregatie).toEqual({ naar: "veiligheidsregio", indeling: ["86059NED (Gebieden in Nederland 2025)"], ontbrekend: ["VR13: Amstelveen (GM0362)"] });
+  });
+  test("within a region: only its gemeenten are fetched", async () => {
+    const r = await call("cbs_query", { ...Q, within: "Utrecht (PV)", period: "2026", aggregateTo: "ggd" });
+    expect(r.rijen.map((x) => [x.RegioS, x.geregistreerde_misdrijven])).toEqual([["GG2514", 260]]);
+  });
+  test("planned on the gemeente rows: maxRows counts what is fetched", async () => {
+    // 5 gemeente codes × 2 periods
+    await expect(call("cbs_query", { ...Q, period: "2025,2026", maxRows: 9 })).rejects.toThrow(/up to 10 rows/);
+    const c = await call<{ schatting: number; requests: number; gebiedenRequests: number }>("cbs_query", { ...Q, period: "2025,2026", countOnly: true });
+    expect(c.schatting).toBe(10);
+    // one data request plus one Gebieden in Nederland per classification year
+    expect(c.gebiedenRequests).toBe(2);
+    expect(c.requests).toBe(3);
+  });
+  test("refused before any data request: a rate measure, a provincie selection, no region dimension, top over two periods", async () => {
+    await call("cbs_table_info", { table: "85999NED" });
+    const n = observationCalls().length;
+    const cases: Record<string, unknown>[] = [
+      { ...Q, measures: "M2" },
+      { ...Q, measures: "M1,M2" },
+      { ...Q, region: "PV26" },
+      { table: "80590ned", aggregateTo: "ggd" },
+      { ...Q, period: "2025,2026", top: 1 },
+    ];
+    for (const input of cases) expect(await call("cbs_query", input).catch((e: unknown) => e)).toBeInstanceOf(ToolInputError);
+    expect(observationCalls().length).toBe(n);
+    const e = await outcome("cbs_query", { ...Q, measures: "M2" });
+    expect(e.text).toContain("aggregateTo sums counts");
+  });
+});

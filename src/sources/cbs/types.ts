@@ -139,6 +139,11 @@ export interface Result {
   vergelekenMet?: string;
   /** perInhabitant: the tables the inwoners come from. */
   inwonersBron?: string[];
+  /**
+   * aggregateTo: the region type, the Gebieden in Nederland tables used, regions left null, gemeenten outside the
+   * indeling, regions whose members differ between compared periods.
+   */
+  aggregatie?: { naar: string; indeling: string[]; ontbrekend?: string[]; nietIngedeeld?: string[]; ledenGewijzigd?: string[] };
   /** All-null rows dropped (historical codes in a group/prefix selection). */
   legeRijenWeggelaten?: number;
   /** A note to pass on. */
