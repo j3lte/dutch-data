@@ -6,16 +6,19 @@ import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { amsterdamIso } from "../../lib/dates.ts";
 import { inPoly, km } from "../../lib/geo.ts";
-import { officialProvince, type Provincie } from "../../lib/provinces.ts";
+import { officialProvince, PROVINCIES, type Provincie } from "../../lib/provinces.ts";
 import { roadKey } from "../../lib/roads.ts";
 import { firstText } from "../../lib/xml-scan.ts";
-import { locate, locateArea } from "../shared/pdok.ts";
+import { type Area, locate, locateArea } from "../shared/pdok.ts";
 import { type VildPoint, vildPoints } from "../shared/vild.ts";
 import { type Situation, type Soort, situations } from "./datex.ts";
 import { feedXml, SOURCE } from "./feed.ts";
+import { type Groep, groups, ONBEKEND, totals } from "./totals.ts";
 
 export const TRAFFIC_SOORTEN = ["file", "ongeval", "werk", "alles"] as const;
 type Filter = (typeof TRAFFIC_SOORTEN)[number];
+export const TRAFFIC_GROEPEN = ["weg", "provincie"] as const;
+type GroepeerOp = (typeof TRAFFIC_GROEPEN)[number];
 
 const VILD = { source: SOURCE, breakerKey: "ndw-gdr" };
 const PDOK = { source: SOURCE, breakerKey: "ndw-pdok" };
@@ -142,6 +145,7 @@ export interface TrafficInput {
   provincie?: Provincie;
   bij?: string;
   soort: Filter;
+  groepeerOp?: GroepeerOp;
   limit: number;
 }
 
@@ -151,11 +155,38 @@ function onRoad(rows: TrafficRow[], wegnummer: string | undefined): TrafficRow[]
   return rows.filter((r) => (r.weg !== null && roadKey(r.weg) === key) || (r.ookWeg !== undefined && roadKey(r.ookWeg) === key));
 }
 
+const provinceArea = Effect.fn("ndw.provinceArea")(function* (p: Provincie) {
+  // the prefix: Utrecht and Groningen are also gemeenten
+  return yield* locateArea(PDOK, `provincie ${officialProvince(p)}`);
+});
+
+function inArea(r: TrafficRow, area: Area): boolean {
+  if (r.lat === null || r.lon === null) return false;
+  const [x0, y0, x1, y1] = area.bbox;
+  return r.lon >= x0 && r.lon <= x1 && r.lat >= y0 && r.lat <= y1 && inPoly(r.lon, r.lat, area.geometry);
+}
+
 const inProvince = Effect.fn("ndw.inProvince")(function* (rows: TrafficRow[], provincie: Provincie | undefined) {
   if (provincie === undefined) return rows;
-  // the prefix: Utrecht and Groningen are also gemeenten
-  const area = yield* locateArea(PDOK, `provincie ${officialProvince(provincie)}`);
-  return rows.filter((r) => r.lat !== null && r.lon !== null && inPoly(r.lon, r.lat, area.geometry));
+  const area = yield* provinceArea(provincie);
+  return rows.filter((r) => inArea(r, area));
+});
+
+/** Per province, through the same outlines as the provincie filter (cached a week): 12 lookups when cold. */
+const byProvince = Effect.fn("ndw.byProvince")(function* (rows: TrafficRow[]) {
+  const areas = yield* Effect.forEach(PROVINCIES, (p) => Effect.map(provinceArea(p), (a) => [p, a] as const), { concurrency: 4 });
+  // 12 provinces per row: a small constant, and the bbox check skips most polygons
+  return groups(rows, (r) => areas.find(([, a]) => inArea(r, a))?.[0] ?? ONBEKEND);
+});
+
+function byRoad(rows: TrafficRow[]): Groep[] {
+  return groups(rows, (r) => (r.weg === null ? ONBEKEND : roadKey(r.weg)));
+}
+
+const grouped = Effect.fn("ndw.grouped")(function* (rows: TrafficRow[], i: TrafficInput) {
+  if (i.groepeerOp === undefined) return { situaties: rows.slice(0, i.limit).map(shown) };
+  const all = i.groepeerOp === "weg" ? byRoad(rows) : yield* byProvince(rows);
+  return { groepen: all.slice(0, i.limit) };
 });
 
 const near = Effect.fn("ndw.near")(function* (rows: TrafficRow[], bij: string | undefined) {
@@ -183,12 +214,13 @@ function unknownNote(rows: readonly TrafficRow[]): { let?: string[] } {
 export const trafficNow = Effect.fn("ndw.trafficNow")(function* (i: TrafficInput) {
   const snap = yield* snapshot();
   const typed = i.soort === "alles" ? snap.rows : snap.rows.filter((r) => r.soort === i.soort);
-  const inArea = yield* inProvince(onRoad(typed, i.wegnummer), i.provincie);
-  const rows = yield* near(inArea, i.bij);
+  const inProv = yield* inProvince(onRoad(typed, i.wegnummer), i.provincie);
+  const rows = yield* near(inProv, i.bij);
   return {
     aantal: rows.length,
     totaalLandelijk: snap.rows.length,
-    situaties: rows.slice(0, i.limit).map(shown),
+    totalen: totals(rows),
+    ...(yield* grouped(rows, i)),
     ...unknownNote(rows),
     bron: `NDW actueel beeld, ${snap.tijd ?? "unknown time"}`,
   };

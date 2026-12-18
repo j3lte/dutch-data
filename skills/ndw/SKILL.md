@@ -35,6 +35,8 @@ Connect the server:
 
 - Jam, accident or roadworks on a road now → `ndw_traffic_now` `wegnummer`
 - Traffic around a place or in a provincie now → `ndw_traffic_now` `bij` / `provincie`
+- How much jam is there now, how many km, which road or provincie has the most ("hoeveel file staat er") →
+  `ndw_traffic_now` `soort: file`: read `totalen`; add `groepeerOp` `weg` or `provincie` for the ranking
 - Is a bridge open, when does it open → `ndw_bridge_openings` `naam` / `bij`
 - What the signs above the lanes show (speed, X, merge) → `ndw_matrix_signs` `wegnummer`, `vanKm`/`totKm`
 - Planned roadworks or events (next weekend, a date) → CLI `dutch-data ndw roadworks-planned` (below)
@@ -47,7 +49,7 @@ Connect the server:
 
 | Need | Tool | Key arguments |
 |---|---|---|
-| Situations now, worst first | `ndw_traffic_now` | `wegnummer`, `provincie`, `bij`, `soort` (file, ongeval, werk, alles), `limit` |
+| Situations now, worst first; totals | `ndw_traffic_now` | `wegnummer`, `provincie`, `bij`, `soort` (file, ongeval, werk, alles), `groepeerOp` (weg, provincie), `limit` |
 | Bridge openings, open-now first | `ndw_bridge_openings` | `naam`, `bij`, `limit` |
 | Matrix signs per gantry | `ndw_matrix_signs` | `wegnummer`, `vanKm`, `totKm`, `rijbaan` (L/R), `ookLeeg`, `limit` |
 | Raw situations | `ndw_raw` | `feed`, `limit` |
@@ -89,6 +91,17 @@ flags.) Then read the file with `jq` or `head`. The first run downloads the feed
   no hectometre posts: for those use `rws_road` with the road and a km), `vertragingMin` the delay in minutes,
   `fileKm` the queue length, `sinds` the start (local time). Sorted by delay, then queue, then newest; with `bij` by
   distance (`afstandKm`). `aantal` counts after filters, `totaalLandelijk` every situation in the feed.
+- `totalen` (always there) sums every situation left after the filters, also the ones `limit` cuts off: answer "how
+  many km of jam" from it, never by adding up the rows. `perSoort` counts per soort, `fileKmTotaal` and
+  `vertragingMinTotaal` add up queue km and delay minutes, `langsteFile` is the longest queue (`weg`, `van`, `tot`,
+  `km`). `onbekend` counts jams (soort `file`) without a queue length or delay: they are left out of the sums, so a
+  sum is a lower bound when `onbekend` is not 0. Delay minutes added up over jams on different roads are a rough
+  measure, not anyone's travel time. Snapshot only: NDW keeps no history, so no "filezwaarte" over a day.
+- `groepeerOp: weg` / `provincie` returns `groepen` instead of `situaties`: per road or provincie `situaties`,
+  `files` (jams), `fileKm`, `vertragingMin`, most queue km first; `limit` caps the groups. Roads are grouped by
+  `weg` (the primary point's road; `ookWeg` is not counted twice). Provinces use the same PDOK outlines as the
+  `provincie` filter (the first call loads all 12); a situation outside all of them, or without lat/lon or road, is
+  in group `onbekend`, always last. Combine with `soort: file` for jams only.
 - `wat` says what happens, as DATEX codes: `stationaryTraffic`, `slowTraffic`, `laneClosures`, `carriagewayClosures`,
   `roadClosed`, `lanesDeviated`, `speedRestrictionInOperation`, `hardShoulderRunningInOperation` (spitsstrook open),
   `brokenDownVehicle`, `bridgeSwingInOperation`; without a detail, the record type (`VehicleObstruction`,
