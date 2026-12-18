@@ -245,48 +245,68 @@ describe("population helpers", () => {
 });
 
 describe("ageStats (mean and median age from single years)", () => {
-  const ageOf = new Map([
-    ["a0", 0],
-    ["a1", 1],
-    ["a2", 2],
-    ["a105", 105],
-  ]);
+  // single years 0..2 and 3..5 (5 = an open class "5 jaar of ouder"), plus an older open class "3 jaar of ouder"
+  const codes = {
+    single: new Map([
+      ["a0", 0],
+      ["a1", 1],
+      ["a2", 2],
+      ["a3", 3],
+      ["a4", 4],
+    ]),
+    open: new Map([
+      ["o5", 5],
+      ["o3", 3],
+    ]),
+  };
   function rows(region: string, counts: Record<string, number | null>): Row[] {
-    return Object.entries(counts).map(([id, v]) => ({ RegioS: region, Leeftijd: id, Leeftijd_titel: id, v }));
+    const out: Row[] = Object.entries(counts).map(([id, v]) => ({ RegioS: region, Leeftijd: id, v }));
+    return out;
+  }
+  function stats(rs: Row[], tol = 0) {
+    return ageStats(rs, "v", codes, tol);
   }
   test("weighted mean counts single year a as a + 0.5; median interpolated within the year that reaches 50 %", () => {
     // 10 × 0.5 + 30 × 1.5 + 10 × 2.5 = 75 over 50 people = 1.5; half (25) is reached in age 1: 1 + (25 - 10) / 30 = 1.5
-    expect(ageStats(rows("NL01", { a0: 10, a1: 30, a2: 10 }), "v", ageOf)).toEqual([{ RegioS: "NL01", v: 50, gemiddeldeLeeftijd: 1.5, mediaanLeeftijd: 1.5 }]);
+    const r = stats(rows("NL01", { "10000": 50, a0: 10, a1: 30, a2: 10, a3: 0, a4: 0, o5: 0 }));
+    expect(r.rows).toEqual([{ RegioS: "NL01", v: 50, gemiddeldeLeeftijd: 1.5, mediaanLeeftijd: 1.5 }]);
+    expect(r.openUsed.size).toBe(0);
   });
-  test("the open class 105+ counts as 105.5", () => {
-    // (1 × 0.5 + 1 × 105.5) / 2 = 53
-    expect(ageStats(rows("GM1", { a0: 1, a105: 1 }), "v", ageOf)[0]?.gemiddeldeLeeftijd).toBe(53);
+  test("the top open class (105+ in 03759ned) counts as its age + 0.5", () => {
+    // (1 × 0.5 + 1 × 5.5) / 2 = 3
+    expect(stats(rows("GM1", { "10000": 2, a0: 1, o5: 1 })).rows[0]?.gemiddeldeLeeftijd).toBe(3);
   });
-  test("one row per region; codes outside the single years (total, overlapping 95+) are ignored", () => {
-    const r = ageStats([...rows("A", { a0: 1, a1: 1, "10000": 999, p95: 999 }), ...rows("B", { a2: 4 })], "v", ageOf);
-    expect(r).toEqual([
-      { RegioS: "A", v: 2, gemiddeldeLeeftijd: 1, mediaanLeeftijd: 1 },
-      { RegioS: "B", v: 4, gemiddeldeLeeftijd: 2.5, mediaanLeeftijd: 2.5 },
-    ]);
+  test("years without the high single years (1988-2014: 95+ only) use the lower open class at its age + 2.5", () => {
+    // singles 3..4 and 5+ missing; o3 holds them: (2 × 0.5 + 2 × 5.5) / 4 = 3
+    const r = stats(rows("NL01", { "10000": 4, a0: 2, a3: null, a4: null, o5: null, o3: 2 }).map((x) => ({ ...x, Perioden: "1988JJ00", Perioden_titel: "1988" })));
+    expect(r.rows.map((x) => [x.v, x.gemiddeldeLeeftijd])).toEqual([[4, 3]]);
+    expect([...(r.openUsed.get(3) ?? [])]).toEqual(["1988"]);
   });
-  test("a region with a missing count or nobody gets null, not a mean over part of the ages", () => {
-    const r = ageStats([...rows("A", { a0: 5, a1: null }), ...rows("B", { a0: 0, a1: 0 }), ...rows("C", { a0: null })], "v", ageOf);
-    expect(r.map((x) => [x.RegioS, x.v, x.gemiddeldeLeeftijd, x.mediaanLeeftijd])).toEqual([
-      ["A", null, null, null],
-      ["B", 0, null, null],
+  test("the overlapping open class is not added on top of the single years", () => {
+    const r = stats(rows("A", { "10000": 2, a0: 1, a3: 1, o3: 1, o5: 0 }));
+    expect(r.rows[0]?.gemiddeldeLeeftijd).toBe(2);
+    expect(r.openUsed.size).toBe(0);
+  });
+  test("counts that don't add up to the total (a missing or dropped age) give null, the total stays", () => {
+    const r = stats([...rows("A", { "10000": 9, a0: 5, a1: null, o5: 0 }), ...rows("B", { "10000": 9, a0: 5 }), ...rows("C", { a0: 1 }), ...rows("D", { "10000": 0, a0: 0 })]);
+    expect(r.rows.map((x) => [x.RegioS, x.v, x.gemiddeldeLeeftijd, x.mediaanLeeftijd])).toEqual([
+      ["A", 9, null, null],
+      ["B", 9, null, null],
       ["C", null, null, null],
+      ["D", 0, null, null],
     ]);
+  });
+  test("a measure with decimals reconciles within the tolerance", () => {
+    expect(stats(rows("A", { "10000": 2, a0: 0.6, a1: 1.6 }), 1).rows[0]?.gemiddeldeLeeftijd).toBe(1.2);
   });
   test("men and women stay apart (grouped by every dimension except Leeftijd)", () => {
-    const r = ageStats(
-      [
-        { Geslacht: "3000", Leeftijd: "a0", v: 1 },
-        { Geslacht: "4000", Leeftijd: "a2", v: 1 },
-      ],
-      "v",
-      ageOf,
-    );
-    expect(r.map((x) => [x.Geslacht, x.gemiddeldeLeeftijd])).toEqual([
+    const r = stats([
+      { Geslacht: "3000", Leeftijd: "10000", v: 1 },
+      { Geslacht: "3000", Leeftijd: "a0", v: 1 },
+      { Geslacht: "4000", Leeftijd: "10000", v: 1 },
+      { Geslacht: "4000", Leeftijd: "a2", v: 1 },
+    ]);
+    expect(r.rows.map((x) => [x.Geslacht, x.gemiddeldeLeeftijd])).toEqual([
       ["3000", 0.5],
       ["4000", 2.5],
     ]);

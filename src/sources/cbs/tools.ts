@@ -76,8 +76,8 @@ const searchTablesTool = defineTool({
   name: "cbs_search_tables",
   title: "Search CBS tables",
   description:
-    "Find CBS StatLine tables (Dutch official statistics) by title words, when you lack a table id. All words must match; titles are " +
-    "Dutch. Returns ids, title, period, status, best first. Next: cbs_table_info.",
+    "Find CBS StatLine tables (Dutch official statistics) by Dutch title words (all must match) when you lack a table id. Best " +
+    "first. Next: cbs_table_info.",
   parameters: Schema.Struct({
     query: str("Title words, e.g. `werkloosheid gemeente`.", { min: 1, trim: true }),
     includeDiscontinued: boolDefault("Include discontinued tables.", false),
@@ -211,7 +211,7 @@ const queryTool = defineTool({
   title: "Query any CBS table",
   description:
     "Fetch a slice of any CBS table (call cbs_table_info first). Unset dimensions take their total code and time the latest period: " +
-    "read `vast`. Returns {tabel, bron, vast, kolommen, rijen, voorlopig, let}, a column per measure. One measure over several periods " +
+    "read `vast`. A column per measure. One measure over several periods " +
     "adds vorige_periode, vorige_waarde, verschil, verschil_pct per series. Rows mix hierarchy levels: never sum all. null = unknown, not 0.",
   parameters: queryParameters,
   readOnly: true,
@@ -267,7 +267,7 @@ const populationTool = defineTool({
     within: WITHIN,
     period: PERIOD,
     ageBands: optStr("`0-17,18-64,65+` (upper age included; `0 tot 18` = 0-17) or Leeftijd codes."),
-    gemiddeldeLeeftijd: optBool("Mean + median age per region from single years, one row each; top ranks on it."),
+    gemiddeldeLeeftijd: optBool("Mean + median age per region, one row each; top/ascending rank on it."),
     sex: SEX,
     measures: optStr("Default `M000352` (1 January); `M000365` = average."),
     top: top("N highest rows (by sortBy with bands)."),

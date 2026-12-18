@@ -46,8 +46,10 @@ ranks server-side; with bands it keeps the N highest after summing, ordered by s
 also takes Leeftijd codes or titles (`10000` = total, `*` = every single year).
 
 gemiddeldeLeeftijd computes the mean age per region / period / sex from the single years (age a counts as a + 0.5,
-the exact age on 1 January; 105+ as 105.5) and the median, interpolated within the year where half is reached. One
-row per region, so every gemeente fits in one call; `top` and ascending rank on the mean. Not combined with ageBands.
+the exact age on 1 January; 105+ as 105.5) and the median, interpolated within the year where half is reached.
+1988–2014 have no single years above 94: 95+ then counts as 97.5 (`let` names those years). The ages must add up
+to the region's total, else the mean is null. One row per region, so every gemeente fits in one call; `top` and
+ascending rank on the mean (sortBy is for bands). Not combined with ageBands.
 
 `cbs_age_pyramid`: bands of bandWidth years (default 5), 100+ last; shares per band of the region's total. It is
 refused when regions × periods × bands exceeds maxRows: narrow regions or periods, widen bandWidth, or raise maxRows.

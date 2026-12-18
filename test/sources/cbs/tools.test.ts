@@ -463,10 +463,10 @@ describe("demographic shortcuts", () => {
     expect(r.kolommen.gemiddeldeLeeftijd?.titel).toContain("105");
     expect(r.let).toContain("105.5");
     expect(observationCalls().length).toBe(1);
-    // the single years only: no total, no overlapping "95 jaar of ouder"
+    // the single years with the total (to check the sum) and "95 jaar of ouder" (for years without 95..104), in one call
     const url = decodeURIComponent(observationCalls().at(-1)?.url ?? "");
-    expect(url).not.toContain("'10000'");
-    expect(url).not.toContain("'p95'");
+    expect(url).toContain("'10000'");
+    expect(url).toContain("'p95'");
   });
   test("cbs_population gemiddeldeLeeftijd: rows planned per region (every gemeente fits), ranked on the mean", async () => {
     // 7 gemeenten planned (1 period): 7 rows, not 7 × 106 ages; the abolished GM0001 has no observations
@@ -477,6 +477,39 @@ describe("demographic shortcuts", () => {
     expect(oldest.rijen).toEqual([{ RegioS: "GM1695", RegioS_titel: "Noord-Beveland", bevolking_op_1_januari: 3 * 147 * 2, gemiddeldeLeeftijd: 62.1, mediaanLeeftijd: 69.3 }]);
     const youngest = await call("cbs_population", { level: "gemeente", within: "Zeeland", gemiddeldeLeeftijd: true, top: 1, ascending: true });
     expect(youngest.rijen.map((x) => [x.RegioS, x.gemiddeldeLeeftijd])).toEqual([["GM1714", 53]]);
+  });
+  test("cbs_population gemiddeldeLeeftijd: a year with 95+ instead of single years 95..104 uses it, with a note for that year", async () => {
+    const r = await call("cbs_population", { regions: "Utrecht (PV)", gemiddeldeLeeftijd: true, period: "2024..2025" });
+    // 2024: 0..94 one unit each, 95+ 11 units at 97.5: (4512.5 + 1072.5) / 106 = 52.7; 2025 as before
+    expect(r.rijen.map((x) => [x.Perioden, x.bevolking_op_1_januari, x.gemiddeldeLeeftijd, x.mediaanLeeftijd])).toEqual([
+      ["2024JJ00", 10 * 2 * 106, 52.7, 53],
+      ["2025JJ00", 10 * 2 * 106 * 2, 53, 53],
+    ]);
+    expect(r.let).toContain("95+ counted as 97.5");
+    expect(r.let).toContain("2024");
+    expect(r.let).not.toContain("2025");
+    const only2025 = await call("cbs_population", { regions: "Utrecht (PV)", gemiddeldeLeeftijd: true, period: "2025" });
+    expect(only2025.let ?? "").not.toContain("95+");
+  });
+  test("cbs_population gemiddeldeLeeftijd: a missing age cell (dropped as an empty row) gives null, not a mean over the rest", async () => {
+    const r = await call("cbs_population", { level: "gemeente", gemiddeldeLeeftijd: true, period: "2025" });
+    const haag = r.rijen.find((x) => x.RegioS === "GM0518");
+    expect(haag?.gemiddeldeLeeftijd).toBeNull();
+    expect(haag?.bevolking_op_1_januari).toBe(6 * 2 * 106 * 2);
+    expect(r.legeRijenWeggelaten).toBeUndefined();
+    // ranking leaves it out and says so
+    const ranked = await call("cbs_population", { level: "gemeente", gemiddeldeLeeftijd: true, period: "2025", ascending: true });
+    expect(ranked.rijen.map((x) => x.RegioS)).not.toContain("GM0518");
+    expect(ranked.rijen.map((x) => x.gemiddeldeLeeftijd)).toEqual([53, 53, 53, 53, 62.1]);
+    expect(ranked.let).toContain("1 region without a mean age left out");
+  });
+  test("cbs_population gemiddeldeLeeftijd: top does not lift the maxRows refusal; sortBy is refused", async () => {
+    const n = observationCalls().length;
+    // 7 gemeenten × 3 years = 21 rows, whatever top asks
+    await expect(call("cbs_population", { level: "gemeente", period: "2024..2026", gemiddeldeLeeftijd: true, top: 3, maxRows: 20 })).rejects.toThrow(/up to 21 rows/);
+    const err = await call("cbs_population", { regions: "NL01", gemiddeldeLeeftijd: true, sortBy: "pct" }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ToolInputError);
+    expect(observationCalls().length).toBe(n);
   });
   test("cbs_population gemiddeldeLeeftijd: refused with ageBands or two measures, before any data request", async () => {
     const n = observationCalls().length;

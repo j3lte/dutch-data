@@ -85,7 +85,7 @@ const ADDED_SINCE_020: Record<string, Record<string, Record<string, unknown>>> =
     },
   },
   cbs_population: {
-    gemiddeldeLeeftijd: { type: "boolean", description: "Mean + median age per region from single years, one row each; top ranks on it." },
+    gemiddeldeLeeftijd: { type: "boolean", description: "Mean + median age per region, one row each; top/ascending rank on it." },
   },
   overheid_get: {
     body: { type: "string", description: "Query body; makes it a POST (JSON, else a form)." },
