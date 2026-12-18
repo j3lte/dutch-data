@@ -55,6 +55,8 @@ export interface ToolDef<S extends Parameters = Parameters> {
   argLimits?: { readonly [K in keyof S["fields"]]?: number };
   /** MCP deadline per call. 180 for tools that reach CBS observations, overheid CSV or Socrata; default 60. */
   deadlineSeconds?: 60 | 180;
+  /** Deadline per decoded input, for a tool whose heavy mode alone needs 180 s; `deadlineSeconds` stays the maximum. */
+  deadlineFor?(input: S["Type"]): 60 | 180;
   // method syntax on purpose: bivariant parameter, so ToolDef<Specific> fits in ToolDef[]
   handler(input: S["Type"]): Effect.Effect<unknown, ToolFailure, ToolServices>;
 }

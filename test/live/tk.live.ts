@@ -134,6 +134,15 @@ export const cases: LiveCase[] = [
     },
   },
   {
+    name: "questions groupBy ministry over a year",
+    async run() {
+      const r = obj(await callTool("tk_questions", { groupBy: "gerichtAan", since: "2025-01-01", until: "2025-12-31" }));
+      const rows = r.items as Record<string, unknown>[];
+      assert(Number(r.vragen) > 1000 && rows.length > 5, `a year of questions per ministry, got ${r.vragen} in ${rows.length} rows`);
+      assert(rows.some((x) => x.gerichtAan === "Justitie en Veiligheid"), "JenV row (minister + staatssecretaris merged)");
+    },
+  },
+  {
     // top < 250 asks one row more, so a cut list says so
     name: "raw cut detection",
     async run() {

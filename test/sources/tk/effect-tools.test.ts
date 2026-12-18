@@ -35,7 +35,7 @@ const DEADLINE_TABLE: [string, 60 | 180, string][] = [
   ["tk_search", 60, `${ONE}: 250 documents matching "e" 3.3 s live`],
   ["tk_document", 60, ONE],
   ["tk_dossier", 60, "three parallel lists, documents capped at 2 000: 21501-20 all 1.3 s live"],
-  ["tk_questions", 60, `${ONE}: 250 since 2018 1.9 s live`],
+  ["tk_questions", 180, `${ONE}: 250 since 2018 1.9 s live; groupBy (only it gets 180 s) pages up to 4 000 zaken in ≤ 6 parallel date chunks, ~10 s a page`],
   ["tk_fulltext_search", 60, "one SRU request: 250 hits 1.7 s live"],
   ["tk_text", 60, "one document: download plus extraction, each capped (60 s file, 30 s pdf.js)"],
   ["tk_attachments", 60, "at most 10 bijlagen read, 3 at a time: 10 PDFs of 76 MB 6.2 s (pdftotext), 5.4 s (pdf.js) live"],
@@ -93,6 +93,7 @@ describe("registry", () => {
       ["tk_video", { activity: "2026A00692", speaker: "Keijzer", top: 10 }],
       ["tk_video", { date: "2026-12-16", query: "stikstof" }],
       ["tk_questions", { open: true, member: "van der plas", party: "BBB", addressedTo: "financiën", since: "2026-01-01" }],
+      ["tk_questions", { groupBy: "gerichtAan", since: "2025-01-01", until: "2025-12-31" }],
       ["tk_attachments", { reference: "2026D61434", includeText: true, maxChars: 8000 }],
       ["tk_dossier", { dossier: "36600-VII", all: true }],
       ["tk_search", { query: "stikstof", target: "document", kind: "Brief regering" }],
@@ -124,7 +125,7 @@ describe("registry", () => {
   });
   // Measured live without cache (2026-12-17): the aggregations stay far below 60 s (agreement matrix 2025-09-01..2026-12-16:
   // 9.3 s for 7 188 stemmingen; votes over half a year: 6.6 s near the 5 000-besluit cap; success rate per lid since
-  // 2018: 3.2 s), and so do the heaviest document calls (table). No tk tool needs 180 s; each is listed with its reason.
+  // 2018: 3.2 s), and so do the heaviest document calls (table). Only tk_questions groupBy needs 180 s; each is listed with its reason.
   const DEADLINES: [string, 60 | 180, string][] = DEADLINE_TABLE;
   test("every tk tool's deadline is listed with a reason", () => {
     expect(DEADLINES.map(([n]) => n).sort()).toEqual(source.tools.map((t) => t.name).sort());
@@ -132,6 +133,9 @@ describe("registry", () => {
       expect(why.length).toBeGreaterThan(10);
       expect([name, tool(name).deadlineSeconds ?? 60]).toEqual([name, secs]);
     }
+    // 180 s only for groupBy: a plain list keeps 60 s
+    expect(tool("tk_questions").deadlineFor?.({})).toBe(60);
+    expect(tool("tk_questions").deadlineFor?.({ groupBy: "lid" })).toBe(180);
   });
 });
 

@@ -235,6 +235,110 @@ describe("documents", () => {
   });
 });
 
+describe("tk_questions groupBy", () => {
+  const rows = [
+    {
+      Nummer: "2025Z1",
+      GestartOp: "2025-03-01T00:00:00+01:00",
+      ZaakActor: [
+        { ActorNaam: "A", ActorFractie: "SGP", Relatie: "Indiener" },
+        { ActorNaam: "M", Functie: "minister van Financiën", Relatie: "Gericht aan" },
+        { ActorNaam: "S", Functie: "staatssecretaris van Financiën", Relatie: "Gericht aan" },
+      ],
+      Document: [{ Soort: "Antwoord schriftelijke vragen", Datum: "2025-03-15T00:00:00+01:00" }],
+    },
+    {
+      Nummer: "2025Z2",
+      GestartOp: "2025-03-01T00:00:00+01:00",
+      ZaakActor: [
+        { ActorNaam: "B", ActorFractie: "PVV", Relatie: "Indiener" },
+        { ActorNaam: "J", Functie: "minister van Justitie en Veiligheid", Relatie: "Gericht aan" },
+      ],
+      Document: [{ Soort: "Mededeling (uitstel antwoord)" }],
+    },
+  ];
+  function route(total: number): (url: URL) => Response | undefined {
+    return (url) => {
+      if (entity(url) !== "Zaak") return undefined;
+      return param(url, "$top") === "0" ? json({ "@odata.count": total, value: [] }) : json({ value: rows });
+    };
+  }
+
+  test("one row per ministry over the period, counted first, chunked by date", async () => {
+    const calls = mock(route(2));
+    const r = (await call("tk_questions", { groupBy: "gerichtAan", since: "2025-01-01", until: "2025-12-31" })) as Record<string, unknown> & {
+      items: Record<string, unknown>[];
+    };
+    expect(r).toMatchObject({ van: "2025-01-01", tot: "2025-12-31", groupBy: "gerichtAan", vragen: 2, ingetrokken: 0, groepen: 2 });
+    expect(r.items[0]).toMatchObject({ gerichtAan: "Financiën", n: 1, beantwoord: 1, open: 0, mediaanDagen: 14, pctBinnen21: 100 });
+    expect(r.items[1]).toMatchObject({ gerichtAan: "Justitie en Veiligheid", open: 1, pctMetUitstel: 100, langstOpenZaak: "2025Z2" });
+    expect(String(r.let_op)).toContain("mediaan");
+    const filters = calls.map((c) => param(new URL(c.url), "$filter"));
+    expect(filters[0]).toContain("GestartOp ge 2025-01-01");
+    expect(filters.every((f) => f.includes("Soort eq 'Schriftelijke vragen'"))).toBe(true);
+  });
+
+  test("without since: the year up to until (or today)", async () => {
+    mock(route(2));
+    const r = (await call("tk_questions", { groupBy: "fractie", until: "2025-12-31" })) as Record<string, unknown>;
+    expect(r.van).toBe("2025-01-01");
+    expect(r.tot).toBe("2025-12-31");
+  });
+
+  test("~600 questions: 3 date chunks that tile the period without overlap; edge-day rows counted once", async () => {
+    // one question on each chunk's first and last day; the fake server applies the chunk's GestartOp range
+    const days = ["2025-01-01", "2025-05-02", "2025-05-03", "2025-09-01", "2025-09-02", "2025-12-31"];
+    const all = days.map((d, i) => ({ ...(rows[0] as object), Nummer: `2025Z${i}`, GestartOp: `${d}T00:00:00+01:00` }));
+    const calls = mock((url) => {
+      if (entity(url) !== "Zaak") return undefined;
+      if (param(url, "$top") === "0") return json({ "@odata.count": 600, value: [] });
+      const f = param(url, "$filter");
+      const ge = Date.parse(/GestartOp ge (\S+)/.exec(f)?.[1] ?? "");
+      const lt = Date.parse(/GestartOp lt (\S+)/.exec(f)?.[1] ?? "");
+      return json({ value: all.filter((z) => Date.parse(z.GestartOp) >= ge && Date.parse(z.GestartOp) < lt) });
+    });
+    const r = (await call("tk_questions", { groupBy: "fractie", since: "2025-01-01", until: "2025-12-31" })) as Record<string, unknown> & {
+      items: Record<string, unknown>[];
+    };
+    expect(r.vragen).toBe(6);
+    expect(r.items[0]).toMatchObject({ fractie: "SGP", n: 6 });
+    const ranges = calls
+      .map((c) => param(new URL(c.url), "$filter"))
+      .slice(1)
+      .map((f) => [/GestartOp ge (\S+)/.exec(f)?.[1]?.slice(0, 10) ?? "", /GestartOp lt (\S+)/.exec(f)?.[1]?.slice(0, 10) ?? ""])
+      .sort((x, y) => String(x[0]).localeCompare(String(y[0])));
+    expect(ranges).toEqual([
+      ["2025-01-01", "2025-05-03"],
+      ["2025-05-03", "2025-09-02"],
+      ["2025-09-02", "2026-01-01"],
+    ]);
+  });
+
+  test("open with groupBy is refused (every row would be beantwoord 0)", async () => {
+    const calls = mock(route(2));
+    const err = await call("tk_questions", { groupBy: "gerichtAan", open: true }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ToolInputError);
+    expect(calls).toHaveLength(0);
+  });
+
+  test("addressedTo with gerichtAan: only the matching ministry's row; lid keyed on Persoon_Id", async () => {
+    const calls = mock(route(2));
+    const r = (await call("tk_questions", { groupBy: "gerichtAan", addressedTo: "financi", since: "2025-01-01", until: "2025-12-31" })) as {
+      items: Record<string, unknown>[];
+    };
+    expect(r.items.map((i) => i.gerichtAan)).toEqual(["Financiën"]);
+    expect(param(new URL(calls[1]?.url ?? ""), "$expand")).toContain("Persoon_Id");
+  });
+
+  test("too many questions for one call → ToolInputError with a hint, nothing listed", async () => {
+    const calls = mock(route(9000));
+    const err = await call("tk_questions", { groupBy: "lid", since: "2019-01-01", until: "2021-12-31" }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ToolInputError);
+    expect((err as ToolInputError).hint).toContain("shorter period");
+    expect(calls).toHaveLength(1);
+  });
+});
+
 describe("tk_dossier outcome", () => {
   test("latest final besluit by date, not an arbitrary one; date shown", async () => {
     const calls = mock((url) => {
