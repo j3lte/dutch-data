@@ -6,6 +6,7 @@ import { Effect, Exit, Fiber, Ref } from "effect";
 import { TestClock } from "effect/testing";
 import { Cache, type CacheRoute } from "../../src/core/cache/cache.ts";
 import { StaleNotes, staleLimitSeconds, staleLine, type StaleNote } from "../../src/core/cache/stale.ts";
+import { attemptBudget, withDeadline } from "../../src/core/deadline.ts";
 import { UpstreamError } from "../../src/core/errors.ts";
 import { loggerLayer } from "../../src/core/log.ts";
 import { runTest, runTestExit } from "../support/effect.ts";
@@ -261,6 +262,80 @@ describe("shared in-flight fetch", () => {
         yield* TestClock.adjust("1 second");
         expect(yield* Fiber.join(c)).toBe(7);
         expect(p.runs).toBe(2);
+      }),
+      { clock: "test" },
+    ));
+});
+
+describe("shared in-flight fetch under per-caller deadlines", () => {
+  function deadlineError(): UpstreamError {
+    return new UpstreamError({ source: "tk", status: 0, message: "no time left", reason: "deadline" });
+  }
+
+  /** A fetch that needs 10 s and, like Upstream, gives up with `deadline` when its attempt budget runs out. */
+  function slowFetch(counter: { runs: number }): Effect.Effect<number, UpstreamError> {
+    return Effect.gen(function* () {
+      counter.runs++;
+      const budget = yield* attemptBudget(30_000);
+      if (budget === undefined) return yield* Effect.fail(deadlineError());
+      return yield* Effect.sleep("10 seconds").pipe(
+        Effect.as(9),
+        Effect.timeoutOrElse({ duration: budget, orElse: () => Effect.fail(deadlineError()) }),
+      );
+    });
+  }
+
+  function settle(): Effect.Effect<void> {
+    return Effect.gen(function* () {
+      for (let i = 0; i < 20; i++) yield* Effect.yieldNow;
+    });
+  }
+
+  test("A (6 s left) falls back cleanly; B (60 s left) joining A's flight gets the fresh value", () =>
+    runTest(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(START);
+        const cache = yield* Cache;
+        yield* cache.cached(route(), Effect.succeed(1));
+        yield* TestClock.adjust("11 minutes");
+        const counter = { runs: 0 };
+        const a = yield* Effect.forkChild(withDeadline("a", 6)(withNotes(cache.cached(route(), slowFetch(counter)))));
+        yield* settle();
+        const b = yield* Effect.forkChild(withDeadline("b", 60)(withNotes(cache.cached(route(), slowFetch(counter)))));
+        yield* settle();
+        yield* TestClock.adjust("2 seconds");
+        const resA = yield* Fiber.join(a);
+        expect(resA.value).toBe(1);
+        expect(resA.notes).toHaveLength(1);
+        yield* TestClock.adjust("10 seconds");
+        const resB = yield* Fiber.join(b);
+        expect(resB).toEqual({ value: 9, notes: [] });
+        // A's deadline cut the first attempt (its budget was taken before B joined); B's longer deadline reran it
+        expect(counter.runs).toBe(2);
+      }),
+      { clock: "test" },
+    ));
+
+  test("a stale note from inside the flight reaches every caller", () =>
+    runTest(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(START);
+        const cache = yield* Cache;
+        const inner = route({ key: "inner" });
+        yield* cache.cached(inner, Effect.succeed(1));
+        yield* TestClock.adjust("11 minutes");
+        const outer = Effect.sleep("1 second").pipe(
+          Effect.andThen(cache.cached(inner, Effect.fail(upstream503()))),
+          Effect.map((n) => n + 100),
+        );
+        const a = yield* Effect.forkChild(withDeadline("a", 60)(withNotes(cache.cached(route({ key: "outer" }), outer))));
+        yield* settle();
+        const b = yield* Effect.forkChild(withDeadline("b", 60)(withNotes(cache.cached(route({ key: "outer" }), outer))));
+        yield* settle();
+        yield* TestClock.adjust("1 second");
+        const note = { source: "tk", fetchedAt: START, reason: "HTTP 503: 503 Service Unavailable" };
+        expect(yield* Fiber.join(a)).toEqual({ value: 101, notes: [note] });
+        expect(yield* Fiber.join(b)).toEqual({ value: 101, notes: [note] });
       }),
       { clock: "test" },
     ));

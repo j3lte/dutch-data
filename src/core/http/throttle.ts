@@ -5,7 +5,7 @@
  * reservation. An interrupted wait keeps its slot (as the old Throttle did): the spacing stays a lower bound.
  */
 import { Clock, Effect } from "effect";
-import { Deadline, MARGIN_MS } from "../deadline.ts";
+import { currentDeadline, MARGIN_MS } from "../deadline.ts";
 import { UpstreamError } from "../errors.ts";
 import { UpstreamSettings } from "./settings.ts";
 
@@ -32,7 +32,7 @@ export function reserve(slots: Slots, t: ThrottleSpec, now: number, maxQueueWait
 /** Wait for a slot of `t.key`. */
 export const throttleWait = Effect.fn("core.throttleWait")(function* (slots: Slots, t: ThrottleSpec, source: string, url: string): Effect.fn.Return<void, UpstreamError> {
   const settings = yield* UpstreamSettings;
-  const deadline = yield* Deadline;
+  const deadline = yield* currentDeadline();
   const now = yield* Clock.currentTimeMillis;
   // same rule as fitsBudget, read once so checking and reserving happen in one synchronous step
   const latestStart = deadline === undefined ? Infinity : deadline - MARGIN_MS;
