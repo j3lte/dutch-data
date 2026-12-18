@@ -1,6 +1,8 @@
 /**
- * Versioned per-source cache store: one SQLite file per source, <CACHE_DIR>/<source>.db (WAL, busy_timeout: several
- * processes, e.g. parallel Claude Code sessions, share each file). Rows live in table `entries`, each with when it
+ * Versioned per-source cache store: one SQLite file per source, <CACHE_DIR>/<source>.db (WAL: several processes, e.g.
+ * parallel Claude Code sessions, share each file). SQLite's busy wait blocks the thread, and with it the event loop,
+ * so `busy_timeout` stays short (BUSY_TIMEOUT_MS); a call that still meets SQLITE_BUSY is retried on Effect.sleep
+ * with backoff (interruptible), for at most BUSY_BUDGET_MS, then gives up like any other cache trouble. Rows live in table `entries`, each with when it
  * was fetched, until when it is fresh and until when it may serve as a fallback (`stale_until`). Times are epoch ms.
  *
  * - Cache trouble never fails a tool: `get` returns undefined, `put` does nothing, and the reason is logged. A damaged
@@ -24,7 +26,7 @@
 import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { Clock, Context, Effect, Layer, Semaphore } from "effect";
-import { isDamagedDbError, type SqliteDb } from "../../db/index.ts";
+import { isBusyDbError, isDamagedDbError, type SqliteDb } from "../../db/index.ts";
 import { AppConfig } from "../config.ts";
 import { type DbOpenError, SqliteFiles } from "../db.ts";
 import { ToolInputError } from "../errors.ts";
@@ -43,6 +45,14 @@ const RETRY_OPEN_MS = 60_000;
 const PRUNE_AFTER_WRITTEN = 0.1;
 /** Open attempts: one reset (version) and one rebuild (damage) may each need a fresh start. */
 const OPEN_ATTEMPTS = 3;
+/** SQLite's own (synchronous, event-loop blocking) busy wait per statement. */
+const BUSY_TIMEOUT_MS = 20;
+/** How long a call keeps retrying SQLITE_BUSY (asynchronously) before it gives up: get → undefined, put → no-op. */
+const BUSY_BUDGET_MS = 5_000;
+/** Backoff between busy retries: 25 ms doubling, at most 500 ms. */
+function busyDelay(attempt: number): number {
+  return Math.min(500, 25 * 2 ** attempt);
+}
 /** Our prune stamp in `meta`; 0.2.x uses 'pruned', so neither skips the other's prune. */
 const PRUNED_KEY = "entries_pruned";
 
@@ -147,8 +157,14 @@ interface State {
   readonly lock: Semaphore.Semaphore;
 }
 
-/** One open attempt's outcome. `again`: the file was reset or rebuilt, open it once more. */
-type Step = { kind: "ok"; db: SqliteDb } | { kind: "again" } | { kind: "refuse"; reason: string } | { kind: "fail"; reason: string };
+/**
+ * One open attempt's outcome. `again`: the file was reset or rebuilt, open it once more. `busy`: another process holds
+ * the lock; the caller retries later (outside the open lock), the cache is not marked unusable.
+ */
+type Step = { kind: "ok"; db: SqliteDb } | { kind: "again" } | { kind: "busy" } | { kind: "refuse"; reason: string } | { kind: "fail"; reason: string };
+
+/** `openHandle`'s answer while another process holds the file's lock. */
+const BUSY = "busy";
 
 // ---------------------------------------------------------------------------------------------------------------
 // files
@@ -296,8 +312,8 @@ type Setup = { kind: "ok" } | { kind: "notours" } | { kind: "reset"; from: numbe
  * (only then may damage lead to a rebuild). Throws on SQLite errors.
  */
 function setup(db: SqliteDb, ownership: Ownership, owned: { value: boolean }): Setup {
-  // busy_timeout first: journal_mode needs a lock when another process holds the file
-  db.exec("PRAGMA busy_timeout = 5000");
+  // busy_timeout first: journal_mode needs a lock when another process holds the file (short: see BUSY_TIMEOUT_MS)
+  db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
   if (ownership === "unstamped" && !hasV01Schema(db)) return { kind: "notours" };
   owned.value = true;
   const version = userVersion(db);
@@ -337,6 +353,7 @@ function afterSetup(h: Handle, db: SqliteDb, ownership: Ownership): Effect.Effec
     s = setup(db, ownership, owned);
   } catch (e) {
     closeQuietly(db);
+    if (isBusyDbError(e)) return Effect.succeed({ kind: "busy" });
     if (!isDamagedDbError(e)) return Effect.succeed({ kind: "fail", reason: errorText(e) });
     return owned.value ? rebuild(h, errorText(e)) : Effect.succeed({ kind: "refuse", reason: notOurs(h.file) });
   }
@@ -366,18 +383,19 @@ const openSteps = Effect.fn("core.openSteps")(function* (st: State, h: Handle): 
   return { kind: "fail", reason: "cache file keeps changing under us" } as const;
 });
 
-/** The open handle, or null while the cache for this source is unusable. */
-function openHandle(st: State, h: Handle): Effect.Effect<SqliteDb | null> {
+/** The open handle, null while the cache for this source is unusable, or BUSY (retry later). */
+function openHandle(st: State, h: Handle): Effect.Effect<SqliteDb | null | typeof BUSY> {
   // fast path without the lock: an open handle is only replaced under it
   return h.db ? Effect.succeed(h.db) : openLocked(st, h);
 }
 
 const openLocked = Effect.fn("core.openLocked")(
-  function* (st: State, h: Handle): Effect.fn.Return<SqliteDb | null> {
+  function* (st: State, h: Handle): Effect.fn.Return<SqliteDb | null | typeof BUSY> {
     if (h.db) return h.db;
     const now = yield* Clock.currentTimeMillis;
     if (h.db === null && now < h.retryAt) return null;
     const step = yield* openSteps(st, h);
+    if (step.kind === "busy") return BUSY;
     if (step.kind === "ok") {
       h.db = step.db;
       h.unavailable = undefined;
@@ -494,17 +512,40 @@ const onDbError = Effect.fn("core.onDbError")(function* (h: Handle, e: unknown):
   removeFiles(h.file);
 });
 
-/** Run `f` on the source's open file; `fallback` when the cache is unusable or `f` throws. */
-const withDb = Effect.fn("core.withDb")(function* <A>(st: State, source: string, fallback: A, f: (db: SqliteDb, h: Handle, now: number) => A): Effect.fn.Return<A> {
-  const h = yield* handleFor(st, source);
+type Tried<A> = { done: true; value: A } | { done: false };
+
+/** One try of `f` on the source's open file; not done when SQLite answered SQLITE_BUSY. */
+const tryDb = Effect.fn("core.tryDb")(function* <A>(st: State, h: Handle, fallback: A, f: (db: SqliteDb, h: Handle, now: number) => A): Effect.fn.Return<Tried<A>> {
   const db = yield* openHandle(st, h);
-  if (!db) return fallback;
+  if (db === BUSY) return { done: false };
+  if (!db) return { done: true, value: fallback };
   const now = yield* Clock.currentTimeMillis;
   try {
-    return f(db, h, now);
+    return { done: true, value: f(db, h, now) };
   } catch (e) {
+    if (isBusyDbError(e)) return { done: false };
     yield* onDbError(h, e);
-    return fallback;
+    return { done: true, value: fallback };
+  }
+});
+
+/**
+ * Run `f` on the source's open file; `fallback` when the cache is unusable, `f` throws, or the file stays busy for
+ * BUSY_BUDGET_MS (retried on Effect.sleep: never a long synchronous busy wait, and interruptible).
+ */
+const withDb = Effect.fn("core.withDb")(function* <A>(st: State, source: string, fallback: A, f: (db: SqliteDb, h: Handle, now: number) => A): Effect.fn.Return<A> {
+  const h = yield* handleFor(st, source);
+  let waited = 0;
+  for (let attempt = 0; ; attempt++) {
+    const r = yield* tryDb(st, h, fallback, f);
+    if (r.done) return r.value;
+    const wait = busyDelay(attempt);
+    if (waited + wait > BUSY_BUDGET_MS) {
+      yield* Effect.logDebug("cache busy, giving up").pipe(Effect.annotateLogs({ source, ms: waited }));
+      return fallback;
+    }
+    waited += wait;
+    yield* Effect.sleep(wait);
   }
 });
 
@@ -550,6 +591,7 @@ const deletable = Effect.fn("core.deletable")(function* (st: State, file: string
   if (opened._tag === "Failure") return false;
   const db = opened.success;
   try {
+    // `cache clear` only (CLI): a blocking wait for the lock is fine here
     db.exec("PRAGMA busy_timeout = 5000");
     return hasV01Schema(db);
   } catch {
@@ -589,6 +631,7 @@ const query = Effect.fn("core.store.query")(function* (st: State, source: string
   if (!SOURCE_ID.test(source)) return yield* new ToolInputError({ message: invalidSource(source).message });
   const h = yield* handleFor(st, source);
   const db = yield* openHandle(st, h);
+  if (db === BUSY) return yield* new ToolInputError({ message: `cache for ${source} is busy (locked by another process); try again` });
   if (!db) return yield* new ToolInputError({ message: `cache for ${source} is unavailable${h.unavailable ? `: ${h.unavailable}` : ""}` });
   try {
     return db.prepare(sql).all<unknown>();

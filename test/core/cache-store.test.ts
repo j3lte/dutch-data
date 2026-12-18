@@ -3,12 +3,13 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Context, Effect, Layer } from "effect";
+import { Context, Effect, Fiber, Layer } from "effect";
+import { TestClock } from "effect/testing";
 import { AppConfig } from "../../src/core/config.ts";
 import { CACHE_APPLICATION_ID, CACHE_SCHEMA_VERSION, CacheStore, cacheStoreLayer, type Row } from "../../src/core/cache/store.ts";
 import { SqliteFiles } from "../../src/core/db.ts";
 import { loggerLayer } from "../../src/core/log.ts";
-import { openDb } from "../../src/db/index.ts";
+import { openDb, type SqliteDb, type SqliteStatement } from "../../src/db/index.ts";
 import { V020Cache } from "../fixtures/cache-v020.ts";
 import { runTest, world } from "../support/effect.ts";
 
@@ -409,4 +410,131 @@ describe("two processes on one file (Review Focus 5, spawned)", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 20_000);
+});
+
+describe("SQLITE_BUSY: retried asynchronously, never a long synchronous busy wait", () => {
+  interface BusyState {
+    /** Reads and writes of `entries` still to fail with SQLITE_BUSY. */
+    busyLeft: number;
+    /** Every busy_timeout pragma the store set. */
+    pragmas: string[];
+  }
+
+  const ROW_SQL = /^(SELECT key, body|INSERT OR REPLACE INTO entries)/;
+
+  function busyError(): Error {
+    return Object.assign(new Error("database is locked"), { code: "SQLITE_BUSY", errno: 5 });
+  }
+
+  /** The real file, but its row reads and writes fail SQLITE_BUSY while `busyLeft` lasts. */
+  function busyDb(db: SqliteDb, state: BusyState): SqliteDb {
+    function check(sql: string): void {
+      if (ROW_SQL.test(sql) && state.busyLeft > 0) {
+        state.busyLeft--;
+        throw busyError();
+      }
+    }
+    return {
+      exec(sql) {
+        if (sql.includes("busy_timeout")) state.pragmas.push(sql);
+        db.exec(sql);
+      },
+      prepare(sql) {
+        const s = db.prepare(sql);
+        return {
+          get: (...p) => (check(sql), s.get(...p)),
+          all: (...p) => s.all(...p),
+          run: (...p) => (check(sql), s.run(...p)),
+        } as SqliteStatement;
+      },
+      close: () => db.close(),
+    };
+  }
+
+  function withBusyStore<A, E>(state: BusyState, f: (s: Store) => Effect.Effect<A, E>): Effect.Effect<A, E, SqliteFiles | AppConfig> {
+    const files = Layer.effect(
+      SqliteFiles,
+      Effect.gen(function* () {
+        const real = yield* SqliteFiles;
+        return SqliteFiles.of({ open: (file) => real.open(file).pipe(Effect.map((db) => busyDb(db, state))) });
+      }),
+    );
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const ctx = yield* Layer.build(Layer.fresh(cacheStoreLayer).pipe(Layer.provide(files)));
+        return yield* f(Context.get(ctx, CacheStore));
+      }),
+    );
+  }
+
+  function settle(): Effect.Effect<void> {
+    return Effect.gen(function* () {
+      for (let i = 0; i < 20; i++) yield* Effect.yieldNow;
+    });
+  }
+
+  test("busy 3 times, then the put lands: the call waits on Effect.sleep, not in SQLite", () =>
+    runTest(
+      Effect.gen(function* () {
+        const state: BusyState = { busyLeft: 0, pragmas: [] };
+        yield* withBusyStore(state, (store) =>
+          Effect.gen(function* () {
+            yield* store.get("tk", "warm-up");
+            state.busyLeft = 3;
+            const put = yield* Effect.forkChild(store.put("tk", row("a", "1")));
+            yield* settle();
+            // still waiting: the backoff is a sleep on the (test) clock, the event loop is free
+            expect(put.pollUnsafe()).toBeUndefined();
+            yield* TestClock.adjust("5 seconds");
+            yield* Fiber.join(put);
+            expect(state.busyLeft).toBe(0);
+            expect((yield* store.get("tk", "a"))?.body).toBe("1");
+          }),
+        );
+        expect(state.pragmas.length).toBeGreaterThan(0);
+        for (const p of state.pragmas) expect(Number(/= (\d+)/.exec(p)?.[1])).toBeLessThanOrEqual(50);
+      }),
+      { clock: "test" },
+    ));
+
+  test("busy for longer than the budget: get is undefined, put a no-op, both within ~5 s", () =>
+    runTest(
+      Effect.gen(function* () {
+        const state: BusyState = { busyLeft: 0, pragmas: [] };
+        yield* withBusyStore(state, (store) =>
+          Effect.gen(function* () {
+            yield* store.put("tk", row("a", "1"));
+            state.busyLeft = 1_000_000;
+            const get = yield* Effect.forkChild(store.get("tk", "a"));
+            const put = yield* Effect.forkChild(store.put("tk", row("b", "2")));
+            yield* settle();
+            yield* TestClock.adjust("6 seconds");
+            expect(yield* Fiber.join(get)).toBeUndefined();
+            yield* Fiber.join(put);
+            state.busyLeft = 0;
+            expect(yield* store.get("tk", "b")).toBeUndefined();
+            expect((yield* store.get("tk", "a"))?.body).toBe("1");
+          }),
+        );
+      }),
+      { clock: "test" },
+    ));
+
+  test("an interrupted busy wait ends at once", () =>
+    runTest(
+      Effect.gen(function* () {
+        const state: BusyState = { busyLeft: 0, pragmas: [] };
+        yield* withBusyStore(state, (store) =>
+          Effect.gen(function* () {
+            yield* store.get("tk", "warm-up");
+            state.busyLeft = 1_000_000;
+            const get = yield* Effect.forkChild(store.get("tk", "a"));
+            yield* settle();
+            yield* Fiber.interrupt(get);
+            expect(get.pollUnsafe()?._tag).toBe("Failure");
+          }),
+        );
+      }),
+      { clock: "test" },
+    ));
 });
