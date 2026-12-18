@@ -1,5 +1,11 @@
 # @j3lte/dutch-data
 
+## 0.4.1
+
+### Patch Changes
+
+- [#24](https://github.com/j3lte/dutch-data/pull/24) [`c0e5d69`](https://github.com/j3lte/dutch-data/commit/c0e5d69e9a99b29a9b449dace6e96f9fef9ff8a6) - Fix `bij` lookups: a street without a house number ("Coolsingel, Rotterdam") now resolves to the street, and a town to its woonplaats instead of the gemeente centroid, which for Rotterdam lies in the port ([#23](https://github.com/j3lte/dutch-data/issues/23)).
+
 ## 0.4.0
 
 ### Minor Changes
