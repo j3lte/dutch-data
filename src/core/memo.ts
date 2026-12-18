@@ -3,10 +3,11 @@
  * is expensive to rebuild on each call although `Cache` still holds it (the CBS catalog: ~6 000 entries, 2 MB of
  * JSON, resolved by nearly every cbs call). The value is shared, not copied: callers must not mutate it.
  *
- * Only successes are kept; a failure is not, so the next call loads again. Two calls that miss at once both load
- * (`Cache` behind the load shares the fetch itself). Time comes from `Clock`; every layer starts empty.
+ * Only successes are kept; a failure is not, so the next call loads again. Calls that miss at once share one load
+ * (a flight, as in `Cache`): it runs detached, so a caller that is interrupted does not cancel it for the others;
+ * when the last caller waiting for it is gone, it is interrupted. Time comes from `Clock`; every layer starts empty.
  */
-import { Clock, Context, Effect, Layer } from "effect";
+import { Clock, Context, Effect, Fiber, Layer } from "effect";
 
 export class Memo extends Context.Service<
   Memo,
@@ -21,17 +22,59 @@ interface Entry {
   value: unknown;
 }
 
+/** One shared load; `waiting` counts the callers still waiting for it. */
+interface Flight {
+  readonly fiber: Fiber.Fiber<unknown, unknown>;
+  waiting: number;
+}
+
+interface State {
+  readonly entries: Map<string, Entry>;
+  readonly flights: Map<string, Flight>;
+}
+
+/** Join the running load for `key`, or start it: detached, keeping the value on success, forgotten when it ends. */
+const join = Effect.fn("core.memo.join")(function* <A, E, R>(st: State, key: string, load: Effect.Effect<A, E, R>): Effect.fn.Return<Flight, never, R> {
+  const running = st.flights.get(key);
+  if (running) {
+    running.waiting++;
+    return running;
+  }
+  const at = yield* Clock.currentTimeMillis;
+  const keep = (value: A) => Effect.sync(() => void st.entries.set(key, { at, value }));
+  const forget = Effect.sync(() => {
+    if (st.flights.get(key) === flight) st.flights.delete(key);
+  });
+  // registered below before it can run: forkDetach only schedules the fiber
+  const fiber = yield* Effect.forkDetach(load.pipe(Effect.tap(keep), Effect.ensuring(forget)));
+  const flight: Flight = { fiber, waiting: 1 };
+  st.flights.set(key, flight);
+  return flight;
+});
+
+function leave(st: State, key: string, flight: Flight): Effect.Effect<void> {
+  return Effect.suspend(() => {
+    flight.waiting--;
+    if (flight.waiting > 0) return Effect.void;
+    if (st.flights.get(key) === flight) st.flights.delete(key);
+    // nobody waits for the value any more; a load that already ended ignores this
+    return Fiber.interrupt(flight.fiber);
+  });
+}
+
 function make(): Context.Service.Shape<typeof Memo> {
-  const entries = new Map<string, Entry>();
+  const st: State = { entries: new Map(), flights: new Map() };
   return {
     get: Effect.fn("core.memo.get")(function* <A, E, R>(key: string, ttlMs: number, load: Effect.Effect<A, E, R>): Effect.fn.Return<A, E, R> {
       const now = yield* Clock.currentTimeMillis;
-      const hit = entries.get(key);
-      // a key is only ever loaded by one kind of `load`, so its value is that load's A
+      const hit = st.entries.get(key);
+      // a key is only ever loaded by one kind of `load`, so its value is that load's A and its failure E
       if (hit && now - hit.at < ttlMs) return hit.value as A;
-      const value = yield* load;
-      entries.set(key, { at: now, value });
-      return value;
+      return yield* Effect.acquireUseRelease(
+        join(st, key, load),
+        (flight) => Fiber.join(flight.fiber as Fiber.Fiber<A, E>),
+        (flight) => leave(st, key, flight),
+      );
     }),
   };
 }
