@@ -218,6 +218,15 @@ function nodeProblem(): string | undefined {
 }
 
 const NODE_PROBLEM = nodeProblem();
+
+/** The developer's shell may carry proxy settings (undici lets lowercase win): the fixture sets only its own. */
+const PROXY_ENV = ["NODE_USE_ENV_PROXY", "http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY", "no_proxy", "NO_PROXY"];
+
+function withoutProxyEnv(): Record<string, string | undefined> {
+  const env: Record<string, string | undefined> = { ...process.env };
+  for (const k of PROXY_ENV) delete env[k];
+  return env;
+}
 // bun test lists skipped tests by count only: say why
 if (NODE_PROBLEM) console.warn(`public-url.test.ts: skipping the node pinning tests: ${NODE_PROBLEM}`);
 
@@ -225,7 +234,7 @@ describe.skipIf(NODE_PROBLEM !== undefined)(`pinning under node (undici dispatch
   const script = join(import.meta.dir, "..", "fixtures", "node", "pinning.mjs");
 
   function runFixture(env: Record<string, string>): unknown {
-    const run = spawnSync("node", [script], { encoding: "utf8", timeout: 20_000, env: { ...process.env, ...env } });
+    const run = spawnSync("node", [script], { encoding: "utf8", timeout: 20_000, env: { ...withoutProxyEnv(), ...env } });
     expect(run.stderr).toBe("");
     return JSON.parse(run.stdout);
   }

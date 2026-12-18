@@ -301,7 +301,9 @@ const DISPATCHER_SYMBOLS = [Symbol.for("undici.globalDispatcher.2"), Symbol.for(
 /**
  * Global dispatcher classes whose options take `connect` for their direct connections: the plain `Agent`, and
  * `EnvHttpProxyAgent` (NODE_USE_ENV_PROXY=1), which reads HTTP(S)_PROXY / NO_PROXY from the env like the global one
- * and hands `connect` only to its direct (NO_PROXY) agent: its proxy agents ignore it.
+ * and hands `connect` only to its direct (NO_PROXY) agent: its proxy agents ignore it. Ours reads `process.env` at
+ * creation, so a global one built from other options (`http.setGlobalProxyFromEnv(customEnv)`, env changed after
+ * startup) could route differently; the app does neither.
  */
 const AGENT_CLASSES = new Set(["Agent", "EnvHttpProxyAgent"]);
 

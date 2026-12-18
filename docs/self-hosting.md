@@ -150,7 +150,9 @@ docker exec dutch-data bun dutch-data.js cache clear cbs
   quota-limited key. APIs that need a personal key (KNMI, KVK, DNB) answer 401/403 and are not supported yet.
 - DNS rebinding: the request connects only to an address that passed the public-host check. On Node the check runs
   again in the connection's own DNS lookup; on Bun the host is resolved once and the request goes to that checked
-  address (with the original `Host` header, SNI and certificate check). Still keep the server on a network where
+  address (with the original `Host` header, SNI and certificate check). Behind a proxy (`NODE_USE_ENV_PROXY=1`
+  with `HTTP(S)_PROXY`), only direct `NO_PROXY` connections are pinned: the proxy resolves the rest, so only the
+  check before the request guards them. Still keep the server on a network where
   internal services require their own auth: the guard is one layer, egress filtering is the other.
 - Logs (stderr) contain method, path, status, duration and tool name — never tokens or request bodies.
 
