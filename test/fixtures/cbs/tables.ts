@@ -71,7 +71,7 @@ export const BEVOLKING: FakeTable = {
         { id: "PV29", title: "Zeeland (PV)", group: "PV" },
         { id: "CR17", title: "Utrecht (CR)", group: "CRPV26" },
         { id: "GM0344", title: "Utrecht (gemeente)", group: "GMPV26" },
-        { id: "GM0307", title: "Amersfoort", group: "GMPV26" },
+        { id: "GM0307", title: "Amersfoort", group: "GMPV26", description: "Gemeentelijke herindeling per 01-01-2026, ontvangen van:\r\n- Amersfoort (GM0307),\r\n- Oud (GM0999),\r\n" },
         { id: "GM0363", title: "Amsterdam", group: "GMPV27" },
         { id: "GM0518", title: "'s-Gravenhage (gemeente)", group: "GMPV28" },
         { id: "GM1695", title: "Noord-Beveland", group: "GMPV29" },
@@ -321,6 +321,8 @@ const GEBIEDEN_ROWS: Record<string, Record<string, string | number>> = {
 const GEBIEDEN_ROWS_2025: Record<string, Record<string, string | number>> = {
   ...GEBIEDEN_ROWS,
   GM0999: { PV0001: "PV26", PV0002: "Utrecht", VR0001: "VR09", VR0002: "Utrecht", GG0001: "GG2514", GG0002: "GGD Regio Utrecht", INW: 5_000 },
+  // in GGD Regio Utrecht in 2025, GGD Amsterdam in 2026 (a move between regions, as Leerdam and Zederik in 2019)
+  GM0362: { ...(GEBIEDEN_ROWS.GM0362 as Record<string, string | number>), GG0001: "GG2514", GG0002: "GGD Regio Utrecht" },
 };
 
 function gebiedenTable(id: string, year: string, rows = GEBIEDEN_ROWS): FakeTable {

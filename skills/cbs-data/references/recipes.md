@@ -79,9 +79,10 @@ aggregateTo sums gemeente rows by the "Gebieden in Nederland" of each row's year
 refused before any request; a year beyond the newest table takes the nearest, and `let` says so; a table without
 periods takes the year in its title). Only counts add up: a %, an average or an index would need each gemeente's denominator and is refused.
 A region is null when one of its gemeenten has no value in that period, and `aggregatie.ontbrekend` names them.
-With compareTo or trend columns, `aggregatie.ledenGewijzigd` lists regions whose member gemeenten differ between the
-two periods. Mergers inside a region also put it there (its area is the same); a gemeente moving in or out (Leerdam
-and Zederik joined VR Utrecht in 2019) makes part of the change the boundary.
+With compareTo or trend columns, `aggregatie.ledenGewijzigd` lists regions whose area changed between the two periods:
+a gemeente moved in or out, or merged across the region border (Leerdam and Zederik into Vijfheerenlanden, VR Utrecht,
+2019). Mergers inside a region are recognised from 03759ned's herindelingen (one extra request, cached) and not
+listed. VR 2025 against 2018 flags 5 of 25 (verified 2026-12-18).
 
 ## Per 1 000 inwoners
 

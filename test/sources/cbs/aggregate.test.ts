@@ -1,7 +1,7 @@
 /** aggregateTo on cbs_query: membership per classification year, which measures add up, the sums and their gaps. */
 import { describe, expect, test } from "bun:test";
 import { ToolInputError } from "../../../src/core/errors.ts";
-import { aggregateMeasures, aggregateRows, indeling, memberChanges, pickYear, tableYear, type AggSpec, type Indeling } from "../../../src/sources/cbs/aggregate.ts";
+import { aggregateMeasures, aggregateRows, indeling, memberChanges, pickYear, successorMap, tableYear, type AggSpec, type Indeling } from "../../../src/sources/cbs/aggregate.ts";
 import type { Gebied } from "../../../src/sources/cbs/regions.ts";
 import type { Measure, Row } from "../../../src/sources/cbs/types.ts";
 
@@ -75,6 +75,46 @@ describe("memberChanges", () => {
       { RegioS: "VR09", Perioden: "2025JJ00", vorige_periode: null },
     ];
     expect(memberChanges(rows, (r) => [String(r.Perioden), r.vorige_periode as string | null], "RegioS", members)).toEqual(["VR09"]);
+  });
+  const pair: Row[] = [{ RegioS: "VR09", Perioden: "2026JJ00", vorige_periode: "2025JJ00" }, { RegioS: "VR13", Perioden: "2026JJ00", vorige_periode: "2025JJ00" }];
+  function periods(r: Row): [string, string | null] {
+    return [String(r.Perioden), r.vorige_periode as string | null];
+  }
+  test("a merger inside the region (Oud into Amersfoort) leaves its area alone: not flagged", () => {
+    const succ = successorMap(new Map([["GM0307", [{ datum: "2026-01-01", codes: ["GM0307", "GM0999"] }]]]));
+    expect(memberChanges(pair, periods, "RegioS", members, succ)).toEqual([]);
+  });
+  test("a merger outside the window does not count", () => {
+    const succ = successorMap(new Map([["GM0307", [{ datum: "2019-01-01", codes: ["GM0307", "GM0999"] }]]]));
+    expect(memberChanges(pair, periods, "RegioS", members, succ)).toEqual(["VR09"]);
+  });
+  test("a merger across region borders, and a chain of mergers", () => {
+    // Oud went to Amsterdam (VR13): VR09 lost area, VR13 gained it
+    const across = successorMap(new Map([["GM0363", [{ datum: "2026-01-01", codes: ["GM0363", "GM0999"] }]]]));
+    expect(memberChanges(pair, periods, "RegioS", members, across)).toEqual(["VR09"]);
+    // Oud → GM0888 (mid 2025) → Amersfoort (2026): still inside VR09
+    const chain = successorMap(
+      new Map([
+        ["GM0307", [{ datum: "2026-01-01", codes: ["GM0307", "GM0888"] }]],
+        ["GM0888", [{ datum: "2025-07-01", codes: ["GM0888", "GM0999"] }]],
+      ]),
+    );
+    expect(memberChanges(pair, periods, "RegioS", members, chain)).toEqual([]);
+  });
+  test("a merger that brings in a gemeente from another region flags the receiving region (Vianen + Leerdam + Zederik → Vijfheerenlanden)", () => {
+    // Amersfoort received Oud (VR09) and Amstelveen (VR13, still listed there in this fake indeling)
+    const succ = successorMap(new Map([["GM0307", [{ datum: "2026-01-01", codes: ["GM0307", "GM0999", "GM0362"] }]]]));
+    expect(memberChanges(pair, periods, "RegioS", members, succ)).toEqual(["VR09"]);
+  });
+  test("a gemeente moving between regions (Leerdam/Zederik-style) is flagged in both", () => {
+    const moved = new Map([
+      [2025, indeling(G2026, "veiligheidsregio", "a", 2025)],
+      [2026, indeling(G2026.map((g) => (g.code === "GM0362" ? gm("GM0362", "Amstelveen", "VR09", "PV27") : g)), "veiligheidsregio", "b", 2026)],
+    ]);
+    function m2(code: string, year: number): readonly string[] | undefined {
+      return moved.get(year)?.members.get(code);
+    }
+    expect(memberChanges(pair, periods, "RegioS", m2, successorMap(new Map()))).toEqual(["VR09", "VR13"]);
   });
 });
 

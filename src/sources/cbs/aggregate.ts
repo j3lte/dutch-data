@@ -14,6 +14,7 @@ import type { MetaError, MetaServices } from "./meta.ts";
 import { populationOf, type Population } from "./population.ts";
 import { planWithin, run, selCodes } from "./query.ts";
 import { assertCount, type Aggregator, type PopulationLoader } from "./rates.ts";
+import { herindelingenMany, type Herindeling } from "./herindeling.ts";
 import { GEBIEDEN, gebieden, gebiedenBron, type Gebied } from "./regions.ts";
 import { isGeo, isTime } from "./select.ts";
 import type { Cell, Column, Measure, Query, Result, Row } from "./types.ts";
@@ -349,39 +350,141 @@ function substituted(byYear: ReadonlyMap<number, Indeling>): string[] {
   return out;
 }
 
+type Links = Map<string, { datum: string; code: string }[]>;
+
 /**
- * Regions whose member gemeenten differ between the two periods a row compares (`periods` gives them: the row's
- * own and its previous one, null when none). Part of such a change is the boundary, not the measure.
+ * Herindelingen both ways, from 03759ned's "ontvangen van": `fwd` predecessor → the gemeenten it went (wholly) into,
+ * `back` gemeente → the gemeenten it received; each with the date.
  */
-export function memberChanges(rows: readonly Row[], periods: (r: Row) => [string, string | null], geo: string, members: AggregateOut["members"]): string[] {
-  const out = new Set<string>();
+export interface Successors {
+  fwd: ReadonlyMap<string, readonly { datum: string; code: string }[]>;
+  back: ReadonlyMap<string, readonly { datum: string; code: string }[]>;
+}
+
+function link(m: Links, from: string, to: { datum: string; code: string }): void {
+  const xs = m.get(from);
+  if (xs) xs.push(to);
+  else m.set(from, [to]);
+}
+
+/** The successor and predecessor maps of herindelingen keyed by the receiving gemeente. */
+export function successorMap(her: ReadonlyMap<string, readonly Herindeling[]>): Successors {
+  const fwd: Links = new Map();
+  const back: Links = new Map();
+  for (const [code, hs] of her)
+    for (const h of hs)
+      for (const p of h.codes) {
+        if (p === code) continue;
+        link(fwd, p, { datum: h.datum, code });
+        link(back, code, { datum: h.datum, code: p });
+      }
+  return { fwd, back };
+}
+
+const NO_LINKS: Successors = { fwd: new Map(), back: new Map() };
+
+/** Chains of mergers deeper than this between two compared periods don't occur (one or two in practice). */
+const MAX_CHAIN = 5;
+
+/**
+ * Follow `links` (fwd: where `g` went; back: what `g` received) after 1 January `from` up to 1 January `to`, through
+ * chains, to the gemeenten at the far end (`g` itself when none).
+ */
+function follow(g: string, links: Successors["fwd"], from: string, to: string, depth = 0): string[] {
+  const xs = (links.get(g) ?? []).filter((x) => x.datum > from && x.datum <= to);
+  if (!xs.length || depth >= MAX_CHAIN) return [g];
+  return xs.flatMap((x) => follow(x.code, links, from, to, depth + 1));
+}
+
+/** One region whose member codes differ between the periods of a row. */
+interface Pair {
+  code: string;
+  cur: string;
+  prev: string;
+  now: readonly string[] | undefined;
+  before: readonly string[] | undefined;
+}
+
+/** Regions with other member codes between a row's two periods (`periods`: its own and the previous, null when none). */
+function codeChanges(rows: readonly Row[], periods: (r: Row) => [string, string | null], geo: string, members: AggregateOut["members"]): Pair[] {
+  const out = new Map<string, Pair>();
   for (const r of rows) {
     const [cur, prev] = periods(r);
     const code = String(r[geo] ?? "");
-    if (!prev || out.has(code)) continue;
-    const a = members(code, Number(cur.slice(0, 4)));
-    const b = members(code, Number(prev.slice(0, 4)));
-    if (!sameMembers(a, b)) out.add(code);
+    if (!prev || out.has(`${code}|${cur}|${prev}`)) continue;
+    const now = members(code, Number(cur.slice(0, 4)));
+    const before = members(code, Number(prev.slice(0, 4)));
+    if (!sameSet(now, before)) out.set(`${code}|${cur}|${prev}`, { code, cur, prev, now, before });
   }
+  return [...out.values()];
+}
+
+/**
+ * The area is the same: the earlier members carried forward through the mergers in between are the later ones, and
+ * everything the later members received in between was a member before (Leerdam and Zederik merging into a
+ * Vijfheerenlanden in VR Utrecht carry forward fine, but they were not in VR Utrecht).
+ */
+function sameArea(p: Pair, succ: Successors): boolean {
+  if (!p.now || !p.before) return false;
+  const from = `${p.prev.slice(0, 4)}-01-01`;
+  const to = `${p.cur.slice(0, 4)}-01-01`;
+  if (!sameSet([...new Set(p.before.flatMap((g) => follow(g, succ.fwd, from, to)))], p.now)) return false;
+  const was = new Set(p.before);
+  // a later member that received nothing is its own origin; one that did must have it all from earlier members
+  return p.now.every((g) => !succ.back.has(g) || follow(g, succ.back, from, to).every((o) => o === g || was.has(o)));
+}
+
+/**
+ * Regions whose area differs between the two periods a row compares: other member codes that the herindelingen in
+ * between (`succ`) don't explain, i.e. a gemeente moved in or out, or merged across a region border.
+ */
+export function memberChanges(rows: readonly Row[], periods: (r: Row) => [string, string | null], geo: string, members: AggregateOut["members"], succ: Successors = NO_LINKS): string[] {
+  const out = new Set<string>();
+  for (const p of codeChanges(rows, periods, geo, members)) if (!sameArea(p, succ)) out.add(p.code);
   return [...out];
 }
 
-function sameMembers(a: readonly string[] | undefined, b: readonly string[] | undefined): boolean {
+function sameSet(a: readonly string[] | undefined, b: readonly string[] | undefined): boolean {
   if (!a || !b || a.length !== b.length) return false;
   const s = new Set(a);
   return b.every((g) => s.has(g));
 }
 
+/** Lookup rounds for chains (A into B into C: C's description names B, B's names A). */
+const ROUNDS = 3;
+
+/**
+ * The herindelingen of the later members of the regions whose codes changed (one batched request per round, cached);
+ * a lookup failure leaves every code change flagged.
+ */
+const successorsFor = Effect.fn("cbs.successorsFor")(function* (pairs: readonly Pair[]): Effect.fn.Return<Successors, never, MetaServices> {
+  const her = new Map<string, Herindeling[]>();
+  const before = new Set(pairs.flatMap((p) => p.before ?? []));
+  let ask = [...new Set(pairs.flatMap((p) => p.now ?? []))];
+  for (let i = 0; i < ROUNDS && ask.length; i++) {
+    const got = yield* Effect.orElseSucceed(herindelingenMany(ask), () => new Map<string, Herindeling[]>());
+    for (const c of ask) her.set(c, got.get(c) ?? []);
+    // predecessors that were neither a member before nor looked up: an intermediate gemeente of a chain
+    const next = new Set<string>();
+    for (const hs of got.values()) for (const h of hs) for (const g of h.codes) if (!before.has(g) && !her.has(g)) next.add(g);
+    ask = [...next];
+  }
+  return successorMap(her);
+});
+
 /** compareTo (cur/prev for every row) or trend rows (their period and vorige_periode): ledenGewijzigd and a note. */
-export function markMemberChanges(r: Result, spec: AggSpec, members: AggregateOut["members"], cmp?: { cur: string; prev: string }): void {
+export const markMemberChanges = Effect.fn("cbs.markMemberChanges")(function* (r: Result, spec: AggSpec, members: AggregateOut["members"], cmp?: { cur: string; prev: string }): Effect.fn.Return<void, never, MetaServices> {
   const time = spec.time;
   if (!time || !r.aggregatie) return;
   const periods = cmp ? (): [string, string | null] => [cmp.cur, cmp.prev] : (x: Row): [string, string | null] => [String(x[time] ?? ""), typeof x.vorige_periode === "string" ? x.vorige_periode : null];
-  const changed = memberChanges(r.rijen, periods, spec.geo, members);
+  const pairs = codeChanges(r.rijen, periods, spec.geo, members);
+  if (!pairs.length) return;
+  const succ = yield* successorsFor(pairs);
+  const changed = [...new Set(pairs.filter((p) => !sameArea(p, succ)).map((p) => p.code))].sort();
   if (!changed.length) return;
   r.aggregatie.ledenGewijzigd = changed;
-  addNote(r, `${changed.join(", ")} had other member gemeenten in the earlier period, see aggregatie.ledenGewijzigd: a merger inside a region leaves its area alone, a gemeente moving in or out makes part of the change the boundary (check with cbs_region and year)`);
-}
+  addNote(r, `${changed.join(", ")} had other member gemeenten in the earlier period (a gemeente moved in or out, or merged across the region border): part of the change is the boundary, see aggregatie.ledenGewijzigd`);
+});
 
 /** perInhabitant on aggregated rows: each region's inwoners are the sum of its member gemeenten in that year. */
 export function memberPopulation(members: AggregateOut["members"]): PopulationLoader {
@@ -437,7 +540,7 @@ export const aggregateQuery = Effect.fn("cbs.aggregateQuery")(function* (q: Quer
   const { result, members } = yield* aggregateResult(yield* run(q, p), spec);
   if (o.top === undefined) {
     withTrend(q, result);
-    markMemberChanges(result, spec, members);
+    yield* markMemberChanges(result, spec, members);
     return result;
   }
   const m = spec.measures[0] as Measure;

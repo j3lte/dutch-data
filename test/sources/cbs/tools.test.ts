@@ -1083,12 +1083,11 @@ describe("aggregateTo", () => {
       naar: "veiligheidsregio",
       indeling: ["86059NED (Gebieden in Nederland 2025)", "86247NED (Gebieden in Nederland 2026)"],
       ontbrekend: ["VR13 2025JJ00: Amstelveen (GM0362)"],
-      // Oud (GM0999) merged into Amersfoort: VR09 2026 against 2025 compares other gemeenten
-      ledenGewijzigd: ["VR09"],
     });
     expect(r.kolommen.aantalGemeenten?.id).toBe("berekend");
     expect(r.let).toContain("1 region-period with a null sum");
-    expect(r.let).toContain("other member gemeenten");
+    // Oud (GM0999) merged into Amersfoort inside VR09: other codes, same area, not flagged
+    expect(r.let).not.toContain("other member gemeenten");
   });
   test("top ranks the sums of one period", async () => {
     const r = await call("cbs_query", { ...Q, period: "2026", top: 1, aggregateTo: "provincie" });
@@ -1108,8 +1107,17 @@ describe("aggregateTo", () => {
       { RegioS: "VR13", RegioS_titel: "Amsterdam-Amstelland", waarde: 900, vorige_waarde: null, verschil: null, verschil_pct: null },
     ]);
     expect(r.aggregatie?.ontbrekend).toEqual(["VR13 2025JJ00: Amstelveen (GM0362)"]);
-    expect(r.aggregatie?.ledenGewijzigd).toEqual(["VR09"]);
+    expect(r.aggregatie?.ledenGewijzigd).toBeUndefined();
+  });
+  test("a gemeente that moved between regions flags both (one herindeling request for the members)", async () => {
+    // Amstelveen was in GG2514 in 2025, in GG3406 in 2026
+    const n = calls.length;
+    const r = await call("cbs_query", { ...Q, period: "2026", compareTo: "2025", aggregateTo: "ggd" });
+    expect(r.aggregatie?.ledenGewijzigd).toEqual(["GG2514", "GG3406"]);
     expect(r.let).toContain("other member gemeenten");
+    const her = calls.slice(n).filter((c) => c.url.includes("/RegioSCodes") && c.url.includes("03759ned"));
+    expect(her.length).toBe(1);
+    expect(decodeURIComponent(her[0]?.url ?? "")).toContain("Identifier in (");
   });
   test("a year before the first loadable Gebieden in Nederland (2013) is refused before any data request", async () => {
     await call("cbs_table_info", { table: "85999NED" });

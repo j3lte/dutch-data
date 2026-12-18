@@ -199,7 +199,7 @@ export interface Aggregation {
   result: Result;
   population: PopulationLoader;
   /** Flags regions whose member gemeenten differ between the periods compared (compareTo, or trend rows). */
-  markChanges: (r: Result, cmp?: { cur: string; prev: string }) => void;
+  markChanges: (r: Result, cmp?: { cur: string; prev: string }) => Effect.Effect<void, never, MetaServices>;
 }
 
 export interface RateOptions {
@@ -286,7 +286,7 @@ export const rateQuery = Effect.fn("cbs.rateQuery")(function* (q: Query, t: Rate
   // a trend over a ranked list means nothing: only a plain answer gets one
   const out = ranked ? r : withTrend(q, r);
   yield* withRates(out, t.m, t, { minInhabitants: o.minInhabitants, ranked, population: agg?.population });
-  if (!ranked) agg?.markChanges(out);
+  if (!ranked && agg) yield* agg.markChanges(out);
   if (!ranked) return out;
   const k = rankOn(out.rijen, "per1000", o);
   out.rijen = k.rows;

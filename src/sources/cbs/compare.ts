@@ -232,7 +232,7 @@ export const runCompare = Effect.fn("cbs.runCompare")(function* (q: Query, cmp: 
   const drop = agg ? ["aantalGemeenten"] : [];
   if (!o.rates) {
     const plain = applyCompare(r, { ...cmp, decimals: m.decimals }, m.key, column(m), o, drop);
-    agg?.markChanges(plain, cmp);
+    if (agg) yield* agg.markChanges(plain, cmp);
     return plain;
   }
   const t = o.rates.target;
@@ -241,6 +241,6 @@ export const runCompare = Effect.fn("cbs.runCompare")(function* (q: Query, cmp: 
   const inw = inwonersByPeriod(r, t);
   const out = applyCompare(r, { ...cmp, decimals: 2 }, "per1000", rateColumn(m), o, [m.key, "inwoners", ...drop]);
   attachInwoners(out, t, inw, cmp.cur, cmp.prev);
-  agg?.markChanges(out, cmp);
+  if (agg) yield* agg.markChanges(out, cmp);
   return out;
 });
