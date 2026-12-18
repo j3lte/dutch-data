@@ -11,6 +11,7 @@ import { checkSortBy, compareFilter, compareMeasure, runCompare } from "./compar
 import { codes, methodology, rawQuery, searchTables, tableInfo } from "./explore.ts";
 import { getMeta, type MetaError, type MetaServices } from "./meta.ts";
 import { neighbourhood } from "./neighbourhood.ts";
+import { rateQuery, rateTarget } from "./rates.ts";
 import { buildQuery, MAX_ROWS, plan, planWithin, run } from "./query.ts";
 import { geoSel, LEVELS, regionLookup } from "./regions.ts";
 import { isGeo, isTime } from "./select.ts";
@@ -168,7 +169,9 @@ const queryParameters = Schema.Struct({
   top: top(TOP_ONE),
   ascending: ASC,
   compareTo: COMPARE_TO,
-  sortBy: optOneOf("With compareTo: rank on verschil or verschil_pct (default; verschil for a %).", ["verschil", "verschil_pct"]),
+  sortBy: optOneOf("With compareTo: verschil or verschil_pct (default; verschil for a %). With perInhabitant: per1000.", ["verschil", "verschil_pct", "per1000"]),
+  perInhabitant: optBool("Add inwoners and per1000 (one count measure); top ranks per1000; with compareTo compares per1000."),
+  minInhabitants: optInt("perInhabitant: drop smaller regions (ranked default: 5000 gemeente, 500 wijk/buurt).", { min: 0 }),
   countOnly: boolDefault("Only estimate size and requests.", false),
   maxRows: MAX_ROWS_FIELD,
   v3: V3,
@@ -210,6 +213,13 @@ function countOnly(q: Parameters<typeof plan>[0]): Effect.Effect<CountOnly, Meta
   });
 }
 
+/** sortBy per1000 and minInhabitants only mean something with perInhabitant. */
+function checkRateOptions(input: QueryInput): void {
+  if (input.perInhabitant) return;
+  if (input.sortBy === "per1000") throw inputError("sortBy per1000 ranks a rate", "Add perInhabitant: true.");
+  if (input.minInhabitants !== undefined) throw inputError("minInhabitants filters rates", "Add perInhabitant: true.");
+}
+
 const queryTool = defineTool({
   name: "cbs_query",
   title: "Query any CBS table",
@@ -225,14 +235,19 @@ const queryTool = defineTool({
   handler: Effect.fn("cbs.cbs_query")(function* (input) {
     const table = input.table.trim();
     yield* fromPure(() => checkSortBy(input.sortBy, input.compareTo));
+    yield* fromPure(() => checkRateOptions(input));
     const f = yield* queryFilters({ ...input, table });
     const cmp = input.compareTo ? yield* compareFilter(table, f, input.compareTo, input.v3) : undefined;
-    // with compareTo `top` ranks the change after pairing, never the values server-side
-    const q = yield* buildQuery(table, f, input.measures, { top: cmp ? undefined : input.top, asc: input.ascending, v3: input.v3 });
+    // with compareTo `top` ranks the change after pairing, with perInhabitant per1000 after the join: never the
+    // values server-side
+    const clientRank = !!cmp || !!input.perInhabitant;
+    const q = yield* buildQuery(table, f, input.measures, { top: clientRank ? undefined : input.top, asc: input.ascending, v3: input.v3 });
     // checked before countOnly: an estimate for a call that would be refused helps no one
     if (cmp) yield* fromPure(() => compareMeasure(q.measures, input.sortBy));
+    const rt = input.perInhabitant ? yield* fromPure(() => rateTarget(q)) : undefined;
     if (input.countOnly) return yield* countOnly(q);
-    if (cmp) return yield* runCompare(q, cmp, input);
+    if (cmp) return yield* runCompare(q, cmp, { ...input, rates: rt && { target: rt, minInhabitants: input.minInhabitants } });
+    if (rt) return yield* rateQuery(q, rt, input);
     return withTrend(q, yield* run(q, yield* planWithin(q, input.maxRows)));
   }),
 });

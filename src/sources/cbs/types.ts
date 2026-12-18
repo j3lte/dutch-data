@@ -137,6 +137,8 @@ export interface Result {
   voorlopig?: string[];
   /** compareTo: the period the values were compared with, "Title (code)"; `vast` holds the other one. */
   vergelekenMet?: string;
+  /** perInhabitant: the tables the inwoners come from. */
+  inwonersBron?: string[];
   /** All-null rows dropped (historical codes in a group/prefix selection). */
   legeRijenWeggelaten?: number;
   /** A note to pass on. */

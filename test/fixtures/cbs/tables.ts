@@ -434,7 +434,58 @@ export const ARBEID: FakeTable = {
   measures: [{ id: "M2", title: "Werkloze beroepsbevolking" }],
 };
 
+// ---------- a count table per gemeente (perInhabitant) ----------
+
+const BIJSTAND_R: Record<string, number> = { NL01: 2000, GM0344: 100, GM0307: 30, GM0363: 400, GM0518: 250, GM1695: 20, GM1714: 2 };
+
+export const BIJSTAND: FakeTable = {
+  id: "84000NED",
+  title: "Personen met bijstand; regio",
+  backend: "v4",
+  dims: [
+    {
+      id: "RegioS",
+      kind: "GeoDimension",
+      codes: [
+        { id: "NL01", title: "Nederland", group: "NL" },
+        { id: "GM0344", title: "Utrecht (gemeente)", group: "GM" },
+        { id: "GM0307", title: "Amersfoort", group: "GM" },
+        { id: "GM0363", title: "Amsterdam", group: "GM" },
+        { id: "GM0518", title: "'s-Gravenhage (gemeente)", group: "GM" },
+        { id: "GM1695", title: "Noord-Beveland", group: "GM" },
+        { id: "GM1714", title: "Sluis", group: "GM" },
+        { id: "GM0001", title: "Zeeland", group: "GM" },
+      ],
+      groups: [
+        { id: "NL", title: "Nederland" },
+        { id: "GM", title: "Gemeenten" },
+      ],
+    },
+    {
+      id: "Perioden",
+      kind: "TimeDimension",
+      codes: [
+        { id: "2025JJ00", title: "2025" },
+        { id: "2026KW01", title: "2026 1e kwartaal" },
+        // beyond 03759ned (2024–2026): the nearest population year
+        { id: "2027JJ00", title: "2027" },
+      ],
+    },
+  ],
+  measures: [
+    { id: "M1", title: "Personen met bijstand", unit: "aantal" },
+    { id: "M2", title: "Bijstandsontvangers", unit: "%", type: "Double" },
+    { id: "M3", title: "Uitkeringen", unit: "x 1 000", type: "Double" },
+  ],
+  value(o) {
+    const r = BIJSTAND_R[o.RegioS as string];
+    if (r === undefined) return null;
+    return o.Measure === "M3" ? r / 1000 : o.Measure === "M2" ? 1.5 : r;
+  },
+};
+
 export const ALL_TABLES: FakeTable[] = [
+  BIJSTAND,
   BEVOLKING,
   HERKOMST,
   ONTWIKKELING,

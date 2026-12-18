@@ -953,3 +953,84 @@ describe("compareTo", () => {
     await expect(call("cbs_population", { level: "gemeente", gemiddeldeLeeftijd: true, period: "2025", compareTo: "2024", top: 1, maxRows: 13 })).rejects.toThrow(/up to 14 rows/);
   });
 });
+
+describe("perInhabitant", () => {
+  const Q = { table: "84000NED", level: "gemeente", measures: "M1", perInhabitant: true };
+  function popCalls(): FetchCall[] {
+    return observationCalls().filter((c) => c.url.includes("03759ned"));
+  }
+  test("all gemeenten, top 3 by per1000 above minInhabitants: one data and one population request", async () => {
+    await call("cbs_table_info", { table: "84000NED" });
+    const n = observationCalls().length;
+    const r = await call("cbs_query", { ...Q, period: "2025", top: 3, minInhabitants: 1000 });
+    expect(observationCalls().length - n).toBe(2);
+    // 03759ned 2025: 424 per weight unit (Noord-Beveland 588, Sluis 848: under 1000)
+    expect(r.rijen).toEqual([
+      { RegioS: "GM0363", RegioS_titel: "Amsterdam", personen_met_bijstand: 400, inwoners: 3392, per1000: 117.92 },
+      { RegioS: "GM0518", RegioS_titel: "'s-Gravenhage (gemeente)", personen_met_bijstand: 250, inwoners: 2544, per1000: 98.27 },
+      { RegioS: "GM0344", RegioS_titel: "Utrecht (gemeente)", personen_met_bijstand: 100, inwoners: 1696, per1000: 58.96 },
+    ]);
+    expect(r.kolommen.per1000).toEqual({ id: "berekend", titel: "Personen met bijstand per 1 000 inwoners", eenheid: "per 1 000 inwoners" });
+    expect(r.inwonersBron).toEqual(["03759ned (Bevolking op 1 januari)"]);
+    expect(r.let).toContain("2 regions under 1000 inwoners left out");
+    // the population of the rows' year, every gemeente in one request; no server-side $top (it would rank counts)
+    const pu = new URL(popCalls().at(-1)?.url ?? "");
+    expect(decodeURIComponent(pu.searchParams.get("$filter") ?? "")).toContain("Perioden eq '2025JJ00'");
+    const du = new URL(observationCalls().find((c) => c.url.includes("84000NED"))?.url ?? "");
+    expect(du.searchParams.get("$top")).toBeNull();
+    // the population is cached: the next ranking only fetches its data
+    const m = observationCalls().length;
+    const low = await call("cbs_query", { ...Q, period: "2025", top: 1, ascending: true, sortBy: "per1000", minInhabitants: 0 });
+    expect(low.rijen.map((x) => x.RegioS)).toEqual(["GM1714"]);
+    expect(observationCalls().length - m).toBe(1);
+  });
+  test("a ranking drops gemeenten under 5 000 inwoners by default; a plain answer keeps every row", async () => {
+    const r = await call("cbs_query", { ...Q, period: "2025", top: 3 });
+    expect(r.rijen).toEqual([]);
+    expect(r.let).toContain("6 regions under 5000 inwoners left out");
+    const all = await call("cbs_query", { ...Q, period: "2025" });
+    expect(all.rijen.length).toBe(6);
+    expect(uniform(all.rijen)).toBe(true);
+  });
+  test("a quarter takes its year's 1 January population; a year beyond 03759ned the nearest year, with notes", async () => {
+    const r = await call("cbs_query", { ...Q, region: "GM0363", period: "2026Q1,2027" });
+    // 2026: 8 × 2 × 106 × 3 = 5088 for both periods
+    expect(r.rijen.map((x) => [x.Perioden, x.inwoners, x.per1000])).toEqual([
+      ["2026KW01", 5088, 78.62],
+      ["2027JJ00", 5088, 78.62],
+    ]);
+    expect(r.let).toContain("1 January of their year");
+    expect(r.let).toContain("2027→2026");
+  });
+  test("x 1 000 counts are scaled", async () => {
+    const r = await call("cbs_query", { ...Q, region: "GM0363", period: "2025", measures: "M3" });
+    expect(r.rijen[0]?.per1000).toBe(117.92);
+  });
+  test("refused before any data request: a %, two measures, sortBy per1000 or minInhabitants alone, no region dimension", async () => {
+    const n = observationCalls().length;
+    const cases: Record<string, unknown>[] = [
+      { ...Q, measures: "M2" },
+      { ...Q, measures: "M1,M3" },
+      { table: "84000NED", measures: "M1", sortBy: "per1000", top: 3 },
+      { table: "84000NED", measures: "M1", minInhabitants: 100 },
+      { ...Q, compareTo: "2025", sortBy: "per1000" },
+      { table: "80590ned", perInhabitant: true },
+    ];
+    for (const input of cases) expect(await call("cbs_query", input).catch((e: unknown) => e)).toBeInstanceOf(ToolInputError);
+    expect(observationCalls().length).toBe(n);
+    const e = await outcome("cbs_query", { ...Q, measures: "M2" });
+    expect(e.text).toContain("not a count");
+  });
+  test("top does not lift the maxRows refusal (planned without the top cap)", async () => {
+    // 7 gemeente codes (GM0001 abolished) in one period
+    await expect(call("cbs_query", { ...Q, period: "2025", top: 1, maxRows: 6 })).rejects.toThrow(/up to 7 rows/);
+  });
+  test("compareTo compares per1000 between the periods, each with its own year's population", async () => {
+    const r = await call("cbs_query", { ...Q, period: "2027", compareTo: "2025", top: 2, sortBy: "verschil", minInhabitants: 0 });
+    // GM1714: 2/1272 → 1.57 per 1000 in 2027 (population 2026), 2/848 → 2.36 in 2025
+    expect(r.rijen[0]).toEqual({ RegioS: "GM1714", RegioS_titel: "Sluis", waarde: 1.57, vorige_waarde: 2.36, verschil: -0.79, verschil_pct: -33.5 });
+    expect(r.kolommen.waarde?.titel).toBe("Personen met bijstand per 1 000 inwoners, 2027");
+    expect(r.vergelekenMet).toBe("2025 (2025JJ00)");
+    expect(r.let).toContain("2027→2026");
+  });
+});

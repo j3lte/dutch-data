@@ -9,7 +9,9 @@
  */
 import { Effect } from "effect";
 import { num } from "../../lib/numbers.ts";
+import { Cache } from "../../core/cache/cache.ts";
 import { latestTable } from "./catalog.ts";
+import { SOURCE_ID } from "./http.ts";
 import { getCodes, getMeta, type MetaError, type MetaServices } from "./meta.ts";
 import { buildQuery, run } from "./query.ts";
 import type { CatEntry, Result } from "./types.ts";
@@ -56,22 +58,35 @@ const listedCodes = Effect.fn("cbs.listedCodes")(function* (tableId: string, cod
   return codes.filter((c) => known.has(c)).join(",");
 });
 
-/** T001036 (inwoners) for `sel` into `wb`; a code already known (from a newer table) is kept. */
-function fetchWijkBuurt(tableId: string, sel: string, wb: Map<string, number>): Cbs<void> {
-  return Effect.map(
-    Effect.flatMap(buildQuery(tableId, { WijkenEnBuurten: sel }, "T001036"), (q) => run(q)),
-    (r) => addWijkBuurt(r, wb),
-  );
+/** Population values change once a year: a day in the cache keeps repeated rankings at no population request. */
+const POP_TTL_S = 24 * 3600;
+
+/** A population fetch through the cbs cache under `key`. */
+function cachedPop<A>(key: string, load: Cbs<A>): Cbs<A> {
+  return Effect.flatMap(Cache, (c) => c.cached({ source: SOURCE_ID, key, ttlSeconds: POP_TTL_S }, load));
 }
 
-function addWijkBuurt(r: Result, wb: Map<string, number>): void {
+/** T001036 (inwoners) for `sel` into `wb`; a code already known (from a newer table) is kept. */
+function fetchWijkBuurt(tableId: string, sel: string, wb: Map<string, number>): Cbs<void> {
+  const load = Effect.map(
+    Effect.flatMap(buildQuery(tableId, { WijkenEnBuurten: sel }, "T001036"), (q) => run(q)),
+    wijkBuurtPairs,
+  );
+  return Effect.map(cachedPop(`kwb-inwoners:${tableId}:${sel}`, load), (pairs) => {
+    for (const [c, v] of pairs) if (!wb.has(c)) wb.set(c, v);
+  });
+}
+
+function wijkBuurtPairs(r: Result): [string, number][] {
   const k = firstColumn(r);
   const fixed = vastCode(r, "WijkenEnBuurten");
+  const out: [string, number][] = [];
   for (const x of r.rijen) {
     const c = typeof x.WijkenEnBuurten === "string" ? x.WijkenEnBuurten : fixed;
     const v = num(x[k]);
-    if (c && v != null && !wb.has(c)) wb.set(c, v);
+    if (c && v != null) out.push([c, v]);
   }
+  return out;
 }
 
 /** WK/BU inhabitants: the listed codes, or every code under a WK/BU prefix (one prefix-filtered call). */
@@ -112,22 +127,27 @@ function put(regio: YearMap, code: string, year: number, v: number): void {
 
 /** M000352 (Bevolking op 1 januari) for the period keys `ks` and the regions `sel` into `regio`. */
 function fetchBevolking(ks: readonly string[], sel: string, regio: YearMap): Cbs<void> {
-  return Effect.map(
+  const load = Effect.map(
     Effect.flatMap(buildQuery(T_BEV, { RegioS: sel, Perioden: ks.join(",") }, "M000352"), (q) => run(q)),
-    (r) => addBevolking(r, regio),
+    bevolkingTriples,
   );
+  return Effect.map(cachedPop(`bevolking:${ks.join(",")}:${sel}`, load), (ts) => {
+    for (const [code, year, v] of ts) put(regio, code, year, v);
+  });
 }
 
-function addBevolking(r: Result, regio: YearMap): void {
+function bevolkingTriples(r: Result): [string, number, number][] {
   const k = firstColumn(r);
   const fr = vastCode(r, "RegioS");
   const fp = vastCode(r, "Perioden");
+  const out: [string, number, number][] = [];
   for (const x of r.rijen) {
     const code = typeof x.RegioS === "string" ? x.RegioS : fr;
     const per = typeof x.Perioden === "string" ? x.Perioden : fp;
     const v = num(x[k]);
-    if (code && per && v != null) put(regio, code, Number(per.slice(0, 4)), v);
+    if (code && per && v != null) out.push([code, Number(per.slice(0, 4)), v]);
   }
+  return out;
 }
 
 /** Year keys (JJ00) of the population table, sorted. */
