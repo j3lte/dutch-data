@@ -97,6 +97,8 @@ const fetchAndStore = Effect.fn("core.fetchAndStore")(function* <A, E, R>(store:
   const value = yield* fetch;
   const text = encode(value);
   if (text === undefined) return { text, value };
+  // a value failing `valid` is answered but not stored: it would overwrite the row that serves as fallback
+  if (route.valid && !route.valid(value)) return { text, value: undefined };
   const now = yield* Clock.currentTimeMillis;
   const staleSeconds = route.staleSeconds ?? staleLimitSeconds(route.ttlSeconds);
   yield* store.put(route.source, {
@@ -226,10 +228,12 @@ const recordNotes = Effect.fn("core.recordNotes")(function* (added: readonly Sta
 });
 
 /** The stored value in place of a failed fetch, when the failure allows it and the row is within its limit. */
-const fallback = Effect.fn("core.fallback")(function* <A, E>(route: CacheRoute<A>, stored: Stored<A> | undefined, cause: Cause.Cause<E>): Effect.fn.Return<A, E> {
+const fallback = Effect.fn("core.fallback")(function* <A, E>(route: CacheRoute<A>, row: Row | undefined, cause: Cause.Cause<E>): Effect.fn.Return<A, E> {
   const reason = cause.reasons.find(Cause.isFailReason);
   const now = yield* Clock.currentTimeMillis;
-  if (!reason || !stored || !isFallbackEligible(reason.error) || stored.row.staleUntil <= now) return yield* Effect.failCause(cause);
+  if (!reason || !row || !isFallbackEligible(reason.error) || row.staleUntil <= now) return yield* Effect.failCause(cause);
+  const stored = decodeRow(row, route.valid);
+  if (!stored) return yield* Effect.failCause(cause);
   const fetchedAt = stored.row.fetchedAt;
   yield* recordNotes([{ source: route.source, fetchedAt, reason: staleReason(reason.error, now) }]);
   yield* Effect.logInfo("serving stale cache entry").pipe(Effect.annotateLogs({ source: route.source, ageSeconds: Math.round((now - fetchedAt) / 1000) }));
@@ -242,12 +246,16 @@ const cached = Effect.fn("core.cached")(function* <A, E, R>(
   route: CacheRoute<A>,
   fetch: Effect.Effect<A, E, R>,
 ): Effect.fn.Return<A, E | UpstreamError, R> {
-  const stored = decodeRow(yield* store.get(route.source, route.key), route.valid);
+  const row = yield* store.get(route.source, route.key);
   const now = yield* Clock.currentTimeMillis;
-  if (stored && !route.fresh && stored.row.freshUntil > now) return stored.value;
+  // decode only what is used: a fresh hit, or the fallback after a failed fetch (the one place Task 4 swaps the codec)
+  if (row && !route.fresh && row.freshUntil > now) {
+    const hit = decodeRow(row, route.valid);
+    if (hit) return hit.value;
+  }
   const exit = yield* Effect.exit(shared(flights, `${route.source}\u0000${route.key}`, route.source, fetchAndStore(store, route, fetch)));
   if (Exit.isSuccess(exit)) return copyOf<A>(exit.value);
-  return yield* fallback(route, stored, exit.cause);
+  return yield* fallback(route, row, exit.cause);
 });
 
 export const cacheLayer: Layer.Layer<Cache, never, CacheStore> = Layer.effect(

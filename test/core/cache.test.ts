@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { Effect, Exit, Fiber, Ref } from "effect";
 import { TestClock } from "effect/testing";
 import { Cache, type CacheRoute } from "../../src/core/cache/cache.ts";
+import { CacheStore } from "../../src/core/cache/store.ts";
 import { StaleNotes, staleLimitSeconds, staleLine, type StaleNote } from "../../src/core/cache/stale.ts";
 import { attemptBudget, withDeadline } from "../../src/core/deadline.ts";
 import { UpstreamError } from "../../src/core/errors.ts";
@@ -97,6 +98,53 @@ describe("Cache.cached", () => {
         expect(yield* cache.cached(route({ fresh: true }), Effect.succeed(2))).toBe(2);
         expect(yield* cache.cached(route({ valid: (v) => v !== 2 }), Effect.succeed(3))).toBe(3);
       }),
+    ));
+
+  test("a fresh value that fails valid is returned but not stored", () =>
+    runTest(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(START);
+        const cache = yield* Cache;
+        const r = route({ valid: (v) => v !== 2 });
+        yield* cache.cached(r, Effect.succeed(1));
+        yield* TestClock.adjust("11 minutes");
+        expect(yield* cache.cached(r, Effect.succeed(2))).toBe(2);
+        // the bad value did not overwrite the row: the old one still stands in for a failed fetch
+        const { value, notes } = yield* withNotes(cache.cached(r, Effect.fail(upstream503())));
+        expect(value).toBe(1);
+        expect(notes).toEqual([{ source: "tk", fetchedAt: START, reason: "HTTP 503: 503 Service Unavailable" }]);
+      }),
+      { clock: "test" },
+    ));
+
+  test("an expired row is not decoded when the fetch succeeds; it is when the fetch fails", () =>
+    runTest(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(START);
+        const cache = yield* Cache;
+        const store = yield* CacheStore;
+        const put = (key: string, body: string) =>
+          store.put("tk", { key, body, fetchedAt: START - 2 * MIN, freshUntil: START - MIN, staleUntil: START + 60 * MIN });
+        // valid runs on every decoded row (and on a fetched value, 7 here), so the stored values' calls count decodes
+        let decodes = 0;
+        const valid = (v: number): boolean => {
+          if (v !== 7) decodes++;
+          return true;
+        };
+        yield* put("a", "5");
+        expect(yield* cache.cached(route({ key: "a", valid }), Effect.succeed(7))).toBe(7);
+        expect(decodes).toBe(0);
+        // a body that is not JSON costs nothing either
+        yield* put("b", "not json");
+        expect(yield* cache.cached(route({ key: "b" }), Effect.succeed(8))).toBe(8);
+        yield* put("c", "6");
+        expect(yield* cache.cached(route({ key: "c", valid }), Effect.fail(upstream503()))).toBe(6);
+        expect(decodes).toBe(1);
+        // a row failing valid is no fallback
+        const err = yield* Effect.flip(cache.cached(route({ key: "c", valid: () => false }), Effect.fail(upstream503())));
+        expect(err).toBeInstanceOf(UpstreamError);
+      }),
+      { clock: "test" },
     ));
 
   test("expired row within the stale limit + counted failure: old value and one note", () =>
