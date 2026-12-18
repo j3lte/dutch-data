@@ -35,11 +35,13 @@ describe("classification", () => {
     expect(isCounted(upstream({ reason: "network" }))).toBe(true);
     expect(isCounted(upstream({ reason: "timeout" }))).toBe(true);
     expect(isCounted(upstream({ reason: "refused" }))).toBe(false);
+    expect(isCounted(upstream({ reason: "overloaded" }))).toBe(false);
     expect(isCounted(new Error("x"))).toBe(false);
   });
   test("isFallbackEligible", () => {
     expect(isFallbackEligible(upstream({ reason: "deadline" }))).toBe(true);
     expect(isFallbackEligible(upstream({ reason: "refused" }))).toBe(false);
+    expect(isFallbackEligible(upstream({ reason: "overloaded" }))).toBe(true);
     expect(isFallbackEligible(upstream({ reason: "network" }))).toBe(true);
     expect(isFallbackEligible(new SourceUnavailable({ source: "tk", until: 1 }))).toBe(true);
     expect(isFallbackEligible(new ToolInputError({ message: "x" }))).toBe(false);

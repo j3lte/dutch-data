@@ -1,7 +1,7 @@
 /**
  * Per-key request spacing: `perSecond` starts per second, O(1) per call. A caller whose slot is more than
- * `maxQueueWaitMs` away fails fast and reserves nothing: an unbounded queue would only turn a burst into timeouts
- * minutes later. A slot that would start past the tool's deadline (minus the margin) fails `deadline`, also without a
+ * `maxQueueWaitMs` away fails fast (`overloaded`: not counted for the cutoff, but a stored value may answer it) and
+ * reserves nothing: an unbounded queue would only turn a burst into timeouts minutes later. A slot that would start past the tool's deadline (minus the margin) fails `deadline`, also without a
  * reservation. An interrupted wait keeps its slot (as the old Throttle did): the spacing stays a lower bound.
  */
 import { Clock, Effect } from "effect";
@@ -39,7 +39,7 @@ export const throttleWait = Effect.fn("core.throttleWait")(function* (slots: Slo
   const r = reserve(slots, t, now, settings.maxQueueWaitMs, latestStart);
   if (r._tag === "full") {
     const message = `too many queued requests (next slot in ${Math.ceil(r.ms / 1000)} s); try again later`;
-    return yield* new UpstreamError({ source, status: 0, message, url, reason: "refused" });
+    return yield* new UpstreamError({ source, status: 0, message, url, reason: "overloaded" });
   }
   if (r._tag === "deadline") {
     return yield* new UpstreamError({ source, status: 0, message: "no time left within the tool's deadline", url, reason: "deadline" });

@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { Clock, Effect, Exit, Fiber } from "effect";
+import { Clock, Effect, Exit, Fiber, Ref } from "effect";
+import { Breaker } from "../../src/core/breaker.ts";
+import { StaleNotes, type StaleNote } from "../../src/core/cache/stale.ts";
+import { staleLines } from "../../src/core/runner.ts";
 import { TestClock } from "effect/testing";
 import { withDeadline } from "../../src/core/deadline.ts";
 import { SourceUnavailable, UpstreamError } from "../../src/core/errors.ts";
@@ -178,6 +181,31 @@ describe("Upstream throttle", () => {
       { ...T, route: () => json({}) },
     ));
 
+  test("a full queue answers from the stored value with a stale line; the breaker does not count it", () =>
+    runTest(
+      Effect.gen(function* () {
+        const settings = { ...(yield* UpstreamSettings), maxQueueWaitMs: 150 };
+        const q = { key: "q", perSecond: 10 };
+        const cached = Upstream.use((u) => u.json<{ ok: number }>({ source: "t", url: URL_X, throttle: q, cache: { key: "k", ttlSeconds: 60 } }));
+        const one = status({ source: "t", throttle: q });
+        const notes = yield* Ref.make<StaleNote[]>([]);
+        const run = <A, E, R>(e: Effect.Effect<A, E, R>) => e.pipe(Effect.provideService(UpstreamSettings, settings), Effect.provideService(StaleNotes, notes));
+        expect(yield* run(cached)).toEqual({ ok: 1 });
+        yield* TestClock.adjust("2 minutes");
+        // two callers hold the next slots (now and +100 ms): the third would wait 200 ms > 150
+        const holders = yield* Effect.forkChild(run(Effect.all([one, one], { concurrency: "unbounded" })));
+        yield* flush;
+        expect(yield* run(cached)).toEqual({ ok: 1 });
+        const [note] = yield* Ref.get(notes);
+        expect(note?.reason).toContain("too many queued requests");
+        expect(staleLines(yield* Ref.get(notes), yield* Clock.currentTimeMillis)).toEqual([`stale: t data from ${new Date(0).toISOString().slice(0, 16)}Z (2 min old); ${note?.reason}`]);
+        yield* TestClock.adjust("1 second");
+        yield* Fiber.join(holders);
+        expect(yield* Breaker.use((b) => b.size())).toBe(0);
+      }),
+      { ...T, route: () => json({ ok: 1 }) },
+    ));
+
   test("a slot further away than maxQueueWaitMs is refused and reserves nothing", () =>
     runTest(
       Effect.gen(function* () {
@@ -189,7 +217,7 @@ describe("Upstream throttle", () => {
         expect(exits.map((e) => e._tag)).toEqual(["Success", "Success", "Failure"]);
         expect(failure(exits[2] as Exit.Exit<number, UpstreamError | SourceUnavailable>)).toMatchObject({
           source: "t",
-          reason: "refused",
+          reason: "overloaded",
           message: "too many queued requests (next slot in 1 s); try again later",
         });
         // the refusal reserved nothing: at t = 100 the next caller waits for slot 200 only

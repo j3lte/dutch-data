@@ -20,8 +20,9 @@
  *   exchange like a network error; a read the deadline cuts short fails `reason: "deadline"`.
  * - With `cache`, `json` and `text` go through `Cache.cached`, the whole exchange being the fetch.
  *
- * Refusals (invalid URL, SSRF, bad or too many redirects, oversized body, invalid JSON, full throttle queue) fail
- * `reason: "refused"` at once: never retried, never counted, no stale fallback.
+ * Refusals (invalid URL, SSRF, bad or too many redirects, oversized body, invalid JSON) fail `reason: "refused"` at
+ * once: never retried, never counted, no stale fallback. A full throttle queue fails `reason: "overloaded"` at once:
+ * never retried, never counted, but a stored value may answer it (stale fallback).
  *
  * Interruption reaches the fetch (its abort signal), the body read (the stream is cancelled), DNS lookups, backoff
  * sleeps and throttle waits. `request` hands back the response with its body unread: it stays open until the

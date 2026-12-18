@@ -4,7 +4,12 @@
  */
 import { Cause, Data, Effect } from "effect";
 
-export type UpstreamReason = "network" | "timeout" | "status" | "refused" | "deadline";
+/**
+ * Why an upstream call failed. `refused`: our own refusal (bad URL, SSRF, oversized body, …), never retried, counted
+ * or answered from the cache. `overloaded`: our own throttle queue for the source is full; not the source's fault (not
+ * counted), but a stored value may answer it.
+ */
+export type UpstreamReason = "network" | "timeout" | "status" | "refused" | "deadline" | "overloaded";
 
 /** Upstream API failure. `status` 0 = no response. */
 export class UpstreamError extends Data.TaggedError("UpstreamError")<{
@@ -43,7 +48,8 @@ export function isCounted(e: unknown): boolean {
 
 /** Failure after which a fallback source may be tried. */
 export function isFallbackEligible(e: unknown): boolean {
-  return isCounted(e) || (e instanceof UpstreamError && e.reason === "deadline") || e instanceof SourceUnavailable;
+  if (e instanceof UpstreamError && (e.reason === "deadline" || e.reason === "overloaded")) return true;
+  return isCounted(e) || e instanceof SourceUnavailable;
 }
 
 /**

@@ -4,8 +4,8 @@
 
 Steadier answers when a source is down, and output flags for the servers.
 
-- **Stale answers instead of errors.** When an upstream API fails (network error, timeout, 5xx, 429 after retries), a
-  tool answers from the newest cached copy if it is recent enough, with a second text block naming the source, when
+- **Stale answers instead of errors.** When an upstream API fails (network error, timeout, 5xx, 429 after retries), or
+  too many calls to one source are already queued (the server's own rate limit for that source), a tool answers from the newest cached copy if it is recent enough, with a second text block naming the source, when
   the data was fetched, how old it is and why the live call failed. Limits: 1 hour for live data and anything about
   people (wanted and missing persons), 24 hours for searches and listings, 30 days for statistics, documents, rulings
   and metadata. A 4xx never falls back. The CLI prints these lines on stderr.
