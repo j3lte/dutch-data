@@ -3,12 +3,12 @@
  *
  * Quirks: free text is refused ("Unsupported index"), so every term is bound to an index; a refusal arrives as a
  * `<diagnostics>` body, not as an HTTP error. Records carry no `afkorting` or `citeertitel` (the `afkorting` index is
- * searchable but not returned): both stay undefined here. Task 5's index fills them from the toestand when cheap;
+ * searchable but not returned): both stay undefined here. the local index fills them from the toestand when cheap;
  * otherwise aliases plus a live `overheidbwb.afkorting=` lookup cover abbreviations.
  */
 import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
-import { type SourceUnavailable, UpstreamError } from "../../core/errors.ts";
+import { inputError, type SourceUnavailable, ToolInputError, UpstreamError } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
 import { elements, firstText, text } from "../../lib/xml-scan.ts";
 import { norm } from "../../lib/text.ts";
@@ -20,6 +20,14 @@ const DAY_S = 86_400;
 const OPEN_END = "9999-12-31";
 const PAGE_MAX = 1000;
 /** The service documents no limit; stay polite. */
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+/**
+ * Records fetched for a title search. Live evidence (2026-12-18, "burgerlijk wetboek"): `any` is OR (459 hits), while
+ * `all`, `=` and `adj` all mean "every word" (239 hits); there is no exact-phrase title operator. So the query uses
+ * `all` and the window covers the whole typical result set (a 1000-record page is ~3 MB; 300 is ~750 KB), so the
+ * exact-title promotion in `pick` sees every candidate.
+ */
+const TITLE_WINDOW = 300;
 const THROTTLE = { key: SOURCE, perSecond: 5 } as const;
 
 export function sruUrl(cql: string, start: number, max: number): string {
@@ -79,6 +87,14 @@ export function parseRecords(xml: string): { total: number; next?: number; versi
   return out;
 }
 
+function isSruBody(xml: string): boolean {
+  return xml.includes("<searchRetrieveResponse") && sruDiagnostic(xml) === undefined;
+}
+
+function validDate(d: string): boolean {
+  return ISO_DATE.test(d) && new Date(`${d}T00:00:00Z`).toISOString().startsWith(d);
+}
+
 /** The message of an SRU `<diagnostics>` body ("Unsupported index (cql.serverChoice)"), if the body is one. */
 export function sruDiagnostic(xml: string): string | undefined {
   if (!xml.includes("<diagnostics")) return undefined;
@@ -99,7 +115,7 @@ export interface LiveQuery {
 
 function clauses(q: LiveQuery): string[] {
   const c: string[] = [];
-  if (q.query) c.push(`overheidbwb.titel any ${cqlEscape(q.query)}`);
+  if (q.query) c.push(`overheidbwb.titel all ${cqlEscape(q.query)}`);
   if (q.afkorting) c.push(`overheidbwb.afkorting=${cqlEscape(q.afkorting)}`);
   if (q.bwbId) c.push(`dcterms.identifier=${cqlEscape(q.bwbId)}`);
   if (q.type) c.push(`dcterms.type=${cqlEscape(q.type)}`);
@@ -125,19 +141,23 @@ function pick(versions: BwbVersion[], query: string | undefined, max: number): B
   return rows.slice(0, max);
 }
 
-export const liveSearch = Effect.fn("wetten.liveSearch")(function* (q: LiveQuery): Effect.fn.Return<BwbVersion[], UpstreamError | SourceUnavailable, Upstream | Cache> {
+export const liveSearch = Effect.fn("wetten.liveSearch")(function* (q: LiveQuery): Effect.fn.Return<BwbVersion[], UpstreamError | SourceUnavailable | ToolInputError, Upstream | Cache> {
+  // spliced into CQL unquoted: only a real YYYY-MM-DD may pass
+  if (!validDate(q.peildatum)) return yield* inputError(`Ongeldige peildatum: ${q.peildatum}`, "Gebruik YYYY-MM-DD, bijvoorbeeld 2026-12-18.");
   const upstream = yield* Upstream;
   // versions of one id collapse to one row, so ask for more records than rows wanted
-  const url = sruUrl(clauses(q).join(" and "), 1, Math.min(PAGE_MAX, Math.max(q.max * 3, 20)));
+  const window = q.query ? TITLE_WINDOW : Math.max(q.max * 3, 20);
+  const url = sruUrl(clauses(q).join(" and "), 1, Math.min(PAGE_MAX, window));
   const body = yield* upstream.text({
     source: SOURCE,
     url,
     throttle: THROTTLE,
     headers: { accept: "application/xml" },
-    // a diagnostic body is no answer: never served from the cache
-    cache: { key: `sru:${url}`, ttlSeconds: DAY_S, valid: (b) => sruDiagnostic(b) === undefined },
+    // a diagnostic or non-SRU body (an HTML error page) is no answer: never served from the cache
+    cache: { key: `sru:${url}`, ttlSeconds: DAY_S, valid: isSruBody },
   });
   const diag = sruDiagnostic(body);
+  if (!diag && !isSruBody(body)) return yield* new UpstreamError({ source: SOURCE, status: 200, message: "Geen SRU-antwoord van de zoekservice", url, reason: "status" });
   if (diag) return yield* new UpstreamError({ source: SOURCE, status: 200, message: `SRU weigert de zoekopdracht: ${diag}`, url, reason: "status" });
   return pick(parseRecords(body).versions, q.query, q.max);
 });

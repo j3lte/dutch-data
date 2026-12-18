@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { Effect } from "effect";
-import { UpstreamError } from "../../../src/core/errors.ts";
+import { ToolInputError, UpstreamError } from "../../../src/core/errors.ts";
 import { cqlEscape, liveSearch, parseRecords, sruUrl } from "../../../src/sources/wetten/sru.ts";
 import { runTest, runTestExit, text, world } from "../../support/effect.ts";
 
@@ -42,6 +42,12 @@ test("liveSearch: peildatum in URL, one row per id, exact title first", async ()
   const rows = await runTest(liveSearch(search), { route: () => text(two) });
   expect(world().calls[0]?.url).toContain("geldigheidsdatum%3D2026-12-18");
   expect(rows).toHaveLength(1);
+  expect(rows[0]?.zichtVanaf).toBe("2026-12-11");
+
+  // the later zichtVanaf comes SECOND in the input and must still win
+  const later = two.replace("<overheidbwb:zichtperiode_startdatum>2001-01-01", "<overheidbwb:zichtperiode_startdatum>2027-01-01").replace("<overheidbwb:geldigheidsperiode_startdatum>2001-01-01", "<overheidbwb:geldigheidsperiode_startdatum>2027-01-01");
+  const pickedLater = await runTest(liveSearch(search), { route: () => text(later) });
+  expect(pickedLater[0]).toMatchObject({ zichtVanaf: "2027-01-01", geldigVanaf: "2027-01-01" });
 
   const rows2 = await runTest(liveSearch(search), { route: () => text(xml) });
   expect(rows2.map((v) => v.bwbId)).toEqual(["BWBR0005537", "BWBR0008120"]);
@@ -57,4 +63,15 @@ test("liveSearch: SRU diagnostic is an UpstreamError", async () => {
   const err = await runTest(Effect.flip(liveSearch(search)), { route: () => text(body) });
   expect(err).toBeInstanceOf(UpstreamError);
   expect((err as UpstreamError).message).toContain("Unsupported index");
+});
+
+test("liveSearch: uses `all`, rejects a non-SRU body and a bad peildatum", async () => {
+  await runTest(liveSearch(search), { route: () => text(xml) });
+  expect(new URL(world().calls[0]?.url ?? "").searchParams.get("query")).toContain('overheidbwb.titel all "algemene wet bestuursrecht"');
+  const err = await runTest(Effect.flip(liveSearch(search)), { route: () => text("<html>oops</html>") });
+  expect(err).toBeInstanceOf(UpstreamError);
+  for (const peildatum of ["2026-02-30", "18-12-2026", '2026-12-18" or x']) {
+    const e = await runTest(Effect.flip(liveSearch({ ...search, peildatum })), { route: () => text(xml) });
+    expect(e).toBeInstanceOf(ToolInputError);
+  }
 });
