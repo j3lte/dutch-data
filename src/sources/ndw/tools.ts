@@ -3,6 +3,7 @@ import { Schema } from "effect";
 import { intDefault, oneOf, oneOfDefault, optStr } from "../../core/schema.ts";
 import { defineTool, type ToolDef } from "../../core/tool.ts";
 import { FEEDS } from "./feed.ts";
+import { bridgeOpenings } from "./bridges.ts";
 import { rawFeed } from "./raw.ts";
 import { TRAFFIC_SOORTEN, trafficNow } from "./traffic.ts";
 
@@ -24,6 +25,23 @@ const trafficTool = defineTool({
   handler: (input) => trafficNow(input),
 });
 
+const bridgesTool = defineTool({
+  name: "ndw_bridge_openings",
+  title: "Bridge openings now and planned",
+  description:
+    "Road bridges that are open for shipping now or will open soon (NDW planning, refreshed each minute): per bridge " +
+    "the next 5 openings, open-now first. Names come from FIS (nearest bridge within 150 m). Filter by name or place.",
+  parameters: Schema.Struct({
+    naam: optStr("Bridge name or its start, e.g. Julianabrug.", { trim: true, min: 2 }),
+    bij: optStr("Place or address: bridges within 15 km, nearest first.", { trim: true, min: 2 }),
+    limit: intDefault("Max bridges.", 20, { min: 1, max: 100 }),
+  }),
+  readOnly: true,
+  // a cold FIS bridge list is 14 pages at 2 req/s
+  deadlineSeconds: 180,
+  handler: (input) => bridgeOpenings(input),
+});
+
 const rawTool = defineTool({
   name: "ndw_raw",
   raw: true,
@@ -40,4 +58,4 @@ const rawTool = defineTool({
   handler: (input) => rawFeed(input),
 });
 
-export const tools: ToolDef[] = [trafficTool, rawTool];
+export const tools: ToolDef[] = [trafficTool, bridgesTool, rawTool];
