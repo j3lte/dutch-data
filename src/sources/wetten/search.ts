@@ -1,6 +1,6 @@
 /**
  * wetten_search and wetten_raw. Search reads the local index when it is ready and covers the peildatum (ranked, by
- * name, afkorting and subject); otherwise the live SRU (unranked, title words only, an afkorting lookup when that
+ * name and subject; a one-word query that names no row adds a live afkorting lookup); otherwise the live SRU (unranked, title words only, an afkorting lookup when that
  * finds nothing), with a note that says why. Content hits come from the artikelen of laws read before (`in_tekst`):
  * there is no full-text search across all law text.
  */
@@ -19,6 +19,10 @@ import type { BwbVersion } from "./types.ts";
 
 const DAY_S = 86_400;
 const CONTENT_HITS = 5;
+/** Index rows asked beyond `max`: two versions of one regeling valid on the same day collapse to one row. */
+const DEDUPE_SLACK = 5;
+const AFKORTING_HITS = 3;
+const ONE_WORD = /^[\p{L}\p{N}]+$/u;
 
 export const SRU_INDEXES =
   "Searchable: dcterms.identifier|modified|type, overheid.authority, overheidbwb.afkorting|bekendmaking|dossiernummer|" +
@@ -98,6 +102,23 @@ const aliasFirst = Effect.fn("wetten.aliasFirst")(function* (rows: BwbVersion[],
   return named ? [named, ...rows.filter((v) => v.bwbId !== id)] : rows;
 });
 
+function namedExactly(rows: readonly BwbVersion[], query: string): boolean {
+  const want = query.toLowerCase();
+  return rows.some((v) => v.titel.toLowerCase() === want || v.citeertitel?.toLowerCase() === want || v.afkorting?.toLowerCase() === want);
+}
+
+/**
+ * The index has no afkorting (SRU records carry none), so "Wvw" or "Wabo" finds only titles that mention it. A one-word
+ * query that names no row exactly gets one cached live `overheidbwb.afkorting` lookup, its hits first. A fixed alias is
+ * aliasFirst's; a failing lookup leaves the index rows standing.
+ */
+const afkortingFirst = Effect.fn("wetten.afkortingFirst")(function* (rows: BwbVersion[], input: SearchInput, peildatum: string) {
+  const query = input.query.trim();
+  if (!ONE_WORD.test(query) || aliasFor(query) || namedExactly(rows, query)) return rows;
+  const hits = yield* Effect.orElseSucceed(liveSearch({ afkorting: query, ...filtersOf(input), peildatum, max: AFKORTING_HITS }), (): BwbVersion[] => []);
+  return hits.length > 0 ? uniqueRegelingen([...hits, ...rows]) : rows;
+});
+
 const contentHits = Effect.fn("wetten.contentHits")(function* (query: string, peildatum: string, today: string) {
   const hits = yield* (yield* indexDb()).searchAllArtikelen(query, CONTENT_HITS);
   return hits.map((h) => ({ bwb_id: h.bwbId, regeling: h.titel, artikel: h.artikel.nr, url: jciUrl(h.bwbId, h.artikel.nr, peildatum, today) }));
@@ -109,8 +130,8 @@ export const searchLaws = Effect.fn("wetten.searchLaws")(function* (input: Searc
   const note = yield* ensureIndex();
   const db = yield* indexDb();
   const fromIndex = note === "ready" && covers(yield* db.state(), peildatum, today);
-  const query = { query: input.query, peildatum, max: input.max, ...filtersOf(input) };
-  const found = fromIndex ? yield* db.search(query) : yield* liveRows(input, peildatum);
+  const query = { query: input.query, peildatum, max: input.max + DEDUPE_SLACK, ...filtersOf(input) };
+  const found = fromIndex ? yield* afkortingFirst(uniqueRegelingen(yield* db.search(query)), input, peildatum) : yield* liveRows(input, peildatum);
   const versions = yield* aliasFirst(uniqueRegelingen(found), input, peildatum, fromIndex);
   const rows = versions.slice(0, input.max).map((v) => searchRow(v, peildatum, today));
   const inTekst = yield* contentHits(input.query, peildatum, today);

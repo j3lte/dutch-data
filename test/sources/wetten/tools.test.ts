@@ -91,6 +91,7 @@ const BW6_XML = `<?xml version="1.0"?><toestand bwb-id="${BW6}"><wetgeving><cite
   <artikel bwb-ng-variabel-deel="/Boek6/Titeldeel3/Afdeling1/Artikel162" label="Artikel 162" inwerking="1992-01-01" status="goed"><kop><label>Artikel</label><nr>162</nr></kop>
   <lid><lidnr>1</lidnr><al>Hij die jegens een ander een onrechtmatige daad pleegt, is verplicht de schade te vergoeden.</al></lid>
   <lid><lidnr>2</lidnr><al>Als onrechtmatige daad worden aangemerkt ...</al></lid></artikel></wetgeving></toestand>`;
+const WVW: Rec = { id: "BWBR0006622", titel: "Wegenverkeerswet 1994", vanaf: "2026-07-01", xml: `${REPO}/BWBR0006622/2026-07-01_0/xml/BWBR0006622_2026-07-01_0.xml` };
 const OW: Rec[] = [
   { id: "BWBR0001848", titel: "Onteigeningswet", vanaf: "2024-01-01", xml: `${REPO}/BWBR0001848/2024-01-01_0/xml/BWBR0001848_2024-01-01_0.xml` },
   { id: "BWBR0037885", titel: "Omgevingswet", vanaf: "2026-01-01", xml: `${REPO}/BWBR0037885/2026-01-01_0/xml/BWBR0037885_2026-01-01_0.xml` },
@@ -124,6 +125,7 @@ function sruRoute(u: URL, o: RouteOptions): Response | undefined {
   if (q.includes(`dcterms.identifier="${BW6}"`)) return text(sru([BW6_NOW]));
   if (q.includes(`dcterms.identifier="${AWB}"`)) return text(sru(q.includes(`geldigheidsdatum=${PAST}`) ? [AWB_2019] : [AWB_NOW]));
   if (q.includes('overheidbwb.afkorting="Ow"')) return text(sru(OW));
+  if (q.includes('overheidbwb.afkorting="Wvw"')) return text(sru([WVW]));
   if (q.toLowerCase().includes('overheidbwb.titel all "algemene wet bestuursrecht"')) return text(SRU_AWB);
   if (q.includes("overheidbwb.titel all") || q.includes("overheidbwb.afkorting")) return text(sru([]));
   if (q === "bad index=1") return text(`<searchRetrieveResponse><diagnostics><diagnostic><message>Unsupported index</message><details>bad</details></diagnostic></diagnostics></searchRetrieveResponse>`);
@@ -261,6 +263,56 @@ describe("wetten_search", () => {
     expect(indexed.regelingen.map((r: { bwb_id: string }) => r.bwb_id)).toEqual([AWB, "BWBR0011459"]);
     const live = await call("wetten_search", { query: "Awb" }, { env: { WETTEN_INDEX: "off" } });
     expect(live.regelingen[0].bwb_id).toBe(AWB);
+  });
+
+  test("an afkorting (Wvw) with the index ready: one cached live afkorting lookup, its hit first", async () => {
+    spawned = [];
+    const out = await runTest(
+      Effect.gen(function* () {
+        yield* seed([version("BWBR0009999", "Regeling vrijstellingen Wvw"), version("BWBR0006622", "Wegenverkeerswet 1994")]);
+        const first = yield* callE("wetten_search", { query: "Wvw" });
+        const second = yield* callE("wetten_search", { query: "Wvw" });
+        // a word that is a title in the index needs no afkorting lookup
+        const exact = yield* callE("wetten_search", { query: "Wegenverkeerswet 1994" });
+        return { first, second, exact };
+      }),
+      { route: routes() },
+    );
+    expect(out.first.regelingen.map((r: { bwb_id: string }) => r.bwb_id)).toEqual(["BWBR0006622", "BWBR0009999"]);
+    expect(out.second.regelingen).toEqual(out.first.regelingen);
+    expect(sruQueries()).toEqual(['overheidbwb.afkorting="Wvw" and overheidbwb.geldigheidsdatum=' + today()]);
+    expect(out.first.let ?? []).toEqual([]);
+  });
+
+  test("the afkorting lookup failing leaves the index rows standing", async () => {
+    spawned = [];
+    const out = await runTest(
+      Effect.gen(function* () {
+        yield* seed([version("BWBR0009999", "Regeling vrijstellingen Wvw")]);
+        return yield* callE("wetten_search", { query: "Wvw" });
+      }),
+      { route: routes({ sruDown: "afkorting" }) },
+    );
+    expect(out.regelingen.map((r: { bwb_id: string }) => r.bwb_id)).toEqual(["BWBR0009999"]);
+  });
+
+  test("two versions of one regeling valid on one day still give max rows", async () => {
+    spawned = [];
+    const day = today();
+    const out = await runTest(
+      Effect.gen(function* () {
+        yield* seed([
+          version("BWBR0000001", "Wet een", { geldigVanaf: "2020-01-01", geldigTot: day }),
+          version("BWBR0000001", "Wet een", { geldigVanaf: day, xmlUrl: `${REPO}/BWBR0000001/${day}_0/xml/x.xml` }),
+          version("BWBR0000002", "Wet twee"),
+          version("BWBR0000003", "Wet drie"),
+        ]);
+        return yield* callE("wetten_search", { query: "wet", max: 2 });
+      }),
+      { route: routes() },
+    );
+    expect(out.regelingen).toHaveLength(2);
+    expect(new Set(out.regelingen.map((r: { bwb_id: string }) => r.bwb_id)).size).toBe(2);
   });
 
   test("no index yet (CLI): starts the child once, answers live and says so", async () => {
