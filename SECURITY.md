@@ -31,6 +31,7 @@ Only the latest release gets fixes. Update before you report.
   option would be guarded by the check before the request only, which a rebinding DNS server can race. With
   `NODE_USE_ENV_PROXY=1`, a request that goes through the HTTP(S) proxy is resolved by the proxy: only the check
   before it guards that one (direct `NO_PROXY` connections stay pinned). On Bun only the first checked address
-  (IPv4 first) is tried. See [`docs/self-hosting.md`](./docs/self-hosting.md).
+  (IPv4 first) is tried. Bun 1.2.x sends the request to the checked public address before it rejects a certificate
+  for the wrong name, so the request headers reach that public server; no SSRF impact (the address was checked). See [`docs/self-hosting.md`](./docs/self-hosting.md).
   A public instance still needs egress filtering in front of it.
 - An HTTP server exposed without `AUTH_TOKEN`, or with `RAW_TOOLS` on, against the advice in the self-hosting guide.

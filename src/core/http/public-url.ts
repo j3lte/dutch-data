@@ -15,8 +15,10 @@
  *   name (`tls.serverName`, `tls.checkServerIdentity`).
  * Residual risk (SECURITY.md): the Node path uses Node's internal undici `Agent` (not a public API). A runtime that
  * exposes that class but ignores fetch's `dispatcher` option would be guarded by the check alone, which a rebinding
- * DNS server can race. Without the class the address path is used: still pinned, but a fetch that ignores `tls`
- * then fails https (the certificate names the host, not the address). On the address path only the first usable
+ * DNS server can race. Without the class the address path is used: still pinned, but Node's fetch ignores both
+ * `tls` and the `host` header, so https then fails (the certificate names the host, not the address) and http goes
+ * out with `Host: <ip>`. Bun 1.2.x sends the request before it rejects a certificate for the wrong name: the headers
+ * reach the checked public address, no SSRF impact. On the address path only the first usable
  * address is tried (IPv4 first), so a host whose first address is unreachable fails instead of trying the next.
  *
  * The CIDR helpers are copied from src/net/public-url.ts (deleted at the cutover).
