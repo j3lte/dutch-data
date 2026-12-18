@@ -99,7 +99,7 @@ export function isNotFound(err: unknown): boolean {
 }
 
 /** `fetch` through the cache under this source's `key`, fresh for `ttlSeconds` (fallback limit from the TTL's class). */
-export const cachedFor = Effect.fn("rechtspraak.cachedFor")(function* <A, E, R>(key: string, ttlSeconds: number, fetch: Effect.Effect<A, E, R>): Effect.fn.Return<A, E, R | Cache> {
+export const cachedFor = Effect.fn("rechtspraak.cachedFor")(function* <A, E, R>(key: string, ttlSeconds: number, fetch: Effect.Effect<A, E, R>): Effect.fn.Return<A, E | UpstreamError, R | Cache> {
   const cache = yield* Cache;
   return yield* cache.cached({ source: SOURCE, key, ttlSeconds }, fetch);
 });

@@ -4,7 +4,7 @@
  */
 import { Effect } from "effect";
 import { Cache, type CacheRoute } from "../../core/cache/cache.ts";
-import { inputError, type ToolInputError } from "../../core/errors.ts";
+import { inputError, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { Memo } from "../../core/memo.ts";
 import { qs, type ODataPage, type RawRow } from "../../lib/odata.ts";
@@ -63,7 +63,7 @@ export type MetaServices = Upstream | Cache | Memo;
 export type MetaError = CbsError | ToolInputError;
 
 /** `fetch` through the cbs cache under `key`, fresh for the metadata TTL while `valid` holds (the table's Modified). */
-const cachedMeta = Effect.fn("cbs.cachedMeta")(function* <A, E, R>(key: string, valid: (v: A) => boolean, fetch: Effect.Effect<A, E, R>): Effect.fn.Return<A, E, R | Cache> {
+const cachedMeta = Effect.fn("cbs.cachedMeta")(function* <A, E, R>(key: string, valid: (v: A) => boolean, fetch: Effect.Effect<A, E, R>): Effect.fn.Return<A, E | UpstreamError, R | Cache> {
   const cache = yield* Cache;
   const route: CacheRoute<A> = { source: SOURCE_ID, key, ttlSeconds: META_TTL_S, valid };
   return yield* cache.cached(route, fetch);

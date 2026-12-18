@@ -144,7 +144,7 @@ export function cacheKey(kind: string, url: string): string {
 }
 
 /** `fetch` cached under (kind, url) for `ttl` seconds. Store trimmed values, not whole upstream documents. */
-export const cachedFor = Effect.fn("overheid.cachedFor")(function* <A, E, R>(kind: string, url: string, ttl: number, fetch: Effect.Effect<A, E, R>): Effect.fn.Return<A, E, R | Cache> {
+export const cachedFor = Effect.fn("overheid.cachedFor")(function* <A, E, R>(kind: string, url: string, ttl: number, fetch: Effect.Effect<A, E, R>): Effect.fn.Return<A, E | UpstreamError, R | Cache> {
   const cache = yield* Cache;
   return yield* cache.cached({ source: SOURCE, key: cacheKey(kind, url), ttlSeconds: ttl }, fetch);
 });

@@ -35,7 +35,8 @@ export interface CacheRoute<A> {
 export class Cache extends Context.Service<
   Cache,
   {
-    cached<A, E, R>(route: CacheRoute<A>, fetch: Effect.Effect<A, E, R>): Effect.Effect<A, E, R>;
+    /** Fails with the fetch's E, or `UpstreamError { reason: "deadline" }` when the caller's deadline ends its wait. */
+    cached<A, E, R>(route: CacheRoute<A>, fetch: Effect.Effect<A, E, R>): Effect.Effect<A, E | UpstreamError, R>;
   }
 >()("dutch-data/Cache") {}
 
@@ -189,8 +190,9 @@ function leave(flights: Flights, id: string, flight: Flight, me: object): Effect
  * to stale data) while the flight goes on for the others. Either way the flight's stale notes so far become the
  * caller's.
  */
-const wait = Effect.fn("core.cache.wait")(function* (flight: Flight, source: string, deadline: number | undefined): Effect.fn.Return<Settled, unknown> {
-  const joined = Fiber.join(flight.fiber);
+const wait = Effect.fn("core.cache.wait")(function* <E>(flight: Flight, source: string, deadline: number | undefined): Effect.fn.Return<Settled, E | UpstreamError> {
+  // sound: a flight id is one route (source + key), and every caller of a route runs the same fetch, whose error is E
+  const joined = Fiber.join(flight.fiber) as Effect.Effect<Settled, E>;
   const now = yield* Clock.currentTimeMillis;
   const bounded =
     deadline === undefined
@@ -207,17 +209,14 @@ const wait = Effect.fn("core.cache.wait")(function* (flight: Flight, source: str
 });
 
 /** Run `run` as the shared flight for `id`, or wait for the one already running. */
-const shared = Effect.fn("core.cache.shared")(function* <E, R>(flights: Flights, id: string, source: string, run: Effect.Effect<Settled, E, R>): Effect.fn.Return<Settled, E, R> {
+const shared = Effect.fn("core.cache.shared")(function* <E, R>(flights: Flights, id: string, source: string, run: Effect.Effect<Settled, E, R>): Effect.fn.Return<Settled, E | UpstreamError, R> {
   const me = {};
   const deadline = yield* currentDeadline();
-  const result = Effect.acquireUseRelease(
+  return yield* Effect.acquireUseRelease(
     join(flights, id, me, deadline, run),
-    (flight) => wait(flight, source, deadline),
+    (flight) => wait<E>(flight, source, deadline),
     (flight) => leave(flights, id, flight, me),
   );
-  // the flight's error is its fetch's E (every caller of one id runs the same route), plus a caller's own deadline
-  // cut, an UpstreamError like the one an Upstream fetch fails with when the deadline cuts it
-  return yield* (result as Effect.Effect<Settled, E, R>);
 });
 
 const recordNotes = Effect.fn("core.recordNotes")(function* (added: readonly StaleNote[]): Effect.fn.Return<void> {
@@ -242,7 +241,7 @@ const cached = Effect.fn("core.cached")(function* <A, E, R>(
   flights: Flights,
   route: CacheRoute<A>,
   fetch: Effect.Effect<A, E, R>,
-): Effect.fn.Return<A, E, R> {
+): Effect.fn.Return<A, E | UpstreamError, R> {
   const stored = decodeRow(yield* store.get(route.source, route.key), route.valid);
   const now = yield* Clock.currentTimeMillis;
   if (stored && !route.fresh && stored.row.freshUntil > now) return stored.value;
