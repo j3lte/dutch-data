@@ -170,6 +170,11 @@ commit specs or plans, and never put them in `docs/`, which holds user-facing do
 
 ### Effect conventions
 
+- **Effect is the foundation, not an add-on.** Everything that does I/O, can fail, waits, or holds a resource is an
+  `Effect` (services, layers, typed errors, scopes), so a tool call can never crash or hang the server. Plain
+  TypeScript is for pure transformations only. Do not mix in raw Promises, `try/catch` around effects, or
+  module-level state; reach for Effect's own modules (`Schema`, `Schedule`, `Semaphore`, `Clock`, `Scope`) before a
+  hand-rolled equivalent.
 - **Effectful functions** are `const name = Effect.fn("<area>.<name>")(function* (…) { … })`, where `<area>` is the
   source id (`cbs`, `tk`, …), `core` or `app`; qualify with the module (`core.memo.get`) when a name would collide —
   the uniqueness test is the rule. This is the one allowed module-scope `const` function: the name becomes a tracing
