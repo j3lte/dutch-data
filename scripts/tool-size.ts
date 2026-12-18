@@ -31,7 +31,9 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   wetten: 3_300,
   // measured 7 402 bytes for six tools (2026-12-18); the accident tools carry BRON's value lists as enums (provincie,
   // aard, wegbeheerder) so a misspelled value is refused instead of counting 0
-  rws: 8_200,
+  // 12 085 bytes for ten tools (2026-12-18): rws_road, rws_assets (12 asset kinds as an enum), rws_waterway_objects and
+  // the experimental rws_closures added
+  rws: 13_300,
 };
 
 export interface ToolSize {

@@ -149,6 +149,12 @@ export function intDefault(description: string, value: number, o: IntOptions = {
   return plainInt(o).annotate({ description, default: value }).pipe(Schema.withDecodingDefaultKey(Effect.succeed(value)));
 }
 
+/** An optional finite number (decimals allowed: a kilometre, a coordinate); bounds as for `int`. */
+export function optNum(description: string, o: IntOptions = {}) {
+  const [first, ...rest] = intChecks(o);
+  return Schema.optionalKey((first ? Schema.Finite.check(first, ...rest) : Schema.Finite).annotate({ description }));
+}
+
 export function boolDefault(description: string, value: boolean) {
   return Schema.Boolean.annotate({ description, default: value }).pipe(Schema.withDecodingDefaultKey(Effect.succeed(value)));
 }

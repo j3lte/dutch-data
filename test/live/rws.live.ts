@@ -1,5 +1,6 @@
 /**
- * Live smoke tests against Rijkswaterstaat: the DD-API (water) and the BRON WFS (accidents). Network.
+ * Live smoke tests against Rijkswaterstaat: the DD-API (water), the BRON WFS (accidents), GDR (roads, assets), FIS
+ * and the NtS frp API (waterways). Network.
  * `CACHE_DIR=$(mktemp -d) bun run test:live rws [case]`.
  *
  * The accident counts are the 2024 release as published on 2026-12-18; a new BRON release can change them.
@@ -119,6 +120,77 @@ export const cases: LiveCase[] = [
     name: "jaar 2021 refused",
     async run() {
       await expectError("rws_accident_count", { jaar: 2021 }, /2021|jaar|2022/);
+    },
+  },
+  {
+    name: "road A2",
+    async run() {
+      const r = await obj("rws_road", { wegnummer: "A2" });
+      const b = rows(r.beheerders);
+      assert(b.length >= 3, `beheerders ${b.length}`);
+      assert(Math.abs(Number(r.vanKm) - 30.4) < 1 && Number(r.totKm) > 270, `range ${String(r.vanKm)}-${String(r.totKm)}`);
+    },
+  },
+  {
+    name: "road A2 km 45",
+    async run() {
+      const r = await obj("rws_road", { wegnummer: "A2", km: 45 });
+      const banen = rows(r.banen);
+      assert(banen.length === 2 && banen.every(inNl), `banen ${JSON.stringify(banen)}`);
+      const s = banen[0]?.maxSnelheid as Row | null;
+      assert(s?.overdag === 100 && s.buiten === 130, `speed ${JSON.stringify(s)}`);
+    },
+  },
+  {
+    name: "road N2 is not the A2",
+    async run() {
+      // A2 and N2 share NWB wegnummer 002: the N2 has no km 45, the A2 does
+      await expectError("rws_road", { wegnummer: "N2", km: 45 }, /N2 has no carriageway at km 45/);
+    },
+  },
+  {
+    name: "assets movable bridges A7",
+    async run() {
+      const count = await obj("rws_assets", { soort: "brug_beweegbaar", wegnummer: "A7", alleenAantal: true });
+      assert(Number(count.aantal) >= 1, `aantal ${String(count.aantal)}`);
+      const list = await obj("rws_assets", { soort: "brug_beweegbaar", wegnummer: "A7", limit: 50 });
+      assert(rows(list.objecten).some((o) => String(o.naam).includes("Stevin")), "no Stevin bridge on the A7");
+    },
+  },
+  {
+    name: "assets viaducts gemeente Utrecht",
+    async run() {
+      const r = await obj("rws_assets", { soort: "viaduct", gemeente: "Utrecht", limit: 5 });
+      assert(Number(r.aantal) > 0 && rows(r.objecten).every(inNl), `aantal ${String(r.aantal)}`);
+    },
+  },
+  {
+    name: "waterway Erasmusbrug",
+    async run() {
+      const r = await obj("rws_waterway_objects", { soort: "brug", naam: "Erasmusbrug" });
+      assert(rows(r.objecten).some((o) => o.vaarweg === "Nieuwe Maas"), JSON.stringify(r.objecten));
+    },
+  },
+  {
+    name: "waterway locks Maas",
+    async run() {
+      const r = await obj("rws_waterway_objects", { soort: "sluis", vaarweg: "Maas" });
+      assert(Number(r.aantal) > 1, `aantal ${String(r.aantal)}`);
+    },
+  },
+  {
+    name: "waterway bridges Zwolle with hours",
+    async run() {
+      const r = await obj("rws_waterway_objects", { soort: "brug", bij: "Zwolle", metBedieningstijden: true, limit: 10 });
+      assert(rows(r.objecten).some((o) => o.bedieningstijden), "no bridge near Zwolle with operating hours");
+    },
+  },
+  {
+    name: "closures next 7 days",
+    async run() {
+      const r = await obj("rws_closures", {});
+      const list = rows(r.stremmingen);
+      assert(list.length > 0 && list.every((c) => /^\d{4}-\d+$/.test(String(c.nts))), "no notices or bad nts ids");
     },
   },
 ];

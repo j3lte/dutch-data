@@ -284,3 +284,44 @@ describe("rws_raw", () => {
     expect(world().calls).toHaveLength(0);
   });
 });
+
+describe("roads, assets, waterways and closures tools", () => {
+  function decodes(name: string, input: Obj): boolean {
+    return Schema.decodeUnknownExit(tool(name).parameters as unknown as Schema.Codec<unknown, unknown>)(input)._tag === "Success";
+  }
+  const gdrError: Route = (u) => (u.hostname === "geo.rijkswaterstaat.nl" ? json({ error: { code: 400, message: "Unable to complete operation." } }) : undefined);
+
+  test("schemas accept the documented examples and refuse what they should", () => {
+    expect(decodes("rws_road", { wegnummer: "A2", km: 45.3 })).toBe(true);
+    expect(decodes("rws_road", { wegnummer: "A2", km: 500 })).toBe(false);
+    expect(decodes("rws_assets", { soort: "brug_beweegbaar", wegnummer: "A7", alleenAantal: true })).toBe(true);
+    expect(decodes("rws_assets", { soort: "brug" })).toBe(false);
+    expect(decodes("rws_waterway_objects", { soort: "sluis", vaarweg: "Maas", metBedieningstijden: true })).toBe(true);
+    expect(decodes("rws_waterway_objects", { soort: "bridge", naam: "x" })).toBe(false);
+    expect(decodes("rws_closures", { van: "2026-12-20", tot: "2026-12-27T18:00", vaarweg: "Maas" })).toBe(true);
+    expect(decodes("rws_closures", { van: "20-12-2026" })).toBe(false);
+  });
+
+  test("deadlines: the FIS tool gets 180 s (a cold list is 14 pages), the GDR and frp tools the default", () => {
+    expect(tool("rws_waterway_objects").deadlineSeconds).toBe(180);
+    for (const n of ["rws_road", "rws_assets", "rws_closures"]) expect(tool(n).deadlineSeconds).toBeUndefined();
+  });
+
+  test("rws_closures says Experimental in its title and description", () => {
+    expect(tool("rws_closures").title?.startsWith("Experimental:")).toBe(true);
+    expect(tool("rws_closures").description.startsWith("Experimental:")).toBe(true);
+  });
+
+  test("upstream errors stay UpstreamErrors", async () => {
+    expect(await fails("rws_road", { wegnummer: "A2" }, gdrError)).toBeInstanceOf(UpstreamError);
+    expect(await fails("rws_assets", { soort: "tunnel", alleenAantal: true }, gdrError)).toBeInstanceOf(UpstreamError);
+    expect(await fails("rws_waterway_objects", { soort: "brug", naam: "erasmus" }, () => json({}, 500))).toBeInstanceOf(UpstreamError);
+    expect(await fails("rws_closures", {}, () => json({}, 500))).toBeInstanceOf(UpstreamError);
+  }, 30_000);
+
+  test("bad input is a ToolInputError", async () => {
+    expect(await fails("rws_road", { wegnummer: "Ringweg" }, gdrError)).toBeInstanceOf(ToolInputError);
+    expect(await fails("rws_waterway_objects", { soort: "brug" }, gdrError)).toBeInstanceOf(ToolInputError);
+    expect(await fails("rws_assets", { soort: "tunnel", gemeente: "Utrecht", bij: "Houten" }, gdrError)).toBeInstanceOf(ToolInputError);
+  });
+});

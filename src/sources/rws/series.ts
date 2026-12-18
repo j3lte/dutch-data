@@ -45,7 +45,7 @@ function realDateTime(s: string): boolean {
 }
 
 /** YYYY-MM-DD (local midnight) or YYYY-MM-DDTHH:MM (local time) → epoch ms. */
-function localMs(s: string, field: string): number {
+export function localMs(s: string, field: string): number {
   if (DATE.test(s)) return Date.parse(nlDate(s));
   if (DATE_TIME.test(s) && realDateTime(s)) return Date.parse(amsterdamStamp(`${s}:00`).replace(COMPACT_OFFSET, "$1:$2"));
   throw inputError(`${field} '${s}' is not a real date or time`, "Use YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time), e.g. 2026-02-28T14:30.");

@@ -207,6 +207,10 @@ Rijkswaterstaat: water levels, discharges and forecasts per measuring location; 
 | `rws_locations` | Find Rijkswaterstaat measuring locations |
 | `rws_accident_count` | Count road accidents (BRON) |
 | `rws_accidents` | List road accidents (BRON) |
+| `rws_road` | Dutch A or N road: managers, km range, what is at a km |
+| `rws_assets` | Rijkswaterstaat bridges, tunnels, viaducts, locks |
+| `rws_waterway_objects` | Bridges, locks and berths on Dutch waterways |
+| `rws_closures` | Experimental: waterway closures (NtS) |
 | `rws_raw` | Raw Rijkswaterstaat DD-API call |
 
 ### data.overheid.nl (`overheid`)

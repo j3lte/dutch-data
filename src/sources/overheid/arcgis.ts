@@ -10,8 +10,9 @@ import type { Cache } from "../../core/cache/cache.ts";
 import { inputError, type ToolInputError, UpstreamError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
+import { sqlString } from "../../lib/sql.ts";
 import { cachedFor, DAY, getJson, SOURCE } from "./http.ts";
-import { aggName, isNum, LIKE_WILDCARD, likeEscape, notesOf, sqlLit, type Cond, type Result, type Row, type Spec } from "./spec.ts";
+import { aggName, isNum, LIKE_WILDCARD, likeEscape, notesOf, type Cond, type Result, type Row, type Spec } from "./spec.ts";
 
 const TIMEOUT_MS = 60_000;
 const SERVICE = /(FeatureServer|MapServer)$/;
@@ -43,13 +44,13 @@ interface ArcgisQuery extends ArcgisError {
 function contains(c: Cond): string {
   const v = c.waarde.toUpperCase();
   // ESCAPE only when needed: most values have no wildcard, and then the request stays the plain, widely supported form
-  if (!LIKE_WILDCARD.test(v)) return `UPPER(${c.veld}) LIKE ${sqlLit(`%${v}%`)}`;
-  return `UPPER(${c.veld}) LIKE ${sqlLit(`%${likeEscape(v)}%`)} ESCAPE '\\'`;
+  if (!LIKE_WILDCARD.test(v)) return `UPPER(${c.veld}) LIKE ${sqlString(`%${v}%`)}`;
+  return `UPPER(${c.veld}) LIKE ${sqlString(`%${likeEscape(v)}%`)} ESCAPE '\\'`;
 }
 
 export function arcgisWhere(s: Spec): string {
   const parts = s.filters.map((c) =>
-    c.op === "~" ? contains(c) : `${c.veld} ${c.op === "!=" ? "<>" : c.op} ${isNum(c.waarde) ? c.waarde : sqlLit(c.waarde)}`,
+    c.op === "~" ? contains(c) : `${c.veld} ${c.op === "!=" ? "<>" : c.op} ${isNum(c.waarde) ? c.waarde : sqlString(c.waarde)}`,
   );
   if (s.where) parts.push(`(${s.where})`);
   return parts.join(" AND ") || "1=1";

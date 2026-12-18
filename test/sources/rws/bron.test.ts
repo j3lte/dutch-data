@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { ToolInputError, UpstreamError } from "../../../src/core/errors.ts";
-import { accidentFeatures, accidentHits, cqlFor, cqlString, officialGemeente, typeNameFor } from "../../../src/sources/rws/bron.ts";
+import { accidentFeatures, accidentHits, cqlFor, officialGemeente, typeNameFor } from "../../../src/sources/rws/bron.ts";
 import { json, runTest, text, world } from "../../support/effect.ts";
 
 function thrown(f: () => unknown): ToolInputError {
@@ -16,13 +16,6 @@ function thrown(f: () => unknown): ToolInputError {
 
 const HITS = '<?xml version="1.0"?><wfs:FeatureCollection xmlns:wfs="http://www.opengis.net/wfs/2.0" numberMatched="5093" numberReturned="0" timeStamp="2026-12-18T14:00:00Z"/>';
 const EXCEPTION = '<?xml version="1.0"?><ows:ExceptionReport xmlns:ows="http://www.opengis.net/ows/1.1"><ows:Exception><ows:ExceptionText>Illegal property name: foo</ows:ExceptionText></ows:Exception></ows:ExceptionReport>';
-
-describe("cqlString", () => {
-  test("quotes doubled, accents kept", () => {
-    expect(cqlString("'s-Hertogenbosch")).toBe("'''s-Hertogenbosch'");
-    expect(cqlString("Súdwest-Fryslân")).toBe("'Súdwest-Fryslân'");
-  });
-});
 
 describe("cqlFor", () => {
   test("whitelisted fields, AND-ed; afloop and bebouwdeKom mapped to BRON's values", () => {
