@@ -181,12 +181,45 @@ const AREA_FL = "type,weergavenaam,geometrie_ll";
 const TYPE_PREFIX = /^(provincie|gemeente|woonplaats|wijk|buurt)\s+(.+)$/i;
 const AREA_HINT = "Give a gemeente, woonplaats, wijk, buurt or provincie (e.g. 'Utrecht', 'provincie Gelderland', 'Lombok Utrecht'), or pass bbox.";
 
-const askArea = Effect.fn("shared.pdok.askArea")(function* (c: PdokCaller, q: string, fq: string | undefined): PdokFn<AreaDoc | undefined> {
-  const u = `${LOC}${qs({ q, fq, fl: AREA_FL, rows: 1 })}`;
+/** Candidates per lookup: the Locatieserver ranks "Provincie Utrecht" above "Lombok-Oost Utrecht" for "Lombok Utrecht". */
+const AREA_ROWS = 10;
+/** Which type an ambiguous name means: "Utrecht" is the gemeente before the woonplaats, wijk, buurt or provincie. */
+const TYPE_RANK: Record<string, number> = { gemeente: 0, woonplaats: 1, wijk: 2, buurt: 3, provincie: 4 };
+const WORDS = /[\s,]+/;
+const TYPE_WORD = /^(provincie|gemeente|wijk)\s+/i;
+
+const askArea = Effect.fn("shared.pdok.askArea")(function* (c: PdokCaller, q: string, fq: string | undefined, rows: number): PdokFn<AreaDoc[]> {
+  const u = `${LOC}${qs({ q, fq, fl: AREA_FL, rows })}`;
   const up = yield* Upstream;
   const j = yield* up.json<{ response?: { docs?: AreaDoc[] } }>({ source: c.source, url: u, breakerKey: c.breakerKey, cache: { key: `pdok-area:${u}`, ttlSeconds: LOC_TTL } });
-  return j.response?.docs?.[0];
+  return j.response?.docs ?? [];
 });
+
+/** The display name without its type word and its ", gemeente, provincie" tail: "Gemeente Utrecht" → "utrecht". */
+function bareName(d: AreaDoc): string {
+  return (d.weergavenaam.split(",")[0] ?? "").replace(TYPE_WORD, "").trim().toLowerCase();
+}
+
+/** Rank key of a doc for query words (lower first): misses a word, not the exact name, type, server order. */
+function rankKey(d: AreaDoc, words: readonly string[], q: string, i: number): number[] {
+  const name = d.weergavenaam.toLowerCase();
+  const misses = words.some((w) => !name.includes(w)) ? 1 : 0;
+  return [misses, bareName(d) === q ? 0 : 1, TYPE_RANK[d.type ?? ""] ?? 5, i];
+}
+
+function compareKeys(a: number[], b: number[]): number {
+  for (let k = 0; k < a.length; k++) if (a[k] !== b[k]) return (a[k] as number) - (b[k] as number);
+  return 0;
+}
+
+/** The doc the name most likely means (at most AREA_ROWS docs, a few words: the inner loops are tiny). */
+function bestArea(docs: readonly AreaDoc[], name: string): AreaDoc | undefined {
+  const q = name.trim().toLowerCase();
+  const words = q.split(WORDS).filter(Boolean);
+  const keyed = docs.map((d, i) => ({ d, k: rankKey(d, words, q, i) }));
+  keyed.sort((a, b) => compareKeys(a.k, b.k));
+  return keyed[0]?.d;
+}
 
 /** An area doc → Area, or undefined when its geometry is no polygon (a point or a line is no area). */
 function toArea(d: AreaDoc): Area | undefined {
@@ -205,10 +238,10 @@ export const locateArea = Effect.fn("shared.pdok.locateArea")(function* (c: Pdok
   if (!s) return yield* inputError("gebied is empty", AREA_HINT);
   const m = s.match(TYPE_PREFIX);
   const q = m ? (m[2] as string) : s;
-  const doc = yield* askArea(c, q, m ? `type:${(m[1] as string).toLowerCase()}` : AREA_TYPES);
+  const doc = bestArea(yield* askArea(c, q, m ? `type:${(m[1] as string).toLowerCase()}` : AREA_TYPES, AREA_ROWS), q);
   const area = doc ? toArea(doc) : undefined;
   if (area) return area;
-  const other = yield* askArea(c, q, undefined);
+  const other = (yield* askArea(c, q, undefined, 1))[0];
   if (other) return yield* inputError(`"${name}" is a ${other.type ?? "location"} (${other.weergavenaam}), not an area`, AREA_HINT);
   return yield* inputError(`area not found: ${name}`, AREA_HINT);
 });

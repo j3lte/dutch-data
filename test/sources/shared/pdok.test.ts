@@ -47,6 +47,20 @@ describe("locateArea", () => {
     expect(u.searchParams.get("q")).toBe("Utrecht");
   });
 
+  test("ranking: every word must be in the name, an exact name wins, gemeente before provincie (live order kept)", async () => {
+    // the Locatieserver's own order for these queries: provincie first
+    const route = () =>
+      docs(
+        { type: "provincie", weergavenaam: "Provincie Utrecht", geometrie_ll: SQUARE },
+        { type: "buurt", weergavenaam: "Lombok-Oost Utrecht", geometrie_ll: SQUARE },
+        { type: "gemeente", weergavenaam: "Gemeente Utrecht", geometrie_ll: SQUARE },
+        { type: "woonplaats", weergavenaam: "Utrecht, Utrecht, Utrecht", geometrie_ll: SQUARE },
+      );
+    expect((await runTest(locateArea(CALLER, "Lombok Utrecht"), { route })).naam).toBe("Lombok-Oost Utrecht");
+    expect((await runTest(locateArea(CALLER, "Utrecht"), { route })).naam).toBe("Gemeente Utrecht");
+    expect(new URL(world().calls[0]!.url).searchParams.get("rows")).toBe("10");
+  });
+
   test("only a point matches: input error saying it is not an area", async () => {
     const exit = await runTestExit(locateArea(CALLER, "3512KT"), {
       route: (u) => (u.searchParams.get("fq")?.startsWith("type:(") ? docs() : docs({ type: "postcode", weergavenaam: "3512KT Utrecht", geometrie_ll: "POINT(5.1 52.1)" })),
