@@ -42,3 +42,12 @@ export function loadPlatform(): Promise<Platform> {
   platform ??= isBun() ? import("./bun.ts").then((m) => m.platform) : import("./node.ts").then((m) => m.platform);
   return platform;
 }
+
+/**
+ * The entry point's last resort when the platform cannot be loaded (nothing ran yet, so no logger): one short line on
+ * stderr, exit code 1. stdout stays clean for the MCP stdio protocol.
+ */
+export function startFailed(e: unknown, write: (s: string) => void = (s) => void process.stderr.write(s)): void {
+  write(`dutch-data: cannot start: ${e instanceof Error ? e.message : String(e)}\n`);
+  process.exitCode = 1;
+}
