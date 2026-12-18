@@ -1,0 +1,229 @@
+/**
+ * Geometry on GeoJSON-shaped values in WGS84 ([lon, lat]): point in polygon, great-circle distance, ring
+ * simplification, WKT parsing, bounding boxes and a representative point. Pure; knows no upstream.
+ */
+import { round } from "./numbers.ts";
+
+/** Great-circle distance in km, 2 decimals. */
+export function km(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
+  const R = 6371;
+  const r = Math.PI / 180;
+  const h = Math.sin(((b.lat - a.lat) * r) / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(((b.lon - a.lon) * r) / 2) ** 2;
+  return round(2 * R * Math.asin(Math.sqrt(h)), 2);
+}
+
+export type Position = number[];
+export interface Geometry {
+  type: string;
+  coordinates: unknown;
+}
+
+/** Ray casting on one ring, [lon, lat]. */
+function inRing(lon: number, lat: number, ring: readonly Position[]): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi = 0, yi = 0] = ring[i] as Position;
+    const [xj = 0, yj = 0] = ring[j] as Position;
+    if (yi > lat !== yj > lat && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/** The polygons of a (Multi)Polygon as rings lists; other types have none. */
+function polygonsOf(geom: Geometry): Position[][][] {
+  if (geom.type === "Polygon") return [geom.coordinates as Position[][]];
+  if (geom.type === "MultiPolygon") return geom.coordinates as Position[][][];
+  return [];
+}
+
+/** Point in a GeoJSON (Multi)Polygon, [lon, lat]: inside an outer ring and outside its holes (enclaves, lakes). */
+export function inPoly(lon: number, lat: number, geom: Geometry | null | undefined): boolean {
+  if (!geom) return false;
+  for (const rings of polygonsOf(geom)) {
+    const [outer, ...holes] = rings;
+    if (outer && inRing(lon, lat, outer) && !holes.some((h) => inRing(lon, lat, h))) return true;
+  }
+  return false;
+}
+
+/**
+ * Round a ring to `decimals` and drop vertices within one grid step of the previous kept one (O(n), keeps the
+ * closing vertex). Generalised boundaries have spaced vertices; buurt boundaries shrink ~3× at 4 decimals.
+ */
+export function simplifyRing(ring: readonly Position[], decimals: number): Position[] {
+  const f = 10 ** decimals;
+  const step = 1 / f;
+  const out: Position[] = [];
+  let px = Number.NaN;
+  let py = Number.NaN;
+  for (let i = 0; i < ring.length; i++) {
+    const p = ring[i] as Position;
+    const x = Math.round((p[0] ?? 0) * f) / f;
+    const y = Math.round((p[1] ?? 0) * f) / f;
+    const last = i === ring.length - 1;
+    if (!last && out.length && Math.abs(x - px) <= step && Math.abs(y - py) <= step) continue;
+    out.push([x, y]);
+    px = x;
+    py = y;
+  }
+  return out;
+}
+
+/** Simplified copy of a (Multi)Polygon; rings that collapse below 4 vertices are dropped. */
+export function simplifyGeometry(g: Geometry, decimals: number): Geometry | null {
+  function poly(rings: Position[][]): Position[][] {
+    const out: Position[][] = [];
+    for (const r of rings) {
+      const s = simplifyRing(r, decimals);
+      if (s.length >= 4) out.push(s);
+    }
+    return out;
+  }
+  if (g.type === "Polygon") {
+    const p = poly(g.coordinates as Position[][]);
+    return p.length ? { type: "Polygon", coordinates: p } : null;
+  }
+  if (g.type === "MultiPolygon") {
+    const ps: Position[][][] = [];
+    for (const rings of g.coordinates as Position[][][]) {
+      const p = poly(rings);
+      if (p.length) ps.push(p);
+    }
+    return ps.length ? { type: "MultiPolygon", coordinates: ps } : null;
+  }
+  return null;
+}
+
+
+const WKT_HEAD = /^\s*(POINT|LINESTRING|MULTILINESTRING|POLYGON|MULTIPOLYGON)\s*(\(.*\))\s*$/i;
+const WKT_TYPES: Record<string, string> = {
+  POINT: "Point",
+  LINESTRING: "LineString",
+  MULTILINESTRING: "MultiLineString",
+  POLYGON: "Polygon",
+  MULTIPOLYGON: "MultiPolygon",
+};
+/** Nesting depth of the coordinates per type: a position (0), a list of positions (1), …. */
+const WKT_DEPTH: Record<string, number> = { Point: 0, LineString: 1, MultiLineString: 2, Polygon: 2, MultiPolygon: 3 };
+
+/** "x y" → [x, y], or null when a part is not a number. */
+function position(s: string): Position | null {
+  const parts = s.trim().split(/\s+/);
+  if (parts.length < 2) return null;
+  const p = parts.slice(0, 2).map(Number);
+  return p.every(Number.isFinite) ? p : null;
+}
+
+/**
+ * Parenthesised WKT body → nested arrays in one linear scan: "(" opens a list, "," ends a position, ")" closes.
+ * Returns the outermost list.
+ */
+function parseNested(body: string): unknown[] | null {
+  const stack: unknown[][] = [];
+  let root: unknown[] | null = null;
+  let token = "";
+  function flush(): boolean {
+    if (!token.trim()) return true;
+    const p = position(token);
+    token = "";
+    if (!p) return false;
+    stack[stack.length - 1]?.push(p);
+    return true;
+  }
+  for (const ch of body) {
+    if (ch === "(") {
+      const list: unknown[] = [];
+      stack[stack.length - 1]?.push(list);
+      stack.push(list);
+    } else if (ch === ")" || ch === ",") {
+      if (!flush()) return null;
+      if (ch === ")") root = stack.pop() ?? null;
+    } else token += ch;
+  }
+  return stack.length === 0 ? root : null;
+}
+
+/** Strip list levels until the depth the type needs (POINT(x y) parses as [[x, y]]). */
+function atDepth(v: unknown, depth: number): unknown {
+  let cur = v;
+  let d = depthOf(cur);
+  while (d > depth && Array.isArray(cur) && cur.length === 1) {
+    cur = cur[0];
+    d--;
+  }
+  return d === depth ? cur : null;
+}
+
+/** List nesting above a position: a position is depth 0. */
+function depthOf(v: unknown): number {
+  let d = -1;
+  let cur = v;
+  while (Array.isArray(cur)) {
+    if (typeof cur[0] === "number") return d + 1;
+    cur = cur[0];
+    d++;
+  }
+  return d;
+}
+
+/** WKT (POINT, LINESTRING, MULTILINESTRING, POLYGON, MULTIPOLYGON; x y = lon lat) → GeoJSON-shaped geometry. */
+export function parseWkt(wkt: string): Geometry | null {
+  const m = WKT_HEAD.exec(wkt);
+  if (!m) return null;
+  const type = WKT_TYPES[(m[1] as string).toUpperCase()] as string;
+  const nested = parseNested(m[2] as string);
+  if (!nested) return null;
+  const coordinates = atDepth(nested, WKT_DEPTH[type] as number);
+  return coordinates === null ? null : { type, coordinates };
+}
+
+/** Every position of a geometry, whatever its nesting. */
+function positionsOf(v: unknown, out: Position[]): Position[] {
+  if (!Array.isArray(v)) return out;
+  if (typeof v[0] === "number") {
+    if (v.length >= 2 && v.every((n) => typeof n === "number" && Number.isFinite(n))) out.push(v as Position);
+    return out;
+  }
+  for (const c of v) positionsOf(c, out);
+  return out;
+}
+
+/** [minLon, minLat, maxLon, maxLat], or null for a geometry without positions. */
+export function bboxOf(g: Geometry): [number, number, number, number] | null {
+  const ps = positionsOf(g.coordinates, []);
+  if (!ps.length) return null;
+  let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [x = 0, y = 0] of ps) {
+    if (x < minX) minX = x;
+    if (y < minY) minY = y;
+    if (x > maxX) maxX = x;
+    if (y > maxY) maxY = y;
+  }
+  return [minX, minY, maxX, maxY];
+}
+
+/** First line of a (Multi)LineString. */
+function firstLine(g: Geometry): Position[] {
+  if (g.type === "LineString") return g.coordinates as Position[];
+  return ((g.coordinates as Position[][])[0] ?? []) as Position[];
+}
+
+/**
+ * One point that stands for a feature when testing it against an area: a Point itself, the middle vertex of a
+ * line, the bbox centre of a polygon's first outer ring when that lies inside it, else that ring's first vertex.
+ */
+export function representativePoint(g: Geometry): [number, number] | null {
+  if (g.type === "Point") return positionsOf(g.coordinates, [])[0]?.slice(0, 2) as [number, number] | undefined ?? null;
+  if (g.type === "LineString" || g.type === "MultiLineString") {
+    const line = positionsOf(firstLine(g), []);
+    return (line[Math.floor(line.length / 2)]?.slice(0, 2) as [number, number] | undefined) ?? null;
+  }
+  const outer = polygonsOf(g)[0]?.[0];
+  if (!outer) return null;
+  const ring = positionsOf(outer, []);
+  const box = bboxOf({ type: "LineString", coordinates: ring });
+  if (!box) return null;
+  const cx = (box[0] + box[2]) / 2;
+  const cy = (box[1] + box[3]) / 2;
+  return inRing(cx, cy, ring) ? [cx, cy] : ((ring[0]?.slice(0, 2) as [number, number] | undefined) ?? null);
+}

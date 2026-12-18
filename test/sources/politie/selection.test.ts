@@ -2,7 +2,6 @@
 import { describe, expect, test } from "bun:test";
 import { ToolInputError } from "../../../src/core/errors.ts";
 import { radius } from "../../../src/sources/politie/live.ts";
-import { inPoly, km, simplifyGeometry, simplifyRing } from "../../../src/sources/politie/pdok.ts";
 import { label, matchCategories, oneCategory, periodFilter, periodGroups } from "../../../src/sources/politie/selection.ts";
 import { pctChange } from "../../../src/lib/numbers.ts";
 import { base, slug, splitList } from "../../../src/lib/text.ts";
@@ -177,54 +176,4 @@ describe("api.politie.nl + geo helpers", () => {
     expect(radius(undefined)).toBe("5.0");
   });
 
-  test("inPoly on a square, a MultiPolygon and nothing", () => {
-    const sq = { type: "Polygon", coordinates: [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]] };
-    expect(inPoly(0.5, 0.5, sq)).toBe(true);
-    expect(inPoly(1.5, 0.5, sq)).toBe(false);
-    expect(inPoly(5.5, 5.5, { type: "MultiPolygon", coordinates: [sq.coordinates, [[[5, 5], [6, 5], [6, 6], [5, 6], [5, 5]]]] })).toBe(true);
-    expect(inPoly(0.5, 0.5, null)).toBe(false);
-    expect(inPoly(0.5, 0.5, { type: "Point", coordinates: [0.5, 0.5] })).toBe(false);
-  });
-
-  test("km: Dam → Utrecht Centraal ≈ 35 km", () => {
-    const d = km({ lat: 52.3731, lon: 4.8926 }, { lat: 52.0894, lon: 5.1101 });
-    expect(d).toBeGreaterThan(33);
-    expect(d).toBeLessThan(37);
-  });
-
-  test("simplifyRing rounds, drops near-duplicate vertices, keeps the closing vertex", () => {
-    const ring = [
-      [5.12341, 52.1],
-      [5.12349, 52.10001],
-      [5.125, 52.1],
-      [5.125, 52.102],
-      [5.12341, 52.1],
-    ];
-    expect(simplifyRing(ring, 3)).toEqual([
-      [5.123, 52.1],
-      [5.125, 52.1],
-      [5.125, 52.102],
-      [5.123, 52.1],
-    ]);
-  });
-
-  test("simplifyGeometry drops collapsed rings and polygons", () => {
-    const tiny = [
-      [5, 52],
-      [5.00001, 52],
-      [5.00001, 52.00001],
-      [5, 52],
-    ];
-    const big = [
-      [5, 52],
-      [5.1, 52],
-      [5.1, 52.1],
-      [5, 52.1],
-      [5, 52],
-    ];
-    expect(simplifyGeometry({ type: "Polygon", coordinates: [tiny] }, 3)).toBeNull();
-    const mp = simplifyGeometry({ type: "MultiPolygon", coordinates: [[tiny], [big]] }, 2);
-    expect(mp).toEqual({ type: "MultiPolygon", coordinates: [[big]] });
-    expect(simplifyGeometry({ type: "Point", coordinates: [5, 52] }, 3)).toBeNull();
-  });
 });

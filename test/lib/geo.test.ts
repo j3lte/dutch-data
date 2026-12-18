@@ -1,0 +1,99 @@
+/** Geometry helpers (src/lib/geo.ts): point in polygon, distance, simplification, WKT, bbox. */
+import { describe, expect, test } from "bun:test";
+import { bboxOf, inPoly, km, parseWkt, representativePoint, simplifyGeometry, simplifyRing } from "../../src/lib/geo.ts";
+
+/** Square 0..10 with a hole 4..6, plus a separate island 20..21. */
+const WKT = "MULTIPOLYGON(((0 0,10 0,10 10,0 10,0 0),(4 4,6 4,6 6,4 6,4 4)),((20 20,21 20,21 21,20 21,20 20)))";
+
+describe("geo", () => {
+  test("inPoly on a square, a MultiPolygon and nothing", () => {
+    const sq = { type: "Polygon", coordinates: [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]] };
+    expect(inPoly(0.5, 0.5, sq)).toBe(true);
+    expect(inPoly(1.5, 0.5, sq)).toBe(false);
+    expect(inPoly(5.5, 5.5, { type: "MultiPolygon", coordinates: [sq.coordinates, [[[5, 5], [6, 5], [6, 6], [5, 6], [5, 5]]]] })).toBe(true);
+    expect(inPoly(0.5, 0.5, null)).toBe(false);
+    expect(inPoly(0.5, 0.5, { type: "Point", coordinates: [0.5, 0.5] })).toBe(false);
+  });
+
+  test("km: Dam → Utrecht Centraal ≈ 35 km", () => {
+    const d = km({ lat: 52.3731, lon: 4.8926 }, { lat: 52.0894, lon: 5.1101 });
+    expect(d).toBeGreaterThan(33);
+    expect(d).toBeLessThan(37);
+  });
+
+  test("simplifyRing rounds, drops near-duplicate vertices, keeps the closing vertex", () => {
+    const ring = [
+      [5.12341, 52.1],
+      [5.12349, 52.10001],
+      [5.125, 52.1],
+      [5.125, 52.102],
+      [5.12341, 52.1],
+    ];
+    expect(simplifyRing(ring, 3)).toEqual([
+      [5.123, 52.1],
+      [5.125, 52.1],
+      [5.125, 52.102],
+      [5.123, 52.1],
+    ]);
+  });
+
+  test("simplifyGeometry drops collapsed rings and polygons", () => {
+    const tiny = [
+      [5, 52],
+      [5.00001, 52],
+      [5.00001, 52.00001],
+      [5, 52],
+    ];
+    const big = [
+      [5, 52],
+      [5.1, 52],
+      [5.1, 52.1],
+      [5, 52.1],
+      [5, 52],
+    ];
+    expect(simplifyGeometry({ type: "Polygon", coordinates: [tiny] }, 3)).toBeNull();
+    const mp = simplifyGeometry({ type: "MultiPolygon", coordinates: [[tiny], [big]] }, 2);
+    expect(mp).toEqual({ type: "MultiPolygon", coordinates: [[big]] });
+    expect(simplifyGeometry({ type: "Point", coordinates: [5, 52] }, 3)).toBeNull();
+  });
+
+  test("parseWkt: point, lines, polygon with a hole, multipolygon, garbage", () => {
+    expect(parseWkt("POINT(5.12 52.08)")).toEqual({ type: "Point", coordinates: [5.12, 52.08] });
+    expect(parseWkt("LINESTRING(1 2,3 4)")).toEqual({ type: "LineString", coordinates: [[1, 2], [3, 4]] });
+    expect(parseWkt("MULTILINESTRING((1 2,3 4),(5 6,7 8))")).toEqual({ type: "MultiLineString", coordinates: [[[1, 2], [3, 4]], [[5, 6], [7, 8]]] });
+    expect(parseWkt("POLYGON((0 0,1 0,1 1,0 0))")).toEqual({ type: "Polygon", coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] });
+    const mp = parseWkt(WKT);
+    expect(mp?.type).toBe("MultiPolygon");
+    expect((mp?.coordinates as number[][][][]).length).toBe(2);
+    expect((mp?.coordinates as number[][][][])[0]?.[1]?.[0]).toEqual([4, 4]);
+    expect(parseWkt("GEOMETRYCOLLECTION(POINT(1 2))")).toBeNull();
+    expect(parseWkt("nonsense")).toBeNull();
+    expect(parseWkt("POINT(a b)")).toBeNull();
+  });
+
+  test("inPoly respects holes and every part of a MultiPolygon", () => {
+    const g = parseWkt(WKT);
+    expect(inPoly(2, 2, g)).toBe(true);
+    expect(inPoly(5, 5, g)).toBe(false);
+    expect(inPoly(20.5, 20.5, g)).toBe(true);
+    expect(inPoly(15, 15, g)).toBe(false);
+  });
+
+  test("bboxOf covers every part", () => {
+    expect(bboxOf(parseWkt(WKT) as never)).toEqual([0, 0, 21, 21]);
+    expect(bboxOf({ type: "Point", coordinates: [5, 52] })).toEqual([5, 52, 5, 52]);
+    expect(bboxOf({ type: "Polygon", coordinates: [] })).toBeNull();
+  });
+
+  test("representativePoint per geometry type", () => {
+    expect(representativePoint({ type: "Point", coordinates: [5, 52] })).toEqual([5, 52]);
+    expect(representativePoint({ type: "LineString", coordinates: [[0, 0], [1, 1], [2, 2]] })).toEqual([1, 1]);
+    expect(representativePoint({ type: "MultiLineString", coordinates: [[[0, 0], [4, 4], [8, 8]]] })).toEqual([4, 4]);
+    expect(representativePoint({ type: "Polygon", coordinates: [[[0, 0], [2, 0], [2, 2], [0, 2], [0, 0]]] })).toEqual([1, 1]);
+    // U-shape: the bbox centre falls outside, so the first vertex is used
+    const u = { type: "Polygon", coordinates: [[[0, 0], [3, 0], [3, 3], [2, 3], [2, 1], [1, 1], [1, 3], [0, 3], [0, 0]]] };
+    expect(representativePoint(u)).toEqual([0, 0]);
+    expect(representativePoint({ type: "GeometryCollection", coordinates: [] })).toBeNull();
+    expect(representativePoint({ type: "Point", coordinates: ["x"] })).toBeNull();
+  });
+});

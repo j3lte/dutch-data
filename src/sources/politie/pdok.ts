@@ -7,7 +7,7 @@ import { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, UpstreamError } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
 import { DAY_S, PDOK_BREAKER, SOURCE, url, type Params, type Pol, type PolFn, type PolitieError } from "./client.ts";
-import { round } from "../../lib/numbers.ts";
+import { simplifyGeometry, type Geometry } from "../../lib/geo.ts";
 import { getFeatureParams, type FeatureCollection } from "../../lib/wfs.ts";
 import { escapeXml } from "../../lib/xml.ts";
 
@@ -156,86 +156,6 @@ export const locate = Effect.fn("politie.locate")(function* (input: string): Pol
   }
   return yield* inputError(`location not found: ${input}`, "Try 'Straat 12, Plaats', a postcode with huisnummer ('3511AB 99') or a gemeente/wijk/buurt code.");
 });
-
-/** Great-circle distance in km, 2 decimals. */
-export function km(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
-  const R = 6371;
-  const r = Math.PI / 180;
-  const h = Math.sin(((b.lat - a.lat) * r) / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(((b.lon - a.lon) * r) / 2) ** 2;
-  return round(2 * R * Math.asin(Math.sqrt(h)), 2);
-}
-
-export type Position = number[];
-export interface Geometry {
-  type: string;
-  coordinates: unknown;
-}
-
-/** Ray casting on GeoJSON (Multi)Polygon outer rings, [lon, lat]. */
-export function inPoly(lon: number, lat: number, geom: Geometry | null | undefined): boolean {
-  if (!geom) return false;
-  const polys = (geom.type === "Polygon" ? [geom.coordinates] : geom.type === "MultiPolygon" ? geom.coordinates : []) as Position[][][];
-  for (const rings of polys) {
-    const ring = rings[0];
-    if (!ring) continue;
-    let inside = false;
-    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-      const [xi = 0, yi = 0] = ring[i] as Position;
-      const [xj = 0, yj = 0] = ring[j] as Position;
-      if (yi > lat !== yj > lat && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
-    }
-    if (inside) return true;
-  }
-  return false;
-}
-
-/**
- * Round a ring to `decimals` and drop vertices within one grid step of the previous kept one (O(n), keeps the
- * closing vertex). Generalised boundaries have spaced vertices; buurt boundaries shrink ~3× at 4 decimals.
- */
-export function simplifyRing(ring: readonly Position[], decimals: number): Position[] {
-  const f = 10 ** decimals;
-  const step = 1 / f;
-  const out: Position[] = [];
-  let px = Number.NaN;
-  let py = Number.NaN;
-  for (let i = 0; i < ring.length; i++) {
-    const p = ring[i] as Position;
-    const x = Math.round((p[0] ?? 0) * f) / f;
-    const y = Math.round((p[1] ?? 0) * f) / f;
-    const last = i === ring.length - 1;
-    if (!last && out.length && Math.abs(x - px) <= step && Math.abs(y - py) <= step) continue;
-    out.push([x, y]);
-    px = x;
-    py = y;
-  }
-  return out;
-}
-
-/** Simplified copy of a (Multi)Polygon; rings that collapse below 4 vertices are dropped. */
-export function simplifyGeometry(g: Geometry, decimals: number): Geometry | null {
-  function poly(rings: Position[][]): Position[][] {
-    const out: Position[][] = [];
-    for (const r of rings) {
-      const s = simplifyRing(r, decimals);
-      if (s.length >= 4) out.push(s);
-    }
-    return out;
-  }
-  if (g.type === "Polygon") {
-    const p = poly(g.coordinates as Position[][]);
-    return p.length ? { type: "Polygon", coordinates: p } : null;
-  }
-  if (g.type === "MultiPolygon") {
-    const ps: Position[][][] = [];
-    for (const rings of g.coordinates as Position[][][]) {
-      const p = poly(rings);
-      if (p.length) ps.push(p);
-    }
-    return ps.length ? { type: "MultiPolygon", coordinates: ps } : null;
-  }
-  return null;
-}
 
 export interface Boundary {
   code: string;
