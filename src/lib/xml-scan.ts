@@ -1,5 +1,5 @@
 /**
- * Minimal, dependency-free XML helpers for the Rechtspraak feeds, documents and value lists.
+ * Minimal, dependency-free cursor-based XML helpers (Rechtspraak feeds, documents and value lists; BWB toestanden).
  *
  * Not a general XML parser: the service's XML is regular (no CDATA in practice, attributes in double quotes), so a
  * cursor-based scan is enough. Every helper walks its input once with a forward-moving cursor (indexOf from the last
@@ -7,7 +7,7 @@
  * 550 KB search page or a large ruling stays linear. Namespaces differ per element: match on the qualified name the
  * service actually uses (`dcterms:creator`, `rdf:Description`).
  */
-import { decode, type DecodeOptions } from "../../lib/xml.ts";
+import { decode, type DecodeOptions } from "./xml.ts";
 
 export interface XmlElement {
   /** The open tag's attribute text (`rdfs:label="…" resourceIdentifier="…"`), without `<name` and `>`/`/>`. */
