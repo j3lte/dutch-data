@@ -70,7 +70,7 @@ test("liveSearch: uses `all`, rejects a non-SRU body and a bad peildatum", async
   expect(new URL(world().calls[0]?.url ?? "").searchParams.get("query")).toContain('overheidbwb.titel all "algemene wet bestuursrecht"');
   const err = await runTest(Effect.flip(liveSearch(search)), { route: () => text("<html>oops</html>") });
   expect(err).toBeInstanceOf(UpstreamError);
-  for (const peildatum of ["2026-02-30", "18-12-2026", '2026-12-18" or x']) {
+  for (const peildatum of ["2026-02-30", "2026-13-45", "2026-00-10", "18-12-2026", '2026-12-18" or x']) {
     const e = await runTest(Effect.flip(liveSearch({ ...search, peildatum })), { route: () => text(xml) });
     expect(e).toBeInstanceOf(ToolInputError);
   }

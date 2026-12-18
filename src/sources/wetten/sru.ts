@@ -10,6 +10,7 @@ import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { inputError, type SourceUnavailable, ToolInputError, UpstreamError } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
+import { isDay } from "../../lib/dates.ts";
 import { elements, firstText, text } from "../../lib/xml-scan.ts";
 import { norm } from "../../lib/text.ts";
 import type { BwbVersion } from "./types.ts";
@@ -19,8 +20,6 @@ export const SRU = "https://zoekservice.overheid.nl/sru/Search";
 const DAY_S = 86_400;
 const OPEN_END = "9999-12-31";
 const PAGE_MAX = 1000;
-/** The service documents no limit; stay polite. */
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 /**
  * Records fetched for a title search. Live evidence (2026-12-18, "burgerlijk wetboek"): `any` is OR (459 hits), while
  * `all`, `=` and `adj` all mean "every word" (239 hits); there is no exact-phrase title operator. So the query uses
@@ -28,6 +27,7 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
  * exact-title promotion in `pick` sees every candidate.
  */
 const TITLE_WINDOW = 300;
+/** The service documents no limit; stay polite. */
 const THROTTLE = { key: SOURCE, perSecond: 5 } as const;
 
 export function sruUrl(cql: string, start: number, max: number): string {
@@ -91,10 +91,6 @@ function isSruBody(xml: string): boolean {
   return xml.includes("<searchRetrieveResponse") && sruDiagnostic(xml) === undefined;
 }
 
-function validDate(d: string): boolean {
-  return ISO_DATE.test(d) && new Date(`${d}T00:00:00Z`).toISOString().startsWith(d);
-}
-
 /** The message of an SRU `<diagnostics>` body ("Unsupported index (cql.serverChoice)"), if the body is one. */
 export function sruDiagnostic(xml: string): string | undefined {
   if (!xml.includes("<diagnostics")) return undefined;
@@ -143,7 +139,7 @@ function pick(versions: BwbVersion[], query: string | undefined, max: number): B
 
 export const liveSearch = Effect.fn("wetten.liveSearch")(function* (q: LiveQuery): Effect.fn.Return<BwbVersion[], UpstreamError | SourceUnavailable | ToolInputError, Upstream | Cache> {
   // spliced into CQL unquoted: only a real YYYY-MM-DD may pass
-  if (!validDate(q.peildatum)) return yield* inputError(`Ongeldige peildatum: ${q.peildatum}`, "Gebruik YYYY-MM-DD, bijvoorbeeld 2026-12-18.");
+  if (!isDay(q.peildatum)) return yield* inputError(`Ongeldige peildatum: ${q.peildatum}`, "Gebruik YYYY-MM-DD, bijvoorbeeld 2026-12-18.");
   const upstream = yield* Upstream;
   // versions of one id collapse to one row, so ask for more records than rows wanted
   const window = q.query ? TITLE_WINDOW : Math.max(q.max * 3, 20);
