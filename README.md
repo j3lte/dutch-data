@@ -213,6 +213,16 @@ Rijkswaterstaat: water levels, discharges and forecasts per measuring location; 
 | `rws_closures` | Experimental: waterway closures (NtS) |
 | `rws_raw` | Raw Rijkswaterstaat DD-API call |
 
+### NDW (Nationaal Dataportaal Wegverkeer) (`ndw`)
+
+NDW: traffic jams, accidents and roadworks on Dutch roads now; bridge openings. https://opendata.ndw.nu
+
+| Tool | What it does |
+|---|---|
+| `ndw_traffic_now` | Traffic jams, accidents and roadworks now |
+| `ndw_bridge_openings` | Bridge openings now and planned |
+| `ndw_raw` | Raw NDW DATEX II situations |
+
 ### data.overheid.nl (`overheid`)
 
 Which government source/API answers a data need; query Socrata/ArcGIS/OGC/WFS/CSV datasets. https://data.overheid.nl

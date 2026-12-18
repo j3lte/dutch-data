@@ -6,6 +6,7 @@
 import { Effect } from "effect";
 import { fromPure, inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
+import { PROVINCIES } from "../../lib/provinces.ts";
 import { type AccidentFilter, accidentFeatures, accidentHits, BRON, cqlFor, LAST_YEAR, officialGemeente, typeNameFor } from "./bron.ts";
 
 type BronError = ToolInputError | UpstreamError | SourceUnavailable;
@@ -13,7 +14,7 @@ export type Groep = "jaar" | "afloop" | "aard" | "provincie" | "bebouwdeKom" | "
 
 export const GROUP_VALUES = {
   afloop: ["dodelijk", "letsel", "ums"],
-  provincie: ["Groningen", "Friesland", "Drenthe", "Overijssel", "Flevoland", "Gelderland", "Utrecht", "Noord-Holland", "Zuid-Holland", "Zeeland", "Noord-Brabant", "Limburg"],
+  provincie: PROVINCIES,
   aard: ["Onbekend", "Flank", "Kop/staart", "Vast voorwerp", "Frontaal", "Eenzijdig", "Los voorwerp", "Voetganger", "Geparkeerd voertuig", "Dier"],
   wegbeheerder: ["Rijk", "Provincie", "Gemeente", "Waterschap", "Overig"],
   bebouwdeKom: ["binnen", "buiten"],

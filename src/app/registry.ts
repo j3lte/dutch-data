@@ -15,12 +15,13 @@ import { source as overheid } from "../sources/overheid/index.ts";
 import { source as politie } from "../sources/politie/index.ts";
 import { source as rechtspraak } from "../sources/rechtspraak/index.ts";
 import { source as tk } from "../sources/tk/index.ts";
+import { source as ndw } from "../sources/ndw/index.ts";
 import { source as rws } from "../sources/rws/index.ts";
 import { source as wetten } from "../sources/wetten/index.ts";
 import { VERSION } from "../version.ts";
 
 /** Data sources, in the order tools are listed. */
-const DATA_SOURCES: readonly Source[] = [cbs, politie, tk, rechtspraak, wetten, rws, overheid];
+const DATA_SOURCES: readonly Source[] = [cbs, politie, tk, rechtspraak, wetten, rws, ndw, overheid];
 
 const META_ID = "dutch-data";
 

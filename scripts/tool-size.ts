@@ -34,6 +34,8 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   // 12 085 bytes for ten tools (2026-12-18): rws_road, rws_assets (12 asset kinds as an enum), rws_waterway_objects and
   // the experimental rws_closures added
   rws: 13_300,
+  // measured 2 500 (3 tools)
+  ndw: 2_800,
 };
 
 export interface ToolSize {

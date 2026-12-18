@@ -1,0 +1,77 @@
+/**
+ * Live smoke tests against NDW's open DATEX II feeds (opendata.ndw.nu), with VILD (GDR) and FIS for names. Network.
+ * `CACHE_DIR=$(mktemp -d) bun run test:live ndw [case]`.
+ */
+import { roadKey } from "../../src/lib/roads.ts";
+import { callTool } from "../support/call-tool.ts";
+import { assert, type LiveCase } from "./index.ts";
+
+type Row = Record<string, unknown>;
+
+async function obj(name: string, input: Record<string, unknown> = {}): Promise<Row> {
+  return (await callTool(name, input)) as Row;
+}
+
+function rows(x: unknown): Row[] {
+  assert(Array.isArray(x), "expected an array");
+  return x as Row[];
+}
+
+const SOORTEN = new Set(["file", "ongeval", "werk", "overig"]);
+
+export const cases: LiveCase[] = [
+  {
+    name: "traffic now",
+    async run() {
+      const r = await obj("ndw_traffic_now", { limit: 50 });
+      assert(Number(r.totaalLandelijk) > 0, "no situations in the whole country");
+      const list = rows(r.situaties);
+      assert(list.length > 0 && list.every((x) => SOORTEN.has(String(x.soort))), "rows without a known soort");
+      assert(String(r.bron).startsWith("NDW actueel beeld, 20"), `bron: ${r.bron}`);
+    },
+  },
+  {
+    name: "traffic A2",
+    async run() {
+      const list = rows((await obj("ndw_traffic_now", { wegnummer: "A2", limit: 100 })).situaties);
+      assert(list.every((x) => roadKey(String(x.weg)) === "A2" || roadKey(String(x.ookWeg ?? "")) === "A2"), "a row off the A2");
+    },
+  },
+  {
+    name: "traffic bij Utrecht",
+    async run() {
+      const list = rows((await obj("ndw_traffic_now", { bij: "Utrecht", limit: 100 })).situaties);
+      const d = list.map((x) => Number(x.afstandKm));
+      assert(d.every((x, i) => x <= 15 && (i === 0 || x >= (d[i - 1] ?? 0))), `distances not within 15 km or unsorted: ${d}`);
+    },
+  },
+  {
+    name: "bridge openings",
+    async run() {
+      const r = await obj("ndw_bridge_openings", { limit: 100 });
+      const list = rows(r.bruggen);
+      assert(list.length > 0, "no bridges");
+      for (const b of list) {
+        const o = rows(b.openingen).map((x) => String(x.van));
+        assert(o.length > 0 && o.length <= 5 && o.every((v, i) => i === 0 || v >= (o[i - 1] ?? "")), `openings unsorted: ${o}`);
+      }
+      const open = list.map((b) => b.nuOpen === true);
+      assert(open.every((v, i) => i === 0 || !v || (open[i - 1] ?? false)), "an open bridge after a closed one");
+    },
+  },
+  {
+    name: "bridge openings bij Haarlem",
+    async run() {
+      const list = rows((await obj("ndw_bridge_openings", { bij: "Haarlem", limit: 50 })).bruggen);
+      assert(list.every((b) => Number((b.brug as Row).afstandKm) <= 15), "a bridge further than 15 km");
+    },
+  },
+  {
+    name: "raw actueel_beeld limit 1",
+    async run() {
+      const r = await obj("ndw_raw", { feed: "actueel_beeld", limit: 1 });
+      assert(Number(r.situaties) > 0 && r.getoond === 1, `situaties ${r.situaties}, getoond ${r.getoond}`);
+      assert(String(r.xml).startsWith("<sit:situation "), "xml is no situation");
+    },
+  },
+];
