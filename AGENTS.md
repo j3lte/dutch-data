@@ -305,5 +305,6 @@ When upgrading Effect (`effect`, `@effect/platform-node`, `@effect/platform-bun`
   `dutch-data wetten index --quiet` child after a one-shot CLI call), never per tool call, never in parallel, one
   process at a time (lease in the index file). The one exception to "background only": a one-shot CLI call may run a
   catch-up inline, bounded to 5 s (`CLI_CATCH_UP_MS`, a few SRU pages at most); the full build and long gaps always go
-  to the detached child. `WETTEN_INDEX=off` disables all of it in every mode. Law texts are fetched one version at a
+  to the detached child. A failed build or catch-up is not started again automatically within an hour; a catch-up of
+  more than 25 000 records becomes a full build. `WETTEN_INDEX=off` disables all of it in every mode. Law texts are fetched one version at a
   time, only when read. No other source may bulk download without the same written exception here.

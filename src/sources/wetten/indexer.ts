@@ -10,6 +10,11 @@
  *   take effect) since it was built, or is older than 30 days.
  * - Every writer holds the lease (one build across processes on one CACHE_DIR), renewed per page; a lost lease or a
  *   refused upsert (another builder took over) aborts the run.
+ * - A failed build or catch-up is not started again automatically within RETRY_AFTER_MS of its start (stamped in the
+ *   index): without that, every later call (or every new CLI process) would start another 70 MB build. The hand
+ *   command `dutch-data wetten index` ignores this.
+ * - A catch-up whose first page counts more than CATCH_UP_MAX_RECORDS (a mass re-stamp upstream) stops and runs a
+ *   full build instead: paging it would cost as much as a build and could run into MAX_PAGES.
  *
  * Spike 2026-12-18 (live SRU): `dcterms.modified>=2026-12-17` gave 197 records, `>=2026-12-01` 1,512; none had a
  * `geldigheidsperiode_startdatum` after today (latest 2026-12-15). `overheidbwb.geldigheidsdatum=2027-01-17` and
@@ -59,13 +64,23 @@ const PAGE_TIMEOUT_MS = 60_000;
 const PAGE_MAX_BYTES = 32 * 1024 * 1024;
 /** 23 pages today; a runaway `nextRecordPosition` must not page forever. */
 const MAX_PAGES = 200;
+const RETRY_AFTER_MS = 3_600_000;
+/** A day of changes is a few hundred records; a month ~1,500. More than this is a re-stamp: a full build is cheaper. */
+const CATCH_UP_MAX_RECORDS = 25_000;
 
 type RunError = IndexAborted | UpstreamError | SourceUnavailable;
 
 type Needs = Upstream | Cache | SqliteFiles | AppConfig | Memo;
 
-/** Why a run stopped. Internal: callers see "failed" and the log the reason. */
-class IndexAborted extends Data.TaggedError("IndexAborted")<{ reason: string }> {}
+/**
+ * Why a run stopped. Internal: callers see "failed" and the log the reason. `tooMany`: a catch-up's first page counted
+ * more records than its limit; nothing was written, a full build takes over.
+ */
+class IndexAborted extends Data.TaggedError("IndexAborted")<{ reason: string; tooMany?: number }> {}
+
+function isTooMany(e: unknown): e is IndexAborted {
+  return e instanceof IndexAborted && e.tooMany !== undefined;
+}
 
 /** A lease owner id, unique per process and run. */
 export const indexOwner = Effect.fn("wetten.indexOwner")(function* (): Effect.fn.Return<string> {
@@ -83,6 +98,11 @@ export function rebuildDue(builtAt: number | null, now: number): boolean {
   if (builtAt === null) return true;
   if (now - builtAt > REBUILD_MS) return true;
   return dayAt(now) >= nextHalfYear(dayAt(builtAt));
+}
+
+/** A run started at `startedAt` (and failed, or it would have left its result) is too recent to start again. */
+function tooSoon(startedAt: number | null, now: number): boolean {
+  return startedAt !== null && now - startedAt < RETRY_AFTER_MS;
 }
 
 function catchUpDue(st: IndexState, now: number): boolean {
@@ -116,13 +136,23 @@ function nextStart(p: Page, start: number): Effect.Effect<number | undefined, In
   return p.next > start ? Effect.succeed(p.next) : Effect.fail(new IndexAborted({ reason: `nextRecordPosition ${p.next} after ${start}` }));
 }
 
-/** Pages `cql` one request at a time into generation `gen`, renewing `owner`'s lease after each page. */
-const pageInto = Effect.fn("wetten.pageInto")(function* (db: IndexDb, owner: string, cql: string, gen: number): Effect.fn.Return<number, IndexAborted | UpstreamError | SourceUnavailable, Upstream> {
+/**
+ * Pages `cql` one request at a time into generation `gen`, renewing `owner`'s lease after each page. `limit`: abort
+ * (`tooMany`), before writing anything, when the first page counts more records.
+ */
+const pageInto = Effect.fn("wetten.pageInto")(function* (
+  db: IndexDb,
+  owner: string,
+  cql: string,
+  gen: number,
+  limit = Number.POSITIVE_INFINITY,
+): Effect.fn.Return<number, IndexAborted | UpstreamError | SourceUnavailable, Upstream> {
   let start: number | undefined = 1;
   let count = 0;
   for (let pages = 0; start !== undefined; pages++) {
     if (pages >= MAX_PAGES) return yield* new IndexAborted({ reason: `more than ${MAX_PAGES} pages` });
     const p: Page = yield* fetchPage(cql, start);
+    if (pages === 0 && p.total > limit) return yield* new IndexAborted({ reason: `${p.total} records over ${limit}`, tooMany: p.total });
     if (!(yield* db.upsertVersions(gen, p.versions))) return yield* new IndexAborted({ reason: `generation ${gen} was taken over` });
     if (!(yield* db.renewLease(owner))) return yield* new IndexAborted({ reason: "lease lost" });
     count += p.versions.length;
@@ -171,23 +201,41 @@ export const buildIndex = Effect.fn("wetten.buildIndex")(function* (owner: strin
   return yield* underLease(db, owner, "build", fullBuild(db, owner));
 });
 
-const incremental = Effect.fn("wetten.incremental")(function* (db: IndexDb, owner: string, gen: number, since: number): Effect.fn.Return<"caught-up", IndexAborted | UpstreamError | SourceUnavailable, Upstream> {
+const incremental = Effect.fn("wetten.incremental")(function* (db: IndexDb, owner: string, gen: number, since: number): Effect.fn.Return<"caught-up" | "rebuild", IndexAborted | UpstreamError | SourceUnavailable, Upstream> {
   const startedAt = yield* Clock.currentTimeMillis;
+  yield* db.markCatchUpStarted(startedAt);
   // `>=` the day itself: a record changed later that day than the last run is read again, never missed
-  yield* pageInto(db, owner, `dcterms.modified>=${dayAt(since)}`, gen);
+  const paged = yield* pageInto(db, owner, `dcterms.modified>=${dayAt(since)}`, gen, CATCH_UP_MAX_RECORDS).pipe(
+    Effect.catchIf(isTooMany, (e) => Effect.logInfo("wetten index catch-up too large, full build instead").pipe(Effect.annotateLogs({ total: e.tooMany }), Effect.as(undefined))),
+  );
+  if (paged === undefined) return "rebuild";
   yield* db.markCaughtUp(startedAt, dayAt(startedAt));
   return "caught-up";
 });
 
-/** The daily catch-up of the live generation; a full build instead when none exists or a rebuild is due. */
-export const catchUp = Effect.fn("wetten.catchUp")(function* (owner: string): Effect.fn.Return<CatchUpResult, never, Needs> {
+/** The full build a too-large catch-up asks for, unless a build started within the hour (and failed) and not `force`. */
+const buildInstead = Effect.fn("wetten.buildInstead")(function* (db: IndexDb, owner: string, force: boolean): Effect.fn.Return<BuildResult, never, Needs> {
+  const st = yield* db.state();
+  if (!force && tooSoon(st.buildStartedAt, yield* Clock.currentTimeMillis)) {
+    yield* Effect.logWarning("wetten index catch-up too large, and a build started within the hour: not starting another");
+    return "failed";
+  }
+  return yield* buildIndex(owner);
+});
+
+/**
+ * The daily catch-up of the live generation; a full build instead when none exists, a rebuild is due, or the catch-up
+ * is too large to page. `force` (the hand command): that last build ignores the retry guard.
+ */
+export const catchUp = Effect.fn("wetten.catchUp")(function* (owner: string, opts: { force?: boolean } = {}): Effect.fn.Return<CatchUpResult, never, Needs> {
   const db = yield* indexDb();
   const st = yield* db.state();
   const now = yield* Clock.currentTimeMillis;
   if (st.generation === null || rebuildDue(st.builtAt, now)) return yield* buildIndex(owner);
   const gen = st.generation;
   const since = st.caughtUpAt ?? st.builtAt ?? now;
-  return yield* underLease(db, owner, "catch-up", incremental(db, owner, gen, since));
+  const result = yield* underLease(db, owner, "catch-up", incremental(db, owner, gen, since));
+  return result === "rebuild" ? yield* buildInstead(db, owner, opts.force === true) : result;
 });
 
 /** Start `run` the way this process may: a background fiber on a server, else the CLI route `cli`. */
@@ -217,17 +265,20 @@ const inlineCatchUp = Effect.fn("wetten.inlineCatchUp")(function* (): Effect.fn.
 const refresh = Effect.fn("wetten.refresh")(function* (st: IndexState): Effect.fn.Return<void, never, Needs | Background> {
   const now = yield* Clock.currentTimeMillis;
   if (st.building || !catchUpDue(st, now)) return;
+  const rebuild = rebuildDue(st.builtAt, now);
+  // the old index keeps answering "ready": without this a failed rebuild or catch-up would restart on every call
+  if (tooSoon(rebuild ? st.buildStartedAt : st.catchUpStartedAt, now)) return;
   // a full rebuild or a long gap never fits the CLI's 5 s budget: the child runs catchUp (a rebuild when due)
   const since = st.caughtUpAt ?? st.builtAt ?? now;
-  const toChild = rebuildDue(st.builtAt, now) || now - since > CLI_INLINE_GAP_MS;
+  const toChild = rebuild || now - since > CLI_INLINE_GAP_MS;
   yield* trigger(catchUp, toChild ? childOnce("catch-up") : inlineCatchUp());
 });
 
 /**
  * Whether the index can answer this call, starting a build or catch-up when one is due (never waiting for a build).
  * "building": no usable index yet, a build runs or was started; "disabled": `CACHE_DISABLED`, or `WETTEN_INDEX=off`
- * with no index; "unavailable": the index file cannot be used, or (CLI) the index child could not be started, so no
- * build is coming and the call answers live.
+ * with no index; "unavailable": the index file cannot be used, a build failed within the hour, or (CLI) the index
+ * child could not be started, so no build is coming and the call answers live.
  */
 export const ensureIndex = Effect.fn("wetten.ensureIndex")(function* (): Effect.fn.Return<IndexNote, never, Needs | Background> {
   const config = yield* AppConfig;
@@ -240,5 +291,6 @@ export const ensureIndex = Effect.fn("wetten.ensureIndex")(function* (): Effect.
     return "ready";
   }
   if (st.building) return "building";
+  if (tooSoon(st.buildStartedAt, yield* Clock.currentTimeMillis)) return "unavailable";
   return (yield* trigger(buildIndex, childOnce("build"))) || config.processMode === "server" ? "building" : "unavailable";
 });

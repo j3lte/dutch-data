@@ -66,6 +66,10 @@ export interface IndexState {
   generation: number | null;
   builtAt: number | null;
   caughtUpAt: number | null;
+  /** When a build that has not finished (failed, or still running) began its generation (epoch ms). */
+  buildStartedAt: number | null;
+  /** When a catch-up that has not finished (failed, or still running) started (epoch ms). */
+  catchUpStartedAt: number | null;
   coverage: { from: string; to: string } | null;
   /** A build lease is held (by any process). */
   building: boolean;
@@ -89,16 +93,24 @@ export interface ArtikelHit {
 
 export interface IndexDb {
   state(): Effect.Effect<IndexState>;
-  /** A new, invisible generation (0 when the index is unavailable). Drops abandoned staging rows. Hold the lease. */
+  /**
+   * A new, invisible generation (0 when the index is unavailable). Drops abandoned staging rows and stamps
+   * `buildStartedAt`. Hold the lease.
+   */
   beginGeneration(): Effect.Effect<number>;
+  /** Stamps `catchUpStartedAt`: a failed catch-up is then not retried automatically for a while. Hold the lease. */
+  markCatchUpStarted(at: number): Effect.Effect<void>;
   /**
    * One transaction per call (one SRU page). Missing citeertitel is filled from a stored law. False (nothing written)
    * unless `gen` is the newest generation begun or the current one: a stale builder's generation was taken over.
    */
   upsertVersions(gen: number, vs: readonly BwbVersion[]): Effect.Effect<boolean>;
-  /** One transaction: `gen` becomes current, older generations go. False when `gen` is not the newest one begun. */
+  /**
+   * One transaction: `gen` becomes current, older generations go, `buildStartedAt` is cleared. False when `gen` is not
+   * the newest one begun.
+   */
   switchGeneration(gen: number, meta: { builtAt: number; coverageFrom: string }): Effect.Effect<boolean>;
-  /** After a catch-up of the current generation: when, and the day the index now covers up to. */
+  /** After a catch-up of the current generation: when, and the day the index now covers up to; clears `catchUpStartedAt`. */
   markCaughtUp(at: number, coverageTo: string): Effect.Effect<void>;
   /** Regelingen (distinct BWB ids) in the current generation; 0 without one. */
   regelingen(): Effect.Effect<number>;
@@ -504,20 +516,33 @@ function readState(db: SqliteDb, now: number, fts: boolean): IndexState {
     generation: numberOf(m.get("generation")),
     builtAt: numberOf(m.get("built_at")),
     caughtUpAt: numberOf(m.get("caught_up_at")),
+    buildStartedAt: numberOf(m.get("build_started_at")),
+    catchUpStartedAt: numberOf(m.get("catch_up_started_at")),
     coverage: from && to ? { from, to } : null,
     building: lease !== undefined && lease.expires_at > now,
   };
 }
 
-const UNAVAILABLE: IndexState = { available: false, fts: false, generation: null, builtAt: null, caughtUpAt: null, coverage: null, building: false };
+const UNAVAILABLE: IndexState = {
+  available: false,
+  fts: false,
+  generation: null,
+  builtAt: null,
+  caughtUpAt: null,
+  buildStartedAt: null,
+  catchUpStartedAt: null,
+  coverage: null,
+  building: false,
+};
 
-function beginGen(db: SqliteDb): number {
+function beginGen(db: SqliteDb, now: number): number {
   return inTransaction(db, () => {
     const cur = currentGen(db);
     // rows of a build that died before its switch
     db.prepare("DELETE FROM versions WHERE gen <> ?").run(cur ?? -1);
     const next = Math.max(lastGen(db), cur ?? 0) + 1;
     setMeta(db, "last_gen", next);
+    setMeta(db, "build_started_at", now);
     return next;
   });
 }
@@ -553,6 +578,7 @@ function switchGen(db: SqliteDb, gen: number, meta: { builtAt: number; coverageF
     setMeta(db, "caught_up_at", meta.builtAt);
     setMeta(db, "coverage_from", meta.coverageFrom);
     setMeta(db, "coverage_to", meta.coverageFrom);
+    db.prepare("DELETE FROM meta WHERE key = 'build_started_at'").run();
     db.prepare("DELETE FROM versions WHERE gen < ?").run(gen);
     return true;
   });
@@ -562,6 +588,7 @@ function markCaughtUp(db: SqliteDb, at: number, coverageTo: string): void {
   inTransaction(db, () => {
     setMeta(db, "caught_up_at", at);
     setMeta(db, "coverage_to", coverageTo);
+    db.prepare("DELETE FROM meta WHERE key = 'catch_up_started_at'").run();
   });
 }
 
@@ -803,6 +830,7 @@ function make(st: St): IndexDb {
   return {
     state: () => state(st),
     beginGeneration: () => withDb(st, 0, beginGen),
+    markCatchUpStarted: (at) => withDb(st, undefined, (db) => setMeta(db, "catch_up_started_at", at)),
     upsertVersions: (gen, vs) => withDb(st, false, (db) => upsertAll(db, gen, vs)),
     switchGeneration: (gen, meta) => withDb(st, false, (db) => switchGen(db, gen, meta)),
     markCaughtUp: (at, coverageTo) => withDb(st, undefined, (db) => markCaughtUp(db, at, coverageTo)),

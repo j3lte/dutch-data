@@ -70,7 +70,8 @@ const indexCommand = Effect.fn("wetten.indexCommand")(function* (args: readonly 
   if (config.cacheDisabled) return yield* inputError("the wetten index lives in the cache directory: unset CACHE_DISABLED to build it");
   const startedAt = yield* Clock.currentTimeMillis;
   const owner = yield* indexOwner();
-  const run: Effect.Effect<CatchUpResult, never, ToolServices> = opts.catchUp ? catchUp(owner) : buildIndex(owner);
+  // by hand the retry guard does not apply; the CLI's child (`--quiet`) is an automatic run and keeps it
+  const run: Effect.Effect<CatchUpResult, never, ToolServices> = opts.catchUp ? catchUp(owner, { force: !opts.quiet }) : buildIndex(owner);
   const progress = opts.quiet || config.logLevelSet ? run : run.pipe(Effect.provideService(References.MinimumLogLevel, "Info"));
   const result = yield* progress;
   if (result === "failed") return yield* inputError("wetten index failed (the cause is in the log above)");

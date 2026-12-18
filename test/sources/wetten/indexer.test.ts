@@ -203,15 +203,29 @@ describe("a build killed halfway", () => {
     expect(out.otherCanTake).toBe(true);
   });
 
-  /** A dead builder: an expired lease of another owner and its unswitched staging rows. */
+  /**
+   * A dead builder: an expired lease of another owner and its unswitched staging rows, begun over an hour ago (an
+   * automatic run waits an hour after a build that did not finish).
+   */
   const deadBuilder = Effect.fn("test.deadBuilder")(function* () {
     const db = yield* indexDb();
     yield* db.takeLease("dead", 1);
     const gen = yield* db.beginGeneration();
     yield* db.upsertVersions(gen, [version("BWBR0000777")]);
+    const file = join(world().cacheDir, INDEX_FILE);
+    yield* Effect.promise(() => setMeta(file, "build_started_at", Date.now() - 2 * HOUR));
     yield* Effect.sleep(5);
     return db;
   });
+
+  async function setMeta(file: string, key: string, value: number): Promise<void> {
+    const raw = await openDb(file);
+    try {
+      raw.prepare("UPDATE meta SET value = ? WHERE key = ?").run(String(value), key);
+    } finally {
+      raw.close();
+    }
+  }
 
   async function versionRows(cacheDir: string, bwbId: string): Promise<number> {
     const raw = await openDb(join(cacheDir, INDEX_FILE));
@@ -486,5 +500,153 @@ describe("ensureIndex", () => {
     const note = await runTest(ensureIndex().pipe(Effect.provideService(SpawnChild, spawned.spawn)), { env: { CACHE_DISABLED: "true" }, route: threePages().route });
     expect(note).toBe("disabled");
     expect(spawned.calls).toHaveLength(0);
+  });
+});
+
+// Builds fail on page 1 here: one SRU request per run, so the source throttle (5/s) never waits on the TestClock.
+describe("no automatic retry within an hour of a failed run", () => {
+  const NOW = Date.parse("2026-12-18T10:00:00Z");
+
+  test("server mode: a failed build is not restarted by the next call, but is after 1 h", async () => {
+    const out = await runTest(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(NOW);
+        const result = yield* buildIndex("me");
+        const st = yield* (yield* indexDb()).state();
+        const callsAfterFail = sruCalls().length;
+        const soon = yield* ensureIndex();
+        const forksSoon = world().forks.length;
+        yield* TestClock.adjust(HOUR);
+        const later = yield* ensureIndex();
+        return { result, st, callsAfterFail, soon, forksSoon, later };
+      }),
+      { clock: "test", processMode: "server", route: threePages({ fail: "1" }).route },
+    );
+    expect(out.result).toBe("failed");
+    expect(out.st.buildStartedAt).toBe(NOW);
+    expect(out.callsAfterFail).toBe(1);
+    expect(out.soon).toBe("unavailable");
+    expect(out.forksSoon).toBe(0);
+    expect(out.later).toBe("building");
+    expect(world().forks.filter((f) => f.started)).toEqual([{ key: "wetten-index", started: true }]);
+  });
+
+  test("cli mode: a failed build is not respawned for 1 h", async () => {
+    const spawned = recorder();
+    const notes = await runTest(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(NOW);
+        yield* buildIndex("me");
+        const soon = yield* ensureIndex();
+        yield* TestClock.adjust(HOUR);
+        return [soon, yield* ensureIndex()];
+      }).pipe(Effect.provideService(SpawnChild, spawned.spawn)),
+      { clock: "test", route: threePages({ fail: "1" }).route },
+    );
+    expect(notes).toEqual(["unavailable", "building"]);
+    expect(spawned.calls).toHaveLength(1);
+  });
+
+  test("a rebuild that failed with an old index in place is not restarted within 1 h", async () => {
+    const spawned = recorder();
+    const out = await runTest(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(NOW);
+        yield* seed(NOW - 40 * DAY);
+        const result = yield* buildIndex("me");
+        const soon = yield* ensureIndex();
+        const spawnedSoon = spawned.calls.length;
+        yield* TestClock.adjust(HOUR);
+        const later = yield* ensureIndex();
+        return { result, soon, spawnedSoon, later };
+      }).pipe(Effect.provideService(SpawnChild, spawned.spawn)),
+      { clock: "test", route: threePages({ fail: "1" }).route },
+    );
+    expect(out.result).toBe("failed");
+    expect(out.soon).toBe("ready");
+    expect(out.spawnedSoon).toBe(0);
+    expect(out.later).toBe("ready");
+    expect(spawned.calls).toHaveLength(1);
+  });
+
+  test("cli mode: a failed inline catch-up is not repeated for 1 h", async () => {
+    const failing: Route = (u) => (u.hostname === "zoekservice.overheid.nl" ? text("<html>Onderhoud</html>", 200, "text/html") : undefined);
+    const out = await runTest(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(NOW);
+        const db = yield* seed(NOW - 25 * HOUR);
+        yield* ensureIndex();
+        const st = yield* db.state();
+        const afterFirst = sruCalls().length;
+        yield* ensureIndex();
+        const afterSecond = sruCalls().length;
+        yield* TestClock.adjust(HOUR);
+        yield* ensureIndex();
+        return { st, afterFirst, afterSecond, afterHour: sruCalls().length };
+      }).pipe(Effect.provideService(SpawnChild, recorder().spawn)),
+      { clock: "test", route: failing },
+    );
+    expect(out.st.catchUpStartedAt).toBe(NOW);
+    expect(out.afterFirst).toBe(1);
+    expect(out.afterSecond).toBe(1);
+    expect(out.afterHour).toBe(2);
+  });
+
+  test("the hand command ignores the guard: buildIndex runs right after a failure", async () => {
+    const calls = await runTest(
+      Effect.gen(function* () {
+        yield* buildIndex("me");
+        yield* buildIndex("me");
+        return sruCalls().length;
+      }),
+      { route: threePages({ fail: "1" }).route },
+    );
+    expect(calls).toBe(2);
+  });
+});
+
+// Live clock: a catch-up page followed by a build page meets the source throttle, which would wait on a TestClock.
+describe("a catch-up too large for paging", () => {
+  const mass: Route = (u) => {
+    if (u.hostname !== "zoekservice.overheid.nl") return undefined;
+    const q = query(u);
+    // a mass re-stamp: 30,000 records modified since yesterday
+    if (q.startsWith("dcterms.modified")) return text(page(["BWBR0000009"], 30_000, 1001));
+    return text(page(["BWBR0000001"], 1));
+  };
+
+  test("a first page over 25,000 records stops and runs a full build instead", async () => {
+    const builtAt = Date.now() - 25 * HOUR;
+    const out = await runTest(
+      Effect.gen(function* () {
+        const db = yield* seed(builtAt);
+        const result = yield* catchUp("me");
+        return { result, hit: yield* db.byBwbId("BWBR0000009", dayAt(Date.now())) };
+      }),
+      { route: mass },
+    );
+    expect(out.result).toBe("built");
+    expect(sruCalls().map(query)).toEqual([`dcterms.modified>=${dayAt(builtAt)}`, `overheidbwb.geldigheidsdatum=${dayAt(Date.now())}`]);
+    // the catch-up page was not written: the full build is the source of truth
+    expect(out.hit).toBeUndefined();
+  });
+
+  test("the full build instead respects the 1 h guard after a failed build; the hand command does not", async () => {
+    const builtAt = Date.now() - 25 * HOUR;
+    const out = await runTest(
+      Effect.gen(function* () {
+        const db = yield* seed(builtAt);
+        // a build that died after beginning its generation, just now
+        yield* db.beginGeneration();
+        const auto = yield* catchUp("me");
+        const autoQueries = sruCalls().map(query);
+        const hand = yield* catchUp("me", { force: true });
+        return { auto, autoQueries, hand };
+      }),
+      { route: mass },
+    );
+    expect(out.auto).toBe("failed");
+    expect(out.autoQueries).toEqual([`dcterms.modified>=${dayAt(builtAt)}`]);
+    expect(out.hand).toBe("built");
   });
 });

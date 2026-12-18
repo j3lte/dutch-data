@@ -457,7 +457,7 @@ describe("disabled", () => {
       }),
       { env: { CACHE_DISABLED: "true" } },
     );
-    expect(r.st).toEqual({ available: false, fts: false, generation: null, builtAt: null, caughtUpAt: null, coverage: null, building: false });
+    expect(r.st).toEqual({ available: false, fts: false, generation: null, builtAt: null, caughtUpAt: null, buildStartedAt: null, catchUpStartedAt: null, coverage: null, building: false });
     expect(r).toMatchObject({ gen: 0, hits: [], byId: undefined, lease: false, renew: false, law: undefined, arts: [], all: [], file: false });
   });
 
