@@ -75,9 +75,13 @@ refused when regions × periods × bands exceeds maxRows: narrow regions or peri
 | `cbs_query` table `"03759ned"`, measures `"M000352"`, period `"2025"`, aggregateTo `"veiligheidsregio"` | inwoners per veiligheidsregio on 1 January 2025: 25 rows, no nulls, together 18 044 027 (verified 2026-12-18) |
 | same, perInhabitant true on a count table, or compareTo `"2020"` | rate per region over the summed inwoners of its gemeenten, or the change in the regions' sums |
 
-aggregateTo sums gemeente rows by the "Gebieden in Nederland" of each row's year (1996 onwards; another year takes
-the nearest). Only counts add up: a %, an average or an index would need each gemeente's denominator and is refused.
+aggregateTo sums gemeente rows by the "Gebieden in Nederland" of each row's year, from 2013 on (earlier years are
+refused before any request; a year beyond the newest table takes the nearest, and `let` says so; a table without
+periods takes the year in its title). Only counts add up: a %, an average or an index would need each gemeente's denominator and is refused.
 A region is null when one of its gemeenten has no value in that period, and `aggregatie.ontbrekend` names them.
+With compareTo or trend columns, `aggregatie.ledenGewijzigd` lists regions whose member gemeenten differ between the
+two periods. Mergers inside a region also put it there (its area is the same); a gemeente moving in or out (Leerdam
+and Zederik joined VR Utrecht in 2019) makes part of the change the boundary.
 
 ## Per 1 000 inwoners
 

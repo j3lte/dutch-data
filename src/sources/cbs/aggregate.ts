@@ -38,8 +38,14 @@ export const AGGREGATE_HINT =
 const GM_HINT = "aggregateTo sums gemeenten: leave the region out (all gemeenten), use `within` (a provincie or region) or list GM codes.";
 /** Each classification year is one Gebieden in Nederland request (~440 KB, cached): a bound on a call. */
 export const MAX_YEARS = 10;
-/** No time dimension: the year key of the current classification. */
+/** No time dimension and no year in the table: the year key of the current classification. */
 const NO_YEAR = 9999;
+/**
+ * The first Gebieden in Nederland this code can load: 2003–2012 answer 404 on v4 Observations although the catalog
+ * lists them on v4, 1996–2002 have a `Gemeenten` dimension instead of RegioS (checked 2026-12-18).
+ */
+export const MIN_YEAR = 2013;
+const YEAR = /(?:19|20)\d{2}/g;
 const GM = /^GM/;
 const LIST_GEMEENTEN = 10;
 const LIST_ENTRIES = 25;
@@ -79,13 +85,25 @@ function regionObject(g: Gebied, re: RegExp): { code: string; naam: string } | u
   return undefined;
 }
 
-/** The classification year for a data year: its own, else the nearest (ties to the earlier); no time: the current year's. */
+/**
+ * The classification year for a data year: its own, else the nearest loadable one (MIN_YEAR on; ties to the earlier);
+ * no year at all: the current year's.
+ */
 export function pickYear(avail: readonly number[], y: number, now: number): number {
   const want = y === NO_YEAR ? now : y;
-  let best = avail[0] ?? want;
+  let best: number | undefined;
   // ~30 classification years: constant work per data year
-  for (const a of avail) if (Math.abs(a - want) < Math.abs(best - want)) best = a;
-  return best;
+  for (const a of avail) if (a >= MIN_YEAR && (best === undefined || Math.abs(a - want) < Math.abs(best - want))) best = a;
+  return best ?? want;
+}
+
+/** A table without a time dimension is about one year: the last year in its period coverage, else in its title. */
+export function tableYear(meta: { period?: string | undefined; title: string }): number | undefined {
+  for (const s of [meta.period, meta.title]) {
+    const ys = s?.match(YEAR);
+    if (ys?.length) return Number(ys[ys.length - 1]);
+  }
+  return undefined;
 }
 
 /** Every measure must add up over gemeenten; refused (naming the measure) before any data request. */
@@ -99,6 +117,10 @@ export interface AggSpec {
   geo: string;
   time?: string | undefined;
   measures: readonly Measure[];
+  /** No time dimension: the table's own year (tableYear), else undefined (the current classification). */
+  fixedYear?: number | undefined;
+  /** Data years the selection asks (before fetching): the classification requests countOnly reports. */
+  years: number[];
 }
 
 /**
@@ -114,10 +136,25 @@ export function aggregateTarget(q: Query, to: AggregateTo): AggSpec {
   const other = codes.filter((c) => !GM.test(c));
   if (!codes.length || other.length) throw inputError(`aggregateTo sums gemeente rows; the selection has ${other.slice(0, 5).join(", ") || "no gemeenten"}`, GM_HINT);
   const time = q.meta.dims.find(isTime);
-  const tcl = time ? q.cls?.[time.id] : undefined;
-  const years = new Set(time && tcl ? selCodes(q.sel[time.id] ?? {}, tcl).map((c) => c.slice(0, 4)) : []);
-  if (years.size > MAX_YEARS) throw inputError(`aggregateTo classifies each year by its own indeling: at most ${MAX_YEARS} years, this selection has ${years.size}`, "Pick fewer periods.");
-  return { to, geo: geo.id, time: time?.id, measures: q.measures };
+  const fixedYear = time ? undefined : tableYear(q.meta);
+  const years = selectedYears(q, time?.id, fixedYear);
+  if (years.length > MAX_YEARS) throw inputError(`aggregateTo classifies each year by its own indeling: at most ${MAX_YEARS} years, this selection has ${years.length}`, "Pick fewer periods.");
+  const early = years.filter((y) => y < MIN_YEAR);
+  if (early.length)
+    throw inputError(
+      `aggregateTo needs a Gebieden in Nederland for each year; they can be loaded from ${MIN_YEAR} on, this selection has ${early.slice(0, 5).join(", ")}`,
+      `Pick periods from ${MIN_YEAR} on, or sum the gemeenten yourself with cbs_region membership.`,
+    );
+  return { to, geo: geo.id, time: time?.id, measures: q.measures, fixedYear, years };
+}
+
+/** The data years of the selection (period codes' years), or the table's own year; [] when unknown. */
+function selectedYears(q: Query, time: string | undefined, fixedYear: number | undefined): number[] {
+  if (!time) return fixedYear ? [fixedYear] : [];
+  const tcl = q.cls?.[time];
+  const ys = new Set<number>();
+  if (tcl) for (const c of selCodes(q.sel[time] ?? {}, tcl)) ys.add(Number(c.slice(0, 4)));
+  return [...ys].filter((y) => Number.isFinite(y) && y > 0);
 }
 
 /** A row's code on `dim`: its column, else the code fixed in `vast`. */
@@ -127,10 +164,10 @@ function codeOf(r: Row, dim: string | undefined, vast: Record<string, string>): 
   return typeof v === "string" ? v : vastCode({ vast }, dim);
 }
 
-/** The year of a row's period (`2025KW02` → 2025); NO_YEAR without a time dimension. */
-export function yearOfRow(r: Row, spec: Pick<AggSpec, "time">, vast: Record<string, string>): number {
+/** The year of a row's period (`2025KW02` → 2025); without a time dimension the table's year, else NO_YEAR. */
+export function yearOfRow(r: Row, spec: Pick<AggSpec, "time" | "fixedYear">, vast: Record<string, string>): number {
   const y = Number(codeOf(r, spec.time, vast)?.slice(0, 4));
-  return Number.isFinite(y) && y > 0 ? y : NO_YEAR;
+  return Number.isFinite(y) && y > 0 ? y : (spec.fixedYear ?? NO_YEAR);
 }
 
 /** One region × period (× other dimensions) being summed. */
@@ -237,11 +274,21 @@ const gebiedenYears = Effect.fn("cbs.gebiedenYears")(function* (): Effect.fn.Ret
   return [...ys].sort((a, b) => a - b);
 });
 
-/** The indeling per data year in the rows (one Gebieden in Nederland table per distinct classification year). */
-const indelingen = Effect.fn("cbs.indelingen")(function* (years: readonly number[], to: AggregateTo): Effect.fn.Return<Map<number, Indeling>, MetaError, MetaServices> {
+/** Data year → the classification year used for it. */
+const pickYears = Effect.fn("cbs.pickYears")(function* (years: readonly number[]): Effect.fn.Return<Map<number, number>, MetaError, MetaServices> {
   const avail = yield* gebiedenYears();
   const now = new Date().getFullYear();
-  const pick = new Map(years.map((y) => [y, pickYear(avail, y, now)]));
+  return new Map(years.map((y) => [y, pickYear(avail, y, now)]));
+});
+
+/** Gebieden in Nederland requests an aggregation makes (one per classification year; cached afterwards). */
+export function classificationRequests(spec: AggSpec): Effect.Effect<number, MetaError, MetaServices> {
+  return Effect.map(pickYears(spec.years.length ? spec.years : [NO_YEAR]), (p) => new Set(p.values()).size);
+}
+
+/** The indeling per data year in the rows (one Gebieden in Nederland table per distinct classification year). */
+const indelingen = Effect.fn("cbs.indelingen")(function* (years: readonly number[], to: AggregateTo): Effect.fn.Return<Map<number, Indeling>, MetaError, MetaServices> {
+  const pick = yield* pickYears(years);
   const tableYears = [...new Set(pick.values())];
   const loaded = yield* Effect.forEach(tableYears, (ty) => Effect.map(gebiedenTable(ty), (t) => indeling(t.rows, to, t.tabel, ty)), { concurrency: 2 });
   const byTable = new Map(loaded.map((x) => [x.year, x]));
@@ -256,7 +303,10 @@ function gebiedenTable(year: number): Effect.Effect<{ rows: Gebied[]; tabel: str
 
 export interface AggregateOut {
   result: Result;
-  /** Members of an aggregated region in a data year's indeling (perInhabitant sums their population). */
+  /**
+   * Members of an aggregated region in a data year's indeling (perInhabitant sums their population). Year 9999 (a
+   * row without a period, as rates.ts gives it) is the table's year.
+   */
   members: (code: string, year: number) => readonly string[] | undefined;
 }
 
@@ -266,7 +316,8 @@ export const aggregateResult = Effect.fn("cbs.aggregateResult")(function* (r: Re
   const byYear = yield* indelingen(years.length ? years : [yearOfRow({}, spec, r.vast)], spec.to);
   const agg = yield* fromPure(() => aggregateRows(r.rijen, r.vast, spec, byYear));
   shape(r, spec, agg, byYear);
-  return { result: r, members: (code, year) => byYear.get(year)?.members.get(code) };
+  const fixed = spec.fixedYear ?? NO_YEAR;
+  return { result: r, members: (code, year) => byYear.get(year === NO_YEAR ? fixed : year)?.members.get(code) };
 });
 
 const AANTAL: Column = { id: "berekend", titel: "Gemeenten in de regio (indeling van dat jaar)" };
@@ -281,12 +332,55 @@ function shape(r: Result, spec: AggSpec, agg: Aggregated, byYear: ReadonlyMap<nu
   r.aggregatie = { naar: spec.to, indeling: tabellen };
   if (agg.ontbrekend.length) {
     r.aggregatie.ontbrekend = agg.ontbrekend.slice(0, LIST_ENTRIES);
-    addNote(r, `${agg.ontbrekend.length} region${agg.ontbrekend.length === 1 ? "" : "s"} null: a member gemeente has no value (secret, missing or not selected), see aggregatie.ontbrekend`);
+    addNote(r, `${agg.ontbrekend.length} region-period${agg.ontbrekend.length === 1 ? "" : "s"} with a null sum: a member gemeente has no value (secret, missing or not selected), see aggregatie.ontbrekend`);
   }
   if (agg.nietIngedeeld.length) {
     r.aggregatie.nietIngedeeld = agg.nietIngedeeld.slice(0, LIST_ENTRIES);
     addNote(r, `${agg.nietIngedeeld.length} gemeente row${agg.nietIngedeeld.length === 1 ? "" : "s"} not in that year's indeling left out (aggregatie.nietIngedeeld)`);
   }
+  const other = substituted(byYear);
+  if (other.length) addNote(r, `no usable Gebieden in Nederland for ${other.join(", ")} indeling used`);
+}
+
+/** "2027: the 2026" for every data year classified by another year's indeling (beyond the newest table). */
+function substituted(byYear: ReadonlyMap<number, Indeling>): string[] {
+  const out: string[] = [];
+  for (const [y, ind] of byYear) if (y !== NO_YEAR && y !== ind.year) out.push(`${y}: the ${ind.year}`);
+  return out;
+}
+
+/**
+ * Regions whose member gemeenten differ between the two periods a row compares (`periods` gives them: the row's
+ * own and its previous one, null when none). Part of such a change is the boundary, not the measure.
+ */
+export function memberChanges(rows: readonly Row[], periods: (r: Row) => [string, string | null], geo: string, members: AggregateOut["members"]): string[] {
+  const out = new Set<string>();
+  for (const r of rows) {
+    const [cur, prev] = periods(r);
+    const code = String(r[geo] ?? "");
+    if (!prev || out.has(code)) continue;
+    const a = members(code, Number(cur.slice(0, 4)));
+    const b = members(code, Number(prev.slice(0, 4)));
+    if (!sameMembers(a, b)) out.add(code);
+  }
+  return [...out];
+}
+
+function sameMembers(a: readonly string[] | undefined, b: readonly string[] | undefined): boolean {
+  if (!a || !b || a.length !== b.length) return false;
+  const s = new Set(a);
+  return b.every((g) => s.has(g));
+}
+
+/** compareTo (cur/prev for every row) or trend rows (their period and vorige_periode): ledenGewijzigd and a note. */
+export function markMemberChanges(r: Result, spec: AggSpec, members: AggregateOut["members"], cmp?: { cur: string; prev: string }): void {
+  const time = spec.time;
+  if (!time || !r.aggregatie) return;
+  const periods = cmp ? (): [string, string | null] => [cmp.cur, cmp.prev] : (x: Row): [string, string | null] => [String(x[time] ?? ""), typeof x.vorige_periode === "string" ? x.vorige_periode : null];
+  const changed = memberChanges(r.rijen, periods, spec.geo, members);
+  if (!changed.length) return;
+  r.aggregatie.ledenGewijzigd = changed;
+  addNote(r, `${changed.join(", ")} had other member gemeenten in the earlier period, see aggregatie.ledenGewijzigd: a merger inside a region leaves its area alone, a gemeente moving in or out makes part of the change the boundary (check with cbs_region and year)`);
 }
 
 /** perInhabitant on aggregated rows: each region's inwoners are the sum of its member gemeenten in that year. */
@@ -318,7 +412,12 @@ function summed(pop: Population, members: AggregateOut["members"]): Population {
 
 /** The aggregation as a hook for perInhabitant and compareTo: rows summed, population summed over the same members. */
 export function aggregator(spec: AggSpec): Aggregator {
-  return (r) => Effect.map(aggregateResult(r, spec), (a) => ({ result: a.result, population: memberPopulation(a.members) }));
+  return (r) =>
+    Effect.map(aggregateResult(r, spec), (a) => ({
+      result: a.result,
+      population: memberPopulation(a.members),
+      markChanges: (x: Result, cmp?: { cur: string; prev: string }) => markMemberChanges(x, spec, a.members, cmp),
+    }));
 }
 
 export interface AggregateQuery {
@@ -335,8 +434,12 @@ export const aggregateQuery = Effect.fn("cbs.aggregateQuery")(function* (q: Quer
   const p = yield* planWithin(q, o.maxRows, (x) => x.rows);
   const periods = spec.time ? (p.counts[spec.time] ?? 1) : 1;
   if (o.top !== undefined) yield* fromPure(() => checkTop(spec, periods));
-  const { result } = yield* aggregateResult(yield* run(q, p), spec);
-  if (o.top === undefined) return withTrend(q, result);
+  const { result, members } = yield* aggregateResult(yield* run(q, p), spec);
+  if (o.top === undefined) {
+    withTrend(q, result);
+    markMemberChanges(result, spec, members);
+    return result;
+  }
   const m = spec.measures[0] as Measure;
   result.rijen = rankOn(result.rijen, m.key, o).rows;
   return result;

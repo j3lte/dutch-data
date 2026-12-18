@@ -527,8 +527,12 @@ export const MISDRIJVEN: FakeTable = {
       id: "Perioden",
       kind: "TimeDimension",
       codes: [
+        // before the first loadable Gebieden in Nederland (2013): refused
+        { id: "2012JJ00", title: "2012" },
         { id: "2025JJ00", title: "2025" },
         { id: "2026JJ00", title: "2026" },
+        // beyond the newest indeling (2026): the nearest one
+        { id: "2027JJ00", title: "2027" },
       ],
     },
   ],
@@ -542,9 +546,23 @@ export const MISDRIJVEN: FakeTable = {
   },
 };
 
+/** Without a time dimension: the year is in the title (and period), so the 2025 indeling applies. */
+export const MISDRIJVEN_2025: FakeTable = {
+  id: "85998NED",
+  title: "Misdrijven per gemeente 2025",
+  backend: "v4",
+  period: "2025",
+  dims: [MISDRIJVEN.dims[0] as FakeTable["dims"][number]],
+  measures: [{ id: "M1", title: "Misdrijven", unit: "aantal" }],
+  value(o) {
+    return MISDRIJF[o.RegioS as string]?.[0] ?? null;
+  },
+};
+
 export const ALL_TABLES: FakeTable[] = [
   BIJSTAND,
   MISDRIJVEN,
+  MISDRIJVEN_2025,
   BEVOLKING,
   HERKOMST,
   ONTWIKKELING,

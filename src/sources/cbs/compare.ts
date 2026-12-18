@@ -230,12 +230,17 @@ export const runCompare = Effect.fn("cbs.runCompare")(function* (q: Query, cmp: 
   const r = agg?.result ?? fetched;
   // the number of member gemeenten may differ between the years: not part of a series
   const drop = agg ? ["aantalGemeenten"] : [];
-  if (!o.rates) return applyCompare(r, { ...cmp, decimals: m.decimals }, m.key, column(m), o, drop);
+  if (!o.rates) {
+    const plain = applyCompare(r, { ...cmp, decimals: m.decimals }, m.key, column(m), o, drop);
+    agg?.markChanges(plain, cmp);
+    return plain;
+  }
   const t = o.rates.target;
   // a plain compareTo lists every region; the default floor is for rankings
   yield* withRates(r, m, t, { minInhabitants: o.rates.minInhabitants, ranked: o.top !== undefined || o.sortBy !== undefined, population: agg?.population });
   const inw = inwonersByPeriod(r, t);
   const out = applyCompare(r, { ...cmp, decimals: 2 }, "per1000", rateColumn(m), o, [m.key, "inwoners", ...drop]);
   attachInwoners(out, t, inw, cmp.cur, cmp.prev);
+  agg?.markChanges(out, cmp);
   return out;
 });

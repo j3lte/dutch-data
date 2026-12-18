@@ -193,7 +193,14 @@ export function rateTarget(q: Query): RateTarget & { m: Measure } {
 export type PopulationLoader = (codes: readonly string[], years: readonly number[]) => Effect.Effect<Population, MetaError, MetaServices>;
 
 /** aggregateTo: sums the fetched gemeente rows into regions (in place) and says how their population is loaded. */
-export type Aggregator = (r: Result) => Effect.Effect<{ result: Result; population: PopulationLoader }, MetaError, MetaServices>;
+export type Aggregator = (r: Result) => Effect.Effect<Aggregation, MetaError, MetaServices>;
+
+export interface Aggregation {
+  result: Result;
+  population: PopulationLoader;
+  /** Flags regions whose member gemeenten differ between the periods compared (compareTo, or trend rows). */
+  markChanges: (r: Result, cmp?: { cur: string; prev: string }) => void;
+}
 
 export interface RateOptions {
   population?: PopulationLoader | undefined;
@@ -279,6 +286,7 @@ export const rateQuery = Effect.fn("cbs.rateQuery")(function* (q: Query, t: Rate
   // a trend over a ranked list means nothing: only a plain answer gets one
   const out = ranked ? r : withTrend(q, r);
   yield* withRates(out, t.m, t, { minInhabitants: o.minInhabitants, ranked, population: agg?.population });
+  if (!ranked) agg?.markChanges(out);
   if (!ranked) return out;
   const k = rankOn(out.rijen, "per1000", o);
   out.rijen = k.rows;

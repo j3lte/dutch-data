@@ -1,7 +1,7 @@
 /** aggregateTo on cbs_query: membership per classification year, which measures add up, the sums and their gaps. */
 import { describe, expect, test } from "bun:test";
 import { ToolInputError } from "../../../src/core/errors.ts";
-import { aggregateMeasures, aggregateRows, indeling, pickYear, type AggSpec, type Indeling } from "../../../src/sources/cbs/aggregate.ts";
+import { aggregateMeasures, aggregateRows, indeling, memberChanges, pickYear, tableYear, type AggSpec, type Indeling } from "../../../src/sources/cbs/aggregate.ts";
 import type { Gebied } from "../../../src/sources/cbs/regions.ts";
 import type { Measure, Row } from "../../../src/sources/cbs/types.ts";
 
@@ -36,18 +36,45 @@ describe("indeling", () => {
 });
 
 describe("pickYear", () => {
-  const avail = [1996, 2015, 2016, 2025, 2026, 2027];
+  // 1996–2012 can't be loaded (v3 only, another dimension): never picked
+  const avail = [1996, 2005, 2012, 2013, 2015, 2016, 2025, 2026, 2027];
   test.each<[number, number]>([
     [2025, 2025],
     [2027, 2027],
     [2030, 2027],
-    [1990, 1996],
-    // 2017 has no table: the nearest, ties to the earlier year
-    [2017, 2016],
-    // no time dimension: the current year's classification
+    [2010, 2013],
+    // 2014 has no table: the nearest, ties to the earlier year
+    [2014, 2013],
+    // no time dimension and no year in the table: the current year's classification
     [9999, 2026],
   ])("%d → %d", (y, want) => {
     expect(pickYear(avail, y, 2026)).toBe(want);
+  });
+});
+
+describe("tableYear", () => {
+  test.each<[string | undefined, string, number | undefined]>([
+    ["2018", "Kerncijfers wijken en buurten 2018", 2018],
+    [undefined, "Kerncijfers wijken en buurten 2018", 2018],
+    ["1995-2024", "Iets", 2024],
+    [undefined, "Zonder jaar", undefined],
+  ])("%s / %s → %s", (period, title, want) => {
+    expect(tableYear({ period, title })).toBe(want);
+  });
+});
+
+describe("memberChanges", () => {
+  const ind = byYear();
+  function members(code: string, year: number): readonly string[] | undefined {
+    return ind.get(year)?.members.get(code);
+  }
+  test("regions whose member set differs between the two periods of a row", () => {
+    const rows: Row[] = [
+      { RegioS: "VR09", Perioden: "2026JJ00", vorige_periode: "2025JJ00" },
+      { RegioS: "VR13", Perioden: "2026JJ00", vorige_periode: "2025JJ00" },
+      { RegioS: "VR09", Perioden: "2025JJ00", vorige_periode: null },
+    ];
+    expect(memberChanges(rows, (r) => [String(r.Perioden), r.vorige_periode as string | null], "RegioS", members)).toEqual(["VR09"]);
   });
 });
 
@@ -81,7 +108,7 @@ describe("aggregateMeasures", () => {
   });
 });
 
-const SPEC: AggSpec = { to: "veiligheidsregio", geo: "RegioS", time: "Perioden", measures: [m("M1", "Misdrijven", "aantal"), m("M3", "Uitgaven", "x 1 000 euro", "Double")] };
+const SPEC: AggSpec = { to: "veiligheidsregio", geo: "RegioS", time: "Perioden", measures: [m("M1", "Misdrijven", "aantal"), m("M3", "Uitgaven", "x 1 000 euro", "Double")], years: [] };
 
 function row(code: string, naam: string, period: string, m1: number | null, m3: number | null = m1): Row {
   return { RegioS: code, RegioS_titel: naam, Perioden: period, Perioden_titel: period.slice(0, 4), m1, m3 };

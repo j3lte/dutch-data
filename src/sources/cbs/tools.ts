@@ -7,7 +7,7 @@ import { fromPure, inputError } from "../../core/errors.ts";
 import { boolDefault, intDefault, oneOfDefault, optBool, optInt, optOneOf, optStr, str } from "../../core/schema.ts";
 import { defineTool, type ToolDef } from "../../core/tool.ts";
 import { migration, migrationByCountry, origin, population, pyramid } from "./demography.ts";
-import { AGGREGATE_TO, aggregateQuery, aggregateTarget, aggregator, type AggregateTo } from "./aggregate.ts";
+import { AGGREGATE_TO, aggregateQuery, aggregateTarget, aggregator, classificationRequests, type AggregateTo, type AggSpec } from "./aggregate.ts";
 import { checkSortBy, compareFilter, compareMeasure, runCompare } from "./compare.ts";
 import { codes, methodology, rawQuery, searchTables, tableInfo } from "./explore.ts";
 import { getMeta, type MetaError, type MetaServices } from "./meta.ts";
@@ -167,7 +167,7 @@ const queryParameters = Schema.Struct({
   within: WITHIN,
   period: PERIOD,
   measures: optStr("Ids, keys or title fragments, comma list. Default all."),
-  top: top("Top N; needs exactly one measure. Server-side, except with compareTo or perInhabitant."),
+  top: top("Top N; needs exactly one measure. Server-side, except with compareTo, perInhabitant or aggregateTo."),
   ascending: ASC,
   compareTo: COMPARE_TO,
   sortBy: optOneOf("With compareTo: verschil or verschil_pct (default; verschil for a %). With perInhabitant: per1000.", ["verschil", "verschil_pct", "per1000"]),
@@ -185,6 +185,7 @@ interface CountOnly {
   schatting: number;
   eenheid: string;
   requests: number;
+  gebiedenRequests?: number;
   split?: string;
   urls?: string[];
 }
@@ -208,14 +209,19 @@ const queryFilters = Effect.fn("cbs.queryFilters")(function* (input: QueryInput)
   return f;
 });
 
-function countOnly(q: Parameters<typeof plan>[0]): Effect.Effect<CountOnly, MetaError, MetaServices> {
-  return Effect.map(plan(q), (p) => {
-    const out: CountOnly = { schatting: p.estimate, eenheid: q.meta.backend === "v4" ? "observaties" : "rijen", requests: p.urls.length };
-    if (p.split) out.split = p.split;
-    if (p.urls.length <= 3) out.urls = p.urls;
-    return out;
-  });
-}
+/** The size of a query before fetching; aggregateTo adds one Gebieden in Nederland request per classification year. */
+const countOnly = Effect.fn("cbs.countOnly")(function* (q: Parameters<typeof plan>[0], agg?: AggSpec): Effect.fn.Return<CountOnly, MetaError, MetaServices> {
+  const p = yield* plan(q);
+  const out: CountOnly = { schatting: p.estimate, eenheid: q.meta.backend === "v4" ? "observaties" : "rijen", requests: p.urls.length };
+  if (p.split) out.split = p.split;
+  if (p.urls.length <= 3) out.urls = p.urls;
+  if (agg) {
+    // an upper bound: a cached classification costs no request
+    out.gebiedenRequests = yield* classificationRequests(agg);
+    out.requests += out.gebiedenRequests;
+  }
+  return out;
+});
 
 /** sortBy per1000 and minInhabitants only mean something with perInhabitant. */
 function checkRateOptions(input: QueryInput): void {
@@ -250,7 +256,7 @@ const queryTool = defineTool({
     if (cmp) yield* fromPure(() => compareMeasure(q.measures, input.sortBy));
     const agg = input.aggregateTo ? yield* fromPure(() => aggregateTarget(q, input.aggregateTo as AggregateTo)) : undefined;
     const rt = input.perInhabitant ? yield* fromPure(() => rateTarget(q)) : undefined;
-    if (input.countOnly) return yield* countOnly(q);
+    if (input.countOnly) return yield* countOnly(q, agg);
     if (cmp) return yield* runCompare(q, cmp, { ...input, aggregate: agg && aggregator(agg), rates: rt && { target: rt, minInhabitants: input.minInhabitants } });
     if (rt) return yield* rateQuery(q, rt, { ...input, aggregate: agg && aggregator(agg) });
     if (agg) return yield* aggregateQuery(q, agg, input);
