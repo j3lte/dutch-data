@@ -87,6 +87,7 @@ describe("geo", () => {
 
   test("representativePoint per geometry type", () => {
     expect(representativePoint({ type: "Point", coordinates: [5, 52] })).toEqual([5, 52]);
+    expect(representativePoint({ type: "MultiPoint", coordinates: [[5, 52], [6, 53]] })).toEqual([5, 52]);
     expect(representativePoint({ type: "LineString", coordinates: [[0, 0], [1, 1], [2, 2]] })).toEqual([1, 1]);
     expect(representativePoint({ type: "MultiLineString", coordinates: [[[0, 0], [4, 4], [8, 8]]] })).toEqual([4, 4]);
     expect(representativePoint({ type: "Polygon", coordinates: [[[0, 0], [2, 0], [2, 2], [0, 2], [0, 0]]] })).toEqual([1, 1]);

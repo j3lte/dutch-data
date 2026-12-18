@@ -39,9 +39,12 @@ function fesBbox(b: readonly number[]): string {
   );
 }
 
-/** FES 2.0 filter for the conditions, ANDed with a BBOX when given (WFS 2.0 KVP takes a filter or a bbox, not both). */
+/**
+ * FES 2.0 filter for the conditions, ANDed with a BBOX when given. A bbox always goes in FES: WFS 2.0 KVP takes a filter
+ * or a bbox, not both, and a KVP bbox with the EPSG:4326 URN is read latitude first (PDOK matches nothing lon-first).
+ */
 export function fesFilter(cs: readonly Cond[], bbox?: readonly number[]): string | undefined {
-  if (!cs.length) return undefined;
+  if (!cs.length && !bbox) return undefined;
   const parts = cs.map((c) => {
     const v = `<fes:ValueReference>${escapeXml(c.veld)}</fes:ValueReference>`;
     if (c.op === "~")
@@ -92,13 +95,12 @@ interface Paged {
   complete: boolean;
 }
 
-/** FES filter (with the bbox inside it), else a KVP bbox: WFS 2.0 KVP takes only one of the two. */
+/** The FES filter carries the conditions and the bbox. */
 function wfsQuery(base: string, type: string, s: Spec): WfsQuery {
   const filter = fesFilter(s.filters, s.bbox);
   const common = getFeatureParams(type);
   const notes: string[] = [];
   if (filter) common.filter = filter;
-  else if (s.bbox) common.bbox = `${s.bbox.join(",")},urn:ogc:def:crs:EPSG::4326`;
   return { base, type, common, notes };
 }
 

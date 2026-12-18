@@ -159,8 +159,9 @@ describe("ArcGIS / WFS / OGC filters", () => {
     expect(f).toContain("<fes:And><fes:PropertyIsEqualTo>");
     expect(f).toContain(env);
     expect(f.indexOf(env)).toBeGreaterThan(f.indexOf("PropertyIsEqualTo"));
-    // no filters: no FES at all (the bbox goes as KVP)
-    expect(fesFilter([], [5, 52, 5.2, 52.2])).toBeUndefined();
+    // no filters: the BBOX alone (a KVP bbox with the EPSG:4326 URN is read lat-first, so it is never sent as KVP)
+    expect(fesFilter([], [5, 52, 5.2, 52.2])).toBe(`<fes:Filter xmlns:fes="http://www.opengis.net/fes/2.0">${env}</fes:Filter>`);
+    expect(fesFilter([])).toBeUndefined();
   });
   test("CQL2-text", () => {
     expect(cql2([parseCond("naam~berg"), parseCond("code>=10"), parseCond("p!=Utrecht")], true)).toBe(

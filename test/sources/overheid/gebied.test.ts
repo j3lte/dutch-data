@@ -130,6 +130,27 @@ describe("overheid_query gebied", () => {
     expect((r.rijen as Obj[]).map((x) => x.id)).toEqual([1, 5]);
   });
 
+  test("WFS without a filter: the envelope goes as a FES BBOX (lat lon), never as a lon-first KVP bbox", async () => {
+    await call({ dataset: WFS, type: "wfs", layer: "gemeentegebied", gebied: "Test" }, (u) => {
+      const req = u.searchParams.get("request");
+      if (req === "GetCapabilities") return text(readFileSync(join(FIX, "wfs-capabilities.xml"), "utf8"), 200, "application/xml");
+      if (req === "GetFeature") return json({ type: "FeatureCollection", features: FEATURES });
+      return pdok(u);
+    });
+    const get = world()
+      .calls.map((c) => new URL(c.url))
+      .find((u) => u.searchParams.get("request") === "GetFeature");
+    expect(get?.searchParams.has("bbox")).toBe(false);
+    expect(get?.searchParams.get("filter")).toContain("<gml:lowerCorner>52 5</gml:lowerCorner>");
+  });
+
+  test("a MultiPoint feature is placed by its first point, not skipped as without coordinates", async () => {
+    const mp = { type: "Feature", id: 9, properties: { naam: "f9" }, geometry: { type: "MultiPoint", coordinates: [[5.05, 52.05], [5.3, 52.3]] } };
+    const r = await call({ dataset: OGC, type: "ogc-api", gebied: "Test" }, ogcRoute([mp]));
+    expect((r.rijen as Obj[]).map((x) => x.id)).toEqual([9]);
+    expect(r.let).toBeUndefined();
+  });
+
   test("count counts the envelope and says so", async () => {
     const r = await call({ dataset: OGC, type: "ogc-api", gebied: "Test", count: true }, ogcRoute());
     expect(r.gebied).toBe("Gemeente Test (gemeente)");

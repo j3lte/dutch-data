@@ -213,7 +213,7 @@ function firstLine(g: Geometry): Position[] {
  * line, the bbox centre of a polygon's first outer ring when that lies inside it, else that ring's first vertex.
  */
 export function representativePoint(g: Geometry): [number, number] | null {
-  if (g.type === "Point") return positionsOf(g.coordinates, [])[0]?.slice(0, 2) as [number, number] | undefined ?? null;
+  if (g.type === "Point" || g.type === "MultiPoint") return positionsOf(g.coordinates, [])[0]?.slice(0, 2) as [number, number] | undefined ?? null;
   if (g.type === "LineString" || g.type === "MultiLineString") {
     const line = positionsOf(firstLine(g), []);
     return (line[Math.floor(line.length / 2)]?.slice(0, 2) as [number, number] | undefined) ?? null;
