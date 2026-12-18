@@ -12,6 +12,7 @@ import { findLocations } from "./locations.ts";
 import { rawDdapi, SERVICES, type Service } from "./raw.ts";
 import { roadInfo } from "./roads.ts";
 import { waterNow, waterSeries } from "./water.ts";
+import { findWaterwayObjects, WATERWAY_SOORTEN, type WaterwaySoort } from "./waterways.ts";
 
 const locationsTool = defineTool({
   name: "rws_locations",
@@ -147,6 +148,29 @@ const assetsTool = defineTool({
   handler: (input) => findAssets(input),
 });
 
+const WATERWAY_NAMES = Object.keys(WATERWAY_SOORTEN) as [WaterwaySoort, ...WaterwaySoort[]];
+
+const waterwayObjectsTool = defineTool({
+  name: "rws_waterway_objects",
+  title: "Bridges, locks and berths on Dutch waterways",
+  description:
+    "Waterway bridges, locks, lock chambers (kolk) and berths from FIS (vaarweginformatie.nl) by name, fairway or near a " +
+    "place: fairway, place, lat/lon, opens, remote-operated, phone; optionally operating hours. Closures: rws_closures.",
+  parameters: Schema.Struct({
+    soort: oneOf("brug, sluis, kolk (lock chamber) or ligplaats (berth).", WATERWAY_NAMES),
+    naam: optStr("Part of the name, e.g. 'Erasmusbrug', 'Prinses Beatrixsluis'.", { trim: true, min: 2 }),
+    vaarweg: optStr("Fairway name, e.g. 'Maas', 'Amsterdam-Rijnkanaal' (all fairways of that name).", { trim: true, min: 2 }),
+    bij: optStr("Only objects within 25 km of this place or address, nearest first.", { trim: true, min: 2 }),
+    metBedieningstijden: boolDefault("Add operating hours (seasons per weekday, holidays, exceptions).", false),
+    limit: intDefault("Objects to return.", 20, { min: 1, max: 100 }),
+  }),
+  positional: ["soort"],
+  readOnly: true,
+  // a cold bridge list is 14 pages of FIS, throttled
+  deadlineSeconds: 180,
+  handler: (input) => findWaterwayObjects(input),
+});
+
 const SERVICE_NAMES = Object.keys(SERVICES) as [Service, ...Service[]];
 
 const rawTool = defineTool({
@@ -164,4 +188,4 @@ const rawTool = defineTool({
   handler: (input) => rawDdapi(input),
 });
 
-export const tools: ToolDef[] = [waterNowTool, waterSeriesTool, locationsTool, accidentCountTool, accidentsTool, roadTool, assetsTool, rawTool];
+export const tools: ToolDef[] = [waterNowTool, waterSeriesTool, locationsTool, accidentCountTool, accidentsTool, roadTool, assetsTool, waterwayObjectsTool, rawTool];
