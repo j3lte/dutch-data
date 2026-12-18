@@ -37,7 +37,8 @@ import { type ChildTask, spawnIndexChild } from "./spawn.ts";
 import { isSruBody, parseRecords, SOURCE, sruDiagnostic, sruUrl, THROTTLE } from "./sru.ts";
 
 export type IndexNote = "ready" | "building" | "disabled" | "unavailable";
-export type BuildResult = "built" | "busy" | "failed";
+/** "unavailable": the index file cannot be opened or written (CACHE_DISABLED, unusable CACHE_DIR); nothing ran. */
+export type BuildResult = "built" | "busy" | "failed" | "unavailable";
 export type CatchUpResult = BuildResult | "caught-up";
 
 /** The `Background` key of every index run: a build and a catch-up never run side by side in one process. */
@@ -133,11 +134,13 @@ const pageInto = Effect.fn("wetten.pageInto")(function* (db: IndexDb, owner: str
 });
 
 /**
- * `work` under `owner`'s lease: "busy" when another owner holds it; any failure is logged and answers "failed"; the
- * lease is released however the run ends (an interrupt included).
+ * `work` under `owner`'s lease: "unavailable" when the index file cannot be used (takeLease would answer false, which
+ * must not read as another builder); "busy" when another owner holds it; any failure is logged and answers "failed";
+ * the lease is released however the run ends (an interrupt included).
  */
-function underLease<A extends string>(db: IndexDb, owner: string, what: string, work: Effect.Effect<A, RunError, Upstream>): Effect.Effect<A | "busy" | "failed", never, Upstream> {
+function underLease<A extends string>(db: IndexDb, owner: string, what: string, work: Effect.Effect<A, RunError, Upstream>): Effect.Effect<A | "busy" | "failed" | "unavailable", never, Upstream> {
   return Effect.gen(function* () {
+    if (!(yield* db.state()).available) return "unavailable" as const;
     if (!(yield* db.takeLease(owner, LEASE_TTL_MS))) return "busy" as const;
     return yield* work.pipe(
       Effect.catchCause((cause) =>

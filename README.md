@@ -181,6 +181,13 @@ Published Dutch court rulings: search, counts, full text, appeal chains, judges.
 | `rechtspraak_info` | Rechtspraak open data: totals and limits |
 | `rechtspraak_raw` | Raw XML from data.rechtspraak.nl |
 
+### Basiswettenbestand (wetten.overheid.nl) (`wetten`)
+
+Dutch national legislation (wetten, AMvB's, regelingen): find a law, read its artikelen as in force on a date. https://wetten.overheid.nl
+
+| Tool | What it does |
+|---|---|
+
 ### data.overheid.nl (`overheid`)
 
 Which government source/API answers a data need; query Socrata/ArcGIS/OGC/WFS/CSV datasets. https://data.overheid.nl

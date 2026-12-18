@@ -4,7 +4,7 @@
  * processes on one CACHE_DIR (the second sees the lease and exits 0). WETTEN_INDEX=off: no automatic builds.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -98,6 +98,22 @@ describe("dutch-data wetten index (process)", () => {
       expect(done.stdout).toMatch(/^index: 3 regelingen, generatie 1, /);
     } finally {
       upstream.delayMs = 0;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  test("an unusable index file (a directory at its path): exit 1, nothing on stdout, not busy", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "dutch-data-wetten-"));
+    try {
+      mkdirSync(join(dir, "wetten-index.db"));
+      const before = upstream.seen;
+      const r = await finished(index([], dir));
+      expect(r.code).toBe(1);
+      expect(r.stdout).toBe("");
+      expect(r.stderr).toContain(`wetten index unavailable: cannot use ${join(dir, "wetten-index.db")}`);
+      expect(r.stderr).not.toContain("another process is building");
+      expect(upstream.seen).toBe(before);
+    } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 30_000);

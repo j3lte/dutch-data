@@ -1,9 +1,13 @@
 import { describe, expect, test } from "bun:test";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { Cause, Effect, Exit } from "effect";
 import { loggerLayer } from "../../../src/core/log.ts";
 import { commands } from "../../../src/sources/wetten/commands.ts";
 import { indexDb } from "../../../src/sources/wetten/index-db.ts";
-import { type Route, runTest, runTestExit, text } from "../../support/effect.ts";
+import { buildIndex, catchUp, ensureIndex } from "../../../src/sources/wetten/indexer.ts";
+import { SpawnChild } from "../../../src/sources/wetten/spawn.ts";
+import { type Route, runTest, runTestExit, text, world } from "../../support/effect.ts";
 
 function record(id: string): string {
   return `<record><recordData><gzd><originalData><overheidbwb:meta>
@@ -97,5 +101,43 @@ describe("wetten index", () => {
     const exit = await runTestExit(runIndex(["--fast"], []), { route: sru() });
     expect(Exit.isFailure(exit)).toBe(true);
     if (Exit.isFailure(exit)) expect((Cause.squash(exit.cause) as { message: string }).message).toStartWith("unknown flag --fast\n\ndutch-data wetten index");
+  });
+
+  test("an unusable index file (a directory at its path): unavailable, exit 1 naming the file, never busy", async () => {
+    const lines: string[] = [];
+    const out = await runTestExit(
+      Effect.gen(function* () {
+        mkdirSync(join(world().cacheDir, "wetten-index.db"));
+        const results = { build: yield* buildIndex("me"), catchUp: yield* catchUp("me") };
+        const cmd = yield* Effect.exit(runIndex([], lines));
+        return { results, cmd };
+      }),
+      { route: sru() },
+    );
+    if (!Exit.isSuccess(out)) throw new Error("the effect itself must not fail");
+    expect(out.value.results).toEqual({ build: "unavailable", catchUp: "unavailable" });
+    const cmd = out.value.cmd;
+    expect(Exit.isFailure(cmd)).toBe(true);
+    if (Exit.isFailure(cmd)) {
+      const message = (Cause.squash(cmd.cause) as { message: string }).message;
+      expect(message).toStartWith("wetten index unavailable: cannot use ");
+      expect(message).toContain("wetten-index.db");
+      expect(message).toContain("is not a dutch-data wetten index");
+    }
+    expect(lines.join("\n")).not.toContain("another process is building");
+    expect(world().calls).toEqual([]);
+  });
+
+  test("the tool path with an unusable index file still answers (unavailable), no child started", async () => {
+    let spawned = 0;
+    const note = await runTest(
+      Effect.gen(function* () {
+        mkdirSync(join(world().cacheDir, "wetten-index.db"));
+        return yield* ensureIndex();
+      }).pipe(Effect.provideService(SpawnChild, () => Effect.sync(() => (spawned++, true)))),
+      { route: sru() },
+    );
+    expect(note).toBe("unavailable");
+    expect(spawned).toBe(0);
   });
 });

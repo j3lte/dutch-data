@@ -69,6 +69,8 @@ export interface IndexState {
   coverage: { from: string; to: string } | null;
   /** A build lease is held (by any process). */
   building: boolean;
+  /** Why the index is unavailable (the last open failure), when it is and one was seen. */
+  reason?: string;
 }
 
 export interface IndexQuery {
@@ -253,6 +255,8 @@ interface St {
   retryAt: number;
   fts: boolean;
   identity: FileIdentity | undefined;
+  /** The last open failure, kept for `state().reason` while the file stays unusable. */
+  failure: string | undefined;
 }
 
 type Step = { kind: "ok"; db: SqliteDb; fts: boolean } | { kind: "again" } | { kind: "busy" } | { kind: "fail"; reason: string };
@@ -320,9 +324,11 @@ const openLocked = Effect.fn("wetten.db.openLocked")(
     if (step.kind === "ok") {
       st.db = step.db;
       st.fts = step.fts;
+      st.failure = undefined;
       return step.db;
     }
     const reason = step.kind === "fail" ? step.reason : "index file keeps changing under us";
+    st.failure = reason;
     yield* Effect.logWarning("wetten index unavailable, answering live").pipe(Effect.annotateLogs({ error: reason }));
     st.db = null;
     st.retryAt = now + RETRY_OPEN_MS;
@@ -769,7 +775,8 @@ function evict(db: SqliteDb, maxMb: number): void {
 // service
 
 const state = Effect.fn("wetten.db.state")(function* (st: St): Effect.fn.Return<IndexState> {
-  return yield* withDb(st, UNAVAILABLE, readState);
+  const s = yield* withDb(st, UNAVAILABLE, readState);
+  return s.available || st.failure === undefined ? s : { ...s, reason: st.failure };
 });
 
 const closeIndex = Effect.fn("wetten.db.close")(
@@ -815,6 +822,7 @@ export const openIndexDb = Effect.fn("wetten.db.make")(function* (options: Index
     retryAt: 0,
     fts: false,
     identity: undefined,
+    failure: undefined,
   };
   return make(st);
 });
