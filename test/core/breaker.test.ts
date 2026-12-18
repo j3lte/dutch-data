@@ -182,5 +182,59 @@ describe("Breaker", () => {
       { clock: "test" },
     );
   });
-});
 
+  describe("bounded key map", () => {
+    test("10 000 successful calls on distinct keys store nothing (absent = closed)", () =>
+      runTest(
+        Effect.gen(function* () {
+          const breaker = yield* Breaker;
+          yield* Effect.forEach(Array.from({ length: 10_000 }, (_, i) => `k${i}`), (k) => breaker.guard(k, "x", Effect.void), { discard: true });
+          expect(yield* breaker.size()).toBe(0);
+        }),
+        { clock: "test" },
+      ));
+
+    test("a success after counted failures deletes the key", () =>
+      runTest(
+        Effect.gen(function* () {
+          const breaker = yield* Breaker;
+          yield* failTimes(2, yield* Ref.make(0));
+          expect(yield* breaker.size()).toBe(1);
+          yield* guardTk(Effect.void);
+          expect(yield* breaker.size()).toBe(0);
+          expect(yield* breaker.state("tk")).toEqual({ _tag: "closed", failures: [] });
+        }),
+        { clock: "test" },
+      ));
+
+    test("failures that left the window are dropped when the key is touched", () =>
+      runTest(
+        Effect.gen(function* () {
+          const breaker = yield* Breaker;
+          yield* failTimes(1, yield* Ref.make(0));
+          yield* TestClock.adjust(BREAKER.windowMs + 1);
+          yield* Effect.flip(guardTk(Effect.fail(up("status", 404))));
+          expect(yield* breaker.size()).toBe(0);
+        }),
+        { clock: "test" },
+      ));
+
+    test("counted failures on many distinct keys stay within the cap; expired keys go first", () =>
+      runTest(
+        Effect.gen(function* () {
+          const breaker = yield* Breaker;
+          const failOn = (k: string) => Effect.flip(breaker.guard(k, "x", fail503));
+          yield* Effect.forEach(Array.from({ length: BREAKER.maxKeys + 500 }, (_, i) => `k${i}`), failOn, { discard: true });
+          expect(yield* breaker.size()).toBeLessThanOrEqual(BREAKER.maxKeys);
+          // a key with 4 live failures survives evictions of the oldest
+          yield* failTimes(4, yield* Ref.make(0));
+          yield* Effect.forEach(Array.from({ length: 100 }, (_, i) => `n${i}`), failOn, { discard: true });
+          expect((yield* breaker.state("tk")) as { failures: number[] }).toMatchObject({ failures: [0, 0, 0, 0] });
+          yield* TestClock.adjust(BREAKER.windowMs + 1);
+          yield* failOn("late");
+          expect(yield* breaker.size()).toBe(1);
+        }),
+        { clock: "test" },
+      ));
+  });
+});
