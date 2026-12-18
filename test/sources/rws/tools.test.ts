@@ -68,6 +68,30 @@ describe("rws_locations", () => {
   });
 });
 
+const LATEST = fixture("latest.json");
+
+describe("rws_water_now", () => {
+  const latestRoute = routes((u) => (u.pathname.endsWith("/OphalenLaatsteWaarnemingen") ? json(LATEST) : undefined));
+  test("resolves names, one POST with every code, rows for each", async () => {
+    const r = (await call("rws_water_now", { locaties: ["Lobith", "hoekvanholland"] }, latestRoute)) as { waarnemingen: Obj[] };
+    const posts = world().calls.filter((c) => c.url.includes("OphalenLaatsteWaarnemingen"));
+    expect(posts).toHaveLength(1);
+    const body = JSON.parse(posts[0]?.body ?? "{}") as { LocatieLijst: { Code: string }[]; AquoPlusWaarnemingMetadataLijst: unknown[] };
+    expect(body.LocatieLijst.map((l) => l.Code)).toEqual(["lobith.bovenrijn.tolkamer", "hoekvanholland"]);
+    expect(body.AquoPlusWaarnemingMetadataLijst).toEqual([{ AquoMetadata: { Compartiment: { Code: "OW" }, Grootheid: { Code: "WATHTE" } } }]);
+    expect(new Set(r.waarnemingen.map((w) => w.locatie))).toEqual(new Set(["lobith.bovenrijn.tolkamer", "hoekvanholland"]));
+  });
+  test("more than 10 locations: refused by the schema", async () => {
+    const e = await fails("rws_water_now", { locaties: Array.from({ length: 11 }, (_, i) => `x${i}`) }, latestRoute);
+    expect(e).toBeInstanceOf(Schema.SchemaError);
+  });
+  test("Succesvol false: a ToolInputError with the upstream message", async () => {
+    const e = await fails("rws_water_now", { locaties: ["hoekvanholland"] }, routes((u) => (u.pathname.endsWith("/OphalenLaatsteWaarnemingen") ? json({ Succesvol: false, Foutmelding: "Geen gegevens gevonden" }) : undefined)));
+    expect(e).toBeInstanceOf(ToolInputError);
+    expect((e as ToolInputError).hint).toContain("Geen gegevens gevonden");
+  });
+});
+
 describe("rws_raw", () => {
   test("POSTs the JSON body verbatim to the named DD-API service; raw passthrough", async () => {
     const body = '{"LocatieLijst":[{"Code":"hoekvanholland"}]}';

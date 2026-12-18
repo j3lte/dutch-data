@@ -134,6 +134,13 @@ describe("schema helpers", () => {
     });
   });
 
+  test("strList: maxItems", () => {
+    const s = Schema.Struct({ l: strList("L.", { min: 1, max: 2 }) });
+    expect(Exit.isSuccess(decode(s, { l: ["a", "b"] }))).toBe(true);
+    expect(Exit.isFailure(decode(s, { l: ["a", "b", "c"] }))).toBe(true);
+    expect(inputJsonSchema(s).properties).toEqual({ l: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 2, description: "L." } });
+  });
+
   test("optBool: optional boolean, described, no default", () => {
     const s = Schema.Struct({ geo: optBool("Geo.") });
     expect(decode(s, {})).toEqual(Exit.succeed({}));

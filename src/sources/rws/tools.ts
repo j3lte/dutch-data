@@ -3,10 +3,11 @@
  * live per area (locations.ts, …). Recipes and caveats live in the rws skill.
  */
 import { Schema } from "effect";
-import { intDefault, oneOf, optStr, str } from "../../core/schema.ts";
+import { intDefault, oneOf, optStr, str, strDefault, strList } from "../../core/schema.ts";
 import { defineTool, type ToolDef } from "../../core/tool.ts";
 import { findLocations } from "./locations.ts";
 import { rawDdapi, SERVICES, type Service } from "./raw.ts";
+import { waterNow } from "./water.ts";
 
 const locationsTool = defineTool({
   name: "rws_locations",
@@ -22,6 +23,25 @@ const locationsTool = defineTool({
   positional: ["query"],
   readOnly: true,
   handler: (input) => findLocations(input),
+});
+
+/** Shared by the water tools. */
+const grootheid = strDefault("Grootheid code: WATHTE water level (cm), Q discharge (m3/s), T temperature, Hm0 wave height, WINDSHD, WINDRTG.", "WATHTE");
+const compartiment = strDefault("Compartiment: OW surface water, LT air (e.g. air temperature).", "OW");
+
+const waterNowTool = defineTool({
+  name: "rws_water_now",
+  title: "Latest Rijkswaterstaat water measurements",
+  description:
+    "Latest measured value per location (water level, discharge, temperature, waves, wind) from Rijkswaterstaat, with " +
+    "time, unit and reference (NAP). Takes place names or codes; an ambiguous name lists codes. Series over time: rws_water_series.",
+  parameters: Schema.Struct({
+    locaties: strList("Location names or codes, e.g. ['Lobith', 'hoekvanholland'].", { min: 1, max: 10 }),
+    grootheid,
+    compartiment,
+  }),
+  readOnly: true,
+  handler: (input) => waterNow(input),
 });
 
 const SERVICE_NAMES = Object.keys(SERVICES) as [Service, ...Service[]];
@@ -41,4 +61,4 @@ const rawTool = defineTool({
   handler: (input) => rawDdapi(input),
 });
 
-export const tools: ToolDef[] = [locationsTool, rawTool];
+export const tools: ToolDef[] = [waterNowTool, locationsTool, rawTool];
