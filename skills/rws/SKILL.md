@@ -82,19 +82,28 @@ Connect the server:
 - **Series:** at most 93 days per call (366 in summary mode, below). Up to 300 points come raw; more become hourly (≤ 300 hours) or daily
   min/gem/max buckets in local time (`resolutie` says which). Default period: last 24 h measured, next 48 h forecast
   or tide.
-- **Summary** (`samenvatting: true`, or `boven` / `onder`, which imply it): up to 366 days in one call, e.g. "highest
-  level at Lobith in 2024, and how many days above 1400 cm" = `{locatie: "lobith.bovenrijn.tolkamer", van:
-  "2024-01-01", tot: "2025-01-01", boven: 1400}`. No points: per series `samenvatting` `{min, minTijd, max, maxTijd,
-  gem, p10, p50, p90, n, ontbrekend}` and per threshold `{drempel, aantalMetingen, uren, dagenMetOverschrijding,
+- **Summary** (`samenvatting: true`, or `boven` / `onder`, which always give the summary, even with `samenvatting:
+  false`): up to 366 days in one call, e.g. "highest level at Lobith in 2024, and how many days above 1400 cm" =
+  `{locatie: "lobith.bovenrijn.tolkamer", van: "2024-01-01", tot: "2025-01-01", boven: 1400}`. No points: per series
+  `stapMinuten`, `eersteTijd`/`laatsteTijd`, `samenvatting` `{min, minTijd, max, maxTijd, gem, p10, p50, p90, n,
+  ontbrekend, twijfelachtig, nietNormaal}` and per threshold `{drempel, aantalMetingen, uren, dagenMetOverschrijding,
   eerste, laatste}`.
-  - Computed from the raw values, not from bucket means. Each value counts for the series' step (`stapMinuten`, the
-    most common interval: 10 for nearly everything, 1440 for an Etmaalgemiddelde series).
-  - `boven` is strictly above, `onder` strictly below. Days are Europe/Amsterdam calendar days; `uren` = values ×
-    step.
-  - The period is half-open (`van` ≤ t < `tot`): a full day is 144 values. `ontbrekend` counts missing values and
-    absent timestamps; they are never filled. A 93-day piece without data is named in `let`.
-  - Fetched in 93-day pieces, one after the other (a year: 4 requests, about 6 s cold, ~16 MB). A piece that fails
-    fails the whole call (never a partial maximum); pieces already fetched are cached for 10 minutes, so retry.
+  - Computed from the raw values, sorted and de-duplicated (the DD-API can repeat or reorder a series across
+    entries), not from bucket means. `stapMinuten` is the most common interval (10 for nearly everything, 1440 for
+    an Etmaalgemiddelde series). Each value counts until the next one, at most one step: that weights `gem` and
+    `uren`. Percentiles are over the values.
+  - Quality (Kwaliteitswaardecode): 50 (doubtful) is left out of every statistic and counted in `twijfelachtig`;
+    99 and missing values (999 999 999) are left out as missing. Other non-00 codes (Lobith Q has 25 a few times a
+    week) are kept and counted in `nietNormaal`.
+  - `ontbrekend` = slots between the series' own `eersteTijd` and `laatsteTijd` without a usable value (missing
+    values plus absent timestamps); never filled. A series that starts late or stops early (Lobith Q "Debiet uit
+    Q-f relatie" ends 2024-06-18: a retired method, not a broken gauge) is named in `let`; check its span before
+    quoting it as a yearly figure. A 93-day piece without data is named in `let` too.
+  - `boven` is strictly above, `onder` strictly below. Days are Europe/Amsterdam calendar days.
+  - The period is half-open (`van` ≤ t < `tot`): a full day is 144 values. For measured values a `tot` in the
+    future is cut to now (said in `let`); a `van` in the future is refused.
+  - Fetched in 93-day pieces, one after the other (a year: 4 requests, 4-25 MB, about 6-10 s). Pieces are not
+    cached (a year of Q is ~24 MB). A piece that fails fails the whole call, never a partial maximum: retry.
   - Several series per location are summarised separately: Lobith Q has two Q-f relations (`methode`) and a daily
     mean (`bewerking: Etmaalgemiddelde`). Name which one you quote.
 - `rws_water_now` can return a measured and an astronomical series for one location: `procestype` tells them apart.

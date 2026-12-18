@@ -19,6 +19,7 @@ export interface NowRow {
 export interface RawMeting {
   Tijdstip?: string;
   Meetwaarde?: { Waarde_Numeriek?: number | null };
+  WaarnemingMetadata?: { Kwaliteitswaardecode?: string };
 }
 export interface RawWaarneming {
   Locatie?: { Code?: string; Naam?: string };

@@ -142,7 +142,7 @@ describe("rws_water_series summary", () => {
   function seriesFor(body: string | undefined, v: (ms: number) => number = (ms) => Number(amsterdamIso(ms).slice(5, 7)) - 1): Response {
     const p = (JSON.parse(body ?? "{}") as { Periode: { Begindatumtijd: string; Einddatumtijd: string } }).Periode;
     const metingen = [];
-    for (let ms = Date.parse(p.Begindatumtijd); ms <= Date.parse(p.Einddatumtijd); ms += MIN10) metingen.push({ Tijdstip: new Date(ms).toISOString(), Meetwaarde: { Waarde_Numeriek: v(ms) } });
+    for (let ms = Date.parse(p.Begindatumtijd); ms <= Date.parse(p.Einddatumtijd); ms += MIN10) if (!Number.isNaN(v(ms))) metingen.push({ Tijdstip: new Date(ms).toISOString(), Meetwaarde: { Waarde_Numeriek: v(ms) } });
     return json({ Succesvol: true, WaarnemingenLijst: [{ AquoMetadata: { Eenheid: { Code: "cm" }, Hoedanigheid: { Code: "NAP" }, ProcesType: "meting" }, MetingenLijst: metingen }] });
   }
   const yearRoute = routes((u, c) => (u.pathname.endsWith("/OphalenWaarnemingen") ? seriesFor(c?.body as string | undefined) : undefined));
@@ -179,14 +179,37 @@ describe("rws_water_series summary", () => {
     });
     expect(await fails("rws_water_series", { locatie: "hoekvanholland", van: "2024-01-01", tot: "2025-01-01", samenvatting: true }, route)).toBeInstanceOf(UpstreamError);
   });
-  test("a piece without data (204): counted as missing and named in let", async () => {
+  test("a piece without data (204): named in let; outside the series' span, so not in ontbrekend", async () => {
     const route = routes((u, c) => {
       if (!u.pathname.endsWith("/OphalenWaarnemingen")) return undefined;
       return String(c?.body).includes('"Begindatumtijd":"2024-01-01') ? new Response(null, { status: 204 }) : seriesFor(c?.body as string);
     });
     const r = (await call("rws_water_series", { locatie: "hoekvanholland", van: "2024-01-01", tot: "2024-07-01", samenvatting: true }, route)) as { series: Obj[]; let: string[] };
-    expect(r.series[0]?.samenvatting).toMatchObject({ n: 89 * 144 - 6, ontbrekend: 93 * 144 });
-    expect(r.let.join(" ")).toContain("2024-01-01");
+    expect(r.series[0]?.samenvatting).toMatchObject({ n: 89 * 144 - 6, ontbrekend: 0 });
+    expect(r.series[0]?.eersteTijd).toBe("2024-04-03T01:00:00+02:00");
+    expect(r.let.join(" ")).toContain("No data from 2024-01-01");
+    expect(r.let.join(" ")).toContain("covers only 2024-04-03");
+  });
+  test("meting with tot in the future: the period ends now, said in let (no future slots counted as missing)", async () => {
+    const day = (d: number): string => amsterdamIso(Date.now() + d * 86_400_000).slice(0, 10);
+    const r = (await call("rws_water_series", { locatie: "hoekvanholland", van: day(-2), tot: day(30), samenvatting: true }, yearRoute)) as { tot: string; let: string[]; series: Obj[] };
+    const end = Date.parse(periods()[0]?.Einddatumtijd ?? "");
+    expect(end).toBeLessThanOrEqual(Date.now());
+    expect(Date.parse(r.tot)).toBe(end);
+    expect(r.let.join(" ")).toContain("future");
+    expect(r.series[0]?.samenvatting).toMatchObject({ ontbrekend: 0 });
+  });
+  test("a series that stops before tot: named in let with its coverage", async () => {
+    const route = routes((u, c) => (u.pathname.endsWith("/OphalenWaarnemingen") ? seriesFor(c?.body as string, (ms) => (ms < Date.parse("2024-01-10T00:00:00+01:00") ? 1 : Number.NaN)) : undefined));
+    // NaN: no timestamp at all from 2024-01-10 on
+    const r = (await call("rws_water_series", { locatie: "hoekvanholland", van: "2024-01-01", tot: "2024-01-20", samenvatting: true }, route)) as { let?: string[]; series: Obj[] };
+    expect(r.series[0]).toMatchObject({ eersteTijd: "2024-01-01T00:00:00+01:00", laatsteTijd: "2024-01-09T23:50:00+01:00" });
+    expect(String(r.let)).toContain("2024-01-09T23:50");
+  });
+  test("summary pieces are not cached (a year of Q is ~24 MB): a second call fetches again", async () => {
+    const input = { locatie: "hoekvanholland", van: "2024-01-01", tot: "2024-01-03", samenvatting: true };
+    await runTest(Effect.flatMap(callE("rws_water_series", input), () => callE("rws_water_series", input)), { route: yearRoute });
+    expect(periods()).toHaveLength(2);
   });
   test("no data in any piece: ToolInputError like the plain series", async () => {
     const route = routes((u) => (u.pathname.endsWith("/OphalenWaarnemingen") ? new Response(null, { status: 204 }) : undefined));
