@@ -4,7 +4,7 @@ import { inputError, SourceUnavailable, ToolInputError, UpstreamError } from "..
 import { intDefault, optBool, optOneOf, optStr, str } from "../../../core/schema.ts";
 import { defineTool, type ToolDef } from "../../../core/tool.ts";
 import { LICENTIE } from "../debatdirect.ts";
-import { type ParsedVerslag, parsedVerslag, vergaderingById, vergaderingen as findVergaderingen } from "../documents.ts";
+import { dayVerslagen, type ParsedVerslag, parsedVerslag, vergaderingById } from "../documents.ts";
 import { speechVideo, type TranscriptVideo } from "../transcript-video.ts";
 import { actorLabel } from "../analysis.ts";
 import type { Activiteit, Actor, Toezegging, Vergadering } from "../model.ts";
@@ -307,14 +307,7 @@ const verslagCandidates = Effect.fn("tk.verslagCandidates")(function* (activity:
   const a = rows[0];
   if (!a) return yield* inputError(`activiteit ${q} not found`, "Find activiteit numbers with tk_debate or tk_agenda.");
   const titel = trim(a.Onderwerp);
-  const d0 = day(a.Datum) ?? today();
-  const vergaderingen = yield* findVergaderingen(and(ND, ...dateRange("Datum", d0, d0)));
-  // likely match first: a commissie vergadering with the same title, then the plenary of that day
-  const t = (titel ?? "").toLowerCase();
-  const keyed = vergaderingen.map((v) => ({ v, same: (v.Titel ?? "").trim().toLowerCase() === t ? 1 : 0, plenair: v.Soort === "Plenair" ? 1 : 0 }));
-  keyed.sort((x, y) => y.same - x.same || y.plenair - x.plenair);
-  const cands: VerslagCandidate[] = [];
-  for (const k of keyed) for (const c of rankVerslagen([k.v])) cands.push(c);
+  const cands = yield* dayVerslagen(titel, day(a.Datum) ?? today());
   return { parlisid, cands, titel };
 });
 

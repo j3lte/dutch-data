@@ -168,9 +168,8 @@ function parseSpeech(seg: string): Speech | null {
   };
 }
 
-/** Parse VLOS XML into speeches in document order. `parlisid` limits to one activiteit (2026A…). */
-export function parseVlos(xml: string, parlisid?: string): Vlos {
-  const body = activiteitBody(xml, parlisid);
+/** Speeches in a piece of VLOS XML, in document order. */
+function speechesIn(body: string): Speech[] {
   const starts: number[] = [];
   for (const m of body.matchAll(SPEECH_OPEN)) starts.push(m.index);
   const speeches: Speech[] = [];
@@ -179,6 +178,12 @@ export function parseVlos(xml: string, parlisid?: string): Vlos {
     const sp = parseSpeech(body.slice(starts[i], starts[i + 1] ?? body.length));
     if (sp) speeches.push(sp);
   }
+  return speeches;
+}
+
+/** Parse VLOS XML into speeches in document order. `parlisid` limits to one activiteit (2026A…). */
+export function parseVlos(xml: string, parlisid?: string): Vlos {
+  const speeches = speechesIn(activiteitBody(xml, parlisid));
   const titel = tagText(xml, "titel");
   const zaal = tagText(xml, "zaal");
   return {
@@ -188,6 +193,53 @@ export function parseVlos(xml: string, parlisid?: string): Vlos {
     activiteiten: activiteitNummers(xml),
     speeches,
   };
+}
+
+/** Words one speaker spoke in one activiteit. Ministers and staatssecretarissen have a functie and no fractie. */
+export interface SpeakerWords {
+  naam: string;
+  fractie: string | null;
+  functie: string | null;
+  woorden: number;
+}
+
+const AANHEF = /^(?:De heer|Mevrouw|Kamerlid|Minister|Staatssecretaris|Minister-president)\s+/i;
+const WORD = /\S+/g;
+
+function wordCount(s: string): number {
+  return s.match(WORD)?.length ?? 0;
+}
+
+/** Words per speaker in document order of first speech; the chair's speeches (isvoorzitter) are left out. */
+function speakerWords(speeches: readonly Speech[]): SpeakerWords[] {
+  const by = new Map<string, SpeakerWords>();
+  for (const x of speeches) {
+    if (x.voorzitter) continue;
+    const naam = x.spreker.replace(AANHEF, "");
+    const key = `${naam}\u0000${x.fractie ?? ""}\u0000${x.functie ?? ""}`;
+    let w = by.get(key);
+    if (!w) {
+      w = { naam, fractie: x.fractie, functie: x.functie, woorden: 0 };
+      by.set(key, w);
+    }
+    w.woorden += wordCount(x.tekst);
+  }
+  return [...by.values()];
+}
+
+/**
+ * Words per speaker for every activiteit (2026A…) in a VLOS document, in one pass over its <activiteit> parts. An
+ * interruption counts for the interrupter. A number found in several parts keeps the first, as parseVlos does.
+ */
+export function wordsPerActiviteit(xml: string): Record<string, SpeakerWords[]> {
+  const out: Record<string, SpeakerWords[]> = {};
+  for (const part of xml.split(ACTIVITEIT_SPLIT)) {
+    const nrs = activiteitNummers(part).filter((nr) => !Object.hasOwn(out, nr));
+    if (!nrs.length) continue;
+    const words = speakerWords(speechesIn(part));
+    for (const nr of nrs) out[nr] = words;
+  }
+  return out;
 }
 
 const SOORT_RANK: Record<string, number> = { Eindpublicatie: 0, Voorpublicatie: 1, Tussenpublicatie: 2 };

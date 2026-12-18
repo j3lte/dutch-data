@@ -15,6 +15,8 @@ import { entity, fixture, param } from "./tk-helpers.ts";
 
 
 const ONE = "one or a few OData requests";
+/** Tools added after 0.2.0: no snapshot to keep parity with. */
+const NEW_SINCE_020 = new Set(["tk_speaking_stats"]);
 const AGG = "aggregation, measured live well under 60 s on long ranges";
 const DEADLINE_TABLE: [string, 60 | 180, string][] = [
   ["tk_members", 60, ONE],
@@ -43,6 +45,7 @@ const DEADLINE_TABLE: [string, 60 | 180, string][] = [
   ["tk_transcript", 60, "one verslag XML plus Debat Direct for video"],
   ["tk_agenda", 60, ONE],
   ["tk_commitments", 60, ONE],
+  ["tk_speaking_stats", 180, "one stenogram per debate, at most 60, 6 at a time: 51 debates 6.4 s live, a cold verslag up to 12 s"],
   ["tk_video", 60, "a handful of Debat Direct requests: a plenary with speaker clips 0.9 s live"],
   ["tk_raw", 60, "one passthrough request (apply: at most 10 pages)"],
   ["tk_count", 60, ONE],
@@ -53,8 +56,8 @@ const DEADLINE_TABLE: [string, 60 | 180, string][] = [
 useSession();
 
 describe("registry", () => {
-  test("31 tools in 0.2.0's order, all tk_-prefixed, unique, read-only, described", () => {
-    expect(source.tools).toHaveLength(31);
+  test("32 tools (0.2.0's 31 plus tk_speaking_stats), all tk_-prefixed, unique, read-only, described", () => {
+    expect(source.tools).toHaveLength(32);
     const names = new Set(source.tools.map((t) => t.name));
     expect(names.size).toBe(source.tools.length);
     for (const t of source.tools) {
@@ -67,7 +70,7 @@ describe("registry", () => {
   test("cache limit 100 MB (document texts and parsed stenograms)", () => {
     expect(source.cacheMaxMb).toBe(100);
   });
-  test.each(source.tools.map((t) => [t.name, t] as const))("%s: input schema parity with 0.2.0", (_, t) => {
+  test.each(source.tools.filter((t) => !NEW_SINCE_020.has(t.name)).map((t) => [t.name, t] as const))("%s: input schema parity with 0.2.0", (_, t) => {
     expectParity(t);
   });
   test("schemas accept the documented examples", () => {
@@ -84,6 +87,7 @@ describe("registry", () => {
       ["tk_success_rate", { kind: "Amendement", per: "lid" }],
       ["tk_ranking", { kind: "Schriftelijke vragen", per: "fractie", top: 10 }],
       ["tk_transcript", { activity: "2026A05563", speaker: "SGP", query: "mantelzorg" }],
+      ["tk_speaking_stats", { onderwerp: "stikstof", since: "2025-01-01", until: "2025-12-31", per: "lid" }],
       ["tk_agenda", { since: "2026-12-16", days: 7, committee: "DiZa", kind: "stemming", details: true }],
       ["tk_commitments", { status: "Openstaand", overdue: true, ministry: "financi" }],
       ["tk_raw", { path: "Persoon/$count" }],
@@ -125,7 +129,8 @@ describe("registry", () => {
   });
   // Measured live without cache (2026-12-17): the aggregations stay far below 60 s (agreement matrix 2025-09-01..2026-12-16:
   // 9.3 s for 7 188 stemmingen; votes over half a year: 6.6 s near the 5 000-besluit cap; success rate per lid since
-  // 2018: 3.2 s), and so do the heaviest document calls (table). Only tk_questions groupBy needs 180 s; each is listed with its reason.
+  // 2018: 3.2 s), and so do the heaviest document calls (table). Two tools need 180 s: tk_questions (groupBy paging) and
+  // tk_speaking_stats (one stenogram per debate); each tool is listed with its reason.
   const DEADLINES: [string, 60 | 180, string][] = DEADLINE_TABLE;
   test("every tk tool's deadline is listed with a reason", () => {
     expect(DEADLINES.map(([n]) => n).sort()).toEqual(source.tools.map((t) => t.name).sort());

@@ -1,0 +1,191 @@
+/** tk_speaking_stats: words spoken per fractie or lid over the debates on a subject, from their stenograms. */
+import { Effect, Schema } from "effect";
+import { inputError, SourceUnavailable, UpstreamError } from "../../../core/errors.ts";
+import { oneOfDefault, optStr } from "../../../core/schema.ts";
+import { defineTool, type ToolDef } from "../../../core/tool.ts";
+import { addDays, day, today } from "../../../lib/dates.ts";
+import { share } from "../../../lib/numbers.ts";
+import { and } from "../../../lib/odata.ts";
+import { dayVerslagen, verslagWords } from "../documents.ts";
+import type { Activiteit } from "../model.ts";
+import { dateRange, list, lower, ND, trim, type Tk, type TkFn } from "../odata.ts";
+import { dateField, ONDERWERP } from "../schemas.ts";
+import type { SpeakerWords } from "../xml.ts";
+
+/**
+ * Debates read per call: one stenogram each (plenary day 1.6 MB ~1 s, commissie 0.3 MB ~0.3 s, live 2026-12-18),
+ * downloaded 6 at a time; debates of one vergadering share its download. Well inside the 180 s deadline.
+ */
+export const MAX_SPEAKING_DEBATES = 60;
+const CONCURRENCY = 6;
+
+/** Activiteit kinds that are debates with a stenogram (plenary ones: every "Plenair debat (…)"). */
+const DEBATE_KINDS = "(startswith(Soort,'Plenair debat') or Soort eq 'Commissiedebat' or Soort eq 'Wetgevingsoverleg' or Soort eq 'Notaoverleg')";
+const KABINET = /minister|staatssecretaris/i;
+
+export interface DebateWords {
+  nummer: string;
+  sprekers: readonly SpeakerWords[];
+}
+
+type Per = "fractie" | "lid";
+
+interface Group {
+  key: string;
+  lid: string;
+  fractie: string;
+  debatten: number;
+  woorden: number;
+  last: string;
+}
+
+/** Fractie of a speaker: the verslag's fractie, "kabinet" for ministers and staatssecretarissen, else "overig". */
+function groupOf(s: SpeakerWords): string {
+  if (s.fractie) return s.fractie;
+  return s.functie && KABINET.test(s.functie) ? "kabinet" : "overig";
+}
+
+/** Rows per fractie or lid, most words first, with the number of debates each spoke in and the share of all words. */
+export function speakingRows(debates: readonly DebateWords[], per: Per): { woorden: number; rijen: Record<string, unknown>[] } {
+  const by = new Map<string, Group>();
+  let total = 0;
+  for (const d of debates)
+    for (const s of d.sprekers) {
+      const fractie = groupOf(s);
+      const key = per === "lid" ? `${s.naam}\u0000${fractie}` : fractie;
+      let g = by.get(key);
+      if (!g) {
+        g = { key, lid: s.naam, fractie, debatten: 0, woorden: 0, last: "" };
+        by.set(key, g);
+      }
+      if (g.last !== d.nummer) {
+        g.debatten++;
+        g.last = d.nummer;
+      }
+      g.woorden += s.woorden;
+      total += s.woorden;
+    }
+  const groups = [...by.values()].sort((a, b) => b.woorden - a.woorden || a.key.localeCompare(b.key));
+  return {
+    woorden: total,
+    rijen: groups.map((g) => {
+      const tail = { debatten: g.debatten, woorden: g.woorden, aandeelPct: share(g.woorden, total) };
+      return per === "lid" ? { lid: g.lid, fractie: g.fractie, ...tail } : { fractie: g.fractie, ...tail };
+    }),
+  };
+}
+
+/**
+ * A debate's speakers from the first verslag of its day that contains it: only the best version per vergadering
+ * (older ones won't have it either), plenary vergaderingen for a plenary debate, commissie ones otherwise.
+ */
+const debateSpeakers = Effect.fn("tk.debateSpeakers")(function* (a: Activiteit): TkFn<SpeakerWords[] | null> {
+  const nr = a.Nummer ?? "";
+  const soort = (a.Soort ?? "").startsWith("Plenair") ? "Plenair" : "Commissie";
+  const cands = yield* dayVerslagen(trim(a.Onderwerp), day(a.Datum) ?? today(), soort);
+  const done = new Set<string>();
+  for (const c of cands) {
+    const vg = c.vergadering.Id ?? "";
+    if (done.has(vg)) continue;
+    done.add(vg);
+    const words = yield* verslagWords(c);
+    if (Object.hasOwn(words, nr)) return words[nr] ?? [];
+  }
+  return null;
+});
+
+type Outcome = { nr: string; words: SpeakerWords[] | null } | { nr: string; err: UpstreamError | SourceUnavailable };
+
+/** One debate; a failed download is kept as its error so the other debates still count. */
+function debateOutcome(a: Activiteit): Tk<Outcome> {
+  const nr = a.Nummer ?? "?";
+  return debateSpeakers(a).pipe(
+    Effect.map((words): Outcome => ({ nr, words })),
+    Effect.catchIf(
+      (e) => e instanceof UpstreamError || e instanceof SourceUnavailable,
+      (err) => Effect.succeed<Outcome>({ nr, err }),
+    ),
+  );
+}
+
+const debatesFor = Effect.fn("tk.speakingDebates")(function* (onderwerp: string | undefined, s: string, u: string): TkFn<Activiteit[]> {
+  const { rows, count: n } = yield* list<Activiteit>(
+    "Activiteit",
+    {
+      $filter: and(
+        ND,
+        DEBATE_KINDS,
+        "Besloten eq false",
+        "Status ne 'Geannuleerd' and Status ne 'Verplaatst'",
+        onderwerp && `contains(tolower(Onderwerp),${lower(onderwerp)})`,
+        ...dateRange("Datum", s, u),
+      ),
+      $count: "true",
+      $orderby: "Datum,Nummer",
+      $select: "Nummer,Soort,Onderwerp,Datum",
+    },
+    MAX_SPEAKING_DEBATES,
+  );
+  const total = n ?? rows.length;
+  if (total > MAX_SPEAKING_DEBATES)
+    return yield* inputError(
+      `${total} debates from ${s} to ${u}: more than this tool reads at once (max ${MAX_SPEAKING_DEBATES}, one stenogram each)`,
+      "Narrow the period (since/until) or give a more specific onderwerp; split a long period into several calls.",
+    );
+  return rows;
+});
+
+/** Splits the outcomes; fails with the first error when no debate could be read at all. */
+function settle(outcomes: readonly Outcome[]): Effect.Effect<{ used: DebateWords[]; zonder: string[]; fout: string[] }, UpstreamError | SourceUnavailable> {
+  const used: DebateWords[] = [];
+  const zonder: string[] = [];
+  const fout: string[] = [];
+  let first: UpstreamError | SourceUnavailable | undefined;
+  for (const o of outcomes) {
+    if ("err" in o) {
+      first ??= o.err;
+      fout.push(`${o.nr}: ${o.err.message}`);
+    } else if (o.words) used.push({ nummer: o.nr, sprekers: o.words });
+    else zonder.push(o.nr);
+  }
+  if (first && !used.length) return Effect.fail(first);
+  return Effect.succeed({ used, zonder, fout });
+}
+
+const speaking = defineTool({
+  name: "tk_speaking_stats",
+  title: "Words spoken per fractie or lid",
+  description:
+    `Words spoken per fractie or lid in the debates (plenair + commissie) on an onderwerp, from their stenograms: debatten, woorden, aandeelPct. Max ${MAX_SPEAKING_DEBATES} debates.`,
+  parameters: Schema.Struct({
+    onderwerp: optStr(ONDERWERP, { min: 1 }),
+    since: dateField("YYYY-MM-DD; default 90 days ago"),
+    until: dateField("YYYY-MM-DD, inclusive; default today"),
+    per: oneOfDefault("Group per fractie or member", ["fractie", "lid"], "fractie"),
+  }),
+  readOnly: true,
+  deadlineSeconds: 180,
+  handler: Effect.fn("tk.tk_speaking_stats")(function* (o) {
+    const u = o.until ?? today();
+    const s = o.since ?? addDays(u, -90);
+    if (s > u) return yield* inputError(`since ${s} is after until ${u}`, "Give since on or before until.");
+    const debates = yield* debatesFor(o.onderwerp, s, u);
+    const outcomes = yield* Effect.forEach(debates, debateOutcome, { concurrency: CONCURRENCY });
+    const { used, zonder, fout } = yield* settle(outcomes);
+    const { woorden, rijen } = speakingRows(used, o.per);
+    return {
+      onderwerp: o.onderwerp ?? null,
+      since: s,
+      until: u,
+      debatten: debates.length,
+      gebruikt: used.length,
+      zonderVerslag: zonder,
+      ...(fout.length ? { fout } : {}),
+      woorden,
+      rijen,
+      let_op: "voorzitter niet meegeteld; kabinet = ministers en staatssecretarissen; interrupties tellen voor de interrumpant",
+    };
+  }),
+});
+
+export const speakingTools: ToolDef[] = [speaking];

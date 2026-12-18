@@ -8,11 +8,11 @@ import { fromPure, inputError, type SourceUnavailable, type UpstreamError } from
 import { Upstream } from "../../core/http/upstream.ts";
 import { kamerstuk } from "./analysis.ts";
 import type { Document, DocumentPublicatie, Vergadering, Verslag } from "./model.ts";
-import { BASE, isGuid, list, ND, SOURCE_ID, TTL, type Tk, type TkFn, type TkError } from "./odata.ts";
+import { BASE, dateRange, isGuid, list, ND, SOURCE_ID, TTL, type Tk, type TkFn, type TkError } from "./odata.ts";
 import { and, lit } from "../../lib/odata.ts";
 import type { PdfText } from "../../core/pdf-text.ts";
 import { fileToText } from "./files.ts";
-import { parseVlos, signatories, stripBom, xmlToText, type Vlos } from "./xml.ts";
+import { parseVlos, rankVerslagen, signatories, stripBom, wordsPerActiviteit, xmlToText, type SpeakerWords, type VerslagCandidate, type Vlos } from "./xml.ts";
 
 export const REFERENCE_HINT = 'Use a document number (2026D12345), a zaak number (2026Z12345), a kamerstuk ("36600-VII nr 12" or "37020-XIV-87") or a GUID.';
 
@@ -138,6 +138,24 @@ export function vergaderingById(id: string): Tk<Vergadering[]> {
   );
 }
 
+/**
+ * A day's verslagen to search for an activiteit with title `titel`, best first: a vergadering with the same title,
+ * then the plenary one, then the rest. `soort` keeps only plenary ("Plenair") or only commissie vergaderingen.
+ */
+export const dayVerslagen = Effect.fn("tk.dayVerslagen")(function* (titel: string | null, d0: string, soort?: "Plenair" | "Commissie"): TkFn<VerslagCandidate[]> {
+  const all = yield* vergaderingen(and(ND, ...dateRange("Datum", d0, d0)));
+  const t = (titel ?? "").toLowerCase();
+  const keyed = [];
+  for (const v of all) {
+    if (soort && (v.Soort === "Plenair") !== (soort === "Plenair")) continue;
+    keyed.push({ v, same: (v.Titel ?? "").trim().toLowerCase() === t ? 1 : 0, plenair: v.Soort === "Plenair" ? 1 : 0 });
+  }
+  keyed.sort((x, y) => y.same - x.same || y.plenair - x.plenair);
+  const cands: VerslagCandidate[] = [];
+  for (const k of keyed) for (const c of rankVerslagen([k.v])) cands.push(c);
+  return cands;
+});
+
 export interface ParsedVerslag extends Vlos {
   /** false when the verslag does not contain the requested activiteit. */
   found: boolean;
@@ -157,4 +175,14 @@ export const parsedVerslag = Effect.fn("tk.parsedVerslag")(function* (v: Verslag
   });
   const cache = yield* Cache;
   return yield* cache.cached({ source: SOURCE_ID, key, ttlSeconds: TTL.verslag }, parse);
+});
+
+/**
+ * Words per speaker per activiteit of one verslag (wordsPerActiviteit), cached per Verslag id + GewijzigdOp: a few KB
+ * instead of the multi-MB stenogram, shared by every debate of that vergadering.
+ */
+export const verslagWords = Effect.fn("tk.verslagWords")(function* (v: Verslag): TkFn<Record<string, SpeakerWords[]>> {
+  const cache = yield* Cache;
+  const read = Effect.map(fetchXmlText(`${BASE}/Verslag/${v.Id}/resource`), wordsPerActiviteit);
+  return yield* cache.cached({ source: SOURCE_ID, key: `verslagwoorden:${v.Id}:${v.GewijzigdOp ?? ""}`, ttlSeconds: TTL.verslag }, read);
 });

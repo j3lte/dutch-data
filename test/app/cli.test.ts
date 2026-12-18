@@ -448,7 +448,7 @@ describe("main.ts (spawned)", () => {
     expect(text).toStartWith("server:\n  name: dutch-data\n");
     expect(text).toContain("\nsources[8]:\n  - id: cbs\n");
     expect(text).toContain("\n  - id: tk\n    name: Tweede Kamer open data\n");
-    expect(text).toMatch(/\n {4}tools\[31\]: tk_members,tk_person,[a-z_,]+,tk_raw\n/);
+    expect(text).toMatch(/\n {4}tools\[32\]: tk_members,tk_person,[a-z_,]+,tk_raw\n/);
     expect(() => JSON.parse(text)).toThrow();
   });
 
