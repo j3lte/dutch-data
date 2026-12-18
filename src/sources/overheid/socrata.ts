@@ -3,13 +3,14 @@
  * Socrata returns every value as a string and omits null fields; aggregate columns are turned into numbers here,
  * rows are made uniform by the caller.
  */
+import { sqlString } from "../../lib/sql.ts";
 import { Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, UpstreamError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
 import { cachedFor, DAY, getJson, SOURCE } from "./http.ts";
-import { aggName, isNum, likeEscape, sqlLit, type Agg, type Cond, type Result, type Row, type Spec } from "./spec.ts";
+import { aggName, isNum, likeEscape, type Agg, type Cond, type Result, type Row, type Spec } from "./spec.ts";
 
 const SOCRATA = /^https?:\/\/([^/]+)\/(?:resource|api\/(?:v3\/)?views)\/([a-z0-9]{4}-[a-z0-9]{4})/;
 /** URLs built on this host by this module are trusted (fixed public host, our own path and query). */
@@ -26,8 +27,8 @@ export function socrataParts(endpoint: string): { domain: string; id: string } {
 function cond(c: Cond): string {
   // Socrata casts quoted literals for number columns. SoQL has no ESCAPE clause, but runs on PostgreSQL, whose LIKE
   // escapes with a backslash by default (verified live on RDW: '%\_%' matches only values with an underscore).
-  if (c.op === "~") return `upper(${c.veld}) like upper(${sqlLit(`%${likeEscape(c.waarde)}%`)})`;
-  return `${c.veld} ${c.op} ${sqlLit(c.waarde)}`;
+  if (c.op === "~") return `upper(${c.veld}) like upper(${sqlString(`%${likeEscape(c.waarde)}%`)})`;
+  return `${c.veld} ${c.op} ${sqlString(c.waarde)}`;
 }
 
 /** SoQL URL in a fixed parameter order: $select, $group, $order, $limit, $offset, $where. */

@@ -5,6 +5,7 @@
  * A non-queryable property in a server filter is an HTTP 400 on PDOK; no `skipGeometry`/`properties`. There is no
  * server offset (PDOK pages with a cursor), so `offset` means fetching every feature before it.
  */
+import { sqlString } from "../../lib/sql.ts";
 import { Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, UpstreamError } from "../../core/errors.ts";
@@ -12,7 +13,7 @@ import type { Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
 import { featureRow, finish, MAX_SCAN, type Fetched } from "./features.ts";
 import { cachedFor, DAY, getJson } from "./http.ts";
-import { condFilter, isNum, LIKE_WILDCARD, needsScan, sqlLit, type Cond, type Result, type Row, type Spec } from "./spec.ts";
+import { condFilter, isNum, LIKE_WILDCARD, needsScan, type Cond, type Result, type Row, type Spec } from "./spec.ts";
 
 const OGC_BASE = /^(.*\/ogc\/v\d[^/]*)(?:\/collections\/([^/?#]+))?/;
 const FILTER_CONF = /ogcapi-features-3\/[\d.]+\/conf\/filter$/;
@@ -79,8 +80,8 @@ const ogcCollection = Effect.fn("overheid.ogcCollection")(function* (endpoint: s
 export function cql2(cs: readonly Cond[], casei: boolean): string {
   return cs
     .map((c) => {
-      if (c.op === "~") return casei ? `CASEI(${c.veld}) LIKE CASEI(${sqlLit(`%${c.waarde}%`)})` : `${c.veld} LIKE ${sqlLit(`%${c.waarde}%`)}`;
-      return `${c.veld} ${c.op === "!=" ? "<>" : c.op} ${isNum(c.waarde) ? c.waarde : sqlLit(c.waarde)}`;
+      if (c.op === "~") return casei ? `CASEI(${c.veld}) LIKE CASEI(${sqlString(`%${c.waarde}%`)})` : `${c.veld} LIKE ${sqlString(`%${c.waarde}%`)}`;
+      return `${c.veld} ${c.op === "!=" ? "<>" : c.op} ${isNum(c.waarde) ? c.waarde : sqlString(c.waarde)}`;
     })
     .join(" AND ");
 }

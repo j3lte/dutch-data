@@ -9,6 +9,7 @@ import { Effect } from "effect";
 import { fromPure, inputError, type SourceUnavailable, type ToolInputError, UpstreamError } from "../../core/errors.ts";
 import { type RequestSpec, Upstream } from "../../core/http/upstream.ts";
 import { qs } from "../../lib/odata.ts";
+import { sqlString } from "../../lib/sql.ts";
 import { LOC } from "../shared/pdok.ts";
 import { normalise } from "./catalog.ts";
 
@@ -36,18 +37,14 @@ const AFLOOP: Record<Afloop, string> = { dodelijk: "Dodelijk", letsel: "Letsel",
 const WILDCARD = /[%_]/;
 const OLDER_YEARS = "The WFS has 2022-2024; older years (2003-2021) and 2025 are yearly zip downloads: see the rws skill (references/bron.md).";
 
-export function cqlString(v: string): string {
-  return `'${v.replace(/'/g, "''")}'`;
-}
-
 function eq(field: string, v: string | undefined): string[] {
-  return v === undefined ? [] : [`${field} = ${cqlString(v)}`];
+  return v === undefined ? [] : [`${field} = ${sqlString(v)}`];
 }
 
 function like(v: string | undefined): string[] {
   if (v === undefined) return [];
   if (WILDCARD.test(v)) throw inputError("straatnaam may not contain % or _", "Give a plain part of the street name, e.g. 'Rijksweg' or 'Catharijnesingel'.");
-  return [`straatnaam LIKE ${cqlString(`%${v}%`)}`];
+  return [`straatnaam LIKE ${sqlString(`%${v}%`)}`];
 }
 
 function kom(v: boolean | undefined): string[] {
