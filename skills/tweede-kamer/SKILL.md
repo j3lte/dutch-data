@@ -45,7 +45,7 @@ Lists of members, fracties and commissies are cached 6 h, published texts up to 
 | Exact vote on one item (hoofdelijk: per member, split fracties under `verdeeld`, absent members under `afwezigeLeden`) | `tk_vote` reference `"2026Z26558"` / `"2026D61434"` / `"37020-XIV nr 87"` (1) |
 | Everything voted on a day, narrowed server-side (e.g. adopted moties SGP opposed) | `tk_votes` [date `"2026-12-10"`] party `"SGP"`, vote `"Tegen"`, kind `"Motie"`, outcome `"aangenomen"` (default: last vote day; only until: the last vote day on or before it) (1 count + 1–4) |
 | A fractie's vote counts / agreement of two fracties | `tk_voting_behaviour` party `"PVV"`, since `"2026-09-01"`, compareWith `"VVD"` (3 counts + 1 hoofdelijk) |
-| Agreement matrix of all fracties + "voted with the result" % | `tk_agreement_matrix` since `"2026-09-01"` [table true] [parties `["PVV","VVD"]`] (1 count + ~12 parallel, 5–20 s) |
+| Agreement matrix of all fracties + "voted with the result" % + participation (% niet deelgenomen) per fractie | `tk_agreement_matrix` since `"2026-09-01"` [table true] [parties `["PVV","VVD"]`] (1 count + ~12 parallel, 5–20 s) |
 | Members voting against their fractie (hoofdelijk only) | `tk_dissenters` since `"2026-01-01"` (1) |
 | Adoption rate of moties/amendementen per fractie or lid | `tk_success_rate` [kind `"Amendement"`] [per `"lid"`] (3 aggregates) |
 | Most active members (moties, schriftelijke vragen, …) | `tk_ranking` kind `"Schriftelijke vragen"` [per `"fractie"`] (1 aggregate), then e.g. `tk_questions` member for that person's open ones |
@@ -79,6 +79,14 @@ fracties with nobody present); `tk_votes` with party shows that majority (`"verd
 it. `tk_voting_behaviour` and `tk_agreement_matrix` count those majorities (exact ties left out and reported);
 handRaiseOnly restores fractie-level votes only. Agreement (`percentageGelijk`, the matrix) leaves out votes where either
 fractie did not take part (Niet deelgenomen). Per-member dissent: `tk_dissenters`.
+
+Participation: `tk_agreement_matrix` gives per fractie `deelname` {`mogelijk`, `nietDeelgenomen`,
+`nietDeelgenomenPct`} (table: the same three columns). `mogelijk` counts only the stemmingen in which the fractie
+had a row, so a fractie that split off, merged or entered mid-period is measured over its own lifetime; compare
+fracties by the %, not the counts. The highest `mogelijk` can be below `stemmingen`: a few besluiten (e.g. aangehouden)
+have no vote rows at all. It is fractie-level: hoofdelijk counts a fractie as taking part when one member
+voted (a tie too), so individual absent members (`afwezigeLeden` in `tk_vote`) are not in it. Fracties are not ranked
+by it; fracties with no counted votes are listed last.
 
 `tk_fulltext_search` uses the official-publications SRU index (see
 [references/documents.md](references/documents.md#full-text-search-sru)); use it when the word is in the body, not

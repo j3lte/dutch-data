@@ -207,16 +207,23 @@ describe("hoofdelijk as fractie positions", () => {
     const d = fractiePositions([hoofdelijk]);
     expect(d.besluiten[0]?.Stemming).toEqual([
       { ActorFractie: "JA21", Soort: "Voor" },
+      { ActorFractie: "SGP", Soort: "verdeeld" },
       { ActorFractie: "PVV", Soort: "Voor" },
     ]);
     expect(d.gesplitst).toEqual({ SGP: 1 });
+  });
+  test("a fractie with no member present is Niet deelgenomen", () => {
+    const d = fractiePositions([{ ...hoofdelijk, Stemming: [{ Soort: "Niet deelgenomen", ActorFractie: "Volt", ActorNaam: "V" }] }]);
+    expect(d.besluiten[0]?.Stemming).toEqual([{ ActorFractie: "Volt", Soort: "Niet deelgenomen" }]);
   });
   test("mergeHoofdelijk adds counts and agreement", () => {
     const d = fractiePositions([hoofdelijk]);
     const stemmen: Record<string, number> = { Voor: 10 };
     expect(mergeHoofdelijk(d.besluiten, "JA21", "PVV", stemmen)).toEqual({ gezamenlijk: 1, gelijk: 1 });
     expect(stemmen).toEqual({ Voor: 11 });
-    expect(mergeHoofdelijk(d.besluiten, "SGP", "PVV", {})).toEqual({ gezamenlijk: 0, gelijk: 0 });
+    const sgp: Record<string, number> = {};
+    expect(mergeHoofdelijk(d.besluiten, "SGP", "PVV", sgp)).toEqual({ gezamenlijk: 0, gelijk: 0 });
+    expect(sgp).toEqual({}); // a tie is no vote
   });
 });
 
@@ -237,7 +244,7 @@ describe("agreement matrix", () => {
   test("pairwise agreement and with-result %", () => {
     const m = agreementMatrix(rows);
     expect(m.stemmingen).toBe(3);
-    expect(m.fracties).toEqual(["D66", "PVV", "SGP", "VVD"]);
+    expect(m.fracties).toEqual(["D66", "PVV", "SGP", "VVD", "Volt"]);
     // PVV: voted on 2 decided besluiten, with the result on 1 (verworpen: PVV voor) and 1 (aangenomen: voor)
     expect(m.metUitslagMee.PVV).toBe(50);
     expect(m.metUitslagMee.D66).toBe(100);
@@ -246,20 +253,63 @@ describe("agreement matrix", () => {
     expect(m.overeenstemming.SGP?.PVV).toBe(50);
     expect(m.overeenstemming.D66?.VVD).toBe(100);
     expect(m.overeenstemming.PVV?.D66).toBe(50);
-    expect(m.overeenstemming.Volt).toBeUndefined(); // niet deelgenomen is no vote
+    expect(m.overeenstemming.Volt).toEqual({ D66: null, PVV: null, SGP: null, VVD: null }); // niet deelgenomen is no vote
+    expect(m.fracties.at(-1)).toBe("Volt"); // listed last: no counted votes
+  });
+  test("participation: niet deelgenomen over the besluiten the fractie had a row in", () => {
+    const m = agreementMatrix(rows);
+    expect(m.deelname.Volt).toEqual({ mogelijk: 1, nietDeelgenomen: 1, nietDeelgenomenPct: 100 });
+    expect(m.deelname.PVV).toEqual({ mogelijk: 3, nietDeelgenomen: 0, nietDeelgenomenPct: 0 });
+    expect(m.deelname.D66).toEqual({ mogelijk: 2, nietDeelgenomen: 0, nietDeelgenomenPct: 0 });
+  });
+  test("participation: a split handopsteken fractie counts once; hoofdelijk tie took part", () => {
+    const split = {
+      BesluitSoort: "Stemmen - aangenomen",
+      Stemming: [
+        { Soort: "Voor", ActorFractie: "JA21" },
+        { Soort: "Tegen", ActorFractie: "JA21" },
+        { Soort: "Niet deelgenomen", ActorFractie: "Volt" },
+      ],
+    };
+    const m = agreementMatrix([split, ...fractiePositions([hoofdelijk]).besluiten]);
+    expect(m.deelname.JA21).toEqual({ mogelijk: 2, nietDeelgenomen: 0, nietDeelgenomenPct: 0 });
+    expect(m.deelname.SGP).toEqual({ mogelijk: 1, nietDeelgenomen: 0, nietDeelgenomenPct: 0 });
+    expect(m.overeenstemming.SGP).toEqual({ JA21: null, PVV: null, Volt: null }); // verdeeld is no vote
+  });
+  test("derived hoofdelijk positions change agreement only through their Voor/Tegen rows", () => {
+    const derived = fractiePositions([hoofdelijk, { ...hoofdelijk, Stemming: [{ Soort: "Niet deelgenomen", ActorFractie: "Volt", ActorNaam: "V" }] }]).besluiten;
+    const votesOnly = derived.map((b) => ({ ...b, Stemming: b.Stemming.filter((r) => r.Soort === "Voor" || r.Soort === "Tegen") }));
+    const a = agreementMatrix(rows.concat(derived));
+    const b = agreementMatrix(rows.concat(votesOnly));
+    expect(a.fracties).toEqual(b.fracties);
+    expect(a.overeenstemming).toEqual(b.overeenstemming);
+    expect(a.metUitslagMee).toEqual(b.metUitslagMee);
+    expect(a.deelname.SGP).not.toEqual(b.deelname.SGP); // only participation sees the tie
+  });
+  test("parties restricts participation too, hoofdelijk Niet deelgenomen included", () => {
+    const derived = fractiePositions([{ ...hoofdelijk, Stemming: [...(hoofdelijk.Stemming ?? []), { Soort: "Niet deelgenomen", ActorFractie: "Volt", ActorNaam: "V" }] }]).besluiten;
+    const m = agreementMatrix(rows.concat(derived), new Set(["Volt", "PVV"]));
+    expect(m.fracties).toEqual(["PVV", "Volt"]);
+    expect(Object.keys(m.deelname)).toEqual(["PVV", "Volt"]);
+    expect(m.deelname.Volt).toEqual({ mogelijk: 2, nietDeelgenomen: 2, nietDeelgenomenPct: 100 });
+    expect(m.deelname.PVV).toEqual({ mogelijk: 4, nietDeelgenomen: 0, nietDeelgenomenPct: 0 });
+    expect(m.overeenstemming).toEqual({ PVV: { Volt: null }, Volt: { PVV: null } });
   });
   test("only restricts the fracties", () => {
     const m = agreementMatrix(rows, new Set(["PVV", "SGP"]));
     expect(m.fracties).toEqual(["PVV", "SGP"]);
     expect(Object.keys(m.overeenstemming.PVV ?? {})).toEqual(["SGP"]);
+    expect(Object.keys(m.deelname)).toEqual(["PVV", "SGP"]);
   });
   test("table rows are uniform", () => {
     const t = matrixTable(agreementMatrix(rows));
-    expect(t).toHaveLength(4);
+    expect(t).toHaveLength(5);
     const keys = Object.keys(t[0] ?? {});
-    expect(keys).toEqual(["fractie", "metUitslagMee", "n", "D66", "PVV", "SGP", "VVD"]);
+    expect(keys).toEqual(["fractie", "metUitslagMee", "n", "mogelijk", "nietDeelgenomen", "nietDeelgenomenPct", "D66", "PVV", "SGP", "VVD", "Volt"]);
     for (const r of t) expect(Object.keys(r)).toEqual(keys);
     expect(t[1]?.PVV).toBe(100);
+    expect(t[4]).toMatchObject({ mogelijk: 1, nietDeelgenomen: 1, nietDeelgenomenPct: 100 });
+    expect(t[1]).toMatchObject({ mogelijk: 3, nietDeelgenomen: 0 });
   });
 });
 
