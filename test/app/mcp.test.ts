@@ -3,7 +3,7 @@ import { readdirSync } from "node:fs";
 import { Cause, Context, Effect, Exit, Fiber, Layer, Queue, Runtime, Schema, Sink, Stdio, Stream } from "effect";
 import { McpProtocol, McpTest } from "effect/ai";
 import { TestClock } from "effect/testing";
-import { instructions, PROTOCOLS, toolRegistrations } from "../../src/app/mcp/toolkit.ts";
+import { instructions, PROTOCOLS, slimSchema, toolRegistrations } from "../../src/app/mcp/toolkit.ts";
 import { stdioProgram } from "../../src/app/mcp/stdio.ts";
 import { makeMetaSource, sources } from "../../src/app/registry.ts";
 import { Cache } from "../../src/core/cache/cache.ts";
@@ -164,6 +164,8 @@ describe("MCP toolkit", () => {
             const { tools } = yield* c.listTools();
             expect(tools.map((t) => t.name)).toEqual(["dutch_data_sources", "fake_echo", "fake_fail", "fake_die", "fake_stale", "fake_hang", "rechtspraak_search"]);
             for (const t of tools) {
+              // McpTest's client decodes through McpSchema, which fills the default hints back in: the wire form (only
+              // readOnlyHint) is checked in the stdio test below
               expect(t.annotations?.readOnlyHint).toBe(true);
               expect(t.annotations?.openWorldHint).toBe(true);
               expect(t.outputSchema).toBeUndefined();
@@ -173,7 +175,28 @@ describe("MCP toolkit", () => {
             for (const t of tools.filter((t) => t.name !== "dutch_data_sources")) expect(t._meta).toBeUndefined();
             const e = tools.find((t) => t.name === "fake_echo");
             expect(e?.title).toBe("Echo");
-            expect(e?.inputSchema).toEqual(inputJsonSchema(echo.parameters) as never);
+            expect(e?.inputSchema).toEqual(slimSchema(inputJsonSchema(echo.parameters)) as never);
+          }),
+        ));
+
+      test("tools/list: no schema keyword that only restates a default (additionalProperties true, minLength 1, max safe integer)", () =>
+        runTest(
+          Effect.gen(function* () {
+            const { tools } = yield* (yield* client(protocols)).listTools();
+            const json = JSON.stringify(tools.map((t) => t.inputSchema));
+            expect(json).not.toContain('"additionalProperties":true');
+            expect(json).not.toContain('"minLength":1');
+            expect(json).not.toContain(String(Number.MAX_SAFE_INTEGER));
+          }),
+        ));
+
+      test("a slimmed schema still validates on the server: an empty required string is refused", () =>
+        runTest(
+          Effect.gen(function* () {
+            // rechtspraak_search-like's court items carry minLength 1, which the advertised schema no longer shows
+            const r = yield* (yield* client(protocols)).callTool({ name: "rechtspraak_search", arguments: { court: [""] } });
+            expect(r.isError).toBe(true);
+            expect(texts(r.content).join("\n")).toContain("court");
           }),
         ));
 
@@ -315,16 +338,15 @@ describe("MCP toolkit", () => {
       }),
     ));
 
-  test("tools/list entry size through McpServer: rechtspraak_search-like within zod + 20 bytes", () =>
+  test("tools/list entry size through McpServer: rechtspraak_search-like smaller than 0.2.0 (zod)", () =>
     runTest(
       Effect.gen(function* () {
         const { tools } = yield* (yield* client(V2025)).listTools();
         const entry = tools.find((t) => t.name === "rechtspraak_search");
         const bytes = JSON.stringify(entry).length;
         const zod = JSON.stringify(snapshotTool("rechtspraak_search")).length;
-        // 1 973 bytes, zod 1 955: the hints destructiveHint and idempotentHint McpSchema always adds, minus 0.2.0's
-        // no-title annotations being the same; the duplicate annotations.title is gone (withoutAnnotationTitle)
-        expect(bytes).toBeLessThanOrEqual(zod + 20);
+        // smaller than 0.2.0's zod entry since slimTool: only readOnlyHint, no default-restating schema keywords
+        expect(bytes).toBeLessThan(zod);
       }),
     ));
 });
@@ -405,9 +427,9 @@ describe("stdio program", () => {
         expect(out.find((l) => l.id === 1)?.result?.capabilities).toEqual({ logging: {}, completions: {}, tools: { listChanged: true } });
         const tools = out.find((l) => l.id === 2)?.result?.tools ?? [];
         expect(tools.length).toBe(7);
-        // the title is the top-level `title` only. destructiveHint and idempotentHint carry nothing for a read-only tool,
-        // but McpSchema.ToolAnnotations fills them in on construction, so they stay (see withoutAnnotationTitle)
-        for (const t of tools) expect(t.annotations).toEqual({ readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true });
+        // the title is the top-level `title` only; readOnlyHint plus an explicit destructiveHint false (a client that
+        // reads destructiveHint without readOnlyHint would otherwise assume the default, true); see slimTool
+        for (const t of tools) expect(t.annotations).toEqual({ readOnlyHint: true, destructiveHint: false });
         expect(tools.find((t) => t.name === "fake_echo")?.title).toBe("Echo");
         yield* Fiber.interrupt(fiber);
       }),
@@ -490,5 +512,54 @@ describe("platform", () => {
     teardown(Exit.interrupt(1), (c) => codes.push(c));
     teardown(Exit.failCause(Cause.interrupt(1).pipe(Cause.annotate(Context.make(Runtime.InterruptExitCode, 0)))), (c) => codes.push(c));
     expect(codes).toEqual([0, 130, 0]);
+  });
+});
+
+describe("slimSchema", () => {
+  test("drops additionalProperties true, minLength 1 and the max safe integer at every depth; keeps real limits", () => {
+    const input = {
+      type: "object",
+      additionalProperties: true,
+      properties: {
+        a: { type: "string", minLength: 1, maxLength: 2000 },
+        b: { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER },
+        c: { type: "integer", minimum: 0, maximum: 100 },
+        d: { type: "string", minLength: 2 },
+        e: { anyOf: [{ type: "object", additionalProperties: { type: "string" } }, { type: "string", minLength: 1 }] },
+        f: { type: "array", items: { type: "string", minLength: 1 } },
+        g: { type: "object", additionalProperties: false },
+      },
+      required: ["a"],
+    };
+    expect(slimSchema(input)).toEqual({
+      type: "object",
+      properties: {
+        a: { type: "string", maxLength: 2000 },
+        b: { type: "integer", minimum: 1 },
+        c: { type: "integer", minimum: 0, maximum: 100 },
+        d: { type: "string", minLength: 2 },
+        e: { anyOf: [{ type: "object", additionalProperties: { type: "string" } }, { type: "string" }] },
+        f: { type: "array", items: { type: "string" } },
+        g: { type: "object", additionalProperties: false },
+      },
+      required: ["a"],
+    });
+  });
+
+  test("values and negated subschemas are left alone: not, const, default, enum, examples", () => {
+    const input = {
+      type: "object",
+      properties: {
+        a: { not: { type: "string", minLength: 1 } },
+        b: { type: "object", default: { additionalProperties: true }, const: { minLength: 1 }, examples: [{ minLength: 1 }] },
+        c: { enum: [{ maximum: Number.MAX_SAFE_INTEGER }] },
+      },
+    };
+    expect(slimSchema(input)).toEqual(input);
+  });
+
+  test("a property named like a keyword is kept", () => {
+    const input = { type: "object", properties: { minLength: { type: "integer", minimum: 1 }, additionalProperties: { type: "boolean" } } };
+    expect(slimSchema(input)).toEqual(input);
   });
 });

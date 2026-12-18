@@ -19,6 +19,7 @@ import {
   strList,
 } from "../../src/core/schema.ts";
 import { defineTool } from "../../src/core/tool.ts";
+import { slimSchema } from "../../src/app/mcp/toolkit.ts";
 import { expectParity, snapshotTool } from "../support/parity.ts";
 
 // rechtspraak_search's 0.2.0 input, rebuilt with the helpers (the real tool moves in Task 18)
@@ -48,14 +49,14 @@ const search = defineTool({
   handler: () => Effect.succeed(null),
 });
 
-/** The tools/list entry McpServer builds for a read-only, open-world tool (fields in its order). */
+/** The tools/list entry sent for a read-only, open-world tool after slimTool (fields in McpServer's order). */
 function listEntry(): unknown {
   return {
     name: search.name,
     title: search.title,
     description: search.description,
-    inputSchema: inputJsonSchema(search.parameters),
-    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    inputSchema: slimSchema(inputJsonSchema(search.parameters)),
+    annotations: { readOnlyHint: true, destructiveHint: false },
   };
 }
 
@@ -68,9 +69,9 @@ describe("schema helpers", () => {
     expectParity(search);
     const zod = snapshotTool("rechtspraak_search");
     expect(JSON.stringify(inputJsonSchema(search.parameters)).length).toBeLessThanOrEqual(JSON.stringify(zod.inputSchema).length);
-    // the spec's 1 890 bytes is not reachable: McpSchema always adds destructiveHint and idempotentHint (the duplicate
-    // annotations.title is dropped, src/app/mcp/toolkit.ts); measured with McpTest: 1 973 bytes, zod 1 955
-    expect(JSON.stringify(listEntry()).length).toBeLessThanOrEqual(JSON.stringify(zod).length + 20);
+    // the spec's 1 890 bytes, reached since slimTool (src/app/mcp/toolkit.ts) sends only readOnlyHint and drops the
+    // schema keywords that restate defaults
+    expect(JSON.stringify(listEntry()).length).toBeLessThanOrEqual(1890);
   });
 
   test("every helper sets the description", () => {

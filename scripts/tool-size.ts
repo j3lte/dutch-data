@@ -18,27 +18,20 @@ import { loggerLayer } from "../src/core/log.ts";
 /** Bytes of tool JSON per source. Raise a budget only with a reason: every byte is paid on every prompt. */
 export const BUDGETS: Readonly<Record<string, number>> = {
   "dutch-data": 420,
-  // set from the Effect app's measurement without the duplicate annotations.title (tk 26 631, politie 21 191, cbs
-  // 15 941, rechtspraak 8 499, overheid 8 404 bytes) plus a little headroom; destructiveHint and idempotentHint, which
-  // McpSchema always adds, cost ~45 bytes per tool over 0.2.0's list
-  // 16 753 after compareTo on cbs_query and cbs_population (#28, 2026-12-18); 17 172 after perInhabitant and
-  // minInhabitants on cbs_query (#31); 17 409 after aggregateTo on cbs_query (#32)
-  cbs: 17_450,
-  politie: 21_750,
-  // 27 701 after rebasing tk_speaking_stats (#32, 885 bytes) on #39 and #41 (raise approved for the new tool)
-  tk: 27_800,
-  rechtspraak: 8_700,
-  // 8 555 after overheid_query's gebied (2026-12-18); +129 for overheid_get's POST body argument (8 684)
-  overheid: 8_750,
-  // measured 3 177 bytes for its three tools (2026-12-18); wetten_raw's description carries the SRU's index list
-  wetten: 3_300,
-  // measured 7 402 bytes for six tools (2026-12-18); the accident tools carry BRON's value lists as enums (provincie,
-  // aard, wegbeheerder) so a misspelled value is refused instead of counting 0
-  // 12 085 bytes for ten tools (2026-12-18): rws_road, rws_assets (12 asset kinds as an enum), rws_waterway_objects and
-  // the experimental rws_closures added
-  rws: 13_300,
-  // measured 3 536 (4 tools)
-  ndw: 3_600,
+  // Reset 2026-12-18 after slimTool (src/app/mcp/toolkit.ts): read-only tools send only readOnlyHint and
+  // destructiveHint false, and the input schemas lose additionalProperties true, minLength 1 and the max-safe-integer
+  // maximum (103 848 -> 94 914 bytes in all). Each budget is the slim measurement rounded up to 100 plus 200 bytes of
+  // headroom; growth past it needs a reason.
+  cbs: 16_600, // 16 348
+  politie: 19_800, // 19 550
+  tk: 24_900, // 24 642
+  rechtspraak: 7_900, // 7 618
+  overheid: 8_300, // 8 081
+  // wetten_raw's description carries the SRU's index list
+  wetten: 3_200, // 2 906
+  // the accident tools carry BRON's value lists as enums (provincie, aard, wegbeheerder), rws_assets its 12 asset kinds
+  rws: 12_300, // 12 022
+  ndw: 3_500, // 3 281
 };
 
 export interface ToolSize {
@@ -136,7 +129,7 @@ const INITIALIZE = {
 };
 
 /** tools/list through the HTTP MCP app with every source and raw tool enabled (initialize, then the session's list). */
-async function listTools(): Promise<{ name: string }[]> {
+export async function listTools(): Promise<{ name: string }[]> {
   const config = loadConfig({ RAW_TOOLS: "true", CACHE_DISABLED: "true" });
   // the app logs each request to stderr
   const layer = Layer.merge(httpApp(config).pipe(Layer.provide(servicesLayer(config))), loggerLayer("error"));
@@ -150,6 +143,16 @@ async function listTools(): Promise<{ name: string }[]> {
   } finally {
     await web.dispose();
   }
+}
+
+/**
+ * The tools/list entries of one source as the wire carries them, and their bytes. For tests: an MCP test client
+ * decodes through McpSchema, which fills the default annotation hints back in, so it measures more than is sent.
+ */
+export async function wireToolsOf(sourceId: string): Promise<{ names: string[]; bytes: number }> {
+  const owned = new Set(sources.find((s) => s.id === sourceId)?.tools.map((t) => t.name) ?? []);
+  const listed = (await listTools()).filter((t) => owned.has(t.name));
+  return { names: listed.map((t) => t.name), bytes: listed.reduce((n, t) => n + byteLength(t), 0) };
 }
 
 async function main(args: string[]): Promise<number> {
