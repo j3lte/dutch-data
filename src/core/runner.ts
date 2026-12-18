@@ -63,16 +63,22 @@ function resultFormat(tool: ToolDef, format: Format): Format {
   return format === "toon" && tool.outputFormat ? tool.outputFormat : format;
 }
 
+function deadlineOf(tool: ToolDef, decoded: unknown): number {
+  return tool.deadlineFor?.(decoded as never) ?? tool.deadlineSeconds ?? DEFAULT_DEADLINE_SECONDS;
+}
+
 /** Decode, handle (under the deadline when asked) and format; fails with the handler's errors or a defect. */
 function execute(tool: ToolDef, input: unknown, o: RunOptions) {
   const tooLong = argLengthError(input, tool.argLimits);
   if (tooLong) return Effect.fail(tooLong);
   const handled = (o.decode ? decodeInput(tool, input) : Effect.succeed(input)).pipe(
     // the decoded input is the tool's own schema's Type
-    Effect.flatMap((decoded) => tool.handler(decoded as never)),
+    Effect.flatMap((decoded) => {
+      const run = tool.handler(decoded as never);
+      return o.deadline ? run.pipe(withDeadline(tool.name, deadlineOf(tool, decoded))) : run;
+    }),
   );
-  const bounded = o.deadline ? handled.pipe(withDeadline(tool.name, tool.deadlineSeconds ?? DEFAULT_DEADLINE_SECONDS)) : handled;
-  return bounded.pipe(Effect.map((data) => formatResult(data, resultFormat(tool, o.format))));
+  return handled.pipe(Effect.map((data) => formatResult(data, resultFormat(tool, o.format))));
 }
 
 /** One line per source: the oldest value it served decides the line. */

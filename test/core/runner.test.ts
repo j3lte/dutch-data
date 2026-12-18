@@ -118,6 +118,25 @@ describe("runTool", () => {
       T,
     ));
 
+  test("deadline: deadlineFor picks the deadline per input (60 s for a light call of a 180 s tool)", () =>
+    runTest(
+      Effect.gen(function* () {
+        const tool = fake({
+          name: "tk_questions",
+          deadlineSeconds: 180,
+          deadlineFor: (i: { groupBy?: string }) => (i.groupBy ? 180 : 60),
+          handler: () => Effect.never,
+        } as Partial<ToolDef> & Pick<ToolDef, "handler">);
+        const light = yield* drive(runTool(tool, {}, MCP));
+        expect(light.value.text).toBe("tk_questions did not finish within 60 s");
+        expect(light.at).toBe(60_000);
+        const heavy = yield* drive(runTool(tool, { groupBy: "lid" }, MCP));
+        expect(heavy.value.text).toBe("tk_questions did not finish within 180 s");
+        expect(heavy.at).toBe(240_000);
+      }),
+      T,
+    ));
+
   test("deadline: 60 s by default", () =>
     runTest(
       Effect.gen(function* () {
