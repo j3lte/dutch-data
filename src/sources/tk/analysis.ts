@@ -237,7 +237,8 @@ export function zaakSummary(z: Zaak, perPersoon = false): ZaakSummary {
 
 export interface FractiePosition {
   ActorFractie: string;
-  Soort: "Voor" | "Tegen";
+  /** "verdeeld" (exact tie) and "Niet deelgenomen" (no member present) are no vote, but count for participation. */
+  Soort: Positie;
 }
 
 export interface DerivedBesluit {
@@ -252,7 +253,7 @@ export interface DerivedVotes {
   gesplitst: Record<string, number>;
 }
 
-/** Per hoofdelijk Besluit: each fractie's majority of present members. Exact ties are left out and counted. */
+/** Per hoofdelijk Besluit: each fractie's position (majority of present members). Exact ties are also counted. */
 export function fractiePositions(rows: readonly Besluit[]): DerivedVotes {
   const gesplitst: Record<string, number> = {};
   const besluiten: DerivedBesluit[] = [];
@@ -260,7 +261,7 @@ export function fractiePositions(rows: readonly Besluit[]): DerivedVotes {
     const Stemming: FractiePosition[] = [];
     for (const [f, s] of fractieStanden(b, true)) {
       if (s.positie === "verdeeld") gesplitst[f] = (gesplitst[f] ?? 0) + 1;
-      else if (s.positie !== "Niet deelgenomen") Stemming.push({ ActorFractie: f, Soort: s.positie });
+      Stemming.push({ ActorFractie: f, Soort: s.positie });
     }
     besluiten.push({ Id: b.Id, BesluitSoort: b.BesluitSoort ?? null, Stemming });
   }
@@ -281,6 +282,7 @@ export function mergeHoofdelijk(
     let w: string | undefined;
     // ≤ ~17 derived fractie rows per besluit: a scan is cheaper than building a Map
     for (const r of b.Stemming) {
+      if (r.Soort !== "Voor" && r.Soort !== "Tegen") continue;
       if (r.ActorFractie === fractie) a = r.Soort;
       else if (other && r.ActorFractie === other) w = r.Soort;
     }
@@ -305,14 +307,22 @@ export interface MatrixBesluit {
   Stemming?: readonly MatrixVote[];
 }
 
+/** Besluiten a fractie had a row in (it existed and could vote) and how many of them it did not take part in. */
+export interface Deelname {
+  mogelijk: number;
+  nietDeelgenomen: number;
+  nietDeelgenomenPct: number | null;
+}
+
 export interface AgreementMatrix {
   stemmingen: number;
-  /** Fracties, most votes first. */
+  /** Fracties, most votes first (one that never voted last). */
   fracties: string[];
   metUitslagMee: Record<string, number | null>;
   /** Votes on which each fractie took part and the result was aangenomen/verworpen. */
   aantal: Record<string, number>;
   overeenstemming: Record<string, Record<string, number | null>>;
+  deelname: Record<string, Deelname>;
 }
 
 /**
@@ -327,13 +337,28 @@ interface FractieVote {
   s: string;
 }
 
-/** Voor/Tegen rows of one besluit (optionally only some fracties), into `out` (reused buffer). */
-function castVotes(b: MatrixBesluit, only: ReadonlySet<string> | undefined, out: FractieVote[]): void {
+/**
+ * Voor/Tegen rows of one besluit (optionally only some fracties), into `out` (reused buffer). Every fractie with a
+ * row could vote: `took` (reused) gets whether it took part; a split handopsteken fractie has two rows, counted once.
+ */
+function castVotes(b: MatrixBesluit, only: ReadonlySet<string> | undefined, out: FractieVote[], took: Map<string, boolean>): void {
   out.length = 0;
+  took.clear();
   for (const r of b.Stemming ?? []) {
-    if (!r.ActorFractie || !r.Soort || r.Soort === "Niet deelgenomen") continue;
+    if (!r.ActorFractie || !r.Soort) continue;
     if (only && !only.has(r.ActorFractie)) continue;
-    out.push({ f: r.ActorFractie, s: r.Soort });
+    const deel = r.Soort !== "Niet deelgenomen";
+    took.set(r.ActorFractie, deel || (took.get(r.ActorFractie) ?? false));
+    if (r.Soort === "Voor" || r.Soort === "Tegen") out.push({ f: r.ActorFractie, s: r.Soort });
+  }
+}
+
+/** Per fractie [niet deelgenomen, mogelijk] from one besluit's `took`. */
+function countDeelname(part: Map<string, [number, number]>, took: ReadonlyMap<string, boolean>): void {
+  for (const [f, deel] of took) {
+    const c = counter(part, f);
+    c[1]++;
+    if (!deel) c[0]++;
   }
 }
 
@@ -367,10 +392,13 @@ export function agreementMatrix(rows: readonly MatrixBesluit[], only?: ReadonlyS
   // agree.get(x).get(y) with x < y: [same, both voted]
   const agree = new Map<string, Map<string, [number, number]>>();
   const won = new Map<string, [number, number]>();
+  const part = new Map<string, [number, number]>();
   const st: FractieVote[] = [];
+  const took = new Map<string, boolean>();
   for (const b of rows) {
     const winner = WINNER[b.BesluitSoort ?? ""];
-    castVotes(b, only, st);
+    castVotes(b, only, st, took);
+    countDeelname(part, took);
     for (const x of st) {
       const w = counter(won, x.f);
       if (!winner) continue;
@@ -379,7 +407,7 @@ export function agreementMatrix(rows: readonly MatrixBesluit[], only?: ReadonlyS
     }
     countPairs(agree, st);
   }
-  const fracties = [...won.keys()].sort((a, b) => (won.get(b)?.[1] ?? 0) - (won.get(a)?.[1] ?? 0) || a.localeCompare(b));
+  const fracties = [...part.keys()].sort((a, b) => (won.get(b)?.[1] ?? 0) - (won.get(a)?.[1] ?? 0) || a.localeCompare(b));
   function get(a: string, b: string): number | null {
     const [x, y] = a < b ? [a, b] : [b, a];
     const c = agree.get(x)?.get(y);
@@ -388,7 +416,10 @@ export function agreementMatrix(rows: readonly MatrixBesluit[], only?: ReadonlyS
   const metUitslagMee: Record<string, number | null> = {};
   const aantal: Record<string, number> = {};
   const overeenstemming: Record<string, Record<string, number | null>> = {};
+  const deelname: Record<string, Deelname> = {};
   for (const a of fracties) {
+    const [niet, mogelijk] = part.get(a) ?? [0, 0];
+    deelname[a] = { mogelijk, nietDeelgenomen: niet, nietDeelgenomenPct: share(niet, mogelijk) };
     const w = won.get(a) ?? [0, 0];
     metUitslagMee[a] = share(w[0], w[1]);
     aantal[a] = w[1];
@@ -396,13 +427,18 @@ export function agreementMatrix(rows: readonly MatrixBesluit[], only?: ReadonlyS
     for (const b of fracties) if (b !== a) row[b] = get(a, b);
     overeenstemming[a] = row;
   }
-  return { stemmingen: rows.length, fracties, metUitslagMee, aantal, overeenstemming };
+  return { stemmingen: rows.length, fracties, metUitslagMee, aantal, overeenstemming, deelname };
 }
 
-/** One uniform row per fractie (TOON renders it as a table): with-result %, n, then agreement % per fractie. */
+/** One uniform row per fractie (TOON renders it as a table): with-result %, n, niet deelgenomen %, then agreement %. */
 export function matrixTable(m: AgreementMatrix): Record<string, string | number | null>[] {
   return m.fracties.map((a) => {
-    const row: Record<string, string | number | null> = { fractie: a, metUitslagMee: m.metUitslagMee[a] ?? null, n: m.aantal[a] ?? 0 };
+    const row: Record<string, string | number | null> = {
+      fractie: a,
+      metUitslagMee: m.metUitslagMee[a] ?? null,
+      n: m.aantal[a] ?? 0,
+      nietDeelgenomenPct: m.deelname[a]?.nietDeelgenomenPct ?? null,
+    };
     const agree = m.overeenstemming[a] ?? {};
     for (const b of m.fracties) row[b] = b === a ? 100 : (agree[b] ?? null);
     return row;

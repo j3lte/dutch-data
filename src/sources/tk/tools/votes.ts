@@ -328,7 +328,7 @@ const matrix = defineTool({
   name: "tk_agreement_matrix",
   title: "Agreement matrix of all fracties",
   description:
-    "Pairwise agreement % of all fracties plus % voted with the result, over a period. Slow; max " + `${MAX_MATRIX_BESLUITEN} besluiten (~16 months).`,
+    "Pairwise agreement % of all fracties plus % voted with the result and % niet deelgenomen, over a period. Slow; max " + `${MAX_MATRIX_BESLUITEN} besluiten (~16 months).`,
   parameters: Schema.Struct({
     since: dateField("YYYY-MM-DD; default 90 days ago"),
     until,
@@ -372,7 +372,15 @@ const matrix = defineTool({
       ? { stemmingen: hd.besluiten.length, meegeteld: "als meerderheid van de aanwezige fractieleden", gesplitstUitgesloten: hd.gesplitst }
       : "uitgesloten";
     if (table) return { van: s, tot: u, stemmingen: m.stemmingen, hoofdelijk, tabel: matrixTable(m) };
-    return { van: s, tot: u, stemmingen: m.stemmingen, hoofdelijk, metUitslagMee: m.metUitslagMee, overeenstemming: m.overeenstemming };
+    return {
+      van: s,
+      tot: u,
+      stemmingen: m.stemmingen,
+      hoofdelijk,
+      metUitslagMee: m.metUitslagMee,
+      deelname: m.deelname,
+      overeenstemming: m.overeenstemming,
+    };
   }),
 });
 

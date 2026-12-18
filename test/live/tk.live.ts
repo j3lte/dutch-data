@@ -205,6 +205,7 @@ export const cases: LiveCase[] = [
     async run() {
       const r = obj(await callTool("tk_agreement_matrix", { since: "2026-12-01", table: true }));
       assert(Number(r.stemmingen) > 0 && arr(r.tabel).length > 5, "matrix rows");
+      assert(arr(r.tabel).every((t) => typeof obj(t).nietDeelgenomenPct === "number"), "participation per fractie");
     },
   },
   {

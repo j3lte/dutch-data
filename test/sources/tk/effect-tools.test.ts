@@ -388,6 +388,8 @@ describe("votes", () => {
               Stemming: [
                 { ActorFractie: "PVV", Soort: "Voor" },
                 { ActorFractie: "SGP", Soort: "Voor" },
+                { ActorFractie: "SGP", Soort: "Niet deelgenomen" },
+                { ActorFractie: "Volt", Soort: "Niet deelgenomen" },
               ],
             },
           ],
@@ -407,16 +409,21 @@ describe("votes", () => {
     });
     const r = (await call("tk_agreement_matrix", { since: "2026-12-01", until: "2026-12-06" })) as Record<string, unknown>;
     expect(r.stemmingen).toBe(7); // 6 one-day chunks + 1 hoofdelijk
-    expect(r.overeenstemming).toEqual({ PVV: { SGP: 14.3 }, SGP: { PVV: 14.3 } });
-    expect(r.metUitslagMee).toEqual({ PVV: 14.3, SGP: 100 });
+    expect(r.overeenstemming).toEqual({ PVV: { SGP: 14.3, Volt: null }, SGP: { PVV: 14.3, Volt: null }, Volt: { PVV: null, SGP: null } });
+    expect(r.metUitslagMee).toEqual({ PVV: 14.3, SGP: 100, Volt: null });
+    expect(r.deelname).toEqual({
+      PVV: { mogelijk: 7, nietDeelgenomen: 0, nietDeelgenomenPct: 0 },
+      SGP: { mogelijk: 7, nietDeelgenomen: 0, nietDeelgenomenPct: 0 },
+      Volt: { mogelijk: 1, nietDeelgenomen: 1, nietDeelgenomenPct: 100 },
+    });
     const t = (await call("tk_agreement_matrix", { since: "2026-12-01", until: "2026-12-06", table: true, handRaiseOnly: true })) as {
       tabel: unknown[];
       hoofdelijk: string;
     };
     expect(t.hoofdelijk).toBe("uitgesloten");
     expect(t.tabel).toEqual([
-      { fractie: "PVV", metUitslagMee: 0, n: 6, PVV: 100, SGP: 0 },
-      { fractie: "SGP", metUitslagMee: 100, n: 6, PVV: 0, SGP: 100 },
+      { fractie: "PVV", metUitslagMee: 0, n: 6, nietDeelgenomenPct: 0, PVV: 100, SGP: 0 },
+      { fractie: "SGP", metUitslagMee: 100, n: 6, nietDeelgenomenPct: 0, PVV: 0, SGP: 100 },
     ]);
   });
 
