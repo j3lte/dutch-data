@@ -2,12 +2,9 @@
 // throttle.
 import { describe, expect, test } from "bun:test";
 import { Clock, Effect, Fiber, Schema } from "effect";
-import { McpProtocol, McpTest } from "effect/ai";
 import { TestClock } from "effect/testing";
-import { BUDGETS } from "../../../scripts/tool-size.ts";
-import { toolRegistrations } from "../../../src/app/mcp/toolkit.ts";
+import { BUDGETS, wireToolsOf } from "../../../scripts/tool-size.ts";
 import { CacheStore } from "../../../src/core/cache/store.ts";
-import { AppConfig } from "../../../src/core/config.ts";
 import { ToolInputError } from "../../../src/core/errors.ts";
 import { UpstreamSettings } from "../../../src/core/http/settings.ts";
 import { runTool } from "../../../src/core/runner.ts";
@@ -157,16 +154,9 @@ describe("registry", () => {
   test.each(source.tools.map((t) => [t.name, t] as const))("%s: input schema parity with 0.2.0", (_name, t) => {
     expectParity(t);
   });
-  test("tools/list bytes through the real McpServer stay within the source's tool-size budget", async () => {
-    const bytes = await runTest(
-      Effect.gen(function* () {
-        const config = yield* AppConfig;
-        const client = yield* McpTest.makeClient(toolRegistrations(config, [source]), { protocols: [McpProtocol.v2025_11_25] });
-        const { tools } = yield* client.listTools();
-        expect(tools.map((t) => t.name)).toEqual(source.tools.map((t) => t.name));
-        return tools.reduce((n, t) => n + new TextEncoder().encode(JSON.stringify(t)).length, 0);
-      }),
-    );
+  test("tools/list bytes on the wire stay within the source's tool-size budget", async () => {
+    const { names, bytes } = await wireToolsOf("rechtspraak");
+    expect(names).toEqual(source.tools.map((t) => t.name));
     expect(bytes).toBeLessThanOrEqual(BUDGETS.rechtspraak as number);
   });
   test("deadline: the default 60 s (no observation-sized route here); throttle under the service's 10/s", () => {

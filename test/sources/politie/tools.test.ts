@@ -4,11 +4,8 @@
  */
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
-import { McpProtocol, McpTest } from "effect/ai";
-import { BUDGETS } from "../../../scripts/tool-size.ts";
-import { toolRegistrations } from "../../../src/app/mcp/toolkit.ts";
+import { BUDGETS, wireToolsOf } from "../../../scripts/tool-size.ts";
 import { CacheStore, type Row as CacheRow } from "../../../src/core/cache/store.ts";
-import { AppConfig } from "../../../src/core/config.ts";
 import { CBS_MAX_BYTES, CBS_TIMEOUT_MS } from "../../../src/sources/cbs/lib.ts";
 import { source } from "../../../src/sources/politie/index.ts";
 import { fakePolitie, uid } from "../../fixtures/politie/fake.ts";
@@ -282,16 +279,9 @@ describe("Effect port", () => {
     const o = await call<{ uuid: string }>("politie_case", { uuid: `  ${uid("gz", 1)} ` });
     expect(o.uuid).toBe(uid("gz", 1));
   });
-  test("tools/list bytes through the real McpServer stay within the source's tool-size budget", async () => {
-    const bytes = await h.session.run(
-      Effect.gen(function* () {
-        const config = yield* AppConfig;
-        const client = yield* McpTest.makeClient(toolRegistrations(config, [source]), { protocols: [McpProtocol.v2025_11_25] });
-        const { tools: listed } = yield* client.listTools();
-        expect(listed.map((t) => t.name)).toEqual(source.tools.map((t) => t.name));
-        return listed.reduce((n, t) => n + new TextEncoder().encode(JSON.stringify(t)).length, 0);
-      }),
-    );
+  test("tools/list bytes on the wire stay within the source's tool-size budget", async () => {
+    const { names, bytes } = await wireToolsOf("politie");
+    expect(names).toEqual(source.tools.map((t) => t.name));
     expect(bytes).toBeLessThanOrEqual(BUDGETS.politie as number);
   });
   /**
