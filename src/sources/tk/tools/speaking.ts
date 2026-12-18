@@ -45,6 +45,16 @@ function groupOf(s: SpeakerWords): string {
   return s.functie && KABINET.test(s.functie) ? "kabinet" : "overig";
 }
 
+/**
+ * One member across debates: the speaker's VLOS objectid (stable across verslagen), so a fractie switch stays one
+ * row and namesakes stay apart; kabinet and overig roles are kept apart from the member. Without an objectid: name
+ * and fractie.
+ */
+function lidKey(s: SpeakerWords, fractie: string): string {
+  const role = s.fractie ? "lid" : fractie;
+  return s.persoon ? `${s.persoon}\u0000${role}` : `${s.naam}\u0000${fractie}`;
+}
+
 /** Rows per fractie or lid, most words first, with the number of debates each spoke in and the share of all words. */
 export function speakingRows(debates: readonly DebateWords[], per: Per): { woorden: number; rijen: Record<string, unknown>[] } {
   const by = new Map<string, Group>();
@@ -52,12 +62,14 @@ export function speakingRows(debates: readonly DebateWords[], per: Per): { woord
   for (const d of debates)
     for (const s of d.sprekers) {
       const fractie = groupOf(s);
-      const key = per === "lid" ? `${s.naam}\u0000${fractie}` : fractie;
+      const key = per === "lid" ? lidKey(s, fractie) : fractie;
       let g = by.get(key);
       if (!g) {
         g = { key, lid: s.naam, fractie, debatten: 0, woorden: 0, last: "" };
         by.set(key, g);
       }
+      // debates come in date order: a member who switched fractie is shown with the latest one
+      g.fractie = fractie;
       if (g.last !== d.nummer) {
         g.debatten++;
         g.last = d.nummer;
@@ -79,7 +91,13 @@ export function speakingRows(debates: readonly DebateWords[], per: Per): { woord
  * A debate's speakers from the first verslag of its day that contains it: only the best version per vergadering
  * (older ones won't have it either), plenary vergaderingen for a plenary debate, commissie ones otherwise.
  */
-const debateSpeakers = Effect.fn("tk.debateSpeakers")(function* (a: Activiteit): TkFn<SpeakerWords[] | null> {
+interface Found {
+  words: SpeakerWords[];
+  /** Read from a Voor- or Tussenpublicatie: uncorrected, and a Tussenpublicatie can still lack the debate's end. */
+  voorlopig: boolean;
+}
+
+const debateSpeakers = Effect.fn("tk.debateSpeakers")(function* (a: Activiteit): TkFn<Found | null> {
   const nr = a.Nummer ?? "";
   const soort = (a.Soort ?? "").startsWith("Plenair") ? "Plenair" : "Commissie";
   const cands = yield* dayVerslagen(trim(a.Onderwerp), day(a.Datum) ?? today(), soort);
@@ -89,18 +107,18 @@ const debateSpeakers = Effect.fn("tk.debateSpeakers")(function* (a: Activiteit):
     if (done.has(vg)) continue;
     done.add(vg);
     const words = yield* verslagWords(c);
-    if (Object.hasOwn(words, nr)) return words[nr] ?? [];
+    if (Object.hasOwn(words, nr)) return { words: words[nr] ?? [], voorlopig: c.Soort !== "Eindpublicatie" };
   }
   return null;
 });
 
-type Outcome = { nr: string; words: SpeakerWords[] | null } | { nr: string; err: UpstreamError | SourceUnavailable };
+type Outcome = { nr: string; found: Found | null } | { nr: string; err: UpstreamError | SourceUnavailable };
 
 /** One debate; a failed download is kept as its error so the other debates still count. */
 function debateOutcome(a: Activiteit): Tk<Outcome> {
   const nr = a.Nummer ?? "?";
   return debateSpeakers(a).pipe(
-    Effect.map((words): Outcome => ({ nr, words })),
+    Effect.map((found): Outcome => ({ nr, found })),
     Effect.catchIf(
       (e) => e instanceof UpstreamError || e instanceof SourceUnavailable,
       (err) => Effect.succeed<Outcome>({ nr, err }),
@@ -136,20 +154,41 @@ const debatesFor = Effect.fn("tk.speakingDebates")(function* (onderwerp: string 
 });
 
 /** Splits the outcomes; fails with the first error when no debate could be read at all. */
-function settle(outcomes: readonly Outcome[]): Effect.Effect<{ used: DebateWords[]; zonder: string[]; fout: string[] }, UpstreamError | SourceUnavailable> {
+interface Settled {
+  used: DebateWords[];
+  zonder: string[];
+  voorlopig: string[];
+  fout: string[];
+}
+
+function settle(outcomes: readonly Outcome[]): Effect.Effect<Settled, UpstreamError | SourceUnavailable> {
   const used: DebateWords[] = [];
   const zonder: string[] = [];
+  const voorlopig: string[] = [];
   const fout: string[] = [];
   let first: UpstreamError | SourceUnavailable | undefined;
   for (const o of outcomes) {
     if ("err" in o) {
       first ??= o.err;
       fout.push(`${o.nr}: ${o.err.message}`);
-    } else if (o.words) used.push({ nummer: o.nr, sprekers: o.words });
-    else zonder.push(o.nr);
+    } else if (o.found) {
+      used.push({ nummer: o.nr, sprekers: o.found.words });
+      if (o.found.voorlopig) voorlopig.push(o.nr);
+    } else zonder.push(o.nr);
   }
   if (first && !used.length) return Effect.fail(first);
-  return Effect.succeed({ used, zonder, fout });
+  return Effect.succeed({ used, zonder, voorlopig, fout });
+}
+
+const BASE_NOTE =
+  "voorzitter en motieteksten niet meegeteld; kabinet = ministers en staatssecretarissen; interrupties tellen voor de interrumpant";
+
+/** Caveats: what is never counted, plus shares over partial data (failed downloads, provisional verslagen). */
+function notes(r: Settled): string {
+  const out = [BASE_NOTE];
+  if (r.fout.length) out.push(`${r.fout.length} ${r.fout.length === 1 ? "debat" : "debatten"} niet gelezen (fout): aandelen gelden voor de gelezen debatten`);
+  if (r.voorlopig.length) out.push("voorlopig: uit een Voor- of Tussenpublicatie, ongecorrigeerd en mogelijk onvolledig");
+  return out.join("; ");
 }
 
 const speaking = defineTool({
@@ -159,7 +198,7 @@ const speaking = defineTool({
     `Words spoken per fractie or lid in the debates (plenair + commissie) on an onderwerp, from their stenograms: debatten, woorden, aandeelPct. Max ${MAX_SPEAKING_DEBATES} debates.`,
   parameters: Schema.Struct({
     onderwerp: optStr(ONDERWERP, { min: 1 }),
-    since: dateField("YYYY-MM-DD; default 90 days ago"),
+    since: dateField("YYYY-MM-DD; default until - 90 days, without onderwerp - 14"),
     until: dateField("YYYY-MM-DD, inclusive; default today"),
     per: oneOfDefault("Group per fractie or member", ["fractie", "lid"], "fractie"),
   }),
@@ -167,11 +206,13 @@ const speaking = defineTool({
   deadlineSeconds: 180,
   handler: Effect.fn("tk.tk_speaking_stats")(function* (o) {
     const u = o.until ?? today();
-    const s = o.since ?? addDays(u, -90);
+    // ~13 debates a week: without onderwerp 90 days would always exceed the cap
+    const s = o.since ?? addDays(u, o.onderwerp ? -90 : -14);
     if (s > u) return yield* inputError(`since ${s} is after until ${u}`, "Give since on or before until.");
     const debates = yield* debatesFor(o.onderwerp, s, u);
     const outcomes = yield* Effect.forEach(debates, debateOutcome, { concurrency: CONCURRENCY });
-    const { used, zonder, fout } = yield* settle(outcomes);
+    const settled = yield* settle(outcomes);
+    const { used, zonder, voorlopig, fout } = settled;
     const { woorden, rijen } = speakingRows(used, o.per);
     return {
       onderwerp: o.onderwerp ?? null,
@@ -180,10 +221,11 @@ const speaking = defineTool({
       debatten: debates.length,
       gebruikt: used.length,
       zonderVerslag: zonder,
+      voorlopig,
       ...(fout.length ? { fout } : {}),
       woorden,
       rijen,
-      let_op: "voorzitter niet meegeteld; kabinet = ministers en staatssecretarissen; interrupties tellen voor de interrumpant",
+      let_op: notes(settled),
     };
   }),
 });
