@@ -9,7 +9,8 @@
 import { Effect } from "effect";
 import { fromPure, inputError } from "../../core/errors.ts";
 import { LIVE_TTL, PAPI, PERSON_STALE_S, SLOW_TTL, papi, type Params, type Pol, type PolFn } from "./client.ts";
-import { locate, type Loc } from "./pdok.ts";
+import { locate } from "./pdok.ts";
+import type { Loc } from "../shared/pdok.ts";
 import { inPoly, km, type Geometry } from "../../lib/geo.ts";
 import { norm } from "../../lib/text.ts";
 import { cut, strip } from "./text.ts";

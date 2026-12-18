@@ -3,7 +3,8 @@ import { Clock, Effect } from "effect";
 import { fromPure, inputError } from "../../core/errors.ts";
 import { CAP, DATA_TTL, HOST, portal, rows, type Params, type Pol, type PolFn, type RawRow } from "./client.ts";
 import { dim, politieTable, politieTables, props, tableInfo, type DimItem, type Prop, type TableInfo, type TableRow } from "./meta.ts";
-import { LOC, locate } from "./pdok.ts";
+import { locate } from "./pdok.ts";
+import { LOC } from "../shared/pdok.ts";
 import { population } from "./population.ts";
 import {
   DATASETS,

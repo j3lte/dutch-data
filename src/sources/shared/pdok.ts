@@ -1,0 +1,214 @@
+/**
+ * PDOK Locatieserver, shared by the sources that place things on the map: address / postcode / place / CBS code /
+ * coordinate → point + gemeente, wijk, buurt codes (`locate`), and an area name → its boundary (`locateArea`). The
+ * caller names its source and breaker key, so the cache file, cutoff and stats stay with the source that asked.
+ */
+import { Effect } from "effect";
+import { Cache } from "../../core/cache/cache.ts";
+import { fromPure, inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
+import { Upstream } from "../../core/http/upstream.ts";
+import { bboxOf, parseWkt, type Geometry } from "../../lib/geo.ts";
+import { qs } from "../../lib/odata.ts";
+
+/** Which source asks: its cache file and stats, and the breaker key PDOK failures count against. */
+export interface PdokCaller {
+  source: string;
+  breakerKey: string;
+}
+
+type Params = Record<string, string | number | undefined>;
+type PdokError = ToolInputError | UpstreamError | SourceUnavailable;
+type Pdok<A> = Effect.Effect<A, PdokError, Upstream | Cache>;
+type PdokFn<A> = Effect.fn.Return<A, PdokError, Upstream | Cache>;
+const DAY_S = 86_400;
+
+export const LOC = "https://api.pdok.nl/bzk/locatieserver/search/v3_1/free";
+const REVERSE = "https://api.pdok.nl/bzk/locatieserver/search/v3_1/reverse";
+/** Addresses and their wijk/buurt codes change rarely. */
+const LOC_TTL = 7 * DAY_S;
+const POINT = /POINT\(([-\d.]+) ([-\d.]+)\)/;
+const LATLON = /^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/;
+const BU_CODE = /^BU\d{4}\w{4}$/;
+const WK_CODE = /^WK\d{4}\w{2}$/;
+const GM_CODE = /^GM\d{4}$/;
+const POSTCODE = /^(\d{4})\s?([A-Za-z]{2})(?:\s+(\d+)\s*\w*)?$/;
+const POSTCODE_ONLY = /^\d{4}\s?[A-Z]{2}$/i;
+const STREET_NUMBER = /^(.+?)\s+(\d+)\s*([a-z0-9-]*)$/i;
+const QUOTES = /"/g;
+
+export interface Loc {
+  naam: string;
+  type: string;
+  lat: number;
+  lon: number;
+  gemeente?: string;
+  wijk?: string;
+  buurt?: string;
+  /** A fuzzy fallback matched (not the exact street + number). */
+  benadering?: boolean;
+}
+
+interface LocDoc {
+  type?: string;
+  weergavenaam: string;
+  centroide_ll: string;
+  gemeentecode?: string;
+  wijkcode?: string;
+  buurtcode?: string;
+}
+
+function point(s: string): { lat: number; lon: number } {
+  const m = s.match(POINT);
+  if (!m) throw inputError(`PDOK returned no coordinate (${s})`);
+  return { lon: Number(m[1]), lat: Number(m[2]) };
+}
+
+function toLoc(d: LocDoc, approx = false): Loc {
+  const l: Loc = { naam: d.weergavenaam, type: d.type ?? "adres", ...point(d.centroide_ll) };
+  if (d.gemeentecode) l.gemeente = `GM${d.gemeentecode}`;
+  if (d.wijkcode) l.wijk = d.wijkcode;
+  if (d.buurtcode) l.buurt = d.buurtcode;
+  if (approx) l.benadering = true;
+  return l;
+}
+
+const FL = "type,weergavenaam,centroide_ll,gemeentecode,wijkcode,buurtcode";
+
+const ask = Effect.fn("shared.pdok.ask")(function* (c: PdokCaller, p: Params, base = LOC): PdokFn<LocDoc | undefined> {
+  const u = `${base}${qs({ fl: FL, rows: 1, ...p })}`;
+  const up = yield* Upstream;
+  const j = yield* up.json<{ response?: { docs?: LocDoc[] } }>({ source: c.source, url: u, breakerKey: c.breakerKey, cache: { key: `pdok:${u}`, ttlSeconds: LOC_TTL } });
+  return j.response?.docs?.[0];
+});
+
+function quote(s: string): string {
+  return s.replace(QUOTES, "");
+}
+
+/** One Locatieserver query; `approx` marks a fuzzy fallback. */
+interface Attempt {
+  p: Params;
+  approx: boolean;
+}
+
+/** CBS codes the Locatieserver knows by field (a gemeentecode without its GM prefix). */
+const CODE_FIELDS: readonly { re: RegExp; field: string; type: string; from: number }[] = [
+  { re: BU_CODE, field: "buurtcode", type: "buurt", from: 0 },
+  { re: WK_CODE, field: "wijkcode", type: "wijk", from: 0 },
+  { re: GM_CODE, field: "gemeentecode", type: "gemeente", from: 2 },
+];
+
+/** "lat,lon": reverse geocode to the nearest address so the wijk/buurt codes come along. */
+function nearestAddress(c: PdokCaller, s: string, lat: number, lon: number): Pdok<Loc> {
+  return Effect.flatMap(ask(c, { lat, lon, type: "adres" }, REVERSE), (d) =>
+    d ? Effect.map(fromLoc(d), (l) => ({ ...l, lat, lon, naam: `${s} (bij ${d.weergavenaam})` })) : Effect.succeed({ naam: s, type: "coördinaat", lat, lon }),
+  );
+}
+
+/** toLoc as a step (a doc without a coordinate is an input error). */
+function fromLoc(d: LocDoc, approx = false): Pdok<Loc> {
+  return fromPure(() => toLoc(d, approx));
+}
+
+/** postcode [huisnummer] → an address in it (postcode docs carry no wijk/buurt codes). */
+function postcodeAttempt(m: RegExpMatchArray): Attempt {
+  const pc = `${m[1]}${(m[2] as string).toUpperCase()}`;
+  return { p: { q: m[3] ? `postcode:${pc} AND huisnummer:${m[3]}` : `postcode:${pc}`, fq: "type:adres" }, approx: false };
+}
+
+/**
+ * "straat 12[, Plaats]": exact street + number first; free text happily matches the same street elsewhere
+ * ("Oudegracht 100 Utrecht" matched Alkmaar until straatnaam, huisnummer and woonplaats were constrained).
+ */
+function textAttempts(s: string): Attempt[] {
+  const comma = s.lastIndexOf(",");
+  const q = (comma >= 0 ? s.slice(0, comma) : s).trim();
+  const plaats = comma >= 0 ? s.slice(comma + 1).trim() : undefined;
+  const inPlaats = plaats && !POSTCODE_ONLY.test(plaats) ? ` AND (woonplaatsnaam:"${quote(plaats)}" OR gemeentenaam:"${quote(plaats)}")` : "";
+  const text = `${q} ${plaats ?? ""}`.trim();
+  const adr = q.match(STREET_NUMBER);
+  if (adr)
+    return [
+      { p: { q: text, fq: `type:adres AND huisnummer:${adr[2]} AND straatnaam:"${quote(adr[1] as string)}"${inPlaats}` }, approx: false },
+      { p: { q: text, fq: `type:adres${inPlaats}` }, approx: true },
+    ];
+  return [
+    { p: { q: text, fq: `type:(gemeente OR woonplaats OR wijk OR buurt)${inPlaats}` }, approx: false },
+    { p: { q: text, fq: `type:(weg OR postcode OR adres)${inPlaats}` }, approx: true },
+  ];
+}
+
+/** The queries to try for an input, best first: a CBS code, a postcode, else an address or place. */
+export function attemptsFor(s: string): Attempt[] {
+  const code = s.toUpperCase();
+  for (const c of CODE_FIELDS) if (c.re.test(code)) return [{ p: { q: `${c.field}:${code.slice(c.from)}`, fq: `type:${c.type}` }, approx: false }];
+  const m = s.match(POSTCODE);
+  return m ? [postcodeAttempt(m)] : textAttempts(s);
+}
+
+/** Address, postcode [+ huisnummer], plaats, gemeente, CBS code (GM/WK/BU) or "lat,lon" → point + CBS codes. Usually 1 call. */
+export const locate = Effect.fn("shared.pdok.locate")(function* (c: PdokCaller, input: string): PdokFn<Loc> {
+  const s = input.trim();
+  if (!s) return yield* inputError("location is empty", "Give an address ('Dam 1, Amsterdam'), postcode ('3511AB'), plaats, gemeente, wijk/buurt code or 'lat,lon'.");
+  const m = s.match(LATLON);
+  if (m) return yield* nearestAddress(c, s, Number(m[1]), Number(m[2]));
+  // fallbacks depend on the previous answer: sequential
+  for (const a of attemptsFor(s)) {
+    const d = yield* ask(c, a.p);
+    if (d) return yield* fromLoc(d, a.approx);
+  }
+  return yield* inputError(`location not found: ${input}`, "Try 'Straat 12, Plaats', a postcode with huisnummer ('3511AB 99') or a gemeente/wijk/buurt code.");
+});
+
+
+/** An area: its display name, Locatieserver type and boundary, plus the envelope for a server-side bbox. */
+export interface Area {
+  naam: string;
+  type: string;
+  geometry: Geometry;
+  bbox: [number, number, number, number];
+}
+
+interface AreaDoc {
+  type?: string;
+  weergavenaam: string;
+  geometrie_ll?: string;
+}
+
+const AREA_TYPES = "type:(provincie OR gemeente OR woonplaats OR wijk OR buurt)";
+const AREA_FL = "type,weergavenaam,geometrie_ll";
+/** "provincie Utrecht", "gemeente Bergen": the first word picks the type (Utrecht is a gemeente, woonplaats and provincie). */
+const TYPE_PREFIX = /^(provincie|gemeente|woonplaats|wijk|buurt)\s+(.+)$/i;
+const AREA_HINT = "Give a gemeente, woonplaats, wijk, buurt or provincie (e.g. 'Utrecht', 'provincie Gelderland', 'Lombok Utrecht'), or pass bbox.";
+
+const askArea = Effect.fn("shared.pdok.askArea")(function* (c: PdokCaller, q: string, fq: string | undefined): PdokFn<AreaDoc | undefined> {
+  const u = `${LOC}${qs({ q, fq, fl: AREA_FL, rows: 1 })}`;
+  const up = yield* Upstream;
+  const j = yield* up.json<{ response?: { docs?: AreaDoc[] } }>({ source: c.source, url: u, breakerKey: c.breakerKey, cache: { key: `pdok-area:${u}`, ttlSeconds: LOC_TTL } });
+  return j.response?.docs?.[0];
+});
+
+/** An area doc → Area, or undefined when its geometry is no polygon (a point or a line is no area). */
+function toArea(d: AreaDoc): Area | undefined {
+  const g = d.geometrie_ll ? parseWkt(d.geometrie_ll) : null;
+  if (!g || (g.type !== "Polygon" && g.type !== "MultiPolygon")) return undefined;
+  const bbox = bboxOf(g);
+  return bbox ? { naam: d.weergavenaam, type: d.type ?? "gebied", geometry: g, bbox } : undefined;
+}
+
+/**
+ * Area name → boundary: provincie, gemeente, woonplaats, wijk or buurt (one request, cached a week; a leading type
+ * word narrows it). When no area matches, a second lookup says what the name is instead (a postcode, a street).
+ */
+export const locateArea = Effect.fn("shared.pdok.locateArea")(function* (c: PdokCaller, name: string): PdokFn<Area> {
+  const s = name.trim();
+  if (!s) return yield* inputError("gebied is empty", AREA_HINT);
+  const m = s.match(TYPE_PREFIX);
+  const q = m ? (m[2] as string) : s;
+  const doc = yield* askArea(c, q, m ? `type:${(m[1] as string).toLowerCase()}` : AREA_TYPES);
+  const area = doc ? toArea(doc) : undefined;
+  if (area) return area;
+  const other = yield* askArea(c, q, undefined);
+  if (other) return yield* inputError(`"${name}" is a ${other.type ?? "location"} (${other.weergavenaam}), not an area`, AREA_HINT);
+  return yield* inputError(`area not found: ${name}`, AREA_HINT);
+});
