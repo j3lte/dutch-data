@@ -121,16 +121,28 @@ const page = Effect.fn("shared.fis.page")(function* (c: FisCaller, gen: number, 
   return yield* (yield* Upstream).json<Page>({ source: c.source, url, timeoutMs: 60_000, breakerKey: c.breakerKey, throttle: { key: c.breakerKey, perSecond: 2 } });
 });
 
-/** Every record of a type: first page says the total, the rest follow one at a time (FIS is slow, throttled). */
+function drift(c: FisCaller, url: string, what: string): UpstreamError {
+  return new UpstreamError({ source: c.source, status: 200, message: `FIS dataservice: ${what}`, url, reason: "status" });
+}
+
+/**
+ * Every record of a type: the first page says the total, the rest follow one at a time (FIS is slow, throttled).
+ * A page without a `Result` array, an empty list or fewer records than `TotalCount` is an error, never a list: a cut
+ * list would be cached for the whole generation.
+ */
 const allRecords = Effect.fn("shared.fis.all")(function* (c: FisCaller, gen: number, type: string): Effect.fn.Return<Raw[], FisErr, Upstream> {
+  const url = `${FIS}/${gen}/${type}`;
   const first = yield* page(c, gen, type, 0);
-  const out = [...(first.Result ?? [])];
+  if (!Array.isArray(first.Result)) return yield* drift(c, url, `no Result list for ${type}`);
+  const out = [...first.Result];
   const total = Math.min(num(first.TotalCount) ?? out.length, MAX_PAGES * PAGE);
   for (let offset = PAGE; offset < total; offset += PAGE) {
     const p = yield* page(c, gen, type, offset);
-    if (!p.Result?.length) break;
+    if (!Array.isArray(p.Result) || p.Result.length === 0) break;
     out.push(...p.Result);
   }
+  if (out.length === 0) return yield* drift(c, url, `empty ${type} list`);
+  if (out.length < total) return yield* drift(c, url, `${type} list ended at ${out.length} of ${total} records`);
   return out;
 });
 
@@ -138,17 +150,24 @@ function isGone(e: FisErr): boolean {
   return e._tag === "UpstreamError" && e.status === 410;
 }
 
+const GEN_KEY = "fis:generation";
+
+/** The current generation, cached 10 minutes; `fresh` asks FIS again and stores the answer (after a 410). */
+const generation = Effect.fn("shared.fis.generation")(function* (c: FisCaller, fresh: boolean): Effect.fn.Return<number, FisErr, Upstream | Cache> {
+  return yield* (yield* Cache).cached({ source: c.source, key: GEN_KEY, ttlSeconds: GEN_MS / 1000, fresh }, fetchGeneration(c));
+});
+
 /**
  * A projected list for the current generation, memoised per process and cached per generation. A 410 means the
- * generation moved on between our two requests: ask again and retry once.
+ * generation moved on: ask again (stored, so the next list starts from it) and retry once.
  */
 const generational = Effect.fn("shared.fis.generational")(function* <A>(c: FisCaller, name: string, build: (raw: Raw[]) => A, type: string) {
   const memo = yield* Memo;
   const cache = yield* Cache;
   const load = (gen: number) =>
     memo.get(`fis:${c.source}:${gen}:${name}`, LIST_MS, cache.cached({ source: c.source, key: `fis:${gen}:${name}`, ttlSeconds: WEEK_S }, Effect.map(allRecords(c, gen, type), build)));
-  const gen = yield* memo.get(`fis:${c.source}:generation`, GEN_MS, fetchGeneration(c));
-  return yield* load(gen).pipe(Effect.catchIf(isGone, () => Effect.flatMap(fetchGeneration(c), load)));
+  const gen = yield* generation(c, false);
+  return yield* load(gen).pipe(Effect.catchIf(isGone, () => Effect.flatMap(generation(c, true), load)));
 });
 
 export const fisList = Effect.fn("shared.fis.list")(function* (c: FisCaller, type: FisType): Effect.fn.Return<FisObject[], FisErr, Upstream | Cache | Memo> {

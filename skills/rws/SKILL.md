@@ -117,7 +117,8 @@ Connect the server:
 - The first call on a cold cache reads a whole FIS list (a few seconds to 15 s); later calls use the cache.
 - `rws_closures` is **experimental**: it reads the website's own API, which can change without notice. Default
   BLOCKED notices (NOSERV no service, OBSTRU obstruction) from now to 7 days ahead; `ookHinder` adds height/width
-  limits and delays. A notice without `tot` is open-ended. `metReden` adds the reason (REPAIR, WORK, …) and text.
+  limits and delays. A notice without `tot` is open-ended. `metReden` adds the reason (REPAIR, WORK, …) and text,
+  for at most 20 notices (one request each).
   Always tell the user to check vaarweginformatie.nl before sailing.
 
 ## Gotchas
@@ -136,7 +137,7 @@ Connect the server:
 ## Direct API fallback
 
 Only when the tools are unavailable (see "Data access" above). All APIs are keyless. DD-API calls are POST with a
-JSON body; the WFS, GDR (ArcGIS) and FIS are GET.
+JSON body; the WFS, GDR (ArcGIS) and FIS take GET (the tools POST GDR queries as a form, which long `IN` lists need).
 
 | Need | Request |
 |---|---|
@@ -146,7 +147,7 @@ JSON body; the WFS, GDR (ArcGIS) and FIS are GET.
 | Count accidents | `https://geo.rijkswaterstaat.nl/services/ogc/gdr/verkeersongevallen_nederland/ows?service=WFS&version=2.0.0&request=GetFeature&typeNames=ongevallen_2024&resultType=hits&cql_filter=gemeente%3D%27Utrecht%27` |
 | List accidents (GeoJSON) | `…/ows?service=WFS&version=2.0.0&request=GetFeature&typeNames=ongevallen_2024&count=20&outputFormat=application/json&srsName=EPSG:4326&cql_filter=gemeente%3D%27Utrecht%27` |
 
-| A2 wegvakken at km 45 | `https://geo.rijkswaterstaat.nl/arcgis/rest/services/GDR/nwb_wegen/MapServer/2/query?where=wegnummer%3D%27002%27%20AND%20wegnr_hmp%3D%27A2%27%20AND%20beginkm%3C%3D45%20AND%20eindkm%3E%3D45&outFields=wvk_id,stt_naam,wegbehnaam&returnGeometry=false&f=json` |
+| A2 wegvakken at km 45, both carriageways | `https://geo.rijkswaterstaat.nl/arcgis/rest/services/GDR/nwb_wegen/MapServer/2/query?where=wegnummer%3D%27002%27%20AND%20wegnr_hmp%3D%27A2%27%20AND%20hecto_lttr%3D%27%23%27%20AND%20((beginkm%3C%3D45%20AND%20eindkm%3E%3D45)%20OR%20(beginkm%3E%3D45%20AND%20eindkm%3C%3D45))&outFields=wvk_id,rpe_code,stt_naam,wegbehnaam&returnGeometry=false&f=json` |
 | Speed limit of a wegvak | `…/GDR/maximum_snelheden/MapServer/0/query?where=wvk_id%3D255341016&outFields=maxshd,maxshd_alt,begintijd,eindtijd&returnGeometry=false&f=json` |
 | Count movable bridges on the A7 | `…/GDR/disk_beheerobjecten/MapServer/4/query?where=route%3D%27A7%27&returnCountOnly=true&f=json` |
 | AlertC location 7965 (VILD) | `…/GDR/vild/MapServer/1/query?where=loc_nr%3D7965&outFields=loc_nr,roadnumber,first_name&outSR=4326&f=json` |

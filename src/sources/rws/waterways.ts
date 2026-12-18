@@ -3,7 +3,7 @@
  * optionally with operating hours. FIS fairway names repeat ("Maas" is 7 fairways), so a name is a set of ids.
  */
 import { Effect } from "effect";
-import { inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
+import { fromPure, inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
 import type { Cache } from "../../core/cache/cache.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { Memo } from "../../core/memo.ts";
@@ -58,16 +58,16 @@ function nameMatches(name: string, query: readonly string[]): boolean {
 }
 
 /** Fairway ids for a name: the exact name (all fairways that carry it), else the one name the words point to. */
-function fairwayIds(names: Map<number, string>, query: string): Effect.Effect<Set<number>, ToolInputError> {
+function fairwayIds(names: Map<number, string>, query: string): Set<number> {
   const q = normalise(query);
   const exact = [...names].filter(([, n]) => normalise(n) === q);
-  if (exact.length) return Effect.succeed(new Set(exact.map(([id]) => id)));
+  if (exact.length) return new Set(exact.map(([id]) => id));
   const words = tokens(query);
   const hits = [...names].filter(([, n]) => nameMatches(n, words));
   const distinct = [...new Set(hits.map(([, n]) => n))].sort();
-  if (distinct.length === 1) return Effect.succeed(new Set(hits.map(([id]) => id)));
-  if (distinct.length === 0) return Effect.fail(inputError(`No fairway called '${query}' in FIS.`, "Use the fairway's name as on vaarweginformatie.nl, e.g. 'Maas', 'Amsterdam-Rijnkanaal', or search by naam or bij."));
-  return Effect.fail(inputError(`'${query}' matches several fairways: ${distinct.slice(0, 8).join(", ")}${distinct.length > 8 ? ", …" : ""}.`, "Pass one of these names as vaarweg."));
+  if (distinct.length === 1) return new Set(hits.map(([id]) => id));
+  if (distinct.length === 0) throw inputError(`No fairway called '${query}' in FIS.`, "Use the fairway's name as on vaarweginformatie.nl, e.g. 'Maas', 'Amsterdam-Rijnkanaal', or search by naam or bij.");
+  throw inputError(`'${query}' matches several fairways: ${distinct.slice(0, 8).join(", ")}${distinct.length > 8 ? ", …" : ""}.`, "Pass one of these names as vaarweg.");
 }
 
 function toRow(o: FisObject, names: Map<number, string>): WaterwayObject {
@@ -106,7 +106,8 @@ const withHours = Effect.fn("rws.waterwayHours")(function* (rows: WaterwayObject
 const filtered = Effect.fn("rws.waterwayFilter")(function* (i: WaterwayInput, objects: FisObject[], names: Map<number, string>) {
   let list = objects;
   if (i.vaarweg !== undefined) {
-    const ids = yield* fairwayIds(names, i.vaarweg);
+    const vaarweg = i.vaarweg;
+    const ids = yield* fromPure(() => fairwayIds(names, vaarweg));
     list = list.filter((o) => o.vaarwegId !== null && ids.has(o.vaarwegId));
   }
   if (i.naam !== undefined) {

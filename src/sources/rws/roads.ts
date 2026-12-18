@@ -199,25 +199,39 @@ function bandRow(w: Wegvak, h: Hecto, segments: Record<string, unknown>[] | unde
   return { baan: w.baan, hectometer: h.hm / 10, lat: coord(h.lat), lon: coord(h.lon), straat: w.straat, plaats: w.plaats, gemeente: w.gemeente, beheerder: w.beheerder, maxSnelheid: seg ? speedOf(seg) : null };
 }
 
+/** One wegvak per carriageway: at a wegvak border both match, keep the one whose post is nearest the km. */
+function perCarriageway(vakken: Wegvak[], hectos: Map<number, Hecto>, hm: number): [Wegvak, Hecto][] {
+  const best = new Map<string, [Wegvak, Hecto]>();
+  for (const w of vakken) {
+    const h = hectos.get(w.id);
+    if (!h) continue;
+    const prev = best.get(w.baan);
+    if (!prev || Math.abs(h.hm - hm) < Math.abs(prev[1].hm - hm)) best.set(w.baan, [w, h]);
+  }
+  // right carriageway (increasing km) first
+  return [...best.values()].sort((a, b) => b[0].baan.localeCompare(a[0].baan));
+}
+
+const noWegvak = Effect.fn("rws.roadNoWegvak")(function* (r: Road, km: number) {
+  const s = yield* summary(r);
+  if (s.beheerders.length === 0) return yield* inputError(`No ${r.hmp} in the Nationaal Wegenbestand.`, "Check the road number, e.g. A2 or N201.");
+  if (km >= s.vanKm && km <= s.totKm) return yield* inputError(`${r.hmp} has a gap in the Nationaal Wegenbestand at km ${km} (road numbering jumps there).`, "Try a km a little before or after.");
+  return yield* inputError(`${r.hmp} has no carriageway at km ${km}: it runs km ${s.vanKm}-${s.totKm}.`, "Pass a km within that range.");
+});
+
 const atKm = Effect.fn("rws.roadAtKm")(function* (r: Road, km: number) {
   const vakken = yield* wegvakkenAt(r, km);
-  if (vakken.length === 0) {
-    const s = yield* summary(r);
-    if (s.beheerders.length === 0) return yield* inputError(`No ${r.hmp} in the Nationaal Wegenbestand.`, "Check the road number, e.g. A2 or N201.");
-    return yield* inputError(`${r.hmp} has no carriageway at km ${km}: it runs km ${s.vanKm}-${s.totKm}.`, "Pass a km within that range.");
-  }
+  if (vakken.length === 0) return yield* noWegvak(r, km);
   const ids = [...new Set(vakken.map((w) => w.id))].sort((a, b) => a - b);
-  const [hectos, speeds] = yield* Effect.all([hectoAt(ids, Math.round(km * 10)), speedsOf(ids)], { concurrency: 2 });
-  // right carriageway (increasing km) first
-  const banen = [...vakken].sort((a, b) => b.baan.localeCompare(a.baan)).flatMap((w) => {
-    const h = hectos.get(w.id);
-    return h ? [bandRow(w, h, speeds.get(w.id))] : [];
-  });
-  return { weg: r.hmp, km, banen, bron: BRON };
+  const hm = Math.round(km * 10);
+  const [hectos, speeds] = yield* Effect.all([hectoAt(ids, hm), speedsOf(ids)], { concurrency: 2 });
+  const banen = perCarriageway(vakken, hectos, hm).map(([w, h]) => bandRow(w, h, speeds.get(w.id)));
+  const note = banen.length ? {} : { let: [`No hectometre post within 0.5 km of km ${km} on ${r.hmp}; try a nearby km.`] };
+  return { weg: r.hmp, km, banen, ...note, bron: BRON };
 });
 
 export const roadInfo = Effect.fn("rws.roadInfo")(function* (input: { wegnummer: string; km?: number }): Effect.fn.Return<
-  Summary | { weg: string; km: number; banen: ReturnType<typeof bandRow>[]; bron: string },
+  Summary | { weg: string; km: number; banen: ReturnType<typeof bandRow>[]; let?: string[]; bron: string },
   ToolInputError | UpstreamError | SourceUnavailable,
   Upstream
 > {

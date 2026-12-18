@@ -5,12 +5,12 @@
  * A non-queryable property in a server filter is an HTTP 400 on PDOK; no `skipGeometry`/`properties`. There is no
  * server offset (PDOK pages with a cursor), so `offset` means fetching every feature before it.
  */
-import { sqlString } from "../../lib/sql.ts";
 import { Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, UpstreamError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
+import { sqlString } from "../../lib/sql.ts";
 import { featureRow, finish, MAX_SCAN, type Fetched } from "./features.ts";
 import { cachedFor, DAY, getJson } from "./http.ts";
 import { condFilter, isNum, LIKE_WILDCARD, needsScan, type Cond, type Result, type Row, type Spec } from "./spec.ts";

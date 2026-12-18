@@ -76,7 +76,7 @@ function asset(f: GdrFeature): Asset {
 }
 
 type Err = ToolInputError | UpstreamError | SourceUnavailable;
-type Out = { soort: AssetSoort; aantal: number; objecten: Asset[]; gebied?: string; bron: string };
+type Out = { soort: AssetSoort; aantal: number; objecten: Asset[]; gebied?: string; let?: string[]; bron: string };
 
 const whereOf = Effect.fn("rws.assetWhere")(function* (wegnummer: string | undefined) {
   if (wegnummer === undefined) return "1=1";
@@ -85,16 +85,20 @@ const whereOf = Effect.fn("rws.assetWhere")(function* (wegnummer: string | undef
   return `route=${sqlString(r.hmp)}`;
 });
 
-/** Every object in the envelope (pages of 2 000, bounded). */
+/** Every object in the envelope (pages of 2 000, bounded); `capped` when the bound cut it off. */
 const inEnvelope = Effect.fn("rws.assetsInEnvelope")(function* (base: Omit<GdrQuery, "limit" | "offset">) {
   const out: GdrFeature[] = [];
   for (let i = 0; i < MAX_PAGES; i++) {
     const r = yield* gdrQuery(GEO, { ...base, limit: PAGE, offset: i * PAGE }, { ttlSeconds: DAY_S });
     out.push(...r.features);
-    if (!r.more) break;
+    if (!r.more) return { features: out, capped: false };
   }
-  return out;
+  return { features: out, capped: true };
 });
+
+function capNote(capped: boolean): { let?: string[] } {
+  return capped ? { let: [`Stopped after ${MAX_PAGES * PAGE} objects in the area: aantal is at least this many. Narrow with wegnummer.`] } : {};
+}
 
 function baseQuery(soort: AssetSoort, where: string): Omit<GdrQuery, "limit" | "offset"> {
   return { service: SERVICE, layer: ASSET_LAYERS[soort], where, outFields: FIELDS, geometry: true, orderBy: "objectid" };
@@ -102,9 +106,9 @@ function baseQuery(soort: AssetSoort, where: string): Omit<GdrQuery, "limit" | "
 
 const inGemeente = Effect.fn("rws.assetsInGemeente")(function* (i: AssetInput, where: string): Effect.fn.Return<Out, Err, Upstream | Cache> {
   const area = yield* locateArea(PDOK, i.gemeente ?? "");
-  const all = yield* inEnvelope({ ...baseQuery(i.soort, where), envelope: area.bbox });
-  const hits = all.filter((f) => f.lat !== null && f.lon !== null && inPoly(f.lon, f.lat, area.geometry)).map(asset);
-  return { soort: i.soort, aantal: hits.length, objecten: i.alleenAantal ? [] : hits.slice(0, i.limit), gebied: area.naam, bron: BRON };
+  const { features, capped } = yield* inEnvelope({ ...baseQuery(i.soort, where), envelope: area.bbox });
+  const hits = features.filter((f) => f.lat !== null && f.lon !== null && inPoly(f.lon, f.lat, area.geometry)).map(asset);
+  return { soort: i.soort, aantal: hits.length, objecten: i.alleenAantal ? [] : hits.slice(0, i.limit), gebied: area.naam, ...capNote(capped), bron: BRON };
 });
 
 /** Degrees around a point that hold a NEAR_KM circle (a degree of longitude is ~68 km at 52°N). */
@@ -116,13 +120,13 @@ function around(lat: number, lon: number): [number, number, number, number] {
 
 const nearPlace = Effect.fn("rws.assetsNear")(function* (i: AssetInput, where: string): Effect.fn.Return<Out, Err, Upstream | Cache> {
   const p = yield* locate(PDOK, i.bij ?? "");
-  const all = yield* inEnvelope({ ...baseQuery(i.soort, where), envelope: around(p.lat, p.lon) });
-  const hits = all
+  const { features, capped } = yield* inEnvelope({ ...baseQuery(i.soort, where), envelope: around(p.lat, p.lon) });
+  const hits = features
     .map(asset)
     .flatMap((a) => (a.lat === null || a.lon === null ? [] : [{ ...a, afstandKm: Math.round(km(p, { lat: a.lat, lon: a.lon }) * 10) / 10 }]))
     .filter((a) => a.afstandKm <= NEAR_KM)
     .sort((a, b) => a.afstandKm - b.afstandKm);
-  return { soort: i.soort, aantal: hits.length, objecten: i.alleenAantal ? [] : hits.slice(0, i.limit), gebied: p.naam, bron: BRON };
+  return { soort: i.soort, aantal: hits.length, objecten: i.alleenAantal ? [] : hits.slice(0, i.limit), gebied: p.naam, ...capNote(capped), bron: BRON };
 });
 
 const listed = Effect.fn("rws.assetsListed")(function* (i: AssetInput, where: string): Effect.fn.Return<Out, Err, Upstream> {

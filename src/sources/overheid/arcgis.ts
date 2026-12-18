@@ -5,12 +5,12 @@
  * (`advancedQueryCapabilities.supportsPagination`); older servers ignore the offset and answer the first page again.
  * Endpoints come from callers or catalog records, so every request is public-only.
  */
-import { sqlString } from "../../lib/sql.ts";
 import { Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
 import { inputError, type ToolInputError, UpstreamError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
+import { sqlString } from "../../lib/sql.ts";
 import { cachedFor, DAY, getJson, SOURCE } from "./http.ts";
 import { aggName, isNum, LIKE_WILDCARD, likeEscape, notesOf, type Cond, type Result, type Row, type Spec } from "./spec.ts";
 

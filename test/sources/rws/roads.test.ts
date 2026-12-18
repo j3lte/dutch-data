@@ -45,11 +45,11 @@ const SPEEDS = {
   ],
 };
 
-function gdr(o: { wegvakken?: unknown } = {}): Route {
+function gdr(o: { wegvakken?: unknown; hecto?: unknown } = {}): Route {
   return (u, call) => {
     const f = form(call);
     if (u.pathname.endsWith("/nwb_wegen/MapServer/2/query")) return json(f.get("outStatistics") ? STATS : (o.wegvakken ?? WEGVAKKEN));
-    if (u.pathname.endsWith("/nwb_wegen/MapServer/1/query")) return json(HECTO);
+    if (u.pathname.endsWith("/nwb_wegen/MapServer/1/query")) return json(o.hecto ?? HECTO);
     if (u.pathname.endsWith("/maximum_snelheden/MapServer/0/query")) return json(SPEEDS);
     return undefined;
   };
@@ -126,5 +126,30 @@ describe("roadInfo", () => {
     const e = await runTest(Effect.flip(roadInfo({ wegnummer: "A2", km: 5 })), { route: gdr({ wegvakken: { features: [] } }) });
     expect(e).toBeInstanceOf(ToolInputError);
     expect(e.message).toContain("30.4-272.8");
+  });
+
+  test("km on the border of two wegvakken: one row per carriageway, the nearest post", async () => {
+    const vak = WEGVAKKEN.features[1] as { attributes: Record<string, unknown> };
+    const next = { attributes: { ...vak.attributes, wvk_id: 255341017 } };
+    const hecto = { features: [...HECTO.features, { attributes: { wvk_id: 255341017, hectomtrng: 451, afstand: 0 }, geometry: { x: 4.9863, y: 52.2127 } }] };
+    const r = await runTest(roadInfo({ wegnummer: "A2", km: 45 }), { route: gdr({ wegvakken: { features: [...WEGVAKKEN.features, next] }, hecto }) });
+    if (!("banen" in r)) throw new Error("expected banen");
+    expect(r.banen.map((b) => [b.baan, b.hectometer])).toEqual([
+      ["R", 45],
+      ["L", 45],
+    ]);
+  });
+
+  test("no hectometre post within 0.5 km: no rows, a let note says so", async () => {
+    const r = await runTest(roadInfo({ wegnummer: "A2", km: 45 }), { route: gdr({ hecto: { features: [] } }) });
+    if (!("banen" in r)) throw new Error("expected banen");
+    expect(r.banen).toEqual([]);
+    expect(r.let?.[0]).toContain("hectometre");
+  });
+
+  test("a km inside the road's range without a wegvak is called a gap, not outside the road", async () => {
+    const e = await runTest(Effect.flip(roadInfo({ wegnummer: "A2", km: 120 })), { route: gdr({ wegvakken: { features: [] } }) });
+    expect(e.message).toContain("gap");
+    expect(e.message).not.toContain("runs km");
   });
 });

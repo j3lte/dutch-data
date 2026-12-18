@@ -17,7 +17,7 @@ function obj(naam: string, lon: number, lat: number, extra: Record<string, unkno
   return { attributes: { naam, complex_naam: "C", route: "A7", beheerder: "RWS MN / MN District Noord", relatie_tot_weg: "in RW     ", stichtingsjaar: 1932, ...extra }, geometry: { x: lon, y: lat } };
 }
 
-function route(features: unknown[], count = 7): Route {
+function route(features: unknown[], count = 7, more = false): Route {
   return (u, call) => {
     if (u.hostname === "api.pdok.nl") {
       const q = u.searchParams.get("q") ?? "";
@@ -25,7 +25,7 @@ function route(features: unknown[], count = 7): Route {
       return json({ response: { docs: [{ type: "woonplaats", weergavenaam: q, centroide_ll: "POINT(5.1 52.1)" }] } });
     }
     if (!u.pathname.includes("/disk_beheerobjecten/MapServer/")) return undefined;
-    return json(form(call).get("returnCountOnly") ? { count } : { features });
+    return json(form(call).get("returnCountOnly") ? { count } : { features, exceededTransferLimit: more });
   };
 }
 
@@ -70,5 +70,11 @@ describe("findAssets", () => {
       ["Ver", 6.8],
     ]);
     expect(r.aantal).toBe(2);
+  });
+
+  test("the page cap reached in a gemeente: let note that the count is a lower bound", async () => {
+    const r = await runTest(findAssets({ soort: "viaduct", gemeente: "Utrecht", alleenAantal: true, limit: 20 }), { route: route([obj("Binnen", 5.1, 52.1)], 7, true) });
+    expect(diskCalls()).toHaveLength(5);
+    expect(r.let?.[0]).toContain("at least");
   });
 });

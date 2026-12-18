@@ -36,7 +36,7 @@ function point(f: GdrFeature): VildPoint | undefined {
 }
 
 const page = Effect.fn("shared.vild.page")(function* (c: GdrCaller, offset: number) {
-  return yield* gdrQuery(c, { service: "vild", layer: 1, where: "1=1", outFields: FIELDS, geometry: true, orderBy: "loc_nr", limit: PAGE, offset }, { key: `vild:page:${offset}`, ttlSeconds: 30 * DAY_S });
+  return yield* gdrQuery(c, { service: "vild", layer: 1, where: "1=1", outFields: FIELDS, geometry: true, orderBy: "loc_nr", limit: PAGE, offset }, { ttlSeconds: 30 * DAY_S });
 });
 
 const loadTable = Effect.fn("shared.vild.table")(function* (c: GdrCaller): Effect.fn.Return<Map<number, VildPoint>, UpstreamError | SourceUnavailable, Upstream | Cache> {

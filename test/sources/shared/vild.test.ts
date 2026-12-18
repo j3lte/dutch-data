@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
+import { CacheStore } from "../../../src/core/cache/store.ts";
+import { gdrForm } from "../../../src/sources/shared/gdr.ts";
 import { vildPoints } from "../../../src/sources/shared/vild.ts";
 import { json, runTest, world } from "../../support/effect.ts";
 import type { Route } from "../../support/effect.ts";
@@ -41,5 +43,17 @@ describe("vildPoints", () => {
     const m = await runTest(vildPoints(C, []), { route: vild });
     expect(m.size).toBe(0);
     expect(world().calls).toHaveLength(0);
+  });
+  test("a page's cache key holds the whole query (fields included), so a new field is a new key", async () => {
+    const row = await runTest(
+      Effect.gen(function* () {
+        yield* vildPoints(C, [1501]);
+        const form = new URLSearchParams(world().calls[0]?.body ?? "");
+        const q = { service: "vild", layer: 1, where: form.get("where") ?? "", outFields: (form.get("outFields") ?? "").split(","), geometry: true, orderBy: "loc_nr", limit: 1000, offset: 0 };
+        return yield* (yield* CacheStore).get("ndw", `gdr:vild/1?${gdrForm(q)}`);
+      }),
+      { route: vild },
+    );
+    expect(row).toBeDefined();
   });
 });

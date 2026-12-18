@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { FIS, fairwayNames, fisList, operatingTimes } from "../../../src/sources/shared/fis.ts";
+import { UpstreamError } from "../../../src/core/errors.ts";
 import { json, runTest, text, world } from "../../support/effect.ts";
 import type { Route } from "../../support/effect.ts";
 
@@ -57,7 +58,7 @@ function fis(o: Fake = {}): Route {
     const [, gen, type] = /\/(\d+)\/(\w+)$/.exec(u.pathname) ?? [];
     if (Number(gen) === o.gone) return text("Generation is no longer available", 410);
     const offset = Number(u.searchParams.get("offset") ?? 0);
-    const all: unknown[] = type === "bridge" ? bridges : type === "operatingtimes" ? [SCHEDULE] : type === "fairway" ? [{ Id: 1, Name: "Maas" }, { Id: 2, Name: "Maas" }, { Id: 3, Name: "Waal" }] : [];
+    const all: unknown[] = type === "bridge" ? bridges : type === "lock" ? [bridge(99)] : type === "operatingtimes" ? [SCHEDULE] : type === "fairway" ? [{ Id: 1, Name: "Maas" }, { Id: 2, Name: "Maas" }, { Id: 3, Name: "Waal" }] : [];
     return json({ GeoGeneration: Number(gen), Offset: offset, Count: 500, TotalCount: all.length, Result: all.slice(offset, offset + 500) });
   };
 }
@@ -99,6 +100,39 @@ describe("fisList", () => {
   test("a second call in the same process makes no request", async () => {
     await runTest(Effect.flatMap(fisList(C, "bridge"), () => fisList(C, "bridge")), { route: fis({ bridges: 2 }) });
     expect(world().calls).toHaveLength(2);
+  });
+});
+
+describe("fisList: shape drift and generations", () => {
+  function only(body: unknown): Route {
+    return (u) => (u.pathname.endsWith("/geogeneration") ? json({ GeoGeneration: 7 }) : json(body));
+  }
+
+  test("a page without a Result array is an UpstreamError naming FIS, not a crash", async () => {
+    const e = await runTest(Effect.flip(fisList(C, "bridge")), { route: only({ TotalCount: 3, Result: "x" }) });
+    expect(e).toBeInstanceOf(UpstreamError);
+    expect(e.message).toContain("FIS");
+  });
+
+  test("fewer records than TotalCount (a short later page) is an UpstreamError, not a cut list", async () => {
+    const route: Route = (u) => {
+      if (u.pathname.endsWith("/geogeneration")) return json({ GeoGeneration: 7 });
+      const offset = Number(u.searchParams.get("offset"));
+      return json({ TotalCount: 1200, Result: offset === 0 ? Array.from({ length: 500 }, (_, i) => bridge(i)) : [] });
+    };
+    const e = await runTest(Effect.flip(fisList(C, "bridge")), { route });
+    expect(e).toBeInstanceOf(UpstreamError);
+  });
+
+  test("an empty list is an UpstreamError (never cached as 'no bridges')", async () => {
+    const e = await runTest(Effect.flip(fisList(C, "bridge")), { route: only({ TotalCount: 0, Result: [] }) });
+    expect(e).toBeInstanceOf(UpstreamError);
+  });
+
+  test("after a 410 the new generation is kept: the next list asks for it directly", async () => {
+    await runTest(Effect.flatMap(fisList(C, "bridge"), () => fisList(C, "lock")), { route: fis({ gens: [5000, 5033], gone: 5000, bridges: 2 }) });
+    expect(world().calls.filter((c) => c.url.endsWith("/geogeneration"))).toHaveLength(2);
+    expect(listCalls()).toEqual(["5000/bridge@0", "5033/bridge@0", "5033/lock@0"]);
   });
 });
 

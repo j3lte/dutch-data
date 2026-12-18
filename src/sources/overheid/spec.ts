@@ -108,7 +108,6 @@ export function isNum(v: string): boolean {
   return NUM.test(v);
 }
 
-/** SQL/SoQL/CQL string literal. */
 const LIKE_SPECIAL = /[\\%_]/g;
 /** A `~` value with a LIKE wildcard (% or _) in it: needs escaping, or local matching. */
 export const LIKE_WILDCARD = /[%_]/;

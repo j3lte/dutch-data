@@ -35,12 +35,12 @@ export interface ClosuresInput {
 interface Summary {
   ntsSummaryId?: number;
   ntsNumber: { organisation?: string; year?: number; number?: number };
-  fairwayName?: string;
-  locationName?: string;
-  limitationCode?: string;
+  fairwayName?: string | null;
+  locationName?: string | null;
+  limitationCode?: string | null;
   startDate: number;
-  endDate?: number;
-  location?: { lat?: number; lon?: number }[];
+  endDate?: number | null;
+  location?: { lat?: number; lon?: number }[] | null;
 }
 
 export interface Closure {
@@ -66,9 +66,21 @@ export function closuresPeriod(van: string | undefined, tot: string | undefined,
   return [from, until];
 }
 
+function optional(v: unknown, type: "string" | "number"): boolean {
+  return v === undefined || v === null || typeof v === type;
+}
+
+/** The fields we read, with the types we read them as; an absent or null optional field is fine. */
 function isSummary(v: unknown): v is Summary {
-  const s = v as Summary | null;
-  return typeof s === "object" && s !== null && typeof s.startDate === "number" && typeof s.ntsNumber === "object" && s.ntsNumber !== null;
+  const s = v as Record<string, unknown> | null;
+  if (typeof s !== "object" || s === null || typeof s.startDate !== "number") return false;
+  if (typeof s.ntsNumber !== "object" || s.ntsNumber === null) return false;
+  const texts = optional(s.fairwayName, "string") && optional(s.locationName, "string") && optional(s.limitationCode, "string");
+  return texts && optional(s.endDate, "number") && (s.location === undefined || s.location === null || Array.isArray(s.location));
+}
+
+function allSummaries(v: unknown): v is Summary[] {
+  return Array.isArray(v) && v.every(isSummary);
 }
 
 function shapeError(url: string): UpstreamError {
@@ -82,9 +94,9 @@ const summaries = Effect.fn("rws.ntsSummaries")(function* (group: "BLOCKED" | "H
     url,
     breakerKey: BREAKER,
     throttle: { key: BREAKER, perSecond: 2 },
-    cache: { key: url, ttlSeconds: 300, staleSeconds: 3_600, valid: Array.isArray },
+    cache: { key: url, ttlSeconds: 300, staleSeconds: 3_600, valid: allSummaries },
   });
-  if (!Array.isArray(raw) || !raw.every(isSummary)) return yield* shapeError(url);
+  if (!allSummaries(raw)) return yield* shapeError(url);
   return raw;
 });
 
@@ -105,7 +117,7 @@ function toClosure(s: Summary): Closure {
     vaarweg: s.fairwayName?.split("\t").join(" / ") || null,
     beperking: s.limitationCode ?? null,
     van: amsterdamIso(s.startDate),
-    tot: s.endDate === undefined ? null : amsterdamIso(s.endDate),
+    tot: typeof s.endDate === "number" ? amsterdamIso(s.endDate) : null,
     lat: typeof p?.lat === "number" ? p.lat : null,
     lon: typeof p?.lon === "number" ? p.lon : null,
   };
@@ -129,39 +141,42 @@ function selected(all: Summary[], i: ClosuresInput): Summary[] {
 
 const reason = Effect.fn("rws.ntsReason")(function* (s: Summary) {
   const url = `${FRP}/ftm/${s.ntsNumber.organisation ?? "Rijkswaterstaat"}-${s.ntsNumber.year}-${s.ntsNumber.number}`;
-  const d = yield* (yield* Upstream).json<{ reasonCode?: unknown; contents?: unknown }>({
+  const d = yield* (yield* Upstream).json<{ reasonCode?: unknown; contents?: unknown } | null>({
     source: "rws",
     url,
     breakerKey: BREAKER,
     throttle: { key: BREAKER, perSecond: 2 },
-    cache: { key: url, ttlSeconds: 3_600 },
+    cache: { key: url, ttlSeconds: 3_600, valid: (v) => typeof v === "object" && v !== null },
   });
+  if (typeof d !== "object" || d === null) return yield* shapeError(url);
   const tekst = typeof d.contents === "string" ? d.contents.replace(/\s+/g, " ").trim().slice(0, TEXT_MAX) || null : null;
   return { reden: typeof d.reasonCode === "string" ? d.reasonCode : null, tekst };
 });
 
 /** A failed detail keeps the row: the closure itself is known. */
-function withReason(s: Summary): Effect.Effect<Closure, never, Upstream> {
+const withReason = Effect.fn("rws.ntsWithReason")(function* (s: Summary): Effect.fn.Return<Closure, never, Upstream> {
   const row = toClosure(s);
-  return reason(s).pipe(
-    Effect.map((r) => ({ ...row, ...r })),
-    Effect.catch((e) => Effect.succeed({ ...row, reden: null, tekst: null, fout: e._tag === "UpstreamError" ? e.message : "source unavailable" })),
+  return yield* reason(s).pipe(
+    Effect.map((r): Closure => ({ ...row, ...r })),
+    Effect.catch((e) => Effect.succeed<Closure>({ ...row, reden: null, tekst: null, fout: e._tag === "UpstreamError" ? e.message : "source unavailable" })),
   );
-}
+});
 
 export const closuresAt = Effect.fn("rws.closuresAt")(function* (i: ClosuresInput, now: number): Effect.fn.Return<
   { aantal: number; stremmingen: Closure[]; let: string[]; bron: string },
   ToolInputError | UpstreamError | SourceUnavailable,
   Upstream
 > {
-  if (i.metReden && i.limit > MAX_WITH_REASON) return yield* inputError(`metReden takes at most ${MAX_WITH_REASON} rows (one request each).`, `Pass limit ${MAX_WITH_REASON} or less.`);
   const [from, until] = yield* fromPure(() => closuresPeriod(i.van, i.tot, now));
   const groups: ("BLOCKED" | "HINDERANCE")[] = i.ookHinder ? ["BLOCKED", "HINDERANCE"] : ["BLOCKED"];
   const lists = yield* Effect.forEach(groups, (g) => summaries(g, from, until), { concurrency: 2 });
   const rows = selected(lists.flat(), i);
-  const page = rows.slice(0, i.limit);
+  // metReden is one request per row: at most 20 rows, whatever limit says
+  const limit = i.metReden ? Math.min(i.limit, MAX_WITH_REASON) : i.limit;
+  const page = rows.slice(0, limit);
   const stremmingen = i.metReden ? yield* Effect.forEach(page, withReason, { concurrency: 2 }) : page.map(toClosure);
-  return { aantal: rows.length, stremmingen, let: [EXPERIMENTAL], bron: BRON };
+  const clamped = limit < i.limit && rows.length > limit ? [`metReden shows at most ${MAX_WITH_REASON} notices; ${rows.length} match: narrow with vaarweg, naam or the period.`] : [];
+  return { aantal: rows.length, stremmingen, let: [EXPERIMENTAL, ...clamped], bron: BRON };
 });
 
 export const closures = Effect.fn("rws.closures")(function* (i: ClosuresInput) {

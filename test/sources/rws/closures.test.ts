@@ -99,8 +99,26 @@ describe("closures", () => {
     expect(r.stremmingen[0]).toMatchObject({ nts: "2026-300", reden: "WORK", tekst: null });
   });
 
-  test("metReden with limit over 20: input error", async () => {
-    const e = await runTest(Effect.flip(closuresAt({ ...BASE, metReden: true, limit: 21 }, NOW)), { route: frp() });
-    expect(e).toBeInstanceOf(ToolInputError);
+  test("metReden with a limit over 20 (the default 50): clamped to 20, a let note says so", async () => {
+    const many = Array.from({ length: 30 }, (_, k) => item(1000 + k, 5000 + k));
+    const r = await runTest(closuresAt({ ...BASE, metReden: true }, NOW), { route: frp({ blocked: many }) });
+    expect(r.stremmingen).toHaveLength(20);
+    expect(r.let.join(" ")).toContain("20");
+    // 20 detail requests through the 2-a-second throttle
+  }, 20_000);
+
+  test("drift in optional fields: endDate null is open-ended; a non-string fairwayName is an UpstreamError", async () => {
+    const r = await runTest(closuresAt(BASE, NOW), { route: frp({ blocked: [item(1, 100, { endDate: null })] }) });
+    expect(r.stremmingen[0]?.tot).toBeNull();
+    const e = await runTest(Effect.flip(closuresAt(BASE, NOW)), { route: frp({ blocked: [item(1, 100, { fairwayName: 5 })] }) });
+    expect(e).toBeInstanceOf(UpstreamError);
+  });
+
+  test("a detail answering JSON null keeps the row with a note", async () => {
+    const route: Route = (u, c) => (u.pathname.endsWith("/ftm/Rijkswaterstaat-2026-100") ? json(null) : frp()(u, c));
+    const r = await runTest(closuresAt({ ...BASE, metReden: true, limit: 20 }, NOW), { route });
+    const row = r.stremmingen.find((x) => x.nts === "2026-100");
+    expect(row).toMatchObject({ reden: null });
+    expect(row?.fout).toBeDefined();
   });
 });
