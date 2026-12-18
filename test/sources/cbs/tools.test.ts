@@ -1021,6 +1021,24 @@ describe("perInhabitant", () => {
     const e = await outcome("cbs_query", { ...Q, measures: "M2" });
     expect(e.text).toContain("not a count");
   });
+  test("a plain compareTo keeps small gemeenten (the default floor is for rankings)", async () => {
+    const r = await call("cbs_query", { ...Q, period: "2027", compareTo: "2025" });
+    expect(r.rijen.length).toBe(6);
+  });
+  test("top ranks one period: several periods are refused before any data request", async () => {
+    const n = observationCalls().length;
+    expect(await call("cbs_query", { ...Q, period: "2025,2027", top: 3 }).catch((e: unknown) => e)).toBeInstanceOf(ToolInputError);
+    expect(await call("cbs_query", { ...Q, period: "2025,2027", sortBy: "per1000" }).catch((e: unknown) => e)).toBeInstanceOf(ToolInputError);
+    expect(observationCalls().length).toBe(n);
+  });
+  test("listed regions are never left out by the default floor", async () => {
+    const one = await call("cbs_query", { ...Q, region: "GM1695", period: "2025", top: 1 });
+    // one region is fixed: it is in vast, not a column
+    expect(one.vast.RegioS).toBe("Noord-Beveland (GM1695)");
+    expect(one.rijen.map((x) => x.inwoners)).toEqual([588]);
+    const two = await call("cbs_query", { ...Q, region: "GM1695,GM1714", period: "2025", top: 2 });
+    expect(two.rijen.length).toBe(2);
+  });
   test("top does not lift the maxRows refusal (planned without the top cap)", async () => {
     // 7 gemeente codes (GM0001 abolished) in one period
     await expect(call("cbs_query", { ...Q, period: "2025", top: 1, maxRows: 6 })).rejects.toThrow(/up to 7 rows/);
@@ -1028,7 +1046,8 @@ describe("perInhabitant", () => {
   test("compareTo compares per1000 between the periods, each with its own year's population", async () => {
     const r = await call("cbs_query", { ...Q, period: "2027", compareTo: "2025", top: 2, sortBy: "verschil", minInhabitants: 0 });
     // GM1714: 2/1272 → 1.57 per 1000 in 2027 (population 2026), 2/848 → 2.36 in 2025
-    expect(r.rijen[0]).toEqual({ RegioS: "GM1714", RegioS_titel: "Sluis", waarde: 1.57, vorige_waarde: 2.36, verschil: -0.79, verschil_pct: -33.5 });
+    expect(r.rijen[0]).toEqual({ RegioS: "GM1714", RegioS_titel: "Sluis", waarde: 1.57, vorige_waarde: 2.36, verschil: -0.79, verschil_pct: -33.5, inwoners: 1272, vorige_inwoners: 848 });
+    expect(uniform(r.rijen)).toBe(true);
     expect(r.kolommen.waarde?.titel).toBe("Personen met bijstand per 1 000 inwoners, 2027");
     expect(r.vergelekenMet).toBe("2025 (2025JJ00)");
     expect(r.let).toContain("2027→2026");

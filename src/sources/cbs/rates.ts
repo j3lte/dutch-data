@@ -9,20 +9,21 @@ import { inputError } from "../../core/errors.ts";
 import { num, round } from "../../lib/numbers.ts";
 import type { MetaError, MetaServices } from "./meta.ts";
 import { populationOf, type Population } from "./population.ts";
-import { planWithin, run } from "./query.ts";
+import { isExpanded, planWithin, run } from "./query.ts";
 import { isGeo, isTime } from "./select.ts";
 import { withTrend } from "./trend.ts";
-import type { Column, Measure, Query, Result, Row } from "./types.ts";
+import type { Cell, Column, Measure, Query, Result, Row } from "./types.ts";
 import { addNote, rankOn, vastCode } from "./util.ts";
 
 export const RATE_HINT =
-  "perInhabitant divides counts (eenheid aantal, x 1 000, euro, …) by inwoners; %, averages, relative and per-something measures are refused: pick a count measure.";
-/** Units that are not counts: a share, an average, a ratio or already a rate. */
-const NOT_COUNT_UNIT = /%|procent|promille|gemiddel|relatief|\bper\b|index|ratio|mediaan|aandeel/i;
-/** Titles that are not counts, whatever the unit says. */
-const NOT_COUNT_TITLE = /gemiddel|relatief|mediaan|percentage|aandeel|index|ratio|\(%\)|\bper\s+(1\s?000|100\b|inwoner|km|hectare|huishouden|woning)/i;
-/** `x 1 000 euro`, `mln euro`: the multiplier in front of the unit. */
-const UNIT_FACTOR = /^(?:x\s*(\d[\d .]*)|(mln|miljoen)|(mld|miljard))\s*(.*)$/i;
+  "perInhabitant divides counts: eenheid aantal, euro or ha (optionally x 1 000, mln, mld) or none. %, averages (gem.), distances, codes, years, relative and per-something measures are refused: pick a count measure.";
+/** A count's unit: an optional multiplier (`x 1 000`, `x mln`, `1 000`, `mld`), then one of COUNT_UNITS. */
+const UNIT = /^(?:x\s*)?(\d(?:[\d .]*\d)?)?\s*(mln|miljoen|mld|miljard)?\s*(.*)$/i;
+/** Units that add up over inhabitants; anything else (%, km, code, jaar, 2015=100, per …) is not a count. */
+const COUNT_UNITS: ReadonlySet<string> = new Set(["", "aantal", "euro", "ha", "hectare"]);
+/** Titles that are not counts, whatever the unit says (whole words: "aandeelhouders" and "operationele" are counts). */
+const NOT_COUNT_TITLE = /\bgemiddel|\bgem\.|\brelatie[fv]|\bmediaan|\bpercentage|\baandeel\b|\bindex|\bratio\b|\(%\)|\bafstand|\bper\s+(1\s?000|100\b|inwoner|km|hectare|huishouden|woning)/i;
+const WIJK_BUURT = /^(WK|BU)/;
 /** Codes with a population; gemeenten below the default floor (Wadden islands) or tiny buurten are noise in a ranking. */
 const DEFAULT_MIN: Readonly<Record<string, number>> = { GM: 5000, WK: 500, BU: 500 };
 /** Above this many codes of one level, the population is fetched for the whole level (one prefix request). */
@@ -34,23 +35,25 @@ export function rateMeasure(ms: readonly Measure[]): Measure {
   const m = ms[0];
   if (ms.length !== 1 || !m) throw inputError(`perInhabitant divides one measure; the measures matched ${ms.length}`, `Pick one: ${ms.map((x) => `${x.id}=${x.title}`).join("; ").slice(0, 400)}.`);
   if (m.type === "String") throw inputError(`${m.id} (${m.title}) is text, not a count`, RATE_HINT);
-  if ((m.unit && NOT_COUNT_UNIT.test(m.unit)) || NOT_COUNT_TITLE.test(m.title))
+  if (!parseUnit(m.unit) || NOT_COUNT_TITLE.test(m.title))
     throw inputError(`${m.title}${m.unit ? ` (eenheid ${m.unit})` : ""} is not a count`, RATE_HINT);
   return m;
 }
 
+/** A count unit's multiplier and its name without the multiplier (`aantal` → ""); undefined when not a count. */
+function parseUnit(unit: string | undefined): { factor: number; rest: string } | undefined {
+  const x = UNIT.exec((unit ?? "").trim());
+  const rest = (x?.[3] ?? "").trim().toLowerCase();
+  if (!x || !COUNT_UNITS.has(rest)) return undefined;
+  const n = x[1] ? Number(x[1].replace(/[ .]/g, "")) : 1;
+  const big = !x[2] ? 1 : /^(mld|miljard)$/i.test(x[2]) ? 1_000_000_000 : 1_000_000;
+  return { factor: n * big, rest: rest === "aantal" ? "" : rest };
+}
+
 /** The unit's multiplier (`x 1 000` = 1000) and the rate's unit. */
 export function rateUnit(unit: string | undefined): { factor: number; eenheid: string } {
-  const u = (unit ?? "").trim();
-  const x = UNIT_FACTOR.exec(u);
-  let factor = 1;
-  let rest = u;
-  if (x) {
-    factor = x[1] ? Number(x[1].replace(/[ .]/g, "")) : x[2] ? 1_000_000 : 1_000_000_000;
-    rest = (x[4] ?? "").trim();
-  }
-  if (/^aantal$/i.test(rest)) rest = "";
-  return { factor, eenheid: `${rest ? `${rest} ` : ""}per 1 000 inwoners` };
+  const p = parseUnit(unit) ?? { factor: 1, rest: (unit ?? "").trim() };
+  return { factor: p.factor, eenheid: `${p.rest ? `${p.rest} ` : ""}per 1 000 inwoners` };
 }
 
 /** Which columns hold the region, the period and the count. */
@@ -64,7 +67,7 @@ export interface RateSpec {
   vast: Record<string, string>;
 }
 
-function codeOf(r: Row, dim: string | undefined, spec: RateSpec): string | undefined {
+function codeOf(r: Row, dim: string | undefined, spec: Pick<RateSpec, "vast">): string | undefined {
   if (!dim) return undefined;
   const v = r[dim];
   return typeof v === "string" ? v : vastCode(spec, dim);
@@ -89,8 +92,10 @@ export function rateInputs(rows: readonly Row[], spec: RateSpec): { codes: strin
 }
 
 export interface RateStats {
-  /** "asked→used" population years, once each. */
+  /** "asked→used" population years (03759ned), once each. */
   fallback: string[];
+  /** "asked→used" for wijken/buurten: the Kerncijfers year whose count stands in for every period. */
+  kwb: string[];
   /** Some rows are quarters, months or half years: divided by their year's 1 January population. */
   subYear: boolean;
   /** Rows without a population. */
@@ -100,6 +105,7 @@ export interface RateStats {
 /** inwoners and per1000 onto each row (in place). */
 export function applyRates(rows: Row[], spec: RateSpec, pop: Population): RateStats {
   const fallback = new Set<string>();
+  const kwb = new Set<string>();
   let subYear = false;
   let missing = 0;
   for (const r of rows) {
@@ -107,14 +113,14 @@ export function applyRates(rows: Row[], spec: RateSpec, pop: Population): RateSt
     const year = yearOf(r, spec);
     const n = pop.get(code, year);
     const used = pop.year(code, year);
-    if (used !== null && used !== year && year !== 9999) fallback.add(`${year}→${used}`);
+    if (used !== null && used !== year && year !== 9999) (WIJK_BUURT.test(code) ? kwb : fallback).add(`${year}→${used}`);
     if (spec.time && !PER_YEAR_CODE.test(codeOf(r, spec.time, spec) ?? "")) subYear = true;
     if (n == null) missing++;
     const v = num(r[spec.value]);
     r.inwoners = n;
     r.per1000 = n && v != null ? round((1000 * v * spec.factor) / n, 2) : null;
   }
-  return { fallback: [...fallback], subYear, missing };
+  return { fallback: [...fallback], kwb: [...kwb], subYear, missing };
 }
 
 /**
@@ -143,17 +149,27 @@ export function defaultMin(codes: readonly string[]): number {
   return min;
 }
 
-/** The whole level in one prefix request when the rows hold many codes of one level. */
-function prefixOf(codes: readonly string[]): string | undefined {
+/**
+ * One prefix request when the rows hold many codes of one level: their longest common prefix (`BU0363` for the
+ * buurten of Amsterdam, `GM` for all gemeenten), so the request covers no more than it needs.
+ */
+export function prefixOf(codes: readonly string[]): string | undefined {
   if (codes.length <= PREFIX_FROM) return undefined;
-  const k = codes[0]?.slice(0, 2);
-  return k && codes.every((c) => c.startsWith(k)) ? k : undefined;
+  let p = codes[0] ?? "";
+  // shrinking a prefix of at most 10 characters: constant work per code
+  for (const c of codes) {
+    while (!c.startsWith(p)) p = p.slice(0, -1);
+    if (p.length < 2) return undefined;
+  }
+  return p;
 }
 
 /** The region and period dimensions of a table, checked before any data request. */
 export interface RateTarget {
   geo: string;
   time?: string | undefined;
+  /** The regions come from a level, prefix or group, not listed one by one: the default floor may leave some out. */
+  expanded?: boolean | undefined;
 }
 
 /** The count measure and the dimensions a rate needs; refused (with the rule) before any data request. */
@@ -161,12 +177,12 @@ export function rateTarget(q: Query): RateTarget & { m: Measure } {
   const m = rateMeasure(q.measures);
   const geo = q.meta.dims.find(isGeo);
   if (!geo) throw inputError(`${q.meta.id} has no region dimension: no inwoners to divide by`, "Drop perInhabitant, or pick a regional table.");
-  return { m, geo: geo.id, time: q.meta.dims.find(isTime)?.id };
+  return { m, geo: geo.id, time: q.meta.dims.find(isTime)?.id, expanded: isExpanded(q.sel[geo.id]) };
 }
 
 export interface RateOptions {
   minInhabitants?: number | undefined;
-  /** Ranked (top / sortBy per1000 / compareTo): the default floor applies. */
+  /** Ranked (top or sortBy): the default floor applies to regions from a level/prefix/group (never to listed ones). */
   ranked: boolean;
 }
 
@@ -179,6 +195,7 @@ export function rateColumn(m: Measure): Column {
 function rateNotes(r: Result, s: RateStats, dropped: number, min: number): void {
   if (s.subYear) addNote(r, "quarters/months are divided by the population on 1 January of their year");
   if (s.fallback.length) addNote(r, `no population for that year: the nearest year used (${s.fallback.slice(0, 5).join(", ")})`);
+  if (s.kwb.length) addNote(r, `wijk/buurt inwoners come from the newest Kerncijfers wijken en buurten, not the period's year (${s.kwb.slice(0, 5).join(", ")})`);
   if (s.missing) addNote(r, `${s.missing} row${s.missing === 1 ? "" : "s"} without inwoners (population exists for gemeente, provincie, landsdeel, COROP, Nederland, wijk and buurt)`);
   if (dropped) addNote(r, `${dropped} region${dropped === 1 ? "" : "s"} under ${min} inwoners left out (minInhabitants)`);
 }
@@ -192,7 +209,7 @@ export const withRates = Effect.fn("cbs.withRates")(function* (r: Result, m: Mea
   const { codes, years } = rateInputs(r.rijen, full);
   const pop = yield* populationOf(codes, years, prefixOf(codes));
   const stats = applyRates(r.rijen, full, pop);
-  const min = o.minInhabitants ?? (o.ranked ? defaultMin(codes) : 0);
+  const min = o.minInhabitants ?? (o.ranked && spec.expanded ? defaultMin(codes) : 0);
   const dropped = dropSmall(r.rijen, min, (x) => codeOf(x, full.geo, full) ?? "");
   r.kolommen.inwoners = { id: "berekend", titel: "Inwoners op 1 januari (bron: inwonersBron)" };
   r.kolommen.per1000 = rateColumn(m);
@@ -201,6 +218,25 @@ export const withRates = Effect.fn("cbs.withRates")(function* (r: Result, m: Mea
   return r;
 });
 
+/** Inwoners per region and period of the raw rows, before compareTo pairs them away. */
+export function inwonersByPeriod(r: Result, t: RateTarget): Map<string, Cell> {
+  const spec = { vast: r.vast };
+  const out = new Map<string, Cell>();
+  for (const x of r.rijen) out.set(`${codeOf(x, t.geo, spec)}|${codeOf(x, t.time, spec)}`, x.inwoners ?? null);
+  return out;
+}
+
+/** inwoners (the period) and vorige_inwoners (compareTo) onto the paired rows, and their columns. */
+export function attachInwoners(r: Result, t: RateTarget, inw: ReadonlyMap<string, Cell>, cur: string, prev: string): void {
+  const spec = { vast: r.vast };
+  for (const x of r.rijen) {
+    const g = codeOf(x, t.geo, spec);
+    x.inwoners = inw.get(`${g}|${cur}`) ?? null;
+    x.vorige_inwoners = inw.get(`${g}|${prev}`) ?? null;
+  }
+  r.kolommen.inwoners = { id: "berekend", titel: "Inwoners op 1 januari (bron: inwonersBron)" };
+  r.kolommen.vorige_inwoners = { id: "berekend", titel: "Inwoners op 1 januari, vorige periode" };
+}
 
 export interface RateQuery {
   top?: number | undefined;
@@ -216,7 +252,11 @@ export interface RateQuery {
  */
 export const rateQuery = Effect.fn("cbs.rateQuery")(function* (q: Query, t: RateTarget & { m: Measure }, o: RateQuery): Effect.fn.Return<Result, MetaError, MetaServices> {
   const ranked = o.top !== undefined || o.sortBy === "per1000";
-  const r = yield* run(q, yield* planWithin(q, o.maxRows, (p) => p.rows));
+  const p = yield* planWithin(q, o.maxRows, (x) => x.rows);
+  const periods = t.time ? (p.counts[t.time] ?? 1) : 1;
+  // the same region would appear once per period in one ranking
+  if (ranked && periods > 1) return yield* inputError(`top and sortBy per1000 rank one period; this selection has ${periods}`, "Pick one period, or compareTo for the change between two.");
+  const r = yield* run(q, p);
   // a trend over a ranked list means nothing: only a plain answer gets one
   const out = ranked ? r : withTrend(q, r);
   yield* withRates(out, t.m, t, { minInhabitants: o.minInhabitants, ranked });

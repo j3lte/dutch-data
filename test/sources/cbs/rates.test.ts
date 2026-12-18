@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { ToolInputError } from "../../../src/core/errors.ts";
 import { nearestYearOf, type Population } from "../../../src/sources/cbs/population.ts";
-import { applyRates, dropSmall, rateInputs, rateMeasure, rateUnit, type RateSpec } from "../../../src/sources/cbs/rates.ts";
+import { applyRates, dropSmall, prefixOf, rateInputs, rateMeasure, rateUnit, type RateSpec } from "../../../src/sources/cbs/rates.ts";
 import type { Measure, Row } from "../../../src/sources/cbs/types.ts";
 
 function m(title: string, unit?: string, type?: Measure["type"]): Measure {
@@ -20,6 +20,11 @@ describe("rateMeasure", () => {
     ["a per-something unit", m("Bijstandsuitkeringen", "per 1 000 inwoners")],
     ["a per-something title", m("Misdrijven per 1 000 inwoners")],
     ["an index", m("Prijsindex", "index")],
+    ["gem. in the title", m("Gem. gestandaardiseerd inkomen van huishoudens", "x 1 000 euro")],
+    ["a distance", m("Afstand tot huisartsenpraktijk", "km")],
+    ["a code", m("Mate van stedelijkheid", "code")],
+    ["years", m("Leeftijd bij overlijden", "jaar")],
+    ["an index base unit", m("Consumentenprijzen", "2015=100")],
     ["text", m("Gemeentenaam", "naam", "String")],
   ])("refuses %s, naming the rule", (_n, x) => {
     const e = (() => {
@@ -31,6 +36,15 @@ describe("rateMeasure", () => {
     })();
     expect(e).toBeInstanceOf(ToolInputError);
     expect(String((e as ToolInputError).hint)).toContain("counts");
+  });
+  test.each<[string, Measure]>([
+    ["aandeel inside a word", m("Aantal aandeelhouders", "aantal")],
+    ["ratio inside a word", m("Operationele vestigingen", "aantal")],
+    ["hectares", m("Oppervlakte land", "ha")],
+    ["no unit", m("Bedrijfsvestigingen")],
+    ["money in millions", m("Uitgaven", "x mln euro")],
+  ])("accepts %s", (_n, x) => {
+    expect(rateMeasure([x])).toBe(x);
   });
   test("several measures are refused; one count passes", () => {
     expect(() => rateMeasure([m("A", "aantal"), { ...m("B", "aantal"), id: "M2" }])).toThrow(ToolInputError);
@@ -46,6 +60,11 @@ describe("rateUnit", () => {
     ["x 1 000 euro", 1000, "euro per 1 000 inwoners"],
     ["mln euro", 1_000_000, "euro per 1 000 inwoners"],
     ["euro", 1, "euro per 1 000 inwoners"],
+    ["x mln euro", 1_000_000, "euro per 1 000 inwoners"],
+    ["x 1 mln euro", 1_000_000, "euro per 1 000 inwoners"],
+    ["1 000 euro", 1000, "euro per 1 000 inwoners"],
+    ["x mld euro", 1_000_000_000, "euro per 1 000 inwoners"],
+    ["ha", 1, "ha per 1 000 inwoners"],
   ])("%s", (unit, factor, eenheid) => {
     expect(rateUnit(unit)).toEqual({ factor, eenheid });
   });
@@ -60,7 +79,7 @@ function pop(): Population {
   const wb = new Map([["BU00010001", 500]]);
   return {
     get: (c, y) => wb.get(c) ?? (nearestYearOf(regio, c, y) === null ? null : (regio.get(c)?.get(nearestYearOf(regio, c, y) as number) ?? null)),
-    year: (c, y) => (c.startsWith("BU") ? null : nearestYearOf(regio, c, y)),
+    year: (c, y) => (c.startsWith("BU") ? 2026 : nearestYearOf(regio, c, y)),
     bron: ["03759ned (Bevolking op 1 januari)"],
   };
 }
@@ -87,7 +106,8 @@ describe("applyRates", () => {
       [20_000, 2.5],
       [500, 6],
     ]);
-    expect(s).toEqual({ fallback: [], subYear: false, missing: 0 });
+    // the buurt's Kerncijfers 2026 count stands in for 2025: named apart from the 03759ned fallback
+    expect(s).toEqual({ fallback: [], kwb: ["2025→2026"], subYear: false, missing: 0 });
     const k: Row[] = [{ RegioS: "GM0001", Perioden: "2025JJ00", v: 0.3 }];
     applyRates(k, { ...SPEC, factor: 1000 }, pop());
     expect(k[0]?.per1000).toBe(15);
@@ -103,7 +123,7 @@ describe("applyRates", () => {
     expect(s.subYear).toBe(true);
     expect(s.fallback).toEqual(["2027→2025", "2024→2025"]);
   });
-  test("a code without population (COROP not fetched, woonplaats, unknown) gives null and is counted", () => {
+  test("a code without population (woonplaats, unknown) gives null and is counted", () => {
     const rows: Row[] = [{ RegioS: "WP1234", Perioden: "2025JJ00", v: 3 }, { RegioS: "GM0001", Perioden: "2025JJ00", v: null }];
     const s = applyRates(rows, SPEC, pop());
     expect(rows.map((r) => [r.inwoners, r.per1000])).toEqual([
@@ -126,5 +146,17 @@ describe("dropSmall", () => {
     expect(dropSmall(rows, 5000, (r) => String(r.RegioS))).toBe(2);
     expect(rows.map((r) => r.RegioS)).toEqual(["b", "c"]);
     expect(dropSmall(rows, 0, (r) => String(r.RegioS))).toBe(0);
+  });
+});
+
+describe("prefixOf", () => {
+  const bu = Array.from({ length: 250 }, (_, i) => `BU0363${1000 + i * 30}`);
+  test.each<[string, string[], string | undefined]>([
+    ["buurten of one gemeente: that gemeente's prefix", bu, "BU0363"],
+    ["all gemeenten: GM", Array.from({ length: 342 }, (_, i) => `GM${String(i * 5).padStart(4, "0")}`), "GM"],
+    ["mixed levels: none", [...bu, "WK036301"], undefined],
+    ["few codes: listed, no prefix", bu.slice(0, 50), undefined],
+  ])("%s", (_n, codes, want) => {
+    expect(prefixOf(codes)).toBe(want);
   });
 });
