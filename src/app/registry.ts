@@ -15,10 +15,11 @@ import { source as overheid } from "../sources/overheid/index.ts";
 import { source as politie } from "../sources/politie/index.ts";
 import { source as rechtspraak } from "../sources/rechtspraak/index.ts";
 import { source as tk } from "../sources/tk/index.ts";
+import { source as wetten } from "../sources/wetten/index.ts";
 import { VERSION } from "../version.ts";
 
 /** Data sources, in the order tools are listed. */
-const DATA_SOURCES: readonly Source[] = [cbs, politie, tk, rechtspraak, overheid];
+const DATA_SOURCES: readonly Source[] = [cbs, politie, tk, rechtspraak, wetten, overheid];
 
 const META_ID = "dutch-data";
 
@@ -104,8 +105,8 @@ export function enabledTools(config: Config, list: readonly Source[] = sources):
   return enabledSources(config, list).flatMap((s) => s.tools.filter((t) => config.rawTools || !t.raw));
 }
 
-/** Tell the cache store each source's size cap. Call once at startup. */
+/** Tell the cache store each source's size cap and extra files. Call once at startup. */
 export const registerLimits = Effect.fn("app.registerLimits")(function* (list: readonly Source[] = sources): Effect.fn.Return<void, never, CacheStore> {
   const store = yield* CacheStore;
-  yield* Effect.forEach(list, (s) => store.setLimits(s.id, { maxMb: s.cacheMaxMb ?? 50 }), { discard: true });
+  yield* Effect.forEach(list, (s) => store.setLimits(s.id, { maxMb: s.cacheMaxMb ?? 50, ...(s.extraCacheFiles ? { extraFiles: s.extraCacheFiles } : {}) }), { discard: true });
 });

@@ -11,7 +11,7 @@ import type { Cache } from "../../core/cache/cache.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { BASE, cachedFor, CONCURRENCY, getXml, PAGE_MAX, SCAN_MAX, SEARCH_TTL, type RechtspraakError } from "./client.ts";
 import { isoDate } from "./dates.ts";
-import { attr, elements, firstElement, firstText } from "./xml.ts";
+import { attr, elements, firstElement, firstText } from "../../lib/xml-scan.ts";
 
 export interface Zoek {
   /** Court URIs (OR). */

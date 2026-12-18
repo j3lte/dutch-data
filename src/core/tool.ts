@@ -5,8 +5,9 @@
  * and fail with ToolInputError / UpstreamError / SourceUnavailable; anything else is a defect ("internal error").
  */
 import type { Effect, Schema } from "effect";
+import type { Background } from "./background.ts";
 import type { Cache } from "./cache/cache.ts";
-import type { CacheStore } from "./cache/store.ts";
+import type { CacheStore, ExtraCacheFile } from "./cache/store.ts";
 import type { AppConfig, SourceEnvName } from "./config.ts";
 import type { SqliteFiles } from "./db.ts";
 import type { SourceUnavailable, ToolInputError, UpstreamError } from "./errors.ts";
@@ -15,7 +16,7 @@ import type { Memo } from "./memo.ts";
 import type { PdfText } from "./pdf-text.ts";
 
 /** Services a handler may use. Grows when a source needs more. */
-export type ToolServices = AppConfig | Upstream | Cache | CacheStore | SqliteFiles | Memo | PdfText;
+export type ToolServices = AppConfig | Upstream | Cache | CacheStore | SqliteFiles | Memo | PdfText | Background;
 
 export type ToolFailure = ToolInputError | UpstreamError | SourceUnavailable;
 
@@ -73,6 +74,17 @@ export interface Source {
   defaultTtlSeconds: number;
   /** Upper bound of the source's cache file (stored JSON), MB. Default 50. */
   cacheMaxMb?: number;
+  /**
+   * Other SQLite files of this source in CACHE_DIR (a local index): `cache clear <id>` deletes each, with its
+   * -wal/-shm, but only while it carries its application id stamp.
+   */
+  extraCacheFiles?: readonly ExtraCacheFile[];
+  /**
+   * CLI only, never MCP: `dutch-data <id> <name> [args]` runs the command with its raw arguments (`--help` included)
+   * instead of a tool, for work a person or a spawned child starts (building a local index). The text is printed on
+   * stdout (nothing when empty); a ToolInputError is stderr and exit 1. Checked before the tools.
+   */
+  commands?: ReadonlyMap<string, (args: readonly string[]) => Effect.Effect<string, ToolInputError, ToolServices>>;
   tools: readonly ToolDef[];
 }
 

@@ -131,6 +131,7 @@ describe("raised limits in the registry", () => {
       tk_count: { filter: 4000 },
       tk_group_by: { filter: 4000 },
       tk_raw: { filter: 4000, expand: 4000, apply: 4000, compute: 4000 },
+      wetten_raw: { query: 4000 },
       overheid_query: { where: 8000 },
       overheid_get: { url: 8000 },
       overheid_ckan: { params: 3000 },

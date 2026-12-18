@@ -1,0 +1,172 @@
+/**
+ * BWB SRU search (zoekservice.overheid.nl) and record parsing.
+ *
+ * Quirks: free text is refused ("Unsupported index"), so every term is bound to an index; a refusal arrives as a
+ * `<diagnostics>` body, not as an HTTP error. Records carry no `afkorting` or `citeertitel` (the `afkorting` index is
+ * searchable but not returned): both stay undefined here. the local index fills them from the toestand when cheap;
+ * otherwise aliases plus a live `overheidbwb.afkorting=` lookup cover abbreviations.
+ */
+import { Effect } from "effect";
+import { Cache } from "../../core/cache/cache.ts";
+import { inputError, type SourceUnavailable, ToolInputError, UpstreamError } from "../../core/errors.ts";
+import { Upstream } from "../../core/http/upstream.ts";
+import { isDay } from "../../lib/dates.ts";
+import { elements, firstText, text } from "../../lib/xml-scan.ts";
+import { norm } from "../../lib/text.ts";
+import type { BwbVersion } from "./types.ts";
+
+export const SOURCE = "wetten";
+export const SRU = "https://zoekservice.overheid.nl/sru/Search";
+const DAY_S = 86_400;
+const OPEN_END = "9999-12-31";
+const PAGE_MAX = 1000;
+/**
+ * Records fetched for a title search. Live evidence (2026-12-18, "burgerlijk wetboek"): `any` is OR (459 hits), while
+ * `all`, `=` and `adj` all mean "every word" (239 hits); there is no exact-phrase title operator. So the query uses
+ * `all` and the window covers the whole typical result set (a 1000-record page is ~3 MB; 300 is ~750 KB), so the
+ * exact-title promotion in `pick` sees every candidate.
+ */
+const TITLE_WINDOW = 300;
+/** The service documents no limit; stay polite. */
+export const THROTTLE = { key: SOURCE, perSecond: 5 } as const;
+
+export function sruUrl(cql: string, start: number, max: number): string {
+  const p = new URLSearchParams({
+    "x-connection": "BWB",
+    operation: "searchRetrieve",
+    version: "1.2",
+    startRecord: String(start),
+    maximumRecords: String(max),
+    query: cql,
+  });
+  return `${SRU}?${p.toString().replaceAll("+", "%20")}`;
+}
+
+/** A CQL phrase: always quoted, `\` and `"` escaped. */
+export function cqlEscape(term: string): string {
+  return `"${term.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
+}
+
+function values(xml: string, tag: string): string[] {
+  return elements(xml, tag).map((e) => text(e.inner)).filter(Boolean);
+}
+
+function parseRecord(xml: string): BwbVersion | undefined {
+  const bwbId = firstText(xml, "dcterms:identifier");
+  const xmlUrl = firstText(xml, "overheidbwb:locatie_toestand");
+  if (!bwbId || !xmlUrl) return undefined;
+  const tot = firstText(xml, "overheidbwb:geldigheidsperiode_einddatum");
+  const v: BwbVersion = {
+    bwbId,
+    titel: firstText(xml, "dcterms:title") ?? bwbId,
+    type: firstText(xml, "dcterms:type") ?? "",
+    rechtsgebied: values(xml, "overheidbwb:rechtsgebied"),
+    overheidsdomein: values(xml, "overheidbwb:overheidsdomein"),
+    geldigVanaf: firstText(xml, "overheidbwb:geldigheidsperiode_startdatum") ?? "",
+    geldigTot: !tot || tot === OPEN_END ? null : tot,
+    zichtVanaf: firstText(xml, "overheidbwb:zichtperiode_startdatum") ?? "",
+    toestandUri: firstText(xml, "overheidbwb:toestand") ?? "",
+    xmlUrl,
+    modified: firstText(xml, "dcterms:modified") ?? "",
+  };
+  const authority = firstText(xml, "overheid:authority");
+  if (authority) v.authority = authority;
+  return v;
+}
+
+export function parseRecords(xml: string): { total: number; next?: number; versions: BwbVersion[] } {
+  const total = Number(firstText(xml, "numberOfRecords") ?? 0) || 0;
+  const nextRaw = firstText(xml, "nextRecordPosition");
+  const versions: BwbVersion[] = [];
+  for (const r of elements(xml, "record")) {
+    const v = parseRecord(r.inner);
+    if (v) versions.push(v);
+  }
+  const out: { total: number; next?: number; versions: BwbVersion[] } = { total, versions };
+  if (nextRaw) out.next = Number(nextRaw);
+  return out;
+}
+
+export function isSruBody(xml: string): boolean {
+  return xml.includes("<searchRetrieveResponse") && sruDiagnostic(xml) === undefined;
+}
+
+/** The message of an SRU `<diagnostics>` body ("Unsupported index (cql.serverChoice)"), if the body is one. */
+export function sruDiagnostic(xml: string): string | undefined {
+  if (!xml.includes("<diagnostics")) return undefined;
+  const msg = firstText(xml, "message") ?? "SRU diagnostic";
+  const details = firstText(xml, "details");
+  return details ? `${msg} (${details})` : msg;
+}
+
+export interface LiveQuery {
+  query?: string;
+  afkorting?: string;
+  bwbId?: string;
+  type?: string;
+  rechtsgebied?: string;
+  peildatum: string;
+  max: number;
+  /** Cache TTL of the response; default one day. */
+  ttlSeconds?: number;
+}
+
+function clauses(q: LiveQuery): string[] {
+  const c: string[] = [];
+  if (q.query) c.push(`overheidbwb.titel all ${cqlEscape(q.query)}`);
+  if (q.afkorting) c.push(`overheidbwb.afkorting=${cqlEscape(q.afkorting)}`);
+  if (q.bwbId) c.push(`dcterms.identifier=${cqlEscape(q.bwbId)}`);
+  if (q.type) c.push(`dcterms.type=${cqlEscape(q.type)}`);
+  if (q.rechtsgebied) c.push(`overheidbwb.rechtsgebied=${cqlEscape(q.rechtsgebied)}`);
+  c.push(`overheidbwb.geldigheidsdatum=${q.peildatum}`);
+  return c;
+}
+
+/** One row per bwbId (the version with the latest zichtVanaf), exact title match first, stable otherwise. */
+function pick(versions: BwbVersion[], query: string | undefined, max: number): BwbVersion[] {
+  const byId = new Map<string, BwbVersion>();
+  for (const v of versions) {
+    const old = byId.get(v.bwbId);
+    if (!old || v.zichtVanaf > old.zichtVanaf) byId.set(v.bwbId, v);
+  }
+  const rows = [...byId.values()];
+  if (query) {
+    const want = norm(query);
+    const exact = rows.filter((v) => norm(v.titel) === want);
+    const rest = rows.filter((v) => norm(v.titel) !== want);
+    return [...exact, ...rest].slice(0, max);
+  }
+  return rows.slice(0, max);
+}
+
+export const liveSearch = Effect.fn("wetten.liveSearch")(function* (q: LiveQuery): Effect.fn.Return<BwbVersion[], UpstreamError | SourceUnavailable | ToolInputError, Upstream | Cache> {
+  // spliced into CQL unquoted: only a real YYYY-MM-DD may pass
+  if (!isDay(q.peildatum)) return yield* inputError(`Ongeldige peildatum: ${q.peildatum}`, "Gebruik YYYY-MM-DD, bijvoorbeeld 2026-12-18.");
+  const upstream = yield* Upstream;
+  // versions of one id collapse to one row, so ask for more records than rows wanted
+  const window = q.query ? TITLE_WINDOW : Math.max(q.max * 3, 20);
+  const url = sruUrl(clauses(q).join(" and "), 1, Math.min(PAGE_MAX, window));
+  const body = yield* upstream.text({
+    source: SOURCE,
+    url,
+    throttle: THROTTLE,
+    headers: { accept: "application/xml" },
+    // a diagnostic or non-SRU body (an HTML error page) is no answer: never served from the cache
+    cache: { key: `sru:${url}`, ttlSeconds: q.ttlSeconds ?? DAY_S, valid: isSruBody },
+  });
+  const diag = sruDiagnostic(body);
+  if (!diag && !isSruBody(body)) return yield* new UpstreamError({ source: SOURCE, status: 200, message: "Geen SRU-antwoord van de zoekservice", url, reason: "status" });
+  if (diag) return yield* new UpstreamError({ source: SOURCE, status: 200, message: `SRU weigert de zoekopdracht: ${diag}`, url, reason: "status" });
+  return pick(parseRecords(body).versions, q.query, q.max);
+});
+
+/** Which version is in force changes rarely within a day; 6 h keeps a same-day change from hiding for long. */
+export const VERSION_TTL_S = 6 * 3600;
+
+/**
+ * The version of `bwbId` in force on `peildatum` (undefined: none), from one live SRU request cached 6 h. Every caller
+ * goes through here: the request has one cache key, so a longer TTL anywhere would serve an older version to all.
+ */
+export const liveVersion = Effect.fn("wetten.liveVersion")(function* (bwbId: string, peildatum: string): Effect.fn.Return<BwbVersion | undefined, UpstreamError | SourceUnavailable | ToolInputError, Upstream | Cache> {
+  return (yield* liveSearch({ bwbId, peildatum, max: 1, ttlSeconds: VERSION_TTL_S }))[0];
+});

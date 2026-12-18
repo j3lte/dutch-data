@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<toestand bwb-id="BWBR0004581" inwerkingtreding="2002-03-12">
+<wetgeving><wet-besluit><wettekst>
+<artikel bwb-ng-variabel-deel="/Bijlage1/Artikel1" label="Artikel 1" status="goed"><kop><nr>1</nr></kop>
+<al>Tabel:</al>
+<table><tgroup cols="4"><tbody><row><entry colname="1" colsep="1" morerows="0" rotate="0" rowsep="1" valign="top">
+            <al> Feitnr.</al>
+          </entry><entry colname="2" colsep="1" morerows="0" rotate="0" rowsep="1" valign="top">
+            <al>Omschrijving</al>
+          </entry><entry colname="3" colsep="1" morerows="0" rotate="0" rowsep="1" valign="top">
+            <al>Artikel</al>
+          </entry><entry colname="4" colsep="1" morerows="0" rotate="0" rowsep="1" valign="top">
+            <al>Tarieftekst</al>
+          </entry></row><row><entry colname="1" colsep="1" morerows="0" rotate="0" rowsep="1" valign="top"/>
+          <entry colname="2" colsep="1" morerows="0" rotate="0" rowsep="1"/>
+          <entry colname="3" colsep="1" morerows="0" rotate="0" rowsep="1"/>
+          <entry colname="4" colsep="1" morerows="0" rotate="0" rowsep="1"/>
+          <entry align="right" colname="5" colsep="1" morerows="0" rotate="0" rowsep="1">
+            <al>1</al>
+          </entry><entry align="right" colname="6" colsep="1" morerows="0" rotate="0" rowsep="1">
+            <al>2</al>
+          </entry><entry align="right" colname="7" colsep="1" morerows="0" rotate="0" rowsep="1">
+            <al>3</al>
+          </entry><entry align="right" colname="8" colsep="1" morerows="0" rotate="0" rowsep="1">
+            <al>4</al>
+          </entry></row></tbody></tgroup></table>
+</artikel>
+</wettekst></wet-besluit></wetgeving>
+</toestand>

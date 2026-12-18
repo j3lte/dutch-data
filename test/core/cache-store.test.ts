@@ -57,6 +57,14 @@ async function foreignSqlite(file: string): Promise<void> {
   db.close();
 }
 
+const INDEX_APP_ID = 0x64647769;
+
+async function stampedSqlite(file: string, appId: number): Promise<void> {
+  const db = await openDb(file);
+  db.exec(`PRAGMA application_id = ${appId}; CREATE TABLE t (x TEXT)`);
+  db.close();
+}
+
 function tkFile(): string {
   return join(world().cacheDir, "tk.db");
 }
@@ -121,6 +129,50 @@ describe("CacheStore basics", () => {
         // the handle was closed: the next put opens a fresh file
         yield* store.put("tk", row("b", "2"));
         expect((yield* store.get("tk", "b"))?.body).toBe("2");
+      }),
+    ));
+
+  test("clear also removes a source's extra files (with -wal/-shm) stamped with their application id, nothing else", () =>
+    runTest(
+      Effect.gen(function* () {
+        const store = yield* CacheStore;
+        const dir = world().cacheDir;
+        const extraFiles = [
+          { file: "wetten-index.db", applicationId: INDEX_APP_ID },
+          { file: "wetten-other.db", applicationId: INDEX_APP_ID },
+        ];
+        yield* store.setLimits("wetten", { maxMb: 50, extraFiles });
+        yield* store.put("wetten", row("a", "1"));
+        yield* store.put("cbs", row("a", "1"));
+        yield* Effect.promise(() => stampedSqlite(join(dir, "wetten-index.db"), INDEX_APP_ID));
+        writeFileSync(join(dir, "wetten-index.db-wal"), "");
+        writeFileSync(join(dir, "wetten-index.db-shm"), "");
+        // a file under an extra name that is not ours stays
+        yield* Effect.promise(() => foreignSqlite(join(dir, "wetten-other.db")));
+        writeFileSync(join(dir, "wetten-index.txt"), "keep");
+        expect(yield* store.clear("wetten")).toEqual(["wetten"]);
+        expect(readdirSync(dir).sort()).toEqual(["cbs.db", "cbs.db-shm", "cbs.db-wal", "wetten-index.txt", "wetten-other.db"]);
+      }),
+    ));
+
+  test("clear removes an extra file even when the source's own cache file is missing", () =>
+    runTest(
+      Effect.gen(function* () {
+        const store = yield* CacheStore;
+        const dir = world().cacheDir;
+        yield* store.setLimits("wetten", { maxMb: 50, extraFiles: [{ file: "wetten-index.db", applicationId: INDEX_APP_ID }] });
+        yield* Effect.promise(() => stampedSqlite(join(dir, "wetten-index.db"), INDEX_APP_ID));
+        expect(yield* store.clear()).toEqual(["wetten"]);
+        expect(readdirSync(dir)).toEqual([]);
+      }),
+    ));
+
+  test("an extra file name with a path in it is refused", () =>
+    runTest(
+      Effect.gen(function* () {
+        const store = yield* CacheStore;
+        const exit = yield* Effect.exit(store.setLimits("wetten", { maxMb: 50, extraFiles: [{ file: "../x.db", applicationId: INDEX_APP_ID }] }));
+        expect(exit._tag).toBe("Failure");
       }),
     ));
 

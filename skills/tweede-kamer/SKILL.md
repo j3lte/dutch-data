@@ -181,6 +181,7 @@ Hard rules (each one is an HTTP 400 or wrong data otherwise):
   query `"ori"`).
 - **Woo documents and begroting figures** behind a debate: `overheid-data` (`overheid_sources` query
   `"open-overheid"`, `"rijksfinancien"`).
+- **Text of a law in force** (artikel, version on a date): `wetten` (`wetten_text`).
 - **Court rulings** on a law or a minister's policy: `rechtspraak`. Statistics for context: `cbs-data`. Crime figures
   behind a debate: `politie-data`.
 

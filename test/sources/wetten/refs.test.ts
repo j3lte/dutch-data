@@ -1,0 +1,43 @@
+import { expect, test } from "bun:test";
+import { aliasFor } from "../../../src/sources/wetten/aliases.ts";
+import { parseArtikelRef, parseJci, parseWetInput } from "../../../src/sources/wetten/refs.ts";
+
+test.each([
+  ["3:4", { ref: { artikel: "3:4" } }],
+  ["artikel 3:4", { ref: { artikel: "3:4" } }],
+  ["Art. 6:162 lid 2", { ref: { artikel: "6:162", lid: "2" } }],
+  ["6:162 lid 2 sub b", { ref: { artikel: "6:162", lid: "2", onderdeel: "b" } }],
+  ["1a", { ref: { artikel: "1a" } }],
+  ["3.4", { suggestion: "3:4" }],
+  ["", { error: expect.any(String) }],
+  ["foo bar", { error: expect.any(String) }],
+])("parseArtikelRef(%p)", (s, want) => expect(parseArtikelRef(s)).toEqual(want));
+
+test("parseJci", () => {
+  expect(parseJci("jci1.31:c:BWBR0005537&artikel=3:4&lid=2")).toEqual({
+    bwbId: "BWBR0005537",
+    ref: { artikel: "3:4", lid: "2" },
+  });
+  expect(parseJci("https://wetten.overheid.nl/jci1.3:c:BWBR0005289&artikel=6:162")).toEqual({
+    bwbId: "BWBR0005289",
+    ref: { artikel: "6:162" },
+  });
+  expect(parseJci("jci1.3:c:BWBR0005289")).toEqual({ bwbId: "BWBR0005289" });
+  expect(parseJci("Awb")).toBeUndefined();
+});
+
+test("parseWetInput", () => {
+  expect(parseWetInput("BWBR0005537")).toEqual({ bwbId: "BWBR0005537" });
+  expect(parseWetInput("jci1.31:c:BWBR0005537&artikel=3:4")).toEqual({
+    jci: { bwbId: "BWBR0005537", ref: { artikel: "3:4" } },
+  });
+  expect(parseWetInput("BW boek 6")).toEqual({ name: "bw", boek: "6" });
+  expect(parseWetInput("Gemeentewet")).toEqual({ name: "Gemeentewet" });
+});
+
+test("aliases", () => {
+  expect(aliasFor("Awb")).toBe("BWBR0005537");
+  expect(aliasFor("bw boek 6")).toBe("BWBR0005289");
+  expect(aliasFor("bw8")).toBe("BWBR0005034");
+  expect(aliasFor("Ow")).toBeUndefined();
+});

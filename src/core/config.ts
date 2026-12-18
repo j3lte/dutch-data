@@ -47,9 +47,17 @@ export interface Config {
   /** Text encoding of MCP tool results: TOON (default, fewer tokens) or JSON. */
   outputFormat: OutputFormat;
   sourceEnv: Readonly<Partial<Record<SourceEnvName, string>>>;
+  /**
+   * Not an env var: the CLI sets it from the command. "server" (`mcp`, `serve`) keeps running, so long work can run
+   * in the background there; "cli" (one-shot commands, the default) exits after its answer.
+   */
+  processMode: ProcessMode;
+  /** WETTEN_INDEX: build the local wetten search index automatically (default on; off|false|0 disables it). */
+  wettenIndex: boolean;
 }
 
 export type OutputFormat = "toon" | "json";
+export type ProcessMode = "cli" | "server";
 
 type Env = Record<string, string | undefined>;
 
@@ -183,6 +191,8 @@ export function loadConfig(env: Env = process.env): Config {
     logLevelSet: rawLogLevel !== undefined,
     outputFormat,
     sourceEnv: Object.freeze(readSourceEnv(env, SOURCE_ENV)),
+    processMode: "cli",
+    wettenIndex: bool(env, "WETTEN_INDEX", true),
   });
 }
 
@@ -192,17 +202,22 @@ export function configLayer(config: Config): Layer.Layer<AppConfig> {
   return Layer.succeed(AppConfig, config);
 }
 
-/** Parse `env`; `o.outputFormat` (a --toon/--json flag) wins over OUTPUT_FORMAT. Invalid env fails with ConfigError. */
-export function configFromEnv(
-  env: Record<string, string | undefined>,
-  o: { outputFormat?: OutputFormat } = {},
-): Layer.Layer<AppConfig, ConfigError> {
+/** Overrides from the command line, applied over the parsed env. */
+export interface ConfigOverrides {
+  /** A --toon/--json flag: wins over OUTPUT_FORMAT. */
+  outputFormat?: OutputFormat;
+  processMode?: ProcessMode;
+}
+
+/** Parse `env`, then apply `o`. Invalid env fails with ConfigError. */
+export function configFromEnv(env: Record<string, string | undefined>, o: ConfigOverrides = {}): Layer.Layer<AppConfig, ConfigError> {
   return Layer.effect(
     AppConfig,
     Effect.try({
       try: () => {
         const config = loadConfig(env);
-        return o.outputFormat === undefined ? config : Object.freeze({ ...config, outputFormat: o.outputFormat });
+        const overrides = Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
+        return Object.keys(overrides).length === 0 ? config : Object.freeze({ ...config, ...overrides });
       },
       catch: (e) => (e instanceof ConfigError ? e : new ConfigError({ message: e instanceof Error ? e.message : String(e) })),
     }),

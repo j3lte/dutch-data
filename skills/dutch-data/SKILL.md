@@ -1,6 +1,6 @@
 ---
 name: dutch-data
-description: Entry point for Dutch public data — routes a question to the right source and its tools. Use whenever the user asks about the Netherlands with a factual/data angle (statistics, population, municipalities, neighbourhoods, crime, police, parliament, votes, motions, laws in progress, court rulings, government datasets/APIs, "volgens CBS", "hoeveel …in Nederland", "welke partij stemde …", "uitspraak van de rechtbank …", "is er open data over …"), even when no source is named. Then load the source skill (cbs-data, politie-data, tweede-kamer, rechtspraak, overheid-data) for the details.
+description: Entry point for Dutch public data — routes a question to the right source and its tools. Use whenever the user asks about the Netherlands with a factual/data angle (statistics, population, municipalities, neighbourhoods, crime, police, parliament, votes, motions, laws in progress, laws in force and their artikelen, court rulings, government datasets/APIs, "volgens CBS", "hoeveel …in Nederland", "welke partij stemde …", "uitspraak van de rechtbank …", "is er open data over …"), even when no source is named. Then load the source skill (cbs-data, politie-data, tweede-kamer, rechtspraak, wetten, overheid-data) for the details.
 ---
 
 # Dutch public data
@@ -43,10 +43,13 @@ Connect the server:
 | Registered crime, aangiften, overlast, police response times, clearance rates per region; neighbourhood safety profile for an address; wanted/missing persons, police news, wijkagent, police stations | `politie-data` | `politie_crimes`, `politie_neighbourhood_profile`, `politie_wanted` |
 | Tweede Kamer: members, parties (fracties), committees, votes and voting behaviour, moties/amendementen, kamerstukken and dossiers, schriftelijke vragen, debates, transcripts, debate video (watch/clip links), agenda, toezeggingen | `tweede-kamer` | `tk_motions`, `tk_votes`, `tk_search`, `tk_members`, `tk_video` |
 | Published court rulings (uitspraken, conclusies): search by court/area/date/topic, counts, full text by ECLI, appeal chains, judges and their side jobs | `rechtspraak` | `rechtspraak_search`, `rechtspraak_ruling` |
-| Anything else from government: which dataset or API answers a need (addresses/BAG, maps/PDOK, vehicles/RDW, weather/KNMI, water, air quality, laws, education/DUO, elections, local datasets); querying Socrata/ArcGIS/OGC API/WFS/CSV datasets | `overheid-data` | `overheid_route` |
+| Dutch laws and regulations in force: what an artikel says ("artikel 6:162 BW", "Awb"), find a law by name or subject, the text on a past date (peildatum), links to wetten.overheid.nl. For "wat zegt de wet over X" find the law first via `tk_fulltext_search` / `rechtspraak_search` | `wetten` | `wetten_search`, `wetten_text` |
+| Anything else from government: which dataset or API answers a need (addresses/BAG, maps/PDOK, vehicles/RDW, weather/KNMI, water, air quality, local regulations (CVDR), education/DUO, elections, local datasets); querying Socrata/ArcGIS/OGC API/WFS/CSV datasets | `overheid-data` | `overheid_route` |
 
 Overlaps:
 - Crime: registered crime → `politie-data`; victim survey (incl. unreported crime) and suspects → `cbs-data`.
+- Laws: the text of a law in force → `wetten`; its parliamentary history (wetsvoorstel, moties, debate) → `tweede-kamer`;
+  how courts apply it → `rechtspraak`.
 - Court case *counts* are CBS statistics (`cbs-data`); individual rulings are `rechtspraak`.
 - Per-inhabitant rates: `politie-data` adds CBS population itself; for other sources divide by `cbs_population`.
 
@@ -62,7 +65,7 @@ Overlaps:
 ## Direct API fallback
 
 Raw passthrough tools (when the server offers them) for questions the specific tools don't cover: `cbs_raw`,
-`politie_raw`, `tk_raw`, `rechtspraak_raw`, `overheid_get` (any public URL) and `overheid_ckan`.
+`politie_raw`, `tk_raw`, `rechtspraak_raw`, `wetten_raw`, `overheid_get` (any public URL) and `overheid_ckan`.
 
 Without the tools, each source skill ends with ready-to-run requests. The public bases:
 
@@ -72,4 +75,5 @@ Without the tools, each source skill ends with ready-to-run requests. The public
 | Politie (on CBS) | `https://dataderden.cbs.nl/ODataApi/OData/` (tables `47…NED`), `https://api.politie.nl/` | `politie-data` |
 | Tweede Kamer | `https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0/` | `tweede-kamer` |
 | Rechtspraak | `https://data.rechtspraak.nl/uitspraken/` (≤ 10 requests/s) | `rechtspraak` |
+| Wetten (BWB) | `https://zoekservice.overheid.nl/sru/Search?x-connection=BWB`, text on `https://repository.officiele-overheidspublicaties.nl/bwb/` | `wetten` |
 | data.overheid.nl | `https://data.overheid.nl/data/api/3/action/` (CKAN) | `overheid-data` |

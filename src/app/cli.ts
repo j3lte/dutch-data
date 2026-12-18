@@ -14,14 +14,15 @@
  */
 import { Cause, Data, Effect, Layer, Runtime } from "effect";
 import { FetchHttpClient } from "effect/http";
+import { backgroundLayer } from "../core/background.ts";
 import { breakerLayer } from "../core/breaker.ts";
 import { cacheLayer } from "../core/cache/cache.ts";
 import { memoLayer } from "../core/memo.ts";
 import { pdfTextLayer } from "../sources/tk/files.ts";
 import { CacheStore, cacheStoreLayer } from "../core/cache/store.ts";
-import { AppConfig, configFromEnv, configLayer, parseFormatFlags, type Config, type OutputFormat } from "../core/config.ts";
+import { AppConfig, configFromEnv, configLayer, parseFormatFlags, type Config, type OutputFormat, type ProcessMode } from "../core/config.ts";
 import { sqliteFilesLayer } from "../core/db.ts";
-import { ConfigError } from "../core/errors.ts";
+import { ConfigError, type ToolInputError } from "../core/errors.ts";
 import { upstreamLayer } from "../core/http/upstream.ts";
 import { loggerLayer, type LogLevel } from "../core/log.ts";
 import { runTool } from "../core/runner.ts";
@@ -149,13 +150,14 @@ export function usage(source: Source | undefined, tool: ToolDef): string {
 function sourceHelp(source: Source): string {
   const lines = [`${source.name} — ${source.description}`, source.homepage, "", "Commands:"];
   for (const t of source.tools) lines.push(`  ${commandName(source, t).padEnd(22)} ${t.title ?? t.description.split(". ")[0]}`);
+  for (const name of source.commands?.keys() ?? []) lines.push(`  ${name.padEnd(22)} see dutch-data ${source.id} ${name} --help`);
   lines.push("", `Help per command: dutch-data ${source.id} <command> --help`);
   return lines.join("\n");
 }
 
 export function cliHelp(list: readonly Source[] = sources): string {
   const lines = ["Sources (dutch-data <source> <command> …):"];
-  for (const s of list) if (s.tools.length && s.id !== META_ID) lines.push(`  ${s.id.padEnd(12)} ${s.name}: ${s.description}`);
+  for (const s of list) if ((s.tools.length || s.commands?.size) && s.id !== META_ID) lines.push(`  ${s.id.padEnd(12)} ${s.name}: ${s.description}`);
   return lines.join("\n");
 }
 
@@ -280,8 +282,8 @@ function cliOptions(argv: readonly string[]): { format: Format; help: boolean; r
 }
 
 /** Why a raw tool under RAW_TOOLS=false, or a source that SOURCES leaves out or that misses its env, can't run. */
-function refusal(config: Config, list: readonly Source[], source: Source, tool: ToolDef): string | undefined {
-  if (tool.raw && !config.rawTools) return `${tool.name} is a raw tool and RAW_TOOLS=false`;
+function refusal(config: Config, list: readonly Source[], source: Source, tool?: ToolDef): string | undefined {
+  if (tool?.raw && !config.rawTools) return `${tool.name} is a raw tool and RAW_TOOLS=false`;
   if (enabledSources(config, list).includes(source)) return undefined;
   const ids = config.sources;
   if (ids && !ids.includes(source.id)) return `${source.name} is not in SOURCES (${ids.join(",")})`;
@@ -308,6 +310,19 @@ function parsedInput(tool: ToolDef, argv: readonly string[], source: Source): Ef
   });
 }
 
+/** A source command (`Source.commands`): its own argv parsing, its text as the result, no stale lines. */
+const runSourceCommand = Effect.fn("app.runSourceCommand")(function* (
+  source: Source,
+  list: readonly Source[],
+  run: (args: readonly string[]) => Effect.Effect<string, ToolInputError, ToolServices>,
+  args: readonly string[],
+): Effect.fn.Return<CliResult, CliError, ToolServices> {
+  const refused = refusal(yield* AppConfig, list, source);
+  if (refused) return yield* new CliError({ message: refused });
+  const text = yield* run(args).pipe(Effect.mapError((e) => new CliError({ message: e.message })));
+  return { text, stale: [] };
+});
+
 /** Run `dutch-data <sourceId> <command> …`: the text for stdout and the stale lines for stderr. */
 export const runCli = Effect.fn("app.runCli")(function* (sourceId: string, argv: readonly string[], list: readonly Source[] = sources): Effect.fn.Return<CliResult, CliError, ToolServices> {
   const source = list.find((s) => s.id === sourceId);
@@ -315,6 +330,9 @@ export const runCli = Effect.fn("app.runCli")(function* (sourceId: string, argv:
   const { format, help, rest } = cliOptions(argv);
   const [command, ...args] = rest;
   if (!command) return { text: sourceHelp(source), stale: [] };
+  // output flags mean nothing to a command (it prints text); --help is passed on, the command answers it
+  const sourceCommand = source.commands?.get(command);
+  if (sourceCommand) return yield* runSourceCommand(source, list, sourceCommand, help ? [...args, "--help"] : args);
   const tool = findTool(source, command);
   if (!tool) return yield* new CliError({ message: `unknown command "${command}" for ${source.id}\n\n${sourceHelp(source)}` });
   if (help) return { text: usage(source, tool), stale: [] };
@@ -419,7 +437,8 @@ function toolCommand(sourceId: string): Command {
         onSuccess: (r) =>
           Effect.sync(() => {
             for (const s of r.stale) io.err(line(s));
-            io.out(line(r.text));
+            // a source command with nothing to say (`wetten index --quiet`) prints nothing, not an empty line
+            if (r.text) io.out(line(r.text));
           }),
       }),
     );
@@ -494,14 +513,23 @@ function serverFormat(cmd: string, args: readonly string[], io: CliIO): Effect.E
   return Effect.succeed(parsed.format);
 }
 
-/** Config from env (with the --toon/--json override); a bad value or an unknown id in SOURCES exits with code 2. */
+/** The servers keep running after a tool call, so background work can finish there; every other command exits. */
+export function processModeOf(cmd: string): ProcessMode {
+  return SERVER_COMMANDS.has(cmd) ? "server" : "cli";
+}
+
+/**
+ * Config from env (with the --toon/--json override and the command's process mode); a bad value or an unknown id in
+ * SOURCES exits with code 2.
+ */
 const startupConfig = Effect.fn("app.startupConfig")(
-  function* (env: Record<string, string | undefined>, outputFormat: OutputFormat | undefined, ctx: Pick<Ctx, "io" | "list">) {
-    const config = yield* Effect.service(AppConfig).pipe(Effect.provide(configFromEnv(env, outputFormat ? { outputFormat } : {})));
+  function* (env: Record<string, string | undefined>, cmd: string, outputFormat: OutputFormat | undefined, ctx: Pick<Ctx, "io" | "list">) {
+    const overrides = { processMode: processModeOf(cmd), ...(outputFormat ? { outputFormat } : {}) };
+    const config = yield* Effect.service(AppConfig).pipe(Effect.provide(configFromEnv(env, overrides)));
     yield* checkSourceSelection(config, ctx.list);
     return config;
   },
-  (effect, _env, _outputFormat, ctx): Effect.Effect<Config, CliExit> => effect.pipe(Effect.catchTag("ConfigError", (e) => configError(ctx.io, e))),
+  (effect, _env, _cmd, _outputFormat, ctx): Effect.Effect<Config, CliExit> => effect.pipe(Effect.catchTag("ConfigError", (e) => configError(ctx.io, e))),
 );
 
 /** Every service a tool may use, for this process's config. Scoped: cache handles close when the program ends. */
@@ -510,13 +538,16 @@ export function servicesLayer(config: Config): Layer.Layer<ToolServices> {
   const store = cacheStoreLayer.pipe(Layer.provide(Layer.merge(appConfig, sqliteFilesLayer)));
   const cache = cacheLayer.pipe(Layer.provideMerge(store));
   const upstream = upstreamLayer.pipe(Layer.provideMerge(Layer.mergeAll(FetchHttpClient.layer, cache, breakerLayer)));
-  return Layer.mergeAll(upstream, appConfig, sqliteFilesLayer, memoLayer, pdfTextLayer);
+  const services = Layer.mergeAll(upstream, appConfig, sqliteFilesLayer, memoLayer, pdfTextLayer);
+  // background work forks into this layer's scope: it ends with the program (SIGTERM/SIGINT interrupt it). Layered on
+  // top, so its fibers are interrupted before the services below close (the cache store's handles above all)
+  return backgroundLayer.pipe(Layer.provideMerge(services));
 }
 
 const command = Effect.fn("app.command")(function* (cmd: string, args: readonly string[], env: Record<string, string | undefined>, io: CliIO, list: readonly Source[]): Effect.fn.Return<void, CliExit> {
   const server = SERVER_COMMANDS.has(cmd);
   const outputFormat = server ? yield* serverFormat(cmd, args, io) : undefined;
-  const config = yield* startupConfig(env, outputFormat, { io, list });
+  const config = yield* startupConfig(env, cmd, outputFormat, { io, list });
   // CLI runs stay quiet on stderr unless LOG_LEVEL asks otherwise
   const level: LogLevel = server || config.logLevelSet ? config.logLevel : "warn";
   const run = COMMANDS.get(cmd) ?? toolCommand(cmd);

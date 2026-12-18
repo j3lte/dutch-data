@@ -1,0 +1,476 @@
+import { describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { Effect } from "effect";
+import { TestClock } from "effect/testing";
+import { CacheStore } from "../../../src/core/cache/store.ts";
+import { openDb } from "../../../src/db/index.ts";
+import {
+  INDEX_FILE,
+  type IndexDb,
+  indexDb,
+  openIndexDb,
+  WETTEN_APPLICATION_ID,
+  WETTEN_INDEX_SCHEMA_VERSION,
+} from "../../../src/sources/wetten/index-db.ts";
+import type { Artikel, Toestand } from "../../../src/sources/wetten/toestand.ts";
+import type { BwbVersion } from "../../../src/sources/wetten/types.ts";
+import { runTest, world } from "../../support/effect.ts";
+
+const MB = 1024 * 1024;
+
+function version(bwbId: string, titel: string, o: Partial<BwbVersion> = {}): BwbVersion {
+  const geldigVanaf = o.geldigVanaf ?? "2020-01-01";
+  return {
+    bwbId,
+    titel,
+    type: "wet",
+    rechtsgebied: [],
+    overheidsdomein: [],
+    geldigVanaf,
+    geldigTot: null,
+    zichtVanaf: geldigVanaf,
+    toestandUri: `https://example.test/${bwbId}/${geldigVanaf}`,
+    xmlUrl: `https://repository.test/bwb/${bwbId}/${geldigVanaf}/xml/${bwbId}_${geldigVanaf}.xml`,
+    modified: "2026-01-01",
+    ...o,
+  };
+}
+
+const AWB = version("BWBR0005537", "Algemene wet bestuursrecht", { rechtsgebied: ["Bestuursrecht"], overheidsdomein: ["Openbare orde en veiligheid"] });
+const OTHERS = [
+  version("BWBR0001001", "Wet op de rechterlijke organisatie", { rechtsgebied: ["Bestuursrecht", "Staatsrecht"] }),
+  version("BWBR0001002", "Uitvoeringsregeling bestuursrecht en enkele andere onderwerpen van algemene aard", { type: "ministeriele-regeling" }),
+  version("BWBR0001003", "Wet kinderopvang", { rechtsgebied: ["Sociale zekerheid"] }),
+];
+
+function artikel(nr: string, tekst: string, kop?: string): Artikel {
+  return { nr, label: `Artikel ${nr}`, pad: "", inBijlage: false, status: "geldend", leden: [], tekst, ...(kop ? { kop } : {}) };
+}
+
+const AWB_TEKST: Toestand = {
+  citeertitel: "Algemene wet bestuursrecht",
+  artikelen: [
+    artikel("1:1", "Onder bestuursorgaan wordt verstaan een orgaan van een rechtspersoon.", "Bestuursorgaan"),
+    artikel("3:4", "Het bestuursorgaan weegt de rechtstreeks bij het besluit betrokken belangen af.", "Belangenafweging"),
+    artikel("3:46", "Een besluit dient te berusten op een deugdelijke motivering."),
+  ],
+};
+
+/** A freshly built generation holding `vs`. */
+function seed(db: IndexDb, vs: readonly BwbVersion[]): Effect.Effect<number> {
+  return Effect.gen(function* () {
+    const gen = yield* db.beginGeneration();
+    yield* db.upsertVersions(gen, vs);
+    yield* db.switchGeneration(gen, { builtAt: 1, coverageFrom: "2026-12-18" });
+    return gen;
+  });
+}
+
+async function header(file: string): Promise<{ appId: number; version: number }> {
+  const db = await openDb(file);
+  try {
+    return {
+      appId: db.prepare("PRAGMA application_id").get<{ application_id: number }>()?.application_id ?? -1,
+      version: db.prepare("PRAGMA user_version").get<{ user_version: number }>()?.user_version ?? -1,
+    };
+  } finally {
+    db.close();
+  }
+}
+
+describe("file", () => {
+  test("stamped with its own application id and schema version; a different version is recreated", async () => {
+    let file = "";
+    const stamps: { appId: number; version: number }[] = [];
+    const after = await runTest(
+      Effect.gen(function* () {
+        file = join(world().cacheDir, INDEX_FILE);
+        const first = yield* openIndexDb();
+        yield* seed(first, [AWB]);
+        yield* first.close();
+        stamps.push(yield* Effect.promise(() => header(file)));
+        // an index written by another schema version
+        const raw = yield* Effect.promise(() => openDb(file));
+        raw.exec("PRAGMA user_version = 99");
+        raw.close();
+        const second = yield* openIndexDb();
+        const st = yield* second.state();
+        const hits = yield* second.search({ query: "bestuursrecht", peildatum: "2026-12-18", max: 5 });
+        yield* second.close();
+        stamps.push(yield* Effect.promise(() => header(file)));
+        return { st, hits };
+      }),
+    );
+    expect(stamps[0]).toEqual({ appId: WETTEN_APPLICATION_ID, version: WETTEN_INDEX_SCHEMA_VERSION });
+    expect(WETTEN_APPLICATION_ID).toBe(0x64647769);
+    expect(stamps[1]).toEqual({ appId: WETTEN_APPLICATION_ID, version: WETTEN_INDEX_SCHEMA_VERSION });
+    expect(after.st.available).toBe(true);
+    expect(after.st.generation).toBeNull();
+    expect(after.hits).toEqual([]);
+  });
+
+  test("the cache store does not treat the index as one of its files", async () => {
+    const r = await runTest(
+      Effect.gen(function* () {
+        const db = yield* indexDb();
+        yield* seed(db, [AWB]);
+        const store = yield* CacheStore;
+        const removed = [...(yield* store.clear("wetten")), ...(yield* store.clear("wetten-index")), ...(yield* store.clear())];
+        return { removed, exists: existsSync(join(world().cacheDir, INDEX_FILE)) };
+      }),
+    );
+    expect(r.removed).toEqual([]);
+    expect(r.exists).toBe(true);
+  });
+
+  test("indexDb keeps one instance per process", async () => {
+    const same = await runTest(Effect.gen(function* () {
+      return (yield* indexDb()) === (yield* indexDb());
+    }));
+    expect(same).toBe(true);
+  });
+});
+
+describe("versions", () => {
+  test("a generation is not visible to search until it is switched in", async () => {
+    const r = await runTest(
+      Effect.gen(function* () {
+        const db = yield* indexDb();
+        const gen = yield* db.beginGeneration();
+        yield* db.upsertVersions(gen, [AWB, ...OTHERS]);
+        const before = yield* db.search({ query: "bestuursrecht", peildatum: "2026-12-18", max: 5 });
+        const stBefore = yield* db.state();
+        yield* db.switchGeneration(gen, { builtAt: 1000, coverageFrom: "2026-12-18" });
+        const after = yield* db.search({ query: "bestuursrecht", peildatum: "2026-12-18", max: 5 });
+        return { before, stBefore, st: yield* db.state(), after };
+      }),
+    );
+    expect(r.before).toEqual([]);
+    expect(r.stBefore.generation).toBeNull();
+    expect(r.st).toMatchObject({ available: true, generation: 1, builtAt: 1000, coverage: { from: "2026-12-18", to: "2026-12-18" } });
+    expect(r.after.length).toBeGreaterThan(0);
+  });
+
+  test("a builder whose generation was taken over can neither write nor switch it in", async () => {
+    const r = await runTest(
+      Effect.gen(function* () {
+        const db = yield* indexDb();
+        const a = yield* db.beginGeneration();
+        yield* db.upsertVersions(a, [AWB]);
+        // A stalls, its lease expires, B takes over: B's begin deletes A's rows
+        const b = yield* db.beginGeneration();
+        const staleWrite = yield* db.upsertVersions(a, OTHERS);
+        const staleSwitch = yield* db.switchGeneration(a, { builtAt: 1, coverageFrom: "2026-12-18" });
+        const afterStale = (yield* db.state()).generation;
+        const write = yield* db.upsertVersions(b, [AWB, ...OTHERS]);
+        const sw = yield* db.switchGeneration(b, { builtAt: 2, coverageFrom: "2026-12-18" });
+        const again = yield* db.switchGeneration(b, { builtAt: 3, coverageFrom: "2026-12-18" });
+        // catch-up writes into the current generation stay allowed
+        const catchUp = yield* db.upsertVersions(b, [AWB]);
+        return { a, b, staleWrite, staleSwitch, afterStale, write, sw, again, catchUp, st: yield* db.state(), hits: yield* db.search({ query: "wet", peildatum: "2026-12-18", max: 10 }) };
+      }),
+    );
+    expect(r).toMatchObject({ a: 1, b: 2, staleWrite: false, staleSwitch: false, afterStale: null, write: true, sw: true, again: false, catchUp: true });
+    expect(r.st).toMatchObject({ generation: 2, builtAt: 2 });
+    expect(r.hits.length).toBe(3);
+  });
+
+  test("switching drops older generations", async () => {
+    const r = await runTest(
+      Effect.gen(function* () {
+        const db = yield* indexDb();
+        yield* seed(db, [AWB, ...OTHERS]);
+        const second = yield* seed(db, [AWB]);
+        return { second, hits: yield* db.search({ query: "wet", peildatum: "2026-12-18", max: 10 }) };
+      }),
+    );
+    expect(r.second).toBe(2);
+    expect(r.hits.map((v) => v.bwbId)).toEqual([AWB.bwbId]);
+  });
+
+  test("search ranks the title match first and round-trips the version", async () => {
+    const hits = await runTest(
+      Effect.gen(function* () {
+        const db = yield* indexDb();
+        yield* seed(db, [...OTHERS, AWB]);
+        return yield* db.search({ query: "bestuursrecht", peildatum: "2026-12-18", max: 5 });
+      }),
+    );
+    expect(hits[0]).toEqual(AWB);
+    expect(hits.map((v) => v.bwbId)).not.toContain("BWBR0001003");
+  });
+
+  test("an exact title or afkorting comes first; filters on type and rechtsgebied", async () => {
+    const wro = version("BWBR0002000", "Wet ruimtelijke ordening", { afkorting: "Wro" });
+    const r = await runTest(
+      Effect.gen(function* () {
+        const db = yield* indexDb();
+        yield* seed(db, [...OTHERS, AWB, wro, version("BWBR0002001", "Besluit ruimtelijke ordening Wro")]);
+        return {
+          afk: yield* db.search({ query: "wro", peildatum: "2026-12-18", max: 5 }),
+          exact: yield* db.search({ query: "algemene wet bestuursrecht", peildatum: "2026-12-18", max: 5 }),
+          type: yield* db.search({ query: "bestuursrecht", type: "ministeriele-regeling", peildatum: "2026-12-18", max: 5 }),
+          gebied: yield* db.search({ query: "wet", rechtsgebied: "staatsrecht", peildatum: "2026-12-18", max: 5 }),
+          part: yield* db.search({ query: "wet", rechtsgebied: "recht", peildatum: "2026-12-18", max: 5 }),
+        };
+      }),
+    );
+    expect(r.afk[0]?.bwbId).toBe("BWBR0002000");
+    expect(r.exact[0]?.bwbId).toBe(AWB.bwbId);
+    expect(r.type.map((v) => v.bwbId)).toEqual(["BWBR0001002"]);
+    expect(r.gebied.map((v) => v.bwbId)).toEqual(["BWBR0001001"]);
+    // a whole element of the rechtsgebied list, not a substring of "Staatsrecht"
+    expect(r.part).toEqual([]);
+  });
+
+  test("search input with FTS syntax characters is taken as words", async () => {
+    const hits = await runTest(
+      Effect.gen(function* () {
+        const db = yield* indexDb();
+        yield* seed(db, [AWB]);
+        return [
+          yield* db.search({ query: '"bestuursrecht*', peildatum: "2026-12-18", max: 5 }),
+          yield* db.search({ query: "bestuursrecht) OR (", peildatum: "2026-12-18", max: 5 }),
+          yield* db.search({ query: "NEAR(bestuursrecht", peildatum: "2026-12-18", max: 5 }),
+        ];
+      }),
+    );
+    // an FTS syntax error would be swallowed into []: every query must still find the Awb
+    for (const h of hits) expect(h[0]?.bwbId).toBe(AWB.bwbId);
+  });
+
+  test("peildatum picks the version valid on that date", async () => {
+    const old = version("BWBR0005537", "Algemene wet bestuursrecht", { geldigVanaf: "2020-01-01", geldigTot: "2025-12-31" });
+    const cur = version("BWBR0005537", "Algemene wet bestuursrecht", { geldigVanaf: "2026-01-01" });
+    const r = await runTest(
+      Effect.gen(function* () {
+        const db = yield* indexDb();
+        yield* seed(db, [old, cur]);
+        return {
+          now: yield* db.search({ query: "bestuursrecht", peildatum: "2026-12-18", max: 5 }),
+          past: yield* db.search({ query: "bestuursrecht", peildatum: "2025-12-31", max: 5 }),
+          before: yield* db.search({ query: "bestuursrecht", peildatum: "2019-01-01", max: 5 }),
+          byIdNow: yield* db.byBwbId("BWBR0005537", "2026-12-18"),
+          byIdPast: yield* db.byBwbId("BWBR0005537", "2024-06-01"),
+          byIdNone: yield* db.byBwbId("BWBR0005537", "2019-01-01"),
+        };
+      }),
+    );
+    expect(r.now.map((v) => v.geldigVanaf)).toEqual(["2026-01-01"]);
+    expect(r.past.map((v) => v.geldigVanaf)).toEqual(["2020-01-01"]);
+    expect(r.before).toEqual([]);
+    expect(r.byIdNow?.geldigVanaf).toBe("2026-01-01");
+    expect(r.byIdPast).toEqual(old);
+    expect(r.byIdNone).toBeUndefined();
+  });
+
+  test("without FTS5 search still finds by LIKE", async () => {
+    const r = await runTest(
+      Effect.gen(function* () {
+        const db = yield* openIndexDb({ fts: false });
+        yield* seed(db, [...OTHERS, AWB]);
+        yield* db.putLaw(AWB, AWB_TEKST);
+        return {
+          st: yield* db.state(),
+          hits: yield* db.search({ query: "bestuursrecht", peildatum: "2026-12-18", max: 5 }),
+          exact: yield* db.search({ query: "Algemene wet bestuursrecht", peildatum: "2026-12-18", max: 5 }),
+          arts: yield* db.searchArtikelen(AWB.bwbId, AWB.xmlUrl, "belangen besluit"),
+          all: yield* db.searchAllArtikelen("motivering", 5),
+        };
+      }),
+    );
+    expect(r.st.fts).toBe(false);
+    expect(r.hits.map((v) => v.bwbId)).toContain(AWB.bwbId);
+    expect(r.hits.map((v) => v.bwbId)).not.toContain("BWBR0001003");
+    expect(r.exact[0]?.bwbId).toBe(AWB.bwbId);
+    expect(r.arts.map((a) => a.nr)).toEqual(["3:4"]);
+    expect(r.all.map((h) => h.artikel.nr)).toEqual(["3:46"]);
+  });
+
+  // titles from the live index (2026-12-18): bm25 favours titles that repeat the word ("kinderopvangtoeslag")
+  const NEAR_CORPUS = [
+    "Besluit landelijk register kinderopvang, register buitenlandse kinderopvang en personenregister kinderopvang",
+    "Wijzigingswet Wet kinderopvang (recht op kinderopvangtoeslag)",
+    "Wijzigingswet Wet kinderopvang (aanspraak kinderopvangtoeslag Oekraïense ontheemden, enz.)",
+    "Subsidieregeling pakket rechtsbijstand herstelregelingen kinderopvangtoeslag 2026",
+    "Beleidsregel kwijtschelding studieschulden gedupeerden kinderopvangtoeslagproblematiek",
+    "Wet kinderopvang",
+    "Besluit departementale herindeling kinderopvang",
+    "Wijzigingswet Vreemdelingenwet 2000 (uitbreiding gebruik biometrische kenmerken in vreemdelingenketen)",
+    "Wijzigingsbesluit Vreemdelingenbesluit 2000, enz. (aanpassing buitenschuldbeleid voor alleenstaande minderjarige vreemdelingen)",
+    "Wijzigingswet Vreemdelingenwet 2000 (aanscherping van het openbare ordebeleid voor criminele vreemdelingen)",
+    "Vreemdelingenwet 2000",
+    "Vreemdelingenbesluit 2000",
+    "Voorschrift Vreemdelingen 2000",
+    "Beleidsregel boeteoplegging Arbeidstijdenwet en Arbeidstijdenbesluit 2013",
+    "Beleidsregel boeteoplegging Arbeidstijdenwet en Arbeidstijdenbesluit vervoer (binnenvaart)",
+    "Arbeidstijdenwet",
+    "Arbeidstijdenbesluit",
+    "Wet bestuurlijke boete Arbeidstijdenwet",
+  ].map((titel, i) => version(`BWBR90${String(i).padStart(5, "0")}`, titel));
+  // the live index has ~22,000 regelingen: bm25's term weights only show the problem against a corpus that size
+  const FILLER = Array.from({ length: 20_000 }, (_, i) => version(`BWBR80${String(i).padStart(5, "0")}`, `Regeling houdende regels over onderwerp ${i} van algemene aard en enkele andere zaken`));
+
+  const NEAR_CASES: [string, string][] = [
+    ["kinderopvang", "Wet kinderopvang"],
+    ["vreemdelingen", "Vreemdelingenwet 2000"],
+    ["arbeidstijden", "Arbeidstijdenwet"],
+  ];
+
+  for (const fts of [true, false]) {
+    test(`a short title holding the query as a phrase or compound start beats bm25 (${fts ? "FTS" : "LIKE"})`, async () => {
+      const tops = await runTest(
+        Effect.gen(function* () {
+          const db = yield* openIndexDb({ fts });
+          yield* seed(db, [...FILLER, ...NEAR_CORPUS]);
+          const out: (string | undefined)[] = [];
+          for (const [q] of NEAR_CASES) out.push((yield* db.search({ query: q, peildatum: "2026-12-18", max: 5 }))[0]?.titel);
+          return out;
+        }),
+      );
+      expect(tops).toEqual(NEAR_CASES.map(([, t]) => t));
+    });
+  }
+
+  test("with FTS5 available the state says so", async () => {
+    const st = await runTest(Effect.flatMap(indexDb(), (db) => db.state()));
+    expect(st.fts).toBe(true);
+  });
+});
+
+describe("lease", () => {
+  test("a second owner is refused until expiry; the owner may renew and release", async () => {
+    const r = await runTest(
+      Effect.gen(function* () {
+        const db = yield* indexDb();
+        const out: Record<string, boolean> = {};
+        out.a = yield* db.takeLease("a", 1000);
+        out.b = yield* db.takeLease("b", 1000);
+        out.building = (yield* db.state()).building;
+        yield* TestClock.adjust(500);
+        out.renew = yield* db.renewLease("a");
+        yield* TestClock.adjust(999);
+        out.bBeforeExpiry = yield* db.takeLease("b", 1000);
+        yield* TestClock.adjust(1);
+        out.bAfterExpiry = yield* db.takeLease("b", 1000);
+        out.renewLost = yield* db.renewLease("a");
+        yield* db.releaseLease("a");
+        out.stillB = !(yield* db.takeLease("c", 1000));
+        yield* db.releaseLease("b");
+        out.notBuilding = !(yield* db.state()).building;
+        out.c = yield* db.takeLease("c", 1000);
+        return out;
+      }),
+      { clock: "test" },
+    );
+    expect(r).toEqual({ a: true, b: false, building: true, renew: true, bBeforeExpiry: false, bAfterExpiry: true, renewLost: false, stillB: true, notBuilding: true, c: true });
+  });
+});
+
+describe("laws", () => {
+  test("putLaw / getLaw round-trip, citeertitel into the index, searchArtikelen hits", async () => {
+    const r = await runTest(
+      Effect.gen(function* () {
+        const db = yield* indexDb();
+        yield* seed(db, [AWB]);
+        const missing = yield* db.getLaw(AWB.bwbId, AWB.xmlUrl);
+        yield* db.putLaw(AWB, AWB_TEKST);
+        return {
+          missing,
+          law: yield* db.getLaw(AWB.bwbId, AWB.xmlUrl),
+          wrongId: yield* db.getLaw("BWBR0000001", AWB.xmlUrl),
+          byId: yield* db.byBwbId(AWB.bwbId, "2026-12-18"),
+          arts: yield* db.searchArtikelen(AWB.bwbId, AWB.xmlUrl, "belangen"),
+          none: yield* db.searchArtikelen(AWB.bwbId, AWB.xmlUrl, "kinderopvang"),
+          all: yield* db.searchAllArtikelen("besluit", 5),
+        };
+      }),
+    );
+    expect(r.missing).toBeUndefined();
+    expect(r.law).toEqual(AWB_TEKST);
+    expect(r.wrongId).toBeUndefined();
+    expect(r.byId?.citeertitel).toBe("Algemene wet bestuursrecht");
+    expect(r.arts).toEqual([AWB_TEKST.artikelen[1] as Artikel]);
+    expect(r.none).toEqual([]);
+    expect(r.all.map((h) => h.artikel.nr).sort()).toEqual(["3:4", "3:46"]);
+    expect(r.all[0]?.bwbId).toBe(AWB.bwbId);
+    expect(r.all[0]?.titel).toBe("Algemene wet bestuursrecht");
+  });
+
+  test("eviction removes the least recently read law and its artikel search rows", async () => {
+    const big = (word: string): Toestand => ({ artikelen: [artikel("1", `${word} ${"x".repeat(MB / 2)}`)] });
+    const a = version("BWBR0000001", "Wet a");
+    const b = version("BWBR0000002", "Wet b");
+    const c = version("BWBR0000003", "Wet c");
+    const r = await runTest(
+      Effect.gen(function* () {
+        const db = yield* indexDb();
+        yield* db.putLaw(a, big("alfa"));
+        yield* TestClock.adjust(10);
+        yield* db.putLaw(b, big("bravo"));
+        yield* TestClock.adjust(10);
+        yield* db.putLaw(c, big("charlie"));
+        yield* TestClock.adjust(10);
+        // a is read last: b is now the least recently read
+        yield* db.getLaw(a.bwbId, a.xmlUrl);
+        yield* db.evictLaws(1.2);
+        return {
+          a: yield* db.getLaw(a.bwbId, a.xmlUrl),
+          b: yield* db.getLaw(b.bwbId, b.xmlUrl),
+          c: yield* db.getLaw(c.bwbId, c.xmlUrl),
+          bravo: yield* db.searchAllArtikelen("bravo", 5),
+          alfa: yield* db.searchAllArtikelen("alfa", 5),
+        };
+      }),
+      { clock: "test" },
+    );
+    expect(r.a).toBeDefined();
+    expect(r.b).toBeUndefined();
+    expect(r.c).toBeDefined();
+    expect(r.bravo).toEqual([]);
+    expect(r.alfa.map((h) => h.bwbId)).toEqual(["BWBR0000001"]);
+  });
+});
+
+describe("disabled", () => {
+  test("CACHE_DISABLED: not available, every call a no-op, no file", async () => {
+    const r = await runTest(
+      Effect.gen(function* () {
+        const db = yield* indexDb();
+        const gen = yield* seed(db, [AWB]);
+        yield* db.putLaw(AWB, AWB_TEKST);
+        yield* db.evictLaws(1);
+        yield* db.releaseLease("a");
+        return {
+          st: yield* db.state(),
+          gen,
+          hits: yield* db.search({ query: "bestuursrecht", peildatum: "2026-12-18", max: 5 }),
+          byId: yield* db.byBwbId(AWB.bwbId, "2026-12-18"),
+          lease: yield* db.takeLease("a", 1000),
+          renew: yield* db.renewLease("a"),
+          law: yield* db.getLaw(AWB.bwbId, AWB.xmlUrl),
+          arts: yield* db.searchArtikelen(AWB.bwbId, AWB.xmlUrl, "belangen"),
+          all: yield* db.searchAllArtikelen("besluit", 5),
+          file: existsSync(join(world().cacheDir, INDEX_FILE)),
+        };
+      }),
+      { env: { CACHE_DISABLED: "true" } },
+    );
+    expect(r.st).toEqual({ available: false, fts: false, generation: null, builtAt: null, caughtUpAt: null, buildStartedAt: null, catchUpStartedAt: null, coverage: null, building: false });
+    expect(r).toMatchObject({ gen: 0, hits: [], byId: undefined, lease: false, renew: false, law: undefined, arts: [], all: [], file: false });
+  });
+
+  test("an unusable cache dir: not available, never a failure", async () => {
+    const st = await runTest(
+      Effect.gen(function* () {
+        const db = yield* indexDb();
+        yield* db.putLaw(AWB, AWB_TEKST);
+        return yield* db.state();
+      }),
+      // a path below a regular file can never be created
+      { env: { CACHE_DIR: join(import.meta.dir, "index-db.test.ts", "sub") } },
+    );
+    expect(st.available).toBe(false);
+  });
+});

@@ -6,8 +6,12 @@
 // 3. stdio MCP: initialize + tools/list + tools/call, stdout carries JSON-RPC only   4. serve: /healthz, MCP session
 //    (initialize, then tools/list: the request body read by the server and again by the MCP handler), 413 over 4 MiB
 // 5. the built-in PDF reader next to the bundle (dist/pdf.js) extracts text from a fixture
+// 6. wetten against a fake BWB upstream in this process (still offline): CLI one-shot (answers, exits at once, one
+//    detached index child), stdio and HTTP wetten_text (the build forked in-process), SIGTERM mid-build (143, nothing
+//    switched in), `cache clear wetten`
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -176,6 +180,7 @@ async function main() {
   await stdioMcp();
   await httpServer();
   pdfReader();
+  await wetten();
 }
 
 function pdfReader() {
@@ -191,6 +196,262 @@ function pdfReader() {
     r.status === 0 && r.stdout === "" && r.stderr.includes("Motie van het lid Ten Hove"),
     `pdf.js: built-in PDF reader extracts text, stdout untouched${r.status ? `: ${r.stderr.slice(0, 300)}` : ""}`,
   );
+}
+
+// ---------- wetten (offline: a fake BWB upstream) ----------
+
+const WETTEN_FIXTURES = join(root, "test", "fixtures", "wetten");
+/** The index build's page query: every regeling valid on one day, nothing else. */
+const BUILD_QUERY = /^overheidbwb\.geldigheidsdatum=\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * The SRU and the repository on a local port. Page 1 of an index build is answered (the fixture's 4529 records say
+ * there is more), later pages are held open: a build that started stays "running" until the test ends it.
+ */
+async function bwbUpstream() {
+  const sru = readFileSync(join(WETTEN_FIXTURES, "sru-awb.xml"), "utf8");
+  const toestand = readFileSync(join(WETTEN_FIXTURES, "toestand-small.xml"), "utf8");
+  const state = { builds: 0, held: 0, url: "" };
+  const server = createServer((req, res) => {
+    const u = new URL(req.url ?? "/", "http://fake");
+    if (u.pathname.startsWith("/zoekservice.overheid.nl/")) {
+      if (BUILD_QUERY.test(u.searchParams.get("query") ?? "")) {
+        if (u.searchParams.get("startRecord") !== "1") {
+          state.held++;
+          return;
+        }
+        state.builds++;
+      }
+      res.writeHead(200, { "content-type": "application/xml" }).end(sru);
+      return;
+    }
+    if (u.pathname.startsWith("/repository.officiele-overheidspublicaties.nl/")) {
+      res.writeHead(200, { "content-type": "application/xml" }).end(toestand);
+      return;
+    }
+    res.writeHead(404).end();
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  state.url = `http://127.0.0.1:${server.address().port}`;
+  state.reset = () => {
+    state.builds = 0;
+    state.held = 0;
+  };
+  state.close = () => {
+    server.closeAllConnections();
+    server.close();
+  };
+  return state;
+}
+
+/**
+ * Sends every fetch to FAKE_UPSTREAM as `<FAKE_UPSTREAM>/<host><path><query>`. Loaded into the bundle and into the
+ * index child it spawns: node through NODE_OPTIONS (inherited by the child), bun through a bunfig.toml in the working
+ * directory (the child runs in the same one).
+ */
+const PRELOAD = `const base = process.env.FAKE_UPSTREAM;
+if (base) {
+  const real = globalThis.fetch;
+  globalThis.fetch = (input, init) => {
+    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+    return real(base + "/" + url.host + url.pathname + url.search, init);
+  };
+}
+`;
+
+function wettenWorld(upstream) {
+  const work = mkdtempSync(join(tmpdir(), "dutch-data-smoke-wetten-"));
+  const preload = join(work, "preload.mjs");
+  writeFileSync(preload, PRELOAD);
+  writeFileSync(join(work, "bunfig.toml"), `preload = [${JSON.stringify(preload)}]\n`);
+  const cache = join(work, "cache");
+  const wenv = { ...env, CACHE_DIR: cache, FAKE_UPSTREAM: upstream.url };
+  if (runtime === "node") wenv.NODE_OPTIONS = `${env.NODE_OPTIONS ?? ""} --import=${preload}`.trim();
+  return { work, cache, env: wenv };
+}
+
+/** Rows of a read-only query on a SQLite file, through the runtime's own driver; [] when the file cannot be read. */
+function sqliteRows(file, sql) {
+  const args = JSON.stringify([file, sql]);
+  const code =
+    runtime === "bun"
+      ? `const [f, q] = ${args}; const { Database } = await import("bun:sqlite"); process.stdout.write(JSON.stringify(new Database(f, { readonly: true }).query(q).all()));`
+      : `const [f, q] = ${args}; const { DatabaseSync } = require("node:sqlite"); process.stdout.write(JSON.stringify(new DatabaseSync(f, { readOnly: true }).prepare(q).all()));`;
+  const r = spawnSync(runtime, ["-e", code], { encoding: "utf8", timeout: 15_000 });
+  return (r.status === 0 && parseJson(r.stdout)) || [];
+}
+
+function leaseOwnerPid(cache) {
+  const owner = sqliteRows(join(cache, "wetten-index.db"), "SELECT owner FROM lease WHERE id = 1")[0]?.owner;
+  return owner ? Number(String(owner).split("-")[0]) : undefined;
+}
+
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function waitFor(cond, ms = 10_000) {
+  const end = Date.now() + ms;
+  while (!cond()) {
+    if (Date.now() > end) return false;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  return true;
+}
+
+/** `run`, without blocking this process: { status, stdout, stderr }; killed after 30 s. */
+function runAsync(args, opts) {
+  return new Promise((resolve) => {
+    const child = spawn(runtime, [bundle, ...args], { ...opts, stdio: ["ignore", "pipe", "pipe"] });
+    const out = { status: null, stdout: "", stderr: "" };
+    child.stdout.setEncoding("utf8").on("data", (d) => (out.stdout += d));
+    child.stderr.setEncoding("utf8").on("data", (d) => (out.stderr += d));
+    const t = setTimeout(() => child.kill("SIGTERM"), 30_000);
+    child.once("close", (code, signal) => {
+      clearTimeout(t);
+      resolve({ ...out, status: code ?? signal });
+    });
+  });
+}
+
+/** One-shot CLI: answers live and exits at once; one detached index child builds under the lease. */
+async function wettenCli(upstream) {
+  upstream.reset();
+  const w = wettenWorld(upstream);
+  let child;
+  try {
+    const started = Date.now();
+    // async: spawnSync would block this process, and with it the fake upstream the CLI is waiting for
+    const r = await runAsync(["wetten", "search", "awb"], { env: w.env, cwd: w.work });
+    const took = Date.now() - started;
+    const out = parseJson(r.stdout);
+    check(r.status === 0 && out?.regelingen?.some((x) => x.bwb_id === "BWBR0005537"), `wetten CLI: search awb answers (exit ${r.status})${r.status ? `: ${r.stderr.slice(0, 300)}` : ""}`);
+    check(took < 10_000, `wetten CLI: exits without waiting for the index build (${took} ms)`);
+    const started2 = await waitFor(() => upstream.held > 0 && leaseOwnerPid(w.cache) !== undefined);
+    child = leaseOwnerPid(w.cache);
+    check(started2 && child !== undefined && alive(child), `wetten CLI: a detached index child holds the lease (pid ${child})`);
+    await new Promise((r2) => setTimeout(r2, 500));
+    check(upstream.builds === 1, `wetten CLI: exactly one index build started (${upstream.builds})`);
+    writeFileSync(join(w.cache, "keep.db"), "not wetten");
+    const rm = run(["cache", "clear", "wetten"], { CACHE_DIR: w.cache });
+    const left = readdirSync(w.cache);
+    // the child still has the index open: on POSIX the files go anyway (unlinked), which is what clear promises
+    check(
+      rm.status === 0 && left.length === 1 && left[0] === "keep.db",
+      `wetten CLI: cache clear wetten removes wetten.db* and wetten-index.db*, nothing else (left: ${left.join(", ")})`,
+    );
+  } finally {
+    if (child !== undefined && alive(child)) process.kill(child, "SIGKILL");
+    rmSync(w.work, { recursive: true, force: true });
+  }
+}
+
+function wettenText(id) {
+  return { jsonrpc: "2.0", id, method: "tools/call", params: { name: "wetten_text", arguments: { wet: "Awb", artikel: "3:4" } } };
+}
+
+/** stdio server: wetten_text answers; the build runs in this process (its pid holds the lease), no child. */
+async function wettenStdio(upstream) {
+  upstream.reset();
+  const w = wettenWorld(upstream);
+  const child = spawn(runtime, [bundle, "mcp"], { env: w.env, cwd: w.work, stdio: ["pipe", "pipe", "pipe"] });
+  try {
+    const waiters = new Map();
+    let buf = "";
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => {
+      buf += chunk;
+      let i;
+      while ((i = buf.indexOf("\n")) >= 0) {
+        const msg = parseJson(buf.slice(0, i));
+        buf = buf.slice(i + 1);
+        if (msg?.id !== undefined) waiters.get(msg.id)?.(msg);
+      }
+    });
+    const send = (msg) =>
+      new Promise((resolve, reject) => {
+        const t = setTimeout(() => reject(new Error(`timeout waiting for id ${msg.id}`)), 15_000);
+        waiters.set(msg.id, (m) => {
+          clearTimeout(t);
+          resolve(m);
+        });
+        child.stdin.write(`${JSON.stringify(msg)}\n`);
+      });
+    await send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "smoke", version: "1" } } });
+    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`);
+    const call = await send(wettenText(2));
+    const text = call.result?.content?.[0]?.text ?? "";
+    check(!call.result?.isError && text.includes("belangen"), `wetten stdio: tools/call wetten_text Awb 3:4${call.result?.isError ? `: ${text.slice(0, 200)}` : ""}`);
+    const forked = await waitFor(() => upstream.held > 0 && leaseOwnerPid(w.cache) === child.pid);
+    check(forked && upstream.builds === 1, `wetten stdio: the index build runs in the server process (lease pid ${leaseOwnerPid(w.cache)}, server ${child.pid})`);
+    const exited = new Promise((resolve) => child.once("close", resolve));
+    child.stdin.end();
+    const code = await Promise.race([exited, new Promise((r) => setTimeout(() => r("timeout"), 5_000))]);
+    check(code === 0, `wetten stdio: exits 0 when stdin closes during the build (${code})`);
+  } finally {
+    child.kill("SIGKILL");
+    rmSync(w.work, { recursive: true, force: true });
+  }
+}
+
+/** HTTP server: wetten_text over /mcp; SIGTERM during the forked build exits 143 and switches nothing in. */
+async function wettenHttp(upstream) {
+  upstream.reset();
+  const w = wettenWorld(upstream);
+  const child = spawn(runtime, [bundle, "serve"], { env: { ...w.env, PORT: "0", HOST: "127.0.0.1" }, cwd: w.work, stdio: ["ignore", "pipe", "pipe"] });
+  const exited = new Promise((resolve) => child.once("exit", (c, sig) => resolve(c ?? sig)));
+  try {
+    let stderr = "";
+    const port = await new Promise((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error(`server did not start: ${stderr}`)), 15_000);
+      child.stderr.setEncoding("utf8");
+      child.stderr.on("data", (d) => {
+        stderr += d;
+        const m = /url=http:\/\/[^:\s]+:(\d+)/.exec(stderr);
+        if (m) {
+          clearTimeout(t);
+          resolve(Number(m[1]));
+        }
+      });
+    });
+    const mcp = `http://127.0.0.1:${port}/mcp`;
+    const headers = { "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": "2025-06-18" };
+    const initialize = { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "smoke", version: "1" } };
+    const init = await fetch(mcp, { method: "POST", headers, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: initialize }) });
+    const session = init.headers.get("mcp-session-id") ?? "";
+    await init.text();
+    const res = await fetch(mcp, { method: "POST", headers: { ...headers, "mcp-session-id": session }, body: JSON.stringify(wettenText(2)) });
+    const body = await res.text();
+    check(res.status === 200 && body.includes("belangen") && !body.includes('"isError":true'), "wetten serve: tools/call wetten_text over HTTP");
+    const building = await waitFor(() => upstream.held > 0);
+    check(building && leaseOwnerPid(w.cache) === child.pid, "wetten serve: the index build runs in the server process");
+    child.kill("SIGTERM");
+    const code = await Promise.race([exited, new Promise((r) => setTimeout(() => r("timeout"), 5_000))]);
+    check(code === 143, `wetten serve: SIGTERM during the build exits 143 (${code})`);
+    const index = join(w.cache, "wetten-index.db");
+    const generation = sqliteRows(index, "SELECT value FROM meta WHERE key = 'generation'");
+    const staged = sqliteRows(index, "SELECT count(*) AS n FROM versions")[0]?.n ?? 0;
+    check(generation.length === 0 && staged > 0, `wetten serve: the half-built generation is not switched in (generation ${JSON.stringify(generation)}, staged rows ${staged})`);
+  } finally {
+    child.kill("SIGKILL");
+    rmSync(w.work, { recursive: true, force: true });
+  }
+}
+
+async function wetten() {
+  const upstream = await bwbUpstream();
+  try {
+    await wettenCli(upstream);
+    await wettenStdio(upstream);
+    await wettenHttp(upstream);
+  } finally {
+    upstream.close();
+  }
 }
 
 try {

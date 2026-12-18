@@ -26,6 +26,8 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   tk: 27_000,
   rechtspraak: 8_700,
   overheid: 8_600,
+  // measured 3 177 bytes for its three tools (2026-12-18); wetten_raw's description carries the SRU's index list
+  wetten: 3_300,
 };
 
 export interface ToolSize {

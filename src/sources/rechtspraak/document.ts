@@ -15,7 +15,7 @@ import { CacheStore } from "../../core/cache/store.ts";
 import { fromPure, inputError, type ToolInputError, UpstreamError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { BASE, cachedFor, DOC_TTL, getXml, isNotFound, SOURCE, type RechtspraakError } from "./client.ts";
-import { attr, elements, firstElement, firstText, plainText, rootElement, text, type XmlElement } from "./xml.ts";
+import { attr, elements, firstElement, firstText, plainText, rootElement, text, type XmlElement } from "../../lib/xml-scan.ts";
 
 export interface Relatie {
   ecli: string;

@@ -1,0 +1,177 @@
+/**
+ * wetten_search and wetten_raw. Search reads the local index when it is ready and covers the peildatum (ranked, by
+ * name and subject; a one-word query that names no row adds a live afkorting lookup); otherwise the live SRU (unranked, title words only, an afkorting lookup when that
+ * finds nothing), with a note that says why. Content hits come from the artikelen of laws read before (`in_tekst`):
+ * there is no full-text search across all law text.
+ */
+import { Clock, Effect } from "effect";
+import { AppConfig } from "../../core/config.ts";
+import { inputError, UpstreamError } from "../../core/errors.ts";
+import { Upstream } from "../../core/http/upstream.ts";
+import type { ToolFailure, ToolServices } from "../../core/tool.ts";
+import { dayAt } from "../../lib/dates.ts";
+import { aliasFor } from "./aliases.ts";
+import { type IndexState, indexDb } from "./index-db.ts";
+import { ensureIndex, type IndexNote } from "./indexer.ts";
+import { jciUrl } from "./refs.ts";
+import { isSruBody, liveSearch, liveVersion, parseRecords, SOURCE, sruDiagnostic, sruUrl, THROTTLE } from "./sru.ts";
+import type { BwbVersion } from "./types.ts";
+
+const DAY_S = 86_400;
+const CONTENT_HITS = 5;
+/** Index rows asked beyond `max`: two versions of one regeling valid on the same day collapse to one row. */
+const DEDUPE_SLACK = 5;
+const AFKORTING_HITS = 3;
+const ONE_WORD = /^[\p{L}\p{N}]+$/u;
+
+export const SRU_INDEXES =
+  "Searchable: dcterms.identifier|modified|type, overheid.authority, overheidbwb.afkorting|bekendmaking|dossiernummer|" +
+  "geldigheidsdatum|onderwerpVerdrag|overheidsdomein|rechtsgebied|titel|wetsfamilie|zichtdatum; no free text. " +
+  'Example: overheidbwb.titel all "kinderopvang" and overheidbwb.geldigheidsdatum=2026-12-18';
+
+const NOTE_LIVE = "live gezocht in de SRU: alleen op titelwoorden (of afkorting), niet gerangschikt";
+const NOTE_IN_TEKST = "in_tekst: alleen artikelen van eerder gelezen wetten (wetten_text); geen zoekfunctie over alle wetstekst";
+
+export interface SearchInput {
+  query: string;
+  type?: string;
+  rechtsgebied?: string;
+  peildatum?: string;
+  max: number;
+}
+
+function liveReason(note: IndexNote, cacheDisabled: boolean): string {
+  if (note === "building") return "de lokale index wordt op de achtergrond opgebouwd";
+  if (note === "disabled") return cacheDisabled ? "cache uitgeschakeld (CACHE_DISABLED): geen lokale index" : "lokale index uitgeschakeld (WETTEN_INDEX=off)";
+  if (note === "unavailable") return "lokale index niet beschikbaar";
+  return "peildatum valt buiten de lokale index";
+}
+
+/** The index answers for dates from its build day up to today; earlier dates may miss since-repealed regelingen. */
+function covers(st: IndexState, peildatum: string, today: string): boolean {
+  return st.coverage !== null && peildatum >= st.coverage.from && peildatum <= today;
+}
+
+function searchRow(v: BwbVersion, peildatum: string, today: string): Record<string, unknown> {
+  return {
+    bwb_id: v.bwbId,
+    titel: v.titel,
+    ...(v.citeertitel && v.citeertitel !== v.titel ? { citeertitel: v.citeertitel } : {}),
+    ...(v.afkorting ? { afkorting: v.afkorting } : {}),
+    type: v.type,
+    rechtsgebied: v.rechtsgebied.join("; "),
+    geldig_vanaf: v.geldigVanaf,
+    geldig_tot: v.geldigTot,
+    url: jciUrl(v.bwbId, undefined, peildatum, today),
+  };
+}
+
+/** One row per regeling (the index can hold two versions valid on one day around a change). */
+function uniqueRegelingen(vs: readonly BwbVersion[]): BwbVersion[] {
+  const seen = new Set<string>();
+  const out: BwbVersion[] = [];
+  for (const v of vs) {
+    if (seen.has(v.bwbId)) continue;
+    seen.add(v.bwbId);
+    out.push(v);
+  }
+  return out;
+}
+
+function filtersOf(input: SearchInput): { type?: string; rechtsgebied?: string } {
+  return { ...(input.type ? { type: input.type } : {}), ...(input.rechtsgebied ? { rechtsgebied: input.rechtsgebied } : {}) };
+}
+
+/** Live: title words first; a short name like "Awb" is no title word, so the afkorting index when that finds nothing. */
+const liveRows = Effect.fn("wetten.liveRows")(function* (input: SearchInput, peildatum: string) {
+  const filters = { ...filtersOf(input), peildatum, max: input.max };
+  const byTitle = yield* liveSearch({ query: input.query, ...filters });
+  return byTitle.length > 0 ? byTitle : yield* liveSearch({ afkorting: input.query, ...filters });
+});
+
+/**
+ * A fixed alias ("Awb", "Sr", "BW boek 6") names one regeling: put it first. SRU records carry no afkorting, so neither
+ * the index nor a live title search ranks it by its short name; one lookup by id when it is not among the rows.
+ */
+const aliasFirst = Effect.fn("wetten.aliasFirst")(function* (rows: BwbVersion[], input: SearchInput, peildatum: string, fromIndex: boolean) {
+  // a type or rechtsgebied filter may exclude the aliased regeling: then the rows stand as found
+  const id = input.type || input.rechtsgebied ? undefined : aliasFor(input.query);
+  if (!id) return rows;
+  const hit = rows.find((v) => v.bwbId === id);
+  const named = hit ?? (fromIndex ? yield* (yield* indexDb()).byBwbId(id, peildatum) : yield* liveVersion(id, peildatum));
+  return named ? [named, ...rows.filter((v) => v.bwbId !== id)] : rows;
+});
+
+function namedExactly(rows: readonly BwbVersion[], query: string): boolean {
+  const want = query.toLowerCase();
+  return rows.some((v) => v.titel.toLowerCase() === want || v.citeertitel?.toLowerCase() === want || v.afkorting?.toLowerCase() === want);
+}
+
+/**
+ * The index has no afkorting (SRU records carry none), so "Wvw" or "Wabo" finds only titles that mention it. A one-word
+ * query that names no row exactly gets one cached live `overheidbwb.afkorting` lookup, its hits first. A fixed alias is
+ * aliasFirst's; a failing lookup leaves the index rows standing.
+ */
+const afkortingFirst = Effect.fn("wetten.afkortingFirst")(function* (rows: BwbVersion[], input: SearchInput, peildatum: string) {
+  const query = input.query.trim();
+  if (!ONE_WORD.test(query) || aliasFor(query) || namedExactly(rows, query)) return rows;
+  const hits = yield* Effect.orElseSucceed(liveSearch({ afkorting: query, ...filtersOf(input), peildatum, max: AFKORTING_HITS }), (): BwbVersion[] => []);
+  return hits.length > 0 ? uniqueRegelingen([...hits, ...rows]) : rows;
+});
+
+const contentHits = Effect.fn("wetten.contentHits")(function* (query: string, peildatum: string, today: string) {
+  const hits = yield* (yield* indexDb()).searchAllArtikelen(query, CONTENT_HITS);
+  return hits.map((h) => ({ bwb_id: h.bwbId, regeling: h.titel, artikel: h.artikel.nr, url: jciUrl(h.bwbId, h.artikel.nr, peildatum, today) }));
+});
+
+export const searchLaws = Effect.fn("wetten.searchLaws")(function* (input: SearchInput): Effect.fn.Return<Record<string, unknown>, ToolFailure, ToolServices> {
+  const today = dayAt(yield* Clock.currentTimeMillis);
+  const peildatum = input.peildatum ?? today;
+  const note = yield* ensureIndex();
+  const db = yield* indexDb();
+  const fromIndex = note === "ready" && covers(yield* db.state(), peildatum, today);
+  const query = { query: input.query, peildatum, max: input.max + DEDUPE_SLACK, ...filtersOf(input) };
+  const found = fromIndex ? yield* afkortingFirst(uniqueRegelingen(yield* db.search(query)), input, peildatum) : yield* liveRows(input, peildatum);
+  const versions = yield* aliasFirst(uniqueRegelingen(found), input, peildatum, fromIndex);
+  const rows = versions.slice(0, input.max).map((v) => searchRow(v, peildatum, today));
+  const inTekst = yield* contentHits(input.query, peildatum, today);
+  const notes: string[] = [];
+  if (!fromIndex) notes.push(`${liveReason(note, (yield* AppConfig).cacheDisabled)}; ${NOTE_LIVE}`);
+  if (inTekst.length > 0 || rows.length === 0) notes.push(NOTE_IN_TEKST);
+  return {
+    peildatum,
+    regelingen: rows,
+    ...(inTekst.length > 0 ? { in_tekst: inTekst } : {}),
+    ...(notes.length > 0 ? { let: notes } : {}),
+  };
+});
+
+function rawRow(v: BwbVersion): Record<string, unknown> {
+  return {
+    bwb_id: v.bwbId,
+    titel: v.titel,
+    type: v.type,
+    rechtsgebied: v.rechtsgebied.join("; "),
+    geldig_vanaf: v.geldigVanaf,
+    geldig_tot: v.geldigTot,
+    xml_url: v.xmlUrl,
+    gewijzigd: v.modified,
+  };
+}
+
+export const rawSru = Effect.fn("wetten.rawSru")(function* (input: { query: string; start: number; max: number }): Effect.fn.Return<Record<string, unknown>, ToolFailure, ToolServices> {
+  const url = sruUrl(input.query, input.start, input.max);
+  const body = yield* (yield* Upstream).text({
+    source: SOURCE,
+    url,
+    throttle: THROTTLE,
+    headers: { accept: "application/xml" },
+    cache: { key: `sru:${url}`, ttlSeconds: DAY_S, valid: isSruBody },
+  });
+  // a refused query is the caller's CQL: say which indexes exist
+  const diag = sruDiagnostic(body);
+  if (diag) return yield* inputError(`SRU weigert de zoekopdracht: ${diag}`, SRU_INDEXES);
+  if (!isSruBody(body)) return yield* new UpstreamError({ source: SOURCE, status: 200, message: "Geen SRU-antwoord van de zoekservice", url, reason: "status" });
+  const p = parseRecords(body);
+  return { url, totaal: p.total, ...(p.next ? { volgende: p.next } : {}), records: p.versions.map(rawRow) };
+});

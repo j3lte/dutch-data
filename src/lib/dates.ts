@@ -30,7 +30,12 @@ function badDay(d: string): ToolInputError {
 
 /** Today in Europe/Amsterdam, YYYY-MM-DD. */
 export function today(): string {
-  return dayFormat().format(new Date());
+  return dayAt(Date.now());
+}
+
+/** The Europe/Amsterdam calendar day (YYYY-MM-DD) of epoch-ms `ms`: for code that reads time from Effect's `Clock`. */
+export function dayAt(ms: number): string {
+  return dayFormat().format(new Date(ms));
 }
 
 /** Today in UTC, YYYY-MM-DD (one day behind Amsterdam between midnight and 01:00/02:00 local time). */

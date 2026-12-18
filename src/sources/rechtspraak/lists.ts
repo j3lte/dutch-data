@@ -12,7 +12,7 @@ import { today } from "../../lib/dates.ts";
 import { pushTo } from "../../lib/multimap.ts";
 import { normQuotes } from "../../lib/text.ts";
 import { decode } from "../../lib/xml.ts";
-import { elements, ENTITY_CASE, firstText } from "./xml.ts";
+import { elements, ENTITY_CASE, firstText } from "../../lib/xml-scan.ts";
 
 export interface Instantie {
   /** URI used as `creator` in searches. */

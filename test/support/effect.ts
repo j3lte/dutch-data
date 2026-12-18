@@ -1,20 +1,23 @@
 /**
- * Effect test support. `runTest(effect, { route, env, clock })` runs an effect with every service the code under test
+ * Effect test support. `runTest(effect, { route, env, clock, processMode })` runs an effect with every service the code under test
  * needs, backed by fakes: a fake fetch over a route table (unmatched URL -> 404 `no mock route for <url>`), the stderr logger (level `error`, or env LOG_LEVEL) and a temp
- * CACHE_DIR (also in AppConfig; `env` overrides it) and, with `clock: "test"`, a TestClock. Later tasks add their services (AppConfig, cache, ...) to
+ * CACHE_DIR (also in AppConfig; `env` overrides it) and, with `clock: "test"`, a TestClock. `processMode` sets
+ * AppConfig.processMode (default "cli": `Background.fork` then starts nothing); the real `Background` records every
+ * fork call in `world().forks` (`{ key, started }`). Later tasks add their services (AppConfig, cache, ...) to
  * `TestServices` and to `testLayer`.
  */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Effect, Exit, Layer, ManagedRuntime } from "effect";
+import { Context, Effect, Exit, Layer, ManagedRuntime } from "effect";
 import type { Scope } from "effect";
 import { FetchHttpClient, type HttpClient } from "effect/http";
 import { TestClock } from "effect/testing";
+import { Background, backgroundLayer } from "../../src/core/background.ts";
 import { Breaker, breakerLayer } from "../../src/core/breaker.ts";
 import { Cache, cacheLayer } from "../../src/core/cache/cache.ts";
 import { CacheStore, cacheStoreLayer } from "../../src/core/cache/store.ts";
-import { AppConfig, configFromEnv } from "../../src/core/config.ts";
+import { AppConfig, configFromEnv, type ProcessMode } from "../../src/core/config.ts";
 import { SqliteFiles, sqliteFilesLayer } from "../../src/core/db.ts";
 import { Upstream, upstreamLayer } from "../../src/core/http/upstream.ts";
 import { isLogLevel, loggerLayer } from "../../src/core/log.ts";
@@ -37,13 +40,21 @@ export interface FetchCall {
 
 export type Route = (url: URL, call: FetchCall) => Response | undefined | Promise<Response | undefined>;
 
+/** One `Background.fork` call: its key and whether the work started. */
+export interface ForkCall {
+  key: string;
+  started: boolean;
+}
+
 export interface TestWorld {
   calls: FetchCall[];
   cacheDir: string;
+  /** Every `Background.fork` call, in order. */
+  forks: ForkCall[];
 }
 
 /** Services `runTest` provides. Grows as core tasks land. */
-export type TestServices = AppConfig | HttpClient.HttpClient | SqliteFiles | CacheStore | Cache | Breaker | Upstream | Memo | PdfText | Scope.Scope;
+export type TestServices = AppConfig | HttpClient.HttpClient | SqliteFiles | CacheStore | Cache | Breaker | Upstream | Memo | PdfText | Background | Scope.Scope;
 
 /** Services `testLayer` must build; `Scope` comes from `Effect.scoped`. A service missing from the layer fails to compile. */
 type LayerServices = Exclude<TestServices, Scope.Scope>;
@@ -52,9 +63,11 @@ export interface TestOptions {
   env?: Record<string, string>;
   route?: Route;
   clock?: "live" | "test";
+  /** AppConfig.processMode (not an env var: the CLI sets it from the command). Default "cli". */
+  processMode?: ProcessMode;
 }
 
-let current: TestWorld = { calls: [], cacheDir: "" };
+let current: TestWorld = { calls: [], cacheDir: "", forks: [] };
 
 /** The current test's recorded fetch calls and cache dir. Stays readable after `runTest` returns. */
 export function world(): TestWorld {
@@ -91,21 +104,36 @@ function fakeFetch(w: TestWorld, route: Route): typeof globalThis.fetch {
   return fake as typeof globalThis.fetch;
 }
 
+/** The real `backgroundLayer`, with each fork call recorded in the world. */
+function recordingBackground(w: TestWorld): Layer.Layer<Background, never, AppConfig> {
+  return Layer.effect(
+    Background,
+    Effect.gen(function* () {
+      const real = Context.get(yield* Layer.build(backgroundLayer), Background);
+      return Background.of({
+        running: real.running,
+        fork: (key, work) => real.fork(key, work).pipe(Effect.tap((started) => Effect.sync(() => void w.forks.push({ key, started })))),
+      });
+    }),
+  );
+}
+
 function testLayer(w: TestWorld, o: TestOptions): Layer.Layer<LayerServices> {
   const http = FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch, fakeFetch(w, o.route ?? (() => undefined)))));
   // A bad `env` is a test bug: die instead of widening every test's error type with ConfigError
-  const config = Layer.orDie(configFromEnv({ CACHE_DIR: w.cacheDir, ...o.env }));
+  const config = Layer.orDie(configFromEnv({ CACHE_DIR: w.cacheDir, ...o.env }, o.processMode ? { processMode: o.processMode } : {}));
   const logLevel = process.env.LOG_LEVEL;
   const logger = loggerLayer(logLevel !== undefined && isLogLevel(logLevel) ? logLevel : "error");
   const store = cacheStoreLayer.pipe(Layer.provide(Layer.merge(config, sqliteFilesLayer)));
   const cache = cacheLayer.pipe(Layer.provideMerge(store));
   const upstream = upstreamLayer.pipe(Layer.provideMerge(Layer.mergeAll(http, cache, breakerLayer)));
-  const base = Layer.mergeAll(upstream, config, logger, sqliteFilesLayer, memoLayer, pdfTextLayer);
+  // on top, as in servicesLayer: background fibers stop before the services below close
+  const base = recordingBackground(w).pipe(Layer.provideMerge(Layer.mergeAll(upstream, config, logger, sqliteFilesLayer, memoLayer, pdfTextLayer)));
   return o.clock === "test" ? Layer.merge(base, TestClock.layer()) : base;
 }
 
 function begin(): TestWorld {
-  current = { calls: [], cacheDir: mkdtempSync(join(tmpdir(), "dutch-data-test-")) };
+  current = { calls: [], cacheDir: mkdtempSync(join(tmpdir(), "dutch-data-test-")), forks: [] };
   return current;
 }
 

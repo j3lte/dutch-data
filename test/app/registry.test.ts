@@ -82,8 +82,8 @@ describe("registry", () => {
 });
 
 describe("the real registry (every data source since Task 23)", () => {
-  test("the five data sources in their README order, after the meta source", () => {
-    expect(sources.map((s) => s.id)).toEqual(["dutch-data", "cbs", "politie", "tk", "rechtspraak", "overheid"]);
+  test("the six data sources in their README order, after the meta source", () => {
+    expect(sources.map((s) => s.id)).toEqual(["dutch-data", "cbs", "politie", "tk", "rechtspraak", "wetten", "overheid"]);
   });
 
   test("every data source has at least one raw passthrough, hidden with RAW_TOOLS=false", () => {

@@ -181,6 +181,16 @@ Published Dutch court rulings: search, counts, full text, appeal chains, judges.
 | `rechtspraak_info` | Rechtspraak open data: totals and limits |
 | `rechtspraak_raw` | Raw XML from data.rechtspraak.nl |
 
+### Basiswettenbestand (wetten.overheid.nl) (`wetten`)
+
+Dutch national laws and regulations (BWB): find a law, read its artikelen as in force on a date. https://wetten.overheid.nl
+
+| Tool | What it does |
+|---|---|
+| `wetten_search` | Find Dutch laws and regulations |
+| `wetten_text` | Read a Dutch law |
+| `wetten_raw` | Raw BWB SRU search |
+
 ### data.overheid.nl (`overheid`)
 
 Which government source/API answers a data need; query Socrata/ArcGIS/OGC/WFS/CSV datasets. https://data.overheid.nl
@@ -208,10 +218,11 @@ All settings are environment variables. Invalid values stop the server with a me
 | Variable | Default | |
 |---|---|---|
 | `OUTPUT_FORMAT` | `toon` | Tool result encoding: `toon` or `json` |
-| `SOURCES` | all | Comma-separated sources to load (`cbs,politie,tk,rechtspraak,overheid`): fewer sources, fewer tool tokens |
+| `SOURCES` | all | Comma-separated sources to load (`cbs,politie,tk,rechtspraak,wetten,overheid`): fewer sources, fewer tool tokens |
 | `RAW_TOOLS` | `true` | Register the raw passthrough tools (`cbs_raw`, `tk_raw`, …) for queries the other tools don't cover |
 | `CACHE_DIR` | `$DUTCH_DATA_CACHE_DIR` → `$XDG_CACHE_HOME/dutch-data` → `~/.cache/dutch-data` | One SQLite file per source |
 | `CACHE_DISABLED` | `false` | Fetch everything live |
+| `WETTEN_INDEX` | `on` | Build the local legislation search index (`wetten-index.db` in `CACHE_DIR`) in the background; `off`, `false` or `0`: wetten tools answer live only |
 | `LOG_LEVEL` | `info` (`warn` for CLI runs) | `error`, `warn`, `info`, `debug`; logs go to stderr |
 | `HOST` | `127.0.0.1` | HTTP mode. The Docker image sets `0.0.0.0` |
 | `PORT` | `3000` | HTTP mode |
