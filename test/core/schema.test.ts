@@ -54,7 +54,7 @@ function listEntry(): unknown {
     title: search.title,
     description: search.description,
     inputSchema: inputJsonSchema(search.parameters),
-    annotations: { title: search.title, readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   };
 }
 
@@ -67,9 +67,9 @@ describe("schema helpers", () => {
     expectParity(search);
     const zod = snapshotTool("rechtspraak_search");
     expect(JSON.stringify(inputJsonSchema(search.parameters)).length).toBeLessThanOrEqual(JSON.stringify(zod.inputSchema).length);
-    // the spec's 1 890 bytes is not reachable: McpServer's own annotations (title again, destructiveHint,
-    // idempotentHint) add 85 bytes, accepted in the spec; measured with McpTest: 2 010 bytes, zod 1 955
-    expect(JSON.stringify(listEntry()).length).toBeLessThanOrEqual(JSON.stringify(zod).length + 85);
+    // the spec's 1 890 bytes is not reachable: McpSchema always adds destructiveHint and idempotentHint (the duplicate
+    // annotations.title is dropped, src/app/mcp/toolkit.ts); measured with McpTest: 1 973 bytes, zod 1 955
+    expect(JSON.stringify(listEntry()).length).toBeLessThanOrEqual(JSON.stringify(zod).length + 20);
   });
 
   test("every helper sets the description", () => {

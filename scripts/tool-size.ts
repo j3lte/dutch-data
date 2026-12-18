@@ -17,14 +17,15 @@ import { loggerLayer } from "../src/core/log.ts";
 
 /** Bytes of tool JSON per source. Raise a budget only with a reason: every byte is paid on every prompt. */
 export const BUDGETS: Readonly<Record<string, number>> = {
-  "dutch-data": 450,
-  cbs: 17_300,
-  // politie and tk set from the Effect app's measurement (22 106 and 27 851 bytes; the McpServer annotations add
-  // ~85 bytes per tool over the old SDK's list)
-  politie: 22_500,
-  tk: 28_200,
-  rechtspraak: 9_200,
-  overheid: 9_100,
+  "dutch-data": 420,
+  // set from the Effect app's measurement without the duplicate annotations.title (tk 26 631, politie 21 191, cbs
+  // 15 941, rechtspraak 8 499, overheid 8 404 bytes) plus a little headroom; destructiveHint and idempotentHint, which
+  // McpSchema always adds, cost ~45 bytes per tool over 0.2.0's list
+  cbs: 16_200,
+  politie: 21_500,
+  tk: 27_000,
+  rechtspraak: 8_700,
+  overheid: 8_600,
 };
 
 export interface ToolSize {

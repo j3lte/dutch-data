@@ -4,7 +4,7 @@
  * served stale data, a second text block with the stale lines. No `structuredContent`, no `outputSchema`.
  */
 import { Context, Effect, Layer, Schema } from "effect";
-import { McpProtocol, McpServer, Tool, Toolkit } from "effect/ai";
+import { McpProtocol, McpSchema, McpServer, Tool, Toolkit } from "effect/ai";
 import { runTool } from "../../core/runner.ts";
 import type { Config } from "../../core/config.ts";
 import type { Source, ToolDef, ToolServices } from "../../core/tool.ts";
@@ -76,6 +76,30 @@ function makeTool(def: ToolDef) {
   return def.title === undefined ? tool : tool.annotate(Tool.Title, def.title);
 }
 
+/**
+ * The tool without `annotations.title`: McpServer copies `Tool.Title` there and to the top-level `title`, which is
+ * all clients read; the copy cost every tools/list a second title per tool. The hints stay as they are: McpSchema's
+ * ToolAnnotations constructor puts destructiveHint and idempotentHint back (with their spec defaults) when they are
+ * left out, so they cannot be dropped through the public API.
+ */
+export function withoutAnnotationTitle(tool: McpSchema.Tool): McpSchema.Tool {
+  if (tool.annotations?.title === undefined) return tool;
+  const { title: _title, ...hints } = tool.annotations;
+  return new McpSchema.Tool({ ...tool, annotations: hints });
+}
+
+/**
+ * McpServer with `addTool` wrapped, which is the documented way to change what a Toolkit registers (McpServer's own
+ * docs: wrap the service with object spread to override `addTool`; toolkit registration calls it).
+ */
+const leanToolServer = Layer.effect(
+  McpServer.McpServer,
+  Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    return McpServer.McpServer.of({ ...server, addTool: (o) => server.addTool({ ...o, tool: withoutAnnotationTitle(o.tool) }) });
+  }),
+);
+
 function content(result: { readonly text: string; readonly stale: readonly string[] }): Content {
   const blocks: Content = [{ type: "text", text: result.text }];
   if (result.stale.length) blocks.push({ type: "text", text: result.stale.join("\n") });
@@ -102,5 +126,5 @@ export function toolRegistrations(config: Config, list: readonly Source[] = sour
     }),
   );
   const mappers = Object.fromEntries(defs.map((d) => [d.name, content]));
-  return McpServer.toolkit(kit, { content: mappers } as never).pipe(Layer.provide(handlers)) as Layer.Layer<never, never, ToolServices | McpServer.McpServer>;
+  return McpServer.toolkit(kit, { content: mappers } as never).pipe(Layer.provide(handlers), Layer.provide(leanToolServer)) as Layer.Layer<never, never, ToolServices | McpServer.McpServer>;
 }

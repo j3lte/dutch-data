@@ -270,14 +270,16 @@ describe("MCP toolkit", () => {
       }),
     ));
 
-  test("tools/list entry size through McpServer: rechtspraak_search-like within zod + 85 bytes", () =>
+  test("tools/list entry size through McpServer: rechtspraak_search-like within zod + 20 bytes", () =>
     runTest(
       Effect.gen(function* () {
         const { tools } = yield* (yield* client(V2025)).listTools();
         const entry = tools.find((t) => t.name === "rechtspraak_search");
         const bytes = JSON.stringify(entry).length;
         const zod = JSON.stringify(snapshotTool("rechtspraak_search")).length;
-        expect(bytes).toBeLessThanOrEqual(zod + 85);
+        // 1 973 bytes, zod 1 955: the hints destructiveHint and idempotentHint McpSchema always adds, minus 0.2.0's
+        // no-title annotations being the same; the duplicate annotations.title is gone (withoutAnnotationTitle)
+        expect(bytes).toBeLessThanOrEqual(zod + 20);
       }),
     ));
 });
@@ -337,6 +339,31 @@ describe("stdio program", () => {
         const out = io.lines() as Array<{ id?: number | null; error?: { code: number }; result?: { tools?: unknown[] } }>;
         expect(out.some((l) => l.error?.code === -32700)).toBe(true);
         expect(out.find((l) => l.id === 2)?.result?.tools?.length).toBe(7);
+        yield* Fiber.interrupt(fiber);
+      }),
+    ));
+
+  test("wire shape: tool annotations without the duplicate title; initialize capabilities", () =>
+    runTest(
+      Effect.gen(function* () {
+        const io = yield* fakeStdio();
+        const config = yield* AppConfig;
+        const fiber = yield* Effect.forkChild(stdioProgram(config, LIST).pipe(Effect.provide(io.layer)));
+        yield* io.send(INIT);
+        yield* waitFor(() => io.lines().length >= 1);
+        yield* io.send(INITIALIZED);
+        yield* io.send(JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }));
+        yield* waitFor(() => io.lines().some((l) => (l as { id?: number }).id === 2));
+        type Line = { id?: number; result?: { capabilities?: unknown; tools?: Array<{ name: string; title?: string; annotations?: unknown }> } };
+        const out = io.lines() as Line[];
+        // logging and completions are advertised by effect's McpServer itself (no option to leave them out)
+        expect(out.find((l) => l.id === 1)?.result?.capabilities).toEqual({ logging: {}, completions: {}, tools: { listChanged: true } });
+        const tools = out.find((l) => l.id === 2)?.result?.tools ?? [];
+        expect(tools.length).toBe(7);
+        // the title is the top-level `title` only. destructiveHint and idempotentHint carry nothing for a read-only tool,
+        // but McpSchema.ToolAnnotations fills them in on construction, so they stay (see withoutAnnotationTitle)
+        for (const t of tools) expect(t.annotations).toEqual({ readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true });
+        expect(tools.find((t) => t.name === "fake_echo")?.title).toBe("Echo");
         yield* Fiber.interrupt(fiber);
       }),
     ));
