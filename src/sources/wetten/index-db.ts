@@ -98,6 +98,8 @@ export interface IndexDb {
   switchGeneration(gen: number, meta: { builtAt: number; coverageFrom: string }): Effect.Effect<boolean>;
   /** After a catch-up of the current generation: when, and the day the index now covers up to. */
   markCaughtUp(at: number, coverageTo: string): Effect.Effect<void>;
+  /** Regelingen (distinct BWB ids) in the current generation; 0 without one. */
+  regelingen(): Effect.Effect<number>;
   search(q: IndexQuery): Effect.Effect<BwbVersion[]>;
   byBwbId(id: string, peildatum: string): Effect.Effect<BwbVersion | undefined>;
   takeLease(owner: string, ttlMs: number): Effect.Effect<boolean>;
@@ -471,6 +473,12 @@ function currentGen(db: SqliteDb): number | null {
   return numberOf(db.prepare("SELECT value FROM meta WHERE key = 'generation'").get<{ value: string }>()?.value);
 }
 
+function countRegelingen(db: SqliteDb): number {
+  const gen = currentGen(db);
+  if (gen === null) return 0;
+  return db.prepare("SELECT count(DISTINCT bwb_id) AS n FROM versions WHERE gen = ?").get<{ n: number }>(gen)?.n ?? 0;
+}
+
 function readState(db: SqliteDb, now: number, fts: boolean): IndexState {
   const m = metaMap(db);
   const from = m.get("coverage_from");
@@ -778,6 +786,7 @@ function make(st: St): IndexDb {
     upsertVersions: (gen, vs) => withDb(st, false, (db) => upsertAll(db, gen, vs)),
     switchGeneration: (gen, meta) => withDb(st, false, (db) => switchGen(db, gen, meta)),
     markCaughtUp: (at, coverageTo) => withDb(st, undefined, (db) => markCaughtUp(db, at, coverageTo)),
+    regelingen: () => withDb(st, 0, countRegelingen),
     search: (q) => withDb<BwbVersion[]>(st, [], (db, _now, fts) => search(db, fts, q)),
     byBwbId: (id, peildatum) => withDb<BwbVersion | undefined>(st, undefined, (db) => byBwbId(db, id, peildatum)),
     takeLease: (owner, ttlMs) => withDb(st, false, (db, now) => takeLease(db, now, owner, ttlMs)),

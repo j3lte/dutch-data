@@ -79,6 +79,12 @@ export interface Source {
    * -wal/-shm, but only while it carries its application id stamp.
    */
   extraCacheFiles?: readonly ExtraCacheFile[];
+  /**
+   * CLI only, never MCP: `dutch-data <id> <name> [args]` runs the command with its raw arguments (`--help` included)
+   * instead of a tool, for work a person or a spawned child starts (building a local index). The text is printed on
+   * stdout (nothing when empty); a ToolInputError is stderr and exit 1. Checked before the tools.
+   */
+  commands?: ReadonlyMap<string, (args: readonly string[]) => Effect.Effect<string, ToolInputError, ToolServices>>;
   tools: readonly ToolDef[];
 }
 

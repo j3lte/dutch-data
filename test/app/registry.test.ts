@@ -82,12 +82,13 @@ describe("registry", () => {
 });
 
 describe("the real registry (every data source since Task 23)", () => {
-  test("the five data sources in their README order, after the meta source", () => {
-    expect(sources.map((s) => s.id)).toEqual(["dutch-data", "cbs", "politie", "tk", "rechtspraak", "overheid"]);
+  test("the six data sources in their README order, after the meta source", () => {
+    expect(sources.map((s) => s.id)).toEqual(["dutch-data", "cbs", "politie", "tk", "rechtspraak", "wetten", "overheid"]);
   });
 
   test("every data source has at least one raw passthrough, hidden with RAW_TOOLS=false", () => {
-    for (const s of sources) if (s.id !== "dutch-data") expect([s.id, s.tools.some((t) => t.raw)]).toEqual([s.id, true]);
+    // wetten is registered (its `index` command, its index file) before its tools: remove it here with wetten_raw
+    for (const s of sources) if (s.id !== "dutch-data" && s.id !== "wetten") expect([s.id, s.tools.some((t) => t.raw)]).toEqual([s.id, true]);
     const all = enabledTools(cfg()).map((t) => t.name);
     const noRaw = enabledTools(cfg({ RAW_TOOLS: "false" })).map((t) => t.name);
     expect(all).toContain("tk_raw");

@@ -9,10 +9,11 @@ import { makeMetaSource } from "../../src/app/registry.ts";
 import { Cache } from "../../src/core/cache/cache.ts";
 import { AppConfig } from "../../src/core/config.ts";
 import { openDb } from "../../src/db/index.ts";
-import { UpstreamError } from "../../src/core/errors.ts";
+import { ToolInputError, UpstreamError } from "../../src/core/errors.ts";
 import { Upstream } from "../../src/core/http/upstream.ts";
 import { boolDefault, intDefault, optInt, optStr, optStrList, str } from "../../src/core/schema.ts";
 import { defineTool, type Source, type ToolDef } from "../../src/core/tool.ts";
+import { source as wetten } from "../../src/sources/wetten/index.ts";
 import { VERSION } from "../../src/version.ts";
 import { runTest, runTestExit } from "../support/effect.ts";
 import { idIs, INIT_2025_06, INITIALIZED, runMain, spawnMain } from "../support/spawn.ts";
@@ -406,9 +407,9 @@ describe("main.ts (spawned)", () => {
 
   test("OUTPUT_FORMAT=json + mcp --toon answers in TOON (the flag wins)", async () => {
     const text = await sourcesText(mcp(["--toon"], { OUTPUT_FORMAT: "json" }));
-    // TOON on the real registry: indented keys, a counted list of the five sources, inline tool lists
+    // TOON on the real registry: indented keys, a counted list of the six sources, inline tool lists
     expect(text).toStartWith("server:\n  name: dutch-data\n");
-    expect(text).toContain("\nsources[5]:\n  - id: cbs\n");
+    expect(text).toContain("\nsources[6]:\n  - id: cbs\n");
     expect(text).toContain("\n  - id: tk\n    name: Tweede Kamer open data\n");
     expect(text).toMatch(/\n {4}tools\[31\]: tk_members,tk_person,[a-z_,]+,tk_raw\n/);
     expect(() => JSON.parse(text)).toThrow();
@@ -559,5 +560,86 @@ describe("process mode and extra cache files", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("source commands", () => {
+  const commands: Source["commands"] = new Map<string, (args: readonly string[]) => Effect.Effect<string, ToolInputError>>([
+    ["hello", (args: readonly string[]) => Effect.succeed(`hello ${args.join(" ")}`)],
+    ["silent", () => Effect.succeed("")],
+    ["boom", () => Effect.fail(new ToolInputError({ message: "boom failed" }))],
+    // same name as the tool: the command wins
+    ["person", () => Effect.succeed("the command")],
+  ]);
+  const CMD: Source = { ...FAKE, id: "cmd", tools: [person], commands };
+  const CMD_ONLY: Source = { ...FAKE, id: "only", name: "Only commands", tools: [], commands };
+  const CMD_LIST: readonly Source[] = [makeMetaSource([CMD, CMD_ONLY]), CMD, CMD_ONLY];
+
+  async function mainCmd(argv: readonly string[], env: Record<string, string> = {}) {
+    const dir = mkdtempSync(join(tmpdir(), "dutch-data-cli-"));
+    let out = "";
+    let err = "";
+    const io: CliIO = { out: (s) => void (out += s), err: (s) => void (err += s) };
+    try {
+      const exit = await Effect.runPromiseExit(cliMain(argv, { CACHE_DIR: dir, ...env }, io, CMD_LIST));
+      return { code: Exit.isSuccess(exit) ? 0 : Runtime.getErrorExitCode(Cause.squash(exit.cause)), out, err };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  test("a command gets its arguments (and --help) and prints its text; checked before the tools", async () => {
+    expect(await mainCmd(["cmd", "hello", "a", "--b", "--json"])).toEqual({ code: 0, out: "hello a --b\n", err: "" });
+    expect((await mainCmd(["cmd", "hello", "--help"])).out).toBe("hello --help\n");
+    expect((await mainCmd(["cmd", "person", "Rutte"])).out).toBe("the command\n");
+  });
+
+  test("an empty text prints nothing; a failure is stderr and exit 1", async () => {
+    expect(await mainCmd(["cmd", "silent"])).toEqual({ code: 0, out: "", err: "" });
+    expect(await mainCmd(["cmd", "boom"])).toEqual({ code: 1, out: "", err: "boom failed\n" });
+  });
+
+  test("an unknown command still errors, and the source help lists the commands", async () => {
+    const r = await mainCmd(["cmd", "nope"]);
+    expect(r.code).toBe(1);
+    expect(r.err).toStartWith('unknown command "nope" for cmd');
+    expect(r.err).toContain("  hello");
+    const help = await mainCmd(["cmd"]);
+    expect(help.out).toContain("  person ");
+    expect(help.out).toContain("  hello ");
+    expect(help.out).toContain("  boom ");
+  });
+
+  test("a source with only commands is listed in the help and refused when SOURCES leaves it out", async () => {
+    expect((await mainCmd([])).out).toContain("  only         Only commands");
+    const r = await mainCmd(["only", "hello"], { SOURCES: "cmd" });
+    expect(r).toMatchObject({ code: 1, out: "" });
+    expect(r.err).toStartWith("Only commands is not in SOURCES (cmd)");
+  });
+
+  test("wetten index: unknown flag and unknown wetten command are errors, --help is the usage", async () => {
+    const wettenList: readonly Source[] = [makeMetaSource([wetten]), wetten];
+    const run = async (argv: readonly string[]) => {
+      const dir = mkdtempSync(join(tmpdir(), "dutch-data-cli-"));
+      let out = "";
+      let err = "";
+      const io: CliIO = { out: (s) => void (out += s), err: (s) => void (err += s) };
+      try {
+        const exit = await Effect.runPromiseExit(cliMain(argv, { CACHE_DIR: dir, WETTEN_INDEX: "off" }, io, wettenList));
+        return { code: Exit.isSuccess(exit) ? 0 : Runtime.getErrorExitCode(Cause.squash(exit.cause)), out, err, files: readdirSync(dir) };
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    };
+    const bad = await run(["wetten", "index", "--bogus"]);
+    expect(bad.code).toBe(1);
+    expect(bad.err).toStartWith("unknown flag --bogus");
+    expect(bad.files).toEqual([]);
+    const foo = await run(["wetten", "foo"]);
+    expect(foo.code).toBe(1);
+    expect(foo.err).toStartWith('unknown command "foo" for wetten');
+    const help = await run(["wetten", "index", "--help"]);
+    expect(help.code).toBe(0);
+    expect(help.out).toStartWith("dutch-data wetten index [--quiet] [--catch-up]");
   });
 });

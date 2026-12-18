@@ -125,6 +125,8 @@ const pageInto = Effect.fn("wetten.pageInto")(function* (db: IndexDb, owner: str
     if (!(yield* db.upsertVersions(gen, p.versions))) return yield* new IndexAborted({ reason: `generation ${gen} was taken over` });
     if (!(yield* db.renewLease(owner))) return yield* new IndexAborted({ reason: "lease lost" });
     count += p.versions.length;
+    // progress for `dutch-data wetten index`, which raises the CLI's log level to info for it
+    yield* Effect.logInfo("wetten index page").pipe(Effect.annotateLogs({ records: count, total: p.total }));
     start = yield* nextStart(p, start);
   }
   return count;

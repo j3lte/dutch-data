@@ -44,7 +44,8 @@ describe("registry", () => {
   test("every data source has a raw passthrough, and the server instructions name each one", () => {
     const text = instructions(cfg());
     for (const s of sources) {
-      if (s.id === "dutch-data") continue;
+      // wetten is registered (its `index` command, its index file) before its tools: remove it here with wetten_raw
+      if (s.id === "dutch-data" || s.id === "wetten") continue;
       const raw = s.tools.filter((t) => t.raw).map((t) => t.name);
       expect([s.id, raw.length > 0]).toEqual([s.id, true]);
       for (const name of raw) expect(text).toContain(name);
