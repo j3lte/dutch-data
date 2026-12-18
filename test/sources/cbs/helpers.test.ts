@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { ToolInputError } from "../../../src/core/errors.ts";
 import { searchTerms } from "../../../src/sources/cbs/catalog.ts";
-import { bandShares, pyramidSpec, rankBands, sexSel } from "../../../src/sources/cbs/demography.ts";
+import { ageStats, bandShares, pyramidSpec, rankBands, sexSel } from "../../../src/sources/cbs/demography.ts";
 import { rawPage, rawRequest, rawUrl } from "../../../src/sources/cbs/explore.ts";
 import { measureOf, v3Properties, type V3DataProperty } from "../../../src/sources/cbs/meta.ts";
 import { pushTo } from "../../../src/lib/multimap.ts";
@@ -241,6 +241,55 @@ describe("population helpers", () => {
     ["top 2 lowest pct", { top: 2, sortBy: "pct" as const, ascending: true }, [30, 70]],
   ])("rankBands: %s", (_name, o, want) => {
     expect(rankBands([...banded], "v", o).map((r) => r.v)).toEqual(want);
+  });
+});
+
+describe("ageStats (mean and median age from single years)", () => {
+  const ageOf = new Map([
+    ["a0", 0],
+    ["a1", 1],
+    ["a2", 2],
+    ["a105", 105],
+  ]);
+  function rows(region: string, counts: Record<string, number | null>): Row[] {
+    return Object.entries(counts).map(([id, v]) => ({ RegioS: region, Leeftijd: id, Leeftijd_titel: id, v }));
+  }
+  test("weighted mean counts single year a as a + 0.5; median interpolated within the year that reaches 50 %", () => {
+    // 10 × 0.5 + 30 × 1.5 + 10 × 2.5 = 75 over 50 people = 1.5; half (25) is reached in age 1: 1 + (25 - 10) / 30 = 1.5
+    expect(ageStats(rows("NL01", { a0: 10, a1: 30, a2: 10 }), "v", ageOf)).toEqual([{ RegioS: "NL01", v: 50, gemiddeldeLeeftijd: 1.5, mediaanLeeftijd: 1.5 }]);
+  });
+  test("the open class 105+ counts as 105.5", () => {
+    // (1 × 0.5 + 1 × 105.5) / 2 = 53
+    expect(ageStats(rows("GM1", { a0: 1, a105: 1 }), "v", ageOf)[0]?.gemiddeldeLeeftijd).toBe(53);
+  });
+  test("one row per region; codes outside the single years (total, overlapping 95+) are ignored", () => {
+    const r = ageStats([...rows("A", { a0: 1, a1: 1, "10000": 999, p95: 999 }), ...rows("B", { a2: 4 })], "v", ageOf);
+    expect(r).toEqual([
+      { RegioS: "A", v: 2, gemiddeldeLeeftijd: 1, mediaanLeeftijd: 1 },
+      { RegioS: "B", v: 4, gemiddeldeLeeftijd: 2.5, mediaanLeeftijd: 2.5 },
+    ]);
+  });
+  test("a region with a missing count or nobody gets null, not a mean over part of the ages", () => {
+    const r = ageStats([...rows("A", { a0: 5, a1: null }), ...rows("B", { a0: 0, a1: 0 }), ...rows("C", { a0: null })], "v", ageOf);
+    expect(r.map((x) => [x.RegioS, x.v, x.gemiddeldeLeeftijd, x.mediaanLeeftijd])).toEqual([
+      ["A", null, null, null],
+      ["B", 0, null, null],
+      ["C", null, null, null],
+    ]);
+  });
+  test("men and women stay apart (grouped by every dimension except Leeftijd)", () => {
+    const r = ageStats(
+      [
+        { Geslacht: "3000", Leeftijd: "a0", v: 1 },
+        { Geslacht: "4000", Leeftijd: "a2", v: 1 },
+      ],
+      "v",
+      ageOf,
+    );
+    expect(r.map((x) => [x.Geslacht, x.gemiddeldeLeeftijd])).toEqual([
+      ["3000", 0.5],
+      ["4000", 2.5],
+    ]);
   });
 });
 

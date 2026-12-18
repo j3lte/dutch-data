@@ -4,7 +4,7 @@
  */
 import { Effect, Schema } from "effect";
 import { fromPure, inputError } from "../../core/errors.ts";
-import { boolDefault, intDefault, oneOfDefault, optInt, optOneOf, optStr, str } from "../../core/schema.ts";
+import { boolDefault, intDefault, oneOfDefault, optBool, optInt, optOneOf, optStr, str } from "../../core/schema.ts";
 import { defineTool, type ToolDef } from "../../core/tool.ts";
 import { migration, migrationByCountry, origin, population, pyramid } from "./demography.ts";
 import { codes, methodology, rawQuery, searchTables, tableInfo } from "./explore.ts";
@@ -267,6 +267,7 @@ const populationTool = defineTool({
     within: WITHIN,
     period: PERIOD,
     ageBands: optStr("`0-17,18-64,65+` (upper age included; `0 tot 18` = 0-17) or Leeftijd codes."),
+    gemiddeldeLeeftijd: optBool("Mean + median age per region from single years, one row each; top ranks on it."),
     sex: SEX,
     measures: optStr("Default `M000352` (1 January); `M000365` = average."),
     top: top("N highest rows (by sortBy with bands)."),

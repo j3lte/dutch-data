@@ -455,6 +455,37 @@ describe("demographic shortcuts", () => {
     ]);
     expect(uniform(r.rijen)).toBe(true);
   });
+  test("cbs_population gemiddeldeLeeftijd: one row per region with mean and median age, no age column", async () => {
+    const r = await call("cbs_population", { regions: "Utrecht (PV)", gemiddeldeLeeftijd: true, period: "2025" });
+    // one person per single year 0..104 and 105+ (counted as 105.5): mean 53.0
+    expect(r.rijen).toEqual([{ bevolking_op_1_januari: 2 * 10 * 106 * 2, gemiddeldeLeeftijd: 53, mediaanLeeftijd: 53 }]);
+    expect(r.kolommen.gemiddeldeLeeftijd?.id).toBe("berekend");
+    expect(r.kolommen.gemiddeldeLeeftijd?.titel).toContain("105");
+    expect(r.let).toContain("105.5");
+    expect(observationCalls().length).toBe(1);
+    // the single years only: no total, no overlapping "95 jaar of ouder"
+    const url = decodeURIComponent(observationCalls().at(-1)?.url ?? "");
+    expect(url).not.toContain("'10000'");
+    expect(url).not.toContain("'p95'");
+  });
+  test("cbs_population gemiddeldeLeeftijd: rows planned per region (every gemeente fits), ranked on the mean", async () => {
+    // 7 gemeenten planned (1 period): 7 rows, not 7 × 106 ages; the abolished GM0001 has no observations
+    const all = await call("cbs_population", { level: "gemeente", gemiddeldeLeeftijd: true, maxRows: 7 });
+    expect(all.rijen.length).toBe(6);
+    expect(uniform(all.rijen)).toBe(true);
+    const oldest = await call("cbs_population", { level: "gemeente", gemiddeldeLeeftijd: true, top: 1 });
+    expect(oldest.rijen).toEqual([{ RegioS: "GM1695", RegioS_titel: "Noord-Beveland", bevolking_op_1_januari: 3 * 147 * 2, gemiddeldeLeeftijd: 62.1, mediaanLeeftijd: 69.3 }]);
+    const youngest = await call("cbs_population", { level: "gemeente", within: "Zeeland", gemiddeldeLeeftijd: true, top: 1, ascending: true });
+    expect(youngest.rijen.map((x) => [x.RegioS, x.gemiddeldeLeeftijd])).toEqual([["GM1714", 53]]);
+  });
+  test("cbs_population gemiddeldeLeeftijd: refused with ageBands or two measures, before any data request", async () => {
+    const n = observationCalls().length;
+    const bands = await call("cbs_population", { regions: "NL01", gemiddeldeLeeftijd: true, ageBands: "65+" }).catch((e: unknown) => e);
+    expect(bands).toBeInstanceOf(ToolInputError);
+    const two = await call("cbs_population", { regions: "NL01", gemiddeldeLeeftijd: true, measures: "Bevolking op 1 januari,Gemiddelde bevolking" }).catch((e: unknown) => e);
+    expect(two).toBeInstanceOf(ToolInputError);
+    expect(observationCalls().length).toBe(n);
+  });
   test("cbs_population without bands: plain query with server-side top", async () => {
     const r = await call("cbs_population", { level: "gemeente", top: 1 });
     expect(r.rijen.map((x) => x.RegioS)).toEqual(["GM0363"]);

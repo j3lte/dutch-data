@@ -180,6 +180,16 @@ export const cases: LiveCase[] = [
     },
   },
   {
+    name: "population average age: NL01 near 42, every gemeente in one call",
+    async run() {
+      const nl = await result("cbs_population", { gemiddeldeLeeftijd: true, period: "2025" });
+      const mean = nl.rijen[0]?.gemiddeldeLeeftijd as number;
+      assert(mean > 41 && mean < 44.5, `NL01 mean age ${mean}`);
+      const gm = await result("cbs_population", { level: "gemeente", gemiddeldeLeeftijd: true });
+      assert(gm.rijen.length > 300 && gm.rijen.every((x) => typeof x.gemiddeldeLeeftijd === "number"), `${gm.rijen.length} gemeenten`);
+    },
+  },
+  {
     name: "period the table lacks",
     async run() {
       try {

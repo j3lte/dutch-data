@@ -84,6 +84,9 @@ const ADDED_SINCE_020: Record<string, Record<string, Record<string, unknown>>> =
       description: "Area name ('Utrecht', 'provincie Gelderland', 'Lombok Utrecht'): rows inside it only. OGC API, ArcGIS, WFS.",
     },
   },
+  cbs_population: {
+    gemiddeldeLeeftijd: { type: "boolean", description: "Mean + median age per region from single years, one row each; top ranks on it." },
+  },
   overheid_get: {
     body: { type: "string", description: "Query body; makes it a POST (JSON, else a form)." },
   },
