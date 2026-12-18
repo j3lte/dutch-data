@@ -107,7 +107,8 @@ descending. `type` forces the access type of a direct URL it can't be guessed fr
   package_list and organization_list). `overheid_get` refuses binary files (PDF, images, zip, Office); an
   `application/octet-stream` answer is read and refused only when its body is binary (JSON and text files are often
   served that way). `overheid_get` also refuses JSON over 512 KB (use the API's paging) and cuts text at 100 000
-  characters.
+  characters; when the whole reply is needed and a shell is available, the refusal names the CLI command with
+  `--full` that writes it to a file: read parts of that file (`jq`, `head`), never the whole file into the chat.
 - `overheid_query` and `overheid_get` fetch public http(s) hosts only: private/internal addresses are refused.
 - Cite `request` (the exact upstream URL) and the catalog page.
 
@@ -127,8 +128,7 @@ paste a key into the chat. RDW needs no key (an app token would only raise the r
   politie-data: crime figures, wanted/missing persons; tk_* for tweede-kamer: votes, motions, MPs, parliamentary
   papers; rechtspraak_* for rechtspraak: court rulings by ECLI); don't hand-roll queries against those APIs.
 - Otherwise use `overheid_query`; for protocols it doesn't speak (SRU, Luchtmeetnet, OpenBesluitvorming, Woo,
-  TenderNed) call `api.basis` with `overheid_get` (GET only; Rijkswaterstaat's DD-API needs POST, so only describe
-  that request). Request patterns: [references/apis.md](references/apis.md).
+  TenderNed) call `api.basis` with `overheid_get` (`body` makes it a POST, e.g. Rijkswaterstaat's DD-API). Request patterns: [references/apis.md](references/apis.md).
 - Catalog query syntax, fields and quirks (for `overheid_ckan`): [references/catalogus.md](references/catalogus.md).
 
 ## Answering

@@ -203,7 +203,7 @@ Which government source/API answers a data need; query Socrata/ArcGIS/OGC/WFS/CS
 | `overheid_sources` | Curated list of Dutch government data sources |
 | `overheid_query` | Query a dataset through its own API |
 | `overheid_catalog_overview` | data.overheid.nl catalog in numbers |
-| `overheid_get` | GET a government API URL |
+| `overheid_get` | GET or POST a government API URL |
 | `overheid_ckan` | Raw data.overheid.nl CKAN action |
 
 <!-- sources:end -->

@@ -413,6 +413,20 @@ describe("overheid_get: SSRF guard, no credentials", () => {
     expect((t.tekst as string).length).toBe(100_000);
     expect(await fails("overheid_get", { url: `${PUBLIC}/big.json` }, route)).toBeInstanceOf(ToolInputError);
   });
+  test("the 512 KB cap: the refusal names the CLI's --full with a file; --full (fullOutput) returns it whole", async () => {
+    const big = { big: "y".repeat(600 * 1024) };
+    const e = await fails("overheid_get", { url: `${PUBLIC}/big.json`, body: "{}" }, () => json(big));
+    expect(e).toBeInstanceOf(ToolInputError);
+    const hint = (e as ToolInputError).hint ?? "";
+    expect(hint).toContain("--full");
+    expect(hint).toContain("> /tmp/");
+    expect(hint).toContain("--body");
+    const r = await runTest(callE("overheid_get", { url: `${PUBLIC}/big.json` }), { route: () => json(big), fullOutput: true });
+    expect((r.big as string).length).toBe(600 * 1024);
+    const t = await runTest(callE("overheid_get", { url: `${PUBLIC}/xml` }), { route: () => text(`<r>${"x".repeat(150_000)}</r>`, 200, "application/xml"), fullOutput: true });
+    expect(t.afgekapt).toBeUndefined();
+    expect((t.tekst as string).length).toBe(150_007);
+  });
   test("a body over 512 KB is cut at 512 KB without reading the rest", async () => {
     let pulled = 0;
     const route: Route = () =>

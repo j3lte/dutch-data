@@ -27,7 +27,8 @@ Agents are welcome to help, but you post the issue, so you own it:
 
 ## Pull requests
 
-Open an issue first and wait until it is accepted: a pull request without one is closed. When it is accepted:
+Open an issue first and wait until it is accepted: a pull request without one is closed. (This is for external
+contributors; the maintainer may open pull requests directly.) When it is accepted:
 
 1. Read [`AGENTS.md`](./AGENTS.md): the coding standards, hard rules and acceptance checklist apply to every change,
    whether a person or an agent writes it.
@@ -37,4 +38,4 @@ Open an issue first and wait until it is accepted: a pull request without one is
 5. A changed source: `CACHE_DIR=$(mktemp -d) bun run test:live <source>` passes (it calls the real API, so keep it polite).
 
 New sources follow [`docs/adding-a-source.md`](./docs/adding-a-source.md), after their "New data source" issue is
-accepted.
+accepted (external contributors; the maintainer may start one directly).

@@ -70,9 +70,12 @@ Header `Authorization: <key>` (no "Bearer"). No key → 401; the anonymous share
 dataset `etmaalgegevensKNMIstations` (check the catalog at dataplatform.knmi.nl). Time series per point: EDR API (separate key).
 
 ## Rijkswaterstaat WaterWebservices (DD-API 2.0) ✅
-The old host `waterwebservices.rijkswaterstaat.nl` (`…_DBO` paths) is switched off (404). The tools are GET-only, so give
-the user these requests instead of calling them. POST JSON to
-`https://ddapi20-waterwebservices.rijkswaterstaat.nl/`:
+The old host `waterwebservices.rijkswaterstaat.nl` (`…_DBO` paths) is switched off (404). Call these with `overheid_get`:
+`url` = `https://ddapi20-waterwebservices.rijkswaterstaat.nl/` + the path, `body` = the JSON (a body makes it a POST).
+Keep periods short (a day of 10-minute values for one location is ~130 KB; replies over 512 KB are refused). The
+full catalog (7.5 MB; 1.6 MB with only `Grootheden` and `Compartimenten`) is too big for `overheid_get`: use a known
+location code (below), or from a shell write it to a file with the CLI's `--full` and read parts of it with `jq`:
+`dutch-data overheid get <url> --body '<json>' --full > /tmp/catalogus.json`.
 - `METADATASERVICES/OphalenCatalogus` (`{"CatalogusFilter":{"Grootheden":true,"Compartimenten":true}}`) → `LocatieLijst`
   (2 492 locations; `Code` is a name such as `hoekvanholland`, `lobith.bovenrijn.haven`; `Lat`/`Lon` ETRS89), `AquoMetadataLijst`.
 - `ONLINEWAARNEMINGENSERVICES/OphalenLaatsteWaarnemingen`:
