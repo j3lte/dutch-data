@@ -13,15 +13,15 @@ const trafficTool = defineTool({
   name: "ndw_traffic_now",
   title: "Traffic jams, accidents and roadworks now",
   description:
-    "Jams, accidents, roadworks on Dutch roads now (NDW, each minute): road, from/to, delay, queue km, since; " +
-    "totalen over all matches. Filter: road, provincie, place (15 km). Planned: CLI `dutch-data ndw roadworks-planned`.",
+    "Jams, accidents, roadworks on Dutch roads now (NDW, per min): road, from/to, delay, queue km; " +
+    "totalen over all matches. Filter: road, provincie, place. Planned: CLI `dutch-data ndw roadworks-planned`.",
   parameters: Schema.Struct({
     wegnummer: optStr("Road, e.g. A2, N201.", { trim: true, min: 1 }),
     provincie: optOneOf("Provincie.", PROVINCIES),
-    bij: optStr("Place or address: situations within 15 km, nearest first.", { trim: true, min: 2 }),
+    bij: optStr("Place or address: within 15 km, nearest first.", { trim: true, min: 2 }),
     soort: oneOfDefault("What to list.", TRAFFIC_SOORTEN, "alles"),
-    groepeerOp: optOneOf("Sums per road or provincie.", TRAFFIC_GROEPEN),
-    limit: intDefault("Max rows.", 20, { min: 1, max: 100 }),
+    groepeerOp: optOneOf("groepen (sums per road/provincie), not situaties.", TRAFFIC_GROEPEN),
+    limit: intDefault("Max situaties or groepen.", 20, { min: 1, max: 100 }),
   }),
   readOnly: true,
   handler: (input) => trafficNow(input),

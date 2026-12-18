@@ -94,14 +94,18 @@ flags.) Then read the file with `jq` or `head`. The first run downloads the feed
 - `totalen` (always there) sums every situation left after the filters, also the ones `limit` cuts off: answer "how
   many km of jam" from it, never by adding up the rows. `perSoort` counts per soort, `fileKmTotaal` and
   `vertragingMinTotaal` add up queue km and delay minutes, `langsteFile` is the longest queue (`weg`, `van`, `tot`,
-  `km`). `onbekend` counts jams (soort `file`) without a queue length or delay: they are left out of the sums, so a
-  sum is a lower bound when `onbekend` is not 0. Delay minutes added up over jams on different roads are a rough
+  `km`, jams only). `onbekend` counts jams (soort `file`) without a queue length or delay: they are left out of the
+  sums, so a sum is a lower bound (a `let` note says "ondergrens"). Often most jams have neither, outside rush hour:
+  then report the number of jams, not only the km. Queue km on an accident or roadworks counts in the sums. Delay minutes added up over jams on different roads are a rough
   measure, not anyone's travel time. Snapshot only: NDW keeps no history, so no "filezwaarte" over a day.
 - `groepeerOp: weg` / `provincie` returns `groepen` instead of `situaties`: per road or provincie `situaties`,
-  `files` (jams), `fileKm`, `vertragingMin`, most queue km first; `limit` caps the groups. Roads are grouped by
-  `weg` (the primary point's road; `ookWeg` is not counted twice). Provinces use the same PDOK outlines as the
-  `provincie` filter (the first call loads all 12); a situation outside all of them, or without lat/lon or road, is
-  in group `onbekend`, always last. Combine with `soort: file` for jams only.
+  `files` (jams), `fileKm`, `vertragingMin`; most queue km first, then most jams. `limit` caps the groups, but
+  `onbekend` always stays (last), so the groups add up to `aantal`; `aantalGroepen` counts them all. Roads are
+  grouped by `weg` (the primary point's road; `ookWeg` is not counted twice); with `wegnummer` every match counts
+  under that road, also one found through `ookWeg`. Provinces use the same PDOK outlines as the `provincie` filter
+  (the first call loads all 12); a situation outside all of them, or without lat/lon or road, is in group
+  `onbekend`. When an outline can't be loaded, its situations go to `onbekend` and `fout` names the province.
+  Combine with `soort: file` for jams only.
 - `wat` says what happens, as DATEX codes: `stationaryTraffic`, `slowTraffic`, `laneClosures`, `carriagewayClosures`,
   `roadClosed`, `lanesDeviated`, `speedRestrictionInOperation`, `hardShoulderRunningInOperation` (spitsstrook open),
   `brokenDownVehicle`, `bridgeSwingInOperation`; without a detail, the record type (`VehicleObstruction`,

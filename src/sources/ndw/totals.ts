@@ -40,7 +40,8 @@ function tenth(n: number): number {
 
 function longest(rows: readonly Measured[]): Measured | undefined {
   let best: Measured | undefined;
-  for (const r of rows) if (r.fileKm !== null && (best === undefined || r.fileKm > (best.fileKm ?? 0))) best = r;
+  // a queue length on roadworks or an accident is no jam
+  for (const r of rows) if (r.soort === "file" && r.fileKm !== null && (best === undefined || r.fileKm > (best.fileKm ?? 0))) best = r;
   return best;
 }
 
@@ -68,7 +69,7 @@ export function totals(rows: readonly Measured[]): Totalen {
 
 function byKm(a: Groep, b: Groep): number {
   const unknown = Number(a.groep === ONBEKEND) - Number(b.groep === ONBEKEND);
-  return unknown || b.fileKm - a.fileKm || b.vertragingMin - a.vertragingMin || b.situaties - a.situaties || a.groep.localeCompare(b.groep);
+  return unknown || b.fileKm - a.fileKm || b.files - a.files || b.vertragingMin - a.vertragingMin || b.situaties - a.situaties || a.groep.localeCompare(b.groep);
 }
 
 /** Rows per group name (`key` gives ONBEKEND when it can't tell), most queue km first, onbekend last. */

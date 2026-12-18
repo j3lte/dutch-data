@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { gzipSync } from "node:zlib";
-import { Effect } from "effect";
+import { Effect, Fiber } from "effect";
 import { TestClock } from "effect/testing";
 import { json, type Route, runTest, world } from "../../support/effect.ts";
 import { callE, feeds, fixtureXml } from "./helpers.ts";
@@ -246,7 +246,49 @@ describe("ndw_traffic_now totalen and groepeerOp", () => {
     expect(all.reduce((n, g) => n + (g.situaties as number), 0)).toBe(120);
   });
 
-  test("limit caps the groups", async () => {
-    expect(((await big({ groepeerOp: "weg", limit: 1 })).groepen as Row[]).map((g) => g.groep)).toEqual(["A50"]);
+  test("limit caps the groups but keeps onbekend, so groepen still add up to aantal; aantalGroepen counts them all", async () => {
+    const r = await big({ groepeerOp: "weg", limit: 1 });
+    const groepen = r.groepen as Row[];
+    expect(groepen.map((g) => g.groep)).toEqual(["A50", "onbekend"]);
+    expect(r.aantalGroepen).toBeGreaterThan(2);
+    expect((await big({ groepeerOp: "weg" })).aantalGroepen).toBe(((await big({ groepeerOp: "weg" })).groepen as Row[]).length);
+  });
+
+  test("wegnummer with groepeerOp weg: matches through ookWeg count under the asked road", async () => {
+    expect((await big({ wegnummer: "A59", groepeerOp: "weg" })).groepen).toEqual([{ groep: "A59", situaties: 20, files: 20, fileKm: 45, vertragingMin: 416 }]);
+    expect(((await big({ wegnummer: "a2", groepeerOp: "weg" })).groepen as Row[]).map((g) => g.groep)).toEqual(["A2"]);
+  });
+
+  test("a province lookup that fails puts its rows in onbekend with a fout; totalen stay", async () => {
+    const down: Route = (u, c) => (u.hostname === "api.pdok.nl" && u.searchParams.get("q") === "Gelderland" ? new Response("boom", { status: 500 }) : bigRoutes(u, c));
+    const r: Record<string, unknown> = await runTest(
+      Effect.gen(function* () {
+        const fiber = yield* Effect.forkChild(callE("ndw_traffic_now", { groepeerOp: "provincie", soort: "file" }));
+        // PDOK's retries back off: advance until they are spent
+        for (let i = 0; i < 600 && !fiber.pollUnsafe(); i++) yield* TestClock.adjust("1 second");
+        return yield* Fiber.join(fiber);
+      }),
+      { route: down, clock: "test" },
+    );
+    expect(r.totalen).toMatchObject({ fileKmTotaal: 184.5 });
+    expect(r.groepen).toEqual([
+      { groep: "Noord-Brabant", situaties: 20, files: 20, fileKm: 45, vertragingMin: 416 },
+      { groep: "onbekend", situaties: 20, files: 20, fileKm: 139.5, vertragingMin: 400 },
+    ]);
+    expect(String(r.fout)).toContain("Gelderland");
+  });
+
+  test("jams without km or delay: a let says the sums are an ondergrens; none, no such note", async () => {
+    expect(String((await big()).let)).toContain("ondergrens");
+    expect(String((await now()).let ?? "")).not.toContain("ondergrens");
+  });
+
+  test("sums take queue km from every soort; langsteFile is a jam only", async () => {
+    const xml = fixtureXml("actueel_beeld.xml");
+    const at = xml.indexOf("</sit:situationRecord>", xml.indexOf('<sit:situation id="NDW06_'));
+    const withQueue = `${xml.slice(0, at)}<sit:queueLength>20000</sit:queueLength>${xml.slice(at)}`;
+    const route: Route = (u, c) => feeds({ traffic: withQueue })(u, c) ?? vild(u, c) ?? pdok(u, c);
+    const r: Record<string, unknown> = await runTest(callE("ndw_traffic_now"), { route });
+    expect(r.totalen).toMatchObject({ fileKmTotaal: 32.3, langsteFile: { weg: "A50", km: 9.3 } });
   });
 });
