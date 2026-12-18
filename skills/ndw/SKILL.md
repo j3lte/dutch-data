@@ -51,22 +51,31 @@ Connect the server:
 ## Interpreting results
 
 - `ndw_traffic_now`: one row per situation. `weg` is the road of the AlertC primary point, `ookWeg` the other road
-  when the secondary point lies on one (a jam onto a junction). `van`/`tot` are VILD point names (junctions, exits),
-  `vertragingMin` the delay in minutes, `fileKm` the queue length, `sinds` the start (local time). Sorted by delay,
-  then queue, then newest; with `bij` by distance (`afstandKm`). `aantal` counts after filters, `totaalLandelijk`
-  every situation in the feed.
+  when the secondary point lies on one (a jam onto a junction). `van`/`tot` are VILD point names (junctions, exits;
+  no hectometre posts: for those use `rws_road` with the road and a km), `vertragingMin` the delay in minutes,
+  `fileKm` the queue length, `sinds` the start (local time). Sorted by delay, then queue, then newest; with `bij` by
+  distance (`afstandKm`). `aantal` counts after filters, `totaalLandelijk` every situation in the feed.
+- `wat` says what happens, as DATEX codes: `stationaryTraffic`, `slowTraffic`, `laneClosures`, `carriagewayClosures`,
+  `roadClosed`, `lanesDeviated`, `speedRestrictionInOperation`, `hardShoulderRunningInOperation` (spitsstrook open),
+  `brokenDownVehicle`, `bridgeSwingInOperation`; without a detail, the record type (`VehicleObstruction`,
+  `GeneralObstruction`, `Accident`). `opmerking` is the operator's text ("Pijlwagen" = an arrow truck
+  guarding a stop or works). `oorzaak` is the cause text, or the cause code in Dutch.
+- `richting` is the AlertC direction along the location table (`positive`/`negative`), not a compass direction:
+  read the direction from `van` → `tot`.
 - `soort`: `file` = stationary or slow traffic; `ongeval` = accident; `werk` = roadworks active now; everything else
-  (broken-down vehicle, hard shoulder in use, bridge swing) is `overig` and only shows with `alles`.
+  (broken-down vehicle, arrow truck, hard shoulder in use, bridge swing) is `overig` and only shows with `alles`.
 - `ndw_bridge_openings`: per bridge (RIS index code `ris`) the next 5 openings; `nuOpen` = an opening is in
-  progress (certain, no end time). `naamBron` says where the name comes from: `FIS (nearest, <m> m)` = the nearest
-  FIS bridge within 150 m, `VILD` = the AlertC point's name, null = unnamed.
+  progress (certain, no end time, started less than 2 hours ago). `naamBron` says where the name comes from:
+  `FIS (nearest, <m> m)` = the nearest FIS bridge within 150 m, `VILD` = the AlertC point's name, null = unnamed.
 
 ## Gotchas
 
 - The road comes from the AlertC code through VILD, not from the feed: near junctions it can be the crossing road.
   A code VILD doesn't know gives `weg: null` (the row stays, with lat/lon); a `let` note says how many.
 - Planned roadworks, travel times, matrix signs and DRIP texts are not in this source yet (follow-up).
-- A bridge can stay `nuOpen` long after it closed when the operator never sends an end time.
+- Operators do not always send the end of an opening: after 2 hours without one, a bridge gets `openSinds` and
+  `nuOpen: false` (a `let` note says how many). Treat it as unknown, not as open.
+- `provincie` is one of the 12 provinces (Friesland is looked up as Fryslân).
 - A first `ndw_bridge_openings` call loads the FIS bridge list (about 10 s); later calls use the cache.
 
 ## Direct API fallback

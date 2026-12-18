@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { gzipSync } from "node:zlib";
 import { Effect } from "effect";
 import { sources } from "../../../src/app/registry.ts";
-import { UpstreamError } from "../../../src/core/errors.ts";
+import { isCounted, UpstreamError } from "../../../src/core/errors.ts";
 import { feedXml, gunzipCapped } from "../../../src/sources/ndw/feed.ts";
 import { source } from "../../../src/sources/ndw/index.ts";
 import { type Route, runTest, world } from "../../support/effect.ts";
@@ -22,8 +22,21 @@ describe("gunzipCapped", () => {
     expect(e).toBeInstanceOf(UpstreamError);
     expect((e as UpstreamError).reason).toBe("refused");
   });
-  test("corrupt gzip is an UpstreamError", () => {
-    expect(() => gunzipCapped(new Uint8Array([31, 139, 8, 0, 1, 2, 3]), 1000)).toThrow(UpstreamError);
+  test("corrupt or truncated gzip is a counted UpstreamError (a read during NDW's rewrite), so the stale value can answer", () => {
+    const whole = gzipSync(Buffer.from("<a>hoi</a>".repeat(50)));
+    for (const bad of [new Uint8Array([31, 139, 8, 0, 1, 2, 3]), whole.subarray(0, whole.length - 8)]) {
+      let e: unknown;
+      try {
+        gunzipCapped(bad, 1000);
+      } catch (x) {
+        e = x;
+      }
+      expect(e).toBeInstanceOf(UpstreamError);
+      expect(isCounted(e)).toBe(true);
+    }
+  });
+  test("a body without the gzip magic (already decoded by fetch) is read as it is", () => {
+    expect(gunzipCapped(new TextEncoder().encode("<?xml version=\"1.0\"?><a/>"), 1000)).toBe('<?xml version="1.0"?><a/>');
   });
 });
 

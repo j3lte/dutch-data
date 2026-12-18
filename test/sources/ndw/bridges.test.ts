@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { Effect } from "effect";
-import { bridgeOpeningsAt } from "../../../src/sources/ndw/bridges.ts";
+import { Effect, Fiber } from "effect";
+import { TestClock } from "effect/testing";
+import { bridgeOpenings, bridgeOpeningsAt } from "../../../src/sources/ndw/bridges.ts";
 import { FIS } from "../../../src/sources/shared/fis.ts";
 import { json, type Route, runTest } from "../../support/effect.ts";
 import { feeds, fixtureXml } from "./helpers.ts";
@@ -108,9 +109,31 @@ describe("ndw_bridge_openings", () => {
     expect(r.aantal).toBe(2);
   });
 
-  test("the tool reads the clock and allows 180 s", async () => {
+  test("the tool allows 180 s and reads the clock: after both planned openings only the open bridge is left", async () => {
     const { source } = await import("../../../src/sources/ndw/index.ts");
     expect(source.tools.find((t) => t.name === "ndw_bridge_openings")?.deadlineSeconds).toBe(180);
-    expect(Effect.isEffect(bridgeOpeningsAt({ limit: 1 }, 0))).toBe(true);
+    const r = await runTest(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(Date.parse("2026-12-19T12:30:00Z"));
+        // the throttle waits on the clock: run the call in a fiber and move time on
+        const fiber = yield* Effect.forkChild(bridgeOpenings({ limit: 20 }));
+        for (let i = 0; i < 20; i++) yield* TestClock.adjust("1 second");
+        return yield* Fiber.join(fiber);
+      }),
+      { route: routes(), clock: "test" },
+    );
+    expect((r.bruggen as unknown as Row[]).map((b) => b.brug.ris)).toEqual(["NLAPN002062253700374"]);
+  });
+
+  test("open for more than 2 hours without an end time: not nuOpen but stale-flagged, after the bridges open now", async () => {
+    const r = await openings({}, undefined, Date.parse("2026-12-18T18:00:00Z"));
+    const apn = r.rows.find((b) => b.brug.ris === "NLAPN002062253700374");
+    expect(apn).toMatchObject({ nuOpen: false, openSinds: "2026-12-18T16:34:42+01:00" });
+    expect(String(r.let)).toMatch(/1 bridge.*more than 2 hours/);
+  });
+
+  test("a feed without publicationTime says unknown time, not 1970", async () => {
+    const r = await openings({}, fixtureXml("brugopeningen.xml").replace(/<com:publicationTime>[^<]*<\/com:publicationTime>/, ""));
+    expect(r.bron).toBe("NDW planningsfeed brugopeningen, unknown time");
   });
 });

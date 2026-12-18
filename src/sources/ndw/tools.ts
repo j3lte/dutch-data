@@ -1,6 +1,7 @@
 /** Tool definitions for NDW: names, descriptions and input schemas (what the model sees). Caveats live in the ndw skill. */
 import { Schema } from "effect";
-import { intDefault, oneOf, oneOfDefault, optStr } from "../../core/schema.ts";
+import { intDefault, oneOf, oneOfDefault, optOneOf, optStr } from "../../core/schema.ts";
+import { PROVINCIES } from "../../lib/provinces.ts";
 import { defineTool, type ToolDef } from "../../core/tool.ts";
 import { FEEDS } from "./feed.ts";
 import { bridgeOpenings } from "./bridges.ts";
@@ -16,7 +17,7 @@ const trafficTool = defineTool({
     "roadworks are not in this source yet.",
   parameters: Schema.Struct({
     wegnummer: optStr("Road, e.g. A2, N201.", { trim: true, min: 1 }),
-    provincie: optStr("Provincie, e.g. Gelderland.", { trim: true, min: 2 }),
+    provincie: optOneOf("Provincie.", PROVINCIES),
     bij: optStr("Place or address: situations within 15 km, nearest first.", { trim: true, min: 2 }),
     soort: oneOfDefault("What to list.", TRAFFIC_SOORTEN, "alles"),
     limit: intDefault("Max situations.", 20, { min: 1, max: 100 }),

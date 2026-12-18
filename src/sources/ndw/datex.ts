@@ -35,18 +35,23 @@ export interface Situation {
   lon: number | null;
   /** externalLocationCode (bridges: the RIS index, ISRS code). */
   extern: string | null;
+  /** generalPublicComment, the operator's free text ("Pijlwagen", "Verkeer wordt omgeleid"). */
+  opmerking: string | null;
 }
 
 const RANK: Record<Soort, number> = { overig: 0, werk: 1, ongeval: 2, file: 3 };
 const WORK_TYPES = new Set(["RoadOrCarriagewayOrLaneManagement", "SpeedManagement", "ReroutingManagement", "MaintenanceWorks", "ConstructionWorks", "Roadworks"]);
 const DETAIL_RE = /<sit:(\w+Type)>(\w+)<\/sit:\1>/g;
-const NO_DETAIL = new Set(["causeType", "persistenceDeterminationType"]);
+// kinds that say nothing about what happens on the road; "other" is no detail either
+const NO_DETAIL = new Set(["causeType", "persistenceDeterminationType", "mobilityType", "commentType"]);
+const WORKS_TEXT = /werkzaamheden/i;
 
-function recordSoort(type: string, cause: string | null): Soort {
+/** Roadworks: a works record, or traffic management caused by roadMaintenance or described as "…werkzaamheden". */
+function recordSoort(type: string, cause: string | null, causeText: string | null): Soort {
   if (type === "AbnormalTraffic") return "file";
   if (type === "Accident") return "ongeval";
   if (type === "MaintenanceWorks" || type === "ConstructionWorks") return "werk";
-  if (WORK_TYPES.has(type) && cause === "roadMaintenance") return "werk";
+  if (WORK_TYPES.has(type) && (cause === "roadMaintenance" || WORKS_TEXT.test(causeText ?? ""))) return "werk";
   return "overig";
 }
 
@@ -87,14 +92,14 @@ function position(rec: string): { lat: number | null; lon: number | null } {
 function details(rec: string, into: string[], seen: Set<string>): void {
   for (const m of rec.matchAll(DETAIL_RE)) {
     const [, kind, value] = m;
-    if (!kind || !value || NO_DETAIL.has(kind) || seen.has(value)) continue;
+    if (!kind || !value || value === "other" || NO_DETAIL.has(kind) || seen.has(value)) continue;
     seen.add(value);
     into.push(value);
   }
 }
 
-function causeText(rec: string): string | null {
-  const el = firstElement(rec, "sit:causeDescription");
+function valueIn(rec: string, tag: string): string | null {
+  const el = firstElement(rec, tag);
   return el ? (firstText(el.inner, "com:value") ?? null) : null;
 }
 
@@ -115,6 +120,7 @@ function empty(id: string): Situation {
     lat: null,
     lon: null,
     extern: null,
+    opmerking: null,
   };
 }
 
@@ -125,7 +131,8 @@ function hasPlace(s: Situation): boolean {
 function addRecord(s: Situation, open: string, rec: string, seen: Set<string>): void {
   const type = (attr(open, "xsi:type") ?? "").replace(/^sit:/, "");
   const cause = firstText(rec, "sit:causeType") ?? null;
-  const soort = recordSoort(type, cause);
+  const text = valueIn(rec, "sit:causeDescription");
+  const soort = recordSoort(type, cause, text);
   if (RANK[soort] > RANK[s.soort]) s.soort = soort;
   s.types.push(type);
   details(rec, s.details, seen);
@@ -135,7 +142,8 @@ function addRecord(s: Situation, open: string, rec: string, seen: Set<string>): 
   s.vertragingS = maxOf(s.vertragingS, num(firstText(rec, "sit:delayTimeValue")));
   s.fileLengteM = maxOf(s.fileLengteM, num(firstText(rec, "sit:queueLength")));
   s.oorzaak ??= cause;
-  s.oorzaakTekst ??= causeText(rec);
+  s.oorzaakTekst ??= text;
+  s.opmerking ??= valueIn(rec, "sit:generalPublicComment");
   s.extern ??= firstText(rec, "loc:externalLocationCode") ?? null;
   if (!hasPlace(s)) Object.assign(s, { alertc: alertc(rec) }, position(rec));
 }

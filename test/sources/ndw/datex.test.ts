@@ -55,3 +55,18 @@ describe("situations", () => {
     expect(situations("<mc:messageContainer></mc:messageContainer>")).toEqual([]);
   });
 });
+
+/** Two situations as the live feed writes them (2026-12-18 17:00): a Pijlwagen with a comment, N3 roadworks with cause other. */
+const LIVE = `<mc:payload><sit:situation id="MOS01_1"><sit:situationRecord xsi:type="sit:VehicleObstruction" id="MOS01_1_1"><sit:probabilityOfOccurrence>certain</sit:probabilityOfOccurrence><sit:generalPublicComment><sit:comment><com:values><com:value lang="nl">Pijlwagen</com:value></com:values></sit:comment><sit:commentType>other</sit:commentType></sit:generalPublicComment><sit:vehicleObstructionType>other</sit:vehicleObstructionType><sit:mobility><sit:mobilityType>stationary</sit:mobilityType></sit:mobility></sit:situationRecord></sit:situation><sit:situation id="RWS02_2"><sit:situationRecord xsi:type="sit:RoadOrCarriagewayOrLaneManagement" id="RWS02_2_1"><sit:cause><sit:causeDescription><com:values><com:value lang="nl">Wegwerkzaamheden</com:value></com:values></sit:causeDescription><sit:causeType>other</sit:causeType></sit:cause><sit:roadOrCarriagewayOrLaneManagementType>laneClosures</sit:roadOrCarriagewayOrLaneManagementType></sit:situationRecord></sit:situation></mc:payload>`;
+
+describe("situations: live shapes", () => {
+  const [pijl, n3] = situations(LIVE);
+
+  test("the public comment is kept; mobilityType, commentType and 'other' are no details", () => {
+    expect(pijl).toMatchObject({ soort: "overig", opmerking: "Pijlwagen", details: [] });
+  });
+
+  test("roadworks with cause other but 'Wegwerkzaamheden' as its description are werk", () => {
+    expect(n3).toMatchObject({ soort: "werk", oorzaakTekst: "Wegwerkzaamheden", details: ["laneClosures"] });
+  });
+});

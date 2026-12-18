@@ -22,6 +22,8 @@ const PDOK = { source: SOURCE, breakerKey: "ndw-pdok" };
 const NAME_M = 150;
 const NEAR_KM = 15;
 const NEXT = 5;
+// an opening without end time older than this is most likely never closed in the feed
+const STALE_MS = 2 * 3_600_000;
 // 0.01° cells: ~1.1 km north-south, ~0.7 km east-west here, so a 150 m search needs the 3×3 cells around a point
 const CELL = 100;
 
@@ -131,12 +133,19 @@ export interface BridgeInput {
 interface Row {
   brug: Brug;
   nuOpen: boolean;
+  /** open without an end time for more than 2 hours: probably closed long ago, the feed never said so */
+  openSinds?: string;
   openingen: { van: string; tot: string | null }[];
   _next: number;
 }
 
 function isOpen(o: Opening, now: number): boolean {
   return o.zeker && o.eind === null && o.start <= now;
+}
+
+function staleSince(openingen: readonly Opening[], now: number): { openSinds?: string } {
+  const old = openingen.find((o) => isOpen(o, now) && now - o.start > STALE_MS);
+  return old ? { openSinds: amsterdamIso(old.start) } : {};
 }
 
 function upcoming(o: Opening, now: number): boolean {
@@ -148,7 +157,8 @@ function toRow(g: Group, now: number): Row | null {
   const first = next[0];
   if (!first) return null;
   const openingen = next.slice(0, NEXT).map((o) => ({ van: amsterdamIso(o.start), tot: o.eind === null ? null : amsterdamIso(o.eind) }));
-  return { brug: g.brug, nuOpen: g.openingen.some((o) => isOpen(o, now)), openingen, _next: first.start };
+  const nuOpen = g.openingen.some((o) => isOpen(o, now) && now - o.start <= STALE_MS);
+  return { brug: g.brug, nuOpen, ...staleSince(g.openingen, now), openingen, _next: first.start };
 }
 
 function byOpen(a: Row, b: Row): number {
@@ -177,9 +187,19 @@ const near = Effect.fn("ndw.bridgesNear")(function* (rows: Row[], bij: string | 
   return out.sort((a, b) => (a.brug.afstandKm ?? 0) - (b.brug.afstandKm ?? 0));
 });
 
+function staleNote(rows: readonly Row[]): { let?: string[] } {
+  const n = rows.filter((r) => r.openSinds !== undefined).length;
+  return n === 0 ? {} : { let: [`${n} bridge(s) open for more than 2 hours without an end time (openSinds): the feed probably missed the closing, so nuOpen is false there.`] };
+}
+
 function shown(r: Row): Omit<Row, "_next"> {
   const { _next, ...rest } = r;
   return rest;
+}
+
+function feedTime(tijd: string | null): string {
+  const ms = isoMs(tijd);
+  return ms === null ? "unknown time" : amsterdamIso(ms);
 }
 
 export const bridgeOpeningsAt = Effect.fn("ndw.bridgeOpeningsAt")(function* (i: BridgeInput, now: number) {
@@ -192,7 +212,8 @@ export const bridgeOpeningsAt = Effect.fn("ndw.bridgeOpeningsAt")(function* (i: 
   return {
     aantal: hits.length,
     bruggen: hits.slice(0, i.limit).map(shown),
-    bron: `NDW planningsfeed brugopeningen, ${snap.tijd === null ? "unknown time" : amsterdamIso(isoMs(snap.tijd) ?? 0)}`,
+    ...staleNote(hits),
+    bron: `NDW planningsfeed brugopeningen, ${feedTime(snap.tijd)}`,
   };
 });
 

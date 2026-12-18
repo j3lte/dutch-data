@@ -6,6 +6,7 @@ import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { amsterdamIso } from "../../lib/dates.ts";
 import { inPoly, km } from "../../lib/geo.ts";
+import { officialProvince, type Provincie } from "../../lib/provinces.ts";
 import { roadKey } from "../../lib/roads.ts";
 import { firstText } from "../../lib/xml-scan.ts";
 import { locate, locateArea } from "../shared/pdok.ts";
@@ -23,6 +24,9 @@ const NEAR_KM = 15;
 export interface TrafficRow {
   id: string;
   soort: Soort;
+  /** what happens: the records' DATEX *Type values (stationaryTraffic, laneClosures, …), else their record types */
+  wat: string[];
+  opmerking?: string;
   weg: string | null;
   ookWeg?: string;
   van: string | null;
@@ -47,6 +51,24 @@ interface Snapshot {
 }
 
 const FRACTION = /(\.\d{3})\d+/;
+
+/** DATEX causeType codes in Dutch; an unlisted code is shown as it is. */
+const CAUSE: Record<string, string> = {
+  roadMaintenance: "wegwerkzaamheden",
+  accident: "ongeval",
+  earlierIncident: "eerder incident",
+  obstruction: "obstakel",
+  poorWeather: "slecht weer",
+  infrastructureDamage: "schade aan de weg",
+  vehicleObstruction: "voertuig op de weg",
+  roadsideEvent: "evenement",
+  other: "overig",
+};
+
+function cause(s: Situation): string | null {
+  if (s.oorzaakTekst !== null) return s.oorzaakTekst;
+  return s.oorzaak === null ? null : (CAUSE[s.oorzaak] ?? s.oorzaak);
+}
 
 /** DATEX times carry up to 9 fraction digits; Date.parse wants at most 3. */
 export function isoMs(s: string | null): number | null {
@@ -81,6 +103,8 @@ function toRow(s: Situation, vild: Map<number, VildPoint>): TrafficRow {
   return {
     id: s.id,
     soort: s.soort,
+    wat: s.details.length > 0 ? s.details : [...new Set(s.types)],
+    ...(s.opmerking === null ? {} : { opmerking: s.opmerking }),
     weg,
     ...ook,
     van: place(p),
@@ -89,7 +113,7 @@ function toRow(s: Situation, vild: Map<number, VildPoint>): TrafficRow {
     vertragingMin: s.vertragingS === null ? null : Math.round(s.vertragingS / 60),
     fileKm: s.fileLengteM === null ? null : Math.round(s.fileLengteM / 100) / 10,
     sinds: localIso(s.start),
-    oorzaak: s.oorzaakTekst ?? s.oorzaak,
+    oorzaak: cause(s),
     lat: s.lat,
     lon: s.lon,
     _start: isoMs(s.start) ?? 0,
@@ -115,7 +139,7 @@ const snapshot = Effect.fn("ndw.traffic")(function* () {
 
 export interface TrafficInput {
   wegnummer?: string;
-  provincie?: string;
+  provincie?: Provincie;
   bij?: string;
   soort: Filter;
   limit: number;
@@ -127,13 +151,10 @@ function onRoad(rows: TrafficRow[], wegnummer: string | undefined): TrafficRow[]
   return rows.filter((r) => (r.weg !== null && roadKey(r.weg) === key) || (r.ookWeg !== undefined && roadKey(r.ookWeg) === key));
 }
 
-function provinceName(s: string): string {
-  return /^provincie\s/i.test(s.trim()) ? s.trim() : `provincie ${s.trim()}`;
-}
-
-const inProvince = Effect.fn("ndw.inProvince")(function* (rows: TrafficRow[], provincie: string | undefined) {
+const inProvince = Effect.fn("ndw.inProvince")(function* (rows: TrafficRow[], provincie: Provincie | undefined) {
   if (provincie === undefined) return rows;
-  const area = yield* locateArea(PDOK, provinceName(provincie));
+  // the prefix: Utrecht and Groningen are also gemeenten
+  const area = yield* locateArea(PDOK, `provincie ${officialProvince(provincie)}`);
   return rows.filter((r) => r.lat !== null && r.lon !== null && inPoly(r.lon, r.lat, area.geometry));
 });
 
@@ -156,7 +177,7 @@ function shown(r: TrafficRow): Omit<TrafficRow, "_start" | "_onbekend"> {
 
 function unknownNote(rows: readonly TrafficRow[]): { let?: string[] } {
   const n = rows.filter((r) => r._onbekend).length;
-  return n === 0 ? {} : { let: [`${n} situation(s) have an AlertC code VILD doesn't know: weg, van and tot are null there (lat/lon still given).`] };
+  return n === 0 ? {} : { let: [`${n} situation(s) have an AlertC code VILD doesn't know: weg and van are null there (lat/lon still given).`] };
 }
 
 export const trafficNow = Effect.fn("ndw.trafficNow")(function* (i: TrafficInput) {
