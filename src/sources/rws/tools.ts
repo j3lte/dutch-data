@@ -6,6 +6,7 @@ import { Schema } from "effect";
 import { boolDefault, intDefault, oneOf, oneOfDefault, optBool, optInt, optNum, optOneOf, optStr, str, strDefault, strList, type StrOptions } from "../../core/schema.ts";
 import { defineTool, type ToolDef } from "../../core/tool.ts";
 import { ASSET_LAYERS, type AssetSoort, findAssets } from "./assets.ts";
+import { closures } from "./closures.ts";
 import { countAccidents, GROUP_VALUES, listAccidents } from "./accidents.ts";
 import { FIRST_YEAR, LAST_YEAR } from "./bron.ts";
 import { findLocations } from "./locations.ts";
@@ -171,6 +172,25 @@ const waterwayObjectsTool = defineTool({
   handler: (input) => findWaterwayObjects(input),
 });
 
+const closuresTool = defineTool({
+  name: "rws_closures",
+  title: "Experimental: waterway closures (NtS)",
+  description:
+    "Experimental: the website's own API, may change without notice. Closed bridges, locks and fairways from the " +
+    "Notices to Skippers on vaarweginformatie.nl in a period (default next 7 days): object, fairway, limitation, from/to.",
+  parameters: Schema.Struct({
+    van: optStr("Start, local time (default now).", WHEN),
+    tot: optStr("End, local time (default van + 7 days; at most 31 days).", WHEN),
+    vaarweg: optStr("Only this fairway (part of the name), e.g. 'Maas'.", { trim: true, min: 2 }),
+    naam: optStr("Only objects whose name contains this, e.g. 'Volkeraksluizen'.", { trim: true, min: 2 }),
+    ookHinder: boolDefault("Also hindrance (height or width limits, delays), not only closures.", false),
+    metReden: boolDefault("Add reason and text (one request per row; limit at most 20).", false),
+    limit: intDefault("Notices to return.", 50, { min: 1, max: 100 }),
+  }),
+  readOnly: true,
+  handler: (input) => closures(input),
+});
+
 const SERVICE_NAMES = Object.keys(SERVICES) as [Service, ...Service[]];
 
 const rawTool = defineTool({
@@ -188,4 +208,4 @@ const rawTool = defineTool({
   handler: (input) => rawDdapi(input),
 });
 
-export const tools: ToolDef[] = [waterNowTool, waterSeriesTool, locationsTool, accidentCountTool, accidentsTool, roadTool, assetsTool, waterwayObjectsTool, rawTool];
+export const tools: ToolDef[] = [waterNowTool, waterSeriesTool, locationsTool, accidentCountTool, accidentsTool, roadTool, assetsTool, waterwayObjectsTool, closuresTool, rawTool];
