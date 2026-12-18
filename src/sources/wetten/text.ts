@@ -22,15 +22,13 @@ import { aliasFor, bwBoekOf } from "./aliases.ts";
 import { indexDb } from "./index-db.ts";
 import { ensureIndex, type IndexNote } from "./indexer.ts";
 import { type ArtikelRef, jciUrl, parseArtikelRef, parseWetInput, type WetInput } from "./refs.ts";
-import { liveSearch, SOURCE, THROTTLE } from "./sru.ts";
+import { liveSearch, liveVersion, SOURCE, THROTTLE } from "./sru.ts";
 import { type Artikel, isToestand, parseToestand, selectArtikel, type Toestand } from "./toestand.ts";
 import type { BwbVersion } from "./types.ts";
 
 const REPOSITORY_HOST = "repository.officiele-overheidspublicaties.nl";
 const TOESTAND_MAX_BYTES = 25 * 1024 * 1024;
 const TOESTAND_TIMEOUT_MS = 60_000;
-/** Which version is in force changes rarely within a day; 6 h keeps a same-day change from hiding for long. */
-const VERSION_TTL_S = 6 * 3600;
 const CANDIDATES = 10;
 const TOC_ARTIKELEN = 40;
 const MAX_HITS = 20;
@@ -148,9 +146,12 @@ const indexVersion = Effect.fn("wetten.indexVersion")(function* (bwbId: string, 
   return v;
 });
 
+/**
+ * During an SRU outage the response cache's stale fallback (up to 30 days for this TTL class) answers first, with the
+ * runner's stale note; the index version only answers when no stored response exists either.
+ */
 const versionFor = Effect.fn("wetten.versionFor")(function* (bwbId: string, ctx: Ctx): Effect.fn.Return<BwbVersion | undefined, ToolFailure, ToolServices> {
-  return yield* liveSearch({ bwbId, peildatum: ctx.peildatum, max: 1, ttlSeconds: VERSION_TTL_S }).pipe(
-    Effect.map((vs) => vs[0]),
+  return yield* liveVersion(bwbId, ctx.peildatum).pipe(
     Effect.catchTags({ UpstreamError: (e) => indexVersion(bwbId, ctx, e), SourceUnavailable: (e) => indexVersion(bwbId, ctx, e) }),
   );
 });
@@ -168,6 +169,10 @@ const download = Effect.fn("wetten.downloadToestand")(function* (url: string): E
   return xml;
 });
 
+/**
+ * Stored per version, so artikel status ("nog niet in werking") stays as computed at the first read's peildatum; a later
+ * read of the same version at another date within its range keeps it.
+ */
 const loadToestand = Effect.fn("wetten.loadToestand")(function* (v: BwbVersion, peildatum: string): Effect.fn.Return<Toestand, UpstreamError | SourceUnavailable, ToolServices> {
   const db = yield* indexDb();
   const stored = yield* db.getLaw(v.bwbId, v.xmlUrl);
@@ -280,10 +285,14 @@ function withNotes(out: Record<string, unknown>, notes: readonly string[]): Reco
 
 export const readLaw = Effect.fn("wetten.readLaw")(function* (input: TextInput): Effect.fn.Return<Record<string, unknown>, ToolFailure, ToolServices> {
   const today = dayAt(yield* Clock.currentTimeMillis);
-  const ctx: Ctx = { peildatum: input.peildatum ?? today, today, chars: input.chars, notes: [] };
   const wet = parseWetInput(input.wet);
+  // a Juriconnect id's &g= names the version it cites: the default when no peildatum is given
+  const jciDate = "jci" in wet ? wet.jci.peildatum : undefined;
+  const ctx: Ctx = { peildatum: input.peildatum ?? jciDate ?? today, today, chars: input.chars, notes: [] };
   const plan = planOf(wet, input.artikel);
   if (plan instanceof ToolInputError) return yield* plan;
+  // an artikel from the Juriconnect id counts too
+  if (plan && input.zoekterm) ctx.notes.push("artikel en zoekterm samen gegeven: artikel gebruikt, zoekterm genegeerd");
   const note = yield* ensureIndex();
   if ((yield* AppConfig).cacheDisabled) ctx.notes.push("cache uitgeschakeld (CACHE_DISABLED): tekst live opgehaald en niet bewaard");
   const resolved = yield* resolveWet(wet, plan?.ref, ctx.peildatum, note);

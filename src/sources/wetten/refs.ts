@@ -1,10 +1,13 @@
+import { isDay } from "../../lib/dates.ts";
+
 export interface ArtikelRef {
   artikel: string;
   lid?: string;
   onderdeel?: string;
 }
 
-export type JciRef = { bwbId: string; ref?: ArtikelRef };
+/** `peildatum`: the id's `&g=` date (the version it cites), when that is a real day. */
+export type JciRef = { bwbId: string; ref?: ArtikelRef; peildatum?: string };
 
 export type WetInput = { bwbId: string } | { jci: JciRef } | { name: string; boek?: string };
 
@@ -51,9 +54,12 @@ export function parseJci(s: string): JciRef | undefined {
     const eq = part.indexOf("=");
     if (eq > 0) params.set(part.slice(0, eq).toLowerCase(), safeDecode(part.slice(eq + 1)));
   }
+  const out: JciRef = { bwbId };
   const artikel = params.get("artikel");
-  if (!artikel) return { bwbId };
-  return { bwbId, ref: buildRef(artikel, params.get("lid"), params.get("onderdeel")) };
+  if (artikel) out.ref = buildRef(artikel, params.get("lid"), params.get("onderdeel"));
+  const g = params.get("g");
+  if (g && isDay(g)) out.peildatum = g;
+  return out;
 }
 
 export function parseWetInput(s: string): WetInput {

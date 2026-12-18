@@ -14,7 +14,7 @@ import { aliasFor } from "./aliases.ts";
 import { type IndexState, indexDb } from "./index-db.ts";
 import { ensureIndex, type IndexNote } from "./indexer.ts";
 import { jciUrl } from "./refs.ts";
-import { isSruBody, liveSearch, parseRecords, SOURCE, sruDiagnostic, sruUrl, THROTTLE } from "./sru.ts";
+import { isSruBody, liveSearch, liveVersion, parseRecords, SOURCE, sruDiagnostic, sruUrl, THROTTLE } from "./sru.ts";
 import type { BwbVersion } from "./types.ts";
 
 const DAY_S = 86_400;
@@ -94,7 +94,7 @@ const aliasFirst = Effect.fn("wetten.aliasFirst")(function* (rows: BwbVersion[],
   const id = input.type || input.rechtsgebied ? undefined : aliasFor(input.query);
   if (!id) return rows;
   const hit = rows.find((v) => v.bwbId === id);
-  const named = hit ?? (fromIndex ? yield* (yield* indexDb()).byBwbId(id, peildatum) : (yield* liveSearch({ bwbId: id, peildatum, max: 1 }))[0]);
+  const named = hit ?? (fromIndex ? yield* (yield* indexDb()).byBwbId(id, peildatum) : yield* liveVersion(id, peildatum));
   return named ? [named, ...rows.filter((v) => v.bwbId !== id)] : rows;
 });
 

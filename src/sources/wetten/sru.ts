@@ -159,3 +159,14 @@ export const liveSearch = Effect.fn("wetten.liveSearch")(function* (q: LiveQuery
   if (diag) return yield* new UpstreamError({ source: SOURCE, status: 200, message: `SRU weigert de zoekopdracht: ${diag}`, url, reason: "status" });
   return pick(parseRecords(body).versions, q.query, q.max);
 });
+
+/** Which version is in force changes rarely within a day; 6 h keeps a same-day change from hiding for long. */
+export const VERSION_TTL_S = 6 * 3600;
+
+/**
+ * The version of `bwbId` in force on `peildatum` (undefined: none), from one live SRU request cached 6 h. Every caller
+ * goes through here: the request has one cache key, so a longer TTL anywhere would serve an older version to all.
+ */
+export const liveVersion = Effect.fn("wetten.liveVersion")(function* (bwbId: string, peildatum: string): Effect.fn.Return<BwbVersion | undefined, UpstreamError | SourceUnavailable | ToolInputError, Upstream | Cache> {
+  return (yield* liveSearch({ bwbId, peildatum, max: 1, ttlSeconds: VERSION_TTL_S }))[0];
+});

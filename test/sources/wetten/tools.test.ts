@@ -13,7 +13,10 @@ import { ToolInputError, UpstreamError } from "../../../src/core/errors.ts";
 import { inputJsonSchema } from "../../../src/core/schema.ts";
 import type { ToolDef, ToolServices } from "../../../src/core/tool.ts";
 import { dayAt } from "../../../src/lib/dates.ts";
+import { CacheStore } from "../../../src/core/cache/store.ts";
 import { indexDb } from "../../../src/sources/wetten/index-db.ts";
+import { parseJci } from "../../../src/sources/wetten/refs.ts";
+import { sruUrl } from "../../../src/sources/wetten/sru.ts";
 import { source } from "../../../src/sources/wetten/index.ts";
 import { SpawnChild } from "../../../src/sources/wetten/spawn.ts";
 import type { BwbVersion } from "../../../src/sources/wetten/types.ts";
@@ -28,7 +31,10 @@ const HTML = fixture("not-toestand.html");
 const SRU_AWB = fixture("sru-awb.xml");
 const REPO = "https://repository.officiele-overheidspublicaties.nl/bwb";
 const AWB = "BWBR0005537";
-const TODAY = dayAt(Date.now());
+/** Today as the handlers see it (live clock), read per test: a constant from module load could cross midnight. */
+function today(): string {
+  return dayAt(Date.now());
+}
 const PAST = "2020-01-01";
 
 const byName = new Map(source.tools.map((t) => [t.name, t]));
@@ -165,7 +171,7 @@ const seed = Effect.fn("test.wetten.seed")(function* (vs: readonly BwbVersion[])
   const db = yield* indexDb();
   const gen = yield* db.beginGeneration();
   yield* db.upsertVersions(gen, vs);
-  yield* db.switchGeneration(gen, { builtAt: Date.now(), coverageFrom: TODAY });
+  yield* db.switchGeneration(gen, { builtAt: Date.now(), coverageFrom: today() });
   return db;
 });
 
@@ -317,14 +323,14 @@ describe("wetten_search", () => {
 describe("wetten_text", () => {
   test("Awb 3:4 today: one artikel with regeling fields and a JCI url without &g=", async () => {
     const out = await call("wetten_text", { wet: "Awb", artikel: "3:4" });
-    expect(out).toMatchObject({ bwb_id: AWB, regeling: "Algemene wet bestuursrecht", type: "wet", peildatum: TODAY, versie_geldig_vanaf: "2026-12-11", xml_url: AWB_NOW.xml });
+    expect(out).toMatchObject({ bwb_id: AWB, regeling: "Algemene wet bestuursrecht", type: "wet", peildatum: today(), versie_geldig_vanaf: "2026-12-11", xml_url: AWB_NOW.xml });
     expect(out.versie_geldig_tot).toBeNull();
     expect(out.artikelen).toHaveLength(1);
     expect(out.artikelen[0]).toMatchObject({ artikel: "3:4", pad: "Hoofdstuk 3 › Afdeling 3.2", status: "geldend", in_werking_sinds: "1994-01-01", gewijzigd_bij: "Stb.1994-1" });
     expect(out.artikelen[0].url).toBe(`https://wetten.overheid.nl/jci1.3:c:${AWB}&artikel=3:4`);
     expect(out.artikelen[0].tekst).toContain("belangen");
     // the version comes from one live SRU request by identifier and date
-    expect(sruQueries()).toEqual([`dcterms.identifier="${AWB}" and overheidbwb.geldigheidsdatum=${TODAY}`]);
+    expect(sruQueries()).toEqual([`dcterms.identifier="${AWB}" and overheidbwb.geldigheidsdatum=${today()}`]);
   });
 
   test("a past peildatum: that version's xml and &g= in the url", async () => {
@@ -401,6 +407,38 @@ describe("wetten_text", () => {
   test("a Juriconnect id from rechtspraak verwijzingen opens the artikel", async () => {
     const out = await call("wetten_text", { wet: `jci1.31:c:${AWB}&artikel=3:4` });
     expect(out.artikelen[0].artikel).toBe("3:4");
+  });
+
+  test("a Juriconnect id with &g= reads the version of that date when no peildatum is given", async () => {
+    expect(parseJci(`jci1.31:c:${AWB}&artikel=3:4&g=${PAST}`)).toEqual({ bwbId: AWB, ref: { artikel: "3:4" }, peildatum: PAST });
+    expect(parseJci(`jci1.31:c:${AWB}&g=2026-02-30`)).toEqual({ bwbId: AWB });
+    const out = await call("wetten_text", { wet: `jci1.31:c:${AWB}&artikel=3:4&g=${PAST}` });
+    expect(out).toMatchObject({ peildatum: PAST, versie_geldig_vanaf: "2019-07-01" });
+    const given = await call("wetten_text", { wet: `jci1.31:c:${AWB}&artikel=3:4&g=${PAST}`, peildatum: "2026-12-11" });
+    expect(given.peildatum).toBe("2026-12-11");
+  });
+
+  test("artikel and zoekterm together: artikel wins, said in a note", async () => {
+    const out = await call("wetten_text", { wet: "Awb", artikel: "3:4", zoekterm: "bestuursorgaan" });
+    expect(out.artikelen.map((a: { artikel: string }) => a.artikel)).toEqual(["3:4"]);
+    expect(out.let.join(" ")).toContain("zoekterm genegeerd");
+  });
+
+  test("the version request is cached 6 h, also when wetten_search's alias lookup made it first", async () => {
+    spawned = [];
+    const key = `sru:${sruUrl(`dcterms.identifier="${AWB}" and overheidbwb.geldigheidsdatum=${today()}`, 1, 20)}`;
+    const rows = await runTest(
+      Effect.gen(function* () {
+        const store = yield* CacheStore;
+        yield* callE("wetten_search", { query: "Awb" });
+        const afterSearch = yield* store.get("wetten", key);
+        yield* callE("wetten_text", { wet: "Awb", artikel: "3:4" });
+        return { afterSearch, afterText: yield* store.get("wetten", key) };
+      }),
+      { route: routes(), env: { WETTEN_INDEX: "off" } },
+    );
+    expect(rows.afterSearch).toBeDefined();
+    for (const r of [rows.afterSearch, rows.afterText]) expect((r?.freshUntil ?? 0) - (r?.fetchedAt ?? 0)).toBe(6 * 3600 * 1000);
   });
 
   test("an impossible peildatum is an input error", async () => {
