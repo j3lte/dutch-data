@@ -59,7 +59,8 @@ src/core/db.ts         `SqliteFiles` service over src/db/
 src/core/pdf-text.ts   `PdfText` service tag (implementation: src/sources/tk/files.ts)
 src/db/                SqliteDb adapter: bun:sqlite (bun.ts) and node:sqlite (node.ts), loaded lazily
 src/runtime/           the ONLY place that checks globalThis.Bun; platform layers (stdio, HTTP server, runMain) for
-                       Bun (bun.ts, @effect/platform-bun) and Node (node.ts, @effect/platform-node)
+                       Bun (bun.ts, @effect/platform-bun) and Node (node.ts, @effect/platform-node); teardown.ts:
+                       exit codes on SIGTERM/SIGINT (143/130)
 src/format.ts          result encoding: TOON, JSON, pretty, NDJSON
 src/sources/<id>/      one folder per data source; index.ts exports a `Source` (tools = ToolDef[])
 src/lib/               shared, source-agnostic pure helpers (text, OData builders, dates, numbers, XML, WFS, output)
@@ -170,9 +171,10 @@ commit specs or plans, and never put them in `docs/`, which holds user-facing do
 ### Effect conventions
 
 - **Effectful functions** are `const name = Effect.fn("<area>.<name>")(function* (…) { … })`, where `<area>` is the
-  source id (`cbs`, `tk`, …), `core.<module>` or `app`. This is the one allowed module-scope `const` function: the
-  name becomes a tracing span and a named frame in error causes, and `test/core/effect-fn.test.ts` keeps the names
-  unique across `src/`. Plain helpers (no Effect in the result) stay function declarations.
+  source id (`cbs`, `tk`, …), `core` or `app`; qualify with the module (`core.memo.get`) when a name would collide —
+  the uniqueness test is the rule. This is the one allowed module-scope `const` function: the name becomes a tracing
+  span and a named frame in error causes, and `test/core/effect-fn.test.ts` keeps the names unique across `src/`.
+  Plain helpers (no Effect in the result) stay function declarations.
 - **Services** are `Context.Service` tags provided by layers (`AppConfig`, `Upstream`, `Cache`, `CacheStore`,
   `Breaker`, `SqliteFiles`, `Memo`, `PdfText`). No module-level mutable state: throttles, probes, stats and
   in-flight maps live inside a service, so each test builds a fresh world. A handler may only require
