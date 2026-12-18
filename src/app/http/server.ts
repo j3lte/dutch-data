@@ -14,7 +14,7 @@ import * as ByteSize from "effect/ByteSize";
 import { McpServer } from "effect/ai";
 import { Headers, HttpIncomingMessage, HttpRouter, HttpServer, HttpServerError, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { checkServeConfig, type Config } from "../../core/config.ts";
-import { ConfigError } from "../../core/errors.ts";
+import { clientMessage, ConfigError } from "../../core/errors.ts";
 import type { Source, ToolServices } from "../../core/tool.ts";
 import { loadPlatform, runtimeName } from "../../runtime/index.ts";
 import { VERSION } from "../../version.ts";
@@ -147,21 +147,47 @@ const route = Effect.fn("app.route")(function* <E>(gate: Gate, next: Effect.Effe
   return refusedPost ?? (yield* Effect.provideService(next, HttpServerRequest.HttpServerRequest, checked));
 });
 
-/** The cause as text with the MCP path (a secret when MCP_PATH is set) replaced by `<mcp>`. */
-function redactedCause(mcpPath: string, cause: Cause.Cause<unknown>): string {
-  const pretty = Cause.pretty(cause);
-  return mcpPath.length > 1 ? pretty.split(mcpPath).join("<mcp>") : pretty;
+/** What the ERROR line must never show: the MCP path (a secret when MCP_PATH is set) and the bearer token. */
+export interface Redaction {
+  mcpPath: string;
+  authToken?: string | undefined;
+}
+
+const BEARER = /\b(Bearer)\s+[^\s"'`,;]+/gi;
+
+/** `text` with the MCP path as `<mcp>`, the AUTH_TOKEN value and every `Bearer <credential>` as `<redacted>`. */
+export function redact(text: string, r: Redaction): string {
+  let out = r.mcpPath.length > 1 ? text.split(r.mcpPath).join("<mcp>") : text;
+  if (r.authToken) out = out.split(r.authToken).join("<redacted>");
+  return out.replace(BEARER, "$1 <redacted>");
+}
+
+/** A failure as its tag, plus the client message of a tool error: never a library's own text (it may echo input). */
+function failText(error: unknown, now: number): string {
+  const tag = typeof error === "object" && error !== null && "_tag" in error && typeof error._tag === "string" ? error._tag : typeof error;
+  const { message, expected } = clientMessage(Cause.fail(error), now);
+  return expected ? `${tag}: ${message}` : tag;
+}
+
+/** Failures by tag; defects (bugs) in full with their stack, the only place a stack is worth its risk. */
+function causeText(cause: Cause.Cause<unknown>, now: number): string {
+  const parts = cause.reasons.filter(Cause.isFailReason).map((f) => failText(f.error, now));
+  const dies = cause.reasons.filter(Cause.isDieReason);
+  if (dies.length > 0) parts.push(Cause.pretty(Cause.fromReasons(dies)));
+  return parts.join("; ");
 }
 
 /**
  * An unexpected failure becomes a response. A server-side interrupt (shutdown with calls in flight) is the platform's
- * 503, not an error; any other server-side failure is logged (never sent) with its cause, the MCP path redacted.
+ * 503, not an error; any other server-side failure is logged (never sent): failures as tag and client message,
+ * defects with their stack, always redacted (`redact`).
  */
-export const failureResponse = Effect.fn("app.failureResponse")(function* <E>(mcpPath: string, cause: Cause.Cause<E>): Effect.fn.Return<Response> {
+export const failureResponse = Effect.fn("app.failureResponse")(function* <E>(redaction: Redaction, cause: Cause.Cause<E>): Effect.fn.Return<Response> {
   const [res] = yield* HttpServerError.causeResponse(cause);
   if (res.status < 500) return res;
   if (Cause.hasInterruptsOnly(cause)) return text(503, "server shutting down");
-  yield* Effect.logError(`http handler failed: ${redactedCause(mcpPath, cause)}`);
+  const now = yield* Clock.currentTimeMillis;
+  yield* Effect.logError(`http handler failed: ${redact(causeText(cause, now), redaction)}`);
   return text(500, "internal error");
 });
 
@@ -199,7 +225,7 @@ function guard(config: Config) {
       const started = yield* Clock.currentTimeMillis;
       const info: RequestInfo = {};
       return yield* route(gate, next, info).pipe(
-        Effect.catchCause((cause) => failureResponse(gate.config.mcpPath, cause)),
+        Effect.catchCause((cause) => failureResponse(gate.config, cause)),
         Effect.onExit((exit) => logRequest(gate, req, exit, started, info)),
       );
     });
@@ -250,12 +276,12 @@ const startupLog = Effect.fn("app.startupLog")(function* (config: Config): Effec
     );
 });
 
-function causeText(cause: unknown): string {
+function listenCause(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
 }
 
 function listenFailed(config: Config, e: HttpServerError.ServeError): Effect.Effect<never, ListenError> {
-  const message = `cannot listen on http://${config.host}:${config.port}: ${causeText(e.cause)}`;
+  const message = `cannot listen on http://${config.host}:${config.port}: ${listenCause(e.cause)}`;
   return Effect.logError(message).pipe(Effect.andThen(Effect.fail(new ListenError({ message }))));
 }
 

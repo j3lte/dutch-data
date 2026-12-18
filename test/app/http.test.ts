@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createServer, type Server } from "node:net";
-import { Cause, Effect, Exit, Fiber, Layer, Option, Schema } from "effect";
+import { Cause, Data, Effect, Exit, Fiber, Layer, Option, Schema } from "effect";
 import { HttpRouter, HttpServerRequest } from "effect/http";
 import { isLoopbackHost } from "../../src/app/http/guards.ts";
 import { checkServe, failureResponse, httpApp, runHttp } from "../../src/app/http/server.ts";
@@ -150,9 +150,10 @@ describe("serve config", () => {
 
 describe("failureResponse", () => {
   const SECRET = "/mcp-6f1d2a9c7e";
+  const TOKEN = "tok-3b8e0c51d4a7";
   function respond(cause: Cause.Cause<unknown>) {
     const lines: string[] = [];
-    const res = Effect.runSync(failureResponse(SECRET, cause).pipe(Effect.provide(loggerLayer("info", (l) => void lines.push(l)))));
+    const res = Effect.runSync(failureResponse({ mcpPath: SECRET, authToken: TOKEN }, cause).pipe(Effect.provide(loggerLayer("info", (l) => void lines.push(l)))));
     return { status: res.status, lines };
   }
 
@@ -169,6 +170,27 @@ describe("failureResponse", () => {
     expect(r.lines[0]).toContain("http handler failed");
     expect(r.lines[0]).toContain("POST <mcp>?x=1");
     expect(r.lines.join("\n")).not.toContain(SECRET);
+  });
+
+  test("a failure is logged as its tag (plus a tool error's client message), never the library's own text", () => {
+    class LibraryError extends Data.TaggedError("LibraryError")<{ message: string }> {}
+    const r = respond(Cause.fail(new LibraryError({ message: `upstream said: GET ${SECRET} with Bearer ${TOKEN}` })));
+    expect(r.status).toBe(500);
+    expect(r.lines.length).toBe(1);
+    expect(r.lines[0]).toContain("LibraryError");
+    expect(r.lines[0]).not.toContain("upstream said");
+    expect(r.lines[0]).not.toContain(TOKEN);
+    expect(r.lines[0]).not.toContain(SECRET);
+  });
+
+  test("a defect mentioning the token or any bearer credential logs neither", () => {
+    const r = respond(Cause.die(new Error(`boom: authorization=Bearer abc.def-123 token=${TOKEN} path=${SECRET}`)));
+    const all = r.lines.join("\n");
+    expect(all).toContain("boom");
+    expect(all).not.toContain(TOKEN);
+    expect(all).not.toContain("abc.def-123");
+    expect(all).not.toContain(SECRET);
+    expect(all).toContain("Bearer <redacted>");
   });
 });
 
