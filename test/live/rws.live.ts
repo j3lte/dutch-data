@@ -74,6 +74,15 @@ export const cases: LiveCase[] = [
     },
   },
   {
+    name: "series year summary with exceedance",
+    async run() {
+      const r = await obj("rws_water_series", { locatie: "lobith.bovenrijn.tolkamer", van: "2024-01-01", tot: "2025-01-01", boven: 1400 });
+      const s = rows(r.series)[0] as { samenvatting?: { n?: number }; boven?: { dagenMetOverschrijding?: number } } | undefined;
+      assert((s?.samenvatting?.n ?? 0) > 50_000, `n ${String(s?.samenvatting?.n)}`);
+      assert((s?.boven?.dagenMetOverschrijding ?? 0) > 0, "no days above 1400 cm in 2024");
+    },
+  },
+  {
     name: "series without data",
     async run() {
       await expectError("rws_water_series", { locatie: "hoekvanholland", soort: "verwachting", van: "2020-01-01", tot: "2020-01-02" }, /no observations/);

@@ -82,14 +82,14 @@ export function ddapiAnswer(status: number, body: string, url: string): unknown 
   }
 }
 
-/** One DD-API query (not the catalog), read as text so 204 and 400 answers become clear results. */
+/** One DD-API query (not the catalog), read as text so 204 and 400 answers become clear results; `cache` undefined: not stored. */
 export const ddapiQuery = Effect.fn("rws.ddapiQuery")(function* (
   path: string,
   body: unknown,
   timeoutMs: number,
-  cache: { key: string; ttlSeconds: number; staleSeconds?: number },
+  cache: { key: string; ttlSeconds: number; staleSeconds?: number } | undefined,
 ): Effect.fn.Return<unknown, ToolInputError | UpstreamError | SourceUnavailable, Upstream> {
   const spec = { ...ddapiSpec(path, body, timeoutMs), allowStatus: [400] };
-  const text = yield* (yield* Upstream).text({ ...spec, cache: { ...cache, valid: cacheable } });
+  const text = yield* (yield* Upstream).text(cache ? { ...spec, cache: { ...cache, valid: cacheable } } : spec);
   return yield* fromPure(() => ddapiAnswer(storedStatus(text), text, spec.url));
 });

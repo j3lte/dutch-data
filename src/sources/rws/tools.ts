@@ -57,7 +57,8 @@ const waterSeriesTool = defineTool({
   title: "Rijkswaterstaat water series and forecasts",
   description:
     "Measured, forecast (verwachting) or tide (astronomisch) values of one location over a period, at most 93 days; long " +
-    "periods come as hourly or daily min/gem/max. Default: last 24 h measured, next 48 h otherwise. Latest only: rws_water_now.",
+    "periods come as hourly or daily min/gem/max. samenvatting/boven/onder: stats and threshold exceedance over up to 366 " +
+    "days. Default: last 24 h measured, next 48 h otherwise. Latest only: rws_water_now.",
   parameters: Schema.Struct({
     locatie: str("Location name or code, e.g. 'Lobith'.", { trim: true, min: 2 }),
     grootheid,
@@ -65,6 +66,9 @@ const waterSeriesTool = defineTool({
     soort: oneOfDefault("meting measured, verwachting forecast, astronomisch tide.", ["meting", "verwachting", "astronomisch"], "meting"),
     van: optStr("Start, local: YYYY-MM-DD or YYYY-MM-DDTHH:MM.", WHEN),
     tot: optStr("End, local: YYYY-MM-DD or YYYY-MM-DDTHH:MM.", WHEN),
+    samenvatting: boolDefault("Only min/max with times, gem, p10/p50/p90, n, ontbrekend from the raw values.", false),
+    boven: optNum("Count values above this (hours, days, first, last); always gives the summary, even with samenvatting false."),
+    onder: optNum("Count values below this; always gives the summary."),
   }),
   positional: ["locatie"],
   readOnly: true,

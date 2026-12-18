@@ -19,6 +19,7 @@ export interface NowRow {
 export interface RawMeting {
   Tijdstip?: string;
   Meetwaarde?: { Waarde_Numeriek?: number | null };
+  WaarnemingMetadata?: { Kwaliteitswaardecode?: string };
 }
 export interface RawWaarneming {
   Locatie?: { Code?: string; Naam?: string };
@@ -27,6 +28,8 @@ export interface RawWaarneming {
     Hoedanigheid?: { Code?: string };
     Eenheid?: { Code?: string };
     ProcesType?: string;
+    WaardeBepalingsMethode?: { Code?: string; Omschrijving?: string };
+    WaardeBewerkingsMethode?: { Code?: string; Omschrijving?: string };
   };
   MetingenLijst?: RawMeting[];
 }
