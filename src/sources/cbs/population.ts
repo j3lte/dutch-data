@@ -30,7 +30,7 @@ const MAX_GAP_CODES = 60;
 
 export interface Population {
   get(code: string, year: number): number | null;
-  /** The year whose population `get` gives (the nearest one with data); null for WK/BU (one KWB count) and aggregates. */
+  /** The year whose 1 January population `get` gives: the nearest one with data, for WK/BU the Kerncijfers year; null for aggregates. */
   year(code: string, year: number): number | null;
   bron: string[];
 }
@@ -66,14 +66,17 @@ function cachedPop<A>(key: string, load: Cbs<A>): Cbs<A> {
   return Effect.flatMap(Cache, (c) => c.cached({ source: SOURCE_ID, key, ttlSeconds: POP_TTL_S }, load));
 }
 
+/** Inwoners per wijk/buurt code, with the Kerncijfers year (1 January) they are from. */
+type WbMap = Map<string, { v: number; year: number }>;
+
 /** T001036 (inwoners) for `sel` into `wb`; a code already known (from a newer table) is kept. */
-function fetchWijkBuurt(tableId: string, sel: string, wb: Map<string, number>): Cbs<void> {
+function fetchWijkBuurt(tableId: string, year: number, sel: string, wb: WbMap): Cbs<void> {
   const load = Effect.map(
     Effect.flatMap(buildQuery(tableId, { WijkenEnBuurten: sel }, "T001036"), (q) => run(q)),
     wijkBuurtPairs,
   );
   return Effect.map(cachedPop(`kwb-inwoners:${tableId}:${sel}`, load), (pairs) => {
-    for (const [c, v] of pairs) if (!wb.has(c)) wb.set(c, v);
+    for (const [c, v] of pairs) if (!wb.has(c)) wb.set(c, { v, year });
   });
 }
 
@@ -90,8 +93,8 @@ function wijkBuurtPairs(r: Result): [string, number][] {
 }
 
 /** WK/BU inhabitants: the listed codes, or every code under a WK/BU prefix (one prefix-filtered call). */
-const wijkBuurtPopulation = Effect.fn("cbs.wijkBuurtPopulation")(function* (wbCodes: readonly string[], prefix: string | undefined, bron: Set<string>): CbsFn<Map<string, number>> {
-  const wb = new Map<string, number>();
+const wijkBuurtPopulation = Effect.fn("cbs.wijkBuurtPopulation")(function* (wbCodes: readonly string[], prefix: string | undefined, bron: Set<string>): CbsFn<WbMap> {
+  const wb: WbMap = new Map();
   const wbPrefix = !!prefix && WB.test(prefix);
   if (!wbCodes.length && !wbPrefix) return wb;
   // the older table only fills what the newer one lacks: sequential
@@ -100,7 +103,7 @@ const wijkBuurtPopulation = Effect.fn("cbs.wijkBuurtPopulation")(function* (wbCo
     if (!wbPrefix && !missing.length) break;
     const sel = wbPrefix ? `${prefix}*` : yield* listedCodes(t.id, missing);
     if (!sel) continue;
-    yield* fetchWijkBuurt(t.id, sel, wb);
+    yield* fetchWijkBuurt(t.id, Number(t.title.slice(-4)), sel, wb);
     // one population per area: a series over several years divides every year by this newest count
     bron.add(`${t.id} (${t.title}, inwoners 1 januari; the same population for every period)`);
     if (wbPrefix) break;
@@ -165,7 +168,29 @@ interface RegioRequest {
   avail: string[];
 }
 
-/** Years beyond the table (e.g. 2027) or gemeenten that didn't exist yet: fetch all years, then take the nearest. */
+/**
+ * The table's year keys to fetch for the asked years: each year's own key, else the nearest one (a year beyond the
+ * table such as 2027, or 9999 for a table without time: the newest; ties go to the earlier year). Sorted, once each.
+ */
+export function tableYears(years: readonly number[], avail: readonly string[]): string[] {
+  const out = new Set<string>();
+  // avail is ~40 year keys and years a handful: constant work per year
+  for (const y of years) {
+    let best: string | undefined;
+    let bestDist = Number.POSITIVE_INFINITY;
+    for (const k of avail) {
+      const d = Math.abs(Number(k.slice(0, 4)) - y);
+      if (d < bestDist) {
+        best = k;
+        bestDist = d;
+      }
+    }
+    if (best) out.add(best);
+  }
+  return [...out].sort();
+}
+
+/** Gemeenten that didn't exist in a fetched year (Dijk en Waard before 2022): fetch all years, then take the nearest. */
 function fillGaps(x: RegioRequest, regio: YearMap): Cbs<void> {
   // a handful of years per code (x.years is small): constant work per code
   const gaps = x.listed.filter((c) => x.years.some((y) => !regio.get(c)?.has(y)));
@@ -197,13 +222,12 @@ interface RegioLookup {
 /** The asked years (or the latest), then the gaps. */
 const fetchRegio = Effect.fn("cbs.fetchRegio")(function* (x: RegioLookup, regio: YearMap): CbsFn<void> {
   const { years, geoPrefix, avail, known } = x;
-  const availSet = new Set(avail);
-  const yrs = years.map((y) => `${y}JJ00`).filter((k) => availSet.has(k));
+  const keys = tableYears(years, avail);
   const listed = [...x.regioCodes].filter((c) => known.has(c));
   const sel = geoPrefix ? `${geoPrefix}*` : listed.join(",");
-  const last = avail[avail.length - 1];
-  if (sel && (yrs.length || last)) yield* fetchBevolking(yrs.length ? yrs : [last as string], sel, regio);
-  yield* fillGaps({ listed, years, avail }, regio);
+  if (!sel || !keys.length) return;
+  yield* fetchBevolking(keys, sel, regio);
+  yield* fillGaps({ listed, years: keys.map((k) => Number(k.slice(0, 4))), avail }, regio);
 });
 
 /** The year of a code's population nearest to `year` (exact first; ties go to the earlier year), or null. */
@@ -255,14 +279,15 @@ export const populationOf = Effect.fn("cbs.populationOf")(function* (codes: read
 });
 
 /** The population lookup over what was fetched. */
-function lookup(wb: ReadonlyMap<string, number>, members: Members, regio: YearMap, bron: string[]): Population {
+function lookup(wb: WbMap, members: Members, regio: YearMap, bron: string[]): Population {
   function get(code: string, year: number): number | null {
-    if (WB.test(code)) return wb.get(code) ?? null;
+    if (WB.test(code)) return wb.get(code)?.v ?? null;
     if (members.has(code)) return memberSum(members.get(code), regio, year);
     return nearestYear(regio, code, year);
   }
   function yearOf(code: string, year: number): number | null {
-    return WB.test(code) || members.has(code) ? null : nearestYearOf(regio, code, year);
+    if (WB.test(code)) return wb.get(code)?.year ?? null;
+    return members.has(code) ? null : nearestYearOf(regio, code, year);
   }
 
   return { get, year: yearOf, bron };
