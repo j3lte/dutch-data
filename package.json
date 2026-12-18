@@ -1,6 +1,6 @@
 {
   "name": "@j3lte/dutch-data",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Dutch public data (CBS, Politie, Tweede Kamer, Rechtspraak, wetten, Rijkswaterstaat, data.overheid.nl) for LLM agents: CLI, MCP server and Claude skills",
   "type": "module",
   "license": "MIT",
