@@ -104,6 +104,12 @@ function putRow(source: string, key: string, value: unknown, fetchedAt: number, 
   return CacheStore.use((s) => s.put(source, { key, body: JSON.stringify(value), fetchedAt, freshUntil: fetchedAt + 1000, staleUntil }));
 }
 
+/** How to read results: the sentence every instructions variant ends with. */
+const READING =
+  " A result with isError true is a failure: its message says what went wrong and, for bad input, what to change. " +
+  "Zero results without isError is a real empty answer, not a failure. A `fout` field marks one part that failed " +
+  "(a bijlage, a video, an unknown ECLI); the rest of that result is valid.";
+
 describe("MCP toolkit", () => {
   test("PROTOCOLS: the five revisions, newest first", () => {
     expect(PROTOCOLS.map((p) => p.protocolVersion)).toEqual(["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]);
@@ -116,12 +122,20 @@ describe("MCP toolkit", () => {
     expect(instructions(base, list)).toBe(
       "Dutch public data: CBS StatLine statistics, Tweede Kamer (parliament) and Xyz Data. Never quote figures from memory: " +
         "query them and cite the table id, ECLI or document id the tools return. Results are TOON unless configured as JSON; " +
-        "long texts follow under a `--- path ---` header. The raw passthroughs (tk_raw) are only for queries the specific tools don't cover.",
+        "long texts follow under a `--- path ---` header. The raw passthroughs (tk_raw) are only for queries the specific tools don't cover." +
+        READING,
     );
     expect(instructions({ ...base, rawTools: false, sources: ["tk"] } as Config, list)).toBe(
       "Dutch public data: Tweede Kamer (parliament). Never quote figures from memory: query them and cite the table id, ECLI or " +
-        "document id the tools return. Results are TOON unless configured as JSON; long texts follow under a `--- path ---` header.",
+        "document id the tools return. Results are TOON unless configured as JSON; long texts follow under a `--- path ---` header." +
+        READING,
     );
+  });
+
+  test("instructions stay under the 2,048 characters older Claude Code versions keep (newer ones keep 4,096)", () => {
+    const all = instructions({ sources: undefined, rawTools: true, sourceEnv: {} } as unknown as Config);
+    expect(all).toContain(READING);
+    expect(all.length).toBeLessThan(2048);
   });
 
   test("instructions on the real registry: tk_raw among the raw passthroughs, none with RAW_TOOLS=false", () => {
@@ -154,6 +168,9 @@ describe("MCP toolkit", () => {
               expect(t.annotations?.openWorldHint).toBe(true);
               expect(t.outputSchema).toBeUndefined();
             }
+            // the entry tool loads upfront in Claude Code even when MCP tools are deferred behind tool search
+            expect(tools.find((t) => t.name === "dutch_data_sources")?._meta).toEqual({ "anthropic/alwaysLoad": true });
+            for (const t of tools.filter((t) => t.name !== "dutch_data_sources")) expect(t._meta).toBeUndefined();
             const e = tools.find((t) => t.name === "fake_echo");
             expect(e?.title).toBe("Echo");
             expect(e?.inputSchema).toEqual(inputJsonSchema(echo.parameters) as never);

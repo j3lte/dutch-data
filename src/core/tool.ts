@@ -41,6 +41,11 @@ export interface ToolDef<S extends Parameters = Parameters> {
   outputFormat?: "json";
   /** CLI only: input properties that may be given as positional arguments, in order. */
   positional?: readonly string[];
+  /**
+   * Load this tool upfront in Claude Code even when it defers MCP tools behind tool search (`_meta`
+   * `"anthropic/alwaysLoad": true`). Only for the entry tool: every upfront tool costs context on every turn.
+   */
+  alwaysLoad?: true;
   /** MCP deadline per call. 180 for tools that reach CBS observations, overheid CSV or Socrata; default 60. */
   deadlineSeconds?: 60 | 180;
   // method syntax on purpose: bivariant parameter, so ToolDef<Specific> fits in ToolDef[]
