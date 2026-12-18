@@ -50,6 +50,7 @@
     "check:complexity": "bun run scripts/complexity.ts",
     "check:pack": "bun run scripts/check-pack.ts",
     "check:tool-size": "bun run scripts/tool-size.ts --check",
+    "check:changesets": "bun run scripts/check-changesets.ts",
     "package:skills": "bun run scripts/package-skills.ts",
     "changeset": "changeset",
     "version": "changeset version && bun run scripts/check-versions.ts --write && bun run build",

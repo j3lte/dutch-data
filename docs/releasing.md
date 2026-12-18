@@ -8,6 +8,8 @@ Releases run in [`.github/workflows/release.yml`](../.github/workflows/release.y
 1. A pull request with a change users notice adds a changeset (`bun run changeset`). The `changeset` job in `ci.yml`
    fails a PR that touches `src/`, `dist/`, `skills/`, `.claude-plugin/`, `.mcp.json` or the `Dockerfile` without
    one; `bun run changeset --empty` marks a change that needs no release.
+   The same job fails a changeset over 500 characters or 6 lines (`bun run check:changesets`): it becomes the
+   changelog entry as written, so it says what users get, not how it was built.
 2. On a push to `main` with pending changesets, the `version` job runs `bun run version` (`changeset version`, then
    `check-versions --write` for plugin.json and marketplace.json, then `bun run build`) and opens or updates the
    **chore(release): version packages** PR from `changeset-release/main`.
