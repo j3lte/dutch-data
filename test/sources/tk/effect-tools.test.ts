@@ -35,7 +35,7 @@ const DEADLINE_TABLE: [string, 60 | 180, string][] = [
   ["tk_search", 60, `${ONE}: 250 documents matching "e" 3.3 s live`],
   ["tk_document", 60, ONE],
   ["tk_dossier", 60, "three parallel lists, documents capped at 2 000: 21501-20 all 1.3 s live"],
-  ["tk_questions", 180, `${ONE}: 250 since 2018 1.9 s live; groupBy pages up to 4 000 zaken in ≤ 12 date chunks, ~10 s a page`],
+  ["tk_questions", 180, `${ONE}: 250 since 2018 1.9 s live; groupBy (only it gets 180 s) pages up to 4 000 zaken in ≤ 6 parallel date chunks, ~10 s a page`],
   ["tk_fulltext_search", 60, "one SRU request: 250 hits 1.7 s live"],
   ["tk_text", 60, "one document: download plus extraction, each capped (60 s file, 30 s pdf.js)"],
   ["tk_attachments", 60, "at most 10 bijlagen read, 3 at a time: 10 PDFs of 76 MB 6.2 s (pdftotext), 5.4 s (pdf.js) live"],
@@ -133,6 +133,9 @@ describe("registry", () => {
       expect(why.length).toBeGreaterThan(10);
       expect([name, tool(name).deadlineSeconds ?? 60]).toEqual([name, secs]);
     }
+    // 180 s only for groupBy: a plain list keeps 60 s
+    expect(tool("tk_questions").deadlineFor?.({})).toBe(60);
+    expect(tool("tk_questions").deadlineFor?.({ groupBy: "lid" })).toBe(180);
   });
 });
 

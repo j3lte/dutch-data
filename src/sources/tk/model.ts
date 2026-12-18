@@ -100,6 +100,7 @@ export interface Actor {
   ActorFractie?: S;
   Relatie?: S;
   Functie?: S;
+  Persoon_Id?: S;
   Spreektijd?: S;
 }
 

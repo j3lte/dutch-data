@@ -305,24 +305,28 @@ function questionClauses(o: QuestionFilter, ids: readonly string[] | undefined):
 const SCHRIFTELIJK = "Soort eq 'Schriftelijke vragen'";
 /**
  * groupBy reads every question of the period: ~2 000–3 100 a year (2019–2025, live 2026-12-18). A page of 250 with
- * its actors and documents takes ~10 s, so the period is split into parallel date chunks (≤ 12, one or two pages
- * each) under the 180 s deadline; more than this many questions is refused before anything is listed.
+ * its actors and documents takes ~10 s, so the period is split into date chunks paged in parallel, at most
+ * MAX_STATS_CHUNKS at a time (the tk throttle's "4-6 parallel GETs"), under the 180 s deadline; more than this many
+ * questions is refused before anything is listed.
  */
 const MAX_STATS_QUESTIONS = 4000;
+const MAX_STATS_CHUNKS = 6;
 const STATS_EXPAND =
-  `ZaakActor($filter=${ND} and (Relatie eq 'Indiener' or Relatie eq 'Gericht aan');$select=ActorNaam,ActorFractie,Relatie,Functie),` +
+  `ZaakActor($filter=${ND} and (Relatie eq 'Indiener' or Relatie eq 'Gericht aan');$select=ActorNaam,ActorFractie,Relatie,Functie,Persoon_Id),` +
   `Document($filter=${ND} and (startswith(Soort,'Antwoord') or startswith(Soort,'Mededeling'));$select=Soort,Datum)`;
 
 const STATS_NOTE =
-  "dagen = eerste antwoorddocument min GestartOp; open vragen tellen in open en in de mediaan als ondergrens (hun leeftijd): " +
-  "'≥' = open vragen kunnen de mediaan nog verhogen; gemDagen alleen beantwoorde; pctBinnen21 zonder open vragen jonger dan 21 dagen; " +
-  "pctMetUitstel = met mededeling van uitstel; ingetrokken vragen niet meegeteld";
+  "dagen = eerste antwoorddocument min GestartOp; open vragen tellen in open en in de mediaan met hun leeftijd: " +
+  "mediaanOndergrens true = open vragen kunnen de mediaan nog verhogen; gemDagen alleen beantwoorde; pctBinnen21 en pctMetUitstel " +
+  "(mededeling van uitstel) over beantwoorde plus open vragen ouder dan 21 dagen; zonderDagen = zonder datum, buiten de dagen; " +
+  "ingetrokken vragen niet meegeteld";
 const GROUP_NOTES: Record<GroupBy, string> = {
   gerichtAan:
-    "groep = portefeuille uit de functie (minister en staatssecretaris van één ministerie samen; 'minister voor …' eigen rij; minister-president = Algemene Zaken); " +
-    "een vraag aan meerdere ministeries telt in elk",
+    "groep = portefeuille uit de functie (minister en staatssecretaris van één ministerie samen; 'minister voor …' eigen rij; " +
+    "(vice)minister-president = Algemene Zaken; hernoemde ministeries, zoals Economische Zaken (en Klimaat), zijn aparte rijen); " +
+    "een vraag aan meerdere ministeries telt in elk; met addressedTo alleen de ministeries die erop passen",
   fractie: "groep = fractie van de indiener (eerste ondertekenaar), medeindieners niet meegeteld",
-  lid: "groep = de indiener (eerste ondertekenaar), medeindieners niet meegeteld",
+  lid: "groep = de indiener (eerste ondertekenaar, per persoon; na een fractiewissel beide fracties), medeindieners niet meegeteld",
 };
 
 interface StatsInput extends QuestionFilter {
@@ -349,9 +353,9 @@ const questionStatsResult = Effect.fn("tk.questionStatsResult")(function* (o: St
       `${n} schriftelijke vragen from ${s} to ${u}: more than groupBy reads at once (max ${MAX_STATS_QUESTIONS})`,
       "Use a shorter period (a year has ~2 000–3 100 questions) or narrow with party, member or addressedTo.",
     );
-  const chunks = Math.min(12, Math.max(1, Math.ceil(n / PAGE)));
+  const chunks = Math.min(MAX_STATS_CHUNKS, Math.max(1, Math.ceil(n / PAGE)));
   const rows = n ? yield* listChunked<Zaak>("Zaak", { $select: "Nummer,GestartOp", $expand: STATS_EXPAND }, filterFor, s, u, chunks, true) : [];
-  const st = questionStats(rows, o.groupBy, dayAt(now));
+  const st = questionStats(rows, o.groupBy, dayAt(now), { addressedTo: o.addressedTo });
   return {
     van: s,
     tot: u,
@@ -383,7 +387,9 @@ const questions = defineTool({
   }),
   readOnly: true,
   deadlineSeconds: 180,
+  deadlineFor: (o) => (o.groupBy ? 180 : 60),
   handler: Effect.fn("tk.tk_questions")(function* (o) {
+    if (o.groupBy && o.open) return yield* inputError("open and groupBy don't combine", "Leave out open: each group row counts its open questions already.");
     const ids = o.member ? yield* personIds(o.member) : undefined;
     if (o.groupBy) return yield* questionStatsResult({ ...o, groupBy: o.groupBy }, ids);
     const clauses = yield* fromPure(() => questionClauses(o, ids));

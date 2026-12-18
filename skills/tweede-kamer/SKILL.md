@@ -74,13 +74,15 @@ Lists default to top 25 (`tk_agenda` and `tk_votes`: 100) and report `totaal`/`g
 has ~5 000–7 000): narrow the period, or use `tk_voting_behaviour` for one fractie's totals.
 
 `tk_questions` groupBy counts days from `GestartOp` to the first "Antwoord schriftelijke vragen" document. Open
-questions are censored: they count in `open` and enter the median at their current age as a lower bound, so
-`mediaanDagen` reads `"≥35"` when they could still raise it; `gemDagen` covers answered ones only; `pctBinnen21` leaves
-out open questions younger than 21 days. `pctMetUitstel` = share with a "Mededeling (uitstel antwoord)". Withdrawn
-questions are left out (`ingetrokken`). `gerichtAan` groups by the portfolio in the bewindspersoon's Functie (minister
-and staatssecretaris of one ministry together; a "minister voor …" keeps its own row; renamed ministries are separate
-rows), and a question to two ministries counts in both. `fractie`/`lid` take the indiener (first signer) only, not the
-medeindieners. Say the median is a lower bound when it carries "≥".
+questions are censored: they count in `open` and enter the median at their current age, so `mediaanDagen` is a lower
+bound when `mediaanOndergrens` is true (say "at least"). `gemDagen` covers answered ones only. `pctBinnen21` and
+`pctMetUitstel` (share with a "Mededeling (uitstel antwoord)") count answered questions plus open ones older than 21
+days. `zonderDagen`: questions without a usable date (in `n`, not in the day figures). Withdrawn questions are left out
+(`ingetrokken`); `open` true is refused with groupBy. `gerichtAan` groups by the portfolio in the bewindspersoon's
+Functie (minister and staatssecretaris of one ministry together; a "minister voor …" keeps its own row; renamed
+ministries, e.g. Economische Zaken en Klimaat vs Economische Zaken, are separate rows); a question to two ministries
+counts in both, and with addressedTo only the matching ministries get a row. `fractie`/`lid` take the indiener (first
+signer) only, not the medeindieners; `lid` is one row per person, listing both fracties after a switch.
 
 Hoofdelijke stemmingen record one row per member, no fractie rows. Every vote tool derives a fractie's position from
 the majority of its present members: `tk_vote`/`tk_motions` list a fractie on one side only, put split fracties under
