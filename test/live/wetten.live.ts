@@ -1,0 +1,114 @@
+/**
+ * Live smoke tests against the BWB SRU (zoekservice.overheid.nl) and the BWB repository (network).
+ * `CACHE_DIR=$(mktemp -d) bun run test:live wetten [case]`.
+ *
+ * "index build (slow)" runs `dutch-data wetten index` against the real SRU (23 pages, ~70 MB, about a minute); the case
+ * after it checks that wetten_search answers from that index. Skip both with a case filter (`bun run test:live wetten text`).
+ */
+import { spawnSync } from "node:child_process";
+import { join } from "node:path";
+import { callTool, closeTools } from "../support/call-tool.ts";
+import { assert, type LiveCase } from "./index.ts";
+
+type Row = Record<string, unknown>;
+
+// callTool runs in CLI mode: with an empty index a call would spawn the index child as `<argv[0]> <argv[1]> wetten
+// index`, and argv[1] here is test/live/index.ts, which would start this suite again. Automatic builds off (the
+// "index build" case builds by hand, which WETTEN_INDEX=off allows); a runtime made by an earlier source's cases read the env
+// before this line, so drop it and let the next call build one that sees it.
+process.env.WETTEN_INDEX = "off";
+await closeTools();
+
+const ROOT = join(import.meta.dirname, "..", "..");
+
+async function obj(name: string, input: Record<string, unknown>): Promise<Row> {
+  return (await callTool(name, input)) as Row;
+}
+
+function rows(x: unknown): Row[] {
+  assert(Array.isArray(x), "expected an array");
+  return x as Row[];
+}
+
+function notes(o: Row): string[] {
+  return Array.isArray(o.let) ? (o.let as string[]) : [];
+}
+
+export const cases: LiveCase[] = [
+  {
+    name: "text Awb 3:4",
+    async run() {
+      const o = await obj("wetten_text", { wet: "Awb", artikel: "3:4" });
+      assert(o.bwb_id === "BWBR0005537", `bwb_id ${o.bwb_id}`);
+      const a = rows(o.artikelen)[0];
+      assert(a?.artikel === "3:4", `artikel ${a?.artikel}`);
+      assert(String(a.tekst).includes("belangen"), "3:4 mentions belangen");
+      assert(String(a.url).startsWith("https://wetten.overheid.nl/jci1.3:c:BWBR0005537&artikel=3:4"), `url ${a.url}`);
+    },
+  },
+  {
+    name: "text BW 6:162",
+    async run() {
+      const o = await obj("wetten_text", { wet: "BW", artikel: "6:162" });
+      assert(o.bwb_id === "BWBR0005289", `bwb_id ${o.bwb_id} (BW boek 6)`);
+      const a = rows(o.artikelen)[0];
+      assert(a !== undefined && /onrechtmatige daad/i.test(String(a.tekst)), "6:162 is the onrechtmatige daad");
+    },
+  },
+  {
+    name: "text Ow candidates",
+    async run() {
+      const o = await obj("wetten_text", { wet: "Ow" });
+      const k = rows(o.kandidaten);
+      assert(k.length >= 2, `${k.length} kandidaten`);
+      for (const c of k) assert(/^BWBR\d{7}$/.test(String(c.bwb_id)), `bwb_id ${c.bwb_id}`);
+    },
+  },
+  {
+    name: "text Opiumwet 2 peildatum 2015",
+    async run() {
+      const o = await obj("wetten_text", { wet: "Opiumwet", artikel: "2", peildatum: "2015-01-01" });
+      assert(String(o.versie_geldig_vanaf) <= "2015-01-01", `versie_geldig_vanaf ${o.versie_geldig_vanaf}`);
+      assert(String(o.versie_geldig_tot) >= "2015-01-01", `versie_geldig_tot ${o.versie_geldig_tot}`);
+      const a = rows(o.artikelen)[0];
+      assert(a?.artikel === "2", `artikel ${a?.artikel}`);
+      assert(String(a.url).includes("&g=2015-01-01"), `url ${a.url}`);
+    },
+  },
+  {
+    name: "search kinderopvang",
+    async run() {
+      const o = await obj("wetten_search", { query: "kinderopvang" });
+      const top = rows(o.regelingen).slice(0, 3);
+      assert(
+        top.some((r) => r.titel === "Wet kinderopvang" || r.citeertitel === "Wet kinderopvang"),
+        `top 3: ${top.map((r) => r.titel).join(" | ")}`,
+      );
+    },
+  },
+  {
+    name: "index build (slow)",
+    async run() {
+      const r = spawnSync(process.execPath, [join(ROOT, "src", "main.ts"), "wetten", "index"], {
+        env: process.env,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "inherit"],
+        timeout: 20 * 60_000,
+      });
+      assert(r.status === 0, `wetten index exit ${r.status}`);
+      const m = /index: (\d+) regelingen/.exec(r.stdout);
+      assert(m && Number(m[1]) > 20_000, `summary: ${r.stdout.trim()}`);
+    },
+  },
+  {
+    // after "index build (slow)": run on its own, it needs a CACHE_DIR that already holds a built index
+    name: "kinderopvang from the index",
+    async run() {
+      const o = await obj("wetten_search", { query: "kinderopvang" });
+      assert(!notes(o).some((n) => n.includes("live gezocht")), `answered live: ${notes(o).join(" | ")}`);
+      // the index ranks by bm25 over all titles: Wet kinderopvang is among the hits, not necessarily in the top 3
+      const titles = rows(o.regelingen).map((x) => x.titel);
+      assert(titles.includes("Wet kinderopvang"), `hits: ${titles.join(" | ")}`);
+    },
+  },
+];
