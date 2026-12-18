@@ -2,7 +2,7 @@
  * Versioned per-source cache store: one SQLite file per source, <CACHE_DIR>/<source>.db (WAL: several processes, e.g.
  * parallel Claude Code sessions, share each file). SQLite's busy wait blocks the thread, and with it the event loop,
  * so `busy_timeout` stays short (BUSY_TIMEOUT_MS); a call that still meets SQLITE_BUSY is retried on Effect.sleep
- * with backoff (interruptible), for at most BUSY_BUDGET_MS, then gives up like any other cache trouble. Rows live in table `entries`, each with when it
+ * with backoff (interruptible), for at most BUSY_BUDGET_MS (src/core/sqlite-file.ts), then gives up like any other cache trouble. Rows live in table `entries`, each with when it
  * was fetched, until when it is fresh and until when it may serve as a fallback (`stale_until`). Times are epoch ms.
  *
  * - Cache trouble never fails a tool: `get` returns undefined, `put` does nothing, and the reason is logged. A damaged
@@ -478,7 +478,7 @@ const tryDb = Effect.fn("core.tryDb")(function* <A>(st: State, h: Handle, fallba
 
 /**
  * Run `f` on the source's open file; `fallback` when the cache is unusable, `f` throws, or the file stays busy for
- * BUSY_BUDGET_MS (retried on Effect.sleep: never a long synchronous busy wait, and interruptible).
+ * BUSY_BUDGET_MS from src/core/sqlite-file.ts (retried on Effect.sleep: never a long synchronous busy wait, and interruptible).
  */
 const withDb = Effect.fn("core.withDb")(function* <A>(st: State, source: string, fallback: A, f: (db: SqliteDb, h: Handle, now: number) => A): Effect.fn.Return<A> {
   const h = yield* handleFor(st, source);

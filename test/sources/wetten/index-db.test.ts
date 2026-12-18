@@ -152,6 +152,30 @@ describe("versions", () => {
     expect(r.after.length).toBeGreaterThan(0);
   });
 
+  test("a builder whose generation was taken over can neither write nor switch it in", async () => {
+    const r = await runTest(
+      Effect.gen(function* () {
+        const db = yield* indexDb();
+        const a = yield* db.beginGeneration();
+        yield* db.upsertVersions(a, [AWB]);
+        // A stalls, its lease expires, B takes over: B's begin deletes A's rows
+        const b = yield* db.beginGeneration();
+        const staleWrite = yield* db.upsertVersions(a, OTHERS);
+        const staleSwitch = yield* db.switchGeneration(a, { builtAt: 1, coverageFrom: "2026-12-18" });
+        const afterStale = (yield* db.state()).generation;
+        const write = yield* db.upsertVersions(b, [AWB, ...OTHERS]);
+        const sw = yield* db.switchGeneration(b, { builtAt: 2, coverageFrom: "2026-12-18" });
+        const again = yield* db.switchGeneration(b, { builtAt: 3, coverageFrom: "2026-12-18" });
+        // catch-up writes into the current generation stay allowed
+        const catchUp = yield* db.upsertVersions(b, [AWB]);
+        return { a, b, staleWrite, staleSwitch, afterStale, write, sw, again, catchUp, st: yield* db.state(), hits: yield* db.search({ query: "wet", peildatum: "2026-12-18", max: 10 }) };
+      }),
+    );
+    expect(r).toMatchObject({ a: 1, b: 2, staleWrite: false, staleSwitch: false, afterStale: null, write: true, sw: true, again: false, catchUp: true });
+    expect(r.st).toMatchObject({ generation: 2, builtAt: 2 });
+    expect(r.hits.length).toBe(3);
+  });
+
   test("switching drops older generations", async () => {
     const r = await runTest(
       Effect.gen(function* () {
@@ -188,6 +212,7 @@ describe("versions", () => {
           exact: yield* db.search({ query: "algemene wet bestuursrecht", peildatum: "2026-12-18", max: 5 }),
           type: yield* db.search({ query: "bestuursrecht", type: "ministeriele-regeling", peildatum: "2026-12-18", max: 5 }),
           gebied: yield* db.search({ query: "wet", rechtsgebied: "staatsrecht", peildatum: "2026-12-18", max: 5 }),
+          part: yield* db.search({ query: "wet", rechtsgebied: "recht", peildatum: "2026-12-18", max: 5 }),
         };
       }),
     );
@@ -195,6 +220,8 @@ describe("versions", () => {
     expect(r.exact[0]?.bwbId).toBe(AWB.bwbId);
     expect(r.type.map((v) => v.bwbId)).toEqual(["BWBR0001002"]);
     expect(r.gebied.map((v) => v.bwbId)).toEqual(["BWBR0001001"]);
+    // a whole element of the rechtsgebied list, not a substring of "Staatsrecht"
+    expect(r.part).toEqual([]);
   });
 
   test("search input with FTS syntax characters is taken as words", async () => {
@@ -202,10 +229,15 @@ describe("versions", () => {
       Effect.gen(function* () {
         const db = yield* indexDb();
         yield* seed(db, [AWB]);
-        return yield* db.search({ query: 'bestuurs"recht* OR (NEAR', peildatum: "2026-12-18", max: 5 });
+        return [
+          yield* db.search({ query: '"bestuursrecht*', peildatum: "2026-12-18", max: 5 }),
+          yield* db.search({ query: "bestuursrecht) OR (", peildatum: "2026-12-18", max: 5 }),
+          yield* db.search({ query: "NEAR(bestuursrecht", peildatum: "2026-12-18", max: 5 }),
+        ];
       }),
     );
-    expect(Array.isArray(hits)).toBe(true);
+    // an FTS syntax error would be swallowed into []: every query must still find the Awb
+    for (const h of hits) expect(h[0]?.bwbId).toBe(AWB.bwbId);
   });
 
   test("peildatum picks the version valid on that date", async () => {

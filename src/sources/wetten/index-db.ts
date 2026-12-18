@@ -41,7 +41,11 @@ export const INDEX_FILE = "wetten-index.db";
 export const WETTEN_INDEX_SCHEMA_VERSION = 1;
 /** `PRAGMA application_id` of the index file: "ddwi" (dutch-data wetten index). */
 export const WETTEN_APPLICATION_ID = 0x64647769;
-/** Budget for stored artikel text; least recently read laws go first. Awb parsed is a few MB. */
+/**
+ * Budget for stored artikel text (tekst + leden as counted in `laws.bytes`); least recently read laws go first. Awb
+ * parsed is a few MB. On disk the file is larger: the text is stored twice (tekst and leden) and artikelen_fts adds
+ * its own index, so expect roughly twice this budget plus the versions table.
+ */
 export const WETTEN_TEXT_MAX_MB = 200;
 
 const MB = 1024 * 1024;
@@ -52,6 +56,7 @@ const OPEN_ATTEMPTS = 3;
 const MAX_WORDS = 8;
 const WORD = /[\p{L}\p{N}]+/gu;
 const LIKE_SPECIAL = /[\\%_]/g;
+const OPERATORS: ReadonlySet<string> = new Set(["AND", "OR", "NOT", "NEAR"]);
 /** Per column of versions_fts: titel, citeertitel, afkorting, rechtsgebied, overheidsdomein, authority. */
 const BM25_VERSIONS = "bm25(versions_fts, 10, 10, 10, 2, 1, 1)";
 
@@ -84,10 +89,13 @@ export interface IndexDb {
   state(): Effect.Effect<IndexState>;
   /** A new, invisible generation (0 when the index is unavailable). Drops abandoned staging rows. Hold the lease. */
   beginGeneration(): Effect.Effect<number>;
-  /** One transaction per call (one SRU page). Missing citeertitel is filled from a stored law. */
-  upsertVersions(gen: number, vs: readonly BwbVersion[]): Effect.Effect<void>;
-  /** One transaction: `gen` becomes current, older generations go. */
-  switchGeneration(gen: number, meta: { builtAt: number; coverageFrom: string }): Effect.Effect<void>;
+  /**
+   * One transaction per call (one SRU page). Missing citeertitel is filled from a stored law. False (nothing written)
+   * unless `gen` is the newest generation begun or the current one: a stale builder's generation was taken over.
+   */
+  upsertVersions(gen: number, vs: readonly BwbVersion[]): Effect.Effect<boolean>;
+  /** One transaction: `gen` becomes current, older generations go. False when `gen` is not the newest one begun. */
+  switchGeneration(gen: number, meta: { builtAt: number; coverageFrom: string }): Effect.Effect<boolean>;
   /** After a catch-up of the current generation: when, and the day the index now covers up to. */
   markCaughtUp(at: number, coverageTo: string): Effect.Effect<void>;
   search(q: IndexQuery): Effect.Effect<BwbVersion[]>;
@@ -486,29 +494,45 @@ function beginGen(db: SqliteDb): number {
     const cur = currentGen(db);
     // rows of a build that died before its switch
     db.prepare("DELETE FROM versions WHERE gen <> ?").run(cur ?? -1);
-    const last = numberOf(db.prepare("SELECT value FROM meta WHERE key = 'last_gen'").get<{ value: string }>()?.value) ?? 0;
-    const next = Math.max(last, cur ?? 0) + 1;
+    const next = Math.max(lastGen(db), cur ?? 0) + 1;
     setMeta(db, "last_gen", next);
     return next;
   });
 }
 
-function upsertAll(db: SqliteDb, gen: number, vs: readonly BwbVersion[]): void {
-  if (vs.length === 0) return;
+function lastGen(db: SqliteDb): number {
+  return numberOf(db.prepare("SELECT value FROM meta WHERE key = 'last_gen'").get<{ value: string }>()?.value) ?? 0;
+}
+
+/**
+ * Writes go only to the newest staging generation or the current one (catch-up, merged live answers). A builder that
+ * stalled past its lease still holds an older number: another builder began a newer generation and deleted its rows,
+ * so whatever it writes now would be a partial set.
+ */
+function writable(db: SqliteDb, gen: number): boolean {
+  return gen > 0 && (gen === lastGen(db) || gen === currentGen(db));
+}
+
+function upsertAll(db: SqliteDb, gen: number, vs: readonly BwbVersion[]): boolean {
   const stmt = db.prepare(V_UPSERT);
-  inTransaction(db, () => {
+  return inTransaction(db, () => {
+    if (!writable(db, gen)) return false;
     for (const v of vs) stmt.run(...versionParams(gen, v));
+    return true;
   });
 }
 
-function switchGen(db: SqliteDb, gen: number, meta: { builtAt: number; coverageFrom: string }): void {
-  inTransaction(db, () => {
+/** Refused (false) unless `gen` is the newest generation begun and newer than the current one: see `writable`. */
+function switchGen(db: SqliteDb, gen: number, meta: { builtAt: number; coverageFrom: string }): boolean {
+  return inTransaction(db, () => {
+    if (gen !== lastGen(db) || gen <= (currentGen(db) ?? 0)) return false;
     setMeta(db, "generation", gen);
     setMeta(db, "built_at", meta.builtAt);
     setMeta(db, "caught_up_at", meta.builtAt);
     setMeta(db, "coverage_from", meta.coverageFrom);
     setMeta(db, "coverage_to", meta.coverageFrom);
     db.prepare("DELETE FROM versions WHERE gen < ?").run(gen);
+    return true;
   });
 }
 
@@ -521,7 +545,10 @@ function markCaughtUp(db: SqliteDb, at: number, coverageTo: string): void {
 
 /** Words of free input (letters and digits only): FTS syntax and LIKE wildcards in the input stay plain text. */
 function wordsOf(input: string): string[] {
-  return (input.match(WORD) ?? []).slice(0, MAX_WORDS);
+  const words = input.match(WORD) ?? [];
+  // AND/OR/NOT/NEAR in capitals are FTS operators someone meant as such: as words they would only narrow the match
+  const plain = words.filter((w) => !OPERATORS.has(w));
+  return (plain.length > 0 ? plain : words).slice(0, MAX_WORDS);
 }
 
 /** Every word, as a prefix ("besluit" also finds "besluiten"); quoted, so no word is read as an operator. */
@@ -539,7 +566,8 @@ function needleOf(input: string): string {
 
 function filterParams(q: IndexQuery): SqlValue[] {
   const type = q.type ?? null;
-  const gebied = q.rechtsgebied ? likeArg(q.rechtsgebied) : null;
+  // the stored list is JSON: match one whole element ("Bestuursrecht"), not a substring of another
+  const gebied = q.rechtsgebied ? likeArg(JSON.stringify(q.rechtsgebied.trim())) : null;
   return [type, type, gebied, gebied];
 }
 
@@ -747,8 +775,8 @@ function make(st: St): IndexDb {
   return {
     state: () => state(st),
     beginGeneration: () => withDb(st, 0, beginGen),
-    upsertVersions: (gen, vs) => withDb(st, undefined, (db) => upsertAll(db, gen, vs)),
-    switchGeneration: (gen, meta) => withDb(st, undefined, (db) => switchGen(db, gen, meta)),
+    upsertVersions: (gen, vs) => withDb(st, false, (db) => upsertAll(db, gen, vs)),
+    switchGeneration: (gen, meta) => withDb(st, false, (db) => switchGen(db, gen, meta)),
     markCaughtUp: (at, coverageTo) => withDb(st, undefined, (db) => markCaughtUp(db, at, coverageTo)),
     search: (q) => withDb<BwbVersion[]>(st, [], (db, _now, fts) => search(db, fts, q)),
     byBwbId: (id, peildatum) => withDb<BwbVersion | undefined>(st, undefined, (db) => byBwbId(db, id, peildatum)),
