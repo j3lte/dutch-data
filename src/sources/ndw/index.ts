@@ -15,7 +15,7 @@ export const source: Source = {
   // the feeds change every minute; VILD and FIS lists are cached far longer per route
   defaultTtlSeconds: 60,
   // the CLI-only commands cache planned roadworks (~5 MB) and the travel-time site index (~10 MB)
-  cacheMaxMb: 100,
+  cacheMaxMb: 50,
   commands,
   tools,
 };
