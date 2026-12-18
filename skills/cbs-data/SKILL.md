@@ -45,6 +45,7 @@ changes (at most 30 days), so warm queries are **one request**.
 | What's in a table (dims, code counts, groups, measures) | `cbs_table_info` table `"85458NED"` → `cbs_codes` table `"85458NED"`, dimension `"Herkomstland"`, search `"turk"` · table `"37259ned"`, dimension `"Measure"`, search `"migratie"` |
 | Any slice of any table | `cbs_query` table, filters `{"Dim": "values"}`, region, period, measures (unset dims → total code, latest period) |
 | Top/bottom N server-side | `cbs_query` table `"03759ned"`, filters `{"RegioS": "gemeenten"}`, period `"2025"`, measures `"M000352"`, top 10 (ascending true for the smallest) |
+| Change between two periods, ranked (fastest growers) | `cbs_query` table `"03759ned"`, level `"gemeente"`, measures `"M000352"`, compareTo `"2015"`, top 10, sortBy `"verschil_pct"` (or `"verschil"`; ascending true for the biggest falls): one row per region with `waarde`, `vorige_waarde`, `verschil`, `verschil_pct`, all gemeenten in one call. Same on `cbs_population` (also with ageBands or gemiddeldeLeeftijd). A null side sorts last (`let` counts them); herindelingen make merged gemeenten jump |
 | Gemeenten in a provincie / GGD / veiligheidsregio | level `"gemeente"`, within `"Utrecht (PV)"` · within `"VR13"` · within `"GGD Regio Utrecht"` |
 | Wijken/buurten of a gemeente | level `"buurt"`, within `"Utrecht"` |
 | Size before fetching (0 requests) | `cbs_query` … countOnly true. Results above maxRows (default 2 500) are refused, also by the shortcuts (`cbs_population`, `cbs_age_pyramid`, `cbs_origin`, `cbs_migration*`, `cbs_neighbourhood`): narrow or raise it. A `top` on a v3 table (dataderden) ranks after fetching every row, so it still counts the full selection |
@@ -85,7 +86,8 @@ other dimension), never across frequencies (a year is not compared with a quarte
 periods you didn't select: name it when quoting a change. `verschil_pct` is null when the previous value is 0 or
 null. Months and quarters are not seasonally adjusted: month on month is not a trend; compare the same month a
 year earlier (select both) or use a seasonally adjusted measure. Several measures, `top` or a single period give no
-trend columns.
+trend columns. With `compareTo` (one period against `period`, default the latest) the rows are one per series
+instead: `waarde`, `vorige_waarde`, `verschil`, `verschil_pct`, the period in `vast` and the other in `vergelekenMet`.
 `cbs_neighbourhood` adds `kolommen[].jaar` (table year, not reference year) and `aangevuld` when values come from an
 older table. `cbs_age_pyramid` returns `piramides[]` with men/women per band. `cbs_codes` returns `{tabel, bron,
 dimensie, totaal, codes}` for a dimension and for `Measure` alike (capped by `limit`).

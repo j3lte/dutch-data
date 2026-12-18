@@ -29,6 +29,8 @@ Tool calls with their arguments; the raw v4 query a call compiles to is shown wh
 | `cbs_population` level `"gemeente"`, within `"Zeeland"`, period `"2026"`, ageBands `"65+"` | 65-plussers per gemeente, with `pct` |
 | `cbs_population` level `"gemeente"`, period `"2026"`, ageBands `"65+"`, top 10, sortBy `"pct"` | highest share of 65-plussers (bands get `pct` of the total) |
 | `cbs_population` level `"gemeente"`, gemiddeldeLeeftijd true, top 10, ascending true | youngest 10 gemeenten by mean age (`gemiddeldeLeeftijd`, plus `mediaanLeeftijd`) |
+| `cbs_query` table `"03759ned"`, level `"gemeente"`, measures `"M000352"`, compareTo `"2015"`, top 10, sortBy `"verschil_pct"` | 10 fastest-growing gemeenten since 2015, one call |
+| `cbs_population` level `"gemeente"`, gemiddeldeLeeftijd true, compareTo `"2015"`, top 10, sortBy `"verschil"` | gemeenten whose mean age rose most since 2015 |
 | `cbs_age_pyramid` regions `"NL01"`, bandWidth 5 | men/women per 5-year band |
 | `cbs_query` table `"03759ned"`, filters `{"RegioS": "gemeenten"}`, period `"2026"`, measures `"M000352"`, top 10, ascending true | smallest gemeenten |
 
@@ -50,6 +52,13 @@ the exact age on 1 January; 105+ as 105.5) and the median, interpolated within t
 1988–2014 have no single years above 94: 95+ then counts as 97.5 (`let` names those years). The ages must add up
 to the region's total, else the mean is null. One row per region, so every gemeente fits in one call; `top` and
 ascending rank on the mean (sortBy is for bands). Not combined with ageBands.
+
+compareTo pairs one period with `period` (default the latest): both come in one request, planned as regions × 2
+rows against maxRows (`top` only shortens the answer). Rows are ranked on sortBy (`verschil_pct` by default,
+`verschil`; highest first unless ascending). A region without a value in one period (new or merged gemeente) or a
+0 base has no `verschil_pct` and sorts last; `let` counts them. Herindelingen distort gemeente pairs: a gemeente
+that absorbed another grows by its inwoners (Noordwijk +81 % 2015-2026 is Noordwijkerhout). With ageBands the count
+per band is compared (no `pct`); with gemiddeldeLeeftijd the mean age.
 
 `cbs_age_pyramid`: bands of bandWidth years (default 5), 100+ last; shares per band of the region's total. It is
 refused when regions × periods × bands exceeds maxRows: narrow regions or periods, widen bandWidth, or raise maxRows.

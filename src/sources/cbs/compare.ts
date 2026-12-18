@@ -1,0 +1,175 @@
+/**
+ * compareTo: one value per series in two periods (`period` and `compareTo`), paired into one row with the
+ * difference and the difference in %, then ranked on the change. Both periods come in one request; the pairing is
+ * client-side because CBS has no server-side difference. Used by cbs_query and cbs_population.
+ */
+import { Effect } from "effect";
+import { fromPure, inputError } from "../../core/errors.ts";
+import { num } from "../../lib/numbers.ts";
+import { getCodes, getMeta, type MetaError, type MetaServices } from "./meta.ts";
+import { column, MAX_ROWS, planWithin, run } from "./query.ts";
+import { isGeo, isTime, resolvePeriods } from "./select.ts";
+import { change } from "./trend.ts";
+import type { Cell, CodeList, Column, Dim, Measure, Meta, Query, Result, Row } from "./types.ts";
+import { addNote } from "./util.ts";
+
+export type ChangeKey = "verschil" | "verschil_pct";
+
+/** The two periods compared, as codes and titles, and the time filter that fetches both. */
+export interface ComparePeriods {
+  time: string;
+  cur: string;
+  prev: string;
+  curTitle: string;
+  prevTitle: string;
+  /** The geo dimension, for the herindelingen note. */
+  geo?: string | undefined;
+  /** `prev,cur`: the time dimension's filter. */
+  filter: string;
+  /** Decimals of the value compared (the measure's; 1 for a mean age). */
+  decimals?: number | undefined;
+}
+
+export interface RankOptions {
+  sortBy?: string | undefined;
+  top?: number | undefined;
+  ascending?: boolean | undefined;
+}
+
+/** Codes that herindelingen renumber: gemeenten, wijken, buurten. */
+const MUNICIPAL = /^(GM|WK|BU)/;
+const ONE_PERIOD_HINT = "compareTo compares two single periods, e.g. period 2025 (or omitted: the latest), compareTo 2015.";
+
+/** `period` (default the latest) and `compareTo`, each exactly one code of the time dimension, and different. */
+export function pickPeriods(t: Dim, cl: CodeList, period: string, compareTo: string): ComparePeriods {
+  const cur = onePeriod(cl, period, "period");
+  const prev = onePeriod(cl, compareTo, "compareTo");
+  if (cur === prev) throw inputError(`period and compareTo must differ (both )`, "compareTo is the period to compare with, e.g. 2015.");
+  const title = new Map(cl.codes.map((c) => [c.id, c.title]));
+  return { time: t.id, cur, prev, curTitle: title.get(cur) ?? cur, prevTitle: title.get(prev) ?? prev, filter: `${prev},${cur}` };
+}
+
+function onePeriod(cl: CodeList, expr: string, field: string): string {
+  const codes = resolvePeriods(cl.codes, expr);
+  if (codes.length !== 1) throw inputError(`${field} "${expr}" gives ${codes.length} periods; compareTo needs one period on each side`, ONE_PERIOD_HINT);
+  return codes[0] as string;
+}
+
+/** The periods compared, from the table's time dimension; refused when the table has none. */
+export const comparePeriods = Effect.fn("cbs.comparePeriods")(function* (meta: Meta, period: string | undefined, compareTo: string): Effect.fn.Return<ComparePeriods, MetaError, MetaServices> {
+  const t = meta.dims.find(isTime);
+  if (!t) return yield* inputError(`${meta.id} has no time dimension to compare`, "Drop compareTo.");
+  const cl = yield* getCodes(meta, t.id);
+  const p = yield* fromPure(() => pickPeriods(t, cl, period?.trim() || "laatste", compareTo));
+  p.geo = meta.dims.find(isGeo)?.id;
+  return p;
+});
+
+/**
+ * Rows of the two periods → one row per series (every column except the time columns, `value` and `drop`): the
+ * series columns, then waarde, vorige_waarde, verschil, verschil_pct. A side without a row or with null gives null
+ * changes. Series in order of first appearance; O(n).
+ */
+export function pairRows(rows: readonly Row[], spec: ComparePeriods, value: string, drop: readonly string[] = []): Row[] {
+  const skip = new Set([spec.time, `${spec.time}_titel`, value, ...drop]);
+  const series = new Map<string, Row>();
+  for (const r of rows) {
+    const p = r[spec.time];
+    if (p !== spec.cur && p !== spec.prev) continue;
+    const { rest, key } = seriesOf(r, skip);
+    let out = series.get(key);
+    if (!out) series.set(key, (out = { ...rest, waarde: null, vorige_waarde: null }));
+    out[p === spec.cur ? "waarde" : "vorige_waarde"] = num(r[value]);
+  }
+  const out: Row[] = [];
+  for (const row of series.values()) out.push(Object.assign(row, change(row.waarde as number | null, row.vorige_waarde as number | null, spec.decimals)));
+  return out;
+}
+
+/** The row without the `skip` keys, and a key over the remaining values (a handful of dimension columns). */
+function seriesOf(r: Row, skip: ReadonlySet<string>): { rest: Row; key: string } {
+  const rest: Row = {};
+  const parts: Cell[] = [];
+  for (const k in r) {
+    if (skip.has(k)) continue;
+    rest[k] = r[k] as Cell;
+    parts.push(r[k] as Cell);
+  }
+  return { rest, key: JSON.stringify(parts) };
+}
+
+/** Sort on the change (highest first unless ascending), rows without one last in both directions; cut to `top`. */
+export function rankChange(rows: readonly Row[], o: RankOptions): { rows: Row[]; missing: number; key: ChangeKey } {
+  const key: ChangeKey = o.sortBy === "verschil" ? "verschil" : "verschil_pct";
+  const sign = o.ascending ? 1 : -1;
+  const keyed = rows.map((r) => ({ r, v: num(r[key]) }));
+  let missing = 0;
+  for (const x of keyed) if (x.v === null) missing++;
+  keyed.sort((a, b) => {
+    if (a.v === null || b.v === null) return a.v === null ? (b.v === null ? 0 : 1) : -1;
+    return sign * (a.v - b.v);
+  });
+  const sorted = keyed.map((x) => x.r);
+  return { rows: o.top ? sorted.slice(0, o.top) : sorted, missing, key };
+}
+
+/** Turn a two-period result into the compared one (in place): paired, ranked rows, change columns, notes. */
+export function applyCompare(r: Result, spec: ComparePeriods, value: string, col: Column, o: RankOptions, drop: readonly string[] = []): Result {
+  const ranked = rankChange(pairRows(r.rijen, spec, value, drop), o);
+  r.rijen = ranked.rows;
+  r.kolommen = changeColumns(col, spec);
+  r.vast[spec.time] = `${spec.curTitle} (${spec.cur})`;
+  r.vergelekenMet = `${spec.prevTitle} (${spec.prev})`;
+  // run() counts dropped region × period rows (abolished codes); the missing-value note below speaks for this answer
+  delete r.legeRijenWeggelaten;
+  if (ranked.missing) addNote(r, `${ranked.missing} row${ranked.missing === 1 ? "" : "s"} without ${ranked.key} (a value missing in a period, or a 0 base) sorted last`);
+  if (spec.geo && ranked.rows.some((x) => MUNICIPAL.test(String(x[spec.geo as string] ?? ""))))
+    addNote(r, "herindelingen distort pairs: a gemeente merged in between has a value on one side only, the one that absorbed it grows by its inwoners (wijk/buurt codes change too)");
+  return r;
+}
+
+function changeColumns(col: Column, spec: ComparePeriods): Record<string, Column> {
+  const unit = col.eenheid ? { eenheid: col.eenheid } : {};
+  return {
+    waarde: { ...col, titel: `${col.titel}, ${spec.curTitle}` },
+    vorige_waarde: { ...col, titel: `${col.titel}, ${spec.prevTitle}` },
+    verschil: { id: "berekend", titel: "waarde min vorige_waarde", ...unit },
+    verschil_pct: { id: "berekend", titel: "verschil in % van |vorige_waarde|", eenheid: "%" },
+  };
+}
+
+/** sortBy verschil/verschil_pct needs compareTo; with compareTo only those two rank (value/pct are for age bands). */
+export function checkSortBy(sortBy: string | undefined, compareTo: string | undefined): void {
+  const onChange = sortBy === "verschil" || sortBy === "verschil_pct";
+  if (onChange && !compareTo) throw inputError(`sortBy ${sortBy} ranks a change`, "Add compareTo (the period to compare with), e.g. 2015.");
+  if (sortBy && !onChange && compareTo) throw inputError(`sortBy ${sortBy} does not rank a change`, "With compareTo, sortBy is verschil or verschil_pct.");
+}
+
+/**
+ * compareTo on a filter set: the time filter (period, or the time dimension in filters, case-insensitive) is replaced
+ * by the two periods compared.
+ */
+export const compareFilter = Effect.fn("cbs.compareFilter")(function* (table: string, f: Record<string, string>, compareTo: string, v3?: boolean): Effect.fn.Return<ComparePeriods, MetaError, MetaServices> {
+  const meta = yield* getMeta(table, v3);
+  const t = meta.dims.find(isTime);
+  const key = t ? Object.keys(f).find((k) => k.toLowerCase() === t.id.toLowerCase()) : undefined;
+  const cmp = yield* comparePeriods(meta, key ? f[key] : undefined, compareTo);
+  if (key) delete f[key];
+  f[cmp.time] = cmp.filter;
+  return cmp;
+});
+
+/** The one numeric measure a change is computed on; refused before any data request. */
+export function changeMeasure(ms: readonly Measure[]): Measure {
+  const m = ms[0];
+  if (ms.length !== 1 || !m) throw inputError(`compareTo compares one measure; the measures matched ${ms.length}`, `Pick one: ${ms.map((x) => `${x.id}=${x.title}`).join("; ").slice(0, 400)}.`);
+  if (m.type === "String") throw inputError(`${m.id} is text, not a number`, "Pick a numeric measure for compareTo.");
+  return m;
+}
+
+/** Fetch both periods (planned as rows × 2: `top` only shortens the answer) and pair them. */
+export const runCompare = Effect.fn("cbs.runCompare")(function* (q: Query, cmp: ComparePeriods, o: RankOptions & { maxRows?: number | undefined }): Effect.fn.Return<Result, MetaError, MetaServices> {
+  const m = yield* fromPure(() => changeMeasure(q.measures));
+  const r = yield* run(q, yield* planWithin(q, o.maxRows ?? MAX_ROWS, (p) => p.rows));
+  return applyCompare(r, { ...cmp, decimals: m.decimals }, m.key, column(m), o);
+});

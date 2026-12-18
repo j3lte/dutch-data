@@ -194,6 +194,17 @@ export const cases: LiveCase[] = [
     },
   },
   {
+    name: "compareTo: all gemeenten, 2015 vs latest, top 10 by verschil_pct in one call",
+    async run() {
+      const r = await result("cbs_query", { table: "03759ned", level: "gemeente", compareTo: "2015", measures: "M000352", top: 10, sortBy: "verschil_pct" });
+      const pcts = r.rijen.map((x) => x.verschil_pct as number);
+      assert(r.rijen.length === 10 && pcts.every((v, i) => typeof v === "number" && (i === 0 || v <= (pcts[i - 1] as number))), `rows ${JSON.stringify(pcts)}`);
+      assert(r.vergelekenMet === "2015 (2015JJ00)" && String(r.let).includes("herindelingen"), `vergelekenMet ${r.vergelekenMet}, let ${r.let}`);
+      const age = await result("cbs_population", { level: "gemeente", gemiddeldeLeeftijd: true, compareTo: "2015", top: 5, sortBy: "verschil" });
+      assert(age.rijen.length === 5 && typeof age.rijen[0]?.verschil === "number", `mean age change ${JSON.stringify(age.rijen[0])}`);
+    },
+  },
+  {
     name: "period the table lacks",
     async run() {
       try {

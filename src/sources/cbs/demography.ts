@@ -8,9 +8,10 @@ import { Effect } from "effect";
 import { fromPure, inputError, UpstreamError } from "../../core/errors.ts";
 import { SOURCE_ID } from "./http.ts";
 import { getCodes, getMeta, type MetaError, type MetaServices } from "./meta.ts";
-import { buildQuery, MAX_ROWS, planWithin, resultRows, rowsWithout, run } from "./query.ts";
+import { applyCompare, checkSortBy, comparePeriods, runCompare, type ComparePeriods } from "./compare.ts";
+import { buildQuery, column, MAX_ROWS, planWithin, resultRows, rowsWithout, run } from "./query.ts";
 import { geoSel, type GeoInput } from "./regions.ts";
-import type { Cell, CodeList, Measure, Result, Row } from "./types.ts";
+import type { Cell, CodeList, Measure, Query, Result, Row } from "./types.ts";
 import { num, pct, round } from "../../lib/numbers.ts";
 import { norm } from "../../lib/text.ts";
 import { pushTo } from "../../lib/multimap.ts";
@@ -239,29 +240,47 @@ export interface PopulationInput extends GeoInput, Bounded {
   sex?: string | undefined;
   measures?: string | undefined;
   top?: number | undefined;
-  sortBy?: "value" | "pct" | undefined;
+  sortBy?: "value" | "pct" | "verschil" | "verschil_pct" | undefined;
   ascending?: boolean | undefined;
+  /** One period to compare `period` with: one row per series with the change. */
+  compareTo?: string | undefined;
 }
 
 type DemoFn<A> = Effect.fn.Return<A, MetaError, MetaServices>;
 
 /** Population by region, period, sex and age band (03759ned). Bands are summed from single years with `pct` of the total. */
 export const population = Effect.fn("cbs.population")(function* (input: PopulationInput): DemoFn<Result> {
+  yield* fromPure(() => checkSortBy(input.sortBy, input.compareTo));
   const meta = yield* getMeta(T_BEV);
-  const [g, ages] = yield* Effect.all([geoSel(meta, input), getCodes(meta, "Leeftijd")], { concurrency: "unbounded" });
+  const cmpE = input.compareTo ? comparePeriods(meta, input.period, input.compareTo) : Effect.succeed(undefined);
+  const [g, ages, cmp] = yield* Effect.all([geoSel(meta, input), getCodes(meta, "Leeftijd"), cmpE], { concurrency: "unbounded" });
   const lt = input.ageBands?.trim();
-  if (input.gemiddeldeLeeftijd) return yield* averageAge(input, g, ages, lt);
+  // compareTo: fetch both periods, pair them after summing
+  const o = cmp ? { ...input, period: cmp.filter } : input;
+  if (input.gemiddeldeLeeftijd) return yield* averageAge(o, g, ages, lt, cmp);
   const bands = lt && BAND_SPEC.test(lt) ? yield* fromPure(() => ageBands(ages, lt)) : undefined;
-  const f = populationFilters(input, g, lt, bands);
-  const q = yield* buildQuery(T_BEV, f, input.measures ?? "Bevolking op 1 januari", { top: bands ? undefined : input.top, asc: !!input.ascending });
+  const f = populationFilters(o, g, lt, bands);
+  const q = yield* buildQuery(T_BEV, f, input.measures ?? "Bevolking op 1 januari", { top: bands || cmp ? undefined : input.top, asc: !!input.ascending });
+  if (bands) return yield* bandPopulation(q, bands, input, cmp);
+  if (cmp) return yield* runCompare(q, cmp, input);
+  return yield* run(q, yield* planWithin(q, input.maxRows ?? MAX_ROWS, (pl) => resultRows(q, pl)));
+});
+
+/** Single years summed into bands with `pct` of the total, ranked on count or share, or compared between two periods. */
+const bandPopulation = Effect.fn("cbs.bandPopulation")(function* (q: Query, bands: readonly Band[], input: PopulationInput, cmp: ComparePeriods | undefined): DemoFn<Result> {
   // refused before fetching: the single years can be summed into bands for one measure only
-  if (bands && q.measures.length !== 1) return yield* inputError("age bands sum one measure", `measures matched ${q.measures.length}; pick one (e.g. "Bevolking op 1 januari").`);
-  // with bands the single years collapse into one row per band; `top` applies after summing
-  const p = yield* planWithin(q, input.maxRows ?? MAX_ROWS, (pl) => (bands ? Math.min(rowsWithout(pl, ["Leeftijd"], bands.length), input.top ?? Infinity) : resultRows(q, pl)));
+  if (q.measures.length !== 1) return yield* inputError("age bands sum one measure", `measures matched ${q.measures.length}; pick one (e.g. "Bevolking op 1 januari").`);
+  const m = yield* fromPure(() => firstMeasure(q.measures));
+  // the single years collapse into one row per band; `top` applies after summing (with compareTo after pairing)
+  const p = yield* planWithin(q, input.maxRows ?? MAX_ROWS, (pl) => Math.min(rowsWithout(pl, ["Leeftijd"], bands.length), cmp ? Infinity : (input.top ?? Infinity)));
   const r = yield* run(q, p);
-  if (!bands) return r;
-  const k = (yield* fromPure(() => firstMeasure(q.measures))).key;
-  r.rijen = rankBands(bandShares(r.rijen, k, bands), k, input);
+  const rows = bandShares(r.rijen, m.key, bands);
+  if (cmp) {
+    // the count per band is compared; a share's change in % would be a % of a %
+    r.rijen = rows;
+    return applyCompare(r, { ...cmp, decimals: m.decimals }, m.key, column(m), input, ["pct"]);
+  }
+  r.rijen = rankBands(rows, m.key, input);
   r.kolommen.pct = { id: "berekend", titel: "Aandeel leeftijdsgroep in totaal (zelfde regio, periode, geslacht)", eenheid: "%" };
   return r;
 });
@@ -306,9 +325,9 @@ function maxSingle(codes: AgeCodes): number {
  * Mean and median age per region, period and sex from the single years (CBS publishes no average age per gemeente).
  * One row per region (not region × age), so every gemeente fits in one call; `top` and `ascending` rank on the mean.
  */
-const averageAge = Effect.fn("cbs.averageAge")(function* (input: PopulationInput, region: string | undefined, ages: CodeList, lt: string | undefined): DemoFn<Result> {
+const averageAge = Effect.fn("cbs.averageAge")(function* (input: PopulationInput, region: string | undefined, ages: CodeList, lt: string | undefined, cmp?: ComparePeriods): DemoFn<Result> {
   if (lt) return yield* inputError("gemiddeldeLeeftijd uses every single year", "Leave ageBands out with gemiddeldeLeeftijd.");
-  if (input.sortBy) return yield* inputError("sortBy is for ageBands", "With gemiddeldeLeeftijd, top and ascending rank on the mean age.");
+  if (input.sortBy === "value" || input.sortBy === "pct") return yield* inputError("sortBy is for ageBands", "With gemiddeldeLeeftijd, top and ascending rank on the mean age.");
   const codes = ageCodes(ages);
   const f = regionPeriod(region, input.period);
   addSex(f, input.sex);
@@ -328,6 +347,8 @@ const averageAge = Effect.fn("cbs.averageAge")(function* (input: PopulationInput
   r.kolommen.mediaanLeeftijd = { id: "berekend", titel: "Mediane leeftijd op 1 januari (geïnterpoleerd binnen het leeftijdsjaar)", eenheid: "jaar" };
   addNote(r, "gemiddeldeLeeftijd/mediaanLeeftijd from single years (age a counts as a + 0.5, 105+ as 105.5); null when the ages don't add up to the total");
   for (const [lo, periods] of stats.openUsed) addNote(r, `${[...periods].join(", ")}: no single years above ${lo - 1}, ${lo}+ counted as ${openWeight(lo, codes)}`);
+  // compareTo: the mean age per region in both periods, paired; the count and the median leave the rows
+  if (cmp) return applyCompare(r, { ...cmp, decimals: 1 }, "gemiddeldeLeeftijd", r.kolommen.gemiddeldeLeeftijd, input, [m.key, "mediaanLeeftijd"]);
   rankAge(r, input);
   return r;
 });
