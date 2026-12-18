@@ -63,6 +63,16 @@ describe("dutch-data ndw travel-times", () => {
     expect(all.rijen.find((x) => x.id === A2_SLOW)).toMatchObject({ normaalS: null, vertragingS: null, snelheidKmu: 19.9 });
   });
 
+  test("--traag sorts slowest first, segments without a normal time included", async () => {
+    expect(ids(await travel(["--traag", "200"]))).toEqual([A2_SLOW, ABM, A2_FAST]);
+  });
+
+  test("--km without --bij, and --km 0, are errors", async () => {
+    if (!run) throw new Error("no command");
+    await expect(runTest(run(["--km", "5"], "json"), { route: routes })).rejects.toThrow(/--km only works with --bij/);
+    await expect(runTest(run(["--bij", "Weesp", "--km", "0"], "json"), { route: routes })).rejects.toThrow(/--km is more than 0/);
+  });
+
   test("--weg reads road numbers from segment names (MONIBAS codes by number); --naam; --bij", async () => {
     expect(ids(await travel(["--weg", "a2", "--min-delay", "0"]))).toEqual([A2_SLOW, A2_FAST]);
     expect(ids(await travel(["--weg", "A9", "--min-delay", "0"]))).toEqual([ABM]);

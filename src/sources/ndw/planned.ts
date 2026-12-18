@@ -9,7 +9,7 @@ import { Cache } from "../../core/cache/cache.ts";
 import { inputError, type SourceUnavailable, ToolInputError, type UpstreamError } from "../../core/errors.ts";
 import type { ToolServices } from "../../core/tool.ts";
 import { formatResult, type Format } from "../../format.ts";
-import { isDay, nlDate } from "../../lib/dates.ts";
+import { addDays, isDay, nlDate } from "../../lib/dates.ts";
 import { km } from "../../lib/geo.ts";
 import { roadKey } from "../../lib/roads.ts";
 import { norm } from "../../lib/text.ts";
@@ -17,7 +17,7 @@ import { locate } from "../shared/pdok.ts";
 import { type VildPoint, vildPoints } from "../shared/vild.ts";
 import { type Situation, type Soort, situations } from "./datex.ts";
 import { NDW, SOURCE } from "./feed.ts";
-import { parseFlags } from "./flags.ts";
+import { kmFlag, limitFlag, parseFlags } from "./flags.ts";
 import { streamItems } from "./stream.ts";
 import { codesOf, isoMs, localIso, place } from "./traffic.ts";
 
@@ -95,7 +95,7 @@ function toRow(s: Situation, vild: Map<number, VildPoint>): PlannedRow {
 
 const loadRows = Effect.fn("ndw.plannedRows")(function* () {
   const list: Situation[] = [];
-  yield* streamItems({ url: URL_, closeTag: "</sit:situation>", maxOut: MAX_OUT }, (xml) => {
+  yield* streamItems({ url: URL_, closeTag: "</sit:situation>", endTag: "</mc:messageContainer>", maxOut: MAX_OUT }, (xml) => {
     for (const s of situations(xml)) list.push(s);
   });
   const vild = yield* vildPoints(VILD, codesOf(list));
@@ -117,21 +117,37 @@ interface Opts {
   limit: number;
 }
 
-function day(v: unknown, name: string): number | ToolInputError {
-  if (typeof v !== "string" || !isDay(v)) return inputError(`--${name} '${String(v)}' is no date: use YYYY-MM-DD\n\n${PLANNED_USAGE}`);
-  return Date.parse(nlDate(v));
+function isDate(v: unknown): v is string {
+  return typeof v === "string" && isDay(v);
+}
+
+function noDate(v: unknown, name: string): ToolInputError {
+  return inputError(`--${name} '${String(v)}' is no date: use YYYY-MM-DD\n\n${PLANNED_USAGE}`);
+}
+
+/** Local midnight after day `d`: the inclusive end of `--tot` (23 or 25 hours on DST days, not always 24). */
+export function dayEnd(d: string): number {
+  return Date.parse(nlDate(addDays(d, 1)));
+}
+
+function period(f: Record<string, string | number | true>, now: number): [number, number] | ToolInputError {
+  if (f.van !== undefined && !isDate(f.van)) return noDate(f.van, "van");
+  if (f.tot !== undefined && !isDate(f.tot)) return noDate(f.tot, "tot");
+  const van = isDate(f.van) ? Date.parse(nlDate(f.van)) : now;
+  const tot = isDate(f.tot) ? dayEnd(f.tot) : van + 14 * DAY_MS;
+  return tot > van ? [van, tot] : inputError(`--tot ${String(f.tot)} is before --van\n\n${PLANNED_USAGE}`);
 }
 
 function options(f: Record<string, string | number | true>, now: number): Opts | ToolInputError {
-  const van = f.van === undefined ? now : day(f.van, "van");
-  if (typeof van !== "number") return van;
-  const totDay = f.tot === undefined ? van + 14 * DAY_MS : day(f.tot, "tot");
-  if (typeof totDay !== "number") return totDay;
+  const p = period(f, now);
+  if (p instanceof ToolInputError) return p;
   const soort = (f.soort ?? "alles") as Opts["soort"];
   if (!SOORTEN.includes(soort)) return inputError(`--soort is werk, evenement or alles\n\n${PLANNED_USAGE}`);
-  const limit = Number(f.limit ?? 100);
-  if (!Number.isInteger(limit) || limit < 1 || limit > 10_000) return inputError(`--limit is 1 to 10 000\n\n${PLANNED_USAGE}`);
-  const base = { van, tot: f.tot === undefined ? totDay : totDay + DAY_MS, km: Number(f.km ?? 10), soort, limit };
+  const limit = limitFlag(f, PLANNED_USAGE);
+  if (limit instanceof ToolInputError) return limit;
+  const km = kmFlag(f, PLANNED_USAGE);
+  if (km instanceof ToolInputError) return km;
+  const base = { van: p[0], tot: p[1], km, soort, limit };
   return { ...base, ...texts(f, ["weg", "bij", "zoek"]) };
 }
 

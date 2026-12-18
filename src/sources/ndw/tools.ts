@@ -15,7 +15,7 @@ const trafficTool = defineTool({
   description:
     "Jams, accidents and roadworks on Dutch roads right now (NDW, refreshed each minute): road, from/to, delay, queue " +
     "length, since when. Filter by road, provincie or place (15 km). soort werk = roadworks active now only; planned " +
-    "roadworks are not in this source yet.",
+    "roadworks: CLI `dutch-data ndw roadworks-planned`.",
   parameters: Schema.Struct({
     wegnummer: optStr("Road, e.g. A2, N201.", { trim: true, min: 1 }),
     provincie: optOneOf("Provincie.", PROVINCIES),

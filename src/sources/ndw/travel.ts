@@ -9,7 +9,7 @@
  */
 import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
-import { inputError, type SourceUnavailable, ToolInputError, type UpstreamError } from "../../core/errors.ts";
+import { type SourceUnavailable, ToolInputError, type UpstreamError } from "../../core/errors.ts";
 import type { ToolServices } from "../../core/tool.ts";
 import { formatResult, type Format } from "../../format.ts";
 import { km } from "../../lib/geo.ts";
@@ -18,7 +18,7 @@ import { norm } from "../../lib/text.ts";
 import { elements, firstElement, firstText } from "../../lib/xml-scan.ts";
 import { locate } from "../shared/pdok.ts";
 import { NDW, SOURCE } from "./feed.ts";
-import { parseFlags } from "./flags.ts";
+import { kmFlag, limitFlag, parseFlags } from "./flags.ts";
 import { streamItems } from "./stream.ts";
 import { localIso } from "./traffic.ts";
 
@@ -77,7 +77,7 @@ function toSite(inner: string, id: string): Site {
 
 const loadSites = Effect.fn("ndw.travelSites")(function* () {
   const out: Site[] = [];
-  yield* streamItems({ url: SITES_URL, closeTag: "</roa:measurementSite>", maxOut: MAX_OUT }, (xml) => {
+  yield* streamItems({ url: SITES_URL, closeTag: "</roa:measurementSite>", endTag: "</mc:messageContainer>", maxOut: MAX_OUT }, (xml) => {
     for (const s of elements(xml, "roa:measurementSite")) {
       const id = /\bid="([^"]+)"/.exec(s.open)?.[1];
       if (id) out.push(toSite(s.inner, id));
@@ -104,7 +104,7 @@ function measurement(inner: string): [string, number, number | null] | null {
 
 const loadMeasured = Effect.fn("ndw.travelMeasured")(function* () {
   const out: Measured = { tijd: null, m: {} };
-  yield* streamItems({ url: DATA_URL, closeTag: "</roa:siteMeasurements>", maxOut: MAX_OUT }, (xml) => {
+  yield* streamItems({ url: DATA_URL, closeTag: "</roa:siteMeasurements>", endTag: "</mc:messageContainer>", maxOut: MAX_OUT }, (xml) => {
     out.tijd ??= firstText(xml, "com:publicationTime") ?? null;
     for (const s of elements(xml, "roa:siteMeasurements")) {
       const r = measurement(s.inner);
@@ -160,9 +160,11 @@ interface Opts {
 }
 
 function options(f: Record<string, string | number | true>): Opts | ToolInputError {
-  const limit = Number(f.limit ?? 100);
-  if (!Number.isInteger(limit) || limit < 1 || limit > 10_000) return inputError(`--limit is 1 to 10 000\n\n${TRAVEL_USAGE}`);
-  const o: Opts = { minDelay: Number(f["min-delay"] ?? 60), km: Number(f.km ?? 10), limit };
+  const limit = limitFlag(f, TRAVEL_USAGE);
+  if (limit instanceof ToolInputError) return limit;
+  const km = kmFlag(f, TRAVEL_USAGE);
+  if (km instanceof ToolInputError) return km;
+  const o: Opts = { minDelay: Number(f["min-delay"] ?? 60), km, limit };
   if (typeof f.traag === "number") o.traag = f.traag;
   for (const k of ["weg", "bij", "naam"] as const) if (typeof f[k] === "string") o[k] = f[k];
   return o;
@@ -181,6 +183,10 @@ function siteFilter(o: Opts): (s: Site) => boolean {
   const number = key === undefined ? undefined : `#${key.replace(/^[A-Z]+/, "")}`;
   const words = o.naam === undefined ? [] : norm(o.naam).split(" ").filter(Boolean);
   return (s) => (key === undefined || s[5].includes(key) || s[5].includes(number ?? "")) && (words.length === 0 || words.every((w) => norm(s[1]).includes(w)));
+}
+
+function bySpeed(a: Row, b: Row): number {
+  return (a.snelheidKmu ?? Infinity) - (b.snelheidKmu ?? Infinity);
 }
 
 function byWorst(a: Row, b: Row): number {
@@ -218,7 +224,8 @@ export const travelCommand = Effect.fn("ndw.travelCommand")(function* (
     const r = toRow(s, m[0], m[1]);
     if (slow(r)) rows.push(r);
   }
-  const hits = o.bij === undefined ? rows.sort(byWorst) : yield* near(rows, o);
+  // --traag asks for the slowest; the default for the most delayed (MONIBAS segments have no delay)
+  const hits = o.bij === undefined ? rows.sort(o.traag === undefined ? byWorst : bySpeed) : yield* near(rows, o);
   const rijen = hits.slice(0, o.limit);
   if (format === "ndjson") return formatResult(rijen, format);
   return formatResult({ aantal: hits.length, getoond: rijen.length, rijen, bron: `NDW reistijden, ${localIso(measured.tijd) ?? "unknown time"}` }, format);

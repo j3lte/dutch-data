@@ -71,7 +71,8 @@ src/sources/<id>/      one folder per data source; index.ts exports a `Source` (
                        `extraCacheFiles`); wetten also holds its local index (index-db.ts, indexer.ts, commands.ts);
                        ndw its CLI-only commands (commands.ts, planned.ts, travel.ts over the streaming reader stream.ts)
 src/lib/               shared, source-agnostic pure helpers (text, OData builders, dates, numbers, XML, WFS, output)
-skills/<name>/SKILL.md skills: bare tool names, no shell commands; "Data access" block (scripts/skill-requires.ts)
+skills/<name>/SKILL.md skills: bare tool names, no shell commands except the source's own CLI-only commands
+                       (`dutch-data <id> <command>`); "Data access" block (scripts/skill-requires.ts)
                        and a per-skill "Direct API fallback" section (test/skills.test.ts enforces both)
 skills/<name>/agents/openai.yaml  Codex picker metadata (display_name, short_description)
 templates/             skill templates (kept outside skills/ so they are never loaded)

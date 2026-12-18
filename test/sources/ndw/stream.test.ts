@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { gzipSync } from "node:zlib";
-import { Effect, Fiber } from "effect";
+import { Cause, Effect, Exit, Fiber } from "effect";
 import { TestClock } from "effect/testing";
 import { UpstreamError } from "../../../src/core/errors.ts";
 import { splitter, streamItems } from "../../../src/sources/ndw/stream.ts";
-import { type Route, runTest, text } from "../../support/effect.ts";
+import { type Route, runTest, runTestExit, text } from "../../support/effect.ts";
 
 const DOC = `<?xml version="1.0"?><root>${Array.from({ length: 3 }, (_, i) => `<it id="${i}">${"x".repeat(i * 7)}</it>`).join("\n")}</root>`;
 
@@ -25,7 +25,7 @@ const serve = (body: Uint8Array): Route => (u) => (u.pathname === "/big.xml.gz" 
 function collect(route: Route, maxOut = 10_000_000) {
   const ids: string[] = [];
   return runTest(
-    Effect.map(streamItems({ url: URL_, closeTag: "</it>", maxOut }, (s) => ids.push(/id="(\d+)"/.exec(s)?.[1] ?? "?")), () => ids),
+    Effect.map(streamItems({ url: URL_, closeTag: "</it>", endTag: "</r>", maxOut }, (s) => ids.push(/id="(\d+)"/.exec(s)?.[1] ?? "?")), () => ids),
     { route },
   );
 }
@@ -43,7 +43,7 @@ describe("streamItems", () => {
 
   test("a torn gzip is a counted UpstreamError (502), not a partial answer", async () => {
     const gz = gzipSync(Buffer.from(`<r>${big}</r>`));
-    const e = await runTest(Effect.flip(streamItems({ url: URL_, closeTag: "</it>", maxOut: 1e7 }, () => {})), { route: serve(gz.subarray(0, gz.length / 2)) });
+    const e = await runTest(Effect.flip(streamItems({ url: URL_, closeTag: "</it>", endTag: "</r>", maxOut: 1e7 }, () => {})), { route: serve(gz.subarray(0, gz.length / 2)) });
     expect(e).toBeInstanceOf(UpstreamError);
     expect((e as UpstreamError).status).toBe(502);
   });
@@ -52,8 +52,9 @@ describe("streamItems", () => {
     const page = "<!DOCTYPE HTML><html><head><title>429 Too Many Requests</title></head><body><h1>Too Many Requests</h1></body></html>";
     const e = await runTest(
       Effect.gen(function* () {
-        const fiber = yield* Effect.forkChild(Effect.flip(streamItems({ url: URL_, closeTag: "</it>", maxOut: 1e7 }, () => {})));
-        for (let i = 0; i < 60; i++) yield* TestClock.adjust("1 second");
+        const fiber = yield* Effect.forkChild(Effect.flip(streamItems({ url: URL_, closeTag: "</it>", endTag: "</r>", maxOut: 1e7 }, () => {})));
+        // advance until the retries are spent, however the backoff lands under load
+        for (let i = 0; i < 600 && !fiber.pollUnsafe(); i++) yield* TestClock.adjust("1 second");
         return yield* Fiber.join(fiber);
       }),
       { route: () => text(page, 429, "text/html"), clock: "test" },
@@ -64,8 +65,26 @@ describe("streamItems", () => {
     expect((e as UpstreamError).message).toBe("opendata.ndw.nu refuses more big downloads for now (429 Too Many Requests): try again in a few minutes and reuse the output you already have");
   });
 
+  test("a feed without a single item (renamed tag, a 200 maintenance page) fails instead of caching nothing", async () => {
+    const e = await runTest(Effect.flip(streamItems({ url: URL_, closeTag: "</it>", endTag: "</r>", maxOut: 1e7 }, () => {})), { route: serve(gzipSync(Buffer.from("<r><other/></r>"))) });
+    expect(e).toBeInstanceOf(UpstreamError);
+    expect([(e as UpstreamError).status, (e as UpstreamError).message]).toEqual([502, "NDW feed without a single </it>: format changed or not a feed"]);
+  });
+
+  test("a plain body cut off before the document end fails, not a partial answer", async () => {
+    const e = await runTest(Effect.flip(streamItems({ url: URL_, closeTag: "</it>", endTag: "</r>", maxOut: 1e7 }, () => {})), { route: serve(new TextEncoder().encode(`<r>${big}`)) });
+    expect([(e as UpstreamError).status, (e as UpstreamError).message]).toEqual([502, "NDW feed cut off before </r>"]);
+  });
+
+  test("a parser bug in onItem is a defect, not an NDW outage", async () => {
+    const exit = await runTestExit(streamItems({ url: URL_, closeTag: "</it>", endTag: "</r>", maxOut: 1e7 }, () => {
+      throw new TypeError("bug");
+    }), { route: serve(gzipSync(Buffer.from(`<r>${big}</r>`))) });
+    expect(Exit.isFailure(exit) && Cause.hasDies(exit.cause)).toBe(true);
+  });
+
   test("past maxOut characters unpacked: refused", async () => {
-    const e = await runTest(Effect.flip(streamItems({ url: URL_, closeTag: "</it>", maxOut: 50_000 }, () => {})), { route: serve(gzipSync(Buffer.from(`<r>${big}</r>`))) });
+    const e = await runTest(Effect.flip(streamItems({ url: URL_, closeTag: "</it>", endTag: "</r>", maxOut: 50_000 }, () => {})), { route: serve(gzipSync(Buffer.from(`<r>${big}</r>`))) });
     expect((e as UpstreamError).reason).toBe("refused");
   });
 });

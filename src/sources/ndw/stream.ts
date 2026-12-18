@@ -3,7 +3,7 @@
  * (fetched whole, at most 32 MB) is decompressed chunk by chunk and cut into items at a closing tag, so memory holds
  * one item at a time instead of the whole document. Only the CLI-only commands use this (AGENTS.md data etiquette).
  */
-import { Effect } from "effect";
+import { Data, Effect } from "effect";
 import { type SourceUnavailable, UpstreamError } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
 import { BREAKER, SOURCE } from "./feed.ts";
@@ -30,6 +30,11 @@ function isGzip(b: Uint8Array): boolean {
 
 class TooBig extends Error {}
 
+/** A throw inside onItem: our parser, not NDW; it becomes a defect instead of a counted upstream failure. */
+class ItemFailed extends Data.TaggedError("NdwItemFailed")<{ cause: unknown }> {}
+
+const TAIL = 256;
+
 async function pump(bytes: Uint8Array, push: (text: string) => void, maxOut: number, signal: AbortSignal): Promise<void> {
   let raw: ReadableStream<Uint8Array> = new Blob([bytes]).stream();
   if (isGzip(bytes)) raw = raw.pipeThrough(new DecompressionStream("gzip") as unknown as TransformStream<Uint8Array, Uint8Array>);
@@ -37,20 +42,26 @@ async function pump(bytes: Uint8Array, push: (text: string) => void, maxOut: num
   const stop = (): void => void reader.cancel().catch(() => {});
   signal.addEventListener("abort", stop, { once: true });
   let total = 0;
+  let done = false;
   try {
     for (let r = await reader.read(); !r.done; r = await reader.read()) {
       total += r.value.length;
       if (total > maxOut) throw new TooBig();
       push(r.value);
     }
+    done = true;
   } finally {
     signal.removeEventListener("abort", stop);
+    // a refused or failed read releases the decompressor now, not at the next GC
+    if (!done) stop();
   }
 }
 
 export interface StreamSpec {
   url: string;
   closeTag: string;
+  /** the document's own closing tag: a body that ends without it was cut off */
+  endTag: string;
   /** characters of decompressed text before the read is refused */
   maxOut: number;
 }
@@ -67,12 +78,38 @@ export const streamItems = Effect.fn("ndw.streamItems")(function* (spec: StreamS
   const bytes = yield* (yield* Upstream)
     .bytes({ source: SOURCE, url: spec.url, maxBytes: MAX_GZ, timeoutMs: 120_000, breakerKey: BREAKER, throttle: { key: BREAKER, perSecond: 2 } })
     .pipe(Effect.mapError(tooMany));
-  yield* Effect.tryPromise({
-    try: (signal) => pump(bytes, splitter(spec.closeTag, onItem), spec.maxOut, signal),
-    catch: (e) =>
-      e instanceof TooBig
-        ? new UpstreamError({ source: SOURCE, status: 200, message: `NDW feed over ${spec.maxOut} characters unpacked: refused`, url: spec.url, reason: "refused" })
-        : // a torn or corrupt stream (a read during NDW's rewrite): counted, like a 5xx
-          new UpstreamError({ source: SOURCE, status: 502, message: `NDW feed unreadable: ${(e as Error).message ?? String(e)}`, url: spec.url, reason: "status" }),
+  let items = 0;
+  let tail = "";
+  const split = splitter(spec.closeTag, (xml) => {
+    items++;
+    try {
+      onItem(xml);
+    } catch (cause) {
+      throw new ItemFailed({ cause });
+    }
   });
+  const push = (text: string): void => {
+    tail = (tail + text.slice(-TAIL)).slice(-TAIL);
+    split(text);
+  };
+  yield* Effect.tryPromise({ try: (signal) => pump(bytes, push, spec.maxOut, signal), catch: (e) => readError(e, spec) }).pipe(
+    Effect.catchIf(
+      (e): e is ItemFailed => e instanceof ItemFailed,
+      (e) => Effect.die(e.cause),
+    ),
+  );
+  // a 200 that is no feed (a maintenance page, a renamed tag) or a plain body cut short: fail, never cache it as empty
+  if (items === 0) return yield* unreadable(spec, `NDW feed without a single ${spec.closeTag}: format changed or not a feed`);
+  if (!tail.includes(spec.endTag)) return yield* unreadable(spec, `NDW feed cut off before ${spec.endTag}`);
 });
+
+function unreadable(spec: StreamSpec, message: string): UpstreamError {
+  // counted, like a 5xx: a torn read during NDW's rewrite of the file looks the same
+  return new UpstreamError({ source: SOURCE, status: 502, message, url: spec.url, reason: "status" });
+}
+
+function readError(e: unknown, spec: StreamSpec): UpstreamError | ItemFailed {
+  if (e instanceof ItemFailed) return e;
+  if (e instanceof TooBig) return new UpstreamError({ source: SOURCE, status: 200, message: `NDW feed over ${spec.maxOut} characters unpacked: refused`, url: spec.url, reason: "refused" });
+  return unreadable(spec, `NDW feed unreadable: ${e instanceof Error ? e.message : String(e)}`);
+}

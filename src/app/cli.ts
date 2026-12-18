@@ -12,7 +12,7 @@
  *
  * Exit codes: 0 done, 1 tool or command error, 2 configuration or usage error (mcp/serve), 130 SIGINT, 143 SIGTERM.
  */
-import { Cause, Data, Effect, Layer, Runtime } from "effect";
+import { Cause, Clock, Data, Effect, Layer, Ref, Runtime } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { backgroundLayer } from "../core/background.ts";
 import { breakerLayer } from "../core/breaker.ts";
@@ -25,7 +25,8 @@ import { sqliteFilesLayer } from "../core/db.ts";
 import { ConfigError, type ToolInputError } from "../core/errors.ts";
 import { upstreamLayer } from "../core/http/upstream.ts";
 import { loggerLayer, type LogLevel } from "../core/log.ts";
-import { runTool } from "../core/runner.ts";
+import { StaleNotes, type StaleNote } from "../core/cache/stale.ts";
+import { runTool, staleLines } from "../core/runner.ts";
 import { inputJsonSchema } from "../core/schema.ts";
 import type { Source, SourceCommand, ToolDef, ToolServices } from "../core/tool.ts";
 import { formatResult, type Format } from "../format.ts";
@@ -312,7 +313,7 @@ function parsedInput(tool: ToolDef, argv: readonly string[], source: Source): Ef
   });
 }
 
-/** A source command (`Source.commands`): its own argv parsing, its text as the result, no stale lines. */
+/** A source command (`Source.commands`): its own argv parsing, its text as the result, stale lines like a tool's. */
 const runSourceCommand = Effect.fn("app.runSourceCommand")(function* (
   source: Source,
   list: readonly Source[],
@@ -322,8 +323,12 @@ const runSourceCommand = Effect.fn("app.runSourceCommand")(function* (
 ): Effect.fn.Return<CliResult, CliError, ToolServices> {
   const refused = refusal(yield* AppConfig, list, source);
   if (refused) return yield* new CliError({ message: refused });
-  const text = yield* run(args, format).pipe(Effect.mapError((e) => new CliError({ message: e.message })));
-  return { text, stale: [] };
+  const notes = yield* Ref.make<StaleNote[]>([]);
+  const text = yield* run(args, format).pipe(
+    Effect.provideService(StaleNotes, notes),
+    Effect.mapError((e) => new CliError({ message: e.message })),
+  );
+  return { text, stale: staleLines(yield* Ref.get(notes), yield* Clock.currentTimeMillis) };
 });
 
 /** Run `dutch-data <sourceId> <command> …`: the text for stdout and the stale lines for stderr. */

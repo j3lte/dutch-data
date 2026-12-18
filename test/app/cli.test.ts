@@ -258,6 +258,25 @@ describe("runCli", () => {
     expect(r.stale).toHaveLength(1);
     expect(r.stale[0]).toStartWith("stale: fake data from ");
   });
+
+  test("a source command's stale answer is not silent either", async () => {
+    const staleCommand: Source = {
+      ...FAKE,
+      commands: new Map([["old", { summary: "Stale", run: () => Effect.map(staleTool.handler({}), (v) => JSON.stringify(v)) }]]),
+    };
+    const r = await runTest(
+      Effect.gen(function* () {
+        const { CacheStore } = yield* Effect.promise(() => import("../../src/core/cache/store.ts"));
+        const store = yield* CacheStore;
+        const now = Date.now();
+        yield* store.put("fake", { key: "k", body: JSON.stringify({ a: 1 }), fetchedAt: now - 7_200_000, freshUntil: now - 7_000_000, staleUntil: now + 3_600_000 });
+        return yield* runCli("fake", ["old"], [makeMetaSource([staleCommand]), staleCommand]);
+      }),
+    );
+    expect(r.text).toBe('{"a":1}');
+    expect(r.stale).toHaveLength(1);
+    expect(r.stale[0]).toStartWith("stale: fake data from ");
+  });
 });
 
 describe("runCli on the real registry (tk)", () => {

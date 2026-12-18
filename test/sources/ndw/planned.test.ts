@@ -3,6 +3,7 @@ import { Effect, Fiber } from "effect";
 import { TestClock } from "effect/testing";
 import { tools } from "../../../src/sources/ndw/tools.ts";
 import { source } from "../../../src/sources/ndw/index.ts";
+import { dayEnd } from "../../../src/sources/ndw/planned.ts";
 import { json, type Route, runTest, world } from "../../support/effect.ts";
 import { fixtureXml, gz } from "./helpers.ts";
 
@@ -87,6 +88,18 @@ describe("dutch-data ndw roadworks-planned", () => {
       { route: routes, clock: "test" },
     );
     expect(ids(r)).toEqual([KATWIJK, GRON]);
+  });
+
+  test("--tot is inclusive up to local midnight, on DST days too", () => {
+    expect(dayEnd("2026-10-25")).toBe(Date.parse("2026-10-26T00:00:00+01:00"));
+    expect(dayEnd("2027-03-28")).toBe(Date.parse("2027-03-29T00:00:00+02:00"));
+  });
+
+  test("--tot before --van, --km without --bij, and --km 0 are errors, not an empty answer", async () => {
+    if (!run) throw new Error("no command");
+    await expect(runTest(run(["--van", "2027-02-01", "--tot", "2027-01-01"], "json"), { route: routes })).rejects.toThrow(/--tot .* before --van/);
+    await expect(runTest(run(["--km", "5"], "json"), { route: routes })).rejects.toThrow(/--km only works with --bij/);
+    await expect(runTest(run(["--bij", "Katwijk", "--km", "0"], "json"), { route: routes })).rejects.toThrow(/--km is more than 0/);
   });
 
   test("bad flags are a ToolInputError with the usage; --help prints it", async () => {
