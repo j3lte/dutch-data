@@ -129,7 +129,13 @@ export function needsScan(s: Spec, local: readonly Cond[]): boolean {
 
 // ---------- client-side engine ----------
 
-const collator = new Intl.Collator("nl");
+// Built on first use, not at module load (loading ICU collation data is startup time every process paid).
+let nlCollator: Intl.Collator | undefined;
+
+function collator(): Intl.Collator {
+  nlCollator ??= new Intl.Collator("nl");
+  return nlCollator;
+}
 
 interface Compiled {
   veld: string;
@@ -159,7 +165,7 @@ function testCond(v: unknown, c: Compiled): boolean {
     case "!=":
       return cmp !== undefined ? cmp !== 0 : a.toLowerCase() !== c.lower;
   }
-  const d = cmp ?? collator.compare(a, c.raw);
+  const d = cmp ?? collator().compare(a, c.raw);
   switch (c.op) {
     case ">":
       return d > 0;
@@ -337,7 +343,7 @@ export function sortRows(rows: readonly Row[], o: Order): Row[] {
   });
   const dir = o.desc ? -1 : 1;
   keyed.sort((a, b) => {
-    const c = a.num !== undefined && b.num !== undefined ? a.num - b.num : collator.compare(a.str, b.str);
+    const c = a.num !== undefined && b.num !== undefined ? a.num - b.num : collator().compare(a.str, b.str);
     return c ? c * dir : a.i - b.i;
   });
   return keyed.map((k) => k.r);

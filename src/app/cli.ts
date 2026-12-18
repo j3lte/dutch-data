@@ -30,7 +30,7 @@ import type { Source, ToolDef, ToolServices } from "../core/tool.ts";
 import { formatResult, type Format } from "../format.ts";
 import { loadPlatform } from "../runtime/index.ts";
 import { VERSION } from "../version.ts";
-import { ListenError, runHttp } from "./http/server.ts";
+import type { ListenError } from "./http/server.ts";
 import { stdioProgram } from "./mcp/stdio.ts";
 import { checkSourceSelection, enabledSources, registerLimits, sources } from "./registry.ts";
 
@@ -461,8 +461,11 @@ const mcpCommand = Effect.fn("app.mcpCommand")(function* (_args: readonly string
   yield* stdioProgram(config, list).pipe(Effect.provide(platform.stdio));
 });
 
+// The HTTP server (router, guards, the platform's HTTP stack) is imported only by `serve`: every other command, the
+// stdio server above all, would pay its module evaluation at startup for nothing.
 function serveCommand(_args: readonly string[], { config, io, list }: Ctx): Effect.Effect<void, CliExit, ToolServices> {
-  return runHttp(config, list).pipe(
+  return Effect.promise(() => import("./http/server.ts")).pipe(
+    Effect.flatMap(({ runHttp }) => runHttp(config, list)),
     Effect.catchTags({
       ConfigError: (e) => configError(io, e),
       // already logged as one ERROR line

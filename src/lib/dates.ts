@@ -2,8 +2,20 @@
 import { inputError, type ToolInputError } from "../core/errors.ts";
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
-const OFFSET_FMT = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Amsterdam", timeZoneName: "shortOffset" });
-const DAY_FMT = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Amsterdam" });
+// Built on first use, not at module load: a time-zone formatter loads ICU zone data (~4 ms on Bun, ~11 ms on Node),
+// which every process paid at startup although only a few tools format dates.
+let offsetFmt: Intl.DateTimeFormat | undefined;
+let dayFmt: Intl.DateTimeFormat | undefined;
+
+function offsetFormat(): Intl.DateTimeFormat {
+  offsetFmt ??= new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Amsterdam", timeZoneName: "shortOffset" });
+  return offsetFmt;
+}
+
+function dayFormat(): Intl.DateTimeFormat {
+  dayFmt ??= new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Amsterdam" });
+  return dayFmt;
+}
 
 /** YYYY-MM-DD that is a real calendar date (2026-02-30 is not: Date would roll it over or fail). */
 export function isDay(d: string): boolean {
@@ -18,7 +30,7 @@ function badDay(d: string): ToolInputError {
 
 /** Today in Europe/Amsterdam, YYYY-MM-DD. */
 export function today(): string {
-  return DAY_FMT.format(new Date());
+  return dayFormat().format(new Date());
 }
 
 /** Today in UTC, YYYY-MM-DD (one day behind Amsterdam between midnight and 01:00/02:00 local time). */
@@ -47,7 +59,7 @@ export function nlDate(d: string): string {
 
 /** Europe/Amsterdam's UTC offset at an instant, as Intl spells it without "GMT": "+1", "+2". */
 function offsetAt(at: Date): string {
-  for (const p of OFFSET_FMT.formatToParts(at)) if (p.type === "timeZoneName") return p.value.replace("GMT", "") || "+0";
+  for (const p of offsetFormat().formatToParts(at)) if (p.type === "timeZoneName") return p.value.replace("GMT", "") || "+0";
   return "+0";
 }
 
