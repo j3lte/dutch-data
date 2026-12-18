@@ -311,7 +311,7 @@ describe("PDOK locatieserver queries", () => {
       "a place",
       "Utrecht",
       [
-        { p: { q: "Utrecht", fq: "type:(gemeente OR woonplaats OR wijk OR buurt)" }, approx: false },
+        { p: { q: "Utrecht", fq: "type:(gemeente OR woonplaats OR wijk OR buurt)", rows: 10 }, approx: false, place: true },
         { p: { q: "Utrecht", fq: "type:(weg OR postcode OR adres)" }, approx: true },
       ],
     ],
@@ -319,7 +319,7 @@ describe("PDOK locatieserver queries", () => {
       "quotes are stripped from the place constraint",
       'Jordaan, A"dam',
       [
-        { p: { q: 'Jordaan A"dam', fq: 'type:(gemeente OR woonplaats OR wijk OR buurt) AND (woonplaatsnaam:"Adam" OR gemeentenaam:"Adam")' }, approx: false },
+        { p: { q: 'Jordaan A"dam', fq: 'type:(gemeente OR woonplaats OR wijk OR buurt) AND (woonplaatsnaam:"Adam" OR gemeentenaam:"Adam")', rows: 10 }, approx: false, place: true },
         { p: { q: 'Jordaan A"dam', fq: 'type:(weg OR postcode OR adres) AND (woonplaatsnaam:"Adam" OR gemeentenaam:"Adam")' }, approx: true },
       ],
     ],

@@ -119,3 +119,35 @@ describe("locate (moved from politie)", () => {
 function twoLookups() {
   return Effect.all([locateArea(CALLER, "Lombok Utrecht"), locateArea(CALLER, "Lombok Utrecht")], { concurrency: 1 });
 }
+
+describe("locate: places and streets (#23)", () => {
+  const GEMEENTE = { type: "gemeente", weergavenaam: "Gemeente Rotterdam", centroide_ll: "POINT(4.2769 51.931)", gemeentecode: "0599" };
+  const WOONPLAATS = { type: "woonplaats", weergavenaam: "Rotterdam, Rotterdam, Zuid-Holland", centroide_ll: "POINT(4.4865 51.9225)", gemeentecode: "0599" };
+  const STREET = { type: "weg", weergavenaam: "Coolsingel, Rotterdam", centroide_ll: "POINT(4.479 51.92)", gemeentecode: "0599" };
+  /** The Locatieserver's own order: the gemeente first for any text with "Rotterdam" in it; a street only to the weg query. */
+  const route = (u: URL) => (/type:\(gemeente/.test(u.searchParams.get("fq") ?? "") ? docs(GEMEENTE, WOONPLAATS) : docs(STREET));
+
+  test.each(["Coolsingel, Rotterdam", "Coolsingel Rotterdam"])("a street without a number is the street, not the gemeente: %s", async (input) => {
+    const l = await runTest(locate(CALLER, input), { route });
+    expect(l).toMatchObject({ naam: "Coolsingel, Rotterdam", type: "weg", lat: 51.92, lon: 4.479, benadering: true });
+  });
+
+  test("a town is its woonplaats point, not the gemeente centroid (the port, for Rotterdam)", async () => {
+    const l = await runTest(locate(CALLER, "Rotterdam"), { route });
+    expect(l).toEqual({ naam: "Rotterdam, Rotterdam, Zuid-Holland", type: "woonplaats", lat: 51.9225, lon: 4.4865, gemeente: "GM0599" });
+    expect(new URL(world().calls[0]!.url).searchParams.get("rows")).toBe("10");
+  });
+
+  test("'gemeente Rotterdam' still means the gemeente", async () => {
+    const l = await runTest(locate(CALLER, "gemeente Rotterdam"), { route });
+    expect(l.type).toBe("gemeente");
+  });
+
+  test("a wijk in a place keeps matching: every word is in its name", async () => {
+    const lombok = { type: "wijk", weergavenaam: "Lombok-Oost, Utrecht, Utrecht", centroide_ll: "POINT(5.1 52.09)", wijkcode: "WK034401" };
+    const l = await runTest(locate(CALLER, "Lombok, Utrecht"), {
+      route: () => docs({ type: "gemeente", weergavenaam: "Gemeente Utrecht", centroide_ll: "POINT(5.07 52.09)" }, lombok),
+    });
+    expect(l.naam).toBe("Lombok-Oost, Utrecht, Utrecht");
+  });
+});

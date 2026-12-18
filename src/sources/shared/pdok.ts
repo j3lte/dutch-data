@@ -74,12 +74,16 @@ function toLoc(d: LocDoc, approx = false): Loc {
 
 const FL = "type,weergavenaam,centroide_ll,gemeentecode,wijkcode,buurtcode";
 
-const ask = Effect.fn("shared.pdok.ask")(function* (c: PdokCaller, p: Params, base = LOC): PdokFn<LocDoc | undefined> {
+const askAll = Effect.fn("shared.pdok.askAll")(function* (c: PdokCaller, p: Params, base = LOC): PdokFn<LocDoc[]> {
   const u = `${base}${qs({ fl: FL, rows: 1, ...p })}`;
   const up = yield* Upstream;
   const j = yield* up.json<{ response?: { docs?: LocDoc[] } }>({ source: c.source, url: u, breakerKey: c.breakerKey, cache: { key: `pdok:${u}`, ttlSeconds: LOC_TTL } });
-  return j.response?.docs?.[0];
+  return j.response?.docs ?? [];
 });
+
+function ask(c: PdokCaller, p: Params, base = LOC): Pdok<LocDoc | undefined> {
+  return Effect.map(askAll(c, p, base), (d) => d[0]);
+}
 
 function quote(s: string): string {
   return s.replace(QUOTES, "");
@@ -89,6 +93,8 @@ function quote(s: string): string {
 interface Attempt {
   p: Params;
   approx: boolean;
+  /** A place query: take the best of AREA_ROWS docs whose name holds every word (see pickPlace), not the first doc. */
+  place?: boolean;
 }
 
 /** CBS codes the Locatieserver knows by field (a gemeentecode without its GM prefix). */
@@ -133,9 +139,27 @@ function textAttempts(s: string): Attempt[] {
       { p: { q: text, fq: `type:adres${inPlaats}` }, approx: true },
     ];
   return [
-    { p: { q: text, fq: `type:(gemeente OR woonplaats OR wijk OR buurt)${inPlaats}` }, approx: false },
+    { p: { q: text, fq: `type:(gemeente OR woonplaats OR wijk OR buurt)${inPlaats}`, rows: AREA_ROWS }, approx: false, place: true },
     { p: { q: text, fq: `type:(weg OR postcode OR adres)${inPlaats}` }, approx: true },
   ];
+}
+
+/** For a point: the town before the gemeente of the same name (the gemeente centroid can lie far outside it). */
+const PLACE_RANK: Record<string, number> = { woonplaats: 0, gemeente: 1, wijk: 2, buurt: 3 };
+
+/**
+ * The place a place query meant, or undefined to fall through to the street lookup: only a doc whose name holds every
+ * word of the text ("Coolsingel Rotterdam" is no name of Gemeente Rotterdam), exact name first, then PLACE_RANK.
+ */
+function pickPlace(docs: readonly LocDoc[], text: string): LocDoc | undefined {
+  const q = quote(text).trim().toLowerCase();
+  const words = q.split(WORDS).filter(Boolean);
+  const keyed = docs
+    .map((d, i) => ({ d, name: d.weergavenaam.toLowerCase(), i }))
+    .filter((x) => words.every((w) => x.name.includes(w)))
+    .map((x) => ({ d: x.d, k: [bareName(x.d) === q ? 0 : 1, PLACE_RANK[x.d.type ?? ""] ?? 5, x.i] }));
+  keyed.sort((a, b) => compareKeys(a.k, b.k));
+  return keyed[0]?.d;
 }
 
 /** The queries to try for an input, best first: a CBS code, a postcode, else an address or place. */
@@ -154,7 +178,7 @@ export const locate = Effect.fn("shared.pdok.locate")(function* (c: PdokCaller, 
   if (m) return yield* nearestAddress(c, s, Number(m[1]), Number(m[2]));
   // fallbacks depend on the previous answer: sequential
   for (const a of attemptsFor(s)) {
-    const d = yield* ask(c, a.p);
+    const d = a.place ? pickPlace(yield* askAll(c, a.p), String(a.p.q)) : yield* ask(c, a.p);
     if (d) return yield* fromLoc(d, a.approx);
   }
   return yield* inputError(`location not found: ${input}`, "Try 'Straat 12, Plaats', a postcode with huisnummer ('3511AB 99') or a gemeente/wijk/buurt code.");
