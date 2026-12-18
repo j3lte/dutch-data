@@ -2,7 +2,7 @@
 import { Effect } from "effect";
 import { fromPure, inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
-import { ddapiSpec } from "./ddapi.ts";
+import { ddapiAnswer, ddapiSpec } from "./ddapi.ts";
 
 /** DD-API services and their paths (rijkswaterstaatdata.nl). */
 export const SERVICES = {
@@ -29,6 +29,7 @@ export const rawDdapi = Effect.fn("rws.rawDdapi")(function* (i: {
   body: string;
 }): Effect.fn.Return<unknown, ToolInputError | UpstreamError | SourceUnavailable, Upstream> {
   const parsed = yield* fromPure(() => parseBody(i.body));
-  const up = yield* Upstream;
-  return yield* up.json<unknown>({ ...ddapiSpec(SERVICES[i.dienst], parsed, 60_000), maxBytes: RAW_MAX_BYTES });
+  const spec = { ...ddapiSpec(SERVICES[i.dienst], parsed, 60_000), maxBytes: RAW_MAX_BYTES, allowStatus: [400] };
+  const text = yield* (yield* Upstream).text(spec);
+  return yield* fromPure(() => ddapiAnswer(text, spec.url));
 });

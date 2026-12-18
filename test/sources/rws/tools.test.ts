@@ -94,6 +94,20 @@ describe("rws_water_now", () => {
 
 describe("rws_water_series", () => {
   const SERIES = { Succesvol: true, WaarnemingenLijst: [{ Locatie: { Code: "hoekvanholland", Naam: "Hoek van Holland" }, AquoMetadata: { Compartiment: { Code: "OW" }, Grootheid: { Code: "WATHTE" }, Hoedanigheid: { Code: "NAP" }, Eenheid: { Code: "cm" }, ProcesType: "verwachting" }, MetingenLijst: [{ Tijdstip: "2026-12-18T14:00:00.000+01:00", Meetwaarde: { Waarde_Numeriek: 12 } }, { Tijdstip: "2026-12-18T14:10:00.000+01:00", Meetwaarde: { Waarde_Numeriek: 15 } }] }] };
+  test("no data (DD-API answers 204, empty body): ToolInputError, not an upstream refusal", async () => {
+    const e = await fails("rws_water_series", { locatie: "hoekvanholland", soort: "verwachting", van: "2020-01-01", tot: "2020-01-02" }, routes((u) => (u.pathname.endsWith("/OphalenWaarnemingen") ? new Response(null, { status: 204 }) : undefined)));
+    expect(e).toBeInstanceOf(ToolInputError);
+    expect((e as ToolInputError).message).toContain("no observations");
+  });
+  test("a 400 with the DD-API's own message: ToolInputError carrying that message", async () => {
+    const e = await fails("rws_water_series", { locatie: "hoekvanholland" }, routes((u) => (u.pathname.endsWith("/OphalenWaarnemingen") ? json({ period: "De startdatum mag niet na de einddatum zijn onder: Periode." }, 400) : undefined)));
+    expect(e).toBeInstanceOf(ToolInputError);
+    expect((e as ToolInputError).message).toContain("De startdatum mag niet na de einddatum");
+  });
+  test("rws_water_now: 204 is no observations too", async () => {
+    const e = await fails("rws_water_now", { locaties: ["hoekvanholland"] }, routes((u) => (u.pathname.endsWith("/OphalenLaatsteWaarnemingen") ? new Response(null, { status: 204 }) : undefined)));
+    expect(e).toBeInstanceOf(ToolInputError);
+  });
   test("POSTs OphalenWaarnemingen with ProcesType and the period; returns the series", async () => {
     const r = (await call("rws_water_series", { locatie: "hoekvanholland", soort: "verwachting", van: "2026-12-18", tot: "2026-12-19" }, routes((u) => (u.pathname.endsWith("/OphalenWaarnemingen") ? json(SERIES) : undefined)))) as Obj;
     const post = world().calls.find((c) => c.url.endsWith("/OphalenWaarnemingen"));
@@ -214,6 +228,10 @@ describe("rws_accidents", () => {
 });
 
 describe("rws_raw", () => {
+  test("rws_raw: a 204 is the no-data answer, not a JSON refusal", async () => {
+    const r = await call("rws_raw", { dienst: "OphalenWaarnemingen", body: "{}" }, routes((u) => (u.pathname.endsWith("/OphalenWaarnemingen") ? new Response(null, { status: 204 }) : undefined)));
+    expect(r.Succesvol).toBe(false);
+  });
   test("POSTs the JSON body verbatim to the named DD-API service; raw passthrough", async () => {
     const body = '{"LocatieLijst":[{"Code":"hoekvanholland"}]}';
     const r = await call("rws_raw", { dienst: "OphalenLaatsteWaarnemingen", body }, (u) => (u.pathname === "/ONLINEWAARNEMINGENSERVICES/OphalenLaatsteWaarnemingen" ? json({ Succesvol: true, WaarnemingenLijst: [] }) : undefined));

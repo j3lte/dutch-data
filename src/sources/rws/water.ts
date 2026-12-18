@@ -5,7 +5,7 @@ import { Upstream } from "../../core/http/upstream.ts";
 import type { Memo } from "../../core/memo.ts";
 import { amsterdamIso } from "../../lib/dates.ts";
 import { resolveLocation, type RwsLocation, type Wanted } from "./catalog.ts";
-import { catalog, ddapiSpec } from "./ddapi.ts";
+import { catalog, ddapiQuery } from "./ddapi.ts";
 import { ddapiFailure, latestRows, type RawWaarneming, waarde, waarnemingen } from "./observations.ts";
 import { seriesPeriod, shapeSeries, type Soort } from "./series.ts";
 
@@ -31,11 +31,7 @@ export const waterNow = Effect.fn("rws.waterNow")(function* (i: { locaties: read
   const want = { grootheid: i.grootheid, compartiment: i.compartiment };
   const locs = yield* resolveAll(i.locaties, want);
   const body = { LocatieLijst: locs.map((l) => ({ Code: l.code })), AquoPlusWaarnemingMetadataLijst: [{ AquoMetadata: aquo(want) }] };
-  const up = yield* Upstream;
-  const raw = yield* up.json<unknown>({
-    ...ddapiSpec("/ONLINEWAARNEMINGENSERVICES/OphalenLaatsteWaarnemingen", body),
-    cache: { key: `latest:${JSON.stringify(body)}`, ttlSeconds: 300, staleSeconds: 3_600 },
-  });
+  const raw = yield* ddapiQuery("/ONLINEWAARNEMINGENSERVICES/OphalenLaatsteWaarnemingen", body, 30_000, { key: `latest:${JSON.stringify(body)}`, ttlSeconds: 300, staleSeconds: 3_600 });
   const rows = latestRows(yield* fromPure(() => checked(raw)));
   return { bron: "Rijkswaterstaat WaterWebservices (DD-API)", waarnemingen: rows };
 });
@@ -66,11 +62,7 @@ export const waterSeries = Effect.fn("rws.waterSeries")(function* (i: {
     AquoPlusWaarnemingMetadata: { AquoMetadata: { ...aquo(want), ProcesType: i.soort } },
     Periode: { Begindatumtijd: period.van, Einddatumtijd: period.tot },
   };
-  const up = yield* Upstream;
-  const raw = yield* up.json<unknown>({
-    ...ddapiSpec("/ONLINEWAARNEMINGENSERVICES/OphalenWaarnemingen", body, 60_000),
-    cache: { key: `series:${JSON.stringify(body)}`, ttlSeconds: i.soort === "meting" ? 600 : 1_800 },
-  });
+  const raw = yield* ddapiQuery("/ONLINEWAARNEMINGENSERVICES/OphalenWaarnemingen", body, 60_000, { key: `series:${JSON.stringify(body)}`, ttlSeconds: i.soort === "meting" ? 600 : 1_800 });
   const list = waarnemingen(yield* fromPure(() => checked(raw)));
   const eenheid = list[0]?.AquoMetadata?.Eenheid?.Code ?? "";
   return { locatie: loc.code, naam: loc.naam, grootheid: i.grootheid, eenheid, van: period.van, tot: period.tot, series: list.map(oneSeries) };
