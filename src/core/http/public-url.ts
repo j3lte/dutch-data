@@ -6,8 +6,10 @@
  *
  * DNS rebinding: a check is worthless when the fetch resolves the host again and connects elsewhere. The connection
  * must go to an address that was checked (`pinning`):
- * - Node: fetch is undici; the request gets its own undici `Agent` (the class of Node's global dispatcher, no
+ * - Node: fetch is undici; the request gets its own undici dispatcher (the class of Node's global one, no
  *   dependency) whose connect-time `lookup` is `checkedLookup`. The addresses checked are the ones connected to.
+ *   With NODE_USE_ENV_PROXY=1 that class is `EnvHttpProxyAgent`: direct (NO_PROXY) connections are pinned the same
+ *   way; a request sent through the proxy is resolved by the proxy, so only the check before it guards that one.
  * - Bun (no undici dispatcher): the host is resolved once by `checkPublicUrl` and the request goes to the checked
  *   address itself, with the original `Host` header and, for https, SNI and the certificate check bound to the host
  *   name (`tls.serverName`, `tls.checkServerIdentity`).
@@ -294,14 +296,21 @@ type AgentClass = new (options: object) => { dispatch?: unknown };
 /** Node's global undici dispatcher, by the symbols Node 24 (`.1`) and Node 26 (`.2`, `.1` is a wrapper) use. */
 const DISPATCHER_SYMBOLS = [Symbol.for("undici.globalDispatcher.2"), Symbol.for("undici.globalDispatcher.1")];
 
-/** The undici `Agent` class behind the global fetch, when the runtime's fetch is undici (Node). */
+/**
+ * Global dispatcher classes whose options take `connect` for their direct connections: the plain `Agent`, and
+ * `EnvHttpProxyAgent` (NODE_USE_ENV_PROXY=1), which reads HTTP(S)_PROXY / NO_PROXY from the env like the global one
+ * and hands `connect` only to its direct (NO_PROXY) agent: its proxy agents ignore it.
+ */
+const AGENT_CLASSES = new Set(["Agent", "EnvHttpProxyAgent"]);
+
+/** The undici dispatcher class behind the global fetch, when the runtime's fetch is undici (Node). */
 function agentClass(): AgentClass | undefined {
   const g = globalThis as Record<symbol, unknown>;
   for (const s of DISPATCHER_SYMBOLS) {
     const d = g[s];
     const ctor: unknown = typeof d === "object" && d !== null ? d.constructor : undefined;
-    // only the Agent itself: Node 26's `.1` wrapper takes a dispatcher, not connect options
-    if (typeof ctor === "function" && ctor.name === "Agent") return ctor as AgentClass;
+    // not Node 26's `.1` wrapper: it takes a dispatcher, not connect options
+    if (typeof ctor === "function" && AGENT_CLASSES.has(ctor.name)) return ctor as AgentClass;
   }
   return undefined;
 }

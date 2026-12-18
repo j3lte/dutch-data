@@ -28,7 +28,9 @@ Only the latest release gets fixes. Update before you report.
 - Vulnerabilities in the upstream APIs themselves: report them to the provider.
 - Known residual limits of the SSRF guard: the Node path relies on Node's internal undici `Agent` (found through the
   global dispatcher, not a public API); a runtime that exposes that class but whose fetch ignores the `dispatcher`
-  option would be guarded by the check before the request only, which a rebinding DNS server can race. On Bun only
-  the first checked address (IPv4 first) is tried. See [`docs/self-hosting.md`](./docs/self-hosting.md).
+  option would be guarded by the check before the request only, which a rebinding DNS server can race. With
+  `NODE_USE_ENV_PROXY=1`, a request that goes through the HTTP(S) proxy is resolved by the proxy: only the check
+  before it guards that one (direct `NO_PROXY` connections stay pinned). On Bun only the first checked address
+  (IPv4 first) is tried. See [`docs/self-hosting.md`](./docs/self-hosting.md).
   A public instance still needs egress filtering in front of it.
 - An HTTP server exposed without `AUTH_TOKEN`, or with `RAW_TOOLS` on, against the advice in the self-hosting guide.

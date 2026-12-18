@@ -209,10 +209,21 @@ describe("checkedLookup (the connect-time lookup of Node's fetch)", () => {
 });
 
 describe("pinning under node (undici dispatcher)", () => {
-  test("a connection to a host that resolves to loopback at connect time is refused, the server sees nothing", () => {
-    const script = join(import.meta.dir, "..", "fixtures", "node", "pinning.mjs");
-    const run = spawnSync("node", [script], { encoding: "utf8", timeout: 20_000 });
+  const script = join(import.meta.dir, "..", "fixtures", "node", "pinning.mjs");
+
+  function runFixture(env: Record<string, string>): unknown {
+    const run = spawnSync("node", [script], { encoding: "utf8", timeout: 20_000, env: { ...process.env, ...env } });
     expect(run.stderr).toBe("");
-    expect(JSON.parse(run.stdout)).toEqual({ tag: "dispatcher", refused: true, hits: 0, lookups: 1 });
+    return JSON.parse(run.stdout);
+  }
+
+  test("a connection to a host that resolves to loopback at connect time is refused, the server sees nothing", () => {
+    expect(runFixture({})).toEqual({ tag: "dispatcher", agent: "Agent", refused: true, hits: 0, lookups: 1 });
+  });
+
+  test("NODE_USE_ENV_PROXY=1: a NO_PROXY host connects directly and is pinned the same way", () => {
+    // the proxy (a closed port) is never used for rebind.test: NO_PROXY sends it direct
+    const env = { NODE_USE_ENV_PROXY: "1", HTTP_PROXY: "http://127.0.0.1:9", HTTPS_PROXY: "http://127.0.0.1:9", NO_PROXY: "rebind.test" };
+    expect(runFixture(env)).toEqual({ tag: "dispatcher", agent: "EnvHttpProxyAgent", refused: true, hits: 0, lookups: 1 });
   });
 });
