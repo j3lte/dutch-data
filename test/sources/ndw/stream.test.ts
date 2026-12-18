@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { gzipSync } from "node:zlib";
-import { Effect } from "effect";
+import { Effect, Fiber } from "effect";
+import { TestClock } from "effect/testing";
 import { UpstreamError } from "../../../src/core/errors.ts";
 import { splitter, streamItems } from "../../../src/sources/ndw/stream.ts";
-import { type Route, runTest } from "../../support/effect.ts";
+import { type Route, runTest, text } from "../../support/effect.ts";
 
 const DOC = `<?xml version="1.0"?><root>${Array.from({ length: 3 }, (_, i) => `<it id="${i}">${"x".repeat(i * 7)}</it>`).join("\n")}</root>`;
 
@@ -45,6 +46,22 @@ describe("streamItems", () => {
     const e = await runTest(Effect.flip(streamItems({ url: URL_, closeTag: "</it>", maxOut: 1e7 }, () => {})), { route: serve(gz.subarray(0, gz.length / 2)) });
     expect(e).toBeInstanceOf(UpstreamError);
     expect((e as UpstreamError).status).toBe(502);
+  });
+
+  test("a 429 says NDW limits big downloads, without NDW's HTML page", async () => {
+    const page = "<!DOCTYPE HTML><html><head><title>429 Too Many Requests</title></head><body><h1>Too Many Requests</h1></body></html>";
+    const e = await runTest(
+      Effect.gen(function* () {
+        const fiber = yield* Effect.forkChild(Effect.flip(streamItems({ url: URL_, closeTag: "</it>", maxOut: 1e7 }, () => {})));
+        for (let i = 0; i < 60; i++) yield* TestClock.adjust("1 second");
+        return yield* Fiber.join(fiber);
+      }),
+      { route: () => text(page, 429, "text/html"), clock: "test" },
+    );
+    expect(e).toBeInstanceOf(UpstreamError);
+    expect((e as UpstreamError).status).toBe(429);
+    expect((e as UpstreamError).reason).toBe("status");
+    expect((e as UpstreamError).message).toBe("opendata.ndw.nu refuses more big downloads for now (429 Too Many Requests): try again in a few minutes and reuse the output you already have");
   });
 
   test("past maxOut characters unpacked: refused", async () => {

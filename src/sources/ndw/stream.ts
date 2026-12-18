@@ -55,8 +55,18 @@ export interface StreamSpec {
   maxOut: number;
 }
 
+// opendata.ndw.nu answers 429 with an HTML page after a few big downloads within minutes (seen 2026-12-18)
+const TOO_MANY = "opendata.ndw.nu refuses more big downloads for now (429 Too Many Requests): try again in a few minutes and reuse the output you already have";
+
+/** A 429 gets a message that says what to do instead of NDW's HTML page; everything else passes unchanged. */
+function tooMany<E>(e: E): E {
+  return e instanceof UpstreamError && e.status === 429 ? (new UpstreamError({ source: e.source, status: 429, message: TOO_MANY, reason: e.reason, ...(e.url === undefined ? {} : { url: e.url }) }) as E) : e;
+}
+
 export const streamItems = Effect.fn("ndw.streamItems")(function* (spec: StreamSpec, onItem: (xml: string) => void): Effect.fn.Return<void, UpstreamError | SourceUnavailable, Upstream> {
-  const bytes = yield* (yield* Upstream).bytes({ source: SOURCE, url: spec.url, maxBytes: MAX_GZ, timeoutMs: 120_000, breakerKey: BREAKER, throttle: { key: BREAKER, perSecond: 2 } });
+  const bytes = yield* (yield* Upstream)
+    .bytes({ source: SOURCE, url: spec.url, maxBytes: MAX_GZ, timeoutMs: 120_000, breakerKey: BREAKER, throttle: { key: BREAKER, perSecond: 2 } })
+    .pipe(Effect.mapError(tooMany));
   yield* Effect.tryPromise({
     try: (signal) => pump(bytes, splitter(spec.closeTag, onItem), spec.maxOut, signal),
     catch: (e) =>
