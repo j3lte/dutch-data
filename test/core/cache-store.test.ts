@@ -418,6 +418,8 @@ describe("SQLITE_BUSY: retried asynchronously, never a long synchronous busy wai
     busyLeft: number;
     /** Every busy_timeout pragma the store set. */
     pragmas: string[];
+    /** Statements that fail; default: row reads and writes of `entries`. */
+    match?: RegExp;
   }
 
   const ROW_SQL = /^(SELECT key, body|INSERT OR REPLACE INTO entries)/;
@@ -429,7 +431,7 @@ describe("SQLITE_BUSY: retried asynchronously, never a long synchronous busy wai
   /** The real file, but its row reads and writes fail SQLITE_BUSY while `busyLeft` lasts. */
   function busyDb(db: SqliteDb, state: BusyState): SqliteDb {
     function check(sql: string): void {
-      if (ROW_SQL.test(sql) && state.busyLeft > 0) {
+      if ((state.match ?? ROW_SQL).test(sql) && state.busyLeft > 0) {
         state.busyLeft--;
         throw busyError();
       }
@@ -516,6 +518,29 @@ describe("SQLITE_BUSY: retried asynchronously, never a long synchronous busy wai
             expect((yield* store.get("tk", "a"))?.body).toBe("1");
           }),
         );
+      }),
+      { clock: "test" },
+    ));
+
+  test("a put retried after a busy prune check counts its bytes once", () =>
+    runTest(
+      Effect.gen(function* () {
+        // budget ~1 KB: a prune is due once more than ~105 bytes were written since the last one
+        const state: BusyState = { busyLeft: 0, pragmas: [], match: /^SELECT value FROM meta/ };
+        const pruned = yield* withBusyStore(state, (store) =>
+          Effect.gen(function* () {
+            yield* store.setLimits("tk", { maxMb: 1 / 1024 });
+            yield* store.get("tk", "warm-up");
+            state.busyLeft = 1;
+            const put = yield* Effect.forkChild(store.put("tk", row("a", "x".repeat(60))));
+            yield* settle();
+            yield* TestClock.adjust("1 second");
+            yield* Fiber.join(put);
+            return yield* store.query("tk", "SELECT value FROM meta WHERE key = 'entries_pruned'").pipe(Effect.orDie);
+          }),
+        );
+        // 60 bytes once is below the prune mark; counted twice (120) it would have pruned
+        expect(pruned).toEqual([]);
       }),
       { clock: "test" },
     ));

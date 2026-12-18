@@ -488,9 +488,12 @@ function putRow(db: SqliteDb, h: Handle, row: Row, maxMb: number, now: number): 
     return false;
   }
   db.prepare(ROW_UPSERT).run(row.key, row.body, row.fetchedAt, row.freshUntil, row.staleUntil, bytes);
-  h.written += bytes;
+  // counted only once this put is through: a put retried after SQLITE_BUSY (upsert done, prune check not) would
+  // otherwise count its bytes twice
+  const written = h.written + bytes;
   const last = db.prepare("SELECT value FROM meta WHERE key = ?").get<{ value: number }>(PRUNED_KEY)?.value ?? 0;
-  if (now - last > HOUR || h.written > budget * PRUNE_AFTER_WRITTEN) prune(db, h, budget, now);
+  if (now - last > HOUR || written > budget * PRUNE_AFTER_WRITTEN) prune(db, h, budget, now);
+  else h.written = written;
   return true;
 }
 
