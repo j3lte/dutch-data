@@ -28,6 +28,7 @@ Tool calls with their arguments; the raw v4 query a call compiles to is shown wh
 | `cbs_population` regions `"Amsterdam,Rotterdam,Den Haag,Utrecht"`, period `"2015..2026"` | 4 cities × 12 years, one request |
 | `cbs_population` level `"gemeente"`, within `"Zeeland"`, period `"2026"`, ageBands `"65+"` | 65-plussers per gemeente, with `pct` |
 | `cbs_population` level `"gemeente"`, period `"2026"`, ageBands `"65+"`, top 10, sortBy `"pct"` | highest share of 65-plussers (bands get `pct` of the total) |
+| `cbs_population` level `"gemeente"`, gemiddeldeLeeftijd true, top 10, ascending true | youngest 10 gemeenten by mean age (`gemiddeldeLeeftijd`, plus `mediaanLeeftijd`) |
 | `cbs_age_pyramid` regions `"NL01"`, bandWidth 5 | men/women per 5-year band |
 | `cbs_query` table `"03759ned"`, filters `{"RegioS": "gemeenten"}`, period `"2026"`, measures `"M000352"`, top 10, ascending true | smallest gemeenten |
 
@@ -43,6 +44,12 @@ Age bands are summed client-side from single years fetched in the same call as t
 band row carries `pct` of the total: one request for any number of regions × years × bands. `top` without bands
 ranks server-side; with bands it keeps the N highest after summing, ordered by sortBy (`value` or `pct`). ageBands
 also takes Leeftijd codes or titles (`10000` = total, `*` = every single year).
+
+gemiddeldeLeeftijd computes the mean age per region / period / sex from the single years (age a counts as a + 0.5,
+the exact age on 1 January; 105+ as 105.5) and the median, interpolated within the year where half is reached.
+1988–2014 have no single years above 94: 95+ then counts as 97.5 (`let` names those years). The ages must add up
+to the region's total, else the mean is null. One row per region, so every gemeente fits in one call; `top` and
+ascending rank on the mean (sortBy is for bands). Not combined with ageBands.
 
 `cbs_age_pyramid`: bands of bandWidth years (default 5), 100+ last; shares per band of the region's total. It is
 refused when regions × periods × bands exceeds maxRows: narrow regions or periods, widen bandWidth, or raise maxRows.

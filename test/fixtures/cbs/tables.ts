@@ -25,13 +25,28 @@ function ageUnits(region: string, age: string): number {
   return a >= 65 ? old : 1;
 }
 
+/**
+ * Units in years like 1988–2014 of the real table: no single years 95..104 / 105+ (null), only "95 jaar of ouder"
+ * (the 11 codes it replaces). Here 2024 plays that part. 's-Gravenhage misses age 50 in 2025 (a missing cell).
+ */
+function units(region: string, age: string, period: string): number | null {
+  if (period === "2024JJ00") {
+    if (age === "p95") return 11 * (region === "GM1695" ? 2 : 1);
+    if ((AGE_OF.get(age) ?? 0) >= 95) return null;
+  }
+  if (period === "2025JJ00" && region === "GM0518" && age === "a50") return null;
+  return ageUnits(region, age);
+}
+
 export function bevValue(o: Obs): number | null {
   const r = REGION[o.RegioS as string];
   if (r === undefined) return null;
   const sex = o.Geslacht === "T001038" ? 2 : 1;
   const year = Number((o.Perioden as string).slice(0, 4)) - 2023;
   const bs = o.BurgerlijkeStaat === "T001019" ? 1 : 0;
-  const v = r * sex * ageUnits(o.RegioS as string, o.Leeftijd as string) * year * bs;
+  const u = units(o.RegioS as string, o.Leeftijd as string, o.Perioden as string);
+  if (u === null) return null;
+  const v = r * sex * u * year * bs;
   return o.Measure === "M000365" ? v + 0.5 : v;
 }
 

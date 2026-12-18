@@ -11,7 +11,7 @@ import { getCodes, getMeta, type MetaError, type MetaServices } from "./meta.ts"
 import { buildQuery, MAX_ROWS, planWithin, resultRows, rowsWithout, run } from "./query.ts";
 import { geoSel, type GeoInput } from "./regions.ts";
 import type { Cell, CodeList, Measure, Result, Row } from "./types.ts";
-import { num, pct } from "../../lib/numbers.ts";
+import { num, pct, round } from "../../lib/numbers.ts";
 import { norm } from "../../lib/text.ts";
 import { pushTo } from "../../lib/multimap.ts";
 import { addNote, vastCode, vastTitle } from "./util.ts";
@@ -235,6 +235,7 @@ interface Bounded {
 export interface PopulationInput extends GeoInput, Bounded {
   period?: string | undefined;
   ageBands?: string | undefined;
+  gemiddeldeLeeftijd?: boolean | undefined;
   sex?: string | undefined;
   measures?: string | undefined;
   top?: number | undefined;
@@ -249,6 +250,7 @@ export const population = Effect.fn("cbs.population")(function* (input: Populati
   const meta = yield* getMeta(T_BEV);
   const [g, ages] = yield* Effect.all([geoSel(meta, input), getCodes(meta, "Leeftijd")], { concurrency: "unbounded" });
   const lt = input.ageBands?.trim();
+  if (input.gemiddeldeLeeftijd) return yield* averageAge(input, g, ages, lt);
   const bands = lt && BAND_SPEC.test(lt) ? yield* fromPure(() => ageBands(ages, lt)) : undefined;
   const f = populationFilters(input, g, lt, bands);
   const q = yield* buildQuery(T_BEV, f, input.measures ?? "Bevolking op 1 januari", { top: bands ? undefined : input.top, asc: !!input.ascending });
@@ -263,6 +265,196 @@ export const population = Effect.fn("cbs.population")(function* (input: Populati
   r.kolommen.pct = { id: "berekend", titel: "Aandeel leeftijdsgroep in totaal (zelfde regio, periode, geslacht)", eenheid: "%" };
   return r;
 });
+
+/** Age codes for a mean age: single years and open classes ("105 jaar of ouder", and "95 jaar of ouder" for 1988–2014). */
+export interface AgeCodes {
+  single: ReadonlyMap<string, number>;
+  /** Open class code → its lowest age. */
+  open: ReadonlyMap<string, number>;
+}
+
+/** Leeftijd total code: the counts of a group must add up to it before a mean is taken. */
+const TOTAL_AGE = "10000";
+
+/** Single years and open classes of 03759ned's Leeftijd list (age bands like "0 tot 5 jaar" are left out). */
+function ageCodes(cl: CodeList): AgeCodes {
+  const single = new Map<string, number>();
+  const open = new Map<string, number>();
+  for (const c of cl.codes) {
+    const m = c.title.match(SINGLE_AGE);
+    if (m) (m[2] ? open : single).set(c.id, Number(m[1]));
+  }
+  return { single, open };
+}
+
+/**
+ * Mean exact age on 1 January assumed for an open class: the top one above every single year (105+, a few hundred
+ * people) as its age + 0.5, like a single year; a lower one that the single years overlap (95+, used for 1988–2014
+ * when the single years stop at 94) as its age + 2.5 (97.5: most of them are 95 to 99).
+ */
+function openWeight(lo: number, codes: AgeCodes): number {
+  return lo > maxSingle(codes) ? lo + 0.5 : lo + 2.5;
+}
+
+function maxSingle(codes: AgeCodes): number {
+  let max = -1;
+  for (const a of codes.single.values()) if (a > max) max = a;
+  return max;
+}
+
+/**
+ * Mean and median age per region, period and sex from the single years (CBS publishes no average age per gemeente).
+ * One row per region (not region × age), so every gemeente fits in one call; `top` and `ascending` rank on the mean.
+ */
+const averageAge = Effect.fn("cbs.averageAge")(function* (input: PopulationInput, region: string | undefined, ages: CodeList, lt: string | undefined): DemoFn<Result> {
+  if (lt) return yield* inputError("gemiddeldeLeeftijd uses every single year", "Leave ageBands out with gemiddeldeLeeftijd.");
+  if (input.sortBy) return yield* inputError("sortBy is for ageBands", "With gemiddeldeLeeftijd, top and ascending rank on the mean age.");
+  const codes = ageCodes(ages);
+  const f = regionPeriod(region, input.period);
+  addSex(f, input.sex);
+  f.Leeftijd = [TOTAL_AGE, ...codes.single.keys(), ...codes.open.keys()].join(",");
+  const q = yield* buildQuery(T_BEV, f, input.measures ?? "Bevolking op 1 januari");
+  if (q.measures.length !== 1) return yield* inputError("gemiddeldeLeeftijd weighs one measure", `measures matched ${q.measures.length}; pick one (e.g. "Bevolking op 1 januari").`);
+  // one row per region × period × sex; `top` cuts after the download, so it does not lift the refusal
+  const p = yield* planWithin(q, input.maxRows ?? MAX_ROWS, (pl) => rowsWithout(pl, ["Leeftijd"], 1));
+  const r = yield* run(q, p);
+  const m = yield* fromPure(() => firstMeasure(q.measures));
+  // a measure with decimals (Gemiddelde bevolking) is rounded per cell: allow half a unit per summed cell
+  const stats = ageStats(r.rijen, m.key, codes, m.type === "Double" ? 0.5 * (codes.single.size + 1) : 0);
+  // empty rows dropped by run() are ages and abolished regions, not regions of this result
+  delete r.legeRijenWeggelaten;
+  r.rijen = stats.rows;
+  r.kolommen.gemiddeldeLeeftijd = { id: "berekend", titel: "Gemiddelde leeftijd op 1 januari (leeftijd a telt als a + 0,5; 105+ als 105,5)", eenheid: "jaar" };
+  r.kolommen.mediaanLeeftijd = { id: "berekend", titel: "Mediane leeftijd op 1 januari (geïnterpoleerd binnen het leeftijdsjaar)", eenheid: "jaar" };
+  addNote(r, "gemiddeldeLeeftijd/mediaanLeeftijd from single years (age a counts as a + 0.5, 105+ as 105.5); null when the ages don't add up to the total");
+  for (const [lo, periods] of stats.openUsed) addNote(r, `${[...periods].join(", ")}: no single years above ${lo - 1}, ${lo}+ counted as ${openWeight(lo, codes)}`);
+  rankAge(r, input);
+  return r;
+});
+
+/** With `top` or ascending: rows with a mean age, oldest first unless ascending, cut to `top`; says how many lacked one. */
+function rankAge(r: Result, o: Pick<PopulationInput, "top" | "ascending">): void {
+  if (!o.top && !o.ascending) return;
+  const before = r.rijen.length;
+  const sign = o.ascending ? 1 : -1;
+  const sorted = r.rijen.filter((x) => num(x.gemiddeldeLeeftijd) !== null).sort((a, b) => sign * ((a.gemiddeldeLeeftijd as number) - (b.gemiddeldeLeeftijd as number)));
+  const left = before - sorted.length;
+  if (left) addNote(r, `${left} region${left === 1 ? "" : "s"} without a mean age left out of the ranking`);
+  r.rijen = o.top ? sorted.slice(0, o.top) : sorted;
+}
+
+interface AgeAcc {
+  rest: Row;
+  /** The Leeftijd total (10000); undefined when it is missing. */
+  total: number | undefined;
+  /** Count per single year (index = age). */
+  single: number[];
+  /** Count per open class, by its lowest age. */
+  open: Map<number, number>;
+  /** Period label, for the note on an open class below 105. */
+  period: string;
+}
+
+/** Ages 0..lo-1 from the single years, then the open class at lo: the counts one candidate split weighs. */
+interface Split {
+  lo: number;
+  counts: number[];
+  sum: number;
+}
+
+/**
+ * Single-year rows → one row per group (every dimension except Leeftijd) with the total (10000), the mean age (age a
+ * weighs as a + 0.5, the exact age on 1 January; an open class as openWeight) and the median, interpolated within the
+ * year where the cumulative count reaches half. The counts must add up to the total: the single years with 105+, or,
+ * in years without single years above 94, those up to 94 with 95+. Otherwise (a missing or dropped age) the mean is
+ * null: a mean over part of the ages would be wrong. `openUsed`: open classes below 105 that were used → periods.
+ */
+export function ageStats(rows: readonly Row[], k: string, codes: AgeCodes, tol = 0): { rows: Row[]; openUsed: Map<number, Set<string>> } {
+  const groups = groupAges(rows, k, codes);
+  const top = maxSingle(codes);
+  const out: Row[] = [];
+  const openUsed = new Map<number, Set<string>>();
+  for (const acc of groups.values()) {
+    const split = reconcile(acc, tol);
+    out.push({ ...acc.rest, [k]: acc.total ?? null, ...meanMedian(split, codes) });
+    if (split && split.lo <= top && acc.open.has(split.lo)) {
+      let s = openUsed.get(split.lo);
+      if (!s) openUsed.set(split.lo, (s = new Set()));
+      s.add(acc.period);
+    }
+  }
+  return { rows: out, openUsed };
+}
+
+/** One pass: group key → total, single-year counts and open-class counts. */
+function groupAges(rows: readonly Row[], k: string, codes: AgeCodes): Map<string, AgeAcc> {
+  const skip = new Set(["Leeftijd", "Leeftijd_titel", k]);
+  const groups = new Map<string, AgeAcc>();
+  for (const r of rows) {
+    const id = String(r.Leeftijd);
+    const { rest, key } = otherDims(r, skip);
+    let acc = groups.get(key);
+    if (!acc) {
+      acc = { rest, total: undefined, single: [], open: new Map(), period: String(r.Perioden_titel ?? r.Perioden ?? "this period") };
+      groups.set(key, acc);
+    }
+    addAge(acc, id, num(r[k]), codes);
+  }
+  return groups;
+}
+
+/** File one count under the total, its single year or its open class (a null count is left out: the sums catch it). */
+function addAge(acc: AgeAcc, id: string, v: number | null, codes: AgeCodes): void {
+  if (v === null) return;
+  if (id === TOTAL_AGE) acc.total = v;
+  const age = codes.single.get(id);
+  if (age !== undefined) acc.single[age] = v;
+  const lo = codes.open.get(id);
+  if (lo !== undefined) acc.open.set(lo, v);
+}
+
+/** The first split (highest open class first, then the single years alone) whose counts add up to the total. */
+function reconcile(acc: AgeAcc, tol: number): Split | undefined {
+  if (acc.total === undefined || acc.total <= 0) return undefined;
+  // a handful of open classes (105+, 95+) at most
+  const los = [...acc.open.keys()].sort((a, b) => b - a);
+  for (const lo of [...los, acc.single.length]) {
+    const counts: number[] = [];
+    let sum = 0;
+    for (let a = 0; a < lo; a++) {
+      const n = acc.single[a] ?? 0;
+      counts.push(n);
+      sum += n;
+    }
+    const open = acc.open.get(lo) ?? 0;
+    counts.push(open);
+    sum += open;
+    if (Math.abs(sum - acc.total) <= tol) return { lo, counts, sum };
+  }
+  return undefined;
+}
+
+/** Mean (the open class at openWeight) and median of a split; nulls without one. */
+function meanMedian(split: Split | undefined, codes: AgeCodes): Row {
+  if (!split || split.sum <= 0) return { gemiddeldeLeeftijd: null, mediaanLeeftijd: null };
+  let weighted = 0;
+  split.counts.forEach((n, a) => {
+    weighted += n * (a === split.lo ? openWeight(a, codes) : a + 0.5);
+  });
+  return { gemiddeldeLeeftijd: round(weighted / split.sum, 1), mediaanLeeftijd: round(medianAge(split.counts, split.sum), 1) };
+}
+
+/** First age where the cumulative count reaches half, plus the fraction of that year needed (uniform within the year). */
+function medianAge(counts: readonly number[], total: number): number {
+  const half = total / 2;
+  let cum = 0;
+  for (let age = 0; age < counts.length; age++) {
+    const n = counts[age] ?? 0;
+    if (n > 0 && cum + n >= half) return age + (half - cum) / n;
+    cum += n;
+  }
+  return counts.length;
+}
 
 /** Region (default NL01), period (default the latest), sex; age bands are fetched as their single years + the total (10000). */
 function populationFilters(input: PopulationInput, region: string | undefined, lt: string | undefined, bands: readonly Band[] | undefined): Record<string, string> {

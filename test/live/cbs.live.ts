@@ -180,6 +180,20 @@ export const cases: LiveCase[] = [
     },
   },
   {
+    name: "population average age: NL01 near 42, every gemeente in one call",
+    async run() {
+      const nl = await result("cbs_population", { gemiddeldeLeeftijd: true, period: "2025" });
+      const mean = nl.rijen[0]?.gemiddeldeLeeftijd as number;
+      assert(mean > 41 && mean < 44.5, `NL01 mean age ${mean}`);
+      // 1988: single years stop at 94, 95+ is the open class (no one dropped: the count is the table's total)
+      const old = await result("cbs_population", { gemiddeldeLeeftijd: true, period: "1988" });
+      const m88 = old.rijen[0]?.gemiddeldeLeeftijd as number;
+      assert(m88 > 34 && m88 < 38 && String(old.let).includes("95+"), `1988 mean age ${m88}, let ${old.let}`);
+      const gm = await result("cbs_population", { level: "gemeente", gemiddeldeLeeftijd: true });
+      assert(gm.rijen.length > 300 && gm.rijen.every((x) => typeof x.gemiddeldeLeeftijd === "number"), `${gm.rijen.length} gemeenten`);
+    },
+  },
+  {
     name: "period the table lacks",
     async run() {
       try {
