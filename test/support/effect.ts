@@ -1,7 +1,9 @@
 /**
- * Effect test support. `runTest(effect, { route, env, clock })` runs an effect with every service the code under test
+ * Effect test support. `runTest(effect, { route, env, clock, processMode })` runs an effect with every service the code under test
  * needs, backed by fakes: a fake fetch over a route table (unmatched URL -> 404 `no mock route for <url>`), the stderr logger (level `error`, or env LOG_LEVEL) and a temp
- * CACHE_DIR (also in AppConfig; `env` overrides it) and, with `clock: "test"`, a TestClock. Later tasks add their services (AppConfig, cache, ...) to
+ * CACHE_DIR (also in AppConfig; `env` overrides it) and, with `clock: "test"`, a TestClock. `processMode` sets
+ * AppConfig.processMode (default "cli": `Background.fork` then starts nothing); the real `Background` records every
+ * fork call in `world().forks` (`{ key, started }`). Later tasks add their services (AppConfig, cache, ...) to
  * `TestServices` and to `testLayer`.
  */
 import { mkdtempSync, rmSync } from "node:fs";
@@ -125,8 +127,8 @@ function testLayer(w: TestWorld, o: TestOptions): Layer.Layer<LayerServices> {
   const store = cacheStoreLayer.pipe(Layer.provide(Layer.merge(config, sqliteFilesLayer)));
   const cache = cacheLayer.pipe(Layer.provideMerge(store));
   const upstream = upstreamLayer.pipe(Layer.provideMerge(Layer.mergeAll(http, cache, breakerLayer)));
-  const background = recordingBackground(w).pipe(Layer.provide(config));
-  const base = Layer.mergeAll(upstream, config, logger, sqliteFilesLayer, memoLayer, pdfTextLayer, background);
+  // on top, as in servicesLayer: background fibers stop before the services below close
+  const base = recordingBackground(w).pipe(Layer.provideMerge(Layer.mergeAll(upstream, config, logger, sqliteFilesLayer, memoLayer, pdfTextLayer)));
   return o.clock === "test" ? Layer.merge(base, TestClock.layer()) : base;
 }
 

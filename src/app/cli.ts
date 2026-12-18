@@ -520,9 +520,10 @@ export function servicesLayer(config: Config): Layer.Layer<ToolServices> {
   const store = cacheStoreLayer.pipe(Layer.provide(Layer.merge(appConfig, sqliteFilesLayer)));
   const cache = cacheLayer.pipe(Layer.provideMerge(store));
   const upstream = upstreamLayer.pipe(Layer.provideMerge(Layer.mergeAll(FetchHttpClient.layer, cache, breakerLayer)));
-  // background work forks into this layer's scope: it ends with the program (SIGTERM/SIGINT interrupt it)
-  const background = backgroundLayer.pipe(Layer.provide(appConfig));
-  return Layer.mergeAll(upstream, appConfig, sqliteFilesLayer, memoLayer, pdfTextLayer, background);
+  const services = Layer.mergeAll(upstream, appConfig, sqliteFilesLayer, memoLayer, pdfTextLayer);
+  // background work forks into this layer's scope: it ends with the program (SIGTERM/SIGINT interrupt it). Layered on
+  // top, so its fibers are interrupted before the services below close (the cache store's handles above all)
+  return backgroundLayer.pipe(Layer.provideMerge(services));
 }
 
 const command = Effect.fn("app.command")(function* (cmd: string, args: readonly string[], env: Record<string, string | undefined>, io: CliIO, list: readonly Source[]): Effect.fn.Return<void, CliExit> {
