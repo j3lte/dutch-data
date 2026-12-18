@@ -1,7 +1,7 @@
 {
   "name": "dutch-data",
   "version": "0.3.0",
-  "description": "Query Dutch public data from Claude Code: CBS StatLine statistics, Politie crime data, Tweede Kamer (parliament), Rechtspraak (court rulings) and data.overheid.nl",
+  "description": "Query Dutch public data from Claude Code: CBS StatLine statistics, Politie crime data, Tweede Kamer (parliament), Rechtspraak (court rulings), wetten (laws in force), Rijkswaterstaat (water, road accidents) and data.overheid.nl",
   "author": {
     "name": "Jelte Lagendijk",
     "url": "https://github.com/j3lte"
