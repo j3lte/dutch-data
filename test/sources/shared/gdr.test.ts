@@ -1,0 +1,62 @@
+import { describe, expect, test } from "bun:test";
+import { Effect } from "effect";
+import { UpstreamError } from "../../../src/core/errors.ts";
+import { GDR, gdrQuery, trimmed } from "../../../src/sources/shared/gdr.ts";
+import { json, runTest, world } from "../../support/effect.ts";
+
+const C = { source: "rws", breakerKey: "rws-geo" };
+const CACHE = { key: "k", ttlSeconds: 60 };
+
+function form(): URLSearchParams {
+  return new URLSearchParams(world().calls[0]?.body ?? "");
+}
+
+describe("gdrQuery", () => {
+  test("POSTs a form to <service>/MapServer/<layer>/query with f=json, outSR=4326 and the query", async () => {
+    await runTest(gdrQuery(C, { service: "nwb_wegen", layer: 2, where: "wegnummer='002'", outFields: ["wvk_id", "beginkm"], limit: 5, offset: 10 }, CACHE), { route: () => json({ features: [] }) });
+    const call = world().calls[0];
+    expect(call?.method).toBe("POST");
+    expect(call?.url).toBe(`${GDR}/nwb_wegen/MapServer/2/query`);
+    const f = form();
+    expect(f.get("f")).toBe("json");
+    expect(f.get("outSR")).toBe("4326");
+    expect(f.get("where")).toBe("wegnummer='002'");
+    expect(f.get("outFields")).toBe("wvk_id,beginkm");
+    expect(f.get("returnGeometry")).toBe("false");
+    expect(f.get("resultRecordCount")).toBe("5");
+    expect(f.get("resultOffset")).toBe("10");
+  });
+  test("countOnly, envelope and statistics parameters", async () => {
+    const r = await runTest(gdrQuery(C, { service: "disk_beheerobjecten", layer: 4, where: "route='A7'", outFields: [], countOnly: true, envelope: [4.9, 52.0, 5.2, 52.2] }, CACHE), { route: () => json({ count: 12 }) });
+    expect(r.count).toBe(12);
+    const f = form();
+    expect(f.get("returnCountOnly")).toBe("true");
+    expect(f.get("geometry")).toBe("4.9,52,5.2,52.2");
+    expect(f.get("geometryType")).toBe("esriGeometryEnvelope");
+    expect(f.get("inSR")).toBe("4326");
+  });
+  test("an ArcGIS error inside HTTP 200 is an UpstreamError naming GDR and the code", async () => {
+    const e = await runTest(Effect.flip(gdrQuery(C, { service: "vild", layer: 1, where: "x", outFields: ["loc_nr"] }, CACHE)), { route: () => json({ error: { code: 400, message: "Unable to complete operation.", details: [] } }) });
+    expect(e).toBeInstanceOf(UpstreamError);
+    expect(e.message).toContain("GDR");
+    expect(e.message).toContain("400");
+  });
+  test("point geometry gives lon = x, lat = y; exceededTransferLimit is more", async () => {
+    const r = await runTest(gdrQuery(C, { service: "vild", layer: 1, where: "1=1", outFields: ["loc_nr"], geometry: true }, CACHE), {
+      route: () => json({ features: [{ attributes: { loc_nr: 7965 }, geometry: { x: 5.26, y: 51.81 } }, { attributes: { loc_nr: 1 } }], exceededTransferLimit: true }),
+    });
+    expect(r.features[0]).toEqual({ attributes: { loc_nr: 7965 }, lat: 51.81, lon: 5.26 });
+    expect(r.features[1]?.lat).toBeNull();
+    expect(r.more).toBe(true);
+    expect(form().get("returnGeometry")).toBe("true");
+  });
+});
+
+describe("trimmed", () => {
+  test("trims padding; empty and blank are null; non-strings null", () => {
+    expect(trimmed("in RW     ")).toBe("in RW");
+    expect(trimmed(" ")).toBeNull();
+    expect(trimmed("")).toBeNull();
+    expect(trimmed(3)).toBeNull();
+  });
+});
