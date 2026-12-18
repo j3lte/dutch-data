@@ -198,20 +198,37 @@ function notOurs(file: string): string {
 // ---------------------------------------------------------------------------------------------------------------
 // schema
 
-function tableNames(db: SqliteDb): string[] {
-  return db
-    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'")
-    .all<{ name: string }>()
-    .map((t) => t.name);
+/** What judging a file reads: our stamp, its version and its tables, as SQLite sees them now. */
+interface Snapshot {
+  stamped: boolean;
+  version: number;
+  tables: string[];
+}
+
+/**
+ * One statement, so one consistent read: another process may commit its stamp and schema at any moment (it holds
+ * no lock we wait on between statements). Read one by one, a commit in between makes its fresh file look like
+ * "version 0 with tables" (reset: its live file deleted) or "unstamped with unknown tables" (refused).
+ */
+function snapshot(db: SqliteDb): Snapshot {
+  const r = db
+    .prepare(
+      `SELECT (SELECT application_id FROM pragma_application_id) AS app, (SELECT user_version FROM pragma_user_version) AS version,
+        (SELECT json_group_array(name) FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\') AS tables`,
+    )
+    .get<{ app: number; version: number; tables: string }>();
+  return { stamped: r?.app === CACHE_APPLICATION_ID, version: r?.version ?? 0, tables: JSON.parse(r?.tables ?? "[]") as string[] };
 }
 
 function hasTable(db: SqliteDb, name: string): boolean {
   return db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?").get(name) !== undefined;
 }
 
-/** An unstamped file is ours when its tables are exactly the 0.1 schema, or when it has none. Read-only. */
-function hasV01Schema(db: SqliteDb): boolean {
-  const tables = tableNames(db);
+/**
+ * An unstamped file is ours when its tables are exactly the 0.1 schema, or when it has none. Read-only. Reading the
+ * columns after the snapshot is safe: our own initialisation never creates `cache` or `meta`.
+ */
+function hasV01Schema(db: SqliteDb, tables: readonly string[]): boolean {
   if (tables.length === 0) return true;
   // at most a few tables: a foreign file with many fails on the first unknown name
   for (const name of tables) {
@@ -227,8 +244,9 @@ function hasV01Schema(db: SqliteDb): boolean {
   return tables.includes("cache");
 }
 
-function userVersion(db: SqliteDb): number {
-  return db.prepare("PRAGMA user_version").get<{ user_version: number }>()?.user_version ?? 0;
+/** Ours: stamped (SQLite's view, newer than a header read), or an unstamped file with the 0.1 schema or no tables. */
+function ownedNow(db: SqliteDb, snap: Snapshot): boolean {
+  return snap.stamped || hasV01Schema(db, snap.tables);
 }
 
 function initialise(db: SqliteDb, stamp: boolean): void {
@@ -252,11 +270,13 @@ type Setup = { kind: "ok" } | { kind: "notours" } | { kind: "reset"; from: numbe
 function setup(db: SqliteDb, ownership: Ownership, owned: { value: boolean }): Setup {
   // busy_timeout first: journal_mode needs a lock when another process holds the file (short: see BUSY_TIMEOUT_MS)
   db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
-  if (ownership === "unstamped" && !hasV01Schema(db)) return { kind: "notours" };
+  const snap = snapshot(db);
+  // the header verdict can be stale: another process may have stamped the file since (its page 1 is written before the
+  // stamp), so an unstamped verdict is judged again on SQLite's snapshot
+  if (ownership === "unstamped" && !ownedNow(db, snap)) return { kind: "notours" };
   owned.value = true;
-  const version = userVersion(db);
   // a file without tables has nothing to lose (and may be another process's file mid-initialisation): set it up in place
-  if (version !== CACHE_SCHEMA_VERSION && tableNames(db).length > 0) return { kind: "reset", from: version };
+  if (snap.version !== CACHE_SCHEMA_VERSION && snap.tables.length > 0) return { kind: "reset", from: snap.version };
   initialise(db, ownership !== "stamped");
   return { kind: "ok" };
 }
@@ -554,7 +574,7 @@ const deletable = Effect.fn("core.deletable")(function* (st: State, file: string
   try {
     // `cache clear` only (CLI): a blocking wait for the lock is fine here
     db.exec("PRAGMA busy_timeout = 5000");
-    return hasV01Schema(db);
+    return ownedNow(db, snapshot(db));
   } catch {
     return false;
   } finally {

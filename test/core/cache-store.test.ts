@@ -648,12 +648,130 @@ describe("opening a file another process is initialising", () => {
     ));
 });
 
+describe("a file judged by its header while another process stamps it", () => {
+  // Another process's initialise writes page 1 (auto_vacuum) before its application_id: a header read in between says
+  // "unstamped". By the time this process looks with SQLite, the other one has stamped it and created its tables.
+  test("the stamp SQLite sees wins over the stale header verdict: the file is used, not refused", () =>
+    runTest(
+      Effect.gen(function* () {
+        const file = tkFile();
+        // the other process mid-initialise: page 1 written, no stamp yet, no tables
+        yield* Effect.promise(async () => {
+          const db = await openDb(file);
+          db.exec("PRAGMA auto_vacuum = INCREMENTAL");
+          db.close();
+        });
+        let raced = false;
+        const files = Layer.effect(
+          SqliteFiles,
+          Effect.gen(function* () {
+            const real = yield* SqliteFiles;
+            const config = yield* AppConfig;
+            // between this store's header read and its open, the other process finishes: stamp, schema, a row
+            const other = withStore((s2) => s2.put("tk", row("a", "from the other process"))).pipe(
+              Effect.provideService(SqliteFiles, real),
+              Effect.provideService(AppConfig, config),
+            );
+            return SqliteFiles.of({
+              open: (f) =>
+                raced
+                  ? real.open(f)
+                  : Effect.flatMap(
+                      Effect.sync(() => (raced = true)),
+                      () => Effect.andThen(other, real.open(f)),
+                    ),
+            });
+          }),
+        );
+        const lines: string[] = [];
+        const got = yield* Effect.scoped(
+          Effect.gen(function* () {
+            const store = Context.get(yield* Layer.build(Layer.fresh(cacheStoreLayer).pipe(Layer.provide(files))), CacheStore);
+            return yield* store.get("tk", "a");
+          }),
+        ).pipe(Effect.provide(capture(lines)));
+        expect(raced).toBe(true);
+        expect(got?.body).toBe("from the other process");
+        expect(lines.join("\n")).not.toContain("not a dutch-data cache file");
+      }),
+    ));
+});
+
+describe("another process commits its schema while this one judges the file", () => {
+  // The judging reads (stamp, user_version, tables) must see one snapshot. Read one by one, a commit in between makes a
+  // freshly initialised file look like "version 0 with tables" (reset: the other process's live file deleted) or like
+  // "unstamped with unknown tables" (refused).
+  test("a commit after the first judging read: the file is used as it is, never reset or refused", () =>
+    runTest(
+      Effect.gen(function* () {
+        const file = tkFile();
+        const winners = join(world().cacheDir, "winner.db");
+        // the other process's finished file (stamped, schema, one row), set aside until the seam
+        yield* withStore((s) => s.put("tk", row("a", "from the other process")));
+        renameSync(file, winners);
+        // what this process judges first: the other process mid-initialise (page 1, no stamp, no tables)
+        yield* Effect.promise(async () => {
+          const db = await openDb(file);
+          db.exec("PRAGMA auto_vacuum = INCREMENTAL");
+          db.close();
+        });
+        let fired = false;
+        // after this process's first read on the file, the other process's commit lands (same inode: written in place)
+        function seamDb(db: SqliteDb): SqliteDb {
+          function fire(): void {
+            if (fired) return;
+            fired = true;
+            writeFileSync(file, readFileSync(winners));
+          }
+          return {
+            exec: (sql) => db.exec(sql),
+            prepare(sql) {
+              const st = db.prepare(sql);
+              return {
+                get: (...p) => {
+                  const r = st.get(...p);
+                  fire();
+                  return r;
+                },
+                all: (...p) => {
+                  const r = st.all(...p);
+                  fire();
+                  return r;
+                },
+                run: (...p) => st.run(...p),
+              } as SqliteStatement;
+            },
+            close: () => db.close(),
+          };
+        }
+        const files = Layer.effect(
+          SqliteFiles,
+          Effect.gen(function* () {
+            const real = yield* SqliteFiles;
+            return SqliteFiles.of({ open: (f) => real.open(f).pipe(Effect.map(seamDb)) });
+          }),
+        );
+        const lines: string[] = [];
+        const got = yield* Effect.scoped(
+          Effect.gen(function* () {
+            const ctx = yield* Layer.build(Layer.fresh(cacheStoreLayer).pipe(Layer.provide(files)));
+            return yield* Context.get(ctx, CacheStore).get("tk", "a");
+          }),
+        ).pipe(Effect.provide(capture(lines)));
+        expect(fired).toBe(true);
+        expect(got?.body).toBe("from the other process");
+        expect(lines.join("\n")).not.toContain("cache reset");
+        expect(lines.join("\n")).not.toContain("not a dutch-data cache file");
+      }),
+    ));
+});
+
 describe("two processes resetting one stale file at once", () => {
   function move(from: string, to: string): void {
     for (const suffix of ["", "-wal", "-shm"]) if (existsSync(from + suffix)) renameSync(from + suffix, to + suffix);
   }
 
-  /** SqliteFiles whose handles run `onVersionCheck` once, when the store reads user_version: the seam between judging the file stale and removing it. */
+  /** SqliteFiles whose handles run `onVersionCheck` once, when the store reads user_version (its judging snapshot): the seam between judging the file stale and removing it. */
   function seamFiles(onVersionCheck: () => void): Layer.Layer<SqliteFiles, never, SqliteFiles> {
     let fired = false;
     function seamDb(db: SqliteDb): SqliteDb {
@@ -661,7 +779,7 @@ describe("two processes resetting one stale file at once", () => {
         exec: (sql) => db.exec(sql),
         prepare(sql) {
           const s = db.prepare(sql);
-          if (sql !== "PRAGMA user_version" || fired) return s;
+          if (!sql.includes("pragma_user_version") || fired) return s;
           return {
             get: (...p) => {
               const r = s.get(...p);
