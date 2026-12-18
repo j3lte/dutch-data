@@ -27,6 +27,10 @@ Steadier answers when a source is down, and output flags for the servers.
 - **Invalid parameters** come back as an `isError` result naming the field on protocol 2025-11-25 and later, and as
   JSON-RPC error `-32602` on older protocols. Generic validation messages are worded differently; the custom hints
   (date formats, ECLIs, …) are unchanged.
+- **Safer URL fetching.** The data.overheid.nl tools that fetch a URL you pass now connect only to the addresses
+  they checked as public, so a DNS server that changes its answer between the check and the request (DNS rebinding)
+  can no longer point them at a private or local address. Through an HTTP(S) proxy (`NODE_USE_ENV_PROXY=1`) the
+  proxy resolves the host; see SECURITY.md.
 - **Other changes:** piping CLI output into a reader that stops early (`dutch-data … | head`) ends quietly with exit
   code 0 instead of a stack trace (other stdout write errors: one line on stderr, exit 1); the CLI honours a tool's own JSON format also with `--toon` (`politie_geojson`); an invalid
   JSON body over HTTP gets `200` with JSON-RPC error `-32700` (was `400`); `serve` stops at once on SIGTERM/SIGINT,
