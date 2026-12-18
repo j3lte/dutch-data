@@ -15,7 +15,8 @@
  * Time comes from `Clock`, so TestClock drives it. State is in memory per process, bounded: keys come from callers too
  * (one per host of a caller-supplied URL), so a closed key without live failures is not stored (absent = closed),
  * failures that left the window are dropped whenever a key is touched, and at `maxKeys` the keys whose failures all
- * expired go first (one sweep per second at most), else the least recently touched key.
+ * expired go first (one sweep per second at most), else the least recently touched caller-host key (one with a `:`),
+ * and only when there is none the least recently touched source key.
  */
 import { Cause, Clock, Context, Effect, Exit, Layer, Result } from "effect";
 import { SourceUnavailable, isCounted } from "./errors.ts";
@@ -57,15 +58,34 @@ function isIdle(s: BreakerState, now: number): boolean {
   return s._tag === "closed" && liveFailures(s.failures, now).length === 0;
 }
 
-/** Room for one more key: drop every idle key (at most once per SWEEP_MS), else the least recently touched one. */
+/** A key for one host of a caller-supplied URL (`overheid:<host>`): anyone can create many of them. */
+function isCallerKey(key: string): boolean {
+  return key.includes(":");
+}
+
+/** The least recently touched caller-host key, else the least recently touched key. */
+function evictable(t: Table): string | undefined {
+  let first: string | undefined;
+  for (const k of t.states.keys()) {
+    if (isCallerKey(k)) return k;
+    first ??= k;
+  }
+  return first;
+}
+
+/**
+ * Room for one more key: drop every idle key (at most once per SWEEP_MS), else the least recently touched caller-host
+ * key, so a flood of caller URLs cannot evict (and so close) an open breaker of a real source. A source key goes only
+ * when no caller-host key is left.
+ */
 function makeRoom(t: Table, now: number): void {
   if (now - t.lastSweep >= SWEEP_MS) {
     t.lastSweep = now;
     for (const [k, s] of t.states) if (isIdle(s, now)) t.states.delete(k);
   }
   if (t.states.size < BREAKER.maxKeys) return;
-  const oldest = t.states.keys().next();
-  if (!oldest.done) t.states.delete(oldest.value);
+  const victim = evictable(t);
+  if (victim !== undefined) t.states.delete(victim);
 }
 
 /** Store `next` for `key` (most recently touched); a closed state without failures is deleted instead. */

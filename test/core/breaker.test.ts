@@ -219,6 +219,23 @@ describe("Breaker", () => {
         { clock: "test" },
       ));
 
+    test("a full map of caller-host keys evicts them first: an open source key survives", () =>
+      runTest(
+        Effect.gen(function* () {
+          const breaker = yield* Breaker;
+          for (let i = 0; i < BREAKER.failures; i++) yield* Effect.flip(breaker.guard("cbs", "cbs", fail503));
+          expect((yield* breaker.state("cbs"))._tag).toBe("open");
+          // the open cbs key is the least recently touched; every later key is a caller host with a live failure
+          const failOn = (k: string) => Effect.flip(breaker.guard(k, "overheid", fail503));
+          yield* Effect.forEach(Array.from({ length: BREAKER.maxKeys + 10 }, (_, i) => `overheid:h${i}.example`), failOn, { discard: true });
+          expect(yield* breaker.size()).toBe(BREAKER.maxKeys);
+          expect((yield* breaker.state("cbs"))._tag).toBe("open");
+          // the oldest caller keys went instead
+          expect(yield* breaker.state("overheid:h0.example")).toEqual({ _tag: "closed", failures: [] });
+        }),
+        { clock: "test" },
+      ));
+
     test("counted failures on many distinct keys stay within the cap; expired keys go first", () =>
       runTest(
         Effect.gen(function* () {
