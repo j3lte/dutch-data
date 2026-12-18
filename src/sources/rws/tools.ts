@@ -3,8 +3,9 @@
  * live per area (locations.ts, …). Recipes and caveats live in the rws skill.
  */
 import { Schema } from "effect";
-import { intDefault, oneOf, oneOfDefault, optBool, optInt, optNum, optOneOf, optStr, str, strDefault, strList, type StrOptions } from "../../core/schema.ts";
+import { boolDefault, intDefault, oneOf, oneOfDefault, optBool, optInt, optNum, optOneOf, optStr, str, strDefault, strList, type StrOptions } from "../../core/schema.ts";
 import { defineTool, type ToolDef } from "../../core/tool.ts";
+import { ASSET_LAYERS, type AssetSoort, findAssets } from "./assets.ts";
 import { countAccidents, GROUP_VALUES, listAccidents } from "./accidents.ts";
 import { FIRST_YEAR, LAST_YEAR } from "./bron.ts";
 import { findLocations } from "./locations.ts";
@@ -124,6 +125,28 @@ const roadTool = defineTool({
   handler: (input) => roadInfo(input),
 });
 
+const ASSET_SOORTEN = Object.keys(ASSET_LAYERS) as [AssetSoort, ...AssetSoort[]];
+
+const assetsTool = defineTool({
+  name: "rws_assets",
+  title: "Rijkswaterstaat bridges, tunnels, viaducts, locks",
+  description:
+    "Objects Rijkswaterstaat manages (DISK): bridges, tunnels, viaducts, aqueducts, ecoducts, locks, pumping stations, " +
+    "storm surge barriers, weirs. Filter by road, gemeente or near a place; or only count. Waterway bridges and locks with " +
+    "operating times: rws_waterway_objects.",
+  parameters: Schema.Struct({
+    soort: oneOf("Kind of object.", ASSET_SOORTEN),
+    wegnummer: optStr("Only objects on this road, e.g. 'A2'.", { trim: true }),
+    gemeente: optStr("Only objects inside this gemeente (or 'provincie Utrecht').", { trim: true, min: 2 }),
+    bij: optStr("Only objects within 10 km of this place or address, nearest first.", { trim: true, min: 2 }),
+    alleenAantal: boolDefault("Only the count, no objects.", false),
+    limit: intDefault("Objects to return.", 20, { min: 1, max: 100 }),
+  }),
+  positional: ["soort"],
+  readOnly: true,
+  handler: (input) => findAssets(input),
+});
+
 const SERVICE_NAMES = Object.keys(SERVICES) as [Service, ...Service[]];
 
 const rawTool = defineTool({
@@ -141,4 +164,4 @@ const rawTool = defineTool({
   handler: (input) => rawDdapi(input),
 });
 
-export const tools: ToolDef[] = [waterNowTool, waterSeriesTool, locationsTool, accidentCountTool, accidentsTool, roadTool, rawTool];
+export const tools: ToolDef[] = [waterNowTool, waterSeriesTool, locationsTool, accidentCountTool, accidentsTool, roadTool, assetsTool, rawTool];

@@ -47,7 +47,7 @@ function round1(n: number): number {
 }
 
 /** 5 decimals is about a metre. */
-function coord(n: number | null): number | null {
+export function coord(n: number | null): number | null {
   return n === null ? null : Math.round(n * 1e5) / 1e5;
 }
 
