@@ -117,6 +117,102 @@ describe("rws_water_series", () => {
   });
 });
 
+function hitsXml(n: number): Response {
+  return new Response(`<wfs:FeatureCollection numberMatched="${n}" numberReturned="0"/>`, { headers: { "content-type": "application/xml" } });
+}
+/** BRON fake: hits by a function of the request, PDOK gemeentenaam Den Haag → 's-Gravenhage. */
+function bron(hits: (p: URLSearchParams) => number, features: unknown[] = []): Route {
+  return (u) => {
+    if (u.hostname === "api.pdok.nl") return json({ response: { docs: [{ gemeentenaam: u.searchParams.get("q") === "Den Haag" ? "'s-Gravenhage" : u.searchParams.get("q") }] } });
+    if (!u.pathname.endsWith("/verkeersongevallen_nederland/ows")) return undefined;
+    if (u.searchParams.get("resultType") === "hits") return hitsXml(hits(u.searchParams));
+    return json({ type: "FeatureCollection", features });
+  };
+}
+function bronCalls(): URLSearchParams[] {
+  return world().calls.filter((c) => c.url.includes("verkeersongevallen")).map((c) => new URL(c.url).searchParams);
+}
+const FEATURE = { geometry: { type: "Point", coordinates: [5.1, 52.1] }, properties: { jaar_ongeval: 2024, verkeersongeval_afloop: "Dodelijk", gemeente: "Utrecht" } };
+
+describe("rws_accident_count", () => {
+  test("a gemeente by its common name: PDOK's spelling, one hits call, exact count", async () => {
+    const r = await call("rws_accident_count", { gemeente: "Den Haag", jaar: 2024 }, bron(() => 5093));
+    expect(r.aantal).toBe(5093);
+    expect(r.filter).toEqual({ jaar: 2024, gemeente: "'s-Gravenhage" });
+    expect(String(r.bron)).toContain("verkeersongevallen_nederland");
+    const c = bronCalls();
+    expect(c).toHaveLength(1);
+    expect(c[0]?.get("cql_filter")).toBe("gemeente = '''s-Gravenhage'");
+    expect(c[0]?.get("typeNames")).toBe("ongevallen_2024");
+  });
+  test("groepeerOp afloop: one hits call per value plus the total; rows without a value reported", async () => {
+    const byAfloop: Record<string, number> = { Dodelijk: 7, Letsel: 300, "Uitsluitend materiele schade": 2700 };
+    const r = await call(
+      "rws_accident_count",
+      { gemeente: "Utrecht", groepeerOp: "afloop" },
+      bron((p) => {
+        const m = /verkeersongeval_afloop = '([^']+)'/.exec(p.get("cql_filter") ?? "");
+        return m ? (byAfloop[m[1] ?? ""] ?? 0) : 3101;
+      }),
+    );
+    expect(r.groepen).toEqual([
+      { groep: "dodelijk", aantal: 7 },
+      { groep: "letsel", aantal: 300 },
+      { groep: "ums", aantal: 2700 },
+      { groep: "zonder waarde", aantal: 94 },
+    ]);
+    expect(r.totaal).toBe(3101);
+    expect(bronCalls()).toHaveLength(4);
+  });
+  test("groepeerOp jaar over 2022-2024: the per-year typeNames, total is their sum", async () => {
+    const r = await call("rws_accident_count", { jaar: 2022, jaarTot: 2024, groepeerOp: "jaar", afloop: "dodelijk" }, bron((p) => Number((p.get("typeNames") ?? "").slice(-4)) - 2000));
+    expect(r.groepen).toEqual([
+      { groep: "2022", aantal: 22 },
+      { groep: "2023", aantal: 23 },
+      { groep: "2024", aantal: 24 },
+    ]);
+    expect(r.totaal).toBe(69);
+    expect(bronCalls().map((p) => p.get("typeNames"))).toEqual(["ongevallen_2022", "ongevallen_2023", "ongevallen_2024"]);
+    expect(bronCalls().every((p) => p.get("cql_filter") === "verkeersongeval_afloop = 'Dodelijk'")).toBe(true);
+  });
+  test("a nationwide count needs no filter", async () => {
+    const r = await call("rws_accident_count", {}, bron(() => 126_380));
+    expect(r.aantal).toBe(126_380);
+    expect(bronCalls()[0]?.has("cql_filter")).toBe(false);
+  });
+  test("zero hits for a gemeente: a let note about the official spelling", async () => {
+    const r = await call("rws_accident_count", { gemeente: "Atlantis" }, bron(() => 0));
+    expect(r.aantal).toBe(0);
+    expect(String(r.let)).toContain("official");
+  });
+  test("a year outside 2022-2024 is refused by the schema", async () => {
+    expect(await fails("rws_accident_count", { jaar: 2021 }, bron(() => 1))).toBeInstanceOf(Schema.SchemaError);
+  });
+});
+
+describe("rws_accidents", () => {
+  test("no filter: ToolInputError, nothing fetched", async () => {
+    const e = await fails("rws_accidents", {}, bron(() => 1));
+    expect(e).toBeInstanceOf(ToolInputError);
+    expect(bronCalls()).toHaveLength(0);
+  });
+  test("rows plus totaal when the page is full", async () => {
+    const r = (await call("rws_accidents", { gemeente: "Utrecht", afloop: "dodelijk", limit: 1 }, bron(() => 7, [FEATURE]))) as { ongevallen: Obj[]; totaal: number };
+    expect(r.ongevallen).toHaveLength(1);
+    expect(r.ongevallen[0]).toMatchObject({ jaar: 2024, afloop: "Dodelijk", lat: 52.1, lon: 5.1 });
+    expect(r.totaal).toBe(7);
+    expect(bronCalls()[0]?.get("count")).toBe("1");
+  });
+  test("a short page needs no count call", async () => {
+    const r = await call("rws_accidents", { gemeente: "Utrecht", limit: 5 }, bron(() => 7, [FEATURE]));
+    expect(r.totaal).toBe(1);
+    expect(bronCalls().filter((p) => p.get("resultType") === "hits")).toHaveLength(0);
+  });
+  test("limit at most 100", async () => {
+    expect(await fails("rws_accidents", { gemeente: "Utrecht", limit: 101 }, bron(() => 1))).toBeInstanceOf(Schema.SchemaError);
+  });
+});
+
 describe("rws_raw", () => {
   test("POSTs the JSON body verbatim to the named DD-API service; raw passthrough", async () => {
     const body = '{"LocatieLijst":[{"Code":"hoekvanholland"}]}';

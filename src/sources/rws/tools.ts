@@ -3,8 +3,10 @@
  * live per area (locations.ts, …). Recipes and caveats live in the rws skill.
  */
 import { Schema } from "effect";
-import { intDefault, oneOf, oneOfDefault, optStr, str, strDefault, strList, type StrOptions } from "../../core/schema.ts";
+import { intDefault, oneOf, oneOfDefault, optBool, optInt, optOneOf, optStr, str, strDefault, strList, type StrOptions } from "../../core/schema.ts";
 import { defineTool, type ToolDef } from "../../core/tool.ts";
+import { countAccidents, GROUP_VALUES, listAccidents } from "./accidents.ts";
+import { FIRST_YEAR, LAST_YEAR } from "./bron.ts";
 import { findLocations } from "./locations.ts";
 import { rawDdapi, SERVICES, type Service } from "./raw.ts";
 import { waterNow, waterSeries } from "./water.ts";
@@ -66,6 +68,47 @@ const waterSeriesTool = defineTool({
   handler: (input) => waterSeries(input),
 });
 
+/** Shared by the accident tools. No road number: BRON has none (wegbeheerder + straatnaam instead). */
+const accidentFilter = {
+  jaar: intDefault("Year (2022-2024; older years: see the rws skill).", LAST_YEAR, { min: FIRST_YEAR, max: LAST_YEAR }),
+  jaarTot: optInt("Last year of a range, e.g. jaar 2022 + jaarTot 2024.", { min: FIRST_YEAR, max: LAST_YEAR }),
+  gemeente: optStr("Gemeente, e.g. 'Utrecht', 'Den Haag'.", { trim: true, min: 2 }),
+  provincie: optOneOf("Provincie.", GROUP_VALUES.provincie),
+  wegbeheerder: optOneOf("Road authority (Rijk = national roads).", GROUP_VALUES.wegbeheerder),
+  straatnaam: optStr("Part of the street name, e.g. 'Rijksweg 27', 'Biltstraat'.", { trim: true, min: 2 }),
+  afloop: optOneOf("Outcome: dodelijk fatal, letsel injury, ums damage only.", GROUP_VALUES.afloop),
+  aard: optOneOf("Kind of accident.", GROUP_VALUES.aard),
+  bebouwdeKom: optBool("Inside (true) or outside (false) the built-up area."),
+};
+
+const accidentCountTool = defineTool({
+  name: "rws_accident_count",
+  title: "Count road accidents (BRON)",
+  description:
+    "Exact count of registered road accidents (BRON, Rijkswaterstaat) 2022-2024, filtered and optionally grouped by year, " +
+    "outcome, kind, provincie, built-up area or road authority. No filter: national. Older years: the rws skill.",
+  parameters: Schema.Struct({
+    ...accidentFilter,
+    groepeerOp: optOneOf("Count per value of this field.", ["jaar", "afloop", "aard", "provincie", "bebouwdeKom", "wegbeheerder"]),
+  }),
+  readOnly: true,
+  handler: (input) => countAccidents(input),
+});
+
+const accidentsTool = defineTool({
+  name: "rws_accidents",
+  title: "List road accidents (BRON)",
+  description:
+    "Registered road accidents (BRON) 2022-2024 matching filters: outcome, kind, parties, speed limit, road situation, light, " +
+    "weather, street, place, lat/lon (no date, no victims). Needs a filter besides the year; totaal says how many match.",
+  parameters: Schema.Struct({
+    ...accidentFilter,
+    limit: intDefault("Accidents to return.", 20, { min: 1, max: 100 }),
+  }),
+  readOnly: true,
+  handler: (input) => listAccidents(input),
+});
+
 const SERVICE_NAMES = Object.keys(SERVICES) as [Service, ...Service[]];
 
 const rawTool = defineTool({
@@ -83,4 +126,4 @@ const rawTool = defineTool({
   handler: (input) => rawDdapi(input),
 });
 
-export const tools: ToolDef[] = [waterNowTool, waterSeriesTool, locationsTool, rawTool];
+export const tools: ToolDef[] = [waterNowTool, waterSeriesTool, locationsTool, accidentCountTool, accidentsTool, rawTool];
