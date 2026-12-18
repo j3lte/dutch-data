@@ -4,6 +4,7 @@ import { TestClock } from "effect/testing";
 import { StaleNotes, type StaleNote } from "../../src/core/cache/stale.ts";
 import { withDeadline } from "../../src/core/deadline.ts";
 import { clientMessage, isCounted, isFallbackEligible, UpstreamError } from "../../src/core/errors.ts";
+import { HostResolver } from "../../src/core/http/public-url.ts";
 import { Upstream, type RequestSpec } from "../../src/core/http/upstream.ts";
 import { json, runTest, runTestExit, text, world } from "../support/effect.ts";
 
@@ -160,6 +161,28 @@ describe("Upstream publicOnly", () => {
     });
     expect(failure(exit).message).toContain("non-public");
     expect(calls()).toBe(1);
+  });
+
+  test("DNS rebinding: the request goes to the address that was checked, never re-resolved", async () => {
+    let lookups = 0;
+    const resolver: HostResolver = async () => (lookups++ === 0 ? [{ address: "93.184.215.14", family: 4 }] : [{ address: "127.0.0.1", family: 4 }]);
+    const call = status({ source: "t", url: "http://rebind.test:8080/x?y=1", publicOnly: true }).pipe(Effect.provideService(HostResolver, resolver));
+    expect(await runTest(call, { route: () => json({}) })).toBe(200);
+    const sent = world().calls[0];
+    expect(sent && new URL(sent.url).host).toBe("93.184.215.14:8080");
+    expect(sent?.headers.host).toBe("rebind.test:8080");
+    expect(lookups).toBe(1);
+  });
+
+  test("DNS rebinding over https: pinned address, SNI and certificate check for the host name", async () => {
+    const resolver: HostResolver = async () => [{ address: "2606:4700:4700::1111", family: 6 }];
+    const call = status({ source: "t", url: "https://rebind.test/x", publicOnly: true }).pipe(Effect.provideService(HostResolver, resolver));
+    expect(await runTest(call, { route: () => json({}) })).toBe(200);
+    const sent = world().calls[0];
+    expect(sent?.url).toBe("https://[2606:4700:4700::1111]/x");
+    expect(sent?.headers.host).toBe("rebind.test");
+    expect(sent?.tls).toMatchObject({ serverName: "rebind.test" });
+    expect(typeof (sent?.tls as { checkServerIdentity?: unknown }).checkServerIdentity).toBe("function");
   });
 
   test("a public chain passes", async () => {

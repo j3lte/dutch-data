@@ -31,6 +31,8 @@ export interface FetchCall {
   signal?: AbortSignal;
   /** The fetch's redirect mode. */
   redirect?: RequestInit["redirect"];
+  /** Bun's `tls` fetch option (SNI and certificate check of a request pinned to an address). */
+  tls?: unknown;
 }
 
 export type Route = (url: URL, call: FetchCall) => Response | undefined | Promise<Response | undefined>;
@@ -67,6 +69,11 @@ export function text(body: string, status = 200, contentType = "text/plain"): Re
   return new Response(body, { status, headers: { "content-type": contentType } });
 }
 
+function tlsOf(init: RequestInit | undefined): { tls?: unknown } {
+  const tls = (init as { tls?: unknown } | undefined)?.tls;
+  return tls === undefined ? {} : { tls };
+}
+
 function fakeFetch(w: TestWorld, route: Route): typeof globalThis.fetch {
   const fake = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
     const req = input instanceof Request ? input : undefined;
@@ -77,7 +84,7 @@ function fakeFetch(w: TestWorld, route: Route): typeof globalThis.fetch {
     });
     const raw = init?.body;
     const body = typeof raw === "string" ? raw : raw instanceof Uint8Array ? new TextDecoder().decode(raw) : undefined;
-    const call: FetchCall = { url, method: init?.method ?? req?.method ?? "GET", headers, ...(body === undefined ? {} : { body }), ...(init?.signal ? { signal: init.signal } : {}), ...(init?.redirect ? { redirect: init.redirect } : {}) };
+    const call: FetchCall = { url, method: init?.method ?? req?.method ?? "GET", headers, ...(body === undefined ? {} : { body }), ...(init?.signal ? { signal: init.signal } : {}), ...(init?.redirect ? { redirect: init.redirect } : {}), ...tlsOf(init) };
     w.calls.push(call);
     return (await route(new URL(url), call)) ?? text(`no mock route for ${url}`, 404);
   };

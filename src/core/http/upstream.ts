@@ -13,7 +13,8 @@
  *   `allowStatus` is inconclusive for it: no success, no counted failure.
  * - Redirects are followed by hand (`redirect: "manual"`), at most `maxRedirects`: caller headers (API keys) never
  *   reach another origin, 303 (and 301/302 after POST) continue as GET without body, an invalid `Location` or a
- *   non-http(s) target is refused. With `publicOnly` every hop passes `checkPublicUrl` first.
+ *   non-http(s) target is refused. With `publicOnly` every hop passes `checkPublicUrl` first and is pinned to the
+ *   addresses it checked (`pinnedWire`: DNS rebinding cannot send the connection elsewhere).
  * - `json`, `text` and `bytes` stream the body within what is left of the attempt's budget, refusing more than
  *   `maxBytes` (a declared `content-length` over it before reading). A failing read (reset, timeout) retries the whole
  *   exchange like a network error; a read the deadline cuts short fails `reason: "deadline"`.
@@ -35,7 +36,7 @@ import { Breaker } from "../breaker.ts";
 import { Cache, type CacheRoute } from "../cache/cache.ts";
 import { attemptBudget, fitsBudget } from "../deadline.ts";
 import { SourceUnavailable, UpstreamError, type UpstreamReason } from "../errors.ts";
-import { checkPublicUrl } from "./public-url.ts";
+import { checkPublicUrl, detectPinning, HostResolver, isNotPublicRefusal, pinnedWire, type Pinning, type Wire } from "./public-url.ts";
 import { UpstreamSettings } from "./settings.ts";
 import { throttleWait, type Slots, type ThrottleSpec } from "./throttle.ts";
 
@@ -112,6 +113,8 @@ interface Ctx {
   client: HttpClient.HttpClient.With<HttpClientError.HttpClientError, Scope.Scope>;
   slots: Slots;
   stats: Map<string, HttpStats>;
+  /** How `publicOnly` requests are pinned, per resolver (one in practice; tests bring their own). */
+  pins: Map<HostResolver, Pinning>;
 }
 
 /** One request of a redirect chain. */
@@ -229,23 +232,53 @@ function transportMessage(e: HttpClientError.HttpClientError): Outcome {
   return { _tag: "failed", reason: "network", message: err?.message || String(cause ?? e.message) };
 }
 
-/** One request of the chain, no redirect handling. */
-function sendHop(ctx: Ctx, hop: Hop): Effect.Effect<Outcome, never, Scope.Scope> {
-  return ctx.client.execute(buildRequest(hop)).pipe(
+/** The fetch's own error behind a transport failure. */
+function transportCause(e: HttpClientError.HttpClientError): unknown {
+  return "cause" in e.reason ? e.reason.cause : undefined;
+}
+
+/**
+ * One request of the chain, no redirect handling. `wire` (a `publicOnly` hop) says where it really goes: a connection
+ * the connect-time check refuses (DNS rebinding) is a refusal like the first check's.
+ */
+function sendHop(ctx: Ctx, spec: RequestSpec, hop: Hop, wire: Wire | undefined): Effect.Effect<Outcome, UpstreamError, Scope.Scope> {
+  const sent = wire ? { ...hop, url: wire.url, headers: wire.headers } : hop;
+  return ctx.client.execute(buildRequest(sent)).pipe(
     Effect.map((res): Outcome => ({ _tag: "response", res })),
-    Effect.catchTag("HttpClientError", (e) => Effect.succeed(transportMessage(e))),
+    Effect.catchTag("HttpClientError", (e) =>
+      isNotPublicRefusal(transportCause(e))
+        ? fail({ ...spec, url: hop.url }, "refused", `host ${new URL(hop.url).hostname} resolves to a non-public address`)
+        : Effect.succeed(transportMessage(e)),
+    ),
     Effect.provideService(HttpClient.TracerPropagationEnabled, false),
-    Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
+    Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual", ...wire?.init }),
   );
 }
+
+/** This instance's pinning for the current `HostResolver`, detected once. */
+const pinningFor = Effect.fn("core.pinningFor")(function* (ctx: Ctx): Effect.fn.Return<Pinning> {
+  const resolve = yield* HostResolver;
+  const known = ctx.pins.get(resolve);
+  if (known) return known;
+  const pin = yield* detectPinning(resolve);
+  ctx.pins.set(resolve, pin);
+  return pin;
+});
+
+/** Check a `publicOnly` hop and pin it to what was checked; undefined for other requests. */
+const guardHop = Effect.fn("core.guardHop")(function* (ctx: Ctx, x: Exchange, hop: Hop): Effect.fn.Return<Wire | undefined, UpstreamError> {
+  if (!x.spec.publicOnly) return undefined;
+  const target = yield* checkPublicUrl(hop.url, x.spec.source);
+  return pinnedWire(target, yield* pinningFor(ctx), hop.headers);
+});
 
 /** One fetch, following redirects by hand (see `redirectHop`); with `publicOnly` every hop is checked first. */
 const follow = Effect.fn("core.follow")(function* (ctx: Ctx, x: Exchange): Effect.fn.Return<Outcome, UpstreamError, Scope.Scope> {
   const { maxRedirects } = yield* UpstreamSettings;
   let hop = x.first;
   for (let n = 0; n <= maxRedirects; n++) {
-    if (x.spec.publicOnly) yield* checkPublicUrl(hop.url, x.spec.source);
-    const out = yield* sendHop(ctx, hop);
+    const wire = yield* guardHop(ctx, x, hop);
+    const out = yield* sendHop(ctx, x.spec, hop, wire);
     if (out._tag === "failed") return out;
     const location = redirectLocation(out.res);
     if (location === undefined) return out;
@@ -594,7 +627,7 @@ const make = Effect.gen(function* () {
   const client = HttpClient.withScope(yield* HttpClient.HttpClient);
   const breaker = yield* Breaker;
   const cache = yield* Cache;
-  const ctx: Ctx = { client, slots: new Map(), stats: new Map() };
+  const ctx: Ctx = { client, slots: new Map(), stats: new Map(), pins: new Map() };
   // the response lives until the read is done: then the scope closes and the fetch is released
   function body<A>(spec: RequestSpec, consume: Consume<A>): Effect.Effect<A, Errors> {
     return Effect.scoped(run(ctx, breaker, spec, consume));

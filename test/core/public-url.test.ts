@@ -1,7 +1,9 @@
+import { spawnSync } from "node:child_process";
+import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 import { Effect, Exit } from "effect";
 import { UpstreamError } from "../../src/core/errors.ts";
-import { checkPublicUrl, inCidr, ipv6Hextets, isNonPublicIp, parseCidr } from "../../src/core/http/public-url.ts";
+import { checkedLookup, checkPublicUrl, inCidr, NOT_PUBLIC_CODE, type HostResolver, ipv6Hextets, isNonPublicIp, parseCidr } from "../../src/core/http/public-url.ts";
 
 describe("parseCidr / inCidr", () => {
   test.each<[string, number[], number]>([
@@ -172,6 +174,45 @@ describe("checkPublicUrl", () => {
     "http://[64:ff9b::808:808]/",
     "http://[2002:808:808::1]/",
   ])("accepts %s", async (url) => {
-    expect((await Effect.runPromise(checkPublicUrl(url, "t"))).href).toBe(new URL(url).href);
+    expect((await Effect.runPromise(checkPublicUrl(url, "t"))).url.href).toBe(new URL(url).href);
+  });
+});
+
+describe("checkedLookup (the connect-time lookup of Node's fetch)", () => {
+  function lookupOnce(lookup: ReturnType<typeof checkedLookup>, all: boolean): Promise<{ err: (Error & { code?: string }) | null; address?: unknown }> {
+    return new Promise((resolve) => lookup("rebind.test", { all }, (err, address) => resolve({ err, address })));
+  }
+
+  test("checks what it resolves at connect time: public, then a rebind to loopback is refused", async () => {
+    let n = 0;
+    const resolver: HostResolver = async () => (n++ === 0 ? [{ address: "93.184.215.14", family: 4 }] : [{ address: "127.0.0.1", family: 4 }]);
+    const lookup = checkedLookup(resolver);
+    expect(await lookupOnce(lookup, true)).toEqual({ err: null, address: [{ address: "93.184.215.14", family: 4 }] });
+    const second = await lookupOnce(lookup, false);
+    expect(second.err?.code).toBe(NOT_PUBLIC_CODE);
+    expect(second.address).toBeUndefined();
+  });
+
+  test("one non-public address among public ones refuses the host", async () => {
+    const lookup = checkedLookup(async () => [
+      { address: "93.184.215.14", family: 4 },
+      { address: "fd00::1", family: 6 },
+    ]);
+    expect((await lookupOnce(lookup, true)).err?.code).toBe(NOT_PUBLIC_CODE);
+  });
+
+  test("single-address form", async () => {
+    const lookup = checkedLookup(async () => [{ address: "93.184.215.14", family: 4 }]);
+    const got = await new Promise<unknown[]>((resolve) => lookup("rebind.test", {}, (...args) => resolve(args)));
+    expect(got).toEqual([null, "93.184.215.14", 4]);
+  });
+});
+
+describe("pinning under node (undici dispatcher)", () => {
+  test("a connection to a host that resolves to loopback at connect time is refused, the server sees nothing", () => {
+    const script = join(import.meta.dir, "..", "fixtures", "node", "pinning.mjs");
+    const run = spawnSync("node", [script], { encoding: "utf8", timeout: 20_000 });
+    expect(run.stderr).toBe("");
+    expect(JSON.parse(run.stdout)).toEqual({ tag: "dispatcher", refused: true, hits: 0, lookups: 1 });
   });
 });

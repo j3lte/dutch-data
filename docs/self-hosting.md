@@ -148,8 +148,10 @@ docker exec dutch-data bun dutch-data.js cache clear cbs
   non-public targets (loopback, private, link-local, metadata IPs) and re-check every redirect.
 - The server holds no upstream API keys and sends no credentials upstream, so a public instance spends no paid or
   quota-limited key. APIs that need a personal key (KNMI, KVK, DNB) answer 401/403 and are not supported yet.
-- The public-host check resolves DNS before the request and fetch resolves again, so a hostile DNS server could
-  rebind in between. Keep the server on a network where internal services require their own auth.
+- DNS rebinding: the request connects only to an address that passed the public-host check. On Node the check runs
+  again in the connection's own DNS lookup; on Bun the host is resolved once and the request goes to that checked
+  address (with the original `Host` header, SNI and certificate check). Still keep the server on a network where
+  internal services require their own auth: the guard is one layer, egress filtering is the other.
 - Logs (stderr) contain method, path, status, duration and tool name — never tokens or request bodies.
 
 ## Upgrades
