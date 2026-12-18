@@ -1,0 +1,67 @@
+export interface ArtikelRef {
+  artikel: string;
+  lid?: string;
+  onderdeel?: string;
+}
+
+export type JciRef = { bwbId: string; ref?: ArtikelRef };
+
+export type WetInput = { bwbId: string } | { jci: JciRef } | { name: string; boek?: string };
+
+// Artikel numbers: "3:4", "6:162", "1a", "2.1a" is not valid (dots are suggested as colons, never converted).
+const ARTIKEL_PREFIX = /^(?:artikel|art\.?)\s+/i;
+const ARTIKEL_REF =
+  /^(\d+[a-z]*(?::\d+[a-z]*)?)(?:\s+lid\s+(\d+[a-z]*))?(?:\s+(?:sub|onder|onderdeel)\s+([a-z0-9]+))?$/i;
+const DOTTED_ARTIKEL = /^(\d+[a-z]*)\.(\d+[a-z]*)(\s.*)?$/i;
+const JCI_URL = /(?:^|\/)jci\d+\.\d+:c:(BWBR\d{7})((?:&[^&\s]*)*)/i;
+const BWB_ID = /^BWBR\d{7}$/i;
+const BW_BOEK = /^bw\s*(?:boek\s*)?([1-8])$/i;
+
+export function parseArtikelRef(s: string): { ref: ArtikelRef } | { suggestion: string } | { error: string } {
+  const text = s.trim().replace(ARTIKEL_PREFIX, "").trim();
+  if (text === "") return { error: "Geen artikelnummer opgegeven. Voorbeeld: '6:162', 'artikel 3:4 lid 2'." };
+  const m = ARTIKEL_REF.exec(text);
+  if (m?.[1]) return { ref: buildRef(m[1], m[2], m[3]) };
+  const dotted = DOTTED_ARTIKEL.exec(text);
+  if (dotted?.[1] && dotted[2]) return { suggestion: `${dotted[1]}:${dotted[2]}${dotted[3] ?? ""}` };
+  return { error: `Onbekend artikelformaat '${s.trim()}'. Voorbeeld: '6:162', 'artikel 3:4 lid 2 sub b'.` };
+}
+
+function buildRef(artikel: string, lid?: string, onderdeel?: string): ArtikelRef {
+  const ref: ArtikelRef = { artikel };
+  if (lid) ref.lid = lid;
+  if (onderdeel) ref.onderdeel = onderdeel;
+  return ref;
+}
+
+function safeDecode(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
+
+export function parseJci(s: string): JciRef | undefined {
+  const m = JCI_URL.exec(s.trim());
+  if (!m?.[1]) return undefined;
+  const bwbId = m[1].toUpperCase();
+  const params = new Map<string, string>();
+  for (const part of (m[2] ?? "").split("&")) {
+    const eq = part.indexOf("=");
+    if (eq > 0) params.set(part.slice(0, eq).toLowerCase(), safeDecode(part.slice(eq + 1)));
+  }
+  const artikel = params.get("artikel");
+  if (!artikel) return { bwbId };
+  return { bwbId, ref: buildRef(artikel, params.get("lid"), params.get("onderdeel")) };
+}
+
+export function parseWetInput(s: string): WetInput {
+  const text = s.trim();
+  if (BWB_ID.test(text)) return { bwbId: text.toUpperCase() };
+  const jci = parseJci(text);
+  if (jci) return { jci };
+  const bw = BW_BOEK.exec(text);
+  if (bw?.[1]) return { name: "bw", boek: bw[1] };
+  return { name: text };
+}
