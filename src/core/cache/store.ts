@@ -97,9 +97,17 @@ export interface Row {
   staleUntil: number;
 }
 
+/** Another SQLite file a source keeps in CACHE_DIR, by basename, and the application id stamp that marks it as ours. */
+export interface ExtraCacheFile {
+  readonly file: string;
+  readonly applicationId: number;
+}
+
 export interface StoreLimits {
   /** Upper bound for the stored bodies (both tables), in MB. */
   maxMb: number;
+  /** The source's other files, which `clear` deletes too (only while stamped with their application id). */
+  extraFiles?: readonly ExtraCacheFile[];
 }
 
 export interface CacheStats {
@@ -129,7 +137,10 @@ export class CacheStore extends Context.Service<
     setLimits(source: string, l: StoreLimits): Effect.Effect<void>;
     /** One source, or every source with a file that this store knows (limits set or opened). */
     stats(source?: string): Effect.Effect<CacheStats[]>;
-    /** Close and delete <source>.db, -wal, -shm (only files of ours); the ids whose files were deleted. */
+    /**
+     * Close and delete <source>.db, -wal, -shm and the source's extra files (only files of ours); the ids whose files
+     * were deleted.
+     */
     clear(source?: string): Effect.Effect<string[]>;
     /** Ad-hoc SQL on one source's file. Internal and CLI only: never an MCP tool. */
     query(source: string, sql: string): Effect.Effect<unknown[], ToolInputError>;
@@ -440,6 +451,20 @@ function invalidSource(source: string): Error {
   return new Error(`invalid cache source id "${source}" (expected [a-z0-9-]+)`);
 }
 
+/** A plain file name in CACHE_DIR: no path, never a dot file, so `clear` can't reach outside the directory. */
+const EXTRA_FILE = /^[a-z0-9][a-z0-9._-]*$/;
+
+function checkLimits(source: string, l: StoreLimits): Error | undefined {
+  if (!SOURCE_ID.test(source)) return invalidSource(source);
+  const bad = l.extraFiles?.find((f) => !EXTRA_FILE.test(f.file));
+  return bad ? new Error(`invalid extra cache file "${bad.file}" for ${source} (expected a plain file name)`) : undefined;
+}
+
+function setLimits(st: State, source: string, l: StoreLimits): Effect.Effect<void> {
+  const bad = checkLimits(source, l);
+  return bad ? Effect.die(bad) : Effect.sync(() => void st.limits.set(source, l));
+}
+
 function handleFor(st: State, source: string): Effect.Effect<Handle> {
   if (!SOURCE_ID.test(source)) return Effect.die(invalidSource(source));
   let h = st.handles.get(source);
@@ -537,8 +562,21 @@ const deletable = Effect.fn("core.deletable")(function* (st: State, file: string
   }
 });
 
-const clearOne = Effect.fn("core.clearOne")(function* (st: State, source: string): Effect.fn.Return<boolean> {
-  if (!SOURCE_ID.test(source)) return yield* Effect.die(invalidSource(source));
+/** Delete one extra file of `source` with its -wal/-shm, if it exists and carries its stamp. */
+const clearExtra = Effect.fn("core.clearExtra")(function* (st: State, source: string, extra: ExtraCacheFile): Effect.fn.Return<boolean> {
+  const file = join(st.cacheDir, extra.file);
+  if (!existsSync(file)) return false;
+  // an empty file (or WAL only) can't be judged from its header: only a stamped file is ours
+  if (ownershipBy(file, extra.applicationId) !== "stamped") {
+    yield* logWarn("not deleting extra cache file", { source, file, error: "no matching application_id stamp" });
+    return false;
+  }
+  if (removeFiles(file)) return true;
+  yield* logWarn("could not delete cache file", { source, file });
+  return false;
+});
+
+const clearMain = Effect.fn("core.clearMain")(function* (st: State, source: string): Effect.fn.Return<boolean> {
   const h = st.handles.get(source);
   if (h) closeHandle(h);
   st.handles.delete(source);
@@ -551,6 +589,12 @@ const clearOne = Effect.fn("core.clearOne")(function* (st: State, source: string
   if (removeFiles(file)) return true;
   yield* logWarn("could not delete cache file", { source, file });
   return false;
+});
+
+const clearOne = Effect.fn("core.clearOne")(function* (st: State, source: string): Effect.fn.Return<boolean> {
+  if (!SOURCE_ID.test(source)) return yield* Effect.die(invalidSource(source));
+  const extras = yield* Effect.forEach(st.limits.get(source)?.extraFiles ?? [], (extra) => clearExtra(st, source, extra));
+  return (yield* clearMain(st, source)) || extras.includes(true);
 });
 
 const clear = Effect.fn("core.clear")(
@@ -599,7 +643,7 @@ export const cacheStoreLayer: Layer.Layer<CacheStore, never, SqliteFiles | AppCo
       get: (source, key) => get(st, disabled, source, key),
       put: (source, row) => put(st, disabled, source, row),
       invalidate: (source, key) => invalidate(st, disabled, source, key),
-      setLimits: (source, l) => (SOURCE_ID.test(source) ? Effect.sync(() => void st.limits.set(source, l)) : Effect.die(invalidSource(source))),
+      setLimits: (source, l) => setLimits(st, source, l),
       stats: (source) => stats(st, source),
       clear: (source) => clear(st, source),
       query: (source, sql) => query(st, source, sql),

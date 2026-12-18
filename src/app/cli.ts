@@ -14,12 +14,13 @@
  */
 import { Cause, Data, Effect, Layer, Runtime } from "effect";
 import { FetchHttpClient } from "effect/http";
+import { backgroundLayer } from "../core/background.ts";
 import { breakerLayer } from "../core/breaker.ts";
 import { cacheLayer } from "../core/cache/cache.ts";
 import { memoLayer } from "../core/memo.ts";
 import { pdfTextLayer } from "../sources/tk/files.ts";
 import { CacheStore, cacheStoreLayer } from "../core/cache/store.ts";
-import { AppConfig, configFromEnv, configLayer, parseFormatFlags, type Config, type OutputFormat } from "../core/config.ts";
+import { AppConfig, configFromEnv, configLayer, parseFormatFlags, type Config, type OutputFormat, type ProcessMode } from "../core/config.ts";
 import { sqliteFilesLayer } from "../core/db.ts";
 import { ConfigError } from "../core/errors.ts";
 import { upstreamLayer } from "../core/http/upstream.ts";
@@ -494,14 +495,23 @@ function serverFormat(cmd: string, args: readonly string[], io: CliIO): Effect.E
   return Effect.succeed(parsed.format);
 }
 
-/** Config from env (with the --toon/--json override); a bad value or an unknown id in SOURCES exits with code 2. */
+/** The servers keep running after a tool call, so background work can finish there; every other command exits. */
+export function processModeOf(cmd: string): ProcessMode {
+  return SERVER_COMMANDS.has(cmd) ? "server" : "cli";
+}
+
+/**
+ * Config from env (with the --toon/--json override and the command's process mode); a bad value or an unknown id in
+ * SOURCES exits with code 2.
+ */
 const startupConfig = Effect.fn("app.startupConfig")(
-  function* (env: Record<string, string | undefined>, outputFormat: OutputFormat | undefined, ctx: Pick<Ctx, "io" | "list">) {
-    const config = yield* Effect.service(AppConfig).pipe(Effect.provide(configFromEnv(env, outputFormat ? { outputFormat } : {})));
+  function* (env: Record<string, string | undefined>, cmd: string, outputFormat: OutputFormat | undefined, ctx: Pick<Ctx, "io" | "list">) {
+    const overrides = { processMode: processModeOf(cmd), ...(outputFormat ? { outputFormat } : {}) };
+    const config = yield* Effect.service(AppConfig).pipe(Effect.provide(configFromEnv(env, overrides)));
     yield* checkSourceSelection(config, ctx.list);
     return config;
   },
-  (effect, _env, _outputFormat, ctx): Effect.Effect<Config, CliExit> => effect.pipe(Effect.catchTag("ConfigError", (e) => configError(ctx.io, e))),
+  (effect, _env, _cmd, _outputFormat, ctx): Effect.Effect<Config, CliExit> => effect.pipe(Effect.catchTag("ConfigError", (e) => configError(ctx.io, e))),
 );
 
 /** Every service a tool may use, for this process's config. Scoped: cache handles close when the program ends. */
@@ -510,13 +520,15 @@ export function servicesLayer(config: Config): Layer.Layer<ToolServices> {
   const store = cacheStoreLayer.pipe(Layer.provide(Layer.merge(appConfig, sqliteFilesLayer)));
   const cache = cacheLayer.pipe(Layer.provideMerge(store));
   const upstream = upstreamLayer.pipe(Layer.provideMerge(Layer.mergeAll(FetchHttpClient.layer, cache, breakerLayer)));
-  return Layer.mergeAll(upstream, appConfig, sqliteFilesLayer, memoLayer, pdfTextLayer);
+  // background work forks into this layer's scope: it ends with the program (SIGTERM/SIGINT interrupt it)
+  const background = backgroundLayer.pipe(Layer.provide(appConfig));
+  return Layer.mergeAll(upstream, appConfig, sqliteFilesLayer, memoLayer, pdfTextLayer, background);
 }
 
 const command = Effect.fn("app.command")(function* (cmd: string, args: readonly string[], env: Record<string, string | undefined>, io: CliIO, list: readonly Source[]): Effect.fn.Return<void, CliExit> {
   const server = SERVER_COMMANDS.has(cmd);
   const outputFormat = server ? yield* serverFormat(cmd, args, io) : undefined;
-  const config = yield* startupConfig(env, outputFormat, { io, list });
+  const config = yield* startupConfig(env, cmd, outputFormat, { io, list });
   // CLI runs stay quiet on stderr unless LOG_LEVEL asks otherwise
   const level: LogLevel = server || config.logLevelSet ? config.logLevel : "warn";
   const run = COMMANDS.get(cmd) ?? toolCommand(cmd);

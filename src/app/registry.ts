@@ -104,8 +104,8 @@ export function enabledTools(config: Config, list: readonly Source[] = sources):
   return enabledSources(config, list).flatMap((s) => s.tools.filter((t) => config.rawTools || !t.raw));
 }
 
-/** Tell the cache store each source's size cap. Call once at startup. */
+/** Tell the cache store each source's size cap and extra files. Call once at startup. */
 export const registerLimits = Effect.fn("app.registerLimits")(function* (list: readonly Source[] = sources): Effect.fn.Return<void, never, CacheStore> {
   const store = yield* CacheStore;
-  yield* Effect.forEach(list, (s) => store.setLimits(s.id, { maxMb: s.cacheMaxMb ?? 50 }), { discard: true });
+  yield* Effect.forEach(list, (s) => store.setLimits(s.id, { maxMb: s.cacheMaxMb ?? 50, ...(s.extraCacheFiles ? { extraFiles: s.extraCacheFiles } : {}) }), { discard: true });
 });

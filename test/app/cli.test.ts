@@ -1,12 +1,14 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Cause, Effect, Exit, Runtime, Schema } from "effect";
-import { CliError, cliMain, helpText, parseToolArgs, runCli, splitFlag, takePositional, type CliIO, stdoutFailed } from "../../src/app/cli.ts";
+import { Cause, Effect, Exit, Fiber, Runtime, Schema } from "effect";
+import { CliError, cliMain, helpText, parseToolArgs, processModeOf, runCli, splitFlag, takePositional, type CliIO, stdoutFailed } from "../../src/app/cli.ts";
 import { makeMetaSource } from "../../src/app/registry.ts";
 import { Cache } from "../../src/core/cache/cache.ts";
+import { AppConfig } from "../../src/core/config.ts";
+import { openDb } from "../../src/db/index.ts";
 import { UpstreamError } from "../../src/core/errors.ts";
 import { Upstream } from "../../src/core/http/upstream.ts";
 import { boolDefault, intDefault, optInt, optStr, optStrList, str } from "../../src/core/schema.ts";
@@ -466,5 +468,96 @@ describe("stdoutFailed", () => {
 
   test("any other error: one stderr line, exit 1", () => {
     expect(run("EIO")).toEqual({ exit: [1], err: ["dutch-data: cannot write the result to stdout: EIO: write failed\n"] });
+  });
+});
+
+describe("process mode and extra cache files", () => {
+  const modeTool = defineTool({
+    name: "mode_echo",
+    description: "Echo the process mode.",
+    parameters: Schema.Struct({}),
+    readOnly: true,
+    handler: () => Effect.map(Effect.service(AppConfig), (c) => ({ mode: c.processMode })),
+  });
+  const MODE: Source = {
+    id: "mode",
+    name: "Mode",
+    homepage: "https://mode.example",
+    description: "process mode fixture",
+    defaultTtlSeconds: 60,
+    extraCacheFiles: [{ file: "mode-index.db", applicationId: 0x64647769 }],
+    tools: [modeTool],
+  };
+  const MODE_LIST: readonly Source[] = [makeMetaSource([MODE]), MODE];
+
+  function run(argv: readonly string[], env: Record<string, string>, dir: string) {
+    let out = "";
+    const io: CliIO = { out: (s) => void (out += s), err: () => {} };
+    return { exit: Effect.runPromiseExit(cliMain(argv, { CACHE_DIR: dir, ...env }, io, MODE_LIST)), out: () => out };
+  }
+
+  test.each<[string, "cli" | "server"]>([
+    ["mcp", "server"],
+    ["serve", "server"],
+    ["mode", "cli"],
+    ["cache", "cli"],
+    ["sources", "cli"],
+  ])("processModeOf(%p) → %p", (cmd, mode) => {
+    expect(processModeOf(cmd)).toBe(mode);
+  });
+
+  test("a tool command runs with processMode cli", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "dutch-data-cli-"));
+    try {
+      const r = run(["mode", "echo", "--json"], {}, dir);
+      expect(Exit.isSuccess(await r.exit)).toBe(true);
+      expect(JSON.parse(r.out())).toEqual({ mode: "cli" });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("serve runs its tools with processMode server", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "dutch-data-cli-"));
+    const probe: Server = createServer();
+    await new Promise<void>((r) => probe.listen(0, "127.0.0.1", () => r()));
+    const port = (probe.address() as { port: number }).port;
+    await new Promise<void>((r) => probe.close(() => r()));
+    const fiber = Effect.runFork(cliMain(["serve"], { CACHE_DIR: dir, PORT: String(port), HOST: "127.0.0.1", LOG_LEVEL: "error" }, { out: () => {}, err: () => {} }, MODE_LIST));
+    try {
+      const meta = { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} };
+      const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "mode_echo", arguments: {}, _meta: meta } });
+      const headers = { "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/call", "mcp-name": "mode_echo" };
+      let text = "";
+      for (let i = 0; i < 100 && !text; i++) {
+        try {
+          const res = await fetch(`http://127.0.0.1:${port}/mcp`, { method: "POST", headers, body });
+          text = await res.text();
+        } catch {
+          await new Promise((r) => setTimeout(r, 20));
+        }
+      }
+      expect(text).toContain("mode: server");
+    } finally {
+      await Effect.runPromise(Fiber.interrupt(fiber));
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("cache clear <source> also removes its stamped extra files", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "dutch-data-cli-"));
+    try {
+      const db = await openDb(join(dir, "mode-index.db"));
+      db.exec("PRAGMA application_id = 1684305769; CREATE TABLE t (x TEXT)");
+      db.close();
+      writeFileSync(join(dir, "mode-index.db-wal"), "");
+      writeFileSync(join(dir, "keep.db"), "not ours");
+      const r = run(["cache", "clear", "mode"], {}, dir);
+      expect(Exit.isSuccess(await r.exit)).toBe(true);
+      expect(r.out()).toBe("removed: mode\n");
+      expect(readdirSync(dir)).toEqual(["keep.db"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

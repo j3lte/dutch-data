@@ -102,6 +102,32 @@ describe("configFromEnv", () => {
     expect(Object.isFrozen(c)).toBe(true);
   });
 
+  test("processMode defaults to cli; the processMode override sets server", async () => {
+    expect((await read({})).processMode).toBe("cli");
+    const c = await read({}, { processMode: "server" });
+    expect(c.processMode).toBe("server");
+    expect(Object.isFrozen(c)).toBe(true);
+  });
+
+  test.each<[string | undefined, boolean]>([
+    [undefined, true],
+    ["", true],
+    ["on", true],
+    ["true", true],
+    ["off", false],
+    ["false", false],
+    ["0", false],
+    ["OFF", false],
+  ])("WETTEN_INDEX=%p → wettenIndex %p", async (value, expected) => {
+    expect((await read(value === undefined ? {} : { WETTEN_INDEX: value })).wettenIndex).toBe(expected);
+  });
+
+  test("WETTEN_INDEX=maybe is a ConfigError naming the variable", async () => {
+    const exit = await readExit({ WETTEN_INDEX: "maybe" });
+    const err = Exit.isFailure(exit) ? (exit.cause.reasons[0] as { error?: ConfigError }).error : undefined;
+    expect(err?.message).toBe('WETTEN_INDEX must be true or false, got "maybe"');
+  });
+
   test("configLayer provides the given config", async () => {
     const config = loadConfig({ PORT: "1234" });
     const c = await Effect.runPromise(Effect.service(AppConfig).pipe(Effect.provide(configLayer(config))));
