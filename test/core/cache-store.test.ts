@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Context, Effect, Fiber, Layer } from "effect";
@@ -536,5 +536,75 @@ describe("SQLITE_BUSY: retried asynchronously, never a long synchronous busy wai
         );
       }),
       { clock: "test" },
+    ));
+});
+
+describe("two processes resetting one stale file at once", () => {
+  function move(from: string, to: string): void {
+    for (const suffix of ["", "-wal", "-shm"]) if (existsSync(from + suffix)) renameSync(from + suffix, to + suffix);
+  }
+
+  /** SqliteFiles whose handles run `onVersionCheck` once, when the store reads user_version: the seam between judging the file stale and removing it. */
+  function seamFiles(onVersionCheck: () => void): Layer.Layer<SqliteFiles, never, SqliteFiles> {
+    let fired = false;
+    function seamDb(db: SqliteDb): SqliteDb {
+      return {
+        exec: (sql) => db.exec(sql),
+        prepare(sql) {
+          const s = db.prepare(sql);
+          if (sql !== "PRAGMA user_version" || fired) return s;
+          return {
+            get: (...p) => {
+              const r = s.get(...p);
+              fired = true;
+              onVersionCheck();
+              return r;
+            },
+            all: (...p) => s.all(...p),
+            run: (...p) => s.run(...p),
+          } as SqliteStatement;
+        },
+        close: () => db.close(),
+      };
+    }
+    return Layer.effect(
+      SqliteFiles,
+      Effect.gen(function* () {
+        const real = yield* SqliteFiles;
+        return SqliteFiles.of({ open: (file) => real.open(file).pipe(Effect.map(seamDb)) });
+      }),
+    );
+  }
+
+  test("the loser re-checks the file's identity: the winner's new file is not removed, and is used", () =>
+    runTest(
+      Effect.gen(function* () {
+        const file = tkFile();
+        const winners = join(world().cacheDir, "winner.db");
+        // the winner's freshly rebuilt file, set aside until the seam
+        yield* withStore((s) => s.put("tk", row("fresh", "new file")));
+        move(file, winners);
+        // the stale file both processes judged: ours, but at another version
+        yield* Effect.promise(async () => {
+          const db = await openDb(file);
+          db.exec(`PRAGMA application_id = ${CACHE_APPLICATION_ID}`);
+          db.exec("PRAGMA user_version = 1");
+          db.exec("CREATE TABLE old (x)");
+          db.close();
+        });
+        const files = seamFiles(() => {
+          // between our version check and our reset, the other process deleted the stale file and rebuilt it
+          rmSync(file, { force: true });
+          move(winners, file);
+        });
+        const got = yield* Effect.scoped(
+          Effect.gen(function* () {
+            const ctx = yield* Layer.build(Layer.fresh(cacheStoreLayer).pipe(Layer.provide(files)));
+            return yield* Context.get(ctx, CacheStore).get("tk", "fresh");
+          }),
+        );
+        expect(got?.body).toBe("new file");
+        expect((yield* Effect.promise(() => header(file))).version).toBe(CACHE_SCHEMA_VERSION);
+      }),
     ));
 });

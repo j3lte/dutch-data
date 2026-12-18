@@ -146,6 +146,8 @@ interface Handle {
   unavailable: string | undefined;
   /** Body bytes this store wrote since its last prune. */
   written: number;
+  /** The file the open handle was opened on: a damaged file is only removed while the path still names it. */
+  identity: FileIdentity | undefined;
 }
 
 interface State {
@@ -168,6 +170,31 @@ const BUSY = "busy";
 
 // ---------------------------------------------------------------------------------------------------------------
 // files
+
+/** Which file a path named at one moment (device + inode). */
+interface FileIdentity {
+  dev: number;
+  ino: number;
+}
+
+function identityOf(file: string): FileIdentity | undefined {
+  try {
+    const st = statSync(file);
+    return { dev: st.dev, ino: st.ino };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Whether `file` still is the file judged stale or damaged. Another process may have reset it meanwhile (deleted and
+ * rebuilt it): removing the path then would delete the winner's new file while the winner keeps writing to an
+ * unlinked inode. A file that is gone (or was missing when judged) is the same: removing it costs nothing.
+ */
+function sameFile(file: string, judged: FileIdentity | undefined): boolean {
+  const now = identityOf(file);
+  return !now || !judged || (now.dev === judged.dev && now.ino === judged.ino);
+}
 
 function removeFiles(file: string): boolean {
   try {
@@ -330,23 +357,31 @@ function logWarn(message: string, fields: Record<string, unknown>): Effect.Effec
   return Effect.logWarning(message).pipe(Effect.annotateLogs(fields));
 }
 
-const rebuild = Effect.fn("core.rebuild")(function* (h: Handle, damaged: string): Effect.fn.Return<Step> {
+/** The path was replaced since it was judged: open the new file instead (its version is checked again on open). */
+const replaced = Effect.fn("core.replaced")(function* (h: Handle): Effect.fn.Return<Step> {
+  yield* Effect.logDebug("cache file replaced by another process, reopening").pipe(Effect.annotateLogs({ source: h.source }));
+  return { kind: "again" };
+});
+
+const rebuild = Effect.fn("core.rebuild")(function* (h: Handle, damaged: string, judged: FileIdentity | undefined): Effect.fn.Return<Step> {
+  if (!sameFile(h.file, judged)) return yield* replaced(h);
   yield* logWarn("cache file damaged, rebuilding", { source: h.source, error: damaged });
   return removeFiles(h.file) ? { kind: "again" } : { kind: "fail", reason: `could not delete damaged ${h.file}` };
 });
 
-const reset = Effect.fn("core.reset")(function* (h: Handle, from: number): Effect.fn.Return<Step> {
+const reset = Effect.fn("core.reset")(function* (h: Handle, from: number, judged: FileIdentity | undefined): Effect.fn.Return<Step> {
+  if (!sameFile(h.file, judged)) return yield* replaced(h);
   if (!removeFiles(h.file)) return { kind: "fail", reason: `could not delete ${h.file} (cache version ${from})` };
   yield* Effect.logInfo("cache reset").pipe(Effect.annotateLogs({ source: h.source, from, to: CACHE_SCHEMA_VERSION }));
   return { kind: "again" };
 });
 
-function onOpenError(h: Handle, owned: boolean, e: DbOpenError): Effect.Effect<Step> {
+function onOpenError(h: Handle, owned: boolean, e: DbOpenError, judged: FileIdentity | undefined): Effect.Effect<Step> {
   if (!e.damaged) return Effect.succeed({ kind: "fail", reason: e.message });
-  return owned ? rebuild(h, e.message) : Effect.succeed({ kind: "refuse", reason: notOurs(h.file) });
+  return owned ? rebuild(h, e.message, judged) : Effect.succeed({ kind: "refuse", reason: notOurs(h.file) });
 }
 
-function afterSetup(h: Handle, db: SqliteDb, ownership: Ownership): Effect.Effect<Step> {
+function afterSetup(h: Handle, db: SqliteDb, ownership: Ownership, judged: FileIdentity | undefined): Effect.Effect<Step> {
   const owned = { value: ownership !== "unstamped" };
   let s: Setup;
   try {
@@ -354,12 +389,14 @@ function afterSetup(h: Handle, db: SqliteDb, ownership: Ownership): Effect.Effec
   } catch (e) {
     closeQuietly(db);
     if (isBusyDbError(e)) return Effect.succeed({ kind: "busy" });
+    // a handle on a file another process just replaced can fail with I/O errors: open the new file
+    if (!sameFile(h.file, judged)) return replaced(h);
     if (!isDamagedDbError(e)) return Effect.succeed({ kind: "fail", reason: errorText(e) });
-    return owned.value ? rebuild(h, errorText(e)) : Effect.succeed({ kind: "refuse", reason: notOurs(h.file) });
+    return owned.value ? rebuild(h, errorText(e), judged) : Effect.succeed({ kind: "refuse", reason: notOurs(h.file) });
   }
   if (s.kind === "ok") return Effect.succeed({ kind: "ok", db });
   closeQuietly(db);
-  return s.kind === "notours" ? Effect.succeed({ kind: "refuse", reason: notOurs(h.file) }) : reset(h, s.from);
+  return s.kind === "notours" ? Effect.succeed({ kind: "refuse", reason: notOurs(h.file) }) : reset(h, s.from, judged);
 }
 
 const attemptOpen = Effect.fn("core.attemptOpen")(function* (st: State, h: Handle): Effect.fn.Return<Step> {
@@ -370,9 +407,13 @@ const attemptOpen = Effect.fn("core.attemptOpen")(function* (st: State, h: Handl
   }
   const ownership = headerOwnership(h.file);
   if (ownership === "foreign") return { kind: "refuse", reason: notOurs(h.file) };
+  // the file this attempt judges; taken before opening, so a swap after it makes the attempt reopen, never remove
+  const judged = identityOf(h.file);
   const opened = yield* Effect.result(st.files.open(h.file));
-  if (opened._tag === "Failure") return yield* onOpenError(h, ownership !== "unstamped", opened.failure);
-  return yield* afterSetup(h, opened.success, ownership);
+  if (opened._tag === "Failure") return yield* onOpenError(h, ownership !== "unstamped", opened.failure, judged);
+  const step = yield* afterSetup(h, opened.success, ownership, judged);
+  if (step.kind === "ok") h.identity = judged ?? identityOf(h.file);
+  return step;
 });
 
 const openSteps = Effect.fn("core.openSteps")(function* (st: State, h: Handle): Effect.fn.Return<Exclude<Step, { kind: "again" }>> {
@@ -498,7 +539,7 @@ function handleFor(st: State, source: string): Effect.Effect<Handle> {
   if (!SOURCE_ID.test(source)) return Effect.die(invalidSource(source));
   let h = st.handles.get(source);
   if (!h) {
-    h = { source, file: join(st.cacheDir, `${source}.db`), db: undefined, retryAt: 0, unavailable: undefined, written: 0 };
+    h = { source, file: join(st.cacheDir, `${source}.db`), db: undefined, retryAt: 0, unavailable: undefined, written: 0, identity: undefined };
     st.handles.set(source, h);
   }
   return Effect.succeed(h);
@@ -507,8 +548,11 @@ function handleFor(st: State, source: string): Effect.Effect<Handle> {
 /** A damaged file of ours goes (it is rebuilt on the next open); any other error is logged and costs this call only. */
 const onDbError = Effect.fn("core.onDbError")(function* (h: Handle, e: unknown): Effect.fn.Return<void> {
   if (!isDamagedDbError(e)) return yield* Effect.logDebug("cache error").pipe(Effect.annotateLogs({ source: h.source, error: errorText(e) }));
-  yield* logWarn("cache file damaged, resetting", { source: h.source });
+  const judged = h.identity;
   closeHandle(h);
+  // another process may have rebuilt it already: then only reopen (next call)
+  if (!sameFile(h.file, judged)) return yield* Effect.logDebug("cache file replaced by another process, reopening").pipe(Effect.annotateLogs({ source: h.source }));
+  yield* logWarn("cache file damaged, resetting", { source: h.source });
   removeFiles(h.file);
 });
 
