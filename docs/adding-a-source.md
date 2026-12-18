@@ -32,6 +32,10 @@ algorithms, fewest requests) apply to every source.
      only for output that is a format of its own (GeoJSON).
    - `deadlineSeconds: 180` when the handler can reach a route whose per-attempt timeout is 60 s or more (bulk
      observations, CSV, Socrata); everything else keeps the 60 s default. Test which tools have it.
+   - `argLimits`: every string argument (nested values and object keys too) is capped at 2 000 characters before the
+     handler runs (`src/core/arg-length.ts`). An argument that legitimately takes longer input (a raw OData
+     `$filter`, a full URL) gets a higher cap here, per top-level argument, set from what the upstream accepts (probe
+     it and say so in a comment); `test/core/arg-length.test.ts` pins the table.
    - `positional`: properties the CLI accepts as bare arguments, in order (the last one takes the remaining words).
    - `handler(input)` returns an `Effect` that needs only `ToolServices` and fails only with `ToolInputError`,
      `UpstreamError` or `SourceUnavailable`. Anything else is a defect and reaches the client as "Internal error".

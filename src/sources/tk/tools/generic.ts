@@ -32,6 +32,10 @@ const DEFAULT_SETS = [
 
 const entitySet = str("Entity set, e.g. Zaak, Stemming, ZaakActor", { pattern: ENTITY_SET, message: "expected an entity set name such as Zaak" });
 
+// The OData service answered a 3 000-character $filter and failed (500) at 4 000; a 100-GUID `in` list is ~1 200
+// characters (probed 2026-12). Expression arguments may go up to that; the rest keep the 2 000 default.
+const ODATA_EXPRESSION_MAX = 4000;
+
 const filter = optStr("OData $filter incl. Verwijderd eq false; dates as 2026-12-01T00:00:00+01:00", { min: 1 });
 
 const countTool = defineTool({
@@ -40,6 +44,7 @@ const countTool = defineTool({
   description: "Count rows of an entity set matching an OData $filter (1 tiny call) instead of downloading them. Distribution: " + "tk_group_by.",
   parameters: Schema.Struct({ entitySet, filter }),
   readOnly: true,
+  argLimits: { filter: ODATA_EXPRESSION_MAX },
   positional: ["entitySet"],
   handler({ entitySet: set, filter: f }) {
     return Effect.map(count(set, f), (n) => ({ [set]: n }));
@@ -57,6 +62,7 @@ const groupByTool = defineTool({
     top: optInt(`Only the N largest groups; default all (up to ${MAX_APPLY_PAGES * PAGE})`, { min: 1, max: PAGE }),
   }),
   readOnly: true,
+  argLimits: { filter: ODATA_EXPRESSION_MAX },
   positional: ["entitySet", "properties"],
   handler({ entitySet: set, properties, filter: f, top }) {
     return Effect.map(groupBy(set, properties, { filter: f, orderby: "n desc", top }), ({ rows, afgekapt }) => ({ groepen: rows.length, afgekapt, rows }));
@@ -108,6 +114,7 @@ const raw = defineTool({
     top: optInt("Max rows; default 25 (with apply: all)", { min: 1, max: MAX_RAW }),
   }),
   readOnly: true,
+  argLimits: { filter: ODATA_EXPRESSION_MAX, expand: ODATA_EXPRESSION_MAX, apply: ODATA_EXPRESSION_MAX, compute: ODATA_EXPRESSION_MAX },
   positional: ["path"],
   handler(o) {
     return rawQuery(o);

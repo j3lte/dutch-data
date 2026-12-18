@@ -7,7 +7,7 @@ import { ToolInputError, UpstreamError } from "../../src/core/errors.ts";
 import { Upstream } from "../../src/core/http/upstream.ts";
 import { loggerLayer } from "../../src/core/log.ts";
 import { runTool, type ToolOutcome } from "../../src/core/runner.ts";
-import { intDefault, str } from "../../src/core/schema.ts";
+import { intDefault, optStr, str } from "../../src/core/schema.ts";
 import { defineTool, type ToolDef } from "../../src/core/tool.ts";
 import { formatResult } from "../../src/format.ts";
 import { json, runTest, world } from "../support/effect.ts";
@@ -219,6 +219,46 @@ describe("runTool", () => {
     test("decode false passes the input through (McpServer decoded it already)", async () => {
       const out = await runTest(runTool(echo, { name: "x", limit: 999 }, MCP));
       expect(out.text).toBe(formatResult({ name: "x", limit: 999 }, "toon"));
+    });
+  });
+
+  describe("argument length cap", () => {
+    let ran = 0;
+    const capped = defineTool({
+      name: "capped",
+      description: "Capped.",
+      parameters: Schema.Struct({ query: str("Query."), filter: optStr("Filter.") }),
+      readOnly: true,
+      argLimits: { filter: 4000 },
+      handler: () => {
+        ran++;
+        return Effect.succeed("ran");
+      },
+    });
+
+    test.each([
+      ["CLI", CLI],
+      ["MCP", MCP],
+    ] as const)("%s: an overlong argument is refused before the handler runs, naming the argument and the limit", async (_, o) => {
+      ran = 0;
+      const out = await runTest(runTool(capped, { query: "x".repeat(2001) }, o));
+      expect(out.isError).toBe(true);
+      expect(out.text).toBe("invalid input:\n  query: too long: 2001 characters, at most 2000\nShorten it: narrow the query, or split it over several calls.");
+      expect(ran).toBe(0);
+    });
+
+    test("the tool's own per-argument limit replaces the default", async () => {
+      ran = 0;
+      expect((await runTest(runTool(capped, { query: "x", filter: "f".repeat(4000) }, CLI))).isError).toBe(false);
+      expect(ran).toBe(1);
+      const out = await runTest(runTool(capped, { query: "x", filter: "f".repeat(4001) }, CLI));
+      expect(out.text).toStartWith("invalid input:\n  filter: too long: 4001 characters, at most 4000");
+    });
+
+    test("a tool without parameters is covered too (keys and nested values)", async () => {
+      const bare = fake({ handler: () => Effect.succeed(1) });
+      const out = await runTest(runTool(bare, { extra: { deep: ["y".repeat(2001)] } }, MCP));
+      expect(out.text).toStartWith("invalid input:\n  extra.deep.0: too long: 2001 characters, at most 2000");
     });
   });
 

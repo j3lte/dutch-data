@@ -47,7 +47,9 @@ src/core/errors.ts     tagged errors (UpstreamError, ToolInputError, SourceUnava
                        client messages, which failures count for the cutoff and the stale fallback
 src/core/tool.ts       ToolDef, Source, defineTool, ToolServices (what a handler may use)
 src/core/schema.ts     field helpers for tool input schemas (str, optStr, intDefault, oneOf, strList, …)
-src/core/runner.ts     one tool call: decode, stale notes, deadline, format, error mapping (MCP and CLI)
+src/core/runner.ts     one tool call: length cap, decode, stale notes, deadline, format, error mapping (MCP and CLI)
+src/core/arg-length.ts length cap on every string argument (2 000 by default, nested values and keys included;
+                       `ToolDef.argLimits` raises it per argument)
 src/core/deadline.ts   per-call deadline (60 s, or 180 s for long-route tools) and each attempt's time budget
 src/core/breaker.ts    per-source cutoff: 5 counted failures in 60 s open it for 30 s, then one probe
 src/core/cache/        store.ts: per-source SQLite file <CACHE_DIR>/<source>.db (versioned, bounded, ownership

@@ -5,7 +5,7 @@ import { McpProtocol, McpTest } from "effect/ai";
 import { TestClock } from "effect/testing";
 import { instructions, PROTOCOLS, toolRegistrations } from "../../src/app/mcp/toolkit.ts";
 import { stdioProgram } from "../../src/app/mcp/stdio.ts";
-import { makeMetaSource } from "../../src/app/registry.ts";
+import { makeMetaSource, sources } from "../../src/app/registry.ts";
 import { Cache } from "../../src/core/cache/cache.ts";
 import { CacheStore } from "../../src/core/cache/store.ts";
 import { AppConfig, type Config } from "../../src/core/config.ts";
@@ -219,6 +219,34 @@ describe("MCP toolkit", () => {
             const r = yield* (yield* client(protocols)).callTool({ name: "fake_echo", arguments: { name: "a", limit: "ten" } });
             expect(r.isError).toBe(true);
             expect(texts(r.content).join("\n")).toContain('"limit"');
+          }),
+        ));
+
+      test("an overlong argument: an invalid-input tool error naming the argument and the limit, before the handler", () =>
+        runTest(
+          Effect.gen(function* () {
+            const r = yield* (yield* client(protocols)).callTool({ name: "fake_echo", arguments: { name: "x".repeat(2001) } });
+            expect(r.isError).toBe(true);
+            expect(texts(r.content).join("\n")).toBe(
+              "invalid input:\n  name: too long: 2001 characters, at most 2000\nShorten it: narrow the query, or split it over several calls.",
+            );
+          }),
+        ));
+
+      test("the real tools are covered: default cap, and a raised per-argument cap (tk_raw filter)", () =>
+        runTest(
+          Effect.gen(function* () {
+            const c = yield* client(protocols, sources);
+            const search = yield* c.callTool({ name: "cbs_search_tables", arguments: { query: "w".repeat(2001) } });
+            expect(search.isError).toBe(true);
+            expect(texts(search.content)[0]).toStartWith("invalid input:\n  query: too long: 2001 characters, at most 2000");
+            const over = yield* c.callTool({ name: "tk_raw", arguments: { path: "Zaak", filter: "f".repeat(4001) } });
+            expect(texts(over.content)[0]).toStartWith("invalid input:\n  filter: too long: 4001 characters, at most 4000");
+            expect(world().calls).toHaveLength(0);
+            // at the cap the call goes through to upstream (a 404 from the fake fetch here)
+            const at = yield* c.callTool({ name: "tk_raw", arguments: { path: "Zaak", filter: "f".repeat(4000) } });
+            expect(texts(at.content)[0]).not.toContain("too long");
+            expect(world().calls.length).toBeGreaterThan(0);
           }),
         ));
 
