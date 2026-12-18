@@ -69,6 +69,10 @@ dutch-data ndw travel-times --bij Arnhem --traag 40 --json > /tmp/traag.ndjson
 (`bunx --bun @j3lte/dutch-data` or `npx -y @j3lte/dutch-data` when `dutch-data` is not installed; `--help` lists the
 flags.) Then read the file with `jq` or `head`. The first run downloads the feed; later runs use the cache.
 
+- **Don't hammer the feeds.** `opendata.ndw.nu` answers `429 Too Many Requests` after a few big downloads within
+  minutes. Run a command once, then filter the file (or rerun with other flags: that reads the cache). Never clear
+  the ndw cache, or run the commands in a loop or in parallel, to get fresher data.
+
 - `roadworks-planned`: situations that overlap `--van`..`--tot` (default now to 14 days ahead), sorted by start;
   `soort` `werk`/`evenement`/`overig`, `beheerder` (the road manager or municipality), `opmerking`, `start`/`eind`
   local time. `--weg` only finds situations with an AlertC location (mostly A and N roads: about a quarter of the

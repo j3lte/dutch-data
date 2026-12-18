@@ -32,6 +32,8 @@ export const PLANNED_USAGE = `dutch-data ndw roadworks-planned [options]
 
 Planned roadworks and events on Dutch roads (NDW planning feed, all road managers, refreshed hourly). CLI only: the
 feed is 157 MB of XML, read as a stream; rows are cached for an hour. Write the output to a file and read what you need.
+Run it again with other flags instead of clearing the cache: opendata.ndw.nu answers 429 Too Many Requests to a few
+big downloads within minutes.
 
   --van YYYY-MM-DD   from (default: now)
   --tot YYYY-MM-DD   until, inclusive (default: 14 days after --van)

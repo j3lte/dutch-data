@@ -32,6 +32,8 @@ export const TRAVEL_USAGE = `dutch-data ndw travel-times [options]
 
 Travel times per road segment now (NDW reistijden, all road managers, each minute). CLI only: the measurements are
 56 MB of XML and the segment list 144 MB (kept 7 days), both read as a stream. Write the output to a file.
+Don't clear the cache or run it in a loop: opendata.ndw.nu answers 429 Too Many Requests to a few big downloads
+within minutes.
 
   --min-delay 60   seconds slower than the normal travel time (default 60; 0 = every segment with data)
   --traag 30       instead: segments slower than this many km/h (also those without a normal time)

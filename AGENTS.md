@@ -321,4 +321,7 @@ When upgrading Effect (`effect`, `@effect/platform-node`, `@effect/platform-bun`
   tools: a person or an agent runs one on request and writes the output to a file. Each feed is streamed item by
   item (`src/sources/ndw/stream.ts`, at most 32 MB compressed and 512 MB of text) and reduced to rows that are
   cached (planned 1 hour, segment list 7 days, measurements 60 s), so a feed is fetched at most once per period.
+  `opendata.ndw.nu` answers 429 Too Many Requests after a few big downloads within minutes (seen 2026-12-18): never
+  lower those cache periods, and in development and live tests download each big feed once per run (one live case
+  per command, a temp `CACHE_DIR` reused across runs, local copies for exploring the XML).
 - No other source may bulk download without the same written exception here.

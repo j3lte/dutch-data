@@ -131,6 +131,8 @@ ${SC}`);return{...{van:n,tot:e.tot===void 0?r:r+$Re,km:Number(e.km??10),soort:o,
 
 Planned roadworks and events on Dutch roads (NDW planning feed, all road managers, refreshed hourly). CLI only: the
 feed is 157 MB of XML, read as a stream; rows are cached for an hour. Write the output to a file and read what you need.
+Run it again with other flags instead of clearing the cache: opendata.ndw.nu answers 429 Too Many Requests to a few
+big downloads within minutes.
 
   --van YYYY-MM-DD   from (default: now)
   --tot YYYY-MM-DD   until, inclusive (default: 14 days after --van)
@@ -147,6 +149,8 @@ ${P4}`);let n={minDelay:Number(e["min-delay"]??60),km:Number(e.km??10),limit:t};
 
 Travel times per road segment now (NDW reistijden, all road managers, each minute). CLI only: the measurements are
 56 MB of XML and the segment list 144 MB (kept 7 days), both read as a stream. Write the output to a file.
+Don't clear the cache or run it in a loop: opendata.ndw.nu answers 429 Too Many Requests to a few big downloads
+within minutes.
 
   --min-delay 60   seconds slower than the normal travel time (default 60; 0 = every segment with data)
   --traag 30       instead: segments slower than this many km/h (also those without a normal time)

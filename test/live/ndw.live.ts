@@ -1,6 +1,8 @@
 /**
  * Live smoke tests against NDW's open DATEX II feeds (opendata.ndw.nu), with VILD (GDR) and FIS for names. Network.
- * `CACHE_DIR=$(mktemp -d) bun run test:live ndw [case]`.
+ * `CACHE_DIR=$(mktemp -d) bun run test:live ndw [case]`. The CLI cases download the big feeds (12 + 13.5 MB gzip):
+ * opendata.ndw.nu answers 429 after a few big downloads within minutes, so keep one case per command and reuse the
+ * CACHE_DIR when rerunning within the hour.
  */
 import { roadKey } from "../../src/lib/roads.ts";
 import { callCommand, callTool } from "../support/call-tool.ts";
