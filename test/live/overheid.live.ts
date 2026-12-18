@@ -3,6 +3,7 @@
  * `bun run test:live overheid [name filter]`. dutch-data sends no API keys: a keyed API answers 401 with a hint.
  */
 import { UpstreamError } from "../../src/core/errors.ts";
+import { inPoly, parseWkt } from "../../src/lib/geo.ts";
 import { assert, callTool, type LiveCase, rejects } from "./index.ts";
 
 type Obj = Record<string, unknown>;
@@ -204,6 +205,33 @@ export const cases: LiveCase[] = [
         }),
       );
       assert(r.totaal === 26, `totaal ${String(r.totaal)}`);
+    },
+  },
+  {
+    name: "query gebied",
+    async run() {
+      const r = obj(
+        await callTool("overheid_query", {
+          dataset: "https://api.pdok.nl/kadaster/bag/ogc/v2/collections/verblijfsobject",
+          type: "ogc-api",
+          gebied: "Lombok Utrecht",
+          geo: true,
+          limit: 20,
+        }),
+      );
+      assert(r.gebied === "Lombok-Oost Utrecht (buurt)", `gebied ${String(r.gebied)}`);
+      const feats = arr(r.features);
+      assert(feats.length > 0, "no features in Lombok-Oost");
+      const u = "https://api.pdok.nl/bzk/locatieserver/search/v3_1/free?q=Lombok-Oost%20Utrecht&fq=type:buurt&fl=geometrie_ll&rows=1";
+      const doc = ((await (await fetch(u)).json()) as { response: { docs: { geometrie_ll: string }[] } }).response.docs[0];
+      const area = parseWkt(doc?.geometrie_ll ?? "");
+      assert(area !== null, "no Lombok-Oost polygon");
+      for (const f of feats) {
+        const [lon, lat] = (f.geometry as { coordinates: number[] }).coordinates as [number, number];
+        assert(inPoly(lon, lat, area), `feature ${String(f.id)} at ${lon},${lat} is outside Lombok-Oost`);
+      }
+      const big = obj(await callTool("overheid_query", { dataset: PDOK_BG, layer: "gemeentegebied", gebied: "Utrecht", count: true }));
+      assert(big.gebied === "Gemeente Utrecht (gemeente)", `gebied ${String(big.gebied)}`);
     },
   },
   {
