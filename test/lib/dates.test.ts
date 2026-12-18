@@ -1,7 +1,7 @@
 /** Calendar-day helpers (src/lib/dates.ts). */
 import { describe, expect, test } from "bun:test";
 import { ToolInputError } from "../../src/core/errors.ts";
-import { addDays, amsterdamStamp, day, isDay, nlDate, today, utcToday } from "../../src/lib/dates.ts";
+import { addDays, amsterdamStamp, day, dayAt, isDay, nlDate, today, utcToday } from "../../src/lib/dates.ts";
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -74,6 +74,14 @@ describe("today", () => {
     expect(nl).toMatch(ISO_DAY);
     expect(utc).toMatch(ISO_DAY);
     expect([utc, addDays(utc, 1)]).toContain(nl);
+  });
+});
+
+describe("dayAt", () => {
+  test("the Amsterdam calendar day of an instant", () => {
+    // 23:30 UTC on 30 June is already 1 July in Amsterdam (CEST, +02:00)
+    expect(dayAt(Date.UTC(2026, 5, 30, 23, 30))).toBe("2026-07-01");
+    expect(dayAt(Date.UTC(2026, 11, 18, 10, 0))).toBe("2026-12-18");
   });
 });
 

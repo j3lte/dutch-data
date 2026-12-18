@@ -28,7 +28,7 @@ const PAGE_MAX = 1000;
  */
 const TITLE_WINDOW = 300;
 /** The service documents no limit; stay polite. */
-const THROTTLE = { key: SOURCE, perSecond: 5 } as const;
+export const THROTTLE = { key: SOURCE, perSecond: 5 } as const;
 
 export function sruUrl(cql: string, start: number, max: number): string {
   const p = new URLSearchParams({
@@ -87,7 +87,7 @@ export function parseRecords(xml: string): { total: number; next?: number; versi
   return out;
 }
 
-function isSruBody(xml: string): boolean {
+export function isSruBody(xml: string): boolean {
   return xml.includes("<searchRetrieveResponse") && sruDiagnostic(xml) === undefined;
 }
 
