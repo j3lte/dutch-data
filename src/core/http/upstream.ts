@@ -9,8 +9,8 @@
  * - Retries on network errors, timeouts, 429 and 5xx: backoff `backoffMs × 2^i × [0.75, 1.25)`, or `Retry-After`
  *   (seconds or HTTP date) up to `maxRetryAfterMs`; a longer one fails at once. A wait that would end past the
  *   deadline's margin is not started (`reason: "deadline"`).
- * - The whole exchange, retries included, runs inside the source's `Breaker`. A 429/5xx handed back through
- *   `allowStatus` is inconclusive for it: no success, no counted failure.
+ * - The whole exchange, retries included, runs inside the source's `Breaker`. A 5xx handed back through `allowStatus`
+ *   is inconclusive for it: no success, no counted failure. (Only 5xx: no caller allows a 429.)
  * - Redirects are followed by hand (`redirect: "manual"`), at most `maxRedirects`: caller headers (API keys) never
  *   reach another origin, 303 (and 301/302 after POST) continue as GET without body, an invalid `Location` or a
  *   non-http(s) target is refused. With `publicOnly` every hop passes `checkPublicUrl` first and is pinned to the
@@ -489,8 +489,8 @@ const run = Effect.fn("core.upstream.run")(function* <A>(ctx: Ctx, breaker: Cont
     stats: statFor(ctx.stats, spec.source),
     started: 0,
   };
-  // An allowed 429/5xx handed back as a value is not a success: it must not wipe the source's counted failures
-  return yield* breaker.guard(spec.breakerKey ?? spec.source, spec.source, exchange(ctx, x, consume), () => isRetryableStatus(x.status ?? 200));
+  // An allowed 5xx handed back as a value is not a success: it must not wipe the source's counted failures
+  return yield* breaker.guard(spec.breakerKey ?? spec.source, spec.source, exchange(ctx, x, consume), () => (x.status ?? 200) >= 500);
 });
 
 function keep(_x: Exchange, res: HttpClientResponse.HttpClientResponse): Effect.Effect<Read<HttpClientResponse.HttpClientResponse>> {
