@@ -1,12 +1,14 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { isToestand, parseToestand, selectArtikel } from "../../../src/sources/wetten/toestand.ts";
+import { type Artikel, isToestand, parseToestand, selectArtikel } from "../../../src/sources/wetten/toestand.ts";
 
-const fixture = (name: string): string => readFileSync(new URL(`../../fixtures/wetten/${name}`, import.meta.url), "utf8");
+function fixture(name: string): string {
+  return readFileSync(new URL(`../../fixtures/wetten/${name}`, import.meta.url), "utf8");
+}
 const small = fixture("toestand-small.xml");
 const PEIL = "2026-12-11";
 
-function find(xml: string, peil: string, nr: string, bijlage = false) {
+function find(xml: string, peil: string, nr: string, bijlage = false): Artikel {
   const a = parseToestand(xml, peil).artikelen.find((x) => x.nr === nr && x.inBijlage === bijlage);
   if (!a) throw new Error(`artikel ${nr} not found`);
   return a;
@@ -16,6 +18,11 @@ test("isToestand", () => {
   expect(isToestand(small)).toBe(true);
   expect(isToestand(fixture("not-toestand.html"))).toBe(false);
   expect(isToestand("")).toBe(false);
+  // cut off mid-document (e.g. a truncated download): never a toestand
+  const cut = small.slice(0, small.indexOf("</artikel>") + "</artikel>".length);
+  expect(cut).toContain("<artikel");
+  expect(isToestand(cut)).toBe(false);
+  expect(isToestand(`${small}\n\n`)).toBe(true);
   expect(isToestand("<toestand></toestand>")).toBe(false);
   expect(isToestand('<?xml version="1.0"?><toestand><regeling/></toestand>')).toBe(true);
 });
@@ -81,6 +88,52 @@ test("selectArtikel suggestions", () => {
   expect(selectArtikel(t, { artikel: "3:5" })).toEqual({ suggestions: ["3:4", "3:30"] });
   expect(selectArtikel(t, { artikel: "77:1" })).toEqual({ suggestions: [] });
   expect(selectArtikel(t, { artikel: "3:4", lid: "9" })).toEqual({ suggestions: ["3:4 lid 1", "3:4 lid 2"] });
+});
+
+function art(variabel: string, nr: string, lid = ""): string {
+  return `<artikel bwb-ng-variabel-deel="${variabel}" label="Artikel ${nr}" status="goed"><kop><nr>${nr}</nr></kop><lid><lidnr>1</lidnr><al>Intro</al><lijst><li><li.nr>a.</li.nr><al>${lid}x</al></li><li><li.nr>b.</li.nr><al>y</al><lijst><li><li.nr>1°.</li.nr><al>z</al></li></lijst></li><li><li.nr>c.</li.nr><al>w</al></li></lijst></lid></artikel>`;
+}
+
+test("selectArtikel prefers the body over a bijlage with the same number", () => {
+  const xml = `<toestand>${art("/Bijlage1/Artikel1", "1", "bijlage-")}${art("/Hoofdstuk1/Artikel1", "1", "body-")}</toestand>`;
+  const r = selectArtikel(parseToestand(xml, PEIL), { artikel: "1" });
+  expect("artikel" in r && r.artikel.inBijlage).toBe(false);
+  expect("artikel" in r && r.tekst).toContain("body-x");
+});
+
+test("selectArtikel is case-insensitive and reports missing onderdelen", () => {
+  const xml = `<toestand>${art("/Hoofdstuk1/Artikel1a", "1a")}</toestand>`;
+  const t = parseToestand(xml, PEIL);
+  const hit = selectArtikel(t, { artikel: "1A", lid: "1", onderdeel: "B" });
+  // b. runs to the next letter marker; its nested 1°. belongs to it
+  expect("artikel" in hit && hit.tekst).toBe("b. y\n1°. z");
+  expect(selectArtikel(t, { artikel: "1a", lid: "1", onderdeel: "q" })).toEqual({
+    suggestions: ["1a lid 1 sub a", "1a lid 1 sub b", "1a lid 1 sub 1", "1a lid 1 sub c"],
+  });
+});
+
+test.each([
+  ["2.8", ["2.7", "2.9", "2.13a"]],
+  ["16.77", ["16.77a"]],
+  ["11a.3", ["11a.2"]],
+  ["6.1.6", ["6.1.5"]],
+  ["4.13", ["4.13a"]],
+  ["9.1", []],
+])("suggestions for dotted numbering: missing %p", (missing, want) => {
+  const nrs = ["2.13a", "2.7", "2.9", "16.77a", "11a.2", "6.1.5", "4.13a", "7.7"];
+  const xml = `<toestand>${nrs.map((n) => art(`/H/Artikel${n}`, n)).join("")}</toestand>`;
+  const r = selectArtikel(parseToestand(xml, PEIL), { artikel: missing });
+  expect(r).toEqual({ suggestions: want });
+});
+
+test("adjacent cells, rows and line breaks do not glue together", () => {
+  const xml = `<toestand><artikel bwb-ng-variabel-deel="/H/Artikel1"><kop><nr>1</nr></kop><table><row><entry>a</entry><entry>b</entry></row><row><entry>c</entry></row></table><al>x<br/>y</al></artikel></toestand>`;
+  expect(find(xml, PEIL, "1").tekst).toBe("a\nb\nc\nx\ny");
+});
+
+test("real table artikel keeps one cell per line", () => {
+  const a = find(fixture("toestand-table.xml"), PEIL, "1", true);
+  expect(a.tekst.split("\n").slice(0, 5)).toEqual(["Tabel:", "Feitnr.", "Omschrijving", "Artikel", "Tarieftekst"]);
 });
 
 test("a 3.4 MB toestand parses linearly", () => {

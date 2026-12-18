@@ -38,21 +38,27 @@ export interface Toestand {
 
 const TOESTAND_ROOT = /<toestand[\s>]/;
 const LIDNR = /<lidnr\b[^>]*>[\s\S]*?<\/lidnr>/g;
-const BLOCK_OPEN = /<(?:li|al|lijst)(?=[\s>])[^>]*>/g;
-const BLOCK_CLOSE = /<\/(?:al|li|lijst)>/g;
+// entry/row/br separate too: bare `<entry>a</entry><entry>b</entry>` must not read "ab"
+const BLOCK_OPEN = /<(?:li|al|lijst|entry|row|br)(?=[\s>/])[^>]*>/g;
+const BLOCK_CLOSE = /<\/(?:al|li|lijst|entry|row)>/g;
 // the li number and the al after it stay on one line: "a. text"
 const LI_NR_END = /<\/li\.nr>\s*(?:<al(?=[\s>])[^>]*>)?/g;
 const TAG = /<[^>]+>/g;
 const WS = /\s+/g;
 const NEWLINES = /\r?\n/;
 const SEGMENT = /^([A-Za-z]+?)(\d.*)$/;
-const MARKER = /^([a-z0-9]+)[.°)](?:\s|$)/i;
+const MARKER = /^([a-z0-9]+)(?:°\.?|[.)])(?:\s|$)/i;
 const VERVALLEN_TEXT = /^vervallen\.?$/i;
 const NUMERIC = /^\d+$/;
 const NR_SPLIT = /^(\d+)([a-z]*)$/i;
+const NR_SEPARATOR = /[.:](?=[^.:]*$)/;
+const ROOT_CLOSE = "</toestand>";
 
+/** The closing tag must end the document: a body cut off mid-way is not a toestand and must never be cached. */
 export function isToestand(xml: string): boolean {
-  return TOESTAND_ROOT.test(xml) && (xml.includes("<artikel") || xml.includes("<regeling"));
+  if (!TOESTAND_ROOT.test(xml) || !(xml.includes("<artikel") || xml.includes("<regeling"))) return false;
+  const close = xml.lastIndexOf(ROOT_CLOSE);
+  return close >= 0 && xml.slice(close + ROOT_CLOSE.length).trim() === "";
 }
 
 export function parseToestand(xml: string, peildatum: string): Toestand {
@@ -131,7 +137,7 @@ function flatten(inner: string): string[] {
   return lines;
 }
 
-type Selection = { artikel: Artikel; tekst: string } | { suggestions: string[] };
+export type Selection = { artikel: Artikel; tekst: string } | { suggestions: string[] };
 
 export function selectArtikel(t: Toestand, ref: ArtikelRef): Selection {
   const want = ref.artikel.toLowerCase();
@@ -171,28 +177,33 @@ function selectOnderdeel(lines: string[], onderdeel: string): string | undefined
   if (start < 0) return undefined;
   let end = start + 1;
   while (end < lines.length) {
-    const m = markerOf(lines[end] as string);
+    const line = lines[end];
+    const m = line === undefined ? undefined : markerOf(line);
     if (m && NUMERIC.test(m) === numeric) break;
     end++;
   }
   return lines.slice(start, end).join("\n");
 }
 
-function numberParts(nr: string): { prefix: string; n: number } | undefined {
-  const colon = nr.indexOf(":");
-  const prefix = colon < 0 ? "" : nr.slice(0, colon);
-  const m = NR_SPLIT.exec(colon < 0 ? nr : nr.slice(colon + 1));
-  return m?.[1] ? { prefix, n: Number(m[1]) } : undefined;
+/**
+ * "3:4" → prefix "3", 4; "2.13a" → prefix "2", 13 + suffix "a"; "6.1.5" → prefix "6.1", 5. The last separator
+ * (`.` or `:`) splits off the running number; everything before it must match for two artikelen to be neighbours.
+ */
+function numberParts(nr: string): { prefix: string; n: number; suffix: string } | undefined {
+  const sep = NR_SEPARATOR.exec(nr);
+  const prefix = sep ? nr.slice(0, sep.index).toLowerCase() : "";
+  const m = NR_SPLIT.exec(sep ? nr.slice(sep.index + 1) : nr);
+  return m?.[1] ? { prefix, n: Number(m[1]), suffix: (m[2] ?? "").toLowerCase() } : undefined;
 }
 
-/** Artikel numbers with the same prefix ("3:") closest in number to the one asked for, at most five. */
+/** Artikel numbers with the same prefix ("3:", "2.") closest in number to the one asked for, at most five. */
 function nearestNumbers(artikelen: Artikel[], nr: string): string[] {
   const want = numberParts(nr);
   if (!want) return [];
   const scored: { nr: string; d: number }[] = [];
   for (const a of artikelen) {
     const p = a.inBijlage ? undefined : numberParts(a.nr);
-    if (p && p.prefix === want.prefix) scored.push({ nr: a.nr, d: Math.abs(p.n - want.n) });
+    if (p && p.prefix === want.prefix) scored.push({ nr: a.nr, d: Math.abs(p.n - want.n) + (p.suffix === want.suffix ? 0 : 0.5) });
   }
   scored.sort((x, y) => x.d - y.d);
   return scored.slice(0, 5).map((s) => s.nr);
