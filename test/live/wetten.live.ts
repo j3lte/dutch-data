@@ -2,8 +2,8 @@
  * Live smoke tests against the BWB SRU (zoekservice.overheid.nl) and the BWB repository (network).
  * `CACHE_DIR=$(mktemp -d) bun run test:live wetten [case]`.
  *
- * "index build (slow)" runs `dutch-data wetten index` against the real SRU (23 pages, ~70 MB, about a minute); the case
- * after it checks that wetten_search answers from that index. Skip both with a case filter (`bun run test:live wetten text`).
+ * "index build (slow)" runs `dutch-data wetten index` against the real SRU (23 pages, ~70 MB, about a minute); the cases
+ * after it check that wetten_search answers from that index. Skip them with a case filter (`bun run test:live wetten text`).
  */
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
@@ -109,6 +109,16 @@ export const cases: LiveCase[] = [
       // the near-title tier puts the law itself ahead of bm25's long "kinderopvangtoeslag" titles
       const titles = rows(o.regelingen).map((x) => x.titel);
       assert(titles.slice(0, 3).includes("Wet kinderopvang"), `top 3: ${titles.slice(0, 3).join(" | ")}`);
+    },
+  },
+  {
+    // the index holds no afkorting: a one-word query that names no row gets a live afkorting lookup, its hit first
+    name: "Wvw from the index",
+    async run() {
+      const o = await obj("wetten_search", { query: "Wvw" });
+      assert(!notes(o).some((n) => n.includes("live gezocht")), `answered live: ${notes(o).join(" | ")}`);
+      const first = rows(o.regelingen)[0];
+      assert(first?.bwb_id === "BWBR0006622", `first: ${first?.bwb_id} ${first?.titel}`);
     },
   },
 ];
