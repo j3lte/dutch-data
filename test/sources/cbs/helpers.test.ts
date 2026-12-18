@@ -228,6 +228,23 @@ describe("population helpers", () => {
       { RegioS: "PV26", leeftijd: "0-0", v: 5, pct: null },
     ]);
   });
+  test("bandShares: a group with only the open class names its period even when CBS sends no rows for the split band", () => {
+    // as 03759ned for 2014: no rows at all for single years 95..104 and 105+, only "95 jaar of ouder"
+    const rows: Row[] = [
+      { Perioden: "2014JJ00", Perioden_titel: "2014", Leeftijd: "10000", v: 100 },
+      { Perioden: "2014JJ00", Perioden_titel: "2014", Leeftijd: "a94", v: 90 },
+      { Perioden: "2014JJ00", Perioden_titel: "2014", Leeftijd: "p95", v: 10 },
+    ];
+    const open = { id: "p95", lo: 95, high: new Set(["a95", "a105"]) };
+    const used = new Set<string>();
+    const out = bandShares(rows, "v", [{ label: "90-99", ids: ["a94", "a95"], lo: 90, hi: 99 }, { label: "100+", ids: ["a105"], lo: 100, hi: Infinity }], open, used);
+    expect(out.map((x) => [x.leeftijd, x.v])).toEqual([["90-99", null]]);
+    expect([...used]).toEqual(["2014"]);
+    // only the 100+ band: no band row is touched, the period is still named
+    const used100 = new Set<string>();
+    expect(bandShares(rows, "v", [{ label: "100+", ids: ["a105"], lo: 100, hi: Infinity }], open, used100)).toEqual([]);
+    expect([...used100]).toEqual(["2014"]);
+  });
   const banded: Row[] = [
     { v: 30, pct: 30 },
     { v: 70, pct: 70 },

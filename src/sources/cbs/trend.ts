@@ -111,12 +111,17 @@ function compare(row: Row, prev: Row, spec: TrendSpec): void {
   const b = num(prev[spec.value]);
   row.vorige_periode = prev[spec.time] ?? null;
   row.vorige_waarde = b;
-  if (a === null || b === null) return;
+  Object.assign(row, change(a, b, spec.decimals));
+}
+
+/** `a` against `b`: the difference and the difference in % of |b|; null when a side is null (no % on a zero base). */
+export function change(a: number | null, b: number | null, dec?: number): { verschil: number | null; verschil_pct: number | null } {
+  if (a === null || b === null) return { verschil: null, verschil_pct: null };
   const d = a - b;
   // the values' own precision counts too: a measure with Decimals 0 can still carry fractions
-  row.verschil = roundHalfAway(d, Math.max(spec.decimals ?? 0, decimals(a), decimals(b)));
+  const verschil = roundHalfAway(d, Math.max(dec ?? 0, decimals(a), decimals(b)));
   // relative to |previous| so a negative base (a migration balance) keeps the sign of the change
-  if (b !== 0) row.verschil_pct = roundHalfAway((100 * d) / Math.abs(b), 1);
+  return { verschil, verschil_pct: b === 0 ? null : roundHalfAway((100 * d) / Math.abs(b), 1) };
 }
 
 /** Round half away from zero: a fall rounds like a rise of the same size (Math.round sends -0.25 to -0.2). */

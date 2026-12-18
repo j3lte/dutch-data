@@ -135,6 +135,8 @@ export interface Result {
   rijen: Row[];
   /** Provisional periods in the selection ([] = none); only for tables with a time dimension. */
   voorlopig?: string[];
+  /** compareTo: the period the values were compared with, "Title (code)"; `vast` holds the other one. */
+  vergelekenMet?: string;
   /** All-null rows dropped (historical codes in a group/prefix selection). */
   legeRijenWeggelaten?: number;
   /** A note to pass on. */

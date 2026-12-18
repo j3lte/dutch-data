@@ -159,10 +159,11 @@ describe("shortcut helpers", () => {
   };
   test("ageBands maps ranges and open ends onto single-year codes", () => {
     const b = ageBands(ages, "0-17,65+,0 tot 4");
-    expect(b[0]).toEqual({ label: "0-17", ids: Array.from({ length: 18 }, (_, i) => `a${i}`) });
+    expect(b[0]).toEqual({ label: "0-17", ids: Array.from({ length: 18 }, (_, i) => `a${i}`), lo: 0, hi: 17 });
     expect(b[1]?.ids.at(-1)).toBe("a105");
     expect(b[1]?.ids).not.toContain("p95"); // overlapping open-ended code (03759ned has it) would double count
-    expect(b[2]).toEqual({ label: "0-3", ids: ["a0", "a1", "a2", "a3"] });
+    expect(b[1]).toMatchObject({ lo: 65, hi: Infinity });
+    expect(b[2]).toEqual({ label: "0-3", ids: ["a0", "a1", "a2", "a3"], lo: 0, hi: 3 });
     expect(() => ageBands(ages, "old")).toThrow();
   });
   test.each([

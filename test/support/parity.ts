@@ -73,9 +73,16 @@ export function snapshotTool(name: string): SnapshotTool {
   return entry;
 }
 
+/** cbs compareTo (#28): on cbs_query and cbs_population. */
+const CBS_COMPARE_TO = {
+  type: "string",
+  description: "One earlier period of the same frequency as `period` (default its latest), e.g. `2015`: one row per series with the change, ranked.",
+};
+
 /**
  * Optional arguments added after 0.2.0, per tool, as their JSON Schema. Additive only: an old call still decodes the
- * same. Everything else must still match the snapshot, and an added argument must look exactly like this.
+ * same (a widened enum or a new description included). Everything else must still match the snapshot, and an added
+ * argument must look exactly like this.
  */
 const ADDED_SINCE_020: Record<string, Record<string, Record<string, unknown>>> = {
   overheid_query: {
@@ -84,8 +91,20 @@ const ADDED_SINCE_020: Record<string, Record<string, Record<string, unknown>>> =
       description: "Area name ('Utrecht', 'provincie Gelderland', 'Lombok Utrecht'): rows inside it only. OGC API, ArcGIS, WFS.",
     },
   },
+  cbs_query: {
+    compareTo: CBS_COMPARE_TO,
+    sortBy: { type: "string", enum: ["verschil", "verschil_pct"], description: "With compareTo: rank on verschil or verschil_pct (default; verschil for a %)." },
+  },
   cbs_population: {
     gemiddeldeLeeftijd: { type: "boolean", description: "Mean + median age per region, one row each; top/ascending rank on it." },
+    compareTo: CBS_COMPARE_TO,
+    // widened enum (value and pct still decode the same) and a description that names compareTo
+    sortBy: {
+      type: "string",
+      enum: ["value", "pct", "verschil", "verschil_pct"],
+      description: "With bands: rank on count or share; with compareTo: on verschil or verschil_pct (default; verschil for gemiddeldeLeeftijd).",
+    },
+    top: { type: "integer", minimum: 1, maximum: 10_000, description: "N highest rows (by sortBy with bands or compareTo)." },
   },
   overheid_get: {
     body: { type: "string", description: "Query body; makes it a POST (JSON, else a form)." },
