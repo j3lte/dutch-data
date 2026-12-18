@@ -7,7 +7,7 @@ import { describe, expect, test } from "bun:test";
 import { areaRow, collectAreas, sideValue } from "../../../src/sources/politie/analyses.ts";
 import { isBlank, matchesCase, pageOffsets } from "../../../src/sources/politie/live.ts";
 import { attemptsFor } from "../../../src/sources/shared/pdok.ts";
-import { memberSum, nearestYear } from "../../../src/sources/politie/population.ts";
+import { memberSum, nearestYear } from "../../../src/sources/cbs/population.ts";
 import type { RawRow } from "../../../src/sources/politie/client.ts";
 import { catClause, finishCells, geoClause, onlyWholeYears, sumRows } from "../../../src/sources/politie/query.ts";
 import { monthIdx, monthRange } from "../../../src/sources/politie/selection.ts";
