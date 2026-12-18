@@ -371,7 +371,7 @@ export const BRONNEN: readonly Bron[] = [
     trefwoorden: ["verkeer", "files", "file", "verkeersintensiteit", "snelheid", "wegwerkzaamheden", "snelweg", "ndw", "datex"],
     api: { type: "Bestanden (DATEX II XML, gz)", basis: "https://opendata.ndw.nu", docs: "https://docs.ndw.nu", sleutel: "geen" },
     geverifieerd: "live",
-    let: "Verkeersongevallen: BRON/ongevallendata (Rijkswaterstaat) in de catalogus; verkeersdoden: CBS.",
+    let: "Gebruik de ndw-tools: ndw_traffic_now (files, ongevallen en wegwerkzaamheden nu, per weg, provincie of plaats), ndw_bridge_openings (brugopeningen nu en gepland), ndw_raw (DATEX II-situaties). Intensiteiten, reistijden, matrixborden: de bestanden zelf. Verkeersongevallen per jaar: rws_accident_count; verkeersdoden: CBS.",
   },
   {
     id: "gemeenten",

@@ -1,6 +1,6 @@
 ---
 name: dutch-data
-description: Entry point for Dutch public data — routes a question to the right source and its tools. Use whenever the user asks about the Netherlands with a factual/data angle (statistics, population, municipalities, neighbourhoods, crime, police, parliament, votes, motions, laws in progress, laws in force and their artikelen, court rulings, government datasets/APIs, "volgens CBS", "hoeveel …in Nederland", "welke partij stemde …", "uitspraak van de rechtbank …", "is er open data over …"), even when no source is named. Then load the source skill (cbs-data, politie-data, tweede-kamer, rechtspraak, wetten, rws, overheid-data) for the details.
+description: Entry point for Dutch public data — routes a question to the right source and its tools. Use whenever the user asks about the Netherlands with a factual/data angle (statistics, population, municipalities, neighbourhoods, crime, police, parliament, votes, motions, laws in progress, laws in force and their artikelen, court rulings, water levels, traffic jams and roadworks now, government datasets/APIs, "volgens CBS", "hoeveel …in Nederland", "welke partij stemde …", "uitspraak van de rechtbank …", "is er open data over …"), even when no source is named. Then load the source skill (cbs-data, politie-data, tweede-kamer, rechtspraak, wetten, rws, ndw, overheid-data) for the details.
 ---
 
 # Dutch public data
@@ -45,6 +45,7 @@ Connect the server:
 | Published court rulings (uitspraken, conclusies): search by court/area/date/topic, counts, full text by ECLI, appeal chains, judges and their side jobs | `rechtspraak` | `rechtspraak_search`, `rechtspraak_ruling` |
 | Dutch laws and regulations in force: what an artikel says ("artikel 6:162 BW", "Awb"), find a law by name or subject, the text on a past date (peildatum), links to wetten.overheid.nl. For "wat zegt de wet over X" find the law first via `tk_fulltext_search` / `rechtspraak_search` | `wetten` | `wetten_search`, `wetten_text` |
 | Water levels, discharge, water/air temperature, waves, wind per measuring location (now, over a period, forecast, tide); registered road accidents 2022-2024 (exact counts by gemeente, provincie, outcome, kind; lists with place and circumstances); older accident years via the yearly BRON downloads; A/N roads (managers, km posts, speed limits); Rijkswaterstaat bridges, tunnels, viaducts, locks; waterway bridges, locks and berths with operating hours; waterway closures (experimental) | `rws` | `rws_water_now`, `rws_water_series`, `rws_accident_count`, `rws_road`, `rws_assets`, `rws_waterway_objects`, `rws_closures` |
+| Road traffic now: traffic jams (delay, queue length), accidents and roadworks on A/N roads by road, provincie or place; bridge openings now and planned | `ndw` | `ndw_traffic_now`, `ndw_bridge_openings` |
 | Anything else from government: which dataset or API answers a need (addresses/BAG, maps/PDOK, vehicles/RDW, weather/KNMI, air quality, local regulations (CVDR), education/DUO, elections, local datasets); querying Socrata/ArcGIS/OGC API/WFS/CSV datasets | `overheid-data` | `overheid_route` |
 
 Overlaps:
@@ -66,7 +67,7 @@ Overlaps:
 ## Direct API fallback
 
 Raw passthrough tools (when the server offers them) for questions the specific tools don't cover: `cbs_raw`,
-`politie_raw`, `tk_raw`, `rechtspraak_raw`, `wetten_raw`, `rws_raw`, `overheid_get` (any public URL) and `overheid_ckan`.
+`politie_raw`, `tk_raw`, `rechtspraak_raw`, `wetten_raw`, `rws_raw`, `ndw_raw`, `overheid_get` (any public URL) and `overheid_ckan`.
 
 Without the tools, each source skill ends with ready-to-run requests. The public bases:
 
@@ -78,4 +79,5 @@ Without the tools, each source skill ends with ready-to-run requests. The public
 | Rechtspraak | `https://data.rechtspraak.nl/uitspraken/` (≤ 10 requests/s) | `rechtspraak` |
 | Wetten (BWB) | `https://zoekservice.overheid.nl/sru/Search?x-connection=BWB`, text on `https://repository.officiele-overheidspublicaties.nl/bwb/` | `wetten` |
 | Rijkswaterstaat | `https://ddapi20-waterwebservices.rijkswaterstaat.nl/` (POST JSON), BRON WFS `https://geo.rijkswaterstaat.nl/services/ogc/gdr/verkeersongevallen_nederland/ows`, GDR `https://geo.rijkswaterstaat.nl/arcgis/rest/services/GDR`, FIS `https://www.vaarweginformatie.nl/wfswms/dataservice/1.4` | `rws` |
+| NDW | `https://opendata.ndw.nu/actueel_beeld.xml.gz`, `https://opendata.ndw.nu/planningsfeed_brugopeningen.xml.gz` (gzip, DATEX II v3) | `ndw` |
 | data.overheid.nl | `https://data.overheid.nl/data/api/3/action/` (CKAN) | `overheid-data` |

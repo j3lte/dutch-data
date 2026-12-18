@@ -1,0 +1,4 @@
+# Codex skill metadata (picker name and description). Model-invoked: no policy block.
+interface:
+  display_name: "NDW traffic"
+  short_description: "Traffic jams, accidents, roadworks and bridge openings now"
