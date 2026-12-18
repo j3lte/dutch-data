@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { join } from "node:path";
 import { Effect, Fiber } from "effect";
 import { TestClock } from "effect/testing";
 import { Background } from "../../../src/core/background.ts";
 import { dayAt } from "../../../src/lib/dates.ts";
-import { indexDb } from "../../../src/sources/wetten/index-db.ts";
+import { openDb } from "../../../src/db/index.ts";
+import { INDEX_FILE, indexDb } from "../../../src/sources/wetten/index-db.ts";
 import { buildIndex, catchUp, ensureIndex, rebuildDue } from "../../../src/sources/wetten/indexer.ts";
 import { SpawnChild } from "../../../src/sources/wetten/spawn.ts";
 import type { BwbVersion } from "../../../src/sources/wetten/types.ts";
@@ -172,6 +174,92 @@ describe("buildIndex", () => {
   });
 });
 
+describe("a build killed halfway", () => {
+  test("interrupted during page 2: no generation, lease released", async () => {
+    let reached = (): void => undefined;
+    const atPage2 = new Promise<void>((r) => (reached = r));
+    const route: Route = (u) => {
+      if (u.hostname !== "zoekservice.overheid.nl") return undefined;
+      const start = u.searchParams.get("startRecord") ?? "";
+      if (start === "3") {
+        reached();
+        return new Promise<Response>(() => {});
+      }
+      const body = PAGES[start];
+      return body === undefined ? undefined : text(body);
+    };
+    const out = await runTest(
+      Effect.gen(function* () {
+        const fiber = yield* Effect.forkChild(buildIndex("me"));
+        yield* Effect.promise(() => atPage2);
+        yield* Fiber.interrupt(fiber);
+        const db = yield* indexDb();
+        return { state: yield* db.state(), otherCanTake: yield* db.takeLease("other", 60_000) };
+      }),
+      { route },
+    );
+    expect(out.state.generation).toBeNull();
+    expect(out.state.building).toBe(false);
+    expect(out.otherCanTake).toBe(true);
+  });
+
+  /** A dead builder: an expired lease of another owner and its unswitched staging rows. */
+  const deadBuilder = Effect.fn("test.deadBuilder")(function* () {
+    const db = yield* indexDb();
+    yield* db.takeLease("dead", 1);
+    const gen = yield* db.beginGeneration();
+    yield* db.upsertVersions(gen, [version("BWBR0000777")]);
+    yield* Effect.sleep(5);
+    return db;
+  });
+
+  async function versionRows(cacheDir: string, bwbId: string): Promise<number> {
+    const raw = await openDb(join(cacheDir, INDEX_FILE));
+    try {
+      return raw.prepare("SELECT COUNT(*) AS n FROM versions WHERE bwb_id = ?").get<{ n: number }>(bwbId)?.n ?? -1;
+    } finally {
+      raw.close();
+    }
+  }
+
+  test("the next build takes over an expired lease and drops the dead staging rows", async () => {
+    let dir = "";
+    const out = await runTest(
+      Effect.gen(function* () {
+        const db = yield* deadBuilder();
+        const result = yield* buildIndex("me");
+        dir = world().cacheDir;
+        const stale = yield* Effect.promise(() => versionRows(dir, "BWBR0000777"));
+        const fresh = yield* Effect.promise(() => versionRows(dir, "BWBR0000005"));
+        return { result, state: yield* db.state(), stale, fresh };
+      }),
+      { route: threePages().route },
+    );
+    expect(out.result).toBe("built");
+    expect(out.state.generation).not.toBeNull();
+    expect(out.state.building).toBe(false);
+    expect(out.stale).toBe(0);
+    expect(out.fresh).toBe(1);
+  });
+
+  test("server mode: ensureIndex takes over after a dead builder", async () => {
+    const out = await runTest(
+      Effect.gen(function* () {
+        const db = yield* deadBuilder();
+        const note = yield* ensureIndex();
+        yield* settle();
+        const dir = world().cacheDir;
+        return { note, state: yield* db.state(), stale: yield* Effect.promise(() => versionRows(dir, "BWBR0000777")) };
+      }),
+      { processMode: "server", route: threePages().route },
+    );
+    expect(out.note).toBe("building");
+    expect(out.state.generation).not.toBeNull();
+    expect(out.stale).toBe(0);
+    expect(sruCalls()).toHaveLength(3);
+  });
+});
+
 describe("rebuildDue", () => {
   const at = (iso: string) => Date.parse(iso);
   test.each([
@@ -301,17 +389,47 @@ describe("ensureIndex", () => {
         yield* TestClock.setTime(now);
         const db = yield* seed(now - 25 * HOUR);
         const fiber = yield* Effect.forkChild(ensureIndex());
-        yield* TestClock.adjust(5_000);
+        yield* TestClock.adjust(4_999);
+        const runningBeforeCut = fiber.pollUnsafe() === undefined;
+        yield* TestClock.adjust(1);
         const note = yield* Fiber.join(fiber);
-        return { note, state: yield* db.state(), otherCanTake: yield* db.takeLease("other", 60_000) };
+        return { note, runningBeforeCut, state: yield* db.state(), otherCanTake: yield* db.takeLease("other", 60_000) };
       }).pipe(Effect.provideService(SpawnChild, spawned.spawn)),
       { clock: "test", route: hang },
     );
     expect(out.note).toBe("ready");
     expect(sruCalls()).toHaveLength(1);
     expect(out.state.caughtUpAt).toBe(now - 25 * HOUR);
+    expect(out.runningBeforeCut).toBe(true);
     expect(out.otherCanTake).toBe(true);
-    expect(spawned.calls).toHaveLength(0);
+    // the cut catch-up goes to the child: retrying inline would repeat the same 5 s
+    expect(spawned.calls.map((c) => c.args.slice(1))).toEqual([["wetten", "index", "--quiet", "--catch-up"]]);
+  });
+
+  test("cli mode: a catch-up gap over 2 days goes to the child, no inline SRU", async () => {
+    const spawned = recorder();
+    const note = await runTest(
+      Effect.gen(function* () {
+        yield* seed(Date.now() - 3 * DAY);
+        return yield* ensureIndex();
+      }).pipe(Effect.provideService(SpawnChild, spawned.spawn)),
+      { route: threePages().route },
+    );
+    expect(note).toBe("ready");
+    expect(sruCalls()).toHaveLength(0);
+    expect(spawned.calls.map((c) => c.args.slice(1))).toEqual([["wetten", "index", "--quiet", "--catch-up"]]);
+  });
+
+  test("cli mode: one process spawns at most one child", async () => {
+    const spawned = recorder();
+    const notes = await runTest(Effect.all([ensureIndex(), ensureIndex()]).pipe(Effect.provideService(SpawnChild, spawned.spawn)), { route: threePages().route });
+    expect(notes).toEqual(["building", "building"]);
+    expect(spawned.calls).toHaveLength(1);
+  });
+
+  test("cli mode: a failed spawn answers unavailable", async () => {
+    const note = await runTest(ensureIndex().pipe(Effect.provideService(SpawnChild, () => Effect.succeed(false))), { route: threePages().route });
+    expect(note).toBe("unavailable");
   });
 
   test("cli mode: the catch-up inline finishes when quick", async () => {

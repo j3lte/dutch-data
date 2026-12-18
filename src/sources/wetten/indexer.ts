@@ -30,10 +30,10 @@ import { AppConfig } from "../../core/config.ts";
 import type { SqliteFiles } from "../../core/db.ts";
 import { type SourceUnavailable, UpstreamError } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
-import type { Memo } from "../../core/memo.ts";
+import { Memo } from "../../core/memo.ts";
 import { dayAt } from "../../lib/dates.ts";
 import { type IndexDb, type IndexState, indexDb } from "./index-db.ts";
-import { spawnIndexChild } from "./spawn.ts";
+import { type ChildTask, spawnIndexChild } from "./spawn.ts";
 import { isSruBody, parseRecords, SOURCE, sruDiagnostic, sruUrl, THROTTLE } from "./sru.ts";
 
 export type IndexNote = "ready" | "building" | "disabled" | "unavailable";
@@ -48,11 +48,18 @@ const LEASE_TTL_MS = 10 * 60_000;
 const CATCH_UP_MS = 24 * 3_600_000;
 const REBUILD_MS = 30 * 24 * 3_600_000;
 const CLI_CATCH_UP_MS = 5_000;
+/**
+ * A catch-up gap past this goes straight to the child in the CLI: a few days of modifications no longer fit 5 s, and
+ * a cut run does not advance caughtUpAt, so every later call would pay 5 s and the backlog would never clear.
+ */
+const CLI_INLINE_GAP_MS = 2 * 24 * 3_600_000;
 /** A 1,000-record page is ~3 MB; the default 15 s per attempt is too tight on a slow link. */
 const PAGE_TIMEOUT_MS = 60_000;
 const PAGE_MAX_BYTES = 32 * 1024 * 1024;
 /** 23 pages today; a runaway `nextRecordPosition` must not page forever. */
 const MAX_PAGES = 200;
+
+type RunError = IndexAborted | UpstreamError | SourceUnavailable;
 
 type Needs = Upstream | Cache | SqliteFiles | AppConfig | Memo;
 
@@ -127,7 +134,7 @@ const pageInto = Effect.fn("wetten.pageInto")(function* (db: IndexDb, owner: str
  * `work` under `owner`'s lease: "busy" when another owner holds it; any failure is logged and answers "failed"; the
  * lease is released however the run ends (an interrupt included).
  */
-function underLease<A extends string>(db: IndexDb, owner: string, what: string, work: Effect.Effect<A, unknown, Upstream>): Effect.Effect<A | "busy" | "failed", never, Upstream> {
+function underLease<A extends string>(db: IndexDb, owner: string, what: string, work: Effect.Effect<A, RunError, Upstream>): Effect.Effect<A | "busy" | "failed", never, Upstream> {
   return Effect.gen(function* () {
     if (!(yield* db.takeLease(owner, LEASE_TTL_MS))) return "busy" as const;
     return yield* work.pipe(
@@ -186,26 +193,36 @@ const trigger = Effect.fn("wetten.trigger")(function* (run: (owner: string) => E
   return yield* (yield* Background).fork(INDEX_KEY, run(owner).pipe(Effect.asVoid));
 });
 
-/** The CLI's inline catch-up: what fits in 5 s, the rest left for the next run (the lease is released on the cut). */
+/** At most one child per process: a CLI run that triggers twice (search, then text) must not start two. */
+const childOnce = Effect.fn("wetten.childOnce")(function* (task: ChildTask): Effect.fn.Return<boolean, never, Memo> {
+  return yield* (yield* Memo).get("wetten:index-child", Number.POSITIVE_INFINITY, spawnIndexChild(task));
+});
+
+/**
+ * The CLI's inline catch-up: done within 5 s, or cut (the lease is released) and handed to the child, which has no
+ * budget. A cut run keeps its pages but not caughtUpAt, so retrying inline would only repeat the same 5 s.
+ */
 const inlineCatchUp = Effect.fn("wetten.inlineCatchUp")(function* (): Effect.fn.Return<boolean, never, Needs> {
   const owner = yield* indexOwner();
   const done = yield* catchUp(owner).pipe(Effect.timeoutOption(CLI_CATCH_UP_MS));
-  return done._tag === "Some";
+  return done._tag === "Some" || (yield* childOnce("catch-up"));
 });
 
 /** Refresh a usable index when due; never blocks on a build. */
 const refresh = Effect.fn("wetten.refresh")(function* (st: IndexState): Effect.fn.Return<void, never, Needs | Background> {
   const now = yield* Clock.currentTimeMillis;
   if (st.building || !catchUpDue(st, now)) return;
-  // a full rebuild never fits the CLI's 5 s budget: it goes to the child
-  const cli = rebuildDue(st.builtAt, now) ? spawnIndexChild() : inlineCatchUp();
-  yield* trigger(catchUp, cli);
+  // a full rebuild or a long gap never fits the CLI's 5 s budget: the child runs catchUp (a rebuild when due)
+  const since = st.caughtUpAt ?? st.builtAt ?? now;
+  const toChild = rebuildDue(st.builtAt, now) || now - since > CLI_INLINE_GAP_MS;
+  yield* trigger(catchUp, toChild ? childOnce("catch-up") : inlineCatchUp());
 });
 
 /**
  * Whether the index can answer this call, starting a build or catch-up when one is due (never waiting for a build).
  * "building": no usable index yet, a build runs or was started; "disabled": `CACHE_DISABLED`, or `WETTEN_INDEX=off`
- * with no index; "unavailable": the index file cannot be used.
+ * with no index; "unavailable": the index file cannot be used, or (CLI) the index child could not be started, so no
+ * build is coming and the call answers live.
  */
 export const ensureIndex = Effect.fn("wetten.ensureIndex")(function* (): Effect.fn.Return<IndexNote, never, Needs | Background> {
   const config = yield* AppConfig;
@@ -218,5 +235,5 @@ export const ensureIndex = Effect.fn("wetten.ensureIndex")(function* (): Effect.
     return "ready";
   }
   if (st.building) return "building";
-  return (yield* trigger(buildIndex, spawnIndexChild())) || config.processMode === "server" ? "building" : "unavailable";
+  return (yield* trigger(buildIndex, childOnce("build"))) || config.processMode === "server" ? "building" : "unavailable";
 });

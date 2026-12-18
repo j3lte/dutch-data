@@ -35,10 +35,18 @@ function detachedSpawn(command: string, args: readonly string[]): Effect.Effect<
 
 export const SpawnChild = Context.Reference<Spawner>("dutch-data/wetten/SpawnChild", { defaultValue: () => detachedSpawn });
 
-/** Starts `<executable> <entry script> wetten index --quiet`, detached. False when nothing could be started. */
-export const spawnIndexChild = Effect.fn("wetten.spawnIndexChild")(function* (): Effect.fn.Return<boolean> {
+/** What the child runs: a full build, or `catchUp` (which falls through to a full build when one is due). */
+export type ChildTask = "build" | "catch-up";
+
+/**
+ * Starts `<executable> <entry script> wetten index --quiet` (plus `--catch-up` for a catch-up), detached. False when
+ * nothing could be started.
+ */
+export const spawnIndexChild = Effect.fn("wetten.spawnIndexChild")(function* (task: ChildTask = "build"): Effect.fn.Return<boolean> {
   const entry = process.argv[1];
   if (!entry) return false;
   const spawner = yield* SpawnChild;
-  return yield* spawner(process.execPath, [entry, "wetten", "index", "--quiet"]);
+  const args = [entry, "wetten", "index", "--quiet"];
+  if (task === "catch-up") args.push("--catch-up");
+  return yield* spawner(process.execPath, args);
 });
