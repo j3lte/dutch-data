@@ -8,8 +8,8 @@
  * 2026-07-28 clients are served without a session. 2025-era clients get an in-memory session (`Mcp-Session-Id`),
  * at most 1 000 at once, which they may end with DELETE.
  */
-import { Clock, Data, Effect, Exit, Layer, Option, Runtime } from "effect";
-import type { Cause, Types } from "effect";
+import { Cause, Clock, Data, Effect, Exit, Layer, Option, Runtime } from "effect";
+import type { Types } from "effect";
 import * as ByteSize from "effect/ByteSize";
 import { McpServer } from "effect/ai";
 import { Headers, HttpIncomingMessage, HttpRouter, HttpServer, HttpServerError, HttpServerRequest, HttpServerResponse } from "effect/http";
@@ -147,11 +147,21 @@ const route = Effect.fn("app.route")(function* <E>(gate: Gate, next: Effect.Effe
   return refusedPost ?? (yield* Effect.provideService(next, HttpServerRequest.HttpServerRequest, checked));
 });
 
-/** An unexpected failure becomes a response; a server-side one is logged (never sent) with its cause. */
-const failureResponse = Effect.fn("app.failureResponse")(function* <E>(cause: Cause.Cause<E>): Effect.fn.Return<Response> {
+/** The cause as text with the MCP path (a secret when MCP_PATH is set) replaced by `<mcp>`. */
+function redactedCause(mcpPath: string, cause: Cause.Cause<unknown>): string {
+  const pretty = Cause.pretty(cause);
+  return mcpPath.length > 1 ? pretty.split(mcpPath).join("<mcp>") : pretty;
+}
+
+/**
+ * An unexpected failure becomes a response. A server-side interrupt (shutdown with calls in flight) is the platform's
+ * 503, not an error; any other server-side failure is logged (never sent) with its cause, the MCP path redacted.
+ */
+export const failureResponse = Effect.fn("app.failureResponse")(function* <E>(mcpPath: string, cause: Cause.Cause<E>): Effect.fn.Return<Response> {
   const [res] = yield* HttpServerError.causeResponse(cause);
   if (res.status < 500) return res;
-  yield* Effect.logError("http handler failed", cause);
+  if (Cause.hasInterruptsOnly(cause)) return text(503, "server shutting down");
+  yield* Effect.logError(`http handler failed: ${redactedCause(mcpPath, cause)}`);
   return text(500, "internal error");
 });
 
@@ -189,7 +199,7 @@ function guard(config: Config) {
       const started = yield* Clock.currentTimeMillis;
       const info: RequestInfo = {};
       return yield* route(gate, next, info).pipe(
-        Effect.catchCause(failureResponse),
+        Effect.catchCause((cause) => failureResponse(gate.config.mcpPath, cause)),
         Effect.onExit((exit) => logRequest(gate, req, exit, started, info)),
       );
     });

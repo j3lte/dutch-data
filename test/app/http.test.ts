@@ -3,7 +3,7 @@ import { createServer, type Server } from "node:net";
 import { Cause, Effect, Exit, Fiber, Layer, Option, Schema } from "effect";
 import { HttpRouter, HttpServerRequest } from "effect/http";
 import { isLoopbackHost } from "../../src/app/http/guards.ts";
-import { checkServe, httpApp, runHttp } from "../../src/app/http/server.ts";
+import { checkServe, failureResponse, httpApp, runHttp } from "../../src/app/http/server.ts";
 import { instructions } from "../../src/app/mcp/toolkit.ts";
 import { makeMetaSource } from "../../src/app/registry.ts";
 import { AppConfig, type Config } from "../../src/core/config.ts";
@@ -145,6 +145,30 @@ describe("serve config", () => {
     ["example.org", false],
   ])("isLoopbackHost %s → %p", (host, expected) => {
     expect(isLoopbackHost(host)).toBe(expected);
+  });
+});
+
+describe("failureResponse", () => {
+  const SECRET = "/mcp-6f1d2a9c7e";
+  function respond(cause: Cause.Cause<unknown>) {
+    const lines: string[] = [];
+    const res = Effect.runSync(failureResponse(SECRET, cause).pipe(Effect.provide(loggerLayer("info", (l) => void lines.push(l)))));
+    return { status: res.status, lines };
+  }
+
+  test("a server-side interrupt (shutdown with calls in flight) is a 503 without an ERROR line", () => {
+    const r = respond(Cause.interrupt());
+    expect(r.status).toBe(503);
+    expect(r.lines).toEqual([]);
+  });
+
+  test("a defect is a 500, logged with the MCP path redacted", () => {
+    const r = respond(Cause.die(new Error(`boom (POST ${SECRET}?x=1)`)));
+    expect(r.status).toBe(500);
+    expect(r.lines.length).toBe(1);
+    expect(r.lines[0]).toContain("http handler failed");
+    expect(r.lines[0]).toContain("POST <mcp>?x=1");
+    expect(r.lines.join("\n")).not.toContain(SECRET);
   });
 });
 
