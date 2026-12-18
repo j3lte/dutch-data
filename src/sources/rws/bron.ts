@@ -146,18 +146,37 @@ export function pickGemeente(name: string, hits: readonly string[]): string {
   throw inputError(`no gemeente '${name}'; close: ${hits.join(", ")}`, "Give the official gemeente name, e.g. 's-Gravenhage.");
 }
 
+interface PdokGemeente {
+  gemeentenaam?: string;
+  gemeentecode?: string;
+}
+
+/** A gemeente in the WFS's spelling, with its CBS code (GM + PDOK's gemeentecode; null when PDOK has none for it). */
+export interface Gemeente {
+  naam: string;
+  code: string | null;
+}
+
 /**
  * The WFS's own spelling of a gemeente ("'s-Gravenhage" for "Den Haag", "Hengelo (O)" for "Hengelo"): PDOK's
- * gemeentenaam, accepted only when it is this gemeente, never PDOK's fuzzy top hit for something else.
+ * gemeentenaam, accepted only when it is this gemeente, never PDOK's fuzzy top hit for something else. PDOK knows
+ * today's gemeenten, as BRON does: it files accidents from before a herindeling under the new gemeente.
  */
-export const officialGemeente = Effect.fn("rws.officialGemeente")(function* (name: string): Effect.fn.Return<string, ToolInputError | UpstreamError | SourceUnavailable, Upstream> {
-  const url = `${LOC}${qs({ q: name, fq: "type:gemeente", fl: "gemeentenaam", rows: 5 })}`;
-  const r = yield* (yield* Upstream).json<{ response?: { docs?: { gemeentenaam?: string }[] } }>({
+export const gemeenteOf = Effect.fn("rws.gemeenteOf")(function* (name: string): Effect.fn.Return<Gemeente, ToolInputError | UpstreamError | SourceUnavailable, Upstream> {
+  const url = `${LOC}${qs({ q: name, fq: "type:gemeente", fl: "gemeentenaam,gemeentecode", rows: 5 })}`;
+  const r = yield* (yield* Upstream).json<{ response?: { docs?: PdokGemeente[] } }>({
     source: "rws",
     url,
     breakerKey: "rws-pdok",
-    cache: { key: `gemeente:v2:${name.toLowerCase()}`, ttlSeconds: 30 * DAY_S },
+    cache: { key: `gemeente:v3:${name.toLowerCase()}`, ttlSeconds: 30 * DAY_S },
   });
-  const hits = (r.response?.docs ?? []).map((d) => d.gemeentenaam).filter((g): g is string => typeof g === "string");
-  return yield* fromPure(() => pickGemeente(name, hits));
+  const docs = r.response?.docs ?? [];
+  const hits = docs.map((d) => d.gemeentenaam).filter((g): g is string => typeof g === "string");
+  const naam = yield* fromPure(() => pickGemeente(name, hits));
+  const code = docs.find((d) => d.gemeentenaam === naam)?.gemeentecode;
+  return { naam, code: code ? `GM${code}` : null };
+});
+
+export const officialGemeente = Effect.fn("rws.officialGemeente")(function* (name: string): Effect.fn.Return<string, ToolInputError | UpstreamError | SourceUnavailable, Upstream> {
+  return (yield* gemeenteOf(name)).naam;
 });

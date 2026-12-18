@@ -7,7 +7,9 @@ import { Effect } from "effect";
 import { fromPure, inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { PROVINCIES } from "../../lib/provinces.ts";
+import type { MetaServices } from "../cbs/lib.ts";
 import { type AccidentFilter, accidentFeatures, accidentHits, BRON, cqlFor, LAST_YEAR, officialGemeente, typeNameFor } from "./bron.ts";
+import { checkRateRegion, type Counted, withRates } from "./rates.ts";
 
 type BronError = ToolInputError | UpstreamError | SourceUnavailable;
 export type Groep = "jaar" | "afloop" | "aard" | "provincie" | "bebouwdeKom" | "wegbeheerder";
@@ -84,7 +86,7 @@ function withGroup(f: AccidentFilter, g: Exclude<Groep, "jaar">, v: string): Acc
   return { ...f, [g]: v };
 }
 
-const byYear = Effect.fn("rws.countByYear")(function* (f: AccidentFilter): Effect.fn.Return<object, BronError, Upstream> {
+const byYear = Effect.fn("rws.countByYear")(function* (f: AccidentFilter): Effect.fn.Return<Counted, BronError, Upstream> {
   const from = f.jaar ?? LAST_YEAR;
   const years = Array.from({ length: (f.jaarTot ?? from) - from + 1 }, (_, i) => from + i);
   const counts = yield* Effect.forEach(years, (y) => hitsFor({ ...f, jaar: y, jaarTot: undefined }), { concurrency: CONCURRENCY });
@@ -92,7 +94,7 @@ const byYear = Effect.fn("rws.countByYear")(function* (f: AccidentFilter): Effec
   return { totaal: groepen.reduce((s, g) => s + g.aantal, 0), groepen };
 });
 
-const byValue = Effect.fn("rws.countByValue")(function* (f: AccidentFilter, g: Exclude<Groep, "jaar">): Effect.fn.Return<object, BronError, Upstream> {
+const byValue = Effect.fn("rws.countByValue")(function* (f: AccidentFilter, g: Exclude<Groep, "jaar">): Effect.fn.Return<Counted, BronError, Upstream> {
   const values = GROUP_VALUES[g];
   const [totaal, ...counts] = yield* Effect.forEach([f, ...values.map((v) => withGroup(f, g, v))], hitsFor, { concurrency: CONCURRENCY });
   const groepen = values.map((v, i) => ({ groep: v, aantal: counts[i] ?? 0 }));
@@ -100,22 +102,29 @@ const byValue = Effect.fn("rws.countByValue")(function* (f: AccidentFilter, g: E
   return { totaal: totaal ?? 0, groepen: rest > 0 ? [...groepen, { groep: "zonder waarde", aantal: rest }] : groepen };
 });
 
-function zeroNote(f: AccidentFilter, n: number): object {
+function zeroNote(f: AccidentFilter, n: number): { let?: string[] } {
   if (n > 0 || f.gemeente === undefined) return {};
   return { let: [`No accidents found for gemeente '${f.gemeente}': check the official gemeente name ('s-Gravenhage, not Den Haag) and the other filters.`] };
 }
 
-export const countAccidents = Effect.fn("rws.countAccidents")(function* (i: AccidentFilter & { groepeerOp?: Groep }): Effect.fn.Return<object, BronError, Upstream> {
-  const { groepeerOp, ...raw } = i;
-  if (groepeerOp && groepeerOp !== "jaar" && raw[groepeerOp] !== undefined)
-    return yield* inputError(`groepeerOp ${groepeerOp} with a ${groepeerOp} filter`, `Drop the ${groepeerOp} filter to count per ${groepeerOp}, or drop groepeerOp.`);
-  const f = yield* resolved(raw);
+/** The counts for the resolved filter: one total, per year or per value. */
+const counted = Effect.fn("rws.counted")(function* (f: AccidentFilter, groepeerOp: Groep | undefined): Effect.fn.Return<Counted, BronError, Upstream> {
   const typeName = yield* fromPure(() => typeNameFor(f));
   const bron = citation(typeName, yield* fromPure(() => cqlFor(f)));
   if (groepeerOp === "jaar") return { filter: f, ...(yield* byYear(f)), bron };
   if (groepeerOp) return { filter: f, ...(yield* byValue(f, groepeerOp)), bron };
   const aantal = yield* hitsFor(f);
   return { aantal, filter: f, bron, ...zeroNote(f, aantal) };
+});
+
+export const countAccidents = Effect.fn("rws.countAccidents")(function* (i: AccidentFilter & { groepeerOp?: Groep; perInwoners?: boolean }): Effect.fn.Return<object, BronError, Upstream | MetaServices> {
+  const { groepeerOp, perInwoners, ...raw } = i;
+  if (groepeerOp && groepeerOp !== "jaar" && raw[groepeerOp] !== undefined)
+    return yield* inputError(`groepeerOp ${groepeerOp} with a ${groepeerOp} filter`, `Drop the ${groepeerOp} filter to count per ${groepeerOp}, or drop groepeerOp.`);
+  if (perInwoners) yield* fromPure(() => checkRateRegion(raw, groepeerOp));
+  const f = yield* resolved(raw);
+  const out = yield* counted(f, groepeerOp);
+  return perInwoners ? yield* withRates(out, raw, f, groepeerOp) : out;
 });
 
 export const listAccidents = Effect.fn("rws.listAccidents")(function* (i: AccidentFilter & { limit: number }): Effect.fn.Return<object, BronError, Upstream> {
