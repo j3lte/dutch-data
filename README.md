@@ -218,7 +218,7 @@ All settings are environment variables. Invalid values stop the server with a me
 | Variable | Default | |
 |---|---|---|
 | `OUTPUT_FORMAT` | `toon` | Tool result encoding: `toon` or `json` |
-| `SOURCES` | all | Comma-separated sources to load (`cbs,politie,tk,rechtspraak,overheid`): fewer sources, fewer tool tokens |
+| `SOURCES` | all | Comma-separated sources to load (`cbs,politie,tk,rechtspraak,wetten,overheid`): fewer sources, fewer tool tokens |
 | `RAW_TOOLS` | `true` | Register the raw passthrough tools (`cbs_raw`, `tk_raw`, …) for queries the other tools don't cover |
 | `CACHE_DIR` | `$DUTCH_DATA_CACHE_DIR` → `$XDG_CACHE_HOME/dutch-data` → `~/.cache/dutch-data` | One SQLite file per source |
 | `CACHE_DISABLED` | `false` | Fetch everything live |

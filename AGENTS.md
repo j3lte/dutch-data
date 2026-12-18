@@ -10,7 +10,7 @@ Toolkit that gives LLM agents access to Dutch public data. One codebase, three w
    are served without sessions; 2025-era clients get a session in memory (see `src/app/http/server.ts`).
 
 Sources: **CBS StatLine** (`cbs`), **Politie** (`politie`), **data.overheid.nl + curated government APIs** (`overheid`),
-**Rechtspraak** (`rechtspraak`), **Tweede Kamer** (`tk`). All read-only, public, no API keys. An API that needs a key
+**Rechtspraak** (`rechtspraak`), **Tweede Kamer** (`tk`), **Basiswettenbestand / wetten.overheid.nl** (`wetten`). All read-only, public, no API keys. An API that needs a key
 (DNB, KNMI, KVK, …) gets its own source and skill, with its key, rather than a key on a raw tool.
 
 ## Commands
@@ -64,7 +64,8 @@ src/runtime/           the ONLY place that checks globalThis.Bun; platform layer
                        Bun (bun.ts, @effect/platform-bun) and Node (node.ts, @effect/platform-node); teardown.ts:
                        exit codes on SIGTERM/SIGINT (143/130)
 src/format.ts          result encoding: TOON, JSON, pretty, NDJSON
-src/sources/<id>/      one folder per data source; index.ts exports a `Source` (tools = ToolDef[])
+src/sources/<id>/      one folder per data source; index.ts exports a `Source` (tools = ToolDef[], optional CLI `commands`,
+                       `extraCacheFiles`); wetten also holds its local index (index-db.ts, indexer.ts, commands.ts)
 src/lib/               shared, source-agnostic pure helpers (text, OData builders, dates, numbers, XML, WFS, output)
 skills/<name>/SKILL.md skills: bare tool names, no shell commands; "Data access" block (scripts/skill-requires.ts)
                        and a per-skill "Direct API fallback" section (test/skills.test.ts enforces both)
@@ -278,7 +279,8 @@ Every change:
 When touching the server, CLI, cache, plugin, packaging or Docker:
 - [ ] `bun dist/dutch-data.js --version` and `node dist/dutch-data.js --version` both print the version.
 - [ ] After a tool call there is `<CACHE_DIR>/<source>.db`; `dutch-data cache clear <source>` removes only that
-      source's files (`.db`, `-wal`, `-shm`).
+      source's files (`.db`, `-wal`, `-shm`, plus the source's `extraCacheFiles`: `cache clear wetten` also removes
+      `wetten-index.db`).
 - [ ] `bun run inspect`: the stdio server lists the tools and calls `dutch_data_sources`.
 - [ ] `bun run dev:serve` + MCP Inspector over HTTP works; bearer auth, Origin allow-list and rate limit behave.
 - [ ] `claude plugin validate .` passes; `claude --plugin-dir .` shows the MCP server and the skills.
@@ -295,3 +297,10 @@ When upgrading Effect (`effect`, `@effect/platform-node`, `@effect/platform-bun`
 - Identify as `dutch-data/<version> (+https://github.com/j3lte/dutch-data)`. Respect documented rate limits
   (Rechtspraak: ≤ 10 req/s) via the source throttle. No bulk downloads through tools.
 - Answers must cite the source (table id, ECLI, document id, URL). Tools return those ids; keep them in outputs.
+- **Exception: the wetten metadata index.** The BWB SRU has no free-text search, so the `wetten` source builds a local
+  index (`<CACHE_DIR>/wetten-index.db`): one bounded full metadata listing (about 23 sequential SRU pages of 1 000
+  records, ~70 MB) about every 30 days, plus a daily catch-up of changed records. It runs in the background only
+  (server daemon fiber, or a detached `dutch-data wetten index --quiet` child after a one-shot CLI call), never
+  inside or per tool call, never in parallel, and one process at a time (lease in the index file). `WETTEN_INDEX=off`
+  disables it in every mode. Law texts are fetched one version at a time, only when read. No other source may bulk
+  download without the same written exception here.

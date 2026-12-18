@@ -1,6 +1,6 @@
 ---
 name: overheid-data
-description: Decide which Dutch government open data source or API answers a data need, and how to access it — routes to the cbs-data, politie-data, tweede-kamer and rechtspraak skills when they cover it, otherwise finds the dataset in the data.overheid.nl catalog (~21 000 datasets, CKAN) with endpoint, license and access restrictions, and queries it through its own API (RDW Socrata, ArcGIS, PDOK OGC API/WFS, CSV). Covers PDOK/BAG/BRK, RDW, KNMI, Rijkswaterstaat, Luchtmeetnet, wetten/officiële publicaties, Woo, TenderNed, Rijksfinanciën, DUO, Kiesraad and raadsinformatie. Use whenever the user asks where/how to get Dutch government data ("is er open data over…", "welke API heeft…", "waar vind ik gegevens over laadpalen/bomen/parkeren", "kan ik kentekens/waterstanden opvragen", "hoeveel Tesla's zijn er geregistreerd", "Woo-besluiten over…", "aanbestedingen van gemeente X", "gemeentegrenzen als GeoJSON", "zoek op data.overheid.nl"), or before writing code against an unfamiliar Dutch government source.
+description: Decide which Dutch government open data source or API answers a data need, and how to access it — routes to the cbs-data, politie-data, tweede-kamer, rechtspraak and wetten (laws in force) skills when they cover it, otherwise finds the dataset in the data.overheid.nl catalog (~21 000 datasets, CKAN) with endpoint, license and access restrictions, and queries it through its own API (RDW Socrata, ArcGIS, PDOK OGC API/WFS, CSV). Covers PDOK/BAG/BRK, RDW, KNMI, Rijkswaterstaat, Luchtmeetnet, officiële publicaties, Woo, TenderNed, Rijksfinanciën, DUO, Kiesraad and raadsinformatie. Use whenever the user asks where/how to get Dutch government data ("is er open data over…", "welke API heeft…", "waar vind ik gegevens over laadpalen/bomen/parkeren", "kan ik kentekens/waterstanden opvragen", "hoeveel Tesla's zijn er geregistreerd", "Woo-besluiten over…", "aanbestedingen van gemeente X", "gemeentegrenzen als GeoJSON", "zoek op data.overheid.nl"), or before writing code against an unfamiliar Dutch government source.
 ---
 
 # Overheid open data: welke bron, welke API?
@@ -151,7 +151,7 @@ lists its base URL and an example; catalog syntax is in [references/catalogus.md
 | Address → coordinates, gemeente and buurt codes | `https://api.pdok.nl/bzk/locatieserver/search/v3_1/free?q=Damrak 1 Amsterdam&fq=type:adres&rows=1&fl=weergavenaam,centroide_ll,gemeentecode,buurtcode` |
 | Buildings and addresses (BAG) | `https://api.pdok.nl/kadaster/bag/ogc/v2/collections?f=json`, then `…/collections/<id>/items?f=json&limit=10` |
 | A vehicle by licence plate (RDW) | `https://opendata.rdw.nl/resource/m9d7-ebf2.json?kenteken=16RSL9&$select=kenteken,merk,handelsbenaming` |
-| Laws (BWB) | `https://zoekservice.overheid.nl/sru/Search?x-connection=BWB&operation=searchRetrieve&version=1.2&query=overheidbwb.titel any "omgevingswet"&maximumRecords=10` |
+| Laws (BWB; the `wetten` skill and its `wetten_search` / `wetten_text` tools cover this) | `https://zoekservice.overheid.nl/sru/Search?x-connection=BWB&operation=searchRetrieve&version=1.2&query=overheidbwb.titel any "omgevingswet"&maximumRecords=10` |
 
 - Keyed APIs (KNMI, KVK, DNB, …) need the user's own key; without the server, say which key is needed and where to
   get it instead of guessing data.

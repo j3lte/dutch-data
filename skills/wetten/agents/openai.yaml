@@ -1,0 +1,4 @@
+# Codex skill metadata (picker name and description). Model-invoked: no policy block.
+interface:
+  display_name: "Wetten"
+  short_description: "Find and read Dutch laws and artikelen as in force on a date"

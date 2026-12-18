@@ -135,8 +135,9 @@ filter combined with court/area/date.
 
 ## Related skills
 
-- **Law text** behind a `verwijzingen` entry: its `url` (wetten.overheid.nl) is the current text; searching laws and
-  versions: `overheid-data`.
+- **Law text** behind a `verwijzingen` entry: open it with `wetten_text` (wet = the entry's Juriconnect `id`
+  `jci1.31:c:BWBR…&artikel=…`, or its `url`; the date in the id is the version the ruling cited). Searching laws and
+  versions: `wetten`.
 - **Parliamentary history** of the law a ruling applies (wetsvoorstel, moties, Kamerdebat): `tweede-kamer`.
 - **Crime and caseload statistics**: registered crime per gemeente/buurt → `politie-data`; suspects, prosecution and
   trial outcomes (`85655NED`, `85812NED`) → `cbs-data`.

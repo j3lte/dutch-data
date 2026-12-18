@@ -12,6 +12,11 @@ algorithms, fewest requests) apply to every source.
      (`<CACHE_DIR>/<id>.db`), the default cutoff key and the CLI namespace (`dutch-data <id> <command>`).
    - Put the API client in its own module(s) (`client.ts`, `http.ts`, …); keep `index.ts` (or `tools.ts`) to tool
      definitions.
+   - Optional: `commands` (CLI-only `dutch-data <id> <name>` commands for work a person or a spawned child starts, such
+     as building a local index; never exposed over MCP) and `extraCacheFiles` (more SQLite files of the source in
+     `CACHE_DIR`, each with its own `application_id`, so `cache clear <id>` removes them too, only while the stamp
+     matches). See `src/sources/wetten/index.ts`. A source that builds a bulk index needs the written exception in
+     AGENTS.md "Data etiquette".
 2. **Register it** in `src/app/registry.ts` (`DATA_SOURCES`). Order = order in `tools/list`.
 3. **Choose TTLs** per call: catalogs/metadata long (hours–days, validated against upstream `Modified` stamps
    where available), observations shorter, live feeds (news, alerts) minutes. Set `defaultTtlSeconds` and

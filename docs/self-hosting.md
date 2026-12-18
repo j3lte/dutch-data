@@ -129,6 +129,14 @@ automatically. Several instances may share a volume on one host (SQLite locking)
 cache format is versioned: the first start of a release with a new format wipes the old files once and starts
 empty.
 
+The `wetten` source also keeps a local search index of Dutch legislation in `<CACHE_DIR>/wetten-index.db` (about
+100 MB once built, plus the parsed texts of laws that were read). The server builds it in the background after the
+first call that needs it: about 23 sequential requests to `zoekservice.overheid.nl` (~70 MB), then a daily catch-up
+and a rebuild about every 30 days. While it builds, `wetten_search` answers live (title words, unranked) and says so.
+Mount a volume on `CACHE_DIR` (the image's `/data`) to keep the index across restarts and image updates; without
+one, every new container builds it again. Set `WETTEN_INDEX=off` to never build it: the wetten tools then answer
+live only. `cache clear wetten` removes the index too.
+
 When an upstream API is down, a tool answers from the newest stored copy if it is recent enough (1 hour for live
 data and anything about people, 24 hours for searches and listings, 30 days for statistics, documents and
 metadata), with a second text block naming the source, when the data was fetched, how old it is and why the live
