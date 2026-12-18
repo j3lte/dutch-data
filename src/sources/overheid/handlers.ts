@@ -5,7 +5,7 @@
 import { Effect, type Scope } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, type ToolInputError, UpstreamError } from "../../core/errors.ts";
-import type { Upstream } from "../../core/http/upstream.ts";
+import type { RequestSpec, Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
 import { classify, type CkanPackage } from "./access.ts";
 import { BRON_BY_ID, BRONNEN } from "./bronnen.ts";
@@ -416,10 +416,30 @@ function reply(r: Reply, body: Body): unknown {
 }
 
 /** GET any public http(s) URL (SSRF guard on every hop). No API key is ever attached (dutch-data supports none for these APIs). */
+/** A JSON body says so; anything else goes as a form (key=value&…), the other body query APIs take. */
+function bodyType(body: string): string {
+  try {
+    JSON.parse(body);
+    return "application/json";
+  } catch {
+    return "application/x-www-form-urlencoded";
+  }
+}
+
+/**
+ * GET, or POST when a body is given (query APIs that take their parameters in the body, like Rijkswaterstaat's
+ * DD-API). A POST is not retried: a generic endpoint may not be idempotent.
+ */
+function getSpec(url: string, body: string | undefined): RequestSpec {
+  if (body === undefined) return requestSpec(url, { headers: { accept: "application/json" }, timeoutMs: 30_000 });
+  const spec = requestSpec(url, { headers: { accept: "application/json", "content-type": bodyType(body) }, timeoutMs: 30_000, retries: 0 });
+  return { ...spec, method: "POST", body };
+}
+
 export const getUrl = Effect.fn("overheid.getUrl")(
-  function* (i: { url: string }): Effect.fn.Return<unknown, ToolFailure, Upstream | Scope.Scope> {
+  function* (i: { url: string; body?: string }): Effect.fn.Return<unknown, ToolFailure, Upstream | Scope.Scope> {
     const url = yield* fromPure(() => httpUrl(i.url));
-    const spec = requestSpec(url, { headers: { accept: "application/json" }, timeoutMs: 30_000 });
+    const spec = getSpec(url, i.body);
     const res = yield* open(spec);
     const ct = res.headers["content-type"] ?? "";
     const r: Reply = { url, status: res.status, ct, mime: (ct.split(";")[0] ?? "").trim().toLowerCase() };
