@@ -3,11 +3,11 @@
  * live per area (locations.ts, …). Recipes and caveats live in the rws skill.
  */
 import { Schema } from "effect";
-import { intDefault, oneOf, optStr, str, strDefault, strList } from "../../core/schema.ts";
+import { intDefault, oneOf, oneOfDefault, optStr, str, strDefault, strList, type StrOptions } from "../../core/schema.ts";
 import { defineTool, type ToolDef } from "../../core/tool.ts";
 import { findLocations } from "./locations.ts";
 import { rawDdapi, SERVICES, type Service } from "./raw.ts";
-import { waterNow } from "./water.ts";
+import { waterNow, waterSeries } from "./water.ts";
 
 const locationsTool = defineTool({
   name: "rws_locations",
@@ -44,6 +44,28 @@ const waterNowTool = defineTool({
   handler: (input) => waterNow(input),
 });
 
+const WHEN: StrOptions = { pattern: /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/, message: "use YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time)" };
+
+const waterSeriesTool = defineTool({
+  name: "rws_water_series",
+  title: "Rijkswaterstaat water series and forecasts",
+  description:
+    "Measured, forecast (verwachting) or tide (astronomisch) values of one location over a period, at most 93 days; long " +
+    "periods come as hourly or daily min/gem/max. Default: last 24 h measured, next 48 h otherwise. Latest only: rws_water_now.",
+  parameters: Schema.Struct({
+    locatie: str("Location name or code, e.g. 'Lobith'.", { trim: true, min: 2 }),
+    grootheid,
+    compartiment,
+    soort: oneOfDefault("meting measured, verwachting forecast, astronomisch tide.", ["meting", "verwachting", "astronomisch"], "meting"),
+    van: optStr("Start, local: YYYY-MM-DD or YYYY-MM-DDTHH:MM.", WHEN),
+    tot: optStr("End, local: YYYY-MM-DD or YYYY-MM-DDTHH:MM.", WHEN),
+  }),
+  positional: ["locatie"],
+  readOnly: true,
+  deadlineSeconds: 180,
+  handler: (input) => waterSeries(input),
+});
+
 const SERVICE_NAMES = Object.keys(SERVICES) as [Service, ...Service[]];
 
 const rawTool = defineTool({
@@ -61,4 +83,4 @@ const rawTool = defineTool({
   handler: (input) => rawDdapi(input),
 });
 
-export const tools: ToolDef[] = [waterNowTool, locationsTool, rawTool];
+export const tools: ToolDef[] = [waterNowTool, waterSeriesTool, locationsTool, rawTool];

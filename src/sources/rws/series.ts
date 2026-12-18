@@ -1,0 +1,108 @@
+/**
+ * rws_water_series: a period (local dates, default span per kind), the DD-API series, and downsampling so a long
+ * period stays readable: raw up to 300 points, else hourly buckets while there are at most 300 of them, else daily.
+ * Buckets are local (Europe/Amsterdam) hours and days.
+ */
+import { inputError } from "../../core/errors.ts";
+import { amsterdamIso, amsterdamStamp, nlDate } from "../../lib/dates.ts";
+
+export type Soort = "meting" | "verwachting" | "astronomisch";
+
+export interface Point {
+  tijd: string;
+  waarde: number | null;
+}
+export interface Bucket {
+  tijd: string;
+  min: number;
+  gem: number;
+  max: number;
+  n: number;
+}
+export interface Shaped {
+  resolutie: "raw" | "uur" | "dag";
+  punten: Point[] | Bucket[];
+}
+
+const HOUR_MS = 3_600_000;
+const MAX_SPAN_DAYS = 93;
+const MAX_POINTS = 300;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+/** "+0200" → "+02:00" (amsterdamStamp's compact offset, which Date.parse does not read everywhere). */
+const COMPACT_OFFSET = /([+-]\d{2})(\d{2})$/;
+
+/** A DD-API time: local, milliseconds, offset with a colon. */
+export function ddapiTime(ms: number): string {
+  const iso = amsterdamIso(ms);
+  return `${iso.slice(0, 19)}.000${iso.slice(19)}`;
+}
+
+/** YYYY-MM-DD (local midnight) or YYYY-MM-DDTHH:MM (local time) → epoch ms. */
+function localMs(s: string, field: string): number {
+  if (DATE.test(s)) return Date.parse(nlDate(s));
+  if (DATE_TIME.test(s)) return Date.parse(amsterdamStamp(`${s}:00`).replace(COMPACT_OFFSET, "$1:$2"));
+  throw inputError(`${field} '${s}' is not a date`, "Use YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time).");
+}
+
+function defaultSpanMs(soort: Soort): number {
+  return (soort === "meting" ? 24 : 48) * HOUR_MS;
+}
+
+function bounds(soort: Soort, van: string | undefined, tot: string | undefined, now: Date): [number, number] {
+  const span = defaultSpanMs(soort);
+  if (van !== undefined && tot !== undefined) return [localMs(van, "van"), localMs(tot, "tot")];
+  if (van !== undefined) return [localMs(van, "van"), localMs(van, "van") + span];
+  if (tot !== undefined) return [localMs(tot, "tot") - span, localMs(tot, "tot")];
+  const t = now.getTime();
+  return soort === "meting" ? [t - span, t] : [t, t + span];
+}
+
+export function seriesPeriod(soort: Soort, van: string | undefined, tot: string | undefined, now: Date): { van: string; tot: string } {
+  const [a, b] = bounds(soort, van, tot, now);
+  if (a >= b) throw inputError("van is not before tot", "Give van earlier than tot.");
+  if (b - a > MAX_SPAN_DAYS * 24 * HOUR_MS)
+    throw inputError("period too long", `At most ${MAX_SPAN_DAYS} days per call (two years of 10-minute values are 76 MB): split it.`);
+  return { van: ddapiTime(a), tot: ddapiTime(b) };
+}
+
+interface Acc {
+  tijd: string;
+  min: number;
+  max: number;
+  sum: number;
+  n: number;
+}
+
+function hourKey(ms: number): string {
+  const iso = amsterdamIso(ms);
+  return `${iso.slice(0, 13)}:00:00${iso.slice(19)}`;
+}
+
+function dayKey(ms: number): string {
+  return amsterdamIso(ms).slice(0, 10);
+}
+
+function bucket(points: readonly { ms: number; v: number }[], key: (ms: number) => string): Bucket[] {
+  const acc = new Map<string, Acc>();
+  for (const p of points) {
+    const k = key(p.ms);
+    const a = acc.get(k);
+    if (!a) acc.set(k, { tijd: k, min: p.v, max: p.v, sum: p.v, n: 1 });
+    else {
+      a.min = Math.min(a.min, p.v);
+      a.max = Math.max(a.max, p.v);
+      a.sum += p.v;
+      a.n++;
+    }
+  }
+  return [...acc.values()].map((a) => ({ tijd: a.tijd, min: a.min, gem: Math.round((a.sum / a.n) * 100) / 100, max: a.max, n: a.n }));
+}
+
+export function shapeSeries(points: readonly Point[]): Shaped {
+  const valid = points.filter((p): p is { tijd: string; waarde: number } => p.waarde !== null);
+  if (valid.length <= MAX_POINTS) return { resolutie: "raw", punten: valid };
+  const timed = valid.map((p) => ({ ms: Date.parse(p.tijd), v: p.waarde }));
+  const hours = bucket(timed, hourKey);
+  return hours.length <= MAX_POINTS ? { resolutie: "uur", punten: hours } : { resolutie: "dag", punten: bucket(timed, dayKey) };
+}

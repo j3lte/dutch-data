@@ -92,6 +92,31 @@ describe("rws_water_now", () => {
   });
 });
 
+describe("rws_water_series", () => {
+  const SERIES = { Succesvol: true, WaarnemingenLijst: [{ Locatie: { Code: "hoekvanholland", Naam: "Hoek van Holland" }, AquoMetadata: { Compartiment: { Code: "OW" }, Grootheid: { Code: "WATHTE" }, Hoedanigheid: { Code: "NAP" }, Eenheid: { Code: "cm" }, ProcesType: "verwachting" }, MetingenLijst: [{ Tijdstip: "2026-12-18T14:00:00.000+01:00", Meetwaarde: { Waarde_Numeriek: 12 } }, { Tijdstip: "2026-12-18T14:10:00.000+01:00", Meetwaarde: { Waarde_Numeriek: 15 } }] }] };
+  test("POSTs OphalenWaarnemingen with ProcesType and the period; returns the series", async () => {
+    const r = (await call("rws_water_series", { locatie: "hoekvanholland", soort: "verwachting", van: "2026-12-18", tot: "2026-12-19" }, routes((u) => (u.pathname.endsWith("/OphalenWaarnemingen") ? json(SERIES) : undefined)))) as Obj;
+    const post = world().calls.find((c) => c.url.endsWith("/OphalenWaarnemingen"));
+    expect(JSON.parse(post?.body ?? "{}")).toEqual({
+      Locatie: { Code: "hoekvanholland" },
+      AquoPlusWaarnemingMetadata: { AquoMetadata: { Compartiment: { Code: "OW" }, Grootheid: { Code: "WATHTE" }, ProcesType: "verwachting" } },
+      Periode: { Begindatumtijd: "2026-12-18T00:00:00.000+01:00", Einddatumtijd: "2026-12-19T00:00:00.000+01:00" },
+    });
+    expect(r).toEqual({
+      locatie: "hoekvanholland",
+      naam: "Hoek van Holland",
+      grootheid: "WATHTE",
+      eenheid: "cm",
+      van: "2026-12-18T00:00:00.000+01:00",
+      tot: "2026-12-19T00:00:00.000+01:00",
+      series: [{ procestype: "verwachting", hoedanigheid: "NAP", resolutie: "raw", punten: [{ tijd: "2026-12-18T14:00:00+01:00", waarde: 12 }, { tijd: "2026-12-18T14:10:00+01:00", waarde: 15 }] }],
+    });
+  });
+  test("deadlineSeconds 180", () => {
+    expect(source.tools.find((t) => t.name === "rws_water_series")?.deadlineSeconds).toBe(180);
+  });
+});
+
 describe("rws_raw", () => {
   test("POSTs the JSON body verbatim to the named DD-API service; raw passthrough", async () => {
     const body = '{"LocatieLijst":[{"Code":"hoekvanholland"}]}';
