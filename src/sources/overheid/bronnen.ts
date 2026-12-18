@@ -114,7 +114,7 @@ export const BRONNEN: readonly Bron[] = [
       voorbeeld: "https://zoekservice.overheid.nl/sru/Search?x-connection=BWB&operation=searchRetrieve&version=1.2&query=overheidbwb.titel any \"omgevingswet\"&maximumRecords=10",
     },
     geverifieerd: "live",
-    let: "Record: dcterms:identifier (BWBR…) → https://wetten.overheid.nl/<BWB-id>; overheidbwb:locatie_toestand = XML van de geldende versie. Lokale regelgeving (CVDR): x-connection=cvdr. Wetsverwijzingen in uitspraken (Juriconnect jci1.31:c:BWBR…): https://wetten.overheid.nl/<jci-id>.",
+    let: "Gebruik de wetten_* tools: wetten_search (regeling zoeken op naam, afkorting of onderwerp, op een peildatum), wetten_text (artikel, zoekterm of inhoud van een versie; ook Juriconnect-ids jci1.31:c:BWBR… uit uitspraken), wetten_raw (eigen CQL). Lokale regelgeving (CVDR): x-connection=cvdr, niet in deze tools.",
   },
   {
     id: "pdok",

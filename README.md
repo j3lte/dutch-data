@@ -183,10 +183,13 @@ Published Dutch court rulings: search, counts, full text, appeal chains, judges.
 
 ### Basiswettenbestand (wetten.overheid.nl) (`wetten`)
 
-Dutch national legislation (wetten, AMvB's, regelingen): find a law, read its artikelen as in force on a date. https://wetten.overheid.nl
+Dutch national laws and regulations (BWB): find a law, read its artikelen as in force on a date. https://wetten.overheid.nl
 
 | Tool | What it does |
 |---|---|
+| `wetten_search` | Find Dutch laws and regulations |
+| `wetten_text` | Read a Dutch law |
+| `wetten_raw` | Raw BWB SRU search |
 
 ### data.overheid.nl (`overheid`)
 

@@ -65,3 +65,13 @@ export function parseWetInput(s: string): WetInput {
   if (bw?.[1]) return { name: "bw", boek: bw[1] };
   return { name: text };
 }
+
+/**
+ * wetten.overheid.nl deep link (Juriconnect): the regeling, or one artikel of it, as in force on `peildatum`. `&g=` only
+ * when that is not today: without it the site shows the version in force now, which is what a link for today means.
+ */
+export function jciUrl(bwbId: string, artikel: string | undefined, peildatum: string, today: string): string {
+  const art = artikel ? `&artikel=${encodeURIComponent(artikel).replaceAll("%3A", ":")}` : "";
+  const g = peildatum === today ? "" : `&g=${peildatum}`;
+  return `https://wetten.overheid.nl/jci1.3:c:${bwbId}${art}${g}`;
+}

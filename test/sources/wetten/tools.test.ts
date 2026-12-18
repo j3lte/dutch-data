@@ -1,0 +1,484 @@
+// Offline tool tests for wetten_search, wetten_text and wetten_raw: index vs live search and their notes, version
+// resolution per peildatum (live SRU, index fallback), the toestand download and its storage, reference edge cases.
+// Every call runs in CLI process mode with the SpawnChild recorder, so no test ever starts a real index child.
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { Effect, Schema } from "effect";
+import { McpProtocol, McpTest } from "effect/ai";
+import { BUDGETS } from "../../../scripts/tool-size.ts";
+import { toolRegistrations } from "../../../src/app/mcp/toolkit.ts";
+import { Background } from "../../../src/core/background.ts";
+import { AppConfig } from "../../../src/core/config.ts";
+import { ToolInputError, UpstreamError } from "../../../src/core/errors.ts";
+import { inputJsonSchema } from "../../../src/core/schema.ts";
+import type { ToolDef, ToolServices } from "../../../src/core/tool.ts";
+import { dayAt } from "../../../src/lib/dates.ts";
+import { indexDb } from "../../../src/sources/wetten/index-db.ts";
+import { source } from "../../../src/sources/wetten/index.ts";
+import { SpawnChild } from "../../../src/sources/wetten/spawn.ts";
+import type { BwbVersion } from "../../../src/sources/wetten/types.ts";
+import { type Route, runTest, type TestOptions, text, world } from "../../support/effect.ts";
+
+function fixture(name: string): string {
+  return readFileSync(new URL(`../../fixtures/wetten/${name}`, import.meta.url), "utf8");
+}
+
+const TOESTAND = fixture("toestand-small.xml");
+const HTML = fixture("not-toestand.html");
+const SRU_AWB = fixture("sru-awb.xml");
+const REPO = "https://repository.officiele-overheidspublicaties.nl/bwb";
+const AWB = "BWBR0005537";
+const TODAY = dayAt(Date.now());
+const PAST = "2020-01-01";
+
+const byName = new Map(source.tools.map((t) => [t.name, t]));
+
+function tool(name: string): ToolDef {
+  const t = byName.get(name);
+  if (!t) throw new Error(`no tool ${name}`);
+  return t;
+}
+
+interface Spawned {
+  command: string;
+  args: readonly string[];
+}
+
+let spawned: Spawned[] = [];
+
+function recordSpawn(command: string, args: readonly string[]): Effect.Effect<boolean> {
+  return Effect.sync(() => (spawned.push({ command, args }), true));
+}
+
+/** Decode like the CLI, then run the handler, with the spawn recorder in place. Results probed loosely (test `any`). */
+function callE(name: string, input: Record<string, unknown> = {}): Effect.Effect<any, unknown, ToolServices> {
+  const t = tool(name);
+  const decoded = Schema.decodeUnknownEffect(t.parameters)(input) as Effect.Effect<ToolDef["parameters"]["Type"], Schema.SchemaError>;
+  return Effect.flatMap(decoded, (i) => t.handler(i)).pipe(Effect.provideService(SpawnChild, recordSpawn));
+}
+
+function call(name: string, input: Record<string, unknown>, o: TestOptions = {}): Promise<any> {
+  spawned = [];
+  return runTest(callE(name, input), { route: routes(), ...o });
+}
+
+async function failure(name: string, input: Record<string, unknown>, o: TestOptions = {}): Promise<unknown> {
+  spawned = [];
+  return runTest(Effect.flip(callE(name, input)), { route: routes(), ...o });
+}
+
+// ---------- fake upstreams ----------
+
+interface Rec {
+  id: string;
+  titel: string;
+  vanaf: string;
+  xml: string;
+}
+
+const AWB_NOW: Rec = { id: AWB, titel: "Algemene wet bestuursrecht", vanaf: "2026-12-11", xml: `${REPO}/${AWB}/2026-12-11_0/xml/${AWB}_2026-12-11_0.xml` };
+const AWB_2019: Rec = { id: AWB, titel: "Algemene wet bestuursrecht", vanaf: "2019-07-01", xml: `${REPO}/${AWB}/2019-07-01_0/xml/${AWB}_2019-07-01_0.xml` };
+const BW6 = "BWBR0005289";
+const BW6_NOW: Rec = { id: BW6, titel: "Burgerlijk Wetboek Boek 6", vanaf: "2026-01-01", xml: `${REPO}/${BW6}/2026-01-01_0/xml/${BW6}_2026-01-01_0.xml` };
+// BW boeken number their artikelen without the boek: "Artikel 162" in boek 6 is cited as 6:162
+const BW6_XML = `<?xml version="1.0"?><toestand bwb-id="${BW6}"><wetgeving><citeertitel>Burgerlijk Wetboek Boek 6</citeertitel>
+  <artikel bwb-ng-variabel-deel="/Boek6/Titeldeel3/Afdeling1/Artikel162" label="Artikel 162" inwerking="1992-01-01" status="goed"><kop><label>Artikel</label><nr>162</nr></kop>
+  <lid><lidnr>1</lidnr><al>Hij die jegens een ander een onrechtmatige daad pleegt, is verplicht de schade te vergoeden.</al></lid>
+  <lid><lidnr>2</lidnr><al>Als onrechtmatige daad worden aangemerkt ...</al></lid></artikel></wetgeving></toestand>`;
+const OW: Rec[] = [
+  { id: "BWBR0001848", titel: "Onteigeningswet", vanaf: "2024-01-01", xml: `${REPO}/BWBR0001848/2024-01-01_0/xml/BWBR0001848_2024-01-01_0.xml` },
+  { id: "BWBR0037885", titel: "Omgevingswet", vanaf: "2026-01-01", xml: `${REPO}/BWBR0037885/2026-01-01_0/xml/BWBR0037885_2026-01-01_0.xml` },
+];
+
+function record(r: Rec): string {
+  return `<record><recordData><gzd><originalData><overheidbwb:meta><owmskern>
+    <dcterms:identifier>${r.id}</dcterms:identifier><dcterms:title>${r.titel}</dcterms:title><dcterms:type>wet</dcterms:type>
+    <dcterms:modified>2026-12-18</dcterms:modified></owmskern><bwbipm>
+    <overheidbwb:rechtsgebied>Bestuursrecht</overheidbwb:rechtsgebied>
+    <overheidbwb:geldigheidsperiode_startdatum>${r.vanaf}</overheidbwb:geldigheidsperiode_startdatum>
+    <overheidbwb:geldigheidsperiode_einddatum>9999-12-31</overheidbwb:geldigheidsperiode_einddatum>
+    <overheidbwb:zichtperiode_startdatum>${r.vanaf}</overheidbwb:zichtperiode_startdatum></bwbipm>
+    </overheidbwb:meta></originalData><enrichedData><overheidbwb:locatie_toestand>${r.xml}</overheidbwb:locatie_toestand></enrichedData></gzd></recordData></record>`;
+}
+
+function sru(recs: readonly Rec[]): string {
+  return `<?xml version="1.0"?><searchRetrieveResponse><numberOfRecords>${recs.length}</numberOfRecords><records>${recs.map(record).join("")}</records></searchRetrieveResponse>`;
+}
+
+interface RouteOptions {
+  /** Body of every repository download (default the Awb toestand). */
+  repo?: string;
+  /** The SRU fails (HTTP 503) for queries containing this text. */
+  sruDown?: string;
+}
+
+function sruRoute(u: URL, o: RouteOptions): Response | undefined {
+  const q = u.searchParams.get("query") ?? "";
+  if (o.sruDown !== undefined && q.includes(o.sruDown)) return text("Service Unavailable", 503);
+  if (q.includes(`dcterms.identifier="${BW6}"`)) return text(sru([BW6_NOW]));
+  if (q.includes(`dcterms.identifier="${AWB}"`)) return text(sru(q.includes(`geldigheidsdatum=${PAST}`) ? [AWB_2019] : [AWB_NOW]));
+  if (q.includes('overheidbwb.afkorting="Ow"')) return text(sru(OW));
+  if (q.toLowerCase().includes('overheidbwb.titel all "algemene wet bestuursrecht"')) return text(SRU_AWB);
+  if (q.includes("overheidbwb.titel all") || q.includes("overheidbwb.afkorting")) return text(sru([]));
+  if (q === "bad index=1") return text(`<searchRetrieveResponse><diagnostics><diagnostic><message>Unsupported index</message><details>bad</details></diagnostic></diagnostics></searchRetrieveResponse>`);
+  // the background build's pages (server mode) and raw queries
+  return text(sru([AWB_NOW]));
+}
+
+function routes(o: RouteOptions = {}): Route {
+  return (u) => {
+    if (u.hostname === "zoekservice.overheid.nl") return sruRoute(u, o);
+    if (u.hostname === "repository.officiele-overheidspublicaties.nl") return text(o.repo ?? (u.pathname.includes(BW6) ? BW6_XML : TOESTAND), 200, "application/xml");
+    return undefined;
+  };
+}
+
+function repoCalls(): number {
+  return world().calls.filter((c) => c.url.startsWith(REPO)).length;
+}
+
+function sruQueries(): string[] {
+  return world()
+    .calls.filter((c) => c.url.startsWith("https://zoekservice.overheid.nl/"))
+    .map((c) => new URL(c.url).searchParams.get("query") ?? "");
+}
+
+function version(id: string, titel: string, extra: Partial<BwbVersion> = {}): BwbVersion {
+  return {
+    bwbId: id,
+    titel,
+    type: "wet",
+    rechtsgebied: ["Bestuursrecht"],
+    overheidsdomein: [],
+    geldigVanaf: "2020-01-01",
+    geldigTot: null,
+    zichtVanaf: "2020-01-01",
+    toestandUri: "",
+    xmlUrl: `${REPO}/${id}/2020-01-01_0/xml/${id}_2020-01-01_0.xml`,
+    modified: "2026-12-01",
+    ...extra,
+  };
+}
+
+/** A switched, fresh index generation (built now: no catch-up due) holding `vs`. */
+const seed = Effect.fn("test.wetten.seed")(function* (vs: readonly BwbVersion[]) {
+  const db = yield* indexDb();
+  const gen = yield* db.beginGeneration();
+  yield* db.upsertVersions(gen, vs);
+  yield* db.switchGeneration(gen, { builtAt: Date.now(), coverageFrom: TODAY });
+  return db;
+});
+
+// ---------- registry ----------
+
+describe("registry", () => {
+  test("three tools, read-only, every field described, raw passthrough", () => {
+    expect(source.tools.map((t) => t.name)).toEqual(["wetten_search", "wetten_text", "wetten_raw"]);
+    for (const t of source.tools) {
+      expect(t.readOnly).toBe(true);
+      const props = (inputJsonSchema(t.parameters).properties ?? {}) as Record<string, { description?: string }>;
+      expect(Object.keys(props).sort()).toEqual(Object.keys(t.parameters.fields).sort());
+      for (const [k, v] of Object.entries(props)) expect({ k, d: v.description?.length ?? 0 }).not.toMatchObject({ d: 0 });
+      for (const p of t.positional ?? []) expect(Object.keys(t.parameters.fields)).toContain(p);
+    }
+    expect(tool("wetten_raw").raw).toBe(true);
+    expect(tool("wetten_raw").argLimits).toEqual({ query: 4000 });
+    expect(tool("wetten_text").positional).toEqual(["wet", "artikel"]);
+    expect(source).toMatchObject({ id: "wetten", defaultTtlSeconds: 86_400, cacheMaxMb: 50 });
+  });
+
+  test("schemas accept the documented examples and refuse impossible dates", () => {
+    function decode(name: string, input: unknown): unknown {
+      return Schema.decodeUnknownSync(tool(name).parameters as unknown as Schema.Decoder<unknown>)(input);
+    }
+    expect(decode("wetten_search", { query: "kinderopvang" })).toMatchObject({ max: 10 });
+    expect(() => decode("wetten_search", { query: "zorg", type: "wet", rechtsgebied: "Bestuursrecht", peildatum: "2015-01-01", max: 50 })).not.toThrow();
+    expect(() => decode("wetten_search", { query: "a" })).toThrow();
+    expect(() => decode("wetten_search", { query: "zorg", max: 51 })).toThrow();
+    expect(decode("wetten_text", { wet: "Awb", artikel: "3:4" })).toMatchObject({ chars: 4000 });
+    expect(() => decode("wetten_text", { wet: "BW boek 6", artikel: "6:162 lid 2 sub b", peildatum: "2024-01-01", chars: 20000 })).not.toThrow();
+    expect(() => decode("wetten_text", { wet: "Awb", chars: 20001 })).toThrow();
+    expect(() => decode("wetten_text", { wet: "Awb", peildatum: "2026-02-30" })).toThrow();
+    expect(() => decode("wetten_search", { query: "zorg", peildatum: "18-12-2026" })).toThrow();
+    expect(() => decode("wetten_raw", { query: "dcterms.identifier=BWBR0005537", max: 100 })).not.toThrow();
+    expect(() => decode("wetten_raw", { query: "dcterms.identifier=BWBR0005537", max: 101 })).toThrow();
+  });
+
+  test("deadlines: wetten_text 180 s (toestand downloads), the others the default 60 s", () => {
+    expect(tool("wetten_text").deadlineSeconds).toBe(180);
+    expect(tool("wetten_search").deadlineSeconds ?? 60).toBe(60);
+    expect(tool("wetten_raw").deadlineSeconds ?? 60).toBe(60);
+  });
+
+  test("tools/list bytes through the real McpServer stay within the wetten budget", async () => {
+    const bytes = await runTest(
+      Effect.gen(function* () {
+        const config = yield* AppConfig;
+        const client = yield* McpTest.makeClient(toolRegistrations(config, [source]), { protocols: [McpProtocol.v2025_11_25] });
+        const { tools } = yield* client.listTools();
+        expect(tools.map((t) => t.name)).toEqual(source.tools.map((t) => t.name));
+        return tools.reduce((n, t) => n + new TextEncoder().encode(JSON.stringify(t)).length, 0);
+      }),
+    );
+    expect(bytes).toBeLessThanOrEqual(BUDGETS.wetten as number);
+  });
+});
+
+// ---------- wetten_search ----------
+
+describe("wetten_search", () => {
+  test("from a ready index: ranked rows, no SRU request, no note about building", async () => {
+    spawned = [];
+    const out = await runTest(
+      Effect.gen(function* () {
+        yield* seed([version(AWB, "Algemene wet bestuursrecht", { afkorting: "Awb" }), version("BWBR0008120", "Derde tranche Algemene wet bestuursrecht")]);
+        return yield* callE("wetten_search", { query: "algemene wet bestuursrecht" });
+      }),
+      { route: routes() },
+    );
+    expect(sruQueries()).toEqual([]);
+    expect(out.regelingen[0]).toMatchObject({ bwb_id: AWB, titel: "Algemene wet bestuursrecht", afkorting: "Awb", type: "wet", url: `https://wetten.overheid.nl/jci1.3:c:${AWB}` });
+    expect(out.regelingen).toHaveLength(2);
+    expect(out.let ?? []).toEqual([]);
+    expect(spawned).toEqual([]);
+  });
+
+  test("a fixed alias (Awb) comes first, from the index or live, even without an afkorting in the records", async () => {
+    spawned = [];
+    const indexed = await runTest(
+      Effect.gen(function* () {
+        yield* seed([version("BWBR0011459", "Regeling model legitimatiebewijs toezichthouders Awb"), version(AWB, "Algemene wet bestuursrecht")]);
+        return yield* callE("wetten_search", { query: "Awb" });
+      }),
+      { route: routes() },
+    );
+    expect(indexed.regelingen.map((r: { bwb_id: string }) => r.bwb_id)).toEqual([AWB, "BWBR0011459"]);
+    const live = await call("wetten_search", { query: "Awb" }, { env: { WETTEN_INDEX: "off" } });
+    expect(live.regelingen[0].bwb_id).toBe(AWB);
+  });
+
+  test("no index yet (CLI): starts the child once, answers live and says so", async () => {
+    const out = await call("wetten_search", { query: "Algemene wet bestuursrecht" });
+    expect(spawned).toHaveLength(1);
+    expect(spawned[0]?.args.slice(1)).toEqual(["wetten", "index", "--quiet"]);
+    expect(sruQueries()[0]).toContain('overheidbwb.titel all "Algemene wet bestuursrecht"');
+    expect(out.regelingen.map((r: { bwb_id: string }) => r.bwb_id)).toEqual([AWB, "BWBR0008120"]);
+    expect(out.let.join(" ")).toContain("opgebouwd");
+    expect(out.let.join(" ")).toContain("live");
+  });
+
+  test("a peildatum before the index coverage searches live, with a date in the url", async () => {
+    spawned = [];
+    const out = await runTest(
+      Effect.gen(function* () {
+        yield* seed([version(AWB, "Algemene wet bestuursrecht")]);
+        return yield* callE("wetten_search", { query: "algemene wet bestuursrecht", peildatum: "2015-01-01" });
+      }),
+      { route: routes() },
+    );
+    expect(sruQueries()[0]).toContain("overheidbwb.geldigheidsdatum=2015-01-01");
+    expect(out.regelingen[0].url).toBe(`https://wetten.overheid.nl/jci1.3:c:${AWB}&g=2015-01-01`);
+    expect(out.let.join(" ")).toContain("buiten");
+  });
+
+  test("in_tekst only comes from laws read before, with the note that it covers only those", async () => {
+    spawned = [];
+    const out = await runTest(
+      Effect.gen(function* () {
+        yield* seed([version(AWB, "Algemene wet bestuursrecht")]);
+        const before = yield* callE("wetten_search", { query: "belangen" });
+        yield* callE("wetten_text", { wet: AWB, artikel: "3:4" });
+        const after = yield* callE("wetten_search", { query: "belangen" });
+        return { before, after };
+      }),
+      { route: routes() },
+    );
+    expect(out.before.in_tekst ?? []).toEqual([]);
+    expect(out.after.in_tekst.length).toBeGreaterThan(0);
+    expect(out.after.in_tekst[0]).toMatchObject({ bwb_id: AWB, url: expect.stringContaining(`jci1.3:c:${AWB}&artikel=`) });
+    expect(out.after.let.join(" ")).toContain("eerder gelezen");
+  });
+
+  test("CACHE_DISABLED: live only, said in the result, no child", async () => {
+    const out = await call("wetten_search", { query: "Algemene wet bestuursrecht" }, { env: { CACHE_DISABLED: "true" } });
+    expect(spawned).toEqual([]);
+    expect(out.regelingen[0].bwb_id).toBe(AWB);
+    expect(out.let.join(" ")).toContain("CACHE_DISABLED");
+  });
+
+  test("SRU down and no index: isError-worthy UpstreamError", async () => {
+    const err = await failure("wetten_search", { query: "Algemene wet bestuursrecht" }, { route: routes({ sruDown: "titel" }), env: { WETTEN_INDEX: "off" } });
+    expect(err).toBeInstanceOf(UpstreamError);
+  });
+});
+
+// ---------- wetten_text ----------
+
+describe("wetten_text", () => {
+  test("Awb 3:4 today: one artikel with regeling fields and a JCI url without &g=", async () => {
+    const out = await call("wetten_text", { wet: "Awb", artikel: "3:4" });
+    expect(out).toMatchObject({ bwb_id: AWB, regeling: "Algemene wet bestuursrecht", type: "wet", peildatum: TODAY, versie_geldig_vanaf: "2026-12-11", xml_url: AWB_NOW.xml });
+    expect(out.versie_geldig_tot).toBeNull();
+    expect(out.artikelen).toHaveLength(1);
+    expect(out.artikelen[0]).toMatchObject({ artikel: "3:4", pad: "Hoofdstuk 3 › Afdeling 3.2", status: "geldend", in_werking_sinds: "1994-01-01", gewijzigd_bij: "Stb.1994-1" });
+    expect(out.artikelen[0].url).toBe(`https://wetten.overheid.nl/jci1.3:c:${AWB}&artikel=3:4`);
+    expect(out.artikelen[0].tekst).toContain("belangen");
+    // the version comes from one live SRU request by identifier and date
+    expect(sruQueries()).toEqual([`dcterms.identifier="${AWB}" and overheidbwb.geldigheidsdatum=${TODAY}`]);
+  });
+
+  test("a past peildatum: that version's xml and &g= in the url", async () => {
+    const out = await call("wetten_text", { wet: AWB, artikel: "3:4", peildatum: PAST });
+    expect(out.versie_geldig_vanaf).toBe("2019-07-01");
+    expect(out.xml_url).toBe(AWB_2019.xml);
+    expect(world().calls.some((c) => c.url === AWB_2019.xml)).toBe(true);
+    expect(out.artikelen[0].url).toBe(`https://wetten.overheid.nl/jci1.3:c:${AWB}&artikel=3:4&g=${PAST}`);
+  });
+
+  test("the second read of a version comes from wetten-index.db: no repository request", async () => {
+    spawned = [];
+    const out = await runTest(
+      Effect.gen(function* () {
+        const first = yield* callE("wetten_text", { wet: "Awb", artikel: "3:4" });
+        const afterFirst = repoCalls();
+        const second = yield* callE("wetten_text", { wet: "Awb", artikel: "1:1" });
+        return { first, second, afterFirst, afterSecond: repoCalls() };
+      }),
+      { route: routes() },
+    );
+    expect(out.afterFirst).toBe(1);
+    expect(out.afterSecond).toBe(1);
+    expect(out.second.artikelen[0].artikel).toBe("1:1");
+  });
+
+  test.each([
+    ["BW", "6:162 lid 2"],
+    ["BW boek 6", "6:162 lid 2"],
+    ["BW boek 6", "162 lid 2"],
+    [`jci1.31:c:${BW6}&artikel=6:162&lid=2`, undefined],
+  ])("BW boek 6 cited as 6:162: %p %p reads its Artikel 162", async (wet, artikel) => {
+    const out = await call("wetten_text", { wet, ...(artikel ? { artikel } : {}) });
+    expect(out).toMatchObject({ bwb_id: BW6, regeling: "Burgerlijk Wetboek Boek 6" });
+    expect(out.artikelen[0]).toMatchObject({ artikel: "162", url: `https://wetten.overheid.nl/jci1.3:c:${BW6}&artikel=162` });
+    expect(out.artikelen[0].tekst).toContain("onrechtmatige daad worden");
+  });
+
+  test("ambiguous Ow: candidates, no text", async () => {
+    const out = await call("wetten_text", { wet: "Ow", artikel: "1" });
+    expect(out.kandidaten.map((k: { bwb_id: string }) => k.bwb_id).sort()).toEqual(["BWBR0001848", "BWBR0037885"]);
+    expect(out.artikelen).toBeUndefined();
+    expect(repoCalls()).toBe(0);
+  });
+
+  test("3.4 in the Awb: input error that suggests 3:4, never converted", async () => {
+    const err = await failure("wetten_text", { wet: "Awb", artikel: "3.4" });
+    expect(err).toBeInstanceOf(ToolInputError);
+    expect(`${(err as ToolInputError).message} ${(err as ToolInputError).hint}`.toLowerCase()).toContain("bedoel je '3:4'");
+  });
+
+  test("a missing artikel: no rows, suggestions of nearby numbers", async () => {
+    const out = await call("wetten_text", { wet: "Awb", artikel: "3:5" });
+    expect(out.artikelen).toEqual([]);
+    expect(out.suggesties).toContain("3:4");
+    expect(out.let.join(" ")).toContain("3:5");
+  });
+
+  test("a 200 HTML body from the repository: UpstreamError, nothing stored", async () => {
+    spawned = [];
+    const out = await runTest(
+      Effect.gen(function* () {
+        const err = yield* Effect.flip(callE("wetten_text", { wet: "Awb", artikel: "3:4" }));
+        const stored = yield* (yield* indexDb()).getLaw(AWB, AWB_NOW.xml);
+        return { err, stored };
+      }),
+      { route: routes({ repo: HTML }) },
+    );
+    expect(out.err).toBeInstanceOf(UpstreamError);
+    expect((out.err as UpstreamError).message).toContain("geen BWB-toestand");
+    expect(out.stored).toBeUndefined();
+  });
+
+  test("a Juriconnect id from rechtspraak verwijzingen opens the artikel", async () => {
+    const out = await call("wetten_text", { wet: `jci1.31:c:${AWB}&artikel=3:4` });
+    expect(out.artikelen[0].artikel).toBe("3:4");
+  });
+
+  test("an impossible peildatum is an input error", async () => {
+    const err = await failure("wetten_text", { wet: "Awb", peildatum: "2026-02-30" });
+    expect(String(err)).toContain("calendar");
+  });
+
+  test("CACHE_DISABLED: read live, said in the result, nothing stored", async () => {
+    const out = await call("wetten_text", { wet: "Awb", artikel: "3:4" }, { env: { CACHE_DISABLED: "true" } });
+    expect(out.artikelen[0].artikel).toBe("3:4");
+    expect(out.let.join(" ")).toContain("CACHE_DISABLED");
+    expect(spawned).toEqual([]);
+  });
+
+  test("zoekterm: artikelen of that law containing every word", async () => {
+    const out = await call("wetten_text", { wet: "Awb", zoekterm: "weegt belangen" });
+    expect(out.artikelen.map((a: { artikel: string }) => a.artikel)).toEqual(["3:4"]);
+  });
+
+  test("neither artikel nor zoekterm: table of contents and the start of the text", async () => {
+    const out = await call("wetten_text", { wet: "Awb", chars: 200 });
+    expect(out.inhoud.map((r: { artikel: string }) => r.artikel)).toEqual(["1:1", "3:4", "3:30", "9:36", "1"]);
+    expect(out.artikelen_totaal).toBe(5);
+    expect(out.begin.length).toBeLessThanOrEqual(200);
+  });
+
+  test("version not verifiable live: falls back to the index version with a note", async () => {
+    spawned = [];
+    const out = await runTest(
+      Effect.gen(function* () {
+        yield* seed([version(AWB, "Algemene wet bestuursrecht", { geldigVanaf: "2026-12-11", xmlUrl: AWB_NOW.xml })]);
+        return yield* callE("wetten_text", { wet: AWB, artikel: "3:4" });
+      }),
+      { route: routes({ sruDown: "dcterms.identifier" }) },
+    );
+    expect(out.xml_url).toBe(AWB_NOW.xml);
+    expect(out.artikelen[0].artikel).toBe("3:4");
+    expect(out.let.join(" ")).toContain("niet live");
+  });
+});
+
+// ---------- wetten_raw ----------
+
+describe("wetten_raw", () => {
+  test("passes CQL through and parses the records", async () => {
+    const out = await call("wetten_raw", { query: `dcterms.identifier=${AWB}`, max: 5 });
+    const u = new URL(world().calls[0]?.url ?? "");
+    expect(u.searchParams.get("query")).toBe(`dcterms.identifier=${AWB}`);
+    expect(u.searchParams.get("maximumRecords")).toBe("5");
+    expect(out).toMatchObject({ totaal: 1 });
+    expect(out.records[0]).toMatchObject({ bwb_id: AWB, xml_url: AWB_NOW.xml });
+  });
+
+  test("an SRU diagnostic is an input error naming the searchable indexes", async () => {
+    const err = await failure("wetten_raw", { query: "bad index=1" });
+    expect(err).toBeInstanceOf(ToolInputError);
+    expect((err as ToolInputError).hint).toContain("overheidbwb.titel");
+  });
+});
+
+// ---------- MCP, server mode ----------
+
+describe("MCP server mode", () => {
+  test("a wetten tool call forks the index build via Background instead of spawning a child", async () => {
+    spawned = [];
+    const out = await runTest(
+      Effect.gen(function* () {
+        const config = yield* AppConfig;
+        const client = yield* McpTest.makeClient(toolRegistrations(config, [source]), { protocols: [McpProtocol.v2025_11_25] });
+        const res = yield* client.callTool({ name: "wetten_search", arguments: { query: "Algemene wet bestuursrecht" } });
+        const bg = yield* Background;
+        for (let i = 0; i < 500 && (yield* bg.running("wetten-index")); i++) yield* Effect.sleep(10);
+        return res;
+      }).pipe(Effect.provideService(SpawnChild, recordSpawn)),
+      { route: routes(), processMode: "server" },
+    );
+    expect(out.isError ?? false).toBe(false);
+    expect(world().forks).toContainEqual({ key: "wetten-index", started: true });
+    expect(spawned).toEqual([]);
+  });
+});

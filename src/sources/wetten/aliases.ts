@@ -33,3 +33,10 @@ export const ALIASES: ReadonlyMap<string, string> = buildAliases();
 export function aliasFor(name: string): string | undefined {
   return ALIASES.get(name.trim().toLowerCase().replace(/\s+/g, " "));
 }
+
+const BOEK_OF: ReadonlyMap<string, string> = new Map(BW_BOEKEN.map(([boek, id]) => [id, boek]));
+
+/** The BW boek number of a BW boek's BWB id ("6" for BWBR0005289), else undefined. */
+export function bwBoekOf(bwbId: string): string | undefined {
+  return BOEK_OF.get(bwbId);
+}

@@ -107,6 +107,8 @@ export interface LiveQuery {
   rechtsgebied?: string;
   peildatum: string;
   max: number;
+  /** Cache TTL of the response; default one day. */
+  ttlSeconds?: number;
 }
 
 function clauses(q: LiveQuery): string[] {
@@ -150,7 +152,7 @@ export const liveSearch = Effect.fn("wetten.liveSearch")(function* (q: LiveQuery
     throttle: THROTTLE,
     headers: { accept: "application/xml" },
     // a diagnostic or non-SRU body (an HTML error page) is no answer: never served from the cache
-    cache: { key: `sru:${url}`, ttlSeconds: DAY_S, valid: isSruBody },
+    cache: { key: `sru:${url}`, ttlSeconds: q.ttlSeconds ?? DAY_S, valid: isSruBody },
   });
   const diag = sruDiagnostic(body);
   if (!diag && !isSruBody(body)) return yield* new UpstreamError({ source: SOURCE, status: 200, message: "Geen SRU-antwoord van de zoekservice", url, reason: "status" });

@@ -1,0 +1,296 @@
+/**
+ * wetten_text: resolve `wet` to one regeling, its version on the peildatum, and that version's parsed toestand.
+ *
+ * - Name resolution: Juriconnect id or BWB id → alias list → exact name in the index → live `overheidbwb.afkorting=` →
+ *   live title. More than one candidate is an answer listing them, never a guess.
+ * - The version for the peildatum always comes from one small live SRU request (identifier + geldigheidsdatum, cached
+ *   6 h), never from the index: the SRU does not list future-dated versions, so the index can keep a version past its
+ *   end for up to 30 days (its next full rebuild). Only when that request fails does the index's version answer, with a
+ *   note that it was not verified live.
+ * - The toestand (one XML per version, immutable) is read from wetten-index.db when stored, else downloaded (25 MiB,
+ *   60 s, not through the response cache: it is parsed and stored instead), checked, parsed and stored.
+ */
+import { Clock, Effect } from "effect";
+import { AppConfig } from "../../core/config.ts";
+import { inputError, type SourceUnavailable, ToolInputError, UpstreamError } from "../../core/errors.ts";
+import { Upstream } from "../../core/http/upstream.ts";
+import type { ToolFailure, ToolServices } from "../../core/tool.ts";
+import { dayAt } from "../../lib/dates.ts";
+import { boundText } from "../../lib/output.ts";
+import { norm } from "../../lib/text.ts";
+import { aliasFor, bwBoekOf } from "./aliases.ts";
+import { indexDb } from "./index-db.ts";
+import { ensureIndex, type IndexNote } from "./indexer.ts";
+import { type ArtikelRef, jciUrl, parseArtikelRef, parseWetInput, type WetInput } from "./refs.ts";
+import { liveSearch, SOURCE, THROTTLE } from "./sru.ts";
+import { type Artikel, isToestand, parseToestand, selectArtikel, type Toestand } from "./toestand.ts";
+import type { BwbVersion } from "./types.ts";
+
+const REPOSITORY_HOST = "repository.officiele-overheidspublicaties.nl";
+const TOESTAND_MAX_BYTES = 25 * 1024 * 1024;
+const TOESTAND_TIMEOUT_MS = 60_000;
+/** Which version is in force changes rarely within a day; 6 h keeps a same-day change from hiding for long. */
+const VERSION_TTL_S = 6 * 3600;
+const CANDIDATES = 10;
+const TOC_ARTIKELEN = 40;
+const MAX_HITS = 20;
+const BW_BOEK_PREFIX = /^([1-8]):/;
+const WORD = /[\p{L}\p{N}]+/gu;
+
+export interface TextInput {
+  wet: string;
+  artikel?: string;
+  zoekterm?: string;
+  peildatum?: string;
+  chars: number;
+}
+
+/** The artikel asked for; a dotted number ("3.4", real in the Omgevingswet: "2.1") carries the colon form to suggest. */
+interface RefPlan {
+  ref: ArtikelRef;
+  suggestion?: string;
+}
+
+type Resolved = { bwbId: string } | { candidates: BwbVersion[] };
+
+interface Ctx {
+  peildatum: string;
+  today: string;
+  chars: number;
+  notes: string[];
+}
+
+// ---------- input ----------
+
+function refPlan(artikel: string): RefPlan | ToolInputError {
+  const r = parseArtikelRef(artikel);
+  if ("ref" in r) return { ref: r.ref };
+  if ("error" in r) return inputError(r.error);
+  const colon = parseArtikelRef(r.suggestion);
+  if (!("ref" in colon)) return inputError(`Onbekend artikelformaat '${artikel}'.`, `Bedoel je '${r.suggestion}'?`);
+  // never converted: the dotted number is looked up as written, the colon form only suggested
+  return { ref: { ...colon.ref, artikel: colon.ref.artikel.replace(":", ".") }, suggestion: r.suggestion };
+}
+
+/** `artikel` wins over the artikel inside a Juriconnect id. */
+function planOf(wet: WetInput, artikel: string | undefined): RefPlan | ToolInputError | undefined {
+  if (artikel !== undefined) return refPlan(artikel);
+  return "jci" in wet && wet.jci.ref ? { ref: wet.jci.ref } : undefined;
+}
+
+/**
+ * BW boeken number their artikelen without the boek ("Artikel 162" in boek 6), while citations and some Juriconnect ids
+ * say "6:162": the boek prefix is dropped for the boek it names. Any other law keeps the number as written.
+ */
+function localPlan(plan: RefPlan | undefined, bwbId: string): RefPlan | undefined {
+  const boek = bwBoekOf(bwbId);
+  if (!plan || !boek || !plan.ref.artikel.startsWith(`${boek}:`)) return plan;
+  return { ...plan, ref: { ...plan.ref, artikel: plan.ref.artikel.slice(boek.length + 1) } };
+}
+
+// ---------- which regeling ----------
+
+/** Fixed aliases; "BW" with an artikel "6:162" is boek 6. */
+function aliasOf(name: string, boek: string | undefined, ref: ArtikelRef | undefined): string | undefined {
+  if (boek) return aliasFor(`bw boek ${boek}`);
+  const direct = aliasFor(name);
+  if (direct) return direct;
+  const prefix = BW_BOEK_PREFIX.exec(ref?.artikel ?? "");
+  return norm(name) === "bw" && prefix ? aliasFor(`bw boek ${prefix[1]}`) : undefined;
+}
+
+function unique(vs: readonly BwbVersion[]): BwbVersion[] {
+  const seen = new Set<string>();
+  return vs.filter((v) => !seen.has(v.bwbId) && seen.add(v.bwbId));
+}
+
+function isNamed(v: BwbVersion, want: string): boolean {
+  return norm(v.titel) === want || norm(v.citeertitel ?? "") === want || norm(v.afkorting ?? "") === want;
+}
+
+function oneOrMany(vs: readonly BwbVersion[]): Resolved | undefined {
+  const u = unique(vs);
+  if (u.length === 0) return undefined;
+  return u.length === 1 && u[0] ? { bwbId: u[0].bwbId } : { candidates: u.slice(0, CANDIDATES) };
+}
+
+const fromIndex = Effect.fn("wetten.nameFromIndex")(function* (name: string, peildatum: string) {
+  const rows = yield* (yield* indexDb()).search({ query: name, peildatum, max: CANDIDATES });
+  const want = norm(name);
+  return oneOrMany(rows.filter((v) => isNamed(v, want)));
+});
+
+const fromLive = Effect.fn("wetten.nameFromLive")(function* (name: string, peildatum: string): Effect.fn.Return<Resolved, ToolFailure, ToolServices> {
+  const byAfkorting = oneOrMany(yield* liveSearch({ afkorting: name, peildatum, max: CANDIDATES }));
+  if (byAfkorting) return byAfkorting;
+  const byTitle = yield* liveSearch({ query: name, peildatum, max: CANDIDATES });
+  const want = norm(name);
+  const found = oneOrMany(byTitle.filter((v) => norm(v.titel) === want)) ?? oneOrMany(byTitle);
+  if (found) return found;
+  return yield* inputError(`Geen regeling gevonden voor '${name}' op ${peildatum}.`, "Zoek eerst met wetten_search en geef de bwb_id als wet.");
+});
+
+const resolveWet = Effect.fn("wetten.resolveWet")(function* (wet: WetInput, ref: ArtikelRef | undefined, peildatum: string, note: IndexNote): Effect.fn.Return<Resolved, ToolFailure, ToolServices> {
+  if ("bwbId" in wet) return { bwbId: wet.bwbId };
+  if ("jci" in wet) return { bwbId: wet.jci.bwbId };
+  const alias = aliasOf(wet.name, wet.boek, ref);
+  if (alias) return { bwbId: alias };
+  const indexed = note === "ready" ? yield* fromIndex(wet.name, peildatum) : undefined;
+  return indexed ?? (yield* fromLive(wet.name, peildatum));
+});
+
+// ---------- which version, which text ----------
+
+const indexVersion = Effect.fn("wetten.indexVersion")(function* (bwbId: string, ctx: Ctx, e: UpstreamError | SourceUnavailable): Effect.fn.Return<BwbVersion, UpstreamError | SourceUnavailable, ToolServices> {
+  const v = yield* (yield* indexDb()).byBwbId(bwbId, ctx.peildatum);
+  if (!v) return yield* e;
+  ctx.notes.push("versie niet live te controleren (SRU onbereikbaar): versie uit de lokale index, mogelijk verouderd");
+  return v;
+});
+
+const versionFor = Effect.fn("wetten.versionFor")(function* (bwbId: string, ctx: Ctx): Effect.fn.Return<BwbVersion | undefined, ToolFailure, ToolServices> {
+  return yield* liveSearch({ bwbId, peildatum: ctx.peildatum, max: 1, ttlSeconds: VERSION_TTL_S }).pipe(
+    Effect.map((vs) => vs[0]),
+    Effect.catchTags({ UpstreamError: (e) => indexVersion(bwbId, ctx, e), SourceUnavailable: (e) => indexVersion(bwbId, ctx, e) }),
+  );
+});
+
+function notToestand(url: string, message: string): UpstreamError {
+  return new UpstreamError({ source: SOURCE, status: 200, message, url, reason: "status" });
+}
+
+const download = Effect.fn("wetten.downloadToestand")(function* (url: string): Effect.fn.Return<string, UpstreamError | SourceUnavailable, Upstream> {
+  // the URL comes from an SRU record: only the repository's own host is fetched
+  if (URL.parse(url)?.hostname !== REPOSITORY_HOST) return yield* new UpstreamError({ source: SOURCE, status: 0, message: `Onverwachte toestand-URL: ${url}`, url, reason: "refused" });
+  const xml = yield* (yield* Upstream).text({ source: SOURCE, url, throttle: THROTTLE, headers: { accept: "application/xml" }, maxBytes: TOESTAND_MAX_BYTES, timeoutMs: TOESTAND_TIMEOUT_MS });
+  // a maintenance page or a cut-off body answers 200 too: never parsed, never stored
+  if (!isToestand(xml)) return yield* notToestand(url, "De repository gaf geen BWB-toestand terug (onderhoudspagina of afgebroken XML)");
+  return xml;
+});
+
+const loadToestand = Effect.fn("wetten.loadToestand")(function* (v: BwbVersion, peildatum: string): Effect.fn.Return<Toestand, UpstreamError | SourceUnavailable, ToolServices> {
+  const db = yield* indexDb();
+  const stored = yield* db.getLaw(v.bwbId, v.xmlUrl);
+  if (stored) return stored;
+  const t = parseToestand(yield* download(v.xmlUrl), peildatum);
+  yield* db.putLaw(v, t);
+  return t;
+});
+
+// ---------- output ----------
+
+function artikelRow(bwbId: string, a: Artikel, tekst: string, chars: number, ctx: Ctx): Record<string, unknown> {
+  const cut = boundText(tekst, chars);
+  return {
+    artikel: a.nr,
+    titel: a.kop ?? null,
+    pad: a.pad,
+    status: a.status,
+    in_werking_sinds: a.inWerking ?? null,
+    gewijzigd_bij: a.bron ?? null,
+    url: jciUrl(bwbId, a.nr, ctx.peildatum, ctx.today),
+    tekst: cut.text,
+    ...(cut.truncated ? { ingekort: true } : {}),
+  };
+}
+
+function refLabel(ref: ArtikelRef): string {
+  return `${ref.artikel}${ref.lid ? ` lid ${ref.lid}` : ""}${ref.onderdeel ? ` sub ${ref.onderdeel}` : ""}`;
+}
+
+function oneArtikel(v: BwbVersion, t: Toestand, plan: RefPlan, ctx: Ctx): Record<string, unknown> | ToolInputError {
+  const sel = selectArtikel(t, plan.ref);
+  if ("artikel" in sel) return { artikelen: [artikelRow(v.bwbId, sel.artikel, sel.tekst, ctx.chars, ctx)] };
+  if (plan.suggestion) return inputError(`Artikel '${refLabel(plan.ref)}' staat niet in ${v.titel}.`, `Bedoel je '${plan.suggestion}'? Een dubbele punt scheidt hoofdstuk en artikel (3:4).`);
+  const near = sel.suggestions.length > 0 ? ` Dichtstbij: ${sel.suggestions.join(", ")}.` : "";
+  ctx.notes.push(`Artikel ${refLabel(plan.ref)} niet gevonden in deze versie (${v.geldigVanaf}).${near}`);
+  return { artikelen: [], suggesties: sel.suggestions };
+}
+
+/** Rows for every hit until `chars` is spent across them; what did not fit is counted in a note. */
+function hitRows(v: BwbVersion, hits: readonly Artikel[], ctx: Ctx): Record<string, unknown>[] {
+  const rows: Record<string, unknown>[] = [];
+  let left = ctx.chars;
+  for (const a of hits.slice(0, MAX_HITS)) {
+    if (left <= 0) break;
+    rows.push(artikelRow(v.bwbId, a, a.tekst, left, ctx));
+    left -= a.tekst.length;
+  }
+  if (rows.length < hits.length) ctx.notes.push(`${hits.length} artikelen gevonden, ${rows.length} getoond: verfijn de zoekterm of verhoog chars`);
+  return rows;
+}
+
+/** Without FTS storage (cache disabled) the parsed artikelen are searched in memory: every word, as a prefix. */
+function searchInMemory(t: Toestand, zoekterm: string): Artikel[] {
+  const words = zoekterm.toLowerCase().match(WORD) ?? [];
+  const res = words.map((w) => new RegExp(`(?:^|[^\\p{L}\\p{N}])${w}`, "u"));
+  return t.artikelen.filter((a) => {
+    const hay = `${a.kop ?? ""} ${a.tekst}`.toLowerCase();
+    return res.every((re) => re.test(hay));
+  });
+}
+
+const matching = Effect.fn("wetten.matchingArtikelen")(function* (v: BwbVersion, t: Toestand, zoekterm: string, ctx: Ctx) {
+  const db = yield* indexDb();
+  const hits = (yield* db.state()).available ? yield* db.searchArtikelen(v.bwbId, v.xmlUrl, zoekterm) : searchInMemory(t, zoekterm);
+  if (hits.length === 0) ctx.notes.push(`Geen artikelen met alle woorden '${zoekterm}' in deze versie.`);
+  return { artikelen: hitRows(v, hits, ctx) };
+});
+
+function contents(t: Toestand, ctx: Ctx): Record<string, unknown> {
+  const inhoud = t.artikelen.slice(0, TOC_ARTIKELEN).map((a) => ({ artikel: a.nr, titel: a.kop ?? null, pad: a.pad }));
+  if (t.artikelen.length > TOC_ARTIKELEN) ctx.notes.push(`inhoud: de eerste ${TOC_ARTIKELEN} van ${t.artikelen.length} artikelen; vraag een artikel of gebruik zoekterm`);
+  const begin = boundText(t.artikelen.map((a) => `${a.label}\n${a.tekst}`).join("\n\n"), ctx.chars);
+  return { artikelen_totaal: t.artikelen.length, inhoud, begin: begin.text, ...(begin.truncated ? { ingekort: true } : {}) };
+}
+
+const body = Effect.fn("wetten.textBody")(function* (v: BwbVersion, t: Toestand, input: TextInput, plan: RefPlan | undefined, ctx: Ctx): Effect.fn.Return<Record<string, unknown>, ToolInputError, ToolServices> {
+  if (plan) {
+    const one = oneArtikel(v, t, plan, ctx);
+    return one instanceof ToolInputError ? yield* one : one;
+  }
+  if (input.zoekterm) return yield* matching(v, t, input.zoekterm, ctx);
+  return contents(t, ctx);
+});
+
+function regeling(v: BwbVersion, t: Toestand, peildatum: string): Record<string, unknown> {
+  return {
+    bwb_id: v.bwbId,
+    regeling: t.citeertitel ?? v.titel,
+    type: v.type,
+    peildatum,
+    versie_geldig_vanaf: v.geldigVanaf,
+    versie_geldig_tot: v.geldigTot,
+    xml_url: v.xmlUrl,
+  };
+}
+
+function candidatesAnswer(input: TextInput, vs: readonly BwbVersion[], ctx: Ctx): Record<string, unknown> {
+  return {
+    wet: input.wet,
+    peildatum: ctx.peildatum,
+    kandidaten: vs.map((v) => ({ bwb_id: v.bwbId, titel: v.titel, type: v.type, url: jciUrl(v.bwbId, undefined, ctx.peildatum, ctx.today) })),
+    let: [`Meerdere regelingen passen bij '${input.wet}': geef de bwb_id van de bedoelde als wet.`],
+  };
+}
+
+function withNotes(out: Record<string, unknown>, notes: readonly string[]): Record<string, unknown> {
+  return notes.length > 0 ? { ...out, let: notes } : out;
+}
+
+export const readLaw = Effect.fn("wetten.readLaw")(function* (input: TextInput): Effect.fn.Return<Record<string, unknown>, ToolFailure, ToolServices> {
+  const today = dayAt(yield* Clock.currentTimeMillis);
+  const ctx: Ctx = { peildatum: input.peildatum ?? today, today, chars: input.chars, notes: [] };
+  const wet = parseWetInput(input.wet);
+  const plan = planOf(wet, input.artikel);
+  if (plan instanceof ToolInputError) return yield* plan;
+  const note = yield* ensureIndex();
+  if ((yield* AppConfig).cacheDisabled) ctx.notes.push("cache uitgeschakeld (CACHE_DISABLED): tekst live opgehaald en niet bewaard");
+  const resolved = yield* resolveWet(wet, plan?.ref, ctx.peildatum, note);
+  if ("candidates" in resolved) return candidatesAnswer(input, resolved.candidates, ctx);
+  const v = yield* versionFor(resolved.bwbId, ctx);
+  if (!v) return withNotes({ bwb_id: resolved.bwbId, peildatum: ctx.peildatum, artikelen: [] }, [`Geen versie van ${resolved.bwbId} geldig op ${ctx.peildatum} (nog niet of niet meer in werking).`, ...ctx.notes]);
+  const t = yield* loadToestand(v, ctx.peildatum);
+  const out = yield* body(v, t, input, localPlan(plan, v.bwbId), ctx);
+  return withNotes({ ...regeling(v, t, ctx.peildatum), ...out }, ctx.notes);
+});
