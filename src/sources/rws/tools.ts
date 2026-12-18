@@ -3,12 +3,13 @@
  * live per area (locations.ts, …). Recipes and caveats live in the rws skill.
  */
 import { Schema } from "effect";
-import { intDefault, oneOf, oneOfDefault, optBool, optInt, optOneOf, optStr, str, strDefault, strList, type StrOptions } from "../../core/schema.ts";
+import { intDefault, oneOf, oneOfDefault, optBool, optInt, optNum, optOneOf, optStr, str, strDefault, strList, type StrOptions } from "../../core/schema.ts";
 import { defineTool, type ToolDef } from "../../core/tool.ts";
 import { countAccidents, GROUP_VALUES, listAccidents } from "./accidents.ts";
 import { FIRST_YEAR, LAST_YEAR } from "./bron.ts";
 import { findLocations } from "./locations.ts";
 import { rawDdapi, SERVICES, type Service } from "./raw.ts";
+import { roadInfo } from "./roads.ts";
 import { waterNow, waterSeries } from "./water.ts";
 
 const locationsTool = defineTool({
@@ -108,6 +109,21 @@ const accidentsTool = defineTool({
   handler: (input) => listAccidents(input),
 });
 
+const roadTool = defineTool({
+  name: "rws_road",
+  title: "Dutch A or N road: managers, km range, what is at a km",
+  description:
+    "A national or provincial road from the Nationaal Wegenbestand. Without km: road managers (beheerders) with their km " +
+    "ranges. With km: per carriageway the hectometre post, lat/lon, street, place, gemeente, manager and speed limit (day/night).",
+  parameters: Schema.Struct({
+    wegnummer: str("Road number, e.g. 'A2', 'N201'.", { trim: true, min: 2 }),
+    km: optNum("Kilometre (hectometre post / 10), e.g. 45 or 45.3.", { min: 0, max: 400 }),
+  }),
+  positional: ["wegnummer"],
+  readOnly: true,
+  handler: (input) => roadInfo(input),
+});
+
 const SERVICE_NAMES = Object.keys(SERVICES) as [Service, ...Service[]];
 
 const rawTool = defineTool({
@@ -125,4 +141,4 @@ const rawTool = defineTool({
   handler: (input) => rawDdapi(input),
 });
 
-export const tools: ToolDef[] = [waterNowTool, waterSeriesTool, locationsTool, accidentCountTool, accidentsTool, rawTool];
+export const tools: ToolDef[] = [waterNowTool, waterSeriesTool, locationsTool, accidentCountTool, accidentsTool, roadTool, rawTool];

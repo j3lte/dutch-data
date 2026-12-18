@@ -9,6 +9,7 @@ import {
   oneOfDefault,
   optBool,
   optInt,
+  optNum,
   optNumList,
   optOneOf,
   optStr,
@@ -207,5 +208,21 @@ describe("refine (zod's .refine())", () => {
   test("adds nothing to the JSON Schema", () => {
     const plain = Schema.Struct({ d: optStr("Day.", { pattern: DAY.pattern, message: DAY.message }) });
     expect(inputJsonSchema(s)).toEqual(inputJsonSchema(plain));
+  });
+});
+
+describe("optNum", () => {
+  const S = Schema.Struct({ km: optNum("Kilometre.", { min: 0, max: 400 }) });
+  test("decimals within range decode; out of range, NaN and strings fail; absent is fine", () => {
+    expect(Exit.isSuccess(decode(S, { km: 45.3 }))).toBe(true);
+    expect(Exit.isSuccess(decode(S, {}))).toBe(true);
+    expect(Exit.isFailure(decode(S, { km: 401 }))).toBe(true);
+    expect(Exit.isFailure(decode(S, { km: Number.NaN }))).toBe(true);
+    expect(Exit.isFailure(decode(S, { km: "45" }))).toBe(true);
+  });
+  test("JSON Schema: number with bounds and description, not required", () => {
+    const js = inputJsonSchema(S) as { properties: { km: Record<string, unknown> }; required?: string[] };
+    expect(js.properties.km).toMatchObject({ type: "number", description: "Kilometre.", minimum: 0, maximum: 400 });
+    expect(js.required ?? []).not.toContain("km");
   });
 });
