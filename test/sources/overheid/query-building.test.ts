@@ -151,6 +151,17 @@ describe("ArcGIS / WFS / OGC filters", () => {
       '<fes:Filter xmlns:fes="http://www.opengis.net/fes/2.0"><fes:PropertyIsGreaterThanOrEqualTo><fes:ValueReference>n</fes:ValueReference><fes:Literal>5</fes:Literal></fes:PropertyIsGreaterThanOrEqualTo></fes:Filter>',
     );
   });
+  test("FES 2.0 filter with a bbox: BBOX inside the And (lat lon corners for the EPSG:4326 URN)", () => {
+    const env =
+      '<fes:BBOX><gml:Envelope xmlns:gml="http://www.opengis.net/gml/3.2" srsName="urn:ogc:def:crs:EPSG::4326">' +
+      "<gml:lowerCorner>52 5</gml:lowerCorner><gml:upperCorner>52.2 5.2</gml:upperCorner></gml:Envelope></fes:BBOX>";
+    const f = fesFilter([parseCond("naam=Utrecht")], [5, 52, 5.2, 52.2])!;
+    expect(f).toContain("<fes:And><fes:PropertyIsEqualTo>");
+    expect(f).toContain(env);
+    expect(f.indexOf(env)).toBeGreaterThan(f.indexOf("PropertyIsEqualTo"));
+    // no filters: no FES at all (the bbox goes as KVP)
+    expect(fesFilter([], [5, 52, 5.2, 52.2])).toBeUndefined();
+  });
   test("CQL2-text", () => {
     expect(cql2([parseCond("naam~berg"), parseCond("code>=10"), parseCond("p!=Utrecht")], true)).toBe(
       "CASEI(naam) LIKE CASEI('%berg%') AND code >= 10 AND p <> 'Utrecht'",

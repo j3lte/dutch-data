@@ -30,7 +30,17 @@ const FES_TAG: Record<Exclude<Cond["op"], "~">, string> = {
 /** wildCard, singleChar and escapeChar of our PropertyIsLike: literal in a value only when escaped with `!`. */
 const FES_LIKE_SPECIAL = /[*.!]/g;
 
-export function fesFilter(cs: readonly Cond[]): string | undefined {
+/** FES BBOX on the default geometry; the EPSG:4326 URN puts latitude first. */
+function fesBbox(b: readonly number[]): string {
+  const [minLon, minLat, maxLon, maxLat] = b;
+  return (
+    '<fes:BBOX><gml:Envelope xmlns:gml="http://www.opengis.net/gml/3.2" srsName="urn:ogc:def:crs:EPSG::4326">' +
+    `<gml:lowerCorner>${minLat} ${minLon}</gml:lowerCorner><gml:upperCorner>${maxLat} ${maxLon}</gml:upperCorner></gml:Envelope></fes:BBOX>`
+  );
+}
+
+/** FES 2.0 filter for the conditions, ANDed with a BBOX when given (WFS 2.0 KVP takes a filter or a bbox, not both). */
+export function fesFilter(cs: readonly Cond[], bbox?: readonly number[]): string | undefined {
   if (!cs.length) return undefined;
   const parts = cs.map((c) => {
     const v = `<fes:ValueReference>${escapeXml(c.veld)}</fes:ValueReference>`;
@@ -39,6 +49,7 @@ export function fesFilter(cs: readonly Cond[]): string | undefined {
     const tag = FES_TAG[c.op];
     return `<fes:${tag}>${v}<fes:Literal>${escapeXml(c.waarde)}</fes:Literal></fes:${tag}>`;
   });
+  if (bbox) parts.push(fesBbox(bbox));
   const body = parts.length === 1 ? (parts[0] as string) : `<fes:And>${parts.join("")}</fes:And>`;
   return `<fes:Filter xmlns:fes="http://www.opengis.net/fes/2.0">${body}</fes:Filter>`;
 }
@@ -81,15 +92,13 @@ interface Paged {
   complete: boolean;
 }
 
-/** FES filter, else bbox: WFS 2.0 KVP takes only one of them (a dropped bbox gets a note). */
+/** FES filter (with the bbox inside it), else a KVP bbox: WFS 2.0 KVP takes only one of the two. */
 function wfsQuery(base: string, type: string, s: Spec): WfsQuery {
-  const filter = fesFilter(s.filters);
+  const filter = fesFilter(s.filters, s.bbox);
   const common = getFeatureParams(type);
   const notes: string[] = [];
-  if (filter) {
-    common.filter = filter;
-    if (s.bbox) notes.push("bbox genegeerd: WFS 2.0 combineert geen filter met bbox");
-  } else if (s.bbox) common.bbox = `${s.bbox.join(",")},urn:ogc:def:crs:EPSG::4326`;
+  if (filter) common.filter = filter;
+  else if (s.bbox) common.bbox = `${s.bbox.join(",")},urn:ogc:def:crs:EPSG::4326`;
   return { base, type, common, notes };
 }
 
