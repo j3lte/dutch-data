@@ -149,3 +149,14 @@ test("a 3.4 MB toestand parses linearly", () => {
   expect(t.artikelen.length).toBe(5 * reps);
   expect(ms).toBeLessThan(500);
 });
+
+test("meta-data (bron publications, dates) never reaches the text or the citeertitel", () => {
+  const meta = `<meta-data><brondata><oorspronkelijk><publicatie soort="Stb"><publicatiejaar>1991</publicatiejaar><publicatienr>600</publicatienr><uitgiftedatum isodatum="1991-12-18">18-12-1991</uitgiftedatum></publicatie></oorspronkelijk></brondata></meta-data>`;
+  const xml = `<toestand><citeertitel status="officieel">Burgerlijk Wetboek Boek 6${meta}</citeertitel>
+    <artikel bwb-ng-variabel-deel="/Boek6/Artikel1" label="Artikel 1"><kop><label>Artikel</label><nr>1</nr></kop><al>Verbintenissen kunnen slechts ontstaan, indien dit uit de wet voortvloeit.</al>${meta}</artikel>
+    <artikel bwb-ng-variabel-deel="/Boek6/Artikel2" label="Artikel 2"><kop><nr>2</nr></kop><lid><lidnr>1</lidnr><al>Eerste lid.</al>${meta}</lid></artikel></toestand>`;
+  const t = parseToestand(xml, PEIL);
+  expect(t.citeertitel).toBe("Burgerlijk Wetboek Boek 6");
+  expect(t.artikelen[0]?.tekst).toBe("Verbintenissen kunnen slechts ontstaan, indien dit uit de wet voortvloeit.");
+  expect(t.artikelen[1]?.tekst).toBe("1. Eerste lid.");
+});

@@ -6,7 +6,7 @@
  * deep (a lijst inside a li), so list items are NOT read with `elements`: a lid is flattened to lines by a fixed
  * number of regex passes, which does not care about nesting.
  */
-import { attr, ENTITY_CASE, elements, firstElement, firstText } from "../../lib/xml-scan.ts";
+import { attr, ENTITY_CASE, elements, firstElement, firstText, text } from "../../lib/xml-scan.ts";
 import { decode } from "../../lib/xml.ts";
 import type { ArtikelRef } from "./refs.ts";
 
@@ -38,6 +38,8 @@ export interface Toestand {
 
 const TOESTAND_ROOT = /<toestand[\s>]/;
 const LIDNR = /<lidnr\b[^>]*>[\s\S]*?<\/lidnr>/g;
+// bron publications and dates (`<meta-data><brondata>…`) inside citeertitel, artikel and lid: never part of the text
+const META = /<meta-data\b[\s\S]*?<\/meta-data>/g;
 // entry/row/br separate too: bare `<entry>a</entry><entry>b</entry>` must not read "ab"
 const BLOCK_OPEN = /<(?:li|al|lijst|entry|row|br)(?=[\s>/])[^>]*>/g;
 const BLOCK_CLOSE = /<\/(?:al|li|lijst|entry|row)>/g;
@@ -63,7 +65,8 @@ export function isToestand(xml: string): boolean {
 
 export function parseToestand(xml: string, peildatum: string): Toestand {
   const artikelen = elements(xml, "artikel").map((e) => parseArtikel(e.open, e.inner, peildatum));
-  const citeertitel = firstText(xml, "citeertitel");
+  const citeEl = firstElement(xml, "citeertitel");
+  const citeertitel = citeEl ? text(citeEl.inner.replace(META, "")) : undefined;
   return citeertitel ? { citeertitel, artikelen } : { artikelen };
 }
 
@@ -124,6 +127,7 @@ function spaceSegment(seg: string): string {
 /** Inner XML of a lid or artikel → one line per `<al>`/`<li>`, a li's number kept in front ("a. text"). */
 function flatten(inner: string): string[] {
   const flat = inner
+    .replace(META, "")
     .replace(LIDNR, "")
     .replace(LI_NR_END, " ")
     .replace(BLOCK_OPEN, "\n")
