@@ -93,7 +93,7 @@ function quote(s: string): string {
 interface Attempt {
   p: Params;
   approx: boolean;
-  /** A place query: take the best of AREA_ROWS docs whose name holds every word (see pickPlace), not the first doc. */
+  /** A place query: the best of AREA_ROWS docs (see placeOrStreet), not the first doc. */
   place?: boolean;
 }
 
@@ -146,21 +146,76 @@ function textAttempts(s: string): Attempt[] {
 
 /** For a point: the town before the gemeente of the same name (the gemeente centroid can lie far outside it). */
 const PLACE_RANK: Record<string, number> = { woonplaats: 0, gemeente: 1, wijk: 2, buurt: 3 };
+const MARKS = /\p{M}/gu;
+const CURLY = /[\u2018\u2019]/g;
+/** Abbreviations in place names: "St. Michielsgestel" is Sint-Michielsgestel. */
+const ABBREV: Record<string, string> = { st: "sint" };
+const NAME_SPLIT = /[\s,\-()/]+/;
+const EDGE_PUNCT = /^[^\p{L}\p{N}']+|[^\p{L}\p{N}]+$/gu;
+
+/** Lower case without accents, with straight apostrophes: "Súdwest-Fryslân" and "sudwest-fryslan" compare equal. */
+function fold(s: string): string {
+  return s.normalize("NFD").replace(MARKS, "").replace(CURLY, "'").toLowerCase();
+}
+
+/** The words of a text, folded, without edge punctuation ("St." → "st", "Sint-Michielsgestel" → "sint", "michielsgestel"). */
+function wordsOf(s: string): string[] {
+  return fold(quote(s))
+    .split(NAME_SPLIT)
+    .map((w) => ABBREV[w.replace(EDGE_PUNCT, "")] ?? w.replace(EDGE_PUNCT, ""))
+    .filter(Boolean);
+}
+
+/** The input words that start no word of the name ("den" starts no word of "De Wolden"). */
+function missing(name: string, words: readonly string[]): string[] {
+  const n = wordsOf(name);
+  return words.filter((w) => !n.some((x) => x.startsWith(w)));
+}
+
+/** The gemeente's own town: same gemeentecode and bare name ("Gemeente 's-Gravenhage" → woonplaats 's-Gravenhage). */
+function townOf(top: LocDoc, docs: readonly LocDoc[]): LocDoc {
+  if (top.type !== "gemeente") return top;
+  const name = fold(bareName(top));
+  return docs.find((d) => d.type === "woonplaats" && d.gemeentecode === top.gemeentecode && fold(bareName(d)) === name) ?? top;
+}
 
 /**
- * The place a place query meant, or undefined to fall through to the street lookup: only a doc whose name holds every
- * word of the text ("Coolsingel Rotterdam" is no name of Gemeente Rotterdam), exact name first, then PLACE_RANK.
+ * The best place doc and the input words its name lacks. A doc holding every word wins (exact name, PLACE_RANK, server
+ * order); else the server's top doc stands, as it also matches synonyms ("Den Haag" is 's-Gravenhage), as its town.
  */
-function pickPlace(docs: readonly LocDoc[], text: string): LocDoc | undefined {
-  const q = quote(text).trim().toLowerCase();
-  const words = q.split(WORDS).filter(Boolean);
-  const keyed = docs
-    .map((d, i) => ({ d, name: d.weergavenaam.toLowerCase(), i }))
-    .filter((x) => words.every((w) => x.name.includes(w)))
-    .map((x) => ({ d: x.d, k: [bareName(x.d) === q ? 0 : 1, PLACE_RANK[x.d.type ?? ""] ?? 5, x.i] }));
-  keyed.sort((a, b) => compareKeys(a.k, b.k));
-  return keyed[0]?.d;
+function pickPlace(docs: readonly LocDoc[], text: string): { doc: LocDoc; rest: string[] } | undefined {
+  const top = docs[0];
+  if (!top) return undefined;
+  const words = wordsOf(text);
+  const q = words.join(" ");
+  const full = docs
+    .map((d, i) => ({ d, i }))
+    .filter((x) => missing(x.d.weergavenaam, words).length === 0)
+    .map((x) => ({ d: x.d, k: [wordsOf(bareName(x.d)).join(" ") === q ? 0 : 1, PLACE_RANK[x.d.type ?? ""] ?? 5, x.i] }));
+  full.sort((a, b) => compareKeys(a.k, b.k));
+  if (full[0]) return { doc: full[0].d, rest: [] };
+  return { doc: townOf(top, docs), rest: missing(top.weergavenaam, words) };
 }
+
+/** The street part of a weg/adres name: "Coolsingel, Rotterdam" → "Coolsingel". */
+function streetPart(d: LocDoc): string {
+  return d.weergavenaam.split(",")[0] ?? "";
+}
+
+/**
+ * A place query: the place whose name holds every word; else, when the leftover words name the street the next
+ * attempt finds ("Coolsingel Rotterdam"), that street; else the best place anyway, as PDOK also matches synonyms
+ * ("Den Haag" is 's-Gravenhage) and the street query then finds only look-alikes ("De Haag, Brakel").
+ */
+const placeOrStreet = Effect.fn("shared.pdok.placeOrStreet")(function* (c: PdokCaller, a: Attempt, next: Attempt | undefined): PdokFn<Loc | undefined> {
+  const best = pickPlace(yield* askAll(c, a.p), String(a.p.q));
+  if (!best) return undefined;
+  if (best.rest.length && next) {
+    const st = yield* ask(c, next.p);
+    if (st && missing(streetPart(st), best.rest).length === 0) return yield* fromLoc(st, next.approx);
+  }
+  return yield* fromLoc(best.doc, a.approx);
+});
 
 /** The queries to try for an input, best first: a CBS code, a postcode, else an address or place. */
 export function attemptsFor(s: string): Attempt[] {
@@ -177,8 +232,14 @@ export const locate = Effect.fn("shared.pdok.locate")(function* (c: PdokCaller, 
   const m = s.match(LATLON);
   if (m) return yield* nearestAddress(c, s, Number(m[1]), Number(m[2]));
   // fallbacks depend on the previous answer: sequential
-  for (const a of attemptsFor(s)) {
-    const d = a.place ? pickPlace(yield* askAll(c, a.p), String(a.p.q)) : yield* ask(c, a.p);
+  const attempts = attemptsFor(s);
+  for (const [i, a] of attempts.entries()) {
+    if (a.place) {
+      const l = yield* placeOrStreet(c, a, attempts[i + 1]);
+      if (l) return l;
+      continue;
+    }
+    const d = yield* ask(c, a.p);
     if (d) return yield* fromLoc(d, a.approx);
   }
   return yield* inputError(`location not found: ${input}`, "Try 'Straat 12, Plaats', a postcode with huisnummer ('3511AB 99') or a gemeente/wijk/buurt code.");

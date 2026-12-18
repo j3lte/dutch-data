@@ -151,3 +151,53 @@ describe("locate: places and streets (#23)", () => {
     expect(l.naam).toBe("Lombok-Oost, Utrecht, Utrecht");
   });
 });
+
+describe("locate: names the place query matches by synonym or spelling (#23 review)", () => {
+  /** A place query answers `places`; any other query a street that only looks alike, far away. */
+  function world2(places: Record<string, string>[], street: Record<string, string> = { type: "weg", weergavenaam: "De Haag, Brakel", centroide_ll: "POINT(5.09 51.82)", gemeentecode: "0297" }) {
+    return (u: URL) => (/type:\(gemeente/.test(u.searchParams.get("fq") ?? "") ? docs(...places) : docs(street));
+  }
+  const SGRAVENHAGE = [
+    { type: "gemeente", weergavenaam: "Gemeente 's-Gravenhage", centroide_ll: "POINT(4.29 52.07)", gemeentecode: "0518" },
+    { type: "woonplaats", weergavenaam: "'s-Gravenhage, 's-Gravenhage, Zuid-Holland", centroide_ll: "POINT(4.31 52.08)", gemeentecode: "0518" },
+  ];
+
+  test("'Den Haag' stays 's-Gravenhage (the town), not a look-alike street elsewhere", async () => {
+    const l = await runTest(locate(CALLER, "Den Haag"), { route: world2(SGRAVENHAGE) });
+    expect(l).toEqual({ naam: "'s-Gravenhage, 's-Gravenhage, Zuid-Holland", type: "woonplaats", lat: 52.08, lon: 4.31, gemeente: "GM0518" });
+  });
+
+  test("a look-alike that holds more words does not beat the server's top doc ('Den' starts Den Helder, not De Wolden)", async () => {
+    const lookalikes = [
+      { type: "gemeente", weergavenaam: "Gemeente De Wolden", centroide_ll: "POINT(6.37 52.7)", gemeentecode: "1690" },
+      { type: "gemeente", weergavenaam: "Gemeente Den Helder", centroide_ll: "POINT(4.76 52.96)", gemeentecode: "0400" },
+    ];
+    const haag = { type: "weg", weergavenaam: "Haagweg, Den Helder", centroide_ll: "POINT(4.75 52.95)" };
+    const l = await runTest(locate(CALLER, "Den Haag"), { route: world2([...SGRAVENHAGE, ...lookalikes], haag) });
+    expect(l.naam).toBe("'s-Gravenhage, 's-Gravenhage, Zuid-Holland");
+  });
+
+  test.each([
+    ["accents", "Sudwest-Fryslan", "Gemeente Súdwest-Fryslân"],
+    ["a curly apostrophe", "’s-Hertogenbosch", "Gemeente 's-Hertogenbosch"],
+    ["an abbreviation with a dot", "St. Michielsgestel", "Gemeente Sint-Michielsgestel"],
+  ])("%s: the place, one request", async (_n, input, name) => {
+    const l = await runTest(locate(CALLER, input), { route: world2([{ type: "gemeente", weergavenaam: name, centroide_ll: "POINT(5 52)" }]) });
+    expect(l.naam).toBe(name);
+    expect(world().calls).toHaveLength(1);
+  });
+
+  test("a gemeente with no woonplaats of its name stays the gemeente", async () => {
+    const places = [
+      { type: "gemeente", weergavenaam: "Gemeente Haarlemmermeer", centroide_ll: "POINT(4.7 52.3)" },
+      { type: "woonplaats", weergavenaam: "Hoofddorp, Haarlemmermeer, Noord-Holland", centroide_ll: "POINT(4.69 52.3)" },
+    ];
+    expect((await runTest(locate(CALLER, "Haarlemmermeer"), { route: world2(places) })).type).toBe("gemeente");
+  });
+
+  test("no place at all: the street query answers, as before", async () => {
+    const street = { type: "weg", weergavenaam: "Coolsingel, Rotterdam", centroide_ll: "POINT(4.479 51.92)" };
+    const l = await runTest(locate(CALLER, "Coolsingel, 3011AD"), { route: world2([], street) });
+    expect(l.naam).toBe("Coolsingel, Rotterdam");
+  });
+});
