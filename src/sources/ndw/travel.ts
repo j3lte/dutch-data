@@ -116,6 +116,8 @@ const loadMeasured = Effect.fn("ndw.travelMeasured")(function* () {
 
 const cached = Effect.fn("ndw.travelCached")(function* () {
   const cache = yield* Cache;
+  // sequential on purpose: opendata.ndw.nu answers 429 after a few big downloads within minutes (AGENTS.md); the two
+  // feeds are never fetched in parallel
   const sites = yield* cache.cached({ source: SOURCE, key: "travel-sites:v1", ttlSeconds: WEEK_S, staleSeconds: 4 * WEEK_S }, loadSites());
   const measured = yield* cache.cached({ source: SOURCE, key: "travel-data:v1", ttlSeconds: 60, staleSeconds: 600 }, loadMeasured());
   return { sites, measured };
