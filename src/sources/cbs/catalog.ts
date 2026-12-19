@@ -152,25 +152,25 @@ const memoized = Effect.fn("cbs.memoized")(function* (key: string, load: Effect.
 
 /** CBS catalog (nl + en, all statuses). Shared, do not mutate the entries. */
 export function catalog(): Effect.Effect<CatEntry[], CbsError, CatalogServices> {
-  return Effect.map(memoized("catalog", fetchCatalog()), (i) => i.entries);
+  return Effect.map(memoized("catalog2", fetchCatalog()), (i) => i.entries);
 }
 
 /** The CBS catalog by lower-case table id. Shared, do not mutate. */
 export function catalogById(): Effect.Effect<Map<string, CatEntry>, CbsError, CatalogServices> {
-  return Effect.map(memoized("catalog", fetchCatalog()), (i) => i.byId);
+  return Effect.map(memoized("catalog2", fetchCatalog()), (i) => i.byId);
 }
 
 /** dataderden.cbs.nl catalog. Shared, do not mutate the entries. */
 export function catalogDerden(): Effect.Effect<CatEntry[], CbsError, CatalogServices> {
-  return Effect.map(memoized("catalog-derden", fetchDerden()), (i) => i.entries);
+  return Effect.map(memoized("catalog-derden2", fetchDerden()), (i) => i.entries);
 }
 
 /** Find a table by id (case-insensitive): CBS first, then dataderden. */
 export const findTable = Effect.fn("cbs.findTable")(function* (id: string): Effect.fn.Return<CatEntry, CbsError | ToolInputError, CatalogServices> {
   const k = id.trim().toLowerCase();
-  const hit = (yield* memoized("catalog", fetchCatalog())).byId.get(k);
+  const hit = (yield* memoized("catalog2", fetchCatalog())).byId.get(k);
   if (hit) return hit;
-  const d = (yield* memoized("catalog-derden", fetchDerden())).byId.get(k);
+  const d = (yield* memoized("catalog-derden2", fetchDerden())).byId.get(k);
   if (d) return d;
   return yield* inputError(`table ${id} not found in the CBS or dataderden catalog`, "Find table ids with cbs_search_tables.");
 });
