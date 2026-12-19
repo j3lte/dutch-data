@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { Effect } from "effect";
+import { Clock, Effect, Layer } from "effect";
 import { TestClock } from "effect/testing";
+import { SqliteFiles } from "../../../src/core/db.ts";
 import { CacheStore } from "../../../src/core/cache/store.ts";
 import { openDb } from "../../../src/db/index.ts";
 import {
@@ -150,6 +151,63 @@ describe("versions", () => {
     expect(r.stBefore.generation).toBeNull();
     expect(r.st).toMatchObject({ available: true, generation: 1, builtAt: 1000, coverage: { from: "2026-12-18", to: "2026-12-18" } });
     expect(r.after.length).toBeGreaterThan(0);
+  });
+
+  test("an upsert of an unchanged row does not touch the row or its FTS entry; a changed column does", async () => {
+    const r = await runTest(
+      Effect.gen(function* () {
+        const file = join(world().cacheDir, INDEX_FILE);
+        const db = yield* indexDb();
+        const gen = yield* seed(db, [AWB, ...OTHERS]);
+        // a counter on every UPDATE of versions: the versions_au trigger (FTS delete + insert) fires with it
+        const raw = yield* Effect.promise(() => openDb(file));
+        raw.exec("CREATE TABLE touched (n INTEGER); CREATE TRIGGER touch_au AFTER UPDATE ON versions BEGIN INSERT INTO touched VALUES (NEW.id); END;");
+        const count = () => raw.prepare("SELECT count(*) AS n FROM touched").get<{ n: number }>()?.n ?? -1;
+        const ftsSize = () => raw.prepare("SELECT count(*) AS n FROM versions_fts_docsize").get<{ n: number }>()?.n ?? -1;
+        const sizeBefore = ftsSize();
+        const hitsBefore = (yield* db.search({ query: "rechterlijke", peildatum: "2026-12-18", max: 5 })).length;
+        yield* db.upsertVersions(gen, [AWB, ...OTHERS]);
+        const unchanged = count();
+        const other = OTHERS[0];
+        if (!other) throw new Error("fixture");
+        yield* db.upsertVersions(gen, [{ ...other, toestandUri: "https://example.test/other" }]);
+        const afterUri = count();
+        yield* db.upsertVersions(gen, [{ ...other, toestandUri: "https://example.test/other", geldigTot: "2030-01-01" }]);
+        const afterTot = count();
+        const hits = yield* db.search({ query: "rechterlijke", peildatum: "2026-12-18", max: 5 });
+        const sizeAfter = ftsSize();
+        raw.close();
+        return { unchanged, afterUri, afterTot, hitsBefore, hits: hits.length, sizeBefore, sizeAfter };
+      }),
+    );
+    expect(r.unchanged).toBe(0);
+    expect(r.afterUri).toBe(1);
+    expect(r.afterTot).toBe(2);
+    expect(r.hits).toBe(r.hitsBefore);
+    expect(r.sizeAfter).toBe(r.sizeBefore);
+  });
+
+  test("an unchanged row upserted without citeertitel and afkorting keeps the stored values and is not touched", async () => {
+    const r = await runTest(
+      Effect.gen(function* () {
+        const file = join(world().cacheDir, INDEX_FILE);
+        const db = yield* indexDb();
+        const named = { ...AWB, citeertitel: "Awb", afkorting: "Awb-kort" };
+        const gen = yield* seed(db, [named]);
+        const raw = yield* Effect.promise(() => openDb(file));
+        raw.exec("CREATE TABLE touched (n INTEGER); CREATE TRIGGER touch_au AFTER UPDATE ON versions BEGIN INSERT INTO touched VALUES (NEW.id); END;");
+        const { citeertitel: _c, afkorting: _a, ...bare } = named;
+        yield* db.upsertVersions(gen, [bare]);
+        const out = {
+          touched: raw.prepare("SELECT count(*) AS n FROM touched").get<{ n: number }>()?.n,
+          row: raw.prepare("SELECT citeertitel, afkorting FROM versions WHERE bwb_id = ?").get<{ citeertitel: string; afkorting: string }>(AWB.bwbId),
+        };
+        raw.close();
+        return out;
+      }),
+    );
+    expect(r.touched).toBe(0);
+    expect(r.row).toEqual({ citeertitel: "Awb", afkorting: "Awb-kort" });
   });
 
   test("a builder whose generation was taken over can neither write nor switch it in", async () => {
@@ -368,6 +426,170 @@ describe("lease", () => {
   });
 });
 
+async function readAt(file: string, xmlUrl: string): Promise<number | undefined> {
+  const db = await openDb(file);
+  try {
+    return db.prepare("SELECT read_at FROM laws WHERE xml_url = ?").get<{ read_at: number }>(xmlUrl)?.read_at;
+  } finally {
+    db.close();
+  }
+}
+
+describe("one artikel and read_at", () => {
+  const TWO: Toestand = {
+    citeertitel: "Algemene wet bestuursrecht",
+    artikelen: [{ ...artikel("1", "bijlage"), inBijlage: true }, artikel("1", "hoofdtekst"), artikel("3:4", "belangen", "Afweging")],
+  };
+
+  test("getArtikel reads one row: no full-law select, case-insensitive, the main text before a bijlage", async () => {
+    const prepared: string[] = [];
+    const r = await runTest(
+      Effect.gen(function* () {
+        const real = yield* SqliteFiles;
+        const spy = Layer.succeed(SqliteFiles, {
+          open: (file: string) =>
+            real.open(file).pipe(
+              Effect.map((db) => ({
+                exec: (sql: string) => db.exec(sql),
+                prepare: (sql: string) => (prepared.push(sql), db.prepare(sql)),
+                close: () => db.close(),
+              })),
+            ),
+        });
+        const db = yield* openIndexDb().pipe(Effect.provide(spy));
+        yield* db.putLaw(AWB, TWO);
+        prepared.length = 0;
+        const out = {
+          one: yield* db.getArtikel(AWB.bwbId, AWB.xmlUrl, "3:4"),
+          main: yield* db.getArtikel(AWB.bwbId, AWB.xmlUrl, "1"),
+          missing: yield* db.getArtikel(AWB.bwbId, AWB.xmlUrl, "9"),
+          noLaw: yield* db.getArtikel(AWB.bwbId, "https://repository.test/none.xml", "1"),
+        };
+        yield* db.close();
+        return out;
+      }),
+    );
+    expect(r.one).toEqual({ citeertitel: "Algemene wet bestuursrecht", artikel: TWO.artikelen[2] as Artikel });
+    expect(r.main?.artikel.tekst).toBe("hoofdtekst");
+    expect(r.missing).toBeUndefined();
+    expect(r.noLaw).toBeUndefined();
+    const full = prepared.filter((s) => /FROM artikelen a WHERE a\.xml_url = \? ORDER BY a\.seq/.test(s));
+    expect(full).toEqual([]);
+    expect(prepared.some((s) => s.includes("FROM artikelen"))).toBe(true);
+  });
+
+  test("read_at is written at most once per hour per law, by getLaw and getArtikel alike", async () => {
+    const HOUR = 3_600_000;
+    const r = await runTest(
+      Effect.gen(function* () {
+        const file = join(world().cacheDir, INDEX_FILE);
+        const db = yield* indexDb();
+        yield* db.putLaw(AWB, TWO);
+        const seen: (number | undefined)[] = [];
+        const peek = Effect.promise(() => readAt(file, AWB.xmlUrl));
+        seen.push(yield* peek);
+        yield* TestClock.adjust(HOUR - 1);
+        yield* db.getLaw(AWB.bwbId, AWB.xmlUrl);
+        yield* db.getArtikel(AWB.bwbId, AWB.xmlUrl, "3:4");
+        seen.push(yield* peek);
+        yield* TestClock.adjust(1);
+        yield* db.getArtikel(AWB.bwbId, AWB.xmlUrl, "3:4");
+        seen.push(yield* peek);
+        yield* TestClock.adjust(HOUR - 1);
+        yield* db.getLaw(AWB.bwbId, AWB.xmlUrl);
+        seen.push(yield* peek);
+        yield* TestClock.adjust(1);
+        yield* db.getLaw(AWB.bwbId, AWB.xmlUrl);
+        seen.push(yield* peek);
+        return seen;
+      }),
+      { clock: "test" },
+    );
+    const [t0] = r;
+    expect(t0).toBeDefined();
+    expect(r).toEqual([t0, t0, (t0 ?? 0) + 3_600_000, (t0 ?? 0) + 3_600_000, (t0 ?? 0) + 7_200_000]);
+  });
+});
+
+describe("read_at after a clock step back", () => {
+  test("a read_at in the future is rewritten to now by the next read", async () => {
+    const r = await runTest(
+      Effect.gen(function* () {
+        const file = join(world().cacheDir, INDEX_FILE);
+        const db = yield* indexDb();
+        yield* db.putLaw(AWB, AWB_TEKST);
+        const future = (yield* Clock.currentTimeMillis) + 10 * 86_400_000;
+        const raw = yield* Effect.promise(() => openDb(file));
+        raw.prepare("UPDATE laws SET read_at = ? WHERE xml_url = ?").run(future, AWB.xmlUrl);
+        raw.close();
+        const before = yield* Effect.promise(() => readAt(file, AWB.xmlUrl));
+        yield* db.getArtikel(AWB.bwbId, AWB.xmlUrl, "3:4");
+        const after = yield* Effect.promise(() => readAt(file, AWB.xmlUrl));
+        return { future, before, after, now: yield* Clock.currentTimeMillis };
+      }),
+      { clock: "test" },
+    );
+    expect(r.before).toBe(r.future);
+    expect(r.after).toBe(r.now);
+  });
+});
+
+describe("searchArtikelen across laws", () => {
+  test("only the asked law answers, with the same word in laws stored before and after it", async () => {
+    const mk = (id: string): BwbVersion => version(id, `Wet ${id}`);
+    const t = (tekst: string): Toestand => ({ artikelen: [artikel("1", tekst), artikel("2", `${tekst} twee`)] });
+    const r = await runTest(
+      Effect.gen(function* () {
+        const db = yield* indexDb();
+        const [a, b, c] = [mk("BWBR0000001"), mk("BWBR0000002"), mk("BWBR0000003")] as [BwbVersion, BwbVersion, BwbVersion];
+        yield* db.putLaw(a, t("besluit alfa"));
+        yield* db.putLaw(b, t("besluit bravo"));
+        yield* db.putLaw(c, t("besluit charlie"));
+        const hit = (v: BwbVersion) => db.searchArtikelen(v.bwbId, v.xmlUrl, "besluit");
+        return { a: yield* hit(a), b: yield* hit(b), c: yield* hit(c), wrong: yield* db.searchArtikelen(a.bwbId, b.xmlUrl, "besluit"), none: yield* db.searchArtikelen("BWBR9", "https://x.test/none.xml", "besluit") };
+      }),
+    );
+    expect(r.a.map((x) => x.tekst)).toEqual(["besluit alfa", "besluit alfa twee"]);
+    expect(r.b.map((x) => x.tekst)).toEqual(["besluit bravo", "besluit bravo twee"]);
+    expect(r.c.map((x) => x.tekst)).toEqual(["besluit charlie", "besluit charlie twee"]);
+    expect(r.wrong).toEqual([]);
+    expect(r.none).toEqual([]);
+  });
+
+  test("the FTS query plan passes the law's rowid range into MATCH (M2><)", async () => {
+    const prepared: string[] = [];
+    const plan = await runTest(
+      Effect.gen(function* () {
+        const real = yield* SqliteFiles;
+        const spy = Layer.succeed(SqliteFiles, {
+          open: (file: string) =>
+            real.open(file).pipe(
+              Effect.map((db) => ({
+                exec: (sql: string) => db.exec(sql),
+                prepare: (sql: string) => (prepared.push(sql), db.prepare(sql)),
+                close: () => db.close(),
+              })),
+            ),
+        });
+        const db = yield* openIndexDb().pipe(Effect.provide(spy));
+        const a = version("BWBR0000001", "Wet een");
+        yield* db.putLaw(a, { artikelen: [artikel("1", "besluit alfa")] });
+        yield* db.putLaw(version("BWBR0000002", "Wet twee"), { artikelen: [artikel("1", "besluit bravo")] });
+        prepared.length = 0;
+        yield* db.searchArtikelen(a.bwbId, a.xmlUrl, "besluit");
+        const sql = prepared.find((s) => s.includes("artikelen_fts MATCH"));
+        yield* db.close();
+        if (!sql) throw new Error("no fts query prepared");
+        const raw = yield* Effect.promise(() => openDb(join(world().cacheDir, INDEX_FILE)));
+        const rows = raw.prepare(`EXPLAIN QUERY PLAN ${sql}`).all<{ detail: string }>(a.bwbId, '"besluit"*', a.xmlUrl, a.xmlUrl, a.xmlUrl);
+        raw.close();
+        return rows.map((x) => x.detail);
+      }),
+    );
+    expect(plan.some((d) => d.includes("M2><"))).toBe(true);
+  });
+});
+
 describe("laws", () => {
   test("putLaw / getLaw round-trip, citeertitel into the index, searchArtikelen hits", async () => {
     const r = await runTest(
@@ -411,8 +633,8 @@ describe("laws", () => {
         yield* db.putLaw(b, big("bravo"));
         yield* TestClock.adjust(10);
         yield* db.putLaw(c, big("charlie"));
-        yield* TestClock.adjust(10);
-        // a is read last: b is now the least recently read
+        // an hour on: a read refreshes read_at (at most once per hour), so a is read last and b is the least recently read
+        yield* TestClock.adjust(3_600_010);
         yield* db.getLaw(a.bwbId, a.xmlUrl);
         yield* db.evictLaws(1.2);
         return {

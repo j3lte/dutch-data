@@ -173,18 +173,22 @@ export interface RechterUitsprakenResultaat {
 export const rechterUitspraken = Effect.fn("rechtspraak.rechterUitspraken")(function* (id: string, o: { max?: number; vanaf?: number } = {}): OrsEffectFn<RechterUitsprakenResultaat> {
   const want = Math.min(o.max ?? 20, ORS_PAGE_MAX * SCAN_MAX);
   const start = o.vanaf ?? 0;
-  const first = yield* verdictPage(id, Math.min(ORS_PAGE_MAX, want), start);
+  // aligned pages: always limit=ORS_PAGE_MAX from a multiple of it, sliced locally (one window, one cache key)
+  const base = start - (start % ORS_PAGE_MAX);
+  const first = yield* verdictPage(id, ORS_PAGE_MAX, base);
   const totaal = first.count;
-  const uitspraken = first.rows;
   const end = Math.min(start + want, totaal);
-  let offset = start + first.rows.length;
-  if (first.rows.length === Math.min(ORS_PAGE_MAX, want) && offset < end) {
+  const uitspraken = first.rows.slice(start - base, end - base);
+  if (first.rows.length === ORS_PAGE_MAX && base + ORS_PAGE_MAX < end) {
     const offsets: number[] = [];
-    for (let off = offset; off < end; off += ORS_PAGE_MAX) offsets.push(off);
-    const pages = yield* Effect.forEach(offsets, (off) => verdictPage(id, Math.min(ORS_PAGE_MAX, end - off), off), { concurrency: CONCURRENCY });
-    for (const page of pages) for (const r of page.rows) uitspraken.push(r);
-    offset = start + uitspraken.length;
+    for (let off = base + ORS_PAGE_MAX; off < end; off += ORS_PAGE_MAX) offsets.push(off);
+    const pages = yield* Effect.forEach(offsets, (off) => verdictPage(id, ORS_PAGE_MAX, off), { concurrency: CONCURRENCY });
+    pages.forEach((page, i) => {
+      const off = offsets[i] as number;
+      for (const r of page.rows.slice(0, end - off)) uitspraken.push(r);
+    });
   }
+  const offset = start + uitspraken.length;
   const out: RechterUitsprakenResultaat = { totaal, uitspraken };
   if (offset < totaal) out.volgende = offset;
   return out;

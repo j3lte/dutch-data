@@ -5,6 +5,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { Clock, Effect, Schema } from "effect";
 import { McpProtocol, McpTest } from "effect/ai";
+import { TestClock } from "effect/testing";
 import { BUDGETS } from "../../../scripts/tool-size.ts";
 import { toolRegistrations } from "../../../src/app/mcp/toolkit.ts";
 import { Background } from "../../../src/core/background.ts";
@@ -12,7 +13,7 @@ import { AppConfig } from "../../../src/core/config.ts";
 import { ToolInputError, UpstreamError } from "../../../src/core/errors.ts";
 import { inputJsonSchema } from "../../../src/core/schema.ts";
 import type { ToolDef, ToolServices } from "../../../src/core/tool.ts";
-import { dayAt } from "../../../src/lib/dates.ts";
+import { addDays, dayAt } from "../../../src/lib/dates.ts";
 import { CacheStore } from "../../../src/core/cache/store.ts";
 import { indexDb } from "../../../src/sources/wetten/index-db.ts";
 import { parseJci } from "../../../src/sources/wetten/refs.ts";
@@ -383,6 +384,30 @@ describe("wetten_search", () => {
 
 // ---------- wetten_text ----------
 
+describe("index state", () => {
+  test("one tool call reads the index state once, in search and in text", async () => {
+    spawned = [];
+    const r = await runDriven(
+      Effect.gen(function* () {
+        const db = yield* seed([version(AWB, "Algemene wet bestuursrecht")]);
+        let reads = 0;
+        const state = db.state;
+        db.state = () => (reads++, state());
+        const counted = Effect.fn("test.counted")(function* (name: string, input: Record<string, unknown>) {
+          reads = 0;
+          yield* callE(name, input);
+          return reads;
+        });
+        const out = { search: yield* counted("wetten_search", { query: "algemene wet bestuursrecht" }), text: yield* counted("wetten_text", { wet: "Awb", zoekterm: "belangen" }) };
+        db.state = state;
+        return out;
+      }),
+      { route: routes() },
+    );
+    expect(r).toEqual({ search: 1, text: 1 });
+  });
+});
+
 describe("wetten_text", () => {
   test("Awb 3:4 today: one artikel with regeling fields and a JCI url without &g=", async () => {
     const out = await call("wetten_text", { wet: "Awb", artikel: "3:4" });
@@ -418,6 +443,39 @@ describe("wetten_text", () => {
     expect(out.afterFirst).toBe(1);
     expect(out.afterSecond).toBe(1);
     expect(out.second.artikelen[0].artikel).toBe("1:1");
+  });
+
+  test("artikel status follows the clock: an inwerking of tomorrow is in force after Amsterdam midnight, from the stored row", async () => {
+    spawned = [];
+    // the first Amsterdam midnight after now: step by hour, then minute, second and ms, each time back to the last
+    // instant of the old day
+    const start = Date.now();
+    let midnight = start;
+    for (const step of [3_600_000, 60_000, 1000, 1]) {
+      while (dayAt(midnight + step) === dayAt(start)) midnight += step;
+    }
+    midnight += 1;
+    const xml = TOESTAND.replace('inwerking="2026-06-04"', `inwerking="${dayAt(midnight)}"`);
+    const out = await runTest(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(midnight - 1000);
+        const read = () => drive(callE("wetten_text", { wet: AWB, artikel: "9:36" }));
+        const before = yield* read();
+        const afterFirst = repoCalls();
+        const explicit = (peildatum: string) => drive(callE("wetten_text", { wet: AWB, artikel: "9:36", peildatum }));
+        const dayBefore = yield* explicit(addDays(dayAt(midnight), -1));
+        const onDay = yield* explicit(dayAt(midnight));
+        yield* TestClock.adjust(1000);
+        const after = yield* read();
+        return { before, after, dayBefore, onDay, refetched: repoCalls() - afterFirst };
+      }),
+      { route: routes({ repo: xml }), clock: "test" },
+    );
+    expect(out.before.artikelen[0].status).toBe("nog niet in werking");
+    expect(out.after.artikelen[0].status).toBe("geldend");
+    expect(out.dayBefore.artikelen[0].status).toBe("nog niet in werking");
+    expect(out.onDay.artikelen[0].status).toBe("geldend");
+    expect(out.refetched).toBe(0);
   });
 
   test.each([
@@ -479,6 +537,30 @@ describe("wetten_text", () => {
     expect(out).toMatchObject({ peildatum: PAST, versie_geldig_vanaf: "2019-07-01" });
     const given = await call("wetten_text", { wet: `jci1.31:c:${AWB}&artikel=3:4&g=${PAST}`, peildatum: "2026-12-11" });
     expect(given.peildatum).toBe("2026-12-11");
+  });
+
+  test("a stored law's artikel is read as one row: the same answer as the first read, no whole-law read", async () => {
+    spawned = [];
+    const r = await runDriven(
+      Effect.gen(function* () {
+        const first = yield* callE("wetten_text", { wet: "Awb", artikel: "3:4" });
+        const db = yield* indexDb();
+        const reads: string[] = [];
+        const getLaw = db.getLaw;
+        db.getLaw = (...a) => (reads.push("getLaw"), getLaw(...a));
+        const second = yield* callE("wetten_text", { wet: "Awb", artikel: "3:4 lid 1" });
+        const again = yield* callE("wetten_text", { wet: "Awb", artikel: "3:4" });
+        const missing = yield* callE("wetten_text", { wet: "Awb", artikel: "3:5" });
+        db.getLaw = getLaw;
+        return { first, second, again, missing, reads };
+      }),
+      { route: routes() },
+    );
+    expect(r.again).toEqual(r.first);
+    expect(r.second.artikelen[0].artikel).toBe("3:4");
+    // only the artikel that is not stored reads (and suggests from) the whole law
+    expect(r.reads).toEqual(["getLaw"]);
+    expect(r.missing.suggesties).toContain("3:4");
   });
 
   test("artikel and zoekterm together: artikel wins, said in a note", async () => {

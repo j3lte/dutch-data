@@ -84,39 +84,61 @@ interface Budget {
   maxBytes: number;
 }
 
-/** Cut a view's text to what is left of the budget, or drop it. */
-function cutText(v: View, tekst: string, b: Budget): void {
-  const keep = Math.max(0, b.room - (b.size - jsonSize(tekst)) - 200);
-  v.tekst = keep > 0 ? `${tekst.slice(0, keep)} …` : null;
-  v.ingekort =
-    keep > 0
-      ? `uitvoer max ~${b.maxBytes / 1000} KB: eerste ${keep} van ${tekst.length} tekens — ${CUT_HINT}`
-      : `tekst weggelaten (uitvoer max ~${b.maxBytes / 1000} KB) — ${CUT_HINT}`;
+/** Bytes of the member `"key":value` in a view's JSON. */
+function memberSize(key: string, value: unknown): number {
+  return jsonSize(key) + 1 + jsonSize(value);
 }
 
-/** Keep the fragments that fit what is left of the budget; a note when some are dropped. */
-function cutFragments(v: View, frags: unknown[], b: Budget): void {
+/**
+ * Set `v[key]` and return the view's JSON size after it, from its size before: no second pass over the view, which
+ * holds a ruling's whole text. A member that is new costs its comma too; one that is replaced costs the difference.
+ */
+function setMember(v: View, key: string, value: unknown, size: number): number {
+  const old = v[key];
+  v[key] = value;
+  return old === undefined ? size + 1 + memberSize(key, value) : size - memberSize(key, old) + memberSize(key, value);
+}
+
+/** Cut a view's text to what is left of the budget, or drop it. Returns the view's size afterwards. */
+function cutText(v: View, tekst: string, b: Budget): number {
+  const keep = Math.max(0, b.room - (b.size - jsonSize(tekst)) - 200);
+  const size = setMember(v, "tekst", keep > 0 ? `${tekst.slice(0, keep)} …` : null, b.size);
+  return setMember(
+    v,
+    "ingekort",
+    keep > 0
+      ? `uitvoer max ~${b.maxBytes / 1000} KB: eerste ${keep} van ${tekst.length} tekens — ${CUT_HINT}`
+      : `tekst weggelaten (uitvoer max ~${b.maxBytes / 1000} KB) — ${CUT_HINT}`,
+    size,
+  );
+}
+
+/** Keep the fragments that fit what is left of the budget; a note when some are dropped. Returns the view's size afterwards. */
+function cutFragments(v: View, frags: unknown[], b: Budget): number {
   const others = b.size - jsonSize(frags);
   const keep = b.room > others ? fittingRows(frags, b.room - others - 200) : 0;
-  if (keep >= frags.length) return;
-  v.fragmenten = frags.slice(0, keep);
-  v.ingekort = `uitvoer max ~${b.maxBytes / 1000} KB: ${keep} van ${frags.length} fragmenten — ${CUT_HINT}`;
+  if (keep >= frags.length) return b.size;
+  const size = setMember(v, "fragmenten", frags.slice(0, keep), b.size);
+  return setMember(v, "ingekort", `uitvoer max ~${b.maxBytes / 1000} KB: ${keep} van ${frags.length} fragmenten — ${CUT_HINT}`, size);
 }
 
 /**
  * Keep the combined rulings under `maxBytes` (`chars: 0` × 50 rulings can be megabytes). Rulings are taken in
- * order; once the budget is spent, the text (or fragments) of the next ones is cut, the metadata stays.
+ * order; once the budget is spent, the text (or fragments) of the next ones is cut, the metadata stays. Each view is
+ * measured once (`sizeOf`, JSON bytes); its size after a cut follows from the parts that changed.
  */
-export function boundRulings(views: View[], maxBytes: number): void {
+export function boundRulings(views: View[], maxBytes: number, sizeOf: (v: View) => number = jsonSize): void {
   let room = maxBytes;
   for (const v of views) {
-    const size = jsonSize(v);
+    const size = sizeOf(v);
     if (size <= room) {
       room -= size;
       continue;
     }
-    if (typeof v.tekst === "string") cutText(v, v.tekst, { room, size, maxBytes });
-    else if (Array.isArray(v.fragmenten)) cutFragments(v, v.fragmenten as unknown[], { room, size, maxBytes });
-    room = Math.max(0, room - jsonSize(v));
+    const b: Budget = { room, size, maxBytes };
+    let after = size;
+    if (typeof v.tekst === "string") after = cutText(v, v.tekst, b);
+    else if (Array.isArray(v.fragmenten)) after = cutFragments(v, v.fragmenten as unknown[], b);
+    room = Math.max(0, room - after);
   }
 }

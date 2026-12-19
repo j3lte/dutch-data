@@ -18,7 +18,7 @@ export const ORS_BASE = "https://openrechtspraak.nl/api/v1";
 
 /** Server maximum for `max` on /uitspraken/zoeken. */
 export const PAGE_MAX = 1000;
-/** Max search pages per call (5 000 ECLIs): no bulk downloads. */
+/** Max search pages per call (5 000 ECLIs; up to 6 aligned page fetches from an unaligned offset): no bulk downloads. */
 export const SCAN_MAX = 5;
 /** Max documents fetched per call. */
 export const DOC_MAX = 50;
@@ -40,6 +40,11 @@ export const LIST_TTL = 30 * DAY_S;
 export const DOC_TTL = 30 * DAY_S;
 /** Search pages and counts: new rulings arrive daily. */
 export const SEARCH_TTL = HOUR_S;
+/**
+ * A count for a period that is over (ended before this year): only late publications move it. On an outage the
+ * default 30-day stale fallback (with stale note) still applies.
+ */
+export const CLOSED_COUNT_TTL = DAY_S;
 /** Open Rechtspraak (judges, linked rulings) lags months behind anyway. */
 export const ORS_TTL = DAY_S;
 

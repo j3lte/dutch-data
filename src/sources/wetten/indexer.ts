@@ -275,15 +275,29 @@ const refresh = Effect.fn("wetten.refresh")(function* (st: IndexState): Effect.f
 });
 
 /**
+ * Note only; tool calls use `checkIndex` (the state is passed on). Kept for tests and the note-only callers.
+ *
  * Whether the index can answer this call, starting a build or catch-up when one is due (never waiting for a build).
  * "building": no usable index yet, a build runs or was started; "disabled": `CACHE_DISABLED`, or `WETTEN_INDEX=off`
  * with no index; "unavailable": the index file cannot be used, a build failed within the hour, or (CLI) the index
  * child could not be started, so no build is coming and the call answers live.
  */
 export const ensureIndex = Effect.fn("wetten.ensureIndex")(function* (): Effect.fn.Return<IndexNote, never, Needs | Background> {
+  return (yield* checkIndex()).note;
+});
+
+/**
+ * `ensureIndex` with the state it read (undefined only for `CACHE_DISABLED`, which never touches the index): a tool
+ * call passes it on instead of reading the index meta again.
+ */
+export const checkIndex = Effect.fn("wetten.checkIndex")(function* (): Effect.fn.Return<{ note: IndexNote; state?: IndexState }, never, Needs | Background> {
   const config = yield* AppConfig;
-  if (config.cacheDisabled) return "disabled";
-  const st = yield* (yield* indexDb()).state();
+  if (config.cacheDisabled) return { note: "disabled" };
+  const state = yield* (yield* indexDb()).state();
+  return { note: yield* noteFor(config, state), state };
+});
+
+const noteFor = Effect.fn("wetten.noteFor")(function* (config: AppConfig["Service"], st: IndexState): Effect.fn.Return<IndexNote, never, Needs | Background> {
   if (!st.available) return "unavailable";
   if (!config.wettenIndex) return st.generation === null ? "disabled" : "ready";
   if (st.generation !== null) {

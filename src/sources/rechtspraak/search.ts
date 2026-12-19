@@ -6,10 +6,11 @@
  * gives 0 hits, not an error; `from` is 0-based (the tech doc's example is off by one); `sort` orders by
  * modification date, not uitspraakdatum; deep offsets take 7–10 s.
  */
-import { Effect } from "effect";
+import { Clock, Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
-import { BASE, cachedFor, CONCURRENCY, getXml, PAGE_MAX, SCAN_MAX, SEARCH_TTL, type RechtspraakError } from "./client.ts";
+import { BASE, cachedFor, CLOSED_COUNT_TTL, CONCURRENCY, getXml, PAGE_MAX, SCAN_MAX, SEARCH_TTL, type RechtspraakError } from "./client.ts";
+import { dayAt } from "../../lib/dates.ts";
 import { isoDate } from "./dates.ts";
 import { attr, elements, firstElement, firstText } from "../../lib/xml-scan.ts";
 
@@ -101,16 +102,36 @@ export function parseFeed(xml: string): Page {
   return { totaal, hits };
 }
 
-/** One search call (cached 1 hour). max 0 → count only. */
-export function search(z: Zoek, max: number, from = 0): Effect.Effect<Page, RechtspraakError, Upstream | Cache> {
+/** One search call (cached 1 hour unless `ttl` says otherwise). max 0 → count only. */
+export function search(z: Zoek, max: number, from = 0, ttl = SEARCH_TTL): Effect.Effect<Page, RechtspraakError, Upstream | Cache> {
   const url = searchUrl(z, max, from);
-  return cachedFor(`search:${url.slice(BASE.length)}`, SEARCH_TTL, Effect.map(getXml(url), parseFeed));
+  return cachedFor(`search:${url.slice(BASE.length)}`, ttl, Effect.map(getXml(url), parseFeed));
 }
 
-/** Number of ECLIs matching `z` (1 request, max=0). */
-export function count(z: Zoek): Effect.Effect<number, RechtspraakError, Upstream | Cache> {
-  return Effect.map(search(z, 0), (p) => p.totaal);
+/**
+ * True when `z` selects only rulings decided in a period that ended before the current year began (`today` is the
+ * Europe/Amsterdam day, YYYY-MM-DD): its count no longer moves, bar late publications. No date range, a range that
+ * reaches into this year, and a `gewijzigd` (modified) filter, which moves with every edit, are not closed.
+ */
+export function closedPeriod(z: Zoek, today: string): boolean {
+  return z.datum !== undefined && !z.gewijzigd && z.datum[1] < `${today.slice(0, 4)}-01-01`;
 }
+
+/**
+ * The aligned page that holds offset `at`: always `max=PAGE_MAX` from a multiple of PAGE_MAX, so one result window has
+ * one cache key whatever limit or offset the caller used. Callers slice locally (`at - base`). A small first request
+ * downloads 1 000 entries (~0.56 s, ~580 KB live) where 30 were asked (~0.17 s, ~60 KB); the follow-up reuses it.
+ */
+function alignedPage(z: Zoek, at: number): Effect.Effect<{ base: number; page: Page }, RechtspraakError, Upstream | Cache> {
+  const base = at - (at % PAGE_MAX);
+  return Effect.map(search(z, PAGE_MAX, base), (page) => ({ base, page }));
+}
+
+/** Number of ECLIs matching `z` (1 request, max=0): cached 24 hours for a closed period, else 1 hour. */
+export const count = Effect.fn("rechtspraak.count")(function* (z: Zoek): Effect.fn.Return<number, RechtspraakError, Upstream | Cache> {
+  const today = dayAt(yield* Clock.currentTimeMillis);
+  return (yield* search(z, 0, 0, closedPeriod(z, today) ? CLOSED_COUNT_TTL : SEARCH_TTL)).totaal;
+});
 
 export interface ScanResult {
   totaal: number;
@@ -131,27 +152,31 @@ interface Scan {
   posities: number[];
 }
 
-/** Take the matches of one page until `limit`; true when the scan is done. */
-function scanPage(s: Scan, r: Page, re: RegExp, limit: number): boolean {
+/**
+ * Take the matches of the entries `r.hits[skip..skip+room)` of one aligned page until `limit`; true when the scan is
+ * done. `room` is what is left of the scan budget (pages × PAGE_MAX entries from the start offset).
+ */
+function scanPage(s: Scan, r: Page, skip: number, room: number, re: RegExp, limit: number): boolean {
   s.totaal = r.totaal;
   // examined entries only: when `limit` is reached mid-page, the next call resumes right after the last match
-  let k = 0;
-  while (k < r.hits.length && s.hits.length < limit) {
+  const stop = Math.min(r.hits.length, skip + room);
+  let k = skip;
+  while (k < stop && s.hits.length < limit) {
     const h = r.hits[k++] as Hit;
     if (re.test(`${h.zaaknummer ?? ""} ${h.samenvatting ?? ""}`)) {
       s.hits.push(h);
-      s.posities.push(s.from + k - 1);
+      s.posities.push(s.from + (k - 1 - skip));
     }
   }
-  s.gescand += k;
-  s.from += k;
+  s.gescand += k - skip;
+  s.from += k - skip;
   return s.hits.length >= limit || r.hits.length < PAGE_MAX || s.from >= s.totaal;
 }
 
 /**
  * Up to `limit` hits (≤ SCAN_MAX pages), optionally only those whose case number + summary match `re` (a phrase
  * alternation from phraseRegex, client-side: the service has no full-text search). With `re` the scan is sequential on purpose: it stops as soon as `limit`
- * matches are found. Without, the first page gives the total and the remaining pages (≤ 4) load in parallel.
+ * matches are found. Without, the first page gives the total and the remaining pages (≤ 5 from an unaligned offset) load in parallel.
  */
 export const searchMany = Effect.fn("rechtspraak.searchMany")(function* (z: Zoek, limit: number, opt: { from?: number; re?: RegExp; pages?: number } = {}): Effect.fn.Return<ScanResult, RechtspraakError, Upstream | Cache> {
   const pages = Math.min(opt.pages ?? SCAN_MAX, SCAN_MAX);
@@ -159,23 +184,29 @@ export const searchMany = Effect.fn("rechtspraak.searchMany")(function* (z: Zoek
   const re = opt.re;
   if (!re) return yield* listPages(z, limit, start, pages);
   const s: Scan = { from: start, totaal: Number.NaN, gescand: 0, hits: [], posities: [] };
-  for (let i = 0; i < pages; i++) if (scanPage(s, yield* search(z, PAGE_MAX, s.from), re, limit)) break;
+  const budget = pages * PAGE_MAX;
+  while (s.gescand < budget) {
+    const { base, page } = yield* alignedPage(z, s.from);
+    if (scanPage(s, page, s.from - base, budget - s.gescand, re, limit)) break;
+  }
   const out: ScanResult = { totaal: s.totaal, gescand: s.gescand, hits: s.hits, posities: s.posities };
   if (s.from < s.totaal) out.volgende = s.from;
   return out;
 });
 
 const listPages = Effect.fn("rechtspraak.listPages")(function* (z: Zoek, limit: number, start: number, pages: number): Effect.fn.Return<ScanResult, RechtspraakError, Upstream | Cache> {
-  const firstSize = Math.min(PAGE_MAX, limit);
-  const first = yield* search(z, firstSize, start);
-  const totaal = first.totaal;
-  const hits = first.hits;
+  const first = yield* alignedPage(z, start);
+  const totaal = first.page.totaal;
   const end = Math.min(start + limit, totaal, start + pages * PAGE_MAX);
-  if (first.hits.length === firstSize && start + firstSize < end) {
-    const offsets: number[] = [];
-    for (let off = start + firstSize; off < end; off += PAGE_MAX) offsets.push(off);
-    const rest = yield* Effect.forEach(offsets, (off) => search(z, Math.min(PAGE_MAX, end - off), off), { concurrency: CONCURRENCY });
-    for (const page of rest) for (const h of page.hits) hits.push(h);
+  const hits = first.page.hits.slice(start - first.base, end - first.base);
+  if (first.page.hits.length === PAGE_MAX && first.base + PAGE_MAX < end) {
+    const bases: number[] = [];
+    for (let b = first.base + PAGE_MAX; b < end; b += PAGE_MAX) bases.push(b);
+    const rest = yield* Effect.forEach(bases, (b) => search(z, PAGE_MAX, b), { concurrency: CONCURRENCY });
+    rest.forEach((page, i) => {
+      const b = bases[i] as number;
+      for (const h of page.hits.slice(0, end - b)) hits.push(h);
+    });
   }
   const from = start + hits.length;
   const out: ScanResult = { totaal, gescand: hits.length, hits };

@@ -1,0 +1,1548 @@
+{
+ "full": {
+  "whole": {
+   "ecli": "ECLI:NL:HR:2024:1000",
+   "type": "Uitspraak",
+   "instantie": "Hoge Raad",
+   "instantieUri": "http://standaarden.overheid.nl/owms/terms/Hoge_Raad_der_Nederlanden",
+   "datum": "2024-07-02",
+   "publicatiedatum": "2024-07-02",
+   "gewijzigd": "2025-03-21T21:48:13",
+   "zaaknummers": [
+    "22/01514"
+   ],
+   "procedures": [
+    "Artikel 81 RO-zaken",
+    "Cassatie"
+   ],
+   "rechtsgebieden": [
+    "Strafrecht"
+   ],
+   "relaties": [
+    {
+     "ecli": "ECLI:NL:PHR:2024:482",
+     "soort": "conclusie",
+     "aanleg": "eerdereAanleg",
+     "gevolg": null,
+     "label": "Conclusie: ECLI:NL:PHR:2024:482"
+    }
+   ],
+   "vindplaatsen": [
+    "Rechtspraak.nl",
+    "RvdW 2024/724"
+   ],
+   "url": "http://deeplink.rechtspraak.nl/uitspraak?id=ECLI:NL:HR:2024:1000",
+   "samenvatting": "Gewoontewitwassen van woning in Spanje, geldbedragen, voertuigen en fitnessapparaten (art. 420ter.1 jo. 420bis.1. Sr). Bewijsklacht criminele herkomst van woning in Spanje. Is woning afkomstig uit enig misdrijf, nu deze is aangeschaft met gering geldbedrag met criminele herkomst dat is vermengd met groot geldbedrag dat op legale wijze is verkregen?\n\nHR: art. 81.1 RO. Samenhang met 22/01435 P (niet gepubliceerd; geen middelen ingediend, betrokkene n-o) en 22/01512 P.",
+   "delen": [
+    "procesverloop",
+    "overwegingen",
+    "beslissing"
+   ],
+   "tekens": 2218,
+   "tekst": "HOGE RAAD DER NEDERLANDEN\n\nSTRAFKAMER\n\nNummer 22/01514\n\nDatum 2 juli 2024\n\nARREST\n\nop het beroep in cassatie tegen een arrest van het gerechtshof Den Haag van 15 april 2022, nummer 22-004372-16, in de strafzaak\n\ntegen\n\n[verdachte] ,\n\ngeboren in [geboorteplaats] op [geboortedatum] 1974,\n\nhierna: de verdachte.\n\n1 Procesverloop in cassatie\n\nHet beroep is ingesteld door de verdachte. Namens deze hebben R.J. Baumgardt en M.J. van Berlo, beiden advocaat in Rotterdam, bij schriftuur een cassatiemiddel voorgesteld.\n\nDe advocaat-generaal D.J.C. Aben heeft geconcludeerd tot vernietiging van de bestreden uitspraak, maar uitsluitend ten aanzien van de opgelegde vrijheidsstraf, tot vermindering daarvan naar de gebruikelijke maatstaf en tot verwerping van het beroep voor het overige.\n\n2 Beoordeling van het cassatiemiddel\n\nDe Hoge Raad heeft de klachten over de uitspraak van het hof beoordeeld. De uitkomst hiervan is dat deze klachten niet kunnen leiden tot vernietiging van die uitspraak. De Hoge Raad hoeft niet te motiveren waarom hij tot dit oordeel is gekomen. Bij de beoordeling van deze klachten is het namelijk niet nodig om antwoord te geven op vragen die van belang zijn voor de eenheid of de ontwikkeling van het recht (zie artikel 81 lid 1 van de Wet op de rechterlijke organisatie).\n\n3 Ambtshalve beoordeling van de uitspraak van het hof\n\nDe Hoge Raad doet uitspraak nadat meer dan twee jaren zijn verstreken na het instellen van het cassatieberoep. Dat brengt mee dat de redelijke termijn als bedoeld in artikel 6 lid 1 van het Europees Verdrag tot bescherming van de rechten van de mens en de fundamentele vrijheden is overschreden. Dit moet leiden tot vermindering van de opgelegde gevangenisstraf van 52 maanden.\n\n4 Beslissing\n\nDe Hoge Raad:\n\n- vernietigt de uitspraak van het hof, maar uitsluitend wat betreft de duur van de opgelegde gevangenisstraf;\n\n- vermindert deze in die zin dat deze 50 maanden beloopt;\n\n- verwerpt het beroep voor het overige.\n\nDit arrest is gewezen door de vice-president V. van den Brink als voorzitter, en de raadsheren T.B. Trotman en F. Posthumus, in bijzijn van de waarnemend griffier B.C. Broekhuizen-Meuter, en uitgesproken ter openbare terechtzitting van 2 juli 2024."
+  },
+  "cut": {
+   "ecli": "ECLI:NL:HR:2024:1000",
+   "type": "Uitspraak",
+   "instantie": "Hoge Raad",
+   "instantieUri": "http://standaarden.overheid.nl/owms/terms/Hoge_Raad_der_Nederlanden",
+   "datum": "2024-07-02",
+   "publicatiedatum": "2024-07-02",
+   "gewijzigd": "2025-03-21T21:48:13",
+   "zaaknummers": [
+    "22/01514"
+   ],
+   "procedures": [
+    "Artikel 81 RO-zaken",
+    "Cassatie"
+   ],
+   "rechtsgebieden": [
+    "Strafrecht"
+   ],
+   "relaties": [
+    {
+     "ecli": "ECLI:NL:PHR:2024:482",
+     "soort": "conclusie",
+     "aanleg": "eerdereAanleg",
+     "gevolg": null,
+     "label": "Conclusie: ECLI:NL:PHR:2024:482"
+    }
+   ],
+   "vindplaatsen": [
+    "Rechtspraak.nl",
+    "RvdW 2024/724"
+   ],
+   "url": "http://deeplink.rechtspraak.nl/uitspraak?id=ECLI:NL:HR:2024:1000",
+   "samenvatting": "Gewoontewitwassen van woning in Spanje, geldbedragen, voertuigen en fitnessapparaten (art. 420ter.1 jo. 420bis.1. Sr). Bewijsklacht criminele herkomst van woning in Spanje. Is woning afkomstig uit enig misdrijf, nu deze is aangeschaft met gering geldbedrag met criminele herkomst dat is vermengd met groot geldbedrag dat op legale wijze is verkregen?\n\nHR: art. 81.1 RO. Samenhang met 22/01435 P (niet gepubliceerd; geen middelen ingediend, betrokkene n-o) en 22/01512 P.",
+   "delen": [
+    "procesverloop",
+    "overwegingen",
+    "beslissing"
+   ],
+   "tekens": 2218,
+   "tekst": "HOGE RAAD DER NEDERLANDEN\n\nSTRAFKAMER\n\nNummer 22/01514\n\nDatum 2 juli 2024\n\nARREST\n\nop het beroep in cassatie tegen een arrest van het gerechtshof Den Haag van 15 april 2022, nummer 22-004372-16, in de …",
+   "ingekort": "eerste 200 van 2218 tekens — chars: 0 voor alles, match: <woorden|zinnen> voor fragmenten, part voor één deel"
+  },
+  "part overwegingen": {
+   "ecli": "ECLI:NL:HR:2024:1000",
+   "type": "Uitspraak",
+   "instantie": "Hoge Raad",
+   "instantieUri": "http://standaarden.overheid.nl/owms/terms/Hoge_Raad_der_Nederlanden",
+   "datum": "2024-07-02",
+   "publicatiedatum": "2024-07-02",
+   "gewijzigd": "2025-03-21T21:48:13",
+   "zaaknummers": [
+    "22/01514"
+   ],
+   "procedures": [
+    "Artikel 81 RO-zaken",
+    "Cassatie"
+   ],
+   "rechtsgebieden": [
+    "Strafrecht"
+   ],
+   "relaties": [
+    {
+     "ecli": "ECLI:NL:PHR:2024:482",
+     "soort": "conclusie",
+     "aanleg": "eerdereAanleg",
+     "gevolg": null,
+     "label": "Conclusie: ECLI:NL:PHR:2024:482"
+    }
+   ],
+   "vindplaatsen": [
+    "Rechtspraak.nl",
+    "RvdW 2024/724"
+   ],
+   "url": "http://deeplink.rechtspraak.nl/uitspraak?id=ECLI:NL:HR:2024:1000",
+   "samenvatting": "Gewoontewitwassen van woning in Spanje, geldbedragen, voertuigen en fitnessapparaten (art. 420ter.1 jo. 420bis.1. Sr). Bewijsklacht criminele herkomst van woning in Spanje. Is woning afkomstig uit enig misdrijf, nu deze is aangeschaft met gering geldbedrag met criminele herkomst dat is vermengd met groot geldbedrag dat op legale wijze is verkregen?\n\nHR: art. 81.1 RO. Samenhang met 22/01435 P (niet gepubliceerd; geen middelen ingediend, betrokkene n-o) en 22/01512 P.",
+   "delen": [
+    "procesverloop",
+    "overwegingen",
+    "beslissing"
+   ],
+   "deel": "overwegingen",
+   "tekens": 946,
+   "tekst": "2 Beoordeling van het cassatiemiddel\n\nDe Hoge Raad heeft de klachten over de uitspraak van het hof beoordeeld. De uitkomst hiervan is dat deze klachten niet kunnen leiden tot vernietiging van die uitspraak. De Hoge Raad hoeft niet te motiveren waarom hij tot dit oordeel is gekomen. Bij de beoordeling van deze klachten is het namelijk niet nodig om antwoord te geven op vragen die van belang zijn voor de eenheid of de ontwikkeling van het recht (zie artikel 81 lid 1 van de Wet op de rechterlijke organisatie).\n\n3 Ambtshalve beoordeling van de uitspraak van het hof\n\nDe Hoge Raad doet uitspraak nadat meer dan twee jaren zijn verstreken na het instellen van het cassatieberoep. Dat brengt mee dat de redelijke termijn als bedoeld in artikel 6 lid 1 van het Europees Verdrag tot bescherming van de rechten van de mens en de fundamentele vrijheden is overschreden. Dit moet leiden tot vermindering van de opgelegde gevangenisstraf van 52 maanden."
+  },
+  "part beslissing": {
+   "ecli": "ECLI:NL:HR:2024:1000",
+   "type": "Uitspraak",
+   "instantie": "Hoge Raad",
+   "instantieUri": "http://standaarden.overheid.nl/owms/terms/Hoge_Raad_der_Nederlanden",
+   "datum": "2024-07-02",
+   "publicatiedatum": "2024-07-02",
+   "gewijzigd": "2025-03-21T21:48:13",
+   "zaaknummers": [
+    "22/01514"
+   ],
+   "procedures": [
+    "Artikel 81 RO-zaken",
+    "Cassatie"
+   ],
+   "rechtsgebieden": [
+    "Strafrecht"
+   ],
+   "relaties": [
+    {
+     "ecli": "ECLI:NL:PHR:2024:482",
+     "soort": "conclusie",
+     "aanleg": "eerdereAanleg",
+     "gevolg": null,
+     "label": "Conclusie: ECLI:NL:PHR:2024:482"
+    }
+   ],
+   "vindplaatsen": [
+    "Rechtspraak.nl",
+    "RvdW 2024/724"
+   ],
+   "url": "http://deeplink.rechtspraak.nl/uitspraak?id=ECLI:NL:HR:2024:1000",
+   "samenvatting": "Gewoontewitwassen van woning in Spanje, geldbedragen, voertuigen en fitnessapparaten (art. 420ter.1 jo. 420bis.1. Sr). Bewijsklacht criminele herkomst van woning in Spanje. Is woning afkomstig uit enig misdrijf, nu deze is aangeschaft met gering geldbedrag met criminele herkomst dat is vermengd met groot geldbedrag dat op legale wijze is verkregen?\n\nHR: art. 81.1 RO. Samenhang met 22/01435 P (niet gepubliceerd; geen middelen ingediend, betrokkene n-o) en 22/01512 P.",
+   "delen": [
+    "procesverloop",
+    "overwegingen",
+    "beslissing"
+   ],
+   "deel": "beslissing",
+   "tekens": 488,
+   "tekst": "4 Beslissing\n\nDe Hoge Raad:\n\n- vernietigt de uitspraak van het hof, maar uitsluitend wat betreft de duur van de opgelegde gevangenisstraf;\n\n- vermindert deze in die zin dat deze 50 maanden beloopt;\n\n- verwerpt het beroep voor het overige.\n\nDit arrest is gewezen door de vice-president V. van den Brink als voorzitter, en de raadsheren T.B. Trotman en F. Posthumus, in bijzijn van de waarnemend griffier B.C. Broekhuizen-Meuter, en uitgesproken ter openbare terechtzitting van 2 juli 2024."
+  },
+  "part procesverloop": {
+   "ecli": "ECLI:NL:HR:2024:1000",
+   "type": "Uitspraak",
+   "instantie": "Hoge Raad",
+   "instantieUri": "http://standaarden.overheid.nl/owms/terms/Hoge_Raad_der_Nederlanden",
+   "datum": "2024-07-02",
+   "publicatiedatum": "2024-07-02",
+   "gewijzigd": "2025-03-21T21:48:13",
+   "zaaknummers": [
+    "22/01514"
+   ],
+   "procedures": [
+    "Artikel 81 RO-zaken",
+    "Cassatie"
+   ],
+   "rechtsgebieden": [
+    "Strafrecht"
+   ],
+   "relaties": [
+    {
+     "ecli": "ECLI:NL:PHR:2024:482",
+     "soort": "conclusie",
+     "aanleg": "eerdereAanleg",
+     "gevolg": null,
+     "label": "Conclusie: ECLI:NL:PHR:2024:482"
+    }
+   ],
+   "vindplaatsen": [
+    "Rechtspraak.nl",
+    "RvdW 2024/724"
+   ],
+   "url": "http://deeplink.rechtspraak.nl/uitspraak?id=ECLI:NL:HR:2024:1000",
+   "samenvatting": "Gewoontewitwassen van woning in Spanje, geldbedragen, voertuigen en fitnessapparaten (art. 420ter.1 jo. 420bis.1. Sr). Bewijsklacht criminele herkomst van woning in Spanje. Is woning afkomstig uit enig misdrijf, nu deze is aangeschaft met gering geldbedrag met criminele herkomst dat is vermengd met groot geldbedrag dat op legale wijze is verkregen?\n\nHR: art. 81.1 RO. Samenhang met 22/01435 P (niet gepubliceerd; geen middelen ingediend, betrokkene n-o) en 22/01512 P.",
+   "delen": [
+    "procesverloop",
+    "overwegingen",
+    "beslissing"
+   ],
+   "deel": "procesverloop",
+   "tekens": 469,
+   "tekst": "1 Procesverloop in cassatie\n\nHet beroep is ingesteld door de verdachte. Namens deze hebben R.J. Baumgardt en M.J. van Berlo, beiden advocaat in Rotterdam, bij schriftuur een cassatiemiddel voorgesteld.\n\nDe advocaat-generaal D.J.C. Aben heeft geconcludeerd tot vernietiging van de bestreden uitspraak, maar uitsluitend ten aanzien van de opgelegde vrijheidsstraf, tot vermindering daarvan naar de gebruikelijke maatstaf en tot verwerping van het beroep voor het overige."
+  },
+  "fragments": {
+   "ecli": "ECLI:NL:HR:2024:1000",
+   "type": "Uitspraak",
+   "instantie": "Hoge Raad",
+   "instantieUri": "http://standaarden.overheid.nl/owms/terms/Hoge_Raad_der_Nederlanden",
+   "datum": "2024-07-02",
+   "publicatiedatum": "2024-07-02",
+   "gewijzigd": "2025-03-21T21:48:13",
+   "zaaknummers": [
+    "22/01514"
+   ],
+   "procedures": [
+    "Artikel 81 RO-zaken",
+    "Cassatie"
+   ],
+   "rechtsgebieden": [
+    "Strafrecht"
+   ],
+   "relaties": [
+    {
+     "ecli": "ECLI:NL:PHR:2024:482",
+     "soort": "conclusie",
+     "aanleg": "eerdereAanleg",
+     "gevolg": null,
+     "label": "Conclusie: ECLI:NL:PHR:2024:482"
+    }
+   ],
+   "vindplaatsen": [
+    "Rechtspraak.nl",
+    "RvdW 2024/724"
+   ],
+   "url": "http://deeplink.rechtspraak.nl/uitspraak?id=ECLI:NL:HR:2024:1000",
+   "samenvatting": "Gewoontewitwassen van woning in Spanje, geldbedragen, voertuigen en fitnessapparaten (art. 420ter.1 jo. 420bis.1. Sr). Bewijsklacht criminele herkomst van woning in Spanje. Is woning afkomstig uit enig misdrijf, nu deze is aangeschaft met gering geldbedrag met criminele herkomst dat is vermengd met groot geldbedrag dat op legale wijze is verkregen?\n\nHR: art. 81.1 RO. Samenhang met 22/01435 P (niet gepubliceerd; geen middelen ingediend, betrokkene n-o) en 22/01512 P.",
+   "delen": [
+    "procesverloop",
+    "overwegingen",
+    "beslissing"
+   ],
+   "tekens": 2218,
+   "fragmenten": [
+    "HOGE RAAD DER NEDERLANDEN",
+    "STRAFKAMER",
+    "…",
+    "2 Beoordeling van het cassatiemiddel",
+    "De Hoge Raad heeft de klachten over de uitspraak van het hof beoordeeld. De uitkomst hiervan is dat deze klachten niet kunnen leiden tot vernietiging van die uitspraak. De Hoge Raad hoeft niet te motiveren waarom hij tot dit oordeel is gekomen. Bij de beoordeling van deze klachten is het namelijk niet nodig om antwoord te geven op vragen die van belang zijn voor de eenheid of de ontwikkeling van het recht (zie artikel 81 lid 1 van de Wet op de rechterlijke organisatie).",
+    "3 Ambtshalve beoordeling van de uitspraak van het hof",
+    "De Hoge Raad doet uitspraak nadat meer dan twee jaren zijn verstreken na het instellen van het cassatieberoep. Dat brengt mee dat de redelijke termijn als bedoeld in artikel 6 lid 1 van het Europees Verdrag tot bescherming van de rechten van de mens en de fundamentele vrijheden is overschreden. Dit moet leiden tot vermindering van de opgelegde gevangenisstraf van 52 maanden.",
+    "4 Beslissing",
+    "De Hoge Raad:",
+    "- vernietigt de uitspraak van het hof, maar uitsluitend wat betreft de duur van de opgelegde gevangenisstraf;",
+    "- vermindert deze in die zin dat deze 50 maanden beloopt;",
+    "- verwerpt het beroep voor het overige.",
+    "Dit arrest is gewezen door de vice-president V. van den Brink als voorzitter, en de raadsheren T.B. Trotman en F. Posthumus, in bijzijn van de waarnemend griffier B.C. Broekhuizen-Meuter, en uitgesproken ter openbare terechtzitting van 2 juli 2024."
+   ]
+  },
+  "meta": {
+   "ecli": "ECLI:NL:HR:2024:1000",
+   "type": "Uitspraak",
+   "instantie": "Hoge Raad",
+   "instantieUri": "http://standaarden.overheid.nl/owms/terms/Hoge_Raad_der_Nederlanden",
+   "datum": "2024-07-02",
+   "publicatiedatum": "2024-07-02",
+   "gewijzigd": "2025-03-21T21:48:13",
+   "zaaknummers": [
+    "22/01514"
+   ],
+   "procedures": [
+    "Artikel 81 RO-zaken",
+    "Cassatie"
+   ],
+   "rechtsgebieden": [
+    "Strafrecht"
+   ],
+   "relaties": [
+    {
+     "ecli": "ECLI:NL:PHR:2024:482",
+     "soort": "conclusie",
+     "aanleg": "eerdereAanleg",
+     "gevolg": null,
+     "label": "Conclusie: ECLI:NL:PHR:2024:482"
+    }
+   ],
+   "vindplaatsen": [
+    "Rechtspraak.nl",
+    "RvdW 2024/724"
+   ],
+   "url": "http://deeplink.rechtspraak.nl/uitspraak?id=ECLI:NL:HR:2024:1000",
+   "samenvatting": "Gewoontewitwassen van woning in Spanje, geldbedragen, voertuigen en fitnessapparaten (art. 420ter.1 jo. 420bis.1. Sr). Bewijsklacht criminele herkomst van woning in Spanje. Is woning afkomstig uit enig misdrijf, nu deze is aangeschaft met gering geldbedrag met criminele herkomst dat is vermengd met groot geldbedrag dat op legale wijze is verkregen?\n\nHR: art. 81.1 RO. Samenhang met 22/01435 P (niet gepubliceerd; geen middelen ingediend, betrokkene n-o) en 22/01512 P.",
+   "delen": [
+    "procesverloop",
+    "overwegingen",
+    "beslissing"
+   ]
+  }
+ },
+ "text outside sections": {
+  "whole": {
+   "ecli": "ECLI:NL:HR:2024:1000",
+   "type": "Uitspraak",
+   "instantie": "Hoge Raad",
+   "instantieUri": "http://standaarden.overheid.nl/owms/terms/Hoge_Raad_der_Nederlanden",
+   "datum": "2024-07-02",
+   "publicatiedatum": "2024-07-02",
+   "gewijzigd": "2025-03-21T21:48:13",
+   "zaaknummers": [
+    "22/01514"
+   ],
+   "procedures": [
+    "Cassatie"
+   ],
+   "rechtsgebieden": [
+    "Strafrecht"
+   ],
+   "zittingsplaats": "Den Haag",
+   "alias": "Witwaszaak",
+   "relaties": [
+    {
+     "ecli": "ECLI:NL:PHR:2024:482",
+     "soort": "conclusie",
+     "aanleg": "eerdereAanleg",
+     "gevolg": null,
+     "label": "Conclusie: ECLI:NL:PHR:2024:482"
+    },
+    {
+     "ecli": "ECLI:NL:GHDHA:2022:1",
+     "soort": "hogerBeroep",
+     "aanleg": "eerdereAanleg",
+     "gevolg": "bekrachtiging/bevestiging",
+     "label": "Hoger beroep: ECLI:NL:GHDHA:2022:1, Bekrachtiging/bevestiging"
+    }
+   ],
+   "vindplaatsen": [
+    "Rechtspraak.nl",
+    "RvdW 2024/724"
+   ],
+   "verwijzingen": [
+    {
+     "soort": "wet",
+     "tekst": "Wetboek van Strafrecht 420bis",
+     "id": "jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02",
+     "url": "https://wetten.overheid.nl/jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02"
+    }
+   ],
+   "url": "http://deeplink.rechtspraak.nl/uitspraak?id=ECLI:NL:HR:2024:1000",
+   "samenvatting": "Gewoontewitwassen & bewijs.\nHR: art. 81.1 RO.",
+   "afbeeldingen": [
+    "https://data.rechtspraak.nl/uitspraken/image?id=3d324ce8-4589"
+   ],
+   "delen": [
+    "overwegingen",
+    "beslissing"
+   ],
+   "tekens": 170,
+   "tekst": "HOGE RAAD\n\n1 Procesverloop\nNummer 22/01514\n\n- eerste\n\n2 Beoordeling\n2.1 Het hof heeft geoordeeld.\n\n2.2 Subkop\nGenest deel.\n\n3 Beslissing\nDe Hoge Raad verwerpt het beroep."
+  },
+  "cut": {
+   "ecli": "ECLI:NL:HR:2024:1000",
+   "type": "Uitspraak",
+   "instantie": "Hoge Raad",
+   "instantieUri": "http://standaarden.overheid.nl/owms/terms/Hoge_Raad_der_Nederlanden",
+   "datum": "2024-07-02",
+   "publicatiedatum": "2024-07-02",
+   "gewijzigd": "2025-03-21T21:48:13",
+   "zaaknummers": [
+    "22/01514"
+   ],
+   "procedures": [
+    "Cassatie"
+   ],
+   "rechtsgebieden": [
+    "Strafrecht"
+   ],
+   "zittingsplaats": "Den Haag",
+   "alias": "Witwaszaak",
+   "relaties": [
+    {
+     "ecli": "ECLI:NL:PHR:2024:482",
+     "soort": "conclusie",
+     "aanleg": "eerdereAanleg",
+     "gevolg": null,
+     "label": "Conclusie: ECLI:NL:PHR:2024:482"
+    },
+    {
+     "ecli": "ECLI:NL:GHDHA:2022:1",
+     "soort": "hogerBeroep",
+     "aanleg": "eerdereAanleg",
+     "gevolg": "bekrachtiging/bevestiging",
+     "label": "Hoger beroep: ECLI:NL:GHDHA:2022:1, Bekrachtiging/bevestiging"
+    }
+   ],
+   "vindplaatsen": [
+    "Rechtspraak.nl",
+    "RvdW 2024/724"
+   ],
+   "verwijzingen": [
+    {
+     "soort": "wet",
+     "tekst": "Wetboek van Strafrecht 420bis",
+     "id": "jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02",
+     "url": "https://wetten.overheid.nl/jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02"
+    }
+   ],
+   "url": "http://deeplink.rechtspraak.nl/uitspraak?id=ECLI:NL:HR:2024:1000",
+   "samenvatting": "Gewoontewitwassen & bewijs.\nHR: art. 81.1 RO.",
+   "afbeeldingen": [
+    "https://data.rechtspraak.nl/uitspraken/image?id=3d324ce8-4589"
+   ],
+   "delen": [
+    "overwegingen",
+    "beslissing"
+   ],
+   "tekens": 170,
+   "tekst": "HOGE RAAD\n\n1 Procesverloop\nNummer 22/01514\n\n- eerste\n\n2 Beoordeling\n2.1 Het hof heeft geoordeeld.\n\n2.2 Subkop\nGenest deel.\n\n3 Beslissing\nDe Hoge Raad verwerpt het beroep."
+  },
+  "part overwegingen": {
+   "ecli": "ECLI:NL:HR:2024:1000",
+   "type": "Uitspraak",
+   "instantie": "Hoge Raad",
+   "instantieUri": "http://standaarden.overheid.nl/owms/terms/Hoge_Raad_der_Nederlanden",
+   "datum": "2024-07-02",
+   "publicatiedatum": "2024-07-02",
+   "gewijzigd": "2025-03-21T21:48:13",
+   "zaaknummers": [
+    "22/01514"
+   ],
+   "procedures": [
+    "Cassatie"
+   ],
+   "rechtsgebieden": [
+    "Strafrecht"
+   ],
+   "zittingsplaats": "Den Haag",
+   "alias": "Witwaszaak",
+   "relaties": [
+    {
+     "ecli": "ECLI:NL:PHR:2024:482",
+     "soort": "conclusie",
+     "aanleg": "eerdereAanleg",
+     "gevolg": null,
+     "label": "Conclusie: ECLI:NL:PHR:2024:482"
+    },
+    {
+     "ecli": "ECLI:NL:GHDHA:2022:1",
+     "soort": "hogerBeroep",
+     "aanleg": "eerdereAanleg",
+     "gevolg": "bekrachtiging/bevestiging",
+     "label": "Hoger beroep: ECLI:NL:GHDHA:2022:1, Bekrachtiging/bevestiging"
+    }
+   ],
+   "vindplaatsen": [
+    "Rechtspraak.nl",
+    "RvdW 2024/724"
+   ],
+   "verwijzingen": [
+    {
+     "soort": "wet",
+     "tekst": "Wetboek van Strafrecht 420bis",
+     "id": "jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02",
+     "url": "https://wetten.overheid.nl/jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02"
+    }
+   ],
+   "url": "http://deeplink.rechtspraak.nl/uitspraak?id=ECLI:NL:HR:2024:1000",
+   "samenvatting": "Gewoontewitwassen & bewijs.\nHR: art. 81.1 RO.",
+   "afbeeldingen": [
+    "https://data.rechtspraak.nl/uitspraken/image?id=3d324ce8-4589"
+   ],
+   "delen": [
+    "overwegingen",
+    "beslissing"
+   ],
+   "deel": "overwegingen",
+   "tekens": 68,
+   "tekst": "2 Beoordeling\n2.1 Het hof heeft geoordeeld.\n\n2.2 Subkop\nGenest deel."
+  },
+  "part beslissing": {
+   "ecli": "ECLI:NL:HR:2024:1000",
+   "type": "Uitspraak",
+   "instantie": "Hoge Raad",
+   "instantieUri": "http://standaarden.overheid.nl/owms/terms/Hoge_Raad_der_Nederlanden",
+   "datum": "2024-07-02",
+   "publicatiedatum": "2024-07-02",
+   "gewijzigd": "2025-03-21T21:48:13",
+   "zaaknummers": [
+    "22/01514"
+   ],
+   "procedures": [
+    "Cassatie"
+   ],
+   "rechtsgebieden": [
+    "Strafrecht"
+   ],
+   "zittingsplaats": "Den Haag",
+   "alias": "Witwaszaak",
+   "relaties": [
+    {
+     "ecli": "ECLI:NL:PHR:2024:482",
+     "soort": "conclusie",
+     "aanleg": "eerdereAanleg",
+     "gevolg": null,
+     "label": "Conclusie: ECLI:NL:PHR:2024:482"
+    },
+    {
+     "ecli": "ECLI:NL:GHDHA:2022:1",
+     "soort": "hogerBeroep",
+     "aanleg": "eerdereAanleg",
+     "gevolg": "bekrachtiging/bevestiging",
+     "label": "Hoger beroep: ECLI:NL:GHDHA:2022:1, Bekrachtiging/bevestiging"
+    }
+   ],
+   "vindplaatsen": [
+    "Rechtspraak.nl",
+    "RvdW 2024/724"
+   ],
+   "verwijzingen": [
+    {
+     "soort": "wet",
+     "tekst": "Wetboek van Strafrecht 420bis",
+     "id": "jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02",
+     "url": "https://wetten.overheid.nl/jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02"
+    }
+   ],
+   "url": "http://deeplink.rechtspraak.nl/uitspraak?id=ECLI:NL:HR:2024:1000",
+   "samenvatting": "Gewoontewitwassen & bewijs.\nHR: art. 81.1 RO.",
+   "afbeeldingen": [
+    "https://data.rechtspraak.nl/uitspraken/image?id=3d324ce8-4589"
+   ],
+   "delen": [
+    "overwegingen",
+    "beslissing"
+   ],
+   "deel": "beslissing",
+   "tekens": 46,
+   "tekst": "3 Beslissing\nDe Hoge Raad verwerpt het beroep."
+  },
+  "part procesverloop": {
+   "ecli": "ECLI:NL:HR:2024:1000",
+   "type": "Uitspraak",
+   "instantie": "Hoge Raad",
+   "instantieUri": "http://standaarden.overheid.nl/owms/terms/Hoge_Raad_der_Nederlanden",
+   "datum": "2024-07-02",
+   "publicatiedatum": "2024-07-02",
+   "gewijzigd": "2025-03-21T21:48:13",
+   "zaaknummers": [
+    "22/01514"
+   ],
+   "procedures": [
+    "Cassatie"
+   ],
+   "rechtsgebieden": [
+    "Strafrecht"
+   ],
+   "zittingsplaats": "Den Haag",
+   "alias": "Witwaszaak",
+   "relaties": [
+    {
+     "ecli": "ECLI:NL:PHR:2024:482",
+     "soort": "conclusie",
+     "aanleg": "eerdereAanleg",
+     "gevolg": null,
+     "label": "Conclusie: ECLI:NL:PHR:2024:482"
+    },
+    {
+     "ecli": "ECLI:NL:GHDHA:2022:1",
+     "soort": "hogerBeroep",
+     "aanleg": "eerdereAanleg",
+     "gevolg": "bekrachtiging/bevestiging",
+     "label": "Hoger beroep: ECLI:NL:GHDHA:2022:1, Bekrachtiging/bevestiging"
+    }
+   ],
+   "vindplaatsen": [
+    "Rechtspraak.nl",
+    "RvdW 2024/724"
+   ],
+   "verwijzingen": [
+    {
+     "soort": "wet",
+     "tekst": "Wetboek van Strafrecht 420bis",
+     "id": "jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02",
+     "url": "https://wetten.overheid.nl/jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02"
+    }
+   ],
+   "url": "http://deeplink.rechtspraak.nl/uitspraak?id=ECLI:NL:HR:2024:1000",
+   "samenvatting": "Gewoontewitwassen & bewijs.\nHR: art. 81.1 RO.",
+   "afbeeldingen": [
+    "https://data.rechtspraak.nl/uitspraken/image?id=3d324ce8-4589"
+   ],
+   "delen": [
+    "overwegingen",
+    "beslissing"
+   ],
+   "deel": "procesverloop",
+   "tekst": null,
+   "let": "geen <section role=\"procesverloop\"> in dit document (wel: overwegingen, beslissing); gebruik match: <woorden|zinnen> of de volledige tekst"
+  },
+  "fragments": {
+   "ecli": "ECLI:NL:HR:2024:1000",
+   "type": "Uitspraak",
+   "instantie": "Hoge Raad",
+   "instantieUri": "http://standaarden.overheid.nl/owms/terms/Hoge_Raad_der_Nederlanden",
+   "datum": "2024-07-02",
+   "publicatiedatum": "2024-07-02",
+   "gewijzigd": "2025-03-21T21:48:13",
+   "zaaknummers": [
+    "22/01514"
+   ],
+   "procedures": [
+    "Cassatie"
+   ],
+   "rechtsgebieden": [
+    "Strafrecht"
+   ],
+   "zittingsplaats": "Den Haag",
+   "alias": "Witwaszaak",
+   "relaties": [
+    {
+     "ecli": "ECLI:NL:PHR:2024:482",
+     "soort": "conclusie",
+     "aanleg": "eerdereAanleg",
+     "gevolg": null,
+     "label": "Conclusie: ECLI:NL:PHR:2024:482"
+    },
+    {
+     "ecli": "ECLI:NL:GHDHA:2022:1",
+     "soort": "hogerBeroep",
+     "aanleg": "eerdereAanleg",
+     "gevolg": "bekrachtiging/bevestiging",
+     "label": "Hoger beroep: ECLI:NL:GHDHA:2022:1, Bekrachtiging/bevestiging"
+    }
+   ],
+   "vindplaatsen": [
+    "Rechtspraak.nl",
+    "RvdW 2024/724"
+   ],
+   "verwijzingen": [
+    {
+     "soort": "wet",
+     "tekst": "Wetboek van Strafrecht 420bis",
+     "id": "jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02",
+     "url": "https://wetten.overheid.nl/jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02"
+    }
+   ],
+   "url": "http://deeplink.rechtspraak.nl/uitspraak?id=ECLI:NL:HR:2024:1000",
+   "samenvatting": "Gewoontewitwassen & bewijs.\nHR: art. 81.1 RO.",
+   "afbeeldingen": [
+    "https://data.rechtspraak.nl/uitspraken/image?id=3d324ce8-4589"
+   ],
+   "delen": [
+    "overwegingen",
+    "beslissing"
+   ],
+   "tekens": 170,
+   "fragmenten": [
+    "HOGE RAAD",
+    "1 Procesverloop",
+    "…",
+    "Genest deel.",
+    "3 Beslissing",
+    "De Hoge Raad verwerpt het beroep."
+   ]
+  },
+  "meta": {
+   "ecli": "ECLI:NL:HR:2024:1000",
+   "type": "Uitspraak",
+   "instantie": "Hoge Raad",
+   "instantieUri": "http://standaarden.overheid.nl/owms/terms/Hoge_Raad_der_Nederlanden",
+   "datum": "2024-07-02",
+   "publicatiedatum": "2024-07-02",
+   "gewijzigd": "2025-03-21T21:48:13",
+   "zaaknummers": [
+    "22/01514"
+   ],
+   "procedures": [
+    "Cassatie"
+   ],
+   "rechtsgebieden": [
+    "Strafrecht"
+   ],
+   "zittingsplaats": "Den Haag",
+   "alias": "Witwaszaak",
+   "relaties": [
+    {
+     "ecli": "ECLI:NL:PHR:2024:482",
+     "soort": "conclusie",
+     "aanleg": "eerdereAanleg",
+     "gevolg": null,
+     "label": "Conclusie: ECLI:NL:PHR:2024:482"
+    },
+    {
+     "ecli": "ECLI:NL:GHDHA:2022:1",
+     "soort": "hogerBeroep",
+     "aanleg": "eerdereAanleg",
+     "gevolg": "bekrachtiging/bevestiging",
+     "label": "Hoger beroep: ECLI:NL:GHDHA:2022:1, Bekrachtiging/bevestiging"
+    }
+   ],
+   "vindplaatsen": [
+    "Rechtspraak.nl",
+    "RvdW 2024/724"
+   ],
+   "verwijzingen": [
+    {
+     "soort": "wet",
+     "tekst": "Wetboek van Strafrecht 420bis",
+     "id": "jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02",
+     "url": "https://wetten.overheid.nl/jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02"
+    }
+   ],
+   "url": "http://deeplink.rechtspraak.nl/uitspraak?id=ECLI:NL:HR:2024:1000",
+   "samenvatting": "Gewoontewitwassen & bewijs.\nHR: art. 81.1 RO.",
+   "afbeeldingen": [
+    "https://data.rechtspraak.nl/uitspraken/image?id=3d324ce8-4589"
+   ],
+   "delen": [
+    "overwegingen",
+    "beslissing"
+   ]
+  }
+ },
+ "no sections": {
+  "whole": {
+   "ecli": "ECLI:NL:HR:2024:1000",
+   "type": "Uitspraak",
+   "instantie": "Hoge Raad",
+   "instantieUri": "http://standaarden.overheid.nl/owms/terms/Hoge_Raad_der_Nederlanden",
+   "datum": "2024-07-02",
+   "publicatiedatum": "2024-07-02",
+   "gewijzigd": "2025-03-21T21:48:13",
+   "zaaknummers": [
+    "22/01514"
+   ],
+   "procedures": [
+    "Cassatie"
+   ],
+   "rechtsgebieden": [
+    "Strafrecht"
+   ],
+   "zittingsplaats": "Den Haag",
+   "alias": "Witwaszaak",
+   "relaties": [
+    {
+     "ecli": "ECLI:NL:PHR:2024:482",
+     "soort": "conclusie",
+     "aanleg": "eerdereAanleg",
+     "gevolg": null,
+     "label": "Conclusie: ECLI:NL:PHR:2024:482"
+    },
+    {
+     "ecli": "ECLI:NL:GHDHA:2022:1",
+     "soort": "hogerBeroep",
+     "aanleg": "eerdereAanleg",
+     "gevolg": "bekrachtiging/bevestiging",
+     "label": "Hoger beroep: ECLI:NL:GHDHA:2022:1, Bekrachtiging/bevestiging"
+    }
+   ],
+   "vindplaatsen": [
+    "Rechtspraak.nl",
+    "RvdW 2024/724"
+   ],
+   "verwijzingen": [
+    {
+     "soort": "wet",
+     "tekst": "Wetboek van Strafrecht 420bis",
+     "id": "jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02",
+     "url": "https://wetten.overheid.nl/jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02"
+    }
+   ],
+   "url": "http://deeplink.rechtspraak.nl/uitspraak?id=ECLI:NL:HR:2024:1000",
+   "samenvatting": "Gewoontewitwassen & bewijs.\nHR: art. 81.1 RO.",
+   "afbeeldingen": [
+    "https://data.rechtspraak.nl/uitspraken/image?id=3d324ce8-4589"
+   ],
+   "tekens": 170,
+   "tekst": "HOGE RAAD\n\n1 Procesverloop\nNummer 22/01514\n\n- eerste\n\n2 Beoordeling\n2.1 Het hof heeft geoordeeld.\n\n2.2 Subkop\nGenest deel.\n\n3 Beslissing\nDe Hoge Raad verwerpt het beroep."
+  },
+  "cut": {
+   "ecli": "ECLI:NL:HR:2024:1000",
+   "type": "Uitspraak",
+   "instantie": "Hoge Raad",
+   "instantieUri": "http://standaarden.overheid.nl/owms/terms/Hoge_Raad_der_Nederlanden",
+   "datum": "2024-07-02",
+   "publicatiedatum": "2024-07-02",
+   "gewijzigd": "2025-03-21T21:48:13",
+   "zaaknummers": [
+    "22/01514"
+   ],
+   "procedures": [
+    "Cassatie"
+   ],
+   "rechtsgebieden": [
+    "Strafrecht"
+   ],
+   "zittingsplaats": "Den Haag",
+   "alias": "Witwaszaak",
+   "relaties": [
+    {
+     "ecli": "ECLI:NL:PHR:2024:482",
+     "soort": "conclusie",
+     "aanleg": "eerdereAanleg",
+     "gevolg": null,
+     "label": "Conclusie: ECLI:NL:PHR:2024:482"
+    },
+    {
+     "ecli": "ECLI:NL:GHDHA:2022:1",
+     "soort": "hogerBeroep",
+     "aanleg": "eerdereAanleg",
+     "gevolg": "bekrachtiging/bevestiging",
+     "label": "Hoger beroep: ECLI:NL:GHDHA:2022:1, Bekrachtiging/bevestiging"
+    }
+   ],
+   "vindplaatsen": [
+    "Rechtspraak.nl",
+    "RvdW 2024/724"
+   ],
+   "verwijzingen": [
+    {
+     "soort": "wet",
+     "tekst": "Wetboek van Strafrecht 420bis",
+     "id": "jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02",
+     "url": "https://wetten.overheid.nl/jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02"
+    }
+   ],
+   "url": "http://deeplink.rechtspraak.nl/uitspraak?id=ECLI:NL:HR:2024:1000",
+   "samenvatting": "Gewoontewitwassen & bewijs.\nHR: art. 81.1 RO.",
+   "afbeeldingen": [
+    "https://data.rechtspraak.nl/uitspraken/image?id=3d324ce8-4589"
+   ],
+   "tekens": 170,
+   "tekst": "HOGE RAAD\n\n1 Procesverloop\nNummer 22/01514\n\n- eerste\n\n2 Beoordeling\n2.1 Het hof heeft geoordeeld.\n\n2.2 Subkop\nGenest deel.\n\n3 Beslissing\nDe Hoge Raad verwerpt het beroep."
+  },
+  "part overwegingen": {
+   "ecli": "ECLI:NL:HR:2024:1000",
+   "type": "Uitspraak",
+   "instantie": "Hoge Raad",
+   "instantieUri": "http://standaarden.overheid.nl/owms/terms/Hoge_Raad_der_Nederlanden",
+   "datum": "2024-07-02",
+   "publicatiedatum": "2024-07-02",
+   "gewijzigd": "2025-03-21T21:48:13",
+   "zaaknummers": [
+    "22/01514"
+   ],
+   "procedures": [
+    "Cassatie"
+   ],
+   "rechtsgebieden": [
+    "Strafrecht"
+   ],
+   "zittingsplaats": "Den Haag",
+   "alias": "Witwaszaak",
+   "relaties": [
+    {
+     "ecli": "ECLI:NL:PHR:2024:482",
+     "soort": "conclusie",
+     "aanleg": "eerdereAanleg",
+     "gevolg": null,
+     "label": "Conclusie: ECLI:NL:PHR:2024:482"
+    },
+    {
+     "ecli": "ECLI:NL:GHDHA:2022:1",
+     "soort": "hogerBeroep",
+     "aanleg": "eerdereAanleg",
+     "gevolg": "bekrachtiging/bevestiging",
+     "label": "Hoger beroep: ECLI:NL:GHDHA:2022:1, Bekrachtiging/bevestiging"
+    }
+   ],
+   "vindplaatsen": [
+    "Rechtspraak.nl",
+    "RvdW 2024/724"
+   ],
+   "verwijzingen": [
+    {
+     "soort": "wet",
+     "tekst": "Wetboek van Strafrecht 420bis",
+     "id": "jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02",
+     "url": "https://wetten.overheid.nl/jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02"
+    }
+   ],
+   "url": "http://deeplink.rechtspraak.nl/uitspraak?id=ECLI:NL:HR:2024:1000",
+   "samenvatting": "Gewoontewitwassen & bewijs.\nHR: art. 81.1 RO.",
+   "afbeeldingen": [
+    "https://data.rechtspraak.nl/uitspraken/image?id=3d324ce8-4589"
+   ],
+   "deel": "overwegingen",
+   "tekst": null,
+   "let": "geen <section role=\"overwegingen\"> in dit document (geen gemarkeerde delen); gebruik match: <woorden|zinnen> of de volledige tekst"
+  },
+  "part beslissing": {
+   "ecli": "ECLI:NL:HR:2024:1000",
+   "type": "Uitspraak",
+   "instantie": "Hoge Raad",
+   "instantieUri": "http://standaarden.overheid.nl/owms/terms/Hoge_Raad_der_Nederlanden",
+   "datum": "2024-07-02",
+   "publicatiedatum": "2024-07-02",
+   "gewijzigd": "2025-03-21T21:48:13",
+   "zaaknummers": [
+    "22/01514"
+   ],
+   "procedures": [
+    "Cassatie"
+   ],
+   "rechtsgebieden": [
+    "Strafrecht"
+   ],
+   "zittingsplaats": "Den Haag",
+   "alias": "Witwaszaak",
+   "relaties": [
+    {
+     "ecli": "ECLI:NL:PHR:2024:482",
+     "soort": "conclusie",
+     "aanleg": "eerdereAanleg",
+     "gevolg": null,
+     "label": "Conclusie: ECLI:NL:PHR:2024:482"
+    },
+    {
+     "ecli": "ECLI:NL:GHDHA:2022:1",
+     "soort": "hogerBeroep",
+     "aanleg": "eerdereAanleg",
+     "gevolg": "bekrachtiging/bevestiging",
+     "label": "Hoger beroep: ECLI:NL:GHDHA:2022:1, Bekrachtiging/bevestiging"
+    }
+   ],
+   "vindplaatsen": [
+    "Rechtspraak.nl",
+    "RvdW 2024/724"
+   ],
+   "verwijzingen": [
+    {
+     "soort": "wet",
+     "tekst": "Wetboek van Strafrecht 420bis",
+     "id": "jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02",
+     "url": "https://wetten.overheid.nl/jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02"
+    }
+   ],
+   "url": "http://deeplink.rechtspraak.nl/uitspraak?id=ECLI:NL:HR:2024:1000",
+   "samenvatting": "Gewoontewitwassen & bewijs.\nHR: art. 81.1 RO.",
+   "afbeeldingen": [
+    "https://data.rechtspraak.nl/uitspraken/image?id=3d324ce8-4589"
+   ],
+   "deel": "beslissing",
+   "tekst": null,
+   "let": "geen <section role=\"beslissing\"> in dit document (geen gemarkeerde delen); gebruik match: <woorden|zinnen> of de volledige tekst"
+  },
+  "part procesverloop": {
+   "ecli": "ECLI:NL:HR:2024:1000",
+   "type": "Uitspraak",
+   "instantie": "Hoge Raad",
+   "instantieUri": "http://standaarden.overheid.nl/owms/terms/Hoge_Raad_der_Nederlanden",
+   "datum": "2024-07-02",
+   "publicatiedatum": "2024-07-02",
+   "gewijzigd": "2025-03-21T21:48:13",
+   "zaaknummers": [
+    "22/01514"
+   ],
+   "procedures": [
+    "Cassatie"
+   ],
+   "rechtsgebieden": [
+    "Strafrecht"
+   ],
+   "zittingsplaats": "Den Haag",
+   "alias": "Witwaszaak",
+   "relaties": [
+    {
+     "ecli": "ECLI:NL:PHR:2024:482",
+     "soort": "conclusie",
+     "aanleg": "eerdereAanleg",
+     "gevolg": null,
+     "label": "Conclusie: ECLI:NL:PHR:2024:482"
+    },
+    {
+     "ecli": "ECLI:NL:GHDHA:2022:1",
+     "soort": "hogerBeroep",
+     "aanleg": "eerdereAanleg",
+     "gevolg": "bekrachtiging/bevestiging",
+     "label": "Hoger beroep: ECLI:NL:GHDHA:2022:1, Bekrachtiging/bevestiging"
+    }
+   ],
+   "vindplaatsen": [
+    "Rechtspraak.nl",
+    "RvdW 2024/724"
+   ],
+   "verwijzingen": [
+    {
+     "soort": "wet",
+     "tekst": "Wetboek van Strafrecht 420bis",
+     "id": "jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02",
+     "url": "https://wetten.overheid.nl/jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02"
+    }
+   ],
+   "url": "http://deeplink.rechtspraak.nl/uitspraak?id=ECLI:NL:HR:2024:1000",
+   "samenvatting": "Gewoontewitwassen & bewijs.\nHR: art. 81.1 RO.",
+   "afbeeldingen": [
+    "https://data.rechtspraak.nl/uitspraken/image?id=3d324ce8-4589"
+   ],
+   "deel": "procesverloop",
+   "tekst": null,
+   "let": "geen <section role=\"procesverloop\"> in dit document (geen gemarkeerde delen); gebruik match: <woorden|zinnen> of de volledige tekst"
+  },
+  "fragments": {
+   "ecli": "ECLI:NL:HR:2024:1000",
+   "type": "Uitspraak",
+   "instantie": "Hoge Raad",
+   "instantieUri": "http://standaarden.overheid.nl/owms/terms/Hoge_Raad_der_Nederlanden",
+   "datum": "2024-07-02",
+   "publicatiedatum": "2024-07-02",
+   "gewijzigd": "2025-03-21T21:48:13",
+   "zaaknummers": [
+    "22/01514"
+   ],
+   "procedures": [
+    "Cassatie"
+   ],
+   "rechtsgebieden": [
+    "Strafrecht"
+   ],
+   "zittingsplaats": "Den Haag",
+   "alias": "Witwaszaak",
+   "relaties": [
+    {
+     "ecli": "ECLI:NL:PHR:2024:482",
+     "soort": "conclusie",
+     "aanleg": "eerdereAanleg",
+     "gevolg": null,
+     "label": "Conclusie: ECLI:NL:PHR:2024:482"
+    },
+    {
+     "ecli": "ECLI:NL:GHDHA:2022:1",
+     "soort": "hogerBeroep",
+     "aanleg": "eerdereAanleg",
+     "gevolg": "bekrachtiging/bevestiging",
+     "label": "Hoger beroep: ECLI:NL:GHDHA:2022:1, Bekrachtiging/bevestiging"
+    }
+   ],
+   "vindplaatsen": [
+    "Rechtspraak.nl",
+    "RvdW 2024/724"
+   ],
+   "verwijzingen": [
+    {
+     "soort": "wet",
+     "tekst": "Wetboek van Strafrecht 420bis",
+     "id": "jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02",
+     "url": "https://wetten.overheid.nl/jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02"
+    }
+   ],
+   "url": "http://deeplink.rechtspraak.nl/uitspraak?id=ECLI:NL:HR:2024:1000",
+   "samenvatting": "Gewoontewitwassen & bewijs.\nHR: art. 81.1 RO.",
+   "afbeeldingen": [
+    "https://data.rechtspraak.nl/uitspraken/image?id=3d324ce8-4589"
+   ],
+   "tekens": 170,
+   "fragmenten": [
+    "HOGE RAAD",
+    "1 Procesverloop",
+    "…",
+    "Genest deel.",
+    "3 Beslissing",
+    "De Hoge Raad verwerpt het beroep."
+   ]
+  },
+  "meta": {
+   "ecli": "ECLI:NL:HR:2024:1000",
+   "type": "Uitspraak",
+   "instantie": "Hoge Raad",
+   "instantieUri": "http://standaarden.overheid.nl/owms/terms/Hoge_Raad_der_Nederlanden",
+   "datum": "2024-07-02",
+   "publicatiedatum": "2024-07-02",
+   "gewijzigd": "2025-03-21T21:48:13",
+   "zaaknummers": [
+    "22/01514"
+   ],
+   "procedures": [
+    "Cassatie"
+   ],
+   "rechtsgebieden": [
+    "Strafrecht"
+   ],
+   "zittingsplaats": "Den Haag",
+   "alias": "Witwaszaak",
+   "relaties": [
+    {
+     "ecli": "ECLI:NL:PHR:2024:482",
+     "soort": "conclusie",
+     "aanleg": "eerdereAanleg",
+     "gevolg": null,
+     "label": "Conclusie: ECLI:NL:PHR:2024:482"
+    },
+    {
+     "ecli": "ECLI:NL:GHDHA:2022:1",
+     "soort": "hogerBeroep",
+     "aanleg": "eerdereAanleg",
+     "gevolg": "bekrachtiging/bevestiging",
+     "label": "Hoger beroep: ECLI:NL:GHDHA:2022:1, Bekrachtiging/bevestiging"
+    }
+   ],
+   "vindplaatsen": [
+    "Rechtspraak.nl",
+    "RvdW 2024/724"
+   ],
+   "verwijzingen": [
+    {
+     "soort": "wet",
+     "tekst": "Wetboek van Strafrecht 420bis",
+     "id": "jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02",
+     "url": "https://wetten.overheid.nl/jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02"
+    }
+   ],
+   "url": "http://deeplink.rechtspraak.nl/uitspraak?id=ECLI:NL:HR:2024:1000",
+   "samenvatting": "Gewoontewitwassen & bewijs.\nHR: art. 81.1 RO.",
+   "afbeeldingen": [
+    "https://data.rechtspraak.nl/uitspraken/image?id=3d324ce8-4589"
+   ]
+  }
+ },
+ "two sections, one role": {
+  "whole": {
+   "ecli": "ECLI:NL:HR:2024:1000",
+   "type": "Uitspraak",
+   "instantie": "Hoge Raad",
+   "instantieUri": "http://standaarden.overheid.nl/owms/terms/Hoge_Raad_der_Nederlanden",
+   "datum": "2024-07-02",
+   "publicatiedatum": "2024-07-02",
+   "gewijzigd": "2025-03-21T21:48:13",
+   "zaaknummers": [
+    "22/01514"
+   ],
+   "procedures": [
+    "Cassatie"
+   ],
+   "rechtsgebieden": [
+    "Strafrecht"
+   ],
+   "zittingsplaats": "Den Haag",
+   "alias": "Witwaszaak",
+   "relaties": [
+    {
+     "ecli": "ECLI:NL:PHR:2024:482",
+     "soort": "conclusie",
+     "aanleg": "eerdereAanleg",
+     "gevolg": null,
+     "label": "Conclusie: ECLI:NL:PHR:2024:482"
+    },
+    {
+     "ecli": "ECLI:NL:GHDHA:2022:1",
+     "soort": "hogerBeroep",
+     "aanleg": "eerdereAanleg",
+     "gevolg": "bekrachtiging/bevestiging",
+     "label": "Hoger beroep: ECLI:NL:GHDHA:2022:1, Bekrachtiging/bevestiging"
+    }
+   ],
+   "vindplaatsen": [
+    "Rechtspraak.nl",
+    "RvdW 2024/724"
+   ],
+   "verwijzingen": [
+    {
+     "soort": "wet",
+     "tekst": "Wetboek van Strafrecht 420bis",
+     "id": "jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02",
+     "url": "https://wetten.overheid.nl/jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02"
+    }
+   ],
+   "url": "http://deeplink.rechtspraak.nl/uitspraak?id=ECLI:NL:HR:2024:1000",
+   "samenvatting": "Gewoontewitwassen & bewijs.\nHR: art. 81.1 RO.",
+   "afbeeldingen": [
+    "https://data.rechtspraak.nl/uitspraken/image?id=3d324ce8-4589"
+   ],
+   "delen": [
+    "overwegingen",
+    "beslissing"
+   ],
+   "tekens": 170,
+   "tekst": "HOGE RAAD\n\n1 Procesverloop\nNummer 22/01514\n\n- eerste\n\n2 Beoordeling\n2.1 Het hof heeft geoordeeld.\n\n2.2 Subkop\nGenest deel.\n\n3 Beslissing\nDe Hoge Raad verwerpt het beroep."
+  },
+  "cut": {
+   "ecli": "ECLI:NL:HR:2024:1000",
+   "type": "Uitspraak",
+   "instantie": "Hoge Raad",
+   "instantieUri": "http://standaarden.overheid.nl/owms/terms/Hoge_Raad_der_Nederlanden",
+   "datum": "2024-07-02",
+   "publicatiedatum": "2024-07-02",
+   "gewijzigd": "2025-03-21T21:48:13",
+   "zaaknummers": [
+    "22/01514"
+   ],
+   "procedures": [
+    "Cassatie"
+   ],
+   "rechtsgebieden": [
+    "Strafrecht"
+   ],
+   "zittingsplaats": "Den Haag",
+   "alias": "Witwaszaak",
+   "relaties": [
+    {
+     "ecli": "ECLI:NL:PHR:2024:482",
+     "soort": "conclusie",
+     "aanleg": "eerdereAanleg",
+     "gevolg": null,
+     "label": "Conclusie: ECLI:NL:PHR:2024:482"
+    },
+    {
+     "ecli": "ECLI:NL:GHDHA:2022:1",
+     "soort": "hogerBeroep",
+     "aanleg": "eerdereAanleg",
+     "gevolg": "bekrachtiging/bevestiging",
+     "label": "Hoger beroep: ECLI:NL:GHDHA:2022:1, Bekrachtiging/bevestiging"
+    }
+   ],
+   "vindplaatsen": [
+    "Rechtspraak.nl",
+    "RvdW 2024/724"
+   ],
+   "verwijzingen": [
+    {
+     "soort": "wet",
+     "tekst": "Wetboek van Strafrecht 420bis",
+     "id": "jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02",
+     "url": "https://wetten.overheid.nl/jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02"
+    }
+   ],
+   "url": "http://deeplink.rechtspraak.nl/uitspraak?id=ECLI:NL:HR:2024:1000",
+   "samenvatting": "Gewoontewitwassen & bewijs.\nHR: art. 81.1 RO.",
+   "afbeeldingen": [
+    "https://data.rechtspraak.nl/uitspraken/image?id=3d324ce8-4589"
+   ],
+   "delen": [
+    "overwegingen",
+    "beslissing"
+   ],
+   "tekens": 170,
+   "tekst": "HOGE RAAD\n\n1 Procesverloop\nNummer 22/01514\n\n- eerste\n\n2 Beoordeling\n2.1 Het hof heeft geoordeeld.\n\n2.2 Subkop\nGenest deel.\n\n3 Beslissing\nDe Hoge Raad verwerpt het beroep."
+  },
+  "part overwegingen": {
+   "ecli": "ECLI:NL:HR:2024:1000",
+   "type": "Uitspraak",
+   "instantie": "Hoge Raad",
+   "instantieUri": "http://standaarden.overheid.nl/owms/terms/Hoge_Raad_der_Nederlanden",
+   "datum": "2024-07-02",
+   "publicatiedatum": "2024-07-02",
+   "gewijzigd": "2025-03-21T21:48:13",
+   "zaaknummers": [
+    "22/01514"
+   ],
+   "procedures": [
+    "Cassatie"
+   ],
+   "rechtsgebieden": [
+    "Strafrecht"
+   ],
+   "zittingsplaats": "Den Haag",
+   "alias": "Witwaszaak",
+   "relaties": [
+    {
+     "ecli": "ECLI:NL:PHR:2024:482",
+     "soort": "conclusie",
+     "aanleg": "eerdereAanleg",
+     "gevolg": null,
+     "label": "Conclusie: ECLI:NL:PHR:2024:482"
+    },
+    {
+     "ecli": "ECLI:NL:GHDHA:2022:1",
+     "soort": "hogerBeroep",
+     "aanleg": "eerdereAanleg",
+     "gevolg": "bekrachtiging/bevestiging",
+     "label": "Hoger beroep: ECLI:NL:GHDHA:2022:1, Bekrachtiging/bevestiging"
+    }
+   ],
+   "vindplaatsen": [
+    "Rechtspraak.nl",
+    "RvdW 2024/724"
+   ],
+   "verwijzingen": [
+    {
+     "soort": "wet",
+     "tekst": "Wetboek van Strafrecht 420bis",
+     "id": "jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02",
+     "url": "https://wetten.overheid.nl/jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02"
+    }
+   ],
+   "url": "http://deeplink.rechtspraak.nl/uitspraak?id=ECLI:NL:HR:2024:1000",
+   "samenvatting": "Gewoontewitwassen & bewijs.\nHR: art. 81.1 RO.",
+   "afbeeldingen": [
+    "https://data.rechtspraak.nl/uitspraken/image?id=3d324ce8-4589"
+   ],
+   "delen": [
+    "overwegingen",
+    "beslissing"
+   ],
+   "deel": "overwegingen",
+   "tekens": 111,
+   "tekst": "1 Procesverloop\nNummer 22/01514\n\n- eerste\n\n2 Beoordeling\n2.1 Het hof heeft geoordeeld.\n\n2.2 Subkop\nGenest deel."
+  },
+  "part beslissing": {
+   "ecli": "ECLI:NL:HR:2024:1000",
+   "type": "Uitspraak",
+   "instantie": "Hoge Raad",
+   "instantieUri": "http://standaarden.overheid.nl/owms/terms/Hoge_Raad_der_Nederlanden",
+   "datum": "2024-07-02",
+   "publicatiedatum": "2024-07-02",
+   "gewijzigd": "2025-03-21T21:48:13",
+   "zaaknummers": [
+    "22/01514"
+   ],
+   "procedures": [
+    "Cassatie"
+   ],
+   "rechtsgebieden": [
+    "Strafrecht"
+   ],
+   "zittingsplaats": "Den Haag",
+   "alias": "Witwaszaak",
+   "relaties": [
+    {
+     "ecli": "ECLI:NL:PHR:2024:482",
+     "soort": "conclusie",
+     "aanleg": "eerdereAanleg",
+     "gevolg": null,
+     "label": "Conclusie: ECLI:NL:PHR:2024:482"
+    },
+    {
+     "ecli": "ECLI:NL:GHDHA:2022:1",
+     "soort": "hogerBeroep",
+     "aanleg": "eerdereAanleg",
+     "gevolg": "bekrachtiging/bevestiging",
+     "label": "Hoger beroep: ECLI:NL:GHDHA:2022:1, Bekrachtiging/bevestiging"
+    }
+   ],
+   "vindplaatsen": [
+    "Rechtspraak.nl",
+    "RvdW 2024/724"
+   ],
+   "verwijzingen": [
+    {
+     "soort": "wet",
+     "tekst": "Wetboek van Strafrecht 420bis",
+     "id": "jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02",
+     "url": "https://wetten.overheid.nl/jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02"
+    }
+   ],
+   "url": "http://deeplink.rechtspraak.nl/uitspraak?id=ECLI:NL:HR:2024:1000",
+   "samenvatting": "Gewoontewitwassen & bewijs.\nHR: art. 81.1 RO.",
+   "afbeeldingen": [
+    "https://data.rechtspraak.nl/uitspraken/image?id=3d324ce8-4589"
+   ],
+   "delen": [
+    "overwegingen",
+    "beslissing"
+   ],
+   "deel": "beslissing",
+   "tekens": 46,
+   "tekst": "3 Beslissing\nDe Hoge Raad verwerpt het beroep."
+  },
+  "part procesverloop": {
+   "ecli": "ECLI:NL:HR:2024:1000",
+   "type": "Uitspraak",
+   "instantie": "Hoge Raad",
+   "instantieUri": "http://standaarden.overheid.nl/owms/terms/Hoge_Raad_der_Nederlanden",
+   "datum": "2024-07-02",
+   "publicatiedatum": "2024-07-02",
+   "gewijzigd": "2025-03-21T21:48:13",
+   "zaaknummers": [
+    "22/01514"
+   ],
+   "procedures": [
+    "Cassatie"
+   ],
+   "rechtsgebieden": [
+    "Strafrecht"
+   ],
+   "zittingsplaats": "Den Haag",
+   "alias": "Witwaszaak",
+   "relaties": [
+    {
+     "ecli": "ECLI:NL:PHR:2024:482",
+     "soort": "conclusie",
+     "aanleg": "eerdereAanleg",
+     "gevolg": null,
+     "label": "Conclusie: ECLI:NL:PHR:2024:482"
+    },
+    {
+     "ecli": "ECLI:NL:GHDHA:2022:1",
+     "soort": "hogerBeroep",
+     "aanleg": "eerdereAanleg",
+     "gevolg": "bekrachtiging/bevestiging",
+     "label": "Hoger beroep: ECLI:NL:GHDHA:2022:1, Bekrachtiging/bevestiging"
+    }
+   ],
+   "vindplaatsen": [
+    "Rechtspraak.nl",
+    "RvdW 2024/724"
+   ],
+   "verwijzingen": [
+    {
+     "soort": "wet",
+     "tekst": "Wetboek van Strafrecht 420bis",
+     "id": "jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02",
+     "url": "https://wetten.overheid.nl/jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02"
+    }
+   ],
+   "url": "http://deeplink.rechtspraak.nl/uitspraak?id=ECLI:NL:HR:2024:1000",
+   "samenvatting": "Gewoontewitwassen & bewijs.\nHR: art. 81.1 RO.",
+   "afbeeldingen": [
+    "https://data.rechtspraak.nl/uitspraken/image?id=3d324ce8-4589"
+   ],
+   "delen": [
+    "overwegingen",
+    "beslissing"
+   ],
+   "deel": "procesverloop",
+   "tekst": null,
+   "let": "geen <section role=\"procesverloop\"> in dit document (wel: overwegingen, beslissing); gebruik match: <woorden|zinnen> of de volledige tekst"
+  },
+  "fragments": {
+   "ecli": "ECLI:NL:HR:2024:1000",
+   "type": "Uitspraak",
+   "instantie": "Hoge Raad",
+   "instantieUri": "http://standaarden.overheid.nl/owms/terms/Hoge_Raad_der_Nederlanden",
+   "datum": "2024-07-02",
+   "publicatiedatum": "2024-07-02",
+   "gewijzigd": "2025-03-21T21:48:13",
+   "zaaknummers": [
+    "22/01514"
+   ],
+   "procedures": [
+    "Cassatie"
+   ],
+   "rechtsgebieden": [
+    "Strafrecht"
+   ],
+   "zittingsplaats": "Den Haag",
+   "alias": "Witwaszaak",
+   "relaties": [
+    {
+     "ecli": "ECLI:NL:PHR:2024:482",
+     "soort": "conclusie",
+     "aanleg": "eerdereAanleg",
+     "gevolg": null,
+     "label": "Conclusie: ECLI:NL:PHR:2024:482"
+    },
+    {
+     "ecli": "ECLI:NL:GHDHA:2022:1",
+     "soort": "hogerBeroep",
+     "aanleg": "eerdereAanleg",
+     "gevolg": "bekrachtiging/bevestiging",
+     "label": "Hoger beroep: ECLI:NL:GHDHA:2022:1, Bekrachtiging/bevestiging"
+    }
+   ],
+   "vindplaatsen": [
+    "Rechtspraak.nl",
+    "RvdW 2024/724"
+   ],
+   "verwijzingen": [
+    {
+     "soort": "wet",
+     "tekst": "Wetboek van Strafrecht 420bis",
+     "id": "jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02",
+     "url": "https://wetten.overheid.nl/jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02"
+    }
+   ],
+   "url": "http://deeplink.rechtspraak.nl/uitspraak?id=ECLI:NL:HR:2024:1000",
+   "samenvatting": "Gewoontewitwassen & bewijs.\nHR: art. 81.1 RO.",
+   "afbeeldingen": [
+    "https://data.rechtspraak.nl/uitspraken/image?id=3d324ce8-4589"
+   ],
+   "delen": [
+    "overwegingen",
+    "beslissing"
+   ],
+   "tekens": 170,
+   "fragmenten": [
+    "HOGE RAAD",
+    "1 Procesverloop",
+    "…",
+    "Genest deel.",
+    "3 Beslissing",
+    "De Hoge Raad verwerpt het beroep."
+   ]
+  },
+  "meta": {
+   "ecli": "ECLI:NL:HR:2024:1000",
+   "type": "Uitspraak",
+   "instantie": "Hoge Raad",
+   "instantieUri": "http://standaarden.overheid.nl/owms/terms/Hoge_Raad_der_Nederlanden",
+   "datum": "2024-07-02",
+   "publicatiedatum": "2024-07-02",
+   "gewijzigd": "2025-03-21T21:48:13",
+   "zaaknummers": [
+    "22/01514"
+   ],
+   "procedures": [
+    "Cassatie"
+   ],
+   "rechtsgebieden": [
+    "Strafrecht"
+   ],
+   "zittingsplaats": "Den Haag",
+   "alias": "Witwaszaak",
+   "relaties": [
+    {
+     "ecli": "ECLI:NL:PHR:2024:482",
+     "soort": "conclusie",
+     "aanleg": "eerdereAanleg",
+     "gevolg": null,
+     "label": "Conclusie: ECLI:NL:PHR:2024:482"
+    },
+    {
+     "ecli": "ECLI:NL:GHDHA:2022:1",
+     "soort": "hogerBeroep",
+     "aanleg": "eerdereAanleg",
+     "gevolg": "bekrachtiging/bevestiging",
+     "label": "Hoger beroep: ECLI:NL:GHDHA:2022:1, Bekrachtiging/bevestiging"
+    }
+   ],
+   "vindplaatsen": [
+    "Rechtspraak.nl",
+    "RvdW 2024/724"
+   ],
+   "verwijzingen": [
+    {
+     "soort": "wet",
+     "tekst": "Wetboek van Strafrecht 420bis",
+     "id": "jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02",
+     "url": "https://wetten.overheid.nl/jci1.31:c:BWBR0001854&artikel=420bis&g=2024-07-02"
+    }
+   ],
+   "url": "http://deeplink.rechtspraak.nl/uitspraak?id=ECLI:NL:HR:2024:1000",
+   "samenvatting": "Gewoontewitwassen & bewijs.\nHR: art. 81.1 RO.",
+   "afbeeldingen": [
+    "https://data.rechtspraak.nl/uitspraken/image?id=3d324ce8-4589"
+   ],
+   "delen": [
+    "overwegingen",
+    "beslissing"
+   ]
+  }
+ }
+}

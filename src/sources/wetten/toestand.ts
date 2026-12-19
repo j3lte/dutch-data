@@ -103,10 +103,18 @@ function joinLeden(leden: { nr: string; tekst: string }[]): string {
   return leden.map((l) => (l.nr ? `${l.nr}. ${l.tekst}` : l.tekst)).join("\n\n");
 }
 
+/**
+ * The status of an artikel on `peildatum`. The stored `status` only decides "vervallen" (the repository's own mark or
+ * the text); "nog niet in werking" is never taken from storage, because it depends on the date of the read: an artikel
+ * stored before its `inwerking` is in force after it.
+ */
+export function statusAt(a: Pick<Artikel, "status" | "inWerking">, peildatum: string): ArtikelStatus {
+  if (a.status === "vervallen") return "vervallen";
+  return a.inWerking && a.inWerking > peildatum ? "nog niet in werking" : "geldend";
+}
+
 function statusOf(status: string | undefined, tekst: string, inWerking: string | undefined, peildatum: string): ArtikelStatus {
-  if (status === "vervallen" || VERVALLEN_TEXT.test(tekst)) return "vervallen";
-  if (inWerking && inWerking > peildatum) return "nog niet in werking";
-  return "geldend";
+  return statusAt({ status: status === "vervallen" || VERVALLEN_TEXT.test(tekst) ? "vervallen" : "geldend", inWerking }, peildatum);
 }
 
 function lastSegment(variabel: string): string {

@@ -20,10 +20,10 @@ import { boundText } from "../../lib/output.ts";
 import { norm } from "../../lib/text.ts";
 import { aliasFor, bwBoekOf } from "./aliases.ts";
 import { indexDb } from "./index-db.ts";
-import { ensureIndex, type IndexNote } from "./indexer.ts";
+import { checkIndex, type IndexNote } from "./indexer.ts";
 import { type ArtikelRef, jciUrl, parseArtikelRef, parseWetInput, type WetInput } from "./refs.ts";
-import { liveSearch, liveVersion, SOURCE, THROTTLE } from "./sru.ts";
-import { type Artikel, isToestand, parseToestand, selectArtikel, type Toestand } from "./toestand.ts";
+import { liveSearch, liveVersion, SOURCE, THROTTLE, uniqueRegelingen } from "./sru.ts";
+import { type Artikel, isToestand, parseToestand, selectArtikel, statusAt, type Toestand } from "./toestand.ts";
 import type { BwbVersion } from "./types.ts";
 
 const REPOSITORY_HOST = "repository.officiele-overheidspublicaties.nl";
@@ -97,17 +97,12 @@ function aliasOf(name: string, boek: string | undefined, ref: ArtikelRef | undef
   return norm(name) === "bw" && prefix ? aliasFor(`bw boek ${prefix[1]}`) : undefined;
 }
 
-function unique(vs: readonly BwbVersion[]): BwbVersion[] {
-  const seen = new Set<string>();
-  return vs.filter((v) => !seen.has(v.bwbId) && seen.add(v.bwbId));
-}
-
 function isNamed(v: BwbVersion, want: string): boolean {
   return norm(v.titel) === want || norm(v.citeertitel ?? "") === want || norm(v.afkorting ?? "") === want;
 }
 
 function oneOrMany(vs: readonly BwbVersion[]): Resolved | undefined {
-  const u = unique(vs);
+  const u = uniqueRegelingen(vs);
   if (u.length === 0) return undefined;
   return u.length === 1 && u[0] ? { bwbId: u[0].bwbId } : { candidates: u.slice(0, CANDIDATES) };
 }
@@ -170,8 +165,8 @@ const download = Effect.fn("wetten.downloadToestand")(function* (url: string): E
 });
 
 /**
- * Stored per version, so artikel status ("nog niet in werking") stays as computed at the first read's peildatum; a later
- * read of the same version at another date within its range keeps it.
+ * Stored per version. The stored artikel `status` is not trusted for "nog niet in werking": `artikelRow` computes it
+ * from `inwerking` and the read's peildatum (`statusAt`), so rows stored by older versions need no rebuild.
  */
 const loadToestand = Effect.fn("wetten.loadToestand")(function* (v: BwbVersion, peildatum: string): Effect.fn.Return<Toestand, UpstreamError | SourceUnavailable, ToolServices> {
   const db = yield* indexDb();
@@ -184,13 +179,24 @@ const loadToestand = Effect.fn("wetten.loadToestand")(function* (v: BwbVersion, 
 
 // ---------- output ----------
 
+/**
+ * One stored artikel as a one-artikel Toestand: `oneArtikel` and `regeling` need only that row and the citeertitel.
+ * Undefined (read the whole law) when the law or the number is not stored: the number's suggestions come from all of them.
+ */
+const storedOne = Effect.fn("wetten.storedArtikel")(function* (v: BwbVersion, plan: RefPlan | undefined): Effect.fn.Return<Toestand | undefined, never, ToolServices> {
+  if (!plan) return undefined;
+  const one = yield* (yield* indexDb()).getArtikel(v.bwbId, v.xmlUrl, plan.ref.artikel);
+  if (!one) return undefined;
+  return one.citeertitel ? { citeertitel: one.citeertitel, artikelen: [one.artikel] } : { artikelen: [one.artikel] };
+});
+
 function artikelRow(bwbId: string, a: Artikel, tekst: string, chars: number, ctx: Ctx): Record<string, unknown> {
   const cut = boundText(tekst, chars);
   return {
     artikel: a.nr,
     titel: a.kop ?? null,
     pad: a.pad,
-    status: a.status,
+    status: statusAt(a, ctx.peildatum),
     in_werking_sinds: a.inWerking ?? null,
     gewijzigd_bij: a.bron ?? null,
     url: jciUrl(bwbId, a.nr, ctx.peildatum, ctx.today),
@@ -235,26 +241,42 @@ function searchInMemory(t: Toestand, zoekterm: string): Artikel[] {
   });
 }
 
-const matching = Effect.fn("wetten.matchingArtikelen")(function* (v: BwbVersion, t: Toestand, zoekterm: string, ctx: Ctx) {
+const matching = Effect.fn("wetten.matchingArtikelen")(function* (v: BwbVersion, t: Toestand, zoekterm: string, indexed: boolean, ctx: Ctx) {
   const db = yield* indexDb();
-  const hits = (yield* db.state()).available ? yield* db.searchArtikelen(v.bwbId, v.xmlUrl, zoekterm) : searchInMemory(t, zoekterm);
+  const hits = indexed ? yield* db.searchArtikelen(v.bwbId, v.xmlUrl, zoekterm) : searchInMemory(t, zoekterm);
   if (hits.length === 0) ctx.notes.push(`Geen artikelen met alle woorden '${zoekterm}' in deze versie.`);
   return { artikelen: hitRows(v, hits, ctx) };
 });
 
+/**
+ * The start of the whole text, cut at `chars`. Artikelen are joined only until the text is past the cap (one artikel
+ * over at most), so a law of thousands of artikelen is not joined whole to keep a few thousand characters.
+ */
+export function beginOf(artikelen: readonly Artikel[], chars: number): { text: string; truncated: boolean } {
+  const parts: string[] = [];
+  let length = 0;
+  for (const a of artikelen) {
+    const part = `${a.label}\n${a.tekst}`;
+    parts.push(part);
+    length += part.length + (parts.length > 1 ? 2 : 0);
+    if (length > chars) break;
+  }
+  return boundText(parts.join("\n\n"), chars);
+}
+
 function contents(t: Toestand, ctx: Ctx): Record<string, unknown> {
   const inhoud = t.artikelen.slice(0, TOC_ARTIKELEN).map((a) => ({ artikel: a.nr, titel: a.kop ?? null, pad: a.pad }));
   if (t.artikelen.length > TOC_ARTIKELEN) ctx.notes.push(`inhoud: de eerste ${TOC_ARTIKELEN} van ${t.artikelen.length} artikelen; vraag een artikel of gebruik zoekterm`);
-  const begin = boundText(t.artikelen.map((a) => `${a.label}\n${a.tekst}`).join("\n\n"), ctx.chars);
+  const begin = beginOf(t.artikelen, ctx.chars);
   return { artikelen_totaal: t.artikelen.length, inhoud, begin: begin.text, ...(begin.truncated ? { ingekort: true } : {}) };
 }
 
-const body = Effect.fn("wetten.textBody")(function* (v: BwbVersion, t: Toestand, input: TextInput, plan: RefPlan | undefined, ctx: Ctx): Effect.fn.Return<Record<string, unknown>, ToolInputError, ToolServices> {
+const body = Effect.fn("wetten.textBody")(function* (v: BwbVersion, t: Toestand, input: TextInput, plan: RefPlan | undefined, indexed: boolean, ctx: Ctx): Effect.fn.Return<Record<string, unknown>, ToolInputError, ToolServices> {
   if (plan) {
     const one = oneArtikel(v, t, plan, ctx);
     return one instanceof ToolInputError ? yield* one : one;
   }
-  if (input.zoekterm) return yield* matching(v, t, input.zoekterm, ctx);
+  if (input.zoekterm) return yield* matching(v, t, input.zoekterm, indexed, ctx);
   return contents(t, ctx);
 });
 
@@ -293,13 +315,14 @@ export const readLaw = Effect.fn("wetten.readLaw")(function* (input: TextInput):
   if (plan instanceof ToolInputError) return yield* plan;
   // an artikel from the Juriconnect id counts too
   if (plan && input.zoekterm) ctx.notes.push("artikel en zoekterm samen gegeven: artikel gebruikt, zoekterm genegeerd");
-  const note = yield* ensureIndex();
+  const { note, state } = yield* checkIndex();
   if ((yield* AppConfig).cacheDisabled) ctx.notes.push("cache uitgeschakeld (CACHE_DISABLED): tekst live opgehaald en niet bewaard");
   const resolved = yield* resolveWet(wet, plan?.ref, ctx.peildatum, note);
   if ("candidates" in resolved) return candidatesAnswer(input, resolved.candidates, ctx);
   const v = yield* versionFor(resolved.bwbId, ctx);
   if (!v) return withNotes({ bwb_id: resolved.bwbId, peildatum: ctx.peildatum, artikelen: [] }, [`Geen versie van ${resolved.bwbId} geldig op ${ctx.peildatum} (nog niet of niet meer in werking).`, ...ctx.notes]);
-  const t = yield* loadToestand(v, ctx.peildatum);
-  const out = yield* body(v, t, input, localPlan(plan, v.bwbId), ctx);
+  const local = localPlan(plan, v.bwbId);
+  const t = (yield* storedOne(v, local)) ?? (yield* loadToestand(v, ctx.peildatum));
+  const out = yield* body(v, t, input, local, state?.available === true, ctx);
   return withNotes({ ...regeling(v, t, ctx.peildatum), ...out }, ctx.notes);
 });

@@ -91,6 +91,11 @@ export interface ArtikelHit {
   artikel: Artikel;
 }
 
+export interface StoredArtikel {
+  artikel: Artikel;
+  citeertitel?: string;
+}
+
 export interface IndexDb {
   state(): Effect.Effect<IndexState>;
   /**
@@ -123,6 +128,11 @@ export interface IndexDb {
   /** Stores the parsed version (replacing it), then evicts down to WETTEN_TEXT_MAX_MB. */
   putLaw(v: BwbVersion, t: Toestand): Effect.Effect<void>;
   getLaw(bwbId: string, xmlUrl: string): Effect.Effect<Toestand | undefined>;
+  /**
+   * One artikel of a stored law (the main text before a bijlage, number compared without case) with the law's
+   * citeertitel; undefined when the law or the number is not stored. Reads one row, not the whole law.
+   */
+  getArtikel(bwbId: string, xmlUrl: string, nr: string): Effect.Effect<StoredArtikel | undefined>;
   /** Artikelen of one stored law containing every word, in document order. */
   searchArtikelen(bwbId: string, xmlUrl: string, words: string): Effect.Effect<Artikel[]>;
   /** Artikelen containing every word across the stored (downloaded) laws, best first. */
@@ -163,6 +173,7 @@ const BASE_SCHEMA = `
     nr TEXT NOT NULL, label TEXT NOT NULL, kop TEXT, pad TEXT NOT NULL, in_bijlage INTEGER NOT NULL,
     in_werking TEXT, bron TEXT, status TEXT NOT NULL, leden TEXT NOT NULL, tekst TEXT NOT NULL,
     UNIQUE (xml_url, seq));
+  CREATE INDEX IF NOT EXISTS artikelen_nr ON artikelen(xml_url, nr COLLATE NOCASE);
 `;
 
 const V_FTS_COLS = "titel, citeertitel, afkorting, rechtsgebied, overheidsdomein, authority";
@@ -410,14 +421,30 @@ const EXACT = "(lower(v.titel) = ? OR lower(coalesce(v.citeertitel, '')) = ? OR 
  */
 const NEAR =
   "((instr(' ' || lower(v.titel) || ' ', ' ' || ? || ' ') > 0 OR lower(v.titel) LIKE ? ESCAPE '\\') AND length(trim(v.titel)) - length(replace(trim(v.titel), ' ', '')) <= ?) DESC";
+/** Columns an upsert may change, with their new value; SET and WHERE both come from this list, so they cannot drift. */
+const V_UPDATE_COLS: readonly (readonly [string, string])[] = [
+  ["geldig_tot", "excluded.geldig_tot"],
+  ["titel", "excluded.titel"],
+  ["citeertitel", "COALESCE(excluded.citeertitel, versions.citeertitel)"],
+  ["afkorting", "COALESCE(excluded.afkorting, versions.afkorting)"],
+  ["type", "excluded.type"],
+  ["authority", "excluded.authority"],
+  ["rechtsgebied", "excluded.rechtsgebied"],
+  ["overheidsdomein", "excluded.overheidsdomein"],
+  ["zicht_vanaf", "excluded.zicht_vanaf"],
+  ["toestand_uri", "excluded.toestand_uri"],
+  ["xml_url", "excluded.xml_url"],
+  ["modified", "excluded.modified"],
+];
+/**
+ * The WHERE skips a conflict row that would not change: an UPDATE fires `versions_au` (FTS delete + insert), the cost of a
+ * catch-up over unchanged rows. `gen` is part of the conflict key, so an update never writes it. NULL-safe (IS NOT).
+ */
 const V_UPSERT = `INSERT INTO versions (gen, bwb_id, geldig_vanaf, geldig_tot, titel, citeertitel, afkorting, type, authority,
     rechtsgebied, overheidsdomein, zicht_vanaf, toestand_uri, xml_url, modified)
   VALUES (?, ?, ?, ?, ?, COALESCE(?, (SELECT citeertitel FROM laws WHERE xml_url = ?)), ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  ON CONFLICT (gen, bwb_id, geldig_vanaf) DO UPDATE SET geldig_tot = excluded.geldig_tot, titel = excluded.titel,
-    citeertitel = COALESCE(excluded.citeertitel, versions.citeertitel), afkorting = COALESCE(excluded.afkorting, versions.afkorting),
-    type = excluded.type, authority = excluded.authority, rechtsgebied = excluded.rechtsgebied,
-    overheidsdomein = excluded.overheidsdomein, zicht_vanaf = excluded.zicht_vanaf, toestand_uri = excluded.toestand_uri,
-    xml_url = excluded.xml_url, modified = excluded.modified`;
+  ON CONFLICT (gen, bwb_id, geldig_vanaf) DO UPDATE SET ${V_UPDATE_COLS.map(([c, e]) => `${c} = ${e}`).join(", ")}
+  WHERE ${V_UPDATE_COLS.map(([c, e]) => `${c} IS NOT ${e}`).join(" OR ")}`;
 
 interface VersionRow {
   bwb_id: string;
@@ -498,6 +525,7 @@ function setMeta(db: SqliteDb, key: string, value: string | number): void {
   db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)").run(key, String(value));
 }
 
+/** One primary-key meta lookup per query, kept apart from the state so search and byBwbId stay self-contained. */
 function currentGen(db: SqliteDb): number | null {
   return numberOf(db.prepare("SELECT value FROM meta WHERE key = 'generation'").get<{ value: string }>()?.value);
 }
@@ -758,11 +786,32 @@ function putLaw(db: SqliteDb, now: number, v: BwbVersion, t: Toestand): void {
   evict(db, WETTEN_TEXT_MAX_MB);
 }
 
+/**
+ * read_at orders eviction, so hour precision is plenty; a write per read would take the WAL write lock on every
+ * tool call (and make every reader of a shared CACHE_DIR wait on it).
+ */
+const READ_AT_EVERY_MS = 3_600_000;
+
+function touchLaw(db: SqliteDb, now: number, xmlUrl: string): void {
+  // `read_at > now` is a clock that stepped back: rewrite it, or eviction would see the law as read in the future
+  db.prepare("UPDATE laws SET read_at = ? WHERE xml_url = ? AND (read_at <= ? OR read_at > ?)").run(now, xmlUrl, now - READ_AT_EVERY_MS, now);
+}
+
+function getArtikel(db: SqliteDb, now: number, bwbId: string, xmlUrl: string, nr: string): StoredArtikel | undefined {
+  const r = db
+    .prepare(`SELECT ${A_COLS}, l.citeertitel AS law_citeertitel FROM artikelen a JOIN laws l ON l.xml_url = a.xml_url AND l.bwb_id = ?
+      WHERE a.xml_url = ? AND a.nr = ? COLLATE NOCASE ORDER BY a.in_bijlage, a.seq LIMIT 1`)
+    .get<ArtikelRow & { law_citeertitel: string | null }>(bwbId, xmlUrl, nr);
+  if (!r) return undefined;
+  touchLaw(db, now, xmlUrl);
+  return r.law_citeertitel ? { artikel: toArtikel(r), citeertitel: r.law_citeertitel } : { artikel: toArtikel(r) };
+}
+
 function getLaw(db: SqliteDb, now: number, bwbId: string, xmlUrl: string): Toestand | undefined {
   const law = db.prepare("SELECT citeertitel FROM laws WHERE xml_url = ? AND bwb_id = ?").get<{ citeertitel: string | null }>(xmlUrl, bwbId);
   if (!law) return undefined;
   const artikelen = db.prepare(`SELECT ${A_COLS} FROM artikelen a WHERE a.xml_url = ? ORDER BY a.seq`).all<ArtikelRow>(xmlUrl).map(toArtikel);
-  db.prepare("UPDATE laws SET read_at = ? WHERE xml_url = ?").run(now, xmlUrl);
+  touchLaw(db, now, xmlUrl);
   return law.citeertitel ? { citeertitel: law.citeertitel, artikelen } : { artikelen };
 }
 
@@ -773,9 +822,12 @@ function searchArtikelen(db: SqliteDb, fts: boolean, bwbId: string, xmlUrl: stri
   if (words.length === 0) return [];
   const law = "JOIN laws l ON l.xml_url = a.xml_url AND l.bwb_id = ?";
   if (fts) {
+    // a law's rows were inserted in one transaction, so their ids are one range: bounding the rowid keeps MATCH from
+    // walking every law's hits before the xml_url filter (EXPLAIN: `INDEX 0:M2><`); the xml_url test stays for exactness
     const sql = `SELECT ${A_COLS} FROM artikelen_fts JOIN artikelen a ON a.id = artikelen_fts.rowid ${law}
-      WHERE artikelen_fts MATCH ? AND a.xml_url = ? ORDER BY a.seq`;
-    return db.prepare(sql).all<ArtikelRow>(bwbId, ftsMatch(words), xmlUrl).map(toArtikel);
+      WHERE artikelen_fts MATCH ? AND artikelen_fts.rowid BETWEEN (SELECT min(id) FROM artikelen WHERE xml_url = ?)
+        AND (SELECT max(id) FROM artikelen WHERE xml_url = ?) AND a.xml_url = ? ORDER BY a.seq`;
+    return db.prepare(sql).all<ArtikelRow>(bwbId, ftsMatch(words), xmlUrl, xmlUrl, xmlUrl).map(toArtikel);
   }
   const all = words.map(() => `AND ${A_HAY} LIKE ? ESCAPE '\\'`).join(" ");
   const sql = `SELECT ${A_COLS} FROM artikelen a ${law} WHERE a.xml_url = ? ${all} ORDER BY a.seq`;
@@ -845,6 +897,7 @@ function make(st: St): IndexDb {
     releaseLease: (owner) => withDb(st, undefined, (db) => void db.prepare("DELETE FROM lease WHERE id = 1 AND owner = ?").run(owner)),
     putLaw: (v, t) => withDb(st, undefined, (db, now) => putLaw(db, now, v, t)),
     getLaw: (bwbId, xmlUrl) => withDb<Toestand | undefined>(st, undefined, (db, now) => getLaw(db, now, bwbId, xmlUrl)),
+    getArtikel: (bwbId, xmlUrl, nr) => withDb<StoredArtikel | undefined>(st, undefined, (db, now) => getArtikel(db, now, bwbId, xmlUrl, nr)),
     searchArtikelen: (bwbId, xmlUrl, words) => withDb<Artikel[]>(st, [], (db, _now, fts) => searchArtikelen(db, fts, bwbId, xmlUrl, words)),
     searchAllArtikelen: (words, max) => withDb<ArtikelHit[]>(st, [], (db, _now, fts) => searchAll(db, fts, words, max)),
     evictLaws: (maxMb) => withDb(st, undefined, (db) => evict(db, maxMb)),

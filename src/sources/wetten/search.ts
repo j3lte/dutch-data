@@ -12,9 +12,9 @@ import type { ToolFailure, ToolServices } from "../../core/tool.ts";
 import { dayAt } from "../../lib/dates.ts";
 import { aliasFor } from "./aliases.ts";
 import { type IndexState, indexDb } from "./index-db.ts";
-import { ensureIndex, type IndexNote } from "./indexer.ts";
+import { checkIndex, type IndexNote } from "./indexer.ts";
 import { jciUrl } from "./refs.ts";
-import { isSruBody, liveSearch, liveVersion, parseRecords, SOURCE, sruDiagnostic, sruUrl, THROTTLE } from "./sru.ts";
+import { isSruBody, liveSearch, liveVersion, parseRecords, SOURCE, sruDiagnostic, sruUrl, THROTTLE, uniqueRegelingen } from "./sru.ts";
 import type { BwbVersion } from "./types.ts";
 
 const DAY_S = 86_400;
@@ -66,18 +66,6 @@ function searchRow(v: BwbVersion, peildatum: string, today: string): Record<stri
   };
 }
 
-/** One row per regeling (the index can hold two versions valid on one day around a change). */
-function uniqueRegelingen(vs: readonly BwbVersion[]): BwbVersion[] {
-  const seen = new Set<string>();
-  const out: BwbVersion[] = [];
-  for (const v of vs) {
-    if (seen.has(v.bwbId)) continue;
-    seen.add(v.bwbId);
-    out.push(v);
-  }
-  return out;
-}
-
 function filtersOf(input: SearchInput): { type?: string; rechtsgebied?: string } {
   return { ...(input.type ? { type: input.type } : {}), ...(input.rechtsgebied ? { rechtsgebied: input.rechtsgebied } : {}) };
 }
@@ -127,9 +115,9 @@ const contentHits = Effect.fn("wetten.contentHits")(function* (query: string, pe
 export const searchLaws = Effect.fn("wetten.searchLaws")(function* (input: SearchInput): Effect.fn.Return<Record<string, unknown>, ToolFailure, ToolServices> {
   const today = dayAt(yield* Clock.currentTimeMillis);
   const peildatum = input.peildatum ?? today;
-  const note = yield* ensureIndex();
+  const { note, state } = yield* checkIndex();
   const db = yield* indexDb();
-  const fromIndex = note === "ready" && covers(yield* db.state(), peildatum, today);
+  const fromIndex = note === "ready" && state !== undefined && covers(state, peildatum, today);
   const query = { query: input.query, peildatum, max: input.max + DEDUPE_SLACK, ...filtersOf(input) };
   const found = fromIndex ? yield* afkortingFirst(uniqueRegelingen(yield* db.search(query)), input, peildatum) : yield* liveRows(input, peildatum);
   const versions = yield* aliasFirst(uniqueRegelingen(found), input, peildatum, fromIndex);
