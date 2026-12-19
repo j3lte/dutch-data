@@ -4,62 +4,65 @@
  */
 import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
-import { fromPure, inputError } from "../../core/errors.ts";
+import { fromPure, inputError, type ToolInputError, UpstreamError } from "../../core/errors.ts";
 import { latestTable } from "./catalog.ts";
-import { META_TTL_S, loadedCodes, type MetaError, type MetaServices } from "./meta.ts";
-import { buildQuery, run } from "./query.ts";
+import { getMeta, META_TTL_S, loadedCodes, type MetaError, type MetaServices } from "./meta.ts";
+import { buildQuery, plan, run } from "./query.ts";
 import { isGeo, matchCode } from "./select.ts";
 import { pushTo } from "../../lib/multimap.ts";
-import { GEBIEDEN, LEVEL_PREFIX } from "./tables.ts";
-import type { Cell, CodeList, Dim, Loaded, Meta } from "./types.ts";
+import { GEBIEDEN, LEVEL_PREFIX, V4_DATA_FROM } from "./tables.ts";
+import type { Cell, CodeList, Dim, Loaded, Meta, Result } from "./types.ts";
 import { SOURCE_ID } from "./http.ts";
-import { base, norm, slug } from "../../lib/text.ts";
+import { base, norm } from "../../lib/text.ts";
+import { type Gebied, type GebiedColumn, gebiedColumns, gebiedFromColumns } from "./gebied.ts";
+import { normaliseV3Gebieden } from "./gebieden-v3.ts";
 
-/** A gemeente: code, naam, top-level statistics (inwonertal, …) and one {code, naam, …} object per region type. */
-export type Gebied = { code: string; naam: string } & Record<string, Cell | Record<string, Cell>>;
-
-interface GebiedColumn {
-  k: string;
-  /** Slug of the column's last group. */
-  grp: string;
-  /** Slug of the column's title. */
-  titel: string;
-}
-
-/** Slugs once per column, not once per row. */
-function gebiedColumns(kolommen: Record<string, { titel: string; groep?: string }>): GebiedColumn[] {
-  return Object.entries(kolommen).map(([k, c]) => ({ k, grp: slug((c.groep ?? "").split(" › ").pop() ?? ""), titel: slug(c.titel) }));
-}
+export type { Gebied } from "./gebied.ts";
 
 /** Regions a gemeente belongs to, nested by region type (`provincies`, `corop_gebieden`, `ggd_regio_s`, …). */
 function gebiedRow(row: Record<string, Cell>, cols: readonly GebiedColumn[]): Gebied {
-  const out: Gebied = { code: String(row.RegioS), naam: String(row.RegioS_titel) };
-  for (const { k, grp, titel } of cols) {
-    const raw = row[k];
-    const v = typeof raw === "string" ? raw.trim() : raw;
-    if (v == null || v === "" || grp === "codes_en_namen_van_gemeenten") continue;
-    if (grp === "statistische_gegevens") out[titel] = v;
-    else {
-      let nested = out[grp];
-      if (!nested || typeof nested !== "object") {
-        nested = {};
-        out[grp] = nested;
-      }
-      nested[titel] = v;
-    }
-  }
-  return out;
+  return gebiedFromColumns({ code: String(row.RegioS), naam: String(row.RegioS_titel) }, row, cols, (v) => v);
 }
+
+/** The one region dimension of a Gebieden in Nederland table: `RegioS`, or `Gemeenten` before 2003 (typed a plain Dimension there, not a Geo one). */
+function geoDimension(meta: Meta): Effect.Effect<string, ToolInputError> {
+  const d = meta.dims.find(isGeo) ?? meta.dims.find((x) => x.id === "RegioS" || x.id === "Gemeenten");
+  return d ? Effect.succeed(d.id) : inputError(`${meta.id} has no region dimension`, `Dimensions: ${meta.dims.map((x) => x.id).join(", ")}.`);
+}
+
+/** A 404 on the v4 Observations call: v4 lists 1997-2012 "Gebieden in Nederland" with metadata, but has no data for them. */
+function noV4Observations(e: unknown): boolean {
+  return e instanceof UpstreamError && e.status === 404 && !!e.url?.includes("/Observations");
+}
+
+/** The rows of a Gebieden in Nederland table as `Gebied`s: v4 shape for a v4 result, the v3 normaliser for a v3 one (old tables). */
+function toGebieden({ r, dim }: { r: Result; dim: string }): Gebied[] {
+  const cols = gebiedColumns(r.kolommen);
+  return r.api === "v3" ? normaliseV3Gebieden(r.rijen, cols, dim === "Gemeenten" ? "Gemeenten" : "RegioS") : r.rijen.map((row) => gebiedRow(row, cols));
+}
+
+/** One read of every row, through v3 when `v3` (or when v4 does not list the table), else v4. Returns the dimension of the backend that answered. */
+const readAll = Effect.fn("cbs.gebiedenRead")(function* (id: string, v3: boolean): Effect.fn.Return<{ r: Result; dim: string }, MetaError, MetaServices> {
+  const dim = yield* geoDimension(yield* getMeta(id, v3));
+  const q = yield* buildQuery(id, { [dim]: "*" }, "*", v3 ? { v3: true } : {});
+  return { r: yield* run(q, yield* plan(q)), dim };
+});
+
+/**
+ * Every row of one Gebieden in Nederland table. Years before 2013 (`old`) are read through v3: v4 lists most of them
+ * with metadata but has no Observations. A table that v4 does list for 2013+ that answers 404 on Observations anyway
+ * falls back to v3 (safety net: 7 wasted requests, not in the request estimate); any other v4 failure surfaces.
+ */
+const gebiedenRows = Effect.fn("cbs.gebiedenRows")(function* (id: string, old: boolean): Effect.fn.Return<Gebied[], MetaError, MetaServices> {
+  return toGebieden(yield* readAll(id, old).pipe(Effect.catchIf(noV4Observations, () => readAll(id, true))));
+});
 
 /** Every gemeente of the latest (or that year's) "Gebieden in Nederland". One call (~440 KB), cached with Modified. */
 export const gebieden = Effect.fn("cbs.gebieden")(function* (year?: string): Effect.fn.Return<Gebied[], MetaError, MetaServices> {
   const t = yield* latestTable(GEBIEDEN, year);
   const cache = yield* Cache;
-  const fetch = Effect.gen(function* () {
-    const r = yield* run(yield* buildQuery(t.id, { RegioS: "*" }, "*"));
-    const cols = gebiedColumns(r.kolommen);
-    return { stamp: t.stamp, rows: r.rijen.map((row) => gebiedRow(row, cols)) };
-  });
+  const old = Number(t.title.slice(-4)) < V4_DATA_FROM;
+  const fetch = Effect.map(gebiedenRows(t.id, old), (rows) => ({ stamp: t.stamp, rows }));
   const stored = yield* cache.cached({ source: SOURCE_ID, key: `gebieden:${t.id}`, ttlSeconds: META_TTL_S, valid: (v) => v.stamp === t.stamp }, fetch);
   return stored.rows;
 });

@@ -17,7 +17,7 @@ import { planWithin, run, selCodes } from "./query.ts";
 import { assertCount, type Aggregator, type PopulationLoader } from "./rates.ts";
 import { herindelingenMany, type Herindeling } from "./herindeling.ts";
 import { gebieden, gebiedenBron, type Gebied } from "./regions.ts";
-import { GEBIEDEN } from "./tables.ts";
+import { GEBIEDEN, V4_DATA_FROM } from "./tables.ts";
 import { isGeo, isTime } from "./select.ts";
 import type { Cell, Column, Measure, Query, Result, Row } from "./types.ts";
 import { withTrend } from "./trend.ts";
@@ -44,10 +44,10 @@ export const MAX_YEARS = 10;
 /** No time dimension and no year in the table: the year key of the current classification. */
 const NO_YEAR = 9999;
 /**
- * The first Gebieden in Nederland this code can load: 2003–2012 answer 404 on v4 Observations although the catalog
- * lists them on v4, 1996–2002 have a `Gemeenten` dimension instead of RegioS (checked 2026-12-18).
+ * The first Gebieden in Nederland this code can load: 1996 (GIR96, v3 only), checked live 2026-12-19 together with
+ * 2002 and 2005. The tables of 2003-2012 answer 404 on v4 Observations and are read through v3 (see regions.ts).
  */
-export const MIN_YEAR = 2013;
+export const MIN_YEAR = 1996;
 const YEAR = /(?:19|20)\d{2}/g;
 const GM = /^GM/;
 const LIST_GEMEENTEN = 10;
@@ -271,18 +271,30 @@ export const pickYears = Effect.fn("cbs.pickYears")(function* (years: readonly n
 });
 
 /**
- * The requests that load one "Gebieden in Nederland <year>" cold (metadata and code list of its one geo dimension,
- * then the rows). Each year is its own table, so nothing is shared between years; every one is cached for later.
+ * The requests that load one "Gebieden in Nederland <year>" cold through v4 (metadata and code list of its one region
+ * dimension, then the rows). Each year is its own table, so nothing is shared between years; every one is cached.
  */
 export const GEBIEDEN_REQUESTS_PER_YEAR = ["Properties", "Dimensions", "MeasureCodes", "MeasureGroups", "RegioS codes", "RegioS groups", "RegioS abolished filter", "Observations"] as const;
 
+/** The same old table read through v3: its metadata, the code list of the dimension with the CategoryGroups, then the rows. */
+export const GEBIEDEN_V3_REQUESTS = ["TableInfos", "DataProperties", "RegioS codes", "CategoryGroups", "TypedDataSet"] as const;
+
+/** Requests one classification year makes cold, decided by its title year exactly as `gebieden()` decides the backend. */
+function yearRequests(year: number): number {
+  return year >= V4_DATA_FROM ? GEBIEDEN_REQUESTS_PER_YEAR.length : GEBIEDEN_V3_REQUESTS.length;
+}
+
 /**
  * Gebieden in Nederland requests an aggregation makes cold: the per-year requests for each distinct classification
- * year. An upper bound: a cached year costs none.
+ * year (a year before 2013 goes straight to v3). An upper bound: a cached year costs none; a 2013+ table whose v4 Observations ever 404s would cost its v4 requests plus the v3 ones (safety net, not seen).
  */
-export function classificationRequests(spec: AggSpec): Effect.Effect<number, MetaError, MetaServices> {
-  return Effect.map(pickYears(spec.years.length ? spec.years : [NO_YEAR]), (p) => new Set(p.values()).size * GEBIEDEN_REQUESTS_PER_YEAR.length);
-}
+export const classificationRequests = Effect.fn("cbs.classificationRequests")(function* (spec: AggSpec): Effect.fn.Return<number, MetaError, MetaServices> {
+  const picked = yield* pickYears(spec.years.length ? spec.years : [NO_YEAR]);
+  let total = 0;
+  // at most MAX_YEARS distinct years
+  for (const year of new Set(picked.values())) total += yearRequests(year);
+  return total;
+});
 
 /** The indeling per data year in the rows (one Gebieden in Nederland table per distinct classification year). */
 const indelingen = Effect.fn("cbs.indelingen")(function* (years: readonly number[], to: AggregateTo): Effect.fn.Return<Map<number, Indeling>, MetaError, MetaServices> {
@@ -306,27 +318,49 @@ export interface AggregateOut {
    * row without a period, as rates.ts gives it) is the table's year.
    */
   members: (code: string, year: number) => readonly string[] | undefined;
+  /** Data years whose indeling has no regions of the asked type (their rows are left out). */
+  lacking: readonly number[];
+}
+
+/** Data years whose indeling has no regions of the asked type. */
+function lackingYears(byYear: ReadonlyMap<number, Indeling>): number[] {
+  return [...byYear].filter(([, ind]) => ind.members.size === 0).map(([y]) => y);
+}
+
+function noRegions(to: AggregateTo, byYear: ReadonlyMap<number, Indeling>) {
+  const tabellen = [...new Set([...byYear.values()].map((x) => `${x.tabel} (${x.year})`))].join(", ");
+  return inputError(
+    `The Gebieden in Nederland of the selected years (${tabellen}) has no ${to} regions`,
+    "Pick another aggregateTo (provincie and corop exist in every year) or other periods; cbs_region lists the groups of a year.",
+  );
 }
 
 /** Sum a gemeente result into regions (in place): rows, columns, `aggregatie` and notes. */
 export const aggregateResult = Effect.fn("cbs.aggregateResult")(function* (r: Result, spec: AggSpec): Effect.fn.Return<AggregateOut, MetaError, MetaServices> {
   const years = [...new Set(r.rijen.map((x) => yearOfRow(x, spec, r.vast)))];
   const byYear = yield* indelingen(years.length ? years : [yearOfRow({}, spec, r.vast)], spec.to);
+  const lacking = lackingYears(byYear);
+  if (lacking.length && lacking.length === byYear.size) return yield* Effect.fail(noRegions(spec.to, byYear));
+  // Not every classification has every group (the old tables list RPA-gebieden, no arbeidsmarktregio's): sum the years that do
+  const lackSet = new Set(lacking);
+  if (lackSet.size) r.rijen = r.rijen.filter((x) => !lackSet.has(yearOfRow(x, spec, r.vast)));
   const agg = yield* fromPure(() => aggregateRows(r.rijen, r.vast, spec, byYear));
-  shape(r, spec, agg, byYear);
+  shape(r, spec, agg, byYear, lackSet);
+  if (lacking.length) addNote(r, `no ${spec.to} regions in the Gebieden in Nederland of ${lacking.join(", ")}: those years are left out`);
   const fixed = spec.fixedYear ?? NO_YEAR;
-  return { result: r, members: (code, year) => byYear.get(year === NO_YEAR ? fixed : year)?.members.get(code) };
+  return { result: r, members: (code, year) => byYear.get(year === NO_YEAR ? fixed : year)?.members.get(code), lacking };
 });
 
 const AANTAL: Column = { id: "berekend", titel: "Gemeenten in de regio (indeling van dat jaar)" };
 
-function shape(r: Result, spec: AggSpec, agg: Aggregated, byYear: ReadonlyMap<number, Indeling>): void {
+function shape(r: Result, spec: AggSpec, agg: Aggregated, byYear: ReadonlyMap<number, Indeling>, lacking: ReadonlySet<number>): void {
   r.rijen = agg.rows;
   delete r.vast[spec.geo];
   // run() counted dropped gemeente rows; the missing list below speaks for this answer
   delete r.legeRijenWeggelaten;
   r.kolommen = { aantalGemeenten: AANTAL, ...r.kolommen };
-  const tabellen = [...new Set([...byYear.values()].map((x) => `${x.tabel} (Gebieden in Nederland ${x.year})`))];
+  // only the tables that gave rows: a lacking year's was left out
+  const tabellen = [...new Set([...byYear].filter(([y]) => !lacking.has(y)).map(([, x]) => `${x.tabel} (Gebieden in Nederland ${x.year})`))];
   r.aggregatie = { naar: spec.to, indeling: tabellen };
   if (agg.ontbrekend.length) {
     r.aggregatie.ontbrekend = agg.ontbrekend.slice(0, LIST_ENTRIES);
@@ -469,12 +503,91 @@ const successorsFor = Effect.fn("cbs.successorsFor")(function* (pairs: readonly 
   return successorMap(her);
 });
 
+/** Region codes that exist in one side of a compareTo only, and how many exist in both. */
+interface Unpaired {
+  paired: number;
+  cur: string[];
+  prev: string[];
+}
+
+/**
+ * Regions of the rows by whether their code exists in both years' indeling. Numberings change (a veiligheidsregio's
+ * code in 2010 is not its code in 2026), and codes are not matched by name: no mapping table exists.
+ */
+function unpairedRegions(rows: readonly Row[], geo: string, members: AggregateOut["members"], cmp: { cur: string; prev: string }): Unpaired {
+  const out: Unpaired = { paired: 0, cur: [], prev: [] };
+  const seen = new Set<string>();
+  for (const r of rows) {
+    const code = String(r[geo] ?? "");
+    if (seen.has(code)) continue;
+    seen.add(code);
+    const now = members(code, Number(cmp.cur.slice(0, 4)));
+    const before = members(code, Number(cmp.prev.slice(0, 4)));
+    if (now && before) out.paired++;
+    else if (now) out.cur.push(code);
+    else if (before) out.prev.push(code);
+  }
+  return out;
+}
+
+/** The data years of a compareTo whose indeling has no regions of the asked type (their rows were dropped). */
+function lackingOf(cmp: { cur: string; prev: string }, lacking: readonly number[]): string[] {
+  const set = new Set(lacking);
+  return [cmp.prev, cmp.cur].filter((p) => set.has(Number(p.slice(0, 4))));
+}
+
+/** compareTo: refuse when no region code exists in both periods; note the ones that exist in one only. */
+function checkPairing(r: Result, spec: AggSpec, u: Unpaired, cmp: { cur: string; prev: string }, lacking: readonly number[]): Effect.Effect<void, MetaError> {
+  const lackIn = lackingOf(cmp, lacking);
+  if (r.rijen.length && !u.paired && lackIn.length)
+    return Effect.fail(
+      inputError(
+        `The Gebieden in Nederland of ${lackIn.join(", ")} has no ${spec.to} regions, so there is nothing to compare with`,
+        `Pick periods from years that both have ${spec.to} regions (cbs_region lists the groups of a year), or compare gemeenten (leave aggregateTo out).`,
+      ),
+    );
+  if (r.rijen.length && !u.paired)
+    return Effect.fail(
+      inputError(
+        `no ${spec.to} region code exists in both ${cmp.prev} and ${cmp.cur}: the numbering changed, so no region can be paired`,
+        "Compare gemeenten (leave aggregateTo out), or pick periods on the same side of the renumbering.",
+      ),
+    );
+  const only = [u.cur.length ? `${cmp.cur}: ${u.cur.sort().join(", ")}` : "", u.prev.length ? `${cmp.prev}: ${u.prev.sort().join(", ")}` : ""].filter(Boolean);
+  if (only.length) addNote(r, `regions only in one period are not paired (their other side is null; codes are not matched by name): ${only.join("; ")}`);
+  return Effect.void;
+}
+
+/** Trend rows: regions whose code is missing from some of the periods (their indeling numbers it differently), compact. */
+function trendGaps(r: Result, spec: AggSpec, members: AggregateOut["members"]): void {
+  const time = spec.time;
+  if (!time) return;
+  const all = new Set<string>();
+  const byCode = new Map<string, Set<string>>();
+  for (const x of r.rijen) {
+    const p = String(x[time] ?? "");
+    const code = String(x[spec.geo] ?? "");
+    all.add(p);
+    const ps = byCode.get(code);
+    if (ps) ps.add(p);
+    else byCode.set(code, new Set([p]));
+  }
+  if (all.size < 2) return;
+  // a code is a gap only where that period's indeling does not number it; a region with no data row there is not
+  const numbered = (code: string, ps: ReadonlySet<string>): boolean => [...all].every((p) => ps.has(p) || members(code, Number(p.slice(0, 4))));
+  const gaps = [...byCode].filter(([code, ps]) => ps.size < all.size && !numbered(code, ps)).map(([code, ps]) => `${code} (${[...ps].sort().join(", ")})`);
+  if (gaps.length) addNote(r, `regions not in every period's indeling (no trend across the gap; codes are not matched by name): ${gaps.slice(0, LIST_GEMEENTEN).join("; ")}${gaps.length > LIST_GEMEENTEN ? `; +${gaps.length - LIST_GEMEENTEN}` : ""}`);
+}
+
 /** compareTo (cur/prev for every row) or trend rows (their period and vorige_periode): ledenGewijzigd and a note. */
-export const markMemberChanges = Effect.fn("cbs.markMemberChanges")(function* (r: Result, spec: AggSpec, members: AggregateOut["members"], cmp?: { cur: string; prev: string }): Effect.fn.Return<void, never, MetaServices> {
+export const markMemberChanges = Effect.fn("cbs.markMemberChanges")(function* (r: Result, spec: AggSpec, members: AggregateOut["members"], cmp?: { cur: string; prev: string }, lacking: readonly number[] = []): Effect.fn.Return<void, MetaError, MetaServices> {
   const time = spec.time;
   if (!time || !r.aggregatie) return;
   const periods = cmp ? (): [string, string | null] => [cmp.cur, cmp.prev] : (x: Row): [string, string | null] => [String(x[time] ?? ""), typeof x.vorige_periode === "string" ? x.vorige_periode : null];
-  const pairs = codeChanges(r.rijen, periods, spec.geo, members);
+  // a region in one period only is listed by checkPairing, not flagged as a member change as well
+  const pairs = codeChanges(r.rijen, periods, spec.geo, members).filter((p) => p.now && p.before);
+  if (cmp) yield* checkPairing(r, spec, unpairedRegions(r.rijen, spec.geo, members, cmp), cmp, lacking);
+  else trendGaps(r, spec, members);
   if (!pairs.length) return;
   const succ = yield* successorsFor(pairs);
   const changed = [...new Set(pairs.filter((p) => !sameArea(p, succ)).map((p) => p.code))].sort();
@@ -516,7 +629,7 @@ export function aggregator(spec: AggSpec): Aggregator {
     Effect.map(aggregateResult(r, spec), (a) => ({
       result: a.result,
       population: memberPopulation(a.members),
-      markChanges: (x: Result, cmp?: { cur: string; prev: string }) => markMemberChanges(x, spec, a.members, cmp),
+      markChanges: (x: Result, cmp?: { cur: string; prev: string }) => markMemberChanges(x, spec, a.members, cmp, a.lacking),
     }));
 }
 

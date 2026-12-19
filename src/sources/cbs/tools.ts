@@ -462,7 +462,7 @@ const regionTool = defineTool({
     "region's gemeenten and inwoners. No name: all gemeenten.",
   parameters: Schema.Struct({
     name: optStr("Gemeente or region, e.g. `Utrecht`, `Utrecht (PV)`, `VR13`."),
-    year: optStr("Classification year; default current.", { pattern: YEAR }),
+    year: optStr("Classification year (1996 on); default current.", { pattern: YEAR }),
   }),
   readOnly: true,
   positional: ["name"],

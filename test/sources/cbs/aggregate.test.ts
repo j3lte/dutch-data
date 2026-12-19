@@ -36,13 +36,15 @@ describe("indeling", () => {
 });
 
 describe("pickYear", () => {
-  // 1996–2012 can't be loaded (v3 only, another dimension): never picked
+  // 1996 is the first one that loads: an earlier year takes it
   const avail = [1996, 2005, 2012, 2013, 2015, 2016, 2025, 2026, 2027];
   test.each<[number, number]>([
     [2025, 2025],
     [2027, 2027],
     [2030, 2027],
-    [2010, 2013],
+    [1990, 1996],
+    [2008, 2005],
+    [2010, 2012],
     // 2014 has no table: the nearest, ties to the earlier year
     [2014, 2013],
     // no time dimension and no year in the table: the current year's classification

@@ -41,6 +41,25 @@ export const cases: LiveCase[] = [
     },
   },
   {
+    name: "region year 2005 (v3)",
+    async run() {
+      const r = (await callTool("cbs_region", { name: "Utrecht", year: "2005" })) as Obj;
+      const text = JSON.stringify(r);
+      assert(/GM\d{4}/.test(text) && /PV\d{2}/.test(text), `no GM/PV codes in ${text.slice(0, 300)}`);
+    },
+  },
+  {
+    name: "aggregateTo provincie 2010 sums to NL",
+    async run() {
+      const q = { table: "03759ned", measures: "M000352", period: "2010", aggregateTo: "provincie" };
+      const rows = (await result("cbs_query", q)).rijen;
+      const sum = rows.reduce((t, x) => t + Number(x.bevolking_op_1_januari), 0);
+      const nl = await result("cbs_query", { table: "03759ned", measures: "M000352", period: "2010", region: "NL01" });
+      const total = Number(nl.rijen[0]?.bevolking_op_1_januari);
+      assert(rows.length === 12 && sum === total, `${rows.length} rows, sum ${sum} vs NL ${total}`);
+    },
+  },
+  {
     name: "info",
     async run() {
       const r = (await callTool("cbs_table_info", { table: "03759ned" })) as { api: string; dimensies: unknown[] };
