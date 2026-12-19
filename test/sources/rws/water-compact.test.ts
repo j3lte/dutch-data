@@ -4,6 +4,7 @@ import { TestClock } from "effect/testing";
 import { CacheStore } from "../../../src/core/cache/store.ts";
 import { UpstreamSettings } from "../../../src/core/http/settings.ts";
 import type { ToolDef, ToolServices } from "../../../src/core/tool.ts";
+import { amsterdamIso } from "../../../src/lib/dates.ts";
 import { source } from "../../../src/sources/rws/index.ts";
 import { drive, json, type Route, runTest, type TestOptions, world } from "../../support/effect.ts";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -198,5 +199,69 @@ describe("compact cache entries", () => {
     expect(periodsOf()).toEqual([JSON.stringify(["2024-02-08T23:00:00.000Z", "2024-03-10T23:00:00.000Z"])]);
     await runTest(drive(callE({ locatie: "hoekvanholland", van: "2024-02-09", tot: "2024-03-12" })), { clock: "test", route: singleRoute });
     expect(periodsOf()).toEqual([JSON.stringify(["2023-12-31T23:00:00.000Z", "2024-03-31T22:00:00.000Z"])]);
+  });
+
+  test("a quarter that is past is stored 30 days; the one holding now 10 minutes and fetched only up to now", async () => {
+    const day = (d: number): string => amsterdamIso(Date.now() + d * DAY).slice(0, 10);
+    const rows = await runTest(
+      drive(
+        Effect.gen(function* () {
+          yield* callE({ locatie: "hoekvanholland", van: "2024-01-10", tot: "2024-03-20" });
+          yield* callE({ locatie: "hoekvanholland", van: day(-35), tot: day(1) });
+          return yield* storedRows;
+        }),
+      ),
+      { clock: "test", route: singleRoute },
+    );
+    const endOf = (key: string): number => Date.parse((JSON.parse(key.slice("chunk:".length)) as { Periode: Period }).Periode.Einddatumtijd);
+    const chunks = rows.filter((r) => r.key.startsWith("chunk:"));
+    expect(chunks.filter((r) => endOf(r.key) <= Date.now()).every((r) => r.ttlMs === 30 * DAY)).toBe(true);
+    expect(chunks.filter((r) => endOf(r.key) <= Date.now()).length).toBeGreaterThan(0);
+    const open = chunks.filter((r) => endOf(r.key) > Date.now());
+    expect(open.map((r) => r.ttlMs)).toEqual([600_000]);
+    const fetchedEnds = world()
+      .calls.filter((c) => c.url.endsWith("/OphalenWaarnemingen"))
+      .map((c) => periodOf(c.body)[1]);
+    const last = fetchedEnds[fetchedEnds.length - 1] ?? 0;
+    expect(last).toBeLessThanOrEqual(Date.now());
+    expect(last).toBeGreaterThan(Date.now() - 3_600_000);
+  });
+
+  test("an answer that succeeds with an empty list is no data and is not stored", async () => {
+    const route: Route = (u) => (u.pathname.endsWith("/OphalenCatalogus") ? json(CATALOG) : u.pathname.endsWith("/OphalenWaarnemingen") ? json({ Succesvol: true, WaarnemingenLijst: [] }) : undefined);
+    const out = await runTest(
+      drive(
+        Effect.gen(function* () {
+          const e = yield* Effect.flip(callE({ locatie: "hoekvanholland", van: "2024-02-09", tot: "2024-02-12" }));
+          return { e, rows: yield* storedRows };
+        }),
+      ),
+      { clock: "test", route },
+    );
+    expect(String((out.e as Error).message)).toContain("no observations");
+    expect(out.rows).toEqual([]);
+  });
+
+  test("series of one answer that differ only in Parameter stay apart, with all their points", async () => {
+    const entry = (parameter: string, base: number): Obj => ({
+      Locatie: { Code: "hoekvanholland" },
+      AquoMetadata: { ...META, Parameter: { Code: parameter } },
+      MetingenLijst: [0, 1, 2].map((i) => ({ Tijdstip: new Date(Date.parse("2024-02-09T12:00:00Z") + i * STEP).toISOString(), Meetwaarde: { Waarde_Numeriek: base + i } })),
+    });
+    const route: Route = (u) => (u.pathname.endsWith("/OphalenCatalogus") ? json(CATALOG) : u.pathname.endsWith("/OphalenWaarnemingen") ? json({ Succesvol: true, WaarnemingenLijst: [entry("A", 10), entry("B", 20)] }) : undefined);
+    const r = await runTest(drive(callE({ locatie: "hoekvanholland", van: "2024-02-09", tot: "2024-02-12" })), { clock: "test", route });
+    const values = (r.series as { punten: { waarde: number }[] }[]).map((s) => s.punten.map((p) => p.waarde));
+    expect(values).toEqual([[10, 11, 12], [20, 21, 22]]);
+  });
+
+  test("the 31-day limit counts calendar days: October (with the clock change) like March", async () => {
+    const lastEnd = (): string => {
+      const calls = world().calls.filter((c) => c.url.endsWith("/OphalenWaarnemingen"));
+      return (JSON.parse(calls[calls.length - 1]?.body ?? "{}") as { Periode: Period }).Periode.Einddatumtijd;
+    };
+    await runTest(drive(callE({ locatie: "hoekvanholland", van: "2024-10-01", tot: "2024-11-01" })), { clock: "test", route: singleRoute });
+    expect(lastEnd()).toBe("2024-11-01T00:00:00.000+01:00");
+    await runTest(drive(callE({ locatie: "hoekvanholland", van: "2024-10-01", tot: "2024-11-02" })), { clock: "test", route: singleRoute });
+    expect(lastEnd()).toBe("2025-01-01T00:00:00.000+01:00");
   });
 });

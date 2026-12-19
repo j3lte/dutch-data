@@ -118,7 +118,11 @@ const quarterSeries = Effect.fn("rws.quarterSeries")(function* (code: string, wa
   return yield* fetchCompact(key, seriesTtl(soort, q.to, nowMs), code, want, soort, ddapiTime(q.from), ddapiTime(to));
 });
 
-/** The quarters of a period, two requests at a time (the DD-API's step is 2 a second anyway). */
+/**
+ * The quarters of a period, two requests at a time (the DD-API's step is 2 a second anyway). Peak memory: two raw
+ * answers (4-9 MB of JSON each, more for Lobith Q) at once, each compacted right after it is parsed; only the compact
+ * values (about 160 KB per quarter) are kept.
+ */
 const quarterSeriesAll = Effect.fn("rws.quarterSeriesAll")(function* (code: string, want: Wanted, soort: Soort, quarters: readonly Quarter[], nowMs: number): Effect.fn.Return<CompactSeries[], WaterError, Upstream | Cache> {
   return yield* Effect.forEach(quarters, (q) => quarterSeries(code, want, soort, q, nowMs), { concurrency: 2 });
 });
@@ -175,9 +179,14 @@ function isSummary(i: SeriesInput): boolean {
   return i.samenvatting === true || i.boven !== undefined || i.onder !== undefined;
 }
 
+/** Local wall-clock time as if it were UTC: differences count calendar days, so a DST change does not move the 31-day limit. */
+function wallMs(ms: number): number {
+  return Date.parse(`${amsterdamIso(ms).slice(0, 19)}Z`);
+}
+
 /** The answers a plain series is made of: the exact period, or quarters for a period over 31 days. */
 const plainChunks = Effect.fn("rws.plainChunks")(function* (loc: RwsLocation, want: Wanted, soort: Soort, a: number, b: number, nowMs: number): Effect.fn.Return<{ chunks: CompactSeries[]; empty: [number, number][] }, WaterError, Upstream | Cache> {
-  if (b - a <= EXACT_DAYS * DAY_MS) return { chunks: [yield* exactSeries(loc.code, want, soort, a, b, nowMs)], empty: [] };
+  if (wallMs(b) - wallMs(a) <= EXACT_DAYS * DAY_MS) return { chunks: [yield* exactSeries(loc.code, want, soort, a, b, nowMs)], empty: [] };
   const quarters = quarterChunks(a, b);
   const all = yield* quarterSeriesAll(loc.code, want, soort, quarters, nowMs);
   const empty = all.flatMap((c, n): [number, number][] => (c.fail === undefined ? [] : [[Math.max(a, quarters[n]?.from ?? a), Math.min(b, quarters[n]?.to ?? b)]]));

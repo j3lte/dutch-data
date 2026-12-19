@@ -105,7 +105,8 @@ Connect the server:
     future is cut to now (said in `let`); a `van` in the future is refused.
   - Fetched as whole calendar quarters, two at a time (a year: 4 requests, about 6-10 s the first time). Quarters are
     stored compactly: a summary over the same period with other `boven`/`onder` makes no request (a past quarter is kept
-    30 days, the one holding now 10 minutes). A quarter that fails fails the whole call, never a partial maximum: retry.
+    30 days, so a late RWS correction can take up to 30 days to show; the one holding now 10 minutes). A quarter
+    that fails fails the whole call, never a partial maximum: retry.
   - Several series per location are summarised separately: Lobith Q has two Q-f relations (`methode`) and a daily
     mean (`bewerking: Etmaalgemiddelde`). Name which one you quote.
 - `rws_water_now` can return a measured and an astronomical series for one location: `procestype` tells them apart.

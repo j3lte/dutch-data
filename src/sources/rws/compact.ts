@@ -7,6 +7,8 @@
 import { ddapiFailure, type RawMeting, type RawWaarneming, waarde, waarnemingen } from "./observations.ts";
 
 export interface CompactEntry {
+  /** Every code that tells series apart (location, compartiment, grootheid, parameter, unit, device, reference, process, methods). */
+  ident: string;
   procestype: string;
   hoedanigheid: string | null;
   /** WaardeBepalingsMethode code and, unless it is "NVT", its label; the same for WaardeBewerkingsMethode. */
@@ -37,6 +39,11 @@ function labelled<K extends string>(key: K, label: string | undefined): { [P in 
   return label === undefined ? {} : ({ [key]: label } as { [P in K]?: string });
 }
 
+function identOf(w: RawWaarneming): string {
+  const m = w.AquoMetadata ?? {};
+  return [w.Locatie?.Code, m.Compartiment?.Code, m.Grootheid?.Code, m.Parameter?.Code, m.Eenheid?.Code, m.MeetApparaat?.Code, m.Hoedanigheid?.Code, m.ProcesType, m.WaardeBepalingsMethode?.Code, m.WaardeBewerkingsMethode?.Code].map((c) => c ?? "").join("|");
+}
+
 function compactEntry(w: RawWaarneming): CompactEntry {
   const m = w.AquoMetadata ?? {};
   const t: number[] = [];
@@ -53,6 +60,7 @@ function compactEntry(w: RawWaarneming): CompactEntry {
     prev = ms;
   }
   return {
+    ident: identOf(w),
     procestype: m.ProcesType ?? "",
     hoedanigheid: m.Hoedanigheid?.Code ?? null,
     methodeCode: m.WaardeBepalingsMethode?.Code ?? "",
@@ -70,6 +78,8 @@ export function compactSeries(raw: unknown): CompactSeries {
   const fail = ddapiFailure(raw);
   if (fail !== undefined) return { fail, eenheid: "", entries: [] };
   const list = waarnemingen(raw);
+  // `Succesvol: true` with nothing in it is no data too: not stored, and said like a 204
+  if (list.length === 0) return { fail: "the DD-API found no data", eenheid: "", entries: [] };
   return { eenheid: list[0]?.AquoMetadata?.Eenheid?.Code ?? "", entries: list.map(compactEntry) };
 }
 
@@ -86,7 +96,7 @@ export function timesOf(e: CompactEntry): number[] {
 
 /** An entry's identity: the series it belongs to, whichever answer or chunk it came in. */
 export function entryKey(e: CompactEntry): string {
-  return [e.procestype, e.hoedanigheid ?? "", e.methodeCode, e.bewerkingCode].join("|");
+  return e.ident;
 }
 
 export interface PlainSeries {
@@ -96,25 +106,51 @@ export interface PlainSeries {
   points: { ms: number; v: number }[];
 }
 
+interface Slot {
+  s: PlainSeries;
+  /** The last chunk that added to it; a second entry of the same chunk is another series. */
+  chunk: number;
+  joined: boolean;
+}
+
+/** The series an entry of chunk `c` continues: the first of its identity that this chunk has not added to yet. */
+function slotFor(slots: Slot[], c: number): Slot | undefined {
+  return slots.find((x) => x.chunk < c);
+}
+
 /**
- * The series of one or more answers (quarter chunks of one period) for `[from, to]`: entries of one series joined,
- * the point both neighbouring chunks hold (the DD-API includes both ends) kept once.
+ * The series of one or more answers (quarter chunks of one period) for `[from, to]`. Entries of one answer are never
+ * merged (each was its own row before); an entry continues the same series of an earlier chunk, and then the point
+ * both neighbouring chunks hold (the DD-API includes both ends) is kept once.
  */
 export function plainSeries(chunks: readonly CompactSeries[], from: number, to: number): PlainSeries[] {
-  const byKey = new Map<string, PlainSeries>();
-  for (const e of chunks.flatMap((c) => c.entries)) {
-    const key = entryKey(e);
-    let s = byKey.get(key);
-    if (!s) byKey.set(key, (s = { procestype: e.procestype, hoedanigheid: e.hoedanigheid, points: [] }));
-    const ms = timesOf(e);
-    for (let i = 0; i < ms.length; i++) {
-      const at = ms[i] ?? 0;
-      const value = e.v[i];
-      if (at >= from && at <= to && typeof value === "number") s.points.push({ ms: at, v: value });
+  const bySeries = new Map<string, Slot[]>();
+  const all: Slot[] = [];
+  chunks.forEach((chunk, c) => {
+    for (const e of chunk.entries) {
+      const slots = bySeries.get(entryKey(e)) ?? [];
+      bySeries.set(entryKey(e), slots);
+      let slot = slotFor(slots, c);
+      if (slot) slot.joined = true;
+      else {
+        slot = { s: { procestype: e.procestype, hoedanigheid: e.hoedanigheid, points: [] }, chunk: c, joined: false };
+        slots.push(slot);
+        all.push(slot);
+      }
+      slot.chunk = c;
+      addPoints(slot.s, e, from, to);
     }
+  });
+  return all.map((x) => (x.joined ? { ...x.s, points: sortedOnce(x.s.points) } : x.s));
+}
+
+function addPoints(s: PlainSeries, e: CompactEntry, from: number, to: number): void {
+  const ms = timesOf(e);
+  for (let i = 0; i < ms.length; i++) {
+    const at = ms[i] ?? 0;
+    const value = e.v[i];
+    if (at >= from && at <= to && typeof value === "number") s.points.push({ ms: at, v: value });
   }
-  for (const s of byKey.values()) s.points = sortedOnce(s.points);
-  return [...byKey.values()];
 }
 
 function sortedOnce(points: { ms: number; v: number }[]): { ms: number; v: number }[] {
