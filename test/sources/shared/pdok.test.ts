@@ -18,6 +18,18 @@ function failure(exit: { _tag: string }): string | undefined {
 }
 
 describe("locateArea", () => {
+  test("the parsed area is kept in memory: a second lookup returns the same object", async () => {
+    const [a, b] = await runTest(
+      Effect.gen(function* () {
+        return [yield* locateArea(CALLER, "Utrecht"), yield* locateArea(CALLER, " utrecht ")] as const;
+      }),
+      {
+        route: () => docs({ type: "gemeente", weergavenaam: "Gemeente Utrecht", geometrie_ll: SQUARE }),
+      },
+    );
+    expect(b).toBe(a);
+    expect(world().calls).toHaveLength(1);
+  });
   test("a gemeente: name, type, polygon and envelope, one request with the area types", async () => {
     const [a, stored] = await runTest(
       Effect.gen(function* () {

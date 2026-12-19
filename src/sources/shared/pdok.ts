@@ -3,10 +3,11 @@
  * coordinate → point + gemeente, wijk, buurt codes (`locate`), and an area name → its boundary (`locateArea`). The
  * caller names its source and breaker key, so the cache file, cutoff and stats stay with the source that asked.
  */
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
+import { Memo } from "../../core/memo.ts";
 import { bboxOf, parseWkt, type Geometry } from "../../lib/geo.ts";
 import { qs } from "../../lib/odata.ts";
 
@@ -267,6 +268,7 @@ const AREA_HINT = "Give a gemeente, woonplaats, wijk, buurt or provincie (e.g. '
 
 /** Candidates per lookup: the Locatieserver ranks "Provincie Utrecht" above "Lombok-Oost Utrecht" for "Lombok Utrecht". */
 const AREA_ROWS = 10;
+const AREA_MEMO_MS = 3_600_000;
 /** Which type an ambiguous name means: "Utrecht" is the gemeente before the woonplaats, wijk, buurt or provincie. */
 const TYPE_RANK: Record<string, number> = { gemeente: 0, woonplaats: 1, wijk: 2, buurt: 3, provincie: 4 };
 const WORDS = /[\s,]+/;
@@ -326,7 +328,7 @@ function toArea(d: AreaDoc): Area | undefined {
  * Area name → boundary: provincie, gemeente, woonplaats, wijk or buurt (one request, cached a week; a leading type
  * word narrows it). When no area matches, a second lookup says what the name is instead (a postcode, a street).
  */
-export const locateArea = Effect.fn("shared.pdok.locateArea")(function* (c: PdokCaller, name: string): PdokFn<Area> {
+const lookupArea = Effect.fn("shared.pdok.lookupArea")(function* (c: PdokCaller, name: string): Effect.fn.Return<Area, PdokError, Upstream | Cache> {
   const s = name.trim();
   if (!s) return yield* inputError("gebied is empty", AREA_HINT);
   const m = s.match(TYPE_PREFIX);
@@ -336,4 +338,16 @@ export const locateArea = Effect.fn("shared.pdok.locateArea")(function* (c: Pdok
   const other = (yield* askArea(c, q, undefined, 1))[0];
   if (other) return yield* inputError(`"${name}" is a ${other.type ?? "location"} (${other.weergavenaam}), not an area`, AREA_HINT);
   return yield* inputError(`area not found: ${name}`, AREA_HINT);
+});
+
+/**
+ * Area name → boundary: provincie, gemeente, woonplaats, wijk or buurt (one request, cached a week; a leading type
+ * word narrows it). When no area matches, a second lookup says what the name is instead (a postcode, a street).
+ * The parsed area (polygon and bbox, ~1.5 ms a province) is kept an hour per process: the Cache holds only the text.
+ */
+export const locateArea = Effect.fn("shared.pdok.locateArea")(function* (c: PdokCaller, name: string): Effect.fn.Return<Area, PdokError, Upstream | Cache> {
+  // Memo is optional here: callers outside rws and ndw declare only Upstream | Cache; every tool run provides it
+  const memo = yield* Effect.serviceOption(Memo);
+  const look = lookupArea(c, name);
+  return yield* (Option.isSome(memo) ? memo.value.get(`pdok-area:${c.source}:${name.trim().toLowerCase()}`, AREA_MEMO_MS, look) : look);
 });
