@@ -66,4 +66,10 @@ describe("ndw source", () => {
     expect(r.situaties).toBe(6);
     expect(String(r.xml).match(/<sit:situation /g)).toHaveLength(2);
   });
+
+  test("ndw_raw twice within a minute makes one download, whatever the limit", async () => {
+    const [a, b] = await runDriven(Effect.all([callE("ndw_raw", { feed: "actueel_beeld", limit: 2 }), callE("ndw_raw", { feed: "actueel_beeld", limit: 3 })], { concurrency: 1 }), { route: feeds() });
+    expect(world().calls.filter((c) => c.url.endsWith("/actueel_beeld.xml.gz"))).toHaveLength(1);
+    expect([a?.getoond, b?.getoond, b?.situaties]).toEqual([2, 3, 6]);
+  });
 });
