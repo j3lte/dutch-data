@@ -49,7 +49,13 @@ class ItemFailed extends Data.TaggedError("NdwItemFailed")<{ cause: unknown }> {
 const TAIL = 256;
 
 async function pump(bytes: Uint8Array, push: (text: string) => void, maxOut: number, signal: AbortSignal): Promise<void> {
-  let raw: ReadableStream<Uint8Array> = new Blob([bytes]).stream();
+  // the one buffer enqueued as it is: a Blob would copy it
+  let raw: ReadableStream<Uint8Array> = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(bytes);
+      controller.close();
+    },
+  });
   if (isGzip(bytes)) raw = raw.pipeThrough(new DecompressionStream("gzip") as unknown as TransformStream<Uint8Array, Uint8Array>);
   const reader = raw.pipeThrough(new TextDecoderStream() as unknown as TransformStream<Uint8Array, string>).getReader();
   const stop = (): void => void reader.cancel().catch(() => {});
