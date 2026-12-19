@@ -228,6 +228,13 @@ describe("api.politie.nl", () => {
 });
 
 describe("politie_raw", () => {
+  test("never cached: two identical calls are two upstream requests", async () => {
+    const input = { table: "47013NED", params: { $filter: "RegioS eq 'GM0363'", $top: 2 } };
+    await call("politie_raw", input);
+    await call("politie_raw", input);
+    expect(h.calls.filter((c) => c.url.includes("/TypedDataSet")).length).toBe(2);
+  });
+
   test("rows trimmed, limit + 1 fetched to flag a cut-off", async () => {
     const o = await call<Row>("politie_raw", { table: "47013NED", params: { $filter: "RegioS eq 'GM0363' and Perioden eq '2025JJ00'", $select: "RegioS,SoortMisdrijf,GeregistreerdeMisdrijven_1" }, limit: 3 });
     expect(o).toMatchObject({ tabel: "47013NED", entiteit: "TypedDataSet", api: "https://dataderden.cbs.nl/ODataApi/OData/47013NED/TypedDataSet", aantal: 3, afgekapt: true });

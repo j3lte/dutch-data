@@ -10,6 +10,9 @@ import { fakePolitie, PDOK_YEARS } from "../../fixtures/politie/fake.ts";
 import { T47008, T47013 } from "../../fixtures/politie/tables.ts";
 import { json, type FetchCall } from "../../support/effect.ts";
 import { Effect } from "effect";
+import { dim, props, tableStamp } from "../../../src/sources/politie/meta.ts";
+import type { Pol } from "../../../src/sources/politie/client.ts";
+import { drive } from "../../support/effect.ts";
 import { TestClock } from "effect/testing";
 import { CacheStore } from "../../../src/core/cache/store.ts";
 import { CAP, CATALOG_TTL, DATA_TTL, META_TTL } from "../../../src/sources/politie/client.ts";
@@ -638,6 +641,20 @@ describe("cached summed cells", () => {
       const keys = (await stored("cells:")).map((r) => r.key);
       expect(keys.length).toBeGreaterThan(0);
       for (const k of keys) expect(k).toStartWith("cells:2026-12-15T09:30:00:");
+    });
+
+    test("a failing catalog on a cold cache: props and dim still load, under the sentinel stamp", async () => {
+      const ok = fakePolitie();
+      useRoute((u) => (u.pathname.includes("ODataCatalog") ? json({ "odata.error": { message: { value: "down" } } }, 400) : ok(u)));
+      const run = <A>(e: Pol<A>) => h.session.run(drive(e));
+      expect((await run(props("47013NED"))).length).toBeGreaterThan(0);
+      expect((await run(dim("47013NED", "RegioS"))).length).toBeGreaterThan(0);
+      expect(await run(tableStamp("47013NED"))).toBe("?");
+      expect((await stored("props:")).map((r) => r.key)).toEqual(["props:47013NED@?"]);
+    });
+
+    test("a table absent from the catalog gets the sentinel stamp", async () => {
+      expect(await h.session.run(drive(tableStamp("99999NED")))).toBe("?");
     });
 
     test("TTLs: data 24 h, metadata 7 days, catalog 12 h", () => {

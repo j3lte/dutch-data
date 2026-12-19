@@ -1,8 +1,8 @@
 /** Discovery: tables, table info, methodology text, region and category lookups, hierarchy, address → codes, raw OData. */
 import { Clock, Effect } from "effect";
 import { fromPure, inputError } from "../../core/errors.ts";
-import { CAP, DATA_TTL, HOST, portal, rows, type Params, type Pol, type PolFn, type RawRow } from "./client.ts";
-import { dim, politieTable, politieTables, props, tableInfo, tableStamp, type DimItem, type Prop, type TableInfo, type TableRow } from "./meta.ts";
+import { CAP, HOST, portal, rows, type Params, type Pol, type PolFn, type RawRow } from "./client.ts";
+import { dim, politieTable, politieTables, props, tableInfo, type DimItem, type Prop, type TableInfo, type TableRow } from "./meta.ts";
 import { locate } from "./pdok.ts";
 import { LOC } from "../shared/pdok.ts";
 import { population } from "./population.ts";
@@ -222,7 +222,7 @@ export const raw = Effect.fn("politie.raw")(function* (table: string, entity: st
   const t = yield* politieTable(table);
   const e = entity.trim() || "TypedDataSet";
   const p = yield* fromPure(() => rawParams(e, entity, params, { limit, feed }));
-  const got = yield* rows<RawRow>(t, e, p, { ttl: DATA_TTL, stamp: yield* tableStamp(t), feed, max: limit + 1 });
+  const got = yield* rows<RawRow>(t, e, p, { feed, max: limit + 1 });
   return rawResult({ t, e, feed, limit }, got);
 });
 

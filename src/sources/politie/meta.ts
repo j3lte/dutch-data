@@ -48,17 +48,24 @@ function catalogRows(): Pol<CatalogRow[]> {
 
 /**
  * The full catalog `Modified` stamp of a table (not the date: a same-day republish must count). Cache keys of the
- * table's metadata and data carry it, so they follow publication instead of a clock.
+ * table's metadata and data carry it, so they follow publication instead of a clock. A failed catalog call or a
+ * table missing from it gives the sentinel "?": the catalog is no hard dependency of loading a table.
  */
+export const NO_STAMP = "?";
 export function tableStamp(t: string): Pol<string> {
-  return Effect.map(catalogRows(), (rs) => String(rs.find((x) => x.Identifier.toUpperCase() === t.toUpperCase())?.Modified ?? ""));
+  return catalogRows().pipe(
+    Effect.map((rs) => {
+      const m = rs.find((x) => x.Identifier.toUpperCase() === t.toUpperCase())?.Modified;
+      return m ? String(m) : NO_STAMP;
+    }),
+    Effect.catch(() => Effect.succeed(NO_STAMP)),
+  );
 }
 
 /** The tables of catalog Politie, newest change first. 1 call per 12 h. */
 export function politieTables(): Pol<TableRow[]> {
   return Effect.map(catalogRows(), (value) => {
-    const j = { value };
-    const out = j.value.map((x) => ({
+    const out = value.map((x) => ({
       id: x.Identifier,
       titel: (x.ShortTitle ?? x.Identifier).trim(),
       frequentie: x.Frequency ?? null,
