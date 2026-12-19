@@ -141,11 +141,6 @@ describe("amsterdamFormatter", () => {
     expect(amsterdamFormatter()(ms)).toBe(amsterdamIso(ms));
     expect(amsterdamFormatter()(ms)).toBe(referenceIso(ms));
   });
-  test("each formatter has its own memo", () => {
-    const ms = Date.parse("2026-07-01T12:00:00Z");
-    expect(amsterdamFormatter()(ms)).toBe("2026-07-01T14:00:00+02:00");
-    expect(amsterdamFormatter()(ms)).toBe("2026-07-01T14:00:00+02:00");
-  });
 });
 
 describe("amsterdamIso", () => {

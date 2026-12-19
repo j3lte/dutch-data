@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { Effect } from "effect";
+import { Clock, Effect } from "effect";
 import { ToolInputError } from "../../../src/core/errors.ts";
 import { buildIndex, resolveLocation, searchLocations } from "../../../src/sources/rws/catalog.ts";
 import { catalog } from "../../../src/sources/rws/ddapi.ts";
@@ -113,7 +113,7 @@ describe("catalog (DD-API)", () => {
     const stored = JSON.stringify(ix.all);
     const r = await runDriven(
       Effect.gen(function* () {
-        const now = Date.now();
+        const now = yield* Clock.currentTimeMillis;
         yield* (yield* CacheStore).put("rws", { key: "catalog:v2", body: stored, fetchedAt: now, freshUntil: now + 600_000, staleUntil: now + 700_000 });
         const c = yield* catalog();
         return { code: resolveLocation(c, "Lobith", WATHTE).code, n: c.all.length, calls: world().calls.length, names: c.byName.size };

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { Effect } from "effect";
+import { Clock, Effect } from "effect";
 import { TestClock } from "effect/testing";
 import { UpstreamError } from "../../../src/core/errors.ts";
 import { CacheStore } from "../../../src/core/cache/store.ts";
@@ -87,7 +87,7 @@ describe("gdrQuery", () => {
     const r = await runTest(
       Effect.gen(function* () {
         const old = JSON.stringify({ features: [{ attributes: { loc_nr: 99 }, geometry: { x: 1, y: 2 } }], exceededTransferLimit: true });
-        const now = Date.now();
+        const now = yield* Clock.currentTimeMillis;
         yield* (yield* CacheStore).put("rws", { key: `gdr:vild/1?${gdrForm(q)}`, body: old, kind: "json", fetchedAt: now, freshUntil: now + 86_400_000, staleUntil: now + 86_400_000 });
         return yield* gdrQuery(C, q, CACHE);
       }),

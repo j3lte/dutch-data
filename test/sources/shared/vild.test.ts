@@ -36,14 +36,14 @@ describe("vildPoints", () => {
     expect(m.get(1600)).toEqual({ code: 1600, weg: "A2", naam: null, eerste: "Martinus Nijhoffbrug", tweede: "Waal", lat: 51.81, lon: 5.26 });
   });
   test("pages after the first load in pairs: the next pair starts only when both pages of this one are done", async () => {
-    const offsets: string[] = [];
+    const asked: string[] = [];
     const big: Route = (u, call) => {
       const off = Number(new URLSearchParams(call.body ?? "").get("resultOffset") ?? 0);
       return json({ features: Array.from({ length: 1000 }, (_, i) => ({ attributes: { loc_nr: off + i }, geometry: { x: 5, y: 52 } })), exceededTransferLimit: off < 5000 });
     };
     const l = latch(
       (u, call) => {
-        offsets.push(new URLSearchParams(call.body ?? "").get("resultOffset") ?? "");
+        asked.push(new URLSearchParams(call.body ?? "").get("resultOffset") ?? "");
         return big(u, call);
       },
       (_u, call) => new URLSearchParams(call.body ?? "").get("resultOffset") !== "0",
@@ -63,8 +63,8 @@ describe("vildPoints", () => {
     const [m] = await runDriven(Effect.all([vildPoints(C, [1, 5999]), control], { concurrency: 2 }), { route: l.route });
     expect(m.size).toBe(2);
     expect(l.peak()).toBe(2);
-    expect(new Set(offsets).size).toBe(offsets.length);
-    expect(offsets).toEqual(["0", "1000", "2000", "3000", "4000", "5000", "6000"].slice(0, offsets.length));
+    expect(new Set(asked).size).toBe(asked.length);
+    expect(asked).toEqual(["0", "1000", "2000", "3000", "4000", "5000", "6000"].slice(0, asked.length));
   });
   test("a second lookup in the same process makes no request", async () => {
     const m = await runDriven(Effect.flatMap(vildPoints(C, [1501]), () => vildPoints(C, [1502, 3000])), { route: vild });
