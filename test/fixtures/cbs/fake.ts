@@ -60,6 +60,8 @@ export interface FakeTable {
   value?: (o: Obs) => number | string | null;
   /** v3 only: rows above this count make ODataApi answer HTTP 500 (default 10 000). */
   capAt?: number;
+  /** v4: Observations answer this status (the real 2003-2012 "Gebieden in Nederland" give 404) while the metadata is fine. */
+  observationsStatus?: number;
 }
 
 const V4 = "datasets.cbs.nl";
@@ -212,6 +214,7 @@ function v4Route(t: FakeTable, entity: string, url: URL): Response {
     case "MeasureGroups":
       return json({ value: measureGroups(t).map((g) => ({ Id: g.id, Title: g.title, ParentId: null })) });
     case "Observations":
+      if (t.observationsStatus) return new Response(JSON.stringify({ error: { message: "Resource not found for the segment 'Observations'." } }), { status: t.observationsStatus });
       return observations(t, p);
   }
   for (const d of t.dims) {

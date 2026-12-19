@@ -368,6 +368,61 @@ export const GEBIEDEN_2025 = gebiedenTable("86059NED", "2025", GEBIEDEN_ROWS_202
 /** An early release titled with a future year: never picked as "the latest". */
 export const GEBIEDEN_FUTURE = gebiedenTable("99999NED", "2099");
 
+/**
+ * Old "Gebieden in Nederland" (1996-2012): codes bare and padded ("0344", "26"), no region names beyond the gemeente's,
+ * and the v4 twin (2003-2012; 1996 has none) lists its metadata but answers 404 on Observations.
+ */
+const OLD_ROWS: Record<string, Record<string, string | number>> = {
+  "0344": { PV0001: "26", PV0002: "Utrecht", CR0001: "21", CR0002: "Utrecht", INW: "  270000" },
+  "0307": { PV0001: "26", PV0002: "Utrecht", CR0001: "21", CR0002: "Utrecht", INW: "  130000" },
+  "0363": { PV0001: "27", PV0002: "Noord-Holland", CR0001: "23", CR0002: "Groot-Amsterdam", INW: "  730000" },
+};
+
+function oldGebiedenTable(id: string, year: string, dim: "RegioS" | "Gemeenten", backend: "v4" | "v3"): FakeTable {
+  return {
+    id,
+    title: `Gebieden in Nederland ${year}`,
+    backend,
+    ...(backend === "v4" ? { observationsStatus: 404 } : {}),
+    dims: [
+      {
+        id: dim,
+        // the real old tables type it a plain Dimension, with groups
+        kind: "Dimension",
+        groups: [{ id: "GM", title: "Gemeenten" }],
+        codes: [
+          { id: "0344", title: "Utrecht" },
+          { id: "0307", title: "Amersfoort" },
+          { id: "0363", title: "Amsterdam" },
+        ],
+      },
+    ],
+    measures: [
+      { id: "Naam_1", title: "Naam", group: "Codes en namen van gemeenten", type: "String" },
+      { id: "Code_2", title: "Code", group: "Provincies", type: "String" },
+      { id: "Naam_3", title: "Naam", group: "Provincies", type: "String" },
+      { id: "Code_4", title: "Code", group: "COROP-gebieden", type: "String" },
+      { id: "Naam_5", title: "Naam", group: "COROP-gebieden", type: "String" },
+      { id: "Inwonertal_6", title: "Inwonertal", group: "Statistische gegevens", type: "String" },
+    ],
+    value(o) {
+      const row = OLD_ROWS[o[dim] as string] ?? {};
+      const key = { Naam_1: "NAAM", Code_2: "PV0001", Naam_3: "PV0002", Code_4: "CR0001", Naam_5: "CR0002", Inwonertal_6: "INW" }[o.Measure as string] ?? "";
+      if (key === "NAAM") return (OLD_NAMES[o[dim] as string] ?? "").padEnd(20);
+      return row[key] ?? null;
+    },
+  };
+}
+
+const OLD_NAMES: Record<string, string> = { "0344": "Utrecht", "0307": "Amersfoort", "0363": "Amsterdam" };
+
+/** 2012: a v4 twin that answers 404 on Observations, dimension RegioS. */
+export const GEBIEDEN_2012 = oldGebiedenTable("81498NED", "2012", "RegioS", "v4");
+/** 2002: the same, but the dimension is called Gemeenten. */
+export const GEBIEDEN_2002 = oldGebiedenTable("60049GIN", "2002", "Gemeenten", "v4");
+/** 1996: no v4 twin at all. */
+export const GEBIEDEN_1996 = oldGebiedenTable("GIR96", "1996", "Gemeenten", "v3");
+
 // ---------- v3: a dataderden table and a table where v4 lags v3 ----------
 
 export const POLITIE: FakeTable = {
@@ -531,7 +586,9 @@ export const MISDRIJVEN: FakeTable = {
       id: "Perioden",
       kind: "TimeDimension",
       codes: [
-        // before the first loadable Gebieden in Nederland (2013): refused
+        // before the first loadable Gebieden in Nederland (1996): refused
+        { id: "1995JJ00", title: "1995" },
+        // 2012: the v3 tables
         { id: "2012JJ00", title: "2012" },
         { id: "2025JJ00", title: "2025" },
         { id: "2026JJ00", title: "2026" },
@@ -563,10 +620,19 @@ export const MISDRIJVEN_2025: FakeTable = {
   },
 };
 
+/** Without a time dimension, titled 1996: the 1996 indeling (v3 only). */
+export const MISDRIJVEN_1996: FakeTable = {
+  ...MISDRIJVEN_2025,
+  id: "85997NED",
+  title: "Misdrijven per gemeente 1996",
+  period: "1996",
+};
+
 export const ALL_TABLES: FakeTable[] = [
   BIJSTAND,
   MISDRIJVEN,
   MISDRIJVEN_2025,
+  MISDRIJVEN_1996,
   BEVOLKING,
   HERKOMST,
   ONTWIKKELING,
@@ -577,6 +643,9 @@ export const ALL_TABLES: FakeTable[] = [
   GEBIEDEN_2026,
   GEBIEDEN_2025,
   GEBIEDEN_FUTURE,
+  GEBIEDEN_2012,
+  GEBIEDEN_2002,
+  GEBIEDEN_1996,
   POLITIE,
   LAGGING,
   ENGLISH,

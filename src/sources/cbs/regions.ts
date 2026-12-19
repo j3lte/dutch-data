@@ -4,17 +4,18 @@
  */
 import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
-import { fromPure, inputError } from "../../core/errors.ts";
+import { fromPure, inputError, UpstreamError } from "../../core/errors.ts";
 import { latestTable } from "./catalog.ts";
-import { META_TTL_S, loadedCodes, type MetaError, type MetaServices } from "./meta.ts";
-import { buildQuery, run } from "./query.ts";
+import { getMeta, META_TTL_S, loadedCodes, type MetaError, type MetaServices } from "./meta.ts";
+import { buildQuery, plan, run } from "./query.ts";
 import { isGeo, matchCode } from "./select.ts";
 import { pushTo } from "../../lib/multimap.ts";
 import { GEBIEDEN, LEVEL_PREFIX } from "./tables.ts";
-import type { Cell, CodeList, Dim, Loaded, Meta } from "./types.ts";
+import type { Cell, CodeList, Dim, Loaded, Meta, Result } from "./types.ts";
 import { SOURCE_ID } from "./http.ts";
 import { base, norm } from "../../lib/text.ts";
 import { type Gebied, type GebiedColumn, gebiedColumns, gebiedFromColumns } from "./gebied.ts";
+import { normaliseV3Gebieden } from "./gebieden-v3.ts";
 
 export type { Gebied } from "./gebied.ts";
 
@@ -23,15 +24,48 @@ function gebiedRow(row: Record<string, Cell>, cols: readonly GebiedColumn[]): Ge
   return gebiedFromColumns({ code: String(row.RegioS), naam: String(row.RegioS_titel) }, row, cols, (v) => v);
 }
 
+/** The one region dimension of a Gebieden in Nederland table: `RegioS`, or `Gemeenten` before 2003 (typed a plain Dimension there, not a Geo one). */
+function geoDimension(meta: Meta): string {
+  return (meta.dims.find(isGeo) ?? meta.dims.find((d) => d.id === "RegioS" || d.id === "Gemeenten") ?? meta.dims[0])?.id ?? "RegioS";
+}
+
+/** A 404 on the v4 Observations call: v4 lists 1997-2012 "Gebieden in Nederland" with metadata, but has no data for them. */
+function noV4Observations(e: unknown): boolean {
+  return e instanceof UpstreamError && e.status === 404 && !!e.url?.includes("/Observations");
+}
+
+/** The rows of a Gebieden in Nederland table as `Gebied`s: v4 shape for a v4 result, the v3 normaliser for a v3 one (old tables). */
+function toGebieden(r: Result, dim: string): Gebied[] {
+  const cols = gebiedColumns(r.kolommen);
+  return r.api === "v3" ? normaliseV3Gebieden(r.rijen, cols, dim === "Gemeenten" ? "Gemeenten" : "RegioS") : r.rijen.map((row) => gebiedRow(row, cols));
+}
+
+/**
+ * Every row of one Gebieden in Nederland table. v4 first; when only its Observations answer 404 (2003-2012) the same
+ * selection is read through v3. Tables v4 does not list (1996) go to v3 directly; any other v4 failure surfaces.
+ */
+const gebiedenRows = Effect.fn("cbs.gebiedenRows")(function* (id: string): Effect.fn.Return<Gebied[], MetaError, MetaServices> {
+  const dim = geoDimension(yield* getMeta(id));
+  const q = yield* buildQuery(id, { [dim]: "*" }, "*");
+  const planned = yield* plan(q);
+  const r = yield* run(q, planned).pipe(
+    Effect.catchIf(
+      (e) => q.meta.backend === "v4" && noV4Observations(e),
+      () =>
+        Effect.gen(function* () {
+          const v3Dim = geoDimension(yield* getMeta(id, true));
+          return yield* run(yield* buildQuery(id, { [v3Dim]: "*" }, "*", { v3: true }));
+        }),
+    ),
+  );
+  return toGebieden(r, dim);
+});
+
 /** Every gemeente of the latest (or that year's) "Gebieden in Nederland". One call (~440 KB), cached with Modified. */
 export const gebieden = Effect.fn("cbs.gebieden")(function* (year?: string): Effect.fn.Return<Gebied[], MetaError, MetaServices> {
   const t = yield* latestTable(GEBIEDEN, year);
   const cache = yield* Cache;
-  const fetch = Effect.gen(function* () {
-    const r = yield* run(yield* buildQuery(t.id, { RegioS: "*" }, "*"));
-    const cols = gebiedColumns(r.kolommen);
-    return { stamp: t.stamp, rows: r.rijen.map((row) => gebiedRow(row, cols)) };
-  });
+  const fetch = Effect.map(gebiedenRows(t.id), (rows) => ({ stamp: t.stamp, rows }));
   const stored = yield* cache.cached({ source: SOURCE_ID, key: `gebieden:${t.id}`, ttlSeconds: META_TTL_S, valid: (v) => v.stamp === t.stamp }, fetch);
   return stored.rows;
 });

@@ -20,7 +20,7 @@ import { source } from "../../../src/sources/cbs/index.ts";
 import { getMeta } from "../../../src/sources/cbs/meta.ts";
 import { buildQuery, plan, run } from "../../../src/sources/cbs/query.ts";
 import type { Result } from "../../../src/sources/cbs/types.ts";
-import { GEBIEDEN_REQUESTS_PER_YEAR } from "../../../src/sources/cbs/aggregate.ts";
+import { GEBIEDEN_REQUESTS_PER_YEAR, GEBIEDEN_V3_REQUESTS, GEBIEDEN_V4_OLD_REQUESTS } from "../../../src/sources/cbs/aggregate.ts";
 import { fakeCbs } from "../../fixtures/cbs/fake.ts";
 import { ALL_TABLES, POLITIE } from "../../fixtures/cbs/tables.ts";
 import { drive, json, testSession, type FetchCall, type Route, type TestSession } from "../../support/effect.ts";
@@ -697,6 +697,34 @@ describe("cbs_region", () => {
   });
 });
 
+describe("cbs_region: Gebieden in Nederland before 2013 (v3)", () => {
+  test.each([
+    ["2012", "81498NED"],
+    ["2002", "60049GIN"],
+    ["1996", "GIR96"],
+  ])("%s (%s): gemeenten with GM, PV and CR codes", async (year, id) => {
+    const r = await call<Record<string, unknown>>("cbs_region", { name: "Utrecht (PV)", year });
+    expect(r).toMatchObject({ soort: "provincies", code: "PV26", naam: "Utrecht", aantal: 2, inwoners: 400_000 });
+    expect(r.gemeenten).toEqual([{ code: "GM0344", naam: "Utrecht" }, { code: "GM0307", naam: "Amersfoort" }]);
+    const cr = await call<Record<string, unknown>>("cbs_region", { name: "CR23", year });
+    expect(cr).toMatchObject({ soort: "corop gebieden", code: "CR23", aantal: 1 });
+    expect(JSON.stringify(r)).toContain(id);
+  });
+  test("a v4 500 on Observations is an error, not a fallback to v3", async () => {
+    const inner = route;
+    route = (u, c) => (u.hostname === "datasets.cbs.nl" && u.pathname.endsWith("/81498NED/Observations") ? new Response("{}", { status: 500 }) : inner(u, c));
+    const e = await call("cbs_region", { year: "2012" }).catch((x: unknown) => x);
+    expect(e).toMatchObject({ _tag: "UpstreamError", status: 500 });
+    expect(calls.some((c) => c.url.includes("/TypedDataSet"))).toBe(false);
+  });
+  test("cached under the same key as the 2013+ years: the second call makes no request", async () => {
+    await call("cbs_region", { year: "2012" });
+    const n = calls.length;
+    await call("cbs_region", { name: "Amersfoort", year: "2012" });
+    expect(calls.length).toBe(n);
+  });
+});
+
 describe("Effect port", () => {
   test.each(source.tools.map((t) => [t.name, t] as const))("%s: input schema parity with 0.2.0", (_name, t) => {
     expectParity(t);
@@ -1216,12 +1244,12 @@ describe("aggregateTo", () => {
     expect(her.length).toBe(1);
     expect(decodeURIComponent(her[0]?.url ?? "")).toContain("startswith(Identifier,'GM')");
   });
-  test("a year before the first loadable Gebieden in Nederland (2013) is refused before any data request", async () => {
+  test("a year before the first loadable Gebieden in Nederland (1996) is refused before any data request", async () => {
     await call("cbs_table_info", { table: "85999NED" });
     const n = calls.length;
-    const e = await call("cbs_query", { ...Q, period: "2012,2025" }).catch((x: unknown) => x);
+    const e = await call("cbs_query", { ...Q, period: "1995,2025" }).catch((x: unknown) => x);
     expect(e).toBeInstanceOf(ToolInputError);
-    expect((e as ToolInputError).message).toContain("2013");
+    expect((e as ToolInputError).message).toContain("1996");
     expect(observationCalls().filter((c) => c.url.includes("85999NED") || c.url.includes("Gebieden")).length).toBe(0);
     expect(calls.length).toBe(n);
   });
@@ -1252,20 +1280,34 @@ describe("aggregateTo", () => {
     expect(c.gebiedenRequests).toBe(2 * GEBIEDEN_REQUESTS_PER_YEAR.length);
     expect(c.requests).toBe(1 + c.gebiedenRequests);
   });
+  const OLD = GEBIEDEN_V4_OLD_REQUESTS.length + GEBIEDEN_V3_REQUESTS.length;
+  const V4 = GEBIEDEN_REQUESTS_PER_YEAR.length;
   test.each([
-    ["one classification year", "2026", 1],
-    ["two classification years", "2025,2026", 2],
-  ])("countOnly.gebiedenRequests equals the requests a cold aggregateTo makes: %s", async (_name, period, years) => {
+    ["one classification year", "2026", V4],
+    ["two classification years", "2025,2026", 2 * V4],
+    // v4 metadata and its 404 on Observations, then the v3 calls (the old tables have no abolished-codes request)
+    ["an old year v4 lists", "2012", OLD],
+    ["an old year and a current one", "2012,2026", OLD + V4],
+  ])("countOnly.gebiedenRequests equals the requests a cold aggregateTo makes: %s", async (_name, period, expected) => {
     const est = await call<{ gebiedenRequests: number }>("cbs_query", { ...Q, period, countOnly: true });
-    expect(est.gebiedenRequests).toBe(years * GEBIEDEN_REQUESTS_PER_YEAR.length);
+    expect(est.gebiedenRequests).toBe(expected);
     const n = calls.length;
     await call("cbs_query", { ...Q, period });
-    const made = calls.slice(n).filter((c) => /(86247NED|86059NED)/.test(c.url));
+    const made = calls.slice(n).filter((c) => /(86247NED|86059NED|81498NED)/.test(c.url));
     expect(made.length).toBe(est.gebiedenRequests);
     // warm: the same query makes none of them
     const m = calls.length;
     await call("cbs_query", { ...Q, period });
-    expect(calls.slice(m).filter((c) => /(86247NED|86059NED)/.test(c.url))).toEqual([]);
+    expect(calls.slice(m).filter((c) => /(86247NED|86059NED|81498NED)/.test(c.url))).toEqual([]);
+  });
+  test("a year v4 does not list (1996) costs only the v3 requests", async () => {
+    const q = { table: "85997NED", measures: "M1", aggregateTo: "provincie" };
+    const est = await call<{ gebiedenRequests: number }>("cbs_query", { ...q, countOnly: true });
+    expect(est.gebiedenRequests).toBe(GEBIEDEN_V3_REQUESTS.length);
+    const n = calls.length;
+    const r = await call("cbs_query", q);
+    expect(calls.slice(n).filter((c) => c.url.includes("GIR96")).length).toBe(est.gebiedenRequests);
+    expect(r.rijen.map((x) => [x.RegioS, x.aantalGemeenten])).toEqual([["PV26", 2], ["PV27", 1]]);
   });
   test("refused before any data request: a rate measure, a provincie selection, no region dimension, top over two periods", async () => {
     await call("cbs_table_info", { table: "85999NED" });

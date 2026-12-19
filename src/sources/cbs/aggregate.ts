@@ -10,7 +10,7 @@ import { Clock, Effect } from "effect";
 import { dayAt } from "../../lib/dates.ts";
 import { fromPure, inputError } from "../../core/errors.ts";
 import { num, round } from "../../lib/numbers.ts";
-import { catalog } from "./catalog.ts";
+import { catalog, latestTable } from "./catalog.ts";
 import type { MetaError, MetaServices } from "./meta.ts";
 import { populationOf, type Population } from "./population.ts";
 import { planWithin, run, selCodes } from "./query.ts";
@@ -44,10 +44,10 @@ export const MAX_YEARS = 10;
 /** No time dimension and no year in the table: the year key of the current classification. */
 const NO_YEAR = 9999;
 /**
- * The first Gebieden in Nederland this code can load: 2003–2012 answer 404 on v4 Observations although the catalog
- * lists them on v4, 1996–2002 have a `Gemeenten` dimension instead of RegioS (checked 2026-12-18).
+ * The first Gebieden in Nederland this code can load: 1996 (GIR96, v3 only), checked live 2026-12-19 together with
+ * 2002 and 2005. The tables of 2003-2012 answer 404 on v4 Observations and are read through v3 (see regions.ts).
  */
-export const MIN_YEAR = 2013;
+export const MIN_YEAR = 1996;
 const YEAR = /(?:19|20)\d{2}/g;
 const GM = /^GM/;
 const LIST_GEMEENTEN = 10;
@@ -271,18 +271,40 @@ export const pickYears = Effect.fn("cbs.pickYears")(function* (years: readonly n
 });
 
 /**
- * The requests that load one "Gebieden in Nederland <year>" cold (metadata and code list of its one geo dimension,
- * then the rows). Each year is its own table, so nothing is shared between years; every one is cached for later.
+ * The requests that load one "Gebieden in Nederland <year>" cold through v4 (metadata and code list of its one region
+ * dimension, then the rows). Each year is its own table, so nothing is shared between years; every one is cached.
  */
 export const GEBIEDEN_REQUESTS_PER_YEAR = ["Properties", "Dimensions", "MeasureCodes", "MeasureGroups", "RegioS codes", "RegioS groups", "RegioS abolished filter", "Observations"] as const;
 
 /**
- * Gebieden in Nederland requests an aggregation makes cold: the per-year requests for each distinct classification
- * year. An upper bound: a cached year costs none.
+ * An old table (1997-2012) on v4 up to its 404 on Observations: its region dimension is typed a plain Dimension there,
+ * not a GeoDimension, so there is no request for the abolished codes.
  */
-export function classificationRequests(spec: AggSpec): Effect.Effect<number, MetaError, MetaServices> {
-  return Effect.map(pickYears(spec.years.length ? spec.years : [NO_YEAR]), (p) => new Set(p.values()).size * GEBIEDEN_REQUESTS_PER_YEAR.length);
+export const GEBIEDEN_V4_OLD_REQUESTS = ["Properties", "Dimensions", "MeasureCodes", "MeasureGroups", "RegioS codes", "RegioS groups", "Observations (404)"] as const;
+
+/** The same old table read through v3: its metadata, the code list of the dimension with the CategoryGroups, then the rows. */
+export const GEBIEDEN_V3_REQUESTS = ["TableInfos", "DataProperties", "RegioS codes", "CategoryGroups", "TypedDataSet"] as const;
+
+/** From this year on "Gebieden in Nederland" has Observations on v4; the older tables that v4 lists answer 404 there (checked 2026-12-19). */
+const V4_DATA_FROM = 2013;
+
+/** Requests one classification year makes cold: v4 (up to its 404 on Observations, for the old years it lists) and then v3, or v3 alone when v4 does not list the table. */
+function yearRequests(year: number, v4: boolean): number {
+  if (year >= V4_DATA_FROM) return GEBIEDEN_REQUESTS_PER_YEAR.length;
+  return GEBIEDEN_V3_REQUESTS.length + (v4 ? GEBIEDEN_V4_OLD_REQUESTS.length : 0);
 }
+
+/**
+ * Gebieden in Nederland requests an aggregation makes cold: the per-year requests for each distinct classification
+ * year (an old year costs its v4 404 plus the v3 calls). An upper bound: a cached year costs none.
+ */
+export const classificationRequests = Effect.fn("cbs.classificationRequests")(function* (spec: AggSpec): Effect.fn.Return<number, MetaError, MetaServices> {
+  const picked = yield* pickYears(spec.years.length ? spec.years : [NO_YEAR]);
+  let total = 0;
+  // at most MAX_YEARS distinct years
+  for (const year of new Set(picked.values())) total += yearRequests(year, (yield* latestTable(GEBIEDEN, String(year))).v4);
+  return total;
+});
 
 /** The indeling per data year in the rows (one Gebieden in Nederland table per distinct classification year). */
 const indelingen = Effect.fn("cbs.indelingen")(function* (years: readonly number[], to: AggregateTo): Effect.fn.Return<Map<number, Indeling>, MetaError, MetaServices> {
