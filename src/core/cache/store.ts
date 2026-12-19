@@ -132,7 +132,7 @@ export interface NewRow {
  */
 export interface Row {
   key: string;
-  /** `Kind` of what `body` holds; any other string was written by another version. */
+  /** `Kind` of what `read()` returns; any other string was written by another version. */
   kind: string;
   /**
    * The decoded text, or undefined when this runtime cannot read the row: unknown codec, failed decode, wrong
@@ -663,7 +663,7 @@ const put = Effect.fn("core.store.put")(function* (st: State, disabled: boolean,
   if (unusableUntilRetry(handle, yield* Clock.currentTimeMillis)) return;
   // compressed once, outside the busy retries; an encode failure (zlib out of memory) skips the put like any
   // other cache trouble
-  const encoded = yield* Effect.result(Effect.try(() => encodeRow(row)));
+  const encoded = yield* Effect.result(Effect.try({ try: () => encodeRow(row), catch: (e) => e }));
   if (encoded._tag === "Failure") return yield* logWarn("cache value could not be encoded, not stored", { source, error: errorText(encoded.failure) });
   const stored = yield* withDb(st, source, true, (db, h, now) => putRow(db, h, encoded.success, maxMb, now));
   if (!stored) yield* Effect.logDebug("cache value larger than maxMb, not stored").pipe(Effect.annotateLogs({ source, maxMb }));

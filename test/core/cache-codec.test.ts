@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import * as zlib from "node:zlib";
 import { COMPRESS_FROM, decodeBody, encodeBody, writeCodec } from "../../src/core/cache/codec.ts";
 
-/** Bun 1.2.0 has no zstd in node:zlib: the cases that force it are skipped there. */
+/** A runtime without zstd in node:zlib (such as Bun 1.2.0) skips the cases that force it. */
 const HAS_ZSTD = typeof zlib.zstdCompressSync === "function" && typeof zlib.zstdDecompressSync === "function";
 const zstdTest = test.skipIf(!HAS_ZSTD);
 

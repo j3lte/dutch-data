@@ -10,7 +10,7 @@ const LEVEL = 3;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
-/** Bun 1.2.0 has no zstd in `node:zlib`; Node >= 24 and newer Bun do. Detected by feature, never by runtime name. */
+/** A runtime without zstd in `node:zlib` (such as Bun 1.2.0) exists; Node >= 24 and newer Bun have it. Detected by feature, never by runtime name. */
 function zstdAvailable(): boolean {
   return typeof zlib.zstdCompressSync === "function" && typeof zlib.zstdDecompressSync === "function";
 }

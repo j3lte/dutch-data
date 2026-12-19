@@ -100,7 +100,11 @@ describe("CacheStore basics", () => {
             throw new Error("out of memory");
           },
         });
-        yield* store.put("tk", broken);
+        const lines: string[] = [];
+        yield* store.put("tk", broken).pipe(Effect.provide(capture(lines)));
+        // the warning carries the thrown error's own message, not just "An error occurred in Effect.try"
+        expect(lines.join("\n")).toContain("could not be encoded");
+        expect(lines.join("\n")).toContain("out of memory");
         expect(yield* store.get("tk", "big")).toBeUndefined();
         const [s] = yield* store.stats("tk");
         expect(s?.entries ?? 0).toBe(0);
@@ -419,7 +423,7 @@ describe("prune", () => {
       }),
     ));
 
-  test("a compressed row reads back through read() and body", () =>
+  test("a compressed row reads back through read()", () =>
     runTest(
       Effect.gen(function* () {
         const store = yield* CacheStore;
