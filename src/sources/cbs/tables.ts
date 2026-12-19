@@ -6,6 +6,8 @@ export const T_BEV = "03759ned";
 export const KWB = /^Kerncijfers wijken en buurten \d{4}$/;
 /** Titles of the yearly "Gebieden in Nederland" classifications. */
 export const GEBIEDEN = /^Gebieden in Nederland \d{4}$/;
+/** From this year on "Gebieden in Nederland" has Observations on v4; the older tables v4 lists answer 404 there (checked 2026-12-19), so they are read through v3. */
+export const V4_DATA_FROM = 2013;
 /** Separators between the words of a search query. */
 export const WORD_SPLIT = /[\s,;]+/;
 

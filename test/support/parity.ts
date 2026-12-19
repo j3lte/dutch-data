@@ -91,6 +91,8 @@ const ADDED_SINCE_020: Record<string, Record<string, Record<string, unknown>>> =
       description: "Area name ('Utrecht', 'provincie Gelderland', 'Lombok Utrecht'): rows inside it only. OGC API, ArcGIS, WFS.",
     },
   },
+  // the classification years reach back to 1996 (#42); an old call decodes the same
+  cbs_region: { year: { type: "string", pattern: "^\\d{4}$", description: "Classification year (1996 on); default current." } },
   cbs_query: {
     compareTo: CBS_COMPARE_TO,
     // widened enum (#31): per1000 with perInhabitant
