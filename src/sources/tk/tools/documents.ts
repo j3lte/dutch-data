@@ -1,4 +1,5 @@
 /** Zaken, documents, dossiers, written questions, full-text search and document text. */
+import { DOC_NR, ZAAK_NR } from "../numbers.ts";
 import { Clock, Effect, Schema } from "effect";
 import { Cache } from "../../../core/cache/cache.ts";
 import type { Upstream } from "../../../core/http/upstream.ts";
@@ -19,8 +20,6 @@ import { ANTWOORD, answerState, GROUP_BY, questionStats, type GroupBy } from "..
 import { publicationUrl, sruSearch } from "../sru.ts";
 import { motieParts, xmlToText } from "../xml.ts";
 
-const ZAAK_NR = /^\d{4}Z\d+$/i;
-const DOC_NR = /^\d{4}D\d+$/i;
 const DOSSIER = /^(\d+)(?:-([A-Z0-9]+))?$/i;
 const PUBLICATION_ID = /^(kst|h|ah|kv|blg|ag|stb|stcrt)-/i;
 const PDF_URL = /\.pdf$/i;

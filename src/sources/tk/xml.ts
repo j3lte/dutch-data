@@ -4,6 +4,7 @@
  * - WordprocessingML (word/document.xml inside a DOCX)
  * - VLOS stenogram XML (<activiteit> with <parlisid> = Activiteit.Nummer → <woordvoerder>/<interrumpant>)
  */
+import { ACTIVITEIT_NR_XML } from "./numbers.ts";
 import { decode } from "../../lib/xml.ts";
 import type { Verslag, Vergadering } from "./model.ts";
 
@@ -123,7 +124,6 @@ function tagText(s: string, tag: string): string | undefined {
 }
 
 const PARLISID = /<parlisid>([^<]+)<\/parlisid>/g;
-const ACTIVITEIT_NR = /^\d{4}A\d+$/;
 const ACTIVITEIT_SPLIT = /(?=<activiteit )/;
 const SPEECH_OPEN = /<(woordvoerder|interrumpant)\b[^>]*>/g;
 const SPREKER_ID = /<spreker\b[^>]*\bobjectid="([^"]+)"/;
@@ -135,7 +135,7 @@ function activiteitNummers(xml: string): string[] {
   for (const m of xml.matchAll(PARLISID)) {
     const id = m[1] ?? "";
     // zaken inside an activiteit carry their own (mostly empty) parlisid; keep activiteit numbers only
-    if (ACTIVITEIT_NR.test(id)) seen.add(id);
+    if (ACTIVITEIT_NR_XML.test(id)) seen.add(id);
   }
   return [...seen];
 }

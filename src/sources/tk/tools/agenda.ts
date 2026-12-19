@@ -1,4 +1,5 @@
 /** Agenda, debates, stenograms (verslagen) and toezeggingen. */
+import { ACTIVITEIT_NR } from "../numbers.ts";
 import { Clock, Effect, Schema } from "effect";
 import { inputError, SourceUnavailable, ToolInputError, UpstreamError } from "../../../core/errors.ts";
 import { intDefault, optBool, optOneOf, optStr, str } from "../../../core/schema.ts";
@@ -15,7 +16,6 @@ import { and, lit } from "../../../lib/odata.ts";
 import { COMMITTEE, dateField, member, since, top, until } from "../schemas.ts";
 import { rankVerslagen, wordCount, type Speech, type VerslagCandidate } from "../xml.ts";
 
-const ACTIVITEIT_NR = /^\d{4}A\d+$/i;
 const MAX_AGENDA = 1000;
 /**
  * The Kamer agenda is fetched on every call (0.2.0 did not cache it). It is stored as a fallback only: when the API

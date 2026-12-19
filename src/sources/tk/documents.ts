@@ -2,6 +2,7 @@
  * Document lookup and text: official-publication XML first (clean, structured; appears a few days after
  * registration), else the document's own PDF/DOCX. Stenograms: Vergadering → Verslag (VLOS XML).
  */
+import { DOC_NR, ZAAK_NR } from "./numbers.ts";
 import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, type SourceUnavailable, type UpstreamError } from "../../core/errors.ts";
@@ -17,8 +18,6 @@ import { parseVerslag, rankVerslagen, signatories, stripBom, xmlToText, type Spe
 
 export const REFERENCE_HINT = 'Use a document number (2026D12345), a zaak number (2026Z12345), a kamerstuk ("36600-VII nr 12" or "37020-XIV-87") or a GUID.';
 
-const ZAAK_NR = /^\d{4}Z\d+$/i;
-const DOC_NR = /^\d{4}D\d+$/i;
 /** 36600-VII nr 12, 36600-VII nr. 12, 36600-VII-12, 37097 nr 5 */
 const KAMERSTUK = /^(\d+)(?:-([A-Z0-9]+))?(?:\s*(?:nr\.?|-)\s*|-)(\d+)$/i;
 

@@ -1,4 +1,5 @@
 /** Debate video on Debat Direct: watch links and clipped HLS URLs (experimental upstream API, see debatdirect.ts). */
+import { ACTIVITEIT_NR } from "../numbers.ts";
 import { Effect, Schema } from "effect";
 import { fromPure, inputError, type ToolInputError } from "../../../core/errors.ts";
 import { optStr } from "../../../core/schema.ts";
@@ -23,7 +24,6 @@ import {
   type VideoMatch,
 } from "../video-match.ts";
 
-const ACTIVITEIT_NR = /^\d{4}A\d+$/i;
 
 // ---------- the Kamer side ----------
 
