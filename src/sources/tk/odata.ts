@@ -4,16 +4,15 @@
  *
  * Verified limits (2026-12-15): $top ≤ 250 (251 → HTTP 400, also with $apply); pages of 250, also inside $expand
  * lists; $expand depth ≤ 5; $batch unsupported (405); no gzip; $search silently ignored.
- * Root pages are followed through @odata.nextLink (list, applyPages), by the core client (a 400 maps to a ToolInputError).
- * A nested $expand list longer than 250 carries
- * its own `<Nav>@odata.nextLink`, which is NOT followed: tools whose nested lists can get that long report it with
- * truncatedNavs().
+ * Root pages are followed through @odata.nextLink (list, applyPages), by the core client (a 400 maps to a
+ * ToolInputError). A nested $expand list longer than 250 carries its own `<Nav>@odata.nextLink`, which is NOT followed:
+ * tools whose nested lists can get that long report it with truncatedNavs().
  */
 import { Clock, Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
-import { inputError, UpstreamError, type SourceUnavailable, type ToolInputError } from "../../core/errors.ts";
+import { inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
 import { followNextLinks, getJson, type ODataSpec } from "../../core/http/odata.ts";
-import { Upstream } from "../../core/http/upstream.ts";
+import type { Upstream } from "../../core/http/upstream.ts";
 import { addDays, dayAt, nlDate } from "../../lib/dates.ts";
 import { and, lit, qs } from "../../lib/odata.ts";
 

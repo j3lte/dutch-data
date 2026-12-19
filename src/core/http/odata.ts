@@ -31,7 +31,8 @@ export interface ODataSpec<E = never> extends Pick<RequestSpec, "timeoutMs" | "m
   /**
    * A HTTP 400 the caller maps to its own error (a bad query is the client's, not an outage): the error to fail with,
    * without a retry and without counting for the cutoff; undefined keeps the `UpstreamError`. Gets the raw body and the
-   * message, like `refuse`.
+   * message, like `refuse`. `followNextLinks` applies it to every page, so a 400 on page N fails the whole call with
+   * no partial rows.
    */
   badRequest?: (body: string, message: string) => E | undefined;
 }

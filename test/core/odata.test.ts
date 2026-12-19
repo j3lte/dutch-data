@@ -14,6 +14,10 @@ import { json, runDriven, runDrivenExit, runTest, runTestExit, text, world } fro
 const O = { source: "testsrc", retries: 1 };
 const API = "https://odata.example/T/TypedDataSet?$format=json";
 
+class BadQuery {
+  readonly _tag = "BadQuery";
+  constructor(readonly message: string) {}
+}
 class TooBig {
   readonly _tag = "TooBig";
   constructor(readonly message: string) {}
@@ -81,14 +85,14 @@ describe("getJson", () => {
         ...O,
         badRequest: (b, m) => {
           seen.push([b, m]);
-          return new TooBig(m);
+          return new BadQuery(m);
         },
       }),
       { route: () => json({ error: { message: "bad filter" } }, 400) },
     );
     const err = failure(exit);
-    expect(err).toBeInstanceOf(TooBig);
-    expect((err as TooBig).message).toBe("bad filter");
+    expect(err).toBeInstanceOf(BadQuery);
+    expect((err as BadQuery).message).toBe("bad filter");
     expect(seen).toEqual([[JSON.stringify({ error: { message: "bad filter" } }), "bad filter"]]);
     expect(world().calls.length).toBe(1);
   });
@@ -113,7 +117,7 @@ describe("getJson", () => {
   test("a mapped 400 counts nothing towards the cutoff", async () => {
     const state = await runTest(
       Effect.gen(function* () {
-        for (let i = 0; i < BREAKER.failures * 2; i++) yield* Effect.flip(getJson(API, { ...O, badRequest: (_b, m) => new TooBig(m) }));
+        for (let i = 0; i < BREAKER.failures * 2; i++) yield* Effect.flip(getJson(API, { ...O, badRequest: (_b, m) => new BadQuery(m) }));
         return yield* Breaker.use((b) => b.state("testsrc"));
       }),
       { route: () => json({ error: { message: "bad filter" } }, 400) },

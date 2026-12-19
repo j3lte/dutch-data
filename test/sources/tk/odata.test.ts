@@ -3,6 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import { Effect, Exit } from "effect";
 import { ToolInputError, UpstreamError } from "../../../src/core/errors.ts";
+import { Upstream, type RequestSpec } from "../../../src/core/http/upstream.ts";
 import { applyPages, list, MAX_APPLY_PAGES, one } from "../../../src/sources/tk/odata.ts";
 import { json, text } from "../../support/effect.ts";
 import { h, mock, run, useSession } from "./harness.ts";
@@ -14,8 +15,8 @@ const body400 = (): Response => json({ error: { code: "", message: MSG } }, 400)
 const HTML_400 = "<html><body><h1>Bad Request</h1></body></html>";
 
 /** The failure of an effect (a defect or success fails the test). */
-async function failure(effect: Effect.Effect<unknown, unknown, never> | Parameters<typeof run>[0]): Promise<unknown> {
-  const exit = await run(Effect.exit(effect as Parameters<typeof run>[0]));
+async function failure(effect: Parameters<typeof run>[0]): Promise<unknown> {
+  const exit = await run(Effect.exit(effect));
   if (!Exit.isFailure(exit)) throw new Error("expected a failure");
   const e = exit.cause.reasons.find((r) => r._tag === "Fail");
   if (!e || e._tag !== "Fail") throw new Error("expected a Fail, got " + String(exit.cause));
@@ -101,6 +102,7 @@ describe("other statuses keep their class and retries", () => {
     const e = (await failure(one("Zaak/00000000-0000-4000-8000-000000000000"))) as UpstreamError;
     expect(e).toBeInstanceOf(UpstreamError);
     expect(e.status).toBe(404);
+    expect(e.message).toBe("Resource not found (GET https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0/Zaak/00000000-0000-4000-8000-000000000000)");
     expect(calls.length).toBe(1);
   });
 });
@@ -129,5 +131,20 @@ describe("requests and paging", () => {
     expect(calls.length).toBe(MAX_APPLY_PAGES);
     expect(r.rows.length).toBe(MAX_APPLY_PAGES);
     expect(r.afgekapt).toBe(true);
+  });
+
+  test("every request carries tk's throttle key (one, a list page, an $apply page)", async () => {
+    mock(() => json({ value: rows(1) }));
+    const specs: RequestSpec[] = [];
+    const spy = Effect.updateService(Upstream, (up) => ({
+      ...up,
+      request: (spec: RequestSpec) => {
+        specs.push(spec);
+        return up.request(spec);
+      },
+    }));
+    await run(Effect.all([one("Zaak"), list("Zaak", {}, 25), applyPages("Zaak", { $apply: "groupby((Soort))" })]).pipe(spy));
+    expect(specs.length).toBe(3);
+    for (const spec of specs) expect(spec.throttle).toEqual({ key: "tk", perSecond: 12 });
   });
 });
