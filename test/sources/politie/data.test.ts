@@ -565,7 +565,7 @@ describe("cached summed cells", () => {
     return h.session.run(
       Effect.gen(function* () {
         const store = yield* CacheStore;
-        const keys = (yield* store.query("politie", `SELECT key FROM entries WHERE key LIKE '${prefix}%'`)) as { key: string }[];
+        const keys = ((yield* store.query("politie", "SELECT key FROM entries")) as { key: string }[]).filter((k) => k.key.startsWith(prefix));
         const out: { key: string; text: string }[] = [];
         for (const k of keys) out.push({ key: k.key, text: (yield* store.get("politie", k.key))?.read() ?? "" });
         return out;
@@ -599,7 +599,7 @@ describe("cached summed cells", () => {
     expect((JSON.parse(cells[0]?.text ?? "null") as { entries: unknown[] }).entries.length).toBe(28);
   });
 
-  test("the same regions in another order hit the cache and keep the input order of the output", async () => {
+  test("the same regions in another order hit the cache; the output follows table order whatever the input order", async () => {
     const a = await call<{ rijen: Row[] }>("politie_crimes", { regions: "BU0363AB01,BU03440001", category: "1.1.1", period: "2025" });
     const n = h.calls.length;
     const b = await call<{ rijen: Row[] }>("politie_crimes", { regions: "BU03440001,BU0363AB01", category: "1.1.1", period: "2025" });
@@ -608,19 +608,26 @@ describe("cached summed cells", () => {
     expect(b).toEqual(a);
   });
 
-  test("a nationwide buurt query over many months is refused with a hint; a complete year is not", async () => {
+  test("a nationwide buurt query over many months is refused with a hint", async () => {
     const e = await inputError("politie_ranking", { level: "buurt", period: "laatste:12" });
     expect(e.message).toContain("rows");
     expect(e.hint).toContain("within");
     expect(e.hint).toContain("complete year");
     expect(dataCalls()).toEqual([]);
   });
+
+  test("not refused: nationwide wijk over months, a listed-region query, a nationwide buurt complete year", async () => {
+    await call("politie_ranking", { level: "wijk", period: "laatste:12" });
+    await call("politie_crimes", { regions: BUURTEN, category: "alle", period: "laatste:12" });
+    await call("politie_ranking", { level: "buurt", period: "2025" });
+    expect(dataCalls().length).toBeGreaterThan(0);
+  });
 });
 
 describe("row budget", () => {
   const q = { ds: "misdrijven" as const, prefix: "BU" };
   test.each([
-    ["exactly MAX_ROWS passes", 100_000, true],
+    ["exactly MAX_ROWS passes (a refused-shape estimate)", 100_000, true],
     ["one over is refused", 100_001, false],
     ["exactly the ODataApi cap (10 000) passes", 10_000, true],
     ["10 001 passes too (the feed carries it)", 10_001, true],
@@ -629,10 +636,12 @@ describe("row budget", () => {
     if (ok) expect(f).not.toThrow();
     else expect(f).toThrow();
   });
-  test("estimateRows: nationwide buurt = ~14 500 × periods × categories; a listed geo counts its length; within a gemeente is unknown", () => {
+  test("estimateRows: only nationwide buurt over several period keys is estimated (~14 500 × periods × categories)", () => {
     expect(estimateRows(q, 11, null)).toBe(14_500 * 11);
-    expect(estimateRows({ ...q, geos: [{ code: "BU1", naam: "", kind: "BU" }] }, 11, null)).toBe(11);
+    expect(estimateRows(q, 1, null)).toBe(0);
+    expect(estimateRows({ ...q, geos: [{ code: "BU1", naam: "", kind: "BU" }] }, 11, null)).toBe(0);
     expect(estimateRows({ ...q, prefix: "BU0363" }, 11, null)).toBe(0);
+    expect(estimateRows({ ...q, prefix: "WK" }, 11, null)).toBe(0);
     expect(MAX_ROWS).toBeGreaterThan(CAP);
   });
 });

@@ -201,13 +201,17 @@ function checkRowCount(q: QuerySpec, periods: number, cats: readonly DimItem[] |
  * room for slow days, retries and the fold. A nationwide buurt query over 11 months is 160 000 rows and stays refused.
  */
 export const MAX_ROWS = 100_000;
-/** Buurten and wijken of a nationwide query (about 14 500 and 3 400 in the 2026 indeling). */
-const NATIONWIDE: Readonly<Record<string, number>> = { BU: 14_500, WK: 3_400 };
+/** Buurten of a nationwide query (about 14 500 in the 2026 indeling). */
+const NATIONWIDE_BUURTEN = 14_500;
 
-/** Estimated source rows: regions × period keys × categories. 0 = not estimable (a gemeente's buurten, a small level). */
+/**
+ * Estimated source rows of the one shape that is refused: level buurt, no listed regions and no gemeente, summing more
+ * than one period key (months). 0 for every other shape: wijk, listed regions, a gemeente's buurten and a complete
+ * year go to the feed as before.
+ */
 export function estimateRows(q: Pick<QuerySpec, "geos" | "prefix">, periodKeys: number, cats: readonly DimItem[] | null): number {
-  const regions = q.geos?.length ? q.geos.length : q.prefix?.length === 2 ? (NATIONWIDE[q.prefix] ?? 0) : 0;
-  return regions * periodKeys * (cats?.length ?? 1);
+  if (q.geos?.length || q.prefix !== "BU" || periodKeys <= 1) return 0;
+  return NATIONWIDE_BUURTEN * periodKeys * (cats?.length ?? 1);
 }
 
 /** Refuse a query too big for the deadline. */
