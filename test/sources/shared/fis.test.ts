@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { FIS, fairwayNames, fisList, operatingTimes } from "../../../src/sources/shared/fis.ts";
 import { UpstreamError } from "../../../src/core/errors.ts";
-import { json, runDriven, text, world } from "../../support/effect.ts";
+import { drive, json, runDriven, testSession, text, world } from "../../support/effect.ts";
 import type { Route } from "../../support/effect.ts";
 
 const C = { source: "rws", breakerKey: "rws-fis" };
@@ -133,6 +133,49 @@ describe("fisList: shape drift and generations", () => {
     await runDriven(Effect.flatMap(fisList(C, "bridge"), () => fisList(C, "lock")), { route: fis({ gens: [5000, 5033], gone: 5000, bridges: 2 }) });
     expect(world().calls.filter((c) => c.url.endsWith("/geogeneration"))).toHaveLength(2);
     expect(listCalls()).toEqual(["5000/bridge@0", "5033/bridge@0", "5033/lock@0"]);
+  });
+});
+
+describe("fisList: per-page cache and concurrency", () => {
+  test("a failure on page 13 keeps pages 1-12: the retry fetches only the missing page", async () => {
+    let failing = true;
+    const route: Route = (u) => {
+      if (u.pathname.endsWith("/geogeneration")) return json({ GeoGeneration: 7 });
+      const offset = Number(u.searchParams.get("offset"));
+      if (offset === 12 * 500 && failing) return text("boom", 404);
+      return json({ TotalCount: 6500, Result: Array.from({ length: 500 }, (_, i) => bridge(offset + i)) });
+    };
+    const session = testSession({ route, clock: "test" });
+    try {
+      const exit = await session.runExit(drive(fisList(C, "bridge")));
+      expect(exit._tag).toBe("Failure");
+      failing = false;
+      const before = session.world.calls.length;
+      const list = await session.run(drive(fisList(C, "bridge")));
+      expect(list).toHaveLength(6500);
+      const again = session.world.calls.slice(before).map((c) => new URL(c.url)).filter((u) => !u.pathname.endsWith("/geogeneration"));
+      expect(again.map((u) => u.searchParams.get("offset"))).toEqual(["6000"]);
+    } finally {
+      await session.dispose();
+    }
+  });
+
+  test("pages after the first load two at a time", async () => {
+    let live = 0;
+    let peak = 0;
+    const route: Route = async (u) => {
+      if (u.pathname.endsWith("/geogeneration")) return json({ GeoGeneration: 7 });
+      live++;
+      peak = Math.max(peak, live);
+      await new Promise((r) => setTimeout(r, 30));
+      live--;
+      const offset = Number(u.searchParams.get("offset"));
+      return json({ TotalCount: 3000, Result: Array.from({ length: 500 }, (_, i) => bridge(offset + i)) });
+    };
+    const list = await runDriven(fisList(C, "bridge"), { route });
+    expect(list).toHaveLength(3000);
+    expect(peak).toBeLessThanOrEqual(2);
+    expect(peak).toBe(2);
   });
 });
 

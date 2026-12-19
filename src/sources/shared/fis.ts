@@ -125,25 +125,37 @@ function drift(c: FisCaller, url: string, what: string): UpstreamError {
   return new UpstreamError({ source: c.source, status: 200, message: `FIS dataservice: ${what}`, url, reason: "status" });
 }
 
+/** One cached page: the server's total, how many records it held, and those records projected. */
+interface Chunk<B> {
+  total: number;
+  items: B[];
+}
+
 /**
- * Every record of a type: the first page says the total, the rest follow one at a time (FIS is slow, throttled).
- * A page without a `Result` array, an empty list or fewer records than `TotalCount` is an error, never a list: a cut
- * list would be cached for the whole generation.
+ * One page, projected. A page without a `Result` array, or shorter than the total says it must be, fails inside the
+ * fetch, so a cut page is never stored: a retry fetches only the pages still missing.
  */
-const allRecords = Effect.fn("shared.fis.all")(function* (c: FisCaller, gen: number, type: string): Effect.fn.Return<Raw[], FisErr, Upstream> {
+const fetchChunk = Effect.fn("shared.fis.chunk")(function* <B>(c: FisCaller, gen: number, type: string, index: number, project: (r: Raw) => B[]): Effect.fn.Return<Chunk<B>, FisErr, Upstream> {
   const url = `${FIS}/${gen}/${type}`;
-  const first = yield* page(c, gen, type, 0);
-  if (!Array.isArray(first.Result)) return yield* drift(c, url, `no Result list for ${type}`);
-  const out = [...first.Result];
-  const total = Math.min(num(first.TotalCount) ?? out.length, MAX_PAGES * PAGE);
-  for (let offset = PAGE; offset < total; offset += PAGE) {
-    const p = yield* page(c, gen, type, offset);
-    if (!Array.isArray(p.Result) || p.Result.length === 0) break;
-    out.push(...p.Result);
-  }
-  if (out.length === 0) return yield* drift(c, url, `empty ${type} list`);
-  if (out.length < total) return yield* drift(c, url, `${type} list ended at ${out.length} of ${total} records`);
-  return out;
+  const p = yield* page(c, gen, type, index * PAGE);
+  if (!Array.isArray(p.Result)) return yield* drift(c, url, `no Result list for ${type}`);
+  const total = Math.min(num(p.TotalCount) ?? p.Result.length, MAX_PAGES * PAGE);
+  if (total === 0) return yield* drift(c, url, `empty ${type} list`);
+  const expected = Math.min(PAGE, total - index * PAGE);
+  if (p.Result.length < expected) return yield* drift(c, url, `${type} page ${index + 1} held ${p.Result.length} of ${expected} records`);
+  return { total, items: p.Result.flatMap(project) };
+});
+
+/**
+ * Every record of a type, projected: the first page says the total, the rest follow two at a time (the throttle
+ * allows 2 requests a second). Each page is cached on its own (`fis:<gen>:<name>:<page>`).
+ */
+const allPages = Effect.fn("shared.fis.all")(function* <B>(c: FisCaller, gen: number, name: string, type: string, project: (r: Raw) => B[]): Effect.fn.Return<B[], FisErr, Upstream | Cache> {
+  const cache = yield* Cache;
+  const chunk = (index: number) => cache.cached({ source: c.source, key: `fis:${gen}:${name}:${index}`, ttlSeconds: WEEK_S }, fetchChunk(c, gen, type, index, project));
+  const first = yield* chunk(0);
+  const more = yield* Effect.forEach(Array.from({ length: Math.ceil(first.total / PAGE) - 1 }, (_, i) => i + 1), chunk, { concurrency: 2 });
+  return [first, ...more].flatMap((k) => k.items);
 });
 
 function isGone(e: FisErr): boolean {
@@ -158,24 +170,25 @@ const generation = Effect.fn("shared.fis.generation")(function* (c: FisCaller, f
 });
 
 /**
- * A projected list for the current generation, memoised per process and cached per generation. A 410 means the
- * generation moved on: ask again (stored, so the next list starts from it) and retry once.
+ * A projected list for the current generation, memoised per process and cached per page and generation. A 410 means
+ * the generation moved on: ask again (stored, so the next list starts from it) and retry once.
  */
-const generational = Effect.fn("shared.fis.generational")(function* <A>(c: FisCaller, name: string, build: (raw: Raw[]) => A, type: string) {
+const generational = Effect.fn("shared.fis.generational")(function* <B>(c: FisCaller, name: string, project: (r: Raw) => B[], type: string) {
   const memo = yield* Memo;
-  const cache = yield* Cache;
-  const load = (gen: number) =>
-    memo.get(`fis:${c.source}:${gen}:${name}`, LIST_MS, cache.cached({ source: c.source, key: `fis:${gen}:${name}`, ttlSeconds: WEEK_S }, Effect.map(allRecords(c, gen, type), build)));
+  const load = (gen: number) => memo.get(`fis:${c.source}:${gen}:${name}`, LIST_MS, allPages(c, gen, name, type, project));
   const gen = yield* generation(c, false);
   return yield* load(gen).pipe(Effect.catchIf(isGone, () => Effect.flatMap(generation(c, true), load)));
 });
 
 export const fisList = Effect.fn("shared.fis.list")(function* (c: FisCaller, type: FisType): Effect.fn.Return<FisObject[], FisErr, Upstream | Cache | Memo> {
-  return yield* generational(c, type, (raw) => raw.flatMap((r) => project(r, type) ?? []), type);
+  return yield* generational(c, type, (r) => {
+    const o = project(r, type);
+    return o ? [o] : [];
+  }, type);
 });
 
 export const fairwayNames = Effect.fn("shared.fis.fairways")(function* (c: FisCaller): Effect.fn.Return<Map<number, string>, FisErr, Upstream | Cache | Memo> {
-  const pairs = yield* generational(c, "fairway-names", (raw) => raw.flatMap((r) => (num(r.Id) === null ? [] : [[num(r.Id), str(r.Name) ?? ""] as [number, string]])), "fairway");
+  const pairs = yield* generational(c, "fairway-names", (r) => (num(r.Id) === null ? [] : [[num(r.Id), str(r.Name) ?? ""] as [number, string]]), "fairway");
   return new Map(pairs);
 });
 
@@ -228,10 +241,10 @@ function bediening(r: Raw): [number, Bediening] | null {
 /** Operating times by id (the whole list is 2 pages, 7 MB raw; kept compact per generation). */
 export const operatingTimes = Effect.fn("shared.fis.operatingTimes")(function* (c: FisCaller, ids: readonly number[]): Effect.fn.Return<Map<number, Bediening>, FisErr, Upstream | Cache | Memo> {
   if (ids.length === 0) return new Map();
-  const all = yield* generational(c, "operatingtimes", (raw) => raw.flatMap((r) => {
+  const all = yield* generational(c, "operatingtimes", (r) => {
     const b = bediening(r);
     return b ? [b] : [];
-  }), "operatingtimes");
+  }, "operatingtimes");
   const wanted = new Set(ids);
   return new Map(all.filter(([id]) => wanted.has(id)));
 });
