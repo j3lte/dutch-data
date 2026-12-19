@@ -37,8 +37,8 @@ Connect the server:
 ## Tools
 
 The tools resolve names to codes, pick the right table for the geo level, do one filtered request, and return
-trimmed rows with a `bron` link. Code lists are cached 12 h, data 6 h, live api.politie.nl answers 10 min (warm
-calls: one request or none).
+trimmed rows with a `bron` link. Cached data follows each table's publication (data 24 h, metadata 7 days), live api.politie.nl answers 10 min,
+`politie_raw` is never cached (warm calls: one request or none).
 
 | Question | Tool call |
 |---|---|
@@ -83,7 +83,8 @@ calls: one request or none).
   (for any measure) is listed in `onvolledig`, and a percentage over summed months only uses months where both of
   its counts are known.
 - `maxRows` (data tools, trend, year-to-date; default 2 500): regions × categories × periods above it are refused
-  before fetching. Narrow (one category instead of `alle`, fewer months) or raise it.
+  before fetching. Narrow (one category instead of `alle`, fewer months) or raise it. A nationwide buurt query over
+  several months above 100 000 estimated rows is refused too: add `within` a gemeente or pick a complete year.
 - `category`: name fragment (`woning`, `fiets`, `verward`), code (`1.1.1`, `E33`), code prefix (`1.4` = every violence
   type), comma list, or `alle`; default = the total `0.0.0`. `politie_ranking` and `politie_geojson` compare areas
   on ONE type: `alle` is the total there, and a prefix, list or fragment matching several types is refused with the
