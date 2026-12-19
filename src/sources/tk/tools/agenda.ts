@@ -4,19 +4,18 @@ import { inputError, SourceUnavailable, ToolInputError, UpstreamError } from "..
 import { intDefault, optBool, optOneOf, optStr, str } from "../../../core/schema.ts";
 import { defineTool, type ToolDef } from "../../../core/tool.ts";
 import { LICENTIE } from "../debatdirect.ts";
-import { dayVerslagen, type ParsedVerslag, parsedVerslag, vergaderingById } from "../documents.ts";
+import { dayVerslagen, type ParsedVerslag, parsedVerslag, vergaderingById, vergaderingSoort } from "../documents.ts";
 import { speechVideo, type TranscriptVideo } from "../transcript-video.ts";
 import { actorLabel } from "../analysis.ts";
 import type { Activiteit, Actor, Toezegging, Vergadering } from "../model.ts";
 import { dateRange, isGuid, list, lower, ND, trim, TTL, type Tk, type TkFn } from "../odata.ts";
+import { ACTIVITEIT_NR } from "../numbers.ts";
 import { idIn, personIds } from "../persons.ts";
 import { addDays, day, nlDate, today } from "../../../lib/dates.ts";
 import { and, lit } from "../../../lib/odata.ts";
 import { COMMITTEE, dateField, member, since, top, until } from "../schemas.ts";
-import { rankVerslagen, type Speech, type VerslagCandidate } from "../xml.ts";
+import { rankVerslagen, wordCount, type Speech, type VerslagCandidate } from "../xml.ts";
 
-const ACTIVITEIT_NR = /^\d{4}A\d+$/i;
-const WORDS = /\s+/;
 const MAX_AGENDA = 1000;
 /**
  * The Kamer agenda is fetched on every call (0.2.0 did not cache it). It is stored as a fallback only: when the API
@@ -307,7 +306,8 @@ const verslagCandidates = Effect.fn("tk.verslagCandidates")(function* (activity:
   const a = rows[0];
   if (!a) return yield* inputError(`activiteit ${q} not found`, "Find activiteit numbers with tk_debate or tk_agenda.");
   const titel = trim(a.Onderwerp);
-  const cands = yield* dayVerslagen(titel, day(a.Datum) ?? today());
+  // a commissie debate must not take the plenary verslag of its day first (same split as tk_speaking_stats)
+  const cands = yield* dayVerslagen(titel, day(a.Datum) ?? today(), vergaderingSoort(a.Soort));
   return { parlisid, cands, titel };
 });
 
@@ -324,7 +324,7 @@ function selectSpeeches(
   for (const x of all) {
     if (!x.voorzitter) {
       const k = speakerKey(x);
-      woordenPerSpreker[k] = (woordenPerSpreker[k] ?? 0) + x.tekst.split(WORDS).length;
+      woordenPerSpreker[k] = (woordenPerSpreker[k] ?? 0) + wordCount(x.tekst);
     }
     if (sp && !x.spreker.toLowerCase().includes(sp) && x.fractie?.toLowerCase() !== sp) continue;
     if (zk && !x.tekst.toLowerCase().includes(zk)) continue;

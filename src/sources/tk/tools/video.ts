@@ -9,6 +9,7 @@ import { norm } from "../../../lib/text.ts";
 import { clipUrl, ddAgenda, ddDebate, ddMs, ddPeople, type DdDebate, type DdPerson, LICENTIE, pageUrl } from "../debatdirect.ts";
 import type { Activiteit } from "../model.ts";
 import { isGuid, list, ND, trim, TTL, type Tk, type TkFn } from "../odata.ts";
+import { ACTIVITEIT_NR } from "../numbers.ts";
 import { DAY_FIELD, top } from "../schemas.ts";
 import {
   ddKind,
@@ -22,8 +23,6 @@ import {
   turnMatches,
   type VideoMatch,
 } from "../video-match.ts";
-
-const ACTIVITEIT_NR = /^\d{4}A\d+$/i;
 
 // ---------- the Kamer side ----------
 
@@ -94,10 +93,11 @@ function noVideo(a: TkActivity): ToolInputError {
 
 /**
  * Dossiers are only in a debate's detail: in a known room fetch it for the debates a dossier can decide. Procedural
- * items match on kind and time from the list, and are never a debate's segment, so they need none.
+ * items match on kind and time from the list, and are never a debate's segment, so they need none. An activiteit
+ * without dossiers has nothing to compare them with (the kind comes from the list), so it needs none either.
  */
 function withDossiers(a: TkActivity, cands: readonly DdDebate[]): Tk<DdDebate[]> {
-  if (proceduralKind(a.soort)) return Effect.succeed([...cands]);
+  if (proceduralKind(a.soort) || a.dossiers.length === 0) return Effect.succeed([...cands]);
   return Effect.forEach(cands, (d) => (ddKind(d) ? Effect.succeed(d) : ddDebate(d.id, a.datum)), { concurrency: 4 });
 }
 

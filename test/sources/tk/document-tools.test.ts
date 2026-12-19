@@ -12,6 +12,12 @@ import { DOCUMENT_XML, entity, fixture, makeZip, param } from "./tk-helpers.ts";
 
 useSession();
 
+/** The Zaak rows a tk_dossier request asks for: the $filter lists the Soorten (`Soort eq 'Motie'`). */
+function zakenFor(url: URL, rows: readonly object[]): Response {
+  const asked = [...param(url, "$filter").matchAll(/Soort eq '([^']+)'/g)].map((m) => m[1]);
+  return json({ value: rows.filter((r) => asked.includes((r as { Soort?: string }).Soort ?? "")) });
+}
+
 describe("documents", () => {
   const motieDoc = {
     Id: "d1",
@@ -81,6 +87,64 @@ describe("documents", () => {
     expect(r.url).toBe("https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0/Document/d1/resource");
     expect(String(r.melding)).toContain("pdftotext");
     expect(calls).toHaveLength(1); // no download without a reader
+  });
+
+  describe("tk_text: PDF publication (blg-…)", () => {
+    const PDF_PUB = "https://repository.overheid.nl/frbr/officielepublicaties/blg/1/blg-1/1/pdf/blg-1.pdf";
+    const sru = fixture("sru-sample.xml").replace(/<gzd:url>[^<]*<\/gzd:url>/, `<gzd:url>${PDF_PUB}</gzd:url>`);
+    function route(onPdf: () => Response) {
+      return mock((url) => {
+        if (url.pathname.endsWith(".pdf")) return onPdf();
+        if (url.hostname === "repository.overheid.nl") return text(sru, 200, "application/xml");
+        return undefined;
+      });
+    }
+    const downloads = (calls: { url: string }[]) => calls.filter((c) => c.url.endsWith(".pdf")).length;
+    const bytes = () => new Response(new Uint8Array([37, 80, 68, 70]), { headers: { "content-type": "application/pdf" } });
+
+    test("page 2 makes no second download", async () => {
+      const calls = route(bytes);
+      let reads = 0;
+      const pdf = { pdftotext: false, pdfJs: { pdfTextJs: async () => (reads++, "x".repeat(300)) } };
+      const first = (await call("tk_text", { reference: "blg-1", maxChars: 100 }, pdf)) as Record<string, unknown>;
+      const second = (await call("tk_text", { reference: "blg-1", maxChars: 100, offset: 100 }, pdf)) as Record<string, unknown>;
+      expect(first.volgende).toBe(100);
+      expect(second.vanaf).toBe(100);
+      expect(downloads(calls)).toBe(1);
+      expect(reads).toBe(1);
+    });
+
+    test("a scan is remembered: no second download, same message", async () => {
+      const calls = route(bytes);
+      const pdf = { pdftotext: false, pdfJs: { pdfTextJs: async () => "  \n" } };
+      const first = (await call("tk_text", { reference: "blg-1" }, pdf)) as Record<string, unknown>;
+      const second = (await call("tk_text", { reference: "blg-1" }, pdf)) as Record<string, unknown>;
+      expect(first.tekst).toBeNull();
+      expect(String(first.melding)).toContain("no text layer");
+      expect(second).toEqual(first);
+      expect(downloads(calls)).toBe(1);
+    });
+
+    test("a failed download is not remembered as a scan", async () => {
+      let down = true;
+      const calls = route(() => (down ? new Response("down", { status: 503 }) : bytes()));
+      const pdf = { pdftotext: false, pdfJs: { pdfTextJs: async () => "real text" } };
+      await expect(call("tk_text", { reference: "blg-1" }, pdf)).rejects.toThrow();
+      const before = downloads(calls);
+      down = false;
+      const ok = (await call("tk_text", { reference: "blg-1" }, pdf)) as Record<string, unknown>;
+      expect(ok.tekst).toBe("real text");
+      expect(downloads(calls)).toBe(before + 1);
+    });
+
+    test("no reader at all is not remembered as a scan", async () => {
+      const calls = route(bytes);
+      const none = (await call("tk_text", { reference: "blg-1" }, { pdftotext: false, pdfJs: null })) as Record<string, unknown>;
+      expect(String(none.melding)).toContain("pdftotext");
+      const ok = (await call("tk_text", { reference: "blg-1" }, { pdftotext: false, pdfJs: { pdfTextJs: async () => "now readable" } })) as Record<string, unknown>;
+      expect(ok.tekst).toBe("now readable");
+      expect(downloads(calls)).toBe(1);
+    });
   });
 
   test("tk_text: unparseable reference and missing document → ToolInputError", async () => {
@@ -174,13 +238,11 @@ describe("documents", () => {
           value: [{ DocumentNummer: "2026D1", Volgnummer: 2, Soort: "Voorstel van wet", Onderwerp: "Voorstel", Datum: "2026-12-14T00:00:00+01:00" }],
         });
       if (e === "Zaak")
-        return json({
-          value: [
-            { Nummer: "2026Z1", Soort: "Wetgeving", Onderwerp: "Wet", GestartOp: "2026-12-14T00:00:00+01:00", Afgedaan: false, Besluit: [] },
-            { Nummer: "2026Z2", Soort: "Motie", Besluit: [{ BesluitSoort: "Stemmen - aangenomen" }] },
-            { Nummer: "2026Z3", Soort: "Motie", Besluit: [] },
-          ],
-        });
+        return zakenFor(url, [
+          { Nummer: "2026Z1", Soort: "Wetgeving", Onderwerp: "Wet", GestartOp: "2026-12-14T00:00:00+01:00", Afgedaan: false, Besluit: [] },
+          { Nummer: "2026Z2", Soort: "Motie", Besluit: [{ BesluitSoort: "Stemmen - aangenomen" }] },
+          { Nummer: "2026Z3", Soort: "Motie", Besluit: [] },
+        ]);
       return undefined;
     });
     const r = (await call("tk_dossier", { dossier: "37097" })) as Record<string, unknown>;
@@ -260,7 +322,12 @@ describe("tk_questions groupBy", () => {
   function route(total: number): (url: URL) => Response | undefined {
     return (url) => {
       if (entity(url) !== "Zaak") return undefined;
-      return param(url, "$top") === "0" ? json({ "@odata.count": total, value: [] }) : json({ value: rows });
+      if (param(url, "$top") === "0") return json({ "@odata.count": total, value: [] });
+      // like the server: only the zaken inside the GestartOp bounds of the chunk
+      const f = param(url, "$filter");
+      const ge = Date.parse(/GestartOp ge (\S+)/.exec(f)?.[1] ?? "");
+      const lt = Date.parse(/GestartOp lt (\S+)/.exec(f)?.[1] ?? "");
+      return json({ value: rows.filter((z) => Date.parse(z.GestartOp) >= ge && Date.parse(z.GestartOp) < lt) });
     };
   }
 
@@ -285,9 +352,9 @@ describe("tk_questions groupBy", () => {
     expect(r.tot).toBe("2025-12-31");
   });
 
-  test("~600 questions: 3 date chunks that tile the period without overlap; edge-day rows counted once", async () => {
+  test("~600 questions: calendar-month chunks that tile the period without overlap; month-edge rows counted once", async () => {
     // one question on each chunk's first and last day; the fake server applies the chunk's GestartOp range
-    const days = ["2025-01-01", "2025-05-02", "2025-05-03", "2025-09-01", "2025-09-02", "2025-12-31"];
+    const days = ["2025-01-01", "2025-05-02", "2025-05-03", "2025-09-01", "2025-09-02", "2025-12-31"]; // incl. month first/last days
     const all = days.map((d, i) => ({ ...(rows[0] as object), Nummer: `2025Z${i}`, GestartOp: `${d}T00:00:00+01:00` }));
     const calls = mock((url) => {
       if (entity(url) !== "Zaak") return undefined;
@@ -307,11 +374,10 @@ describe("tk_questions groupBy", () => {
       .slice(1)
       .map((f) => [/GestartOp ge (\S+)/.exec(f)?.[1]?.slice(0, 10) ?? "", /GestartOp lt (\S+)/.exec(f)?.[1]?.slice(0, 10) ?? ""])
       .sort((x, y) => String(x[0]).localeCompare(String(y[0])));
-    expect(ranges).toEqual([
-      ["2025-01-01", "2025-05-03"],
-      ["2025-05-03", "2025-09-02"],
-      ["2025-09-02", "2026-01-01"],
-    ]);
+    expect(ranges).toHaveLength(12);
+    expect(ranges[0]).toEqual(["2025-01-01", "2025-02-01"]);
+    for (let i = 1; i < ranges.length; i++) expect(ranges[i]?.[0]).toBe(ranges[i - 1]?.[1]);
+    expect(ranges.at(-1)).toEqual(["2025-12-01", "2026-01-01"]);
   });
 
   test("open with groupBy is refused (every row would be beantwoord 0)", async () => {
@@ -339,6 +405,58 @@ describe("tk_questions groupBy", () => {
   });
 });
 
+describe("tk_dossier cap", () => {
+  type Dossier = { wetsvoorstellen: { nummer: string }[]; moties: Record<string, number>; opmerking?: string };
+  const motie = (i: number) => ({ Nummer: `Z${i}`, Soort: "Motie", Besluit: [] });
+  const wet = { Nummer: "W1", Soort: "Wetgeving", Onderwerp: "Wet", Besluit: [] };
+  /** `n` moties and one wetsvoorstel; the motie query pages by `$top`; `next` adds a nextLink after the last full page. */
+  function serve(n: number, next = false) {
+    return mock((url) => {
+      const e = entity(url);
+      if (e === "Kamerstukdossier") return json({ value: [{ Nummer: 36600, Toevoeging: null }] });
+      if (e === "Document") return json({ value: [] });
+      if (e !== "Zaak") return undefined;
+      if (param(url, "$filter").includes("'Wetgeving'")) return json({ value: [wet] });
+      const top = Number(param(url, "$top")) || 250;
+      const skip = Number(param(url, "$skip")) || 0;
+      const more = skip + top < n || (next && skip + top === n);
+      const page = Array.from({ length: Math.max(0, Math.min(top, n - skip)) }, (_, i) => motie(skip + i));
+      return json({ value: page, ...(more ? { "@odata.nextLink": `${url.origin}${url.pathname}?$filter=${encodeURIComponent(param(url, "$filter"))}&$top=${top}&$skip=${skip + top}` } : {}) });
+    });
+  }
+  const zaakCalls = (calls: { url: string }[]) => calls.map((c) => new URL(c.url)).filter((u) => entity(u) === "Zaak");
+
+  test("a dossier with more than 2 000 zaken is cut with a note; a small one has none", async () => {
+    serve(2001);
+    const big = (await call("tk_dossier", { dossier: "36600" })) as Dossier;
+    expect(big.moties.totaal).toBe(2000);
+    expect(big.opmerking).toMatch(/nieuwste 2000/);
+    expect(big.opmerking).toMatch(/toevoeging/);
+    serve(3);
+    const small = (await call("tk_dossier", { dossier: "36600" })) as Dossier;
+    expect(small.moties.totaal).toBe(3);
+    expect(small).not.toHaveProperty("opmerking");
+  });
+
+  test("the wetsvoorstel is kept however big the dossier; the motie cut is the newest first", async () => {
+    const calls = serve(2001);
+    const r = (await call("tk_dossier", { dossier: "36600" })) as Dossier;
+    expect(r.wetsvoorstellen.map((w) => w.nummer)).toEqual(["W1"]);
+    const [wetReq, motieReq] = [zaakCalls(calls).find((u) => param(u, "$filter").includes("'Wetgeving'")), zaakCalls(calls).find((u) => param(u, "$filter").includes("'Motie'"))];
+    expect(wetReq).toBeDefined();
+    expect(param(wetReq as URL, "$orderby")).toBe("");
+    expect(param(motieReq as URL, "$orderby")).toBe("GestartOp desc,Nummer desc");
+    for (const u of zaakCalls(calls)) expect(Number(param(u, "$top"))).toBeLessThanOrEqual(250);
+  });
+
+  test("exactly 2 000 rows with a nextLink still gets the note", async () => {
+    serve(2000, true);
+    const r = (await call("tk_dossier", { dossier: "36600" })) as Dossier;
+    expect(r.moties.totaal).toBe(2000);
+    expect(r.opmerking).toMatch(/2000/);
+  });
+});
+
 describe("tk_dossier outcome", () => {
   test("latest final besluit by date, not an arbitrary one; date shown", async () => {
     const calls = mock((url) => {
@@ -346,8 +464,7 @@ describe("tk_dossier outcome", () => {
       if (e === "Kamerstukdossier") return json({ value: [{ Nummer: 36600, Toevoeging: "XXIII" }] });
       if (e === "Document") return json({ value: [] });
       if (e === "Zaak")
-        return json({
-          value: [
+        return zakenFor(url, [
             {
               Nummer: "2024Z12735",
               Soort: "Begroting",
@@ -366,8 +483,7 @@ describe("tk_dossier outcome", () => {
                 { BesluitSoort: "Stemmen - uitstellen", Agendapunt: { Activiteit: { Datum: "2024-12-05T12:56:00+01:00" } } },
               ],
             },
-          ],
-        });
+        ]);
       return undefined;
     });
     const r = (await call("tk_dossier", { dossier: "36600-XXIII" })) as { wetsvoorstellen: Record<string, unknown>[]; moties: Record<string, number> };
@@ -583,6 +699,22 @@ describe("tk_video", () => {
     expect(f.tot).toBe("2026-12-16T10:07:59+0100");
     expect(String(f.hls)).toContain("&end=2026-12-16T10%3A07%3A59%2B0100");
     expect(String(f.pagina)).toContain("?pdt=");
+  });
+
+  test("an activiteit without dossiers fetches no debate details of the other candidates", async () => {
+    const other = { ...SM, id: "other-id", name: "Iets heel anders", slug: "iets-heel-anders-10-00" };
+    const calls = mock((url) => {
+      if (entity(url) === "Activiteit") return json({ value: [ACT] });
+      if (url.host !== "cdn.debatdirect.tweedekamer.nl") return undefined;
+      if (url.pathname === "/api/agenda/2026-12-16") return json({ debates: [SM, other] });
+      if (url.pathname === `/api/debates/${SM.id}`) return json(DETAIL);
+      if (url.pathname === "/api/debates/other-id") return json(other);
+      return undefined;
+    });
+    const r = (await call("tk_video", { activity: "2026A00692" })) as Video;
+    expect(r.segmenten.map((x) => x.id)).toEqual([SM.id]);
+    const details = calls.map((c) => new URL(c.url).pathname).filter((x) => x.startsWith("/api/debates/"));
+    expect(details).toEqual([`/api/debates/${SM.id}`]);
   });
 
   test("a Debat Direct debate id skips the Kamer lookup", async () => {

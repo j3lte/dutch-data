@@ -8,12 +8,12 @@
  * its own `<Nav>@odata.nextLink`, which is NOT followed: tools whose nested lists can get that long report it with
  * truncatedNavs().
  */
-import { Effect, type Scope } from "effect";
+import { Clock, Effect, type Scope } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { inputError, UpstreamError, type SourceUnavailable, type ToolInputError } from "../../core/errors.ts";
 import { parse } from "../../core/http/odata.ts";
 import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
-import { addDays, nlDate, today } from "../../lib/dates.ts";
+import { addDays, dayAt, nlDate } from "../../lib/dates.ts";
 import { and, lit, odataMessage, qs } from "../../lib/odata.ts";
 
 export const SOURCE_ID = "tk";
@@ -37,6 +37,10 @@ export const TTL = {
   search: 3600,
   /** SRU identifier → manifestation URL. */
   publicationLookup: 7 * 86_400,
+  /** A document reference resolved to its Document row (publications, bijlagen): a page 2 of tk_text reuses it. */
+  documentLookup: 86_400,
+  /** Composition on a past date: history does not change. */
+  compositionPast: 30 * 86_400,
   /** Activiteit lookup by number (date, subject). */
   activiteit: 86_400,
   /** Vergaderingen of a day with their verslagen: new Tussenpublicaties appear within hours. */
@@ -48,6 +52,8 @@ export const TTL = {
   /** Vote pages of a date range that ended more than two days ago / one that is still open. */
   votesPast: 86_400,
   votesRecent: 15 * 60,
+  /** A calendar chunk of vote or question data whose last day is more than 31 days ago: settled, kept a week. */
+  votesSettled: 7 * 86_400,
 } as const;
 
 // 4–6 parallel GETs are fine for this server (no $batch); space the starts a little.
@@ -128,21 +134,42 @@ export function activeOn(d: string, p = ""): string {
   return `${p}Van lt ${nlDate(addDays(d, 1))} and (${p}TotEnMet eq null or ${p}TotEnMet ge ${nlDate(d)})`;
 }
 
-/** Split [since, until] into ≤ n contiguous day ranges (for parallel paging). */
-export function splitRange(since: string, until: string, n: number): [string, string][] {
-  const days = Math.max(1, Math.round((Date.parse(until) - Date.parse(since)) / 864e5) + 1);
-  const step = Math.ceil(days / Math.min(n, days));
+/** The calendar pieces (whole months, or month halves 1-15 and 16-end) that overlap [since, until], in date order. */
+function calendarPieces(since: string, until: string, halves: boolean): [string, string][] {
   const out: [string, string][] = [];
-  for (let s = since; s <= until; s = addDays(s, step)) {
-    const e = addDays(s, step - 1);
-    out.push([s, e < until ? e : until]);
+  if (since > until) return out;
+  let y = Number(since.slice(0, 4));
+  let m = Number(since.slice(5, 7));
+  for (;;) {
+    const first = `${y}-${String(m).padStart(2, "0")}-01`;
+    if (first > until) break;
+    const nextFirst = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`;
+    const last = addDays(nextFirst, -1);
+    const mid = `${first.slice(0, 8)}15`;
+    const pieces: [string, string][] = halves ? [[first, mid], [addDays(mid, 1), last]] : [[first, last]];
+    for (const piece of pieces) if (piece[1] >= since && piece[0] <= until) out.push(piece);
+    [y, m] = m === 12 ? [y + 1, 1] : [y, m + 1];
   }
   return out;
 }
 
+/**
+ * Split [since, until] on calendar boundaries: one chunk per month (per half month with `halves`: 1-15, 16-end), the
+ * two edge chunks clipped to the range. The boundaries depend on the calendar only, never on `since`, so a month
+ * that is settled keeps the same chunk (and cache key) from one day to the next.
+ */
+export function splitRange(since: string, until: string, halves = false): [string, string][] {
+  return calendarPieces(since, until, halves).map(([a, b]) => [a < since ? since : a, b > until ? until : b]);
+}
+
+/** Cache TTL of one calendar chunk ending on `end`, `t` being today: a week once settled (31 days back), a day past two days, else 15 min. */
+export function chunkTtl(end: string, t: string): number {
+  return end < addDays(t, -31) ? TTL.votesSettled : end < addDays(t, -2) ? TTL.votesPast : TTL.votesRecent;
+}
+
 /** Cache TTL for vote data of a range ending on `until`: settled ranges keep longer. */
-export function votesTtl(until: string | undefined): number {
-  return until && until < addDays(today(), -2) ? TTL.votesPast : TTL.votesRecent;
+export function votesTtl(until: string | undefined, t: string): number {
+  return until && until < addDays(t, -2) ? TTL.votesPast : TTL.votesRecent;
 }
 
 // ---------- HTTP ----------
@@ -252,10 +279,31 @@ export const list = Effect.fn("tk.list")(function* <T>(path: string, p: Params =
   return yield* store.cached(listRoute(`list:${max}:${buildUrl(path, p)}`, c), fetchList<T>(path, p, max));
 });
 
+export interface ChunkOptions<T> {
+  /** Chunks paged at the same time (default 6). */
+  concurrency?: number;
+  /** Cache each chunk with `ttlFor(chunk end)`. */
+  cache?: boolean;
+  /** TTL of a cached chunk from its end day and today (default `chunkTtl`: settled months a week). */
+  ttlFor?: (end: string, t: string) => number;
+  /** Reads a row's date (OData date value); the $select must include the field. Turns on full-piece edge chunks. */
+  dateOf?: (row: T) => string | null | undefined;
+  /** Cut every month at the 15th (1-15, 16-end): for collections whose month is more than a few pages. */
+  halves?: boolean;
+}
+
 /**
- * All rows of a large date-bounded collection: split the range into chunks and page each chunk in parallel.
- * `filterFor(since, until)` returns the $filter per chunk. Each chunk is cached with votesTtl(chunk end) when
- * `cache` is set.
+ * All rows of a large date-bounded collection: split the range into calendar months (or half months, `halves`, for
+ * a collection too big for one month's pages) and page the chunks in parallel (`concurrency` at a time).
+ * `filterFor(since, until)` returns the $filter per chunk. Each chunk is cached with `ttlFor(chunk end)` (default
+ * `chunkTtl`) when `cache` is set.
+ *
+ * Edge chunks: when the rows carry their date (`dateOf` reads it, and the $select includes the field), an edge chunk
+ * fetches its FULL calendar piece and the rows are filtered to [since, until] locally. The edge then has the same
+ * cache key whatever `since` and `until` are: a call one day later reuses every chunk. It costs at most one month of
+ * extra rows at each edge (a guard that counts the exact range, like MAX_STATS_QUESTIONS, can thus see up to about
+ * two months more rows than it counted). Without `dateOf` the edges keep their exact bounds (less reuse, no extra
+ * rows).
  */
 export const listChunked = Effect.fn("tk.listChunked")(function* <T>(
   path: string,
@@ -263,18 +311,32 @@ export const listChunked = Effect.fn("tk.listChunked")(function* <T>(
   filterFor: (since: string, until: string) => string,
   since: string,
   until: string,
-  chunks = 6,
-  cache = false,
+  opts: ChunkOptions<T> = {},
 ): TkFn<T[]> {
+  const { concurrency = 6, cache = false, dateOf, halves = false, ttlFor = chunkTtl } = opts;
+  const t = dayAt(yield* Clock.currentTimeMillis);
+  const ranges = dateOf ? calendarPieces(since, until, halves) : splitRange(since, until, halves);
   const parts = yield* Effect.forEach(
-    splitRange(since, until, chunks),
-    ([s, e]) => list<T>(path, { ...p, $filter: filterFor(s, e) }, Number.POSITIVE_INFINITY, cache ? votesTtl(e) : 0),
-    { concurrency: chunks },
+    ranges,
+    ([s, e]) => list<T>(path, { ...p, $filter: filterFor(s, e) }, Number.POSITIVE_INFINITY, cache ? ttlFor(e, t) : 0),
+    { concurrency },
   );
   const rows: T[] = [];
-  for (const part of parts) for (const r of part.rows) rows.push(r);
+  for (const part of parts)
+    for (const r of part.rows) {
+      const d = dateOf ? dayOf(dateOf(r)) : undefined;
+      if (dateOf && (d === undefined || d < since || d > until)) continue;
+      rows.push(r);
+    }
   return rows;
 });
+
+/** The Amsterdam calendar day of an OData date value (an offset or UTC timestamp), or undefined. */
+function dayOf(v: string | null | undefined): string | undefined {
+  if (!v) return undefined;
+  const t = Date.parse(v);
+  return Number.isNaN(t) ? undefined : dayAt(t);
+}
 
 /** Server-side count ($count=true&$top=0). ttl > 0 caches it. */
 export function count(set: string, filter?: string, ttl = 0): Tk<number> {
@@ -292,13 +354,19 @@ export interface ApplyResult<T> {
 
 /**
  * An $apply query, following @odata.nextLink ($skip) up to `max` rows and MAX_APPLY_PAGES pages. `$top` inside
- * the params must be ≤ 250 (the server rejects more, also with $apply).
+ * the params must be ≤ 250 (the server rejects more, also with $apply). `ttlSeconds` > 0 caches the whole result.
  */
-export const applyPages = Effect.fn("tk.applyPages")(function* <T>(path: string, p: Params, max = Number.POSITIVE_INFINITY): Effect.fn.Return<ApplyResult<T>, TkError, Upstream> {
-  const { rows, next } = yield* follow<T>(buildUrl(path, p), max, MAX_APPLY_PAGES);
-  const afgekapt = rows.length > max || next !== undefined;
-  if (rows.length > max) rows.length = max;
-  return { rows, afgekapt };
+export const applyPages = Effect.fn("tk.applyPages")(function* <T>(path: string, p: Params, max = Number.POSITIVE_INFINITY, ttlSeconds = 0): TkFn<ApplyResult<T>> {
+  const url = buildUrl(path, p);
+  const fetch = Effect.gen(function* () {
+    const { rows, next } = yield* follow<T>(url, max, MAX_APPLY_PAGES);
+    const afgekapt = rows.length > max || next !== undefined;
+    if (rows.length > max) rows.length = max;
+    return { rows, afgekapt };
+  });
+  if (ttlSeconds <= 0) return yield* fetch;
+  const cache = yield* Cache;
+  return yield* cache.cached({ source: SOURCE_ID, key: `apply:${max}:${url}`, ttlSeconds }, fetch);
 });
 
 export interface GroupByOptions {
@@ -306,13 +374,15 @@ export interface GroupByOptions {
   aggregate?: string;
   orderby?: string;
   top?: number | undefined;
+  /** Cache the result this many seconds (callers pass `votesTtl(until)`). */
+  ttlSeconds?: number | undefined;
 }
 
 /**
  * $apply groupby with $count (or a custom aggregate); optional plain $orderby/$top (not inside $apply: HTTP 400).
  * Follows the pages of a large grouping (e.g. moties per lid since 2018: > 250 groups) up to MAX_APPLY_PAGES.
  */
-export function groupBy<T = Record<string, unknown>>(set: string, props: string, opts: GroupByOptions = {}): Effect.Effect<ApplyResult<T>, TkError, Upstream> {
+export function groupBy<T = Record<string, unknown>>(set: string, props: string, opts: GroupByOptions = {}): Tk<ApplyResult<T>> {
   const agg = opts.aggregate ?? "$count as n";
   return applyPages<T>(
     set,
@@ -322,6 +392,7 @@ export function groupBy<T = Record<string, unknown>>(set: string, props: string,
       $top: opts.top,
     },
     opts.top ?? Number.POSITIVE_INFINITY,
+    opts.ttlSeconds ?? 0,
   );
 }
 

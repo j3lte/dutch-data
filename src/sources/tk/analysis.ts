@@ -125,9 +125,9 @@ interface Sides {
 /** The list a fractie lands in per position; a tie ("verdeeld") is on neither side. */
 const SIDE: Record<Positie, keyof Omit<Sides, "verdeeld"> | null> = { Voor: "voor", Tegen: "tegen", "Niet deelgenomen": "niet", verdeeld: null };
 
-function sides(b: Besluit, hoofdelijk: boolean): Sides {
+function sides(standen: ReadonlyMap<string, FractieStand>): Sides {
   const out: Sides = { voor: [], tegen: [], niet: [], verdeeld: [] };
-  for (const [f, s] of fractieStanden(b, hoofdelijk)) {
+  for (const [f, s] of standen) {
     const side = SIDE[s.positie];
     if (side) out[side].push(f);
     if (s.voor && s.tegen) out.verdeeld.push({ fractie: f, voor: s.voor, tegen: s.tegen });
@@ -135,8 +135,11 @@ function sides(b: Besluit, hoofdelijk: boolean): Sides {
   return out;
 }
 
-/** Summarise one Besluit's Stemming rows: one pass for seats and members, one for the fractie positions. */
-export function tally(b: Besluit, perPersoon = false): Tally {
+/**
+ * Summarise one Besluit's Stemming rows: one pass for seats and members, one for the fractie positions. A caller that
+ * already has `fractieStanden(b)` passes it in, so the positions are computed once.
+ */
+export function tally(b: Besluit, perPersoon = false, standen: ReadonlyMap<string, FractieStand> = fractieStanden(b)): Tally {
   const st = b.Stemming ?? [];
   const hoofdelijk = b.StemmingsSoort === "Hoofdelijk";
   const res: Tally = {
@@ -155,7 +158,7 @@ export function tally(b: Besluit, perPersoon = false): Tally {
   if (perPersoon) res.leden = null;
   if (!st.length) return res;
   const t = rowTotals(st, hoofdelijk);
-  const s = sides(b, hoofdelijk);
+  const s = sides(standen);
   res.voor = t.voor;
   res.tegen = t.tegen;
   res.voorFracties = s.voor;

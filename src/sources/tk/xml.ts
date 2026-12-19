@@ -5,6 +5,7 @@
  * - VLOS stenogram XML (<activiteit> with <parlisid> = Activiteit.Nummer → <woordvoerder>/<interrumpant>)
  */
 import { decode } from "../../lib/xml.ts";
+import { ACTIVITEIT_NR_XML } from "./numbers.ts";
 import type { Verslag, Vergadering } from "./model.ts";
 
 const METADATA = /<metadata>[\s\S]*?<\/metadata>/g;
@@ -123,11 +124,10 @@ function tagText(s: string, tag: string): string | undefined {
 }
 
 const PARLISID = /<parlisid>([^<]+)<\/parlisid>/g;
-const ACTIVITEIT_NR = /^\d{4}A\d+$/;
 const ACTIVITEIT_SPLIT = /(?=<activiteit )/;
 const SPEECH_OPEN = /<(woordvoerder|interrumpant)\b[^>]*>/g;
 const SPREKER_ID = /<spreker\b[^>]*\bobjectid="([^"]+)"/;
-const SPEAKER_HEADER = /^[^\n]{0,120}:\n/;
+const SPEAKER_HEADER = /^[^\n]{0,120}:(?:\n|$)/;
 
 /** Activiteit numbers in a VLOS document. */
 function activiteitNummers(xml: string): string[] {
@@ -135,7 +135,7 @@ function activiteitNummers(xml: string): string[] {
   for (const m of xml.matchAll(PARLISID)) {
     const id = m[1] ?? "";
     // zaken inside an activiteit carry their own (mostly empty) parlisid; keep activiteit numbers only
-    if (ACTIVITEIT_NR.test(id)) seen.add(id);
+    if (ACTIVITEIT_NR_XML.test(id)) seen.add(id);
   }
   return [...seen];
 }
@@ -143,7 +143,7 @@ function activiteitNummers(xml: string): string[] {
 /** The part of the verslag about one activiteit ("" when absent), or all of it. */
 function activiteitBody(xml: string, parlisid?: string): string {
   if (!parlisid) return xml;
-  return activiteitParts(xml, parlisid).join("");
+  return activiteitParts(splitActiviteiten(xml), parlisid).join("");
 }
 
 const OWN_PARLISID = /<parlisid>(\d{4}A\d+)<\/parlisid>/;
@@ -161,19 +161,26 @@ function splitActiviteiten(xml: string): ActiviteitPart[] {
 }
 
 /**
- * Every <activiteit> part of one activiteit, in order: a debate resumed after the Regeling van werkzaamheden or a
- * schorsing is a second part with the same number (APB 2025A05180 on 2025-09-17). A number that is no part's own
- * falls back to the parts that mention it.
+ * Indices of every <activiteit> part of one activiteit, in order: a debate resumed after the Regeling van
+ * werkzaamheden or a schorsing is a second part with the same number (APB 2025A05180 on 2025-09-17). A number that is
+ * no part's own falls back to the parts that mention it.
  */
-function activiteitParts(xml: string, parlisid: string): string[] {
-  const parts = splitActiviteiten(xml);
-  const own: string[] = [];
-  for (const p of parts) if (p.own === parlisid) own.push(p.body);
+function activiteitPartIndexes(parts: readonly ActiviteitPart[], parlisid: string): number[] {
+  const own: number[] = [];
+  parts.forEach((p, i) => {
+    if (p.own === parlisid) own.push(i);
+  });
   if (own.length) return own;
   const needle = `<parlisid>${parlisid}</parlisid>`;
-  const mentioned: string[] = [];
-  for (const p of parts) if (p.body.includes(needle)) mentioned.push(p.body);
+  const mentioned: number[] = [];
+  parts.forEach((p, i) => {
+    if (p.body.includes(needle)) mentioned.push(i);
+  });
   return mentioned;
+}
+
+function activiteitParts(parts: readonly ActiviteitPart[], parlisid: string): string[] {
+  return activiteitPartIndexes(parts, parlisid).map((i) => (parts[i] as ActiviteitPart).body);
 }
 
 /** One speech segment (from its tag to the next speech tag); null when it has no text. */
@@ -213,9 +220,8 @@ function speechesIn(body: string): Speech[] {
   return speeches;
 }
 
-/** Parse VLOS XML into speeches in document order. `parlisid` limits to one activiteit (2026A…). */
-export function parseVlos(xml: string, parlisid?: string): Vlos {
-  const speeches = speechesIn(activiteitBody(xml, parlisid));
+/** Title, room, day and activiteit numbers of a VLOS document. */
+function vlosHeader(xml: string): Omit<Vlos, "speeches"> {
   const titel = tagText(xml, "titel");
   const zaal = tagText(xml, "zaal");
   return {
@@ -223,8 +229,12 @@ export function parseVlos(xml: string, parlisid?: string): Vlos {
     zaal: zaal ? decode(zaal) : null,
     datum: tagText(xml, "datum")?.slice(0, 10) ?? null,
     activiteiten: activiteitNummers(xml),
-    speeches,
   };
+}
+
+/** Parse VLOS XML into speeches in document order. `parlisid` limits to one activiteit (2026A…). */
+export function parseVlos(xml: string, parlisid?: string): Vlos {
+  return { ...vlosHeader(xml), speeches: speechesIn(activiteitBody(xml, parlisid)) };
 }
 
 /** Words one speaker spoke in one activiteit. Ministers and staatssecretarissen have a functie and no fractie. */
@@ -240,7 +250,8 @@ export interface SpeakerWords {
 const AANHEF = /^(?:De heer|Mevrouw|Kamerlid|Minister|Staatssecretaris|Minister-president)\s+/i;
 const WORD = /\S+/g;
 
-function wordCount(s: string): number {
+/** Words in a text: runs of non-whitespace. The one counter for tk_transcript and tk_speaking_stats. */
+export function wordCount(s: string): number {
   return s.match(WORD)?.length ?? 0;
 }
 
@@ -285,6 +296,33 @@ export function wordsPerActiviteit(xml: string): Record<string, SpeakerWords[]> 
   const out: Record<string, SpeakerWords[]> = {};
   for (const [nr, list] of speeches) out[nr] = speakerWords(list);
   return out;
+}
+
+/**
+ * One verslag parsed once: what tk_transcript (speeches) and tk_speaking_stats (words) both read. Every speech is
+ * stored once, in its <activiteit> part; `index` says which parts make up an activiteit (see `verslagSpeeches`).
+ */
+export interface VerslagParse extends Omit<Vlos, "speeches"> {
+  /** Speeches per <activiteit> part of the verslag, in document order. */
+  parts: Speech[][];
+  /** Per activiteit number the indices into `parts` (as parseVlos(xml, nr) reads them). */
+  index: Record<string, number[]>;
+  /** Words per speaker per activiteit, as wordsPerActiviteit gives them. */
+  words: Record<string, SpeakerWords[]>;
+}
+
+export function parseVerslag(xml: string): VerslagParse {
+  const parts = splitActiviteiten(xml);
+  const head = vlosHeader(xml);
+  const index: Record<string, number[]> = {};
+  for (const nr of head.activiteiten) index[nr] = activiteitPartIndexes(parts, nr);
+  return { ...head, parts: parts.map((p) => speechesIn(p.body)), index, words: wordsPerActiviteit(xml) };
+}
+
+/** Every speech of a parsed verslag in document order, or the speeches of one activiteit (undefined when it is not in it). */
+export function verslagSpeeches(p: VerslagParse, parlisid?: string): Speech[] | undefined {
+  if (!parlisid) return p.parts.flat();
+  return p.index[parlisid]?.flatMap((i) => p.parts[i] ?? []);
 }
 
 const SOORT_RANK: Record<string, number> = { Eindpublicatie: 0, Voorpublicatie: 1, Tussenpublicatie: 2 };

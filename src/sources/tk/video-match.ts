@@ -45,7 +45,7 @@ export interface Turn {
 
 const NON_ALNUM = /[^a-z0-9]+/g;
 const HAS_LETTER = /[a-z]/;
-const PLENARY = /^(plenair|stemming|regeling|vragenuur|mededeling|hamerstuk|opening)/i;
+export const PLENARY = /^(plenair|stemming|regeling|vragenuur|mededeling|hamerstuk|opening)/i;
 /**
  * Function words, debate kinds and agenda boilerplate: "Tweeminutendebat Participatiewet" is Debat Direct's
  * "Participatiewet"; "Procedurevergadering Defensie" must not match "Procedurevergadering commissie voor BiZa".

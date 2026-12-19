@@ -6,7 +6,7 @@ import { defineTool, type ToolDef } from "../../../core/tool.ts";
 import { addDays, day, today } from "../../../lib/dates.ts";
 import { share } from "../../../lib/numbers.ts";
 import { and } from "../../../lib/odata.ts";
-import { dayVerslagen, verslagWords } from "../documents.ts";
+import { dayVerslagen, vergaderingSoort, verslagWords } from "../documents.ts";
 import type { Activiteit } from "../model.ts";
 import { dateRange, list, lower, ND, trim, type Tk, type TkFn } from "../odata.ts";
 import { dateField, ONDERWERP } from "../schemas.ts";
@@ -99,8 +99,7 @@ interface Found {
 
 const debateSpeakers = Effect.fn("tk.debateSpeakers")(function* (a: Activiteit): TkFn<Found | null> {
   const nr = a.Nummer ?? "";
-  const soort = (a.Soort ?? "").startsWith("Plenair") ? "Plenair" : "Commissie";
-  const cands = yield* dayVerslagen(trim(a.Onderwerp), day(a.Datum) ?? today(), soort);
+  const cands = yield* dayVerslagen(trim(a.Onderwerp), day(a.Datum) ?? today(), vergaderingSoort(a.Soort));
   const done = new Set<string>();
   for (const c of cands) {
     const vg = c.vergadering.Id ?? "";

@@ -9,15 +9,15 @@ import { Upstream } from "../../core/http/upstream.ts";
 import { kamerstuk } from "./analysis.ts";
 import type { Document, DocumentPublicatie, Vergadering, Verslag } from "./model.ts";
 import { BASE, dateRange, isGuid, list, ND, SOURCE_ID, TTL, type Tk, type TkFn, type TkError } from "./odata.ts";
+import { DOC_NR, ZAAK_NR } from "./numbers.ts";
 import { and, lit } from "../../lib/odata.ts";
 import type { PdfText } from "../../core/pdf-text.ts";
 import { fileToText } from "./files.ts";
-import { parseVlos, rankVerslagen, signatories, stripBom, wordsPerActiviteit, xmlToText, type SpeakerWords, type VerslagCandidate, type Vlos } from "./xml.ts";
+import { PLENARY } from "./video-match.ts";
+import { parseVerslag, rankVerslagen, signatories, stripBom, verslagSpeeches, xmlToText, type SpeakerWords, type VerslagCandidate, type VerslagParse, type Vlos } from "./xml.ts";
 
 export const REFERENCE_HINT = 'Use a document number (2026D12345), a zaak number (2026Z12345), a kamerstuk ("36600-VII nr 12" or "37020-XIV-87") or a GUID.';
 
-const ZAAK_NR = /^\d{4}Z\d+$/i;
-const DOC_NR = /^\d{4}D\d+$/i;
 /** 36600-VII nr 12, 36600-VII nr. 12, 36600-VII-12, 37097 nr 5 */
 const KAMERSTUK = /^(\d+)(?:-([A-Z0-9]+))?(?:\s*(?:nr\.?|-)\s*|-)(\d+)$/i;
 
@@ -66,14 +66,20 @@ export function documentFilter(q: string): string {
   throw inputError(`can't parse document reference "${q}"`, REFERENCE_HINT);
 }
 
-/** Resolve a reference to one Document row with its publications and bijlagen (1 call). */
+/**
+ * Resolve a reference to one Document row with its publications and bijlagen (1 call). The chosen row is cached, so
+ * "not found" is a failure and never stored: a number that appears upstream later is found on the next call.
+ */
 export const resolveDocument = Effect.fn("tk.resolveDocument")(function* (q: string): TkFn<Document> {
   const filter = yield* fromPure(() => and(ND, documentFilter(q)));
-  const { rows } = yield* list<Document>("Document", { $filter: filter, $select: DOC_SELECT, $expand: DOC_EXPAND, $orderby: "Datum" }, 10);
-  if (!rows.length) return yield* inputError(`no document found for "${q}"`, `${REFERENCE_HINT} Find numbers with tk_search or tk_fulltext_search.`);
-  // for a zaak prefer the document whose Soort is a main kind (Motie, Amendement, Brief …), not a bijlage
-  for (const r of rows) if (r.Soort !== "Bijlage") return r;
-  return rows[0] as Document;
+  const cache = yield* Cache;
+  const lookup = Effect.gen(function* () {
+    const { rows } = yield* list<Document>("Document", { $filter: filter, $select: DOC_SELECT, $expand: DOC_EXPAND, $orderby: "Datum" }, 10);
+    if (!rows.length) return yield* inputError(`no document found for "${q}"`, `${REFERENCE_HINT} Find numbers with tk_search or tk_fulltext_search.`);
+    // for a zaak prefer the document whose Soort is a main kind (Motie, Amendement, Brief …), not a bijlage
+    return rows.find((r) => r.Soort !== "Bijlage") ?? (rows[0] as Document);
+  });
+  return yield* cache.cached({ source: SOURCE_ID, key: `doclookup:${filter}`, ttlSeconds: TTL.documentLookup }, lookup);
 });
 
 export function kamerstukRef(d: Document): string | null {
@@ -138,19 +144,24 @@ export function vergaderingById(id: string): Tk<Vergadering[]> {
   );
 }
 
+/** Which kind of vergadering holds an activiteit: Stemmingen, Vragenuur and the like are plenary too, not commissie. */
+export function vergaderingSoort(activiteitSoort: string | null | undefined): "Plenair" | "Commissie" {
+  return PLENARY.test(activiteitSoort ?? "") ? "Plenair" : "Commissie";
+}
+
 /**
- * A day's verslagen to search for an activiteit with title `titel`, best first: a vergadering with the same title,
- * then the plenary one, then the rest. `soort` keeps only plenary ("Plenair") or only commissie vergaderingen.
+ * A day's verslagen to search for an activiteit with title `titel`, best first: vergaderingen of the preferred `soort`
+ * ("Plenair" or "Commissie"; the other kind stays as fallback), then one with the same title, then the plenary one.
  */
 export const dayVerslagen = Effect.fn("tk.dayVerslagen")(function* (titel: string | null, d0: string, soort?: "Plenair" | "Commissie"): TkFn<VerslagCandidate[]> {
   const all = yield* vergaderingen(and(ND, ...dateRange("Datum", d0, d0)));
   const t = (titel ?? "").toLowerCase();
   const keyed = [];
   for (const v of all) {
-    if (soort && (v.Soort === "Plenair") !== (soort === "Plenair")) continue;
-    keyed.push({ v, same: (v.Titel ?? "").trim().toLowerCase() === t ? 1 : 0, plenair: v.Soort === "Plenair" ? 1 : 0 });
+    const plenair = v.Soort === "Plenair" ? 1 : 0;
+    keyed.push({ v, kind: soort && plenair === (soort === "Plenair" ? 1 : 0) ? 1 : 0, same: (v.Titel ?? "").trim().toLowerCase() === t ? 1 : 0, plenair });
   }
-  keyed.sort((x, y) => y.same - x.same || y.plenair - x.plenair);
+  keyed.sort((x, y) => y.kind - x.kind || y.same - x.same || y.plenair - x.plenair);
   const cands: VerslagCandidate[] = [];
   for (const k of keyed) for (const c of rankVerslagen([k.v])) cands.push(c);
   return cands;
@@ -162,27 +173,31 @@ export interface ParsedVerslag extends Vlos {
 }
 
 /**
- * Parsed stenogram (optionally cut to one activiteit), cached per Verslag id + GewijzigdOp: a corrected version
- * gets a new stamp, so a stale parse is never served.
+ * One stenogram download per Verslag id + GewijzigdOp, parsed once into every activiteit's speeches and word counts:
+ * a corrected version gets a new stamp, so a stale parse is never served. Readers select from it.
  */
-export const parsedVerslag = Effect.fn("tk.parsedVerslag")(function* (v: Verslag, parlisid?: string): TkFn<ParsedVerslag> {
-  // verslag2: parses before 2026-12-17 lacked begin/eind, zaal and datum
-  const key = `verslag2:${v.Id}:${v.GewijzigdOp ?? ""}:${parlisid ?? "*"}`;
-  const parse = Effect.map(fetchXmlText(`${BASE}/Verslag/${v.Id}/resource`), (xml): ParsedVerslag => {
-    if (parlisid && !xml.includes(`<parlisid>${parlisid}</parlisid>`))
-      return { found: false, titel: null, zaal: null, datum: null, activiteiten: [], speeches: [] };
-    return { found: true, ...parseVlos(xml, parlisid) };
-  });
+const verslagParse = Effect.fn("tk.verslagParse")(function* (v: Verslag): TkFn<VerslagParse> {
+  // verslag4: every speech once, per part (verslag3 stored them twice; verslag2 was per activiteit)
+  const key = `verslag4:${v.Id}:${v.GewijzigdOp ?? ""}`;
   const cache = yield* Cache;
-  return yield* cache.cached({ source: SOURCE_ID, key, ttlSeconds: TTL.verslag }, parse);
+  return yield* cache.cached({ source: SOURCE_ID, key, ttlSeconds: TTL.verslag }, Effect.map(fetchXmlText(`${BASE}/Verslag/${v.Id}/resource`), parseVerslag));
+});
+
+/** Parsed stenogram, cut to one activiteit when `parlisid` is given. */
+export const parsedVerslag = Effect.fn("tk.parsedVerslag")(function* (v: Verslag, parlisid?: string): TkFn<ParsedVerslag> {
+  const p = yield* verslagParse(v);
+  const head = { titel: p.titel, zaal: p.zaal, datum: p.datum, activiteiten: p.activiteiten };
+  const speeches = verslagSpeeches(p, parlisid);
+  if (!parlisid) return { found: true, ...head, speeches: speeches ?? [] };
+  return speeches ? { found: true, ...head, speeches } : { found: false, titel: null, zaal: null, datum: null, activiteiten: [], speeches: [] };
 });
 
 /**
- * Words per speaker per activiteit of one verslag (wordsPerActiviteit), cached per Verslag id + GewijzigdOp: a few KB
- * instead of the multi-MB stenogram, shared by every debate of that vergadering.
+ * Words per speaker per activiteit of one verslag. Cached on its own small key (the same fetch fills both) so
+ * tk_speaking_stats over many debates never decodes the multi-MB parse.
  */
 export const verslagWords = Effect.fn("tk.verslagWords")(function* (v: Verslag): TkFn<Record<string, SpeakerWords[]>> {
   const cache = yield* Cache;
-  const read = Effect.map(fetchXmlText(`${BASE}/Verslag/${v.Id}/resource`), wordsPerActiviteit);
-  return yield* cache.cached({ source: SOURCE_ID, key: `verslagwoorden:${v.Id}:${v.GewijzigdOp ?? ""}`, ttlSeconds: TTL.verslag }, read);
+  const read = Effect.map(verslagParse(v), (p) => p.words);
+  return yield* cache.cached({ source: SOURCE_ID, key: `verslagwoorden3:${v.Id}:${v.GewijzigdOp ?? ""}`, ttlSeconds: TTL.verslag }, read);
 });
