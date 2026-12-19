@@ -116,7 +116,7 @@ function conformanceOf(base: string): Effect.Effect<{ filter: boolean; casei: bo
 }
 
 const ogcCaps = Effect.fn("overheid.ogcCaps")(function* (base: string, id: string, conf: { filter: boolean; casei: boolean }): Effect.fn.Return<Caps, ToolFailure, Upstream | Cache> {
-    if (!conf.filter) return { filter: false, casei: false, queryables: [] };
+  if (!conf.filter) return { filter: false, casei: false, queryables: [] };
   return { ...conf, queryables: yield* queryables(base, id) };
 });
 
@@ -329,7 +329,10 @@ export const ogc = Effect.fn("overheid.ogc")(function* (endpoint: string, s: Spe
   const want = yield* fromPure(() => depth(s));
   // the collection list and the conformance declaration are independent: a cold start loads both at once
   const base = OGC_BASE.exec(endpoint)?.[1];
-  const [col, conf] = yield* Effect.all([ogcCollection(endpoint, s.laag), base ? conformanceOf(base) : Effect.succeed({ filter: false, casei: false })], { concurrency: 2 });
+  // the conformance result is kept as an Exit: a failing collection lookup (a bad `layer`) always wins over it
+  const noConf = Effect.succeed({ filter: false, casei: false });
+  const [col, confExit] = yield* Effect.all([ogcCollection(endpoint, s.laag), Effect.exit(base ? conformanceOf(base) : noConf)], { concurrency: 2 });
+  const conf = yield* confExit;
   const caps = yield* ogcCaps(col.base, col.id, conf);
   const p = plan(s, caps, want);
   const first = itemsUrl(col, s, caps, p);

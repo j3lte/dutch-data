@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Effect, Schema } from "effect";
+import { ToolInputError } from "../../../src/core/errors.ts";
 import { UpstreamSettings } from "../../../src/core/http/settings.ts";
 import type { ToolDef, ToolServices } from "../../../src/core/tool.ts";
 import { source } from "../../../src/sources/overheid/index.ts";
@@ -52,6 +53,23 @@ describe("WFS group scan: propertyName", () => {
     expect(featureCalls()[0]?.searchParams.get("propertyName")).toBe("naam,n");
     expect(r.rijen).toBeArray();
   });
+  test("agg count adds no field; the same field for group and agg is listed once", async () => {
+    await run({ ...base, group: ["naam"], agg: "count" }, route);
+    expect(featureCalls()[0]?.searchParams.get("propertyName")).toBe("naam");
+    await run({ ...base, group: ["naam"], agg: "max:naam" }, route);
+    expect(featureCalls()[0]?.searchParams.get("propertyName")).toBe("naam");
+  });
+  test("a server that refuses propertyName gets the plain request, so an unknown field ends in our hint", async () => {
+    const refusing: Route = (u) => {
+      if (u.searchParams.get("request") === "GetCapabilities") return caps();
+      if (u.searchParams.has("propertyName")) return json({ error: "bad property" }, 400);
+      return json({ features: features(0, 4) });
+    };
+    const e = await runTest(Effect.flip(callE({ dataset: WFS, type: "wfs", layer: "gemeentegebied", group: ["nope"] })), { route: refusing });
+    expect(e).toBeInstanceOf(ToolInputError);
+    expect((e as ToolInputError).message).toContain("nope");
+    expect((e as ToolInputError).hint).toContain("Fields");
+  });
   test("not sent with geo, with a bbox (the geometry is needed), or without a group", async () => {
     await run({ ...base, group: ["naam"], geo: true }, route);
     expect(featureCalls()[0]?.searchParams.has("propertyName")).toBe(false);
@@ -93,6 +111,16 @@ describe("WFS paging", () => {
     expect(max).toBe(1);
     expect(r.totaal).toBe(2400);
   });
+  test("an understated numberMatched does not cut the scan short: same rows as the sequential scan", async () => {
+    const route: Route = (u) => {
+      if (u.searchParams.get("request") === "GetCapabilities") return caps();
+      const start = Number(u.searchParams.get("startIndex") ?? 0);
+      return json({ numberMatched: 1000, features: features(start, Math.max(0, Math.min(1000, 2400 - start))) });
+    };
+    const r = await run({ dataset: WFS, type: "wfs", layer: "gemeentegebied", group: ["n"], limit: 1000 }, route);
+    expect(r.totaal).toBe(2400);
+    expect(featureCalls().map((u) => u.searchParams.get("startIndex"))).toEqual(["0", "1000", "2000"]);
+  });
   test("a short page in the middle ends the scan; later pages are dropped", async () => {
     const route: Route = (u) => {
       if (u.searchParams.get("request") === "GetCapabilities") return caps();
@@ -125,5 +153,15 @@ describe("OGC cold lookups", () => {
     const r = await run({ dataset: OGC, type: "ogc-api", layer: "c", limit: 1 }, route);
     expect(max).toBe(2);
     expect(r.rijen).toHaveLength(1);
+  });
+  test("a bad layer gives the layer error even when conformance fails too", async () => {
+    const route: Route = (u) => {
+      if (u.pathname.endsWith("/collections")) return json({ collections: [{ id: "c", title: "C" }, { id: "d", title: "D" }] });
+      if (u.pathname.endsWith("/conformance")) return json({ error: "down" }, 500);
+      return undefined;
+    };
+    const e = await runTest(Effect.flip(callE({ dataset: `${PUBLIC}/x/ogc/v1`, type: "ogc-api", layer: "zzz" })), { route });
+    expect(e).toBeInstanceOf(ToolInputError);
+    expect((e as ToolInputError).message).toContain("layer");
   });
 });

@@ -4,7 +4,7 @@
  */
 import { Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
-import { fromPure, inputError } from "../../core/errors.ts";
+import { fromPure, inputError, UpstreamError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
 import { getFeatureParams, type FeatureCollection } from "../../lib/wfs.ts";
@@ -120,8 +120,8 @@ function neededProperties(s: Spec): string | undefined {
   return names.some((n) => n.includes(",")) ? undefined : [...new Set(names)].join(",");
 }
 
-function pageUrl(q: WfsQuery, s: Spec, page: number, start: number): string {
-  const props = neededProperties(s);
+function pageUrl(q: WfsQuery, s: Spec, page: number, start: number, lean: boolean): string {
+  const props = lean ? neededProperties(s) : undefined;
   return `${q.base}?${new URLSearchParams({
     ...q.common,
     outputFormat: "application/json",
@@ -153,31 +153,48 @@ function total(j: Page): number | undefined {
   return typeof n === "number" && Number.isInteger(n) && n >= 0 ? n : undefined;
 }
 
+/** A 4xx for a request that named properties: probably an unknown one, which the unrestricted fetch reports properly. */
+function rejectedProperties(err: unknown): boolean {
+  return err instanceof UpstreamError && err.status >= 400 && err.status < 500;
+}
+
+/**
+ * The first page. A server that refuses `propertyName` (an unknown field name) gets the plain request instead, so a
+ * wrong field ends in our "unknown field" hint with the field list; `lean` says which request was used.
+ */
+const firstPage = Effect.fn("overheid.firstPage")(function* (q: WfsQuery, s: Spec, page: number, from: number): Effect.fn.Return<{ j: Page; url: string; lean: boolean }, ToolFailure, Upstream> {
+  const fetch = (lean: boolean) => {
+    const url = pageUrl(q, s, page, from, lean);
+    return Effect.map(getJson<Page>(url, { timeoutMs: TIMEOUT_MS }), (j) => ({ j, url, lean }));
+  };
+  if (neededProperties(s) === undefined) return yield* fetch(false);
+  return yield* fetch(true).pipe(Effect.catchIf(rejectedProperties, () => fetch(false)));
+});
+
 /**
  * Up to `want` features; a scan pages from the start and applies offset locally, otherwise the server skips via
- * startIndex. The first page runs alone (it tells how many there are); with a known total the remaining pages, no
- * more than the matches fill and `want` allows, run PAGE_CONCURRENCY at a time and are read in order, so rows and
- * their order equal the sequential scan's. Without a total the pages stay sequential: a short page ends the scan.
+ * startIndex. The first page runs alone (it tells how many there are); with a stated total, the pages that total
+ * (capped by `want`) would fill run PAGE_CONCURRENCY at a time and are read in order, so rows and their order equal
+ * the sequential scan's. A scan is complete only when a page comes back short: if every page was full (the server
+ * understated its total), paging goes on sequentially.
  */
 const fetchFeatures = Effect.fn("overheid.fetchFeatures")(function* (q: WfsQuery, s: Spec, scan: boolean, want: number): Effect.fn.Return<Paged, ToolFailure, Upstream> {
   const page = Math.min(PAGE, want);
   const from = scan ? 0 : (s.offset ?? 0);
   const st: Paged = { first: "", feats: [], matched: undefined, complete: false };
-  const get = (start: number) => getJson<Page>(pageUrl(q, s, page, start), { timeoutMs: TIMEOUT_MS });
-  st.first = pageUrl(q, s, page, from);
-  const head = yield* get(from);
-  if (take(st, head, page) || st.feats.length >= want) return st;
-  const known = total(head);
-  if (known === undefined) {
-    for (let start = from + page; st.feats.length < want; start += page) if (take(st, yield* get(start), page)) break;
-    return st;
+  const head = yield* firstPage(q, s, page, from);
+  st.first = head.url;
+  if (take(st, head.j, page) || st.feats.length >= want) return st;
+  const get = (start: number) => getJson<Page>(pageUrl(q, s, page, start, head.lean), { timeoutMs: TIMEOUT_MS });
+  let next = from + page;
+  const known = total(head.j);
+  if (known !== undefined) {
+    const rest = Math.max(0, Math.ceil((Math.min(want, known - from) - page) / page));
+    const pages = yield* Effect.forEach(Array.from({ length: rest }, (_, i) => next + page * i), get, { concurrency: PAGE_CONCURRENCY });
+    for (const j of pages) if (take(st, j, page)) return st;
+    next += page * rest;
   }
-  const rest = Math.ceil((Math.min(want, known - from) - page) / page);
-  const starts = Array.from({ length: Math.max(0, rest) }, (_, i) => from + page * (i + 1));
-  const pages = yield* Effect.forEach(starts, get, { concurrency: PAGE_CONCURRENCY });
-  for (const j of pages) if (take(st, j, page)) return st;
-  // every match is in: the sequential scan would meet an empty or short page next
-  st.complete = st.feats.length < want;
+  for (; st.feats.length < want; next += page) if (take(st, yield* get(next), page)) break;
   return st;
 });
 
