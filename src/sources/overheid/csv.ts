@@ -83,7 +83,8 @@ export function sniffDelimiter(header: string): string {
  */
 export const MAX_LINE = 4 * 1024 * 1024;
 const QUOTE = 34;
-const ANY_DELIMITER = `${DELIMITERS.join("")},`;
+const BOM = 0xfeff;
+const ANY_DELIMITER = DELIMITERS.join("");
 
 /**
  * Quote state after one physical line. A quote opens a quoted field only at field start (line start or right after
@@ -96,14 +97,16 @@ function scanQuotes(line: string, delims: string, inQuotes: boolean): boolean {
     if (open) {
       if (line.charCodeAt(q + 1) === QUOTE) q++;
       else open = false;
-    } else if (q === 0 || delims.includes(line.charAt(q - 1))) open = true;
+    } else if (q === 0 || (q === 1 && line.charCodeAt(0) === BOM) || delims.includes(line.charAt(q - 1))) open = true;
   }
   return open;
 }
 
 /**
- * Logical lines from a stream of text chunks. A line that ends inside a quoted field continues on the next physical
- * line (quoted newline). Each chunk is scanned once and the remainder sliced once: linear in the input.
+ * Logical lines from a stream of text chunks. `\r`, `\n` and `\r\n` end a physical line; one that ends inside a
+ * quoted field continues on the next physical line (quoted newline, joined with `\n`). Linear in the input: line
+ * ends are searched in the new chunk only, and the unfinished tail is kept as pieces that are joined once per
+ * completed line (string `+=` plus `indexOf` flattens the whole buffer each time on node: quadratic).
  * `delimiter` returns the sniffed delimiter, or undefined while the header is still being read.
  * A quoted field that stays open past MAX_LINE stops the splitter (`push` returns true) and sets `unterminated`;
  * the open row is dropped.
@@ -112,13 +115,17 @@ export function createLineSplitter(
   onLine: (line: string) => boolean,
   delimiter: () => string | undefined = () => undefined,
 ): { push(chunk: string): boolean; end(): void; readonly unterminated: boolean } {
-  let buf = "";
+  /** Unfinished physical line, as pieces. */
+  const tail: string[] = [];
+  let tailChars = 0;
+  /** Physical lines of a row that is still inside a quoted field. */
   const pending: string[] = [];
   let pendingChars = 0;
   let open = false;
   let unterminated = false;
-  function physical(raw: string): boolean {
-    const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
+  /** The last chunk ended in `\r`: a `\n` right at the start of the next one belongs to it. */
+  let skipLF = false;
+  function physical(line: string): boolean {
     open = scanQuotes(line, delimiter() ?? ANY_DELIMITER, open);
     if (!pending.length && !open) return onLine(line);
     pending.push(line);
@@ -129,12 +136,16 @@ export function createLineSplitter(
     pendingChars = 0;
     return onLine(joined);
   }
-  function tooLong(): boolean {
-    if (!open || pendingChars + buf.length <= MAX_LINE) return false;
-    unterminated = true;
+  function reset(): void {
+    tail.length = 0;
+    tailChars = 0;
     pending.length = 0;
     pendingChars = 0;
-    buf = "";
+  }
+  function tooLong(): boolean {
+    if (!open || pendingChars + tailChars <= MAX_LINE) return false;
+    unterminated = true;
+    reset();
     return true;
   }
   return {
@@ -143,33 +154,42 @@ export function createLineSplitter(
     },
     push(chunk: string): boolean {
       if (unterminated) return true;
-      const scanFrom = buf.length;
-      buf += chunk;
       let start = 0;
-      let i = buf.indexOf("\n", scanFrom);
-      while (i >= 0) {
-        if (physical(buf.slice(start, i))) {
-          buf = "";
+      if (skipLF) {
+        skipLF = false;
+        if (chunk.charCodeAt(0) === 10) start = 1;
+      }
+      const ends = /\r\n|\r|\n/g;
+      ends.lastIndex = start;
+      for (let m = ends.exec(chunk); m; m = ends.exec(chunk)) {
+        const head = chunk.slice(start, m.index);
+        let line = head;
+        if (tail.length) {
+          tail.push(head);
+          line = tail.join("");
+          tail.length = 0;
+          tailChars = 0;
+        }
+        start = m.index + m[0].length;
+        if (m[0] === "\r" && start === chunk.length) skipLF = true;
+        if (physical(line)) {
+          reset();
           return true;
         }
-        start = i + 1;
-        if (open && pendingChars > MAX_LINE) {
-          buf = buf.slice(start);
-          return tooLong();
-        }
-        i = buf.indexOf("\n", start);
+        if (open && pendingChars > MAX_LINE) return tooLong();
       }
-      buf = start ? buf.slice(start) : buf;
+      if (start < chunk.length) {
+        tail.push(start ? chunk.slice(start) : chunk);
+        tailChars += chunk.length - start;
+      }
       return tooLong();
     },
     end(): void {
       if (!unterminated) {
-        if (buf) physical(buf);
+        if (tail.length) physical(tail.join(""));
         if (pending.length) onLine(pending.join("\n"));
       }
-      buf = "";
-      pending.length = 0;
-      pendingChars = 0;
+      reset();
     },
   };
 }
@@ -194,7 +214,7 @@ function csvReader(sink: Sink): CsvReader {
   const lines = createLineSplitter((line) => {
     if (!line.trim()) return false;
     if (!header) {
-      const h = line.charCodeAt(0) === 0xfeff ? line.slice(1) : line;
+      const h = line.charCodeAt(0) === BOM ? line.slice(1) : line;
       d = sniffDelimiter(h);
       header = splitCsvLine(h, d).map((x) => x.trim());
       return false;
@@ -252,7 +272,7 @@ export const csv = Effect.fn("overheid.csv")(
     const { rijen, totaal } = sink.result();
     const notes = tooBig ? [`gestopt na ${MAX_CSV_BYTES / 1048576} MB; resultaten onvolledig`] : [];
     if (reader.unterminated)
-      notes.push(`unterminated quoted field (no closing quote within ${MAX_LINE / 1048576} MB): rows after it are not read; results incomplete`);
+      notes.push(`geen afsluitend aanhalingsteken binnen ${MAX_LINE / 1048576} MB: rijen daarna zijn niet gelezen; resultaten onvolledig`);
     return {
       request: url,
       ...(partial ? {} : { totaal }),

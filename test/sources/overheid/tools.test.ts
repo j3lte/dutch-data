@@ -673,7 +673,8 @@ describe("overheid_query", () => {
     const body = `a;b\n1;x\n2;y\n3;"never closed\n${"zzzzzzzzzzzzzzzz\n".repeat(300_000)}`;
     const r = await call("overheid_query", { dataset: `${PUBLIC}/u.csv` }, () => text(body, 200, "text/csv"));
     expect(r.getoond).toBe(2);
-    expect(JSON.stringify(r.let)).toContain("unterminated quoted field");
+    expect(JSON.stringify(r.let)).toContain("afsluitend aanhalingsteken");
+    expect(r).not.toHaveProperty("totaal");
   });
   test("CSV: an unknown field in a filter is an input error, not an internal error", async () => {
     const e = await fails("overheid_query", { dataset: `${PUBLIC}/f.csv`, filter: ["nope=1"] }, () => text("a,b\n1,x\n", 200, "text/csv"));
