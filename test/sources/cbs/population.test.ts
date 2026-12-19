@@ -101,6 +101,17 @@ describe("populationOf request planning", () => {
     expect(a.get("GM0344", 2025)).toBe(1696);
     expect(b.get("GM0307", 2025)).not.toBeNull();
   });
+  test("a call for years already stored makes no request; a partly stored one makes one for the level", async () => {
+    await session.run(populationOf(["GM0363"], [2024, 2026]));
+    expect(popCalls()).toHaveLength(1);
+    await session.run(populationOf(["GM0363"], [2026]));
+    await session.run(populationOf(["GM0363"], [2024]));
+    expect(popCalls()).toHaveLength(1);
+  });
+  test("a cold call over several years is one request per level", async () => {
+    await session.run(populationOf(["GM0363", "PV26"], [2024, 2026]));
+    expect(popCalls()).toHaveLength(2);
+  });
   test("a call for listed gemeenten after the whole level reuses it, in any year order", async () => {
     await session.run(populationOf(["GM0363"], [2026, 2024], "GM"));
     await session.run(populationOf(["GM0344"], [2024, 2026]));

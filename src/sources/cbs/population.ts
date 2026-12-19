@@ -142,22 +142,29 @@ interface LevelRequest {
 
 /**
  * M000352 (Bevolking op 1 januari) for the period keys `ks` and the regions of `r` into `regio`. One cache entry per
- * level and year, so a 2024 call and a 2023+2024 call share 2024; the years run in parallel.
+ * level and year, so a 2024 call and a 2024+2026 call share 2024. When any year misses, ONE request reads all of `ks`
+ * for the level and each year's rows are split out and stored under its own key (a cold gap fill is one request).
  */
-function fetchBevolking(ks: readonly string[], r: LevelRequest, regio: YearMap): Cbs<void> {
-  return Effect.forEach(ks, (k) => fetchBevolkingYear(k, r, regio), { concurrency: LEVEL_CONCURRENCY, discard: true });
-}
-
-function fetchBevolkingYear(k: string, r: LevelRequest, regio: YearMap): Cbs<void> {
-  const load = Effect.map(
-    Effect.flatMap(buildQuery(T_BEV, { RegioS: r.sel, Perioden: k }, "M000352"), (q) => run(q)),
-    bevolkingTriples,
+const fetchBevolking = Effect.fn("cbs.fetchBevolking")(function* (ks: readonly string[], r: LevelRequest, regio: YearMap): CbsFn<void> {
+  const all = yield* Effect.cached(
+    Effect.map(
+      Effect.flatMap(buildQuery(T_BEV, { RegioS: r.sel, Perioden: ks.join(",") }, "M000352"), (q) => run(q)),
+      bevolkingTriples,
+    ),
   );
-  const key = `bevolking2:${r.level}:${k}${r.codes ? `:${r.codes}` : ""}`;
-  return Effect.map(cachedPop(key, load), (ts) => {
-    for (const [code, year, v] of ts) put(regio, code, year, v);
-  });
-}
+  yield* Effect.forEach(
+    ks,
+    (k) => {
+      const year = Number(k.slice(0, 4));
+      const load = Effect.map(all, (ts) => ts.filter((t) => t[1] === year));
+      const key = `bevolking2:${r.level}:${k}${r.codes ? `:${r.codes}` : ""}`;
+      return Effect.map(cachedPop(key, load), (ts) => {
+        for (const [code, y, v] of ts) put(regio, code, y, v);
+      });
+    },
+    { concurrency: "unbounded", discard: true },
+  );
+});
 
 /** The level fetches that cover `codes` plus the whole `levels`: one per level present, NL listed; in a fixed order. */
 function levelRequests(codes: readonly string[], levels: readonly string[]): LevelRequest[] {
