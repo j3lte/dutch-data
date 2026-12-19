@@ -105,7 +105,7 @@ export function rowsUrl(table: string, entity: string, p: Params): string {
 }
 
 function fetchRows<T>(apiUrl: string, o: RowsOptions): Effect.Effect<T[], PolitieError, Upstream> {
-  const { refuse: _refuse, ...spec } = DERDEN;
+  const { refuse: _refuse, badRequest: _badRequest, ...spec } = DERDEN;
   return v3Fetch<T>(apiUrl, { ...spec, ...(o.feed ? { feed: true } : {}), ...(o.max === undefined ? {} : { max: o.max }) });
 }
 

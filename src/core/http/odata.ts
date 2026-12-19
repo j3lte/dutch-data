@@ -26,6 +26,12 @@ export interface ODataSpec<E = never> extends Pick<RequestSpec, "timeoutMs" | "m
    * retry; undefined for any other 500. Gets the raw body (it can be longer than the message) and the message.
    */
   refuse?: (body: string, message: string) => E | undefined;
+  /**
+   * A HTTP 400 the caller maps to its own error (a bad query is the client's, not an outage): the error to fail with,
+   * without a retry and without counting for the cutoff; undefined keeps the `UpstreamError`. Gets the raw body and the
+   * message, like `refuse`.
+   */
+  badRequest?: (body: string, message: string) => E | undefined;
 }
 
 type Errors = UpstreamError | SourceUnavailable;
@@ -99,6 +105,10 @@ export const getJson = Effect.fn("core.getJson")(function* <T, E = never>(url: s
   );
   if (got._tag === "ok") return got.value;
   const message = odataMessage(got.body);
+  if (got.status === 400) {
+    const mapped = o.badRequest?.(got.body, message);
+    if (mapped !== undefined) return yield* Effect.fail(mapped);
+  }
   if (got.status === 500) {
     const refused = o.refuse?.(got.body, message);
     if (refused !== undefined) return yield* Effect.fail(refused);
