@@ -221,9 +221,11 @@ describe("CSV parsing", () => {
     ["no trailing newline", ['a;b\n1;"x\ny"'], ";", 2],
     ["quote closes then stray quote", ['1;"x"y"z;w\n2;a;b\n'], ";", 2],
     ["CR-only line ends", ["a;b\r1;2\r3;4\r"], ";", 3],
-    ["CR-only, quoted CR kept in the field", ['a;b\r1;"x\ry"\r3;4'], ";", 3],
+    ["CR-only, a CR inside quotes becomes LF in the field", ['a;b\r1;"x\ry"\r3;4'], ";", 3],
     ["CRLF split between chunks", ["a;b\r", "\n1;2\r\n", "3;4"], ";", 3],
     ["mixed CR, LF, CRLF", ["a;b\r1;2\n3;4\r\n5;6"], ";", 4],
+    ["CR, empty chunk, LF inside quotes", ['a;"x\r', '', '\ny";b\n'], ";", 1],
+    ["CR, empty chunk, LF as line end", ["a;b\r", "", "\n1;2\n"], ";", 2],
     ["BOM before a quoted first header cell", ['\uFEFF"a\nx";b\n1;2\n'], undefined, 2],
     ["quote after a tab delimiter", ['a\t"b\nc"\td\ne\tf\tg\n'], "\t", 2],
   ] as [string, string[], string | undefined, number][])("%s: %p logical lines", (_n, chunks, d, count) => {
@@ -233,6 +235,10 @@ describe("CSV parsing", () => {
     const text = 'a;b\r\n1;"x\r\ny"\r2;3\n4;5';
     expect(split([...text], ";")).toEqual(split([text], ";"));
     expect(split([text], ";")).toEqual(["a;b", "1;\"x\ny\"", "2;3", "4;5"]);
+  });
+  test("CR | empty chunk | LF is one line end", () => {
+    expect(split(['a;"x\r', "", '\ny";b\n'], ";")).toEqual(['a;"x\ny";b']);
+    expect(split(["a;b\r", "", "\n1;2\n"], ";")).toEqual(["a;b", "1;2"]);
   });
   test("a stray quote keeps the quote in the cell", () => {
     const [, , , , row5] = split(['1;buis;5" pijp\n2;a;b\n3;c;d\n4;klep;3" klep\n5;x;y'], ";");

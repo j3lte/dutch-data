@@ -84,6 +84,8 @@ export function sniffDelimiter(header: string): string {
 export const MAX_LINE = 4 * 1024 * 1024;
 const QUOTE = 34;
 const BOM = 0xfeff;
+/** Line ends outside quotes. Shared: `lastIndex` is set before every use and never kept across calls. */
+const LINE_END = /\r\n|\r|\n/g;
 const ANY_DELIMITER = DELIMITERS.join("");
 
 /**
@@ -104,7 +106,8 @@ function scanQuotes(line: string, delims: string, inQuotes: boolean): boolean {
 
 /**
  * Logical lines from a stream of text chunks. `\r`, `\n` and `\r\n` end a physical line; one that ends inside a
- * quoted field continues on the next physical line (quoted newline, joined with `\n`). Linear in the input: line
+ * quoted field continues on the next physical line (quoted newline, joined with `\n`). A bare `\r` in an unquoted field also
+ * ends the row. Linear in the input: line
  * ends are searched in the new chunk only, and the unfinished tail is kept as pieces that are joined once per
  * completed line (string `+=` plus `indexOf` flattens the whole buffer each time on node: quadratic).
  * `delimiter` returns the sniffed delimiter, or undefined while the header is still being read.
@@ -154,24 +157,34 @@ export function createLineSplitter(
     },
     push(chunk: string): boolean {
       if (unterminated) return true;
+      if (!chunk) return false;
       let start = 0;
       if (skipLF) {
         skipLF = false;
         if (chunk.charCodeAt(0) === 10) start = 1;
       }
-      const ends = /\r\n|\r|\n/g;
-      ends.lastIndex = start;
-      for (let m = ends.exec(chunk); m; m = ends.exec(chunk)) {
-        const head = chunk.slice(start, m.index);
-        let line = head;
+      // no CR in the chunk (the common case): plain indexOf("\n") is the fastest way to find line ends
+      const lfOnly = chunk.indexOf("\r") < 0;
+      LINE_END.lastIndex = start;
+      for (;;) {
+        let at: number;
+        let len = 1;
+        if (lfOnly) at = chunk.indexOf("\n", start);
+        else {
+          const m = LINE_END.exec(chunk);
+          at = m ? m.index : -1;
+          if (m) len = m[0].length;
+        }
+        if (at < 0) break;
+        let line = chunk.slice(start, at);
         if (tail.length) {
-          tail.push(head);
+          tail.push(line);
           line = tail.join("");
           tail.length = 0;
           tailChars = 0;
         }
-        start = m.index + m[0].length;
-        if (m[0] === "\r" && start === chunk.length) skipLF = true;
+        start = at + len;
+        if (!lfOnly && len === 1 && chunk.charCodeAt(at) === 13 && start === chunk.length) skipLF = true;
         if (physical(line)) {
           reset();
           return true;
