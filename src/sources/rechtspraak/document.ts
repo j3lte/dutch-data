@@ -68,6 +68,42 @@ export interface Doc {
   delen?: Partial<Record<Deel, string>>;
 }
 
+/**
+ * What the cache keeps of a section role: where its text sits in `tekst` (`[start, end)`), or the text itself when it
+ * is not a slice of it (adjacent sections of one role are joined with a blank line, which the whole text may not
+ * have). Keeps one copy of a ruling's text instead of two.
+ */
+export type StoredDeel = [number, number] | string;
+/** A `Doc` as cached: `delen` as offsets into `tekst`. */
+export type StoredDoc = Omit<Doc, "delen"> & { delen?: Partial<Record<Deel, StoredDeel>> };
+
+/** `d` for the cache: each section role as an offset into `tekst` where it is a slice of it. Key order is kept. */
+export function packDoc(d: Doc): StoredDoc {
+  const { delen, ...rest } = d;
+  if (!delen) return rest;
+  const tekst = d.tekst ?? "";
+  const packed: Partial<Record<Deel, StoredDeel>> = {};
+  for (const deel of Object.keys(delen) as Deel[]) {
+    const part = delen[deel] as string;
+    const at = tekst.indexOf(part);
+    packed[deel] = at < 0 ? part : [at, at + part.length];
+  }
+  return { ...rest, delen: packed };
+}
+
+/** The inverse of packDoc: the document the tools work with, `delen` as text again. */
+export function unpackDoc(s: StoredDoc): Doc {
+  const { delen, ...rest } = s;
+  if (!delen) return rest;
+  const tekst = s.tekst ?? "";
+  const out: Partial<Record<Deel, string>> = {};
+  for (const deel of Object.keys(delen) as Deel[]) {
+    const v = delen[deel] as StoredDeel;
+    out[deel] = typeof v === "string" ? v : tekst.slice(v[0], v[1]);
+  }
+  return { ...rest, delen: out };
+}
+
 const SECTION_OPEN = /<section\b([^>]*)>/g;
 const SECTION_TAG = /<(\/?)section\b[^>]*?(\/?)>/g;
 
@@ -299,7 +335,7 @@ export function normEcli(s: string): string {
 type DocError = RechtspraakError | ToolInputError;
 type DocServices = Upstream | Cache | CacheStore;
 
-/** A fresh stored full document (`doc:<ECLI>`), never fetched: a metadata request can be served from it. */
+/** A fresh stored full document (`doc2:<ECLI>`), never fetched: a metadata request can be served from it. */
 const storedFull = Effect.fn("rechtspraak.storedFull")(function* (key: string): Effect.fn.Return<Doc | undefined, never, CacheStore> {
   const store = yield* CacheStore;
   const row = yield* store.get(SOURCE, key);
@@ -308,7 +344,7 @@ const storedFull = Effect.fn("rechtspraak.storedFull")(function* (key: string): 
   const text = row.kind === "json" ? row.read() : undefined;
   if (text === undefined) return undefined;
   try {
-    return JSON.parse(text) as Doc;
+    return unpackDoc(JSON.parse(text) as StoredDoc);
   } catch {
     return undefined;
   }
@@ -320,14 +356,15 @@ const storedFull = Effect.fn("rechtspraak.storedFull")(function* (key: string): 
  */
 export const getDoc = Effect.fn("rechtspraak.getDoc")(function* (ecli: string, meta = false): Effect.fn.Return<Doc, DocError, DocServices> {
   const e = yield* fromPure(() => normEcli(ecli));
-  const fullKey = `doc:${e}`;
+  // doc2: the value holds `delen` as offsets (StoredDoc); `doc:` rows of 0.5 and earlier are no longer read
+  const fullKey = `doc2:${e}`;
   if (meta) {
     const full = yield* storedFull(fullKey);
     if (full) return full;
   }
   const url = `${BASE}/uitspraken/content?id=${encodeURIComponent(e)}${meta ? "&return=META" : ""}`;
-  const fetch = Effect.flatMap(getXml(url), (xml) => fromPure(() => parseDoc(xml)));
-  return yield* cachedFor(meta ? `meta:${e}` : fullKey, DOC_TTL, fetch);
+  const fetch = Effect.flatMap(getXml(url), (xml) => fromPure(() => packDoc(parseDoc(xml))));
+  return unpackDoc(yield* cachedFor(meta ? `meta:${e}` : fullKey, DOC_TTL, fetch));
 });
 
 /**
