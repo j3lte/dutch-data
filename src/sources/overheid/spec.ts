@@ -299,70 +299,63 @@ function keyed<T>(r: T, v: unknown, i: number): Keyed<T> {
   return { r, i, num, str };
 }
 
-/** Numbers numerically, text by Dutch collation, ties by arrival; the one comparator of every ordering here. */
+/**
+ * Numbers numerically, text by Dutch collation, ties by arrival; the one comparator of every ordering here.
+ * A column mixing numbers and text makes it intransitive ("9" < "10" numerically, "10" < "1a" < "9" by collation), so
+ * its order is not well defined and the bounded heap and a full sort may pick different rows. Pre-existing; a total
+ * order (numbers before text) would change today's output.
+ */
 function compareKeyed<T>(a: Keyed<T>, b: Keyed<T>, dir: 1 | -1): number {
   const c = a.num !== undefined && b.num !== undefined ? a.num - b.num : collator().compare(a.str, b.str);
   return c ? c * dir : a.i - b.i;
 }
 
 /** The first `size` rows of an ordering, in memory of `size` rows: a max-heap whose top is the worst row kept. */
-class TopRows {
-  private readonly heap: Keyed<Row>[] = [];
-  constructor(
-    private readonly size: number,
-    private readonly dir: 1 | -1,
-  ) {}
-
-  get length(): number {
-    return this.heap.length;
-  }
-
-  offer(k: Keyed<Row>): void {
-    const h = this.heap;
-    if (this.size <= 0) return;
-    if (h.length < this.size) {
-      h.push(k);
-      this.up(h.length - 1);
-    } else if (compareKeyed(k, h[0] as Keyed<Row>, this.dir) < 0) {
-      h[0] = k;
-      this.down(0);
-    }
-  }
-
-  /** The kept rows, best first. */
-  sorted(): Row[] {
-    return this.heap.toSorted((a, b) => compareKeyed(a, b, this.dir)).map((k) => k.r);
-  }
-
-  private worse(a: number, b: number): boolean {
-    return compareKeyed(this.heap[a] as Keyed<Row>, this.heap[b] as Keyed<Row>, this.dir) > 0;
-  }
-
-  private swap(a: number, b: number): void {
-    const h = this.heap;
-    [h[a], h[b]] = [h[b] as Keyed<Row>, h[a] as Keyed<Row>];
-  }
-
-  private up(from: number): void {
+function topRows(size: number, dir: 1 | -1): { offer(k: Keyed<Row>): void; sorted(): Row[]; readonly length: number } {
+  const heap: Keyed<Row>[] = [];
+  const worse = (a: number, b: number): boolean => compareKeyed(heap[a] as Keyed<Row>, heap[b] as Keyed<Row>, dir) > 0;
+  const swap = (a: number, b: number): void => {
+    [heap[a], heap[b]] = [heap[b] as Keyed<Row>, heap[a] as Keyed<Row>];
+  };
+  const up = (from: number): void => {
     let i = from;
     while (i > 0) {
       const p = (i - 1) >> 1;
-      if (!this.worse(i, p)) return;
-      this.swap(i, p);
+      if (!worse(i, p)) return;
+      swap(i, p);
       i = p;
     }
-  }
-
-  private down(from: number): void {
+  };
+  const down = (from: number): void => {
     let i = from;
     for (;;) {
+      const l = 2 * i + 1;
+      const r = l + 1;
       let w = i;
-      for (const c of [2 * i + 1, 2 * i + 2]) if (c < this.heap.length && this.worse(c, w)) w = c;
+      if (l < heap.length && worse(l, w)) w = l;
+      if (r < heap.length && worse(r, w)) w = r;
       if (w === i) return;
-      this.swap(i, w);
+      swap(i, w);
       i = w;
     }
-  }
+  };
+  return {
+    get length() {
+      return heap.length;
+    },
+    offer(k) {
+      if (size <= 0) return;
+      if (heap.length < size) {
+        heap.push(k);
+        up(heap.length - 1);
+      } else if (compareKeyed(k, heap[0] as Keyed<Row>, dir) < 0) {
+        heap[0] = k;
+        down(0);
+      }
+    },
+    /** The kept rows, best first. */
+    sorted: () => heap.toSorted((a, b) => compareKeyed(a, b, dir)).map((k) => k.r),
+  };
 }
 
 /**
@@ -376,7 +369,7 @@ export function createSink(s: Spec, local: readonly Cond[]): Sink {
   const groups = s.group ? new Map<string, Group>() : undefined;
   const off = s.offset ?? 0;
   const counting = !s.group && Boolean(s.count);
-  const top = !s.group && !counting && s.order ? new TopRows(off + s.limit, s.order.desc ? -1 : 1) : undefined;
+  const top = !s.group && !counting && s.order ? topRows(off + s.limit, s.order.desc ? -1 : 1) : undefined;
   const kept: Row[] = [];
   // without grouping, ordering or counting, the first offset+limit matches are the answer
   const enough = s.group || s.order || s.count ? Number.POSITIVE_INFINITY : off + s.limit;
