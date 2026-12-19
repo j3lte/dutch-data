@@ -110,8 +110,8 @@ type SchemaQuery = Effect.Effect<Row, ToolFailure, Upstream | Cache>;
 /** Row queries stay fresh 15 min, a count or group (a small aggregate of a slow-changing file) 60 min. */
 const ROWS_TTL = 15 * 60;
 const AGGREGATE_TTL = HOUR;
-/** A stored result may stand in for a failing upstream for this long. */
-const STALE_SECONDS = HOUR;
+/** A stored result may stand in for a failing upstream for this long after it went stale (staleUntil counts from the fetch). */
+const STALE_GRACE = HOUR;
 
 /**
  * The shaped result of one query, cached under (type, endpoint, full spec): only the reduced result is stored, never
@@ -120,7 +120,7 @@ const STALE_SECONDS = HOUR;
  */
 export function query(type: string, endpoint: string, s: Spec): Query {
   const ttl = s.count || s.group ? AGGREGATE_TTL : ROWS_TTL;
-  return cachedFor(`query-${type}`, canonical([endpoint, s]), ttl, runQuery(type, endpoint, s), STALE_SECONDS);
+  return cachedFor(`query-${type}`, canonical([endpoint, s]), ttl, runQuery(type, endpoint, s), ttl + STALE_GRACE);
 }
 
 function runQuery(type: string, endpoint: string, s: Spec): Query {

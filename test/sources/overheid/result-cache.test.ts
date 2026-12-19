@@ -115,7 +115,7 @@ describe("overheid_query result cache", () => {
     expect(r).toMatchObject({ totaal: 3 });
     expect(fetched("d.csv")).toBe(2);
   });
-  test("TTL: rows 15 min, count 60 min; stale fallback up to 1 h after the fetch", async () => {
+  test("TTL: rows 15 min, count 60 min; stale fallback 1 h past expiry", async () => {
     const MIN = 60_000;
     let down = false;
     const route: Route = () => (down ? text("down", 500, "text/plain") : csvResponse());
@@ -139,16 +139,20 @@ describe("overheid_query result cache", () => {
         yield* TestClock.adjust(2 * MIN); // 61 min
         yield* callE(countQ);
         marks.push(fetched("d.csv")); // 4: count refetched
-        // stale fallback: a row result stays usable 1 h after its fetch (15 min fresh + 45 min stale)
-        const lastQ = { dataset: CSV, limit: 1 };
-        const first = yield* callE(lastQ);
+        // stale fallback lasts 1 h past expiry: rows until +75 min, count/group until +120 min
+        const rowsS = { dataset: CSV, limit: 1 };
+        const countS = { dataset: CSV, count: true, offset: 1 };
+        const firstRows = yield* callE(rowsS);
+        const firstCount = yield* callE(countS);
         down = true;
-        yield* TestClock.adjust(40 * MIN);
-        const stale = yield* drive(callE(lastQ)); // 25 min past expiry, 40 after the fetch
-        expect(stale).toEqual(first);
-        yield* TestClock.adjust(25 * MIN);
-        const failed = yield* drive(Effect.exit(callE(lastQ))); // 65 min after the fetch
-        expect(failed._tag).toBe("Failure");
+        yield* TestClock.adjust(70 * MIN);
+        expect(yield* drive(callE(rowsS))).toEqual(firstRows);
+        yield* TestClock.adjust(10 * MIN); // 80 min
+        expect((yield* drive(Effect.exit(callE(rowsS))))._tag).toBe("Failure");
+        yield* TestClock.adjust(10 * MIN); // 90 min
+        expect(yield* drive(callE(countS))).toEqual(firstCount);
+        yield* TestClock.adjust(35 * MIN); // 125 min
+        expect((yield* drive(Effect.exit(callE(countS))))._tag).toBe("Failure");
       }),
       { route, clock: "test" },
     );
