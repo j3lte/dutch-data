@@ -328,6 +328,8 @@ export interface AggregateOut {
    * row without a period, as rates.ts gives it) is the table's year.
    */
   members: (code: string, year: number) => readonly string[] | undefined;
+  /** Data years whose indeling has no regions of the asked type (their rows are left out). */
+  lacking: readonly number[];
 }
 
 /** Data years whose indeling has no regions of the asked type. */
@@ -355,7 +357,7 @@ export const aggregateResult = Effect.fn("cbs.aggregateResult")(function* (r: Re
   shape(r, spec, agg, byYear);
   if (lacking.length) addNote(r, `no ${spec.to} regions in the Gebieden in Nederland of ${lacking.join(", ")}: those years are left out`);
   const fixed = spec.fixedYear ?? NO_YEAR;
-  return { result: r, members: (code, year) => byYear.get(year === NO_YEAR ? fixed : year)?.members.get(code) };
+  return { result: r, members: (code, year) => byYear.get(year === NO_YEAR ? fixed : year)?.members.get(code), lacking };
 });
 
 const AANTAL: Column = { id: "berekend", titel: "Gemeenten in de regio (indeling van dat jaar)" };
@@ -509,7 +511,7 @@ const successorsFor = Effect.fn("cbs.successorsFor")(function* (pairs: readonly 
   return successorMap(her);
 });
 
-/** Region codes that exist in a data year's indeling, per side of a compareTo. */
+/** Region codes that exist in one side of a compareTo only, and how many exist in both. */
 interface Unpaired {
   paired: number;
   cur: string[];
@@ -531,18 +533,31 @@ function unpairedRegions(rows: readonly Row[], geo: string, members: AggregateOu
     const before = members(code, Number(cmp.prev.slice(0, 4)));
     if (now && before) out.paired++;
     else if (now) out.cur.push(code);
-    else out.prev.push(code);
+    else if (before) out.prev.push(code);
   }
   return out;
 }
 
+/** The data years of a compareTo whose indeling has no regions of the asked type (their rows were dropped). */
+function lackingOf(cmp: { cur: string; prev: string }, lacking: readonly number[]): string[] {
+  return [cmp.prev, cmp.cur].filter((p) => lacking.includes(Number(p.slice(0, 4))));
+}
+
 /** compareTo: refuse when no region code exists in both periods; note the ones that exist in one only. */
-function checkPairing(r: Result, spec: AggSpec, u: Unpaired, cmp: { cur: string; prev: string }): Effect.Effect<void, MetaError> {
+function checkPairing(r: Result, spec: AggSpec, u: Unpaired, cmp: { cur: string; prev: string }, lacking: readonly number[]): Effect.Effect<void, MetaError> {
+  const lackIn = lackingOf(cmp, lacking);
+  if (r.rijen.length && !u.paired && lackIn.length)
+    return Effect.fail(
+      inputError(
+        `The Gebieden in Nederland of ${lackIn.join(", ")} has no ${spec.to} regions, so there is nothing to compare with`,
+        `Pick periods from years that both have ${spec.to} regions (cbs_region lists the groups of a year), or compare gemeenten (leave aggregateTo out).`,
+      ),
+    );
   if (r.rijen.length && !u.paired)
     return Effect.fail(
       inputError(
         `no ${spec.to} region code exists in both ${cmp.prev} and ${cmp.cur}: the numbering changed, so no region can be paired`,
-        `Compare gemeenten (leave aggregateTo out), pick periods on the same side of the renumbering, or another aggregateTo (provincie and corop keep their codes).`,
+        "Compare gemeenten (leave aggregateTo out), or pick periods on the same side of the renumbering.",
       ),
     );
   const only = [u.cur.length ? `${cmp.cur}: ${u.cur.sort().join(", ")}` : "", u.prev.length ? `${cmp.prev}: ${u.prev.sort().join(", ")}` : ""].filter(Boolean);
@@ -550,14 +565,34 @@ function checkPairing(r: Result, spec: AggSpec, u: Unpaired, cmp: { cur: string;
   return Effect.void;
 }
 
+/** Trend rows: regions whose code is missing from some of the periods (their indeling numbers it differently), compact. */
+function trendGaps(r: Result, spec: AggSpec): void {
+  const time = spec.time;
+  if (!time) return;
+  const all = new Set<string>();
+  const byCode = new Map<string, Set<string>>();
+  for (const x of r.rijen) {
+    const p = String(x[time] ?? "");
+    const code = String(x[spec.geo] ?? "");
+    all.add(p);
+    const ps = byCode.get(code);
+    if (ps) ps.add(p);
+    else byCode.set(code, new Set([p]));
+  }
+  if (all.size < 2) return;
+  const gaps = [...byCode].filter(([, ps]) => ps.size < all.size).map(([code, ps]) => `${code} (${[...ps].sort().join(", ")})`);
+  if (gaps.length) addNote(r, `regions not in every period's indeling (no trend across the gap; codes are not matched by name): ${gaps.slice(0, LIST_GEMEENTEN).join("; ")}${gaps.length > LIST_GEMEENTEN ? `; +${gaps.length - LIST_GEMEENTEN}` : ""}`);
+}
+
 /** compareTo (cur/prev for every row) or trend rows (their period and vorige_periode): ledenGewijzigd and a note. */
-export const markMemberChanges = Effect.fn("cbs.markMemberChanges")(function* (r: Result, spec: AggSpec, members: AggregateOut["members"], cmp?: { cur: string; prev: string }): Effect.fn.Return<void, MetaError, MetaServices> {
+export const markMemberChanges = Effect.fn("cbs.markMemberChanges")(function* (r: Result, spec: AggSpec, members: AggregateOut["members"], cmp?: { cur: string; prev: string }, lacking: readonly number[] = []): Effect.fn.Return<void, MetaError, MetaServices> {
   const time = spec.time;
   if (!time || !r.aggregatie) return;
   const periods = cmp ? (): [string, string | null] => [cmp.cur, cmp.prev] : (x: Row): [string, string | null] => [String(x[time] ?? ""), typeof x.vorige_periode === "string" ? x.vorige_periode : null];
   // a region in one period only is listed by checkPairing, not flagged as a member change as well
   const pairs = codeChanges(r.rijen, periods, spec.geo, members).filter((p) => p.now && p.before);
-  if (cmp) yield* checkPairing(r, spec, unpairedRegions(r.rijen, spec.geo, members, cmp), cmp);
+  if (cmp) yield* checkPairing(r, spec, unpairedRegions(r.rijen, spec.geo, members, cmp), cmp, lacking);
+  else trendGaps(r, spec);
   if (!pairs.length) return;
   const succ = yield* successorsFor(pairs);
   const changed = [...new Set(pairs.filter((p) => !sameArea(p, succ)).map((p) => p.code))].sort();
@@ -599,7 +634,7 @@ export function aggregator(spec: AggSpec): Aggregator {
     Effect.map(aggregateResult(r, spec), (a) => ({
       result: a.result,
       population: memberPopulation(a.members),
-      markChanges: (x: Result, cmp?: { cur: string; prev: string }) => markMemberChanges(x, spec, a.members, cmp),
+      markChanges: (x: Result, cmp?: { cur: string; prev: string }) => markMemberChanges(x, spec, a.members, cmp, a.lacking),
     }));
 }
 

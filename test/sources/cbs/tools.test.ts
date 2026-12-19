@@ -1365,9 +1365,31 @@ describe("aggregateTo", () => {
       for (const to of ["corop", "arbeidsmarktregio"]) {
         const e = await call("cbs_query", { ...C, aggregateTo: to }).catch((x: unknown) => x);
         expect(e).toBeInstanceOf(ToolInputError);
-        expect((e as ToolInputError).message).toMatch(/no .* region (code )?exists in both/);
+        expect((e as ToolInputError).message).toMatch(/has no (corop|arbeidsmarktregio) regions/);
         expect((e as ToolInputError).hint).toContain("gemeenten");
       }
+    });
+    test("a year without the region type is refused with that cause, and a hint that does not suggest the caller's own type", async () => {
+      const e = (await call("cbs_query", { ...C, aggregateTo: "corop" }).catch((x: unknown) => x)) as ToolInputError;
+      expect(e.message).toContain("has no corop regions");
+      expect(e.message).toContain("2026");
+      expect(e.message).not.toContain("numbering");
+      expect(e.hint).not.toContain("provincie and corop");
+    });
+    test("both years have the type but share no code: the renumbering refusal, hint without the caller's own type", async () => {
+      // Amsterdam alone: VR14 in 2010, VR13 in 2026
+      const e = (await call("cbs_query", { ...C, region: "GM0363" }).catch((x: unknown) => x)) as ToolInputError;
+      expect(e).toBeInstanceOf(ToolInputError);
+      expect(e.message).toContain("numbering changed");
+      expect(e.hint).toContain("gemeenten");
+      expect(e.hint).not.toContain("veiligheidsregio");
+    });
+    test("a trend across the renumbering lists the regions missing from a period", async () => {
+      const r = await call("cbs_query", { ...Q, period: "2010,2026" });
+      expect(r.let).toContain("not in every period's indeling");
+      expect(r.let).toContain("VR13 (2026JJ00)");
+      expect(r.let).toContain("VR14 (2010JJ00)");
+      expect(r.let).not.toContain("VR09 (");
     });
     test("countOnly estimate equals the requests made", async () => {
       const est = await call<{ gebiedenRequests: number }>("cbs_query", { ...C, countOnly: true });
