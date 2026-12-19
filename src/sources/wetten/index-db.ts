@@ -91,6 +91,11 @@ export interface ArtikelHit {
   artikel: Artikel;
 }
 
+export interface StoredArtikel {
+  artikel: Artikel;
+  citeertitel?: string;
+}
+
 export interface IndexDb {
   state(): Effect.Effect<IndexState>;
   /**
@@ -123,6 +128,11 @@ export interface IndexDb {
   /** Stores the parsed version (replacing it), then evicts down to WETTEN_TEXT_MAX_MB. */
   putLaw(v: BwbVersion, t: Toestand): Effect.Effect<void>;
   getLaw(bwbId: string, xmlUrl: string): Effect.Effect<Toestand | undefined>;
+  /**
+   * One artikel of a stored law (the main text before a bijlage, number compared without case) with the law's
+   * citeertitel; undefined when the law or the number is not stored. Reads one row, not the whole law.
+   */
+  getArtikel(xmlUrl: string, nr: string): Effect.Effect<StoredArtikel | undefined>;
   /** Artikelen of one stored law containing every word, in document order. */
   searchArtikelen(bwbId: string, xmlUrl: string, words: string): Effect.Effect<Artikel[]>;
   /** Artikelen containing every word across the stored (downloaded) laws, best first. */
@@ -163,6 +173,7 @@ const BASE_SCHEMA = `
     nr TEXT NOT NULL, label TEXT NOT NULL, kop TEXT, pad TEXT NOT NULL, in_bijlage INTEGER NOT NULL,
     in_werking TEXT, bron TEXT, status TEXT NOT NULL, leden TEXT NOT NULL, tekst TEXT NOT NULL,
     UNIQUE (xml_url, seq));
+  CREATE INDEX IF NOT EXISTS artikelen_nr ON artikelen(xml_url, nr COLLATE NOCASE);
 `;
 
 const V_FTS_COLS = "titel, citeertitel, afkorting, rechtsgebied, overheidsdomein, authority";
@@ -758,11 +769,31 @@ function putLaw(db: SqliteDb, now: number, v: BwbVersion, t: Toestand): void {
   evict(db, WETTEN_TEXT_MAX_MB);
 }
 
+/**
+ * read_at orders eviction, so hour precision is plenty; a write per read would take the WAL write lock on every
+ * tool call (and make every reader of a shared CACHE_DIR wait on it).
+ */
+const READ_AT_EVERY_MS = 3_600_000;
+
+function touchLaw(db: SqliteDb, now: number, xmlUrl: string): void {
+  db.prepare("UPDATE laws SET read_at = ? WHERE xml_url = ? AND read_at <= ?").run(now, xmlUrl, now - READ_AT_EVERY_MS);
+}
+
+function getArtikel(db: SqliteDb, now: number, xmlUrl: string, nr: string): StoredArtikel | undefined {
+  const r = db
+    .prepare(`SELECT ${A_COLS}, l.citeertitel AS law_citeertitel FROM artikelen a JOIN laws l ON l.xml_url = a.xml_url
+      WHERE a.xml_url = ? AND a.nr = ? COLLATE NOCASE ORDER BY a.in_bijlage, a.seq LIMIT 1`)
+    .get<ArtikelRow & { law_citeertitel: string | null }>(xmlUrl, nr);
+  if (!r) return undefined;
+  touchLaw(db, now, xmlUrl);
+  return r.law_citeertitel ? { artikel: toArtikel(r), citeertitel: r.law_citeertitel } : { artikel: toArtikel(r) };
+}
+
 function getLaw(db: SqliteDb, now: number, bwbId: string, xmlUrl: string): Toestand | undefined {
   const law = db.prepare("SELECT citeertitel FROM laws WHERE xml_url = ? AND bwb_id = ?").get<{ citeertitel: string | null }>(xmlUrl, bwbId);
   if (!law) return undefined;
   const artikelen = db.prepare(`SELECT ${A_COLS} FROM artikelen a WHERE a.xml_url = ? ORDER BY a.seq`).all<ArtikelRow>(xmlUrl).map(toArtikel);
-  db.prepare("UPDATE laws SET read_at = ? WHERE xml_url = ?").run(now, xmlUrl);
+  touchLaw(db, now, xmlUrl);
   return law.citeertitel ? { citeertitel: law.citeertitel, artikelen } : { artikelen };
 }
 
@@ -845,6 +876,7 @@ function make(st: St): IndexDb {
     releaseLease: (owner) => withDb(st, undefined, (db) => void db.prepare("DELETE FROM lease WHERE id = 1 AND owner = ?").run(owner)),
     putLaw: (v, t) => withDb(st, undefined, (db, now) => putLaw(db, now, v, t)),
     getLaw: (bwbId, xmlUrl) => withDb<Toestand | undefined>(st, undefined, (db, now) => getLaw(db, now, bwbId, xmlUrl)),
+    getArtikel: (xmlUrl, nr) => withDb<StoredArtikel | undefined>(st, undefined, (db, now) => getArtikel(db, now, xmlUrl, nr)),
     searchArtikelen: (bwbId, xmlUrl, words) => withDb<Artikel[]>(st, [], (db, _now, fts) => searchArtikelen(db, fts, bwbId, xmlUrl, words)),
     searchAllArtikelen: (words, max) => withDb<ArtikelHit[]>(st, [], (db, _now, fts) => searchAll(db, fts, words, max)),
     evictLaws: (maxMb) => withDb(st, undefined, (db) => evict(db, maxMb)),

@@ -184,6 +184,17 @@ const loadToestand = Effect.fn("wetten.loadToestand")(function* (v: BwbVersion, 
 
 // ---------- output ----------
 
+/**
+ * One stored artikel as a one-artikel Toestand: `oneArtikel` and `regeling` need only that row and the citeertitel.
+ * Undefined (read the whole law) when the law or the number is not stored: the number's suggestions come from all of them.
+ */
+const storedOne = Effect.fn("wetten.storedArtikel")(function* (v: BwbVersion, plan: RefPlan | undefined): Effect.fn.Return<Toestand | undefined, never, ToolServices> {
+  if (!plan) return undefined;
+  const one = yield* (yield* indexDb()).getArtikel(v.xmlUrl, plan.ref.artikel);
+  if (!one) return undefined;
+  return one.citeertitel ? { citeertitel: one.citeertitel, artikelen: [one.artikel] } : { artikelen: [one.artikel] };
+});
+
 function artikelRow(bwbId: string, a: Artikel, tekst: string, chars: number, ctx: Ctx): Record<string, unknown> {
   const cut = boundText(tekst, chars);
   return {
@@ -299,7 +310,8 @@ export const readLaw = Effect.fn("wetten.readLaw")(function* (input: TextInput):
   if ("candidates" in resolved) return candidatesAnswer(input, resolved.candidates, ctx);
   const v = yield* versionFor(resolved.bwbId, ctx);
   if (!v) return withNotes({ bwb_id: resolved.bwbId, peildatum: ctx.peildatum, artikelen: [] }, [`Geen versie van ${resolved.bwbId} geldig op ${ctx.peildatum} (nog niet of niet meer in werking).`, ...ctx.notes]);
-  const t = yield* loadToestand(v, ctx.peildatum);
-  const out = yield* body(v, t, input, localPlan(plan, v.bwbId), ctx);
+  const local = localPlan(plan, v.bwbId);
+  const t = (yield* storedOne(v, local)) ?? (yield* loadToestand(v, ctx.peildatum));
+  const out = yield* body(v, t, input, local, ctx);
   return withNotes({ ...regeling(v, t, ctx.peildatum), ...out }, ctx.notes);
 });

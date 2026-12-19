@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { Effect } from "effect";
+import { Effect, Layer } from "effect";
 import { TestClock } from "effect/testing";
+import { SqliteFiles } from "../../../src/core/db.ts";
 import { CacheStore } from "../../../src/core/cache/store.ts";
 import { openDb } from "../../../src/db/index.ts";
 import {
@@ -368,6 +369,91 @@ describe("lease", () => {
   });
 });
 
+async function readAt(file: string, xmlUrl: string): Promise<number | undefined> {
+  const db = await openDb(file);
+  try {
+    return db.prepare("SELECT read_at FROM laws WHERE xml_url = ?").get<{ read_at: number }>(xmlUrl)?.read_at;
+  } finally {
+    db.close();
+  }
+}
+
+describe("one artikel and read_at", () => {
+  const TWO: Toestand = {
+    citeertitel: "Algemene wet bestuursrecht",
+    artikelen: [{ ...artikel("1", "bijlage"), inBijlage: true }, artikel("1", "hoofdtekst"), artikel("3:4", "belangen", "Afweging")],
+  };
+
+  test("getArtikel reads one row: no full-law select, case-insensitive, the main text before a bijlage", async () => {
+    const prepared: string[] = [];
+    const r = await runTest(
+      Effect.gen(function* () {
+        const real = yield* SqliteFiles;
+        const spy = Layer.succeed(SqliteFiles, {
+          open: (file: string) =>
+            real.open(file).pipe(
+              Effect.map((db) => ({
+                exec: (sql: string) => db.exec(sql),
+                prepare: (sql: string) => (prepared.push(sql), db.prepare(sql)),
+                close: () => db.close(),
+              })),
+            ),
+        });
+        const db = yield* openIndexDb().pipe(Effect.provide(spy));
+        yield* db.putLaw(AWB, TWO);
+        prepared.length = 0;
+        const out = {
+          one: yield* db.getArtikel(AWB.xmlUrl, "3:4"),
+          main: yield* db.getArtikel(AWB.xmlUrl, "1"),
+          missing: yield* db.getArtikel(AWB.xmlUrl, "9"),
+          noLaw: yield* db.getArtikel("https://repository.test/none.xml", "1"),
+        };
+        yield* db.close();
+        return out;
+      }),
+    );
+    expect(r.one).toEqual({ citeertitel: "Algemene wet bestuursrecht", artikel: TWO.artikelen[2] as Artikel });
+    expect(r.main?.artikel.tekst).toBe("hoofdtekst");
+    expect(r.missing).toBeUndefined();
+    expect(r.noLaw).toBeUndefined();
+    const full = prepared.filter((s) => /FROM artikelen a WHERE a\.xml_url = \? ORDER BY a\.seq/.test(s));
+    expect(full).toEqual([]);
+    expect(prepared.some((s) => s.includes("FROM artikelen"))).toBe(true);
+  });
+
+  test("read_at is written at most once per hour per law, by getLaw and getArtikel alike", async () => {
+    const HOUR = 3_600_000;
+    const r = await runTest(
+      Effect.gen(function* () {
+        const file = join(world().cacheDir, INDEX_FILE);
+        const db = yield* indexDb();
+        yield* db.putLaw(AWB, TWO);
+        const seen: (number | undefined)[] = [];
+        const peek = Effect.promise(() => readAt(file, AWB.xmlUrl));
+        seen.push(yield* peek);
+        yield* TestClock.adjust(HOUR - 1);
+        yield* db.getLaw(AWB.bwbId, AWB.xmlUrl);
+        yield* db.getArtikel(AWB.xmlUrl, "3:4");
+        seen.push(yield* peek);
+        yield* TestClock.adjust(1);
+        yield* db.getArtikel(AWB.xmlUrl, "3:4");
+        seen.push(yield* peek);
+        yield* TestClock.adjust(HOUR - 1);
+        yield* db.getLaw(AWB.bwbId, AWB.xmlUrl);
+        seen.push(yield* peek);
+        yield* TestClock.adjust(1);
+        yield* db.getLaw(AWB.bwbId, AWB.xmlUrl);
+        seen.push(yield* peek);
+        return seen;
+      }),
+      { clock: "test" },
+    );
+    const [t0] = r;
+    expect(t0).toBeDefined();
+    expect(r).toEqual([t0, t0, (t0 ?? 0) + 3_600_000, (t0 ?? 0) + 3_600_000, (t0 ?? 0) + 7_200_000]);
+  });
+});
+
 describe("laws", () => {
   test("putLaw / getLaw round-trip, citeertitel into the index, searchArtikelen hits", async () => {
     const r = await runTest(
@@ -411,8 +497,8 @@ describe("laws", () => {
         yield* db.putLaw(b, big("bravo"));
         yield* TestClock.adjust(10);
         yield* db.putLaw(c, big("charlie"));
-        yield* TestClock.adjust(10);
-        // a is read last: b is now the least recently read
+        // an hour on: a read refreshes read_at (at most once per hour), so a is read last and b is the least recently read
+        yield* TestClock.adjust(3_600_010);
         yield* db.getLaw(a.bwbId, a.xmlUrl);
         yield* db.evictLaws(1.2);
         return {

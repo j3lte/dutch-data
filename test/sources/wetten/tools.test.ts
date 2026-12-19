@@ -508,6 +508,30 @@ describe("wetten_text", () => {
     expect(given.peildatum).toBe("2026-12-11");
   });
 
+  test("a stored law's artikel is read as one row: the same answer as the first read, no whole-law read", async () => {
+    spawned = [];
+    const r = await runDriven(
+      Effect.gen(function* () {
+        const first = yield* callE("wetten_text", { wet: "Awb", artikel: "3:4" });
+        const db = yield* indexDb();
+        const reads: string[] = [];
+        const getLaw = db.getLaw;
+        db.getLaw = (...a) => (reads.push("getLaw"), getLaw(...a));
+        const second = yield* callE("wetten_text", { wet: "Awb", artikel: "3:4 lid 1" });
+        const again = yield* callE("wetten_text", { wet: "Awb", artikel: "3:4" });
+        const missing = yield* callE("wetten_text", { wet: "Awb", artikel: "3:5" });
+        db.getLaw = getLaw;
+        return { first, second, again, missing, reads };
+      }),
+      { route: routes() },
+    );
+    expect(r.again).toEqual(r.first);
+    expect(r.second.artikelen[0].artikel).toBe("3:4");
+    // only the artikel that is not stored reads (and suggests from) the whole law
+    expect(r.reads).toEqual(["getLaw"]);
+    expect(r.missing.suggesties).toContain("3:4");
+  });
+
   test("artikel and zoekterm together: artikel wins, said in a note", async () => {
     const out = await call("wetten_text", { wet: "Awb", artikel: "3:4", zoekterm: "bestuursorgaan" });
     expect(out.artikelen.map((a: { artikel: string }) => a.artikel)).toEqual(["3:4"]);
