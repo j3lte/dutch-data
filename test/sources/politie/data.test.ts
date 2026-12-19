@@ -7,11 +7,12 @@ import { inputJsonSchema } from "../../../src/core/schema.ts";
 import { source } from "../../../src/sources/politie/index.ts";
 import type { FakeTable } from "../../fixtures/cbs/fake.ts";
 import { fakePolitie, PDOK_YEARS } from "../../fixtures/politie/fake.ts";
-import { T47008 } from "../../fixtures/politie/tables.ts";
+import { T47008, T47013 } from "../../fixtures/politie/tables.ts";
 import { json, type FetchCall } from "../../support/effect.ts";
 import { Effect } from "effect";
+import { TestClock } from "effect/testing";
 import { CacheStore } from "../../../src/core/cache/store.ts";
-import { CAP } from "../../../src/sources/politie/client.ts";
+import { CAP, CATALOG_TTL, DATA_TTL, META_TTL } from "../../../src/sources/politie/client.ts";
 import { and } from "../../../src/lib/odata.ts";
 import { rowsUrl } from "../../../src/sources/politie/client.ts";
 import { periodFilter } from "../../../src/sources/politie/selection.ts";
@@ -600,6 +601,47 @@ describe("cached summed cells", () => {
     expect(cells.length).toBe(1);
     // 4 buurten × 7 categories = 28 cells for 84 raw rows (3 months)
     expect((JSON.parse(cells[0]?.text ?? "null") as { entries: unknown[] }).entries.length).toBe(28);
+  });
+
+  describe("keys follow the table's Modified stamp", () => {
+    const republished = (o: Partial<FakeTable>): FakeTable => ({ ...T47013, modified: "2026-12-15", ...o });
+    const crimes = () => call<{ rijen: Row[] }>("politie_crimes", { regions: "Utrecht", category: "1.1.1", period: "2025" });
+    const dataCalls = () => h.calls.filter((c) => c.url.includes("/TypedDataSet")).length;
+    /** Move the TestClock past the 12 h catalog TTL, short of the 24 h data TTL. */
+    const pastCatalogTtl = () => h.session.run(TestClock.adjust("13 hours"));
+
+    test("the same stamp: data stays cached past the catalog's 12 h", async () => {
+      useRoute(fakePolitie([republished({})]));
+      await crimes();
+      await pastCatalogTtl();
+      h.calls.length = 0;
+      await crimes();
+      expect(dataCalls()).toBe(0);
+    });
+
+    test("a new stamp in the catalog: old cells are not served, new topic names show", async () => {
+      useRoute(fakePolitie([republished({})]));
+      const before = await crimes();
+      await pastCatalogTtl();
+      useRoute(fakePolitie([republished({ time: "09:30:00", measures: [{ id: "GeregistreerdeMisdrijven_1", title: "Misdrijven (herzien)" }] })]));
+      const after = await crimes();
+      expect(dataCalls()).toBeGreaterThan(0);
+      expect(Object.keys(before.rijen[0] ?? {})).toContain("geregistreerde_misdrijven");
+      expect(Object.keys(after.rijen[0] ?? {})).toContain("misdrijven_herzien");
+      expect(Object.keys(after.rijen[0] ?? {})).not.toContain("geregistreerde_misdrijven");
+    });
+
+    test("every part of a split regions list carries the stamp in its key", async () => {
+      useRoute(fakePolitie([republished({ time: "09:30:00" })]));
+      await crimes();
+      const keys = (await stored("cells:")).map((r) => r.key);
+      expect(keys.length).toBeGreaterThan(0);
+      for (const k of keys) expect(k).toStartWith("cells:2026-12-15T09:30:00:");
+    });
+
+    test("TTLs: data 24 h, metadata 7 days, catalog 12 h", () => {
+      expect([DATA_TTL, META_TTL, CATALOG_TTL]).toEqual([86_400, 7 * 86_400, 12 * 3_600]);
+    });
   });
 
   test("the same regions in another order hit the cache; the output follows table order whatever the input order", async () => {

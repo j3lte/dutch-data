@@ -5,7 +5,7 @@
 import { Effect } from "effect";
 import { fromPure, inputError } from "../../core/errors.ts";
 import { CAP, DATA_TTL, derivedRows, rowsUrl, type Pol, type PolFn, type RawRow } from "./client.ts";
-import { catKey, dim, geoKey, topics, type DimItem, type Prop } from "./meta.ts";
+import { catKey, dim, geoKey, tableStamp, topics, type DimItem, type Prop } from "./meta.ts";
 import type { Population } from "../cbs/lib.ts";
 import { population } from "./population.ts";
 import { DATASETS, geoTitles, isWijkBuurt, plainName, tableFor, type DatasetName, type Geo } from "./regions.ts";
@@ -434,8 +434,8 @@ export function unpackSums(st: StoredSums, tkeys: readonly TopicKey[]): Sums {
 }
 
 /** Cache key of the summed cells: the URL, and how its period keys are grouped (the same URL sums differently per grouping). The one place to add a table stamp. */
-export function cellsKey(apiUrl: string, p2g: ReadonlyMap<string, string>): string {
-  return `cells:${apiUrl}|${[...p2g].map(([k, g]) => `${k}=${g}`).join(",")}`;
+export function cellsKey(apiUrl: string, p2g: ReadonlyMap<string, string>, stamp: string): string {
+  return `cells:${stamp}:${apiUrl}|${[...p2g].map(([k, g]) => `${k}=${g}`).join(",")}`;
 }
 
 /** Region titles: the names the caller resolved, the rest looked up (unless titles are off). */
@@ -547,11 +547,12 @@ export const query = Effect.fn("politie.query")(function* (q: QuerySpec): PolFn<
   const sel = [gk, ck, "Perioden", ...tps.map((p) => p.Key)].filter(Boolean).join(",");
   const tkeys = tps.map((p) => ({ key: p.Key, out: slug(p.Title), pct: p.Unit === "%" }));
   const p2g = periodIndex(groups);
+  const stamp = yield* tableStamp(t);
   const urlOf = (part: QuerySpec): string => rowsUrl(t, "TypedDataSet", { $filter: and(geoClause(gk, part), cc, pf), $select: sel });
   const derive = (data: RawRow[]): StoredSums => packSums(sumRows(data, { gk, ck, p2g, catTitle: catTitles(cats), tkeys }));
   const parts = yield* Effect.forEach(splitRegions(q, urlOf), (part) => {
     const apiUrl = urlOf(part);
-    return derivedRows<RawRow, StoredSums>(apiUrl, cellsKey(apiUrl, p2g), DATA_TTL, derive, useFeed(part, keys.length, cats));
+    return derivedRows<RawRow, StoredSums>(apiUrl, cellsKey(apiUrl, p2g, stamp), DATA_TTL, derive, useFeed(part, keys.length, cats));
   });
   const stored: StoredSums = { entries: parts.flatMap((x) => x.entries) };
   const sums = unpackSums(stored, tkeys);

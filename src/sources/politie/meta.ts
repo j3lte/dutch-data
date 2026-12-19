@@ -2,7 +2,7 @@
 import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { inputError } from "../../core/errors.ts";
-import { API, CATALOG, META_TTL, SOURCE, derdenCached, derdenJson, url, type Pol, type PolFn } from "./client.ts";
+import { API, CATALOG, CATALOG_TTL, META_TTL, SOURCE, derdenCached, derdenJson, url, type Pol, type PolFn } from "./client.ts";
 
 export interface Prop {
   Key: string;
@@ -41,10 +41,23 @@ interface CatalogRow {
 
 const TABLE_ID = /^\d{5}NED$/;
 
+function catalogRows(): Pol<CatalogRow[]> {
+  const u = url(CATALOG, { $filter: "Catalog eq 'Politie'", $select: "Identifier,ShortTitle,Summary,Frequency,Period,Modified,RecordCount" });
+  return Effect.map(derdenCached<{ value: CatalogRow[] }>(u, CATALOG_TTL), (j) => j.value);
+}
+
+/**
+ * The full catalog `Modified` stamp of a table (not the date: a same-day republish must count). Cache keys of the
+ * table's metadata and data carry it, so they follow publication instead of a clock.
+ */
+export function tableStamp(t: string): Pol<string> {
+  return Effect.map(catalogRows(), (rs) => String(rs.find((x) => x.Identifier.toUpperCase() === t.toUpperCase())?.Modified ?? ""));
+}
+
 /** The tables of catalog Politie, newest change first. 1 call per 12 h. */
 export function politieTables(): Pol<TableRow[]> {
-  const u = url(CATALOG, { $filter: "Catalog eq 'Politie'", $select: "Identifier,ShortTitle,Summary,Frequency,Period,Modified,RecordCount" });
-  return Effect.map(derdenCached<{ value: CatalogRow[] }>(u, META_TTL), (j) => {
+  return Effect.map(catalogRows(), (value) => {
+    const j = { value };
     const out = j.value.map((x) => ({
       id: x.Identifier,
       titel: (x.ShortTitle ?? x.Identifier).trim(),
@@ -69,14 +82,15 @@ export const politieTable = Effect.fn("politie.politieTable")(function* (id: str
 });
 
 /** `fetch` through the politie cache under `key` for the metadata TTL. */
-function metaCached<A>(key: string, fetch: Pol<A>): Pol<A> {
-  return Effect.flatMap(Cache, (cache) => cache.cached({ source: SOURCE, key, ttlSeconds: META_TTL }, fetch));
+function metaCached<A>(key: string, t: string, fetch: Pol<A>): Pol<A> {
+  return Effect.flatMap(tableStamp(t), (stamp) => Effect.flatMap(Cache, (cache) => cache.cached({ source: SOURCE, key: `${key}@${stamp}`, ttlSeconds: META_TTL }, fetch)));
 }
 
 /** Dimensions and topics of a table. */
 export function props(t: string): Pol<Prop[]> {
   return metaCached(
     `props:${t}`,
+    t,
     Effect.map(derdenJson<{ value: Prop[] }>(url(`${API}/${t}/DataProperties`)), (j) => {
       const out: Prop[] = [];
       for (const p of j.value) {
@@ -95,6 +109,7 @@ export function props(t: string): Pol<Prop[]> {
 export function dim(t: string, d: string): Pol<DimItem[]> {
   return metaCached(
     `dim:${t}:${d}`,
+    t,
     Effect.map(derdenJson<{ value: DimItem[] }>(url(`${API}/${t}/${d}`, { $select: "Key,Title" })), (j) =>
       j.value.map((x) => ({ Key: x.Key.trim(), Title: x.Title.trim() })),
     ),
@@ -130,7 +145,7 @@ export interface TableInfo {
 }
 
 export const tableInfo = Effect.fn("politie.tableInfo")(function* (t: string): PolFn<TableInfo> {
-  const j = yield* derdenCached<{ value: TableInfo[] }>(url(`${API}/${t}/TableInfos`, { $select: "Title,Modified,Frequency,Period,Description" }), META_TTL);
+  const j = yield* derdenCached<{ value: TableInfo[] }>(url(`${API}/${t}/TableInfos`, { $select: "Title,Modified,Frequency,Period,Description" }), CATALOG_TTL);
   const ti = j.value[0];
   if (!ti) return yield* inputError(`no TableInfos for ${t}`);
   return ti;

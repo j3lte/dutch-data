@@ -7,7 +7,7 @@ import { Effect } from "effect";
 import { fromPure, inputError, ToolInputError } from "../../core/errors.ts";
 import { gebieden as cbsGebieden, type Gebied } from "../cbs/lib.ts";
 import { META_TTL, rows, type Pol, type PolFn } from "./client.ts";
-import { dim, geoKey } from "./meta.ts";
+import { dim, geoKey, tableStamp } from "./meta.ts";
 import { pushTo } from "../../lib/multimap.ts";
 import { and, lit, or } from "../../lib/odata.ts";
 import { base, norm, splitList } from "../../lib/text.ts";
@@ -126,10 +126,11 @@ export const geoTitles = Effect.fn("politie.geoTitles")(function* (t: string, co
   const uniq = [...new Set(codes)];
   const chunks: string[][] = [];
   for (let i = 0; i < uniq.length; i += 40) chunks.push(uniq.slice(i, i + 40));
+  const stamp = yield* tableStamp(t);
   const parts = yield* Effect.forEach(
     chunks,
     (chunk) =>
-      rows<{ Key: string; Title: string }>(t, "WijkenEnBuurten", { $filter: or(chunk.map((c) => `Key eq ${lit(pad(gk, c))}`)), $select: "Key,Title" }, { ttl: META_TTL }),
+      rows<{ Key: string; Title: string }>(t, "WijkenEnBuurten", { $filter: or(chunk.map((c) => `Key eq ${lit(pad(gk, c))}`)), $select: "Key,Title" }, { ttl: META_TTL, stamp }),
     { concurrency: 4 },
   );
   for (const part of parts) for (const x of part) m.set(x.Key.trim(), x.Title.trim());
@@ -181,7 +182,9 @@ function findWijkBuurt(q: string, kind: string | undefined, ds: DatasetName, gm:
     kind ? `startswith(Key,${lit(kind)})` : "(startswith(Key,'WK') or startswith(Key,'BU'))",
     gm && `Municipality eq ${lit(gm)}`,
   );
-  return Effect.map(rows<WbRow>(t, "WijkenEnBuurten", { $filter: f, $select: "Key,Title,Municipality", $top: 200 }, { ttl: META_TTL }), (r) => tiered(r, nq));
+  return Effect.flatMap(tableStamp(t), (stamp) =>
+    Effect.map(rows<WbRow>(t, "WijkenEnBuurten", { $filter: f, $select: "Key,Title,Municipality", $top: 200 }, { ttl: META_TTL, stamp }), (r) => tiered(r, nq)),
+  );
 }
 
 interface WbRow {

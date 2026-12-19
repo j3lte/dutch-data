@@ -95,7 +95,8 @@ function countingReads(effect: ReturnType<typeof resolveGeos>): Promise<Map<stri
   const counted = Effect.flatMap(Cache, (real) =>
     Effect.provideService(effect, Cache, {
       cached: (route, fetch) => {
-        reads.set(route.key, (reads.get(route.key) ?? 0) + 1);
+        const k = route.key.replace(/@.*$/, ""); // the Modified stamp is not part of what is counted
+        reads.set(k, (reads.get(k) ?? 0) + 1);
         return real.cached(route, fetch);
       },
     }),
