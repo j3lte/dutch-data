@@ -328,13 +328,22 @@ function toArea(d: AreaDoc): Area | undefined {
  * Area name → boundary: provincie, gemeente, woonplaats, wijk or buurt (one request, cached a week; a leading type
  * word narrows it). When no area matches, a second lookup says what the name is instead (a postcode, a street).
  */
+/** The memo hands one Area to every caller for an hour: frozen all the way down (polygon, bbox), so none can alter it. */
+function deepFreeze<T>(v: T): T {
+  if (typeof v === "object" && v !== null && !Object.isFrozen(v)) {
+    Object.freeze(v);
+    for (const k of Object.values(v)) deepFreeze(k);
+  }
+  return v;
+}
+
 const lookupArea = Effect.fn("shared.pdok.lookupArea")(function* (c: PdokCaller, name: string): Effect.fn.Return<Area, PdokError, Upstream | Cache> {
   const s = name.trim();
   if (!s) return yield* inputError("gebied is empty", AREA_HINT);
   const m = s.match(TYPE_PREFIX);
   const q = m ? (m[2] as string) : s;
   const area = firstArea(rankAreas(yield* askArea(c, q, m ? `type:${(m[1] as string).toLowerCase()}` : AREA_TYPES, AREA_ROWS), q));
-  if (area) return area;
+  if (area) return deepFreeze(area);
   const other = (yield* askArea(c, q, undefined, 1))[0];
   if (other) return yield* inputError(`"${name}" is a ${other.type ?? "location"} (${other.weergavenaam}), not an area`, AREA_HINT);
   return yield* inputError(`area not found: ${name}`, AREA_HINT);
@@ -346,7 +355,8 @@ const lookupArea = Effect.fn("shared.pdok.lookupArea")(function* (c: PdokCaller,
  * The parsed area (polygon and bbox, ~1.5 ms a province) is kept an hour per process: the Cache holds only the text.
  */
 export const locateArea = Effect.fn("shared.pdok.locateArea")(function* (c: PdokCaller, name: string): Effect.fn.Return<Area, PdokError, Upstream | Cache> {
-  // Memo is optional here: callers outside rws and ndw declare only Upstream | Cache; every tool run provides it
+  // Memo is optional on purpose: overheid (not ours to edit) calls this under a declared `Upstream | Cache`, so a
+  // required Memo would not compile there. Every tool run provides it; without it the lookup just goes uncached.
   const memo = yield* Effect.serviceOption(Memo);
   const look = lookupArea(c, name);
   return yield* (Option.isSome(memo) ? memo.value.get(`pdok-area:${c.source}:${name.trim().toLowerCase()}`, AREA_MEMO_MS, look) : look);

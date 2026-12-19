@@ -28,6 +28,9 @@ describe("locateArea", () => {
       },
     );
     expect(b).toBe(a);
+    expect(Object.isFrozen(a)).toBe(true);
+    expect(Object.isFrozen(a.bbox)).toBe(true);
+    expect(Object.isFrozen(a.geometry)).toBe(true);
     expect(world().calls).toHaveLength(1);
   });
   test("a gemeente: name, type, polygon and envelope, one request with the area types", async () => {
