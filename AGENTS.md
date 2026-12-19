@@ -56,7 +56,8 @@ src/core/arg-length.ts length cap on every string argument (2 000 by default, ne
 src/core/deadline.ts   per-call deadline (60 s, or 180 s for long-route tools) and each attempt's time budget
 src/core/breaker.ts    per-source cutoff: 5 counted failures in 60 s open it for 30 s, then one probe
 src/core/cache/        store.ts: per-source SQLite file <CACHE_DIR>/<source>.db (versioned, bounded, ownership
-                       stamp); cache.ts: `Cache` (TTL, shared in-flight fetch, stale fallback); stale.ts: limits, notes
+                       stamp); cache.ts: `Cache` (TTL, shared in-flight fetch, stale fallback); stale.ts: limits, notes;
+                       codec.ts: body codec (plain below 4 KB, else zstd or gzip, chosen by runtime feature)
 src/core/http/         upstream.ts: `Upstream` (UA, timeouts, retry/backoff, Retry-After, throttle, redirects, size cap,
                        breaker, cache routing); public-url.ts: SSRF guard; throttle.ts; settings.ts; odata.ts (paging)
 src/core/memo.ts       short-lived in-memory values per process (parsed catalogs)

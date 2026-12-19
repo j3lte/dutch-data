@@ -305,9 +305,11 @@ to keyless alternatives where there is one.
 ## Cache
 
 Responses that rarely change (catalogs, table metadata, code lists, rulings) are cached on disk, one SQLite file
-per source (`<CACHE_DIR>/<source>.db`), bounded in size and pruned automatically. Several processes can share it.
-The cache format is versioned: the first start after an upgrade that changes it wipes the old files once (only
-cached data is lost). Older versions running on the same `CACHE_DIR` keep working.
+per source (`<CACHE_DIR>/<source>.db`), bounded in size and pruned automatically. Bodies of 4 KB and up are stored
+compressed (zstd where the runtime has it, else gzip), so the files are several times smaller. Several processes can
+share it. The cache format is versioned: the first start after an upgrade that changes it wipes the old files once
+(only cached data is lost). Two versions with different cache formats on one `CACHE_DIR` wipe each other's files while
+both run: give each its own directory.
 
 ```sh
 dutch-data cache stats
