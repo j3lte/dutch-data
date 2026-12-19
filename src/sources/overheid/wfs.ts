@@ -153,9 +153,13 @@ function total(j: Page): number | undefined {
   return typeof n === "number" && Number.isInteger(n) && n >= 0 ? n : undefined;
 }
 
-/** A 4xx for a request that named properties: probably an unknown one, which the unrestricted fetch reports properly. */
+/**
+ * A 4xx, or a 200 that isn't JSON (an XML exception report), for a request that named properties: probably an unknown
+ * one, which the unrestricted fetch reports properly. Never 429.
+ */
 function rejectedProperties(err: unknown): boolean {
-  return err instanceof UpstreamError && err.status >= 400 && err.status < 500;
+  if (!(err instanceof UpstreamError) || err.status === 429) return false;
+  return (err.status >= 400 && err.status < 500) || (err.status >= 200 && err.status < 300);
 }
 
 /**
