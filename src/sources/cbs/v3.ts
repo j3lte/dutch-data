@@ -28,7 +28,7 @@ export function capAsUpstream(source: string, body: string, message: string): Up
   return CAP_MESSAGE.test(body) ? new UpstreamError({ source, status: 500, message, reason: "refused" }) : undefined;
 }
 
-export interface V3Options extends Omit<ODataSpec, "refuse"> {
+export interface V3Options extends Omit<ODataSpec, "refuse" | "badRequest"> {
   /** Go straight to the ODataFeed (needed for $skip and above the cap). */
   feed?: boolean;
   /** Stop following Feed pages once this many rows are in. */

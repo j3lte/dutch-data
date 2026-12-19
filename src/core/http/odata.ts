@@ -21,11 +21,20 @@ const HEADERS = { accept: "application/json" };
 export interface ODataSpec<E = never> extends Pick<RequestSpec, "timeoutMs" | "maxBytes" | "retries" | "throttle" | "breakerKey"> {
   /** Source id: error attribution and http stats. */
   source: string;
+  /** Request headers, instead of `accept: application/json` (a server that wants another media type). */
+  headers?: Record<string, string>;
   /**
    * A HTTP 500 the server means as final (a row cap the caller has a fallback for): the error to fail with, without a
    * retry; undefined for any other 500. Gets the raw body (it can be longer than the message) and the message.
    */
   refuse?: (body: string, message: string) => E | undefined;
+  /**
+   * A HTTP 400 the caller maps to its own error (a bad query is the client's, not an outage): the error to fail with,
+   * without a retry and without counting for the cutoff; undefined keeps the `UpstreamError`. Gets the raw body and the
+   * message, like `refuse`. `followNextLinks` applies it to every page, so a 400 on page N fails the whole call with
+   * no partial rows.
+   */
+  badRequest?: (body: string, message: string) => E | undefined;
 }
 
 type Errors = UpstreamError | SourceUnavailable;
@@ -89,7 +98,7 @@ function errorBody(read: Effect.Effect<string, UpstreamError>): Effect.Effect<st
  */
 export const getJson = Effect.fn("core.getJson")(function* <T, E = never>(url: string, o: ODataSpec<E>): Effect.fn.Return<T, Errors | E, Upstream> {
   const up = yield* Upstream;
-  const spec: RequestSpec = { source: o.source, url, headers: HEADERS, ...tuning(o) };
+  const spec: RequestSpec = { source: o.source, url, headers: o.headers ?? HEADERS, ...tuning(o) };
   const got = yield* Effect.scoped(
     Effect.gen(function* () {
       const res = yield* up.request({ ...spec, allowStatus: ERROR_BODY_STATUS });
@@ -99,6 +108,10 @@ export const getJson = Effect.fn("core.getJson")(function* <T, E = never>(url: s
   );
   if (got._tag === "ok") return got.value;
   const message = odataMessage(got.body);
+  if (got.status === 400) {
+    const mapped = o.badRequest?.(got.body, message);
+    if (mapped !== undefined) return yield* Effect.fail(mapped);
+  }
   if (got.status === 500) {
     const refused = o.refuse?.(got.body, message);
     if (refused !== undefined) return yield* Effect.fail(refused);

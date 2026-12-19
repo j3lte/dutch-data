@@ -409,7 +409,8 @@ function needsTop(url: URL, query: string): boolean {
 /** GET; the v3 row cap becomes a ToolInputError with what to do instead. */
 function rawGet(url: string): Effect.Effect<unknown, MetaError, Upstream> {
   // the host is one of three fixed CBS hosts (checked in rawUrl): no publicOnly guard needed
-  return getJson<unknown, CapError>(url, { ...CBS, refuse: capRefusal }).pipe(
+  const { badRequest: _badRequest, ...spec } = CBS;
+  return getJson<unknown, CapError>(url, { ...spec, refuse: capRefusal }).pipe(
     Effect.catchTag("CapError", () =>
       Effect.fail(inputError(`more than ${V3_CAP} rows: the v3 ODataApi refuses this request`, "Add $top or a narrower $filter, or use the same URL with /ODataFeed/ instead of /ODataApi/ (pages of 10 000).")),
     ),

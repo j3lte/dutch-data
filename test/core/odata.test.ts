@@ -14,6 +14,10 @@ import { json, runDriven, runDrivenExit, runTest, runTestExit, text, world } fro
 const O = { source: "testsrc", retries: 1 };
 const API = "https://odata.example/T/TypedDataSet?$format=json";
 
+class BadQuery {
+  readonly _tag = "BadQuery";
+  constructor(readonly message: string) {}
+}
 class TooBig {
   readonly _tag = "TooBig";
   constructor(readonly message: string) {}
@@ -72,6 +76,54 @@ describe("getJson", () => {
     expect(err).toBeInstanceOf(TooBig);
     expect((err as TooBig).message).toBe("result too big");
     expect(world().calls.length).toBe(1);
+  });
+
+  test("a 400 with badRequest fails with the mapped error (the mapper gets the body and the server message)", async () => {
+    const seen: string[][] = [];
+    const exit = await runTestExit(
+      getJson(API, {
+        ...O,
+        badRequest: (b, m) => {
+          seen.push([b, m]);
+          return new BadQuery(m);
+        },
+      }),
+      { route: () => json({ error: { message: "bad filter" } }, 400) },
+    );
+    const err = failure(exit);
+    expect(err).toBeInstanceOf(BadQuery);
+    expect((err as BadQuery).message).toBe("bad filter");
+    expect(seen).toEqual([[JSON.stringify({ error: { message: "bad filter" } }), "bad filter"]]);
+    expect(world().calls.length).toBe(1);
+  });
+
+  test("a 400 without badRequest is the same UpstreamError as before", async () => {
+    const exit = await runTestExit(getJson(API, O), { route: () => json({ error: { message: "bad filter" } }, 400) });
+    const err = failure(exit) as UpstreamError;
+    expect(err).toBeInstanceOf(UpstreamError);
+    expect(err.status).toBe(400);
+    expect(err.reason).toBe("status");
+    expect(err.message).toBe(`bad filter (GET ${API})`);
+  });
+
+  test("badRequest returning undefined keeps the UpstreamError", async () => {
+    const exit = await runTestExit(getJson(API, { ...O, badRequest: () => undefined }), { route: () => json({ error: { message: "bad filter" } }, 400) });
+    const err = failure(exit) as UpstreamError;
+    expect(err).toBeInstanceOf(UpstreamError);
+    expect(err.status).toBe(400);
+    expect(err.message).toBe(`bad filter (GET ${API})`);
+  });
+
+  test("a mapped 400 counts nothing towards the cutoff", async () => {
+    const state = await runTest(
+      Effect.gen(function* () {
+        for (let i = 0; i < BREAKER.failures * 2; i++) yield* Effect.flip(getJson(API, { ...O, badRequest: (_b, m) => new BadQuery(m) }));
+        return yield* Breaker.use((b) => b.state("testsrc"));
+      }),
+      { route: () => json({ error: { message: "bad filter" } }, 400) },
+    );
+    expect(state).toMatchObject({ _tag: "closed" });
+    expect((state as { failures: number[] }).failures.length).toBe(0);
   });
 
   test("refuse gets the raw body and the extracted message", async () => {
