@@ -86,6 +86,34 @@ describe("document lookups", () => {
   });
 });
 
+describe("document lookups that find nothing", () => {
+  test("an empty answer is not remembered: the next call finds the document that appeared", async () => {
+    const doc = {
+      Id: "d1",
+      DocumentNummer: "2026D61434",
+      Soort: "Motie",
+      Onderwerp: "Motie",
+      Datum: "2026-11-26T00:00:00+01:00",
+      Volgnummer: 87,
+      ContentType: "application/pdf",
+      Kamerstukdossier: [{ Nummer: 37020, Toevoeging: "XIV" }],
+      HuidigeDocumentVersie: { Id: "v1", DocumentPublicatie: [{ Id: "pub1", DocumentType: "Xml", Identifier: "kst-37020-XIV-87" }] },
+      BijlageDocument: [],
+    };
+    let rows: unknown[] = [];
+    const calls = mock((url) => {
+      if (entity(url) === "Document") return json({ value: rows });
+      if (entity(url) === "DocumentPublicatie/pub1/resource") return text(fixture("motie-kst-37020-XIV-87.xml"), 200, "application/xml");
+      return undefined;
+    });
+    await expect(call("tk_text", { reference: "2026D61434" })).rejects.toThrow(/no document found/);
+    rows = [doc];
+    const found = (await call("tk_text", { reference: "2026D61434" })) as { tekst?: string };
+    expect(found.tekst).toBeTruthy();
+    expect(calls.filter((c) => new URL(c.url).pathname.endsWith("/Document"))).toHaveLength(2);
+  });
+});
+
 describe("tk_composition", () => {
   const server = (url: URL): Response | undefined => (entity(url) === "FractieZetelPersoon" ? json({ value: [] }) : undefined);
 
@@ -95,6 +123,14 @@ describe("tk_composition", () => {
     await h.session.run(TestClock.adjust("29 days"));
     await call("tk_composition", { date: "2024-05-01" });
     expect(calls).toHaveLength(1);
+  });
+
+  test("a commissie's members on a past date are cached for weeks too", async () => {
+    const calls = mock((url) => (entity(url) === "FractieZetelPersoon" ? json({ value: [] }) : entity(url) === "CommissieZetelVastPersoon" ? json({ value: [{ Persoon_Id: "p1", Functie: "Lid", CommissieZetel: { Commissie: { NaamNL: "Digitale Zaken" } } }] }) : undefined));
+    await call("tk_composition", { date: "2024-05-01", committee: "DiZa" });
+    await h.session.run(TestClock.adjust("29 days"));
+    await call("tk_composition", { date: "2024-05-01", committee: "DiZa" });
+    expect(calls).toHaveLength(2);
   });
 
   test("today is not kept long", async () => {

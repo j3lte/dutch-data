@@ -505,13 +505,14 @@ const fulltext = defineTool({
  * PDF text as a cacheable value: a scan (no text layer) is a stable fact about the file, stored as `{ scan: true }`.
  * Any other failure (download, a missing reader, a timeout) stays a failure, so it is never stored.
  */
-const pdfPublicationText = (url: string) =>
-  fileToText(url, "application/pdf").pipe(
+const pdfPublicationText = Effect.fn("tk.pdfPublicationText")(function* (url: string) {
+  return yield* fileToText(url, "application/pdf").pipe(
     Effect.catchIf(
       (e): e is NoPdfTextError => e instanceof NoPdfTextError && e.reason === "no-text",
       () => Effect.succeed({ scan: true as const }),
     ),
   );
+});
 
 /** Text of an official-publication id found by tk_fulltext_search (kst-, h-tk-, ah-tk-, blg-, stb-, …). */
 const publicationText = Effect.fn("tk.publicationText")(function* (id: string): TkFileFn<{ meta: Record<string, unknown>; text: string; bron: string }> {

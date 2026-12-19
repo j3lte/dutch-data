@@ -1,11 +1,11 @@
 /** Members, fracties, commissies, composition on a date, integrity registers. */
-import { Effect, Schema } from "effect";
+import { Clock, Effect, Schema } from "effect";
 import { fromPure, inputError } from "../../../core/errors.ts";
 import { oneOf, optBool, optStr, str } from "../../../core/schema.ts";
 import { defineTool, type ToolDef } from "../../../core/tool.ts";
 import type { Commissie, CommissieZetelPersoon, Fractie, FractieZetelPersoon, Persoon } from "../model.ts";
 import { activeOn, BASE, clean, groupBy, isGuid, list, lower, naam, nameFilter, ND, PAGE, TTL, type ListResult, type NameParts, type Tk, type TkFn } from "../odata.ts";
-import { day, nlDate, today } from "../../../lib/dates.ts";
+import { day, dayAt, nlDate } from "../../../lib/dates.ts";
 import { and, lit } from "../../../lib/odata.ts";
 import { idIn, personIds } from "../persons.ts";
 import { COMMITTEE, DAY_FIELD, member, party, since, top } from "../schemas.ts";
@@ -269,7 +269,9 @@ const composition = defineTool({
   readOnly: true,
   positional: ["date"],
   handler: Effect.fn("tk.tk_composition")(function* ({ date, party: f, committee: c, includeMembers }) {
-    const d = date ?? today();
+    const now = dayAt(yield* Clock.currentTimeMillis);
+    const d = date ?? now;
+    const ttl = d < now ? TTL.compositionPast : TTL.composition;
     const zetels = list<FractieZetelPersoon>(
       "FractieZetelPersoon",
       {
@@ -278,9 +280,9 @@ const composition = defineTool({
         $expand: `${PERSOON_NAAM},FractieZetel($select=Id;$expand=Fractie($select=Afkorting,NaamNL))`,
       },
       Number.POSITIVE_INFINITY,
-      d < today() ? TTL.compositionPast : TTL.composition,
+      ttl,
     );
-    if (c) return { datum: d, commissies: yield* committeeOn(d, c, zetels) };
+    if (c) return { datum: d, commissies: yield* committeeOn(d, c, zetels, ttl) };
     const { rows } = yield* zetels;
     return { datum: d, zetels: rows.length, fracties: seatsPerFractie(rows, Boolean(f) || Boolean(includeMembers)) };
   }),
@@ -289,7 +291,7 @@ const composition = defineTool({
 type CommissieLid = { naam: string | null; fractie: string | null; functie: string | null };
 
 /** Members of the commissie(s) matching `c` on day d, with the fractie each sat in that day. */
-const committeeOn = Effect.fn("tk.committeeOn")(function* (d: string, c: string, zetels: Tk<ListResult<FractieZetelPersoon>>): TkFn<Record<string, CommissieLid[]>> {
+const committeeOn = Effect.fn("tk.committeeOn")(function* (d: string, c: string, zetels: Tk<ListResult<FractieZetelPersoon>>, ttl: number): TkFn<Record<string, CommissieLid[]>> {
   const [z, com] = yield* Effect.all(
     [
       zetels,
@@ -305,6 +307,7 @@ const committeeOn = Effect.fn("tk.committeeOn")(function* (d: string, c: string,
           $expand: `${PERSOON_NAAM},CommissieZetel($select=Id;$expand=Commissie($select=NaamNL))`,
         },
         Number.POSITIVE_INFINITY,
+        ttl,
       ),
     ],
     { concurrency: "unbounded" },

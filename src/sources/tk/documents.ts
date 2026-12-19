@@ -66,14 +66,20 @@ export function documentFilter(q: string): string {
   throw inputError(`can't parse document reference "${q}"`, REFERENCE_HINT);
 }
 
-/** Resolve a reference to one Document row with its publications and bijlagen (1 call). */
+/**
+ * Resolve a reference to one Document row with its publications and bijlagen (1 call). The chosen row is cached, so
+ * "not found" is a failure and never stored: a number that appears upstream later is found on the next call.
+ */
 export const resolveDocument = Effect.fn("tk.resolveDocument")(function* (q: string): TkFn<Document> {
   const filter = yield* fromPure(() => and(ND, documentFilter(q)));
-  const { rows } = yield* list<Document>("Document", { $filter: filter, $select: DOC_SELECT, $expand: DOC_EXPAND, $orderby: "Datum" }, 10, TTL.documentLookup);
-  if (!rows.length) return yield* inputError(`no document found for "${q}"`, `${REFERENCE_HINT} Find numbers with tk_search or tk_fulltext_search.`);
-  // for a zaak prefer the document whose Soort is a main kind (Motie, Amendement, Brief …), not a bijlage
-  for (const r of rows) if (r.Soort !== "Bijlage") return r;
-  return rows[0] as Document;
+  const cache = yield* Cache;
+  const lookup = Effect.gen(function* () {
+    const { rows } = yield* list<Document>("Document", { $filter: filter, $select: DOC_SELECT, $expand: DOC_EXPAND, $orderby: "Datum" }, 10);
+    if (!rows.length) return yield* inputError(`no document found for "${q}"`, `${REFERENCE_HINT} Find numbers with tk_search or tk_fulltext_search.`);
+    // for a zaak prefer the document whose Soort is a main kind (Motie, Amendement, Brief …), not a bijlage
+    return rows.find((r) => r.Soort !== "Bijlage") ?? (rows[0] as Document);
+  });
+  return yield* cache.cached({ source: SOURCE_ID, key: `doclookup:${filter}`, ttlSeconds: TTL.documentLookup }, lookup);
 });
 
 export function kamerstukRef(d: Document): string | null {
