@@ -238,8 +238,10 @@ export function checkFeedBudget(est: number): void {
 }
 
 /**
- * Longest request URL sent to dataderden: it answers 7 309 characters and refuses 8 069 with HTTP 400 "request headers
- * too long" (probed 2026-12-19, period OR-lists on 47022NED; a 179-month filter alone is about 6.9 KB).
+ * Longest request URL sent to dataderden, measured on the normalised URL as sent (after fetch encodes ' as %27): it
+ * answers 7 309 characters and refuses 8 069 with HTTP 400 "request headers too long" (probed 2026-12-19, period
+ * OR-lists on 47022NED; a 179-month filter alone is about 6.9 KB). The probe lengths are the URLs as built, with ' raw
+ * (the Task 3 notes do not say more), so the wire lengths were at least that: this is the cautious side.
  */
 export const MAX_URL = 7_300;
 
