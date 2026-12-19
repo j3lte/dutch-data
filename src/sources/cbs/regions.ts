@@ -10,32 +10,42 @@ import { META_TTL_S, loadedCodes, type MetaError, type MetaServices } from "./me
 import { buildQuery, run } from "./query.ts";
 import { isGeo, matchCode } from "./select.ts";
 import { pushTo } from "../../lib/multimap.ts";
+import { GEBIEDEN, LEVEL_PREFIX } from "./tables.ts";
 import type { Cell, CodeList, Dim, Loaded, Meta } from "./types.ts";
 import { SOURCE_ID } from "./http.ts";
 import { base, norm, slug } from "../../lib/text.ts";
 
-export const GEBIEDEN = /^Gebieden in Nederland \d{4}$/;
-
 /** A gemeente: code, naam, top-level statistics (inwonertal, …) and one {code, naam, …} object per region type. */
 export type Gebied = { code: string; naam: string } & Record<string, Cell | Record<string, Cell>>;
 
+interface GebiedColumn {
+  k: string;
+  /** Slug of the column's last group. */
+  grp: string;
+  /** Slug of the column's title. */
+  titel: string;
+}
+
+/** Slugs once per column, not once per row. */
+function gebiedColumns(kolommen: Record<string, { titel: string; groep?: string }>): GebiedColumn[] {
+  return Object.entries(kolommen).map(([k, c]) => ({ k, grp: slug((c.groep ?? "").split(" › ").pop() ?? ""), titel: slug(c.titel) }));
+}
+
 /** Regions a gemeente belongs to, nested by region type (`provincies`, `corop_gebieden`, `ggd_regio_s`, …). */
-function gebiedRow(row: Record<string, Cell>, kolommen: Record<string, { titel: string; groep?: string }>): Gebied {
+function gebiedRow(row: Record<string, Cell>, cols: readonly GebiedColumn[]): Gebied {
   const out: Gebied = { code: String(row.RegioS), naam: String(row.RegioS_titel) };
-  for (const k in kolommen) {
-    const c = kolommen[k] as { titel: string; groep?: string };
-    const grp = slug((c.groep ?? "").split(" › ").pop() ?? "");
+  for (const { k, grp, titel } of cols) {
     const raw = row[k];
     const v = typeof raw === "string" ? raw.trim() : raw;
     if (v == null || v === "" || grp === "codes_en_namen_van_gemeenten") continue;
-    if (grp === "statistische_gegevens") out[slug(c.titel)] = v;
+    if (grp === "statistische_gegevens") out[titel] = v;
     else {
       let nested = out[grp];
       if (!nested || typeof nested !== "object") {
         nested = {};
         out[grp] = nested;
       }
-      nested[slug(c.titel)] = v;
+      nested[titel] = v;
     }
   }
   return out;
@@ -47,7 +57,8 @@ export const gebieden = Effect.fn("cbs.gebieden")(function* (year?: string): Eff
   const cache = yield* Cache;
   const fetch = Effect.gen(function* () {
     const r = yield* run(yield* buildQuery(t.id, { RegioS: "*" }, "*"));
-    return { modified: t.modified, rows: r.rijen.map((row) => gebiedRow(row, r.kolommen)) };
+    const cols = gebiedColumns(r.kolommen);
+    return { modified: t.modified, rows: r.rijen.map((row) => gebiedRow(row, cols)) };
   });
   const stored = yield* cache.cached({ source: SOURCE_ID, key: `gebieden:${t.id}`, ttlSeconds: META_TTL_S, valid: (v) => v.modified === t.modified }, fetch);
   return stored.rows;
@@ -166,7 +177,6 @@ function bestRegion(groups: ReadonlyMap<string, Gebied[]>): [string, Gebied[]] {
 /** Geo levels for `level` (selection prefixes). */
 export const LEVELS = ["gemeente", "provincie", "wijk", "buurt", "corop", "landsdeel", "woonplaats"] as const;
 export type Level = (typeof LEVELS)[number];
-const LEVEL_PREFIX: Readonly<Record<Level, string>> = { gemeente: "GM", provincie: "PV", wijk: "WK", buurt: "BU", corop: "CR", landsdeel: "LD", woonplaats: "WP" };
 /** Hierarchy order: a parent for `within` is looked up among the levels above the listed one. */
 const ORDER = ["NL", "LD", "PV", "CR", "GM", "WK", "BU"];
 

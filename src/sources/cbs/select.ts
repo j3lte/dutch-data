@@ -4,24 +4,20 @@
  */
 import { inputError } from "../../core/errors.ts";
 import { pushTo } from "../../lib/multimap.ts";
+import { LEVEL_PREFIX } from "./tables.ts";
 import type { Code, CodeList, Dim, Group, Measure, Meta, Sel } from "./types.ts";
 import { base, norm, slug, splitList } from "../../lib/text.ts";
 
+/** Level name (singular from LEVEL_PREFIX, plural and other region types as aliases) → code prefix. */
 const LEVEL: ReadonlyMap<string, string> = new Map(Object.entries({
+  ...LEVEL_PREFIX,
   nederland: "NL",
   land: "NL",
-  landsdeel: "LD",
   landsdelen: "LD",
-  provincie: "PV",
   provincies: "PV",
-  gemeente: "GM",
   gemeenten: "GM",
-  corop: "CR",
-  wijk: "WK",
   wijken: "WK",
-  buurt: "BU",
   buurten: "BU",
-  woonplaats: "WP",
   woonplaatsen: "WP",
   landbouwgebied: "LG",
   ggd: "GG",

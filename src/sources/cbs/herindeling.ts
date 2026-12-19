@@ -10,7 +10,7 @@ import type { Upstream } from "../../core/http/upstream.ts";
 import { findTable } from "./catalog.ts";
 import { cbsJson, V4, type CbsError } from "./http.ts";
 import { cachedMeta, type MetaError, type MetaServices } from "./meta.ts";
-import { T_BEV } from "./population.ts";
+import { T_BEV } from "./tables.ts";
 
 /** Whole gemeenten that became this gemeente on `datum` (YYYY-MM-DD), the gemeente itself included. */
 export interface Herindeling {

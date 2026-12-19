@@ -15,11 +15,12 @@ import { populationOf, type Population } from "./population.ts";
 import { planWithin, run, selCodes } from "./query.ts";
 import { assertCount, type Aggregator, type PopulationLoader } from "./rates.ts";
 import { herindelingenMany, type Herindeling } from "./herindeling.ts";
-import { GEBIEDEN, gebieden, gebiedenBron, type Gebied } from "./regions.ts";
+import { gebieden, gebiedenBron, type Gebied } from "./regions.ts";
+import { GEBIEDEN } from "./tables.ts";
 import { isGeo, isTime } from "./select.ts";
 import type { Cell, Column, Measure, Query, Result, Row } from "./types.ts";
 import { withTrend } from "./trend.ts";
-import { addNote, rankOn, vastCode } from "./util.ts";
+import { addNote, codeOf, rankOn, withoutKeys } from "./util.ts";
 
 export const AGGREGATE_TO = ["veiligheidsregio", "ggd", "arbeidsmarktregio", "corop", "provincie"] as const;
 export type AggregateTo = (typeof AGGREGATE_TO)[number];
@@ -158,13 +159,6 @@ function selectedYears(q: Query, time: string | undefined, fixedYear: number | u
   return [...ys].filter((y) => Number.isFinite(y) && y > 0);
 }
 
-/** A row's code on `dim`: its column, else the code fixed in `vast`. */
-function codeOf(r: Row, dim: string | undefined, vast: Record<string, string>): string | undefined {
-  if (!dim) return undefined;
-  const v = r[dim];
-  return typeof v === "string" ? v : vastCode({ vast }, dim);
-}
-
 /** The year of a row's period (`2025KW02` → 2025); without a time dimension the table's year, else NO_YEAR. */
 export function yearOfRow(r: Row, spec: Pick<AggSpec, "time" | "fixedYear">, vast: Record<string, string>): number {
   const y = Number(codeOf(r, spec.time, vast)?.slice(0, 4));
@@ -215,14 +209,7 @@ export function aggregateRows(rows: readonly Row[], vast: Record<string, string>
 }
 
 function accFor(accs: Map<string, Acc>, r: Row, skip: ReadonlySet<string>, region: Acc["region"], ind: Indeling, period: string): Acc {
-  const rest: Row = {};
-  const parts: Cell[] = [region.code];
-  for (const k in r) {
-    if (skip.has(k)) continue;
-    rest[k] = r[k] as Cell;
-    parts.push(r[k] as Cell);
-  }
-  const key = JSON.stringify(parts);
+  const { rest, key } = withoutKeys(r, skip, [region.code]);
   let a = accs.get(key);
   if (!a) accs.set(key, (a = { rest, region, ind, period, sums: {}, seen: new Set(), bad: new Set() }));
   return a;
@@ -276,7 +263,7 @@ const gebiedenYears = Effect.fn("cbs.gebiedenYears")(function* (): Effect.fn.Ret
 });
 
 /** Data year → the classification year used for it. */
-const pickYears = Effect.fn("cbs.pickYears")(function* (years: readonly number[]): Effect.fn.Return<Map<number, number>, MetaError, MetaServices> {
+export const pickYears = Effect.fn("cbs.pickYears")(function* (years: readonly number[]): Effect.fn.Return<Map<number, number>, MetaError, MetaServices> {
   const avail = yield* gebiedenYears();
   const now = new Date().getFullYear();
   return new Map(years.map((y) => [y, pickYear(avail, y, now)]));

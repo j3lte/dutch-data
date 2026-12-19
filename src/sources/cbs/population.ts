@@ -17,13 +17,12 @@ import { SOURCE_ID } from "./http.ts";
 import { getCodes, getMeta, type MetaError, type MetaServices } from "./meta.ts";
 import { buildQuery, run } from "./query.ts";
 import type { CatEntry, Result } from "./types.ts";
+import { KWB, T_BEV } from "./tables.ts";
 import { vastCode } from "./util.ts";
 
 type Cbs<A> = Effect.Effect<A, MetaError, MetaServices>;
 type CbsFn<A> = Effect.fn.Return<A, MetaError, MetaServices>;
 
-export const T_BEV = "03759ned";
-const KWB = /^Kerncijfers wijken en buurten \d{4}$/;
 const WB = /^(WK|BU)/;
 const REGIO = /^(GM|PV|LD|CR|NL)/;
 const REGIO_PREFIX = /^(GM|PV|LD|CR)/;

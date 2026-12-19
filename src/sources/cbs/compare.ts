@@ -12,7 +12,7 @@ import { isGeo, isTime, resolvePeriods } from "./select.ts";
 import { attachInwoners, inwonersByPeriod, rateColumn, withRates, type Aggregator, type RateTarget } from "./rates.ts";
 import { change } from "./trend.ts";
 import type { Cell, CodeList, Column, Dim, Loaded, Measure, Meta, Query, Result, Row } from "./types.ts";
-import { addNote, rankOn } from "./util.ts";
+import { addNote, rankOn, withoutKeys } from "./util.ts";
 
 export type ChangeKey = "verschil" | "verschil_pct";
 
@@ -118,14 +118,7 @@ export function pairRows(rows: readonly Row[], spec: ComparePeriods, value: stri
 
 /** The row without the `skip` keys, and a key over the remaining values (a handful of dimension columns). */
 function seriesOf(r: Row, skip: ReadonlySet<string>): { rest: Row; key: string } {
-  const rest: Row = {};
-  const parts: Cell[] = [];
-  for (const k in r) {
-    if (skip.has(k)) continue;
-    rest[k] = r[k] as Cell;
-    parts.push(r[k] as Cell);
-  }
-  return { rest, key: JSON.stringify(parts) };
+  return withoutKeys(r, skip);
 }
 
 /** Sort on the change (highest first unless ascending), rows without one last in both directions; cut to `top`. */

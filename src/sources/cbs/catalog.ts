@@ -13,6 +13,7 @@ import { and, lit, qs, type ODataPage } from "../../lib/odata.ts";
 import { escapeRegExp, norm } from "../../lib/text.ts";
 import { cbsJson, SOURCE_ID, V3_CBS, V3_DERDEN, V4, type CbsError } from "./http.ts";
 import type { CatEntry } from "./types.ts";
+import { WORD_SPLIT } from "./tables.ts";
 
 const DAY_S = 86_400;
 const MEMO_MS = 10 * 60_000;
@@ -151,6 +152,11 @@ export function catalog(): Effect.Effect<CatEntry[], CbsError, CatalogServices> 
   return Effect.map(memoized("catalog", fetchCatalog()), (i) => i.entries);
 }
 
+/** The CBS catalog by lower-case table id. Shared, do not mutate. */
+export function catalogById(): Effect.Effect<Map<string, CatEntry>, CbsError, CatalogServices> {
+  return Effect.map(memoized("catalog", fetchCatalog()), (i) => i.byId);
+}
+
 /** dataderden.cbs.nl catalog. Shared, do not mutate the entries. */
 export function catalogDerden(): Effect.Effect<CatEntry[], CbsError, CatalogServices> {
   return Effect.map(memoized("catalog-derden", fetchDerden()), (i) => i.entries);
@@ -258,7 +264,6 @@ export function searchCatalog(cat: readonly CatEntry[], q: string, o: SearchOpti
   return out;
 }
 
-const WORD_SPLIT = /[\s,;]+/;
 const PLURAL = /(en|s)$/;
 
 /** Alternatives per query word: light stemming + synonyms, compiled once (gemeenten→gemeente, regio covers gemeente/provincie titles). */
@@ -313,7 +318,7 @@ export interface DescriptionHit {
 /** Server-side search in v4 dataset descriptions (titles often omit the topic, e.g. werkloosheid). 1 call, cached 24 h. */
 export const searchDescriptions = Effect.fn("cbs.searchDescriptions")(function* (q: string, all = false, top = 15): Effect.fn.Return<DescriptionHit[], CbsError, Upstream | Cache> {
   const terms = norm(q)
-    .split(/[\s,;]+/)
+    .split(WORD_SPLIT)
     .filter((w) => w.length > 2);
   if (!terms.length) return [];
   const f = and(...terms.map((w) => `contains(tolower(Description),${lit(w)})`), !all && "Status eq 'Regulier'");

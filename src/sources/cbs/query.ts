@@ -14,6 +14,7 @@ import { CBS, SOURCE_ID, V4_PAGE, v4All, v4Parallel, type CbsError } from "./htt
 import { getCodes, getMeta, loadedCodes, v4Base, type MetaError, type MetaServices } from "./meta.ts";
 import { defaultCode, isTime, pad, resolveMeasures, resolveSel } from "./select.ts";
 import type { Cell, CodeList, Column, Dim, Loaded, Measure, Meta, Query, Result, Row, Sel } from "./types.ts";
+import { rankOn } from "./util.ts";
 
 const PROVISIONAL = /voorlopig|nader voorlopig|provisional/i;
 
@@ -567,11 +568,7 @@ export function isExpanded(s: Sel | undefined): boolean {
 
 /** The `top.n` rows with a number in column `k`, highest first (lowest with `desc` false). */
 export function rankRows(rows: readonly Row[], k: string, top: { n: number; desc: boolean }): Row[] {
-  const sign = top.desc ? -1 : 1;
-  return rows
-    .filter((r) => typeof r[k] === "number")
-    .sort((a, b) => sign * ((a[k] as number) - (b[k] as number)))
-    .slice(0, top.n);
+  return rankOn(rows, k, { top: top.n, ascending: !top.desc, valued: true }).rows;
 }
 
 /** Selected periods whose status is (nader) voorlopig / provisional. */

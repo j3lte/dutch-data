@@ -14,9 +14,9 @@ import { geoSel } from "./regions.ts";
 import { isGeo, matchCode } from "./select.ts";
 import type { CatEntry, Dim, Measure, Meta, Result } from "./types.ts";
 import { norm, splitList } from "../../lib/text.ts";
+import { KWB } from "./tables.ts";
 import { addNote, vastCode } from "./util.ts";
 
-export const KWB = /^Kerncijfers wijken en buurten \d{4}$/;
 const YEAR_SUFFIX = /\d{4}$/;
 const WIJK_BUURT = /^(WK|BU)/;
 
