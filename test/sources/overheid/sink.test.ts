@@ -101,11 +101,11 @@ describe("sink keeps only what the answer needs", () => {
   });
   test("group + count and group + order are unchanged", () => {
     expect(run(rows, spec({ group: ["land"], count: true })).rijen).toEqual([
-      { land: "Zweden", aantal: 2 },
       { land: "Aruba", aantal: 3 },
+      { land: "Zweden", aantal: 2 },
       { land: "Ierland", aantal: 1 },
       { land: "Ärland", aantal: 1 },
-    ].sort((a, b) => b.aantal - a.aantal));
+    ]);
     expect(run(rows, spec({ group: ["jaar"], agg: { fn: "sum", veld: "n" }, order: { veld: "jaar", desc: false } })).rijen).toEqual([
       { jaar: "2024", sum_n: 5 },
       { jaar: "2025", sum_n: 38 },

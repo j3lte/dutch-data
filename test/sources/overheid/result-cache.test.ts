@@ -3,10 +3,11 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Effect, Schema } from "effect";
+import { TestClock } from "effect/testing";
 import { UpstreamSettings } from "../../../src/core/http/settings.ts";
 import type { ToolDef, ToolServices } from "../../../src/core/tool.ts";
 import { source } from "../../../src/sources/overheid/index.ts";
-import { json, runTest, text, world, type Route } from "../../support/effect.ts";
+import { drive, json, runTest, text, world, type Route } from "../../support/effect.ts";
 
 const FIX = join(import.meta.dirname, "..", "..", "fixtures", "overheid");
 const PUBLIC = "https://93.184.216.34";
@@ -44,7 +45,10 @@ function fetched(part: string): number {
 }
 
 const CSV = `${PUBLIC}/d.csv`;
-const csvRoute: Route = () => text("a,b\n1,x\n2,y\n3,x\n", 200, "text/csv");
+function csvResponse(): Response {
+  return text("a,b\n1,x\n2,y\n3,x\n", 200, "text/csv");
+}
+const csvRoute: Route = () => csvResponse();
 
 function ogcRoute(): Route {
   return (u) => {
@@ -100,7 +104,7 @@ describe("overheid_query result cache", () => {
   });
   test("a failed scan is not stored", async () => {
     let n = 0;
-    const route: Route = () => (++n === 1 ? text("nope", 404, "text/plain") : csvRoute(new URL(CSV), undefined as never));
+    const route: Route = () => (++n === 1 ? text("nope", 404, "text/plain") : csvResponse());
     const r = await session(
       route,
       Effect.gen(function* () {
@@ -110,6 +114,45 @@ describe("overheid_query result cache", () => {
     );
     expect(r).toMatchObject({ totaal: 3 });
     expect(fetched("d.csv")).toBe(2);
+  });
+  test("TTL: rows 15 min, count 60 min; stale fallback up to 1 h after the fetch", async () => {
+    const MIN = 60_000;
+    let down = false;
+    const route: Route = () => (down ? text("down", 500, "text/plain") : csvResponse());
+    const rowsQ = { dataset: CSV, limit: 2 };
+    const countQ = { dataset: CSV, count: true };
+    const marks: number[] = [];
+    await runTest(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(Date.now()); // where `drive` puts the clock, so it never jumps it later
+        yield* callE(rowsQ);
+        yield* callE(countQ);
+        yield* TestClock.adjust(14 * MIN);
+        yield* callE(rowsQ);
+        marks.push(fetched("d.csv")); // 2: both still cached
+        yield* TestClock.adjust(2 * MIN); // 16 min
+        yield* callE(rowsQ);
+        marks.push(fetched("d.csv")); // 3: rows refetched
+        yield* TestClock.adjust(43 * MIN); // 59 min
+        yield* callE(countQ);
+        marks.push(fetched("d.csv")); // 3: count still cached
+        yield* TestClock.adjust(2 * MIN); // 61 min
+        yield* callE(countQ);
+        marks.push(fetched("d.csv")); // 4: count refetched
+        // stale fallback: a row result stays usable 1 h after its fetch (15 min fresh + 45 min stale)
+        const lastQ = { dataset: CSV, limit: 1 };
+        const first = yield* callE(lastQ);
+        down = true;
+        yield* TestClock.adjust(40 * MIN);
+        const stale = yield* drive(callE(lastQ)); // 25 min past expiry, 40 after the fetch
+        expect(stale).toEqual(first);
+        yield* TestClock.adjust(25 * MIN);
+        const failed = yield* drive(Effect.exit(callE(lastQ))); // 65 min after the fetch
+        expect(failed._tag).toBe("Failure");
+      }),
+      { route, clock: "test" },
+    );
+    expect(marks).toEqual([2, 3, 3, 4]);
   });
   test("catalog search: another top is served from the same cached page (a prefix of it)", async () => {
     const route: Route = (u) => (u.pathname.endsWith("/package_search") ? json(JSON.parse(readFileSync(join(FIX, "package-search.json"), "utf8"))) : undefined);
