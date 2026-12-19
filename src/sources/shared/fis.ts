@@ -108,6 +108,11 @@ function project(r: Raw, soort: FisType): FisObject | null {
   };
 }
 
+function projected(r: Raw, soort: FisType): FisObject[] {
+  const o = project(r, soort);
+  return o ? [o] : [];
+}
+
 const fetchGeneration = Effect.fn("shared.fis.fetchGeneration")(function* (c: FisCaller): Effect.fn.Return<number, FisErr, Upstream> {
   const url = `${FIS}/geogeneration`;
   const r = yield* (yield* Upstream).json<{ GeoGeneration?: unknown }>({ source: c.source, url, breakerKey: c.breakerKey, throttle: { key: c.breakerKey, perSecond: 2 } });
@@ -181,10 +186,7 @@ const generational = Effect.fn("shared.fis.generational")(function* <B>(c: FisCa
 });
 
 export const fisList = Effect.fn("shared.fis.list")(function* (c: FisCaller, type: FisType): Effect.fn.Return<FisObject[], FisErr, Upstream | Cache | Memo> {
-  return yield* generational(c, type, (r) => {
-    const o = project(r, type);
-    return o ? [o] : [];
-  }, type);
+  return yield* generational(c, type, (r) => projected(r, type), type);
 });
 
 export const fairwayNames = Effect.fn("shared.fis.fairways")(function* (c: FisCaller): Effect.fn.Return<Map<number, string>, FisErr, Upstream | Cache | Memo> {

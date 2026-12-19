@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { FIS, fairwayNames, fisList, operatingTimes } from "../../../src/sources/shared/fis.ts";
 import { UpstreamError } from "../../../src/core/errors.ts";
+import { latch, proveTwoAtATime } from "../../support/latch.ts";
 import { drive, json, runDriven, testSession, text, world } from "../../support/effect.ts";
 import type { Route } from "../../support/effect.ts";
 
@@ -160,22 +161,16 @@ describe("fisList: per-page cache and concurrency", () => {
     }
   });
 
-  test("pages after the first load two at a time", async () => {
-    let live = 0;
-    let peak = 0;
-    const route: Route = async (u) => {
+  test("pages after the first load exactly two at a time", async () => {
+    const pages: Route = (u) => {
       if (u.pathname.endsWith("/geogeneration")) return json({ GeoGeneration: 7 });
-      live++;
-      peak = Math.max(peak, live);
-      await new Promise((r) => setTimeout(r, 30));
-      live--;
       const offset = Number(u.searchParams.get("offset"));
       return json({ TotalCount: 3000, Result: Array.from({ length: 500 }, (_, i) => bridge(offset + i)) });
     };
-    const list = await runDriven(fisList(C, "bridge"), { route });
+    const l = latch(pages, (u) => !u.pathname.endsWith("/geogeneration") && u.searchParams.get("offset") !== "0");
+    const [list] = await runDriven(Effect.all([fisList(C, "bridge"), proveTwoAtATime(l)], { concurrency: 2 }), { route: l.route });
     expect(list).toHaveLength(3000);
-    expect(peak).toBeLessThanOrEqual(2);
-    expect(peak).toBe(2);
+    expect(l.peak()).toBe(2);
   });
 });
 

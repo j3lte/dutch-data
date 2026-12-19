@@ -3,6 +3,7 @@ import { Effect } from "effect";
 import { CacheStore } from "../../../src/core/cache/store.ts";
 import { gdrForm } from "../../../src/sources/shared/gdr.ts";
 import { vildPoints } from "../../../src/sources/shared/vild.ts";
+import { latch, proveTwoAtATime } from "../../support/latch.ts";
 import { json, runDriven, world } from "../../support/effect.ts";
 import type { Route } from "../../support/effect.ts";
 
@@ -34,20 +35,16 @@ describe("vildPoints", () => {
     expect([...m.keys()].sort()).toEqual([1501, 1600]);
     expect(m.get(1600)).toEqual({ code: 1600, weg: "A2", naam: null, eerste: "Martinus Nijhoffbrug", tweede: "Waal", lat: 51.81, lon: 5.26 });
   });
-  test("pages after the first load two at a time", async () => {
-    let live = 0;
-    let peak = 0;
-    const slow: Route = async (u, call) => {
-      live++;
-      peak = Math.max(peak, live);
-      await new Promise((r) => setTimeout(r, 30));
-      live--;
-      return vild(u, call);
+  test("pages after the first load exactly two at a time", async () => {
+    const big: Route = (u, call) => {
+      const f = new URLSearchParams(call.body ?? "");
+      const off = Number(f.get("resultOffset") ?? 0);
+      return json({ features: Array.from({ length: 1000 }, (_, i) => ({ attributes: { loc_nr: off + i }, geometry: { x: 5, y: 52 } })), exceededTransferLimit: off < 5000 }, 200);
     };
-    const m = await runDriven(vildPoints(C, [1501]), { route: slow });
-    expect(m.size).toBe(1);
-    expect(offsets()).toEqual(["0", "1000", "2000"]);
-    expect(peak).toBe(2);
+    const l = latch(big, (_u, call) => new URLSearchParams(call.body ?? "").get("resultOffset") !== "0");
+    const [m] = await runDriven(Effect.all([vildPoints(C, [1, 5999]), proveTwoAtATime(l)], { concurrency: 2 }), { route: l.route });
+    expect(m.size).toBe(2);
+    expect(l.peak()).toBe(2);
   });
   test("a second lookup in the same process makes no request", async () => {
     const m = await runDriven(Effect.flatMap(vildPoints(C, [1501]), () => vildPoints(C, [1502, 3000])), { route: vild });
@@ -65,7 +62,7 @@ describe("vildPoints", () => {
         yield* vildPoints(C, [1501]);
         const form = new URLSearchParams(world().calls[0]?.body ?? "");
         const q = { service: "vild", layer: 1, where: form.get("where") ?? "", outFields: (form.get("outFields") ?? "").split(","), geometry: true, orderBy: "loc_nr", limit: 1000, offset: 0 };
-        return yield* (yield* CacheStore).get("ndw", `gdr:vild/1?${gdrForm(q)}`);
+        return yield* (yield* CacheStore).get("ndw", `gdr2:vild/1?${gdrForm(q)}`);
       }),
       { route: vild },
     );

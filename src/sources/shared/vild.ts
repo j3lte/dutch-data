@@ -48,13 +48,16 @@ const loadTable = Effect.fn("shared.vild.table")(function* (c: GdrCaller): Effec
     }
   };
   // the first page says whether there is a next one; the rest follow two at a time (the throttle's rate), bounded in
-  // case the server never says "done". The end can fall on the first of a pair: one empty page at most.
-  let last = yield* page(c, 0);
-  add(last);
-  for (let i = 1; i < MAX_PAGES && last.more && last.features.length > 0; i += 2) {
+  // case the server never says "done". The total is unknown until the last page,
+  // so the end can fall on the first of a pair: one empty page at most (a count request would cost one as well).
+  const first = yield* page(c, 0);
+  add(first);
+  let more = first.more && first.features.length > 0;
+  for (let i = 1; i < MAX_PAGES && more; i += 2) {
     const pair = yield* Effect.forEach([i, i + 1].filter((n) => n < MAX_PAGES), (n) => page(c, n * PAGE), { concurrency: 2 });
     for (const r of pair) add(r);
-    last = pair[pair.length - 1] as GdrResult;
+    const tail = pair.at(-1);
+    more = tail !== undefined && tail.more && tail.features.length > 0;
   }
   return out;
 });
