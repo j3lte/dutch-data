@@ -22,7 +22,7 @@ import { buildQuery, plan, run } from "../../../src/sources/cbs/query.ts";
 import type { Result } from "../../../src/sources/cbs/types.ts";
 import { GEBIEDEN_REQUESTS_PER_YEAR, GEBIEDEN_V3_REQUESTS } from "../../../src/sources/cbs/aggregate.ts";
 import { fakeCbs } from "../../fixtures/cbs/fake.ts";
-import { ALL_TABLES, POLITIE } from "../../fixtures/cbs/tables.ts";
+import { ALL_TABLES, GEBIEDEN_2012, MISDRIJVEN, POLITIE } from "../../fixtures/cbs/tables.ts";
 import { drive, json, testSession, type FetchCall, type Route, type TestSession } from "../../support/effect.ts";
 import { expectParity } from "../../support/parity.ts";
 
@@ -717,11 +717,13 @@ describe("cbs_region: Gebieden in Nederland before 2013 (v3)", () => {
     expect(e).toMatchObject({ _tag: "UpstreamError", status: 500 });
     expect(calls.some((c) => c.url.includes("/TypedDataSet"))).toBe(false);
   });
-  test("safety net: a 2013+ table whose v4 Observations 404 is tried on v3", async () => {
-    const inner = route;
-    route = (u, c) => (u.hostname === "datasets.cbs.nl" && u.pathname.endsWith("/86059NED/Observations") ? new Response("{}", { status: 404 }) : inner(u, c));
-    await call("cbs_region", { year: "2025" }).catch(() => undefined);
-    expect(calls.some((c) => c.url.includes("opendata.cbs.nl") && c.url.includes("86059NED"))).toBe(true);
+  test("safety net: a 2013+ table whose v4 Observations 404 is read through v3, rows normalised", async () => {
+    // 2025 served like an old table: v4 metadata fine, Observations 404, the data on v3
+    route = fakeCbs(ALL_TABLES.map((t) => (t.id === "86059NED" ? { ...GEBIEDEN_2012, id: t.id, title: t.title } : t)));
+    const r = await call<Record<string, unknown>>("cbs_region", { name: "Utrecht (PV)", year: "2025" });
+    expect(r).toMatchObject({ code: "PV26", aantal: 2 });
+    expect(r.gemeenten).toEqual([{ code: "GM0344", naam: "Utrecht" }, { code: "GM0307", naam: "Amersfoort" }]);
+    expect(calls.some((c) => c.url.includes("opendata.cbs.nl") && c.url.includes("86059NED") && c.url.includes("TypedDataSet"))).toBe(true);
   });
   test("cached under the same key as the 2013+ years: the second call makes no request", async () => {
     await call("cbs_region", { year: "2012" });
@@ -1312,6 +1314,13 @@ describe("aggregateTo", () => {
     const n = calls.length;
     await call("cbs_query", { ...Q, period: "2012" });
     expect(calls.slice(n).filter((c) => /81498NED/.test(c.url) && c.url.includes("datasets.cbs.nl"))).toEqual([]);
+  });
+  test("trend: a region with no data row in a period but still in that period's indeling is not a gap", async () => {
+    // both VR13 gemeenten (GM0363, GM0362) are empty in 2025: their rows are dropped, VR13 is still numbered in 2025
+    route = fakeCbs(ALL_TABLES.map((t) => (t.id === "85999NED" ? { ...t, value: (o) => (o.Perioden === "2025JJ00" && (o.RegioS === "GM0363" || o.RegioS === "GM0362") ? null : MISDRIJVEN.value?.(o) ?? null) } : t)));
+    const r = await call("cbs_query", { ...Q, period: "2025,2026" });
+    expect(r.rijen.map((x) => [x.RegioS, x.Perioden])).toContainEqual(["VR13", "2026JJ00"]);
+    expect(r.let ?? "").not.toContain("not in every period's indeling");
   });
   test("a year v4 does not list (1996) costs only the v3 requests", async () => {
     const q = { table: "85997NED", measures: "M1", aggregateTo: "provincie" };
