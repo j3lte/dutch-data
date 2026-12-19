@@ -86,6 +86,17 @@ describe("rws_water_now", () => {
     expect(body.AquoPlusWaarnemingMetadataLijst).toEqual([{ AquoMetadata: { Compartiment: { Code: "OW" }, Grootheid: { Code: "WATHTE" } } }]);
     expect(new Set(r.waarnemingen.map((w) => w.locatie))).toEqual(new Set(["lobith.bovenrijn.tolkamer", "hoekvanholland"]));
   });
+  test("the same locations in another order are one stored answer", async () => {
+    const r = await runDriven(
+      Effect.gen(function* () {
+        yield* callE("rws_water_now", { locaties: ["Lobith", "hoekvanholland"] });
+        yield* callE("rws_water_now", { locaties: ["hoekvanholland", "Lobith"] });
+        return world().calls.filter((c) => c.url.includes("OphalenLaatsteWaarnemingen")).length;
+      }),
+      { route: latestRoute },
+    );
+    expect(r).toBe(1);
+  });
   test("more than 10 locations: refused by the schema", async () => {
     const e = await fails("rws_water_now", { locaties: Array.from({ length: 11 }, (_, i) => `x${i}`) }, latestRoute);
     expect(e).toBeInstanceOf(Schema.SchemaError);

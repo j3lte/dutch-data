@@ -45,7 +45,9 @@ export const waterNow = Effect.fn("rws.waterNow")(function* (i: { locaties: read
   const want = { grootheid: i.grootheid, compartiment: i.compartiment };
   const locs = yield* resolveAll(i.locaties, want);
   const body = { LocatieLijst: locs.map((l) => ({ Code: l.code })), AquoPlusWaarnemingMetadataLijst: [{ AquoMetadata: aquo(want) }] };
-  const raw = yield* ddapiQuery("/ONLINEWAARNEMINGENSERVICES/OphalenLaatsteWaarnemingen", body, 30_000, { key: `latest:${JSON.stringify(body)}`, ttlSeconds: 300, staleSeconds: 3_600 });
+  // the key names the locations sorted: the same set in another order is the same answer
+  const key = `latest:${JSON.stringify({ ...body, LocatieLijst: locs.map((l) => l.code).sort() })}`;
+  const raw = yield* ddapiQuery("/ONLINEWAARNEMINGENSERVICES/OphalenLaatsteWaarnemingen", body, 30_000, { key, ttlSeconds: 300, staleSeconds: 3_600 });
   const rows = latestRows(yield* fromPure(() => checked(raw)));
   return { bron: "Rijkswaterstaat WaterWebservices (DD-API)", waarnemingen: rows, ...missingNote(locs, rows) };
 });
