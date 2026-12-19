@@ -127,7 +127,8 @@ error instead of waiting.
 One SQLite file per source in `CACHE_DIR` (`/data` in the image), WAL mode, bounded per source and pruned
 automatically. Several instances may share a volume on one host (SQLite locking); don't share it over NFS. The
 cache format is versioned: the first start of a release with a new format wipes the old files once and starts
-empty. Bodies of 4 KB and up are stored compressed (zstd, or gzip on a runtime without it). Two versions with
+empty. Bodies of 4 KB and up are stored compressed (zstd, or gzip on a runtime without it); zstd rows written by another
+runtime read as a miss on a runtime without zstd (Bun 1.2.x), so they are refetched, never an error. Two versions with
 different cache formats on one `CACHE_DIR` wipe each other's files while both run (each sees the other's format as
 foreign), so give each version its own directory.
 

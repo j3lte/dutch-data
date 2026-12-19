@@ -63,11 +63,10 @@ algorithms, fewest requests) apply to every source.
      `staleSeconds` when that is wrong for the data: 1 h for anything about people (missing or wanted persons) or
      live schedules, whatever the TTL. A live call that should still have a fallback can use `ttlSeconds: 0` with a
      `staleSeconds`.
-   - `valid` on the cache route (`cache: { key, ttlSeconds, valid }`) is checked on a fetched value before it is
+   - `valid` on the cache route (`cache: { key, ttlSeconds, valid }`) is checked on the fetcher's value before it is
      stored: a value that fails it is returned to the caller but not stored, so it cannot replace the row that serves
-     as fallback. It is checked again on a stored value, which then counts as a miss, not as a fallback.
-     `valid` runs on the fetcher's value before storing and on the JSON round-trip on a hit, so it must accept plain
-     JSON data and must not depend on Date objects or undefined fields.
+     as fallback. It is checked again on a stored value (after the JSON round-trip), which then counts as a miss, not
+     as a fallback, so it must accept plain JSON data and must not depend on Date objects or undefined fields.
    - `timeoutMs` per attempt for slow endpoints (default 15 s); see `deadlineSeconds` above.
    - `throttle: { key, perSecond }` for documented rate limits.
    - `breakerKey` per upstream host when the source talks to more than one (`politie-pdok`, `tk-sru`,

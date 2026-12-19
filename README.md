@@ -315,7 +315,7 @@ both run: give each its own directory.
 dutch-data cache stats
 dutch-data cache clear cbs      # one source
 dutch-data cache clear          # everything
-dutch-data cache query cbs "select key, length(body) from entries limit 5"   # ad-hoc SQL, table `entries`
+dutch-data cache query cbs "select key, bytes, raw_bytes from entries limit 5"   # ad-hoc SQL, table `entries`
 ```
 
 **When a source is down.** A failed upstream call (network error, timeout, 5xx, 429 after retries) answers from the

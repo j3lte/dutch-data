@@ -44,7 +44,12 @@ export function encodeBody(
  * `rawBytes` bounds the output (`maxOutputLength`: Bun and Node both throw ERR_BUFFER_TOO_LARGE past it), so a
  * corrupt row cannot allocate without limit; `decodeBody` turns that throw into a miss.
  */
-function inflate(data: Uint8Array | string, codec: Codec, hasZstd: boolean, rawBytes: number): Uint8Array | string | undefined {
+function inflate(
+  data: Uint8Array | string,
+  codec: Codec,
+  hasZstd: boolean,
+  rawBytes: number,
+): Uint8Array | string | undefined {
   if (codec === "none") return typeof data === "string" ? data : undefined;
   if (typeof data === "string") return undefined;
   const maxOutputLength = Math.max(1, rawBytes);
@@ -67,7 +72,7 @@ export function decodeBody(
   try {
     const out = inflate(data, codec, hasZstd, rawBytes);
     if (out === undefined) return undefined;
-    if (typeof out === "string") return encoder.encode(out).length === rawBytes ? out : undefined;
+    if (typeof out === "string") return Buffer.byteLength(out, "utf8") === rawBytes ? out : undefined;
     return out.length === rawBytes ? decoder.decode(out) : undefined;
   } catch {
     return undefined;

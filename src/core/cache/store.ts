@@ -35,7 +35,6 @@ import { join } from "node:path";
 import { Clock, Context, Effect, Layer, Semaphore } from "effect";
 import { isBusyDbError, isDamagedDbError, type SqliteDb } from "../../db/index.ts";
 import { AppConfig } from "../config.ts";
-import { type Codec, decodeBody, encodeBody } from "./codec.ts";
 import { type DbOpenError, SqliteFiles } from "../db.ts";
 import { ToolInputError } from "../errors.ts";
 import {
@@ -53,6 +52,7 @@ import {
   sizeOf,
   type Tried,
 } from "../sqlite-file.ts";
+import { type Codec, decodeBody, encodeBody } from "./codec.ts";
 
 export const CACHE_SCHEMA_VERSION = 3;
 /** `PRAGMA application_id` of every cache file: "ddca" (dutch-data cache). Fits a signed 32-bit integer. */
@@ -99,6 +99,9 @@ const ROW_UPSERT =
  * short too), while a long-lived row saves requests for longer. Keeping the short one would only trade a long-lived
  * row for one that has to be fetched again soon anyway. The row a put just wrote can be the one its own prune evicts:
  * acceptable, since the caller already has its value and a prune only runs when the file is over budget.
+ * Routes with `ttlSeconds: 0` plus `staleSeconds` are fallback-only from the moment they are written, so in a file
+ * full of long-lived fresh rows they are the first to go, possibly in the same put that wrote them. Accepted for the
+ * same reason: a prune only runs over budget, and the caller already has its value.
  * The sort is a full temp b-tree either way (EXPLAIN QUERY PLAN: no index serves this order), once per prune.
  */
 function rowsOverBudget(from: string): string {
@@ -131,8 +134,6 @@ export interface Row {
   key: string;
   /** `Kind` of what `body` holds; any other string was written by another version. */
   kind: string;
-  /** The decoded text; "" when this runtime cannot read the row (callers that parse it treat that as damage). */
-  readonly body: string;
   /**
    * The decoded text, or undefined when this runtime cannot read the row: unknown codec, failed decode, wrong
    * length.
@@ -403,6 +404,11 @@ const openSteps = Effect.fn("core.openSteps")(function* (st: State, h: Handle): 
   return { kind: "fail", reason: "cache file keeps changing under us" } as const;
 });
 
+/** The file could not be opened and the retry window has not passed: the cache is unusable for now. */
+function unusableUntilRetry(h: Handle, now: number): boolean {
+  return h.db === null && now < h.retryAt;
+}
+
 /** The open handle, null while the cache for this source is unusable, or BUSY (retry later). */
 function openHandle(st: State, h: Handle): Effect.Effect<SqliteDb | null | typeof BUSY> {
   // fast path without the lock: an open handle is only replaced under it
@@ -413,7 +419,7 @@ const openLocked = Effect.fn("core.openLocked")(
   function* (st: State, h: Handle): Effect.fn.Return<SqliteDb | null | typeof BUSY> {
     if (h.db) return h.db;
     const now = yield* Clock.currentTimeMillis;
-    if (h.db === null && now < h.retryAt) return null;
+    if (unusableUntilRetry(h, now)) return null;
     const step = yield* openSteps(st, h);
     if (step.kind === "busy") return BUSY;
     if (step.kind === "ok") {
@@ -502,14 +508,12 @@ function toRow(raw: RawRow): Row {
     freshUntil: raw.freshUntil,
     staleUntil: raw.staleUntil,
     read,
-    get body() {
-      return read() ?? "";
-    },
   };
 }
 
 /** A body ready to store: its `kind`, and `encodeBody`'s data, codec and raw length. */
 interface Encoded extends NewRow {
+  kind: string;
   data: Uint8Array | string;
   codec: Codec;
   rawBytes: number;
@@ -517,7 +521,7 @@ interface Encoded extends NewRow {
 
 function encodeRow(row: NewRow): Encoded {
   const { data, codec, rawBytes } = encodeBody(row.body);
-  return { ...row, data, codec, rawBytes };
+  return { ...row, kind: row.kind ?? "json", data, codec, rawBytes };
 }
 
 function storedBytes(data: Uint8Array | string): number {
@@ -533,7 +537,7 @@ function putRow(db: SqliteDb, h: Handle, row: Encoded, maxMb: number, now: numbe
     db.prepare("DELETE FROM entries WHERE key = ?").run(row.key);
     return false;
   }
-  db.prepare(ROW_UPSERT).run(row.key, row.data, row.kind ?? "json", row.codec, row.rawBytes, row.fetchedAt, row.freshUntil, row.staleUntil, bytes);
+  db.prepare(ROW_UPSERT).run(row.key, row.data, row.kind, row.codec, row.rawBytes, row.fetchedAt, row.freshUntil, row.staleUntil, bytes);
   // counted only once this put is through: a put retried after SQLITE_BUSY (upsert done, prune check not) would
   // otherwise count its bytes twice
   const written = h.written + bytes;
@@ -654,11 +658,14 @@ function get(st: State, disabled: boolean, source: string, key: string): Effect.
 const put = Effect.fn("core.store.put")(function* (st: State, disabled: boolean, source: string, row: NewRow): Effect.fn.Return<void> {
   if (disabled) return;
   const maxMb = maxMbOf(st, source);
+  // a file that cannot be opened yet would only waste the compression: withDb would skip the row anyway
+  const handle = yield* handleFor(st, source);
+  if (unusableUntilRetry(handle, yield* Clock.currentTimeMillis)) return;
   // compressed once, outside the busy retries; an encode failure (zlib out of memory) skips the put like any
   // other cache trouble
-  const encoded = yield* Effect.try(() => encodeRow(row)).pipe(Effect.option);
-  if (encoded._tag === "None") return yield* logWarn("cache value could not be encoded, not stored", { source });
-  const stored = yield* withDb(st, source, true, (db, h, now) => putRow(db, h, encoded.value, maxMb, now));
+  const encoded = yield* Effect.result(Effect.try(() => encodeRow(row)));
+  if (encoded._tag === "Failure") return yield* logWarn("cache value could not be encoded, not stored", { source, error: errorText(encoded.failure) });
+  const stored = yield* withDb(st, source, true, (db, h, now) => putRow(db, h, encoded.success, maxMb, now));
   if (!stored) yield* Effect.logDebug("cache value larger than maxMb, not stored").pipe(Effect.annotateLogs({ source, maxMb }));
 });
 

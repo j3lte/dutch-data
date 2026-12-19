@@ -38,7 +38,7 @@ import { Cache, type CacheRoute } from "../cache/cache.ts";
 import { attemptBudget, fitsBudget } from "../deadline.ts";
 import { SourceUnavailable, UpstreamError, type UpstreamReason } from "../errors.ts";
 import { checkPublicUrl, detectPinning, HostResolver, isNotPublicRefusal, pinnedWire, type Pinning, type Wire } from "./public-url.ts";
-import { UpstreamSettings } from "./settings.ts";
+import { UpstreamSettings, type UpstreamSettingsShape } from "./settings.ts";
 import { throttleWait, type Slots, type ThrottleSpec } from "./throttle.ts";
 
 export interface RequestSpec {
@@ -483,7 +483,7 @@ const exchange = Effect.fn("core.exchange")(function* <A>(ctx: Ctx, x: Exchange,
 });
 
 /** One exchange's state; `read`/`scan` start it with the clock and no retries, `run` with its own retries. */
-function exchangeFor(ctx: Ctx, spec: RequestSpec, settings: { timeoutMs: number }, started: number, retries: number): Exchange {
+function exchangeFor(ctx: Ctx, spec: RequestSpec, settings: Pick<UpstreamSettingsShape, "timeoutMs">, started: number, retries: number): Exchange {
   return {
     spec,
     first: firstHop(spec),
