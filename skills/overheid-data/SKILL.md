@@ -103,7 +103,8 @@ descending. `type` forces the access type of a direct URL it can't be guessed fr
   `resource`. A multi-layer service needs `layer` (the error lists them).
 - Geometry-heavy OGC/WFS scans (group/order/non-queryable filters) download full features: filter server-side first.
 - Values come back as the source types them (Socrata and CSV: strings, except aggregates).
-- Output is capped at ~250 KB of rows (`let` says when it was cut); CSV downloads stop at 50 MB, and an unterminated quoted field at 4 MB (the rows so far come back with a note). `overheid_ckan`
+- Output is capped at ~250 KB of rows (`let` says when it was cut); CSV downloads stop at 50 MB, and an unterminated
+  quoted field at 4 MB (the rows so far come back with a note). `overheid_ckan`
   output is capped the same way (`let` names what was cut: narrow with rows/fl, facet.limit, or limit/offset for
   package_list and organization_list). `overheid_get` refuses binary files (PDF, images, zip, Office); an
   `application/octet-stream` answer is read and refused only when its body is binary (JSON and text files are often
