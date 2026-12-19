@@ -4,7 +4,8 @@
  * Disk-cached for 24 h; the parsed catalog and its id index are also kept in memory for a few minutes, because
  * every tool call resolves a table id through it (≈6 000 entries, 2 MB of JSON).
  */
-import { Effect } from "effect";
+import { Clock, Effect } from "effect";
+import { dayAt } from "../../lib/dates.ts";
 import { Cache } from "../../core/cache/cache.ts";
 import { inputError, type ToolInputError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
@@ -182,7 +183,7 @@ export const latestTable = Effect.fn("cbs.latestTable")(function* (re: RegExp, y
   for (const e of yield* catalog()) if (e.lang === "nl" && re.test(e.title) && (!year || e.title.includes(year))) xs.push({ e, y: yearOf(e) });
   if (!xs.length) return yield* inputError(`no CBS table matches ${re}${year ? ` for ${year}` : ""}`);
   // tables titled with a future year (e.g. "Gebieden in Nederland 2027") are early, partial releases
-  const now = new Date().getFullYear();
+  const now = Number(dayAt(yield* Clock.currentTimeMillis).slice(0, 4)); // Amsterdam year, from the Effect clock
   const current = year ? xs : xs.filter((x) => x.y <= now);
   const pick = current.length ? current : xs;
   pick.sort((a, b) => b.y - a.y || b.e.modified.localeCompare(a.e.modified));

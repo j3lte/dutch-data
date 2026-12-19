@@ -6,7 +6,8 @@
  * a denominator per gemeente to weight by, which a table rarely carries. A region with a member gemeente without a
  * value (secret, missing, not selected) is null and names it: a partial sum would look like a real total.
  */
-import { Effect } from "effect";
+import { Clock, Effect } from "effect";
+import { dayAt } from "../../lib/dates.ts";
 import { fromPure, inputError } from "../../core/errors.ts";
 import { num, round } from "../../lib/numbers.ts";
 import { catalog } from "./catalog.ts";
@@ -265,7 +266,7 @@ const gebiedenYears = Effect.fn("cbs.gebiedenYears")(function* (): Effect.fn.Ret
 /** Data year → the classification year used for it. */
 export const pickYears = Effect.fn("cbs.pickYears")(function* (years: readonly number[]): Effect.fn.Return<Map<number, number>, MetaError, MetaServices> {
   const avail = yield* gebiedenYears();
-  const now = new Date().getFullYear();
+  const now = Number(dayAt(yield* Clock.currentTimeMillis).slice(0, 4)); // Amsterdam year, from the Effect clock
   return new Map(years.map((y) => [y, pickYear(avail, y, now)]));
 });
 
