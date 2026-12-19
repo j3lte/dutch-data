@@ -182,7 +182,7 @@ describe("catalog tools", () => {
     );
     const q = new URL(calls()[0]!.url).searchParams;
     expect(q.get("q")).toBe("keuringen");
-    expect(q.get("rows")).toBe("5");
+    expect(q.get("rows")).toBe("25"); // a fixed page, sliced to top: every top shares one cache entry
     expect(q.get("fq")).toBe('res_format:("http://publications.europa.eu/resource/authority/file-type/CSV")');
     expect(q.get("fl")).toContain("res_url");
     expect(r).toMatchObject({ zoek: "keuringen", filters: { formaat: ["csv"] }, totaal: 3, zoekwijze: "alle woorden", getoond: 3 });
@@ -662,6 +662,19 @@ describe("overheid_query", () => {
       { veld: "a", voorbeeld: "0" },
       { veld: "b", voorbeeld: "x" },
     ]);
+  });
+  test("CSV: a stray quote in an unquoted field does not swallow rows", async () => {
+    const body = '__ID__;naam;maat\n1;buis;5" pijp\n2;a;b\n3;c;d\n4;klep;3" klep\n5;x;y'.replace("__ID__", "id");
+    const r = await call("overheid_query", { dataset: `${PUBLIC}/q.csv` }, () => text(body, 200, "text/csv"));
+    expect(r).toMatchObject({ totaal: 5, getoond: 5 });
+    expect((r.rijen as Obj[])[0]).toMatchObject({ maat: '5" pijp' });
+  });
+  test("CSV: an unterminated quoted field returns the rows so far plus a note", async () => {
+    const body = `a;b\n1;x\n2;y\n3;"never closed\n${"zzzzzzzzzzzzzzzz\n".repeat(300_000)}`;
+    const r = await call("overheid_query", { dataset: `${PUBLIC}/u.csv` }, () => text(body, 200, "text/csv"));
+    expect(r.getoond).toBe(2);
+    expect(JSON.stringify(r.let)).toContain("afsluitend aanhalingsteken");
+    expect(r).not.toHaveProperty("totaal");
   });
   test("CSV: an unknown field in a filter is an input error, not an internal error", async () => {
     const e = await fails("overheid_query", { dataset: `${PUBLIC}/f.csv`, filter: ["nope=1"] }, () => text("a,b\n1,x\n", 200, "text/csv"));

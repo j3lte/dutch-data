@@ -77,55 +77,140 @@ export function sniffDelimiter(header: string): string {
   return best;
 }
 
-function quoteCount(s: string): number {
-  let n = 0;
-  for (let i = s.indexOf('"'); i >= 0; i = s.indexOf('"', i + 1)) n++;
-  return n;
+/**
+ * A quoted field that never closes may not hold more than this many characters: the splitter stops and the
+ * result says so, rather than buffering up to MAX_CSV_BYTES in one "line".
+ */
+export const MAX_LINE = 4 * 1024 * 1024;
+const QUOTE = 34;
+const BOM = 0xfeff;
+/** A CR or LF. Shared: `lastIndex` is set before every use and never kept across calls. */
+const CR_OR_LF = /[\r\n]/g;
+
+/** Index of the next line end at or after `from`, or -1. `lfOnly`: the chunk holds no CR. */
+function findLineEnd(chunk: string, from: number, lfOnly: boolean): number {
+  if (lfOnly) return chunk.indexOf("\n", from);
+  CR_OR_LF.lastIndex = from;
+  const m = CR_OR_LF.exec(chunk);
+  return m ? m.index : -1;
+}
+
+/** 2 for a CRLF at `at`, else 1. */
+function lineEndLength(chunk: string, at: number): number {
+  return chunk.charCodeAt(at) === 13 && chunk.charCodeAt(at + 1) === 10 ? 2 : 1;
+}
+const ANY_DELIMITER = DELIMITERS.join("");
+
+/**
+ * Quote state after one physical line. A quote opens a quoted field only at field start (line start or right after
+ * a delimiter): `5" pijp` is plain text. Inside quotes `""` is an escaped quote and a single quote closes. `delims`
+ * holds every delimiter that may precede a field start (all candidates while the header's delimiter is unknown).
+ */
+function scanQuotes(line: string, delims: string, inQuotes: boolean): boolean {
+  let open = inQuotes;
+  for (let q = line.indexOf('"'); q >= 0; q = line.indexOf('"', q + 1)) {
+    if (open) {
+      if (line.charCodeAt(q + 1) === QUOTE) q++;
+      else open = false;
+    } else if (q === 0 || (q === 1 && line.charCodeAt(0) === BOM) || delims.includes(line.charAt(q - 1))) open = true;
+  }
+  return open;
 }
 
 /**
- * Logical lines from a stream of text chunks. A line with an odd number of quotes continues on the next physical
- * line (quoted newline). Each chunk is scanned once and the remainder sliced once: linear in the input.
+ * Logical lines from a stream of text chunks. `\r`, `\n` and `\r\n` end a physical line (a bare `\r` in an
+ * unquoted field also ends the row); one that ends inside a quoted field continues on the next physical line
+ * (quoted newline, joined with `\n`). Linear in the input: line ends are searched in the new chunk only, and the
+ * unfinished tail is kept as pieces that are joined once per completed line (string `+=` plus `indexOf` flattens
+ * the whole buffer each time on node: quadratic).
+ * `delimiter` returns the sniffed delimiter, or undefined while the header is still being read.
+ * A quoted field that stays open past MAX_LINE stops the splitter (`push` returns true) and sets `unterminated`;
+ * the open row is dropped.
  */
-export function createLineSplitter(onLine: (line: string) => boolean): { push(chunk: string): boolean; end(): void } {
-  let buf = "";
+export function createLineSplitter(
+  onLine: (line: string) => boolean,
+  delimiter: () => string | undefined = () => undefined,
+): { push(chunk: string): boolean; end(): void; readonly unterminated: boolean } {
+  /** Unfinished physical line, as pieces. */
+  const tail: string[] = [];
+  let tailChars = 0;
+  /** Physical lines of a row that is still inside a quoted field. */
   const pending: string[] = [];
-  let odd = false;
-  function physical(raw: string): boolean {
-    const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
-    const q = quoteCount(line) % 2 === 1;
-    if (pending.length || q) {
-      pending.push(line);
-      if (q) odd = !odd;
-      if (odd) return false;
-      const joined = pending.join("\n");
-      pending.length = 0;
-      return onLine(joined);
-    }
-    return onLine(line);
+  let pendingChars = 0;
+  let open = false;
+  let unterminated = false;
+  /** The last chunk ended in `\r`: a `\n` right at the start of the next one belongs to it. */
+  let skipLF = false;
+  function physical(line: string): boolean {
+    open = scanQuotes(line, delimiter() ?? ANY_DELIMITER, open);
+    if (!pending.length && !open) return onLine(line);
+    pending.push(line);
+    pendingChars += line.length + 1;
+    if (open) return false;
+    const joined = pending.join("\n");
+    pending.length = 0;
+    pendingChars = 0;
+    return onLine(joined);
+  }
+  function reset(): void {
+    tail.length = 0;
+    tailChars = 0;
+    pending.length = 0;
+    pendingChars = 0;
+  }
+  /** The unfinished line plus the text that completes it; empties the tail. */
+  function takeTail(head: string): string {
+    if (!tail.length) return head;
+    tail.push(head);
+    const line = tail.join("");
+    tail.length = 0;
+    tailChars = 0;
+    return line;
+  }
+  function tooLong(): boolean {
+    if (!open || pendingChars + tailChars <= MAX_LINE) return false;
+    unterminated = true;
+    reset();
+    return true;
   }
   return {
+    get unterminated() {
+      return unterminated;
+    },
     push(chunk: string): boolean {
-      const scanFrom = buf.length;
-      buf += chunk;
+      if (unterminated) return true;
+      if (!chunk) return false;
       let start = 0;
-      let i = buf.indexOf("\n", scanFrom);
-      while (i >= 0) {
-        if (physical(buf.slice(start, i))) {
-          buf = "";
+      if (skipLF) {
+        skipLF = false;
+        if (chunk.charCodeAt(0) === 10) start = 1;
+      }
+      // no CR in the chunk (the common case): plain indexOf("\n") is the fastest way to find line ends
+      const lfOnly = chunk.indexOf("\r") < 0;
+      for (let at = findLineEnd(chunk, start, lfOnly); at >= 0; at = findLineEnd(chunk, start, lfOnly)) {
+        const line = takeTail(chunk.slice(start, at));
+        const len = lineEndLength(chunk, at);
+        start = at + len;
+        // a lone CR at the very end of the chunk: an LF at the start of the next chunk belongs to it
+        if (len === 1 && start === chunk.length && chunk.charCodeAt(at) === 13) skipLF = true;
+        if (physical(line)) {
+          reset();
           return true;
         }
-        start = i + 1;
-        i = buf.indexOf("\n", start);
+        if (open && pendingChars > MAX_LINE) return tooLong();
       }
-      buf = start ? buf.slice(start) : buf;
-      return false;
+      if (start < chunk.length) {
+        tail.push(start ? chunk.slice(start) : chunk);
+        tailChars += chunk.length - start;
+      }
+      return tooLong();
     },
     end(): void {
-      if (buf) physical(buf);
-      if (pending.length) onLine(pending.join("\n"));
-      buf = "";
-      pending.length = 0;
+      if (!unterminated) {
+        if (tail.length) physical(tail.join(""));
+        if (pending.length) onLine(pending.join("\n"));
+      }
+      reset();
     },
   };
 }
@@ -136,6 +221,8 @@ interface CsvReader {
   end(): void;
   /** Stopped at MAX_CSV_BYTES. */
   tooBig: boolean;
+  /** Stopped at a quoted field that never closed (MAX_LINE). */
+  readonly unterminated: boolean;
   /** What the sink threw (an unknown field): `push` must not throw, so it stops and keeps the error here. */
   error?: unknown;
 }
@@ -148,7 +235,7 @@ function csvReader(sink: Sink): CsvReader {
   const lines = createLineSplitter((line) => {
     if (!line.trim()) return false;
     if (!header) {
-      const h = line.charCodeAt(0) === 0xfeff ? line.slice(1) : line;
+      const h = line.charCodeAt(0) === BOM ? line.slice(1) : line;
       d = sniffDelimiter(h);
       header = splitCsvLine(h, d).map((x) => x.trim());
       return false;
@@ -157,9 +244,12 @@ function csvReader(sink: Sink): CsvReader {
     const row: Row = {};
     for (let i = 0; i < header.length; i++) row[header[i] as string] = cells[i]?.trim() ?? null;
     return sink.add(row);
-  });
+  }, () => (header ? d : undefined));
   const r: CsvReader = {
     tooBig: false,
+    get unterminated() {
+      return lines.unterminated;
+    },
     push(chunk) {
       const text = decoder.decode(chunk, { stream: true });
       chars += text.length;
@@ -197,11 +287,13 @@ export const csv = Effect.fn("overheid.csv")(
     const reader = csvReader(sink);
     const scanned = yield* upstream.scan(res, spec, (chunk) => reader.push(chunk));
     if (reader.error !== undefined) return yield* sinkFailure(reader.error);
-    const partial = scanned.stopped || scanned.over;
+    const partial = scanned.stopped || scanned.over || reader.unterminated;
     if (!partial) yield* fromPure(() => reader.end());
     const tooBig = reader.tooBig || scanned.over;
     const { rijen, totaal } = sink.result();
     const notes = tooBig ? [`gestopt na ${MAX_CSV_BYTES / 1048576} MB; resultaten onvolledig`] : [];
+    if (reader.unterminated)
+      notes.push(`geen afsluitend aanhalingsteken binnen ${MAX_LINE / 1048576} MB: rijen daarna zijn niet gelezen; resultaten onvolledig`);
     return {
       request: url,
       ...(partial ? {} : { totaal }),

@@ -144,10 +144,17 @@ export function cacheKey(kind: string, url: string): string {
 }
 
 /** `fetch` cached under (kind, url) for `ttl` seconds. Store trimmed values, not whole upstream documents. */
-export const cachedFor = Effect.fn("overheid.cachedFor")(function* <A, E, R>(kind: string, url: string, ttl: number, fetch: Effect.Effect<A, E, R>): Effect.fn.Return<A, E | UpstreamError, R | Cache> {
+export const cachedFor = Effect.fn("overheid.cachedFor")(function* <A, E, R>(kind: string, url: string, ttl: number, fetch: Effect.Effect<A, E, R>, staleSeconds?: number): Effect.fn.Return<A, E | UpstreamError, R | Cache> {
   const cache = yield* Cache;
-  return yield* cache.cached({ source: SOURCE, key: cacheKey(kind, url), ttlSeconds: ttl }, fetch);
+  return yield* cache.cached({ source: SOURCE, key: cacheKey(kind, url), ttlSeconds: ttl, ...(staleSeconds === undefined ? {} : { staleSeconds }) }, fetch);
 });
+
+/** JSON with object keys sorted at every level: equal values give equal text (a cache key part). */
+export function canonical(value: unknown): string {
+  return JSON.stringify(value, (_k, v: unknown) =>
+    v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v,
+  );
+}
 
 export interface Capped {
   text: string;
