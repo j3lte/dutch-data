@@ -430,7 +430,7 @@ describe("tk_dossier cap", () => {
     serve(2001);
     const big = (await call("tk_dossier", { dossier: "36600" })) as Dossier;
     expect(big.moties.totaal).toBe(2000);
-    expect(big.opmerking).toMatch(/2000/);
+    expect(big.opmerking).toMatch(/nieuwste 2000/);
     expect(big.opmerking).toMatch(/toevoeging/);
     serve(3);
     const small = (await call("tk_dossier", { dossier: "36600" })) as Dossier;

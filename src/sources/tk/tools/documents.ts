@@ -279,7 +279,7 @@ const dossier = defineTool({
       ...(bew.more
         ? {
             opmerking:
-              `Dossier heeft meer dan ${MAX_DOSSIER_ZAKEN} zaken: alleen de eerste ${MAX_DOSSIER_ZAKEN} zijn geteld, de aantallen zijn een ondergrens. ` +
+              `Dossier heeft meer dan ${MAX_DOSSIER_ZAKEN} moties en amendementen: alleen de nieuwste ${MAX_DOSSIER_ZAKEN} zijn geteld, de aantallen zijn een ondergrens. ` +
               "Beperk met een toevoeging (bijv. 36600-VII) of zoek de moties met tk_motions.",
           }
         : {}),
