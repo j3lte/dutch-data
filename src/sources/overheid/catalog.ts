@@ -19,6 +19,11 @@ export const CKAN = "https://data.overheid.nl/data/api/3/action";
 export const SITE = "https://data.overheid.nl/dataset";
 /** Server cap for `rows`. */
 export const MAX_ROWS = 1000;
+/**
+ * A search asks for at least this many rows and slices to what the caller wants: the first rows of a larger page are
+ * the rows of a smaller one (same query, same order), so every `top` up to this shares one cache entry.
+ */
+const PAGE_ROWS = 25;
 
 export type CkanParams = Record<string, string | number | undefined>;
 
@@ -346,7 +351,7 @@ export const search = Effect.fn("overheid.search")(function* (q: string, f: Filt
   const ws = terms(q);
   const fq = buildFq(f);
   const base: CkanParams = {
-    rows: Math.min(rows, MAX_ROWS),
+    rows: Math.min(Math.max(rows, PAGE_ROWS), MAX_ROWS),
     fl: FL,
     fq,
     sort,
@@ -374,6 +379,6 @@ export const search = Effect.fn("overheid.search")(function* (q: string, f: Filt
     ...(placeNote ? { let: placeNote } : {}),
     organisaties: facet(r, "organization"),
     formaten: facet(r, "res_format", fmt),
-    datasets: (Array.isArray(r.results) ? r.results : []).map(toHit),
+    datasets: (Array.isArray(r.results) ? r.results : []).slice(0, rows).map(toHit),
   };
 });

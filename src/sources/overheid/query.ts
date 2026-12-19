@@ -11,7 +11,7 @@ import { classify, type CkanPackage, type CkanResource, type Toegang } from "./a
 import { arcgis, arcgisSchema } from "./arcgis.ts";
 import { ckan } from "./catalog.ts";
 import { csv, csvSchema } from "./csv.ts";
-import { DAY } from "./http.ts";
+import { cachedFor, canonical, DAY, HOUR } from "./http.ts";
 import { ogc, ogcSchema } from "./ogc.ts";
 import { socrata, socrataSchema } from "./socrata.ts";
 import type { Result, Row, Spec } from "./spec.ts";
@@ -107,7 +107,23 @@ export const resolveTarget = Effect.fn("overheid.resolveTarget")(function* (arg:
 type Query = Effect.Effect<Result, ToolFailure, Upstream | Cache>;
 type SchemaQuery = Effect.Effect<Row, ToolFailure, Upstream | Cache>;
 
+/** Row queries stay fresh 15 min, a count or group (a small aggregate of a slow-changing file) 60 min. */
+const ROWS_TTL = 15 * 60;
+const AGGREGATE_TTL = HOUR;
+/** A stored result may stand in for a failing upstream for this long. */
+const STALE_SECONDS = HOUR;
+
+/**
+ * The shaped result of one query, cached under (type, endpoint, full spec): only the reduced result is stored, never
+ * the downloaded file or the scanned pages. The endpoint is part of the key and is only fetched public-only, so a hit
+ * is for a URL that passed that check. A failed query stores nothing.
+ */
 export function query(type: string, endpoint: string, s: Spec): Query {
+  const ttl = s.count || s.group ? AGGREGATE_TTL : ROWS_TTL;
+  return cachedFor(`query-${type}`, canonical([endpoint, s]), ttl, runQuery(type, endpoint, s), STALE_SECONDS);
+}
+
+function runQuery(type: string, endpoint: string, s: Spec): Query {
   switch (type) {
     case "socrata":
       return socrata(endpoint, s);

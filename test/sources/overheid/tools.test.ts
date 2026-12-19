@@ -182,7 +182,7 @@ describe("catalog tools", () => {
     );
     const q = new URL(calls()[0]!.url).searchParams;
     expect(q.get("q")).toBe("keuringen");
-    expect(q.get("rows")).toBe("5");
+    expect(q.get("rows")).toBe("25"); // a fixed page, sliced to top: every top shares one cache entry
     expect(q.get("fq")).toBe('res_format:("http://publications.europa.eu/resource/authority/file-type/CSV")');
     expect(q.get("fl")).toContain("res_url");
     expect(r).toMatchObject({ zoek: "keuringen", filters: { formaat: ["csv"] }, totaal: 3, zoekwijze: "alle woorden", getoond: 3 });
