@@ -22,13 +22,15 @@ import { vastCode } from "./util.ts";
 type Cbs<A> = Effect.Effect<A, MetaError, MetaServices>;
 type CbsFn<A> = Effect.fn.Return<A, MetaError, MetaServices>;
 
-const T_BEV = "03759ned";
+export const T_BEV = "03759ned";
 const KWB = /^Kerncijfers wijken en buurten \d{4}$/;
 const WB = /^(WK|BU)/;
 const REGIO = /^(GM|PV|LD|CR|NL)/;
 const REGIO_PREFIX = /^(GM|PV|LD|CR)/;
 /** Gap fill fetches every year since 2012 for these codes: only for a few. */
 const MAX_GAP_CODES = 60;
+/** Level requests in flight at once (at most GM, PV, LD, CR and NL). */
+const LEVEL_CONCURRENCY = 4;
 
 export interface Population {
   get(code: string, year: number): number | null;
@@ -222,7 +224,7 @@ const fillGaps = Effect.fn("cbs.fillGaps")(function* (x: RegioRequest, regio: Ye
   if (!gaps.length || gaps.length > MAX_GAP_CODES) return;
   const since = x.avail.filter((k) => k >= "2012");
   if (!since.length) return;
-  for (const r of levelRequests(gaps, [])) yield* fetchBevolking(since, r, regio);
+  yield* Effect.forEach(levelRequests(gaps, []), (r) => fetchBevolking(since, r, regio), { concurrency: LEVEL_CONCURRENCY, discard: true });
 });
 
 /** GM/PV/LD/NL inhabitants per year from 03759ned: the listed codes, or every code under a GM/PV/LD prefix. */
@@ -252,7 +254,8 @@ const fetchRegio = Effect.fn("cbs.fetchRegio")(function* (x: RegioLookup, regio:
   const listed = [...x.regioCodes].filter((c) => known.has(c));
   const requests = levelRequests(listed, geoPrefix ? [geoPrefix.slice(0, 2)] : []);
   if (!requests.length || !keys.length) return;
-  for (const r of requests) yield* fetchBevolking(keys, r, regio);
+  // independent level requests: in parallel (the shared map is only written on the one thread)
+  yield* Effect.forEach(requests, (r) => fetchBevolking(keys, r, regio), { concurrency: LEVEL_CONCURRENCY, discard: true });
   yield* fillGaps({ listed, years: keys.map((k) => Number(k.slice(0, 4))), avail }, regio);
 });
 

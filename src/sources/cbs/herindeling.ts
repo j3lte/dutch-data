@@ -10,6 +10,7 @@ import type { Upstream } from "../../core/http/upstream.ts";
 import { findTable } from "./catalog.ts";
 import { cbsJson, V4, type CbsError } from "./http.ts";
 import { cachedMeta, type MetaError, type MetaServices } from "./meta.ts";
+import { T_BEV } from "./population.ts";
 
 /** Whole gemeenten that became this gemeente on `datum` (YYYY-MM-DD), the gemeente itself included. */
 export interface Herindeling {
@@ -20,7 +21,6 @@ export interface Herindeling {
 const HEADER = /^(Gemeentelijke herindeling|Ontstaan) per (\d{2})-(\d{2})-(\d{4}), ontvangen van:/;
 const OTHER_HEADER = /^\S.* per \d{2}-\d{2}-\d{4}/;
 const MEMBER = /^- .*\((GM\d{4})\)/;
-const T_BEV = "03759ned";
 
 /** The herindelingen in a RegioS description, in its order (newest first). */
 export function herindelingen(code: string, description: string): Herindeling[] {
@@ -48,7 +48,7 @@ interface Herindelingen {
 }
 
 /**
- * One `startswith(Identifier,'GM')` RegioSCodes request for all gemeenten (about 1 000 codes), kept for the metadata TTL (30 days) while
+ * One `startswith(Identifier,'GM')` RegioSCodes request for all gemeenten (about 850 codes), kept for the metadata TTL (30 days) while
  * 03759ned's Modified is the catalog's; the gemeenten without a herindeling are left out of `byCode`.
  */
 const allHerindelingen = Effect.fn("cbs.allHerindelingen")(function* (): Effect.fn.Return<Herindelingen, MetaError, MetaServices> {

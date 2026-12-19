@@ -75,6 +75,9 @@ describe("countAccidents perInwoners", () => {
     expect(r.bronInwoners).toContain("03759ned");
     // the PV level and NL01 (listed): one request per level, each cached for every later lookup
     expect(popCalls()).toBe(2);
+    const filters = world().calls.filter((c) => c.url.includes("03759ned") && c.url.includes("/Observations")).map((c) => decodeURIComponent(new URL(c.url).searchParams.get("$filter") ?? ""));
+    expect(filters.some((f) => f.includes("startswith(RegioS,'PV')"))).toBe(true);
+    expect(filters.some((f) => f.includes("RegioS eq 'NL01'"))).toBe(true);
   });
 
   test("gemeente filter: the gemeente's CBS code from PDOK, inwoners of the accident year", async () => {

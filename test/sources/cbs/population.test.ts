@@ -98,7 +98,7 @@ describe("populationOf request planning", () => {
     const b = await session.run(populationOf(["GM0307", "GM0518"], [2025]));
     expect(popCalls()).toHaveLength(1);
     expect(filterOf(popCalls()[0])).toContain("startswith(RegioS,'GM')");
-    expect(a.get("GM0344", 2025)).toBe(1696)
+    expect(a.get("GM0344", 2025)).toBe(1696);
     expect(b.get("GM0307", 2025)).not.toBeNull();
   });
   test("a call for listed gemeenten after the whole level reuses it, in any year order", async () => {
@@ -117,5 +117,26 @@ describe("populationOf request planning", () => {
     await session.run(populationOf(["BU03440532", "BU0363AB01"], [2023]));
     const kwb = session.world.calls.filter((c) => c.url.includes("86358NED") && c.url.includes("/Observations"));
     expect(kwb).toHaveLength(1);
+  });
+  test("the requests of different levels run concurrently", async () => {
+    let inFlight = 0;
+    let peak = 0;
+    const cbs = fakeCbs(ALL_TABLES);
+    const s = testSession({
+      route: async (u) => {
+        if (!u.pathname.includes("/03759ned/Observations")) return cbs(u);
+        peak = Math.max(peak, ++inFlight);
+        // a few turns of the event loop (no timer): a sequential caller never has a second request in flight
+        for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+        inFlight--;
+        return cbs(u);
+      },
+    });
+    try {
+      await s.run(populationOf(["GM0363", "PV26", "NL01"], [2025]));
+      expect(peak).toBe(3);
+    } finally {
+      await s.dispose();
+    }
   });
 });
