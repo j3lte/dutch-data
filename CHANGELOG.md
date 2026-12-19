@@ -1,5 +1,38 @@
 # @j3lte/dutch-data
 
+## 0.5.0
+
+### Minor Changes
+
+- [#45](https://github.com/j3lte/dutch-data/pull/45) [`ce2d96e`](https://github.com/j3lte/dutch-data/commit/ce2d96e666c89e3448e06dda1e8dd33a35629d28) - `cbs_query` sums gemeente rows into larger regions: `aggregateTo` gives one row per veiligheidsregio, GGD-regio, arbeidsmarktregio, COROP or provincie, each year by its own indeling, with `aantalGemeenten`. Counts only; a region with a gemeente without a value is null and named. Works with `top`, `perInhabitant` and `compareTo` (part of [#32](https://github.com/j3lte/dutch-data/issues/32)).
+
+- [#34](https://github.com/j3lte/dutch-data/pull/34) [`bd73e98`](https://github.com/j3lte/dutch-data/commit/bd73e983237dc4f46cf92e89cd3bb0492e8ef22b) - `cbs_population` computes the average and median age per region from the single years (`gemiddeldeLeeftijd`): one row per region, so every gemeente fits in one call, and `top`/`ascending` rank on the mean.
+
+- [#37](https://github.com/j3lte/dutch-data/pull/37) [`e743737`](https://github.com/j3lte/dutch-data/commit/e743737618ca19e84ac82f587f70bae84083c07d) - `cbs_query` and `cbs_population` rank regions on the change between two periods: `compareTo` (one period) gives one row per region with `waarde`, `vorige_waarde`, `verschil` and `verschil_pct`, sorted by `sortBy` (`verschil` or `verschil_pct`), so all gemeenten fit in one call.
+  - Age bands and age pyramids before 2015 count the 95+ class instead of leaving it out.
+
+- [#38](https://github.com/j3lte/dutch-data/pull/38) [`513c85a`](https://github.com/j3lte/dutch-data/commit/513c85a1d18840a56a6d20cd88da38ff886ec560) - `cbs_query` divides a count by the population: `perInhabitant` adds `inwoners` and `per1000` per row (1 January of the row's year, nearest year as fallback), `top` or `sortBy: "per1000"` ranks on the rate, `minInhabitants` keeps tiny gemeenten out, and with `compareTo` the rates are compared. %, averages and per-something measures are refused.
+
+- [#33](https://github.com/j3lte/dutch-data/pull/33) [`06fff92`](https://github.com/j3lte/dutch-data/commit/06fff9275d0af6d9834840d4fe1e6f98d8c5e35c) - `ndw_traffic_now` now answers "how much jam is there": `totalen` sums queue km and delay over every matching situation, whatever the `limit`.
+  - `groepeerOp: weg` or `provincie` gives those sums per road or province instead of the situations.
+
+- [#43](https://github.com/j3lte/dutch-data/pull/43) [`54a77d4`](https://github.com/j3lte/dutch-data/commit/54a77d474b3b6ba6c986914478a0a0341be1d3e7) - `politie_trend` with `perMaand: true` gives seasonality: the mean per calendar month over the last whole years (`years`, default 5), with an index against the mean month and a per-day index for month length (part of [#32](https://github.com/j3lte/dutch-data/issues/32)).
+
+- [#40](https://github.com/j3lte/dutch-data/pull/40) [`f07cadd`](https://github.com/j3lte/dutch-data/commit/f07cadd46765eced23373df00c4df437923930d5) - `rws_accident_count` gives road accidents per 100 000 inhabitants: `perInwoners` adds `inwoners` (CBS, 1 January of the accident year) and `per100k` for a gemeente or provincie filter, or per provincie with `groepeerOp: "provincie"`, sorted by the rate with the national rate on the total. Gemeenten from a later herindeling are rated in today's borders (part of [#32](https://github.com/j3lte/dutch-data/issues/32)).
+
+- [#35](https://github.com/j3lte/dutch-data/pull/35) [`298f19a`](https://github.com/j3lte/dutch-data/commit/298f19a71bd4ae218c692912533d71cb4ea13ee7) - `rws_water_series` can summarise a period of up to a year in one call: `samenvatting` gives min/max with their times, mean, p10/p50/p90 and missing values from the raw measurements, and `boven`/`onder` count hours and days above or below a threshold.
+
+- [#39](https://github.com/j3lte/dutch-data/pull/39) [`afc4669`](https://github.com/j3lte/dutch-data/commit/afc4669c124b2628d8bf349b5c507219b90be91a) - `tk_agreement_matrix` reports participation per fractie (part of [#32](https://github.com/j3lte/dutch-data/issues/32)): `deelname` with `mogelijk`, `nietDeelgenomen` and `nietDeelgenomenPct` (also as table columns), over the stemmingen the fractie existed for; hoofdelijk counts a fractie as present when one member voted.
+
+- [#41](https://github.com/j3lte/dutch-data/pull/41) [`849c070`](https://github.com/j3lte/dutch-data/commit/849c0707a3d438e1751dc6ac31e2e9651cc03d4a) - `tk_questions` gives answer-time statistics of schriftelijke vragen with `groupBy` (`gerichtAan`, `fractie` or `lid`): one row per ministry, fractie or member with `n`, `beantwoord`, `open`, `mediaanDagen` (open questions censored; `mediaanOndergrens` when they can still raise it), `gemDagen`, `pctBinnen21`, `pctMetUitstel` and `langstOpen`, a year of questions in one call.
+
+- [#44](https://github.com/j3lte/dutch-data/pull/44) [`c8a5330`](https://github.com/j3lte/dutch-data/commit/c8a5330b25750ba9c8e661ccaa6ccd9256d290e4) - `tk_speaking_stats` counts the words spoken per fractie or lid in the debates on a subject over a period, from their stenograms (`debatten`, `woorden`, `aandeelPct`), up to 60 debates per call. This completes [#32](https://github.com/j3lte/dutch-data/issues/32).
+  - `tk_transcript` now returns every part of a debate that resumes later the same day (after the Regeling van werkzaamheden or a schorsing), not just the first.
+
+### Patch Changes
+
+- [#46](https://github.com/j3lte/dutch-data/pull/46) [`9916dc2`](https://github.com/j3lte/dutch-data/commit/9916dc2498a458028c5789a6ba8d9a2c3f620186) - Smaller tools/list (103.8 → 94.9 KB): read-only tools send only `readOnlyHint` and `destructiveHint: false`, and input schemas drop `additionalProperties: true`, `minLength: 1` and the max-safe-integer maximum. Calls are validated as before.
+
 ## 0.4.1
 
 ### Patch Changes
