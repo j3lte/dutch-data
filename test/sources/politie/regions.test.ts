@@ -6,10 +6,9 @@
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { Cache } from "../../../src/core/cache/cache.ts";
-import { drive } from "../../support/effect.ts";
 import { resolveGeos } from "../../../src/sources/politie/regions.ts";
 import { fakePolitie } from "../../fixtures/politie/fake.ts";
-import { json, type FetchCall } from "../../support/effect.ts";
+import { drive, json, type FetchCall } from "../../support/effect.ts";
 import { h, useRoute, useSession } from "./harness.ts";
 
 useSession();
@@ -69,6 +68,16 @@ describe("resolveGeos batching", () => {
     expect(gs.map((g) => g.code)).toEqual(codes);
     expect(gs.map((g) => g.naam)).toEqual(codes.map((c) => `Buurt ${c}`));
     expect(titleCalls().length).toBe(2);
+  });
+
+  test("the same codes in another order are the same batches: no new title request", async () => {
+    syntheticRoute();
+    const codes = Array.from({ length: 50 }, (_, i) => `BU0001${String(i).padStart(4, "0")}`);
+    await resolve(codes.join(","));
+    const n = h.calls.length;
+    const gs = await resolve([...codes].reverse().join(","));
+    expect(gs.map((g) => g.code)).toEqual([...codes].reverse());
+    expect(h.calls.slice(n).filter((c) => titleCalls().includes(c))).toEqual([]);
   });
 
   test("a missing code among 49 known ones keeps its code as name, order kept", async () => {

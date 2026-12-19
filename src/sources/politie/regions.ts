@@ -124,7 +124,8 @@ export const geoTitles = Effect.fn("politie.geoTitles")(function* (t: string, co
     for (const x of yield* dim(t, gk)) m.set(x.Key, x.Title);
     return m;
   }
-  const uniq = [...new Set(codes)];
+  // sorted: the same codes in another order are the same batches (and cache entries)
+  const uniq = [...new Set(codes)].sort();
   const chunks: string[][] = [];
   for (let i = 0; i < uniq.length; i += 40) chunks.push(uniq.slice(i, i + 40));
   const stamp = yield* tableStamp(t);
@@ -349,7 +350,8 @@ const geosByCode = Effect.fn("politie.geosByCode")(function* (codes: readonly st
   }
   const tables = [...byTable.keys()];
   const found = yield* Effect.forEach(tables, (t) => geoTitles(t, byTable.get(t) as string[]), { concurrency: 4 });
-  return codes.map((code, i) => ({ code, naam: found[tables.indexOf(tableOf[i] as string)]?.get(code) ?? code, kind: code.slice(0, 2) }));
+  const titlesOf = new Map(tables.map((t, i) => [t, found[i] as Map<string, string>]));
+  return codes.map((code, i) => ({ code, naam: titlesOf.get(tableOf[i] as string)?.get(code) ?? code, kind: code.slice(0, 2) }));
 });
 
 /** A name to resolve: as typed (for messages), normalised, and its base form. */
@@ -510,9 +512,10 @@ export const resolveGeos = Effect.fn("politie.resolveGeos")(function* (spec: str
   const parts = spec?.trim() ? splitList(spec) : [];
   if (!parts.length) return [{ code: "NL01", naam: "Nederland", kind: "NL" }];
   const want = levelPrefix(level);
-  const codes = parts.filter(isCode).map((c) => c.trim().toUpperCase());
-  const names = parts.filter((p) => !isCode(p));
-  const [coded, named] = yield* Effect.all(
+  const coded = parts.map(isCode);
+  const codes = parts.filter((_, i) => coded[i]).map((c) => c.trim().toUpperCase());
+  const names = parts.filter((_, i) => !coded[i]);
+  const [byCode, byName] = yield* Effect.all(
     [
       geosByCode(codes, ds),
       Effect.gen(function* () {
@@ -525,7 +528,7 @@ export const resolveGeos = Effect.fn("politie.resolveGeos")(function* (spec: str
   );
   let ci = 0;
   let ni = 0;
-  return parts.map((p) => (isCode(p) ? coded[ci++] : named[ni++]) as Geo);
+  return parts.map((_, i) => (coded[i] ? byCode[ci++] : byName[ni++]) as Geo);
 });
 
 /** The regions a gemeente belongs to (current indeling). */
