@@ -6,8 +6,8 @@ description: Search and read published Dutch court rulings (uitspraken, arresten
 # Open Data van de Rechtspraak
 
 Source: `https://data.rechtspraak.nl` (public, no key, XML). ~3.8 M ECLIs, ~0.98 M with text on rechtspraak.nl.
-Service rules: **≤ 10 requests/s, no full-set downloads.** The tools throttle to 8/s and cap every call at 5 search
-pages (5 000 ECLIs) and 50 documents. Don't loop the tools to get around those caps.
+Service rules: **≤ 10 requests/s, no full-set downloads.** The tools throttle to 8/s and cap every call at 5 000 ECLIs (5 search
+pages, one more from an unaligned offset) and 50 documents. Don't loop the tools to get around those caps.
 Judges: `https://openrechtspraak.nl/api/v1` (Open State Foundation, third party, JSON), the only source that links
 rulings to judges.
 
@@ -50,7 +50,7 @@ Value lists and rulings are cached 30 days, search pages and counts 1 hour (coun
 | Metadata of several rulings | `rechtspraak_ruling` ecli `[<ECLI>, <ECLI>, …]`, metaOnly true |
 | Appeal chain | `rechtspraak_chain` ecli `"ECLI:NL:HR:2024:1000"` (1 per linked ruling, max 15) |
 | A judge: functions, nevenfuncties | `rechtspraak_judges` name `"V. van den Brink"` (includeFormer adds former judges) (1) |
-| Rulings linked to a judge | `rechtspraak_judge_rulings` judge `"V. van den Brink"`, limit 50 (1 per 100, max 500) |
+| Rulings linked to a judge | `rechtspraak_judge_rulings` judge `"V. van den Brink"`, limit 50 (1 per 100 (+1 from an unaligned offset), max 500) |
 | LJN → ECLI | `rechtspraak_search` ljn `"AA1005"`, includeWithoutText true |
 | Updates since a date | `rechtspraak_search` modified `"2026-12-01"`, limit 100 |
 | Courts / areas / procedure types | `rechtspraak_values` list `"courts"`, filter `"amsterdam"` (includeHistorical for abolished courts) · list `"areas"` · list `"procedures"` |

@@ -359,6 +359,17 @@ describe("rechtspraak_search aligned pages (C3.2)", () => {
     expect(out.gescand).toBe(1000);
     expect(out.volgende).toBe(2370);
   });
+  test("worst case: limit 5000 at offset 1370 fetches 6 aligned pages and starts at 1370", async () => {
+    // the output is cut to ~250 KB afterwards (boundRulings), so only the first rows and the fetches are pinned
+    const out = await call("rechtspraak_search", { limit: 5000, offset: 1370 }, { page: window(9000) });
+    expect(eclis(out).slice(0, 3)).toEqual([1370, 1371, 1372]);
+    expect(searches().map((p) => p.get("from")).sort()).toEqual(["1000", "2000", "3000", "4000", "5000", "6000"]);
+  });
+  test("worst case: regex scan of 5 pages from offset 1370 fetches 6 pages and scans 5000", async () => {
+    const out = await call("rechtspraak_search", { summaryRegex: "zzznomatch", limit: 5, offset: 1370, scanPages: 5 }, { page: window(9000) });
+    expect(out.gescand).toBe(5000);
+    expect(searches()).toHaveLength(6);
+  });
   test("limit 30 then limit 100 on the same query make one upstream request", async () => {
     await runDriven(Effect.andThen(callE("rechtspraak_search", { limit: 30 }), callE("rechtspraak_search", { limit: 100 })), { route: routes({ page: window() }) });
     expect(searches().map((p) => [p.get("max"), p.get("from")])).toEqual([["1000", null]]);

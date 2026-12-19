@@ -176,7 +176,7 @@ function scanPage(s: Scan, r: Page, skip: number, room: number, re: RegExp, limi
 /**
  * Up to `limit` hits (≤ SCAN_MAX pages), optionally only those whose case number + summary match `re` (a phrase
  * alternation from phraseRegex, client-side: the service has no full-text search). With `re` the scan is sequential on purpose: it stops as soon as `limit`
- * matches are found. Without, the first page gives the total and the remaining pages (≤ 4) load in parallel.
+ * matches are found. Without, the first page gives the total and the remaining pages (≤ 5 from an unaligned offset) load in parallel.
  */
 export const searchMany = Effect.fn("rechtspraak.searchMany")(function* (z: Zoek, limit: number, opt: { from?: number; re?: RegExp; pages?: number } = {}): Effect.fn.Return<ScanResult, RechtspraakError, Upstream | Cache> {
   const pages = Math.min(opt.pages ?? SCAN_MAX, SCAN_MAX);
