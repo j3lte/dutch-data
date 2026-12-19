@@ -29,6 +29,26 @@ describe("SqliteFiles", () => {
       expect(rows).toEqual([{ id: 1, name: "a" }]);
     }));
 
+  test("a Uint8Array binds as a BLOB and comes back as bytes", () =>
+    withTempDir(async (dir) => {
+      const bytes = new Uint8Array([0, 1, 2, 255, 0, 128]);
+      const got = await runTest(
+        Effect.gen(function* () {
+          const files = yield* SqliteFiles;
+          const db = yield* files.open(join(dir, "blob.db"));
+          db.exec("CREATE TABLE t (id INTEGER, b BLOB)");
+          db.prepare("INSERT INTO t VALUES (?, ?)").run(1, bytes);
+          const row = db.prepare("SELECT b, typeof(b) AS type, length(b) AS len FROM t WHERE id = ?").get<{ b: Uint8Array; type: string; len: number }>(1);
+          db.close();
+          return row;
+        }),
+      );
+      expect(got?.type).toBe("blob");
+      expect(got?.len).toBe(6);
+      expect(got?.b).toBeInstanceOf(Uint8Array);
+      expect(Array.from(got?.b ?? [])).toEqual(Array.from(bytes));
+    }));
+
   test("a file of random bytes fails with damaged: true", () =>
     withTempDir(async (dir) => {
       const file = join(dir, "junk.db");

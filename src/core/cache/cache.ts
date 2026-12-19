@@ -5,20 +5,22 @@
  * - Otherwise the fetch runs. Concurrent callers of one `source:key` share one fetch fiber; it is interrupted only
  *   when its last waiter is, and forgotten once it settles. It runs under the latest deadline of the callers still
  *   waiting; each caller waits only within its own deadline (then fails `deadline`, eligible for the fallback), and
- *   every caller gets the stale notes recorded inside it. A success is stored as JSON text, fresh for the TTL and
- *   usable as fallback for `staleSeconds` (default: the TTL's class, `staleLimitSeconds`).
+ *   every caller gets the stale notes recorded inside it. A success is stored fresh for the TTL and usable as fallback
+ *   for `staleSeconds` (default: the TTL's class, `staleLimitSeconds`). A string value is stored as it is (kind
+ *   `text`), anything else as JSON text; bodies from 4 KB are compressed (codec.ts).
  * - A failure the cutoff counts (or a deadline cut-off, or an open cutoff) answers with the stored value while it is
  *   within its fallback limit, and leaves a `StaleNote` when the caller provides `StaleNotes`. Every other failure
  *   (4xx, refusals) propagates.
  *
  * Every caller gets its own parsed copy, safe to mutate. A value JSON can't encode (BigInt, cycles) is returned
- * uncached. With CACHE_DISABLED the store neither reads nor writes, so every call fetches and nothing falls back.
+ * uncached. A stored row this runtime cannot read (unknown codec or kind, failed decode, wrong length, bad JSON) is a
+ * miss: it is fetched again and overwritten, never an error and never a partial value. With CACHE_DISABLED the store neither reads nor writes, so every call fetches and nothing falls back.
  */
 import { Cause, Clock, Context, Effect, Exit, Fiber, Layer, Option, Ref } from "effect";
 import { currentDeadline, Deadline, MARGIN_MS, type MovingDeadline } from "../deadline.ts";
 import { isFallbackEligible, UpstreamError } from "../errors.ts";
 import { StaleNotes, staleLimitSeconds, staleReason, type StaleNote } from "./stale.ts";
-import { CacheStore, type Row } from "./store.ts";
+import { CacheStore, type Kind, type Row } from "./store.ts";
 
 export interface CacheRoute<A> {
   source: string;
@@ -40,9 +42,13 @@ export class Cache extends Context.Service<
   }
 >()("dutch-data/Cache") {}
 
-/** A fetch's outcome: the JSON text callers parse their copy from, or the value itself when JSON can't encode it. */
+/**
+ * A fetch's outcome: the text callers make their copy from (a string value itself for `text`, else its JSON), or the
+ * value itself when JSON can't encode it.
+ */
 interface Settled {
   text: string | undefined;
+  kind: Kind;
   value: unknown;
 }
 
@@ -65,7 +71,7 @@ interface Stored<A> {
   value: A;
 }
 
-function encode(value: unknown): string | undefined {
+function encodeJson(value: unknown): string | undefined {
   try {
     return JSON.stringify(value);
   } catch {
@@ -73,43 +79,68 @@ function encode(value: unknown): string | undefined {
   }
 }
 
-/** The row's value, or undefined when it doesn't parse or fails `valid` (a miss either way). */
-function decodeRow<A>(row: Row | undefined, valid: ((value: A) => boolean) | undefined): Stored<A> | undefined {
-  if (!row) return undefined;
-  let value: A;
+/**
+ * A string goes in as it is only when SQLite text storage keeps it unchanged: both drivers mangle a lone surrogate
+ * and may cut at a NUL, so those go through JSON (which escapes them).
+ */
+function storesAsText(s: string): boolean {
+  return s.isWellFormed() && !s.includes("\u0000");
+}
+
+function encode(value: unknown): { text: string; kind: Kind } | undefined {
+  if (typeof value === "string" && storesAsText(value)) return { text: value, kind: "text" };
+  const text = encodeJson(value);
+  return text === undefined ? undefined : { text, kind: "json" };
+}
+
+/** The row's text read as a value: undefined for a kind this version doesn't know, or JSON that doesn't parse. */
+function parseText(text: string, kind: string): { value: unknown } | undefined {
+  if (kind === "text") return { value: text };
+  if (kind !== "json") return undefined;
   try {
-    // the row was written from this route's own fetch, so it holds an A
-    value = JSON.parse(row.body) as A;
+    return { value: JSON.parse(text) };
   } catch {
     return undefined;
   }
+}
+
+/** The row's value, or undefined when it can't be read or fails `valid` (a miss either way). */
+function decodeRow<A>(row: Row | undefined, valid: ((value: A) => boolean) | undefined): Stored<A> | undefined {
+  if (!row) return undefined;
+  const text = row.read();
+  const parsed = text === undefined ? undefined : parseText(text, row.kind);
+  if (!parsed) return undefined;
+  // the row was written from this route's own fetch, so it holds an A
+  const value = parsed.value as A;
   return !valid || valid(value) ? { row, value } : undefined;
 }
 
 /** The caller's own copy of a settled value. */
 function copyOf<A>(s: Settled): A {
   // a flight id is one route, whose fetch yields an A
-  return (s.text === undefined ? s.value : JSON.parse(s.text)) as A;
+  return (s.text === undefined ? s.value : parseText(s.text, s.kind)?.value) as A;
 }
 
 /** Fetch, then store what JSON can encode. */
 const fetchAndStore = Effect.fn("core.fetchAndStore")(function* <A, E, R>(store: Context.Service.Shape<typeof CacheStore>, route: CacheRoute<A>, fetch: Effect.Effect<A, E, R>): Effect.fn.Return<Settled, E, R> {
   const value = yield* fetch;
-  const text = encode(value);
-  if (text === undefined) return { text, value };
+  const encoded = encode(value);
+  if (encoded === undefined) return { text: undefined, kind: "json", value };
+  const { text, kind } = encoded;
   // a value failing `valid` is answered but not stored: it would overwrite the row that serves as fallback
-  if (route.valid && !route.valid(value)) return { text, value: undefined };
+  if (route.valid && !route.valid(value)) return { text, kind, value: undefined };
   const now = yield* Clock.currentTimeMillis;
   const staleSeconds = route.staleSeconds ?? staleLimitSeconds(route.ttlSeconds);
   yield* store.put(route.source, {
     key: route.key,
     body: text,
+    kind,
     fetchedAt: now,
     freshUntil: now + route.ttlSeconds * 1000,
     staleUntil: now + staleSeconds * 1000,
   });
   // callers get the round-tripped value, as on a hit: the fetcher's object may hold what JSON drops
-  return { text, value: undefined };
+  return { text, kind, value: undefined };
 });
 
 /**
@@ -248,7 +279,7 @@ const cached = Effect.fn("core.cached")(function* <A, E, R>(
 ): Effect.fn.Return<A, E | UpstreamError, R> {
   const row = yield* store.get(route.source, route.key);
   const now = yield* Clock.currentTimeMillis;
-  // decode only what is used: a fresh hit, or the fallback after a failed fetch (the one place Task 4 swaps the codec)
+  // decode only what is used: a fresh hit, or the fallback after a failed fetch
   if (row && !route.fresh && row.freshUntil > now) {
     const hit = decodeRow(row, route.valid);
     if (hit) return hit.value;

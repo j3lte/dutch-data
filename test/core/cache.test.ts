@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { chmodSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Effect, Exit, Fiber, Ref } from "effect";
+import { type Context, Effect, Exit, Fiber, Ref } from "effect";
 import { TestClock } from "effect/testing";
 import { Cache, type CacheRoute } from "../../src/core/cache/cache.ts";
 import { CacheStore } from "../../src/core/cache/store.ts";
@@ -386,6 +386,158 @@ describe("shared in-flight fetch under per-caller deadlines", () => {
         expect(yield* Fiber.join(b)).toEqual({ value: 101, notes: [note] });
       }),
       { clock: "test" },
+    ));
+});
+
+/** One entries row as the file holds it. */
+interface Stored {
+  kind: string;
+  codec: string;
+  rawBytes: number;
+  bytes: number;
+  len: number;
+  type: string;
+}
+
+const STORED_SQL = "SELECT kind, codec, raw_bytes AS rawBytes, bytes, length(body) AS len, typeof(body) AS type FROM entries WHERE key = 'k'";
+
+/** A row as another version or a damaged file could leave it; `body` is an SQL literal. */
+function writeRow(store: Context.Service.Shape<typeof CacheStore>, body: string, kind: string, codec: string, rawBytes: number) {
+  const until = Date.now() + 3_600_000;
+  return store
+    .query("tk", `INSERT OR REPLACE INTO entries VALUES ('k', ${body}, '${kind}', '${codec}', ${rawBytes}, ${Date.now()}, ${until}, ${until}, 5)`)
+    .pipe(Effect.orDie);
+}
+
+function storedRow(): Effect.Effect<Stored | undefined, never, CacheStore> {
+  return Effect.gen(function* () {
+    const store = yield* CacheStore;
+    return ((yield* store.query("tk", STORED_SQL).pipe(Effect.orDie)) as Stored[])[0];
+  });
+}
+
+describe("schema 3: compressed bodies, raw text values", () => {
+  test("a 1 MB JSON value is stored smaller than its text and reads back equal", () =>
+    runTest(
+      Effect.gen(function* () {
+        const cache = yield* Cache;
+        const store = yield* CacheStore;
+        const value = { rows: Array.from({ length: 30_000 }, (_, i) => ({ id: i, naam: `Gemeente ${i % 97}`, waarde: (i * 31) % 1000 })) };
+        const text = JSON.stringify(value);
+        expect(text.length).toBeGreaterThan(1_000_000);
+        const r = { source: "tk", key: "k", ttlSeconds: 600 };
+        yield* cache.cached(r, Effect.succeed(value));
+        expect(yield* cache.cached(r, never() as unknown as Effect.Effect<typeof value>)).toEqual(value);
+        const row = yield* storedRow();
+        expect(row?.kind).toBe("json");
+        expect(row?.codec).not.toBe("none");
+        expect(row?.type).toBe("blob");
+        expect(row?.rawBytes).toBe(Buffer.byteLength(text));
+        // bytes is the stored size, which is what counts against maxMb
+        expect(row?.bytes).toBe(row?.len);
+        expect(row?.bytes).toBeLessThan(text.length / 2);
+        const [s] = yield* store.stats("tk");
+        expect(s?.bodyBytes).toBe(row?.bytes);
+      }),
+    ));
+
+  test("a string value is stored without JSON quoting", () =>
+    runTest(
+      Effect.gen(function* () {
+        const cache = yield* Cache;
+        const store = yield* CacheStore;
+        const value = '{"a":"b"}';
+        const r = { source: "tk", key: "k", ttlSeconds: 600 };
+        expect(yield* cache.cached(r, Effect.succeed(value))).toBe(value);
+        expect(yield* cache.cached(r, Effect.succeed("other"))).toBe(value);
+        const row = yield* storedRow();
+        expect(row?.kind).toBe("text");
+        expect(row?.codec).toBe("none");
+        expect(yield* store.query("tk", "SELECT body FROM entries WHERE key = 'k'")).toEqual([{ body: value }]);
+      }),
+    ));
+
+  test("a long string value is compressed and reads back byte for byte", () =>
+    runTest(
+      Effect.gen(function* () {
+        const cache = yield* Cache;
+        const value = `\ufeff${"<rij>é€😀</rij>\n".repeat(2000)}`;
+        const r = { source: "tk", key: "k", ttlSeconds: 600 };
+        yield* cache.cached(r, Effect.succeed(value));
+        expect(yield* cache.cached(r, Effect.succeed("other"))).toBe(value);
+        const row = yield* storedRow();
+        expect(row?.kind).toBe("text");
+        expect(row?.codec).not.toBe("none");
+      }),
+    ));
+
+  test("a string with a lone surrogate round-trips (it goes through JSON)", () =>
+    runTest(
+      Effect.gen(function* () {
+        const cache = yield* Cache;
+        const r = { source: "tk", key: "k", ttlSeconds: 600 };
+        for (const value of ["\ud800x", "x\udc00", "a\u0000b"]) {
+          yield* cache.cached({ ...r, fresh: true }, Effect.succeed(value));
+          expect(yield* cache.cached(r, Effect.succeed("other"))).toBe(value);
+          expect((yield* storedRow())?.kind).toBe("json");
+        }
+      }),
+    ));
+
+  test("an unreadable row is a miss and is refetched and overwritten", () =>
+    runTest(
+      Effect.gen(function* () {
+        const cache = yield* Cache;
+        const store = yield* CacheStore;
+        yield* writeRow(store, "X'0102030405'", "json", "zstd", 100);
+        const r = { source: "tk", key: "k", ttlSeconds: 600 };
+        expect(yield* cache.cached(r, Effect.succeed({ n: 1 }))).toEqual({ n: 1 });
+        expect(yield* cache.cached(r, never() as unknown as Effect.Effect<{ n: number }>)).toEqual({ n: 1 });
+        expect((yield* storedRow())?.codec).toBe("none");
+      }),
+    ));
+
+  test("an unknown codec or kind is a miss, never an error", () =>
+    runTest(
+      Effect.gen(function* () {
+        const cache = yield* Cache;
+        const store = yield* CacheStore;
+        const r = { source: "tk", key: "k", ttlSeconds: 600 };
+        yield* writeRow(store, "'1'", "json", "brotli", 1);
+        expect(yield* cache.cached(r, Effect.succeed(2))).toBe(2);
+        yield* writeRow(store, "'1'", "xml", "none", 1);
+        expect(yield* cache.cached(r, Effect.succeed(3))).toBe(3);
+      }),
+    ));
+
+  test("a compressed text body cut short on disk is a miss, never a cut-short value", () =>
+    runTest(
+      Effect.gen(function* () {
+        const cache = yield* Cache;
+        const store = yield* CacheStore;
+        const value = "<rij>Gemeente Utrecht, waarde 42</rij>\n".repeat(5000);
+        const r = { source: "tk", key: "k", ttlSeconds: 600 };
+        yield* cache.cached(r, Effect.succeed(value));
+        expect((yield* storedRow())?.codec).not.toBe("none");
+        yield* store.query("tk", "UPDATE entries SET body = substr(body, 1, length(body) - 9) WHERE key = 'k'");
+        const refetched = value.replace("42", "43");
+        expect(yield* cache.cached(r, Effect.succeed(refetched))).toBe(refetched);
+        expect(yield* cache.cached(r, Effect.succeed("again"))).toBe(refetched);
+      }),
+    ));
+
+  test("a cut-short body is no fallback either", () =>
+    runTest(
+      Effect.gen(function* () {
+        const cache = yield* Cache;
+        const store = yield* CacheStore;
+        const value = "<rij>Gemeente Utrecht, waarde 42</rij>\n".repeat(5000);
+        const r = { source: "tk", key: "k", ttlSeconds: 600 };
+        yield* cache.cached(r, Effect.succeed(value));
+        yield* store.query("tk", "UPDATE entries SET body = substr(body, 1, length(body) - 9) WHERE key = 'k'");
+        const err = yield* Effect.flip(cache.cached({ ...r, fresh: true }, Effect.fail(upstream503()) as Effect.Effect<string, UpstreamError>));
+        expect(err).toBeInstanceOf(UpstreamError);
+      }),
     ));
 });
 

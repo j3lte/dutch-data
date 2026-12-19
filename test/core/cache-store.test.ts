@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { Context, Effect, Fiber, Layer } from "effect";
 import { TestClock } from "effect/testing";
 import { AppConfig } from "../../src/core/config.ts";
-import { CACHE_APPLICATION_ID, CACHE_SCHEMA_VERSION, CacheStore, cacheStoreLayer, type Row } from "../../src/core/cache/store.ts";
+import { CACHE_APPLICATION_ID, CACHE_SCHEMA_VERSION, CacheStore, cacheStoreLayer, type NewRow } from "../../src/core/cache/store.ts";
 import { DbOpenError, SqliteFiles } from "../../src/core/db.ts";
 import { loggerLayer } from "../../src/core/log.ts";
 import { openDb, type SqliteDb, type SqliteStatement } from "../../src/db/index.ts";
@@ -16,7 +16,7 @@ import { runTest, world } from "../support/effect.ts";
 type Store = Context.Service.Shape<typeof CacheStore>;
 const HOUR = 3_600_000;
 
-function row(key: string, body: string, o: Partial<Row> = {}): Row {
+function row(key: string, body: string, o: Partial<NewRow> = {}): NewRow {
   const now = Date.now();
   return { key, body, fetchedAt: now, freshUntil: now + HOUR, staleUntil: now + 2 * HOUR, ...o };
 }
@@ -187,6 +187,16 @@ describe("CacheStore basics", () => {
       }),
     ));
 
+  test("query prints a BLOB as its size", () =>
+    runTest(
+      Effect.gen(function* () {
+        const store = yield* CacheStore;
+        yield* store.put("tk", row("a", JSON.stringify({ v: "y".repeat(10_000) })));
+        const rows = yield* store.query("tk", "SELECT body, codec, bytes FROM entries");
+        expect(rows).toEqual([{ body: `<blob ${(rows[0] as { bytes: number }).bytes} bytes>`, codec: expect.not.stringMatching(/^none$/), bytes: expect.any(Number) }]);
+      }),
+    ));
+
   test("cache disabled: get/put do nothing and create no file", () =>
     runTest(
       Effect.gen(function* () {
@@ -348,6 +358,30 @@ describe("prune", () => {
       }),
     ));
 
+  test("maxMb counts the stored size: a body above it as text is kept when it compresses below it", () =>
+    runTest(
+      Effect.gen(function* () {
+        const store = yield* CacheStore;
+        yield* store.setLimits("tk", { maxMb: 0.01 });
+        const body = JSON.stringify({ rows: "x".repeat(100_000) });
+        yield* store.put("tk", row("zip", body));
+        expect((yield* store.get("tk", "zip"))?.body).toBe(body);
+        const [s] = yield* store.stats("tk");
+        expect(s?.bodyBytes).toBeLessThan(10_000);
+      }),
+    ));
+
+  test("a compressed row reads back through read() and body", () =>
+    runTest(
+      Effect.gen(function* () {
+        const store = yield* CacheStore;
+        yield* store.put("tk", row("a", "5".repeat(10_000)));
+        const got = yield* store.get("tk", "a");
+        expect(got?.read()).toBe("5".repeat(10_000));
+        expect(got?.read()).toBe(got?.body);
+      }),
+    ));
+
   test("0.2.x cache rows: expired ones go, the rest count against maxMb (oldest across both tables)", () =>
     runTest(
       Effect.gen(function* () {
@@ -374,7 +408,7 @@ describe("prune", () => {
 });
 
 describe("versioning", () => {
-  test("a 0.2.x file (user_version 0) is deleted and recreated at version 2, logged as cache reset", () => {
+  test("a 0.2.x file (user_version 0) is deleted and recreated at the current version, logged as cache reset", () => {
     const lines: string[] = [];
     return runTest(
       Effect.gen(function* () {
@@ -390,34 +424,55 @@ describe("versioning", () => {
         const store = yield* CacheStore;
         expect(yield* store.get("tk", "k")).toBeUndefined();
         const h = yield* Effect.promise(() => header(file));
-        expect(h.version).toBe(2);
+        expect(h.version).toBe(CACHE_SCHEMA_VERSION);
         expect(h.tables).toEqual(["entries", "meta"]);
         const reset = lines.find((l) => l.includes("cache reset"));
         expect(reset).toContain(" INFO ");
         expect(reset).toContain("source=tk");
         expect(reset).toContain("from=0");
-        expect(reset).toContain("to=2");
+        expect(reset).toContain(`to=${CACHE_SCHEMA_VERSION}`);
       }).pipe(Effect.provide(capture(lines))),
     );
   });
 
-  test("a file at user_version 3 is reset to 2", () =>
+  test("a schema 2 file (entries with a TEXT body, no codec) is reset and works at the current version", () =>
+    runTest(
+      Effect.gen(function* () {
+        const file = tkFile();
+        yield* Effect.promise(async () => {
+          const db = await openDb(file);
+          db.exec(`PRAGMA application_id = ${CACHE_APPLICATION_ID}; PRAGMA user_version = 2;
+            CREATE TABLE entries (key TEXT PRIMARY KEY, body TEXT NOT NULL, fetched_at INTEGER NOT NULL,
+              fresh_until INTEGER NOT NULL, stale_until INTEGER NOT NULL, bytes INTEGER NOT NULL);
+            CREATE TABLE meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
+            INSERT INTO entries VALUES ('a', '1', 1, 9999999999999, 9999999999999, 1)`);
+          db.close();
+        });
+        const store = yield* CacheStore;
+        expect(yield* store.get("tk", "a")).toBeUndefined();
+        yield* store.put("tk", row("a", "2"));
+        expect((yield* store.get("tk", "a"))?.body).toBe("2");
+        expect((yield* Effect.promise(() => header(file))).version).toBe(CACHE_SCHEMA_VERSION);
+      }),
+    ));
+
+  test("a file at a newer user_version is reset too", () =>
     runTest(
       Effect.gen(function* () {
         const file = tkFile();
         yield* withStore((s) => s.put("tk", row("a", "1")));
         yield* Effect.promise(async () => {
           const db = await openDb(file);
-          db.exec("PRAGMA user_version = 3");
+          db.exec(`PRAGMA user_version = ${CACHE_SCHEMA_VERSION + 1}`);
           db.close();
         });
         const store = yield* CacheStore;
         expect(yield* store.get("tk", "a")).toBeUndefined();
-        expect((yield* Effect.promise(() => header(file))).version).toBe(2);
+        expect((yield* Effect.promise(() => header(file))).version).toBe(CACHE_SCHEMA_VERSION);
       }),
     ));
 
-  test("a file at version 2 keeps its rows", () =>
+  test("a file at the current version keeps its rows", () =>
     runTest(
       Effect.gen(function* () {
         yield* withStore((s) => s.put("tk", row("a", "1")));
@@ -453,7 +508,7 @@ describe("coexistence with 0.2.x", () => {
         v.close();
         expect((yield* store.get("tk", "k"))?.body).toBe('"new"');
         expect(yield* store.get("tk", "k2")).toBeUndefined();
-        expect((yield* Effect.promise(() => header(tkFile()))).version).toBe(2);
+        expect((yield* Effect.promise(() => header(tkFile()))).version).toBe(CACHE_SCHEMA_VERSION);
       }),
     ));
 });
