@@ -4,10 +4,10 @@ import { Exit, Schema } from "effect";
 import { ToolInputError } from "../../../src/core/errors.ts";
 import { documentFilter, parseKamerstuk } from "../../../src/sources/tk/documents.ts";
 import { docxToText, fileKind } from "../../../src/sources/tk/files.ts";
-import { addDays, isDay, nlDate } from "../../../src/lib/dates.ts";
+import { addDays, isDay, nlDate, today } from "../../../src/lib/dates.ts";
 import { share as pct } from "../../../src/lib/numbers.ts";
 import { and, lit } from "../../../src/lib/odata.ts";
-import { activeOn, buildUrl, clean, dateRange, isGuid, lower, naam, nameFilter, splitRange, truncatedNavs } from "../../../src/sources/tk/odata.ts";
+import { activeOn, buildUrl, chunkTtl, clean, dateRange, isGuid, lower, naam, nameFilter, splitRange, truncatedNavs, TTL } from "../../../src/sources/tk/odata.ts";
 import { since } from "../../../src/sources/tk/schemas.ts";
 import { buildCql, parseSru, sruDiagnostic, termTokens } from "../../../src/sources/tk/sru.ts";
 import { textWindow } from "../../../src/sources/tk/tools/documents.ts";
@@ -65,6 +65,12 @@ describe("odata helpers", () => {
       ["2026-02-01", "2026-02-15"],
       ["2026-02-16", "2026-02-20"],
     ]);
+  });
+  test("chunkTtl: a week for settled chunks, a day for older than two days, 15 minutes for the open month", () => {
+    expect(chunkTtl(addDays(today(), -40))).toBe(TTL.votesSettled);
+    expect(chunkTtl(addDays(today(), -10))).toBe(TTL.votesPast);
+    expect(chunkTtl(addDays(today(), 10))).toBe(TTL.votesRecent);
+    expect(TTL.votesSettled).toBe(7 * 86_400);
   });
   test("lit escapes quotes, lower lower-cases, and() drops empties", () => {
     expect(lit("O'Neill")).toBe("'O''Neill'");

@@ -48,6 +48,8 @@ export const TTL = {
   /** Vote pages of a date range that ended more than two days ago / one that is still open. */
   votesPast: 86_400,
   votesRecent: 15 * 60,
+  /** A calendar chunk of vote or question data whose last day is more than 31 days ago: settled, kept a week. */
+  votesSettled: 7 * 86_400,
 } as const;
 
 // 4–6 parallel GETs are fine for this server (no $batch); space the starts a little.
@@ -154,6 +156,12 @@ function calendarPieces(since: string, until: string, halves: boolean): [string,
  */
 export function splitRange(since: string, until: string, halves = false): [string, string][] {
   return calendarPieces(since, until, halves).map(([a, b]) => [a < since ? since : a, b > until ? until : b]);
+}
+
+/** Cache TTL of one calendar chunk ending on `end`: a week once settled (31 days back), a day past two days, else 15 min. */
+export function chunkTtl(end: string): number {
+  const t = today();
+  return end < addDays(t, -31) ? TTL.votesSettled : end < addDays(t, -2) ? TTL.votesPast : TTL.votesRecent;
 }
 
 /** Cache TTL for vote data of a range ending on `until`: settled ranges keep longer. */
@@ -268,6 +276,17 @@ export const list = Effect.fn("tk.list")(function* <T>(path: string, p: Params =
   return yield* store.cached(listRoute(`list:${max}:${buildUrl(path, p)}`, c), fetchList<T>(path, p, max));
 });
 
+export interface ChunkOptions<T> {
+  /** Chunks paged at the same time (default 6). */
+  concurrency?: number;
+  /** Cache each chunk with `chunkTtl(chunk end)`. */
+  cache?: boolean;
+  /** Reads a row's date (OData date value); the $select must include the field. Turns on full-piece edge chunks. */
+  dateOf?: (row: T) => string | null | undefined;
+  /** Cut every month at the 15th (1-15, 16-end): for collections whose month is more than a few pages. */
+  halves?: boolean;
+}
+
 /**
  * All rows of a large date-bounded collection: split the range into calendar months (or half months, `halves`, for
  * a collection too big for one month's pages) and page the chunks in parallel (`concurrency` at a time).
@@ -277,7 +296,9 @@ export const list = Effect.fn("tk.list")(function* <T>(path: string, p: Params =
  * Edge chunks: when the rows carry their date (`dateOf` reads it, and the $select includes the field), an edge chunk
  * fetches its FULL calendar piece and the rows are filtered to [since, until] locally. The edge then has the same
  * cache key whatever `since` and `until` are: a call one day later reuses every chunk. It costs at most one month of
- * extra rows at each edge. Without `dateOf` the edges keep their exact bounds (less reuse, no extra rows).
+ * extra rows at each edge (a guard that counts the exact range, like MAX_STATS_QUESTIONS, can thus see up to about
+ * two months more rows than it counted). Without `dateOf` the edges keep their exact bounds (less reuse, no extra
+ * rows).
  */
 export const listChunked = Effect.fn("tk.listChunked")(function* <T>(
   path: string,
@@ -285,15 +306,13 @@ export const listChunked = Effect.fn("tk.listChunked")(function* <T>(
   filterFor: (since: string, until: string) => string,
   since: string,
   until: string,
-  concurrency = 6,
-  cache = false,
-  dateOf?: (row: T) => string | null | undefined,
-  halves = false,
+  opts: ChunkOptions<T> = {},
 ): TkFn<T[]> {
+  const { concurrency = 6, cache = false, dateOf, halves = false } = opts;
   const ranges = dateOf ? calendarPieces(since, until, halves) : splitRange(since, until, halves);
   const parts = yield* Effect.forEach(
     ranges,
-    ([s, e]) => list<T>(path, { ...p, $filter: filterFor(s, e) }, Number.POSITIVE_INFINITY, cache ? votesTtl(e) : 0),
+    ([s, e]) => list<T>(path, { ...p, $filter: filterFor(s, e) }, Number.POSITIVE_INFINITY, cache ? chunkTtl(e) : 0),
     { concurrency },
   );
   const rows: T[] = [];

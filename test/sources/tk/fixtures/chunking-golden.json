@@ -1,0 +1,1106 @@
+{
+ "votes": {
+  "van": "2025-02-10",
+  "tot": "2025-11-20",
+  "besluiten": 98,
+  "getoond": 98,
+  "perUitslag": {
+   "aangenomen": 79,
+   "verworpen": 19
+  },
+  "perSoort": {
+   "Motie": 65,
+   "Amendement": 33
+  },
+  "items": [
+   {
+    "zaak": "2025Z1",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 1",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z100",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 100",
+    "uitslag": "verworpen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z101",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 101",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z102",
+    "soort": "Amendement",
+    "onderwerp": "Onderwerp 102",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z103",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 103",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z103",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 103",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z105",
+    "soort": "Amendement",
+    "onderwerp": "Onderwerp 105",
+    "uitslag": "verworpen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z106",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 106",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z107",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 107",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z108",
+    "soort": "Amendement",
+    "onderwerp": "Onderwerp 108",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z109",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 109",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z110",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 110",
+    "uitslag": "verworpen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z110",
+    "soort": "Amendement",
+    "onderwerp": "Onderwerp 110",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z17",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 17",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z18",
+    "soort": "Amendement",
+    "onderwerp": "Onderwerp 18",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z19",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 19",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z19",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 19",
+    "uitslag": "verworpen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z2",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 2",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z21",
+    "soort": "Amendement",
+    "onderwerp": "Onderwerp 21",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z22",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 22",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z23",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 23",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z24",
+    "soort": "Amendement",
+    "onderwerp": "Onderwerp 24",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z25",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 25",
+    "uitslag": "verworpen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z26",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 26",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z26",
+    "soort": "Amendement",
+    "onderwerp": "Onderwerp 26",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z28",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 28",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z29",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 29",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z3",
+    "soort": "Amendement",
+    "onderwerp": "Onderwerp 3",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z30",
+    "soort": "Amendement",
+    "onderwerp": "Onderwerp 30",
+    "uitslag": "verworpen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z31",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 31",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z32",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 32",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z33",
+    "soort": "Amendement",
+    "onderwerp": "Onderwerp 33",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z33",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 33",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z35",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 35",
+    "uitslag": "verworpen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z36",
+    "soort": "Amendement",
+    "onderwerp": "Onderwerp 36",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z37",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 37",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z38",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 38",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z39",
+    "soort": "Amendement",
+    "onderwerp": "Onderwerp 39",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z40",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 40",
+    "uitslag": "verworpen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z40",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 40",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z42",
+    "soort": "Amendement",
+    "onderwerp": "Onderwerp 42",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z43",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 43",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z44",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 44",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z45",
+    "soort": "Amendement",
+    "onderwerp": "Onderwerp 45",
+    "uitslag": "verworpen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z46",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 46",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z47",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 47",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z47",
+    "soort": "Amendement",
+    "onderwerp": "Onderwerp 47",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z49",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 49",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z50",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 50",
+    "uitslag": "verworpen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z51",
+    "soort": "Amendement",
+    "onderwerp": "Onderwerp 51",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z52",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 52",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z53",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 53",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z54",
+    "soort": "Amendement",
+    "onderwerp": "Onderwerp 54",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z54",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 54",
+    "uitslag": "verworpen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z56",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 56",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z57",
+    "soort": "Amendement",
+    "onderwerp": "Onderwerp 57",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z58",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 58",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z59",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 59",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z60",
+    "soort": "Amendement",
+    "onderwerp": "Onderwerp 60",
+    "uitslag": "verworpen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z61",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 61",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z61",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 61",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z63",
+    "soort": "Amendement",
+    "onderwerp": "Onderwerp 63",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z64",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 64",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z65",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 65",
+    "uitslag": "verworpen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z66",
+    "soort": "Amendement",
+    "onderwerp": "Onderwerp 66",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z67",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 67",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z68",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 68",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z68",
+    "soort": "Amendement",
+    "onderwerp": "Onderwerp 68",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z70",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 70",
+    "uitslag": "verworpen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z71",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 71",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z72",
+    "soort": "Amendement",
+    "onderwerp": "Onderwerp 72",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z73",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 73",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z74",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 74",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z75",
+    "soort": "Amendement",
+    "onderwerp": "Onderwerp 75",
+    "uitslag": "verworpen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z75",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 75",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z77",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 77",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z78",
+    "soort": "Amendement",
+    "onderwerp": "Onderwerp 78",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z79",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 79",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z80",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 80",
+    "uitslag": "verworpen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z81",
+    "soort": "Amendement",
+    "onderwerp": "Onderwerp 81",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z82",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 82",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z82",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 82",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z84",
+    "soort": "Amendement",
+    "onderwerp": "Onderwerp 84",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z85",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 85",
+    "uitslag": "verworpen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z86",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 86",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z87",
+    "soort": "Amendement",
+    "onderwerp": "Onderwerp 87",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z88",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 88",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z89",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 89",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z89",
+    "soort": "Amendement",
+    "onderwerp": "Onderwerp 89",
+    "uitslag": "verworpen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z91",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 91",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z92",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 92",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z93",
+    "soort": "Amendement",
+    "onderwerp": "Onderwerp 93",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z94",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 94",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z95",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 95",
+    "uitslag": "verworpen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z96",
+    "soort": "Amendement",
+    "onderwerp": "Onderwerp 96",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z96",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 96",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z98",
+    "soort": "Motie",
+    "onderwerp": "Onderwerp 98",
+    "uitslag": "aangenomen",
+    "voor": 20,
+    "tegen": 3,
+    "PVV": "Voor",
+    "stemmingsSoort": null
+   },
+   {
+    "zaak": "2025Z99",
+    "soort": "Amendement",
+    "onderwerp": "Onderwerp 99",
+    "uitslag": "aangenomen",
+    "voor": 3,
+    "tegen": 20,
+    "PVV": "Tegen",
+    "stemmingsSoort": null
+   }
+  ]
+ },
+ "stats": {
+  "van": "2025-02-10",
+  "tot": "2025-09-20",
+  "groupBy": "fractie",
+  "vragen": 114,
+  "ingetrokken": 0,
+  "groepen": 4,
+  "getoond": 4,
+  "let_op": "dagen = eerste antwoorddocument min GestartOp; open vragen tellen in open en in de mediaan met hun leeftijd: mediaanOndergrens true = open vragen kunnen de mediaan nog verhogen; gemDagen alleen beantwoorde; pctBinnen21 en pctMetUitstel (mededeling van uitstel) over beantwoorde plus open vragen ouder dan 21 dagen; zonderDagen = zonder datum, buiten de dagen; ingetrokken vragen niet meegeteld; groep = fractie van de indiener (eerste ondertekenaar), medeindieners niet meegeteld",
+  "items": [
+   {
+    "fractie": "PVV",
+    "n": 29,
+    "beantwoord": 29,
+    "open": 0,
+    "mediaanDagen": 12,
+    "mediaanOndergrens": false,
+    "gemDagen": 10,
+    "pctBinnen21": 100,
+    "pctMetUitstel": 0,
+    "langstOpen": null,
+    "langstOpenZaak": null,
+    "zonderDagen": 0
+   },
+   {
+    "fractie": "VVD",
+    "n": 29,
+    "beantwoord": 29,
+    "open": 0,
+    "mediaanDagen": 12,
+    "mediaanOndergrens": false,
+    "gemDagen": 3,
+    "pctBinnen21": 100,
+    "pctMetUitstel": 0,
+    "langstOpen": null,
+    "langstOpenZaak": null,
+    "zonderDagen": 0
+   },
+   {
+    "fractie": "D66",
+    "n": 28,
+    "beantwoord": 28,
+    "open": 0,
+    "mediaanDagen": 12,
+    "mediaanOndergrens": false,
+    "gemDagen": 12,
+    "pctBinnen21": 100,
+    "pctMetUitstel": 0,
+    "langstOpen": null,
+    "langstOpenZaak": null,
+    "zonderDagen": 0
+   },
+   {
+    "fractie": "SGP",
+    "n": 28,
+    "beantwoord": 28,
+    "open": 0,
+    "mediaanDagen": 12,
+    "mediaanOndergrens": false,
+    "gemDagen": 12,
+    "pctBinnen21": 100,
+    "pctMetUitstel": 0,
+    "langstOpen": null,
+    "langstOpenZaak": null,
+    "zonderDagen": 0
+   }
+  ]
+ },
+ "lid": {
+  "van": "2025-01-01",
+  "tot": "2025-12-31",
+  "groupBy": "gerichtAan",
+  "vragen": 150,
+  "ingetrokken": 0,
+  "groepen": 2,
+  "getoond": 2,
+  "let_op": "dagen = eerste antwoorddocument min GestartOp; open vragen tellen in open en in de mediaan met hun leeftijd: mediaanOndergrens true = open vragen kunnen de mediaan nog verhogen; gemDagen alleen beantwoorde; pctBinnen21 en pctMetUitstel (mededeling van uitstel) over beantwoorde plus open vragen ouder dan 21 dagen; zonderDagen = zonder datum, buiten de dagen; ingetrokken vragen niet meegeteld; groep = portefeuille uit de functie (minister en staatssecretaris van één ministerie samen; 'minister voor …' eigen rij; (vice)minister-president = Algemene Zaken; hernoemde ministeries, zoals Economische Zaken (en Klimaat), zijn aparte rijen); een vraag aan meerdere ministeries telt in elk; met addressedTo alleen de ministeries die erop passen",
+  "items": [
+   {
+    "gerichtAan": "Financiën",
+    "n": 100,
+    "beantwoord": 100,
+    "open": 0,
+    "mediaanDagen": 12,
+    "mediaanOndergrens": false,
+    "gemDagen": 8.8,
+    "pctBinnen21": 100,
+    "pctMetUitstel": 0,
+    "langstOpen": null,
+    "langstOpenZaak": null,
+    "zonderDagen": 0
+   },
+   {
+    "gerichtAan": "Justitie en Veiligheid",
+    "n": 50,
+    "beantwoord": 50,
+    "open": 0,
+    "mediaanDagen": 12,
+    "mediaanOndergrens": false,
+    "gemDagen": 11.3,
+    "pctBinnen21": 100,
+    "pctMetUitstel": 0,
+    "langstOpen": null,
+    "langstOpenZaak": null,
+    "zonderDagen": 0
+   }
+  ]
+ }
+}

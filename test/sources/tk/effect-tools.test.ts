@@ -403,21 +403,23 @@ describe("votes", () => {
             },
           ],
         });
-      // one handopsteken besluit per chunk
+      // one handopsteken besluit on each of the six days; the fake server applies the chunk's date bounds
+      const f = param(url, "$filter");
+      const ge = Date.parse(/Datum ge (\S+)/.exec(f)?.[1] ?? "");
+      const lt = Date.parse(/Datum lt (\S+)/.exec(f)?.[1] ?? "");
+      const hit = [1, 2, 3, 4, 5, 6].filter((d) => Date.parse(`2026-12-0${d}T12:00:00+01:00`) >= ge && Date.parse(`2026-12-0${d}T12:00:00+01:00`) < lt);
       return json({
-        value: [
-          {
-            BesluitSoort: "Stemmen - verworpen",
-            Stemming: [
-              { ActorFractie: "PVV", Soort: "Voor" },
-              { ActorFractie: "SGP", Soort: "Tegen" },
-            ],
-          },
-        ],
+        value: hit.map(() => ({
+          BesluitSoort: "Stemmen - verworpen",
+          Stemming: [
+            { ActorFractie: "PVV", Soort: "Voor" },
+            { ActorFractie: "SGP", Soort: "Tegen" },
+          ],
+        })),
       });
     });
-    const r = (await call("tk_agreement_matrix", { since: "2026-10-01", until: "2026-12-31" })) as Record<string, unknown>;
-    expect(r.stemmingen).toBe(7); // 6 half-month chunks + 1 hoofdelijk
+    const r = (await call("tk_agreement_matrix", { since: "2026-12-01", until: "2026-12-06" })) as Record<string, unknown>;
+    expect(r.stemmingen).toBe(7); // 6 besluiten + 1 hoofdelijk
     expect(r.overeenstemming).toEqual({ PVV: { SGP: 14.3, Volt: null }, SGP: { PVV: 14.3, Volt: null }, Volt: { PVV: null, SGP: null } });
     expect(r.metUitslagMee).toEqual({ PVV: 14.3, SGP: 100, Volt: null });
     expect(r.deelname).toEqual({
@@ -425,7 +427,7 @@ describe("votes", () => {
       SGP: { mogelijk: 7, nietDeelgenomen: 0, nietDeelgenomenPct: 0 },
       Volt: { mogelijk: 1, nietDeelgenomen: 1, nietDeelgenomenPct: 100 },
     });
-    const t = (await call("tk_agreement_matrix", { since: "2026-10-01", until: "2026-12-31", table: true, handRaiseOnly: true })) as {
+    const t = (await call("tk_agreement_matrix", { since: "2026-12-01", until: "2026-12-06", table: true, handRaiseOnly: true })) as {
       tabel: unknown[];
       hoofdelijk: string;
     };

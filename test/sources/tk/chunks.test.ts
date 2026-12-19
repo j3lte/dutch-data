@@ -1,8 +1,11 @@
 // Offline: tk's chunked lists cut on calendar months, so a call one day later reuses the settled months from the cache.
 import { describe, expect, test } from "bun:test";
-import { listChunked, type Tk } from "../../../src/sources/tk/odata.ts";
+import { TestClock } from "effect/testing";
+import { addDays, nlDate, today } from "../../../src/lib/dates.ts";
+import { and } from "../../../src/lib/odata.ts";
+import { dateRange, listChunked, type Tk } from "../../../src/sources/tk/odata.ts";
 import { json } from "../../support/effect.ts";
-import { mock, run, useSession } from "./harness.ts";
+import { call, h, mock, run, useSession } from "./harness.ts";
 import { entity, param } from "./tk-helpers.ts";
 
 useSession();
@@ -14,78 +17,101 @@ interface Row {
 
 const days = (from: string, to: string): string[] => {
   const out: string[] = [];
-  for (let t = Date.parse(from); t <= Date.parse(to); t += 864e5) out.push(new Date(t).toISOString().slice(0, 10));
+  for (let d = from; d <= to; d = addDays(d, 1)) out.push(d);
   return out;
 };
-/** One row a day on 2026-01-01..2026-12-31, at Amsterdam midnight (+01:00 / +02:00 as the server stores it). */
-const ALL: Row[] = days("2026-01-01", "2026-12-31").map((d) => ({
-  Nummer: d,
-  GestartOp: `${d}T00:00:00${d >= "2026-03-29" && d < "2026-10-25" ? "+02:00" : "+01:00"}`,
-}));
+/** One row a day, each at Amsterdam midnight, written the way the server stores it (offset from `nlDate`: +01:00 / +02:00). */
+const rowsOf = (from: string, to: string): Row[] => days(from, to).map((d) => ({ Nummer: d, GestartOp: nlDate(d) }));
 
-/** A fake gegevensmagazijn that applies the `GestartOp ge/lt` bounds of the $filter. */
-function route(url: URL): Response | undefined {
-  if (entity(url) !== "Zaak") return undefined;
-  const f = param(url, "$filter");
-  const ge = Date.parse(/GestartOp ge (\S+)/.exec(f)?.[1] ?? "");
-  const lt = Date.parse(/GestartOp lt (\S+)/.exec(f)?.[1] ?? "");
-  return json({ value: ALL.filter((z) => Date.parse(z.GestartOp) >= ge && Date.parse(z.GestartOp) < lt) });
+/** A fake gegevensmagazijn over `rows`: applies the `GestartOp ge/lt` bounds of the $filter, answers $count too. */
+function serverOf(rows: Row[]): (url: URL) => Response | undefined {
+  return (url) => {
+    if (entity(url) !== "Zaak") return undefined;
+    const f = param(url, "$filter");
+    const ge = Date.parse(/GestartOp ge (\S+)/.exec(f)?.[1] ?? "");
+    const lt = Date.parse(/GestartOp lt (\S+)/.exec(f)?.[1] ?? "");
+    const hit = rows.filter((z) => Date.parse(z.GestartOp) >= ge && Date.parse(z.GestartOp) < lt);
+    return param(url, "$top") === "0" ? json({ "@odata.count": hit.length, value: [] }) : json({ value: hit });
+  };
 }
+const YEAR_2026 = serverOf(rowsOf("2026-01-01", "2026-12-31"));
 
-function ranged(a: string, b: string): string {
-  return `Soort eq 'x' and GestartOp ge ${nl(a)} and GestartOp lt ${nl(next(b))}`;
+/** The $filter of a chunk, built like the tools do (inclusive days through `dateRange`/`nlDate`). */
+const filterFor = (a: string, b: string): string => and("Soort eq 'x'", ...dateRange("GestartOp", a, b));
+const dateOf = (r: Row): string => r.GestartOp;
+function chunked(since: string, until: string, o: { withDate?: boolean; halves?: boolean } = {}): Tk<Row[]> {
+  return listChunked<Row>("Zaak", {}, filterFor, since, until, { cache: true, halves: o.halves, dateOf: o.withDate === false ? undefined : dateOf });
 }
-const next = (d: string): string => new Date(Date.parse(d) + 864e5).toISOString().slice(0, 10);
-const nl = (d: string): string => `${d}T00:00:00${d >= "2026-03-29" && d < "2026-10-25" ? "+02:00" : "+01:00"}`;
-
-const dateOf = (r: Row): string => r.GestartOp.slice(0, 10);
-function lc(since: string, until: string, withDate: boolean): Tk<Row[]> {
-  return listChunked<Row>("Zaak", {}, ranged, since, until, 6, true, withDate ? dateOf : undefined);
-}
+const numbers = (rows: Row[]): string[] => rows.map((r) => r.Nummer);
 
 describe("listChunked on calendar months", () => {
-  test("a call one day later reuses the settled months: only the edge chunks hit the server", async () => {
-    const calls = mock(route);
-    const first = await run(lc("2026-01-15", "2026-06-20", true));
-    expect(first.map((r) => r.Nummer)).toEqual(days("2026-01-15", "2026-06-20"));
+  test("full-month edges: a call one day later makes no request at all", async () => {
+    const calls = mock(YEAR_2026);
+    expect(numbers(await run(chunked("2026-01-15", "2026-06-20")))).toEqual(days("2026-01-15", "2026-06-20"));
     expect(calls).toHaveLength(6);
     calls.length = 0;
-    const second = await run(lc("2026-01-16", "2026-06-21", true));
-    expect(second.map((r) => r.Nummer)).toEqual(days("2026-01-16", "2026-06-21"));
+    expect(numbers(await run(chunked("2026-01-16", "2026-06-21")))).toEqual(days("2026-01-16", "2026-06-21"));
     expect(calls).toHaveLength(0);
   });
 
   test("without a date field the edges use exact bounds and only the interior months are reused", async () => {
-    const calls = mock(route);
-    await run(lc("2026-01-15", "2026-06-20", false));
+    const calls = mock(YEAR_2026);
+    await run(chunked("2026-01-15", "2026-06-20", { withDate: false }));
     calls.length = 0;
-    const second = await run(lc("2026-01-16", "2026-06-21", false));
-    expect(second.map((r) => r.Nummer)).toEqual(days("2026-01-16", "2026-06-21"));
+    expect(numbers(await run(chunked("2026-01-16", "2026-06-21", { withDate: false })))).toEqual(days("2026-01-16", "2026-06-21"));
     expect(calls).toHaveLength(2);
   });
 
-  test("DST: rows on the change days and month edges land in exactly one chunk", async () => {
-    mock(route);
-    const rows = await run(lc("2026-03-28", "2026-04-02", true));
-    expect(rows.map((r) => r.Nummer)).toEqual(days("2026-03-28", "2026-04-02"));
-    const rows2 = await run(lc("2026-10-24", "2026-11-01", false));
-    expect(rows2.map((r) => r.Nummer)).toEqual(days("2026-10-24", "2026-11-01"));
+  test("DST change days and month edges: every row lands in exactly one chunk, with and without a date field", async () => {
+    mock(YEAR_2026);
+    expect(numbers(await run(chunked("2026-03-28", "2026-04-02")))).toEqual(days("2026-03-28", "2026-04-02"));
+    expect(numbers(await run(chunked("2026-03-28", "2026-04-02", { withDate: false })))).toEqual(days("2026-03-28", "2026-04-02"));
+    expect(numbers(await run(chunked("2026-10-24", "2026-11-01")))).toEqual(days("2026-10-24", "2026-11-01"));
+    expect(numbers(await run(chunked("2026-10-24", "2026-11-01", { withDate: false })))).toEqual(days("2026-10-24", "2026-11-01"));
+  });
+
+  test("a row stored in UTC just before local midnight belongs to the Amsterdam day", async () => {
+    // 2026-03-28T23:30Z is 2026-03-29 00:30 +01:00 (the day the clocks change)
+    mock(serverOf([{ Nummer: "late", GestartOp: "2026-03-28T23:30:00Z" }]));
+    expect(numbers(await run(chunked("2026-03-29", "2026-03-29")))).toEqual(["late"]);
+    expect(numbers(await run(chunked("2026-03-28", "2026-03-28")))).toEqual([]);
   });
 
   test("one day, since after until, and an until in the future", async () => {
-    const calls = mock(route);
-    expect((await run(lc("2026-05-31", "2026-05-31", true))).map((r) => r.Nummer)).toEqual(["2026-05-31"]);
+    const calls = mock(YEAR_2026);
+    expect(numbers(await run(chunked("2026-05-31", "2026-05-31")))).toEqual(["2026-05-31"]);
     calls.length = 0;
-    expect(await run(lc("2026-05-31", "2026-05-01", true))).toEqual([]);
+    expect(await run(chunked("2026-05-31", "2026-05-01"))).toEqual([]);
     expect(calls).toHaveLength(0);
-    // the current month's end lies in the future: still one request, short TTL
-    expect((await run(lc("2026-12-20", "2027-02-10", true))).map((r) => r.Nummer)).toEqual(days("2026-12-20", "2026-12-31"));
+    // Dec, Jan and Feb: one full piece each; the fixture ends on 2026-12-31
+    expect(numbers(await run(chunked("2026-12-20", "2027-02-10")))).toEqual(days("2026-12-20", "2026-12-31"));
+    expect(calls).toHaveLength(3);
   });
 
   test("halves: a month is fetched in two fixed halves", async () => {
-    const calls = mock(route);
-    const rows = await run(listChunked<Row>("Zaak", {}, ranged, "2026-05-10", "2026-05-20", 6, true, dateOf, true));
-    expect(rows.map((r) => r.Nummer)).toEqual(days("2026-05-10", "2026-05-20"));
+    const calls = mock(YEAR_2026);
+    expect(numbers(await run(chunked("2026-05-10", "2026-05-20", { halves: true })))).toEqual(days("2026-05-10", "2026-05-20"));
     expect(calls).toHaveLength(2);
+  });
+});
+
+describe("a 364-day list on the clock", () => {
+  // tk_questions groupBy without since: the year up to today (read from the clock), one chunk per month
+  test("a day later only the edge chunks of the recent months are requested again", async () => {
+    const start = today();
+    const first = addDays(start, -400);
+    const calls = mock(serverOf(rowsOf(first, addDays(start, 10))));
+    await call("tk_questions", { groupBy: "fractie" });
+    const lists = (cs: typeof calls): string[] => cs.filter((c) => param(new URL(c.url), "$top") !== "0").map((c) => param(new URL(c.url), "$filter"));
+    expect(lists(calls).length).toBeGreaterThanOrEqual(12);
+    calls.length = 0;
+    await h.session.run(TestClock.adjust("1 day"));
+    await call("tk_questions", { groupBy: "fractie" });
+    const again = lists(calls);
+    // settled months (end more than 31 days back) keep their key and live a week; the recent ones live a day or less
+    expect(again.length).toBeGreaterThan(0);
+    expect(again.length).toBeLessThanOrEqual(3);
+    const recent = addDays(start, -31);
+    for (const f of again) expect((/GestartOp lt (\d{4}-\d{2}-\d{2})/.exec(f)?.[1] ?? "") > recent).toBe(true);
   });
 });

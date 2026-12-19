@@ -38,6 +38,12 @@ const X_BESLUIT_DATUM = "Agendapunt($select=Id;$expand=Activiteit($select=Datum)
 const MAX_VOTE_BESLUITEN = 5000;
 /** tk_agreement_matrix reads handopsteken besluiten only (~4 500–5 700 a year) with ≈17 small rows each. */
 const MAX_MATRIX_BESLUITEN = 8000;
+/**
+ * Besluit lists always cut months in halves (1-15, 16-end): how busy a month is cannot be known before fetching it,
+ * and fixed boundaries keep the cache key of a settled chunk the same from one call to the next. No date field is
+ * selected, so the edge chunks keep their exact bounds.
+ */
+const BUSY_MONTH_CHUNKS = { concurrency: 4, cache: true, halves: true } as const;
 
 /** A zaak's vote besluiten in vote order (a zaak can be voted on, aangehouden, voted again). */
 function xStemmen(perPersoon = false): string {
@@ -258,10 +264,7 @@ const votes = defineTool({
       filterFor,
       s,
       u,
-      4,
-      true,
-      undefined,
-      true,
+      BUSY_MONTH_CHUNKS,
     );
     const items = voteItems(rows, o.party, o.vote);
     const limit = o.all ? MAX_VOTE_ITEMS : o.top;
@@ -361,10 +364,7 @@ const matrix = defineTool({
           filterFor,
           s,
           u,
-          6,
-          true,
-          undefined,
-          true,
+          { ...BUSY_MONTH_CHUNKS, concurrency: 6 },
         ),
         onlyHand ? Effect.succeed(null) : hoofdelijkAlsFractie(s, u),
       ],
