@@ -278,6 +278,7 @@ const composition = defineTool({
         $expand: `${PERSOON_NAAM},FractieZetel($select=Id;$expand=Fractie($select=Afkorting,NaamNL))`,
       },
       Number.POSITIVE_INFINITY,
+      d < today() ? TTL.compositionPast : TTL.composition,
     );
     if (c) return { datum: d, commissies: yield* committeeOn(d, c, zetels) };
     const { rows } = yield* zetels;

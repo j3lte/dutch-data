@@ -37,6 +37,10 @@ export const TTL = {
   search: 3600,
   /** SRU identifier → manifestation URL. */
   publicationLookup: 7 * 86_400,
+  /** A document reference resolved to its Document row (publications, bijlagen): a page 2 of tk_text reuses it. */
+  documentLookup: 86_400,
+  /** Composition on a past date: history does not change. */
+  compositionPast: 30 * 86_400,
   /** Activiteit lookup by number (date, subject). */
   activiteit: 86_400,
   /** Vergaderingen of a day with their verslagen: new Tussenpublicaties appear within hours. */
@@ -348,13 +352,19 @@ export interface ApplyResult<T> {
 
 /**
  * An $apply query, following @odata.nextLink ($skip) up to `max` rows and MAX_APPLY_PAGES pages. `$top` inside
- * the params must be ≤ 250 (the server rejects more, also with $apply).
+ * the params must be ≤ 250 (the server rejects more, also with $apply). `ttlSeconds` > 0 caches the whole result.
  */
-export const applyPages = Effect.fn("tk.applyPages")(function* <T>(path: string, p: Params, max = Number.POSITIVE_INFINITY): Effect.fn.Return<ApplyResult<T>, TkError, Upstream> {
-  const { rows, next } = yield* follow<T>(buildUrl(path, p), max, MAX_APPLY_PAGES);
-  const afgekapt = rows.length > max || next !== undefined;
-  if (rows.length > max) rows.length = max;
-  return { rows, afgekapt };
+export const applyPages = Effect.fn("tk.applyPages")(function* <T>(path: string, p: Params, max = Number.POSITIVE_INFINITY, ttlSeconds = 0): TkFn<ApplyResult<T>> {
+  const url = buildUrl(path, p);
+  const fetch = Effect.gen(function* () {
+    const { rows, next } = yield* follow<T>(url, max, MAX_APPLY_PAGES);
+    const afgekapt = rows.length > max || next !== undefined;
+    if (rows.length > max) rows.length = max;
+    return { rows, afgekapt };
+  });
+  if (ttlSeconds <= 0) return yield* fetch;
+  const cache = yield* Cache;
+  return yield* cache.cached({ source: SOURCE_ID, key: `apply:${max}:${url}`, ttlSeconds }, fetch);
 });
 
 export interface GroupByOptions {
@@ -362,13 +372,15 @@ export interface GroupByOptions {
   aggregate?: string;
   orderby?: string;
   top?: number | undefined;
+  /** Cache the result this many seconds (callers pass `votesTtl(until)`). */
+  ttlSeconds?: number | undefined;
 }
 
 /**
  * $apply groupby with $count (or a custom aggregate); optional plain $orderby/$top (not inside $apply: HTTP 400).
  * Follows the pages of a large grouping (e.g. moties per lid since 2018: > 250 groups) up to MAX_APPLY_PAGES.
  */
-export function groupBy<T = Record<string, unknown>>(set: string, props: string, opts: GroupByOptions = {}): Effect.Effect<ApplyResult<T>, TkError, Upstream> {
+export function groupBy<T = Record<string, unknown>>(set: string, props: string, opts: GroupByOptions = {}): Tk<ApplyResult<T>> {
   const agg = opts.aggregate ?? "$count as n";
   return applyPages<T>(
     set,
@@ -378,6 +390,7 @@ export function groupBy<T = Record<string, unknown>>(set: string, props: string,
       $top: opts.top,
     },
     opts.top ?? Number.POSITIVE_INFINITY,
+    opts.ttlSeconds ?? 0,
   );
 }
 

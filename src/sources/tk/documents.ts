@@ -70,7 +70,7 @@ export function documentFilter(q: string): string {
 /** Resolve a reference to one Document row with its publications and bijlagen (1 call). */
 export const resolveDocument = Effect.fn("tk.resolveDocument")(function* (q: string): TkFn<Document> {
   const filter = yield* fromPure(() => and(ND, documentFilter(q)));
-  const { rows } = yield* list<Document>("Document", { $filter: filter, $select: DOC_SELECT, $expand: DOC_EXPAND, $orderby: "Datum" }, 10);
+  const { rows } = yield* list<Document>("Document", { $filter: filter, $select: DOC_SELECT, $expand: DOC_EXPAND, $orderby: "Datum" }, 10, TTL.documentLookup);
   if (!rows.length) return yield* inputError(`no document found for "${q}"`, `${REFERENCE_HINT} Find numbers with tk_search or tk_fulltext_search.`);
   // for a zaak prefer the document whose Soort is a main kind (Motie, Amendement, Brief …), not a bijlage
   for (const r of rows) if (r.Soort !== "Bijlage") return r;
