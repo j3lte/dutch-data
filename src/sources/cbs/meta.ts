@@ -12,7 +12,7 @@ import { slug } from "../../lib/text.ts";
 import { findTable } from "./catalog.ts";
 import { CBS, cbsJson, SOURCE_ID, V3_DERDEN, V4, v4All, type CbsError } from "./http.ts";
 import { v3Fetch } from "./v3.ts";
-import type { CatEntry, Code, CodeList, Dim, Group, Measure, Meta } from "./types.ts";
+import type { CatEntry, Code, CodeList, Dim, Group, Loaded, Measure, Meta } from "./types.ts";
 
 /** Metadata and code lists live until the table changes; this TTL only bounds unused entries. */
 export const META_TTL_S = 30 * 86_400;
@@ -315,6 +315,15 @@ export const getCodes = Effect.fn("cbs.getCodes")(function* (meta: Meta, dimId: 
   const out: CodeList = { codes: stored.codes, groups: stored.groups };
   if (stored.width !== undefined) out.width = stored.width;
   return out;
+});
+
+/** The code list of a dimension from what the caller has loaded for this very Meta, else read (and remembered there). */
+export const loadedCodes = Effect.fn("cbs.loadedCodes")(function* (loaded: Loaded | undefined, meta: Meta, dimId: string): Effect.fn.Return<CodeList, CbsError | ToolInputError, Upstream | Cache> {
+  const have = loaded?.meta === meta ? loaded.cls[dimId] : undefined;
+  if (have) return have;
+  const cl = yield* getCodes(meta, dimId);
+  if (loaded?.meta === meta) loaded.cls[dimId] = cl;
+  return cl;
 });
 
 /** Abolished regions are marked in the code description; fetch just their ids (a few KB) next to the code list. */

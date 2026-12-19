@@ -11,9 +11,9 @@ import type { Upstream } from "../../core/http/upstream.ts";
 import { and, lit, qs, type RawRow } from "../../lib/odata.ts";
 import { V3_CAP, v3Fetch } from "./v3.ts";
 import { CBS, SOURCE_ID, V4_PAGE, v4All, v4Parallel, type CbsError } from "./http.ts";
-import { getCodes, getMeta, v4Base, type MetaError, type MetaServices } from "./meta.ts";
+import { getCodes, getMeta, loadedCodes, v4Base, type MetaError, type MetaServices } from "./meta.ts";
 import { defaultCode, isTime, pad, resolveMeasures, resolveSel } from "./select.ts";
-import type { Cell, CodeList, Column, Dim, Measure, Meta, Query, Result, Row, Sel } from "./types.ts";
+import type { Cell, CodeList, Column, Dim, Loaded, Measure, Meta, Query, Result, Row, Sel } from "./types.ts";
 
 const PROVISIONAL = /voorlopig|nader voorlopig|provisional/i;
 
@@ -561,6 +561,11 @@ export interface BuildOptions {
   asc?: boolean;
   /** Force the v3 backend. */
   v3?: boolean;
+  /**
+   * What the caller read already: its Meta (the one `getMeta(table, v3)` answers) and code lists. Used only while the
+   * Meta stays the same; when the measures send the query to v4 after all, its own metadata and lists are read.
+   */
+  loaded?: Loaded;
 }
 
 /**
@@ -580,7 +585,7 @@ export const buildQuery = Effect.fn("cbs.buildQuery")(function* (table: string, 
     meta.dims,
     (d) =>
       Effect.gen(function* () {
-        const cl = yield* getCodes(meta, d.id);
+        const cl = yield* loadedCodes(o.loaded, meta, d.id);
         cls[d.id] = cl;
         sel[d.id] = yield* fromPure(() => dimSel(meta, d, cl, lower.get(d.id.toLowerCase())));
       }),
@@ -609,7 +614,7 @@ function dimSel(meta: Meta, d: Dim, cl: CodeList, v: string | undefined): Sel {
  * (shortcuts, politie): use v4 after all; when v4 doesn't know them either, the v3 error stands.
  */
 const metaAndMeasures = Effect.fn("cbs.metaAndMeasures")(function* (table: string, measures: string | undefined, o: BuildOptions): Effect.fn.Return<{ meta: Meta; ms: Measure[] }, MetaError, MetaServices> {
-  const meta = yield* getMeta(table, o.v3);
+  const meta = o.loaded?.meta ?? (yield* getMeta(table, o.v3));
   const first = yield* Effect.result(fromPure(() => resolveMeasures(meta, measures)));
   if (first._tag === "Success") return { meta, ms: first.success };
   if (o.v3 || !meta.note) return yield* Effect.fail(first.failure);

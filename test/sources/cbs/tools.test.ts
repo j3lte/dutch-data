@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Effect, Schema } from "effect";
 import { BUDGETS, wireToolsOf } from "../../../scripts/tool-size.ts";
+import { Cache } from "../../../src/core/cache/cache.ts";
 import { CacheStore } from "../../../src/core/cache/store.ts";
 import { ToolInputError } from "../../../src/core/errors.ts";
 import { UpstreamSettings } from "../../../src/core/http/settings.ts";
@@ -1290,5 +1291,50 @@ describe("v4 Properties are selected", () => {
     const urls = propertyCalls().map((c) => decodeURIComponent(c.url));
     expect(urls.some((u) => u.endsWith("$select=LongDescription"))).toBe(true);
     expect(urls.filter((u) => !u.includes("$select="))).toEqual([]);
+  });
+});
+
+describe("one cbs_query reads metadata once", () => {
+  /** The `cached` keys one call asks for, in order. */
+  async function cachedKeys(name: string, input: Record<string, unknown>): Promise<string[]> {
+    const keys: string[] = [];
+    const counted = Effect.flatMap(Cache, (real) =>
+      Effect.provideService(callE(name, input), Cache, {
+        cached: (r, f) => {
+          keys.push(r.key);
+          return real.cached(r, f);
+        },
+      }),
+    );
+    await session.run(counted);
+    return keys;
+  }
+  const count = (keys: string[], prefix: string) => keys.filter((k) => k.startsWith(prefix)).length;
+
+  test("a cold query with a level reads the meta row and each code list once", async () => {
+    const keys = await cachedKeys("cbs_query", { table: "03759ned", level: "gemeente", measures: "M000352" });
+    expect(count(keys, "meta:")).toBe(1);
+    for (const d of ["BurgerlijkeStaat", "Geslacht", "Leeftijd", "RegioS", "Perioden"]) expect(count(keys, `codes2:v4:03759ned:${d}`), d).toBe(1);
+  });
+  test("compareTo reads the time code list once too", async () => {
+    const keys = await cachedKeys("cbs_query", { table: "03759ned", level: "gemeente", measures: "M000352", period: "2026", compareTo: "2024" });
+    expect(count(keys, "meta:")).toBe(1);
+    expect(count(keys, "codes2:v4:03759ned:Perioden")).toBe(1);
+    expect(count(keys, "codes2:v4:03759ned:RegioS")).toBe(1);
+  });
+  test("a v3 meta that v4 replaces (measures are v4 ids): the v4 path reads its own meta and code lists", async () => {
+    const base = fakeCbs(ALL_TABLES);
+    // v3 names its measures otherwise, so the v4 measure id only resolves on v4
+    route = async (u) => {
+      const r = base(u);
+      if (!u.pathname.includes("/ODataApi/OData/85322NED/DataProperties") || !r) return r;
+      const body = (await r.json()) as { value: { Type: string }[] };
+      return json({ value: body.value.map((p) => (p.Type === "Topic" ? { ...p, Key: "Other_1", Title: "Anders" } : p)) });
+    };
+    const keys = await cachedKeys("cbs_query", { table: "85322NED", filters: { Marges: "MW00000" }, measures: "TotaalSlachtoffers_1", period: "2025", compareTo: "2023" });
+    expect(keys.filter((k) => k.startsWith("meta:"))).toEqual(["meta:v3:85322NED", "meta:v4:85322NED"]);
+    expect(keys.filter((k) => k.startsWith("codes2:v3:"))).toEqual(["codes2:v3:85322NED:Perioden"]);
+    const v4 = keys.filter((k) => k.startsWith("codes2:v4:"));
+    expect(v4.sort()).toEqual(["codes2:v4:85322NED:Marges", "codes2:v4:85322NED:Perioden", "codes2:v4:85322NED:RegioS"]);
   });
 });

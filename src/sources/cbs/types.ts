@@ -116,6 +116,16 @@ export interface Query {
   cls?: Record<string, CodeList>;
 }
 
+/**
+ * What a handler has already read for one table, handed down so the next step does not read it again. `cls` is valid
+ * for `meta` only (the same object): a step that switches to another Meta must load its own code lists.
+ */
+export interface Loaded {
+  meta: Meta;
+  /** Code lists by dimension id; a step that loads one adds it. */
+  cls: Record<string, CodeList>;
+}
+
 export interface Column {
   /** Measure id, or "berekend" for a column computed client-side. */
   id: string;

@@ -6,11 +6,11 @@ import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError } from "../../core/errors.ts";
 import { latestTable } from "./catalog.ts";
-import { META_TTL_S, getCodes, type MetaError, type MetaServices } from "./meta.ts";
+import { META_TTL_S, loadedCodes, type MetaError, type MetaServices } from "./meta.ts";
 import { buildQuery, run } from "./query.ts";
 import { isGeo, matchCode } from "./select.ts";
 import { pushTo } from "../../lib/multimap.ts";
-import type { Cell, CodeList, Dim, Meta } from "./types.ts";
+import type { Cell, CodeList, Dim, Loaded, Meta } from "./types.ts";
 import { SOURCE_ID } from "./http.ts";
 import { base, norm, slug } from "../../lib/text.ts";
 
@@ -180,13 +180,13 @@ export interface GeoInput {
 }
 
 /** regions / level / within → selection string for the geo dimension of a table (undefined: not given, or no geo dim). */
-export const geoSel = Effect.fn("cbs.geoSel")(function* (meta: Meta, o: GeoInput): Effect.fn.Return<string | undefined, MetaError, MetaServices> {
+export const geoSel = Effect.fn("cbs.geoSel")(function* (meta: Meta, o: GeoInput, loaded?: Loaded): Effect.fn.Return<string | undefined, MetaError, MetaServices> {
   const gd = meta.dims.find(isGeo);
   if (!gd) return undefined;
   if (o.regions?.trim()) return o.regions;
   if (!o.level && !o.within) return undefined;
   const lvl = o.level ? LEVEL_PREFIX[o.level] : "GM";
-  const cl = yield* getCodes(meta, gd.id);
+  const cl = yield* loadedCodes(loaded, meta, gd.id);
   yield* fromPure(() => assertLevel(meta.id, cl, lvl, o.level));
   if (!o.within) return `${lvl}*`;
   const within = o.within;
