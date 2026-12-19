@@ -7,7 +7,7 @@ import { Effect } from "effect";
 import { fromPure, inputError, ToolInputError } from "../../core/errors.ts";
 import { gebieden as cbsGebieden, type Gebied } from "../cbs/lib.ts";
 import { META_TTL, rows, type Pol, type PolFn } from "./client.ts";
-import { dim, geoKey } from "./meta.ts";
+import { dim, geoKey, tableStamp } from "./meta.ts";
 import { pushTo } from "../../lib/multimap.ts";
 import { and, lit, or } from "../../lib/odata.ts";
 import { base, norm, splitList } from "../../lib/text.ts";
@@ -39,6 +39,7 @@ export const DATASETS: Readonly<Record<DatasetName, Dataset>> = {
 
 export const LEVELS = ["nederland", "landsdeel", "provincie", "gemeente", "eenheid", "woonplaats", "wijk", "buurt"] as const;
 export type Level = (typeof LEVELS)[number];
+// Not shared with cbs/tables.ts LEVEL_PREFIX: that one has corop but lacks nederland and eenheid.
 const LEVEL_PREFIX: Readonly<Record<Level, string>> = {
   nederland: "NL",
   landsdeel: "LD",
@@ -123,13 +124,15 @@ export const geoTitles = Effect.fn("politie.geoTitles")(function* (t: string, co
     for (const x of yield* dim(t, gk)) m.set(x.Key, x.Title);
     return m;
   }
-  const uniq = [...new Set(codes)];
+  // sorted: the same codes in another order are the same batches (and cache entries)
+  const uniq = [...new Set(codes)].sort();
   const chunks: string[][] = [];
   for (let i = 0; i < uniq.length; i += 40) chunks.push(uniq.slice(i, i + 40));
+  const stamp = yield* tableStamp(t);
   const parts = yield* Effect.forEach(
     chunks,
     (chunk) =>
-      rows<{ Key: string; Title: string }>(t, "WijkenEnBuurten", { $filter: or(chunk.map((c) => `Key eq ${lit(pad(gk, c))}`)), $select: "Key,Title" }, { ttl: META_TTL }),
+      rows<{ Key: string; Title: string }>(t, "WijkenEnBuurten", { $filter: or(chunk.map((c) => `Key eq ${lit(pad(gk, c))}`)), $select: "Key,Title" }, { ttl: META_TTL, stamp }),
     { concurrency: 4 },
   );
   for (const part of parts) for (const x of part) m.set(x.Key.trim(), x.Title.trim());
@@ -181,7 +184,9 @@ function findWijkBuurt(q: string, kind: string | undefined, ds: DatasetName, gm:
     kind ? `startswith(Key,${lit(kind)})` : "(startswith(Key,'WK') or startswith(Key,'BU'))",
     gm && `Municipality eq ${lit(gm)}`,
   );
-  return Effect.map(rows<WbRow>(t, "WijkenEnBuurten", { $filter: f, $select: "Key,Title,Municipality", $top: 200 }, { ttl: META_TTL }), (r) => tiered(r, nq));
+  return Effect.flatMap(tableStamp(t), (stamp) =>
+    Effect.map(rows<WbRow>(t, "WijkenEnBuurten", { $filter: f, $select: "Key,Title,Municipality", $top: 200 }, { ttl: META_TTL, stamp }), (r) => tiered(r, nq)),
+  );
 }
 
 interface WbRow {
@@ -324,11 +329,29 @@ function noRegion(input: string): ToolInputError {
   return inputError(`no region matches "${input}"`, `Search with politie_find_region ("${input}").`);
 }
 
-/** A code (GM0363, WK0363AB, …) with its title from the table that would serve it. */
-const geoByCode = Effect.fn("politie.geoByCode")(function* (code: string, ds: DatasetName): PolFn<Geo> {
-  const kind = code.slice(0, 2);
-  const t = yield* fromPure(() => tableFor(ds, kind, false));
-  return { code, naam: (yield* geoTitles(t, [code])).get(code) ?? code, kind };
+/** Whether an input is a code (GM0363, WK0363AB, …) rather than a name. */
+function isCode(input: string): boolean {
+  const code = input.trim().toUpperCase();
+  return REGIO_CODE.test(code) || WB_CODE.test(code);
+}
+
+/**
+ * Codes with their titles from the table that would serve each: one `geoTitles` per table (WijkenEnBuurten: 40 codes
+ * per request, 4 requests at a time). The result keeps the order of `codes`; a code its table does not list keeps
+ * itself as its name. The titles are cached per request (a batch is one cache entry), not per code.
+ */
+const geosByCode = Effect.fn("politie.geosByCode")(function* (codes: readonly string[], ds: DatasetName): PolFn<Geo[]> {
+  const tableOf: string[] = [];
+  const byTable = new Map<string, string[]>();
+  for (const code of codes) {
+    const t = yield* fromPure(() => tableFor(ds, code.slice(0, 2), false));
+    tableOf.push(t);
+    pushTo(byTable, t, code);
+  }
+  const tables = [...byTable.keys()];
+  const found = yield* Effect.forEach(tables, (t) => geoTitles(t, byTable.get(t) as string[]), { concurrency: 4 });
+  const titlesOf = new Map(tables.map((t, i) => [t, found[i] as Map<string, string>]));
+  return codes.map((code, i) => ({ code, naam: titlesOf.get(tableOf[i] as string)?.get(code) ?? code, kind: code.slice(0, 2) }));
 });
 
 /** A name to resolve: as typed (for messages), normalised, and its base form. */
@@ -339,37 +362,52 @@ interface NameQuery {
   want: string | undefined;
 }
 
-/** The region code list, and the woonplaats code list when it may answer (no level, or woonplaats). */
-function regionPools(D: Dataset, want: string | undefined): Pol<[string, string][]> {
-  return Effect.map(geoKey(D.regio), (gk) => {
-    const pools: [string, string][] = [[D.regio, gk]];
-    if (D.plaats && (!want || want === "WP")) pools.push([D.plaats, "Plaatsen"]);
-    return pools;
-  });
+/** The entries of one code list at the wanted level, with their normalised titles (same index). */
+interface Entries {
+  list: Geo[];
+  normed: string[];
 }
 
-/** The entries of one code list at the wanted level, with their normalised titles (same index). */
-function poolEntries(t: string, d: string, want: string | undefined): Pol<{ list: Geo[]; normed: string[] }> {
-  return Effect.map(dim(t, d), (items) => {
-    // each title normalised once, reused by the exact and the fuzzy pass
-    const list: Geo[] = [];
-    const normed: string[] = [];
-    for (const x of items) {
-      const g = { code: x.Key, naam: x.Title, kind: x.Key.slice(0, 2) };
-      if (want && g.kind !== want) continue;
-      list.push(g);
-      normed.push(norm(g.naam));
-    }
-    return { list, normed };
-  });
+/** A code list to search: its table, whether fragments must be unambiguous, and its entries (read once per call). */
+interface Pool {
+  t: string;
+  strict: boolean;
+  entries: Pol<Entries>;
 }
+
+function entriesOf(items: readonly { Key: string; Title: string }[], want: string | undefined): Entries {
+  // each title normalised once, reused by the exact and the fuzzy pass
+  const list: Geo[] = [];
+  const normed: string[] = [];
+  for (const x of items) {
+    const g = { code: x.Key, naam: x.Title, kind: x.Key.slice(0, 2) };
+    if (want && g.kind !== want) continue;
+    list.push(g);
+    normed.push(norm(g.naam));
+  }
+  return { list, normed };
+}
+
+/**
+ * The region code list, and the woonplaats code list when it may answer (no level, or woonplaats). Each list is read
+ * and normalised at most once by whoever shares these pools, and only when someone asks for it.
+ */
+const makePools = Effect.fn("politie.makePools")(function* (D: Dataset, want: string | undefined): PolFn<Pool[]> {
+  const regio = yield* Effect.cached(Effect.flatMap(geoKey(D.regio), (gk) => Effect.map(dim(D.regio, gk), (items) => entriesOf(items, want))));
+  const pools: Pool[] = [{ t: D.regio, strict: true, entries: regio }];
+  if (D.plaats && (!want || want === "WP")) {
+    const plaats = yield* Effect.cached(Effect.map(dim(D.plaats, "Plaatsen"), (items) => entriesOf(items, want)));
+    pools.push({ t: D.plaats, strict: false, entries: plaats });
+  }
+  return pools;
+});
 
 /**
  * One code list: the exact title, else the same base name (one level by preference), else a single title containing
  * the name. Several candidates are an error; for fragments only in the region table (`strict`).
  */
-function matchPool(t: string, d: string, nq: NameQuery, strict: boolean): Pol<Geo | undefined> {
-  return Effect.flatMap(poolEntries(t, d, nq.want), ({ list, normed }) => fromPure(() => pickFromPool(list, normed, nq, strict)));
+function matchPool(pool: Pool, nq: NameQuery): Pol<Geo | undefined> {
+  return Effect.flatMap(pool.entries, ({ list, normed }) => fromPure(() => pickFromPool(list, normed, nq, pool.strict)));
 }
 
 function pickFromPool(list: readonly Geo[], normed: readonly string[], nq: NameQuery, strict: boolean): Geo | undefined {
@@ -386,19 +424,19 @@ function pickFromPool(list: readonly Geo[], normed: readonly string[], nq: NameQ
 }
 
 /** A region or woonplaats by name: the region table first, then the woonplaats table (when it may answer). */
-const regionByName = Effect.fn("politie.regionByName")(function* (nq: NameQuery, D: Dataset): PolFn<Geo | undefined> {
+const regionByName = Effect.fn("politie.regionByName")(function* (nq: NameQuery, pools: readonly Pool[]): PolFn<Geo | undefined> {
   // the woonplaats pool only when the region pool has no answer: sequential
-  for (const [t, d] of yield* regionPools(D, nq.want)) {
-    const hit = yield* matchPool(t, d, nq, t === D.regio);
+  for (const pool of pools) {
+    const hit = yield* matchPool(pool, nq);
     if (hit) return hit;
   }
   return undefined;
 });
 
 /** A region or woonplaats whose whole title is the input ("Bergen (NH.)", "Utrecht (PV)"). */
-const exactRegion = Effect.fn("politie.exactRegion")(function* (nq: NameQuery, D: Dataset): PolFn<Geo | undefined> {
-  for (const [t, d] of yield* regionPools(D, nq.want)) {
-    const { list, normed } = yield* poolEntries(t, d, nq.want);
+const exactRegion = Effect.fn("politie.exactRegion")(function* (nq: NameQuery, pools: readonly Pool[]): PolFn<Geo | undefined> {
+  for (const pool of pools) {
+    const { list, normed } = yield* pool.entries;
     const i = normed.indexOf(nq.q);
     if (i >= 0) return list[i];
   }
@@ -418,8 +456,8 @@ function exactWijkBuurt(input: string, ds: DatasetName): Pol<Geo | undefined> {
  * names); then, when the brackets name a gemeente, a wijk/buurt inside it, never a same-named region elsewhere.
  * Undefined: resolve as usual (a type suffix like "(VR)" or "(NB)" names no gemeente).
  */
-const bracketed = Effect.fn("politie.bracketed")(function* (nq: NameQuery, ds: DatasetName, D: Dataset): PolFn<Geo | undefined> {
-  const exact = yield* exactRegion(nq, D);
+const bracketed = Effect.fn("politie.bracketed")(function* (nq: NameQuery, ds: DatasetName, D: Dataset, pools: readonly Pool[]): PolFn<Geo | undefined> {
+  const exact = yield* exactRegion(nq, pools);
   if (exact || nq.want) return exact;
   const q = yield* qualifiedName(nq.input);
   if (q) return yield* wijkBuurtIn(q, nq.input, undefined, ds);
@@ -427,19 +465,17 @@ const bracketed = Effect.fn("politie.bracketed")(function* (nq: NameQuery, ds: D
 });
 
 /** Whether a base name is a gemeente or provincie in the region table. */
-const isRegioName = Effect.fn("politie.isRegioName")(function* (regio: string, b: string): PolFn<boolean> {
-  for (const x of yield* dim(regio, yield* geoKey(regio))) {
-    const k = x.Key.slice(0, 2);
-    if ((k === "GM" || k === "PV") && base(x.Title) === b) return true;
-  }
-  return false;
+const isRegioName = Effect.fn("politie.isRegioName")(function* (pools: readonly Pool[], b: string): PolFn<boolean> {
+  // no level here (names with a level never reach the wijk/buurt search), so the region pool holds every level
+  const { list } = yield* (pools[0] as Pool).entries;
+  return list.some((g) => (g.kind === "GM" || g.kind === "PV") && base(g.naam) === b);
 });
 
 /** A name no region table knows: a wijk/buurt. */
-const wijkBuurtByName = Effect.fn("politie.wijkBuurtByName")(function* (input: string, ds: DatasetName, D: Dataset): PolFn<Geo> {
+const wijkBuurtByName = Effect.fn("politie.wijkBuurtByName")(function* (input: string, ds: DatasetName, pools: readonly Pool[]): PolFn<Geo> {
   // a gemeente/provincie name that matched nothing above (not in this table) must not become a wijk that merely
   // contains it ("Friesland" → "Lemmer-Frieslandpark")
-  const isRegio = yield* isRegioName(D.regio, base(input));
+  const isRegio = yield* isRegioName(pools, base(input));
   return yield* oneWijkBuurt(input, undefined, ds, isRegio).pipe(
     Effect.catchIf(
       (e): e is ToolInputError => e instanceof ToolInputError && e.message.startsWith("no wijk/buurt matches"),
@@ -448,29 +484,52 @@ const wijkBuurtByName = Effect.fn("politie.wijkBuurtByName")(function* (input: s
   );
 });
 
+/** A name → Geo, against the shared code pools. */
+const resolveName = Effect.fn("politie.resolveName")(function* (input: string, ds: DatasetName, want: string | undefined, pools: readonly Pool[]): PolFn<Geo> {
+  const D = DATASETS[ds];
+  if (want === "WK" || want === "BU") return yield* oneWijkBuurt(input, want, ds, false);
+  const nq: NameQuery = { input, q: norm(input), b: base(input), want };
+  const hit = (QUALIFIED.test(input.trim()) ? yield* bracketed(nq, ds, D, pools) : undefined) ?? (yield* regionByName(nq, pools));
+  if (hit) return hit;
+  if (D.wijkMaand && !want) return yield* wijkBuurtByName(input, ds, pools);
+  return yield* noRegion(input);
+});
+
 /**
  * Name or code → Geo, against the code list of the table that would serve it. `want` = level prefix (GM, PV, RE, LD,
  * NL, WP, WK, BU) to resolve a name at one level ("Utrecht" + PV → PV26).
  */
 export const resolveGeo = Effect.fn("politie.resolveGeo")(function* (input: string, ds: DatasetName, want?: string): PolFn<Geo> {
-  const D = DATASETS[ds];
-  const code = input.trim().toUpperCase();
-  if (REGIO_CODE.test(code) || WB_CODE.test(code)) return yield* geoByCode(code, ds);
-  if (want === "WK" || want === "BU") return yield* oneWijkBuurt(input, want, ds, false);
-  const nq: NameQuery = { input, q: norm(input), b: base(input), want };
-  const hit = (QUALIFIED.test(input.trim()) ? yield* bracketed(nq, ds, D) : undefined) ?? (yield* regionByName(nq, D));
-  if (hit) return hit;
-  if (D.wijkMaand && !want) return yield* wijkBuurtByName(input, ds, D);
-  return yield* noRegion(input);
+  if (isCode(input)) return (yield* geosByCode([input.trim().toUpperCase()], ds))[0] as Geo;
+  return yield* resolveName(input, ds, want, yield* makePools(DATASETS[ds], want));
 });
 
-/** Comma-separated regions → Geos (resolved in parallel). No input → Nederland. */
-export function resolveGeos(spec: string | undefined, ds: DatasetName, level?: Level): Pol<Geo[]> {
+/**
+ * Comma-separated regions → Geos, in input order. No input → Nederland. The codes get their titles together (one
+ * request per 40 wijk/buurt codes); the names (4 at a time) share one read of each code list.
+ */
+export const resolveGeos = Effect.fn("politie.resolveGeos")(function* (spec: string | undefined, ds: DatasetName, level?: Level): PolFn<Geo[]> {
   const parts = spec?.trim() ? splitList(spec) : [];
-  if (!parts.length) return Effect.succeed([{ code: "NL01", naam: "Nederland", kind: "NL" }]);
+  if (!parts.length) return [{ code: "NL01", naam: "Nederland", kind: "NL" }];
   const want = levelPrefix(level);
-  return Effect.forEach(parts, (s) => resolveGeo(s, ds, want), { concurrency: 4 });
-}
+  const coded = parts.map(isCode);
+  const codes = parts.filter((_, i) => coded[i]).map((c) => c.trim().toUpperCase());
+  const names = parts.filter((_, i) => !coded[i]);
+  const [byCode, byName] = yield* Effect.all(
+    [
+      geosByCode(codes, ds),
+      Effect.gen(function* () {
+        if (!names.length) return [];
+        const pools = yield* makePools(DATASETS[ds], want);
+        return yield* Effect.forEach(names, (n) => resolveName(n, ds, want, pools), { concurrency: 4 });
+      }),
+    ],
+    { concurrency: 2 },
+  );
+  let ci = 0;
+  let ni = 0;
+  return parts.map((_, i) => (coded[i] ? byCode[ci++] : byName[ni++]) as Geo);
+});
 
 /** The regions a gemeente belongs to (current indeling). */
 export interface GemeenteRegio {

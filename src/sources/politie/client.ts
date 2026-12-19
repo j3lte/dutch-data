@@ -28,10 +28,12 @@ export const CAP = V3_CAP;
 export const MINUTE_S = 60;
 export const HOUR_S = 3_600;
 export const DAY_S = 86_400;
-/** Code lists, DataProperties, TableInfos, catalog: tables are refreshed monthly (the 15th), quarterly for 47025. */
-export const META_TTL = 12 * HOUR_S;
-/** Query results: same rhythm, but recent months get revised; a few hours keeps a session's repeat calls free. */
-export const DATA_TTL = 6 * HOUR_S;
+/** The catalog and TableInfos: they carry the `Modified` stamp that the keys below follow, so they stay short. */
+export const CATALOG_TTL = 12 * HOUR_S;
+/** Code lists and DataProperties: tables are refreshed monthly (the 15th), quarterly for 47025. Keys carry the table's Modified stamp. */
+export const META_TTL = 7 * DAY_S;
+/** Query results: keys carry the table's Modified stamp, so a republished table never serves old rows. */
+export const DATA_TTL = DAY_S;
 /** api.politie.nl lists (gezocht, vermist, nieuws). */
 export const LIVE_TTL = 10 * MINUTE_S;
 /** One case, wijkagenten, politiebureaus: change rarely. */
@@ -87,23 +89,42 @@ export function derdenJson<T>(u: string): Effect.Effect<T, PolitieError, Upstrea
 }
 
 export interface RowsOptions {
-  /** Cache the rows for this many seconds (key = URL). */
+  /** Cache the rows for this many seconds (key = URL, plus `stamp`). */
   ttl?: number;
+  /** The table's Modified stamp: part of the cache key. */
+  stamp?: string;
   /** Go straight to the ODataFeed. */
   feed?: boolean;
   /** Stop paging once this many rows are in (raw passthrough). */
   max?: number;
 }
 
+/** The ODataApi URL of a query: the identity of its rows (cache keys are built on it). */
+export function rowsUrl(table: string, entity: string, p: Params): string {
+  return url(`${API}/${table}/${entity}`, p);
+}
+
+function fetchRows<T>(apiUrl: string, o: RowsOptions): Effect.Effect<T[], PolitieError, Upstream> {
+  const { refuse: _refuse, ...spec } = DERDEN;
+  return v3Fetch<T>(apiUrl, { ...spec, ...(o.feed ? { feed: true } : {}), ...(o.max === undefined ? {} : { max: o.max }) });
+}
+
 /** Every row of a query: ODataApi first (fast); if the result exceeds 10 000 rows, page the ODataFeed. */
 export const rows = Effect.fn("politie.rows")(function* <T = RawRow>(table: string, entity: string, p: Params, o: RowsOptions = {}): Effect.fn.Return<T[], PolitieError, Upstream | Cache> {
-  const apiUrl = url(`${API}/${table}/${entity}`, p);
-  const { refuse: _refuse, ...spec } = DERDEN;
-  const fetchAll = v3Fetch<T>(apiUrl, { ...spec, ...(o.feed ? { feed: true } : {}), ...(o.max === undefined ? {} : { max: o.max }) });
+  const apiUrl = rowsUrl(table, entity, p);
+  const fetchAll = fetchRows<T>(apiUrl, o);
   if (!o.ttl) return yield* fetchAll;
   const cache = yield* Cache;
-  return yield* cache.cached({ source: SOURCE, key: `rows:${o.feed ? "feed:" : ""}${o.max ?? ""}:${apiUrl}`, ttlSeconds: o.ttl }, fetchAll);
+  return yield* cache.cached({ source: SOURCE, key: `rows:${o.feed ? "feed:" : ""}${o.max ?? ""}:${o.stamp ?? ""}:${apiUrl}`, ttlSeconds: o.ttl }, fetchAll);
 });
+
+/**
+ * The rows of a query folded into a smaller value, and only that value cached under `key` (the raw rows are about
+ * 113 bytes each, a nationwide buurt × months query 18 MB): a hit skips the download, the parse and the fold.
+ */
+export function derivedRows<T, A>(apiUrl: string, key: string, ttl: number, derive: (rows: T[]) => A, feed = false): Effect.Effect<A, PolitieError, Upstream | Cache> {
+  return Effect.flatMap(Cache, (cache) => cache.cached({ source: SOURCE, key, ttlSeconds: ttl }, Effect.map(fetchRows<T>(apiUrl, { feed }), derive)));
+}
 
 /** One OData document (TableInfos, catalog), cached. */
 export function derdenCached<T>(u: string, ttl: number): Effect.Effect<T, PolitieError, Upstream | Cache> {

@@ -4,8 +4,8 @@
  */
 import { Effect } from "effect";
 import { fromPure, inputError } from "../../core/errors.ts";
-import { DATA_TTL, rows, type Pol, type PolFn, type RawRow } from "./client.ts";
-import { catKey, dim, geoKey, topics, type DimItem, type Prop } from "./meta.ts";
+import { CAP, DATA_TTL, derivedRows, rowsUrl, type Pol, type PolFn, type RawRow } from "./client.ts";
+import { catKey, dim, geoKey, tableStamp, topics, type DimItem, type Prop } from "./meta.ts";
 import type { Population } from "../cbs/lib.ts";
 import { population } from "./population.ts";
 import { DATASETS, geoTitles, isWijkBuurt, plainName, tableFor, type DatasetName, type Geo } from "./regions.ts";
@@ -194,9 +194,95 @@ function checkRowCount(q: QuerySpec, periods: number, cats: readonly DimItem[] |
     );
 }
 
+/**
+ * Source rows above which a query is refused. The ODataApi answers up to CAP (10 000) rows; above that the ODataFeed
+ * pages by 10 000 rows in about 0.8 s a page (measured 2026-12-19: 47022NED, buurten, one topic 0.75 s, every topic
+ * 0.8 s, 1.0-1.4 MB a page), so 100 000 rows are about 10 pages, 10 s of download: far inside the 180 s deadline, with
+ * room for slow days, retries and the fold. A nationwide buurt query over 11 months is 160 000 rows and stays refused.
+ */
+export const MAX_ROWS = 100_000;
+/** Buurten of a nationwide query (about 14 500 in the 2026 indeling). */
+const NATIONWIDE_BUURTEN = 14_500;
+
+/**
+ * Estimated source rows of the one shape that is refused: level buurt, no listed regions and no gemeente, summing more
+ * than one period key (months). 0 for every other shape: wijk, listed regions, a gemeente's buurten and a complete
+ * year go to the feed as before.
+ */
+export function estimateRows(q: Pick<QuerySpec, "geos" | "prefix">, periodKeys: number, cats: readonly DimItem[] | null): number {
+  if (q.geos?.length || q.prefix !== "BU" || periodKeys <= 1) return 0;
+  return NATIONWIDE_BUURTEN * periodKeys * (cats?.length ?? 1);
+}
+
+/** Wijken of a nationwide query (about 3 300). */
+const NATIONWIDE_WIJKEN = 3_300;
+
+/**
+ * Whether a query reads more than the ODataApi cap (10 000 rows), so it goes straight to the ODataFeed: one request,
+ * not a refused one first. Regions × period keys × categories, the regions being the listed ones, or every buurt/wijk
+ * of a nationwide prefix. A prefix with a gemeente (`BU0363`) or another level has no known size: the ODataApi first,
+ * which falls back to the feed on its own.
+ */
+export function useFeed(q: Pick<QuerySpec, "geos" | "prefix">, periodKeys: number, cats: readonly DimItem[] | null): boolean {
+  const regions = q.geos?.length || (q.prefix === "BU" ? NATIONWIDE_BUURTEN : q.prefix === "WK" ? NATIONWIDE_WIJKEN : 0);
+  return regions * periodKeys * (cats?.length ?? 1) > CAP;
+}
+
+/** Refuse a query too big for the deadline. */
+export function checkFeedBudget(est: number): void {
+  if (est <= MAX_ROWS) return;
+  throw inputError(
+    `this selection reads about ${est} rows from the source (more than ${MAX_ROWS})`,
+    "Add within a gemeente (regions inside one gemeente), or pick a complete year (one row per buurt in the yearly table), or fewer regions, categories or months.",
+  );
+}
+
+/**
+ * Longest request URL sent to dataderden, measured on the normalised URL as sent (after fetch encodes ' as %27): it
+ * answers 7 309 characters and refuses 8 069 with HTTP 400 "request headers too long" (probed 2026-12-19, period
+ * OR-lists on 47022NED; a 179-month filter alone is about 6.9 KB). The probe lengths are the URLs as built, with ' raw
+ * (the Task 3 notes do not say more), so the wire lengths were at least that: this is the cautious side.
+ */
+export const MAX_URL = 7_300;
+
+/**
+ * The query split on its listed regions so every request URL is at most `max` characters (about 180 buurten with
+ * 179 months would be 14 KB in one). Regions are sorted (code units, as in geoClause), so the same set splits the same
+ * way. One part when it fits, when no regions are listed, or when a single region already exceeds it (periods and
+ * categories cannot be split here; the caller refuses that). Rebuilds the URL per added region: quadratic, but the
+ * list is at most about 185 codes (the 2 000-character argument cap).
+ */
+export function splitRegions(q: QuerySpec, urlOf: (part: QuerySpec) => string, max = MAX_URL): QuerySpec[] {
+  const geos = q.geos;
+  if (!geos || geos.length < 2 || urlOf(q).length <= max) return [q];
+  const sorted = [...geos].sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0));
+  const parts: Geo[][] = [];
+  let cur: Geo[] = [];
+  for (const g of sorted) {
+    if (cur.length && urlOf({ ...q, geos: [...cur, g] }).length > max) {
+      parts.push(cur);
+      cur = [];
+    }
+    cur.push(g);
+  }
+  parts.push(cur);
+  return parts.map((x) => ({ ...q, geos: x }));
+}
+
+/** Refuse a request whose URL one region (or a prefix) already pushes past the host limit: nothing left to split. */
+export function checkPartUrls(lengths: readonly number[]): void {
+  const longest = Math.max(0, ...lengths);
+  if (longest <= MAX_URL) return;
+  throw inputError(
+    `the request would be ${longest} characters, the host limit is about 8 000`,
+    "Ask for fewer months (or a complete year) or fewer categories.",
+  );
+}
+
 /** Geo clause: the listed codes (padded keys), else every code with the prefix. */
 export function geoClause(gk: string, q: QuerySpec): string | undefined {
-  if (q.geos?.length) return or(q.geos.map((g) => `${gk} eq ${lit(pad(gk, g.code))}`));
+  // sorted: the same regions in another order are the same request (and the same cache entry)
+  if (q.geos?.length) return or(q.geos.map((g) => `${gk} eq ${lit(pad(gk, g.code))}`).sort());
   return q.prefix && `startswith(${gk},${lit(q.prefix)})`;
 }
 
@@ -254,10 +340,11 @@ interface Acc {
   pairMonths: number[];
 }
 
-/** Summed cells by region|category|period, with their running sums. */
+/** Summed cells by region|category|period, with their running sums and the first row (ID) each came from. */
 interface Sums {
   cells: Map<string, Cell>;
   acc: Map<string, Acc>;
+  first: Map<string, number>;
   pairs: PctPair[];
 }
 
@@ -313,7 +400,7 @@ function addPairs(a: Acc, r: RawRow, pairs: readonly PctPair[]): void {
 }
 
 /** Add one fetched row (one period key) to its cell. */
-function addRow(s: Sums, x: SumContext, r: RawRow): void {
+function addRow(s: Sums, x: SumContext, r: RawRow, ord: number): void {
   const per = x.p2g.get(String(r.Perioden));
   if (per === undefined) return;
   const code = String(r[x.gk]).trim();
@@ -326,6 +413,8 @@ function addRow(s: Sums, x: SumContext, r: RawRow): void {
     a = newAcc(x.tkeys.length, s.pairs.length);
     s.cells.set(id, c);
     s.acc.set(id, a);
+    // the table's own row order, so merged parts of a split query list cells as one request would
+    s.first.set(id, typeof r.ID === "number" ? r.ID : ord);
   }
   a.months++;
   // months with a number, per topic: fewer than the label's months = a partial sum
@@ -335,9 +424,36 @@ function addRow(s: Sums, x: SumContext, r: RawRow): void {
 
 /** Sum the fetched months into cells per region × category × period group (one pass). */
 export function sumRows(data: readonly RawRow[], x: SumContext): Sums {
-  const s: Sums = { cells: new Map(), acc: new Map(), pairs: pctPairs(x.tkeys) };
-  for (const r of data) addRow(s, x, r);
+  const s: Sums = { cells: new Map(), acc: new Map(), first: new Map(), pairs: pctPairs(x.tkeys) };
+  data.forEach((r, i) => addRow(s, x, r, i));
   return s;
+}
+
+/** The stored form of Sums: one [id, cell, running sums, first row ID] per cell (JSON has no Map). */
+export interface StoredSums {
+  entries: [string, Cell, Acc, number][];
+}
+
+export function packSums(s: Sums): StoredSums {
+  const entries: [string, Cell, Acc, number][] = [];
+  for (const [id, c] of s.cells) entries.push([id, c, s.acc.get(id) ?? newAcc(0, 0), s.first.get(id) ?? 0]);
+  return { entries };
+}
+
+/** Cells are copied: finishCells names them in place, and a stored value may be shared. */
+export function unpackSums(st: StoredSums, tkeys: readonly TopicKey[]): Sums {
+  const s: Sums = { cells: new Map(), acc: new Map(), first: new Map(), pairs: pctPairs(tkeys) };
+  for (const [id, c, a, f] of st.entries) {
+    s.cells.set(id, { ...c });
+    s.acc.set(id, a);
+    s.first.set(id, f);
+  }
+  return s;
+}
+
+/** Cache key of the summed cells: the URL, and how its period keys are grouped (the same URL sums differently per grouping). */
+export function cellsKey(apiUrl: string, p2g: ReadonlyMap<string, string>, stamp: string): string {
+  return `cells:${stamp}:${apiUrl}|${[...p2g].map(([k, g]) => `${k}=${g}`).join(",")}`;
 }
 
 /** Region titles: the names the caller resolved, the rest looked up (unless titles are off). */
@@ -442,11 +558,32 @@ export const query = Effect.fn("politie.query")(function* (q: QuerySpec): PolFn<
   const catCount = ck ? Effect.map(dim(t, ck), (d) => d.length) : Effect.succeed(0);
   const [cats, nCats] = yield* Effect.all([resolveCategories(t, q.soort, DATASETS[q.ds].totaal), catCount], { concurrency: "unbounded" });
   yield* fromPure(() => checkRowCount(q, groups.size, cats));
-  const f = and(geoClause(gk, q), catClause(ck, cats, nCats), periodFilter([...groups.values()].flat()));
-  const sel = [gk, ck, "Perioden", ...tps.map((p) => p.Key)].filter(Boolean).join(",");
-  const data = yield* rows<RawRow>(t, "TypedDataSet", { $filter: f, $select: sel }, { ttl: DATA_TTL });
+  const keys = [...groups.values()].flat();
+  yield* fromPure(() => checkFeedBudget(estimateRows(q, keys.length, cats)));
+  const cc = catClause(ck, cats, nCats);
+  const pf = periodFilter(keys);
+  const sel = ["ID", gk, ck, "Perioden", ...tps.map((p) => p.Key)].filter(Boolean).join(",");
   const tkeys = tps.map((p) => ({ key: p.Key, out: slug(p.Title), pct: p.Unit === "%" }));
-  const sums = sumRows(data, { gk, ck, p2g: periodIndex(groups), catTitle: catTitles(cats), tkeys });
+  const p2g = periodIndex(groups);
+  const stamp = yield* tableStamp(t);
+  const urlOf = (part: QuerySpec): string => rowsUrl(t, "TypedDataSet", { $filter: and(geoClause(gk, part), cc, pf), $select: sel });
+  const derive = (data: RawRow[]): StoredSums => packSums(sumRows(data, { gk, ck, p2g, catTitle: catTitles(cats), tkeys }));
+  // the fetch sends `'` as %27: the length that counts against the host limit is the normalised URL's
+  const wireOf = (part: QuerySpec): string => new URL(urlOf(part)).href;
+  const split = splitRegions(q, wireOf);
+  yield* fromPure(() => checkPartUrls(split.map((part) => wireOf(part).length)));
+  const parts = yield* Effect.forEach(
+    split,
+    (part) => {
+      const apiUrl = urlOf(part);
+      return derivedRows<RawRow, StoredSums>(apiUrl, cellsKey(apiUrl, p2g, stamp), DATA_TTL, derive, useFeed(part, keys.length, cats));
+    },
+    { concurrency: 4 },
+  );
+  const merged = parts.flatMap((x) => x.entries);
+  // one request lists cells in table order: restore it across parts by each cell's first row ID
+  const stored: StoredSums = { entries: parts.length > 1 ? merged.sort((a, b) => a[3] - b[3]) : merged };
+  const sums = unpackSums(stored, tkeys);
   const titles = yield* regionTitles(t, q, sums.cells.values());
   const { cells, onvolledig, partial } = finishCells(sums, { titles, groups, tkeys });
   const out: QueryResult = { table: t, cells, topics: tps };
