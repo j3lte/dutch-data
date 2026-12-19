@@ -84,8 +84,21 @@ export function sniffDelimiter(header: string): string {
 export const MAX_LINE = 4 * 1024 * 1024;
 const QUOTE = 34;
 const BOM = 0xfeff;
-/** Line ends outside quotes. Shared: `lastIndex` is set before every use and never kept across calls. */
-const LINE_END = /\r\n|\r|\n/g;
+/** A CR or LF. Shared: `lastIndex` is set before every use and never kept across calls. */
+const CR_OR_LF = /[\r\n]/g;
+
+/** Index of the next line end at or after `from`, or -1. `lfOnly`: the chunk holds no CR. */
+function findLineEnd(chunk: string, from: number, lfOnly: boolean): number {
+  if (lfOnly) return chunk.indexOf("\n", from);
+  CR_OR_LF.lastIndex = from;
+  const m = CR_OR_LF.exec(chunk);
+  return m ? m.index : -1;
+}
+
+/** 2 for a CRLF at `at`, else 1. */
+function lineEndLength(chunk: string, at: number): number {
+  return chunk.charCodeAt(at) === 13 && chunk.charCodeAt(at + 1) === 10 ? 2 : 1;
+}
 const ANY_DELIMITER = DELIMITERS.join("");
 
 /**
@@ -105,11 +118,11 @@ function scanQuotes(line: string, delims: string, inQuotes: boolean): boolean {
 }
 
 /**
- * Logical lines from a stream of text chunks. `\r`, `\n` and `\r\n` end a physical line; one that ends inside a
- * quoted field continues on the next physical line (quoted newline, joined with `\n`). A bare `\r` in an unquoted field also
- * ends the row. Linear in the input: line
- * ends are searched in the new chunk only, and the unfinished tail is kept as pieces that are joined once per
- * completed line (string `+=` plus `indexOf` flattens the whole buffer each time on node: quadratic).
+ * Logical lines from a stream of text chunks. `\r`, `\n` and `\r\n` end a physical line (a bare `\r` in an
+ * unquoted field also ends the row); one that ends inside a quoted field continues on the next physical line
+ * (quoted newline, joined with `\n`). Linear in the input: line ends are searched in the new chunk only, and the
+ * unfinished tail is kept as pieces that are joined once per completed line (string `+=` plus `indexOf` flattens
+ * the whole buffer each time on node: quadratic).
  * `delimiter` returns the sniffed delimiter, or undefined while the header is still being read.
  * A quoted field that stays open past MAX_LINE stops the splitter (`push` returns true) and sets `unterminated`;
  * the open row is dropped.
@@ -145,6 +158,15 @@ export function createLineSplitter(
     pending.length = 0;
     pendingChars = 0;
   }
+  /** The unfinished line plus the text that completes it; empties the tail. */
+  function takeTail(head: string): string {
+    if (!tail.length) return head;
+    tail.push(head);
+    const line = tail.join("");
+    tail.length = 0;
+    tailChars = 0;
+    return line;
+  }
   function tooLong(): boolean {
     if (!open || pendingChars + tailChars <= MAX_LINE) return false;
     unterminated = true;
@@ -165,26 +187,10 @@ export function createLineSplitter(
       }
       // no CR in the chunk (the common case): plain indexOf("\n") is the fastest way to find line ends
       const lfOnly = chunk.indexOf("\r") < 0;
-      LINE_END.lastIndex = start;
-      for (;;) {
-        let at: number;
-        let len = 1;
-        if (lfOnly) at = chunk.indexOf("\n", start);
-        else {
-          const m = LINE_END.exec(chunk);
-          at = m ? m.index : -1;
-          if (m) len = m[0].length;
-        }
-        if (at < 0) break;
-        let line = chunk.slice(start, at);
-        if (tail.length) {
-          tail.push(line);
-          line = tail.join("");
-          tail.length = 0;
-          tailChars = 0;
-        }
-        start = at + len;
-        if (!lfOnly && len === 1 && chunk.charCodeAt(at) === 13 && start === chunk.length) skipLF = true;
+      for (let at = findLineEnd(chunk, start, lfOnly); at >= 0; at = findLineEnd(chunk, start, lfOnly)) {
+        const line = takeTail(chunk.slice(start, at));
+        start = at + lineEndLength(chunk, at);
+        if (start === chunk.length && chunk.charCodeAt(at) === 13) skipLF = true;
         if (physical(line)) {
           reset();
           return true;
