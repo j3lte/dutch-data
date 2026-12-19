@@ -420,7 +420,10 @@ function v3Codes(meta: Meta, d: Dim, codes: readonly RawRow[], cg: readonly RawR
   return { stamp: meta.stamp, width, codes: out, groups };
 }
 
-/** Long methodology text (HTML) of a table, cached with the table's Modified. */
+/**
+ * Long methodology text (HTML) of a table, cached with the table's Modified. A request of its own (`$select=LongDescription`)
+ * on purpose: the large HTML stays out of every metadata fetch and of the stored metadata, and only cbs_methodology pays for it.
+ */
 export function getDescription(meta: Meta): Effect.Effect<string, CbsError, Upstream | Cache> {
   const fetch: Effect.Effect<string, CbsError, Upstream> =
     meta.backend === "v4"
