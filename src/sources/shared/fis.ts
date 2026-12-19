@@ -11,6 +11,7 @@ import { type SourceUnavailable, UpstreamError } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
 import { Memo } from "../../core/memo.ts";
 import { parseWkt, representativePoint } from "../../lib/geo.ts";
+import { num } from "../../lib/numbers.ts";
 
 export const FIS = "https://www.vaarweginformatie.nl/wfswms/dataservice/1.4";
 
@@ -69,10 +70,6 @@ const MAX_PAGES = 40;
 const GEN_MS = 10 * 60_000;
 const LIST_MS = 60 * 60_000;
 const WEEK_S = 7 * 86_400;
-
-function num(v: unknown): number | null {
-  return typeof v === "number" && Number.isFinite(v) ? v : null;
-}
 
 function str(v: unknown): string | null {
   return typeof v === "string" && v.trim() !== "" ? v.trim() : null;

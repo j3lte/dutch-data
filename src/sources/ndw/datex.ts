@@ -58,6 +58,7 @@ function recordSoort(type: string, cause: string | null, causeText: string | nul
   return "overig";
 }
 
+// Not lib/numbers `num`: that takes numbers only; this parses XML text and maps "" / blank to null (travel.ts' copy does not).
 function num(s: string | undefined): number | null {
   if (s === undefined || s.trim() === "") return null;
   const n = Number(s);

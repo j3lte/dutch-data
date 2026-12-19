@@ -12,6 +12,37 @@ export function km(a: { lat: number; lon: number }, b: { lat: number; lon: numbe
   return round(2 * R * Math.asin(Math.sqrt(h)), 2);
 }
 
+/** A place that may be unknown: a row without coordinates has no distance. */
+export interface MaybePoint {
+  lat: number | null;
+  lon: number | null;
+}
+
+/**
+ * The rows within `radiusKm` of `point` (inclusive, on the 2-decimal `km`), nearest first, each built by
+ * `attach(row, afstandKm)` with the distance rounded to 0.1 km. `at` gives a row's position; rows without one
+ * are skipped. Equal distances keep input order (stable sort on the rounded distance).
+ */
+export function nearest<T, R>(
+  rows: readonly T[],
+  point: { lat: number; lon: number },
+  radiusKm: number,
+  at: (row: T) => MaybePoint | undefined,
+  attach: (row: T, afstandKm: number) => R,
+): R[] {
+  const hits: { afstandKm: number; out: R }[] = [];
+  for (const row of rows) {
+    const p = at(row);
+    if (!p || p.lat === null || p.lon === null) continue;
+    const d = km(point, { lat: p.lat, lon: p.lon });
+    if (d <= radiusKm) {
+      const afstandKm = round(d, 1);
+      hits.push({ afstandKm, out: attach(row, afstandKm) });
+    }
+  }
+  return hits.sort((a, b) => a.afstandKm - b.afstandKm).map((h) => h.out);
+}
+
 export type Position = number[];
 export interface Geometry {
   type: string;

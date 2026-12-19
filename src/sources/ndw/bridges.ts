@@ -6,7 +6,7 @@
 import { Clock, Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { amsterdamIso } from "../../lib/dates.ts";
-import { km } from "../../lib/geo.ts";
+import { km, nearest as nearestRows } from "../../lib/geo.ts";
 import { norm } from "../../lib/text.ts";
 import { firstText } from "../../lib/xml-scan.ts";
 import { type FisObject, fisList } from "../shared/fis.ts";
@@ -178,13 +178,7 @@ function nameMatch(query: string | undefined): (r: Row) => boolean {
 const near = Effect.fn("ndw.bridgesNear")(function* (rows: Row[], bij: string | undefined) {
   if (bij === undefined) return rows;
   const at = yield* locate(PDOK, bij);
-  const out: Row[] = [];
-  for (const r of rows) {
-    if (r.brug.lat === null || r.brug.lon === null) continue;
-    const d = km(at, { lat: r.brug.lat, lon: r.brug.lon });
-    if (d <= NEAR_KM) out.push({ ...r, brug: { ...r.brug, afstandKm: Math.round(d * 10) / 10 } });
-  }
-  return out.sort((a, b) => (a.brug.afstandKm ?? 0) - (b.brug.afstandKm ?? 0));
+  return nearestRows(rows, at, NEAR_KM, (r) => r.brug, (r, afstandKm): Row => ({ ...r, brug: { ...r.brug, afstandKm } }));
 });
 
 function staleNote(rows: readonly Row[]): { let?: string[] } {

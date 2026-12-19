@@ -7,6 +7,7 @@ import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { type SourceUnavailable, UpstreamError } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
+import { num } from "../../lib/numbers.ts";
 
 export const GDR = "https://geo.rijkswaterstaat.nl/arcgis/rest/services/GDR";
 
@@ -75,10 +76,6 @@ function optional(q: GdrQuery): Record<string, string> {
 export function gdrForm(q: GdrQuery): string {
   const p = { f: "json", outSR: "4326", where: q.where, outFields: q.outFields.join(",") || "*", returnGeometry: q.geometry ? "true" : "false", ...optional(q) };
   return new URLSearchParams(p).toString();
-}
-
-function num(v: unknown): number | null {
-  return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 
 function features(raw: RawAnswer): GdrFeature[] {

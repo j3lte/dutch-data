@@ -37,6 +37,7 @@ function roadWhere(r: Road): string {
   return `wegnummer=${sqlString(r.padded)} AND wegnr_hmp=${sqlString(r.hmp)}`;
 }
 
+// Not lib/numbers `num`: also accepts plain decimal strings ("45.3"), as the NWB gives km values.
 function num(v: unknown): number | null {
   if (typeof v === "number" && Number.isFinite(v)) return v;
   if (typeof v === "string" && /^\d+(\.\d+)?$/.test(v.trim())) return Number(v);

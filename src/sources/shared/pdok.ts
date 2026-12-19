@@ -155,6 +155,7 @@ const NAME_SPLIT = /[\s,\-()/]+/;
 const EDGE_PUNCT = /^[^\p{L}\p{N}']+|[^\p{L}\p{N}]+$/gu;
 
 /** Lower case without accents, with straight apostrophes: "Súdwest-Fryslân" and "sudwest-fryslan" compare equal. */
+// Not lib/text `norm`/rws `normalise`: keeps punctuation and spacing (word splitting follows), maps curly quotes to '.
 function fold(s: string): string {
   return s.normalize("NFD").replace(MARKS, "").replace(CURLY, "'").toLowerCase();
 }

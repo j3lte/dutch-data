@@ -61,6 +61,7 @@ const COMBINING = /[\u0300-\u036f]/g;
 const NON_ALNUM = /[^a-z0-9]+/g;
 
 /** Lowercase, accents stripped, anything else one space. */
+// Not lib/text `norm`: every non-alphanumeric run becomes one space ("a-b" → "a b"), `norm` keeps punctuation.
 export function normalise(s: string): string {
   return s.normalize("NFD").replace(COMBINING, "").toLowerCase().replace(NON_ALNUM, " ").trim();
 }

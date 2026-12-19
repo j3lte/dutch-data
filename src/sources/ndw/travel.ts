@@ -12,7 +12,7 @@ import { Cache } from "../../core/cache/cache.ts";
 import { type SourceUnavailable, ToolInputError, type UpstreamError } from "../../core/errors.ts";
 import type { ToolServices } from "../../core/tool.ts";
 import { formatResult, type Format } from "../../format.ts";
-import { km } from "../../lib/geo.ts";
+import { nearest } from "../../lib/geo.ts";
 import { roadKey } from "../../lib/roads.ts";
 import { norm } from "../../lib/text.ts";
 import { elements, firstElement, firstText } from "../../lib/xml-scan.ts";
@@ -63,6 +63,7 @@ export function siteRoads(name: string): string[] {
   return out;
 }
 
+// Not lib/numbers `num`: that takes numbers only; this parses XML text, and "" is 0 here (Number("")) — kept as is.
 function num(s: string | undefined): number | null {
   const n = Number(s);
   return s === undefined || !Number.isFinite(n) ? null : n;
@@ -203,13 +204,7 @@ function byWorst(a: Row, b: Row): number {
 const near = Effect.fn("ndw.travelNear")(function* (list: Row[], o: Opts) {
   if (o.bij === undefined) return list;
   const at = yield* locate(PDOK, o.bij);
-  const out: Row[] = [];
-  for (const r of list) {
-    if (r.lat === null || r.lon === null) continue;
-    const d = km(at, { lat: r.lat, lon: r.lon });
-    if (d <= o.km) out.push({ ...r, afstandKm: Math.round(d * 10) / 10 });
-  }
-  return out.sort((a, b) => (a.afstandKm ?? 0) - (b.afstandKm ?? 0));
+  return nearest(list, at, o.km, (r) => r, (r, afstandKm): Row => ({ ...r, afstandKm }));
 });
 
 export const travelCommand = Effect.fn("ndw.travelCommand")(function* (
