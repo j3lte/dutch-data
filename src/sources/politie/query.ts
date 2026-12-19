@@ -4,7 +4,7 @@
  */
 import { Effect } from "effect";
 import { fromPure, inputError } from "../../core/errors.ts";
-import { DATA_TTL, derivedRows, rowsUrl, type Pol, type PolFn, type RawRow } from "./client.ts";
+import { CAP, DATA_TTL, derivedRows, rowsUrl, type Pol, type PolFn, type RawRow } from "./client.ts";
 import { catKey, dim, geoKey, topics, type DimItem, type Prop } from "./meta.ts";
 import type { Population } from "../cbs/lib.ts";
 import { population } from "./population.ts";
@@ -212,6 +212,20 @@ const NATIONWIDE_BUURTEN = 14_500;
 export function estimateRows(q: Pick<QuerySpec, "geos" | "prefix">, periodKeys: number, cats: readonly DimItem[] | null): number {
   if (q.geos?.length || q.prefix !== "BU" || periodKeys <= 1) return 0;
   return NATIONWIDE_BUURTEN * periodKeys * (cats?.length ?? 1);
+}
+
+/** Wijken of a nationwide query (about 3 300). */
+const NATIONWIDE_WIJKEN = 3_300;
+
+/**
+ * Whether a query reads more than the ODataApi cap (10 000 rows), so it goes straight to the ODataFeed: one request,
+ * not a refused one first. Regions × period keys × categories, the regions being the listed ones, or every buurt/wijk
+ * of a nationwide prefix. A prefix with a gemeente (`BU0363`) or another level has no known size: the ODataApi first,
+ * which falls back to the feed on its own.
+ */
+export function useFeed(q: Pick<QuerySpec, "geos" | "prefix">, periodKeys: number, cats: readonly DimItem[] | null): boolean {
+  const regions = q.geos?.length || (q.prefix === "BU" ? NATIONWIDE_BUURTEN : q.prefix === "WK" ? NATIONWIDE_WIJKEN : 0);
+  return regions * periodKeys * (cats?.length ?? 1) > CAP;
 }
 
 /** Refuse a query too big for the deadline. */
@@ -505,7 +519,7 @@ export const query = Effect.fn("politie.query")(function* (q: QuerySpec): PolFn<
   const tkeys = tps.map((p) => ({ key: p.Key, out: slug(p.Title), pct: p.Unit === "%" }));
   const p2g = periodIndex(groups);
   const apiUrl = rowsUrl(t, "TypedDataSet", { $filter: f, $select: sel });
-  const stored = yield* derivedRows<RawRow, StoredSums>(apiUrl, cellsKey(apiUrl, p2g), DATA_TTL, (data) => packSums(sumRows(data, { gk, ck, p2g, catTitle: catTitles(cats), tkeys })));
+  const stored = yield* derivedRows<RawRow, StoredSums>(apiUrl, cellsKey(apiUrl, p2g), DATA_TTL, (data) => packSums(sumRows(data, { gk, ck, p2g, catTitle: catTitles(cats), tkeys })), useFeed(q, keys.length, cats));
   const sums = unpackSums(stored, tkeys);
   const titles = yield* regionTitles(t, q, sums.cells.values());
   const { cells, onvolledig, partial } = finishCells(sums, { titles, groups, tkeys });

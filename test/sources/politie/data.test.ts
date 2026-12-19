@@ -12,7 +12,7 @@ import { json, type FetchCall } from "../../support/effect.ts";
 import { Effect } from "effect";
 import { CacheStore } from "../../../src/core/cache/store.ts";
 import { CAP } from "../../../src/sources/politie/client.ts";
-import { checkFeedBudget, estimateRows, MAX_ROWS } from "../../../src/sources/politie/query.ts";
+import { checkFeedBudget, estimateRows, MAX_ROWS, useFeed } from "../../../src/sources/politie/query.ts";
 import { call, h, inputError, outcome, useRoute, useSession } from "./harness.ts";
 
 type Row = Record<string, unknown>;
@@ -621,6 +621,38 @@ describe("cached summed cells", () => {
     await call("politie_crimes", { regions: BUURTEN, category: "alle", period: "laatste:12" });
     await call("politie_ranking", { level: "buurt", period: "2025" });
     expect(dataCalls().length).toBeGreaterThan(0);
+  });
+});
+
+describe("straight to the feed", () => {
+  const apiData = () => dataCalls().filter((c) => c.url.includes("/ODataApi/"));
+  const feedData = () => dataCalls().filter((c) => c.url.includes("/ODataFeed/"));
+
+  test("a nationwide buurt query (estimated over 10 000 rows) makes no ODataApi data request", async () => {
+    await call("politie_ranking", { level: "buurt", period: "2025" });
+    expect(apiData()).toEqual([]);
+    expect(feedData().length).toBeGreaterThan(0);
+  });
+
+  test("a nationwide wijk query over several months (3 300 × 4 months) goes to the feed too", async () => {
+    await call("politie_ranking", { level: "wijk", period: "laatste:4" });
+    expect(apiData()).toEqual([]);
+    expect(feedData().length).toBeGreaterThan(0);
+  });
+
+  test("a small query stays on the ODataApi", async () => {
+    await call("politie_crimes", { regions: "Amsterdam", period: "2025" });
+    expect(apiData().length).toBe(1);
+    expect(feedData()).toEqual([]);
+  });
+
+  test.each([
+    ["exactly 10 000 estimated rows stays on the ODataApi", 10_000, false],
+    ["10 001 goes to the feed", 10_001, true],
+  ])("%s", (_n, rows, feed) => {
+    // 1 category, 1 period key: the estimate is the number of regions
+    const geos = Array.from({ length: rows }, (_, i) => ({ code: `BU${i}`, naam: "", kind: "BU" }));
+    expect(useFeed({ geos }, 1, null)).toBe(feed);
   });
 });
 

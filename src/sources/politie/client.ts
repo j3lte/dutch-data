@@ -118,8 +118,8 @@ export const rows = Effect.fn("politie.rows")(function* <T = RawRow>(table: stri
  * The rows of a query folded into a smaller value, and only that value cached under `key` (the raw rows are about
  * 113 bytes each, a nationwide buurt × months query 18 MB): a hit skips the download, the parse and the fold.
  */
-export function derivedRows<T, A>(apiUrl: string, key: string, ttl: number, derive: (rows: T[]) => A): Effect.Effect<A, PolitieError, Upstream | Cache> {
-  return Effect.flatMap(Cache, (cache) => cache.cached({ source: SOURCE, key, ttlSeconds: ttl }, Effect.map(fetchRows<T>(apiUrl, {}), derive)));
+export function derivedRows<T, A>(apiUrl: string, key: string, ttl: number, derive: (rows: T[]) => A, feed = false): Effect.Effect<A, PolitieError, Upstream | Cache> {
+  return Effect.flatMap(Cache, (cache) => cache.cached({ source: SOURCE, key, ttlSeconds: ttl }, Effect.map(fetchRows<T>(apiUrl, { feed }), derive)));
 }
 
 /** One OData document (TableInfos, catalog), cached. */
