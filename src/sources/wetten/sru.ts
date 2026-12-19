@@ -170,3 +170,9 @@ export const VERSION_TTL_S = 6 * 3600;
 export const liveVersion = Effect.fn("wetten.liveVersion")(function* (bwbId: string, peildatum: string): Effect.fn.Return<BwbVersion | undefined, UpstreamError | SourceUnavailable | ToolInputError, Upstream | Cache> {
   return (yield* liveSearch({ bwbId, peildatum, max: 1, ttlSeconds: VERSION_TTL_S }))[0];
 });
+
+/** One row per regeling (the index can hold two versions valid on one day around a change). */
+export function uniqueRegelingen(vs: readonly BwbVersion[]): BwbVersion[] {
+  const seen = new Set<string>();
+  return vs.filter((v) => !seen.has(v.bwbId) && seen.add(v.bwbId));
+}

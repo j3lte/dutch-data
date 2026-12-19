@@ -14,7 +14,7 @@ import { aliasFor } from "./aliases.ts";
 import { type IndexState, indexDb } from "./index-db.ts";
 import { checkIndex, type IndexNote } from "./indexer.ts";
 import { jciUrl } from "./refs.ts";
-import { isSruBody, liveSearch, liveVersion, parseRecords, SOURCE, sruDiagnostic, sruUrl, THROTTLE } from "./sru.ts";
+import { isSruBody, liveSearch, liveVersion, parseRecords, SOURCE, sruDiagnostic, sruUrl, THROTTLE, uniqueRegelingen } from "./sru.ts";
 import type { BwbVersion } from "./types.ts";
 
 const DAY_S = 86_400;
@@ -64,18 +64,6 @@ function searchRow(v: BwbVersion, peildatum: string, today: string): Record<stri
     geldig_tot: v.geldigTot,
     url: jciUrl(v.bwbId, undefined, peildatum, today),
   };
-}
-
-/** One row per regeling (the index can hold two versions valid on one day around a change). */
-function uniqueRegelingen(vs: readonly BwbVersion[]): BwbVersion[] {
-  const seen = new Set<string>();
-  const out: BwbVersion[] = [];
-  for (const v of vs) {
-    if (seen.has(v.bwbId)) continue;
-    seen.add(v.bwbId);
-    out.push(v);
-  }
-  return out;
 }
 
 function filtersOf(input: SearchInput): { type?: string; rechtsgebied?: string } {

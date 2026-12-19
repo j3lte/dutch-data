@@ -22,7 +22,7 @@ import { aliasFor, bwBoekOf } from "./aliases.ts";
 import { indexDb } from "./index-db.ts";
 import { checkIndex, type IndexNote } from "./indexer.ts";
 import { type ArtikelRef, jciUrl, parseArtikelRef, parseWetInput, type WetInput } from "./refs.ts";
-import { liveSearch, liveVersion, SOURCE, THROTTLE } from "./sru.ts";
+import { liveSearch, liveVersion, SOURCE, THROTTLE, uniqueRegelingen } from "./sru.ts";
 import { type Artikel, isToestand, parseToestand, selectArtikel, statusAt, type Toestand } from "./toestand.ts";
 import type { BwbVersion } from "./types.ts";
 
@@ -97,17 +97,12 @@ function aliasOf(name: string, boek: string | undefined, ref: ArtikelRef | undef
   return norm(name) === "bw" && prefix ? aliasFor(`bw boek ${prefix[1]}`) : undefined;
 }
 
-function unique(vs: readonly BwbVersion[]): BwbVersion[] {
-  const seen = new Set<string>();
-  return vs.filter((v) => !seen.has(v.bwbId) && seen.add(v.bwbId));
-}
-
 function isNamed(v: BwbVersion, want: string): boolean {
   return norm(v.titel) === want || norm(v.citeertitel ?? "") === want || norm(v.afkorting ?? "") === want;
 }
 
 function oneOrMany(vs: readonly BwbVersion[]): Resolved | undefined {
-  const u = unique(vs);
+  const u = uniqueRegelingen(vs);
   if (u.length === 0) return undefined;
   return u.length === 1 && u[0] ? { bwbId: u[0].bwbId } : { candidates: u.slice(0, CANDIDATES) };
 }
