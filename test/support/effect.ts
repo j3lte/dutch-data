@@ -3,13 +3,14 @@
  * needs, backed by fakes: a fake fetch over a route table (unmatched URL -> 404 `no mock route for <url>`), the stderr logger (level `error`, or env LOG_LEVEL) and a temp
  * CACHE_DIR (also in AppConfig; `env` overrides it) and, with `clock: "test"`, a TestClock. `processMode` sets
  * AppConfig.processMode (default "cli": `Background.fork` then starts nothing); the real `Background` records every
- * fork call in `world().forks` (`{ key, started }`). Later tasks add their services (AppConfig, cache, ...) to
+ * fork call in `world().forks` (`{ key, started }`). Wrap a call in `drive(...)` (with `clock: "test"`) so throttle waits,
+ * retry backoff and route timeouts advance virtually instead of in real time. Later tasks add their services (AppConfig, cache, ...) to
  * `TestServices` and to `testLayer`.
  */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Context, Effect, Exit, Layer, ManagedRuntime } from "effect";
+import { Clock, Context, Effect, Exit, Fiber, Layer, ManagedRuntime } from "effect";
 import type { Scope } from "effect";
 import { FetchHttpClient, type HttpClient } from "effect/http";
 import { TestClock } from "effect/testing";
@@ -176,4 +177,26 @@ export function testSession(o: TestOptions = {}): TestSession {
       rmSync(w.cacheDir, { recursive: true, force: true });
     },
   };
+}
+
+/** Lets the fake fetch's promises and other real macrotasks settle. */
+const flushMacrotasks = Effect.promise(() => new Promise<void>((r) => setTimeout(r, 0)));
+
+/**
+ * Run `effect` on the TestClock (the run needs `clock: "test"`): the clock starts at the real wall time (never moved
+ * back) and moves `stepMs` each time the fiber is idle, until it is done. Throttle waits, retry backoff and route
+ * timeouts then take no real time.
+ */
+export function drive<A, E, R>(effect: Effect.Effect<A, E, R>, stepMs = 100, maxSteps = 10_000): Effect.Effect<A, E, R> {
+  return Effect.gen(function* () {
+    const now = Date.now();
+    if ((yield* Clock.currentTimeMillis) < now) yield* TestClock.setTime(now);
+    const fiber = yield* Effect.forkChild(effect);
+    for (let i = 0; i < maxSteps; i++) {
+      yield* flushMacrotasks;
+      if (fiber.pollUnsafe()) return yield* Fiber.join(fiber);
+      yield* TestClock.adjust(stepMs);
+    }
+    return yield* Effect.die(new Error(`drive: not done after ${maxSteps} steps of ${stepMs} ms`));
+  });
 }

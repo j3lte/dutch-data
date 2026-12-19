@@ -1,6 +1,7 @@
 /**
- * Shared harness of the tk Effect tool tests: one session per test (one cache, one fake fetch), `mock(route)` in place
- * of the old `mockFetch` (swaps the route, starts a new call log, keeps the cache), tool calls decoded like the CLI.
+ * Shared harness of the tk Effect tool tests: one session per test (one cache, one fake fetch) on the TestClock, every
+ * call driven (throttle waits and backoff take no real time), `mock(route)` in place of the old `mockFetch` (swaps the
+ * route, starts a new call log, keeps the cache), tool calls decoded like the CLI.
  */
 import { afterEach, beforeEach, expect } from "bun:test";
 import { Effect, Schema } from "effect";
@@ -10,7 +11,7 @@ import { runTool, type ToolOutcome } from "../../../src/core/runner.ts";
 import type { ToolDef, ToolServices } from "../../../src/core/tool.ts";
 import { makePdfTextLayer, type PdfTextOptions } from "../../../src/sources/tk/files.ts";
 import { source } from "../../../src/sources/tk/index.ts";
-import { testSession, type FetchCall, type Route, type TestServices, type TestSession } from "../../support/effect.ts";
+import { drive, testSession, type FetchCall, type Route, type TestServices, type TestSession } from "../../support/effect.ts";
 
 export const h: { session: TestSession; route: Route; calls: FetchCall[] } = {
   session: undefined as unknown as TestSession,
@@ -22,7 +23,7 @@ export const h: { session: TestSession; route: Route; calls: FetchCall[] } = {
 export function useSession(): void {
   beforeEach(() => {
     h.route = () => undefined;
-    h.session = testSession({ route: (u, c) => h.route(u, c) });
+    h.session = testSession({ route: (u, c) => h.route(u, c), clock: "test" });
     h.calls = h.session.world.calls;
   });
   afterEach(() => h.session.dispose());
@@ -65,12 +66,12 @@ function callE(name: string, input: Record<string, unknown>, pdf?: PdfTextOption
 }
 
 export function call(name: string, input: Record<string, unknown> = {}, pdf?: PdfTextOptions): Promise<unknown> {
-  return h.session.run(callE(name, input, pdf));
+  return h.session.run(drive(callE(name, input, pdf)));
 }
 
-/** Run an effect in this test's session (fast retries). */
+/** Run an effect in this test's session, on the TestClock, driven (fast retries). */
 export function run<A, E>(effect: Effect.Effect<A, E, TestServices>): Promise<A> {
-  return h.session.run(effect.pipe(fastRetry));
+  return h.session.run(drive(effect.pipe(fastRetry)));
 }
 
 export async function inputError(name: string, input: Record<string, unknown>): Promise<ToolInputError> {
@@ -85,5 +86,5 @@ export async function inputError(name: string, input: Record<string, unknown>): 
 
 /** The tool call as the CLI runs it: decoded, the result or error as text. */
 export function outcome(name: string, input: Record<string, unknown>, pdf?: PdfTextOptions): Promise<ToolOutcome> {
-  return h.session.run(withPdf(runTool(tool(name), input, { decode: true, deadline: false, format: "json" }), pdf).pipe(fastRetry));
+  return h.session.run(drive(withPdf(runTool(tool(name), input, { decode: true, deadline: false, format: "json" }), pdf).pipe(fastRetry)));
 }

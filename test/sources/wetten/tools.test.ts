@@ -20,7 +20,7 @@ import { sruUrl } from "../../../src/sources/wetten/sru.ts";
 import { source } from "../../../src/sources/wetten/index.ts";
 import { SpawnChild } from "../../../src/sources/wetten/spawn.ts";
 import type { BwbVersion } from "../../../src/sources/wetten/types.ts";
-import { type Route, runTest, type TestOptions, text, world } from "../../support/effect.ts";
+import { drive, type Route, runTest, type TestOptions, text, world } from "../../support/effect.ts";
 
 function fixture(name: string): string {
   return readFileSync(new URL(`../../fixtures/wetten/${name}`, import.meta.url), "utf8");
@@ -289,9 +289,9 @@ describe("wetten_search", () => {
     const out = await runTest(
       Effect.gen(function* () {
         yield* seed([version("BWBR0009999", "Regeling vrijstellingen Wvw")]);
-        return yield* callE("wetten_search", { query: "Wvw" });
+        return yield* drive(callE("wetten_search", { query: "Wvw" }));
       }),
-      { route: routes({ sruDown: "afkorting" }) },
+      { route: routes({ sruDown: "afkorting" }), clock: "test" },
     );
     expect(out.regelingen.map((r: { bwb_id: string }) => r.bwb_id)).toEqual(["BWBR0009999"]);
   });
@@ -365,7 +365,12 @@ describe("wetten_search", () => {
   });
 
   test("SRU down and no index: isError-worthy UpstreamError", async () => {
-    const err = await failure("wetten_search", { query: "Algemene wet bestuursrecht" }, { route: routes({ sruDown: "titel" }), env: { WETTEN_INDEX: "off" } });
+    spawned = [];
+    const err = await runTest(Effect.flip(drive(callE("wetten_search", { query: "Algemene wet bestuursrecht" }))), {
+      route: routes({ sruDown: "titel" }),
+      env: { WETTEN_INDEX: "off" },
+      clock: "test",
+    });
     expect(err).toBeInstanceOf(UpstreamError);
   });
 });
@@ -522,9 +527,9 @@ describe("wetten_text", () => {
     const out = await runTest(
       Effect.gen(function* () {
         yield* seed([version(AWB, "Algemene wet bestuursrecht", { geldigVanaf: "2026-12-11", xmlUrl: AWB_NOW.xml })]);
-        return yield* callE("wetten_text", { wet: AWB, artikel: "3:4" });
+        return yield* drive(callE("wetten_text", { wet: AWB, artikel: "3:4" }));
       }),
-      { route: routes({ sruDown: "dcterms.identifier" }) },
+      { route: routes({ sruDown: "dcterms.identifier" }), clock: "test" },
     );
     expect(out.xml_url).toBe(AWB_NOW.xml);
     expect(out.artikelen[0].artikel).toBe("3:4");
