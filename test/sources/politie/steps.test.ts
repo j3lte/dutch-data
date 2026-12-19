@@ -32,7 +32,7 @@ describe("query steps", () => {
   test.each([
     ["listed codes, padded to the key width", "RegioS", { geos: [{ code: "GM0363", naam: "", kind: "GM" }] }, "RegioS eq 'GM0363'"],
     [
-      "two wijk/buurt codes",
+      "two wijk/buurt codes, sorted for the cache key",
       "WijkenEnBuurten",
       {
         geos: [
@@ -40,7 +40,7 @@ describe("query steps", () => {
           { code: "BU0363AB01", naam: "", kind: "BU" },
         ],
       },
-      "(WijkenEnBuurten eq 'WK0363AB  ' or WijkenEnBuurten eq 'BU0363AB01')",
+      "(WijkenEnBuurten eq 'BU0363AB01' or WijkenEnBuurten eq 'WK0363AB  ')",
     ],
     ["a prefix", "RegioS", { prefix: "GM" }, "startswith(RegioS,'GM')"],
     ["an empty list falls back to the prefix", "WijkenEnBuurten", { geos: [], prefix: "BU0363" }, "startswith(WijkenEnBuurten,'BU0363')"],

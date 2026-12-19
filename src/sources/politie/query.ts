@@ -4,7 +4,7 @@
  */
 import { Effect } from "effect";
 import { fromPure, inputError } from "../../core/errors.ts";
-import { DATA_TTL, rows, type Pol, type PolFn, type RawRow } from "./client.ts";
+import { DATA_TTL, derivedRows, rowsUrl, type Pol, type PolFn, type RawRow } from "./client.ts";
 import { catKey, dim, geoKey, topics, type DimItem, type Prop } from "./meta.ts";
 import type { Population } from "../cbs/lib.ts";
 import { population } from "./population.ts";
@@ -194,9 +194,35 @@ function checkRowCount(q: QuerySpec, periods: number, cats: readonly DimItem[] |
     );
 }
 
+/**
+ * Source rows above which a query is refused. The ODataApi answers up to CAP (10 000) rows; above that the ODataFeed
+ * pages by 10 000 rows in about 0.8 s a page (measured 2026-12-19: 47022NED, buurten, one topic 0.75 s, every topic
+ * 0.8 s, 1.0-1.4 MB a page), so 100 000 rows are about 10 pages, 10 s of download: far inside the 180 s deadline, with
+ * room for slow days, retries and the fold. A nationwide buurt query over 11 months is 160 000 rows and stays refused.
+ */
+export const MAX_ROWS = 100_000;
+/** Buurten and wijken of a nationwide query (about 14 500 and 3 400 in the 2026 indeling). */
+const NATIONWIDE: Readonly<Record<string, number>> = { BU: 14_500, WK: 3_400 };
+
+/** Estimated source rows: regions × period keys × categories. 0 = not estimable (a gemeente's buurten, a small level). */
+export function estimateRows(q: Pick<QuerySpec, "geos" | "prefix">, periodKeys: number, cats: readonly DimItem[] | null): number {
+  const regions = q.geos?.length ? q.geos.length : q.prefix?.length === 2 ? (NATIONWIDE[q.prefix] ?? 0) : 0;
+  return regions * periodKeys * (cats?.length ?? 1);
+}
+
+/** Refuse a query too big for the deadline. */
+export function checkFeedBudget(est: number): void {
+  if (est <= MAX_ROWS) return;
+  throw inputError(
+    `this selection reads about ${est} rows from the source (more than ${MAX_ROWS})`,
+    "Add within a gemeente (regions inside one gemeente), or pick a complete year (one row per buurt in the yearly table), or fewer regions, categories or months.",
+  );
+}
+
 /** Geo clause: the listed codes (padded keys), else every code with the prefix. */
 export function geoClause(gk: string, q: QuerySpec): string | undefined {
-  if (q.geos?.length) return or(q.geos.map((g) => `${gk} eq ${lit(pad(gk, g.code))}`));
+  // sorted: the same regions in another order are the same request (and the same cache entry)
+  if (q.geos?.length) return or(q.geos.map((g) => `${gk} eq ${lit(pad(gk, g.code))}`).sort());
   return q.prefix && `startswith(${gk},${lit(q.prefix)})`;
 }
 
@@ -340,6 +366,32 @@ export function sumRows(data: readonly RawRow[], x: SumContext): Sums {
   return s;
 }
 
+/** The stored form of Sums: one [id, cell, running sums] per cell (JSON has no Map). */
+export interface StoredSums {
+  entries: [string, Cell, Acc][];
+}
+
+export function packSums(s: Sums): StoredSums {
+  const entries: [string, Cell, Acc][] = [];
+  for (const [id, c] of s.cells) entries.push([id, c, s.acc.get(id) ?? newAcc(0, 0)]);
+  return { entries };
+}
+
+/** Cells are copied: finishCells names them in place, and a stored value may be shared. */
+export function unpackSums(st: StoredSums, tkeys: readonly TopicKey[]): Sums {
+  const s: Sums = { cells: new Map(), acc: new Map(), pairs: pctPairs(tkeys) };
+  for (const [id, c, a] of st.entries) {
+    s.cells.set(id, { ...c });
+    s.acc.set(id, a);
+  }
+  return s;
+}
+
+/** Cache key of the summed cells: the URL, and how its period keys are grouped (the same URL sums differently per grouping). The one place to add a table stamp. */
+export function cellsKey(apiUrl: string, p2g: ReadonlyMap<string, string>): string {
+  return `cells:${apiUrl}|${[...p2g].map(([k, g]) => `${k}=${g}`).join(",")}`;
+}
+
 /** Region titles: the names the caller resolved, the rest looked up (unless titles are off). */
 function regionTitles(t: string, q: QuerySpec, cells: Iterable<Cell>): Pol<Map<string, string>> {
   const known = new Map<string, string>();
@@ -442,11 +494,15 @@ export const query = Effect.fn("politie.query")(function* (q: QuerySpec): PolFn<
   const catCount = ck ? Effect.map(dim(t, ck), (d) => d.length) : Effect.succeed(0);
   const [cats, nCats] = yield* Effect.all([resolveCategories(t, q.soort, DATASETS[q.ds].totaal), catCount], { concurrency: "unbounded" });
   yield* fromPure(() => checkRowCount(q, groups.size, cats));
-  const f = and(geoClause(gk, q), catClause(ck, cats, nCats), periodFilter([...groups.values()].flat()));
+  const keys = [...groups.values()].flat();
+  yield* fromPure(() => checkFeedBudget(estimateRows(q, keys.length, cats)));
+  const f = and(geoClause(gk, q), catClause(ck, cats, nCats), periodFilter(keys));
   const sel = [gk, ck, "Perioden", ...tps.map((p) => p.Key)].filter(Boolean).join(",");
-  const data = yield* rows<RawRow>(t, "TypedDataSet", { $filter: f, $select: sel }, { ttl: DATA_TTL });
   const tkeys = tps.map((p) => ({ key: p.Key, out: slug(p.Title), pct: p.Unit === "%" }));
-  const sums = sumRows(data, { gk, ck, p2g: periodIndex(groups), catTitle: catTitles(cats), tkeys });
+  const p2g = periodIndex(groups);
+  const apiUrl = rowsUrl(t, "TypedDataSet", { $filter: f, $select: sel });
+  const stored = yield* derivedRows<RawRow, StoredSums>(apiUrl, cellsKey(apiUrl, p2g), DATA_TTL, (data) => packSums(sumRows(data, { gk, ck, p2g, catTitle: catTitles(cats), tkeys })));
+  const sums = unpackSums(stored, tkeys);
   const titles = yield* regionTitles(t, q, sums.cells.values());
   const { cells, onvolledig, partial } = finishCells(sums, { titles, groups, tkeys });
   const out: QueryResult = { table: t, cells, topics: tps };

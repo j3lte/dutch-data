@@ -95,15 +95,32 @@ export interface RowsOptions {
   max?: number;
 }
 
+/** The ODataApi URL of a query: the identity of its rows (cache keys are built on it). */
+export function rowsUrl(table: string, entity: string, p: Params): string {
+  return url(`${API}/${table}/${entity}`, p);
+}
+
+function fetchRows<T>(apiUrl: string, o: RowsOptions): Effect.Effect<T[], PolitieError, Upstream> {
+  const { refuse: _refuse, ...spec } = DERDEN;
+  return v3Fetch<T>(apiUrl, { ...spec, ...(o.feed ? { feed: true } : {}), ...(o.max === undefined ? {} : { max: o.max }) });
+}
+
 /** Every row of a query: ODataApi first (fast); if the result exceeds 10 000 rows, page the ODataFeed. */
 export const rows = Effect.fn("politie.rows")(function* <T = RawRow>(table: string, entity: string, p: Params, o: RowsOptions = {}): Effect.fn.Return<T[], PolitieError, Upstream | Cache> {
-  const apiUrl = url(`${API}/${table}/${entity}`, p);
-  const { refuse: _refuse, ...spec } = DERDEN;
-  const fetchAll = v3Fetch<T>(apiUrl, { ...spec, ...(o.feed ? { feed: true } : {}), ...(o.max === undefined ? {} : { max: o.max }) });
+  const apiUrl = rowsUrl(table, entity, p);
+  const fetchAll = fetchRows<T>(apiUrl, o);
   if (!o.ttl) return yield* fetchAll;
   const cache = yield* Cache;
   return yield* cache.cached({ source: SOURCE, key: `rows:${o.feed ? "feed:" : ""}${o.max ?? ""}:${apiUrl}`, ttlSeconds: o.ttl }, fetchAll);
 });
+
+/**
+ * The rows of a query folded into a smaller value, and only that value cached under `key` (the raw rows are about
+ * 113 bytes each, a nationwide buurt × months query 18 MB): a hit skips the download, the parse and the fold.
+ */
+export function derivedRows<T, A>(apiUrl: string, key: string, ttl: number, derive: (rows: T[]) => A): Effect.Effect<A, PolitieError, Upstream | Cache> {
+  return Effect.flatMap(Cache, (cache) => cache.cached({ source: SOURCE, key, ttlSeconds: ttl }, Effect.map(fetchRows<T>(apiUrl, {}), derive)));
+}
 
 /** One OData document (TableInfos, catalog), cached. */
 export function derdenCached<T>(u: string, ttl: number): Effect.Effect<T, PolitieError, Upstream | Cache> {

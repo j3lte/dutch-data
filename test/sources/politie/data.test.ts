@@ -9,6 +9,10 @@ import type { FakeTable } from "../../fixtures/cbs/fake.ts";
 import { fakePolitie, PDOK_YEARS } from "../../fixtures/politie/fake.ts";
 import { T47008 } from "../../fixtures/politie/tables.ts";
 import { json, type FetchCall } from "../../support/effect.ts";
+import { Effect } from "effect";
+import { CacheStore } from "../../../src/core/cache/store.ts";
+import { CAP } from "../../../src/sources/politie/client.ts";
+import { checkFeedBudget, estimateRows, MAX_ROWS } from "../../../src/sources/politie/query.ts";
 import { call, h, inputError, outcome, useRoute, useSession } from "./harness.ts";
 
 type Row = Record<string, unknown>;
@@ -55,7 +59,7 @@ describe("politie_crimes", () => {
     ]);
     expect(dataCalls().length).toBe(1);
     const u = decoded(dataCalls()[0] as FetchCall);
-    expect(u).toContain("(RegioS eq 'GM0363' or RegioS eq 'GM0344')");
+    expect(u).toContain("(RegioS eq 'GM0344' or RegioS eq 'GM0363')");
     expect(u).toContain("SoortMisdrijf eq '1.1.1 '");
     expect(u).toContain("Perioden eq '2025JJ00'");
     expect(u).toContain("$select=RegioS,SoortMisdrijf,Perioden,GeregistreerdeMisdrijven_1,Aangiften_2,Internetaangiften_3");
@@ -552,5 +556,83 @@ describe("transport", () => {
     const r = await outcome("politie_crimes", { regions: "GM0363" });
     expect(r.isError).toBe(true);
     expect(r.text).toContain("politie upstream error");
+  });
+});
+
+describe("cached summed cells", () => {
+  /** Every stored politie cache entry whose key starts with `prefix`, its text. */
+  function stored(prefix: string): Promise<{ key: string; text: string }[]> {
+    return h.session.run(
+      Effect.gen(function* () {
+        const store = yield* CacheStore;
+        const keys = (yield* store.query("politie", `SELECT key FROM entries WHERE key LIKE '${prefix}%'`)) as { key: string }[];
+        const out: { key: string; text: string }[] = [];
+        for (const k of keys) out.push({ key: k.key, text: (yield* store.get("politie", k.key))?.read() ?? "" });
+        return out;
+      }),
+    );
+  }
+  const BUURTEN = "BU0363AB01,BU0363AB02,BU0363AE02,BU03440001";
+
+  test("characterisation: an incomplete year sums its months into the same rows, cold and from the cache", async () => {
+    const cold = await call<{ rijen: Row[] }>("politie_crimes", { regions: BUURTEN, category: "alle", period: "2026" });
+    const warm = await call<{ rijen: Row[] }>("politie_crimes", { regions: BUURTEN, category: "alle", period: "2026" });
+    expect(cold.rijen.length).toBe(28);
+    // recorded before the change: the sums of the raw rows
+    expect(cold.rijen[0]).toEqual({ regio: "Domplein-Neude", code: "BU03440001", soort: "Totaal misdrijven", soortCode: "0.0.0", periode: "2026 (t/m februari)", geregistreerde_misdrijven: 300 });
+    expect(cold.rijen[1]).toMatchObject({ soortCode: "1.1.1", geregistreerde_misdrijven: 90 });
+    expect(warm).toEqual(cold);
+    // a partial sum (a month missing) is still flagged from the cached cells
+    const r = await call<{ onvolledig: string[]; ranking: Row[] }>("politie_ranking", { level: "buurt", within: "Amsterdam", period: "2026", top: 3 });
+    const again = await call<{ onvolledig: string[]; ranking: Row[] }>("politie_ranking", { level: "buurt", within: "Amsterdam", period: "2026", top: 3 });
+    expect(r.onvolledig).toEqual(["BU0363AB02 (BU0363AB02) 0.0.0 2026 (t/m februari): 1 of 2 months"]);
+    expect(r.ranking.map((x) => [x.code, x.nu])).toEqual([["BU0363AB01", 240], ["BU0363AE02", 180], ["BU0363AB02", 60]]);
+    expect(again).toEqual(r);
+  });
+
+  test("the cached value for a monthly query holds one cell per region and category, not the raw rows", async () => {
+    await call("politie_crimes", { regions: BUURTEN, category: "alle", period: "2026" });
+    expect((await stored("rows:")).filter((r) => r.key.includes("TypedDataSet"))).toEqual([]);
+    const cells = (await stored("cells:")).filter((r) => r.key.includes("TypedDataSet"));
+    expect(cells.length).toBe(1);
+    // 4 buurten × 7 categories = 28 cells for 84 raw rows (3 months)
+    expect((JSON.parse(cells[0]?.text ?? "null") as { entries: unknown[] }).entries.length).toBe(28);
+  });
+
+  test("the same regions in another order hit the cache and keep the input order of the output", async () => {
+    const a = await call<{ rijen: Row[] }>("politie_crimes", { regions: "BU0363AB01,BU03440001", category: "1.1.1", period: "2025" });
+    const n = h.calls.length;
+    const b = await call<{ rijen: Row[] }>("politie_crimes", { regions: "BU03440001,BU0363AB01", category: "1.1.1", period: "2025" });
+    expect(h.calls.slice(n).filter((c) => c.url.includes("/TypedDataSet"))).toEqual([]);
+    // the rows come in table order whatever the order asked for
+    expect(b).toEqual(a);
+  });
+
+  test("a nationwide buurt query over many months is refused with a hint; a complete year is not", async () => {
+    const e = await inputError("politie_ranking", { level: "buurt", period: "laatste:12" });
+    expect(e.message).toContain("rows");
+    expect(e.hint).toContain("within");
+    expect(e.hint).toContain("complete year");
+    expect(dataCalls()).toEqual([]);
+  });
+});
+
+describe("row budget", () => {
+  const q = { ds: "misdrijven" as const, prefix: "BU" };
+  test.each([
+    ["exactly MAX_ROWS passes", 100_000, true],
+    ["one over is refused", 100_001, false],
+    ["exactly the ODataApi cap (10 000) passes", 10_000, true],
+    ["10 001 passes too (the feed carries it)", 10_001, true],
+  ])("%s", (_n, est, ok) => {
+    const f = () => checkFeedBudget(est);
+    if (ok) expect(f).not.toThrow();
+    else expect(f).toThrow();
+  });
+  test("estimateRows: nationwide buurt = ~14 500 × periods × categories; a listed geo counts its length; within a gemeente is unknown", () => {
+    expect(estimateRows(q, 11, null)).toBe(14_500 * 11);
+    expect(estimateRows({ ...q, geos: [{ code: "BU1", naam: "", kind: "BU" }] }, 11, null)).toBe(11);
+    expect(estimateRows({ ...q, prefix: "BU0363" }, 11, null)).toBe(0);
+    expect(MAX_ROWS).toBeGreaterThan(CAP);
   });
 });
