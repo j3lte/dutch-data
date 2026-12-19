@@ -18,6 +18,7 @@ import { CBS_MAX_BYTES, CBS_TIMEOUT_MS } from "../../../src/sources/cbs/http.ts"
 import { source } from "../../../src/sources/cbs/index.ts";
 import { getMeta } from "../../../src/sources/cbs/meta.ts";
 import type { Result } from "../../../src/sources/cbs/types.ts";
+import { GEBIEDEN_REQUESTS_PER_YEAR } from "../../../src/sources/cbs/aggregate.ts";
 import { fakeCbs } from "../../fixtures/cbs/fake.ts";
 import { ALL_TABLES, POLITIE } from "../../fixtures/cbs/tables.ts";
 import { json, testSession, type FetchCall, type Route, type TestSession } from "../../support/effect.ts";
@@ -1228,9 +1229,24 @@ describe("aggregateTo", () => {
     await expect(call("cbs_query", { ...Q, period: "2025,2026", maxRows: 9 })).rejects.toThrow(/up to 10 rows/);
     const c = await call<{ schatting: number; requests: number; gebiedenRequests: number }>("cbs_query", { ...Q, period: "2025,2026", countOnly: true });
     expect(c.schatting).toBe(10);
-    // one data request plus one Gebieden in Nederland per classification year
-    expect(c.gebiedenRequests).toBe(2);
-    expect(c.requests).toBe(3);
+    // one data request plus the cold requests of one Gebieden in Nederland per classification year
+    expect(c.gebiedenRequests).toBe(2 * GEBIEDEN_REQUESTS_PER_YEAR.length);
+    expect(c.requests).toBe(1 + c.gebiedenRequests);
+  });
+  test.each([
+    ["one classification year", "2026", 1],
+    ["two classification years", "2025,2026", 2],
+  ])("countOnly.gebiedenRequests equals the requests a cold aggregateTo makes: %s", async (_name, period, years) => {
+    const est = await call<{ gebiedenRequests: number }>("cbs_query", { ...Q, period, countOnly: true });
+    expect(est.gebiedenRequests).toBe(years * GEBIEDEN_REQUESTS_PER_YEAR.length);
+    const n = calls.length;
+    await call("cbs_query", { ...Q, period });
+    const made = calls.slice(n).filter((c) => /(86247NED|86059NED)/.test(c.url));
+    expect(made.length).toBe(est.gebiedenRequests);
+    // warm: the same query makes none of them
+    const m = calls.length;
+    await call("cbs_query", { ...Q, period });
+    expect(calls.slice(m).filter((c) => /(86247NED|86059NED)/.test(c.url))).toEqual([]);
   });
   test("refused before any data request: a rate measure, a provincie selection, no region dimension, top over two periods", async () => {
     await call("cbs_table_info", { table: "85999NED" });

@@ -212,7 +212,7 @@ const queryFilters = Effect.fn("cbs.queryFilters")(function* (input: QueryInput)
   return { f, loaded };
 });
 
-/** The size of a query before fetching; aggregateTo adds one Gebieden in Nederland request per classification year. */
+/** The size of a query before fetching; aggregateTo adds the cold Gebieden in Nederland requests of each classification year (an upper bound). */
 const countOnly = Effect.fn("cbs.countOnly")(function* (q: Parameters<typeof plan>[0], agg?: AggSpec): Effect.fn.Return<CountOnly, MetaError, MetaServices> {
   const p = yield* plan(q);
   const out: CountOnly = { schatting: p.estimate, eenheid: q.meta.backend === "v4" ? "observaties" : "rijen", requests: p.urls.length };

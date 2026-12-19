@@ -282,9 +282,18 @@ const pickYears = Effect.fn("cbs.pickYears")(function* (years: readonly number[]
   return new Map(years.map((y) => [y, pickYear(avail, y, now)]));
 });
 
-/** Gebieden in Nederland requests an aggregation makes (one per classification year; cached afterwards). */
+/**
+ * The requests that load one "Gebieden in Nederland <year>" cold (metadata and code list of its one geo dimension,
+ * then the rows). Each year is its own table, so nothing is shared between years; every one is cached for later.
+ */
+export const GEBIEDEN_REQUESTS_PER_YEAR = ["Properties", "Dimensions", "MeasureCodes", "MeasureGroups", "RegioS codes", "RegioS abolished filter", "Observations"] as const;
+
+/**
+ * Gebieden in Nederland requests an aggregation makes cold: the per-year requests for each distinct classification
+ * year. An upper bound: a cached year costs none.
+ */
 export function classificationRequests(spec: AggSpec): Effect.Effect<number, MetaError, MetaServices> {
-  return Effect.map(pickYears(spec.years.length ? spec.years : [NO_YEAR]), (p) => new Set(p.values()).size);
+  return Effect.map(pickYears(spec.years.length ? spec.years : [NO_YEAR]), (p) => new Set(p.values()).size * GEBIEDEN_REQUESTS_PER_YEAR.length);
 }
 
 /** The indeling per data year in the rows (one Gebieden in Nederland table per distinct classification year). */
