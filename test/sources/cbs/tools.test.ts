@@ -1193,7 +1193,7 @@ describe("aggregateTo", () => {
     expect(r.let).toContain("other member gemeenten");
     const her = calls.slice(n).filter((c) => c.url.includes("/RegioSCodes") && c.url.includes("03759ned"));
     expect(her.length).toBe(1);
-    expect(decodeURIComponent(her[0]?.url ?? "")).toContain("Identifier in (");
+    expect(decodeURIComponent(her[0]?.url ?? "")).toContain("startswith(Identifier,'GM')");
   });
   test("a year before the first loadable Gebieden in Nederland (2013) is refused before any data request", async () => {
     await call("cbs_table_info", { table: "85999NED" });

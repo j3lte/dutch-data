@@ -59,7 +59,7 @@ describe("PROVINCIE_CODES", () => {
 });
 
 describe("countAccidents perInwoners", () => {
-  test("groepeerOp provincie: inwoners and per100k per province, sorted by per100k, one population request", async () => {
+  test("groepeerOp provincie: inwoners and per100k per province, sorted by per100k, one population request per level", async () => {
     const r = (await onClock(countAccidents({ jaar: 2024, groepeerOp: "provincie", perInwoners: true }), route(byProvince))) as Out;
     const g = r.groepen ?? [];
     expect(g.map((x) => x.groep).slice(0, 2)).toEqual(["Zeeland", "Utrecht"]);
@@ -73,7 +73,8 @@ describe("countAccidents perInwoners", () => {
     expect(r.inwoners).toBe(21200);
     expect(r.per100k).toBe(7122.6);
     expect(r.bronInwoners).toContain("03759ned");
-    expect(popCalls()).toBe(1);
+    // the PV level and NL01 (listed): one request per level, each cached for every later lookup
+    expect(popCalls()).toBe(2);
   });
 
   test("gemeente filter: the gemeente's CBS code from PDOK, inwoners of the accident year", async () => {
@@ -123,7 +124,7 @@ describe("countAccidents perInwoners", () => {
 
   /** 03759ned's RegioS description for one code (the herindelingen), the rest to the fake CBS. */
   function withDescription(code: string, description: string): Route {
-    return (u) => (u.pathname.endsWith("/RegioSCodes") && (u.searchParams.get("$filter") ?? "").includes(`Identifier eq '${code}'`) ? json({ value: [{ Identifier: code, Description: description }] }) : cbs(u));
+    return (u) => (u.pathname.endsWith("/RegioSCodes") && (u.searchParams.get("$filter") ?? "") === "startswith(Identifier,'GM')" ? json({ value: [{ Identifier: code, Description: description }] }) : cbs(u));
   }
 
   test("a gemeente that absorbed another after 1 January of the accident year: the predecessors summed, noted", async () => {

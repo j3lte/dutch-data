@@ -5,10 +5,11 @@
  * borders. Grenswijzigingen (a few hectares) are left out.
  */
 import { Effect } from "effect";
-import { Cache } from "../../core/cache/cache.ts";
 import { qs } from "../../lib/odata.ts";
-import { cbsJson, SOURCE_ID, V4 } from "./http.ts";
-import type { MetaError, MetaServices } from "./meta.ts";
+import type { Upstream } from "../../core/http/upstream.ts";
+import { findTable } from "./catalog.ts";
+import { cbsJson, V4, type CbsError } from "./http.ts";
+import { cachedMeta, type MetaError, type MetaServices } from "./meta.ts";
 
 /** Whole gemeenten that became this gemeente on `datum` (YYYY-MM-DD), the gemeente itself included. */
 export interface Herindeling {
@@ -19,7 +20,7 @@ export interface Herindeling {
 const HEADER = /^(Gemeentelijke herindeling|Ontstaan) per (\d{2})-(\d{2})-(\d{4}), ontvangen van:/;
 const OTHER_HEADER = /^\S.* per \d{2}-\d{2}-\d{4}/;
 const MEMBER = /^- .*\((GM\d{4})\)/;
-const TTL_S = 30 * 24 * 3600;
+const T_BEV = "03759ned";
 
 /** The herindelingen in a RegioS description, in its order (newest first). */
 export function herindelingen(code: string, description: string): Herindeling[] {
@@ -40,34 +41,43 @@ export function herindelingen(code: string, description: string): Herindeling[] 
   return out;
 }
 
-/** A gemeente's herindelingen from 03759ned (one filtered code request, cached for 30 days). */
-export const herindelingenOf = Effect.fn("cbs.herindelingenOf")(function* (code: string): Effect.fn.Return<Herindeling[], MetaError, MetaServices> {
-  const url = `${V4}/CBS/03759ned/RegioSCodes${qs({ $filter: `Identifier eq '${code}'`, $select: "Identifier,Description" })}`;
-  const load = Effect.map(cbsJson<{ value?: { Description?: string | null }[] }>(url), (r) => herindelingen(code, r.value?.[0]?.Description ?? ""));
-  return yield* Effect.flatMap(Cache, (c) => c.cached({ source: SOURCE_ID, key: `herindeling:${code}`, ttlSeconds: TTL_S }, load));
-});
-
-/** Codes per batched request: 400 × ~9 characters stays far below the ~8 000-character URL limit. */
-const BATCH = 400;
+/** Every gemeente's herindelingen from 03759ned, with the table's Modified they were read at. */
+interface Herindelingen {
+  modified: string;
+  byCode: Record<string, Herindeling[]>;
+}
 
 /**
- * The herindelingen of many gemeenten at once: one `Identifier in (…)` RegioSCodes request per 400 codes, cached for
- * 30 days under the sorted code list. Codes 03759ned doesn't know are simply absent.
+ * One `startswith(Identifier,'GM')` RegioSCodes request for all gemeenten (about 1 000 codes), kept for the metadata TTL (30 days) while
+ * 03759ned's Modified is the catalog's; the gemeenten without a herindeling are left out of `byCode`.
  */
-export const herindelingenMany = Effect.fn("cbs.herindelingenMany")(function* (codes: readonly string[]): Effect.fn.Return<Map<string, Herindeling[]>, MetaError, MetaServices> {
-  const sorted = [...new Set(codes)].sort();
-  const out = new Map<string, Herindeling[]>();
-  const chunks: string[][] = [];
-  for (let i = 0; i < sorted.length; i += BATCH) chunks.push(sorted.slice(i, i + BATCH));
-  const parts = yield* Effect.forEach(chunks, herindelingBatch, { concurrency: 2 });
-  for (const part of parts) for (const [c, h] of part) if (h.length) out.set(c, h);
-  return out;
+const allHerindelingen = Effect.fn("cbs.allHerindelingen")(function* (): Effect.fn.Return<Herindelingen, MetaError, MetaServices> {
+  const table = yield* findTable(T_BEV);
+  const url = `${V4}/CBS/${T_BEV}/RegioSCodes${qs({ $filter: "startswith(Identifier,'GM')", $select: "Identifier,Description" })}`;
+  const load = Effect.map(cbsJson<{ value?: { Identifier?: string; Description?: string | null }[] }>(url), (r): Herindelingen => {
+    const byCode: Record<string, Herindeling[]> = {};
+    for (const x of r.value ?? []) {
+      const code = String(x.Identifier ?? "").trim();
+      const her = herindelingen(code, x.Description ?? "");
+      if (code && her.length) byCode[code] = her;
+    }
+    return { modified: table.modified, byCode };
+  });
+  return yield* cachedMeta<Herindelingen, CbsError, Upstream>(`herindelingen2:${T_BEV}`, (v) => v.modified === table.modified, load);
 });
 
-function herindelingBatch(codes: readonly string[]): Effect.Effect<[string, Herindeling[]][], MetaError, MetaServices> {
-  const url = `${V4}/CBS/03759ned/RegioSCodes${qs({ $filter: `Identifier in (${codes.map((c) => `'${c}'`).join(",")})`, $select: "Identifier,Description" })}`;
-  const load = Effect.map(cbsJson<{ value?: { Identifier?: string; Description?: string | null }[] }>(url), (r) =>
-    (r.value ?? []).map((x): [string, Herindeling[]] => [String(x.Identifier ?? "").trim(), herindelingen(String(x.Identifier ?? "").trim(), x.Description ?? "")]),
-  );
-  return Effect.flatMap(Cache, (c) => c.cached({ source: SOURCE_ID, key: `herindelingen:${codes.join(",")}`, ttlSeconds: TTL_S }, load));
-}
+/** A gemeente's herindelingen from 03759ned (the shared all-gemeenten request, cached for 30 days). */
+export const herindelingenOf = Effect.fn("cbs.herindelingenOf")(function* (code: string): Effect.fn.Return<Herindeling[], MetaError, MetaServices> {
+  return (yield* allHerindelingen()).byCode[code] ?? [];
+});
+
+/** The herindelingen of many gemeenten at once, from the same shared request. Codes 03759ned doesn't know are absent. */
+export const herindelingenMany = Effect.fn("cbs.herindelingenMany")(function* (codes: readonly string[]): Effect.fn.Return<Map<string, Herindeling[]>, MetaError, MetaServices> {
+  const all = (yield* allHerindelingen()).byCode;
+  const out = new Map<string, Herindeling[]>();
+  for (const c of new Set(codes)) {
+    const her = all[c];
+    if (her?.length) out.set(c, her);
+  }
+  return out;
+});
