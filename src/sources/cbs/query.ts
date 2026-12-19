@@ -532,7 +532,8 @@ function cachedPage(q: Query, u: string, load: Effect.Effect<RawRow[], CbsError,
 
 /**
  * Observations one request returns: its share of the estimate (an even split: halved chunks can be uneven, so this is
- * an estimate that only decides whether to skip the cache; the 2 MB store guard still protects storage), and at most `top` on v4 (the server ranks). */
+ * an estimate that only decides whether to skip the cache; the 2 MB store guard still protects storage), and at most `top` on v4 (the server ranks).
+ */
 function pageEstimate(q: Query, p: Plan): number {
   const per = p.estimate / p.urls.length;
   return q.top && q.meta.backend === "v4" ? Math.min(per, q.top.n) : per;
