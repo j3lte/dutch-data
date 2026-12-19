@@ -63,6 +63,7 @@ function fromV3(r: V3CatalogRow, host: string): CatEntry {
     lang: r.Language,
     catalog: r.Catalog,
     modified: String(r.Modified).slice(0, 10),
+    stamp: String(r.Modified),
     status: r.OutputStatus,
     v4: false,
     host,
@@ -104,6 +105,7 @@ function joinCatalogs(v3: ODataPage<V3CatalogRow>, v4: ODataPage<V4DatasetRow>):
     if (x && !behind) {
       e.v4 = true;
       e.modified = String(x.Modified).slice(0, 10); // of the backend that serves it
+      e.stamp = String(x.Modified);
     }
     if (x && behind) e.v4Behind = String(x.Modified).slice(0, 10);
     out.push(e);
@@ -111,7 +113,7 @@ function joinCatalogs(v3: ODataPage<V3CatalogRow>, v4: ODataPage<V4DatasetRow>):
   // v4-only datasets (rare): title unknown until metadata is read
   for (const [k, r] of in4) {
     if (seen.has(k)) continue;
-    const e: CatEntry = { id: r.Identifier, title: r.Identifier, lang: "nl", catalog: "CBS", modified: String(r.Modified).slice(0, 10), status: r.Status, v4: true, host: V3_CBS };
+    const e: CatEntry = { id: r.Identifier, title: r.Identifier, lang: "nl", catalog: "CBS", modified: String(r.Modified).slice(0, 10), stamp: String(r.Modified), status: r.Status, v4: true, host: V3_CBS };
     if (r.ObservationCount != null) e.rows = r.ObservationCount;
     out.push(e);
   }

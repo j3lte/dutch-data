@@ -77,7 +77,7 @@ export const getMeta = Effect.fn("cbs.getMeta")(function* (id: string, forceV3 =
   const e = yield* findTable(id);
   const backend = (e.v4 || (forceV4 && e.v4Behind)) && !forceV3 ? "v4" : "v3";
   // a value built from a failed optional part is answered but not stored (valid is checked before storing)
-  const meta = yield* cachedMeta<Meta, CbsError, Upstream>(`meta:${backend}:${e.id}`, (m) => m.modified === e.modified && !m.partial, backend === "v4" ? metaV4(e) : metaV3(e));
+  const meta = yield* cachedMeta<Meta, CbsError, Upstream>(`meta:${backend}:${e.id}`, (m) => m.stamp === e.stamp && !m.partial, backend === "v4" ? metaV4(e) : metaV3(e));
   const { partial: _partial, ...whole } = meta;
   return lagNote(e, backend, whole);
 });
@@ -183,6 +183,7 @@ function v4Meta(e: CatEntry, props: V4Properties, p: { dims: V4Dimension[]; mcod
     catalog: e.catalog,
     title: props.Title?.trim() ?? e.title,
     modified: e.modified,
+    stamp: e.stamp,
     status: props.Status ?? e.status,
     dims: p.dims.map((d) => ({ id: d.Identifier, title: d.Title, kind: d.Kind, groups: !!d.ContainsGroups, mapYear: d.MapYear || null })),
     measures: measureKeys(
@@ -259,6 +260,7 @@ const metaV3 = Effect.fn("cbs.metaV3")(function* (e: CatEntry): Effect.fn.Return
     catalog: e.catalog,
     title: ti.Title?.trim() ?? e.title,
     modified: e.modified,
+    stamp: e.stamp,
     status: ti.OutputStatus ?? e.status,
     dims,
     measures: measureKeys(topics),
@@ -298,7 +300,7 @@ export function parseDefaultSelection(s: string): Record<string, string[]> {
 }
 
 interface StoredCodes extends CodeList {
-  modified: string;
+  stamp: string;
   /** An optional part failed non-definitively: answered, never stored. */
   partial?: true;
 }
@@ -309,7 +311,7 @@ export const getCodes = Effect.fn("cbs.getCodes")(function* (meta: Meta, dimId: 
   if (!d) return yield* inputError(`${meta.id} has no dimension ${dimId}`, `Dimensions: ${meta.dims.map((x) => x.id).join(", ")} (see cbs_table_info).`);
   const stored = yield* cachedMeta<StoredCodes, CbsError, Upstream | Cache>(
     `codes2:${meta.backend}:${meta.id}:${dimId}`,
-    (v) => v.modified === meta.modified && !v.partial,
+    (v) => v.stamp === meta.stamp && !v.partial,
     meta.backend === "v4" ? codesV4(meta, d) : codesV3(meta, d),
   );
   const out: CodeList = { codes: stored.codes, groups: stored.groups };
@@ -353,7 +355,7 @@ const codesV4 = Effect.fn("cbs.codesV4")(function* (meta: Meta, d: Dim): Effect.
     { concurrency: "unbounded" },
   );
   const out: StoredCodes = {
-    modified: meta.modified,
+    stamp: meta.stamp,
     codes: codes.map((c) => v4Code(c, gone.value)),
     groups: groups.map((g): Group => ({ id: String(g.Id), title: String(g.Title ?? g.Id).trim(), parent: g.ParentId == null ? null : String(g.ParentId) })),
   };
@@ -375,12 +377,12 @@ function v3Select(d: Dim): string {
 
 /** The table's CategoryGroups (all dimensions), one cached entry: a table with five dimensions asks once, not five times. */
 function groupsV3(meta: Meta): Effect.Effect<RawRow[], CbsError, Upstream | Cache> {
-  const fetch = Effect.map(cbsJson<ODataPage<RawRow>>(`${meta.host}/ODataApi/OData/${meta.id}/CategoryGroups?$format=json`), (p) => ({ modified: meta.modified, rows: p.value }));
+  const fetch = Effect.map(cbsJson<ODataPage<RawRow>>(`${meta.host}/ODataApi/OData/${meta.id}/CategoryGroups?$format=json`), (p) => ({ stamp: meta.stamp, rows: p.value }));
   // a failure propagates out of the cached effect: nothing is stored, the caller classifies it. So a definitive failure
   // (404) is not stored under groups:v3: either: each dimension's cold code-list load asks once more, and then the
   // code lists themselves are stored.
   return Effect.map(
-    cachedMeta<{ modified: string; rows: RawRow[] }, CbsError, Upstream>(`groups:v3:${meta.id}`, (v) => v.modified === meta.modified, fetch),
+    cachedMeta<{ stamp: string; rows: RawRow[] }, CbsError, Upstream>(`groups:v3:${meta.id}`, (v) => v.stamp === meta.stamp, fetch),
     (v) => v.rows,
   );
 }
@@ -415,7 +417,7 @@ function v3Codes(meta: Meta, d: Dim, codes: readonly RawRow[], cg: readonly RawR
     if (gone.has(code.id)) code.opgeheven = true;
     out.push(code);
   }
-  return { modified: meta.modified, width, codes: out, groups };
+  return { stamp: meta.stamp, width, codes: out, groups };
 }
 
 /** Long methodology text (HTML) of a table, cached with the table's Modified. */
@@ -424,10 +426,10 @@ export function getDescription(meta: Meta): Effect.Effect<string, CbsError, Upst
     meta.backend === "v4"
       ? Effect.map(cbsJson<V4Properties>(`${v4Base(meta)}/Properties${qs({ $select: "LongDescription" })}`), (p) => p.LongDescription ?? "")
       : Effect.map(cbsJson<ODataPage<V3TableInfo>>(`${meta.host}/ODataApi/OData/${meta.id}/TableInfos?$format=json`), (p) => p.value[0]?.Description ?? "");
-  const stored = cachedMeta<{ modified: string; text: string }, CbsError, Upstream>(
+  const stored = cachedMeta<{ stamp: string; text: string }, CbsError, Upstream>(
     `toelichting:${meta.backend}:${meta.id}`,
-    (v) => v.modified === meta.modified,
-    Effect.map(fetch, (text) => ({ modified: meta.modified, text })),
+    (v) => v.stamp === meta.stamp,
+    Effect.map(fetch, (text) => ({ stamp: meta.stamp, text })),
   );
   return Effect.map(stored, (v) => v.text);
 }

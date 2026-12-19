@@ -766,9 +766,26 @@ describe("Effect port", () => {
     expect((await call<{ titel: string }>("cbs_table_info", { table: "03759ned" })).titel).toBe("Stored copy");
     expect(metaCalls()).toBe(1);
     // an older Modified (the table changed upstream): refetched although still fresh
-    const old = { ...same, modified: "2000-01-01" };
+    const old = { ...same, stamp: "2000-01-01T00:00:00" };
     await session.run(Effect.flatMap(CacheStore, (s) => s.put("cbs", { ...stored, body: JSON.stringify(old) })));
     expect((await call<{ titel: string }>("cbs_table_info", { table: "03759ned" })).titel).toBe(title);
+    expect(metaCalls()).toBe(2);
+  });
+  test("a second publication on the same day invalidates the stored metadata", async () => {
+    // the catalog says 12:30 on the day the stored row was made at 00:00
+    route = fakeCbs(ALL_TABLES.map((t) => (t.id === "03759ned" ? { ...t, time: "12:30:00" } : t)));
+    await call("cbs_table_info", { table: "03759ned" });
+    const metaCalls = () => calls.filter((c) => c.url.includes("/03759ned/Properties")).length;
+    expect(metaCalls()).toBe(1);
+    const stored = await session.run(Effect.flatMap(CacheStore, (st) => st.get("cbs", "meta:v4:03759ned")));
+    const body = JSON.parse(stored!.read()!) as { stamp: string; modified: string };
+    expect(body.stamp).toMatch(/^2026-06-01T12:30:00/);
+    expect(body.modified).toBe("2026-06-01");
+    await call("cbs_table_info", { table: "03759ned" });
+    expect(metaCalls()).toBe(1);
+    const earlier = { ...body, stamp: "2026-06-01T00:00:00+01:00" };
+    await session.run(Effect.flatMap(CacheStore, (st) => st.put("cbs", { ...stored!, body: JSON.stringify(earlier) })));
+    await call("cbs_table_info", { table: "03759ned" });
     expect(metaCalls()).toBe(2);
   });
   test("a stored code list past its TTL answers an upstream 503, with a stale line", async () => {
@@ -1385,15 +1402,18 @@ describe("observation pages are cached for 6 hours", () => {
     await session.run(drive(run(q, p)));
     await session.run(drive(run(q, p)));
     expect(observationCalls()).toHaveLength(1);
-    await session.run(drive(run({ ...q, meta: { ...q.meta, modified: "2099-01-01T00:00:00" } }, p)));
+    await session.run(drive(run({ ...q, meta: { ...q.meta, stamp: "2099-01-01T00:00:00" } }, p)));
     expect(observationCalls()).toHaveLength(2);
   });
-  test("the key is obs:<Modified>:<url>", async () => {
+  test("the key is obs:<full Modified stamp>:<url>", async () => {
     const keys: string[] = [];
     const spy = Effect.flatMap(Cache, (real) => Effect.provideService(callE("cbs_query", args), Cache, { cached: (r, f) => (keys.push(r.key), real.cached(r, f)) }));
     await session.run(drive(spy));
     const { q } = await prepared();
-    expect(keys.filter((k) => k.startsWith("obs:"))).toEqual([expect.stringMatching(new RegExp(`^obs:${q.meta.modified}:https://.*/Observations`))]);
+    const obs = keys.filter((k) => k.startsWith("obs:"));
+    expect(obs).toHaveLength(1);
+    expect(obs[0]).toStartWith(`obs:${q.meta.stamp}:https://`);
+    expect(obs[0]).toContain("/Observations");
   });
   test("a page above the v4 page size is not cached", async () => {
     const { q, p } = await prepared();

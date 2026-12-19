@@ -57,7 +57,7 @@ describe("split requests keep the split dimension", () => {
   const measures = [{ id: "M1", key: "m1", title: "M1" }];
   function query(backend: "v4" | "v3"): Query {
     return {
-      meta: { id: "T", backend, host: "https://opendata.cbs.nl", catalog: "CBS", title: "T", modified: "", status: "", dims, measures: [...measures, { id: "M2", key: "m2", title: "M2" }], bron: "" },
+      meta: { id: "T", backend, host: "https://opendata.cbs.nl", catalog: "CBS", title: "T", modified: "", stamp: "", status: "", dims, measures: [...measures, { id: "M2", key: "m2", title: "M2" }], bron: "" },
       sel: { Geslacht: { codes: ["T001038"] }, Leeftijd: { wide: true }, Perioden: { codes: years } },
       measures,
     };
@@ -130,7 +130,7 @@ describe("v4 lagging v3", () => {
 
 describe("catalog search", () => {
   function e(id: string, title: string, status = "Regulier", modified = "2026-01-01"): CatEntry {
-    return { id, title, lang: "nl", catalog: "CBS", modified, status, v4: true, host: "" };
+    return { id, title, lang: "nl", catalog: "CBS", modified, stamp: modified, status, v4: true, host: "" };
   }
   const cat = [
     e("03759ned", "Bevolking op 1 januari en gemiddeld; geslacht, leeftijd en regio"),
@@ -240,7 +240,7 @@ describe("shortcut helpers", () => {
     expect("pct" in (r.rijen[0] ?? {})).toBe(false);
   });
   test("searchCatalog is linear: 50 000 entries in well under a second", () => {
-    const big: CatEntry[] = Array.from({ length: 50_000 }, (_, i) => ({ id: `T${i}`, title: `Tabel ${i} bevolking regio`, lang: "nl", catalog: "CBS", modified: "2026-01-01", status: "Regulier", v4: true, host: "" }));
+    const big: CatEntry[] = Array.from({ length: 50_000 }, (_, i) => ({ id: `T${i}`, title: `Tabel ${i} bevolking regio`, lang: "nl", catalog: "CBS", modified: "2026-01-01", stamp: "2026-01-01T00:00:00", status: "Regulier", v4: true, host: "" }));
     const t0 = performance.now();
     expect(searchCatalog(big, "bevolking gemeenten", { top: 5 }).length).toBe(5);
     expect(performance.now() - t0).toBeLessThan(1000);
@@ -260,7 +260,7 @@ describe("v4 URL length budget", () => {
   });
   function query(sel: Sel, extra: Partial<Query> = {}, backend: "v4" | "v3" = "v4"): Query {
     return {
-      meta: { id: "86165NED", backend, host: "https://opendata.cbs.nl", catalog: "CBS", title: "T", modified: "", status: "", dims, measures: [...measures, { id: "M2", key: "m2", title: "M2" }], bron: "" },
+      meta: { id: "86165NED", backend, host: "https://opendata.cbs.nl", catalog: "CBS", title: "T", modified: "", stamp: "", status: "", dims, measures: [...measures, { id: "M2", key: "m2", title: "M2" }], bron: "" },
       sel: { WijkenEnBuurten: sel, Perioden: { codes: ["2024JJ00", "2025JJ00"] } },
       measures,
       ...extra,
@@ -400,7 +400,7 @@ describe("v4 URL length budget", () => {
       P: { codes: Array.from({ length: 40 }, (_, i) => ({ id: `p${i}`, title: "p" })), groups: [] },
     };
     const v3q = (periods: number): Query => ({
-      meta: { id: "T", backend: "v3", host: "https://opendata.cbs.nl", catalog: "CBS", title: "T", modified: "", status: "", dims: [geo3, per3], measures, bron: "" },
+      meta: { id: "T", backend: "v3", host: "https://opendata.cbs.nl", catalog: "CBS", title: "T", modified: "", stamp: "", status: "", dims: [geo3, per3], measures, bron: "" },
       sel: { G: { codes: ids }, P: { codes: Array.from({ length: periods }, (_, i) => `p${i}`) } },
       measures,
     });
@@ -423,7 +423,7 @@ describe("v4 URL length budget", () => {
       Beta: { codes: ids("B").map((id) => ({ id, title: id })), groups: [] },
     };
     const q: Query = {
-      meta: { id: "T", backend: "v4", host: "https://opendata.cbs.nl", catalog: "CBS", title: "T", modified: "", status: "", dims: [a, b], measures, bron: "" },
+      meta: { id: "T", backend: "v4", host: "https://opendata.cbs.nl", catalog: "CBS", title: "T", modified: "", stamp: "", status: "", dims: [a, b], measures, bron: "" },
       sel: { Alpha: { codes: ids("A") }, Beta: { codes: ids("B") } },
       measures,
     };
@@ -445,7 +445,7 @@ describe("v4 URL length budget", () => {
       Beta: { codes: bIds.map((id) => ({ id, title: id })), groups: [] },
     };
     const q: Query = {
-      meta: { id: "T", backend: "v4", host: "https://opendata.cbs.nl", catalog: "CBS", title: "T", modified: "", status: "", dims: [a, b], measures, bron: "" },
+      meta: { id: "T", backend: "v4", host: "https://opendata.cbs.nl", catalog: "CBS", title: "T", modified: "", stamp: "", status: "", dims: [a, b], measures, bron: "" },
       sel: { Alpha: { codes: ["A1", "A2"] }, Beta: { codes: bIds } },
       measures,
     };

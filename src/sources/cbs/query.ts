@@ -524,7 +524,7 @@ interface Page {
 /** One request's rows through the cache under the URL and the table's Modified (once per page: one stringify). */
 function cachedPage(q: Query, u: string, load: Effect.Effect<RawRow[], CbsError, Upstream>): Effect.Effect<RawRow[], CbsError, Upstream | Cache> {
   const fetch = Effect.map(load, (rows): Page => ({ rows, small: JSON.stringify(rows).length < OBS_MAX_STORED }));
-  const route = { source: SOURCE_ID, key: `obs:${q.meta.modified}:${u}`, ttlSeconds: OBS_TTL_S, valid: (v: Page) => v.small };
+  const route = { source: SOURCE_ID, key: `obs:${q.meta.stamp}:${u}`, ttlSeconds: OBS_TTL_S, valid: (v: Page) => v.small };
   return Effect.flatMap(Effect.service(Cache), (cache) => Effect.map(cache.cached(route, fetch), (page) => page.rows));
 }
 

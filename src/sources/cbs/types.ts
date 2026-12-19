@@ -17,6 +17,8 @@ export interface CatEntry {
   catalog: string;
   /** YYYY-MM-DD, of the backend that serves the table. */
   modified: string;
+  /** The full Modified timestamp: cache validity compares this, so a second publication on the same day invalidates. */
+  stamp: string;
   freq?: string;
   period?: string;
   rows?: number;
@@ -77,6 +79,8 @@ export interface Meta {
   title: string;
   summary?: string;
   modified: string;
+  /** The catalog entry's full Modified timestamp (cache validity). */
+  stamp: string;
   status: string;
   period?: string;
   freq?: string;

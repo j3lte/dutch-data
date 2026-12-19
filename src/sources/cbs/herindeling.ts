@@ -43,7 +43,7 @@ export function herindelingen(code: string, description: string): Herindeling[] 
 
 /** Every gemeente's herindelingen from 03759ned, with the table's Modified they were read at. */
 interface Herindelingen {
-  modified: string;
+  stamp: string;
   byCode: Record<string, Herindeling[]>;
 }
 
@@ -61,9 +61,9 @@ const allHerindelingen = Effect.fn("cbs.allHerindelingen")(function* (): Effect.
       const her = herindelingen(code, x.Description ?? "");
       if (code && her.length) byCode[code] = her;
     }
-    return { modified: table.modified, byCode };
+    return { stamp: table.stamp, byCode };
   });
-  return yield* cachedMeta<Herindelingen, CbsError, Upstream>(`herindelingen2:${T_BEV}`, (v) => v.modified === table.modified, load);
+  return yield* cachedMeta<Herindelingen, CbsError, Upstream>(`herindelingen2:${T_BEV}`, (v) => v.stamp === table.stamp, load);
 });
 
 /** A gemeente's herindelingen from 03759ned (the shared all-gemeenten request, cached for 30 days). */

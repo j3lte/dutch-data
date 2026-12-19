@@ -58,9 +58,9 @@ export const gebieden = Effect.fn("cbs.gebieden")(function* (year?: string): Eff
   const fetch = Effect.gen(function* () {
     const r = yield* run(yield* buildQuery(t.id, { RegioS: "*" }, "*"));
     const cols = gebiedColumns(r.kolommen);
-    return { modified: t.modified, rows: r.rijen.map((row) => gebiedRow(row, cols)) };
+    return { stamp: t.stamp, rows: r.rijen.map((row) => gebiedRow(row, cols)) };
   });
-  const stored = yield* cache.cached({ source: SOURCE_ID, key: `gebieden:${t.id}`, ttlSeconds: META_TTL_S, valid: (v) => v.modified === t.modified }, fetch);
+  const stored = yield* cache.cached({ source: SOURCE_ID, key: `gebieden:${t.id}`, ttlSeconds: META_TTL_S, valid: (v) => v.stamp === t.stamp }, fetch);
   return stored.rows;
 });
 

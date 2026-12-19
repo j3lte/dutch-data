@@ -72,12 +72,12 @@ describe("herindelingen cache sharing", () => {
           return row!;
         }),
       );
-      const body = JSON.parse(stored.read()!) as { modified: string; byCode: Record<string, unknown> };
+      const body = JSON.parse(stored.read()!) as { stamp: string; byCode: Record<string, unknown> };
       expect(Object.keys(body.byCode).sort()).toEqual(["GM0363", "GM1992"]);
       await s.run(herindelingenOf("GM0363"));
       expect(s.world.calls.filter((c) => c.url.includes("/03759ned/RegioSCodes"))).toHaveLength(1);
       // the table changed upstream: the stored Modified is older than the catalog's
-      await s.run(Effect.flatMap(CacheStore, (st) => st.put("cbs", { ...stored, body: JSON.stringify({ ...body, modified: "2000-01-01" }) })));
+      await s.run(Effect.flatMap(CacheStore, (st) => st.put("cbs", { ...stored, body: JSON.stringify({ ...body, stamp: "2000-01-01T00:00:00" }) })));
       await s.run(herindelingenOf("GM0363"));
       expect(s.world.calls.filter((c) => c.url.includes("/03759ned/RegioSCodes"))).toHaveLength(2);
     } finally {
