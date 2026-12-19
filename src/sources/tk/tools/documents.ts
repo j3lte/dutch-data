@@ -485,16 +485,29 @@ const fulltext = defineTool({
   }),
 });
 
+/**
+ * PDF text as a cacheable value: a scan (no text layer) is a stable fact about the file, stored as `{ scan: true }`.
+ * Any other failure (download, a missing reader, a timeout) stays a failure, so it is never stored.
+ */
+const pdfPublicationText = (url: string) =>
+  fileToText(url, "application/pdf").pipe(
+    Effect.catchIf(
+      (e): e is NoPdfTextError => e instanceof NoPdfTextError && e.reason === "no-text",
+      () => Effect.succeed({ scan: true as const }),
+    ),
+  );
+
 /** Text of an official-publication id found by tk_fulltext_search (kst-, h-tk-, ah-tk-, blg-, stb-, …). */
 const publicationText = Effect.fn("tk.publicationText")(function* (id: string): TkFileFn<{ meta: Record<string, unknown>; text: string; bron: string }> {
   const p = yield* publicationUrl(id);
   if (!p) return yield* inputError(`publication ${id} not found`, "Use an id from tk_fulltext_search (e.g. kst-37020-XIV-87, h-tk-20262027-34-5).");
   const { lezen: _lezen, xml: _xml, ...meta } = p.meta;
+  const cache = yield* Cache;
   if (PDF_URL.test(p.url)) {
-    const r = yield* fileToText(p.url, "application/pdf");
+    const r = yield* cache.cached({ source: SOURCE_ID, key: `pubpdf:${id}`, ttlSeconds: TTL.publication }, pdfPublicationText(p.url));
+    if ("scan" in r) return yield* new NoPdfTextError(p.url, "no-text");
     return { meta, text: r.text, bron: r.bron };
   }
-  const cache = yield* Cache;
   const text = yield* cache.cached({ source: SOURCE_ID, key: `pubtext:${id}`, ttlSeconds: TTL.publication }, Effect.map(fetchXmlText(p.url), xmlToText));
   return { meta, text, bron: "officielebekendmakingen" };
 });

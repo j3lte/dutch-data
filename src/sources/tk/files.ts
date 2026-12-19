@@ -39,10 +39,13 @@ export function fileKind(contentType: string): FileKind {
  */
 export class NoPdfTextError extends ToolInputError {
   readonly url: string;
+  /** "no-text": the file itself has no text layer (stable, may be remembered); "no-reader": this install cannot read PDFs. */
+  readonly reason: "no-reader" | "no-text";
   constructor(url: string, reason: "no-reader" | "no-text" = "no-reader") {
     const [message, hint] = noPdfTextMessage(url, reason);
     super({ message, hint });
     this.url = url;
+    this.reason = reason;
   }
 }
 

@@ -83,6 +83,64 @@ describe("documents", () => {
     expect(calls).toHaveLength(1); // no download without a reader
   });
 
+  describe("tk_text: PDF publication (blg-…)", () => {
+    const PDF_PUB = "https://repository.overheid.nl/frbr/officielepublicaties/blg/1/blg-1/1/pdf/blg-1.pdf";
+    const sru = fixture("sru-sample.xml").replace(/<gzd:url>[^<]*<\/gzd:url>/, `<gzd:url>${PDF_PUB}</gzd:url>`);
+    function route(onPdf: () => Response) {
+      return mock((url) => {
+        if (url.pathname.endsWith(".pdf")) return onPdf();
+        if (url.hostname === "repository.overheid.nl") return text(sru, 200, "application/xml");
+        return undefined;
+      });
+    }
+    const downloads = (calls: { url: string }[]) => calls.filter((c) => c.url.endsWith(".pdf")).length;
+    const bytes = () => new Response(new Uint8Array([37, 80, 68, 70]), { headers: { "content-type": "application/pdf" } });
+
+    test("page 2 makes no second download", async () => {
+      const calls = route(bytes);
+      let reads = 0;
+      const pdf = { pdftotext: false, pdfJs: { pdfTextJs: async () => (reads++, "x".repeat(300)) } };
+      const first = (await call("tk_text", { reference: "blg-1", maxChars: 100 }, pdf)) as Record<string, unknown>;
+      const second = (await call("tk_text", { reference: "blg-1", maxChars: 100, offset: 100 }, pdf)) as Record<string, unknown>;
+      expect(first.volgende).toBe(100);
+      expect(second.vanaf).toBe(100);
+      expect(downloads(calls)).toBe(1);
+      expect(reads).toBe(1);
+    });
+
+    test("a scan is remembered: no second download, same message", async () => {
+      const calls = route(bytes);
+      const pdf = { pdftotext: false, pdfJs: { pdfTextJs: async () => "  \n" } };
+      const first = (await call("tk_text", { reference: "blg-1" }, pdf)) as Record<string, unknown>;
+      const second = (await call("tk_text", { reference: "blg-1" }, pdf)) as Record<string, unknown>;
+      expect(first.tekst).toBeNull();
+      expect(String(first.melding)).toContain("no text layer");
+      expect(second).toEqual(first);
+      expect(downloads(calls)).toBe(1);
+    });
+
+    test("a failed download is not remembered as a scan", async () => {
+      let n = 0;
+      const calls = route(() => (n++ < 10 ? new Response("down", { status: 503 }) : bytes()));
+      const pdf = { pdftotext: false, pdfJs: { pdfTextJs: async () => "real text" } };
+      await expect(call("tk_text", { reference: "blg-1" }, pdf)).rejects.toThrow();
+      const before = downloads(calls);
+      n = 100;
+      const ok = (await call("tk_text", { reference: "blg-1" }, pdf)) as Record<string, unknown>;
+      expect(ok.tekst).toBe("real text");
+      expect(downloads(calls)).toBe(before + 1);
+    });
+
+    test("no reader at all is not remembered as a scan", async () => {
+      const calls = route(bytes);
+      const none = (await call("tk_text", { reference: "blg-1" }, { pdftotext: false, pdfJs: null })) as Record<string, unknown>;
+      expect(String(none.melding)).toContain("pdftotext");
+      const ok = (await call("tk_text", { reference: "blg-1" }, { pdftotext: false, pdfJs: { pdfTextJs: async () => "now readable" } })) as Record<string, unknown>;
+      expect(ok.tekst).toBe("now readable");
+      expect(downloads(calls)).toBe(1);
+    });
+  });
+
   test("tk_text: unparseable reference and missing document → ToolInputError", async () => {
     mock(() => json({ value: [] }));
     await expect(call("tk_text", { reference: "de motie over stikstof" })).rejects.toBeInstanceOf(ToolInputError);
