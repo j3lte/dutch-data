@@ -1,5 +1,4 @@
 /** Zaken, documents, dossiers, written questions, full-text search and document text. */
-import { DOC_NR, ZAAK_NR } from "../numbers.ts";
 import { Clock, Effect, Schema } from "effect";
 import { Cache } from "../../../core/cache/cache.ts";
 import type { Upstream } from "../../../core/http/upstream.ts";
@@ -12,6 +11,7 @@ import type { PdfText } from "../../../core/pdf-text.ts";
 import { fileToText, NoPdfTextError } from "../files.ts";
 import type { Document, Kamerstukdossier, Zaak } from "../model.ts";
 import { clean, count, dateRange, isGuid, list, listChunked, lower, ND, PAGE, SOURCE_ID, trim, truncatedNavs, TTL, votesTtl, type Tk, type TkError, type TkFn } from "../odata.ts";
+import { DOC_NR, ZAAK_NR } from "../numbers.ts";
 import { idIn, personIds } from "../persons.ts";
 import { addDays, day, dayAt } from "../../../lib/dates.ts";
 import { and, lit } from "../../../lib/odata.ts";

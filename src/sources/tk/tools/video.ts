@@ -1,5 +1,4 @@
 /** Debate video on Debat Direct: watch links and clipped HLS URLs (experimental upstream API, see debatdirect.ts). */
-import { ACTIVITEIT_NR } from "../numbers.ts";
 import { Effect, Schema } from "effect";
 import { fromPure, inputError, type ToolInputError } from "../../../core/errors.ts";
 import { optStr } from "../../../core/schema.ts";
@@ -10,6 +9,7 @@ import { norm } from "../../../lib/text.ts";
 import { clipUrl, ddAgenda, ddDebate, ddMs, ddPeople, type DdDebate, type DdPerson, LICENTIE, pageUrl } from "../debatdirect.ts";
 import type { Activiteit } from "../model.ts";
 import { isGuid, list, ND, trim, TTL, type Tk, type TkFn } from "../odata.ts";
+import { ACTIVITEIT_NR } from "../numbers.ts";
 import { DAY_FIELD, top } from "../schemas.ts";
 import {
   ddKind,
@@ -23,7 +23,6 @@ import {
   turnMatches,
   type VideoMatch,
 } from "../video-match.ts";
-
 
 // ---------- the Kamer side ----------
 

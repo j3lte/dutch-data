@@ -1,5 +1,4 @@
 /** Agenda, debates, stenograms (verslagen) and toezeggingen. */
-import { ACTIVITEIT_NR } from "../numbers.ts";
 import { Clock, Effect, Schema } from "effect";
 import { inputError, SourceUnavailable, ToolInputError, UpstreamError } from "../../../core/errors.ts";
 import { intDefault, optBool, optOneOf, optStr, str } from "../../../core/schema.ts";
@@ -10,6 +9,7 @@ import { speechVideo, type TranscriptVideo } from "../transcript-video.ts";
 import { actorLabel } from "../analysis.ts";
 import type { Activiteit, Actor, Toezegging, Vergadering } from "../model.ts";
 import { dateRange, isGuid, list, lower, ND, trim, TTL, type Tk, type TkFn } from "../odata.ts";
+import { ACTIVITEIT_NR } from "../numbers.ts";
 import { idIn, personIds } from "../persons.ts";
 import { addDays, day, nlDate, today } from "../../../lib/dates.ts";
 import { and, lit } from "../../../lib/odata.ts";

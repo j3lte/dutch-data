@@ -4,8 +4,8 @@
  * - WordprocessingML (word/document.xml inside a DOCX)
  * - VLOS stenogram XML (<activiteit> with <parlisid> = Activiteit.Nummer → <woordvoerder>/<interrumpant>)
  */
-import { ACTIVITEIT_NR_XML } from "./numbers.ts";
 import { decode } from "../../lib/xml.ts";
+import { ACTIVITEIT_NR_XML } from "./numbers.ts";
 import type { Verslag, Vergadering } from "./model.ts";
 
 const METADATA = /<metadata>[\s\S]*?<\/metadata>/g;

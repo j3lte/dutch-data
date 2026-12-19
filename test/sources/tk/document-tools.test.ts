@@ -120,12 +120,12 @@ describe("documents", () => {
     });
 
     test("a failed download is not remembered as a scan", async () => {
-      let n = 0;
-      const calls = route(() => (n++ < 10 ? new Response("down", { status: 503 }) : bytes()));
+      let down = true;
+      const calls = route(() => (down ? new Response("down", { status: 503 }) : bytes()));
       const pdf = { pdftotext: false, pdfJs: { pdfTextJs: async () => "real text" } };
       await expect(call("tk_text", { reference: "blg-1" }, pdf)).rejects.toThrow();
       const before = downloads(calls);
-      n = 100;
+      down = false;
       const ok = (await call("tk_text", { reference: "blg-1" }, pdf)) as Record<string, unknown>;
       expect(ok.tekst).toBe("real text");
       expect(downloads(calls)).toBe(before + 1);

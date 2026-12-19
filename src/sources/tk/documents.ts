@@ -2,7 +2,6 @@
  * Document lookup and text: official-publication XML first (clean, structured; appears a few days after
  * registration), else the document's own PDF/DOCX. Stenograms: Vergadering → Verslag (VLOS XML).
  */
-import { DOC_NR, ZAAK_NR } from "./numbers.ts";
 import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, type SourceUnavailable, type UpstreamError } from "../../core/errors.ts";
@@ -10,6 +9,7 @@ import { Upstream } from "../../core/http/upstream.ts";
 import { kamerstuk } from "./analysis.ts";
 import type { Document, DocumentPublicatie, Vergadering, Verslag } from "./model.ts";
 import { BASE, dateRange, isGuid, list, ND, SOURCE_ID, TTL, type Tk, type TkFn, type TkError } from "./odata.ts";
+import { DOC_NR, ZAAK_NR } from "./numbers.ts";
 import { and, lit } from "../../lib/odata.ts";
 import type { PdfText } from "../../core/pdf-text.ts";
 import { fileToText } from "./files.ts";

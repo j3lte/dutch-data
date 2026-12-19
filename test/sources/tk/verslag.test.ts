@@ -54,8 +54,9 @@ describe("one download per verslag", () => {
         const store = yield* CacheStore;
         const row = yield* store.get("tk", `verslag3:vs1:${V1.GewijzigdOp}`);
         expect(row).toBeDefined();
+        if (!row) throw new Error("verslag3 row missing");
         // break the full value: a reader that decoded it would fail
-        yield* store.put("tk", { ...row!, body: "not json" });
+        yield* store.put("tk", { ...row, body: "not json" });
       }),
     );
     expect((await run(verslagWords(V1)))["2026A00002"]?.[0]?.woorden).toBe(2);

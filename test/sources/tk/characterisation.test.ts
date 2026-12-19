@@ -3,6 +3,7 @@
 // never the answer. Record again with `CAPTURE=1 bun test test/sources/tk/characterisation.test.ts`.
 import { describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
+import { nlDate } from "../../../src/lib/dates.ts";
 import { json } from "../../support/effect.ts";
 import { call, mock, useSession } from "./harness.ts";
 import { entity, param } from "./tk-helpers.ts";
@@ -44,7 +45,7 @@ const ZAKEN = Array.from({ length: 150 }, (_, i) => {
   const start = (i < 3 ? ["2025-02-01", "2025-02-28", "2025-09-20"][i] : undefined) ?? day(i * 2 - 3);
   return {
     Nummer: `2025Z${i}`,
-    GestartOp: `${start}T00:00:00${start >= "2025-03-30" && start < "2025-10-26" ? "+02:00" : "+01:00"}`,
+    GestartOp: nlDate(start),
     ZaakActor: [
       { ActorNaam: `Lid ${i % 9}`, ActorFractie: FRACTIES[i % 4], Relatie: "Indiener", Persoon_Id: `p${i % 9}` },
       { ActorNaam: "X", Functie: i % 3 ? "minister van Financiën" : "staatssecretaris van Justitie en Veiligheid", Relatie: "Gericht aan" },
