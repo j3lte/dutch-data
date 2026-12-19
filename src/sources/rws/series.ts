@@ -89,6 +89,20 @@ interface Acc {
   n: number;
 }
 
+/** A key function that formats once per UTC hour (offsets change on the hour, so every point of an hour shares its key). */
+function perHour(key: (ms: number) => string): (ms: number) => string {
+  const seen = new Map<number, string>();
+  return (ms) => {
+    const hour = Math.floor(ms / HOUR_MS);
+    let k = seen.get(hour);
+    if (k === undefined) {
+      k = key(hour * HOUR_MS);
+      seen.set(hour, k);
+    }
+    return k;
+  };
+}
+
 function hourKey(ms: number): string {
   const iso = amsterdamIso(ms);
   return `${iso.slice(0, 13)}:00:00${iso.slice(19)}`;
@@ -118,8 +132,8 @@ export function shapeSeries(points: readonly Point[]): Shaped {
   const valid = points.filter((p): p is { tijd: string; waarde: number } => p.waarde !== null);
   if (valid.length <= MAX_POINTS) return { resolutie: "raw", punten: valid };
   const timed = valid.map((p) => ({ ms: Date.parse(p.tijd), v: p.waarde }));
-  const hours = bucket(timed, hourKey);
-  return hours.length <= MAX_POINTS ? { resolutie: "uur", punten: hours } : { resolutie: "dag", punten: bucket(timed, dayKey) };
+  const hours = bucket(timed, perHour(hourKey));
+  return hours.length <= MAX_POINTS ? { resolutie: "uur", punten: hours } : { resolutie: "dag", punten: bucket(timed, perHour(dayKey)) };
 }
 
 export interface Quarter {

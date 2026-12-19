@@ -1,7 +1,7 @@
 /** Calendar-day helpers (src/lib/dates.ts). */
 import { describe, expect, test } from "bun:test";
 import { ToolInputError } from "../../src/core/errors.ts";
-import { addDays, amsterdamStamp, day, dayAt, isDay, nlDate, today, utcToday } from "../../src/lib/dates.ts";
+import { addDays, amsterdamIso, amsterdamOffsetMinutes, amsterdamStamp, day, dayAt, isDay, nlDate, today, utcToday } from "../../src/lib/dates.ts";
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -99,5 +99,42 @@ describe("amsterdamStamp", () => {
     ["2026-12-09T25:00:00", "2026-12-09T25:00:00"], // not a time: unchanged, no throw
   ])("%s → %s", (local, want) => {
     expect(amsterdamStamp(local)).toBe(want);
+  });
+});
+
+/** The formatToParts reading amsterdamIso used before it memoised the offset per UTC hour. */
+function referenceIso(ms: number): string {
+  const fmt = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Amsterdam", timeZoneName: "shortOffset" });
+  const name = fmt.formatToParts(new Date(ms)).find((p) => p.type === "timeZoneName")?.value ?? "GMT";
+  const off = name.replace("GMT", "") || "+0";
+  const h = Number(off.slice(1).split(":")[0] ?? "0");
+  const local = new Date(ms + (off[0] === "-" ? -h : h) * 3_600_000).toISOString().slice(0, 19);
+  return `${local}${off[0] ?? "+"}${String(h).padStart(2, "0")}:00`;
+}
+
+describe("amsterdamOffsetMinutes", () => {
+  // 2026: clocks go forward 03-29 at 01:00 UTC (02:00 → 03:00 local) and back 10-25 at 01:00 UTC (03:00 → 02:00)
+  test.each([
+    ["2026-03-29T00:59:59Z", 60], // 01:59:59 local, winter
+    ["2026-03-29T01:00:00Z", 120], // 03:00:00 local, the 02:xx hour is skipped
+    ["2026-10-25T00:59:59Z", 120], // 02:59:59 local, first (summer) 02:xx hour
+    ["2026-10-25T01:00:00Z", 60], // 02:00:00 local again, winter
+    ["2026-12-18T12:00:00Z", 60],
+    ["2026-07-01T12:00:00Z", 120],
+  ])("%s → %i", (utc, minutes) => {
+    expect(amsterdamOffsetMinutes(Date.parse(utc))).toBe(minutes);
+  });
+});
+
+describe("amsterdamIso", () => {
+  test("equals the formatToParts reading for every 15 minutes across both 2026 change days", () => {
+    for (const start of ["2026-03-28T00:00:00Z", "2026-10-24T00:00:00Z"]) {
+      for (let ms = Date.parse(start); ms < Date.parse(start) + 3 * 86_400_000; ms += 900_000) expect(amsterdamIso(ms)).toBe(referenceIso(ms));
+    }
+  });
+  test("the missing and the repeated hour", () => {
+    expect(amsterdamIso(Date.parse("2026-03-29T01:00:00Z"))).toBe("2026-03-29T03:00:00+02:00");
+    expect(amsterdamIso(Date.parse("2026-10-25T00:30:00Z"))).toBe("2026-10-25T02:30:00+02:00");
+    expect(amsterdamIso(Date.parse("2026-10-25T01:30:00Z"))).toBe("2026-10-25T02:30:00+01:00");
   });
 });
