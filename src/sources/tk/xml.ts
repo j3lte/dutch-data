@@ -212,9 +212,8 @@ function speechesIn(body: string): Speech[] {
   return speeches;
 }
 
-/** Parse VLOS XML into speeches in document order. `parlisid` limits to one activiteit (2026A…). */
-export function parseVlos(xml: string, parlisid?: string): Vlos {
-  const speeches = speechesIn(activiteitBody(xml, parlisid));
+/** Title, room, day and activiteit numbers of a VLOS document. */
+function vlosHeader(xml: string): Omit<Vlos, "speeches"> {
   const titel = tagText(xml, "titel");
   const zaal = tagText(xml, "zaal");
   return {
@@ -222,8 +221,12 @@ export function parseVlos(xml: string, parlisid?: string): Vlos {
     zaal: zaal ? decode(zaal) : null,
     datum: tagText(xml, "datum")?.slice(0, 10) ?? null,
     activiteiten: activiteitNummers(xml),
-    speeches,
   };
+}
+
+/** Parse VLOS XML into speeches in document order. `parlisid` limits to one activiteit (2026A…). */
+export function parseVlos(xml: string, parlisid?: string): Vlos {
+  return { ...vlosHeader(xml), speeches: speechesIn(activiteitBody(xml, parlisid)) };
 }
 
 /** Words one speaker spoke in one activiteit. Ministers and staatssecretarissen have a functie and no fractie. */
@@ -288,11 +291,7 @@ export function wordsPerActiviteit(xml: string): Record<string, SpeakerWords[]> 
 }
 
 /** One verslag parsed once: what tk_transcript (speeches) and tk_speaking_stats (words) both read. */
-export interface VerslagParse {
-  titel: string | null;
-  zaal: string | null;
-  datum: string | null;
-  activiteiten: string[];
+export interface VerslagParse extends Omit<Vlos, "speeches"> {
   /** Every speech of the verslag in document order (no activiteit given). */
   all: Speech[];
   /** Speeches per activiteit number, as parseVlos(xml, nr) gives them. */
@@ -303,20 +302,10 @@ export interface VerslagParse {
 
 export function parseVerslag(xml: string): VerslagParse {
   const parts = splitActiviteiten(xml);
+  const head = vlosHeader(xml);
   const speeches: Record<string, Speech[]> = {};
-  const activiteiten = activiteitNummers(xml);
-  for (const nr of activiteiten) speeches[nr] = speechesIn(activiteitParts(parts, nr).join(""));
-  const titel = tagText(xml, "titel");
-  const zaal = tagText(xml, "zaal");
-  return {
-    titel: titel ? decode(titel) : null,
-    zaal: zaal ? decode(zaal) : null,
-    datum: tagText(xml, "datum")?.slice(0, 10) ?? null,
-    activiteiten,
-    all: speechesIn(xml),
-    speeches,
-    words: wordsPerActiviteit(xml),
-  };
+  for (const nr of head.activiteiten) speeches[nr] = speechesIn(activiteitParts(parts, nr).join(""));
+  return { ...head, all: speechesIn(xml), speeches, words: wordsPerActiviteit(xml) };
 }
 
 const SOORT_RANK: Record<string, number> = { Eindpublicatie: 0, Voorpublicatie: 1, Tussenpublicatie: 2 };

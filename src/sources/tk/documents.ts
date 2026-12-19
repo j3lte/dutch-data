@@ -12,6 +12,7 @@ import { BASE, dateRange, isGuid, list, ND, SOURCE_ID, TTL, type Tk, type TkFn, 
 import { and, lit } from "../../lib/odata.ts";
 import type { PdfText } from "../../core/pdf-text.ts";
 import { fileToText } from "./files.ts";
+import { PLENARY } from "./video-match.ts";
 import { parseVerslag, rankVerslagen, signatories, stripBom, xmlToText, type SpeakerWords, type VerslagCandidate, type VerslagParse, type Vlos } from "./xml.ts";
 
 export const REFERENCE_HINT = 'Use a document number (2026D12345), a zaak number (2026Z12345), a kamerstuk ("36600-VII nr 12" or "37020-XIV-87") or a GUID.';
@@ -138,19 +139,24 @@ export function vergaderingById(id: string): Tk<Vergadering[]> {
   );
 }
 
+/** Which kind of vergadering holds an activiteit: Stemmingen, Vragenuur and the like are plenary too, not commissie. */
+export function vergaderingSoort(activiteitSoort: string | null | undefined): "Plenair" | "Commissie" {
+  return PLENARY.test(activiteitSoort ?? "") ? "Plenair" : "Commissie";
+}
+
 /**
- * A day's verslagen to search for an activiteit with title `titel`, best first: a vergadering with the same title,
- * then the plenary one, then the rest. `soort` keeps only plenary ("Plenair") or only commissie vergaderingen.
+ * A day's verslagen to search for an activiteit with title `titel`, best first: vergaderingen of the preferred `soort`
+ * ("Plenair" or "Commissie"; the other kind stays as fallback), then one with the same title, then the plenary one.
  */
 export const dayVerslagen = Effect.fn("tk.dayVerslagen")(function* (titel: string | null, d0: string, soort?: "Plenair" | "Commissie"): TkFn<VerslagCandidate[]> {
   const all = yield* vergaderingen(and(ND, ...dateRange("Datum", d0, d0)));
   const t = (titel ?? "").toLowerCase();
   const keyed = [];
   for (const v of all) {
-    if (soort && (v.Soort === "Plenair") !== (soort === "Plenair")) continue;
-    keyed.push({ v, same: (v.Titel ?? "").trim().toLowerCase() === t ? 1 : 0, plenair: v.Soort === "Plenair" ? 1 : 0 });
+    const plenair = v.Soort === "Plenair" ? 1 : 0;
+    keyed.push({ v, kind: soort && plenair === (soort === "Plenair" ? 1 : 0) ? 1 : 0, same: (v.Titel ?? "").trim().toLowerCase() === t ? 1 : 0, plenair });
   }
-  keyed.sort((x, y) => y.same - x.same || y.plenair - x.plenair);
+  keyed.sort((x, y) => y.kind - x.kind || y.same - x.same || y.plenair - x.plenair);
   const cands: VerslagCandidate[] = [];
   for (const k of keyed) for (const c of rankVerslagen([k.v])) cands.push(c);
   return cands;
@@ -181,7 +187,12 @@ export const parsedVerslag = Effect.fn("tk.parsedVerslag")(function* (v: Verslag
   return speeches ? { found: true, ...head, speeches } : { found: false, titel: null, zaal: null, datum: null, activiteiten: [], speeches: [] };
 });
 
-/** Words per speaker per activiteit of one verslag, from the same cached parse as parsedVerslag. */
+/**
+ * Words per speaker per activiteit of one verslag. Cached on its own small key (the same fetch fills both) so
+ * tk_speaking_stats over many debates never decodes the multi-MB parse.
+ */
 export const verslagWords = Effect.fn("tk.verslagWords")(function* (v: Verslag): TkFn<Record<string, SpeakerWords[]>> {
-  return (yield* verslagParse(v)).words;
+  const cache = yield* Cache;
+  const read = Effect.map(verslagParse(v), (p) => p.words);
+  return yield* cache.cached({ source: SOURCE_ID, key: `verslagwoorden3:${v.Id}:${v.GewijzigdOp ?? ""}`, ttlSeconds: TTL.verslag }, read);
 });

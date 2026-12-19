@@ -1,7 +1,9 @@
 // Offline: one stenogram download per verslag (A6/C4.5), the right verslag for a commissie debate, one word counter.
 import { describe, expect, test } from "bun:test";
 import { parsedVerslag, verslagWords } from "../../../src/sources/tk/documents.ts";
+import { CacheStore } from "../../../src/core/cache/store.ts";
 import { json, text } from "../../support/effect.ts";
+import { Effect } from "effect";
 import { call, mock, run, useSession } from "./harness.ts";
 import { entity } from "./tk-helpers.ts";
 
@@ -44,6 +46,22 @@ describe("one download per verslag", () => {
     expect(downloads(calls)).toHaveLength(1);
   });
 
+  test("verslagWords reads its own small key, not the full parse", async () => {
+    const calls = mock((url) => (entity(url) === "Verslag/vs1/resource" ? text(TWO, 200, "application/xml") : undefined));
+    await run(verslagWords(V1));
+    await run(
+      Effect.gen(function* () {
+        const store = yield* CacheStore;
+        const row = yield* store.get("tk", `verslag3:vs1:${V1.GewijzigdOp}`);
+        expect(row).toBeDefined();
+        // break the full value: a reader that decoded it would fail
+        yield* store.put("tk", { ...row!, body: "not json" });
+      }),
+    );
+    expect((await run(verslagWords(V1)))["2026A00002"]?.[0]?.woorden).toBe(2);
+    expect(downloads(calls)).toHaveLength(1);
+  });
+
   test("a verslag changed upstream (GewijzigdOp moves) is downloaded again, the old parts are not served", async () => {
     let xml = TWO;
     const calls = mock((url) => (entity(url) === "Verslag/vs1/resource" ? text(xml, 200, "application/xml") : undefined));
@@ -80,6 +98,49 @@ describe("a commissie debate", () => {
   });
 });
 
+describe("plenary activiteiten that are not called Plenair", () => {
+  for (const soort of ["Vragenuur", "Stemmingen"]) {
+    test(`tk_transcript finds the plenary verslag of a ${soort}`, async () => {
+      mock((url) => {
+        const e = entity(url);
+        if (e === "Activiteit") return json({ value: [{ Datum: "2026-12-09T00:00:00+01:00", Onderwerp: "Mondelinge vragen", Soort: soort }] });
+        if (e === "Vergadering")
+          return json({
+            value: [
+              { Id: "vc", Titel: "Commissie BZK", Soort: "Commissie", Verslag: [{ Id: "vsc", Soort: "Tussenpublicatie", Status: "Ongecorrigeerd", GewijzigdOp: "b" }] },
+              { Id: "vp", Titel: "35e vergadering", Soort: "Plenair", Verslag: [{ Id: "vsp", Soort: "Tussenpublicatie", Status: "Ongecorrigeerd", GewijzigdOp: "a" }] },
+            ],
+          });
+        if (e === "Verslag/vsp/resource") return text(vlos(["2026A00007", speech("Bos", "D66", "drie")]), 200, "application/xml");
+        return undefined;
+      });
+      const r = (await call("tk_transcript", { activity: "2026A00007" })) as Record<string, unknown>;
+      expect(r.vergadering).toBe("35e vergadering");
+    });
+  }
+
+  test("tk_speaking_stats reads the plenary verslag of a Vragenuur", async () => {
+    const calls = mock((url) => {
+      const e = entity(url);
+      if (e === "Activiteit")
+        return json({ "@odata.count": 1, value: [{ Nummer: "2026A00007", Datum: "2026-12-09T00:00:00+01:00", Onderwerp: "Mondelinge vragen", Soort: "Vragenuur" }] });
+      if (e === "Vergadering")
+        return json({
+          value: [
+            { Id: "vc", Titel: "Commissie BZK", Soort: "Commissie", Verslag: [{ Id: "vsc", Soort: "Tussenpublicatie", Status: "Ongecorrigeerd", GewijzigdOp: "b" }] },
+            { Id: "vp", Titel: "35e vergadering", Soort: "Plenair", Verslag: [{ Id: "vsp", Soort: "Tussenpublicatie", Status: "Ongecorrigeerd", GewijzigdOp: "a" }] },
+          ],
+        });
+      if (e === "Verslag/vsp/resource") return text(vlos(["2026A00007", speech("Bos", "D66", "drie vier")]), 200, "application/xml");
+      return undefined;
+    });
+    const r = (await call("tk_speaking_stats", { since: "2026-12-01", until: "2026-12-31" })) as { gebruikt: number; zonderVerslag: string[] };
+    expect(r.gebruikt).toBe(1);
+    expect(r.zonderVerslag).toEqual([]);
+    expect(downloads(calls)).toEqual(["Verslag/vsp/resource"]);
+  });
+});
+
 describe("one word counter", () => {
   test("tk_transcript and tk_speaking_stats count the same words", async () => {
     const xml = vlos(["2026A00001", speech("Jansen", "PVV", "  een twee") + speech("Bos", "PVV", "   ")]);
@@ -93,10 +154,8 @@ describe("one word counter", () => {
     });
     const t = (await call("tk_transcript", { activity: "2026A00001" })) as { woordenPerSpreker: Record<string, number> };
     const s = (await call("tk_speaking_stats", { since: "2026-12-01", until: "2026-12-31", per: "lid" })) as { rijen: { lid: string; woorden: number }[] };
-    const stats = Object.fromEntries(s.rijen.map((x) => [x.lid, x.woorden]));
-    const trans = Object.fromEntries(Object.entries(t.woordenPerSpreker).map(([k, v]) => [k.replace(/^.*?(Jansen|Bos).*$/, "$1"), v]));
-    expect(trans.Jansen).toBe(2);
-    expect(stats.Jansen).toBe(2);
-    expect(stats.Bos).toBe(trans.Bos);
+    // the empty speech keeps its "De heer Bos:" header line (three words) in both tools; Jansen's leading whitespace is not a word
+    expect(Object.values(t.woordenPerSpreker).sort()).toEqual([2, 3]);
+    expect(s.rijen.map((x) => x.woorden).sort()).toEqual([2, 3]);
   });
 });

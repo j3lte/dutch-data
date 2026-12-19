@@ -4,7 +4,7 @@ import { inputError, SourceUnavailable, ToolInputError, UpstreamError } from "..
 import { intDefault, optBool, optOneOf, optStr, str } from "../../../core/schema.ts";
 import { defineTool, type ToolDef } from "../../../core/tool.ts";
 import { LICENTIE } from "../debatdirect.ts";
-import { dayVerslagen, type ParsedVerslag, parsedVerslag, vergaderingById } from "../documents.ts";
+import { dayVerslagen, type ParsedVerslag, parsedVerslag, vergaderingById, vergaderingSoort } from "../documents.ts";
 import { speechVideo, type TranscriptVideo } from "../transcript-video.ts";
 import { actorLabel } from "../analysis.ts";
 import type { Activiteit, Actor, Toezegging, Vergadering } from "../model.ts";
@@ -307,8 +307,7 @@ const verslagCandidates = Effect.fn("tk.verslagCandidates")(function* (activity:
   if (!a) return yield* inputError(`activiteit ${q} not found`, "Find activiteit numbers with tk_debate or tk_agenda.");
   const titel = trim(a.Onderwerp);
   // a commissie debate must not take the plenary verslag of its day first (same split as tk_speaking_stats)
-  const soort = (a.Soort ?? "").startsWith("Plenair") ? "Plenair" : "Commissie";
-  const cands = yield* dayVerslagen(titel, day(a.Datum) ?? today(), soort);
+  const cands = yield* dayVerslagen(titel, day(a.Datum) ?? today(), vergaderingSoort(a.Soort));
   return { parlisid, cands, titel };
 });
 
