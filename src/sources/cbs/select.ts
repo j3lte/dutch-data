@@ -284,16 +284,16 @@ function geoRank(c: Code): number {
 }
 
 /** Lookup tables over one code list; build once per selection. `byTitle` is built on the first id miss. */
-export interface CodeIndex {
+interface CodeIndex {
   codes: readonly Code[];
   /** Upper-case id → id, the first code in list order wins. */
   byId: Map<string, string>;
   /** Normalized title → codes in list order; built lazily by `titleIndex`. */
-  byTitle?: Map<string, Code[]>;
+  byTitle?: Map<string, readonly Code[]>;
 }
 
 /** Index the ids now; titles are normalized only when a query is not an id. */
-export function codeIndex(codes: readonly Code[]): CodeIndex {
+function codeIndex(codes: readonly Code[]): CodeIndex {
   const byId = new Map<string, string>();
   for (const c of codes) {
     const up = c.id.toUpperCase();
@@ -302,9 +302,9 @@ export function codeIndex(codes: readonly Code[]): CodeIndex {
   return { codes, byId };
 }
 
-function titleIndex(ix: CodeIndex): Map<string, Code[]> {
+function titleIndex(ix: CodeIndex): Map<string, readonly Code[]> {
   if (!ix.byTitle) {
-    const byTitle = new Map<string, Code[]>();
+    const byTitle = new Map<string, Code[]>(); // built mutable, shared read-only
     for (const c of ix.codes) pushTo(byTitle, norm(c.title), c);
     ix.byTitle = byTitle;
   }
@@ -317,7 +317,7 @@ export function matchCode(dim: Dim, codes: readonly Code[], q: string): string {
 }
 
 /** `matchCode` over a prebuilt index. */
-export function matchIndexed(dim: Dim, ix: CodeIndex, q: string): string {
+function matchIndexed(dim: Dim, ix: CodeIndex, q: string): string {
   const hit = ix.byId.get(q.toUpperCase().trim());
   if (hit !== undefined) return hit;
   const codes = ix.codes;
@@ -331,7 +331,7 @@ export function matchIndexed(dim: Dim, ix: CodeIndex, q: string): string {
 }
 
 /** Codes whose title is `q`; when none (or only abolished ones), base names; when still none, title fragments. */
-function nameCandidates(codes: readonly Code[], q: string, n: string, exact: Code[]): Code[] {
+function nameCandidates(codes: readonly Code[], q: string, n: string, exact: readonly Code[]): readonly Code[] {
   let cands = exact;
   if (!cands.length || cands.every((c) => c.opgeheven)) {
     // "Zeeland" is an abolished gemeente (GM0877) and "Zeeland (PV)": look at the base names too
@@ -344,7 +344,7 @@ function nameCandidates(codes: readonly Code[], q: string, n: string, exact: Cod
 }
 
 /** A current region wins over abolished ones with the same name; an abolished one alone still matches (history). */
-export function preferCurrent(cands: Code[]): Code[] {
+export function preferCurrent(cands: readonly Code[]): readonly Code[] {
   if (cands.length <= 1) return cands;
   const current = cands.filter((c) => !c.opgeheven);
   return current.length ? current : cands;

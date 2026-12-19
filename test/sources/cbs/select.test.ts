@@ -173,6 +173,21 @@ describe("selection", () => {
       else expect(matchCode(geoDim, codes, q)).toBe(want);
     }
   });
+  test("matchCode: a name shared by two current wijken and an abolished gemeente lists only the current ones", () => {
+    const codes = [
+      { id: "GM9999", title: "Centrum", group: "GMPV26", opgeheven: true as const },
+      { id: "WK036108", title: "Centrum", group: null },
+      { id: "WK020001", title: "Centrum", group: null },
+    ];
+    try {
+      matchCode(geoDim, codes, "Centrum");
+      throw new Error("no throw");
+    } catch (e) {
+      expect(e).toBeInstanceOf(ToolInputError);
+      expect((e as ToolInputError).message).toBe('"Centrum" is ambiguous in RegioS');
+      expect((e as ToolInputError).hint).toBe("Candidates: WK036108=Centrum; WK020001=Centrum. Pass a code instead.");
+    }
+  });
   test("resolveSel: 2 500 ids against 18 606 codes read no title", () => {
     const codes: Code[] = [];
     let reads = 0;
