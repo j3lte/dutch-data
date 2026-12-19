@@ -7,19 +7,16 @@ import { inputJsonSchema } from "../../../src/core/schema.ts";
 import { source } from "../../../src/sources/politie/index.ts";
 import type { FakeTable } from "../../fixtures/cbs/fake.ts";
 import { fakePolitie, PDOK_YEARS } from "../../fixtures/politie/fake.ts";
-import { T47008, T47013 } from "../../fixtures/politie/tables.ts";
-import { json, type FetchCall } from "../../support/effect.ts";
+import { T47008, T47013, T47022 } from "../../fixtures/politie/tables.ts";
+import { drive, json, type FetchCall } from "../../support/effect.ts";
 import { Effect } from "effect";
 import { dim, props, tableStamp } from "../../../src/sources/politie/meta.ts";
-import type { Pol } from "../../../src/sources/politie/client.ts";
-import { drive } from "../../support/effect.ts";
 import { TestClock } from "effect/testing";
 import { CacheStore } from "../../../src/core/cache/store.ts";
-import { CAP, CATALOG_TTL, DATA_TTL, META_TTL } from "../../../src/sources/politie/client.ts";
+import { CAP, CATALOG_TTL, DATA_TTL, META_TTL, rowsUrl, type Pol } from "../../../src/sources/politie/client.ts";
 import { and } from "../../../src/lib/odata.ts";
-import { rowsUrl } from "../../../src/sources/politie/client.ts";
 import { periodFilter } from "../../../src/sources/politie/selection.ts";
-import { checkFeedBudget, estimateRows, geoClause, MAX_ROWS, MAX_URL, splitRegions, useFeed } from "../../../src/sources/politie/query.ts";
+import { checkFeedBudget, checkPartUrls, estimateRows, geoClause, MAX_ROWS, MAX_URL, splitRegions, useFeed } from "../../../src/sources/politie/query.ts";
 import { call, h, inputError, outcome, useRoute, useSession } from "./harness.ts";
 
 type Row = Record<string, unknown>;
@@ -69,7 +66,7 @@ describe("politie_crimes", () => {
     expect(u).toContain("(RegioS eq 'GM0344' or RegioS eq 'GM0363')");
     expect(u).toContain("SoortMisdrijf eq '1.1.1 '");
     expect(u).toContain("Perioden eq '2025JJ00'");
-    expect(u).toContain("$select=RegioS,SoortMisdrijf,Perioden,GeregistreerdeMisdrijven_1,Aangiften_2,Internetaangiften_3");
+    expect(u).toContain("$select=ID,RegioS,SoortMisdrijf,Perioden,GeregistreerdeMisdrijven_1,Aangiften_2,Internetaangiften_3");
   });
 
   test("default: Nederland, total, latest month; null stays null", async () => {
@@ -635,12 +632,48 @@ describe("cached summed cells", () => {
       expect(Object.keys(after.rijen[0] ?? {})).not.toContain("geregistreerde_misdrijven");
     });
 
-    test("every part of a split regions list carries the stamp in its key", async () => {
-      useRoute(fakePolitie([republished({ time: "09:30:00" })]));
-      await crimes();
+    test("a regions list too long for one URL: parts of at most MAX_URL, each cells key stamped, same rows and onvolledig in any order", async () => {
+      // two buurten missing February, listed in the table in reverse code order: table order ≠ sorted part order
+      const gap = (code: string) => (o: { WijkenEnBuurten?: unknown; Perioden?: unknown; Measure?: unknown }) =>
+        o.WijkenEnBuurten === code && o.Perioden === "2026MM02" && o.Measure === "GeregistreerdeMisdrijven_1";
+      const wb = T47022.dims.map((d) => (d.id === "WijkenEnBuurten" ? { ...d, codes: [{ id: "BU9999ZZ99", title: "Zuid" }, { id: "BU0100AA01", title: "Noord" }, ...d.codes] } : d));
+      const table: FakeTable = {
+        ...T47022,
+        modified: "2026-12-15",
+        time: "09:30:00",
+        dims: wb,
+        value: (o) => (gap("BU9999ZZ99")(o) || gap("BU0100AA01")(o) ? null : (T47022.value?.(o) ?? 1)),
+      };
+      useRoute(fakePolitie([table]));
+      const fillers = Array.from({ length: 179 }, (_, i) => `BU0344${String(i + 100).padStart(4, "0")}`);
+      const codes = ["BU9999ZZ99", "BU0100AA01", ...fillers];
+      const ask = (regions: string[]) => call<{ rijen: Row[]; onvolledig?: string[] }>("politie_crimes", { regions: regions.join(","), period: "2026", maxRows: 1000 });
+      const alone = await ask(["BU9999ZZ99", "BU0100AA01"]);
+      expect(alone.onvolledig?.length).toBe(2);
+      h.calls.length = 0;
+      const split = await ask(codes);
+      const data = h.calls.filter((c) => c.url.includes("/TypedDataSet"));
+      expect(data.length).toBeGreaterThan(1);
+      for (const c of data) expect(c.url.length).toBeLessThanOrEqual(MAX_URL);
       const keys = (await stored("cells:")).map((r) => r.key);
-      expect(keys.length).toBeGreaterThan(0);
       for (const k of keys) expect(k).toStartWith("cells:2026-12-15T09:30:00:");
+      // the table lists BU9999ZZ99 first: one request would too, though the parts run in code order
+      expect(split.rijen).toEqual(alone.rijen);
+      expect(split.onvolledig).toEqual(alone.onvolledig);
+      const reversed = await ask([...codes].reverse());
+      expect(reversed.rijen).toEqual(split.rijen);
+      expect(reversed.onvolledig).toEqual(split.onvolledig);
+    });
+
+    test("one region over a 179-month period and many categories: refused with a hint, no data request", async () => {
+      const months = Array.from({ length: 179 }, (_, i) => ({ id: `${2012 + Math.floor(i / 12)}MM${String((i % 12) + 1).padStart(2, "0")}`, title: `m${i}` }));
+      const extra = [1, 2, 3, 4, 5, 6].map((n) => ({ id: `9.1.${n}`, title: `9.1.${n} Extra ${n}` }));
+      const dims = T47022.dims.map((d) => (d.id === "Perioden" ? { ...d, codes: months } : d.id === "SoortMisdrijf" ? { ...d, codes: [...d.codes, ...extra] } : d));
+      useRoute(fakePolitie([{ ...T47022, dims }]));
+      const e = await inputError("politie_crimes", { regions: "BU0363AB01", category: "1.1.1,1.2.3,1.4.5,1.4.6,3.9.1,2.6.10,9.1.1,9.1.2,9.1.3,9.1.4", period: "2012-01..2026-11" });
+      expect(e.message).toMatch(/the request would be \d+ characters, the host limit is about 8 000/);
+      expect(e.hint).toContain("fewer months");
+      expect(h.calls.filter((c) => c.url.includes("/TypedDataSet"))).toEqual([]);
     });
 
     test("a failing catalog on a cold cache: props and dim still load, under the sentinel stamp", async () => {
@@ -651,6 +684,24 @@ describe("cached summed cells", () => {
       expect((await run(dim("47013NED", "RegioS"))).length).toBeGreaterThan(0);
       expect(await run(tableStamp("47013NED"))).toBe("?");
       expect((await stored("props:")).map((r) => r.key)).toEqual(["props:47013NED@?"]);
+    });
+
+    test("a catalog that keeps failing is asked once per minute, not once per stamp lookup", async () => {
+      const ok = fakePolitie();
+      useRoute((u) => (u.pathname.includes("ODataCatalog") ? new Response("down", { status: 500 }) : ok(u)));
+      const catalogCalls = () => h.calls.filter((c) => c.url.includes("ODataCatalog")).length;
+      const run = <A>(e: Pol<A>) => h.session.run(drive(e));
+      expect(await run(tableStamp("47013NED"))).toBe("?");
+      const one = catalogCalls();
+      expect(one).toBeGreaterThan(0);
+      // a whole tool call looks the stamp up many times (query, props, dims, titles): no new catalog request
+      await crimes();
+      expect(await run(tableStamp("47022NED"))).toBe("?");
+      expect(catalogCalls()).toBe(one);
+      // after the minute it is tried again
+      await h.session.run(TestClock.adjust("61 seconds"));
+      await run(tableStamp("47013NED"));
+      expect(catalogCalls()).toBe(2 * one);
     });
 
     test("a table absent from the catalog gets the sentinel stamp", async () => {
@@ -750,9 +801,31 @@ describe("request URL length", () => {
     expect(splitRegions({ ...base, prefix: "BU" }, urlOf).length).toBe(1);
   });
 
-  test("the maximum: 2 000 characters of codes always fit in MAX_URL-sized parts", () => {
-    // every part holds at least one region, and a single region's URL is far under the limit
+  test("the maximum: all 181 codes of a 2 000-character argument split into parts that each fit, and one region fits alone", () => {
+    const parts = splitRegions({ ...base, geos }, urlOf);
+    expect(parts.reduce((n, p) => n + (p.geos?.length ?? 0), 0)).toBe(181);
+    for (const p of parts) expect(urlOf(p).length).toBeLessThanOrEqual(MAX_URL);
     expect(urlOf({ geos: geos.slice(0, 1) }).length).toBeLessThan(MAX_URL);
+  });
+
+  test("a smaller max splits further, with every part within it", () => {
+    const parts = splitRegions({ ...base, geos }, urlOf, 7_000);
+    expect(parts.length).toBeGreaterThan(splitRegions({ ...base, geos }, urlOf).length);
+    for (const p of parts) expect(urlOf(p).length).toBeLessThanOrEqual(7_000);
+  });
+
+  test("parts sort by code units, not by locale", () => {
+    const mixed = ["BU1", "BU_2", "Bu3", "BU10"].map((code) => ({ code, naam: "", kind: "BU" }));
+    const parts = splitRegions({ ...base, geos: mixed }, urlOf, 0);
+    expect(parts.flatMap((p) => p.geos?.map((g) => g.code) ?? [])).toEqual(["BU1", "BU10", "BU_2", "Bu3"]);
+  });
+
+  describe("checkPartUrls", () => {
+    test("within the limit passes; one part over it is refused with a hint", () => {
+      expect(() => checkPartUrls([100, MAX_URL])).not.toThrow();
+      expect(() => checkPartUrls([])).not.toThrow();
+      expect(() => checkPartUrls([100, MAX_URL + 1])).toThrow("the request would be 7301 characters, the host limit is about 8 000");
+    });
   });
 });
 

@@ -290,10 +290,12 @@ function v3Route(t: FakeTable, host: string, api: string, entity: string, url: U
     const rows: Record<string, unknown>[] = [];
     let id = 0;
     for (const o of product(t.dims)) {
+      // the table's own row number, as the real ID: stable whatever the filter
+      const rowId = id++;
       const padded: Obs = {};
       for (const k in o) padded[k] = (o[k] as string).padEnd(widths.get(k) ?? 0);
       if (!pred(padded)) continue;
-      const row: Record<string, unknown> = { ID: id++, ...padded };
+      const row: Record<string, unknown> = { ID: rowId, ...padded };
       for (const m of t.measures) row[m.id] = value({ ...o, Measure: m.id });
       rows.push(pick(row, p.get("$select")));
     }

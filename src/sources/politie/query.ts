@@ -244,18 +244,20 @@ export function checkFeedBudget(est: number): void {
 export const MAX_URL = 7_300;
 
 /**
- * The query split on its listed regions so every request URL is at most MAX_URL characters (about 180 buurten with
- * 179 months would be 14 KB in one). Regions are sorted, so the same set splits the same way. One part when it fits, when no
- * regions are listed, or when a single region already exceeds it (periods and categories cannot be split here).
+ * The query split on its listed regions so every request URL is at most `max` characters (about 180 buurten with
+ * 179 months would be 14 KB in one). Regions are sorted (code units, as in geoClause), so the same set splits the same
+ * way. One part when it fits, when no regions are listed, or when a single region already exceeds it (periods and
+ * categories cannot be split here; the caller refuses that). Rebuilds the URL per added region: quadratic, but the
+ * list is at most about 185 codes (the 2 000-character argument cap).
  */
-export function splitRegions(q: QuerySpec, urlOf: (part: QuerySpec) => string): QuerySpec[] {
+export function splitRegions(q: QuerySpec, urlOf: (part: QuerySpec) => string, max = MAX_URL): QuerySpec[] {
   const geos = q.geos;
-  if (!geos || geos.length < 2 || urlOf(q).length <= MAX_URL) return [q];
-  const sorted = [...geos].sort((a, b) => a.code.localeCompare(b.code));
+  if (!geos || geos.length < 2 || urlOf(q).length <= max) return [q];
+  const sorted = [...geos].sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0));
   const parts: Geo[][] = [];
   let cur: Geo[] = [];
   for (const g of sorted) {
-    if (cur.length && urlOf({ ...q, geos: [...cur, g] }).length > MAX_URL) {
+    if (cur.length && urlOf({ ...q, geos: [...cur, g] }).length > max) {
       parts.push(cur);
       cur = [];
     }
@@ -263,6 +265,16 @@ export function splitRegions(q: QuerySpec, urlOf: (part: QuerySpec) => string): 
   }
   parts.push(cur);
   return parts.map((x) => ({ ...q, geos: x }));
+}
+
+/** Refuse a request whose URL one region (or a prefix) already pushes past the host limit: nothing left to split. */
+export function checkPartUrls(lengths: readonly number[]): void {
+  const longest = Math.max(0, ...lengths);
+  if (longest <= MAX_URL) return;
+  throw inputError(
+    `the request would be ${longest} characters, the host limit is about 8 000`,
+    "Ask for fewer months (or a complete year) or fewer categories.",
+  );
 }
 
 /** Geo clause: the listed codes (padded keys), else every code with the prefix. */
@@ -326,10 +338,11 @@ interface Acc {
   pairMonths: number[];
 }
 
-/** Summed cells by region|category|period, with their running sums. */
+/** Summed cells by region|category|period, with their running sums and the first row (ID) each came from. */
 interface Sums {
   cells: Map<string, Cell>;
   acc: Map<string, Acc>;
+  first: Map<string, number>;
   pairs: PctPair[];
 }
 
@@ -385,7 +398,7 @@ function addPairs(a: Acc, r: RawRow, pairs: readonly PctPair[]): void {
 }
 
 /** Add one fetched row (one period key) to its cell. */
-function addRow(s: Sums, x: SumContext, r: RawRow): void {
+function addRow(s: Sums, x: SumContext, r: RawRow, ord: number): void {
   const per = x.p2g.get(String(r.Perioden));
   if (per === undefined) return;
   const code = String(r[x.gk]).trim();
@@ -398,6 +411,8 @@ function addRow(s: Sums, x: SumContext, r: RawRow): void {
     a = newAcc(x.tkeys.length, s.pairs.length);
     s.cells.set(id, c);
     s.acc.set(id, a);
+    // the table's own row order, so merged parts of a split query list cells as one request would
+    s.first.set(id, typeof r.ID === "number" ? r.ID : ord);
   }
   a.months++;
   // months with a number, per topic: fewer than the label's months = a partial sum
@@ -407,33 +422,34 @@ function addRow(s: Sums, x: SumContext, r: RawRow): void {
 
 /** Sum the fetched months into cells per region × category × period group (one pass). */
 export function sumRows(data: readonly RawRow[], x: SumContext): Sums {
-  const s: Sums = { cells: new Map(), acc: new Map(), pairs: pctPairs(x.tkeys) };
-  for (const r of data) addRow(s, x, r);
+  const s: Sums = { cells: new Map(), acc: new Map(), first: new Map(), pairs: pctPairs(x.tkeys) };
+  data.forEach((r, i) => addRow(s, x, r, i));
   return s;
 }
 
-/** The stored form of Sums: one [id, cell, running sums] per cell (JSON has no Map). */
+/** The stored form of Sums: one [id, cell, running sums, first row ID] per cell (JSON has no Map). */
 export interface StoredSums {
-  entries: [string, Cell, Acc][];
+  entries: [string, Cell, Acc, number][];
 }
 
 export function packSums(s: Sums): StoredSums {
-  const entries: [string, Cell, Acc][] = [];
-  for (const [id, c] of s.cells) entries.push([id, c, s.acc.get(id) ?? newAcc(0, 0)]);
+  const entries: [string, Cell, Acc, number][] = [];
+  for (const [id, c] of s.cells) entries.push([id, c, s.acc.get(id) ?? newAcc(0, 0), s.first.get(id) ?? 0]);
   return { entries };
 }
 
 /** Cells are copied: finishCells names them in place, and a stored value may be shared. */
 export function unpackSums(st: StoredSums, tkeys: readonly TopicKey[]): Sums {
-  const s: Sums = { cells: new Map(), acc: new Map(), pairs: pctPairs(tkeys) };
-  for (const [id, c, a] of st.entries) {
+  const s: Sums = { cells: new Map(), acc: new Map(), first: new Map(), pairs: pctPairs(tkeys) };
+  for (const [id, c, a, f] of st.entries) {
     s.cells.set(id, { ...c });
     s.acc.set(id, a);
+    s.first.set(id, f);
   }
   return s;
 }
 
-/** Cache key of the summed cells: the URL, and how its period keys are grouped (the same URL sums differently per grouping). The one place to add a table stamp. */
+/** Cache key of the summed cells: the URL, and how its period keys are grouped (the same URL sums differently per grouping). */
 export function cellsKey(apiUrl: string, p2g: ReadonlyMap<string, string>, stamp: string): string {
   return `cells:${stamp}:${apiUrl}|${[...p2g].map(([k, g]) => `${k}=${g}`).join(",")}`;
 }
@@ -544,17 +560,27 @@ export const query = Effect.fn("politie.query")(function* (q: QuerySpec): PolFn<
   yield* fromPure(() => checkFeedBudget(estimateRows(q, keys.length, cats)));
   const cc = catClause(ck, cats, nCats);
   const pf = periodFilter(keys);
-  const sel = [gk, ck, "Perioden", ...tps.map((p) => p.Key)].filter(Boolean).join(",");
+  const sel = ["ID", gk, ck, "Perioden", ...tps.map((p) => p.Key)].filter(Boolean).join(",");
   const tkeys = tps.map((p) => ({ key: p.Key, out: slug(p.Title), pct: p.Unit === "%" }));
   const p2g = periodIndex(groups);
   const stamp = yield* tableStamp(t);
   const urlOf = (part: QuerySpec): string => rowsUrl(t, "TypedDataSet", { $filter: and(geoClause(gk, part), cc, pf), $select: sel });
   const derive = (data: RawRow[]): StoredSums => packSums(sumRows(data, { gk, ck, p2g, catTitle: catTitles(cats), tkeys }));
-  const parts = yield* Effect.forEach(splitRegions(q, urlOf), (part) => {
-    const apiUrl = urlOf(part);
-    return derivedRows<RawRow, StoredSums>(apiUrl, cellsKey(apiUrl, p2g, stamp), DATA_TTL, derive, useFeed(part, keys.length, cats));
-  });
-  const stored: StoredSums = { entries: parts.flatMap((x) => x.entries) };
+  // the fetch sends `'` as %27: the length that counts against the host limit is the normalised URL's
+  const wireOf = (part: QuerySpec): string => new URL(urlOf(part)).href;
+  const split = splitRegions(q, wireOf);
+  yield* fromPure(() => checkPartUrls(split.map((part) => wireOf(part).length)));
+  const parts = yield* Effect.forEach(
+    split,
+    (part) => {
+      const apiUrl = urlOf(part);
+      return derivedRows<RawRow, StoredSums>(apiUrl, cellsKey(apiUrl, p2g, stamp), DATA_TTL, derive, useFeed(part, keys.length, cats));
+    },
+    { concurrency: 4 },
+  );
+  const merged = parts.flatMap((x) => x.entries);
+  // one request lists cells in table order: restore it across parts by each cell's first row ID
+  const stored: StoredSums = { entries: parts.length > 1 ? merged.sort((a, b) => a[3] - b[3]) : merged };
   const sums = unpackSums(stored, tkeys);
   const titles = yield* regionTitles(t, q, sums.cells.values());
   const { cells, onvolledig, partial } = finishCells(sums, { titles, groups, tkeys });

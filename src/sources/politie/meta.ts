@@ -2,6 +2,7 @@
 import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { inputError } from "../../core/errors.ts";
+import { Memo } from "../../core/memo.ts";
 import { API, CATALOG, CATALOG_TTL, META_TTL, SOURCE, derdenCached, derdenJson, url, type Pol, type PolFn } from "./client.ts";
 
 export interface Prop {
@@ -39,6 +40,7 @@ interface CatalogRow {
   RecordCount?: number | null;
 }
 
+const STAMP_FAILED_KEY = "politie.stamp-failed";
 const TABLE_ID = /^\d{5}NED$/;
 
 function catalogRows(): Pol<CatalogRow[]> {
@@ -46,19 +48,26 @@ function catalogRows(): Pol<CatalogRow[]> {
   return Effect.map(derdenCached<{ value: CatalogRow[] }>(u, CATALOG_TTL), (j) => j.value);
 }
 
+/** How long a failed catalog call is remembered: the rest of the call and the next calls use the sentinel at once. */
+const STAMP_FAILED_MS = 60_000;
+
 /**
  * The full catalog `Modified` stamp of a table (not the date: a same-day republish must count). Cache keys of the
  * table's metadata and data carry it, so they follow publication instead of a clock. A failed catalog call or a
- * table missing from it gives the sentinel "?": the catalog is no hard dependency of loading a table.
+ * table missing from it gives the sentinel "?": the catalog is no hard dependency of loading a table. A failure is
+ * kept for a minute in `Memo` (the flipped load: only failures are stored), so the many stamp lookups of one call do
+ * not each repeat a failing catalog request with its retries, nor feed the breaker. The match also swallows an
+ * open-breaker `SourceUnavailable`: harmless, the data request then fails with it.
  */
 export const NO_STAMP = "?";
 export function tableStamp(t: string): Pol<string> {
-  return catalogRows().pipe(
-    Effect.map((rs) => {
-      const m = rs.find((x) => x.Identifier.toUpperCase() === t.toUpperCase())?.Modified;
-      return m ? String(m) : NO_STAMP;
-    }),
-    Effect.catch(() => Effect.succeed(NO_STAMP)),
+  const stampOf = (rs: readonly CatalogRow[]): string => {
+    const m = rs.find((x) => x.Identifier.toUpperCase() === t.toUpperCase())?.Modified;
+    return m ? String(m) : NO_STAMP;
+  };
+  return Effect.flatMap(Memo, (memo) => memo.get(STAMP_FAILED_KEY, STAMP_FAILED_MS, Effect.flip(catalogRows()))).pipe(
+    // flipped: a stored success is a remembered failure, a failure carries the rows
+    Effect.match({ onFailure: stampOf, onSuccess: () => NO_STAMP }),
   );
 }
 
