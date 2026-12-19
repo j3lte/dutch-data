@@ -49,7 +49,7 @@ const TURN = Effect.promise(() => new Promise<void>((r) => setTimeout(r, 0)));
 const TURNS = 40;
 
 /** Wait (in event-loop turns) until `ok()`, at most `max` turns; fails the run when it never holds. */
-function until(ok: () => boolean, what: string, max = 300): Effect.Effect<void> {
+export function until(ok: () => boolean, what: string, max = 300): Effect.Effect<void> {
   return Effect.gen(function* () {
     for (let i = 0; i < max; i++) {
       if (ok()) return;
@@ -60,7 +60,7 @@ function until(ok: () => boolean, what: string, max = 300): Effect.Effect<void> 
 }
 
 /** For `TURNS` turns, `ok()` must keep holding (virtual time moves 100 ms a turn, past the 500 ms throttle gap). */
-function holds(ok: () => boolean, what: string): Effect.Effect<void> {
+export function holds(ok: () => boolean, what: string): Effect.Effect<void> {
   return Effect.gen(function* () {
     for (let i = 0; i < TURNS; i++) {
       if (!ok()) return yield* Effect.die(new Error(`latch: ${what} broke`));

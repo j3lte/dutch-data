@@ -3,7 +3,7 @@ import { Effect } from "effect";
 import { CacheStore } from "../../../src/core/cache/store.ts";
 import { gdrForm } from "../../../src/sources/shared/gdr.ts";
 import { vildPoints } from "../../../src/sources/shared/vild.ts";
-import { latch, proveTwoAtATime } from "../../support/latch.ts";
+import { holds, latch, until } from "../../support/latch.ts";
 import { json, runDriven, world } from "../../support/effect.ts";
 import type { Route } from "../../support/effect.ts";
 
@@ -35,16 +35,36 @@ describe("vildPoints", () => {
     expect([...m.keys()].sort()).toEqual([1501, 1600]);
     expect(m.get(1600)).toEqual({ code: 1600, weg: "A2", naam: null, eerste: "Martinus Nijhoffbrug", tweede: "Waal", lat: 51.81, lon: 5.26 });
   });
-  test("pages after the first load exactly two at a time", async () => {
+  test("pages after the first load in pairs: the next pair starts only when both pages of this one are done", async () => {
+    const offsets: string[] = [];
     const big: Route = (u, call) => {
-      const f = new URLSearchParams(call.body ?? "");
-      const off = Number(f.get("resultOffset") ?? 0);
-      return json({ features: Array.from({ length: 1000 }, (_, i) => ({ attributes: { loc_nr: off + i }, geometry: { x: 5, y: 52 } })), exceededTransferLimit: off < 5000 }, 200);
+      const off = Number(new URLSearchParams(call.body ?? "").get("resultOffset") ?? 0);
+      return json({ features: Array.from({ length: 1000 }, (_, i) => ({ attributes: { loc_nr: off + i }, geometry: { x: 5, y: 52 } })), exceededTransferLimit: off < 5000 });
     };
-    const l = latch(big, (_u, call) => new URLSearchParams(call.body ?? "").get("resultOffset") !== "0");
-    const [m] = await runDriven(Effect.all([vildPoints(C, [1, 5999]), proveTwoAtATime(l)], { concurrency: 2 }), { route: l.route });
+    const l = latch(
+      (u, call) => {
+        offsets.push(new URLSearchParams(call.body ?? "").get("resultOffset") ?? "");
+        return big(u, call);
+      },
+      (_u, call) => new URLSearchParams(call.body ?? "").get("resultOffset") !== "0",
+    );
+    // each wait stays far short of the 30 s GDR timeout (300 turns of 100 ms): no held page is ever retried
+    const control = Effect.gen(function* () {
+      yield* until(() => l.started() === 2, "the first pair in flight");
+      yield* holds(() => l.started() === 2 && l.live() === 2, "no third request while both pages of the pair are held");
+      l.release();
+      yield* until(() => l.live() === 1, "the released page done");
+      yield* holds(() => l.started() === 2 && l.live() === 1, "no next request while one page of the pair is still held");
+      l.release();
+      yield* until(() => l.started() === 4, "the next pair after both are done");
+      yield* holds(() => l.started() === 4 && l.live() === 2, "the next pair is exactly two");
+      l.open();
+    });
+    const [m] = await runDriven(Effect.all([vildPoints(C, [1, 5999]), control], { concurrency: 2 }), { route: l.route });
     expect(m.size).toBe(2);
     expect(l.peak()).toBe(2);
+    expect(new Set(offsets).size).toBe(offsets.length);
+    expect(offsets).toEqual(["0", "1000", "2000", "3000", "4000", "5000", "6000"].slice(0, offsets.length));
   });
   test("a second lookup in the same process makes no request", async () => {
     const m = await runDriven(Effect.flatMap(vildPoints(C, [1501]), () => vildPoints(C, [1502, 3000])), { route: vild });

@@ -324,10 +324,6 @@ function toArea(d: AreaDoc): Area | undefined {
   return bbox ? { naam: d.weergavenaam, type: d.type ?? "gebied", geometry: g, bbox } : undefined;
 }
 
-/**
- * Area name → boundary: provincie, gemeente, woonplaats, wijk or buurt (one request, cached a week; a leading type
- * word narrows it). When no area matches, a second lookup says what the name is instead (a postcode, a street).
- */
 /** The memo hands one Area to every caller for an hour: frozen all the way down (polygon, bbox), so none can alter it. */
 function deepFreeze<T>(v: T): T {
   if (typeof v === "object" && v !== null && !Object.isFrozen(v)) {
@@ -337,6 +333,10 @@ function deepFreeze<T>(v: T): T {
   return v;
 }
 
+/**
+ * Area name → boundary: provincie, gemeente, woonplaats, wijk or buurt (one request, cached a week; a leading type
+ * word narrows it). When no area matches, a second lookup says what the name is instead (a postcode, a street).
+ */
 const lookupArea = Effect.fn("shared.pdok.lookupArea")(function* (c: PdokCaller, name: string): Effect.fn.Return<Area, PdokError, Upstream | Cache> {
   const s = name.trim();
   if (!s) return yield* inputError("gebied is empty", AREA_HINT);
