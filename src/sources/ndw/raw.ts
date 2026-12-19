@@ -6,7 +6,7 @@ import { type FEEDS, feedXml, SOURCE } from "./feed.ts";
 
 const MAX_CHARS = 200_000;
 /** The tool's `limit` maximum: the most situations any call shows, so the cache keeps that many. */
-const KEEP = 20;
+export const RAW_MAX = 20;
 
 interface Head {
   total: number;
@@ -15,7 +15,7 @@ interface Head {
 
 const load = Effect.fn("ndw.rawHead")(function* (feed: (typeof FEEDS)[number]) {
   const all = elements(yield* feedXml(feed), "sit:situation");
-  return { total: all.length, parts: all.slice(0, KEEP).map((s) => `<sit:situation ${s.open}>${s.inner}</sit:situation>`) } satisfies Head;
+  return { total: all.length, parts: all.slice(0, RAW_MAX).map((s) => `<sit:situation ${s.open}>${s.inner}</sit:situation>`) } satisfies Head;
 });
 
 export const rawFeed = Effect.fn("ndw.rawFeed")(function* (i: { feed: (typeof FEEDS)[number]; limit: number }) {

@@ -3,7 +3,7 @@ import { gzipSync } from "node:zlib";
 import { Cause, Effect, Exit, Fiber } from "effect";
 import { TestClock } from "effect/testing";
 import { UpstreamError } from "../../../src/core/errors.ts";
-import { ITEM_MAX, splitter, streamItems } from "../../../src/sources/ndw/stream.ts";
+import { ITEM_MAX, ItemTooLong, splitter, streamItems } from "../../../src/sources/ndw/stream.ts";
 import { type Route, runDriven, runDrivenExit, runTest, text } from "../../support/effect.ts";
 
 const DOC = `<?xml version="1.0"?><root>${Array.from({ length: 3 }, (_, i) => `<it id="${i}">${"x".repeat(i * 7)}</it>`).join("\n")}</root>`;
@@ -39,7 +39,7 @@ describe("splitter", () => {
     } catch (e) {
       error = e;
     }
-    expect(error).toBeInstanceOf(Error);
+    expect(error).toBeInstanceOf(ItemTooLong);
     expect(fed).toBeLessThanOrEqual(ITEM_MAX);
     expect(fed + chunk.length).toBeGreaterThan(ITEM_MAX);
   });

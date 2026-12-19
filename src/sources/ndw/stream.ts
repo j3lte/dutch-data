@@ -17,10 +17,10 @@ const MAX_GZ = 32 * 1024 * 1024;
 export const ITEM_MAX = 4 * 1024 * 1024;
 
 /** No close tag within `ITEM_MAX` characters: the feed's tags changed, or this is not the feed. */
-class ItemTooLong extends Error {}
+export class ItemTooLong extends Error {}
 
 /** Text in, whole items out: each item is everything after the previous closing tag up to and including the next. */
-export function splitter(closeTag: string, onItem: (xml: string) => void, itemMax = ITEM_MAX): (text: string) => void {
+export function splitter(closeTag: string, onItem: (xml: string) => void): (text: string) => void {
   let buf = "";
   return (text) => {
     // a close tag cut by the chunk boundary starts inside the old text: search from there, not from 0
@@ -33,7 +33,7 @@ export function splitter(closeTag: string, onItem: (xml: string) => void, itemMa
       search = from;
     }
     buf = from === 0 ? buf : buf.slice(from);
-    if (buf.length > itemMax) throw new ItemTooLong();
+    if (buf.length > ITEM_MAX) throw new ItemTooLong();
   };
 }
 

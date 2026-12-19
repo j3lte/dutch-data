@@ -6,7 +6,7 @@ import { defineTool, type ToolDef } from "../../core/tool.ts";
 import { FEEDS } from "./feed.ts";
 import { bridgeOpenings } from "./bridges.ts";
 import { matrixSigns } from "./msi.ts";
-import { rawFeed } from "./raw.ts";
+import { RAW_MAX, rawFeed } from "./raw.ts";
 import { TRAFFIC_GROEPEN, TRAFFIC_SOORTEN, trafficNow } from "./traffic.ts";
 
 const trafficTool = defineTool({
@@ -71,7 +71,7 @@ const rawTool = defineTool({
     "planningsfeed_brugopeningen: bridge openings), for fields the ndw tools don't read. At most 200 KB.",
   parameters: Schema.Struct({
     feed: oneOf("Feed.", FEEDS),
-    limit: intDefault("Situations to return.", 5, { min: 1, max: 20 }),
+    limit: intDefault("Situations to return.", 5, { min: 1, max: RAW_MAX }),
   }),
   positional: ["feed"],
   readOnly: true,
