@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { ToolInputError } from "../../../src/core/errors.ts";
 import { arcgisWhere } from "../../../src/sources/overheid/arcgis.ts";
 import { authorityFq, buildFq } from "../../../src/sources/overheid/catalog.ts";
-import { createLineSplitter, sniffDelimiter, splitCsvLine } from "../../../src/sources/overheid/csv.ts";
+import { createLineSplitter, MAX_LINE, sniffDelimiter, splitCsvLine } from "../../../src/sources/overheid/csv.ts";
 import { parseParams } from "../../../src/sources/overheid/handlers.ts";
 import { cql2 } from "../../../src/sources/overheid/ogc.ts";
 import { socrataUrl } from "../../../src/sources/overheid/socrata.ts";
@@ -199,6 +199,57 @@ describe("CSV parsing", () => {
     });
     expect(stop.push("1\n2\n3\n4\n")).toBe(true);
     expect(got).toEqual(["1", "2"]);
+  });
+  function split(chunks: string[], delimiter?: string): string[] {
+    const lines: string[] = [];
+    const sp = createLineSplitter((l) => {
+      lines.push(l);
+      return false;
+    }, delimiter === undefined ? undefined : () => delimiter);
+    for (const c of chunks) sp.push(c);
+    sp.end();
+    return lines;
+  }
+  test.each([
+    ["stray quote in unquoted fields", ['1;buis;5" pijp\n2;a;b\n3;c;d\n4;klep;3" klep\n5;x;y'], ";", 5],
+    ["stray quote, delimiter unknown (header)", ['id;naam;maat\n1;buis;5" pijp\n2;a;b\n'], undefined, 3],
+    ["delimiter inside quotes", ['a;"b;c";d\ne;f;g\n'], ";", 2],
+    ["escaped quote", ['a;"b""c";d\ne;f;g\n'], ";", 2],
+    ["quoted newline", ['a;"line1\nline2";d\ne;f;g\n'], ";", 2],
+    ["quoted newline split over chunks", ['a;"line1\n', 'line2";d\ne;f;g\n'], ";", 2],
+    ["CRLF", ['a;b\r\n1;"x\r\ny"\r\n2;3\r\n'], ";", 3],
+    ["no trailing newline", ['a;b\n1;"x\ny"'], ";", 2],
+    ["quote closes then stray quote", ['1;"x"y"z;w\n2;a;b\n'], ";", 2],
+    ["quote after a tab delimiter", ['a\t"b\nc"\td\ne\tf\tg\n'], "\t", 2],
+  ] as [string, string[], string | undefined, number][])("%s: %p logical lines", (_n, chunks, d, count) => {
+    expect(split(chunks, d)).toHaveLength(count);
+  });
+  test("a stray quote keeps the quote in the cell", () => {
+    const [, , , , row5] = split(['1;buis;5" pijp\n2;a;b\n3;c;d\n4;klep;3" klep\n5;x;y'], ";");
+    expect(row5).toBe("5;x;y");
+    expect(splitCsvLine('1;buis;5" pijp', ";")).toEqual(["1", "buis", '5" pijp']);
+    expect(splitCsvLine('a;"b""c";d', ";")).toEqual(["a", 'b"c', "d"]);
+  });
+  test("an unterminated quoted field is cut at MAX_LINE: rows so far, flag set, nothing more held", () => {
+    const lines: string[] = [];
+    const sp = createLineSplitter((l) => {
+      lines.push(l);
+      return false;
+    }, () => ";");
+    expect(sp.push('a;b\n1;x\n2;"never closed\n')).toBe(false);
+    expect(sp.unterminated).toBe(false);
+    const filler = `${"z".repeat(1023)}\n`;
+    let stopped = false;
+    let pushed = 0;
+    while (!stopped && pushed < MAX_LINE * 2) {
+      stopped = sp.push(filler);
+      pushed += filler.length;
+    }
+    expect(stopped).toBe(true);
+    expect(pushed).toBeLessThanOrEqual(MAX_LINE + filler.length);
+    expect(sp.unterminated).toBe(true);
+    sp.end();
+    expect(lines).toEqual(["a;b", "1;x"]);
   });
 });
 

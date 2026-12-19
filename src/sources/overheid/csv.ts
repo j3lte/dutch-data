@@ -77,35 +77,72 @@ export function sniffDelimiter(header: string): string {
   return best;
 }
 
-function quoteCount(s: string): number {
-  let n = 0;
-  for (let i = s.indexOf('"'); i >= 0; i = s.indexOf('"', i + 1)) n++;
-  return n;
+/**
+ * A quoted field that never closes may not hold more than this many characters: the splitter stops and the
+ * result says so, rather than buffering up to MAX_CSV_BYTES in one "line".
+ */
+export const MAX_LINE = 4 * 1024 * 1024;
+const QUOTE = 34;
+const ANY_DELIMITER = `${DELIMITERS.join("")},`;
+
+/**
+ * Quote state after one physical line. A quote opens a quoted field only at field start (line start or right after
+ * a delimiter): `5" pijp` is plain text. Inside quotes `""` is an escaped quote and a single quote closes. `delims`
+ * holds every delimiter that may precede a field start (all candidates while the header's delimiter is unknown).
+ */
+function scanQuotes(line: string, delims: string, inQuotes: boolean): boolean {
+  let open = inQuotes;
+  for (let q = line.indexOf('"'); q >= 0; q = line.indexOf('"', q + 1)) {
+    if (open) {
+      if (line.charCodeAt(q + 1) === QUOTE) q++;
+      else open = false;
+    } else if (q === 0 || delims.includes(line.charAt(q - 1))) open = true;
+  }
+  return open;
 }
 
 /**
- * Logical lines from a stream of text chunks. A line with an odd number of quotes continues on the next physical
+ * Logical lines from a stream of text chunks. A line that ends inside a quoted field continues on the next physical
  * line (quoted newline). Each chunk is scanned once and the remainder sliced once: linear in the input.
+ * `delimiter` returns the sniffed delimiter, or undefined while the header is still being read.
+ * A quoted field that stays open past MAX_LINE stops the splitter (`push` returns true) and sets `unterminated`;
+ * the open row is dropped.
  */
-export function createLineSplitter(onLine: (line: string) => boolean): { push(chunk: string): boolean; end(): void } {
+export function createLineSplitter(
+  onLine: (line: string) => boolean,
+  delimiter: () => string | undefined = () => undefined,
+): { push(chunk: string): boolean; end(): void; readonly unterminated: boolean } {
   let buf = "";
   const pending: string[] = [];
-  let odd = false;
+  let pendingChars = 0;
+  let open = false;
+  let unterminated = false;
   function physical(raw: string): boolean {
     const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
-    const q = quoteCount(line) % 2 === 1;
-    if (pending.length || q) {
-      pending.push(line);
-      if (q) odd = !odd;
-      if (odd) return false;
-      const joined = pending.join("\n");
-      pending.length = 0;
-      return onLine(joined);
-    }
-    return onLine(line);
+    open = scanQuotes(line, delimiter() ?? ANY_DELIMITER, open);
+    if (!pending.length && !open) return onLine(line);
+    pending.push(line);
+    pendingChars += line.length + 1;
+    if (open) return false;
+    const joined = pending.join("\n");
+    pending.length = 0;
+    pendingChars = 0;
+    return onLine(joined);
+  }
+  function tooLong(): boolean {
+    if (!open || pendingChars + buf.length <= MAX_LINE) return false;
+    unterminated = true;
+    pending.length = 0;
+    pendingChars = 0;
+    buf = "";
+    return true;
   }
   return {
+    get unterminated() {
+      return unterminated;
+    },
     push(chunk: string): boolean {
+      if (unterminated) return true;
       const scanFrom = buf.length;
       buf += chunk;
       let start = 0;
@@ -116,16 +153,23 @@ export function createLineSplitter(onLine: (line: string) => boolean): { push(ch
           return true;
         }
         start = i + 1;
+        if (open && pendingChars > MAX_LINE) {
+          buf = buf.slice(start);
+          return tooLong();
+        }
         i = buf.indexOf("\n", start);
       }
       buf = start ? buf.slice(start) : buf;
-      return false;
+      return tooLong();
     },
     end(): void {
-      if (buf) physical(buf);
-      if (pending.length) onLine(pending.join("\n"));
+      if (!unterminated) {
+        if (buf) physical(buf);
+        if (pending.length) onLine(pending.join("\n"));
+      }
       buf = "";
       pending.length = 0;
+      pendingChars = 0;
     },
   };
 }
@@ -136,6 +180,8 @@ interface CsvReader {
   end(): void;
   /** Stopped at MAX_CSV_BYTES. */
   tooBig: boolean;
+  /** Stopped at a quoted field that never closed (MAX_LINE). */
+  readonly unterminated: boolean;
   /** What the sink threw (an unknown field): `push` must not throw, so it stops and keeps the error here. */
   error?: unknown;
 }
@@ -157,9 +203,12 @@ function csvReader(sink: Sink): CsvReader {
     const row: Row = {};
     for (let i = 0; i < header.length; i++) row[header[i] as string] = cells[i]?.trim() ?? null;
     return sink.add(row);
-  });
+  }, () => (header ? d : undefined));
   const r: CsvReader = {
     tooBig: false,
+    get unterminated() {
+      return lines.unterminated;
+    },
     push(chunk) {
       const text = decoder.decode(chunk, { stream: true });
       chars += text.length;
@@ -197,11 +246,13 @@ export const csv = Effect.fn("overheid.csv")(
     const reader = csvReader(sink);
     const scanned = yield* upstream.scan(res, spec, (chunk) => reader.push(chunk));
     if (reader.error !== undefined) return yield* sinkFailure(reader.error);
-    const partial = scanned.stopped || scanned.over;
+    const partial = scanned.stopped || scanned.over || reader.unterminated;
     if (!partial) yield* fromPure(() => reader.end());
     const tooBig = reader.tooBig || scanned.over;
     const { rijen, totaal } = sink.result();
     const notes = tooBig ? [`gestopt na ${MAX_CSV_BYTES / 1048576} MB; resultaten onvolledig`] : [];
+    if (reader.unterminated)
+      notes.push(`unterminated quoted field (no closing quote within ${MAX_LINE / 1048576} MB): rows after it are not read; results incomplete`);
     return {
       request: url,
       ...(partial ? {} : { totaal }),
