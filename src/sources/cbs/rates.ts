@@ -13,7 +13,7 @@ import { isExpanded, planWithin, run } from "./query.ts";
 import { isGeo, isTime } from "./select.ts";
 import { withTrend } from "./trend.ts";
 import type { Cell, Column, Measure, Query, Result, Row } from "./types.ts";
-import { addNote, rankOn, vastCode } from "./util.ts";
+import { addNote, codeOf, rankOn } from "./util.ts";
 
 export const RATE_HINT =
   "perInhabitant divides counts: eenheid aantal, euro or ha (optionally x 1 000, mln, mld) or none. %, averages (gem.), distances, codes, years, relative and per-something measures are refused: pick a count measure.";
@@ -76,15 +76,9 @@ export interface RateSpec {
   vast: Record<string, string>;
 }
 
-function codeOf(r: Row, dim: string | undefined, spec: Pick<RateSpec, "vast">): string | undefined {
-  if (!dim) return undefined;
-  const v = r[dim];
-  return typeof v === "string" ? v : vastCode(spec, dim);
-}
-
 /** The year of a period code (`2025KW02` → 2025); no time dimension → the newest population there is. */
 function yearOf(r: Row, spec: RateSpec): number {
-  const y = Number(codeOf(r, spec.time, spec)?.slice(0, 4));
+  const y = Number(codeOf(r, spec.time, spec.vast)?.slice(0, 4));
   return Number.isFinite(y) && y > 0 ? y : 9999;
 }
 
@@ -93,7 +87,7 @@ export function rateInputs(rows: readonly Row[], spec: RateSpec): { codes: strin
   const codes = new Set<string>();
   const years = new Set<number>();
   for (const r of rows) {
-    const c = codeOf(r, spec.geo, spec);
+    const c = codeOf(r, spec.geo, spec.vast);
     if (c) codes.add(c);
     years.add(yearOf(r, spec));
   }
@@ -118,12 +112,12 @@ export function applyRates(rows: Row[], spec: RateSpec, pop: Population): RateSt
   let subYear = false;
   let missing = 0;
   for (const r of rows) {
-    const code = codeOf(r, spec.geo, spec) ?? "";
+    const code = codeOf(r, spec.geo, spec.vast) ?? "";
     const year = yearOf(r, spec);
     const n = pop.get(code, year);
     const used = pop.year(code, year);
     if (used !== null && used !== year && year !== 9999) (WIJK_BUURT.test(code) ? kwb : fallback).add(`${year}→${used}`);
-    if (spec.time && !PER_YEAR_CODE.test(codeOf(r, spec.time, spec) ?? "")) subYear = true;
+    if (spec.time && !PER_YEAR_CODE.test(codeOf(r, spec.time, spec.vast) ?? "")) subYear = true;
     if (n == null) missing++;
     const v = num(r[spec.value]);
     r.inwoners = n;
@@ -233,7 +227,7 @@ export const withRates = Effect.fn("cbs.withRates")(function* (r: Result, m: Mea
   const pop = yield* (o.population ? o.population(codes, years) : populationOf(codes, years, prefixOf(codes)));
   const stats = applyRates(r.rijen, full, pop);
   const min = o.minInhabitants ?? (o.ranked && spec.expanded ? defaultMin(codes) : 0);
-  const dropped = dropSmall(r.rijen, min, (x) => codeOf(x, full.geo, full) ?? "");
+  const dropped = dropSmall(r.rijen, min, (x) => codeOf(x, full.geo, full.vast) ?? "");
   r.kolommen.inwoners = { id: "berekend", titel: "Inwoners op 1 januari (bron: inwonersBron)" };
   r.kolommen.per1000 = rateColumn(m);
   r.inwonersBron = pop.bron;
@@ -245,7 +239,7 @@ export const withRates = Effect.fn("cbs.withRates")(function* (r: Result, m: Mea
 export function inwonersByPeriod(r: Result, t: RateTarget): Map<string, Cell> {
   const spec = { vast: r.vast };
   const out = new Map<string, Cell>();
-  for (const x of r.rijen) out.set(`${codeOf(x, t.geo, spec)}|${codeOf(x, t.time, spec)}`, x.inwoners ?? null);
+  for (const x of r.rijen) out.set(`${codeOf(x, t.geo, spec.vast)}|${codeOf(x, t.time, spec.vast)}`, x.inwoners ?? null);
   return out;
 }
 
@@ -253,7 +247,7 @@ export function inwonersByPeriod(r: Result, t: RateTarget): Map<string, Cell> {
 export function attachInwoners(r: Result, t: RateTarget, inw: ReadonlyMap<string, Cell>, cur: string, prev: string): void {
   const spec = { vast: r.vast };
   for (const x of r.rijen) {
-    const g = codeOf(x, t.geo, spec);
+    const g = codeOf(x, t.geo, spec.vast);
     x.inwoners = inw.get(`${g}|${cur}`) ?? null;
     x.vorige_inwoners = inw.get(`${g}|${prev}`) ?? null;
   }

@@ -6,7 +6,8 @@
  * a denominator per gemeente to weight by, which a table rarely carries. A region with a member gemeente without a
  * value (secret, missing, not selected) is null and names it: a partial sum would look like a real total.
  */
-import { Effect } from "effect";
+import { Clock, Effect } from "effect";
+import { dayAt } from "../../lib/dates.ts";
 import { fromPure, inputError } from "../../core/errors.ts";
 import { num, round } from "../../lib/numbers.ts";
 import { catalog } from "./catalog.ts";
@@ -15,11 +16,12 @@ import { populationOf, type Population } from "./population.ts";
 import { planWithin, run, selCodes } from "./query.ts";
 import { assertCount, type Aggregator, type PopulationLoader } from "./rates.ts";
 import { herindelingenMany, type Herindeling } from "./herindeling.ts";
-import { GEBIEDEN, gebieden, gebiedenBron, type Gebied } from "./regions.ts";
+import { gebieden, gebiedenBron, type Gebied } from "./regions.ts";
+import { GEBIEDEN } from "./tables.ts";
 import { isGeo, isTime } from "./select.ts";
 import type { Cell, Column, Measure, Query, Result, Row } from "./types.ts";
 import { withTrend } from "./trend.ts";
-import { addNote, rankOn, vastCode } from "./util.ts";
+import { addNote, codeOf, rankOn, withoutKeys } from "./util.ts";
 
 export const AGGREGATE_TO = ["veiligheidsregio", "ggd", "arbeidsmarktregio", "corop", "provincie"] as const;
 export type AggregateTo = (typeof AGGREGATE_TO)[number];
@@ -37,7 +39,7 @@ const REGION_KEY: Readonly<Record<AggregateTo, RegExp>> = {
 export const AGGREGATE_HINT =
   "aggregateTo sums counts: eenheid aantal, euro or ha (optionally x 1 000, mln) or none. %, averages, indices and per-something measures can't be summed: pick count measures.";
 const GM_HINT = "aggregateTo sums gemeenten: leave the region out (all gemeenten), use `within` (a provincie or region) or list GM codes.";
-/** Each classification year is one Gebieden in Nederland request (~440 KB, cached): a bound on a call. */
+/** Each classification year is one Gebieden in Nederland table to load (~440 KB of rows, cached): a bound on a call. */
 export const MAX_YEARS = 10;
 /** No time dimension and no year in the table: the year key of the current classification. */
 const NO_YEAR = 9999;
@@ -158,13 +160,6 @@ function selectedYears(q: Query, time: string | undefined, fixedYear: number | u
   return [...ys].filter((y) => Number.isFinite(y) && y > 0);
 }
 
-/** A row's code on `dim`: its column, else the code fixed in `vast`. */
-function codeOf(r: Row, dim: string | undefined, vast: Record<string, string>): string | undefined {
-  if (!dim) return undefined;
-  const v = r[dim];
-  return typeof v === "string" ? v : vastCode({ vast }, dim);
-}
-
 /** The year of a row's period (`2025KW02` → 2025); without a time dimension the table's year, else NO_YEAR. */
 export function yearOfRow(r: Row, spec: Pick<AggSpec, "time" | "fixedYear">, vast: Record<string, string>): number {
   const y = Number(codeOf(r, spec.time, vast)?.slice(0, 4));
@@ -215,14 +210,7 @@ export function aggregateRows(rows: readonly Row[], vast: Record<string, string>
 }
 
 function accFor(accs: Map<string, Acc>, r: Row, skip: ReadonlySet<string>, region: Acc["region"], ind: Indeling, period: string): Acc {
-  const rest: Row = {};
-  const parts: Cell[] = [region.code];
-  for (const k in r) {
-    if (skip.has(k)) continue;
-    rest[k] = r[k] as Cell;
-    parts.push(r[k] as Cell);
-  }
-  const key = JSON.stringify(parts);
+  const { rest, key } = withoutKeys(r, skip, [region.code]);
   let a = accs.get(key);
   if (!a) accs.set(key, (a = { rest, region, ind, period, sums: {}, seen: new Set(), bad: new Set() }));
   return a;
@@ -276,15 +264,24 @@ const gebiedenYears = Effect.fn("cbs.gebiedenYears")(function* (): Effect.fn.Ret
 });
 
 /** Data year → the classification year used for it. */
-const pickYears = Effect.fn("cbs.pickYears")(function* (years: readonly number[]): Effect.fn.Return<Map<number, number>, MetaError, MetaServices> {
+export const pickYears = Effect.fn("cbs.pickYears")(function* (years: readonly number[]): Effect.fn.Return<Map<number, number>, MetaError, MetaServices> {
   const avail = yield* gebiedenYears();
-  const now = new Date().getFullYear();
+  const now = Number(dayAt(yield* Clock.currentTimeMillis).slice(0, 4)); // Amsterdam year, from the Effect clock
   return new Map(years.map((y) => [y, pickYear(avail, y, now)]));
 });
 
-/** Gebieden in Nederland requests an aggregation makes (one per classification year; cached afterwards). */
+/**
+ * The requests that load one "Gebieden in Nederland <year>" cold (metadata and code list of its one geo dimension,
+ * then the rows). Each year is its own table, so nothing is shared between years; every one is cached for later.
+ */
+export const GEBIEDEN_REQUESTS_PER_YEAR = ["Properties", "Dimensions", "MeasureCodes", "MeasureGroups", "RegioS codes", "RegioS groups", "RegioS abolished filter", "Observations"] as const;
+
+/**
+ * Gebieden in Nederland requests an aggregation makes cold: the per-year requests for each distinct classification
+ * year. An upper bound: a cached year costs none.
+ */
 export function classificationRequests(spec: AggSpec): Effect.Effect<number, MetaError, MetaServices> {
-  return Effect.map(pickYears(spec.years.length ? spec.years : [NO_YEAR]), (p) => new Set(p.values()).size);
+  return Effect.map(pickYears(spec.years.length ? spec.years : [NO_YEAR]), (p) => new Set(p.values()).size * GEBIEDEN_REQUESTS_PER_YEAR.length);
 }
 
 /** The indeling per data year in the rows (one Gebieden in Nederland table per distinct classification year). */

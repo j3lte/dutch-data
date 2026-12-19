@@ -6,13 +6,13 @@
 import { Effect } from "effect";
 import { fromPure, inputError } from "../../core/errors.ts";
 import { num } from "../../lib/numbers.ts";
-import { getCodes, getMeta, type MetaError, type MetaServices } from "./meta.ts";
+import { getMeta, loadedCodes, type MetaError, type MetaServices } from "./meta.ts";
 import { column, MAX_ROWS, planWithin, run } from "./query.ts";
 import { isGeo, isTime, resolvePeriods } from "./select.ts";
 import { attachInwoners, inwonersByPeriod, rateColumn, withRates, type Aggregator, type RateTarget } from "./rates.ts";
 import { change } from "./trend.ts";
-import type { Cell, CodeList, Column, Dim, Measure, Meta, Query, Result, Row } from "./types.ts";
-import { addNote, rankOn } from "./util.ts";
+import type { Cell, CodeList, Column, Dim, Loaded, Measure, Meta, Query, Result, Row } from "./types.ts";
+import { addNote, rankOn, withoutKeys } from "./util.ts";
 
 export type ChangeKey = "verschil" | "verschil_pct";
 
@@ -86,10 +86,10 @@ function onePeriod(cl: CodeList, expr: string, field: string): string {
 }
 
 /** The periods compared, from the table's time dimension; refused when the table has none. */
-export const comparePeriods = Effect.fn("cbs.comparePeriods")(function* (meta: Meta, period: string | undefined, compareTo: string): Effect.fn.Return<ComparePeriods, MetaError, MetaServices> {
+export const comparePeriods = Effect.fn("cbs.comparePeriods")(function* (meta: Meta, period: string | undefined, compareTo: string, loaded?: Loaded): Effect.fn.Return<ComparePeriods, MetaError, MetaServices> {
   const t = meta.dims.find(isTime);
   if (!t) return yield* inputError(`${meta.id} has no time dimension to compare`, "Drop compareTo.");
-  const cl = yield* getCodes(meta, t.id);
+  const cl = yield* loadedCodes(loaded, meta, t.id);
   const p = yield* fromPure(() => pickPeriods(t, cl, period?.trim() || undefined, compareTo));
   p.geo = meta.dims.find(isGeo)?.id;
   return p;
@@ -118,14 +118,7 @@ export function pairRows(rows: readonly Row[], spec: ComparePeriods, value: stri
 
 /** The row without the `skip` keys, and a key over the remaining values (a handful of dimension columns). */
 function seriesOf(r: Row, skip: ReadonlySet<string>): { rest: Row; key: string } {
-  const rest: Row = {};
-  const parts: Cell[] = [];
-  for (const k in r) {
-    if (skip.has(k)) continue;
-    rest[k] = r[k] as Cell;
-    parts.push(r[k] as Cell);
-  }
-  return { rest, key: JSON.stringify(parts) };
+  return withoutKeys(r, skip);
 }
 
 /** Sort on the change (highest first unless ascending), rows without one last in both directions; cut to `top`. */
@@ -176,11 +169,11 @@ export function checkSortBy(sortBy: string | undefined, compareTo: string | unde
  * compareTo on a filter set: the time filter (period, or the time dimension in filters, case-insensitive) is replaced
  * by the two periods compared.
  */
-export const compareFilter = Effect.fn("cbs.compareFilter")(function* (table: string, f: Record<string, string>, compareTo: string, v3?: boolean): Effect.fn.Return<ComparePeriods, MetaError, MetaServices> {
-  const meta = yield* getMeta(table, v3);
+export const compareFilter = Effect.fn("cbs.compareFilter")(function* (table: string, f: Record<string, string>, compareTo: string, v3?: boolean, loaded?: Loaded): Effect.fn.Return<ComparePeriods, MetaError, MetaServices> {
+  const meta = loaded?.meta ?? (yield* getMeta(table, v3));
   const t = meta.dims.find(isTime);
   const key = t ? Object.keys(f).find((k) => k.toLowerCase() === t.id.toLowerCase()) : undefined;
-  const cmp = yield* comparePeriods(meta, key ? f[key] : undefined, compareTo);
+  const cmp = yield* comparePeriods(meta, key ? f[key] : undefined, compareTo, loaded);
   if (key) delete f[key];
   f[cmp.time] = cmp.filter;
   return cmp;

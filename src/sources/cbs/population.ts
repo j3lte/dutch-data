@@ -5,7 +5,9 @@
  *  - an aggregate the caller knows the members of (politie-eenheid RE): the sum of its gemeenten;
  *  - WK/BU: T001036 of the newest "Kerncijfers wijken en buurten" with values (previous year as fallback). The politie
  *    wijk/buurt tables use the same indeling. WP (woonplaats): none.
- * Everything one table needs goes into a single server-side filtered request (1–3 calls in all).
+ * A table needs one request per level (GM, PV, LD, CR; NL listed) and the Kerncijfers one per code list: the level
+ * fetches are cached under `bevolking2:<level>:<year keys>`, so lookups for other gemeenten, in any order and from
+ * any source (cbs, politie, rws), reuse them.
  */
 import { Effect } from "effect";
 import { num } from "../../lib/numbers.ts";
@@ -15,18 +17,19 @@ import { SOURCE_ID } from "./http.ts";
 import { getCodes, getMeta, type MetaError, type MetaServices } from "./meta.ts";
 import { buildQuery, run } from "./query.ts";
 import type { CatEntry, Result } from "./types.ts";
+import { KWB, T_BEV } from "./tables.ts";
 import { vastCode } from "./util.ts";
 
 type Cbs<A> = Effect.Effect<A, MetaError, MetaServices>;
 type CbsFn<A> = Effect.fn.Return<A, MetaError, MetaServices>;
 
-const T_BEV = "03759ned";
-const KWB = /^Kerncijfers wijken en buurten \d{4}$/;
 const WB = /^(WK|BU)/;
 const REGIO = /^(GM|PV|LD|CR|NL)/;
 const REGIO_PREFIX = /^(GM|PV|LD|CR)/;
 /** Gap fill fetches every year since 2012 for these codes: only for a few. */
 const MAX_GAP_CODES = 60;
+/** Level requests in flight at once (at most GM, PV, LD, CR and NL). */
+const LEVEL_CONCURRENCY = 4;
 
 export interface Population {
   get(code: string, year: number): number | null;
@@ -52,10 +55,10 @@ const kwbTables = Effect.fn("cbs.kwbTables")(function* (): CbsFn<CatEntry[]> {
   return prev ? [now, prev] : [now];
 });
 
-/** The codes a Kerncijfers table has, comma-joined (a code it lacks would fail the whole request). */
+/** The codes a Kerncijfers table has, sorted and comma-joined (a code it lacks would fail the whole request). */
 const listedCodes = Effect.fn("cbs.listedCodes")(function* (tableId: string, codes: readonly string[]): CbsFn<string> {
   const known = new Set((yield* getCodes(yield* getMeta(tableId), "WijkenEnBuurten")).codes.map((c) => c.id));
-  return codes.filter((c) => known.has(c)).join(",");
+  return codes.filter((c) => known.has(c)).sort().join(",");
 });
 
 /** Population values change once a year: a day in the cache keeps repeated rankings at no population request. */
@@ -75,7 +78,7 @@ function fetchWijkBuurt(tableId: string, year: number, sel: string, wb: WbMap): 
     Effect.flatMap(buildQuery(tableId, { WijkenEnBuurten: sel }, "T001036"), (q) => run(q)),
     wijkBuurtPairs,
   );
-  return Effect.map(cachedPop(`kwb-inwoners:${tableId}:${sel}`, load), (pairs) => {
+  return Effect.map(cachedPop(`kwb-inwoners2:${tableId}:${sel}`, load), (pairs) => {
     for (const [c, v] of pairs) if (!wb.has(c)) wb.set(c, { v, year });
   });
 }
@@ -128,15 +131,52 @@ function put(regio: YearMap, code: string, year: number, v: number): void {
   m.set(year, v);
 }
 
-/** M000352 (Bevolking op 1 januari) for the period keys `ks` and the regions `sel` into `regio`. */
-function fetchBevolking(ks: readonly string[], sel: string, regio: YearMap): Cbs<void> {
-  const load = Effect.map(
-    Effect.flatMap(buildQuery(T_BEV, { RegioS: sel, Perioden: ks.join(",") }, "M000352"), (q) => run(q)),
-    bevolkingTriples,
+/** One 03759ned request: the regions `sel` of a level for the period keys `ks`, cached under the level and the keys. */
+interface LevelRequest {
+  /** GM, PV, LD, CR (the whole level) or NL (the listed codes). */
+  level: string;
+  sel: string;
+  /** The sorted codes of a listed selection: part of its cache key. */
+  codes?: string | undefined;
+}
+
+/**
+ * M000352 (Bevolking op 1 januari) for the period keys `ks` and the regions of `r` into `regio`. One cache entry per
+ * level and year, so a 2024 call and a 2024+2026 call share 2024. When any year misses, ONE request reads all of `ks`
+ * for the level and each year's rows are split out and stored under its own key (a cold gap fill is one request).
+ */
+const fetchBevolking = Effect.fn("cbs.fetchBevolking")(function* (ks: readonly string[], r: LevelRequest, regio: YearMap): CbsFn<void> {
+  const all = yield* Effect.cached(
+    Effect.map(
+      Effect.flatMap(buildQuery(T_BEV, { RegioS: r.sel, Perioden: ks.join(",") }, "M000352"), (q) => run(q)),
+      bevolkingTriples,
+    ),
   );
-  return Effect.map(cachedPop(`bevolking:${ks.join(",")}:${sel}`, load), (ts) => {
-    for (const [code, year, v] of ts) put(regio, code, year, v);
-  });
+  yield* Effect.forEach(
+    ks,
+    (k) => {
+      const year = Number(k.slice(0, 4));
+      const load = Effect.map(all, (ts) => ts.filter((t) => t[1] === year));
+      const key = `bevolking2:${r.level}:${k}${r.codes ? `:${r.codes}` : ""}`;
+      return Effect.map(cachedPop(key, load), (ts) => {
+        for (const [code, y, v] of ts) put(regio, code, y, v);
+      });
+    },
+    { concurrency: "unbounded", discard: true },
+  );
+});
+
+/** The level fetches that cover `codes` plus the whole `levels`: one per level present, NL listed; in a fixed order. */
+function levelRequests(codes: readonly string[], levels: readonly string[]): LevelRequest[] {
+  const whole = new Set(levels);
+  const nl: string[] = [];
+  for (const c of codes) {
+    if (c.startsWith("NL")) nl.push(c);
+    else whole.add(c.slice(0, 2));
+  }
+  const out: LevelRequest[] = [...whole].sort().map((level) => ({ level, sel: `${level}*` }));
+  if (nl.length) out.push({ level: "NL", sel: [...nl].sort().join(","), codes: [...nl].sort().join(",") });
+  return out;
 }
 
 function bevolkingTriples(r: Result): [string, number, number][] {
@@ -191,13 +231,14 @@ export function tableYears(years: readonly number[], avail: readonly string[]): 
 }
 
 /** Gemeenten that didn't exist in a fetched year (Dijk en Waard before 2022): fetch all years, then take the nearest. */
-function fillGaps(x: RegioRequest, regio: YearMap): Cbs<void> {
+const fillGaps = Effect.fn("cbs.fillGaps")(function* (x: RegioRequest, regio: YearMap): CbsFn<void> {
   // a handful of years per code (x.years is small): constant work per code
   const gaps = x.listed.filter((c) => x.years.some((y) => !regio.get(c)?.has(y)));
-  if (!gaps.length || gaps.length > MAX_GAP_CODES) return Effect.void;
+  if (!gaps.length || gaps.length > MAX_GAP_CODES) return;
   const since = x.avail.filter((k) => k >= "2012");
-  return since.length ? fetchBevolking(since, gaps.join(","), regio) : Effect.void;
-}
+  if (!since.length) return;
+  yield* Effect.forEach(levelRequests(gaps, []), (r) => fetchBevolking(since, r, regio), { concurrency: LEVEL_CONCURRENCY, discard: true });
+});
 
 /** GM/PV/LD/NL inhabitants per year from 03759ned: the listed codes, or every code under a GM/PV/LD prefix. */
 const regioPopulation = Effect.fn("cbs.regioPopulation")(function* (regioCodes: ReadonlySet<string>, years: readonly number[], geoPrefix: string | undefined, bron: Set<string>): CbsFn<YearMap> {
@@ -219,14 +260,15 @@ interface RegioLookup {
   known: Set<string>;
 }
 
-/** The asked years (or the latest), then the gaps. */
+/** The asked years (or the latest) per level, then the gaps. */
 const fetchRegio = Effect.fn("cbs.fetchRegio")(function* (x: RegioLookup, regio: YearMap): CbsFn<void> {
   const { years, geoPrefix, avail, known } = x;
   const keys = tableYears(years, avail);
   const listed = [...x.regioCodes].filter((c) => known.has(c));
-  const sel = geoPrefix ? `${geoPrefix}*` : listed.join(",");
-  if (!sel || !keys.length) return;
-  yield* fetchBevolking(keys, sel, regio);
+  const requests = levelRequests(listed, geoPrefix ? [geoPrefix.slice(0, 2)] : []);
+  if (!requests.length || !keys.length) return;
+  // independent level requests: in parallel (the shared map is only written on the one thread)
+  yield* Effect.forEach(requests, (r) => fetchBevolking(keys, r, regio), { concurrency: LEVEL_CONCURRENCY, discard: true });
   yield* fillGaps({ listed, years: keys.map((k) => Number(k.slice(0, 4))), avail }, regio);
 });
 

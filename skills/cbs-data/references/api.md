@@ -76,7 +76,7 @@ v3 is only leaner for few measures on many rows; `cbs_query` v3 true forces it. 
 2. Resolve names, periods and ranges locally against cached code lists; send exact `in (…)` lists.
 3. Filter `Measure` server-side; don't `$select` dimensions fixed to one code for the whole query (constant →
    `vast`). A split request still selects its split dimension, even with one code, or rows of different requests
-   merge.
+   merge. `split` in a plan is a comma-separated list of the dimensions that were split (v3 reports one).
 4. Rank server-side (`$orderby=Value desc&$top=N` + `ValueAttribute eq 'None'`).
 5. Estimate size locally (product of selected codes × measures; `cbs_query` countOnly, 0 calls). Over 100 000
    observations: split an explicitly listed dimension into parallel requests, else `$count` + parallel `$skip` pages

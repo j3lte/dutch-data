@@ -15,10 +15,9 @@ import type { Cell, CodeList, Measure, Query, Result, Row } from "./types.ts";
 import { num, pct, round } from "../../lib/numbers.ts";
 import { norm } from "../../lib/text.ts";
 import { pushTo } from "../../lib/multimap.ts";
-import { addNote, vastCode, vastTitle } from "./util.ts";
+import { T_BEV } from "./tables.ts";
+import { addNote, rankOn, vastCode, vastTitle, withoutKeys } from "./util.ts";
 
-/** Bevolking op 1 januari en gemiddeld; geslacht, leeftijd en regio (single years 0–104, 105+). */
-export const T_BEV = "03759ned";
 /** Bevolking; herkomstland, geboorteland, leeftijd, regio, 1 januari. */
 export const T_HERKOMST = "85458NED";
 /** Bevolkingsontwikkeling; levend geborenen, overledenen en migratie per regio. */
@@ -201,14 +200,7 @@ function labelsByCode(bands: readonly Band[]): { bandsOf: Map<string, string[]>;
 
 /** The row without the `skip` keys, and a group key over those other values. */
 function otherDims(r: Row, skip: ReadonlySet<string>): { rest: Row; key: string } {
-  const rest: Row = {};
-  const keyParts: Cell[] = [];
-  for (const k in r) {
-    if (skip.has(k)) continue;
-    rest[k] = r[k] as Cell;
-    keyParts.push(r[k] as Cell);
-  }
-  return { rest, key: JSON.stringify(keyParts) };
+  return withoutKeys(r, skip);
 }
 
 /** Add `v` to the `val` column of each band row in `labels` (created from `rest`; stays null while every value is null). */
@@ -398,12 +390,9 @@ const averageAge = Effect.fn("cbs.averageAge")(function* (input: PopulationInput
 /** With `top` or ascending: rows with a mean age, oldest first unless ascending, cut to `top`; says how many lacked one. */
 function rankAge(r: Result, o: Pick<PopulationInput, "top" | "ascending">): void {
   if (!o.top && !o.ascending) return;
-  const before = r.rijen.length;
-  const sign = o.ascending ? 1 : -1;
-  const sorted = r.rijen.filter((x) => num(x.gemiddeldeLeeftijd) !== null).sort((a, b) => sign * ((a.gemiddeldeLeeftijd as number) - (b.gemiddeldeLeeftijd as number)));
-  const left = before - sorted.length;
+  const { rows, missing: left } = rankOn(r.rijen, "gemiddeldeLeeftijd", { ...o, valued: true });
   if (left) addNote(r, `${left} region${left === 1 ? "" : "s"} without a mean age left out of the ranking`);
-  r.rijen = o.top ? sorted.slice(0, o.top) : sorted;
+  r.rijen = rows;
 }
 
 interface AgeAcc {
@@ -609,9 +598,7 @@ function fillOpen(out: Row[], vals: ReadonlyMap<string, OpenValue>, k: string, b
 export function rankBands(rows: Row[], k: string, o: Pick<PopulationInput, "top" | "sortBy" | "ascending">): Row[] {
   if (!o.top && !o.sortBy) return rows;
   const by = o.sortBy === "pct" ? "pct" : k;
-  const sign = o.ascending ? 1 : -1;
-  const sorted = rows.filter((x) => num(x[by]) !== null).sort((a, b) => sign * ((a[by] as number) - (b[by] as number)));
-  return o.top ? sorted.slice(0, o.top) : sorted;
+  return rankOn(rows, by, { ...o, valued: true }).rows;
 }
 
 export interface PyramidInput extends GeoInput, Bounded {

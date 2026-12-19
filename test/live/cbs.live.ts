@@ -93,6 +93,14 @@ export const cases: LiveCase[] = [
     },
   },
   {
+    // 627 buurten of Amsterdam: one URL of about 11.9 k characters gave HTTP 414 (limit about 8 000)
+    name: "query many listed codes (URL length)",
+    async run() {
+      const r = await result("cbs_query", { table: "86165NED", filters: { WijkenEnBuurten: "@GM0363" }, measures: "Aantal inwoners", maxRows: 5_000 });
+      assert(r.rijen.length > 100, `${r.rijen.length} rows`);
+    },
+  },
+  {
     name: "query within provincie",
     async run() {
       const r = await result("cbs_query", { table: "03759ned", level: "gemeente", within: "Utrecht (PV)", period: "2025", measures: "M000352" });

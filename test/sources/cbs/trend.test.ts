@@ -196,7 +196,7 @@ const COUNT: Measure = { id: "M1", key: "bevolking", title: "Bevolking", unit: "
 const TEXT: Measure = { id: "M2", key: "naam", title: "Naam", type: "String" };
 
 function query(measures: Measure[], extra: Partial<Query> = {}): Query {
-  const meta: Meta = { id: "T1", backend: "v4", host: "", catalog: "CBS", title: "T", modified: "", status: "", dims: [SEX, GEO, TIME], measures: [COUNT, TEXT], bron: "" };
+  const meta: Meta = { id: "T1", backend: "v4", host: "", catalog: "CBS", title: "T", modified: "", stamp: "", status: "", dims: [SEX, GEO, TIME], measures: [COUNT, TEXT], bron: "" };
   return { meta, sel: {}, measures, ...extra };
 }
 

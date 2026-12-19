@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { ToolInputError } from "../../../src/core/errors.ts";
 import { parseDefaultSelection } from "../../../src/sources/cbs/meta.ts";
 import { defaultCode, groupCodes, matchCode, resolveMeasures, resolvePeriods, resolveSel, toPeriodCode } from "../../../src/sources/cbs/select.ts";
-import type { CodeList, Dim, Meta } from "../../../src/sources/cbs/types.ts";
+import type { Code, CodeList, Dim, Meta } from "../../../src/sources/cbs/types.ts";
 import { base, slug, splitList } from "../../../src/lib/text.ts";
 import { selCodes } from "../../../src/sources/cbs/query.ts";
 
@@ -142,6 +142,70 @@ describe("selection", () => {
       { id: "H2", title: "Turkije en omgeving" },
     ];
     expect(matchCode(plainDim, codes, "turkije")).toBe("H1");
+  });
+  test("matchCode characterisation: ids in any case, titles, abolished, ambiguous, unknown", () => {
+    const codes = [
+      ...geo.codes,
+      { id: "PV29", title: "Zeeland (PV)", group: "PV" },
+      { id: "GM0877", title: "Zeeland", group: "GMPV30", opgeheven: true as const },
+      { id: "GM0457", title: "Weesp", group: "GMPV27", opgeheven: true as const },
+      { id: "GM0363", title: "Amsterdam", group: "GMPV27" },
+    ];
+    const table: [string, string | "ambiguous" | "unknown"][] = [
+      ["GM0877", "GM0877"],
+      ["gm0877", "GM0877"],
+      [" Gm0363 ", "GM0363"],
+      ["wk036108", "WK036108"],
+      ["Amsterdam", "GM0363"],
+      ["amsterdam", "GM0363"],
+      ["Utrecht", "GM0344"],
+      ["Utrecht (PV)", "PV26"],
+      ["Zeeland", "PV29"],
+      ["Weesp", "GM0457"],
+      ["amersf", "GM0307"],
+      ["Den Haag", "GM0518"],
+      ["Centrum", "ambiguous"],
+      ["Atlantis", "unknown"],
+    ];
+    for (const [q, want] of table) {
+      if (want === "ambiguous") expect(() => matchCode(geoDim, codes, q)).toThrow(/ambiguous/);
+      else if (want === "unknown") expect(() => matchCode(geoDim, codes, q)).toThrow(/not found/);
+      else expect(matchCode(geoDim, codes, q)).toBe(want);
+    }
+  });
+  test("matchCode: a name shared by two current wijken and an abolished gemeente lists only the current ones", () => {
+    const codes = [
+      { id: "GM9999", title: "Centrum", group: "GMPV26", opgeheven: true as const },
+      { id: "WK036108", title: "Centrum", group: null },
+      { id: "WK020001", title: "Centrum", group: null },
+    ];
+    try {
+      matchCode(geoDim, codes, "Centrum");
+      throw new Error("no throw");
+    } catch (e) {
+      expect(e).toBeInstanceOf(ToolInputError);
+      expect((e as ToolInputError).message).toBe('"Centrum" is ambiguous in RegioS');
+      expect((e as ToolInputError).hint).toBe("Candidates: WK036108=Centrum; WK020001=Centrum. Pass a code instead.");
+    }
+  });
+  test("resolveSel: 2 500 ids against 18 606 codes read no title", () => {
+    const codes: Code[] = [];
+    let reads = 0;
+    for (let i = 0; i < 18_606; i++) {
+      const id = `BU${String(i).padStart(8, "0")}`;
+      codes.push({
+        id,
+        get title() {
+          reads++;
+          return `Buurt ${i}`;
+        },
+      });
+    }
+    const input = Array.from({ length: 2_500 }, (_, i) => codes[i * 7]?.id.toLowerCase()).join(",");
+    const sel = resolveSel(geoDim, { codes, groups: [] }, input);
+    expect(sel.codes?.length).toBe(2_500);
+    expect(sel.codes?.[1]).toBe(codes[7]?.id as string);
+    expect(reads).toBe(0);
   });
   test("resolveSel: prefixes, levels, groups, all", () => {
     expect(resolveSel(geoDim, geo, "GM*")).toEqual({ codes: undefined, prefix: ["GM"], wide: true });

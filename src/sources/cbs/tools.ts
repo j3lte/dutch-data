@@ -17,6 +17,7 @@ import { buildQuery, MAX_ROWS, plan, planWithin, run } from "./query.ts";
 import { geoSel, LEVELS, regionLookup } from "./regions.ts";
 import { isGeo, isTime } from "./select.ts";
 import { withTrend } from "./trend.ts";
+import type { Loaded } from "./types.ts";
 
 // ---------- shared field descriptions ----------
 
@@ -186,30 +187,32 @@ interface CountOnly {
   eenheid: string;
   requests: number;
   gebiedenRequests?: number;
+  /** Dimensions the request was split on, comma-separated (v3 reports one). */
   split?: string;
   urls?: string[];
 }
 
 /** filters, plus region/level/within on the geo dimension and period on the time dimension unless filters set them. */
-const queryFilters = Effect.fn("cbs.queryFilters")(function* (input: QueryInput): Effect.fn.Return<Record<string, string>, MetaError, MetaServices> {
+const queryFilters = Effect.fn("cbs.queryFilters")(function* (input: QueryInput): Effect.fn.Return<{ f: Record<string, string>; loaded: Loaded }, MetaError, MetaServices> {
   const f = yield* fromPure(() => parseFilters(input.filters));
   const meta = yield* getMeta(input.table, input.v3);
+  const loaded: Loaded = { meta, cls: {} };
   const keys = new Set(Object.keys(f).map((k) => k.toLowerCase()));
   const g = meta.dims.find(isGeo);
   if (g && !keys.has(g.id.toLowerCase())) {
     // aggregateTo sums gemeenten: no region asked means all of them
     const level = input.level ?? (input.aggregateTo && !input.region && !input.within ? "gemeente" : undefined);
-    const gs = yield* geoSel(meta, { regions: input.region, level, within: input.within });
+    const gs = yield* geoSel(meta, { regions: input.region, level, within: input.within }, loaded);
     if (gs) f[g.id] = gs;
   } else if (!g && (input.region || input.level || input.within)) {
     return yield* inputError(`${meta.id} has no region dimension`, `Dimensions: ${meta.dims.map((d) => d.id).join(", ")}.`);
   }
   const t = meta.dims.find(isTime);
   if (t && input.period && !keys.has(t.id.toLowerCase())) f[t.id] = input.period;
-  return f;
+  return { f, loaded };
 });
 
-/** The size of a query before fetching; aggregateTo adds one Gebieden in Nederland request per classification year. */
+/** The size of a query before fetching; aggregateTo adds the cold Gebieden in Nederland requests of each classification year (an upper bound). */
 const countOnly = Effect.fn("cbs.countOnly")(function* (q: Parameters<typeof plan>[0], agg?: AggSpec): Effect.fn.Return<CountOnly, MetaError, MetaServices> {
   const p = yield* plan(q);
   const out: CountOnly = { schatting: p.estimate, eenheid: q.meta.backend === "v4" ? "observaties" : "rijen", requests: p.urls.length };
@@ -246,12 +249,12 @@ const queryTool = defineTool({
     const table = input.table.trim();
     yield* fromPure(() => checkSortBy(input.sortBy, input.compareTo));
     yield* fromPure(() => checkRateOptions(input));
-    const f = yield* queryFilters({ ...input, table });
-    const cmp = input.compareTo ? yield* compareFilter(table, f, input.compareTo, input.v3) : undefined;
+    const { f, loaded } = yield* queryFilters({ ...input, table });
+    const cmp = input.compareTo ? yield* compareFilter(table, f, input.compareTo, input.v3, loaded) : undefined;
     // with compareTo `top` ranks the change after pairing, with perInhabitant per1000 after the join: never the
     // values server-side
     const clientRank = !!cmp || !!input.perInhabitant || !!input.aggregateTo;
-    const q = yield* buildQuery(table, f, input.measures, { top: clientRank ? undefined : input.top, asc: input.ascending, v3: input.v3 });
+    const q = yield* buildQuery(table, f, input.measures, { top: clientRank ? undefined : input.top, asc: input.ascending, v3: input.v3, loaded });
     // checked before countOnly: an estimate for a call that would be refused helps no one
     if (cmp) yield* fromPure(() => compareMeasure(q.measures, input.sortBy));
     const agg = input.aggregateTo ? yield* fromPure(() => aggregateTarget(q, input.aggregateTo as AggregateTo)) : undefined;

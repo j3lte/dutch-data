@@ -5,7 +5,7 @@ import { Effect } from "effect";
 import { fromPure, inputError } from "../../core/errors.ts";
 import { getJson } from "../../core/http/odata.ts";
 import { norm } from "../../lib/text.ts";
-import { catalog, catalogDerden, searchCatalog, searchDescriptions, type SearchOptions } from "./catalog.ts";
+import { catalog, catalogById, catalogDerden, searchCatalog, searchDescriptions, type SearchOptions } from "./catalog.ts";
 import { CBS, V3_CBS, V3_DERDEN, V4 } from "./http.ts";
 import { getCodes, getDescription, getMeta, type MetaError, type MetaServices } from "./meta.ts";
 import { isGeo, isTime } from "./select.ts";
@@ -78,9 +78,7 @@ const derdenCatalog = Effect.fn("cbs.derdenCatalog")(function* (wanted: string):
  * still nothing, partial title matches. Appends to `hits`.
  */
 function deepSearch(cat: readonly CatEntry[], query: string, hits: CatEntry[], sopts: SearchOptions & { all: boolean; top: number }): Explore<CatEntry[]> {
-  return Effect.map(searchDescriptions(query, sopts.all, sopts.top), (deep) => {
-    const byId = new Map<string, CatEntry>();
-    for (const e of cat) byId.set(e.id.toLowerCase(), e);
+  return Effect.map(Effect.zip(searchDescriptions(query, sopts.all, sopts.top), catalogById()), ([deep, byId]) => {
     const seen = new Set(hits);
     for (const d of deep) {
       const e = byId.get(d.id.toLowerCase());

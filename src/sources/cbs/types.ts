@@ -17,6 +17,8 @@ export interface CatEntry {
   catalog: string;
   /** YYYY-MM-DD, of the backend that serves the table. */
   modified: string;
+  /** The full Modified timestamp: cache validity compares this, so a second publication on the same day invalidates. */
+  stamp: string;
   freq?: string;
   period?: string;
   rows?: number;
@@ -77,6 +79,8 @@ export interface Meta {
   title: string;
   summary?: string;
   modified: string;
+  /** The catalog entry's full Modified timestamp (cache validity). */
+  stamp: string;
   status: string;
   period?: string;
   freq?: string;
@@ -87,6 +91,8 @@ export interface Meta {
   bron: string;
   /** Passed on as `let` (e.g. served from v3 because v4 lags). */
   note?: string;
+  /** Set while fetching only: an optional part failed non-definitively, so this value is answered but never stored. */
+  partial?: true;
 }
 
 export interface CodeList {
@@ -112,6 +118,16 @@ export interface Query {
   top?: { n: number; desc: boolean };
   /** Code lists already loaded by buildQuery (saves re-reading them from the cache). */
   cls?: Record<string, CodeList>;
+}
+
+/**
+ * What a handler has already read for one table, handed down so the next step does not read it again. `cls` is valid
+ * for `meta` only (the same object): a step that switches to another Meta must load its own code lists.
+ */
+export interface Loaded {
+  meta: Meta;
+  /** Code lists by dimension id; a step that loads one adds it. */
+  cls: Record<string, CodeList>;
 }
 
 export interface Column {

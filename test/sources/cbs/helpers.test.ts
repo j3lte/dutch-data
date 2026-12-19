@@ -11,7 +11,7 @@ import { rankRows } from "../../../src/sources/cbs/query.ts";
 import { descendantPrefix, isRegionMatch, regionQuery } from "../../../src/sources/cbs/regions.ts";
 import { childGroups, descendants, levelPrefix, preferCurrent } from "../../../src/sources/cbs/select.ts";
 import type { Code, Group, Result, Row } from "../../../src/sources/cbs/types.ts";
-import { addNote } from "../../../src/sources/cbs/util.ts";
+import { addNote, codeOf, rankOn, withoutKeys } from "../../../src/sources/cbs/util.ts";
 
 describe("pushTo", () => {
   test("groups values per key in insertion order", () => {
@@ -411,5 +411,23 @@ describe("addNote", () => {
     const out: { let?: string } = { ...r };
     addNote(out, note);
     expect(out.let).toBe(want);
+  });
+});
+
+describe("valued / withoutKeys / codeOf", () => {
+  test("rankOn with valued drops rows without a number, and still counts them", () => {
+    const rows: Row[] = [{ a: 1 }, { a: null }, { a: 3 }, { a: "x" }];
+    expect(rankOn(rows, "a", { valued: true })).toEqual({ rows: [{ a: 3 }, { a: 1 }], missing: 2 });
+    expect(rankOn(rows, "a", {}).rows).toHaveLength(4);
+  });
+  test("withoutKeys: the rest and a key over the other values, after the lead", () => {
+    const r: Row = { geo: "GM1", p: "2020", v: 5 };
+    expect(withoutKeys(r, new Set(["geo", "v"]))).toEqual({ rest: { p: "2020" }, key: JSON.stringify(["2020"]) });
+    expect(withoutKeys(r, new Set(["geo"]), ["VR01"])).toEqual({ rest: { p: "2020", v: 5 }, key: JSON.stringify(["VR01", "2020", 5]) });
+  });
+  test("codeOf: the column, else the code fixed in vast", () => {
+    expect(codeOf({ g: "GM1" }, "g", {})).toBe("GM1");
+    expect(codeOf({}, "g", { g: "Amsterdam (GM0363)" })).toBe("GM0363");
+    expect(codeOf({}, undefined, {})).toBeUndefined();
   });
 });

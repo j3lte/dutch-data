@@ -49,6 +49,8 @@ export interface FakeTable {
   lang?: string;
   status?: string;
   modified?: string;
+  /** Time of day of Modified (default 00:00:00): a second publication on the same day. */
+  time?: string;
   period?: string;
   summary?: string;
   description?: string;
@@ -186,7 +188,7 @@ function v3CatalogRow(t: FakeTable) {
     Language: t.lang ?? "nl",
     Catalog: t.catalog ?? (t.backend === "derden" ? "Politie" : "CBS"),
     // a lagging table: the v3 catalog shows a later change than v4
-    Modified: `${t.modified ?? "2026-06-01"}T00:00:00`,
+    Modified: `${t.modified ?? "2026-06-01"}T${t.time ?? "00:00:00"}`,
     Frequency: "Perjaar",
     Period: t.period ?? "2020-2026",
     RecordCount: 100,
@@ -334,7 +336,7 @@ export function fakeCbs(tables: FakeTable[]): (url: URL) => Response | undefined
           Identifier: t.id,
           Title: t.title,
           // v4 lags: an older Modified than the v3 catalog
-          Modified: `${t.backend === "lag" ? "2020-01-01" : (t.modified ?? "2026-06-01")}T00:00:00+01:00`,
+          Modified: `${t.backend === "lag" ? "2020-01-01" : (t.modified ?? "2026-06-01")}T${t.time ?? "00:00:00"}+01:00`,
           Status: t.status ?? "Regulier",
           ObservationCount: 100,
         })),

@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { herindelingen, herindelingenOf } from "../../../src/sources/cbs/herindeling.ts";
-import { json, runTest, world } from "../../support/effect.ts";
+import { Effect } from "effect";
+import { CacheStore } from "../../../src/core/cache/store.ts";
+import { herindelingen, herindelingenMany, herindelingenOf } from "../../../src/sources/cbs/herindeling.ts";
+import { fakeCbs } from "../../fixtures/cbs/fake.ts";
+import { ALL_TABLES } from "../../fixtures/cbs/tables.ts";
+import { json, type Route, runTest, testSession, world } from "../../support/effect.ts";
 
 /** 03759ned's RegioS descriptions as published (2026-12-18), shortened. */
 const AMSTERDAM =
@@ -19,11 +23,65 @@ describe("herindelingen", () => {
   });
 });
 
+/** 03759ned's RegioSCodes: every GM code with its description, answering the startswith filter like CBS. */
+const DESC: Record<string, string> = { GM0363: AMSTERDAM, GM1992: VOORNE };
+function regioCodes(): Route {
+  const cbs = fakeCbs(ALL_TABLES);
+  return (u) => {
+    if (!u.pathname.endsWith("/03759ned/RegioSCodes")) return cbs(u);
+    const rows = ["GM0307", "GM0344", "GM0363", "GM1992"].map((id) => ({ Identifier: id, Description: DESC[id] ?? null }));
+    return json({ value: rows });
+  };
+}
+const herCalls = () => world().calls.filter((c) => c.url.includes("/03759ned/RegioSCodes"));
+
 describe("herindelingenOf", () => {
-  test("one filtered RegioSCodes request, cached", async () => {
-    const route = (u: URL) => (u.pathname.endsWith("/RegioSCodes") ? json({ value: [{ Identifier: "GM0363", Description: AMSTERDAM }] }) : undefined);
-    const r = await runTest(herindelingenOf("GM0363"), { route });
+  test("one startswith(Identifier,'GM') RegioSCodes request for every gemeente", async () => {
+    const r = await runTest(herindelingenOf("GM0363"), { route: regioCodes() });
     expect(r).toEqual([{ datum: "2022-03-24", codes: ["GM0363", "GM0457"] }]);
-    expect(new URL(world().calls[0]?.url ?? "").searchParams.get("$filter")).toBe("Identifier eq 'GM0363'");
+    expect(herCalls()).toHaveLength(1);
+    expect(new URL(herCalls()[0]?.url ?? "").searchParams.get("$filter")).toBe("startswith(Identifier,'GM')");
+  });
+  test("a gemeente without herindelingen, or unknown: empty", async () => {
+    expect(await runTest(herindelingenOf("GM0344"), { route: regioCodes() })).toEqual([]);
+    expect(await runTest(herindelingenOf("GM9999"), { route: regioCodes() })).toEqual([]);
+  });
+});
+
+describe("herindelingen cache sharing", () => {
+  test("herindelingenOf and herindelingenMany for other codes share one request", async () => {
+    const s = testSession({ route: regioCodes() });
+    try {
+      await s.run(herindelingenOf("GM0363"));
+      const many = await s.run(herindelingenMany(["GM1992", "GM0344", "GM0363"]));
+      expect([...many.keys()].sort()).toEqual(["GM0363", "GM1992"]);
+      await s.run(herindelingenOf("GM1992"));
+      expect(s.world.calls.filter((c) => c.url.includes("/03759ned/RegioSCodes"))).toHaveLength(1);
+    } finally {
+      await s.dispose();
+    }
+  });
+  test("a new Modified stamp on 03759ned refetches the herindelingen", async () => {
+    const s = testSession({ route: regioCodes() });
+    try {
+      await s.run(herindelingenOf("GM0363"));
+      const stored = await s.run(
+        Effect.gen(function* () {
+          const row = yield* (yield* CacheStore).get("cbs", "herindelingen2:03759ned");
+          expect(row).toBeDefined();
+          return row!;
+        }),
+      );
+      const body = JSON.parse(stored.read()!) as { stamp: string; byCode: Record<string, unknown> };
+      expect(Object.keys(body.byCode).sort()).toEqual(["GM0363", "GM1992"]);
+      await s.run(herindelingenOf("GM0363"));
+      expect(s.world.calls.filter((c) => c.url.includes("/03759ned/RegioSCodes"))).toHaveLength(1);
+      // the table changed upstream: the stored Modified is older than the catalog's
+      await s.run(Effect.flatMap(CacheStore, (st) => st.put("cbs", { ...stored, body: JSON.stringify({ ...body, stamp: "2000-01-01T00:00:00" }) })));
+      await s.run(herindelingenOf("GM0363"));
+      expect(s.world.calls.filter((c) => c.url.includes("/03759ned/RegioSCodes"))).toHaveLength(2);
+    } finally {
+      await s.dispose();
+    }
   });
 });

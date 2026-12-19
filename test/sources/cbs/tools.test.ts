@@ -5,7 +5,9 @@
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Effect, Schema } from "effect";
+import { TestClock } from "effect/testing";
 import { BUDGETS, wireToolsOf } from "../../../scripts/tool-size.ts";
+import { Cache } from "../../../src/core/cache/cache.ts";
 import { CacheStore } from "../../../src/core/cache/store.ts";
 import { ToolInputError } from "../../../src/core/errors.ts";
 import { UpstreamSettings } from "../../../src/core/http/settings.ts";
@@ -15,9 +17,12 @@ import type { ToolDef, ToolServices } from "../../../src/core/tool.ts";
 import { formatResult } from "../../../src/format.ts";
 import { CBS_MAX_BYTES, CBS_TIMEOUT_MS } from "../../../src/sources/cbs/http.ts";
 import { source } from "../../../src/sources/cbs/index.ts";
+import { getMeta } from "../../../src/sources/cbs/meta.ts";
+import { buildQuery, plan, run } from "../../../src/sources/cbs/query.ts";
 import type { Result } from "../../../src/sources/cbs/types.ts";
+import { GEBIEDEN_REQUESTS_PER_YEAR } from "../../../src/sources/cbs/aggregate.ts";
 import { fakeCbs } from "../../fixtures/cbs/fake.ts";
-import { ALL_TABLES } from "../../fixtures/cbs/tables.ts";
+import { ALL_TABLES, POLITIE } from "../../fixtures/cbs/tables.ts";
 import { drive, json, testSession, type FetchCall, type Route, type TestSession } from "../../support/effect.ts";
 import { expectParity } from "../../support/parity.ts";
 
@@ -745,7 +750,7 @@ describe("Effect port", () => {
   });
   test("metadata is used only while its Modified matches the catalog's (CacheRoute.valid)", async () => {
     const title = (await call<{ titel: string }>("cbs_table_info", { table: "03759ned" })).titel;
-    const metaCalls = () => calls.filter((c) => c.url.endsWith("/03759ned/Properties")).length;
+    const metaCalls = () => calls.filter((c) => c.url.includes("/03759ned/Properties")).length;
     expect(metaCalls()).toBe(1);
     const stored = await session.run(
       Effect.gen(function* () {
@@ -761,9 +766,26 @@ describe("Effect port", () => {
     expect((await call<{ titel: string }>("cbs_table_info", { table: "03759ned" })).titel).toBe("Stored copy");
     expect(metaCalls()).toBe(1);
     // an older Modified (the table changed upstream): refetched although still fresh
-    const old = { ...same, modified: "2000-01-01" };
+    const old = { ...same, stamp: "2000-01-01T00:00:00" };
     await session.run(Effect.flatMap(CacheStore, (s) => s.put("cbs", { ...stored, body: JSON.stringify(old) })));
     expect((await call<{ titel: string }>("cbs_table_info", { table: "03759ned" })).titel).toBe(title);
+    expect(metaCalls()).toBe(2);
+  });
+  test("a second publication on the same day invalidates the stored metadata", async () => {
+    // the catalog says 12:30 on the day the stored row was made at 00:00
+    route = fakeCbs(ALL_TABLES.map((t) => (t.id === "03759ned" ? { ...t, time: "12:30:00" } : t)));
+    await call("cbs_table_info", { table: "03759ned" });
+    const metaCalls = () => calls.filter((c) => c.url.includes("/03759ned/Properties")).length;
+    expect(metaCalls()).toBe(1);
+    const stored = await session.run(Effect.flatMap(CacheStore, (st) => st.get("cbs", "meta:v4:03759ned")));
+    const body = JSON.parse(stored!.read()!) as { stamp: string; modified: string };
+    expect(body.stamp).toMatch(/^2026-06-01T12:30:00/);
+    expect(body.modified).toBe("2026-06-01");
+    await call("cbs_table_info", { table: "03759ned" });
+    expect(metaCalls()).toBe(1);
+    const earlier = { ...body, stamp: "2026-06-01T00:00:00+01:00" };
+    await session.run(Effect.flatMap(CacheStore, (st) => st.put("cbs", { ...stored!, body: JSON.stringify(earlier) })));
+    await call("cbs_table_info", { table: "03759ned" });
     expect(metaCalls()).toBe(2);
   });
   test("a stored code list past its TTL answers an upstream 503, with a stale line", async () => {
@@ -791,6 +813,91 @@ describe("Effect port", () => {
     const n = calls.length;
     await call("cbs_table_info", { table: "03759ned" });
     expect(calls.slice(n).some((c) => c.url.includes("ODataCatalog") || c.url.endsWith("/CBS/Datasets?$select=Identifier%2CModified%2CStatus%2CObservationCount"))).toBe(false);
+  });
+});
+
+describe("degraded metadata is never stored", () => {
+  /** One attempt per request: the failing part costs no backoff. */
+  const once = Effect.provideService(UpstreamSettings, { ...UpstreamSettings.defaultValue(), retries: 0, backoffMs: 1 });
+  /** The handler under `once` (callE's own fastRetry would win over an outer provide). */
+  const run = (name: string, input: Record<string, unknown>) =>
+    session.run(Effect.flatMap(Schema.decodeUnknownEffect(tool(name).parameters as never)(input) as Effect.Effect<never>, (i) => tool(name).handler(i)).pipe(once));
+  const info = () => run("cbs_table_info", { table: "37259ned" }) as Promise<{ measures: { groep: string | null }[] }>;
+  const groupCalls = (part: string) => calls.filter((c) => c.url.includes(`/${part}`)).length;
+  const fakeRoute = (): Route => fakeCbs(ALL_TABLES);
+
+  test("a MeasureGroups request that fails is answered, not stored: the next call asks again", async () => {
+    const healthy = fakeRoute();
+    route = (u, c) => (u.href.includes("/MeasureGroups") ? new Response("down", { status: 503 }) : healthy(u, c));
+    const degraded = await info();
+    expect(degraded.measures.every((m) => m.groep === null)).toBe(true);
+    expect(groupCalls("MeasureGroups")).toBe(1);
+    expect(JSON.stringify(degraded)).not.toContain("partial");
+    route = healthy;
+    const whole = await info();
+    expect(groupCalls("MeasureGroups")).toBe(2);
+    expect(whole.measures.some((m) => m.groep !== null)).toBe(true);
+    await info();
+    expect(groupCalls("MeasureGroups")).toBe(2); // the complete value is stored
+  });
+  test("a 404 on an optional part is stored as empty: no second request", async () => {
+    const healthy = fakeRoute();
+    route = (u, c) => (u.href.includes("/MeasureGroups") ? new Response("no", { status: 404 }) : healthy(u, c));
+    const first = await info();
+    expect(first.measures.every((m) => m.groep === null)).toBe(true);
+    await info();
+    expect(groupCalls("MeasureGroups")).toBe(1);
+  });
+  const codes = () => run("cbs_codes", { table: "03759ned", dimension: "RegioS" });
+  const abolishedCalls = () => calls.filter((c) => c.url.includes("Opgeheven")).length;
+
+  test("a refused abolished filter (500 not supported) is definitive: the code list is stored", async () => {
+    const healthy = fakeRoute();
+    route = (u, c) => (u.href.includes("Opgeheven") ? json({ error: { message: "Filter not supported" } }, 500) : healthy(u, c));
+    await codes();
+    expect(abolishedCalls()).toBe(1);
+    const n = calls.length;
+    await codes();
+    expect(calls.length).toBe(n);
+  });
+  test("an abolished filter that fails with a 503 is not stored: the next call asks again", async () => {
+    const healthy = fakeRoute();
+    route = (u, c) => (u.href.includes("Opgeheven") ? new Response("down", { status: 503 }) : healthy(u, c));
+    await codes();
+    expect(abolishedCalls()).toBe(1);
+    route = healthy;
+    await codes();
+    expect(abolishedCalls()).toBe(2);
+    await codes();
+    expect(abolishedCalls()).toBe(2);
+  });
+  test("a body that is not JSON on an optional part is partial, not stored", async () => {
+    const healthy = fakeRoute();
+    route = (u, c) => (u.href.includes("/MeasureGroups") ? new Response("<html>maintenance</html>", { status: 200, headers: { "content-type": "text/html" } }) : healthy(u, c));
+    await info();
+    route = healthy;
+    await info();
+    expect(groupCalls("MeasureGroups")).toBe(2);
+  });
+  test("getMeta hands callers a Meta without the partial marker", async () => {
+    const healthy = fakeRoute();
+    route = (u, c) => (u.href.includes("/MeasureGroups") ? new Response("down", { status: 503 }) : healthy(u, c));
+    const meta = await session.run(getMeta("37259ned").pipe(once));
+    expect(meta.id).toBe("37259ned");
+    expect("partial" in meta).toBe(false);
+  });
+  test("a v3 CategoryGroups request that fails keeps the code list out of the cache", async () => {
+    const healthy = fakeRoute();
+    route = (u, c) => (u.href.includes("/CategoryGroups") ? new Response("down", { status: 503 }) : healthy(u, c));
+    const v3Table = ALL_TABLES.find((t) => t.backend === "v3")!;
+    const v3 = () => run("cbs_codes", { table: v3Table.id, dimension: v3Table.dims[0]!.id });
+    await v3();
+    expect(groupCalls("CategoryGroups")).toBe(1);
+    route = healthy;
+    await v3();
+    expect(groupCalls("CategoryGroups")).toBe(2);
+    await v3();
+    expect(groupCalls("CategoryGroups")).toBe(2);
   });
 });
 
@@ -968,9 +1075,9 @@ describe("perInhabitant", () => {
     expect(decodeURIComponent(pu.searchParams.get("$filter") ?? "")).toContain("Perioden eq '2025JJ00'");
     const du = new URL(observationCalls().find((c) => c.url.includes("84000NED"))?.url ?? "");
     expect(du.searchParams.get("$top")).toBeNull();
-    // the population is cached: the next ranking only fetches its data
+    // the population is cached: another ranking (other regions: a new page) only fetches its data
     const m = observationCalls().length;
-    const low = await call("cbs_query", { ...Q, period: "2025", top: 1, ascending: true, sortBy: "per1000", minInhabitants: 0 });
+    const low = await call("cbs_query", { ...Q, region: "GM1714,GM0344", period: "2025", top: 1, ascending: true, sortBy: "per1000", minInhabitants: 0 });
     expect(low.rijen.map((x) => x.RegioS)).toEqual(["GM1714"]);
     expect(observationCalls().length - m).toBe(1);
   });
@@ -1107,7 +1214,7 @@ describe("aggregateTo", () => {
     expect(r.let).toContain("other member gemeenten");
     const her = calls.slice(n).filter((c) => c.url.includes("/RegioSCodes") && c.url.includes("03759ned"));
     expect(her.length).toBe(1);
-    expect(decodeURIComponent(her[0]?.url ?? "")).toContain("Identifier in (");
+    expect(decodeURIComponent(her[0]?.url ?? "")).toContain("startswith(Identifier,'GM')");
   });
   test("a year before the first loadable Gebieden in Nederland (2013) is refused before any data request", async () => {
     await call("cbs_table_info", { table: "85999NED" });
@@ -1141,9 +1248,24 @@ describe("aggregateTo", () => {
     await expect(call("cbs_query", { ...Q, period: "2025,2026", maxRows: 9 })).rejects.toThrow(/up to 10 rows/);
     const c = await call<{ schatting: number; requests: number; gebiedenRequests: number }>("cbs_query", { ...Q, period: "2025,2026", countOnly: true });
     expect(c.schatting).toBe(10);
-    // one data request plus one Gebieden in Nederland per classification year
-    expect(c.gebiedenRequests).toBe(2);
-    expect(c.requests).toBe(3);
+    // one data request plus the cold requests of one Gebieden in Nederland per classification year
+    expect(c.gebiedenRequests).toBe(2 * GEBIEDEN_REQUESTS_PER_YEAR.length);
+    expect(c.requests).toBe(1 + c.gebiedenRequests);
+  });
+  test.each([
+    ["one classification year", "2026", 1],
+    ["two classification years", "2025,2026", 2],
+  ])("countOnly.gebiedenRequests equals the requests a cold aggregateTo makes: %s", async (_name, period, years) => {
+    const est = await call<{ gebiedenRequests: number }>("cbs_query", { ...Q, period, countOnly: true });
+    expect(est.gebiedenRequests).toBe(years * GEBIEDEN_REQUESTS_PER_YEAR.length);
+    const n = calls.length;
+    await call("cbs_query", { ...Q, period });
+    const made = calls.slice(n).filter((c) => /(86247NED|86059NED)/.test(c.url));
+    expect(made.length).toBe(est.gebiedenRequests);
+    // warm: the same query makes none of them
+    const m = calls.length;
+    await call("cbs_query", { ...Q, period });
+    expect(calls.slice(m).filter((c) => /(86247NED|86059NED)/.test(c.url))).toEqual([]);
   });
   test("refused before any data request: a rate measure, a provincie selection, no region dimension, top over two periods", async () => {
     await call("cbs_table_info", { table: "85999NED" });
@@ -1159,5 +1281,204 @@ describe("aggregateTo", () => {
     expect(observationCalls().length).toBe(n);
     const e = await outcome("cbs_query", { ...Q, measures: "M2" });
     expect(e.text).toContain("aggregateTo sums counts");
+  });
+});
+
+describe("v3 CategoryGroups are requested once per table", () => {
+  const five = (): typeof POLITIE => ({
+    ...POLITIE,
+    id: "47099NED",
+    dims: [
+      ...POLITIE.dims,
+      { id: "Extra1", kind: "Dimension", codes: [{ id: "A", title: "A" }] },
+      { id: "Extra2", kind: "Dimension", codes: [{ id: "B", title: "B" }] },
+    ],
+  });
+  test("a cold v3 table with 5 dimensions requests CategoryGroups once", async () => {
+    const t = five();
+    route = fakeCbs([...ALL_TABLES, t]);
+    for (const d of t.dims) await call("cbs_codes", { table: t.id, dimension: d.id });
+    expect(calls.filter((c) => c.url.includes("/CategoryGroups")).length).toBe(1);
+    // warm: no more requests
+    const n = calls.length;
+    for (const d of t.dims) await call("cbs_codes", { table: t.id, dimension: d.id });
+    expect(calls.length).toBe(n);
+  });
+  test("the dimensions asked in parallel share one CategoryGroups request", async () => {
+    const t = five();
+    route = fakeCbs([...ALL_TABLES, t]);
+    await session.run(drive(Effect.all(t.dims.map((d) => callE("cbs_codes", { table: t.id, dimension: d.id })), { concurrency: "unbounded" })));
+    expect(calls.filter((c) => c.url.includes("/CategoryGroups")).length).toBe(1);
+  });
+});
+
+describe("v4 Properties are selected", () => {
+  const propertyCalls = () => calls.filter((c) => c.url.includes("/Properties"));
+  test("metaV4 requests Properties with the fields it reads, not LongDescription", async () => {
+    await call("cbs_table_info", { table: "03759ned" });
+    const urls = propertyCalls().map((c) => decodeURIComponent(c.url));
+    expect(urls).toHaveLength(1);
+    expect(urls[0]).toContain("$select=Title,Summary,Status,TemporalCoverage,Frequency");
+    expect(urls[0]).not.toContain("LongDescription");
+  });
+  test("cbs_methodology selects LongDescription only", async () => {
+    await call("cbs_methodology", { table: "03759ned" });
+    const urls = propertyCalls().map((c) => decodeURIComponent(c.url));
+    expect(urls.some((u) => u.endsWith("$select=LongDescription"))).toBe(true);
+    expect(urls.filter((u) => !u.includes("$select="))).toEqual([]);
+  });
+});
+
+describe("one cbs_query reads metadata once", () => {
+  /** The `cached` keys one call asks for, in order. */
+  async function cachedKeys(name: string, input: Record<string, unknown>): Promise<string[]> {
+    const keys: string[] = [];
+    const counted = Effect.flatMap(Cache, (real) =>
+      Effect.provideService(callE(name, input), Cache, {
+        cached: (r, f) => {
+          keys.push(r.key);
+          return real.cached(r, f);
+        },
+      }),
+    );
+    await session.run(drive(counted));
+    return keys;
+  }
+  const count = (keys: string[], prefix: string) => keys.filter((k) => k.startsWith(prefix)).length;
+
+  test("a cold query with a level reads the meta row and each code list once", async () => {
+    const keys = await cachedKeys("cbs_query", { table: "03759ned", level: "gemeente", measures: "M000352" });
+    expect(count(keys, "meta:")).toBe(1);
+    for (const d of ["BurgerlijkeStaat", "Geslacht", "Leeftijd", "RegioS", "Perioden"]) expect(count(keys, `codes2:v4:03759ned:${d}`), d).toBe(1);
+  });
+  test("compareTo reads the time code list once too", async () => {
+    const keys = await cachedKeys("cbs_query", { table: "03759ned", level: "gemeente", measures: "M000352", period: "2026", compareTo: "2024" });
+    expect(count(keys, "meta:")).toBe(1);
+    expect(count(keys, "codes2:v4:03759ned:Perioden")).toBe(1);
+    expect(count(keys, "codes2:v4:03759ned:RegioS")).toBe(1);
+  });
+  test("a v3 meta that v4 replaces (measures are v4 ids): the v4 path reads its own meta and code lists", async () => {
+    const base = fakeCbs(ALL_TABLES);
+    // v3 names its measures otherwise, so the v4 measure id only resolves on v4
+    route = async (u) => {
+      const r = base(u);
+      if (!u.pathname.includes("/ODataApi/OData/85322NED/DataProperties") || !r) return r;
+      const body = (await r.json()) as { value: { Type: string }[] };
+      return json({ value: body.value.map((p) => (p.Type === "Topic" ? { ...p, Key: "Other_1", Title: "Anders" } : p)) });
+    };
+    const keys = await cachedKeys("cbs_query", { table: "85322NED", filters: { Marges: "MW00000" }, measures: "TotaalSlachtoffers_1", period: "2025", compareTo: "2023" });
+    expect(keys.filter((k) => k.startsWith("meta:"))).toEqual(["meta:v3:85322NED", "meta:v4:85322NED"]);
+    expect(keys.filter((k) => k.startsWith("codes2:v3:"))).toEqual(["codes2:v3:85322NED:Perioden"]);
+    const v4 = keys.filter((k) => k.startsWith("codes2:v4:"));
+    expect(v4.sort()).toEqual(["codes2:v4:85322NED:Marges", "codes2:v4:85322NED:Perioden", "codes2:v4:85322NED:RegioS"]);
+  });
+});
+
+describe("observation pages are cached for 6 hours", () => {
+  const args = { table: "03759ned", region: "NL01", filters: { Geslacht: "3000,4000" }, period: "2026" };
+  const SIX_H_MS = 6 * 3_600_000;
+
+  /** The query, its plan and run, in one session (the fixture's meta carries its Modified). */
+  function prepared() {
+    return session.run(
+      drive(
+        Effect.gen(function* () {
+          const q = yield* buildQuery("03759ned", { RegioS: "NL01", Geslacht: "3000,4000", Perioden: "2026" }, "M000352");
+          return { q, p: yield* plan(q) };
+        }),
+      ),
+    );
+  }
+
+  test("the same cbs_query twice makes one observation request", async () => {
+    const a = await call("cbs_query", args);
+    expect(observationCalls()).toHaveLength(1);
+    const b = await call("cbs_query", args);
+    expect(observationCalls()).toHaveLength(1);
+    expect(b).toEqual(a);
+  });
+  test("a new Modified stamp makes a new request", async () => {
+    const { q, p } = await prepared();
+    await session.run(drive(run(q, p)));
+    await session.run(drive(run(q, p)));
+    expect(observationCalls()).toHaveLength(1);
+    await session.run(drive(run({ ...q, meta: { ...q.meta, stamp: "2099-01-01T00:00:00" } }, p)));
+    expect(observationCalls()).toHaveLength(2);
+  });
+  test("the key is obs:<full Modified stamp>:<url>", async () => {
+    const keys: string[] = [];
+    const spy = Effect.flatMap(Cache, (real) => Effect.provideService(callE("cbs_query", args), Cache, { cached: (r, f) => (keys.push(r.key), real.cached(r, f)) }));
+    await session.run(drive(spy));
+    const { q } = await prepared();
+    const obs = keys.filter((k) => k.startsWith("obs:"));
+    expect(obs).toHaveLength(1);
+    expect(obs[0]).toStartWith(`obs:${q.meta.stamp}:https://`);
+    expect(obs[0]).toContain("/Observations");
+  });
+  test("observation pages answer an upstream failure from the store for 24 h at most", async () => {
+    const routes: { key: string; staleSeconds?: number }[] = [];
+    const spy = Effect.flatMap(Cache, (real) => Effect.provideService(callE("cbs_query", args), Cache, { cached: (r, f) => (routes.push(r), real.cached(r, f)) }));
+    await session.run(drive(spy));
+    const obs = routes.filter((r) => r.key.startsWith("obs:"));
+    expect(obs).toHaveLength(1);
+    expect(obs[0]?.staleSeconds).toBe(86_400);
+  });
+  test("a page above the v4 page size is not cached", async () => {
+    const { q, p } = await prepared();
+    const big = { ...p, estimate: 300_000 };
+    await session.run(drive(run(q, big)));
+    await session.run(drive(run(q, big)));
+    expect(observationCalls()).toHaveLength(2);
+  });
+  test("the bypass looks at each request: three chunks of 83 000 are all cached", async () => {
+    const { q, p } = await prepared();
+    const u = p.urls[0] as string;
+    const chunks = { ...p, urls: [1, 2, 3].map((i) => `${u}&chunk=${i}`), estimate: 250_000 };
+    await session.run(drive(run(q, chunks)));
+    expect(observationCalls()).toHaveLength(3);
+    await session.run(drive(run(q, chunks)));
+    expect(observationCalls()).toHaveLength(3);
+  });
+  test("a top 10 over a large selection is small, so it is cached", async () => {
+    const top = await session.run(
+      drive(
+        Effect.gen(function* () {
+          const q = yield* buildQuery("03759ned", { RegioS: "NL01", Geslacht: "3000,4000", Perioden: "2026" }, "M000352", { top: 10 });
+          return { q, p: { ...(yield* plan(q)), estimate: 300_000 } };
+        }),
+      ),
+    );
+    await session.run(drive(run(top.q, top.p)));
+    await session.run(drive(run(top.q, top.p)));
+    expect(observationCalls()).toHaveLength(1);
+  });
+  test("a body of 2 MB or more is answered but not stored", async () => {
+    const base = fakeCbs(ALL_TABLES);
+    route = async (u) => {
+      const r = base(u);
+      if (!r || !u.pathname.endsWith("/Observations")) return r;
+      const body = (await r.json()) as { value: Record<string, unknown>[] };
+      if (body.value[0]) body.value[0].Pad = "x".repeat(2_100_000);
+      return json(body);
+    };
+    const a = await call("cbs_query", args);
+    await call("cbs_query", args);
+    expect(observationCalls()).toHaveLength(2);
+    expect(a.rijen.length).toBeGreaterThan(0);
+  });
+  test("a stored page expires after 6 hours", async () => {
+    await call("cbs_query", args);
+    await session.run(TestClock.adjust(SIX_H_MS - 60_000));
+    await call("cbs_query", args);
+    expect(observationCalls()).toHaveLength(1);
+    await session.run(TestClock.adjust(61_000));
+    await call("cbs_query", args);
+    expect(observationCalls()).toHaveLength(2);
+  });
+  test("cbs_raw is never cached", async () => {
+    const raw = { path: "CBS/03759ned/Observations", params: { $top: 1 } };
+    await call("cbs_raw", raw);
+    await call("cbs_raw", raw);
+    expect(observationCalls()).toHaveLength(2);
   });
 });

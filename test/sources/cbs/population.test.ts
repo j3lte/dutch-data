@@ -70,7 +70,10 @@ describe("populationOf request planning", () => {
   test("a code without a value in its year is filled from every year since 2012 (a second request)", async () => {
     const pop = await session.run(populationOf(["GM0344", "GM0001"], [2025]));
     expect(popCalls()).toHaveLength(2);
-    expect(filterOf(popCalls()[1])).toContain("RegioS eq 'GM0001'");
+    // the same level key as any gemeente lookup, with every year since 2012
+    const gap = filterOf(popCalls()[1]);
+    expect(gap).toContain("startswith(RegioS,'GM')");
+    expect(gap).toContain("'2024JJ00','2025JJ00','2026JJ00'");
     expect(pop.get("GM0001", 2025)).toBeNull();
   });
   test("a second lookup of the same regions and years comes from the cache", async () => {
@@ -84,5 +87,67 @@ describe("populationOf request planning", () => {
     expect(pop.year("BU0363AB01", 2023)).toBe(2026);
     const kwb = session.world.calls.filter((c) => c.url.includes("86358NED") && c.url.includes("/Observations"));
     expect(filterOf(kwb[0])).toContain("startswith(WijkenEnBuurten,'BU0363')");
+  });
+  test("the same gemeenten in another order make one upstream request", async () => {
+    await session.run(populationOf(["GM0363", "GM0344"], [2025]));
+    await session.run(populationOf(["GM0344", "GM0363"], [2025]));
+    expect(popCalls()).toHaveLength(1);
+  });
+  test("a call for some gemeenten and one for others share the level fetch", async () => {
+    const a = await session.run(populationOf(["GM0363", "GM0344"], [2025]));
+    const b = await session.run(populationOf(["GM0307", "GM0518"], [2025]));
+    expect(popCalls()).toHaveLength(1);
+    expect(filterOf(popCalls()[0])).toContain("startswith(RegioS,'GM')");
+    expect(a.get("GM0344", 2025)).toBe(1696);
+    expect(b.get("GM0307", 2025)).not.toBeNull();
+  });
+  test("a call for years already stored makes no request; a partly stored one makes one for the level", async () => {
+    await session.run(populationOf(["GM0363"], [2024, 2026]));
+    expect(popCalls()).toHaveLength(1);
+    await session.run(populationOf(["GM0363"], [2026]));
+    await session.run(populationOf(["GM0363"], [2024]));
+    expect(popCalls()).toHaveLength(1);
+  });
+  test("a cold call over several years is one request per level", async () => {
+    await session.run(populationOf(["GM0363", "PV26"], [2024, 2026]));
+    expect(popCalls()).toHaveLength(2);
+  });
+  test("a call for listed gemeenten after the whole level reuses it, in any year order", async () => {
+    await session.run(populationOf(["GM0363"], [2026, 2024], "GM"));
+    await session.run(populationOf(["GM0344"], [2024, 2026]));
+    expect(popCalls()).toHaveLength(1);
+  });
+  test("gemeenten and a province: one fetch per level present", async () => {
+    await session.run(populationOf(["GM0363", "PV26", "PV29"], [2025]));
+    await session.run(populationOf(["PV29", "GM0344"], [2025]));
+    const levels = popCalls().map((c) => /startswith\(RegioS,'(\w+)'\)/.exec(filterOf(c))?.[1]);
+    expect(levels.sort()).toEqual(["GM", "PV"]);
+  });
+  test("wijken/buurten codes are sorted in the cache key: another order is one request", async () => {
+    await session.run(populationOf(["BU0363AB01", "BU03440532"], [2023]));
+    await session.run(populationOf(["BU03440532", "BU0363AB01"], [2023]));
+    const kwb = session.world.calls.filter((c) => c.url.includes("86358NED") && c.url.includes("/Observations"));
+    expect(kwb).toHaveLength(1);
+  });
+  test("the requests of different levels run concurrently", async () => {
+    let inFlight = 0;
+    let peak = 0;
+    const cbs = fakeCbs(ALL_TABLES);
+    const s = testSession({
+      route: async (u) => {
+        if (!u.pathname.includes("/03759ned/Observations")) return cbs(u);
+        peak = Math.max(peak, ++inFlight);
+        // a few turns of the event loop (no timer): a sequential caller never has a second request in flight
+        for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+        inFlight--;
+        return cbs(u);
+      },
+    });
+    try {
+      await s.run(populationOf(["GM0363", "PV26", "NL01"], [2025]));
+      expect(peak).toBe(3);
+    } finally {
+      await s.dispose();
+    }
   });
 });

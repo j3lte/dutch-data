@@ -5,15 +5,16 @@
  * code lists.
  */
 import { Effect } from "effect";
-import type { Cache } from "../../core/cache/cache.ts";
+import { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, UpstreamError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { and, lit, qs, type RawRow } from "../../lib/odata.ts";
 import { V3_CAP, v3Fetch } from "./v3.ts";
 import { CBS, SOURCE_ID, V4_PAGE, v4All, v4Parallel, type CbsError } from "./http.ts";
-import { getCodes, getMeta, v4Base, type MetaError, type MetaServices } from "./meta.ts";
+import { getCodes, getMeta, loadedCodes, v4Base, type MetaError, type MetaServices } from "./meta.ts";
 import { defaultCode, isTime, pad, resolveMeasures, resolveSel } from "./select.ts";
-import type { Cell, CodeList, Column, Dim, Measure, Meta, Query, Result, Row, Sel } from "./types.ts";
+import type { Cell, CodeList, Column, Dim, Loaded, Measure, Meta, Query, Result, Row, Sel } from "./types.ts";
+import { rankOn } from "./util.ts";
 
 const PROVISIONAL = /voorlopig|nader voorlopig|provisional/i;
 
@@ -47,7 +48,7 @@ export interface Plan {
   counts: Record<string, number>;
   /** Rows of the pivoted result before `top`: one per combination of the selected codes. */
   rows: number;
-  /** Dimension the request was split on. */
+  /** Dimensions the request was split on, comma-separated (v4 can split on several; v3 reports one). */
   split?: string;
 }
 
@@ -110,7 +111,27 @@ interface UrlContext {
   varying: string[];
 }
 
-/** Compile a query into the fewest requests; split on the largest code list when over the page/cap size. */
+type Sizes = Pick<Plan, "estimate" | "counts" | "rows">;
+type SelMap = Record<string, Sel>;
+
+/**
+ * Longest v4 request URL we send, measured as the host sees it (`urlLength`: quotes are sent as %27).
+ * The host's limit lies between 8 139 (HTTP 200) and 9 339 (414); 8 000 is the last safe bound below a proven 200.
+ * It is not recorded whether those two probes measured raw or encoded length. Later probes (2026-12-19, 86165NED)
+ * with a `String.length` of 7 988 and 8 588, about 10 100 and 10 800 encoded, both gave 414. After the fix,
+ * 86165NED `@GM0363` sends 2 chunks of 6 016 and 5 993 encoded characters, and both answer 200.
+ * The `v4Parallel` suffix (about 60 characters) fits inside the margin.
+ */
+export const V4_URL_MAX = 8_000;
+
+/** Characters of the URL on the wire: `new URL` percent-encodes the quotes of every code literal (`'` → `%27`). */
+export function urlLength(url: string): number {
+  return new URL(url).href.length;
+}
+/** Most requests one query is split into. */
+const MAX_REQUESTS = 40;
+
+/** Compile a query into the fewest requests; split on the largest code list when over the page/cap size or the URL limit. */
 export function compile(q: Query, cls: Record<string, CodeList>): Plan {
   const { meta } = q;
   const counts = new Map<string, number>();
@@ -118,32 +139,171 @@ export function compile(q: Query, cls: Record<string, CodeList>): Plan {
   let rows = 1;
   for (const n of counts.values()) rows *= n;
   const estimate = meta.backend === "v4" ? rows * q.measures.length : rows;
-  const sizes = { estimate, counts: Object.fromEntries(counts), rows };
-  const cap = meta.backend === "v4" ? V4_PAGE : V3_CAP;
+  const sizes: Sizes = { estimate, counts: Object.fromEntries(counts), rows };
   // Columns come from the whole query, not from one request's chunk: a split chunk can hold a single code of
   // a dimension that still varies across the query, and leaving it out of $select merges rows of all chunks.
   const varying = meta.dims.filter((d) => counts.get(d.id) !== 1).map((d) => d.id);
   const ctx: UrlContext = { q, cls, varying };
-  if (estimate <= cap || q.top) return { urls: [requestUrl(ctx, q.sel)], ...sizes };
-  // Too big for one page/call. v4: split an explicitly listed dimension into parallel chunks when the URLs stay
-  // short, else follow nextLink pages of 100 000. v3: go straight to the ODataFeed (pages of 10 000) with the
-  // original filter — OR-lists of thousands of padded keys get the connection reset.
-  const single = requestUrl(ctx, q.sel);
-  const fallback = meta.backend === "v3" ? single.replace("/ODataApi/", "/ODataFeed/") : single;
-  const big = splitDim(q, counts);
+  return meta.backend === "v4" ? compileV4(ctx, sizes) : compileV3(ctx, sizes);
+}
+
+/**
+ * v3: over the row cap, go straight to the ODataFeed (pages of 10 000) with the original filter — OR-lists of
+ * thousands of padded keys get the connection reset — unless an explicitly listed dimension splits into few short URLs.
+ */
+function compileV3(ctx: UrlContext, sizes: Sizes): Plan {
+  const { q } = ctx;
+  if (sizes.estimate <= V3_CAP || q.top) return { urls: [requestUrl(ctx, q.sel)], ...sizes };
+  const fallback = requestUrl(ctx, q.sel).replace("/ODataApi/", "/ODataFeed/");
+  const big = splitDim(q.sel, q.meta.dims, sizes.counts);
   if (!big) return { urls: [fallback], ...sizes };
-  const urls = chunkUrls(ctx, big, cap, estimate);
-  if (urls.length > 40 || urls.some((u) => u.length > 12_000)) return { urls: [fallback], ...sizes };
+  const urls = pageChunks(ctx, big, V3_CAP, sizes.estimate, q.sel).map((s) => requestUrl(ctx, s));
+  if (urls.length > MAX_REQUESTS || urls.some((u) => urlLength(u) > 12_000)) return { urls: [fallback], ...sizes };
   return { urls, ...sizes, split: big.id };
 }
 
+/**
+ * v4: every URL stays within V4_URL_MAX, in at most MAX_REQUESTS requests. When that fails, complete groups of
+ * listed codes collapse to `startswith` and it is tried once more; then the caller is asked to narrow the selection.
+ */
+function compileV4(ctx: UrlContext, sizes: Sizes): Plan {
+  const { q } = ctx;
+  const fit = fitRequests(ctx, q.sel, sizes) ?? fitCollapsed(ctx, sizes);
+  if (!fit) {
+    throw inputError(
+      `${q.meta.id}: this selection needs more than ${MAX_REQUESTS} requests of at most ${V4_URL_MAX} characters`,
+      "Narrow the selection: fewer codes or measures, or select a whole level, prefix or group (e.g. a gemeente's buurten as `BU0363*`) instead of listing codes.",
+    );
+  }
+  return { urls: fit.urls, ...sizes, ...(fit.split ? { split: fit.split } : {}) };
+}
+
+/** The second try: the same query with its complete groups collapsed to prefixes. */
+function fitCollapsed(ctx: UrlContext, sizes: Sizes): ReturnType<typeof fitRequests> {
+  const sel = collapseGroups(ctx, ctx.q.sel);
+  return sel && fitRequests(ctx, sel, sizes);
+}
+
+/** The requests for one v4 selection, each within the URL limit; undefined when that cannot be done. */
+function fitRequests(ctx: UrlContext, sel: SelMap, sizes: Sizes): { urls: string[]; split?: string } | undefined {
+  const { q } = ctx;
+  sel = dropCovered(sel);
+  const single = requestUrl(ctx, sel);
+  const paged = sizes.estimate > V4_PAGE && !q.top;
+  if (urlLength(single) <= V4_URL_MAX && !paged) return { urls: [single] };
+  // Too big for one page, or for one URL: split an explicitly listed dimension into parallel chunks, halving the
+  // chunks whose URL is still too long. A page-sized selection that does not split is fetched in nextLink pages.
+  const big = paged ? splitDim(sel, q.meta.dims, sizes.counts) : undefined;
+  const chunks = fitChunks(ctx, big ? pageChunks(ctx, big, V4_PAGE, sizes.estimate, sel) : [sel]);
+  if (chunks) {
+    // unchanged dimensions share one Sel object across all chunks: the split ones are those that differ
+    const split = q.meta.dims.filter((d) => chunks.some((c) => c[d.id] !== chunks[0]?.[d.id])).map((d) => d.id).join(",");
+    return { urls: chunks.map((s) => requestUrl(ctx, s)), ...(split ? { split } : {}) };
+  }
+  return urlLength(single) <= V4_URL_MAX ? { urls: [single] } : undefined;
+}
+
+/** Without the listed codes a prefix of the same Sel already covers (they would be fetched twice once split). */
+function dropCovered(sel: SelMap): SelMap {
+  let out = sel;
+  for (const [id, s] of Object.entries(sel)) {
+    const prefix = s.prefix;
+    if (!prefix?.length || !s.codes) continue;
+    const { codes: _codes, ...rest } = s;
+    const left = s.codes.filter((c) => !prefix.some((p) => c.startsWith(p)));
+    if (left.length === s.codes.length) continue;
+    out = { ...out, [id]: left.length ? { ...rest, codes: left } : rest };
+  }
+  return out;
+}
+
+/** Halve every selection whose URL is over the limit, depth-first and in order; undefined past MAX_REQUESTS or when one cannot be halved. */
+function fitChunks(ctx: UrlContext, start: readonly SelMap[]): SelMap[] | undefined {
+  const out: SelMap[] = [];
+  const todo = [...start].reverse();
+  while (todo.length) {
+    const sel = todo.pop() as SelMap;
+    if (urlLength(requestUrl(ctx, sel)) <= V4_URL_MAX) out.push(sel);
+    else {
+      const halves = halve(ctx.q, sel);
+      if (!halves) return undefined;
+      todo.push(halves[1], halves[0]);
+    }
+    if (out.length + todo.length > MAX_REQUESTS) return undefined;
+  }
+  return out;
+}
+
+/** Split the listed dimension with the most codes in two; a prefix stays with the first half only. */
+function halve(q: Query, sel: SelMap): [SelMap, SelMap] | undefined {
+  let best: Sel | undefined;
+  let id = "";
+  for (const d of q.meta.dims) {
+    const s = sel[d.id];
+    if (s?.codes && s.codes.length > (best?.codes?.length ?? 1)) {
+      best = s;
+      id = d.id;
+    }
+  }
+  if (!best?.codes) return undefined;
+  const { prefix: _prefix, ...rest } = best;
+  const mid = Math.ceil(best.codes.length / 2);
+  return [
+    { ...sel, [id]: { ...best, codes: best.codes.slice(0, mid) } },
+    { ...sel, [id]: { ...rest, codes: best.codes.slice(mid) } },
+  ];
+}
+
+/** Code-id prefix of level plus gemeente (`BU0363`, `WK0363`). */
+const GROUP = /^[A-Z]{2}\d{4}/;
+
+/** Replace every complete group of listed geo codes (all codes of the list under one `XX0000` prefix, at least 2) by a prefix. */
+function collapseGroups(ctx: UrlContext, sel: SelMap): SelMap | undefined {
+  const out = { ...sel };
+  let changed = false;
+  for (const d of ctx.q.meta.dims) {
+    const s = sel[d.id];
+    const c = d.kind === "GeoDimension" && s?.codes ? collapseDim(s, codeList(ctx.cls, d.id)) : undefined;
+    if (c) {
+      out[d.id] = c;
+      changed = true;
+    }
+  }
+  return changed ? out : undefined;
+}
+
+function collapseDim(s: Sel, cl: CodeList): Sel | undefined {
+  const listed = new Set(s.codes);
+  const groups = new Map<string, string[]>();
+  for (const { id } of cl.codes) {
+    if (!GROUP.test(id)) continue;
+    const p = id.slice(0, 6);
+    const members = groups.get(p);
+    if (members) members.push(id);
+    else groups.set(p, [id]);
+  }
+  const prefix: string[] = [];
+  const gone = new Set<string>();
+  for (const [p, members] of groups) {
+    if (members.length < 2 || !members.every((id) => listed.has(id))) continue;
+    prefix.push(p);
+    for (const id of members) gone.add(id);
+  }
+  if (!prefix.length) return undefined;
+  const codes = (s.codes as string[]).filter((id) => !gone.has(id));
+  const out: Sel = { prefix: [...(s.prefix ?? []), ...prefix] };
+  if (codes.length) out.codes = codes;
+  if (s.wide) out.wide = true;
+  return out;
+}
+
 /** The dimension to split a big request on: the explicitly listed one (codes, no prefix) with the most codes. */
-function splitDim(q: Query, counts: ReadonlyMap<string, number>): Dim | undefined {
+function splitDim(sel: SelMap, dims: readonly Dim[], counts: Record<string, number>): Dim | undefined {
   let big: Dim | undefined;
   let most = 0;
-  for (const d of q.meta.dims) {
-    const n = counts.get(d.id) ?? 0;
-    const s = q.sel[d.id];
+  for (const d of dims) {
+    const n = counts[d.id] ?? 0;
+    const s = sel[d.id];
     if (n > 1 && s?.codes && !s.prefix && (!big || n > most)) {
       big = d;
       most = n;
@@ -152,15 +312,14 @@ function splitDim(q: Query, counts: ReadonlyMap<string, number>): Dim | undefine
   return big;
 }
 
-/** One request per chunk of the split dimension's codes, sized to fill a page/call of `cap`. */
-function chunkUrls(ctx: UrlContext, big: Dim, cap: number, estimate: number): string[] {
-  const { q } = ctx;
-  const bigSel = q.sel[big.id] as Sel;
+/** One selection per chunk of the split dimension's codes, sized to fill a page/call of `cap`. */
+function pageChunks(ctx: UrlContext, big: Dim, cap: number, estimate: number, sel: SelMap): SelMap[] {
+  const bigSel = sel[big.id] as Sel;
   const codes = selCodes(bigSel, codeList(ctx.cls, big.id));
   const per = Math.max(1, Math.floor((cap * codes.length) / estimate));
-  const urls: string[] = [];
-  for (let i = 0; i < codes.length; i += per) urls.push(requestUrl(ctx, { ...q.sel, [big.id]: { ...bigSel, codes: codes.slice(i, i + per) } }));
-  return urls;
+  const out: SelMap[] = [];
+  for (let i = 0; i < codes.length; i += per) out.push({ ...sel, [big.id]: { ...bigSel, codes: codes.slice(i, i + per) } });
+  return out;
 }
 
 /** The request URL for a selection: v4 Observations or v3 TypedDataSet. */
@@ -331,10 +490,10 @@ export const run = Effect.fn("cbs.run")(function* (q: Query, planned?: Planned):
   return toResult(q, p, fixed, dropEmptyRows(q, varying, rows));
 });
 
-/** The pivoted rows as a Result: v3 ranked client-side (it ignores $orderby), provisional periods, notes. */
+/** The pivoted rows as a Result: ranked client-side (v3 ignores $orderby; several v4 chunks each hold their own top), provisional periods, notes. */
 function toResult(q: Query, p: Planned, fixed: Record<string, string>, kept: { rows: Row[]; dropped: number }): Result {
   const { meta } = q;
-  const out = q.top && meta.backend === "v3" ? rankRows(kept.rows, (q.measures[0] as Measure).key, q.top) : kept.rows;
+  const out = q.top && (meta.backend === "v3" || p.urls.length > 1) ? rankRows(kept.rows, (q.measures[0] as Measure).key, q.top) : kept.rows;
   const time = meta.dims.find(isTime);
   const result: Result = {
     tabel: meta.id,
@@ -351,13 +510,44 @@ function toResult(q: Query, p: Planned, fixed: Record<string, string>, kept: { r
   return result;
 }
 
+/** Observation pages are stored this long: the table's `Modified` in the key retires them when the table changes. */
+const OBS_TTL_S = 6 * 3600;
+/** How long a stored page may answer an upstream failure: a day, not the default 30 days of the TTL class. */
+const OBS_STALE_S = 24 * 3600;
+/** A page whose rows serialize to this many characters or more is answered but not stored. */
+const OBS_MAX_STORED = 2_000_000;
+
+/** A request's rows, with whether they are small enough to store. */
+interface Page {
+  rows: RawRow[];
+  small: boolean;
+}
+
+/** One request's rows through the cache under the URL and the table's Modified (once per page: one stringify). */
+function cachedPage(q: Query, u: string, load: Effect.Effect<RawRow[], CbsError, Upstream>): Effect.Effect<RawRow[], CbsError, Upstream | Cache> {
+  const fetch = Effect.map(load, (rows): Page => ({ rows, small: JSON.stringify(rows).length < OBS_MAX_STORED }));
+  const route = { source: SOURCE_ID, key: `obs:${q.meta.stamp}:${u}`, ttlSeconds: OBS_TTL_S, staleSeconds: OBS_STALE_S, valid: (v: Page) => v.small };
+  return Effect.flatMap(Effect.service(Cache), (cache) => Effect.map(cache.cached(route, fetch), (page) => page.rows));
+}
+
+/**
+ * Observations one request returns: its share of the estimate (an even split: halved chunks can be uneven, so this is
+ * an estimate that only decides whether to skip the cache; the 2 MB store guard still protects storage), and at most `top` on v4 (the server ranks).
+ */
+function pageEstimate(q: Query, p: Plan): number {
+  const per = p.estimate / p.urls.length;
+  return q.top && q.meta.backend === "v4" ? Math.min(per, q.top.n) : per;
+}
+
 /** Every response row of the plan's requests (4 in parallel), in request order. */
-function fetchRows(q: Query, p: Plan): Effect.Effect<RawRow[], CbsError, Upstream> {
+function fetchRows(q: Query, p: Plan): Effect.Effect<RawRow[], CbsError, Upstream | Cache> {
   const v3 = q.meta.backend === "v3";
   const big = !v3 && p.urls.length === 1 && p.estimate > V4_PAGE;
-  function one(u: string): Effect.Effect<RawRow[], CbsError, Upstream> {
-    if (v3) return v3Fetch(u, CBS);
-    return big ? v4Parallel(u) : v4All(u);
+  // a page this big is not stored (and a big one is read in parallel pages): skip the cache round trip
+  const bulky = pageEstimate(q, p) > V4_PAGE;
+  function one(u: string): Effect.Effect<RawRow[], CbsError, Upstream | Cache> {
+    const load = v3 ? v3Fetch(u, CBS) : big ? v4Parallel(u) : v4All(u);
+    return bulky ? load : cachedPage(q, u, load);
   }
   return Effect.map(Effect.forEach(p.urls, one, { concurrency: 4 }), (parts) => {
     const raw: RawRow[] = [];
@@ -383,11 +573,7 @@ export function isExpanded(s: Sel | undefined): boolean {
 
 /** The `top.n` rows with a number in column `k`, highest first (lowest with `desc` false). */
 export function rankRows(rows: readonly Row[], k: string, top: { n: number; desc: boolean }): Row[] {
-  const sign = top.desc ? -1 : 1;
-  return rows
-    .filter((r) => typeof r[k] === "number")
-    .sort((a, b) => sign * ((a[k] as number) - (b[k] as number)))
-    .slice(0, top.n);
+  return rankOn(rows, k, { top: top.n, ascending: !top.desc, valued: true }).rows;
 }
 
 /** Selected periods whose status is (nader) voorlopig / provisional. */
@@ -403,6 +589,11 @@ export interface BuildOptions {
   asc?: boolean;
   /** Force the v3 backend. */
   v3?: boolean;
+  /**
+   * What the caller read already: its Meta (the one `getMeta(table, v3)` answers) and code lists. Used only while the
+   * Meta stays the same; when the measures send the query to v4 after all, its own metadata and lists are read.
+   */
+  loaded?: Loaded;
 }
 
 /**
@@ -422,7 +613,7 @@ export const buildQuery = Effect.fn("cbs.buildQuery")(function* (table: string, 
     meta.dims,
     (d) =>
       Effect.gen(function* () {
-        const cl = yield* getCodes(meta, d.id);
+        const cl = yield* loadedCodes(o.loaded, meta, d.id);
         cls[d.id] = cl;
         sel[d.id] = yield* fromPure(() => dimSel(meta, d, cl, lower.get(d.id.toLowerCase())));
       }),
@@ -451,7 +642,7 @@ function dimSel(meta: Meta, d: Dim, cl: CodeList, v: string | undefined): Sel {
  * (shortcuts, politie): use v4 after all; when v4 doesn't know them either, the v3 error stands.
  */
 const metaAndMeasures = Effect.fn("cbs.metaAndMeasures")(function* (table: string, measures: string | undefined, o: BuildOptions): Effect.fn.Return<{ meta: Meta; ms: Measure[] }, MetaError, MetaServices> {
-  const meta = yield* getMeta(table, o.v3);
+  const meta = o.loaded?.meta ?? (yield* getMeta(table, o.v3));
   const first = yield* Effect.result(fromPure(() => resolveMeasures(meta, measures)));
   if (first._tag === "Success") return { meta, ms: first.success };
   if (o.v3 || !meta.note) return yield* Effect.fail(first.failure);

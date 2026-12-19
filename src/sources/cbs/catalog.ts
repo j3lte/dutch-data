@@ -4,7 +4,8 @@
  * Disk-cached for 24 h; the parsed catalog and its id index are also kept in memory for a few minutes, because
  * every tool call resolves a table id through it (≈6 000 entries, 2 MB of JSON).
  */
-import { Effect } from "effect";
+import { Clock, Effect } from "effect";
+import { dayAt } from "../../lib/dates.ts";
 import { Cache } from "../../core/cache/cache.ts";
 import { inputError, type ToolInputError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
@@ -13,6 +14,7 @@ import { and, lit, qs, type ODataPage } from "../../lib/odata.ts";
 import { escapeRegExp, norm } from "../../lib/text.ts";
 import { cbsJson, SOURCE_ID, V3_CBS, V3_DERDEN, V4, type CbsError } from "./http.ts";
 import type { CatEntry } from "./types.ts";
+import { WORD_SPLIT } from "./tables.ts";
 
 const DAY_S = 86_400;
 const MEMO_MS = 10 * 60_000;
@@ -61,6 +63,7 @@ function fromV3(r: V3CatalogRow, host: string): CatEntry {
     lang: r.Language,
     catalog: r.Catalog,
     modified: String(r.Modified).slice(0, 10),
+    stamp: String(r.Modified),
     status: r.OutputStatus,
     v4: false,
     host,
@@ -102,6 +105,7 @@ function joinCatalogs(v3: ODataPage<V3CatalogRow>, v4: ODataPage<V4DatasetRow>):
     if (x && !behind) {
       e.v4 = true;
       e.modified = String(x.Modified).slice(0, 10); // of the backend that serves it
+      e.stamp = String(x.Modified);
     }
     if (x && behind) e.v4Behind = String(x.Modified).slice(0, 10);
     out.push(e);
@@ -109,7 +113,7 @@ function joinCatalogs(v3: ODataPage<V3CatalogRow>, v4: ODataPage<V4DatasetRow>):
   // v4-only datasets (rare): title unknown until metadata is read
   for (const [k, r] of in4) {
     if (seen.has(k)) continue;
-    const e: CatEntry = { id: r.Identifier, title: r.Identifier, lang: "nl", catalog: "CBS", modified: String(r.Modified).slice(0, 10), status: r.Status, v4: true, host: V3_CBS };
+    const e: CatEntry = { id: r.Identifier, title: r.Identifier, lang: "nl", catalog: "CBS", modified: String(r.Modified).slice(0, 10), stamp: String(r.Modified), status: r.Status, v4: true, host: V3_CBS };
     if (r.ObservationCount != null) e.rows = r.ObservationCount;
     out.push(e);
   }
@@ -148,20 +152,25 @@ const memoized = Effect.fn("cbs.memoized")(function* (key: string, load: Effect.
 
 /** CBS catalog (nl + en, all statuses). Shared, do not mutate the entries. */
 export function catalog(): Effect.Effect<CatEntry[], CbsError, CatalogServices> {
-  return Effect.map(memoized("catalog", fetchCatalog()), (i) => i.entries);
+  return Effect.map(memoized("catalog2", fetchCatalog()), (i) => i.entries);
+}
+
+/** The CBS catalog by lower-case table id. Shared, do not mutate. */
+export function catalogById(): Effect.Effect<Map<string, CatEntry>, CbsError, CatalogServices> {
+  return Effect.map(memoized("catalog2", fetchCatalog()), (i) => i.byId);
 }
 
 /** dataderden.cbs.nl catalog. Shared, do not mutate the entries. */
 export function catalogDerden(): Effect.Effect<CatEntry[], CbsError, CatalogServices> {
-  return Effect.map(memoized("catalog-derden", fetchDerden()), (i) => i.entries);
+  return Effect.map(memoized("catalog-derden2", fetchDerden()), (i) => i.entries);
 }
 
 /** Find a table by id (case-insensitive): CBS first, then dataderden. */
 export const findTable = Effect.fn("cbs.findTable")(function* (id: string): Effect.fn.Return<CatEntry, CbsError | ToolInputError, CatalogServices> {
   const k = id.trim().toLowerCase();
-  const hit = (yield* memoized("catalog", fetchCatalog())).byId.get(k);
+  const hit = (yield* memoized("catalog2", fetchCatalog())).byId.get(k);
   if (hit) return hit;
-  const d = (yield* memoized("catalog-derden", fetchDerden())).byId.get(k);
+  const d = (yield* memoized("catalog-derden2", fetchDerden())).byId.get(k);
   if (d) return d;
   return yield* inputError(`table ${id} not found in the CBS or dataderden catalog`, "Find table ids with cbs_search_tables.");
 });
@@ -176,7 +185,7 @@ export const latestTable = Effect.fn("cbs.latestTable")(function* (re: RegExp, y
   for (const e of yield* catalog()) if (e.lang === "nl" && re.test(e.title) && (!year || e.title.includes(year))) xs.push({ e, y: yearOf(e) });
   if (!xs.length) return yield* inputError(`no CBS table matches ${re}${year ? ` for ${year}` : ""}`);
   // tables titled with a future year (e.g. "Gebieden in Nederland 2027") are early, partial releases
-  const now = new Date().getFullYear();
+  const now = Number(dayAt(yield* Clock.currentTimeMillis).slice(0, 4)); // Amsterdam year, from the Effect clock
   const current = year ? xs : xs.filter((x) => x.y <= now);
   const pick = current.length ? current : xs;
   pick.sort((a, b) => b.y - a.y || b.e.modified.localeCompare(a.e.modified));
@@ -258,7 +267,6 @@ export function searchCatalog(cat: readonly CatEntry[], q: string, o: SearchOpti
   return out;
 }
 
-const WORD_SPLIT = /[\s,;]+/;
 const PLURAL = /(en|s)$/;
 
 /** Alternatives per query word: light stemming + synonyms, compiled once (gemeenten→gemeente, regio covers gemeente/provincie titles). */
@@ -313,7 +321,7 @@ export interface DescriptionHit {
 /** Server-side search in v4 dataset descriptions (titles often omit the topic, e.g. werkloosheid). 1 call, cached 24 h. */
 export const searchDescriptions = Effect.fn("cbs.searchDescriptions")(function* (q: string, all = false, top = 15): Effect.fn.Return<DescriptionHit[], CbsError, Upstream | Cache> {
   const terms = norm(q)
-    .split(/[\s,;]+/)
+    .split(WORD_SPLIT)
     .filter((w) => w.length > 2);
   if (!terms.length) return [];
   const f = and(...terms.map((w) => `contains(tolower(Description),${lit(w)})`), !all && "Status eq 'Regulier'");

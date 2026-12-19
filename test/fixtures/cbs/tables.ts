@@ -334,6 +334,8 @@ function gebiedenTable(id: string, year: string, rows = GEBIEDEN_ROWS): FakeTabl
       {
         id: "RegioS",
         kind: "GeoDimension",
+        // the real 2026 table has groups too: its code list costs a RegioSGroups request
+        groups: [{ id: "GM", title: "Gemeenten" }],
         codes: [
           { id: "GM0344", title: "Utrecht (gemeente)" },
           { id: "GM0307", title: "Amersfoort" },
