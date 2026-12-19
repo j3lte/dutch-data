@@ -34,6 +34,21 @@ describe("vildPoints", () => {
     expect([...m.keys()].sort()).toEqual([1501, 1600]);
     expect(m.get(1600)).toEqual({ code: 1600, weg: "A2", naam: null, eerste: "Martinus Nijhoffbrug", tweede: "Waal", lat: 51.81, lon: 5.26 });
   });
+  test("pages after the first load two at a time", async () => {
+    let live = 0;
+    let peak = 0;
+    const slow: Route = async (u, call) => {
+      live++;
+      peak = Math.max(peak, live);
+      await new Promise((r) => setTimeout(r, 30));
+      live--;
+      return vild(u, call);
+    };
+    const m = await runDriven(vildPoints(C, [1501]), { route: slow });
+    expect(m.size).toBe(1);
+    expect(offsets()).toEqual(["0", "1000", "2000"]);
+    expect(peak).toBe(2);
+  });
   test("a second lookup in the same process makes no request", async () => {
     const m = await runDriven(Effect.flatMap(vildPoints(C, [1501]), () => vildPoints(C, [1502, 3000])), { route: vild });
     expect(world().calls).toHaveLength(3);

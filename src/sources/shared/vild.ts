@@ -10,7 +10,7 @@ import type { Cache } from "../../core/cache/cache.ts";
 import type { SourceUnavailable, UpstreamError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { Memo } from "../../core/memo.ts";
-import { type GdrCaller, type GdrFeature, gdrQuery, trimmed } from "./gdr.ts";
+import { type GdrCaller, type GdrFeature, type GdrResult, gdrQuery, trimmed } from "./gdr.ts";
 
 export interface VildPoint {
   code: number;
@@ -41,14 +41,20 @@ const page = Effect.fn("shared.vild.page")(function* (c: GdrCaller, offset: numb
 
 const loadTable = Effect.fn("shared.vild.table")(function* (c: GdrCaller): Effect.fn.Return<Map<number, VildPoint>, UpstreamError | SourceUnavailable, Upstream | Cache> {
   const out = new Map<number, VildPoint>();
-  // sequential: each page says whether there is a next one; bounded in case the server never says "done"
-  for (let i = 0; i < MAX_PAGES; i++) {
-    const r = yield* page(c, i * PAGE);
+  const add = (r: GdrResult) => {
     for (const f of r.features) {
       const p = point(f);
       if (p) out.set(p.code, p);
     }
-    if (!r.more || r.features.length === 0) break;
+  };
+  // the first page says whether there is a next one; the rest follow two at a time (the throttle's rate), bounded in
+  // case the server never says "done". The end can fall on the first of a pair: one empty page at most.
+  let last = yield* page(c, 0);
+  add(last);
+  for (let i = 1; i < MAX_PAGES && last.more && last.features.length > 0; i += 2) {
+    const pair = yield* Effect.forEach([i, i + 1].filter((n) => n < MAX_PAGES), (n) => page(c, n * PAGE), { concurrency: 2 });
+    for (const r of pair) add(r);
+    last = pair[pair.length - 1] as GdrResult;
   }
   return out;
 });
