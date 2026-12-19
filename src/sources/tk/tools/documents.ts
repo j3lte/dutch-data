@@ -183,6 +183,8 @@ const documentTool = defineTool({
 });
 
 const MAX_DOSSIER_DOCS = 2000;
+/** Zaken counted per dossier: a bigger one (a begroting with thousands of moties) is cut, with a note. */
+const MAX_DOSSIER_ZAKEN = 2000;
 
 function uit(z: Zaak): { uitslag: string | null; datum: string | null } {
   const b = finalBesluit(z.Besluit ?? []);
@@ -259,7 +261,7 @@ const dossier = defineTool({
               `Besluit($filter=${ND} and startswith(BesluitSoort,'Stemmen');$orderby=Agendapunt/Activiteit/Datum desc;` +
               "$select=BesluitSoort;$expand=Agendapunt($select=Id;$expand=Activiteit($select=Datum)))",
           },
-          Number.POSITIVE_INFINITY,
+          MAX_DOSSIER_ZAKEN,
         ),
       ],
       { concurrency: "unbounded" },
@@ -271,6 +273,13 @@ const dossier = defineTool({
       wetsvoorstellen,
       moties: tel.Motie,
       amendementen: tel.Amendement,
+      ...(zaken.more
+        ? {
+            opmerking:
+              `Dossier heeft meer dan ${MAX_DOSSIER_ZAKEN} zaken: alleen de eerste ${MAX_DOSSIER_ZAKEN} zijn geteld, de aantallen zijn een ondergrens. ` +
+              "Beperk met een toevoeging (bijv. 36600-VII) of zoek de moties met tk_motions.",
+          }
+        : {}),
       documenten: docs.rows.map((d) => ({
         nr: d.Volgnummer ?? null,
         soort: d.Soort ?? null,

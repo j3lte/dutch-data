@@ -401,6 +401,29 @@ describe("tk_questions groupBy", () => {
   });
 });
 
+describe("tk_dossier cap", () => {
+  test("a dossier with more than 2 000 zaken is cut with a note; a small one has none", async () => {
+    const rows = (n: number) => Array.from({ length: n }, (_, i) => ({ Nummer: `Z${i}`, Soort: "Motie", Besluit: [] }));
+    const run = async (n: number) => {
+      mock((url) => {
+        const e = entity(url);
+        if (e === "Kamerstukdossier") return json({ value: [{ Nummer: 36600, Toevoeging: null }] });
+        if (e === "Document") return json({ value: [] });
+        if (e === "Zaak") return json({ value: rows(n) });
+        return undefined;
+      });
+      return (await call("tk_dossier", { dossier: "36600" })) as { moties: Record<string, number>; opmerking?: string };
+    };
+    const big = await run(2001);
+    expect(big.moties.totaal).toBe(2000);
+    expect(big.opmerking).toMatch(/2000/);
+    expect(big.opmerking).toMatch(/toevoeging/);
+    const small = await run(3);
+    expect(small.moties.totaal).toBe(3);
+    expect(small).not.toHaveProperty("opmerking");
+  });
+});
+
 describe("tk_dossier outcome", () => {
   test("latest final besluit by date, not an arbitrary one; date shown", async () => {
     const calls = mock((url) => {
