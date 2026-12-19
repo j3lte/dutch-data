@@ -1415,6 +1415,14 @@ describe("observation pages are cached for 6 hours", () => {
     expect(obs[0]).toStartWith(`obs:${q.meta.stamp}:https://`);
     expect(obs[0]).toContain("/Observations");
   });
+  test("observation pages answer an upstream failure from the store for 24 h at most", async () => {
+    const routes: { key: string; staleSeconds?: number }[] = [];
+    const spy = Effect.flatMap(Cache, (real) => Effect.provideService(callE("cbs_query", args), Cache, { cached: (r, f) => (routes.push(r), real.cached(r, f)) }));
+    await session.run(drive(spy));
+    const obs = routes.filter((r) => r.key.startsWith("obs:"));
+    expect(obs).toHaveLength(1);
+    expect(obs[0]?.staleSeconds).toBe(86_400);
+  });
   test("a page above the v4 page size is not cached", async () => {
     const { q, p } = await prepared();
     const big = { ...p, estimate: 300_000 };

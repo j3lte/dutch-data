@@ -512,6 +512,8 @@ function toResult(q: Query, p: Planned, fixed: Record<string, string>, kept: { r
 
 /** Observation pages are stored this long: the table's `Modified` in the key retires them when the table changes. */
 const OBS_TTL_S = 6 * 3600;
+/** How long a stored page may answer an upstream failure: a day, not the default 30 days of the TTL class. */
+const OBS_STALE_S = 24 * 3600;
 /** A page whose rows serialize to this many characters or more is answered but not stored. */
 const OBS_MAX_STORED = 2_000_000;
 
@@ -524,11 +526,13 @@ interface Page {
 /** One request's rows through the cache under the URL and the table's Modified (once per page: one stringify). */
 function cachedPage(q: Query, u: string, load: Effect.Effect<RawRow[], CbsError, Upstream>): Effect.Effect<RawRow[], CbsError, Upstream | Cache> {
   const fetch = Effect.map(load, (rows): Page => ({ rows, small: JSON.stringify(rows).length < OBS_MAX_STORED }));
-  const route = { source: SOURCE_ID, key: `obs:${q.meta.stamp}:${u}`, ttlSeconds: OBS_TTL_S, valid: (v: Page) => v.small };
+  const route = { source: SOURCE_ID, key: `obs:${q.meta.stamp}:${u}`, ttlSeconds: OBS_TTL_S, staleSeconds: OBS_STALE_S, valid: (v: Page) => v.small };
   return Effect.flatMap(Effect.service(Cache), (cache) => Effect.map(cache.cached(route, fetch), (page) => page.rows));
 }
 
-/** Observations one request returns: its share of the estimate, and at most `top` on v4 (the server ranks). */
+/**
+ * Observations one request returns: its share of the estimate (an even split: halved chunks can be uneven, so this is
+ * an estimate that only decides whether to skip the cache; the 2 MB store guard still protects storage), and at most `top` on v4 (the server ranks). */
 function pageEstimate(q: Query, p: Plan): number {
   const per = p.estimate / p.urls.length;
   return q.top && q.meta.backend === "v4" ? Math.min(per, q.top.n) : per;
