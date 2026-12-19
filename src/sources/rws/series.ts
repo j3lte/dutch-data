@@ -121,3 +121,30 @@ export function shapeSeries(points: readonly Point[]): Shaped {
   const hours = bucket(timed, hourKey);
   return hours.length <= MAX_POINTS ? { resolutie: "uur", punten: hours } : { resolutie: "dag", punten: bucket(timed, dayKey) };
 }
+
+export interface Quarter {
+  from: number;
+  to: number;
+}
+
+/** Local midnight of the first day of a quarter (`q` 0-3; 4 is the next year's first). */
+function quarterStart(year: number, q: number): number {
+  const y = year + Math.floor(q / 4);
+  return localMs(`${y}-${String((q % 4) * 3 + 1).padStart(2, "0")}-01`, "van");
+}
+
+/**
+ * The calendar quarters (local Europe/Amsterdam) that overlap `[a, b]`, as `[from, to]` (the DD-API includes both
+ * ends). Fixed boundaries, so the same chunk is asked for again by the next call over any period inside it.
+ */
+export function quarterChunks(a: number, b: number): Quarter[] {
+  const first = amsterdamIso(a);
+  const year = Number(first.slice(0, 4));
+  let q = Math.floor((Number(first.slice(5, 7)) - 1) / 3);
+  const out: Quarter[] = [];
+  for (let from = quarterStart(year, q); from < b; from = quarterStart(year, q)) {
+    q++;
+    out.push({ from, to: quarterStart(year, q) });
+  }
+  return out;
+}

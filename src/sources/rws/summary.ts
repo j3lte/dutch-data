@@ -1,8 +1,8 @@
 /**
  * rws_water_series summary mode: min/max with their times, mean, p10/p50/p90 and threshold exceedances over a period
- * of up to 366 days, computed from the raw values (never from bucket means). The period is fetched in pieces of at
- * most 93 days; each piece is reduced into the running state as it arrives, so only one DD-API answer is held at a
- * time (plus one number per value for the percentiles: 52 704 for a year of 10-minute values).
+ * of up to 366 days, computed from the raw values (never from bucket means). The period comes in quarter chunks (see
+ * water.ts), each added to the running state (plus one number per value for the percentiles: 52 704 for a year of
+ * 10-minute values).
  *
  * The DD-API's period is inclusive at both ends, so two adjacent pieces both return the point at their shared
  * boundary: every piece keeps only `from <= t < to`, which makes the whole period half-open and counts each value once.
@@ -13,11 +13,9 @@
  */
 import { amsterdamIso } from "../../lib/dates.ts";
 import { round } from "../../lib/numbers.ts";
-import { type RawMeting, type RawWaarneming, waarde } from "./observations.ts";
+import { type CompactEntry, entryKey, timesOf } from "./compact.ts";
 
-const DAY_MS = 86_400_000;
 const MIN_MS = 60_000;
-export const CHUNK_DAYS = 93;
 export const MAX_SUMMARY_DAYS = 366;
 
 export interface Thresholds {
@@ -90,13 +88,6 @@ export interface SummaryState {
   series: Map<string, SeriesAcc>;
 }
 
-/** [from, to) pieces of at most 93 days covering [a, b). */
-export function summaryChunks(a: number, b: number): [number, number][] {
-  const out: [number, number][] = [];
-  for (let from = a; from < b; from += CHUNK_DAYS * DAY_MS) out.push([from, Math.min(b, from + CHUNK_DAYS * DAY_MS)]);
-  return out;
-}
-
 /** Linear interpolation between the closest ranks (the R-7 / Excel PERCENTILE.INC definition) on sorted values. */
 export function percentile(sorted: Float64Array, p: number): number {
   const h = (sorted.length - 1) * p;
@@ -110,23 +101,10 @@ export function newSummary(thresholds: Thresholds): SummaryState {
   return { thresholds, series: new Map() };
 }
 
-function notNvt(c: { Code?: string; Omschrijving?: string } | undefined): string | undefined {
-  return c?.Code && c.Code !== "NVT" ? (c.Omschrijving ?? c.Code) : undefined;
-}
-
-/** A series is one combination of process, reference and method: Lobith Q has two Q-f relations and a daily mean. */
-function seriesKey(w: RawWaarneming): string {
-  const m = w.AquoMetadata ?? {};
-  return [m.ProcesType, m.Hoedanigheid?.Code, m.WaardeBepalingsMethode?.Code, m.WaardeBewerkingsMethode?.Code].join("|");
-}
-
-function newSeries(w: RawWaarneming): SeriesAcc {
-  const m = w.AquoMetadata ?? {};
-  const label: SeriesAcc["label"] = { procestype: m.ProcesType ?? "", hoedanigheid: m.Hoedanigheid?.Code ?? null };
-  const methode = notNvt(m.WaardeBepalingsMethode);
-  const bewerking = notNvt(m.WaardeBewerkingsMethode);
-  if (methode) label.methode = methode;
-  if (bewerking) label.bewerking = bewerking;
+function newSeries(e: CompactEntry): SeriesAcc {
+  const label: SeriesAcc["label"] = { procestype: e.procestype, hoedanigheid: e.hoedanigheid };
+  if (e.methode) label.methode = e.methode;
+  if (e.bewerking) label.bewerking = e.bewerking;
   return { label, ms: new Float64Array(1024), v: new Float64Array(1024), kind: new Uint8Array(1024), len: 0 };
 }
 
@@ -145,20 +123,20 @@ function grow(s: SeriesAcc): void {
  * Kwaliteitswaardecode (Aquo): 00 normal; 50 doubtful and 99 missing are left out of every statistic (a doubtful
  * spike must not become the year's maximum). Other codes (Lobith Q carries 25 every few days) are kept but counted.
  */
-function kindOf(m: RawMeting): { kind: Kind; v: number } {
-  const v = waarde(m);
-  const code = m.WaarnemingMetadata?.Kwaliteitswaardecode;
-  if (v === null || code === "99") return { kind: Kind.Missing, v: Number.NaN };
+function kindOf(v: number | null | undefined, code: string | undefined): { kind: Kind; v: number } {
+  if (v === null || v === undefined || code === "99") return { kind: Kind.Missing, v: Number.NaN };
   if (code === "50") return { kind: Kind.Doubtful, v };
   return { kind: code === undefined || code === "00" ? Kind.Normal : Kind.NotNormal, v };
 }
 
-function addSeries(s: SeriesAcc, w: RawWaarneming, from: number, to: number): void {
-  for (const m of w.MetingenLijst ?? []) {
-    const ms = Date.parse(m.Tijdstip ?? "");
-    if (Number.isNaN(ms) || ms < from || ms >= to) continue;
+function addSeries(s: SeriesAcc, e: CompactEntry, from: number, to: number): void {
+  const codes = new Map(e.q);
+  const times = timesOf(e);
+  for (let i = 0; i < times.length; i++) {
+    const ms = times[i] ?? 0;
+    if (ms < from || ms >= to) continue;
     if (s.len === s.ms.length) grow(s);
-    const k = kindOf(m);
+    const k = kindOf(e.v[i], codes.get(i));
     s.ms[s.len] = ms;
     s.v[s.len] = k.v;
     s.kind[s.len] = k.kind;
@@ -171,12 +149,12 @@ function addSeries(s: SeriesAcc, w: RawWaarneming, from: number, to: number): vo
  * DD-API can split one series over several overlapping entries, and an entry need not be in time order (Lobith Q,
  * end of 2024), so everything waits for the sorted, de-duplicated series in `finishSummary`.
  */
-export function addChunk(state: SummaryState, list: readonly RawWaarneming[], from: number, to: number): void {
-  for (const w of list) {
-    const key = seriesKey(w);
+export function addChunk(state: SummaryState, list: readonly CompactEntry[], from: number, to: number): void {
+  for (const e of list) {
+    const key = entryKey(e);
     let s = state.series.get(key);
-    if (!s) state.series.set(key, (s = newSeries(w)));
-    addSeries(s, w, from, to);
+    if (!s) state.series.set(key, (s = newSeries(e)));
+    addSeries(s, e, from, to);
   }
 }
 

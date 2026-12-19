@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { RawWaarneming } from "../../../src/sources/rws/observations.ts";
-import { addChunk, finishSummary, newSummary, percentile, summaryChunks } from "../../../src/sources/rws/summary.ts";
+import { type CompactEntry, compactSeries } from "../../../src/sources/rws/compact.ts";
+import { addChunk, finishSummary, newSummary, percentile } from "../../../src/sources/rws/summary.ts";
 
 const MIN10 = 600_000;
 const DAY = 86_400_000;
@@ -14,11 +15,16 @@ function series(startIso: string, n: number, v: (i: number) => number | null, st
   };
 }
 
+/** The compact entries of raw DD-API series, as the cache stores them. */
+function compact(list: RawWaarneming[]): CompactEntry[] {
+  return compactSeries({ Succesvol: true, WaarnemingenLijst: list }).entries;
+}
+
 function run(list: RawWaarneming[], van: string, tot: string, opts: { boven?: number; onder?: number } = {}) {
   const a = Date.parse(van);
   const b = Date.parse(tot);
   const s = newSummary(opts);
-  addChunk(s, list, a, b);
+  addChunk(s, compact(list), a, b);
   return finishSummary(s, b);
 }
 
@@ -29,21 +35,6 @@ describe("percentile", () => {
     expect(percentile(xs, 0.1)).toBeCloseTo(1.9, 10);
     expect(percentile(xs, 0.9)).toBeCloseTo(9.1, 10);
     expect(percentile(Float64Array.from([7]), 0.9)).toBe(7);
-  });
-});
-
-describe("summaryChunks", () => {
-  test("a year: four pieces of at most 93 days, contiguous", () => {
-    const a = Date.parse("2024-01-01T00:00:00+01:00");
-    const b = Date.parse("2025-01-01T00:00:00+01:00");
-    const c = summaryChunks(a, b);
-    expect(c).toHaveLength(4);
-    expect(c[0]).toEqual([a, a + 93 * DAY]);
-    expect(c[3]?.[1]).toBe(b);
-    for (let i = 1; i < c.length; i++) expect(c[i]?.[0]).toBe(c[i - 1]?.[1]);
-  });
-  test("a short period: one piece", () => {
-    expect(summaryChunks(0, DAY)).toEqual([[0, DAY]]);
   });
 });
 
@@ -77,8 +68,8 @@ describe("summary", () => {
     const b = a + 2 * DAY;
     const s = newSummary({ boven: 150 });
     // each chunk inclusive of both ends, like the DD-API
-    addChunk(s, [series("2024-01-01T00:00:00+01:00", 145, (i) => i)], a, mid);
-    addChunk(s, [series("2024-01-02T00:00:00+01:00", 145, (i) => 144 + i)], mid, b);
+    addChunk(s, compact([series("2024-01-01T00:00:00+01:00", 145, (i) => i)]), a, mid);
+    addChunk(s, compact([series("2024-01-02T00:00:00+01:00", 145, (i) => 144 + i)]), mid, b);
     const [r] = finishSummary(s, b);
     expect(r?.samenvatting).toMatchObject({ n: 288, ontbrekend: 0, min: 0, max: 287, maxTijd: "2024-01-02T23:50:00+01:00", gem: 143.5 });
     expect(r?.boven).toMatchObject({ aantalMetingen: 137, dagenMetOverschrijding: 1, eerste: "2024-01-02T01:10:00+01:00" });
