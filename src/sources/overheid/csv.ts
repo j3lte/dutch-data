@@ -189,8 +189,10 @@ export function createLineSplitter(
       const lfOnly = chunk.indexOf("\r") < 0;
       for (let at = findLineEnd(chunk, start, lfOnly); at >= 0; at = findLineEnd(chunk, start, lfOnly)) {
         const line = takeTail(chunk.slice(start, at));
-        start = at + lineEndLength(chunk, at);
-        if (start === chunk.length && chunk.charCodeAt(at) === 13) skipLF = true;
+        const len = lineEndLength(chunk, at);
+        start = at + len;
+        // a lone CR at the very end of the chunk: an LF at the start of the next chunk belongs to it
+        if (len === 1 && start === chunk.length && chunk.charCodeAt(at) === 13) skipLF = true;
         if (physical(line)) {
           reset();
           return true;

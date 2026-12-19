@@ -240,6 +240,31 @@ describe("CSV parsing", () => {
     expect(split(['a;"x\r', "", '\ny";b\n'], ";")).toEqual(['a;"x\ny";b']);
     expect(split(["a;b\r", "", "\n1;2\n"], ";")).toEqual(["a;b", "1;2"]);
   });
+  test("CRLF at the end of a chunk followed by a blank line inside quotes keeps the blank line", () => {
+    expect(split(['a;"x\r\n', '\ny";b\n'], ";")).toEqual(['a;"x\n\ny";b']);
+    expect(split(['a;"x\r\n\ny";b\n'], ";")).toEqual(['a;"x\n\ny";b']);
+  });
+  test.each([
+    ['quoted CR LF LF', 'a;"x\r\n\ny";b\n1;2\n'],
+    ["CR CR LF", "a;b\r\r\n1;2\r"],
+    ["CR-only", "a;b\r1;2\r3;4"],
+    ["CRLF", "a;b\r\n1;2\r\n3;4\r\n"],
+    ["LF", "a;b\n1;2\n3;4\n"],
+    ["embedded quotes", 'a;b\n1;"x""y";2\n"";z\n'],
+    ["BOM and quoted header", '\uFEFF"a\nx";b\n1;2\n'],
+    ["stray quote", '1;buis;5" pijp\n2;a;b\n3;"c\nd";e\n'],
+    ["no trailing newline", 'a;b\n1;"x\ny"'],
+    ["blank lines", "a;b\n\n\r\n1;2\n"],
+  ] as [string, string][])("chunk boundaries do not change the lines: %s", (_n, text) => {
+    for (const d of [";", undefined]) {
+      const whole = split([text], d);
+      for (let i = 0; i <= text.length; i++) {
+        expect(split([text.slice(0, i), text.slice(i)], d)).toEqual(whole);
+        expect(split([text.slice(0, i), "", text.slice(i)], d)).toEqual(whole);
+      }
+      expect(split([...text], d)).toEqual(whole);
+    }
+  });
   test("a stray quote keeps the quote in the cell", () => {
     const [, , , , row5] = split(['1;buis;5" pijp\n2;a;b\n3;c;d\n4;klep;3" klep\n5;x;y'], ";");
     expect(row5).toBe("5;x;y");
