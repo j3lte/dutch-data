@@ -275,6 +275,8 @@ const refresh = Effect.fn("wetten.refresh")(function* (st: IndexState): Effect.f
 });
 
 /**
+ * Note only; tool calls use `checkIndex` (the state is passed on). Kept for tests and the note-only callers.
+ *
  * Whether the index can answer this call, starting a build or catch-up when one is due (never waiting for a build).
  * "building": no usable index yet, a build runs or was started; "disabled": `CACHE_DISABLED`, or `WETTEN_INDEX=off`
  * with no index; "unavailable": the index file cannot be used, a build failed within the hour, or (CLI) the index

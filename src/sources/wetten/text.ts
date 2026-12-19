@@ -185,7 +185,7 @@ const loadToestand = Effect.fn("wetten.loadToestand")(function* (v: BwbVersion, 
  */
 const storedOne = Effect.fn("wetten.storedArtikel")(function* (v: BwbVersion, plan: RefPlan | undefined): Effect.fn.Return<Toestand | undefined, never, ToolServices> {
   if (!plan) return undefined;
-  const one = yield* (yield* indexDb()).getArtikel(v.xmlUrl, plan.ref.artikel);
+  const one = yield* (yield* indexDb()).getArtikel(v.bwbId, v.xmlUrl, plan.ref.artikel);
   if (!one) return undefined;
   return one.citeertitel ? { citeertitel: one.citeertitel, artikelen: [one.artikel] } : { artikelen: [one.artikel] };
 });
