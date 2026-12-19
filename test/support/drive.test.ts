@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Cause, Clock, Effect, Exit } from "effect";
-import { drive, runDriven, runDrivenExit, runTestExit } from "./effect.ts";
+import { TestClock } from "effect/testing";
+import { drive, runDriven, runDrivenExit, runTest, runTestExit } from "./effect.ts";
 
 function dieMessage<A, E>(exit: Exit.Exit<A, E>): string {
   if (!Exit.isFailure(exit)) throw new Error("expected a failure");
@@ -27,18 +28,21 @@ describe("drive", () => {
     expect(dieMessage(died)).toBe("boom");
   });
 
-  test("the clock starts at the wall time and never moves back", async () => {
+  test("a fresh TestClock starts at the wall time; one that is ahead is not moved back", async () => {
     const wall = Date.now();
-    const times = await runDriven(
+    const times = await runTest(
       Effect.gen(function* () {
-        const first = yield* drive(Clock.currentTimeMillis.pipe(Effect.tap(() => Effect.sleep("10 seconds"))));
-        const second = yield* drive(Clock.currentTimeMillis);
-        return { first, second };
+        const fresh = yield* drive(Clock.currentTimeMillis);
+        const ahead = fresh + 3_600_000;
+        yield* TestClock.setTime(ahead);
+        const kept = yield* drive(Clock.currentTimeMillis);
+        return { fresh, ahead, kept };
       }),
+      { clock: "test" },
     );
-    expect(times.first).toBeGreaterThanOrEqual(wall);
-    // the inner drive found the clock 10 s ahead and left it there
-    expect(times.second).toBeGreaterThanOrEqual(times.first + 10_000);
+    // without the setTime guard a fresh TestClock would read 0 here
+    expect(times.fresh).toBeGreaterThanOrEqual(wall);
+    expect(times.kept).toBeGreaterThanOrEqual(times.ahead);
   });
 
   test("without clock: \"test\" it dies with a message", async () => {
@@ -48,6 +52,6 @@ describe("drive", () => {
 
   test("a fiber that never ends dies when the real-time budget is spent", async () => {
     const exit = await runTestExit(drive(Effect.never, 100, 10_000, 50), { clock: "test" });
-    expect(dieMessage(exit)).toBe("drive: no progress after 50 ms real time, fiber still suspended");
+    expect(dieMessage(exit)).toBe("drive: not done after 50 ms real time, fiber still suspended");
   });
 });

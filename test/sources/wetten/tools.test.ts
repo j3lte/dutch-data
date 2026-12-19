@@ -31,7 +31,6 @@ const HTML = fixture("not-toestand.html");
 const SRU_AWB = fixture("sru-awb.xml");
 const REPO = "https://repository.officiele-overheidspublicaties.nl/bwb";
 const AWB = "BWBR0005537";
-/** Today as the handlers see it (live clock), read per test: a constant from module load could cross midnight. */
 /**
  * Today as the code under test sees it. The driven TestClock runs ahead of the wall clock, so `Date.now()` could be a
  * day behind around midnight: read the clock of the run (`todayE`), or the day `callE` saw at its start (`today()`).

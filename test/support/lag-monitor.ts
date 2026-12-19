@@ -1,5 +1,5 @@
 /**
- * Preloaded by bunfig.toml for every `bun test`, active only when `CI` is set (a preload cannot be conditional there).
+ * Preloaded by bunfig.toml for every `bun test`, active only when `CI=true` or `CI=1` (a preload cannot be conditional there).
  * When the event loop stalls for over `LAG_MS`, one line goes to stderr, so a CI test that timed out after a stall of
  * the whole process leaves evidence: `[lag] event loop blocked 13120 ms`.
  */

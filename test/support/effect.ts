@@ -207,7 +207,7 @@ export function drive<A, E, R>(effect: Effect.Effect<A, E, R>, stepMs = 100, max
       yield* flushMacrotasks;
       if (fiber.pollUnsafe()) return yield* Fiber.join(fiber);
       if (performance.now() - started > budgetMs) {
-        return yield* Effect.die(new Error(`drive: no progress after ${budgetMs} ms real time, fiber still suspended`));
+        return yield* Effect.die(new Error(`drive: not done after ${budgetMs} ms real time, fiber still suspended`));
       }
       yield* step;
     }
