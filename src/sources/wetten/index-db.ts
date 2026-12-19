@@ -421,12 +421,8 @@ const EXACT = "(lower(v.titel) = ? OR lower(coalesce(v.citeertitel, '')) = ? OR 
  */
 const NEAR =
   "((instr(' ' || lower(v.titel) || ' ', ' ' || ? || ' ') > 0 OR lower(v.titel) LIKE ? ESCAPE '\\') AND length(trim(v.titel)) - length(replace(trim(v.titel), ' ', '')) <= ?) DESC";
-/**
- * The WHERE skips a conflict row that would not change: an UPDATE fires `versions_au` (FTS delete + insert), the cost of a
- * catch-up over unchanged rows. `gen` is part of the conflict key, so an update never writes it. NULL-safe (IS NOT).
- */
 /** Columns an upsert may change, with their new value; SET and WHERE both come from this list, so they cannot drift. */
-const V_UPDATE_COLS: [string, string][] = [
+const V_UPDATE_COLS: readonly (readonly [string, string])[] = [
   ["geldig_tot", "excluded.geldig_tot"],
   ["titel", "excluded.titel"],
   ["citeertitel", "COALESCE(excluded.citeertitel, versions.citeertitel)"],
@@ -440,6 +436,10 @@ const V_UPDATE_COLS: [string, string][] = [
   ["xml_url", "excluded.xml_url"],
   ["modified", "excluded.modified"],
 ];
+/**
+ * The WHERE skips a conflict row that would not change: an UPDATE fires `versions_au` (FTS delete + insert), the cost of a
+ * catch-up over unchanged rows. `gen` is part of the conflict key, so an update never writes it. NULL-safe (IS NOT).
+ */
 const V_UPSERT = `INSERT INTO versions (gen, bwb_id, geldig_vanaf, geldig_tot, titel, citeertitel, afkorting, type, authority,
     rechtsgebied, overheidsdomein, zicht_vanaf, toestand_uri, xml_url, modified)
   VALUES (?, ?, ?, ?, ?, COALESCE(?, (SELECT citeertitel FROM laws WHERE xml_url = ?)), ?, ?, ?, ?, ?, ?, ?, ?, ?)
