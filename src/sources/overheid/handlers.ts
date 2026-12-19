@@ -415,7 +415,6 @@ function textReply(r: Reply, body: Body): unknown {
   };
 }
 
-/** GET any public http(s) URL. No API key is ever attached (dutch-data supports none for these APIs). */
 /** The answer to a read body: parsed JSON, or the (cut) text. */
 function reply(r: Reply, body: Body): unknown {
   const json = looksJson(r.ct, body.text) ? jsonReply(r, body) : undefined;
@@ -432,10 +431,6 @@ function bodyType(body: string): string {
   }
 }
 
-/**
- * GET, or POST when a body is given (query APIs that take their parameters in the body, like Rijkswaterstaat's
- * DD-API). A POST is not retried: a generic endpoint may not be idempotent.
- */
 /** Single quotes for a shell argument. */
 function shellQuote(s: string): string {
   return `'${s.replace(/'/g, "'\\''")}'`;
@@ -450,6 +445,10 @@ function tooBigHint(r: Reply): string {
   return `Narrow the request with the API's own paging/limit parameters (e.g. $limit, rows, size, page). Need all of it? From a shell: ${cmd}, then read parts of the file (jq, head).`;
 }
 
+/**
+ * GET, or POST when a body is given (query APIs that take their parameters in the body, like Rijkswaterstaat's
+ * DD-API). A POST is not retried: a generic endpoint may not be idempotent.
+ */
 function getSpec(url: string, body: string | undefined): RequestSpec {
   if (body === undefined) return requestSpec(url, { headers: { accept: "application/json" }, timeoutMs: 30_000 });
   const spec = requestSpec(url, { headers: { accept: "application/json", "content-type": bodyType(body) }, timeoutMs: 30_000, retries: 0 });
@@ -457,6 +456,7 @@ function getSpec(url: string, body: string | undefined): RequestSpec {
 }
 
 /** GET (or POST) any public http(s) URL (SSRF guard on every hop). No API key is ever attached (dutch-data supports none for these APIs). */
+/** GET any public http(s) URL. No API key is ever attached (dutch-data supports none for these APIs). */
 export const getUrl = Effect.fn("overheid.getUrl")(
   function* (i: { url: string; body?: string }): Effect.fn.Return<unknown, ToolFailure, Upstream | AppConfig | Scope.Scope> {
     const url = yield* fromPure(() => httpUrl(i.url));
