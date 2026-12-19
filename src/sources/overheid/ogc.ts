@@ -105,14 +105,18 @@ function conformance(cs: readonly string[]): { filter: boolean; casei: boolean }
   return { filter: cs.some((c) => FILTER_CONF.test(c)) && cs.some((c) => CQL2_TEXT.test(c)), casei: cs.some((c) => CASEI.test(c)) };
 }
 
-const ogcCaps = Effect.fn("overheid.ogcCaps")(function* (base: string, id: string): Effect.fn.Return<Caps, ToolFailure, Upstream | Cache> {
+/** What the server's conformance declaration says it can filter (cached a day; only the base URL is needed). */
+function conformanceOf(base: string): Effect.Effect<{ filter: boolean; casei: boolean }, ToolFailure, Upstream | Cache> {
   const confUrl = `${base}/conformance?f=json`;
   const fetch = getJson<{ conformsTo?: string[] }>(confUrl).pipe(
     Effect.catchIf(absent, () => Effect.succeed({ conformsTo: [] as string[] })),
     Effect.map((j) => conformance(j.conformsTo ?? [])),
   );
-  const conf = yield* cachedFor("ogc-conformance", confUrl, DAY, fetch);
-  if (!conf.filter) return { filter: false, casei: false, queryables: [] };
+  return cachedFor("ogc-conformance", confUrl, DAY, fetch);
+}
+
+const ogcCaps = Effect.fn("overheid.ogcCaps")(function* (base: string, id: string, conf: { filter: boolean; casei: boolean }): Effect.fn.Return<Caps, ToolFailure, Upstream | Cache> {
+    if (!conf.filter) return { filter: false, casei: false, queryables: [] };
   return { ...conf, queryables: yield* queryables(base, id) };
 });
 
@@ -323,8 +327,10 @@ function ignoredNote(st: Paged, p: Plan): string | undefined {
 
 export const ogc = Effect.fn("overheid.ogc")(function* (endpoint: string, s: Spec): Effect.fn.Return<Result, ToolFailure, Upstream | Cache> {
   const want = yield* fromPure(() => depth(s));
-  const col = yield* ogcCollection(endpoint, s.laag);
-  const caps = yield* ogcCaps(col.base, col.id);
+  // the collection list and the conformance declaration are independent: a cold start loads both at once
+  const base = OGC_BASE.exec(endpoint)?.[1];
+  const [col, conf] = yield* Effect.all([ogcCollection(endpoint, s.laag), base ? conformanceOf(base) : Effect.succeed({ filter: false, casei: false })], { concurrency: 2 });
+  const caps = yield* ogcCaps(col.base, col.id, conf);
   const p = plan(s, caps, want);
   const first = itemsUrl(col, s, caps, p);
   const st = yield* fetchPages(first, p);

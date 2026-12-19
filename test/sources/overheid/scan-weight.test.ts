@@ -1,4 +1,4 @@
-// Lighter WFS scans: propertyName on group scans, pages 2..n in parallel (bounded).
+// Lighter WFS and OGC scans: propertyName on group scans, pages 2..n in parallel (bounded), cold OGC lookups in parallel.
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -101,5 +101,29 @@ describe("WFS paging", () => {
     };
     const r = await run({ dataset: WFS, type: "wfs", layer: "gemeentegebied", group: ["n"], limit: 1000 }, route);
     expect(r.totaal).toBe(1400);
+  });
+});
+
+describe("OGC cold lookups", () => {
+  test("collections and conformance load in parallel (concurrency 2)", async () => {
+    let now = 0;
+    let max = 0;
+    const OGC = `${PUBLIC}/x/ogc/v1`;
+    const route: Route = async (u) => {
+      const meta = u.pathname.endsWith("/collections") || u.pathname.endsWith("/conformance");
+      if (meta) {
+        now++;
+        max = Math.max(max, now);
+        for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+        now--;
+      }
+      if (u.pathname.endsWith("/collections")) return json({ collections: [{ id: "c", title: "C" }] });
+      if (u.pathname.endsWith("/conformance")) return json({ conformsTo: [] });
+      if (u.pathname.endsWith("/items")) return json({ features: [{ id: 1, properties: { n: 1 } }], links: [] });
+      return undefined;
+    };
+    const r = await run({ dataset: OGC, type: "ogc-api", layer: "c", limit: 1 }, route);
+    expect(max).toBe(2);
+    expect(r.rijen).toHaveLength(1);
   });
 });
