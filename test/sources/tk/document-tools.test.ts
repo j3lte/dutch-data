@@ -260,7 +260,12 @@ describe("tk_questions groupBy", () => {
   function route(total: number): (url: URL) => Response | undefined {
     return (url) => {
       if (entity(url) !== "Zaak") return undefined;
-      return param(url, "$top") === "0" ? json({ "@odata.count": total, value: [] }) : json({ value: rows });
+      if (param(url, "$top") === "0") return json({ "@odata.count": total, value: [] });
+      // like the server: only the zaken inside the GestartOp bounds of the chunk
+      const f = param(url, "$filter");
+      const ge = Date.parse(/GestartOp ge (\S+)/.exec(f)?.[1] ?? "");
+      const lt = Date.parse(/GestartOp lt (\S+)/.exec(f)?.[1] ?? "");
+      return json({ value: rows.filter((z) => Date.parse(z.GestartOp) >= ge && Date.parse(z.GestartOp) < lt) });
     };
   }
 
@@ -285,9 +290,9 @@ describe("tk_questions groupBy", () => {
     expect(r.tot).toBe("2025-12-31");
   });
 
-  test("~600 questions: 3 date chunks that tile the period without overlap; edge-day rows counted once", async () => {
+  test("~600 questions: calendar-month chunks that tile the period without overlap; month-edge rows counted once", async () => {
     // one question on each chunk's first and last day; the fake server applies the chunk's GestartOp range
-    const days = ["2025-01-01", "2025-05-02", "2025-05-03", "2025-09-01", "2025-09-02", "2025-12-31"];
+    const days = ["2025-01-01", "2025-05-02", "2025-05-03", "2025-09-01", "2025-09-02", "2025-12-31"]; // incl. month first/last days
     const all = days.map((d, i) => ({ ...(rows[0] as object), Nummer: `2025Z${i}`, GestartOp: `${d}T00:00:00+01:00` }));
     const calls = mock((url) => {
       if (entity(url) !== "Zaak") return undefined;
@@ -307,11 +312,10 @@ describe("tk_questions groupBy", () => {
       .slice(1)
       .map((f) => [/GestartOp ge (\S+)/.exec(f)?.[1]?.slice(0, 10) ?? "", /GestartOp lt (\S+)/.exec(f)?.[1]?.slice(0, 10) ?? ""])
       .sort((x, y) => String(x[0]).localeCompare(String(y[0])));
-    expect(ranges).toEqual([
-      ["2025-01-01", "2025-05-03"],
-      ["2025-05-03", "2025-09-02"],
-      ["2025-09-02", "2026-01-01"],
-    ]);
+    expect(ranges).toHaveLength(12);
+    expect(ranges[0]).toEqual(["2025-01-01", "2025-02-01"]);
+    for (let i = 1; i < ranges.length; i++) expect(ranges[i]?.[0]).toBe(ranges[i - 1]?.[1]);
+    expect(ranges.at(-1)).toEqual(["2025-12-01", "2026-01-01"]);
   });
 
   test("open with groupBy is refused (every row would be beantwoord 0)", async () => {

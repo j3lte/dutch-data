@@ -260,6 +260,8 @@ const votes = defineTool({
       u,
       4,
       true,
+      undefined,
+      true,
     );
     const items = voteItems(rows, o.party, o.vote);
     const limit = o.all ? MAX_VOTE_ITEMS : o.top;
@@ -360,6 +362,8 @@ const matrix = defineTool({
           s,
           u,
           6,
+          true,
+          undefined,
           true,
         ),
         onlyHand ? Effect.succeed(null) : hoofdelijkAlsFractie(s, u),

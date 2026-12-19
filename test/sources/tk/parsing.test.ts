@@ -31,13 +31,40 @@ describe("odata helpers", () => {
     expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
     expect(addDays("2026-03-01", -1)).toBe("2026-02-28");
   });
-  test("splitRange covers the whole range without gaps", () => {
-    const r = splitRange("2026-09-01", "2026-12-15", 6);
-    expect(r[0]?.[0]).toBe("2026-09-01");
-    expect(r.at(-1)?.[1]).toBe("2026-12-15");
-    expect(r.length).toBeLessThanOrEqual(6);
-    for (let i = 1; i < r.length; i++) expect(Date.parse(r[i]?.[0] ?? "") - Date.parse(r[i - 1]?.[1] ?? "")).toBe(864e5);
-    expect(splitRange("2026-12-10", "2026-12-10", 4)).toEqual([["2026-12-10", "2026-12-10"]]);
+  test("splitRange cuts on calendar months; the edges are clipped to the range", () => {
+    expect(splitRange("2026-01-15", "2026-03-10")).toEqual([
+      ["2026-01-15", "2026-01-31"],
+      ["2026-02-01", "2026-02-28"],
+      ["2026-03-01", "2026-03-10"],
+    ]);
+    expect(splitRange("2026-12-10", "2026-12-10")).toEqual([["2026-12-10", "2026-12-10"]]);
+    expect(splitRange("2026-05-03", "2026-05-20")).toEqual([["2026-05-03", "2026-05-20"]]);
+    expect(splitRange("2026-12-20", "2027-01-05")).toEqual([
+      ["2026-12-20", "2026-12-31"],
+      ["2027-01-01", "2027-01-05"],
+    ]);
+    // a full month, a leap February, and the first/last day of a month land in exactly one chunk
+    expect(splitRange("2028-02-01", "2028-02-29")).toEqual([["2028-02-01", "2028-02-29"]]);
+    expect(splitRange("2026-03-31", "2026-04-01")).toEqual([
+      ["2026-03-31", "2026-03-31"],
+      ["2026-04-01", "2026-04-01"],
+    ]);
+  });
+  test("splitRange: since after until is empty; the range across a DST change still tiles by day", () => {
+    expect(splitRange("2026-03-10", "2026-03-01")).toEqual([]);
+    const r = splitRange("2026-03-15", "2026-04-15");
+    expect(r).toEqual([
+      ["2026-03-15", "2026-03-31"],
+      ["2026-04-01", "2026-04-15"],
+    ]);
+  });
+  test("splitRange with halves cuts every month at the 15th, never relative to since", () => {
+    expect(splitRange("2026-01-10", "2026-02-20", true)).toEqual([
+      ["2026-01-10", "2026-01-15"],
+      ["2026-01-16", "2026-01-31"],
+      ["2026-02-01", "2026-02-15"],
+      ["2026-02-16", "2026-02-20"],
+    ]);
   });
   test("lit escapes quotes, lower lower-cases, and() drops empties", () => {
     expect(lit("O'Neill")).toBe("'O''Neill'");

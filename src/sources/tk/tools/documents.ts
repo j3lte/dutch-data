@@ -354,7 +354,7 @@ const questionStatsResult = Effect.fn("tk.questionStatsResult")(function* (o: St
       "Use a shorter period (a year has ~2 000–3 100 questions) or narrow with party, member or addressedTo.",
     );
   const chunks = Math.min(MAX_STATS_CHUNKS, Math.max(1, Math.ceil(n / PAGE)));
-  const rows = n ? yield* listChunked<Zaak>("Zaak", { $select: "Nummer,GestartOp", $expand: STATS_EXPAND }, filterFor, s, u, chunks, true) : [];
+  const rows = n ? yield* listChunked<Zaak>("Zaak", { $select: "Nummer,GestartOp", $expand: STATS_EXPAND }, filterFor, s, u, chunks, true, (z) => z.GestartOp) : [];
   const st = questionStats(rows, o.groupBy, dayAt(now), { addressedTo: o.addressedTo });
   return {
     van: s,
