@@ -3,7 +3,7 @@ import { Effect, Fiber } from "effect";
 import { TestClock } from "effect/testing";
 import { bridgeOpenings, bridgeOpeningsAt } from "../../../src/sources/ndw/bridges.ts";
 import { FIS } from "../../../src/sources/shared/fis.ts";
-import { json, type Route, runTest } from "../../support/effect.ts";
+import { json, type Route, runDriven, runTest } from "../../support/effect.ts";
 import { feeds, fixtureXml } from "./helpers.ts";
 
 // fixture: NLAPN002062253700374 in progress (certain, from 15:34:42Z, no end) at 52.13482 4.663064;
@@ -51,7 +51,7 @@ const routes = (bridges?: string): Route => (u, c) => feeds({ ...(bridges ? { br
 type Row = { brug: Record<string, unknown>; nuOpen: boolean; openingen: { van: string; tot: string | null }[] };
 
 async function openings(input: Record<string, unknown> = {}, bridges?: string, now = T0) {
-  const r = await runTest(bridgeOpeningsAt({ limit: 20, ...input }, now), { route: routes(bridges) });
+  const r = await runDriven(bridgeOpeningsAt({ limit: 20, ...input }, now), { route: routes(bridges) });
   return { ...r, rows: r.bruggen as unknown as Row[] };
 }
 

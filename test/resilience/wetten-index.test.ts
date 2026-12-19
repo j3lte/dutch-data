@@ -26,14 +26,14 @@ function page(ids: readonly string[], total: number, next?: number): string {
   return `<?xml version="1.0"?><searchRetrieveResponse><numberOfRecords>${total}</numberOfRecords><records>${ids.map(record).join("")}</records>${nextTag}</searchRetrieveResponse>`;
 }
 
-/** Two SRU pages (3 regelingen); `delayMs` holds every answer back, `seen` counts requests. */
-const upstream = { delayMs: 0, seen: 0, url: "", server: undefined as Server | undefined };
+/** Two SRU pages (3 regelingen); `gate` holds every answer back until it resolves, `seen` counts requests. */
+const upstream = { gate: undefined as Promise<void> | undefined, seen: 0, url: "", server: undefined as Server | undefined };
 
 function answer(req: IncomingMessage, res: ServerResponse): void {
   upstream.seen++;
   const u = new URL(req.url ?? "/", "http://x");
   const body = u.searchParams.get("startRecord") === "3" ? page(["BWBR0000003"], 3) : page(["BWBR0000001", "BWBR0000002"], 3, 3);
-  setTimeout(() => res.writeHead(200, { "content-type": "application/xml" }).end(body), upstream.delayMs);
+  void (upstream.gate ?? Promise.resolve()).then(() => res.writeHead(200, { "content-type": "application/xml" }).end(body));
 }
 
 beforeAll(async () => {
@@ -68,7 +68,6 @@ describe("dutch-data wetten index (process)", () => {
   test("builds: exit 0, the summary on stdout, progress on stderr; --quiet: nothing on stdout", async () => {
     const dir = mkdtempSync(join(tmpdir(), "dutch-data-wetten-"));
     try {
-      upstream.delayMs = 0;
       const r = await finished(index([], dir));
       expect(r.code).toBe(0);
       expect(r.stdout).toMatch(/^index: 3 regelingen, generatie 1, \d+ s\n$/);
@@ -83,8 +82,9 @@ describe("dutch-data wetten index (process)", () => {
 
   test("a second run while one builds: busy note on stderr, exit 0; the first finishes", async () => {
     const dir = mkdtempSync(join(tmpdir(), "dutch-data-wetten-"));
+    let release = (): void => {};
     try {
-      upstream.delayMs = 1500;
+      upstream.gate = new Promise<void>((r) => (release = r));
       const before = upstream.seen;
       const first = index([], dir);
       for (let i = 0; i < 500 && upstream.seen === before; i++) await new Promise((r) => setTimeout(r, 10));
@@ -93,11 +93,13 @@ describe("dutch-data wetten index (process)", () => {
       expect(second.code).toBe(0);
       expect(second.stdout).toBe("");
       expect(second.stderr).toContain("another process is building the index");
+      release();
       const done = await finished(first);
       expect(done.code).toBe(0);
       expect(done.stdout).toMatch(/^index: 3 regelingen, generatie 1, /);
     } finally {
-      upstream.delayMs = 0;
+      release();
+      upstream.gate = undefined;
       rmSync(dir, { recursive: true, force: true });
     }
   }, 30_000);

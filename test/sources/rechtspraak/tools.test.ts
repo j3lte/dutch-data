@@ -14,7 +14,7 @@ import { formatResult } from "../../../src/format.ts";
 import { getXml, REQUESTS_PER_SECOND, SOURCE } from "../../../src/sources/rechtspraak/client.ts";
 import { source } from "../../../src/sources/rechtspraak/index.ts";
 import { expectParity } from "../../support/parity.ts";
-import { json, runTest, text, world, type FetchCall, type Route, type TestOptions } from "../../support/effect.ts";
+import { type FetchCall, json, type Route, runDriven, runTest, type TestOptions, text, world } from "../../support/effect.ts";
 import { fixture, fixtureJson } from "./fixtures.ts";
 
 const byName = new Map(source.tools.map((t) => [t.name, t]));
@@ -35,12 +35,12 @@ function callE(name: string, input: Record<string, unknown> = {}): Effect.Effect
 
 /** One tool call in a fresh world (temp cache, fake fetch over `routes(o)`). */
 function call(name: string, input: Record<string, unknown> = {}, o: Options = {}): Promise<any> {
-  return runTest(callE(name, input), { route: routes(o) });
+  return runDriven(callE(name, input), { route: routes(o) });
 }
 
 /** The ToolInputError a call fails with. */
 async function inputError(name: string, input: Record<string, unknown>, o: Options = {}): Promise<ToolInputError> {
-  const err = await runTest(Effect.flip(callE(name, input)), { route: routes(o) });
+  const err = await runDriven(Effect.flip(callE(name, input)), { route: routes(o) });
   expect(err).toBeInstanceOf(ToolInputError);
   return err as ToolInputError;
 }
@@ -187,7 +187,7 @@ describe("rechtspraak_search", () => {
     expect(formatResult(out, "toon")).toContain("uitspraken[5]{ecli,instantie,datum,zaaknummer,samenvatting,gewijzigd,url}:");
   });
   test("repeated search is served from the cache", async () => {
-    await runTest(Effect.andThen(callE("rechtspraak_search", { limit: 2 }), callE("rechtspraak_search", { limit: 2 })), { route: routes() });
+    await runDriven(Effect.andThen(callE("rechtspraak_search", { limit: 2 }), callE("rechtspraak_search", { limit: 2 })), { route: routes() });
     expect(calls().filter((c) => c.url.includes("/uitspraken/zoeken")).length).toBe(1);
   });
   test("limit > 1000: the first page gives the total, the remaining pages are fetched up to it", async () => {
@@ -377,7 +377,7 @@ describe("rechtspraak_ruling", () => {
     expect(frag.tekst).toBeUndefined();
   });
   test("several ECLIs → array; unknown → {ecli, fout}; metaOnly reuses the cached full document", async () => {
-    const { out, before, meta } = await runTest(
+    const { out, before, meta } = await runDriven(
       Effect.gen(function* () {
         const out = yield* callE("rechtspraak_ruling", { ecli: ["ECLI:NL:HR:2024:1000", "ECLI:NL:HR:1900:99999"] });
         const before = world().calls.length;
@@ -397,7 +397,7 @@ describe("rechtspraak_ruling", () => {
     ["a row of kind text", "'{}'", "text", "none", 2],
   ])("a stored full document that cannot be read (%s) counts as missing: metaOnly fetches", async (_name, body, kind, codec, rawBytes) => {
     const e = "ECLI:NL:HR:2024:1000";
-    const { meta, fetched } = await runTest(
+    const { meta, fetched } = await runDriven(
       Effect.gen(function* () {
         const store = yield* CacheStore;
         const until = (yield* Clock.currentTimeMillis) + 3_600_000;
@@ -415,7 +415,7 @@ describe("rechtspraak_ruling", () => {
   test("unknown ECLI (404) stays not found, even with a stored copy past its TTL: a 404 never falls back", async () => {
     const e = "ECLI:NL:HR:1900:99999";
     const doc = { ecli: e, type: "Uitspraak", instantie: "Hoge Raad", relaties: [], vindplaatsen: [], zaaknummers: [], procedures: [], rechtsgebieden: [], tekst: "oud" };
-    const outcome = await runTest(
+    const outcome = await runDriven(
       Effect.andThen(storeExpired(`doc:${e}`, doc), runTool(tool("rechtspraak_ruling"), { ecli: [e] }, { decode: true, deadline: false, format: "json" })),
       { route: routes() },
     );
@@ -454,7 +454,7 @@ describe("rechtspraak_ruling", () => {
       );
     };
     const eclis = Array.from({ length: 3 }, (_, i) => `ECLI:NL:HR:2024:${i + 1}`);
-    const out = await runTest(callE("rechtspraak_ruling", { ecli: eclis, chars: 0 }), { route });
+    const out = await runDriven(callE("rechtspraak_ruling", { ecli: eclis, chars: 0 }), { route });
     expect(out).toHaveLength(3);
     expect(JSON.stringify(out).length).toBeLessThan(260_000);
     expect(out[0].tekst.length).toBe(out[0].tekens);
@@ -462,7 +462,7 @@ describe("rechtspraak_ruling", () => {
     expect(out[2].ecli).toBe("ECLI:NL:HR:2024:3");
     expect(out[2].tekens).toBeGreaterThan(100_000);
     expect(out[2].ingekort).toMatch(/250 KB.*part|match/);
-    const one = await runTest(callE("rechtspraak_ruling", { ecli: ["ECLI:NL:HR:2024:9"], chars: 0 }), { route });
+    const one = await runDriven(callE("rechtspraak_ruling", { ecli: ["ECLI:NL:HR:2024:9"], chars: 0 }), { route });
     expect(one.tekst.length).toBe(one.tekens); // one ruling of 120 000 characters fits
   });
   test("input errors", async () => {
@@ -610,12 +610,12 @@ describe("HTTP behaviour", () => {
   });
   test("HTTP 400 surfaces the service's validation message as an isError result", async () => {
     const route: Route = () => json({ title: "One or more validation errors occurred.", status: 400, errors: { Date: ["The value '2024-13-01' is not valid."] } }, 400);
-    const res = await runTest(runTool(tool("rechtspraak_count"), { includeWithoutText: true }, { decode: true, deadline: false, format: "toon" }), { route });
+    const res = await runDriven(runTool(tool("rechtspraak_count"), { includeWithoutText: true }, { decode: true, deadline: false, format: "toon" }), { route });
     expect(res.isError).toBe(true);
     expect(res.text).toMatch(/rechtspraak upstream error \(HTTP 400\): The value '2024-13-01' is not valid\./);
   });
   test("input errors become isError results with the hint", async () => {
-    const res = await runTest(runTool(tool("rechtspraak_search"), { area: ["mededingingsrecht"] }, { decode: true, deadline: false, format: "toon" }), { route: routes() });
+    const res = await runDriven(runTool(tool("rechtspraak_search"), { area: ["mededingingsrecht"] }, { decode: true, deadline: false, format: "toon" }), { route: routes() });
     expect(res.isError).toBe(true);
     expect(res.text).toMatch(/ambiguous legal area[\s\S]*bestuursrecht_mededingingsrecht/);
   });

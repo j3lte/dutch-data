@@ -20,7 +20,7 @@ import { sruUrl } from "../../../src/sources/wetten/sru.ts";
 import { source } from "../../../src/sources/wetten/index.ts";
 import { SpawnChild } from "../../../src/sources/wetten/spawn.ts";
 import type { BwbVersion } from "../../../src/sources/wetten/types.ts";
-import { drive, type Route, runTest, type TestOptions, text, world } from "../../support/effect.ts";
+import { drive, type Route, runDriven, runTest, type TestOptions, text, world } from "../../support/effect.ts";
 
 function fixture(name: string): string {
   return readFileSync(new URL(`../../fixtures/wetten/${name}`, import.meta.url), "utf8");
@@ -65,12 +65,12 @@ function callE(name: string, input: Record<string, unknown> = {}): Effect.Effect
 
 function call(name: string, input: Record<string, unknown>, o: TestOptions = {}): Promise<any> {
   spawned = [];
-  return runTest(callE(name, input), { route: routes(), ...o });
+  return runDriven(callE(name, input), { route: routes(), ...o });
 }
 
 async function failure(name: string, input: Record<string, unknown>, o: TestOptions = {}): Promise<unknown> {
   spawned = [];
-  return runTest(Effect.flip(callE(name, input)), { route: routes(), ...o });
+  return runDriven(Effect.flip(callE(name, input)), { route: routes(), ...o });
 }
 
 // ---------- fake upstreams ----------
@@ -219,7 +219,7 @@ describe("registry", () => {
   });
 
   test("tools/list bytes through the real McpServer stay within the wetten budget", async () => {
-    const bytes = await runTest(
+    const bytes = await runDriven(
       Effect.gen(function* () {
         const config = yield* AppConfig;
         const client = yield* McpTest.makeClient(toolRegistrations(config, [source]), { protocols: [McpProtocol.v2025_11_25] });
@@ -237,7 +237,7 @@ describe("registry", () => {
 describe("wetten_search", () => {
   test("from a ready index: ranked rows, no SRU request, no note about building", async () => {
     spawned = [];
-    const out = await runTest(
+    const out = await runDriven(
       Effect.gen(function* () {
         yield* seed([version(AWB, "Algemene wet bestuursrecht", { afkorting: "Awb" }), version("BWBR0008120", "Derde tranche Algemene wet bestuursrecht")]);
         return yield* callE("wetten_search", { query: "algemene wet bestuursrecht" });
@@ -253,7 +253,7 @@ describe("wetten_search", () => {
 
   test("a fixed alias (Awb) comes first, from the index or live, even without an afkorting in the records", async () => {
     spawned = [];
-    const indexed = await runTest(
+    const indexed = await runDriven(
       Effect.gen(function* () {
         yield* seed([version("BWBR0011459", "Regeling model legitimatiebewijs toezichthouders Awb"), version(AWB, "Algemene wet bestuursrecht")]);
         return yield* callE("wetten_search", { query: "Awb" });
@@ -267,7 +267,7 @@ describe("wetten_search", () => {
 
   test("an afkorting (Wvw) with the index ready: one cached live afkorting lookup, its hit first", async () => {
     spawned = [];
-    const out = await runTest(
+    const out = await runDriven(
       Effect.gen(function* () {
         yield* seed([version("BWBR0009999", "Regeling vrijstellingen Wvw"), version("BWBR0006622", "Wegenverkeerswet 1994")]);
         const first = yield* callE("wetten_search", { query: "Wvw" });
@@ -299,7 +299,7 @@ describe("wetten_search", () => {
   test("two versions of one regeling valid on one day still give max rows", async () => {
     spawned = [];
     const day = today();
-    const out = await runTest(
+    const out = await runDriven(
       Effect.gen(function* () {
         yield* seed([
           version("BWBR0000001", "Wet een", { geldigVanaf: "2020-01-01", geldigTot: day }),
@@ -327,7 +327,7 @@ describe("wetten_search", () => {
 
   test("a peildatum before the index coverage searches live, with a date in the url", async () => {
     spawned = [];
-    const out = await runTest(
+    const out = await runDriven(
       Effect.gen(function* () {
         yield* seed([version(AWB, "Algemene wet bestuursrecht")]);
         return yield* callE("wetten_search", { query: "algemene wet bestuursrecht", peildatum: "2015-01-01" });
@@ -341,7 +341,7 @@ describe("wetten_search", () => {
 
   test("in_tekst only comes from laws read before, with the note that it covers only those", async () => {
     spawned = [];
-    const out = await runTest(
+    const out = await runDriven(
       Effect.gen(function* () {
         yield* seed([version(AWB, "Algemene wet bestuursrecht")]);
         const before = yield* callE("wetten_search", { query: "belangen" });
@@ -400,7 +400,7 @@ describe("wetten_text", () => {
 
   test("the second read of a version comes from wetten-index.db: no repository request", async () => {
     spawned = [];
-    const out = await runTest(
+    const out = await runDriven(
       Effect.gen(function* () {
         const first = yield* callE("wetten_text", { wet: "Awb", artikel: "3:4" });
         const afterFirst = repoCalls();
@@ -448,7 +448,7 @@ describe("wetten_text", () => {
 
   test("a 200 HTML body from the repository: UpstreamError, nothing stored", async () => {
     spawned = [];
-    const out = await runTest(
+    const out = await runDriven(
       Effect.gen(function* () {
         const err = yield* Effect.flip(callE("wetten_text", { wet: "Awb", artikel: "3:4" }));
         const stored = yield* (yield* indexDb()).getLaw(AWB, AWB_NOW.xml);
@@ -484,7 +484,7 @@ describe("wetten_text", () => {
   test("the version request is cached 6 h, also when wetten_search's alias lookup made it first", async () => {
     spawned = [];
     const key = `sru:${sruUrl(`dcterms.identifier="${AWB}" and overheidbwb.geldigheidsdatum=${today()}`, 1, 20)}`;
-    const rows = await runTest(
+    const rows = await runDriven(
       Effect.gen(function* () {
         const store = yield* CacheStore;
         yield* callE("wetten_search", { query: "Awb" });
@@ -561,7 +561,7 @@ describe("wetten_raw", () => {
 describe("MCP server mode", () => {
   test("a wetten tool call forks the index build via Background instead of spawning a child", async () => {
     spawned = [];
-    const out = await runTest(
+    const out = await runDriven(
       Effect.gen(function* () {
         const config = yield* AppConfig;
         const client = yield* McpTest.makeClient(toolRegistrations(config, [source]), { protocols: [McpProtocol.v2025_11_25] });

@@ -3,7 +3,7 @@ import { Effect } from "effect";
 import { siteRoads } from "../../../src/sources/ndw/travel.ts";
 import { source } from "../../../src/sources/ndw/index.ts";
 import { tools } from "../../../src/sources/ndw/tools.ts";
-import { json, type Route, runTest, world } from "../../support/effect.ts";
+import { json, type Route, runDriven, world } from "../../support/effect.ts";
 import { fixtureXml, gz } from "./helpers.ts";
 
 // fixture (live 2026-12-18 17:10, durations edited): A2 MONIBAS 0319 (525 m, 95 s, no normal time) and 0322 (340 m,
@@ -25,7 +25,7 @@ const run = source.commands?.get("travel-times")?.run;
 type Row = Record<string, unknown>;
 async function travel(args: string[]): Promise<{ aantal: number; rijen: Row[] } & Row> {
   if (!run) throw new Error("no command");
-  return JSON.parse(await runTest(run(args, "json"), { route: routes }));
+  return JSON.parse(await runDriven(run(args, "json"), { route: routes }));
 }
 const ids = (r: { rijen: Row[] }) => r.rijen.map((x) => x.id);
 
@@ -69,8 +69,8 @@ describe("dutch-data ndw travel-times", () => {
 
   test("--km without --bij, and --km 0, are errors", async () => {
     if (!run) throw new Error("no command");
-    await expect(runTest(run(["--km", "5"], "json"), { route: routes })).rejects.toThrow(/--km only works with --bij/);
-    await expect(runTest(run(["--bij", "Weesp", "--km", "0"], "json"), { route: routes })).rejects.toThrow(/--km is more than 0/);
+    await expect(runDriven(run(["--km", "5"], "json"), { route: routes })).rejects.toThrow(/--km only works with --bij/);
+    await expect(runDriven(run(["--bij", "Weesp", "--km", "0"], "json"), { route: routes })).rejects.toThrow(/--km is more than 0/);
   });
 
   test("--weg reads road numbers from segment names (MONIBAS codes by number); --naam; --bij", async () => {
@@ -84,7 +84,7 @@ describe("dutch-data ndw travel-times", () => {
 
   test("the site index is read once (kept 7 days), the measurements once a minute", async () => {
     if (!run) throw new Error("no command");
-    await runTest(Effect.flatMap(run([], "json"), () => run(["--min-delay", "0"], "json")), { route: routes });
+    await runDriven(Effect.flatMap(run([], "json"), () => run(["--min-delay", "0"], "json")), { route: routes });
     const urls = world().calls.map((c) => c.url);
     expect(urls.filter((u) => u.includes("configuratie"))).toHaveLength(1);
     expect(urls.filter((u) => u.includes("meetgegevens"))).toHaveLength(1);
@@ -92,7 +92,7 @@ describe("dutch-data ndw travel-times", () => {
 
   test("--help and bad flags", async () => {
     if (!run) throw new Error("no command");
-    expect(await runTest(run(["--help"], "json"), { route: routes })).toMatch(/^dutch-data ndw travel-times/);
-    await expect(runTest(run(["--traag", "snel"], "json"), { route: routes })).rejects.toThrow(/must be a number/);
+    expect(await runDriven(run(["--help"], "json"), { route: routes })).toMatch(/^dutch-data ndw travel-times/);
+    await expect(runDriven(run(["--traag", "snel"], "json"), { route: routes })).rejects.toThrow(/must be a number/);
   });
 });

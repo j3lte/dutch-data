@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { ToolInputError } from "../../../src/core/errors.ts";
 import { parseRoad, roadInfo, speedOf } from "../../../src/sources/rws/roads.ts";
-import { json, runTest, world } from "../../support/effect.ts";
+import { json, runDriven, world } from "../../support/effect.ts";
 import type { FetchCall, Route } from "../../support/effect.ts";
 
 function form(c: FetchCall | undefined): URLSearchParams {
@@ -83,7 +83,7 @@ describe("speedOf", () => {
 
 describe("roadInfo", () => {
   test("without km: beheerders with their km range, overall range and count", async () => {
-    const r = await runTest(roadInfo({ wegnummer: "a2" }), { route: gdr() });
+    const r = await runDriven(roadInfo({ wegnummer: "a2" }), { route: gdr() });
     expect(r).toMatchObject({ weg: "A2", vanKm: 30.4, totKm: 272.8, wegvakken: 1299 });
     expect("beheerders" in r ? r.beheerders : []).toEqual([
       { naam: "WNN District Zuid", vanKm: 30.4, totKm: 37.4 },
@@ -95,7 +95,7 @@ describe("roadInfo", () => {
   });
 
   test("A2 km 45: one row per carriageway with point, place and time-dependent speed", async () => {
-    const r = await runTest(roadInfo({ wegnummer: "A2", km: 45 }), { route: gdr() });
+    const r = await runDriven(roadInfo({ wegnummer: "A2", km: 45 }), { route: gdr() });
     if (!("banen" in r)) throw new Error("expected banen");
     expect(r.banen).toEqual([
       { baan: "R", hectometer: 45, lat: 52.21364, lon: 4.98632, straat: "Rijksweg A2 Westzijde", plaats: "Breukelen", gemeente: "Stichtse Vecht", beheerder: "MN District Zuid", maxSnelheid: { overdag: 100, buiten: 130, van: "06:00", tot: "19:00" } },
@@ -109,21 +109,21 @@ describe("roadInfo", () => {
   });
 
   test("N2 asks for wegnr_hmp N2, never the A2 that shares wegnummer 002", async () => {
-    await runTest(roadInfo({ wegnummer: "N2", km: 45 }), { route: gdr() });
+    await runDriven(roadInfo({ wegnummer: "N2", km: 45 }), { route: gdr() });
     const where = callsTo("/nwb_wegen/MapServer/2/query")[0]?.get("where") ?? "";
     expect(where).toContain("wegnummer='002' AND wegnr_hmp='N2'");
     expect(where).not.toContain("'A2'");
   });
 
   test("no road number: input error with an example", async () => {
-    const e = await runTest(Effect.flip(roadInfo({ wegnummer: "Ringweg" })), { route: gdr() });
+    const e = await runDriven(Effect.flip(roadInfo({ wegnummer: "Ringweg" })), { route: gdr() });
     expect(e).toBeInstanceOf(ToolInputError);
     expect(e.message).toContain("A2");
     expect(world().calls).toHaveLength(0);
   });
 
   test("a km outside the road: input error naming the road's range", async () => {
-    const e = await runTest(Effect.flip(roadInfo({ wegnummer: "A2", km: 5 })), { route: gdr({ wegvakken: { features: [] } }) });
+    const e = await runDriven(Effect.flip(roadInfo({ wegnummer: "A2", km: 5 })), { route: gdr({ wegvakken: { features: [] } }) });
     expect(e).toBeInstanceOf(ToolInputError);
     expect(e.message).toContain("30.4-272.8");
   });
@@ -132,7 +132,7 @@ describe("roadInfo", () => {
     const vak = WEGVAKKEN.features[1] as { attributes: Record<string, unknown> };
     const next = { attributes: { ...vak.attributes, wvk_id: 255341017 } };
     const hecto = { features: [...HECTO.features, { attributes: { wvk_id: 255341017, hectomtrng: 451, afstand: 0 }, geometry: { x: 4.9863, y: 52.2127 } }] };
-    const r = await runTest(roadInfo({ wegnummer: "A2", km: 45 }), { route: gdr({ wegvakken: { features: [...WEGVAKKEN.features, next] }, hecto }) });
+    const r = await runDriven(roadInfo({ wegnummer: "A2", km: 45 }), { route: gdr({ wegvakken: { features: [...WEGVAKKEN.features, next] }, hecto }) });
     if (!("banen" in r)) throw new Error("expected banen");
     expect(r.banen.map((b) => [b.baan, b.hectometer])).toEqual([
       ["R", 45],
@@ -141,14 +141,14 @@ describe("roadInfo", () => {
   });
 
   test("no hectometre post within 0.5 km: no rows, a let note says so", async () => {
-    const r = await runTest(roadInfo({ wegnummer: "A2", km: 45 }), { route: gdr({ hecto: { features: [] } }) });
+    const r = await runDriven(roadInfo({ wegnummer: "A2", km: 45 }), { route: gdr({ hecto: { features: [] } }) });
     if (!("banen" in r)) throw new Error("expected banen");
     expect(r.banen).toEqual([]);
     expect(r.let?.[0]).toContain("hectometre");
   });
 
   test("a km inside the road's range without a wegvak is called a gap, not outside the road", async () => {
-    const e = await runTest(Effect.flip(roadInfo({ wegnummer: "A2", km: 120 })), { route: gdr({ wegvakken: { features: [] } }) });
+    const e = await runDriven(Effect.flip(roadInfo({ wegnummer: "A2", km: 120 })), { route: gdr({ wegvakken: { features: [] } }) });
     expect(e.message).toContain("gap");
     expect(e.message).not.toContain("runs km");
   });

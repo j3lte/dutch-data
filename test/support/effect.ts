@@ -200,3 +200,13 @@ export function drive<A, E, R>(effect: Effect.Effect<A, E, R>, stepMs = 100, max
     return yield* Effect.die(new Error(`drive: not done after ${maxSteps} steps of ${stepMs} ms`));
   });
 }
+
+/** `runTest` of `drive(effect)` on the TestClock: the usual way to test code that waits on throttles or backoff. */
+export function runDriven<A, E>(effect: Effect.Effect<A, E, TestServices>, o: TestOptions = {}): Promise<A> {
+  return runTest(drive(effect), { ...o, clock: "test" });
+}
+
+/** `runTestExit` of `drive(effect)` on the TestClock. */
+export function runDrivenExit<A, E>(effect: Effect.Effect<A, E, TestServices>, o: TestOptions = {}): Promise<Exit.Exit<A, E>> {
+  return runTestExit(drive(effect), { ...o, clock: "test" });
+}

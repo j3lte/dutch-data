@@ -9,7 +9,7 @@ import { INDEX_FILE, indexDb } from "../../../src/sources/wetten/index-db.ts";
 import { buildIndex, catchUp, ensureIndex, rebuildDue } from "../../../src/sources/wetten/indexer.ts";
 import { SpawnChild } from "../../../src/sources/wetten/spawn.ts";
 import type { BwbVersion } from "../../../src/sources/wetten/types.ts";
-import { type Route, runTest, text, world } from "../../support/effect.ts";
+import { type Route, runDriven, runTest, text, world } from "../../support/effect.ts";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -112,7 +112,7 @@ function recorder(): { calls: Spawned[]; spawn: (command: string, args: readonly
 describe("buildIndex", () => {
   test("pages sequentially, 1000 per request, then switches the generation and releases the lease", async () => {
     const pages = threePages();
-    const out = await runTest(
+    const out = await runDriven(
       Effect.gen(function* () {
         const result = yield* buildIndex("me");
         const db = yield* indexDb();
@@ -135,7 +135,7 @@ describe("buildIndex", () => {
   });
 
   test("a failure on page 2 leaves no generation and releases the lease", async () => {
-    const out = await runTest(
+    const out = await runDriven(
       Effect.gen(function* () {
         const result = yield* buildIndex("me");
         const db = yield* indexDb();
@@ -150,7 +150,7 @@ describe("buildIndex", () => {
   });
 
   test("the generation is switched only after the last page", async () => {
-    const out = await runTest(
+    const out = await runDriven(
       Effect.gen(function* () {
         const result = yield* buildIndex("me");
         return { result, state: yield* (yield* indexDb()).state() };
@@ -162,7 +162,7 @@ describe("buildIndex", () => {
   });
 
   test("a held lease answers busy without any SRU call", async () => {
-    const result = await runTest(
+    const result = await runDriven(
       Effect.gen(function* () {
         yield* (yield* indexDb()).takeLease("other", 60_000);
         return yield* buildIndex("me");
@@ -188,7 +188,7 @@ describe("a build killed halfway", () => {
       const body = PAGES[start];
       return body === undefined ? undefined : text(body);
     };
-    const out = await runTest(
+    const out = await runDriven(
       Effect.gen(function* () {
         const fiber = yield* Effect.forkChild(buildIndex("me"));
         yield* Effect.promise(() => atPage2);
@@ -238,7 +238,7 @@ describe("a build killed halfway", () => {
 
   test("the next build takes over an expired lease and drops the dead staging rows", async () => {
     let dir = "";
-    const out = await runTest(
+    const out = await runDriven(
       Effect.gen(function* () {
         const db = yield* deadBuilder();
         const result = yield* buildIndex("me");
@@ -257,7 +257,7 @@ describe("a build killed halfway", () => {
   });
 
   test("server mode: ensureIndex takes over after a dead builder", async () => {
-    const out = await runTest(
+    const out = await runDriven(
       Effect.gen(function* () {
         const db = yield* deadBuilder();
         const note = yield* ensureIndex();
@@ -292,7 +292,7 @@ describe("rebuildDue", () => {
 describe("catchUp", () => {
   test("pages dcterms.modified from the last catch-up day into the live generation", async () => {
     const builtAt = Date.now() - 25 * HOUR;
-    const out = await runTest(
+    const out = await runDriven(
       Effect.gen(function* () {
         const db = yield* seed(builtAt);
         const before = yield* db.state();
@@ -327,7 +327,7 @@ describe("catchUp", () => {
 
 describe("ensureIndex", () => {
   test("server mode: two concurrent calls fork one build; it finishes in the background", async () => {
-    const out = await runTest(
+    const out = await runDriven(
       Effect.gen(function* () {
         const notes = yield* Effect.all([ensureIndex(), ensureIndex()], { concurrency: 2 });
         yield* settle();
@@ -343,7 +343,7 @@ describe("ensureIndex", () => {
 
   test("cli mode: spawns the index child once, no SRU call", async () => {
     const spawned = recorder();
-    const note = await runTest(ensureIndex().pipe(Effect.provideService(SpawnChild, spawned.spawn)), { route: threePages().route });
+    const note = await runDriven(ensureIndex().pipe(Effect.provideService(SpawnChild, spawned.spawn)), { route: threePages().route });
     expect(note).toBe("building");
     expect(spawned.calls).toEqual([{ command: process.execPath, args: [process.argv[1] ?? "", "wetten", "index", "--quiet"] }]);
     expect(sruCalls()).toHaveLength(0);
@@ -352,7 +352,7 @@ describe("ensureIndex", () => {
 
   test("cli mode: a held lease means someone builds already: no spawn", async () => {
     const spawned = recorder();
-    const note = await runTest(
+    const note = await runDriven(
       Effect.gen(function* () {
         yield* (yield* indexDb()).takeLease("other", 60_000);
         return yield* ensureIndex();
@@ -365,7 +365,7 @@ describe("ensureIndex", () => {
 
   test("ready index with catch-up due: server forks the catch-up", async () => {
     const builtAt = Date.now() - 25 * HOUR;
-    const out = await runTest(
+    const out = await runDriven(
       Effect.gen(function* () {
         const db = yield* seed(builtAt);
         const note = yield* ensureIndex();
@@ -382,7 +382,7 @@ describe("ensureIndex", () => {
 
   test("ready index, no catch-up due: nothing runs", async () => {
     const spawned = recorder();
-    const note = await runTest(
+    const note = await runDriven(
       Effect.gen(function* () {
         yield* seed(Date.now() - HOUR);
         return yield* ensureIndex();
@@ -422,7 +422,7 @@ describe("ensureIndex", () => {
 
   test("cli mode: a catch-up gap over 2 days goes to the child, no inline SRU", async () => {
     const spawned = recorder();
-    const note = await runTest(
+    const note = await runDriven(
       Effect.gen(function* () {
         yield* seed(Date.now() - 3 * DAY);
         return yield* ensureIndex();
@@ -436,19 +436,19 @@ describe("ensureIndex", () => {
 
   test("cli mode: one process spawns at most one child", async () => {
     const spawned = recorder();
-    const notes = await runTest(Effect.all([ensureIndex(), ensureIndex()]).pipe(Effect.provideService(SpawnChild, spawned.spawn)), { route: threePages().route });
+    const notes = await runDriven(Effect.all([ensureIndex(), ensureIndex()]).pipe(Effect.provideService(SpawnChild, spawned.spawn)), { route: threePages().route });
     expect(notes).toEqual(["building", "building"]);
     expect(spawned.calls).toHaveLength(1);
   });
 
   test("cli mode: a failed spawn answers unavailable", async () => {
-    const note = await runTest(ensureIndex().pipe(Effect.provideService(SpawnChild, () => Effect.succeed(false))), { route: threePages().route });
+    const note = await runDriven(ensureIndex().pipe(Effect.provideService(SpawnChild, () => Effect.succeed(false))), { route: threePages().route });
     expect(note).toBe("unavailable");
   });
 
   test("cli mode: the catch-up inline finishes when quick", async () => {
     const builtAt = Date.now() - 25 * HOUR;
-    const out = await runTest(
+    const out = await runDriven(
       Effect.gen(function* () {
         const db = yield* seed(builtAt);
         const note = yield* ensureIndex();
@@ -462,7 +462,7 @@ describe("ensureIndex", () => {
 
   test("cli mode: a full rebuild due goes to the child, not inline", async () => {
     const spawned = recorder();
-    const note = await runTest(
+    const note = await runDriven(
       Effect.gen(function* () {
         yield* seed(Date.now() - 40 * DAY);
         return yield* ensureIndex();
@@ -476,7 +476,7 @@ describe("ensureIndex", () => {
 
   test.each(["server", "cli"] as const)("WETTEN_INDEX=off (%s): no fork, no spawn", async (processMode) => {
     const spawned = recorder();
-    const note = await runTest(ensureIndex().pipe(Effect.provideService(SpawnChild, spawned.spawn)), { processMode, env: { WETTEN_INDEX: "off" }, route: threePages().route });
+    const note = await runDriven(ensureIndex().pipe(Effect.provideService(SpawnChild, spawned.spawn)), { processMode, env: { WETTEN_INDEX: "off" }, route: threePages().route });
     expect(note).toBe("disabled");
     expect(world().forks).toHaveLength(0);
     expect(spawned.calls).toHaveLength(0);
@@ -484,7 +484,7 @@ describe("ensureIndex", () => {
   });
 
   test("WETTEN_INDEX=off still uses an index built by hand", async () => {
-    const note = await runTest(
+    const note = await runDriven(
       Effect.gen(function* () {
         yield* seed(Date.now() - 40 * DAY);
         return yield* ensureIndex();
@@ -497,7 +497,7 @@ describe("ensureIndex", () => {
 
   test("CACHE_DISABLED: disabled, nothing runs", async () => {
     const spawned = recorder();
-    const note = await runTest(ensureIndex().pipe(Effect.provideService(SpawnChild, spawned.spawn)), { env: { CACHE_DISABLED: "true" }, route: threePages().route });
+    const note = await runDriven(ensureIndex().pipe(Effect.provideService(SpawnChild, spawned.spawn)), { env: { CACHE_DISABLED: "true" }, route: threePages().route });
     expect(note).toBe("disabled");
     expect(spawned.calls).toHaveLength(0);
   });
@@ -593,7 +593,7 @@ describe("no automatic retry within an hour of a failed run", () => {
   });
 
   test("the hand command ignores the guard: buildIndex runs right after a failure", async () => {
-    const calls = await runTest(
+    const calls = await runDriven(
       Effect.gen(function* () {
         yield* buildIndex("me");
         yield* buildIndex("me");
@@ -617,7 +617,7 @@ describe("a catch-up too large for paging", () => {
 
   test("a first page over 25,000 records stops and runs a full build instead", async () => {
     const builtAt = Date.now() - 25 * HOUR;
-    const out = await runTest(
+    const out = await runDriven(
       Effect.gen(function* () {
         const db = yield* seed(builtAt);
         const result = yield* catchUp("me");
@@ -633,7 +633,7 @@ describe("a catch-up too large for paging", () => {
 
   test("the full build instead respects the 1 h guard after a failed build; the hand command does not", async () => {
     const builtAt = Date.now() - 25 * HOUR;
-    const out = await runTest(
+    const out = await runDriven(
       Effect.gen(function* () {
         const db = yield* seed(builtAt);
         // a build that died after beginning its generation, just now

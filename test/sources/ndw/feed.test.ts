@@ -5,7 +5,7 @@ import { sources } from "../../../src/app/registry.ts";
 import { isCounted, UpstreamError } from "../../../src/core/errors.ts";
 import { feedXml, gunzipCapped } from "../../../src/sources/ndw/feed.ts";
 import { source } from "../../../src/sources/ndw/index.ts";
-import { type Route, runTest, world } from "../../support/effect.ts";
+import { type Route, runDriven, world } from "../../support/effect.ts";
 import { callE, feeds } from "./helpers.ts";
 
 describe("gunzipCapped", () => {
@@ -42,13 +42,13 @@ describe("gunzipCapped", () => {
 
 describe("feedXml", () => {
   test("fetches the .xml.gz and gunzips it", async () => {
-    const xml = await runTest(feedXml("actueel_beeld"), { route: feeds() });
+    const xml = await runDriven(feedXml("actueel_beeld"), { route: feeds() });
     expect(xml.startsWith("<?xml")).toBe(true);
     expect(world().calls[0]?.url).toBe("https://opendata.ndw.nu/actueel_beeld.xml.gz");
   });
   test("a compressed body over 8 MB is refused", async () => {
     const big: Route = () => new Response(new Uint8Array(9 * 1024 * 1024), { headers: { "content-type": "application/xml" } });
-    const e = await runTest(Effect.flip(feedXml("actueel_beeld")), { route: big });
+    const e = await runDriven(Effect.flip(feedXml("actueel_beeld")), { route: big });
     expect(e).toBeInstanceOf(UpstreamError);
   });
 });
@@ -62,7 +62,7 @@ describe("ndw source", () => {
   });
 
   test("ndw_raw: the first `limit` situations as XML, with the total", async () => {
-    const r = await runTest(callE("ndw_raw", { feed: "actueel_beeld", limit: 2 }), { route: feeds() });
+    const r = await runDriven(callE("ndw_raw", { feed: "actueel_beeld", limit: 2 }), { route: feeds() });
     expect(r.situaties).toBe(6);
     expect(String(r.xml).match(/<sit:situation /g)).toHaveLength(2);
   });
