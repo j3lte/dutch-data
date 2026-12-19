@@ -456,7 +456,6 @@ function getSpec(url: string, body: string | undefined): RequestSpec {
 }
 
 /** GET (or POST) any public http(s) URL (SSRF guard on every hop). No API key is ever attached (dutch-data supports none for these APIs). */
-/** GET any public http(s) URL. No API key is ever attached (dutch-data supports none for these APIs). */
 export const getUrl = Effect.fn("overheid.getUrl")(
   function* (i: { url: string; body?: string }): Effect.fn.Return<unknown, ToolFailure, Upstream | AppConfig | Scope.Scope> {
     const url = yield* fromPure(() => httpUrl(i.url));
