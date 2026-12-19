@@ -85,14 +85,16 @@ function alertc(rec: string): AlertC {
   };
 }
 
-const POS_LIST_RE = /<loc:posList(?:\s[^>]*)?>\s*([^\s<]+)(?:\s+([^\s<]+))?/;
+// sticky: it must match at the first posList only (an empty first list gives no position, not the next list's)
+const POS_LIST_RE = /<loc:posList(?:\s[^>]*)?>\s*([^\s<]+)(?:\s+([^\s<]+))?/y;
 
-function position(rec: string): { lat: number | null; lon: number | null } {
+export function position(rec: string): { lat: number | null; lon: number | null } {
   const lat = num(firstText(rec, "loc:latitude"));
   const lon = num(firstText(rec, "loc:longitude"));
   if (lat !== null && lon !== null) return { lat, lon };
   // the first pair of the posList, read in place instead of extracting and splitting the whole list
-  const m = POS_LIST_RE.exec(rec);
+  POS_LIST_RE.lastIndex = Math.max(0, rec.indexOf("<loc:posList"));
+  const m = rec.includes("<loc:posList") ? POS_LIST_RE.exec(rec) : null;
   return { lat: num(m?.[1]), lon: num(m?.[2]) };
 }
 
