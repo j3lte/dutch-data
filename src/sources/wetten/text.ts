@@ -20,7 +20,7 @@ import { boundText } from "../../lib/output.ts";
 import { norm } from "../../lib/text.ts";
 import { aliasFor, bwBoekOf } from "./aliases.ts";
 import { indexDb } from "./index-db.ts";
-import { ensureIndex, type IndexNote } from "./indexer.ts";
+import { checkIndex, type IndexNote } from "./indexer.ts";
 import { type ArtikelRef, jciUrl, parseArtikelRef, parseWetInput, type WetInput } from "./refs.ts";
 import { liveSearch, liveVersion, SOURCE, THROTTLE } from "./sru.ts";
 import { type Artikel, isToestand, parseToestand, selectArtikel, statusAt, type Toestand } from "./toestand.ts";
@@ -246,9 +246,9 @@ function searchInMemory(t: Toestand, zoekterm: string): Artikel[] {
   });
 }
 
-const matching = Effect.fn("wetten.matchingArtikelen")(function* (v: BwbVersion, t: Toestand, zoekterm: string, ctx: Ctx) {
+const matching = Effect.fn("wetten.matchingArtikelen")(function* (v: BwbVersion, t: Toestand, zoekterm: string, indexed: boolean, ctx: Ctx) {
   const db = yield* indexDb();
-  const hits = (yield* db.state()).available ? yield* db.searchArtikelen(v.bwbId, v.xmlUrl, zoekterm) : searchInMemory(t, zoekterm);
+  const hits = indexed ? yield* db.searchArtikelen(v.bwbId, v.xmlUrl, zoekterm) : searchInMemory(t, zoekterm);
   if (hits.length === 0) ctx.notes.push(`Geen artikelen met alle woorden '${zoekterm}' in deze versie.`);
   return { artikelen: hitRows(v, hits, ctx) };
 });
@@ -276,12 +276,12 @@ function contents(t: Toestand, ctx: Ctx): Record<string, unknown> {
   return { artikelen_totaal: t.artikelen.length, inhoud, begin: begin.text, ...(begin.truncated ? { ingekort: true } : {}) };
 }
 
-const body = Effect.fn("wetten.textBody")(function* (v: BwbVersion, t: Toestand, input: TextInput, plan: RefPlan | undefined, ctx: Ctx): Effect.fn.Return<Record<string, unknown>, ToolInputError, ToolServices> {
+const body = Effect.fn("wetten.textBody")(function* (v: BwbVersion, t: Toestand, input: TextInput, plan: RefPlan | undefined, indexed: boolean, ctx: Ctx): Effect.fn.Return<Record<string, unknown>, ToolInputError, ToolServices> {
   if (plan) {
     const one = oneArtikel(v, t, plan, ctx);
     return one instanceof ToolInputError ? yield* one : one;
   }
-  if (input.zoekterm) return yield* matching(v, t, input.zoekterm, ctx);
+  if (input.zoekterm) return yield* matching(v, t, input.zoekterm, indexed, ctx);
   return contents(t, ctx);
 });
 
@@ -320,7 +320,7 @@ export const readLaw = Effect.fn("wetten.readLaw")(function* (input: TextInput):
   if (plan instanceof ToolInputError) return yield* plan;
   // an artikel from the Juriconnect id counts too
   if (plan && input.zoekterm) ctx.notes.push("artikel en zoekterm samen gegeven: artikel gebruikt, zoekterm genegeerd");
-  const note = yield* ensureIndex();
+  const { note, state } = yield* checkIndex();
   if ((yield* AppConfig).cacheDisabled) ctx.notes.push("cache uitgeschakeld (CACHE_DISABLED): tekst live opgehaald en niet bewaard");
   const resolved = yield* resolveWet(wet, plan?.ref, ctx.peildatum, note);
   if ("candidates" in resolved) return candidatesAnswer(input, resolved.candidates, ctx);
@@ -328,6 +328,6 @@ export const readLaw = Effect.fn("wetten.readLaw")(function* (input: TextInput):
   if (!v) return withNotes({ bwb_id: resolved.bwbId, peildatum: ctx.peildatum, artikelen: [] }, [`Geen versie van ${resolved.bwbId} geldig op ${ctx.peildatum} (nog niet of niet meer in werking).`, ...ctx.notes]);
   const local = localPlan(plan, v.bwbId);
   const t = (yield* storedOne(v, local)) ?? (yield* loadToestand(v, ctx.peildatum));
-  const out = yield* body(v, t, input, local, ctx);
+  const out = yield* body(v, t, input, local, state?.available === true, ctx);
   return withNotes({ ...regeling(v, t, ctx.peildatum), ...out }, ctx.notes);
 });

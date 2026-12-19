@@ -384,6 +384,30 @@ describe("wetten_search", () => {
 
 // ---------- wetten_text ----------
 
+describe("index state", () => {
+  test("one tool call reads the index state once, in search and in text", async () => {
+    spawned = [];
+    const r = await runDriven(
+      Effect.gen(function* () {
+        const db = yield* seed([version(AWB, "Algemene wet bestuursrecht")]);
+        let reads = 0;
+        const state = db.state;
+        db.state = () => (reads++, state());
+        const counted = Effect.fn("test.counted")(function* (name: string, input: Record<string, unknown>) {
+          reads = 0;
+          yield* callE(name, input);
+          return reads;
+        });
+        const out = { search: yield* counted("wetten_search", { query: "algemene wet bestuursrecht" }), text: yield* counted("wetten_text", { wet: "Awb", zoekterm: "belangen" }) };
+        db.state = state;
+        return out;
+      }),
+      { route: routes() },
+    );
+    expect(r).toEqual({ search: 1, text: 1 });
+  });
+});
+
 describe("wetten_text", () => {
   test("Awb 3:4 today: one artikel with regeling fields and a JCI url without &g=", async () => {
     const out = await call("wetten_text", { wet: "Awb", artikel: "3:4" });
