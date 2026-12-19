@@ -405,7 +405,8 @@ Usage:
   dutch-data <source> [<command> …]       run a tool; omit the command to list them
   dutch-data cache stats                  cache files per source
   dutch-data cache clear [source]         delete a source's cache file (all without argument)
-  dutch-data cache query <source> <sql>   ad-hoc SQL on one source's cache (JSON bodies: json_extract)
+  dutch-data cache query <source> <sql>   ad-hoc SQL on one source's cache (bodies from 4 KB are compressed and print as
+                                          <blob N bytes>; plain JSON: WHERE codec = 'none' AND kind = 'json', json_extract)
   dutch-data --version | --help
 
 Output: pretty JSON (default), --json (NDJSON), --toon (TOON). --full: a raw tool's whole reply, no size cap

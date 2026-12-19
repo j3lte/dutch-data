@@ -156,7 +156,7 @@ async function main() {
   // cache through the runtime's driver: two sources, json_extract, stats, clear one, clear all. stats and clear-all
   // only cover registered source ids, so use real ones
   for (const src of ["cbs", "tk"]) {
-    const ins = run(["cache", "query", src, `INSERT INTO entries (key, body, fetched_at, fresh_until, stale_until, bytes) VALUES ('k', '{"a":42}', 1, 9999999999999, 9999999999999, 8) RETURNING key`]);
+    const ins = run(["cache", "query", src, `INSERT INTO entries (key, body, kind, codec, raw_bytes, fetched_at, fresh_until, stale_until, bytes) VALUES ('k', '{"a":42}', 'json', 'none', 8, 1, 9999999999999, 9999999999999, 8) RETURNING key`]);
     check(ins.status === 0, `cache: insert into ${src}.db${ins.status ? `: ${ins.stderr}` : ""}`);
   }
   const stamp = parseJson(run(["cache", "query", "cbs", "PRAGMA application_id"]).stdout)?.[0]?.application_id;
@@ -211,7 +211,7 @@ const BUILD_QUERY = /^overheidbwb\.geldigheidsdatum=\d{4}-\d{2}-\d{2}$/;
 async function bwbUpstream() {
   const sru = readFileSync(join(WETTEN_FIXTURES, "sru-awb.xml"), "utf8");
   const toestand = readFileSync(join(WETTEN_FIXTURES, "toestand-small.xml"), "utf8");
-  const state = { builds: 0, held: 0, url: "" };
+  const state = { builds: 0, held: 0, sru: 0, url: "" };
   const server = createServer((req, res) => {
     const u = new URL(req.url ?? "/", "http://fake");
     if (u.pathname.startsWith("/zoekservice.overheid.nl/")) {
@@ -221,7 +221,7 @@ async function bwbUpstream() {
           return;
         }
         state.builds++;
-      }
+      } else state.sru++;
       res.writeHead(200, { "content-type": "application/xml" }).end(sru);
       return;
     }
@@ -236,6 +236,7 @@ async function bwbUpstream() {
   state.reset = () => {
     state.builds = 0;
     state.held = 0;
+    state.sru = 0;
   };
   state.close = () => {
     server.closeAllConnections();
@@ -387,6 +388,18 @@ async function wettenStdio(upstream) {
     const call = await send(wettenText(2));
     const text = call.result?.content?.[0]?.text ?? "";
     check(!call.result?.isError && text.includes("belangen"), `wetten stdio: tools/call wetten_text Awb 3:4${call.result?.isError ? `: ${text.slice(0, 200)}` : ""}`);
+    // the SRU answer (6.6 KB) was stored compressed (written by this bundle on this runtime), shows as a blob, and the same
+    // call again is answered from it, byte for byte: no second fetch
+    const stored = parseJson(
+      run(["cache", "query", "wetten", "SELECT kind, codec, raw_bytes AS rawBytes, bytes, body FROM entries WHERE codec != 'none'"], { CACHE_DIR: w.cache }).stdout,
+    );
+    check(
+      Array.isArray(stored) && stored.length > 0 && stored.every((r) => r.bytes < r.rawBytes && r.body === `<blob ${r.bytes} bytes>`),
+      `wetten stdio: a large body is stored compressed (${JSON.stringify(stored?.map((r) => [r.kind, r.codec, r.rawBytes, r.bytes]))})`,
+    );
+    const fetches = upstream.sru;
+    const again = await send(wettenText(3));
+    check(again.result?.content?.[0]?.text === text && upstream.sru === fetches, "wetten stdio: the compressed row reads back equal, without a fetch");
     const forked = await waitFor(() => upstream.held > 0 && leaseOwnerPid(w.cache) === child.pid);
     check(forked && upstream.builds === 1, `wetten stdio: the index build runs in the server process (lease pid ${leaseOwnerPid(w.cache)}, server ${child.pid})`);
     const exited = new Promise((resolve) => child.once("close", resolve));

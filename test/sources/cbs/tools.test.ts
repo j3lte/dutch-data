@@ -756,7 +756,7 @@ describe("Effect port", () => {
       }),
     );
     // same Modified, other title: the stored row is used as is
-    const same = { ...JSON.parse(stored.body), title: "Stored copy" };
+    const same = { ...JSON.parse(stored.read()!), title: "Stored copy" };
     await session.run(Effect.flatMap(CacheStore, (s) => s.put("cbs", { ...stored, body: JSON.stringify(same) })));
     expect((await call<{ titel: string }>("cbs_table_info", { table: "03759ned" })).titel).toBe("Stored copy");
     expect(metaCalls()).toBe(1);
@@ -776,7 +776,7 @@ describe("Effect port", () => {
         const row = yield* store.get("cbs", "codes2:v4:85458NED:Herkomstland");
         expect(row).toBeDefined();
         const now = Date.now();
-        yield* store.put("cbs", { ...row!, fetchedAt: now - 40 * 86_400_000, freshUntil: now - 10 * 86_400_000, staleUntil: now + 86_400_000 });
+        yield* store.put("cbs", { ...row!, body: row!.read()!, fetchedAt: now - 40 * 86_400_000, freshUntil: now - 10 * 86_400_000, staleUntil: now + 86_400_000 });
       }),
     );
     route = () => new Response("down", { status: 503 });

@@ -350,7 +350,7 @@ describe("person data is never more than 1 h stale", () => {
         const store = yield* CacheStore;
         for (const r of rows) {
           const shift = now - ageMs - r.fetchedAt;
-          yield* store.put("politie", { ...r, fetchedAt: r.fetchedAt + shift, freshUntil: r.freshUntil + shift, staleUntil: r.staleUntil + shift });
+          yield* store.put("politie", { ...r, body: r.read()!, fetchedAt: r.fetchedAt + shift, freshUntil: r.freshUntil + shift, staleUntil: r.staleUntil + shift });
         }
       }),
     );

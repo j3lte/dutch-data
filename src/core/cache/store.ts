@@ -2,14 +2,21 @@
  * Versioned per-source cache store: one SQLite file per source, <CACHE_DIR>/<source>.db (WAL: several processes, e.g.
  * parallel Claude Code sessions, share each file). SQLite's busy wait blocks the thread, and with it the event loop,
  * so `busy_timeout` stays short (BUSY_TIMEOUT_MS); a call that still meets SQLITE_BUSY is retried on Effect.sleep
- * with backoff (interruptible), for at most BUSY_BUDGET_MS (src/core/sqlite-file.ts), then gives up like any other cache trouble. Rows live in table `entries`, each with when it
- * was fetched, until when it is fresh and until when it may serve as a fallback (`stale_until`). Times are epoch ms.
+ * with backoff (interruptible), for at most BUSY_BUDGET_MS (src/core/sqlite-file.ts), then gives up like any other
+ * cache trouble. Rows live in table `entries`, each with when it was fetched, until when it is fresh and until when
+ * it may serve as a fallback (`stale_until`). Times are epoch ms.
+ *
+ * A row's `body` is the value's text (`kind` text: a string value as it is; json: its JSON) as TEXT when `codec` is
+ * "none", else compressed UTF-8 as a BLOB (src/core/cache/codec.ts). `raw_bytes` is the text's UTF-8 length, so a body
+ * cut short on disk is noticed on read. `bytes` is the stored size (what counts against `maxMb`). `put`
+ * encodes; `Row.read` decodes, on first use.
  *
  * - Cache trouble never fails a tool: `get` returns undefined, `put` does nothing, and the reason is logged. A damaged
  *   file of ours is deleted and rebuilt; a file we can't open is retried after RETRY_OPEN_MS.
  * - A write prunes once an hour, or sooner once this store has written 10 % of `maxMb` since its last prune: rows
- *   past `stale_until` go, 0.2.x `cache` rows past `expires_at` go, then the oldest rows across both tables until
- *   their bytes fit `maxMb`. A single body larger than `maxMb` is not stored.
+ *   past `stale_until` go, 0.2.x `cache` rows past `expires_at` go, then the rows of least remaining value across
+ *   both tables (fallback-only first, then soonest `fresh_until`) until their bytes fit `maxMb`. A single body
+ *   larger than `maxMb` is not stored.
  *
  * Ownership (unchanged from 0.2): every file this cache creates is stamped `PRAGMA application_id = 0x64646361`
  * ("ddca"). A non-empty <source>.db without the stamp is never migrated, reset or deleted, except a 0.1 file whose
@@ -19,7 +26,7 @@
  * files have 0) is deleted with its -wal/-shm and recreated empty. Bump CACHE_SCHEMA_VERSION whenever the table layout
  * or the stored value format changes.
  *
- * Coexistence with 0.2.x on one CACHE_DIR: a 0.2.x process opening a version-2 file only adds its own `cache` table
+ * Coexistence with 0.2.x on one CACHE_DIR: a 0.2.x process opening a version-3 file only adds its own `cache` table
  * and never sees `entries`. This store never creates, alters or inserts into `cache`; it only deletes that table's
  * expired or oldest rows when pruning and counts its bytes.
  */
@@ -45,8 +52,9 @@ import {
   sizeOf,
   type Tried,
 } from "../sqlite-file.ts";
+import { type Codec, decodeBody, encodeBody } from "./codec.ts";
 
-export const CACHE_SCHEMA_VERSION = 2;
+export const CACHE_SCHEMA_VERSION = 3;
 /** `PRAGMA application_id` of every cache file: "ddca" (dutch-data cache). Fits a signed 32-bit integer. */
 export const CACHE_APPLICATION_ID = 0x64646361;
 
@@ -70,28 +78,67 @@ const V01_COLUMNS: Readonly<Record<string, string>> = {
 };
 
 const SCHEMA = `
-  CREATE TABLE IF NOT EXISTS entries (key TEXT PRIMARY KEY, body TEXT NOT NULL, fetched_at INTEGER NOT NULL,
-    fresh_until INTEGER NOT NULL, stale_until INTEGER NOT NULL, bytes INTEGER NOT NULL);
+  CREATE TABLE IF NOT EXISTS entries (key TEXT PRIMARY KEY, body BLOB NOT NULL, kind TEXT NOT NULL, codec TEXT NOT NULL,
+    raw_bytes INTEGER NOT NULL, fetched_at INTEGER NOT NULL, fresh_until INTEGER NOT NULL, stale_until INTEGER NOT NULL,
+    bytes INTEGER NOT NULL);
   CREATE INDEX IF NOT EXISTS entries_stale ON entries(stale_until);
-  CREATE INDEX IF NOT EXISTS entries_fetched ON entries(fetched_at);
   CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
 `;
 
 const ROW_SELECT =
-  "SELECT key, body, fetched_at AS fetchedAt, fresh_until AS freshUntil, stale_until AS staleUntil FROM entries WHERE key = ? AND stale_until > ?";
+  "SELECT key, body, kind, codec, raw_bytes AS rawBytes, fetched_at AS fetchedAt, fresh_until AS freshUntil, stale_until AS staleUntil FROM entries WHERE key = ? AND stale_until > ?";
 const ROW_UPSERT =
-  "INSERT OR REPLACE INTO entries (key, body, fetched_at, fresh_until, stale_until, bytes) VALUES (?, ?, ?, ?, ?, ?)";
-/** Rows (t = 'e' entries, 'c' cache) beyond the budget, newest kept first. */
+  "INSERT OR REPLACE INTO entries (key, body, kind, codec, raw_bytes, fetched_at, fresh_until, stale_until, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+/**
+ * Rows (t = 'e' entries, 'c' cache) beyond the budget, most valuable kept first: rows still fresh at `now`, the ones
+ * that expire last first; then rows only usable as a fallback, the newest fetch first. So fallback-only rows go before
+ * fresh ones, and among fresh rows the soonest `fresh_until` goes first (least remaining value).
+ *
+ * Accepted: a file full of long-lived fresh rows evicts a new short-TTL row first, at the next prune. That row has the
+ * least value left (it is stale soon, and for a short TTL class (10 min or less: 1 h fallback) its fallback period is
+ * short too), while a long-lived row saves requests for longer. Keeping the short one would only trade a long-lived
+ * row for one that has to be fetched again soon anyway. The row a put just wrote can be the one its own prune evicts:
+ * acceptable, since the caller already has its value and a prune only runs when the file is over budget.
+ * Routes with `ttlSeconds: 0` plus `staleSeconds` are fallback-only from the moment they are written, so in a file
+ * full of long-lived fresh rows they are the first to go, possibly in the same put that wrote them. Accepted for the
+ * same reason: a prune only runs over budget, and the caller already has its value.
+ * The sort is a full temp b-tree either way (EXPLAIN QUERY PLAN: no index serves this order), once per prune.
+ */
 function rowsOverBudget(from: string): string {
-  return `SELECT t, key FROM (SELECT t, key, SUM(bytes) OVER (ORDER BY fetched_at DESC, t DESC, key DESC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS total FROM (${from})) WHERE total > ?`;
+  return `SELECT t, key FROM (SELECT t, key, SUM(bytes) OVER (ORDER BY (fresh_until > ?1) DESC, CASE WHEN fresh_until > ?1 THEN fresh_until ELSE fetched_at END DESC, fetched_at DESC, t DESC, key DESC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS total FROM (${from})) WHERE total > ?2`;
 }
 
-const ENTRIES_SIZED = "SELECT 'e' AS t, key, bytes, fetched_at FROM entries";
-const BOTH_SIZED = `${ENTRIES_SIZED} UNION ALL SELECT 'c' AS t, key, bytes, fetched_at FROM cache`;
+const ENTRIES_SIZED = "SELECT 'e' AS t, key, bytes, fetched_at, fresh_until FROM entries";
+/** A 0.2.x row is fresh until `expires_at`; it has no separate fallback period. */
+const BOTH_SIZED = `${ENTRIES_SIZED} UNION ALL SELECT 'c' AS t, key, bytes, fetched_at, expires_at AS fresh_until FROM cache`;
 
-export interface Row {
+/** What `body` holds once decoded: a string value as it is (`text`), or the value's JSON (`json`). */
+export type Kind = "text" | "json";
+
+/** What `put` takes: the value's text, which the store compresses when it is large. */
+export interface NewRow {
   key: string;
   body: string;
+  /** A `Kind`, default `json`; a string so that a `Row` can be put back as it was read. */
+  kind?: string;
+  fetchedAt: number;
+  freshUntil: number;
+  staleUntil: number;
+}
+
+/**
+ * A stored row. The body is decoded on first use, not on read: a row that is only checked for its times (an expired
+ * one, while the fetch succeeds) costs no decompression.
+ */
+export interface Row {
+  key: string;
+  /** `Kind` of what `read()` returns; any other string was written by another version. */
+  kind: string;
+  /**
+   * The decoded text, or undefined when this runtime cannot read the row: unknown codec, failed decode, wrong
+   * length.
+   */
+  read(): string | undefined;
   fetchedAt: number;
   freshUntil: number;
   staleUntil: number;
@@ -132,7 +179,7 @@ export class CacheStore extends Context.Service<
   {
     /** The row for `key` while it is within its fallback limit. Never fails: trouble → undefined, logged. */
     get(source: string, key: string): Effect.Effect<Row | undefined>;
-    put(source: string, row: Row): Effect.Effect<void>;
+    put(source: string, row: NewRow): Effect.Effect<void>;
     invalidate(source: string, key: string): Effect.Effect<void>;
     setLimits(source: string, l: StoreLimits): Effect.Effect<void>;
     /** One source, or every source with a file that this store knows (limits set or opened). */
@@ -357,6 +404,11 @@ const openSteps = Effect.fn("core.openSteps")(function* (st: State, h: Handle): 
   return { kind: "fail", reason: "cache file keeps changing under us" } as const;
 });
 
+/** The file could not be opened and the retry window has not passed: the cache is unusable for now. */
+function unusableUntilRetry(h: Handle, now: number): boolean {
+  return h.db === null && now < h.retryAt;
+}
+
 /** The open handle, null while the cache for this source is unusable, or BUSY (retry later). */
 function openHandle(st: State, h: Handle): Effect.Effect<SqliteDb | null | typeof BUSY> {
   // fast path without the lock: an open handle is only replaced under it
@@ -367,11 +419,12 @@ const openLocked = Effect.fn("core.openLocked")(
   function* (st: State, h: Handle): Effect.fn.Return<SqliteDb | null | typeof BUSY> {
     if (h.db) return h.db;
     const now = yield* Clock.currentTimeMillis;
-    if (h.db === null && now < h.retryAt) return null;
+    if (unusableUntilRetry(h, now)) return null;
     const step = yield* openSteps(st, h);
     if (step.kind === "busy") return BUSY;
     if (step.kind === "ok") {
       h.db = step.db;
+      dropDeadRows(step.db, now);
       h.unavailable = undefined;
       return step.db;
     }
@@ -383,6 +436,20 @@ const openLocked = Effect.fn("core.openLocked")(
   },
   (effect, st) => effect.pipe(Semaphore.withPermit(st.lock), Effect.uninterruptible),
 );
+
+/**
+ * Once per open (so once per process and source): rows past `stale_until` can never be served, and a file that is
+ * only read would otherwise keep them until the next write-triggered prune. Uses `entries_stale`. Best effort: when
+ * another process holds the write lock (busy after the short busy_timeout) or anything else fails, skip it; the next
+ * prune does the same delete.
+ */
+function dropDeadRows(db: SqliteDb, now: number): void {
+  try {
+    db.prepare("DELETE FROM entries WHERE stale_until <= ?").run(now);
+  } catch {
+    // busy or damaged: the next prune deletes them, and damage surfaces on the first real call
+  }
+}
 
 function closeHandle(h: Handle): void {
   closeQuietly(h.db);
@@ -401,7 +468,7 @@ function prune(db: SqliteDb, h: Handle, budget: number, now: number): void {
     db.prepare("DELETE FROM entries WHERE stale_until <= ?").run(now);
     const both = hasTable(db, "cache");
     if (both) db.prepare("DELETE FROM cache WHERE expires_at <= ?").run(now);
-    const doomed = db.prepare(rowsOverBudget(both ? BOTH_SIZED : ENTRIES_SIZED)).all<{ t: string; key: string }>(budget);
+    const doomed = db.prepare(rowsOverBudget(both ? BOTH_SIZED : ENTRIES_SIZED)).all<{ t: string; key: string }>(now, budget);
     const delEntry = db.prepare("DELETE FROM entries WHERE key = ?");
     const delCache = both ? db.prepare("DELETE FROM cache WHERE key = ?") : undefined;
     for (const d of doomed) (d.t === "e" ? delEntry : delCache)?.run(d.key);
@@ -411,16 +478,66 @@ function prune(db: SqliteDb, h: Handle, budget: number, now: number): void {
   h.written = 0;
 }
 
-/** False when the body is larger than the whole budget (it would evict everything, then itself). */
-function putRow(db: SqliteDb, h: Handle, row: Row, maxMb: number, now: number): boolean {
-  const bytes = Buffer.byteLength(row.body);
+/** One `entries` row as SQLite returns it. */
+interface RawRow {
+  key: string;
+  body: Uint8Array | string;
+  kind: string;
+  codec: string;
+  rawBytes: number;
+  fetchedAt: number;
+  freshUntil: number;
+  staleUntil: number;
+}
+
+function toRow(raw: RawRow): Row {
+  let text: string | undefined;
+  let decoded = false;
+  function read(): string | undefined {
+    if (!decoded) {
+      // an unknown codec string is unreadable like any other (decodeBody rejects it)
+      text = decodeBody(raw.body, raw.codec as Codec, raw.rawBytes);
+      decoded = true;
+    }
+    return text;
+  }
+  return {
+    key: raw.key,
+    kind: raw.kind,
+    fetchedAt: raw.fetchedAt,
+    freshUntil: raw.freshUntil,
+    staleUntil: raw.staleUntil,
+    read,
+  };
+}
+
+/** A body ready to store: its `kind`, and `encodeBody`'s data, codec and raw length. */
+interface Encoded extends NewRow {
+  kind: string;
+  data: Uint8Array | string;
+  codec: Codec;
+  rawBytes: number;
+}
+
+function encodeRow(row: NewRow): Encoded {
+  const { data, codec, rawBytes } = encodeBody(row.body);
+  return { ...row, kind: row.kind ?? "json", data, codec, rawBytes };
+}
+
+function storedBytes(data: Uint8Array | string): number {
+  return typeof data === "string" ? Buffer.byteLength(data) : data.byteLength;
+}
+
+/** False when the stored body is larger than the whole budget (it would evict everything, then itself). */
+function putRow(db: SqliteDb, h: Handle, row: Encoded, maxMb: number, now: number): boolean {
+  const bytes = storedBytes(row.data);
   const budget = maxMb * MB;
   if (bytes > budget) {
     // drop the older value so it isn't served instead
     db.prepare("DELETE FROM entries WHERE key = ?").run(row.key);
     return false;
   }
-  db.prepare(ROW_UPSERT).run(row.key, row.body, row.fetchedAt, row.freshUntil, row.staleUntil, bytes);
+  db.prepare(ROW_UPSERT).run(row.key, row.data, row.kind, row.codec, row.rawBytes, row.fetchedAt, row.freshUntil, row.staleUntil, bytes);
   // counted only once this put is through: a put retried after SQLITE_BUSY (upsert done, prune check not) would
   // otherwise count its bytes twice
   const written = h.written + bytes;
@@ -532,13 +649,23 @@ const withDb = Effect.fn("core.withDb")(function* <A>(st: State, source: string,
 
 function get(st: State, disabled: boolean, source: string, key: string): Effect.Effect<Row | undefined> {
   if (disabled) return Effect.succeed(undefined);
-  return withDb<Row | undefined>(st, source, undefined, (db, _h, now) => db.prepare(ROW_SELECT).get<Row>(key, now));
+  return withDb<Row | undefined>(st, source, undefined, (db, _h, now) => {
+    const raw = db.prepare(ROW_SELECT).get<RawRow>(key, now);
+    return raw && toRow(raw);
+  });
 }
 
-const put = Effect.fn("core.store.put")(function* (st: State, disabled: boolean, source: string, row: Row): Effect.fn.Return<void> {
+const put = Effect.fn("core.store.put")(function* (st: State, disabled: boolean, source: string, row: NewRow): Effect.fn.Return<void> {
   if (disabled) return;
   const maxMb = maxMbOf(st, source);
-  const stored = yield* withDb(st, source, true, (db, h, now) => putRow(db, h, row, maxMb, now));
+  // a file that cannot be opened yet would only waste the compression: withDb would skip the row anyway
+  const handle = yield* handleFor(st, source);
+  if (unusableUntilRetry(handle, yield* Clock.currentTimeMillis)) return;
+  // compressed once, outside the busy retries; an encode failure (zlib out of memory) skips the put like any
+  // other cache trouble
+  const encoded = yield* Effect.result(Effect.try({ try: () => encodeRow(row), catch: (e) => e }));
+  if (encoded._tag === "Failure") return yield* logWarn("cache value could not be encoded, not stored", { source, error: errorText(encoded.failure) });
+  const stored = yield* withDb(st, source, true, (db, h, now) => putRow(db, h, encoded.success, maxMb, now));
   if (!stored) yield* Effect.logDebug("cache value larger than maxMb, not stored").pipe(Effect.annotateLogs({ source, maxMb }));
 });
 
@@ -627,6 +754,13 @@ const clear = Effect.fn("core.clear")(
   (effect, st) => effect.pipe(Semaphore.withPermit(st.lock), Effect.uninterruptible),
 );
 
+/** A BLOB prints as its size: compressed bodies are not readable, and JSON can't hold bytes. */
+function showBlobs(row: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(row)) out[k] = v instanceof Uint8Array ? `<blob ${v.byteLength} bytes>` : v;
+  return out;
+}
+
 const query = Effect.fn("core.store.query")(function* (st: State, source: string, sql: string): Effect.fn.Return<unknown[], ToolInputError> {
   if (!SOURCE_ID.test(source)) return yield* new ToolInputError({ message: invalidSource(source).message });
   const h = yield* handleFor(st, source);
@@ -634,7 +768,7 @@ const query = Effect.fn("core.store.query")(function* (st: State, source: string
   if (db === BUSY) return yield* new ToolInputError({ message: `cache for ${source} is busy (locked by another process); try again` });
   if (!db) return yield* new ToolInputError({ message: `cache for ${source} is unavailable${h.unavailable ? `: ${h.unavailable}` : ""}` });
   try {
-    return db.prepare(sql).all<unknown>();
+    return db.prepare(sql).all<Record<string, unknown>>().map(showBlobs);
   } catch (e) {
     return yield* new ToolInputError({ message: errorText(e) });
   }

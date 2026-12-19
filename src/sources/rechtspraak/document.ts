@@ -304,8 +304,11 @@ const storedFull = Effect.fn("rechtspraak.storedFull")(function* (key: string): 
   const store = yield* CacheStore;
   const row = yield* store.get(SOURCE, key);
   if (!row || row.freshUntil <= (yield* Clock.currentTimeMillis)) return undefined;
+  // an unreadable row (or one another version wrote as text) counts as missing
+  const text = row.kind === "json" ? row.read() : undefined;
+  if (text === undefined) return undefined;
   try {
-    return JSON.parse(row.body) as Doc;
+    return JSON.parse(text) as Doc;
   } catch {
     return undefined;
   }

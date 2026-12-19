@@ -134,4 +134,4 @@ jobs:
       - name: pdftotext and the SQLite cache work in the image
         run: |
           docker exec dd pdftotext -v
-          docker exec dd bun dutch-data.js cache query ci "INSERT INTO entries (key, body, fetched_at, fresh_until, stale_until, bytes) VALUES ('k', '1', 1, 2, 3, 1) RETURNING key"
+          docker exec dd bun dutch-data.js cache query ci "INSERT INTO entries (key, body, kind, codec, raw_bytes, fetched_at, fresh_until, stale_until, bytes) VALUES ('k', '1', 'json', 'none', 1, 1, 2, 3, 1) RETURNING key"

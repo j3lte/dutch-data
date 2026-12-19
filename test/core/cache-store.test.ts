@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { Context, Effect, Fiber, Layer } from "effect";
 import { TestClock } from "effect/testing";
 import { AppConfig } from "../../src/core/config.ts";
-import { CACHE_APPLICATION_ID, CACHE_SCHEMA_VERSION, CacheStore, cacheStoreLayer, type Row } from "../../src/core/cache/store.ts";
+import { CACHE_APPLICATION_ID, CACHE_SCHEMA_VERSION, CacheStore, cacheStoreLayer, type NewRow } from "../../src/core/cache/store.ts";
 import { DbOpenError, SqliteFiles } from "../../src/core/db.ts";
 import { loggerLayer } from "../../src/core/log.ts";
 import { openDb, type SqliteDb, type SqliteStatement } from "../../src/db/index.ts";
@@ -16,7 +16,7 @@ import { runTest, world } from "../support/effect.ts";
 type Store = Context.Service.Shape<typeof CacheStore>;
 const HOUR = 3_600_000;
 
-function row(key: string, body: string, o: Partial<Row> = {}): Row {
+function row(key: string, body: string, o: Partial<NewRow> = {}): NewRow {
   const now = Date.now();
   return { key, body, fetchedAt: now, freshUntil: now + HOUR, staleUntil: now + 2 * HOUR, ...o };
 }
@@ -77,7 +77,7 @@ describe("CacheStore basics", () => {
         yield* store.put("tk", row("a", '{"x":1}'));
         yield* store.put("tk", row("b", '{"y":22}'));
         const got = yield* store.get("tk", "a");
-        expect(got?.body).toBe('{"x":1}');
+        expect(got?.read()).toBe('{"x":1}');
         expect(got?.key).toBe("a");
         expect(yield* store.get("tk", "missing")).toBeUndefined();
         const [s] = yield* store.stats("tk");
@@ -89,6 +89,58 @@ describe("CacheStore basics", () => {
       }),
     ));
 
+  test("an encode failure skips the put: no defect, nothing stored", () =>
+    runTest(
+      Effect.gen(function* () {
+        const store = yield* CacheStore;
+        // the codec's zlib calls cannot be stubbed on the ES namespace; a body that throws when read fails the same step
+        const broken = { ...row("big", "x") };
+        Object.defineProperty(broken, "body", {
+          get(): string {
+            throw new Error("out of memory");
+          },
+        });
+        const lines: string[] = [];
+        yield* store.put("tk", broken).pipe(Effect.provide(capture(lines)));
+        // the warning carries the thrown error's own message, not just "An error occurred in Effect.try"
+        expect(lines.join("\n")).toContain("could not be encoded");
+        expect(lines.join("\n")).toContain("out of memory");
+        expect(yield* store.get("tk", "big")).toBeUndefined();
+        const [s] = yield* store.stats("tk");
+        expect(s?.entries ?? 0).toBe(0);
+        yield* store.put("tk", row("small", "1"));
+        expect((yield* store.get("tk", "small"))?.read()).toBe("1");
+      }),
+    ));
+
+  test("a put while the file cannot be opened (retry window) does not encode the row", () =>
+    runTest(
+      Effect.gen(function* () {
+        const cfg = yield* AppConfig;
+        // a file where the cache directory should be: mkdir fails, the handle is unusable for RETRY_OPEN_MS
+        const blocked = join(world().cacheDir, "blocked");
+        writeFileSync(blocked, "not a directory");
+        const ctx = yield* Layer.build(Layer.fresh(cacheStoreLayer).pipe(Layer.provide(Layer.succeed(AppConfig, { ...cfg, cacheDir: blocked }))));
+        const store = Context.get(ctx, CacheStore);
+        const lines: string[] = [];
+        // a body that throws when it is read stands in for the compression: it only runs when the row is encoded
+        let encoded = 0;
+        const probe = { ...row("k", "x") };
+        Object.defineProperty(probe, "body", {
+          get(): string {
+            encoded++;
+            return "x";
+          },
+        });
+        yield* Effect.gen(function* () {
+          expect(yield* store.get("tk", "k")).toBeUndefined(); // the open fails and starts the retry window
+          yield* store.put("tk", probe);
+          expect(encoded).toBe(0);
+        }).pipe(Effect.provide(capture(lines)));
+        expect(lines.join("\n")).toContain("cache unavailable");
+      }),
+    ));
+
   test("get skips rows past stale_until; stats counts stale-usable rows", () =>
     runTest(
       Effect.gen(function* () {
@@ -96,7 +148,7 @@ describe("CacheStore basics", () => {
         const now = Date.now();
         yield* store.put("tk", row("stale", "1", { freshUntil: now - 1, staleUntil: now + HOUR }));
         yield* store.put("tk", row("dead", "2", { freshUntil: now - 2, staleUntil: now - 1 }));
-        expect((yield* store.get("tk", "stale"))?.body).toBe("1");
+        expect((yield* store.get("tk", "stale"))?.read()).toBe("1");
         expect(yield* store.get("tk", "dead")).toBeUndefined();
         const [s] = yield* store.stats("tk");
         expect(s?.staleUsable).toBe(1);
@@ -111,7 +163,7 @@ describe("CacheStore basics", () => {
         yield* store.put("tk", row("b", "2"));
         yield* store.invalidate("tk", "a");
         expect(yield* store.get("tk", "a")).toBeUndefined();
-        expect((yield* store.get("tk", "b"))?.body).toBe("2");
+        expect((yield* store.get("tk", "b"))?.read()).toBe("2");
       }),
     ));
 
@@ -128,7 +180,7 @@ describe("CacheStore basics", () => {
         expect(readdirSync(dir).sort()).toEqual(["cbs.db", "cbs.db-shm", "cbs.db-wal", "tk.txt"]);
         // the handle was closed: the next put opens a fresh file
         yield* store.put("tk", row("b", "2"));
-        expect((yield* store.get("tk", "b"))?.body).toBe("2");
+        expect((yield* store.get("tk", "b"))?.read()).toBe("2");
       }),
     ));
 
@@ -187,6 +239,16 @@ describe("CacheStore basics", () => {
       }),
     ));
 
+  test("query prints a BLOB as its size", () =>
+    runTest(
+      Effect.gen(function* () {
+        const store = yield* CacheStore;
+        yield* store.put("tk", row("a", JSON.stringify({ v: "y".repeat(10_000) })));
+        const rows = yield* store.query("tk", "SELECT body, codec, bytes FROM entries");
+        expect(rows).toEqual([{ body: `<blob ${(rows[0] as { bytes: number }).bytes} bytes>`, codec: expect.not.stringMatching(/^none$/), bytes: expect.any(Number) }]);
+      }),
+    ));
+
   test("cache disabled: get/put do nothing and create no file", () =>
     runTest(
       Effect.gen(function* () {
@@ -239,7 +301,7 @@ describe("ownership", () => {
         expect((yield* Effect.promise(() => header(file))).appId).toBe(0);
         const store = yield* CacheStore;
         yield* store.put("tk", row("a", "1"));
-        expect((yield* store.get("tk", "a"))?.body).toBe("1");
+        expect((yield* store.get("tk", "a"))?.read()).toBe("1");
         const h = yield* Effect.promise(() => header(file));
         expect(h.appId).toBe(CACHE_APPLICATION_ID);
         expect(h.version).toBe(CACHE_SCHEMA_VERSION);
@@ -259,7 +321,7 @@ describe("ownership", () => {
         writeFileSync(file, bytes);
         const store = yield* CacheStore;
         yield* store.put("tk", row("k", "ok"));
-        expect((yield* store.get("tk", "k"))?.body).toBe("ok");
+        expect((yield* store.get("tk", "k"))?.read()).toBe("ok");
       }),
     ));
 });
@@ -286,6 +348,57 @@ describe("prune", () => {
       }),
     ));
 
+  test("prune evicts fallback-only rows before fresh rows", () =>
+    runTest(
+      Effect.gen(function* () {
+        const store = yield* CacheStore;
+        yield* store.setLimits("tk", { maxMb: 0.001 }); // 1048 bytes
+        const now = Date.now();
+        const body = "x".repeat(300);
+        // A: fresh for a long time, fetched first. B, C: past fresh_until, still a fallback.
+        yield* store.put("tk", row("A", body, { fetchedAt: now - 5000, freshUntil: now + 10 * HOUR, staleUntil: now + 20 * HOUR }));
+        yield* store.put("tk", row("B", body, { fetchedAt: now - 3000, freshUntil: now - 10, staleUntil: now + HOUR }));
+        yield* store.put("tk", row("C", body, { fetchedAt: now - 2000, freshUntil: now - 10, staleUntil: now + HOUR }));
+        yield* store.put("tk", row("D", body, { fetchedAt: now - 1000 }));
+        const keys = yield* store.query("tk", "SELECT key FROM entries ORDER BY key");
+        expect(keys).toEqual([{ key: "A" }, { key: "C" }, { key: "D" }]);
+      }),
+    ));
+
+  test("among fresh rows the soonest fresh_until goes first", () =>
+    runTest(
+      Effect.gen(function* () {
+        const store = yield* CacheStore;
+        yield* store.setLimits("tk", { maxMb: 0.001 });
+        const now = Date.now();
+        const body = "x".repeat(300);
+        // fetched order is the reverse of the fresh_until order, so fetched_at would pick another victim
+        yield* store.put("tk", row("soon", body, { fetchedAt: now - 1000, freshUntil: now + HOUR, staleUntil: now + 5 * HOUR }));
+        yield* store.put("tk", row("mid", body, { fetchedAt: now - 5000, freshUntil: now + 2 * HOUR, staleUntil: now + 5 * HOUR }));
+        yield* store.put("tk", row("late", body, { fetchedAt: now - 4000, freshUntil: now + 3 * HOUR, staleUntil: now + 5 * HOUR }));
+        yield* store.put("tk", row("last", body, { fetchedAt: now - 3000, freshUntil: now + 4 * HOUR, staleUntil: now + 5 * HOUR }));
+        const keys = yield* store.query("tk", "SELECT key FROM entries ORDER BY key");
+        expect(keys).toEqual([{ key: "last" }, { key: "late" }, { key: "mid" }]);
+      }),
+    ));
+
+  test("opening a file deletes rows past stale_until once, without a put", () =>
+    runTest(
+      Effect.gen(function* () {
+        const now = Date.now();
+        yield* withStore((s) =>
+          Effect.gen(function* () {
+            yield* s.put("tk", row("live", "1")); // the first put prunes and stamps the file: later puts don't prune
+            yield* s.put("tk", row("dead1", "2", { freshUntil: now - 2, staleUntil: now - 1 }));
+            yield* s.put("tk", row("dead2", "3", { freshUntil: now - 2, staleUntil: now - 1 }));
+            expect(yield* s.query("tk", "SELECT key FROM entries ORDER BY key")).toHaveLength(3);
+          }),
+        );
+        const keys = yield* withStore((s) => s.query("tk", "SELECT key FROM entries ORDER BY key"));
+        expect(keys).toEqual([{ key: "live" }]);
+      }),
+    ));
+
   test("a single body larger than maxMb is not stored and drops the older value", () =>
     runTest(
       Effect.gen(function* () {
@@ -294,6 +407,29 @@ describe("prune", () => {
         yield* store.setLimits("tk", { maxMb: 0.001 });
         yield* store.put("tk", row("big", "x".repeat(2000)));
         expect(yield* store.get("tk", "big")).toBeUndefined();
+      }),
+    ));
+
+  test("maxMb counts the stored size: a body above it as text is kept when it compresses below it", () =>
+    runTest(
+      Effect.gen(function* () {
+        const store = yield* CacheStore;
+        yield* store.setLimits("tk", { maxMb: 0.01 });
+        const body = JSON.stringify({ rows: "x".repeat(100_000) });
+        yield* store.put("tk", row("zip", body));
+        expect((yield* store.get("tk", "zip"))?.read()).toBe(body);
+        const [s] = yield* store.stats("tk");
+        expect(s?.bodyBytes).toBeLessThan(10_000);
+      }),
+    ));
+
+  test("a compressed row reads back through read()", () =>
+    runTest(
+      Effect.gen(function* () {
+        const store = yield* CacheStore;
+        yield* store.put("tk", row("a", "5".repeat(10_000)));
+        const got = yield* store.get("tk", "a");
+        expect(got?.read()).toBe("5".repeat(10_000));
       }),
     ));
 
@@ -323,7 +459,7 @@ describe("prune", () => {
 });
 
 describe("versioning", () => {
-  test("a 0.2.x file (user_version 0) is deleted and recreated at version 2, logged as cache reset", () => {
+  test("a 0.2.x file (user_version 0) is deleted and recreated at the current version, logged as cache reset", () => {
     const lines: string[] = [];
     return runTest(
       Effect.gen(function* () {
@@ -339,39 +475,60 @@ describe("versioning", () => {
         const store = yield* CacheStore;
         expect(yield* store.get("tk", "k")).toBeUndefined();
         const h = yield* Effect.promise(() => header(file));
-        expect(h.version).toBe(2);
+        expect(h.version).toBe(CACHE_SCHEMA_VERSION);
         expect(h.tables).toEqual(["entries", "meta"]);
         const reset = lines.find((l) => l.includes("cache reset"));
         expect(reset).toContain(" INFO ");
         expect(reset).toContain("source=tk");
         expect(reset).toContain("from=0");
-        expect(reset).toContain("to=2");
+        expect(reset).toContain(`to=${CACHE_SCHEMA_VERSION}`);
       }).pipe(Effect.provide(capture(lines))),
     );
   });
 
-  test("a file at user_version 3 is reset to 2", () =>
+  test("a schema 2 file (entries with a TEXT body, no codec) is reset and works at the current version", () =>
+    runTest(
+      Effect.gen(function* () {
+        const file = tkFile();
+        yield* Effect.promise(async () => {
+          const db = await openDb(file);
+          db.exec(`PRAGMA application_id = ${CACHE_APPLICATION_ID}; PRAGMA user_version = 2;
+            CREATE TABLE entries (key TEXT PRIMARY KEY, body TEXT NOT NULL, fetched_at INTEGER NOT NULL,
+              fresh_until INTEGER NOT NULL, stale_until INTEGER NOT NULL, bytes INTEGER NOT NULL);
+            CREATE TABLE meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
+            INSERT INTO entries VALUES ('a', '1', 1, 9999999999999, 9999999999999, 1)`);
+          db.close();
+        });
+        const store = yield* CacheStore;
+        expect(yield* store.get("tk", "a")).toBeUndefined();
+        yield* store.put("tk", row("a", "2"));
+        expect((yield* store.get("tk", "a"))?.read()).toBe("2");
+        expect((yield* Effect.promise(() => header(file))).version).toBe(CACHE_SCHEMA_VERSION);
+      }),
+    ));
+
+  test("a file at a newer user_version is reset too", () =>
     runTest(
       Effect.gen(function* () {
         const file = tkFile();
         yield* withStore((s) => s.put("tk", row("a", "1")));
         yield* Effect.promise(async () => {
           const db = await openDb(file);
-          db.exec("PRAGMA user_version = 3");
+          db.exec(`PRAGMA user_version = ${CACHE_SCHEMA_VERSION + 1}`);
           db.close();
         });
         const store = yield* CacheStore;
         expect(yield* store.get("tk", "a")).toBeUndefined();
-        expect((yield* Effect.promise(() => header(file))).version).toBe(2);
+        expect((yield* Effect.promise(() => header(file))).version).toBe(CACHE_SCHEMA_VERSION);
       }),
     ));
 
-  test("a file at version 2 keeps its rows", () =>
+  test("a file at the current version keeps its rows", () =>
     runTest(
       Effect.gen(function* () {
         yield* withStore((s) => s.put("tk", row("a", "1")));
         const store = yield* CacheStore;
-        expect((yield* store.get("tk", "a"))?.body).toBe("1");
+        expect((yield* store.get("tk", "a"))?.read()).toBe("1");
       }),
     ));
 
@@ -400,9 +557,9 @@ describe("coexistence with 0.2.x", () => {
         yield* Effect.promise(() => v.put("k", '"0.2 k"', HOUR));
         expect(yield* Effect.promise(() => v.get("k2"))).toBe('"from 0.2"');
         v.close();
-        expect((yield* store.get("tk", "k"))?.body).toBe('"new"');
+        expect((yield* store.get("tk", "k"))?.read()).toBe('"new"');
         expect(yield* store.get("tk", "k2")).toBeUndefined();
-        expect((yield* Effect.promise(() => header(tkFile()))).version).toBe(2);
+        expect((yield* Effect.promise(() => header(tkFile()))).version).toBe(CACHE_SCHEMA_VERSION);
       }),
     ));
 });
@@ -417,7 +574,7 @@ describe("two instances on one dir (Review Focus 5)", () => {
         function work(s: Store, tag: string, i: number) {
           return Effect.gen(function* () {
             yield* s.put("tk", row(`${tag}-${i}`, JSON.stringify({ tag, i })));
-            return (yield* s.get("tk", `${tag}-${i}`))?.body;
+            return (yield* s.get("tk", `${tag}-${i}`))?.read();
           });
         }
         const results = yield* Effect.all(
@@ -427,7 +584,7 @@ describe("two instances on one dir (Review Focus 5)", () => {
         expect(results.every((r) => r !== undefined)).toBe(true);
         for (const s of [a, b]) {
           for (const tag of ["a", "b"]) {
-            for (const i of ids) expect((yield* s.get("tk", `${tag}-${i}`))?.body).toBe(JSON.stringify({ tag, i }));
+            for (const i of ids) expect((yield* s.get("tk", `${tag}-${i}`))?.read()).toBe(JSON.stringify({ tag, i }));
           }
         }
       }),
@@ -542,13 +699,46 @@ describe("SQLITE_BUSY: retried asynchronously, never a long synchronous busy wai
             yield* TestClock.adjust("5 seconds");
             yield* Fiber.join(put);
             expect(state.busyLeft).toBe(0);
-            expect((yield* store.get("tk", "a"))?.body).toBe("1");
+            expect((yield* store.get("tk", "a"))?.read()).toBe("1");
           }),
         );
         expect(state.pragmas.length).toBeGreaterThan(0);
         for (const p of state.pragmas) expect(Number(/= (\d+)/.exec(p)?.[1])).toBeLessThanOrEqual(50);
       }),
       { clock: "test" },
+    ));
+
+  test("dropDeadRows meets SQLITE_BUSY on open: the open still succeeds, nothing escapes, the dead row waits for a prune", () =>
+    runTest(
+      Effect.gen(function* () {
+        // A real write lock from a second connection cannot reach this branch: setup()'s own BEGIN IMMEDIATE (schema
+        // and version) is busy first and the open is retried. So the DELETE of dead rows alone is made busy.
+        const now = Date.now();
+        yield* withStore((s) =>
+          Effect.gen(function* () {
+            // the first put of a file prunes (and would drop the dead row): the dead row goes in second
+            yield* s.put("tk", row("live", "2"));
+            yield* s.put("tk", row("dead", "1", { freshUntil: now - 2, staleUntil: now - 1 }));
+          }),
+        );
+        const state: BusyState = { busyLeft: 1, pragmas: [], match: /^DELETE FROM entries WHERE stale_until/ };
+        yield* withBusyStore(state, (store) =>
+          Effect.gen(function* () {
+            expect((yield* store.get("tk", "live"))?.read()).toBe("2");
+            expect(state.busyLeft).toBe(0);
+            const left = (yield* store.query("tk", "SELECT key FROM entries ORDER BY key").pipe(Effect.orDie)) as { key: string }[];
+            expect(left.map((r) => r.key)).toEqual(["dead", "live"]);
+          }),
+        );
+        // the next open (no busy) drops it
+        yield* withStore((s) =>
+          Effect.gen(function* () {
+            yield* s.get("tk", "live");
+            const left = (yield* s.query("tk", "SELECT key FROM entries").pipe(Effect.orDie)) as { key: string }[];
+            expect(left.map((r) => r.key)).toEqual(["live"]);
+          }),
+        );
+      }),
     ));
 
   test("busy for longer than the budget: get is undefined, put a no-op, both within ~5 s", () =>
@@ -567,7 +757,7 @@ describe("SQLITE_BUSY: retried asynchronously, never a long synchronous busy wai
             yield* Fiber.join(put);
             state.busyLeft = 0;
             expect(yield* store.get("tk", "b")).toBeUndefined();
-            expect((yield* store.get("tk", "a"))?.body).toBe("1");
+            expect((yield* store.get("tk", "a"))?.read()).toBe("1");
           }),
         );
       }),
@@ -640,7 +830,7 @@ describe("opening a file another process is initialising", () => {
             yield* TestClock.adjust("1 second");
             yield* Fiber.join(put);
             expect(busyOpens).toBeLessThan(0);
-            expect((yield* store.get("tk", "a"))?.body).toBe("1");
+            expect((yield* store.get("tk", "a"))?.read()).toBe("1");
           }),
         );
       }),
@@ -691,7 +881,7 @@ describe("a file judged by its header while another process stamps it", () => {
           }),
         ).pipe(Effect.provide(capture(lines)));
         expect(raced).toBe(true);
-        expect(got?.body).toBe("from the other process");
+        expect(got?.read()).toBe("from the other process");
         expect(lines.join("\n")).not.toContain("not a dutch-data cache file");
       }),
     ));
@@ -759,7 +949,7 @@ describe("another process commits its schema while this one judges the file", ()
           }),
         ).pipe(Effect.provide(capture(lines)));
         expect(fired).toBe(true);
-        expect(got?.body).toBe("from the other process");
+        expect(got?.read()).toBe("from the other process");
         expect(lines.join("\n")).not.toContain("cache reset");
         expect(lines.join("\n")).not.toContain("not a dutch-data cache file");
       }),
@@ -830,7 +1020,7 @@ describe("two processes resetting one stale file at once", () => {
             return yield* Context.get(ctx, CacheStore).get("tk", "fresh");
           }),
         );
-        expect(got?.body).toBe("new file");
+        expect(got?.read()).toBe("new file");
         expect((yield* Effect.promise(() => header(file))).version).toBe(CACHE_SCHEMA_VERSION);
       }),
     ));
