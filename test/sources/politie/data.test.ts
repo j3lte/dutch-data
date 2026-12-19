@@ -623,7 +623,7 @@ describe("cached summed cells", () => {
       useRoute(fakePolitie([republished({})]));
       const before = await crimes();
       await pastCatalogTtl();
-      useRoute(fakePolitie([republished({ time: "09:30:00", measures: [{ id: "GeregistreerdeMisdrijven_1", title: "Misdrijven (herzien)" }] })]));
+      useRoute(fakePolitie([republished({ time: "09:30:00", measures: T47013.measures.map((m) => (m.id === "GeregistreerdeMisdrijven_1" ? { ...m, title: "Misdrijven (herzien)" } : m)) })]));
       const after = await crimes();
       expect(dataCalls()).toBeGreaterThan(0);
       expect((await stored("cells:")).length).toBe(2); // one entry per published stamp
