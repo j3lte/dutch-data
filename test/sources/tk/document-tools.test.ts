@@ -670,6 +670,22 @@ describe("tk_video", () => {
     expect(String(f.pagina)).toContain("?pdt=");
   });
 
+  test("an activiteit without dossiers fetches no debate details of the other candidates", async () => {
+    const other = { ...SM, id: "other-id", name: "Iets heel anders", slug: "iets-heel-anders-10-00" };
+    const calls = mock((url) => {
+      if (entity(url) === "Activiteit") return json({ value: [ACT] });
+      if (url.host !== "cdn.debatdirect.tweedekamer.nl") return undefined;
+      if (url.pathname === "/api/agenda/2026-12-16") return json({ debates: [SM, other] });
+      if (url.pathname === `/api/debates/${SM.id}`) return json(DETAIL);
+      if (url.pathname === "/api/debates/other-id") return json(other);
+      return undefined;
+    });
+    const r = (await call("tk_video", { activity: "2026A00692" })) as Video;
+    expect(r.segmenten.map((x) => x.id)).toEqual([SM.id]);
+    const details = calls.map((c) => new URL(c.url).pathname).filter((x) => x.startsWith("/api/debates/"));
+    expect(details).toEqual([`/api/debates/${SM.id}`]);
+  });
+
   test("a Debat Direct debate id skips the Kamer lookup", async () => {
     const calls = route(null);
     const r = (await call("tk_video", { activity: SM.id })) as Video;
