@@ -37,7 +37,7 @@ const REGION_KEY: Readonly<Record<AggregateTo, RegExp>> = {
 export const AGGREGATE_HINT =
   "aggregateTo sums counts: eenheid aantal, euro or ha (optionally x 1 000, mln) or none. %, averages, indices and per-something measures can't be summed: pick count measures.";
 const GM_HINT = "aggregateTo sums gemeenten: leave the region out (all gemeenten), use `within` (a provincie or region) or list GM codes.";
-/** Each classification year is one Gebieden in Nederland request (~440 KB, cached): a bound on a call. */
+/** Each classification year is one Gebieden in Nederland table to load (~440 KB of rows, cached): a bound on a call. */
 export const MAX_YEARS = 10;
 /** No time dimension and no year in the table: the year key of the current classification. */
 const NO_YEAR = 9999;
@@ -286,7 +286,7 @@ const pickYears = Effect.fn("cbs.pickYears")(function* (years: readonly number[]
  * The requests that load one "Gebieden in Nederland <year>" cold (metadata and code list of its one geo dimension,
  * then the rows). Each year is its own table, so nothing is shared between years; every one is cached for later.
  */
-export const GEBIEDEN_REQUESTS_PER_YEAR = ["Properties", "Dimensions", "MeasureCodes", "MeasureGroups", "RegioS codes", "RegioS abolished filter", "Observations"] as const;
+export const GEBIEDEN_REQUESTS_PER_YEAR = ["Properties", "Dimensions", "MeasureCodes", "MeasureGroups", "RegioS codes", "RegioS groups", "RegioS abolished filter", "Observations"] as const;
 
 /**
  * Gebieden in Nederland requests an aggregation makes cold: the per-year requests for each distinct classification

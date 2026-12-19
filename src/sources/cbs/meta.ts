@@ -376,7 +376,9 @@ function v3Select(d: Dim): string {
 /** The table's CategoryGroups (all dimensions), one cached entry: a table with five dimensions asks once, not five times. */
 function groupsV3(meta: Meta): Effect.Effect<RawRow[], CbsError, Upstream | Cache> {
   const fetch = Effect.map(cbsJson<ODataPage<RawRow>>(`${meta.host}/ODataApi/OData/${meta.id}/CategoryGroups?$format=json`), (p) => ({ modified: meta.modified, rows: p.value }));
-  // a failure propagates out of the cached effect: nothing is stored, the caller classifies it
+  // a failure propagates out of the cached effect: nothing is stored, the caller classifies it. So a definitive failure
+  // (404) is not stored under groups:v3: either: each dimension's cold code-list load asks once more, and then the
+  // code lists themselves are stored.
   return Effect.map(
     cachedMeta<{ modified: string; rows: RawRow[] }, CbsError, Upstream>(`groups:v3:${meta.id}`, (v) => v.modified === meta.modified, fetch),
     (v) => v.rows,
