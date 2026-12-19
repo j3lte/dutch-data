@@ -153,11 +153,14 @@ function optional<T, R>(fetch: Effect.Effect<T, CbsError, R>, empty: T): Effect.
   return Effect.match(fetch, { onSuccess: (value): Optional<T> => ({ value, partial: false }), onFailure: (e): Optional<T> => ({ value: empty, partial: !definitive(e) }) });
 }
 
+/** The v4 Properties fields the metadata reads; LongDescription (large HTML) is left to cbs_methodology. */
+const PROPERTIES_SELECT = "Title,Summary,Status,TemporalCoverage,Frequency";
+
 const metaV4 = Effect.fn("cbs.metaV4")(function* (e: CatEntry): Effect.fn.Return<Meta, CbsError, Upstream> {
   const b = v4Base({ id: e.id, catalog: e.catalog });
   const [props, dims, mcodes, mgroups] = yield* Effect.all(
     [
-      cbsJson<V4Properties>(`${b}/Properties`),
+      cbsJson<V4Properties>(`${b}/Properties${qs({ $select: PROPERTIES_SELECT })}`),
       cbsJson<ODataPage<V4Dimension>>(`${b}/Dimensions`),
       cbsJson<ODataPage<V4MeasureCode>>(`${b}/MeasureCodes${qs({ $select: "Identifier,Title,Unit,Decimals,DataType,MeasureGroupId" })}`),
       optional(cbsJson<ODataPage<V4Group>>(`${b}/MeasureGroups${qs({ $select: "Id,Title,ParentId" })}`), { value: [] }),
@@ -408,7 +411,7 @@ function v3Codes(meta: Meta, d: Dim, codes: readonly RawRow[], cg: readonly RawR
 export function getDescription(meta: Meta): Effect.Effect<string, CbsError, Upstream | Cache> {
   const fetch: Effect.Effect<string, CbsError, Upstream> =
     meta.backend === "v4"
-      ? Effect.map(cbsJson<V4Properties>(`${v4Base(meta)}/Properties`), (p) => p.LongDescription ?? "")
+      ? Effect.map(cbsJson<V4Properties>(`${v4Base(meta)}/Properties${qs({ $select: "LongDescription" })}`), (p) => p.LongDescription ?? "")
       : Effect.map(cbsJson<ODataPage<V3TableInfo>>(`${meta.host}/ODataApi/OData/${meta.id}/TableInfos?$format=json`), (p) => p.value[0]?.Description ?? "");
   const stored = cachedMeta<{ modified: string; text: string }, CbsError, Upstream>(
     `toelichting:${meta.backend}:${meta.id}`,

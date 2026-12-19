@@ -746,7 +746,7 @@ describe("Effect port", () => {
   });
   test("metadata is used only while its Modified matches the catalog's (CacheRoute.valid)", async () => {
     const title = (await call<{ titel: string }>("cbs_table_info", { table: "03759ned" })).titel;
-    const metaCalls = () => calls.filter((c) => c.url.endsWith("/03759ned/Properties")).length;
+    const metaCalls = () => calls.filter((c) => c.url.includes("/03759ned/Properties")).length;
     expect(metaCalls()).toBe(1);
     const stored = await session.run(
       Effect.gen(function* () {
@@ -1273,5 +1273,22 @@ describe("v3 CategoryGroups are requested once per table", () => {
     route = fakeCbs([...ALL_TABLES, t]);
     await session.run(Effect.all(t.dims.map((d) => callE("cbs_codes", { table: t.id, dimension: d.id })), { concurrency: "unbounded" }));
     expect(calls.filter((c) => c.url.includes("/CategoryGroups")).length).toBe(1);
+  });
+});
+
+describe("v4 Properties are selected", () => {
+  const propertyCalls = () => calls.filter((c) => c.url.includes("/Properties"));
+  test("metaV4 requests Properties with the fields it reads, not LongDescription", async () => {
+    await call("cbs_table_info", { table: "03759ned" });
+    const urls = propertyCalls().map((c) => decodeURIComponent(c.url));
+    expect(urls).toHaveLength(1);
+    expect(urls[0]).toContain("$select=Title,Summary,Status,TemporalCoverage,Frequency");
+    expect(urls[0]).not.toContain("LongDescription");
+  });
+  test("cbs_methodology selects LongDescription only", async () => {
+    await call("cbs_methodology", { table: "03759ned" });
+    const urls = propertyCalls().map((c) => decodeURIComponent(c.url));
+    expect(urls.some((u) => u.endsWith("$select=LongDescription"))).toBe(true);
+    expect(urls.filter((u) => !u.includes("$select="))).toEqual([]);
   });
 });
