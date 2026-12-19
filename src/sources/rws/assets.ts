@@ -129,7 +129,7 @@ const nearPlace = Effect.fn("rws.assetsNear")(function* (i: AssetInput, where: s
   return { soort: i.soort, aantal: hits.length, objecten: i.alleenAantal ? [] : hits.slice(0, i.limit), gebied: p.naam, ...capNote(capped), bron: BRON };
 });
 
-const listed = Effect.fn("rws.assetsListed")(function* (i: AssetInput, where: string): Effect.fn.Return<Out, Err, Upstream> {
+const listed = Effect.fn("rws.assetsListed")(function* (i: AssetInput, where: string): Effect.fn.Return<Out, Err, Upstream | Cache> {
   const base = baseQuery(i.soort, where);
   const count = gdrQuery(GEO, { ...base, countOnly: true }, { ttlSeconds: DAY_S });
   if (i.alleenAantal) return { soort: i.soort, aantal: (yield* count).count ?? 0, objecten: [], bron: BRON };

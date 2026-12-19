@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
+import { TestClock } from "effect/testing";
 import { UpstreamError } from "../../../src/core/errors.ts";
 import { GDR, gdrQuery, trimmed } from "../../../src/sources/shared/gdr.ts";
-import { json, runTest, world } from "../../support/effect.ts";
+import { json, runDriven, runTest, world } from "../../support/effect.ts";
 
 const C = { source: "rws", breakerKey: "rws-geo" };
 const CACHE = { key: "k", ttlSeconds: 60 };
@@ -40,6 +41,21 @@ describe("gdrQuery", () => {
     expect(e).toBeInstanceOf(UpstreamError);
     expect(e.message).toContain("GDR");
     expect(e.message).toContain("400");
+  });
+  test("an ArcGIS error body with HTTP 200 is a failure inside the fetch: nothing stored, the stale row answers", async () => {
+    let calls = 0;
+    const q = { service: "vild", layer: 1, where: "x", outFields: ["loc_nr"] };
+    const r = await runDriven(
+      Effect.gen(function* () {
+        const first = yield* gdrQuery(C, q, CACHE);
+        yield* TestClock.adjust(120_000);
+        const second = yield* gdrQuery(C, q, CACHE);
+        return { first, second };
+      }),
+      { route: () => json(calls++ === 0 ? { features: [{ attributes: { loc_nr: 1 } }] } : { error: { code: 500, message: "boom" } }) },
+    );
+    expect(r.second).toEqual(r.first);
+    expect(r.second.features[0]?.attributes.loc_nr).toBe(1);
   });
   test("point geometry gives lon = x, lat = y; exceededTransferLimit is more", async () => {
     const r = await runTest(gdrQuery(C, { service: "vild", layer: 1, where: "1=1", outFields: ["loc_nr"], geometry: true }, CACHE), {

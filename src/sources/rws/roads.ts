@@ -7,6 +7,7 @@
  */
 import { Effect } from "effect";
 import { inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
+import type { Cache } from "../../core/cache/cache.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { roadKey } from "../../lib/roads.ts";
 import { sqlString } from "../../lib/sql.ts";
@@ -102,7 +103,7 @@ function beheerder(f: GdrFeature): (Beheerder & { n: number }) | null {
   return { naam, vanKm: round1(Math.min(...lows)), totKm: round1(Math.max(...highs)), n: num(a.n) ?? 0 };
 }
 
-const summary = Effect.fn("rws.roadSummary")(function* (r: Road): Effect.fn.Return<Summary, UpstreamError | SourceUnavailable, Upstream> {
+const summary = Effect.fn("rws.roadSummary")(function* (r: Road): Effect.fn.Return<Summary, UpstreamError | SourceUnavailable, Upstream | Cache> {
   const res = yield* gdrQuery(GEO, { service: NWB, layer: 2, where: roadWhere(r), outFields: [], stats: STATS, groupBy: ["wegbehnaam"] }, { ttlSeconds: 7 * DAY_S });
   const rows = res.features.map(beheerder).filter((b) => b !== null).sort((a, b) => a.vanKm - b.vanKm);
   const wegvakken = rows.reduce((s, b) => s + b.n, 0);
@@ -233,7 +234,7 @@ const atKm = Effect.fn("rws.roadAtKm")(function* (r: Road, km: number) {
 export const roadInfo = Effect.fn("rws.roadInfo")(function* (input: { wegnummer: string; km?: number }): Effect.fn.Return<
   Summary | { weg: string; km: number; banen: ReturnType<typeof bandRow>[]; let?: string[]; bron: string },
   ToolInputError | UpstreamError | SourceUnavailable,
-  Upstream
+  Upstream | Cache
 > {
   const r = parseRoad(input.wegnummer);
   if (!r) return yield* inputError(`'${input.wegnummer}' is no road number: use one like A2 or N201.`);
