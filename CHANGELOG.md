@@ -1,5 +1,51 @@
 # @j3lte/dutch-data
 
+## 0.5.1
+
+### Patch Changes
+
+- [#54](https://github.com/j3lte/dutch-data/pull/54) [`fbc85f1`](https://github.com/j3lte/dutch-data/commit/fbc85f156f021167c2abc1cab7623f9f708cbe88) - The response cache is several times smaller: bodies of 4 KB and up are stored compressed (zstd, or gzip on a runtime without it) and text values without JSON quoting.
+  - A value failing a route's `valid` is no longer stored, and eviction drops the rows of least remaining value first.
+  - The cache format changes: the first start wipes the old cache files once. Two versions on one `CACHE_DIR` wipe each other's files, so use separate directories.
+
+- [#57](https://github.com/j3lte/dutch-data/pull/57) [`3f72ba0`](https://github.com/j3lte/dutch-data/commit/3f72ba0ef65b40086c40c5c7590c7bd1d130e2f0) - CBS tools are faster, make fewer requests and no longer fail on long code lists.
+  - Long code lists no longer fail with HTTP 414; selecting many codes is fast.
+  - Metadata from a failed part is never cached.
+  - `cbs_query` observation pages are cached for 6 h.
+  - The aggregate request count is now honest.
+  - A table republished the same day is picked up at once.
+
+- [#65](https://github.com/j3lte/dutch-data/pull/65) [`23d746d`](https://github.com/j3lte/dutch-data/commit/23d746da68faef38f3b9e8788edb76f48be70d23) - `cbs_region` with `year` and `cbs_query` with `aggregateTo` now work back to 1996 (was 2013). `aggregateTo` skips years without the asked region type with a note (refused only when no year has it), and compareTo/trend keep regions that exist in only one period, named in a note.
+
+- [#60](https://github.com/j3lte/dutch-data/pull/60) [`e3c1b08`](https://github.com/j3lte/dutch-data/commit/e3c1b088b88c6416174834b3c5422c5fe4b6203f) - `overheid_query` is more robust and lighter.
+  - CSV: a stray quote in a cell no longer swallows rows, and CR-only line ends read right.
+  - An unterminated quoted field stops at 4 MB with the rows so far and a note.
+  - Count and order use far less memory.
+  - Query results are cached briefly (15 min rows, 60 min count/group); catalog search shares one cache entry up to 25 results.
+  - WFS scans fetch fewer fields and later pages in parallel; OGC loads its service metadata in parallel.
+
+- [#62](https://github.com/j3lte/dutch-data/pull/62) [`ebb50fe`](https://github.com/j3lte/dutch-data/commit/ebb50fe5b633d3d91543ff260abc81fad269c6f9) - Politie tools make fewer requests and cache more.
+  - Listed buurt/wijk codes are looked up in batches (50 codes: 2 requests, not 50); very long region lists are split.
+  - Summed cells are cached, so big ranking/geojson queries are cached; cached data follows each table's publication.
+  - A nationwide buurt query over several months above 100 000 estimated rows is refused with a hint (use `within`).
+  - Queries over 10 000 rows go straight to the bulk feed. `politie_raw` is not cached.
+
+- [#63](https://github.com/j3lte/dutch-data/pull/63) [`1aa5309`](https://github.com/j3lte/dutch-data/commit/1aa5309b4cd46c3e02519f5c3fdfeb2154cd696e) - Faster, more accurate rechtspraak and wetten lookups.
+  - Rechtspraak: searches reuse cached pages across limits and offsets; cached rulings take half the space; counts for past years are cached 24 h.
+  - Wetten: an artikel's "nog niet in werking" status follows the date, not the first read; `wetten_text` for one artikel reads only that artikel; searching inside one law is faster; the daily index catch-up skips unchanged records.
+
+- [#61](https://github.com/j3lte/dutch-data/pull/61) [`69b999a`](https://github.com/j3lte/dutch-data/commit/69b999a2758ec4984b0c07ffa234c526b0caa1df) - rws and ndw use less memory and cache space, and fail less often.
+  - Water series are cached compactly: past periods 30 days, periods ending now and forecasts 10 minutes.
+  - Large NDW feeds are split in 4 MB items; `ndw_raw` caches 60 s.
+  - ArcGIS error bodies count as failures; FIS and VILD pages load two at a time.
+  - `rws_water_series` tells look-alike series apart by parameter, unit or device.
+
+- [#59](https://github.com/j3lte/dutch-data/pull/59) [`d10df5c`](https://github.com/j3lte/dutch-data/commit/d10df5cfd0cba9d96249889866ab55622221ffa7) - Tweede Kamer: faster, and transcripts find more.
+  - Vote ranges reuse settled months across days, question ranges within a day; a stenogram is downloaded once; PDF text is cached.
+  - Commissie debates and plenary items (Vragenuur, Stemmingen) find their verslag in `tk_transcript` and `tk_speaking_stats`, which count words the same.
+  - `tk_dossier` keeps every wetsvoorstel and counts the newest 2 000 moties and amendementen, with a note.
+  - Old verslag cache entries are refetched once.
+
 ## 0.5.0
 
 ### Minor Changes
