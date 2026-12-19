@@ -12,7 +12,7 @@ import { Cache } from "../../core/cache/cache.ts";
 import { type SourceUnavailable, ToolInputError, type UpstreamError } from "../../core/errors.ts";
 import type { ToolServices } from "../../core/tool.ts";
 import { formatResult, type Format } from "../../format.ts";
-import { km } from "../../lib/geo.ts";
+import { nearest } from "../../lib/geo.ts";
 import { roadKey } from "../../lib/roads.ts";
 import { norm } from "../../lib/text.ts";
 import { elements, firstElement, firstText } from "../../lib/xml-scan.ts";
@@ -63,6 +63,7 @@ export function siteRoads(name: string): string[] {
   return out;
 }
 
+// Not lib/numbers `num`: that takes numbers only; this parses XML text, and "" is 0 here (Number("")) — kept as is.
 function num(s: string | undefined): number | null {
   const n = Number(s);
   return s === undefined || !Number.isFinite(n) ? null : n;
@@ -116,6 +117,8 @@ const loadMeasured = Effect.fn("ndw.travelMeasured")(function* () {
 
 const cached = Effect.fn("ndw.travelCached")(function* () {
   const cache = yield* Cache;
+  // sequential on purpose: opendata.ndw.nu answers 429 after a few big downloads within minutes (AGENTS.md); the two
+  // feeds are never fetched in parallel
   const sites = yield* cache.cached({ source: SOURCE, key: "travel-sites:v1", ttlSeconds: WEEK_S, staleSeconds: 4 * WEEK_S }, loadSites());
   const measured = yield* cache.cached({ source: SOURCE, key: "travel-data:v1", ttlSeconds: 60, staleSeconds: 600 }, loadMeasured());
   return { sites, measured };
@@ -182,7 +185,12 @@ function siteFilter(o: Opts): (s: Site) => boolean {
   const key = o.weg === undefined ? undefined : roadKey(o.weg);
   const number = key === undefined ? undefined : `#${key.replace(/^[A-Z]+/, "")}`;
   const words = o.naam === undefined ? [] : norm(o.naam).split(" ").filter(Boolean);
-  return (s) => (key === undefined || s[5].includes(key) || s[5].includes(number ?? "")) && (words.length === 0 || words.every((w) => norm(s[1]).includes(w)));
+  return (s) => {
+    if (key !== undefined && !s[5].includes(key) && !s[5].includes(number ?? "")) return false;
+    if (words.length === 0) return true;
+    const name = norm(s[1]);
+    return words.every((w) => name.includes(w));
+  };
 }
 
 function bySpeed(a: Row, b: Row): number {
@@ -196,13 +204,7 @@ function byWorst(a: Row, b: Row): number {
 const near = Effect.fn("ndw.travelNear")(function* (list: Row[], o: Opts) {
   if (o.bij === undefined) return list;
   const at = yield* locate(PDOK, o.bij);
-  const out: Row[] = [];
-  for (const r of list) {
-    if (r.lat === null || r.lon === null) continue;
-    const d = km(at, { lat: r.lat, lon: r.lon });
-    if (d <= o.km) out.push({ ...r, afstandKm: Math.round(d * 10) / 10 });
-  }
-  return out.sort((a, b) => (a.afstandKm ?? 0) - (b.afstandKm ?? 0));
+  return nearest(list, at, o.km, (r) => r, (r, afstandKm): Row => ({ ...r, afstandKm }));
 });
 
 export const travelCommand = Effect.fn("ndw.travelCommand")(function* (

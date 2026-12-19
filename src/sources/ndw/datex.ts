@@ -58,6 +58,7 @@ function recordSoort(type: string, cause: string | null, causeText: string | nul
   return "overig";
 }
 
+// Not lib/numbers `num`: that takes numbers only; this parses XML text and maps "" / blank to null (travel.ts' copy does not).
 function num(s: string | undefined): number | null {
   if (s === undefined || s.trim() === "") return null;
   const n = Number(s);
@@ -84,12 +85,17 @@ function alertc(rec: string): AlertC {
   };
 }
 
-function position(rec: string): { lat: number | null; lon: number | null } {
+// sticky: it must match at the first posList only (an empty first list gives no position, not the next list's)
+const POS_LIST_RE = /<loc:posList(?:\s[^>]*)?>\s*([^\s<]+)(?:\s+([^\s<]+))?/y;
+
+export function position(rec: string): { lat: number | null; lon: number | null } {
   const lat = num(firstText(rec, "loc:latitude"));
   const lon = num(firstText(rec, "loc:longitude"));
   if (lat !== null && lon !== null) return { lat, lon };
-  const [a, b] = (firstText(rec, "loc:posList") ?? "").trim().split(/\s+/);
-  return { lat: num(a), lon: num(b) };
+  // the first pair of the posList, read in place instead of extracting and splitting the whole list
+  POS_LIST_RE.lastIndex = Math.max(0, rec.indexOf("<loc:posList"));
+  const m = rec.includes("<loc:posList") ? POS_LIST_RE.exec(rec) : null;
+  return { lat: num(m?.[1]), lon: num(m?.[2]) };
 }
 
 function details(rec: string, into: string[], seen: Set<string>): void {

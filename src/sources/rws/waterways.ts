@@ -7,7 +7,7 @@ import { fromPure, inputError, type SourceUnavailable, type ToolInputError, type
 import type { Cache } from "../../core/cache/cache.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { Memo } from "../../core/memo.ts";
-import { km } from "../../lib/geo.ts";
+import { nearest } from "../../lib/geo.ts";
 import { type Bediening, type FisObject, type FisType, fairwayNames, fisList, operatingTimes } from "../shared/fis.ts";
 import { locate } from "../shared/pdok.ts";
 import { normalise } from "./catalog.ts";
@@ -77,13 +77,9 @@ function toRow(o: FisObject, names: Map<number, string>): WaterwayObject {
 
 const nearby = Effect.fn("rws.waterwayNear")(function* (rows: WaterwayObject[], bij: string) {
   const p = yield* locate(PDOK, bij);
-  const out: WaterwayObject[] = [];
-  for (const r of rows) {
-    if (r.lat === null || r.lon === null) continue;
-    const d = Math.round(km(p, { lat: r.lat, lon: r.lon }) * 10) / 10;
-    if (d <= NEAR_KM) out.push({ ...r, afstandKm: d });
-  }
-  return out.sort((a, b) => (a.afstandKm ?? 0) - (b.afstandKm ?? 0));
+  // This source tested the 0.1 km rounded distance against the radius; `nearest` tests the 2-decimal one, so the radius
+  // gets the 0.04 km the rounding used to give (a 25.04 km object stays in, as before).
+  return nearest(rows, p, NEAR_KM + 0.04, (r) => r, (r, afstandKm): WaterwayObject => ({ ...r, afstandKm }));
 });
 
 /** Operating-times id per object: its own, or for a chamber its lock's (chambers have none). */

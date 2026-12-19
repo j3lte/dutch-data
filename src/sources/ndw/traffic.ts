@@ -5,7 +5,7 @@
 import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { amsterdamIso } from "../../lib/dates.ts";
-import { inPoly, km } from "../../lib/geo.ts";
+import { inPoly, nearest } from "../../lib/geo.ts";
 import { officialProvince, PROVINCIES, type Provincie } from "../../lib/provinces.ts";
 import { roadKey } from "../../lib/roads.ts";
 import { firstText } from "../../lib/xml-scan.ts";
@@ -214,13 +214,7 @@ const grouped = Effect.fn("ndw.grouped")(function* (rows: TrafficRow[], i: Traff
 const near = Effect.fn("ndw.near")(function* (rows: TrafficRow[], bij: string | undefined) {
   if (bij === undefined) return rows;
   const at = yield* locate(PDOK, bij);
-  const out: TrafficRow[] = [];
-  for (const r of rows) {
-    if (r.lat === null || r.lon === null) continue;
-    const d = km(at, { lat: r.lat, lon: r.lon });
-    if (d <= NEAR_KM) out.push({ ...r, afstandKm: Math.round(d * 10) / 10 });
-  }
-  return out.sort((a, b) => (a.afstandKm ?? 0) - (b.afstandKm ?? 0));
+  return nearest(rows, at, NEAR_KM, (r) => r, (r, afstandKm): TrafficRow => ({ ...r, afstandKm }));
 });
 
 function shown(r: TrafficRow): Omit<TrafficRow, "_start" | "_onbekend"> {

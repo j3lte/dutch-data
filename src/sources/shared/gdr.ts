@@ -4,8 +4,10 @@
  * Always POST: a GET over ~12 kB (a long `IN` list) gets an IIS HTML 404. Errors come as HTTP 200 `{"error": …}`.
  */
 import { Effect } from "effect";
+import { Cache } from "../../core/cache/cache.ts";
 import { type SourceUnavailable, UpstreamError } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
+import { num } from "../../lib/numbers.ts";
 
 export const GDR = "https://geo.rijkswaterstaat.nl/arcgis/rest/services/GDR";
 
@@ -76,33 +78,41 @@ export function gdrForm(q: GdrQuery): string {
   return new URLSearchParams(p).toString();
 }
 
-function num(v: unknown): number | null {
-  return typeof v === "number" && Number.isFinite(v) ? v : null;
-}
-
 function features(raw: RawAnswer): GdrFeature[] {
   return (raw.features ?? []).map((f) => ({ attributes: f.attributes ?? {}, lat: num(f.geometry?.y), lon: num(f.geometry?.x) }));
 }
 
+/**
+ * One GDR query, cached under `cache.key`. An ArcGIS `{"error": …}` body with HTTP 200 is a failure inside the fetch:
+ * counted for the breaker (as a 502, whatever ArcGIS' own code: a 400 "Unable to complete operation" is the usual
+ * failure and must not pass for an answer), never stored, so a stored row (even a stale one) answers instead of the error body.
+ */
 export const gdrQuery = Effect.fn("shared.gdr.query")(function* (
   c: GdrCaller,
   q: GdrQuery,
   cache: { key?: string; ttlSeconds: number },
-): Effect.fn.Return<GdrResult, UpstreamError | SourceUnavailable, Upstream> {
+): Effect.fn.Return<GdrResult, UpstreamError | SourceUnavailable, Upstream | Cache> {
   const url = `${GDR}/${q.service}/MapServer/${q.layer}/query`;
   const body = gdrForm(q);
-  const raw = yield* (yield* Upstream).json<RawAnswer>({
+  const up = yield* Upstream;
+  const spec = {
     source: c.source,
     url,
-    method: "POST",
+    method: "POST" as const,
     headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
     body,
     timeoutMs: 30_000,
     throttle: { key: c.breakerKey, perSecond: 2 },
     breakerKey: c.breakerKey,
-    // the default key is the whole query: two callers asking the same thing share it
-    cache: { key: cache.key ?? `gdr:${q.service}/${q.layer}?${body}`, ttlSeconds: cache.ttlSeconds, valid: (r) => r.error === undefined },
+  };
+  const fetch = Effect.gen(function* () {
+    const raw = yield* up.json<RawAnswer>(spec);
+    if (!raw.error) return { features: features(raw), ...(raw.count === undefined ? {} : { count: raw.count }), more: raw.exceededTransferLimit === true } satisfies GdrResult;
+    const error = new UpstreamError({ source: c.source, status: 502, message: `GDR ${q.service}/${q.layer}: error ${raw.error.code ?? "?"} ${raw.error.message ?? ""}`.trim(), url, reason: "status" });
+    yield* up.count(spec, error);
+    return yield* error;
   });
-  if (raw.error) return yield* new UpstreamError({ source: c.source, status: raw.error.code ?? 200, message: `GDR ${q.service}/${q.layer}: error ${raw.error.code ?? "?"} ${raw.error.message ?? ""}`.trim(), url, reason: "status" });
-  return { features: features(raw), ...(raw.count === undefined ? {} : { count: raw.count }), more: raw.exceededTransferLimit === true };
+  // The default key is the whole query: two callers asking the same thing share it. `gdr2:` because the stored value is
+  // the projected GdrResult; `gdr:` rows (up to 30 days old) hold the raw ArcGIS body and must never be read as one.
+  return yield* (yield* Cache).cached({ source: c.source, key: `gdr2:${cache.key ?? `${q.service}/${q.layer}?${body}`}`, ttlSeconds: cache.ttlSeconds }, fetch);
 });

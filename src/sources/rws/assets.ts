@@ -7,7 +7,7 @@ import { Effect } from "effect";
 import { inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
 import type { Cache } from "../../core/cache/cache.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
-import { inPoly, km } from "../../lib/geo.ts";
+import { inPoly, nearest } from "../../lib/geo.ts";
 import { sqlString } from "../../lib/sql.ts";
 import { type GdrFeature, type GdrQuery, gdrQuery, trimmed } from "../shared/gdr.ts";
 import { locate, locateArea } from "../shared/pdok.ts";
@@ -121,15 +121,12 @@ function around(lat: number, lon: number): [number, number, number, number] {
 const nearPlace = Effect.fn("rws.assetsNear")(function* (i: AssetInput, where: string): Effect.fn.Return<Out, Err, Upstream | Cache> {
   const p = yield* locate(PDOK, i.bij ?? "");
   const { features, capped } = yield* inEnvelope({ ...baseQuery(i.soort, where), envelope: around(p.lat, p.lon) });
-  const hits = features
-    .map(asset)
-    .flatMap((a) => (a.lat === null || a.lon === null ? [] : [{ ...a, afstandKm: Math.round(km(p, { lat: a.lat, lon: a.lon }) * 10) / 10 }]))
-    .filter((a) => a.afstandKm <= NEAR_KM)
-    .sort((a, b) => a.afstandKm - b.afstandKm);
+  // The radius gets the 0.04 km that testing the 0.1 km rounded distance used to allow (see rws/waterways.ts).
+  const hits = nearest(features.map(asset), p, NEAR_KM + 0.04, (a) => a, (a, afstandKm) => ({ ...a, afstandKm }));
   return { soort: i.soort, aantal: hits.length, objecten: i.alleenAantal ? [] : hits.slice(0, i.limit), gebied: p.naam, ...capNote(capped), bron: BRON };
 });
 
-const listed = Effect.fn("rws.assetsListed")(function* (i: AssetInput, where: string): Effect.fn.Return<Out, Err, Upstream> {
+const listed = Effect.fn("rws.assetsListed")(function* (i: AssetInput, where: string): Effect.fn.Return<Out, Err, Upstream | Cache> {
   const base = baseQuery(i.soort, where);
   const count = gdrQuery(GEO, { ...base, countOnly: true }, { ttlSeconds: DAY_S });
   if (i.alleenAantal) return { soort: i.soort, aantal: (yield* count).count ?? 0, objecten: [], bron: BRON };

@@ -3,10 +3,11 @@
  * coordinate → point + gemeente, wijk, buurt codes (`locate`), and an area name → its boundary (`locateArea`). The
  * caller names its source and breaker key, so the cache file, cutoff and stats stay with the source that asked.
  */
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
+import { Memo } from "../../core/memo.ts";
 import { bboxOf, parseWkt, type Geometry } from "../../lib/geo.ts";
 import { qs } from "../../lib/odata.ts";
 
@@ -154,6 +155,7 @@ const NAME_SPLIT = /[\s,\-()/]+/;
 const EDGE_PUNCT = /^[^\p{L}\p{N}']+|[^\p{L}\p{N}]+$/gu;
 
 /** Lower case without accents, with straight apostrophes: "Súdwest-Fryslân" and "sudwest-fryslan" compare equal. */
+// Not lib/text `norm`/rws `normalise`: keeps punctuation and spacing (word splitting follows), maps curly quotes to '.
 function fold(s: string): string {
   return s.normalize("NFD").replace(MARKS, "").replace(CURLY, "'").toLowerCase();
 }
@@ -267,6 +269,7 @@ const AREA_HINT = "Give a gemeente, woonplaats, wijk, buurt or provincie (e.g. '
 
 /** Candidates per lookup: the Locatieserver ranks "Provincie Utrecht" above "Lombok-Oost Utrecht" for "Lombok Utrecht". */
 const AREA_ROWS = 10;
+const AREA_MEMO_MS = 3_600_000;
 /** Which type an ambiguous name means: "Utrecht" is the gemeente before the woonplaats, wijk, buurt or provincie. */
 const TYPE_RANK: Record<string, number> = { gemeente: 0, woonplaats: 1, wijk: 2, buurt: 3, provincie: 4 };
 const WORDS = /[\s,]+/;
@@ -322,18 +325,40 @@ function toArea(d: AreaDoc): Area | undefined {
   return bbox ? { naam: d.weergavenaam, type: d.type ?? "gebied", geometry: g, bbox } : undefined;
 }
 
+/** The memo hands one Area to every caller for an hour: frozen all the way down (polygon, bbox), so none can alter it. */
+function deepFreeze<T>(v: T): T {
+  if (typeof v === "object" && v !== null && !Object.isFrozen(v)) {
+    Object.freeze(v);
+    for (const k of Object.values(v)) deepFreeze(k);
+  }
+  return v;
+}
+
 /**
  * Area name → boundary: provincie, gemeente, woonplaats, wijk or buurt (one request, cached a week; a leading type
  * word narrows it). When no area matches, a second lookup says what the name is instead (a postcode, a street).
  */
-export const locateArea = Effect.fn("shared.pdok.locateArea")(function* (c: PdokCaller, name: string): PdokFn<Area> {
+const lookupArea = Effect.fn("shared.pdok.lookupArea")(function* (c: PdokCaller, name: string): Effect.fn.Return<Area, PdokError, Upstream | Cache> {
   const s = name.trim();
   if (!s) return yield* inputError("gebied is empty", AREA_HINT);
   const m = s.match(TYPE_PREFIX);
   const q = m ? (m[2] as string) : s;
   const area = firstArea(rankAreas(yield* askArea(c, q, m ? `type:${(m[1] as string).toLowerCase()}` : AREA_TYPES, AREA_ROWS), q));
-  if (area) return area;
+  if (area) return deepFreeze(area);
   const other = (yield* askArea(c, q, undefined, 1))[0];
   if (other) return yield* inputError(`"${name}" is a ${other.type ?? "location"} (${other.weergavenaam}), not an area`, AREA_HINT);
   return yield* inputError(`area not found: ${name}`, AREA_HINT);
+});
+
+/**
+ * Area name → boundary: provincie, gemeente, woonplaats, wijk or buurt (one request, cached a week; a leading type
+ * word narrows it). When no area matches, a second lookup says what the name is instead (a postcode, a street).
+ * The parsed area (polygon and bbox, ~1.5 ms a province) is kept an hour per process: the Cache holds only the text.
+ */
+export const locateArea = Effect.fn("shared.pdok.locateArea")(function* (c: PdokCaller, name: string): Effect.fn.Return<Area, PdokError, Upstream | Cache> {
+  // Memo is optional on purpose: overheid (not ours to edit) calls this under a declared `Upstream | Cache`, so a
+  // required Memo would not compile there. Every tool run provides it; without it the lookup just goes uncached.
+  const memo = yield* Effect.serviceOption(Memo);
+  const look = lookupArea(c, name);
+  return yield* (Option.isSome(memo) ? memo.value.get(`pdok-area:${c.source}:${name.trim().toLowerCase()}`, AREA_MEMO_MS, look) : look);
 });

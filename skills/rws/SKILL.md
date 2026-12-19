@@ -99,12 +99,14 @@ Connect the server:
   - `ontbrekend` = slots between the series' own `eersteTijd` and `laatsteTijd` without a usable value (missing
     values plus absent timestamps); never filled. A series that starts late or stops early (Lobith Q "Debiet uit
     Q-f relatie" ends 2024-06-18: a retired method, not a broken gauge) is named in `let`; check its span before
-    quoting it as a yearly figure. A 93-day piece without data is named in `let` too.
+    quoting it as a yearly figure. A calendar quarter without data is named in `let` too.
   - `boven` is strictly above, `onder` strictly below. Days are Europe/Amsterdam calendar days.
   - The period is half-open (`van` ≤ t < `tot`): a full day is 144 values. For measured values a `tot` in the
     future is cut to now (said in `let`); a `van` in the future is refused.
-  - Fetched in 93-day pieces, one after the other (a year: 4 requests, 4-25 MB, about 6-10 s). Pieces are not
-    cached (a year of Q is ~24 MB). A piece that fails fails the whole call, never a partial maximum: retry.
+  - Fetched as whole calendar quarters, two at a time (a year: 4 requests, about 6-10 s the first time). Quarters are
+    stored compactly: a summary over the same period with other `boven`/`onder` makes no request (a past quarter is kept
+    30 days, so a late RWS correction can take up to 30 days to show; the one holding now 10 minutes). A quarter
+    that fails fails the whole call, never a partial maximum: retry.
   - Several series per location are summarised separately: Lobith Q has two Q-f relations (`methode`) and a daily
     mean (`bewerking: Etmaalgemiddelde`). Name which one you quote.
 - `rws_water_now` can return a measured and an astronomical series for one location: `procestype` tells them apart.

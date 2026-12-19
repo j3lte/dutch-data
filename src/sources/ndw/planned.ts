@@ -10,7 +10,7 @@ import { inputError, type SourceUnavailable, ToolInputError, type UpstreamError 
 import type { ToolServices } from "../../core/tool.ts";
 import { formatResult, type Format } from "../../format.ts";
 import { addDays, isDay, nlDate } from "../../lib/dates.ts";
-import { km } from "../../lib/geo.ts";
+import { nearest } from "../../lib/geo.ts";
 import { roadKey } from "../../lib/roads.ts";
 import { norm } from "../../lib/text.ts";
 import { locate } from "../shared/pdok.ts";
@@ -174,13 +174,7 @@ function matches(o: Opts): (r: PlannedRow) => boolean {
 const near = Effect.fn("ndw.plannedNear")(function* (list: PlannedRow[], o: Opts) {
   if (o.bij === undefined) return list;
   const at = yield* locate(PDOK, o.bij);
-  const out: PlannedRow[] = [];
-  for (const r of list) {
-    if (r.lat === null || r.lon === null) continue;
-    const d = km(at, { lat: r.lat, lon: r.lon });
-    if (d <= o.km) out.push({ ...r, afstandKm: Math.round(d * 10) / 10 });
-  }
-  return out.sort((a, b) => (a.afstandKm ?? 0) - (b.afstandKm ?? 0));
+  return nearest(list, at, o.km, (r) => r, (r, afstandKm): PlannedRow => ({ ...r, afstandKm }));
 });
 
 function shown(r: PlannedRow): Omit<PlannedRow, "_start" | "_eind" | "_tekst"> {

@@ -6,6 +6,7 @@
 import { Effect } from "effect";
 import { fromPure, inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
+import { num } from "../../lib/numbers.ts";
 import { PROVINCIES } from "../../lib/provinces.ts";
 import type { MetaServices } from "../cbs/lib.ts";
 import { type AccidentFilter, accidentFeatures, accidentHits, BRON, cqlFor, LAST_YEAR, officialGemeente, typeNameFor } from "./bron.ts";
@@ -29,10 +30,6 @@ type Props = Record<string, unknown>;
 function str(v: unknown): string | null {
   return typeof v === "string" && v !== "" ? v : null;
 }
-function num(v: unknown): number | null {
-  return typeof v === "number" && Number.isFinite(v) ? v : null;
-}
-
 function partijen(p: Props): string | null {
   const ps = [str(p.partij_1_objecttype), str(p.partij_2_objecttype)].filter((x): x is string => x !== null);
   return ps.length > 0 ? ps.join(" / ") : null;

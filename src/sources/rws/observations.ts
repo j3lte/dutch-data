@@ -25,6 +25,10 @@ export interface RawWaarneming {
   Locatie?: { Code?: string; Naam?: string };
   AquoMetadata?: {
     Grootheid?: { Code?: string };
+    Compartiment?: { Code?: string };
+    /** Which substance or property: one answer can hold several (CONCTTE per stof). */
+    Parameter?: { Code?: string };
+    MeetApparaat?: { Code?: string };
     Hoedanigheid?: { Code?: string };
     Eenheid?: { Code?: string };
     ProcesType?: string;

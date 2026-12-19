@@ -10,17 +10,30 @@ import { BREAKER, SOURCE } from "./feed.ts";
 
 const MAX_GZ = 32 * 1024 * 1024;
 
+/**
+ * Characters one item may span before the feed counts as changed. The largest real item in the fixtures is 9.7 KB
+ * (a situation), so 4 MB is a margin of over 400 times; without it a feed that lacks the close tag buffers whole.
+ */
+export const ITEM_MAX = 4 * 1024 * 1024;
+
+/** No close tag within `ITEM_MAX` characters: the feed's tags changed, or this is not the feed. */
+export class ItemTooLong extends Error {}
+
 /** Text in, whole items out: each item is everything after the previous closing tag up to and including the next. */
 export function splitter(closeTag: string, onItem: (xml: string) => void): (text: string) => void {
   let buf = "";
   return (text) => {
-    buf += text;
+    // a close tag cut by the chunk boundary starts inside the old text: search from there, not from 0
     let from = 0;
-    for (let at = buf.indexOf(closeTag, from); at >= 0; at = buf.indexOf(closeTag, from)) {
+    let search = Math.max(0, buf.length - closeTag.length + 1);
+    buf += text;
+    for (let at = buf.indexOf(closeTag, search); at >= 0; at = buf.indexOf(closeTag, search)) {
       onItem(buf.slice(from, at + closeTag.length));
       from = at + closeTag.length;
+      search = from;
     }
-    buf = buf.slice(from);
+    buf = from === 0 ? buf : buf.slice(from);
+    if (buf.length > ITEM_MAX) throw new ItemTooLong();
   };
 }
 
@@ -36,7 +49,13 @@ class ItemFailed extends Data.TaggedError("NdwItemFailed")<{ cause: unknown }> {
 const TAIL = 256;
 
 async function pump(bytes: Uint8Array, push: (text: string) => void, maxOut: number, signal: AbortSignal): Promise<void> {
-  let raw: ReadableStream<Uint8Array> = new Blob([bytes]).stream();
+  // the one buffer enqueued as it is: a Blob would copy it
+  let raw: ReadableStream<Uint8Array> = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(bytes);
+      controller.close();
+    },
+  });
   if (isGzip(bytes)) raw = raw.pipeThrough(new DecompressionStream("gzip") as unknown as TransformStream<Uint8Array, Uint8Array>);
   const reader = raw.pipeThrough(new TextDecoderStream() as unknown as TransformStream<Uint8Array, string>).getReader();
   const stop = (): void => void reader.cancel().catch(() => {});
@@ -110,6 +129,7 @@ function unreadable(spec: StreamSpec, message: string): UpstreamError {
 
 function readError(e: unknown, spec: StreamSpec): UpstreamError | ItemFailed {
   if (e instanceof ItemFailed) return e;
+  if (e instanceof ItemTooLong) return unreadable(spec, `NDW feed: no ${spec.closeTag} within ${ITEM_MAX} characters: format changed`);
   if (e instanceof TooBig) return new UpstreamError({ source: SOURCE, status: 200, message: `NDW feed over ${spec.maxOut} characters unpacked: refused`, url: spec.url, reason: "refused" });
   return unreadable(spec, `NDW feed unreadable: ${e instanceof Error ? e.message : String(e)}`);
 }

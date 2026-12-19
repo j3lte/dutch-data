@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { situations } from "../../../src/sources/ndw/datex.ts";
+import { position, situations } from "../../../src/sources/ndw/datex.ts";
 import { fixtureXml } from "./helpers.ts";
 
 const all = situations(fixtureXml("actueel_beeld.xml"));
@@ -85,5 +85,13 @@ describe("situations: planned feed", () => {
 
   test("maintenance works are werk, with the AlertC point", () => {
     expect(by("AND01_49A3782C759A4D9295C2CF0DB6C3AF4A")).toMatchObject({ soort: "werk", alertc: { primair: 31536 } });
+  });
+});
+
+describe("position", () => {
+  test("an empty first posList gives no position, not the next list's", () => {
+    expect(position("<loc:posList></loc:posList><loc:posList>51.5 5.5</loc:posList>")).toEqual({ lat: null, lon: null });
+    expect(position("<loc:posList>51.5 5.5 51.6 5.6</loc:posList>")).toEqual({ lat: 51.5, lon: 5.5 });
+    expect(position("<x/>")).toEqual({ lat: null, lon: null });
   });
 });

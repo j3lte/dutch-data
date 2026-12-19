@@ -89,6 +89,20 @@ interface Acc {
   n: number;
 }
 
+/** A key function that formats once per UTC hour (offsets change on the hour, so every point of an hour shares its key). */
+function perHour(key: (ms: number) => string): (ms: number) => string {
+  const seen = new Map<number, string>();
+  return (ms) => {
+    const hour = Math.floor(ms / HOUR_MS);
+    let k = seen.get(hour);
+    if (k === undefined) {
+      k = key(hour * HOUR_MS);
+      seen.set(hour, k);
+    }
+    return k;
+  };
+}
+
 function hourKey(ms: number): string {
   const iso = amsterdamIso(ms);
   return `${iso.slice(0, 13)}:00:00${iso.slice(19)}`;
@@ -118,6 +132,33 @@ export function shapeSeries(points: readonly Point[]): Shaped {
   const valid = points.filter((p): p is { tijd: string; waarde: number } => p.waarde !== null);
   if (valid.length <= MAX_POINTS) return { resolutie: "raw", punten: valid };
   const timed = valid.map((p) => ({ ms: Date.parse(p.tijd), v: p.waarde }));
-  const hours = bucket(timed, hourKey);
-  return hours.length <= MAX_POINTS ? { resolutie: "uur", punten: hours } : { resolutie: "dag", punten: bucket(timed, dayKey) };
+  const hours = bucket(timed, perHour(hourKey));
+  return hours.length <= MAX_POINTS ? { resolutie: "uur", punten: hours } : { resolutie: "dag", punten: bucket(timed, perHour(dayKey)) };
+}
+
+export interface Quarter {
+  from: number;
+  to: number;
+}
+
+/** Local midnight of the first day of a quarter (`q` 0-3; 4 is the next year's first). */
+function quarterStart(year: number, q: number): number {
+  const y = year + Math.floor(q / 4);
+  return localMs(`${y}-${String((q % 4) * 3 + 1).padStart(2, "0")}-01`, "van");
+}
+
+/**
+ * The calendar quarters (local Europe/Amsterdam) that overlap `[a, b]`, as `[from, to]` (the DD-API includes both
+ * ends). Fixed boundaries, so the same chunk is asked for again by the next call over any period inside it.
+ */
+export function quarterChunks(a: number, b: number): Quarter[] {
+  const first = amsterdamIso(a);
+  const year = Number(first.slice(0, 4));
+  let q = Math.floor((Number(first.slice(5, 7)) - 1) / 3);
+  const out: Quarter[] = [];
+  for (let from = quarterStart(year, q); from < b; from = quarterStart(year, q)) {
+    q++;
+    out.push({ from, to: quarterStart(year, q) });
+  }
+  return out;
 }

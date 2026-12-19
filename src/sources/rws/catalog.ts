@@ -61,6 +61,7 @@ const COMBINING = /[\u0300-\u036f]/g;
 const NON_ALNUM = /[^a-z0-9]+/g;
 
 /** Lowercase, accents stripped, anything else one space. */
+// Not lib/text `norm`: every non-alphanumeric run becomes one space ("a-b" → "a b"), `norm` keeps punctuation.
 export function normalise(s: string): string {
   return s.normalize("NFD").replace(COMBINING, "").toLowerCase().replace(NON_ALNUM, " ").trim();
 }
@@ -74,7 +75,8 @@ function metaKeys(raw: RawCatalog): Map<number, string> {
   return out;
 }
 
-export function buildIndex(raw: unknown): CatalogIndex {
+/** The raw DD-API catalog → its locations with the grootheden they measure (the part of it the tools use). */
+export function parseLocations(raw: unknown): RwsLocation[] {
   const cat = (raw ?? {}) as RawCatalog;
   const metas = metaKeys(cat);
   const byId = new Map<number, RwsLocation>();
@@ -89,6 +91,12 @@ export function buildIndex(raw: unknown): CatalogIndex {
     const loc = byId.get(link.Locatie_MessageID);
     if (key && loc && !loc.grootheden.includes(key)) loc.grootheden.push(key); // a handful per location
   }
+  return [...byCode.values()];
+}
+
+/** The search structures of a location list (what `catalog:v2` stores). */
+export function indexOf(locations: readonly RwsLocation[]): CatalogIndex {
+  const byCode = new Map(locations.map((l) => [l.code, l]));
   const all = [...byCode.values()];
   const byName = new Map<string, RwsLocation[]>();
   const keys: SearchKey[] = [];
@@ -100,6 +108,10 @@ export function buildIndex(raw: unknown): CatalogIndex {
     keys.push({ loc, code: loc.code.toLowerCase(), tokens: name.split(" ") });
   }
   return { byCode, all, byName, keys };
+}
+
+export function buildIndex(raw: unknown): CatalogIndex {
+  return indexOf(parseLocations(raw));
 }
 
 function measures(l: RwsLocation, w: Wanted): boolean {

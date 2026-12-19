@@ -3,7 +3,7 @@ import { gzipSync } from "node:zlib";
 import { Cause, Effect, Exit, Fiber } from "effect";
 import { TestClock } from "effect/testing";
 import { UpstreamError } from "../../../src/core/errors.ts";
-import { splitter, streamItems } from "../../../src/sources/ndw/stream.ts";
+import { ITEM_MAX, ItemTooLong, splitter, streamItems } from "../../../src/sources/ndw/stream.ts";
 import { type Route, runDriven, runDrivenExit, runTest, text } from "../../support/effect.ts";
 
 const DOC = `<?xml version="1.0"?><root>${Array.from({ length: 3 }, (_, i) => `<it id="${i}">${"x".repeat(i * 7)}</it>`).join("\n")}</root>`;
@@ -15,6 +15,33 @@ describe("splitter", () => {
     for (let i = 0; i < DOC.length; i += size) push(DOC.slice(i, i + size));
     expect(seen.map((s) => /<it id="(\d)">/.exec(s)?.[1])).toEqual(["0", "1", "2"]);
     expect(seen.every((s) => s.endsWith("</it>"))).toBe(true);
+  });
+
+  test("a close tag split across two chunks is found", () => {
+    const seen: string[] = [];
+    const push = splitter("</sit:situation>", (s) => seen.push(s));
+    push("<sit:situation a=\"1\">x</sit:situa");
+    expect(seen).toEqual([]);
+    push("tion><sit:situation>y</sit:situation>");
+    expect(seen).toEqual(['<sit:situation a="1">x</sit:situation>', "<sit:situation>y</sit:situation>"]);
+  });
+
+  test("text without the close tag fails once it passes the item cap, and never buffers more than cap + one chunk", () => {
+    const push = splitter("</it>", () => {});
+    const chunk = "z".repeat(64 * 1024);
+    let fed = 0;
+    let error: unknown;
+    try {
+      while (fed < 5 * 1024 * 1024) {
+        push(chunk);
+        fed += chunk.length;
+      }
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(ItemTooLong);
+    expect(fed).toBeLessThanOrEqual(ITEM_MAX);
+    expect(fed + chunk.length).toBeGreaterThan(ITEM_MAX);
   });
 });
 
@@ -81,6 +108,12 @@ describe("streamItems", () => {
       throw new TypeError("bug");
     }), { route: serve(gzipSync(Buffer.from(`<r>${big}</r>`))) });
     expect(Exit.isFailure(exit) && Cause.hasDies(exit.cause)).toBe(true);
+  });
+
+  test("text of 5 MB without the close tag is an UpstreamError (feed format changed), not an unbounded buffer", async () => {
+    const e = await runDriven(Effect.flip(streamItems({ url: URL_, closeTag: "</it>", endTag: "</r>", maxOut: 1e9 }, () => {})), { route: serve(gzipSync(Buffer.from(`<r>${"y".repeat(5 * 1024 * 1024)}</r>`))) });
+    expect(e).toBeInstanceOf(UpstreamError);
+    expect([(e as UpstreamError).status, (e as UpstreamError).message]).toEqual([502, "NDW feed: no </it> within 4194304 characters: format changed"]);
   });
 
   test("past maxOut characters unpacked: refused", async () => {

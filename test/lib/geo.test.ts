@@ -1,6 +1,6 @@
 /** Geometry helpers (src/lib/geo.ts): point in polygon, distance, simplification, WKT, bbox. */
 import { describe, expect, test } from "bun:test";
-import { bboxOf, inPoly, km, parseWkt, representativePoint, simplifyGeometry, simplifyRing } from "../../src/lib/geo.ts";
+import { bboxOf, inPoly, km, nearest, parseWkt, representativePoint, simplifyGeometry, simplifyRing } from "../../src/lib/geo.ts";
 
 /** Square 0..10 with a hole 4..6, plus a separate island 20..21. */
 const WKT = "MULTIPOLYGON(((0 0,10 0,10 10,0 10,0 0),(4 4,6 4,6 6,4 6,4 4)),((20 20,21 20,21 21,20 21,20 20)))";
@@ -107,5 +107,39 @@ describe("geo", () => {
     expect(inPoly(p[0], p[1], ring)).toBe(true);
     expect(representativePoint({ type: "GeometryCollection", coordinates: [] })).toBeNull();
     expect(representativePoint({ type: "Point", coordinates: ["x"] })).toBeNull();
+  });
+
+  describe("nearest", () => {
+    const dam = { lat: 52.3731, lon: 4.8926 };
+    const row = (id: string, lat: number | null, lon: number | null) => ({ id, lat, lon });
+    const keep = (r: { id: string }, afstandKm: number) => ({ ...r, afstandKm });
+    const at = (r: { lat: number | null; lon: number | null }) => r;
+
+    test("keeps rows inside the radius, nearest first, distance rounded to 0.1 km", () => {
+      const rows = [row("utrecht", 52.0894, 5.1101), row("amstelveen", 52.3, 4.86), row("dam", 52.3731, 4.8926)];
+      const out = nearest(rows, dam, 40, at, keep);
+      expect(out.map((r) => r.id)).toEqual(["dam", "amstelveen", "utrecht"]);
+      expect(out[0]?.afstandKm).toBe(0);
+      expect(out[2]?.afstandKm).toBe(34.9);
+      expect(nearest(rows, dam, 20, at, keep).map((r) => r.id)).toEqual(["dam", "amstelveen"]);
+    });
+
+    test("rows without a point are skipped, not placed at 0", () => {
+      const rows = [row("a", null, 4.9), row("b", 52.37, null), row("c", 52.38, 4.9)];
+      expect(nearest(rows, dam, 5, at, keep).map((r) => r.id)).toEqual(["c"]);
+      expect(nearest(rows, dam, 5, () => undefined, keep)).toEqual([]);
+    });
+
+    test("equal distances keep input order", () => {
+      const rows = [row("first", 52.3831, 4.8926), row("second", 52.3831, 4.8926), row("third", 52.3831, 4.8926)];
+      expect(nearest(rows, dam, 5, at, keep).map((r) => r.id)).toEqual(["first", "second", "third"]);
+    });
+
+    test("the radius is inclusive, tested on the 2-decimal distance", () => {
+      const rows = [row("on", 52.3731, 4.9)];
+      const d = km(dam, { lat: 52.3731, lon: 4.9 });
+      expect(nearest(rows, dam, d, at, keep)).toHaveLength(1);
+      expect(nearest(rows, dam, d - 0.01, at, keep)).toHaveLength(0);
+    });
   });
 });
