@@ -202,6 +202,7 @@ export function resolveSel(dim: Dim, cl: CodeList, input: string): Sel {
   let wide = false;
   const codes = new Set<string>();
   const prefix: string[] = [];
+  const index = codeIndex(cl.codes);
   for (const part of splitList(raw)) {
     const up = part.toUpperCase();
     if (PREFIX.test(up)) {
@@ -218,7 +219,7 @@ export function resolveSel(dim: Dim, cl: CodeList, input: string): Sel {
       wide = true;
       continue;
     }
-    codes.add(matchCode(dim, cl.codes, part));
+    codes.add(matchIndexed(dim, index, part));
   }
   const sel: Sel = { codes: codes.size ? [...codes] : undefined, prefix: prefix.length ? prefix : undefined };
   if (wide || prefix.length) sel.wide = true;
@@ -282,15 +283,46 @@ function geoRank(c: Code): number {
   return i < 0 ? 99 : i;
 }
 
+/** Lookup tables over one code list; build once per selection. `byTitle` is built on the first id miss. */
+export interface CodeIndex {
+  codes: readonly Code[];
+  /** Upper-case id → id, the first code in list order wins. */
+  byId: Map<string, string>;
+  /** Normalized title → codes in list order; built lazily by `titleIndex`. */
+  byTitle?: Map<string, Code[]>;
+}
+
+/** Index the ids now; titles are normalized only when a query is not an id. */
+export function codeIndex(codes: readonly Code[]): CodeIndex {
+  const byId = new Map<string, string>();
+  for (const c of codes) {
+    const up = c.id.toUpperCase();
+    if (!byId.has(up)) byId.set(up, c.id);
+  }
+  return { codes, byId };
+}
+
+function titleIndex(ix: CodeIndex): Map<string, Code[]> {
+  if (!ix.byTitle) {
+    const byTitle = new Map<string, Code[]>();
+    for (const c of ix.codes) pushTo(byTitle, norm(c.title), c);
+    ix.byTitle = byTitle;
+  }
+  return ix.byTitle;
+}
+
 /** One code for a code or name; ambiguous names throw a ToolInputError listing the candidates. */
 export function matchCode(dim: Dim, codes: readonly Code[], q: string): string {
-  const up = q.toUpperCase().trim();
+  return matchIndexed(dim, codeIndex(codes), q);
+}
+
+/** `matchCode` over a prebuilt index. */
+export function matchIndexed(dim: Dim, ix: CodeIndex, q: string): string {
+  const hit = ix.byId.get(q.toUpperCase().trim());
+  if (hit !== undefined) return hit;
+  const codes = ix.codes;
   const n = norm(q);
-  const exact: Code[] = [];
-  for (const c of codes) {
-    if (c.id.toUpperCase() === up) return c.id;
-    if (norm(c.title) === n) exact.push(c);
-  }
+  const exact = titleIndex(ix).get(n) ?? [];
   if (exact.length === 1 && !exact[0]?.opgeheven) return (exact[0] as Code).id;
   const cands = preferCurrent(nameCandidates(codes, q, n, exact));
   if (cands.length === 1) return (cands[0] as Code).id;
