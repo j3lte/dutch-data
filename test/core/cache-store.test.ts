@@ -286,6 +286,57 @@ describe("prune", () => {
       }),
     ));
 
+  test("prune evicts fallback-only rows before fresh rows", () =>
+    runTest(
+      Effect.gen(function* () {
+        const store = yield* CacheStore;
+        yield* store.setLimits("tk", { maxMb: 0.001 }); // 1048 bytes
+        const now = Date.now();
+        const body = "x".repeat(300);
+        // A: fresh for a long time, fetched first. B, C: past fresh_until, still a fallback.
+        yield* store.put("tk", row("A", body, { fetchedAt: now - 5000, freshUntil: now + 10 * HOUR, staleUntil: now + 20 * HOUR }));
+        yield* store.put("tk", row("B", body, { fetchedAt: now - 3000, freshUntil: now - 10, staleUntil: now + HOUR }));
+        yield* store.put("tk", row("C", body, { fetchedAt: now - 2000, freshUntil: now - 10, staleUntil: now + HOUR }));
+        yield* store.put("tk", row("D", body, { fetchedAt: now - 1000 }));
+        const keys = yield* store.query("tk", "SELECT key FROM entries ORDER BY key");
+        expect(keys).toEqual([{ key: "A" }, { key: "C" }, { key: "D" }]);
+      }),
+    ));
+
+  test("among fresh rows the soonest fresh_until goes first", () =>
+    runTest(
+      Effect.gen(function* () {
+        const store = yield* CacheStore;
+        yield* store.setLimits("tk", { maxMb: 0.001 });
+        const now = Date.now();
+        const body = "x".repeat(300);
+        // fetched order is the reverse of the fresh_until order, so fetched_at would pick another victim
+        yield* store.put("tk", row("soon", body, { fetchedAt: now - 1000, freshUntil: now + HOUR, staleUntil: now + 5 * HOUR }));
+        yield* store.put("tk", row("mid", body, { fetchedAt: now - 5000, freshUntil: now + 2 * HOUR, staleUntil: now + 5 * HOUR }));
+        yield* store.put("tk", row("late", body, { fetchedAt: now - 4000, freshUntil: now + 3 * HOUR, staleUntil: now + 5 * HOUR }));
+        yield* store.put("tk", row("last", body, { fetchedAt: now - 3000, freshUntil: now + 4 * HOUR, staleUntil: now + 5 * HOUR }));
+        const keys = yield* store.query("tk", "SELECT key FROM entries ORDER BY key");
+        expect(keys).toEqual([{ key: "last" }, { key: "late" }, { key: "mid" }]);
+      }),
+    ));
+
+  test("opening a file deletes rows past stale_until once, without a put", () =>
+    runTest(
+      Effect.gen(function* () {
+        const now = Date.now();
+        yield* withStore((s) =>
+          Effect.gen(function* () {
+            yield* s.put("tk", row("live", "1")); // the first put prunes and stamps the file: later puts don't prune
+            yield* s.put("tk", row("dead1", "2", { freshUntil: now - 2, staleUntil: now - 1 }));
+            yield* s.put("tk", row("dead2", "3", { freshUntil: now - 2, staleUntil: now - 1 }));
+            expect(yield* s.query("tk", "SELECT key FROM entries ORDER BY key")).toHaveLength(3);
+          }),
+        );
+        const keys = yield* withStore((s) => s.query("tk", "SELECT key FROM entries ORDER BY key"));
+        expect(keys).toEqual([{ key: "live" }]);
+      }),
+    ));
+
   test("a single body larger than maxMb is not stored and drops the older value", () =>
     runTest(
       Effect.gen(function* () {

@@ -8,7 +8,7 @@
  * - Cache trouble never fails a tool: `get` returns undefined, `put` does nothing, and the reason is logged. A damaged
  *   file of ours is deleted and rebuilt; a file we can't open is retried after RETRY_OPEN_MS.
  * - A write prunes once an hour, or sooner once this store has written 10 % of `maxMb` since its last prune: rows
- *   past `stale_until` go, 0.2.x `cache` rows past `expires_at` go, then the oldest rows across both tables until
+ *   past `stale_until` go, 0.2.x `cache` rows past `expires_at` go, then the rows of least remaining value across both tables (fallback-only first, then soonest `fresh_until`) until
  *   their bytes fit `maxMb`. A single body larger than `maxMb` is not stored.
  *
  * Ownership (unchanged from 0.2): every file this cache creates is stamped `PRAGMA application_id = 0x64646361`
@@ -81,13 +81,23 @@ const ROW_SELECT =
   "SELECT key, body, fetched_at AS fetchedAt, fresh_until AS freshUntil, stale_until AS staleUntil FROM entries WHERE key = ? AND stale_until > ?";
 const ROW_UPSERT =
   "INSERT OR REPLACE INTO entries (key, body, fetched_at, fresh_until, stale_until, bytes) VALUES (?, ?, ?, ?, ?, ?)";
-/** Rows (t = 'e' entries, 'c' cache) beyond the budget, newest kept first. */
+/**
+ * Rows (t = 'e' entries, 'c' cache) beyond the budget, most valuable kept first: rows still fresh at `now`, the ones
+ * that expire last first; then rows only usable as a fallback, the newest fetch first. So fallback-only rows go before
+ * fresh ones, and among fresh rows the soonest `fresh_until` goes first (least remaining value).
+ *
+ * Accepted: a file full of long-lived fresh rows evicts a new short-TTL row first, at the next prune. That row has the
+ * least value left (it is stale soon and its fallback period is short too), while a long-lived row saves requests for
+ * longer. Keeping the short one would only trade a long-lived row for one that has to be fetched again soon anyway.
+ * The sort is a full temp b-tree either way (EXPLAIN QUERY PLAN: no index serves this order), once per prune.
+ */
 function rowsOverBudget(from: string): string {
-  return `SELECT t, key FROM (SELECT t, key, SUM(bytes) OVER (ORDER BY fetched_at DESC, t DESC, key DESC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS total FROM (${from})) WHERE total > ?`;
+  return `SELECT t, key FROM (SELECT t, key, SUM(bytes) OVER (ORDER BY (fresh_until > ?1) DESC, CASE WHEN fresh_until > ?1 THEN fresh_until ELSE fetched_at END DESC, fetched_at DESC, t DESC, key DESC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS total FROM (${from})) WHERE total > ?2`;
 }
 
-const ENTRIES_SIZED = "SELECT 'e' AS t, key, bytes, fetched_at FROM entries";
-const BOTH_SIZED = `${ENTRIES_SIZED} UNION ALL SELECT 'c' AS t, key, bytes, fetched_at FROM cache`;
+const ENTRIES_SIZED = "SELECT 'e' AS t, key, bytes, fetched_at, fresh_until FROM entries";
+/** A 0.2.x row is fresh until `expires_at`; it has no separate fallback period. */
+const BOTH_SIZED = `${ENTRIES_SIZED} UNION ALL SELECT 'c' AS t, key, bytes, fetched_at, expires_at AS fresh_until FROM cache`;
 
 export interface Row {
   key: string;
@@ -372,6 +382,7 @@ const openLocked = Effect.fn("core.openLocked")(
     if (step.kind === "busy") return BUSY;
     if (step.kind === "ok") {
       h.db = step.db;
+      dropDeadRows(step.db, now);
       h.unavailable = undefined;
       return step.db;
     }
@@ -383,6 +394,20 @@ const openLocked = Effect.fn("core.openLocked")(
   },
   (effect, st) => effect.pipe(Semaphore.withPermit(st.lock), Effect.uninterruptible),
 );
+
+/**
+ * Once per open (so once per process and source): rows past `stale_until` can never be served, and a file that is
+ * only read would otherwise keep them until the next write-triggered prune. Uses `entries_stale`. Best effort: when
+ * another process holds the write lock (busy after the short busy_timeout) or anything else fails, skip it; the next
+ * prune does the same delete.
+ */
+function dropDeadRows(db: SqliteDb, now: number): void {
+  try {
+    db.prepare("DELETE FROM entries WHERE stale_until <= ?").run(now);
+  } catch {
+    // busy or damaged: the next prune deletes them, and damage surfaces on the first real call
+  }
+}
 
 function closeHandle(h: Handle): void {
   closeQuietly(h.db);
@@ -401,7 +426,7 @@ function prune(db: SqliteDb, h: Handle, budget: number, now: number): void {
     db.prepare("DELETE FROM entries WHERE stale_until <= ?").run(now);
     const both = hasTable(db, "cache");
     if (both) db.prepare("DELETE FROM cache WHERE expires_at <= ?").run(now);
-    const doomed = db.prepare(rowsOverBudget(both ? BOTH_SIZED : ENTRIES_SIZED)).all<{ t: string; key: string }>(budget);
+    const doomed = db.prepare(rowsOverBudget(both ? BOTH_SIZED : ENTRIES_SIZED)).all<{ t: string; key: string }>(now, budget);
     const delEntry = db.prepare("DELETE FROM entries WHERE key = ?");
     const delCache = both ? db.prepare("DELETE FROM cache WHERE key = ?") : undefined;
     for (const d of doomed) (d.t === "e" ? delEntry : delCache)?.run(d.key);
