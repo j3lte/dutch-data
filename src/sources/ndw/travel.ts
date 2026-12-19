@@ -182,7 +182,12 @@ function siteFilter(o: Opts): (s: Site) => boolean {
   const key = o.weg === undefined ? undefined : roadKey(o.weg);
   const number = key === undefined ? undefined : `#${key.replace(/^[A-Z]+/, "")}`;
   const words = o.naam === undefined ? [] : norm(o.naam).split(" ").filter(Boolean);
-  return (s) => (key === undefined || s[5].includes(key) || s[5].includes(number ?? "")) && (words.length === 0 || words.every((w) => norm(s[1]).includes(w)));
+  return (s) => {
+    if (key !== undefined && !s[5].includes(key) && !s[5].includes(number ?? "")) return false;
+    if (words.length === 0) return true;
+    const name = norm(s[1]);
+    return words.every((w) => name.includes(w));
+  };
 }
 
 function bySpeed(a: Row, b: Row): number {

@@ -84,12 +84,15 @@ function alertc(rec: string): AlertC {
   };
 }
 
+const POS_LIST_RE = /<loc:posList(?:\s[^>]*)?>\s*([^\s<]+)(?:\s+([^\s<]+))?/;
+
 function position(rec: string): { lat: number | null; lon: number | null } {
   const lat = num(firstText(rec, "loc:latitude"));
   const lon = num(firstText(rec, "loc:longitude"));
   if (lat !== null && lon !== null) return { lat, lon };
-  const [a, b] = (firstText(rec, "loc:posList") ?? "").trim().split(/\s+/);
-  return { lat: num(a), lon: num(b) };
+  // the first pair of the posList, read in place instead of extracting and splitting the whole list
+  const m = POS_LIST_RE.exec(rec);
+  return { lat: num(m?.[1]), lon: num(m?.[2]) };
 }
 
 function details(rec: string, into: string[], seen: Set<string>): void {
