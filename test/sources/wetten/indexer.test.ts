@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { Effect, Fiber } from "effect";
+import { Clock, Effect, Fiber } from "effect";
 import { TestClock } from "effect/testing";
 import { Background } from "../../../src/core/background.ts";
 import { dayAt } from "../../../src/lib/dates.ts";
@@ -54,7 +54,7 @@ function threePages(o: { fail?: string; delayMs?: number } = {}): Pages {
     const start = u.searchParams.get("startRecord") ?? "";
     inFlight.now++;
     inFlight.max = Math.max(inFlight.max, inFlight.now);
-    await new Promise((r) => setTimeout(r, o.delayMs ?? 5));
+    await new Promise((r) => setTimeout(r, o.delayMs ?? 0));
     inFlight.now--;
     if (query(u).startsWith("dcterms.modified")) return text(page(["BWBR0000009"], 1));
     if (o.fail === start) return text("<html><body>Onderhoud</body></html>", 200, "text/html");
@@ -93,10 +93,13 @@ const seed = Effect.fn("test.seed")(function* (builtAt: number) {
   return db;
 });
 
-/** Waits (live clock) until the background key is idle. */
+/** Today as the code under test sees it: the driven TestClock runs ahead of the wall clock, so `Date.now()` could be a day behind at midnight. */
+const today = Effect.map(Clock.currentTimeMillis, dayAt);
+
+/** Waits until the background key is idle: on the driven TestClock (no cap here: `drive`'s real-time budget fails a hang). */
 const settle = Effect.fn("test.settle")(function* () {
   const bg = yield* Background;
-  for (let i = 0; i < 500 && (yield* bg.running("wetten-index")); i++) yield* Effect.sleep(10);
+  while (yield* bg.running("wetten-index")) yield* Effect.sleep(10);
 });
 
 interface Spawned {
@@ -114,11 +117,12 @@ describe("buildIndex", () => {
     const pages = threePages();
     const out = await runDriven(
       Effect.gen(function* () {
+        const day = yield* today;
         const result = yield* buildIndex("me");
         const db = yield* indexDb();
         const state = yield* db.state();
-        const hits = yield* db.search({ query: "BWBR0000005", peildatum: dayAt(Date.now()), max: 5 });
-        return { result, state, hits, otherCanTake: yield* db.takeLease("other", 60_000) };
+        const hits = yield* db.search({ query: "BWBR0000005", peildatum: day, max: 5 });
+        return { day, result, state, hits, otherCanTake: yield* db.takeLease("other", 60_000) };
       }),
       { route: pages.route },
     );
@@ -126,10 +130,10 @@ describe("buildIndex", () => {
     const calls = sruCalls();
     expect(calls.map((u) => u.searchParams.get("startRecord"))).toEqual(["1", "3", "5"]);
     expect(calls.every((u) => u.searchParams.get("maximumRecords") === "1000")).toBe(true);
-    expect(query(calls[0] as URL)).toBe(`overheidbwb.geldigheidsdatum=${dayAt(Date.now())}`);
+    expect(query(calls[0] as URL)).toBe(`overheidbwb.geldigheidsdatum=${out.day}`);
     expect(pages.inFlight.max).toBe(1);
     expect(out.state.generation).not.toBeNull();
-    expect(out.state.coverage?.from).toBe(dayAt(Date.now()));
+    expect(out.state.coverage?.from).toBe(out.day);
     expect(out.state.building).toBe(false);
     expect(out.otherCanTake).toBe(true);
   });
@@ -296,8 +300,9 @@ describe("catchUp", () => {
       Effect.gen(function* () {
         const db = yield* seed(builtAt);
         const before = yield* db.state();
+        const day = yield* today;
         const result = yield* catchUp("me");
-        return { result, before, after: yield* db.state(), hit: yield* db.byBwbId("BWBR0000009", dayAt(Date.now())) };
+        return { day, result, before, after: yield* db.state(), hit: yield* db.byBwbId("BWBR0000009", day) };
       }),
       { route: threePages().route },
     );
@@ -305,7 +310,7 @@ describe("catchUp", () => {
     expect(sruCalls().map(query)).toEqual([`dcterms.modified>=${dayAt(builtAt)}`]);
     expect(out.after.generation).toBe(out.before.generation);
     expect(out.after.caughtUpAt).toBeGreaterThan(builtAt);
-    expect(out.after.coverage?.to).toBe(dayAt(Date.now()));
+    expect(out.after.coverage?.to).toBe(out.day);
     expect(out.hit?.bwbId).toBe("BWBR0000009");
   });
 
@@ -605,7 +610,7 @@ describe("no automatic retry within an hour of a failed run", () => {
   });
 });
 
-// Live clock: a catch-up page followed by a build page meets the source throttle, which would wait on a TestClock.
+// Driven TestClock: a catch-up page followed by a build page meets the source throttle, which `drive` advances.
 describe("a catch-up too large for paging", () => {
   const mass: Route = (u) => {
     if (u.hostname !== "zoekservice.overheid.nl") return undefined;
@@ -620,13 +625,14 @@ describe("a catch-up too large for paging", () => {
     const out = await runDriven(
       Effect.gen(function* () {
         const db = yield* seed(builtAt);
+        const day = yield* today;
         const result = yield* catchUp("me");
-        return { result, hit: yield* db.byBwbId("BWBR0000009", dayAt(Date.now())) };
+        return { day, result, hit: yield* db.byBwbId("BWBR0000009", day) };
       }),
       { route: mass },
     );
     expect(out.result).toBe("built");
-    expect(sruCalls().map(query)).toEqual([`dcterms.modified>=${dayAt(builtAt)}`, `overheidbwb.geldigheidsdatum=${dayAt(Date.now())}`]);
+    expect(sruCalls().map(query)).toEqual([`dcterms.modified>=${dayAt(builtAt)}`, `overheidbwb.geldigheidsdatum=${out.day}`]);
     // the catch-up page was not written: the full build is the source of truth
     expect(out.hit).toBeUndefined();
   });

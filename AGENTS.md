@@ -256,7 +256,9 @@ This code processes tables with 10⁵–10⁶ observations. Every pass over data
   is a 404), a temp `CACHE_DIR`, the recorded calls in `world()`, and `clock: "test"` for `TestClock`.
 - Time-dependent behaviour (retries, backoff, throttle waits, breaker, 60/180 s deadlines, stale limits) is tested on
   `TestClock`, never with real sleeps. Wrap the call in `drive(...)` (`test/support/effect.ts`) so throttle waits,
-  backoff and route timeouts advance virtually; the tk harness does this for every call.
+  backoff and route timeouts advance virtually; the tk, politie and cbs harnesses do this for every call. Virtual time
+  advances about 100 ms per event-loop turn even while real I/O is pending: give real work inside a virtual timeout a
+  large limit (see `pdfJsTimeoutMs`).
 - MCP behaviour goes through `McpTest.makeClient` from `effect/ai` (in memory, real JSON-RPC encoding) over
   `toolRegistrations` (`src/app/mcp/toolkit.ts`).
 - Every tool: input schema accepts the documented examples and keeps parity with 0.2.0 (`expectParity`,

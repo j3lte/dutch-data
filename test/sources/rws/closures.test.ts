@@ -104,7 +104,6 @@ describe("closures", () => {
     const r = await runDriven(closuresAt({ ...BASE, metReden: true }, NOW), { route: frp({ blocked: many }) });
     expect(r.stremmingen).toHaveLength(20);
     expect(r.let.join(" ")).toContain("20");
-    // 20 detail requests through the 2-a-second throttle
   });
 
   test("drift in optional fields: endDate null is open-ended; a non-string fairwayName is an UpstreamError", async () => {

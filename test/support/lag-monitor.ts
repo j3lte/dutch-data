@@ -4,6 +4,8 @@
  * the whole process leaves evidence: `[lag] event loop blocked 13120 ms`.
  */
 const TICK_MS = 50;
+// bound now: a test that patches process.stderr.write (test/core/log.test.ts) must not capture a tick
+const write = process.stderr.write.bind(process.stderr);
 const LAG_MS = 1000;
 
 function monitor(): void {
@@ -12,8 +14,8 @@ function monitor(): void {
     const now = performance.now();
     const late = now - last - TICK_MS;
     last = now;
-    if (late > LAG_MS) process.stderr.write(`[lag] event loop blocked ${Math.round(late)} ms\n`);
+    if (late > LAG_MS) write(`[lag] event loop blocked ${Math.round(late)} ms\n`);
   }, TICK_MS).unref();
 }
 
-if (process.env.CI) monitor();
+if (process.env.CI === "true" || process.env.CI === "1") monitor();

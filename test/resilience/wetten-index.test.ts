@@ -64,6 +64,15 @@ async function finished(s: ReturnType<typeof index>) {
   }
 }
 
+/** `p`, or a rejection with `message` after `ms`. */
+function withinMs<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms);
+  });
+  return Promise.race([p, late]).finally(() => clearTimeout(timer));
+}
+
 describe("dutch-data wetten index (process)", () => {
   test("builds: exit 0, the summary on stdout, progress on stderr; --quiet: nothing on stdout", async () => {
     const dir = mkdtempSync(join(tmpdir(), "dutch-data-wetten-"));
@@ -83,23 +92,32 @@ describe("dutch-data wetten index (process)", () => {
   test("a second run while one builds: busy note on stderr, exit 0; the first finishes", async () => {
     const dir = mkdtempSync(join(tmpdir(), "dutch-data-wetten-"));
     let release = (): void => {};
+    const children: ReturnType<typeof index>[] = [];
     try {
       upstream.gate = new Promise<void>((r) => (release = r));
       const before = upstream.seen;
       const first = index([], dir);
+      children.push(first);
       for (let i = 0; i < 500 && upstream.seen === before; i++) await new Promise((r) => setTimeout(r, 10));
       expect(upstream.seen).toBeGreaterThan(before);
-      const second = await finished(index([], dir));
+      const secondProc = index([], dir);
+      children.push(secondProc);
+      // the second must not wait for the gate: it sees the lease and exits at once
+      const second = await withinMs(finished(secondProc), 10_000, "the second run did not exit while the first holds the lease");
       expect(second.code).toBe(0);
       expect(second.stdout).toBe("");
       expect(second.stderr).toContain("another process is building the index");
       release();
-      const done = await finished(first);
+      const done = await withinMs(finished(first), 10_000, "the first run did not finish after the gate opened");
       expect(done.code).toBe(0);
       expect(done.stdout).toMatch(/^index: 3 regelingen, generatie 1, /);
     } finally {
       release();
       upstream.gate = undefined;
+      for (const c of children) {
+        c.proc.kill("SIGKILL");
+        c.cleanup();
+      }
       rmSync(dir, { recursive: true, force: true });
     }
   }, 30_000);

@@ -3,7 +3,7 @@
 // Every call runs in CLI process mode with the SpawnChild recorder, so no test ever starts a real index child.
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { Effect, Schema } from "effect";
+import { Clock, Effect, Schema } from "effect";
 import { McpProtocol, McpTest } from "effect/ai";
 import { BUDGETS } from "../../../scripts/tool-size.ts";
 import { toolRegistrations } from "../../../src/app/mcp/toolkit.ts";
@@ -32,8 +32,14 @@ const SRU_AWB = fixture("sru-awb.xml");
 const REPO = "https://repository.officiele-overheidspublicaties.nl/bwb";
 const AWB = "BWBR0005537";
 /** Today as the handlers see it (live clock), read per test: a constant from module load could cross midnight. */
+/**
+ * Today as the code under test sees it. The driven TestClock runs ahead of the wall clock, so `Date.now()` could be a
+ * day behind around midnight: read the clock of the run (`todayE`), or the day `callE` saw at its start (`today()`).
+ */
+const todayE = Effect.map(Clock.currentTimeMillis, dayAt);
+let callDay = dayAt(Date.now());
 function today(): string {
-  return dayAt(Date.now());
+  return callDay;
 }
 const PAST = "2020-01-01";
 
@@ -60,7 +66,8 @@ function recordSpawn(command: string, args: readonly string[]): Effect.Effect<bo
 function callE(name: string, input: Record<string, unknown> = {}): Effect.Effect<any, unknown, ToolServices> {
   const t = tool(name);
   const decoded = Schema.decodeUnknownEffect(t.parameters)(input) as Effect.Effect<ToolDef["parameters"]["Type"], Schema.SchemaError>;
-  return Effect.flatMap(decoded, (i) => t.handler(i)).pipe(Effect.provideService(SpawnChild, recordSpawn));
+  const run = Effect.flatMap(decoded, (i) => t.handler(i)).pipe(Effect.provideService(SpawnChild, recordSpawn));
+  return Effect.flatMap(todayE, (day) => ((callDay = day), run));
 }
 
 function call(name: string, input: Record<string, unknown>, o: TestOptions = {}): Promise<any> {
@@ -173,7 +180,7 @@ const seed = Effect.fn("test.wetten.seed")(function* (vs: readonly BwbVersion[])
   const db = yield* indexDb();
   const gen = yield* db.beginGeneration();
   yield* db.upsertVersions(gen, vs);
-  yield* db.switchGeneration(gen, { builtAt: Date.now(), coverageFrom: today() });
+  yield* db.switchGeneration(gen, { builtAt: Date.now(), coverageFrom: yield* todayE });
   return db;
 });
 
@@ -298,9 +305,9 @@ describe("wetten_search", () => {
 
   test("two versions of one regeling valid on one day still give max rows", async () => {
     spawned = [];
-    const day = today();
     const out = await runDriven(
       Effect.gen(function* () {
+        const day = yield* todayE;
         yield* seed([
           version("BWBR0000001", "Wet een", { geldigVanaf: "2020-01-01", geldigTot: day }),
           version("BWBR0000001", "Wet een", { geldigVanaf: day, xmlUrl: `${REPO}/BWBR0000001/${day}_0/xml/x.xml` }),
@@ -483,9 +490,9 @@ describe("wetten_text", () => {
 
   test("the version request is cached 6 h, also when wetten_search's alias lookup made it first", async () => {
     spawned = [];
-    const key = `sru:${sruUrl(`dcterms.identifier="${AWB}" and overheidbwb.geldigheidsdatum=${today()}`, 1, 20)}`;
     const rows = await runDriven(
       Effect.gen(function* () {
+        const key = `sru:${sruUrl(`dcterms.identifier="${AWB}" and overheidbwb.geldigheidsdatum=${yield* todayE}`, 1, 20)}`;
         const store = yield* CacheStore;
         yield* callE("wetten_search", { query: "Awb" });
         const afterSearch = yield* store.get("wetten", key);

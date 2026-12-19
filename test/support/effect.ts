@@ -184,18 +184,32 @@ const flushMacrotasks = Effect.promise(() => new Promise<void>((r) => setTimeout
 
 /**
  * Run `effect` on the TestClock (the run needs `clock: "test"`): the clock starts at the real wall time (never moved
- * back) and moves `stepMs` each time the fiber is idle, until it is done. Throttle waits, retry backoff and route
- * timeouts then take no real time.
+ * back) and moves `stepMs` after every event-loop turn (a `setTimeout(0)`, about 1.2 ms) in which the fiber is not
+ * done. Throttle waits, retry backoff and route timeouts then take no real time.
+ *
+ * Virtual time runs ahead of real time even while real I/O is pending (about 85x: a real 20 ms wait is about 1700 ms
+ * of virtual time), so a virtual timeout around real work fires early: a 15 s attempt timeout is about 180 ms real.
+ * Give real work inside a virtual timeout a large limit (see `pdfJsTimeoutMs` in the tk tests).
+ *
+ * Two guards fail a stuck run with a message instead of waiting for bun's 5 s test timeout: `maxSteps` virtual steps
+ * (enough for 600 s at 100 ms) and `budgetMs` of real time (default 4 s, which a fiber that waits on something that
+ * never happens always reaches; raise it only for a test that does real work for that long).
  */
-export function drive<A, E, R>(effect: Effect.Effect<A, E, R>, stepMs = 100, maxSteps = 10_000): Effect.Effect<A, E, R> {
+export function drive<A, E, R>(effect: Effect.Effect<A, E, R>, stepMs = 100, maxSteps = 10_000, budgetMs = 4_000): Effect.Effect<A, E, R> {
   return Effect.gen(function* () {
+    const started = performance.now();
+    // on a live clock `adjust` is missing: say what to do instead of "testClock.adjust is not a function"
+    const step = TestClock.adjust(stepMs).pipe(Effect.catchDefect(() => Effect.die(new Error('drive: the run needs clock: "test"'))));
     const now = Date.now();
     if ((yield* Clock.currentTimeMillis) < now) yield* TestClock.setTime(now);
     const fiber = yield* Effect.forkChild(effect);
     for (let i = 0; i < maxSteps; i++) {
       yield* flushMacrotasks;
       if (fiber.pollUnsafe()) return yield* Fiber.join(fiber);
-      yield* TestClock.adjust(stepMs);
+      if (performance.now() - started > budgetMs) {
+        return yield* Effect.die(new Error(`drive: no progress after ${budgetMs} ms real time, fiber still suspended`));
+      }
+      yield* step;
     }
     return yield* Effect.die(new Error(`drive: not done after ${maxSteps} steps of ${stepMs} ms`));
   });
