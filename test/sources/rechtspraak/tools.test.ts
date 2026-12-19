@@ -176,7 +176,7 @@ describe("rechtspraak_search", () => {
     expect(u.searchParams.getAll("date")).toEqual(["2025-01-01", "2025-12-31"]);
     expect(u.searchParams.get("return")).toBe("DOC");
     expect(u.searchParams.get("sort")).toBe("DESC");
-    expect(u.searchParams.get("max")).toBe("5");
+    expect(u.searchParams.get("max")).toBe("1000"); // aligned page, sliced to the 5 asked for
     expect(out).toMatchObject({ totaal: 4733, getoond: 5, volgende: 5 });
     expect(out.filters).toEqual({
       instanties: ["Rechtbank Amsterdam (RBAMS)"],
@@ -210,7 +210,7 @@ describe("rechtspraak_search", () => {
     expect(pages.map((p) => [p.get("max"), p.get("from")])).toEqual([
       ["1000", null],
       ["1000", "1000"],
-      ["200", "2000"],
+      ["1000", "2000"], // aligned: always a full page, sliced locally
     ]);
     // 2200 rows of ~130 characters pass the ~250 KB output cap: cut, and volgende continues right after the last row
     const n = out.getoond as number;
@@ -305,6 +305,87 @@ describe("rechtspraak_search", () => {
     const last = re.uitspraken[n - 1].ecli as string;
     expect(re.volgende).toBe(Number(last.split(":").pop()) + 1);
     expect(re.let).toMatch(/ingekort/);
+  });
+});
+
+describe("rechtspraak_search aligned pages (C3.2)", () => {
+  const TOTAL = 2200;
+  /** Entry i has ECLI …:i; every 7th summary says "huur". The fake serves whatever max/from asks. */
+  function window(total = TOTAL): (u: URL) => string {
+    return (u) => {
+      const max = Number(u.searchParams.get("max"));
+      const from = Number(u.searchParams.get("from") ?? 0);
+      const n = Math.max(0, Math.min(max, total - from));
+      const entries = Array.from({ length: n }, (_, i) => {
+        const k = from + i;
+        return `<entry><id>ECLI:NL:HR:2024:${k}</id><title>ECLI:NL:HR:2024:${k}, Hoge Raad, 01-01-2024, ${k}</title><summary>${k % 7 === 0 ? "huur" : "straf"}</summary></entry>`;
+      });
+      return `<feed><subtitle>Aantal gevonden ECLI's: ${total}</subtitle>${entries.join("")}</feed>`;
+    };
+  }
+  const eclis = (out: any): number[] => out.uitspraken.map((r: any) => Number(String(r.ecli).split(":").pop()));
+  const range = (a: number, b: number): number[] => Array.from({ length: b - a }, (_, i) => a + i);
+  const searches = () => calls().filter((c) => c.url.includes("/uitspraken/zoeken")).map((c) => new URL(c.url).searchParams);
+
+  test("characterisation: limit 30, limit 1500 and from 1370 limit 50", async () => {
+    const page = window();
+    const a = await call("rechtspraak_search", { limit: 30 }, { page });
+    expect(eclis(a)).toEqual(range(0, 30));
+    expect(a).toMatchObject({ totaal: TOTAL, getoond: 30, volgende: 30 });
+    const b = await call("rechtspraak_search", { limit: 1500 }, { page });
+    expect(eclis(b)).toEqual(range(0, 1500));
+    expect(b).toMatchObject({ totaal: TOTAL, getoond: 1500, volgende: 1500 });
+    const c = await call("rechtspraak_search", { limit: 50, offset: 1370 }, { page });
+    expect(eclis(c)).toEqual(range(1370, 1420));
+    expect(c).toMatchObject({ getoond: 50, volgende: 1420 });
+    const d = await call("rechtspraak_search", { limit: 50, offset: 2150 }, { page });
+    expect(eclis(d)).toEqual(range(2150, 2200));
+    expect(d.volgende).toBeUndefined();
+  });
+  test("resumed regex scan at from 1370 gives the same hits and positions as a scan of the same entries", async () => {
+    const page = window();
+    const out = await call("rechtspraak_search", { summaryRegex: "huur", limit: 500, offset: 1370, scanPages: 1 }, { page });
+    // scanPages 1 = 1000 entries from 1370: 1370..2199 (the feed ends at 2200)
+    const want = range(1370, 2200).filter((k) => k % 7 === 0);
+    expect(eclis(out)).toEqual(want);
+    expect(out.gescand).toBe(830);
+    const two = await call("rechtspraak_search", { summaryRegex: "huur", limit: 20, offset: 1370, scanPages: 1 }, { page });
+    expect(eclis(two)).toEqual(want.slice(0, 20));
+    expect(two.volgende).toBe(want[19]! + 1);
+  });
+  test("regex scan budget stays scanPages × 1000 entries from an unaligned offset", async () => {
+    const page = window(5000);
+    const out = await call("rechtspraak_search", { summaryRegex: "zzznomatch", limit: 5, offset: 1370, scanPages: 1 }, { page });
+    expect(out.gescand).toBe(1000);
+    expect(out.volgende).toBe(2370);
+  });
+  test("limit 30 then limit 100 on the same query make one upstream request", async () => {
+    await runDriven(Effect.andThen(callE("rechtspraak_search", { limit: 30 }), callE("rechtspraak_search", { limit: 100 })), { route: routes({ page: window() }) });
+    expect(searches().map((p) => [p.get("max"), p.get("from")])).toEqual([["1000", null]]);
+  });
+  test("from 1370 fetches the page that starts at 1000", async () => {
+    await call("rechtspraak_search", { limit: 50, offset: 1370 }, { page: window() });
+    expect(searches().map((p) => [p.get("max"), p.get("from")])).toEqual([["1000", "1000"]]);
+  });
+  test("a window across a page boundary fetches both aligned pages", async () => {
+    const out = await call("rechtspraak_search", { limit: 100, offset: 950 }, { page: window() });
+    expect(eclis(out)).toEqual(range(950, 1050));
+    expect(searches().map((p) => [p.get("max"), p.get("from")])).toEqual([["1000", null], ["1000", "1000"]]);
+  });
+  test("a total that grows between page fetches: the cached page is reused, the new page serves what it has", async () => {
+    let total = 2200;
+    const out = await runDriven(
+      Effect.gen(function* () {
+        const first = yield* callE("rechtspraak_search", { limit: 30 });
+        total = 2201;
+        const second = yield* callE("rechtspraak_search", { limit: 50, offset: 1370 });
+        return [first, second];
+      }),
+      { route: routes({ page: (u) => window(total)(u) }) },
+    );
+    expect(eclis(out[0])).toEqual(range(0, 30));
+    expect(eclis(out[1])).toEqual(range(1370, 1420));
+    expect(out[1].totaal).toBe(2201);
   });
 });
 
@@ -508,7 +589,7 @@ describe("judges (openrechtspraak.nl)", () => {
     expect(pages.map((p) => [p.get("offset"), p.get("limit")])).toEqual([
       ["0", "100"],
       ["100", "100"],
-      ["200", "50"],
+      ["200", "100"], // aligned: always a full page, sliced locally
     ]);
     expect(out.uitspraken[0]).toEqual({
       ecli: "ECLI:NL:HR:2026:0",
@@ -521,6 +602,16 @@ describe("judges (openrechtspraak.nl)", () => {
       url: "https://uitspraken.rechtspraak.nl/details?id=ECLI:NL:HR:2026:0",
     });
     expect(formatResult(out, "toon")).toContain("uitspraken[250]{ecli,instantie,datum,zaaknummer,procedure,rechtsgebied,samenvatting,url}:");
+  });
+  test("rechtspraak_judge_rulings: aligned pages: limit 20 then limit 100 make one request; offset 130 reads the page at 100", async () => {
+    const id = "08B86C0C-55DE-494F-8C99-082A1CD42D7B";
+    await runDriven(Effect.andThen(callE("rechtspraak_judge_rulings", { judge: id, limit: 20 }), callE("rechtspraak_judge_rulings", { judge: id, limit: 100 })), { route: routes() });
+    const verdicts = () => calls().filter((c) => c.url.includes("/verdicts")).map((c) => new URL(c.url).searchParams);
+    expect(verdicts().map((p) => [p.get("offset"), p.get("limit")])).toEqual([["0", "100"]]);
+    const out = await call("rechtspraak_judge_rulings", { judge: id, limit: 30, offset: 130 });
+    expect(verdicts().map((p) => [p.get("offset"), p.get("limit")])).toEqual([["100", "100"]]);
+    expect(out.uitspraken.map((r: any) => r.ecli)).toEqual(Array.from({ length: 30 }, (_, i) => `ECLI:NL:HR:2026:${130 + i}`));
+    expect(out).toMatchObject({ getoond: 30, volgende: 160 });
   });
   test("an id skips the name lookup", async () => {
     const out = await call("rechtspraak_judge_rulings", { judge: "08B86C0C-55DE-494F-8C99-082A1CD42D7B", limit: 2 });
