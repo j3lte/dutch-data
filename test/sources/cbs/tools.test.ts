@@ -5,6 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Effect, Schema } from "effect";
+import { TestClock } from "effect/testing";
 import { BUDGETS, wireToolsOf } from "../../../scripts/tool-size.ts";
 import { Cache } from "../../../src/core/cache/cache.ts";
 import { CacheStore } from "../../../src/core/cache/store.ts";
@@ -17,6 +18,7 @@ import { formatResult } from "../../../src/format.ts";
 import { CBS_MAX_BYTES, CBS_TIMEOUT_MS } from "../../../src/sources/cbs/http.ts";
 import { source } from "../../../src/sources/cbs/index.ts";
 import { getMeta } from "../../../src/sources/cbs/meta.ts";
+import { buildQuery, plan, run } from "../../../src/sources/cbs/query.ts";
 import type { Result } from "../../../src/sources/cbs/types.ts";
 import { GEBIEDEN_REQUESTS_PER_YEAR } from "../../../src/sources/cbs/aggregate.ts";
 import { fakeCbs } from "../../fixtures/cbs/fake.ts";
@@ -1056,9 +1058,9 @@ describe("perInhabitant", () => {
     expect(decodeURIComponent(pu.searchParams.get("$filter") ?? "")).toContain("Perioden eq '2025JJ00'");
     const du = new URL(observationCalls().find((c) => c.url.includes("84000NED"))?.url ?? "");
     expect(du.searchParams.get("$top")).toBeNull();
-    // the population is cached: the next ranking only fetches its data
+    // the population is cached: another ranking (other regions: a new page) only fetches its data
     const m = observationCalls().length;
-    const low = await call("cbs_query", { ...Q, period: "2025", top: 1, ascending: true, sortBy: "per1000", minInhabitants: 0 });
+    const low = await call("cbs_query", { ...Q, region: "GM1714,GM0344", period: "2025", top: 1, ascending: true, sortBy: "per1000", minInhabitants: 0 });
     expect(low.rijen.map((x) => x.RegioS)).toEqual(["GM1714"]);
     expect(observationCalls().length - m).toBe(1);
   });
@@ -1352,5 +1354,78 @@ describe("one cbs_query reads metadata once", () => {
     expect(keys.filter((k) => k.startsWith("codes2:v3:"))).toEqual(["codes2:v3:85322NED:Perioden"]);
     const v4 = keys.filter((k) => k.startsWith("codes2:v4:"));
     expect(v4.sort()).toEqual(["codes2:v4:85322NED:Marges", "codes2:v4:85322NED:Perioden", "codes2:v4:85322NED:RegioS"]);
+  });
+});
+
+describe("observation pages are cached for 6 hours", () => {
+  const args = { table: "03759ned", region: "NL01", filters: { Geslacht: "3000,4000" }, period: "2026" };
+  const SIX_H_MS = 6 * 3_600_000;
+
+  /** The query, its plan and run, in one session (the fixture's meta carries its Modified). */
+  function prepared() {
+    return session.run(
+      drive(
+        Effect.gen(function* () {
+          const q = yield* buildQuery("03759ned", { RegioS: "NL01", Geslacht: "3000,4000", Perioden: "2026" }, "M000352");
+          return { q, p: yield* plan(q) };
+        }),
+      ),
+    );
+  }
+
+  test("the same cbs_query twice makes one observation request", async () => {
+    const a = await call("cbs_query", args);
+    expect(observationCalls()).toHaveLength(1);
+    const b = await call("cbs_query", args);
+    expect(observationCalls()).toHaveLength(1);
+    expect(b).toEqual(a);
+  });
+  test("a new Modified stamp makes a new request", async () => {
+    const { q, p } = await prepared();
+    await session.run(drive(run(q, p)));
+    await session.run(drive(run(q, p)));
+    expect(observationCalls()).toHaveLength(1);
+    await session.run(drive(run({ ...q, meta: { ...q.meta, modified: "2099-01-01T00:00:00" } }, p)));
+    expect(observationCalls()).toHaveLength(2);
+  });
+  test("the key is obs:<Modified>:<url>", async () => {
+    const keys: string[] = [];
+    const spy = Effect.flatMap(Cache, (real) => Effect.provideService(callE("cbs_query", args), Cache, { cached: (r, f) => (keys.push(r.key), real.cached(r, f)) }));
+    await session.run(drive(spy));
+    const { q } = await prepared();
+    expect(keys.filter((k) => k.startsWith("obs:"))).toEqual([expect.stringMatching(new RegExp(`^obs:${q.meta.modified}:https://.*/Observations`))]);
+  });
+  test("a page above the v4 page size is not cached", async () => {
+    const { q, p } = await prepared();
+    const big = { ...p, estimate: 300_000 };
+    await session.run(drive(run(q, big)));
+    await session.run(drive(run(q, big)));
+    expect(observationCalls()).toHaveLength(2);
+  });
+  test("a body of 2 MB or more is answered but not stored", async () => {
+    const base = fakeCbs(ALL_TABLES);
+    route = async (u) => {
+      const r = base(u);
+      if (!r || !u.pathname.endsWith("/Observations")) return r;
+      const body = (await r.json()) as { value: Record<string, unknown>[] };
+      if (body.value[0]) body.value[0].Pad = "x".repeat(2_100_000);
+      return json(body);
+    };
+    const a = await call("cbs_query", args);
+    await call("cbs_query", args);
+    expect(observationCalls()).toHaveLength(2);
+    expect(a.rijen.length).toBeGreaterThan(0);
+  });
+  test("a stored page expires after 6 hours", async () => {
+    await call("cbs_query", args);
+    await session.run(TestClock.adjust(SIX_H_MS + 1000));
+    await call("cbs_query", args);
+    expect(observationCalls()).toHaveLength(2);
+  });
+  test("cbs_raw is never cached", async () => {
+    const raw = { path: "CBS/03759ned/Observations", params: { $top: 1 } };
+    await call("cbs_raw", raw);
+    await call("cbs_raw", raw);
+    expect(observationCalls()).toHaveLength(2);
   });
 });

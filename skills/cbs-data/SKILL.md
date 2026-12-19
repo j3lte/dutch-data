@@ -37,7 +37,8 @@ Connect the server:
 ## Tools
 
 The catalog is cached 24 h; a table's metadata and code lists until the table's `Modified` stamp in the catalog
-changes (at most 30 days), so warm queries are **one request**.
+changes (at most 30 days), so warm queries are **one request**. Observation pages under 2 MB are cached 6 h
+(per request URL and the table's `Modified`), so repeating a query inside 6 h makes none; `cbs_raw` is never cached.
 
 | Question | Tool call |
 |---|---|

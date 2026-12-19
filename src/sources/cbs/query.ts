@@ -5,7 +5,7 @@
  * code lists.
  */
 import { Effect } from "effect";
-import type { Cache } from "../../core/cache/cache.ts";
+import { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, UpstreamError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { and, lit, qs, type RawRow } from "../../lib/odata.ts";
@@ -509,13 +509,33 @@ function toResult(q: Query, p: Planned, fixed: Record<string, string>, kept: { r
   return result;
 }
 
+/** Observation pages are stored this long: the table's `Modified` in the key retires them when the table changes. */
+const OBS_TTL_S = 6 * 3600;
+/** A page whose rows serialize to this many characters or more is answered but not stored. */
+const OBS_MAX_STORED = 2_000_000;
+
+/** A request's rows, with whether they are small enough to store. */
+interface Page {
+  rows: RawRow[];
+  small: boolean;
+}
+
+/** One request's rows through the cache under the URL and the table's Modified (once per page: one stringify). */
+function cachedPage(q: Query, u: string, load: Effect.Effect<RawRow[], CbsError, Upstream>): Effect.Effect<RawRow[], CbsError, Upstream | Cache> {
+  const fetch = Effect.map(load, (rows): Page => ({ rows, small: JSON.stringify(rows).length < OBS_MAX_STORED }));
+  const route = { source: SOURCE_ID, key: `obs:${q.meta.modified}:${u}`, ttlSeconds: OBS_TTL_S, valid: (v: Page) => v.small };
+  return Effect.flatMap(Effect.service(Cache), (cache) => Effect.map(cache.cached(route, fetch), (page) => page.rows));
+}
+
 /** Every response row of the plan's requests (4 in parallel), in request order. */
-function fetchRows(q: Query, p: Plan): Effect.Effect<RawRow[], CbsError, Upstream> {
+function fetchRows(q: Query, p: Plan): Effect.Effect<RawRow[], CbsError, Upstream | Cache> {
   const v3 = q.meta.backend === "v3";
   const big = !v3 && p.urls.length === 1 && p.estimate > V4_PAGE;
-  function one(u: string): Effect.Effect<RawRow[], CbsError, Upstream> {
-    if (v3) return v3Fetch(u, CBS);
-    return big ? v4Parallel(u) : v4All(u);
+  // a page of this size is not stored (and a big one is read in parallel pages): skip the cache round trip
+  const bulky = p.estimate / p.urls.length > V4_PAGE;
+  function one(u: string): Effect.Effect<RawRow[], CbsError, Upstream | Cache> {
+    const load = v3 ? v3Fetch(u, CBS) : big ? v4Parallel(u) : v4All(u);
+    return bulky ? load : cachedPage(q, u, load);
   }
   return Effect.map(Effect.forEach(p.urls, one, { concurrency: 4 }), (parts) => {
     const raw: RawRow[] = [];
