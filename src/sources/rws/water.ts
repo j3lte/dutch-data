@@ -18,7 +18,7 @@ export function aquo(w: Wanted): { Compartiment: { Code: string }; Grootheid: { 
   return { Compartiment: { Code: w.compartiment }, Grootheid: { Code: w.grootheid } };
 }
 
-export const resolveAll = Effect.fn("rws.resolveAll")(function* (names: readonly string[], want: Wanted): Effect.fn.Return<RwsLocation[], WaterError, Upstream | Memo> {
+export const resolveAll = Effect.fn("rws.resolveAll")(function* (names: readonly string[], want: Wanted): Effect.fn.Return<RwsLocation[], WaterError, Upstream | Memo | Cache> {
   const ix = yield* catalog();
   return yield* fromPure(() => names.map((n) => resolveLocation(ix, n, want)));
 });
@@ -41,7 +41,7 @@ function missingNote(locs: readonly RwsLocation[], rows: readonly { locatie: str
   return missing.length > 0 ? { let: [`No recent ${missing.length === 1 ? "value" : "values"} for: ${missing.join(", ")}.`] } : {};
 }
 
-export const waterNow = Effect.fn("rws.waterNow")(function* (i: { locaties: readonly string[]; grootheid: string; compartiment: string }): Effect.fn.Return<object, WaterError, Upstream | Memo> {
+export const waterNow = Effect.fn("rws.waterNow")(function* (i: { locaties: readonly string[]; grootheid: string; compartiment: string }): Effect.fn.Return<object, WaterError, Upstream | Memo | Cache> {
   const want = { grootheid: i.grootheid, compartiment: i.compartiment };
   const locs = yield* resolveAll(i.locaties, want);
   const body = { LocatieLijst: locs.map((l) => ({ Code: l.code })), AquoPlusWaarnemingMetadataLijst: [{ AquoMetadata: aquo(want) }] };

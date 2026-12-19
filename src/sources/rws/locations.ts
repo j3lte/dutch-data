@@ -1,5 +1,6 @@
 /** rws_locations: DD-API location codes by name. */
 import { Effect } from "effect";
+import type { Cache } from "../../core/cache/cache.ts";
 import type { SourceUnavailable, UpstreamError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { Memo } from "../../core/memo.ts";
@@ -10,7 +11,7 @@ export const findLocations = Effect.fn("rws.findLocations")(function* (i: {
   query: string;
   grootheid?: string;
   limit: number;
-}): Effect.fn.Return<object, UpstreamError | SourceUnavailable, Upstream | Memo> {
+}): Effect.fn.Return<object, UpstreamError | SourceUnavailable, Upstream | Memo | Cache> {
   const ix = yield* catalog();
   const locaties = searchLocations(ix, i.query, i.grootheid, i.limit).map((l) => ({ code: l.code, naam: l.naam, lat: l.lat, lon: l.lon, grootheden: l.grootheden }));
   if (locaties.length > 0) return { locaties };

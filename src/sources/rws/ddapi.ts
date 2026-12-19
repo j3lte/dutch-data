@@ -5,12 +5,13 @@
 import { Effect } from "effect";
 import { fromPure, inputError, type SourceUnavailable, type ToolInputError, UpstreamError } from "../../core/errors.ts";
 import { type RequestSpec, Upstream } from "../../core/http/upstream.ts";
+import { Cache } from "../../core/cache/cache.ts";
 import { Memo } from "../../core/memo.ts";
-import { buildIndex, type CatalogIndex } from "./catalog.ts";
+import { type CatalogIndex, indexOf, parseLocations, type RwsLocation } from "./catalog.ts";
 
 export const DDAPI = "https://ddapi20-waterwebservices.rijkswaterstaat.nl";
 const DAY_S = 86_400;
-/** Only what the index needs: 1.6 MB instead of the full 7.5 MB catalog. */
+/** Only what the index needs: 1.6 MB instead of the full 7.5 MB catalog. Stored as the location list. */
 const CATALOG_BODY = { CatalogusFilter: { Grootheden: true, Compartimenten: true } };
 
 export function ddapiSpec(path: string, body: unknown, timeoutMs = 30_000): RequestSpec {
@@ -30,17 +31,28 @@ function hasLocations(c: { LocatieLijst?: unknown } | null): boolean {
   return Array.isArray(c?.LocatieLijst) && c.LocatieLijst.length > 0;
 }
 
-const fetchCatalog = Effect.fn("rws.fetchCatalog")(function* (): Effect.fn.Return<CatalogIndex, UpstreamError | SourceUnavailable, Upstream> {
+function storedLocations(v: unknown): boolean {
+  return Array.isArray(v) && v.length > 0;
+}
+
+/** The catalog as the tools use it: the location list, a few hundred KB instead of the raw 1.6 MB. */
+const fetchLocations = Effect.fn("rws.fetchLocations")(function* (): Effect.fn.Return<RwsLocation[], UpstreamError | SourceUnavailable, Upstream> {
   const up = yield* Upstream;
   const spec = ddapiSpec("/METADATASERVICES/OphalenCatalogus", CATALOG_BODY, 60_000);
-  const raw = yield* up.json<{ LocatieLijst?: unknown }>({ ...spec, cache: { key: "catalog:v1", ttlSeconds: 7 * DAY_S, valid: hasLocations } });
-  // a refusal stored anyway is a miss next time (valid); failing here keeps an empty index out of the memo too
+  const raw = yield* up.json<{ LocatieLijst?: unknown }>(spec);
+  // a refusal is no catalog: failing here keeps an empty list out of the store and the memo
   if (!hasLocations(raw)) return yield* new UpstreamError({ source: "rws", status: 200, message: "DD-API catalog without locations", url: spec.url, reason: "refused" });
-  return buildIndex(raw);
+  return parseLocations(raw);
+});
+
+const fetchCatalog = Effect.fn("rws.fetchCatalog")(function* (): Effect.fn.Return<CatalogIndex, UpstreamError | SourceUnavailable, Upstream | Cache> {
+  const cache = yield* Cache;
+  const locations = yield* cache.cached({ source: "rws", key: "catalog:v2", ttlSeconds: 7 * DAY_S, valid: storedLocations }, fetchLocations());
+  return indexOf(locations);
 });
 
 /** The location index, parsed once an hour per process (the stored catalog is refreshed weekly). */
-export const catalog = Effect.fn("rws.catalog")(function* (): Effect.fn.Return<CatalogIndex, UpstreamError | SourceUnavailable, Upstream | Memo> {
+export const catalog = Effect.fn("rws.catalog")(function* (): Effect.fn.Return<CatalogIndex, UpstreamError | SourceUnavailable, Upstream | Cache | Memo> {
   const memo = yield* Memo;
   return yield* memo.get("rws.catalog", 3_600_000, fetchCatalog());
 });

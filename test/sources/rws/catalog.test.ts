@@ -4,6 +4,7 @@ import { Effect } from "effect";
 import { ToolInputError } from "../../../src/core/errors.ts";
 import { buildIndex, resolveLocation, searchLocations } from "../../../src/sources/rws/catalog.ts";
 import { catalog } from "../../../src/sources/rws/ddapi.ts";
+import { CacheStore } from "../../../src/core/cache/store.ts";
 import { json, runDriven, world } from "../../support/effect.ts";
 
 const RAW = JSON.parse(readFileSync(new URL("../../fixtures/rws/catalog.json", import.meta.url), "utf8")) as unknown;
@@ -92,5 +93,32 @@ describe("catalog (DD-API)", () => {
     expect(r.calls[0]?.method).toBe("POST");
     expect(r.calls[0]?.body).toContain('"Grootheden":true');
     expect(r.calls[0]?.body).toContain('"Compartimenten":true');
+  });
+  test("the stored catalog is the built index, not the raw 1.6 MB LocatieLijst", async () => {
+    const r = await runDriven(
+      Effect.gen(function* () {
+        yield* catalog();
+        const row = yield* (yield* CacheStore).get("rws", "catalog:v2");
+        return { body: row?.read(), old: yield* (yield* CacheStore).get("rws", "catalog:v1") };
+      }),
+      { route: (u) => (u.pathname.endsWith("/METADATASERVICES/OphalenCatalogus") ? json(RAW) : undefined) },
+    );
+    expect(r.old).toBeUndefined();
+    expect(r.body).not.toContain("LocatieLijst");
+    const stored = JSON.parse(r.body ?? "null") as { code: string; grootheden: string[] }[];
+    expect(stored).toHaveLength(8);
+    expect(stored.find((l) => l.code === "vlissingen")?.grootheden).toEqual(["OW:T", "LT:T"]);
+  });
+  test("a stored index serves a fresh process without a request, equal to the built one", async () => {
+    const stored = JSON.stringify(ix.all);
+    const r = await runDriven(
+      Effect.gen(function* () {
+        const now = Date.now();
+        yield* (yield* CacheStore).put("rws", { key: "catalog:v2", body: stored, fetchedAt: now, freshUntil: now + 600_000, staleUntil: now + 700_000 });
+        const c = yield* catalog();
+        return { code: resolveLocation(c, "Lobith", WATHTE).code, n: c.all.length, calls: world().calls.length, names: c.byName.size };
+      }),
+    );
+    expect(r).toEqual({ code: "lobith.bovenrijn.tolkamer", n: 8, calls: 0, names: ix.byName.size });
   });
 });
