@@ -13,7 +13,7 @@ import { AppConfig } from "../../../src/core/config.ts";
 import { ToolInputError, UpstreamError } from "../../../src/core/errors.ts";
 import { inputJsonSchema } from "../../../src/core/schema.ts";
 import type { ToolDef, ToolServices } from "../../../src/core/tool.ts";
-import { dayAt } from "../../../src/lib/dates.ts";
+import { addDays, dayAt } from "../../../src/lib/dates.ts";
 import { CacheStore } from "../../../src/core/cache/store.ts";
 import { indexDb } from "../../../src/sources/wetten/index-db.ts";
 import { parseJci } from "../../../src/sources/wetten/refs.ts";
@@ -447,12 +447,14 @@ describe("wetten_text", () => {
 
   test("artikel status follows the clock: an inwerking of tomorrow is in force after Amsterdam midnight, from the stored row", async () => {
     spawned = [];
-    // the first Amsterdam midnight after now: scan minute by minute for the day to flip
+    // the first Amsterdam midnight after now: step by hour, then minute, second and ms, each time back to the last
+    // instant of the old day
     const start = Date.now();
     let midnight = start;
-    while (dayAt(midnight) === dayAt(start)) midnight += 60_000;
-    // the scan overshoots by under a minute: walk back to the first millisecond of the new day
-    while (dayAt(midnight - 1) === dayAt(midnight)) midnight -= 1;
+    for (const step of [3_600_000, 60_000, 1000, 1]) {
+      while (dayAt(midnight + step) === dayAt(start)) midnight += step;
+    }
+    midnight += 1;
     const xml = TOESTAND.replace('inwerking="2026-06-04"', `inwerking="${dayAt(midnight)}"`);
     const out = await runTest(
       Effect.gen(function* () {
@@ -460,14 +462,19 @@ describe("wetten_text", () => {
         const read = () => drive(callE("wetten_text", { wet: AWB, artikel: "9:36" }));
         const before = yield* read();
         const afterFirst = repoCalls();
+        const explicit = (peildatum: string) => drive(callE("wetten_text", { wet: AWB, artikel: "9:36", peildatum }));
+        const dayBefore = yield* explicit(addDays(dayAt(midnight), -1));
+        const onDay = yield* explicit(dayAt(midnight));
         yield* TestClock.adjust(1000);
         const after = yield* read();
-        return { before, after, refetched: repoCalls() - afterFirst };
+        return { before, after, dayBefore, onDay, refetched: repoCalls() - afterFirst };
       }),
       { route: routes({ repo: xml }), clock: "test" },
     );
     expect(out.before.artikelen[0].status).toBe("nog niet in werking");
     expect(out.after.artikelen[0].status).toBe("geldend");
+    expect(out.dayBefore.artikelen[0].status).toBe("nog niet in werking");
+    expect(out.onDay.artikelen[0].status).toBe("geldend");
     expect(out.refetched).toBe(0);
   });
 

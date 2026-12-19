@@ -114,9 +114,7 @@ export function statusAt(a: Pick<Artikel, "status" | "inWerking">, peildatum: st
 }
 
 function statusOf(status: string | undefined, tekst: string, inWerking: string | undefined, peildatum: string): ArtikelStatus {
-  if (status === "vervallen" || VERVALLEN_TEXT.test(tekst)) return "vervallen";
-  if (inWerking && inWerking > peildatum) return "nog niet in werking";
-  return "geldend";
+  return statusAt({ status: status === "vervallen" || VERVALLEN_TEXT.test(tekst) ? "vervallen" : "geldend", inWerking }, peildatum);
 }
 
 function lastSegment(variabel: string): string {
