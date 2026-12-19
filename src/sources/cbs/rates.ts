@@ -193,7 +193,7 @@ export interface Aggregation {
   result: Result;
   population: PopulationLoader;
   /** Flags regions whose member gemeenten differ between the periods compared (compareTo, or trend rows). */
-  markChanges: (r: Result, cmp?: { cur: string; prev: string }) => Effect.Effect<void, never, MetaServices>;
+  markChanges: (r: Result, cmp?: { cur: string; prev: string }) => Effect.Effect<void, MetaError, MetaServices>;
 }
 
 export interface RateOptions {

@@ -383,7 +383,7 @@ const OLD_ROWS: Record<string, Record<string, string | number>> = {
   "0363": { PV0001: "27", PV0002: "Noord-Holland", CR0001: "23", CR0002: "Groot-Amsterdam", VR0001: "13", VR0002: "Amsterdam-Amstelland", INW: "  730000" },
 };
 
-function oldGebiedenTable(id: string, year: string, dim: "RegioS" | "Gemeenten", backend: "v4" | "v3"): FakeTable {
+function oldGebiedenTable(id: string, year: string, dim: "RegioS" | "Gemeenten", backend: "v4" | "v3", rows = OLD_ROWS): FakeTable {
   return {
     id,
     title: `Gebieden in Nederland ${year}`,
@@ -413,7 +413,7 @@ function oldGebiedenTable(id: string, year: string, dim: "RegioS" | "Gemeenten",
       { id: "Naam_8", title: "Naam", group: "Veiligheidsregio's", type: "String" },
     ],
     value(o) {
-      const row = OLD_ROWS[o[dim] as string] ?? {};
+      const row = rows[o[dim] as string] ?? {};
       const key = { Naam_1: "NAAM", Code_2: "PV0001", Naam_3: "PV0002", Code_4: "CR0001", Naam_5: "CR0002", Code_7: "VR0001", Naam_8: "VR0002", Inwonertal_6: "INW" }[o.Measure as string] ?? "";
       if (key === "NAAM") return (OLD_NAMES[o[dim] as string] ?? "").padEnd(20);
       return row[key] ?? null;
@@ -426,7 +426,9 @@ const OLD_NAMES: Record<string, string> = { "0344": "Utrecht", "0307": "Amersfoo
 /** 2012: a v4 twin that answers 404 on Observations, dimension RegioS. */
 export const GEBIEDEN_2012 = oldGebiedenTable("81498NED", "2012", "RegioS", "v4");
 /** 2010: a v4 twin as 2012. */
-export const GEBIEDEN_2010 = oldGebiedenTable("80000NED", "2010", "RegioS", "v4");
+/** 2010 numbered Amsterdam's veiligheidsregio 14, not 13: VR14 exists in 2010 only, VR13 in 2012 and later. */
+const OLD_ROWS_2010: typeof OLD_ROWS = { ...OLD_ROWS, "0363": { ...(OLD_ROWS["0363"] as Record<string, string>), VR0001: "14", VR0002: "Amsterdam-Noord" } };
+export const GEBIEDEN_2010 = oldGebiedenTable("80000NED", "2010", "RegioS", "v4", OLD_ROWS_2010);
 /** 2002: the same, but the dimension is called Gemeenten. */
 export const GEBIEDEN_2002 = oldGebiedenTable("60049GIN", "2002", "Gemeenten", "v4");
 /** 1996: no v4 twin at all. */
@@ -598,6 +600,7 @@ export const MISDRIJVEN: FakeTable = {
         // before the first loadable Gebieden in Nederland (1996): refused
         { id: "1995JJ00", title: "1995" },
         // 2012: the v3 tables
+        { id: "2010JJ00", title: "2010" },
         { id: "2012JJ00", title: "2012" },
         { id: "2025JJ00", title: "2025" },
         { id: "2026JJ00", title: "2026" },

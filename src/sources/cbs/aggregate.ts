@@ -509,12 +509,55 @@ const successorsFor = Effect.fn("cbs.successorsFor")(function* (pairs: readonly 
   return successorMap(her);
 });
 
+/** Region codes that exist in a data year's indeling, per side of a compareTo. */
+interface Unpaired {
+  paired: number;
+  cur: string[];
+  prev: string[];
+}
+
+/**
+ * Regions of the rows by whether their code exists in both years' indeling. Numberings change (a veiligheidsregio's
+ * code in 2010 is not its code in 2026), and codes are not matched by name: no mapping table exists.
+ */
+function unpairedRegions(rows: readonly Row[], geo: string, members: AggregateOut["members"], cmp: { cur: string; prev: string }): Unpaired {
+  const out: Unpaired = { paired: 0, cur: [], prev: [] };
+  const seen = new Set<string>();
+  for (const r of rows) {
+    const code = String(r[geo] ?? "");
+    if (seen.has(code)) continue;
+    seen.add(code);
+    const now = members(code, Number(cmp.cur.slice(0, 4)));
+    const before = members(code, Number(cmp.prev.slice(0, 4)));
+    if (now && before) out.paired++;
+    else if (now) out.cur.push(code);
+    else out.prev.push(code);
+  }
+  return out;
+}
+
+/** compareTo: refuse when no region code exists in both periods; note the ones that exist in one only. */
+function checkPairing(r: Result, spec: AggSpec, u: Unpaired, cmp: { cur: string; prev: string }): Effect.Effect<void, MetaError> {
+  if (r.rijen.length && !u.paired)
+    return Effect.fail(
+      inputError(
+        `no ${spec.to} region code exists in both ${cmp.prev} and ${cmp.cur}: the numbering changed, so no region can be paired`,
+        `Compare gemeenten (leave aggregateTo out), pick periods on the same side of the renumbering, or another aggregateTo (provincie and corop keep their codes).`,
+      ),
+    );
+  const only = [u.cur.length ? `${cmp.cur}: ${u.cur.sort().join(", ")}` : "", u.prev.length ? `${cmp.prev}: ${u.prev.sort().join(", ")}` : ""].filter(Boolean);
+  if (only.length) addNote(r, `regions only in one period are not paired (their other side is null; codes are not matched by name): ${only.join("; ")}`);
+  return Effect.void;
+}
+
 /** compareTo (cur/prev for every row) or trend rows (their period and vorige_periode): ledenGewijzigd and a note. */
-export const markMemberChanges = Effect.fn("cbs.markMemberChanges")(function* (r: Result, spec: AggSpec, members: AggregateOut["members"], cmp?: { cur: string; prev: string }): Effect.fn.Return<void, never, MetaServices> {
+export const markMemberChanges = Effect.fn("cbs.markMemberChanges")(function* (r: Result, spec: AggSpec, members: AggregateOut["members"], cmp?: { cur: string; prev: string }): Effect.fn.Return<void, MetaError, MetaServices> {
   const time = spec.time;
   if (!time || !r.aggregatie) return;
   const periods = cmp ? (): [string, string | null] => [cmp.cur, cmp.prev] : (x: Row): [string, string | null] => [String(x[time] ?? ""), typeof x.vorige_periode === "string" ? x.vorige_periode : null];
-  const pairs = codeChanges(r.rijen, periods, spec.geo, members);
+  // a region in one period only is listed by checkPairing, not flagged as a member change as well
+  const pairs = codeChanges(r.rijen, periods, spec.geo, members).filter((p) => p.now && p.before);
+  if (cmp) yield* checkPairing(r, spec, unpairedRegions(r.rijen, spec.geo, members, cmp), cmp);
   if (!pairs.length) return;
   const succ = yield* successorsFor(pairs);
   const changed = [...new Set(pairs.filter((p) => !sameArea(p, succ)).map((p) => p.code))].sort();

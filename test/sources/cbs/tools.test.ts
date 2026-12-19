@@ -1340,6 +1340,42 @@ describe("aggregateTo", () => {
     expect(r.let).toContain("no arbeidsmarktregio");
     expect(r.aggregatie?.nietIngedeeld).toBeUndefined();
   });
+  describe("compareTo across a renumbering (2010 numbers Amsterdam's veiligheidsregio VR14, 2026 VR13)", () => {
+    const C = { ...Q, period: "2026", compareTo: "2010" };
+    test("pairs by code; a region in one year only keeps its row with a null side and is listed in a note, not flagged as moved members", async () => {
+      const r = await call("cbs_query", C);
+      expect(r.rijen.map((x) => [x.RegioS, x.waarde, x.vorige_waarde])).toEqual([
+        ["VR09", 260, 260],
+        ["VR13", 900, null],
+        ["VR14", null, 800],
+      ]);
+      expect(r.let).toContain("only in one period");
+      expect(r.let).toContain("2026JJ00: VR13");
+      expect(r.let).toContain("2010JJ00: VR14");
+      // not paired by name, and not a member change either
+      expect(r.aggregatie?.ledenGewijzigd).toBeUndefined();
+      expect(r.let).not.toContain("other member gemeenten");
+    });
+    test("with perInhabitant too", async () => {
+      const r = await call("cbs_query", { ...C, perInhabitant: true });
+      expect(r.let).toContain("2010JJ00: VR14");
+      expect(r.aggregatie?.ledenGewijzigd).toBeUndefined();
+    });
+    test("no region pairs at all: refused with a hint", async () => {
+      for (const to of ["corop", "arbeidsmarktregio"]) {
+        const e = await call("cbs_query", { ...C, aggregateTo: to }).catch((x: unknown) => x);
+        expect(e).toBeInstanceOf(ToolInputError);
+        expect((e as ToolInputError).message).toMatch(/no .* region (code )?exists in both/);
+        expect((e as ToolInputError).hint).toContain("gemeenten");
+      }
+    });
+    test("countOnly estimate equals the requests made", async () => {
+      const est = await call<{ gebiedenRequests: number }>("cbs_query", { ...C, countOnly: true });
+      const n = calls.length;
+      await call("cbs_query", C);
+      expect(calls.slice(n).filter((c) => /(86247NED|80000NED)/.test(c.url)).length).toBe(est.gebiedenRequests);
+    });
+  });
   test("countOnly estimate still equals the requests made when a year lacks the group", async () => {
     const q = { ...Q, aggregateTo: "arbeidsmarktregio", period: "2012,2026" };
     const est = await call<{ gebiedenRequests: number }>("cbs_query", { ...q, countOnly: true });
