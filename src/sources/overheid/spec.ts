@@ -227,6 +227,8 @@ interface Group {
 export interface Sink {
   /** Feed one row; returns true when the answer is complete (the caller may stop reading). */
   add(r: Row): boolean;
+  /** Rows held right now (tests assert it stays bounded). */
+  retained(): number;
   result(): { rijen: Row[]; totaal: number };
 }
 
@@ -283,17 +285,104 @@ export function project(r: Row, keys: readonly string[]): Row {
   return o;
 }
 
-/** Streaming filter → group/aggregate → order → select → offset/limit. O(n) per row fed, one sort at the end. */
+/** A row with its sort key, computed once; `i` is the arrival number that breaks ties (a stable order). */
+interface Keyed<T> {
+  r: T;
+  i: number;
+  num: number | undefined;
+  str: string;
+}
+
+function keyed<T>(r: T, v: unknown, i: number): Keyed<T> {
+  const str = v == null ? "" : text(v);
+  const num = typeof v === "number" ? v : NUM.test(str) ? Number(str) : undefined;
+  return { r, i, num, str };
+}
+
+/** Numbers numerically, text by Dutch collation, ties by arrival; the one comparator of every ordering here. */
+function compareKeyed<T>(a: Keyed<T>, b: Keyed<T>, dir: 1 | -1): number {
+  const c = a.num !== undefined && b.num !== undefined ? a.num - b.num : collator().compare(a.str, b.str);
+  return c ? c * dir : a.i - b.i;
+}
+
+/** The first `size` rows of an ordering, in memory of `size` rows: a max-heap whose top is the worst row kept. */
+class TopRows {
+  private readonly heap: Keyed<Row>[] = [];
+  constructor(
+    private readonly size: number,
+    private readonly dir: 1 | -1,
+  ) {}
+
+  get length(): number {
+    return this.heap.length;
+  }
+
+  offer(k: Keyed<Row>): void {
+    const h = this.heap;
+    if (this.size <= 0) return;
+    if (h.length < this.size) {
+      h.push(k);
+      this.up(h.length - 1);
+    } else if (compareKeyed(k, h[0] as Keyed<Row>, this.dir) < 0) {
+      h[0] = k;
+      this.down(0);
+    }
+  }
+
+  /** The kept rows, best first. */
+  sorted(): Row[] {
+    return this.heap.toSorted((a, b) => compareKeyed(a, b, this.dir)).map((k) => k.r);
+  }
+
+  private worse(a: number, b: number): boolean {
+    return compareKeyed(this.heap[a] as Keyed<Row>, this.heap[b] as Keyed<Row>, this.dir) > 0;
+  }
+
+  private swap(a: number, b: number): void {
+    const h = this.heap;
+    [h[a], h[b]] = [h[b] as Keyed<Row>, h[a] as Keyed<Row>];
+  }
+
+  private up(from: number): void {
+    let i = from;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (!this.worse(i, p)) return;
+      this.swap(i, p);
+      i = p;
+    }
+  }
+
+  private down(from: number): void {
+    let i = from;
+    for (;;) {
+      let w = i;
+      for (const c of [2 * i + 1, 2 * i + 2]) if (c < this.heap.length && this.worse(c, w)) w = c;
+      if (w === i) return;
+      this.swap(i, w);
+      i = w;
+    }
+  }
+}
+
+/**
+ * Streaming filter → group/aggregate → order → select → offset/limit. O(n) per row fed. Keeps only what the answer
+ * needs: nothing for a count, offset+limit rows for an order (a bounded heap, selected columns only), the running
+ * aggregates for a group.
+ */
 export function createSink(s: Spec, local: readonly Cond[]): Sink {
   const conds = local.map(compile);
   const agg = s.agg ?? { fn: "count" };
   const groups = s.group ? new Map<string, Group>() : undefined;
-  const kept: Row[] = [];
   const off = s.offset ?? 0;
+  const counting = !s.group && Boolean(s.count);
+  const top = !s.group && !counting && s.order ? new TopRows(off + s.limit, s.order.desc ? -1 : 1) : undefined;
+  const kept: Row[] = [];
   // without grouping, ordering or counting, the first offset+limit matches are the answer
   const enough = s.group || s.order || s.count ? Number.POSITIVE_INFINITY : off + s.limit;
   let matched = 0;
   let checked = false;
+  const keep = (r: Row): Row => (s.select && !s.group ? project(r, s.select) : r);
   return {
     add(r: Row): boolean {
       if (!checked) {
@@ -308,21 +397,23 @@ export function createSink(s: Spec, local: readonly Cond[]): Sink {
         if (agg.veld) accumulate(e, r[agg.veld]);
         return false;
       }
-      kept.push(r);
+      if (counting) return false;
+      if (top && s.order) {
+        top.offer(keyed(keep(r), r[s.order.veld], matched));
+        return false;
+      }
+      kept.push(keep(r));
       return kept.length >= enough;
     },
+    retained(): number {
+      return top ? top.length : groups ? groups.size : kept.length;
+    },
     result(): { rijen: Row[]; totaal: number } {
-      let rs: Row[] = kept;
-      let order = s.order;
       if (groups) {
-        rs = groupRows(groups, agg);
-        order ??= { veld: aggName(agg), desc: true };
+        const order = s.order ?? { veld: aggName(agg), desc: true };
+        return { rijen: sortRows(groupRows(groups, agg), order).slice(off, off + s.limit), totaal: matched };
       }
-      if (order) rs = sortRows(rs, order);
-      if (s.select && !s.group) {
-        const sel = s.select;
-        rs = rs.map((r) => project(r, sel));
-      }
+      const rs = top ? top.sorted() : kept;
       return { rijen: rs.slice(off, off + s.limit), totaal: matched };
     },
   };
@@ -330,18 +421,10 @@ export function createSink(s: Spec, local: readonly Cond[]): Sink {
 
 /** Stable sort on one column; sort keys computed once per row (numbers numerically, text by Dutch collation). */
 export function sortRows(rows: readonly Row[], o: Order): Row[] {
-  const keyed = rows.map((r, i) => {
-    const v = r[o.veld];
-    const str = v == null ? "" : text(v);
-    const num = typeof v === "number" ? v : NUM.test(str) ? Number(str) : undefined;
-    return { r, i, num, str };
-  });
+  const ks = rows.map((r, i) => keyed(r, r[o.veld], i));
   const dir = o.desc ? -1 : 1;
-  keyed.sort((a, b) => {
-    const c = a.num !== undefined && b.num !== undefined ? a.num - b.num : collator().compare(a.str, b.str);
-    return c ? c * dir : a.i - b.i;
-  });
-  return keyed.map((k) => k.r);
+  ks.sort((a, b) => compareKeyed(a, b, dir));
+  return ks.map((k) => k.r);
 }
 
 /** filter → group/aggregate → order → select → offset/limit, on plain rows. */
