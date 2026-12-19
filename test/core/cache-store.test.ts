@@ -89,6 +89,26 @@ describe("CacheStore basics", () => {
       }),
     ));
 
+  test("an encode failure skips the put: no defect, nothing stored", () =>
+    runTest(
+      Effect.gen(function* () {
+        const store = yield* CacheStore;
+        // the codec's zlib calls cannot be stubbed on the ES namespace; a body that throws when read fails the same step
+        const broken = { ...row("big", "x") };
+        Object.defineProperty(broken, "body", {
+          get(): string {
+            throw new Error("out of memory");
+          },
+        });
+        yield* store.put("tk", broken);
+        expect(yield* store.get("tk", "big")).toBeUndefined();
+        const [s] = yield* store.stats("tk");
+        expect(s?.entries ?? 0).toBe(0);
+        yield* store.put("tk", row("small", "1"));
+        expect((yield* store.get("tk", "small"))?.body).toBe("1");
+      }),
+    ));
+
   test("get skips rows past stale_until; stats counts stale-usable rows", () =>
     runTest(
       Effect.gen(function* () {

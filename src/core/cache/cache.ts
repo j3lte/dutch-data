@@ -14,7 +14,8 @@
  *
  * Every caller gets its own parsed copy, safe to mutate. A value JSON can't encode (BigInt, cycles) is returned
  * uncached. A stored row this runtime cannot read (unknown codec or kind, failed decode, wrong length, bad JSON) is a
- * miss: it is fetched again and overwritten, never an error and never a partial value. With CACHE_DISABLED the store neither reads nor writes, so every call fetches and nothing falls back.
+ * miss: it is fetched again and overwritten, never an error and never a partial value. With CACHE_DISABLED the store
+ * neither reads nor writes, so every call fetches and nothing falls back.
  */
 import { Cause, Clock, Context, Effect, Exit, Fiber, Layer, Option, Ref } from "effect";
 import { currentDeadline, Deadline, MARGIN_MS, type MovingDeadline } from "../deadline.ts";

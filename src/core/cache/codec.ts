@@ -40,11 +40,16 @@ export function encodeBody(
   return { data: compress(bytes, codec), codec, rawBytes: bytes.length };
 }
 
-function inflate(data: Uint8Array | string, codec: Codec, hasZstd: boolean): Uint8Array | string | undefined {
+/**
+ * `rawBytes` bounds the output (`maxOutputLength`: Bun and Node both throw ERR_BUFFER_TOO_LARGE past it), so a
+ * corrupt row cannot allocate without limit; `decodeBody` turns that throw into a miss.
+ */
+function inflate(data: Uint8Array | string, codec: Codec, hasZstd: boolean, rawBytes: number): Uint8Array | string | undefined {
   if (codec === "none") return typeof data === "string" ? data : undefined;
   if (typeof data === "string") return undefined;
-  if (codec === "gzip") return zlib.gunzipSync(data);
-  if (codec === "zstd" && hasZstd) return zlib.zstdDecompressSync(data);
+  const maxOutputLength = Math.max(1, rawBytes);
+  if (codec === "gzip") return zlib.gunzipSync(data, { maxOutputLength });
+  if (codec === "zstd" && hasZstd) return zlib.zstdDecompressSync(data, { maxOutputLength });
   return undefined;
 }
 
@@ -60,7 +65,7 @@ export function decodeBody(
   hasZstd: boolean = zstdAvailable(),
 ): string | undefined {
   try {
-    const out = inflate(data, codec, hasZstd);
+    const out = inflate(data, codec, hasZstd, rawBytes);
     if (out === undefined) return undefined;
     if (typeof out === "string") return encoder.encode(out).length === rawBytes ? out : undefined;
     return out.length === rawBytes ? decoder.decode(out) : undefined;

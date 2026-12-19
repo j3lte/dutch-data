@@ -15,7 +15,8 @@
  *   file of ours is deleted and rebuilt; a file we can't open is retried after RETRY_OPEN_MS.
  * - A write prunes once an hour, or sooner once this store has written 10 % of `maxMb` since its last prune: rows
  *   past `stale_until` go, 0.2.x `cache` rows past `expires_at` go, then the rows of least remaining value across
- *   both tables (fallback-only first, then soonest `fresh_until`) until their bytes fit `maxMb`. A single body larger than `maxMb` is not stored.
+ *   both tables (fallback-only first, then soonest `fresh_until`) until their bytes fit `maxMb`. A single body
+ *   larger than `maxMb` is not stored.
  *
  * Ownership (unchanged from 0.2): every file this cache creates is stamped `PRAGMA application_id = 0x64646361`
  * ("ddca"). A non-empty <source>.db without the stamp is never migrated, reset or deleted, except a 0.1 file whose
@@ -94,8 +95,10 @@ const ROW_UPSERT =
  * fresh ones, and among fresh rows the soonest `fresh_until` goes first (least remaining value).
  *
  * Accepted: a file full of long-lived fresh rows evicts a new short-TTL row first, at the next prune. That row has the
- * least value left (it is stale soon and its fallback period is short too), while a long-lived row saves requests for
- * longer. Keeping the short one would only trade a long-lived row for one that has to be fetched again soon anyway.
+ * least value left (it is stale soon, and for a short TTL class (10 min or less: 1 h fallback) its fallback period is
+ * short too), while a long-lived row saves requests for longer. Keeping the short one would only trade a long-lived
+ * row for one that has to be fetched again soon anyway. The row a put just wrote can be the one its own prune evicts:
+ * acceptable, since the caller already has its value and a prune only runs when the file is over budget.
  * The sort is a full temp b-tree either way (EXPLAIN QUERY PLAN: no index serves this order), once per prune.
  */
 function rowsOverBudget(from: string): string {
@@ -130,7 +133,10 @@ export interface Row {
   kind: string;
   /** The decoded text; "" when this runtime cannot read the row (callers that parse it treat that as damage). */
   readonly body: string;
-  /** The decoded text, or undefined when this runtime cannot read the row: unknown codec, failed decode, wrong length. */
+  /**
+   * The decoded text, or undefined when this runtime cannot read the row: unknown codec, failed decode, wrong
+   * length.
+   */
   read(): string | undefined;
   fetchedAt: number;
   freshUntil: number;
@@ -648,9 +654,11 @@ function get(st: State, disabled: boolean, source: string, key: string): Effect.
 const put = Effect.fn("core.store.put")(function* (st: State, disabled: boolean, source: string, row: NewRow): Effect.fn.Return<void> {
   if (disabled) return;
   const maxMb = maxMbOf(st, source);
-  // compressed once, outside the busy retries
-  const encoded = encodeRow(row);
-  const stored = yield* withDb(st, source, true, (db, h, now) => putRow(db, h, encoded, maxMb, now));
+  // compressed once, outside the busy retries; an encode failure (zlib out of memory) skips the put like any
+  // other cache trouble
+  const encoded = yield* Effect.try(() => encodeRow(row)).pipe(Effect.option);
+  if (encoded._tag === "None") return yield* logWarn("cache value could not be encoded, not stored", { source });
+  const stored = yield* withDb(st, source, true, (db, h, now) => putRow(db, h, encoded.value, maxMb, now));
   if (!stored) yield* Effect.logDebug("cache value larger than maxMb, not stored").pipe(Effect.annotateLogs({ source, maxMb }));
 });
 

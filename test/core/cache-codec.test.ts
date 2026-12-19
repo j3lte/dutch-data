@@ -54,6 +54,14 @@ describe("cache codec", () => {
     expect(decodeBody(enc.data, enc.codec, enc.rawBytes + 1)).toBeUndefined();
   });
 
+  test.each(["zstd", "gzip"] as const)("%s output longer than rawBytes is a miss, bounded by maxOutputLength", (codec) => {
+    const enc = encodeBody("0".repeat(50_000_000), codec);
+    expect((enc.data as Uint8Array).length).toBeLessThan(100_000);
+    expect(decodeBody(enc.data, codec, 10)).toBeUndefined();
+    expect(decodeBody(enc.data, codec, 0)).toBeUndefined();
+    expect(decodeBody(enc.data, codec, enc.rawBytes)?.length).toBe(50_000_000);
+  });
+
   test("none decodes only a string of rawBytes length", () => {
     expect(decodeBody("abc", "none", 3)).toBe("abc");
     expect(decodeBody("abc", "none", 4)).toBeUndefined();
