@@ -13,42 +13,14 @@ import { pushTo } from "../../lib/multimap.ts";
 import { GEBIEDEN, LEVEL_PREFIX } from "./tables.ts";
 import type { Cell, CodeList, Dim, Loaded, Meta } from "./types.ts";
 import { SOURCE_ID } from "./http.ts";
-import { base, norm, slug } from "../../lib/text.ts";
+import { base, norm } from "../../lib/text.ts";
+import { type Gebied, type GebiedColumn, gebiedColumns, gebiedFromColumns } from "./gebieden-v3.ts";
 
-/** A gemeente: code, naam, top-level statistics (inwonertal, …) and one {code, naam, …} object per region type. */
-export type Gebied = { code: string; naam: string } & Record<string, Cell | Record<string, Cell>>;
-
-interface GebiedColumn {
-  k: string;
-  /** Slug of the column's last group. */
-  grp: string;
-  /** Slug of the column's title. */
-  titel: string;
-}
-
-/** Slugs once per column, not once per row. */
-function gebiedColumns(kolommen: Record<string, { titel: string; groep?: string }>): GebiedColumn[] {
-  return Object.entries(kolommen).map(([k, c]) => ({ k, grp: slug((c.groep ?? "").split(" › ").pop() ?? ""), titel: slug(c.titel) }));
-}
+export type { Gebied } from "./gebieden-v3.ts";
 
 /** Regions a gemeente belongs to, nested by region type (`provincies`, `corop_gebieden`, `ggd_regio_s`, …). */
 function gebiedRow(row: Record<string, Cell>, cols: readonly GebiedColumn[]): Gebied {
-  const out: Gebied = { code: String(row.RegioS), naam: String(row.RegioS_titel) };
-  for (const { k, grp, titel } of cols) {
-    const raw = row[k];
-    const v = typeof raw === "string" ? raw.trim() : raw;
-    if (v == null || v === "" || grp === "codes_en_namen_van_gemeenten") continue;
-    if (grp === "statistische_gegevens") out[titel] = v;
-    else {
-      let nested = out[grp];
-      if (!nested || typeof nested !== "object") {
-        nested = {};
-        out[grp] = nested;
-      }
-      nested[titel] = v;
-    }
-  }
-  return out;
+  return gebiedFromColumns({ code: String(row.RegioS), naam: String(row.RegioS_titel) }, row, cols, (v) => v);
 }
 
 /** Every gemeente of the latest (or that year's) "Gebieden in Nederland". One call (~440 KB), cached with Modified. */
