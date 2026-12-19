@@ -14,9 +14,9 @@ import { GEBIEDEN, LEVEL_PREFIX } from "./tables.ts";
 import type { Cell, CodeList, Dim, Loaded, Meta } from "./types.ts";
 import { SOURCE_ID } from "./http.ts";
 import { base, norm } from "../../lib/text.ts";
-import { type Gebied, type GebiedColumn, gebiedColumns, gebiedFromColumns } from "./gebieden-v3.ts";
+import { type Gebied, type GebiedColumn, gebiedColumns, gebiedFromColumns } from "./gebied.ts";
 
-export type { Gebied } from "./gebieden-v3.ts";
+export type { Gebied } from "./gebied.ts";
 
 /** Regions a gemeente belongs to, nested by region type (`provincies`, `corop_gebieden`, `ggd_regio_s`, …). */
 function gebiedRow(row: Record<string, Cell>, cols: readonly GebiedColumn[]): Gebied {

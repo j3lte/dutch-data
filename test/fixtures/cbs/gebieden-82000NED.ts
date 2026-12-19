@@ -1,6 +1,6 @@
 /**
  * Live "Gebieden in Nederland" fixture (82000NED), recorded 2026-12-19 from opendata.cbs.nl (v3: DataProperties and
- * TypedDataSet $top=2, trimmed to the fields the normaliser reads); plus the v4 (datasets.cbs.nl) rows of the same gemeenten, pivoted wide as the query layer does.
+ * TypedDataSet $top=5 cut to 2 rows, both trimmed to the fields the normaliser reads); plus the v4 (datasets.cbs.nl) rows of the same gemeenten, pivoted wide as the query layer does.
  */
 import type { V3DataProperty } from "../../../src/sources/cbs/meta.ts";
 

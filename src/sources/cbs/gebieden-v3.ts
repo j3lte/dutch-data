@@ -2,54 +2,8 @@
  * "Gebieden in Nederland" rows of the old v3 tables (1996-2012, with no v4 twin) as the same `Gebied` objects the v4
  * tables give: codes trimmed and prefixed like v4 (`CR07`, `GG0706`), the gemeente as `GM` + four digits.
  */
-import { slug } from "../../lib/text.ts";
+import { GEMEENTE_GROUP, type Gebied, type GebiedColumn, gebiedFromColumns } from "./gebied.ts";
 import type { Cell } from "./types.ts";
-
-/** A gemeente: code, naam, top-level statistics (inwonertal, …) and one {code, naam, …} object per region type. */
-export type Gebied = { code: string; naam: string } & Record<string, Cell | Record<string, Cell>>;
-
-export interface GebiedColumn {
-  k: string;
-  /** Slug of the column's last group. */
-  grp: string;
-  /** Slug of the column's title. */
-  titel: string;
-}
-
-/** Slugs once per column, not once per row. */
-export function gebiedColumns(kolommen: Record<string, { titel: string; groep?: string }>): GebiedColumn[] {
-  return Object.entries(kolommen).map(([k, c]) => ({ k, grp: slug((c.groep ?? "").split(" › ").pop() ?? ""), titel: slug(c.titel) }));
-}
-
-const GEMEENTE_GROUP = "codes_en_namen_van_gemeenten";
-
-/**
- * The shared row loop: regions a gemeente belongs to, nested by region type (`provincies`, `corop_gebieden`,
- * `ggd_regio_s`, …); `value` maps one trimmed cell of a column.
- */
-export function gebiedFromColumns(
-  head: { code: string; naam: string },
-  row: Record<string, Cell>,
-  cols: readonly GebiedColumn[],
-  value: (v: Cell, col: GebiedColumn) => Cell,
-): Gebied {
-  const out: Gebied = { code: head.code, naam: head.naam };
-  for (const col of cols) {
-    const raw = row[col.k];
-    const v = value(typeof raw === "string" ? raw.trim() : (raw ?? null), col);
-    if (v == null || v === "" || col.grp === GEMEENTE_GROUP) continue;
-    if (col.grp === "statistische_gegevens") out[col.titel] = v;
-    else {
-      let nested = out[col.grp];
-      if (!nested || typeof nested !== "object") {
-        nested = {};
-        out[col.grp] = nested;
-      }
-      nested[col.titel] = v;
-    }
-  }
-  return out;
-}
 
 /**
  * v4 code prefix per region type (group slug), read off the 2013 table 82000NED through v3 (2026-12-19), where
@@ -84,7 +38,7 @@ export const GROUP_PREFIX: Record<string, string> = {
   stadsgewesten: "SG",
 };
 
-/** Digits of a numeric code per region type (same table and date); a group not here (NUTS: `NL131`) is never padded. */
+/** Digits of a numeric code per region type (same table and date; checked against all 22 v4 groups in the test); a group not here (NUTS: `NL131`) is never padded. */
 export const GROUP_WIDTH: Record<string, number> = {
   arrondissementen_rechtsgebieden: 2,
   corop_gebieden: 2,
@@ -124,23 +78,37 @@ function gemeenteCode(v: Cell | undefined): string {
   return /^\d+$/.test(code) ? `GM${code.padStart(4, "0")}` : code;
 }
 
-/** v3 has no region titles: the name is the "Naam" column under "Codes en namen van gemeenten". */
-function gemeenteNaam(row: Record<string, Cell>, cols: readonly GebiedColumn[]): string {
-  const title = row.RegioS_titel ?? row.Gemeenten_titel;
-  const col = cols.find((c) => c.grp === GEMEENTE_GROUP && c.titel === "naam");
-  return String(typeof title === "string" && title.trim() ? title : (col ? row[col.k] : "") ?? "").trim();
+/** The "Naam" column under "Codes en namen van gemeenten": v3 has no region titles, so it names the gemeente. */
+function naamKey(cols: readonly GebiedColumn[]): string | undefined {
+  return cols.find((c) => c.grp === GEMEENTE_GROUP && c.titel === "naam")?.k;
 }
 
+function gemeenteNaam(row: Record<string, Cell>, key: string | undefined): string {
+  const title = row.RegioS_titel ?? row.Gemeenten_titel;
+  return String(typeof title === "string" && title.trim() ? title : (key ? row[key] : "") ?? "").trim();
+}
+
+/** Only the statistics columns: a zero-padded text value would lose its zeros, but those hold counts and densities. */
 const NUMERIC = /^-?\d+(\.\d+)?$/;
 
-/** One cell of a v3 row: region codes prefixed, statistics that the old tables send as padded text turned into numbers. */
+/** One cell of a v3 row (the old tables send numbers as text, hence the conversion): region codes prefixed, statistics that the old tables send as padded text turned into numbers. */
 function v3Value(v: Cell, { grp, titel }: GebiedColumn): Cell {
   if (typeof v !== "string") return v;
   if (titel === "code") return prefixedCode(v, grp);
   return grp === "statistische_gegevens" && NUMERIC.test(v) ? Number(v) : v;
 }
 
+function normaliseWith(row: Record<string, Cell>, cols: readonly GebiedColumn[], dim: "RegioS" | "Gemeenten", naam: string | undefined): Gebied {
+  return gebiedFromColumns({ code: gemeenteCode(row[dim]), naam: gemeenteNaam(row, naam) }, row, cols, v3Value);
+}
+
 /** A row of an old "Gebieden in Nederland" table (gemeente dimension `RegioS`, or `Gemeenten` before 2003) as a `Gebied`. */
 export function normaliseV3Gebied(row: Record<string, Cell>, cols: readonly GebiedColumn[], dim: "RegioS" | "Gemeenten"): Gebied {
-  return gebiedFromColumns({ code: gemeenteCode(row[dim]), naam: gemeenteNaam(row, cols) }, row, cols, v3Value);
+  return normaliseWith(row, cols, dim, naamKey(cols));
+}
+
+/** Every row of a table; the name column is looked up once, not per row. */
+export function normaliseV3Gebieden(rows: readonly Record<string, Cell>[], cols: readonly GebiedColumn[], dim: "RegioS" | "Gemeenten"): Gebied[] {
+  const naam = naamKey(cols);
+  return rows.map((row) => normaliseWith(row, cols, dim, naam));
 }

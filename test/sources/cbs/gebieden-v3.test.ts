@@ -3,7 +3,8 @@
  * recordings of 82000NED (2013, prefixed codes), 81498ned (2012, bare padded codes) and 60049GIN (2002, `Gemeenten`).
  */
 import { describe, expect, test } from "bun:test";
-import { GROUP_PREFIX, gebiedColumns, normaliseV3Gebied, prefixedCode } from "../../../src/sources/cbs/gebieden-v3.ts";
+import { gebiedColumns, gebiedFromColumns } from "../../../src/sources/cbs/gebied.ts";
+import { GROUP_PREFIX, GROUP_WIDTH, normaliseV3Gebied, prefixedCode } from "../../../src/sources/cbs/gebieden-v3.ts";
 import { measureKeys, v3Properties, type V3DataProperty } from "../../../src/sources/cbs/meta.ts";
 import { column } from "../../../src/sources/cbs/query.ts";
 import type { Cell } from "../../../src/sources/cbs/types.ts";
@@ -59,15 +60,34 @@ describe("normaliseV3Gebied", () => {
   });
   test("2013 (codes already prefixed) normalised equals the v4 rows", () => {
     const { cols, rows } = viaQueryLayer(P2013, R2013, "RegioS");
-    const v4cols = gebiedColumns(V4_KOLOMMEN);
     expect(rows.length).toBeGreaterThan(1);
+    rows.forEach((r, i) => expect(normaliseV3Gebied(r as Record<string, Cell>, cols, "RegioS")).toEqual(v4Row(i)));
+  });
+  test("2013 codes stripped to the bare form of 2003-2012 still normalise to the v4 rows, for every group", () => {
+    const { cols, rows } = viaQueryLayer(P2013, R2013, "RegioS");
+    const prefixed = new Set(cols.filter((c) => c.titel === "code" && GROUP_PREFIX[c.grp]).map((c) => c.grp));
+    // all 22 region types of the table are covered, none silently skipped
+    expect([...prefixed].sort()).toEqual(Object.keys(GROUP_PREFIX).sort());
     rows.forEach((r, i) => {
-      const v3 = normaliseV3Gebied(r as Record<string, Cell>, cols, "RegioS");
-      const v4 = normaliseV3Gebied(V4_ROWS[i] as Record<string, Cell>, v4cols, "RegioS");
-      expect(v3).toEqual(v4);
+      const bare: Record<string, Cell> = { ...r, RegioS: String(r.RegioS).trim().slice(2).replace(/^0+/, "") };
+      for (const c of cols) {
+        const prefix = GROUP_PREFIX[c.grp];
+        const v = r[c.k];
+        if (c.titel !== "code" || !prefix || typeof v !== "string") continue;
+        const rest = v.trim().slice(prefix.length);
+        // numeric codes lose their zeros, padded on both sides like the 2012 table
+        bare[c.k] = `  ${/^\d+$/.test(rest) ? rest.replace(/^0+(?=\d)/, "") : rest}  `;
+      }
+      expect(normaliseV3Gebied(bare, cols, "RegioS")).toEqual(v4Row(i));
     });
   });
 });
+
+/** The v4 row as regions.ts builds it. */
+function v4Row(i: number) {
+  const row = V4_ROWS[i] as Record<string, Cell>;
+  return gebiedFromColumns({ code: String(row.RegioS), naam: String(row.RegioS_titel) }, row, gebiedColumns(V4_KOLOMMEN), (v) => v);
+}
 
 describe("prefixedCode", () => {
   test("bare codes get prefix and zero padding, prefixed codes and unknown groups stay", () => {
@@ -78,7 +98,7 @@ describe("prefixedCode", () => {
     expect(prefixedCode("07", "brandweergebieden")).toBe("07");
     expect(prefixedCode("-", "provincies")).toBe("-");
   });
-  test("every prefix is two letters", () => {
-    for (const p of Object.values(GROUP_PREFIX)) expect(p).toMatch(/^[A-Z]{2}$/);
+  test("every width belongs to a prefixed group", () => {
+    for (const k of Object.keys(GROUP_WIDTH)) expect(GROUP_PREFIX[k]).toBeDefined();
   });
 });
