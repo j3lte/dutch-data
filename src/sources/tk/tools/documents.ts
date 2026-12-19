@@ -355,14 +355,22 @@ const questionStatsResult = Effect.fn("tk.questionStatsResult")(function* (o: St
   function filterFor(a: string, b: string): string {
     return and(ND, SCHRIFTELIJK, ...clauses, ...dateRange("GestartOp", a, b));
   }
-  const n = yield* count("Zaak", filterFor(s, u), votesTtl(u));
+  const n = yield* count("Zaak", filterFor(s, u), votesTtl(u, dayAt(now)));
   if (n > MAX_STATS_QUESTIONS)
     return yield* inputError(
       `${n} schriftelijke vragen from ${s} to ${u}: more than groupBy reads at once (max ${MAX_STATS_QUESTIONS})`,
       "Use a shorter period (a year has ~2 000–3 100 questions) or narrow with party, member or addressedTo.",
     );
   const parallel = Math.min(MAX_STATS_CHUNKS, Math.max(1, Math.ceil(n / PAGE)));
-  const rows = n ? yield* listChunked<Zaak>("Zaak", { $select: "Nummer,GestartOp", $expand: STATS_EXPAND }, filterFor, s, u, { concurrency: parallel, cache: true, dateOf: (z) => z.GestartOp }) : [];
+  const rows = n
+    ? yield* listChunked<Zaak>("Zaak", { $select: "Nummer,GestartOp", $expand: STATS_EXPAND }, filterFor, s, u, {
+        concurrency: parallel,
+        cache: true,
+        dateOf: (z) => z.GestartOp,
+        // Questions never settle: an answer can arrive months later and changes the row's answer state, so no 7-day chunks.
+        ttlFor: votesTtl,
+      })
+    : [];
   const st = questionStats(rows, o.groupBy, dayAt(now), { addressedTo: o.addressedTo });
   return {
     van: s,

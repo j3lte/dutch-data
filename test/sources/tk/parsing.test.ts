@@ -7,7 +7,7 @@ import { docxToText, fileKind } from "../../../src/sources/tk/files.ts";
 import { addDays, isDay, nlDate, today } from "../../../src/lib/dates.ts";
 import { share as pct } from "../../../src/lib/numbers.ts";
 import { and, lit } from "../../../src/lib/odata.ts";
-import { activeOn, buildUrl, chunkTtl, clean, dateRange, isGuid, lower, naam, nameFilter, splitRange, truncatedNavs, TTL } from "../../../src/sources/tk/odata.ts";
+import { activeOn, buildUrl, chunkTtl, clean, dateRange, isGuid, lower, naam, nameFilter, splitRange, truncatedNavs, TTL, votesTtl } from "../../../src/sources/tk/odata.ts";
 import { since } from "../../../src/sources/tk/schemas.ts";
 import { buildCql, parseSru, sruDiagnostic, termTokens } from "../../../src/sources/tk/sru.ts";
 import { textWindow } from "../../../src/sources/tk/tools/documents.ts";
@@ -67,9 +67,11 @@ describe("odata helpers", () => {
     ]);
   });
   test("chunkTtl: a week for settled chunks, a day for older than two days, 15 minutes for the open month", () => {
-    expect(chunkTtl(addDays(today(), -40))).toBe(TTL.votesSettled);
-    expect(chunkTtl(addDays(today(), -10))).toBe(TTL.votesPast);
-    expect(chunkTtl(addDays(today(), 10))).toBe(TTL.votesRecent);
+    const t = "2026-06-15";
+    expect(chunkTtl("2026-05-01", t)).toBe(TTL.votesSettled);
+    expect(chunkTtl("2026-06-05", t)).toBe(TTL.votesPast);
+    expect(chunkTtl("2026-06-30", t)).toBe(TTL.votesRecent);
+    expect(votesTtl("2026-05-01", t)).toBe(TTL.votesPast);
     expect(TTL.votesSettled).toBe(7 * 86_400);
   });
   test("lit escapes quotes, lower lower-cases, and() drops empties", () => {

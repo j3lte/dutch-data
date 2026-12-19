@@ -23,11 +23,41 @@ describe("aggregates", () => {
     expect(calls).toHaveLength(n);
   });
 
+  test("tk_voting_behaviour with compareWith twice makes its counts and aggregates once", async () => {
+    const calls = mock((url) => {
+      if (entity(url) === "Stemming") return json(param(url, "$top") === "0" ? { "@odata.count": 4, value: [] } : { value: [{ Soort: "Voor", n: 3 }] });
+      if (entity(url) === "Besluit") return json({ value: [] });
+      return undefined;
+    });
+    const first = await call("tk_voting_behaviour", { party: "PVV", compareWith: "VVD", ...PAST });
+    const n = calls.length;
+    expect(calls.filter((c) => param(new URL(c.url), "$top") === "0")).toHaveLength(2);
+    expect(await call("tk_voting_behaviour", { party: "PVV", compareWith: "VVD", ...PAST })).toEqual(first);
+    expect(calls).toHaveLength(n);
+  });
+
   test("the two hoofdelijk readers share one request", async () => {
-    const calls = mock((url) => (entity(url) === "Besluit" ? json({ value: [] }) : url.search.includes("$apply") ? json({ value: [] }) : undefined));
-    await call("tk_voting_behaviour", { party: "PVV", ...PAST });
-    await call("tk_dissenters", PAST);
-    expect(calls.filter((c) => new URL(c.url).pathname.endsWith("/Besluit") && param(new URL(c.url), "$filter").includes("Hoofdelijk"))).toHaveLength(1);
+    const besluit = {
+      Id: "b1",
+      BesluitSoort: "Stemmen - aangenomen",
+      Zaak: [{ Nummer: "2025Z1", Onderwerp: "Motie" }],
+      Stemming: [
+        { ActorNaam: "A", ActorFractie: "PVV", Soort: "Voor" },
+        { ActorNaam: "B", ActorFractie: "PVV", Soort: "Tegen" },
+        { ActorNaam: "C", ActorFractie: "PVV", Soort: "Voor" },
+      ],
+    };
+    const calls = mock((url) => (entity(url) === "Besluit" ? json({ value: [besluit] }) : url.search.includes("$apply") ? json({ value: [] }) : undefined));
+    const behaviour = (await call("tk_voting_behaviour", { party: "PVV", ...PAST })) as { hoofdelijk?: { stemmingen: number } };
+    const dissenters = (await call("tk_dissenters", PAST)) as { hoofdelijkeStemmingen: number; metAfwijkers: number };
+    const reads = calls.filter((c) => new URL(c.url).pathname.endsWith("/Besluit") && param(new URL(c.url), "$filter").includes("Hoofdelijk"));
+    expect(reads).toHaveLength(1);
+    const expand = param(new URL(reads[0]?.url ?? ""), "$expand");
+    expect(expand).toContain("Zaak(");
+    expect(expand).toContain("ActorNaam");
+    expect(behaviour.hoofdelijk?.stemmingen).toBe(1);
+    expect(dissenters.hoofdelijkeStemmingen).toBe(1);
+    expect(dissenters.metAfwijkers).toBe(1);
   });
 });
 

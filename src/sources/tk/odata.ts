@@ -8,12 +8,12 @@
  * its own `<Nav>@odata.nextLink`, which is NOT followed: tools whose nested lists can get that long report it with
  * truncatedNavs().
  */
-import { Effect, type Scope } from "effect";
+import { Clock, Effect, type Scope } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { inputError, UpstreamError, type SourceUnavailable, type ToolInputError } from "../../core/errors.ts";
 import { parse } from "../../core/http/odata.ts";
 import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
-import { addDays, dayAt, nlDate, today } from "../../lib/dates.ts";
+import { addDays, dayAt, nlDate } from "../../lib/dates.ts";
 import { and, lit, odataMessage, qs } from "../../lib/odata.ts";
 
 export const SOURCE_ID = "tk";
@@ -162,15 +162,14 @@ export function splitRange(since: string, until: string, halves = false): [strin
   return calendarPieces(since, until, halves).map(([a, b]) => [a < since ? since : a, b > until ? until : b]);
 }
 
-/** Cache TTL of one calendar chunk ending on `end`: a week once settled (31 days back), a day past two days, else 15 min. */
-export function chunkTtl(end: string): number {
-  const t = today();
+/** Cache TTL of one calendar chunk ending on `end`, `t` being today: a week once settled (31 days back), a day past two days, else 15 min. */
+export function chunkTtl(end: string, t: string): number {
   return end < addDays(t, -31) ? TTL.votesSettled : end < addDays(t, -2) ? TTL.votesPast : TTL.votesRecent;
 }
 
 /** Cache TTL for vote data of a range ending on `until`: settled ranges keep longer. */
-export function votesTtl(until: string | undefined): number {
-  return until && until < addDays(today(), -2) ? TTL.votesPast : TTL.votesRecent;
+export function votesTtl(until: string | undefined, t: string): number {
+  return until && until < addDays(t, -2) ? TTL.votesPast : TTL.votesRecent;
 }
 
 // ---------- HTTP ----------
@@ -283,8 +282,10 @@ export const list = Effect.fn("tk.list")(function* <T>(path: string, p: Params =
 export interface ChunkOptions<T> {
   /** Chunks paged at the same time (default 6). */
   concurrency?: number;
-  /** Cache each chunk with `chunkTtl(chunk end)`. */
+  /** Cache each chunk with `ttlFor(chunk end)`. */
   cache?: boolean;
+  /** TTL of a cached chunk from its end day and today (default `chunkTtl`: settled months a week). */
+  ttlFor?: (end: string, t: string) => number;
   /** Reads a row's date (OData date value); the $select must include the field. Turns on full-piece edge chunks. */
   dateOf?: (row: T) => string | null | undefined;
   /** Cut every month at the 15th (1-15, 16-end): for collections whose month is more than a few pages. */
@@ -294,8 +295,8 @@ export interface ChunkOptions<T> {
 /**
  * All rows of a large date-bounded collection: split the range into calendar months (or half months, `halves`, for
  * a collection too big for one month's pages) and page the chunks in parallel (`concurrency` at a time).
- * `filterFor(since, until)` returns the $filter per chunk. Each chunk is cached with votesTtl(chunk end) when
- * `cache` is set.
+ * `filterFor(since, until)` returns the $filter per chunk. Each chunk is cached with `ttlFor(chunk end)` (default
+ * `chunkTtl`) when `cache` is set.
  *
  * Edge chunks: when the rows carry their date (`dateOf` reads it, and the $select includes the field), an edge chunk
  * fetches its FULL calendar piece and the rows are filtered to [since, until] locally. The edge then has the same
@@ -312,11 +313,12 @@ export const listChunked = Effect.fn("tk.listChunked")(function* <T>(
   until: string,
   opts: ChunkOptions<T> = {},
 ): TkFn<T[]> {
-  const { concurrency = 6, cache = false, dateOf, halves = false } = opts;
+  const { concurrency = 6, cache = false, dateOf, halves = false, ttlFor = chunkTtl } = opts;
+  const t = dayAt(yield* Clock.currentTimeMillis);
   const ranges = dateOf ? calendarPieces(since, until, halves) : splitRange(since, until, halves);
   const parts = yield* Effect.forEach(
     ranges,
-    ([s, e]) => list<T>(path, { ...p, $filter: filterFor(s, e) }, Number.POSITIVE_INFINITY, cache ? chunkTtl(e) : 0),
+    ([s, e]) => list<T>(path, { ...p, $filter: filterFor(s, e) }, Number.POSITIVE_INFINITY, cache ? ttlFor(e, t) : 0),
     { concurrency },
   );
   const rows: T[] = [];

@@ -1,5 +1,5 @@
 /** Motions, votes and vote analyses. Every narrowing is pushed to the server; analyses are one pass + Map joins. */
-import { Effect, Schema } from "effect";
+import { Clock, Effect, Schema } from "effect";
 import { fromPure, inputError } from "../../../core/errors.ts";
 import { oneOfDefault, optBool, optOneOf, optStr, optStrList, str, strDefault } from "../../../core/schema.ts";
 import { defineTool, type ToolDef } from "../../../core/tool.ts";
@@ -23,7 +23,7 @@ import { isDocumentNummer, isZaakNummer, kamerstukClause, parseKamerstuk } from 
 import type { Activiteit, Besluit, Zaak } from "../model.ts";
 import { count, dateRange, groupBy, list, listChunked, lower, ND, trim, TTL, votesTtl, type Tk, type TkFn } from "../odata.ts";
 import { idIn, personIds } from "../persons.ts";
-import { addDays, day, nlDate, today } from "../../../lib/dates.ts";
+import { addDays, day, dayAt, nlDate, today } from "../../../lib/dates.ts";
 import { share } from "../../../lib/numbers.ts";
 import { and, lit } from "../../../lib/odata.ts";
 import { dateField, member, ONDERWERP, OUTCOMES, party, since, top, until } from "../schemas.ts";
@@ -57,11 +57,14 @@ const X_ZAAK_BASE =
   `ZaakActor($filter=${ND};$select=ActorNaam,ActorFractie,Relatie),` +
   `Kamerstukdossier($filter=${ND};$select=Nummer,Toevoeging),Document($filter=${ND};$select=DocumentNummer,Soort,Volgnummer)`;
 
+/** Today (Amsterdam) from Effect's Clock, the one clock cache TTLs and the tests share. */
+const todayNow = Effect.map(Clock.currentTimeMillis, dayAt);
+
 const outcomeField = optOneOf("Vote outcome", OUTCOMES);
 
 /** Refuse a download of more besluiten than a tool should page through; one cheap $count request decides. */
 const assertBesluitCount = Effect.fn("tk.assertBesluitCount")(function* (filter: string, max: number, s: string, u: string, hint: string): TkFn<void> {
-  const n = yield* count("Besluit", filter, votesTtl(u));
+  const n = yield* count("Besluit", filter, votesTtl(u, yield* todayNow));
   if (n > max) return yield* inputError(`${n} besluiten from ${s} to ${u}: more than this tool reads at once (max ${max})`, hint);
 });
 
@@ -73,6 +76,7 @@ const handRaiseOnly = optBool("Skip hoofdelijke stemmingen");
  * ≤ 150 rows each.
  */
 const hoofdelijkBesluiten = Effect.fn("tk.hoofdelijkBesluiten")(function* (s: string, u?: string): TkFn<Besluit[]> {
+  const t = yield* todayNow;
   const { rows } = yield* list<Besluit>(
     "Besluit",
     {
@@ -81,7 +85,7 @@ const hoofdelijkBesluiten = Effect.fn("tk.hoofdelijkBesluiten")(function* (s: st
       $expand: `Zaak($filter=${ND};$select=Nummer,Onderwerp),Stemming($filter=${ND};$select=ActorNaam,ActorFractie,Soort)`,
     },
     Number.POSITIVE_INFINITY,
-    votesTtl(u ?? today()),
+    votesTtl(u ?? t, t),
   );
   return rows;
 });
@@ -301,16 +305,17 @@ const votingBehaviour = defineTool({
   readOnly: true,
   positional: ["party"],
   handler: Effect.fn("tk.tk_voting_behaviour")(function* ({ party: f, since: s0, until: u, compareWith: v, handRaiseOnly: onlyHand }) {
-    const s = s0 ?? addDays(today(), -90);
+    const t = yield* todayNow;
+    const s = s0 ?? addDays(t, -90);
     const base = and(FRACTIE_STEM, `ActorFractie eq ${lit(f)}`, ...dateRange(STEM_DATUM, s, u));
     function other(extra: string): string {
       return `Besluit/Stemming/any(s: s/Verwijderd eq false and s/Persoon_Id eq null and s/ActorFractie eq ${lit(v ?? "")} and ${extra})`;
     }
     const [{ rows: g }, both, same, hd] = yield* Effect.all(
       [
-        groupBy<{ Soort?: string; n: number }>("Stemming", "Soort", { filter: base, ttlSeconds: votesTtl(u) }),
-        v ? count("Stemming", and(base, "Soort ne 'Niet deelgenomen'", other("s/Soort ne 'Niet deelgenomen'"))) : Effect.succeed(0),
-        v ? count("Stemming", and(base, "Soort ne 'Niet deelgenomen'", other("s/Soort eq $it/Soort"))) : Effect.succeed(0),
+        groupBy<{ Soort?: string; n: number }>("Stemming", "Soort", { filter: base, ttlSeconds: votesTtl(u, t) }),
+        v ? count("Stemming", and(base, "Soort ne 'Niet deelgenomen'", other("s/Soort ne 'Niet deelgenomen'")), votesTtl(u, t)) : Effect.succeed(0),
+        v ? count("Stemming", and(base, "Soort ne 'Niet deelgenomen'", other("s/Soort eq $it/Soort")), votesTtl(u, t)) : Effect.succeed(0),
         onlyHand ? Effect.succeed(null) : hoofdelijkAlsFractie(s, u),
       ],
       { concurrency: 4 },
@@ -348,8 +353,9 @@ const matrix = defineTool({
   }),
   readOnly: true,
   handler: Effect.fn("tk.tk_agreement_matrix")(function* ({ since: s0, until: u0, parties: only, table, handRaiseOnly: onlyHand }) {
-    const s = s0 ?? addDays(today(), -90);
-    const u = u0 ?? today();
+    const t = yield* todayNow;
+    const s = s0 ?? addDays(t, -90);
+    const u = u0 ?? t;
     function filterFor(a: string, b: string): string {
       return and(ND, "StemmingsSoort eq 'Met handopsteken'", ...dateRange(BESLUIT_DATUM, a, b));
     }
@@ -420,7 +426,8 @@ const success = defineTool({
   }),
   readOnly: true,
   handler: Effect.fn("tk.tk_success_rate")(function* ({ kind, since: s0, until: u, per, top: n }) {
-    const s = s0 ?? addDays(today(), -365);
+    const t = yield* todayNow;
+    const s = s0 ?? addDays(t, -365);
     const perLid = per === "lid";
     const props = perLid ? "ActorNaam,ActorFractie" : "ActorFractie";
     function base(extra?: string): string {
@@ -429,9 +436,11 @@ const success = defineTool({
     function uit(x: string): string {
       return `Zaak/Besluit/any(b: b/Verwijderd eq false and b/BesluitSoort eq 'Stemmen - ${x}')`;
     }
+    // The filter is on Zaak/GestartOp: a vote taken after `until` on a zaak started inside the range still shows up,
+    // within votesTtl(until) (up to a day).
     const [tot, aan, ver] = yield* Effect.forEach(
       [base(), base(uit("aangenomen")), base(uit("verworpen"))],
-      (filter) => groupBy<ActorCount>("ZaakActor", props, { filter, ttlSeconds: votesTtl(u) }),
+      (filter) => groupBy<ActorCount>("ZaakActor", props, { filter, ttlSeconds: votesTtl(u, t) }),
       { concurrency: "unbounded" },
     );
     const items = successRows(tot?.rows ?? [], aan?.rows ?? [], ver?.rows ?? [], perLid);
@@ -466,13 +475,16 @@ const ranking = defineTool({
   }),
   readOnly: true,
   handler: Effect.fn("tk.tk_ranking")(function* ({ kind, relation, since: s0, until: u, per, party: f, top: n }) {
-    const s = s0 ?? addDays(today(), -365);
+    const t = yield* todayNow;
+    const s = s0 ?? addDays(t, -365);
     const perFractie = per === "fractie";
+    // The filter is on Zaak/GestartOp: a vote taken after `until` on a zaak started inside the range still shows up,
+    // within votesTtl(until) (up to a day).
     const { rows } = yield* groupBy<ActorCount>("ZaakActor", perFractie ? "ActorFractie" : "ActorNaam,ActorFractie", {
       filter: and(ND, `Relatie eq ${lit(relation)}`, `Zaak/Soort eq ${lit(kind)}`, ...dateRange("Zaak/GestartOp", s, u), f && `ActorFractie eq ${lit(f)}`),
       orderby: "n desc",
       top: n,
-      ttlSeconds: votesTtl(u),
+      ttlSeconds: votesTtl(u, t),
     });
     return {
       soort: kind,

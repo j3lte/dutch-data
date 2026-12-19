@@ -32,7 +32,9 @@ Connect the server:
 ## Tools
 
 Lists of members, fracties and commissies are cached 6 h, published texts up to 30 days, vote pages of past periods
-1 day (recent ones 15 min), search results 1 h.
+1 day (settled vote months, more than 31 days back, 7 days; recent ones 15 min), question pages 1 day (an answer can
+come months later) and vote aggregates likewise, a past composition 30 days, a scanned PDF is remembered 30 days,
+search results 1 h.
 
 | Question | Tool call (requests) |
 |---|---|
