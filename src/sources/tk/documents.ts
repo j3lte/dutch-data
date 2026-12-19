@@ -14,7 +14,7 @@ import { and, lit } from "../../lib/odata.ts";
 import type { PdfText } from "../../core/pdf-text.ts";
 import { fileToText } from "./files.ts";
 import { PLENARY } from "./video-match.ts";
-import { parseVerslag, rankVerslagen, signatories, stripBom, xmlToText, type SpeakerWords, type VerslagCandidate, type VerslagParse, type Vlos } from "./xml.ts";
+import { parseVerslag, rankVerslagen, signatories, stripBom, verslagSpeeches, xmlToText, type SpeakerWords, type VerslagCandidate, type VerslagParse, type Vlos } from "./xml.ts";
 
 export const REFERENCE_HINT = 'Use a document number (2026D12345), a zaak number (2026Z12345), a kamerstuk ("36600-VII nr 12" or "37020-XIV-87") or a GUID.';
 
@@ -177,8 +177,8 @@ export interface ParsedVerslag extends Vlos {
  * a corrected version gets a new stamp, so a stale parse is never served. Readers select from it.
  */
 const verslagParse = Effect.fn("tk.verslagParse")(function* (v: Verslag): TkFn<VerslagParse> {
-  // verslag3: one value for the whole verslag (verslag2 was per activiteit, verslagwoorden a separate download)
-  const key = `verslag3:${v.Id}:${v.GewijzigdOp ?? ""}`;
+  // verslag4: every speech once, per part (verslag3 stored them twice; verslag2 was per activiteit)
+  const key = `verslag4:${v.Id}:${v.GewijzigdOp ?? ""}`;
   const cache = yield* Cache;
   return yield* cache.cached({ source: SOURCE_ID, key, ttlSeconds: TTL.verslag }, Effect.map(fetchXmlText(`${BASE}/Verslag/${v.Id}/resource`), parseVerslag));
 });
@@ -187,8 +187,8 @@ const verslagParse = Effect.fn("tk.verslagParse")(function* (v: Verslag): TkFn<V
 export const parsedVerslag = Effect.fn("tk.parsedVerslag")(function* (v: Verslag, parlisid?: string): TkFn<ParsedVerslag> {
   const p = yield* verslagParse(v);
   const head = { titel: p.titel, zaal: p.zaal, datum: p.datum, activiteiten: p.activiteiten };
-  if (!parlisid) return { found: true, ...head, speeches: p.all };
-  const speeches = p.speeches[parlisid];
+  const speeches = verslagSpeeches(p, parlisid);
+  if (!parlisid) return { found: true, ...head, speeches: speeches ?? [] };
   return speeches ? { found: true, ...head, speeches } : { found: false, titel: null, zaal: null, datum: null, activiteiten: [], speeches: [] };
 });
 

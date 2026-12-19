@@ -127,7 +127,7 @@ const PARLISID = /<parlisid>([^<]+)<\/parlisid>/g;
 const ACTIVITEIT_SPLIT = /(?=<activiteit )/;
 const SPEECH_OPEN = /<(woordvoerder|interrumpant)\b[^>]*>/g;
 const SPREKER_ID = /<spreker\b[^>]*\bobjectid="([^"]+)"/;
-const SPEAKER_HEADER = /^[^\n]{0,120}:\n/;
+const SPEAKER_HEADER = /^[^\n]{0,120}:(?:\n|$)/;
 
 /** Activiteit numbers in a VLOS document. */
 function activiteitNummers(xml: string): string[] {
@@ -161,18 +161,26 @@ function splitActiviteiten(xml: string): ActiviteitPart[] {
 }
 
 /**
- * Every <activiteit> part of one activiteit, in order: a debate resumed after the Regeling van werkzaamheden or a
- * schorsing is a second part with the same number (APB 2025A05180 on 2025-09-17). A number that is no part's own
- * falls back to the parts that mention it.
+ * Indices of every <activiteit> part of one activiteit, in order: a debate resumed after the Regeling van
+ * werkzaamheden or a schorsing is a second part with the same number (APB 2025A05180 on 2025-09-17). A number that is
+ * no part's own falls back to the parts that mention it.
  */
-function activiteitParts(parts: readonly ActiviteitPart[], parlisid: string): string[] {
-  const own: string[] = [];
-  for (const p of parts) if (p.own === parlisid) own.push(p.body);
+function activiteitPartIndexes(parts: readonly ActiviteitPart[], parlisid: string): number[] {
+  const own: number[] = [];
+  parts.forEach((p, i) => {
+    if (p.own === parlisid) own.push(i);
+  });
   if (own.length) return own;
   const needle = `<parlisid>${parlisid}</parlisid>`;
-  const mentioned: string[] = [];
-  for (const p of parts) if (p.body.includes(needle)) mentioned.push(p.body);
+  const mentioned: number[] = [];
+  parts.forEach((p, i) => {
+    if (p.body.includes(needle)) mentioned.push(i);
+  });
   return mentioned;
+}
+
+function activiteitParts(parts: readonly ActiviteitPart[], parlisid: string): string[] {
+  return activiteitPartIndexes(parts, parlisid).map((i) => (parts[i] as ActiviteitPart).body);
 }
 
 /** One speech segment (from its tag to the next speech tag); null when it has no text. */
@@ -290,12 +298,15 @@ export function wordsPerActiviteit(xml: string): Record<string, SpeakerWords[]> 
   return out;
 }
 
-/** One verslag parsed once: what tk_transcript (speeches) and tk_speaking_stats (words) both read. */
+/**
+ * One verslag parsed once: what tk_transcript (speeches) and tk_speaking_stats (words) both read. Every speech is
+ * stored once, in its <activiteit> part; `index` says which parts make up an activiteit (see `verslagSpeeches`).
+ */
 export interface VerslagParse extends Omit<Vlos, "speeches"> {
-  /** Every speech of the verslag in document order (no activiteit given). */
-  all: Speech[];
-  /** Speeches per activiteit number, as parseVlos(xml, nr) gives them. */
-  speeches: Record<string, Speech[]>;
+  /** Speeches per <activiteit> part of the verslag, in document order. */
+  parts: Speech[][];
+  /** Per activiteit number the indices into `parts` (as parseVlos(xml, nr) reads them). */
+  index: Record<string, number[]>;
   /** Words per speaker per activiteit, as wordsPerActiviteit gives them. */
   words: Record<string, SpeakerWords[]>;
 }
@@ -303,9 +314,15 @@ export interface VerslagParse extends Omit<Vlos, "speeches"> {
 export function parseVerslag(xml: string): VerslagParse {
   const parts = splitActiviteiten(xml);
   const head = vlosHeader(xml);
-  const speeches: Record<string, Speech[]> = {};
-  for (const nr of head.activiteiten) speeches[nr] = speechesIn(activiteitParts(parts, nr).join(""));
-  return { ...head, all: speechesIn(xml), speeches, words: wordsPerActiviteit(xml) };
+  const index: Record<string, number[]> = {};
+  for (const nr of head.activiteiten) index[nr] = activiteitPartIndexes(parts, nr);
+  return { ...head, parts: parts.map((p) => speechesIn(p.body)), index, words: wordsPerActiviteit(xml) };
+}
+
+/** Every speech of a parsed verslag in document order, or the speeches of one activiteit (undefined when it is not in it). */
+export function verslagSpeeches(p: VerslagParse, parlisid?: string): Speech[] | undefined {
+  if (!parlisid) return p.parts.flat();
+  return p.index[parlisid]?.flatMap((i) => p.parts[i] ?? []);
 }
 
 const SOORT_RANK: Record<string, number> = { Eindpublicatie: 0, Voorpublicatie: 1, Tussenpublicatie: 2 };

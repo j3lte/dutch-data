@@ -2,12 +2,14 @@
 import { describe, expect, test } from "bun:test";
 import { parsedVerslag, verslagWords } from "../../../src/sources/tk/documents.ts";
 import { CacheStore } from "../../../src/core/cache/store.ts";
+import { parseVerslag, parseVlos, verslagSpeeches } from "../../../src/sources/tk/xml.ts";
 import { json, text } from "../../support/effect.ts";
 import { Effect } from "effect";
 import { call, mock, run, useSession } from "./harness.ts";
-import { entity } from "./tk-helpers.ts";
+import { entity, fixture } from "./tk-helpers.ts";
 
 useSession();
+const byNumber = (a: number, b: number): number => a - b;
 
 function speech(naam: string, fractie: string, words: string): string {
   return (
@@ -52,9 +54,9 @@ describe("one download per verslag", () => {
     await run(
       Effect.gen(function* () {
         const store = yield* CacheStore;
-        const row = yield* store.get("tk", `verslag3:vs1:${V1.GewijzigdOp}`);
+        const row = yield* store.get("tk", `verslag4:vs1:${V1.GewijzigdOp}`);
         expect(row).toBeDefined();
-        if (!row) throw new Error("verslag3 row missing");
+        if (!row) throw new Error("verslag4 row missing");
         // break the full value: a reader that decoded it would fail
         yield* store.put("tk", { ...row, body: "not json" });
       }),
@@ -155,8 +157,29 @@ describe("one word counter", () => {
     });
     const t = (await call("tk_transcript", { activity: "2026A00001" })) as { woordenPerSpreker: Record<string, number> };
     const s = (await call("tk_speaking_stats", { since: "2026-12-01", until: "2026-12-31", per: "lid" })) as { rijen: { lid: string; woorden: number }[] };
-    // the empty speech keeps its "De heer Bos:" header line (three words) in both tools; Jansen's leading whitespace is not a word
-    expect(Object.values(t.woordenPerSpreker).sort()).toEqual([2, 3]);
-    expect(s.rijen.map((x) => x.woorden).sort()).toEqual([2, 3]);
+    // the empty speech is only its "De heer Bos:" header, which is left out: no words; Jansen's leading whitespace is not a word
+    expect(Object.values(t.woordenPerSpreker).sort(byNumber)).toEqual([0, 2]);
+    expect(s.rijen.map((x) => x.woorden).sort(byNumber)).toEqual([0, 2]);
   });
+});
+
+describe("the cached parse keeps every speech once", () => {
+  const RESUMED = vlos(
+    ["2026A00001", speech("Jansen", "PVV", "een twee drie")],
+    ["2026A00002", speech("Bos", "D66", "vier vijf")],
+    ["2026A00001", speech("Jansen", "PVV", "zes zeven")],
+  ).replace("<vergadering><titel>V</titel>", `<vergadering><titel>V</titel>${speech("Voor", "VVD", "los begin")}`);
+
+  for (const [name, xml] of [
+    ["the sample verslag", fixture("vlos-sample.xml")],
+    ["a debate resumed after another one, with a speech outside any activiteit", RESUMED],
+  ] as const) {
+    test(`${name}: derived speeches equal parseVlos for the whole verslag and every activiteit`, () => {
+      const parse = parseVerslag(xml);
+      expect(verslagSpeeches(parse)).toEqual(parseVlos(xml).speeches);
+      expect(parse.activiteiten.length).toBeGreaterThan(0);
+      for (const nr of parse.activiteiten) expect(verslagSpeeches(parse, nr)).toEqual(parseVlos(xml, nr).speeches);
+      expect(verslagSpeeches(parse, "2099A00000")).toBeUndefined();
+    });
+  }
 });
