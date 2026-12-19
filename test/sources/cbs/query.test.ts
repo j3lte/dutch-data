@@ -4,7 +4,7 @@ import { searchCatalog, v4Lags } from "../../../src/sources/cbs/catalog.ts";
 import { addShare, ageBands, sumBands, type Band } from "../../../src/sources/cbs/demography.ts";
 import { V4_PAGE } from "../../../src/sources/cbs/http.ts";
 import { measureKeys } from "../../../src/sources/cbs/meta.ts";
-import { compile, dimFilter, pivot, run, V4_URL_MAX } from "../../../src/sources/cbs/query.ts";
+import { compile, dimFilter, pivot, run, urlLength, V4_URL_MAX } from "../../../src/sources/cbs/query.ts";
 import { json, runTest, world, type Route } from "../../support/effect.ts";
 import type { CatEntry, CodeList, Dim, Query, Result, Sel } from "../../../src/sources/cbs/types.ts";
 
@@ -268,14 +268,14 @@ describe("v4 URL length budget", () => {
   }
   const amsterdam = Array.from({ length: 627 }, (_, i) => buurt(363, i));
   const filterOf = (u: string) => new URL(u).searchParams.get("$filter") ?? "";
-  const codesIn = (urls: string[]) => urls.flatMap((u) => [...filterOf(u).matchAll(/'(BU\d+)'/g)].map((m) => m[1] as string));
+  const codesIn = (urls: string[]) => urls.flatMap((u) => [...filterOf(u).matchAll(/'(BU\d{8})'/g)].map((m) => m[1] as string));
 
   test("a single URL over 8 000 characters is split on the listed dimension", () => {
     const p = compile(query({ codes: amsterdam }), cl(amsterdam));
     expect(p.estimate).toBeLessThan(V4_PAGE);
     expect(p.urls.length).toBeGreaterThan(1);
     expect(p.split).toBe("WijkenEnBuurten");
-    for (const u of p.urls) expect(u.length).toBeLessThanOrEqual(V4_URL_MAX);
+    for (const u of p.urls) expect(urlLength(u)).toBeLessThanOrEqual(V4_URL_MAX);
     expect(codesIn(p.urls)).toEqual(amsterdam);
     // columns come from the whole query in every chunk
     for (const u of p.urls) expect(new URL(u).searchParams.get("$select")).toBe("WijkenEnBuurten,Perioden,Value");
@@ -291,7 +291,7 @@ describe("v4 URL length budget", () => {
     const all = Array.from({ length: 90 }, (_, g) => Array.from({ length: 200 }, (_, n) => buurt(100 + g, n))).flat();
     const p = compile(query({ codes: all }), cl(all));
     expect(p.urls.length).toBe(1);
-    expect(p.urls[0]?.length).toBeLessThanOrEqual(V4_URL_MAX);
+    expect(urlLength(p.urls[0] as string)).toBeLessThanOrEqual(V4_URL_MAX);
     expect(filterOf(p.urls[0] as string)).toContain("startswith(WijkenEnBuurten,'BU0100')");
     expect(p.rows).toBe(18_000 * 2);
   });
@@ -312,7 +312,7 @@ describe("v4 URL length budget", () => {
     const all = Array.from({ length: 90 }, (_, g) => Array.from({ length: 200 }, (_, n) => buurt(100 + g, n))).flat();
     const listed = all.filter((id) => !id.startsWith("BU0100") || id.endsWith("0001")); // BU0100: one buurt of 200
     const p = compile(query({ codes: listed }), cl(all));
-    for (const u of p.urls) expect(u.length).toBeLessThanOrEqual(V4_URL_MAX);
+    for (const u of p.urls) expect(urlLength(u)).toBeLessThanOrEqual(V4_URL_MAX);
     expect(p.urls.some((u) => filterOf(u).includes("'BU01000001'"))).toBe(true);
     expect(p.urls.every((u) => !filterOf(u).includes("startswith(WijkenEnBuurten,'BU0100')"))).toBe(true);
   });
@@ -321,7 +321,7 @@ describe("v4 URL length budget", () => {
     const known = Array.from({ length: 2_500 }, (_, i) => buurt(100 + Math.floor(i / 250), i % 250));
     const p = compile(query({ codes: known }), cl(known));
     expect(p.urls.length).toBeGreaterThan(5);
-    for (const u of p.urls) expect(u.length).toBeLessThanOrEqual(V4_URL_MAX);
+    for (const u of p.urls) expect(urlLength(u)).toBeLessThanOrEqual(V4_URL_MAX);
     expect(codesIn(p.urls)).toEqual(known);
   });
 
@@ -329,7 +329,7 @@ describe("v4 URL length budget", () => {
     const p = compile(query({ codes: amsterdam }, { top: { n: 2, desc: true } }), cl(amsterdam));
     expect(p.urls.length).toBeGreaterThan(1);
     for (const u of p.urls) {
-      expect(u.length).toBeLessThanOrEqual(V4_URL_MAX);
+      expect(urlLength(u)).toBeLessThanOrEqual(V4_URL_MAX);
       expect(new URL(u).searchParams.get("$orderby")).toBe("Value desc");
       expect(new URL(u).searchParams.get("$top")).toBe("2");
     }
@@ -348,6 +348,77 @@ describe("v4 URL length budget", () => {
     expect(world().calls.length).toBeGreaterThan(1);
     expect(r.rijen.map((x) => x.WijkenEnBuurten)).toEqual([buurt(363, 626), buurt(363, 625)]);
     expect(r.rijen.map((x) => x.m1)).toEqual([626, 625]);
+  });
+
+  test("the limit counts the URL as sent: quotes become %27", () => {
+    expect(urlLength("https://h/o?$filter=a%20eq%20'x'")).toBe("https://h/o?$filter=a%20eq%20%27x%27".length);
+  });
+
+  test("codes a prefix of the same selection covers are not listed again", () => {
+    const others = Array.from({ length: 450 }, (_, i) => buurt(344, i));
+    const listed = [...amsterdam, ...others];
+    const all = [...amsterdam, ...others];
+    const p = compile(query({ prefix: ["BU0363"], codes: listed }), cl(all));
+    for (const u of p.urls) expect(urlLength(u)).toBeLessThanOrEqual(V4_URL_MAX);
+    const explicit = codesIn(p.urls);
+    expect(explicit).toEqual(others); // no covered code, none twice
+    expect(p.urls.filter((u) => filterOf(u).includes("startswith(WijkenEnBuurten,'BU0363')")).length).toBe(1);
+    expect(p.rows).toBe(all.length * 2); // the selection itself is unchanged
+    // without the overlap the same listing would have needed more requests
+    const naive = compile(query({ codes: listed }), cl(all));
+    expect(naive.urls.length).toBeGreaterThan(p.urls.length);
+  });
+
+  test("split names every dimension actually split: a page split, then a halving on another dimension", () => {
+    const a: Dim = { id: "Alpha", title: "Alpha", kind: "Dimension" };
+    const b: Dim = { id: "Beta", title: "Beta", kind: "Dimension" };
+    const ids = (k: string) => Array.from({ length: 400 }, (_, i) => `${k}${String(i).padStart(4, "0")}`);
+    const lists: Record<string, CodeList> = {
+      Alpha: { codes: ids("A").map((id) => ({ id, title: id })), groups: [] },
+      Beta: { codes: ids("B").map((id) => ({ id, title: id })), groups: [] },
+    };
+    const q: Query = {
+      meta: { id: "T", backend: "v4", host: "https://opendata.cbs.nl", catalog: "CBS", title: "T", modified: "", status: "", dims: [a, b], measures, bron: "" },
+      sel: { Alpha: { codes: ids("A") }, Beta: { codes: ids("B") } },
+      measures,
+    };
+    const p = compile(q, lists);
+    expect(p.estimate).toBeGreaterThan(V4_PAGE);
+    for (const u of p.urls) expect(urlLength(u)).toBeLessThanOrEqual(V4_URL_MAX);
+    const codeSets = (dim: string) => new Set(p.urls.map((u) => (filterOf(u).match(new RegExp(`${dim} in \\(([^)]*)\\)`))?.[1] ?? "")));
+    const varied = ["Alpha", "Beta"].filter((d) => codeSets(d).size > 1);
+    expect(varied.length).toBe(2);
+    expect(p.split?.split(",").sort()).toEqual(varied);
+  });
+
+  test("a chunk with one code of a dimension that varies in the whole query still selects it and keeps its rows apart", async () => {
+    const a: Dim = { id: "Alpha", title: "Alpha", kind: "Dimension" };
+    const b: Dim = { id: "Beta", title: "Beta", kind: "Dimension" };
+    const bIds = [1, 2, 3].map((i) => `B${i}${"z".repeat(2_900)}`); // three codes of 2 900 characters: one URL is far over the limit
+    const lists: Record<string, CodeList> = {
+      Alpha: { codes: ["A1", "A2"].map((id) => ({ id, title: id })), groups: [] },
+      Beta: { codes: bIds.map((id) => ({ id, title: id })), groups: [] },
+    };
+    const q: Query = {
+      meta: { id: "T", backend: "v4", host: "https://opendata.cbs.nl", catalog: "CBS", title: "T", modified: "", status: "", dims: [a, b], measures, bron: "" },
+      sel: { Alpha: { codes: ["A1", "A2"] }, Beta: { codes: bIds } },
+      measures,
+    };
+    const p = compile(q, lists);
+    expect(p.urls.length).toBeGreaterThan(1);
+    expect(p.urls.some((u) => (filterOf(u).match(/B\d/g) ?? []).length === 1)).toBe(true); // a one-code chunk of Beta
+    for (const u of p.urls) expect(new URL(u).searchParams.get("$select")).toBe("Alpha,Beta,Value");
+    // the upstream only returns the columns asked for: a chunk without Beta in $select would lose it
+    const route: Route = (url) => {
+      const cols = (url.searchParams.get("$select") ?? "").split(",");
+      const f = url.searchParams.get("$filter") ?? "";
+      const as = [...f.matchAll(/'(A\d)'/g)].map((m) => m[1] as string);
+      const bs = [...f.matchAll(/'(B\d)z+'/g)].map((m) => m[1] as string);
+      const value = as.flatMap((x) => bs.map((y) => ({ ...(cols.includes("Alpha") ? { Alpha: x } : {}), ...(cols.includes("Beta") ? { Beta: `${y}${"z".repeat(2_900)}` } : {}), Value: Number(x.slice(1)) * 10 + Number(y.slice(1)) })));
+      return json({ value });
+    };
+    const r = await runTest(run(q, { ...p, cls: lists }), { route });
+    expect(r.rijen.map((x) => x.m1).sort()).toEqual([11, 12, 13, 21, 22, 23]);
   });
 
   test("v3 keeps its own path: one URL for a listed selection within the row cap", () => {

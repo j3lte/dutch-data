@@ -114,10 +114,17 @@ type Sizes = Pick<Plan, "estimate" | "counts" | "rows">;
 type SelMap = Record<string, Sel>;
 
 /**
- * Longest v4 request URL we send. datasets.cbs.nl answers HTTP 414 above about 8 000 characters (measured live:
- * 9 339 → 414, 8 139 → 200); the `v4Parallel` suffix (about 60 characters) fits inside that margin.
+ * Longest v4 request URL we send, measured as the host sees it (`urlLength`: quotes are sent as %27).
+ * datasets.cbs.nl answers HTTP 414 above about 8 000 characters (measured live: 9 339 → 414, 8 139 → 200; 2026-12-19
+ * on 86165NED, URLs whose `String.length` was 7 988 and 8 588 but that were about 10 100 and 10 800 on the wire,
+ * both 414: the limit counts the encoded URL). The `v4Parallel` suffix (about 60 characters) fits inside the margin.
  */
 export const V4_URL_MAX = 8_000;
+
+/** Characters of the URL on the wire: `new URL` percent-encodes the quotes of every code literal (`'` → `%27`). */
+export function urlLength(url: string): number {
+  return new URL(url).href.length;
+}
 /** Most requests one query is split into. */
 const MAX_REQUESTS = 40;
 
@@ -177,18 +184,34 @@ function fitCollapsed(ctx: UrlContext, sizes: Sizes): ReturnType<typeof fitReque
 /** The requests for one v4 selection, each within the URL limit; undefined when that cannot be done. */
 function fitRequests(ctx: UrlContext, sel: SelMap, sizes: Sizes): { urls: string[]; split?: string } | undefined {
   const { q } = ctx;
+  sel = dropCovered(sel);
   const single = requestUrl(ctx, sel);
   const paged = sizes.estimate > V4_PAGE && !q.top;
-  if (single.length <= V4_URL_MAX && !paged) return { urls: [single] };
+  if (urlLength(single) <= V4_URL_MAX && !paged) return { urls: [single] };
   // Too big for one page, or for one URL: split an explicitly listed dimension into parallel chunks, halving the
   // chunks whose URL is still too long. A page-sized selection that does not split is fetched in nextLink pages.
   const big = paged ? splitDim(sel, q.meta.dims, sizes.counts) : undefined;
   const chunks = fitChunks(ctx, big ? pageChunks(ctx, big, V4_PAGE, sizes.estimate, sel) : [sel]);
   if (chunks) {
-    const split = chunks.length > 1 ? q.meta.dims.find((d) => chunks[1]?.[d.id] !== chunks[0]?.[d.id])?.id : undefined;
+    // unchanged dimensions share one Sel object across all chunks: the split ones are those that differ
+    const split = q.meta.dims.filter((d) => chunks.some((c) => c[d.id] !== chunks[0]?.[d.id])).map((d) => d.id).join(",");
     return { urls: chunks.map((s) => requestUrl(ctx, s)), ...(split ? { split } : {}) };
   }
-  return single.length <= V4_URL_MAX ? { urls: [single] } : undefined;
+  return urlLength(single) <= V4_URL_MAX ? { urls: [single] } : undefined;
+}
+
+/** Without the listed codes a prefix of the same Sel already covers (they would be fetched twice once split). */
+function dropCovered(sel: SelMap): SelMap {
+  let out = sel;
+  for (const [id, s] of Object.entries(sel)) {
+    const prefix = s.prefix;
+    if (!prefix?.length || !s.codes) continue;
+    const { codes: _codes, ...rest } = s;
+    const left = s.codes.filter((c) => !prefix.some((p) => c.startsWith(p)));
+    if (left.length === s.codes.length) continue;
+    out = { ...out, [id]: left.length ? { ...rest, codes: left } : rest };
+  }
+  return out;
 }
 
 /** Halve every selection whose URL is over the limit, depth-first and in order; undefined past MAX_REQUESTS or when one cannot be halved. */
@@ -197,7 +220,7 @@ function fitChunks(ctx: UrlContext, start: readonly SelMap[]): SelMap[] | undefi
   const todo = [...start].reverse();
   while (todo.length) {
     const sel = todo.pop() as SelMap;
-    if (requestUrl(ctx, sel).length <= V4_URL_MAX) out.push(sel);
+    if (urlLength(requestUrl(ctx, sel)) <= V4_URL_MAX) out.push(sel);
     else {
       const halves = halve(ctx.q, sel);
       if (!halves) return undefined;
