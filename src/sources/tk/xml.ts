@@ -143,7 +143,7 @@ function activiteitNummers(xml: string): string[] {
 /** The part of the verslag about one activiteit ("" when absent), or all of it. */
 function activiteitBody(xml: string, parlisid?: string): string {
   if (!parlisid) return xml;
-  return activiteitParts(xml, parlisid).join("");
+  return activiteitParts(splitActiviteiten(xml), parlisid).join("");
 }
 
 const OWN_PARLISID = /<parlisid>(\d{4}A\d+)<\/parlisid>/;
@@ -165,8 +165,7 @@ function splitActiviteiten(xml: string): ActiviteitPart[] {
  * schorsing is a second part with the same number (APB 2025A05180 on 2025-09-17). A number that is no part's own
  * falls back to the parts that mention it.
  */
-function activiteitParts(xml: string, parlisid: string): string[] {
-  const parts = splitActiviteiten(xml);
+function activiteitParts(parts: readonly ActiviteitPart[], parlisid: string): string[] {
   const own: string[] = [];
   for (const p of parts) if (p.own === parlisid) own.push(p.body);
   if (own.length) return own;
@@ -240,7 +239,8 @@ export interface SpeakerWords {
 const AANHEF = /^(?:De heer|Mevrouw|Kamerlid|Minister|Staatssecretaris|Minister-president)\s+/i;
 const WORD = /\S+/g;
 
-function wordCount(s: string): number {
+/** Words in a text: runs of non-whitespace. The one counter for tk_transcript and tk_speaking_stats. */
+export function wordCount(s: string): number {
   return s.match(WORD)?.length ?? 0;
 }
 
@@ -285,6 +285,38 @@ export function wordsPerActiviteit(xml: string): Record<string, SpeakerWords[]> 
   const out: Record<string, SpeakerWords[]> = {};
   for (const [nr, list] of speeches) out[nr] = speakerWords(list);
   return out;
+}
+
+/** One verslag parsed once: what tk_transcript (speeches) and tk_speaking_stats (words) both read. */
+export interface VerslagParse {
+  titel: string | null;
+  zaal: string | null;
+  datum: string | null;
+  activiteiten: string[];
+  /** Every speech of the verslag in document order (no activiteit given). */
+  all: Speech[];
+  /** Speeches per activiteit number, as parseVlos(xml, nr) gives them. */
+  speeches: Record<string, Speech[]>;
+  /** Words per speaker per activiteit, as wordsPerActiviteit gives them. */
+  words: Record<string, SpeakerWords[]>;
+}
+
+export function parseVerslag(xml: string): VerslagParse {
+  const parts = splitActiviteiten(xml);
+  const speeches: Record<string, Speech[]> = {};
+  const activiteiten = activiteitNummers(xml);
+  for (const nr of activiteiten) speeches[nr] = speechesIn(activiteitParts(parts, nr).join(""));
+  const titel = tagText(xml, "titel");
+  const zaal = tagText(xml, "zaal");
+  return {
+    titel: titel ? decode(titel) : null,
+    zaal: zaal ? decode(zaal) : null,
+    datum: tagText(xml, "datum")?.slice(0, 10) ?? null,
+    activiteiten,
+    all: speechesIn(xml),
+    speeches,
+    words: wordsPerActiviteit(xml),
+  };
 }
 
 const SOORT_RANK: Record<string, number> = { Eindpublicatie: 0, Voorpublicatie: 1, Tussenpublicatie: 2 };

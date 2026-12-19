@@ -966,7 +966,7 @@ describe("tk_transcript skips other versions of a vergadering without the activi
             {
               Id: "vg1",
               Titel: "Energieraad",
-              Soort: "Commissie",
+              Soort: "Plenair",
               Verslag: [
                 { Id: "vs1", Soort: "Eindpublicatie", Status: "Gecorrigeerd", GewijzigdOp: "2026-12-20T00:00:00" },
                 { Id: "vs2", Soort: "Tussenpublicatie", Status: "Ongecorrigeerd", GewijzigdOp: "2026-12-09T12:00:00" },

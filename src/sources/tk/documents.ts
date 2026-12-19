@@ -12,7 +12,7 @@ import { BASE, dateRange, isGuid, list, ND, SOURCE_ID, TTL, type Tk, type TkFn, 
 import { and, lit } from "../../lib/odata.ts";
 import type { PdfText } from "../../core/pdf-text.ts";
 import { fileToText } from "./files.ts";
-import { parseVlos, rankVerslagen, signatories, stripBom, wordsPerActiviteit, xmlToText, type SpeakerWords, type VerslagCandidate, type Vlos } from "./xml.ts";
+import { parseVerslag, rankVerslagen, signatories, stripBom, xmlToText, type SpeakerWords, type VerslagCandidate, type VerslagParse, type Vlos } from "./xml.ts";
 
 export const REFERENCE_HINT = 'Use a document number (2026D12345), a zaak number (2026Z12345), a kamerstuk ("36600-VII nr 12" or "37020-XIV-87") or a GUID.';
 
@@ -162,27 +162,26 @@ export interface ParsedVerslag extends Vlos {
 }
 
 /**
- * Parsed stenogram (optionally cut to one activiteit), cached per Verslag id + GewijzigdOp: a corrected version
- * gets a new stamp, so a stale parse is never served.
+ * One stenogram download per Verslag id + GewijzigdOp, parsed once into every activiteit's speeches and word counts:
+ * a corrected version gets a new stamp, so a stale parse is never served. Readers select from it.
  */
-export const parsedVerslag = Effect.fn("tk.parsedVerslag")(function* (v: Verslag, parlisid?: string): TkFn<ParsedVerslag> {
-  // verslag2: parses before 2026-12-17 lacked begin/eind, zaal and datum
-  const key = `verslag2:${v.Id}:${v.GewijzigdOp ?? ""}:${parlisid ?? "*"}`;
-  const parse = Effect.map(fetchXmlText(`${BASE}/Verslag/${v.Id}/resource`), (xml): ParsedVerslag => {
-    if (parlisid && !xml.includes(`<parlisid>${parlisid}</parlisid>`))
-      return { found: false, titel: null, zaal: null, datum: null, activiteiten: [], speeches: [] };
-    return { found: true, ...parseVlos(xml, parlisid) };
-  });
+const verslagParse = Effect.fn("tk.verslagParse")(function* (v: Verslag): TkFn<VerslagParse> {
+  // verslag3: one value for the whole verslag (verslag2 was per activiteit, verslagwoorden a separate download)
+  const key = `verslag3:${v.Id}:${v.GewijzigdOp ?? ""}`;
   const cache = yield* Cache;
-  return yield* cache.cached({ source: SOURCE_ID, key, ttlSeconds: TTL.verslag }, parse);
+  return yield* cache.cached({ source: SOURCE_ID, key, ttlSeconds: TTL.verslag }, Effect.map(fetchXmlText(`${BASE}/Verslag/${v.Id}/resource`), parseVerslag));
 });
 
-/**
- * Words per speaker per activiteit of one verslag (wordsPerActiviteit), cached per Verslag id + GewijzigdOp: a few KB
- * instead of the multi-MB stenogram, shared by every debate of that vergadering.
- */
+/** Parsed stenogram, cut to one activiteit when `parlisid` is given. */
+export const parsedVerslag = Effect.fn("tk.parsedVerslag")(function* (v: Verslag, parlisid?: string): TkFn<ParsedVerslag> {
+  const p = yield* verslagParse(v);
+  const head = { titel: p.titel, zaal: p.zaal, datum: p.datum, activiteiten: p.activiteiten };
+  if (!parlisid) return { found: true, ...head, speeches: p.all };
+  const speeches = p.speeches[parlisid];
+  return speeches ? { found: true, ...head, speeches } : { found: false, titel: null, zaal: null, datum: null, activiteiten: [], speeches: [] };
+});
+
+/** Words per speaker per activiteit of one verslag, from the same cached parse as parsedVerslag. */
 export const verslagWords = Effect.fn("tk.verslagWords")(function* (v: Verslag): TkFn<Record<string, SpeakerWords[]>> {
-  const cache = yield* Cache;
-  const read = Effect.map(fetchXmlText(`${BASE}/Verslag/${v.Id}/resource`), wordsPerActiviteit);
-  return yield* cache.cached({ source: SOURCE_ID, key: `verslagwoorden:${v.Id}:${v.GewijzigdOp ?? ""}`, ttlSeconds: TTL.verslag }, read);
+  return (yield* verslagParse(v)).words;
 });
