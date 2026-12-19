@@ -1325,10 +1325,27 @@ describe("aggregateTo", () => {
     const c = await call("cbs_query", { ...q, aggregateTo: "corop" });
     expect(c.rijen.map((x) => [x.RegioS, x.misdrijven])).toEqual([["CR21", 150], ["CR23", 850]]);
   });
-  test("2010: a group the old Gebieden lacks (ggd) is refused with a hint, not empty rows", async () => {
-    const e = await call("cbs_query", { table: "85996NED", measures: "M1", period: "2010", aggregateTo: "ggd" }).catch((x: unknown) => x);
+  test("a group the old Gebieden lacks (arbeidsmarktregio; RPA-gebieden instead) is refused with a hint, not empty rows", async () => {
+    const e = await call("cbs_query", { table: "85996NED", measures: "M1", period: "2010", aggregateTo: "arbeidsmarktregio" }).catch((x: unknown) => x);
     expect(e).toBeInstanceOf(ToolInputError);
-    expect((e as ToolInputError).message).toMatch(/no ggd regions/);
+    expect((e as ToolInputError).message).toMatch(/no arbeidsmarktregio regions/);
+  });
+  test("only some years lack the group: rows for the others, and a note naming the years without it", async () => {
+    const r = await call("cbs_query", { ...Q, aggregateTo: "arbeidsmarktregio", period: "2012,2026" });
+    expect(r.rijen.map((x) => [x.RegioS, x.Perioden, x.geregistreerde_misdrijven])).toEqual([
+      ["AM22", "2026JJ00", 260],
+      ["AM24", "2026JJ00", 900],
+    ]);
+    expect(r.let).toContain("2012");
+    expect(r.let).toContain("no arbeidsmarktregio");
+    expect(r.aggregatie?.nietIngedeeld).toBeUndefined();
+  });
+  test("countOnly estimate still equals the requests made when a year lacks the group", async () => {
+    const q = { ...Q, aggregateTo: "arbeidsmarktregio", period: "2012,2026" };
+    const est = await call<{ gebiedenRequests: number }>("cbs_query", { ...q, countOnly: true });
+    const n = calls.length;
+    await call("cbs_query", q);
+    expect(calls.slice(n).filter((c) => /(86247NED|81498NED)/.test(c.url)).length).toBe(est.gebiedenRequests);
   });
   test("refused before any data request: a rate measure, a provincie selection, no region dimension, top over two periods", async () => {
     await call("cbs_table_info", { table: "85999NED" });

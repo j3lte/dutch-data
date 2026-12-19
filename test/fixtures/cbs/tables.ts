@@ -353,11 +353,16 @@ function gebiedenTable(id: string, year: string, rows = GEBIEDEN_ROWS): FakeTabl
       { id: "VR0002", title: "Naam", group: "Veiligheidsregio's", type: "String" },
       { id: "GG0001", title: "Code", group: "GGD-regio's", type: "String" },
       { id: "GG0002", title: "Naam", group: "GGD-regio's", type: "String" },
+      { id: "AM0001", title: "Code", group: "Arbeidsmarktregio's", type: "String" },
+      { id: "AM0002", title: "Naam", group: "Arbeidsmarktregio's", type: "String" },
       { id: "INW", title: "Inwonertal", group: "Statistische gegevens" },
     ],
     value(o) {
       const row = rows[o.RegioS as string] ?? {};
       if (o.Measure === "GM000C_1") return "x";
+      // only the current tables have arbeidsmarktregio's (the old ones list RPA-gebieden instead)
+      if (o.Measure === "AM0001") return row.PV0001 === "PV26" ? "AM22" : "AM24";
+      if (o.Measure === "AM0002") return row.PV0001 === "PV26" ? "Utrecht" : "Amsterdam";
       return row[o.Measure as string] ?? null;
     },
   };
@@ -403,9 +408,9 @@ function oldGebiedenTable(id: string, year: string, dim: "RegioS" | "Gemeenten",
       { id: "Naam_3", title: "Naam", group: "Provincies", type: "String" },
       { id: "Code_4", title: "Code", group: "COROP-gebieden", type: "String" },
       { id: "Naam_5", title: "Naam", group: "COROP-gebieden", type: "String" },
+      { id: "Inwonertal_6", title: "Inwonertal", group: "Statistische gegevens", type: "String" },
       { id: "Code_7", title: "Code", group: "Veiligheidsregio's", type: "String" },
       { id: "Naam_8", title: "Naam", group: "Veiligheidsregio's", type: "String" },
-      { id: "Inwonertal_6", title: "Inwonertal", group: "Statistische gegevens", type: "String" },
     ],
     value(o) {
       const row = OLD_ROWS[o[dim] as string] ?? {};

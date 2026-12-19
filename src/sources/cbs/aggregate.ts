@@ -311,15 +311,6 @@ const indelingen = Effect.fn("cbs.indelingen")(function* (years: readonly number
   const pick = yield* pickYears(years);
   const tableYears = [...new Set(pick.values())];
   const loaded = yield* Effect.forEach(tableYears, (ty) => Effect.map(gebiedenTable(ty), (t) => indeling(t.rows, to, t.tabel, ty)), { concurrency: 2 });
-  // An old Gebieden in Nederland lacks some groups (no veiligheidsregio or GGD before ~2010): empty rows would look like an answer
-  const none = loaded.filter((x) => x.members.size === 0);
-  if (none.length)
-    return yield* Effect.fail(
-      inputError(
-        `The Gebieden in Nederland of ${none.map((x) => x.year).join(", ")} (${none.map((x) => x.tabel).join(", ")}) has no ${to} regions`,
-        "Pick another aggregateTo (provincie and corop exist in every year) or other periods; cbs_region lists the groups of a year.",
-      ),
-    );
   const byTable = new Map(loaded.map((x) => [x.year, x]));
   const out = new Map<number, Indeling>();
   for (const [y, ty] of pick) out.set(y, byTable.get(ty) as Indeling);
@@ -339,12 +330,30 @@ export interface AggregateOut {
   members: (code: string, year: number) => readonly string[] | undefined;
 }
 
+/** Data years whose indeling has no regions of the asked type. */
+function lackingYears(byYear: ReadonlyMap<number, Indeling>): number[] {
+  return [...byYear].filter(([, ind]) => ind.members.size === 0).map(([y]) => y);
+}
+
+function noRegions(to: AggregateTo, byYear: ReadonlyMap<number, Indeling>) {
+  const tabellen = [...new Set([...byYear.values()].map((x) => `${x.tabel} (${x.year})`))].join(", ");
+  return inputError(
+    `The Gebieden in Nederland of the selected years (${tabellen}) has no ${to} regions`,
+    "Pick another aggregateTo (provincie and corop exist in every year) or other periods; cbs_region lists the groups of a year.",
+  );
+}
+
 /** Sum a gemeente result into regions (in place): rows, columns, `aggregatie` and notes. */
 export const aggregateResult = Effect.fn("cbs.aggregateResult")(function* (r: Result, spec: AggSpec): Effect.fn.Return<AggregateOut, MetaError, MetaServices> {
   const years = [...new Set(r.rijen.map((x) => yearOfRow(x, spec, r.vast)))];
   const byYear = yield* indelingen(years.length ? years : [yearOfRow({}, spec, r.vast)], spec.to);
+  const lacking = lackingYears(byYear);
+  if (lacking.length && lacking.length === byYear.size) return yield* Effect.fail(noRegions(spec.to, byYear));
+  // Not every classification has every group (the old tables list RPA-gebieden, no arbeidsmarktregio's): sum the years that do
+  if (lacking.length) r.rijen = r.rijen.filter((x) => !lacking.includes(yearOfRow(x, spec, r.vast)));
   const agg = yield* fromPure(() => aggregateRows(r.rijen, r.vast, spec, byYear));
   shape(r, spec, agg, byYear);
+  if (lacking.length) addNote(r, `no ${spec.to} regions in the Gebieden in Nederland of ${lacking.join(", ")}: those years are left out`);
   const fixed = spec.fixedYear ?? NO_YEAR;
   return { result: r, members: (code, year) => byYear.get(year === NO_YEAR ? fixed : year)?.members.get(code) };
 });
