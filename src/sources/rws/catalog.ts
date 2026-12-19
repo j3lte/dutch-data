@@ -93,7 +93,7 @@ export function parseLocations(raw: unknown): RwsLocation[] {
   return [...byCode.values()];
 }
 
-/** The search structures of a location list; what is stored (`catalog:v2`) and what `parseLocations` returns. */
+/** The search structures of a location list (what `catalog:v2` stores). */
 export function indexOf(locations: readonly RwsLocation[]): CatalogIndex {
   const byCode = new Map(locations.map((l) => [l.code, l]));
   const all = [...byCode.values()];

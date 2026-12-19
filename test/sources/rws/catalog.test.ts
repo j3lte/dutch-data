@@ -94,7 +94,7 @@ describe("catalog (DD-API)", () => {
     expect(r.calls[0]?.body).toContain('"Grootheden":true');
     expect(r.calls[0]?.body).toContain('"Compartimenten":true');
   });
-  test("the stored catalog is the built index, not the raw 1.6 MB LocatieLijst", async () => {
+  test("the stored catalog is the location list, not the raw 1.6 MB LocatieLijst", async () => {
     const r = await runDriven(
       Effect.gen(function* () {
         yield* catalog();

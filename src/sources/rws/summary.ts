@@ -11,7 +11,7 @@
  * nearly everything, one day for an Etmaalgemiddelde series). Missing values (999 999 999) and absent timestamps are
  * counted in `ontbrekend`, never filled.
  */
-import { amsterdamIso } from "../../lib/dates.ts";
+import { amsterdamFormatter, amsterdamIso } from "../../lib/dates.ts";
 import { round } from "../../lib/numbers.ts";
 import { type CompactEntry, entryKey, timesOf } from "./compact.ts";
 
@@ -66,6 +66,8 @@ interface ExceedAcc {
   n: number;
   ms: number;
   days: Set<string>;
+  /** Local-time formatter of the pass (own offset memo). */
+  iso: (ms: number) => string;
   first?: number;
   last?: number;
 }
@@ -196,15 +198,15 @@ function iso(ms: number | undefined): string | null {
   return ms === undefined ? null : amsterdamIso(ms);
 }
 
-function newExceed(drempel: number | undefined, above: boolean): ExceedAcc[] {
-  return drempel === undefined ? [] : [{ drempel, above, n: 0, ms: 0, days: new Set() }];
+function newExceed(drempel: number | undefined, above: boolean, fmt: (ms: number) => string): ExceedAcc[] {
+  return drempel === undefined ? [] : [{ drempel, above, n: 0, ms: 0, days: new Set(), iso: fmt }];
 }
 
 function addExceed(e: ExceedAcc, ms: number, v: number, weight: number): void {
   if (e.above ? v <= e.drempel : v >= e.drempel) return;
   e.n++;
   e.ms += weight;
-  e.days.add(amsterdamIso(ms).slice(0, 10));
+  e.days.add(e.iso(ms).slice(0, 10));
   e.first ??= ms;
   e.last = ms;
 }
@@ -228,7 +230,8 @@ interface Pass {
 }
 
 function newPass(t: Thresholds): Pass {
-  return { values: [], wSum: 0, w: 0, min: Infinity, minMs: 0, max: -Infinity, maxMs: 0, doubtful: 0, notNormal: 0, exceed: [...newExceed(t.boven, true), ...newExceed(t.onder, false)] };
+  const fmt = amsterdamFormatter();
+  return { values: [], wSum: 0, w: 0, min: Infinity, minMs: 0, max: -Infinity, maxMs: 0, doubtful: 0, notNormal: 0, exceed: [...newExceed(t.boven, true, fmt), ...newExceed(t.onder, false, fmt)] };
 }
 
 function addValue(p: Pass, ms: number, v: number, weight: number): void {

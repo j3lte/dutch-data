@@ -4,7 +4,7 @@ import { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
 import type { Memo } from "../../core/memo.ts";
-import { amsterdamIso } from "../../lib/dates.ts";
+import { amsterdamFormatter, amsterdamIso } from "../../lib/dates.ts";
 import { resolveLocation, type RwsLocation, type Wanted } from "./catalog.ts";
 import { catalog, ddapiQuery } from "./ddapi.ts";
 import { compactSeries, type CompactSeries, hasData, type PlainSeries, plainSeries } from "./compact.ts";
@@ -44,16 +44,18 @@ function missingNote(locs: readonly RwsLocation[], rows: readonly { locatie: str
 export const waterNow = Effect.fn("rws.waterNow")(function* (i: { locaties: readonly string[]; grootheid: string; compartiment: string }): Effect.fn.Return<object, WaterError, Upstream | Memo | Cache> {
   const want = { grootheid: i.grootheid, compartiment: i.compartiment };
   const locs = yield* resolveAll(i.locaties, want);
-  const body = { LocatieLijst: locs.map((l) => ({ Code: l.code })), AquoPlusWaarnemingMetadataLijst: [{ AquoMetadata: aquo(want) }] };
-  // the key names the locations sorted: the same set in another order is the same answer
-  const key = `latest:${JSON.stringify({ ...body, LocatieLijst: locs.map((l) => l.code).sort() })}`;
+  // sorted: the same set in another order is one request, one stored answer and one row order
+  const codes = locs.map((l) => l.code).sort();
+  const body = { LocatieLijst: codes.map((Code) => ({ Code })), AquoPlusWaarnemingMetadataLijst: [{ AquoMetadata: aquo(want) }] };
+  const key = `latest:${JSON.stringify(body)}`;
   const raw = yield* ddapiQuery("/ONLINEWAARNEMINGENSERVICES/OphalenLaatsteWaarnemingen", body, 30_000, { key, ttlSeconds: 300, staleSeconds: 3_600 });
   const rows = latestRows(yield* fromPure(() => checked(raw)));
   return { bron: "Rijkswaterstaat WaterWebservices (DD-API)", waarnemingen: rows, ...missingNote(locs, rows) };
 });
 
 function oneSeries(w: PlainSeries): object {
-  const punten = w.points.map((p) => ({ tijd: amsterdamIso(p.ms), waarde: p.v }));
+  const iso = amsterdamFormatter();
+  const punten = w.points.map((p) => ({ tijd: iso(p.ms), waarde: p.v }));
   return { procestype: w.procestype, hoedanigheid: w.hoedanigheid, ...shapeSeries(punten) };
 }
 

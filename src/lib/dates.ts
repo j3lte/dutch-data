@@ -69,9 +69,8 @@ function offsetAt(at: Date): string {
 }
 
 const HOUR_MS = 3_600_000;
-const MAX_MEMO = 4_096;
-/** Offset in minutes per UTC hour. EU clocks change on the hour (01:00 UTC), so the offset is constant within one. */
-const offsetByHour = new Map<number, number>();
+/** Before this Europe/Amsterdam had odd local mean time offsets (+00:17 until 1892); those instants take the plain path. */
+const ARITHMETIC_FROM = Date.UTC(1900, 0, 1);
 
 /** Intl's "+1", "-3:30" → minutes. */
 function parseOffset(off: string): number {
@@ -79,23 +78,41 @@ function parseOffset(off: string): number {
   return (off.startsWith("-") ? -1 : 1) * (Number(h) * 60 + Number(m));
 }
 
-/** Europe/Amsterdam's UTC offset at epoch-ms `ms`, in minutes (60 winter, 120 summer); read once per UTC hour. */
+/** Europe/Amsterdam's UTC offset at epoch-ms `ms`, in minutes (60 winter, 120 summer). */
 export function amsterdamOffsetMinutes(ms: number): number {
-  const hour = Math.floor(ms / HOUR_MS);
-  const known = offsetByHour.get(hour);
-  if (known !== undefined) return known;
-  const minutes = parseOffset(offsetAt(new Date(hour * HOUR_MS)));
-  if (offsetByHour.size >= MAX_MEMO) offsetByHour.clear();
-  offsetByHour.set(hour, minutes);
-  return minutes;
+  return parseOffset(offsetAt(new Date(ms)));
+}
+
+function isoAt(ms: number, minutes: number): string {
+  const local = new Date(ms + minutes * 60_000).toISOString().slice(0, 19);
+  const abs = Math.abs(minutes);
+  return `${local}${minutes < 0 ? "-" : "+"}${String(Math.floor(abs / 60)).padStart(2, "0")}:${String(abs % 60).padStart(2, "0")}`;
 }
 
 /** Epoch ms → Europe/Amsterdam ISO with its offset, whole seconds: "2026-12-18T13:30:00+01:00". */
 export function amsterdamIso(ms: number): string {
-  const minutes = amsterdamOffsetMinutes(ms);
-  const local = new Date(ms + minutes * 60_000).toISOString().slice(0, 19);
-  const abs = Math.abs(minutes);
-  return `${local}${minutes < 0 ? "-" : "+"}${String(Math.floor(abs / 60)).padStart(2, "0")}:${String(abs % 60).padStart(2, "0")}`;
+  const off = offsetAt(new Date(ms));
+  const h = Number(off.slice(1).split(":")[0] ?? "0");
+  const local = new Date(ms + (off[0] === "-" ? -h : h) * 3_600_000).toISOString().slice(0, 19);
+  return `${local}${off[0] ?? "+"}${String(h).padStart(2, "0")}:00`;
+}
+
+/**
+ * `amsterdamIso` for a loop over many points: the offset is read once per UTC hour (EU clocks change on the hour,
+ * so it is constant within one) into a memo owned by this formatter. Same output as `amsterdamIso`.
+ */
+export function amsterdamFormatter(): (ms: number) => string {
+  const offsets = new Map<number, number>();
+  return (ms) => {
+    if (ms < ARITHMETIC_FROM) return amsterdamIso(ms);
+    const hour = Math.floor(ms / HOUR_MS);
+    let minutes = offsets.get(hour);
+    if (minutes === undefined) {
+      minutes = amsterdamOffsetMinutes(hour * HOUR_MS);
+      offsets.set(hour, minutes);
+    }
+    return isoAt(ms, minutes);
+  };
 }
 
 const LOCAL_STAMP = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.\d+)?$/;

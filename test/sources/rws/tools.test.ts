@@ -82,7 +82,7 @@ describe("rws_water_now", () => {
     const posts = world().calls.filter((c) => c.url.includes("OphalenLaatsteWaarnemingen"));
     expect(posts).toHaveLength(1);
     const body = JSON.parse(posts[0]?.body ?? "{}") as { LocatieLijst: { Code: string }[]; AquoPlusWaarnemingMetadataLijst: unknown[] };
-    expect(body.LocatieLijst.map((l) => l.Code)).toEqual(["lobith.bovenrijn.tolkamer", "hoekvanholland"]);
+    expect(body.LocatieLijst.map((l) => l.Code)).toEqual(["hoekvanholland", "lobith.bovenrijn.tolkamer"]);
     expect(body.AquoPlusWaarnemingMetadataLijst).toEqual([{ AquoMetadata: { Compartiment: { Code: "OW" }, Grootheid: { Code: "WATHTE" } } }]);
     expect(new Set(r.waarnemingen.map((w) => w.locatie))).toEqual(new Set(["lobith.bovenrijn.tolkamer", "hoekvanholland"]));
   });

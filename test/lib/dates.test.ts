@@ -1,7 +1,7 @@
 /** Calendar-day helpers (src/lib/dates.ts). */
 import { describe, expect, test } from "bun:test";
 import { ToolInputError } from "../../src/core/errors.ts";
-import { addDays, amsterdamIso, amsterdamOffsetMinutes, amsterdamStamp, day, dayAt, isDay, nlDate, today, utcToday } from "../../src/lib/dates.ts";
+import { addDays, amsterdamFormatter, amsterdamIso, amsterdamOffsetMinutes, amsterdamStamp, day, dayAt, isDay, nlDate, today, utcToday } from "../../src/lib/dates.ts";
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -126,12 +126,29 @@ describe("amsterdamOffsetMinutes", () => {
   });
 });
 
-describe("amsterdamIso", () => {
+describe("amsterdamFormatter", () => {
   test("equals the formatToParts reading for every 15 minutes across both 2026 change days", () => {
+    const fmt = amsterdamFormatter();
     for (const start of ["2026-03-28T00:00:00Z", "2026-10-24T00:00:00Z"]) {
-      for (let ms = Date.parse(start); ms < Date.parse(start) + 3 * 86_400_000; ms += 900_000) expect(amsterdamIso(ms)).toBe(referenceIso(ms));
+      for (let ms = Date.parse(start); ms < Date.parse(start) + 3 * 86_400_000; ms += 900_000) {
+        expect(fmt(ms)).toBe(referenceIso(ms));
+        expect(amsterdamIso(ms)).toBe(referenceIso(ms));
+      }
     }
   });
+  test("a point before 1900 (local mean time) is read as amsterdamIso reads it", () => {
+    const ms = Date.parse("1885-06-01T12:00:00Z");
+    expect(amsterdamFormatter()(ms)).toBe(amsterdamIso(ms));
+    expect(amsterdamFormatter()(ms)).toBe(referenceIso(ms));
+  });
+  test("each formatter has its own memo", () => {
+    const ms = Date.parse("2026-07-01T12:00:00Z");
+    expect(amsterdamFormatter()(ms)).toBe("2026-07-01T14:00:00+02:00");
+    expect(amsterdamFormatter()(ms)).toBe("2026-07-01T14:00:00+02:00");
+  });
+});
+
+describe("amsterdamIso", () => {
   test("the missing and the repeated hour", () => {
     expect(amsterdamIso(Date.parse("2026-03-29T01:00:00Z"))).toBe("2026-03-29T03:00:00+02:00");
     expect(amsterdamIso(Date.parse("2026-10-25T00:30:00Z"))).toBe("2026-10-25T02:30:00+02:00");
