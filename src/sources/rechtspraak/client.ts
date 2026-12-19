@@ -40,6 +40,8 @@ export const LIST_TTL = 30 * DAY_S;
 export const DOC_TTL = 30 * DAY_S;
 /** Search pages and counts: new rulings arrive daily. */
 export const SEARCH_TTL = HOUR_S;
+/** A count for a period that is over (ended before this year): only late publications move it. */
+export const CLOSED_COUNT_TTL = DAY_S;
 /** Open Rechtspraak (judges, linked rulings) lags months behind anyway. */
 export const ORS_TTL = DAY_S;
 

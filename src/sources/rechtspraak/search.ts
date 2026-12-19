@@ -6,10 +6,11 @@
  * gives 0 hits, not an error; `from` is 0-based (the tech doc's example is off by one); `sort` orders by
  * modification date, not uitspraakdatum; deep offsets take 7–10 s.
  */
-import { Effect } from "effect";
+import { Clock, Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
-import { BASE, cachedFor, CONCURRENCY, getXml, PAGE_MAX, SCAN_MAX, SEARCH_TTL, type RechtspraakError } from "./client.ts";
+import { BASE, cachedFor, CLOSED_COUNT_TTL, CONCURRENCY, getXml, PAGE_MAX, SCAN_MAX, SEARCH_TTL, type RechtspraakError } from "./client.ts";
+import { dayAt } from "../../lib/dates.ts";
 import { isoDate } from "./dates.ts";
 import { attr, elements, firstElement, firstText } from "../../lib/xml-scan.ts";
 
@@ -101,10 +102,19 @@ export function parseFeed(xml: string): Page {
   return { totaal, hits };
 }
 
-/** One search call (cached 1 hour). max 0 → count only. */
-export function search(z: Zoek, max: number, from = 0): Effect.Effect<Page, RechtspraakError, Upstream | Cache> {
+/** One search call (cached 1 hour unless `ttl` says otherwise). max 0 → count only. */
+export function search(z: Zoek, max: number, from = 0, ttl = SEARCH_TTL): Effect.Effect<Page, RechtspraakError, Upstream | Cache> {
   const url = searchUrl(z, max, from);
-  return cachedFor(`search:${url.slice(BASE.length)}`, SEARCH_TTL, Effect.map(getXml(url), parseFeed));
+  return cachedFor(`search:${url.slice(BASE.length)}`, ttl, Effect.map(getXml(url), parseFeed));
+}
+
+/**
+ * True when `z` selects only rulings decided in a period that ended before the current year began (`today` is the
+ * Europe/Amsterdam day, YYYY-MM-DD): its count no longer moves, bar late publications. No date range, a range that
+ * reaches into this year, and a `gewijzigd` (modified) filter, which moves with every edit, are not closed.
+ */
+export function closedPeriod(z: Zoek, today: string): boolean {
+  return z.datum !== undefined && !z.gewijzigd && z.datum[1] < `${today.slice(0, 4)}-01-01`;
 }
 
 /**
@@ -117,10 +127,11 @@ function alignedPage(z: Zoek, at: number): Effect.Effect<{ base: number; page: P
   return Effect.map(search(z, PAGE_MAX, base), (page) => ({ base, page }));
 }
 
-/** Number of ECLIs matching `z` (1 request, max=0). */
-export function count(z: Zoek): Effect.Effect<number, RechtspraakError, Upstream | Cache> {
-  return Effect.map(search(z, 0), (p) => p.totaal);
-}
+/** Number of ECLIs matching `z` (1 request, max=0): cached 24 hours for a closed period, else 1 hour. */
+export const count = Effect.fn("rechtspraak.count")(function* (z: Zoek): Effect.fn.Return<number, RechtspraakError, Upstream | Cache> {
+  const today = dayAt(yield* Clock.currentTimeMillis);
+  return (yield* search(z, 0, 0, closedPeriod(z, today) ? CLOSED_COUNT_TTL : SEARCH_TTL)).totaal;
+});
 
 export interface ScanResult {
   totaal: number;

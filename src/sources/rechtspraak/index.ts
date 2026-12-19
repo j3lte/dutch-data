@@ -12,7 +12,7 @@ export const source: Source = {
   name: "Open Data van de Rechtspraak",
   homepage: "https://data.rechtspraak.nl",
   description: "Published Dutch court rulings: search, counts, full text, appeal chains, judges",
-  // search pages and counts; value lists and rulings are cached 30 days, judge data 1 day
+  // search pages and counts (1 h; counts of closed years 1 day); value lists and rulings are cached 30 days, judge data 1 day
   defaultTtlSeconds: HOUR_S,
   // a ruling is up to ~100 KB of text; a 1000-hit search page ~600 KB parsed
   cacheMaxMb: 100,

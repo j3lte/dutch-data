@@ -34,7 +34,7 @@ Connect the server:
 
 ## Tools
 
-Value lists and rulings are cached 30 days, search pages and counts 1 hour, judge data 1 day.
+Value lists and rulings are cached 30 days, search pages and counts 1 hour (counts for a year that is over: 1 day), judge data 1 day.
 
 | Question | Tool call (requests) |
 |---|---|
