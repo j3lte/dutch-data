@@ -110,7 +110,18 @@ interface UrlContext {
   varying: string[];
 }
 
-/** Compile a query into the fewest requests; split on the largest code list when over the page/cap size. */
+type Sizes = Pick<Plan, "estimate" | "counts" | "rows">;
+type SelMap = Record<string, Sel>;
+
+/**
+ * Longest v4 request URL we send. datasets.cbs.nl answers HTTP 414 above about 8 000 characters (measured live:
+ * 9 339 → 414, 8 139 → 200); the `v4Parallel` suffix (about 60 characters) fits inside that margin.
+ */
+export const V4_URL_MAX = 8_000;
+/** Most requests one query is split into. */
+const MAX_REQUESTS = 40;
+
+/** Compile a query into the fewest requests; split on the largest code list when over the page/cap size or the URL limit. */
 export function compile(q: Query, cls: Record<string, CodeList>): Plan {
   const { meta } = q;
   const counts = new Map<string, number>();
@@ -118,32 +129,155 @@ export function compile(q: Query, cls: Record<string, CodeList>): Plan {
   let rows = 1;
   for (const n of counts.values()) rows *= n;
   const estimate = meta.backend === "v4" ? rows * q.measures.length : rows;
-  const sizes = { estimate, counts: Object.fromEntries(counts), rows };
-  const cap = meta.backend === "v4" ? V4_PAGE : V3_CAP;
+  const sizes: Sizes = { estimate, counts: Object.fromEntries(counts), rows };
   // Columns come from the whole query, not from one request's chunk: a split chunk can hold a single code of
   // a dimension that still varies across the query, and leaving it out of $select merges rows of all chunks.
   const varying = meta.dims.filter((d) => counts.get(d.id) !== 1).map((d) => d.id);
   const ctx: UrlContext = { q, cls, varying };
-  if (estimate <= cap || q.top) return { urls: [requestUrl(ctx, q.sel)], ...sizes };
-  // Too big for one page/call. v4: split an explicitly listed dimension into parallel chunks when the URLs stay
-  // short, else follow nextLink pages of 100 000. v3: go straight to the ODataFeed (pages of 10 000) with the
-  // original filter — OR-lists of thousands of padded keys get the connection reset.
-  const single = requestUrl(ctx, q.sel);
-  const fallback = meta.backend === "v3" ? single.replace("/ODataApi/", "/ODataFeed/") : single;
-  const big = splitDim(q, counts);
+  return meta.backend === "v4" ? compileV4(ctx, sizes) : compileV3(ctx, sizes);
+}
+
+/**
+ * v3: over the row cap, go straight to the ODataFeed (pages of 10 000) with the original filter — OR-lists of
+ * thousands of padded keys get the connection reset — unless an explicitly listed dimension splits into few short URLs.
+ */
+function compileV3(ctx: UrlContext, sizes: Sizes): Plan {
+  const { q } = ctx;
+  if (sizes.estimate <= V3_CAP || q.top) return { urls: [requestUrl(ctx, q.sel)], ...sizes };
+  const fallback = requestUrl(ctx, q.sel).replace("/ODataApi/", "/ODataFeed/");
+  const big = splitDim(q.sel, q.meta.dims, sizes.counts);
   if (!big) return { urls: [fallback], ...sizes };
-  const urls = chunkUrls(ctx, big, cap, estimate);
-  if (urls.length > 40 || urls.some((u) => u.length > 12_000)) return { urls: [fallback], ...sizes };
+  const urls = pageChunks(ctx, big, V3_CAP, sizes.estimate, q.sel).map((s) => requestUrl(ctx, s));
+  if (urls.length > MAX_REQUESTS || urls.some((u) => u.length > 12_000)) return { urls: [fallback], ...sizes };
   return { urls, ...sizes, split: big.id };
 }
 
+/**
+ * v4: every URL stays within V4_URL_MAX, in at most MAX_REQUESTS requests. When that fails, complete groups of
+ * listed codes collapse to `startswith` and it is tried once more; then the caller is asked to narrow the selection.
+ */
+function compileV4(ctx: UrlContext, sizes: Sizes): Plan {
+  const { q } = ctx;
+  const fit = fitRequests(ctx, q.sel, sizes) ?? fitCollapsed(ctx, sizes);
+  if (!fit) {
+    throw inputError(
+      `${q.meta.id}: this selection needs more than ${MAX_REQUESTS} requests of at most ${V4_URL_MAX} characters`,
+      "Narrow the selection: fewer codes or measures, or select a whole level, prefix or group (e.g. a gemeente's buurten as `BU0363*`) instead of listing codes.",
+    );
+  }
+  return { urls: fit.urls, ...sizes, ...(fit.split ? { split: fit.split } : {}) };
+}
+
+/** The second try: the same query with its complete groups collapsed to prefixes. */
+function fitCollapsed(ctx: UrlContext, sizes: Sizes): ReturnType<typeof fitRequests> {
+  const sel = collapseGroups(ctx, ctx.q.sel);
+  return sel && fitRequests(ctx, sel, sizes);
+}
+
+/** The requests for one v4 selection, each within the URL limit; undefined when that cannot be done. */
+function fitRequests(ctx: UrlContext, sel: SelMap, sizes: Sizes): { urls: string[]; split?: string } | undefined {
+  const { q } = ctx;
+  const single = requestUrl(ctx, sel);
+  const paged = sizes.estimate > V4_PAGE && !q.top;
+  if (single.length <= V4_URL_MAX && !paged) return { urls: [single] };
+  // Too big for one page, or for one URL: split an explicitly listed dimension into parallel chunks, halving the
+  // chunks whose URL is still too long. A page-sized selection that does not split is fetched in nextLink pages.
+  const big = paged ? splitDim(sel, q.meta.dims, sizes.counts) : undefined;
+  const chunks = fitChunks(ctx, big ? pageChunks(ctx, big, V4_PAGE, sizes.estimate, sel) : [sel]);
+  if (chunks) {
+    const split = chunks.length > 1 ? q.meta.dims.find((d) => chunks[1]?.[d.id] !== chunks[0]?.[d.id])?.id : undefined;
+    return { urls: chunks.map((s) => requestUrl(ctx, s)), ...(split ? { split } : {}) };
+  }
+  return single.length <= V4_URL_MAX ? { urls: [single] } : undefined;
+}
+
+/** Halve every selection whose URL is over the limit, depth-first and in order; undefined past MAX_REQUESTS or when one cannot be halved. */
+function fitChunks(ctx: UrlContext, start: readonly SelMap[]): SelMap[] | undefined {
+  const out: SelMap[] = [];
+  const todo = [...start].reverse();
+  while (todo.length) {
+    const sel = todo.pop() as SelMap;
+    if (requestUrl(ctx, sel).length <= V4_URL_MAX) out.push(sel);
+    else {
+      const halves = halve(ctx.q, sel);
+      if (!halves) return undefined;
+      todo.push(halves[1], halves[0]);
+    }
+    if (out.length + todo.length > MAX_REQUESTS) return undefined;
+  }
+  return out;
+}
+
+/** Split the listed dimension with the most codes in two; a prefix stays with the first half only. */
+function halve(q: Query, sel: SelMap): [SelMap, SelMap] | undefined {
+  let best: Sel | undefined;
+  let id = "";
+  for (const d of q.meta.dims) {
+    const s = sel[d.id];
+    if (s?.codes && s.codes.length > (best?.codes?.length ?? 1)) {
+      best = s;
+      id = d.id;
+    }
+  }
+  if (!best?.codes) return undefined;
+  const { prefix: _prefix, ...rest } = best;
+  const mid = Math.ceil(best.codes.length / 2);
+  return [
+    { ...sel, [id]: { ...best, codes: best.codes.slice(0, mid) } },
+    { ...sel, [id]: { ...rest, codes: best.codes.slice(mid) } },
+  ];
+}
+
+/** Code-id prefix of level plus gemeente (`BU0363`, `WK0363`). */
+const GROUP = /^[A-Z]{2}\d{4}/;
+
+/** Replace every complete group of listed geo codes (all codes of the list under one `XX0000` prefix, at least 2) by a prefix. */
+function collapseGroups(ctx: UrlContext, sel: SelMap): SelMap | undefined {
+  const out = { ...sel };
+  let changed = false;
+  for (const d of ctx.q.meta.dims) {
+    const s = sel[d.id];
+    const c = d.kind === "GeoDimension" && s?.codes ? collapseDim(s, codeList(ctx.cls, d.id)) : undefined;
+    if (c) {
+      out[d.id] = c;
+      changed = true;
+    }
+  }
+  return changed ? out : undefined;
+}
+
+function collapseDim(s: Sel, cl: CodeList): Sel | undefined {
+  const listed = new Set(s.codes);
+  const groups = new Map<string, string[]>();
+  for (const { id } of cl.codes) {
+    if (!GROUP.test(id)) continue;
+    const p = id.slice(0, 6);
+    const members = groups.get(p);
+    if (members) members.push(id);
+    else groups.set(p, [id]);
+  }
+  const prefix: string[] = [];
+  const gone = new Set<string>();
+  for (const [p, members] of groups) {
+    if (members.length < 2 || !members.every((id) => listed.has(id))) continue;
+    prefix.push(p);
+    for (const id of members) gone.add(id);
+  }
+  if (!prefix.length) return undefined;
+  const codes = (s.codes as string[]).filter((id) => !gone.has(id));
+  const out: Sel = { prefix: [...(s.prefix ?? []), ...prefix] };
+  if (codes.length) out.codes = codes;
+  if (s.wide) out.wide = true;
+  return out;
+}
+
 /** The dimension to split a big request on: the explicitly listed one (codes, no prefix) with the most codes. */
-function splitDim(q: Query, counts: ReadonlyMap<string, number>): Dim | undefined {
+function splitDim(sel: SelMap, dims: readonly Dim[], counts: Record<string, number>): Dim | undefined {
   let big: Dim | undefined;
   let most = 0;
-  for (const d of q.meta.dims) {
-    const n = counts.get(d.id) ?? 0;
-    const s = q.sel[d.id];
+  for (const d of dims) {
+    const n = counts[d.id] ?? 0;
+    const s = sel[d.id];
     if (n > 1 && s?.codes && !s.prefix && (!big || n > most)) {
       big = d;
       most = n;
@@ -152,15 +286,14 @@ function splitDim(q: Query, counts: ReadonlyMap<string, number>): Dim | undefine
   return big;
 }
 
-/** One request per chunk of the split dimension's codes, sized to fill a page/call of `cap`. */
-function chunkUrls(ctx: UrlContext, big: Dim, cap: number, estimate: number): string[] {
-  const { q } = ctx;
-  const bigSel = q.sel[big.id] as Sel;
+/** One selection per chunk of the split dimension's codes, sized to fill a page/call of `cap`. */
+function pageChunks(ctx: UrlContext, big: Dim, cap: number, estimate: number, sel: SelMap): SelMap[] {
+  const bigSel = sel[big.id] as Sel;
   const codes = selCodes(bigSel, codeList(ctx.cls, big.id));
   const per = Math.max(1, Math.floor((cap * codes.length) / estimate));
-  const urls: string[] = [];
-  for (let i = 0; i < codes.length; i += per) urls.push(requestUrl(ctx, { ...q.sel, [big.id]: { ...bigSel, codes: codes.slice(i, i + per) } }));
-  return urls;
+  const out: SelMap[] = [];
+  for (let i = 0; i < codes.length; i += per) out.push({ ...sel, [big.id]: { ...bigSel, codes: codes.slice(i, i + per) } });
+  return out;
 }
 
 /** The request URL for a selection: v4 Observations or v3 TypedDataSet. */
@@ -331,10 +464,10 @@ export const run = Effect.fn("cbs.run")(function* (q: Query, planned?: Planned):
   return toResult(q, p, fixed, dropEmptyRows(q, varying, rows));
 });
 
-/** The pivoted rows as a Result: v3 ranked client-side (it ignores $orderby), provisional periods, notes. */
+/** The pivoted rows as a Result: ranked client-side (v3 ignores $orderby; several v4 chunks each hold their own top), provisional periods, notes. */
 function toResult(q: Query, p: Planned, fixed: Record<string, string>, kept: { rows: Row[]; dropped: number }): Result {
   const { meta } = q;
-  const out = q.top && meta.backend === "v3" ? rankRows(kept.rows, (q.measures[0] as Measure).key, q.top) : kept.rows;
+  const out = q.top && (meta.backend === "v3" || p.urls.length > 1) ? rankRows(kept.rows, (q.measures[0] as Measure).key, q.top) : kept.rows;
   const time = meta.dims.find(isTime);
   const result: Result = {
     tabel: meta.id,

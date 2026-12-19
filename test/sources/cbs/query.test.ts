@@ -4,8 +4,9 @@ import { searchCatalog, v4Lags } from "../../../src/sources/cbs/catalog.ts";
 import { addShare, ageBands, sumBands, type Band } from "../../../src/sources/cbs/demography.ts";
 import { V4_PAGE } from "../../../src/sources/cbs/http.ts";
 import { measureKeys } from "../../../src/sources/cbs/meta.ts";
-import { compile, dimFilter, pivot } from "../../../src/sources/cbs/query.ts";
-import type { CatEntry, CodeList, Dim, Query, Result } from "../../../src/sources/cbs/types.ts";
+import { compile, dimFilter, pivot, run, V4_URL_MAX } from "../../../src/sources/cbs/query.ts";
+import { json, runTest, world, type Route } from "../../support/effect.ts";
+import type { CatEntry, CodeList, Dim, Query, Result, Sel } from "../../../src/sources/cbs/types.ts";
 
 const geoDim: Dim = { id: "RegioS", title: "Regio's", kind: "GeoDimension" };
 
@@ -243,5 +244,114 @@ describe("shortcut helpers", () => {
     const t0 = performance.now();
     expect(searchCatalog(big, "bevolking gemeenten", { top: 5 }).length).toBe(5);
     expect(performance.now() - t0).toBeLessThan(1000);
+  });
+});
+
+describe("v4 URL length budget", () => {
+  // datasets.cbs.nl answers HTTP 414 above about 8 000 URL characters (probe: 9 339 → 414, 8 139 → 200).
+  const geo: Dim = { id: "WijkenEnBuurten", title: "Wijken en buurten", kind: "GeoDimension" };
+  const per: Dim = { id: "Perioden", title: "Perioden", kind: "TimeDimension" };
+  const dims = [geo, per];
+  const measures = [{ id: "M1", key: "m1", title: "M1" }];
+  const buurt = (gem: number, n: number) => `BU${String(gem).padStart(4, "0")}${String(n).padStart(4, "0")}`;
+  const cl = (ids: string[]): Record<string, CodeList> => ({
+    WijkenEnBuurten: { codes: ids.map((id) => ({ id, title: id })), groups: [] },
+    Perioden: { codes: [{ id: "2024JJ00", title: "2024" }, { id: "2025JJ00", title: "2025" }], groups: [] },
+  });
+  function query(sel: Sel, extra: Partial<Query> = {}, backend: "v4" | "v3" = "v4"): Query {
+    return {
+      meta: { id: "86165NED", backend, host: "https://opendata.cbs.nl", catalog: "CBS", title: "T", modified: "", status: "", dims, measures: [...measures, { id: "M2", key: "m2", title: "M2" }], bron: "" },
+      sel: { WijkenEnBuurten: sel, Perioden: { codes: ["2024JJ00", "2025JJ00"] } },
+      measures,
+      ...extra,
+    };
+  }
+  const amsterdam = Array.from({ length: 627 }, (_, i) => buurt(363, i));
+  const filterOf = (u: string) => new URL(u).searchParams.get("$filter") ?? "";
+  const codesIn = (urls: string[]) => urls.flatMap((u) => [...filterOf(u).matchAll(/'(BU\d+)'/g)].map((m) => m[1] as string));
+
+  test("a single URL over 8 000 characters is split on the listed dimension", () => {
+    const p = compile(query({ codes: amsterdam }), cl(amsterdam));
+    expect(p.estimate).toBeLessThan(V4_PAGE);
+    expect(p.urls.length).toBeGreaterThan(1);
+    expect(p.split).toBe("WijkenEnBuurten");
+    for (const u of p.urls) expect(u.length).toBeLessThanOrEqual(V4_URL_MAX);
+    expect(codesIn(p.urls)).toEqual(amsterdam);
+    // columns come from the whole query in every chunk
+    for (const u of p.urls) expect(new URL(u).searchParams.get("$select")).toBe("WijkenEnBuurten,Perioden,Value");
+  });
+
+  test("a URL within the limit stays one request", () => {
+    const few = amsterdam.slice(0, 100);
+    expect(compile(query({ codes: few }), cl(few)).urls.length).toBe(1);
+  });
+
+  test("more than 40 chunks: complete groups collapse to startswith", () => {
+    // 90 gemeenten × 200 buurten, all listed: 18 000 codes need more than 40 chunks
+    const all = Array.from({ length: 90 }, (_, g) => Array.from({ length: 200 }, (_, n) => buurt(100 + g, n))).flat();
+    const p = compile(query({ codes: all }), cl(all));
+    expect(p.urls.length).toBe(1);
+    expect(p.urls[0]?.length).toBeLessThanOrEqual(V4_URL_MAX);
+    expect(filterOf(p.urls[0] as string)).toContain("startswith(WijkenEnBuurten,'BU0100')");
+    expect(p.rows).toBe(18_000 * 2);
+  });
+
+  test("more than 40 chunks and no complete group: a ToolInputError that says to narrow the selection", () => {
+    const all = Array.from({ length: 90 }, (_, g) => Array.from({ length: 200 }, (_, n) => buurt(100 + g, n))).flat();
+    const listed = all.filter((id) => !id.endsWith("0199")); // one buurt short in every gemeente
+    try {
+      compile(query({ codes: listed }), cl(all));
+      throw new Error("expected a ToolInputError");
+    } catch (e) {
+      expect(e).toBeInstanceOf(ToolInputError);
+      expect((e as ToolInputError).hint).toMatch(/narrow the selection/i);
+    }
+  });
+
+  test("a partly collapsed selection that fits still returns only URLs within the limit", () => {
+    const all = Array.from({ length: 90 }, (_, g) => Array.from({ length: 200 }, (_, n) => buurt(100 + g, n))).flat();
+    const listed = all.filter((id) => !id.startsWith("BU0100") || id.endsWith("0001")); // BU0100: one buurt of 200
+    const p = compile(query({ codes: listed }), cl(all));
+    for (const u of p.urls) expect(u.length).toBeLessThanOrEqual(V4_URL_MAX);
+    expect(p.urls.some((u) => filterOf(u).includes("'BU01000001'"))).toBe(true);
+    expect(p.urls.every((u) => !filterOf(u).includes("startswith(WijkenEnBuurten,'BU0100')"))).toBe(true);
+  });
+
+  test("2 500 known codes (neighbourhood fill) give several requests within the limit", () => {
+    const known = Array.from({ length: 2_500 }, (_, i) => buurt(100 + Math.floor(i / 250), i % 250));
+    const p = compile(query({ codes: known }), cl(known));
+    expect(p.urls.length).toBeGreaterThan(5);
+    for (const u of p.urls) expect(u.length).toBeLessThanOrEqual(V4_URL_MAX);
+    expect(codesIn(p.urls)).toEqual(known);
+  });
+
+  test("top over a long URL is chunked, each chunk ranks server-side", () => {
+    const p = compile(query({ codes: amsterdam }, { top: { n: 2, desc: true } }), cl(amsterdam));
+    expect(p.urls.length).toBeGreaterThan(1);
+    for (const u of p.urls) {
+      expect(u.length).toBeLessThanOrEqual(V4_URL_MAX);
+      expect(new URL(u).searchParams.get("$orderby")).toBe("Value desc");
+      expect(new URL(u).searchParams.get("$top")).toBe("2");
+    }
+  });
+
+  test("top over several URLs is re-ranked across the chunks", async () => {
+    const q = query({ codes: amsterdam }, { top: { n: 2, desc: true } });
+    q.sel.Perioden = { codes: ["2025JJ00"] };
+    const lists = cl(amsterdam);
+    const route: Route = (url) => {
+      const ids = [...(url.searchParams.get("$filter") ?? "").matchAll(/'(BU\d+)'/g)].map((m) => m[1] as string);
+      const value = ids.map((id) => ({ WijkenEnBuurten: id, Value: Number(id.slice(6)) })).sort((a, b) => b.Value - a.Value).slice(0, 2);
+      return json({ value });
+    };
+    const r = await runTest(run(q, { ...compile(q, lists), cls: lists }), { route });
+    expect(world().calls.length).toBeGreaterThan(1);
+    expect(r.rijen.map((x) => x.WijkenEnBuurten)).toEqual([buurt(363, 626), buurt(363, 625)]);
+    expect(r.rijen.map((x) => x.m1)).toEqual([626, 625]);
+  });
+
+  test("v3 keeps its own path: one URL for a listed selection within the row cap", () => {
+    const p = compile(query({ codes: amsterdam }, {}, "v3"), cl(amsterdam));
+    expect(p.urls.length).toBe(1);
   });
 });
