@@ -232,7 +232,7 @@ function redirectHop(spec: RequestSpec, hop: Hop, status: number, location: stri
 
 /** The fetch error's own message, as the old client reported it. */
 function transportMessage(e: HttpClientError.HttpClientError): Outcome {
-  const cause: unknown = "cause" in e.reason ? e.reason.cause : undefined;
+  const cause = transportCause(e);
   const err = cause instanceof Error ? cause : undefined;
   if (err?.name === "TimeoutError" || err?.name === "AbortError") return { _tag: "failed", reason: "timeout", message: "timeout" };
   return { _tag: "failed", reason: "network", message: err?.message || String(cause ?? e.message) };
@@ -482,18 +482,23 @@ const exchange = Effect.fn("core.exchange")(function* <A>(ctx: Ctx, x: Exchange,
   }
 });
 
+/** One exchange's state; `read`/`scan` start it with the clock and no retries, `run` with its own retries. */
+function exchangeFor(ctx: Ctx, spec: RequestSpec, settings: { timeoutMs: number }, started: number, retries: number): Exchange {
+  return {
+    spec,
+    first: firstHop(spec),
+    routeMs: spec.timeoutMs ?? settings.timeoutMs,
+    retries,
+    stats: statFor(ctx.stats, spec.source),
+    started,
+  };
+}
+
 const run = Effect.fn("core.upstream.run")(function* <A>(ctx: Ctx, breaker: Context.Service.Shape<typeof Breaker>, spec: RequestSpec, consume: Consume<A>) {
   const problem = targetProblem(spec.url);
   if (problem) return yield* fail(spec, "refused", problem);
   const settings = yield* UpstreamSettings;
-  const x: Exchange = {
-    spec,
-    first: firstHop(spec),
-    routeMs: spec.timeoutMs ?? settings.timeoutMs,
-    retries: spec.retries ?? settings.retries,
-    stats: statFor(ctx.stats, spec.source),
-    started: 0,
-  };
+  const x = exchangeFor(ctx, spec, settings, 0, spec.retries ?? settings.retries);
   // An allowed 5xx handed back as a value is not a success: it must not wipe the source's counted failures
   return yield* breaker.guard(spec.breakerKey ?? spec.source, spec.source, exchange(ctx, x, consume), () => (x.status ?? 200) >= 500);
 });
@@ -577,14 +582,7 @@ function readJson<A>(x: Exchange, res: HttpClientResponse.HttpClientResponse): E
 /** `read`: a fresh budget for a response `request()` handed back; a failed read cannot retry, so it fails. */
 const readResponse = Effect.fn("core.readResponse")(function* (ctx: Ctx, res: HttpClientResponse.HttpClientResponse, spec: RequestSpec): Effect.fn.Return<string, UpstreamError> {
   const settings = yield* UpstreamSettings;
-  const x: Exchange = {
-    spec,
-    first: firstHop(spec),
-    routeMs: spec.timeoutMs ?? settings.timeoutMs,
-    retries: 0,
-    stats: statFor(ctx.stats, spec.source),
-    started: yield* Clock.currentTimeMillis,
-  };
+  const x = exchangeFor(ctx, spec, settings, yield* Clock.currentTimeMillis, 0);
   const r = yield* readText(x, res);
   return r._tag === "value" ? r.value : yield* fail(spec, r.reason, r.message, res.status);
 });
@@ -597,14 +595,7 @@ const scanResponse = Effect.fn("core.scanResponse")(function* (
   push: (chunk: Uint8Array) => boolean,
 ): Effect.fn.Return<Scanned, UpstreamError> {
   const settings = yield* UpstreamSettings;
-  const x: Exchange = {
-    spec,
-    first: firstHop(spec),
-    routeMs: spec.timeoutMs ?? settings.timeoutMs,
-    retries: 0,
-    stats: statFor(ctx.stats, spec.source),
-    started: yield* Clock.currentTimeMillis,
-  };
+  const x = exchangeFor(ctx, spec, settings, yield* Clock.currentTimeMillis, 0);
   const body = bodyOf(res);
   if (!body) return { bytes: 0, stopped: false, over: false };
   const max = spec.maxBytes ?? settings.maxBytes;
