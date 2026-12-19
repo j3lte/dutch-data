@@ -311,6 +311,15 @@ const indelingen = Effect.fn("cbs.indelingen")(function* (years: readonly number
   const pick = yield* pickYears(years);
   const tableYears = [...new Set(pick.values())];
   const loaded = yield* Effect.forEach(tableYears, (ty) => Effect.map(gebiedenTable(ty), (t) => indeling(t.rows, to, t.tabel, ty)), { concurrency: 2 });
+  // An old Gebieden in Nederland lacks some groups (no veiligheidsregio or GGD before ~2010): empty rows would look like an answer
+  const none = loaded.filter((x) => x.members.size === 0);
+  if (none.length)
+    return yield* Effect.fail(
+      inputError(
+        `The Gebieden in Nederland of ${none.map((x) => x.year).join(", ")} (${none.map((x) => x.tabel).join(", ")}) has no ${to} regions`,
+        "Pick another aggregateTo (provincie and corop exist in every year) or other periods; cbs_region lists the groups of a year.",
+      ),
+    );
   const byTable = new Map(loaded.map((x) => [x.year, x]));
   const out = new Map<number, Indeling>();
   for (const [y, ty] of pick) out.set(y, byTable.get(ty) as Indeling);

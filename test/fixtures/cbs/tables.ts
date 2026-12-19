@@ -373,9 +373,9 @@ export const GEBIEDEN_FUTURE = gebiedenTable("99999NED", "2099");
  * and the v4 twin (2003-2012; 1996 has none) lists its metadata but answers 404 on Observations.
  */
 const OLD_ROWS: Record<string, Record<string, string | number>> = {
-  "0344": { PV0001: "26", PV0002: "Utrecht", CR0001: "21", CR0002: "Utrecht", INW: "  270000" },
-  "0307": { PV0001: "26", PV0002: "Utrecht", CR0001: "21", CR0002: "Utrecht", INW: "  130000" },
-  "0363": { PV0001: "27", PV0002: "Noord-Holland", CR0001: "23", CR0002: "Groot-Amsterdam", INW: "  730000" },
+  "0344": { PV0001: "26", PV0002: "Utrecht", CR0001: "21", CR0002: "Utrecht", VR0001: "9", VR0002: "Utrecht", INW: "  270000" },
+  "0307": { PV0001: "26", PV0002: "Utrecht", CR0001: "21", CR0002: "Utrecht", VR0001: "9", VR0002: "Utrecht", INW: "  130000" },
+  "0363": { PV0001: "27", PV0002: "Noord-Holland", CR0001: "23", CR0002: "Groot-Amsterdam", VR0001: "13", VR0002: "Amsterdam-Amstelland", INW: "  730000" },
 };
 
 function oldGebiedenTable(id: string, year: string, dim: "RegioS" | "Gemeenten", backend: "v4" | "v3"): FakeTable {
@@ -403,11 +403,13 @@ function oldGebiedenTable(id: string, year: string, dim: "RegioS" | "Gemeenten",
       { id: "Naam_3", title: "Naam", group: "Provincies", type: "String" },
       { id: "Code_4", title: "Code", group: "COROP-gebieden", type: "String" },
       { id: "Naam_5", title: "Naam", group: "COROP-gebieden", type: "String" },
+      { id: "Code_7", title: "Code", group: "Veiligheidsregio's", type: "String" },
+      { id: "Naam_8", title: "Naam", group: "Veiligheidsregio's", type: "String" },
       { id: "Inwonertal_6", title: "Inwonertal", group: "Statistische gegevens", type: "String" },
     ],
     value(o) {
       const row = OLD_ROWS[o[dim] as string] ?? {};
-      const key = { Naam_1: "NAAM", Code_2: "PV0001", Naam_3: "PV0002", Code_4: "CR0001", Naam_5: "CR0002", Inwonertal_6: "INW" }[o.Measure as string] ?? "";
+      const key = { Naam_1: "NAAM", Code_2: "PV0001", Naam_3: "PV0002", Code_4: "CR0001", Naam_5: "CR0002", Code_7: "VR0001", Naam_8: "VR0002", Inwonertal_6: "INW" }[o.Measure as string] ?? "";
       if (key === "NAAM") return (OLD_NAMES[o[dim] as string] ?? "").padEnd(20);
       return row[key] ?? null;
     },
@@ -418,6 +420,8 @@ const OLD_NAMES: Record<string, string> = { "0344": "Utrecht", "0307": "Amersfoo
 
 /** 2012: a v4 twin that answers 404 on Observations, dimension RegioS. */
 export const GEBIEDEN_2012 = oldGebiedenTable("81498NED", "2012", "RegioS", "v4");
+/** 2010: a v4 twin as 2012. */
+export const GEBIEDEN_2010 = oldGebiedenTable("80000NED", "2010", "RegioS", "v4");
 /** 2002: the same, but the dimension is called Gemeenten. */
 export const GEBIEDEN_2002 = oldGebiedenTable("60049GIN", "2002", "Gemeenten", "v4");
 /** 1996: no v4 twin at all. */
@@ -628,11 +632,33 @@ export const MISDRIJVEN_1996: FakeTable = {
   period: "1996",
 };
 
+/** 2010 per gemeente with a national total that is the sum of the gemeenten (aggregateTo must reproduce it). */
+const MISDRIJF_2010: Record<string, number> = { NL01: 1000, GM0344: 100, GM0307: 50, GM0363: 850 };
+
+export const MISDRIJVEN_2010: FakeTable = {
+  id: "85996NED",
+  title: "Misdrijven per gemeente 2010",
+  backend: "v4",
+  dims: [
+    {
+      id: "RegioS",
+      kind: "GeoDimension",
+      codes: [{ id: "NL01", title: "Nederland" }, ...["GM0344", "GM0307", "GM0363"].map((id) => ({ id, title: id }))],
+    },
+    { id: "Perioden", kind: "TimeDimension", codes: [{ id: "2010JJ00", title: "2010" }] },
+  ],
+  measures: [{ id: "M1", title: "Misdrijven", unit: "aantal" }],
+  value(o) {
+    return MISDRIJF_2010[o.RegioS as string] ?? null;
+  },
+};
+
 export const ALL_TABLES: FakeTable[] = [
   BIJSTAND,
   MISDRIJVEN,
   MISDRIJVEN_2025,
   MISDRIJVEN_1996,
+  MISDRIJVEN_2010,
   BEVOLKING,
   HERKOMST,
   ONTWIKKELING,
@@ -644,6 +670,7 @@ export const ALL_TABLES: FakeTable[] = [
   GEBIEDEN_2025,
   GEBIEDEN_FUTURE,
   GEBIEDEN_2012,
+  GEBIEDEN_2010,
   GEBIEDEN_2002,
   GEBIEDEN_1996,
   POLITIE,

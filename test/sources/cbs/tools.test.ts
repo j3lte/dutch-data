@@ -1309,6 +1309,27 @@ describe("aggregateTo", () => {
     expect(calls.slice(n).filter((c) => c.url.includes("GIR96")).length).toBe(est.gebiedenRequests);
     expect(r.rijen.map((x) => [x.RegioS, x.aantalGemeenten])).toEqual([["PV26", 2], ["PV27", 1]]);
   });
+  test("2010 (old Gebieden, v3 codes): provincie sums add up to the national figure", async () => {
+    const q = { table: "85996NED", measures: "M1", period: "2010" };
+    const r = await call("cbs_query", { ...q, aggregateTo: "provincie" });
+    expect(r.rijen.map((x) => [x.RegioS, x.RegioS_titel, x.aantalGemeenten, x.misdrijven])).toEqual([
+      ["PV26", "Utrecht", 2, 150],
+      ["PV27", "Noord-Holland", 1, 850],
+    ]);
+    const nl = await call("cbs_query", { ...q, region: "NL01" });
+    const total = r.rijen.reduce((a, x) => a + Number(x.misdrijven), 0);
+    expect(total).toBe(nl.rijen[0]?.misdrijven as number);
+    expect(total).toBe(1000);
+    expect(r.aggregatie?.indeling).toEqual(["80000NED (Gebieden in Nederland 2010)"]);
+    expect(r.aggregatie?.ontbrekend).toBeUndefined();
+    const c = await call("cbs_query", { ...q, aggregateTo: "corop" });
+    expect(c.rijen.map((x) => [x.RegioS, x.misdrijven])).toEqual([["CR21", 150], ["CR23", 850]]);
+  });
+  test("2010: a group the old Gebieden lacks (ggd) is refused with a hint, not empty rows", async () => {
+    const e = await call("cbs_query", { table: "85996NED", measures: "M1", period: "2010", aggregateTo: "ggd" }).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(ToolInputError);
+    expect((e as ToolInputError).message).toMatch(/no ggd regions/);
+  });
   test("refused before any data request: a rate measure, a provincie selection, no region dimension, top over two periods", async () => {
     await call("cbs_table_info", { table: "85999NED" });
     const n = observationCalls().length;
