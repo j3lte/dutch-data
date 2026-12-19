@@ -626,6 +626,7 @@ describe("cached summed cells", () => {
       useRoute(fakePolitie([republished({ time: "09:30:00", measures: [{ id: "GeregistreerdeMisdrijven_1", title: "Misdrijven (herzien)" }] })]));
       const after = await crimes();
       expect(dataCalls()).toBeGreaterThan(0);
+      expect((await stored("cells:")).length).toBe(2); // one entry per published stamp
       expect(Object.keys(before.rijen[0] ?? {})).toContain("geregistreerde_misdrijven");
       expect(Object.keys(after.rijen[0] ?? {})).toContain("misdrijven_herzien");
       expect(Object.keys(after.rijen[0] ?? {})).not.toContain("geregistreerde_misdrijven");
