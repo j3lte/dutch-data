@@ -18,7 +18,7 @@ import { source } from "../../../src/sources/cbs/index.ts";
 import { getMeta } from "../../../src/sources/cbs/meta.ts";
 import type { Result } from "../../../src/sources/cbs/types.ts";
 import { fakeCbs } from "../../fixtures/cbs/fake.ts";
-import { ALL_TABLES } from "../../fixtures/cbs/tables.ts";
+import { ALL_TABLES, POLITIE } from "../../fixtures/cbs/tables.ts";
 import { json, testSession, type FetchCall, type Route, type TestSession } from "../../support/effect.ts";
 import { expectParity } from "../../support/parity.ts";
 
@@ -1245,5 +1245,33 @@ describe("aggregateTo", () => {
     expect(observationCalls().length).toBe(n);
     const e = await outcome("cbs_query", { ...Q, measures: "M2" });
     expect(e.text).toContain("aggregateTo sums counts");
+  });
+});
+
+describe("v3 CategoryGroups are requested once per table", () => {
+  const five = (): typeof POLITIE => ({
+    ...POLITIE,
+    id: "47099NED",
+    dims: [
+      ...POLITIE.dims,
+      { id: "Extra1", kind: "Dimension", codes: [{ id: "A", title: "A" }] },
+      { id: "Extra2", kind: "Dimension", codes: [{ id: "B", title: "B" }] },
+    ],
+  });
+  test("a cold v3 table with 5 dimensions requests CategoryGroups once", async () => {
+    const t = five();
+    route = fakeCbs([...ALL_TABLES, t]);
+    for (const d of t.dims) await call("cbs_codes", { table: t.id, dimension: d.id });
+    expect(calls.filter((c) => c.url.includes("/CategoryGroups")).length).toBe(1);
+    // warm: no more requests
+    const n = calls.length;
+    for (const d of t.dims) await call("cbs_codes", { table: t.id, dimension: d.id });
+    expect(calls.length).toBe(n);
+  });
+  test("the dimensions asked in parallel share one CategoryGroups request", async () => {
+    const t = five();
+    route = fakeCbs([...ALL_TABLES, t]);
+    await session.run(Effect.all(t.dims.map((d) => callE("cbs_codes", { table: t.id, dimension: d.id })), { concurrency: "unbounded" }));
+    expect(calls.filter((c) => c.url.includes("/CategoryGroups")).length).toBe(1);
   });
 });

@@ -149,7 +149,7 @@ interface Optional<T> {
 }
 
 /** An optional metadata part: a failed fetch counts as empty (measure groups only label columns), partial unless definitive. */
-function optional<T>(fetch: Effect.Effect<T, CbsError, Upstream>, empty: T): Effect.Effect<Optional<T>, never, Upstream> {
+function optional<T, R>(fetch: Effect.Effect<T, CbsError, R>, empty: T): Effect.Effect<Optional<T>, never, R> {
   return Effect.match(fetch, { onSuccess: (value): Optional<T> => ({ value, partial: false }), onFailure: (e): Optional<T> => ({ value: empty, partial: !definitive(e) }) });
 }
 
@@ -304,7 +304,7 @@ interface StoredCodes extends CodeList {
 export const getCodes = Effect.fn("cbs.getCodes")(function* (meta: Meta, dimId: string): Effect.fn.Return<CodeList, CbsError | ToolInputError, Upstream | Cache> {
   const d = meta.dims.find((x) => x.id === dimId); // a handful of dimensions
   if (!d) return yield* inputError(`${meta.id} has no dimension ${dimId}`, `Dimensions: ${meta.dims.map((x) => x.id).join(", ")} (see cbs_table_info).`);
-  const stored = yield* cachedMeta<StoredCodes, CbsError, Upstream>(
+  const stored = yield* cachedMeta<StoredCodes, CbsError, Upstream | Cache>(
     `codes2:${meta.backend}:${meta.id}:${dimId}`,
     (v) => v.modified === meta.modified && !v.partial,
     meta.backend === "v4" ? codesV4(meta, d) : codesV3(meta, d),
@@ -361,17 +361,27 @@ function v3Select(d: Dim): string {
   return d.kind === "GeoDetailDimension" ? "Key,Title" : "Key,Title,CategoryGroupID";
 }
 
-const codesV3 = Effect.fn("cbs.codesV3")(function* (meta: Meta, d: Dim): Effect.fn.Return<StoredCodes, CbsError, Upstream> {
+/** The table's CategoryGroups (all dimensions), one cached entry: a table with five dimensions asks once, not five times. */
+function groupsV3(meta: Meta): Effect.Effect<RawRow[], CbsError, Upstream | Cache> {
+  const fetch = Effect.map(cbsJson<ODataPage<RawRow>>(`${meta.host}/ODataApi/OData/${meta.id}/CategoryGroups?$format=json`), (p) => ({ modified: meta.modified, rows: p.value }));
+  // a failure propagates out of the cached effect: nothing is stored, the caller classifies it
+  return Effect.map(
+    cachedMeta<{ modified: string; rows: RawRow[] }, CbsError, Upstream>(`groups:v3:${meta.id}`, (v) => v.modified === meta.modified, fetch),
+    (v) => v.rows,
+  );
+}
+
+const codesV3 = Effect.fn("cbs.codesV3")(function* (meta: Meta, d: Dim): Effect.fn.Return<StoredCodes, CbsError, Upstream | Cache> {
   const api = `${meta.host}/ODataApi/OData/${meta.id}`;
   const [codes, cg, gone] = yield* Effect.all(
     [
       v3Fetch<RawRow>(`${api}/${d.id}${qs({ $select: v3Select(d), $format: "json" })}`, CBS),
-      optional(cbsJson<ODataPage<RawRow>>(`${api}/CategoryGroups?$format=json`), { value: [] }),
+      optional(groupsV3(meta), []),
       abolished(d, Effect.map(cbsJson<ODataPage<RawRow>>(`${api}/${d.id}${qs({ $filter: ABOLISHED_FILTER, $select: "Key", $format: "json" })}`), (p) => p.value), "Key"),
     ],
     { concurrency: "unbounded" },
   );
-  const out = v3Codes(meta, d, codes, cg.value.value, gone.value);
+  const out = v3Codes(meta, d, codes, cg.value, gone.value);
   if (cg.partial || gone.partial) out.partial = true;
   return out;
 });
