@@ -12,7 +12,10 @@ import { json, type FetchCall } from "../../support/effect.ts";
 import { Effect } from "effect";
 import { CacheStore } from "../../../src/core/cache/store.ts";
 import { CAP } from "../../../src/sources/politie/client.ts";
-import { checkFeedBudget, estimateRows, MAX_ROWS, useFeed } from "../../../src/sources/politie/query.ts";
+import { and } from "../../../src/lib/odata.ts";
+import { rowsUrl } from "../../../src/sources/politie/client.ts";
+import { periodFilter } from "../../../src/sources/politie/selection.ts";
+import { checkFeedBudget, estimateRows, geoClause, MAX_ROWS, MAX_URL, splitRegions, useFeed } from "../../../src/sources/politie/query.ts";
 import { call, h, inputError, outcome, useRoute, useSession } from "./harness.ts";
 
 type Row = Record<string, unknown>;
@@ -653,6 +656,43 @@ describe("straight to the feed", () => {
     // 1 category, 1 period key: the estimate is the number of regions
     const geos = Array.from({ length: rows }, (_, i) => ({ code: `BU${i}`, naam: "", kind: "BU" }));
     expect(useFeed({ geos }, 1, null)).toBe(feed);
+  });
+});
+
+describe("request URL length", () => {
+  const months = Array.from({ length: 179 }, (_, i) => `${2012 + Math.floor(i / 12)}MM${String(i % 12 + 1).padStart(2, "0")}`);
+  // the longest list of buurt codes a 2 000-character `regions` argument holds ("BU03440001," = 11 characters)
+  const geos = Array.from({ length: 181 }, (_, i) => ({ code: `BU0344${String(i).padStart(4, "0")}`, naam: "", kind: "BU" }));
+  const base = { ds: "misdrijven" as const };
+  const urlOf = (part: { geos?: typeof geos }): string =>
+    rowsUrl("47022NED", "TypedDataSet", { $filter: and(geoClause("WijkenEnBuurten", { ...base, ...part }), periodFilter(months)), $select: "WijkenEnBuurten,SoortMisdrijf,Perioden,GeregistreerdeMisdrijven_1" });
+
+  test("181 buurten × 179 months in one request is over the host limit (reproduced: about 14 KB, dataderden refuses 8 069)", () => {
+    expect(urlOf({ geos }).length).toBeGreaterThan(14_000);
+    expect(MAX_URL).toBeLessThan(8_069);
+  });
+
+  test("the regions are split so every request URL is within MAX_URL, covering each region once", () => {
+    const parts = splitRegions({ ...base, geos }, urlOf);
+    expect(parts.length).toBeGreaterThan(1);
+    for (const p of parts) expect(urlOf(p).length).toBeLessThanOrEqual(MAX_URL);
+    expect(parts.flatMap((p) => (p.geos ?? []).map((g) => g.code)).sort()).toEqual(geos.map((g) => g.code));
+  });
+
+  test("the same regions in another order split the same way", () => {
+    const a = splitRegions({ ...base, geos }, urlOf);
+    const b = splitRegions({ ...base, geos: [...geos].reverse() }, urlOf);
+    expect(b.map((p) => p.geos?.map((g) => g.code))).toEqual(a.map((p) => p.geos?.map((g) => g.code)));
+  });
+
+  test("a URL that fits, or no listed regions, stays one request", () => {
+    expect(splitRegions({ ...base, geos: geos.slice(0, 10) }, urlOf).length).toBe(1);
+    expect(splitRegions({ ...base, prefix: "BU" }, urlOf).length).toBe(1);
+  });
+
+  test("the maximum: 2 000 characters of codes always fit in MAX_URL-sized parts", () => {
+    // every part holds at least one region, and a single region's URL is far under the limit
+    expect(urlOf({ geos: geos.slice(0, 1) }).length).toBeLessThan(MAX_URL);
   });
 });
 

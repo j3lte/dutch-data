@@ -237,6 +237,34 @@ export function checkFeedBudget(est: number): void {
   );
 }
 
+/**
+ * Longest request URL sent to dataderden: it answers 7 309 characters and refuses 8 069 with HTTP 400 "request headers
+ * too long" (probed 2026-12-19, period OR-lists on 47022NED; a 179-month filter alone is about 6.9 KB).
+ */
+export const MAX_URL = 7_300;
+
+/**
+ * The query split on its listed regions so every request URL is at most MAX_URL characters (about 180 buurten with
+ * 179 months would be 14 KB in one). Regions are sorted, so the same set splits the same way. One part when it fits, when no
+ * regions are listed, or when a single region already exceeds it (periods and categories cannot be split here).
+ */
+export function splitRegions(q: QuerySpec, urlOf: (part: QuerySpec) => string): QuerySpec[] {
+  const geos = q.geos;
+  if (!geos || geos.length < 2 || urlOf(q).length <= MAX_URL) return [q];
+  const sorted = [...geos].sort((a, b) => a.code.localeCompare(b.code));
+  const parts: Geo[][] = [];
+  let cur: Geo[] = [];
+  for (const g of sorted) {
+    if (cur.length && urlOf({ ...q, geos: [...cur, g] }).length > MAX_URL) {
+      parts.push(cur);
+      cur = [];
+    }
+    cur.push(g);
+  }
+  parts.push(cur);
+  return parts.map((x) => ({ ...q, geos: x }));
+}
+
 /** Geo clause: the listed codes (padded keys), else every code with the prefix. */
 export function geoClause(gk: string, q: QuerySpec): string | undefined {
   // sorted: the same regions in another order are the same request (and the same cache entry)
@@ -514,12 +542,18 @@ export const query = Effect.fn("politie.query")(function* (q: QuerySpec): PolFn<
   yield* fromPure(() => checkRowCount(q, groups.size, cats));
   const keys = [...groups.values()].flat();
   yield* fromPure(() => checkFeedBudget(estimateRows(q, keys.length, cats)));
-  const f = and(geoClause(gk, q), catClause(ck, cats, nCats), periodFilter(keys));
+  const cc = catClause(ck, cats, nCats);
+  const pf = periodFilter(keys);
   const sel = [gk, ck, "Perioden", ...tps.map((p) => p.Key)].filter(Boolean).join(",");
   const tkeys = tps.map((p) => ({ key: p.Key, out: slug(p.Title), pct: p.Unit === "%" }));
   const p2g = periodIndex(groups);
-  const apiUrl = rowsUrl(t, "TypedDataSet", { $filter: f, $select: sel });
-  const stored = yield* derivedRows<RawRow, StoredSums>(apiUrl, cellsKey(apiUrl, p2g), DATA_TTL, (data) => packSums(sumRows(data, { gk, ck, p2g, catTitle: catTitles(cats), tkeys })), useFeed(q, keys.length, cats));
+  const urlOf = (part: QuerySpec): string => rowsUrl(t, "TypedDataSet", { $filter: and(geoClause(gk, part), cc, pf), $select: sel });
+  const derive = (data: RawRow[]): StoredSums => packSums(sumRows(data, { gk, ck, p2g, catTitle: catTitles(cats), tkeys }));
+  const parts = yield* Effect.forEach(splitRegions(q, urlOf), (part) => {
+    const apiUrl = urlOf(part);
+    return derivedRows<RawRow, StoredSums>(apiUrl, cellsKey(apiUrl, p2g), DATA_TTL, derive, useFeed(part, keys.length, cats));
+  });
+  const stored: StoredSums = { entries: parts.flatMap((x) => x.entries) };
   const sums = unpackSums(stored, tkeys);
   const titles = yield* regionTitles(t, q, sums.cells.values());
   const { cells, onvolledig, partial } = finishCells(sums, { titles, groups, tkeys });
