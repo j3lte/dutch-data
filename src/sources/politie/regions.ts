@@ -39,6 +39,7 @@ export const DATASETS: Readonly<Record<DatasetName, Dataset>> = {
 
 export const LEVELS = ["nederland", "landsdeel", "provincie", "gemeente", "eenheid", "woonplaats", "wijk", "buurt"] as const;
 export type Level = (typeof LEVELS)[number];
+// Not shared with cbs/tables.ts LEVEL_PREFIX: that one has corop but lacks nederland and eenheid.
 const LEVEL_PREFIX: Readonly<Record<Level, string>> = {
   nederland: "NL",
   landsdeel: "LD",

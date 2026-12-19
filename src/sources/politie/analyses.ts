@@ -297,7 +297,7 @@ export interface AreaRow {
   gemeente?: string | null;
 }
 
-/** Default minimum inhabitants for a per-1000 rate by level (wijk/buurt 500, gemeente 5000); others 0. */
+/** Default minimum inhabitants for a per-1000 rate by level (wijk/buurt 500, gemeente 5000); others 0. Same values as cbs/rates.ts DEFAULT_MIN, which is not exported (cbs is off limits here), so kept separate. */
 const MIN_INHABITANTS: Readonly<Record<string, number>> = { WK: 500, BU: 500, GM: 5000 };
 
 /** The areas to compare: every area of the level, or those inside `within`. */
