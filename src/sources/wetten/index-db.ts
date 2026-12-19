@@ -804,9 +804,12 @@ function searchArtikelen(db: SqliteDb, fts: boolean, bwbId: string, xmlUrl: stri
   if (words.length === 0) return [];
   const law = "JOIN laws l ON l.xml_url = a.xml_url AND l.bwb_id = ?";
   if (fts) {
+    // a law's rows were inserted in one transaction, so their ids are one range: bounding the rowid keeps MATCH from
+    // walking every law's hits before the xml_url filter (EXPLAIN: `INDEX 0:M2><`); the xml_url test stays for exactness
     const sql = `SELECT ${A_COLS} FROM artikelen_fts JOIN artikelen a ON a.id = artikelen_fts.rowid ${law}
-      WHERE artikelen_fts MATCH ? AND a.xml_url = ? ORDER BY a.seq`;
-    return db.prepare(sql).all<ArtikelRow>(bwbId, ftsMatch(words), xmlUrl).map(toArtikel);
+      WHERE artikelen_fts MATCH ? AND artikelen_fts.rowid BETWEEN (SELECT min(id) FROM artikelen WHERE xml_url = ?)
+        AND (SELECT max(id) FROM artikelen WHERE xml_url = ?) AND a.xml_url = ? ORDER BY a.seq`;
+    return db.prepare(sql).all<ArtikelRow>(bwbId, ftsMatch(words), xmlUrl, xmlUrl, xmlUrl).map(toArtikel);
   }
   const all = words.map(() => `AND ${A_HAY} LIKE ? ESCAPE '\\'`).join(" ");
   const sql = `SELECT ${A_COLS} FROM artikelen a ${law} WHERE a.xml_url = ? ${all} ORDER BY a.seq`;

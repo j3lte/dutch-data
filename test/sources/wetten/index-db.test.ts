@@ -454,6 +454,29 @@ describe("one artikel and read_at", () => {
   });
 });
 
+describe("searchArtikelen across laws", () => {
+  test("only the asked law answers, with the same word in laws stored before and after it", async () => {
+    const mk = (id: string): BwbVersion => version(id, `Wet ${id}`);
+    const t = (tekst: string): Toestand => ({ artikelen: [artikel("1", tekst), artikel("2", `${tekst} twee`)] });
+    const r = await runTest(
+      Effect.gen(function* () {
+        const db = yield* indexDb();
+        const [a, b, c] = [mk("BWBR0000001"), mk("BWBR0000002"), mk("BWBR0000003")] as [BwbVersion, BwbVersion, BwbVersion];
+        yield* db.putLaw(a, t("besluit alfa"));
+        yield* db.putLaw(b, t("besluit bravo"));
+        yield* db.putLaw(c, t("besluit charlie"));
+        const hit = (v: BwbVersion) => db.searchArtikelen(v.bwbId, v.xmlUrl, "besluit");
+        return { a: yield* hit(a), b: yield* hit(b), c: yield* hit(c), wrong: yield* db.searchArtikelen(a.bwbId, b.xmlUrl, "besluit"), none: yield* db.searchArtikelen("BWBR9", "https://x.test/none.xml", "besluit") };
+      }),
+    );
+    expect(r.a.map((x) => x.tekst)).toEqual(["besluit alfa", "besluit alfa twee"]);
+    expect(r.b.map((x) => x.tekst)).toEqual(["besluit bravo", "besluit bravo twee"]);
+    expect(r.c.map((x) => x.tekst)).toEqual(["besluit charlie", "besluit charlie twee"]);
+    expect(r.wrong).toEqual([]);
+    expect(r.none).toEqual([]);
+  });
+});
+
 describe("laws", () => {
   test("putLaw / getLaw round-trip, citeertitel into the index, searchArtikelen hits", async () => {
     const r = await runTest(
