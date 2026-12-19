@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import * as zlib from "node:zlib";
 import { COMPRESS_FROM, decodeBody, encodeBody, writeCodec } from "../../src/core/cache/codec.ts";
+
+/** Bun 1.2.0 has no zstd in node:zlib: the cases that force it are skipped there. */
+const HAS_ZSTD = typeof zlib.zstdCompressSync === "function" && typeof zlib.zstdDecompressSync === "function";
+const zstdTest = test.skipIf(!HAS_ZSTD);
 
 /** JSON-ish text of exactly `bytes` UTF-8 bytes (ASCII only). */
 function text(bytes: number): string {
@@ -54,13 +59,15 @@ describe("cache codec", () => {
     expect(decodeBody(enc.data, enc.codec, enc.rawBytes + 1)).toBeUndefined();
   });
 
-  test.each(["zstd", "gzip"] as const)("%s output longer than rawBytes is a miss, bounded by maxOutputLength", (codec) => {
-    const enc = encodeBody("0".repeat(50_000_000), codec);
-    expect((enc.data as Uint8Array).length).toBeLessThan(100_000);
-    expect(decodeBody(enc.data, codec, 10)).toBeUndefined();
-    expect(decodeBody(enc.data, codec, 0)).toBeUndefined();
-    expect(decodeBody(enc.data, codec, enc.rawBytes)?.length).toBe(50_000_000);
-  });
+  for (const codec of ["zstd", "gzip"] as const) {
+    (codec === "zstd" ? zstdTest : test)(`${codec} output longer than rawBytes is a miss, bounded by maxOutputLength`, () => {
+      const enc = encodeBody("0".repeat(50_000_000), codec);
+      expect((enc.data as Uint8Array).length).toBeLessThan(100_000);
+      expect(decodeBody(enc.data, codec, 10)).toBeUndefined();
+      expect(decodeBody(enc.data, codec, 0)).toBeUndefined();
+      expect(decodeBody(enc.data, codec, enc.rawBytes)?.length).toBe(50_000_000);
+    });
+  }
 
   test("none decodes only a string of rawBytes length", () => {
     expect(decodeBody("abc", "none", 3)).toBe("abc");
@@ -68,7 +75,7 @@ describe("cache codec", () => {
     expect(decodeBody(new Uint8Array(3), "none", 3)).toBeUndefined();
   });
 
-  test("zstd without runtime support is unreadable, gzip still reads", () => {
+  zstdTest("zstd without runtime support is unreadable, gzip still reads", () => {
     const t = text(10_000);
     const z = encodeBody(t, "zstd");
     expect(z.codec).toBe("zstd");

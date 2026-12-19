@@ -1,9 +1,10 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { chmodSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Context, Effect, Exit, Fiber, Ref } from "effect";
 import { TestClock } from "effect/testing";
+import * as codec from "../../src/core/cache/codec.ts";
 import { Cache, type CacheRoute } from "../../src/core/cache/cache.ts";
 import { CacheStore } from "../../src/core/cache/store.ts";
 import { StaleNotes, staleLimitSeconds, staleLine, type StaleNote } from "../../src/core/cache/stale.ts";
@@ -125,21 +126,22 @@ describe("Cache.cached", () => {
         const store = yield* CacheStore;
         const put = (key: string, body: string) =>
           store.put("tk", { key, body, fetchedAt: START - 2 * MIN, freshUntil: START - MIN, staleUntil: START + 60 * MIN });
-        // valid runs on every decoded row (and on a fetched value, 7 here), so the stored values' calls count decodes
-        let decodes = 0;
-        const valid = (v: number): boolean => {
-          if (v !== 7) decodes++;
-          return true;
-        };
-        yield* put("a", "5");
-        expect(yield* cache.cached(route({ key: "a", valid }), Effect.succeed(7))).toBe(7);
-        expect(decodes).toBe(0);
-        // a body that is not JSON costs nothing either
-        yield* put("b", "not json");
-        expect(yield* cache.cached(route({ key: "b" }), Effect.succeed(8))).toBe(8);
-        yield* put("c", "6");
-        expect(yield* cache.cached(route({ key: "c", valid }), Effect.fail(upstream503()))).toBe(6);
-        expect(decodes).toBe(1);
+        // count real decodes: the spy wraps codec.decodeBody, which Row.read calls on first use only
+        const spy = spyOn(codec, "decodeBody");
+        try {
+          yield* put("a", "5");
+          expect(yield* cache.cached(route({ key: "a", valid: () => true }), Effect.succeed(7))).toBe(7);
+          expect(spy).toHaveBeenCalledTimes(0);
+          // a body that is not JSON costs nothing either
+          yield* put("b", "not json");
+          expect(yield* cache.cached(route({ key: "b" }), Effect.succeed(8))).toBe(8);
+          expect(spy).toHaveBeenCalledTimes(0);
+          yield* put("c", "6");
+          expect(yield* cache.cached(route({ key: "c", valid: () => true }), Effect.fail(upstream503()))).toBe(6);
+          expect(spy).toHaveBeenCalledTimes(1);
+        } finally {
+          spy.mockRestore();
+        }
         // a row failing valid is no fallback
         const err = yield* Effect.flip(cache.cached(route({ key: "c", valid: () => false }), Effect.fail(upstream503())));
         expect(err).toBeInstanceOf(UpstreamError);

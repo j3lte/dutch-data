@@ -291,7 +291,7 @@ describe("catalog tools", () => {
         const row = yield* store.get(SOURCE, key);
         expect(row).toBeDefined();
         const now = yield* Clock.currentTimeMillis;
-        yield* store.put(SOURCE, { ...row!, fetchedAt: now - 2 * 3_600_000, freshUntil: now - 3_600_000, staleUntil: now + 3_600_000 });
+        yield* store.put(SOURCE, { ...row!, body: row!.read()!, fetchedAt: now - 2 * 3_600_000, freshUntil: now - 3_600_000, staleUntil: now + 3_600_000 });
         down = true;
         const second = yield* runTool(tool("overheid_search_datasets"), input, opts);
         return { first, second };

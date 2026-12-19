@@ -392,6 +392,26 @@ describe("rechtspraak_ruling", () => {
     expect(meta.tekst).toBeUndefined();
     expect(meta.datum).toBe("2024-07-02");
   });
+  test.each([
+    ["an unknown codec", "'{}'", "json", "brotli", 2],
+    ["a row of kind text", "'{}'", "text", "none", 2],
+  ])("a stored full document that cannot be read (%s) counts as missing: metaOnly fetches", async (_name, body, kind, codec, rawBytes) => {
+    const e = "ECLI:NL:HR:2024:1000";
+    const { meta, fetched } = await runTest(
+      Effect.gen(function* () {
+        const store = yield* CacheStore;
+        const until = (yield* Clock.currentTimeMillis) + 3_600_000;
+        yield* store
+          .query(SOURCE, `INSERT OR REPLACE INTO entries VALUES ('doc:${e}', ${body}, '${kind}', '${codec}', ${rawBytes}, 0, ${until}, ${until}, 2)`)
+          .pipe(Effect.orDie);
+        const meta = yield* callE("rechtspraak_ruling", { ecli: [e], metaOnly: true });
+        return { meta, fetched: world().calls.filter((c) => c.url.includes("/uitspraken/content")).length };
+      }),
+      { route: routes() },
+    );
+    expect(fetched).toBe(1);
+    expect(meta.datum).toBe("2024-07-02");
+  });
   test("unknown ECLI (404) stays not found, even with a stored copy past its TTL: a 404 never falls back", async () => {
     const e = "ECLI:NL:HR:1900:99999";
     const doc = { ecli: e, type: "Uitspraak", instantie: "Hoge Raad", relaties: [], vindplaatsen: [], zaaknummers: [], procedures: [], rechtsgebieden: [], tekst: "oud" };
