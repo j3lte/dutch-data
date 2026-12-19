@@ -369,6 +369,51 @@ describe("v4 URL length budget", () => {
     expect(naive.urls.length).toBeGreaterThan(p.urls.length);
   });
 
+  test("dropping covered codes loses no rows and fetches none twice", async () => {
+    const others = Array.from({ length: 450 }, (_, i) => buurt(344, i));
+    const all = [...amsterdam, ...others];
+    const lists = cl(all);
+    const q = query({ prefix: ["BU0363"], codes: all });
+    let emitted = 0;
+    // an upstream that answers every row the filter matches: listed codes and startswith prefixes
+    const route: Route = (url) => {
+      const f = url.searchParams.get("$filter") ?? "";
+      const listed = new Set([...f.matchAll(/'(BU\d{8})'/g)].map((m) => m[1] as string));
+      const pre = [...f.matchAll(/startswith\(WijkenEnBuurten,'(BU\d{4})'\)/g)].map((m) => m[1] as string);
+      const hit = all.filter((id) => listed.has(id) || pre.some((x) => id.startsWith(x)));
+      const value = hit.flatMap((id) => ["2024JJ00", "2025JJ00"].map((Perioden) => ({ WijkenEnBuurten: id, Perioden, Value: Number(id.slice(2)) })));
+      emitted += value.length;
+      return json({ value });
+    };
+    const r = await runTest(run(q, { ...compile(q, lists), cls: lists }), { route });
+    expect(emitted).toBe(all.length * 2); // every observation once
+    expect(r.rijen.length).toBe(all.length * 2);
+    expect(new Set(r.rijen.map((x) => `${x.WijkenEnBuurten}|${x.Perioden}`)).size).toBe(all.length * 2);
+  });
+
+  test("the v3 guard counts the encoded URL: a chunk raw under 12 000 but encoded over goes to the ODataFeed", () => {
+    const geo3: Dim = { id: "G", title: "G", kind: "GeoDimension" };
+    const per3: Dim = { id: "P", title: "P", kind: "TimeDimension" };
+    const ids = Array.from({ length: 500 }, (_, i) => `BU${String(i).padStart(6, "0")}`);
+    const lists: Record<string, CodeList> = {
+      G: { codes: ids.map((id) => ({ id, title: id })), groups: [], width: 10 },
+      P: { codes: Array.from({ length: 40 }, (_, i) => ({ id: `p${i}`, title: "p" })), groups: [] },
+    };
+    const v3q = (periods: number): Query => ({
+      meta: { id: "T", backend: "v3", host: "https://opendata.cbs.nl", catalog: "CBS", title: "T", modified: "", status: "", dims: [geo3, per3], measures, bron: "" },
+      sel: { G: { codes: ids }, P: { codes: Array.from({ length: periods }, (_, i) => `p${i}`) } },
+      measures,
+    });
+    // 30 periods: two chunks, the longer 11 715 raw / 13 167 encoded characters
+    const long = compile(v3q(30), lists);
+    expect(long.urls).toHaveLength(1);
+    expect(long.urls[0]).toContain("/ODataFeed/");
+    // 34 periods: the longer chunk is 10 516 raw / 11 828 encoded: still split
+    const short = compile(v3q(34), lists);
+    expect(short.urls.length).toBeGreaterThan(1);
+    expect(short.split).toBe("G");
+  });
+
   test("split names every dimension actually split: a page split, then a halving on another dimension", () => {
     const a: Dim = { id: "Alpha", title: "Alpha", kind: "Dimension" };
     const b: Dim = { id: "Beta", title: "Beta", kind: "Dimension" };

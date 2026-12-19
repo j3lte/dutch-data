@@ -47,7 +47,7 @@ export interface Plan {
   counts: Record<string, number>;
   /** Rows of the pivoted result before `top`: one per combination of the selected codes. */
   rows: number;
-  /** Dimension the request was split on. */
+  /** Dimensions the request was split on, comma-separated (v4 can split on several; v3 reports one). */
   split?: string;
 }
 
@@ -115,9 +115,11 @@ type SelMap = Record<string, Sel>;
 
 /**
  * Longest v4 request URL we send, measured as the host sees it (`urlLength`: quotes are sent as %27).
- * datasets.cbs.nl answers HTTP 414 above about 8 000 characters (measured live: 9 339 → 414, 8 139 → 200; 2026-12-19
- * on 86165NED, URLs whose `String.length` was 7 988 and 8 588 but that were about 10 100 and 10 800 on the wire,
- * both 414: the limit counts the encoded URL). The `v4Parallel` suffix (about 60 characters) fits inside the margin.
+ * The host's limit lies between 8 139 (HTTP 200) and 9 339 (414); 8 000 is the last safe bound below a proven 200.
+ * It is not recorded whether those two probes measured raw or encoded length. Later probes (2026-12-19, 86165NED)
+ * with a `String.length` of 7 988 and 8 588, about 10 100 and 10 800 encoded, both gave 414. After the fix,
+ * 86165NED `@GM0363` sends 2 chunks of 6 016 and 5 993 encoded characters, and both answer 200.
+ * The `v4Parallel` suffix (about 60 characters) fits inside the margin.
  */
 export const V4_URL_MAX = 8_000;
 
@@ -155,7 +157,7 @@ function compileV3(ctx: UrlContext, sizes: Sizes): Plan {
   const big = splitDim(q.sel, q.meta.dims, sizes.counts);
   if (!big) return { urls: [fallback], ...sizes };
   const urls = pageChunks(ctx, big, V3_CAP, sizes.estimate, q.sel).map((s) => requestUrl(ctx, s));
-  if (urls.length > MAX_REQUESTS || urls.some((u) => u.length > 12_000)) return { urls: [fallback], ...sizes };
+  if (urls.length > MAX_REQUESTS || urls.some((u) => urlLength(u) > 12_000)) return { urls: [fallback], ...sizes };
   return { urls, ...sizes, split: big.id };
 }
 

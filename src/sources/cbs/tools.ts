@@ -186,6 +186,7 @@ interface CountOnly {
   eenheid: string;
   requests: number;
   gebiedenRequests?: number;
+  /** Dimensions the request was split on, comma-separated (v3 reports one). */
   split?: string;
   urls?: string[];
 }
