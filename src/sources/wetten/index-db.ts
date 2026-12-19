@@ -421,6 +421,10 @@ const EXACT = "(lower(v.titel) = ? OR lower(coalesce(v.citeertitel, '')) = ? OR 
  */
 const NEAR =
   "((instr(' ' || lower(v.titel) || ' ', ' ' || ? || ' ') > 0 OR lower(v.titel) LIKE ? ESCAPE '\\') AND length(trim(v.titel)) - length(replace(trim(v.titel), ' ', '')) <= ?) DESC";
+/**
+ * The WHERE skips a conflict row that would not change: an UPDATE fires `versions_au` (FTS delete + insert), the cost of a
+ * catch-up over unchanged rows. `gen` is part of the conflict key, so an update never writes it. NULL-safe (IS NOT).
+ */
 const V_UPSERT = `INSERT INTO versions (gen, bwb_id, geldig_vanaf, geldig_tot, titel, citeertitel, afkorting, type, authority,
     rechtsgebied, overheidsdomein, zicht_vanaf, toestand_uri, xml_url, modified)
   VALUES (?, ?, ?, ?, ?, COALESCE(?, (SELECT citeertitel FROM laws WHERE xml_url = ?)), ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -428,7 +432,13 @@ const V_UPSERT = `INSERT INTO versions (gen, bwb_id, geldig_vanaf, geldig_tot, t
     citeertitel = COALESCE(excluded.citeertitel, versions.citeertitel), afkorting = COALESCE(excluded.afkorting, versions.afkorting),
     type = excluded.type, authority = excluded.authority, rechtsgebied = excluded.rechtsgebied,
     overheidsdomein = excluded.overheidsdomein, zicht_vanaf = excluded.zicht_vanaf, toestand_uri = excluded.toestand_uri,
-    xml_url = excluded.xml_url, modified = excluded.modified`;
+    xml_url = excluded.xml_url, modified = excluded.modified
+  WHERE geldig_tot IS NOT excluded.geldig_tot OR titel IS NOT excluded.titel
+    OR citeertitel IS NOT COALESCE(excluded.citeertitel, versions.citeertitel)
+    OR afkorting IS NOT COALESCE(excluded.afkorting, versions.afkorting)
+    OR type IS NOT excluded.type OR authority IS NOT excluded.authority OR rechtsgebied IS NOT excluded.rechtsgebied
+    OR overheidsdomein IS NOT excluded.overheidsdomein OR zicht_vanaf IS NOT excluded.zicht_vanaf
+    OR toestand_uri IS NOT excluded.toestand_uri OR xml_url IS NOT excluded.xml_url OR modified IS NOT excluded.modified`;
 
 interface VersionRow {
   bwb_id: string;

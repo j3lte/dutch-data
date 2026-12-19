@@ -153,6 +153,39 @@ describe("versions", () => {
     expect(r.after.length).toBeGreaterThan(0);
   });
 
+  test("an upsert of an unchanged row does not touch the row or its FTS entry; a changed column does", async () => {
+    const r = await runTest(
+      Effect.gen(function* () {
+        const file = join(world().cacheDir, INDEX_FILE);
+        const db = yield* indexDb();
+        const gen = yield* seed(db, [AWB, ...OTHERS]);
+        // a counter on every UPDATE of versions: the versions_au trigger (FTS delete + insert) fires with it
+        const raw = yield* Effect.promise(() => openDb(file));
+        raw.exec("CREATE TABLE touched (n INTEGER); CREATE TRIGGER touch_au AFTER UPDATE ON versions BEGIN INSERT INTO touched VALUES (NEW.id); END;");
+        const count = () => raw.prepare("SELECT count(*) AS n FROM touched").get<{ n: number }>()?.n ?? -1;
+        const ftsSize = () => raw.prepare("SELECT count(*) AS n FROM versions_fts_docsize").get<{ n: number }>()?.n ?? -1;
+        const sizeBefore = ftsSize();
+        yield* db.upsertVersions(gen, [AWB, ...OTHERS]);
+        const unchanged = count();
+        const other = OTHERS[0];
+        if (!other) throw new Error("fixture");
+        yield* db.upsertVersions(gen, [{ ...other, toestandUri: "https://example.test/other" }]);
+        const afterUri = count();
+        yield* db.upsertVersions(gen, [{ ...other, toestandUri: "https://example.test/other", geldigTot: "2030-01-01" }]);
+        const afterTot = count();
+        const hits = yield* db.search({ query: "rechterlijke", peildatum: "2026-12-18", max: 5 });
+        const sizeAfter = ftsSize();
+        raw.close();
+        return { unchanged, afterUri, afterTot, hits: hits.length, sizeBefore, sizeAfter };
+      }),
+    );
+    expect(r.unchanged).toBe(0);
+    expect(r.afterUri).toBe(1);
+    expect(r.afterTot).toBe(2);
+    expect(r.hits).toBe(1);
+    expect(r.sizeAfter).toBe(r.sizeBefore);
+  });
+
   test("a builder whose generation was taken over can neither write nor switch it in", async () => {
     const r = await runTest(
       Effect.gen(function* () {
