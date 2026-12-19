@@ -77,7 +77,9 @@ refused when regions × periods × bands exceeds maxRows: narrow regions or peri
 
 aggregateTo sums gemeente rows by the "Gebieden in Nederland" of each row's year, from 1996 on (earlier years are
 refused before any request; a year beyond the newest table takes the nearest, and `let` says so; a table without
-periods takes the year in its title). Only counts add up: a %, an average or an index would need each gemeente's denominator and is refused.
+periods takes the year in its title). A year without the asked region type gives no rows and a note naming it (refused
+only when no selected year has it). With compareTo or trend, regions are paired by code; a region present in only one
+period keeps its row with one side empty and is listed in the note only (no structured field). Only counts add up: a %, an average or an index would need each gemeente's denominator and is refused.
 A region is null when one of its gemeenten has no value in that period, and `aggregatie.ontbrekend` names them.
 With compareTo or trend columns, `aggregatie.ledenGewijzigd` lists regions whose area changed between the two periods:
 a gemeente moved in or out, or merged across the region border (Leerdam and Zederik into Vijfheerenlanden, VR Utrecht,
