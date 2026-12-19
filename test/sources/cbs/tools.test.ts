@@ -15,6 +15,7 @@ import type { ToolDef, ToolServices } from "../../../src/core/tool.ts";
 import { formatResult } from "../../../src/format.ts";
 import { CBS_MAX_BYTES, CBS_TIMEOUT_MS } from "../../../src/sources/cbs/http.ts";
 import { source } from "../../../src/sources/cbs/index.ts";
+import { getMeta } from "../../../src/sources/cbs/meta.ts";
 import type { Result } from "../../../src/sources/cbs/types.ts";
 import { fakeCbs } from "../../fixtures/cbs/fake.ts";
 import { ALL_TABLES } from "../../fixtures/cbs/tables.ts";
@@ -825,6 +826,44 @@ describe("degraded metadata is never stored", () => {
     expect(first.measures.every((m) => m.groep === null)).toBe(true);
     await info();
     expect(groupCalls("MeasureGroups")).toBe(1);
+  });
+  const codes = () => run("cbs_codes", { table: "03759ned", dimension: "RegioS" });
+  const abolishedCalls = () => calls.filter((c) => c.url.includes("Opgeheven")).length;
+
+  test("a refused abolished filter (500 not supported) is definitive: the code list is stored", async () => {
+    const healthy = fakeRoute();
+    route = (u, c) => (u.href.includes("Opgeheven") ? json({ error: { message: "Filter not supported" } }, 500) : healthy(u, c));
+    await codes();
+    expect(abolishedCalls()).toBe(1);
+    const n = calls.length;
+    await codes();
+    expect(calls.length).toBe(n);
+  });
+  test("an abolished filter that fails with a 503 is not stored: the next call asks again", async () => {
+    const healthy = fakeRoute();
+    route = (u, c) => (u.href.includes("Opgeheven") ? new Response("down", { status: 503 }) : healthy(u, c));
+    await codes();
+    expect(abolishedCalls()).toBe(1);
+    route = healthy;
+    await codes();
+    expect(abolishedCalls()).toBe(2);
+    await codes();
+    expect(abolishedCalls()).toBe(2);
+  });
+  test("a body that is not JSON on an optional part is partial, not stored", async () => {
+    const healthy = fakeRoute();
+    route = (u, c) => (u.href.includes("/MeasureGroups") ? new Response("<html>maintenance</html>", { status: 200, headers: { "content-type": "text/html" } }) : healthy(u, c));
+    await info();
+    route = healthy;
+    await info();
+    expect(groupCalls("MeasureGroups")).toBe(2);
+  });
+  test("getMeta hands callers a Meta without the partial marker", async () => {
+    const healthy = fakeRoute();
+    route = (u, c) => (u.href.includes("/MeasureGroups") ? new Response("down", { status: 503 }) : healthy(u, c));
+    const meta = await session.run(getMeta("37259ned").pipe(once));
+    expect(meta.id).toBe("37259ned");
+    expect("partial" in meta).toBe(false);
   });
   test("a v3 CategoryGroups request that fails keeps the code list out of the cache", async () => {
     const healthy = fakeRoute();

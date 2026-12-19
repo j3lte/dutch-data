@@ -125,11 +125,21 @@ interface V4Group {
   ParentId?: string | null;
 }
 
-/** A definitive answer: the server says no (a 4xx other than 408/429) or we refused the request. Nothing a retry would change. */
+/** Core's wording for a server that says it will not run the query (odata.ts `NOT_SUPPORTED`; src/core stays untouched). */
+const NOT_SUPPORTED = /not (allowed|supported|valid)/i;
+/** Core's refusal of a body that is not JSON (an HTML maintenance page): the server may be fine on the next try. */
+const INVALID_JSON = /^invalid JSON from /;
+
+/**
+ * A definitive answer: the server says no (a 4xx other than 408/429, or a 500 that calls the query unsupported) or we
+ * refused the request. Nothing a retry would change. A body that is not JSON is not definitive.
+ */
 function definitive(e: CbsError): boolean {
   if (!(e instanceof UpstreamError)) return false;
-  if (e.reason === "refused") return true;
-  return e.reason === "status" && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
+  if (e.reason === "refused") return !INVALID_JSON.test(e.message);
+  if (e.reason !== "status") return false;
+  if (e.status === 500) return NOT_SUPPORTED.test(e.message);
+  return e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
 }
 
 /** An optional part: what it gave, empty when it failed; `partial` when the failure may pass (so the result must not be stored). */
