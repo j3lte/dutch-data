@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { FIS, fairwayNames, fisList, operatingTimes } from "../../../src/sources/shared/fis.ts";
 import { UpstreamError } from "../../../src/core/errors.ts";
-import { json, runTest, text, world } from "../../support/effect.ts";
+import { json, runDriven, text, world } from "../../support/effect.ts";
 import type { Route } from "../../support/effect.ts";
 
 const C = { source: "rws", breakerKey: "rws-fis" };
@@ -69,14 +69,14 @@ function listCalls(): string[] {
 
 describe("fisList", () => {
   test("pages by 500 until TotalCount, after one geogeneration request", async () => {
-    const list = await runTest(fisList(C, "bridge"), { route: fis() });
+    const list = await runDriven(fisList(C, "bridge"), { route: fis() });
     expect(list).toHaveLength(1200);
     expect(listCalls()).toEqual(["5033/bridge@0", "5033/bridge@500", "5033/bridge@1000"]);
     expect(world().calls[1]?.url).toContain("count=500");
   });
 
   test("projection: our fields only, POINT is lon lat", async () => {
-    const [b] = await runTest(fisList(C, "bridge"), { route: fis({ bridges: 1 }) });
+    const [b] = await runDriven(fisList(C, "bridge"), { route: fis({ bridges: 1 }) });
     expect(b).toEqual({ id: 1000, naam: "Brug 0", soort: "bridge", vaarwegId: 9917, plaats: "Rotterdam", lat: 51.91, lon: 4.48, kanOpenen: true, afstandBediend: false, telefoon: "010-1234567", bedieningstijdenId: 32795, parentId: null, routeKm: 12.252 });
   });
 
@@ -85,20 +85,20 @@ describe("fisList", () => {
       u.pathname.endsWith("/geogeneration")
         ? json({ GeoGeneration: 1 })
         : json({ TotalCount: 1, Result: [{ Id: 1, Name: "Sluis", Geometry: "POLYGON ((5 52, 5.002 52, 5.002 52.002, 5 52.002, 5 52))" }] });
-    const [l] = await runTest(fisList(C, "lock"), { route });
+    const [l] = await runDriven(fisList(C, "lock"), { route });
     expect(l?.lat).toBeCloseTo(52.001, 3);
     expect(l?.lon).toBeCloseTo(5.001, 3);
   });
 
   test("410 for an old generation: fetch the generation again and retry once", async () => {
-    const list = await runTest(fisList(C, "bridge"), { route: fis({ gens: [5000, 5033], gone: 5000, bridges: 2 }) });
+    const list = await runDriven(fisList(C, "bridge"), { route: fis({ gens: [5000, 5033], gone: 5000, bridges: 2 }) });
     expect(list).toHaveLength(2);
     expect(world().calls.filter((c) => c.url.endsWith("/geogeneration"))).toHaveLength(2);
     expect(listCalls()).toEqual(["5000/bridge@0", "5033/bridge@0"]);
   });
 
   test("a second call in the same process makes no request", async () => {
-    await runTest(Effect.flatMap(fisList(C, "bridge"), () => fisList(C, "bridge")), { route: fis({ bridges: 2 }) });
+    await runDriven(Effect.flatMap(fisList(C, "bridge"), () => fisList(C, "bridge")), { route: fis({ bridges: 2 }) });
     expect(world().calls).toHaveLength(2);
   });
 });
@@ -109,7 +109,7 @@ describe("fisList: shape drift and generations", () => {
   }
 
   test("a page without a Result array is an UpstreamError naming FIS, not a crash", async () => {
-    const e = await runTest(Effect.flip(fisList(C, "bridge")), { route: only({ TotalCount: 3, Result: "x" }) });
+    const e = await runDriven(Effect.flip(fisList(C, "bridge")), { route: only({ TotalCount: 3, Result: "x" }) });
     expect(e).toBeInstanceOf(UpstreamError);
     expect(e.message).toContain("FIS");
   });
@@ -120,17 +120,17 @@ describe("fisList: shape drift and generations", () => {
       const offset = Number(u.searchParams.get("offset"));
       return json({ TotalCount: 1200, Result: offset === 0 ? Array.from({ length: 500 }, (_, i) => bridge(i)) : [] });
     };
-    const e = await runTest(Effect.flip(fisList(C, "bridge")), { route });
+    const e = await runDriven(Effect.flip(fisList(C, "bridge")), { route });
     expect(e).toBeInstanceOf(UpstreamError);
   });
 
   test("an empty list is an UpstreamError (never cached as 'no bridges')", async () => {
-    const e = await runTest(Effect.flip(fisList(C, "bridge")), { route: only({ TotalCount: 0, Result: [] }) });
+    const e = await runDriven(Effect.flip(fisList(C, "bridge")), { route: only({ TotalCount: 0, Result: [] }) });
     expect(e).toBeInstanceOf(UpstreamError);
   });
 
   test("after a 410 the new generation is kept: the next list asks for it directly", async () => {
-    await runTest(Effect.flatMap(fisList(C, "bridge"), () => fisList(C, "lock")), { route: fis({ gens: [5000, 5033], gone: 5000, bridges: 2 }) });
+    await runDriven(Effect.flatMap(fisList(C, "bridge"), () => fisList(C, "lock")), { route: fis({ gens: [5000, 5033], gone: 5000, bridges: 2 }) });
     expect(world().calls.filter((c) => c.url.endsWith("/geogeneration"))).toHaveLength(2);
     expect(listCalls()).toEqual(["5000/bridge@0", "5033/bridge@0", "5033/lock@0"]);
   });
@@ -138,7 +138,7 @@ describe("fisList: shape drift and generations", () => {
 
 describe("fairwayNames and operatingTimes", () => {
   test("fairway id → name (names repeat)", async () => {
-    const m = await runTest(fairwayNames(C), { route: fis() });
+    const m = await runDriven(fairwayNames(C), { route: fis() });
     expect([...m]).toEqual([
       [1, "Maas"],
       [2, "Maas"],
@@ -147,7 +147,7 @@ describe("fairwayNames and operatingTimes", () => {
   });
 
   test("schedules compacted: seasons by weekday, GEEN is no operation, holidays and exceptions kept", async () => {
-    const m = await runTest(operatingTimes(C, [32795, 999]), { route: fis() });
+    const m = await runDriven(operatingTimes(C, [32795, 999]), { route: fis() });
     expect(m.size).toBe(1);
     expect(m.get(32795)).toEqual({
       naam: "Bedientijden spoorbrug",

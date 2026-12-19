@@ -55,7 +55,7 @@ describe("documents", () => {
       if (url.pathname.endsWith("/resource")) return new Response(pdf, { headers: { "content-type": "application/pdf" } });
       return entity(url) === "Document" ? json({ value: [{ ...motieDoc, Soort: "Brief regering", HuidigeDocumentVersie: null }] }) : undefined;
     });
-    const r = (await call("tk_text", { reference: "2026D61434" }, { pdftotext: false })) as Record<string, unknown>;
+    const r = (await call("tk_text", { reference: "2026D61434" }, { pdftotext: false, pdfJsTimeoutMs: 600_000 })) as Record<string, unknown>;
     expect(r.bron).toBe("pdf");
     expect(r.tekst).toBe("Motie van het lid Ten Hove\nverzoekt de regering de PDF-lezer te testen");
   });
@@ -114,7 +114,7 @@ describe("documents", () => {
       if (entity(url) === "Document/b1/resource") return new Response(docx, { headers: { "content-type": "application/octet-stream" } });
       return undefined;
     });
-    const r = (await call("tk_attachments", { reference: "2026D61434", includeText: true }, { pdftotext: false })) as {
+    const r = (await call("tk_attachments", { reference: "2026D61434", includeText: true }, { pdftotext: false, pdfJsTimeoutMs: 600_000 })) as {
       aantal: number;
       bijlagen: Record<string, unknown>[];
     };
@@ -414,7 +414,7 @@ describe("tk_attachments when downloads are cut off", () => {
       if (url.pathname.endsWith("/resource")) return new Response("down", { status: 503 });
       return entity(url) === "Document" ? json({ value: [{ Id: "d1", DocumentNummer: "2026D61434", Soort: "Brief regering", BijlageDocument: bijlagen }] }) : undefined;
     });
-    const r = (await call("tk_attachments", { reference: "2026D61434", includeText: true }, { pdftotext: true })) as { bijlagen: Record<string, unknown>[] };
+    const r = (await call("tk_attachments", { reference: "2026D61434", includeText: true }, { pdftotext: true, pdfJsTimeoutMs: 600_000 })) as { bijlagen: Record<string, unknown>[] };
     const fouten = r.bijlagen.map((b) => String(b.fout));
     expect(fouten.some((f) => /^tk upstream unavailable: cut off after repeated failures, retry in \d+ s$/.test(f))).toBe(true);
     expect(fouten.every((f) => f.length > 0 && f !== "null")).toBe(true);

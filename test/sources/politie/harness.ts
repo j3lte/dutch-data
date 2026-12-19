@@ -10,7 +10,7 @@ import { runTool, type ToolOutcome } from "../../../src/core/runner.ts";
 import type { ToolDef, ToolServices } from "../../../src/core/tool.ts";
 import { source } from "../../../src/sources/politie/index.ts";
 import { fakePolitie } from "../../fixtures/politie/fake.ts";
-import { testSession, type FetchCall, type Route, type TestSession } from "../../support/effect.ts";
+import { drive, testSession, type FetchCall, type Route, type TestSession } from "../../support/effect.ts";
 
 export const h: { session: TestSession; route: Route; calls: FetchCall[] } = {
   session: undefined as unknown as TestSession,
@@ -22,7 +22,7 @@ export const h: { session: TestSession; route: Route; calls: FetchCall[] } = {
 export function useSession(): void {
   beforeEach(() => {
     h.route = fakePolitie();
-    h.session = testSession({ route: (u, c) => h.route(u, c) });
+    h.session = testSession({ route: (u, c) => h.route(u, c), clock: "test" });
     h.calls = h.session.world.calls;
   });
   afterEach(() => h.session.dispose());
@@ -54,7 +54,7 @@ function callE(name: string, input: Record<string, unknown>): Effect.Effect<unkn
 }
 
 export function call<T = Record<string, unknown>>(name: string, input: Record<string, unknown> = {}): Promise<T> {
-  return h.session.run(callE(name, input)) as Promise<T>;
+  return h.session.run(drive(callE(name, input))) as Promise<T>;
 }
 
 export async function inputError(name: string, input: Record<string, unknown>): Promise<ToolInputError> {
@@ -69,5 +69,5 @@ export async function inputError(name: string, input: Record<string, unknown>): 
 
 /** The tool call as the MCP server runs it: decoded, the result or error as text. */
 export function outcome(name: string, input: Record<string, unknown>): Promise<ToolOutcome> {
-  return h.session.run(runTool(tool(name), input, { decode: true, deadline: false, format: "json" }).pipe(fastRetry));
+  return h.session.run(drive(runTool(tool(name), input, { decode: true, deadline: false, format: "json" }).pipe(fastRetry)));
 }

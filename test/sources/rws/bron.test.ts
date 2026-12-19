@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { ToolInputError, UpstreamError } from "../../../src/core/errors.ts";
 import { accidentFeatures, accidentHits, cqlFor, gemeenteOf, officialGemeente, typeNameFor } from "../../../src/sources/rws/bron.ts";
-import { json, runTest, text, world } from "../../support/effect.ts";
+import { json, runDriven, text, world } from "../../support/effect.ts";
 
 function thrown(f: () => unknown): ToolInputError {
   try {
@@ -51,7 +51,7 @@ describe("typeNameFor", () => {
 
 describe("WFS calls", () => {
   test("accidentHits: resultType=hits with the CQL filter, numberMatched parsed", async () => {
-    const n = await runTest(accidentHits("ongevallen_2024", "gemeente = '''s-Gravenhage'"), { route: () => text(HITS, 200, "application/xml") });
+    const n = await runDriven(accidentHits("ongevallen_2024", "gemeente = '''s-Gravenhage'"), { route: () => text(HITS, 200, "application/xml") });
     expect(n).toBe(5093);
     const u = new URL(world().calls[0]?.url ?? "");
     expect(u.searchParams.get("resultType")).toBe("hits");
@@ -59,18 +59,18 @@ describe("WFS calls", () => {
     expect(u.searchParams.get("cql_filter")).toBe("gemeente = '''s-Gravenhage'");
   });
   test("no filter: no cql_filter parameter", async () => {
-    await runTest(accidentHits("ongevallen_2024", undefined), { route: () => text(HITS, 200, "application/xml") });
+    await runDriven(accidentHits("ongevallen_2024", undefined), { route: () => text(HITS, 200, "application/xml") });
     expect(new URL(world().calls[0]?.url ?? "").searchParams.has("cql_filter")).toBe(false);
   });
   test("an ExceptionReport is an UpstreamError with its text", async () => {
-    const e = await runTest(Effect.flip(accidentHits("ongevallen_2024", "x = 1")), { route: () => text(EXCEPTION, 400, "application/xml") });
+    const e = await runDriven(Effect.flip(accidentHits("ongevallen_2024", "x = 1")), { route: () => text(EXCEPTION, 400, "application/xml") });
     expect(e).toBeInstanceOf(UpstreamError);
-    const e2 = await runTest(Effect.flip(accidentHits("ongevallen_2024", "x = 1")), { route: () => text(EXCEPTION, 200, "application/xml") });
+    const e2 = await runDriven(Effect.flip(accidentHits("ongevallen_2024", "x = 1")), { route: () => text(EXCEPTION, 200, "application/xml") });
     expect((e2 as UpstreamError).message).toContain("Illegal property name");
   });
   test("accidentFeatures: GeoJSON in EPSG:4326, count", async () => {
     const fc = { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "Point", coordinates: [5.1, 52.1] }, properties: { jaar_ongeval: 2024 } }] };
-    const f = await runTest(accidentFeatures("ongevallen_2024", "gemeente = 'Utrecht'", 5), { route: () => json(fc) });
+    const f = await runDriven(accidentFeatures("ongevallen_2024", "gemeente = 'Utrecht'", 5), { route: () => json(fc) });
     expect(f).toHaveLength(1);
     const u = new URL(world().calls[0]?.url ?? "");
     expect(u.searchParams.get("count")).toBe("5");
@@ -78,31 +78,31 @@ describe("WFS calls", () => {
     expect(u.searchParams.get("outputFormat")).toBe("application/json");
   });
   test("officialGemeente: PDOK's gemeentenaam for a common name", async () => {
-    const name = await runTest(officialGemeente("Den Haag"), { route: (u) => (u.hostname === "api.pdok.nl" ? json({ response: { docs: [{ gemeentenaam: "'s-Gravenhage" }, { gemeentenaam: "De Bilt" }] } }) : undefined) });
+    const name = await runDriven(officialGemeente("Den Haag"), { route: (u) => (u.hostname === "api.pdok.nl" ? json({ response: { docs: [{ gemeentenaam: "'s-Gravenhage" }, { gemeentenaam: "De Bilt" }] } }) : undefined) });
     expect(name).toBe("'s-Gravenhage");
     expect(new URL(world().calls[0]?.url ?? "").searchParams.get("fq")).toBe("type:gemeente");
   });
   test("officialGemeente: exact, unique suffix, alias; ambiguous and non-matching hits refused", async () => {
     const pdok = (names: string[]) => (u: URL) => (u.hostname === "api.pdok.nl" ? json({ response: { docs: names.map((gemeentenaam) => ({ gemeentenaam })) } }) : undefined);
-    expect(await runTest(officialGemeente("sudwest fryslan"), { route: pdok(["Súdwest-Fryslân"]) })).toBe("Súdwest-Fryslân");
-    expect(await runTest(officialGemeente("Hengelo"), { route: pdok(["Hengelo (O)"]) })).toBe("Hengelo (O)");
-    expect(await runTest(officialGemeente("Den Bosch"), { route: pdok(["'s-Hertogenbosch", "De Bilt"]) })).toBe("'s-Hertogenbosch");
-    const bergen = await runTest(Effect.flip(officialGemeente("Bergen")), { route: pdok(["Bergen (L)", "Bergen (NH)", "Bergen op Zoom"]) });
+    expect(await runDriven(officialGemeente("sudwest fryslan"), { route: pdok(["Súdwest-Fryslân"]) })).toBe("Súdwest-Fryslân");
+    expect(await runDriven(officialGemeente("Hengelo"), { route: pdok(["Hengelo (O)"]) })).toBe("Hengelo (O)");
+    expect(await runDriven(officialGemeente("Den Bosch"), { route: pdok(["'s-Hertogenbosch", "De Bilt"]) })).toBe("'s-Hertogenbosch");
+    const bergen = await runDriven(Effect.flip(officialGemeente("Bergen")), { route: pdok(["Bergen (L)", "Bergen (NH)", "Bergen op Zoom"]) });
     expect(bergen).toBeInstanceOf(ToolInputError);
     expect(bergen.message).toContain("Bergen (L)");
     expect(bergen.message).toContain("Bergen (NH)");
-    const haag = await runTest(Effect.flip(officialGemeente("Haag")), { route: pdok(["'s-Gravenhage", "De Bilt"]) });
+    const haag = await runDriven(Effect.flip(officialGemeente("Haag")), { route: pdok(["'s-Gravenhage", "De Bilt"]) });
     expect(haag).toBeInstanceOf(ToolInputError);
     expect(haag.message).toContain("'s-Gravenhage");
   });
   test("gemeenteOf: the name with its CBS code (GM + PDOK's gemeentecode); no match: the name, code null", async () => {
     const pdok = (docs: object[]) => (u: URL) => (u.hostname === "api.pdok.nl" ? json({ response: { docs } }) : undefined);
-    expect(await runTest(gemeenteOf("Den Haag"), { route: pdok([{ gemeentenaam: "'s-Gravenhage", gemeentecode: "0518" }]) })).toEqual({ naam: "'s-Gravenhage", code: "GM0518" });
-    expect(await runTest(gemeenteOf("Den Bosch"), { route: pdok([{ gemeentenaam: "De Bilt", gemeentecode: "0310" }]) })).toEqual({ naam: "'s-Hertogenbosch", code: null });
-    expect(await runTest(gemeenteOf("Atlantis"), { route: pdok([]) })).toEqual({ naam: "Atlantis", code: null });
+    expect(await runDriven(gemeenteOf("Den Haag"), { route: pdok([{ gemeentenaam: "'s-Gravenhage", gemeentecode: "0518" }]) })).toEqual({ naam: "'s-Gravenhage", code: "GM0518" });
+    expect(await runDriven(gemeenteOf("Den Bosch"), { route: pdok([{ gemeentenaam: "De Bilt", gemeentecode: "0310" }]) })).toEqual({ naam: "'s-Hertogenbosch", code: null });
+    expect(await runDriven(gemeenteOf("Atlantis"), { route: pdok([]) })).toEqual({ naam: "Atlantis", code: null });
     expect(new URL(world().calls[0]?.url ?? "").searchParams.get("fl")).toBe("gemeentenaam,gemeentecode");
   });
   test("officialGemeente: no PDOK match keeps the name as given", async () => {
-    expect(await runTest(officialGemeente("Atlantis"), { route: () => json({ response: { docs: [] } }) })).toBe("Atlantis");
+    expect(await runDriven(officialGemeente("Atlantis"), { route: () => json({ response: { docs: [] } }) })).toBe("Atlantis");
   });
 });

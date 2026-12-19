@@ -11,7 +11,7 @@ import { countAccidents } from "../../../src/sources/rws/accidents.ts";
 import { PROVINCIE_CODES } from "../../../src/sources/rws/rates.ts";
 import { fakeCbs } from "../../fixtures/cbs/fake.ts";
 import { ALL_TABLES } from "../../fixtures/cbs/tables.ts";
-import { json, type Route, runTest, runTestExit, type TestServices, text, world } from "../../support/effect.ts";
+import { json, type Route, runDriven, runDrivenExit, runTest, type TestServices, text, world } from "../../support/effect.ts";
 
 const cbs = fakeCbs(ALL_TABLES);
 
@@ -112,10 +112,10 @@ describe("countAccidents perInwoners", () => {
 
   test("no region (no gemeente or provincie filter, no groepeerOp provincie): refused before any request", async () => {
     for (const i of [{ jaar: 2024 }, { jaar: 2024, groepeerOp: "afloop" as const }, { jaar: 2024, wegbeheerder: "Rijk" }, { jaar: 2024, gemeente: "Utrecht", groepeerOp: "provincie" as const }]) {
-      const exit = await runTestExit(countAccidents({ ...i, perInwoners: true }), { route: route(() => 1) });
+      const exit = await runDrivenExit(countAccidents({ ...i, perInwoners: true }), { route: route(() => 1) });
       expect(Exit.isFailure(exit)).toBe(true);
       expect(world().calls).toHaveLength(0);
-      const e = await runTest(Effect.flip(countAccidents({ ...i, perInwoners: true })), { route: route(() => 1) });
+      const e = await runDriven(Effect.flip(countAccidents({ ...i, perInwoners: true })), { route: route(() => 1) });
       expect(e).toBeInstanceOf(ToolInputError);
       expect(world().calls).toHaveLength(0);
     }

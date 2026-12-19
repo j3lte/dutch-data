@@ -9,7 +9,7 @@ import { BREAKER, Breaker } from "../../src/core/breaker.ts";
 import { SourceUnavailable, UpstreamError } from "../../src/core/errors.ts";
 import { followNextLinks, getJson } from "../../src/core/http/odata.ts";
 import { Upstream } from "../../src/core/http/upstream.ts";
-import { json, runTest, runTestExit, text, world } from "../support/effect.ts";
+import { json, runDriven, runDrivenExit, runTest, runTestExit, text, world } from "../support/effect.ts";
 
 const O = { source: "testsrc", retries: 1 };
 const API = "https://odata.example/T/TypedDataSet?$format=json";
@@ -101,7 +101,7 @@ describe("getJson", () => {
 
   test("another 500 is retried; 'not supported' is not", async () => {
     let n = 0;
-    expect(await runTest(getJson(API, O), { route: () => (n++ === 0 ? text("transient", 500) : json({ value: [] })) })).toEqual({ value: [] });
+    expect(await runDriven(getJson(API, O), { route: () => (n++ === 0 ? text("transient", 500) : json({ value: [] })) })).toEqual({ value: [] });
     const exit = await runTestExit(getJson(API, O), { route: () => text("The query option $orderby is not supported", 500) });
     const err = failure(exit) as UpstreamError;
     expect(err).toBeInstanceOf(UpstreamError);
@@ -111,7 +111,7 @@ describe("getJson", () => {
   });
 
   test("an unexplained 500 that keeps failing ends as an UpstreamError after the retries", async () => {
-    const exit = await runTestExit(getJson(API, { ...O, retries: 1 }), { route: () => text("boom", 500) });
+    const exit = await runDrivenExit(getJson(API, { ...O, retries: 1 }), { route: () => text("boom", 500) });
     const err = failure(exit) as UpstreamError;
     expect(err.status).toBe(500);
     expect(err.source).toBe("testsrc");

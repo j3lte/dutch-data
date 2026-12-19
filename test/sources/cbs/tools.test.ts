@@ -18,7 +18,7 @@ import { source } from "../../../src/sources/cbs/index.ts";
 import type { Result } from "../../../src/sources/cbs/types.ts";
 import { fakeCbs } from "../../fixtures/cbs/fake.ts";
 import { ALL_TABLES } from "../../fixtures/cbs/tables.ts";
-import { json, testSession, type FetchCall, type Route, type TestSession } from "../../support/effect.ts";
+import { drive, json, testSession, type FetchCall, type Route, type TestSession } from "../../support/effect.ts";
 import { expectParity } from "../../support/parity.ts";
 
 let session: TestSession;
@@ -27,7 +27,7 @@ let calls: FetchCall[];
 
 beforeEach(() => {
   route = fakeCbs(ALL_TABLES);
-  session = testSession({ route: (u, c) => route(u, c) });
+  session = testSession({ route: (u, c) => route(u, c), clock: "test" });
   calls = session.world.calls;
 });
 afterEach(() => session.dispose());
@@ -50,12 +50,12 @@ function callE(name: string, input: Record<string, unknown>): Effect.Effect<unkn
 }
 
 function call<T = Result>(name: string, input: Record<string, unknown> = {}): Promise<T> {
-  return session.run(callE(name, input)) as Promise<T>;
+  return session.run(drive(callE(name, input))) as Promise<T>;
 }
 
 /** The tool call as the MCP server runs it: decoded, the result or error as text. */
 function outcome(name: string, input: Record<string, unknown>) {
-  return session.run(runTool(tool(name), input, { decode: true, deadline: false, format: "json" }).pipe(fastRetry));
+  return session.run(drive(runTool(tool(name), input, { decode: true, deadline: false, format: "json" }).pipe(fastRetry)));
 }
 
 function observationCalls(): FetchCall[] {

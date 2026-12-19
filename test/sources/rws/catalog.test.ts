@@ -4,7 +4,7 @@ import { Effect } from "effect";
 import { ToolInputError } from "../../../src/core/errors.ts";
 import { buildIndex, resolveLocation, searchLocations } from "../../../src/sources/rws/catalog.ts";
 import { catalog } from "../../../src/sources/rws/ddapi.ts";
-import { json, runTest, world } from "../../support/effect.ts";
+import { json, runDriven, world } from "../../support/effect.ts";
 
 const RAW = JSON.parse(readFileSync(new URL("../../fixtures/rws/catalog.json", import.meta.url), "utf8")) as unknown;
 const ix = buildIndex(RAW);
@@ -78,7 +78,7 @@ describe("searchLocations", () => {
 
 describe("catalog (DD-API)", () => {
   test("POSTs OphalenCatalogus once with Grootheden + Compartimenten; a second call comes from memory", async () => {
-    const r = await runTest(
+    const r = await runDriven(
       Effect.gen(function* () {
         const a = yield* catalog();
         const b = yield* catalog();

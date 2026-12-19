@@ -7,7 +7,7 @@ import { UpstreamSettings } from "../../../src/core/http/settings.ts";
 import type { ToolDef, ToolServices } from "../../../src/core/tool.ts";
 import { amsterdamIso } from "../../../src/lib/dates.ts";
 import { source } from "../../../src/sources/rws/index.ts";
-import { json, type Route, runTest, type TestOptions, world } from "../../support/effect.ts";
+import { json, type Route, runDriven, type TestOptions, world } from "../../support/effect.ts";
 
 type Obj = Record<string, unknown>;
 
@@ -30,10 +30,10 @@ export function callE(name: string, input: Obj = {}): Effect.Effect<Obj, unknown
   return Effect.flatMap(decoded, (i) => t.handler(i) as Effect.Effect<Obj, unknown, ToolServices>).pipe(fastRetry);
 }
 function call(name: string, input: Obj, route: Route, o: TestOptions = {}): Promise<Obj> {
-  return runTest(callE(name, input), { ...o, route });
+  return runDriven(callE(name, input), { ...o, route });
 }
 function fails(name: string, input: Obj, route: Route): Promise<unknown> {
-  return runTest(Effect.orDie(Effect.flip(callE(name, input))), { route });
+  return runDriven(Effect.orDie(Effect.flip(callE(name, input))), { route });
 }
 /** The catalog route plus `more`. */
 function routes(more: Route = () => undefined): Route {
@@ -208,7 +208,7 @@ describe("rws_water_series summary", () => {
   });
   test("summary pieces are not cached (a year of Q is ~24 MB): a second call fetches again", async () => {
     const input = { locatie: "hoekvanholland", van: "2024-01-01", tot: "2024-01-03", samenvatting: true };
-    await runTest(Effect.flatMap(callE("rws_water_series", input), () => callE("rws_water_series", input)), { route: yearRoute });
+    await runDriven(Effect.flatMap(callE("rws_water_series", input), () => callE("rws_water_series", input)), { route: yearRoute });
     expect(periods()).toHaveLength(2);
   });
   test("no data in any piece: ToolInputError like the plain series", async () => {
@@ -329,7 +329,7 @@ describe("catalog", () => {
   test("a catalog answer without locations is an upstream error, not cached, not memoised", async () => {
     let n = 0;
     const route: Route = (u) => (u.pathname.endsWith("/OphalenCatalogus") ? json(++n === 1 ? { Succesvol: false } : CATALOG) : undefined);
-    const [first, second] = await runTest(Effect.all([Effect.flip(callE("rws_locations", { query: "vlissingen" })), callE("rws_locations", { query: "vlissingen" })]), { route });
+    const [first, second] = await runDriven(Effect.all([Effect.flip(callE("rws_locations", { query: "vlissingen" })), callE("rws_locations", { query: "vlissingen" })]), { route });
     expect(first).toBeInstanceOf(UpstreamError);
     expect((second as { locaties: unknown[] }).locaties.length).toBeGreaterThan(0);
     expect(n).toBe(2);
@@ -399,7 +399,7 @@ describe("roads, assets, waterways and closures tools", () => {
     expect(await fails("rws_assets", { soort: "tunnel", alleenAantal: true }, gdrError)).toBeInstanceOf(UpstreamError);
     expect(await fails("rws_waterway_objects", { soort: "brug", naam: "erasmus" }, () => json({}, 500))).toBeInstanceOf(UpstreamError);
     expect(await fails("rws_closures", {}, () => json({}, 500))).toBeInstanceOf(UpstreamError);
-  }, 30_000);
+  });
 
   test("bad input is a ToolInputError", async () => {
     expect(await fails("rws_road", { wegnummer: "Ringweg" }, gdrError)).toBeInstanceOf(ToolInputError);
