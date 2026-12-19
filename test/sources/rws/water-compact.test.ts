@@ -33,6 +33,11 @@ interface Period {
   Begindatumtijd: string;
   Einddatumtijd: string;
 }
+const REFUSED = { period: "De startdatum mag niet na de einddatum zijn onder: Periode." };
+/** Like the DD-API: a start after the end is a 400. */
+function refused(a: number, b: number): Response | undefined {
+  return a > b ? json(REFUSED, 400) : undefined;
+}
 function periodOf(body: string | undefined): [number, number] {
   const p = (JSON.parse(body ?? "{}") as { Periode: Period }).Periode;
   return [Date.parse(p.Begindatumtijd), Date.parse(p.Einddatumtijd)];
@@ -75,7 +80,7 @@ const gaugeRoute: Route = (u, c) => {
   if (u.pathname.endsWith("/OphalenCatalogus")) return json(CATALOG);
   if (!u.pathname.endsWith("/OphalenWaarnemingen")) return undefined;
   const [a, b] = periodOf(c.body);
-  return gaugeAnswer(a, b);
+  return refused(a, b) ?? gaugeAnswer(a, b);
 };
 
 function run(input: Obj, o: TestOptions = {}): Promise<Obj> {
@@ -110,7 +115,7 @@ const singleRoute: Route = (u, c) => {
   if (u.pathname.endsWith("/OphalenCatalogus")) return json(CATALOG);
   if (!u.pathname.endsWith("/OphalenWaarnemingen")) return undefined;
   const [a, b] = periodOf(c.body);
-  return json({ Succesvol: true, WaarnemingenLijst: [{ Locatie: { Code: "hoekvanholland" }, AquoMetadata: META, MetingenLijst: gaugeMetingen(a, b, () => false) }] });
+  return refused(a, b) ?? json({ Succesvol: true, WaarnemingenLijst: [{ Locatie: { Code: "hoekvanholland" }, AquoMetadata: META, MetingenLijst: gaugeMetingen(a, b, () => false) }] });
 };
 
 interface StoredRow {
@@ -202,12 +207,12 @@ describe("compact cache entries", () => {
   });
 
   test("a quarter that is past is stored 30 days; the one holding now 10 minutes and fetched only up to now", async () => {
-    const day = (d: number): string => amsterdamIso(Date.now() + d * DAY).slice(0, 10);
+    const NOW = Date.parse("2024-05-15T10:00:00Z");
     const rows = await runTest(
       drive(
         Effect.gen(function* () {
-          yield* callE({ locatie: "hoekvanholland", van: "2024-01-10", tot: "2024-03-20" });
-          yield* callE({ locatie: "hoekvanholland", van: day(-35), tot: day(1) });
+          yield* TestClock.setTime(NOW);
+          yield* callE({ locatie: "hoekvanholland", van: "2024-03-01", tot: "2024-05-16" });
           return yield* storedRows;
         }),
       ),
@@ -215,16 +220,31 @@ describe("compact cache entries", () => {
     );
     const endOf = (key: string): number => Date.parse((JSON.parse(key.slice("chunk:".length)) as { Periode: Period }).Periode.Einddatumtijd);
     const chunks = rows.filter((r) => r.key.startsWith("chunk:"));
-    expect(chunks.filter((r) => endOf(r.key) <= Date.now()).every((r) => r.ttlMs === 30 * DAY)).toBe(true);
-    expect(chunks.filter((r) => endOf(r.key) <= Date.now()).length).toBeGreaterThan(0);
-    const open = chunks.filter((r) => endOf(r.key) > Date.now());
-    expect(open.map((r) => r.ttlMs)).toEqual([600_000]);
+    expect(chunks.filter((r) => endOf(r.key) <= NOW).map((r) => r.ttlMs)).toEqual([30 * DAY]);
+    expect(chunks.filter((r) => endOf(r.key) > NOW).map((r) => r.ttlMs)).toEqual([600_000]);
     const fetchedEnds = world()
       .calls.filter((c) => c.url.endsWith("/OphalenWaarnemingen"))
       .map((c) => periodOf(c.body)[1]);
-    const last = fetchedEnds[fetchedEnds.length - 1] ?? 0;
-    expect(last).toBeLessThanOrEqual(Date.now());
-    expect(last).toBeGreaterThan(Date.now() - 3_600_000);
+    expect(Math.max(...fetchedEnds)).toBe(NOW);
+  });
+
+  test("a measured period whose tot lies in the next quarter: no chunk that starts after now is asked for", async () => {
+    const NOW = Date.parse("2024-03-31T10:00:00Z");
+    const r = await runTest(
+      drive(
+        Effect.gen(function* () {
+          yield* TestClock.setTime(NOW);
+          return yield* callE({ locatie: "hoekvanholland", van: "2024-02-01", tot: "2024-04-10" });
+        }),
+      ),
+      { clock: "test", route: singleRoute },
+    );
+    const periods = world()
+      .calls.filter((c) => c.url.endsWith("/OphalenWaarnemingen"))
+      .map((c) => periodOf(c.body));
+    expect(periods).toHaveLength(1);
+    expect(periods[0]?.[1]).toBe(NOW);
+    expect((r.series as unknown[]).length).toBe(1);
   });
 
   test("an answer that succeeds with an empty list is no data and is not stored", async () => {

@@ -113,7 +113,10 @@ interface Slot {
   joined: boolean;
 }
 
-/** The series an entry of chunk `c` continues: the first of its identity that this chunk has not added to yet. */
+/**
+ * The series an entry of chunk `c` continues: the first of its identity that this chunk has not added to yet. A `find`
+ * inside the loop over entries is fine here: a series has one slot per duplicate entry in an answer (a handful).
+ */
 function slotFor(slots: Slot[], c: number): Slot | undefined {
   return slots.find((x) => x.chunk < c);
 }

@@ -179,6 +179,12 @@ function isSummary(i: SeriesInput): boolean {
   return i.samenvatting === true || i.boven !== undefined || i.onder !== undefined;
 }
 
+/** Measured values end now: a quarter that starts at or after now has nothing to ask for (the DD-API refuses start > end). */
+function reachable(quarters: Quarter[], soort: Soort, nowMs: number): Quarter[] {
+  const now = Math.floor(nowMs / STEP_MS) * STEP_MS;
+  return soort === "meting" ? quarters.filter((q) => q.from < now) : quarters;
+}
+
 /** Local wall-clock time as if it were UTC: differences count calendar days, so a DST change does not move the 31-day limit. */
 function wallMs(ms: number): number {
   return Date.parse(`${amsterdamIso(ms).slice(0, 19)}Z`);
@@ -187,7 +193,7 @@ function wallMs(ms: number): number {
 /** The answers a plain series is made of: the exact period, or quarters for a period over 31 days. */
 const plainChunks = Effect.fn("rws.plainChunks")(function* (loc: RwsLocation, want: Wanted, soort: Soort, a: number, b: number, nowMs: number): Effect.fn.Return<{ chunks: CompactSeries[]; empty: [number, number][] }, WaterError, Upstream | Cache> {
   if (wallMs(b) - wallMs(a) <= EXACT_DAYS * DAY_MS) return { chunks: [yield* exactSeries(loc.code, want, soort, a, b, nowMs)], empty: [] };
-  const quarters = quarterChunks(a, b);
+  const quarters = reachable(quarterChunks(a, b), soort, nowMs);
   const all = yield* quarterSeriesAll(loc.code, want, soort, quarters, nowMs);
   const empty = all.flatMap((c, n): [number, number][] => (c.fail === undefined ? [] : [[Math.max(a, quarters[n]?.from ?? a), Math.min(b, quarters[n]?.to ?? b)]]));
   return { chunks: all, empty };
