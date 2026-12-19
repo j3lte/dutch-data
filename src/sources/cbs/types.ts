@@ -87,6 +87,8 @@ export interface Meta {
   bron: string;
   /** Passed on as `let` (e.g. served from v3 because v4 lags). */
   note?: string;
+  /** Set while fetching only: an optional part failed non-definitively, so this value is answered but never stored. */
+  partial?: true;
 }
 
 export interface CodeList {

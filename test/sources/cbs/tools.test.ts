@@ -794,6 +794,53 @@ describe("Effect port", () => {
   });
 });
 
+describe("degraded metadata is never stored", () => {
+  /** One attempt per request: the failing part costs no backoff. */
+  const once = Effect.provideService(UpstreamSettings, { ...UpstreamSettings.defaultValue(), retries: 0, backoffMs: 1 });
+  /** The handler under `once` (callE's own fastRetry would win over an outer provide). */
+  const run = (name: string, input: Record<string, unknown>) =>
+    session.run(Effect.flatMap(Schema.decodeUnknownEffect(tool(name).parameters as never)(input) as Effect.Effect<never>, (i) => tool(name).handler(i)).pipe(once));
+  const info = () => run("cbs_table_info", { table: "37259ned" }) as Promise<{ measures: { groep: string | null }[] }>;
+  const groupCalls = (part: string) => calls.filter((c) => c.url.includes(`/${part}`)).length;
+  const fakeRoute = (): Route => fakeCbs(ALL_TABLES);
+
+  test("a MeasureGroups request that fails is answered, not stored: the next call asks again", async () => {
+    const healthy = fakeRoute();
+    route = (u, c) => (u.href.includes("/MeasureGroups") ? new Response("down", { status: 503 }) : healthy(u, c));
+    const degraded = await info();
+    expect(degraded.measures.every((m) => m.groep === null)).toBe(true);
+    expect(groupCalls("MeasureGroups")).toBe(1);
+    expect(JSON.stringify(degraded)).not.toContain("partial");
+    route = healthy;
+    const whole = await info();
+    expect(groupCalls("MeasureGroups")).toBe(2);
+    expect(whole.measures.some((m) => m.groep !== null)).toBe(true);
+    await info();
+    expect(groupCalls("MeasureGroups")).toBe(2); // the complete value is stored
+  });
+  test("a 404 on an optional part is stored as empty: no second request", async () => {
+    const healthy = fakeRoute();
+    route = (u, c) => (u.href.includes("/MeasureGroups") ? new Response("no", { status: 404 }) : healthy(u, c));
+    const first = await info();
+    expect(first.measures.every((m) => m.groep === null)).toBe(true);
+    await info();
+    expect(groupCalls("MeasureGroups")).toBe(1);
+  });
+  test("a v3 CategoryGroups request that fails keeps the code list out of the cache", async () => {
+    const healthy = fakeRoute();
+    route = (u, c) => (u.href.includes("/CategoryGroups") ? new Response("down", { status: 503 }) : healthy(u, c));
+    const v3Table = ALL_TABLES.find((t) => t.backend === "v3")!;
+    const v3 = () => run("cbs_codes", { table: v3Table.id, dimension: v3Table.dims[0]!.id });
+    await v3();
+    expect(groupCalls("CategoryGroups")).toBe(1);
+    route = healthy;
+    await v3();
+    expect(groupCalls("CategoryGroups")).toBe(2);
+    await v3();
+    expect(groupCalls("CategoryGroups")).toBe(2);
+  });
+});
+
 describe("blank text inputs", () => {
   // 0.2.0 trimmed these with zod (`.trim().min(1)`): blank input was refused with zod's message before any request
   const MSG = "Too small: expected string to have >=1 characters";

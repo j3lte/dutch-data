@@ -4,7 +4,7 @@
  */
 import { Effect } from "effect";
 import { Cache, type CacheRoute } from "../../core/cache/cache.ts";
-import { inputError, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
+import { inputError, UpstreamError, type ToolInputError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { Memo } from "../../core/memo.ts";
 import { qs, type ODataPage, type RawRow } from "../../lib/odata.ts";
@@ -76,8 +76,10 @@ const cachedMeta = Effect.fn("cbs.cachedMeta")(function* <A, E, R>(key: string, 
 export const getMeta = Effect.fn("cbs.getMeta")(function* (id: string, forceV3 = false, forceV4 = false): Effect.fn.Return<Meta, MetaError, MetaServices> {
   const e = yield* findTable(id);
   const backend = (e.v4 || (forceV4 && e.v4Behind)) && !forceV3 ? "v4" : "v3";
-  const meta = yield* cachedMeta<Meta, CbsError, Upstream>(`meta:${backend}:${e.id}`, (m) => m.modified === e.modified, backend === "v4" ? metaV4(e) : metaV3(e));
-  return lagNote(e, backend, meta);
+  // a value built from a failed optional part is answered but not stored (valid is checked before storing)
+  const meta = yield* cachedMeta<Meta, CbsError, Upstream>(`meta:${backend}:${e.id}`, (m) => m.modified === e.modified && !m.partial, backend === "v4" ? metaV4(e) : metaV3(e));
+  const { partial: _partial, ...whole } = meta;
+  return lagNote(e, backend, whole);
 });
 
 /** A table where v4 lags v3: the metadata with a note on which backend serves it and what that means. */
@@ -123,9 +125,22 @@ interface V4Group {
   ParentId?: string | null;
 }
 
-/** An optional metadata part: a failed fetch counts as empty (measure groups only label columns). */
-function orEmpty<T>(fetch: Effect.Effect<ODataPage<T>, CbsError, Upstream>): Effect.Effect<ODataPage<T>, never, Upstream> {
-  return Effect.orElseSucceed(fetch, (): ODataPage<T> => ({ value: [] }));
+/** A definitive answer: the server says no (a 4xx other than 408/429) or we refused the request. Nothing a retry would change. */
+function definitive(e: CbsError): boolean {
+  if (!(e instanceof UpstreamError)) return false;
+  if (e.reason === "refused") return true;
+  return e.reason === "status" && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
+}
+
+/** An optional part: what it gave, empty when it failed; `partial` when the failure may pass (so the result must not be stored). */
+interface Optional<T> {
+  value: T;
+  partial: boolean;
+}
+
+/** An optional metadata part: a failed fetch counts as empty (measure groups only label columns), partial unless definitive. */
+function optional<T>(fetch: Effect.Effect<T, CbsError, Upstream>, empty: T): Effect.Effect<Optional<T>, never, Upstream> {
+  return Effect.match(fetch, { onSuccess: (value): Optional<T> => ({ value, partial: false }), onFailure: (e): Optional<T> => ({ value: empty, partial: !definitive(e) }) });
 }
 
 const metaV4 = Effect.fn("cbs.metaV4")(function* (e: CatEntry): Effect.fn.Return<Meta, CbsError, Upstream> {
@@ -135,11 +150,13 @@ const metaV4 = Effect.fn("cbs.metaV4")(function* (e: CatEntry): Effect.fn.Return
       cbsJson<V4Properties>(`${b}/Properties`),
       cbsJson<ODataPage<V4Dimension>>(`${b}/Dimensions`),
       cbsJson<ODataPage<V4MeasureCode>>(`${b}/MeasureCodes${qs({ $select: "Identifier,Title,Unit,Decimals,DataType,MeasureGroupId" })}`),
-      orEmpty(cbsJson<ODataPage<V4Group>>(`${b}/MeasureGroups${qs({ $select: "Id,Title,ParentId" })}`)),
+      optional(cbsJson<ODataPage<V4Group>>(`${b}/MeasureGroups${qs({ $select: "Id,Title,ParentId" })}`), { value: [] }),
     ],
     { concurrency: 4 },
   );
-  return v4Meta(e, props, { dims: dims.value, mcodes: mcodes.value, mgroups: mgroups.value });
+  const meta = v4Meta(e, props, { dims: dims.value, mcodes: mcodes.value, mgroups: mgroups.value.value });
+  if (mgroups.partial) meta.partial = true;
+  return meta;
 });
 
 /** v4 Properties, Dimensions, MeasureCodes and MeasureGroups → the normalized metadata. */
@@ -269,6 +286,8 @@ export function parseDefaultSelection(s: string): Record<string, string[]> {
 
 interface StoredCodes extends CodeList {
   modified: string;
+  /** An optional part failed non-definitively: answered, never stored. */
+  partial?: true;
 }
 
 /** Codes (+ hierarchy groups) of one dimension. Cached with the table's Modified. */
@@ -277,7 +296,7 @@ export const getCodes = Effect.fn("cbs.getCodes")(function* (meta: Meta, dimId: 
   if (!d) return yield* inputError(`${meta.id} has no dimension ${dimId}`, `Dimensions: ${meta.dims.map((x) => x.id).join(", ")} (see cbs_table_info).`);
   const stored = yield* cachedMeta<StoredCodes, CbsError, Upstream>(
     `codes2:${meta.backend}:${meta.id}:${dimId}`,
-    (v) => v.modified === meta.modified,
+    (v) => v.modified === meta.modified && !v.partial,
     meta.backend === "v4" ? codesV4(meta, d) : codesV3(meta, d),
   );
   const out: CodeList = { codes: stored.codes, groups: stored.groups };
@@ -289,17 +308,15 @@ export const getCodes = Effect.fn("cbs.getCodes")(function* (meta: Meta, dimId: 
 const ABOLISHED_FILTER = "startswith(Description,'Opgeheven per')";
 
 /** Ids of abolished codes of a GeoDimension (empty for other kinds, or when the server refuses the filter). */
-function abolished(d: Dim, fetchIds: Effect.Effect<RawRow[], CbsError, Upstream>, key: string): Effect.Effect<Set<string>, never, Upstream> {
-  if (d.kind !== "GeoDimension") return Effect.succeed(new Set());
-  return fetchIds.pipe(
-    Effect.map((rows) => {
-      const out = new Set<string>();
-      for (const r of rows) out.add(String(r[key]).trim());
-      return out;
-    }),
-    // only a lookup preference: never fail the code list over it
-    Effect.orElseSucceed(() => new Set<string>()),
-  );
+function abolished(d: Dim, fetchIds: Effect.Effect<RawRow[], CbsError, Upstream>, key: string): Effect.Effect<Optional<Set<string>>, never, Upstream> {
+  if (d.kind !== "GeoDimension") return Effect.succeed({ value: new Set(), partial: false });
+  const ids = Effect.map(fetchIds, (rows) => {
+    const out = new Set<string>();
+    for (const r of rows) out.add(String(r[key]).trim());
+    return out;
+  });
+  // only a lookup preference: never fail the code list over it
+  return optional(ids, new Set<string>());
 }
 
 const codesV4 = Effect.fn("cbs.codesV4")(function* (meta: Meta, d: Dim): Effect.fn.Return<StoredCodes, CbsError, Upstream> {
@@ -313,11 +330,13 @@ const codesV4 = Effect.fn("cbs.codesV4")(function* (meta: Meta, d: Dim): Effect.
     ],
     { concurrency: "unbounded" },
   );
-  return {
+  const out: StoredCodes = {
     modified: meta.modified,
-    codes: codes.map((c) => v4Code(c, gone)),
+    codes: codes.map((c) => v4Code(c, gone.value)),
     groups: groups.map((g): Group => ({ id: String(g.Id), title: String(g.Title ?? g.Id).trim(), parent: g.ParentId == null ? null : String(g.ParentId) })),
   };
+  if (gone.partial) out.partial = true;
+  return out;
 });
 
 function v4Code(c: RawRow, gone: ReadonlySet<string>): Code {
@@ -337,12 +356,14 @@ const codesV3 = Effect.fn("cbs.codesV3")(function* (meta: Meta, d: Dim): Effect.
   const [codes, cg, gone] = yield* Effect.all(
     [
       v3Fetch<RawRow>(`${api}/${d.id}${qs({ $select: v3Select(d), $format: "json" })}`, CBS),
-      orEmpty(cbsJson<ODataPage<RawRow>>(`${api}/CategoryGroups?$format=json`)),
+      optional(cbsJson<ODataPage<RawRow>>(`${api}/CategoryGroups?$format=json`), { value: [] }),
       abolished(d, Effect.map(cbsJson<ODataPage<RawRow>>(`${api}/${d.id}${qs({ $filter: ABOLISHED_FILTER, $select: "Key", $format: "json" })}`), (p) => p.value), "Key"),
     ],
     { concurrency: "unbounded" },
   );
-  return v3Codes(meta, d, codes, cg.value, gone);
+  const out = v3Codes(meta, d, codes, cg.value.value, gone.value);
+  if (cg.partial || gone.partial) out.partial = true;
+  return out;
 });
 
 /** v3 codes (space-padded keys: their width is kept) and the CategoryGroups of dimension `d`. */
