@@ -140,13 +140,20 @@ interface LevelRequest {
   codes?: string | undefined;
 }
 
-/** M000352 (Bevolking op 1 januari) for the period keys `ks` and the regions of `r` into `regio`. */
+/**
+ * M000352 (Bevolking op 1 januari) for the period keys `ks` and the regions of `r` into `regio`. One cache entry per
+ * level and year, so a 2024 call and a 2023+2024 call share 2024; the years run in parallel.
+ */
 function fetchBevolking(ks: readonly string[], r: LevelRequest, regio: YearMap): Cbs<void> {
+  return Effect.forEach(ks, (k) => fetchBevolkingYear(k, r, regio), { concurrency: LEVEL_CONCURRENCY, discard: true });
+}
+
+function fetchBevolkingYear(k: string, r: LevelRequest, regio: YearMap): Cbs<void> {
   const load = Effect.map(
-    Effect.flatMap(buildQuery(T_BEV, { RegioS: r.sel, Perioden: ks.join(",") }, "M000352"), (q) => run(q)),
+    Effect.flatMap(buildQuery(T_BEV, { RegioS: r.sel, Perioden: k }, "M000352"), (q) => run(q)),
     bevolkingTriples,
   );
-  const key = `bevolking2:${r.level}:${[...ks].sort().join(",")}${r.codes ? `:${r.codes}` : ""}`;
+  const key = `bevolking2:${r.level}:${k}${r.codes ? `:${r.codes}` : ""}`;
   return Effect.map(cachedPop(key, load), (ts) => {
     for (const [code, year, v] of ts) put(regio, code, year, v);
   });

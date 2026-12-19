@@ -43,10 +43,10 @@ describe("tableYears", () => {
 });
 
 describe("populationOf request planning", () => {
-  test("a year beyond 03759ned next to an old one fetches both nearest years in one request", async () => {
+  test("a year beyond 03759ned next to an old one fetches both nearest years, one request each", async () => {
     const pop = await session.run(populationOf(["GM0363", "GM0344"], [2024, 2027]));
-    expect(popCalls()).toHaveLength(1);
-    expect(filterOf(popCalls()[0])).toContain("Perioden in ('2024JJ00','2026JJ00')");
+    expect(popCalls()).toHaveLength(2);
+    expect(popCalls().map((c) => filterOf(c).match(/Perioden eq '(\w+)'/)?.[1]).sort()).toEqual(["2024JJ00", "2026JJ00"]);
     // 2026: weight 8 × 2 × 106 × 3
     expect(pop.get("GM0363", 2027)).toBe(5088);
     expect(pop.year("GM0363", 2027)).toBe(2026);
@@ -54,10 +54,9 @@ describe("populationOf request planning", () => {
   });
   test("a whole level by prefix: a year beyond the table still gets its nearest year", async () => {
     const pop = await session.run(populationOf(["GM0363"], [2020, 2027], "GM"));
-    expect(popCalls()).toHaveLength(1);
-    const f = filterOf(popCalls()[0]);
-    expect(f).toContain("startswith(RegioS,'GM')");
-    expect(f).toContain("Perioden in ('2024JJ00','2026JJ00')");
+    expect(popCalls()).toHaveLength(2);
+    expect(popCalls().every((c) => filterOf(c).includes("startswith(RegioS,'GM')"))).toBe(true);
+    expect(popCalls().map((c) => filterOf(c).match(/Perioden eq '(\w+)'/)?.[1]).sort()).toEqual(["2024JJ00", "2026JJ00"]);
     expect(pop.year("GM0363", 2027)).toBe(2026);
     expect(pop.year("GM0363", 2020)).toBe(2024);
   });
@@ -69,11 +68,10 @@ describe("populationOf request planning", () => {
   });
   test("a code without a value in its year is filled from every year since 2012 (a second request)", async () => {
     const pop = await session.run(populationOf(["GM0344", "GM0001"], [2025]));
-    expect(popCalls()).toHaveLength(2);
-    // the same level key as any gemeente lookup, with every year since 2012
-    const gap = filterOf(popCalls()[1]);
-    expect(gap).toContain("startswith(RegioS,'GM')");
-    expect(gap).toContain("'2024JJ00','2025JJ00','2026JJ00'");
+    // the asked year, then each other year since 2012 under the same level keys (the asked year is reused)
+    const years = popCalls().map((c) => filterOf(c).match(/Perioden eq '(\w+)'/)?.[1]);
+    expect(years.sort()).toEqual(["2024JJ00", "2025JJ00", "2026JJ00"]);
+    expect(popCalls().every((c) => filterOf(c).includes("startswith(RegioS,'GM')"))).toBe(true);
     expect(pop.get("GM0001", 2025)).toBeNull();
   });
   test("a second lookup of the same regions and years comes from the cache", async () => {
@@ -104,7 +102,14 @@ describe("populationOf request planning", () => {
   test("a call for listed gemeenten after the whole level reuses it, in any year order", async () => {
     await session.run(populationOf(["GM0363"], [2026, 2024], "GM"));
     await session.run(populationOf(["GM0344"], [2024, 2026]));
+    expect(popCalls()).toHaveLength(2);
+  });
+  test("a 2024 call and a 2024+2026 call share the cached 2024", async () => {
+    await session.run(populationOf(["GM0363"], [2024]));
     expect(popCalls()).toHaveLength(1);
+    await session.run(populationOf(["GM0363"], [2024, 2026]));
+    const years = popCalls().map((c) => filterOf(c).match(/Perioden eq '(\w+)'/)?.[1]);
+    expect(years).toEqual(["2024JJ00", "2026JJ00"]);
   });
   test("gemeenten and a province: one fetch per level present", async () => {
     await session.run(populationOf(["GM0363", "PV26", "PV29"], [2025]));
