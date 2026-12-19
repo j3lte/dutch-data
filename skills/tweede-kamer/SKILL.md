@@ -52,7 +52,7 @@ search results 1 h.
 | Adoption rate of moties/amendementen per fractie or lid | `tk_success_rate` [kind `"Amendement"`] [per `"lid"`] (3 aggregates) |
 | Most active members (moties, schriftelijke vragen, …) | `tk_ranking` kind `"Schriftelijke vragen"` [per `"fractie"`] (1 aggregate), then e.g. `tk_questions` member for that person's open ones |
 | Zaak with documents, besluiten, activiteiten | `tk_case` zaak `"2026Z26558"` (1) |
-| Bill / dossier history and outcomes | `tk_dossier` dossier `"37097"` / `"36600-VII"` (3 parallel; the first 500 documents, all: up to 2 000; counts the first 2 000 zaken, a bigger dossier gets an `opmerking` saying the counts are a lower bound: narrow with a toevoeging) |
+| Bill / dossier history and outcomes | `tk_dossier` dossier `"37097"` / `"36600-VII"` (4 parallel; the first 500 documents, all: up to 2 000; every wetsvoorstel, counts the newest 2 000 moties and amendementen, a bigger dossier gets an `opmerking` saying the counts are a lower bound: narrow with a toevoeging) |
 | Written questions, answered or not | `tk_questions` [open true] [member] [party] [addressedTo `"financiën"`] (1) |
 | Answer times of written questions per ministry, fractie or lid (which ministry answers slowest, share within 3 weeks) | `tk_questions` groupBy `"gerichtAan"`\|`"fractie"`\|`"lid"` [since] [until] (default: the last year) [party] [member] [addressedTo] → per group `n`, `beantwoord`, `open`, `mediaanDagen`, `gemDagen`, `pctBinnen21`, `pctMetUitstel`, `langstOpen` (1 count + ≤ 12 parallel; max 4 000 questions, a year has ~2 000–3 100) |
 | Find zaken/documents by title | `tk_search` query `"woningbouw"` [target `"document"`] [kind `"Motie"`] (1) |

@@ -12,6 +12,12 @@ import { DOCUMENT_XML, entity, fixture, makeZip, param } from "./tk-helpers.ts";
 
 useSession();
 
+/** The Zaak rows a tk_dossier request asks for: the $filter lists the Soorten (`Soort eq 'Motie'`). */
+function zakenFor(url: URL, rows: readonly object[]): Response {
+  const asked = [...param(url, "$filter").matchAll(/Soort eq '([^']+)'/g)].map((m) => m[1]);
+  return json({ value: rows.filter((r) => asked.includes((r as { Soort?: string }).Soort ?? "")) });
+}
+
 describe("documents", () => {
   const motieDoc = {
     Id: "d1",
@@ -232,13 +238,11 @@ describe("documents", () => {
           value: [{ DocumentNummer: "2026D1", Volgnummer: 2, Soort: "Voorstel van wet", Onderwerp: "Voorstel", Datum: "2026-12-14T00:00:00+01:00" }],
         });
       if (e === "Zaak")
-        return json({
-          value: [
-            { Nummer: "2026Z1", Soort: "Wetgeving", Onderwerp: "Wet", GestartOp: "2026-12-14T00:00:00+01:00", Afgedaan: false, Besluit: [] },
-            { Nummer: "2026Z2", Soort: "Motie", Besluit: [{ BesluitSoort: "Stemmen - aangenomen" }] },
-            { Nummer: "2026Z3", Soort: "Motie", Besluit: [] },
-          ],
-        });
+        return zakenFor(url, [
+          { Nummer: "2026Z1", Soort: "Wetgeving", Onderwerp: "Wet", GestartOp: "2026-12-14T00:00:00+01:00", Afgedaan: false, Besluit: [] },
+          { Nummer: "2026Z2", Soort: "Motie", Besluit: [{ BesluitSoort: "Stemmen - aangenomen" }] },
+          { Nummer: "2026Z3", Soort: "Motie", Besluit: [] },
+        ]);
       return undefined;
     });
     const r = (await call("tk_dossier", { dossier: "37097" })) as Record<string, unknown>;
@@ -402,25 +406,54 @@ describe("tk_questions groupBy", () => {
 });
 
 describe("tk_dossier cap", () => {
+  type Dossier = { wetsvoorstellen: { nummer: string }[]; moties: Record<string, number>; opmerking?: string };
+  const motie = (i: number) => ({ Nummer: `Z${i}`, Soort: "Motie", Besluit: [] });
+  const wet = { Nummer: "W1", Soort: "Wetgeving", Onderwerp: "Wet", Besluit: [] };
+  /** `n` moties and one wetsvoorstel; the motie query pages by `$top`; `next` adds a nextLink after the last full page. */
+  function serve(n: number, next = false) {
+    return mock((url) => {
+      const e = entity(url);
+      if (e === "Kamerstukdossier") return json({ value: [{ Nummer: 36600, Toevoeging: null }] });
+      if (e === "Document") return json({ value: [] });
+      if (e !== "Zaak") return undefined;
+      if (param(url, "$filter").includes("'Wetgeving'")) return json({ value: [wet] });
+      const top = Number(param(url, "$top")) || 250;
+      const skip = Number(param(url, "$skip")) || 0;
+      const more = skip + top < n || (next && skip + top === n);
+      const page = Array.from({ length: Math.max(0, Math.min(top, n - skip)) }, (_, i) => motie(skip + i));
+      return json({ value: page, ...(more ? { "@odata.nextLink": `${url.origin}${url.pathname}?$filter=${encodeURIComponent(param(url, "$filter"))}&$top=${top}&$skip=${skip + top}` } : {}) });
+    });
+  }
+  const zaakCalls = (calls: { url: string }[]) => calls.map((c) => new URL(c.url)).filter((u) => entity(u) === "Zaak");
+
   test("a dossier with more than 2 000 zaken is cut with a note; a small one has none", async () => {
-    const rows = (n: number) => Array.from({ length: n }, (_, i) => ({ Nummer: `Z${i}`, Soort: "Motie", Besluit: [] }));
-    const run = async (n: number) => {
-      mock((url) => {
-        const e = entity(url);
-        if (e === "Kamerstukdossier") return json({ value: [{ Nummer: 36600, Toevoeging: null }] });
-        if (e === "Document") return json({ value: [] });
-        if (e === "Zaak") return json({ value: rows(n) });
-        return undefined;
-      });
-      return (await call("tk_dossier", { dossier: "36600" })) as { moties: Record<string, number>; opmerking?: string };
-    };
-    const big = await run(2001);
+    serve(2001);
+    const big = (await call("tk_dossier", { dossier: "36600" })) as Dossier;
     expect(big.moties.totaal).toBe(2000);
     expect(big.opmerking).toMatch(/2000/);
     expect(big.opmerking).toMatch(/toevoeging/);
-    const small = await run(3);
+    serve(3);
+    const small = (await call("tk_dossier", { dossier: "36600" })) as Dossier;
     expect(small.moties.totaal).toBe(3);
     expect(small).not.toHaveProperty("opmerking");
+  });
+
+  test("the wetsvoorstel is kept however big the dossier; the motie cut is the newest first", async () => {
+    const calls = serve(2001);
+    const r = (await call("tk_dossier", { dossier: "36600" })) as Dossier;
+    expect(r.wetsvoorstellen.map((w) => w.nummer)).toEqual(["W1"]);
+    const [wetReq, motieReq] = [zaakCalls(calls).find((u) => param(u, "$filter").includes("'Wetgeving'")), zaakCalls(calls).find((u) => param(u, "$filter").includes("'Motie'"))];
+    expect(wetReq).toBeDefined();
+    expect(param(wetReq as URL, "$orderby")).toBe("");
+    expect(param(motieReq as URL, "$orderby")).toBe("GestartOp desc,Nummer desc");
+    for (const u of zaakCalls(calls)) expect(Number(param(u, "$top"))).toBeLessThanOrEqual(250);
+  });
+
+  test("exactly 2 000 rows with a nextLink still gets the note", async () => {
+    serve(2000, true);
+    const r = (await call("tk_dossier", { dossier: "36600" })) as Dossier;
+    expect(r.moties.totaal).toBe(2000);
+    expect(r.opmerking).toMatch(/2000/);
   });
 });
 
@@ -431,8 +464,7 @@ describe("tk_dossier outcome", () => {
       if (e === "Kamerstukdossier") return json({ value: [{ Nummer: 36600, Toevoeging: "XXIII" }] });
       if (e === "Document") return json({ value: [] });
       if (e === "Zaak")
-        return json({
-          value: [
+        return zakenFor(url, [
             {
               Nummer: "2024Z12735",
               Soort: "Begroting",
@@ -451,8 +483,7 @@ describe("tk_dossier outcome", () => {
                 { BesluitSoort: "Stemmen - uitstellen", Agendapunt: { Activiteit: { Datum: "2024-12-05T12:56:00+01:00" } } },
               ],
             },
-          ],
-        });
+        ]);
       return undefined;
     });
     const r = (await call("tk_dossier", { dossier: "36600-XXIII" })) as { wetsvoorstellen: Record<string, unknown>[]; moties: Record<string, number> };

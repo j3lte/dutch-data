@@ -10,7 +10,7 @@ import { documentText, fetchXmlText, kamerstukRef, resolveDocument, resourceUrl,
 import type { PdfText } from "../../../core/pdf-text.ts";
 import { fileToText, NoPdfTextError } from "../files.ts";
 import type { Document, Kamerstukdossier, Zaak } from "../model.ts";
-import { clean, count, dateRange, isGuid, list, listChunked, lower, ND, PAGE, SOURCE_ID, trim, truncatedNavs, TTL, votesTtl, type Tk, type TkError, type TkFn } from "../odata.ts";
+import { clean, count, dateRange, isGuid, list, listChunked, lower, ND, PAGE, SOURCE_ID, trim, truncatedNavs, TTL, votesTtl, type ListResult, type Tk, type TkError, type TkFn } from "../odata.ts";
 import { DOC_NR, ZAAK_NR } from "../numbers.ts";
 import { idIn, personIds } from "../persons.ts";
 import { addDays, day, dayAt } from "../../../lib/dates.ts";
@@ -219,6 +219,22 @@ function dossierZaken(zaken: readonly Zaak[]): {
   return { wetsvoorstellen, tel };
 }
 
+/** A dossier's zaken of some Soorten with the newest vote first (nested $orderby on the single-valued chain works, live 2026-12-17). */
+function dossierZaakList(inDossier: string, soorten: string, max: number, orderby?: string): Tk<ListResult<Zaak>> {
+  return list<Zaak>(
+    "Zaak",
+    {
+      $filter: and(ND, inDossier, soorten),
+      $select: "Nummer,Soort,Onderwerp,GestartOp,Afgedaan",
+      $orderby: orderby,
+      $expand:
+        `Besluit($filter=${ND} and startswith(BesluitSoort,'Stemmen');$orderby=Agendapunt/Activiteit/Datum desc;` +
+        "$select=BesluitSoort;$expand=Agendapunt($select=Id;$expand=Activiteit($select=Datum)))",
+    },
+    max,
+  );
+}
+
 const dossier = defineTool({
   name: "tk_dossier",
   title: "Kamerstukdossier overview",
@@ -238,7 +254,7 @@ const dossier = defineTool({
       return `${p}Nummer eq ${nr} and ${p}Toevoeging ${toev ? `eq ${lit(toev)}` : "eq null"}`;
     }
     const inDossier = `Kamerstukdossier/any(k: ${kf("k/")})`;
-    const [ks, docs, zaken] = yield* Effect.all(
+    const [ks, docs, wet, bew] = yield* Effect.all(
       [
         list<Kamerstukdossier>("Kamerstukdossier", { $filter: and(ND, kf("")), $select: "Nummer,Toevoeging,Titel,Afgesloten,HoogsteVolgnummer,Kamer" }, 1),
         list<Document>(
@@ -246,33 +262,21 @@ const dossier = defineTool({
           { $filter: and(ND, inDossier), $orderby: "Volgnummer", $select: "DocumentNummer,Volgnummer,Soort,Onderwerp,Datum" },
           all ? MAX_DOSSIER_DOCS : 500,
         ),
-        list<Zaak>(
-          "Zaak",
-          {
-            $filter: and(
-              ND,
-              inDossier,
-              "(Soort eq 'Wetgeving' or Soort eq 'Initiatiefwetgeving' or Soort eq 'Motie' or Soort eq 'Amendement' or Soort eq 'Begroting')",
-            ),
-            $select: "Nummer,Soort,Onderwerp,GestartOp,Afgedaan",
-            // newest vote first (nested $orderby on the single-valued chain works, live 2026-12-17)
-            $expand:
-              `Besluit($filter=${ND} and startswith(BesluitSoort,'Stemmen');$orderby=Agendapunt/Activiteit/Datum desc;` +
-              "$select=BesluitSoort;$expand=Agendapunt($select=Id;$expand=Activiteit($select=Datum)))",
-          },
-          MAX_DOSSIER_ZAKEN,
-        ),
+        // wetsvoorstellen and begrotingen: few, always all of them, in the server's order
+        dossierZaakList(inDossier, "(Soort eq 'Wetgeving' or Soort eq 'Initiatiefwetgeving' or Soort eq 'Begroting')", Number.POSITIVE_INFINITY),
+        // moties and amendementen can run to thousands: the newest MAX_DOSSIER_ZAKEN, a stable cut
+        dossierZaakList(inDossier, "(Soort eq 'Motie' or Soort eq 'Amendement')", MAX_DOSSIER_ZAKEN, "GestartOp desc,Nummer desc"),
       ],
       { concurrency: "unbounded" },
     );
     if (!ks.rows[0]) return yield* inputError(`dossier ${ref} not found`, "Check the number (and toevoeging, e.g. 36600-VII) with tk_search.");
-    const { wetsvoorstellen, tel } = dossierZaken(zaken.rows);
+    const { wetsvoorstellen, tel } = dossierZaken(wet.rows.concat(bew.rows));
     return {
       dossier: ks.rows[0],
       wetsvoorstellen,
       moties: tel.Motie,
       amendementen: tel.Amendement,
-      ...(zaken.more
+      ...(bew.more
         ? {
             opmerking:
               `Dossier heeft meer dan ${MAX_DOSSIER_ZAKEN} zaken: alleen de eerste ${MAX_DOSSIER_ZAKEN} zijn geteld, de aantallen zijn een ondergrens. ` +
