@@ -81,12 +81,12 @@ describe("other statuses keep their class and retries", () => {
     expect(calls.length).toBe(2);
   });
 
-  test("500 for good: UpstreamError 500 after first attempt + 3 retries", async () => {
+  test("500 for good: UpstreamError 500 (core reads the first 500, then Upstream retries 1 + 3)", async () => {
     const calls = mock(() => new Response("boom", { status: 500 }));
     const e = (await failure(one("Zaak"))) as UpstreamError;
     expect(e).toBeInstanceOf(UpstreamError);
     expect(e.status).toBe(500);
-    expect(calls.length).toBe(4);
+    expect(calls.length).toBe(5);
   });
 
   test("429 then 200 retries", async () => {

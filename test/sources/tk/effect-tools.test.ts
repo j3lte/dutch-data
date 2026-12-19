@@ -573,7 +573,7 @@ describe("generic and errors", () => {
   test("upstream 500 → UpstreamError → isError result", async () => {
     const calls = mock(() => new Response("boom", { status: 500 }));
     await expect(call("tk_count", { entitySet: "Zaak" })).rejects.toBeInstanceOf(UpstreamError);
-    expect(calls.length).toBe(4); // first attempt + 3 retries
+    expect(calls.length).toBe(5); // core reads the first 500 itself (1), then Upstream retries (1 + 3)
     const res = await outcome("tk_parties", {});
     expect(res.isError).toBe(true);
     expect(res.text).toContain("tk upstream error (HTTP 500)");

@@ -4,17 +4,18 @@
  *
  * Verified limits (2026-12-15): $top ≤ 250 (251 → HTTP 400, also with $apply); pages of 250, also inside $expand
  * lists; $expand depth ≤ 5; $batch unsupported (405); no gzip; $search silently ignored.
- * Root pages are followed through @odata.nextLink (list, applyPages). A nested $expand list longer than 250 carries
+ * Root pages are followed through @odata.nextLink (list, applyPages), by the core client (a 400 maps to a ToolInputError).
+ * A nested $expand list longer than 250 carries
  * its own `<Nav>@odata.nextLink`, which is NOT followed: tools whose nested lists can get that long report it with
  * truncatedNavs().
  */
-import { Clock, Effect, type Scope } from "effect";
+import { Clock, Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { inputError, UpstreamError, type SourceUnavailable, type ToolInputError } from "../../core/errors.ts";
-import { parse } from "../../core/http/odata.ts";
-import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
+import { followNextLinks, getJson, type ODataSpec } from "../../core/http/odata.ts";
+import { Upstream } from "../../core/http/upstream.ts";
 import { addDays, dayAt, nlDate } from "../../lib/dates.ts";
-import { and, lit, odataMessage, qs } from "../../lib/odata.ts";
+import { and, lit, qs } from "../../lib/odata.ts";
 
 export const SOURCE_ID = "tk";
 export const BASE = "https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0";
@@ -185,56 +186,21 @@ export function buildUrl(path: string, p: Params = {}): string {
   return `${BASE}/${path}${qs(p)}`;
 }
 
-/** GET one OData URL. HTTP 400 (bad query) becomes a ToolInputError with the server's message. */
-export const getJson = Effect.fn("tk.getJson")(
-  function* <T>(url: string): Effect.fn.Return<T, TkError, Upstream | Scope.Scope> {
-    const up = yield* Upstream;
-    const spec: RequestSpec = { source: SOURCE_ID, url, headers: { accept: ACCEPT_JSON }, throttle: THROTTLE, timeoutMs: TIMEOUT_MS, allowStatus: [400] };
-    const res = yield* up.request(spec);
-    // read: size cap + byte stats like Upstream.json (which can't be used: it would fail on the 400 we want to read)
-    const body = yield* up.read(res, spec);
-    if (res.status === 400) return yield* inputError(`Tweede Kamer OData rejected the query: ${odataMessage(body)}`, HINT_400);
-    return yield* parse<T>(body, url, SOURCE_ID, res.status);
-  },
-  Effect.scoped,
-);
+/** tk on the core OData client: its own throttle, timeout and accept header; a 400 is the caller's query (not an outage). */
+const TK_SPEC: ODataSpec<ToolInputError> = {
+  source: SOURCE_ID,
+  headers: { accept: ACCEPT_JSON },
+  throttle: THROTTLE,
+  timeoutMs: TIMEOUT_MS,
+  badRequest: (_body, message) => inputError(`Tweede Kamer OData rejected the query: ${message}`, HINT_400),
+};
 
 /** One request (entity by key, $count, $apply). With ttl > 0 served from / stored in the tk cache. */
 export const one = Effect.fn("tk.one")(function* <T>(path: string, p: Params = {}, ttl = 0): TkFn<T> {
   const url = buildUrl(path, p);
-  if (ttl <= 0) return yield* getJson<T>(url);
+  if (ttl <= 0) return yield* getJson<T, ToolInputError>(url, TK_SPEC);
   const cache = yield* Cache;
-  return yield* cache.cached({ source: SOURCE_ID, key: url, ttlSeconds: ttl }, getJson<T>(url));
-});
-
-interface Followed<T> {
-  rows: T[];
-  /** The nextLink not followed (row or page cap hit), undefined when the last page was read. */
-  next?: string;
-  /** `@odata.count` of the first page that carried one. */
-  count?: number;
-}
-
-/**
- * Server-driven paging: GET `first`, follow `@odata.nextLink` while fewer than `max` rows and fewer than `maxPages`
- * pages were read. Sequential: each page names the next. The last page is kept whole; the caller trims. Not
- * core/http/odata.ts's followNextLinks: that one reads pages with the core getJson, where a 400 is an upstream error;
- * here it is the caller's query the server rejected (a ToolInputError with HINT_400), as in 0.2.0.
- */
-const follow = Effect.fn("tk.follow")(function* <T>(first: string, max: number, maxPages = Number.POSITIVE_INFINITY): Effect.fn.Return<Followed<T>, TkError, Upstream> {
-  const rows: T[] = [];
-  let count: number | undefined;
-  let url: string | undefined = first;
-  for (let pages = 0; url && rows.length < max && pages < maxPages; pages++) {
-    const page: Page<T> = yield* getJson<Page<T>>(url);
-    count ??= page["@odata.count"];
-    for (const r of page.value ?? []) rows.push(r);
-    url = page["@odata.nextLink"];
-  }
-  const res: Followed<T> = { rows };
-  if (url !== undefined) res.next = url;
-  if (count !== undefined) res.count = count;
-  return res;
+  return yield* cache.cached({ source: SOURCE_ID, key: url, ttlSeconds: ttl }, getJson<T, ToolInputError>(url, TK_SPEC));
 });
 
 /**
@@ -250,7 +216,7 @@ const fetchList = Effect.fn("tk.fetchList")(function* <T>(path: string, p: Param
   const params: Params = { ...p };
   if (params.$top === undefined) params.$top = listTop(max);
   // skiptoken paging is inherently sequential; callers parallelise by splitting the filter instead
-  const { rows, next, count } = yield* follow<T>(buildUrl(path, params), max);
+  const { rows, next, count } = yield* followNextLinks<T, ToolInputError>(buildUrl(path, params), { ...TK_SPEC, max });
   const more = rows.length > max || next !== undefined;
   if (rows.length > max) rows.length = max;
   const out: ListResult<T> = count === undefined ? { rows } : { rows, count };
@@ -359,7 +325,7 @@ export interface ApplyResult<T> {
 export const applyPages = Effect.fn("tk.applyPages")(function* <T>(path: string, p: Params, max = Number.POSITIVE_INFINITY, ttlSeconds = 0): TkFn<ApplyResult<T>> {
   const url = buildUrl(path, p);
   const fetch = Effect.gen(function* () {
-    const { rows, next } = yield* follow<T>(url, max, MAX_APPLY_PAGES);
+    const { rows, next } = yield* followNextLinks<T, ToolInputError>(url, { ...TK_SPEC, max, maxPages: MAX_APPLY_PAGES });
     const afgekapt = rows.length > max || next !== undefined;
     if (rows.length > max) rows.length = max;
     return { rows, afgekapt };

@@ -21,6 +21,8 @@ const HEADERS = { accept: "application/json" };
 export interface ODataSpec<E = never> extends Pick<RequestSpec, "timeoutMs" | "maxBytes" | "retries" | "throttle" | "breakerKey"> {
   /** Source id: error attribution and http stats. */
   source: string;
+  /** Request headers, instead of `accept: application/json` (a server that wants another media type). */
+  headers?: Record<string, string>;
   /**
    * A HTTP 500 the server means as final (a row cap the caller has a fallback for): the error to fail with, without a
    * retry; undefined for any other 500. Gets the raw body (it can be longer than the message) and the message.
@@ -95,7 +97,7 @@ function errorBody(read: Effect.Effect<string, UpstreamError>): Effect.Effect<st
  */
 export const getJson = Effect.fn("core.getJson")(function* <T, E = never>(url: string, o: ODataSpec<E>): Effect.fn.Return<T, Errors | E, Upstream> {
   const up = yield* Upstream;
-  const spec: RequestSpec = { source: o.source, url, headers: HEADERS, ...tuning(o) };
+  const spec: RequestSpec = { source: o.source, url, headers: o.headers ?? HEADERS, ...tuning(o) };
   const got = yield* Effect.scoped(
     Effect.gen(function* () {
       const res = yield* up.request({ ...spec, allowStatus: ERROR_BODY_STATUS });
