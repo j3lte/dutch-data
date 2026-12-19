@@ -253,10 +253,26 @@ const matching = Effect.fn("wetten.matchingArtikelen")(function* (v: BwbVersion,
   return { artikelen: hitRows(v, hits, ctx) };
 });
 
+/**
+ * The start of the whole text, cut at `chars`. Artikelen are joined only until the text is past the cap (one artikel
+ * over at most), so a law of thousands of artikelen is not joined whole to keep a few thousand characters.
+ */
+export function beginOf(artikelen: readonly Artikel[], chars: number): { text: string; truncated: boolean } {
+  const parts: string[] = [];
+  let length = 0;
+  for (const a of artikelen) {
+    const part = `${a.label}\n${a.tekst}`;
+    parts.push(part);
+    length += part.length + (parts.length > 1 ? 2 : 0);
+    if (length > chars) break;
+  }
+  return boundText(parts.join("\n\n"), chars);
+}
+
 function contents(t: Toestand, ctx: Ctx): Record<string, unknown> {
   const inhoud = t.artikelen.slice(0, TOC_ARTIKELEN).map((a) => ({ artikel: a.nr, titel: a.kop ?? null, pad: a.pad }));
   if (t.artikelen.length > TOC_ARTIKELEN) ctx.notes.push(`inhoud: de eerste ${TOC_ARTIKELEN} van ${t.artikelen.length} artikelen; vraag een artikel of gebruik zoekterm`);
-  const begin = boundText(t.artikelen.map((a) => `${a.label}\n${a.tekst}`).join("\n\n"), ctx.chars);
+  const begin = beginOf(t.artikelen, ctx.chars);
   return { artikelen_totaal: t.artikelen.length, inhoud, begin: begin.text, ...(begin.truncated ? { ingekort: true } : {}) };
 }
 
