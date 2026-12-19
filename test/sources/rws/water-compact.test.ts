@@ -272,6 +272,14 @@ describe("compact cache entries", () => {
     const r = await runTest(drive(callE({ locatie: "hoekvanholland", van: "2024-02-09", tot: "2024-02-12" })), { clock: "test", route });
     const values = (r.series as { punten: { waarde: number }[] }[]).map((s) => s.punten.map((p) => p.waarde));
     expect(values).toEqual([[10, 11, 12], [20, 21, 22]]);
+    // same label, so the rows say what tells them apart
+    expect((r.series as Obj[]).map((x) => x.parameter)).toEqual(["A", "B"]);
+  });
+
+  test("rows with distinct labels get no extra codes", async () => {
+    const route: Route = (u) => (u.pathname.endsWith("/OphalenCatalogus") ? json(CATALOG) : u.pathname.endsWith("/OphalenWaarnemingen") ? json({ Succesvol: true, WaarnemingenLijst: [{ Locatie: { Code: "hoekvanholland" }, AquoMetadata: { ...META, Parameter: { Code: "A" } }, MetingenLijst: [{ Tijdstip: "2024-02-09T12:00:00.000Z", Meetwaarde: { Waarde_Numeriek: 1 } }] }] }) : undefined);
+    const r = await runTest(drive(callE({ locatie: "hoekvanholland", van: "2024-02-09", tot: "2024-02-12" })), { clock: "test", route });
+    expect(Object.keys((r.series as Obj[])[0] ?? {})).not.toContain("parameter");
   });
 
   test("the 31-day limit counts calendar days: October (with the clock change) like March", async () => {

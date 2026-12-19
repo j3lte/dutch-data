@@ -7,7 +7,7 @@ import type { Memo } from "../../core/memo.ts";
 import { amsterdamFormatter, amsterdamIso } from "../../lib/dates.ts";
 import { resolveLocation, type RwsLocation, type Wanted } from "./catalog.ts";
 import { catalog, ddapiQuery } from "./ddapi.ts";
-import { compactSeries, type CompactSeries, hasData, type PlainSeries, plainSeries } from "./compact.ts";
+import { compactSeries, type CompactSeries, type Distinguishing, hasData, type PlainSeries, plainSeries, tellApart } from "./compact.ts";
 import { ddapiFailure, latestRows } from "./observations.ts";
 import { ddapiTime, type Quarter, quarterChunks, seriesBounds, shapeSeries, type Soort } from "./series.ts";
 import { addChunk, coverageNotes, finishSummary, MAX_SUMMARY_DAYS, newSummary, type Thresholds } from "./summary.ts";
@@ -53,10 +53,11 @@ export const waterNow = Effect.fn("rws.waterNow")(function* (i: { locaties: read
   return { bron: "Rijkswaterstaat WaterWebservices (DD-API)", waarnemingen: rows, ...missingNote(locs, rows) };
 });
 
-function oneSeries(w: PlainSeries): object {
+function oneSeries(w: PlainSeries & Distinguishing): object {
   const iso = amsterdamFormatter();
   const punten = w.points.map((p) => ({ tijd: iso(p.ms), waarde: p.v }));
-  return { procestype: w.procestype, hoedanigheid: w.hoedanigheid, ...shapeSeries(punten) };
+  const { parameter, eenheid, meetapparaat } = w;
+  return { procestype: w.procestype, hoedanigheid: w.hoedanigheid, ...(parameter ? { parameter } : {}), ...(eenheid ? { eenheid } : {}), ...(meetapparaat ? { meetapparaat } : {}), ...shapeSeries(punten) };
 }
 
 interface SeriesInput {
@@ -216,5 +217,5 @@ export const waterSeries = Effect.fn("rws.waterSeries")(function* (i: SeriesInpu
   const first = found[0];
   if (!first) return yield* noObservations(chunks[0]?.fail ?? "the DD-API found no data");
   const lets = emptyNote(empty);
-  return { locatie: loc.code, naam: loc.naam, grootheid: i.grootheid, eenheid: first.eenheid, van: ddapiTime(a), tot: ddapiTime(b), series: plainSeries(found, a, b).map(oneSeries), ...(lets.length > 0 ? { let: lets } : {}) };
+  return { locatie: loc.code, naam: loc.naam, grootheid: i.grootheid, eenheid: first.eenheid, van: ddapiTime(a), tot: ddapiTime(b), series: tellApart(plainSeries(found, a, b), (w) => `${w.procestype}|${w.hoedanigheid}`, (w) => w.extra).map(oneSeries), ...(lets.length > 0 ? { let: lets } : {}) };
 });

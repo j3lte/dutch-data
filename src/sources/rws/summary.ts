@@ -13,7 +13,7 @@
  */
 import { amsterdamFormatter, amsterdamIso } from "../../lib/dates.ts";
 import { round } from "../../lib/numbers.ts";
-import { type CompactEntry, entryKey, timesOf } from "./compact.ts";
+import { type CompactEntry, type Distinguishing, distinguishing, entryKey, tellApart, timesOf } from "./compact.ts";
 
 const MIN_MS = 60_000;
 export const MAX_SUMMARY_DAYS = 366;
@@ -52,6 +52,9 @@ export interface SummaryRow {
   hoedanigheid: string | null;
   methode?: string;
   bewerking?: string;
+  parameter?: string;
+  eenheid?: string;
+  meetapparaat?: string;
   stapMinuten: number | null;
   eersteTijd: string | null;
   laatsteTijd: string | null;
@@ -79,6 +82,8 @@ type Kind = (typeof Kind)[keyof typeof Kind];
 /** The raw (time, value, kind) triples of one series, in arrival order: growable typed arrays, 17 bytes a value. */
 interface SeriesAcc {
   label: Pick<SummaryRow, "procestype" | "hoedanigheid" | "methode" | "bewerking">;
+  /** Shown only when another row has the same label. */
+  extra: Distinguishing;
   ms: Float64Array;
   v: Float64Array;
   kind: Uint8Array;
@@ -107,7 +112,7 @@ function newSeries(e: CompactEntry): SeriesAcc {
   const label: SeriesAcc["label"] = { procestype: e.procestype, hoedanigheid: e.hoedanigheid };
   if (e.methode) label.methode = e.methode;
   if (e.bewerking) label.bewerking = e.bewerking;
-  return { label, ms: new Float64Array(1024), v: new Float64Array(1024), kind: new Uint8Array(1024), len: 0 };
+  return { label, extra: distinguishing(e), ms: new Float64Array(1024), v: new Float64Array(1024), kind: new Uint8Array(1024), len: 0 };
 }
 
 function grow(s: SeriesAcc): void {
@@ -300,7 +305,10 @@ function finishSeries(s: SeriesAcc, b: number, t: Thresholds): SummaryRow {
 }
 
 export function finishSummary(state: SummaryState, b: number): SummaryRow[] {
-  return [...state.series.values()].map((s) => finishSeries(s, b, state.thresholds));
+  const accs = [...state.series.values()];
+  const rows = accs.map((s) => finishSeries(s, b, state.thresholds));
+  const extras = new Map(rows.map((r, i) => [r, accs[i]?.extra ?? {}]));
+  return tellApart(rows, (r) => `${r.procestype}|${r.hoedanigheid}|${r.methode ?? ""}|${r.bewerking ?? ""}`, (r) => extras.get(r) ?? {});
 }
 
 /** A series whose span starts or ends more than two steps (at least an hour) inside the period. */

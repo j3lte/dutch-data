@@ -150,4 +150,12 @@ describe("exceedance", () => {
     const [r] = run([series("2024-01-01T00:00:00+01:00", 6, () => null)], "2024-01-01T00:00:00+01:00", "2024-01-01T01:00:00+01:00", { onder: 0 });
     expect(r?.onder?.aantalMetingen).toBe(0);
   });
+
+  test("look-alike rows are told apart by parameter, eenheid and meetapparaat; distinct rows stay as they were", () => {
+    const m = (parameter: string, extra: Partial<RawWaarneming["AquoMetadata"]> = {}): Partial<RawWaarneming["AquoMetadata"]> => ({ Parameter: { Code: parameter }, ...extra });
+    const same = run([series("2024-01-01T00:00:00Z", 6, (i) => i, MIN10, m("A")), series("2024-01-01T00:00:00Z", 6, (i) => i, MIN10, m("B"))], "2024-01-01T00:00:00Z", "2024-01-01T01:00:00Z");
+    expect(same.map((r) => r.parameter)).toEqual(["A", "B"]);
+    const distinct = run([series("2024-01-01T00:00:00Z", 6, (i) => i, MIN10, m("A")), series("2024-01-01T00:00:00Z", 6, (i) => i, MIN10, m("B", { ProcesType: "verwachting" }))], "2024-01-01T00:00:00Z", "2024-01-01T01:00:00Z");
+    expect(distinct.every((r) => !("parameter" in r))).toBe(true);
+  });
 });

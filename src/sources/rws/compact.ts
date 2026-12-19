@@ -11,6 +11,10 @@ export interface CompactEntry {
   ident: string;
   procestype: string;
   hoedanigheid: string | null;
+  /** Parameter, unit and device codes (empty when absent); shown only to tell look-alike rows apart. */
+  parameter: string;
+  eenheid: string;
+  meetapparaat: string;
   /** WaardeBepalingsMethode code and, unless it is "NVT", its label; the same for WaardeBewerkingsMethode. */
   methodeCode: string;
   methode?: string;
@@ -63,6 +67,9 @@ function compactEntry(w: RawWaarneming): CompactEntry {
     ident: identOf(w),
     procestype: m.ProcesType ?? "",
     hoedanigheid: m.Hoedanigheid?.Code ?? null,
+    parameter: m.Parameter?.Code ?? "",
+    eenheid: m.Eenheid?.Code ?? "",
+    meetapparaat: m.MeetApparaat?.Code ?? "",
     methodeCode: m.WaardeBepalingsMethode?.Code ?? "",
     ...labelled("methode", notNvt(m.WaardeBepalingsMethode)),
     bewerkingCode: m.WaardeBewerkingsMethode?.Code ?? "",
@@ -99,9 +106,47 @@ export function entryKey(e: CompactEntry): string {
   return e.ident;
 }
 
+export interface Distinguishing {
+  parameter?: string;
+  eenheid?: string;
+  meetapparaat?: string;
+}
+
+/** The codes that tell series apart beyond the shown label; empty ones are left out. */
+export function distinguishing(e: CompactEntry): Distinguishing {
+  return { ...(e.parameter ? { parameter: e.parameter } : {}), ...(e.eenheid ? { eenheid: e.eenheid } : {}), ...(e.meetapparaat ? { meetapparaat: e.meetapparaat } : {}) };
+}
+
+const EXTRA_KEYS = ["parameter", "eenheid", "meetapparaat"] as const;
+
+/**
+ * Rows whose label (`key`) another row of the same answer shares get the codes of `extra` that differ within that
+ * group (an empty code counts as a value); rows that are already distinct are returned as they are, so today's labels
+ * stay exactly as they were.
+ */
+export function tellApart<R>(rows: readonly R[], key: (r: R) => string, extra: (r: R) => Distinguishing): (R & Distinguishing)[] {
+  const groups = new Map<string, Distinguishing[]>();
+  for (const r of rows) {
+    const g = groups.get(key(r)) ?? [];
+    g.push(extra(r));
+    groups.set(key(r), g);
+  }
+  // a group has a handful of rows and three keys
+  const differing = new Map<string, Set<(typeof EXTRA_KEYS)[number]>>();
+  for (const [k, g] of groups) differing.set(k, new Set(g.length > 1 ? EXTRA_KEYS.filter((f) => new Set(g.map((x) => x[f] ?? "")).size > 1) : []));
+  // a row without extra codes is a valid R & Distinguishing: every added field is optional
+  return rows.map((r) => {
+    const own = extra(r);
+    const add: Distinguishing = {};
+    for (const f of differing.get(key(r)) ?? []) if (own[f]) add[f] = own[f];
+    return { ...r, ...add };
+  });
+}
+
 export interface PlainSeries {
   procestype: string;
   hoedanigheid: string | null;
+  extra: Distinguishing;
   /** Sorted by time, one point per timestamp, missing values left out. */
   points: { ms: number; v: number }[];
 }
@@ -136,7 +181,7 @@ export function plainSeries(chunks: readonly CompactSeries[], from: number, to: 
       let slot = slotFor(slots, c);
       if (slot) slot.joined = true;
       else {
-        slot = { s: { procestype: e.procestype, hoedanigheid: e.hoedanigheid, points: [] }, chunk: c, joined: false };
+        slot = { s: { procestype: e.procestype, hoedanigheid: e.hoedanigheid, extra: distinguishing(e), points: [] }, chunk: c, joined: false };
         slots.push(slot);
         all.push(slot);
       }
