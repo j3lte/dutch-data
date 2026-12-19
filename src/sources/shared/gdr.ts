@@ -87,7 +87,8 @@ function features(raw: RawAnswer): GdrFeature[] {
 
 /**
  * One GDR query, cached under `cache.key`. An ArcGIS `{"error": …}` body with HTTP 200 is a failure inside the fetch:
- * counted for the breaker, never stored, so a stored row (even a stale one) answers instead of the error body.
+ * counted for the breaker (as a 502, whatever ArcGIS' own code: a 400 "Unable to complete operation" is the usual
+ * failure and must not pass for an answer), never stored, so a stored row (even a stale one) answers instead of the error body.
  */
 export const gdrQuery = Effect.fn("shared.gdr.query")(function* (
   c: GdrCaller,
@@ -110,10 +111,11 @@ export const gdrQuery = Effect.fn("shared.gdr.query")(function* (
   const fetch = Effect.gen(function* () {
     const raw = yield* up.json<RawAnswer>(spec);
     if (!raw.error) return { features: features(raw), ...(raw.count === undefined ? {} : { count: raw.count }), more: raw.exceededTransferLimit === true } satisfies GdrResult;
-    const error = new UpstreamError({ source: c.source, status: raw.error.code ?? 200, message: `GDR ${q.service}/${q.layer}: error ${raw.error.code ?? "?"} ${raw.error.message ?? ""}`.trim(), url, reason: "status" });
+    const error = new UpstreamError({ source: c.source, status: 502, message: `GDR ${q.service}/${q.layer}: error ${raw.error.code ?? "?"} ${raw.error.message ?? ""}`.trim(), url, reason: "status" });
     yield* up.count(spec, error);
     return yield* error;
   });
-  // the default key is the whole query: two callers asking the same thing share it
-  return yield* (yield* Cache).cached({ source: c.source, key: cache.key ?? `gdr:${q.service}/${q.layer}?${body}`, ttlSeconds: cache.ttlSeconds }, fetch);
+  // The default key is the whole query: two callers asking the same thing share it. `gdr2:` because the stored value is
+  // the projected GdrResult; `gdr:` rows (up to 30 days old) hold the raw ArcGIS body and must never be read as one.
+  return yield* (yield* Cache).cached({ source: c.source, key: `gdr2:${cache.key ?? `${q.service}/${q.layer}?${body}`}`, ttlSeconds: cache.ttlSeconds }, fetch);
 });
