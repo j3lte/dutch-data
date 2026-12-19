@@ -1402,6 +1402,28 @@ describe("observation pages are cached for 6 hours", () => {
     await session.run(drive(run(q, big)));
     expect(observationCalls()).toHaveLength(2);
   });
+  test("the bypass looks at each request: three chunks of 83 000 are all cached", async () => {
+    const { q, p } = await prepared();
+    const u = p.urls[0] as string;
+    const chunks = { ...p, urls: [1, 2, 3].map((i) => `${u}&chunk=${i}`), estimate: 250_000 };
+    await session.run(drive(run(q, chunks)));
+    expect(observationCalls()).toHaveLength(3);
+    await session.run(drive(run(q, chunks)));
+    expect(observationCalls()).toHaveLength(3);
+  });
+  test("a top 10 over a large selection is small, so it is cached", async () => {
+    const top = await session.run(
+      drive(
+        Effect.gen(function* () {
+          const q = yield* buildQuery("03759ned", { RegioS: "NL01", Geslacht: "3000,4000", Perioden: "2026" }, "M000352", { top: 10 });
+          return { q, p: { ...(yield* plan(q)), estimate: 300_000 } };
+        }),
+      ),
+    );
+    await session.run(drive(run(top.q, top.p)));
+    await session.run(drive(run(top.q, top.p)));
+    expect(observationCalls()).toHaveLength(1);
+  });
   test("a body of 2 MB or more is answered but not stored", async () => {
     const base = fakeCbs(ALL_TABLES);
     route = async (u) => {
@@ -1418,7 +1440,10 @@ describe("observation pages are cached for 6 hours", () => {
   });
   test("a stored page expires after 6 hours", async () => {
     await call("cbs_query", args);
-    await session.run(TestClock.adjust(SIX_H_MS + 1000));
+    await session.run(TestClock.adjust(SIX_H_MS - 60_000));
+    await call("cbs_query", args);
+    expect(observationCalls()).toHaveLength(1);
+    await session.run(TestClock.adjust(61_000));
     await call("cbs_query", args);
     expect(observationCalls()).toHaveLength(2);
   });

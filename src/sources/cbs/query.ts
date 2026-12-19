@@ -527,12 +527,18 @@ function cachedPage(q: Query, u: string, load: Effect.Effect<RawRow[], CbsError,
   return Effect.flatMap(Effect.service(Cache), (cache) => Effect.map(cache.cached(route, fetch), (page) => page.rows));
 }
 
+/** Observations one request returns: its share of the estimate, and at most `top` on v4 (the server ranks). */
+function pageEstimate(q: Query, p: Plan): number {
+  const per = p.estimate / p.urls.length;
+  return q.top && q.meta.backend === "v4" ? Math.min(per, q.top.n) : per;
+}
+
 /** Every response row of the plan's requests (4 in parallel), in request order. */
 function fetchRows(q: Query, p: Plan): Effect.Effect<RawRow[], CbsError, Upstream | Cache> {
   const v3 = q.meta.backend === "v3";
   const big = !v3 && p.urls.length === 1 && p.estimate > V4_PAGE;
-  // a page of this size is not stored (and a big one is read in parallel pages): skip the cache round trip
-  const bulky = p.estimate / p.urls.length > V4_PAGE;
+  // a page this big is not stored (and a big one is read in parallel pages): skip the cache round trip
+  const bulky = pageEstimate(q, p) > V4_PAGE;
   function one(u: string): Effect.Effect<RawRow[], CbsError, Upstream | Cache> {
     const load = v3 ? v3Fetch(u, CBS) : big ? v4Parallel(u) : v4All(u);
     return bulky ? load : cachedPage(q, u, load);
