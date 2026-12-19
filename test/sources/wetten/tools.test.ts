@@ -5,6 +5,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { Clock, Effect, Schema } from "effect";
 import { McpProtocol, McpTest } from "effect/ai";
+import { TestClock } from "effect/testing";
 import { BUDGETS } from "../../../scripts/tool-size.ts";
 import { toolRegistrations } from "../../../src/app/mcp/toolkit.ts";
 import { Background } from "../../../src/core/background.ts";
@@ -418,6 +419,32 @@ describe("wetten_text", () => {
     expect(out.afterFirst).toBe(1);
     expect(out.afterSecond).toBe(1);
     expect(out.second.artikelen[0].artikel).toBe("1:1");
+  });
+
+  test("artikel status follows the clock: an inwerking of tomorrow is in force after Amsterdam midnight, from the stored row", async () => {
+    spawned = [];
+    // the first Amsterdam midnight after now: scan minute by minute for the day to flip
+    const start = Date.now();
+    let midnight = start;
+    while (dayAt(midnight) === dayAt(start)) midnight += 60_000;
+    // the scan overshoots by under a minute: walk back to the first millisecond of the new day
+    while (dayAt(midnight - 1) === dayAt(midnight)) midnight -= 1;
+    const xml = TOESTAND.replace('inwerking="2026-06-04"', `inwerking="${dayAt(midnight)}"`);
+    const out = await runTest(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(midnight - 1000);
+        const read = () => drive(callE("wetten_text", { wet: AWB, artikel: "9:36" }));
+        const before = yield* read();
+        const afterFirst = repoCalls();
+        yield* TestClock.adjust(1000);
+        const after = yield* read();
+        return { before, after, refetched: repoCalls() - afterFirst };
+      }),
+      { route: routes({ repo: xml }), clock: "test" },
+    );
+    expect(out.before.artikelen[0].status).toBe("nog niet in werking");
+    expect(out.after.artikelen[0].status).toBe("geldend");
+    expect(out.refetched).toBe(0);
   });
 
   test.each([

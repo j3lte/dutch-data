@@ -23,7 +23,7 @@ import { indexDb } from "./index-db.ts";
 import { ensureIndex, type IndexNote } from "./indexer.ts";
 import { type ArtikelRef, jciUrl, parseArtikelRef, parseWetInput, type WetInput } from "./refs.ts";
 import { liveSearch, liveVersion, SOURCE, THROTTLE } from "./sru.ts";
-import { type Artikel, isToestand, parseToestand, selectArtikel, type Toestand } from "./toestand.ts";
+import { type Artikel, isToestand, parseToestand, selectArtikel, statusAt, type Toestand } from "./toestand.ts";
 import type { BwbVersion } from "./types.ts";
 
 const REPOSITORY_HOST = "repository.officiele-overheidspublicaties.nl";
@@ -170,8 +170,8 @@ const download = Effect.fn("wetten.downloadToestand")(function* (url: string): E
 });
 
 /**
- * Stored per version, so artikel status ("nog niet in werking") stays as computed at the first read's peildatum; a later
- * read of the same version at another date within its range keeps it.
+ * Stored per version. The stored artikel `status` is not trusted for "nog niet in werking": `artikelRow` computes it
+ * from `inwerking` and the read's peildatum (`statusAt`), so rows stored by older versions need no rebuild.
  */
 const loadToestand = Effect.fn("wetten.loadToestand")(function* (v: BwbVersion, peildatum: string): Effect.fn.Return<Toestand, UpstreamError | SourceUnavailable, ToolServices> {
   const db = yield* indexDb();
@@ -190,7 +190,7 @@ function artikelRow(bwbId: string, a: Artikel, tekst: string, chars: number, ctx
     artikel: a.nr,
     titel: a.kop ?? null,
     pad: a.pad,
-    status: a.status,
+    status: statusAt(a, ctx.peildatum),
     in_werking_sinds: a.inWerking ?? null,
     gewijzigd_bij: a.bron ?? null,
     url: jciUrl(bwbId, a.nr, ctx.peildatum, ctx.today),
