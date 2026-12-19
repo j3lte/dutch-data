@@ -77,4 +77,12 @@ describe("cache codec", () => {
   test("garbage never throws", () => {
     for (const c of ["zstd", "gzip"] as const) expect(decodeBody(new Uint8Array([1, 2, 3]), c, 3)).toBeUndefined();
   });
+
+  test("a leading BOM survives, plain and compressed", () => {
+    for (const n of [10, 5000]) {
+      const t = `\uFEFF${"a".repeat(n)}`;
+      const enc = encodeBody(t);
+      expect(decodeBody(enc.data, enc.codec, enc.rawBytes)).toBe(t);
+    }
+  });
 });

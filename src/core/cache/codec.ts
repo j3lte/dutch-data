@@ -8,7 +8,7 @@ export const COMPRESS_FROM = 4096;
 
 const LEVEL = 3;
 const encoder = new TextEncoder();
-const decoder = new TextDecoder("utf-8", { fatal: true });
+const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 /** Bun 1.2.0 has no zstd in `node:zlib`; Node >= 24 and newer Bun do. Detected by feature, never by runtime name. */
 function zstdAvailable(): boolean {
