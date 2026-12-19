@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { findAssets } from "../../../src/sources/rws/assets.ts";
-import { json, runTest, world } from "../../support/effect.ts";
+import { json, runDriven, world } from "../../support/effect.ts";
 import type { FetchCall, Route } from "../../support/effect.ts";
 
 const SQUARE = "MULTIPOLYGON(((5.0 52.0,5.2 52.0,5.2 52.2,5.0 52.2,5.0 52.0)))";
@@ -31,7 +31,7 @@ function route(features: unknown[], count = 7, more = false): Route {
 
 describe("findAssets", () => {
   test("alleenAantal with wegnummer: one count request on the layer, route unpadded", async () => {
-    const r = await runTest(findAssets({ soort: "brug_beweegbaar", wegnummer: "a07", alleenAantal: true, limit: 20 }), { route: route([], 3) });
+    const r = await runDriven(findAssets({ soort: "brug_beweegbaar", wegnummer: "a07", alleenAantal: true, limit: 20 }), { route: route([], 3) });
     expect(r).toMatchObject({ soort: "brug_beweegbaar", aantal: 3, objecten: [] });
     expect(world().calls).toHaveLength(1);
     expect(world().calls[0]?.url).toContain("/disk_beheerobjecten/MapServer/4/query");
@@ -40,7 +40,7 @@ describe("findAssets", () => {
   });
 
   test("list: count plus first page; padded text trimmed, 'naam onbekend' is null", async () => {
-    const r = await runTest(findAssets({ soort: "viaduct", wegnummer: "A2", alleenAantal: false, limit: 2 }), {
+    const r = await runDriven(findAssets({ soort: "viaduct", wegnummer: "A2", alleenAantal: false, limit: 2 }), {
       route: route([obj("Viaduct Zevenboompjes", 5.100000123, 52.10000049), obj("naam onbekend", 5.11, 52.11)], 299),
     });
     expect(r.aantal).toBe(299);
@@ -54,7 +54,7 @@ describe("findAssets", () => {
   test("gemeente: envelope sent, a point inside the box but outside the boundary is not counted", async () => {
     const inside = obj("Binnen", 5.1, 52.1);
     const outside = obj("Buiten", 5.25, 52.1); // inside a wider envelope only
-    const r = await runTest(findAssets({ soort: "viaduct", gemeente: "Utrecht", alleenAantal: false, limit: 20 }), { route: route([inside, outside]) });
+    const r = await runDriven(findAssets({ soort: "viaduct", gemeente: "Utrecht", alleenAantal: false, limit: 20 }), { route: route([inside, outside]) });
     expect(r.aantal).toBe(1);
     expect(r.objecten.map((o) => o.naam)).toEqual(["Binnen"]);
     expect(diskCalls()[0]?.get("geometry")).toBe("5,52,5.2,52.2");
@@ -62,7 +62,7 @@ describe("findAssets", () => {
   });
 
   test("bij: sorted by distance with afstandKm, farther than 10 km dropped", async () => {
-    const r = await runTest(findAssets({ soort: "gemaal", bij: "Houten", alleenAantal: false, limit: 20 }), {
+    const r = await runDriven(findAssets({ soort: "gemaal", bij: "Houten", alleenAantal: false, limit: 20 }), {
       route: route([obj("Ver", 5.2, 52.1), obj("Dichtbij", 5.101, 52.1), obj("Te ver", 5.5, 52.1)]),
     });
     expect(r.objecten.map((o) => [o.naam, o.afstandKm])).toEqual([
@@ -73,7 +73,7 @@ describe("findAssets", () => {
   });
 
   test("the page cap reached in a gemeente: let note that the count is a lower bound", async () => {
-    const r = await runTest(findAssets({ soort: "viaduct", gemeente: "Utrecht", alleenAantal: true, limit: 20 }), { route: route([obj("Binnen", 5.1, 52.1)], 7, true) });
+    const r = await runDriven(findAssets({ soort: "viaduct", gemeente: "Utrecht", alleenAantal: true, limit: 20 }), { route: route([obj("Binnen", 5.1, 52.1)], 7, true) });
     expect(diskCalls()).toHaveLength(5);
     expect(r.let?.[0]).toContain("at least");
   });

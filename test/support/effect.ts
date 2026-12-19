@@ -3,13 +3,14 @@
  * needs, backed by fakes: a fake fetch over a route table (unmatched URL -> 404 `no mock route for <url>`), the stderr logger (level `error`, or env LOG_LEVEL) and a temp
  * CACHE_DIR (also in AppConfig; `env` overrides it) and, with `clock: "test"`, a TestClock. `processMode` sets
  * AppConfig.processMode (default "cli": `Background.fork` then starts nothing); the real `Background` records every
- * fork call in `world().forks` (`{ key, started }`). Later tasks add their services (AppConfig, cache, ...) to
+ * fork call in `world().forks` (`{ key, started }`). Wrap a call in `drive(...)` (with `clock: "test"`) so throttle waits,
+ * retry backoff and route timeouts advance virtually instead of in real time. Later tasks add their services (AppConfig, cache, ...) to
  * `TestServices` and to `testLayer`.
  */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Context, Effect, Exit, Layer, ManagedRuntime } from "effect";
+import { Clock, Context, Effect, Exit, Fiber, Layer, ManagedRuntime } from "effect";
 import type { Scope } from "effect";
 import { FetchHttpClient, type HttpClient } from "effect/http";
 import { TestClock } from "effect/testing";
@@ -176,4 +177,50 @@ export function testSession(o: TestOptions = {}): TestSession {
       rmSync(w.cacheDir, { recursive: true, force: true });
     },
   };
+}
+
+/** Lets the fake fetch's promises and other real macrotasks settle. */
+const flushMacrotasks = Effect.promise(() => new Promise<void>((r) => setTimeout(r, 0)));
+
+/**
+ * Run `effect` on the TestClock (the run needs `clock: "test"`): the clock starts at the real wall time (never moved
+ * back) and moves `stepMs` after every event-loop turn (a `setTimeout(0)`, about 1.2 ms) in which the fiber is not
+ * done. Throttle waits, retry backoff and route timeouts then take no real time.
+ *
+ * Virtual time runs ahead of real time even while real I/O is pending (about 85x: a real 20 ms wait is about 1700 ms
+ * of virtual time), so a virtual timeout around real work fires early: a 15 s attempt timeout is about 180 ms real.
+ * Give real work inside a virtual timeout a large limit (see `pdfJsTimeoutMs` in the tk tests).
+ *
+ * Two guards fail a stuck run with a message instead of waiting for bun's 5 s test timeout: `maxSteps` virtual steps
+ * (enough for 600 s at 100 ms) and `budgetMs` of real time (default 4 s, which a fiber that waits on something that
+ * never happens always reaches; raise it only for a test that does real work for that long).
+ */
+export function drive<A, E, R>(effect: Effect.Effect<A, E, R>, stepMs = 100, maxSteps = 10_000, budgetMs = 4_000): Effect.Effect<A, E, R> {
+  return Effect.gen(function* () {
+    const started = performance.now();
+    // on a live clock `adjust` is missing: say what to do instead of "testClock.adjust is not a function"
+    const step = TestClock.adjust(stepMs).pipe(Effect.catchDefect(() => Effect.die(new Error('drive: the run needs clock: "test"'))));
+    const now = Date.now();
+    if ((yield* Clock.currentTimeMillis) < now) yield* TestClock.setTime(now);
+    const fiber = yield* Effect.forkChild(effect);
+    for (let i = 0; i < maxSteps; i++) {
+      yield* flushMacrotasks;
+      if (fiber.pollUnsafe()) return yield* Fiber.join(fiber);
+      if (performance.now() - started > budgetMs) {
+        return yield* Effect.die(new Error(`drive: not done after ${budgetMs} ms real time, fiber still suspended`));
+      }
+      yield* step;
+    }
+    return yield* Effect.die(new Error(`drive: not done after ${maxSteps} steps of ${stepMs} ms`));
+  });
+}
+
+/** `runTest` of `drive(effect)` on the TestClock: the usual way to test code that waits on throttles or backoff. */
+export function runDriven<A, E>(effect: Effect.Effect<A, E, TestServices>, o: TestOptions = {}): Promise<A> {
+  return runTest(drive(effect), { ...o, clock: "test" });
+}
+
+/** `runTestExit` of `drive(effect)` on the TestClock. */
+export function runDrivenExit<A, E>(effect: Effect.Effect<A, E, TestServices>, o: TestOptions = {}): Promise<Exit.Exit<A, E>> {
+  return runTestExit(drive(effect), { ...o, clock: "test" });
 }

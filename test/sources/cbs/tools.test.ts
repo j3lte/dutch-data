@@ -21,7 +21,7 @@ import type { Result } from "../../../src/sources/cbs/types.ts";
 import { GEBIEDEN_REQUESTS_PER_YEAR } from "../../../src/sources/cbs/aggregate.ts";
 import { fakeCbs } from "../../fixtures/cbs/fake.ts";
 import { ALL_TABLES, POLITIE } from "../../fixtures/cbs/tables.ts";
-import { json, testSession, type FetchCall, type Route, type TestSession } from "../../support/effect.ts";
+import { drive, json, testSession, type FetchCall, type Route, type TestSession } from "../../support/effect.ts";
 import { expectParity } from "../../support/parity.ts";
 
 let session: TestSession;
@@ -30,7 +30,7 @@ let calls: FetchCall[];
 
 beforeEach(() => {
   route = fakeCbs(ALL_TABLES);
-  session = testSession({ route: (u, c) => route(u, c) });
+  session = testSession({ route: (u, c) => route(u, c), clock: "test" });
   calls = session.world.calls;
 });
 afterEach(() => session.dispose());
@@ -53,12 +53,12 @@ function callE(name: string, input: Record<string, unknown>): Effect.Effect<unkn
 }
 
 function call<T = Result>(name: string, input: Record<string, unknown> = {}): Promise<T> {
-  return session.run(callE(name, input)) as Promise<T>;
+  return session.run(drive(callE(name, input))) as Promise<T>;
 }
 
 /** The tool call as the MCP server runs it: decoded, the result or error as text. */
 function outcome(name: string, input: Record<string, unknown>) {
-  return session.run(runTool(tool(name), input, { decode: true, deadline: false, format: "json" }).pipe(fastRetry));
+  return session.run(drive(runTool(tool(name), input, { decode: true, deadline: false, format: "json" }).pipe(fastRetry)));
 }
 
 function observationCalls(): FetchCall[] {
@@ -1288,7 +1288,7 @@ describe("v3 CategoryGroups are requested once per table", () => {
   test("the dimensions asked in parallel share one CategoryGroups request", async () => {
     const t = five();
     route = fakeCbs([...ALL_TABLES, t]);
-    await session.run(Effect.all(t.dims.map((d) => callE("cbs_codes", { table: t.id, dimension: d.id })), { concurrency: "unbounded" }));
+    await session.run(drive(Effect.all(t.dims.map((d) => callE("cbs_codes", { table: t.id, dimension: d.id })), { concurrency: "unbounded" })));
     expect(calls.filter((c) => c.url.includes("/CategoryGroups")).length).toBe(1);
   });
 });
@@ -1322,7 +1322,7 @@ describe("one cbs_query reads metadata once", () => {
         },
       }),
     );
-    await session.run(counted);
+    await session.run(drive(counted));
     return keys;
   }
   const count = (keys: string[], prefix: string) => keys.filter((k) => k.startsWith(prefix)).length;

@@ -4,7 +4,7 @@ import { TestClock } from "effect/testing";
 import { tools } from "../../../src/sources/ndw/tools.ts";
 import { source } from "../../../src/sources/ndw/index.ts";
 import { dayEnd } from "../../../src/sources/ndw/planned.ts";
-import { json, type Route, runTest, world } from "../../support/effect.ts";
+import { json, type Route, runDriven, runTest, world } from "../../support/effect.ts";
 import { fixtureXml, gz } from "./helpers.ts";
 
 // fixture (live 2026-12-18): Leeuwarden focusflitser 2027-01-15 09-10Z AlertC 31536; Breda avondvierdaagse
@@ -33,7 +33,7 @@ type Row = Record<string, unknown>;
 
 async function planned(args: string[]): Promise<{ aantal: number; rijen: Row[] } & Row> {
   if (!run) throw new Error("no command");
-  return JSON.parse(await runTest(run(args, "json"), { route: routes }));
+  return JSON.parse(await runDriven(run(args, "json"), { route: routes }));
 }
 const ids = (r: { rijen: Row[] }) => r.rijen.map((x) => x.id);
 
@@ -68,7 +68,7 @@ describe("dutch-data ndw roadworks-planned", () => {
 
   test("--json prints one row per line; the feed is read once per hour", async () => {
     if (!run) throw new Error("no command");
-    const out = await runTest(
+    const out = await runDriven(
       Effect.flatMap(run(["--van", "2026-12-01", "--tot", "2027-12-31"], "ndjson"), (first) => Effect.map(run(["--van", "2026-12-01", "--tot", "2027-12-31"], "ndjson"), () => first)),
       { route: routes },
     );
@@ -97,15 +97,15 @@ describe("dutch-data ndw roadworks-planned", () => {
 
   test("--tot before --van, --km without --bij, and --km 0 are errors, not an empty answer", async () => {
     if (!run) throw new Error("no command");
-    await expect(runTest(run(["--van", "2027-02-01", "--tot", "2027-01-01"], "json"), { route: routes })).rejects.toThrow(/--tot .* before --van/);
-    await expect(runTest(run(["--km", "5"], "json"), { route: routes })).rejects.toThrow(/--km only works with --bij/);
-    await expect(runTest(run(["--bij", "Katwijk", "--km", "0"], "json"), { route: routes })).rejects.toThrow(/--km is more than 0/);
+    await expect(runDriven(run(["--van", "2027-02-01", "--tot", "2027-01-01"], "json"), { route: routes })).rejects.toThrow(/--tot .* before --van/);
+    await expect(runDriven(run(["--km", "5"], "json"), { route: routes })).rejects.toThrow(/--km only works with --bij/);
+    await expect(runDriven(run(["--bij", "Katwijk", "--km", "0"], "json"), { route: routes })).rejects.toThrow(/--km is more than 0/);
   });
 
   test("bad flags are a ToolInputError with the usage; --help prints it", async () => {
     if (!run) throw new Error("no command");
-    await expect(runTest(run(["--van", "gisteren"], "json"), { route: routes })).rejects.toThrow(/YYYY-MM-DD/);
-    await expect(runTest(run(["--onzin"], "json"), { route: routes })).rejects.toThrow(/unknown option --onzin/);
-    expect(await runTest(run(["--help"], "json"), { route: routes })).toMatch(/^dutch-data ndw roadworks-planned/);
+    await expect(runDriven(run(["--van", "gisteren"], "json"), { route: routes })).rejects.toThrow(/YYYY-MM-DD/);
+    await expect(runDriven(run(["--onzin"], "json"), { route: routes })).rejects.toThrow(/unknown option --onzin/);
+    expect(await runDriven(run(["--help"], "json"), { route: routes })).toMatch(/^dutch-data ndw roadworks-planned/);
   });
 });

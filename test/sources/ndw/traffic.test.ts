@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { gzipSync } from "node:zlib";
 import { Effect, Fiber } from "effect";
 import { TestClock } from "effect/testing";
-import { json, type Route, runTest, world } from "../../support/effect.ts";
+import { json, type Route, runDriven, runTest, world } from "../../support/effect.ts";
 import { callE, feeds, fixtureXml } from "./helpers.ts";
 
 /** VILD as of 2026-12-18 for the fixture's codes, with 7952 moved to the A2 to give one jam two roads; 7205 unknown. */
@@ -40,7 +40,7 @@ type Row = Record<string, unknown>;
 const WHOLE = gzipSync(Buffer.from(fixtureXml("actueel_beeld.xml")));
 const TRUNCATED = WHOLE.subarray(0, WHOLE.length - 8);
 async function now(input: Record<string, unknown> = {}): Promise<Record<string, unknown> & { rows: Row[] }> {
-  const r: Record<string, unknown> = await runTest(callE("ndw_traffic_now", input), { route: routes });
+  const r: Record<string, unknown> = await runDriven(callE("ndw_traffic_now", input), { route: routes });
   return { ...r, rows: r.situaties as Row[] };
 }
 
@@ -84,7 +84,7 @@ describe("ndw_traffic_now", () => {
     const asked = world().calls.map((c) => new URL(c.url)).find((u) => u.hostname === "api.pdok.nl");
     expect(asked?.searchParams.get("q")).toBe("Fryslân");
     expect(asked?.searchParams.getAll("fq").join(" ")).toContain("type:provincie");
-    await expect(runTest(callE("ndw_traffic_now", { provincie: "Frieslandd" }), { route: routes })).rejects.toThrow();
+    await expect(runDriven(callE("ndw_traffic_now", { provincie: "Frieslandd" }), { route: routes })).rejects.toThrow();
   });
 
   test("a truncated feed after the TTL answers from the stored rows, with a stale note", async () => {
@@ -136,7 +136,7 @@ describe("ndw_traffic_now", () => {
   });
 
   test("one VILD lookup for the whole feed; a second call within 60 s fetches nothing", async () => {
-    await runTest(Effect.flatMap(callE("ndw_traffic_now"), () => callE("ndw_traffic_now", { soort: "file" })), { route: routes });
+    await runDriven(Effect.flatMap(callE("ndw_traffic_now"), () => callE("ndw_traffic_now", { soort: "file" })), { route: routes });
     const urls = world().calls.map((c) => c.url);
     expect(urls.filter((x) => x.includes("actueel_beeld"))).toHaveLength(1);
     expect(urls.filter((x) => x.includes("/vild/"))).toHaveLength(1);
@@ -177,7 +177,7 @@ const BIG = bigFeed();
 const bigRoutes: Route = (u, c) => feeds({ traffic: BIG })(u, c) ?? vild(u, c) ?? provinces(u, c) ?? pdok(u, c);
 
 async function big(input: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
-  return await runTest(callE("ndw_traffic_now", input), { route: bigRoutes });
+  return await runDriven(callE("ndw_traffic_now", input), { route: bigRoutes });
 }
 
 describe("ndw_traffic_now totalen and groepeerOp", () => {
@@ -288,7 +288,7 @@ describe("ndw_traffic_now totalen and groepeerOp", () => {
     const at = xml.indexOf("</sit:situationRecord>", xml.indexOf('<sit:situation id="NDW06_'));
     const withQueue = `${xml.slice(0, at)}<sit:queueLength>20000</sit:queueLength>${xml.slice(at)}`;
     const route: Route = (u, c) => feeds({ traffic: withQueue })(u, c) ?? vild(u, c) ?? pdok(u, c);
-    const r: Record<string, unknown> = await runTest(callE("ndw_traffic_now"), { route });
+    const r: Record<string, unknown> = await runDriven(callE("ndw_traffic_now"), { route });
     expect(r.totalen).toMatchObject({ fileKmTotaal: 32.3, langsteFile: { weg: "A50", km: 9.3 } });
   });
 });

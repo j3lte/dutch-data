@@ -3,7 +3,7 @@ import { Effect } from "effect";
 import { CacheStore } from "../../../src/core/cache/store.ts";
 import { gdrForm } from "../../../src/sources/shared/gdr.ts";
 import { vildPoints } from "../../../src/sources/shared/vild.ts";
-import { json, runTest, world } from "../../support/effect.ts";
+import { json, runDriven, world } from "../../support/effect.ts";
 import type { Route } from "../../support/effect.ts";
 
 const C = { source: "ndw", breakerKey: "ndw-gdr" };
@@ -28,24 +28,24 @@ function offsets(): string[] {
 
 describe("vildPoints", () => {
   test("pages the whole point table (1 000 a page, ordered by loc_nr) and answers the codes asked; fields trimmed", async () => {
-    const m = await runTest(vildPoints(C, [1600, 1501, 1600, 99999]), { route: vild });
+    const m = await runDriven(vildPoints(C, [1600, 1501, 1600, 99999]), { route: vild });
     expect(offsets()).toEqual(["0", "1000", "2000"]);
     expect(new URLSearchParams(world().calls[0]?.body ?? "").get("orderByFields")).toBe("loc_nr");
     expect([...m.keys()].sort()).toEqual([1501, 1600]);
     expect(m.get(1600)).toEqual({ code: 1600, weg: "A2", naam: null, eerste: "Martinus Nijhoffbrug", tweede: "Waal", lat: 51.81, lon: 5.26 });
   });
   test("a second lookup in the same process makes no request", async () => {
-    const m = await runTest(Effect.flatMap(vildPoints(C, [1501]), () => vildPoints(C, [1502, 3000])), { route: vild });
+    const m = await runDriven(Effect.flatMap(vildPoints(C, [1501]), () => vildPoints(C, [1502, 3000])), { route: vild });
     expect(world().calls).toHaveLength(3);
     expect(m.size).toBe(2);
   });
   test("no codes, no request", async () => {
-    const m = await runTest(vildPoints(C, []), { route: vild });
+    const m = await runDriven(vildPoints(C, []), { route: vild });
     expect(m.size).toBe(0);
     expect(world().calls).toHaveLength(0);
   });
   test("a page's cache key holds the whole query (fields included), so a new field is a new key", async () => {
-    const row = await runTest(
+    const row = await runDriven(
       Effect.gen(function* () {
         yield* vildPoints(C, [1501]);
         const form = new URLSearchParams(world().calls[0]?.body ?? "");

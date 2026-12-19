@@ -1,6 +1,6 @@
 [test]
 root = "test"
-timeout = 15000
+preload = ["./test/support/lag-monitor.ts"]
 
 [install]
 exact = false

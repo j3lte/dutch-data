@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { gantries } from "../../../src/sources/ndw/msi.ts";
-import { type Route, runTest, world } from "../../support/effect.ts";
+import { type Route, runDriven, world } from "../../support/effect.ts";
 import { callE, fixtureXml, gz } from "./helpers.ts";
 
 // fixture (live 2026-12-18): A13 L km 15.9 lanes 1-2 blank, 3 closed (its display event comes before its location);
@@ -35,21 +35,21 @@ const route = (xml = XML): Route => (u) => (u.pathname === "/Matrixsignaalinform
 
 describe("ndw_matrix_signs", () => {
   test("a road's gantries by km; all-blank gantries left out unless ookLeeg; road spelled any way", async () => {
-    const r = await runTest(callE("ndw_matrix_signs", { wegnummer: "a013" }), { route: route() });
+    const r = await runDriven(callE("ndw_matrix_signs", { wegnummer: "a013" }), { route: route() });
     expect((r.portalen as { km: number }[]).map((x) => x.km)).toEqual([15.9, 16.19, 18.7]);
     expect(r.aantal).toBe(3);
-    const blank = await runTest(callE("ndw_matrix_signs", { wegnummer: "A12", ookLeeg: true }), { route: route() });
+    const blank = await runDriven(callE("ndw_matrix_signs", { wegnummer: "A12", ookLeeg: true }), { route: route() });
     expect(blank.aantal).toBe(2);
-    expect((await runTest(callE("ndw_matrix_signs", { wegnummer: "A12" }), { route: route() })).aantal).toBe(0);
+    expect((await runDriven(callE("ndw_matrix_signs", { wegnummer: "A12" }), { route: route() })).aantal).toBe(0);
   });
 
   test("km range and rijbaan filter", async () => {
-    const r = await runTest(callE("ndw_matrix_signs", { wegnummer: "A13", vanKm: 16, totKm: 20, rijbaan: "L" }), { route: route() });
+    const r = await runDriven(callE("ndw_matrix_signs", { wegnummer: "A13", vanKm: 16, totKm: 20, rijbaan: "L" }), { route: route() });
     expect((r.portalen as { km: number }[]).map((x) => x.km)).toEqual([16.19]);
   });
 
   test("limit, and a second call within 60 s fetches nothing", async () => {
-    const r = await runTest(Effect.flatMap(callE("ndw_matrix_signs", { wegnummer: "A13", limit: 1 }), () => callE("ndw_matrix_signs", { wegnummer: "A13", limit: 1 })), { route: route() });
+    const r = await runDriven(Effect.flatMap(callE("ndw_matrix_signs", { wegnummer: "A13", limit: 1 }), () => callE("ndw_matrix_signs", { wegnummer: "A13", limit: 1 })), { route: route() });
     expect((r.portalen as unknown[]).length).toBe(1);
     expect(r.aantal).toBe(3);
     expect(world().calls).toHaveLength(1);
