@@ -29,12 +29,12 @@ const BESLUITEN = Array.from({ length: 120 }, (_, i) => {
     d,
     row: {
       Id: `b${i}`,
-      BesluitSoort: i % 5 === 0 ? "Stemmen - verworpen" : "Stemmen - aangenomen",
-      StemmingsSoort: "Met handopsteken",
+      Soort: i % 5 === 0 ? "Stemmen - verworpen" : "Stemmen - aangenomen",
+      Tekst: "Met handopsteken",
       Zaak: [{ Nummer: `2025Z${z}`, Soort: i % 3 ? "Motie" : "Amendement", Onderwerp: `Onderwerp ${z}` }],
       Stemming: [
-        { Soort: STEMMEN[i % 2], ActorFractie: "PVV", FractieGrootte: 20, Vergissing: false },
-        { Soort: STEMMEN[(i + 1) % 2], ActorFractie: "SGP", FractieGrootte: 3, Vergissing: false },
+        { Soort: STEMMEN[i % 2], FractieNaam: "PVV", FractieGrootte: 20, Vergissing: false },
+        { Soort: STEMMEN[(i + 1) % 2], FractieNaam: "SGP", FractieGrootte: 3, Vergissing: false },
       ],
     },
   };
@@ -45,10 +45,10 @@ const ZAKEN = Array.from({ length: 150 }, (_, i) => {
   const start = (i < 3 ? ["2025-02-01", "2025-02-28", "2025-09-20"][i] : undefined) ?? day(i * 2 - 3);
   return {
     Nummer: `2025Z${i}`,
-    GestartOp: nlDate(start),
+    Datum: nlDate(start),
     ZaakActor: [
-      { ActorNaam: `Lid ${i % 9}`, ActorFractie: FRACTIES[i % 4], Relatie: "Indiener", Persoon_Id: `p${i % 9}` },
-      { ActorNaam: "X", Functie: i % 3 ? "minister van Financiën" : "staatssecretaris van Justitie en Veiligheid", Relatie: "Gericht aan" },
+      { Naam: `Lid ${i % 9}`, FractieNaam: FRACTIES[i % 4], Rol: "Indiener", Persoon_Id: `p${i % 9}` },
+      { Naam: "X", Functie: i % 3 ? "minister van Financiën" : "staatssecretaris van Justitie en Veiligheid", Rol: "Gericht aan" },
     ],
     Document: [{ Soort: "Antwoord schriftelijke vragen", Datum: `${day(i * 2 + 9)}T00:00:00+01:00` }],
   };
@@ -62,7 +62,7 @@ function server(url: URL): Response | undefined {
     return param(url, "$top") === "0" ? json({ "@odata.count": rows.length, value: [] }) : json({ value: rows.map((b) => b.row) });
   }
   if (e === "Zaak") {
-    const rows = ZAKEN.filter((z) => inRange(f, "GestartOp", Date.parse(z.GestartOp)));
+    const rows = ZAKEN.filter((z) => inRange(f, "Datum", Date.parse(z.Datum)));
     return param(url, "$top") === "0" ? json({ "@odata.count": rows.length, value: [] }) : json({ value: rows });
   }
   return undefined;

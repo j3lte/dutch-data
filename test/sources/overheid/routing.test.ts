@@ -196,7 +196,7 @@ describe("classify", () => {
     };
     expect(classify(d)).toMatchObject({ type: "rechtspraak", skill: "rechtspraak: rechtspraak_* tools" });
     expect(bronVoor(toHit(d))).toBe("rechtspraak");
-    const tk = toHit({ name: "tk", title: "tk", res_url: ["https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0/Persoon"], res_format: [`${FT}JSON`] });
+    const tk = toHit({ name: "tk", title: "tk", res_url: ["https://gegevensmagazijn.tweedekamer.nl/OData/v5/Persoon"], res_format: [`${FT}JSON`] });
     expect(tk.toegang).toMatchObject({ type: "odata", skill: "tweede-kamer: tk_* tools" });
     expect(bronVoor(tk)).toBe("tweede-kamer");
   });

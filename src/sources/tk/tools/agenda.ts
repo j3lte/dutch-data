@@ -50,13 +50,13 @@ const agenda = defineTool({
           ND,
           `Datum ge ${nlDate(van)}`,
           `Datum lt ${nlDate(addDays(tot, 1))}`,
-          c && `(Voortouwafkorting eq ${lit(c)} or contains(tolower(Voortouwnaam),${lower(c)}))`,
+          c && `(VoortouwCommissieAfkorting eq ${lit(c)} or contains(tolower(VoortouwCommissieNaam),${lower(c)}))`,
           o.kind && `contains(tolower(Soort),${lower(o.kind)})`,
         ),
         $count: "true",
         // Aanvangstijd nulls sort first; Nummer keeps the order stable
         $orderby: "Datum,Aanvangstijd,Nummer",
-        $select: "Nummer,Soort,Onderwerp,Datum,Aanvangstijd,Eindtijd,Locatie,Status,Besloten,Voortouwafkorting",
+        $select: "Nummer,Soort,Onderwerp,Datum,Aanvangstijd,Eindtijd,Locatie,Status,Besloten,VoortouwCommissieAfkorting",
         $expand: o.details ? `Agendapunt($filter=${ND};$orderby=Volgorde;$select=Onderwerp)` : undefined,
       },
       o.all ? MAX_AGENDA : o.top,
@@ -77,7 +77,7 @@ const agenda = defineTool({
           locatie: a.Locatie ?? null,
           status: a.Status ?? null,
           besloten: a.Besloten ?? false,
-          voortouw: a.Voortouwafkorting ?? null,
+          voortouw: a.VoortouwCommissieAfkorting ?? null,
         };
         return o.details ? { ...row, agendapunten: (a.Agendapunt ?? []).map((p) => trim(p.Onderwerp)) } : row;
       }),
@@ -104,11 +104,11 @@ const debate = defineTool({
       "Activiteit",
       {
         $filter: and(ND, byNr ? `Nummer eq ${lit(q.toUpperCase())}` : `contains(tolower(Onderwerp),${lower(q)})`, ...(byNr ? [] : dateRange("Datum", s, u))),
-        $orderby: "Datum desc",
+        $orderby: "Datum desc,Id desc",
         $count: "true",
-        $select: "Nummer,Soort,Onderwerp,Datum,Status,Voortouwnaam",
+        $select: "Nummer,Soort,Onderwerp,Datum,Status,VoortouwCommissieNaam",
         $expand:
-          `ActiviteitActor($filter=${ND};$orderby=Volgorde;$select=ActorNaam,ActorFractie,Relatie,Functie,Spreektijd),` +
+          `ActiviteitActor($filter=${ND};$orderby=Volgorde;$select=Naam,FractieNaam,Rol,Functie,Spreektijd),` +
           `Agendapunt($filter=${ND};$orderby=Volgorde;$select=Onderwerp),Zaak($filter=${ND};$select=Nummer,Soort,Onderwerp)`,
       },
       byNr ? 1 : n,
@@ -122,9 +122,9 @@ const debate = defineTool({
 function debateActors(actors: readonly Actor[]): { deelnemers: string[]; bewindspersonen: string[]; afgemeld: string[] } {
   const out = { deelnemers: [] as string[], bewindspersonen: [] as string[], afgemeld: [] as string[] };
   for (const x of actors) {
-    if (x.Relatie === "Deelnemer") out.deelnemers.push(`${actorLabel(x)}${x.Spreektijd ? ` ${x.Spreektijd}` : ""}`);
-    else if (x.Relatie === "Bewindspersoon c.a.") out.bewindspersonen.push(`${x.ActorNaam}${x.Functie ? `, ${x.Functie}` : ""}`);
-    else if (x.Relatie === "Afgemeld") out.afgemeld.push(x.ActorNaam ?? "?");
+    if (x.Rol === "Deelnemer") out.deelnemers.push(`${actorLabel(x)}${x.Spreektijd ? ` ${x.Spreektijd}` : ""}`);
+    else if (x.Rol === "Bewindspersoon c.a.") out.bewindspersonen.push(`${x.Naam}${x.Functie ? `, ${x.Functie}` : ""}`);
+    else if (x.Rol === "Afgemeld") out.afgemeld.push(x.Naam ?? "?");
   }
   return out;
 }
@@ -136,7 +136,7 @@ function debateRow(a: Activiteit): Record<string, unknown> {
     onderwerp: trim(a.Onderwerp),
     datum: day(a.Datum),
     status: a.Status ?? null,
-    voortouw: a.Voortouwnaam ?? null,
+    voortouw: a.VoortouwCommissieNaam ?? null,
     ...debateActors(a.ActiviteitActor ?? []),
     agendapunten: (a.Agendapunt ?? []).map((p) => trim(p.Onderwerp)),
     zaken: (a.Zaak ?? []).map((z) => `${z.Nummer} ${z.Soort}: ${trim(z.Onderwerp)}`),
@@ -272,7 +272,7 @@ function listVerslagen(s: string, u: string | undefined, query: string | undefin
       "Vergadering",
       {
         $filter: and(ND, ...dateRange("Datum", s, u), query && `contains(tolower(Titel),${lower(query)})`, "Verslag/any(v: v/Verwijderd eq false)"),
-        $orderby: "Datum desc",
+        $orderby: "Datum desc,Id desc",
         $select: "Id,Titel,Soort,Datum",
         $expand: `Verslag($filter=${ND};$select=Soort,Status)`,
       },
@@ -363,10 +363,10 @@ const commitments = defineTool({
           ...dateRange("Aanmaakdatum", o.since, o.until),
         ),
         $count: "true",
-        $orderby: laat ? "DatumNakoming" : "Aanmaakdatum desc",
+        $orderby: laat ? "DatumNakoming,Id" : "Aanmaakdatum desc,Id desc",
         $select: "Nummer,Aanmaakdatum,Naam,Functie,Ministerie,Status,DatumNakoming,Tekst",
         // where it was promised, and the letter(s) that fulfilled it
-        $expand: `Activiteit($filter=${ND};$select=Nummer,Soort,Onderwerp),KamerbriefNakoming($filter=${ND};$select=DocumentNummer,Onderwerp,Datum)`,
+        $expand: `Activiteit($filter=${ND};$select=Nummer,Soort,Onderwerp),KamerbriefNakoming($filter=${ND};$select=Nummer,Onderwerp,Datum)`,
       },
       o.top,
     );
@@ -383,7 +383,7 @@ const commitments = defineTool({
         DatumNakoming: t.DatumNakoming?.startsWith("0001") ? null : day(t.DatumNakoming),
         Tekst: t.Tekst ?? null,
         toegezegdIn: (t.Activiteit ?? []).map((a) => `${a.Nummer} ${a.Soort}: ${trim(a.Onderwerp)}`),
-        nakoming: t.KamerbriefNakoming?.length ? t.KamerbriefNakoming.map((d) => `${d.DocumentNummer} (${day(d.Datum)}) ${trim(d.Onderwerp)}`) : null,
+        nakoming: t.KamerbriefNakoming?.length ? t.KamerbriefNakoming.map((d) => `${d.Nummer} (${day(d.Datum)}) ${trim(d.Onderwerp)}`) : null,
       })),
     };
   }),

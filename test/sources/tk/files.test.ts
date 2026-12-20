@@ -12,7 +12,7 @@ import { PdfText } from "../../../src/core/pdf-text.ts";
 import { fileToText, makePdfTextLayer } from "../../../src/sources/tk/files.ts";
 import { runTest, text, world } from "../../support/effect.ts";
 
-const PDF_URL = "https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0/Document/d1/resource";
+const PDF_URL = "https://gegevensmagazijn.tweedekamer.nl/OData/v5/Document/d1/resource";
 const dirs: string[] = [];
 const PATH = process.env.PATH;
 

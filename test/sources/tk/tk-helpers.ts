@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { deflateRawSync } from "node:zlib";
 
-const API = "/OData/v4/2.0/";
+const API = "/OData/v5/";
 
 /** Entity set (path after the API root) of an OData URL. */
 export function entity(url: URL): string {

@@ -9,6 +9,7 @@ import { day, dayAt, nlDate } from "../../../lib/dates.ts";
 import { and, lit } from "../../../lib/odata.ts";
 import { idIn, personIds } from "../persons.ts";
 import { COMMITTEE, DAY_FIELD, member, party, since, top } from "../schemas.ts";
+import { toV4Keys, type RowShape } from "../v4-names.ts";
 
 const X_FRACTIE = `FractieZetelPersoon($filter=TotEnMet eq null and ${ND};$select=Functie;$expand=FractieZetel($select=Id;$expand=Fractie($select=Afkorting)))`;
 const PERSOON_NAAM = "Persoon($select=Roepnaam,Tussenvoegsel,Achternaam)";
@@ -26,7 +27,7 @@ function sortedNames(xs: (string | null)[]): string[] {
 /** Current member id → fractie afkorting (1 call, cached). */
 export function fractieMap(): Tk<Map<string, string | null>> {
   return Effect.map(
-    list<Persoon>("Persoon", { $filter: and(ND, "Functie eq 'Tweede Kamerlid'"), $select: "Id", $expand: X_FRACTIE }, PAGE, TTL.fractieMap),
+    list<Persoon>("Persoon", { $filter: and(ND, "Functie eq 'Tweede Kamerlid'"), $select: "Id", $orderby: "Id", $expand: X_FRACTIE }, PAGE, TTL.fractieMap),
     ({ rows }) => {
       const m = new Map<string, string | null>();
       for (const p of rows) if (p.Id) m.set(p.Id, curFractie(p));
@@ -52,7 +53,7 @@ const members = defineTool({
           f && `FractieZetelPersoon/any(z: z/TotEnMet eq null and z/Verwijderd eq false and z/FractieZetel/Fractie/Afkorting eq ${lit(f)})`,
         ),
         $select: "Id,Roepnaam,Tussenvoegsel,Achternaam,Geslacht,Geboortedatum,Woonplaats",
-        $orderby: "Achternaam",
+        $orderby: "Achternaam,Id",
         $expand: X_FRACTIE,
       },
       PAGE,
@@ -81,8 +82,8 @@ const PERSON_DETAILS = [
   `CommissieZetelVastPersoon($filter=${ND} and TotEnMet eq null;$select=Functie;$expand=CommissieZetel($select=Id;$expand=Commissie($select=NaamNL)))`,
   sub("PersoonContactinformatie", "Soort,Waarde"),
   sub("PersoonLoopbaan", "Functie,Werkgever,Plaats,Van,TotEnMet"),
-  sub("PersoonOnderwijs", "OpleidingNl,Instelling,Plaats,Van,TotEnMet"),
-  `PersoonNevenfunctie($filter=${ND} and IsActief eq true;$select=Omschrijving,VergoedingSoort)`,
+  sub("PersoonOnderwijs", "OpleidingNL,Instelling,Plaats,Van,TotEnMet"),
+  `PersoonNevenfunctie($filter=${ND} and Actief eq true;$select=Omschrijving,Soort)`,
   `PersoonReis($filter=${ND};$orderby=Van desc;$top=10;$select=Doel,Bestemming,Van,TotEnMet,BetaaldDoor)`,
   `PersoonGeschenk($filter=${ND};$orderby=Datum desc;$top=10;$select=Omschrijving,Datum)`,
 ].join(",");
@@ -105,7 +106,7 @@ const person = defineTool({
       {
         $filter: filter,
         $select: "Id,Roepnaam,Tussenvoegsel,Achternaam,Initialen,Functie,Geboortedatum,Geboorteplaats,Woonplaats",
-        $orderby: "Functie desc,Achternaam",
+        $orderby: "Functie desc,Achternaam,Id",
         $expand: details ? PERSON_DETAILS : X_FRACTIE,
       },
       details ? 2 : 10,
@@ -115,6 +116,12 @@ const person = defineTool({
     return { ...profile(rows[0] as Persoon), let_op: rows.length > 1 ? "meerdere matches; verfijn de naam" : undefined };
   }),
 });
+
+/** The profile lists are upstream rows passed through: their output keys stay the v4 names (OpleidingNl, VergoedingSoort …). */
+function v4Rows(rows: readonly unknown[] | undefined, entity: string): unknown {
+  const shape: RowShape = { entity };
+  return toV4Keys(clean(rows ?? []), shape);
+}
 
 /** The full profile of one person (tk_person details). */
 function profile(p: Persoon): Record<string, unknown> {
@@ -136,12 +143,12 @@ function profile(p: Persoon): Record<string, unknown> {
       tot: day(z.TotEnMet),
     })),
     commissies: (p.CommissieZetelVastPersoon ?? []).map((z) => ({ commissie: z.CommissieZetel?.Commissie?.NaamNL ?? null, functie: z.Functie ?? null })),
-    contact: clean(p.PersoonContactinformatie ?? []),
-    loopbaan: clean(p.PersoonLoopbaan ?? []),
-    onderwijs: clean(p.PersoonOnderwijs ?? []),
-    nevenfuncties: clean(p.PersoonNevenfunctie ?? []),
-    reizen: clean(p.PersoonReis ?? []),
-    geschenken: clean(p.PersoonGeschenk ?? []),
+    contact: v4Rows(p.PersoonContactinformatie, "PersoonContactInformatie"),
+    loopbaan: v4Rows(p.PersoonLoopbaan, "PersoonLoopbaan"),
+    onderwijs: v4Rows(p.PersoonOnderwijs, "PersoonOnderwijs"),
+    nevenfuncties: v4Rows(p.PersoonNevenfunctie, "PersoonNevenfunctie"),
+    reizen: v4Rows(p.PersoonReis, "PersoonReis"),
+    geschenken: v4Rows(p.PersoonGeschenk, "PersoonGeschenk"),
   };
 }
 
@@ -160,7 +167,7 @@ const parties = defineTool({
       {
         $filter: includeInactive ? ND : and(ND, "DatumInactief eq null"),
         $select: "Id,Afkorting,NaamNL,AantalZetels,DatumActief,DatumInactief",
-        $orderby: "AantalZetels desc,Afkorting",
+        $orderby: "AantalZetels desc,Afkorting,Id",
         $expand: includeMembers
           ? `FractieZetel($filter=${ND};$select=Id;$expand=FractieZetelPersoon($filter=${ND} and TotEnMet eq null;$select=Functie;$expand=${PERSOON_NAAM}))`
           : undefined,
@@ -209,9 +216,9 @@ const committees = defineTool({
           {
             $filter: and(ND, "DatumInactief eq null", "NaamNL ne null", q && `(Afkorting eq ${lit(q)} or contains(tolower(NaamNL),${lower(q)}))`),
             $select: "Id,Afkorting,NaamNL,Soort",
-            $orderby: "NaamNL",
+            $orderby: "NaamNL,Id",
             $expand: detail
-              ? `CommissieZetel($filter=${ND};$select=Gewicht;$orderby=Gewicht;$expand=` +
+              ? `CommissieZetel($filter=${ND};$select=Id;$orderby=Id;$expand=` +
                 `CommissieZetelVastPersoon($filter=${ND} and TotEnMet eq null;$select=Functie;$expand=${persoon}),` +
                 `CommissieZetelVervangerPersoon($filter=${ND} and TotEnMet eq null;$select=Functie;$expand=${persoon}))`
               : undefined,
@@ -277,6 +284,7 @@ const composition = defineTool({
       {
         $filter: and(ND, activeOn(d), f && `(FractieZetel/Fractie/Afkorting eq ${lit(f)} or contains(tolower(FractieZetel/Fractie/NaamNL),${lower(f)}))`),
         $select: "Functie,Persoon_Id",
+        $orderby: "Id",
         $expand: `${PERSOON_NAAM},FractieZetel($select=Id;$expand=Fractie($select=Afkorting,NaamNL))`,
       },
       Number.POSITIVE_INFINITY,
@@ -304,6 +312,7 @@ const committeeOn = Effect.fn("tk.committeeOn")(function* (d: string, c: string,
             `(CommissieZetel/Commissie/Afkorting eq ${lit(c)} or contains(tolower(CommissieZetel/Commissie/NaamNL),${lower(c)}))`,
           ),
           $select: "Functie,Persoon_Id",
+          $orderby: "Id",
           $expand: `${PERSOON_NAAM},CommissieZetel($select=Id;$expand=Commissie($select=NaamNL))`,
         },
         Number.POSITIVE_INFINITY,
@@ -373,7 +382,7 @@ const CURRENT_MEMBER = "Persoon/Functie eq 'Tweede Kamerlid'";
 function nevenfunctieRanking(n: number): Tk<Record<string, unknown>[]> {
   return Effect.map(
     groupBy<{ Persoon?: NameParts; n: number }>("PersoonNevenfunctie", "Persoon/Roepnaam,Persoon/Tussenvoegsel,Persoon/Achternaam", {
-      filter: and(ND, "IsActief eq true", CURRENT_MEMBER),
+      filter: and(ND, "Actief eq true", CURRENT_MEMBER),
       orderby: "n desc",
       top: n,
     }),
@@ -383,8 +392,8 @@ function nevenfunctieRanking(n: number): Tk<Record<string, unknown>[]> {
 
 interface Nevenfunctie {
   Omschrijving?: string | null;
-  PeriodeVan?: string | null;
-  VergoedingSoort?: string | null;
+  Van?: string | null;
+  Soort?: string | null;
   Persoon?: NameParts | null;
   PersoonNevenfunctieInkomsten?: unknown[];
 }
@@ -395,9 +404,9 @@ function nevenfuncties(ids: readonly string[]): Tk<Record<string, unknown>[]> {
     list<Nevenfunctie>(
       "PersoonNevenfunctie",
       {
-        // this entity spells it PersoonId (PersoonReis/PersoonGeschenk: Persoon_Id)
-        $filter: and(ND, "IsActief eq true", idIn("PersoonId", ids)),
-        $select: "Omschrijving,PeriodeVan,VergoedingSoort",
+        $filter: and(ND, "Actief eq true", idIn("Persoon_Id", ids)),
+        $orderby: "Id",
+        $select: "Omschrijving,Van,Soort",
         $expand: `${PERSOON_NAAM},PersoonNevenfunctieInkomsten($filter=${ND};$select=Jaar,Bedrag,Frequentie)`,
       },
       PAGE,
@@ -406,8 +415,8 @@ function nevenfuncties(ids: readonly string[]): Tk<Record<string, unknown>[]> {
       rows.map((r) => ({
         lid: naam(r.Persoon),
         omschrijving: r.Omschrijving ?? null,
-        sinds: r.PeriodeVan ?? null,
-        vergoeding: r.VergoedingSoort ?? null,
+        sinds: r.Van ?? null,
+        vergoeding: r.Soort ?? null,
         inkomsten: r.PersoonNevenfunctieInkomsten?.length ? clean(r.PersoonNevenfunctieInkomsten) : null,
       })),
   );
@@ -422,7 +431,7 @@ function travelsOrGifts(reis: boolean, ids: readonly string[] | undefined, s: st
         // PersoonReis.Van is an ISO date *string*; PersoonGeschenk.Datum a DateTimeOffset
         $filter: and(ND, ids ? idIn("Persoon_Id", ids) : CURRENT_MEMBER, s && (reis ? `Van ge ${lit(s)}` : `Datum ge ${nlDate(s)}`)),
         $count: "true",
-        $orderby: reis ? "Van desc" : "Datum desc",
+        $orderby: reis ? "Van desc,Id desc" : "Datum desc,Id desc",
         $select: reis ? "Doel,Bestemming,Van,TotEnMet,BetaaldDoor" : "Omschrijving,Datum",
         $expand: PERSOON_NAAM,
       },

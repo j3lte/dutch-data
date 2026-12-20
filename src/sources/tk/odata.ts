@@ -1,5 +1,5 @@
 /**
- * Tiny OData v4 client for the Tweede Kamer gegevensmagazijn: odata.metadata=none, server-driven paging, parallel
+ * Tiny OData v5 client for the Tweede Kamer gegevensmagazijn: odata.metadata=none, server-driven paging, parallel
  * date-range chunking, bounded concurrency, $apply helpers, optional caching through the core Cache.
  *
  * Verified limits (2026-12-15): $top ≤ 250 (251 → HTTP 400, also with $apply); pages of 250, also inside $expand
@@ -17,7 +17,7 @@ import { addDays, dayAt, nlDate } from "../../lib/dates.ts";
 import { and, lit, qs } from "../../lib/odata.ts";
 
 export const SOURCE_ID = "tk";
-export const BASE = "https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0";
+export const BASE = "https://gegevensmagazijn.tweedekamer.nl/OData/v5";
 /** Server max for $top and the page size (also nested $expand lists). */
 export const PAGE = 250;
 /** Soft-deleted rows stay in the feed: filter on the root and on every expanded collection. */

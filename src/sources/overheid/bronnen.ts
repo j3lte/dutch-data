@@ -77,7 +77,7 @@ export const BRONNEN: readonly Bron[] = [
     ],
     uitsluiten: ["eerste kamer", "senaat", "senator", "senatoren", "verkiezingsuitslag", "verkiezingsuitslagen"],
     skill: { naam: "tweede-kamer", tools: "tk_*", voorbeelden: ["moties, stemmingen en Kamerstukken over '<woorden>'", "stemgedrag van een fractie (bv. VVD)", "volledige tekst van Kamerstukken doorzoeken (bv. woningbouw)"] },
-    api: { type: "OData v4", basis: "https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0", docs: "https://opendata.tweedekamer.nl", sleutel: "geen" },
+    api: { type: "OData v4", basis: "https://gegevensmagazijn.tweedekamer.nl/OData/v5", docs: "https://opendata.tweedekamer.nl", sleutel: "geen" },
     geverifieerd: "live",
   },
   {

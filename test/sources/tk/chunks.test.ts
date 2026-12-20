@@ -13,7 +13,7 @@ useSession();
 
 interface Row {
   Nummer: string;
-  GestartOp: string;
+  Datum: string;
 }
 
 const days = (from: string, to: string): string[] => {
@@ -22,24 +22,24 @@ const days = (from: string, to: string): string[] => {
   return out;
 };
 /** One row a day, each at Amsterdam midnight, written the way the server stores it (offset from `nlDate`: +01:00 / +02:00). */
-const rowsOf = (from: string, to: string): Row[] => days(from, to).map((d) => ({ Nummer: d, GestartOp: nlDate(d) }));
+const rowsOf = (from: string, to: string): Row[] => days(from, to).map((d) => ({ Nummer: d, Datum: nlDate(d) }));
 
-/** A fake gegevensmagazijn over `rows`: applies the `GestartOp ge/lt` bounds of the $filter, answers $count too. */
+/** A fake gegevensmagazijn over `rows`: applies the `Datum ge/lt` bounds of the $filter, answers $count too. */
 function serverOf(rows: Row[]): (url: URL) => Response | undefined {
   return (url) => {
     if (entity(url) !== "Zaak") return undefined;
     const f = param(url, "$filter");
-    const ge = Date.parse(/GestartOp ge (\S+)/.exec(f)?.[1] ?? "");
-    const lt = Date.parse(/GestartOp lt (\S+)/.exec(f)?.[1] ?? "");
-    const hit = rows.filter((z) => Date.parse(z.GestartOp) >= ge && Date.parse(z.GestartOp) < lt);
+    const ge = Date.parse(/Datum ge (\S+)/.exec(f)?.[1] ?? "");
+    const lt = Date.parse(/Datum lt (\S+)/.exec(f)?.[1] ?? "");
+    const hit = rows.filter((z) => Date.parse(z.Datum) >= ge && Date.parse(z.Datum) < lt);
     return param(url, "$top") === "0" ? json({ "@odata.count": hit.length, value: [] }) : json({ value: hit });
   };
 }
 const YEAR_2026 = serverOf(rowsOf("2026-01-01", "2026-12-31"));
 
 /** The $filter of a chunk, built like the tools do (inclusive days through `dateRange`/`nlDate`). */
-const filterFor = (a: string, b: string): string => and("Soort eq 'x'", ...dateRange("GestartOp", a, b));
-const dateOf = (r: Row): string => r.GestartOp;
+const filterFor = (a: string, b: string): string => and("Soort eq 'x'", ...dateRange("Datum", a, b));
+const dateOf = (r: Row): string => r.Datum;
 function chunked(since: string, until: string, o: { withDate?: boolean; halves?: boolean } = {}): Tk<Row[]> {
   return listChunked<Row>("Zaak", {}, filterFor, since, until, { cache: true, halves: o.halves, dateOf: o.withDate === false ? undefined : dateOf });
 }
@@ -73,7 +73,7 @@ describe("listChunked on calendar months", () => {
 
   test("a row stored in UTC just before local midnight belongs to the Amsterdam day", async () => {
     // 2026-03-28T23:30Z is 2026-03-29 00:30 +01:00 (the day the clocks change)
-    mock(serverOf([{ Nummer: "late", GestartOp: "2026-03-28T23:30:00Z" }]));
+    mock(serverOf([{ Nummer: "late", Datum: "2026-03-28T23:30:00Z" }]));
     expect(numbers(await run(chunked("2026-03-29", "2026-03-29")))).toEqual(["late"]);
     expect(numbers(await run(chunked("2026-03-28", "2026-03-28")))).toEqual([]);
   });
@@ -97,8 +97,8 @@ describe("listChunked on calendar months", () => {
 });
 
 const listFilters = (cs: { url: string }[]): string[] => cs.filter((c) => param(new URL(c.url), "$top") !== "0").map((c) => param(new URL(c.url), "$filter"));
-/** The exclusive upper day of a chunk's $filter (`GestartOp lt <end + 1>`). */
-const chunkEnd = (f: string): string => /GestartOp lt (\d{4}-\d{2}-\d{2})/.exec(f)?.[1] ?? "";
+/** The exclusive upper day of a chunk's $filter (`Datum lt <end + 1>`). */
+const chunkEnd = (f: string): string => /Datum lt (\d{4}-\d{2}-\d{2})/.exec(f)?.[1] ?? "";
 const clockDay = async (): Promise<string> => dayAt(await run(Clock.currentTimeMillis));
 
 describe("a 364-day list on the clock", () => {

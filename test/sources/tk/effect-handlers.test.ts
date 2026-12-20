@@ -97,11 +97,11 @@ describe("output shapes", () => {
                 Onderwerp: " Sociale media ",
                 Datum: "2026-02-11T00:00:00+01:00",
                 Status: "Uitgevoerd",
-                Voortouwnaam: "DiZa",
+                VoortouwCommissieNaam: "DiZa",
                 ActiviteitActor: [
-                  { ActorNaam: "A", ActorFractie: "SGP", Relatie: "Deelnemer", Spreektijd: "4 minuten" },
-                  { ActorNaam: "M", Relatie: "Bewindspersoon c.a.", Functie: "staatssecretaris" },
-                  { ActorNaam: "Z", Relatie: "Afgemeld" },
+                  { Naam: "A", FractieNaam: "SGP", Rol: "Deelnemer", Spreektijd: "4 minuten" },
+                  { Naam: "M", Rol: "Bewindspersoon c.a.", Functie: "staatssecretaris" },
+                  { Naam: "Z", Rol: "Afgemeld" },
                 ],
                 Agendapunt: [{ Onderwerp: "Brief" }],
                 Zaak: [{ Nummer: "2026Z1", Soort: "Brief regering", Onderwerp: "Brief" }],
@@ -136,12 +136,12 @@ describe("output shapes", () => {
       json({
         value: [
           {
-            BesluitSoort: "Stemmen - aangenomen",
+            Soort: "Stemmen - aangenomen",
             Zaak: [{ Nummer: "2026Z1", Onderwerp: "Wet" }],
             Stemming: [
-              { ActorNaam: "A", ActorFractie: "JA21", Soort: "Voor" },
-              { ActorNaam: "B", ActorFractie: "JA21", Soort: "Voor" },
-              { ActorNaam: "C", ActorFractie: "JA21", Soort: "Tegen" },
+              { Naam: "A", FractieNaam: "JA21", Soort: "Voor" },
+              { Naam: "B", FractieNaam: "JA21", Soort: "Voor" },
+              { Naam: "C", FractieNaam: "JA21", Soort: "Tegen" },
             ],
           },
         ],
@@ -162,14 +162,14 @@ describe("output shapes", () => {
 
   test("tk_ranking: per lid and per fractie rows; filters and top go to the server", async () => {
     const calls = mock((url) =>
-      param(url, "$apply").includes("groupby((ActorFractie)")
-        ? json({ value: [{ ActorFractie: "PVV", n: 40 }] })
-        : json({ value: [{ ActorNaam: "A", ActorFractie: "PVV", n: 12 }] }),
+      param(url, "$apply").includes("groupby((FractieNaam)")
+        ? json({ value: [{ FractieNaam: "PVV", n: 40 }] })
+        : json({ value: [{ Naam: "A", FractieNaam: "PVV", n: 12 }] }),
     );
     const lid = (await call("tk_ranking", { kind: "Schriftelijke vragen", party: "PVV", top: 3, since: "2026-01-01" })) as Record<string, unknown>;
     expect(lid).toEqual({ soort: "Schriftelijke vragen", relatie: "Indiener", since: "2026-01-01", items: [{ lid: "A", fractie: "PVV", aantal: 12 }] });
     const u = new URL(calls[0]?.url ?? "");
-    expect(param(u, "$apply")).toContain("ActorFractie eq 'PVV'");
+    expect(param(u, "$apply")).toContain("FractieNaam eq 'PVV'");
     expect(param(u, "$orderby")).toBe("n desc");
     expect(param(u, "$top")).toBe("3");
     const fr = (await call("tk_ranking", { per: "fractie", since: "2026-01-01" })) as { items: unknown[] };

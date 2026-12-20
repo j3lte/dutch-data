@@ -31,7 +31,7 @@ function expectInput(e: unknown, message: string): void {
 }
 
 const rows = (n: number, from = 0): { Id: number }[] => Array.from({ length: n }, (_, i) => ({ Id: from + i }));
-const next = (n: number): string => `https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0/Zaak?$skiptoken=${n}`;
+const next = (n: number): string => `https://gegevensmagazijn.tweedekamer.nl/OData/v5/Zaak?$skiptoken=${n}`;
 
 describe("HTTP 400 is the caller's query", () => {
   test("one", async () => {
@@ -104,7 +104,7 @@ describe("other statuses keep their class and retries", () => {
     const e = (await failure(one("Zaak/00000000-0000-4000-8000-000000000000"))) as UpstreamError;
     expect(e).toBeInstanceOf(UpstreamError);
     expect(e.status).toBe(404);
-    expect(e.message).toBe("Resource not found (GET https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0/Zaak/00000000-0000-4000-8000-000000000000)");
+    expect(e.message).toBe("Resource not found (GET https://gegevensmagazijn.tweedekamer.nl/OData/v5/Zaak/00000000-0000-4000-8000-000000000000)");
     expect(calls.length).toBe(1);
   });
 });

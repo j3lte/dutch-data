@@ -18,6 +18,7 @@ import { and, lit } from "../../../lib/odata.ts";
 import { DOCUMENT_REF, member, ONDERWERP, party, since, top, until } from "../schemas.ts";
 import { ANTWOORD, answerState, GROUP_BY, questionStats, type GroupBy } from "../question-stats.ts";
 import { publicationUrl, sruSearch } from "../sru.ts";
+import { toV4Keys, type RowShape } from "../v4-names.ts";
 import { motieParts, xmlToText } from "../xml.ts";
 
 const DOSSIER = /^(\d+)(?:-([A-Z0-9]+))?$/i;
@@ -54,6 +55,31 @@ function maxChars(def: number, description = "Max characters returned") {
   return intDefault(description, def, { min: 100, max: 500_000 });
 }
 
+/**
+ * tk_case and tk_document return the upstream rows as they are, so their output keys are upstream names. They stay the
+ * v4 names (GestartOp, ActorNaam, DocumentNummer …): `toV4Keys` maps the v5 rows back, per entity.
+ */
+const ACTOR: RowShape = { entity: "ZaakActor" };
+const DOSSIER_NAV: RowShape = { entity: "Kamerstukdossier" };
+const DOCUMENT: RowShape = { entity: "Document" };
+const ZAAK_REF: RowShape = { entity: "Zaak" };
+const CASE_SHAPE: RowShape = {
+  entity: "Zaak",
+  navs: {
+    ZaakActor: ACTOR,
+    Kamerstukdossier: DOSSIER_NAV,
+    Document: DOCUMENT,
+    Besluit: { entity: "Besluit" },
+    Activiteit: { entity: "Activiteit" },
+    GerelateerdNaar: ZAAK_REF,
+    VervangenDoor: ZAAK_REF,
+  },
+};
+const DOCUMENT_SHAPE: RowShape = {
+  entity: "Document",
+  navs: { DocumentActor: { entity: "DocumentActor" }, Kamerstukdossier: DOSSIER_NAV, Zaak: ZAAK_REF, BijlageDocument: DOCUMENT },
+};
+
 const caseTool = defineTool({
   name: "tk_case",
   title: "One zaak with everything around it",
@@ -69,18 +95,18 @@ const caseTool = defineTool({
       "Zaak",
       {
         $filter: and(ND, isGuid(q) ? `Id eq ${q}` : `Nummer eq ${lit(q.toUpperCase())}`),
-        $select: "Id,Nummer,Soort,Titel,Onderwerp,Status,GestartOp,Afgedaan,Vergaderjaar,Kabinetsappreciatie",
+        $select: "Id,Nummer,Soort,Titel,Onderwerp,Datum,Afgedaan,Vergaderjaar,Kabinetsappreciatie",
         $expand:
-          `ZaakActor($filter=${ND};$select=ActorNaam,ActorFractie,Relatie),Kamerstukdossier($filter=${ND};$select=Nummer,Toevoeging,Titel),` +
-          `Document($filter=${ND};$orderby=Datum;$select=DocumentNummer,Soort,Onderwerp,Datum,Volgnummer),` +
-          `Besluit($filter=${ND};$select=BesluitSoort,BesluitTekst,StemmingsSoort),` +
+          `ZaakActor($filter=${ND};$select=Naam,FractieNaam,Rol),Kamerstukdossier($filter=${ND};$select=Nummer,Toevoeging,Titel),` +
+          `Document($filter=${ND};$orderby=Datum;$select=Nummer,Soort,Onderwerp,Datum,Ondernummer),` +
+          `Besluit($filter=${ND};$select=Soort,BesluitTekst,Tekst),` +
           `Activiteit($filter=${ND};$orderby=Datum;$select=Nummer,Soort,Onderwerp,Datum,Status),` +
           `GerelateerdNaar($filter=${ND};$select=Nummer,Soort,Onderwerp),VervangenDoor($filter=${ND};$select=Nummer,Soort,Onderwerp)`,
       },
       1,
     );
     if (!rows[0]) return yield* inputError(`zaak ${zaak} not found`, "Find zaak numbers with tk_search or tk_motions.");
-    return { ...(clean(rows[0]) as Record<string, unknown>), ...nestedNote(rows) };
+    return { ...(toV4Keys(clean(rows[0]), CASE_SHAPE) as Record<string, unknown>), ...nestedNote(rows) };
   }),
 });
 
@@ -91,8 +117,8 @@ function searchDocuments(filter: string, n: number): Tk<Record<string, unknown>>
       {
         $filter: filter,
         $count: "true",
-        $orderby: "Datum desc",
-        $select: "DocumentNummer,Soort,Onderwerp,Datum,Volgnummer",
+        $orderby: "Datum desc,Id desc",
+        $select: "Nummer,Soort,Onderwerp,Datum,Ondernummer",
         $expand: `Kamerstukdossier($filter=${ND};$select=Nummer,Toevoeging)`,
       },
       n,
@@ -101,11 +127,11 @@ function searchDocuments(filter: string, n: number): Tk<Record<string, unknown>>
       totaal: c ?? rows.length,
       getoond: rows.length,
       items: rows.map((d) => ({
-        DocumentNummer: d.DocumentNummer ?? null,
+        DocumentNummer: d.Nummer ?? null,
         Soort: d.Soort ?? null,
         Onderwerp: d.Onderwerp ?? null,
         datum: day(d.Datum),
-        kamerstuk: kamerstuk(d.Kamerstukdossier?.[0], d.Volgnummer),
+        kamerstuk: kamerstuk(d.Kamerstukdossier?.[0], d.Ondernummer),
       })),
     }),
   );
@@ -113,7 +139,7 @@ function searchDocuments(filter: string, n: number): Tk<Record<string, unknown>>
 
 function searchZaken(filter: string, n: number): Tk<Record<string, unknown>> {
   return Effect.map(
-    list<Zaak>("Zaak", { $filter: filter, $count: "true", $orderby: "GestartOp desc", $select: "Nummer,Soort,Onderwerp,GestartOp,Afgedaan" }, n),
+    list<Zaak>("Zaak", { $filter: filter, $count: "true", $orderby: "Datum desc,Id desc", $select: "Nummer,Soort,Onderwerp,Datum,Afgedaan" }, n),
     ({ rows, count: c }) => ({
       totaal: c ?? rows.length,
       getoond: rows.length,
@@ -122,7 +148,7 @@ function searchZaken(filter: string, n: number): Tk<Record<string, unknown>> {
         Soort: z.Soort ?? null,
         Onderwerp: z.Onderwerp ?? null,
         Afgedaan: z.Afgedaan ?? null,
-        datum: day(z.GestartOp),
+        datum: day(z.Datum),
       })),
     }),
   );
@@ -144,7 +170,7 @@ const search = defineTool({
   positional: ["query"],
   handler: Effect.fn("tk.tk_search")(function* ({ query, target, kind, since: s, until: u, top: n }) {
     const inDoc = target === "document";
-    const range = yield* fromPure(() => dateRange(inDoc ? "Datum" : "GestartOp", s, u));
+    const range = yield* fromPure(() => dateRange("Datum", s, u));
     const filter = and(ND, `contains(tolower(Onderwerp),${lower(query)})`, kind && `Soort eq ${lit(kind)}`, ...range);
     return yield* inDoc ? searchDocuments(filter, n) : searchZaken(filter, n);
   }),
@@ -167,17 +193,17 @@ const documentTool = defineTool({
     const { rows } = yield* list<Document>(
       "Document",
       {
-        $filter: and(ND, isGuid(q) ? `Id eq ${q}` : `DocumentNummer eq ${lit(q.toUpperCase())}`),
-        $select: "Id,DocumentNummer,Soort,Titel,Onderwerp,Datum,Vergaderjaar,Volgnummer,Organisatie,ContentType,ContentLength",
+        $filter: and(ND, isGuid(q) ? `Id eq ${q}` : `Nummer eq ${lit(q.toUpperCase())}`),
+        $select: "Id,Nummer,Soort,Titel,Onderwerp,Datum,Vergaderjaar,Ondernummer,Kamer,ContentType,ContentLength",
         $expand:
-          `DocumentActor($filter=${ND};$select=ActorNaam,ActorFractie,Relatie),Kamerstukdossier($filter=${ND};$select=Nummer,Toevoeging,Titel),` +
-          `Zaak($filter=${ND};$select=Nummer,Soort,Onderwerp),BijlageDocument($filter=${ND};$select=DocumentNummer,Onderwerp)`,
+          `DocumentActor($filter=${ND};$select=Naam,FractieNaam,Rol),Kamerstukdossier($filter=${ND};$select=Nummer,Toevoeging,Titel),` +
+          `Zaak($filter=${ND};$select=Nummer,Soort,Onderwerp),BijlageDocument($filter=${ND};$select=Nummer,Onderwerp)`,
       },
       1,
     );
     const d = rows[0];
     if (!d) return yield* inputError(`document ${document} not found`, "Find document numbers with tk_search (target document).");
-    return { ...(clean(d) as Record<string, unknown>), resource: d.ContentType ? resourceUrl(d) : null };
+    return { ...(toV4Keys(clean(d), DOCUMENT_SHAPE) as Record<string, unknown>), resource: d.ContentType ? resourceUrl(d) : null };
   }),
 });
 
@@ -187,7 +213,7 @@ const MAX_DOSSIER_ZAKEN = 2000;
 
 function uit(z: Zaak): { uitslag: string | null; datum: string | null } {
   const b = finalBesluit(z.Besluit ?? []);
-  return { uitslag: outcome(b?.BesluitSoort), datum: day(b?.Agendapunt?.Activiteit?.Datum) };
+  return { uitslag: outcome(b?.Soort), datum: day(b?.Agendapunt?.Activiteit?.Datum) };
 }
 
 /** Wetsvoorstellen (one row each) and moties/amendementen counted per outcome. */
@@ -209,7 +235,7 @@ function dossierZaken(zaken: readonly Zaak[]): {
         nummer: z.Nummer ?? null,
         soort: z.Soort ?? null,
         onderwerp: trim(z.Onderwerp),
-        gestart: day(z.GestartOp),
+        gestart: day(z.Datum),
         uitslag: u.uitslag,
         uitslagDatum: u.datum,
         afgedaan: z.Afgedaan ?? null,
@@ -225,11 +251,11 @@ function dossierZaakList(inDossier: string, soorten: string, max: number, orderb
     "Zaak",
     {
       $filter: and(ND, inDossier, soorten),
-      $select: "Nummer,Soort,Onderwerp,GestartOp,Afgedaan",
+      $select: "Nummer,Soort,Onderwerp,Datum,Afgedaan",
       $orderby: orderby,
       $expand:
-        `Besluit($filter=${ND} and startswith(BesluitSoort,'Stemmen');$orderby=Agendapunt/Activiteit/Datum desc;` +
-        "$select=BesluitSoort;$expand=Agendapunt($select=Id;$expand=Activiteit($select=Datum)))",
+        `Besluit($filter=${ND} and startswith(Soort,'Stemmen');$orderby=Agendapunt/Activiteit/Datum desc;` +
+        "$select=Soort;$expand=Agendapunt($select=Id;$expand=Activiteit($select=Datum)))",
     },
     max,
   );
@@ -256,23 +282,23 @@ const dossier = defineTool({
     const inDossier = `Kamerstukdossier/any(k: ${kf("k/")})`;
     const [ks, docs, wet, bew] = yield* Effect.all(
       [
-        list<Kamerstukdossier>("Kamerstukdossier", { $filter: and(ND, kf("")), $select: "Nummer,Toevoeging,Titel,Afgesloten,HoogsteVolgnummer,Kamer" }, 1),
+        list<Kamerstukdossier>("Kamerstukdossier", { $filter: and(ND, kf("")), $select: "Nummer,Toevoeging,Titel,Afgesloten,AantalDocumenten,Kamer" }, 1),
         list<Document>(
           "Document",
-          { $filter: and(ND, inDossier), $orderby: "Volgnummer", $select: "DocumentNummer,Volgnummer,Soort,Onderwerp,Datum" },
+          { $filter: and(ND, inDossier), $orderby: "Ondernummer,Id", $select: "Nummer,Ondernummer,Soort,Onderwerp,Datum" },
           all ? MAX_DOSSIER_DOCS : 500,
         ),
         // wetsvoorstellen and begrotingen: few, always all of them, in the server's order
-        dossierZaakList(inDossier, "(Soort eq 'Wetgeving' or Soort eq 'Initiatiefwetgeving' or Soort eq 'Begroting')", Number.POSITIVE_INFINITY),
+        dossierZaakList(inDossier, "(Soort eq 'Wetgeving' or Soort eq 'Initiatiefwetgeving' or Soort eq 'Begroting')", Number.POSITIVE_INFINITY, "Nummer"),
         // moties and amendementen can run to thousands: the newest MAX_DOSSIER_ZAKEN, a stable cut
-        dossierZaakList(inDossier, "(Soort eq 'Motie' or Soort eq 'Amendement')", MAX_DOSSIER_ZAKEN, "GestartOp desc,Nummer desc"),
+        dossierZaakList(inDossier, "(Soort eq 'Motie' or Soort eq 'Amendement')", MAX_DOSSIER_ZAKEN, "Datum desc,Nummer desc"),
       ],
       { concurrency: "unbounded" },
     );
     if (!ks.rows[0]) return yield* inputError(`dossier ${ref} not found`, "Check the number (and toevoeging, e.g. 36600-VII) with tk_search.");
     const { wetsvoorstellen, tel } = dossierZaken(wet.rows.concat(bew.rows));
     return {
-      dossier: ks.rows[0],
+      dossier: toV4Keys(ks.rows[0], DOSSIER_NAV),
       wetsvoorstellen,
       moties: tel.Motie,
       amendementen: tel.Amendement,
@@ -284,11 +310,11 @@ const dossier = defineTool({
           }
         : {}),
       documenten: docs.rows.map((d) => ({
-        nr: d.Volgnummer ?? null,
+        nr: d.Ondernummer ?? null,
         soort: d.Soort ?? null,
         onderwerp: trim(d.Onderwerp),
         datum: day(d.Datum),
-        document: d.DocumentNummer ?? null,
+        document: d.Nummer ?? null,
       })),
     };
   }),
@@ -305,12 +331,12 @@ interface QuestionFilter {
 function questionClauses(o: QuestionFilter, ids: readonly string[] | undefined): (string | undefined | false)[] {
   const ANTW = `startswith(d/Soort,'${ANTWOORD}')`;
   return [
-    ...dateRange("GestartOp", o.since, o.until),
+    ...dateRange("Datum", o.since, o.until),
     o.open && `not Document/any(d: d/Verwijderd eq false and ${ANTW})`,
-    ids && `ZaakActor/any(a: a/Relatie eq 'Indiener' and ${idIn("a/Persoon_Id", ids)})`,
-    o.party && `ZaakActor/any(a: a/Relatie eq 'Indiener' and a/ActorFractie eq ${lit(o.party)})`,
+    ids && `ZaakActor/any(a: a/Rol eq 'Indiener' and ${idIn("a/Persoon_Id", ids)})`,
+    o.party && `ZaakActor/any(a: a/Rol eq 'Indiener' and a/FractieNaam eq ${lit(o.party)})`,
     o.addressedTo &&
-      `ZaakActor/any(a: a/Relatie eq 'Gericht aan' and (contains(tolower(a/ActorNaam),${lower(o.addressedTo)}) or contains(tolower(a/Functie),${lower(o.addressedTo)})))`,
+      `ZaakActor/any(a: a/Rol eq 'Gericht aan' and (contains(tolower(a/Naam),${lower(o.addressedTo)}) or contains(tolower(a/Functie),${lower(o.addressedTo)})))`,
   ];
 }
 
@@ -324,7 +350,7 @@ const SCHRIFTELIJK = "Soort eq 'Schriftelijke vragen'";
 const MAX_STATS_QUESTIONS = 4000;
 const MAX_STATS_CHUNKS = 6;
 const STATS_EXPAND =
-  `ZaakActor($filter=${ND} and (Relatie eq 'Indiener' or Relatie eq 'Gericht aan');$select=ActorNaam,ActorFractie,Relatie,Functie,Persoon_Id),` +
+  `ZaakActor($filter=${ND} and (Rol eq 'Indiener' or Rol eq 'Gericht aan');$select=Naam,FractieNaam,Rol,Functie,Persoon_Id),` +
   `Document($filter=${ND} and (startswith(Soort,'Antwoord') or startswith(Soort,'Mededeling'));$select=Soort,Datum)`;
 
 const STATS_NOTE =
@@ -357,7 +383,7 @@ const questionStatsResult = Effect.fn("tk.questionStatsResult")(function* (o: St
   const { s, u } = statsPeriod(o, now);
   const clauses = yield* fromPure(() => questionClauses({ ...o, since: undefined, until: undefined }, ids));
   function filterFor(a: string, b: string): string {
-    return and(ND, SCHRIFTELIJK, ...clauses, ...dateRange("GestartOp", a, b));
+    return and(ND, SCHRIFTELIJK, ...clauses, ...dateRange("Datum", a, b));
   }
   const n = yield* count("Zaak", filterFor(s, u), votesTtl(u, dayAt(now)));
   if (n > MAX_STATS_QUESTIONS)
@@ -367,10 +393,10 @@ const questionStatsResult = Effect.fn("tk.questionStatsResult")(function* (o: St
     );
   const parallel = Math.min(MAX_STATS_CHUNKS, Math.max(1, Math.ceil(n / PAGE)));
   const rows = n
-    ? yield* listChunked<Zaak>("Zaak", { $select: "Nummer,GestartOp", $expand: STATS_EXPAND }, filterFor, s, u, {
+    ? yield* listChunked<Zaak>("Zaak", { $select: "Nummer,Datum", $orderby: "Datum,Id", $expand: STATS_EXPAND }, filterFor, s, u, {
         concurrency: parallel,
         cache: true,
-        dateOf: (z) => z.GestartOp,
+        dateOf: (z) => z.Datum,
         // Questions never settle: an answer can arrive months later and changes the row's answer state, so no 7-day chunks.
         ttlFor: votesTtl,
       })
@@ -418,11 +444,11 @@ const questions = defineTool({
       {
         $filter: and(ND, SCHRIFTELIJK, ...clauses),
         $count: "true",
-        $orderby: "GestartOp desc",
-        $select: "Nummer,Onderwerp,GestartOp",
+        $orderby: "Datum desc,Id desc",
+        $select: "Nummer,Onderwerp,Datum",
         $expand:
-          `ZaakActor($filter=${ND} and Relatie ne 'Voortouwcommissie';$select=ActorNaam,ActorFractie,Relatie,Functie),` +
-          `Document($filter=${ND};$select=DocumentNummer,Soort,Datum)`,
+          `ZaakActor($filter=${ND} and Rol ne 'Voortouwcommissie';$select=Naam,FractieNaam,Rol,Functie),` +
+          `Document($filter=${ND};$select=Nummer,Soort,Datum)`,
       },
       o.top,
     );
@@ -440,18 +466,18 @@ function questionRow(z: Zaak, now: number): Record<string, unknown> {
   const indiener: string[] = [];
   const aan: string[] = [];
   for (const a of z.ZaakActor ?? []) {
-    if (a.Relatie === "Indiener") indiener.push(actorLabel(a));
-    else if (a.Relatie === "Gericht aan") aan.push(a.Functie ?? a.ActorNaam ?? "?");
+    if (a.Rol === "Indiener") indiener.push(actorLabel(a));
+    else if (a.Rol === "Gericht aan") aan.push(a.Functie ?? a.Naam ?? "?");
   }
   return {
     nummer: z.Nummer ?? null,
-    datum: day(z.GestartOp),
+    datum: day(z.Datum),
     onderwerp: trim(z.Onderwerp),
     indiener: indiener.join(", "),
     gerichtAan: aan.join(", "),
     beantwoord: antwoord === undefined ? false : (antwoord ?? true),
     uitstelMededeling: uitstel,
-    dagenOpen: antwoord === undefined && z.GestartOp ? Math.floor((now - Date.parse(z.GestartOp)) / 864e5) : null,
+    dagenOpen: antwoord === undefined && z.Datum ? Math.floor((now - Date.parse(z.Datum)) / 864e5) : null,
   };
 }
 
@@ -547,13 +573,13 @@ function readPublication(q: string, max: number, offset: number | undefined): Tk
 const readDocument = Effect.fn("tk.readDocument")(function* (q: string, max: number, offset: number | undefined): TkFileFn<Record<string, unknown>> {
   const d = yield* resolveDocument(q);
   const meta = {
-    document: d.DocumentNummer ?? null,
+    document: d.Nummer ?? null,
     soort: d.Soort ?? null,
     kamerstuk: kamerstukRef(d),
     datum: day(d.Datum),
     onderwerp: trim(d.Onderwerp),
   };
-  const bijlagen = (d.BijlageDocument ?? []).map((b) => `${b.DocumentNummer} ${trim(b.Onderwerp) ?? ""}`.trim());
+  const bijlagen = (d.BijlageDocument ?? []).map((b) => `${b.Nummer} ${trim(b.Onderwerp) ?? ""}`.trim());
   const extra = bijlagen.length ? { bijlagen } : {};
   const r = yield* Effect.result(documentText(d));
   if (r._tag === "Failure") {
@@ -593,7 +619,7 @@ function failureText(e: TkError, now: number): string {
 
 function bijlageRow(b: Document, includeText: boolean | undefined, max: number): TkFile<Record<string, unknown>> {
   const base = {
-    document: b.DocumentNummer ?? null,
+    document: b.Nummer ?? null,
     onderwerp: trim(b.Onderwerp),
     type: b.ContentType ?? null,
     kb: b.ContentLength ? Math.round(b.ContentLength / 1024) : null,
@@ -626,13 +652,13 @@ const attachments = defineTool({
     const read = includeText && bs.length > MAX_BIJLAGE_TEXTS ? bs.slice(0, MAX_BIJLAGE_TEXTS) : bs;
     const rest = read === bs ? [] : bs.slice(MAX_BIJLAGE_TEXTS);
     const items = yield* Effect.forEach(read, (b) => bijlageRow(b, includeText, max), { concurrency: 3 });
-    const hoofddocument = { document: d.DocumentNummer ?? null, soort: d.Soort ?? null, onderwerp: trim(d.Onderwerp) };
+    const hoofddocument = { document: d.Nummer ?? null, soort: d.Soort ?? null, onderwerp: trim(d.Onderwerp) };
     if (!rest.length) return { hoofddocument, aantal: bs.length, bijlagen: items };
     return {
       hoofddocument,
       aantal: bs.length,
       bijlagen: items,
-      nietGelezen: rest.map((b) => `${b.DocumentNummer} ${trim(b.Onderwerp) ?? ""}`.trim()),
+      nietGelezen: rest.map((b) => `${b.Nummer} ${trim(b.Onderwerp) ?? ""}`.trim()),
       let_op: `tekst van de eerste ${MAX_BIJLAGE_TEXTS} bijlagen; lees de andere met tk_text (reference = het documentnummer)`,
     };
   }),

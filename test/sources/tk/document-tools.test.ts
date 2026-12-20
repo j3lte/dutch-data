@@ -21,11 +21,11 @@ function zakenFor(url: URL, rows: readonly object[]): Response {
 describe("documents", () => {
   const motieDoc = {
     Id: "d1",
-    DocumentNummer: "2026D61434",
+    Nummer: "2026D61434",
     Soort: "Motie",
     Onderwerp: "Motie van het lid Ten Hove c.s.",
     Datum: "2026-11-26T00:00:00+01:00",
-    Volgnummer: 87,
+    Ondernummer: 87,
     ContentType: "application/pdf",
     Kamerstukdossier: [{ Nummer: 37020, Toevoeging: "XIV" }],
     HuidigeDocumentVersie: { Id: "v1", DocumentPublicatie: [{ Id: "pub1", DocumentType: "Xml", Identifier: "kst-37020-XIV-87" }] },
@@ -49,7 +49,7 @@ describe("documents", () => {
     expect(r.afgekapt).toBe(true);
     expect(r.volgende).toBe(200);
     expect((r.tekst as string).length).toBe(200);
-    expect(decodeURIComponent(calls[0]?.url ?? "")).toContain("Volgnummer eq 87 and Kamerstukdossier/any(k: k/Nummer eq 37020 and k/Toevoeging eq 'XIV')");
+    expect(decodeURIComponent(calls[0]?.url ?? "")).toContain("Ondernummer eq 87 and Kamerstukdossier/any(k: k/Nummer eq 37020 and k/Toevoeging eq 'XIV')");
     const again = (await call("tk_text", { reference: "37020-XIV nr 87", maxChars: 200, offset: 200 })) as Record<string, unknown>;
     expect(again.vanaf).toBe(200);
     expect(calls.filter((c) => c.url.includes("/resource"))).toHaveLength(1);
@@ -74,7 +74,7 @@ describe("documents", () => {
     const r = (await call("tk_text", { reference: "2026D61434" }, { pdftotext: false, pdfJs: { pdfTextJs: async () => "  \n" } })) as Record<string, unknown>;
     expect(r.tekst).toBeNull();
     expect(String(r.melding)).toContain("no text layer");
-    expect(r.url).toBe("https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0/Document/d1/resource");
+    expect(r.url).toBe("https://gegevensmagazijn.tweedekamer.nl/OData/v5/Document/d1/resource");
   });
 
   test("tk_text: no pdftotext and no built-in reader returns metadata, a message and the URL", async () => {
@@ -84,7 +84,7 @@ describe("documents", () => {
     const r = (await call("tk_text", { reference: "2026D61434" }, { pdftotext: false, pdfJs: null })) as Record<string, unknown>;
     expect(r.tekst).toBeNull();
     expect(r.bron).toBe("pdf");
-    expect(r.url).toBe("https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0/Document/d1/resource");
+    expect(r.url).toBe("https://gegevensmagazijn.tweedekamer.nl/OData/v5/Document/d1/resource");
     expect(String(r.melding)).toContain("pdftotext");
     expect(calls).toHaveLength(1); // no download without a reader
   });
@@ -165,12 +165,12 @@ describe("documents", () => {
               BijlageDocument: [
                 {
                   Id: "b1",
-                  DocumentNummer: "2026D2",
+                  Nummer: "2026D2",
                   Onderwerp: "Beslisnota",
                   ContentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                   ContentLength: 2048,
                 },
-                { Id: "b2", DocumentNummer: "2026D3", Onderwerp: "Rapport", ContentType: "application/pdf", ContentLength: 4096 },
+                { Id: "b2", Nummer: "2026D3", Onderwerp: "Rapport", ContentType: "application/pdf", ContentLength: 4096 },
               ],
             },
           ],
@@ -235,12 +235,12 @@ describe("documents", () => {
       if (e === "Kamerstukdossier") return json({ value: [{ Nummer: 37097, Toevoeging: null, Titel: "Rookverbod" }] });
       if (e === "Document")
         return json({
-          value: [{ DocumentNummer: "2026D1", Volgnummer: 2, Soort: "Voorstel van wet", Onderwerp: "Voorstel", Datum: "2026-12-14T00:00:00+01:00" }],
+          value: [{ Nummer: "2026D1", Ondernummer: 2, Soort: "Voorstel van wet", Onderwerp: "Voorstel", Datum: "2026-12-14T00:00:00+01:00" }],
         });
       if (e === "Zaak")
         return zakenFor(url, [
-          { Nummer: "2026Z1", Soort: "Wetgeving", Onderwerp: "Wet", GestartOp: "2026-12-14T00:00:00+01:00", Afgedaan: false, Besluit: [] },
-          { Nummer: "2026Z2", Soort: "Motie", Besluit: [{ BesluitSoort: "Stemmen - aangenomen" }] },
+          { Nummer: "2026Z1", Soort: "Wetgeving", Onderwerp: "Wet", Datum: "2026-12-14T00:00:00+01:00", Afgedaan: false, Besluit: [] },
+          { Nummer: "2026Z2", Soort: "Motie", Besluit: [{ Soort: "Stemmen - aangenomen" }] },
           { Nummer: "2026Z3", Soort: "Motie", Besluit: [] },
         ]);
       return undefined;
@@ -264,17 +264,17 @@ describe("documents", () => {
               {
                 Nummer: "2026Z1",
                 Onderwerp: "Vraag",
-                GestartOp: "2026-12-01T00:00:00+01:00",
+                Datum: "2026-12-01T00:00:00+01:00",
                 ZaakActor: [
-                  { ActorNaam: "A", ActorFractie: "SGP", Relatie: "Indiener" },
-                  { ActorNaam: "M", Functie: "minister van Financiën", Relatie: "Gericht aan" },
+                  { Naam: "A", FractieNaam: "SGP", Rol: "Indiener" },
+                  { Naam: "M", Functie: "minister van Financiën", Rol: "Gericht aan" },
                 ],
                 Document: [{ Soort: "Antwoord schriftelijke vragen", Datum: "2026-12-10T00:00:00+01:00" }],
               },
               {
                 Nummer: "2026Z2",
                 Onderwerp: "Open",
-                GestartOp: "2026-12-01T00:00:00+01:00",
+                Datum: "2026-12-01T00:00:00+01:00",
                 ZaakActor: [],
                 Document: [{ Soort: "Mededeling (uitstel antwoord)" }],
               },
@@ -301,20 +301,20 @@ describe("tk_questions groupBy", () => {
   const rows = [
     {
       Nummer: "2025Z1",
-      GestartOp: "2025-03-01T00:00:00+01:00",
+      Datum: "2025-03-01T00:00:00+01:00",
       ZaakActor: [
-        { ActorNaam: "A", ActorFractie: "SGP", Relatie: "Indiener" },
-        { ActorNaam: "M", Functie: "minister van Financiën", Relatie: "Gericht aan" },
-        { ActorNaam: "S", Functie: "staatssecretaris van Financiën", Relatie: "Gericht aan" },
+        { Naam: "A", FractieNaam: "SGP", Rol: "Indiener" },
+        { Naam: "M", Functie: "minister van Financiën", Rol: "Gericht aan" },
+        { Naam: "S", Functie: "staatssecretaris van Financiën", Rol: "Gericht aan" },
       ],
       Document: [{ Soort: "Antwoord schriftelijke vragen", Datum: "2025-03-15T00:00:00+01:00" }],
     },
     {
       Nummer: "2025Z2",
-      GestartOp: "2025-03-01T00:00:00+01:00",
+      Datum: "2025-03-01T00:00:00+01:00",
       ZaakActor: [
-        { ActorNaam: "B", ActorFractie: "PVV", Relatie: "Indiener" },
-        { ActorNaam: "J", Functie: "minister van Justitie en Veiligheid", Relatie: "Gericht aan" },
+        { Naam: "B", FractieNaam: "PVV", Rol: "Indiener" },
+        { Naam: "J", Functie: "minister van Justitie en Veiligheid", Rol: "Gericht aan" },
       ],
       Document: [{ Soort: "Mededeling (uitstel antwoord)" }],
     },
@@ -323,11 +323,11 @@ describe("tk_questions groupBy", () => {
     return (url) => {
       if (entity(url) !== "Zaak") return undefined;
       if (param(url, "$top") === "0") return json({ "@odata.count": total, value: [] });
-      // like the server: only the zaken inside the GestartOp bounds of the chunk
+      // like the server: only the zaken inside the Datum bounds of the chunk
       const f = param(url, "$filter");
-      const ge = Date.parse(/GestartOp ge (\S+)/.exec(f)?.[1] ?? "");
-      const lt = Date.parse(/GestartOp lt (\S+)/.exec(f)?.[1] ?? "");
-      return json({ value: rows.filter((z) => Date.parse(z.GestartOp) >= ge && Date.parse(z.GestartOp) < lt) });
+      const ge = Date.parse(/Datum ge (\S+)/.exec(f)?.[1] ?? "");
+      const lt = Date.parse(/Datum lt (\S+)/.exec(f)?.[1] ?? "");
+      return json({ value: rows.filter((z) => Date.parse(z.Datum) >= ge && Date.parse(z.Datum) < lt) });
     };
   }
 
@@ -341,7 +341,7 @@ describe("tk_questions groupBy", () => {
     expect(r.items[1]).toMatchObject({ gerichtAan: "Justitie en Veiligheid", open: 1, pctMetUitstel: 100, langstOpenZaak: "2025Z2" });
     expect(String(r.let_op)).toContain("mediaan");
     const filters = calls.map((c) => param(new URL(c.url), "$filter"));
-    expect(filters[0]).toContain("GestartOp ge 2025-01-01");
+    expect(filters[0]).toContain("Datum ge 2025-01-01");
     expect(filters.every((f) => f.includes("Soort eq 'Schriftelijke vragen'"))).toBe(true);
   });
 
@@ -353,16 +353,16 @@ describe("tk_questions groupBy", () => {
   });
 
   test("~600 questions: calendar-month chunks that tile the period without overlap; month-edge rows counted once", async () => {
-    // one question on each chunk's first and last day; the fake server applies the chunk's GestartOp range
+    // one question on each chunk's first and last day; the fake server applies the chunk's Datum range
     const days = ["2025-01-01", "2025-05-02", "2025-05-03", "2025-09-01", "2025-09-02", "2025-12-31"]; // incl. month first/last days
-    const all = days.map((d, i) => ({ ...(rows[0] as object), Nummer: `2025Z${i}`, GestartOp: `${d}T00:00:00+01:00` }));
+    const all = days.map((d, i) => ({ ...(rows[0] as object), Nummer: `2025Z${i}`, Datum: `${d}T00:00:00+01:00` }));
     const calls = mock((url) => {
       if (entity(url) !== "Zaak") return undefined;
       if (param(url, "$top") === "0") return json({ "@odata.count": 600, value: [] });
       const f = param(url, "$filter");
-      const ge = Date.parse(/GestartOp ge (\S+)/.exec(f)?.[1] ?? "");
-      const lt = Date.parse(/GestartOp lt (\S+)/.exec(f)?.[1] ?? "");
-      return json({ value: all.filter((z) => Date.parse(z.GestartOp) >= ge && Date.parse(z.GestartOp) < lt) });
+      const ge = Date.parse(/Datum ge (\S+)/.exec(f)?.[1] ?? "");
+      const lt = Date.parse(/Datum lt (\S+)/.exec(f)?.[1] ?? "");
+      return json({ value: all.filter((z) => Date.parse(z.Datum) >= ge && Date.parse(z.Datum) < lt) });
     });
     const r = (await call("tk_questions", { groupBy: "fractie", since: "2025-01-01", until: "2025-12-31" })) as Record<string, unknown> & {
       items: Record<string, unknown>[];
@@ -372,7 +372,7 @@ describe("tk_questions groupBy", () => {
     const ranges = calls
       .map((c) => param(new URL(c.url), "$filter"))
       .slice(1)
-      .map((f) => [/GestartOp ge (\S+)/.exec(f)?.[1]?.slice(0, 10) ?? "", /GestartOp lt (\S+)/.exec(f)?.[1]?.slice(0, 10) ?? ""])
+      .map((f) => [/Datum ge (\S+)/.exec(f)?.[1]?.slice(0, 10) ?? "", /Datum lt (\S+)/.exec(f)?.[1]?.slice(0, 10) ?? ""])
       .sort((x, y) => String(x[0]).localeCompare(String(y[0])));
     expect(ranges).toHaveLength(12);
     expect(ranges[0]).toEqual(["2025-01-01", "2025-02-01"]);
@@ -444,8 +444,8 @@ describe("tk_dossier cap", () => {
     expect(r.wetsvoorstellen.map((w) => w.nummer)).toEqual(["W1"]);
     const [wetReq, motieReq] = [zaakCalls(calls).find((u) => param(u, "$filter").includes("'Wetgeving'")), zaakCalls(calls).find((u) => param(u, "$filter").includes("'Motie'"))];
     expect(wetReq).toBeDefined();
-    expect(param(wetReq as URL, "$orderby")).toBe("");
-    expect(param(motieReq as URL, "$orderby")).toBe("GestartOp desc,Nummer desc");
+    expect(param(wetReq as URL, "$orderby")).toBe("Nummer");
+    expect(param(motieReq as URL, "$orderby")).toBe("Datum desc,Nummer desc");
     for (const u of zaakCalls(calls)) expect(Number(param(u, "$top"))).toBeLessThanOrEqual(250);
   });
 
@@ -471,16 +471,16 @@ describe("tk_dossier outcome", () => {
               Onderwerp: "Begroting",
               Besluit: [
                 // newest first, as the expand orders them
-                { BesluitSoort: "Stemmen - uitstellen", Agendapunt: { Activiteit: { Datum: "2024-12-19T10:00:00+01:00" } } },
-                { BesluitSoort: "Stemmen - aangenomen", Agendapunt: { Activiteit: { Datum: "2024-12-12T20:35:00+01:00" } } },
+                { Soort: "Stemmen - uitstellen", Agendapunt: { Activiteit: { Datum: "2024-12-19T10:00:00+01:00" } } },
+                { Soort: "Stemmen - aangenomen", Agendapunt: { Activiteit: { Datum: "2024-12-12T20:35:00+01:00" } } },
               ],
             },
             {
               Nummer: "2024Z17504",
               Soort: "Motie",
               Besluit: [
-                { BesluitSoort: "Stemmen - verworpen", Agendapunt: { Activiteit: { Datum: "2024-12-12T20:35:00+01:00" } } },
-                { BesluitSoort: "Stemmen - uitstellen", Agendapunt: { Activiteit: { Datum: "2024-12-05T12:56:00+01:00" } } },
+                { Soort: "Stemmen - verworpen", Agendapunt: { Activiteit: { Datum: "2024-12-12T20:35:00+01:00" } } },
+                { Soort: "Stemmen - uitstellen", Agendapunt: { Activiteit: { Datum: "2024-12-05T12:56:00+01:00" } } },
               ],
             },
         ]);
@@ -501,13 +501,13 @@ describe("tk_attachments includeText cap", () => {
     for (let i = 1; i <= 12; i++)
       bijlagen.push({
         Id: `b${i}`,
-        DocumentNummer: `2026D${i}`,
+        Nummer: `2026D${i}`,
         Onderwerp: `Bijlage ${i}`,
         ContentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         ContentLength: 1024,
       });
     const calls = mock((url) => {
-      if (entity(url) === "Document") return json({ value: [{ Id: "d1", DocumentNummer: "2026D61434", Soort: "Brief regering", BijlageDocument: bijlagen }] });
+      if (entity(url) === "Document") return json({ value: [{ Id: "d1", Nummer: "2026D61434", Soort: "Brief regering", BijlageDocument: bijlagen }] });
       if (url.pathname.endsWith("/resource")) return new Response(docx);
       return undefined;
     });
@@ -525,10 +525,10 @@ describe("tk_attachments includeText cap", () => {
 describe("tk_attachments when downloads are cut off", () => {
   test("bijlagen past the open breaker get fout in clientMessage wording, the call still succeeds", async () => {
     const bijlagen: Record<string, unknown>[] = [];
-    for (let i = 1; i <= 10; i++) bijlagen.push({ Id: `b${i}`, DocumentNummer: `2026D${i}`, Onderwerp: `Bijlage ${i}`, ContentType: "application/pdf", ContentLength: 1024 });
+    for (let i = 1; i <= 10; i++) bijlagen.push({ Id: `b${i}`, Nummer: `2026D${i}`, Onderwerp: `Bijlage ${i}`, ContentType: "application/pdf", ContentLength: 1024 });
     mock((url) => {
       if (url.pathname.endsWith("/resource")) return new Response("down", { status: 503 });
-      return entity(url) === "Document" ? json({ value: [{ Id: "d1", DocumentNummer: "2026D61434", Soort: "Brief regering", BijlageDocument: bijlagen }] }) : undefined;
+      return entity(url) === "Document" ? json({ value: [{ Id: "d1", Nummer: "2026D61434", Soort: "Brief regering", BijlageDocument: bijlagen }] }) : undefined;
     });
     const r = (await call("tk_attachments", { reference: "2026D61434", includeText: true }, { pdftotext: true, pdfJsTimeoutMs: 600_000 })) as { bijlagen: Record<string, unknown>[] };
     const fouten = r.bijlagen.map((b) => String(b.fout));
@@ -538,8 +538,8 @@ describe("tk_attachments when downloads are cut off", () => {
 });
 
 describe("file extraction failures are tool errors with the file URL", () => {
-  const brief = { Id: "d1", DocumentNummer: "2026D61434", Soort: "Brief regering", ContentType: "application/pdf", ContentLength: 10, BijlageDocument: [] };
-  const URL_D1 = "https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0/Document/d1/resource";
+  const brief = { Id: "d1", Nummer: "2026D61434", Soort: "Brief regering", ContentType: "application/pdf", ContentLength: 10, BijlageDocument: [] };
+  const URL_D1 = "https://gegevensmagazijn.tweedekamer.nl/OData/v5/Document/d1/resource";
   function route(doc: Record<string, unknown>, body: Uint8Array) {
     return (url: URL): Response | undefined => {
       if (url.pathname.endsWith("/resource")) return new Response(body);
@@ -836,18 +836,18 @@ describe("output shapes", () => {
             "@odata.count": 9,
             value: [
               {
-                DocumentNummer: "2026D1",
+                Nummer: "2026D1",
                 Soort: "Motie",
                 Onderwerp: "Stikstof",
                 Datum: "2026-12-01T00:00:00+01:00",
-                Volgnummer: 5,
+                Ondernummer: 5,
                 Kamerstukdossier: [{ Nummer: 35334, Toevoeging: null }],
               },
             ],
           })
         : json({
             "@odata.count": 4,
-            value: [{ Nummer: "2026Z1", Soort: "Motie", Onderwerp: "Stikstof", GestartOp: "2026-12-01T00:00:00+01:00", Afgedaan: false }],
+            value: [{ Nummer: "2026Z1", Soort: "Motie", Onderwerp: "Stikstof", Datum: "2026-12-01T00:00:00+01:00", Afgedaan: false }],
           }),
     );
     expect(await call("tk_search", { query: "Stikstof", top: 1 })).toEqual({
@@ -875,14 +875,14 @@ describe("output shapes", () => {
   });
 
   test("tk_document: metadata plus resource URL; bad number → ToolInputError", async () => {
-    mock(() => json({ value: [{ Id: "d1", DocumentNummer: "2026D61434", Soort: "Motie", ContentType: "application/pdf", Zaak: [] }] }));
+    mock(() => json({ value: [{ Id: "d1", Nummer: "2026D61434", Soort: "Motie", ContentType: "application/pdf", Zaak: [] }] }));
     expect(await call("tk_document", { document: "2026D61434" })).toEqual({
       Id: "d1",
       DocumentNummer: "2026D61434",
       Soort: "Motie",
       ContentType: "application/pdf",
       Zaak: [],
-      resource: "https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0/Document/d1/resource",
+      resource: "https://gegevensmagazijn.tweedekamer.nl/OData/v5/Document/d1/resource",
     });
     await expect(call("tk_document", { document: "37020-XIV nr 87" })).rejects.toThrow(/not a document number/);
   });
@@ -896,12 +896,12 @@ describe("member filters on tk_questions", () => {
   function filterOf(c: { url: string } | undefined): string {
     return param(new URL(c?.url ?? ""), "$filter");
   }
-  test("tk_questions: indiener by Persoon id, not ActorNaam", async () => {
+  test("tk_questions: indiener by Persoon id, not the actor name", async () => {
     const calls = mock(persons());
     await call("tk_questions", { member: "caroline van der plas" });
     const f = filterOf(calls[1]);
-    expect(f).toContain(`ZaakActor/any(a: a/Relatie eq 'Indiener' and a/Persoon_Id in (${PLAS}))`);
-    expect(f).not.toContain("ActorNaam");
+    expect(f).toContain(`ZaakActor/any(a: a/Rol eq 'Indiener' and a/Persoon_Id in (${PLAS}))`);
+    expect(f).not.toContain("a/Naam");
   });
   test("more people match than an id list should hold → ToolInputError asking for more of the name", async () => {
     const many = Array.from({ length: 60 }, (_, i) => `${String(i).padStart(8, "0")}-2222-3333-4444-555555555555`);
@@ -926,7 +926,7 @@ describe("soft-deleted rows and nested truncation (document tools)", () => {
     const calls = mock((url) => {
       const e = entity(url);
       if (e === "Zaak") return json({ value: [{ Nummer: "2026Z26558" }] });
-      if (e === "Document") return json({ value: [{ Id: "d1", DocumentNummer: "2026D61434" }] });
+      if (e === "Document") return json({ value: [{ Id: "d1", Nummer: "2026D61434" }] });
       return undefined;
     });
     await call("tk_case", { zaak: "2026Z26558" });
@@ -937,7 +937,7 @@ describe("soft-deleted rows and nested truncation (document tools)", () => {
     expect(param(new URL(calls[1]?.url ?? ""), "$expand")).toContain("Kamerstukdossier($filter=Verwijderd eq false;");
   });
   test("tk_document: no resource URL without a file", async () => {
-    mock(() => json({ value: [{ Id: "d1", DocumentNummer: "2026D61434", ContentType: null }] }));
+    mock(() => json({ value: [{ Id: "d1", Nummer: "2026D61434", ContentType: null }] }));
     const r = (await call("tk_document", { document: "2026D61434" })) as Record<string, unknown>;
     expect(r.resource).toBeNull();
   });

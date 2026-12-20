@@ -1,7 +1,7 @@
 /**
  * Name → Persoon ids, for the `member` filters (tk_motions, tk_questions, tk_commitments, tk_register).
  *
- * Why ids: ActorNaam holds initials ("C.A.M. van der Plas"), so a full name never matches it; and per-word name
+ * Why ids: ActiviteitActor/ZaakActor Naam holds initials ("C.A.M. van der Plas"), so a full name never matches it; and per-word name
  * clauses on a/Persoon/… inside a lambda cost ~20 nodes each, while the server refuses a $filter over 100 nodes
  * ("The node count limit of '100' has been exceeded", HTTP 400). Live 2026-12-17: "caroline van der plas" alone, or
  * "van der plas" next to tk_motions' other filters, was refused; an `in` list of 40 ids next to all of them was not.
@@ -17,7 +17,7 @@ export const MAX_PERSONS = 50;
 /** Ids of the Personen with every word of `name` in roepnaam, tussenvoegsel or achternaam. Cached like composition. */
 export const personIds = Effect.fn("tk.personIds")(function* (name: string): TkFn<string[]> {
   const filter = yield* fromPure(() => and(ND, nameFilter(name)));
-  const { rows, more } = yield* list<{ Id?: string | null }>("Persoon", { $filter: filter, $select: "Id" }, MAX_PERSONS, TTL.composition);
+  const { rows, more } = yield* list<{ Id?: string | null }>("Persoon", { $filter: filter, $orderby: "Id", $select: "Id" }, MAX_PERSONS, TTL.composition);
   if (more)
     return yield* inputError(`more than ${MAX_PERSONS} people match "${name}"`, 'Give more of the name, e.g. "caroline van der plas" instead of "van".');
   const ids: string[] = [];

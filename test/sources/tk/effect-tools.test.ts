@@ -275,18 +275,18 @@ const ZAAK = {
   Nummer: "2026Z26558",
   Soort: "Motie",
   Onderwerp: "Motie over stikstof",
-  GestartOp: "2026-11-26T00:00:00+01:00",
-  ZaakActor: [{ ActorNaam: "T. ten Hove", ActorFractie: "Groep Markuszower", Relatie: "Indiener" }],
+  Datum: "2026-11-26T00:00:00+01:00",
+  ZaakActor: [{ Naam: "T. ten Hove", FractieNaam: "Groep Markuszower", Rol: "Indiener" }],
   Kamerstukdossier: [{ Nummer: 37020, Toevoeging: "XIV" }],
-  Document: [{ DocumentNummer: "2026D61434", Soort: "Motie", Volgnummer: 87 }],
+  Document: [{ Nummer: "2026D61434", Soort: "Motie", Ondernummer: 87 }],
   Besluit: [
     {
       Id: "b1",
-      BesluitSoort: "Stemmen - verworpen",
-      StemmingsSoort: "Met handopsteken",
+      Soort: "Stemmen - verworpen",
+      Tekst: "Met handopsteken",
       Stemming: [
-        { Soort: "Voor", ActorFractie: "PVV", FractieGrootte: 19 },
-        { Soort: "Tegen", ActorFractie: "D66", FractieGrootte: 26 },
+        { Soort: "Voor", FractieNaam: "PVV", FractieGrootte: 19 },
+        { Soort: "Tegen", FractieNaam: "D66", FractieGrootte: 26 },
       ],
     },
   ],
@@ -305,7 +305,7 @@ describe("votes", () => {
     expect(r.items[0]?.kamerstuk).toBe("37020-XIV nr. 87");
     const f = decodeURIComponent(calls[0]?.url ?? "");
     expect(f).toContain("contains(tolower(Onderwerp),'stikstof')");
-    expect(f).toContain("b/BesluitSoort eq 'Stemmen - verworpen'");
+    expect(f).toContain("b/Soort eq 'Stemmen - verworpen'");
     expect(f).toContain("$top=2"); // top + 1: the extra row tells a cut list
   });
 
@@ -326,8 +326,8 @@ describe("votes", () => {
           value: [
             { ...ZAAK.Besluit[0], Zaak: [{ Nummer: "2026Z2", Soort: "Motie", Onderwerp: "B" }] },
             {
-              BesluitSoort: "Stemmen - aangenomen",
-              StemmingsSoort: "Hoofdelijk",
+              Soort: "Stemmen - aangenomen",
+              Tekst: "Hoofdelijk",
               Stemming: [],
               Zaak: [{ Nummer: "2026Z1", Soort: "Amendement", Onderwerp: "A" }],
             },
@@ -370,10 +370,10 @@ describe("votes", () => {
           value: [
             {
               Id: "h",
-              BesluitSoort: "Stemmen - aangenomen",
+              Soort: "Stemmen - aangenomen",
               Stemming: [
-                { ActorFractie: "PVV", Soort: "Voor" },
-                { ActorFractie: "VVD", Soort: "Voor" },
+                { FractieNaam: "PVV", Soort: "Voor" },
+                { FractieNaam: "VVD", Soort: "Voor" },
               ],
             },
           ],
@@ -393,12 +393,12 @@ describe("votes", () => {
         return json({
           value: [
             {
-              BesluitSoort: "Stemmen - aangenomen",
+              Soort: "Stemmen - aangenomen",
               Stemming: [
-                { ActorFractie: "PVV", Soort: "Voor" },
-                { ActorFractie: "SGP", Soort: "Voor" },
-                { ActorFractie: "SGP", Soort: "Niet deelgenomen" },
-                { ActorFractie: "Volt", Soort: "Niet deelgenomen" },
+                { FractieNaam: "PVV", Soort: "Voor" },
+                { FractieNaam: "SGP", Soort: "Voor" },
+                { FractieNaam: "SGP", Soort: "Niet deelgenomen" },
+                { FractieNaam: "Volt", Soort: "Niet deelgenomen" },
               ],
             },
           ],
@@ -410,10 +410,10 @@ describe("votes", () => {
       const hit = [1, 2, 3, 4, 5, 6].filter((d) => Date.parse(`2026-12-0${d}T12:00:00+01:00`) >= ge && Date.parse(`2026-12-0${d}T12:00:00+01:00`) < lt);
       return json({
         value: hit.map(() => ({
-          BesluitSoort: "Stemmen - verworpen",
+          Soort: "Stemmen - verworpen",
           Stemming: [
-            { ActorFractie: "PVV", Soort: "Voor" },
-            { ActorFractie: "SGP", Soort: "Tegen" },
+            { FractieNaam: "PVV", Soort: "Voor" },
+            { FractieNaam: "SGP", Soort: "Tegen" },
           ],
         })),
       });
@@ -442,9 +442,9 @@ describe("votes", () => {
     mock((url) => {
       const apply = param(url, "$apply");
       if (!apply) return undefined;
-      if (apply.includes("aangenomen")) return json({ value: [{ ActorFractie: "SGP", n: 3 }] });
-      if (apply.includes("verworpen")) return json({ value: [{ ActorFractie: "SGP", n: 1 }] });
-      return json({ value: [{ ActorFractie: "SGP", n: 5 }] });
+      if (apply.includes("aangenomen")) return json({ value: [{ FractieNaam: "SGP", n: 3 }] });
+      if (apply.includes("verworpen")) return json({ value: [{ FractieNaam: "SGP", n: 1 }] });
+      return json({ value: [{ FractieNaam: "SGP", n: 5 }] });
     });
     const r = (await call("tk_success_rate", { since: "2026-01-01" })) as { items: unknown[] };
     expect(r.items).toEqual([{ fractie: "SGP", ingediend: 5, aangenomen: 3, verworpen: 1, pctAangenomen: 75 }]);
@@ -515,7 +515,7 @@ describe("agenda and transcripts", () => {
                 Eindtijd: "2026-12-17T12:00:00+01:00",
                 Status: "Gepland",
                 Besloten: false,
-                Voortouwafkorting: "DiZa",
+                VoortouwCommissieAfkorting: "DiZa",
               },
               {
                 Nummer: "2026A2",
@@ -524,7 +524,7 @@ describe("agenda and transcripts", () => {
                 Datum: "2026-12-17T00:00:00+01:00",
                 Aanvangstijd: null,
                 Status: "Verplaatst",
-                Voortouwafkorting: "DiZa",
+                VoortouwCommissieAfkorting: "DiZa",
               },
             ],
           })
@@ -651,26 +651,26 @@ describe("tk_composition at a term boundary", () => {
 
 /** Hoofdelijk: JA21's first row is Tegen but its majority is Voor; PVV splits 1–1; SGP has one member absent. */
 const HOOFDELIJK_JA21_VOOR = {
-  BesluitSoort: "Stemmen - aangenomen",
-  StemmingsSoort: "Hoofdelijk",
+  Soort: "Stemmen - aangenomen",
+  Tekst: "Hoofdelijk",
   Zaak: [{ Nummer: "2026Z10", Soort: "Wetgeving", Onderwerp: "Wet" }],
   Stemming: [
-    { Soort: "Tegen", ActorFractie: "JA21" },
-    { Soort: "Voor", ActorFractie: "JA21" },
-    { Soort: "Voor", ActorFractie: "JA21" },
-    { Soort: "Voor", ActorFractie: "PVV" },
-    { Soort: "Tegen", ActorFractie: "PVV" },
+    { Soort: "Tegen", FractieNaam: "JA21" },
+    { Soort: "Voor", FractieNaam: "JA21" },
+    { Soort: "Voor", FractieNaam: "JA21" },
+    { Soort: "Voor", FractieNaam: "PVV" },
+    { Soort: "Tegen", FractieNaam: "PVV" },
   ],
 };
 /** Hoofdelijk where one JA21 member voted Voor but the fractie's majority was Tegen: the server lambda matches it. */
 const HOOFDELIJK_JA21_TEGEN = {
-  BesluitSoort: "Stemmen - verworpen",
-  StemmingsSoort: "Hoofdelijk",
+  Soort: "Stemmen - verworpen",
+  Tekst: "Hoofdelijk",
   Zaak: [{ Nummer: "2026Z11", Soort: "Amendement", Onderwerp: "Am" }],
   Stemming: [
-    { Soort: "Voor", ActorFractie: "JA21" },
-    { Soort: "Tegen", ActorFractie: "JA21" },
-    { Soort: "Tegen", ActorFractie: "JA21" },
+    { Soort: "Voor", FractieNaam: "JA21" },
+    { Soort: "Tegen", FractieNaam: "JA21" },
+    { Soort: "Tegen", FractieNaam: "JA21" },
   ],
 };
 
@@ -733,15 +733,15 @@ describe("tk_vote: hoofdelijk tally per fractie", () => {
                 ...ZAAK,
                 Besluit: [
                   {
-                    BesluitSoort: "Stemmen - verworpen",
-                    StemmingsSoort: "Hoofdelijk",
+                    Soort: "Stemmen - verworpen",
+                    Tekst: "Hoofdelijk",
                     Agendapunt: { Activiteit: { Datum: "2026-06-02T14:00:00+02:00" } },
                     Stemming: [
-                      { Soort: "Voor", ActorFractie: "JA21", ActorNaam: "A" },
-                      { Soort: "Tegen", ActorFractie: "JA21", ActorNaam: "B", Vergissing: true },
-                      { Soort: "Tegen", ActorFractie: "JA21", ActorNaam: "C" },
-                      { Soort: "Niet deelgenomen", ActorFractie: "SGP", ActorNaam: "D" },
-                      { Soort: "Voor", ActorFractie: "SGP", ActorNaam: "E" },
+                      { Soort: "Voor", FractieNaam: "JA21", Naam: "A" },
+                      { Soort: "Tegen", FractieNaam: "JA21", Naam: "B", Vergissing: true },
+                      { Soort: "Tegen", FractieNaam: "JA21", Naam: "C" },
+                      { Soort: "Niet deelgenomen", FractieNaam: "SGP", Naam: "D" },
+                      { Soort: "Voor", FractieNaam: "SGP", Naam: "E" },
                     ],
                   },
                 ],
@@ -777,7 +777,7 @@ describe("tk_agreement_matrix cap", () => {
 
 // Member filters resolve the name to Persoon ids first (every word in roepnaam, tussenvoegsel or achternaam), then
 // filter on `… in (ids)`: per-word name clauses inside a lambda exceed the server's 100-node $filter limit, and
-// ActorNaam holds initials ("C.A.M. van der Plas"), so a full name never matched it.
+// Naam holds initials ("C.A.M. van der Plas"), so a full name never matched it.
 describe("member filters match every word of the name", () => {
   const PLAS = "11111111-2222-3333-4444-555555555555";
   const OTHER = "66666666-7777-8888-9999-000000000000";
@@ -799,12 +799,12 @@ describe("member filters match every word of the name", () => {
     expect(f).not.toContain("'caroline van der plas'");
     expect(param(new URL(calls[0]?.url ?? ""), "$select")).toBe("Id");
   });
-  test("tk_motions: indiener or medeindiener by Persoon id, not ActorNaam", async () => {
+  test("tk_motions: indiener or medeindiener by Persoon id, not the actor name", async () => {
     const calls = mock(persons([], [PLAS, OTHER]));
     await call("tk_motions", { member: "van der plas", party: "BBB", query: "stikstof", outcome: "aangenomen", since: "2024-01-01" });
     const f = filterOf(calls[1]);
-    expect(f).toContain(`ZaakActor/any(a: (a/Relatie eq 'Indiener' or a/Relatie eq 'Medeindiener') and a/Persoon_Id in (${PLAS},${OTHER}))`);
-    expect(f).not.toContain("ActorNaam");
+    expect(f).toContain(`ZaakActor/any(a: (a/Rol eq 'Indiener' or a/Rol eq 'Medeindiener') and a/Persoon_Id in (${PLAS},${OTHER}))`);
+    expect(f).not.toContain("a/Naam");
   });
   // tk_questions: document-tools.test.ts
   test("tk_commitments: inside the ToegezegdAan lambda", async () => {
@@ -812,7 +812,7 @@ describe("member filters match every word of the name", () => {
     await call("tk_commitments", { member: "van der plas", overdue: true, ministry: "landbouw", since: "2020-01-01" });
     expect(filterOf(calls[1])).toContain(`ToegezegdAan/any(t: t/Persoon_Id in (${PLAS}))`);
   });
-  test("tk_register: reizen by Persoon_Id, nevenfuncties by PersoonId (that entity spells it without _)", async () => {
+  test("tk_register: reizen by Persoon_Id, nevenfuncties too (v4 spelled it PersoonId)", async () => {
     const reis = { Doel: "Werkbezoek", Van: "2026-03-01", Persoon: { Roepnaam: "Caroline", Tussenvoegsel: "van der", Achternaam: "Plas" } };
     const calls = mock(persons([reis]));
     const r = (await call("tk_register", { register: "reizen", member: "van der plas" })) as { items: Record<string, unknown>[] };
@@ -820,7 +820,7 @@ describe("member filters match every word of the name", () => {
     expect(filterOf(calls[1])).toContain(`Persoon_Id in (${PLAS})`);
     const calls2 = mock(persons([]));
     await call("tk_register", { register: "nevenfuncties", member: "van der plas" });
-    expect(filterOf(calls2.find((c) => entity(new URL(c.url)) === "PersoonNevenfunctie"))).toContain(`PersoonId in (${PLAS})`);
+    expect(filterOf(calls2.find((c) => entity(new URL(c.url)) === "PersoonNevenfunctie"))).toContain(`Persoon_Id in (${PLAS})`);
   });
   test("no person matches → ToolInputError, nothing else fetched", async () => {
     const calls = mock(persons([], []));
@@ -897,9 +897,9 @@ describe("$apply paging", () => {
       const apply = param(url, "$apply");
       if (!apply) return undefined;
       if (apply.includes("aangenomen") || apply.includes("verworpen")) return json({ value: [] });
-      if (param(url, "$skip") === "250") return json({ value: [{ ActorNaam: "B", ActorFractie: "SGP", n: 1 }] });
+      if (param(url, "$skip") === "250") return json({ value: [{ Naam: "B", FractieNaam: "SGP", n: 1 }] });
       return json({
-        value: [{ ActorNaam: "A", ActorFractie: "SGP", n: 2 }],
+        value: [{ Naam: "A", FractieNaam: "SGP", n: 2 }],
         "@odata.nextLink": `${url.origin}${url.pathname}?$apply=${encodeURIComponent(apply)}&$skip=250`,
       });
     });
@@ -941,7 +941,7 @@ describe("soft-deleted rows and nested truncation", () => {
     const calls = mock((url) => {
       const e = entity(url);
       if (e === "Zaak") return json({ value: [{ Nummer: "2026Z26558" }] });
-      if (e === "Document") return json({ value: [{ Id: "d1", DocumentNummer: "2026D61434" }] });
+      if (e === "Document") return json({ value: [{ Id: "d1", Nummer: "2026D61434" }] });
       if (e === "Activiteit") return json({ value: [{ Nummer: "2026A00692", ActiviteitActor: [], Agendapunt: [], Zaak: [] }] });
       return undefined;
     });
