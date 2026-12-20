@@ -6,7 +6,7 @@
  */
 import { Effect, Schema } from "effect";
 import { inputError, isFallbackEligible, ToolInputError } from "../../core/errors.ts";
-import { intDefault, oneOfDefault, optInt, optStr } from "../../core/schema.ts";
+import { oneOfDefault, optInt, optStr } from "../../core/schema.ts";
 import { defineTool } from "../../core/tool.ts";
 import { fold, nearest } from "../../lib/closest.ts";
 import { headFile, loadCatalog, type Catalog, type Head } from "./catalog.ts";
