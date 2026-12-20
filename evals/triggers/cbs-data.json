@@ -1,0 +1,122 @@
+[
+  {
+    "id": "cbs-raak-01",
+    "vraag": "Wat verdienen huishoudens gemiddeld in Zwolle vergeleken met Nijmegen?",
+    "verwacht": "cbs-data",
+    "soort": "raak"
+  },
+  {
+    "id": "cbs-raak-02",
+    "vraag": "Hoe is de werkloosheid in Nederland het afgelopen jaar maand voor maand verlopen?",
+    "verwacht": "cbs-data",
+    "soort": "raak"
+  },
+  {
+    "id": "cbs-raak-03",
+    "vraag": "Welk deel van de 75-plussers voelt zich eenzaam, en verschilt dat per leeftijdsgroep?",
+    "verwacht": "cbs-data",
+    "soort": "raak"
+  },
+  {
+    "id": "cbs-raak-04",
+    "vraag": "Wat kostte een gemiddelde koopwoning in 2025 in elke provincie?",
+    "verwacht": "cbs-data",
+    "soort": "raak"
+  },
+  {
+    "id": "cbs-raak-05",
+    "vraag": "Hoe hoog was de consumentenprijsinflatie in oktober?",
+    "verwacht": "cbs-data",
+    "soort": "raak"
+  },
+  {
+    "id": "cbs-raak-06",
+    "vraag": "Hoeveel mensen met een Marokkaanse achtergrond wonen er in Den Haag?",
+    "verwacht": "cbs-data",
+    "soort": "raak"
+  },
+  {
+    "id": "cbs-raak-07",
+    "vraag": "Hoeveel Polen zijn er vorig jaar naar Nederland verhuisd?",
+    "verwacht": "cbs-data",
+    "soort": "raak"
+  },
+  {
+    "id": "cbs-raak-08",
+    "vraag": "In welke buurten van Groningen wonen de meeste huishoudens met een laag inkomen?",
+    "verwacht": "cbs-data",
+    "soort": "raak"
+  },
+  {
+    "id": "cbs-raak-09",
+    "vraag": "Bij welke veiligheidsregio hoort Zaanstad en welke andere gemeenten zitten daar ook in?",
+    "verwacht": "cbs-data",
+    "soort": "raak"
+  },
+  {
+    "id": "cbs-raak-10",
+    "vraag": "Welk procent van de inwoners van Wageningen is hoogoplaeid?",
+    "verwacht": "cbs-data",
+    "soort": "raak"
+  },
+  {
+    "id": "cbs-raak-11",
+    "vraag": "How fast did the Dutch economy grow over the last four quarters?",
+    "verwacht": "cbs-data",
+    "soort": "raak"
+  },
+  {
+    "id": "cbs-raak-12",
+    "vraag": "How much natural gas and electricity does the average Dutch household use per year?",
+    "verwacht": "cbs-data",
+    "soort": "raak"
+  },
+  {
+    "id": "cbs-bijna-01",
+    "vraag": "Hoeveel woninginbraken werden er vorig jaar in Haarlem geregistreerd?",
+    "verwacht": "politie-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "cbs-bijna-02",
+    "vraag": "Wat was de uitslag van de Tweede Kamerverkiezingen in Tilburg per partij?",
+    "verwacht": "overheid-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "cbs-bijna-03",
+    "vraag": "Hoeveel ongevallen met gewonden staan er voor 2022 op de A12 in het BRON-bestand?",
+    "verwacht": "rws",
+    "soort": "bijna"
+  },
+  {
+    "id": "cbs-bijna-04",
+    "vraag": "Welke wet regelt de inschrijving in de Basisregistratie Personen, en wat staat er in artikel 2.1?",
+    "verwacht": "wetten",
+    "soort": "bijna"
+  },
+  {
+    "id": "cbs-bijna-05",
+    "vraag": "Hoeveel uitspraken over bestuursrecht zijn er in 2024 gepubliceerd?",
+    "verwacht": "rechtspraak",
+    "soort": "bijna"
+  },
+  {
+    "id": "cbs-bijna-06",
+    "vraag": "Wat is de bevolkingsopbouw van Antwerpen naar leeftijd en geslacht?",
+    "verwacht": null,
+    "soort": "bijna"
+  },
+  {
+    "id": "cbs-bijna-07",
+    "vraag": "What is the population density of the Ruhr area in Germany?",
+    "verwacht": null,
+    "soort": "bijna"
+  },
+  {
+    "id": "cbs-bijna-08",
+    "vraag": "Is het 'het aantal inwoners is gestegen' of 'zijn gestegen'? Welke werkwoordsvorm klopt?",
+    "verwacht": null,
+    "soort": "bijna"
+  }
+]

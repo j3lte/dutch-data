@@ -1,0 +1,122 @@
+[
+  {
+    "id": "dd-raak-01",
+    "vraag": "Welke gemeenten in Zuid-Holland hebben de meeste woninginbraken per 1000 inwoners, en wat is daar het gemiddelde inkomen?",
+    "verwacht": "dutch-data",
+    "soort": "raak"
+  },
+  {
+    "id": "dd-raak-02",
+    "vraag": "Wat bepaalt artikel 7:658 BW over de zorgplicht van werkgevers, en hoe heeft de Hoge Raad dat toegepast in recente uitspraken?",
+    "verwacht": "dutch-data",
+    "soort": "raak"
+  },
+  {
+    "id": "dd-raak-03",
+    "vraag": "Is de motie over betaalbare huur aangenomen, en hoeveel huurwoningen zijn er volgens het CBS de laatste jaren bijgekomen?",
+    "verwacht": "dutch-data",
+    "soort": "raak"
+  },
+  {
+    "id": "dd-raak-04",
+    "vraag": "Wat is de waterstand van de IJssel bij Zwolle nu, en gaan bruggen op de snelwegen daar op dit moment open?",
+    "verwacht": "dutch-data",
+    "soort": "raak"
+  },
+  {
+    "id": "dd-raak-05",
+    "vraag": "Ik wil van één gemeente de bevolkingsomvang, het aantal geregistreerde misdrijven en de gepubliceerde rechtspraak over haar vergunningenbeleid naast elkaar zien. Kun je die cijfers uit de drie bronnen voor me ophalen?",
+    "verwacht": "dutch-data",
+    "soort": "raak"
+  },
+  {
+    "id": "dd-raak-06",
+    "vraag": "Welke Kamerstukken horen bij de Wet kwaliteitsborging voor het bouwen, en wat staat er nu in artikel 1 van die wet?",
+    "verwacht": "dutch-data",
+    "soort": "raak"
+  },
+  {
+    "id": "dd-raak-07",
+    "vraag": "Hoeveel zware mishandelingen zijn er in Maastricht geregistreerd, en hoeveel uitspraken over mishandeling zijn er in het arrondissement Limburg gepubliceerd?",
+    "verwacht": "dutch-data",
+    "soort": "raak"
+  },
+  {
+    "id": "dd-raak-08",
+    "vraag": "Hoe hoog was de afvoer van de Rijn bij Lobith in 2024, en hoeveel neerslag viel er in dezelfde periode volgens het KNMI?",
+    "verwacht": "dutch-data",
+    "soort": "raak"
+  },
+  {
+    "id": "dd-raak-09",
+    "vraag": "How did the parties vote on the nitrogen motions last year, and how has the number of dairy farms changed according to Statistics Netherlands?",
+    "verwacht": "dutch-data",
+    "soort": "raak"
+  },
+  {
+    "id": "dd-raak-10",
+    "vraag": "Compare registered crime per inhabitant with the unemployment rate for the four largest Dutch municipalities, and tell me whether the ranking is the same.",
+    "verwacht": "dutch-data",
+    "soort": "raak"
+  },
+  {
+    "id": "dd-raak-11",
+    "vraag": "Wie beheert de A15 bij Rotterdam, en welke wegwerkzaamheden zijn er op dat stuk gepland?",
+    "verwacht": "dutch-data",
+    "soort": "raak"
+  },
+  {
+    "id": "dd-raak-12",
+    "vraag": "Welke moties over het toeslagenschandaal zijn aangenomen, en welke uitspraken over de kinderopvangtoeslag zijn gepubliceerd?",
+    "verwacht": "dutch-data",
+    "soort": "raak"
+  },
+  {
+    "id": "dd-bijna-01",
+    "vraag": "Wat is de geschiedenis van de Watersnoodramp van 1953, en waarom zijn de Deltawerken gebouwd?",
+    "verwacht": null,
+    "soort": "bijna"
+  },
+  {
+    "id": "dd-bijna-02",
+    "vraag": "Wat zijn leuke dingen om te doen in Utrecht als het regent?",
+    "verwacht": null,
+    "soort": "bijna"
+  },
+  {
+    "id": "dd-bijna-03",
+    "vraag": "Wat is het verschil tussen 'dat' en 'die' bij verwijswoorden?",
+    "verwacht": null,
+    "soort": "bijna"
+  },
+  {
+    "id": "dd-bijna-04",
+    "vraag": "Hoe schrijf ik me in bij de gemeente na een verhuizing naar Amersfoort, en welke papieren heb ik nodig?",
+    "verwacht": null,
+    "soort": "bijna"
+  },
+  {
+    "id": "dd-bijna-05",
+    "vraag": "Vind jij het Nederlandse toeslagensysteem te ingewikkeld, wat is jouw mening?",
+    "verwacht": null,
+    "soort": "bijna"
+  },
+  {
+    "id": "dd-bijna-06",
+    "vraag": "Why do the Dutch eat so many sandwiches for lunch?",
+    "verwacht": null,
+    "soort": "bijna"
+  },
+  {
+    "id": "dd-bijna-07",
+    "vraag": "Waarom wordt Willem van Oranje de Vader des Vaderlands genoemd?",
+    "verwacht": null,
+    "soort": "bijna"
+  },
+  {
+    "id": "dd-bijna-08",
+    "vraag": "How many babies were born in the Netherlands last year?",
+    "verwacht": "cbs-data",
+    "soort": "bijna"
+  }
+]
