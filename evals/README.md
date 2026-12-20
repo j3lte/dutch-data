@@ -107,6 +107,56 @@ on `claude-haiku-5-5`, `claude-sonnet-5-5` and `claude-opus-5-5`: 903 runs per m
 `evals/baseline.json`. These are findings only: no description was changed with this run. It was measured on main
 after #80. #81 and #83 merged during the run: they change results and skill bodies, not a skill or tool description.
 
+The tables below are that first run. `evals/baseline.json` now holds the numbers after the update below.
+
+### Update 2026-12-20: case fixes and two tool descriptions (#85)
+
+What changed:
+
+- **Case fixes.** Fair first steps added to `eerste_tool`: route-022 and route-030 `politie_crime_types` (the
+  category code), route-039 `politie_tables` (the table id), route-055 `tk_motions` (filters on a title word),
+  route-061 `tk_document` (lists the bijlagen), route-072 `rechtspraak_values` (the exact area name), route-112
+  `tk_fulltext_search`, route-117 `cbs_search_tables` (CBS has vehicle-fleet tables per gemeente). dd-raak-05 now
+  names a gemeente (Zwolle). The stored runs were rescored; only dd-raak-05 was run again (3 runs, all models).
+- **`dutch_data_sources`** got: "Not for government data outside these sources (RDW, KNMI, Kiesraad): use
+  overheid_route."
+- **`cbs_search_tables`** got: "Not for election results (Kiesraad) or vehicle registrations by make (RDW): use
+  overheid_route."
+- **`rws_accident_count`: no change.** Two wordings ("Counts only: …, use rws_accidents" at the end, and "Only
+  numbers, never the accidents themselves: …" at the start) left route-088 on Sonnet at 0 of 3 and 0 of 2. BRON has
+  no road number and the list stops at 100, so a count first may be a sizing step; the case is kept as it is for now.
+
+Before and after, right first tool. On trigger cases a run is right when its first tool belongs to the expected
+skill's source. Before is the first run rescored with the fixed cases. Haiku 3 runs per case, Sonnet 3 (sources) and
+2 (search tables).
+
+| change | cases | Haiku | Sonnet |
+| --- | --- | --- | --- |
+| `dutch_data_sources` | 22 where it was a wrong first tool | 23/66 → 55/66 | 54/66 → 60/66 |
+| | of which 11 outside the eight sources | 7/33 → 26/33 | 26/33 → 30/33 |
+| | route-106 (it is the right tool) | 3/3 → 3/3 | 3/3 → 3/3 |
+| `cbs_search_tables` | ovh-raak-01, ovh-raak-09, cbs-bijna-02 | 0/9 → 8/9 | 7/9 → 5/6 |
+| | 17 where it is a right tool | 49/51 → 49/51 | 49/51 → 32/34 |
+
+ovh-raak-01 and cbs-bijna-02 were already 3 of 3 on Haiku after the `dutch_data_sources` change (ovh-raak-01 then
+2 of 3 after both). The case that only the `cbs_search_tables` change targets is ovh-raak-09: Haiku 0/3 → 3/3,
+Sonnet 3/3 → 2/2.
+
+Routing for every case once on Haiku after both changes (121 runs), against the first run rescored (363 runs):
+
+| family | cbs | politie | tk | rechtspraak | wetten | rws | ndw | overheid | dutch-data | totaal |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| before | 0.86 | 0.85 | 0.91 | 0.90 | 0.78 | 0.90 | 1.00 | 0.67 | 1.00 | 0.87 |
+| after | 0.88 | 0.89 | 0.91 | 1.00 | 1.00 | 0.90 | 1.00 | 1.00 | 1.00 | 0.93 |
+
+No family dropped. On Sonnet, the cbs-data skill loaded less often on the cbs cases run again (15 of 24 runs before,
+5 of 16 after); the first tool stayed right. Watch it in the next run.
+
+How `baseline.json` is built now: Haiku routing is the run above (1 run per case); Haiku and Sonnet keep the first
+run for every case that was not run again, and take the new runs for the cases above (`perCase` holds the run count
+per case). The Sonnet runs for the `dutch_data_sources` cases were made before the `cbs_search_tables` change. Opus
+keeps the first run except dd-raak-05: no Opus runs for this update.
+
 ### Headline
 
 | | Haiku | Sonnet | Opus |
@@ -233,7 +283,8 @@ case fixes, not description fixes.
 
 ### What to change next
 
-Ranked by expected gain. Each change gets its own before/after run against this baseline.
+Ranked by expected gain. Each change gets its own before/after run against this baseline. Items 1 to 4 were done in
+#85 (see the update above); item 3 was dropped there.
 
 1. **`dutch_data_sources` tool description:** name `overheid_route` for government data outside the eight sources.
    Targets Haiku's 40 detours and overheid routing (Haiku 0.57). Largest expected gain on the smallest model.
@@ -264,7 +315,7 @@ Ranked by expected gain. Each change gets its own before/after run against this 
   cbs, politie, tk, rs, wet, rws, ndw, ovh, dd.
 - `evals/routing.json`: an array of `{ "id", "vraag", "skills", "eerste_tool" }`. `skills` are the skills that should
   load. `eerste_tool` lists the accepted first tools. Ids are `route-NNN`.
-- `evals/baseline.json`: the numbers of the first baseline run, per model: trigger and routing tables, `bijna`
+- `evals/baseline.json`: the current baseline numbers (first run plus the #85 update), per model: trigger and routing tables, `bijna`
   results and `[ok, runs]` per case. Compare a description change against it. Rebuild it from finished reports with
   `bun run eval:baseline <report.json>...` (one report per model, same `--runs`).
 

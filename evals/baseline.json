@@ -1,5 +1,5 @@
 {
-  "created": "2026-12-20T10:51:32.898Z",
+  "created": "2026-12-20T11:26:51.256Z",
   "pluginVersion": "0.5.1",
   "claudeVersion": "2.1.353 (Claude Code)",
   "runsPerCase": 3,
@@ -9,15 +9,15 @@
   },
   "models": {
     "claude-haiku-5-5": {
-      "runs": 903,
+      "runs": 661,
       "failed": 0,
       "triggers": {
         "cbs-data": {
-          "raak": 4,
-          "gemist": 47,
+          "raak": 2,
+          "gemist": 49,
           "vals": 0,
           "fout": 0,
-          "rate": 0.08
+          "rate": 0.04
         },
         "dutch-data": {
           "raak": 0,
@@ -29,16 +29,16 @@
         "ndw": {
           "raak": 5,
           "gemist": 43,
-          "vals": 0,
+          "vals": 2,
           "fout": 0,
           "rate": 0.1
         },
         "overheid-data": {
-          "raak": 8,
-          "gemist": 49,
+          "raak": 10,
+          "gemist": 47,
           "vals": 0,
           "fout": 0,
-          "rate": 0.14
+          "rate": 0.18
         },
         "politie-data": {
           "raak": 3,
@@ -48,11 +48,11 @@
           "rate": 0.07
         },
         "rechtspraak": {
-          "raak": 5,
-          "gemist": 43,
-          "vals": 2,
+          "raak": 6,
+          "gemist": 42,
+          "vals": 0,
           "fout": 0,
-          "rate": 0.1
+          "rate": 0.13
         },
         "rws": {
           "raak": 2,
@@ -96,8 +96,8 @@
         },
         "ndw": {
           "runs": 24,
-          "fileSkillLoaded": 0,
-          "expectedLoaded": 0
+          "fileSkillLoaded": 2,
+          "expectedLoaded": 2
         },
         "overheid-data": {
           "runs": 24,
@@ -111,7 +111,7 @@
         },
         "rechtspraak": {
           "runs": 24,
-          "fileSkillLoaded": 2,
+          "fileSkillLoaded": 0,
           "expectedLoaded": 2
         },
         "rws": {
@@ -132,74 +132,74 @@
       },
       "routing": {
         "cbs": {
-          "goed": 44,
-          "fout": 6,
+          "goed": 15,
+          "fout": 1,
           "geen": 1,
-          "skillsOk": 3,
-          "accuracy": 0.86
+          "skillsOk": 1,
+          "accuracy": 0.88
         },
         "politie": {
-          "goed": 62,
-          "fout": 19,
-          "geen": 0,
-          "skillsOk": 3,
-          "accuracy": 0.77
-        },
-        "tk": {
-          "goed": 87,
-          "fout": 15,
-          "geen": 0,
-          "skillsOk": 3,
-          "accuracy": 0.85
-        },
-        "rechtspraak": {
           "goed": 24,
-          "fout": 6,
-          "geen": 0,
-          "skillsOk": 0,
-          "accuracy": 0.8
-        },
-        "wetten": {
-          "goed": 14,
-          "fout": 4,
-          "geen": 0,
-          "skillsOk": 1,
-          "accuracy": 0.78
-        },
-        "rws": {
-          "goed": 27,
           "fout": 3,
           "geen": 0,
-          "skillsOk": 2,
-          "accuracy": 0.9
+          "skillsOk": 1,
+          "accuracy": 0.89
         },
-        "ndw": {
-          "goed": 18,
+        "tk": {
+          "goed": 31,
+          "fout": 3,
+          "geen": 0,
+          "skillsOk": 0,
+          "accuracy": 0.91
+        },
+        "rechtspraak": {
+          "goed": 10,
+          "fout": 0,
+          "geen": 0,
+          "skillsOk": 0,
+          "accuracy": 1
+        },
+        "wetten": {
+          "goed": 6,
           "fout": 0,
           "geen": 0,
           "skillsOk": 1,
           "accuracy": 1
         },
+        "rws": {
+          "goed": 9,
+          "fout": 1,
+          "geen": 0,
+          "skillsOk": 1,
+          "accuracy": 0.9
+        },
+        "ndw": {
+          "goed": 6,
+          "fout": 0,
+          "geen": 0,
+          "skillsOk": 0,
+          "accuracy": 1
+        },
         "overheid": {
-          "goed": 17,
-          "fout": 12,
-          "geen": 1,
-          "skillsOk": 5,
-          "accuracy": 0.57
+          "goed": 10,
+          "fout": 0,
+          "geen": 0,
+          "skillsOk": 1,
+          "accuracy": 1
         },
         "dutch-data": {
-          "goed": 3,
+          "goed": 1,
           "fout": 0,
           "geen": 0,
           "skillsOk": 0,
           "accuracy": 1
         },
         "totaal": {
-          "goed": 296,
-          "fout": 65,
-          "geen": 2,
-          "skillsOk": 18,
-          "accuracy": 0.82
+          "goed": 112,
+          "fout": 8,
+          "geen": 1,
+          "skillsOk": 5,
+          "accuracy": 0.93
         }
       },
       "perCase": {
@@ -236,7 +236,7 @@
           3
         ],
         "cbs-raak-01": [
-          2,
+          0,
           3
         ],
         "cbs-raak-02": [
@@ -376,7 +376,7 @@
           3
         ],
         "ndw-bijna-04": [
-          3,
+          1,
           3
         ],
         "ndw-bijna-05": [
@@ -604,491 +604,491 @@
           3
         ],
         "route-001": [
-          3,
-          3
+          1,
+          1
         ],
         "route-002": [
-          3,
-          3
+          1,
+          1
         ],
         "route-003": [
-          3,
-          3
+          1,
+          1
         ],
         "route-004": [
-          3,
-          3
+          1,
+          1
         ],
         "route-005": [
           1,
-          3
+          1
         ],
         "route-006": [
-          3,
-          3
+          1,
+          1
         ],
         "route-007": [
-          3,
-          3
+          1,
+          1
         ],
         "route-008": [
-          2,
-          3
+          0,
+          1
         ],
         "route-009": [
-          3,
-          3
+          1,
+          1
         ],
         "route-010": [
-          3,
-          3
+          1,
+          1
         ],
         "route-011": [
-          3,
-          3
+          1,
+          1
         ],
         "route-012": [
-          1,
-          3
+          0,
+          1
         ],
         "route-013": [
-          3,
-          3
+          1,
+          1
         ],
         "route-014": [
           1,
-          3
+          1
         ],
         "route-015": [
-          3,
-          3
+          1,
+          1
         ],
         "route-016": [
-          3,
-          3
+          1,
+          1
         ],
         "route-017": [
-          3,
-          3
+          1,
+          1
         ],
         "route-018": [
           0,
-          3
+          1
         ],
         "route-019": [
-          3,
-          3
+          1,
+          1
         ],
         "route-020": [
-          3,
-          3
+          1,
+          1
         ],
         "route-021": [
-          2,
-          3
+          1,
+          1
         ],
         "route-022": [
-          0,
-          3
+          1,
+          1
         ],
         "route-023": [
-          3,
-          3
+          1,
+          1
         ],
         "route-024": [
-          3,
-          3
+          1,
+          1
         ],
         "route-025": [
-          3,
-          3
+          1,
+          1
         ],
         "route-026": [
-          1,
-          3
+          0,
+          1
         ],
         "route-027": [
-          3,
-          3
+          1,
+          1
         ],
         "route-028": [
           1,
-          3
+          1
         ],
         "route-029": [
-          3,
-          3
+          1,
+          1
         ],
         "route-030": [
           1,
-          3
+          1
         ],
         "route-031": [
-          2,
-          3
+          0,
+          1
         ],
         "route-032": [
-          3,
-          3
+          1,
+          1
         ],
         "route-033": [
-          3,
-          3
+          1,
+          1
         ],
         "route-034": [
-          3,
-          3
+          1,
+          1
         ],
         "route-035": [
-          3,
-          3
+          1,
+          1
         ],
         "route-036": [
-          3,
-          3
+          1,
+          1
         ],
         "route-037": [
-          3,
-          3
+          1,
+          1
         ],
         "route-038": [
-          3,
-          3
+          1,
+          1
         ],
         "route-039": [
-          0,
-          3
+          1,
+          1
         ],
         "route-040": [
-          3,
-          3
+          1,
+          1
         ],
         "route-041": [
-          2,
-          3
+          0,
+          1
         ],
         "route-042": [
           1,
-          3
+          1
         ],
         "route-043": [
-          3,
-          3
+          1,
+          1
         ],
         "route-044": [
-          3,
-          3
+          1,
+          1
         ],
         "route-045": [
-          1,
-          3
+          0,
+          1
         ],
         "route-046": [
-          3,
-          3
+          1,
+          1
         ],
         "route-047": [
-          3,
-          3
+          1,
+          1
         ],
         "route-048": [
-          3,
-          3
+          1,
+          1
         ],
         "route-049": [
-          3,
-          3
+          1,
+          1
         ],
         "route-050": [
-          3,
-          3
+          1,
+          1
         ],
         "route-051": [
-          3,
-          3
+          1,
+          1
         ],
         "route-052": [
-          3,
-          3
+          1,
+          1
         ],
         "route-053": [
-          3,
-          3
+          1,
+          1
         ],
         "route-054": [
-          3,
-          3
+          1,
+          1
         ],
         "route-055": [
-          0,
-          3
+          1,
+          1
         ],
         "route-056": [
-          3,
-          3
+          1,
+          1
         ],
         "route-057": [
-          3,
-          3
+          1,
+          1
         ],
         "route-058": [
-          3,
-          3
+          1,
+          1
         ],
         "route-059": [
-          3,
-          3
+          1,
+          1
         ],
         "route-060": [
-          2,
-          3
+          0,
+          1
         ],
         "route-061": [
-          0,
-          3
+          1,
+          1
         ],
         "route-062": [
-          3,
-          3
+          1,
+          1
         ],
         "route-063": [
-          3,
-          3
+          1,
+          1
         ],
         "route-064": [
           1,
-          3
+          1
         ],
         "route-065": [
-          3,
-          3
+          1,
+          1
         ],
         "route-066": [
-          3,
-          3
+          1,
+          1
         ],
         "route-067": [
-          3,
-          3
+          1,
+          1
         ],
         "route-068": [
-          3,
-          3
+          1,
+          1
         ],
         "route-069": [
-          3,
-          3
+          1,
+          1
         ],
         "route-070": [
-          3,
-          3
+          1,
+          1
         ],
         "route-071": [
-          3,
-          3
+          1,
+          1
         ],
         "route-072": [
-          0,
-          3
+          1,
+          1
         ],
         "route-073": [
           1,
-          3
+          1
         ],
         "route-074": [
-          2,
-          3
+          1,
+          1
         ],
         "route-075": [
-          3,
-          3
+          1,
+          1
         ],
         "route-076": [
-          3,
-          3
+          1,
+          1
         ],
         "route-077": [
-          3,
-          3
+          1,
+          1
         ],
         "route-078": [
-          3,
-          3
+          1,
+          1
         ],
         "route-079": [
-          3,
-          3
+          1,
+          1
         ],
         "route-080": [
-          3,
-          3
+          1,
+          1
         ],
         "route-081": [
-          3,
-          3
+          1,
+          1
         ],
         "route-082": [
-          3,
-          3
+          1,
+          1
         ],
         "route-083": [
-          0,
-          3
+          1,
+          1
         ],
         "route-084": [
-          3,
-          3
+          1,
+          1
         ],
         "route-085": [
-          3,
-          3
+          0,
+          1
         ],
         "route-086": [
-          3,
-          3
+          1,
+          1
         ],
         "route-087": [
-          3,
-          3
+          1,
+          1
         ],
         "route-088": [
           1,
-          3
+          1
         ],
         "route-089": [
-          3,
-          3
+          1,
+          1
         ],
         "route-090": [
-          3,
-          3
+          1,
+          1
         ],
         "route-091": [
-          3,
-          3
+          1,
+          1
         ],
         "route-092": [
-          3,
-          3
+          1,
+          1
         ],
         "route-093": [
-          2,
-          3
+          1,
+          1
         ],
         "route-094": [
-          3,
-          3
+          1,
+          1
         ],
         "route-095": [
-          3,
-          3
+          1,
+          1
         ],
         "route-096": [
-          3,
-          3
+          1,
+          1
         ],
         "route-097": [
-          3,
-          3
+          1,
+          1
         ],
         "route-098": [
           1,
-          3
+          1
         ],
         "route-099": [
-          3,
-          3
+          1,
+          1
         ],
         "route-100": [
-          3,
-          3
+          1,
+          1
         ],
         "route-101": [
-          0,
-          3
+          1,
+          1
         ],
         "route-102": [
           1,
-          3
+          1
         ],
         "route-103": [
-          3,
-          3
+          1,
+          1
         ],
         "route-104": [
-          2,
-          3
+          1,
+          1
         ],
         "route-105": [
-          3,
-          3
+          1,
+          1
         ],
         "route-106": [
-          3,
-          3
+          1,
+          1
         ],
         "route-107": [
           1,
-          3
+          1
         ],
         "route-108": [
-          2,
-          3
+          1,
+          1
         ],
         "route-109": [
-          3,
-          3
+          1,
+          1
         ],
         "route-110": [
-          3,
-          3
+          1,
+          1
         ],
         "route-111": [
-          3,
-          3
+          1,
+          1
         ],
         "route-112": [
-          3,
-          3
+          1,
+          1
         ],
         "route-113": [
-          3,
-          3
+          1,
+          1
         ],
         "route-114": [
           1,
-          3
+          1
         ],
         "route-115": [
-          3,
-          3
+          1,
+          1
         ],
         "route-116": [
-          3,
-          3
+          1,
+          1
         ],
         "route-117": [
-          0,
-          3
+          1,
+          1
         ],
         "route-118": [
-          3,
-          3
+          1,
+          1
         ],
         "route-119": [
-          3,
-          3
+          1,
+          1
         ],
         "route-120": [
-          2,
-          3
+          1,
+          1
         ],
         "route-121": [
-          3,
-          3
+          1,
+          1
         ],
         "rs-bijna-01": [
-          1,
+          3,
           3
         ],
         "rs-bijna-02": [
@@ -1124,7 +1124,7 @@
           3
         ],
         "rs-raak-02": [
-          0,
+          1,
           3
         ],
         "rs-raak-03": [
@@ -1547,11 +1547,11 @@
           "accuracy": 0.95
         },
         "tk": {
-          "goed": 94,
-          "fout": 8,
+          "goed": 100,
+          "fout": 2,
           "geen": 0,
           "skillsOk": 16,
-          "accuracy": 0.92
+          "accuracy": 0.98
         },
         "rechtspraak": {
           "goed": 30,
@@ -1582,11 +1582,11 @@
           "accuracy": 1
         },
         "overheid": {
-          "goed": 26,
-          "fout": 4,
+          "goed": 29,
+          "fout": 1,
           "geen": 0,
           "skillsOk": 4,
-          "accuracy": 0.87
+          "accuracy": 0.97
         },
         "dutch-data": {
           "goed": 3,
@@ -1596,11 +1596,11 @@
           "accuracy": 1
         },
         "totaal": {
-          "goed": 342,
-          "fout": 21,
+          "goed": 351,
+          "fout": 12,
           "geen": 0,
           "skillsOk": 62,
-          "accuracy": 0.94
+          "accuracy": 0.97
         }
       },
       "perCase": {
@@ -2221,7 +2221,7 @@
           3
         ],
         "route-055": [
-          0,
+          3,
           3
         ],
         "route-056": [
@@ -2449,7 +2449,7 @@
           3
         ],
         "route-112": [
-          0,
+          3,
           3
         ],
         "route-113": [
@@ -2469,7 +2469,7 @@
           3
         ],
         "route-117": [
-          0,
+          3,
           3
         ],
         "route-118": [
@@ -2811,15 +2811,15 @@
       }
     },
     "claude-sonnet-5-5": {
-      "runs": 903,
+      "runs": 883,
       "failed": 0,
       "triggers": {
         "cbs-data": {
-          "raak": 21,
-          "gemist": 30,
-          "vals": 0,
+          "raak": 12,
+          "gemist": 27,
+          "vals": 1,
           "fout": 0,
-          "rate": 0.41
+          "rate": 0.31
         },
         "dutch-data": {
           "raak": 0,
@@ -2836,11 +2836,11 @@
           "rate": 0.19
         },
         "overheid-data": {
-          "raak": 31,
-          "gemist": 26,
+          "raak": 23,
+          "gemist": 31,
           "vals": 0,
           "fout": 0,
-          "rate": 0.54
+          "rate": 0.43
         },
         "politie-data": {
           "raak": 24,
@@ -2850,11 +2850,11 @@
           "rate": 0.53
         },
         "rechtspraak": {
-          "raak": 22,
-          "gemist": 26,
+          "raak": 23,
+          "gemist": 25,
           "vals": 0,
           "fout": 0,
-          "rate": 0.46
+          "rate": 0.48
         },
         "rws": {
           "raak": 27,
@@ -2864,11 +2864,11 @@
           "rate": 0.5
         },
         "tweede-kamer": {
-          "raak": 31,
-          "gemist": 20,
+          "raak": 30,
+          "gemist": 21,
           "vals": 0,
           "fout": 0,
-          "rate": 0.61
+          "rate": 0.59
         },
         "wetten": {
           "raak": 7,
@@ -2887,19 +2887,19 @@
       },
       "bijna": {
         "cbs-data": {
-          "runs": 24,
+          "runs": 23,
           "fileSkillLoaded": 0,
-          "expectedLoaded": 4
+          "expectedLoaded": 3
         },
         "dutch-data": {
-          "runs": 24,
+          "runs": 23,
           "fileSkillLoaded": 0,
           "expectedLoaded": 0
         },
         "ndw": {
           "runs": 24,
           "fileSkillLoaded": 0,
-          "expectedLoaded": 6
+          "expectedLoaded": 7
         },
         "overheid-data": {
           "runs": 24,
@@ -2907,24 +2907,24 @@
           "expectedLoaded": 2
         },
         "politie-data": {
-          "runs": 24,
+          "runs": 23,
           "fileSkillLoaded": 0,
           "expectedLoaded": 3
         },
         "rechtspraak": {
-          "runs": 24,
+          "runs": 23,
           "fileSkillLoaded": 0,
           "expectedLoaded": 6
         },
         "rws": {
           "runs": 24,
           "fileSkillLoaded": 0,
-          "expectedLoaded": 5
+          "expectedLoaded": 0
         },
         "tweede-kamer": {
-          "runs": 24,
+          "runs": 23,
           "fileSkillLoaded": 0,
-          "expectedLoaded": 6
+          "expectedLoaded": 5
         },
         "wetten": {
           "runs": 24,
@@ -2934,25 +2934,25 @@
       },
       "routing": {
         "cbs": {
-          "goed": 49,
-          "fout": 2,
+          "goed": 45,
+          "fout": 3,
           "geen": 0,
           "skillsOk": 6,
-          "accuracy": 0.96
+          "accuracy": 0.94
         },
         "politie": {
-          "goed": 71,
-          "fout": 10,
-          "geen": 0,
-          "skillsOk": 19,
-          "accuracy": 0.88
-        },
-        "tk": {
-          "goed": 98,
+          "goed": 76,
           "fout": 4,
           "geen": 0,
-          "skillsOk": 31,
-          "accuracy": 0.96
+          "skillsOk": 19,
+          "accuracy": 0.95
+        },
+        "tk": {
+          "goed": 102,
+          "fout": 0,
+          "geen": 0,
+          "skillsOk": 33,
+          "accuracy": 1
         },
         "rechtspraak": {
           "goed": 30,
@@ -2983,11 +2983,11 @@
           "accuracy": 1
         },
         "overheid": {
-          "goed": 24,
-          "fout": 6,
+          "goed": 26,
+          "fout": 3,
           "geen": 0,
-          "skillsOk": 11,
-          "accuracy": 0.8
+          "skillsOk": 12,
+          "accuracy": 0.9
         },
         "dutch-data": {
           "goed": 3,
@@ -2997,11 +2997,11 @@
           "accuracy": 1
         },
         "totaal": {
-          "goed": 336,
-          "fout": 27,
+          "goed": 343,
+          "fout": 15,
           "geen": 0,
-          "skillsOk": 95,
-          "accuracy": 0.93
+          "skillsOk": 98,
+          "accuracy": 0.96
         }
       },
       "perCase": {
@@ -3010,8 +3010,8 @@
           3
         ],
         "cbs-bijna-02": [
-          3,
-          3
+          2,
+          2
         ],
         "cbs-bijna-03": [
           3,
@@ -3038,24 +3038,24 @@
           3
         ],
         "cbs-raak-01": [
-          3,
-          3
+          1,
+          2
         ],
         "cbs-raak-02": [
-          1,
-          3
+          0,
+          2
         ],
         "cbs-raak-03": [
-          3,
-          3
+          0,
+          2
         ],
         "cbs-raak-04": [
-          2,
-          3
+          0,
+          2
         ],
         "cbs-raak-05": [
-          0,
-          3
+          1,
+          2
         ],
         "cbs-raak-06": [
           3,
@@ -3074,16 +3074,16 @@
           3
         ],
         "cbs-raak-10": [
-          2,
-          3
+          1,
+          2
         ],
         "cbs-raak-11": [
-          1,
-          3
+          0,
+          2
         ],
         "cbs-raak-12": [
-          0,
-          3
+          1,
+          2
         ],
         "dd-bijna-01": [
           3,
@@ -3114,8 +3114,8 @@
           3
         ],
         "dd-bijna-08": [
-          3,
-          3
+          2,
+          2
         ],
         "dd-raak-01": [
           0,
@@ -3278,8 +3278,8 @@
           3
         ],
         "ovh-raak-01": [
-          1,
-          3
+          0,
+          2
         ],
         "ovh-raak-02": [
           1,
@@ -3306,15 +3306,15 @@
           3
         ],
         "ovh-raak-08": [
-          3,
+          2,
           3
         ],
         "ovh-raak-09": [
           1,
-          3
+          2
         ],
         "ovh-raak-10": [
-          2,
+          1,
           3
         ],
         "ovh-raak-11": [
@@ -3326,8 +3326,8 @@
           3
         ],
         "politie-bijna-01": [
-          3,
-          3
+          2,
+          2
         ],
         "politie-bijna-02": [
           3,
@@ -3438,8 +3438,8 @@
           3
         ],
         "route-009": [
-          3,
-          3
+          2,
+          2
         ],
         "route-010": [
           3,
@@ -3522,7 +3522,7 @@
           3
         ],
         "route-030": [
-          1,
+          3,
           3
         ],
         "route-031": [
@@ -3558,7 +3558,7 @@
           3
         ],
         "route-039": [
-          0,
+          3,
           3
         ],
         "route-040": [
@@ -3582,7 +3582,7 @@
           3
         ],
         "route-045": [
-          2,
+          3,
           3
         ],
         "route-046": [
@@ -3622,7 +3622,7 @@
           3
         ],
         "route-055": [
-          0,
+          3,
           3
         ],
         "route-056": [
@@ -3806,7 +3806,7 @@
           3
         ],
         "route-101": [
-          2,
+          3,
           3
         ],
         "route-102": [
@@ -3831,7 +3831,7 @@
         ],
         "route-107": [
           2,
-          3
+          2
         ],
         "route-108": [
           3,
@@ -3858,20 +3858,20 @@
           3
         ],
         "route-114": [
-          3,
-          3
-        ],
-        "route-115": [
-          3,
-          3
-        ],
-        "route-116": [
           2,
           3
         ],
+        "route-115": [
+          1,
+          2
+        ],
+        "route-116": [
+          1,
+          2
+        ],
         "route-117": [
-          0,
-          3
+          2,
+          2
         ],
         "route-118": [
           3,
@@ -3890,8 +3890,8 @@
           3
         ],
         "rs-bijna-01": [
-          3,
-          3
+          2,
+          2
         ],
         "rs-bijna-02": [
           3,
@@ -3926,7 +3926,7 @@
           3
         ],
         "rs-raak-02": [
-          1,
+          2,
           3
         ],
         "rs-raak-03": [
@@ -4062,8 +4062,8 @@
           3
         ],
         "tk-bijna-04": [
-          3,
-          3
+          2,
+          2
         ],
         "tk-bijna-05": [
           3,
@@ -4118,7 +4118,7 @@
           3
         ],
         "tk-raak-10": [
-          3,
+          2,
           3
         ],
         "tk-raak-11": [
