@@ -136,7 +136,7 @@ export const BRONNEN: readonly Bron[] = [
     },
     catalogusOrg: "nationaalgeoregister-nl",
     geverifieerd: "live",
-    let: "De catalogus (organisatie nationaalgeoregister-nl, ~7 700 datasets) bevat per dataset de exacte WFS/WMS/OGC-URL. brk/bag.basisregistraties.overheid.nl-URL's in oude records zijn uitgefaseerd.",
+    let: "Kaartbestand (GeoJSON/TopoJSON-URL) van een CBS-gebiedsindeling (gemeente, provincie, wijk, buurt, regio's): gebruik dutch_data_map, niet PDOK. De catalogus (organisatie nationaalgeoregister-nl, ~7 700 datasets) bevat per dataset de exacte WFS/WMS/OGC-URL. brk/bag.basisregistraties.overheid.nl-URL's in oude records zijn uitgefaseerd.",
   },
   {
     id: "rdw",

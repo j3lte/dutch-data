@@ -460,7 +460,7 @@ const regionTool = defineTool({
   title: "Regional classification of gemeenten",
   description:
     "Gebieden in Nederland: a gemeente's provincie, COROP, GGD, veiligheidsregio, politie-eenheid, arbeidsmarktregio, …; or a " +
-    "region's gemeenten and inwoners. No name: all gemeenten.",
+    "region's gemeenten and inwoners. No name: all gemeenten. Boundary map: dutch_data_map.",
   parameters: Schema.Struct({
     name: optStr("Gemeente or region, e.g. `Utrecht`, `Utrecht (PV)`, `VR13`."),
     year: optStr("Classification year (1996 on); default current.", { pattern: YEAR }),
