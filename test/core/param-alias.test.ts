@@ -35,6 +35,9 @@ describe("normalizeArgs", () => {
     const locatie = inputJsonSchema(Schema.Struct({ locatie: optStr("Place.") }));
     const location = inputJsonSchema(Schema.Struct({ location: optStr("Place.") }));
     const both = inputJsonSchema(Schema.Struct({ region: optStr("R."), regions: optStrList("Rs.") }));
+    const category = inputJsonSchema(Schema.Struct({ category: optStr("Category.") }));
+    const categoryQuestion = inputJsonSchema(Schema.Struct({ category: optStr("Category."), question: optStr("Question.") }));
+    const limit = inputJsonSchema(Schema.Struct({ limit: Schema.optionalKey(Schema.Number) }));
 
     test.each<[string, unknown, unknown, unknown]>([
       ["region -> regions (single wrapped)", regions, { region: "Zwolle" }, { regions: ["Zwolle"] }],
@@ -44,6 +47,11 @@ describe("normalizeArgs", () => {
       ["$select -> select", odata, { $select: "a" }, { select: "a" }],
       ["location -> locatie", locatie, { location: "Zwolle" }, { locatie: "Zwolle" }],
       ["locatie -> location", location, { locatie: "Zwolle" }, { location: "Zwolle" }],
+      ["crimeType -> category", category, { crimeType: "inbraak" }, { category: "inbraak" }],
+      ["query -> category on a schema with category only", category, { query: "inbraak" }, { category: "inbraak" }],
+      ["query stays on a schema with category and question", categoryQuestion, { query: "x" }, { query: "x" }],
+      ["$limit -> limit", limit, { $limit: 5 }, { limit: 5 }],
+      ["municipality -> regions (single wrapped)", regions, { municipality: "Zwolle" }, { regions: ["Zwolle"] }],
       ["both region and regions: no alias applies", both, { region: "x" }, { region: "x" }],
     ])("%s", (_, schema, input, expected) => {
       expect(normalizeArgs(schema, input)).toEqual(expected);
