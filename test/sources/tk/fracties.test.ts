@@ -39,10 +39,13 @@ describe("resolveFractie: Fractie.Afkorting entries (tk_members)", () => {
     ["  Partij voor de Vrijheid ", { kind: "resolved", name: "PVV" }],
     // two Fractie rows with the same afkorting are one name
     ["50 plus", { kind: "resolved", name: "50PLUS" }],
-    // an input that is a name already: nothing to resolve (case-insensitive)
+    // an input that is a name already (exactly, trimmed): nothing to resolve
     ["PVV", { kind: "same" }],
-    ["pvv", { kind: "same" }],
-    ["50plus", { kind: "same" }],
+    [" PVV ", { kind: "same" }],
+    ["50PLUS", { kind: "same" }],
+    // a case-only difference is a variant: the rows compare exactly, so it is resolved to the name
+    ["pvv", { kind: "resolved", name: "PVV" }],
+    ["50plus", { kind: "resolved", name: "50PLUS" }],
     // nothing near, or only near
     ["Forum voor Democratie", { kind: "none", suggestions: [] }],
     ["Christenunie2", { kind: "none", suggestions: ["ChristenUnie"] }],
@@ -61,8 +64,10 @@ describe("resolveFractie: vote-name entries (votes, motions, ranking)", () => {
     // the afkorting of a fractie whose votes carry another name
     ["GL", { kind: "resolved", name: "GroenLinks" }],
     ["PvdD", { kind: "same" }],
-    ["groenlinks", { kind: "same" }],
-    ["nsc", { kind: "same" }],
+    ["GroenLinks", { kind: "same" }],
+    ["groenlinks", { kind: "resolved", name: "GroenLinks" }],
+    ["pvdd", { kind: "resolved", name: "PvdD" }],
+    ["nsc", { kind: "resolved", name: "NSC" }],
   ])("%j", (input, want) => {
     expect(resolveFractie(input, STEMNAMEN)).toEqual(want);
   });

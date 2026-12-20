@@ -43,7 +43,7 @@ interface Index {
   byFold: Map<string, string[]>;
   /** One key per fold, the candidates for suggestions; each maps back to its names through `byFold`. */
   keys: string[];
-  /** Lower-cased entry names. */
+  /** The entry names exactly as spelled. */
   names: Set<string>;
 }
 
@@ -59,7 +59,7 @@ function indexOf(entries: readonly FractieEntry[]): Index {
   const keys: string[] = [];
   const names = new Set<string>();
   for (const e of entries) {
-    names.add(e.name.toLowerCase());
+    names.add(e.name);
     for (const k of e.keys) {
       const f = fold(k);
       if (f === "") continue;
@@ -87,13 +87,13 @@ function hitsFor(input: string, index: Index): string[] {
 }
 
 /**
- * Which entry an input means. `same`: it is an entry's name (case-insensitive), so a call that found nothing found
+ * Which entry an input means. `same`: it is an entry's name exactly (the rows compare case-sensitively, so a case variant is `resolved`), so a call that found nothing found
  * nothing for a real reason. `resolved`: one entry name matches by fold or alias. `ambiguous`: several do, none is
  * picked. `none`: nothing matches; `suggestions` are the nearest entry names.
  */
 export function resolveFractie(input: string, entries: readonly FractieEntry[]): Resolution {
   const index = indexOf(entries);
-  if (index.names.has(input.trim().toLowerCase())) return { kind: "same" };
+  if (index.names.has(input.trim())) return { kind: "same" };
   const hits = hitsFor(input, index);
   if (hits.length === 1) return { kind: "resolved", name: hits[0] as string };
   if (hits.length > 1) return { kind: "ambiguous", names: hits };

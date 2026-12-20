@@ -280,14 +280,18 @@ export function mergeHoofdelijk(
 ): { gezamenlijk: number; gelijk: number } {
   let gezamenlijk = 0;
   let gelijk = 0;
+  // the API matches FractieNaam case-insensitively, so the handopsteken counts do: these must agree
+  const mine = fractie.toLowerCase();
+  const theirs = other?.toLowerCase();
   for (const b of derived) {
     let a: string | undefined;
     let w: string | undefined;
     // ≤ ~17 derived fractie rows per besluit: a scan is cheaper than building a Map
     for (const r of b.Stemming) {
       if (r.Soort !== "Voor" && r.Soort !== "Tegen") continue;
-      if (r.FractieNaam === fractie) a = r.Soort;
-      else if (other && r.FractieNaam === other) w = r.Soort;
+      const name = r.FractieNaam?.toLowerCase();
+      if (name === mine) a = r.Soort;
+      else if (theirs && name === theirs) w = r.Soort;
     }
     if (a) stemmen[a] = (stemmen[a] ?? 0) + 1;
     if (a && w) {

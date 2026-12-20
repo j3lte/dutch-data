@@ -145,6 +145,42 @@ describe("tk_voting_behaviour", () => {
   });
 });
 
+describe("tk_voting_behaviour: a case variant counts every vote", () => {
+  /** The API compares FractieNaam case-insensitively, so the handopsteken counts match for any case. */
+  function route(url: URL) {
+    const apply = param(url, "$apply");
+    if (entity(url) === "Stemming" && apply.includes("groupby((Soort)")) return json({ value: [{ Soort: "Voor", n: 5 }, { Soort: "Tegen", n: 2 }] });
+    if (entity(url) === "Besluit")
+      return json({
+        value: [
+          {
+            Id: "h1",
+            Soort: "Stemmen - aangenomen",
+            Tekst: "Hoofdelijk",
+            Zaak: [],
+            Stemming: [
+              { Soort: "Voor", FractieNaam: "PvdD", Naam: "A" },
+              { Soort: "Voor", FractieNaam: "PvdD", Naam: "B" },
+              { Soort: "Tegen", FractieNaam: "PvdD", Naam: "C" },
+            ],
+          },
+        ],
+      });
+    return nameLookup(url);
+  }
+  const PAST = { since: "2026-09-01", until: "2026-10-01" };
+
+  test("the exact name and a lower-case variant count the same, and the hoofdelijke vote is in", async () => {
+    mock(route);
+    const exact = (await call("tk_voting_behaviour", { party: "PvdD", ...PAST })) as { stemmen: Record<string, number>; hoofdelijk: { gesplitst: number } };
+    const lower = (await call("tk_voting_behaviour", { party: "pvdd", ...PAST })) as typeof exact & { fractie: string };
+    expect(exact.stemmen).toEqual({ Voor: 6, Tegen: 2 });
+    expect(lower.stemmen).toEqual(exact.stemmen);
+    expect(lower.hoofdelijk).toEqual(exact.hoofdelijk);
+    expect(lower.fractie).toBe("pvdd");
+  });
+});
+
 describe("tk_votes", () => {
   const besluit = {
     Id: "b1",
@@ -165,6 +201,13 @@ describe("tk_votes", () => {
     expect(r.items[0]).not.toHaveProperty("GL-PvdA");
     expect(lookups(calls).length).toBeGreaterThan(0);
     expect(await call("tk_votes", { date: "2026-12-10", party: "GroenLinks-PvdA" })).toEqual(r);
+  });
+
+  test("a case variant is resolved to the name the rows carry", async () => {
+    mock(route);
+    const r = (await call("tk_votes", { date: "2026-12-10", party: "pvv" })) as { items: Record<string, unknown>[] };
+    expect(r.items[0]?.PVV).toBe("Tegen");
+    expect(r.items[0]).not.toHaveProperty("pvv");
   });
 
   test("nothing matches: an input error", async () => {
@@ -204,6 +247,12 @@ describe("tk_agreement_matrix", () => {
     const calls = mock(route);
     await call("tk_agreement_matrix", { ...DAY, parties: ["GL-PvdA", "GL PvdA", "PVV"] });
     expect(lookups(calls).sort()).toEqual(["Fractie", "Stemming", "ZaakActor"]);
+  });
+
+  test("a case variant of a name in the rows is kept under the row's name", async () => {
+    mock(route);
+    const r = (await call("tk_agreement_matrix", { ...DAY, parties: ["pvv", "SGP"] })) as { overeenstemming: Record<string, unknown> };
+    expect(Object.keys(r.overeenstemming).sort()).toEqual(["PVV", "SGP"]);
   });
 
   test("a name nothing matches is an input error", async () => {

@@ -241,6 +241,13 @@ describe("hoofdelijk as fractie positions", () => {
     expect(mergeHoofdelijk(d.besluiten, "SGP", "PVV", sgp)).toEqual({ gezamenlijk: 0, gelijk: 0 });
     expect(sgp).toEqual({}); // a tie is no vote
   });
+  test("mergeHoofdelijk compares fractie names case-insensitively", () => {
+    const d = fractiePositions([hoofdelijk]);
+    const exact: Record<string, number> = { Voor: 10 };
+    const lower: Record<string, number> = { Voor: 10 };
+    expect(mergeHoofdelijk(d.besluiten, "ja21", "pvv", lower)).toEqual(mergeHoofdelijk(d.besluiten, "JA21", "PVV", exact));
+    expect(lower).toEqual(exact);
+  });
 });
 
 describe("agreement matrix", () => {

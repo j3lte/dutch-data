@@ -405,11 +405,18 @@ const behaviourOf = Effect.fn("tk.behaviourOf")(function* (q: BehaviourQuery): T
       ? { met: v, gezamenlijkeStemmingen: both + h.gezamenlijk, gelijk: same + h.gelijk, percentageGelijk: share(same + h.gelijk, both + h.gezamenlijk) }
       : undefined,
     hoofdelijk: hd
-      ? { stemmingen: hd.besluiten.length, meegeteld: "als meerderheid van de aanwezige fractieleden", gesplitst: hd.gesplitst[f] ?? 0 }
+      ? { stemmingen: hd.besluiten.length, meegeteld: "als meerderheid van de aanwezige fractieleden", gesplitst: gesplitstFor(hd.gesplitst, f) }
       : "uitgesloten",
     let_op: Object.keys(stemmen).length ? undefined : "geen stemmen gevonden: controleer de afkorting (tk_parties, hoofdlettergevoelig) of de periode",
   };
 });
+
+/** The split count of a fractie, however its name is cased (the counts above match case-insensitively too). */
+function gesplitstFor(gesplitst: Readonly<Record<string, number>>, fractie: string): number {
+  const key = fractie.toLowerCase();
+  for (const [name, n] of Object.entries(gesplitst)) if (name.toLowerCase() === key) return n;
+  return 0;
+}
 
 /** The fractie names the besluiten carry, one pass. */
 function namesIn(besluiten: readonly MatrixBesluit[]): Set<string> {
