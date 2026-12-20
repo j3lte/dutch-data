@@ -6,7 +6,7 @@ import { ToolInputError, UpstreamError } from "../../../src/core/errors.ts";
 import { Upstream, type RequestSpec } from "../../../src/core/http/upstream.ts";
 import { applyPages, list, MAX_APPLY_PAGES, one } from "../../../src/sources/tk/odata.ts";
 import { json, text } from "../../support/effect.ts";
-import { h, mock, run, useSession } from "./harness.ts";
+import { allowNonV5Names, h, mock, run, useSession } from "./harness.ts";
 
 useSession();
 
@@ -35,6 +35,7 @@ const next = (n: number): string => `https://gegevensmagazijn.tweedekamer.nl/ODa
 
 describe("HTTP 400 is the caller's query", () => {
   test("one", async () => {
+    allowNonV5Names(); // sends the unknown property `Foo` on purpose
     const calls = mock(body400);
     expectInput(await failure(one("Zaak", { $filter: "Foo eq 1" })), MSG);
     expect(calls.length).toBe(1);
@@ -65,6 +66,7 @@ describe("HTTP 400 is the caller's query", () => {
   });
 
   test("a cached one: nothing is stored, the input error comes back each time", async () => {
+    allowNonV5Names(); // sends the unknown property `Foo` on purpose
     const calls = mock(body400);
     expectInput(await failure(one("Zaak", { $filter: "Foo eq 1" }, 3600)), MSG);
     expectInput(await failure(one("Zaak", { $filter: "Foo eq 1" }, 3600)), MSG);

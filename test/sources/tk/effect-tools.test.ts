@@ -10,7 +10,7 @@ import { AGENDA_STALE_S } from "../../../src/sources/tk/tools/agenda.ts";
 import { json, text } from "../../support/effect.ts";
 import { source } from "../../../src/sources/tk/index.ts";
 import { expectParity } from "../../support/parity.ts";
-import { call, decoded, decodes, h, mock, outcome, run, tool, useSession } from "./harness.ts";
+import { allowNonV5Names, call, decoded, decodes, h, mock, outcome, run, tool, useSession } from "./harness.ts";
 import { entity, fixture, param } from "./tk-helpers.ts";
 
 
@@ -566,6 +566,7 @@ describe("generic and errors", () => {
   });
 
   test("OData 400 → ToolInputError with the server message", async () => {
+    allowNonV5Names(); // sends the unknown property `Foo` on purpose
     mock(() => json({ error: { code: "", message: "Could not find a property named 'Foo'." } }, 400));
     await expect(call("tk_count", { entitySet: "Zaak", filter: "Foo eq 1" })).rejects.toThrow(/Could not find a property named 'Foo'/);
   });
