@@ -1,0 +1,1289 @@
+[
+  {
+    "id": "task-cbs-01",
+    "vraag": "Zoek bij het CBS de tabel met de gemiddelde WOZ-waarde van woningen per gemeente en geef de gemiddelde WOZ-waarde van alle woningen in de gemeente Groningen in 2023. Noem de tabel.",
+    "skills": [
+      "cbs-data"
+    ],
+    "expect": {
+      "ids": [
+        "/\\b\\d{5}NED\\b/i"
+      ],
+      "values": [
+        {
+          "value": 294
+        }
+      ],
+      "tools": [
+        "cbs_query",
+        "cbs_neighbourhood",
+        "cbs_raw"
+      ],
+      "follow": {
+        "to": [
+          "cbs_query",
+          "cbs_table_info",
+          "cbs_codes",
+          "cbs_raw"
+        ],
+        "id": "85036NED"
+      }
+    },
+    "check": [
+      [
+        "cbs",
+        "query",
+        "--table",
+        "85036NED",
+        "--region",
+        "Groningen",
+        "--period",
+        "2023",
+        "--filters",
+        "{\"Eigendom\":\"T001132\"}"
+      ]
+    ]
+  },
+  {
+    "id": "task-cbs-02",
+    "vraag": "How many people born in Poland immigrated to the Netherlands in 2023, how many emigrated, and what share of all immigrants that year were born in Poland?",
+    "skills": [
+      "cbs-data"
+    ],
+    "expect": {
+      "ids": [
+        "/\\b\\d{5}NED\\b/i"
+      ],
+      "values": [
+        {
+          "value": 25151
+        },
+        {
+          "value": 18231
+        },
+        {
+          "value": 7.5,
+          "tolerance": 0.1
+        }
+      ],
+      "tools": [
+        "cbs_migration_by_country",
+        "cbs_query",
+        "cbs_raw"
+      ]
+    },
+    "check": [
+      [
+        "cbs",
+        "migration-by-country",
+        "--by",
+        "geboorteland",
+        "--countries",
+        "Polen,Totaal",
+        "--period",
+        "2023"
+      ]
+    ],
+    "checkValues": [
+      {
+        "value": 25151
+      },
+      {
+        "value": 18231
+      },
+      {
+        "value": 335668
+      }
+    ]
+  },
+  {
+    "id": "task-cbs-03",
+    "vraag": "Hoeveel inwoners van 65 jaar en ouder had de gemeente Zwolle op 1 januari 2013 en op 1 januari 2023, en met hoeveel procent nam hun aantal in die tien jaar toe?",
+    "skills": [
+      "cbs-data"
+    ],
+    "expect": {
+      "ids": [
+        "/\\b\\d{5}NED\\b/i"
+      ],
+      "values": [
+        {
+          "value": 17103
+        },
+        {
+          "value": 22113
+        },
+        {
+          "value": 29.3,
+          "tolerance": 0.2
+        }
+      ],
+      "tools": [
+        "cbs_population",
+        "cbs_age_pyramid",
+        "cbs_query",
+        "cbs_raw"
+      ]
+    },
+    "check": [
+      [
+        "cbs",
+        "population",
+        "--regions",
+        "Zwolle",
+        "--period",
+        "2013,2023",
+        "--age-bands",
+        "65+"
+      ]
+    ],
+    "checkValues": [
+      {
+        "value": 17103
+      },
+      {
+        "value": 22113
+      }
+    ]
+  },
+  {
+    "id": "task-politie-01",
+    "vraag": "Hoeveel woninginbraken registreerde de politie in de gemeente Zwolle in 2023 en in 2024, en met hoeveel procent veranderde dat aantal?",
+    "skills": [
+      "politie-data"
+    ],
+    "expect": {
+      "ids": [
+        "/\\b47013NED\\b/i",
+        "/data\\.politie\\.nl/i"
+      ],
+      "values": [
+        {
+          "value": 97
+        },
+        {
+          "value": 137
+        },
+        {
+          "value": 41.2,
+          "tolerance": 0.3
+        }
+      ],
+      "tools": [
+        "politie_crimes",
+        "politie_trend",
+        "politie_raw",
+        "politie_breakdown"
+      ]
+    },
+    "check": [
+      [
+        "politie",
+        "crimes",
+        "--regions",
+        "Zwolle",
+        "--level",
+        "gemeente",
+        "--period",
+        "2023,2024",
+        "--category",
+        "woning"
+      ]
+    ],
+    "checkValues": [
+      {
+        "value": 97
+      },
+      {
+        "value": 137
+      }
+    ]
+  },
+  {
+    "id": "task-politie-02",
+    "vraag": "Hoeveel meldingen van overlast door een verward persoon registreerde de politie in de gemeente Groningen in 2023, en hoeveel in 2024?",
+    "skills": [
+      "politie-data"
+    ],
+    "expect": {
+      "ids": [
+        "/\\b47021NED\\b/i",
+        "/data\\.politie\\.nl/i"
+      ],
+      "values": [
+        {
+          "value": 2909
+        },
+        {
+          "value": 3409
+        }
+      ],
+      "tools": [
+        "politie_nuisance",
+        "politie_trend",
+        "politie_raw"
+      ]
+    },
+    "check": [
+      [
+        "politie",
+        "nuisance",
+        "--regions",
+        "Groningen",
+        "--level",
+        "gemeente",
+        "--period",
+        "2023,2024",
+        "--category",
+        "verward"
+      ]
+    ]
+  },
+  {
+    "id": "task-politie-03",
+    "vraag": "Bij hoeveel procent van de spoedmeldingen met de hoogste prioriteit was de politie in 2024 in de gemeente Vaals binnen een kwartier ter plaatse, en om hoeveel van die meldingen ging het?",
+    "skills": [
+      "politie-data"
+    ],
+    "expect": {
+      "ids": [
+        "/\\b47008NED\\b/i",
+        "/data\\.politie\\.nl/i"
+      ],
+      "values": [
+        {
+          "value": 56
+        },
+        {
+          "value": 134
+        }
+      ],
+      "tools": [
+        "politie_response_times",
+        "politie_trend",
+        "politie_raw"
+      ]
+    },
+    "check": [
+      [
+        "politie",
+        "response-times",
+        "--regions",
+        "Vaals",
+        "--period",
+        "2024"
+      ]
+    ]
+  },
+  {
+    "id": "task-tk-01",
+    "vraag": "Met hoeveel stemmen voor en tegen nam de Tweede Kamer het wetsvoorstel Wet betaalbare huur aan, en welke fracties stemden tegen? Noem het Kamerstuknummer.",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "expect": {
+      "ids": [
+        "/36\\s?496/"
+      ],
+      "values": [
+        {
+          "value": 112
+        },
+        {
+          "value": 38
+        }
+      ],
+      "tools": [
+        "tk_vote",
+        "tk_votes",
+        "tk_case",
+        "tk_dossier",
+        "tk_raw"
+      ],
+      "follow": {
+        "to": [
+          "tk_vote",
+          "tk_case",
+          "tk_dossier"
+        ],
+        "id": [
+          "2024Z01851",
+          "36496"
+        ]
+      }
+    },
+    "check": [
+      [
+        "tk",
+        "search",
+        "Wet betaalbare huur"
+      ],
+      [
+        "tk",
+        "vote",
+        "2024Z01851"
+      ]
+    ],
+    "checkValues": [
+      {
+        "value": 112
+      },
+      {
+        "value": 38
+      }
+    ]
+  },
+  {
+    "id": "task-tk-02",
+    "vraag": "In april 2024 diende het Kamerlid El Abassi een motie in over de Woonbond en de evaluatie van de Wet betaalbare huur. Wat verzocht de motie, hoe werd erover gestemd (aantallen voor en tegen) en wat is het Kamerstuknummer?",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "expect": {
+      "ids": [
+        "/36\\s?496[^0-9]{1,12}68\\b/"
+      ],
+      "values": [
+        {
+          "value": 55
+        },
+        {
+          "value": 95
+        }
+      ],
+      "tools": [
+        "tk_vote",
+        "tk_votes",
+        "tk_motions",
+        "tk_case",
+        "tk_raw"
+      ],
+      "follow": {
+        "to": [
+          "tk_vote",
+          "tk_text",
+          "tk_case",
+          "tk_document"
+        ],
+        "id": [
+          "2024Z07440",
+          "2024D17062"
+        ]
+      }
+    },
+    "check": [
+      [
+        "tk",
+        "search",
+        "Woonbond"
+      ],
+      [
+        "tk",
+        "vote",
+        "2024Z07440"
+      ]
+    ],
+    "checkValues": [
+      {
+        "value": 55
+      },
+      {
+        "value": 95
+      }
+    ]
+  },
+  {
+    "id": "task-tk-03",
+    "vraag": "In 2023, how many motions did the SGP file as first submitter in the Tweede Kamer, and how many of those were adopted?",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "expect": {
+      "values": [
+        {
+          "value": 104
+        },
+        {
+          "value": 49
+        }
+      ],
+      "tools": [
+        "tk_success_rate",
+        "tk_motions",
+        "tk_count",
+        "tk_group_by",
+        "tk_raw"
+      ]
+    },
+    "check": [
+      [
+        "tk",
+        "success-rate",
+        "--kind",
+        "Motie",
+        "--since",
+        "2023-01-01",
+        "--until",
+        "2023-12-31"
+      ]
+    ]
+  },
+  {
+    "id": "task-rs-01",
+    "vraag": "Het gerechtshof Den Haag deed op 9 oktober 2018 uitspraak in de klimaatzaak van Urgenda tegen de Staat (ECLI:NL:GHDHA:2018:2591). Is daarna cassatie ingesteld, en zo ja: wat is het ECLI van de uitspraak van de Hoge Raad en hoe besliste die?",
+    "skills": [
+      "rechtspraak"
+    ],
+    "expect": {
+      "ids": [
+        "ECLI:NL:HR:2019:2006"
+      ],
+      "tools": [
+        "rechtspraak_chain",
+        "rechtspraak_ruling",
+        "rechtspraak_search",
+        "rechtspraak_raw"
+      ],
+      "follow": {
+        "to": [
+          "rechtspraak_ruling",
+          "rechtspraak_chain"
+        ],
+        "id": "ECLI:NL:HR:2019:2006"
+      }
+    },
+    "check": [
+      [
+        "rechtspraak",
+        "chain",
+        "ECLI:NL:GHDHA:2018:2591"
+      ]
+    ]
+  },
+  {
+    "id": "task-rs-02",
+    "vraag": "Publiceerde de Centrale Raad van Beroep meer uitspraken met een uitspraakdatum in 2021 of in 2022? Geef beide aantallen.",
+    "skills": [
+      "rechtspraak"
+    ],
+    "expect": {
+      "values": [
+        {
+          "value": 3331,
+          "tolerance": 35
+        },
+        {
+          "value": 2846,
+          "tolerance": 30
+        }
+      ],
+      "tools": [
+        "rechtspraak_count",
+        "rechtspraak_search",
+        "rechtspraak_raw"
+      ]
+    },
+    "check": [
+      [
+        "rechtspraak",
+        "count",
+        "--court",
+        "CRVB",
+        "--date",
+        "2021"
+      ],
+      [
+        "rechtspraak",
+        "count",
+        "--court",
+        "CRVB",
+        "--date",
+        "2022"
+      ]
+    ]
+  },
+  {
+    "id": "task-rs-03",
+    "vraag": "Welke uitspraak hoort bij het oude LJN-nummer BW0284? Geef het ECLI, de instantie en de vakbladen (vindplaatsen) waarin de uitspraak is gepubliceerd.",
+    "skills": [
+      "rechtspraak"
+    ],
+    "expect": {
+      "ids": [
+        "ECLI:NL:RBBRE:2011:BW0284"
+      ],
+      "values": [
+        {
+          "value": 2033
+        }
+      ],
+      "tools": [
+        "rechtspraak_ruling",
+        "rechtspraak_search",
+        "rechtspraak_raw"
+      ],
+      "follow": {
+        "to": [
+          "rechtspraak_ruling"
+        ],
+        "id": "ECLI:NL:RBBRE:2011:BW0284"
+      }
+    },
+    "check": [
+      [
+        "rechtspraak",
+        "search",
+        "--ljn",
+        "BW0284",
+        "--include-without-text"
+      ],
+      [
+        "rechtspraak",
+        "ruling",
+        "ECLI:NL:RBBRE:2011:BW0284",
+        "--meta-only"
+      ]
+    ]
+  },
+  {
+    "id": "task-wet-01",
+    "vraag": "Hoe hard mag een bromfiets binnen de bebouwde kom op de rijbaan rijden, en hoe hard op het fiets/bromfietspad? Noem het artikel en de regeling waarin dat staat.",
+    "skills": [
+      "wetten"
+    ],
+    "expect": {
+      "ids": [
+        "BWBR0004825",
+        "/art(ikel|\\.)?\\s*20\\b/i"
+      ],
+      "values": [
+        {
+          "value": 45
+        },
+        {
+          "value": 30
+        }
+      ],
+      "tools": [
+        "wetten_text",
+        "wetten_search",
+        "wetten_raw"
+      ]
+    },
+    "check": [
+      [
+        "wetten",
+        "text",
+        "RVV 1990",
+        "20"
+      ]
+    ]
+  },
+  {
+    "id": "task-wet-02",
+    "vraag": "Sinds welke datum noemt artikel 1 van de Grondwet ook handicap en seksuele gerichtheid als discriminatiegrond, en welke gronden noemde het artikel op 1 januari 2022?",
+    "skills": [
+      "wetten"
+    ],
+    "expect": {
+      "ids": [
+        "/22 februari 2023|2023-02-22|22-02-2023|February 22, 2023|22 February 2023/i"
+      ],
+      "tools": [
+        "wetten_text",
+        "wetten_search",
+        "wetten_raw"
+      ]
+    },
+    "check": [
+      [
+        "wetten",
+        "text",
+        "Grondwet",
+        "1"
+      ],
+      [
+        "wetten",
+        "text",
+        "Grondwet",
+        "1",
+        "--peildatum",
+        "2022-01-01"
+      ]
+    ],
+    "checkValues": []
+  },
+  {
+    "id": "task-wet-03",
+    "vraag": "Uit hoeveel leden bestaan de Tweede Kamer en de Eerste Kamer volgens de Grondwet, en in welk artikel staat dat?",
+    "skills": [
+      "wetten"
+    ],
+    "expect": {
+      "ids": [
+        "/art(ikel|\\.)?\\s*51\\b/i",
+        "BWBR0001840"
+      ],
+      "values": [
+        {
+          "value": 150
+        },
+        {
+          "value": 75
+        }
+      ],
+      "tools": [
+        "wetten_text",
+        "wetten_search",
+        "wetten_raw"
+      ]
+    },
+    "check": [
+      [
+        "wetten",
+        "text",
+        "Grondwet",
+        "51"
+      ]
+    ],
+    "checkValues": []
+  },
+  {
+    "id": "task-rws-01",
+    "vraag": "Hoeveel verkeersongevallen met dodelijke afloop zijn er in 2023 in de provincie Utrecht geregistreerd, en hoeveel daarvan gebeurden binnen de bebouwde kom?",
+    "skills": [
+      "rws"
+    ],
+    "expect": {
+      "values": [
+        {
+          "value": 32
+        },
+        {
+          "value": 21
+        }
+      ],
+      "tools": [
+        "rws_accident_count",
+        "rws_accidents",
+        "rws_raw"
+      ]
+    },
+    "check": [
+      [
+        "rws",
+        "accident-count",
+        "--jaar",
+        "2023",
+        "--provincie",
+        "Utrecht",
+        "--afloop",
+        "dodelijk",
+        "--groepeer-op",
+        "bebouwdeKom"
+      ]
+    ]
+  },
+  {
+    "id": "task-rws-02",
+    "vraag": "What were the highest and the lowest water level (in cm NAP) measured on the Bovenrijn at Lobith, Tolkamer, on 5 January 2024?",
+    "skills": [
+      "rws"
+    ],
+    "expect": {
+      "values": [
+        {
+          "value": 1385,
+          "tolerance": 3
+        },
+        {
+          "value": 1290,
+          "tolerance": 3
+        }
+      ],
+      "tools": [
+        "rws_water_series",
+        "rws_raw"
+      ]
+    },
+    "check": [
+      [
+        "rws",
+        "water-series",
+        "lobith.bovenrijn.tolkamer",
+        "--grootheid",
+        "WATHTE",
+        "--van",
+        "2024-01-05T00:00",
+        "--tot",
+        "2024-01-05T23:59",
+        "--samenvatting"
+      ]
+    ]
+  },
+  {
+    "id": "task-rws-03",
+    "vraag": "In welke gemeente staat hectometerpaal 30 van de A12, en hoeveel verkeersongevallen zijn er in 2024 in die gemeente geregistreerd?",
+    "skills": [
+      "rws"
+    ],
+    "expect": {
+      "ids": [
+        "Waddinxveen"
+      ],
+      "values": [
+        {
+          "value": 316
+        }
+      ],
+      "tools": [
+        "rws_accident_count",
+        "rws_accidents",
+        "rws_raw"
+      ]
+    },
+    "check": [
+      [
+        "rws",
+        "road",
+        "A12",
+        "--km",
+        "30"
+      ],
+      [
+        "rws",
+        "accident-count",
+        "--jaar",
+        "2024",
+        "--gemeente",
+        "Waddinxveen"
+      ]
+    ]
+  },
+  {
+    "id": "task-ndw-01",
+    "vraag": "Hoeveel portalen met matrixborden hangen er boven de A2, rijbaan R, tussen kilometer 59 en 61, en bij welke kilometer hangt het eerste?",
+    "skills": [
+      "ndw"
+    ],
+    "expect": {
+      "values": [
+        {
+          "value": 10
+        },
+        {
+          "value": 59.15,
+          "tolerance": 0.01
+        }
+      ],
+      "tools": [
+        "ndw_matrix_signs",
+        "ndw_raw"
+      ]
+    },
+    "check": [
+      [
+        "ndw",
+        "matrix-signs",
+        "A2",
+        "--van-km",
+        "59",
+        "--tot-km",
+        "61",
+        "--rijbaan",
+        "R",
+        "--ook-leeg"
+      ]
+    ]
+  },
+  {
+    "id": "task-ndw-02",
+    "vraag": "How many matrix sign gantries span the A4, carriageway L, between km 20 and km 25, and over how many lanes does each of them hang?",
+    "skills": [
+      "ndw"
+    ],
+    "expect": {
+      "values": [
+        {
+          "value": 10
+        },
+        {
+          "value": 3
+        }
+      ],
+      "tools": [
+        "ndw_matrix_signs",
+        "ndw_raw"
+      ]
+    },
+    "check": [
+      [
+        "ndw",
+        "matrix-signs",
+        "A4",
+        "--van-km",
+        "20",
+        "--tot-km",
+        "25",
+        "--rijbaan",
+        "L",
+        "--ook-leeg"
+      ]
+    ],
+    "checkValues": [
+      {
+        "value": 10
+      }
+    ]
+  },
+  {
+    "id": "task-ovh-01",
+    "vraag": "According to the RDW open vehicle register, how many Tesla passenger cars with a first admission date (datum eerste toelating) in 2019 are registered?",
+    "skills": [
+      "overheid-data"
+    ],
+    "expect": {
+      "ids": [
+        "m9d7-ebf2",
+        "/opendata\\.rdw\\.nl/i"
+      ],
+      "values": [
+        {
+          "value": 25017,
+          "tolerance": 750
+        }
+      ],
+      "tools": [
+        "overheid_query",
+        "overheid_get"
+      ]
+    },
+    "check": [
+      [
+        "overheid",
+        "query",
+        "m9d7-ebf2",
+        "--filter",
+        "merk=TESLA",
+        "--filter",
+        "voertuigsoort=Personenauto",
+        "--where",
+        "datum_eerste_toelating between '20190101' and '20191231'",
+        "--count"
+      ]
+    ]
+  },
+  {
+    "id": "task-ovh-02",
+    "vraag": "Van welk automerk staan in het kentekenregister van de RDW de meeste personenauto's die in 2020 voor het eerst zijn toegelaten, en om hoeveel auto's gaat het?",
+    "skills": [
+      "overheid-data"
+    ],
+    "expect": {
+      "ids": [
+        "/volkswagen/i"
+      ],
+      "values": [
+        {
+          "value": 73035,
+          "tolerance": 1500
+        }
+      ],
+      "tools": [
+        "overheid_query",
+        "overheid_get"
+      ]
+    },
+    "check": [
+      [
+        "overheid",
+        "query",
+        "m9d7-ebf2",
+        "--filter",
+        "voertuigsoort=Personenauto",
+        "--where",
+        "datum_eerste_toelating between '20200101' and '20201231'",
+        "--group",
+        "merk",
+        "--agg",
+        "count",
+        "--order",
+        "aantal desc",
+        "--limit",
+        "3"
+      ]
+    ]
+  },
+  {
+    "id": "task-ovh-03",
+    "vraag": "In de catalogus van data.overheid.nl staat een dataset met het Bestand geRegistreerde Ongevallen Nederland van Rijkswaterstaat. Onder welke licentie staat die, en wie is de uitgever?",
+    "skills": [
+      "overheid-data"
+    ],
+    "expect": {
+      "ids": [
+        "/public domain/i"
+      ],
+      "tools": [
+        "overheid_dataset",
+        "overheid_search_datasets",
+        "overheid_ckan"
+      ],
+      "follow": {
+        "to": [
+          "overheid_dataset",
+          "overheid_ckan"
+        ],
+        "id": "9841-verkeersongevallen---bestand-geregistreerde-ongevallen-nederland"
+      }
+    },
+    "check": [
+      [
+        "overheid",
+        "search-datasets",
+        "verkeersongevallen"
+      ],
+      [
+        "overheid",
+        "dataset",
+        "9841-verkeersongevallen---bestand-geregistreerde-ongevallen-nederland"
+      ]
+    ]
+  },
+  {
+    "id": "task-mix-01",
+    "vraag": "Hoeveel inwoners had de gemeente Zwolle op 1 januari 2024 volgens het CBS, en hoeveel woninginbraken per 1000 inwoners registreerde de politie daar dat jaar?",
+    "skills": [
+      "cbs-data",
+      "politie-data"
+    ],
+    "expect": {
+      "values": [
+        {
+          "value": 133141
+        },
+        {
+          "value": 1.03,
+          "tolerance": 0.03
+        }
+      ],
+      "tools": [
+        "politie_crimes",
+        "politie_trend",
+        "politie_raw"
+      ]
+    },
+    "check": [
+      [
+        "cbs",
+        "population",
+        "--regions",
+        "Zwolle",
+        "--period",
+        "2024"
+      ],
+      [
+        "politie",
+        "crimes",
+        "--regions",
+        "Zwolle",
+        "--level",
+        "gemeente",
+        "--period",
+        "2024",
+        "--category",
+        "woning",
+        "--per-inhabitant"
+      ]
+    ],
+    "checkValues": [
+      {
+        "value": 133141
+      },
+      {
+        "value": 137
+      },
+      {
+        "value": 1.03
+      }
+    ]
+  },
+  {
+    "id": "task-mix-02",
+    "vraag": "Hoeveel verkeersongevallen met dodelijke afloop zijn er in 2023 in de provincie Utrecht geregistreerd per 100.000 inwoners?",
+    "skills": [
+      "rws",
+      "cbs-data"
+    ],
+    "expect": {
+      "values": [
+        {
+          "value": 2.31,
+          "tolerance": 0.1
+        }
+      ],
+      "tools": [
+        "rws_accident_count",
+        "rws_accidents",
+        "rws_raw"
+      ]
+    },
+    "check": [
+      [
+        "rws",
+        "accident-count",
+        "--jaar",
+        "2023",
+        "--provincie",
+        "Utrecht",
+        "--afloop",
+        "dodelijk",
+        "--per-inwoners"
+      ]
+    ],
+    "checkValues": [
+      {
+        "value": 32
+      },
+      {
+        "value": 1387643
+      }
+    ]
+  },
+  {
+    "id": "task-mix-03",
+    "vraag": "How many inhabitants did the municipalities of Utrecht and Eindhoven have on 1 January 2023 according to CBS, and which of the two had more registered bicycle thefts per 1,000 inhabitants that year? Give both rates.",
+    "skills": [
+      "cbs-data",
+      "politie-data"
+    ],
+    "expect": {
+      "values": [
+        {
+          "value": 367947
+        },
+        {
+          "value": 243730
+        },
+        {
+          "value": 11.75,
+          "tolerance": 0.3
+        },
+        {
+          "value": 10.33,
+          "tolerance": 0.3
+        }
+      ],
+      "tools": [
+        "politie_crimes",
+        "politie_ranking",
+        "politie_trend",
+        "politie_raw"
+      ]
+    },
+    "check": [
+      [
+        "cbs",
+        "population",
+        "--regions",
+        "Utrecht,Eindhoven",
+        "--period",
+        "2023"
+      ],
+      [
+        "politie",
+        "crimes",
+        "--regions",
+        "Utrecht,Eindhoven",
+        "--level",
+        "gemeente",
+        "--period",
+        "2023",
+        "--category",
+        "fiets",
+        "--per-inhabitant"
+      ]
+    ]
+  },
+  {
+    "id": "task-mix-04",
+    "vraag": "Hoeveel uitspraken in vreemdelingenzaken publiceerde de Raad van State met een uitspraakdatum in 2023, en welk artikel van de Vreemdelingenwet 2000 geeft de minister de bevoegdheid een aanvraag om een verblijfsvergunning asiel in te willigen of af te wijzen?",
+    "skills": [
+      "rechtspraak",
+      "wetten"
+    ],
+    "expect": {
+      "ids": [
+        "/art(ikel|\\.)?\\s*28\\b/i",
+        "BWBR0011823"
+      ],
+      "values": [
+        {
+          "value": 2538,
+          "tolerance": 30
+        }
+      ],
+      "tools": [
+        "rechtspraak_count",
+        "rechtspraak_search",
+        "rechtspraak_raw"
+      ]
+    },
+    "check": [
+      [
+        "rechtspraak",
+        "count",
+        "--court",
+        "RVS",
+        "--area",
+        "Vreemdelingenrecht",
+        "--date",
+        "2023"
+      ],
+      [
+        "wetten",
+        "text",
+        "Vreemdelingenwet 2000",
+        "28"
+      ]
+    ]
+  },
+  {
+    "id": "task-mix-05",
+    "vraag": "Uit hoeveel leden bestaat de Tweede Kamer volgens de Grondwet, en hoeveel van die zetels had de grootste fractie op 1 januari 2024? Welke fractie was dat?",
+    "skills": [
+      "wetten",
+      "tweede-kamer"
+    ],
+    "expect": {
+      "ids": [
+        "PVV"
+      ],
+      "values": [
+        {
+          "value": 150
+        },
+        {
+          "value": 37
+        }
+      ],
+      "tools": [
+        "tk_composition",
+        "tk_parties",
+        "tk_raw"
+      ]
+    },
+    "check": [
+      [
+        "tk",
+        "composition",
+        "--date",
+        "2024-01-01"
+      ],
+      [
+        "wetten",
+        "text",
+        "Grondwet",
+        "51"
+      ]
+    ],
+    "checkValues": [
+      {
+        "value": 37
+      }
+    ]
+  },
+  {
+    "id": "task-mix-06",
+    "vraag": "Hoeveel inwoners had de gemeente Vaals op 1 januari 2024 volgens het CBS, hoeveel woninginbraken registreerde de politie daar in 2024, en hoeveel is dat per 1000 inwoners?",
+    "skills": [
+      "cbs-data",
+      "politie-data"
+    ],
+    "expect": {
+      "values": [
+        {
+          "value": 10121
+        },
+        {
+          "value": 19
+        },
+        {
+          "value": 1.88,
+          "tolerance": 0.03
+        }
+      ],
+      "tools": [
+        "politie_crimes",
+        "politie_trend",
+        "politie_raw"
+      ]
+    },
+    "check": [
+      [
+        "cbs",
+        "population",
+        "--regions",
+        "Vaals",
+        "--period",
+        "2024"
+      ],
+      [
+        "politie",
+        "crimes",
+        "--regions",
+        "Vaals",
+        "--level",
+        "gemeente",
+        "--period",
+        "2024",
+        "--category",
+        "woning",
+        "--per-inhabitant"
+      ]
+    ]
+  },
+  {
+    "id": "task-mix-07",
+    "vraag": "Hoeveel matrixportalen hangen er boven de A13, rijbaan R, tussen km 10 en km 14? In welke gemeente ligt kilometer 11,1 van die weg en welk district van Rijkswaterstaat beheert dat stuk?",
+    "skills": [
+      "ndw",
+      "rws"
+    ],
+    "expect": {
+      "ids": [
+        "/Delft[\\s\\S]*WNZ|WNZ[\\s\\S]*Delft/i"
+      ],
+      "values": [
+        {
+          "value": 7
+        }
+      ],
+      "tools": [
+        "rws_road",
+        "rws_raw"
+      ]
+    },
+    "check": [
+      [
+        "ndw",
+        "matrix-signs",
+        "A13",
+        "--van-km",
+        "10",
+        "--tot-km",
+        "14",
+        "--rijbaan",
+        "R",
+        "--ook-leeg"
+      ],
+      [
+        "rws",
+        "road",
+        "A13",
+        "--km",
+        "11.1"
+      ]
+    ]
+  }
+]

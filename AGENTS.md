@@ -33,7 +33,11 @@ bun run check:tool-size      # tools/list bytes per source within budget (no --c
 bun run changeset            # describe a user-facing change (patch/minor/major) for the next release
 bun run check:changesets     # each pending changeset at most 500 characters and 6 lines (CI)
 bun run eval:skills          # skill trigger + routing evals: real claude -p runs, not in CI (evals/README.md)
+                             # `--set tasks`: task mode, whole questions graded on the answer (README "Task mode")
 bun run eval:baseline        # finished eval reports (one per model, as arguments) into evals/baseline.json
+bun run eval:baseline:tasks  # finished task-mode reports (one per model) into evals/baseline-tasks.json
+bun run eval:tasks:verify    # task set vs today's data: runs each case's check commands (live, not in CI)
+bun run eval:tasks:regrade  # task reports graded again from their kept transcripts (grader or task set changed)
 bun run inspect              # MCP Inspector on the stdio server
 ```
 
@@ -79,10 +83,13 @@ skills/<name>/SKILL.md skills: bare tool names, no shell commands except the sou
                        and a per-skill "Direct API fallback" section (test/skills.test.ts enforces both)
 skills/<name>/agents/openai.yaml  Codex picker metadata (display_name, short_description)
 templates/             skill templates (kept outside skills/ so they are never loaded)
-evals/                 skill eval question sets (triggers/, routing.json), baseline.json and README (findings)
+evals/                 skill eval question sets (triggers/, routing.json, tasks.json), baseline.json and README (findings)
 scripts/eval-skills.ts CLI: bun run eval:skills (real claude -p runs, not in CI)
 scripts/eval-baseline.ts CLI: bun run eval:baseline (reports into evals/baseline.json)
-scripts/evals/         the eval runner's parts: claude process, isolation check, scoring, set loading, baseline
+scripts/eval-baseline-tasks.ts, scripts/eval-tasks-verify.ts  CLIs: task baseline, task set check against live data
+scripts/evals/         the eval runner's parts: claude process, isolation check, scoring, set loading, baseline;
+                       task mode: tasks.ts (set), grade.ts, task-transcript.ts, task-run.ts, task-score.ts,
+                       task-baseline.ts, task-verify.ts, task-regrade.ts
 scripts/build.ts       builds dist/; scripts/bundle-guards.ts checks the bundle's module graph (platform-bun off the
                        Node path)
 dist/dutch-data.js     COMMITTED bundle (node target); rebuild and commit after any src change

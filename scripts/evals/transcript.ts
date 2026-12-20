@@ -22,6 +22,8 @@ export interface InitInfo {
   /** null when the init message has no `memory_paths` (auto-memory off). */
   memoryPaths: Record<string, unknown> | null;
   model: string;
+  /** Tool names of the init message (absent when the message has none). */
+  tools?: string[];
 }
 
 export interface Transcript {
@@ -35,23 +37,25 @@ export interface Transcript {
   result: { isError: boolean; text: string } | null;
 }
 
-type Json = Record<string, unknown>;
+export type Json = Record<string, unknown>;
 
-function isObject(v: unknown): v is Json {
+export function isObject(v: unknown): v is Json {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-function str(v: unknown): string {
+export function str(v: unknown): string {
   return typeof v === "string" ? v : "";
 }
 
-function objects(v: unknown): Json[] {
+export function objects(v: unknown): Json[] {
   return Array.isArray(v) ? v.filter(isObject) : [];
 }
 
 function parseInit(msg: Json): InitInfo {
   const mem = msg["memory_paths"];
+  const tools = msg["tools"];
   return {
+    ...(Array.isArray(tools) ? { tools: tools.filter((s): s is string => typeof s === "string") } : {}),
     mcpServers: objects(msg["mcp_servers"]).map((s) => ({ name: str(s["name"]), status: str(s["status"]) })),
     plugins: objects(msg["plugins"]).map((p) => ({ name: str(p["name"]), path: str(p["path"]), source: str(p["source"]) })),
     skills: Array.isArray(msg["skills"]) ? msg["skills"].filter((s): s is string => typeof s === "string") : [],
@@ -79,7 +83,7 @@ export function lineEndsRun(msg: unknown): "tool" | "result" | null {
   return toolUses(msg).some((u) => u.name.startsWith(TOOL_PREFIX)) ? "tool" : null;
 }
 
-function parseLine(line: string): Json | null {
+export function parseLine(line: string): Json | null {
   if (!line.trim()) return null;
   try {
     const v: unknown = JSON.parse(line);
@@ -89,7 +93,7 @@ function parseLine(line: string): Json | null {
   }
 }
 
-function pluginSkillName(input: Json, pluginSkills: ReadonlySet<string>): string | null {
+export function pluginSkillName(input: Json, pluginSkills: ReadonlySet<string>): string | null {
   const raw = str(input["skill"]);
   const name = raw.startsWith(SKILL_PREFIX) ? raw.slice(SKILL_PREFIX.length) : raw;
   return pluginSkills.has(name) ? name : null;

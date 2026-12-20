@@ -13,6 +13,12 @@ export interface RunOptions {
   model: string;
   pluginDir: string;
   timeoutMs: number;
+  /** argv after `claude`; default `claudeArgs(model, pluginDir)`. */
+  args?: readonly string[];
+  /** Kill the run at the first dutch-data tool call (default true). Task runs let the tools run. */
+  stopAtTool?: boolean;
+  /** Shared CACHE_DIR: used as given, not created, removed or inspected. Default: a fresh temp dir per run. */
+  cacheDir?: string;
 }
 
 export interface RunOutcome {
@@ -21,6 +27,8 @@ export interface RunOutcome {
   ms: number;
   stderr: string;
   upstreamFiles: string[];
+  /** Files the run left in its temp cwd (must be none). */
+  cwdFiles: string[];
 }
 
 const KILL_GRACE_MS = 3000;
@@ -45,6 +53,40 @@ export function claudeArgs(model: string, pluginDir: string): string[] {
     "--allowed-tools",
     "Skill ToolSearch Read Glob Grep",
   ];
+}
+
+const TASK_TOOLS = "Skill ToolSearch Read Glob Grep mcp__plugin_dutch-data_dutch-data";
+
+export const SKILL_INSTRUCTION = "Before you use a dutch-data tool, load the dutch-data skill that matches the question.";
+
+/** The server name of the mcp arm: Claude Code names its tools `mcp__<name>__<tool>`, so this keeps the plugin run's names. */
+export const MCP_SERVER_NAME = "plugin_dutch-data_dutch-data";
+
+/** MCP config of the mcp arm: the bundled server alone, with the plugin's user_config defaults. */
+export function mcpConfigJson(root: string): string {
+  const config = {
+    mcpServers: {
+      [MCP_SERVER_NAME]: {
+        command: "bun",
+        args: [join(root, "dist", "dutch-data.js"), "mcp"],
+        env: { OUTPUT_FORMAT: "toon", RAW_TOOLS: "true", SOURCES: "" },
+      },
+    },
+  };
+  return `${JSON.stringify(config, null, 2)}\n`;
+}
+
+/**
+ * Task-mode argv. Arm `skill`: the plugin plus one line in the system prompt (before the variadic flag). Arm `mcp`: no
+ * plugin (so no skills), the server through `--mcp-config <file>` instead of `--plugin-dir`. Not `--strict-mcp-config`.
+ */
+export function taskArgs(model: string, pluginDir: string, arm: "mcp" | "skill", mcpConfig = "<mcp-config>"): string[] {
+  const base = claudeArgs(model, pluginDir).slice(0, -2);
+  if (arm === "mcp") {
+    const at = base.indexOf("--plugin-dir");
+    return [...base.slice(0, at), "--mcp-config", mcpConfig, ...base.slice(at + 2), "--allowed-tools", TASK_TOOLS];
+  }
+  return [...base, "--append-system-prompt", SKILL_INSTRUCTION, "--allowed-tools", TASK_TOOLS];
 }
 
 function killGroup(pid: number | undefined, signal: NodeJS.Signals): void {
@@ -77,6 +119,7 @@ interface Session {
   einde: Einde | null;
   stderr: string;
   killTimer?: ReturnType<typeof setTimeout>;
+  stopAtTool: boolean;
 }
 
 function stopSession(child: ReturnType<typeof spawn>, session: Session, einde: Einde): void {
@@ -94,7 +137,7 @@ function feed(child: ReturnType<typeof spawn>, session: Session, chunk: string, 
     if (session.einde !== null || !line.trim()) continue;
     session.lines.push(line);
     const end = lineEndsRun(parseOrNull(line));
-    if (end === "tool") stopSession(child, session, "tool");
+    if (end === "tool" && session.stopAtTool) stopSession(child, session, "tool");
     else if (end === "result") stopSession(child, session, "klaar");
   }
 }
@@ -112,8 +155,8 @@ export function childEnv(base: NodeJS.ProcessEnv, cacheDir: string): NodeJS.Proc
 
 function runChild(opts: RunOptions, cwd: string, cacheDir: string): Promise<Session> {
   return new Promise((resolve) => {
-    const session: Session = { lines: [], einde: null, stderr: "" };
-    const child = spawn("claude", claudeArgs(opts.model, opts.pluginDir), {
+    const session: Session = { lines: [], einde: null, stderr: "", stopAtTool: opts.stopAtTool ?? true };
+    const child = spawn("claude", opts.args ?? claudeArgs(opts.model, opts.pluginDir), {
       cwd,
       detached: true,
       stdio: ["pipe", "pipe", "pipe"],
@@ -146,7 +189,8 @@ function runChild(opts: RunOptions, cwd: string, cacheDir: string): Promise<Sess
 
 export async function runCase(opts: RunOptions): Promise<RunOutcome> {
   const cwd = mkdtempSync(join(tmpdir(), "dd-eval-cwd-"));
-  const cacheDir = mkdtempSync(join(tmpdir(), "dd-eval-cache-"));
+  const shared = opts.cacheDir !== undefined;
+  const cacheDir = opts.cacheDir ?? mkdtempSync(join(tmpdir(), "dd-eval-cache-"));
   const start = Date.now();
   try {
     const session = await runChild(opts, cwd, cacheDir);
@@ -155,10 +199,11 @@ export async function runCase(opts: RunOptions): Promise<RunOutcome> {
       einde: session.einde ?? "fout",
       ms: Date.now() - start,
       stderr: session.stderr,
-      upstreamFiles: listFiles(cacheDir),
+      upstreamFiles: shared ? [] : listFiles(cacheDir),
+      cwdFiles: listFiles(cwd),
     };
   } finally {
     rmSync(cwd, { recursive: true, force: true });
-    rmSync(cacheDir, { recursive: true, force: true });
+    if (!shared) rmSync(cacheDir, { recursive: true, force: true });
   }
 }
