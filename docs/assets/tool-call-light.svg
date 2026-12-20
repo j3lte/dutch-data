@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 360" width="1040" height="360" role="img" aria-labelledby="t d">
+<title id="t">What happens on a tool call</title>
+<desc id="d">A tool call answers from the cache when the stored copy is fresh. Otherwise it calls the source and stores the answer. When the source fails, or is cut off after 5 failures in 60 seconds, the call answers from the newest stored copy if that is recent enough, with a stale note. Without such a copy the result is an error.</desc>
+<defs><marker id="arrow-plain" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#3b6ea5"/></marker><marker id="arrow-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#d95f0a"/></marker><marker id="arrow-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#b3261e"/></marker><marker id="arrow-ghost" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#9db4cf"/></marker></defs>
+<rect width="1040" height="360" rx="12" fill="#ffffff"/>
+<rect x="20" y="52" width="150" height="76" rx="8" fill="#eef3f8" stroke="#3b6ea5" stroke-width="1.5"/>
+<text x="95" y="79" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#13233a">Tool call</text>
+<text x="95" y="99" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#52647c">60 s deadline,</text>
+<text x="95" y="115" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#52647c">180 s for slow tools</text>
+<rect x="210" y="60" width="170" height="60" rx="8" fill="#eef3f8" stroke="#3b6ea5" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="295" y="95" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#13233a">Fresh copy in cache?</text>
+<rect x="450" y="60" width="170" height="60" rx="8" fill="#eef3f8" stroke="#3b6ea5" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="535" y="87" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#13233a">Source cut off?</text>
+<text x="535" y="107" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#52647c">5 failures in 60 s</text>
+<rect x="690" y="60" width="150" height="60" rx="8" fill="#eef3f8" stroke="#3b6ea5" stroke-width="1.5"/>
+<text x="765" y="87" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#13233a">Call the source</text>
+<text x="765" y="107" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#52647c">retries with backoff</text>
+<rect x="900" y="60" width="120" height="60" rx="8" fill="#fdeedd" stroke="#d95f0a" stroke-width="1.5"/>
+<text x="960" y="87" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#13233a">Answer</text>
+<text x="960" y="107" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#52647c">stored in cache</text>
+<polyline points="170,90 210,90" fill="none" stroke="#3b6ea5" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-plain)"/>
+<polyline points="380,90 450,90" fill="none" stroke="#3b6ea5" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-plain)"/>
+<text x="415" y="82" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#52647c" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">no</text>
+<polyline points="620,90 690,90" fill="none" stroke="#3b6ea5" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-plain)"/>
+<text x="655" y="82" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#52647c" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">no</text>
+<polyline points="840,90 900,90" fill="none" stroke="#d95f0a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-accent)"/>
+<text x="870" y="82" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#d95f0a" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">ok</text>
+<polyline points="295,60 295,24 960,24 960,60" fill="none" stroke="#d95f0a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-accent)"/>
+<text x="628" y="18" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#d95f0a" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">yes: no request to the source</text>
+<rect x="450" y="200" width="170" height="60" rx="8" fill="#eef3f8" stroke="#3b6ea5" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="535" y="227" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#13233a">Stored copy</text>
+<text x="535" y="247" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#52647c">recent enough?</text>
+<rect x="690" y="200" width="150" height="60" rx="8" fill="#fdeedd" stroke="#d95f0a" stroke-width="1.5"/>
+<text x="765" y="227" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#13233a">Stale answer</text>
+<text x="765" y="247" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#52647c">with a note: age, cause</text>
+<rect x="690" y="284" width="150" height="56" rx="8" fill="#fbe9e7" stroke="#b3261e" stroke-width="1.5"/>
+<text x="765" y="309" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#13233a">Error result</text>
+<text x="765" y="329" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#52647c">isError: true</text>
+<polyline points="535,120 535,200" fill="none" stroke="#b3261e" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-bad)"/>
+<text x="527" y="164" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#b3261e" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">yes, for 30 s</text>
+<polyline points="765,120 765,160 580,160 580,200" fill="none" stroke="#b3261e" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-bad)"/>
+<text x="770" y="152" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#b3261e" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">fails: network, timeout, 5xx, 429</text>
+<polyline points="620,230 690,230" fill="none" stroke="#d95f0a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-accent)"/>
+<text x="655" y="222" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#d95f0a" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">yes</text>
+<polyline points="535,260 535,312 690,312" fill="none" stroke="#b3261e" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-bad)"/>
+<text x="612" y="304" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#b3261e" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">no</text>
+<text x="20" y="214" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" letter-spacing="0.6" fill="#52647c">RECENT ENOUGH</text>
+<text x="20" y="236" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#52647c">1 hour: live data, anything about people</text>
+<text x="20" y="256" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#52647c">24 hours: searches and listings</text>
+<text x="20" y="276" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#52647c">30 days: statistics, documents, rulings</text>
+<text x="20" y="304" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#52647c">A 4xx never falls back.</text>
+</svg>

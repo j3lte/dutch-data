@@ -1,0 +1,149 @@
+# Cache
+
+Responses that rarely change (catalogs, table metadata, code lists, rulings) are cached on disk. The cache is bounded
+in size, pruned automatically and shared by processes.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/tool-call-dark.svg">
+    <img src="assets/tool-call-light.svg" alt="A tool call answers from a fresh cached copy, else calls the source; when the source fails or is cut off it answers from a recent stored copy with a stale note, else with an error" width="100%">
+  </picture>
+</p>
+
+The sections below give the details: [when a source is down](#when-a-source-is-down), the [cutoff](#cutoff) and the
+[deadlines](#deadlines-and-cancellation).
+
+## Files
+
+- One SQLite file per source: `<CACHE_DIR>/<source>.db`, in WAL mode.
+- `CACHE_DIR` defaults to `$DUTCH_DATA_CACHE_DIR`, then `$XDG_CACHE_HOME/dutch-data`, then `~/.cache/dutch-data`.
+- Several processes can share one directory. On a server, see [self-hosting](self-hosting.md#cache) for volumes.
+- `CACHE_DISABLED=true` fetches everything live.
+
+## Compression
+
+- Bodies of 4 KB and up are stored compressed: zstd where the runtime has it, else gzip.
+- The files end up several times smaller.
+- zstd rows written by another runtime read as a miss on a runtime without zstd (such as Bun 1.2.0).
+  They are refetched, never an error.
+
+## Format version
+
+- The cache format is versioned. The first start after an upgrade that changes it wipes the old files once.
+  Only cached data is lost.
+- Two versions with different cache formats on one `CACHE_DIR` wipe each other's files while both run.
+  Each sees the other's format as foreign. Give each version its own directory.
+
+## Size budgets
+
+Each source's file has a budget. The budgets add up to 525 MB of stored bodies.
+
+| Source | Budget |
+|---|---|
+| `cbs`, `tk`, `rechtspraak` | 100 MB each |
+| `politie` | 25 MB |
+| `rws`, `overheid`, `ndw`, `wetten` | 50 MB each |
+
+- `CACHE_MAX_MB=N` (a positive whole number) sets all eight to N MB instead.
+- `dutch-data cache stats` and the `cache` block of `dutch_data_sources` show each source's `maxMb`.
+- Worst case on disk, wetten index included: about 0.95 GB by default.
+- With `CACHE_MAX_MB=N`: 8 × N MB plus about 415 MB.
+
+## Lifetimes
+
+| Data | Cached for | Notes |
+|---|---|---|
+| CBS and Politie figures | 30 days | The key holds the table's `Modified` stamp, so a corrected table gets a new key (below) |
+| `cbs_raw`, `politie_raw`, `rechtspraak_raw` | 1 hour | Raw GET tools cache briefly |
+| `tk_raw` | 15 minutes | |
+| Wetten law text | no time limit | Part of the wetten index, bounded by size |
+
+A corrected table is fetched again:
+
+- CBS: within a day, because the catalog is re-read every 24 h.
+- Politie: within 12 hours.
+
+During an upstream outage, rulings and Kamer publications fall back longer, with a stale note (see below).
+
+## Wetten index
+
+The `wetten` source keeps a local search index of Dutch legislation in `<CACHE_DIR>/wetten-index.db`. It is separate
+from the per-source budgets.
+
+| Part | Size |
+|---|---|
+| Metadata | tens of MB (about 15 MB) |
+| Downloaded law text | up to 200 MB (`WETTEN_TEXT_MAX_MB`, not configurable) |
+| Law text on disk, with full-text search | roughly double: about 400 MB |
+| 29 large laws (BW, Sv, Sr, Awb, Wet IB 2001 and more) | 19 MB of the law text |
+
+Law texts are kept without a time limit.
+
+**How it is built**
+
+- The server builds it in the background after the first call that needs it.
+- The first build is about 23 sequential requests to `zoekservice.overheid.nl` (~70 MB).
+- After that: a daily catch-up, and a full rebuild at least every 30 days and at each 1 January and 1 July.
+- A one-shot CLI call may run a catch-up inline, bounded to 5 s (a few requests).
+- The full build always runs in the background (a detached `dutch-data wetten index --quiet` process).
+- A failed build or catch-up is tried again after an hour at the earliest.
+- While it builds, `wetten_search` answers live (title words, unranked) and says so.
+
+**Control**
+
+- `WETTEN_INDEX=off` (also `false` or `0`) never builds it: the wetten tools then answer live only.
+- `dutch-data cache clear wetten` removes the index too.
+- Without a volume on `CACHE_DIR`, every new container builds it again.
+
+## When a source is down
+
+A failed upstream call (network error, timeout, 5xx, 429 after retries) answers from the newest stored copy, if it
+is recent enough. The result gets a second text block naming the source, when the data was fetched, its age and why
+the live call failed:
+
+```
+stale: tk data from 2026-12-17T14:02Z (6 h old); HTTP 503: …
+```
+
+How old a copy may be:
+
+| Kind of data | Limit |
+|---|---|
+| Live data: politie urgent, news, wanted and missing persons, the Kamer agenda, Debat Direct live | 1 hour |
+| Anything about people, whatever its cache time | 1 hour |
+| Searches and listings | 24 hours |
+| Statistics, documents, rulings and metadata | 30 days |
+
+- A 4xx (for example an unknown ECLI) never falls back.
+- The CLI prints the stale lines on stderr.
+
+## Cutoff
+
+Per source, 5 failed calls within 60 s stop calls to it for 30 s. Those calls answer stale data or fail at once,
+instead of waiting for timeouts. Then one call tests the source again.
+
+- The cutoff also applies per extra host inside a source: PDOK and the Politie open data server, the Tweede Kamer
+  full-text search and Debat Direct.
+
+## Deadlines and cancellation
+
+| Tools | Deadline |
+|---|---|
+| Most tools | 60 s |
+| Tools that query CBS or Politie observation tables, and the data.overheid.nl CSV/Socrata tools | 180 s |
+
+- A call that runs out of time answers stale data when it has some.
+- A cancelled call (MCP cancellation, an HTTP client that goes away) stops its upstream requests.
+- CLI runs have no deadline: Ctrl-C stops them.
+
+## Commands
+
+```sh
+dutch-data cache stats
+dutch-data cache clear cbs      # one source
+dutch-data cache clear          # everything
+dutch-data cache query cbs "select key, bytes, raw_bytes from entries limit 5"   # ad-hoc SQL, table `entries`
+dutch-data cache clear wetten   # also removes the wetten index
+```
+
+Clearing the cache is always safe.

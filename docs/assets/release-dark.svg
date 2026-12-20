@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 312" width="1040" height="312" role="img" aria-labelledby="t d">
+<title id="t">How a release happens</title>
+<desc id="d">A pull request adds a changeset. On main the release workflow opens the version packages pull request. Merging that pull request runs pack, smoke and docker-smoke; when all three pass, publish sends the tarball to npm, and then the GitHub release and the Docker image follow. Those two also run on a manual dispatch.</desc>
+<defs><marker id="arrow-plain" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#6c9bd1"/></marker><marker id="arrow-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#ff8a3d"/></marker><marker id="arrow-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#ff8a80"/></marker><marker id="arrow-ghost" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#3b5f8a"/></marker></defs>
+<rect width="1040" height="312" rx="12" fill="#0d1117"/>
+<text x="20" y="28" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" letter-spacing="0.6" fill="#9fb0c6">YOU</text>
+<rect x="20" y="44" width="170" height="64" rx="8" fill="#16243a" stroke="#6c9bd1" stroke-width="1.5"/>
+<text x="105" y="73" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#e8eef6">Pull request</text>
+<text x="105" y="93" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">with a changeset</text>
+<rect x="20" y="196" width="170" height="64" rx="8" fill="#33200f" stroke="#ff8a3d" stroke-width="1.5"/>
+<text x="105" y="225" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#e8eef6">Review and merge</text>
+<text x="105" y="245" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">the version PR</text>
+<text x="250" y="28" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" letter-spacing="0.6" fill="#9fb0c6">RELEASE.YML ON MAIN</text>
+<rect x="250" y="44" width="170" height="64" rx="8" fill="#16243a" stroke="#6c9bd1" stroke-width="1.5"/>
+<text x="335" y="65" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="600" fill="#e8eef6">version</text>
+<text x="335" y="85" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">bumps version, changelog,</text>
+<text x="335" y="101" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">rebuilds dist/</text>
+<rect x="250" y="196" width="130" height="64" rx="8" fill="#16243a" stroke="#6c9bd1" stroke-width="1.5"/>
+<text x="315" y="217" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="600" fill="#e8eef6">pack</text>
+<text x="315" y="237" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">checks, tests, build,</text>
+<text x="315" y="253" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">npm pack</text>
+<rect x="430" y="156" width="130" height="48" rx="8" fill="#16243a" stroke="#6c9bd1" stroke-width="1.5"/>
+<text x="495" y="177" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="600" fill="#e8eef6">smoke</text>
+<text x="495" y="197" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">Bun and Node matrix</text>
+<rect x="430" y="228" width="130" height="48" rx="8" fill="#16243a" stroke="#6c9bd1" stroke-width="1.5"/>
+<text x="495" y="249" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="600" fill="#e8eef6">docker-smoke</text>
+<text x="495" y="269" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">image, /healthz</text>
+<rect x="620" y="196" width="130" height="64" rx="8" fill="#33200f" stroke="#ff8a3d" stroke-width="1.5"/>
+<text x="685" y="225" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="600" fill="#e8eef6">publish</text>
+<text x="685" y="245" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">npm, with provenance</text>
+<rect x="850" y="156" width="170" height="48" rx="8" fill="#16243a" stroke="#6c9bd1" stroke-width="1.5"/>
+<text x="935" y="177" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="600" fill="#e8eef6">github-release</text>
+<text x="935" y="197" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">tag, notes, skill zips</text>
+<rect x="850" y="228" width="170" height="48" rx="8" fill="#16243a" stroke="#6c9bd1" stroke-width="1.5"/>
+<text x="935" y="249" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="600" fill="#e8eef6">docker</text>
+<text x="935" y="269" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">GHCR, amd64 + arm64</text>
+<polyline points="190,76 250,76" fill="none" stroke="#6c9bd1" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-plain)"/>
+<text x="220" y="68" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6" stroke="#0d1117" stroke-width="4" paint-order="stroke" stroke-linejoin="round">merge</text>
+<polyline points="335,108 335,140 105,140 105,196" fill="none" stroke="#6c9bd1" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-plain)"/>
+<text x="220" y="134" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6" stroke="#0d1117" stroke-width="4" paint-order="stroke" stroke-linejoin="round">opens the version packages PR</text>
+<polyline points="190,228 250,228" fill="none" stroke="#6c9bd1" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-plain)"/>
+<text x="220" y="220" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6" stroke="#0d1117" stroke-width="4" paint-order="stroke" stroke-linejoin="round">merge</text>
+<polyline points="380,216 405,216 405,180 430,180" fill="none" stroke="#6c9bd1" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-plain)"/>
+<polyline points="560,180 590,180 590,216 620,216" fill="none" stroke="#6c9bd1" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-plain)"/>
+<polyline points="560,244 620,244" fill="none" stroke="#6c9bd1" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-plain)"/>
+<polyline points="360,196 360,132 685,132 685,196" fill="none" stroke="#6c9bd1" stroke-width="1.5" stroke-linejoin="round" stroke-dasharray="5 4" marker-end="url(#arrow-plain)"/>
+<text x="522" y="126" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6" stroke="#0d1117" stroke-width="4" paint-order="stroke" stroke-linejoin="round">the tarball</text>
+<polyline points="105,260 105,294 410,294 410,262 430,262" fill="none" stroke="#6c9bd1" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-plain)"/>
+<polyline points="750,216 800,216 800,180 850,180" fill="none" stroke="#ff8a3d" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-accent)"/>
+<polyline points="750,240 800,240 800,252 850,252" fill="none" stroke="#ff8a3d" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-accent)"/>
+<text x="685" y="282" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6" stroke="#0d1117" stroke-width="4" paint-order="stroke" stroke-linejoin="round">only when all three pass</text>
+<text x="935" y="298" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6" stroke="#0d1117" stroke-width="4" paint-order="stroke" stroke-linejoin="round">both also on a manual dispatch</text>
+</svg>

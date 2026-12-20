@@ -22,6 +22,13 @@ One codebase, three ways to use it:
 3. **Self-hosted HTTP MCP server**: a Docker image for web clients (claude.ai, ChatGPT, the xAI API) that only speak
    remote MCP.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/j3lte/dutch-data/main/docs/assets/overview-dark.svg">
+    <img src="https://raw.githubusercontent.com/j3lte/dutch-data/main/docs/assets/overview-light.svg" alt="Claude Code, other MCP clients, web clients and the CLI reach the same tools; every call goes through the cache to the official APIs of eight Dutch public sources" width="100%">
+  </picture>
+</p>
+
 Tool results are encoded as [TOON](https://toonformat.dev) by default: statistical tables cost far fewer tokens
 than JSON. Set `OUTPUT_FORMAT=json`, or start the server with `--json`, for JSON (see [Output format](#output-format)).
 
@@ -53,11 +60,9 @@ cd deploy && cp .env.example .env    # set AUTH_TOKEN, ALLOWED_ORIGINS
 docker compose up -d                 # http://localhost:3000/mcp
 ```
 
-See [docs/self-hosting.md](docs/self-hosting.md) for TLS, auth options, origins and rate limits. 2025-era MCP
-clients get a session held in the server's memory (at most 1 000 per process; at capacity a new one evicts the least
-recently used idle session). Behind several replicas they need sticky sessions on `Mcp-Session-Id`, and without
-`AUTH_TOKEN` anyone who reaches the server can evict other clients' idle sessions. 2026-07-28 clients need no
-session.
+- Set `AUTH_TOKEN` on any server that others can reach.
+- [docs/self-hosting.md](docs/self-hosting.md) covers TLS, auth options, origins, rate limits and sessions (older,
+  2025-era MCP clients get one in memory).
 
 ### CLI
 
@@ -70,9 +75,11 @@ bunx --bun @j3lte/dutch-data cbs population Utrecht,Amersfoort --period 2015..20
 bunx --bun @j3lte/dutch-data <source> <command> --help
 ```
 
-Every MCP tool is a CLI command: `dutch-data <source> <tool name without prefix>`. Output is pretty JSON;
-`--json` prints NDJSON, `--toon` prints TOON. A tool with its own format (`politie_geojson`) prints JSON even with
-`--toon`.
+Every MCP tool is a CLI command: `dutch-data <source> <tool name without prefix>`.
+
+- Output is pretty JSON.
+- `--json` prints NDJSON, `--toon` prints TOON.
+- A tool with its own format (`politie_geojson`) prints JSON even with `--toon`.
 
 A few commands exist only in the CLI, for feeds too big for an MCP tool call (listed per source below as "CLI
 only"). They stream the feed, cache the rows, and are meant to be written to a file:
@@ -84,8 +91,11 @@ bunx --bun @j3lte/dutch-data ndw travel-times --bij Utrecht --json > reistijden.
 
 ## Requirements
 
-Bun ≥ 1.2 **or** Node ≥ 24. Bun is recommended (faster start), preferably the latest; CI tests the bundle on Bun 1.2.0
-and on the latest Bun. On Node, the current LTS (Node 26) is preferred.
+Bun ≥ 1.2 **or** Node ≥ 24.
+
+- Bun is recommended (faster start), preferably the latest.
+- CI tests the bundle on Bun 1.2.0 and on the latest Bun.
+- On Node, the current LTS (Node 26) is preferred.
 
 ## Sources
 
@@ -267,14 +277,20 @@ source's licence and the cache state.
 
 ### Boundary maps (`dutch_data_map`)
 
-`dutch_data_map` returns the URL of a boundary map (GeoJSON or TopoJSON, WGS84 or RD) of one of 36 region types
-(gemeenten, provincies, wijken, buurten, COROP, veiligheids-, GGD-, arbeidsmarktregio's, …) for a year, and says which
-field (`statcode`) joins it to CBS and police figures. Without `regio` it lists the types. It never returns the file:
-the CLI can save it (`dutch-data map get gemeente --download gemeenten.geojson`; `dutch-data map list [word]` lists).
+`dutch_data_map` returns the URL of a boundary map for a year. It never returns the file.
 
-The boundaries are CBS gebiedsindelingen (postcode4: CBS postcode statistics), published on PDOK under CC BY 4.0. The
-files are made by [cartomap](https://github.com/cartomap/nl) and served from `cartomap.github.io`; that repository has
-no licence file, so the tool only links to the files and never re-hosts them.
+- Formats: GeoJSON or TopoJSON, in WGS84 or RD.
+- 36 region types: gemeenten, provincies, wijken, buurten, COROP, veiligheids-, GGD-, arbeidsmarktregio's, …
+- The result names the field (`statcode`) that joins the map to CBS and police figures.
+- Without `regio` it lists the types.
+- The CLI can save a map: `dutch-data map get gemeente --download gemeenten.geojson`. `dutch-data map list [word]`
+  lists the types.
+
+Licensing:
+
+- The boundaries are CBS gebiedsindelingen (postcode4: CBS postcode statistics), published on PDOK under CC BY 4.0.
+- The files are made by [cartomap](https://github.com/cartomap/nl) and served from `cartomap.github.io`.
+- That repository has no licence file, so the tool only links to the files and never re-hosts them.
 
 ## Configuration
 
@@ -302,38 +318,41 @@ All settings are environment variables. Invalid values stop the server with a me
 ### Output format
 
 `dutch-data mcp` and `dutch-data serve` take `--toon` or `--json` to set the result encoding for that process.
-Precedence: a tool's own format (`politie_geojson` is always JSON) > the flag > `OUTPUT_FORMAT` > TOON. Without a flag
-nothing changes, so the plugin's output format setting keeps working. Both flags at once, or an unknown argument, is a
-usage error (exit code 2).
+
+Precedence, highest first:
+
+1. A tool's own format (`politie_geojson` is always JSON).
+2. The flag.
+3. `OUTPUT_FORMAT`.
+4. TOON.
+
+- Without a flag nothing changes, so the plugin's output format setting keeps working.
+- Both flags at once, or an unknown argument, is a usage error (exit code 2).
 
 ### Errors
 
-Tool failures come back as `isError: true` results with a message the model can act on (bad input with a hint, an
-upstream error with its HTTP status, a source that is cut off, a call past its deadline). A parameter that fails the
-input schema (wrong type, out of range) is an `isError` result naming the field on protocol 2025-11-25 and later, and
-a JSON-RPC `-32602` error naming the field on older protocols.
+Tool failures come back as `isError: true` results with a message the model can act on:
 
-No API keys are needed. APIs that require a personal key (KNMI Data Platform, KVK, DNB, the developer.overheid.nl
-API register) are not supported yet: `overheid_route` and `overheid_sources` name them, say a key is needed and point
-to keyless alternatives where there is one.
+- bad input, with a hint
+- an upstream error, with its HTTP status
+- a source that is cut off
+- a call past its deadline
+
+A parameter that fails the input schema (wrong type, out of range) is reported by field name:
+
+- Protocol 2025-11-25 and later: an `isError` result naming the field.
+- Older protocols: a JSON-RPC `-32602` error naming the field.
+
+No API keys are needed. APIs that require a personal key are not supported yet:
+
+- KNMI Data Platform, KVK, DNB and the developer.overheid.nl API register.
+- `overheid_route` and `overheid_sources` name them, say a key is needed and point to keyless alternatives where
+  there is one.
 
 ## Cache
 
-Responses that rarely change (catalogs, table metadata, code lists, rulings) are cached on disk, one SQLite file
-per source (`<CACHE_DIR>/<source>.db`), bounded in size and pruned automatically. Bodies of 4 KB and up are stored
-compressed (zstd where the runtime has it, else gzip), so the files are several times smaller. Several processes can
-share it. The cache format is versioned: the first start after an upgrade that changes it wipes the old files once
-(only cached data is lost). Two versions with different cache formats on one `CACHE_DIR` wipe each other's files while
-both run: give each its own directory.
-
-Each source's file is bounded (cbs, tk, rechtspraak 100 MB; politie 25 MB; rws, overheid, ndw, wetten 50 MB, together
-525 MB of stored bodies); `CACHE_MAX_MB=N` sets all eight to N MB. The `wetten` index is separate: up to 200 MB of law
-text (`WETTEN_TEXT_MAX_MB`, not configurable, kept without a time limit; 29 large laws (BW, Sv, Sr, Awb, Wet IB 2001 and more) take 19 MB) is about
-400 MB on disk, plus about 15 MB of metadata. Worst case on disk: about 0.95 GB by default, or 8 × N MB plus about
-415 MB with `CACHE_MAX_MB=N`. CBS and Politie figures stay cached 30 days (their keys hold the table's `Modified`
-stamp, so a corrected table is fetched again within a day for CBS, whose catalog is re-read every 24 h, and within
-12 hours for Politie); the raw GET tools cache briefly (`cbs_raw`, `politie_raw` and
-`rechtspraak_raw` 1 h, `tk_raw` 15 min).
+Responses that rarely change (catalogs, table metadata, code lists, rulings) are cached on disk, one SQLite file per
+source (`<CACHE_DIR>/<source>.db`). The cache is bounded in size, compressed and pruned automatically.
 
 ```sh
 dutch-data cache stats
@@ -342,20 +361,15 @@ dutch-data cache clear          # everything
 dutch-data cache query cbs "select key, bytes, raw_bytes from entries limit 5"   # ad-hoc SQL, table `entries`
 ```
 
-**When a source is down.** A failed upstream call (network error, timeout, 5xx, 429 after retries) answers from the
-newest stored copy if it is recent enough, and the result gets a second text block such as
-`stale: tk data from 2026-12-17T14:02Z (6 h old); HTTP 503: …`, naming the source, when the data was fetched, its
-age and why the live call failed. Limits: 1 hour for live data (politie urgent, news, wanted and missing persons,
-the Kamer agenda, Debat Direct live) and for anything about people, whatever its cache time; 24 hours for searches
-and listings; 30 days for statistics, documents, rulings and metadata. A 4xx (e.g. an unknown ECLI) never falls back.
-The CLI prints the stale lines on stderr.
+When a source is down:
 
-**Cutoff.** Per source (and per extra host inside a source: PDOK and the Politie open data server, the Tweede Kamer
-full-text search and Debat Direct), 5 failed calls within 60 s stop calls to it for 30 s: those answer stale data
-or fail at once instead of waiting for timeouts. Then one call tests the source again. A tool call ends after 60 s
-(180 s for tools that query CBS or Politie observation tables and the data.overheid.nl CSV/Socrata tools); a call
-that runs out of time answers stale data when it has some. A cancelled call (MCP cancellation, an HTTP client that
-goes away) stops its upstream requests. CLI runs have no deadline: Ctrl-C stops them.
+- A failed call (network error, timeout, 5xx, 429; never a 4xx) answers from the newest stored copy if it is recent
+  enough, with a `stale:` note.
+- After 5 failed calls within 60 s, the source is cut off for 30 s.
+- A tool call ends after 60 s (180 s for tools that query CBS or Politie observation tables, and the
+  data.overheid.nl CSV/Socrata tools).
+
+Sizes, lifetimes, the wetten index, stale limits and the format-version warning: [docs/cache.md](docs/cache.md).
 
 ## Development
 
@@ -372,12 +386,18 @@ bun run build                                # dist/dutch-data.js (committed) + 
 [AGENTS.md](AGENTS.md) has the architecture and coding standards; [docs/adding-a-source.md](docs/adding-a-source.md)
 the checklist for a new source.
 
-Every change users notice comes with a changeset: run `bun run changeset`, pick patch, minor or major and write
-one line for the changelog. CI fails a pull request that touches `src/`, `dist/`, `skills/`, the plugin manifests or
-the `Dockerfile` without one (`bun run changeset --empty` when nothing changes for users). Releases are automatic:
-merging changesets into `main` opens a "version packages" PR, and merging that PR publishes to npm, creates the
-GitHub release with the skill zips and pushes the GHCR image. See [CHANGELOG.md](CHANGELOG.md) and
-[docs/releasing.md](docs/releasing.md).
+Every change users notice comes with a changeset:
+
+- Run `bun run changeset`, pick patch, minor or major and write one line for the changelog.
+- CI fails a pull request that touches `src/`, `dist/`, `skills/`, the plugin manifests or the `Dockerfile` without
+  one. Use `bun run changeset --empty` when nothing changes for users.
+
+Releases are automatic:
+
+- Merging changesets into `main` opens a "version packages" PR.
+- Merging that PR publishes to npm, creates the GitHub release with the skill zips and pushes the GHCR image.
+
+See [CHANGELOG.md](CHANGELOG.md) and [docs/releasing.md](docs/releasing.md).
 
 ## Contributing
 

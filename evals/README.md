@@ -12,6 +12,13 @@ Each case is one headless `claude -p` run. There are three sets:
 | routing | `evals/routing.json` | Is the first dutch-data tool a right one? | at the first dutch-data tool call |
 | tasks | `evals/tasks.json` | Is the final answer correct? | when the model has answered |
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../docs/assets/evals-dark.svg">
+    <img src="../docs/assets/evals-light.svg" alt="Trigger cases score which skill is loaded and routing cases the first dutch-data tool, and both stop the run there; task cases let the tools run and grade the final answer" width="100%">
+  </picture>
+</p>
+
 Trigger and routing runs load the whole plugin, so the 9 skills compete as they do for a user. A skill loaded after
 the first tool call still counts as loaded. Task runs really call the tools, in two arms: the server alone (`mcp`) and
 the plugin with its skills (`skill`).
@@ -190,12 +197,15 @@ One cache directory is shared by all runs of a session (`dd-eval-tasks-cache-*` 
 so repeated runs do not repeat upstream requests. It is the only place a run may write: each run's temp `cwd` must stay
 empty, and a file left there is an isolation problem.
 
-Isolation is checked on every run and the runner stops at the first problem (exit 1). The `skill` arm uses the same
-check as the other modes. The `mcp` arm uses a variant (`checkMcpArmIsolation`): exactly one MCP server,
-`plugin_dutch-data_dutch-data`, connected; no external plugin; no skill starting with `dutch-data:`; no foreign
-namespaced skill, personal skill, memory path or hook event. For both arms, every `mcp__*` tool in the init message must
-start with `mcp__plugin_dutch-data_dutch-data__` or be Claude Code's own `mcp__claude-code-remote__` (a built-in
-present in both arms, not allowed by `--allowed-tools`); a claude.ai connector tool, for example, is a problem.
+Isolation is checked on every run and the runner stops at the first problem (exit 1):
+
+- **`skill` arm:** the same check as the other modes.
+- **`mcp` arm:** a variant (`checkMcpArmIsolation`). Exactly one MCP server, `plugin_dutch-data_dutch-data`,
+  connected; no external plugin; no skill starting with `dutch-data:`; no foreign namespaced skill, personal skill,
+  memory path or hook event.
+- **Both arms:** every `mcp__*` tool in the init message must start with `mcp__plugin_dutch-data_dutch-data__` or be
+  Claude Code's own `mcp__claude-code-remote__` (a built-in present in both arms, not allowed by `--allowed-tools`).
+  A claude.ai connector tool, for example, is a problem.
 
 ### Verify and regrade
 
@@ -204,11 +214,14 @@ requests, one at a time, temp cache) and reports `ok` or `DRIFT` with what is mi
 and values still occur in the data. Run it before a task run when the set has not run for a while.
 
 `bun run eval:tasks:regrade <report.json>...` grades finished reports again with the current grader and
-`evals/tasks.json`, for example after a grading rule or a case changed. It needs the transcripts of the run
-(`--transcripts`), which the runner keeps in a directory next to the report with the report's name without extension,
-one `<id>-<arm>-<run>.jsonl` per run. It replaces only the grade fields (`verdict`, `idsOk`, `valuesOk`, `toolsOk`,
-`followOk`, `followCalled`), sets `meta.regraded`, rewrites the `.json` and `.md`, and lists every changed verdict as
-`id#arm#run old -> new`. A missing transcript leaves that report untouched and exits 1.
+`evals/tasks.json`, for example after a grading rule or a case changed.
+
+- It needs the transcripts of the run (`--transcripts`). The runner keeps them in a directory next to the report,
+  named as the report without extension, one `<id>-<arm>-<run>.jsonl` per run.
+- It replaces only the grade fields (`verdict`, `idsOk`, `valuesOk`, `toolsOk`, `followOk`, `followCalled`), sets
+  `meta.regraded` and rewrites the `.json` and `.md`.
+- It lists every changed verdict as `id#arm#run old -> new`.
+- A missing transcript leaves that report untouched and exits 1.
 
 ## Comparing a change
 

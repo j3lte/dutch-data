@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 250" width="1040" height="250" role="img" aria-labelledby="t d">
+<title id="t">The checks on a request to the HTTP server</title>
+<desc id="d">A request passes a TLS proxy, then the server checks the path, the Origin header, the bearer token, the rate limit and the body size, in that order. Each check that fails answers with its own status code. Only then does the request reach the MCP server and the tools.</desc>
+<defs><marker id="arrow-plain" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#3b6ea5"/></marker><marker id="arrow-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#d95f0a"/></marker><marker id="arrow-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#b3261e"/></marker><marker id="arrow-ghost" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#9db4cf"/></marker></defs>
+<rect width="1040" height="250" rx="12" fill="#ffffff"/>
+<rect x="20" y="50" width="110" height="64" rx="8" fill="#eef3f8" stroke="#3b6ea5" stroke-width="1.5"/>
+<text x="75" y="87" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#13233a">Client</text>
+<rect x="170" y="50" width="110" height="64" rx="8" fill="none" stroke="#9db4cf" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="225" y="79" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#13233a">TLS proxy</text>
+<text x="225" y="99" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#52647c">no buffering</text>
+<rect x="320" y="26" width="700" height="206" rx="12" fill="none" stroke="#9db4cf" stroke-width="1.5" stroke-dasharray="6 5"/>
+<rect x="336" y="15" width="141.6" height="22" rx="4" fill="#ffffff"/>
+<text x="346" y="31" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#13233a">dutch-data serve</text>
+<rect x="340" y="50" width="96" height="64" rx="8" fill="#eef3f8" stroke="#3b6ea5" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="388" y="79" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#13233a">Path</text>
+<text x="388" y="99" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#52647c">MCP_PATH</text>
+<rect x="456" y="50" width="96" height="64" rx="8" fill="#eef3f8" stroke="#3b6ea5" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="504" y="79" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#13233a">Origin</text>
+<text x="504" y="99" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#52647c">if sent</text>
+<rect x="572" y="50" width="96" height="64" rx="8" fill="#eef3f8" stroke="#3b6ea5" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="620" y="79" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#13233a">Token</text>
+<text x="620" y="99" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#52647c">AUTH_TOKEN</text>
+<rect x="688" y="50" width="96" height="64" rx="8" fill="#eef3f8" stroke="#3b6ea5" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="736" y="79" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#13233a">Rate limit</text>
+<text x="736" y="99" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#52647c">per client IP</text>
+<rect x="804" y="50" width="80" height="64" rx="8" fill="#eef3f8" stroke="#3b6ea5" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="844" y="79" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#13233a">Body</text>
+<text x="844" y="99" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#52647c">4 MiB</text>
+<rect x="908" y="50" width="96" height="64" rx="8" fill="#fdeedd" stroke="#d95f0a" stroke-width="1.5"/>
+<text x="956" y="79" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#13233a">MCP</text>
+<text x="956" y="99" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#52647c">tools</text>
+<polyline points="130,82 170,82" fill="none" stroke="#3b6ea5" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-plain)"/>
+<polyline points="280,82 340,82" fill="none" stroke="#3b6ea5" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-plain)"/>
+<polyline points="436,82 456,82" fill="none" stroke="#3b6ea5" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-plain)"/>
+<polyline points="552,82 572,82" fill="none" stroke="#3b6ea5" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-plain)"/>
+<polyline points="668,82 688,82" fill="none" stroke="#3b6ea5" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-plain)"/>
+<polyline points="784,82 804,82" fill="none" stroke="#3b6ea5" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-plain)"/>
+<polyline points="884,82 908,82" fill="none" stroke="#d95f0a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-accent)"/>
+<polyline points="388,114 388,150" fill="none" stroke="#b3261e" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-bad)"/>
+<text x="388" y="168" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="#b3261e" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">404</text>
+<text x="388" y="186" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#52647c" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">other path</text>
+<polyline points="504,114 504,150" fill="none" stroke="#b3261e" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-bad)"/>
+<text x="504" y="168" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="#b3261e" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">403</text>
+<text x="504" y="204" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#52647c" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">not in ALLOWED_ORIGINS</text>
+<polyline points="620,114 620,150" fill="none" stroke="#b3261e" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-bad)"/>
+<text x="620" y="168" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="#b3261e" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">401</text>
+<text x="620" y="186" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#52647c" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">429 after 10 failures a minute</text>
+<polyline points="736,114 736,150" fill="none" stroke="#b3261e" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-bad)"/>
+<text x="736" y="168" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="#b3261e" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">429</text>
+<text x="736" y="204" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#52647c" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">with Retry-After</text>
+<polyline points="844,114 844,150" fill="none" stroke="#b3261e" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-bad)"/>
+<text x="844" y="168" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="#b3261e" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">413</text>
+<text x="844" y="186" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#52647c" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">400: batch over 20</text>
+<text x="75" y="150" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="#52647c" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">GET /healthz</text>
+<text x="75" y="168" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#52647c" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">skips every check</text>
+</svg>

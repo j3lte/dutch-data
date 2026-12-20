@@ -8,11 +8,13 @@ judged against the bar below. Issues track changes to the tools, skills and serv
 ## What the project is
 
 - **Official sources.** Data published by a Dutch public body (CBS, Politie, Rechtspraak, Tweede Kamer, ministries,
-  provinces, municipalities, agencies) through mostly documented, stable APIs. An undocumented API that the public
-  body runs for its own apps is allowed as experimental (the code says so, a live test watches it). Not scraping.
-  One exception, by the maintainer's choice: `dutch_data_map` links to boundary files that a volunteer project
-  (cartomap) makes from CBS's official region boundaries. It returns URLs only, never the files, and every result
-  says who made them and names the official PDOK route.
+  provinces, municipalities, agencies) through mostly documented, stable APIs.
+  - An undocumented API that the public body runs for its own apps is allowed as experimental (the code says so, a
+    live test watches it).
+  - Not scraping.
+  - One exception, by the maintainer's choice: `dutch_data_map` links to boundary files that a volunteer project
+    (cartomap) makes from CBS's official region boundaries. It returns URLs only, never the files, and every result
+    says who made them and names the official PDOK route.
 - **Read-only and public.** Tools only read. No tool writes, submits or changes data upstream, and none exposes
   arbitrary SQL.
 - **No keys by default.** The built-in sources need no account. An API that needs a key gets its own source and

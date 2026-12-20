@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 250" width="1040" height="250" role="img" aria-labelledby="t d">
+<title id="t">Where each eval set stops and what it scores</title>
+<desc id="d">Every case is one headless claude run. Trigger cases score which skill is loaded, routing cases score the first dutch-data tool, and both stop the run at that first tool call, before any request to a source. Task cases let the tools run and grade the final answer, once with the server alone and once with the skills.</desc>
+<defs><marker id="arrow-plain" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#3b6ea5"/></marker><marker id="arrow-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#d95f0a"/></marker><marker id="arrow-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#b3261e"/></marker><marker id="arrow-ghost" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#9db4cf"/></marker></defs>
+<rect width="1040" height="250" rx="12" fill="#ffffff"/>
+<rect x="20" y="70" width="150" height="64" rx="8" fill="#eef3f8" stroke="#3b6ea5" stroke-width="1.5"/>
+<text x="95" y="99" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#13233a">Question</text>
+<text x="95" y="119" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#52647c">one claude -p run</text>
+<rect x="230" y="70" width="150" height="64" rx="8" fill="#eef3f8" stroke="#3b6ea5" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="305" y="107" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#13233a">Skill loaded?</text>
+<rect x="440" y="70" width="170" height="64" rx="8" fill="#eef3f8" stroke="#3b6ea5" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="525" y="107" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#13233a">First dutch-data tool</text>
+<rect x="700" y="70" width="150" height="64" rx="8" fill="#eef3f8" stroke="#3b6ea5" stroke-width="1.5"/>
+<text x="775" y="99" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#13233a">Tools really run</text>
+<text x="775" y="119" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#52647c">live sources</text>
+<rect x="900" y="70" width="120" height="64" rx="8" fill="#eef3f8" stroke="#3b6ea5" stroke-width="1.5"/>
+<text x="960" y="107" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#13233a">Final answer</text>
+<polyline points="170,102 230,102" fill="none" stroke="#3b6ea5" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-plain)"/>
+<polyline points="380,102 440,102" fill="none" stroke="#3b6ea5" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-plain)"/>
+<polyline points="610,102 700,102" fill="none" stroke="#3b6ea5" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-plain)"/>
+<text x="655" y="94" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#52647c" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">tasks only</text>
+<polyline points="850,102 900,102" fill="none" stroke="#3b6ea5" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-plain)"/>
+<polyline points="305,134 305,180" fill="none" stroke="#d95f0a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-accent)"/>
+<text x="305" y="198" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="#d95f0a" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">triggers</text>
+<text x="305" y="216" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#52647c" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">right skill, no wrong skill</text>
+<polyline points="525,134 525,180" fill="none" stroke="#d95f0a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-accent)"/>
+<text x="525" y="198" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="#d95f0a" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">routing</text>
+<text x="525" y="216" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#52647c" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">an accepted first tool</text>
+<polyline points="960,134 960,180" fill="none" stroke="#d95f0a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-accent)"/>
+<text x="960" y="198" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="#d95f0a" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">tasks</text>
+<text x="940" y="216" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#52647c" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">ids, numbers, tools: by code</text>
+<text x="1020" y="234" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#52647c" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">arms: mcp (server alone), skill (plugin)</text>
+<polyline points="655,40 655,62" fill="none" stroke="#b3261e" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-bad)"/>
+<text x="655" y="30" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#b3261e" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">trigger and routing runs are stopped here</text>
+</svg>
