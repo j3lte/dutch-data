@@ -1294,7 +1294,7 @@
     ],
     "expect": {
       "ids": [
-        "/wit/i"
+        "/\\b(wit|white)\\b/i"
       ],
       "values": [
         {
