@@ -4,6 +4,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
+import { TestClock } from "effect/testing";
 import { BUDGETS, wireToolsOf } from "../../../scripts/tool-size.ts";
 import { CacheStore, type Row as CacheRow } from "../../../src/core/cache/store.ts";
 import { CBS_MAX_BYTES, CBS_TIMEOUT_MS } from "../../../src/sources/cbs/lib.ts";
@@ -243,11 +244,28 @@ describe("api.politie.nl", () => {
 });
 
 describe("politie_raw", () => {
-  test("never cached: two identical calls are two upstream requests", async () => {
+  test("cached for an hour: two identical calls are one upstream request; other params or limit are another", async () => {
     const input = { table: "47013NED", params: { $filter: "RegioS eq 'GM0363'", $top: 2 } };
     await call("politie_raw", input);
     await call("politie_raw", input);
-    expect(h.calls.filter((c) => c.url.includes("/TypedDataSet")).length).toBe(2);
+    const data = () => h.calls.filter((c) => c.url.includes("/TypedDataSet")).length;
+    expect(data()).toBe(1);
+    await call("politie_raw", { ...input, params: { $filter: "RegioS eq 'GM0344'", $top: 2 } });
+    expect(data()).toBe(2);
+    await call("politie_raw", { ...input, limit: 7 });
+    expect(data()).toBe(3);
+    await h.session.run(TestClock.adjust(61 * 60_000));
+    await call("politie_raw", input);
+    expect(data()).toBe(4);
+  });
+
+  test("an error is not stored: the next call goes upstream again", async () => {
+    const input = { table: "47013NED", params: { $filter: "RegioS eq 'GM0363'", $top: 2 } };
+    useRoute(() => new Response("down", { status: 503 }));
+    expect((await outcome("politie_raw", input)).isError).toBe(true);
+    const failed = h.calls.length;
+    expect((await outcome("politie_raw", input)).isError).toBe(true);
+    expect(h.calls.length).toBeGreaterThan(failed);
   });
 
   test("rows trimmed, limit + 1 fetched to flag a cut-off", async () => {

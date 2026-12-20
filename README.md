@@ -274,6 +274,7 @@ All settings are environment variables. Invalid values stop the server with a me
 | `RAW_TOOLS` | `true` | Register the raw passthrough tools (`cbs_raw`, `tk_raw`, …) for queries the other tools don't cover |
 | `CACHE_DIR` | `$DUTCH_DATA_CACHE_DIR` → `$XDG_CACHE_HOME/dutch-data` → `~/.cache/dutch-data` | One SQLite file per source |
 | `CACHE_DISABLED` | `false` | Fetch everything live |
+| `CACHE_MAX_MB` | unset | Size budget in MB of every source's cache file, overriding the per-source defaults (cbs, tk, rechtspraak 100; politie 25; rws, overheid, ndw, wetten 50). A positive whole number |
 | `WETTEN_INDEX` | `on` | Build the local legislation search index (`wetten-index.db` in `CACHE_DIR`) in the background; `off`, `false` or `0`: wetten tools answer live only |
 | `LOG_LEVEL` | `info` (`warn` for CLI runs) | `error`, `warn`, `info`, `debug`; logs go to stderr |
 | `HOST` | `127.0.0.1` | HTTP mode. The Docker image sets `0.0.0.0` |
@@ -311,6 +312,14 @@ compressed (zstd where the runtime has it, else gzip), so the files are several 
 share it. The cache format is versioned: the first start after an upgrade that changes it wipes the old files once
 (only cached data is lost). Two versions with different cache formats on one `CACHE_DIR` wipe each other's files while
 both run: give each its own directory.
+
+Each source's file is bounded (cbs, tk, rechtspraak 100 MB; politie 25 MB; rws, overheid, ndw, wetten 50 MB, together
+525 MB of stored bodies); `CACHE_MAX_MB=N` sets all eight to N MB. The `wetten` index is separate: up to 200 MB of law
+text (`WETTEN_TEXT_MAX_MB`, not configurable, kept without a time limit; the 26 largest laws take 19 MB) is about
+400 MB on disk, plus about 15 MB of metadata. Worst case on disk: about 0.95 GB by default, or 8 × N MB plus about
+415 MB with `CACHE_MAX_MB=N`. CBS and Politie figures stay cached 30 days (their keys hold the table's `Modified`
+stamp, so a corrected table is fetched again at once); the raw GET tools cache briefly (`cbs_raw`, `politie_raw` and
+`rechtspraak_raw` 1 h, `tk_raw` 15 min).
 
 ```sh
 dutch-data cache stats

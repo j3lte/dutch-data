@@ -132,9 +132,18 @@ runtime read as a miss on a runtime without zstd (such as Bun 1.2.0), so they ar
 different cache formats on one `CACHE_DIR` wipe each other's files while both run (each sees the other's format as
 foreign), so give each version its own directory.
 
+Size: each source's file has a budget (cbs, tk, rechtspraak 100 MB; politie 25 MB; rws, overheid, ndw, wetten 50 MB:
+525 MB of stored bodies in all), and `CACHE_MAX_MB=N` (a positive whole number) sets every source to N MB instead.
+`dutch-data cache stats` and the `cache` block of `dutch_data_sources` show each source's `maxMb`. Worst case on disk,
+the wetten index included (see below): about 0.95 GB by default, or 8 × N MB plus about 415 MB with `CACHE_MAX_MB=N`.
+CBS and Politie figures stay cached 30 days (their keys hold the table's `Modified` stamp, so a corrected table gets a
+new key within a day); rulings and Kamer publications fall back longer during an upstream outage, with a stale note.
+The raw GET tools cache briefly: `cbs_raw`, `politie_raw` and `rechtspraak_raw` 1 h, `tk_raw` 15 min.
+
 The `wetten` source also keeps a local search index of Dutch legislation in `<CACHE_DIR>/wetten-index.db` (tens of MB
-of metadata, plus up to 200 MB of downloaded law text, `WETTEN_TEXT_MAX_MB`, roughly double on disk with full-text
-search). The server builds it in the background after the first call that needs it: about 23 sequential requests to
+of metadata (about 15 MB), plus up to 200 MB of downloaded law text, `WETTEN_TEXT_MAX_MB`, roughly double (about
+400 MB) on disk with full-text search; it is not configurable and holds law texts without a time limit, and the 26
+largest laws take 19 MB). The server builds it in the background after the first call that needs it: about 23 sequential requests to
 `zoekservice.overheid.nl` (~70 MB), then a daily catch-up and a full rebuild at least every 30 days and at each
 1 January and 1 July. A one-shot CLI call may run a catch-up inline, bounded to 5 s (a few requests); the full build
 always runs in the background (a detached `dutch-data wetten index --quiet` process). A failed build or catch-up is

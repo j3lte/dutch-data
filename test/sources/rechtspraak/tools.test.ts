@@ -669,6 +669,35 @@ describe("rechtspraak_values, rechtspraak_info, rechtspraak_raw", () => {
     // a protocol-relative path stays on the host (leading slashes are dropped)
     expect((await call("rechtspraak_raw", { path: "//uitspraken/zoeken?max=5" })).url).toBe("https://data.rechtspraak.nl/uitspraken/zoeken?max=5");
   });
+  test("raw: cached for an hour by full URL; chars changes the cut, not the request; an error is not stored", async () => {
+    const searches = () => calls().filter((c) => c.url.includes("/uitspraken/zoeken")).length;
+    const a = await runDriven(
+      Effect.gen(function* () {
+        const first = yield* callE("rechtspraak_raw", { path: "/uitspraken/zoeken?max=5", chars: 100 });
+        const second = yield* callE("rechtspraak_raw", { path: "/uitspraken/zoeken?max=5", chars: 200 });
+        const n1 = searches();
+        yield* callE("rechtspraak_raw", { path: "/uitspraken/zoeken?max=6", chars: 100 });
+        const n2 = searches();
+        yield* TestClock.adjust("61 minutes");
+        yield* callE("rechtspraak_raw", { path: "/uitspraken/zoeken?max=5", chars: 100 });
+        return { cut: [first.xml.length, second.xml.length], n1, n2, n3: searches() };
+      }),
+      { route: routes({}), clock: "test" },
+    );
+    expect(a).toEqual({ cut: [100, 200], n1: 1, n2: 2, n3: 3 });
+    let fail = true;
+    const b = await runDriven(
+      Effect.gen(function* () {
+        const bad = yield* Effect.exit(callE("rechtspraak_raw", { path: "/uitspraken/zoeken?max=9" }));
+        const failed = searches();
+        fail = false;
+        const good = yield* Effect.exit(callE("rechtspraak_raw", { path: "/uitspraken/zoeken?max=9" }));
+        return { bad: bad._tag, good: good._tag, again: searches() - failed };
+      }),
+      { route: (u) => (u.pathname === "/uitspraken/zoeken" ? (fail ? new Response("gone", { status: 404 }) : xml("<feed/>")) : undefined), clock: "test" },
+    );
+    expect(b).toEqual({ bad: "Failure", good: "Success", again: 1 });
+  });
   test("raw: chars 0 (or a huge chars) still stops at the ~250 KB output cap, with a hint to narrow", async () => {
     const big = `<feed>${"<entry>x</entry>".repeat(30_000)}</feed>`; // ~480 KB
     for (const chars of [0, 1_000_000]) {

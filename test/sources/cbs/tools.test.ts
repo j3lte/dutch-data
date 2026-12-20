@@ -1713,11 +1713,33 @@ describe("observation pages are cached for 30 days", () => {
     await call("cbs_query", args);
     expect(observationCalls()).toHaveLength(2);
   });
-  test("cbs_raw is never cached", async () => {
+  test("cbs_raw: a repeat call is cached for an hour; another $top is another request", async () => {
     const raw = { path: "CBS/03759ned/Observations", params: { $top: 1 } };
     await call("cbs_raw", raw);
     await call("cbs_raw", raw);
+    expect(observationCalls()).toHaveLength(1);
+    await call("cbs_raw", { ...raw, params: { $top: 2 } });
     expect(observationCalls()).toHaveLength(2);
+    // without its own $top the limit goes into the URL (and so the key)
+    await call("cbs_raw", { path: raw.path, limit: 5 });
+    await call("cbs_raw", { path: raw.path, limit: 7 });
+    expect(observationCalls()).toHaveLength(4);
+    await call("cbs_raw", { path: raw.path, limit: 7 });
+    expect(observationCalls()).toHaveLength(4);
+    await session.run(TestClock.adjust(59 * 60_000));
+    await call("cbs_raw", raw);
+    expect(observationCalls()).toHaveLength(4);
+    await session.run(TestClock.adjust(2 * 60_000));
+    await call("cbs_raw", raw);
+    expect(observationCalls()).toHaveLength(5);
+  });
+  test("cbs_raw: an error is not stored; the next call goes upstream again", async () => {
+    const raw = { path: "CBS/03759ned/Observations", params: { $top: 1 } };
+    route = () => new Response("boom", { status: 500 });
+    expect((await outcome("cbs_raw", raw)).isError).toBe(true);
+    const failed = observationCalls().length;
+    expect((await outcome("cbs_raw", raw)).isError).toBe(true);
+    expect(observationCalls().length).toBeGreaterThan(failed);
   });
 });
 

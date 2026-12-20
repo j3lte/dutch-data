@@ -11,7 +11,7 @@ import { today } from "../../lib/dates.ts";
 import { boundText, fittingRows, MAX_OUTPUT_BYTES, uniformRows } from "../../lib/output.ts";
 import { normQuotes } from "../../lib/text.ts";
 import { appealChain } from "./chain.ts";
-import { BASE, CONCURRENCY, DOC_MAX, getXml, PAGE_MAX, REQUESTS_PER_SECOND, SCAN_MAX, type RechtspraakError } from "./client.ts";
+import { BASE, cachedFor, CONCURRENCY, DOC_MAX, getXml, HOUR_S, PAGE_MAX, REQUESTS_PER_SECOND, SCAN_MAX, type RechtspraakError } from "./client.ts";
 import { findDoc, normEcli, type Deel, type Doc } from "./document.ts";
 import { buildFilters, withoutTextNote, type FilterInput, type Filters } from "./filters.ts";
 import { groups, MAX_GROUPS, type GroupBy } from "./groups.ts";
@@ -373,9 +373,13 @@ function rawUrl(path: string): URL {
   return url;
 }
 
-/** Uncached on purpose: a raw path is the caller's own query (no reuse to speak of, unbounded keys), and a stale copy of it would hide that it failed. */
+/**
+ * Stored for an hour under the full URL (the search and document routes cache this host too); `chars` only cuts the
+ * answer, so it is not in the key. Only a success is stored; a failed fetch may be answered from the stored copy for up
+ * to a day, with a stale note (the cache's fallback for a 1 h route).
+ */
 export const rawXml = Effect.fn("rechtspraak.rawXml")(function* (input: { path: string; chars: number }): HandledFn<Record<string, unknown>> {
   const url = yield* fromPure(() => rawUrl(input.path));
-  const xml = yield* getXml(url.toString());
+  const xml = yield* cachedFor(`raw:${url.toString()}`, HOUR_S, getXml(url.toString()));
   return { url: url.toString(), tekens: xml.length, ...rawText(xml, input.chars) };
 });

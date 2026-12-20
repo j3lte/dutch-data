@@ -50,7 +50,8 @@ src/app/registry.ts    source registry (DATA_SOURCES) + built-in meta tool `dutc
 src/app/mcp/           toolkit.ts: ToolDefs as an effect/ai Toolkit for McpServer; stdio.ts: the stdio server
 src/app/http/          server.ts: HTTP MCP server (McpServer.layerHttp, /healthz, router middleware);
                        guards.ts: pure bearer, Origin, proxy, rate-limit and batch checks
-src/core/config.ts     env parsing, `AppConfig` service (single source of truth for env vars)
+src/core/config.ts     env parsing, `AppConfig` service (single source of truth for env vars; `CACHE_MAX_MB` overrides every
+                       source's `cacheMaxMb`, applied in `registerLimits`, src/app/registry.ts)
 src/core/log.ts        Effect logger: stderr only, today's line format
 src/core/errors.ts     tagged errors (UpstreamError, ToolInputError, SourceUnavailable, ToolTimeout, ConfigError),
                        client messages, which failures count for the cutoff and the stale fallback
