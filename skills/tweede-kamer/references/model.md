@@ -7,7 +7,7 @@ Foreign keys are `<Nav>_Id`.
 
 **v5 renames.** The gegevensmagazijn moved from OData v4 to v5 (`/OData/v5`) and renamed many
 properties. `tk_raw`, `tk_count` and `tk_group_by` reject a known v4 name before any request, with
-"<Entity>.<old> is now <new> (OData v5)" — use the names below. Two names changed meaning, so no error warns you:
+"<Entity>.<old> is now <new> (OData v5)" — use the names below. Two names kept their name but changed meaning; the raw tools' v4-name check cannot catch these:
 - `Document.Kamer` is now a string holding the old `Organisatie` values ("Tweede Kamer", "Eerste Kamer en Tweede
   Kamer"); the old Int32 `Document.Kamer` (2/3) is gone. `Zaak.Kamer` (was `Organisatie`) is the same kind of string.
 - `Commissie.Soort` now holds what `Inhoudsopgave` held: "Vaste commissies", "Tijdelijke commissies", "Algemene

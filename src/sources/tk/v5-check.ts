@@ -82,7 +82,7 @@ function walkPath(path: string): { refs: NameRef[]; end: string | undefined } {
 export function v4NameProblems(path: string, options: Record<string, string | undefined>): string[] {
   const { refs, end } = walkPath(path);
   if (end !== undefined) refs.push(...odataNameRefs(end, options, navTarget));
-  const aliases = new Set((options.$compute ?? "").matchAll(COMPUTE_ALIAS).map((m) => m[1]));
+  const aliases = new Set(Array.from((options.$compute ?? "").matchAll(COMPUTE_ALIAS), (m) => m[1]));
   const found = new Map<string, string>();
   for (const { entity, name } of refs) {
     const renames = RENAMES.get(entity);
