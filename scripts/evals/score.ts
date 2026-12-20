@@ -43,7 +43,7 @@ export const FAMILIES = ["cbs", "politie", "tk", "rechtspraak", "wetten", "rws",
 const TOTAL = "totaal";
 export const NO_EXPECTED = "(geen)";
 
-function failed(r: EvalResult): boolean {
+export function failed(r: EvalResult): boolean {
   return r.einde === "fout" || r.einde === "timeout";
 }
 

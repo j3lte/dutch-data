@@ -1,6 +1,6 @@
 // Only the pure argv builder is tested: no test may start a `claude` process.
 import { describe, expect, test } from "bun:test";
-import { claudeArgs } from "../../scripts/evals/claude.ts";
+import { childEnv, claudeArgs } from "../../scripts/evals/claude.ts";
 
 describe("claudeArgs", () => {
   const args = claudeArgs("claude-haiku-5-5", "/plugin");
@@ -28,5 +28,35 @@ describe("claudeArgs", () => {
 
   test("the question is not in argv (stdin only)", () => {
     expect(args.some((a) => a.includes("?"))).toBe(false);
+  });
+});
+
+describe("childEnv", () => {
+  test("sets the four fixed keys", () => {
+    const env = childEnv({}, "/cache");
+    expect(env.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe("1");
+    expect(env.ENABLE_CLAUDEAI_MCP_SERVERS).toBe("false");
+    expect(env.WETTEN_INDEX).toBe("off");
+    expect(env.CACHE_DIR).toBe("/cache");
+  });
+
+  test("fixed values override the base", () => {
+    const env = childEnv(
+      {
+        CLAUDE_CODE_DISABLE_AUTO_MEMORY: "0",
+        ENABLE_CLAUDEAI_MCP_SERVERS: "true",
+        WETTEN_INDEX: "on",
+        CACHE_DIR: "/other",
+      },
+      "/cache",
+    );
+    expect(env.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe("1");
+    expect(env.ENABLE_CLAUDEAI_MCP_SERVERS).toBe("false");
+    expect(env.WETTEN_INDEX).toBe("off");
+    expect(env.CACHE_DIR).toBe("/cache");
+  });
+
+  test("keeps unrelated base keys", () => {
+    expect(childEnv({ HOME: "/h", PATH: "/bin" }, "/c")).toMatchObject({ HOME: "/h", PATH: "/bin" });
   });
 });
