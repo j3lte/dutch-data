@@ -142,8 +142,8 @@ The raw GET tools cache briefly: `cbs_raw`, `politie_raw` and `rechtspraak_raw` 
 
 The `wetten` source also keeps a local search index of Dutch legislation in `<CACHE_DIR>/wetten-index.db` (tens of MB
 of metadata (about 15 MB), plus up to 200 MB of downloaded law text, `WETTEN_TEXT_MAX_MB`, roughly double (about
-400 MB) on disk with full-text search; it is not configurable and holds law texts without a time limit, and the 26
-largest laws take 19 MB). The server builds it in the background after the first call that needs it: about 23 sequential requests to
+400 MB) on disk with full-text search; it is not configurable and holds law texts without a time limit, and 29 large
+laws (BW, Sv, Sr, Awb, Wet IB 2001 and more) take 19 MB). The server builds it in the background after the first call that needs it: about 23 sequential requests to
 `zoekservice.overheid.nl` (~70 MB), then a daily catch-up and a full rebuild at least every 30 days and at each
 1 January and 1 July. A one-shot CLI call may run a catch-up inline, bounded to 5 s (a few requests); the full build
 always runs in the background (a detached `dutch-data wetten index --quiet` process). A failed build or catch-up is

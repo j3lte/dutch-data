@@ -315,7 +315,7 @@ both run: give each its own directory.
 
 Each source's file is bounded (cbs, tk, rechtspraak 100 MB; politie 25 MB; rws, overheid, ndw, wetten 50 MB, together
 525 MB of stored bodies); `CACHE_MAX_MB=N` sets all eight to N MB. The `wetten` index is separate: up to 200 MB of law
-text (`WETTEN_TEXT_MAX_MB`, not configurable, kept without a time limit; the 26 largest laws take 19 MB) is about
+text (`WETTEN_TEXT_MAX_MB`, not configurable, kept without a time limit; 29 large laws (BW, Sv, Sr, Awb, Wet IB 2001 and more) take 19 MB) is about
 400 MB on disk, plus about 15 MB of metadata. Worst case on disk: about 0.95 GB by default, or 8 × N MB plus about
 415 MB with `CACHE_MAX_MB=N`. CBS and Politie figures stay cached 30 days (their keys hold the table's `Modified`
 stamp, so a corrected table is fetched again within a day for CBS, whose catalog is re-read every 24 h, and within
