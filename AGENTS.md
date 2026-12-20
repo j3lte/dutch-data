@@ -30,6 +30,8 @@ bun run check:versions       # package.json, plugin.json, marketplace.json in sy
 bun run check:complexity     # every function at most CCN 15 (--top 20 lists the worst)
 bun run check:pack           # npm package: exact file allowlist, tarball size budget
 bun run check:tool-size      # tools/list bytes per source within budget (no --check: per-tool sizes)
+bun run docs                 # regenerate the README tool tables (--check in CI)
+bun run docs:diagrams        # regenerate docs/assets/*-light.svg and *-dark.svg from scripts/gen-diagrams.ts (--check in CI)
 bun run changeset            # describe a user-facing change (patch/minor/major) for the next release
 bun run check:changesets     # each pending changeset at most 500 characters and 6 lines (CI)
 bun run eval:skills          # skill trigger + routing evals: real claude -p runs, not in CI (evals/README.md)

@@ -57,6 +57,7 @@
     "inspect": "bunx @modelcontextprotocol/inspector bun run src/main.ts mcp",
     "test:live": "bun run test/live/index.ts",
     "docs": "bun run scripts/gen-docs.ts",
+    "docs:diagrams": "bun run scripts/gen-diagrams.ts",
     "eval:skills": "bun run scripts/eval-skills.ts",
     "eval:baseline": "bun run scripts/eval-baseline.ts",
     "eval:baseline:tasks": "bun run scripts/eval-baseline-tasks.ts",

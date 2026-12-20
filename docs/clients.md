@@ -2,15 +2,20 @@
 
 Two ways to connect:
 
-- **Local (stdio)**: the client starts `dutch-data mcp` itself. Needs Bun ≥ 1.2 (recommended) or Node ≥ 24 (current LTS: 26).
-  Use `bunx --bun @j3lte/dutch-data mcp`. The `--bun` flag must come **before** the package name: the bundle has a
-  `#!/usr/bin/env node` shebang, so plain `bunx @j3lte/dutch-data` runs it under Node. The Node alternative is
-  `npx -y @j3lte/dutch-data mcp`.
+- **Local (stdio)**: the client starts `dutch-data mcp` itself.
+  - Needs Bun ≥ 1.2 (recommended) or Node ≥ 24 (current LTS: 26).
+  - Use `bunx --bun @j3lte/dutch-data mcp`.
+  - The `--bun` flag must come **before** the package name. The bundle has a `#!/usr/bin/env node` shebang, so plain
+    `bunx @j3lte/dutch-data` runs it under Node.
+  - The Node alternative is `npx -y @j3lte/dutch-data mcp`.
 - **Remote (HTTP)**: point the client at a [self-hosted](self-hosting.md) server, e.g.
   `https://mcp.example.org/mcp`.
 
-Settings (see the README; no API keys are needed) go in the `env` block of a local config, or in the server's
-environment for remote use. `OUTPUT_FORMAT=json` switches tool output from TOON to JSON.
+Settings (see the README; no API keys are needed):
+
+- Local: put them in the `env` block of the config.
+- Remote: put them in the server's environment.
+- `OUTPUT_FORMAT=json` switches tool output from TOON to JSON.
 
 Entries marked *(unverified)* follow the client's documentation but were not tested end to end.
 
