@@ -58,7 +58,7 @@ Never quote figures from memory — query them.
 ## Direct API fallback
 
 Only when the tools are unavailable (see "Data access" above). <Auth, format, rate limit.> Full behaviour and limits:
-[references/api.md](references/api.md).
+[references/<api>.md](references/<api>.md).
 
 | Need | Request |
 |---|---|
