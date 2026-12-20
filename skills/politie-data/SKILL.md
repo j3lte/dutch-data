@@ -149,6 +149,7 @@ Hard rules for `politie_raw` (each one is an error or silently wrong data otherw
 - Keys are **space-padded**: `RegioS eq 'NL01  '`, `SoortMisdrijf eq '0.0.0 '` (width 6), `WijkenEnBuurten eq 'WK0363AB  '` (10). Unpadded → empty result, no error.
 - **Only `eq`/`or` are reliable on dimensions.** `Perioden ge A and Perioden le B` silently drops the `le`; `startswith(Perioden,…)` can HTTP 500. List periods as OR-ed `eq` (179 terms is fine).
 - ODataApi: ≤ 10 000 rows per query (else HTTP 500), no `$skip`, `$orderby` ignored, `$count` ignores `$filter`. More rows → feed true (pages of 10 000).
+- A cut result has `afgekapt: true` and no total (dataderden gives no count): narrow the `$filter`, or `feed: true` with `$skip`; `let` gives the next `$skip`.
 - Filters on topics (`Totaal_2 ge 1000`) are silently ignored: filter dimensions server-side, values client-side.
 - Always filter on every dimension and `$select` the topics you need.
 

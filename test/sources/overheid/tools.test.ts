@@ -13,6 +13,7 @@ import { inputJsonSchema } from "../../../src/core/schema.ts";
 import type { ToolDef, ToolServices } from "../../../src/core/tool.ts";
 import { CSV_TIMEOUT_MS } from "../../../src/sources/overheid/csv.ts";
 import { cacheKey, SOURCE } from "../../../src/sources/overheid/http.ts";
+import { cutCount } from "../../../src/sources/overheid/handlers.ts";
 import { source } from "../../../src/sources/overheid/index.ts";
 import { SOCRATA_TIMEOUT_MS } from "../../../src/sources/overheid/socrata.ts";
 import { expectParity } from "../../support/parity.ts";
@@ -830,6 +831,33 @@ describe("overheid_query: bbox, paging, totals, filters per protocol", () => {
       return undefined;
     });
     expect((w.features as { id: number }[]).map((f) => f.id)).toEqual([1, 2, 3]);
+  });
+  test("a cut by the output budget shows N van <totaal>; the GeoJSON form has getoond", async () => {
+    const fat = (n: number) => ({ n, blob: "x".repeat(2000) });
+    const ids = Array.from({ length: 400 }, (_, i) => i); // ~800 KB: over the 250 KB budget
+    const server = ogcRoute(() => ({ features: feats(ids, fat), numberMatched: 5000, links: [] }));
+    const rows = await call("overheid_query", { dataset: `${OGC}/collections/c`, type: "ogc-api", limit: 400 }, server);
+    expect(rows.totaal).toBe(5000);
+    expect((rows.let as string[]).join(" ")).toMatch(new RegExp(`uitvoer ingekort tot ${rows.getoond} van 5000 rijen`));
+    const geo = await call("overheid_query", { dataset: `${OGC}/collections/c`, type: "ogc-api", geo: true, limit: 400 }, server);
+    expect(geo.getoond).toBe((geo.features as unknown[]).length);
+    expect(geo.getoond).toBeLessThan(400);
+    expect((geo.let as string[]).join(" ")).toMatch(new RegExp(`uitvoer ingekort tot ${geo.getoond} van 5000 features`));
+    expect(Object.keys(geo).indexOf("getoond")).toBeLessThan(Object.keys(geo).indexOf("features"));
+  });
+  test("a cut without a known total keeps the plain wording", async () => {
+    const fat = (n: number) => ({ n, blob: "x".repeat(2000) });
+    const r = await call("overheid_query", { dataset: `${OGC}/collections/c`, type: "ogc-api", limit: 400 }, ogcRoute(() => ({ features: feats(Array.from({ length: 400 }, (_, i) => i), fat), links: [] })));
+    expect(r.totaal).toBeUndefined();
+    expect((r.let as string[]).join(" ")).toMatch(new RegExp(`uitvoer ingekort tot ${r.getoond} rijen \\(~250 KB\\)`));
+  });
+  test.each([
+    [12, { totaal: 5000 }, "12 van 5000"],
+    [12, { totaalMinimaal: 10_000 }, "12 van minstens 10000"],
+    [12, { totaal: 0 }, "12 van 0"],
+    [12, {}, "12"],
+  ])("cutCount(%d, %j) = %s", (n, r, want) => {
+    expect(cutCount(n, r)).toBe(want);
   });
   test("OGC API: a count that hits the 10 000 scan cap is a minimum, not a total", async () => {
     let page = 0;

@@ -243,6 +243,22 @@ describe("politie_raw", () => {
     expect(new URL(sent.url).searchParams.get("$top")).toBe("4");
   });
 
+  test("a cut result says how to go on, with no total; an uncut one has no `let`", async () => {
+    const cut = await call<Row>("politie_raw", { table: "47013NED", params: { $filter: "RegioS eq 'GM0363'" }, limit: 3 });
+    expect(cut.afgekapt).toBe(true);
+    expect(cut.let).toBe("first 3 rows, the host gives no count: narrow with $filter/$select, or page with feed: true and $skip=3");
+    expect(cut.totaal).toBeUndefined();
+    expect(Object.keys(cut).filter((k) => ["aantal", "afgekapt", "let", "rijen"].includes(k))).toEqual(["aantal", "afgekapt", "let", "rijen"]);
+    const all = await call<Row>("politie_raw", { table: "47013NED", entity: "SoortMisdrijf", params: "$select=Key,Title" });
+    expect(all.let).toBeUndefined();
+  });
+
+  test("feed with the caller's $skip=20 and limit 10: the note points at $skip=30", async () => {
+    const o = await call<Row>("politie_raw", { table: "47013NED", feed: true, params: { $skip: 20 }, limit: 10 });
+    expect(o.afgekapt).toBe(true);
+    expect(o.let).toBe("first 10 rows, the host gives no count: narrow with $filter/$select, or page with feed: true and $skip=30");
+  });
+
   test("a query string works too; a dimension entity is not capped by $top", async () => {
     const o = await call<Row>("politie_raw", { table: "47013NED", entity: "SoortMisdrijf", params: "$select=Key,Title" });
     expect(o.aantal).toBe(7);

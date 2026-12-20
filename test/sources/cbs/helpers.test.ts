@@ -116,44 +116,102 @@ describe("raw requests", () => {
 
   const V4 = "https://datasets.cbs.nl/odata/v1/CBS/03759ned";
   const V3 = "https://opendata.cbs.nl/ODataApi/OData/37296ned";
-  // [url, pairs, limit, request url, our $top, rows shown]
-  test.each<[string, [string, string][], number, string, boolean, number]>([
-    [`${V4}/Observations`, [["$filter", "Measure eq 'M1'"]], 10, `${V4}/Observations?$filter=Measure%20eq%20'M1'&$top=11`, true, 10],
-    [`${V4}/Observations`, [["$top", "5"]], 10, `${V4}/Observations?$top=5`, false, 10],
-    [`${V4}/Observations?$TOP=5`, [], 10, `${V4}/Observations?$TOP=5`, false, 10],
-    [`${V4}/Properties`, [], 10, `${V4}/Properties`, false, 10],
-    [`${V4}/$metadata`, [], 10, `${V4}/$metadata`, false, 10],
-    [`${V4}/Observations(1)`, [], 10, `${V4}/Observations(1)`, false, 10],
-    [V4, [], 500, `${V4}?$top=501`, true, 500], // the service root ignores $top
-    // v3 ODataApi cap: $top at the cap, one row fewer shown, so a full page still flags a cut
-    [`${V3}/TypedDataSet`, [], 20_000, `${V3}/TypedDataSet?$format=json&$top=10000`, true, 9_999],
-    [`${V3}/TypedDataSet`, [], 10_000, `${V3}/TypedDataSet?$format=json&$top=10000`, true, 9_999],
-    [`${V3}/TypedDataSet`, [["$top", "10000"]], 10_000, `${V3}/TypedDataSet?$top=10000&$format=json`, false, 10_000],
-    [`${V3}/TypedDataSet?$format=json&$select=a`, [], 500, `${V3}/TypedDataSet?$format=json&$select=a&$top=501`, true, 500],
-    [`${V3}/TableInfos`, [["$format", "atom"]], 500, `${V3}/TableInfos?$format=atom&$top=501`, true, 500],
-  ])("rawRequest %s %j limit %d", (url, pairs, limit, want, added, shown) => {
-    expect(rawRequest(new URL(url), pairs, limit)).toEqual({ url: want, added, limit: shown });
+  // [url, pairs, limit, request url, our $top, rows shown, our $count, caller's $skip]
+  test.each<[string, [string, string][], number, string, boolean, number, boolean, number]>([
+    // a filtered v4 Observations query gets $count=true (before our $top)
+    [`${V4}/Observations`, [["$filter", "Measure eq 'M1'"]], 10, `${V4}/Observations?$filter=Measure%20eq%20'M1'&$count=true&$top=11`, true, 10, true, 0],
+    [`${V4}/Observations`, [["$top", "5"], ["$filter", "a eq 1"]], 10, `${V4}/Observations?$top=5&$filter=a%20eq%201&$count=true`, false, 10, true, 0],
+    [`${V4}/Observations?$FILTER=a%20eq%201`, [], 10, `${V4}/Observations?$FILTER=a%20eq%201&$count=true&$top=11`, true, 10, true, 0],
+    // no filter: the count is the table size and costs seconds
+    [`${V4}/Observations`, [], 10, `${V4}/Observations?$top=11`, true, 10, false, 0],
+    [`${V4}/Observations`, [["$top", "5"]], 10, `${V4}/Observations?$top=5`, false, 10, false, 0],
+    [`${V4}/Observations?$TOP=5`, [], 10, `${V4}/Observations?$TOP=5`, false, 10, false, 0],
+    // the caller's own $count (any case, any value) is left alone
+    [`${V4}/Observations`, [["$filter", "a eq 1"], ["$count", "true"]], 10, `${V4}/Observations?$filter=a%20eq%201&$count=true&$top=11`, true, 10, false, 0],
+    [`${V4}/Observations?$COUNT=false`, [["$filter", "a eq 1"]], 10, `${V4}/Observations?$COUNT=false&$filter=a%20eq%201&$top=11`, true, 10, false, 0],
+    // other paths: code lists, Dimensions, entities, documents, the root
+    [`${V4}/RegioSCodes`, [["$filter", "a eq 1"]], 10, `${V4}/RegioSCodes?$filter=a%20eq%201&$top=11`, true, 10, false, 0],
+    [`${V4}/Dimensions`, [["$filter", "a eq 1"]], 10, `${V4}/Dimensions?$filter=a%20eq%201&$top=11`, true, 10, false, 0],
+    [`${V4}/Properties`, [["$filter", "a eq 1"]], 10, `${V4}/Properties?$filter=a%20eq%201`, false, 10, false, 0],
+    [`${V4}/Observations/$count`, [["$filter", "a eq 1"]], 10, `${V4}/Observations/$count?$filter=a%20eq%201`, false, 10, false, 0],
+    [`${V4}/$metadata`, [], 10, `${V4}/$metadata`, false, 10, false, 0],
+    [`${V4}/Observations(1)`, [], 10, `${V4}/Observations(1)`, false, 10, false, 0],
+    [V4, [["$filter", "a eq 1"]], 500, `${V4}?$filter=a%20eq%201&$top=501`, true, 500, false, 0],
+    [V4, [], 500, `${V4}?$top=501`, true, 500, false, 0], // the service root ignores $top
+    // the caller's $skip (own pair or in the URL) is what the next page starts after
+    [`${V4}/Observations`, [["$filter", "a eq 1"], ["$skip", "500"]], 100, `${V4}/Observations?$filter=a%20eq%201&$skip=500&$count=true&$top=101`, true, 100, true, 500],
+    [`${V4}/Observations?$skip=20`, [], 10, `${V4}/Observations?$skip=20&$top=11`, true, 10, false, 20],
+  ])("rawRequest v4 %s %j limit %d", (url, pairs, limit, want, added, shown, counted, skip) => {
+    const filtered = /\$filter=/i.test(want);
+    expect(rawRequest(new URL(url), pairs, limit)).toEqual({ url: want, added, limit: shown, counted, v3: false, filtered, skip });
   });
 
-  test.each<[string, Parameters<typeof rawPage>[0], number, boolean, Record<string, unknown>]>([
+  // v3 hosts ignore $inlinecount: never a count option, whatever the path or filter
+  // [url, pairs, limit, request url, our $top, rows shown, caller's $skip]
+  test.each<[string, [string, string][], number, string, boolean, number, number]>([
+    // v3 ODataApi cap: $top at the cap, one row fewer shown, so a full page still flags a cut
+    [`${V3}/TypedDataSet`, [], 20_000, `${V3}/TypedDataSet?$format=json&$top=10000`, true, 9_999, 0],
+    [`${V3}/TypedDataSet`, [], 10_000, `${V3}/TypedDataSet?$format=json&$top=10000`, true, 9_999, 0],
+    [`${V3}/TypedDataSet`, [["$top", "10000"]], 10_000, `${V3}/TypedDataSet?$top=10000&$format=json`, false, 10_000, 0],
+    [`${V3}/TypedDataSet?$format=json&$select=a`, [], 500, `${V3}/TypedDataSet?$format=json&$select=a&$top=501`, true, 500, 0],
+    [`${V3}/TableInfos`, [["$format", "atom"]], 500, `${V3}/TableInfos?$format=atom&$top=501`, true, 500, 0],
+    [`${V3}/Observations`, [["$filter", "a eq 1"]], 500, `${V3}/Observations?$filter=a%20eq%201&$format=json&$top=501`, true, 500, 0],
+    ["https://dataderden.cbs.nl/ODataFeed/OData/47013NED/Observations", [["$filter", "a eq 1"], ["$skip", "30"]], 500, "https://dataderden.cbs.nl/ODataFeed/OData/47013NED/Observations?$filter=a%20eq%201&$skip=30&$format=json&$top=501", true, 500, 30],
+  ])("rawRequest v3 %s %j limit %d", (url, pairs, limit, want, added, shown, skip) => {
+    const filtered = /\$filter=/i.test(want);
+    expect(rawRequest(new URL(url), pairs, limit)).toEqual({ url: want, added, limit: shown, counted: false, v3: true, filtered, skip });
+  });
+
+  const OURS = { added: true, counted: false, v3: false, filtered: false, skip: 0 };
+  test.each<[string, Parameters<typeof rawPage>[0], number, Partial<Parameters<typeof rawPage>[1]>, Record<string, unknown>]>([
     [
-      "cut by our $top",
+      "cut by our $top, v4, no count",
       { value: [1, 2, 3] },
       2,
-      true,
-      { aantal: 2, rijen: [1, 2], afgekapt: true, let: "first 2 rows; there are more: narrow with $filter/$select, page with $skip, raise limit, or use cbs_query" },
+      {},
+      { aantal: 2, rijen: [1, 2], afgekapt: true, let: "first 2 rows, no count without $filter: narrow with $filter/$select, or page with $skip=2 and a fixed $orderby (table size: rijen in cbs_table_info)" },
+    ],
+    [
+      "cut by our $top, v4, filtered but no count (code list, or the caller's $count=false)",
+      { value: [1, 2, 3] },
+      2,
+      { filtered: true },
+      { aantal: 2, rijen: [1, 2], afgekapt: true, let: "first 2 rows, no count: narrow with $filter/$select, or page with $skip=2 and a fixed $orderby" },
+    ],
+    [
+      "cut by our $top with our count: totaal and the page note",
+      { value: [1, 2, 3], "@odata.count": 30 },
+      2,
+      { counted: true, skip: 500 },
+      { aantal: 2, rijen: [1, 2], afgekapt: true, totaal: 30, let: "first 2 of 30 rows: page with $skip=502 in params and a fixed $orderby (Id on Observations), or narrow with $filter/$select (or use cbs_query)" },
+    ],
+    ["our count on an uncut result: no totaal, today's shape", { value: [1], "@odata.count": 1 }, 5, { counted: true }, { aantal: 1, rijen: [1] }],
+    ["the caller's own count on an uncut result: totaal shown", { value: [1], "@odata.count": 1 }, 5, {}, { aantal: 1, rijen: [1], totaal: 1 }],
+    [
+      "cut on a v3 host: no totaal, the host-gives-no-count note",
+      { value: [1, 2, 3] },
+      2,
+      { v3: true, skip: 10 },
+      { aantal: 2, rijen: [1, 2], afgekapt: true, let: "first 2 rows, the host gives no count: narrow with $filter/$select, or page with $skip=12 on the /ODataFeed/ URL (or use cbs_query)" },
     ],
     [
       "cut, the caller's own paging",
       { value: [1, 2, 3], "@odata.count": 30, "@odata.nextLink": "n" },
       2,
-      false,
-      { aantal: 2, rijen: [1, 2], afgekapt: true, totaal: 30, volgende: "n", let: "showing 2 of 3 rows; add $top/$filter/$select, or use cbs_query" },
+      { added: false },
+      { aantal: 2, rijen: [1, 2], afgekapt: true, totaal: 30, volgende: "n", let: "showing 2 of 3 rows (30 in all); add $top/$filter/$select, or use cbs_query" },
     ],
-    ["our $top: its next link is not passed on", { value: [1], "odata.nextLink": "n" }, 5, true, { aantal: 1, rijen: [1] }],
-    ["v3 next link", { value: [1], "odata.nextLink": "n" }, 5, false, { aantal: 1, rijen: [1], volgende: "n" }],
-  ])("rawPage: %s", (_name, page, limit, added, want) => {
-    expect(rawPage(page, { url: "u", limit, added })).toEqual({ url: "u", ...want } as never);
+    [
+      "cut, the caller's own $top, no count",
+      { value: [1, 2, 3] },
+      2,
+      { added: false },
+      { aantal: 2, rijen: [1, 2], afgekapt: true, let: "showing 2 of 3 rows; add $top/$filter/$select, or use cbs_query" },
+    ],
+    ["our $top: its next link is not passed on", { value: [1], "odata.nextLink": "n" }, 5, {}, { aantal: 1, rijen: [1] }],
+    ["v3 next link", { value: [1], "odata.nextLink": "n" }, 5, { added: false, v3: true }, { aantal: 1, rijen: [1], volgende: "n" }],
+  ])("rawPage: %s", (_name, page, limit, o, want) => {
+    expect(rawPage(page, { ...OURS, ...o, url: "u", limit })).toEqual({ url: "u", ...want } as never);
   });
 });
 

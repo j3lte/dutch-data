@@ -319,6 +319,9 @@ function methodologyOf(meta: Meta, html: string, section: string | undefined): M
 const RAW_HOSTS = new Set(["datasets.cbs.nl", "opendata.cbs.nl", "dataderden.cbs.nl"]);
 const PARAM_SPLIT = /&(?=\$?[\w.-]+=)/;
 const HAS_TOP = /(^|&)\$top=/i;
+const HAS_COUNT = /(^|&)\$count=/i;
+const HAS_FILTER = /(^|&)\$filter=/i;
+const SKIP = /(?:^|&)\$skip=(\d+)/i;
 const HAS_FORMAT = /(^|&)\$format=/;
 const ABSOLUTE = /^https?:\/\//i;
 const LEADING_SLASH = /^\//;
@@ -350,7 +353,7 @@ export const rawQuery = Effect.fn("cbs.rawQuery")(function* (path: string, param
   const req = yield* fromPure(() => rawRequest(rawUrl(path), rawParams(params), limit));
   const j = yield* rawGet(req.url);
   const shown = decodedUrl(req.url);
-  if (isPage(j)) return rawPage(j, { url: shown, limit: req.limit, added: req.added });
+  if (isPage(j)) return rawPage(j, { ...req, url: shown });
   return { url: shown, waarde: j };
 });
 
@@ -379,12 +382,27 @@ function assertDecodable(pathname: string, path: string): void {
   }
 }
 
+export interface RawRequest {
+  url: string;
+  /** The `$top` is ours. */
+  added: boolean;
+  /** The rows to show. */
+  limit: number;
+  /** The `$count=true` is ours (the caller's own `$count` is not). */
+  counted: boolean;
+  v3: boolean;
+  /** The query has a `$filter` (without one a count would be the table size). */
+  filtered: boolean;
+  /** The caller's own `$skip`, 0 without one. */
+  skip: number;
+}
+
 /**
  * The URL's own query, then `pairs`; v3 hosts get `$format=json` and collections a `$top` of limit + 1 unless
  * given. `added`: the `$top` is ours (so a next link only reflects it). `limit`: the rows to show; with our `$top` on
- * a v3 host at most one below the row cap.
+ * a v3 host at most one below the row cap. `counted`: we asked for `$count=true`, `skip`: the caller's own `$skip`.
  */
-export function rawRequest(url: URL, pairs: readonly [string, string][], limit: number): { url: string; added: boolean; limit: number } {
+export function rawRequest(url: URL, pairs: readonly [string, string][], limit: number): RawRequest {
   const query: string[] = [];
   if (url.search) query.push(url.search.slice(1));
   for (const [k, v] of pairs) query.push(`${k}=${encodeURIComponent(v)}`);
@@ -396,8 +414,22 @@ export function rawRequest(url: URL, pairs: readonly [string, string][], limit: 
   // our $top stops at the cap and at most V3_CAP − 1 rows are shown: a full page then still means "there are more"
   const added = needsTop(url, query.join("&"));
   const lim = v3 && added ? Math.min(limit, V3_CAP - 1) : limit;
+  // the count rides along on the same request, never a second one. Only for a filtered v4 Observations query: without
+  // a filter it is the table size (`rijen` in cbs_table_info) and costs seconds on big tables (measured 2026-12 on
+  // 03759ned, 100.7 M rows: $top=3 0.23 s; + $count 3.1 s; filter on 108 210 matches 0.44 s, on 2.89 M matches 3.7 s).
+  // The v3 hosts ignore $inlinecount, so they never get one.
+  const counted = wantsCount(url, query.join("&"), v3);
+  if (counted) query.push("$count=true");
   if (added) query.push(`$top=${lim + 1}`);
-  return { url: `${url.origin}${url.pathname}${query.length ? `?${query.join("&")}` : ""}`, added, limit: lim };
+  const skip = Number(SKIP.exec(query.join("&"))?.[1] ?? 0);
+  const filtered = HAS_FILTER.test(query.join("&"));
+  return { url: `${url.origin}${url.pathname}${query.length ? `?${query.join("&")}` : ""}`, added, limit: lim, counted, v3, filtered, skip };
+}
+
+/** A filtered v4 Observations request where the caller set no `$count` of their own. */
+function wantsCount(url: URL, query: string, v3: boolean): boolean {
+  if (v3 || HAS_COUNT.test(query) || !HAS_FILTER.test(query)) return false;
+  return decodeURIComponent(url.pathname.split("/").pop() ?? "") === "Observations";
 }
 
 /** A collection request without its own $top (single entities and documents take none). */
@@ -453,7 +485,7 @@ function isPage(j: unknown): j is ODataCollection {
 }
 
 /** A collection page cut to `limit` rows, with the count, the next link and a note on what was cut. */
-export function rawPage(page: ODataCollection, o: { url: string; limit: number; added: boolean }): RawPage {
+export function rawPage(page: ODataCollection, o: { url: string; limit: number } & Pick<RawRequest, "added" | "counted" | "v3" | "filtered" | "skip">): RawPage {
   const { limit, added } = o;
   const cut = page.value.length > limit;
   const out: RawPage = {
@@ -462,12 +494,22 @@ export function rawPage(page: ODataCollection, o: { url: string; limit: number; 
     rijen: cut ? page.value.slice(0, limit) : page.value,
   };
   if (cut) out.afgekapt = true;
-  if (page["@odata.count"] !== undefined) out.totaal = page["@odata.count"];
+  // our own count only matters for a cut result: an uncut one keeps its shape (the caller's own $count always shows)
+  const totaal = cut || !o.counted ? page["@odata.count"] : undefined;
+  if (totaal !== undefined) out.totaal = totaal;
   const next = page["@odata.nextLink"] ?? page["odata.nextLink"];
   if (next && !added) out.volgende = next;
-  if (cut)
-    out.let = added
-      ? `first ${limit} rows; there are more: narrow with $filter/$select, page with $skip, raise limit, or use cbs_query`
-      : `showing ${limit} of ${page.value.length} rows; add $top/$filter/$select, or use cbs_query`;
+  if (cut) out.let = rawNote({ limit, added, totaal, v3: o.v3, filtered: o.filtered, next: o.skip + limit, shown: page.value.length });
   return out;
+}
+
+/** What to do about a cut result: one fixed sentence per case. `shown`: the rows the page held (caller's own $top). */
+function rawNote(o: { limit: number; added: boolean; totaal: number | undefined; v3: boolean; filtered: boolean; next: number; shown: number }): string {
+  const { limit, totaal, next } = o;
+  if (!o.added) return `showing ${limit} of ${o.shown} rows${totaal === undefined ? "" : ` (${totaal} in all)`}; add $top/$filter/$select, or use cbs_query`;
+  // v4 $skip pages are only disjoint under a stable order (CBS itself sorts on Id, see v4Parallel in http.ts)
+  if (totaal !== undefined) return `first ${limit} of ${totaal} rows: page with $skip=${next} in params and a fixed $orderby (Id on Observations), or narrow with $filter/$select (or use cbs_query)`;
+  if (o.v3) return `first ${limit} rows, the host gives no count: narrow with $filter/$select, or page with $skip=${next} on the /ODataFeed/ URL (or use cbs_query)`;
+  if (o.filtered) return `first ${limit} rows, no count: narrow with $filter/$select, or page with $skip=${next} and a fixed $orderby`;
+  return `first ${limit} rows, no count without $filter: narrow with $filter/$select, or page with $skip=${next} and a fixed $orderby (table size: rijen in cbs_table_info)`;
 }

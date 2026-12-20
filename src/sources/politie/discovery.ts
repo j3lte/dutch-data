@@ -223,7 +223,7 @@ export const raw = Effect.fn("politie.raw")(function* (table: string, entity: st
   const e = entity.trim() || "TypedDataSet";
   const p = yield* fromPure(() => rawParams(e, entity, params, { limit, feed }));
   const got = yield* rows<RawRow>(t, e, p, { feed, max: limit + 1 });
-  return rawResult({ t, e, feed, limit }, got);
+  return rawResult({ t, e, feed, limit, skip: Number(p.$skip) || 0 }, got);
 });
 
 /** The OData options of a raw call, refused when the entity or an option is not allowed. */
@@ -236,8 +236,8 @@ function rawParams(e: string, entity: string, params: Readonly<Record<string, st
   return p;
 }
 
-function rawResult(x: { t: string; e: string; feed: boolean; limit: number }, got: readonly RawRow[]): Record<string, unknown> {
-  const { t, e, feed, limit } = x;
+function rawResult(x: { t: string; e: string; feed: boolean; limit: number; skip: number }, got: readonly RawRow[]): Record<string, unknown> {
+  const { t, e, feed, limit, skip } = x;
   const out: Record<string, unknown>[] = [];
   for (let i = 0; i < got.length && i < limit; i++) {
     const x = got[i] as RawRow;
@@ -250,7 +250,11 @@ function rawResult(x: { t: string; e: string; feed: boolean; limit: number }, go
     out.push(r);
   }
   const res: Record<string, unknown> = { tabel: t, bron: portal(t), entiteit: e, api: `${HOST}/${feed ? "ODataFeed" : "ODataApi"}/OData/${t}/${e}`, aantal: out.length };
-  if (got.length > limit) res.afgekapt = true;
+  if (got.length > limit) {
+    res.afgekapt = true;
+    // dataderden ignores $inlinecount, so there is never a total: say how to go on instead (only the feed takes $skip)
+    res.let = `first ${limit} rows, the host gives no count: narrow with $filter/$select, or page with feed: true and $skip=${skip + limit}`;
+  }
   res.rijen = out;
   return res;
 }

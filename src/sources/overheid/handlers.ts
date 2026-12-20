@@ -289,17 +289,24 @@ function resultHead(r: Result): Row {
   };
 }
 
+/** "N", "N van <totaal>" or "N van minstens <totaalMinimaal>": what a budget cut shows of what the source holds. */
+export function cutCount(n: number, r: Pick<Result, "totaal" | "totaalMinimaal">): string {
+  if (r.totaal !== undefined) return `${n} van ${r.totaal}`;
+  if (r.totaalMinimaal !== undefined) return `${n} van minstens ${r.totaalMinimaal}`;
+  return String(n);
+}
+
 /** A GeoJSON FeatureCollection, cut to the output budget. */
 function geoOutput(head: Row, r: Result, notes: string[]): Row {
   const b = boundRows(r.rijen, MAX_OUTPUT_BYTES);
-  if (b.truncated) notes.push(`uitvoer ingekort tot ${b.rows.length} features (~${OUTPUT_KB} KB): verklein limit of gebruik bbox/select`);
-  return { ...head, ...resultHead(r), ...notesOf(notes), type: "FeatureCollection", features: b.rows };
+  if (b.truncated) notes.push(`uitvoer ingekort tot ${cutCount(b.rows.length, r)} features (~${OUTPUT_KB} KB): verklein limit of gebruik bbox/select`);
+  return { ...head, ...resultHead(r), getoond: b.rows.length, ...notesOf(notes), type: "FeatureCollection", features: b.rows };
 }
 
 /** Uniform rows (one key set), cut to the output budget. */
 function rowOutput(head: Row, r: Result, notes: string[]): Row {
   const b = boundRows(uniformRows(r.rijen), MAX_OUTPUT_BYTES);
-  if (b.truncated) notes.push(`uitvoer ingekort tot ${b.rows.length} rijen (~${OUTPUT_KB} KB): verklein limit of gebruik select`);
+  if (b.truncated) notes.push(`uitvoer ingekort tot ${cutCount(b.rows.length, r)} rijen (~${OUTPUT_KB} KB): verklein limit of gebruik select`);
   return { ...head, ...resultHead(r), getoond: b.rows.length, ...notesOf(notes), rijen: b.rows };
 }
 

@@ -93,7 +93,7 @@ descending. `type` forces the access type of a direct URL it can't be guessed fr
 |---|---|---|
 | `socrata` (RDW) | everything (SoQL `$where/$select/$group/$order`) | — |
 | `arcgis` | where, count, group (outStatistics), order, paging | — |
-| `ogc-api` | CQL2 filters on queryables (PDOK), bbox, paging | other filters, group, order, count (no `numberMatched`: pages, max 10 000 features; hitting that cap gives `totaalMinimaal`, not `totaal`); no server offset: `offset` + `limit` ≤ 10 000 |
+| `ogc-api` | CQL2 filters on queryables (PDOK), bbox, paging | other filters, group, order, count (`totaal` is the server's `numberMatched` when nothing was filtered here; otherwise counted by paging, max 10 000 features, and hitting that cap gives `totaalMinimaal`, not `totaal`); no server offset: `offset` + `limit` ≤ 10 000 |
 | `wfs` | FES 2.0 filters, count (`resultType=hits`) | group, order (also on GeoJSON with geo true) |
 | `download` (CSV) | — (streamed; stops as soon as the first `limit` matches are in when there is no group/order/count — then no `totaal`) | everything; delimiter sniffed |
 
