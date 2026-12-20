@@ -543,6 +543,61 @@ describe("schema 3: compressed bodies, raw text values", () => {
     ));
 });
 
+describe("measurement log lines", () => {
+  /** Debug lines carrying `message`, from running `f` with a capturing logger. */
+  async function logged<A, E>(message: string, f: (cache: Context.Service.Shape<typeof Cache>) => Effect.Effect<A, E, CacheStore>): Promise<string[]> {
+    const lines: string[] = [];
+    await runTest(
+      Effect.gen(function* () {
+        yield* f(yield* Cache);
+      }).pipe(Effect.provide(loggerLayer("debug", (l) => lines.push(l)))),
+      { clock: "test" },
+    );
+    return lines.filter((l) => l.includes(` ${message}`));
+  }
+
+  test("cache miss names its reason: absent, expired, bypass, unreadable; never the key", async () => {
+    const misses = await logged("cache miss", (cache) =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(START);
+        yield* cache.cached(route({ key: "secret-query" }), Effect.succeed(1)); // absent
+        yield* cache.cached(route({ key: "secret-query" }), never()); // hit: no line
+        yield* cache.cached(route({ key: "secret-query", fresh: true }), Effect.succeed(2)); // bypass
+        yield* TestClock.adjust("11 minutes");
+        yield* cache.cached(route({ key: "secret-query" }), Effect.succeed(3)); // expired
+        const store = yield* CacheStore;
+        yield* cache.cached(route({ key: "u" }), Effect.succeed("<rij>waarde 42</rij>\n".repeat(5000) as unknown as number));
+        yield* store.query("tk", "UPDATE entries SET body = substr(body, 1, length(body) - 9) WHERE key = 'u'");
+        yield* cache.cached(route({ key: "u" }), Effect.succeed(5)); // unreadable
+      }),
+    );
+    expect(misses.map((l) => /reason=(\w+)/.exec(l)?.[1])).toEqual(["absent", "bypass", "expired", "absent", "unreadable"]);
+    expect(misses.every((l) => l.includes("source=tk"))).toBe(true);
+    expect(misses.join("\n")).not.toContain("secret-query");
+  });
+
+  test("a value failing valid() counts as an unreadable miss", async () => {
+    const misses = await logged("cache miss", (cache) =>
+      Effect.gen(function* () {
+        yield* cache.cached(route(), Effect.succeed(1));
+        yield* cache.cached(route({ valid: () => false }), Effect.succeed(2));
+      }),
+    );
+    expect(misses.map((l) => /reason=(\w+)/.exec(l)?.[1])).toEqual(["absent", "unreadable"]);
+  });
+
+  test("cache value not stored names its reason: unencodable, invalid", async () => {
+    const lines = await logged("cache value not stored", (cache) =>
+      Effect.gen(function* () {
+        yield* cache.cached(route({ key: "a" }), Effect.succeed(1n as unknown as number));
+        yield* cache.cached(route({ key: "b", valid: (v) => v !== 2 }), Effect.succeed(2));
+      }),
+    );
+    expect(lines.map((l) => /reason=(\w+)/.exec(l)?.[1])).toEqual(["unencodable", "invalid"]);
+    expect(lines.every((l) => l.includes("source=tk"))).toBe(true);
+  });
+});
+
 describe("Review Focus 3: read-only CACHE_DIR", () => {
   // root ignores permission bits: the directory would be writable
   const isRoot = typeof process.getuid === "function" && process.getuid() === 0;
