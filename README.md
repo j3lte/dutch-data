@@ -7,7 +7,8 @@
 
 Dutch public data for LLM agents: **CBS StatLine** statistics, **Politie** crime data, **Tweede Kamer**
 (parliament), **Rechtspraak** (court rulings), **wetten** (laws in force), **Rijkswaterstaat** (water levels, road
-accidents) and **data.overheid.nl** (every other government dataset and API), as MCP tools, a CLI and Claude skills.
+accidents), **NDW** (road traffic now) and **data.overheid.nl** (every other government dataset and API), as MCP
+tools, a CLI and Claude skills.
 
 [![ci](https://github.com/j3lte/dutch-data/actions/workflows/ci.yml/badge.svg)](https://github.com/j3lte/dutch-data/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@j3lte/dutch-data)](https://www.npmjs.com/package/@j3lte/dutch-data)
@@ -269,7 +270,7 @@ All settings are environment variables. Invalid values stop the server with a me
 | Variable | Default | |
 |---|---|---|
 | `OUTPUT_FORMAT` | `toon` | Tool result encoding: `toon` or `json` |
-| `SOURCES` | all | Comma-separated sources to load (`cbs,politie,tk,rechtspraak,wetten,overheid`): fewer sources, fewer tool tokens |
+| `SOURCES` | all | Comma-separated sources to load (`cbs,politie,tk,rechtspraak,wetten,rws,ndw,overheid`): fewer sources, fewer tool tokens |
 | `RAW_TOOLS` | `true` | Register the raw passthrough tools (`cbs_raw`, `tk_raw`, …) for queries the other tools don't cover |
 | `CACHE_DIR` | `$DUTCH_DATA_CACHE_DIR` → `$XDG_CACHE_HOME/dutch-data` → `~/.cache/dutch-data` | One SQLite file per source |
 | `CACHE_DISABLED` | `false` | Fetch everything live |

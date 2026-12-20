@@ -14,8 +14,9 @@ Never quote figures from memory — query them.
 
 ## Data access: MCP tools first, direct API as fallback
 
-1. **Use the tools** of the `dutch-data` MCP server. They are named here without a prefix; your client may show
-   them namespaced. They resolve regions and periods, page, cache, and keep results small.
+1. **Use the tools** of the `dutch-data` MCP server. The tools are named here as the server names them (for
+   example `cbs_query`); your client may show them with its own prefix in front. They resolve regions and
+   periods, page, cache, and keep results small.
 2. **The tools don't cover the question:** use this source's raw passthrough tool (named below), if the server
    offers it (`RAW_TOOLS` can switch it off).
 3. **No tools, or a tool keeps failing** on an upstream error that other input doesn't fix: say so, then query the
@@ -76,9 +77,10 @@ flags.) Then read the file with `jq` or `head`. The first run downloads the feed
   the ndw cache, or run the commands in a loop or in parallel, to get fresher data.
 
 - `roadworks-planned`: situations that overlap `--van`..`--tot` (default now to 14 days ahead), sorted by start;
-  `soort` `werk`/`evenement`/`overig`, `beheerder` (the road manager or municipality), `opmerking`, `start`/`eind`
-  local time. `--weg` only finds situations with an AlertC location (mostly A and N roads: about a quarter of the
-  feed); municipal works have `weg: null`, find them with `--bij` or `--zoek` (words in the texts and the beheerder).
+  output fields `soort` (`werk`, `evenement` or `overig`), `beheerder` (the road manager or municipality),
+  `opmerking`, `start`/`eind` local time. The flag `--soort werk|evenement|alles` filters on the kind. `--weg` only
+  finds situations with an AlertC location (mostly A and N roads: about a quarter of the feed); municipal works have
+  `weg: null`, find them with `--bij` or `--zoek` (words in the texts and the beheerder).
 - `travel-times`: per segment `reistijdS`, `normaalS`, `vertragingS` (seconds) and `snelheidKmu`; default the
   segments at least 60 s slower than normal, worst first. RWS motorway segments (names like `0021hrl0319ra0`) have
   no normal time: select those by speed with `--traag <km/h>`. `--weg` reads road numbers from segment names, so it

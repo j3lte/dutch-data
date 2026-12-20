@@ -1,7 +1,7 @@
 {
   "name": "dutch-data",
   "version": "0.5.1",
-  "description": "Query Dutch public data from Claude Code: CBS StatLine statistics, Politie crime data, Tweede Kamer (parliament), Rechtspraak (court rulings), wetten (laws in force), Rijkswaterstaat (water, road accidents) and data.overheid.nl",
+  "description": "Query Dutch public data from Claude Code: CBS StatLine statistics, Politie crime data, Tweede Kamer (parliament), Rechtspraak (court rulings), wetten (laws in force), Rijkswaterstaat (water, road accidents), NDW (road traffic now) and data.overheid.nl",
   "author": {
     "name": "Jelte Lagendijk",
     "url": "https://github.com/j3lte"
@@ -40,7 +40,7 @@
     "sources": {
       "type": "string",
       "title": "Sources",
-      "description": "Comma-separated sources to load (cbs, politie, tk, rechtspraak, overheid); empty = all. Fewer sources = fewer tool definitions in every prompt",
+      "description": "Comma-separated sources to load (cbs, politie, tk, rechtspraak, wetten, rws, ndw, overheid); empty = all. Fewer sources = fewer tool definitions in every prompt",
       "default": ""
     }
   }

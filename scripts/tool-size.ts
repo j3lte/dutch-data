@@ -22,7 +22,7 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   // destructiveHint false, and the input schemas lose additionalProperties true, minLength 1 and the max-safe-integer
   // maximum (103 848 -> 94 914 bytes in all). Each budget is the slim measurement rounded up to 100 plus 200 bytes of
   // headroom; growth past it needs a reason.
-  cbs: 16_600, // 16 348
+  cbs: 16_600, // 16 358
   politie: 19_800, // 19 550
   tk: 24_900, // 24 642
   rechtspraak: 7_900, // 7 618
