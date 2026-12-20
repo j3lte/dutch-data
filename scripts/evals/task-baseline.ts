@@ -8,7 +8,8 @@ export interface TaskReport {
 }
 
 export interface TaskModelBaseline {
-  runs: number;
+  /** Runs per case and arm for this model (not the arms' total runs). */
+  runsPerCase: number;
   arms: Record<Arm, ArmSummary>;
   perCase: Record<string, Partial<Record<Arm, [number, number]>>>;
 }
@@ -44,7 +45,7 @@ function perCase(results: readonly TaskResult[]): TaskModelBaseline["perCase"] {
 
 function buildModel(results: readonly TaskResult[], runs: number, cases: readonly TaskCase[]): TaskModelBaseline {
   const arm = (a: Arm): ArmSummary => roundSummary(summariseArm(results.filter((r) => r.arm === a), cases));
-  return { runs, arms: { mcp: arm("mcp"), skill: arm("skill") }, perCase: perCase(results) };
+  return { runsPerCase: runs, arms: { mcp: arm("mcp"), skill: arm("skill") }, perCase: perCase(results) };
 }
 
 function checkReports(reports: readonly TaskReport[]): void {

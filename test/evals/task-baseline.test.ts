@@ -32,7 +32,7 @@ describe("buildTaskBaseline", () => {
   test("metadata from the newest report, models sorted", () => {
     expect(b.created).toBe("2026-12-02T00:00:00.000Z");
     expect(b.pluginVersion).toBe("1.0.0");
-    expect(b.models["aa"]?.runs).toBe(2);
+    expect(b.models["aa"]?.runsPerCase).toBe(2);
     expect(b.cases).toBe(1);
     expect(Object.keys(b.models)).toEqual(["aa", "zz"]);
   });
@@ -53,8 +53,8 @@ describe("buildTaskBaseline", () => {
     const r3 = report("cc", "2026-12-03T00:00:00Z", [res({})]);
     r3.meta.runs = 3;
     const x = buildTaskBaseline([...reports, r3], cases);
-    expect(x.models["cc"]?.runs).toBe(3);
-    expect(x.models["aa"]?.runs).toBe(2);
+    expect(x.models["cc"]?.runsPerCase).toBe(3);
+    expect(x.models["aa"]?.runsPerCase).toBe(2);
     expect("runsPerCase" in x).toBe(false);
   });
 

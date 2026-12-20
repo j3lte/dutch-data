@@ -378,7 +378,7 @@ limit gives exit 2 and a resume command.
 `bun run eval:tasks:verify [--ids a,b]` runs every case's `check` commands with `node dist/dutch-data.js` (live
 requests, one at a time, temp cache) and reports `ok` or `DRIFT` with what is missing; exit 1 on drift. It tests that
 the expected ids and values still occur in the data. `bun run eval:baseline:tasks <report.json>...` writes
-`evals/baseline-tasks.json` (numbers only: per model its `runs`, per arm the summary counts, per case `[correct, runs]`
+`evals/baseline-tasks.json` (numbers only: per model its `runsPerCase`, per arm the summary counts, per case `[correct, runs]`
 per arm; reports of different models may have different run counts).
 
 `bun run eval:tasks:regrade <report.json>...` grades finished reports again with the current grader and `evals/tasks.json`,
@@ -411,6 +411,146 @@ Ids are `task-<cbs|politie|tk|rs|wet|rws|ndw|ovh|mix>-NN`. `skills` (non-empty) 
 is required. `check` is a list of CLI argvs (after `dutch-data`) whose output must still hold the expected ids and
 `checkValues` (default `expect.values`). The usual rules apply: ids and questions are unique across all sets, and a
 question must not copy a quoted description phrase. No local paths, session ids or e-mail addresses in a case.
+
+## Task findings
+
+First task baseline: 2026-12-20, plugin 0.5.1, Claude Code 2.1.353, 30 cases. Runs per case per arm: 3 on
+`claude-haiku-5-5` (180 runs) and 2 on `claude-sonnet-5-5` (120 runs). All 300 planned runs finished, with no limit
+pauses and no isolation stop. The numbers are in `evals/baseline-tasks.json`. Two grading fixes were applied before the
+numbers were taken, and both reports were regraded from their transcripts (`eval:tasks:regrade`). Number words now
+count ("Ten gantries"), which changed 3 verdicts on `task-ndw-02` from wrong to correct. These are findings only:
+no skill, description or tool changed with this run.
+
+**Opus is not measured yet.** Add it with
+`bun run eval:skills --set tasks --model claude-opus-5-5 --runs 2`, then rebuild the baseline from all three reports
+with `bun run eval:baseline:tasks <haiku.json> <sonnet.json> <opus.json>`.
+
+The question behind the arms: this server is also used by agents and models outside Claude Code, where skills do not
+exist. `mcp` is that case: the server alone. `skill` adds the plugin's skills and one line telling the model to load
+the matching skill first.
+
+### Headline
+
+| | Haiku `mcp` | Haiku `skill` | Sonnet `mcp` | Sonnet `skill` |
+| --- | --- | --- | --- | --- |
+| correct | 87 / 90 (96.7 %) | 86 / 90 (95.6 %) | 59 / 60 (98.3 %) | 60 / 60 (100 %) |
+| dutch-data calls per run, mean | 3.38 | 2.56 | 2.37 | 1.82 |
+| runs with an error call | 25 / 90 | 10 / 90 | 13 / 60 | 6 / 60 |
+| share of calls that errored | 10.9 % | 5.2 % | 13.4 % | 5.5 % |
+| runs using a raw tool | 0 | 0 | 0 | 0 |
+| identifier followed (follow cases) | 16 / 18 | 17 / 18 | 6 / 12 | 12 / 12 |
+| tokens in, mean | 109 649 | 140 701 | 91 847 | 130 074 |
+
+### (a) The gap between the arms
+
+Correctness: skill minus mcp is −1.1 points on Haiku (one run) and +1.7 points on Sonnet (one run). This is noise.
+At about 96 % correct over 90 or 60 runs, one arm's rate moves about 2 to 3 points by chance, so a gap below about 6
+points means nothing. Per source, the arms are equal everywhere except `wet` on Haiku (mcp 7 / 9, skill 6 / 9: the
+same cause in both arms, see `task-wet-03` below) and `mix` on Sonnet (mcp 13 / 14, skill 14 / 14: one run).
+
+**On these 30 tasks, the server alone gives correct answers as often as the server with skills.** The skills buy
+efficiency rather than correctness:
+
+- About a quarter fewer calls: Haiku 3.38 to 2.56, Sonnet 2.37 to 1.82.
+- Half the error rate: 10.9 % to 5.2 % and 13.4 % to 5.5 % of calls.
+- That costs 28 % (Haiku) and 42 % (Sonnet) more input tokens per run. Sonnet's cost was $3.74 for the mcp arm and
+  $6.62 for the skill arm.
+
+Error classes, read from the transcripts. "Shape" means a wrong parameter name or type, refused by the schema.
+"Value" means a refused value or an upstream error.
+
+| | shape | value |
+| --- | --- | --- |
+| Haiku `mcp` | 20 | 13 |
+| Haiku `skill` | 4 | 9 |
+| Sonnet `mcp` | 9 | 10 |
+| Sonnet `skill` | 0 | 6 |
+
+Shape errors are the main difference. They are partly a Claude Code effect. Claude Code defers MCP tool schemas
+behind ToolSearch, and only `dutch_data_sources` has `alwaysLoad`. A model that calls a tool without loading its
+schema first guesses the parameter names. The skill tables show those names; without them the model guesses wrong.
+A client that sends every schema up front would avoid most of this class, but the guesses show which names are not
+guessable (list below).
+
+### (b) What the skills supplied, and where it must live for MCP-only clients
+
+No task met the bar: on no task was `skill` right and `mcp` wrong in most runs. The list below is the knowledge that
+made the `mcp` arm slower or once wrong, with the skill sentence that supplied it in the `skill` arm.
+
+| # | Knowledge | Skill sentence | Seen in `mcp` | Where it must live |
+| --- | --- | --- | --- | --- |
+| 1 | Parameter names: `cbs_table_info` `table` (not `id`), `wetten_text` `wet` (not `bwb_id`), `rechtspraak_ruling` `ecli` is an array, `overheid_dataset` `id` (not `name`), `tk_document` `document`, `tk_text` `reference`, `ndw_matrix_signs` and `rws_road` `wegnummer` (not `road`), `overheid_route` `question` (not `query`) | the tool tables, e.g. `skills/wetten/SKILL.md` "`wetten_text` wet `"Awb"`, artikel `"3:4"`", `skills/cbs-data/SKILL.md` "`cbs_query` table, filters …" | 29 shape errors (Haiku 20, Sonnet 9); `task-cbs-01` (3 / 3 Haiku), `task-rs-01` (3 / 3), `task-wet-01` (3 / 3), `task-mix-07`, `task-ovh-03`, `task-tk-02` | Tool schema: one name per concept across tools, or accepted aliases; a single string accepted where an array is expected (`ecli`) |
+| 2 | An `agg` count comes back as the column `aantal`, so order by `aantal` | `skills/overheid-data/SKILL.md`: "`agg` (`count` \| `sum:v` …; columns `aantal` / `<fn>_<veld>`), `order` (`"veld desc"`)" | `task-ovh-02`: `order "count desc"` gave an upstream HTTP 400 in 3 / 3 Haiku runs | Parameter description of `order` and `agg`; and an error note that names `aantal` instead of passing the raw Socrata 400 through |
+| 3 | `overheid_query` on RDW `m9d7-ebf2` takes comparison filters and `count true` in one call | `skills/overheid-data/SKILL.md`: "`overheid_query` dataset `"m9d7-ebf2"`, filter `["datum_eerste_toelating>=20250101"]`, group `["merk"]`, limit 10 · count true" | `task-ovh-01`: 5.3 calls (Haiku) and 3.0 (Sonnet) against 2.0 and 1.0, with a `schema: true` call first | Tool description: one worked example |
+| 4 | "Registered road accidents" means `rws_accident_count` (BRON), which also does the per-inhabitant rate | `skills/rws/SKILL.md`: "Accidents per 100 000 inhabitants (which provincie is worst, a gemeente's rate) → `rws_accident_count` with `perInwoners`" | `task-mix-02`, Sonnet run 1: wrong. It used CBS road deaths (71426ned, 40 people) instead of BRON fatal accidents (32) | Server instructions: name what each source covers in a few words ("Rijkswaterstaat: water, registered road accidents, roads"), not only its name |
+| 5 | `politie_crimes` gives per-1000 rates itself with `perInhabitant` | `skills/politie-data/SKILL.md`: "add perInhabitant true to `politie_crimes`, `politie_nuisance`, …" | `task-mix-03` and `task-mix-06`: 6.0 calls on Haiku against 2.3 and 2.7, with extra population and table searches | Tool description: say it in the first sentence, not only in the parameter |
+| 6 | `rws_water_series`: `tot` is exclusive (one day is `van` D, `tot` D+1); "Lobith" needs a location code | `skills/rws/SKILL.md`: "pass a place name … if several remain the error lists their codes: pick one and call again" | `task-rws-02`: 3.0 calls against 1.0; 4 errors "van is not before tot" | Parameter description of `tot` ("exclusive"), or accept `van` = `tot` as that whole day |
+| 7 | Never answer law text or article numbers from memory | `skills/wetten/SKILL.md`: "Never quote a law from memory: read it with `wetten_text`" | `task-wet-03`, Haiku: 2 / 3 mcp runs and 3 / 3 skill runs made no call and named the wrong article (52, 55 or 56; it is 51). The skill arm never loaded the skill, because the model never decided to use a tool | Server instructions: "never quote figures or law text from memory" (today it says figures only) |
+
+Already covered by the server: `wetten_text` artikel `3.4` (the error suggests `3:4`) and a nested
+`rechtspraak_count` area (the error points to `rechtspraak_values`). Both runs recovered in one more call.
+
+### (c) Reverse cases: the skill arm worse or only slower
+
+- `task-tk-01`, Haiku: 7.7 calls with the skill against 2.7 without. The tweede-kamer skill's full-text and
+  Staatsblad rows (`tk_fulltext_search` kind `"staatsblad"`) sent Haiku through full-text search and `tk_text` before
+  `tk_vote`. The mcp arm went `tk_search` then `tk_vote`.
+- `task-mix-04`, Haiku: 10.3 against 8.0. `task-tk-02` and `task-rs-03`, Sonnet: 3.0 against 1.0 and 2.0 against
+  1.0. The extra calls read the source document (see (d)): slower, not worse.
+- `task-wet-03`, Haiku: skill 0 / 3 against mcp 1 / 3. Same cause in both arms (row 7 above); the gap is noise.
+- Every skill run pays for the skill text: +31 000 (Haiku) and +38 000 (Sonnet) input tokens per run on average.
+
+### (d) Is #74 (identifier links in results) needed?
+
+Not on this evidence. The `mcp` arm followed identifiers in 16 / 18 Haiku runs and 6 / 12 Sonnet runs, and every one
+of those answers was correct. The six Sonnet misses:
+
+- `task-tk-02` (2) and `task-rs-03` (2) answered from the first result. `tk_motions` and `rechtspraak_search` already
+  held the vote and the ECLI, so the model never opened the document.
+- `task-rs-01` (2) started with `rechtspraak_chain` on the ECLI it had, so no identifier came from an earlier result.
+
+Models follow an identifier when they need one. The skill arm's 12 / 12 reflects skills telling the model to read
+the source, not a model unable to find the next call. #74 would make following cheaper, but it does not fix a wrong
+answer here.
+
+### (e) MCP-native ways to carry skill knowledge
+
+The server exposes tools and server instructions, nothing else. `src/app/mcp/stdio.ts` passes `instructions` and the
+tool `registrations` to `McpServer.layerStdio`, and the HTTP server does the same. There are no resources and no
+prompts.
+
+The instructions (`instructions()` in `src/app/mcp/toolkit.ts`) list the enabled sources by name, name the raw tools,
+say "never quote figures from memory", and explain how to read errors. A test keeps them under 2 048 characters;
+Claude Code cuts at 4 096. Only `dutch_data_sources` is `alwaysLoad`.
+
+The channels compare as follows:
+
+- **Server instructions** reach the model in most clients without a call, so they suit routing facts (rows 4 and 7).
+  There is room for one short line per source within the budget.
+- **Tool and parameter descriptions** are what every client shows at call time, so they suit parameter facts (rows 1,
+  2, 3, 5 and 6).
+- **Error messages** reach the model exactly when it is wrong. They already carry the recovery facts.
+- **Resources** (for example the skill bodies as `dutch-data://skills/<name>`) could hold the long text, but most
+  clients do not read them unless the model is told to.
+- **Prompts** are templates the user picks, so the model never sees them on its own.
+
+Recommended split: routing facts in the instructions, parameter facts in schemas and descriptions, recovery facts in
+errors. Resources are optional extra depth for clients that read them.
+
+### Worst tasks
+
+| case | result | cause (from the transcripts) |
+| --- | --- | --- |
+| `task-wet-03` | Haiku mcp 1 / 3, skill 0 / 3; Sonnet 4 / 4 | answered from memory with no call, wrong article |
+| `task-rws-03` | Haiku 2 / 3 in each arm; Sonnet 4 / 4 | read "hectometerpaal 30" as km 3.0, where the A12 has no post, and answered for Leidschendam-Voorburg. The case is kept: posts carry km values (30,0) |
+| `task-mix-02` | Sonnet mcp 1 / 2 | CBS road deaths instead of registered accidents (row 4) |
+| `task-cbs-01` | all correct; mcp 5.0 / 7.0 calls against 3.3 / 3.0 | `id` instead of `table` (row 1) |
+| `task-rs-01` | all correct; Haiku mcp 6.7 against 3.7 | `ecli` passed as a string (row 1) |
+| `task-ovh-02` | all correct; Haiku mcp 4.7 against 3.0 | order by `count` (row 2) |
+| `task-ovh-01` | all correct; mcp 5.3 / 3.0 against 2.0 / 1.0 | schema discovery before the query (row 3) |
+| `task-wet-01` | all correct; Haiku mcp 7.7 against 4.7 | `bwb_id` instead of `wet` (row 1) |
+| `task-tk-01` | all correct; Haiku skill 7.7 against 2.7 | the skill's full-text rows (reverse case) |
+| `task-rws-02` | all correct; Haiku mcp 3.0 against 1.0 | `tot` is exclusive, ambiguous location (row 6) |
 
 ## Files
 
