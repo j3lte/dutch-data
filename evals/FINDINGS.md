@@ -416,13 +416,26 @@ Ranked by expected gain.
    144 Opus runs.
 4. **route-088 on Haiku**: `rws_road` first on main, in both runs. Read what #90 changed in the `rws_road` and
    `rws_accidents` descriptions.
-5. **route-018 and route-045.** Real misses: the politie region lookup loses to `cbs_region`, and "most nevenfuncties"
-   goes to `tk_group_by`. Candidates for one description sentence each, with a before and after run.
-6. **`task-tk-01`**: the tweede-kamer skill's full-text rows send Haiku the long way to a vote.
+5. **route-018 and route-045** need another approach than a description sentence (see "Tried, no gain" below):
+   for example the tool's name or parameters, or accepting the lookup that Haiku makes.
+6. **`task-tk-01`**: Haiku takes more calls with the tweede-kamer skill than without. The full-text row is not the
+   cause (see below). Read the transcripts of a skill-arm run to see which rows it follows.
 7. **cbs-data and wetten skill descriptions**: lowest trigger rates on Sonnet and Opus. Only worth it if reading the
    skill improves the answer. The task runs say it does not change correctness.
-8. **overheid-data's description does not name rws and ndw as siblings.** The numbers show no harm: no model loaded
-   overheid-data on an rws or ndw question. Fix it for consistency only.
+
+Tried, no gain (2026-12-20, before on main, after on the change, same hour):
+
+| change | case | before | after |
+| --- | --- | --- | --- |
+| `politie_find_region`: "Politie tools take their codes from here, not from cbs_region or cbs_codes." | route-018 | Haiku 0 of 3, Sonnet 1 of 3 | Haiku 0 of 3, Sonnet 0 of 3 |
+| `tk_register`: description opens with "Who has the most nevenfuncties" | route-045 | Haiku 3 of 13, Sonnet 3 of 3 | Haiku 4 of 13, Sonnet 3 of 3 |
+| tweede-kamer skill, full-text row: "not for votes: use `tk_dossier`, `tk_vote` or `tk_votes` first" | `task-tk-01`, Haiku, skill arm | correct 3 of 3; 4, 5, 6 calls | correct 3 of 3; 5, 8, 8 calls |
+
+None of the three was kept. Together with the two wordings for route-088, that is five description sentences that
+did not move a first-tool choice: a sentence in a description is a weak lever for these cases.
+
+Done: overheid-data's description names rws and ndw as siblings. Haiku loaded the skill on 1 of its 20 trigger
+cases before and after, so the numbers did not move, as expected.
 
 Decided, no work:
 
