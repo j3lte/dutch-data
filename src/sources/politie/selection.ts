@@ -1,8 +1,9 @@
 /** Period and category (soort misdrijf / overlast) selection against a table's code lists. */
 import { Effect } from "effect";
-import { fromPure, inputError } from "../../core/errors.ts";
+import { fromPure, inputError, type ToolInputError } from "../../core/errors.ts";
 import type { Pol, PolFn } from "./client.ts";
 import { catKey, dim, type DimItem } from "./meta.ts";
+import { closest, fold } from "../../lib/closest.ts";
 import { pushTo } from "../../lib/multimap.ts";
 import { lit, or } from "../../lib/odata.ts";
 import { norm } from "../../lib/text.ts";
@@ -163,6 +164,67 @@ export function periodFilter(keys: readonly string[]): string {
   return or([...new Set(keys)].sort().map((k) => `Perioden eq ${lit(k)}`));
 }
 
+const WORD_SPLIT = /[^a-z0-9]+/;
+const LEADING_CODE = /^\d+(\.\d+)*\s+/;
+/** Shorter words ("of", "en") would let almost any spec be built from them. */
+const MIN_WORD = 3;
+const MAX_NEAREST = 3;
+
+interface TitleWords {
+  x: DimItem;
+  words: string[];
+}
+
+/** The distinct words of each title, code and punctuation dropped ("1.1.1 Diefstal/inbraak woning" → diefstal, inbraak, woning). */
+function titleWords(titles: readonly { x: DimItem; n: string }[]): TitleWords[] {
+  return titles.map(({ x, n }) => ({
+    x,
+    words: [...new Set(n.replace(LEADING_CODE, "").split(WORD_SPLIT).filter((w) => w.length >= MIN_WORD))],
+  }));
+}
+
+/** True when `rest` is a concatenation of `words`, each used once and at least two used (a bitmask: a title has few words). */
+function builtFrom(rest: string, words: readonly string[], used: number, count: number): boolean {
+  if (rest === "") return count >= 2;
+  return words.some((w, i) => !(used & (1 << i)) && rest.startsWith(w) && builtFrom(rest.slice(w.length), words, used | (1 << i), count + 1));
+}
+
+/** The words of a spec, as title words are: lower case, split on non-alphanumerics, "of"/"en" dropped. */
+function specWords(spec: string): string[] {
+  return norm(spec).split(WORD_SPLIT).filter((w) => w.length >= MIN_WORD);
+}
+
+/**
+ * The one category in whose title every spec word starts a title word ("diefstal uit motorvoertuig" against
+ * "Diefstal uit/vanaf motorvoertuigen"): a client rarely repeats the exact title. None when zero or several fit.
+ */
+function wordMatch(titles: readonly TitleWords[], spec: string): DimItem | undefined {
+  const wanted = specWords(spec);
+  if (!wanted.length) return undefined;
+  // titles (~60) × words (a handful each): small constants on both sides
+  const fits = titles.filter((t) => wanted.every((w) => t.words.some((tw) => tw.startsWith(w))));
+  return fits.length === 1 ? fits[0]?.x : undefined;
+}
+
+/** The one category whose title words make up the spec in any order ("woninginbraak"); none when zero or several fit. */
+function compoundMatch(titles: readonly TitleWords[], spec: string): DimItem | undefined {
+  const folded = fold(spec);
+  if (!folded) return undefined;
+  const fits = titles.filter((t) => builtFrom(folded, t.words, 0, 0));
+  return fits.length === 1 ? fits[0]?.x : undefined;
+}
+
+/** Up to three titles with a word near the spec, as "1.1.1 Diefstal/inbraak woning"; "" when nothing is near. */
+function nearestTitles(titles: readonly TitleWords[], spec: string): string {
+  const byWord = new Map<string, DimItem[]>();
+  for (const t of titles) for (const w of t.words) pushTo(byWord, w, t.x);
+  const hits = new Map<string, DimItem>();
+  for (const w of closest(spec, [...byWord.keys()], { max: MAX_NEAREST }))
+    for (const x of byWord.get(w) ?? []) hits.set(x.Key, x);
+  const names = [...hits.values()].slice(0, MAX_NEAREST).map((x) => x.Title);
+  return names.length ? `Nearest: ${names.join(", ")}. ` : "";
+}
+
 /**
  * Category spec against a code list: `alle`, codes (`1.1.1`, `E33`), code prefixes (`1.4` = every violence type),
  * name fragments, comma-separated. No spec → `dflt` (the total), or every code when there is no default.
@@ -182,30 +244,29 @@ export function matchCategories(all: readonly DimItem[], spec: string | undefine
   // specs are a handful of user terms: specs × codes (59) is linear in the code list
   for (const s of specs) {
     const exact = byKey.get(s.toLowerCase());
-    if (exact) {
-      out.set(exact.Key, exact);
-      continue;
-    }
-    let hit = false;
-    if (CODE_PREFIX.test(s)) {
-      const p = `${s}.`;
-      for (const x of all)
-        if (x.Key.startsWith(p)) {
-          out.set(x.Key, x);
-          hit = true;
-        }
-    }
-    if (!hit) {
-      const n = norm(s);
-      for (const { x, n: tn } of titles)
-        if (tn.includes(n)) {
-          out.set(x.Key, x);
-          hit = true;
-        }
-    }
-    if (!hit) throw inputError(`no category matches "${s}"`, "List the codes with politie_crime_types (dataset misdrijven or overlast).");
+    const hits = exact ? [exact] : matchSpec(all, titles, s);
+    for (const x of hits) out.set(x.Key, x);
   }
   return [...out.values()];
+}
+
+/** One spec that is no code: a code prefix, a title fragment, else title-word prefixes, else a compound of title words; none is an error. */
+function matchSpec(all: readonly DimItem[], titles: readonly { x: DimItem; n: string }[], s: string): DimItem[] {
+  const byPrefix = CODE_PREFIX.test(s) ? all.filter((x) => x.Key.startsWith(`${s}.`)) : [];
+  if (byPrefix.length) return byPrefix;
+  const n = norm(s);
+  const byTitle = titles.filter((t) => t.n.includes(n)).map((t) => t.x);
+  if (byTitle.length) return byTitle;
+  const words = titleWords(titles);
+  const byWords = wordMatch(words, s);
+  if (byWords) return [byWords];
+  const compound = compoundMatch(words, s);
+  if (compound) return [compound];
+  throw noCategory(titles, s);
+}
+
+function noCategory(titles: readonly { x: DimItem; n: string }[], spec: string): ToolInputError {
+  return inputError(`no category matches "${spec}"`, `${nearestTitles(titleWords(titles), spec)}List the codes with politie_crime_types (dataset misdrijven or overlast).`);
 }
 
 /** Candidates listed when a spec matches several categories. */

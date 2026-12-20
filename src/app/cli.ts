@@ -25,10 +25,12 @@ import { sqliteFilesLayer } from "../core/db.ts";
 import { ConfigError, type ToolInputError } from "../core/errors.ts";
 import { upstreamLayer } from "../core/http/upstream.ts";
 import { loggerLayer, type LogLevel } from "../core/log.ts";
+import { ALIAS_NAMES, aliasTarget } from "../core/param-alias.ts";
 import { StaleNotes, type StaleNote } from "../core/cache/stale.ts";
 import { runTool, staleLines } from "../core/runner.ts";
 import { inputJsonSchema } from "../core/schema.ts";
 import type { Source, SourceCommand, ToolDef, ToolServices } from "../core/tool.ts";
+import { nearest } from "../lib/closest.ts";
 import { formatResult, type Format } from "../format.ts";
 import { loadPlatform } from "../runtime/index.ts";
 import { VERSION } from "../version.ts";
@@ -190,6 +192,12 @@ function negatedName(ctx: ArgContext, flag: string, value: string | undefined): 
   return flag.startsWith("no-") && value === undefined ? ctx.byFlag.get(flag.slice(3)) : undefined;
 }
 
+/** `\nDid you mean --a or --b?` for an unknown flag near a real one, else nothing. */
+function didYouMean(ctx: ArgContext, flag: string): string {
+  const near = nearest(flag, Object.keys(ctx.props).map(kebab));
+  return near.length === 0 ? "" : `\nDid you mean ${near.map((n) => `--${n}`).join(" or ")}?`;
+}
+
 /** Parse the flag at argv[i] into ctx.input. Returns the index of the last argument it used. */
 function readFlag(ctx: ArgContext, argv: readonly string[], i: number): number {
   const { flag, value } = splitFlag(argv[i] as string);
@@ -201,7 +209,7 @@ function readFlag(ctx: ArgContext, argv: readonly string[], i: number): number {
       return i;
     }
   }
-  if (!name) throw new CliError({ message: `unknown flag --${flag}\n\n${usage(ctx.source, ctx.tool)}` });
+  if (!name) throw new CliError({ message: `unknown flag --${flag}${didYouMean(ctx, flag)}\n\n${usage(ctx.source, ctx.tool)}` });
   const p = ctx.props[name] as PropSchema;
   if (value !== undefined) {
     assign(ctx.input, name, coerce(name, p, value));
@@ -242,9 +250,15 @@ function assignPositionals(ctx: ArgContext, positionals: string[]): void {
 export function parseToolArgs(tool: ToolDef, argv: readonly string[], source?: Source): Record<string, unknown> {
   const props = jsonSchema(tool).properties ?? {};
   const byFlag = new Map<string, string>();
-  for (const name of Object.keys(props)) {
+  const names = Object.keys(props);
+  for (const name of names) {
     byFlag.set(kebab(name), name);
     byFlag.set(name, name);
+  }
+  // a flag named like a parameter alias (`--road` for `--wegnummer`) works too, unless it is a real flag already
+  for (const alias of ALIAS_NAMES) {
+    const target = aliasTarget(alias, names);
+    if (target !== undefined && !byFlag.has(kebab(alias))) byFlag.set(kebab(alias), target);
   }
   const ctx: ArgContext = { tool, source, props, byFlag, input: {} };
   const positionals: string[] = [];

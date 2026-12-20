@@ -124,16 +124,31 @@ describe("MCP toolkit", () => {
     const list = [makeMetaSource([]), source("cbs", "CBS", []), source("tk", "TK", [raw]), source("xyz", "Xyz Data", [])];
     const base = { sources: undefined, rawTools: true, sourceEnv: {} } as unknown as Config;
     expect(instructions(base, list)).toBe(
-      "Dutch public data: CBS StatLine statistics, Tweede Kamer (parliament) and Xyz Data. Never quote figures from memory: " +
-        "query them and cite the table id, ECLI or document id the tools return. Results are TOON unless configured as JSON; " +
+      "Dutch public data:\n" +
+        "- CBS StatLine: official statistics (population, economy, income, housing, neighbourhoods).\n" +
+        "- Tweede Kamer: MPs, parties, votes, motions, documents, debates.\n" +
+        "- Xyz Data\n" +
+        "Never answer figures, law text, rulings or votes from memory: query them and cite the table id, ECLI, artikel or " +
+        "document id the tools return. Results are TOON unless configured as JSON; " +
         "long texts follow under a `--- path ---` header. The raw passthroughs (tk_raw) are only for queries the specific tools don't cover." +
         READING,
     );
     expect(instructions({ ...base, rawTools: false, sources: ["tk"] } as Config, list)).toBe(
-      "Dutch public data: Tweede Kamer (parliament). Never quote figures from memory: query them and cite the table id, ECLI or " +
+      "Dutch public data:\n- Tweede Kamer: MPs, parties, votes, motions, documents, debates.\n" +
+        "Never answer figures, law text, rulings or votes from memory: query them and cite the table id, ECLI, artikel or " +
         "document id the tools return. Results are TOON unless configured as JSON; long texts follow under a `--- path ---` header." +
         READING,
     );
+  });
+
+  test("instructions: one line per enabled source on the real registry, accidents named as Rijkswaterstaat", () => {
+    const base = { sources: undefined, rawTools: true, sourceEnv: {} } as unknown as Config;
+    const all = instructions(base);
+    expect(all).toContain("- Rijkswaterstaat: water levels, registered road accidents (BRON, not CBS), roads, bridges, locks.\n");
+    expect(all.match(/^- /gm)?.length).toBe(sources.filter((s) => s.id !== "dutch-data").length);
+    const rws = instructions({ ...base, sources: ["rws"] } as Config);
+    expect(rws.match(/^- /gm)?.length).toBe(1);
+    expect(rws).not.toContain("CBS StatLine");
   });
 
   test("instructions stay under the 2,048 characters older Claude Code versions keep (newer ones keep 4,096)", () => {
@@ -292,12 +307,12 @@ describe("MCP toolkit", () => {
           }),
         ));
 
-      test("Review Focus 1: an extra unknown property is ignored, the call succeeds with defaults", () =>
+      test("an extra unknown property is refused with a hint (strict decoding, issue #90)", () =>
         runTest(
           Effect.gen(function* () {
             const r = yield* (yield* client(protocols)).callTool({ name: "fake_echo", arguments: { name: "a", bogus: 1 } });
-            expect(r.isError).toBe(false);
-            expect(texts(r.content)).toEqual(["name: a\nlimit: 20"]);
+            expect(r.isError).toBe(true);
+            expect(texts(r.content).join("\n")).toContain("`bogus` is not a parameter of this tool. Parameters: name, limit, level.");
           }),
         ));
 

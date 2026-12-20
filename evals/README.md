@@ -431,6 +431,47 @@ The question behind the arms: this server is also used by agents and models outs
 exist. `mcp` is that case: the server alone. `skill` adds the plugin's skills and one line telling the model to load
 the matching skill first.
 
+### Update 2026-12-20: the server alone (#90)
+
+#90 built the seven items in (b) below for the `mcp` arm:
+
+- Item 1: parameter aliases and strict input. `src/core/param-alias.ts` renames a guessed name when exactly one
+  parameter of the tool lists it and the value's type fits, for example `id` to `table` or `year` to `period`. Any
+  other unknown parameter is refused with a hint. Before, it was dropped without a word.
+- Items 2, 3, 5 and 6: description and error fixes.
+- Items 4 and 7: one line per source in the server instructions.
+
+Five cases were added: `task-ovh-04`, `task-politie-04`, `task-rws-04`, `task-rws-05` and `task-wet-04`.
+
+The `mcp` arm was rerun on the 17 cases with an errored call in the baseline, plus the 5 new cases. Haiku ran 3 times
+per case and Sonnet 2. Before and after, on the 17 cases:
+
+| | Haiku before | Haiku after | Sonnet before | Sonnet after |
+| --- | --- | --- | --- | --- |
+| correct | 48 / 51 | 49 / 51 | 33 / 34 | 34 / 34 |
+| dutch-data calls per run | 4.57 | 3.82 | 2.82 | 2.29 |
+| share of calls that errored | 14.2 % | 10.8 % | 19.8 % | 9.0 % |
+
+Item 1 shows most of the gain: Haiku errored on 17.9 % of calls before and 7.5 % after, and Sonnet on 25.6 % before
+and 3.1 % after. `task-wet-03` (item 7) went from 1 / 3 to 3 / 3 on Haiku. What still errors:
+
+- `{}` schema probes, mostly Sonnet.
+- The ambiguous "Lobith". The error lists both codes, and the next call succeeds.
+- Guesses with no clear target, such as `query` on `cbs_population` or `rechtspraak_search`. The hint lists the
+  parameters.
+
+Strict input also turns some silent drops into errors. A guess that used to be ignored now costs one refused call,
+but it no longer runs with a wrong scope.
+
+Two control runs were also made:
+
+- No harm: Haiku `mcp` on all 35 cases, 1 run, gave 35 / 35 correct, 3.31 calls per run and 11.2 % errored calls.
+- The skill arm on the 22 cases, Haiku, 3 runs, gave 66 / 66 correct. On the 17 cases with a baseline it went from
+  47 / 51 to 51 / 51, with 2.98 to 3.14 calls per run and 7.2 % to 8.8 % errored calls. That is noise, not harm.
+
+`evals/baseline-tasks.json` now holds the latest runs per case and arm. The rerun cases replace their baseline runs,
+and the other cases keep theirs. Sonnet's `skill` arm was not rerun, so it has no runs on the 5 new cases.
+
 ### Headline
 
 | | Haiku `mcp` | Haiku `skill` | Sonnet `mcp` | Sonnet `skill` |

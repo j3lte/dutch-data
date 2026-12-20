@@ -9,10 +9,12 @@ import { cql2 } from "../../../src/sources/overheid/ogc.ts";
 import { socrataUrl } from "../../../src/sources/overheid/socrata.ts";
 import { boundJson, boundRows, uniformRows } from "../../../src/lib/output.ts";
 import {
+  type Agg,
   condFilter,
   createSink,
   localQuery,
   matches,
+  type Order,
   parseAgg,
   parseCond,
   parseFilters,
@@ -66,6 +68,16 @@ describe("filter / agg / order parsing", () => {
     expect(parseOrder("Aantal ontvangen in opvang desc")).toEqual({ veld: "Aantal ontvangen in opvang", desc: true });
     expect(parseOrder("naam")).toEqual({ veld: "naam", desc: false });
     expect(parseOrder("naam ASC")).toEqual({ veld: "naam", desc: false });
+  });
+  test.each<[string, string, Agg | undefined, string[] | undefined, Order | undefined]>([
+    ["count with a count agg", "count", { fn: "count" }, ["kleur"], { veld: "aantal", desc: false }],
+    ["count desc, any case", "Count DESC", { fn: "count" }, ["kleur"], { veld: "aantal", desc: true }],
+    ["count without agg but grouped (count is the default)", "count desc", undefined, ["kleur"], { veld: "aantal", desc: true }],
+    ["count as a group column stays a field", "count desc", { fn: "count" }, ["count"], { veld: "count", desc: true }],
+    ["count with a sum agg stays a field", "count", { fn: "sum", veld: "x" }, ["kleur"], { veld: "count", desc: false }],
+    ["count without group stays a field", "count", { fn: "count" }, undefined, { veld: "count", desc: false }],
+  ])("order %s means aantal", (_, text, agg, group, expected) => {
+    expect(parseOrder(text, agg, group)).toEqual(expected);
   });
   test("ckan params: query string or space separated, values keep spaces and commas", () => {
     expect(parseParams("q=open data&rows=5&fl=name,title")).toEqual({ q: "open data", rows: "5", fl: "name,title" });

@@ -217,9 +217,25 @@ describe("runTool", () => {
       handler: (input) => Effect.succeed({ name: input.name, limit: input.limit }),
     });
 
-    test("decodes with defaults; unknown properties are ignored", async () => {
-      const out = await runTest(runTool(echo, { name: "ab", extra: true }, CLI));
+    test("decodes with defaults", async () => {
+      const out = await runTest(runTool(echo, { name: "ab" }, CLI));
       expect(out).toEqual({ text: formatResult({ name: "ab", limit: 20 }, "toon"), stale: [], isError: false });
+    });
+
+    test("an unknown property is refused, with a hint on the parameter names", async () => {
+      const out = await runTest(runTool(echo, { name: "ab", extra: true }, CLI));
+      expect(out.isError).toBe(true);
+      expect(out.text).toStartWith("invalid input:\n  extra: ");
+      expect(out.text).toEndWith("\n`extra` is not a parameter of this tool. Parameters: name, limit.");
+    });
+
+    test("a common alias is renamed before decoding; an alias next to its parameter is refused with a hint", async () => {
+      const table = fake({ name: "fake_table", parameters: Schema.Struct({ table: str("Table.") }), handler: (i) => Effect.succeed(i) });
+      const ok = await runTest(runTool(table, { id: "85036NED" }, CLI));
+      expect(ok).toEqual({ text: formatResult({ table: "85036NED" }, "toon"), stale: [], isError: false });
+      const both = await runTest(runTool(table, { table: "a", id: "b" }, CLI));
+      expect(both.isError).toBe(true);
+      expect(both.text).toEndWith("\n`id` is another name for `table`: send only `table`.");
     });
 
     test("a bad field: ToolInputError naming the field and the reason", async () => {

@@ -42,6 +42,13 @@ describe("seriesPeriod", () => {
     expect(seriesPeriod("meting", "2026-12-01", undefined, NOW).tot).toBe("2026-12-02T00:00:00.000+01:00");
     expect(seriesPeriod("meting", undefined, "2026-12-02", NOW).van).toBe("2026-12-01T00:00:00.000+01:00");
   });
+  test("the same date for van and tot is that whole day (tot is exclusive), also on a 23-hour DST day", () => {
+    expect(seriesPeriod("meting", "2026-12-01", "2026-12-01", NOW)).toEqual({ van: "2026-12-01T00:00:00.000+01:00", tot: "2026-12-02T00:00:00.000+01:00" });
+    expect(seriesPeriod("meting", "2026-03-29", "2026-03-29", NOW)).toEqual({ van: "2026-03-29T00:00:00.000+01:00", tot: "2026-03-30T00:00:00.000+02:00" });
+  });
+  test("the same date-time for van and tot stays an error", () => {
+    expect(() => seriesPeriod("meting", "2026-12-01T10:00", "2026-12-01T10:00", NOW)).toThrow(ToolInputError);
+  });
   test("impossible date-times are refused, never a defect or a silent roll-over", () => {
     for (const bad of ["2026-01-01T25:00", "2026-01-01T10:61", "2026-02-30T10:00"]) expect(() => seriesPeriod("meting", bad, undefined, NOW)).toThrow(ToolInputError);
   });

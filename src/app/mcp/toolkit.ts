@@ -6,6 +6,7 @@
 import { Context, Effect, Layer, Schema } from "effect";
 import { McpProtocol, McpSchema, McpServer, Tool, Toolkit } from "effect/ai";
 import { enumHints } from "../../core/enum-hint.ts";
+import { normalizeArgs, paramHints } from "../../core/param-alias.ts";
 import { runTool } from "../../core/runner.ts";
 import type { Config } from "../../core/config.ts";
 import type { Source, ToolDef, ToolServices } from "../../core/tool.ts";
@@ -29,13 +30,20 @@ const Success = Schema.Struct({ text: Schema.String, stale: Schema.Array(Schema.
 
 type Content = Array<{ type: "text"; text: string }>;
 
-/** How the instructions name a source; a source missing here is named by its `name`. */
+/**
+ * One line per source: what it covers, in a few words. A client without skills has only this to route by; the
+ * distinction that went wrong is named (registered road accidents are Rijkswaterstaat BRON, not CBS). A source missing
+ * here is named by its `name`.
+ */
 const SOURCE_PHRASE: Record<string, string> = {
-  cbs: "CBS StatLine statistics",
-  politie: "Politie crime data",
-  tk: "Tweede Kamer (parliament)",
-  rechtspraak: "Rechtspraak (court rulings)",
-  overheid: "data.overheid.nl",
+  cbs: "CBS StatLine: official statistics (population, economy, income, housing, neighbourhoods).",
+  politie: "Politie: registered crime and nuisance per area, wanted and missing persons, police news.",
+  tk: "Tweede Kamer: MPs, parties, votes, motions, documents, debates.",
+  rechtspraak: "Rechtspraak: published court rulings (ECLI) and judges.",
+  wetten: "wetten.overheid.nl: Dutch law text in force, per artikel and date.",
+  rws: "Rijkswaterstaat: water levels, registered road accidents (BRON, not CBS), roads, bridges, locks.",
+  ndw: "NDW: traffic jams, roadworks and matrix signs now.",
+  overheid: "data.overheid.nl: other government datasets and APIs (RDW, KNMI, PDOK, Kiesraad).",
 };
 
 const META_ID = "dutch-data";
@@ -49,32 +57,27 @@ const READING =
   "Zero results without isError is a real empty answer, not a failure. A `fout` field marks one part that failed " +
   "(a bijlage, a video, an unknown ECLI); the rest of that result is valid.";
 
-function joinList(items: readonly string[]): string {
-  if (items.length <= 1) return items.join("");
-  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
-}
-
 /**
  * Server instructions naming only what this config enables: a model told about a source or raw tool it can't call
  * wastes turns looking for it.
  */
 export function instructions(config: Config, list: readonly Source[] = sources): string {
-  const names = enabledSources(config, list)
+  const lines = enabledSources(config, list)
     .filter((s) => s.id !== META_ID)
-    .map((s) => SOURCE_PHRASE[s.id] ?? s.name);
+    .map((s) => `- ${SOURCE_PHRASE[s.id] ?? s.name}`);
   const raw = enabledTools(config, list)
     .filter((t) => t.raw)
     .map((t) => t.name);
   let text =
-    `Dutch public data: ${joinList(names)}. Never quote figures from memory: query them and cite the table id, ECLI or ` +
-    "document id the tools return. Results are TOON unless configured as JSON; long texts follow under a `--- path ---` header.";
+    `Dutch public data:\n${lines.join("\n")}\nNever answer figures, law text, rulings or votes from memory: query them ` +
+    "and cite the table id, ECLI, artikel or document id the tools return. Results are TOON unless configured as JSON; long texts follow under a `--- path ---` header.";
   if (raw.length) text += ` The raw passthroughs (${raw.join(", ")}) are only for queries the specific tools don't cover.`;
   return text + READING;
 }
 
 /**
  * McpServer needs an object root, and an empty `Schema.Struct` encodes as "anything but null": a tool without
- * parameters takes any object (`{"type":"object"}`), its keys ignored like unknown properties elsewhere.
+ * parameters takes any object (`{"type":"object"}`). A record accepts every key, so strict mode (below) leaves it open.
  */
 const NoParams = Schema.Record(Schema.String, Schema.Unknown);
 
@@ -82,7 +85,9 @@ function makeTool(def: ToolDef) {
   const parameters = Object.keys(def.parameters.fields).length === 0 ? NoParams : def.parameters;
   const tool = Tool.make(def.name, { description: def.description, parameters, success: Success, failure: ToolCallFailed })
     .annotate(Tool.Readonly, true)
-    .annotate(Tool.OpenWorld, true);
+    .annotate(Tool.OpenWorld, true)
+    // strict: McpServer decodes with onExcessProperty "error", so a guessed parameter name is refused, not ignored
+    .annotate(Tool.Strict, true);
   const loaded = def.alwaysLoad ? tool.annotate(Tool.Meta, { "anthropic/alwaysLoad": true }) : tool;
   return def.title === undefined ? loaded : loaded.annotate(Tool.Title, def.title);
 }
@@ -96,10 +101,13 @@ const PROPERTY_MAPS = new Set(["properties", "patternProperties", "$defs", "defi
  */
 const VERBATIM = new Set(["const", "default", "enum", "examples", "not"]);
 
-/** True for a keyword that only restates what a client assumes anyway. */
-function restatesDefault(key: string, value: unknown): boolean {
+/**
+ * True for a keyword that only restates what a client assumes anyway. `strict` also covers `additionalProperties:
+ * false`, which strict mode adds to every object of a tool's schema.
+ */
+function restatesDefault(key: string, value: unknown, strict: boolean): boolean {
   return (
-    (key === "additionalProperties" && value === true) ||
+    (key === "additionalProperties" && (value === true || (strict && value === false))) ||
     (key === "minLength" && value === 1) ||
     (key === "maximum" && value === Number.MAX_SAFE_INTEGER)
   );
@@ -112,15 +120,20 @@ function restatesDefault(key: string, value: unknown): boolean {
  * refused and an unknown key ignored exactly as before.
  */
 export function slimSchema(schema: unknown): unknown {
-  if (Array.isArray(schema)) return schema.map(slimSchema);
+  return slim(schema, false);
+}
+
+/** {@link slimSchema}, and with `strict` also without the `additionalProperties: false` that strict mode adds. */
+function slim(schema: unknown, strict: boolean): unknown {
+  if (Array.isArray(schema)) return schema.map((s) => slim(s, strict));
   if (typeof schema !== "object" || schema === null) return schema;
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(schema)) {
-    if (restatesDefault(key, value)) continue;
+    if (restatesDefault(key, value, strict)) continue;
     if (VERBATIM.has(key)) out[key] = value;
     else out[key] = PROPERTY_MAPS.has(key) && typeof value === "object" && value !== null
-      ? Object.fromEntries(Object.entries(value).map(([name, s]) => [name, slimSchema(s)]))
-      : slimSchema(value);
+      ? Object.fromEntries(Object.entries(value).map(([name, s]) => [name, slim(s, strict)]))
+      : slim(value, strict);
   }
   return out;
 }
@@ -153,7 +166,7 @@ function slimHints(a: McpSchema.Tool["annotations"]): Record<string, boolean> {
  * directly. A test reads the real tools/list, so an effect upgrade that changes this shows up there.
  */
 export function slimTool(tool: McpSchema.Tool): McpSchema.Tool {
-  const fields = { ...tool, annotations: slimHints(tool.annotations), inputSchema: slimSchema(tool.inputSchema) };
+  const fields = { ...tool, annotations: slimHints(tool.annotations), inputSchema: slim(tool.inputSchema, true) };
   return Object.assign(Object.create(Object.getPrototypeOf(tool) as object) as McpSchema.Tool, fields);
 }
 
@@ -163,6 +176,11 @@ type Registration = Parameters<Context.Service.Shape<typeof McpServer.McpServer>
 type Handle = Registration["handle"];
 type Handled = Effect.Success<ReturnType<Handle>>;
 
+/** Hint lines for a failed decode: wrong enum values, then parameter names. Computed on the failure path only. */
+function failureHints(schema: unknown, payload: unknown): string[] {
+  return [...enumHints(schema, payload), ...paramHints(schema, payload)];
+}
+
 /**
  * A failed decode on the 2025-11-25 path: a CallToolResult with isError whose first text is McpServer's own
  * "Invalid parameters for tool" message. Our runner's failures never start with it, so they pass through.
@@ -171,25 +189,30 @@ function withResultHint(result: Handled, schema: unknown, payload: unknown): Han
   if (!(result instanceof McpSchema.CallToolResult) || !result.isError) return result;
   const [first, ...rest] = result.content;
   if (first?.type !== "text" || !first.text.startsWith(INVALID_PREFIX)) return result;
-  const hints = enumHints(schema, payload);
+  const hints = failureHints(schema, payload);
   if (hints.length === 0) return result;
   return new McpSchema.CallToolResult({ ...result, content: [{ ...first, text: `${first.text}\n${hints.join("\n")}` }, ...rest] });
 }
 
 /** The 2025-06-18 path: McpServer answers the failed decode as a JSON-RPC InvalidParams error. */
 function withErrorHint(error: McpSchema.InvalidParams, schema: unknown, payload: unknown): McpSchema.InvalidParams {
-  const hints = enumHints(schema, payload);
+  const hints = failureHints(schema, payload);
   if (hints.length === 0) return error;
   return new McpSchema.InvalidParams({ ...error, message: `${error.message}\n${hints.join("\n")}` });
 }
 
-/** `handle` with a did-you-mean line added to a failed parameter decode; hints are computed on that path only. */
+/**
+ * `handle` with the common parameter aliases applied before the decode, and hint lines added to a failed parameter
+ * decode (on the normalized input, so a hint names what the decoder saw).
+ */
 function hintedHandle(handle: Handle, schema: unknown): Handle {
-  return (payload) =>
-    handle(payload).pipe(
-      Effect.map((result) => withResultHint(result, schema, payload)),
-      Effect.mapError((error) => (error instanceof McpSchema.InvalidParams ? withErrorHint(error, schema, payload) : error)),
+  return (payload) => {
+    const normalized = normalizeArgs(schema, payload) as typeof payload;
+    return handle(normalized).pipe(
+      Effect.map((result) => withResultHint(result, schema, normalized)),
+      Effect.mapError((error) => (error instanceof McpSchema.InvalidParams ? withErrorHint(error, schema, normalized) : error)),
     );
+  };
 }
 
 /**

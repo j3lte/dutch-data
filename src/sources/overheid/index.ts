@@ -97,8 +97,10 @@ const queryTool = defineTool({
   title: "Query a dataset through its own API",
   description:
     "Rows from one dataset via its own API: Socrata (RDW), ArcGIS, OGC API (PDOK), WFS or CSV. Call `schema: true` " +
-    "first: field names differ per source. Several resources/layers: pass `resource`/`layer` (the error lists them). " +
-    "Returns request (cite it), totaal, rijen; Socrata/CSV values are strings.",
+    "first when you don't know the field names (they differ per source). Several resources/layers: pass `resource`/`layer` (the error lists them). " +
+    "Returns request (cite it), totaal, rijen; Socrata/CSV values are strings. Example, Teslas first registered in 2019: " +
+    "dataset 'm9d7-ebf2', filter ['merk=TESLA','voertuigsoort=Personenauto','datum_eerste_toelating>=20190101'," +
+    "'datum_eerste_toelating<20200101'], count true.",
   parameters: Schema.Struct({
     dataset: str("Catalog name or URL, RDW 4x4 id ('m9d7-ebf2'), or endpoint URL.", { min: 1 }),
     schema: optBool("Fields and types instead of rows."),
@@ -109,8 +111,8 @@ const queryTool = defineTool({
     where: optStr("Native filter: SoQL (Socrata) or SQL (ArcGIS)."),
     select: optStrList("Columns to return."),
     group: optStrList("Group by columns."),
-    agg: optStr("With group/count: 'count' or 'sum|avg|min|max:veld'."),
-    order: optStr("'veld' or 'veld desc'."),
+    agg: optStr("With group/count: 'count' (column `aantal`) or 'sum|avg|min|max:veld' (column `<fn>_<veld>`)."),
+    order: optStr("'veld' or 'veld desc'; order a count by `aantal`."),
     limit: intDefault("Rows to return.", 25, { min: 1, max: 1000 }),
     offset: optInt("Rows to skip; OGC API: offset + limit ≤ 10 000.", { min: 0 }),
     count: optBool("Only count matches (`totaal`)."),

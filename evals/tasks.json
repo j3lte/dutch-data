@@ -1285,5 +1285,184 @@
         "11.1"
       ]
     ]
+  },
+  {
+    "id": "task-ovh-04",
+    "vraag": "Welke kleur komt het vaakst voor bij de Tesla-personenauto's in het kentekenregister van de RDW, en hoeveel van die auto's hebben die kleur?",
+    "skills": [
+      "overheid-data"
+    ],
+    "expect": {
+      "ids": [
+        "/\\b(wit|white)\\b/i"
+      ],
+      "values": [
+        {
+          "value": 43384,
+          "tolerance": 1500
+        }
+      ],
+      "tools": [
+        "overheid_query",
+        "overheid_get"
+      ]
+    },
+    "check": [
+      [
+        "overheid",
+        "query",
+        "m9d7-ebf2",
+        "--filter",
+        "merk=TESLA",
+        "--filter",
+        "voertuigsoort=Personenauto",
+        "--group",
+        "eerste_kleur",
+        "--agg",
+        "count",
+        "--order",
+        "aantal desc",
+        "--limit",
+        "3"
+      ]
+    ]
+  },
+  {
+    "id": "task-politie-04",
+    "vraag": "Hoeveel diefstallen uit of vanaf motorvoertuigen registreerde de politie in 2024 per 1000 inwoners in de gemeenten Groningen en Leeuwarden?",
+    "skills": [
+      "politie-data"
+    ],
+    "expect": {
+      "values": [
+        {
+          "value": 2.26,
+          "tolerance": 0.03
+        },
+        {
+          "value": 0.68,
+          "tolerance": 0.03
+        }
+      ],
+      "tools": [
+        "politie_crimes",
+        "politie_ranking",
+        "politie_trend",
+        "politie_raw"
+      ]
+    },
+    "check": [
+      [
+        "politie",
+        "crimes",
+        "--regions",
+        "Groningen,Leeuwarden",
+        "--level",
+        "gemeente",
+        "--period",
+        "2024",
+        "--category",
+        "1.2.1",
+        "--per-inhabitant"
+      ]
+    ]
+  },
+  {
+    "id": "task-rws-04",
+    "vraag": "Wat was op 1 december 2024 de hoogste en de laagste gemeten waterstand bij Vlissingen, in cm ten opzichte van NAP?",
+    "skills": [
+      "rws"
+    ],
+    "expect": {
+      "values": [
+        {
+          "value": 225,
+          "tolerance": 2
+        },
+        {
+          "value": -187,
+          "tolerance": 2
+        }
+      ],
+      "tools": [
+        "rws_water_series",
+        "rws_raw"
+      ]
+    },
+    "check": [
+      [
+        "rws",
+        "water-series",
+        "Vlissingen",
+        "--grootheid",
+        "WATHTE",
+        "--van",
+        "2024-12-01",
+        "--tot",
+        "2024-12-02",
+        "--samenvatting"
+      ]
+    ]
+  },
+  {
+    "id": "task-rws-05",
+    "vraag": "Hoeveel geregistreerde verkeersongevallen met een dodelijke afloop waren er in 2024 in de provincie Gelderland?",
+    "skills": [
+      "rws"
+    ],
+    "expect": {
+      "values": [
+        {
+          "value": 83
+        }
+      ],
+      "tools": [
+        "rws_accident_count",
+        "rws_accidents",
+        "rws_raw"
+      ]
+    },
+    "check": [
+      [
+        "rws",
+        "accident-count",
+        "--jaar",
+        "2024",
+        "--provincie",
+        "Gelderland",
+        "--afloop",
+        "dodelijk"
+      ]
+    ]
+  },
+  {
+    "id": "task-wet-04",
+    "vraag": "Welk artikel van het Wetboek van Strafrecht stelt diefstal strafbaar, en wat is de hoogste gevangenisstraf die erop staat?",
+    "skills": [
+      "wetten"
+    ],
+    "expect": {
+      "ids": [
+        "/art(ikel|\\.)?\\W{0,4}310\\b/i"
+      ],
+      "values": [
+        {
+          "value": 4
+        }
+      ],
+      "tools": [
+        "wetten_text",
+        "wetten_search",
+        "wetten_raw"
+      ]
+    },
+    "check": [
+      [
+        "wetten",
+        "text",
+        "Sr",
+        "310"
+      ]
+    ]
   }
 ]
