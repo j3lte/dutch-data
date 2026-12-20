@@ -16,7 +16,7 @@ const cases = [task("task-cbs-01", ["cbs-data"]), task("task-rs-01", ["rechtspra
 function r(over: Partial<TaskResult>): TaskResult {
   return {
     id: "task-cbs-01",
-    arm: "natural",
+    arm: "mcp",
     run: 1,
     model: "m",
     einde: "klaar",
@@ -51,7 +51,7 @@ const results: TaskResult[] = [
 ];
 
 describe("summariseArm", () => {
-  const s = summariseArm(results.filter((x) => x.arm === "natural"), cases);
+  const s = summariseArm(results.filter((x) => x.arm === "mcp"), cases);
 
   test("verdict counts and rate", () => {
     expect(s).toMatchObject({ runs: 6, correct: 2, wrong: 2, noValue: 1, notFinished: 1 });
@@ -88,11 +88,11 @@ describe("summariseTasks / renderTaskMarkdown", () => {
 
   test("arm difference", () => {
     expect(sum.arms.skill.runs).toBe(1);
-    expect(sum.difference).toMatchObject({ natural: { correct: 2, runs: 6 }, skill: { correct: 1, runs: 1 } });
+    expect(sum.difference).toMatchObject({ mcp: { correct: 2, runs: 6 }, skill: { correct: 1, runs: 1 } });
   });
 
   test("per case rows", () => {
-    const row = sum.perCase.find((c) => c.id === "task-cbs-01" && c.arm === "natural");
+    const row = sum.perCase.find((c) => c.id === "task-cbs-01" && c.arm === "mcp");
     expect(row).toMatchObject({ correct: 1, runs: 4 });
   });
 
@@ -101,8 +101,14 @@ describe("summariseTasks / renderTaskMarkdown", () => {
     for (const h of ["## Summary per arm", "## Per case", "## Arm difference", "task-cbs-01"]) expect(md).toContain(h);
   });
 
+  test("skill rows are n/a in the mcp column only", () => {
+    const md = renderTaskMarkdown(sum);
+    expect(md).toContain("| expected skill loaded before the first tool | n/a | 1 |");
+    expect(md).toContain("skill minus mcp");
+  });
+
   test("no difference with one arm only", () => {
-    const only = summariseTasks(results.filter((x) => x.arm === "natural"), cases);
+    const only = summariseTasks(results.filter((x) => x.arm === "mcp"), cases);
     expect(only.difference).toBeNull();
     expect(renderTaskMarkdown(only)).toContain("one arm only");
   });

@@ -24,7 +24,7 @@ describe("parseCli in task mode", () => {
 
   test("--arm", () => {
     expect(parseCli(["--set", "tasks", "--arm", "skill"]).arm).toBe("skill");
-    expect(parseCli(["--arm", "natural"]).arm).toBe("natural");
+    expect(parseCli(["--arm", "mcp"]).arm).toBe("mcp");
     expect(() => parseCli(["--arm", "both"])).toThrow();
   });
 
@@ -49,8 +49,8 @@ describe("expandTaskRuns", () => {
   const one = [tasks[0] as TaskCase];
   const key = (j: { id: string; arm: string; run: number }): string => `${j.id}#${j.arm}#${j.run}`;
   test("both arms by default, per run", () => {
-    expect(expandTaskRuns(one, 2, ["natural", "skill"], new Set()).map(key)).toEqual([
-      "task-cbs-01#natural#1", "task-cbs-01#skill#1", "task-cbs-01#natural#2", "task-cbs-01#skill#2",
+    expect(expandTaskRuns(one, 2, ["mcp", "skill"], new Set()).map(key)).toEqual([
+      "task-cbs-01#mcp#1", "task-cbs-01#skill#1", "task-cbs-01#mcp#2", "task-cbs-01#skill#2",
     ]);
   });
   test("one arm and resume keys", () => {
@@ -60,7 +60,7 @@ describe("expandTaskRuns", () => {
 });
 
 describe("carryOverTasks", () => {
-  const r = (id: string): TaskResult => ({ id, arm: "natural", run: 1 }) as TaskResult;
+  const r = (id: string): TaskResult => ({ id, arm: "mcp", run: 1 }) as TaskResult;
   const report = { meta: { model: "m", runs: 1, set: "tasks" }, results: [r("task-cbs-01"), r("gone")] };
   const known = new Set(["task-cbs-01"]);
   test("keeps known ids", () => expect(carryOverTasks(report, "m", known).map((x) => x.id)).toEqual(["task-cbs-01"]));

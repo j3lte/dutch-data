@@ -313,7 +313,7 @@ Trigger and routing runs stop at the first tool call. Task mode lets the run fin
 dutch-data tools really run, and the final answer is graded by code against expected ids and numbers.
 
 ```sh
-bun run eval:skills --set tasks [--arm natural|skill] [--model <id>] [--runs <n>] [--skill <name>] [--ids a,b]
+bun run eval:skills --set tasks [--arm mcp|skill] [--model <id>] [--runs <n>] [--skill <name>] [--ids a,b]
 ```
 
 Flags work as above, with these differences: `--set tasks` selects `evals/tasks.json` (`--set all` still means
@@ -321,14 +321,23 @@ triggers and routing only); `--skill` selects tasks whose `skills` contain it; `
 `--arm` runs one arm only (default: both). The resume key is `<id>#<arm>#<run>`, and the printed resume command keeps
 `--set tasks`.
 
-Arms. Both use the trigger argv with `--allowed-tools "Skill ToolSearch Read Glob Grep mcp__plugin_dutch-data_dutch-data"`.
-Arm `skill` also passes `--append-system-prompt` with exactly:
+Arms. Both allow `--allowed-tools "Skill ToolSearch Read Glob Grep mcp__plugin_dutch-data_dutch-data"`.
+
+- `mcp`: the dutch-data MCP server alone, no plugin, so no dutch-data skills. The argv is the trigger argv with
+  `--plugin-dir <repo>` replaced by `--mcp-config <file>` (not `--strict-mcp-config`: without it the tool list equals
+  the plugin run's). The runner writes the config once per session into a temp dir and removes it at the end:
+  `bun dist/dutch-data.js mcp` with `OUTPUT_FORMAT=toon`, `RAW_TOOLS=true`, `SOURCES=` (the plugin's `userConfig`
+  defaults). The server is named `plugin_dutch-data_dutch-data` on purpose: Claude Code then names its tools exactly
+  `mcp__plugin_dutch-data_dutch-data__<tool>`, as in the plugin run, so parsing and grading need no change. It needs
+  `dist/dutch-data.js` (`bun run build`) and `bun` on the PATH.
+- `skill`: the plugin (server plus all skills) and `--append-system-prompt` with exactly:
 
 ```
 Before you use a dutch-data tool, load the dutch-data skill that matches the question.
 ```
 
-Arm `natural` adds nothing. Run both arms to measure what that one line changes.
+Run both arms to measure what the skills and that one line add to the bare tools. The skill-timing rows of the report
+are `n/a` for the `mcp` arm.
 
 Recorded per run: the ordered tool calls (name, error or not), the plugin skills loaded and whether each came before
 the first dutch-data call, the number of dutch-data calls and how many errored, the raw tools used (`*_raw`,
@@ -341,6 +350,8 @@ Grading (`scripts/evals/grade.ts`, no model judge):
   and thin spaces, decimals, a minus, `%` ignored) and scale words (`miljoen`, `miljard`, `duizend`, `million`,
   `billion`, `thousand`, `mln`, `mld`) give extra readings. A value matches when some reading lies within its
   `tolerance` (default: exact).
+- Matching is lenient: every plain digit run in the answer is also a candidate on its own (`1.234` yields 1234, 1.234,
+  1 and 234). A tiny expected value such as 3 is therefore a weak check; prefer larger values or add an id.
 - An id matches as a case-insensitive substring (whitespace collapsed), or as a regex when written `/…/flags`.
 - `idsOk`: at least one id matches (true without ids). `valuesOk`: every value matches. `toolsOk`: at least one
   expected tool was called.
@@ -351,9 +362,16 @@ Grading (`scripts/evals/grade.ts`, no model judge):
   Following is reported separately and never changes the verdict.
 
 One cache directory is shared by all runs of a session (`dd-eval-tasks-cache-*` in the temp dir, removed at the end),
-so repeated runs do not repeat upstream requests. Isolation is checked on every run as in the other modes, and a file
-left in the run's temp cwd also counts as a problem; the runner stops at the first one (exit 1). A usage limit gives
-exit 2 and a resume command.
+so repeated runs do not repeat upstream requests. It is the only place a run may write: each run's temp `cwd` must stay
+empty, and a file left there is an isolation problem.
+
+Isolation is checked on every run and the runner stops at the first problem (exit 1). The `skill` arm uses the same
+check as the other modes. The `mcp` arm uses a variant (`checkMcpArmIsolation`): exactly one MCP server,
+`plugin_dutch-data_dutch-data`, connected; no external plugin; no skill starting with `dutch-data:`; no foreign
+namespaced skill, personal skill, memory path or hook event. For both arms, every `mcp__*` tool in the init message must
+start with `mcp__plugin_dutch-data_dutch-data__` or be Claude Code's own `mcp__claude-code-remote__` (a built-in
+present in both arms, not allowed by `--allowed-tools`); a claude.ai connector tool, for example, is a problem. A usage
+limit gives exit 2 and a resume command.
 
 `bun run eval:tasks:verify [--ids a,b]` runs every case's `check` commands with `node dist/dutch-data.js` (live
 requests, one at a time, temp cache) and reports `ok` or `DRIFT` with what is missing; exit 1 on drift. It tests that

@@ -44,7 +44,7 @@ function perCase(results: readonly TaskResult[]): TaskModelBaseline["perCase"] {
 
 function buildModel(results: readonly TaskResult[], cases: readonly TaskCase[]): TaskModelBaseline {
   const arm = (a: Arm): ArmSummary => roundSummary(summariseArm(results.filter((r) => r.arm === a), cases));
-  return { arms: { natural: arm("natural"), skill: arm("skill") }, perCase: perCase(results) };
+  return { arms: { mcp: arm("mcp"), skill: arm("skill") }, perCase: perCase(results) };
 }
 
 function checkReports(reports: readonly TaskReport[]): void {

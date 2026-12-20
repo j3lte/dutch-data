@@ -4,9 +4,9 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { CliOptions, StopKind, StopState } from "../eval-skills.ts";
-import { runCase, taskArgs } from "./claude.ts";
+import { mcpConfigJson, runCase, taskArgs } from "./claude.ts";
 import { gradeRun } from "./grade.ts";
-import { checkIsolation } from "./isolation.ts";
+import { checkIsolation, checkMcpArmIsolation, checkToolNames } from "./isolation.ts";
 import { LIMIT_TEXT } from "./limit.ts";
 import { pluginSkillNames, type LoadedSets } from "./sets.ts";
 import { ARMS, renderTaskMarkdown, summariseTasks, type Arm, type TaskResult } from "./task-score.ts";
@@ -83,6 +83,7 @@ interface Context {
   pluginSkills: ReadonlySet<string>;
   personalSkills: ReadonlySet<string>;
   cacheDir: string;
+  mcpConfig: string;
   stop: StopState;
   transcriptDir: string | null;
   noInit: number;
@@ -103,13 +104,21 @@ function saveTranscript(ctx: Context, job: TaskJob, lines: readonly string[]): v
 
 type Outcome = Awaited<ReturnType<typeof runCase>>;
 
+function isolationProblems(ctx: Context, arm: Arm, t: ReturnType<typeof parseTranscript>): string[] {
+  const base =
+    arm === "mcp"
+      ? checkMcpArmIsolation(t, { personalSkills: ctx.personalSkills })
+      : checkIsolation(t, { pluginSkills: ctx.pluginSkills, personalSkills: ctx.personalSkills });
+  return t.init ? [...base, ...checkToolNames(t.init)] : base;
+}
+
 /** True when the run must not count: polluted (stop, exit 1) or a limit was hit (stop, exit 2). */
 function checkStop(ctx: Context, job: TaskJob, outcome: Outcome): boolean {
   const t = parseTranscript(outcome.lines, ctx.pluginSkills);
   const label = `${job.id} (${job.arm})`;
   ctx.noInit = t.init !== null ? 0 : ctx.noInit + 1;
   if (ctx.noInit >= NO_INIT_LIMIT) stopRun(ctx, "start", `claude did not start (${label}): ${outcome.stderr.trim().slice(0, 500) || "no stderr"}`);
-  const problems = checkIsolation(t, { pluginSkills: ctx.pluginSkills, personalSkills: ctx.personalSkills });
+  const problems = isolationProblems(ctx, job.arm, t);
   if (outcome.cwdFiles.length > 0) problems.push(`files left in the cwd: ${outcome.cwdFiles.join(", ")}`);
   if (problems.length > 0 && t.init !== null) {
     stopRun(ctx, "isolation", `isolation problem on ${label}`, problems.map((p) => `${label}: ${p}`));
@@ -162,7 +171,7 @@ async function runTaskJob(job: TaskJob, ctx: Context): Promise<TaskResult | null
     model: ctx.o.model,
     pluginDir: root,
     timeoutMs: ctx.o.timeoutSeconds * 1000,
-    args: taskArgs(ctx.o.model, root, job.arm),
+    args: taskArgs(ctx.o.model, root, job.arm, ctx.mcpConfig),
     stopAtTool: false,
     cacheDir: ctx.cacheDir,
   });
@@ -190,7 +199,7 @@ function writeReports(ctx: Context, results: TaskResult[], stamp: string): strin
     concurrency: o.concurrency,
     claudeVersion: deps.claudeVersion(),
     set: "tasks",
-    argv: { natural: ["claude", ...taskArgs(o.model, deps.root, "natural")], skill: ["claude", ...taskArgs(o.model, deps.root, "skill")] },
+    argv: { mcp: ["claude", ...taskArgs(o.model, deps.root, "mcp")], skill: ["claude", ...taskArgs(o.model, deps.root, "skill")] },
   };
   writeFileSync(`${base}.json`, `${JSON.stringify({ meta, results }, null, 2)}\n`);
   writeFileSync(`${base}.md`, md);
@@ -216,6 +225,9 @@ function loadResumed(o: CliOptions, known: ReadonlySet<string>, root: string): T
 async function execute(o: CliOptions, deps: TaskDeps, cases: TaskCase[], jobs: TaskJob[], carried: TaskResult[], args: readonly string[]): Promise<number> {
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const cacheDir = mkdtempSync(join(tmpdir(), "dd-eval-tasks-cache-"));
+  const mcpDir = mkdtempSync(join(tmpdir(), "dd-eval-tasks-mcp-"));
+  const mcpConfig = join(mcpDir, "mcp.json");
+  writeFileSync(mcpConfig, mcpConfigJson(deps.root));
   const ctx: Context = {
     o,
     deps,
@@ -223,6 +235,7 @@ async function execute(o: CliOptions, deps: TaskDeps, cases: TaskCase[], jobs: T
     pluginSkills: pluginSkillNames(deps.root),
     personalSkills: deps.personalSkills(),
     cacheDir,
+    mcpConfig,
     stop: { reason: null, kind: null, problems: [] },
     transcriptDir: o.transcripts ? reportBase(o, deps.root, stamp) : null,
     noInit: 0,
@@ -238,6 +251,7 @@ async function execute(o: CliOptions, deps: TaskDeps, cases: TaskCase[], jobs: T
     return EXIT_FOR[ctx.stop.kind];
   } finally {
     rmSync(cacheDir, { recursive: true, force: true });
+    rmSync(mcpDir, { recursive: true, force: true });
   }
 }
 

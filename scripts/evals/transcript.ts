@@ -22,6 +22,8 @@ export interface InitInfo {
   /** null when the init message has no `memory_paths` (auto-memory off). */
   memoryPaths: Record<string, unknown> | null;
   model: string;
+  /** Tool names of the init message (absent when the message has none). */
+  tools?: string[];
 }
 
 export interface Transcript {
@@ -51,7 +53,9 @@ export function objects(v: unknown): Json[] {
 
 function parseInit(msg: Json): InitInfo {
   const mem = msg["memory_paths"];
+  const tools = msg["tools"];
   return {
+    ...(Array.isArray(tools) ? { tools: tools.filter((s): s is string => typeof s === "string") } : {}),
     mcpServers: objects(msg["mcp_servers"]).map((s) => ({ name: str(s["name"]), status: str(s["status"]) })),
     plugins: objects(msg["plugins"]).map((p) => ({ name: str(p["name"]), path: str(p["path"]), source: str(p["source"]) })),
     skills: Array.isArray(msg["skills"]) ? msg["skills"].filter((s): s is string => typeof s === "string") : [],

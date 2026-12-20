@@ -6,7 +6,7 @@
  *   bun run eval:skills --set triggers --skill wetten --runs 2
  *   bun run eval:skills --resume .claude/docs/evals/<report>.json
  *
- * Flags: --model, --set triggers|routing|all|tasks (task mode: see evals/README.md), --arm natural|skill, --skill, --ids a,b, --limit N, --runs N, --concurrency N,
+ * Flags: --model, --set triggers|routing|all|tasks (task mode: see evals/README.md), --arm mcp|skill, --skill, --ids a,b, --limit N, --runs N, --concurrency N,
  * --timeout <seconds>, --resume <report.json>, --dry-run, --out <dir>, --transcripts (raw stream-json per run). Stops on the first polluted run (isolation
  * problem, exit 1), when claude does not start (exit 1) and on a usage or rate limit (exit 2); what finished is
  * still written.
@@ -77,7 +77,7 @@ function parseSet(raw: string | undefined): CliOptions["set"] {
 }
 
 function parseArm(raw: string | undefined): Arm | undefined {
-  if (raw !== undefined && raw !== "natural" && raw !== "skill") throw new Error("--arm must be natural or skill");
+  if (raw !== undefined && raw !== "mcp" && raw !== "skill") throw new Error("--arm must be mcp or skill");
   return raw;
 }
 

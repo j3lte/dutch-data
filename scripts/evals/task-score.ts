@@ -4,8 +4,8 @@ import type { Verdict } from "./grade.ts";
 import type { CallRecord, SkillLoad } from "./task-transcript.ts";
 import type { TaskCase } from "./tasks.ts";
 
-export type Arm = "natural" | "skill";
-export const ARMS: readonly Arm[] = ["natural", "skill"];
+export type Arm = "mcp" | "skill";
+export const ARMS: readonly Arm[] = ["mcp", "skill"];
 
 export interface TaskResult {
   id: string;
@@ -63,7 +63,7 @@ export interface CaseRow {
 }
 
 export interface Difference {
-  natural: { correct: number; runs: number };
+  mcp: { correct: number; runs: number };
   skill: { correct: number; runs: number };
 }
 
@@ -145,14 +145,14 @@ function caseRows(results: readonly TaskResult[]): CaseRow[] {
 
 export function summariseTasks(results: readonly TaskResult[], cases: readonly TaskCase[]): TaskSummary {
   const by = (arm: Arm): TaskResult[] => results.filter((r) => r.arm === arm);
-  const arms = { natural: summariseArm(by("natural"), cases), skill: summariseArm(by("skill"), cases) };
-  const both = arms.natural.runs > 0 && arms.skill.runs > 0;
+  const arms = { mcp: summariseArm(by("mcp"), cases), skill: summariseArm(by("skill"), cases) };
+  const both = arms.mcp.runs > 0 && arms.skill.runs > 0;
   return {
     arms,
     perCase: caseRows(results),
     difference: both
       ? {
-          natural: { correct: arms.natural.correct, runs: arms.natural.runs },
+          mcp: { correct: arms.mcp.correct, runs: arms.mcp.runs },
           skill: { correct: arms.skill.correct, runs: arms.skill.runs },
         }
       : null,
@@ -173,7 +173,12 @@ function pct(n: number | null): string {
   return n === null ? "-" : `${Math.round(n * 1000) / 10}%`;
 }
 
-const SUMMARY_ROWS: readonly [string, (s: ArmSummary) => string | number][] = [
+/** The skill rows mean nothing for the mcp arm (no plugin, no skills): shown as n/a. */
+function forSkillArm(f: (s: ArmSummary) => number): (s: ArmSummary, arm: Arm) => string | number {
+  return (s, arm) => (arm === "mcp" ? "n/a" : f(s));
+}
+
+const SUMMARY_ROWS: readonly [string, (s: ArmSummary, arm: Arm) => string | number][] = [
   ["runs", (s) => s.runs],
   ["correct", (s) => s.correct],
   ["wrong value", (s) => s.wrong],
@@ -185,9 +190,9 @@ const SUMMARY_ROWS: readonly [string, (s: ArmSummary) => string | number][] = [
   ["runs with an error call", (s) => s.runsWithError],
   ["share of calls that errored", (s) => pct(s.errorCallShare)],
   ["runs using a raw tool", (s) => s.runsWithRaw],
-  ["expected skill loaded before the first tool", (s) => s.skillBefore],
-  ["expected skill loaded late", (s) => s.skillLate],
-  ["expected skill never loaded", (s) => s.skillNever],
+  ["expected skill loaded before the first tool", forSkillArm((s) => s.skillBefore)],
+  ["expected skill loaded late", forSkillArm((s) => s.skillLate)],
+  ["expected skill never loaded", forSkillArm((s) => s.skillNever)],
   ["follow: followed / runs", (s) => `${s.followed}/${s.followRuns}`],
   ["tokens in, mean", (s) => fmt(s.tokensInMean, 0)],
   ["tokens out, mean", (s) => fmt(s.tokensOutMean, 0)],
@@ -196,16 +201,16 @@ const SUMMARY_ROWS: readonly [string, (s: ArmSummary) => string | number][] = [
 function differenceLines(d: Difference | null): string[] {
   if (d === null) return ["Only one arm has runs: no difference to show (one arm only).", ""];
   const rate = (x: { correct: number; runs: number }): number => (x.runs === 0 ? 0 : x.correct / x.runs);
-  const diff = Math.round((rate(d.skill) - rate(d.natural)) * 1000) / 10;
+  const diff = Math.round((rate(d.skill) - rate(d.mcp)) * 1000) / 10;
   return [
-    `skill minus natural: ${diff >= 0 ? "+" : ""}${diff} percentage points`,
-    `(skill ${d.skill.correct}/${d.skill.runs}, natural ${d.natural.correct}/${d.natural.runs})`,
+    `skill minus mcp: ${diff >= 0 ? "+" : ""}${diff} percentage points`,
+    `(skill ${d.skill.correct}/${d.skill.runs}, mcp ${d.mcp.correct}/${d.mcp.runs})`,
     "",
   ];
 }
 
 export function renderTaskMarkdown(s: TaskSummary): string {
-  const summary = table(["", "natural", "skill"], SUMMARY_ROWS.map(([label, f]) => [label, f(s.arms.natural), f(s.arms.skill)]));
+  const summary = table(["", "mcp", "skill"], SUMMARY_ROWS.map(([label, f]) => [label, f(s.arms.mcp, "mcp"), f(s.arms.skill, "skill")]));
   const cases = table(
     ["id", "arm", "correct/runs", "mean calls", "verdicts"],
     s.perCase.map((c) => [c.id, c.arm, `${c.correct}/${c.runs}`, fmt(c.callsMean), c.verdicts]),

@@ -59,11 +59,34 @@ const TASK_TOOLS = "Skill ToolSearch Read Glob Grep mcp__plugin_dutch-data_dutch
 
 export const SKILL_INSTRUCTION = "Before you use a dutch-data tool, load the dutch-data skill that matches the question.";
 
-/** Task-mode argv: the dutch-data tools may run; arm `skill` adds one line to the system prompt (before the variadic flag). */
-export function taskArgs(model: string, pluginDir: string, arm: "natural" | "skill"): string[] {
+/** The server name of the mcp arm: Claude Code names its tools `mcp__<name>__<tool>`, so this keeps the plugin run's names. */
+export const MCP_SERVER_NAME = "plugin_dutch-data_dutch-data";
+
+/** MCP config of the mcp arm: the bundled server alone, with the plugin's user_config defaults. */
+export function mcpConfigJson(root: string): string {
+  const config = {
+    mcpServers: {
+      [MCP_SERVER_NAME]: {
+        command: "bun",
+        args: [join(root, "dist", "dutch-data.js"), "mcp"],
+        env: { OUTPUT_FORMAT: "toon", RAW_TOOLS: "true", SOURCES: "" },
+      },
+    },
+  };
+  return `${JSON.stringify(config, null, 2)}\n`;
+}
+
+/**
+ * Task-mode argv. Arm `skill`: the plugin plus one line in the system prompt (before the variadic flag). Arm `mcp`: no
+ * plugin (so no skills), the server through `--mcp-config <file>` instead of `--plugin-dir`. Not `--strict-mcp-config`.
+ */
+export function taskArgs(model: string, pluginDir: string, arm: "mcp" | "skill", mcpConfig = "<mcp-config>"): string[] {
   const base = claudeArgs(model, pluginDir).slice(0, -2);
-  const prompt = arm === "skill" ? ["--append-system-prompt", SKILL_INSTRUCTION] : [];
-  return [...base, ...prompt, "--allowed-tools", TASK_TOOLS];
+  if (arm === "mcp") {
+    const at = base.indexOf("--plugin-dir");
+    return [...base.slice(0, at), "--mcp-config", mcpConfig, ...base.slice(at + 2), "--allowed-tools", TASK_TOOLS];
+  }
+  return [...base, "--append-system-prompt", SKILL_INSTRUCTION, "--allowed-tools", TASK_TOOLS];
 }
 
 function killGroup(pid: number | undefined, signal: NodeJS.Signals): void {

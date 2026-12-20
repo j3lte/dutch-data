@@ -9,7 +9,7 @@ const cases: TaskCase[] = [
 
 function res(over: Partial<TaskResult>): TaskResult {
   return {
-    id: "task-cbs-01", arm: "natural", run: 1, model: "m", einde: "klaar", ms: 1, calls: [], skills: [], toolCalls: 1, errorCalls: 0,
+    id: "task-cbs-01", arm: "mcp", run: 1, model: "m", einde: "klaar", ms: 1, calls: [], skills: [], toolCalls: 1, errorCalls: 0,
     raw: [], tokens: { in: 10, out: 2 }, costUsd: 0.5, turns: 2, idsOk: true, valuesOk: true, toolsOk: true, followOk: null,
     followCalled: false, verdict: "correct", answer: "SECRET ANSWER /Users/x", ...over,
   };
@@ -17,7 +17,7 @@ function res(over: Partial<TaskResult>): TaskResult {
 
 function report(model: string, date: string, results: TaskResult[]): TaskReport {
   return {
-    meta: { date, model, pluginVersion: "1.0.0", runs: 2, claudeVersion: "9.9", set: "tasks", argv: { natural: ["/Users/x"], skill: [] } },
+    meta: { date, model, pluginVersion: "1.0.0", runs: 2, claudeVersion: "9.9", set: "tasks", argv: { mcp: ["/Users/x"], skill: [] } },
     results,
   };
 }
@@ -38,9 +38,9 @@ describe("buildTaskBaseline", () => {
   });
 
   test("per model, per arm summary and per case [correct, runs]", () => {
-    expect(b.models["aa"]?.arms.natural).toMatchObject({ runs: 2, correct: 1, wrong: 1 });
-    expect(b.models["aa"]?.perCase["task-cbs-01"]).toEqual({ natural: [1, 2] });
-    expect(b.models["zz"]?.perCase["task-cbs-01"]).toEqual({ natural: [1, 1], skill: [0, 1] });
+    expect(b.models["aa"]?.arms.mcp).toMatchObject({ runs: 2, correct: 1, wrong: 1 });
+    expect(b.models["aa"]?.perCase["task-cbs-01"]).toEqual({ mcp: [1, 2] });
+    expect(b.models["zz"]?.perCase["task-cbs-01"]).toEqual({ mcp: [1, 1], skill: [0, 1] });
   });
 
   test("numbers only: no answers, no paths", () => {
