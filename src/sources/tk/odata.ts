@@ -61,7 +61,7 @@ const THROTTLE = { key: "tk", perSecond: 12 } as const;
 const TIMEOUT_MS = 30_000;
 const ACCEPT_JSON = "application/json;odata.metadata=none";
 const HINT_400 =
-  "Check entity, property and navigation names (tweede-kamer skill, references/model.md) and the hard rules: " +
+  "Check entity, property and navigation names, which are OData v5 names (tweede-kamer skill, references/model.md) and the hard rules: " +
   "$top ≤ 250, $expand depth ≤ 5, Verwijderd eq false on every expanded collection, string literals in single quotes, " +
   "dates as 2026-12-01T00:00:00+01:00.";
 

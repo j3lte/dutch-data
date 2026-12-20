@@ -465,7 +465,7 @@ const ranking = defineTool({
   parameters: Schema.Struct({
     kind: strDefault('Zaak.Soort, exact, e.g. "Schriftelijke vragen"', "Motie", { min: 1 }),
     relation: oneOfDefault(
-      "ZaakActor.Relatie to count",
+      "ZaakActor.Rol to count",
       ["Indiener", "Medeindiener", "Gericht aan", "Rapporteur", "Voortouwcommissie", "Volgcommissie"],
       "Indiener",
     ),
