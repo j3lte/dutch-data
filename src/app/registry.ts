@@ -9,6 +9,7 @@ import { CacheStore } from "../core/cache/store.ts";
 import { AppConfig, type Config } from "../core/config.ts";
 import { ConfigError } from "../core/errors.ts";
 import { defineTool, type Source, type ToolDef } from "../core/tool.ts";
+import { mapTool } from "./map/tool.ts";
 import { runtimeName, runtimeVersion } from "../runtime/index.ts";
 import { source as cbs } from "../sources/cbs/index.ts";
 import { source as overheid } from "../sources/overheid/index.ts";
@@ -80,9 +81,9 @@ export function makeMetaSource(data: readonly Source[]): Source {
     id: META_ID,
     name: "dutch-data",
     homepage: "https://github.com/j3lte/dutch-data",
-    description: "Meta tools: which sources are available",
+    description: "Meta tools: which sources are available, boundary maps",
     defaultTtlSeconds: 0,
-    tools: [sourcesTool],
+    tools: [sourcesTool, mapTool],
   };
 }
 

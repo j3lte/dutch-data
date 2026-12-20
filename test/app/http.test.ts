@@ -471,7 +471,7 @@ describe("HTTP MCP app: MCP over HTTP", () => {
         expect(res.status).toBe(200);
         expect(res.headers.get("mcp-session-id")).toBeNull();
         const tools = (yield* messages(res))[0]?.result?.tools as Array<{ name: string }>;
-        expect(tools.map((t) => t.name)).toEqual(["dutch_data_sources", "fake_echo"]);
+        expect(tools.map((t) => t.name)).toEqual(["dutch_data_sources", "dutch_data_map", "fake_echo"]);
       }),
     ));
 

@@ -108,6 +108,9 @@ function putRow(source: string, key: string, value: unknown, fetchedAt: number, 
   return CacheStore.use((s) => s.put(source, { key, body: JSON.stringify(value), fetchedAt, freshUntil: fetchedAt + 1000, staleUntil }));
 }
 
+/** The map tool's line: after the source lines, while the meta source carries the tool. */
+const MAP_LINE = "- Boundary maps (GeoJSON/TopoJSON URL) of gemeenten, provincies, wijken, buurten and 32 other region types: dutch_data_map.\n";
+
 /** How to read results: the sentence every instructions variant ends with. */
 const READING =
   " A result with isError true is a failure: its message says what went wrong and, for bad input, what to change. " +
@@ -128,6 +131,7 @@ describe("MCP toolkit", () => {
         "- CBS StatLine: official statistics (population, economy, income, housing, neighbourhoods).\n" +
         "- Tweede Kamer: MPs, parties, votes, motions, documents, debates.\n" +
         "- Xyz Data\n" +
+        MAP_LINE +
         "Never answer figures, law text, rulings or votes from memory: query them and cite the table id, ECLI, artikel or " +
         "document id the tools return. Results are TOON unless configured as JSON; " +
         "long texts follow under a `--- path ---` header. The raw passthroughs (tk_raw) are only for queries the specific tools don't cover." +
@@ -135,6 +139,7 @@ describe("MCP toolkit", () => {
     );
     expect(instructions({ ...base, rawTools: false, sources: ["tk"] } as Config, list)).toBe(
       "Dutch public data:\n- Tweede Kamer: MPs, parties, votes, motions, documents, debates.\n" +
+        MAP_LINE +
         "Never answer figures, law text, rulings or votes from memory: query them and cite the table id, ECLI, artikel or " +
         "document id the tools return. Results are TOON unless configured as JSON; long texts follow under a `--- path ---` header." +
         READING,
@@ -145,10 +150,17 @@ describe("MCP toolkit", () => {
     const base = { sources: undefined, rawTools: true, sourceEnv: {} } as unknown as Config;
     const all = instructions(base);
     expect(all).toContain("- Rijkswaterstaat: water levels, registered road accidents (BRON, not CBS), roads, bridges, locks.\n");
-    expect(all.match(/^- /gm)?.length).toBe(sources.filter((s) => s.id !== "dutch-data").length);
+    // one line per data source, then the map line
+    expect(all.match(/^- /gm)?.length).toBe(sources.filter((s) => s.id !== "dutch-data").length + 1);
+    expect(all).toContain(MAP_LINE);
     const rws = instructions({ ...base, sources: ["rws"] } as Config);
-    expect(rws.match(/^- /gm)?.length).toBe(1);
+    expect(rws.match(/^- /gm)?.length).toBe(2);
     expect(rws).not.toContain("CBS StatLine");
+  });
+
+  test("instructions: no map line when the registry has no map tool", () => {
+    const base = { sources: undefined, rawTools: true, sourceEnv: {} } as unknown as Config;
+    expect(instructions(base, [source("cbs", "CBS", [])])).not.toContain("dutch_data_map");
   });
 
   test("instructions stay under the 2,048 characters older Claude Code versions keep (newer ones keep 4,096)", () => {
@@ -181,7 +193,7 @@ describe("MCP toolkit", () => {
           Effect.gen(function* () {
             const c = yield* client(protocols);
             const { tools } = yield* c.listTools();
-            expect(tools.map((t) => t.name)).toEqual(["dutch_data_sources", "fake_echo", "fake_fail", "fake_die", "fake_stale", "fake_hang", "rechtspraak_search"]);
+            expect(tools.map((t) => t.name)).toEqual(["dutch_data_sources", "dutch_data_map", "fake_echo", "fake_fail", "fake_die", "fake_stale", "fake_hang", "rechtspraak_search"]);
             for (const t of tools) {
               // McpTest's client decodes through McpSchema, which fills the default hints back in: the wire form (only
               // readOnlyHint) is checked in the stdio test below
@@ -189,9 +201,10 @@ describe("MCP toolkit", () => {
               expect(t.annotations?.openWorldHint).toBe(true);
               expect(t.outputSchema).toBeUndefined();
             }
-            // the entry tool loads upfront in Claude Code even when MCP tools are deferred behind tool search
-            expect(tools.find((t) => t.name === "dutch_data_sources")?._meta).toEqual({ "anthropic/alwaysLoad": true });
-            for (const t of tools.filter((t) => t.name !== "dutch_data_sources")) expect(t._meta).toBeUndefined();
+            // the entry tool and the map tool load upfront in Claude Code even when MCP tools are deferred behind tool search
+            const upfront = ["dutch_data_sources", "dutch_data_map"];
+            for (const name of upfront) expect(tools.find((t) => t.name === name)?._meta).toEqual({ "anthropic/alwaysLoad": true });
+            for (const t of tools.filter((t) => !upfront.includes(t.name))) expect(t._meta).toBeUndefined();
             const e = tools.find((t) => t.name === "fake_echo");
             expect(e?.title).toBe("Echo");
             expect(e?.inputSchema).toEqual(slimSchema(inputJsonSchema(echo.parameters)) as never);
@@ -459,7 +472,7 @@ describe("stdio program", () => {
         yield* waitFor(() => io.lines().some((l) => (l as { id?: number }).id === 2));
         const out = io.lines() as Array<{ id?: number | null; error?: { code: number }; result?: { tools?: unknown[] } }>;
         expect(out.some((l) => l.error?.code === -32700)).toBe(true);
-        expect(out.find((l) => l.id === 2)?.result?.tools?.length).toBe(7);
+        expect(out.find((l) => l.id === 2)?.result?.tools?.length).toBe(8);
         yield* Fiber.interrupt(fiber);
       }),
     ));
@@ -480,7 +493,7 @@ describe("stdio program", () => {
         // logging and completions are advertised by effect's McpServer itself (no option to leave them out)
         expect(out.find((l) => l.id === 1)?.result?.capabilities).toEqual({ logging: {}, completions: {}, tools: { listChanged: true } });
         const tools = out.find((l) => l.id === 2)?.result?.tools ?? [];
-        expect(tools.length).toBe(7);
+        expect(tools.length).toBe(8);
         // the title is the top-level `title` only; readOnlyHint plus an explicit destructiveHint false (a client that
         // reads destructiveHint without readOnlyHint would otherwise assume the default, true); see slimTool
         for (const t of tools) expect(t.annotations).toEqual({ readOnlyHint: true, destructiveHint: false });
