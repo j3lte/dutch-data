@@ -112,6 +112,8 @@ Connect the server:
   Voorne aan Zee in 2022). For a gemeente that came out of a herindeling after 1 January of the accident year,
   `inwoners` is the sum of the gemeenten it came from in that year (a note lists them); grenswijzigingen are ignored.
   If CBS fails or takes over 20 s, the counts still come back with `inwoners` null and a `fout`.
+- **Not in the data:** date, time and number of victims (not published). Outcome (`afloop`) is the most serious one:
+  dodelijk (fatal), letsel (injury), ums (damage only).
 - **Older years** (2003-2021) and **2025**: not in the WFS. See [references/bron.md](references/bron.md) for the
   yearly downloads and their layout.
 
