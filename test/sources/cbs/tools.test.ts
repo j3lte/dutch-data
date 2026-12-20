@@ -156,6 +156,7 @@ describe("cbs_table_info / cbs_codes / cbs_methodology", () => {
     expect(c).toEqual({
       tabel: "85458NED",
       bron: "https://opendata.cbs.nl/statline/#/CBS/nl/dataset/85458NED/table",
+      gewijzigd: "2026-06-01",
       dimensie: "Herkomstland",
       totaal: 1,
       codes: [{ id: "H008766", titel: "Turkije", groep: "3=Buiten Europa: 5 grote groepen", status: null }],
@@ -615,7 +616,7 @@ describe("demographic shortcuts", () => {
       regions: "Utrecht",
       bandWidth: 25,
     });
-    expect(Object.keys(r)).toEqual(["tabel", "bron", "periode", "piramides", "voorlopig"]);
+    expect(Object.keys(r)).toEqual(["tabel", "bron", "gewijzigd", "periode", "piramides", "voorlopig"]);
     expect(r.periode).toBe("2026 (2026JJ00)");
     const p = r.piramides[0];
     expect(p).toMatchObject({ regio: "Utrecht (gemeente)", code: "GM0344", totaal: 4 * 106 * 3 * 2 });
@@ -1705,5 +1706,49 @@ describe("observation pages are cached for 6 hours", () => {
     await call("cbs_raw", raw);
     await call("cbs_raw", raw);
     expect(observationCalls()).toHaveLength(2);
+  });
+});
+
+describe("gewijzigd: when CBS last changed the table", () => {
+  test("cbs_query: the catalog's Modified date, right after bron (v4, v3 served and dataderden)", async () => {
+    const v4 = await call("cbs_query", { table: "03759ned", region: "NL01", period: "2024", measures: "M000352" });
+    expect(v4.gewijzigd).toBe("2026-06-01");
+    expect(Object.keys(v4).slice(0, 5)).toEqual(["tabel", "titel", "bron", "gewijzigd", "api"]);
+    const v3 = await call("cbs_query", { table: "85322NED", filters: { Marges: "MW00000" }, measures: "Totaal slachtoffers" });
+    expect(v3.api).toBe("v3");
+    expect(v3.gewijzigd).toBe("2026-06-01");
+    const derden = await call("cbs_query", { table: "47013NED", region: "NL01", period: "2025-01", measures: "Aangiften" });
+    expect(derden.gewijzigd).toBe("2026-06-01");
+  });
+  test("a catalog row with another date gives that date", async () => {
+    route = fakeCbs(ALL_TABLES.map((t) => (t.id === "03759ned" ? { ...t, modified: "2026-03-15" } : t)));
+    const r = await call("cbs_query", { table: "03759ned", region: "NL01", period: "2024", measures: "M000352" });
+    expect(r.gewijzigd).toBe("2026-03-15");
+  });
+  test("a catalog row without Modified: no gewijzigd key (not the text 'undefined')", async () => {
+    route = fakeCbs(ALL_TABLES.map((t) => (t.id === "03759ned" || t.id === "47013NED" ? { ...t, noModified: true } : t)));
+    const v4 = await call("cbs_query", { table: "03759ned", region: "NL01", period: "2024", measures: "M000352" });
+    expect(v4.tabel).toBe("03759ned");
+    expect("gewijzigd" in v4).toBe(false);
+    const derden = await call("cbs_query", { table: "47013NED", region: "NL01", period: "2025-01", measures: "Aangiften" });
+    expect("gewijzigd" in derden).toBe(false);
+    const pyramid = await call<Record<string, unknown>>("cbs_age_pyramid", { regions: "NL01", period: "2024" });
+    expect("gewijzigd" in pyramid).toBe(false);
+  });
+  test("shortcuts that reshape the result keep it: cbs_population, cbs_age_pyramid, cbs_codes, cbs_methodology, cbs_region", async () => {
+    const pop = await call("cbs_population", { regions: "Utrecht (PV)", period: "2025" });
+    expect(pop.gewijzigd).toBe("2026-06-01");
+    const pyr = await call<Record<string, unknown>>("cbs_age_pyramid", { regions: "NL01", period: "2024" });
+    expect(Object.keys(pyr).slice(0, 3)).toEqual(["tabel", "bron", "gewijzigd"]);
+    expect(pyr.gewijzigd).toBe("2026-06-01");
+    const codes = await call<Record<string, unknown>>("cbs_codes", { table: "85458NED", dimension: "herkomstland", search: "turk" });
+    expect(codes.gewijzigd).toBe("2026-06-01");
+    const method = await call<Record<string, unknown>>("cbs_methodology", { table: "03759ned" });
+    expect(method.gewijzigd).toBe("2026-06-01");
+    const region = await call<Record<string, unknown>>("cbs_region", { name: "Utrecht" });
+    expect(Object.keys(region).slice(-3)).toContain("gewijzigd");
+    expect(region.gewijzigd).toBe("2026-06-01");
+    const all = await call<Record<string, unknown>>("cbs_region", {});
+    expect(all.gewijzigd).toBe("2026-06-01");
   });
 });

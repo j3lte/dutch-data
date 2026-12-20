@@ -20,6 +20,8 @@ const MAX_DAYS = 31;
 const MAX_WITH_REASON = 20;
 const TEXT_MAX = 300;
 const EXPERIMENTAL = "Experimental: from vaarweginformatie.nl's own API (undocumented), may change without notice. Check vaarweginformatie.nl before sailing.";
+/** The Notices to Skippers on vaarweginformatie.nl (checked 2026-12-20). */
+export const NTS_URL = "https://www.vaarweginformatie.nl";
 const BRON = "Berichten aan de scheepvaart (NtS), vaarweginformatie.nl";
 
 export interface ClosuresInput {
@@ -163,7 +165,7 @@ const withReason = Effect.fn("rws.ntsWithReason")(function* (s: Summary): Effect
 });
 
 export const closuresAt = Effect.fn("rws.closuresAt")(function* (i: ClosuresInput, now: number): Effect.fn.Return<
-  { aantal: number; stremmingen: Closure[]; let: string[]; bron: string },
+  { aantal: number; stremmingen: Closure[]; let: string[]; bron: string; url: string },
   ToolInputError | UpstreamError | SourceUnavailable,
   Upstream
 > {
@@ -176,7 +178,7 @@ export const closuresAt = Effect.fn("rws.closuresAt")(function* (i: ClosuresInpu
   const page = rows.slice(0, limit);
   const stremmingen = i.metReden ? yield* Effect.forEach(page, withReason, { concurrency: 2 }) : page.map(toClosure);
   const clamped = limit < i.limit && rows.length > limit ? [`metReden shows at most ${MAX_WITH_REASON} notices; ${rows.length} match: narrow with vaarweg, naam or the period.`] : [];
-  return { aantal: rows.length, stremmingen, let: [EXPERIMENTAL, ...clamped], bron: BRON };
+  return { aantal: rows.length, stremmingen, let: [EXPERIMENTAL, ...clamped], bron: BRON, url: NTS_URL };
 });
 
 export const closures = Effect.fn("rws.closures")(function* (i: ClosuresInput) {

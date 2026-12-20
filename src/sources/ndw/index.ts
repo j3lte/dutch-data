@@ -11,6 +11,11 @@ export const source: Source = {
   id: "ndw",
   name: "NDW (Nationaal Dataportaal Wegverkeer)",
   homepage: "https://opendata.ndw.nu",
+  // Licence, checked 2026-12-20 at https://docs.ndw.nu/algemeen/data-gebruiksvoorwaarden/: "Tenzij bij een specifieke
+  // dataset, API of ander dataproduct uitdrukkelijk anders is vermeld, wordt de door NDW als open data beschikbaar gestelde
+  // informatie aangeboden onder de Creative Commons Zero (CC0 1.0) licentie."
+  licence: "CC0 1.0",
+  licenceUrl: "https://creativecommons.org/publicdomain/zero/1.0/",
   description: "NDW: traffic jams, accidents and roadworks on Dutch roads now; bridge openings; matrix signs",
   // the feeds change every minute; VILD and FIS lists are cached far longer per route
   defaultTtlSeconds: 60,

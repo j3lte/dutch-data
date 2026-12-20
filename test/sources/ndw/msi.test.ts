@@ -55,3 +55,14 @@ describe("ndw_matrix_signs", () => {
     expect(world().calls).toHaveLength(1);
   });
 });
+
+describe("ndw_matrix_signs: url", () => {
+  test("one url after bron, also for a road without gantries", async () => {
+    const r = await runDriven(callE("ndw_matrix_signs", { wegnummer: "a013" }), { route: route() });
+    expect(r.url).toBe("https://docs.ndw.nu/producten/msi/");
+    expect(Object.keys(r).indexOf("url")).toBe(Object.keys(r).indexOf("bron") + 1);
+    const none = await runDriven(callE("ndw_matrix_signs", { wegnummer: "A99" }), { route: route() });
+    expect(none.aantal).toBe(0);
+    expect(none.url).toBe("https://docs.ndw.nu/producten/msi/");
+  });
+});

@@ -7,7 +7,7 @@ import { getJson } from "../../core/http/odata.ts";
 import { norm } from "../../lib/text.ts";
 import { catalog, catalogById, catalogDerden, searchCatalog, searchDescriptions, type SearchOptions } from "./catalog.ts";
 import { CBS, V3_CBS, V3_DERDEN, V4 } from "./http.ts";
-import { getCodes, getDescription, getMeta, type MetaError, type MetaServices } from "./meta.ts";
+import { getCodes, getDescription, getMeta, gewijzigdOf, type MetaError, type MetaServices } from "./meta.ts";
 import { isGeo, isTime } from "./select.ts";
 import type { CatEntry, CodeList, Dim, Meta } from "./types.ts";
 import { type CapError, capRefusal, V3_CAP } from "./v3.ts";
@@ -213,6 +213,7 @@ export interface CodeInfo {
 export interface CodesResult<T> {
   tabel: string;
   bron: string;
+  gewijzigd?: string;
   dimensie: string;
   totaal: number;
   codes: T[];
@@ -220,8 +221,8 @@ export interface CodesResult<T> {
 }
 
 /** The first `lim` of `list` with the table id, its StatLine link and a note when cut. */
-function capped<T>(meta: { id: string; bron: string }, dimensie: string, list: readonly T[], lim: number): CodesResult<T> {
-  const out: CodesResult<T> = { tabel: meta.id, bron: meta.bron, dimensie, totaal: list.length, codes: list.slice(0, lim) };
+function capped<T>(meta: { id: string; bron: string; modified: string }, dimensie: string, list: readonly T[], lim: number): CodesResult<T> {
+  const out: CodesResult<T> = { tabel: meta.id, bron: meta.bron, ...gewijzigdOf(meta.modified), dimensie, totaal: list.length, codes: list.slice(0, lim) };
   if (list.length > lim) out.let = `${list.length - lim} more; narrow with search or raise limit`;
   return out;
 }
@@ -278,6 +279,7 @@ export interface MethodologyResult {
   tabel: string;
   titel: string;
   bron: string;
+  gewijzigd?: string;
   sectie?: string;
   secties: string[];
   tekst: string;
@@ -303,7 +305,7 @@ function methodologyOf(meta: Meta, html: string, section: string | undefined): M
     const m = p.match(SECTION_HEAD);
     if (m) secties.push(`${m[1]}. ${(m[2] as string).trim()}`);
   }
-  const out: MethodologyResult = { tabel: meta.id, titel: meta.title, bron: meta.bron, secties, tekst: text.trim() };
+  const out: MethodologyResult = { tabel: meta.id, titel: meta.title, bron: meta.bron, ...gewijzigdOf(meta.modified), secties, tekst: text.trim() };
   if (section?.trim()) {
     const want = `${section.trim().replace(/\.$/, "")}. `;
     const p = parts.find((x) => x.startsWith(want));

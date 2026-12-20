@@ -78,3 +78,16 @@ describe("findAssets", () => {
     expect(r.let?.[0]).toContain("at least");
   });
 });
+
+describe("findAssets: url", () => {
+  const DISK = "https://data.overheid.nl/dataset/53851-disk-beheerobjecten";
+  test("count only, list, in a gemeente and near a place", async () => {
+    const o = { soort: "viaduct", alleenAantal: false, limit: 2 } as const;
+    expect((await runDriven(findAssets({ ...o, alleenAantal: true }), { route: route([], 3) })).url).toBe(DISK);
+    const listed = await runDriven(findAssets(o), { route: route([obj("V", 5.1, 52.1)], 1) });
+    expect(listed.url).toBe(DISK);
+    expect(Object.keys(listed).indexOf("url")).toBe(Object.keys(listed).indexOf("bron") + 1);
+    expect((await runDriven(findAssets({ ...o, gemeente: "Utrecht" }), { route: route([obj("V", 5.1, 52.1)]) })).url).toBe(DISK);
+    expect((await runDriven(findAssets({ ...o, bij: "Utrecht" }), { route: route([obj("V", 5.1, 52.1)]) })).url).toBe(DISK);
+  });
+});

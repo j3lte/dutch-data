@@ -11,7 +11,7 @@ import type { Upstream } from "../../core/http/upstream.ts";
 import { and, lit, qs, type RawRow } from "../../lib/odata.ts";
 import { V3_CAP, v3Fetch } from "./v3.ts";
 import { CBS, SOURCE_ID, V4_PAGE, v4All, v4Parallel, type CbsError } from "./http.ts";
-import { getCodes, getMeta, loadedCodes, v4Base, type MetaError, type MetaServices } from "./meta.ts";
+import { getCodes, getMeta, gewijzigdOf, loadedCodes, v4Base, type MetaError, type MetaServices } from "./meta.ts";
 import { defaultCode, isTime, pad, resolveMeasures, resolveSel } from "./select.ts";
 import type { Cell, CodeList, Column, Dim, Loaded, Measure, Meta, Query, Result, Row, Sel } from "./types.ts";
 import { rankOn } from "./util.ts";
@@ -499,6 +499,7 @@ function toResult(q: Query, p: Planned, fixed: Record<string, string>, kept: { r
     tabel: meta.id,
     titel: meta.title,
     bron: meta.bron,
+    ...gewijzigdOf(meta.modified),
     api: meta.backend,
     vast: fixed,
     kolommen: Object.fromEntries(q.measures.map((m) => [m.key, column(m)])),

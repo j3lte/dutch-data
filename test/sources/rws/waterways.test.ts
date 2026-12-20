@@ -88,3 +88,13 @@ describe("findWaterwayObjects", () => {
     expect(none).toBeInstanceOf(ToolInputError);
   });
 });
+
+describe("findWaterwayObjects: url", () => {
+  test("vaarweginformatie.nl, after bron, also when nothing matches", async () => {
+    const r = await runDriven(findWaterwayObjects({ soort: "brug", naam: "erasmus", metBedieningstijden: false, limit: 20 }), { route });
+    expect(r.url).toBe("https://www.vaarweginformatie.nl");
+    expect(Object.keys(r).indexOf("url")).toBe(Object.keys(r).indexOf("bron") + 1);
+    const none = await runDriven(findWaterwayObjects({ soort: "brug", naam: "bestaatniet", metBedieningstijden: false, limit: 20 }), { route });
+    expect(none.url).toBe("https://www.vaarweginformatie.nl");
+  });
+});

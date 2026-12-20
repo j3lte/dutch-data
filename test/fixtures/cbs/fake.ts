@@ -49,6 +49,8 @@ export interface FakeTable {
   lang?: string;
   status?: string;
   modified?: string;
+  /** The catalog rows carry no Modified at all (some real rows lack it). */
+  noModified?: true;
   /** Time of day of Modified (default 00:00:00): a second publication on the same day. */
   time?: string;
   period?: string;
@@ -183,7 +185,7 @@ function pick(row: Record<string, unknown>, select: string | null): Record<strin
 // ---------- routes ----------
 
 function v3CatalogRow(t: FakeTable) {
-  return {
+  const row = {
     Identifier: t.id,
     Title: `${t.title} `,
     ShortTitle: t.title.slice(0, 30),
@@ -196,6 +198,8 @@ function v3CatalogRow(t: FakeTable) {
     RecordCount: 100,
     OutputStatus: t.status ?? "Regulier",
   };
+  if (t.noModified) delete (row as { Modified?: string }).Modified;
+  return row;
 }
 
 function v4Route(t: FakeTable, entity: string, url: URL): Response {
@@ -341,7 +345,7 @@ export function fakeCbs(tables: FakeTable[]): (url: URL) => Response | undefined
           Identifier: t.id,
           Title: t.title,
           // v4 lags: an older Modified than the v3 catalog
-          Modified: `${t.backend === "lag" ? "2020-01-01" : (t.modified ?? "2026-06-01")}T${t.time ?? "00:00:00"}+01:00`,
+          ...(t.noModified ? {} : { Modified: `${t.backend === "lag" ? "2020-01-01" : (t.modified ?? "2026-06-01")}T${t.time ?? "00:00:00"}+01:00` }),
           Status: t.status ?? "Regulier",
           ObservationCount: 100,
         })),

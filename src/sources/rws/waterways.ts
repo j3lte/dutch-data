@@ -19,6 +19,8 @@ export type WaterwaySoort = keyof typeof WATERWAY_SOORTEN;
 const FIS_CALLER = { source: "rws", breakerKey: "rws-fis" };
 const PDOK = { source: "rws", breakerKey: "rws-pdok" };
 const NEAR_KM = 25;
+/** FIS is the dataservice of vaarweginformatie.nl, which states no dataset page (checked 2026-12-20). */
+export const FIS_URL = "https://www.vaarweginformatie.nl";
 const BRON = "FIS dataservice 1.4 (vaarweginformatie.nl)";
 
 export interface WaterwayInput {
@@ -116,7 +118,7 @@ const filtered = Effect.fn("rws.waterwayFilter")(function* (i: WaterwayInput, ob
 });
 
 export const findWaterwayObjects = Effect.fn("rws.findWaterwayObjects")(function* (i: WaterwayInput): Effect.fn.Return<
-  { soort: WaterwaySoort; aantal: number; objecten: WaterwayObject[]; bron: string },
+  { soort: WaterwaySoort; aantal: number; objecten: WaterwayObject[]; bron: string; url: string },
   Err,
   Svc
 > {
@@ -128,5 +130,5 @@ export const findWaterwayObjects = Effect.fn("rws.findWaterwayObjects")(function
   const rows = yield* filtered(i, objects, names);
   const page = rows.slice(0, i.limit);
   const objecten = i.metBedieningstijden ? yield* withHours(page, objects, type) : page;
-  return { soort: i.soort, aantal: rows.length, objecten, bron: BRON };
+  return { soort: i.soort, aantal: rows.length, objecten, bron: BRON, url: FIS_URL };
 });

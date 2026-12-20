@@ -176,3 +176,10 @@ describe("countAccidents perInwoners", () => {
     expect((r.let ?? []).join(" ")).toContain("Atlantis");
   });
 });
+
+describe("countAccidents perInwoners: url", () => {
+  test("the rate result carries the accidents dataset url", async () => {
+    const r = (await onClock(countAccidents({ jaar: 2024, gemeente: "Utrecht", perInwoners: true }), route(() => 424, { Utrecht: "0344" }))) as { url?: string };
+    expect(r.url).toBe("https://data.overheid.nl/dataset/53580-verkeersongevallen-nederland----ongevallen--rws-");
+  });
+});

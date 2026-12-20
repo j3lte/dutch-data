@@ -12,6 +12,12 @@ export const source: Source = {
   id: "politie",
   name: "Politie open data",
   homepage: "https://data.politie.nl",
+  // Licence, checked 2026-12-20 on the data.overheid.nl records registered by Politie:
+  // https://data.overheid.nl/dataset/5249-geregistreerde-misdrijven-en-aangiften--soort-misdrijf--gemeente (CC-BY 4.0) and
+  // https://data.overheid.nl/dataset/politiebureau-s-api (CC0 1.0, api.politie.nl). data.politie.nl itself states no
+  // licence; politie.nl refuses automated requests.
+  licence: "CC BY 4.0 (registers); api.politie.nl CC0 1.0",
+  licenceUrl: "https://creativecommons.org/licenses/by/4.0/",
   description: "Registered crime, overlast, response times per region; wanted/missing persons, police news, wijkagenten",
   // code lists and metadata 12 h, query results 6 h, api.politie.nl lists 10 min; PDOK addresses 7 d, boundaries 30 d
   defaultTtlSeconds: DAY_S,

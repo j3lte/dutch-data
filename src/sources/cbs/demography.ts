@@ -7,7 +7,7 @@
 import { Effect } from "effect";
 import { fromPure, inputError, UpstreamError } from "../../core/errors.ts";
 import { SOURCE_ID } from "./http.ts";
-import { getCodes, getMeta, type MetaError, type MetaServices } from "./meta.ts";
+import { getCodes, getMeta, gewijzigdOf, type MetaError, type MetaServices } from "./meta.ts";
 import { applyCompare, checkSortBy, comparePeriods, runCompare, type ComparePeriods } from "./compare.ts";
 import { buildQuery, column, MAX_ROWS, planWithin, resultRows, rowsWithout, run } from "./query.ts";
 import { geoSel, type GeoInput } from "./regions.ts";
@@ -617,6 +617,7 @@ export interface Pyramid {
 export interface PyramidResult {
   tabel: string;
   bron: string;
+  gewijzigd?: string;
   periode?: string;
   piramides: Pyramid[];
   voorlopig?: string[];
@@ -645,6 +646,7 @@ export const pyramid = Effect.fn("cbs.pyramid")(function* (input: PyramidInput):
   return {
     tabel: r.tabel,
     bron: r.bron,
+    ...gewijzigdOf(r.gewijzigd),
     ...(r.vast.Perioden ? { periode: r.vast.Perioden } : {}),
     piramides,
     ...(r.voorlopig?.length ? { voorlopig: r.voorlopig } : {}),

@@ -292,3 +292,16 @@ describe("ndw_traffic_now totalen and groepeerOp", () => {
     expect(r.totalen).toMatchObject({ fileKmTotaal: 32.3, langsteFile: { weg: "A50", km: 9.3 } });
   });
 });
+
+describe("ndw_traffic_now: url", () => {
+  const URL = "https://docs.ndw.nu/producten/situatieberichten-v3/actueel-beeld/";
+  test("one url after bron: plain rows, grouped, and nothing matched", async () => {
+    const plain = await now();
+    expect(plain.url).toBe(URL);
+    expect(Object.keys(plain).indexOf("url")).toBe(Object.keys(plain).indexOf("bron") + 1);
+    expect((await now({ groepeerOp: "weg" })).url).toBe(URL);
+    const none = await now({ wegnummer: "A99" });
+    expect(none.aantal).toBe(0);
+    expect(none.url).toBe(URL);
+  });
+});

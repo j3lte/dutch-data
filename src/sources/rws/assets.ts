@@ -37,6 +37,8 @@ const PAGE = 2000;
 const MAX_PAGES = 5;
 const NEAR_KM = 10;
 const DAY_S = 86_400;
+/** The data.overheid.nl record of DISK beheerobjecten (checked 2026-12-20). */
+export const ASSETS_URL = "https://data.overheid.nl/dataset/53851-disk-beheerobjecten";
 const BRON = "DISK beheerobjecten (Rijkswaterstaat GDR)";
 
 export interface AssetInput {
@@ -76,7 +78,7 @@ function asset(f: GdrFeature): Asset {
 }
 
 type Err = ToolInputError | UpstreamError | SourceUnavailable;
-type Out = { soort: AssetSoort; aantal: number; objecten: Asset[]; gebied?: string; let?: string[]; bron: string };
+type Out = { soort: AssetSoort; aantal: number; objecten: Asset[]; gebied?: string; let?: string[]; bron: string; url: string };
 
 const whereOf = Effect.fn("rws.assetWhere")(function* (wegnummer: string | undefined) {
   if (wegnummer === undefined) return "1=1";
@@ -108,7 +110,7 @@ const inGemeente = Effect.fn("rws.assetsInGemeente")(function* (i: AssetInput, w
   const area = yield* locateArea(PDOK, i.gemeente ?? "");
   const { features, capped } = yield* inEnvelope({ ...baseQuery(i.soort, where), envelope: area.bbox });
   const hits = features.filter((f) => f.lat !== null && f.lon !== null && inPoly(f.lon, f.lat, area.geometry)).map(asset);
-  return { soort: i.soort, aantal: hits.length, objecten: i.alleenAantal ? [] : hits.slice(0, i.limit), gebied: area.naam, ...capNote(capped), bron: BRON };
+  return { soort: i.soort, aantal: hits.length, objecten: i.alleenAantal ? [] : hits.slice(0, i.limit), gebied: area.naam, ...capNote(capped), bron: BRON, url: ASSETS_URL };
 });
 
 /** Degrees around a point that hold a NEAR_KM circle (a degree of longitude is ~68 km at 52°N). */
@@ -123,15 +125,15 @@ const nearPlace = Effect.fn("rws.assetsNear")(function* (i: AssetInput, where: s
   const { features, capped } = yield* inEnvelope({ ...baseQuery(i.soort, where), envelope: around(p.lat, p.lon) });
   // The radius gets the 0.04 km that testing the 0.1 km rounded distance used to allow (see rws/waterways.ts).
   const hits = nearest(features.map(asset), p, NEAR_KM + 0.04, (a) => a, (a, afstandKm) => ({ ...a, afstandKm }));
-  return { soort: i.soort, aantal: hits.length, objecten: i.alleenAantal ? [] : hits.slice(0, i.limit), gebied: p.naam, ...capNote(capped), bron: BRON };
+  return { soort: i.soort, aantal: hits.length, objecten: i.alleenAantal ? [] : hits.slice(0, i.limit), gebied: p.naam, ...capNote(capped), bron: BRON, url: ASSETS_URL };
 });
 
 const listed = Effect.fn("rws.assetsListed")(function* (i: AssetInput, where: string): Effect.fn.Return<Out, Err, Upstream | Cache> {
   const base = baseQuery(i.soort, where);
   const count = gdrQuery(GEO, { ...base, countOnly: true }, { ttlSeconds: DAY_S });
-  if (i.alleenAantal) return { soort: i.soort, aantal: (yield* count).count ?? 0, objecten: [], bron: BRON };
+  if (i.alleenAantal) return { soort: i.soort, aantal: (yield* count).count ?? 0, objecten: [], bron: BRON, url: ASSETS_URL };
   const [c, page] = yield* Effect.all([count, gdrQuery(GEO, { ...base, limit: i.limit }, { ttlSeconds: DAY_S })], { concurrency: 2 });
-  return { soort: i.soort, aantal: c.count ?? page.features.length, objecten: page.features.map(asset), bron: BRON };
+  return { soort: i.soort, aantal: c.count ?? page.features.length, objecten: page.features.map(asset), bron: BRON, url: ASSETS_URL };
 });
 
 export const findAssets = Effect.fn("rws.findAssets")(function* (i: AssetInput): Effect.fn.Return<Out, Err, Upstream | Cache> {

@@ -13,6 +13,8 @@ import { sqlString } from "../../lib/sql.ts";
 import { LOC } from "../shared/pdok.ts";
 import { normalise } from "./catalog.ts";
 
+/** The data.overheid.nl record of the accidents dataset (checked 2026-12-20). */
+export const ACCIDENTS_URL = "https://data.overheid.nl/dataset/53580-verkeersongevallen-nederland----ongevallen--rws-";
 export const BRON = "https://geo.rijkswaterstaat.nl/services/ogc/gdr/verkeersongevallen_nederland/ows";
 export const FIRST_YEAR = 2022;
 export const LAST_YEAR = 2024;

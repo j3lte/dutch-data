@@ -6,6 +6,7 @@ import type { Upstream } from "../../core/http/upstream.ts";
 import type { Memo } from "../../core/memo.ts";
 import { searchLocations } from "./catalog.ts";
 import { catalog } from "./ddapi.ts";
+import { WATER_URL } from "./water.ts";
 
 export const findLocations = Effect.fn("rws.findLocations")(function* (i: {
   query: string;
@@ -14,6 +15,6 @@ export const findLocations = Effect.fn("rws.findLocations")(function* (i: {
 }): Effect.fn.Return<object, UpstreamError | SourceUnavailable, Upstream | Memo | Cache> {
   const ix = yield* catalog();
   const locaties = searchLocations(ix, i.query, i.grootheid, i.limit).map((l) => ({ code: l.code, naam: l.naam, lat: l.lat, lon: l.lon, grootheden: l.grootheden }));
-  if (locaties.length > 0) return { locaties };
-  return { locaties, let: ["Nothing matched: try a shorter part of the name (one word), or leave grootheid out."] };
+  if (locaties.length > 0) return { locaties, url: WATER_URL };
+  return { locaties, let: ["Nothing matched: try a shorter part of the name (one word), or leave grootheid out."], url: WATER_URL };
 });

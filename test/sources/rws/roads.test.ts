@@ -153,3 +153,14 @@ describe("roadInfo", () => {
     expect(e.message).not.toContain("runs km");
   });
 });
+
+describe("roadInfo: url", () => {
+  const NWB = "https://data.overheid.nl/dataset/14767-nwb---wegen";
+  test("a road summary and a km both carry the NWB dataset url after bron", async () => {
+    const s = await runDriven(roadInfo({ wegnummer: "a2" }), { route: gdr() });
+    expect(s).toMatchObject({ url: NWB });
+    expect(Object.keys(s).indexOf("url")).toBe(Object.keys(s).indexOf("bron") + 1);
+    const k = await runDriven(roadInfo({ wegnummer: "A2", km: 45 }), { route: gdr() });
+    expect(k).toMatchObject({ url: NWB });
+  });
+});

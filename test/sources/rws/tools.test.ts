@@ -139,7 +139,7 @@ describe("rws_water_series", () => {
       eenheid: "cm",
       van: "2026-12-18T00:00:00.000+01:00",
       tot: "2026-12-19T00:00:00.000+01:00",
-      series: [{ procestype: "verwachting", hoedanigheid: "NAP", resolutie: "raw", punten: [{ tijd: "2026-12-18T14:00:00+01:00", waarde: 12 }, { tijd: "2026-12-18T14:10:00+01:00", waarde: 15 }] }],
+      series: [{ procestype: "verwachting", hoedanigheid: "NAP", resolutie: "raw", punten: [{ tijd: "2026-12-18T14:00:00+01:00", waarde: 12 }, { tijd: "2026-12-18T14:10:00+01:00", waarde: 15 }] }],      url: "https://rijkswaterstaatdata.nl/onze-data/waterdata/",
     });
   });
   test("deadlineSeconds 180", () => {
@@ -417,5 +417,45 @@ describe("roads, assets, waterways and closures tools", () => {
     expect(await fails("rws_road", { wegnummer: "Ringweg" }, gdrError)).toBeInstanceOf(ToolInputError);
     expect(await fails("rws_waterway_objects", { soort: "brug" }, gdrError)).toBeInstanceOf(ToolInputError);
     expect(await fails("rws_assets", { soort: "tunnel", gemeente: "Utrecht", bij: "Houten" }, gdrError)).toBeInstanceOf(ToolInputError);
+  });
+});
+
+describe("url: where the data comes from (one field per result)", () => {
+  const WATER = "https://rijkswaterstaatdata.nl/onze-data/waterdata/";
+  const ACCIDENTS = "https://data.overheid.nl/dataset/53580-verkeersongevallen-nederland----ongevallen--rws-";
+  const latestRoute = routes((u) => (u.pathname.endsWith("/OphalenLaatsteWaarnemingen") ? json(LATEST) : undefined));
+  const seriesRoute = routes((u) => {
+    if (!u.pathname.endsWith("/OphalenWaarnemingen")) return undefined;
+    return json({ Succesvol: true, WaarnemingenLijst: [{ AquoMetadata: { Eenheid: { Code: "cm" }, Hoedanigheid: { Code: "NAP" }, ProcesType: "meting" }, MetingenLijst: [{ Tijdstip: "2026-12-18T14:00:00.000+01:00", Meetwaarde: { Waarde_Numeriek: 12 } }] }] });
+  });
+
+  test("rws_water_now: after bron; a location without a value too", async () => {
+    const r = await call("rws_water_now", { locaties: ["Lobith"] }, latestRoute);
+    expect(r.url).toBe(WATER);
+    expect(Object.keys(r).slice(0, 2)).toEqual(["bron", "url"]);
+    const missing = await call("rws_water_now", { locaties: ["hoekvanholland", "denhelder"] }, latestRoute);
+    expect(missing.url).toBe(WATER);
+  });
+  test("rws_water_series: plain and summary", async () => {
+    const plain = await call("rws_water_series", { locatie: "hoekvanholland", van: "2026-12-18", tot: "2026-12-19" }, seriesRoute);
+    expect(plain.url).toBe(WATER);
+    const summary = await call("rws_water_series", { locatie: "hoekvanholland", van: "2026-12-01", tot: "2026-12-10", samenvatting: true }, seriesRoute);
+    expect(summary.url).toBe(WATER);
+  });
+  test("rws_locations: hits and nothing matched", async () => {
+    expect((await call("rws_locations", { query: "lobith" }, routes())).url).toBe(WATER);
+    expect((await call("rws_locations", { query: "atlantis" }, routes())).url).toBe(WATER);
+  });
+  test("rws_accident_count: plain, zero, grouped on a value, grouped per year", async () => {
+    expect((await call("rws_accident_count", {}, bron(() => 5))).url).toBe(ACCIDENTS);
+    expect((await call("rws_accident_count", { gemeente: "Atlantis" }, bron(() => 0))).url).toBe(ACCIDENTS);
+    const grouped = await call("rws_accident_count", { gemeente: "Utrecht", groepeerOp: "afloop" }, bron(() => 3));
+    expect(grouped.url).toBe(ACCIDENTS);
+    expect(Object.keys(grouped).indexOf("url")).toBe(Object.keys(grouped).indexOf("bron") + 1);
+    expect((await call("rws_accident_count", { jaar: 2022, jaarTot: 2024, groepeerOp: "jaar" }, bron(() => 3))).url).toBe(ACCIDENTS);
+  });
+  test("rws_accidents: rows and a short page", async () => {
+    expect((await call("rws_accidents", { gemeente: "Utrecht", limit: 1 }, bron(() => 7, [FEATURE]))).url).toBe(ACCIDENTS);
+    expect((await call("rws_accidents", { gemeente: "Utrecht", limit: 5 }, bron(() => 7, []))).url).toBe(ACCIDENTS);
   });
 });

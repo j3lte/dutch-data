@@ -109,3 +109,14 @@ describe("dutch-data ndw roadworks-planned", () => {
     expect(await runDriven(run(["--help"], "json"), { route: routes })).toMatch(/^dutch-data ndw roadworks-planned/);
   });
 });
+
+describe("dutch-data ndw roadworks-planned: url", () => {
+  test("one url after bron, also when nothing matches", async () => {
+    const r = await planned(["--van", "2026-12-19", "--tot", "2027-02-01"]);
+    expect(r.url).toBe("https://docs.ndw.nu/producten/situatieberichten-v3/werkzaamheden-evenementen/");
+    expect(Object.keys(r).indexOf("url")).toBe(Object.keys(r).indexOf("bron") + 1);
+    const none = await planned(["--van", "2026-12-01", "--tot", "2027-12-31", "--zoek", "bestaatniet"]);
+    expect(none.aantal).toBe(0);
+    expect(none.url).toBe("https://docs.ndw.nu/producten/situatieberichten-v3/werkzaamheden-evenementen/");
+  });
+});

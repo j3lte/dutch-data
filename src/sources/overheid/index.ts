@@ -192,6 +192,8 @@ export const source: Source = {
   id: "overheid",
   name: "data.overheid.nl",
   homepage: "https://data.overheid.nl",
+  // Licence, checked 2026-12-20: data.overheid.nl lists a licence per dataset (license_id), shown by overheid_dataset.
+  licence: "per dataset: see licentie in overheid_dataset",
   description: "Which government source/API answers a data need; query Socrata/ArcGIS/OGC/WFS/CSV datasets",
   // catalog searches 1 h; datasets, overview and service metadata 24 h; bronhouder words 7 days
   defaultTtlSeconds: 3600,
