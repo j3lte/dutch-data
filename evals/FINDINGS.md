@@ -1,0 +1,410 @@
+# Eval findings
+
+What the eval runs found, and what was changed because of them. How to run the evals is in [README.md](README.md).
+
+All runs: 2026-12-20, plugin 0.5.1, Claude Code 2.1.353. The stored numbers are in `evals/baseline.json` (triggers and
+routing) and `evals/baseline-tasks.json` (tasks).
+
+## What we know
+
+1. **Models skip the skill and go straight to the right tool.** The expected skill loads in 6 % (Haiku) to 38 %
+   (Sonnet) of trigger runs, while the first tool is right in 82 % to 94 % of routing runs. The tool descriptions do
+   most of the routing.
+2. **The server alone answers as correctly as the server with skills.** On the task set both arms are at 98 % to
+   100 % correct. Skills buy fewer calls and fewer refused calls, at 30 000 to 40 000 more input tokens per run.
+3. **What the skills supply is argument names.** Claude Code defers MCP tool schemas, so a model often calls a tool
+   before it has read the schema. A skill's tool table is then the only place it sees the names. Since #90 the server
+   also accepts the common guesses.
+4. **Haiku routing moves by chance.** The same commit scores between 100 and 107 of 121 from run to run. A difference
+   of 5 cases between two single runs means nothing.
+5. **Open suspicion: #90 may have cost Haiku about 5 points of routing.** See "How much a run moves".
+
+## Triggers and routing
+
+### Stored baseline
+
+`evals/baseline.json`: 180 trigger cases and 121 routing cases (route-001 to route-121). It mixes run counts:
+
+- Opus: the first run, 3 runs per case, except dd-raak-05 (run again for #85).
+- Sonnet: the first run, with the cases that #85 ran again replaced by those runs (2 or 3 per case).
+- Haiku triggers: the first run, with the #85 cases replaced.
+- Haiku routing: one run per case, made after #85.
+
+`perCase` holds the run count per case. route-122 to route-126 (#91) are not in it yet.
+
+Routing accuracy in the stored baseline, first dutch-data tool right:
+
+| family | Haiku | Sonnet | Opus |
+| --- | --- | --- | --- |
+| cbs | 0.88 | 0.94 | 0.94 |
+| politie | 0.89 | 0.95 | 0.95 |
+| tk | 0.91 | 1.00 | 0.98 |
+| rechtspraak | 1.00 | 1.00 | 1.00 |
+| wetten | 1.00 | 1.00 | 1.00 |
+| rws | 0.90 | 0.83 | 0.93 |
+| ndw | 1.00 | 1.00 | 1.00 |
+| overheid | 1.00 | 0.90 | 0.97 |
+| dutch-data | 1.00 | 1.00 | 1.00 |
+| totaal | 0.93 | 0.96 | 0.97 |
+
+The Haiku column is one run from before #90. Runs on later commits scored lower: see "How much a run moves".
+
+### First run: skills are rarely loaded
+
+301 cases, 3 runs per case on each model: 903 runs per model, none failed. Measured on main after #80, before any
+description was changed. Routing here is scored with the cases as they were then; #85 later accepted more first
+steps, which is why the stored baseline is higher.
+
+| | Haiku | Sonnet | Opus |
+| --- | --- | --- | --- |
+| Routing: right first tool (of 363 runs) | 82 % | 93 % | 94 % |
+| Trigger rate: expected skill loaded (of 447 runs) | 6 % | 38 % | 32 % |
+| Right source on a single-source `raak` case, with or without the skill (of 288) | 90 % | 95 % | > 99 % |
+| False triggers on `bijna` cases (of 216 runs) | 3 | 0 | 1 |
+| Routing runs that loaded every expected skill (of 363) | 18 | 95 | 62 |
+
+Most `gemist` runs are not wrong. The model called a tool of the expected source without loading its skill first
+("tool bypass"). On single-source `raak` cases: Haiku 239 of 288 runs, Sonnet 141, Opus 181. So the trigger rate
+measures how often the skill text gets read, not whether the question reaches the right source.
+
+Trigger rate per skill, `raak / (raak + gemist)`:
+
+| skill | Haiku | Sonnet | Opus |
+| --- | --- | --- | --- |
+| cbs-data | 0.08 | 0.41 | 0.04 |
+| dutch-data | 0.00 | 0.00 | 0.00 |
+| ndw | 0.10 | 0.19 | 0.27 |
+| overheid-data | 0.14 | 0.54 | 0.81 |
+| politie-data | 0.07 | 0.53 | 0.40 |
+| rechtspraak | 0.10 | 0.46 | 0.46 |
+| rws | 0.04 | 0.50 | 0.33 |
+| tweede-kamer | 0.00 | 0.61 | 0.39 |
+| wetten | 0.00 | 0.12 | 0.04 |
+
+- overheid-data triggers best: "where is the data / which API" questions have no obvious single tool, so the model
+  reads the skill.
+- cbs-data and wetten trigger least on the two larger models. Both have a tool that matches the question word for word
+  (`cbs_search_tables`, `wetten_text`, `wetten_search`).
+- dutch-data (the router) loaded in 0 of 36 runs on its own cases, on every model. On multi-source questions models
+  call the first source's tool, or load one source skill. They still route well: routing family `dutch-data` is 100 %
+  on all three.
+- **Haiku loads skills rarely, and that is model behaviour, not a runner artefact.** The skill list is in Haiku's
+  context: a probe with the runner's flags listed all 9 `dutch-data:*` skills and quoted their descriptions. With
+  `ENABLE_TOOL_SEARCH=false` (all 132 tools loaded, none deferred) Haiku called the MCP tools directly and still loaded
+  no skill. Sonnet loads skills with the same flags. In the full run Haiku loaded the expected skill in 27 of 447 runs.
+- **No skill over-triggers.** `bijna` cases are near misses that must not load the file's skill. Out of 216 runs per
+  model: Haiku 3 (rechtspraak 2, tweede-kamer 1), Sonnet 0, Opus 1 (wetten, on `wet-bijna-03`, case law about an
+  artikel). The descriptions have room to get broader before false triggers become a problem.
+
+Where the first run went wrong:
+
+- **overheid was the weakest family on every model** (Haiku 0.57, Sonnet 0.80, Opus 0.87). Haiku called
+  `dutch_data_sources` first in 40 runs, often on government data outside the eight sources (RDW, Kiesraad, KNMI, Woo,
+  DUO). Sonnet did this 11 times, Opus 5. Fixed in #85.
+- **Many misses were fair first steps that the case did not accept**: a lookup of a category code, a table id or an
+  exact name before the real query (route-022, -030, -039, -055, -061, -072, -112, -117). Those were case fixes, not
+  description fixes. Done in #85.
+- **RDW and Kiesraad questions went to `cbs_search_tables`** (ovh-raak-01, ovh-raak-09). Fixed in #85.
+- **Sonnet answers "which API" questions from knowledge**, with no tool call: ovh-raak-03 (KNMI), ovh-raak-04
+  (Luchtmeetnet), ovh-raak-12 (BAG/BRK). Open.
+- route-018 (a wijk code for a politie query): every model starts at `cbs_region` or `cbs_codes`. CBS and politie
+  share the codes. Open.
+- route-088 (accident list with parties and weather): Sonnet and Opus start at `rws_accident_count`. Open, see #85.
+- wet-bijna-03 (case law about an artikel): Sonnet and Opus read the artikel with `wetten_text` first.
+
+### #85: case fixes and two tool descriptions
+
+- **Case fixes.** Fair first steps added to `eerste_tool`: route-022 and route-030 `politie_crime_types` (the
+  category code), route-039 `politie_tables` (the table id), route-055 `tk_motions` (filters on a title word),
+  route-061 `tk_document` (lists the bijlagen), route-072 `rechtspraak_values` (the exact area name), route-112
+  `tk_fulltext_search`, route-117 `cbs_search_tables` (CBS has vehicle-fleet tables per gemeente). dd-raak-05 now
+  names a gemeente (Zwolle): Sonnet and Opus asked which gemeente was meant. The stored runs were rescored; only
+  dd-raak-05 was run again (3 runs, all models).
+- **`dutch_data_sources`** got: "Not for government data outside these sources (RDW, KNMI, Kiesraad): use
+  overheid_route."
+- **`cbs_search_tables`** got: "Not for election results (Kiesraad) or vehicle registrations by make (RDW): use
+  overheid_route."
+- **`rws_accident_count`: no change.** Two wordings ("Counts only: …, use rws_accidents" at the end, and "Only
+  numbers, never the accidents themselves: …" at the start) left route-088 on Sonnet at 0 of 3 and 0 of 2. BRON has
+  no road number and the list stops at 100, so a count first may be a sizing step; the case is kept as it is for now.
+
+Right first tool, before and after. On trigger cases a run is right when its first tool belongs to the expected
+skill's source. Before is the first run rescored with the fixed cases. Haiku 3 runs per case, Sonnet 3 (sources) and
+2 (search tables).
+
+| change | cases | Haiku | Sonnet |
+| --- | --- | --- | --- |
+| `dutch_data_sources` | 22 where it was a wrong first tool | 23/66 → 55/66 | 54/66 → 60/66 |
+| | of which 11 outside the eight sources | 7/33 → 26/33 | 26/33 → 30/33 |
+| | route-106 (it is the right tool) | 3/3 → 3/3 | 3/3 → 3/3 |
+| `cbs_search_tables` | ovh-raak-01, ovh-raak-09, cbs-bijna-02 | 0/9 → 8/9 | 7/9 → 5/6 |
+| | 17 where it is a right tool | 49/51 → 49/51 | 49/51 → 32/34 |
+
+ovh-raak-01 and cbs-bijna-02 were already 3 of 3 on Haiku after the `dutch_data_sources` change (ovh-raak-01 then
+2 of 3 after both). The case that only the `cbs_search_tables` change targets is ovh-raak-09: Haiku 0/3 → 3/3,
+Sonnet 3/3 → 2/2.
+
+Routing for every case once on Haiku after both changes (121 runs), against the first run rescored (363 runs):
+
+| family | cbs | politie | tk | rechtspraak | wetten | rws | ndw | overheid | dutch-data | totaal |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| before | 0.86 | 0.85 | 0.91 | 0.90 | 0.78 | 0.90 | 1.00 | 0.67 | 1.00 | 0.87 |
+| after | 0.88 | 0.89 | 0.91 | 1.00 | 1.00 | 0.90 | 1.00 | 1.00 | 1.00 | 0.93 |
+
+On Sonnet, the cbs-data skill loaded less often on the cbs cases run again (15 of 24 runs before, 5 of 16 after);
+the first tool stayed right.
+
+### #91: `dutch_data_map`
+
+Five routing cases (route-122 to route-126) and one task (`task-mix-08`) were added for the new tool. First tool
+right on the new cases: Haiku 15 / 15, Sonnet 10 / 10. `task-mix-08`: Haiku 3 / 3, Sonnet 2 / 2. No old case went to
+the map tool.
+
+### How much a run moves
+
+A full Haiku routing run after #91 scored the 121 old cases 107, against 112 in the stored baseline. Control runs on
+the same day, Haiku, 2 runs per case, each commit scored with its own `routing.json`:
+
+| commit | state | run 1 | run 2 |
+| --- | --- | --- | --- |
+| `b18f993` | before #90 | 107 | 111 |
+| `d767563` | after #90 and #87 | 100 | 104 |
+| `32b104c` | main: after #91 and #70 | 107 | 100 |
+
+Right first tool of 121. What the runs say:
+
+- **One commit moves up to 7 cases between runs.** A single run against a stored number proves nothing.
+- **#91 and #70 did no harm.** `d767563` and `32b104c` score the same: 204 and 207 of 242.
+- **The stored 112 fits its commit.** It was measured after #85; the next commit, `b18f993`, scores 107 and 111 today.
+- **Routing on Haiku may be about 5 points lower since #90:** 218 of 242 before, 204 and 207 after. That is at the
+  edge of chance for this number of runs, so it is a suspicion, not a finding. #90 changed many tool descriptions and
+  the server instructions. Five cases went from 2 of 2 right to at most 1 of 4: route-005, route-063, route-088,
+  route-093 and route-120. One went the other way: route-008, 0 of 2 to 4 of 4.
+- route-088 is the clearest: `rws_accidents` in both runs before #90, `rws_accident_count` or `rws_road` in all four
+  after.
+
+Seven cases failed in all four runs on `d767563` and `32b104c`. Five of them also failed both runs on `b18f993`
+(not route-088, and route-104 failed one). They are stable misses, not chance:
+
+| case | expected | got | reading |
+| --- | --- | --- | --- |
+| route-012 | `cbs_methodology` | `cbs_table_info` | reads the table's own notes first: a fair first step |
+| route-018 | `politie_find_region` | `cbs_codes`, `cbs_region` | as in the first run |
+| route-026 | `politie_trend` | `politie_crime_types` | looks up the category code first: a fair first step |
+| route-045 | `tk_register` | `tk_group_by`, `tk_raw` | "most nevenfuncties" read as a count per person |
+| route-073 | `rechtspraak_count` | `rechtspraak_values` | looks up the court names first: a fair first step |
+| route-088 | `rws_accidents` | `rws_accident_count`, `rws_road` | right before #90, see above |
+| route-104 | `overheid_get`, `overheid_sources` | `overheid_route` | asks the router for the Luchtmeetnet API first: a fair first step |
+
+## Tasks
+
+### Stored baseline
+
+`evals/baseline-tasks.json`: 36 cases. Runs per case per arm: 3 on Haiku, 2 on Sonnet. It holds the latest runs per
+case and arm: the `mcp` arm from the first run with the #90 reruns, the `skill` arm from #70. The table is the 35
+cases before `task-mix-08`.
+
+| | Haiku `mcp` | Haiku `skill` | Sonnet `mcp` | Sonnet `skill` |
+| --- | --- | --- | --- | --- |
+| correct | 103 / 105 | 105 / 105 | 70 / 70 | 70 / 70 |
+| dutch-data calls per run, mean | 2.91 | 2.44 | 1.94 | 1.76 |
+| runs with an error call | 22 | 14 | 9 | 3 |
+| share of calls that errored | 8.8 % | 7.4 % | 6.6 % | 2.4 % |
+| tokens in, mean | 102 292 | 132 283 | 83 797 | 123 532 |
+
+**Opus is not measured.** Add it with `bun run eval:skills --set tasks --model claude-opus-5-5 --runs 2`, then
+rebuild the baseline from all three reports with `bun run eval:baseline:tasks <haiku.json> <sonnet.json> <opus.json>`.
+
+### First run: the server alone is as correct as with skills
+
+30 cases; 3 runs per case per arm on Haiku (180 runs), 2 on Sonnet (120 runs). No skill, description or tool had
+been changed for it. Two grading fixes were applied first and both reports regraded from their transcripts: number
+words now count ("Ten gantries"), which changed 3 verdicts on `task-ndw-02` from wrong to correct.
+
+| | Haiku `mcp` | Haiku `skill` | Sonnet `mcp` | Sonnet `skill` |
+| --- | --- | --- | --- | --- |
+| correct | 87 / 90 (96.7 %) | 86 / 90 (95.6 %) | 59 / 60 (98.3 %) | 60 / 60 (100 %) |
+| dutch-data calls per run, mean | 3.38 | 2.56 | 2.37 | 1.82 |
+| runs with an error call | 25 / 90 | 10 / 90 | 13 / 60 | 6 / 60 |
+| share of calls that errored | 10.9 % | 5.2 % | 13.4 % | 5.5 % |
+| runs using a raw tool | 0 | 0 | 0 | 0 |
+| identifier followed (follow cases) | 16 / 18 | 17 / 18 | 6 / 12 | 12 / 12 |
+| tokens in, mean | 109 649 | 140 701 | 91 847 | 130 074 |
+
+**The gap in correctness is noise.** Skill minus mcp is −1.1 points on Haiku (one run) and +1.7 points on Sonnet
+(one run). At about 96 % correct over 90 or 60 runs, one arm's rate moves about 2 to 3 points by chance, so a gap
+below about 6 points means nothing.
+
+**The skills buy efficiency:**
+
+- About a quarter fewer calls: Haiku 3.38 to 2.56, Sonnet 2.37 to 1.82.
+- Half the error rate: 10.9 % to 5.2 % and 13.4 % to 5.5 % of calls.
+- That costs 28 % (Haiku) and 42 % (Sonnet) more input tokens per run. Sonnet's cost was $3.74 for the mcp arm and
+  $6.62 for the skill arm.
+
+Error classes, read from the transcripts. "Shape" means a wrong parameter name or type, refused by the schema.
+"Value" means a refused value or an upstream error.
+
+| | shape | value |
+| --- | --- | --- |
+| Haiku `mcp` | 20 | 13 |
+| Haiku `skill` | 4 | 9 |
+| Sonnet `mcp` | 9 | 10 |
+| Sonnet `skill` | 0 | 6 |
+
+Shape errors are the main difference. They are partly a Claude Code effect: it defers MCP tool schemas behind
+ToolSearch, and a model that calls a tool without loading its schema first guesses the parameter names. The skill
+tables show those names. A client that sends every schema up front would avoid most of this class.
+
+### What the skills supplied
+
+On no task was `skill` right and `mcp` wrong in most runs. This is the knowledge that made the `mcp` arm slower or
+once wrong. All seven were built into the server in #90.
+
+| # | Knowledge | Seen in `mcp` | Where it lives now |
+| --- | --- | --- | --- |
+| 1 | Parameter names: `cbs_table_info` `table` (not `id`), `wetten_text` `wet` (not `bwb_id`), `rechtspraak_ruling` `ecli` is an array, `overheid_dataset` `id` (not `name`), `tk_document` `document`, `tk_text` `reference`, `ndw_matrix_signs` and `rws_road` `wegnummer` (not `road`), `overheid_route` `question` (not `query`) | 29 shape errors (Haiku 20, Sonnet 9); `task-cbs-01`, `task-rs-01`, `task-wet-01`, `task-mix-07`, `task-ovh-03`, `task-tk-02` | Parameter aliases and strict input (`src/core/param-alias.ts`) |
+| 2 | An `agg` count comes back as the column `aantal`, so order by `aantal` | `task-ovh-02`: `order "count desc"` gave an upstream HTTP 400 in 3 / 3 Haiku runs | Parameter descriptions of `order` and `agg`, and the error |
+| 3 | `overheid_query` on RDW `m9d7-ebf2` takes comparison filters and `count true` in one call | `task-ovh-01`: 5.3 calls (Haiku) and 3.0 (Sonnet) against 2.0 and 1.0 | Tool description: one worked example |
+| 4 | "Registered road accidents" means `rws_accident_count` (BRON), which also does the per-inhabitant rate | `task-mix-02`, Sonnet run 1: wrong. It used CBS road deaths (71426ned, 40 people) instead of BRON fatal accidents (32) | Server instructions: one line per source that says what it covers |
+| 5 | `politie_crimes` gives per-1000 rates itself with `perInhabitant` | `task-mix-03` and `task-mix-06`: 6.0 calls on Haiku against 2.3 and 2.7 | Tool description, first sentence |
+| 6 | `rws_water_series`: `tot` is exclusive (one day is `van` D, `tot` D+1); "Lobith" needs a location code | `task-rws-02`: 3.0 calls against 1.0; 4 errors "van is not before tot" | Parameter description of `tot` |
+| 7 | Never answer law text or article numbers from memory | `task-wet-03`, Haiku: 2 / 3 mcp runs and 3 / 3 skill runs made no call and named the wrong article (52, 55 or 56; it is 51) | Server instructions |
+
+Where each kind of fact belongs, for clients without skills:
+
+- **Server instructions** reach the model in most clients without a call, so they hold routing facts (rows 4 and 7).
+  A test keeps them under 2 048 characters; Claude Code cuts at 4 096.
+- **Tool and parameter descriptions** are what every client shows at call time, so they hold parameter facts (rows 1,
+  2, 3, 5 and 6).
+- **Error messages** reach the model exactly when it is wrong. They carry the recovery facts.
+- **Resources** (for example the skill bodies as `dutch-data://skills/<name>`) could hold the long text, but most
+  clients do not read them unless the model is told to. Not built.
+- **Prompts** are templates the user picks, so the model never sees them on its own. Not built.
+
+### Where the skill arm was worse or only slower
+
+- `task-tk-01`, Haiku: 7.7 calls with the skill against 2.7 without. The tweede-kamer skill's full-text and
+  Staatsblad rows (`tk_fulltext_search` kind `"staatsblad"`) sent Haiku through full-text search and `tk_text` before
+  `tk_vote`. The mcp arm went `tk_search` then `tk_vote`.
+- `task-mix-04`, Haiku: 10.3 against 8.0. `task-tk-02` and `task-rs-03`, Sonnet: 3.0 against 1.0 and 2.0 against
+  1.0. The extra calls read the source document: slower, not worse.
+- `task-wet-03`, Haiku: skill 0 / 3 against mcp 1 / 3. Same cause in both arms (row 7); the gap is noise. The skill
+  arm never loaded the skill, because the model never decided to use a tool.
+- Every skill run pays for the skill text: +31 000 (Haiku) and +38 000 (Sonnet) input tokens per run on average.
+
+### Identifier links in results (#74): not needed
+
+The `mcp` arm followed identifiers in 16 / 18 Haiku runs and 6 / 12 Sonnet runs, and every one of those answers was
+correct. The six Sonnet misses:
+
+- `task-tk-02` (2) and `task-rs-03` (2) answered from the first result. `tk_motions` and `rechtspraak_search` already
+  held the vote and the ECLI, so the model never opened the document.
+- `task-rs-01` (2) started with `rechtspraak_chain` on the ECLI it had, so no identifier came from an earlier result.
+
+Models follow an identifier when they need one. The skill arm's 12 / 12 reflects skills telling the model to read
+the source, not a model unable to find the next call. #74 was closed.
+
+### #90: the server alone
+
+Built the seven rows above for the `mcp` arm. `src/core/param-alias.ts` renames a guessed name when exactly one
+parameter of the tool lists it and the value's type fits, for example `id` to `table` or `year` to `period`. Any
+other unknown parameter is refused with a hint. Before, it was dropped without a word.
+
+Five cases were added: `task-ovh-04`, `task-politie-04`, `task-rws-04`, `task-rws-05` and `task-wet-04`.
+
+The `mcp` arm was rerun on the 17 cases with an errored call in the first run, plus the 5 new cases. Haiku ran 3
+times per case and Sonnet 2. Before and after, on the 17 cases:
+
+| | Haiku before | Haiku after | Sonnet before | Sonnet after |
+| --- | --- | --- | --- | --- |
+| correct | 48 / 51 | 49 / 51 | 33 / 34 | 34 / 34 |
+| dutch-data calls per run | 4.57 | 3.82 | 2.82 | 2.29 |
+| share of calls that errored | 14.2 % | 10.8 % | 19.8 % | 9.0 % |
+
+Row 1 shows most of the gain: Haiku errored on 17.9 % of calls before and 7.5 % after, and Sonnet on
+25.6 % before and 3.1 % after. `task-wet-03` (row 7) went from 1 / 3 to 3 / 3 on Haiku. What still errors:
+
+- `{}` schema probes, mostly Sonnet.
+- The ambiguous "Lobith". The error lists both codes, and the next call succeeds.
+- Guesses with no clear target, such as `query` on `cbs_population` or `rechtspraak_search`. The hint lists the
+  parameters.
+
+Strict input also turns some silent drops into errors. A guess that used to be ignored now costs one refused call,
+but it no longer runs with a wrong scope.
+
+Two control runs:
+
+- No harm: Haiku `mcp` on all 35 cases, 1 run, gave 35 / 35 correct, 3.31 calls per run and 11.2 % errored calls.
+- The skill arm on the 22 cases, Haiku, 3 runs, gave 66 / 66 correct. On the 17 cases with a baseline it went from
+  47 / 51 to 51 / 51, with 2.98 to 3.14 calls per run and 7.2 % to 8.8 % errored calls. That is noise, not harm.
+
+### #70: shorter skills
+
+Cut from the skills what the server already says (cache lifetimes, output field lists, parameter specs, null and
+TOON lines) and wrote each shared caveat once. The nine `SKILL.md` files went from 140 437 to 128 534 bytes (−8.5 %).
+The `skill` arm ran on all 35 cases before (on `d767563`) and after, with the same server code: Haiku 3 runs per
+case, Sonnet 2.
+
+| | Haiku before | Haiku after | Sonnet before | Sonnet after |
+| --- | --- | --- | --- | --- |
+| correct | 105 / 105 | 105 / 105 | 70 / 70 | 70 / 70 |
+| dutch-data calls per run | 2.51 | 2.44 | 1.67 | 1.76 |
+| runs with an error call | 18 | 14 | 1 | 3 |
+| share of calls that errored | 8.0 % | 7.4 % | 0.9 % | 2.4 % |
+| tokens in, mean | 136 217 | 132 283 | 124 895 | 123 532 |
+| per-run means of tokens in | 133 616 – 140 282 | 128 276 – 141 875 | 124 533 – 125 258 | 123 153 – 123 911 |
+
+The token saving is small and, on Haiku, inside the run-to-run spread. Sonnet's spread is narrow, and its drop of
+about 1 400 tokens per run is consistent. Runs that make one call show the expected effect: `task-cbs-03` and
+`task-politie-02` on Haiku lost about 1 000 to 2 600 tokens each.
+
+**The first cut went too far.** Without the rws and ndw tool tables, the cbs, wetten and overheid argument rows and
+the rws `afloop` values, Haiku guessed `country`, `naam`, `ernst` and `"Dodelijk"`, and refused calls doubled. Those
+passages were restored; the numbers above are with them. The rule since: a row that shows argument names stays in the
+skill, even where a tool description says the same.
+
+The Haiku "after" column is the full run before the `afloop` values came back, with its three rws accident cases
+(`task-rws-03`, `task-rws-05`, `task-mix-02`) taken from a rerun after. Sonnet's two extra error runs are
+`task-cbs-03` (`compareTo` later than `period`, in both runs, also after loading the schema) and `task-rws-03` (km 3
+on the A12, see below). Neither touches a trimmed passage.
+
+### Worst tasks in the first run
+
+| case | result | cause (from the transcripts) |
+| --- | --- | --- |
+| `task-wet-03` | Haiku mcp 1 / 3, skill 0 / 3; Sonnet 4 / 4 | answered from memory with no call, wrong article. Haiku mcp 3 / 3 after #90 |
+| `task-rws-03` | Haiku 2 / 3 in each arm; Sonnet 4 / 4 | read "hectometerpaal 30" as km 3.0, where the A12 has no post, and answered for Leidschendam-Voorburg. The case is kept: posts carry km values (30,0) |
+| `task-mix-02` | Sonnet mcp 1 / 2 | CBS road deaths instead of registered accidents (row 4) |
+| `task-cbs-01` | all correct; mcp 5.0 / 7.0 calls against 3.3 / 3.0 | `id` instead of `table` (row 1) |
+| `task-rs-01` | all correct; Haiku mcp 6.7 against 3.7 | `ecli` passed as a string (row 1) |
+| `task-ovh-02` | all correct; Haiku mcp 4.7 against 3.0 | order by `count` (row 2) |
+| `task-ovh-01` | all correct; mcp 5.3 / 3.0 against 2.0 / 1.0 | schema discovery before the query (row 3) |
+| `task-wet-01` | all correct; Haiku mcp 7.7 against 4.7 | `bwb_id` instead of `wet` (row 1) |
+| `task-tk-01` | all correct; Haiku skill 7.7 against 2.7 | the skill's full-text rows |
+| `task-rws-02` | all correct; Haiku mcp 3.0 against 1.0 | `tot` is exclusive, ambiguous location (row 6) |
+
+## Open
+
+Ranked by expected gain.
+
+1. **Find out whether #90 lowered Haiku routing.** Run `b18f993` and main again with 3 runs per case, then read
+   what #90 changed for the five cases that dropped (see "How much a run moves"). route-088 first: Haiku picked
+   `rws_accidents` before #90 and not after.
+2. **Fair first steps in four routing cases.** route-012, route-026, route-073 and route-104 fail in every Haiku run
+   on a first step that is right (table above). Accept those tools in `eerste_tool`, rescore the stored runs and
+   rebuild the baseline in the same PR.
+3. **A new Haiku routing baseline with 2 or 3 runs per case**, including route-122 to route-126. The stored Haiku
+   routing is one run and sits above what the same code scores today.
+4. **Opus on the task set.** Not measured.
+5. **route-088 on Sonnet and Opus** (`rws_accident_count` before `rws_accidents`, since the first run). Two
+   description wordings did not move it. Decide whether a count first is a fair sizing step, and if so accept it.
+6. **route-018 and route-045.** Real misses: the politie region lookup loses to `cbs_region`, and "most nevenfuncties"
+   goes to `tk_group_by`. Candidates for one description sentence each, with a before and after run.
+7. **`task-tk-01`**: the tweede-kamer skill's full-text rows send Haiku the long way to a vote.
+8. **cbs-data and wetten skill descriptions**: lowest trigger rates on Sonnet and Opus. Only worth it if reading the
+   skill improves the answer. The task runs say it does not change correctness.
+9. **The dutch-data router skill** loaded 0 times on its own cases, while multi-source routing is 100 %. Decide
+   whether it needs to load at all.
+10. **overheid-data's description does not name rws and ndw as siblings.** The numbers show no harm: no model loaded
+    overheid-data on an rws or ndw question. Fix it for consistency only.
