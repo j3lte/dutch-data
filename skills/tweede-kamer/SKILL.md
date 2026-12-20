@@ -5,7 +5,7 @@ description: Dutch House of Representatives (Tweede Kamer) open data — Kamerle
 
 # Tweede Kamer open data
 
-Source: the Tweede Kamer gegevensmagazijn, `https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0` (public OData v4,
+Source: the Tweede Kamer gegevensmagazijn, `https://gegevensmagazijn.tweedekamer.nl/OData/v5` (public OData v5,
 no key), plus full-text search in officiële publicaties (KOOP SRU, `repository.overheid.nl/sru`). Data is live and
 reflects the current Kamer (post-2025-election fracties such as PRO, Groep Markuszower, Lid Keijzer): **never assume
 members, fracties, seat counts or votes from memory — query them.**
@@ -77,7 +77,7 @@ Lists default to top 25 (`tk_agenda` and `tk_votes`: 100) and report `totaal`/`g
 `tk_votes` refuses a period with more than 5 000 besluiten and `tk_agreement_matrix` one with more than 8 000 (a year
 has ~5 000–7 000): narrow the period, or use `tk_voting_behaviour` for one fractie's totals.
 
-`tk_questions` groupBy counts days from `GestartOp` to the first "Antwoord schriftelijke vragen" document. Open
+`tk_questions` groupBy counts days from the start date (`Zaak.Datum`) to the first "Antwoord schriftelijke vragen" document. Open
 questions are censored: they count in `open` and enter the median at their current age, so `mediaanDagen` is a lower
 bound when `mediaanOndergrens` is true (say "at least"). `gemDagen` covers answered ones only. `pctBinnen21` and
 `pctMetUitstel` (share with a "Mededeling (uitstel antwoord)") count answered questions plus open ones older than 21
@@ -146,17 +146,19 @@ Hard rules (each one is an HTTP 400 or wrong data otherwise):
 - Ask for the answer, not rows: `tk_count`, `tk_group_by` (`$apply=groupby` + `$orderby=n desc` + `$top`), `$it`
   lambdas for cross-row comparisons. Always `select`. No `$batch`, no gzip — parallel calls instead.
 - Dates are local `DateTimeOffset`: `ge 2026-12-01T00:00:00+01:00`.
+- OData v5 names: many properties were renamed (`Zaak.GestartOp` → `Datum`, `Document.DocumentNummer` → `Nummer`, `ZaakActor.Relatie` → `Rol`, `ActorFractie` → `FractieNaam`, …; full list in [references/model.md](references/model.md)). The raw tools reject a v4 name before any request, "<Entity>.<old> is now <new> (OData v5)". `Document.Kamer` is now text ("Tweede Kamer"), `Commissie.Soort` holds the old Inhoudsopgave ("Vaste commissies", …).
+- A query that pages ends its `$orderby` with `Id` (v5 has no stable default row order).
 
 ## Domain cheatsheet
 
 - **Current member**: `Persoon.Functie eq 'Tweede Kamerlid'`; fractie via `FractieZetelPersoon` with `TotEnMet eq null`.
-- **Vote chain**: `Zaak` ⇄ `Besluit` (`BesluitSoort` `Stemmen - aangenomen|verworpen|aangehouden|uitstellen|…`) →
-  `Stemming` rows. Handopsteken: one row per fractie, weight `FractieGrootte`. Hoofdelijk: one row per member, no
+- **Vote chain**: `Zaak` ⇄ `Besluit` (`Soort` `Stemmen - aangenomen|verworpen|aangehouden|uitstellen|…`; `Tekst` =
+  Hoofdelijk / Met handopsteken) → `Stemming` rows. Handopsteken: one row per fractie, weight `FractieGrootte`. Hoofdelijk: one row per member, no
   fractie rows. Majority = 76 of 150. `Vergissing` = a fractie (hoofdelijk: a member) declared its vote a mistake; the
   official result does not change. A zaak can have several vote besluiten: `uitstellen` only postpones, the last
   real vote decides (`tk_vote` lists them oldest first with `datum`; `tk_dossier` reports the deciding one).
-- **Motion filer**: `ZaakActor.Relatie` `Indiener` / `Medeindiener`; `ActorFractie` holds the fractie name.
-- **Kamerstuk citation**: `Kamerstukdossier.Nummer[-Toevoeging] nr. Document.Volgnummer` (e.g. 37020-XIV nr. 87).
+- **Motion filer**: `ZaakActor.Rol` `Indiener` / `Medeindiener`; `FractieNaam` holds the fractie name.
+- **Kamerstuk citation**: `Kamerstukdossier.Nummer[-Toevoeging] nr. Document.Ondernummer` (e.g. 37020-XIV nr. 87).
 - **Document text**: published kamerstukken have clean XML (`tk_text` uses it first, `bron` says so); fresh documents
   and bijlagen only have their PDF (~89%) or DOCX (~11%); `tk_text` reads both (PDF through `pdftotext` when the
   server has it, else a built-in reader). A scanned PDF has no text: then `tk_text` returns metadata, a `melding`
@@ -219,16 +221,16 @@ Hard rules (each one is an HTTP 400 or wrong data otherwise):
 
 ## Direct API fallback
 
-Only when the tools are unavailable (see "Data access" above). OData v4 at
-`https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0` (`…` below): public, no key, JSON. Limits:
+Only when the tools are unavailable (see "Data access" above). OData v5 at
+`https://gegevensmagazijn.tweedekamer.nl/OData/v5` (`…` below): public, no key, JSON. Limits:
 [references/api.md](references/api.md); entities and relations: [references/model.md](references/model.md).
 
 | Need | Request |
 |---|---|
-| Seats per party | `…/Fractie?$filter=Verwijderd eq false and DatumInactief eq null&$select=Afkorting,NaamNL,AantalZetels&$orderby=AantalZetels desc` |
+| Seats per party | `…/Fractie?$filter=Verwijderd eq false and DatumInactief eq null&$select=Afkorting,NaamNL,AantalZetels&$orderby=AantalZetels desc,Id` |
 | Find a person | `…/Persoon?$filter=contains(tolower(Achternaam),'omtzigt')&$select=Id,Roepnaam,Tussenvoegsel,Achternaam` |
-| Latest motions | `…/Zaak?$filter=Soort eq 'Motie' and Verwijderd eq false&$orderby=GestartOp desc&$top=10&$select=Nummer,Titel,Onderwerp,GestartOp` |
-| How each party voted on a case | `…/Zaak?$filter=Nummer eq '2026Z28567'&$select=Nummer,Titel&$expand=Besluit($filter=Verwijderd eq false and StemmingsSoort ne null;$select=BesluitTekst;$expand=Stemming($select=ActorFractie,Soort,FractieGrootte;$filter=Verwijderd eq false))` |
+| Latest motions | `…/Zaak?$filter=Soort eq 'Motie' and Verwijderd eq false&$orderby=Datum desc,Id&$top=10&$select=Nummer,Titel,Onderwerp,Datum` |
+| How each party voted on a case | `…/Zaak?$filter=Nummer eq '2026Z28567'&$select=Nummer,Titel&$expand=Besluit($filter=Verwijderd eq false and Tekst ne null;$select=BesluitTekst;$expand=Stemming($select=FractieNaam,Soort,FractieGrootte;$filter=Verwijderd eq false))` |
 | A document's file (PDF/DOCX) | `…/Document/<Id>/resource`; published kamerstukken as XML via `…/DocumentPublicatie/<Id>/resource` |
 | Debate video (Debat Direct, experimental) | `https://cdn.debatdirect.tweedekamer.nl/api/agenda/2026-12-16` → `…/api/debates/<id>` → `video.catchup.vodUrl` plus `&start=<startedAt>&end=<endedAt>` (URL-encoded) |
 

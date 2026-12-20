@@ -33,10 +33,10 @@ Use `tk_text`, `tk_attachments` and `tk_transcript`; this file explains what the
 ```
 # Document + its publication files + bijlagen, by kamerstuk number
 path: Document
-filter: Verwijderd eq false and Volgnummer eq 87 and Kamerstukdossier/any(k: k/Nummer eq 37020 and k/Toevoeging eq 'XIV')
-select: Id,DocumentNummer,Soort,Onderwerp,ContentType
+filter: Verwijderd eq false and Ondernummer eq 87 and Kamerstukdossier/any(k: k/Nummer eq 37020 and k/Toevoeging eq 'XIV')
+select: Id,Nummer,Soort,Onderwerp,ContentType
 expand: HuidigeDocumentVersie($select=Id;$expand=DocumentPublicatie($filter=Verwijderd eq false;$select=Id,DocumentType,Identifier)),
-        BijlageDocument($filter=Verwijderd eq false;$select=Id,DocumentNummer,Onderwerp,ContentType,ContentLength)
+        BijlageDocument($filter=Verwijderd eq false;$select=Id,Nummer,Onderwerp,ContentType,ContentLength)
 
 # Verslagen of a day (plenary days have many Tussenpublicaties)
 path: Vergadering

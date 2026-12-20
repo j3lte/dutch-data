@@ -55,7 +55,7 @@ const countTool = defineTool({
 const groupByTool = defineTool({
   name: "tk_group_by",
   title: "Distribution / ranking (OData $apply)",
-  description: "Server-side groupby with counts, largest first: distributions, rankings and exact Soort and Besluit.Status values without " + "downloading rows.",
+  description: "Server-side groupby with counts, largest first: distributions, rankings and exact Soort/Status values without " + "downloading rows.",
   parameters: Schema.Struct({
     entitySet,
     properties: str('Comma-separated properties, e.g. "Naam,FractieNaam"', { min: 1 }),
