@@ -263,3 +263,38 @@ describe("gradeRun: follow with several ids", () => {
   test("any one id counts", () => expect(run([result("ecli:b"), call('{"e":"ECLI:B"}')])).toBe(true));
   test("the same id must have been seen", () => expect(run([result("ECLI:A"), call('{"e":"ECLI:B"}')])).toBe(false));
 });
+
+describe("number words", () => {
+  test.each([
+    ["Ten matrix sign gantries", 10],
+    ["Tien portalen", 10],
+    ["there are three lanes", 3],
+    ["ZERO delays", 0],
+    ["twenty cars", 20],
+    ["twintig auto's", 20],
+    ["nul files", 0],
+    ["twee rijstroken", 2],
+    ["één woning", 1],
+    ["eén woning", 1],
+    ["Eleven and twelve", 11],
+    ["negentien", 19],
+    ["one of them", 1],
+  ])("%j gives %d", (text, want) => {
+    expect(numbersIn(text)).toContain(want);
+  });
+
+  test.each([
+    ["een woning"],
+    ["twentyfold increase"],
+    ["intense"],
+    ["tienduizend"],
+    ["Stratenwerk"],
+  ])("%j gives nothing", (text) => {
+    expect(numbersIn(text)).toEqual([]);
+  });
+
+  test("a value is matched through a word", () => {
+    expect(valueMatches("Er zijn tien portalen.", { value: 10 })).toBe(true);
+    expect(valueMatches("Er zijn elf portalen.", { value: 10 })).toBe(false);
+  });
+});

@@ -82,6 +82,14 @@ function readings(body: string): number[] {
   return out.filter((n): n is number => n !== null && Number.isFinite(n));
 }
 
+// Number words: English zero..twenty, Dutch nul, twee..twintig, één/eén. Not "een" (the article "a").
+const WORD_VALUES: ReadonlyMap<string, number> = new Map([
+  ...["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"].map((w, i): [string, number] => [w, i]),
+  ...["nul", "één", "twee", "drie", "vier", "vijf", "zes", "zeven", "acht", "negen", "tien", "elf", "twaalf", "dertien", "veertien", "vijftien", "zestien", "zeventien", "achttien", "negentien", "twintig"].map((w, i): [string, number] => [w, i]),
+  ["eén", 1],
+]);
+const NUMBER_WORD = new RegExp(`(?<![\\p{L}])(${[...WORD_VALUES.keys()].join("|")})(?![\\p{L}])`, "giu");
+
 /** Every number the text may contain, under the Dutch and the English convention, plus scaled ones and plain digit runs. */
 export function numbersIn(text: string): number[] {
   const found = new Set<number>();
@@ -95,6 +103,7 @@ export function numbersIn(text: string): number[] {
     }
   }
   for (const m of text.matchAll(/\d+/g)) found.add(Number(m[0]));
+  for (const m of text.matchAll(NUMBER_WORD)) found.add(WORD_VALUES.get((m[1] ?? "").toLowerCase()) ?? 0);
   return [...found];
 }
 

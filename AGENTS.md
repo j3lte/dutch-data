@@ -37,6 +37,7 @@ bun run eval:skills          # skill trigger + routing evals: real claude -p run
 bun run eval:baseline        # finished eval reports (one per model, as arguments) into evals/baseline.json
 bun run eval:baseline:tasks  # finished task-mode reports (one per model) into evals/baseline-tasks.json
 bun run eval:tasks:verify    # task set vs today's data: runs each case's check commands (live, not in CI)
+bun run eval:tasks:regrade  # task reports graded again from their kept transcripts (grader or task set changed)
 bun run inspect              # MCP Inspector on the stdio server
 ```
 
@@ -88,7 +89,7 @@ scripts/eval-baseline.ts CLI: bun run eval:baseline (reports into evals/baseline
 scripts/eval-baseline-tasks.ts, scripts/eval-tasks-verify.ts  CLIs: task baseline, task set check against live data
 scripts/evals/         the eval runner's parts: claude process, isolation check, scoring, set loading, baseline;
                        task mode: tasks.ts (set), grade.ts, task-transcript.ts, task-run.ts, task-score.ts,
-                       task-baseline.ts, task-verify.ts
+                       task-baseline.ts, task-verify.ts, task-regrade.ts
 scripts/build.ts       builds dist/; scripts/bundle-guards.ts checks the bundle's module graph (platform-bun off the
                        Node path)
 dist/dutch-data.js     COMMITTED bundle (node target); rebuild and commit after any src change

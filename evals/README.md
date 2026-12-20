@@ -352,6 +352,8 @@ Grading (`scripts/evals/grade.ts`, no model judge):
   `tolerance` (default: exact).
 - Matching is lenient: every plain digit run in the answer is also a candidate on its own (`1.234` yields 1234, 1.234,
   1 and 234). A tiny expected value such as 3 is therefore a weak check; prefer larger values or add an id.
+- Number words count as extra readings, whole words only, case-insensitive: English zero to twenty, Dutch nul, twee to
+  twintig, and `één`/`eén`. Not plain `een` (the article "a"), and no compound forms (`tienduizend`, `twenty-one`).
 - An id matches as a case-insensitive substring (whitespace collapsed), or as a regex when written `/…/flags`.
 - `idsOk`: at least one id matches (true without ids). `valuesOk`: every value matches. `toolsOk`: at least one
   expected tool was called.
@@ -376,7 +378,15 @@ limit gives exit 2 and a resume command.
 `bun run eval:tasks:verify [--ids a,b]` runs every case's `check` commands with `node dist/dutch-data.js` (live
 requests, one at a time, temp cache) and reports `ok` or `DRIFT` with what is missing; exit 1 on drift. It tests that
 the expected ids and values still occur in the data. `bun run eval:baseline:tasks <report.json>...` writes
-`evals/baseline-tasks.json` (numbers only: per model and arm the summary counts, per case `[correct, runs]` per arm).
+`evals/baseline-tasks.json` (numbers only: per model its `runs`, per arm the summary counts, per case `[correct, runs]`
+per arm; reports of different models may have different run counts).
+
+`bun run eval:tasks:regrade <report.json>...` grades finished reports again with the current grader and `evals/tasks.json`,
+for example after a grading rule or a case changed. It needs the transcripts of the run (`--transcripts`), which the
+runner keeps in a directory next to the report with the report's name without extension, one
+`<id>-<arm>-<run>.jsonl` per run. It replaces only the grade fields (`verdict`, `idsOk`, `valuesOk`, `toolsOk`,
+`followOk`, `followCalled`), sets `meta.regraded`, rewrites the `.json` and `.md`, and lists every changed verdict as
+`id#arm#run old -> new`. A missing transcript leaves that report untouched and exits 1.
 
 `evals/tasks.json` is an array of:
 
