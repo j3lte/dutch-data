@@ -419,7 +419,9 @@ First task baseline: 2026-12-20, plugin 0.5.1, Claude Code 2.1.353, 30 cases. Ru
 pauses and no isolation stop. The numbers are in `evals/baseline-tasks.json`. Two grading fixes were applied before the
 numbers were taken, and both reports were regraded from their transcripts (`eval:tasks:regrade`). Number words now
 count ("Ten gantries"), which changed 3 verdicts on `task-ndw-02` from wrong to correct. These are findings only:
-no skill, description or tool changed with this run.
+no skill, description or tool changed with this run. It was measured on main before #86 merged. #86 adds one
+"not for … use overheid_route" sentence to the `dutch_data_sources` and `cbs_search_tables` descriptions, which may
+touch `task-ovh-01` and `task-ovh-02`.
 
 **Opus is not measured yet.** Add it with
 `bun run eval:skills --set tasks --model claude-opus-5-5 --runs 2`, then rebuild the baseline from all three reports
