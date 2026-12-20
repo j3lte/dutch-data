@@ -152,6 +152,8 @@ async function main() {
 
   const v = run(["--version"]);
   check(v.status === 0 && v.stdout.trim() === version, `--version prints ${version}`);
+  const mapHelp = run(["map", "--help"]);
+  check(mapHelp.status === 0 && mapHelp.stdout.includes("dutch-data map list [word]"), "map --help prints the usage (no network)");
 
   // cache through the runtime's driver: two sources, json_extract, stats, clear one, clear all. stats and clear-all
   // only cover registered source ids, so use real ones
