@@ -45,7 +45,9 @@ export interface ToolDef<S extends Parameters = Parameters> {
   positional?: readonly string[];
   /**
    * Load this tool upfront in Claude Code even when it defers MCP tools behind tool search (`_meta`
-   * `"anthropic/alwaysLoad": true`). Only for the entry tool: every upfront tool costs context on every turn.
+   * `"anthropic/alwaysLoad": true`). Only for the entry tool (`dutch_data_sources`) and the map tool
+   * (`dutch_data_map`): the owner wants agents to find maps without tool search. Every upfront tool costs context on
+   * every turn.
    */
   alwaysLoad?: true;
   /**

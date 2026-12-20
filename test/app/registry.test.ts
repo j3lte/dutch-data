@@ -27,16 +27,16 @@ const meta = makeMetaSource(data);
 const all = [meta, ...data];
 
 describe("registry", () => {
-  test("the meta source comes first, with dutch_data_sources", () => {
+  test("the meta source comes first, with dutch_data_sources and dutch_data_map", () => {
     expect(sources[0]).toBe(metaSource);
     expect(metaSource.id).toBe("dutch-data");
-    expect(metaSource.tools.map((t) => t.name)).toEqual(["dutch_data_sources"]);
+    expect(metaSource.tools.map((t) => t.name)).toEqual(["dutch_data_sources", "dutch_data_map"]);
     expect(enabledTools(cfg()).map((t) => t.name)).toContain("dutch_data_sources");
   });
 
   test("RAW_TOOLS=false hides raw passthroughs", () => {
-    expect(enabledTools(cfg(), all).map((t) => t.name)).toEqual(["dutch_data_sources", "cbs_get", "cbs_raw", "tk_get", "tk_raw", "rechtspraak_get", "rechtspraak_raw"]);
-    expect(enabledTools(cfg({ RAW_TOOLS: "false" }), all).map((t) => t.name)).toEqual(["dutch_data_sources", "cbs_get", "tk_get", "rechtspraak_get"]);
+    expect(enabledTools(cfg(), all).map((t) => t.name)).toEqual(["dutch_data_sources", "dutch_data_map", "cbs_get", "cbs_raw", "tk_get", "tk_raw", "rechtspraak_get", "rechtspraak_raw"]);
+    expect(enabledTools(cfg({ RAW_TOOLS: "false" }), all).map((t) => t.name)).toEqual(["dutch_data_sources", "dutch_data_map", "cbs_get", "tk_get", "rechtspraak_get"]);
   });
 
   test("SOURCES selects the named sources plus the meta source", () => {

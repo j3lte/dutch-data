@@ -63,6 +63,8 @@ session.
 
 ```sh
 bunx --bun @j3lte/dutch-data sources
+bunx --bun @j3lte/dutch-data map list
+bunx --bun @j3lte/dutch-data map get gemeente --year 2025 --download gemeenten.geojson
 bunx --bun @j3lte/dutch-data cbs search-tables werkloosheid gemeente
 bunx --bun @j3lte/dutch-data cbs population Utrecht,Amersfoort --period 2015..2025
 bunx --bun @j3lte/dutch-data <source> <command> --help
@@ -262,6 +264,17 @@ Which government source/API answers a data need; query Socrata/ArcGIS/OGC/WFS/CS
 
 Start with the `dutch_data_sources` tool (or `dutch-data sources`): it lists what is enabled, every tool, each
 source's licence and the cache state.
+
+### Boundary maps (`dutch_data_map`)
+
+`dutch_data_map` returns the URL of a boundary map (GeoJSON or TopoJSON, WGS84 or RD) of one of 36 region types
+(gemeenten, provincies, wijken, buurten, COROP, veiligheids-, GGD-, arbeidsmarktregio's, …) for a year, and says which
+field (`statcode`) joins it to CBS and police figures. Without `regio` it lists the types. It never returns the file:
+the CLI can save it (`dutch-data map get gemeente --download gemeenten.geojson`; `dutch-data map list [word]` lists).
+
+The boundaries are CBS gebiedsindelingen (postcode4: CBS postcode statistics), published on PDOK under CC BY 4.0. The
+files are made by [cartomap](https://github.com/cartomap/nl) and served from `cartomap.github.io`; that repository has
+no licence file, so the tool only links to the files and never re-hosts them.
 
 ## Configuration
 

@@ -333,7 +333,7 @@ const geojsonTool = defineTool({
   outputFormat: "json",
   title: "Choropleth GeoJSON",
   description:
-    "GeoJSON for a crime map of one category. Large: keep within a provincie or gemeente. Values only: politie_ranking.",
+    "GeoJSON for a crime map of one category. Large: keep within a provincie or gemeente. Values only: politie_ranking. Bare boundaries, no figures: dutch_data_map.",
   parameters: Schema.Struct({
     ...areaFields,
     maxFeatures: intDefault("Feature cap, highest values kept.", 50, { min: 1, max: 600 }),

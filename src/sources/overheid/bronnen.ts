@@ -126,7 +126,7 @@ export const BRONNEN: readonly Bron[] = [
       "postcode", "geocoderen", "bag", "gebouw", "gebouwen", "pand", "panden", "bouwjaar", "perceel", "percelen", "kadaster",
       "bgt", "brt", "topografie", "luchtfoto", "wfs", "wms", "bestuurlijke",
     ],
-    skill: { naam: "politie-data", tools: "politie_*", voorbeelden: ["adres geocoderen naar buurtcode via de PDOK Locatieserver (bv. Damrak 1 Amsterdam)", "gemeente-, wijk- of buurtgrenzen als GeoJSON"] },
+    skill: { naam: "politie-data", tools: "politie_*", voorbeelden: ["adres geocoderen naar buurtcode via de PDOK Locatieserver (bv. Damrak 1 Amsterdam)", "buurtkaart met misdaadcijfers als GeoJSON"] },
     api: {
       type: "OGC API Features / WFS / WMS / Solr",
       basis: "https://api.pdok.nl/<beheerder>/<dataset>/ogc/v1 · https://service.pdok.nl/<beheerder>/<dataset>/wfs/v1_0",
@@ -136,7 +136,7 @@ export const BRONNEN: readonly Bron[] = [
     },
     catalogusOrg: "nationaalgeoregister-nl",
     geverifieerd: "live",
-    let: "De catalogus (organisatie nationaalgeoregister-nl, ~7 700 datasets) bevat per dataset de exacte WFS/WMS/OGC-URL. brk/bag.basisregistraties.overheid.nl-URL's in oude records zijn uitgefaseerd.",
+    let: "Kaartbestand (GeoJSON/TopoJSON-URL) van een CBS-gebiedsindeling (gemeente, provincie, wijk, buurt, regio's): gebruik dutch_data_map, niet PDOK. De catalogus (organisatie nationaalgeoregister-nl, ~7 700 datasets) bevat per dataset de exacte WFS/WMS/OGC-URL. brk/bag.basisregistraties.overheid.nl-URL's in oude records zijn uitgefaseerd.",
   },
   {
     id: "rdw",

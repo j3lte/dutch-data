@@ -48,6 +48,10 @@ const SOURCE_PHRASE: Record<string, string> = {
 
 const META_ID = "dutch-data";
 
+/** The map tool is in the meta source, so it has no source line: one line of its own, while the tool is enabled. */
+const MAP_TOOL = "dutch_data_map";
+const MAP_LINE = `- Boundary maps (GeoJSON/TopoJSON URL) of gemeenten, provincies, wijken, buurten and 32 other region types: ${MAP_TOOL}.`;
+
 /**
  * How to read a result, so a model neither retries a real empty answer nor trusts a failed one. Claude Code cuts
  * instructions at 4,096 characters (2,048 before v2.1.296): a test keeps the whole text under 2,048.
@@ -65,6 +69,7 @@ export function instructions(config: Config, list: readonly Source[] = sources):
   const lines = enabledSources(config, list)
     .filter((s) => s.id !== META_ID)
     .map((s) => `- ${SOURCE_PHRASE[s.id] ?? s.name}`);
+  if (enabledTools(config, list).some((t) => t.name === MAP_TOOL)) lines.push(MAP_LINE);
   const raw = enabledTools(config, list)
     .filter((t) => t.raw)
     .map((t) => t.name);

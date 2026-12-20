@@ -1,5 +1,5 @@
 /**
- * The command line: `dutch-data mcp | serve | sources | cache … | <source> <command> [positionals] [--flags]`.
+ * The command line: `dutch-data mcp | serve | sources | map … | cache … | <source> <command> [positionals] [--flags]`.
  *
  * A hand-written argv router over Effect, not `effect/cli`: the generic `<source> <command>` interface is derived
  * from the tool registry at run time, and today's help text, flag rules and exit codes must stay word for word
@@ -36,6 +36,8 @@ import { loadPlatform } from "../runtime/index.ts";
 import { VERSION } from "../version.ts";
 import type { ListenError } from "./http/server.ts";
 import { stdioProgram } from "./mcp/stdio.ts";
+import { downloadTo } from "./map/download.ts";
+import { mapGet, mapList, mapTool, type MapInput } from "./map/tool.ts";
 import { checkSourceSelection, enabledSources, registerLimits, sources } from "./registry.ts";
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -316,7 +318,7 @@ function failureText(text: string, source: Source, tool: ToolDef): string {
   return `${lines.join("\n")}\n\n${usage(source, tool)}`;
 }
 
-function parsedInput(tool: ToolDef, argv: readonly string[], source: Source): Effect.Effect<Record<string, unknown>, CliError> {
+function parsedInput(tool: ToolDef, argv: readonly string[], source: Source | undefined): Effect.Effect<Record<string, unknown>, CliError> {
   return Effect.suspend(() => {
     try {
       return Effect.succeed(parseToolArgs(tool, argv, source));
@@ -370,6 +372,78 @@ export const runCli = Effect.fn("app.runCli")(function* (sourceId: string, argv:
 });
 
 // ---------------------------------------------------------------------------------------------------------------
+// map: boundary maps, a top-level command next to `sources`
+
+const MAP_HELP = `dutch-data map: boundary maps of the Netherlands (GeoJSON/TopoJSON URL of a CBS region division)
+
+Usage:
+  dutch-data map list [word]              the region types and what they are, filtered on a word
+  dutch-data map get <regio> [flags]      the URL of one map (\`dutch-data map <regio>\` is the same)
+  dutch-data map                          the same as map list
+
+Flags of get:
+  --year, --jaar <number>                 year of the division; default newest
+  --projection, --projectie <wgs84|rd>    wgs84 (lon/lat, web maps; default) or rd (EPSG:28992)
+  --format, --formaat <geojson|topojson>  geojson (default) or topojson (smaller)
+  --download <file>                       also save the file there (at most the upstream size cap)
+  --json, --toon, --pretty                output encoding (default pretty JSON)`;
+
+/** `--download <file>` and `--download=<file>` out of the arguments; the file is not a parameter of the tool. */
+function takeDownload(args: readonly string[]): { rest: string[]; file: string | undefined } {
+  const rest: string[] = [];
+  let file: string | undefined;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i] as string;
+    if (a === "--download") {
+      file = args[++i];
+      if (file === undefined || file.startsWith("--")) throw new CliError({ message: "--download needs a file name" });
+    } else if (a.startsWith("--download=")) {
+      file = a.slice("--download=".length);
+      if (file === "") throw new CliError({ message: "--download needs a file name" });
+    } else rest.push(a);
+  }
+  return { rest, file };
+}
+
+/** `map get` with a file: the result of the tool, then the file it linked to, streamed to disk. */
+function withDownload(file: string | undefined): ToolDef {
+  if (file === undefined) return mapToolWith((input) => mapGet(input));
+  return mapToolWith((input) =>
+    mapGet(input).pipe(
+      Effect.flatMap((result) => downloadTo(String(result["url"]), file).pipe(Effect.map((bytes) => ({ ...result, opgeslagen: `${file} (${bytes} bytes)` })))),
+    ),
+  );
+}
+
+/** The map tool's schema (so flags, aliases and decoding are the tool's own) with a handler for this CLI call. */
+function mapToolWith(handler: (input: MapInput) => ReturnType<ToolDef["handler"]>): ToolDef {
+  return { ...mapTool, handler: (input) => handler(input as unknown as MapInput) };
+}
+
+/** The tool for this call and its argument list: `list [word]`, `get <regio> …`, or `<regio> …` (get). */
+function mapPlan(rest: readonly string[], file: string | undefined): { tool: ToolDef; args: string[] } {
+  const [first, ...more] = rest;
+  if (first === "list") {
+    if (file !== undefined) throw new CliError({ message: "--download belongs to `map get`" });
+    return { tool: mapToolWith((input) => mapList(input.regio)), args: more };
+  }
+  if (first === undefined) return { tool: mapToolWith((input) => mapList(input.regio)), args: [] };
+  return { tool: withDownload(file), args: first === "get" ? more : [...rest] };
+}
+
+/** Run `dutch-data map …`: the text for stdout and the stale lines for stderr. */
+export const runMapCli = Effect.fn("app.runMapCli")(function* (argv: readonly string[]): Effect.fn.Return<CliResult, CliError, ToolServices> {
+  const { format, help, rest } = cliOptions(argv);
+  if (help) return { text: MAP_HELP, stale: [] };
+  const { rest: words, file } = yield* Effect.try({ try: () => takeDownload(rest), catch: (e) => e as CliError });
+  const { tool, args } = yield* Effect.try({ try: () => mapPlan(words, file), catch: (e) => e as CliError });
+  const input = yield* parsedInput(tool, args, undefined);
+  const outcome = yield* runTool(tool, input, { decode: true, deadline: false, format });
+  if (outcome.isError) return yield* new CliError({ message: outcome.text.startsWith("invalid input:\n") ? `${outcome.text}\n\n${MAP_HELP}` : outcome.text });
+  return { text: outcome.text, stale: outcome.stale };
+});
+
+// ---------------------------------------------------------------------------------------------------------------
 // entry point
 
 /** Where final output goes: stdout for results, stderr for errors and stale lines. */
@@ -416,6 +490,8 @@ Usage:
   dutch-data mcp [--toon|--json]          stdio MCP server (for Claude Code, Cursor, Codex, …)
   dutch-data serve [--toon|--json]        HTTP MCP server on HOST:PORT (default 127.0.0.1:3000, path /mcp)
   dutch-data sources                      list sources, enabled state and tools
+  dutch-data map [list [word] | get <regio> [--year N] [--projection wgs84|rd] [--format geojson|topojson]
+                  [--download <file>]]    boundary map URLs (GeoJSON/TopoJSON) of gemeenten, provincies, wijken, …
   dutch-data <source> [<command> …]       run a tool; omit the command to list them
   dutch-data cache stats                  cache files per source
   dutch-data cache clear [source]         delete a source's cache file (all without argument)
@@ -456,19 +532,27 @@ interface Ctx {
 
 type Command = (args: readonly string[], ctx: Ctx) => Effect.Effect<void, CliExit, ToolServices>;
 
+/** Print a finished CLI run: stale lines to stderr, the text to stdout; a failure is one stderr line, exit 1. */
+function report(io: CliIO, run: Effect.Effect<CliResult, CliError, ToolServices>): Effect.Effect<void, CliExit, ToolServices> {
+  return run.pipe(
+    Effect.matchEffect({
+      onFailure: (e) => exitWith(io, 1, e.message),
+      onSuccess: (r) =>
+        Effect.sync(() => {
+          for (const s of r.stale) io.err(line(s));
+          // a source command with nothing to say (`wetten index --quiet`) prints nothing, not an empty line
+          if (r.text) io.out(line(r.text));
+        }),
+    }),
+  );
+}
+
 function toolCommand(sourceId: string): Command {
-  return (args, { io, list }) =>
-    runCli(sourceId, args, list).pipe(
-      Effect.matchEffect({
-        onFailure: (e) => exitWith(io, 1, e.message),
-        onSuccess: (r) =>
-          Effect.sync(() => {
-            for (const s of r.stale) io.err(line(s));
-            // a source command with nothing to say (`wetten index --quiet`) prints nothing, not an empty line
-            if (r.text) io.out(line(r.text));
-          }),
-      }),
-    );
+  return (args, { io, list }) => report(io, runCli(sourceId, args, list));
+}
+
+function mapCommand(args: readonly string[], { io }: Ctx): Effect.Effect<void, CliExit, ToolServices> {
+  return report(io, runMapCli(args));
 }
 
 const cacheStats = Effect.fn("app.cacheStats")(function* (_args: readonly string[], { config, io }: Ctx): Effect.fn.Return<void, never, CacheStore> {
@@ -526,7 +610,7 @@ const SERVER_COMMANDS = new Map<string, Command>([
 ]);
 
 /** Commands besides `<source> …`; a Map, so an argument like "constructor" is never mistaken for one. */
-const COMMANDS = new Map<string, Command>([...SERVER_COMMANDS, ["cache", cacheCommand], ["sources", (args, ctx) => toolCommand(META_ID)(["sources", ...args], ctx)]]);
+const COMMANDS = new Map<string, Command>([...SERVER_COMMANDS, ["cache", cacheCommand], ["map", mapCommand], ["sources", (args, ctx) => toolCommand(META_ID)(["sources", ...args], ctx)]]);
 
 const VERSION_FLAGS = new Set(["--version", "-V"]);
 const HELP_FLAGS = new Set(["--help", "-h", "help"]);

@@ -60,7 +60,7 @@ api.politie.nl answers 10 min, `politie_raw` is cached 1 h per URL (warm calls: 
 | Rank inside a provincie/eenheid | `politie_ranking` within `"Utrecht (PV)"` · within `"Amsterdam (RE)"` · within `"VR13"` |
 | How safe is this address/buurt | `politie_neighbourhood_profile` location `"Oudegracht 99, Utrecht"` (buurt vs wijk vs gemeente per 1000, top crimes, overlast, wijkagent) |
 | Address → codes, hierarchy, inwoners | `politie_address` location `"3511AB"` · `politie_area` region `"Utrecht"` · region `"Amsterdam (RE)"` |
-| Map data (GeoJSON) | `politie_geojson` level `"buurt"`, within `"Amsterdam"`, category `"woning"`, period `"2025"`, perInhabitant true (maxFeatures, precision) |
+| Map data (GeoJSON) | `politie_geojson` level `"buurt"`, within `"Amsterdam"`, category `"woning"`, period `"2025"`, perInhabitant true (maxFeatures, precision); plain boundaries without figures: `dutch_data_map` |
 | Wanted / missing persons | `politie_wanted` near `"Eindhoven"`, radiusKm 5 · `politie_wanted` type `"nationale-opsporingslijst"` · `politie_missing` · `politie_case` uuid `"<uuid>"` |
 | Police news | `politie_news` query `"inbraak"`, near `"Utrecht"`, radiusKm 10, from `"2026-11-01"` |
 | Wijkagent / police station | `politie_community_officer` location `"Dam 1, Amsterdam"` · `politie_stations` location `"3511AB"` |
