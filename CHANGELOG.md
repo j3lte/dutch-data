@@ -1,5 +1,39 @@
 # @j3lte/dutch-data
 
+## 0.6.0
+
+### Minor Changes
+
+- [#94](https://github.com/j3lte/dutch-data/pull/94) [`2d3fe99`](https://github.com/j3lte/dutch-data/commit/2d3fe99e93b369dbc4b53bf2a5071ceea8e45627) - New tool `dutch_data_map`: a download URL for the boundary map (GeoJSON or TopoJSON, WGS84 or RD) of 36 region types (gemeenten, provincies, wijken, buurten, COROP, veiligheidsregio's and more) in any year since 1995. It links to files made by the cartomap project from CBS's gebiedsindelingen, and never returns the files. On the command line: `dutch-data map list`, `map get <regio>`, and `--download <file>` to save the file.
+
+- [#93](https://github.com/j3lte/dutch-data/pull/93) [`d767563`](https://github.com/j3lte/dutch-data/commit/d767563ed234943dcd0b9b58c95820396289de4b) - Cache size configurable with `CACHE_MAX_MB`; CBS and Politie figures stay cached 30 days (until the table changes); rulings and Kamer publications fall back longer during outages; raw GET tools cache briefly.
+
+- [#92](https://github.com/j3lte/dutch-data/pull/92) [`6061e20`](https://github.com/j3lte/dutch-data/commit/6061e2037d536c9cef78625ce7060ed905469f54) - The MCP server works better for clients without skills:
+  - Guessed parameter names are accepted (`id` for `table`, `road` for `wegnummer`) and unknown ones refused with a hint.
+  - Server instructions say what each source covers; `overheid_query` and `politie_crimes` describe their output columns, with an RDW example.
+  - `politie` accepts compound categories (`woninginbraak`); `rws_water_series` takes one day as `van` = `tot`.
+
+- [#79](https://github.com/j3lte/dutch-data/pull/79) [`d47d936`](https://github.com/j3lte/dutch-data/commit/d47d936355f4208e4cf5a2565e6a3ab2a78f2bff) - Tweede Kamer tools now read the Kamer's OData v5 API; the old v4 address is being switched off. Answers keep their fields, except:
+  - `tk_raw`, `tk_count` and `tk_group_by` take v5 field names; an old name gets an error naming the new one.
+  - `tk_case` no longer has the zaak `Status` (gone in v5).
+  - `tk_committees` `soort` shows the Kamer's new kinds ("Vaste commissies", …).
+
+### Patch Changes
+
+- [#83](https://github.com/j3lte/dutch-data/pull/83) [`f3b1ea2`](https://github.com/j3lte/dutch-data/commit/f3b1ea29e7a8e04267eea0a7aedb9ed1eb93e9b5) - Wrong values get a hint at the one probably meant: a wrong enum value gets `Did you mean "gemeente"?` on every transport. Fractie variants (`GL-PvdA`, `Partij voor de Dieren`, `cu`) resolve in the tk vote, motion and member tools, and place variants (`Den Haag`, `s Hertogenbosch`, `Fryslan`, `Ljouwert`) find their place in `politie_find_region`, `cbs_region` and `gebied`.
+
+- [#76](https://github.com/j3lte/dutch-data/pull/76) [`354ebb7`](https://github.com/j3lte/dutch-data/commit/354ebb7eee4e558bc517ecac65459218ebb8b12e) - The plugin's `sources` option, the README and `.env.example` now list all eight sources (wetten, rws and ndw were missing), and the skills explain tool names correctly.
+
+- [#95](https://github.com/j3lte/dutch-data/pull/95) [`32b104c`](https://github.com/j3lte/dutch-data/commit/32b104cb896ba178731499144c13e2481133d36a) - The skills are about 8% shorter: they no longer repeat what the tools already say, each shared caveat sits in one skill, and two stale pointers are fixed (law text goes to `wetten`, BRON accidents to `rws`).
+
+- [#99](https://github.com/j3lte/dutch-data/pull/99) [`54c47f6`](https://github.com/j3lte/dutch-data/commit/54c47f68130162d0f30fc354d529aca31b6e198f) - The overheid-data skill names the rws and ndw skills as siblings, next to cbs-data, politie-data, tweede-kamer, rechtspraak and wetten.
+
+- [#81](https://github.com/j3lte/dutch-data/pull/81) [`af32b8b`](https://github.com/j3lte/dutch-data/commit/af32b8bf794ed9d013ece91e13043810604ba122) - Results say more about where they come from: rws and ndw results (and the ndw CLI commands) have a `url` to the dataset or documentation page, cbs query results have `gewijzigd` (when CBS last changed the table), and `dutch_data_sources` gives each source's licence.
+
+- [#78](https://github.com/j3lte/dutch-data/pull/78) [`4395600`](https://github.com/j3lte/dutch-data/commit/43956002ecc4a5b2497579dd6b7e6d986d4ac3b1) - A cut `cbs_raw` or `politie_raw` result now says how to go on (`$skip` or a narrower `$filter`), and `cbs_raw` gives `totaal` on filtered v4 queries from the same request. `overheid_query` notes on the 250 KB cut name the total when known, and its GeoJSON form has `getoond`.
+
+- [#86](https://github.com/j3lte/dutch-data/pull/86) [`b3ef7ea`](https://github.com/j3lte/dutch-data/commit/b3ef7ea02922257c6e65d498e01f5c608eb58014) - Better first-tool routing: `dutch_data_sources` and `cbs_search_tables` now point questions about RDW, KNMI or Kiesraad data to `overheid_route`.
+
 ## 0.5.1
 
 ### Patch Changes
