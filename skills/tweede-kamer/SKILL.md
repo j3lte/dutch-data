@@ -69,7 +69,8 @@ Connect the server:
 | Anything else | `tk_raw` path `"Zaak"`, filter, select, expand, orderby, apply, count, top — read [references/api.md](references/api.md) and [references/recipes.md](references/recipes.md) first |
 
 Lists default to top 25 (`tk_agenda` and `tk_votes`: 100) and report `totaal`/`getoond`: say "showing 25 of 1968".
-Too many besluiten for `tk_votes` or `tk_agreement_matrix`: narrow the period, or use `tk_voting_behaviour` for one fractie's totals.
+Too many besluiten for `tk_votes` or `tk_agreement_matrix`: narrow the period, or use `tk_voting_behaviour` for one
+fractie's totals.
 
 `tk_questions` groupBy counts days from the start date (`Zaak.Datum`) to the first "Antwoord schriftelijke vragen" document. Open
 questions are censored: they count in `open` and enter the median at their current age, so `mediaanDagen` is a lower
@@ -99,7 +100,8 @@ voted (a tie too), so individual absent members (`afwezigeLeden` in `tk_vote`) a
 by it; fracties with no counted votes are listed last.
 
 `tk_fulltext_search` uses the official-publications SRU index (see
-[references/documents.md](references/documents.md#full-text-search-sru)). It is occasionally slow or down for minutes (timeouts are retried; then try again later rather than
+[references/documents.md](references/documents.md#full-text-search-sru)). It is occasionally slow or down for minutes
+(timeouts are retried; then try again later rather than
 looping).
 
 ## Inputs
@@ -226,5 +228,6 @@ Only when the tools are unavailable (see "Data access" above). OData v5 at
 | A document's file (PDF/DOCX) | `…/Document/<Id>/resource`; published kamerstukken as XML via `…/DocumentPublicatie/<Id>/resource` |
 | Debate video (Debat Direct, experimental) | `https://cdn.debatdirect.tweedekamer.nl/api/agenda/2026-12-16` → `…/api/debates/<id>` → `video.catchup.vodUrl` plus `&start=<startedAt>&end=<endedAt>` (URL-encoded) |
 
-- The hard rules under "Writing your own queries" apply (`Verwijderd eq false` everywhere, `$top` ≤ 250, `$expand` ≤ 5 deep, no `$search`, no `$batch`); follow `@odata.nextLink`, also `<Nav>@odata.nextLink` inside expanded lists.
+- The hard rules under "Writing your own queries" apply (`Verwijderd eq false` everywhere, `$top` ≤ 250, `$expand` ≤ 5
+  deep, no `$search`, no `$batch`); follow `@odata.nextLink`, also `<Nav>@odata.nextLink` inside expanded lists.
 - Cite the Zaak/Kamerstuk number and the URL.

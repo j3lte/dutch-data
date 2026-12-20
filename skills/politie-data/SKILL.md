@@ -116,7 +116,8 @@ Connect the server:
 
 ## Output
 
-Data tools: `{tabel, bron, rijen: [{regio, code, soort, soortCode, periode, <measure>…}]}`. `politie_trend` returns `reeksen[].jaren`
+Data tools: `{tabel, bron, rijen: [{regio, code, soort, soortCode, periode, <measure>…}]}`. `politie_trend` returns
+`reeksen[].jaren`
 with `verschilPct`; with perMaand `reeksen[].maanden` = 12 rows `{maand, gemiddelde, perDag, index, indexPerDag,
 jaren}` (`jaren` = years averaged; a month with no value in any year is null, the base is then the mean of the known
 months, and the series is listed in `onvolledig`); `politie_year_to_date` sums only the months with a value (`null`
@@ -127,7 +128,8 @@ the share of the summed counts, with that base in `basis`; never add percentages
 `politie_crime_types` returns `{tabel, bron, soorten}`. `politie_geojson` feature properties: `code`, `naam`,
 `waarde`, `inwoners?`, `per1000?`, `vorig?`, `verschilPct?`. With perInhabitant, wijk/buurt rates use the newest
 Kerncijfers population for every period (`bevolking` says so). `politie_geojson` returns a FeatureCollection with
-`metadata` (`features`, `featuresTotaal`, `zonderWaarde`, `precisie`); maxFeatures defaults to 50. `let` is a note to pass on.
+`metadata` (`features`, `featuresTotaal`, `zonderWaarde`, `precisie`); maxFeatures defaults to 50. `let` is a note to
+pass on.
 
 ## Writing your own queries
 
@@ -150,7 +152,8 @@ Hard rules for `politie_raw` (each one is an error or silently wrong data otherw
 - Cite table id + `bron` link, period, region code and whether a year is incomplete (`2026 (t/m november)`).
 - Rank and compare with perInhabitant (per 1000 inwoners); absolute counts always put big cities and busy centres on
   top. City-centre/station buurten have few inhabitants, so their rates explode — mention it (minInhabitants).
-- Attempts are included (moord/doodslag counts include pogingen). Unreported crime: the CBS victim survey, see `cbs-data`.
+- Attempts are included (moord/doodslag counts include pogingen). Unreported crime: the CBS victim survey, see
+  `cbs-data`.
 - Recent months get revised; vuurwerk 2025 is explicitly provisional.
 
 ## Related skills
@@ -178,7 +181,8 @@ your fetch tool doesn't. Behaviour, limits and filter bugs: [references/api.md](
 | Wanted persons near a point | `https://api.politie.nl/v5/gezocht?lat=51.44&lon=5.48&radius=5.0&maxnumberofitems=25&offset=0` |
 | Police news | `https://api.politie.nl/v4/nieuws?query=inbraak&maxnumberofitems=25&offset=0` |
 
-- The `politie_raw` hard rules above apply: padded keys, periods as OR-ed `eq` (`2025JJ00` year, `2025MM03` month), no `$orderby`/`$count`/topic filters.
+- The `politie_raw` hard rules above apply: padded keys, periods as OR-ed `eq` (`2025JJ00` year, `2025MM03` month), no
+  `$orderby`/`$count`/topic filters.
 - More than 10 000 rows → `https://dataderden.cbs.nl/ODataFeed/OData/<id>/TypedDataSet?…` and follow
   `odata.nextLink`.
 - api.politie.nl: `radius` only 0.5, 2.0, 5.0, 10.0 or 25.0 (anything else = whole country); `maxnumberofitems` ≤ 25.

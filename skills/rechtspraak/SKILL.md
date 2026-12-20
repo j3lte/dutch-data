@@ -73,7 +73,8 @@ An `ecli` may also be given as an uitspraken.rechtspraak.nl URL; the format is `
 
 ## Output
 
-`rechtspraak_search`: `filters` shows how names were resolved — check it. `samenvatting` is the inhoudsindicatie (null on
+`rechtspraak_search`: `filters` shows how names were resolved — check it. `samenvatting` is the inhoudsindicatie (null
+on
 old rulings). With summaryRegex also `tekstfilter` and `gescand` (entries scanned). Output is capped at ~250 KB
 (`let` says so): continue with `volgende`.
 `rechtspraak_ruling`: one ECLI → object, several → array. `verwijzingen` with `soort: "wet"` carry a
@@ -122,7 +123,8 @@ filter combined with court/area/date.
   `jci1.31:c:BWBR…&artikel=…`, or its `url`; the date in the id is the version the ruling cited). Searching laws and
   versions: `wetten`.
 - **Parliamentary history** of the law a ruling applies (wetsvoorstel, moties, Kamerdebat): `tweede-kamer`.
-- **Crime and caseload statistics**: registered crime per gemeente/buurt → `politie-data`; suspects, prosecution and trial outcomes → `cbs-data`.
+- **Crime and caseload statistics**: registered crime per gemeente/buurt → `politie-data`; suspects, prosecution and
+  trial outcomes → `cbs-data`.
 
 ## Direct API fallback
 

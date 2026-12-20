@@ -54,7 +54,8 @@ Connect the server:
 
 1. **Know the law?** `wetten_text` takes a name, afkorting, BWB id or JCI id directly. Otherwise `wetten_search` first,
    then `wetten_text` with the `bwb_id`.
-2. **Ambiguous name** (`Ow`, a short word): pick one of the `kandidaten` and call again with its `bwb_id` as `wet`. Never guess.
+2. **Ambiguous name** (`Ow`, a short word): pick one of the `kandidaten` and call again with its `bwb_id` as `wet`.
+   Never guess.
 3. **Artikel notation:** `3:4` (hoofdstuk:artikel, as in Awb and BW), `1a` (letter suffix), `6:162 lid 2 sub b`. The
    Burgerlijk Wetboek is split in boeken: `BW boek 6` + artikel `162`, or `BW` + `6:162`.
 4. **Missing artikel:** the answer has `artikelen: []` and `suggesties`, or a note with the nearest artikelen. Report
@@ -63,7 +64,9 @@ Connect the server:
 
 ## Interpreting results
 
-- `in_tekst` (`wetten_search`) are artikelen of laws that were read before. `wetten_text`: `status` says whether the artikel is in force on the peildatum; `gewijzigd_bij` names the amending law (null if unchanged since the original). Without an artikel: `artikelen_totaal`, `inhoud [{artikel, titel, pad}]`, `begin`.
+- `in_tekst` (`wetten_search`) are artikelen of laws that were read before. `wetten_text`: `status` says whether the
+  artikel is in force on the peildatum; `gewijzigd_bij` names the amending law (null if unchanged since the original).
+  Without an artikel: `artikelen_totaal`, `inhoud [{artikel, titel, pad}]`, `begin`.
 - `url` is a wetten.overheid.nl deep link (Juriconnect, `jci1.3:c:<BWBR>&artikel=<nr>`). It carries `&g=<date>` when the
   peildatum isn't today, so the link opens the same version you read.
 - `let` = notes to pass on. The ones that matter:
