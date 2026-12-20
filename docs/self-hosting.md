@@ -137,7 +137,7 @@ Size: each source's file has a budget (cbs, tk, rechtspraak 100 MB; politie 25 M
 `dutch-data cache stats` and the `cache` block of `dutch_data_sources` show each source's `maxMb`. Worst case on disk,
 the wetten index included (see below): about 0.95 GB by default, or 8 × N MB plus about 415 MB with `CACHE_MAX_MB=N`.
 CBS and Politie figures stay cached 30 days (their keys hold the table's `Modified` stamp, so a corrected table gets a
-new key within a day); rulings and Kamer publications fall back longer during an upstream outage, with a stale note.
+new key within a day for CBS (catalog re-read every 24 h) and within 12 hours for Politie); rulings and Kamer publications fall back longer during an upstream outage, with a stale note.
 The raw GET tools cache briefly: `cbs_raw`, `politie_raw` and `rechtspraak_raw` 1 h, `tk_raw` 15 min.
 
 The `wetten` source also keeps a local search index of Dutch legislation in `<CACHE_DIR>/wetten-index.db` (tens of MB

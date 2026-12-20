@@ -1704,6 +1704,14 @@ describe("observation pages are cached for 30 days", () => {
     expect(observationCalls()).toHaveLength(2);
     expect(a.rijen.length).toBeGreaterThan(0);
   });
+  test("a page under a placeholder stamp keeps the old lifetime: 6 h fresh, 24 h fallback", async () => {
+    const { q, p } = await prepared();
+    for (const stamp of ["undefined", "null", ""]) await session.run(drive(run({ ...q, meta: { ...q.meta, stamp } }, p)));
+    const rows = (await session.run(
+      Effect.flatMap(CacheStore, (st) => st.query("cbs", "SELECT (fresh_until - fetched_at)/1000 AS fresh, (stale_until - fetched_at)/1000 AS stale FROM entries WHERE key LIKE 'obs:%'")),
+    )) as Array<{ fresh: number; stale: number }>;
+    expect(rows).toEqual([1, 2, 3].map(() => ({ fresh: 6 * 3600, stale: 24 * 3600 })));
+  });
   test("a stored page expires after 30 days", async () => {
     await call("cbs_query", args);
     await session.run(TestClock.adjust(THIRTY_D_MS - 60_000));
@@ -1732,6 +1740,18 @@ describe("observation pages are cached for 30 days", () => {
     await session.run(TestClock.adjust(2 * 60_000));
     await call("cbs_raw", raw);
     expect(observationCalls()).toHaveLength(5);
+  });
+  test.each([404, 500])("cbs_raw: a %d reply is never stored; the same error comes out each time", async (status) => {
+    const raw = { path: "CBS/03759ned/Observations", params: { $top: 1 } };
+    route = () => new Response(JSON.stringify({ error: { message: "nope" } }), { status, headers: { "content-type": "application/json" } });
+    const first = await outcome("cbs_raw", raw);
+    expect(first.isError).toBe(true);
+    const n = observationCalls().length;
+    const second = await outcome("cbs_raw", raw);
+    expect(second.isError).toBe(true);
+    expect(second.text).toBe(first.text);
+    expect(first.text).toContain(String(status));
+    expect(observationCalls().length).toBeGreaterThan(n);
   });
   test("cbs_raw: an error is not stored; the next call goes upstream again", async () => {
     const raw = { path: "CBS/03759ned/Observations", params: { $top: 1 } };

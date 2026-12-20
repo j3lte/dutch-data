@@ -602,6 +602,16 @@ describe("cached summed cells", () => {
     expect(rows).toEqual([{ fresh: 30 * 86_400, stale: 31 * 86_400 }]);
   });
 
+  test("without a real stamp (catalog down) the cells keep the old lifetime: 1 day fresh, the default fallback", async () => {
+    const ok = fakePolitie();
+    useRoute((u) => (u.pathname.includes("ODataCatalog") ? new Response("down", { status: 500 }) : ok(u)));
+    await call("politie_crimes", { regions: BUURTEN, category: "alle", period: "2026" });
+    const rows = await h.session.run(
+      Effect.flatMap(CacheStore, (st) => st.query("politie", "SELECT key, (fresh_until - fetched_at)/1000 AS fresh, (stale_until - fetched_at)/1000 AS stale FROM entries WHERE key LIKE 'cells:%'")),
+    );
+    expect(rows).toEqual([{ key: expect.stringMatching(/^cells:\?:/), fresh: 86_400, stale: 30 * 86_400 }]);
+  });
+
   test("the cached value for a monthly query holds one cell per region and category, not the raw rows", async () => {
     await call("politie_crimes", { regions: BUURTEN, category: "alle", period: "2026" });
     expect((await stored("rows:")).filter((r) => r.key.includes("TypedDataSet"))).toEqual([]);

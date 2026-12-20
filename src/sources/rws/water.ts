@@ -88,11 +88,12 @@ const SHORT_TTL_S = 600;
 const PAST_TTL_S = 30 * 86_400;
 
 /**
- * How long a stored answer for a period ending at `end` stands: a period that ended before the current 10-minute step
- * is settled for 30 days, not final: values are checked later (observed 2026-12-20: values 10 days old come back with
- * `Statuswaarde: "Ongecontroleerd"`, values from January 2024 with `"Gecontroleerd"`, so checked values replace
- * unchecked ones). That is why it is not longer than 30 days; one that ends now or later still gets values (10 minutes; the default period ends on the
- * step). A forecast is revised all the time, so it is always short, past or not.
+ * How long a stored answer for a period ending at `end` stands. A period that ended before the current 10-minute step
+ * keeps its values for 30 days. It is not final: checked values replace unchecked ones later (observed 2026-12-20:
+ * values 10 days old come back with `Statuswaarde: "Ongecontroleerd"`, values from January 2024 with
+ * `"Gecontroleerd"`), which is why it is no longer than 30 days. A period that ends now or later still gets values, so
+ * it stands 10 minutes (the default period ends on the step). A forecast is revised all the time, so it is always
+ * short, past or not.
  */
 function seriesTtl(soort: Soort, end: number, nowMs: number): number {
   const step = Math.floor(nowMs / STEP_MS) * STEP_MS;

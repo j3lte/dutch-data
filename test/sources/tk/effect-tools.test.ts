@@ -588,6 +588,18 @@ describe("generic and errors", () => {
     expect(down.length).toBeGreaterThan(failed);
   });
 
+  test.each([404, 500])("tk_raw: a %d reply is never stored; the same error comes out each time", async (status) => {
+    const calls = mock(() => json({ error: { code: "", message: "nope" } }, status));
+    const first = await outcome("tk_raw", { path: "Zaak" });
+    expect(first.isError).toBe(true);
+    const n = calls.length;
+    const second = await outcome("tk_raw", { path: "Zaak" });
+    expect(second.isError).toBe(true);
+    expect(second.text).toBe(first.text);
+    expect(first.text).toContain(String(status));
+    expect(calls.length).toBeGreaterThan(n);
+  });
+
   test("OData 400 → ToolInputError with the server message", async () => {
     allowNonV5Names(); // sends the unknown property `Foo` on purpose
     mock(() => json({ error: { code: "", message: "Could not find a property named 'Foo'." } }, 400));

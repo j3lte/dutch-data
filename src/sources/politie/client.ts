@@ -41,6 +41,11 @@ export const META_TTL = 7 * DAY_S;
 export const DATA_TTL = 30 * DAY_S;
 /** A day of fallback past the fresh time of DATA_TTL. */
 export const DATA_STALE_S = 31 * DAY_S;
+/**
+ * Query results whose key holds no real stamp (the catalog failed, or lacks the table: NO_STAMP): nothing retires such
+ * a row when the table changes, so it keeps the old 1 day, with the default fallback of its TTL class.
+ */
+export const UNSTAMPED_DATA_TTL = DAY_S;
 /** api.politie.nl lists (gezocht, vermist, nieuws). */
 export const LIVE_TTL = 10 * MINUTE_S;
 /** One case, wijkagenten, politiebureaus: change rarely. */

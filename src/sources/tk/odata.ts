@@ -31,11 +31,11 @@ export const TTL = {
   fractieNames: 86_400,
   /** Member → fractie map used to label commissie members. */
   fractieMap: 12 * 3600,
-  /** Official-publication XML (kst-…): immutable once published. */
+  /** Official-publication XML (kst-…): rarely changes once published; a herdruk or rectificatie can, so only 30 days. */
   publication: 30 * 86_400,
   /**
-   * Fallback limit of the publication routes: 30 days past the fresh time. A publication can be corrected, so the fresh
-   * time stays at 30 days and only the fallback (served with a stale note) grows.
+   * Fallback limit of the publication routes: 30 days past the fresh time. A herdruk or rectificatie can change a
+   * published text, so the fresh time stays at 30 days and only the fallback (served with a stale note) grows.
    */
   publicationStale: 60 * 86_400,
   /** Text extracted from a document's PDF/DOCX file. */

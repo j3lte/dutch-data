@@ -318,7 +318,8 @@ Each source's file is bounded (cbs, tk, rechtspraak 100 MB; politie 25 MB; rws, 
 text (`WETTEN_TEXT_MAX_MB`, not configurable, kept without a time limit; the 26 largest laws take 19 MB) is about
 400 MB on disk, plus about 15 MB of metadata. Worst case on disk: about 0.95 GB by default, or 8 × N MB plus about
 415 MB with `CACHE_MAX_MB=N`. CBS and Politie figures stay cached 30 days (their keys hold the table's `Modified`
-stamp, so a corrected table is fetched again at once); the raw GET tools cache briefly (`cbs_raw`, `politie_raw` and
+stamp, so a corrected table is fetched again within a day for CBS, whose catalog is re-read every 24 h, and within
+12 hours for Politie); the raw GET tools cache briefly (`cbs_raw`, `politie_raw` and
 `rechtspraak_raw` 1 h, `tk_raw` 15 min).
 
 ```sh
