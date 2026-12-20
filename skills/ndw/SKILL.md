@@ -46,15 +46,6 @@ Connect the server:
 - Not this source: registered accidents per year → `rws` (`rws_accident_count`); road managers, km posts, speed
   limits → `rws` (`rws_road`); waterway bridges and their operating hours → `rws` (`rws_waterway_objects`)
 
-## Tools
-
-| Need | Tool | Key arguments |
-|---|---|---|
-| Situations now, worst first; totals | `ndw_traffic_now` | `wegnummer`, `provincie`, `bij`, `soort` (file, ongeval, werk, alles), `groepeerOp` (weg, provincie), `limit` |
-| Bridge openings, open-now first | `ndw_bridge_openings` | `naam`, `bij`, `limit` |
-| Matrix signs per gantry | `ndw_matrix_signs` | `wegnummer`, `vanKm`, `totKm`, `rijbaan` (L/R), `ookLeeg`, `limit` |
-| Raw situations | `ndw_raw` | `feed`, `limit` |
-
 ## Only through the CLI (not MCP)
 
 Two NDW feeds are too big for a tool call: the planning feed (12 MB gzip, 157 MB of XML) and the travel times (56 MB
@@ -136,7 +127,6 @@ flags.) Then read the file with `jq` or `head`. The first run downloads the feed
 - Operators do not always send the end of an opening: after 2 hours without one, a bridge gets `openSinds` and
   `nuOpen: false` (a `let` note says how many). Treat it as unknown, not as open.
 - `provincie` is one of the 12 provinces (Friesland is looked up as Fryslân).
-- A first `ndw_bridge_openings` call loads the FIS bridge list (about 10 s); later calls use the cache.
 
 ## Direct API fallback
 

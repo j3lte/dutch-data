@@ -32,11 +32,6 @@ Connect the server:
 
 ## Tools
 
-Lists of members, fracties and commissies are cached 6 h, published texts up to 30 days, vote pages of past periods
-1 day (settled vote months, more than 31 days back, 7 days; recent ones 15 min), question pages 1 day (an answer can
-come months later) and vote aggregates likewise, a past composition 30 days, a scanned PDF is remembered 30 days,
-search results 1 h.
-
 | Question | Tool call (requests) |
 |---|---|
 | Who sits in the Kamer / fractie X | `tk_members` party `"SGP"` (1) |
@@ -74,8 +69,7 @@ search results 1 h.
 | Anything else | `tk_raw` path `"Zaak"`, filter, select, expand, orderby, apply, count, top — read [references/api.md](references/api.md) and [references/recipes.md](references/recipes.md) first |
 
 Lists default to top 25 (`tk_agenda` and `tk_votes`: 100) and report `totaal`/`getoond`: say "showing 25 of 1968".
-`tk_votes` refuses a period with more than 5 000 besluiten and `tk_agreement_matrix` one with more than 8 000 (a year
-has ~5 000–7 000): narrow the period, or use `tk_voting_behaviour` for one fractie's totals.
+Too many besluiten for `tk_votes` or `tk_agreement_matrix`: narrow the period, or use `tk_voting_behaviour` for one fractie's totals.
 
 `tk_questions` groupBy counts days from the start date (`Zaak.Datum`) to the first "Antwoord schriftelijke vragen" document. Open
 questions are censored: they count in `open` and enter the median at their current age, so `mediaanDagen` is a lower
@@ -105,13 +99,11 @@ voted (a tie too), so individual absent members (`afwezigeLeden` in `tk_vote`) a
 by it; fracties with no counted votes are listed last.
 
 `tk_fulltext_search` uses the official-publications SRU index (see
-[references/documents.md](references/documents.md#full-text-search-sru)); use it when the word is in the body, not
-the title. It is occasionally slow or down for minutes (timeouts are retried; then try again later rather than
+[references/documents.md](references/documents.md#full-text-search-sru)). It is occasionally slow or down for minutes (timeouts are retried; then try again later rather than
 looping).
 
 ## Inputs
 
-- Dates: `YYYY-MM-DD`, Europe/Amsterdam, inclusive (`until` includes that day).
 - `party`: the fractie afkorting exactly as `tk_parties` returns it, case-sensitive (`PVV`, `GroenLinks-PvdA` in 2024,
   `PRO` now, `Groep Markuszower`). In votes the column is the fractie *name used at the vote* (`Keijzer` for fractie
   `Lid Keijzer`).
@@ -125,7 +117,6 @@ looping).
   or achternaam (`"plas"`, `"van der plas"`, `"caroline van der plas"`), at most 5 words; initials don't match. No
   match, or more than 50 people matching (`"de"`), is an error asking for more of the name. `tk_person` details
   profiles the best match and says `let_op` when the name matched more than one person.
-- Dates must be real calendar dates (`2026-02-30` is refused).
 
 ## Writing your own queries (`tk_raw`, `tk_count`, `tk_group_by`)
 
@@ -210,14 +201,13 @@ Hard rules (each one is an HTTP 400 or wrong data otherwise):
 - **Enacted law** (after the Eerste Kamer): the Staatsblad publication — `tk_fulltext_search` kind `"staatsblad"`,
   query on the law's title (`"\"betaalbare huur\""`: 13 hits, newest first, incl. the act `stb-2024-197`; a dossier
   number also matches unrelated decrees), read it with `tk_text` reference `"stb-2024-197"` — then the current text
-  in the Basiswettenbestand (wetten.overheid.nl) via the `overheid-data` skill (`overheid_sources` query `"wetten"`).
+  with `wetten` (`wetten_text`).
 - **Elections** (results per gemeente/stembureau): Kiesraad, via `overheid-data` (`overheid_sources` query
   `"kiesraad"`); seats now: `tk_parties`.
 - **Gemeenteraad / Provinciale Staten / waterschap**: OpenBesluitvorming, via `overheid-data` (`overheid_sources`
   query `"ori"`).
 - **Woo documents and begroting figures** behind a debate: `overheid-data` (`overheid_sources` query
   `"open-overheid"`, `"rijksfinancien"`).
-- **Text of a law in force** (artikel, version on a date): `wetten` (`wetten_text`).
 - **Court rulings** on a law or a minister's policy: `rechtspraak`. Statistics for context: `cbs-data`. Crime figures
   behind a debate: `politie-data`.
 
@@ -236,8 +226,5 @@ Only when the tools are unavailable (see "Data access" above). OData v5 at
 | A document's file (PDF/DOCX) | `…/Document/<Id>/resource`; published kamerstukken as XML via `…/DocumentPublicatie/<Id>/resource` |
 | Debate video (Debat Direct, experimental) | `https://cdn.debatdirect.tweedekamer.nl/api/agenda/2026-12-16` → `…/api/debates/<id>` → `video.catchup.vodUrl` plus `&start=<startedAt>&end=<endedAt>` (URL-encoded) |
 
-- Always filter `Verwijderd eq false`: deleted rows stay in the feed.
-- `$top` ≤ 250 and pages of 250 (follow `@odata.nextLink`, also `<Nav>@odata.nextLink` inside expanded lists);
-  `$expand` at most 5 levels deep; no `$batch`.
-- `$search` is ignored: use `contains(tolower(Onderwerp),'term')`.
+- The hard rules under "Writing your own queries" apply (`Verwijderd eq false` everywhere, `$top` ≤ 250, `$expand` ≤ 5 deep, no `$search`, no `$batch`); follow `@odata.nextLink`, also `<Nav>@odata.nextLink` inside expanded lists.
 - Cite the Zaak/Kamerstuk number and the URL.

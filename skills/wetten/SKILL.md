@@ -44,41 +44,28 @@ Connect the server:
 | Need | Tool call |
 |---|---|
 | Find a law | `wetten_search` query `"kinderopvang"` · query `"Awb"` · type `"wet"`, rechtsgebied `"Bestuursrecht"`, max 10 |
-| A law as it was on a date | `wetten_search` query `"Wet kinderopvang"`, peildatum `"2020-01-01"` |
 | One artikel | `wetten_text` wet `"Awb"`, artikel `"3:4"` · wet `"BW boek 6"`, artikel `"162"` or wet `"BW"`, artikel `"6:162"` |
 | One lid / sub | `wetten_text` wet `"BWBR0005289"`, artikel `"6:162 lid 2 sub b"` |
 | Table of contents | `wetten_text` wet `"Sr"` (no artikel, no zoekterm): `inhoud` plus the start of the text |
 | Artikelen with a word | `wetten_text` wet `"Awb"`, zoekterm `"zorgvuldigheid"` (every word must occur) |
 | Paste a JCI id | `wetten_text` wet `"jci1.3:c:BWBR0005537&artikel=3:4&g=2024-01-01"` (`jci1.31` is accepted too; the date in the id is the peildatum) |
-| Past version | `wetten_text` … peildatum `"2019-07-01"` |
-| More text per artikel | `chars` up to 20 000 (default 4 000; `ingekort` says the text was cut) |
-| Own CQL on the SRU | `wetten_raw` query `overheidbwb.titel all "kinderopvang" and overheidbwb.geldigheidsdatum=2026-12-18` |
 
 ## Workflow
 
 1. **Know the law?** `wetten_text` takes a name, afkorting, BWB id or JCI id directly. Otherwise `wetten_search` first,
    then `wetten_text` with the `bwb_id`.
-2. **Ambiguous name** (`Ow`, a short word): `wetten_text` answers `kandidaten` with `bwb_id`, `titel`, `type`. Pick
-   one and call again with its `bwb_id` as `wet`. Never guess.
+2. **Ambiguous name** (`Ow`, a short word): pick one of the `kandidaten` and call again with its `bwb_id` as `wet`. Never guess.
 3. **Artikel notation:** `3:4` (hoofdstuk:artikel, as in Awb and BW), `1a` (letter suffix), `6:162 lid 2 sub b`. The
-   Burgerlijk Wetboek is split in boeken: `BW boek 6` + artikel `162`, or `BW` + `6:162`. `3.4` is not `3:4`: the tool
-   refuses it and suggests `3:4`; confirm with the user's intent, don't convert silently.
+   Burgerlijk Wetboek is split in boeken: `BW boek 6` + artikel `162`, or `BW` + `6:162`.
 4. **Missing artikel:** the answer has `artikelen: []` and `suggesties`, or a note with the nearest artikelen. Report
    that it isn't in that version; check the `peildatum` (the artikel may be vervallen or not yet in force).
 5. **Cite:** `bwb_id`, regeling title, artikel, `versie_geldig_vanaf` and the artikel's `url`.
 
 ## Interpreting results
 
-- `wetten_search`: `{peildatum, regelingen: [{bwb_id, titel, citeertitel, afkorting, type, rechtsgebied,
-  geldig_vanaf, geldig_tot, url}], in_tekst, let}`. `in_tekst` are artikelen of laws that were read before.
-- `wetten_text`: `{bwb_id, regeling, type, peildatum, versie_geldig_vanaf, versie_geldig_tot, xml_url, artikelen:
-  [{artikel, titel, pad, status, in_werking_sinds, gewijzigd_bij, url, tekst, ingekort}], let}`. `status` says whether
-  the artikel is in force on the peildatum; `gewijzigd_bij` names the amending law (null if unchanged since the
-  original). Without an artikel: `artikelen_totaal`, `inhoud [{artikel, titel, pad}]`, `begin`.
+- `in_tekst` (`wetten_search`) are artikelen of laws that were read before. `wetten_text`: `status` says whether the artikel is in force on the peildatum; `gewijzigd_bij` names the amending law (null if unchanged since the original). Without an artikel: `artikelen_totaal`, `inhoud [{artikel, titel, pad}]`, `begin`.
 - `url` is a wetten.overheid.nl deep link (Juriconnect, `jci1.3:c:<BWBR>&artikel=<nr>`). It carries `&g=<date>` when the
   peildatum isn't today, so the link opens the same version you read.
-- `peildatum` is the date the law is read as in force (default today, Dutch date). A date before the index's build
-  or in the future is answered live from the SRU; an impossible date (`2026-02-30`) is an input error.
 - `let` = notes to pass on. The ones that matter:
   - "de lokale index wordt op de achtergrond opgebouwd": search runs live on title words only and isn't ranked. It
     improves by itself once the index is built (a full metadata listing, about 23 sequential SRU requests, once per

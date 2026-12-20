@@ -35,8 +35,6 @@ Connect the server:
 
 ## Tools
 
-Value lists and rulings are cached 30 days, search pages and counts 1 hour (counts for a year that is over: 1 day), judge data 1 day.
-
 | Question | Tool call (requests) |
 |---|---|
 | Recent rulings of a court / area / period | `rechtspraak_search` court `["Rechtbank Amsterdam"]`, area `["civiel recht"]`, date `"2026"`, limit 20 (1) |
@@ -75,35 +73,24 @@ An `ecli` may also be given as an uitspraken.rechtspraak.nl URL; the format is `
 
 ## Output
 
-`rechtspraak_search`: `{totaal, getoond, volgende, filters, uitspraken: [{ecli, instantie, datum, zaaknummer, samenvatting,
-gewijzigd, url}]}`. `filters` shows how names were resolved — check it. `samenvatting` is the inhoudsindicatie (null on
+`rechtspraak_search`: `filters` shows how names were resolved — check it. `samenvatting` is the inhoudsindicatie (null on
 old rulings). With summaryRegex also `tekstfilter` and `gescand` (entries scanned). Output is capped at ~250 KB
 (`let` says so): continue with `volgende`.
-`rechtspraak_ruling`: `{ecli, type, instantie, instantieUri, datum, publicatiedatum, gewijzigd, zaaknummers, procedures,
-rechtsgebieden, zittingsplaats, alias, relaties[{ecli, soort, aanleg, gevolg, label}], vindplaatsen, vervangt,
-vervangenDoor, verwijzingen[{soort, tekst, id, url}], url, samenvatting, afbeeldingen, delen, tekens, tekst|fragmenten}`
-(one ECLI → object, several → array; unknown ECLI → `{ecli, fout}`). `verwijzingen` with `soort: "wet"` carry a
+`rechtspraak_ruling`: one ECLI → object, several → array. `verwijzingen` with `soort: "wet"` carry a
 wetten.overheid.nl link (rare, mostly older rulings). `ingekort` says the text was cut (by `chars`, or by the ~250 KB
 output cap when many rulings are read with chars 0: ask fewer ECLIs per call, or use part / match).
-`rechtspraak_count`: `{totaal, filters}`, or with groupBy `{per, filters, totaal, groepen: [{groep, aantal}]}`. groupBy
-`year` defaults to the last 10 years and `month` to this year (both stay within `date` when given); `area` splits into
-the 4 main areas (or the sub-areas of `area`), `subarea` into all 28 (or those of `area`), `court` into the 20 main
-courts (or each of `court`).
-`rechtspraak_chain`: `{start, documenten: [{ecli, type, instantie, datum, zaaknummers, relaties, samenvatting}]}`,
-oldest first; `samenvatting` is cut at 300 characters, and a linked ruling that isn't published shows `fout`.
-`rechtspraak_judges`: `{totaal, rechters: [{id, naam, functies[], nevenfuncties[], geenNevenfuncties,
-nevenfunctiesNietGemeld, vertrokken}]}`. `functies` are the register's entries as-is (current first; overlaps and
-duplicates occur). Empty `nevenfuncties` + `geenNevenfuncties` = declared none; + `nevenfunctiesNietGemeld` = not
-reported; neither flag = none registered.
-`rechtspraak_judge_rulings`: `{rechter, id, totaal, volgende, uitspraken: [{ecli, instantie, datum, zaaknummer,
-procedure, rechtsgebied, samenvatting, url}]}`, ordered by registration (≈ newest first, not strictly by `datum`).
-The judge name must match exactly one judge (former judges included); an ambiguous name errors with the candidates'
-ids: call again with the id.
-`rechtspraak_values`: courts → `instanties [{id (URI), naam, afkorting = ECLI court code, type, begin, eind}]`, current
-courts only unless includeHistorical; areas → `rechtsgebieden` (4 main + 28 sub, with `ouder`); procedures → procedure
-types (not a search filter); relations → the formal relation types used in `relaties`. `filter` is a case- and
-accent-insensitive substring on any field (`"amsterdam"`, `"gerechtshof"`, `"cassatie"`).
-`let` = a note to pass on.
+`rechtspraak_count` groupBy `year` defaults to the last 10 years and `month` to this year (both stay within `date` when
+given); `area` splits into the 4 main areas (or the sub-areas of `area`), `subarea` into all 28 (or those of `area`),
+`court` into the 20 main courts (or each of `court`).
+`rechtspraak_chain`: oldest first; `samenvatting` is cut at 300 characters, and a linked ruling that isn't published
+shows `fout`.
+`rechtspraak_judges`: `functies` are the register's entries as-is (current first; overlaps and duplicates occur).
+Empty `nevenfuncties` + `geenNevenfuncties` = declared none; + `nevenfunctiesNietGemeld` = not reported; neither flag =
+none registered.
+`rechtspraak_judge_rulings`: the judge name must match exactly one judge (former judges included); an ambiguous name
+errors with the candidates' ids: call again with the id.
+`rechtspraak_values`: `filter` is a case- and accent-insensitive substring on any field (`"amsterdam"`, `"gerechtshof"`,
+`"cassatie"`). `let` = a note to pass on.
 
 ## What can't be queried
 
@@ -121,18 +108,13 @@ filter combined with court/area/date.
 ## Answering
 
 - Cite ECLI, court, uitspraakdatum and the `url` (uitspraken.rechtspraak.nl / deeplink).
-- Only a fraction of rulings is published (selection by the courts); counts are *published* rulings, not caseload.
-  Caseload figures: `cbs-data` (`85812NED` vervolging en berechting, to 2023; `70229ned` all courts, to 2016).
+- Only a fraction of rulings is published (selection by the courts). Caseload figures: `cbs-data`.
 - `datum` = uitspraakdatum; `publicatiedatum` can be weeks later. Recent months fill up over time.
-- Rechtsgebied counts overlap (a ruling can have several areas); `rechtspraak_count` groupBy `area` doesn't add up.
 - Tuchtrecht (gezondheidszorg, advocatuur, notariaat …) ECLIs are indexed without text: use includeWithoutText; the
   text is on tuchtrecht.overheid.nl (the document's `url`). A search or count with 0 hits says so in `let`.
 - Courts were merged in 2013: "Rechtbank Utrecht" (RBUTR, until 2012) ≠ Rechtbank Midden-Nederland (RBMNE). For
   older years, add the old court (`rechtspraak_values` list `"courts"`, filter `"utrecht"`, includeHistorical true).
 - Rulings are pseudonymised (`[appellant]`, `[verdachte]`): never try to identify parties.
-- Judge data comes from Open Rechtspraak, not the judiciary, and lags behind by months: say so, and confirm a judge's
-  involvement in the ruling text (`rechtspraak_ruling` with match `"gewezen door"`) before attributing a decision.
-  Judges' functions and nevenfuncties are public; report them factually.
 
 ## Related skills
 
@@ -140,8 +122,7 @@ filter combined with court/area/date.
   `jci1.31:c:BWBR…&artikel=…`, or its `url`; the date in the id is the version the ruling cited). Searching laws and
   versions: `wetten`.
 - **Parliamentary history** of the law a ruling applies (wetsvoorstel, moties, Kamerdebat): `tweede-kamer`.
-- **Crime and caseload statistics**: registered crime per gemeente/buurt → `politie-data`; suspects, prosecution and
-  trial outcomes (`85655NED`, `85812NED`) → `cbs-data`.
+- **Crime and caseload statistics**: registered crime per gemeente/buurt → `politie-data`; suspects, prosecution and trial outcomes → `cbs-data`.
 
 ## Direct API fallback
 
