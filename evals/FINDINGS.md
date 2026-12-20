@@ -196,6 +196,24 @@ Seven cases failed in all four runs on `d767563` and `32b104c`. Five of them als
 | route-088 | `rws_accidents` | `rws_accident_count`, `rws_road` | right before #90, see above |
 | route-104 | `overheid_get`, `overheid_sources` | `overheid_route` | asks the router for the Luchtmeetnet API first: a fair first step |
 
+### Fair first steps accepted
+
+`routing.json` now accepts the fair first step in route-012, route-026, route-073 and route-104 (table above), and
+`rws_accident_count` in route-088: a count before a list is a sizing step. `rws_road` stays wrong there. The same
+control runs, scored again with the wider lists (no new runs: a report keeps the tool each run called):
+
+| commit | state | run 1 | run 2 |
+| --- | --- | --- | --- |
+| `b18f993` | before #90 | 111 | 114 |
+| `d767563` | after #90 and #87 | 109 | 105 |
+| `32b104c` | main: after #91 and #70 | 104 | 111 |
+
+- The gap around #90 stays: 225 of 242 before, 214 and 215 after. Still a suspicion.
+- route-088 on main: Haiku called `rws_road` in both runs, so it still fails. On `d767563` it called
+  `rws_accident_count`, which now counts as right.
+- `evals/baseline.json` is not rebuilt. Its per-case results for these five cases were scored with the old lists;
+  the next baseline run replaces them.
+
 ## Tasks
 
 ### Stored baseline
@@ -391,20 +409,22 @@ Ranked by expected gain.
 1. **Find out whether #90 lowered Haiku routing.** Run `b18f993` and main again with 3 runs per case, then read
    what #90 changed for the five cases that dropped (see "How much a run moves"). route-088 first: Haiku picked
    `rws_accidents` before #90 and not after.
-2. **Fair first steps in four routing cases.** route-012, route-026, route-073 and route-104 fail in every Haiku run
-   on a first step that is right (table above). Accept those tools in `eerste_tool`, rescore the stored runs and
-   rebuild the baseline in the same PR.
-3. **A new Haiku routing baseline with 2 or 3 runs per case**, including route-122 to route-126. The stored Haiku
-   routing is one run and sits above what the same code scores today.
-4. **Opus on the task set.** Not measured.
-5. **route-088 on Sonnet and Opus** (`rws_accident_count` before `rws_accidents`, since the first run). Two
-   description wordings did not move it. Decide whether a count first is a fair sizing step, and if so accept it.
-6. **route-018 and route-045.** Real misses: the politie region lookup loses to `cbs_region`, and "most nevenfuncties"
+2. **A new routing baseline with 2 or 3 runs per case**, including route-122 to route-126, for every model: the
+   stored per-case results predate the wider lists of "Fair first steps accepted". A full run takes about 35 minutes
+   per run of the set on Haiku.
+3. **Opus on the task set.** Not measured. Start with a sample of the tasks: the full set with 2 runs per arm is
+   144 Opus runs.
+4. **route-088 on Haiku**: `rws_road` first on main, in both runs. Read what #90 changed in the `rws_road` and
+   `rws_accidents` descriptions.
+5. **route-018 and route-045.** Real misses: the politie region lookup loses to `cbs_region`, and "most nevenfuncties"
    goes to `tk_group_by`. Candidates for one description sentence each, with a before and after run.
-7. **`task-tk-01`**: the tweede-kamer skill's full-text rows send Haiku the long way to a vote.
-8. **cbs-data and wetten skill descriptions**: lowest trigger rates on Sonnet and Opus. Only worth it if reading the
+6. **`task-tk-01`**: the tweede-kamer skill's full-text rows send Haiku the long way to a vote.
+7. **cbs-data and wetten skill descriptions**: lowest trigger rates on Sonnet and Opus. Only worth it if reading the
    skill improves the answer. The task runs say it does not change correctness.
-9. **The dutch-data router skill** loaded 0 times on its own cases, while multi-source routing is 100 %. Decide
-   whether it needs to load at all.
-10. **overheid-data's description does not name rws and ndw as siblings.** The numbers show no harm: no model loaded
-    overheid-data on an rws or ndw question. Fix it for consistency only.
+8. **overheid-data's description does not name rws and ndw as siblings.** The numbers show no harm: no model loaded
+   overheid-data on an rws or ndw question. Fix it for consistency only.
+
+Decided, no work:
+
+- **The dutch-data router skill stays as it is.** It loaded 0 times on its own cases, while multi-source routing is
+  100 %: the server instructions do the routing. A skill that does not load costs only its description.

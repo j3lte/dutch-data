@@ -117,7 +117,8 @@
       "cbs-data"
     ],
     "eerste_tool": [
-      "cbs_methodology"
+      "cbs_methodology",
+      "cbs_table_info"
     ]
   },
   {
@@ -262,7 +263,8 @@
       "politie-data"
     ],
     "eerste_tool": [
-      "politie_trend"
+      "politie_trend",
+      "politie_crime_types"
     ]
   },
   {
@@ -741,7 +743,8 @@
       "rechtspraak"
     ],
     "eerste_tool": [
-      "rechtspraak_count"
+      "rechtspraak_count",
+      "rechtspraak_values"
     ]
   },
   {
@@ -892,7 +895,8 @@
       "rws"
     ],
     "eerste_tool": [
-      "rws_accidents"
+      "rws_accidents",
+      "rws_accident_count"
     ]
   },
   {
@@ -1055,7 +1059,8 @@
     ],
     "eerste_tool": [
       "overheid_get",
-      "overheid_sources"
+      "overheid_sources",
+      "overheid_route"
     ]
   },
   {
