@@ -50,6 +50,22 @@ Connect the server:
 - Other DD-API services or grootheden the tools don't cover → `rws_raw`
 - Not this source: weather (KNMI) and air quality → `overheid-data`; traffic jams, accidents and roadworks now, bridge openings → `ndw`
 
+## Tools
+
+| Need | Tool | Key arguments |
+|---|---|---|
+| Latest values | `rws_water_now` | `locaties` (≤ 10 names or codes), `grootheid`, `compartiment` |
+| Series, forecast, tide | `rws_water_series` | `locatie`, `soort`, `van`, `tot` (local YYYY-MM-DD or YYYY-MM-DDTHH:MM), `grootheid` |
+| Period statistics, exceedance | `rws_water_series` | `samenvatting: true`, `boven`, `onder` (≤ 366 days) |
+| Find location codes | `rws_locations` | `query`, `grootheid` |
+| Count accidents | `rws_accident_count` | `jaar`/`jaarTot`, `gemeente`, `provincie`, `afloop`, `groepeerOp`, `perInwoners` |
+| List accidents | `rws_accidents` | the same filters, `limit` |
+| Road, or what is at a km | `rws_road` | `wegnummer` (A2, N201), `km` |
+| Assets | `rws_assets` | `soort`, `wegnummer`, `gemeente` or `bij`, `alleenAantal` |
+| Waterway objects | `rws_waterway_objects` | `soort` (brug, sluis, kolk, ligplaats), `naam`, `vaarweg` or `bij`, `metBedieningstijden` |
+| Closures (experimental) | `rws_closures` | `van`, `tot` (≤ 31 days), `vaarweg`, `naam`, `ookHinder`, `metReden` |
+| Raw DD-API call | `rws_raw` | `dienst`, `body` (JSON) |
+
 ## Water
 
 - **Summary** (`samenvatting: true`, or `boven` / `onder`, which always give the summary, even with `samenvatting:

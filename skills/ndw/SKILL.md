@@ -46,6 +46,15 @@ Connect the server:
 - Not this source: registered accidents per year → `rws` (`rws_accident_count`); road managers, km posts, speed
   limits → `rws` (`rws_road`); waterway bridges and their operating hours → `rws` (`rws_waterway_objects`)
 
+## Tools
+
+| Need | Tool | Key arguments |
+|---|---|---|
+| Situations now, worst first; totals | `ndw_traffic_now` | `wegnummer`, `provincie`, `bij`, `soort` (file, ongeval, werk, alles), `groepeerOp` (weg, provincie), `limit` |
+| Bridge openings, open-now first | `ndw_bridge_openings` | `naam`, `bij`, `limit` |
+| Matrix signs per gantry | `ndw_matrix_signs` | `wegnummer`, `vanKm`, `totKm`, `rijbaan` (L/R), `ookLeeg`, `limit` |
+| Raw situations | `ndw_raw` | `feed`, `limit` |
+
 ## Only through the CLI (not MCP)
 
 Two NDW feeds are too big for a tool call: the planning feed (12 MB gzip, 157 MB of XML) and the travel times (56 MB
