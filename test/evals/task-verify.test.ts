@@ -42,3 +42,49 @@ describe("selectVerifyCases", () => {
     expect(selectVerifyCases(all, ["task-cbs-02"]).map((c) => c.id)).toEqual(["task-cbs-02"]);
   });
 });
+
+import { spawnOutcome, verifyCase } from "../../scripts/evals/task-verify.ts";
+
+describe("spawnOutcome", () => {
+  const ok = { stdout: "out", stderr: "", status: 0, signal: null, error: undefined };
+
+  test("a clean run", () => expect(spawnOutcome(["cbs", "x"], ok)).toEqual({ output: "out", error: null }));
+
+  test("non-zero exit with the tail of stderr", () => {
+    const r = spawnOutcome(["cbs", "x"], { ...ok, stdout: "partial", status: 2, stderr: `${"a".repeat(500)}END` });
+    expect(r.output).toBe("partial");
+    expect(r.error).toContain("cbs x");
+    expect(r.error).toContain("exit 2");
+    expect(r.error).toEndWith("END");
+    expect(r.error?.length).toBeLessThan(450);
+  });
+
+  test("killed by a signal (timeout)", () => {
+    expect(spawnOutcome(["a"], { ...ok, status: null, signal: "SIGTERM" }).error).toContain("SIGTERM");
+  });
+
+  test("failed to spawn", () => {
+    expect(spawnOutcome(["a"], { ...ok, stdout: "", status: null, error: new Error("spawn node ENOENT") }).error).toContain("ENOENT");
+  });
+
+  test("missing stdout becomes empty output", () => {
+    expect(spawnOutcome(["a"], { ...ok, stdout: null, status: 1 }).output).toBe("");
+  });
+});
+
+describe("verifyCase", () => {
+  const t = task({});
+  test("ok when output satisfies and no errors", () => {
+    expect(verifyCase(t, [{ output: "03759NED", error: null }])).toEqual({ ok: true, missing: [], errors: [] });
+  });
+  test("a failed command is drift even when the output would satisfy", () => {
+    const r = verifyCase(t, [{ output: "03759NED", error: "cbs x: exit 1" }]);
+    expect(r.ok).toBe(false);
+    expect(r.errors).toEqual(["cbs x: exit 1"]);
+    expect(r.missing).toEqual([]);
+  });
+  test("outputs are joined across commands", () => {
+    const two = task({ expect: { values: [{ value: 1 }, { value: 2 }], tools: ["t"] } });
+    expect(verifyCase(two, [{ output: "1", error: null }, { output: "2", error: null }]).ok).toBe(true);
+  });
+});

@@ -12,13 +12,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { loadSets } from "./evals/sets.ts";
-import { checkOutputs, selectVerifyCases } from "./evals/task-verify.ts";
+import { selectVerifyCases, spawnOutcome, verifyCase, type CommandOutcome } from "./evals/task-verify.ts";
 import { loadTasks, type TaskCase } from "./evals/tasks.ts";
 
 const root = join(import.meta.dirname, "..");
 const CHECK_TIMEOUT_MS = 180_000;
 
-function runCheck(argv: readonly string[], cacheDir: string): string {
+function runCheck(argv: readonly string[], cacheDir: string): CommandOutcome {
   const r = spawnSync("node", ["dist/dutch-data.js", ...argv], {
     cwd: root,
     encoding: "utf8",
@@ -26,13 +26,13 @@ function runCheck(argv: readonly string[], cacheDir: string): string {
     maxBuffer: 64 * 1024 * 1024,
     env: { ...process.env, CACHE_DIR: cacheDir, WETTEN_INDEX: "off" },
   });
-  return r.stdout ?? "";
+  return spawnOutcome(argv, r);
 }
 
 function verifyOne(task: TaskCase, cacheDir: string): boolean {
-  const output = task.check.map((argv) => runCheck(argv, cacheDir)).join("\n");
-  const r = checkOutputs(task, output);
-  console.log(`${r.ok ? "ok   " : "DRIFT"} ${task.id}${r.ok ? "" : `: missing ${r.missing.join("; ")}`}`);
+  const r = verifyCase(task, task.check.map((argv) => runCheck(argv, cacheDir)));
+  const notes = [...r.errors, ...(r.missing.length > 0 ? [`missing ${r.missing.join("; ")}`] : [])];
+  console.log(`${r.ok ? "ok   " : "DRIFT"} ${task.id}${r.ok ? "" : `: ${notes.join(" | ")}`}`);
   return r.ok;
 }
 

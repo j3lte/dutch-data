@@ -224,10 +224,35 @@ function loadResumed(o: CliOptions, known: ReadonlySet<string>, root: string): T
 
 async function execute(o: CliOptions, deps: TaskDeps, cases: TaskCase[], jobs: TaskJob[], carried: TaskResult[], args: readonly string[]): Promise<number> {
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-  const cacheDir = mkdtempSync(join(tmpdir(), "dd-eval-tasks-cache-"));
-  const mcpDir = mkdtempSync(join(tmpdir(), "dd-eval-tasks-mcp-"));
-  const mcpConfig = join(mcpDir, "mcp.json");
-  writeFileSync(mcpConfig, mcpConfigJson(deps.root));
+  const dirs: string[] = [];
+  try {
+    const cacheDir = makeDir(dirs, "dd-eval-tasks-cache-");
+    const mcpConfig = join(makeDir(dirs, "dd-eval-tasks-mcp-"), "mcp.json");
+    writeFileSync(mcpConfig, mcpConfigJson(deps.root));
+    return await executeIn(o, deps, { cases, jobs, carried, args, stamp, cacheDir, mcpConfig });
+  } finally {
+    for (const d of dirs) rmSync(d, { recursive: true, force: true });
+  }
+}
+
+function makeDir(dirs: string[], prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  dirs.push(dir);
+  return dir;
+}
+
+interface SessionPlan {
+  cases: TaskCase[];
+  jobs: TaskJob[];
+  carried: TaskResult[];
+  args: readonly string[];
+  stamp: string;
+  cacheDir: string;
+  mcpConfig: string;
+}
+
+async function executeIn(o: CliOptions, deps: TaskDeps, session: SessionPlan): Promise<number> {
+  const { cases, jobs, carried, args, stamp, cacheDir, mcpConfig } = session;
   const ctx: Context = {
     o,
     deps,
@@ -240,19 +265,14 @@ async function execute(o: CliOptions, deps: TaskDeps, cases: TaskCase[], jobs: T
     transcriptDir: o.transcripts ? reportBase(o, deps.root, stamp) : null,
     noInit: 0,
   };
-  try {
-    const fresh = await deps.runPool(jobs, o.concurrency, (j) => runTaskJob(j, ctx), () => ctx.stop.reason !== null);
-    const file = writeReports(ctx, [...carried, ...fresh], stamp);
-    console.error(`wrote ${file} and .md`);
-    if (ctx.stop.kind === null) return 0;
-    console.error(`STOPPED: ${ctx.stop.reason}`);
-    for (const p of ctx.stop.problems) console.error(`  ${p}`);
-    if (ctx.stop.kind === "limit") console.error(`continue with: ${deps.resumeCommand(args, file)}`);
-    return EXIT_FOR[ctx.stop.kind];
-  } finally {
-    rmSync(cacheDir, { recursive: true, force: true });
-    rmSync(mcpDir, { recursive: true, force: true });
-  }
+  const fresh = await deps.runPool(jobs, o.concurrency, (j) => runTaskJob(j, ctx), () => ctx.stop.reason !== null);
+  const file = writeReports(ctx, [...carried, ...fresh], stamp);
+  console.error(`wrote ${file} and .md`);
+  if (ctx.stop.kind === null) return 0;
+  console.error(`STOPPED: ${ctx.stop.reason}`);
+  for (const p of ctx.stop.problems) console.error(`  ${p}`);
+  if (ctx.stop.kind === "limit") console.error(`continue with: ${deps.resumeCommand(args, file)}`);
+  return EXIT_FOR[ctx.stop.kind];
 }
 
 /** Entry from eval-skills.ts for `--set tasks`. `sets` is the already validated trigger and routing data. */
