@@ -1,8 +1,8 @@
 {
-  "created": "2026-12-20T11:40:11.156Z",
+  "created": "2026-12-20T14:00:53.478Z",
   "pluginVersion": "0.5.1",
   "claudeVersion": "2.1.353 (Claude Code)",
-  "cases": 35,
+  "cases": 36,
   "models": {
     "claude-haiku-5-5": {
       "runsPerCase": 3,
@@ -34,18 +34,18 @@
           "noValue": 0,
           "notFinished": 0,
           "correctRate": 1,
-          "callsMean": 2.514,
+          "callsMean": 2.438,
           "callsMedian": 2,
-          "runsWithError": 15,
-          "errorCallShare": 0.061,
+          "runsWithError": 14,
+          "errorCallShare": 0.074,
           "runsWithRaw": 0,
-          "skillBefore": 105,
+          "skillBefore": 103,
           "skillLate": 0,
-          "skillNever": 0,
+          "skillNever": 2,
           "followRuns": 18,
-          "followed": 15,
-          "tokensInMean": 140017.105,
-          "tokensOutMean": 1370.352
+          "followed": 14,
+          "tokensInMean": 132282.781,
+          "tokensOutMean": 1302
         }
       },
       "perCase": {
@@ -210,11 +210,11 @@
           ]
         },
         "task-politie-01": {
-          "skill": [
+          "mcp": [
             3,
             3
           ],
-          "mcp": [
+          "skill": [
             3,
             3
           ]
@@ -425,33 +425,33 @@
           "tokensOutMean": 658.714
         },
         "skill": {
-          "runs": 60,
-          "correct": 60,
+          "runs": 70,
+          "correct": 70,
           "wrong": 0,
           "noValue": 0,
           "notFinished": 0,
           "correctRate": 1,
-          "callsMean": 1.817,
+          "callsMean": 1.757,
           "callsMedian": 2,
-          "runsWithError": 6,
-          "errorCallShare": 0.055,
+          "runsWithError": 3,
+          "errorCallShare": 0.024,
           "runsWithRaw": 0,
-          "skillBefore": 60,
+          "skillBefore": 70,
           "skillLate": 0,
           "skillNever": 0,
           "followRuns": 12,
-          "followed": 12,
-          "tokensInMean": 130074.617,
-          "tokensOutMean": 781.183
+          "followed": 8,
+          "tokensInMean": 123531.8,
+          "tokensOutMean": 743.614
         }
       },
       "perCase": {
         "task-cbs-01": {
-          "skill": [
+          "mcp": [
             2,
             2
           ],
-          "mcp": [
+          "skill": [
             2,
             2
           ]
@@ -477,41 +477,41 @@
           ]
         },
         "task-mix-01": {
-          "skill": [
+          "mcp": [
             2,
             2
           ],
-          "mcp": [
+          "skill": [
             2,
             2
           ]
         },
         "task-mix-02": {
-          "skill": [
+          "mcp": [
             2,
             2
           ],
-          "mcp": [
+          "skill": [
             2,
             2
           ]
         },
         "task-mix-03": {
-          "skill": [
+          "mcp": [
             2,
             2
           ],
-          "mcp": [
+          "skill": [
             2,
             2
           ]
         },
         "task-mix-04": {
-          "skill": [
+          "mcp": [
             2,
             2
           ],
-          "mcp": [
+          "skill": [
             2,
             2
           ]
@@ -527,21 +527,21 @@
           ]
         },
         "task-mix-06": {
-          "skill": [
+          "mcp": [
             2,
             2
           ],
-          "mcp": [
+          "skill": [
             2,
             2
           ]
         },
         "task-mix-07": {
-          "skill": [
+          "mcp": [
             2,
             2
           ],
-          "mcp": [
+          "skill": [
             2,
             2
           ]
@@ -567,37 +567,41 @@
           ]
         },
         "task-ovh-01": {
-          "skill": [
+          "mcp": [
             2,
             2
           ],
-          "mcp": [
+          "skill": [
             2,
             2
           ]
         },
         "task-ovh-02": {
-          "skill": [
+          "mcp": [
             2,
             2
           ],
-          "mcp": [
+          "skill": [
             2,
             2
           ]
         },
         "task-ovh-03": {
-          "skill": [
+          "mcp": [
             2,
             2
           ],
-          "mcp": [
+          "skill": [
             2,
             2
           ]
         },
         "task-ovh-04": {
           "mcp": [
+            2,
+            2
+          ],
+          "skill": [
             2,
             2
           ]
@@ -636,14 +640,18 @@
           "mcp": [
             2,
             2
-          ]
-        },
-        "task-rs-01": {
+          ],
           "skill": [
             2,
             2
-          ],
+          ]
+        },
+        "task-rs-01": {
           "mcp": [
+            2,
+            2
+          ],
+          "skill": [
             2,
             2
           ]
@@ -669,31 +677,31 @@
           ]
         },
         "task-rws-01": {
-          "skill": [
+          "mcp": [
             2,
             2
           ],
-          "mcp": [
+          "skill": [
             2,
             2
           ]
         },
         "task-rws-02": {
-          "skill": [
+          "mcp": [
             2,
             2
           ],
-          "mcp": [
+          "skill": [
             2,
             2
           ]
         },
         "task-rws-03": {
-          "skill": [
+          "mcp": [
             2,
             2
           ],
-          "mcp": [
+          "skill": [
             2,
             2
           ]
@@ -702,10 +710,18 @@
           "mcp": [
             2,
             2
+          ],
+          "skill": [
+            2,
+            2
           ]
         },
         "task-rws-05": {
           "mcp": [
+            2,
+            2
+          ],
+          "skill": [
             2,
             2
           ]
@@ -721,11 +737,11 @@
           ]
         },
         "task-tk-02": {
-          "skill": [
+          "mcp": [
             2,
             2
           ],
-          "mcp": [
+          "skill": [
             2,
             2
           ]
@@ -741,11 +757,11 @@
           ]
         },
         "task-wet-01": {
-          "skill": [
+          "mcp": [
             2,
             2
           ],
-          "mcp": [
+          "skill": [
             2,
             2
           ]
@@ -761,17 +777,21 @@
           ]
         },
         "task-wet-03": {
-          "skill": [
+          "mcp": [
             2,
             2
           ],
-          "mcp": [
+          "skill": [
             2,
             2
           ]
         },
         "task-wet-04": {
           "mcp": [
+            2,
+            2
+          ],
+          "skill": [
             2,
             2
           ]
