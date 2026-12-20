@@ -33,6 +33,11 @@ export const TTL = {
   fractieMap: 12 * 3600,
   /** Official-publication XML (kst-…): immutable once published. */
   publication: 30 * 86_400,
+  /**
+   * Fallback limit of the publication routes: 30 days past the fresh time. A publication can be corrected, so the fresh
+   * time stays at 30 days and only the fallback (served with a stale note) grows.
+   */
+  publicationStale: 60 * 86_400,
   /** Text extracted from a document's PDF/DOCX file. */
   fileText: 7 * 86_400,
   /** SRU full-text search result pages: new publications arrive daily. */

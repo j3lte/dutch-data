@@ -1613,9 +1613,9 @@ describe("one cbs_query reads metadata once", () => {
   });
 });
 
-describe("observation pages are cached for 6 hours", () => {
+describe("observation pages are cached for 30 days", () => {
   const args = { table: "03759ned", region: "NL01", filters: { Geslacht: "3000,4000" }, period: "2026" };
-  const SIX_H_MS = 6 * 3_600_000;
+  const THIRTY_D_MS = 30 * 86_400_000;
 
   /** The query, its plan and run, in one session (the fixture's meta carries its Modified). */
   function prepared() {
@@ -1654,13 +1654,12 @@ describe("observation pages are cached for 6 hours", () => {
     expect(obs[0]).toStartWith(`obs:${q.meta.stamp}:https://`);
     expect(obs[0]).toContain("/Observations");
   });
-  test("observation pages answer an upstream failure from the store for 24 h at most", async () => {
-    const routes: { key: string; staleSeconds?: number }[] = [];
-    const spy = Effect.flatMap(Cache, (real) => Effect.provideService(callE("cbs_query", args), Cache, { cached: (r, f) => (routes.push(r), real.cached(r, f)) }));
-    await session.run(drive(spy));
-    const obs = routes.filter((r) => r.key.startsWith("obs:"));
-    expect(obs).toHaveLength(1);
-    expect(obs[0]?.staleSeconds).toBe(86_400);
+  test("observation pages stay 30 days (the Modified stamp in the key retires them) and answer a failure for a day more", async () => {
+    await call("cbs_query", args);
+    const [row] = (await session.run(
+      Effect.flatMap(CacheStore, (st) => st.query("cbs", "SELECT (fresh_until - fetched_at)/1000 AS fresh, (stale_until - fetched_at)/1000 AS stale FROM entries WHERE key LIKE 'obs:%'")),
+    )) as Array<{ fresh: number; stale: number }>;
+    expect(row).toEqual({ fresh: 30 * 86_400, stale: 31 * 86_400 });
   });
   test("a page above the v4 page size is not cached", async () => {
     const { q, p } = await prepared();
@@ -1705,9 +1704,9 @@ describe("observation pages are cached for 6 hours", () => {
     expect(observationCalls()).toHaveLength(2);
     expect(a.rijen.length).toBeGreaterThan(0);
   });
-  test("a stored page expires after 6 hours", async () => {
+  test("a stored page expires after 30 days", async () => {
     await call("cbs_query", args);
-    await session.run(TestClock.adjust(SIX_H_MS - 60_000));
+    await session.run(TestClock.adjust(THIRTY_D_MS - 60_000));
     await call("cbs_query", args);
     expect(observationCalls()).toHaveLength(1);
     await session.run(TestClock.adjust(61_000));

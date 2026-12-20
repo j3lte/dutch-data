@@ -6,8 +6,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ToolInputError } from "../../../src/core/errors.ts";
 import { LICENTIE } from "../../../src/sources/tk/debatdirect.ts";
+import { Effect } from "effect";
+import { CacheStore } from "../../../src/core/cache/store.ts";
 import { json, text } from "../../support/effect.ts";
-import { call, decodes, mock, outcome, useSession } from "./harness.ts";
+import { call, decodes, h, mock, outcome, useSession } from "./harness.ts";
 import { DOCUMENT_XML, entity, fixture, makeZip, param } from "./tk-helpers.ts";
 
 useSession();
@@ -17,6 +19,61 @@ function zakenFor(url: URL, rows: readonly object[]): Response {
   const asked = [...param(url, "$filter").matchAll(/Soort eq '([^']+)'/g)].map((m) => m[1]);
   return json({ value: rows.filter((r) => asked.includes((r as { Soort?: string }).Soort ?? "")) });
 }
+
+/** fresh and fallback seconds of every stored tk row whose key starts with `prefix`. */
+async function lifetimes(prefix: string): Promise<Array<{ fresh: number; stale: number }>> {
+  return (await h.session.run(
+    Effect.flatMap(CacheStore, (st) => st.query("tk", `SELECT (fresh_until - fetched_at)/1000 AS fresh, (stale_until - fetched_at)/1000 AS stale FROM entries WHERE key LIKE '${prefix}%'`)),
+  )) as Array<{ fresh: number; stale: number }>;
+}
+
+describe("publication lifetimes", () => {
+  const PUBLICATION = { fresh: 30 * 86_400, stale: 60 * 86_400 };
+  const doc = {
+    Id: "d1",
+    Nummer: "2026D61434",
+    Soort: "Motie",
+    Onderwerp: "Motie",
+    Datum: "2026-11-26T00:00:00+01:00",
+    Ondernummer: 87,
+    ContentType: "application/pdf",
+    Kamerstukdossier: [{ Nummer: 37020, Toevoeging: "XIV" }],
+    HuidigeDocumentVersie: { Id: "v1", DocumentPublicatie: [{ Id: "pub1", DocumentType: "Xml", Identifier: "kst-37020-XIV-87" }] },
+    BijlageDocument: [],
+  };
+
+  test("pubxml: 30 days fresh, 30 days more as fallback", async () => {
+    mock((url) => {
+      if (entity(url) === "Document") return json({ value: [doc] });
+      if (entity(url) === "DocumentPublicatie/pub1/resource") return text(fixture("motie-kst-37020-XIV-87.xml"), 200, "application/xml");
+      return undefined;
+    });
+    await call("tk_text", { reference: "37020-XIV nr 87" });
+    expect(await lifetimes("pubxml:")).toEqual([PUBLICATION]);
+  });
+
+  test("pubtext: 30 days fresh, 30 days more as fallback", async () => {
+    mock((url) => {
+      if (url.hostname === "repository.overheid.nl" && url.pathname === "/sru") return text(fixture("sru-sample.xml"));
+      if (url.pathname.endsWith("kst-36713-8.xml")) return text(fixture("motie-kst-37020-XIV-87.xml"));
+      return undefined;
+    });
+    await call("tk_text", { reference: "kst-36713-8" });
+    expect(await lifetimes("pubtext:")).toEqual([PUBLICATION]);
+  });
+
+  test("pubpdf: 30 days fresh, 30 days more as fallback", async () => {
+    const pdfUrl = "https://repository.overheid.nl/frbr/officielepublicaties/blg/1/blg-1/1/pdf/blg-1.pdf";
+    const sru = fixture("sru-sample.xml").replace(/<gzd:url>[^<]*<\/gzd:url>/, `<gzd:url>${pdfUrl}</gzd:url>`);
+    mock((url) => {
+      if (url.pathname.endsWith(".pdf")) return new Response(new Uint8Array([37, 80, 68, 70]), { headers: { "content-type": "application/pdf" } });
+      if (url.hostname === "repository.overheid.nl") return text(sru, 200, "application/xml");
+      return undefined;
+    });
+    await call("tk_text", { reference: "blg-1" }, { pdftotext: false, pdfJs: { pdfTextJs: async () => "x".repeat(300) } });
+    expect(await lifetimes("pubpdf:")).toEqual([PUBLICATION]);
+  });
+});
 
 describe("documents", () => {
   const motieDoc = {

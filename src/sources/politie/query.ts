@@ -4,7 +4,7 @@
  */
 import { Effect } from "effect";
 import { fromPure, inputError } from "../../core/errors.ts";
-import { CAP, DATA_TTL, derivedRows, rowsUrl, type Pol, type PolFn, type RawRow } from "./client.ts";
+import { CAP, DATA_STALE_S, DATA_TTL, derivedRows, rowsUrl, type Pol, type PolFn, type RawRow } from "./client.ts";
 import { catKey, dim, geoKey, tableStamp, topics, type DimItem, type Prop } from "./meta.ts";
 import type { Population } from "../cbs/lib.ts";
 import { population } from "./population.ts";
@@ -576,7 +576,7 @@ export const query = Effect.fn("politie.query")(function* (q: QuerySpec): PolFn<
     split,
     (part) => {
       const apiUrl = urlOf(part);
-      return derivedRows<RawRow, StoredSums>(apiUrl, cellsKey(apiUrl, p2g, stamp), DATA_TTL, derive, useFeed(part, keys.length, cats));
+      return derivedRows<RawRow, StoredSums>(apiUrl, cellsKey(apiUrl, p2g, stamp), DATA_TTL, derive, useFeed(part, keys.length, cats), DATA_STALE_S);
     },
     { concurrency: 4 },
   );

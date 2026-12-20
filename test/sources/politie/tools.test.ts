@@ -404,7 +404,8 @@ describe("person data is never more than 1 h stale", () => {
     expect(first.isError).toBe(false);
     const stored = await rowsLike(pattern);
     expect(stored.length).toBeGreaterThan(0);
-    for (const r of stored) expect(r.staleUntil - r.fetchedAt).toBe(3_600_000);
+    // the row is kept until its 24 h fresh time ends; the 1 h fallback limit is the route's (checked below)
+    for (const r of stored) expect(r.staleUntil - r.fetchedAt).toBe(Math.max(3_600_000, r.freshUntil - r.fetchedAt));
     // 50 min old and past its TTL (the case TTL, 24 h, is cut short here): the stored rows answer an upstream 503,
     // with a stale line
     await age(

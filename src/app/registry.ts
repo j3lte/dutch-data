@@ -72,7 +72,7 @@ export function makeMetaSource(data: readonly Source[]): Source {
       return {
         server: { name: "dutch-data", version: VERSION, runtime: `${runtimeName()} ${runtimeVersion()}` },
         sources: data.map((s) => sourceInfo(config, s)),
-        cache: cache.map((c) => ({ source: c.source, entries: c.entries, expired: c.expired, mb: Math.round((c.bytes / 1048576) * 100) / 100 })),
+        cache: cache.map((c) => ({ source: c.source, entries: c.entries, expired: c.expired, maxMb: c.maxMb, mb: Math.round((c.bytes / 1048576) * 100) / 100 })),
       };
     }),
   });
@@ -110,8 +110,12 @@ export function enabledTools(config: Config, list: readonly Source[] = sources):
   return enabledSources(config, list).flatMap((s) => s.tools.filter((t) => config.rawTools || !t.raw));
 }
 
-/** Tell the cache store each source's size cap and extra files. Call once at startup. */
-export const registerLimits = Effect.fn("app.registerLimits")(function* (list: readonly Source[] = sources): Effect.fn.Return<void, never, CacheStore> {
+/**
+ * Tell the cache store each source's size cap and extra files. Call once at startup. CACHE_MAX_MB, when set, wins over
+ * every source's own `cacheMaxMb` (the CLI, stdio and serve all start through here).
+ */
+export const registerLimits = Effect.fn("app.registerLimits")(function* (list: readonly Source[] = sources): Effect.fn.Return<void, never, CacheStore | AppConfig> {
   const store = yield* CacheStore;
-  yield* Effect.forEach(list, (s) => store.setLimits(s.id, { maxMb: s.cacheMaxMb ?? 50, ...(s.extraCacheFiles ? { extraFiles: s.extraCacheFiles } : {}) }), { discard: true });
+  const config = yield* AppConfig;
+  yield* Effect.forEach(list, (s) => store.setLimits(s.id, { maxMb: config.cacheMaxMb ?? s.cacheMaxMb ?? 50, ...(s.extraCacheFiles ? { extraFiles: s.extraCacheFiles } : {}) }), { discard: true });
 });

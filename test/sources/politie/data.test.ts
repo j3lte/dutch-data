@@ -594,6 +594,14 @@ describe("cached summed cells", () => {
     expect(again).toEqual(r);
   });
 
+  test("summed cells stay 30 days fresh and are a fallback for a day more", async () => {
+    await call("politie_crimes", { regions: BUURTEN, category: "alle", period: "2026" });
+    const rows = await h.session.run(
+      Effect.flatMap(CacheStore, (st) => st.query("politie", "SELECT (fresh_until - fetched_at)/1000 AS fresh, (stale_until - fetched_at)/1000 AS stale FROM entries WHERE key LIKE 'cells:%'")),
+    );
+    expect(rows).toEqual([{ fresh: 30 * 86_400, stale: 31 * 86_400 }]);
+  });
+
   test("the cached value for a monthly query holds one cell per region and category, not the raw rows", async () => {
     await call("politie_crimes", { regions: BUURTEN, category: "alle", period: "2026" });
     expect((await stored("rows:")).filter((r) => r.key.includes("TypedDataSet"))).toEqual([]);
@@ -708,8 +716,8 @@ describe("cached summed cells", () => {
       expect(await h.session.run(drive(tableStamp("99999NED")))).toBe("?");
     });
 
-    test("TTLs: data 24 h, metadata 7 days, catalog 12 h", () => {
-      expect([DATA_TTL, META_TTL, CATALOG_TTL]).toEqual([86_400, 7 * 86_400, 12 * 3_600]);
+    test("TTLs: data 30 days (the stamp is in the key), metadata 7 days, catalog 12 h", () => {
+      expect([DATA_TTL, META_TTL, CATALOG_TTL]).toEqual([30 * 86_400, 7 * 86_400, 12 * 3_600]);
     });
   });
 

@@ -14,7 +14,7 @@ import type { Cache } from "../../core/cache/cache.ts";
 import { CacheStore } from "../../core/cache/store.ts";
 import { fromPure, inputError, type ToolInputError, UpstreamError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
-import { BASE, cachedFor, DOC_TTL, getXml, isNotFound, SOURCE, type RechtspraakError } from "./client.ts";
+import { BASE, cachedFor, DOC_STALE_S, DOC_TTL, getXml, isNotFound, SOURCE, type RechtspraakError } from "./client.ts";
 import { attr, elements, firstElement, firstText, plainText, rootElement, text, type XmlElement } from "../../lib/xml-scan.ts";
 
 export interface Relatie {
@@ -364,7 +364,7 @@ export const getDoc = Effect.fn("rechtspraak.getDoc")(function* (ecli: string, m
   }
   const url = `${BASE}/uitspraken/content?id=${encodeURIComponent(e)}${meta ? "&return=META" : ""}`;
   const fetch = Effect.flatMap(getXml(url), (xml) => fromPure(() => packDoc(parseDoc(xml))));
-  return unpackDoc(yield* cachedFor(meta ? `meta:${e}` : fullKey, DOC_TTL, fetch));
+  return unpackDoc(yield* cachedFor(meta ? `meta:${e}` : fullKey, DOC_TTL, fetch, DOC_STALE_S));
 });
 
 /**

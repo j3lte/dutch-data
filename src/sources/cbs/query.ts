@@ -511,10 +511,16 @@ function toResult(q: Query, p: Planned, fixed: Record<string, string>, kept: { r
   return result;
 }
 
-/** Observation pages are stored this long: the table's `Modified` in the key retires them when the table changes. */
-const OBS_TTL_S = 6 * 3600;
-/** How long a stored page may answer an upstream failure: a day, not the default 30 days of the TTL class. */
-const OBS_STALE_S = 24 * 3600;
+/**
+ * Observation pages are stored this long: the table's `Modified` in the key retires them when the table changes.
+ * Why 30 days is safe: CBS publishes a correction as a new delivery with a new `Modified` (catalog field
+ * `ReasonDelivery: "Correctie"`; seen 2026-12-20: five such deliveries in the month before, each with its own stamp).
+ * The catalog with the stamps is re-read every 24 h, so a corrected table gets a new key within a day, and the rows
+ * under one stamp are that delivery's data.
+ */
+const OBS_TTL_S = 30 * 86_400;
+/** How long a stored page may answer an upstream failure: a day past its fresh time (31 days), not longer. */
+const OBS_STALE_S = 31 * 86_400;
 /** A page whose rows serialize to this many characters or more is answered but not stored. */
 const OBS_MAX_STORED = 2_000_000;
 

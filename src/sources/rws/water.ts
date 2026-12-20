@@ -84,11 +84,14 @@ const STEP_MS = 600_000;
 /** A period over this many days comes as quarter chunks; a shorter one is fetched as asked (a short request must not download a quarter). */
 const EXACT_DAYS = 31;
 const SHORT_TTL_S = 600;
+/** A past period is not final (see seriesTtl: unchecked values are replaced by checked ones later): no longer than 30 days. */
 const PAST_TTL_S = 30 * 86_400;
 
 /**
  * How long a stored answer for a period ending at `end` stands: a period that ended before the current 10-minute step
- * is final (30 days); one that ends now or later still gets values (10 minutes; the default period ends on the
+ * is settled for 30 days, not final: values are checked later (observed 2026-12-20: values 10 days old come back with
+ * `Statuswaarde: "Ongecontroleerd"`, values from January 2024 with `"Gecontroleerd"`, so checked values replace
+ * unchecked ones). That is why it is not longer than 30 days; one that ends now or later still gets values (10 minutes; the default period ends on the
  * step). A forecast is revised all the time, so it is always short, past or not.
  */
 function seriesTtl(soort: Soort, end: number, nowMs: number): number {

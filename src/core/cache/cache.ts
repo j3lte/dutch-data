@@ -122,6 +122,11 @@ function copyOf<A>(s: Settled): A {
   return (s.text === undefined ? s.value : parseText(s.text, s.kind)?.value) as A;
 }
 
+/** How long a stored value of this route may stand in for a failed fetch. */
+function fallbackSeconds(route: Pick<CacheRoute<unknown>, "staleSeconds" | "ttlSeconds">): number {
+  return route.staleSeconds ?? staleLimitSeconds(route.ttlSeconds);
+}
+
 /** Debug line for a value that was answered but not stored; the key stays out (it may hold query details). */
 function notStored(source: string, reason: "unencodable" | "invalid"): Effect.Effect<void> {
   return Effect.logDebug("cache value not stored").pipe(Effect.annotateLogs({ source, reason }));
@@ -142,14 +147,15 @@ const fetchAndStore = Effect.fn("core.fetchAndStore")(function* <A, E, R>(store:
     return { text, kind, value: undefined };
   }
   const now = yield* Clock.currentTimeMillis;
-  const staleSeconds = route.staleSeconds ?? staleLimitSeconds(route.ttlSeconds);
   yield* store.put(route.source, {
     key: route.key,
     body: text,
     kind,
     fetchedAt: now,
     freshUntil: now + route.ttlSeconds * 1000,
-    staleUntil: now + staleSeconds * 1000,
+    // never before freshUntil: a short fallback must not drop the row while it is still fresh (the fallback limit
+    // itself stays the route's: see `fallback`)
+    staleUntil: now + Math.max(fallbackSeconds(route), route.ttlSeconds) * 1000,
   });
   // callers get the round-tripped value, as on a hit: the fetcher's object may hold what JSON drops
   return { text, kind, value: undefined };
@@ -274,7 +280,12 @@ const recordNotes = Effect.fn("core.recordNotes")(function* (added: readonly Sta
 const fallback = Effect.fn("core.fallback")(function* <A, E>(route: CacheRoute<A>, row: Row | undefined, cause: Cause.Cause<E>): Effect.fn.Return<A, E> {
   const reason = cause.reasons.find(Cause.isFailReason);
   const now = yield* Clock.currentTimeMillis;
-  if (!reason || !row || !isFallbackEligible(reason.error) || row.staleUntil <= now) return yield* Effect.failCause(cause);
+  // the row's own staleUntil lies past the route's limit when that is shorter than the TTL (the row is kept until its
+  // fresh time ends): the shorter limit still holds for the fallback
+  const limit = fallbackSeconds(route);
+  const cut = limit < route.ttlSeconds && row !== undefined ? row.fetchedAt + limit * 1000 : Infinity;
+  const withinLimit = row !== undefined && row.staleUntil > now && cut > now;
+  if (!reason || !row || !isFallbackEligible(reason.error) || !withinLimit) return yield* Effect.failCause(cause);
   const stored = decodeRow(row, route.valid);
   if (!stored) return yield* Effect.failCause(cause);
   const fetchedAt = stored.row.fetchedAt;

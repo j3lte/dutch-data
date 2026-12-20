@@ -38,6 +38,11 @@ export const DAY_S = 86_400;
 export const LIST_TTL = 30 * DAY_S;
 /** A ruling's metadata and text rarely change after publication. */
 export const DOC_TTL = 30 * DAY_S;
+/**
+ * A ruling can be withdrawn or republished with changes, and the by-ECLI call sees no modified date, so the fresh
+ * time stays at 30 days and only the fallback (served with a stale note) grows: 30 days past it.
+ */
+export const DOC_STALE_S = DOC_TTL + 30 * DAY_S;
 /** Search pages and counts: new rulings arrive daily. */
 export const SEARCH_TTL = HOUR_S;
 /**
@@ -103,8 +108,8 @@ export function isNotFound(err: unknown): boolean {
   return err instanceof UpstreamError && err.status === 404;
 }
 
-/** `fetch` through the cache under this source's `key`, fresh for `ttlSeconds` (fallback limit from the TTL's class). */
-export const cachedFor = Effect.fn("rechtspraak.cachedFor")(function* <A, E, R>(key: string, ttlSeconds: number, fetch: Effect.Effect<A, E, R>): Effect.fn.Return<A, E | UpstreamError, R | Cache> {
+/** `fetch` through the cache under this source's `key`, fresh for `ttlSeconds` (fallback limit `staleSeconds`, else from the TTL's class). */
+export const cachedFor = Effect.fn("rechtspraak.cachedFor")(function* <A, E, R>(key: string, ttlSeconds: number, fetch: Effect.Effect<A, E, R>, staleSeconds?: number): Effect.fn.Return<A, E | UpstreamError, R | Cache> {
   const cache = yield* Cache;
-  return yield* cache.cached({ source: SOURCE, key, ttlSeconds }, fetch);
+  return yield* cache.cached({ source: SOURCE, key, ttlSeconds, ...(staleSeconds === undefined ? {} : { staleSeconds }) }, fetch);
 });

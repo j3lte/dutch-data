@@ -80,6 +80,24 @@ describe("Cache.cached", () => {
       { clock: "test" },
     ));
 
+  test("staleSeconds below the TTL still keeps the row until its fresh time ends", () =>
+    runTest(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(START);
+        const cache = yield* Cache;
+        const store = yield* CacheStore;
+        yield* cache.cached(route({ ttlSeconds: 600, staleSeconds: 60 }), Effect.succeed(1));
+        const [r] = (yield* store.query("tk", "SELECT (fresh_until - fetched_at)/1000 AS fresh, (stale_until - fetched_at)/1000 AS stale FROM entries")) as Array<{ fresh: number; stale: number }>;
+        expect(r).toEqual({ fresh: 600, stale: 600 });
+        yield* TestClock.adjust("9 minutes");
+        expect(yield* cache.cached(route({ ttlSeconds: 600, staleSeconds: 60 }), never())).toBe(1);
+        // the fallback limit is still the route's 60 s: a forced refetch that fails does not get the stored value
+        const err = yield* Effect.flip(cache.cached(route({ ttlSeconds: 600, staleSeconds: 60, fresh: true }), Effect.fail(upstream503())));
+        expect(err).toBeInstanceOf(UpstreamError);
+      }),
+      { clock: "test" },
+    ));
+
   test("each caller gets its own copy of an object value", () =>
     runTest(
       Effect.gen(function* () {
@@ -205,14 +223,15 @@ describe("Cache.cached", () => {
       { clock: "test" },
     ));
 
-  test("staleSeconds overrides the TTL class: 59 min falls back, 61 min fails", () =>
+  test("staleSeconds overrides the TTL class: 119 min falls back, 121 min fails", () =>
     runTest(
       Effect.gen(function* () {
         yield* TestClock.setTime(START);
         const cache = yield* Cache;
-        const day = route({ ttlSeconds: 86400, staleSeconds: 3600 });
+        // ttl 10 min has a 1 h class limit: 2 h shows staleSeconds wins, and it is above the TTL (staleUntil never precedes freshUntil)
+        const day = route({ ttlSeconds: 600, staleSeconds: 7200 });
         yield* cache.cached(day, Effect.succeed(1));
-        yield* TestClock.adjust("59 minutes");
+        yield* TestClock.adjust("119 minutes");
         // fresh: true forces the fetch while the row is still fresh
         expect(yield* cache.cached({ ...day, fresh: true }, Effect.fail(upstream503()))).toBe(1);
         yield* TestClock.adjust("2 minutes");
