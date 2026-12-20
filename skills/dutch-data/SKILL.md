@@ -61,17 +61,11 @@ Overlaps:
 ## Answering
 
 - Cite: source name, the id the tool returned, period and region. Mention provisional figures (`voorlopig`).
-- Read the fixed dimensions/filters a result reports (e.g. CBS `vast`): an unspecified dimension is usually the total.
 - Cite `bron` or `url` from the result, and say how recent the data is from `gewijzigd` where a result has it.
 - Compare regions with rates or shares, not absolute counts.
 - `null` means unknown/secret/not applicable — never 0.
-- Results come as TOON (compact tables: `rows[N]{col,…}:` followed by one line per row) or JSON; both carry the
-  same data.
 
 ## Direct API fallback
-
-Raw passthrough tools (when the server offers them) for questions the specific tools don't cover: `cbs_raw`,
-`politie_raw`, `tk_raw`, `rechtspraak_raw`, `wetten_raw`, `rws_raw`, `ndw_raw`, `overheid_get` (any public URL) and `overheid_ckan`.
 
 Without the tools, each source skill ends with ready-to-run requests. The public bases:
 

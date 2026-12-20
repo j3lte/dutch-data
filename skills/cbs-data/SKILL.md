@@ -5,13 +5,7 @@ description: Query any CBS StatLine table (Statistics Netherlands open data, cbs
 
 # CBS StatLine open data
 
-Statistics Netherlands (CBS) publishes ~6 000 tables, public, no key:
-
-- **OData v4** `https://datasets.cbs.nl/odata/v1/CBS/<id>`: the default. Real `in`/range filters, `$count` with
-  filter, server-side ranking on values, 100 000 observations per page, code hierarchies (groups).
-- **OData v3** `https://opendata.cbs.nl` (English `…ENG` tables, tables missing in v4) and `https://dataderden.cbs.nl`
-  (third-party catalogs, e.g. Politie). Used automatically when v4 doesn't serve a table or lags v3 (misses the
-  newest periods; `let` says so).
+Statistics Netherlands (CBS) publishes ~6 000 tables, public, no key.
 
 Never quote figures from memory — query them.
 
@@ -37,12 +31,6 @@ Connect the server:
 
 ## Tools
 
-The catalog is cached 24 h; a table's metadata and code lists until the table's `Modified` stamp in the catalog
-changes (at most 30 days), so warm queries are **one request**. Observation pages under 2 MB are cached 30 days
-(per request URL and the table's `Modified`), so repeating a query makes no request (CBS publishes a correction as a
-new delivery with a new `Modified`, so a corrected table gets a new key within a day). If CBS is down, a stored page
-answers for up to 31 days, with a stale note. `cbs_raw` is cached 1 h per URL.
-
 | Question | Tool call |
 |---|---|
 | Find a table | `cbs_search_tables` query `"werkloosheid gemeente"` · query `"population age"`, english true · includeDiscontinued true · deep true (also searches descriptions) · catalog `"Politie"` |
@@ -67,17 +55,13 @@ answers for up to 31 days, with a stale note. `cbs_raw` is cached 1 h per URL.
 | Methodology | `cbs_methodology` table `"37259ned"` (lists `secties`) → section 1 |
 | Raw OData | `cbs_raw` path `"CBS/03759ned/Observations"`, params `{"$filter": "…", "$select": "…"}` (no `$top` given: `$top=limit+1` is added; `afgekapt` marks a cut-off; v3 hosts show at most 9 999 rows; a cut result has `totaal` on v4 when params have a `$filter` (none on v3), and `let` says how to go on: `$skip` (v4 needs a fixed `$orderby`), a narrower `$filter`) |
 
-Selections (`filters` values, `region`/`regions`, `period`), comma-separated: codes (`GM0363`), titles (`Amsterdam`,
-`Utrecht (PV)`, `Den Haag`), `*`, prefixes `GM*`/`BU0363*`, levels `gemeenten`/`provincies`/`wijken`/`buurten`,
-groups `@GMPV26` (a title like `@Utrecht (PV)` errors when several groups share it). `region`/`regions` wins over
-`level`/`within`; `within` without `level` lists gemeenten. Periods: `2025`, `2015..2025`,
-`laatste`, `laatste:N` = the last N periods counted in **years** unless suffixed (`laatste:5` = 5 years,
-`laatste:12m` months, `laatste:4k`/`4q` quarters; a table without years: its last N periods), `2025-03`, `2025Q1`,
-codes (`2025JJ00`). sex: `m`, `v`, `alle` (both as separate rows), `totaal`, or Geslacht codes (`3000`, `4000`). Note:
-the politie tools count `laatste:N` in months. A month or quarter the table lacks errors with the available periods
-per frequency (a yearly table has no `2024-03`). "Utrecht" = the gemeente; an
-ambiguous name errors with the candidates. `measures`: id, column key or title fragment (a fragment may match
-several).
+Selections: `region`/`regions` wins over `level`/`within`; `within` without `level` lists gemeenten; a group title like
+`@Utrecht (PV)` errors when several groups share it. `laatste:N` = the last N periods counted in **years** unless
+suffixed (`laatste:12m` months, `laatste:4k`/`4q` quarters; a table without years: its last N periods); period codes
+such as `2025JJ00` work too. Note: the politie tools count `laatste:N` in months. A month or quarter the table lacks
+errors with the available periods per frequency (a yearly table has no `2024-03`). "Utrecht" = the gemeente; an
+ambiguous name errors with the candidates. sex also takes Geslacht codes (`3000`, `4000`). `measures`: id, column key
+or title fragment (a fragment may match several).
 
 ## Output
 
@@ -94,11 +78,6 @@ null. Months and quarters are not seasonally adjusted: month on month is not a t
 year earlier (select both) or use a seasonally adjusted measure. Several measures, `top` or a single period give no
 trend columns. With `compareTo` (one period against `period`, default the latest) the rows are one per series
 instead: `waarde`, `vorige_waarde`, `verschil`, `verschil_pct`, the period in `vast` and the other in `vergelekenMet`.
-perInhabitant adds `inwoners` and `per1000` (`kolommen` describes both, `inwonersBron` names the population tables);
-with compareTo the values compared are the per1000 rates, and rows keep `inwoners` and `vorige_inwoners`.
-aggregateTo puts the region code and name in the geo columns (`RegioS`, `RegioS_titel`), adds `aantalGemeenten` and
-`aggregatie` (`naar`, `indeling`: the Gebieden in Nederland tables used, `ontbrekend`, `nietIngedeeld`,
-`ledenGewijzigd`).
 `cbs_neighbourhood` adds `kolommen[].jaar` (table year, not reference year) and `aangevuld` when values come from an
 older table. `cbs_age_pyramid` returns `piramides[]` with men/women per band. `cbs_codes` returns `{tabel, bron,
 dimensie, totaal, codes}` for a dimension and for `Measure` alike (capped by `limit`).
@@ -112,8 +91,10 @@ income, prices, housing, economy, health, education, safety) and [references/rec
 
 ## Related skills
 
-- Registered crime, aangiften, overlast, police response times per gemeente/wijk/buurt → `politie-data`. CBS itself
-  has the victim survey (Veiligheidsmonitor `85146NED`, counts unreported crime too) and suspects (`85655NED`).
+- Registered crime, aangiften, overlast, police response times per gemeente/wijk/buurt → `politie-data`. Registered
+  crime is not all crime: CBS has the victim survey, which counts unreported crime too (Veiligheidsmonitor `85146NED`,
+  slachtofferschap `85322NED` traditional / `85472NED` online, per regio, 2021/2023/2025), and suspects by
+  age/herkomst (`85655NED`).
 - Court rulings → `rechtspraak`. Case counts are CBS: prosecution/trial `85812NED` (to 2023); all-court `70229ned`
   stopped in 2016.
 - Kamerleden, votes, moties, kamerstukken → `tweede-kamer`.
@@ -124,22 +105,16 @@ income, prices, housing, economy, health, education, safety) and [references/rec
 
 - Cite table id + `bron` link, period and region code; say when figures are `voorlopig`.
 - `gewijzigd` is when CBS last changed the table, not the period the figures cover.
-- Check `vast`: an unspecified dimension defaults to its total (e.g. all ages, both sexes). Say which.
 - Compare regions with rates/shares, not absolute counts (`cbs_origin` and age bands give `pct`; divide by the
   population otherwise).
-- Kerncijfers wijken en buurten: wijk/buurt numbers are rounded to 5; newer tables fill in over 1–2 years
-  (income, WOZ lag) — `cbs_neighbourhood` fills from older tables and labels the table year per column; codes follow
-  that year's indeling. Gemeente totals can differ from the sum of buurten.
-- Herkomst replaced migratieachtergrond in 2022: born abroad → own birth country; born in NL → the parents' birth
-  country (mother's first). Don't mix with old migratieachtergrond tables (`cbs_methodology` table `"85458NED"`).
-- Emigratie in 37259ned/85468NED includes administrative corrections (vertrek onbekend waarheen).
-- Gemeente series use each year's boundaries: herindelingen cause jumps (e.g. Weesp → Amsterdam 2022). Mention
-  them for growth over time; `cbs_region`/`cbs_methodology` don't list them — check `cbs_codes` table, dimension
-  `"RegioS"`, search `"<naam>"`.
+- Kerncijfers wijken en buurten: newer tables fill in over 1–2 years (income, WOZ lag); codes follow each table year's
+  indeling. Gemeente totals can differ from the sum of buurten.
+- Herkomst (since 2022): born abroad → own birth country; born in NL → the parents' birth country (mother's first)
+  (`cbs_methodology` table `"85458NED"`).
+- Herindelingen (e.g. Weesp → Amsterdam 2022): mention them for growth over time; `cbs_region`/`cbs_methodology`
+  don't list them — check `cbs_codes` table, dimension `"RegioS"`, search `"<naam>"`.
 - Averages for small buurten/bedrijventerreinen (few homes or residents) dominate rankings; report the size
   (measures `"Woningvoorraad,Aantal inwoners"`) next to the ranked value.
-- Breakdown dimensions mix hierarchy levels (totals, continents, CBS groupings, countries): never sum all rows.
-- `null` = unknown/secret/not applicable, never 0.
 
 ## Direct API fallback
 

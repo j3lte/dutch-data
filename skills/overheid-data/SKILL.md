@@ -31,9 +31,6 @@ Connect the server:
 
 ## Tools
 
-Catalog searches are cached 1 h; datasets, the overview and service metadata (layers, fields, capabilities) 24 h.
-`overheid_query` rows are cached 15 min, count/group results 60 min; `overheid_get` is never cached.
-
 | Question | Tool call |
 |---|---|
 | Which source/API for this need? (**start here**) | `overheid_route` question `"hoeveel laadpalen zijn er in Utrecht"` |
@@ -48,17 +45,6 @@ Catalog searches are cached 1 h; datasets, the overview and service metadata (la
 | Catalog in numbers (organisation slugs, formats, licenses) | `overheid_catalog_overview` |
 | Call an API `overheid_query` doesn't speak | `overheid_get` url `"https://…"` |
 | Any read-only CKAN action | `overheid_ckan` action `"package_search"`, params `"q=…&fq=…&fl=…"` |
-
-`overheid_route` output: `bronnen` (registry matches, scored; `skill` + `tools` + `voorbeelden` when a sibling source
-covers it, else `api.basis`/`docs`/`sleutel`), `catalogus` (total, organisation/format facets, top datasets each with
-`toegang`), `niet_open` (closed data like BRP — say so), `advies` (next tool calls). Catalog words are ANDed with Dutch
-stemming. One HTTP call when the words match; with fewer than 3 hits up to 4 (without years → place words as
-bronhouder filter → any word), in `overheid_route` and `overheid_search_datasets` alike; `zoekwijze` says which was
-used and `catalogus.let` says when a place had nothing.
-
-`overheid_search_datasets` hits: `naam`, `titel`, `bron` (bronhouder), `formaten`, `gewijzigd`, `toegang` {type,
-endpoint, tabel, skill}, `niet_open` (not public or not available), `bronId` (a registry source owns it). `overheid_dataset`
-lists at most 100 resources (`resourcesTotaal` gives the full count).
 
 Catalog filters (`overheid_route`, `overheid_search_datasets`):
 - `org` is the harvest source, not the publisher (`nationaalgeoregister-nl` holds all ~7 700 geo records); `*`
@@ -76,18 +62,14 @@ file), `webpagina` (only a landing page — no machine access found).
 
 ## `overheid_query`: one interface, five protocols
 
-Resolves the dataset's access type from the catalog (or takes an endpoint URL with `type`, or an RDW 4x4 id) and
-compiles one spec: `filter` items `veld=waarde` (also `!=`, `>`, `>=`, `<`, `<=`, `~` = contains, literally: `%`, `_`
-and `*` are not wildcards; one condition per item, ANDed; on big tables `~` scans every row — RDW kentekens, ~17 M rows: 13–40 s vs ~1 s for `=` with the exact
-value, which RDW stores in CAPITALS, kentekens without dashes), `where` (native SoQL / ArcGIS SQL), `select`, `group` +
-`agg` (`count` | `sum:v` | `avg:v` | `min:v` | `max:v`; columns `aantal` / `<fn>_<veld>`), `order` (`"veld desc"`),
-`limit` (25, max 1000), `offset`, `count`, `bbox` ([minLon, minLat, maxLon, maxLat], WGS84; ArcGIS, OGC API and
-WFS), `gebied` (an area name instead of coordinates: `"Utrecht"` is the gemeente, `"provincie Utrecht"`,
-`"Lombok Utrecht"`; ArcGIS, OGC API and WFS only, not with `bbox`, `group`/`agg` or `offset`). With `gebied` the
-answer names the area it used (check it), only rows inside its exact boundary come back, and the server is asked for
-4 × `limit` rows in the surrounding rectangle: when a note says only that many were checked, add a `filter` (e.g. on a
-gemeente or woonplaats column) or raise `limit`; a `count` counts the rectangle. `where` is ignored by the other types; `group` results are ordered by the aggregate,
-descending. `type` forces the access type of a direct URL it can't be guessed from.
+Resolves the dataset's access type from the catalog (or takes an endpoint URL with `type`, or an RDW 4x4 id). `filter`
+`~` = contains, literally: `%`, `_` and `*` are not wildcards; one condition per item. On big tables `~` scans every
+row — RDW kentekens, ~17 M rows: 13–40 s vs ~1 s for `=` with the exact value. `where` is ignored by types other than
+Socrata and ArcGIS; `group` results are ordered by the aggregate, descending. `gebied` (ArcGIS, OGC API and WFS only,
+not with `bbox`, `group`/`agg` or `offset`): the answer names the area it used (check it), only rows inside its exact
+boundary come back, and the server is asked for 4 × `limit` rows in the surrounding rectangle: when a note says only
+that many were checked, add a `filter` (e.g. on a gemeente or woonplaats column) or raise `limit`; a `count` counts the
+rectangle.
 
 | Type | Server-side | Client-side |
 |---|---|---|
@@ -97,13 +79,7 @@ descending. `type` forces the access type of a direct URL it can't be guessed fr
 | `wfs` | FES 2.0 filters, count (`resultType=hits`) | group, order (also on GeoJSON with geo true) |
 | `download` (CSV) | — (streamed; stops as soon as the first `limit` matches are in when there is no group/order/count — then no `totaal`) | everything; delimiter sniffed |
 
-- Always run `schema: true` first: field names differ per source (PDOK OGC `ligt_in_provincie_naam`, PDOK WFS
-  `ligtInProvincieNaam`).
-- Datasets covered by a sibling (CBS/Politie StatLine tables, Tweede Kamer, Rechtspraak) are refused with the tools to
-  use instead. A dataset whose first resource is a PDF/landing page is refused with its resource list: pick one with
-  `resource`. A multi-layer service needs `layer` (the error lists them).
 - Geometry-heavy OGC/WFS scans (group/order/non-queryable filters) download full features: filter server-side first.
-- Values come back as the source types them (Socrata and CSV: strings, except aggregates).
 - Output is capped at ~250 KB of rows (`let` says when it was cut); CSV downloads stop at 50 MB, and an unterminated
   quoted field at 4 MB (the rows so far come back with a note). `overheid_ckan`
   output is capped the same way (`let` names what was cut: narrow with rows/fl, facet.limit, or limit/offset for
@@ -112,7 +88,6 @@ descending. `type` forces the access type of a direct URL it can't be guessed fr
   served that way). `overheid_get` also refuses JSON over 512 KB (use the API's paging) and cuts text at 100 000
   characters; when the whole reply is needed and a shell is available, the refusal names the CLI command with
   `--full` that writes it to a file: read parts of that file (`jq`, `head`), never the whole file into the chat.
-- `overheid_query` and `overheid_get` fetch public http(s) hosts only: private/internal addresses are refused.
 - Cite `request` (the exact upstream URL) and the catalog page.
 
 ## API keys
@@ -138,8 +113,6 @@ paste a key into the chat. RDW needs no key (an app token would only raise the r
 ## Answering
 
 - Name the source, the endpoint, whether a key is needed (`sleutel`) and the license. Link the catalog page (`url`).
-- `geverifieerd: "docs"` sources were not reachable when the registry was built: say details come from the docs and
-  check `docs` before relying on parameters.
 - Prefer APIs over files and national over local sources; for statistics prefer CBS (consistent definitions, every
   gemeente) over a single gemeente's portal.
 - Catalog metadata can be stale: check `gewijzigd`, `frequentie`, `niet_open` (NON_PUBLIC/RESTRICTED, status niet

@@ -37,10 +37,6 @@ Connect the server:
 
 ## Tools
 
-The tools resolve names to codes, pick the right table for the geo level, do one filtered request, and return
-trimmed rows with a `bron` link. Cached data follows each table's publication (data 30 days, metadata 7 days), live
-api.politie.nl answers 10 min, `politie_raw` is cached 1 h per URL (warm calls: one request or none).
-
 | Question | Tool call |
 |---|---|
 | Crime in a place/period, by type | `politie_crimes` regions `"Amsterdam,Rotterdam"`, category `"woning"`, period `"2025"` |
@@ -64,7 +60,6 @@ api.politie.nl answers 10 min, `politie_raw` is cached 1 h per URL (warm calls: 
 | Wanted / missing persons | `politie_wanted` near `"Eindhoven"`, radiusKm 5 · `politie_wanted` type `"nationale-opsporingslijst"` · `politie_missing` · `politie_case` uuid `"<uuid>"` |
 | Police news | `politie_news` query `"inbraak"`, near `"Utrecht"`, radiusKm 10, from `"2026-11-01"` |
 | Wijkagent / police station | `politie_community_officer` location `"Dam 1, Amsterdam"` · `politie_stations` location `"3511AB"` |
-| Urgent police message | `politie_urgent` (usually none) |
 | Tables, latest period, next update | `politie_tables` · `politie_table_info` table `"47013NED"` · `politie_methodology` table `"47013NED"`, section 1 |
 | Anything else (raw OData) | `politie_raw` table `"47013NED"`, entity `"TypedDataSet"`, params `{"$filter": "…", "$select": "…"}` (feed true for > 10 000 rows) |
 
@@ -121,8 +116,8 @@ api.politie.nl answers 10 min, `politie_raw` is cached 1 h per URL (warm calls: 
 
 ## Output
 
-Data tools: `{tabel, bron, rijen: [{regio, code, soort, soortCode, periode, <measure>…}]}`; with perInhabitant also
-`inwoners`, `<measure>_per_1000` and `bevolking` (the CBS tables used). `politie_trend` returns `reeksen[].jaren`
+Data tools: `{tabel, bron, rijen: [{regio, code, soort, soortCode, periode, <measure>…}]}`. `politie_trend` returns
+`reeksen[].jaren`
 with `verschilPct`; with perMaand `reeksen[].maanden` = 12 rows `{maand, gemiddelde, perDag, index, indexPerDag,
 jaren}` (`jaren` = years averaged; a month with no value in any year is null, the base is then the mean of the known
 months, and the series is listed in `onvolledig`); `politie_year_to_date` sums only the months with a value (`null`
@@ -133,9 +128,8 @@ the share of the summed counts, with that base in `basis`; never add percentages
 `politie_crime_types` returns `{tabel, bron, soorten}`. `politie_geojson` feature properties: `code`, `naam`,
 `waarde`, `inwoners?`, `per1000?`, `vorig?`, `verschilPct?`. With perInhabitant, wijk/buurt rates use the newest
 Kerncijfers population for every period (`bevolking` says so). `politie_geojson` returns a FeatureCollection with
-`metadata` (`features`, `featuresTotaal`, `zonderWaarde`, `precisie`): capped at maxFeatures (default 50, highest
-values first) and rounded to `precision` decimals (default 3 ≈ 100 m), so keep maps small (within a provincie or
-gemeente). `null` = unknown or secret, never zero. `let` is a note to pass on.
+`metadata` (`features`, `featuresTotaal`, `zonderWaarde`, `precisie`); maxFeatures defaults to 50. `let` is a note to
+pass on.
 
 ## Writing your own queries
 
@@ -158,21 +152,18 @@ Hard rules for `politie_raw` (each one is an error or silently wrong data otherw
 - Cite table id + `bron` link, period, region code and whether a year is incomplete (`2026 (t/m november)`).
 - Rank and compare with perInhabitant (per 1000 inwoners); absolute counts always put big cities and busy centres on
   top. City-centre/station buurten have few inhabitants, so their rates explode — mention it (minInhabitants).
-- Registered crime ≠ actual crime; attempts are included (moord/doodslag counts include pogingen). For crime that
-  isn't reported, use CBS's victim survey (see Related skills).
-- `null` = unknown/secret (small numbers, hidden ophelderingen since Oct 2024), not zero.
+- Attempts are included (moord/doodslag counts include pogingen). Unreported crime: the CBS victim survey, see
+  `cbs-data`.
 - Recent months get revised; vuurwerk 2025 is explicitly provisional.
-- Gezocht/vermist items concern real people: quote what the police published, link `url`, don't speculate.
 
 ## Related skills
 
-- `cbs-data`: victimisation including unreported crime (Veiligheidsmonitor `85146NED`, slachtofferschap `85322NED`
-  traditional / `85472NED` online, per regio, 2021/2023/2025), suspects by age/herkomst (`85655NED`), prosecution and
-  trial outcomes (`85812NED`), and any non-crime statistics: `cbs_query` table `"85146NED"`.
+- `cbs-data`: the victim survey (unreported crime), suspects and prosecution figures, and any non-crime statistics.
 - `rechtspraak`: what courts decided in published criminal cases (`rechtspraak_search` area `["strafrecht"]`,
   summaryRegex `"<onderwerp>"`).
 - `tweede-kamer`: moties, debates and Kamervragen about police and safety policy.
-- `overheid-data`: other government data, e.g. verkeersongevallen (BRON, Rijkswaterstaat) or a gemeente's own datasets.
+- `rws`: registered road accidents (BRON).
+- `overheid-data`: other government data, e.g. a gemeente's own datasets.
 
 ## Direct API fallback
 
@@ -190,8 +181,8 @@ your fetch tool doesn't. Behaviour, limits and filter bugs: [references/api.md](
 | Wanted persons near a point | `https://api.politie.nl/v5/gezocht?lat=51.44&lon=5.48&radius=5.0&maxnumberofitems=25&offset=0` |
 | Police news | `https://api.politie.nl/v4/nieuws?query=inbraak&maxnumberofitems=25&offset=0` |
 
-- Pad keys (`'NL01  '`, `'1.1.1 '`, `'WK0363AB  '`); list periods as OR-ed `eq` (`2025JJ00` year, `2025MM03` month),
-  never `ge`/`le`; `$orderby`, `$count` and filters on topics are silently ignored.
+- The `politie_raw` hard rules above apply: padded keys, periods as OR-ed `eq` (`2025JJ00` year, `2025MM03` month), no
+  `$orderby`/`$count`/topic filters.
 - More than 10 000 rows → `https://dataderden.cbs.nl/ODataFeed/OData/<id>/TypedDataSet?…` and follow
   `odata.nextLink`.
 - api.politie.nl: `radius` only 0.5, 2.0, 5.0, 10.0 or 25.0 (anything else = whole country); `maxnumberofitems` ≤ 25.

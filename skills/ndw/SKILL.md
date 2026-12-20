@@ -136,7 +136,6 @@ flags.) Then read the file with `jq` or `head`. The first run downloads the feed
 - Operators do not always send the end of an opening: after 2 hours without one, a bridge gets `openSinds` and
   `nuOpen: false` (a `let` note says how many). Treat it as unknown, not as open.
 - `provincie` is one of the 12 provinces (Friesland is looked up as Fryslân).
-- A first `ndw_bridge_openings` call loads the FIS bridge list (about 10 s); later calls use the cache.
 
 ## Direct API fallback
 

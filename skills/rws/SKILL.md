@@ -68,22 +68,6 @@ Connect the server:
 
 ## Water
 
-- **Locations:** pass a place name ("Lobith", "Hoek van Holland") or a code (`lobith.bovenrijn.tolkamer`). A name is
-  first narrowed to locations that measure the requested grootheid; if several remain the error lists their codes:
-  pick one and call again. Codes are not short names, so use `rws_locations` rather than guessing.
-- **Grootheden** (with `compartiment`, default OW = surface water):
-
-  | Code | What | Unit |
-  |---|---|---|
-  | WATHTE | water level (hoedanigheid NAP, sometimes MSL/TAW) | cm |
-  | Q | discharge | m3/s |
-  | T | temperature (OW water, LT air) | °C |
-  | Hm0 | significant wave height | cm |
-  | WINDSHD / WINDRTG | wind speed / direction | m/s / degrees |
-
-- **Series:** at most 93 days per call (366 in summary mode, below). Up to 300 points come raw; more become hourly (≤ 300 hours) or daily
-  min/gem/max buckets in local time (`resolutie` says which). Default period: last 24 h measured, next 48 h forecast
-  or tide.
 - **Summary** (`samenvatting: true`, or `boven` / `onder`, which always give the summary, even with `samenvatting:
   false`): up to 366 days in one call, e.g. "highest level at Lobith in 2024, and how many days above 1400 cm" =
   `{locatie: "lobith.bovenrijn.tolkamer", van: "2024-01-01", tot: "2025-01-01", boven: 1400}`. No points: per series
@@ -102,21 +86,15 @@ Connect the server:
     Q-f relatie" ends 2024-06-18: a retired method, not a broken gauge) is named in `let`; check its span before
     quoting it as a yearly figure. A calendar quarter without data is named in `let` too.
   - `boven` is strictly above, `onder` strictly below. Days are Europe/Amsterdam calendar days.
-  - The period is half-open (`van` ≤ t < `tot`): a full day is 144 values. For measured values a `tot` in the
-    future is cut to now (said in `let`); a `van` in the future is refused.
-  - Fetched as whole calendar quarters, two at a time (a year: 4 requests, about 6-10 s the first time). Quarters are
-    stored compactly: a summary over the same period with other `boven`/`onder` makes no request (a past quarter is kept
-    30 days, so a late RWS correction can take up to 30 days to show; the one holding now 10 minutes). A quarter
+  - For measured values a `tot` in the future is cut to now (said in `let`); a `van` in the future is refused.
+  - Fetched as whole calendar quarters, two at a time (a year: 4 requests, about 6-10 s the first time). A quarter
     that fails fails the whole call, never a partial maximum: retry.
   - Several series per location are summarised separately: Lobith Q has two Q-f relations (`methode`) and a daily
     mean (`bewerking: Etmaalgemiddelde`). Name which one you quote.
 - `rws_water_now` can return a measured and an astronomical series for one location: `procestype` tells them apart.
-  A missing value is `null`.
 
 ## Accidents (BRON)
 
-- **Years:** the WFS has 2022, 2023 and 2024 (`jaar`, or `jaar` + `jaarTot` for a range). No filter counts the whole
-  country. Counts are exact (server-side).
 - **No road number:** BRON has no road-number field and national roads carry no wegvak id. Use `wegbeheerder: "Rijk"`
   (national roads) and/or `straatnaam` (e.g. "Rijksweg 27"); say that a road filter is approximate.
 - **Gemeente** must name one gemeente: the official name, a unique name without its suffix ("Hengelo" → "Hengelo (O)")
@@ -155,7 +133,6 @@ Connect the server:
 - Operating hours (`metBedieningstijden`) come as seasons from a date (`vanaf: "04-01"`, until the next season) with
   hours per weekday (`ma` … `zo`, `feestdag`), plus holidays and fixed-date exceptions. "geen bediening" = not
   operated that day. A lock chamber (`kolk`) shows its lock's hours.
-- The first call on a cold cache reads a whole FIS list (a few seconds to 15 s); later calls use the cache.
 - `rws_closures` is **experimental**: it reads the website's own API, which can change without notice. Default
   BLOCKED notices (NOSERV no service, OBSTRU obstruction) from now to 7 days ahead; `ookHinder` adds height/width
   limits and delays. A notice without `tot` is open-ended. `metReden` adds the reason (REPAIR, WORK, …) and text,
@@ -166,7 +143,6 @@ Connect the server:
 
 - Lobith and other river stations also report old yearly maxima; `rws_water_now` drops series that are more than
   2 days behind the newest one of that location.
-- The DD-API has no documented rate limit: the tools send at most 2 requests a second.
 - Accident counts changed little between releases, but BRON is updated yearly: cite the year and the WFS filter.
 
 ## References

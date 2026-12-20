@@ -472,6 +472,39 @@ Two control runs were also made:
 `evals/baseline-tasks.json` now holds the latest runs per case and arm. The rerun cases replace their baseline runs,
 and the other cases keep theirs. Sonnet's `skill` arm was not rerun, so it has no runs on the 5 new cases.
 
+### Update 2026-12-20: shorter skills (#70)
+
+#70 cut from the skills what the server already says (cache lifetimes, output field lists, parameter specs, null and
+TOON lines) and wrote each shared caveat once. The nine `SKILL.md` files went from 140 437 to 128 534 bytes (−8.5 %).
+The `skill` arm ran on all 35 cases before (on d767563) and after, with the same server code: Haiku 3 runs per case,
+Sonnet 2.
+
+| | Haiku before | Haiku after | Sonnet before | Sonnet after |
+| --- | --- | --- | --- | --- |
+| correct | 105 / 105 | 105 / 105 | 70 / 70 | 70 / 70 |
+| dutch-data calls per run | 2.51 | 2.44 | 1.67 | 1.76 |
+| runs with an error call | 18 | 14 | 1 | 3 |
+| share of calls that errored | 8.0 % | 7.4 % | 0.9 % | 2.4 % |
+| tokens in, mean | 136 217 | 132 283 | 124 895 | 123 532 |
+| per-run means of tokens in | 133 616 – 140 282 | 128 276 – 141 875 | 124 533 – 125 258 | 123 153 – 123 911 |
+
+The token saving is small and, on Haiku, inside the run-to-run spread. Sonnet's spread is narrow, and its drop of
+about 1 400 tokens per run is consistent. Runs that make one call show the expected effect: `task-cbs-03` and
+`task-politie-02` on Haiku lost about 1 000 to 2 600 tokens each.
+
+The first cut went too far. Claude Code defers MCP tool schemas, so a model often calls a tool without loading its
+schema, and a skill's tool table is then the only place it reads the argument names (see (a) below). Without the rws
+and ndw tool tables, the cbs, wetten and overheid argument rows and the rws `afloop` values, Haiku guessed `country`,
+`naam`, `ernst` and `"Dodelijk"`, and refused calls doubled. Those passages were restored; the numbers above are with
+them. Rows that show argument names stay in the skills, even where a tool description says the same.
+
+The Haiku "after" column is the full run before the `afloop` values came back, with its three rws accident cases
+(`task-rws-03`, `task-rws-05`, `task-mix-02`) taken from a rerun after. Sonnet's two extra error runs are
+`task-cbs-03` (`compareTo` later than `period`, in both runs, also after loading the schema) and `task-rws-03` (km 3
+on the A12, see the worst tasks). Neither touches a trimmed passage.
+
+`evals/baseline-tasks.json` now holds these `skill` runs for both models; the `mcp` runs are unchanged.
+
 ### Headline
 
 | | Haiku `mcp` | Haiku `skill` | Sonnet `mcp` | Sonnet `skill` |
