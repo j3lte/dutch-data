@@ -99,6 +99,17 @@ function feed(child: ReturnType<typeof spawn>, session: Session, chunk: string, 
   }
 }
 
+/** Child env: base plus fixed values that always win (no auto memory, no claude.ai connectors, no wetten index). */
+export function childEnv(base: NodeJS.ProcessEnv, cacheDir: string): NodeJS.ProcessEnv {
+  return {
+    ...base,
+    CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
+    ENABLE_CLAUDEAI_MCP_SERVERS: "false",
+    WETTEN_INDEX: "off",
+    CACHE_DIR: cacheDir,
+  };
+}
+
 function runChild(opts: RunOptions, cwd: string, cacheDir: string): Promise<Session> {
   return new Promise((resolve) => {
     const session: Session = { lines: [], einde: null, stderr: "" };
@@ -106,7 +117,7 @@ function runChild(opts: RunOptions, cwd: string, cacheDir: string): Promise<Sess
       cwd,
       detached: true,
       stdio: ["pipe", "pipe", "pipe"],
-      env: { ...process.env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1", WETTEN_INDEX: "off", CACHE_DIR: cacheDir },
+      env: childEnv(process.env, cacheDir),
     });
     const buffer = { text: "" };
     const timer = setTimeout(() => stopSession(child, session, "timeout"), opts.timeoutMs);

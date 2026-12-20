@@ -33,6 +33,7 @@ bun run check:tool-size      # tools/list bytes per source within budget (no --c
 bun run changeset            # describe a user-facing change (patch/minor/major) for the next release
 bun run check:changesets     # each pending changeset at most 500 characters and 6 lines (CI)
 bun run eval:skills          # skill trigger + routing evals: real claude -p runs, not in CI (evals/README.md)
+bun run eval:baseline        # finished eval reports (one per model, as arguments) into evals/baseline.json
 bun run inspect              # MCP Inspector on the stdio server
 ```
 
@@ -78,9 +79,10 @@ skills/<name>/SKILL.md skills: bare tool names, no shell commands except the sou
                        and a per-skill "Direct API fallback" section (test/skills.test.ts enforces both)
 skills/<name>/agents/openai.yaml  Codex picker metadata (display_name, short_description)
 templates/             skill templates (kept outside skills/ so they are never loaded)
-evals/                 skill eval question sets (triggers/, routing.json) and README
+evals/                 skill eval question sets (triggers/, routing.json), baseline.json and README (findings)
 scripts/eval-skills.ts CLI: bun run eval:skills (real claude -p runs, not in CI)
-scripts/evals/         the eval runner's parts: claude process, isolation check, scoring, set loading
+scripts/eval-baseline.ts CLI: bun run eval:baseline (reports into evals/baseline.json)
+scripts/evals/         the eval runner's parts: claude process, isolation check, scoring, set loading, baseline
 scripts/build.ts       builds dist/; scripts/bundle-guards.ts checks the bundle's module graph (platform-bun off the
                        Node path)
 dist/dutch-data.js     COMMITTED bundle (node target); rebuild and commit after any src change
@@ -124,8 +126,9 @@ commit specs or plans, and never put them in `docs/`, which holds user-facing do
   list when a government API is involved) in the same change. A router that names a stale tool sends every agent
   the wrong way.
 - **Skill evals.** Run `bun run eval:skills` before you change a skill description (the frontmatter `description:`) or
-  the routing table in `skills/dutch-data/SKILL.md`, and compare with the stored baseline (`evals/baseline.json`, once the first baseline run has added it). Put the numbers before
-  and after in the PR. It calls a model, so it is not part of CI. A new case follows the rules in `evals/README.md`.
+  the routing table in `skills/dutch-data/SKILL.md`, and compare with the stored baseline (`evals/baseline.json`,
+  findings in `evals/README.md`). Put the numbers before and after in the PR. It calls a model, so it is not part of
+  CI. A new case follows the rules in `evals/README.md`.
 - **Labels:** issue forms add `bug`, `enhancement` or `new-source` plus `needs-triage`. `needs-info` closes an issue
   after 14 days without a reply (`.github/workflows/needs-info.yml`); a reply puts it back in `needs-triage`.
 

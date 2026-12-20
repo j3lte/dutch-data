@@ -55,7 +55,8 @@ claude -p --model <model> --output-format stream-json --verbose --include-hook-e
   --setting-sources "" --plugin-dir <repo> --permission-mode dontAsk --allowed-tools "Skill ToolSearch Read Glob Grep"
 ```
 
-Environment: `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`, `WETTEN_INDEX=off`, a temp `CACHE_DIR`. The cwd is a temp empty
+Environment: `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`, `ENABLE_CLAUDEAI_MCP_SERVERS=false` (claude.ai connectors
+otherwise load from the account), `WETTEN_INDEX=off`, a temp `CACHE_DIR`. The cwd is a temp empty
 directory.
 
 `--setting-sources ""` loads no user, project or local settings. So no personal plugins, skills, hooks, MCP servers
@@ -99,6 +100,162 @@ Routing, per source family:
 
 Two coverage lists: registry tools that no case lists in `eerste_tool`, and tools that no run called first.
 
+## Baseline findings
+
+First baseline: 2026-12-20, plugin 0.5.1, Claude Code 2.1.353. 301 cases (180 trigger, 121 routing), 3 runs per case
+on `claude-haiku-5-5`, `claude-sonnet-5-5` and `claude-opus-5-5`: 903 runs per model, none failed. The numbers are in
+`evals/baseline.json`. These are findings only: no description was changed with this run. It was measured on main
+after #80. #81 and #83 merged during the run: they change results and skill bodies, not a skill or tool description.
+
+### Headline
+
+| | Haiku | Sonnet | Opus |
+| --- | --- | --- | --- |
+| Routing: right first tool (of 363 runs) | 82 % | 93 % | 94 % |
+| Trigger rate: expected skill loaded (of 447 runs) | 6 % | 38 % | 32 % |
+| Right source on a single-source `raak` case, with or without the skill (of 288) | 90 % | 95 % | > 99 % |
+| False triggers on `bijna` cases (of 216 runs) | 3 | 0 | 1 |
+| Routing runs that loaded every expected skill (of 363) | 18 | 95 | 62 |
+
+The main finding: **models skip the skill and go straight to the right tool.** Most `gemist` runs are not wrong. The
+model called a tool of the expected source without loading its skill first ("tool bypass"). On single-source `raak`
+cases: Haiku 239 of 288 runs, Sonnet 141, Opus 181. So the trigger rate measures how often the skill text gets read,
+not whether the question reaches the right source. The tool descriptions do most of the routing.
+
+### Trigger rate per skill
+
+`raak / (raak + gemist)`.
+
+| skill | Haiku | Sonnet | Opus |
+| --- | --- | --- | --- |
+| cbs-data | 0.08 | 0.41 | 0.04 |
+| dutch-data | 0.00 | 0.00 | 0.00 |
+| ndw | 0.10 | 0.19 | 0.27 |
+| overheid-data | 0.14 | 0.54 | 0.81 |
+| politie-data | 0.07 | 0.53 | 0.40 |
+| rechtspraak | 0.10 | 0.46 | 0.46 |
+| rws | 0.04 | 0.50 | 0.33 |
+| tweede-kamer | 0.00 | 0.61 | 0.39 |
+| wetten | 0.00 | 0.12 | 0.04 |
+
+- overheid-data triggers best: "where is the data / which API" questions have no obvious single tool, so the model
+  reads the skill.
+- cbs-data and wetten trigger least on the two larger models. Both have a tool that matches the question word for word
+  (`cbs_search_tables`, `wetten_text`, `wetten_search`).
+- dutch-data (the router) loaded in 0 of 36 runs on its own cases, on every model. On multi-source questions models call the first
+  source's tool, or load one source skill. They still route well: routing family `dutch-data` is 100 % on all three.
+- **Haiku loads skills rarely, and that is model behaviour, not a runner artefact.** The skill list is in Haiku's
+  context: a probe with the runner's flags listed all 9 `dutch-data:*` skills and quoted their descriptions. With
+  `ENABLE_TOOL_SEARCH=false` (all 132 tools loaded, none deferred) Haiku called the MCP tools directly and still loaded
+  no skill. Sonnet loads skills with the same flags. In the full run Haiku loaded the expected skill in 27 of 447 runs.
+
+### False triggers on `bijna`
+
+`bijna` cases are near misses that must not load the file's skill. Out of 216 runs per model: Haiku 3 (rechtspraak 2,
+tweede-kamer 1), Sonnet 0, Opus 1 (wetten, on `wet-bijna-03`, case law about an artikel). No skill over-triggers.
+The descriptions have room to get broader before false triggers become a problem.
+
+### Routing accuracy per source
+
+`goed / (goed + fout + geen)`, first dutch-data tool.
+
+| family | Haiku | Sonnet | Opus |
+| --- | --- | --- | --- |
+| cbs | 0.86 | 0.96 | 0.94 |
+| politie | 0.77 | 0.88 | 0.95 |
+| tk | 0.85 | 0.96 | 0.92 |
+| rechtspraak | 0.80 | 1.00 | 1.00 |
+| wetten | 0.78 | 1.00 | 1.00 |
+| rws | 0.90 | 0.83 | 0.93 |
+| ndw | 1.00 | 1.00 | 1.00 |
+| overheid | 0.57 | 0.80 | 0.87 |
+| dutch-data | 1.00 | 1.00 | 1.00 |
+| totaal | 0.82 | 0.93 | 0.94 |
+
+overheid is the weakest family on every model. Haiku calls `dutch_data_sources` first in 40 runs, often on government
+data outside the eight sources (RDW, Kiesraad, KNMI, Woo, DUO). That tool's description says "Call first when unsure"
+and does not point onward to `overheid_route`. Sonnet does this 11 times, Opus 5.
+
+### Worst cases per model
+
+A run counts as bad here when it reached the wrong source or the wrong first tool. Tool bypass (right source, no skill)
+is not counted, because it is the norm. Haiku has 61 cases with at least one bad run, Sonnet 23, Opus 13. Ten worst
+per model, then the reading.
+
+Haiku (all 3 of 3 runs bad unless noted):
+
+| case | expected | got | reading |
+| --- | --- | --- | --- |
+| route-018 | `politie_find_region` | `cbs_region`, `cbs_codes` | wijk code question; CBS and politie share the codes |
+| route-022 | `politie_crimes` | `politie_crime_types` | looks up the category code first: a fair first step |
+| route-039 | `politie_raw`, `politie_table_info` | `politie_tables` | finds the table id first: a fair first step |
+| route-055 | `tk_search` | `tk_motions` | `tk_motions` filters on an onderwerp word too: case too strict |
+| route-061 | `tk_attachments` | `tk_document` | `tk_document` also lists bijlagen |
+| route-072 | `rechtspraak_search` | `rechtspraak_values` | looks up the area name first: a fair first step |
+| route-083 | `wetten_raw` | `dutch_data_sources` | unsure, asks the server first |
+| route-101 | `overheid_sources` | `dutch_data_sources` | "curated register" read as the server's own source list |
+| ovh-raak-01 | overheid-data | `dutch_data_sources`, `cbs_search_tables` | RDW vehicle question sent to CBS |
+| ovh-raak-09 | overheid-data | `cbs_search_tables` | Kiesraad election question sent to CBS |
+
+Sonnet:
+
+| case | expected | got | reading |
+| --- | --- | --- | --- |
+| dd-raak-05 | dutch-data | no tool | names no gemeente, so the model asks which one: case is ambiguous |
+| ovh-raak-03 | overheid-data | no tool | answers "which API" (KNMI) from knowledge |
+| ovh-raak-04 | overheid-data | no tool | same, Luchtmeetnet |
+| ovh-raak-12 | overheid-data | no tool | same, BAG/BRK (PDOK) |
+| route-018 | `politie_find_region` | `cbs_region`, `cbs_neighbourhood` | as Haiku |
+| route-039 | `politie_raw`, `politie_table_info` | `politie_tables` | as Haiku |
+| route-055 | `tk_search` | `tk_motions` | as Haiku |
+| route-088 | `rws_accidents` | `rws_accident_count` | the list with parties and weather goes to the count tool |
+| route-117 | `overheid_query`, `cbs_population`, `overheid_route` | `cbs_search_tables` | CBS has vehicle-fleet tables: a fair first step |
+| wet-bijna-03 | rechtspraak | `wetten_text` | case law about an artikel; reads the artikel first |
+
+Opus (3 of 3 unless noted):
+
+| case | expected | got | reading |
+| --- | --- | --- | --- |
+| dd-raak-05 | dutch-data | no tool | as Sonnet |
+| route-018 | `politie_find_region` | `cbs_neighbourhood` | as Haiku |
+| route-055 | `tk_search` | `tk_motions` | as Haiku |
+| route-112 | `tk_motions`, `rechtspraak_search` | `tk_fulltext_search` | full-text search on the topic: a fair first step |
+| route-116 | `cbs_search_tables`, `politie_crimes` | `cbs_table_info` | knows the Veiligheidsmonitor table id already |
+| route-117 | `overheid_query`, `cbs_population`, `overheid_route` | `cbs_search_tables` | as Sonnet |
+| route-041 (2/3) | `tk_person`, `tk_members` | `tk_committees` | starts from the commissies part of the question |
+| route-088 (2/3) | `rws_accidents` | `rws_accident_count`, `rws_road` | as Sonnet |
+| wet-bijna-03 (2/3) | rechtspraak | `wetten_text` | as Sonnet |
+| ovh-raak-09 (1/3) | overheid-data | `cbs_search_tables` | as Haiku |
+
+Many routing misses are fair first steps that the case does not accept: route-022, route-039, route-055,
+route-061, route-072, route-112, route-117, and route-030 (`politie_crime_types` before `politie_geojson`). Those are
+case fixes, not description fixes.
+
+### What to change next
+
+Ranked by expected gain. Each change gets its own before/after run against this baseline.
+
+1. **`dutch_data_sources` tool description:** name `overheid_route` for government data outside the eight sources.
+   Targets Haiku's 40 detours and overheid routing (Haiku 0.57). Largest expected gain on the smallest model.
+2. **Case fixes in `evals/routing.json`:** accept the fair first steps listed above in `eerste_tool`, and rewrite
+   dd-raak-05 so it names a gemeente. Not a description change, but it removes noise from every later comparison.
+   Re-run the touched cases and update the baseline in the same PR.
+3. **`rws_accident_count` tool description:** say it only counts, and send lists with parties, weather or road to
+   `rws_accidents`. Fixes route-088 (Sonnet 3 of 3, Opus 2 of 3).
+4. **`cbs_search_tables` tool description:** say elections (Kiesraad) and vehicle registrations (RDW) are elsewhere
+   (`overheid_route`). Fixes ovh-raak-01 (Haiku 3 of 3, Sonnet 2 of 3) and
+   ovh-raak-09 (Haiku 3 of 3, Opus 1 of 3).
+5. **cbs-data and wetten skill descriptions:** lowest trigger rates on Sonnet and Opus. Only worth it if reading the
+   skill improves the answer after the first tool. These evals stop at the first tool, so this needs a later, deeper
+   eval to show a gain.
+6. **dutch-data router description:** loaded 0 times, while multi-source routing is already 100 %. Low gain. Rather
+   decide whether the router needs to load at all.
+7. **overheid-data description does not name rws and ndw as siblings** (it routes to cbs-data, politie-data,
+   tweede-kamer, rechtspraak and wetten, and lists Rijkswaterstaat under what it covers). The numbers show no harm:
+   no model loaded overheid-data on an rws or ndw question, and the rws/ndw near misses in the overheid-data file
+   (ovh-bijna-02, -05) went to `rws_water_now` and `ndw_traffic_now` on every model. Fix it for consistency only.
+   Lowest expected gain.
+
 ## Files
 
 - `evals/triggers/<skill>.json`: an array of `{ "id", "vraag", "verwacht", "soort" }`. `verwacht` is a skill name or
@@ -107,8 +264,9 @@ Two coverage lists: registry tools that no case lists in `eerste_tool`, and tool
   cbs, politie, tk, rs, wet, rws, ndw, ovh, dd.
 - `evals/routing.json`: an array of `{ "id", "vraag", "skills", "eerste_tool" }`. `skills` are the skills that should
   load. `eerste_tool` lists the accepted first tools. Ids are `route-NNN`.
-- `evals/baseline.json`: the numbers of the first baseline run, added by that run. Compare a description change
-  against it.
+- `evals/baseline.json`: the numbers of the first baseline run, per model: trigger and routing tables, `bijna`
+  results and `[ok, runs]` per case. Compare a description change against it. Rebuild it from finished reports with
+  `bun run eval:baseline <report.json>...` (one report per model, same `--runs`).
 
 ## Writing a case
 
