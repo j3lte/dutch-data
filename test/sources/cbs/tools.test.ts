@@ -375,7 +375,70 @@ describe("cbs_raw", () => {
     expect(r.afgekapt).toBe(true);
     expect(r.aantal).toBe(9_999);
     expect(r.rijen.length).toBe(9_999);
-    expect(r.let).toContain("there are more");
+    expect(r.let).toContain("the host gives no count");
+  });
+  describe("totals", () => {
+    // cbs_raw reads through getJson without `cache:`: nothing is stored, so there is no cache key to migrate (a URL
+    // that gained `$count=true` is simply a different request); the count rides on the same request
+    type Raw = { url: string; aantal: number; rijen: unknown[]; afgekapt?: boolean; totaal?: number; let?: string };
+    const OBS = "CBS/03759ned/Observations";
+    const rows = (n: number) => Array.from({ length: n }, (_, i) => ({ i }));
+    const countOf = (url: string) => decodeURIComponent(url).split("$count=").length - 1;
+
+    test("a cut v4 filtered Observations result carries totaal from the count; $count=true is sent once", async () => {
+      route = () => json({ value: rows(4), "@odata.count": 108_210 });
+      const r = await call<Raw>("cbs_raw", { path: OBS, params: { $filter: "RegioS eq 'GM0363'" }, limit: 3 });
+      expect(calls.length).toBe(1);
+      expect(countOf(calls[0]?.url ?? "")).toBe(1);
+      expect(r.afgekapt).toBe(true);
+      expect(r.totaal).toBe(108_210);
+      expect(r.let).toBe("first 3 of 108210 rows: page with $skip=3 in params and a fixed $orderby (Id on Observations), or narrow with $filter/$select (or use cbs_query)");
+    });
+    test("an uncut result keeps today's shape: no totaal from our count, one request", async () => {
+      route = () => json({ value: rows(2), "@odata.count": 2 });
+      const r = await call<Raw>("cbs_raw", { path: OBS, params: { $filter: "x eq 1" }, limit: 3 });
+      expect(calls.length).toBe(1);
+      expect(Object.keys(r)).toEqual(["url", "aantal", "rijen"]);
+    });
+    test("the caller's own $count=true is respected, not doubled, and its totaal shows even uncut", async () => {
+      route = () => json({ value: rows(2), "@odata.count": 77 });
+      const r = await call<Raw>("cbs_raw", { path: OBS, params: { $filter: "x eq 1", $count: "true" }, limit: 3 });
+      expect(countOf(calls[0]?.url ?? "")).toBe(1);
+      expect(r.totaal).toBe(77);
+      expect(r.afgekapt).toBeUndefined();
+    });
+    test("the caller's $count=false: we add nothing", async () => {
+      route = () => json({ value: rows(4) });
+      const r = await call<Raw>("cbs_raw", { path: OBS, params: "$filter=x eq 1&$count=false", limit: 3 });
+      expect(countOf(calls[0]?.url ?? "")).toBe(1);
+      expect(calls[0]?.url).toContain("$count=false");
+      expect(r.totaal).toBeUndefined();
+      expect(r.let).toBe("first 3 rows, no count: narrow with $filter/$select, or page with $skip=3 and a fixed $orderby");
+    });
+    test("unfiltered Observations: no $count, and the note says why", async () => {
+      route = () => json({ value: rows(4) });
+      const r = await call<Raw>("cbs_raw", { path: OBS, limit: 3 });
+      expect(calls[0]?.url).not.toContain("count");
+      expect(r.totaal).toBeUndefined();
+      expect(r.let).toBe("first 3 rows, no count without $filter: narrow with $filter/$select, or page with $skip=3 and a fixed $orderby (table size: rijen in cbs_table_info)");
+    });
+    test.each(["CBS/03759ned/RegioSCodes", "CBS/03759ned/Dimensions", "CBS/03759ned/Properties", "CBS/03759ned/Observations/$count"])("%s: no $count added", async (path) => {
+      route = () => json({ value: rows(1) });
+      await call("cbs_raw", { path, params: { $filter: "x eq 1" } });
+      expect(calls[0]?.url).not.toContain("count=true");
+    });
+    test.each(["https://opendata.cbs.nl/ODataApi/OData/03759ned/Observations", "https://dataderden.cbs.nl/ODataFeed/OData/47013NED/Observations"])("v3 host %s: no count option, no totaal, the v3 note", async (path) => {
+      route = () => json({ value: rows(4) });
+      const r = await call<Raw>("cbs_raw", { path, params: { $filter: "x eq 1" }, limit: 3 });
+      expect(calls[0]?.url).not.toContain("count");
+      expect(r.totaal).toBeUndefined();
+      expect(r.let).toBe("first 3 rows, the host gives no count: narrow with $filter/$select, or page with $skip=3 on the /ODataFeed/ URL (or use cbs_query)");
+    });
+    test("the caller's $skip=500 with limit 100: the note points at $skip=600", async () => {
+      route = () => json({ value: rows(101), "@odata.count": 9_000 });
+      const r = await call<Raw>("cbs_raw", { path: OBS, params: { $filter: "x eq 1", $skip: 500 }, limit: 100 });
+      expect(r.let).toContain("$skip=600");
+    });
   });
   test("a malformed %-escape in the path is an input error with a hint, not a URIError", async () => {
     for (const path of ["CBS/03759ned/Dimensions%E0%A4%A", "https://opendata.cbs.nl/ODataApi/OData/03759ned/Typed%ZZDataSet"]) {

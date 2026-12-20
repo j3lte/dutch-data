@@ -65,7 +65,7 @@ for up to 24 h, with a stale note. `cbs_raw` is never cached.
 | Rank wijken/buurten (falls back to an older table if the newest has no values yet) | `cbs_neighbourhood` within `"Utrecht"`, level `"buurt"`, rankBy `"Gemiddelde WOZ-waarde van woningen"`, top 10 |
 | Gemeente → provincie, COROP, GGD, VR, arbeidsmarktregio … / members of a region | `cbs_region` name `"Utrecht"` · name `"Utrecht (PV)"` · name `"VR13"` · year `"2005"` (any year from 1996) |
 | Methodology | `cbs_methodology` table `"37259ned"` (lists `secties`) → section 1 |
-| Raw OData | `cbs_raw` path `"CBS/03759ned/Observations"`, params `{"$filter": "…", "$select": "…"}` (no `$top` given: `$top=limit+1` is added; `afgekapt` marks a cut-off; v3 hosts show at most 9 999 rows) |
+| Raw OData | `cbs_raw` path `"CBS/03759ned/Observations"`, params `{"$filter": "…", "$select": "…"}` (no `$top` given: `$top=limit+1` is added; `afgekapt` marks a cut-off; v3 hosts show at most 9 999 rows; a cut result has `totaal` on v4 when params have a `$filter` (none on v3), and `let` says how to go on: `$skip` (v4 needs a fixed `$orderby`), a narrower `$filter`) |
 
 Selections (`filters` values, `region`/`regions`, `period`), comma-separated: codes (`GM0363`), titles (`Amsterdam`,
 `Utrecht (PV)`, `Den Haag`), `*`, prefixes `GM*`/`BU0363*`, levels `gemeenten`/`provincies`/`wijken`/`buurten`,
