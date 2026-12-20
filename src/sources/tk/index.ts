@@ -16,6 +16,11 @@ export const source: Source = {
   id: "tk",
   name: "Tweede Kamer open data",
   homepage: "https://opendata.tweedekamer.nl",
+  // Licence, checked 2026-12-20 at https://opendata.tweedekamer.nl/disclaimer: "Tenzij anders vermeld is op de inhoud van
+  // deze website en de middels de API's aangeboden data de Creative Commons Universeel (CC0 1.0) Publiek Domeinverklaring
+  // van toepassing." Portrait photos are CC BY-NC 4.0; the video terms are in debatdirect.ts (LICENTIE).
+  licence: "CC0 1.0 (Debat Direct video: own terms)",
+  licenceUrl: "https://creativecommons.org/publicdomain/zero/1.0/",
   description: "Dutch House of Representatives: members, parties, votes, motions, documents, debates, agenda",
   defaultTtlSeconds: 86_400,
   // document texts and parsed stenograms are cached; a plenary day is a few hundred KB

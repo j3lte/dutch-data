@@ -16,6 +16,8 @@ import { type GdrFeature, gdrQuery, trimmed } from "../shared/gdr.ts";
 export const GEO = { source: "rws", breakerKey: "rws-geo" } as const;
 const DAY_S = 86_400;
 const NWB = "nwb_wegen";
+/** The data.overheid.nl record of the NWB (checked 2026-12-20). */
+export const ROADS_URL = "https://data.overheid.nl/dataset/14767-nwb---wegen";
 const BRON = "Nationaal Wegenbestand en maximumsnelheden (Rijkswaterstaat GDR)";
 
 export interface Road {
@@ -84,6 +86,7 @@ interface Summary {
   totKm: number;
   wegvakken: number;
   bron: string;
+  url: string;
 }
 
 const STATS = [
@@ -111,7 +114,7 @@ const summary = Effect.fn("rws.roadSummary")(function* (r: Road): Effect.fn.Retu
   const beheerders = rows.map(({ naam, vanKm, totKm }) => ({ naam, vanKm, totKm }));
   const vanKm = rows.length ? Math.min(...rows.map((b) => b.vanKm)) : 0;
   const totKm = rows.length ? Math.max(...rows.map((b) => b.totKm)) : 0;
-  return { weg: r.hmp, beheerders, vanKm, totKm, wegvakken, bron: BRON };
+  return { weg: r.hmp, beheerders, vanKm, totKm, wegvakken, bron: BRON, url: ROADS_URL };
 });
 
 interface Wegvak {
@@ -229,11 +232,11 @@ const atKm = Effect.fn("rws.roadAtKm")(function* (r: Road, km: number) {
   const [hectos, speeds] = yield* Effect.all([hectoAt(ids, hm), speedsOf(ids)], { concurrency: 2 });
   const banen = perCarriageway(vakken, hectos, hm).map(([w, h]) => bandRow(w, h, speeds.get(w.id)));
   const note = banen.length ? {} : { let: [`No hectometre post within 0.5 km of km ${km} on ${r.hmp}; try a nearby km.`] };
-  return { weg: r.hmp, km, banen, ...note, bron: BRON };
+  return { weg: r.hmp, km, banen, ...note, bron: BRON, url: ROADS_URL };
 });
 
 export const roadInfo = Effect.fn("rws.roadInfo")(function* (input: { wegnummer: string; km?: number }): Effect.fn.Return<
-  Summary | { weg: string; km: number; banen: ReturnType<typeof bandRow>[]; let?: string[]; bron: string },
+  Summary | { weg: string; km: number; banen: ReturnType<typeof bandRow>[]; let?: string[]; bron: string; url: string },
   ToolInputError | UpstreamError | SourceUnavailable,
   Upstream | Cache
 > {

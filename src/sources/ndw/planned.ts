@@ -182,6 +182,9 @@ function shown(r: PlannedRow): Omit<PlannedRow, "_start" | "_eind" | "_tekst"> {
   return rest;
 }
 
+/** The NDW docs page of the feed (checked 2026-12-20). */
+export const PLANNED_URL = "https://docs.ndw.nu/producten/situatieberichten-v3/werkzaamheden-evenementen/";
+
 export const plannedCommand = Effect.fn("ndw.plannedCommand")(function* (
   args: readonly string[],
   format: Format,
@@ -194,5 +197,5 @@ export const plannedCommand = Effect.fn("ndw.plannedCommand")(function* (
   const hits = yield* near((yield* rows()).filter(matches(o)), o);
   const rijen = hits.slice(0, o.limit).map(shown);
   if (format === "ndjson") return formatResult(rijen, format);
-  return formatResult({ aantal: hits.length, getoond: rijen.length, van: localIso(new Date(o.van).toISOString()), tot: localIso(new Date(o.tot).toISOString()), rijen, bron: "NDW planningsfeed wegwerkzaamheden en evenementen (opendata.ndw.nu)" }, format);
+  return formatResult({ aantal: hits.length, getoond: rijen.length, van: localIso(new Date(o.van).toISOString()), tot: localIso(new Date(o.tot).toISOString()), rijen, bron: "NDW planningsfeed wegwerkzaamheden en evenementen (opendata.ndw.nu)", url: PLANNED_URL }, format);
 });

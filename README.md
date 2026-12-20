@@ -260,8 +260,8 @@ Which government source/API answers a data need; query Socrata/ArcGIS/OGC/WFS/CS
 
 <!-- sources:end -->
 
-Start with the `dutch_data_sources` tool (or `dutch-data sources`): it lists what is enabled, every tool and the
-cache state.
+Start with the `dutch_data_sources` tool (or `dutch-data sources`): it lists what is enabled, every tool, each
+source's licence and the cache state.
 
 ## Configuration
 

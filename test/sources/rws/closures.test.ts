@@ -121,3 +121,12 @@ describe("closures", () => {
     expect(row?.fout).toBeDefined();
   });
 });
+
+describe("closures: url", () => {
+  test("vaarweginformatie.nl, after bron, also for an empty period", async () => {
+    const r = await runDriven(closuresAt(BASE, NOW), { route: frp() });
+    expect(r.url).toBe("https://www.vaarweginformatie.nl");
+    const none = await runDriven(closuresAt(BASE, NOW), { route: frp({ blocked: [] }) });
+    expect(none.url).toBe("https://www.vaarweginformatie.nl");
+  });
+});

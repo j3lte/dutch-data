@@ -6,7 +6,7 @@ import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, type ToolInputError, UpstreamError } from "../../core/errors.ts";
 import { latestTable } from "./catalog.ts";
-import { getMeta, META_TTL_S, loadedCodes, type MetaError, type MetaServices } from "./meta.ts";
+import { getMeta, gewijzigdOf, META_TTL_S, loadedCodes, type MetaError, type MetaServices } from "./meta.ts";
 import { buildQuery, plan, run } from "./query.ts";
 import { isGeo, matchCode } from "./select.ts";
 import { pushTo } from "../../lib/multimap.ts";
@@ -71,11 +71,12 @@ export interface GebiedenBron {
   tabel: string;
   titel: string;
   bron: string;
+  gewijzigd?: string;
 }
 
 /** Source of the classification. */
 export function gebiedenBron(year?: string): Effect.Effect<GebiedenBron, MetaError, MetaServices> {
-  return Effect.map(latestTable(GEBIEDEN, year), (t) => ({ tabel: t.id, titel: t.title, bron: `https://opendata.cbs.nl/statline/#/CBS/nl/dataset/${t.id}/table` }));
+  return Effect.map(latestTable(GEBIEDEN, year), (t) => ({ tabel: t.id, titel: t.title, bron: `https://opendata.cbs.nl/statline/#/CBS/nl/dataset/${t.id}/table`, ...gewijzigdOf(t.modified) }));
 }
 
 export interface RegionMembers {
@@ -275,10 +276,10 @@ const gemeentenOf = Effect.fn("cbs.gemeentenOf")(function* (w: WithinInput): Eff
 });
 
 export type RegionLookup =
-  | (Gebied & { tabel: string; titel: string; bron: string })
-  | { gemeenten: Gebied[]; tabel: string; titel: string; bron: string }
-  | (RegionMembers & { tabel: string; titel: string; bron: string })
-  | { tabel: string; titel: string; bron: string; gemeenten: { code: string; naam: string; provincie: string | null }[] };
+  | (Gebied & GebiedenBron)
+  | ({ gemeenten: Gebied[] } & GebiedenBron)
+  | (RegionMembers & GebiedenBron)
+  | ({ gemeenten: { code: string; naam: string; provincie: string | null }[] } & GebiedenBron);
 
 const REGION_CODE = /^[A-Z]{2}\d+/;
 

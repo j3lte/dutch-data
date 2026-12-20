@@ -116,8 +116,11 @@ function wanted(i: MsiInput, key: string): (g: Gantry) => boolean {
   return (g) => roadKey(g.weg) === key && g.km >= lo && g.km <= hi && (i.rijbaan === undefined || g.rijbaan === i.rijbaan) && (i.ookLeeg || g.banen.some((b) => b !== ""));
 }
 
+/** The NDW docs page of the product (checked 2026-12-20). */
+export const MSI_URL = "https://docs.ndw.nu/producten/msi/";
+
 export const matrixSigns = Effect.fn("ndw.matrixSigns")(function* (i: MsiInput) {
   const all = yield* snapshot();
   const hits = all.filter(wanted(i, roadKey(i.wegnummer)));
-  return { aantal: hits.length, portalen: hits.slice(0, i.limit), bron: "NDW Matrixsignaalinformatie" };
+  return { aantal: hits.length, portalen: hits.slice(0, i.limit), bron: "NDW Matrixsignaalinformatie", url: MSI_URL };
 });

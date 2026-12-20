@@ -12,6 +12,9 @@ import { ddapiFailure, latestRows } from "./observations.ts";
 import { ddapiTime, type Quarter, quarterChunks, seriesBounds, shapeSeries, type Soort } from "./series.ts";
 import { addChunk, coverageNotes, finishSummary, MAX_SUMMARY_DAYS, newSummary, type Thresholds } from "./summary.ts";
 
+/** The DD-API water data, as the Rijkswaterstaat open data portal describes it (checked 2026-12-20). */
+export const WATER_URL = "https://rijkswaterstaatdata.nl/onze-data/waterdata/";
+
 type WaterError = ToolInputError | UpstreamError | SourceUnavailable;
 
 export function aquo(w: Wanted): { Compartiment: { Code: string }; Grootheid: { Code: string } } {
@@ -50,7 +53,7 @@ export const waterNow = Effect.fn("rws.waterNow")(function* (i: { locaties: read
   const key = `latest:${JSON.stringify(body)}`;
   const raw = yield* ddapiQuery("/ONLINEWAARNEMINGENSERVICES/OphalenLaatsteWaarnemingen", body, 30_000, { key, ttlSeconds: 300, staleSeconds: 3_600 });
   const rows = latestRows(yield* fromPure(() => checked(raw)));
-  return { bron: "Rijkswaterstaat WaterWebservices (DD-API)", waarnemingen: rows, ...missingNote(locs, rows) };
+  return { bron: "Rijkswaterstaat WaterWebservices (DD-API)", url: WATER_URL, waarnemingen: rows, ...missingNote(locs, rows) };
 });
 
 function oneSeries(w: PlainSeries & Distinguishing): object {
@@ -177,7 +180,7 @@ const waterSummary = Effect.fn("rws.waterSummary")(function* (i: SeriesInput, lo
   if (state.series.size === 0) return yield* noObservations("No data for this location, grootheid and period");
   const series = finishSummary(state, b);
   const lets = [...notes, ...emptyNote(empty), ...coverageNotes(series, a, b)];
-  return { locatie: loc.code, naam: loc.naam, grootheid: i.grootheid, eenheid, van: ddapiTime(a), tot: ddapiTime(b), series, ...(lets.length > 0 ? { let: lets } : {}) };
+  return { locatie: loc.code, naam: loc.naam, grootheid: i.grootheid, eenheid, van: ddapiTime(a), tot: ddapiTime(b), series, ...(lets.length > 0 ? { let: lets } : {}), url: WATER_URL };
 });
 
 function isSummary(i: SeriesInput): boolean {
@@ -217,5 +220,5 @@ export const waterSeries = Effect.fn("rws.waterSeries")(function* (i: SeriesInpu
   const first = found[0];
   if (!first) return yield* noObservations(chunks[0]?.fail ?? "the DD-API found no data");
   const lets = emptyNote(empty);
-  return { locatie: loc.code, naam: loc.naam, grootheid: i.grootheid, eenheid: first.eenheid, van: ddapiTime(a), tot: ddapiTime(b), series: tellApart(plainSeries(found, a, b), (w) => `${w.procestype}|${w.hoedanigheid}`, (w) => w.extra).map(oneSeries), ...(lets.length > 0 ? { let: lets } : {}) };
+  return { locatie: loc.code, naam: loc.naam, grootheid: i.grootheid, eenheid: first.eenheid, van: ddapiTime(a), tot: ddapiTime(b), series: tellApart(plainSeries(found, a, b), (w) => `${w.procestype}|${w.hoedanigheid}`, (w) => w.extra).map(oneSeries), ...(lets.length > 0 ? { let: lets } : {}), url: WATER_URL };
 });

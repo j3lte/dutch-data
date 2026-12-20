@@ -1664,7 +1664,8 @@
      }
     ]
    }
-  ]
+  ],
+  "url": "https://rijkswaterstaatdata.nl/onze-data/waterdata/"
  },
  "plainAcrossQuarters": {
   "locatie": "hoekvanholland",
@@ -2115,7 +2116,8 @@
      }
     ]
    }
-  ]
+  ],
+  "url": "https://rijkswaterstaatdata.nl/onze-data/waterdata/"
  },
  "thresholds": {
   "locatie": "hoekvanholland",
@@ -2203,7 +2205,8 @@
   ],
   "let": [
    "Series meting, Q-f relatie F216 covers only 2024-02-15T00:00:00+01:00 to 2024-03-15T01:00:00+01:00; ontbrekend counts gaps inside that span."
-  ]
+  ],
+  "url": "https://rijkswaterstaatdata.nl/onze-data/waterdata/"
  },
  "samenvatting": {
   "locatie": "hoekvanholland",
@@ -2259,6 +2262,7 @@
   ],
   "let": [
    "Series meting, Q-f relatie F216 covers only 2024-01-01T00:00:00+01:00 to 2024-03-15T01:00:00+01:00; ontbrekend counts gaps inside that span."
-  ]
+  ],
+  "url": "https://rijkswaterstaatdata.nl/onze-data/waterdata/"
  }
 }

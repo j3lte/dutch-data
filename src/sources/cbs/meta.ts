@@ -197,6 +197,13 @@ function v4Meta(e: CatEntry, props: V4Properties, p: { dims: V4Dimension[]; mcod
   return meta;
 }
 
+const REAL_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** `{ gewijzigd }` for a catalog date, nothing when the row had none (`String(undefined).slice(0, 10)` is "undefined"). */
+export function gewijzigdOf(modified: string | undefined): { gewijzigd?: string } {
+  return modified !== undefined && REAL_DATE.test(modified) ? { gewijzigd: modified } : {};
+}
+
 /** A measure (without its column key) from either backend's fields; absent fields stay absent. */
 interface MeasureFields {
   id: string;

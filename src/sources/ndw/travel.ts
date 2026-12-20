@@ -207,6 +207,9 @@ const near = Effect.fn("ndw.travelNear")(function* (list: Row[], o: Opts) {
   return nearest(list, at, o.km, (r) => r, (r, afstandKm): Row => ({ ...r, afstandKm }));
 });
 
+/** The NDW docs page of the feed (checked 2026-12-20). */
+export const TRAVEL_URL = "https://docs.ndw.nu/producten/reistijden/";
+
 export const travelCommand = Effect.fn("ndw.travelCommand")(function* (
   args: readonly string[],
   format: Format,
@@ -230,5 +233,5 @@ export const travelCommand = Effect.fn("ndw.travelCommand")(function* (
   const hits = o.bij === undefined ? rows.sort(o.traag === undefined ? byWorst : bySpeed) : yield* near(rows, o);
   const rijen = hits.slice(0, o.limit);
   if (format === "ndjson") return formatResult(rijen, format);
-  return formatResult({ aantal: hits.length, getoond: rijen.length, rijen, bron: `NDW reistijden, ${localIso(measured.tijd) ?? "unknown time"}` }, format);
+  return formatResult({ aantal: hits.length, getoond: rijen.length, rijen, bron: `NDW reistijden, ${localIso(measured.tijd) ?? "unknown time"}`, url: TRAVEL_URL }, format);
 });

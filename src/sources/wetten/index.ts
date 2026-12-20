@@ -12,6 +12,10 @@ export const source: Source = {
   id: "wetten",
   name: "Basiswettenbestand (wetten.overheid.nl)",
   homepage: "https://wetten.overheid.nl",
+  // Licence, checked 2026-12-20: https://data.overheid.nl/dataset/basis-wetten-bestand, registered by Logius, gives CC0 1.0.
+  // wetten.overheid.nl itself states no licence.
+  licence: "CC0 1.0",
+  licenceUrl: "https://creativecommons.org/publicdomain/zero/1.0/",
   description: "Dutch national laws and regulations (BWB): find a law, read its artikelen as in force on a date",
   // SRU searches; the version for a peildatum is cached 6 h, toestanden are stored parsed in the index file
   defaultTtlSeconds: 86_400,

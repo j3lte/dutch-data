@@ -123,6 +123,7 @@ income, prices, housing, economy, health, education, safety) and [references/rec
 ## Answering
 
 - Cite table id + `bron` link, period and region code; say when figures are `voorlopig`.
+- `gewijzigd` is when CBS last changed the table, not the period the figures cover.
 - Check `vast`: an unspecified dimension defaults to its total (e.g. all ages, both sexes). Say which.
 - Compare regions with rates/shares, not absolute counts (`cbs_origin` and age bands give `pct`; divide by the
   population otherwise).

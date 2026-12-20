@@ -68,6 +68,21 @@ describe("registry", () => {
     expect(Array.isArray(out.cache)).toBe(true);
   });
 
+  test("dutch_data_sources: licence and licenceUrl after homepage, only when the source sets them", async () => {
+    const list = [fake("cbs", { licence: "CC BY 4.0", licenceUrl: "https://creativecommons.org/licenses/by/4.0/" }), fake("tk", { licence: "per dataset" }), fake("rechtspraak")];
+    const t = enabledTools(cfg({ RAW_TOOLS: "false" }), [makeMetaSource(list), ...list]).find((x) => x.name === "dutch_data_sources");
+    if (!t) throw new Error("missing meta tool");
+    const out = (await runTest(t.handler({}) as Effect.Effect<any, never, any>, { env: { RAW_TOOLS: "false" } })) as any;
+    const [cbs, tk, rp] = out.sources;
+    expect(cbs.licence).toBe("CC BY 4.0");
+    expect(cbs.licenceUrl).toBe("https://creativecommons.org/licenses/by/4.0/");
+    expect(Object.keys(cbs).slice(0, 5)).toEqual(["id", "name", "homepage", "licence", "licenceUrl"]);
+    expect(tk.licence).toBe("per dataset");
+    expect("licenceUrl" in tk).toBe(false);
+    expect("licence" in rp).toBe(false);
+    expect("licenceUrl" in rp).toBe(false);
+  });
+
   test("registerLimits sets each source's cacheMaxMb (default 50)", async () => {
     const stats = await runTest(
       Effect.gen(function* () {
@@ -84,6 +99,13 @@ describe("registry", () => {
 describe("the real registry (every data source since Task 23)", () => {
   test("the seven data sources in their README order, after the meta source", () => {
     expect(sources.map((s) => s.id)).toEqual(["dutch-data", "cbs", "politie", "tk", "rechtspraak", "wetten", "rws", "ndw", "overheid"]);
+  });
+
+  test("every real data source states its licence", () => {
+    const data = sources.filter((s) => s.id !== "dutch-data");
+    expect(data).toHaveLength(8);
+    for (const s of data) expect([s.id, (s.licence ?? "").length > 0]).toEqual([s.id, true]);
+    expect(sources.find((s) => s.id === "dutch-data")?.licence).toBeUndefined();
   });
 
   test("every data source has at least one raw passthrough, hidden with RAW_TOOLS=false", () => {

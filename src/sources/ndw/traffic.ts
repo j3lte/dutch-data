@@ -233,6 +233,9 @@ function notes(rows: readonly TrafficRow[], t: Totalen): { let?: string[] } {
   return out.length === 0 ? {} : { let: out };
 }
 
+/** The NDW docs page of the product (checked 2026-12-20). */
+export const TRAFFIC_URL = "https://docs.ndw.nu/producten/situatieberichten-v3/actueel-beeld/";
+
 export const trafficNow = Effect.fn("ndw.trafficNow")(function* (i: TrafficInput) {
   const snap = yield* snapshot();
   const typed = i.soort === "alles" ? snap.rows : snap.rows.filter((r) => r.soort === i.soort);
@@ -246,5 +249,6 @@ export const trafficNow = Effect.fn("ndw.trafficNow")(function* (i: TrafficInput
     ...(yield* grouped(rows, i)),
     ...notes(rows, totalen),
     bron: `NDW actueel beeld, ${snap.tijd ?? "unknown time"}`,
+    url: TRAFFIC_URL,
   };
 });

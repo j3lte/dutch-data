@@ -144,6 +144,8 @@ export interface Result {
   tabel: string;
   titel: string;
   bron: string;
+  /** When CBS last changed the table (YYYY-MM-DD), not the period the figures cover. */
+  gewijzigd?: string;
   api: "v4" | "v3";
   /** Dimensions fixed to one code → "Title (code)": what the numbers are filtered on. */
   vast: Record<string, string>;

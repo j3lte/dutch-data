@@ -137,3 +137,14 @@ describe("ndw_bridge_openings", () => {
     expect(r.bron).toBe("NDW planningsfeed brugopeningen, unknown time");
   });
 });
+
+describe("ndw_bridge_openings: url", () => {
+  test("one url after bron, also when no bridge matches", async () => {
+    const r = await openings();
+    expect(r.url).toBe("https://docs.ndw.nu/producten/situatieberichten-v3/planningsfeed-brugopeningen/");
+    expect(Object.keys(r).indexOf("url")).toBe(Object.keys(r).indexOf("bron") + 1);
+    const none = await openings({ naam: "bestaatniet" });
+    expect(none.aantal).toBe(0);
+    expect(none.url).toBe("https://docs.ndw.nu/producten/situatieberichten-v3/planningsfeed-brugopeningen/");
+  });
+});

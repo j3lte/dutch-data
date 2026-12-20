@@ -42,6 +42,8 @@ function sourceInfo(config: Config, s: Source) {
     id: s.id,
     name: s.name,
     homepage: s.homepage,
+    ...(s.licence ? { licence: s.licence } : {}),
+    ...(s.licenceUrl ? { licenceUrl: s.licenceUrl } : {}),
     description: s.description,
     enabled: on && missing.length === 0,
     ...(on ? {} : { disabledBy: "SOURCES" }),

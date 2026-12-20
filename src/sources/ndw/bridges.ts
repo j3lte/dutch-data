@@ -196,6 +196,9 @@ function feedTime(tijd: string | null): string {
   return ms === null ? "unknown time" : amsterdamIso(ms);
 }
 
+/** The NDW docs page of the feed (checked 2026-12-20). */
+export const BRIDGES_URL = "https://docs.ndw.nu/producten/situatieberichten-v3/planningsfeed-brugopeningen/";
+
 export const bridgeOpeningsAt = Effect.fn("ndw.bridgeOpeningsAt")(function* (i: BridgeInput, now: number) {
   const snap = yield* snapshot();
   const rows = snap.groups
@@ -208,6 +211,7 @@ export const bridgeOpeningsAt = Effect.fn("ndw.bridgeOpeningsAt")(function* (i: 
     bruggen: hits.slice(0, i.limit).map(shown),
     ...staleNote(hits),
     bron: `NDW planningsfeed brugopeningen, ${feedTime(snap.tijd)}`,
+    url: BRIDGES_URL,
   };
 });
 

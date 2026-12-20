@@ -96,3 +96,14 @@ describe("dutch-data ndw travel-times", () => {
     await expect(runDriven(run(["--traag", "snel"], "json"), { route: routes })).rejects.toThrow(/must be a number/);
   });
 });
+
+describe("dutch-data ndw travel-times: url", () => {
+  test("one url after bron, also when nothing matches", async () => {
+    const r = await travel([]);
+    expect(r.url).toBe("https://docs.ndw.nu/producten/reistijden/");
+    expect(Object.keys(r).indexOf("url")).toBe(Object.keys(r).indexOf("bron") + 1);
+    const none = await travel(["--naam", "bestaatniet"]);
+    expect(none.aantal).toBe(0);
+    expect(none.url).toBe("https://docs.ndw.nu/producten/reistijden/");
+  });
+});
