@@ -12,8 +12,9 @@ Never quote a law from memory: read it with `wetten_text` and cite the `bwb_id`,
 
 ## Data access: MCP tools first, direct API as fallback
 
-1. **Use the tools** of the `dutch-data` MCP server. They are named here without a prefix; your client may show
-   them namespaced. They resolve regions and periods, page, cache, and keep results small.
+1. **Use the tools** of the `dutch-data` MCP server. The tools are named here as the server names them (for
+   example `cbs_query`); your client may show them with its own prefix in front. They resolve regions and
+   periods, page, cache, and keep results small.
 2. **The tools don't cover the question:** use this source's raw passthrough tool (named below), if the server
    offers it (`RAW_TOOLS` can switch it off).
 3. **No tools, or a tool keeps failing** on an upstream error that other input doesn't fix: say so, then query the
