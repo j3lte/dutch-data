@@ -1,0 +1,1257 @@
+[
+  {
+    "id": "route-001",
+    "vraag": "Hoeveel inwoners had Groningen op 1 januari 2020?",
+    "skills": [
+      "cbs-data"
+    ],
+    "eerste_tool": [
+      "cbs_population"
+    ]
+  },
+  {
+    "id": "route-002",
+    "vraag": "Which five municipalities have the most residents right now?",
+    "skills": [
+      "cbs-data"
+    ],
+    "eerste_tool": [
+      "cbs_population"
+    ]
+  },
+  {
+    "id": "route-003",
+    "vraag": "Kun je de leeftijdsopbouw van Zeeland laten zien, mannen en vrouwen per leeftijdsgroep?",
+    "skills": [
+      "cbs-data"
+    ],
+    "eerste_tool": [
+      "cbs_age_pyramid",
+      "cbs_population"
+    ]
+  },
+  {
+    "id": "route-004",
+    "vraag": "Welk deel van de Rotterdammers heeft een herkomst buiten Nederland, uitgesplitst per herkomstland?",
+    "skills": [
+      "cbs-data"
+    ],
+    "eerste_tool": [
+      "cbs_origin"
+    ]
+  },
+  {
+    "id": "route-005",
+    "vraag": "hoeveel geboorten en sterfgevallen waren er in 2022 in Eindhoven, en wat was de verhuissaldo?",
+    "skills": [
+      "cbs-data"
+    ],
+    "eerste_tool": [
+      "cbs_migration"
+    ]
+  },
+  {
+    "id": "route-006",
+    "vraag": "From which countries did most people immigrate to the Netherlands in 2023?",
+    "skills": [
+      "cbs-data"
+    ],
+    "eerste_tool": [
+      "cbs_migration_by_country"
+    ]
+  },
+  {
+    "id": "route-007",
+    "vraag": "Wat is de gemiddelde WOZ-waarde en het aandeel 65-plussers in de Jordaan in Amsterdam?",
+    "skills": [
+      "cbs-data"
+    ],
+    "eerste_tool": [
+      "cbs_neighbourhood"
+    ]
+  },
+  {
+    "id": "route-008",
+    "vraag": "Onder welke veiligheidsregio en GGD-regio valt de gemeente Zaanstad?",
+    "skills": [
+      "cbs-data"
+    ],
+    "eerste_tool": [
+      "cbs_region"
+    ]
+  },
+  {
+    "id": "route-009",
+    "vraag": "Heeft het CBS een tabel over huishoudens met zonnepanelen?",
+    "skills": [
+      "cbs-data"
+    ],
+    "eerste_tool": [
+      "cbs_search_tables"
+    ]
+  },
+  {
+    "id": "route-010",
+    "vraag": "Ik heb CBS-tabel 83765NED open staan. Welke dimensies, perioden en maten zitten daarin?",
+    "skills": [
+      "cbs-data"
+    ],
+    "eerste_tool": [
+      "cbs_table_info"
+    ]
+  },
+  {
+    "id": "route-011",
+    "vraag": "Welke regiocodes in CBS-tabel 03759ned beginnen met Noord? Ik heb ze nodig voor een eigen query.",
+    "skills": [
+      "cbs-data"
+    ],
+    "eerste_tool": [
+      "cbs_codes"
+    ]
+  },
+  {
+    "id": "route-012",
+    "vraag": "Waarom springen de inwonertallen van sommige gemeenten in tabel 03759ned? Staat er een reeksbreuk of definitiewijziging in de toelichting?",
+    "skills": [
+      "cbs-data"
+    ],
+    "eerste_tool": [
+      "cbs_methodology"
+    ]
+  },
+  {
+    "id": "route-013",
+    "vraag": "Haal uit CBS-tabel 83765NED alle maten voor de gemeente Delft over het laatste jaar.",
+    "skills": [
+      "cbs-data"
+    ],
+    "eerste_tool": [
+      "cbs_query",
+      "cbs_table_info"
+    ]
+  },
+  {
+    "id": "route-014",
+    "vraag": "Hoeveel rijen telt CBS-tabel 03759ned in de OData-feed zelf? Ik wil een exacte $count.",
+    "skills": [
+      "cbs-data"
+    ],
+    "eerste_tool": [
+      "cbs_raw"
+    ]
+  },
+  {
+    "id": "route-015",
+    "vraag": "Welke tabellen biedt de politie als open data aan, en wanneer is elk voor het laatst gewijzigd?",
+    "skills": [
+      "politie-data"
+    ],
+    "eerste_tool": [
+      "politie_tables"
+    ]
+  },
+  {
+    "id": "route-016",
+    "vraag": "Ik wil zelf een OData-query op de politietabel met misdrijven doen. Welke dimensies heeft die en wanneer komt de volgende update?",
+    "skills": [
+      "politie-data"
+    ],
+    "eerste_tool": [
+      "politie_table_info",
+      "politie_tables"
+    ]
+  },
+  {
+    "id": "route-017",
+    "vraag": "Hoe definieert de politie een opgehelderd misdrijf, en zijn er reeksbreuken in de geregistreerde criminaliteit?",
+    "skills": [
+      "politie-data"
+    ],
+    "eerste_tool": [
+      "politie_methodology"
+    ]
+  },
+  {
+    "id": "route-018",
+    "vraag": "What is the region code of the Overvecht district in Utrecht? I need it for my own query.",
+    "skills": [
+      "politie-data"
+    ],
+    "eerste_tool": [
+      "politie_find_region"
+    ]
+  },
+  {
+    "id": "route-019",
+    "vraag": "Welke categoriecodes gebruikt de politie voor misdrijfsoorten en voor overlast?",
+    "skills": [
+      "politie-data"
+    ],
+    "eerste_tool": [
+      "politie_crime_types"
+    ]
+  },
+  {
+    "id": "route-020",
+    "vraag": "Welke gemeenten horen bij politie-eenheid Oost-Brabant en hoe groot is de bevolking van die eenheid samen?",
+    "skills": [
+      "politie-data",
+      "cbs-data"
+    ],
+    "eerste_tool": [
+      "politie_area",
+      "cbs_region"
+    ]
+  },
+  {
+    "id": "route-021",
+    "vraag": "Geef me de buurtcode en politie-eenheid die horen bij Stationsplein 1 in Utrecht, zodat ik daarna cijfers kan opzoeken.",
+    "skills": [
+      "politie-data"
+    ],
+    "eerste_tool": [
+      "politie_address"
+    ]
+  },
+  {
+    "id": "route-022",
+    "vraag": "Hoeveel woninginbraken zijn er in 2023 in Leiden geregistreerd?",
+    "skills": [
+      "politie-data"
+    ],
+    "eerste_tool": [
+      "politie_crimes"
+    ]
+  },
+  {
+    "id": "route-023",
+    "vraag": "Hoeveel overlastmeldingen over verwarde personen waren er vorig jaar in Den Haag?",
+    "skills": [
+      "politie-data"
+    ],
+    "eerste_tool": [
+      "politie_nuisance"
+    ]
+  },
+  {
+    "id": "route-024",
+    "vraag": "Hoeveel procent van de misdrijven in Nederland wordt per kwartaal opgehelderd?",
+    "skills": [
+      "politie-data"
+    ],
+    "eerste_tool": [
+      "politie_clearance"
+    ]
+  },
+  {
+    "id": "route-025",
+    "vraag": "Binnen hoeveel minuten is de politie bij een prio 1-melding ter plaatse op Texel?",
+    "skills": [
+      "politie-data"
+    ],
+    "eerste_tool": [
+      "politie_response_times"
+    ]
+  },
+  {
+    "id": "route-026",
+    "vraag": "Hoe is het aantal fietsendiefstallen in Groningen de afgelopen tien jaar veranderd?",
+    "skills": [
+      "politie-data"
+    ],
+    "eerste_tool": [
+      "politie_trend"
+    ]
+  },
+  {
+    "id": "route-027",
+    "vraag": "Is het aantal geweldsmisdrijven in Rotterdam dit jaar tot nu toe hoger of lager dan op hetzelfde moment vorig jaar?",
+    "skills": [
+      "politie-data"
+    ],
+    "eerste_tool": [
+      "politie_year_to_date"
+    ]
+  },
+  {
+    "id": "route-028",
+    "vraag": "Which types of crime are registered most often in Arnhem? Give me the shares.",
+    "skills": [
+      "politie-data"
+    ],
+    "eerste_tool": [
+      "politie_breakdown"
+    ]
+  },
+  {
+    "id": "route-029",
+    "vraag": "Wat zijn de tien veiligste gemeenten van Noord-Brabant als je geregistreerde misdrijven per inwoner vergelijkt?",
+    "skills": [
+      "politie-data"
+    ],
+    "eerste_tool": [
+      "politie_ranking"
+    ]
+  },
+  {
+    "id": "route-030",
+    "vraag": "Maak een kaart van de woninginbraken per buurt in Haarlem.",
+    "skills": [
+      "politie-data"
+    ],
+    "eerste_tool": [
+      "politie_geojson"
+    ]
+  },
+  {
+    "id": "route-031",
+    "vraag": "Hoe veilig is de omgeving van de Kerkstraat 10 in Zwolle? Geef een beeld van die buurt.",
+    "skills": [
+      "politie-data"
+    ],
+    "eerste_tool": [
+      "politie_neighbourhood_profile"
+    ]
+  },
+  {
+    "id": "route-032",
+    "vraag": "Zijn er op dit moment opsporingsberichten van de politie?",
+    "skills": [
+      "politie-data"
+    ],
+    "eerste_tool": [
+      "politie_wanted"
+    ]
+  },
+  {
+    "id": "route-033",
+    "vraag": "Welke vermissingen staan er nu bij de politie?",
+    "skills": [
+      "politie-data"
+    ],
+    "eerste_tool": [
+      "politie_missing"
+    ]
+  },
+  {
+    "id": "route-034",
+    "vraag": "Geef de volledige tekst en het signalement bij het opsporingsbericht met uuid 7c1e5a52-9b0d-4e63-8f3a-2d6b1c9e4a10.",
+    "skills": [
+      "politie-data"
+    ],
+    "eerste_tool": [
+      "politie_case"
+    ]
+  },
+  {
+    "id": "route-035",
+    "vraag": "Welk politienieuws is de afgelopen week verschenen over Rotterdam?",
+    "skills": [
+      "politie-data"
+    ],
+    "eerste_tool": [
+      "politie_news"
+    ]
+  },
+  {
+    "id": "route-036",
+    "vraag": "Wie is de wijkagent voor de Oudegracht in Utrecht?",
+    "skills": [
+      "politie-data"
+    ],
+    "eerste_tool": [
+      "politie_community_officer"
+    ]
+  },
+  {
+    "id": "route-037",
+    "vraag": "Where is the nearest police station to Amersfoort Centraal and when is it open?",
+    "skills": [
+      "politie-data"
+    ],
+    "eerste_tool": [
+      "politie_stations"
+    ]
+  },
+  {
+    "id": "route-038",
+    "vraag": "Is er op dit moment een dringende politiewaarschuwing of kindalarm actief?",
+    "skills": [
+      "politie-data"
+    ],
+    "eerste_tool": [
+      "politie_urgent"
+    ]
+  },
+  {
+    "id": "route-039",
+    "vraag": "Doe een ruwe OData-query op de politietabel met alleen de kolommen RegioCharacteristics en Perioden, ik wil de keys met spaties zien.",
+    "skills": [
+      "politie-data"
+    ],
+    "eerste_tool": [
+      "politie_raw",
+      "politie_table_info"
+    ]
+  },
+  {
+    "id": "route-040",
+    "vraag": "Welke Kamerleden zitten er nu voor de ChristenUnie?",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_members"
+    ]
+  },
+  {
+    "id": "route-041",
+    "vraag": "Ik wil het volledige profiel van de huidige Kamervoorzitter zien: loopbaan, commissies en nevenfuncties.",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_person",
+      "tk_members"
+    ]
+  },
+  {
+    "id": "route-042",
+    "vraag": "Hoeveel zetels heeft elke fractie op dit moment in de Tweede Kamer?",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_parties",
+      "tk_members"
+    ]
+  },
+  {
+    "id": "route-043",
+    "vraag": "Welke Kamercommissies zijn er op dit moment actief?",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_committees"
+    ]
+  },
+  {
+    "id": "route-044",
+    "vraag": "How many seats did each party hold in the Tweede Kamer on 1 January 2015?",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_composition"
+    ]
+  },
+  {
+    "id": "route-045",
+    "vraag": "Welke Kamerleden hebben de meeste nevenfuncties?",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_register"
+    ]
+  },
+  {
+    "id": "route-046",
+    "vraag": "Welke moties over woningbouw zijn dit jaar aangenomen?",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_motions"
+    ]
+  },
+  {
+    "id": "route-047",
+    "vraag": "Geef per fractie de stemuitslag van de motie met zaaknummer 2025Z12345.",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_vote"
+    ]
+  },
+  {
+    "id": "route-048",
+    "vraag": "Waarover is er op de laatste stemmingsdag gestemd en wat was de uitslag?",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_votes"
+    ]
+  },
+  {
+    "id": "route-049",
+    "vraag": "Hoe vaak stemde de SP het afgelopen jaar voor, tegen of deed niet mee?",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_voting_behaviour"
+    ]
+  },
+  {
+    "id": "route-050",
+    "vraag": "Welke twee fracties stemmen het vaakst hetzelfde, gemeten over het afgelopen jaar?",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_agreement_matrix"
+    ]
+  },
+  {
+    "id": "route-051",
+    "vraag": "Which MPs voted against their own party's majority in the past year?",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_dissenters"
+    ]
+  },
+  {
+    "id": "route-052",
+    "vraag": "Welke fractie kreeg in 2025 het hoogste percentage van de zelf ingediende moties aangenomen?",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_success_rate"
+    ]
+  },
+  {
+    "id": "route-053",
+    "vraag": "Welke fractie stelde in 2025 de meeste schriftelijke vragen?",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_ranking",
+      "tk_questions"
+    ]
+  },
+  {
+    "id": "route-054",
+    "vraag": "Wat is de status van Kamerzaak 2024Z08810, wie zijn de actoren en wat zijn de besluiten erover?",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_case"
+    ]
+  },
+  {
+    "id": "route-055",
+    "vraag": "Zoek moties met kernenergie in de titel.",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_search"
+    ]
+  },
+  {
+    "id": "route-056",
+    "vraag": "Wie ondertekenden Kamerstuk 2025D12345 en welke bijlagen horen erbij?",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_document"
+    ]
+  },
+  {
+    "id": "route-057",
+    "vraag": "Wat is de stand van kamerstukdossier 36600 en hoe zijn de wetsvoorstellen erin beslist?",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_dossier"
+    ]
+  },
+  {
+    "id": "route-058",
+    "vraag": "Hoe lang doen ministeries gemiddeld over het beantwoorden van schriftelijke Kamervragen?",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_questions"
+    ]
+  },
+  {
+    "id": "route-059",
+    "vraag": "In welke Kamerstukken sinds 1995 komen de woorden PFAS en Chemours samen voor?",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_fulltext_search"
+    ]
+  },
+  {
+    "id": "route-060",
+    "vraag": "Geef de volledige tekst van Kamerstuk 2025D01234.",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_text"
+    ]
+  },
+  {
+    "id": "route-061",
+    "vraag": "Welke bijlagen horen bij document 2025D05678 en wat staat erin?",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_attachments"
+    ]
+  },
+  {
+    "id": "route-062",
+    "vraag": "Wat staat er volgende week dinsdag op de Kameragenda?",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_agenda"
+    ]
+  },
+  {
+    "id": "route-063",
+    "vraag": "Wie doen er mee aan het debat over de Voorjaarsnota en hoeveel spreektijd hebben ze?",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_debate"
+    ]
+  },
+  {
+    "id": "route-064",
+    "vraag": "Wat is er letterlijk gezegd in debat 2026A00692?",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_transcript"
+    ]
+  },
+  {
+    "id": "route-065",
+    "vraag": "Welke toezeggingen van ministers zijn over de deadline en nog niet nagekomen?",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_commitments"
+    ]
+  },
+  {
+    "id": "route-066",
+    "vraag": "Welke fractie sprak in de debatten over stikstof de meeste woorden?",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_speaking_stats"
+    ]
+  },
+  {
+    "id": "route-067",
+    "vraag": "Ik wil gisteren's Kamerdebatten terugkijken, geef me de kijklinks.",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_video"
+    ]
+  },
+  {
+    "id": "route-068",
+    "vraag": "Hoeveel moties zijn er sinds 2020 ingediend? Alleen het aantal.",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_count"
+    ]
+  },
+  {
+    "id": "route-069",
+    "vraag": "Welke waarden komen er voor Soort en Status van Kamerzaken voor, en hoeveel van elk?",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_group_by"
+    ]
+  },
+  {
+    "id": "route-070",
+    "vraag": "Welke Kamerzaken zijn sinds gisteren gewijzigd?",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_changes"
+    ]
+  },
+  {
+    "id": "route-071",
+    "vraag": "Geef via een OData-query met $expand de ruwe FractieZetelPersoon-records voor zetel 1 op volgorde van begindatum.",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_raw"
+    ]
+  },
+  {
+    "id": "route-072",
+    "vraag": "Welke uitspraken heeft de Hoge Raad vorige maand gepubliceerd over belastingzaken?",
+    "skills": [
+      "rechtspraak"
+    ],
+    "eerste_tool": [
+      "rechtspraak_search"
+    ]
+  },
+  {
+    "id": "route-073",
+    "vraag": "How many rulings were published per court of appeal in 2023?",
+    "skills": [
+      "rechtspraak"
+    ],
+    "eerste_tool": [
+      "rechtspraak_count"
+    ]
+  },
+  {
+    "id": "route-074",
+    "vraag": "Lees ECLI:NL:HR:2019:1234 en vat de overwegingen samen.",
+    "skills": [
+      "rechtspraak"
+    ],
+    "eerste_tool": [
+      "rechtspraak_ruling"
+    ]
+  },
+  {
+    "id": "route-075",
+    "vraag": "Wat is de volledige hoger-beroepsketen rond ECLI:NL:RBAMS:2022:1234?",
+    "skills": [
+      "rechtspraak"
+    ],
+    "eerste_tool": [
+      "rechtspraak_chain"
+    ]
+  },
+  {
+    "id": "route-076",
+    "vraag": "Welke functies en nevenfuncties heeft de president van de Hoge Raad volgens Open Rechtspraak?",
+    "skills": [
+      "rechtspraak"
+    ],
+    "eerste_tool": [
+      "rechtspraak_judges"
+    ]
+  },
+  {
+    "id": "route-077",
+    "vraag": "Welke gepubliceerde uitspraken koppelt Open Rechtspraak aan de vicepresident van de rechtbank Rotterdam?",
+    "skills": [
+      "rechtspraak"
+    ],
+    "eerste_tool": [
+      "rechtspraak_judge_rulings",
+      "rechtspraak_judges"
+    ]
+  },
+  {
+    "id": "route-078",
+    "vraag": "Wat is de ECLI-afkorting van de Rechtbank Noord-Holland en welke rechtsgebieden bestaan er?",
+    "skills": [
+      "rechtspraak"
+    ],
+    "eerste_tool": [
+      "rechtspraak_values"
+    ]
+  },
+  {
+    "id": "route-079",
+    "vraag": "Hoeveel uitspraken staan er in totaal in de open data van de Rechtspraak, en welke gebruiksbeperkingen gelden?",
+    "skills": [
+      "rechtspraak"
+    ],
+    "eerste_tool": [
+      "rechtspraak_info"
+    ]
+  },
+  {
+    "id": "route-080",
+    "vraag": "Geef me de ruwe XML van ECLI:NL:HR:2021:5678 met ook de velden die jullie gewone tools niet tonen.",
+    "skills": [
+      "rechtspraak"
+    ],
+    "eerste_tool": [
+      "rechtspraak_raw"
+    ]
+  },
+  {
+    "id": "route-081",
+    "vraag": "Welke wet regelt de kinderopvang? Ik zoek de titel en het BWB-nummer.",
+    "skills": [
+      "wetten"
+    ],
+    "eerste_tool": [
+      "wetten_search"
+    ]
+  },
+  {
+    "id": "route-082",
+    "vraag": "Wat zegt artikel 6:162 van het Burgerlijk Wetboek in de huidige versie?",
+    "skills": [
+      "wetten"
+    ],
+    "eerste_tool": [
+      "wetten_text"
+    ]
+  },
+  {
+    "id": "route-083",
+    "vraag": "Geef alle regelingen binnen het rechtsgebied belastingrecht die na 1 januari 2026 zijn gewijzigd.",
+    "skills": [
+      "wetten"
+    ],
+    "eerste_tool": [
+      "wetten_raw"
+    ]
+  },
+  {
+    "id": "route-084",
+    "vraag": "Wat is de waterstand bij Hoek van Holland op dit moment?",
+    "skills": [
+      "rws"
+    ],
+    "eerste_tool": [
+      "rws_water_now"
+    ]
+  },
+  {
+    "id": "route-085",
+    "vraag": "Geef de getijverwachting voor IJmuiden voor de komende drie dagen.",
+    "skills": [
+      "rws"
+    ],
+    "eerste_tool": [
+      "rws_water_series"
+    ]
+  },
+  {
+    "id": "route-086",
+    "vraag": "Welke meetlocaties van Rijkswaterstaat hebben Maas in de naam en wat zijn hun codes?",
+    "skills": [
+      "rws"
+    ],
+    "eerste_tool": [
+      "rws_locations"
+    ]
+  },
+  {
+    "id": "route-087",
+    "vraag": "Hoeveel ongevallen zijn er in 2023 op de A28 geregistreerd?",
+    "skills": [
+      "rws"
+    ],
+    "eerste_tool": [
+      "rws_accident_count"
+    ]
+  },
+  {
+    "id": "route-088",
+    "vraag": "Show me the 2024 registered accidents on the N35 with the parties involved and the weather.",
+    "skills": [
+      "rws"
+    ],
+    "eerste_tool": [
+      "rws_accidents"
+    ]
+  },
+  {
+    "id": "route-089",
+    "vraag": "Wie beheert de A1 tussen hectometerpaal 30 en 50?",
+    "skills": [
+      "rws"
+    ],
+    "eerste_tool": [
+      "rws_road"
+    ]
+  },
+  {
+    "id": "route-090",
+    "vraag": "Welke tunnels beheert Rijkswaterstaat in en rond Rotterdam?",
+    "skills": [
+      "rws"
+    ],
+    "eerste_tool": [
+      "rws_assets"
+    ]
+  },
+  {
+    "id": "route-091",
+    "vraag": "Wat zijn de bedieningstijden van de sluizen bij Terneuzen?",
+    "skills": [
+      "rws"
+    ],
+    "eerste_tool": [
+      "rws_waterway_objects"
+    ]
+  },
+  {
+    "id": "route-092",
+    "vraag": "Welke bruggen en sluizen zijn de komende week dicht volgens de berichten aan de scheepvaart?",
+    "skills": [
+      "rws"
+    ],
+    "eerste_tool": [
+      "rws_closures"
+    ]
+  },
+  {
+    "id": "route-093",
+    "vraag": "Hoeveel waarnemingen van zoutgehalte zijn er in 2025 vastgelegd bij Vlissingen?",
+    "skills": [
+      "rws"
+    ],
+    "eerste_tool": [
+      "rws_raw",
+      "rws_locations"
+    ]
+  },
+  {
+    "id": "route-094",
+    "vraag": "Hoe lang is de file op de A12 nu en waar staat hij?",
+    "skills": [
+      "ndw"
+    ],
+    "eerste_tool": [
+      "ndw_traffic_now"
+    ]
+  },
+  {
+    "id": "route-095",
+    "vraag": "Wanneer gaat de brug bij Zaandam de eerstvolgende keer open?",
+    "skills": [
+      "ndw"
+    ],
+    "eerste_tool": [
+      "ndw_bridge_openings"
+    ]
+  },
+  {
+    "id": "route-096",
+    "vraag": "Welke maximumsnelheid staat er nu boven de A4 bij Leiden?",
+    "skills": [
+      "ndw"
+    ],
+    "eerste_tool": [
+      "ndw_matrix_signs"
+    ]
+  },
+  {
+    "id": "route-097",
+    "vraag": "Geef me de ruwe DATEX II-XML van de actuele situaties, met alle velden die de gewone tool weglaat.",
+    "skills": [
+      "ndw"
+    ],
+    "eerste_tool": [
+      "ndw_raw"
+    ]
+  },
+  {
+    "id": "route-098",
+    "vraag": "Welke overheidsbron heeft gegevens over elektrische laadpalen en hoe krijg ik die binnen?",
+    "skills": [
+      "overheid-data"
+    ],
+    "eerste_tool": [
+      "overheid_route"
+    ]
+  },
+  {
+    "id": "route-099",
+    "vraag": "In de catalogus van data.overheid.nl zoek ik datasets over bomen, alleen in CSV en recent bijgewerkt.",
+    "skills": [
+      "overheid-data"
+    ],
+    "eerste_tool": [
+      "overheid_search_datasets"
+    ]
+  },
+  {
+    "id": "route-100",
+    "vraag": "Geef het volledige catalogusrecord met licentie en resource-URL's van de dataset wijkenbuurten-2023.",
+    "skills": [
+      "overheid-data"
+    ],
+    "eerste_tool": [
+      "overheid_dataset"
+    ]
+  },
+  {
+    "id": "route-101",
+    "vraag": "Which APIs does the curated register of Dutch government sources list, and which need an API key?",
+    "skills": [
+      "overheid-data"
+    ],
+    "eerste_tool": [
+      "overheid_sources"
+    ]
+  },
+  {
+    "id": "route-102",
+    "vraag": "Hoeveel voertuigen van het merk Volvo met elektriciteit als brandstof staan er in het RDW-register?",
+    "skills": [
+      "overheid-data"
+    ],
+    "eerste_tool": [
+      "overheid_query",
+      "overheid_route"
+    ]
+  },
+  {
+    "id": "route-103",
+    "vraag": "Welke organisaties publiceren de meeste datasets op data.overheid.nl en onder welke licenties?",
+    "skills": [
+      "overheid-data"
+    ],
+    "eerste_tool": [
+      "overheid_catalog_overview"
+    ]
+  },
+  {
+    "id": "route-104",
+    "vraag": "Wat is de actuele NO2-concentratie bij het meetstation Amsterdam-Vondelpark volgens Luchtmeetnet?",
+    "skills": [
+      "overheid-data"
+    ],
+    "eerste_tool": [
+      "overheid_get",
+      "overheid_sources"
+    ]
+  },
+  {
+    "id": "route-105",
+    "vraag": "Geef via CKAN een facettelling per thema van alle datasets met de tag energie die sinds 2024 zijn gewijzigd.",
+    "skills": [
+      "overheid-data"
+    ],
+    "eerste_tool": [
+      "overheid_ckan"
+    ]
+  },
+  {
+    "id": "route-106",
+    "vraag": "Welke databronnen heeft deze server en zijn ze allemaal ingeschakeld?",
+    "skills": [
+      "dutch-data"
+    ],
+    "eerste_tool": [
+      "dutch_data_sources"
+    ]
+  },
+  {
+    "id": "route-107",
+    "vraag": "Ik wil geregistreerde criminaliteit per inwoner naast de werkloosheid leggen voor de grootste gemeenten. Waar begin je?",
+    "skills": [
+      "politie-data",
+      "cbs-data"
+    ],
+    "eerste_tool": [
+      "politie_ranking",
+      "cbs_search_tables"
+    ]
+  },
+  {
+    "id": "route-108",
+    "vraag": "What does the General Administrative Law Act say about the objection period, and which recent Council of State rulings deal with it?",
+    "skills": [
+      "wetten",
+      "rechtspraak"
+    ],
+    "eerste_tool": [
+      "wetten_text",
+      "rechtspraak_search"
+    ]
+  },
+  {
+    "id": "route-109",
+    "vraag": "Is de Van Brienenoordbrug open, en wat is de waterstand in Rotterdam nu?",
+    "skills": [
+      "ndw",
+      "rws"
+    ],
+    "eerste_tool": [
+      "ndw_bridge_openings",
+      "rws_water_now"
+    ]
+  },
+  {
+    "id": "route-110",
+    "vraag": "Hoe groot is de bevolking van Breda en hoeveel woninginbraken zijn daar vorig jaar geregistreerd?",
+    "skills": [
+      "cbs-data",
+      "politie-data"
+    ],
+    "eerste_tool": [
+      "cbs_population",
+      "politie_crimes"
+    ]
+  },
+  {
+    "id": "route-111",
+    "vraag": "Welke wet regelt de kinderopvangtoeslag, en hoe is het laatste wetsvoorstel daarover in de Tweede Kamer gestemd?",
+    "skills": [
+      "wetten",
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "wetten_search",
+      "tk_search"
+    ]
+  },
+  {
+    "id": "route-112",
+    "vraag": "Heeft de Kamer een motie aangenomen naar aanleiding van de uitspraken over het toeslagenschandaal, en welke uitspraken waren dat?",
+    "skills": [
+      "tweede-kamer",
+      "rechtspraak"
+    ],
+    "eerste_tool": [
+      "tk_motions",
+      "rechtspraak_search"
+    ]
+  },
+  {
+    "id": "route-113",
+    "vraag": "Staat er nu file op de A2 en hoeveel ongevallen zijn daar in 2023 geregistreerd?",
+    "skills": [
+      "ndw",
+      "rws"
+    ],
+    "eerste_tool": [
+      "ndw_traffic_now",
+      "rws_accident_count"
+    ]
+  },
+  {
+    "id": "route-114",
+    "vraag": "Hoeveel regen viel er afgelopen maand volgens het KNMI in Limburg, en wat is de huidige waterstand van de Maas bij Venlo?",
+    "skills": [
+      "overheid-data",
+      "rws"
+    ],
+    "eerste_tool": [
+      "overheid_route",
+      "rws_water_now",
+      "overheid_sources"
+    ]
+  },
+  {
+    "id": "route-115",
+    "vraag": "Hoeveel strafzaken heeft de strafrechter in 2022 afgedaan volgens het CBS, en hoeveel strafrechtelijke uitspraken zijn dat jaar gepubliceerd?",
+    "skills": [
+      "cbs-data",
+      "rechtspraak"
+    ],
+    "eerste_tool": [
+      "cbs_search_tables",
+      "rechtspraak_count"
+    ]
+  },
+  {
+    "id": "route-116",
+    "vraag": "Zijn er volgens de Veiligheidsmonitor meer slachtoffers van inbraak dan er aangiftes geregistreerd zijn in Zwolle?",
+    "skills": [
+      "cbs-data",
+      "politie-data"
+    ],
+    "eerste_tool": [
+      "cbs_search_tables",
+      "politie_crimes"
+    ]
+  },
+  {
+    "id": "route-117",
+    "vraag": "How many electric cars are registered per inhabitant in Utrecht?",
+    "skills": [
+      "overheid-data",
+      "cbs-data"
+    ],
+    "eerste_tool": [
+      "overheid_query",
+      "cbs_population",
+      "overheid_route"
+    ]
+  },
+  {
+    "id": "route-118",
+    "vraag": "Wie is de wijkagent aan de Markt in Delft en hoeveel mensen wonen er in die buurt?",
+    "skills": [
+      "politie-data",
+      "cbs-data"
+    ],
+    "eerste_tool": [
+      "politie_community_officer",
+      "cbs_neighbourhood"
+    ]
+  },
+  {
+    "id": "route-119",
+    "vraag": "Lees de uitspraak ECLI:NL:HR:2020:4321 en zoek de wetsartikelen waar het over gaat.",
+    "skills": [
+      "rechtspraak",
+      "wetten"
+    ],
+    "eerste_tool": [
+      "rechtspraak_ruling"
+    ]
+  },
+  {
+    "id": "route-120",
+    "vraag": "Hoe is er in de Kamer gesproken over verkeersveiligheid, en hoe ontwikkelde het aantal geregistreerde verkeersongevallen zich sinds 2022?",
+    "skills": [
+      "tweede-kamer",
+      "rws"
+    ],
+    "eerste_tool": [
+      "tk_fulltext_search",
+      "rws_accident_count"
+    ]
+  },
+  {
+    "id": "route-121",
+    "vraag": "Wat zegt de Opiumwet over het telen van hennep, en hoeveel drugsoverlastmeldingen zijn er in Amsterdam?",
+    "skills": [
+      "wetten",
+      "politie-data"
+    ],
+    "eerste_tool": [
+      "wetten_search",
+      "wetten_text",
+      "politie_nuisance"
+    ]
+  }
+]

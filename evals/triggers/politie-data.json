@@ -1,0 +1,122 @@
+[
+  {
+    "id": "politie-raak-01",
+    "vraag": "Hoeveel fietsen zijn er in 2025 gestolen in Utrecht?",
+    "verwacht": "politie-data",
+    "soort": "raak"
+  },
+  {
+    "id": "politie-raak-02",
+    "vraag": "Is het aantal geweldsdelicten in Eindhoven de laatste vijf jaar gestegen of gedaald?",
+    "verwacht": "politie-data",
+    "soort": "raak"
+  },
+  {
+    "id": "politie-raak-03",
+    "vraag": "Welk percentage van de woninginbraken wordt opgelost?",
+    "verwacht": "politie-data",
+    "soort": "raak"
+  },
+  {
+    "id": "politie-raak-04",
+    "vraag": "Hoe lang doet de politie gemiddeld over een spoedmelding in Zeeland?",
+    "verwacht": "politie-data",
+    "soort": "raak"
+  },
+  {
+    "id": "politie-raak-05",
+    "vraag": "Welke gemeenten hebben de meeste overlast van verwarde personen?",
+    "verwacht": "politie-data",
+    "soort": "raak"
+  },
+  {
+    "id": "politie-raak-06",
+    "vraag": "Hoe veilig is de buurt rond Kerkstraat 12 in Zwolle als je naar de misdaadcijfers kijkt?",
+    "verwacht": "politie-data",
+    "soort": "raak"
+  },
+  {
+    "id": "politie-raak-07",
+    "vraag": "Hoeveel mensen worden er op dit moment vermist in Nederland, uitgesplitst naar soort zaak?",
+    "verwacht": "politie-data",
+    "soort": "raak"
+  },
+  {
+    "id": "politie-raak-08",
+    "vraag": "Wat is het laatste politienieuws uit Zuid-Limburg?",
+    "verwacht": "politie-data",
+    "soort": "raak"
+  },
+  {
+    "id": "politie-raak-09",
+    "vraag": "Wie is de wijkagent in de Jordaan in Amsterdam?",
+    "verwacht": "politie-data",
+    "soort": "raak"
+  },
+  {
+    "id": "politie-raak-10",
+    "vraag": "Waar zit het politieburo dichtsbij het Centraal Station in Arnhem?",
+    "verwacht": "politie-data",
+    "soort": "raak"
+  },
+  {
+    "id": "politie-raak-11",
+    "vraag": "Draw me a map of street crime by neighbourhood in Utrecht.",
+    "verwacht": "politie-data",
+    "soort": "raak"
+  },
+  {
+    "id": "politie-raak-12",
+    "vraag": "How much did reported online fraud rise between 2019 and 2024 in the Netherlands?",
+    "verwacht": "politie-data",
+    "soort": "raak"
+  },
+  {
+    "id": "politie-bijna-01",
+    "vraag": "Welk percentage van de Amsterdammers werd afgelopen jaar slachtoffer van een misdrijf volgens de Veiligheidsmonitor?",
+    "verwacht": "cbs-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "politie-bijna-02",
+    "vraag": "Welke straf kreeg een inbreker in een recent vonnis van rechtbank Gelderland in een woninginbraakzaak?",
+    "verwacht": "rechtspraak",
+    "soort": "bijna"
+  },
+  {
+    "id": "politie-bijna-03",
+    "vraag": "Wat staat er precies in artikel 310 van het Wetboek van Strafrecht over diefstal?",
+    "verwacht": "wetten",
+    "soort": "bijna"
+  },
+  {
+    "id": "politie-bijna-04",
+    "vraag": "Er is zojuist een ongeluk gebeurd op de A27 bij Utrecht, is die weg nu dicht en hoe lang gaat het duren?",
+    "verwacht": "ndw",
+    "soort": "bijna"
+  },
+  {
+    "id": "politie-bijna-05",
+    "vraag": "Welke moties over meer agenten op straat zijn de afgelopen jaren in de Tweede Kamer aangenomen?",
+    "verwacht": "tweede-kamer",
+    "soort": "bijna"
+  },
+  {
+    "id": "politie-bijna-06",
+    "vraag": "Hoe doe ik online aangifte van een gestolen telefoon, en hoe werkt dat proces?",
+    "verwacht": null,
+    "soort": "bijna"
+  },
+  {
+    "id": "politie-bijna-07",
+    "vraag": "Hoeveel inbraken werden er vorig jaar in Gent geregistreerd?",
+    "verwacht": null,
+    "soort": "bijna"
+  },
+  {
+    "id": "politie-bijna-08",
+    "vraag": "Help me met het begin van een misdaadroman waarin een wijkagent de hoofdpersoon is.",
+    "verwacht": null,
+    "soort": "bijna"
+  }
+]

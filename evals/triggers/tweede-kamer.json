@@ -1,0 +1,122 @@
+[
+  {
+    "id": "tk-raak-01",
+    "vraag": "Welke fracties zitten er op dit moment in de Kamer, en hoe groot is elke fractie?",
+    "verwacht": "tweede-kamer",
+    "soort": "raak"
+  },
+  {
+    "id": "tk-raak-02",
+    "vraag": "Hoe zag de zetelverdeling in de Kamer eruit op 1 maart 2021?",
+    "verwacht": "tweede-kamer",
+    "soort": "raak"
+  },
+  {
+    "id": "tk-raak-03",
+    "vraag": "welke twee partijen stemmen eigenlijk het vaakst hetzelfde als het om moties gaat?",
+    "verwacht": "tweede-kamer",
+    "soort": "raak"
+  },
+  {
+    "id": "tk-raak-04",
+    "vraag": "Zijn er sinds de zomer Kamerleden geweest die tegen het standpunt van hun eigen fractie in hebben gestemd?",
+    "verwacht": "tweede-kamer",
+    "soort": "raak"
+  },
+  {
+    "id": "tk-raak-05",
+    "vraag": "Is de motie om vuurwerk te verbieden aangenomen, en welke fracties waren tegen?",
+    "verwacht": "tweede-kamer",
+    "soort": "raak"
+  },
+  {
+    "id": "tk-raak-06",
+    "vraag": "Hoever is het wetsvoorsel over het afschaffen van het eigen risico gevorderd, en welke amendementen zijn erop ingediend?",
+    "verwacht": "tweede-kamer",
+    "soort": "raak"
+  },
+  {
+    "id": "tk-raak-07",
+    "vraag": "Welke schriftelijke vragen aan de staatssecretaris van Financiën zijn nog niet beantwoord?",
+    "verwacht": "tweede-kamer",
+    "soort": "raak"
+  },
+  {
+    "id": "tk-raak-08",
+    "vraag": "Wie zitten er in de commissie voor Infrastructuur en Waterstaat, en waarover vergadert die volgende week?",
+    "verwacht": "tweede-kamer",
+    "soort": "raak"
+  },
+  {
+    "id": "tk-raak-09",
+    "vraag": "Wat zei de ChristenUnie in het debat over de huurmarkt? Geef me de passages.",
+    "verwacht": "tweede-kamer",
+    "soort": "raak"
+  },
+  {
+    "id": "tk-raak-10",
+    "vraag": "Welke toezeggingen van ministers staan al heel lang open en zijn nog niet nagekomen?",
+    "verwacht": "tweede-kamer",
+    "soort": "raak"
+  },
+  {
+    "id": "tk-raak-11",
+    "vraag": "Which MPs have declared gifts or foreign trips paid for by third parties?",
+    "verwacht": "tweede-kamer",
+    "soort": "raak"
+  },
+  {
+    "id": "tk-raak-12",
+    "vraag": "Search parliamentary papers and debate records for every mention of care fraud since 2018.",
+    "verwacht": "tweede-kamer",
+    "soort": "raak"
+  },
+  {
+    "id": "tk-bijna-01",
+    "vraag": "Wat staat er precies in artikel 7:611 van het Burgerlijk Wetboek over goed werkgeverschap?",
+    "verwacht": "wetten",
+    "soort": "bijna"
+  },
+  {
+    "id": "tk-bijna-02",
+    "vraag": "Welke partij kreeg bij de gemeenteraadsverkiezingen van 2022 in Enschede de meeste stemmen?",
+    "verwacht": "overheid-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "tk-bijna-03",
+    "vraag": "Welke uitspraken zijn er in 2025 gepubliceerd over de Wet op de huurtoeslag?",
+    "verwacht": "rechtspraak",
+    "soort": "bijna"
+  },
+  {
+    "id": "tk-bijna-04",
+    "vraag": "Ik bereid een Kamerdebat voor over de woningnood: hoeveel nieuwbouwwoningen zijn er de afgelopen jaren per jaar opgeleverd?",
+    "verwacht": "cbs-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "tk-bijna-05",
+    "vraag": "How does the Dutch parliament actually work, and what is the difference between the Tweede Kamer and the Eerste Kamer?",
+    "verwacht": null,
+    "soort": "bijna"
+  },
+  {
+    "id": "tk-bijna-06",
+    "vraag": "Hoe werkt het dat een wet eerst door de Kamer moet worden goedgekeurd? Leg het stap voor stap uit voor mijn werkstuk maatschappijleer.",
+    "verwacht": null,
+    "soort": "bijna"
+  },
+  {
+    "id": "tk-bijna-07",
+    "vraag": "Welke partijen zitten er momenteel in de Belgische Kamer van volksvertegenwoordigers en hoeveel zetels heeft N-VA?",
+    "verwacht": null,
+    "soort": "bijna"
+  },
+  {
+    "id": "tk-bijna-08",
+    "vraag": "How many car break-ins were registered in Rotterdam last year? Parliament keeps debating police funding, so I want the number.",
+    "verwacht": "politie-data",
+    "soort": "bijna"
+  }
+]

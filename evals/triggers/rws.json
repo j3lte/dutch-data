@@ -1,0 +1,122 @@
+[
+  {
+    "id": "rws-raak-01",
+    "vraag": "Hoe warm is het zeewater bij Scheveningen op dit moment?",
+    "verwacht": "rws",
+    "soort": "raak"
+  },
+  {
+    "id": "rws-raak-02",
+    "vraag": "Hoeveel verkeersongevallen met dodelijke afloop werden er in 2023 in Noord-Brabant geregistreerd?",
+    "verwacht": "rws",
+    "soort": "raak"
+  },
+  {
+    "id": "rws-raak-03",
+    "vraag": "Wat was de hoogste gelfhoogte die bij Europlatform vorig jaar is gemeten?",
+    "verwacht": "rws",
+    "soort": "raak"
+  },
+  {
+    "id": "rws-raak-04",
+    "vraag": "Wie beheert de N36 en welk stuk van de weg is van wie?",
+    "verwacht": "rws",
+    "soort": "raak"
+  },
+  {
+    "id": "rws-raak-05",
+    "vraag": "Hoe hard mag je rijden op de A27 ter hoogte van km 30, en geldt dat de hele dag?",
+    "verwacht": "rws",
+    "soort": "raak"
+  },
+  {
+    "id": "rws-raak-06",
+    "vraag": "Hoeveel tunnels en viaducten beheert Rijkswaterstaat langs de A2?",
+    "verwacht": "rws",
+    "soort": "raak"
+  },
+  {
+    "id": "rws-raak-07",
+    "vraag": "Kan ik zondag door de Krammersluizen varen, en tot hoe laat wordt er bediend?",
+    "verwacht": "rws",
+    "soort": "raak"
+  },
+  {
+    "id": "rws-raak-08",
+    "vraag": "Zijn er op dit moment stremmingen voor de scheepvaart op het Amsterdam-Rijnkanaal?",
+    "verwacht": "rws",
+    "soort": "raak"
+  },
+  {
+    "id": "rws-raak-09",
+    "vraag": "Hoe vaak was de afvoer van de Maas bij Eijsden vorig jaar hoger dan 1000 kubieke meter per seconde?",
+    "verwacht": "rws",
+    "soort": "raak"
+  },
+  {
+    "id": "rws-raak-10",
+    "vraag": "Op welke rijksweg zijn in 2023 de meeste ongevallen met alleen materiële schade geregistreerd?",
+    "verwacht": "rws",
+    "soort": "raak"
+  },
+  {
+    "id": "rws-raak-11",
+    "vraag": "At what time is high tide at Hoek van Holland tomorrow?",
+    "verwacht": "rws",
+    "soort": "raak"
+  },
+  {
+    "id": "rws-raak-12",
+    "vraag": "Which lifting bridges and locks does Rijkswaterstaat manage within 10 km of Zwolle?",
+    "verwacht": "rws",
+    "soort": "raak"
+  },
+  {
+    "id": "rws-bijna-01",
+    "vraag": "Hoe lang is de file op de A4 richting Den Haag op dit moment?",
+    "verwacht": "ndw",
+    "soort": "bijna"
+  },
+  {
+    "id": "rws-bijna-02",
+    "vraag": "Staat de Botlekbrug op dit moment open voor een schip?",
+    "verwacht": "ndw",
+    "soort": "bijna"
+  },
+  {
+    "id": "rws-bijna-03",
+    "vraag": "Hoeveel neerslag is er vorige maand gemeten bij het KNMI-station in Zeeland dat het dichtst bij Vlissingen ligt?",
+    "verwacht": "overheid-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "rws-bijna-04",
+    "vraag": "Hoe is de luchtkwaliteit in Rotterdam-Zuid op dit moment, wat is de stikstofdioxideconcentratie?",
+    "verwacht": "overheid-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "rws-bijna-05",
+    "vraag": "Wat bepaalt het Reglement verkeersregels en verkeerstekens over de maximumsnelheid binnen de bebouwde kom?",
+    "verwacht": "wetten",
+    "soort": "bijna"
+  },
+  {
+    "id": "rws-bijna-06",
+    "vraag": "Wat zijn de bedieningstijden van de sluizen op het Albertkanaal in Vlaanderen?",
+    "verwacht": null,
+    "soort": "bijna"
+  },
+  {
+    "id": "rws-bijna-07",
+    "vraag": "Hoe maak ik zeebaars uit de oven met citroen en venkel?",
+    "verwacht": null,
+    "soort": "bijna"
+  },
+  {
+    "id": "rws-bijna-08",
+    "vraag": "How does a ship lock actually work, and why do the gates never open at the same time?",
+    "verwacht": null,
+    "soort": "bijna"
+  }
+]

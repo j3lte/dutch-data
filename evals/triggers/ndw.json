@@ -1,0 +1,122 @@
+[
+  {
+    "id": "ndw-raak-01",
+    "vraag": "Is er nu file op de A58 tusen Tilburg en Breda?",
+    "verwacht": "ndw",
+    "soort": "raak"
+  },
+  {
+    "id": "ndw-raak-02",
+    "vraag": "Welke weg in Noord-Holland heeft op dit moment de meeste file, en hoeveel kilometer is dat?",
+    "verwacht": "ndw",
+    "soort": "raak"
+  },
+  {
+    "id": "ndw-raak-03",
+    "vraag": "Zijn er op dit moment ongelukken of pechgevallen op de N35?",
+    "verwacht": "ndw",
+    "soort": "raak"
+  },
+  {
+    "id": "ndw-raak-04",
+    "vraag": "Wat laten de matrixborden op de A28 bij Zwolle nu zien, is er een rijstrook dicht?",
+    "verwacht": "ndw",
+    "soort": "raak"
+  },
+  {
+    "id": "ndw-raak-05",
+    "vraag": "Wordt er op dit moment ergens op de A2 een snelheidsbeperking getoond op de borden boven de weg?",
+    "verwacht": "ndw",
+    "soort": "raak"
+  },
+  {
+    "id": "ndw-raak-06",
+    "vraag": "Welke bruggen bij Gouda gaan vanmiddag nog open voor schepen?",
+    "verwacht": "ndw",
+    "soort": "raak"
+  },
+  {
+    "id": "ndw-raak-07",
+    "vraag": "Welke wegwerkzaamheden staan er het komende weekend gepland op de A12?",
+    "verwacht": "ndw",
+    "soort": "raak"
+  },
+  {
+    "id": "ndw-raak-08",
+    "vraag": "Welke evenementen met verkeershinder staan er volgende maand gepland rond Arnhem?",
+    "verwacht": "ndw",
+    "soort": "raak"
+  },
+  {
+    "id": "ndw-raak-09",
+    "vraag": "Waar op de A1 rijden auto's op dit moment langzamer dan normaal, en hoeveel minuten vertraging is dat?",
+    "verwacht": "ndw",
+    "soort": "raak"
+  },
+  {
+    "id": "ndw-raak-10",
+    "vraag": "Hoeveel kilometer file staat er nu in totaal in Nederland?",
+    "verwacht": "ndw",
+    "soort": "raak"
+  },
+  {
+    "id": "ndw-raak-11",
+    "vraag": "Is there an accident or a broken-down car on the A4 near Schiphol right now?",
+    "verwacht": "ndw",
+    "soort": "raak"
+  },
+  {
+    "id": "ndw-raak-12",
+    "vraag": "Are there any roadworks in the province of Utrecht I should know about today?",
+    "verwacht": "ndw",
+    "soort": "raak"
+  },
+  {
+    "id": "ndw-bijna-01",
+    "vraag": "Hoeveel verkeersongevallen met doden waren er in 2023 op Rijkswegen in Gelderland?",
+    "verwacht": "rws",
+    "soort": "bijna"
+  },
+  {
+    "id": "ndw-bijna-02",
+    "vraag": "Wie beheert het stuk van de A50 bij Apeldoorn en tot welk kilometer loopt dat?",
+    "verwacht": "rws",
+    "soort": "bijna"
+  },
+  {
+    "id": "ndw-bijna-03",
+    "vraag": "Tot hoe laat wordt de Prinses Irenesluis op zaterdag bediend?",
+    "verwacht": "rws",
+    "soort": "bijna"
+  },
+  {
+    "id": "ndw-bijna-04",
+    "vraag": "Welke datasets bestaan er over verkeersintensiteiten per meetlocatie, en hoe haal ik die op?",
+    "verwacht": "overheid-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "ndw-bijna-05",
+    "vraag": "Mag ik volgens de wet de vluchtstrook gebruiken bij file, en welk artikel regelt dat?",
+    "verwacht": "wetten",
+    "soort": "bijna"
+  },
+  {
+    "id": "ndw-bijna-06",
+    "vraag": "Hoe laat vertrekt de eerstvolgende intercity van Utrecht naar Zwolle, en is die vertraagd?",
+    "verwacht": null,
+    "soort": "bijna"
+  },
+  {
+    "id": "ndw-bijna-07",
+    "vraag": "Welke route raad je me aan van Eindhoven naar Groningen voor een dagje uit met de kinderen, liefst met een mooie omweg?",
+    "verwacht": null,
+    "soort": "bijna"
+  },
+  {
+    "id": "ndw-bijna-08",
+    "vraag": "Why do Dutch motorways have so many traffic jams compared to other countries?",
+    "verwacht": null,
+    "soort": "bijna"
+  }
+]

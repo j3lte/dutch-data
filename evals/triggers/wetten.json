@@ -1,0 +1,122 @@
+[
+  {
+    "id": "wet-raak-01",
+    "vraag": "Wat zegt artikel 8 van de Wegenverkeerswet over rijden onder invloed?",
+    "verwacht": "wetten",
+    "soort": "raak"
+  },
+  {
+    "id": "wet-raak-02",
+    "vraag": "Geef me de inhoudsopgave van de Wet op het financieel toezicht.",
+    "verwacht": "wetten",
+    "soort": "raak"
+  },
+  {
+    "id": "wet-raak-03",
+    "vraag": "Welke wet gaat over de huurbescherming van woonruimte?",
+    "verwacht": "wetten",
+    "soort": "raak"
+  },
+  {
+    "id": "wet-raak-04",
+    "vraag": "Hoe luidde artikel 1 van de Opiumwet op 1 januari 2015?",
+    "verwacht": "wetten",
+    "soort": "raak"
+  },
+  {
+    "id": "wet-raak-05",
+    "vraag": "Wat is de tekst van het tweede lid van artikel 12 van de Grondwet?",
+    "verwacht": "wetten",
+    "soort": "raak"
+  },
+  {
+    "id": "wet-raak-06",
+    "vraag": "Staat het Besluit kinderopvang nog in werking, en wat staat er in artikel 2?",
+    "verwacht": "wetten",
+    "soort": "raak"
+  },
+  {
+    "id": "wet-raak-07",
+    "vraag": "Wat regelt artikel 2.1 van de Regeling zorgverzekering?",
+    "verwacht": "wetten",
+    "soort": "raak"
+  },
+  {
+    "id": "wet-raak-08",
+    "vraag": "Wat staat er in artikle 300 Sr over mishandeling?",
+    "verwacht": "wetten",
+    "soort": "raak"
+  },
+  {
+    "id": "wet-raak-09",
+    "vraag": "Welke artikelen van de Awb bevatten het woord bezwaarschrift?",
+    "verwacht": "wetten",
+    "soort": "raak"
+  },
+  {
+    "id": "wet-raak-10",
+    "vraag": "What does article 6 of the Dutch Constitution say about freedom of religion?",
+    "verwacht": "wetten",
+    "soort": "raak"
+  },
+  {
+    "id": "wet-raak-11",
+    "vraag": "Show me the current text of article 3 of the Vreemdelingenwet 2000.",
+    "verwacht": "wetten",
+    "soort": "raak"
+  },
+  {
+    "id": "wet-raak-12",
+    "vraag": "Is de Wet op de lijkbezorging nog van kracht, en wanneer is die voor het laatst gewijzigd?",
+    "verwacht": "wetten",
+    "soort": "raak"
+  },
+  {
+    "id": "wet-bijna-01",
+    "vraag": "Hoe verliep de behandeling van het wetsvoorstel over vaste huurcontracten in de Tweede Kamer, en welke fracties stemden voor?",
+    "verwacht": "tweede-kamer",
+    "soort": "bijna"
+  },
+  {
+    "id": "wet-bijna-02",
+    "vraag": "Which amendments were submitted to the Climate Act bill, and how did the parties vote on them?",
+    "verwacht": "tweede-kamer",
+    "soort": "bijna"
+  },
+  {
+    "id": "wet-bijna-03",
+    "vraag": "Hoe heeft de Hoge Raad artikel 7:611 BW over goed werkgeverschap in de praktijk toegepast?",
+    "verwacht": "rechtspraak",
+    "soort": "bijna"
+  },
+  {
+    "id": "wet-bijna-04",
+    "vraag": "Wat bepaalt de Algemene Plaatselijke Verordening van Delft over het plaatsen van terrasstoelen?",
+    "verwacht": "overheid-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "wet-bijna-05",
+    "vraag": "Wat is de maximumsnelheid op de A28 ter hoogte van kilometerpaal 120?",
+    "verwacht": "rws",
+    "soort": "bijna"
+  },
+  {
+    "id": "wet-bijna-06",
+    "vraag": "Wat staat er in artikel 6 van de AVG over de grondslagen voor gegevensverwerking?",
+    "verwacht": null,
+    "soort": "bijna"
+  },
+  {
+    "id": "wet-bijna-07",
+    "vraag": "Wat is eigenlijk het verschil tussen een wet in formele zin, een algemene maatregel van bestuur en een gemeentelijke verordening? Leg het in grote lijnen uit.",
+    "verwacht": null,
+    "soort": "bijna"
+  },
+  {
+    "id": "wet-bijna-08",
+    "vraag": "What does Belgian law say about the notice period when an employer dismisses someone?",
+    "verwacht": null,
+    "soort": "bijna"
+  }
+]

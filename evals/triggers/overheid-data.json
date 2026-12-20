@@ -1,0 +1,122 @@
+[
+  {
+    "id": "ovh-raak-01",
+    "vraag": "Hoeveel auto's van het merk Volvo kregen in 2024 hun eerste toelating in Nederland?",
+    "verwacht": "overheid-data",
+    "soort": "raak"
+  },
+  {
+    "id": "ovh-raak-02",
+    "vraag": "Welke datasets bestaan er over speeltuinen bij gemeenten, en via welke API kan ik ze ophalen?",
+    "verwacht": "overheid-data",
+    "soort": "raak"
+  },
+  {
+    "id": "ovh-raak-03",
+    "vraag": "Waar kan ik historische uurmetingen van de temperatuur in De Bilt downloaden, en met welke API?",
+    "verwacht": "overheid-data",
+    "soort": "raak"
+  },
+  {
+    "id": "ovh-raak-04",
+    "vraag": "Hoe haal ik de actuele fijnstofwaarden van een Luchtmeetnet-station via een API op?",
+    "verwacht": "overheid-data",
+    "soort": "raak"
+  },
+  {
+    "id": "ovh-raak-05",
+    "vraag": "Welke Woo-besluiten heeft het ministerie van Defensie over drones gepubliceerd?",
+    "verwacht": "overheid-data",
+    "soort": "raak"
+  },
+  {
+    "id": "ovh-raak-06",
+    "vraag": "Welke Europese aanbestedignen voor schoonmaak heeft de gemeente Eindhoven openstaan?",
+    "verwacht": "overheid-data",
+    "soort": "raak"
+  },
+  {
+    "id": "ovh-raak-07",
+    "vraag": "Waar vind ik de begroting van het ministerie van Onderwijs als open data, uitgesplitst per artikel?",
+    "verwacht": "overheid-data",
+    "soort": "raak"
+  },
+  {
+    "id": "ovh-raak-08",
+    "vraag": "Welke basisscholen in Friesland hebben minder dan 100 leerlingen?",
+    "verwacht": "overheid-data",
+    "soort": "raak"
+  },
+  {
+    "id": "ovh-raak-09",
+    "vraag": "Wat was de opkomst in Leiden bij de gemeenteraadsverkiezingen van 2022?",
+    "verwacht": "overheid-data",
+    "soort": "raak"
+  },
+  {
+    "id": "ovh-raak-10",
+    "vraag": "Zoek raadsbesluiten van de gemeenteraad van Haarlem over windmolens.",
+    "verwacht": "overheid-data",
+    "soort": "raak"
+  },
+  {
+    "id": "ovh-raak-11",
+    "vraag": "How can I search the Staatscourant for announcements about subsidies programmatically?",
+    "verwacht": "overheid-data",
+    "soort": "raak"
+  },
+  {
+    "id": "ovh-raak-12",
+    "vraag": "Which API gives cadastral parcels and building addresses for a given street in the Netherlands?",
+    "verwacht": "overheid-data",
+    "soort": "raak"
+  },
+  {
+    "id": "ovh-bijna-01",
+    "vraag": "Welk deel van de bevolking van Leiden is ouder dan 65, volgens de CBS-statistieken?",
+    "verwacht": "cbs-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "ovh-bijna-02",
+    "vraag": "Hoe hoog staat de Rijn nu bij Lobith?",
+    "verwacht": "rws",
+    "soort": "bijna"
+  },
+  {
+    "id": "ovh-bijna-03",
+    "vraag": "Wat staat er in artikel 5 van de Wet open overheid over de openbaarmaking van informatie?",
+    "verwacht": "wetten",
+    "soort": "bijna"
+  },
+  {
+    "id": "ovh-bijna-04",
+    "vraag": "Welke schriftelijke Kamervragen zijn er gesteld over de uitvoering van de Woo?",
+    "verwacht": "tweede-kamer",
+    "soort": "bijna"
+  },
+  {
+    "id": "ovh-bijna-05",
+    "vraag": "Staan er nu wegwerkzaamheden op de A1 bij Apeldoorn?",
+    "verwacht": "ndw",
+    "soort": "bijna"
+  },
+  {
+    "id": "ovh-bijna-06",
+    "vraag": "Hoe schrijf ik een goede Woo-verzoekbrief aan een gemeente?",
+    "verwacht": null,
+    "soort": "bijna"
+  },
+  {
+    "id": "ovh-bijna-07",
+    "vraag": "Welke open data biedt het Duitse Kraftfahrt-Bundesamt over voertuigregistraties?",
+    "verwacht": null,
+    "soort": "bijna"
+  },
+  {
+    "id": "ovh-bijna-08",
+    "vraag": "Hoe parse ik in TypeScript een CSV van een REST-endpoint en valideer ik de rijen met Zod?",
+    "verwacht": null,
+    "soort": "bijna"
+  }
+]

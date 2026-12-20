@@ -1,0 +1,122 @@
+[
+  {
+    "id": "rs-raak-01",
+    "vraag": "Welke vonnissen heeft rechtbank Rotterdam dit jaar gepubliceerd over een ontslag op staande voet?",
+    "verwacht": "rechtspraak",
+    "soort": "raak"
+  },
+  {
+    "id": "rs-raak-02",
+    "vraag": "Welke recente uitspraken van het gerechtshof Den Haag gaan over belastingrecht?",
+    "verwacht": "rechtspraak",
+    "soort": "raak"
+  },
+  {
+    "id": "rs-raak-03",
+    "vraag": "Geef me alleen het dictum van ECLI:NL:GHAMS:2022:3041.",
+    "verwacht": "rechtspraak",
+    "soort": "raak"
+  },
+  {
+    "id": "rs-raak-04",
+    "vraag": "Hoeveel uitspraken over omgevingsrecht staan er in 2024 op rechtspraak.nl?",
+    "verwacht": "rechtspraak",
+    "soort": "raak"
+  },
+  {
+    "id": "rs-raak-05",
+    "vraag": "Is tegen het vonnis in ECLI:NL:RBAMS:2021:4321 hoger beroep ingesteld, en wat deed de Hoge Raad daarmee?",
+    "verwacht": "rechtspraak",
+    "soort": "raak"
+  },
+  {
+    "id": "rs-raak-06",
+    "vraag": "Welke ECLI hoort bij het oude LJN-nummer BZ3472?",
+    "verwacht": "rechtspraak",
+    "soort": "raak"
+  },
+  {
+    "id": "rs-raak-07",
+    "vraag": "Welke nevenfuncties heeft de president van de rechtbank Noord-Nederland?",
+    "verwacht": "rechtspraak",
+    "soort": "raak"
+  },
+  {
+    "id": "rs-raak-08",
+    "vraag": "Welke conclusies heeft de advocaat-generaal bij de Hoge Raad vorig jaar genomen in belastingzaken?",
+    "verwacht": "rechtspraak",
+    "soort": "raak"
+  },
+  {
+    "id": "rs-raak-09",
+    "vraag": "Wat heeft de rechter in Utrecht het laatste halfjaar beslist over huurverhogingen?",
+    "verwacht": "rechtspraak",
+    "soort": "raak"
+  },
+  {
+    "id": "rs-raak-10",
+    "vraag": "Welke uitspaken zijn er van de Centrale Raad van Beroep over de Participatiewet?",
+    "verwacht": "rechtspraak",
+    "soort": "raak"
+  },
+  {
+    "id": "rs-raak-11",
+    "vraag": "Show me the latest Supreme Court rulings on data protection.",
+    "verwacht": "rechtspraak",
+    "soort": "raak"
+  },
+  {
+    "id": "rs-raak-12",
+    "vraag": "How many rulings did the courts of appeal publish in 2023, broken down by court?",
+    "verwacht": "rechtspraak",
+    "soort": "raak"
+  },
+  {
+    "id": "rs-bijna-01",
+    "vraag": "Hoeveel strafzaken hebben de strafrechters de afgelopen jaren per jaar afgedaan, en in hoeveel zaken volgde een veroordeling? Ik zoek de statistiek, geen losse vonnissen.",
+    "verwacht": "cbs-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "rs-bijna-02",
+    "vraag": "Wat staat er in artikel 3:40 van het Burgerlijk Wetboek over nietigheid van rechtshandelingen?",
+    "verwacht": "wetten",
+    "soort": "bijna"
+  },
+  {
+    "id": "rs-bijna-03",
+    "vraag": "Has the bill banning conversion therapy already passed the Senate?",
+    "verwacht": "tweede-kamer",
+    "soort": "bijna"
+  },
+  {
+    "id": "rs-bijna-04",
+    "vraag": "Hoeveel gevallen van zware mishandeling zijn er vorig jaar in Breda geregistreerd?",
+    "verwacht": "politie-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "rs-bijna-05",
+    "vraag": "Welke Woo-besluiten heeft het ministerie van Justitie en Veiligheid over de Raad voor de rechtspraak openbaar gemaakt?",
+    "verwacht": "overheid-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "rs-bijna-06",
+    "vraag": "Hoe begin ik zelf een procedure bij de kantonrechter om een achterstallige betaling te vorderen?",
+    "verwacht": null,
+    "soort": "bijna"
+  },
+  {
+    "id": "rs-bijna-07",
+    "vraag": "Schrijf een spannende rechtszaalscène waarin een advocaat zijn slotpleidooi houdt.",
+    "verwacht": null,
+    "soort": "bijna"
+  },
+  {
+    "id": "rs-bijna-08",
+    "vraag": "Which ECLI-numbered rulings has the German Bundesgerichtshof published on data protection this year?",
+    "verwacht": null,
+    "soort": "bijna"
+  }
+]
