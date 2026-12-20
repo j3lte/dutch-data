@@ -1287,6 +1287,30 @@
     ]
   },
   {
+    "id": "task-mix-08",
+    "vraag": "Ik wil een choropleth maken van het aantal inwoners per gemeente in 2025. Geef de URL van een GeoJSON-bestand met de gemeentegrenzen van 2025 en zeg op welk veld je de CBS-cijfers koppelt.",
+    "skills": [
+      "dutch-data"
+    ],
+    "expect": {
+      "ids": [
+        "/cartomap\\.github\\.io\\/nl\\/(wgs84|rd)\\/gemeente_2025\\.(geo|topo)json[\\s\\S]*statcode|statcode[\\s\\S]*cartomap\\.github\\.io\\/nl\\/(wgs84|rd)\\/gemeente_2025\\.(geo|topo)json/i"
+      ],
+      "tools": [
+        "dutch_data_map"
+      ]
+    },
+    "check": [
+      [
+        "map",
+        "get",
+        "gemeente",
+        "--year",
+        "2025"
+      ]
+    ]
+  },
+  {
     "id": "task-ovh-04",
     "vraag": "Welke kleur komt het vaakst voor bij de Tesla-personenauto's in het kentekenregister van de RDW, en hoeveel van die auto's hebben die kleur?",
     "skills": [

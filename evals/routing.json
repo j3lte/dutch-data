@@ -1261,5 +1261,55 @@
       "wetten_text",
       "politie_nuisance"
     ]
+  },
+  {
+    "id": "route-122",
+    "vraag": "Ik wil alle Nederlandse gemeenten op een kaart tekenen. Welk bestand met de omtrekken kan ik daarvoor in GeoJSON-vorm gebruiken?",
+    "skills": [
+      "dutch-data"
+    ],
+    "eerste_tool": [
+      "dutch_data_map"
+    ]
+  },
+  {
+    "id": "route-123",
+    "vraag": "I'm building a D3 map and need the Dutch provinces as TopoJSON. Where do I get that file?",
+    "skills": [
+      "dutch-data"
+    ],
+    "eerste_tool": [
+      "dutch_data_map"
+    ]
+  },
+  {
+    "id": "route-124",
+    "vraag": "Voor welke regio-indelingen bestaat er een grenzenkaart? Denk aan veiligheidsregio's, GGD-regio's en dat soort verbanden.",
+    "skills": [
+      "dutch-data"
+    ],
+    "eerste_tool": [
+      "dutch_data_map"
+    ]
+  },
+  {
+    "id": "route-125",
+    "vraag": "Ik moet arbeidsmarktregio's van 2020 inkleuren op een kaart. Heb je daar een bestand voor?",
+    "skills": [
+      "dutch-data"
+    ],
+    "eerste_tool": [
+      "dutch_data_map"
+    ]
+  },
+  {
+    "id": "route-126",
+    "vraag": "I want to draw the outlines of every Dutch neighbourhood on a Leaflet map. Which file has them?",
+    "skills": [
+      "dutch-data"
+    ],
+    "eerste_tool": [
+      "dutch_data_map"
+    ]
   }
 ]

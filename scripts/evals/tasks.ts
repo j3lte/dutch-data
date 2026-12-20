@@ -108,6 +108,11 @@ function checkExpect(where: string, e: unknown, tools: ReadonlySet<string>): str
   return out;
 }
 
+/** What a `check` argv may start with: a source id, or a top-level CLI command that is no source (`map`). */
+function checkCommands(): ReadonlySet<string> {
+  return new Set([...registrySourceIds(), "map"]);
+}
+
 function checkCheck(where: string, check: unknown, sourceIds: ReadonlySet<string>): string[] {
   if (!Array.isArray(check) || check.length === 0) return [`${where}: check must be a non-empty array of argv arrays`];
   const out: string[] = [];
@@ -169,7 +174,7 @@ export function loadTasks(root: string, others: readonly Plain[]): LoadedTasks {
   const { data, error } = readJson(file);
   if (error) return { tasks: [], errors: [error] };
   const known = pluginSkillNames(root);
-  const problems = validateTasks(data, known, registryToolNames(), registrySourceIds());
+  const problems = validateTasks(data, known, registryToolNames(), checkCommands());
   const errors = problems.map((p) => `evals/tasks.json: ${p}`);
   if (problems.length > 0) return { tasks: [], errors };
   const tasks = data as TaskCase[];
