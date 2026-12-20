@@ -216,6 +216,35 @@ describe("matchCategories: compounds and nearest titles", () => {
     }
   });
 
+  describe("word rule: every spec word starts a title word", () => {
+    const WITH_MOTOR = [
+      ...REAL,
+      { Key: "1.2.1", Title: "1.2.1 Diefstal uit/vanaf motorvoertuigen" },
+      { Key: "1.2.2", Title: "1.2.2 Diefstal van motorvoertuigen" },
+    ];
+
+    test.each([
+      ["diefstal uit motorvoertuig", ["1.2.1"]],
+      ["uit of vanaf motorvoertuig", ["1.2.1"]],
+      ["diefstal uit of vanaf motorvoertuigen", ["1.2.1"]],
+      ["Motorvoertuigen vanaf", ["1.2.1"]],
+    ])("%j", (spec, want) => {
+      expect(matchCategories(WITH_MOTOR, spec).map((x) => x.Key)).toEqual(want);
+    });
+
+    test("a title substring still returns several (unchanged)", () => {
+      expect(matchCategories(WITH_MOTOR, "diefstal").length).toBeGreaterThan(1);
+    });
+
+    test("words that fit two titles fall through to the error", () => {
+      expect(() => matchCategories(WITH_MOTOR, "diefstal motorvoertuig")).toThrow(ToolInputError);
+    });
+
+    test("a spec of only short words is no match", () => {
+      expect(() => matchCategories(WITH_MOTOR, "of en")).toThrow(ToolInputError);
+    });
+  });
+
   test("nothing near: only the existing hint", () => {
     try {
       matchCategories(REAL, "ruimtevaart");

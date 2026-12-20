@@ -21,6 +21,7 @@ const FAKE: Source = {
   defaultTtlSeconds: 60,
   tools: [
     echoTool("cbs_table_info", Schema.Struct({ table: str("Table."), all: optBool("All.") })),
+    echoTool("cbs_population", Schema.Struct({ regions: strList("Regions.") })),
     echoTool("rechtspraak_ruling", Schema.Struct({ ecli: strList("ECLIs.") })),
   ],
 };
@@ -64,6 +65,17 @@ for (const [label, protocols] of [
           expect(textOf(r.content)).toContain("table");
           expect(textOf(r.content)).toContain("85036NED");
           expect(textOf(r.content)).not.toContain("id:");
+        }),
+      ));
+
+    test("cbs_population {region}: handled as regions", () =>
+      runTest(
+        Effect.gen(function* () {
+          const r = yield* (yield* client(protocols, FAKE_LIST)).callTool({ name: "cbs_population", arguments: { region: "Zwolle" } });
+          expect(r.isError).toBe(false);
+          expect(textOf(r.content)).toContain("regions[1]:");
+          expect(textOf(r.content)).toContain("Zwolle");
+          expect(textOf(r.content)).not.toContain("region:");
         }),
       ));
 

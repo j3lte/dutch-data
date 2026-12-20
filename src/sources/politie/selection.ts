@@ -189,6 +189,23 @@ function builtFrom(rest: string, words: readonly string[], used: number, count: 
   return words.some((w, i) => !(used & (1 << i)) && rest.startsWith(w) && builtFrom(rest.slice(w.length), words, used | (1 << i), count + 1));
 }
 
+/** The words of a spec, as title words are: lower case, split on non-alphanumerics, "of"/"en" dropped. */
+function specWords(spec: string): string[] {
+  return norm(spec).split(WORD_SPLIT).filter((w) => w.length >= MIN_WORD);
+}
+
+/**
+ * The one category in whose title every spec word starts a title word ("diefstal uit motorvoertuig" against
+ * "Diefstal uit/vanaf motorvoertuigen"): a client rarely repeats the exact title. None when zero or several fit.
+ */
+function wordMatch(titles: readonly TitleWords[], spec: string): DimItem | undefined {
+  const wanted = specWords(spec);
+  if (!wanted.length) return undefined;
+  // titles (~60) × words (a handful each): small constants on both sides
+  const fits = titles.filter((t) => wanted.every((w) => t.words.some((tw) => tw.startsWith(w))));
+  return fits.length === 1 ? fits[0]?.x : undefined;
+}
+
 /** The one category whose title words make up the spec in any order ("woninginbraak"); none when zero or several fit. */
 function compoundMatch(titles: readonly TitleWords[], spec: string): DimItem | undefined {
   const folded = fold(spec);
@@ -233,14 +250,17 @@ export function matchCategories(all: readonly DimItem[], spec: string | undefine
   return [...out.values()];
 }
 
-/** One spec that is no code: a code prefix, a title fragment, else a compound of title words; none is an error. */
+/** One spec that is no code: a code prefix, a title fragment, else title-word prefixes, else a compound of title words; none is an error. */
 function matchSpec(all: readonly DimItem[], titles: readonly { x: DimItem; n: string }[], s: string): DimItem[] {
   const byPrefix = CODE_PREFIX.test(s) ? all.filter((x) => x.Key.startsWith(`${s}.`)) : [];
   if (byPrefix.length) return byPrefix;
   const n = norm(s);
   const byTitle = titles.filter((t) => t.n.includes(n)).map((t) => t.x);
   if (byTitle.length) return byTitle;
-  const compound = compoundMatch(titleWords(titles), s);
+  const words = titleWords(titles);
+  const byWords = wordMatch(words, s);
+  if (byWords) return [byWords];
+  const compound = compoundMatch(words, s);
   if (compound) return [compound];
   throw noCategory(titles, s);
 }

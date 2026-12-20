@@ -28,6 +28,32 @@ describe("normalizeArgs", () => {
     expect(normalizeArgs(schema, input)).toEqual(expected);
   });
 
+  describe("guessed names", () => {
+    const regions = inputJsonSchema(Schema.Struct({ regions: optStrList("Regions.") }));
+    const period = inputJsonSchema(Schema.Struct({ period: optStr("Period.") }));
+    const odata = inputJsonSchema(Schema.Struct({ where: optStr("Where."), select: optStr("Select.") }));
+    const locatie = inputJsonSchema(Schema.Struct({ locatie: optStr("Place.") }));
+    const location = inputJsonSchema(Schema.Struct({ location: optStr("Place.") }));
+    const both = inputJsonSchema(Schema.Struct({ region: optStr("R."), regions: optStrList("Rs.") }));
+
+    test.each<[string, unknown, unknown, unknown]>([
+      ["region -> regions (single wrapped)", regions, { region: "Zwolle" }, { regions: ["Zwolle"] }],
+      ["year -> period (string)", period, { year: "2024" }, { period: "2024" }],
+      ["year as a number on a string period stays", period, { year: 2024 }, { year: 2024 }],
+      ["$where -> where", odata, { $where: "a = 1" }, { where: "a = 1" }],
+      ["$select -> select", odata, { $select: "a" }, { select: "a" }],
+      ["location -> locatie", locatie, { location: "Zwolle" }, { locatie: "Zwolle" }],
+      ["locatie -> location", location, { locatie: "Zwolle" }, { location: "Zwolle" }],
+      ["both region and regions: no alias applies", both, { region: "x" }, { region: "x" }],
+    ])("%s", (_, schema, input, expected) => {
+      expect(normalizeArgs(schema, input)).toEqual(expected);
+    });
+
+    test("year with a number names period in the hint", () => {
+      expect(paramHints(period, { year: 2024 })).toEqual(["`year` is not a parameter of this tool. Did you mean `period`?"]);
+    });
+  });
+
   test("an alias for a list property wraps the renamed single value", () => {
     const schema = inputJsonSchema(Schema.Struct({ document: strList("Docs.") }));
     expect(normalizeArgs(schema, { id: "d1" })).toEqual({ document: ["d1"] });
