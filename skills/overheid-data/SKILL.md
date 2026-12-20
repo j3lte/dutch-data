@@ -127,6 +127,7 @@ paste a key into the chat. RDW needs no key (an app token would only raise the r
 
 ## Then
 
+- Boundary map file (GeoJSON/TopoJSON URL of gemeenten, provincies, wijken, buurten, other CBS regions) → `dutch_data_map`, not PDOK.
 - Covered by a sibling → switch to its tools (cbs_* for cbs-data: CBS StatLine statistics; politie_* for
   politie-data: crime figures, wanted/missing persons; tk_* for tweede-kamer: votes, motions, MPs, parliamentary
   papers; rechtspraak_* for rechtspraak: court rulings by ECLI); don't hand-roll queries against those APIs.

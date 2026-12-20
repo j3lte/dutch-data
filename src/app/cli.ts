@@ -397,8 +397,10 @@ function takeDownload(args: readonly string[]): { rest: string[]; file: string |
     if (a === "--download") {
       file = args[++i];
       if (file === undefined || file.startsWith("--")) throw new CliError({ message: "--download needs a file name" });
-    } else if (a.startsWith("--download=")) file = a.slice("--download=".length);
-    else rest.push(a);
+    } else if (a.startsWith("--download=")) {
+      file = a.slice("--download=".length);
+      if (file === "") throw new CliError({ message: "--download needs a file name" });
+    } else rest.push(a);
   }
   return { rest, file };
 }

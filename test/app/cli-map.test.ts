@@ -123,6 +123,10 @@ describe("dutch-data map --download", () => {
     expect(e.message).toContain("cannot write");
   });
 
+  test("--download= with an empty value", async () => {
+    expect((await fails(["gemeente", "--download="])).message).toBe("--download needs a file name");
+  });
+
   test("--download without a value", async () => {
     expect((await fails(["gemeente", "--download"])).message).toContain("--download needs a file");
   });

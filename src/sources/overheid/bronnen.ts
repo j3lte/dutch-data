@@ -126,7 +126,7 @@ export const BRONNEN: readonly Bron[] = [
       "postcode", "geocoderen", "bag", "gebouw", "gebouwen", "pand", "panden", "bouwjaar", "perceel", "percelen", "kadaster",
       "bgt", "brt", "topografie", "luchtfoto", "wfs", "wms", "bestuurlijke",
     ],
-    skill: { naam: "politie-data", tools: "politie_*", voorbeelden: ["adres geocoderen naar buurtcode via de PDOK Locatieserver (bv. Damrak 1 Amsterdam)", "gemeente-, wijk- of buurtgrenzen als GeoJSON"] },
+    skill: { naam: "politie-data", tools: "politie_*", voorbeelden: ["adres geocoderen naar buurtcode via de PDOK Locatieserver (bv. Damrak 1 Amsterdam)", "buurtkaart met misdaadcijfers als GeoJSON"] },
     api: {
       type: "OGC API Features / WFS / WMS / Solr",
       basis: "https://api.pdok.nl/<beheerder>/<dataset>/ogc/v1 · https://service.pdok.nl/<beheerder>/<dataset>/wfs/v1_0",
