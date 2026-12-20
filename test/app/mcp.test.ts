@@ -292,12 +292,12 @@ describe("MCP toolkit", () => {
           }),
         ));
 
-      test("Review Focus 1: an extra unknown property is ignored, the call succeeds with defaults", () =>
+      test("an extra unknown property is refused with a hint (strict decoding, issue #90)", () =>
         runTest(
           Effect.gen(function* () {
             const r = yield* (yield* client(protocols)).callTool({ name: "fake_echo", arguments: { name: "a", bogus: 1 } });
-            expect(r.isError).toBe(false);
-            expect(texts(r.content)).toEqual(["name: a\nlimit: 20"]);
+            expect(r.isError).toBe(true);
+            expect(texts(r.content).join("\n")).toContain("`bogus` is not a parameter of this tool. Parameters: name, limit, level.");
           }),
         ));
 

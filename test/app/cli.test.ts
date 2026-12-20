@@ -164,6 +164,33 @@ describe("parseToolArgs", () => {
   });
 });
 
+describe("parseToolArgs: aliases and did-you-mean", () => {
+  const road = defineTool({
+    name: "rws_road",
+    description: "d",
+    parameters: Schema.Struct({ wegnummer: str("Road."), km: optInt("Km.") }),
+    readOnly: true,
+    handler: (i) => Effect.succeed(i),
+  });
+
+  test("a flag that is a parameter alias works as the parameter", () => {
+    expect(parseToolArgs(road, ["--road", "A13"])).toEqual({ wegnummer: "A13" });
+    expect(parseToolArgs(road, ["--weg=A13", "--km", "4"])).toEqual({ wegnummer: "A13", km: 4 });
+  });
+
+  test("an alias of a parameter the tool does not have stays an unknown flag", () => {
+    expect(() => parseToolArgs(fixture([]), ["--road", "A13"])).toThrow("unknown flag --road");
+  });
+
+  test("an unknown flag near a real one names it before the usage text", () => {
+    expect(() => parseToolArgs(road, ["--wegnumer", "A13"])).toThrow("unknown flag --wegnumer\nDid you mean --wegnummer?\n\n");
+  });
+
+  test("an unknown flag near nothing gets no suggestion", () => {
+    expect(() => parseToolArgs(road, ["--zzzzzz", "1"])).not.toThrow("Did you mean");
+  });
+});
+
 describe("runCli", () => {
   test("--full sets AppConfig.fullOutput for that one call, wherever it appears; without it, it stays off", async () => {
     const probe = defineTool({

@@ -1,0 +1,172 @@
+/**
+ * Forgiving input for a client that guesses parameter names (no skills loaded): a small alias table, applied to the
+ * raw input before decoding, and hints for the input the decoder still refuses. Pure and source-agnostic: it knows
+ * parameter names only, never a tool or a source.
+ *
+ * Cost: every pass walks the input's top-level keys once, and each key meets a handful of aliases and the tool's
+ * properties (a small constant), so the work is O(keys × properties), nothing quadratic in the input's size.
+ */
+import { isDeepStrictEqual } from "node:util";
+import { nearest } from "../lib/closest.ts";
+
+type Json = Record<string, unknown>;
+
+/** Canonical parameter name → the names a client tends to use for it. */
+export const PARAM_ALIASES: Readonly<Record<string, readonly string[]>> = {
+  table: ["id", "tableId", "table_id"],
+  wet: ["bwb_id", "bwbId", "bwb"],
+  zoekterm: ["query"],
+  wegnummer: ["road", "weg"],
+  question: ["query"],
+  id: ["name"],
+  document: ["id", "documentId"],
+  reference: ["document", "id"],
+};
+
+/** Alias → the canonical names that list it, built once. */
+const CANONICALS_OF: ReadonlyMap<string, readonly string[]> = (() => {
+  const index = new Map<string, string[]>();
+  for (const [canonical, aliases] of Object.entries(PARAM_ALIASES)) {
+    for (const alias of aliases) index.set(alias, [...(index.get(alias) ?? []), canonical]);
+  }
+  return index;
+})();
+
+/** An own key: a plain `in` would also match inherited names ("constructor"). */
+function has(o: Json, key: string): boolean {
+  return Object.hasOwn(o, key);
+}
+
+/** Every alias name in the table, once. */
+export const ALIAS_NAMES: readonly string[] = [...CANONICALS_OF.keys()];
+
+function isObject(v: unknown): v is Json {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+/** The schema and its `anyOf`/`oneOf` branches (as in enum-hint.ts). */
+function branches(schema: Json): Json[] {
+  const subs = [schema.anyOf, schema.oneOf].flatMap((b) => (Array.isArray(b) ? b.filter(isObject) : []));
+  return [schema, ...subs];
+}
+
+function typesOfBranch(branch: Json): string[] {
+  if (typeof branch.type === "string") return [branch.type];
+  if (Array.isArray(branch.type)) return branch.type.filter((t): t is string => typeof t === "string");
+  if (typeof branch.const === "string") return ["string"];
+  if (Array.isArray(branch.enum) && branch.enum.every((v) => typeof v === "string")) return ["string"];
+  return [];
+}
+
+/** Every JSON type the schema accepts, looking through unions. */
+function typesOf(schema: Json): Set<string> {
+  return new Set(branches(schema).flatMap(typesOfBranch));
+}
+
+function jsonType(value: unknown): string {
+  if (Array.isArray(value)) return "array";
+  if (value === null) return "null";
+  if (typeof value === "number") return "number";
+  return typeof value;
+}
+
+function acceptsType(types: ReadonlySet<string>, type: string): boolean {
+  return types.has(type) || (type === "number" && types.has("integer"));
+}
+
+/** The item schema of the first branch that is an array with a described `items`. */
+function itemsOf(schema: Json): Json | undefined {
+  for (const branch of branches(schema)) if (isObject(branch.items)) return branch.items;
+  return undefined;
+}
+
+/** The scalar type ("string" or "number") a single value may take for a list property, else undefined. */
+function listScalar(schema: Json): "string" | "number" | undefined {
+  if (!typesOf(schema).has("array")) return undefined;
+  const items = itemsOf(schema);
+  if (!items) return undefined;
+  const types = typesOf(items);
+  if (types.has("string")) return "string";
+  return acceptsType(types, "number") ? "number" : undefined;
+}
+
+/** True when `value` is a legal value of the property, or a single scalar of a list property's item type. */
+function fits(schema: Json, value: unknown): boolean {
+  const type = jsonType(value);
+  if (acceptsType(typesOf(schema), type)) return true;
+  return listScalar(schema) === type;
+}
+
+function propertiesOf(jsonSchema: unknown): Json | undefined {
+  if (!isObject(jsonSchema) || !isObject(jsonSchema.properties)) return undefined;
+  return Object.keys(jsonSchema.properties).length > 0 ? jsonSchema.properties : undefined;
+}
+
+/** The canonical names for `key` that the schema has as properties. */
+function targetsOf(key: string, properties: Json): readonly string[] {
+  return (CANONICALS_OF.get(key) ?? []).filter((c) => has(properties, c));
+}
+
+/** The one parameter among `names` that lists `key` as an alias, or undefined (none, or ambiguous). */
+export function aliasTarget(key: string, names: readonly string[]): string | undefined {
+  const targets = (CANONICALS_OF.get(key) ?? []).filter((c) => names.includes(c));
+  return targets.length === 1 ? targets[0] : undefined;
+}
+
+/** Rename or drop one unknown key when exactly one canonical parameter fits it; else leave it for the decoder. */
+function applyAlias(out: Json, key: string, properties: Json): void {
+  const targets = targetsOf(key, properties);
+  const canonical = targets[0];
+  const schema = canonical === undefined ? undefined : properties[canonical];
+  if (targets.length !== 1 || canonical === undefined || !isObject(schema) || !fits(schema, out[key])) return;
+  if (!has(out, canonical)) {
+    out[canonical] = out[key];
+    delete out[key];
+  } else if (isDeepStrictEqual(out[canonical], out[key])) delete out[key];
+}
+
+function wrapSingle(out: Json, properties: Json): void {
+  for (const [name, schema] of Object.entries(properties)) {
+    const value = out[name];
+    if (!isObject(schema) || value === undefined) continue;
+    const scalar = listScalar(schema);
+    if (scalar !== undefined && typeof value === scalar) out[name] = [value];
+  }
+}
+
+/**
+ * A copy of `input` with known aliases renamed to the tool's parameter, and a single string or number wrapped for a
+ * list parameter. A key stays as it is when it is ambiguous, its value does not fit, or the canonical parameter is
+ * also present with another value: strict decoding then refuses it and {@link paramHints} says why. Never mutates.
+ */
+export function normalizeArgs(jsonSchema: unknown, input: unknown): unknown {
+  const properties = propertiesOf(jsonSchema);
+  if (!properties || !isObject(input)) return input;
+  const out: Json = { ...input };
+  for (const key of Object.keys(input)) if (!has(properties, key)) applyAlias(out, key, properties);
+  wrapSingle(out, properties);
+  return out;
+}
+
+function quoted(names: readonly string[]): string {
+  return names.map((n) => `\`${n}\``).join(" or ");
+}
+
+function hintFor(key: string, input: Json, properties: Json): string {
+  const targets = targetsOf(key, properties);
+  const present = targets.find((c) => has(input, c));
+  if (present !== undefined) return `\`${key}\` is another name for \`${present}\`: send only \`${present}\`.`;
+  const names = Object.keys(properties);
+  const near = targets.length > 0 ? targets : nearest(key, names);
+  if (near.length > 0) return `\`${key}\` is not a parameter of this tool. Did you mean ${quoted(near)}?`;
+  return `\`${key}\` is not a parameter of this tool. Parameters: ${names.join(", ")}.`;
+}
+
+/** One short line per top-level input key that is no parameter of the tool. Nothing for a tool without properties. */
+export function paramHints(jsonSchema: unknown, input: unknown): string[] {
+  const properties = propertiesOf(jsonSchema);
+  if (!properties || !isObject(input)) return [];
+  return Object.keys(input)
+    .filter((key) => !has(properties, key))
+    .map((key) => hintFor(key, input, properties));
+}
