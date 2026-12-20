@@ -31,7 +31,11 @@ function tool(over: Partial<ToolDef> & Pick<ToolDef, "name" | "handler">): ToolD
 const echo = tool({
   name: "fake_echo",
   title: "Echo",
-  parameters: Schema.Struct({ name: str("A name."), limit: intDefault("How many.", 20, { min: 1, max: 100 }) }),
+  parameters: Schema.Struct({
+    name: str("A name."),
+    limit: intDefault("How many.", 20, { min: 1, max: 100 }),
+    level: optOneOf("Level.", ["nederland", "landsdeel", "gemeente"]),
+  }),
   handler: (input) => Effect.succeed(input),
 });
 
@@ -245,6 +249,21 @@ describe("MCP toolkit", () => {
           }),
         ));
 
+      test("a wrong enum value: the invalid-input tool error ends with a did-you-mean line", () =>
+        runTest(
+          Effect.gen(function* () {
+            const c = yield* client(protocols);
+            const r = yield* c.callTool({ name: "fake_echo", arguments: { name: "a", level: "Gemeente" } });
+            expect(r.isError).toBe(true);
+            const [text] = texts(r.content);
+            expect(text).toStartWith("Invalid parameters for tool 'fake_echo'");
+            expect(text).toEndWith('\nDid you mean "gemeente"?');
+            // a wrong type on another field: no hint
+            const typed = yield* c.callTool({ name: "fake_echo", arguments: { name: "a", level: "gemeente", limit: "ten" } });
+            expect(texts(typed.content).join("\n")).not.toContain("Did you mean");
+          }),
+        ));
+
       test("an overlong argument: an invalid-input tool error naming the argument and the limit, before the handler", () =>
         runTest(
           Effect.gen(function* () {
@@ -335,6 +354,26 @@ describe("MCP toolkit", () => {
         const error = yield* Effect.flip(c.callTool({ name: "fake_echo", arguments: { name: "a", limit: "ten" } }));
         expect(error.code).toBe(-32602);
         expect(error.message).toContain('"limit"');
+      }),
+    ));
+
+  test("wrong enum value before 2025-11-25: JSON-RPC -32602 with a did-you-mean line", () =>
+    runTest(
+      Effect.gen(function* () {
+        const c = yield* client(V2025_06);
+        const error = yield* Effect.flip(c.callTool({ name: "fake_echo", arguments: { name: "a", level: "Gemeente" } }));
+        expect(error.code).toBe(-32602);
+        expect(error.message).toContain('"level"');
+        expect(error.message).toEndWith('\nDid you mean "gemeente"?');
+      }),
+    ));
+
+  test("a handler's own failure is left alone", () =>
+    runTest(
+      Effect.gen(function* () {
+        const r = yield* (yield* client(V2025)).callTool({ name: "fake_fail", arguments: {} });
+        expect(r.isError).toBe(true);
+        expect(texts(r.content).join("\n")).not.toContain("Did you mean");
       }),
     ));
 

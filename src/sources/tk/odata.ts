@@ -27,6 +27,8 @@ export const ND = "Verwijderd eq false";
 export const TTL = {
   /** Current members / fracties / commissies: change a few times a year. */
   composition: 6 * 3600,
+  /** Fractie rows and the fractie names used at the votes, for resolving a typed name: a day. */
+  fractieNames: 86_400,
   /** Member → fractie map used to label commissie members. */
   fractieMap: 12 * 3600,
   /** Official-publication XML (kst-…): immutable once published. */

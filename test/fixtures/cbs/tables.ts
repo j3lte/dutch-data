@@ -310,7 +310,7 @@ export const KWB_2025: FakeTable = {
 
 // ---------- Gebieden in Nederland ----------
 
-const GEBIEDEN_ROWS: Record<string, Record<string, string | number>> = {
+export const GEBIEDEN_ROWS: Record<string, Record<string, string | number>> = {
   GM0344: { PV0001: "PV26", PV0002: "Utrecht", VR0001: "VR09", VR0002: "Utrecht", GG0001: "GG2514", GG0002: "GGD Regio Utrecht", INW: 378_000 },
   GM0307: { PV0001: "PV26", PV0002: "Utrecht", VR0001: "VR09", VR0002: "Utrecht", GG0001: "GG2514", GG0002: "GGD Regio Utrecht", INW: 160_000 },
   GM0363: { PV0001: "PV27", PV0002: "Noord-Holland", VR0001: "VR13", VR0002: "Amsterdam-Amstelland", GG0001: "GG3406", GG0002: "GGD Amsterdam", INW: 940_000 },
@@ -325,7 +325,7 @@ const GEBIEDEN_ROWS_2025: Record<string, Record<string, string | number>> = {
   GM0362: { ...(GEBIEDEN_ROWS.GM0362 as Record<string, string | number>), GG0001: "GG2514", GG0002: "GGD Regio Utrecht" },
 };
 
-function gebiedenTable(id: string, year: string, rows = GEBIEDEN_ROWS): FakeTable {
+export function gebiedenTable(id: string, year: string, rows = GEBIEDEN_ROWS, extra: readonly { id: string; title: string }[] = []): FakeTable {
   return {
     id,
     title: `Gebieden in Nederland ${year}`,
@@ -342,6 +342,7 @@ function gebiedenTable(id: string, year: string, rows = GEBIEDEN_ROWS): FakeTabl
           { id: "GM0363", title: "Amsterdam" },
           { id: "GM0362", title: "Amstelveen" },
           ...(rows.GM0999 ? [{ id: "GM0999", title: "Oud" }] : []),
+          ...extra,
         ],
       },
     ],

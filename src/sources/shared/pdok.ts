@@ -10,6 +10,7 @@ import { Upstream } from "../../core/http/upstream.ts";
 import { Memo } from "../../core/memo.ts";
 import { bboxOf, parseWkt, type Geometry } from "../../lib/geo.ts";
 import { qs } from "../../lib/odata.ts";
+import { norm, placeAlias } from "../../lib/text.ts";
 
 /** Which source asks: its cache file and stats, and the breaker key PDOK failures count against. */
 export interface PdokCaller {
@@ -282,14 +283,14 @@ const askArea = Effect.fn("shared.pdok.askArea")(function* (c: PdokCaller, q: st
   return j.response?.docs ?? [];
 });
 
-/** The display name without its type word and its ", gemeente, provincie" tail: "Gemeente Utrecht" → "utrecht". */
+/** The display name without its type word and its ", gemeente, provincie" tail, folded: "Gemeente Súdwest-Fryslân" → "sudwest-fryslan". */
 function bareName(d: AreaDoc): string {
-  return (d.weergavenaam.split(",")[0] ?? "").replace(TYPE_WORD, "").trim().toLowerCase();
+  return norm((d.weergavenaam.split(",")[0] ?? "").replace(TYPE_WORD, ""));
 }
 
 /** Rank key of a doc for query words (lower first): misses a word, not the exact name, type, server order. */
 function rankKey(d: AreaDoc, words: readonly string[], q: string, i: number): number[] {
-  const name = d.weergavenaam.toLowerCase();
+  const name = norm(d.weergavenaam);
   const misses = words.some((w) => !name.includes(w)) ? 1 : 0;
   return [misses, bareName(d) === q ? 0 : 1, TYPE_RANK[d.type ?? ""] ?? 5, i];
 }
@@ -301,7 +302,8 @@ function compareKeys(a: number[], b: number[]): number {
 
 /** The docs, most likely meant first (at most AREA_ROWS docs, a few words: the inner loops are tiny). */
 function rankAreas(docs: readonly AreaDoc[], name: string): AreaDoc[] {
-  const q = name.trim().toLowerCase();
+  // folded like the names: "Fryslan" must equal "Fryslân"
+  const q = norm(name);
   const words = q.split(WORDS).filter(Boolean);
   const keyed = docs.map((d, i) => ({ d, k: rankKey(d, words, q, i) }));
   keyed.sort((a, b) => compareKeys(a.k, b.k));
@@ -342,7 +344,9 @@ const lookupArea = Effect.fn("shared.pdok.lookupArea")(function* (c: PdokCaller,
   const s = name.trim();
   if (!s) return yield* inputError("gebied is empty", AREA_HINT);
   const m = s.match(TYPE_PREFIX);
-  const q = m ? (m[2] as string) : s;
+  const asked = m ? (m[2] as string) : s;
+  // a regional or common name the Locatieserver does not know ("Ljouwert", "Friesland") is asked for under its target
+  const q = placeAlias(asked) ?? asked;
   const area = firstArea(rankAreas(yield* askArea(c, q, m ? `type:${(m[1] as string).toLowerCase()}` : AREA_TYPES, AREA_ROWS), q));
   if (area) return deepFreeze(area);
   const other = (yield* askArea(c, q, undefined, 1))[0];

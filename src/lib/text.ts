@@ -36,12 +36,22 @@ const ALIAS: ReadonlyMap<string, string> = new Map(Object.entries({
   "the hague": "'s-gravenhage",
   "den bosch": "'s-hertogenbosch",
   friesland: "fryslan",
+  // failed on politie_find_region, cbs_region and overheid_query gebied (issue #72 measurement)
+  ljouwert: "leeuwarden",
 }));
+
+/** "'s-" as people type it: with a straight, curly or back quote, a space for the hyphen, or only "s " / "s-". */
+const LEADING_S = /^(?:['’‘`]s|s)[- ](?=\S)/;
 
 /** Titles carry suffixes ("Utrecht (PV)", "Utrecht (gemeente)", "Hengelo (O.)"): strip them, apply aliases. */
 export function base(s: string): string {
-  const b = norm(s.replace(TRAILING_PARENS, ""));
+  const b = norm(s.replace(TRAILING_PARENS, "")).replace(LEADING_S, "'s-");
   return ALIAS.get(b) ?? b;
+}
+
+/** What a common or regional name stands for ("Ljouwert" → "leeuwarden", "Friesland" → "fryslan"); undefined when it has no alias. */
+export function placeAlias(s: string): string | undefined {
+  return ALIAS.get(norm(s));
 }
 
 /** Split on commas outside parentheses ("Utrecht (PV),Utrecht" → 2 parts); empty parts are dropped. */

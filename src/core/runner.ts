@@ -17,7 +17,9 @@ import { formatResult, type Format } from "../format.ts";
 import { StaleNotes, staleLine, type StaleNote } from "./cache/stale.ts";
 import { withDeadline } from "./deadline.ts";
 import { argLengthError } from "./arg-length.ts";
+import { enumHints } from "./enum-hint.ts";
 import { clientMessage, ToolInputError } from "./errors.ts";
+import { inputJsonSchema } from "./schema.ts";
 import type { ToolDef, ToolServices } from "./tool.ts";
 
 export interface ToolOutcome {
@@ -46,16 +48,20 @@ function pathText(path: ReadonlyArray<PathSegment> | undefined): string {
   return path.map((p) => String(typeof p === "object" ? p.key : p)).join(".");
 }
 
-/** `invalid input:` and one `  <field>: <reason>` line per issue. */
-function inputError(error: Schema.SchemaError): ToolInputError {
+/**
+ * `invalid input:` and one `  <field>: <reason>` line per issue, then a did-you-mean line per wrong enum value. The
+ * JSON Schema is built only here, on the failure path.
+ */
+function inputError(error: Schema.SchemaError, tool: ToolDef, input: unknown): ToolInputError {
   const lines = formatIssues(error.issue).issues.map((i) => `  ${pathText(i.path)}: ${i.message}`);
-  return new ToolInputError({ message: `invalid input:\n${lines.join("\n")}` });
+  const hints = enumHints(inputJsonSchema(tool.parameters), input);
+  return new ToolInputError({ message: `invalid input:\n${[...lines, ...hints].join("\n")}` });
 }
 
 function decodeInput(tool: ToolDef, input: unknown): Effect.Effect<unknown, ToolInputError> {
   const decoded = Schema.decodeUnknownEffect(tool.parameters)(input, { errors: "all" });
   // the helpers in schema.ts build schemas without decoding services
-  return (decoded as Effect.Effect<unknown, Schema.SchemaError>).pipe(Effect.mapError(inputError));
+  return (decoded as Effect.Effect<unknown, Schema.SchemaError>).pipe(Effect.mapError((e) => inputError(e, tool, input)));
 }
 
 /** The tool's own format (GeoJSON is always JSON) wins over TOON; the CLI's pretty JSON and NDJSON stay. */

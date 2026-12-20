@@ -22,7 +22,7 @@ import { buildQuery, plan, run } from "../../../src/sources/cbs/query.ts";
 import type { Result } from "../../../src/sources/cbs/types.ts";
 import { GEBIEDEN_REQUESTS_PER_YEAR, GEBIEDEN_V3_REQUESTS } from "../../../src/sources/cbs/aggregate.ts";
 import { fakeCbs } from "../../fixtures/cbs/fake.ts";
-import { ALL_TABLES, GEBIEDEN_2012, MISDRIJVEN, POLITIE } from "../../fixtures/cbs/tables.ts";
+import { ALL_TABLES, GEBIEDEN_2012, GEBIEDEN_ROWS, gebiedenTable, MISDRIJVEN, POLITIE } from "../../fixtures/cbs/tables.ts";
 import { drive, json, testSession, type FetchCall, type Route, type TestSession } from "../../support/effect.ts";
 import { expectParity } from "../../support/parity.ts";
 
@@ -751,6 +751,19 @@ describe("cbs_region", () => {
     expect(vrU.ookGevonden).toBeUndefined();
     await expect(call("cbs_region", { name: "Utrecht (CR)" })).rejects.toThrow(ToolInputError);
     await expect(call("cbs_region", { name: "Atlantis" })).rejects.toThrow(ToolInputError);
+  });
+  test("place-name variants resolve through base(): 's-Hertogenbosch typed without apostrophe, Ljouwert for Leeuwarden (issue #72)", async () => {
+    const row = { PV0001: "PV30", PV0002: "Noord-Brabant", VR0001: "VR19", VR0002: "Brabant-Noord", GG0001: "GG2001", GG0002: "GGD Hart voor Brabant", INW: 160_000 };
+    const fryslan = { PV0001: "PV21", PV0002: "Fryslân", VR0001: "VR01", VR0002: "Fryslân", GG0001: "GG2101", GG0002: "GGD Fryslân", INW: 125_000 };
+    const table = gebiedenTable("85000NED", "2024", { ...GEBIEDEN_ROWS, GM0796: row, GM0080: fryslan }, [
+      { id: "GM0796", title: "'s-Hertogenbosch" },
+      { id: "GM0080", title: "Leeuwarden" },
+    ]);
+    route = fakeCbs([...ALL_TABLES, table]);
+    const bosch = await call<Record<string, unknown>>("cbs_region", { name: "s Hertogenbosch", year: "2024" });
+    expect(bosch).toMatchObject({ code: "GM0796", naam: "'s-Hertogenbosch", provincies: { code: "PV30", naam: "Noord-Brabant" } });
+    const lwd = await call<Record<string, unknown>>("cbs_region", { name: "Ljouwert", year: "2024" });
+    expect(lwd).toMatchObject({ code: "GM0080", naam: "Leeuwarden", provincies: { code: "PV21" } });
   });
   test("no name: every gemeente with its provincie; cached (second call 0 requests)", async () => {
     const r = await call<{ gemeenten: Record<string, unknown>[] }>("cbs_region", {});

@@ -5,6 +5,7 @@
  */
 import { Context, Effect, Layer, Schema } from "effect";
 import { McpProtocol, McpSchema, McpServer, Tool, Toolkit } from "effect/ai";
+import { enumHints } from "../../core/enum-hint.ts";
 import { runTool } from "../../core/runner.ts";
 import type { Config } from "../../core/config.ts";
 import type { Source, ToolDef, ToolServices } from "../../core/tool.ts";
@@ -156,6 +157,41 @@ export function slimTool(tool: McpSchema.Tool): McpSchema.Tool {
   return Object.assign(Object.create(Object.getPrototypeOf(tool) as object) as McpSchema.Tool, fields);
 }
 
+const INVALID_PREFIX = "Invalid parameters for tool";
+
+type Registration = Parameters<Context.Service.Shape<typeof McpServer.McpServer>["addTool"]>[0];
+type Handle = Registration["handle"];
+type Handled = Effect.Success<ReturnType<Handle>>;
+
+/**
+ * A failed decode on the 2025-11-25 path: a CallToolResult with isError whose first text is McpServer's own
+ * "Invalid parameters for tool" message. Our runner's failures never start with it, so they pass through.
+ */
+function withResultHint(result: Handled, schema: unknown, payload: unknown): Handled {
+  if (!(result instanceof McpSchema.CallToolResult) || !result.isError) return result;
+  const [first, ...rest] = result.content;
+  if (first?.type !== "text" || !first.text.startsWith(INVALID_PREFIX)) return result;
+  const hints = enumHints(schema, payload);
+  if (hints.length === 0) return result;
+  return new McpSchema.CallToolResult({ ...result, content: [{ ...first, text: `${first.text}\n${hints.join("\n")}` }, ...rest] });
+}
+
+/** The 2025-06-18 path: McpServer answers the failed decode as a JSON-RPC InvalidParams error. */
+function withErrorHint(error: McpSchema.InvalidParams, schema: unknown, payload: unknown): McpSchema.InvalidParams {
+  const hints = enumHints(schema, payload);
+  if (hints.length === 0) return error;
+  return new McpSchema.InvalidParams({ ...error, message: `${error.message}\n${hints.join("\n")}` });
+}
+
+/** `handle` with a did-you-mean line added to a failed parameter decode; hints are computed on that path only. */
+function hintedHandle(handle: Handle, schema: unknown): Handle {
+  return (payload) =>
+    handle(payload).pipe(
+      Effect.map((result) => withResultHint(result, schema, payload)),
+      Effect.mapError((error) => (error instanceof McpSchema.InvalidParams ? withErrorHint(error, schema, payload) : error)),
+    );
+}
+
 /**
  * McpServer with `addTool` wrapped, which is the documented way to change what a Toolkit registers (McpServer's own
  * docs: wrap the service with object spread to override `addTool`; toolkit registration calls it).
@@ -164,7 +200,10 @@ const leanToolServer = Layer.effect(
   McpServer.McpServer,
   Effect.gen(function* () {
     const server = yield* McpServer.McpServer;
-    return McpServer.McpServer.of({ ...server, addTool: (o) => server.addTool({ ...o, tool: slimTool(o.tool) }) });
+    return McpServer.McpServer.of({
+      ...server,
+      addTool: (o) => server.addTool({ ...o, tool: slimTool(o.tool), handle: hintedHandle(o.handle, o.tool.inputSchema) }),
+    });
   }),
 );
 

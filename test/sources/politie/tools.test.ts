@@ -84,6 +84,21 @@ describe("discovery", () => {
     await inputError("politie_methodology", { table: "47013NED", section: 5 });
   });
 
+  test("politie_find_region: place-name variants find the gemeente and the woonplaats (issue #72)", async () => {
+    // substring behaviour as before: the eenheid "Den Haag (RE)" still matches; the gemeente and woonplaats now too
+    const denHaag = await call<Row[]>("politie_find_region", { query: "Den Haag" });
+    expect(denHaag).toEqual([
+      { code: "RE06", naam: "Den Haag (RE)", kind: "eenheid" },
+      { code: "GM0518", naam: "'s-Gravenhage (gemeente)", kind: "gemeente" },
+      { code: "WP3512", naam: "'s-Gravenhage", kind: "woonplaats" },
+    ]);
+    for (const q of ["Den Bosch", "s Hertogenbosch", "'s-Hertogenbosch"])
+      expect(await call<Row[]>("politie_find_region", { query: q })).toEqual([{ code: "GM0796", naam: "'s-Hertogenbosch", kind: "gemeente" }]);
+    expect(await call<Row[]>("politie_find_region", { query: "Ljouwert" })).toEqual([{ code: "GM0080", naam: "Leeuwarden", kind: "gemeente" }]);
+    // a level filter still applies, and nothing is listed twice
+    expect(await call<Row[]>("politie_find_region", { query: "Den Haag", level: "gemeente" })).toEqual([{ code: "GM0518", naam: "'s-Gravenhage (gemeente)", kind: "gemeente" }]);
+  });
+
   test("politie_find_region: regions, woonplaatsen and wijken/buurten in one answer", async () => {
     const all = await call<Row[]>("politie_find_region", { query: "utrecht" });
     expect(all).toEqual([

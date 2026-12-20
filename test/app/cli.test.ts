@@ -11,7 +11,7 @@ import { AppConfig } from "../../src/core/config.ts";
 import { openDb } from "../../src/db/index.ts";
 import { ToolInputError, UpstreamError } from "../../src/core/errors.ts";
 import { Upstream } from "../../src/core/http/upstream.ts";
-import { boolDefault, intDefault, optInt, optStr, optStrList, str } from "../../src/core/schema.ts";
+import { boolDefault, intDefault, oneOf, optInt, optStr, optStrList, str } from "../../src/core/schema.ts";
 import { defineTool, type Source, type SourceCommandEntry, type ToolDef } from "../../src/core/tool.ts";
 import { source as wetten } from "../../src/sources/wetten/index.ts";
 import { VERSION } from "../../src/version.ts";
@@ -229,6 +229,21 @@ describe("runCli", () => {
     expect(err.message).toContain("dutch-data fake person <name> [flags]");
     const bad = await cliError("fake", ["person", "x", "--limit", "0"]);
     expect(bad.message).toStartWith("invalid input:\n  --limit: ");
+  });
+
+  test("a wrong enum value ends the issues with a did-you-mean line, before the usage", async () => {
+    const level = defineTool({
+      name: "lvl_show",
+      description: "Show a level.",
+      parameters: Schema.Struct({ level: oneOf("Level.", ["nederland", "landsdeel", "gemeente"]) }),
+      readOnly: true,
+      handler: (input) => Effect.succeed(input),
+    });
+    const src: Source = { id: "lvl", name: "Lvl", homepage: "https://lvl.example", description: "lvl", defaultTtlSeconds: 60, tools: [level] };
+    const exit = await runTestExit(runCli("lvl", ["show", "--level", "Gemeente"], [makeMetaSource([src]), src]));
+    if (Exit.isSuccess(exit)) throw new Error("expected a CliError");
+    const msg = (Cause.squash(exit.cause) as CliError).message;
+    expect(msg).toStartWith('invalid input:\n  --level: Expected "nederland" | "landsdeel" | "gemeente"\nDid you mean "gemeente"?\n\ndutch-data lvl show');
   });
 
   test("an overlong argument names the flag and the limit", async () => {

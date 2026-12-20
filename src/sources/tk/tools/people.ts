@@ -7,6 +7,7 @@ import type { Commissie, CommissieZetelPersoon, Fractie, FractieZetelPersoon, Pe
 import { activeOn, BASE, clean, groupBy, isGuid, list, lower, naam, nameFilter, ND, PAGE, TTL, type ListResult, type NameParts, type Tk, type TkFn } from "../odata.ts";
 import { day, dayAt, nlDate } from "../../../lib/dates.ts";
 import { and, lit } from "../../../lib/odata.ts";
+import { didYouMean, orResolved } from "../fracties.ts";
 import { idIn, personIds } from "../persons.ts";
 import { COMMITTEE, DAY_FIELD, member, party, since, top } from "../schemas.ts";
 import { toV4Keys, type RowShape } from "../v4-names.ts";
@@ -36,15 +37,12 @@ export function fractieMap(): Tk<Map<string, string | null>> {
   );
 }
 
-const members = defineTool({
-  name: "tk_members",
-  title: "Current Kamerleden",
-  description: "The 150 current members, optionally of one fractie, with fractie, functie, geslacht, woonplaats. A past date: tk_composition.",
-  parameters: Schema.Struct({ party: party() }),
-  readOnly: true,
-  positional: ["party"],
-  handler: Effect.fn("tk.tk_members")(function* ({ party: f }) {
-    const { rows } = yield* list<Persoon>(
+const AFKORTING_HINT = "Use the exact afkorting from tk_parties (case-sensitive).";
+
+/** The 150 current members, or those of the fractie with this afkorting. */
+function currentMembers(f: string | undefined): Tk<Persoon[]> {
+  return Effect.map(
+    list<Persoon>(
       "Persoon",
       {
         $filter: and(
@@ -58,8 +56,30 @@ const members = defineTool({
       },
       PAGE,
       TTL.composition,
-    );
-    if (f && !rows.length) return yield* inputError(`no current members for fractie "${f}"`, "Use the exact afkorting from tk_parties (case-sensitive).");
+    ),
+    (r) => r.rows,
+  );
+}
+
+const members = defineTool({
+  name: "tk_members",
+  title: "Current Kamerleden",
+  description: "The 150 current members, optionally of one fractie, with fractie, functie, geslacht, woonplaats. A past date: tk_composition.",
+  parameters: Schema.Struct({ party: party() }),
+  readOnly: true,
+  positional: ["party"],
+  handler: Effect.fn("tk.tk_members")(function* ({ party: f }) {
+    const first = yield* currentMembers(f);
+    const { value: rows, party: asked } = f
+      ? yield* orResolved(first, {
+          space: "afkorting",
+          party: f,
+          empty: (r) => r.length === 0,
+          rerun: currentMembers,
+          none: (suggestions) => inputError(`no current members for fractie "${f}"`, `${didYouMean(suggestions)}${AFKORTING_HINT}`),
+        })
+      : { value: first, party: f };
+    if (f && !rows.length) return yield* inputError(`no current members for fractie "${asked}"`, AFKORTING_HINT);
     return rows.map((p) => ({
       id: p.Id ?? null,
       naam: naam(p),

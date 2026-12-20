@@ -23,7 +23,7 @@ import {
   type Level,
 } from "./regions.ts";
 import { resolveCategories } from "./selection.ts";
-import { norm } from "../../lib/text.ts";
+import { base, norm } from "../../lib/text.ts";
 
 const NEXT_UPDATE = /Wanneer komen er nieuwe cijfers\?\s*\n([^\n]+)/;
 const TAGS = /<[^>]+>/g;
@@ -123,12 +123,14 @@ export const findRegion = Effect.fn("politie.findRegion")(function* (q: string, 
 function regionHits(wb: readonly Geo[], lists: readonly (readonly DimItem[])[], o: { q: string; want: string | undefined; top: number }): unknown[] {
   const { want, top } = o;
   const nq = norm(o.q);
+  // "Den Haag" and "s Hertogenbosch" are not substrings of "'s-Gravenhage (gemeente)": compare the base names too
+  const bq = base(o.q);
   const res: Geo[] = [];
   for (const g of wb) res.push(g);
   for (const list of lists)
     for (const x of list) {
       const kind = x.Key.slice(0, 2);
-      if ((!want || kind === want) && norm(x.Title).includes(nq)) res.push({ code: x.Key, naam: x.Title, kind });
+      if ((!want || kind === want) && (norm(x.Title).includes(nq) || base(x.Title) === bq)) res.push({ code: x.Key, naam: x.Title, kind });
     }
   return res.slice(0, top).map((g) => ({ code: g.code, naam: g.naam, kind: levelName(g.kind) }));
 }

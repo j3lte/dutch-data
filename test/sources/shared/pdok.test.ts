@@ -76,6 +76,40 @@ describe("locateArea", () => {
     expect(new URL(world().calls[0]!.url).searchParams.get("rows")).toBe("10");
   });
 
+  test("ranking folds diacritics: 'Fryslan' is the provincie Fryslân, not the first gemeente called …-Fryslân (issue #72)", async () => {
+    // the Locatieserver's order for "Fryslan"
+    const route = () =>
+      docs(
+        { type: "provincie", weergavenaam: "Provincie Fryslân", geometrie_ll: SQUARE },
+        { type: "gemeente", weergavenaam: "Gemeente Noardeast-Fryslân", geometrie_ll: SQUARE },
+        { type: "gemeente", weergavenaam: "Gemeente Súdwest-Fryslân", geometrie_ll: SQUARE },
+        { type: "woonplaats", weergavenaam: "Nij Beets, Opsterlân, Fryslân", geometrie_ll: SQUARE },
+        { type: "woonplaats", weergavenaam: "Sint Nicolaasga, De Friese Meren, Fryslân", geometrie_ll: SQUARE },
+      );
+    expect((await runTest(locateArea(CALLER, "Fryslan"), { route })).naam).toBe("Provincie Fryslân");
+    expect((await runTest(locateArea(CALLER, "FRYSLÂN"), { route })).naam).toBe("Provincie Fryslân");
+    // a gemeente that is not named in full still ranks by its words, accents ignored
+    expect((await runTest(locateArea(CALLER, "Sudwest Fryslan"), { route })).naam).toBe("Gemeente Súdwest-Fryslân");
+  });
+
+  test.each([
+    ["Ljouwert", "leeuwarden"],
+    ["Friesland", "fryslan"],
+    ["provincie Friesland", "fryslan"],
+  ])("a place alias is asked for under its target: %j → q=%j (the memo key stays the original name)", async (name, target) => {
+    const route = () => docs({ type: "gemeente", weergavenaam: "Gemeente Leeuwarden", geometrie_ll: SQUARE });
+    const [a, b] = await runTest(
+      Effect.gen(function* () {
+        return [yield* locateArea(CALLER, name), yield* locateArea(CALLER, ` ${name.toUpperCase()} `)] as const;
+      }),
+      { route },
+    );
+    expect(new URL(world().calls[0]?.url ?? "").searchParams.get("q")).toBe(target);
+    // same original name, any case: one lookup; the alias target itself would be a different memo entry
+    expect(b).toBe(a);
+    expect(world().calls).toHaveLength(1);
+  });
+
   test("the top-ranked doc has no polygon: the next candidate is used", async () => {
     const route = () =>
       docs(

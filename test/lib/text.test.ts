@@ -1,6 +1,6 @@
 /** Source-agnostic name/string helpers (src/lib/text.ts). */
 import { describe, expect, test } from "bun:test";
-import { base, escapeRegExp, norm, normQuotes, slug, splitList } from "../../src/lib/text.ts";
+import { base, escapeRegExp, norm, normQuotes, placeAlias, slug, splitList } from "../../src/lib/text.ts";
 
 describe("norm", () => {
   test.each([
@@ -58,11 +58,36 @@ describe("base", () => {
     // the provincie is called Fryslân in CBS and Politie titles
     ["Friesland", "fryslan"],
     ["Fryslân (PV)", "fryslan"],
+    // a leading "'s-" is often typed without its apostrophe or hyphen
+    ["s Hertogenbosch", "'s-hertogenbosch"],
+    ["s-Hertogenbosch", "'s-hertogenbosch"],
+    ["'s Hertogenbosch", "'s-hertogenbosch"],
+    ["’s-Hertogenbosch", "'s-hertogenbosch"],
+    ["`s-Hertogenbosch", "'s-hertogenbosch"],
+    ["'s-Hertogenbosch", "'s-hertogenbosch"],
+    ["'S-GRAVENHAGE (gemeente)", "'s-gravenhage"],
+    ["Ljouwert", "leeuwarden"],
+    // names that merely start with an s stay as they are
+    ["Soest", "soest"],
+    ["Sint-Michielsgestel", "sint-michielsgestel"],
+    ["s", "s"],
     // not an alias: Object.prototype names stay plain names
     ["constructor", "constructor"],
     ["__proto__", "__proto__"],
   ])("%j → %j", (s, want) => {
     expect(base(s)).toBe(want);
+  });
+});
+
+describe("placeAlias", () => {
+  test.each<[string, string | undefined]>([
+    ["Ljouwert", "leeuwarden"],
+    ["  Friesland ", "fryslan"],
+    ["Den Haag", "'s-gravenhage"],
+    ["Utrecht", undefined],
+    ["constructor", undefined],
+  ])("%j → %j", (s, want) => {
+    expect(placeAlias(s)).toBe(want);
   });
 });
 
