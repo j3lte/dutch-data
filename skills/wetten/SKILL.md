@@ -44,11 +44,15 @@ Connect the server:
 | Need | Tool call |
 |---|---|
 | Find a law | `wetten_search` query `"kinderopvang"` · query `"Awb"` · type `"wet"`, rechtsgebied `"Bestuursrecht"`, max 10 |
+| A law as it was on a date | `wetten_search` query `"Wet kinderopvang"`, peildatum `"2020-01-01"` |
 | One artikel | `wetten_text` wet `"Awb"`, artikel `"3:4"` · wet `"BW boek 6"`, artikel `"162"` or wet `"BW"`, artikel `"6:162"` |
 | One lid / sub | `wetten_text` wet `"BWBR0005289"`, artikel `"6:162 lid 2 sub b"` |
 | Table of contents | `wetten_text` wet `"Sr"` (no artikel, no zoekterm): `inhoud` plus the start of the text |
 | Artikelen with a word | `wetten_text` wet `"Awb"`, zoekterm `"zorgvuldigheid"` (every word must occur) |
 | Paste a JCI id | `wetten_text` wet `"jci1.3:c:BWBR0005537&artikel=3:4&g=2024-01-01"` (`jci1.31` is accepted too; the date in the id is the peildatum) |
+| Past version | `wetten_text` … peildatum `"2019-07-01"` |
+| More text per artikel | `chars` up to 20 000 (default 4 000; `ingekort` says the text was cut) |
+| Own CQL on the SRU | `wetten_raw` query `overheidbwb.titel all "kinderopvang" and overheidbwb.geldigheidsdatum=2026-12-18` |
 
 ## Workflow
 

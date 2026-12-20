@@ -37,7 +37,9 @@ Connect the server:
 | Search the catalog | `overheid_search_datasets` query `"fietsenstallingen"` · theme `"criminaliteit"`, apiOnly true · query `"grenzen"`, org `"nationaalgeoregister-nl"`, formats `["WFS"]` |
 | Narrow by bronhouder / recency / quality | author `"rijkswaterstaat"` · since `"2026-01-01"` · recent true · highValue true · baseRegistry true · openOnly true |
 | One dataset: all resources, endpoint, license, contact | `overheid_dataset` id `"<naam>"` (or the data.overheid.nl URL) |
+| Fields of a dataset's API | `overheid_query` dataset `"<naam>"`, schema true |
 | Rows through the dataset's own API (Socrata, ArcGIS, OGC API, WFS, CSV) | `overheid_query` dataset `"<naam>"`, filter `["veld=waarde"]`, select `["a","b"]`, limit 25 |
+| Count / group / aggregate, server-side where possible | `overheid_query` dataset `"m9d7-ebf2"`, filter `["datum_eerste_toelating>=20250101"]`, group `["merk"]`, limit 10 · count true · agg `"sum:veld"` |
 | Pick layer / resource, geometry | layer `"gemeentegebied"` · resource `"2024"` (number or name part) · geo true (GeoJSON; keep limit small) |
 | The curated source list / one source (no network call) | `overheid_sources` · query `"weer"` · query `"rdw"`, `"knmi"`, `"rws-water"`, `"ori"`, `"open-overheid"`, `"tenderned"` |
 | Catalog in numbers (organisation slugs, formats, licenses) | `overheid_catalog_overview` |
