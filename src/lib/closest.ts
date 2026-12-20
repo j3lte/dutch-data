@@ -37,17 +37,17 @@ function boundedDistance(a: string, b: string, limit: number): number {
     const hi = Math.min(n, i + limit);
     cur[lo - 1] = lo === 1 ? Math.min(i, over) : over;
     cur[hi + 1] = over;
-    let rowMin = cur[lo - 1]!;
+    let rowMin = cur[lo - 1] as number;
     for (let j = lo; j <= hi; j++) {
-      const sub = prev[j - 1]! + (a.charCodeAt(i - 1) === b.charCodeAt(j - 1) ? 0 : 1);
-      const v = Math.min(sub, prev[j]! + 1, cur[j - 1]! + 1, over);
+      const sub = (prev[j - 1] as number) + (a.charCodeAt(i - 1) === b.charCodeAt(j - 1) ? 0 : 1);
+      const v = Math.min(sub, (prev[j] as number) + 1, (cur[j - 1] as number) + 1, over);
       cur[j] = v;
       if (v < rowMin) rowMin = v;
     }
     if (rowMin > limit) return over;
     [prev, cur] = [cur, prev];
   }
-  return Math.min(prev[n]!, over);
+  return Math.min(prev[n] as number, over);
 }
 
 /** Tier 0 exact, 1 prefix either way (length difference), 2 within the edit limit; undefined when too far. */
@@ -71,7 +71,7 @@ function before(a: Scored, b: Scored): boolean {
 /** Insert into the sorted top list, after equal scores (stable), and cut it to `max`. */
 function insert(top: Scored[], item: Scored, max: number): void {
   let at = top.length;
-  while (at > 0 && before(item, top[at - 1]!)) at--;
+  while (at > 0 && before(item, top[at - 1] as Scored)) at--;
   if (at >= max) return;
   top.splice(at, 0, item);
   if (top.length > max) top.pop();

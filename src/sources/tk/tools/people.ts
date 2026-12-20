@@ -70,7 +70,7 @@ const members = defineTool({
   positional: ["party"],
   handler: Effect.fn("tk.tk_members")(function* ({ party: f }) {
     const first = yield* currentMembers(f);
-    const { value: rows } = f
+    const { value: rows, party: asked } = f
       ? yield* orResolved(first, {
           space: "afkorting",
           party: f,
@@ -78,8 +78,8 @@ const members = defineTool({
           rerun: currentMembers,
           none: (suggestions) => inputError(`no current members for fractie "${f}"`, `${didYouMean(suggestions)}${AFKORTING_HINT}`),
         })
-      : { value: first };
-    if (f && !rows.length) return yield* inputError(`no current members for fractie "${f}"`, AFKORTING_HINT);
+      : { value: first, party: f };
+    if (f && !rows.length) return yield* inputError(`no current members for fractie "${asked}"`, AFKORTING_HINT);
     return rows.map((p) => ({
       id: p.Id ?? null,
       naam: naam(p),

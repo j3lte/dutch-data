@@ -223,13 +223,12 @@ export const orResolved = Effect.fn("tk.orResolved")(function* <A>(first: A, o: 
  * left alone when it is one, when nothing can be looked up, or (an error) when nothing matches.
  */
 export const presentNames = Effect.fn("tk.presentNames")(function* (only: readonly string[], present: ReadonlySet<string>): TkFn<string[]> {
+  const missing = only.filter((name) => !present.has(name));
+  // loaded once, for all missing names (and not at all when none is missing)
+  const entries = missing.length > 0 ? yield* Effect.orElseSucceed(actorEntries(), (): FractieEntry[] => []) : [];
   const out: string[] = [];
   for (const name of only) {
-    if (present.has(name)) {
-      out.push(name);
-      continue;
-    }
-    const r = yield* resolveIn("actor", name);
+    const r = present.has(name) || entries.length === 0 ? undefined : resolveFractie(name, entries);
     if (r?.kind === "resolved") out.push(r.name);
     else if (r?.kind === "ambiguous") return yield* ambiguousFractie(name, r.names);
     else if (r?.kind === "none") return yield* noFractie(name, r.suggestions);

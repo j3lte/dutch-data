@@ -77,6 +77,13 @@ describe("tk_members", () => {
     expect(e.hint).toBe("Use the exact afkorting from tk_parties (case-sensitive).");
   });
 
+  test("a variant that resolves to a fractie without members names the resolved fractie", async () => {
+    mock((url) => (entity(url) === "Persoon" ? json({ value: [] }) : nameLookup(url)));
+    const e = await inputError("tk_members", { party: "groenlinks pvda" });
+    expect(e.message).toBe('no current members for fractie "GroenLinks-PvdA"');
+    expect(e.hint).toBe("Use the exact afkorting from tk_parties (case-sensitive).");
+  });
+
   test("a working call sends no lookup", async () => {
     const calls = mock((url) => (entity(url) === "Persoon" ? json({ value: [klaver] }) : nameLookup(url)));
     await call("tk_members", { party: "GroenLinks-PvdA" });
@@ -191,6 +198,12 @@ describe("tk_agreement_matrix", () => {
     expect(Object.keys(r.overeenstemming).sort()).toEqual(["GroenLinks-PvdA", "PVV"]);
     expect(calls.filter((c) => entity(new URL(c.url)) === "Besluit").length).toBe(2); // the count and the one chunk
     expect(await call("tk_agreement_matrix", { ...DAY, parties: ["GroenLinks-PvdA", "PVV"] })).toEqual(r);
+  });
+
+  test("two missing names load the name lookups once", async () => {
+    const calls = mock(route);
+    await call("tk_agreement_matrix", { ...DAY, parties: ["GL-PvdA", "GL PvdA", "PVV"] });
+    expect(lookups(calls).sort()).toEqual(["Fractie", "Stemming", "ZaakActor"]);
   });
 
   test("a name nothing matches is an input error", async () => {
