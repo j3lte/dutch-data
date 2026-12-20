@@ -8,7 +8,7 @@ import { instructions } from "../../src/app/mcp/toolkit.ts";
 import { makeMetaSource } from "../../src/app/registry.ts";
 import { AppConfig, type Config } from "../../src/core/config.ts";
 import { loggerLayer } from "../../src/core/log.ts";
-import { str } from "../../src/core/schema.ts";
+import { optOneOf, str } from "../../src/core/schema.ts";
 import { defineTool, type Source, type ToolServices } from "../../src/core/tool.ts";
 import { loadConfig } from "../../src/core/config.ts";
 import { runTest } from "../support/effect.ts";
@@ -16,7 +16,7 @@ import { runTest } from "../support/effect.ts";
 const echo = defineTool({
   name: "fake_echo",
   description: "Fake.",
-  parameters: Schema.Struct({ name: str("A name.") }),
+  parameters: Schema.Struct({ name: str("A name."), level: optOneOf("Level.", ["nederland", "landsdeel", "gemeente"]) }),
   readOnly: true,
   handler: (input) => Effect.succeed(input),
 });
@@ -472,6 +472,22 @@ describe("HTTP MCP app: MCP over HTTP", () => {
         expect(res.headers.get("mcp-session-id")).toBeNull();
         const tools = (yield* messages(res))[0]?.result?.tools as Array<{ name: string }>;
         expect(tools.map((t) => t.name)).toEqual(["dutch_data_sources", "fake_echo"]);
+      }),
+    ));
+
+  test("a wrong enum value over HTTP carries the did-you-mean line (2025-06-18 error, 2025-11-25 tool result)", () =>
+    runTest(
+      Effect.gen(function* () {
+        const { send } = yield* app();
+        const h = yield* session(send, "2025-06-18");
+        const bad = { jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "fake_echo", arguments: { name: "a", level: "Gemeente" } } };
+        const answered = (yield* messages(yield* send(post(bad, h))))[0];
+        expect(answered?.error?.code).toBe(-32602);
+        expect(answered?.error?.message).toEndWith('\nDid you mean "gemeente"?');
+        const later = yield* session(send, "2025-11-25");
+        const result = (yield* messages(yield* send(post(bad, later))))[0]?.result;
+        expect(result?.isError).toBe(true);
+        expect((result?.content as Array<{ text: string }>)[0]?.text).toEndWith('\nDid you mean "gemeente"?');
       }),
     ));
 

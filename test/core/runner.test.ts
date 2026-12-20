@@ -7,7 +7,7 @@ import { ToolInputError, UpstreamError } from "../../src/core/errors.ts";
 import { Upstream } from "../../src/core/http/upstream.ts";
 import { loggerLayer } from "../../src/core/log.ts";
 import { runTool, type ToolOutcome } from "../../src/core/runner.ts";
-import { intDefault, optStr, str } from "../../src/core/schema.ts";
+import { intDefault, oneOf, optStr, str } from "../../src/core/schema.ts";
 import { defineTool, type ToolDef } from "../../src/core/tool.ts";
 import { formatResult } from "../../src/format.ts";
 import { json, runTest, world } from "../support/effect.ts";
@@ -226,6 +226,23 @@ describe("runTool", () => {
       const out = await runTest(runTool(echo, { name: "ab", limit: 0 }, CLI));
       expect(out.isError).toBe(true);
       expect(out.text).toBe("invalid input:\n  limit: Expected a value between 1 and 100");
+    });
+
+    test("a wrong enum value appends a did-you-mean line after the unchanged message", async () => {
+      const levelTool = fake({
+        parameters: Schema.Struct({ level: oneOf("Level.", ["nederland", "landsdeel", "gemeente"]), limit: intDefault("Hits.", 20, { min: 1, max: 100 }) }),
+        handler: () => Effect.succeed(null),
+      });
+      const wrong = await runTest(runTool(levelTool, { level: "Gemeente" }, CLI));
+      expect(wrong.isError).toBe(true);
+      expect(wrong.text).toStartWith('invalid input:\n  level: Expected "nederland" | "landsdeel" | "gemeente"');
+      expect(wrong.text).toEndWith('\nDid you mean "gemeente"?');
+      // a valid enum value with another field wrong: no hint
+      const other = await runTest(runTool(levelTool, { level: "gemeente", limit: 0 }, CLI));
+      expect(other.text).toBe("invalid input:\n  limit: Expected a value between 1 and 100");
+      // nothing near: the message stays as it was
+      const far = await runTest(runTool(levelTool, { level: "municipality" }, CLI));
+      expect(far.text).not.toContain("Did you mean");
     });
 
     test("a missing field and a wrong type are both listed", async () => {
