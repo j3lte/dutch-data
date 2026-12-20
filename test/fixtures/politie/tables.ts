@@ -85,6 +85,11 @@ export const REGIOS: FakeCode[] = [
   { id: "GM1959", title: "Altena" },
   { id: "GM0014", title: "Groningen (gemeente)" },
   { id: "PV20", title: "Groningen (PV)" },
+  // place-name variants (issue #72): the gemeente is titled "'s-Gravenhage (gemeente)", next to the eenheid "Den Haag (RE)"
+  { id: "RE06", title: "Den Haag (RE)" },
+  { id: "GM0518", title: "'s-Gravenhage (gemeente)" },
+  { id: "GM0796", title: "'s-Hertogenbosch" },
+  { id: "GM0080", title: "Leeuwarden" },
 ];
 /** Crimes per month for the total = base × 10. */
 const REGIO_BASE: Record<string, number> = {
@@ -108,6 +113,7 @@ const PLAATSEN: FakeCode[] = [
   { id: "WP3047", title: "Bergen (NH)" },
   { id: "WP3165", title: "Utrecht" },
   { id: "WP3253", title: "Haren" },
+  { id: "WP3512", title: "'s-Gravenhage" },
 ];
 const PLAATS_BASE: Record<string, number> = { WP1182: 20, WP3047: 1, WP3165: 35 };
 
