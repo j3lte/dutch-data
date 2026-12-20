@@ -6,6 +6,8 @@ import { inputJsonSchema, optStr, optStrList, optNumList, str, strList } from ".
 const tableSchema = inputJsonSchema(Schema.Struct({ table: str("Table."), all: Schema.optionalKey(Schema.Boolean) }));
 const lawSchema = inputJsonSchema(Schema.Struct({ wet: str("Law."), zoekterm: optStr("Words.") }));
 const listSchema = inputJsonSchema(Schema.Struct({ ecli: strList("ECLIs."), ids: optNumList("Ids."), tags: optStrList("Tags.") }));
+const roadSchema = inputJsonSchema(Schema.Struct({ wegnummer: str("Road."), km: optStr("Km.") }));
+const twoRequired = inputJsonSchema(Schema.Struct({ a: str("A."), b: str("B.") }));
 const noProps = { type: "object" };
 
 describe("normalizeArgs", () => {
@@ -64,6 +66,18 @@ describe("paramHints", () => {
 
   test("nothing near: all parameters", () => {
     expect(paramHints(lawSchema, { wet: "Awb", foo: 1 })).toEqual(["`foo` is not a parameter of this tool. Parameters: wet, zoekterm."]);
+  });
+
+  test("the one missing required parameter that the value fits is offered", () => {
+    expect(paramHints(roadSchema, { pattern: "A13" })).toEqual(["`pattern` is not a parameter of this tool. Did you mean `wegnummer`?"]);
+  });
+
+  test("a value that does not fit the missing required parameter gets the parameter list", () => {
+    expect(paramHints(roadSchema, { pattern: 13 })).toEqual(["`pattern` is not a parameter of this tool. Parameters: wegnummer, km."]);
+  });
+
+  test("two missing required parameters: no guess", () => {
+    expect(paramHints(twoRequired, { foo: "x" })).toEqual(["`foo` is not a parameter of this tool. Parameters: a, b."]);
   });
 
   test("known keys give no hint", () => {

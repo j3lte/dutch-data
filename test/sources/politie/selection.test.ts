@@ -1,5 +1,6 @@
 /** Pure selection and helper logic of the politie source: periods, categories, OData helpers, geo math. No network. */
 import { describe, expect, test } from "bun:test";
+import { SOORT } from "../../fixtures/politie/tables.ts";
 import { ToolInputError } from "../../../src/core/errors.ts";
 import { radius } from "../../../src/sources/politie/live.ts";
 import { label, matchCategories, oneCategory, periodFilter, periodGroups } from "../../../src/sources/politie/selection.ts";
@@ -163,6 +164,63 @@ describe("matchCategories", () => {
       keys("ruimtevaart");
     } catch (e) {
       expect((e as ToolInputError).hint).toContain("politie_crime_types");
+    }
+  });
+});
+
+describe("matchCategories: compounds and nearest titles", () => {
+  const REAL = SOORT.map((x) => ({ Key: x.id, Title: x.title }));
+  const AMBIGUOUS = [
+    { Key: "1.1.1", Title: "1.1.1 Diefstal/inbraak woning" },
+    { Key: "1.1.2", Title: "1.1.2 Diefstal/inbraak box/garage/schuur" },
+  ];
+
+  test.each([
+    ["woninginbraak", ["1.1.1"]],
+    ["inbraakwoning", ["1.1.1"]],
+    ["Woning-inbraak", ["1.1.1"]],
+    ["diefstal woning", ["1.1.1"]],
+    ["fietsendiefstal", ["1.2.3"]],
+    ["fietsendiefstal, straatroof", ["1.2.3", "1.4.6"]],
+  ])("compound %j", (spec, want) => {
+    expect(matchCategories(REAL, spec, "0.0.0").map((x) => x.Key)).toEqual(want);
+  });
+
+  test.each([
+    ["a rule that matched first wins", "inbraak", ["1.1.1", "1.1.2"]],
+  ])("%s", (_, spec, want) => {
+    expect(matchCategories(AMBIGUOUS, spec).map((x) => x.Key)).toEqual(want);
+  });
+
+  test.each([
+    ["two titles fit the compound", AMBIGUOUS, "diefstalinbraak"],
+    ["a leftover that is no title word", REAL, "woninginbraakx"],
+    ["one word only", REAL, "inbraakx"],
+  ])("%s: error", (_, items, spec) => {
+    expect(() => matchCategories(items, spec)).toThrow(ToolInputError);
+  });
+
+  test.each([
+    ["mishandelingen", "1.4.5 Mishandeling"],
+    ["staatroof", "1.4.6 Straatroof"],
+    ["woningbraak", "1.1.1 Diefstal/inbraak woning"],
+  ])("no match for %j names the nearest titles", (spec, nearest) => {
+    try {
+      matchCategories(REAL, spec);
+      throw new Error("expected a ToolInputError");
+    } catch (e) {
+      expect(e).toBeInstanceOf(ToolInputError);
+      const hint = (e as ToolInputError).hint ?? "";
+      expect(hint).toContain(`Nearest: ${nearest}`);
+      expect(hint).toContain("politie_crime_types");
+    }
+  });
+
+  test("nothing near: only the existing hint", () => {
+    try {
+      matchCategories(REAL, "ruimtevaart");
+    } catch (e) {
+      expect((e as ToolInputError).hint).not.toContain("Nearest");
     }
   });
 });

@@ -263,7 +263,7 @@ function toSpec(i: QueryInput): Spec {
   if (i.group?.length) spec.group = i.group;
   const agg = parseAgg(i.agg);
   if (agg) spec.agg = agg;
-  const order = parseOrder(i.order);
+  const order = parseOrder(i.order, agg, spec.group);
   if (order) spec.order = order;
   if (i.offset) spec.offset = i.offset;
   if (i.count) spec.count = true;

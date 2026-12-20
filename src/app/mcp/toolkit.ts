@@ -30,13 +30,20 @@ const Success = Schema.Struct({ text: Schema.String, stale: Schema.Array(Schema.
 
 type Content = Array<{ type: "text"; text: string }>;
 
-/** How the instructions name a source; a source missing here is named by its `name`. */
+/**
+ * One line per source: what it covers, in a few words. A client without skills has only this to route by; the
+ * distinction that went wrong is named (registered road accidents are Rijkswaterstaat BRON, not CBS). A source missing
+ * here is named by its `name`.
+ */
 const SOURCE_PHRASE: Record<string, string> = {
-  cbs: "CBS StatLine statistics",
-  politie: "Politie crime data",
-  tk: "Tweede Kamer (parliament)",
-  rechtspraak: "Rechtspraak (court rulings)",
-  overheid: "data.overheid.nl",
+  cbs: "CBS StatLine: official statistics (population, economy, income, housing, neighbourhoods).",
+  politie: "Politie: registered crime and nuisance per area, wanted and missing persons, police news.",
+  tk: "Tweede Kamer: MPs, parties, votes, motions, documents, debates.",
+  rechtspraak: "Rechtspraak: published court rulings (ECLI) and judges.",
+  wetten: "wetten.overheid.nl: Dutch law text in force, per artikel and date.",
+  rws: "Rijkswaterstaat: water levels, registered road accidents (BRON, not CBS), roads, bridges, locks.",
+  ndw: "NDW: traffic jams, roadworks and matrix signs now.",
+  overheid: "data.overheid.nl: other government datasets and APIs (RDW, KNMI, PDOK, Kiesraad).",
 };
 
 const META_ID = "dutch-data";
@@ -50,25 +57,20 @@ const READING =
   "Zero results without isError is a real empty answer, not a failure. A `fout` field marks one part that failed " +
   "(a bijlage, a video, an unknown ECLI); the rest of that result is valid.";
 
-function joinList(items: readonly string[]): string {
-  if (items.length <= 1) return items.join("");
-  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
-}
-
 /**
  * Server instructions naming only what this config enables: a model told about a source or raw tool it can't call
  * wastes turns looking for it.
  */
 export function instructions(config: Config, list: readonly Source[] = sources): string {
-  const names = enabledSources(config, list)
+  const lines = enabledSources(config, list)
     .filter((s) => s.id !== META_ID)
-    .map((s) => SOURCE_PHRASE[s.id] ?? s.name);
+    .map((s) => `- ${SOURCE_PHRASE[s.id] ?? s.name}`);
   const raw = enabledTools(config, list)
     .filter((t) => t.raw)
     .map((t) => t.name);
   let text =
-    `Dutch public data: ${joinList(names)}. Never quote figures from memory: query them and cite the table id, ECLI or ` +
-    "document id the tools return. Results are TOON unless configured as JSON; long texts follow under a `--- path ---` header.";
+    `Dutch public data:\n${lines.join("\n")}\nNever answer figures, law text, rulings or votes from memory: query them ` +
+    "and cite the table id, ECLI, artikel or document id the tools return. Results are TOON unless configured as JSON; long texts follow under a `--- path ---` header.";
   if (raw.length) text += ` The raw passthroughs (${raw.join(", ")}) are only for queries the specific tools don't cover.`;
   return text + READING;
 }

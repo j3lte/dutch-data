@@ -27,7 +27,11 @@ export const PARAM_ALIASES: Readonly<Record<string, readonly string[]>> = {
 const CANONICALS_OF: ReadonlyMap<string, readonly string[]> = (() => {
   const index = new Map<string, string[]>();
   for (const [canonical, aliases] of Object.entries(PARAM_ALIASES)) {
-    for (const alias of aliases) index.set(alias, [...(index.get(alias) ?? []), canonical]);
+    for (const alias of aliases) {
+      const list = index.get(alias);
+      if (list) list.push(canonical);
+      else index.set(alias, [canonical]);
+    }
   }
   return index;
 })();
@@ -152,12 +156,23 @@ function quoted(names: readonly string[]): string {
   return names.map((n) => `\`${n}\``).join(" or ");
 }
 
-function hintFor(key: string, input: Json, properties: Json): string {
+/** The one required parameter the input lacks, when the value of the unknown key could be its value. */
+function missingRequired(jsonSchema: unknown, input: Json, properties: Json, key: string): string | undefined {
+  const required = isObject(jsonSchema) && Array.isArray(jsonSchema.required) ? jsonSchema.required : [];
+  const missing = required.filter((r): r is string => typeof r === "string" && !has(input, r) && has(properties, r));
+  const only = missing.length === 1 ? missing[0] : undefined;
+  const schema = only === undefined ? undefined : properties[only];
+  return only !== undefined && isObject(schema) && fits(schema, input[key]) ? only : undefined;
+}
+
+function hintFor(key: string, input: Json, properties: Json, jsonSchema: unknown): string {
   const targets = targetsOf(key, properties);
   const present = targets.find((c) => has(input, c));
   if (present !== undefined) return `\`${key}\` is another name for \`${present}\`: send only \`${present}\`.`;
   const names = Object.keys(properties);
+  const guess = missingRequired(jsonSchema, input, properties, key);
   const near = targets.length > 0 ? targets : nearest(key, names);
+  if (near.length === 0 && guess !== undefined) return `\`${key}\` is not a parameter of this tool. Did you mean \`${guess}\`?`;
   if (near.length > 0) return `\`${key}\` is not a parameter of this tool. Did you mean ${quoted(near)}?`;
   return `\`${key}\` is not a parameter of this tool. Parameters: ${names.join(", ")}.`;
 }
@@ -168,5 +183,5 @@ export function paramHints(jsonSchema: unknown, input: unknown): string[] {
   if (!properties || !isObject(input)) return [];
   return Object.keys(input)
     .filter((key) => !has(properties, key))
-    .map((key) => hintFor(key, input, properties));
+    .map((key) => hintFor(key, input, properties, jsonSchema));
 }

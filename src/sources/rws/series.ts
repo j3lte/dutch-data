@@ -4,7 +4,7 @@
  * Buckets are local (Europe/Amsterdam) hours and days.
  */
 import { inputError } from "../../core/errors.ts";
-import { amsterdamIso, amsterdamStamp, isDay, nlDate } from "../../lib/dates.ts";
+import { addDays, amsterdamIso, amsterdamStamp, isDay, nlDate } from "../../lib/dates.ts";
 
 export type Soort = "meting" | "verwachting" | "astronomisch";
 
@@ -57,7 +57,8 @@ function defaultSpanMs(soort: Soort): number {
 
 function bounds(soort: Soort, van: string | undefined, tot: string | undefined, now: Date): [number, number] {
   const span = defaultSpanMs(soort);
-  if (van !== undefined && tot !== undefined) return [localMs(van, "van"), localMs(tot, "tot")];
+  // tot is exclusive, so one day is van D, tot D+1; the same plain date twice means that day, not an empty period
+  if (van !== undefined && tot !== undefined) return [localMs(van, "van"), localMs(van === tot && DATE.test(tot) && isDay(tot) ? addDays(tot, 1) : tot, "tot")];
   if (van !== undefined) return [localMs(van, "van"), localMs(van, "van") + span];
   if (tot !== undefined) return [localMs(tot, "tot") - span, localMs(tot, "tot")];
   // whole 10 minutes (the DD-API's own step): the period, and with it the cache key, holds for 10 minutes

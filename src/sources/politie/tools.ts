@@ -177,7 +177,8 @@ const crimesTool = defineTool({
   name: "politie_crimes",
   title: "Registered crime per region",
   description:
-    "Registered crimes, aangiften, internetaangiften per region × type × period. Registered ≠ actual crime; null = unknown, not 0.",
+    "Registered crimes, aangiften, internetaangiften per region × type × period. Registered ≠ actual crime; null = unknown, not 0. " +
+    "perInhabitant true adds `inwoners` and a `_per_1000` column per count.",
   parameters: Schema.Struct({ ...dataFields, category: CATEGORY }),
   readOnly: true,
   deadlineSeconds: OBSERVATIONS,

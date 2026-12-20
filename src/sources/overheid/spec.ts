@@ -93,10 +93,16 @@ export function parseAgg(s?: string): Agg | undefined {
   return veld ? { fn: fn as AggFn, veld } : { fn: fn as AggFn };
 }
 
-export function parseOrder(s?: string): Order | undefined {
+/**
+ * "veld", "veld desc" → Order. In a grouped count, "count" means the count column ("aantal"): a client that
+ * orders by the aggregate's name gets what it meant, unless it grouped on a real column called count.
+ */
+export function parseOrder(s?: string, agg?: Agg, group?: readonly string[]): Order | undefined {
   if (!s?.trim()) return undefined;
   const m = ORDER.exec(s.trim()) as RegExpExecArray;
-  return { veld: m[1] as string, desc: /^desc$/i.test(m[2] ?? "") };
+  const veld = m[1] as string;
+  const countColumn = Boolean(group?.length) && (agg ?? { fn: "count" }).fn === "count" && !group?.includes("count");
+  return { veld: countColumn && veld.toLowerCase() === "count" ? "aantal" : veld, desc: /^desc$/i.test(m[2] ?? "") };
 }
 
 /** Output column of an aggregate: "aantal" for count, else "<fn>_<veld>". */
