@@ -19,9 +19,10 @@ import {
   type MatrixBesluit,
   type Positie,
 } from "../analysis.ts";
+import { orResolved, presentNames } from "../fracties.ts";
 import { isDocumentNummer, isZaakNummer, kamerstukClause, parseKamerstuk } from "../documents.ts";
 import type { Activiteit, Besluit, Zaak } from "../model.ts";
-import { count, dateRange, groupBy, list, listChunked, lower, ND, trim, TTL, votesTtl, type Tk, type TkFn } from "../odata.ts";
+import { count, dateRange, groupBy, list, listChunked, lower, ND, trim, TTL, votesTtl, type ListResult, type Tk, type TkFn } from "../odata.ts";
 import { idIn, personIds } from "../persons.ts";
 import { addDays, day, dayAt, nlDate, today } from "../../../lib/dates.ts";
 import { share } from "../../../lib/numbers.ts";
@@ -113,28 +114,47 @@ const motions = defineTool({
   readOnly: true,
   handler: Effect.fn("tk.tk_motions")(function* (o) {
     const ids = o.member ? yield* personIds(o.member) : undefined;
-    const { rows, count: c } = yield* list<Zaak>(
-      "Zaak",
-      {
-        $filter: and(
-          ND,
-          `Soort eq ${lit(o.kind)}`,
-          ...dateRange("Datum", o.since, o.until),
-          o.party && `ZaakActor/any(a: a/Rol eq 'Indiener' and a/FractieNaam eq ${lit(o.party)})`,
-          ids && `ZaakActor/any(a: (a/Rol eq 'Indiener' or a/Rol eq 'Medeindiener') and ${idIn("a/Persoon_Id", ids)})`,
-          o.query && `contains(tolower(Onderwerp),${lower(o.query)})`,
-          o.outcome && `Besluit/any(b: b/Verwijderd eq false and b/Soort eq ${lit(`Stemmen - ${o.outcome}`)})`,
-        ),
-        $orderby: "Datum desc,Nummer desc",
-        $count: "true",
-        $select: "Id,Nummer,Soort,Onderwerp,Datum",
-        $expand: `${X_ZAAK_BASE},${xStemmen()}`,
-      },
-      o.top,
-    );
-    return { totaal: c ?? rows.length, getoond: rows.length, items: rows.map((z) => zaakSummary(z)) };
+    const load = (party: string | undefined) => motionRows(o, party, ids);
+    const first = yield* load(o.party);
+    const { value } = o.party
+      ? yield* orResolved(first, { space: "actor", party: o.party, empty: (r) => r.rows.length === 0, rerun: load })
+      : { value: first };
+    return { totaal: value.count ?? value.rows.length, getoond: value.rows.length, items: value.rows.map((z) => zaakSummary(z)) };
   }),
 });
+
+interface MotionQuery {
+  kind: string;
+  since?: string | undefined;
+  until?: string | undefined;
+  member?: string | undefined;
+  query?: string | undefined;
+  outcome?: string | undefined;
+  top: number;
+}
+
+/** The zaken of one kind for a first indiener's fractie name (or any), with their votes. */
+function motionRows(o: MotionQuery, party: string | undefined, ids: readonly string[] | undefined): Tk<ListResult<Zaak>> {
+  return list<Zaak>(
+    "Zaak",
+    {
+      $filter: and(
+        ND,
+        `Soort eq ${lit(o.kind)}`,
+        ...dateRange("Datum", o.since, o.until),
+        party && `ZaakActor/any(a: a/Rol eq 'Indiener' and a/FractieNaam eq ${lit(party)})`,
+        ids && `ZaakActor/any(a: (a/Rol eq 'Indiener' or a/Rol eq 'Medeindiener') and ${idIn("a/Persoon_Id", ids)})`,
+        o.query && `contains(tolower(Onderwerp),${lower(o.query)})`,
+        o.outcome && `Besluit/any(b: b/Verwijderd eq false and b/Soort eq ${lit(`Stemmen - ${o.outcome}`)})`,
+      ),
+      $orderby: "Datum desc,Nummer desc",
+      $count: "true",
+      $select: "Id,Nummer,Soort,Onderwerp,Datum",
+      $expand: `${X_ZAAK_BASE},${xStemmen()}`,
+    },
+    o.top,
+  );
+}
 
 /** Zaak filter for a vote reference: 2026Z…, 2026D… or a kamerstuk. */
 export function voteFilter(q: string): string {
@@ -254,30 +274,13 @@ const votes = defineTool({
   handler: Effect.fn("tk.tk_votes")(function* (o) {
     if (o.vote && !o.party) return yield* inputError("vote needs party", 'Give the fractie whose vote to filter on, e.g. party "SGP", vote "Tegen".');
     const { s, u } = yield* voteRange(o.since ?? o.date, o.until ?? o.date);
-    const narrow = voteNarrowing(o);
-    function filterFor(a: string, b: string): string {
-      return and(ND, "startswith(Soort,'Stemmen')", narrow, ...dateRange(BESLUIT_DATUM, a, b));
-    }
-    yield* assertBesluitCount(
-      filterFor(s, u),
-      MAX_VOTE_BESLUITEN,
-      s,
-      u,
-      "Use a shorter period (a year has ~5 000–7 000 besluiten), or narrow with kind, outcome or party + vote; for a fractie's totals over a long period use tk_voting_behaviour.",
-    );
-    const rows = yield* listChunked<Besluit>(
-      "Besluit",
-      {
-        $select: "Id,Soort,Tekst",
-        $orderby: "Id",
-        $expand: `Zaak($filter=${ND};$select=Nummer,Soort,Onderwerp),Stemming($filter=${ND};$select=Soort,FractieNaam,FractieGrootte,Vergissing)`,
-      },
-      filterFor,
-      s,
-      u,
-      BUSY_MONTH_CHUNKS,
-    );
-    const items = voteItems(rows, o.party, o.vote);
+    const load = (party: string | undefined) => voteItemsOf({ ...o, party }, s, u);
+    const first = yield* load(o.party);
+    const party = o.party;
+    // no item has this fractie's position: the name may be one the votes do not use
+    const { value: items } = party
+      ? yield* orResolved(first, { space: "actor", party, empty: (r) => r.every((i) => (i[party] ?? null) === null), rerun: load })
+      : { value: first };
     const limit = o.all ? MAX_VOTE_ITEMS : o.top;
     const shown = items.length > limit ? items.slice(0, limit) : items;
     return {
@@ -291,6 +294,34 @@ const votes = defineTool({
       items: shown,
     };
   }),
+});
+
+/** The besluiten of a range as vote items, narrowed on the server by `o` (kind, outcome, party + vote). */
+const voteItemsOf = Effect.fn("tk.voteItemsOf")(function* (o: VoteNarrowing, s: string, u: string): TkFn<VoteItem[]> {
+  const narrow = voteNarrowing(o);
+  function filterFor(a: string, b: string): string {
+    return and(ND, "startswith(Soort,'Stemmen')", narrow, ...dateRange(BESLUIT_DATUM, a, b));
+  }
+  yield* assertBesluitCount(
+    filterFor(s, u),
+    MAX_VOTE_BESLUITEN,
+    s,
+    u,
+    "Use a shorter period (a year has ~5 000–7 000 besluiten), or narrow with kind, outcome or party + vote; for a fractie's totals over a long period use tk_voting_behaviour.",
+  );
+  const rows = yield* listChunked<Besluit>(
+    "Besluit",
+    {
+      $select: "Id,Soort,Tekst",
+      $orderby: "Id",
+      $expand: `Zaak($filter=${ND};$select=Nummer,Soort,Onderwerp),Stemming($filter=${ND};$select=Soort,FractieNaam,FractieGrootte,Vergissing)`,
+    },
+    filterFor,
+    s,
+    u,
+    BUSY_MONTH_CHUNKS,
+  );
+  return voteItems(rows, o.party, o.vote);
 });
 
 const votingBehaviour = defineTool({
@@ -309,37 +340,83 @@ const votingBehaviour = defineTool({
   handler: Effect.fn("tk.tk_voting_behaviour")(function* ({ party: f, since: s0, until: u, compareWith: v, handRaiseOnly: onlyHand }) {
     const t = yield* todayNow;
     const s = s0 ?? addDays(t, -90);
-    const base = and(FRACTIE_STEM, `FractieNaam eq ${lit(f)}`, ...dateRange(STEM_DATUM, s, u));
-    function other(extra: string): string {
-      return `Besluit/Stemming/any(s: s/Verwijderd eq false and s/Persoon_Id eq null and s/FractieNaam eq ${lit(v ?? "")} and ${extra})`;
-    }
-    const [{ rows: g }, both, same, hd] = yield* Effect.all(
-      [
-        groupBy<{ Soort?: string; n: number }>("Stemming", "Soort", { filter: base, ttlSeconds: votesTtl(u, t) }),
-        v ? count("Stemming", and(base, "Soort ne 'Niet deelgenomen'", other("s/Soort ne 'Niet deelgenomen'")), votesTtl(u, t)) : Effect.succeed(0),
-        v ? count("Stemming", and(base, "Soort ne 'Niet deelgenomen'", other("s/Soort eq $it/Soort")), votesTtl(u, t)) : Effect.succeed(0),
-        onlyHand ? Effect.succeed(null) : hoofdelijkAlsFractie(s, u),
-      ],
-      { concurrency: 4 },
-    );
-    const stemmen: Record<string, number> = {};
-    for (const r of g) if (r.Soort) stemmen[r.Soort] = r.n;
-    const h = hd ? mergeHoofdelijk(hd.besluiten, f, v, stemmen) : { gezamenlijk: 0, gelijk: 0 };
-    return {
-      fractie: f,
-      since: s,
-      until: u ?? null,
-      stemmen,
-      vergelijk: v
-        ? { met: v, gezamenlijkeStemmingen: both + h.gezamenlijk, gelijk: same + h.gelijk, percentageGelijk: share(same + h.gelijk, both + h.gezamenlijk) }
-        : undefined,
-      hoofdelijk: hd
-        ? { stemmingen: hd.besluiten.length, meegeteld: "als meerderheid van de aanwezige fractieleden", gesplitst: hd.gesplitst[f] ?? 0 }
-        : "uitgesloten",
-      let_op: Object.keys(stemmen).length ? undefined : "geen stemmen gevonden: controleer de afkorting (tk_parties, hoofdlettergevoelig) of de periode",
-    };
+    const run = (party: string, other: string | undefined) => behaviourOf({ party, compareWith: other, since: s, until: u, today: t, onlyHand: Boolean(onlyHand) });
+    // the name used at the vote may differ from what was typed: resolve only when it found no votes, and the
+    // comparison fractie only when the two share no vote
+    const mine = yield* orResolved(yield* run(f, v), { space: "actor", party: f, empty: noVotes, rerun: (name) => run(name, v) });
+    if (!v) return mine.value;
+    const theirs = yield* orResolved(mine.value, { space: "actor", party: v, empty: noJointVotes, rerun: (name) => run(mine.party, name) });
+    return theirs.value;
   }),
 });
+
+interface BehaviourQuery {
+  party: string;
+  compareWith: string | undefined;
+  since: string;
+  until: string | undefined;
+  today: string;
+  onlyHand: boolean;
+}
+
+interface Behaviour {
+  fractie: string;
+  since: string;
+  until: string | null;
+  stemmen: Record<string, number>;
+  vergelijk: { met: string; gezamenlijkeStemmingen: number; gelijk: number; percentageGelijk: number | null } | undefined;
+  hoofdelijk: unknown;
+  let_op: string | undefined;
+}
+
+function noVotes(r: Behaviour): boolean {
+  return Object.keys(r.stemmen).length === 0;
+}
+
+function noJointVotes(r: Behaviour): boolean {
+  return r.vergelijk !== undefined && r.vergelijk.gezamenlijkeStemmingen === 0;
+}
+
+/** One fractie's vote counts (and agreement with `compareWith`) under the names as given. */
+const behaviourOf = Effect.fn("tk.behaviourOf")(function* (q: BehaviourQuery): TkFn<Behaviour> {
+  const { party: f, compareWith: v, since: s, until: u, today: t } = q;
+  const base = and(FRACTIE_STEM, `FractieNaam eq ${lit(f)}`, ...dateRange(STEM_DATUM, s, u));
+  function other(extra: string): string {
+    return `Besluit/Stemming/any(s: s/Verwijderd eq false and s/Persoon_Id eq null and s/FractieNaam eq ${lit(v ?? "")} and ${extra})`;
+  }
+  const [{ rows: g }, both, same, hd] = yield* Effect.all(
+    [
+      groupBy<{ Soort?: string; n: number }>("Stemming", "Soort", { filter: base, ttlSeconds: votesTtl(u, t) }),
+      v ? count("Stemming", and(base, "Soort ne 'Niet deelgenomen'", other("s/Soort ne 'Niet deelgenomen'")), votesTtl(u, t)) : Effect.succeed(0),
+      v ? count("Stemming", and(base, "Soort ne 'Niet deelgenomen'", other("s/Soort eq $it/Soort")), votesTtl(u, t)) : Effect.succeed(0),
+      q.onlyHand ? Effect.succeed(null) : hoofdelijkAlsFractie(s, u),
+    ],
+    { concurrency: 4 },
+  );
+  const stemmen: Record<string, number> = {};
+  for (const r of g) if (r.Soort) stemmen[r.Soort] = r.n;
+  const h = hd ? mergeHoofdelijk(hd.besluiten, f, v, stemmen) : { gezamenlijk: 0, gelijk: 0 };
+  return {
+    fractie: f,
+    since: s,
+    until: u ?? null,
+    stemmen,
+    vergelijk: v
+      ? { met: v, gezamenlijkeStemmingen: both + h.gezamenlijk, gelijk: same + h.gelijk, percentageGelijk: share(same + h.gelijk, both + h.gezamenlijk) }
+      : undefined,
+    hoofdelijk: hd
+      ? { stemmingen: hd.besluiten.length, meegeteld: "als meerderheid van de aanwezige fractieleden", gesplitst: hd.gesplitst[f] ?? 0 }
+      : "uitgesloten",
+    let_op: Object.keys(stemmen).length ? undefined : "geen stemmen gevonden: controleer de afkorting (tk_parties, hoofdlettergevoelig) of de periode",
+  };
+});
+
+/** The fractie names the besluiten carry, one pass. */
+function namesIn(besluiten: readonly MatrixBesluit[]): Set<string> {
+  const names = new Set<string>();
+  for (const b of besluiten) for (const r of b.Stemming ?? []) if (r.FractieNaam) names.add(r.FractieNaam);
+  return names;
+}
 
 const matrix = defineTool({
   name: "tk_agreement_matrix",
@@ -384,7 +461,8 @@ const matrix = defineTool({
       { concurrency: "unbounded" },
     );
     const all: MatrixBesluit[] = hd ? rows.concat(hd.besluiten) : rows;
-    const m = agreementMatrix(all, only?.length ? new Set(only) : undefined);
+    const names = only?.length ? yield* presentNames(only, namesIn(all)) : undefined;
+    const m = agreementMatrix(all, names ? new Set(names) : undefined);
     const hoofdelijk = hd
       ? { stemmingen: hd.besluiten.length, meegeteld: "als meerderheid van de aanwezige fractieleden", gesplitstUitgesloten: hd.gesplitst }
       : "uitgesloten";
@@ -482,17 +560,20 @@ const ranking = defineTool({
     const perFractie = per === "fractie";
     // The filter is on Zaak/Datum: a vote taken after `until` on a zaak started inside the range still shows up,
     // within votesTtl(until) (up to a day).
-    const { rows } = yield* groupBy<ActorCount>("ZaakActor", perFractie ? "FractieNaam" : "Naam,FractieNaam", {
-      filter: and(ND, `Rol eq ${lit(relation)}`, `Zaak/Soort eq ${lit(kind)}`, ...dateRange("Zaak/Datum", s, u), f && `FractieNaam eq ${lit(f)}`),
-      orderby: "n desc",
-      top: n,
-      ttlSeconds: votesTtl(u, t),
-    });
+    const load = (party: string | undefined) =>
+      groupBy<ActorCount>("ZaakActor", perFractie ? "FractieNaam" : "Naam,FractieNaam", {
+        filter: and(ND, `Rol eq ${lit(relation)}`, `Zaak/Soort eq ${lit(kind)}`, ...dateRange("Zaak/Datum", s, u), party && `FractieNaam eq ${lit(party)}`),
+        orderby: "n desc",
+        top: n,
+        ttlSeconds: votesTtl(u, t),
+      });
+    const first = yield* load(f);
+    const { value } = f ? yield* orResolved(first, { space: "actor", party: f, empty: (r) => r.rows.length === 0, rerun: load }) : { value: first };
     return {
       soort: kind,
       relatie: relation,
       since: s,
-      items: rows.map((r) =>
+      items: value.rows.map((r) =>
         perFractie ? { fractie: r.FractieNaam ?? null, aantal: r.n } : { lid: r.Naam ?? null, fractie: r.FractieNaam ?? null, aantal: r.n },
       ),
     };

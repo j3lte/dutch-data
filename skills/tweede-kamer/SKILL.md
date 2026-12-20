@@ -115,6 +115,8 @@ looping).
 - `party`: the fractie afkorting exactly as `tk_parties` returns it, case-sensitive (`PVV`, `GroenLinks-PvdA` in 2024,
   `PRO` now, `Groep Markuszower`). In votes the column is the fractie *name used at the vote* (`Keijzer` for fractie
   `Lid Keijzer`).
+- `party` and `compareWith` also take the full name or a common variant (`Partij voor de Dieren`, `GL-PvdA`, `cu`): it is
+  resolved only when the exact name finds nothing, and an unknown name is an error with suggestions.
 - Ids: zaak `2026Z12345`, document `2026D12345`, activiteit `2026A01234`, toezegging `TZ202612-072`, kamerstuk
   `"37020-XIV nr 87"` or `"36600-VII-12"` (dossier[-toevoeging] nr volgnummer), dossier `"36600-VII"`, publication
   `kst-37020-XIV-87`, `h-tk-20262027-34-5`, `ah-tk-20262027-512`, `blg-1285356`. A zaak number where a document is
