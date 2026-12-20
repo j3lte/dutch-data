@@ -41,11 +41,11 @@ export function isDocumentNummer(q: string): boolean {
   return DOC_NR.test(q);
 }
 
-const DOC_SELECT = "Id,DocumentNummer,Soort,Onderwerp,Titel,Datum,Volgnummer,ContentType,ContentLength";
+const DOC_SELECT = "Id,Nummer,Soort,Onderwerp,Titel,Datum,Ondernummer,ContentType,ContentLength";
 const DOC_EXPAND =
   `Kamerstukdossier($filter=${ND};$select=Nummer,Toevoeging),` +
   `HuidigeDocumentVersie($select=Id;$expand=DocumentPublicatie($filter=${ND};$select=Id,DocumentType,Identifier)),` +
-  `BijlageDocument($filter=${ND};$select=Id,DocumentNummer,Soort,Onderwerp,ContentType,ContentLength)`;
+  `BijlageDocument($filter=${ND};$select=Id,Nummer,Soort,Onderwerp,ContentType,ContentLength)`;
 
 /**
  * Lambda on Kamerstukdossier for a kamerstuk's dossier. Without a toevoeging it must be the dossier without one:
@@ -59,10 +59,10 @@ export function kamerstukClause(ks: KamerstukRef): string {
 export function documentFilter(q: string): string {
   const s = q.trim();
   if (isGuid(s)) return `Id eq ${s}`;
-  if (DOC_NR.test(s)) return `DocumentNummer eq ${lit(s.toUpperCase())}`;
+  if (DOC_NR.test(s)) return `Nummer eq ${lit(s.toUpperCase())}`;
   if (ZAAK_NR.test(s)) return `Zaak/any(z: z/Nummer eq ${lit(s.toUpperCase())})`;
   const ks = parseKamerstuk(s);
-  if (ks) return `Volgnummer eq ${ks.volgnummer} and ${kamerstukClause(ks)}`;
+  if (ks) return `Ondernummer eq ${ks.volgnummer} and ${kamerstukClause(ks)}`;
   throw inputError(`can't parse document reference "${q}"`, REFERENCE_HINT);
 }
 
@@ -74,16 +74,17 @@ export const resolveDocument = Effect.fn("tk.resolveDocument")(function* (q: str
   const filter = yield* fromPure(() => and(ND, documentFilter(q)));
   const cache = yield* Cache;
   const lookup = Effect.gen(function* () {
-    const { rows } = yield* list<Document>("Document", { $filter: filter, $select: DOC_SELECT, $expand: DOC_EXPAND, $orderby: "Datum" }, 10);
+    const { rows } = yield* list<Document>("Document", { $filter: filter, $select: DOC_SELECT, $expand: DOC_EXPAND, $orderby: "Datum,Id" }, 10);
     if (!rows.length) return yield* inputError(`no document found for "${q}"`, `${REFERENCE_HINT} Find numbers with tk_search or tk_fulltext_search.`);
     // for a zaak prefer the document whose Soort is a main kind (Motie, Amendement, Brief …), not a bijlage
     return rows.find((r) => r.Soort !== "Bijlage") ?? (rows[0] as Document);
   });
-  return yield* cache.cached({ source: SOURCE_ID, key: `doclookup:${filter}`, ttlSeconds: TTL.documentLookup }, lookup);
+  // v5: prefix, because this key is not a URL: a Document row stored by the v4 code (other field names) must never be served here
+  return yield* cache.cached({ source: SOURCE_ID, key: `v5:doclookup:${filter}`, ttlSeconds: TTL.documentLookup }, lookup);
 });
 
 export function kamerstukRef(d: Document): string | null {
-  return kamerstuk(d.Kamerstukdossier?.[0], d.Volgnummer);
+  return kamerstuk(d.Kamerstukdossier?.[0], d.Ondernummer);
 }
 
 export function resourceUrl(d: Document): string {
@@ -121,7 +122,7 @@ export const documentText = Effect.fn("tk.documentText")(function* (d: Document)
     }));
     return yield* cache.cached({ source: SOURCE_ID, key: `pubxml:${Id}`, ttlSeconds: TTL.publication }, read);
   }
-  if (!d.ContentType) return yield* inputError(`document ${d.DocumentNummer ?? d.Id} has no file`, "Check its metadata with tk_document.");
+  if (!d.ContentType) return yield* inputError(`document ${d.Nummer ?? d.Id} has no file`, "Check its metadata with tk_document.");
   const file = fileToText(resourceUrl(d), d.ContentType);
   return yield* cache.cached({ source: SOURCE_ID, key: `filetext:${d.Id}:${d.ContentLength ?? ""}`, ttlSeconds: TTL.fileText }, file);
 });

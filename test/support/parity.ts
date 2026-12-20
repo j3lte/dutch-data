@@ -120,6 +120,17 @@ const ADDED_SINCE_020: Record<string, Record<string, Record<string, unknown>>> =
   tk_questions: {
     groupBy: { type: "string", enum: ["gerichtAan", "fractie", "lid"], description: "Stats per group, not rows" },
   },
+  // OData v5 renamed these properties: only the description's example names changed, the input is the same
+  tk_group_by: { properties: { type: "string", minLength: 1, description: 'Comma-separated properties, e.g. "Naam,FractieNaam"' } },
+  tk_raw: { expand: { type: "string", minLength: 1, description: "$expand, e.g. ZaakActor($select=Naam)" } },
+  tk_ranking: {
+    relation: {
+      type: "string",
+      default: "Indiener",
+      enum: ["Indiener", "Medeindiener", "Gericht aan", "Rapporteur", "Voortouwcommissie", "Volgcommissie"],
+      description: "ZaakActor.Rol to count",
+    },
+  },
   politie_trend: {
     perMaand: { type: "boolean", default: false, description: "Mean per calendar month over whole years, index vs mean month." },
     years: { type: "integer", minimum: 1, maximum: 15, description: "perMaand: whole years back from to (default 5); not with from." },

@@ -5,6 +5,7 @@ import { optBool, optInt, optStr, optStrList, str } from "../../../core/schema.t
 import { defineTool, type ToolDef } from "../../../core/tool.ts";
 import { applyPages, clean, count, groupBy, list, MAX_APPLY_PAGES, one, PAGE, truncatedNavs, type Params, type TkFn } from "../odata.ts";
 import { isDay, nlDate } from "../../../lib/dates.ts";
+import { failOnV4Names } from "../v5-check.ts";
 
 const ENTITY_SET = /^[A-Z][A-Za-z]+$/;
 /** EntitySet, optional key `(guid)` or `/guid`, optional navigation / $count segments. No `..`, no query string. */
@@ -47,7 +48,7 @@ const countTool = defineTool({
   argLimits: { filter: ODATA_EXPRESSION_MAX },
   positional: ["entitySet"],
   handler({ entitySet: set, filter: f }) {
-    return Effect.map(count(set, f), (n) => ({ [set]: n }));
+    return Effect.flatMap(failOnV4Names(set, { $filter: f }), () => Effect.map(count(set, f), (n) => ({ [set]: n })));
   },
 });
 
@@ -57,7 +58,7 @@ const groupByTool = defineTool({
   description: "Server-side groupby with counts, largest first: distributions, rankings and exact Soort/Status values without " + "downloading rows.",
   parameters: Schema.Struct({
     entitySet,
-    properties: str('Comma-separated properties, e.g. "ActorNaam,ActorFractie"', { min: 1 }),
+    properties: str('Comma-separated properties, e.g. "Naam,FractieNaam"', { min: 1 }),
     filter,
     top: optInt(`Only the N largest groups; default all (up to ${MAX_APPLY_PAGES * PAGE})`, { min: 1, max: PAGE }),
   }),
@@ -65,7 +66,10 @@ const groupByTool = defineTool({
   argLimits: { filter: ODATA_EXPRESSION_MAX },
   positional: ["entitySet", "properties"],
   handler({ entitySet: set, properties, filter: f, top }) {
-    return Effect.map(groupBy(set, properties, { filter: f, orderby: "n desc", top }), ({ rows, afgekapt }) => ({ groepen: rows.length, afgekapt, rows }));
+    // the properties are looked up like a $select: a comma-separated list of names
+    return Effect.flatMap(failOnV4Names(set, { $select: properties, $filter: f }), () =>
+      Effect.map(groupBy(set, properties, { filter: f, orderby: "n desc", top }), ({ rows, afgekapt }) => ({ groepen: rows.length, afgekapt, rows })),
+    );
   },
 });
 
@@ -98,7 +102,7 @@ const raw = defineTool({
   raw: true,
   title: "Raw OData query",
   description:
-    "Read-only OData v4 query for what other tk_ tools don't cover. Verwijderd eq false on root and every expand; " + "$search is ignored (use contains).",
+    "Read-only OData v5 query for what other tk_ tools don't cover. Verwijderd eq false on root and every expand; " + "$search is ignored (use contains).",
   parameters: Schema.Struct({
     path: str("Entity set or path: Zaak, Persoon(<guid>)/PersoonReis, Zaak/$count", {
       pattern: RAW_PATH,
@@ -106,7 +110,7 @@ const raw = defineTool({
     }),
     filter: optStr("$filter", { min: 1 }),
     select: optStr("$select", { min: 1 }),
-    expand: optStr("$expand, e.g. ZaakActor($select=ActorNaam)", { min: 1 }),
+    expand: optStr("$expand, e.g. ZaakActor($select=Naam)", { min: 1 }),
     orderby: optStr("$orderby", { min: 1 }),
     apply: optStr("$apply", { min: 1 }),
     compute: optStr("$compute", { min: 1 }),
@@ -136,6 +140,7 @@ interface RawInput {
 const rawQuery = Effect.fn("tk.rawQuery")(function* (o: RawInput): TkFn<unknown> {
   if (o.path.endsWith("/resource"))
     return yield* inputError("binary resources are not returned by tk_raw", "Read documents with tk_text, stenograms with tk_transcript.");
+  yield* failOnV4Names(o.path, { $filter: o.filter, $select: o.select, $expand: o.expand, $orderby: o.orderby, $apply: o.apply, $compute: o.compute });
   const p: Params = {
     $filter: o.filter,
     $select: o.select,

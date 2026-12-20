@@ -77,7 +77,7 @@ Without the tools, each source skill ends with ready-to-run requests. The public
 |---|---|---|
 | CBS StatLine | `https://datasets.cbs.nl/odata/v1/CBS/` (v4), `https://opendata.cbs.nl/ODataApi/OData/` (v3) | `cbs-data` |
 | Politie (on CBS) | `https://dataderden.cbs.nl/ODataApi/OData/` (tables `47…NED`), `https://api.politie.nl/` | `politie-data` |
-| Tweede Kamer | `https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0/` | `tweede-kamer` |
+| Tweede Kamer | `https://gegevensmagazijn.tweedekamer.nl/OData/v5/` | `tweede-kamer` |
 | Rechtspraak | `https://data.rechtspraak.nl/uitspraken/` (≤ 10 requests/s) | `rechtspraak` |
 | Wetten (BWB) | `https://zoekservice.overheid.nl/sru/Search?x-connection=BWB`, text on `https://repository.officiele-overheidspublicaties.nl/bwb/` | `wetten` |
 | Rijkswaterstaat | `https://ddapi20-waterwebservices.rijkswaterstaat.nl/` (POST JSON), BRON WFS `https://geo.rijkswaterstaat.nl/services/ogc/gdr/verkeersongevallen_nederland/ows`, GDR `https://geo.rijkswaterstaat.nl/arcgis/rest/services/GDR`, FIS `https://www.vaarweginformatie.nl/wfswms/dataservice/1.4` | `rws` |

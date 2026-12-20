@@ -17,32 +17,32 @@ import {
 import type { Besluit, Zaak } from "../../../src/sources/tk/model.ts";
 
 const handopsteken: Besluit = {
-  BesluitSoort: "Stemmen - verworpen",
-  StemmingsSoort: "Met handopsteken",
+  Soort: "Stemmen - verworpen",
+  Tekst: "Met handopsteken",
   Stemming: [
-    { Soort: "Voor", ActorFractie: "PVV", FractieGrootte: 19 },
-    { Soort: "Voor", ActorFractie: "SGP", FractieGrootte: 3 },
-    { Soort: "Tegen", ActorFractie: "D66", FractieGrootte: 26, Vergissing: true },
-    { Soort: "Tegen", ActorFractie: "VVD", FractieGrootte: 22 },
-    { Soort: "Niet deelgenomen", ActorFractie: "Volt", FractieGrootte: 1 },
+    { Soort: "Voor", FractieNaam: "PVV", FractieGrootte: 19 },
+    { Soort: "Voor", FractieNaam: "SGP", FractieGrootte: 3 },
+    { Soort: "Tegen", FractieNaam: "D66", FractieGrootte: 26, Vergissing: true },
+    { Soort: "Tegen", FractieNaam: "VVD", FractieGrootte: 22 },
+    { Soort: "Niet deelgenomen", FractieNaam: "Volt", FractieGrootte: 1 },
   ],
 };
 
 /** Hoofdelijk: one row per member. JA21 splits 2–1, SGP 1–1 (tie), PVV all voor. */
 const hoofdelijk: Besluit = {
   Id: "h1",
-  BesluitSoort: "Stemmen - aangenomen",
-  StemmingsSoort: "Hoofdelijk",
+  Soort: "Stemmen - aangenomen",
+  Tekst: "Hoofdelijk",
   Zaak: [{ Nummer: "2026Z1", Onderwerp: " Motie over X " }],
   Stemming: [
-    { Soort: "Voor", ActorFractie: "JA21", ActorNaam: "A" },
-    { Soort: "Voor", ActorFractie: "JA21", ActorNaam: "B" },
-    { Soort: "Tegen", ActorFractie: "JA21", ActorNaam: "C" },
-    { Soort: "Voor", ActorFractie: "SGP", ActorNaam: "D" },
-    { Soort: "Tegen", ActorFractie: "SGP", ActorNaam: "E" },
-    { Soort: "Voor", ActorFractie: "PVV", ActorNaam: "F" },
-    { Soort: "Voor", ActorFractie: "PVV", ActorNaam: "G" },
-    { Soort: "Niet deelgenomen", ActorFractie: "PVV", ActorNaam: "H" },
+    { Soort: "Voor", FractieNaam: "JA21", Naam: "A" },
+    { Soort: "Voor", FractieNaam: "JA21", Naam: "B" },
+    { Soort: "Tegen", FractieNaam: "JA21", Naam: "C" },
+    { Soort: "Voor", FractieNaam: "SGP", Naam: "D" },
+    { Soort: "Tegen", FractieNaam: "SGP", Naam: "E" },
+    { Soort: "Voor", FractieNaam: "PVV", Naam: "F" },
+    { Soort: "Voor", FractieNaam: "PVV", Naam: "G" },
+    { Soort: "Niet deelgenomen", FractieNaam: "PVV", Naam: "H" },
   ],
 };
 
@@ -84,11 +84,11 @@ describe("tally", () => {
   });
   test("hoofdelijk: a fractie without any member present is niet deelgenomen; vergissing names the member", () => {
     const t = tally({
-      BesluitSoort: "Stemmen - verworpen",
-      StemmingsSoort: "Hoofdelijk",
+      Soort: "Stemmen - verworpen",
+      Tekst: "Hoofdelijk",
       Stemming: [
-        { Soort: "Voor", ActorFractie: "JA21", ActorNaam: "A", Vergissing: true },
-        { Soort: "Niet deelgenomen", ActorFractie: "Volt", ActorNaam: "V" },
+        { Soort: "Voor", FractieNaam: "JA21", Naam: "A", Vergissing: true },
+        { Soort: "Niet deelgenomen", FractieNaam: "Volt", Naam: "V" },
       ],
     });
     expect(t.nietDeelgenomen).toEqual(["Volt"]);
@@ -98,8 +98,24 @@ describe("tally", () => {
   test("datum of the vote from Agendapunt/Activiteit", () => {
     expect(tally({ ...handopsteken, Agendapunt: { Activiteit: { Datum: "2024-12-12T20:35:00+01:00" } } }).datum).toBe("2024-12-12");
   });
+  // v5 has Besluit.Tekst (the vote type) next to Besluit.BesluitTekst (the decision text) and Besluit.Soort (the outcome):
+  // reading the wrong one would show "Aangenomen." as the vote type or "Hoofdelijk" as the outcome
+  test("v5: vote type from Tekst and outcome from Soort, never from BesluitTekst", () => {
+    const stemming = [{ Soort: "Voor", FractieNaam: "PVV", Naam: "A", Persoon_Id: "p1" }];
+    const hoofd = tally({ Soort: "Stemmen - aangenomen", Tekst: "Hoofdelijk", BesluitTekst: "Aangenomen.", Stemming: stemming }, true);
+    expect(hoofd.stemmingsSoort).toBe("Hoofdelijk");
+    expect(hoofd.besluit).toBe("aangenomen");
+    expect(hoofd.leden).toEqual([{ naam: "A", fractie: "PVV", stem: "Voor" }]);
+    const hand = tally({ Soort: "Stemmen - verworpen", Tekst: "Met handopsteken", BesluitTekst: "Verworpen.", Stemming: [{ Soort: "Tegen", FractieNaam: "PVV", FractieGrootte: 3 }] });
+    expect(hand.stemmingsSoort).toBe("Met handopsteken");
+    expect(hand.besluit).toBe("verworpen");
+    expect(hand.leden).toBeUndefined();
+    // Tekst alone decides hoofdelijk: the decision text is no vote type
+    expect(fractieStanden({ Soort: "Stemmen - aangenomen", BesluitTekst: "Hoofdelijk", Stemming: stemming }).get("PVV")?.positie).toBe("Voor");
+    expect(fractieStanden({ Tekst: "Hoofdelijk", Stemming: [{ Soort: "Voor", FractieNaam: "PVV", FractieGrootte: 9 }] }).get("PVV")?.voor).toBe(1);
+  });
   test("no vote rows: same keys, nulls", () => {
-    const t = tally({ BesluitSoort: "Stemmen - aangehouden", StemmingsSoort: null }, true);
+    const t = tally({ Soort: "Stemmen - aangehouden", Tekst: null }, true);
     expect(t).toEqual({
       besluit: "aangehouden",
       datum: null,
@@ -122,10 +138,10 @@ describe("tally", () => {
 describe("fractieStanden", () => {
   test("hoofdelijk: majority of present members, tie verdeeld, nobody present niet deelgenomen", () => {
     const m = fractieStanden({
-      StemmingsSoort: "Hoofdelijk",
+      Tekst: "Hoofdelijk",
       Stemming: [
         ...(hoofdelijk.Stemming ?? []),
-        { Soort: "Niet deelgenomen", ActorFractie: "Volt", ActorNaam: "V" },
+        { Soort: "Niet deelgenomen", FractieNaam: "Volt", Naam: "V" },
       ],
     });
     expect(m.get("JA21")).toEqual({ voor: 2, tegen: 1, afwezig: 0, positie: "Voor" });
@@ -139,24 +155,24 @@ describe("fractieStanden", () => {
     expect(m.get("Volt")?.positie).toBe("Niet deelgenomen");
     expect(m.get("PVV")?.voor).toBe(19);
   });
-  test("forced hoofdelijk for rows selected without StemmingsSoort", () => {
-    const { StemmingsSoort: _s, ...rows } = hoofdelijk;
+  test("forced hoofdelijk for rows selected without Tekst", () => {
+    const { Tekst: _s, ...rows } = hoofdelijk;
     expect(fractieStanden(rows, true).get("SGP")?.positie).toBe("verdeeld");
   });
 });
 
 describe("finalBesluit", () => {
   // newest first, as the expand orders them
-  const uitstel = { BesluitSoort: "Stemmen - uitstellen" };
-  const verworpen = { BesluitSoort: "Stemmen - verworpen" };
-  const aangehouden = { BesluitSoort: "Stemmen - aangehouden" };
+  const uitstel = { Soort: "Stemmen - uitstellen" };
+  const verworpen = { Soort: "Stemmen - verworpen" };
+  const aangehouden = { Soort: "Stemmen - aangehouden" };
   test.each([
     ["latest final outcome", [verworpen, uitstel], "Stemmen - verworpen"],
     ["a later uitstellen does not override an earlier vote", [uitstel, verworpen], "Stemmen - verworpen"],
     ["newest of two finals", [verworpen, aangehouden], "Stemmen - verworpen"],
-    ["only postponements: the newest", [uitstel, { BesluitSoort: "Stemmen" }], "Stemmen - uitstellen"],
+    ["only postponements: the newest", [uitstel, { Soort: "Stemmen" }], "Stemmen - uitstellen"],
   ])("%s", (_name, rows, want) => {
-    expect(finalBesluit(rows)?.BesluitSoort).toBe(want);
+    expect(finalBesluit(rows)?.Soort).toBe(want);
   });
   test("none", () => expect(finalBesluit([])).toBeUndefined());
 });
@@ -165,17 +181,17 @@ describe("zaakSummary", () => {
   const zaak: Zaak = {
     Nummer: "2026Z26558",
     Soort: "Motie",
-    GestartOp: "2026-11-26T00:00:00+01:00",
+    Datum: "2026-11-26T00:00:00+01:00",
     Onderwerp: "Motie over stikstof ",
     ZaakActor: [
-      { ActorNaam: "T. ten Hove", ActorFractie: "Groep Markuszower", Relatie: "Indiener" },
-      { ActorNaam: "C.A.M. van der Plas", ActorFractie: "BBB", Relatie: "Medeindiener" },
-      { ActorNaam: "LVVN", ActorFractie: null, Relatie: "Voortouwcommissie" },
+      { Naam: "T. ten Hove", FractieNaam: "Groep Markuszower", Rol: "Indiener" },
+      { Naam: "C.A.M. van der Plas", FractieNaam: "BBB", Rol: "Medeindiener" },
+      { Naam: "LVVN", FractieNaam: null, Rol: "Voortouwcommissie" },
     ],
     Kamerstukdossier: [{ Nummer: 37020, Toevoeging: "XIV" }],
     Document: [
-      { DocumentNummer: "2026D1", Soort: "Bijlage", Volgnummer: -1 },
-      { DocumentNummer: "2026D61434", Soort: "Motie", Volgnummer: 87 },
+      { Nummer: "2026D1", Soort: "Bijlage", Ondernummer: -1 },
+      { Nummer: "2026D61434", Soort: "Motie", Ondernummer: 87 },
     ],
     Besluit: [handopsteken],
   };
@@ -190,7 +206,7 @@ describe("zaakSummary", () => {
     expect(s.stemmingen[0]?.besluit).toBe("verworpen");
   });
   test("an actor without fractie (minister) has no \"(null)\"", () => {
-    const s = zaakSummary({ ...zaak, ZaakActor: [{ ActorNaam: "M. Minister", ActorFractie: null, Relatie: "Indiener" }] });
+    const s = zaakSummary({ ...zaak, ZaakActor: [{ Naam: "M. Minister", FractieNaam: null, Rol: "Indiener" }] });
     expect(s.indieners).toEqual(["M. Minister"]);
   });
   test("no medeindieners → null; kamerstuk without volgnummer", () => {
@@ -206,15 +222,15 @@ describe("hoofdelijk as fractie positions", () => {
   test("majority per fractie, ties left out and counted", () => {
     const d = fractiePositions([hoofdelijk]);
     expect(d.besluiten[0]?.Stemming).toEqual([
-      { ActorFractie: "JA21", Soort: "Voor" },
-      { ActorFractie: "SGP", Soort: "verdeeld" },
-      { ActorFractie: "PVV", Soort: "Voor" },
+      { FractieNaam: "JA21", Soort: "Voor" },
+      { FractieNaam: "SGP", Soort: "verdeeld" },
+      { FractieNaam: "PVV", Soort: "Voor" },
     ]);
     expect(d.gesplitst).toEqual({ SGP: 1 });
   });
   test("a fractie with no member present is Niet deelgenomen", () => {
-    const d = fractiePositions([{ ...hoofdelijk, Stemming: [{ Soort: "Niet deelgenomen", ActorFractie: "Volt", ActorNaam: "V" }] }]);
-    expect(d.besluiten[0]?.Stemming).toEqual([{ ActorFractie: "Volt", Soort: "Niet deelgenomen" }]);
+    const d = fractiePositions([{ ...hoofdelijk, Stemming: [{ Soort: "Niet deelgenomen", FractieNaam: "Volt", Naam: "V" }] }]);
+    expect(d.besluiten[0]?.Stemming).toEqual([{ FractieNaam: "Volt", Soort: "Niet deelgenomen" }]);
   });
   test("mergeHoofdelijk adds counts and agreement", () => {
     const d = fractiePositions([hoofdelijk]);
@@ -231,15 +247,15 @@ describe("agreement matrix", () => {
   const rows = [
     handopsteken,
     {
-      BesluitSoort: "Stemmen - aangenomen",
+      Soort: "Stemmen - aangenomen",
       Stemming: [
-        { Soort: "Voor", ActorFractie: "PVV" },
-        { Soort: "Tegen", ActorFractie: "SGP" },
-        { Soort: "Voor", ActorFractie: "D66" },
-        { Soort: "Voor", ActorFractie: "VVD" },
+        { Soort: "Voor", FractieNaam: "PVV" },
+        { Soort: "Tegen", FractieNaam: "SGP" },
+        { Soort: "Voor", FractieNaam: "D66" },
+        { Soort: "Voor", FractieNaam: "VVD" },
       ],
     },
-    { BesluitSoort: "Stemmen - aangehouden", Stemming: [{ Soort: "Voor", ActorFractie: "PVV" }] },
+    { Soort: "Stemmen - aangehouden", Stemming: [{ Soort: "Voor", FractieNaam: "PVV" }] },
   ];
   test("pairwise agreement and with-result %", () => {
     const m = agreementMatrix(rows);
@@ -264,11 +280,11 @@ describe("agreement matrix", () => {
   });
   test("participation: a split handopsteken fractie counts once; hoofdelijk tie took part", () => {
     const split = {
-      BesluitSoort: "Stemmen - aangenomen",
+      Soort: "Stemmen - aangenomen",
       Stemming: [
-        { Soort: "Voor", ActorFractie: "JA21" },
-        { Soort: "Tegen", ActorFractie: "JA21" },
-        { Soort: "Niet deelgenomen", ActorFractie: "Volt" },
+        { Soort: "Voor", FractieNaam: "JA21" },
+        { Soort: "Tegen", FractieNaam: "JA21" },
+        { Soort: "Niet deelgenomen", FractieNaam: "Volt" },
       ],
     };
     const m = agreementMatrix([split, ...fractiePositions([hoofdelijk]).besluiten]);
@@ -277,7 +293,7 @@ describe("agreement matrix", () => {
     expect(m.overeenstemming.SGP).toEqual({ JA21: null, PVV: null, Volt: null }); // verdeeld is no vote
   });
   test("derived hoofdelijk positions change agreement only through their Voor/Tegen rows", () => {
-    const derived = fractiePositions([hoofdelijk, { ...hoofdelijk, Stemming: [{ Soort: "Niet deelgenomen", ActorFractie: "Volt", ActorNaam: "V" }] }]).besluiten;
+    const derived = fractiePositions([hoofdelijk, { ...hoofdelijk, Stemming: [{ Soort: "Niet deelgenomen", FractieNaam: "Volt", Naam: "V" }] }]).besluiten;
     const votesOnly = derived.map((b) => ({ ...b, Stemming: b.Stemming.filter((r) => r.Soort === "Voor" || r.Soort === "Tegen") }));
     const a = agreementMatrix(rows.concat(derived));
     const b = agreementMatrix(rows.concat(votesOnly));
@@ -287,7 +303,7 @@ describe("agreement matrix", () => {
     expect(a.deelname.SGP).not.toEqual(b.deelname.SGP); // only participation sees the tie
   });
   test("parties restricts participation too, hoofdelijk Niet deelgenomen included", () => {
-    const derived = fractiePositions([{ ...hoofdelijk, Stemming: [...(hoofdelijk.Stemming ?? []), { Soort: "Niet deelgenomen", ActorFractie: "Volt", ActorNaam: "V" }] }]).besluiten;
+    const derived = fractiePositions([{ ...hoofdelijk, Stemming: [...(hoofdelijk.Stemming ?? []), { Soort: "Niet deelgenomen", FractieNaam: "Volt", Naam: "V" }] }]).besluiten;
     const m = agreementMatrix(rows.concat(derived), new Set(["Volt", "PVV"]));
     expect(m.fracties).toEqual(["PVV", "Volt"]);
     expect(Object.keys(m.deelname)).toEqual(["PVV", "Volt"]);
@@ -330,13 +346,13 @@ describe("success rows and countBy", () => {
   test("joins all / aangenomen / verworpen per fractie", () => {
     const rows = successRows(
       [
-        { ActorFractie: "SGP", n: 10 },
-        { ActorFractie: "PVV", n: 20 },
+        { FractieNaam: "SGP", n: 10 },
+        { FractieNaam: "PVV", n: 20 },
       ],
-      [{ ActorFractie: "SGP", n: 6 }],
+      [{ FractieNaam: "SGP", n: 6 }],
       [
-        { ActorFractie: "SGP", n: 2 },
-        { ActorFractie: "PVV", n: 18 },
+        { FractieNaam: "SGP", n: 2 },
+        { FractieNaam: "PVV", n: 18 },
       ],
       false,
     );
@@ -348,10 +364,10 @@ describe("success rows and countBy", () => {
   test("per lid keys on name and fractie", () => {
     const rows = successRows(
       [
-        { ActorNaam: "A", ActorFractie: "X", n: 3 },
-        { ActorNaam: "A", ActorFractie: "Y", n: 1 },
+        { Naam: "A", FractieNaam: "X", n: 3 },
+        { Naam: "A", FractieNaam: "Y", n: 1 },
       ],
-      [{ ActorNaam: "A", ActorFractie: "Y", n: 1 }],
+      [{ Naam: "A", FractieNaam: "Y", n: 1 }],
       [],
       true,
     );

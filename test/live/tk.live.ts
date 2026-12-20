@@ -331,8 +331,8 @@ export const cases: LiveCase[] = [
       const r = obj(
         await callTool("tk_group_by", {
           entitySet: "ZaakActor",
-          properties: "ActorNaam,ActorFractie",
-          filter: "Verwijderd eq false and Relatie eq 'Indiener' and Zaak/Soort eq 'Motie' and Zaak/GestartOp ge 2018-01-01T00:00:00+01:00",
+          properties: "Naam,FractieNaam",
+          filter: "Verwijderd eq false and Rol eq 'Indiener' and Zaak/Soort eq 'Motie' and Zaak/Datum ge 2018-01-01T00:00:00+01:00",
         }),
       );
       assert(Number(r.groepen) > 250, `more than 250 groups, got ${r.groepen}`);

@@ -4,7 +4,9 @@
  * route, starts a new call log, keeps the cache), tool calls decoded like the CLI.
  */
 import { afterEach, beforeEach, expect } from "bun:test";
+import { readFileSync } from "node:fs";
 import { Effect, Schema } from "effect";
+import { checkUrl, parseMetadata } from "../../../scripts/tk-v5-fields.ts";
 import { ToolInputError } from "../../../src/core/errors.ts";
 import { UpstreamSettings } from "../../../src/core/http/settings.ts";
 import { runTool, type ToolOutcome } from "../../../src/core/runner.ts";
@@ -19,18 +21,49 @@ export const h: { session: TestSession; route: Route; calls: FetchCall[] } = {
   calls: [],
 };
 
+const V5_SCHEMA = parseMetadata(readFileSync(new URL("fixtures/v5-metadata.xml", import.meta.url), "utf8"));
+const ODATA_BASE = "https://gegevensmagazijn.tweedekamer.nl/OData/";
+/** Whatever version the source talks, the names are checked against v5: v4 URLs fail until the source is renamed. */
+const VERSION_BASE = /^https:\/\/gegevensmagazijn\.tweedekamer\.nl\/OData\/(?:v4\/2\.0|v5)/;
+const V5_BASE = `${ODATA_BASE}v5`;
+let allowBadNames = false;
+
+/** Opt out of the v5 name guard for this test, which sends a bad name on purpose (an HTTP 400 test, a raw passthrough). */
+export function allowNonV5Names(): void {
+  allowBadNames = true;
+}
+
+/** Fail when a recorded call to the TK OData API uses a name missing from the v5 schema. */
+function assertV5Names(calls: readonly FetchCall[]): void {
+  if (allowBadNames) return;
+  const problems = new Set<string>();
+  for (const c of calls) {
+    if (!c.url.startsWith(ODATA_BASE)) continue;
+    for (const p of checkUrl(c.url.replace(VERSION_BASE, V5_BASE), V5_SCHEMA, V5_BASE)) problems.add(p);
+  }
+  if (problems.size) throw new Error(`TK OData call uses names missing from the v5 schema:\n  ${[...problems].join("\n  ")}`);
+}
+
 /** A fresh session (no routes) before each test of the importing file. */
 export function useSession(): void {
   beforeEach(() => {
+    allowBadNames = false;
     h.route = () => undefined;
     h.session = testSession({ route: (u, c) => h.route(u, c), clock: "test" });
     h.calls = h.session.world.calls;
   });
-  afterEach(() => h.session.dispose());
+  afterEach(async () => {
+    try {
+      assertV5Names(h.calls);
+    } finally {
+      await h.session.dispose();
+    }
+  });
 }
 
 /** Route the fake fetch through `r` from now on; the returned call log starts empty (the cache is kept). */
 export function mock(r: Route): FetchCall[] {
+  assertV5Names(h.calls);
   h.route = r;
   h.calls.length = 0;
   return h.calls;

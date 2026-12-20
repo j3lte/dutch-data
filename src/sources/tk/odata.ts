@@ -1,5 +1,5 @@
 /**
- * Tiny OData v4 client for the Tweede Kamer gegevensmagazijn: odata.metadata=none, server-driven paging, parallel
+ * Tiny OData v5 client for the Tweede Kamer gegevensmagazijn: odata.metadata=none, server-driven paging, parallel
  * date-range chunking, bounded concurrency, $apply helpers, optional caching through the core Cache.
  *
  * Verified limits (2026-12-15): $top ≤ 250 (251 → HTTP 400, also with $apply); pages of 250, also inside $expand
@@ -17,7 +17,7 @@ import { addDays, dayAt, nlDate } from "../../lib/dates.ts";
 import { and, lit, qs } from "../../lib/odata.ts";
 
 export const SOURCE_ID = "tk";
-export const BASE = "https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0";
+export const BASE = "https://gegevensmagazijn.tweedekamer.nl/OData/v5";
 /** Server max for $top and the page size (also nested $expand lists). */
 export const PAGE = 250;
 /** Soft-deleted rows stay in the feed: filter on the root and on every expanded collection. */
@@ -61,7 +61,7 @@ const THROTTLE = { key: "tk", perSecond: 12 } as const;
 const TIMEOUT_MS = 30_000;
 const ACCEPT_JSON = "application/json;odata.metadata=none";
 const HINT_400 =
-  "Check entity, property and navigation names (tweede-kamer skill, references/model.md) and the hard rules: " +
+  "Check entity, property and navigation names, which are OData v5 names (tweede-kamer skill, references/model.md) and the hard rules: " +
   "$top ≤ 250, $expand depth ≤ 5, Verwijderd eq false on every expanded collection, string literals in single quotes, " +
   "dates as 2026-12-01T00:00:00+01:00.";
 

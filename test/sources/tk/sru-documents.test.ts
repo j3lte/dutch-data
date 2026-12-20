@@ -77,7 +77,7 @@ describe("documents", () => {
   });
   test("fetchXmlText strips the BOM", async () => {
     mock(() => text("\uFEFF<x/>", 200, "application/xml"));
-    expect(await run(fetchXmlText("https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0/Verslag/v/resource"))).toBe("<x/>");
+    expect(await run(fetchXmlText("https://gegevensmagazijn.tweedekamer.nl/OData/v5/Verslag/v/resource"))).toBe("<x/>");
     expect(h.calls).toHaveLength(1);
   });
 });

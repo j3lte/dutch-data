@@ -62,7 +62,6 @@ export interface Commissie {
 
 export interface CommissieZetel {
   Id?: string;
-  Gewicht?: number | null;
   Commissie?: Commissie | null;
   CommissieZetelVastPersoon?: CommissieZetelPersoon[];
   CommissieZetelVervangerPersoon?: CommissieZetelPersoon[];
@@ -77,8 +76,8 @@ export interface CommissieZetelPersoon {
 
 export interface Stemming {
   Soort?: S;
-  ActorNaam?: S;
-  ActorFractie?: S;
+  Naam?: S;
+  FractieNaam?: S;
   FractieGrootte?: number | null;
   Vergissing?: boolean | null;
   Persoon_Id?: S;
@@ -86,9 +85,11 @@ export interface Stemming {
 
 export interface Besluit {
   Id?: string;
-  BesluitSoort?: S;
+  /** Outcome: "Stemmen - aangenomen" (v4: BesluitSoort). */
+  Soort?: S;
   BesluitTekst?: S;
-  StemmingsSoort?: S;
+  /** Vote type: "Hoofdelijk" / "Met handopsteken" (v4: StemmingsSoort). */
+  Tekst?: S;
   Stemming?: Stemming[];
   Zaak?: Zaak[];
   /** Single-valued: the agendapunt of the vote, whose Activiteit.Datum is the vote day. */
@@ -96,9 +97,9 @@ export interface Besluit {
 }
 
 export interface Actor {
-  ActorNaam?: S;
-  ActorFractie?: S;
-  Relatie?: S;
+  Naam?: S;
+  FractieNaam?: S;
+  Rol?: S;
   Functie?: S;
   Persoon_Id?: S;
   Spreektijd?: S;
@@ -109,7 +110,7 @@ export interface Kamerstukdossier {
   Toevoeging?: S;
   Titel?: S;
   Afgesloten?: boolean | null;
-  HoogsteVolgnummer?: number | null;
+  AantalDocumenten?: number | null;
   Kamer?: S;
 }
 
@@ -121,12 +122,12 @@ export interface DocumentPublicatie {
 
 export interface Document {
   Id?: string;
-  DocumentNummer?: S;
+  Nummer?: S;
   Soort?: S;
   Titel?: S;
   Onderwerp?: S;
   Datum?: S;
-  Volgnummer?: number | null;
+  Ondernummer?: number | null;
   ContentType?: S;
   ContentLength?: number | null;
   Kamerstukdossier?: Kamerstukdossier[];
@@ -142,7 +143,7 @@ export interface Zaak {
   Soort?: S;
   Titel?: S;
   Onderwerp?: S;
-  GestartOp?: S;
+  Datum?: S;
   Afgedaan?: boolean | null;
   ZaakActor?: Actor[];
   Kamerstukdossier?: Kamerstukdossier[];
@@ -170,8 +171,8 @@ export interface Activiteit {
   Locatie?: S;
   Status?: S;
   Besloten?: boolean | null;
-  Voortouwafkorting?: S;
-  Voortouwnaam?: S;
+  VoortouwCommissieAfkorting?: S;
+  VoortouwCommissieNaam?: S;
   ActiviteitActor?: Actor[];
   Agendapunt?: Agendapunt[];
   Zaak?: Zaak[];

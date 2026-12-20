@@ -1,5 +1,5 @@
 /**
- * Tweede Kamer open data: the gegevensmagazijn OData v4 API (members, fracties, commissies, zaken, votes,
+ * Tweede Kamer open data: the gegevensmagazijn OData v5 API (members, fracties, commissies, zaken, votes,
  * documents, agenda, verslagen, toezeggingen) plus full-text search in officiële publicaties (KOOP SRU) and debate
  * video on Debat Direct. Public, no key. Domain knowledge and query recipes: skills/tweede-kamer.
  */

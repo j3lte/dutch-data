@@ -36,7 +36,7 @@ export const COMMITTEE = 'Commissie afkorting ("DiZa") or name part';
 
 export const ONDERWERP = "Word or phrase in the onderwerp (title)";
 
-/** Vote outcomes as BesluitSoort spells them after "Stemmen - " (live 2026-12-17; rarer values via tk_group_by). */
+/** Vote outcomes as Besluit.Soort spells them after "Stemmen - " (live 2026-12-17; rarer values via tk_group_by). */
 export const OUTCOMES = ["aangenomen", "verworpen", "aangehouden", "aangehouden (al tijdens debat)", "uitstellen", "ingetrokken"] as const;
 
 /** A zaak number resolves to the zaak's main document (skill: Inputs). */

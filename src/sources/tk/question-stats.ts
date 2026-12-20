@@ -173,12 +173,12 @@ interface Key {
 
 function matches(a: Actor, needle: string | undefined): boolean {
   if (!needle) return true;
-  return (a.ActorNaam ?? "").toLowerCase().includes(needle) || (a.Functie ?? "").toLowerCase().includes(needle);
+  return (a.Naam ?? "").toLowerCase().includes(needle) || (a.Functie ?? "").toLowerCase().includes(needle);
 }
 
 function indienerKey(a: Actor, by: GroupBy): Key {
-  if (by === "fractie") return { key: a.ActorFractie ?? "?", label: a.ActorFractie ?? "?" };
-  return { key: a.Persoon_Id ?? actorLabel(a), label: a.ActorNaam ?? "?" };
+  if (by === "fractie") return { key: a.FractieNaam ?? "?", label: a.FractieNaam ?? "?" };
+  return { key: a.Persoon_Id ?? actorLabel(a), label: a.Naam ?? "?" };
 }
 
 /** Keys of one zaak: every distinct ministry it is addressed to; the indiener (not the medeindieners) otherwise. */
@@ -186,10 +186,10 @@ function keysOf(actors: readonly Actor[], by: GroupBy, needle: string | undefine
   const keys = new Map<string, Key>();
   for (const a of actors) {
     if (by === "gerichtAan") {
-      if (a.Relatie !== "Gericht aan" || !matches(a, needle)) continue;
-      const k = ministryKey(a.Functie, a.ActorNaam);
+      if (a.Rol !== "Gericht aan" || !matches(a, needle)) continue;
+      const k = ministryKey(a.Functie, a.Naam);
       keys.set(k, { key: k, label: k });
-    } else if (a.Relatie === "Indiener") {
+    } else if (a.Rol === "Indiener") {
       const k = indienerKey(a, by);
       keys.set(k.key, k);
     }
@@ -211,12 +211,12 @@ function groupLabel(by: GroupBy, g: Group): string {
 }
 
 function fractieOf(actors: readonly Actor[]): string | null {
-  for (const a of actors) if (a.Relatie === "Indiener") return a.ActorFractie ?? null;
+  for (const a of actors) if (a.Rol === "Indiener") return a.FractieNaam ?? null;
   return null;
 }
 
 function factOf(z: Zaak, s: AnswerState, today: string): Fact {
-  const start = day(z.GestartOp);
+  const start = day(z.Datum);
   const end = s.antwoord === undefined ? today : s.antwoord;
   return {
     nummer: z.Nummer ?? null,

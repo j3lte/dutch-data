@@ -134,7 +134,7 @@ function cbsTable(r: Rec): Toegang | undefined {
 function tweedeKamer(r: Rec): Toegang | undefined {
   if (!TK_AUTHORITY.test(r.auth) && !find(r, TK_HOST)) return undefined;
   const u = find(r, TK_ODATA);
-  return toegang(u ? "odata" : "tweede-kamer", u ?? "https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0", undefined, "tweede-kamer: tk_* tools");
+  return toegang(u ? "odata" : "tweede-kamer", u ?? "https://gegevensmagazijn.tweedekamer.nl/OData/v5", undefined, "tweede-kamer: tk_* tools");
 }
 
 function rechtspraak(r: Rec): Toegang | undefined {

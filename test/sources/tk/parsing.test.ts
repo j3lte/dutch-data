@@ -89,7 +89,7 @@ describe("odata helpers", () => {
   });
   test("buildUrl encodes values and drops empty params", () => {
     const u = buildUrl("Zaak", { $filter: "Datum ge 2026-12-01T00:00:00+01:00", $top: 5, $select: undefined, $orderby: "" });
-    expect(u).toBe("https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0/Zaak?$filter=Datum%20ge%202026-12-01T00%3A00%3A00%2B01%3A00&$top=5");
+    expect(u).toBe("https://gegevensmagazijn.tweedekamer.nl/OData/v5/Zaak?$filter=Datum%20ge%202026-12-01T00%3A00%3A00%2B01%3A00&$top=5");
   });
   test("isDay: real calendar dates only", () => {
     for (const [d, ok] of [
@@ -167,16 +167,16 @@ describe("references", () => {
     expect(parseKamerstuk("stikstof")).toBeNull();
   });
   test("document filter per reference kind", () => {
-    expect(documentFilter("2026d61434")).toBe("DocumentNummer eq '2026D61434'");
+    expect(documentFilter("2026d61434")).toBe("Nummer eq '2026D61434'");
     expect(documentFilter("2026Z26558")).toBe("Zaak/any(z: z/Nummer eq '2026Z26558')");
     expect(documentFilter("37097 nr 5")).toContain("k/Toevoeging eq null");
-    expect(documentFilter("37020-XIV nr 87")).toBe("Volgnummer eq 87 and Kamerstukdossier/any(k: k/Nummer eq 37020 and k/Toevoeging eq 'XIV')");
+    expect(documentFilter("37020-XIV nr 87")).toBe("Ondernummer eq 87 and Kamerstukdossier/any(k: k/Nummer eq 37020 and k/Toevoeging eq 'XIV')");
     expect(() => documentFilter("motie over stikstof")).toThrow(/can't parse document reference/);
   });
   test("vote filter per reference kind", () => {
     expect(voteFilter("2026z26558")).toBe("Nummer eq '2026Z26558'");
-    expect(voteFilter("2026D61434")).toBe("Document/any(d: d/DocumentNummer eq '2026D61434')");
-    expect(voteFilter("37020-XIV nr 87")).toContain("d/Volgnummer eq 87");
+    expect(voteFilter("2026D61434")).toBe("Document/any(d: d/Nummer eq '2026D61434')");
+    expect(voteFilter("37020-XIV nr 87")).toContain("d/Ondernummer eq 87");
     expect(voteFilter("37020-XIV nr 87")).toContain("k/Nummer eq 37020 and k/Toevoeging eq 'XIV'");
     // no toevoeging means "the dossier without one", not every 36600-* dossier
     expect(voteFilter("36600 nr 12")).toContain("k/Nummer eq 36600 and k/Toevoeging eq null");

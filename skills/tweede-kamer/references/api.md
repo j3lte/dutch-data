@@ -1,13 +1,13 @@
 # API behaviour and limits
 
-Base: `https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0` — public, no auth, JSON default.
+Base: `https://gegevensmagazijn.tweedekamer.nl/OData/v5` — public, no auth, JSON default.
 Metadata: `$metadata` (EDMX). Docs: https://opendata.tweedekamer.nl
 
 Write your own queries with `tk_raw` (any read-only path + `filter`, `select`, `expand`, `orderby`, `apply`,
 `compute`, `count`, `top`; it pages for you), `tk_count` and `tk_group_by`. An HTTP 400 comes back as an error with
 the server's own message, which names the bad property or token.
 
-## Verified 2026-12-15 (live probes)
+## Verified 2026-12-20 (live probes, OData v5)
 
 | Thing | Behaviour |
 |---|---|
@@ -18,7 +18,7 @@ the server's own message, which names the bad property or token.
 | `$count=true` | works on root and inside `$expand(...;$count=true)` |
 | `/$count` | `Persoon/$count` → plain number (`tk_raw` path `"Persoon/$count"`) |
 | `$apply` | `filter(...)/groupby((Prop,Nav/Prop),aggregate($count as n \| X with sum as n \| X with countdistinct as n))`. Combine with plain `$orderby=n desc&$top=10` for rankings (`tk_group_by` does this). The `orderby()`/`top()` *transformations* inside `$apply` are **not** supported (400). Results page at 250 groups like collections |
-| `$it` | works in lambdas: `Besluit/Stemming/any(s: s/ActorFractie eq 'VVD' and s/Soort eq $it/Soort)` — compare sibling rows server-side, then just count |
+| `$it` | works in lambdas: `Besluit/Stemming/any(s: s/FractieNaam eq 'VVD' and s/Soort eq $it/Soort)` — compare sibling rows server-side, then just count |
 | `$compute` | works: `compute "year(Geboortedatum) as jaar"`, `select "Achternaam,jaar"` |
 | Minimal metadata | `Accept: application/json;odata.metadata=none` drops `@odata.context`/`@odata.id` (nextLink and count stay); the tools always send it |
 | `$batch` | **not supported** (405). Parallelise with concurrent calls instead (4–6 is fine) |
@@ -27,6 +27,7 @@ the server's own message, which names the bad property or token.
 | Lambdas | `any`/`all` work, also across nav paths: `FractieZetelPersoon/any(z: z/FractieZetel/Fractie/Afkorting eq 'SGP')` |
 | Nav paths in filter | single-valued chains work: `Besluit/Agendapunt/Activiteit/Datum ge …` |
 | `$orderby` | nulls sort **first** (e.g. `Aanvangstijd`); add `X ne null` or a secondary key. Works inside `$expand` on a single-valued chain too: `Besluit($orderby=Agendapunt/Activiteit/Datum desc)` (votes of a zaak, newest first) |
+| Row order | v5 changed the default order: a query that pages needs an `$orderby` ending in a unique key (`Id`), or rows can repeat or go missing across pages. `tk_raw` does not add one |
 | Key syntax | `Persoon(<guid>)` and `Persoon/<guid>` both work; GUIDs are unquoted |
 | Errors | HTTP 400 JSON `error.message` is descriptive; 5xx is rare, retried with backoff |
 | Latency | ~0.5–1 s per simple call; deep vote expands 1.5–3 s; `Agendapunt/Activiteit/Datum` filters on Besluit are the slowest |
@@ -35,7 +36,7 @@ the server's own message, which names the bad property or token.
 
 - **Always** `Verwijderd eq false` (root and every expanded collection). Deleted rows stay in the feed.
 - Dates are `DateTimeOffset` in Dutch local time (`2026-12-10T00:00:00+01:00`). Filter with an offset literal:
-  `GestartOp ge 2026-12-01T00:00:00+01:00` (summer: `+02:00`).
+  `Datum ge 2026-12-01T00:00:00+01:00` (summer: `+02:00`).
 - `Toezegging.DatumNakoming = 0001-01-01` means "no date" (`tk_commitments` turns it into null).
 - `Persoon.Functie`: `Tweede Kamerlid` (150 current), `Oud Kamerlid`, `Eerste Kamerlid`. Current fractie comes from
   `FractieZetelPersoon` with `TotEnMet eq null`. `Persoon.Fractielabel` is mostly null — don't rely on it.
@@ -43,19 +44,20 @@ the server's own message, which names the bad property or token.
   day's midnight (the 2021 Kamer: `TotEnMet 2023-12-05T00:00`, the next one `Van 2023-12-06T00:00`). Sitting on day
   D: `Van lt <D+1> and (TotEnMet eq null or TotEnMet ge <D>)`.
 - `Fractie` current = `DatumInactief eq null`. `Fractie.Afkorting` for old fracties can be a full name.
-- `Stemming.ActorFractie` is the fractie *name used at the vote* (e.g. `Keijzer` for fractie `Lid Keijzer`);
+- `Stemming.FractieNaam` is the fractie *name used at the vote* (e.g. `Keijzer` for fractie `Lid Keijzer`);
   `Fractie_Id` is the stable link.
-- Vote rows: `StemmingsSoort = 'Met handopsteken'` → one row per fractie, weight `FractieGrootte`. `'Hoofdelijk'` →
+- Vote rows: `Tekst = 'Met handopsteken'` → one row per fractie, weight `FractieGrootte`. `'Hoofdelijk'` →
   one row per member (`Persoon_Id` set), count rows. Hoofdelijk besluiten have **no** fractie rows: to compare
   fracties, derive each fractie's position from its present members' majority (every vote tool does this; an exact
-  tie is `verdeeld`). A lambda like `Stemming/any(s: s/ActorFractie eq 'JA21' and s/Soort eq 'Voor')` matches a
+  tie is `verdeeld`). A lambda like `Stemming/any(s: s/FractieNaam eq 'JA21' and s/Soort eq 'Voor')` matches a
   hoofdelijk besluit when *any* JA21 member voted voor. `Vergissing = true` means the fractie (hoofdelijk: the member)
   declared its vote a mistake; the official result does not change.
-- Votes live on `Besluit` with `BesluitSoort` starting `Stemmen - ` (`aangenomen`, `verworpen`, `aangehouden`,
+- Votes live on `Besluit` with `Soort` starting `Stemmen - ` (`aangenomen`, `verworpen`, `aangehouden`,
   `uitstellen`, … see vocab.md). A Zaak can have several such Besluiten (e.g. uitstellen or aangehouden, later voted):
   order them by `Agendapunt/Activiteit/Datum`; `uitstellen` only postpones.
-- `Document.Volgnummer = -1` for docs outside a Kamerstukdossier. Kamerstuk citation =
-  `Kamerstukdossier.Nummer[-Toevoeging] nr. Document.Volgnummer`.
+- `Document.Ondernummer = -1` for docs outside a Kamerstukdossier. Kamerstuk citation =
+  `Kamerstukdossier.Nummer[-Toevoeging] nr. Document.Ondernummer`.
+- v5 meanings: `Zaak.Kamer` and `Document.Kamer` hold the old Organisatie text ("Tweede Kamer", "Eerste Kamer en Tweede Kamer"); `Commissie.Soort` holds the old Inhoudsopgave ("Vaste commissies", …). `Zaak.Status` is gone; `Status` remains on Activiteit, Besluit, Toezegging and Verslag. v4 names are rejected by `tk_raw`/`tk_count`/`tk_group_by` ("<Entity>.<old> is now <new> (OData v5)").
 - `PersoonReis.Van` is an ISO date *string* (`Van ge '2026-01-01'`); `PersoonGeschenk.Datum` a DateTimeOffset.
 - Agenda: `Activiteit.Datum` is the day; `Aanvangstijd`/`Eindtijd` can be null; `Status` (`Gepland`, `Uitgevoerd`,
   `Geannuleerd`, `Verplaatst`, …).

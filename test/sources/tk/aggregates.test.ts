@@ -39,12 +39,12 @@ describe("aggregates", () => {
   test("the two hoofdelijk readers share one request", async () => {
     const besluit = {
       Id: "b1",
-      BesluitSoort: "Stemmen - aangenomen",
+      Soort: "Stemmen - aangenomen",
       Zaak: [{ Nummer: "2025Z1", Onderwerp: "Motie" }],
       Stemming: [
-        { ActorNaam: "A", ActorFractie: "PVV", Soort: "Voor" },
-        { ActorNaam: "B", ActorFractie: "PVV", Soort: "Tegen" },
-        { ActorNaam: "C", ActorFractie: "PVV", Soort: "Voor" },
+        { Naam: "A", FractieNaam: "PVV", Soort: "Voor" },
+        { Naam: "B", FractieNaam: "PVV", Soort: "Tegen" },
+        { Naam: "C", FractieNaam: "PVV", Soort: "Voor" },
       ],
     };
     const calls = mock((url) => (entity(url) === "Besluit" ? json({ value: [besluit] }) : url.search.includes("$apply") ? json({ value: [] }) : undefined));
@@ -54,7 +54,7 @@ describe("aggregates", () => {
     expect(reads).toHaveLength(1);
     const expand = param(new URL(reads[0]?.url ?? ""), "$expand");
     expect(expand).toContain("Zaak(");
-    expect(expand).toContain("ActorNaam");
+    expect(expand).toContain("$select=Naam,FractieNaam,Soort)");
     expect(behaviour.hoofdelijk?.stemmingen).toBe(1);
     expect(dissenters.hoofdelijkeStemmingen).toBe(1);
     expect(dissenters.metAfwijkers).toBe(1);
@@ -65,11 +65,11 @@ describe("document lookups", () => {
   test("tk_text page 2 does not resolve the document again", async () => {
     const doc = {
       Id: "d1",
-      DocumentNummer: "2026D61434",
+      Nummer: "2026D61434",
       Soort: "Motie",
       Onderwerp: "Motie",
       Datum: "2026-11-26T00:00:00+01:00",
-      Volgnummer: 87,
+      Ondernummer: 87,
       ContentType: "application/pdf",
       Kamerstukdossier: [{ Nummer: 37020, Toevoeging: "XIV" }],
       HuidigeDocumentVersie: { Id: "v1", DocumentPublicatie: [{ Id: "pub1", DocumentType: "Xml", Identifier: "kst-37020-XIV-87" }] },
@@ -90,11 +90,11 @@ describe("document lookups that find nothing", () => {
   test("an empty answer is not remembered: the next call finds the document that appeared", async () => {
     const doc = {
       Id: "d1",
-      DocumentNummer: "2026D61434",
+      Nummer: "2026D61434",
       Soort: "Motie",
       Onderwerp: "Motie",
       Datum: "2026-11-26T00:00:00+01:00",
-      Volgnummer: 87,
+      Ondernummer: 87,
       ContentType: "application/pdf",
       Kamerstukdossier: [{ Nummer: 37020, Toevoeging: "XIV" }],
       HuidigeDocumentVersie: { Id: "v1", DocumentPublicatie: [{ Id: "pub1", DocumentType: "Xml", Identifier: "kst-37020-XIV-87" }] },

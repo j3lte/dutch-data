@@ -6,7 +6,7 @@ import { ToolInputError, UpstreamError } from "../../../src/core/errors.ts";
 import { Upstream, type RequestSpec } from "../../../src/core/http/upstream.ts";
 import { applyPages, list, MAX_APPLY_PAGES, one } from "../../../src/sources/tk/odata.ts";
 import { json, text } from "../../support/effect.ts";
-import { h, mock, run, useSession } from "./harness.ts";
+import { allowNonV5Names, h, mock, run, useSession } from "./harness.ts";
 
 useSession();
 
@@ -31,10 +31,11 @@ function expectInput(e: unknown, message: string): void {
 }
 
 const rows = (n: number, from = 0): { Id: number }[] => Array.from({ length: n }, (_, i) => ({ Id: from + i }));
-const next = (n: number): string => `https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0/Zaak?$skiptoken=${n}`;
+const next = (n: number): string => `https://gegevensmagazijn.tweedekamer.nl/OData/v5/Zaak?$skiptoken=${n}`;
 
 describe("HTTP 400 is the caller's query", () => {
   test("one", async () => {
+    allowNonV5Names(); // sends the unknown property `Foo` on purpose
     const calls = mock(body400);
     expectInput(await failure(one("Zaak", { $filter: "Foo eq 1" })), MSG);
     expect(calls.length).toBe(1);
@@ -65,6 +66,7 @@ describe("HTTP 400 is the caller's query", () => {
   });
 
   test("a cached one: nothing is stored, the input error comes back each time", async () => {
+    allowNonV5Names(); // sends the unknown property `Foo` on purpose
     const calls = mock(body400);
     expectInput(await failure(one("Zaak", { $filter: "Foo eq 1" }, 3600)), MSG);
     expectInput(await failure(one("Zaak", { $filter: "Foo eq 1" }, 3600)), MSG);
@@ -102,7 +104,7 @@ describe("other statuses keep their class and retries", () => {
     const e = (await failure(one("Zaak/00000000-0000-4000-8000-000000000000"))) as UpstreamError;
     expect(e).toBeInstanceOf(UpstreamError);
     expect(e.status).toBe(404);
-    expect(e.message).toBe("Resource not found (GET https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0/Zaak/00000000-0000-4000-8000-000000000000)");
+    expect(e.message).toBe("Resource not found (GET https://gegevensmagazijn.tweedekamer.nl/OData/v5/Zaak/00000000-0000-4000-8000-000000000000)");
     expect(calls.length).toBe(1);
   });
 });

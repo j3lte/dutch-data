@@ -12,11 +12,11 @@ function zaak(
 ): Zaak {
   return {
     Nummer: nr,
-    GestartOp: start && `${start}T00:00:00+01:00`,
+    Datum: start && `${start}T00:00:00+01:00`,
     ZaakActor: [
-      { ActorNaam: o.naam ?? "A. Lid", ActorFractie: o.fractie ?? "SGP", Relatie: "Indiener", Persoon_Id: o.persoon ?? (o.naam ? "p-other" : "p-lid") },
-      { ActorNaam: "B. Mede", ActorFractie: "PVV", Relatie: "Medeindiener" },
-      ...(o.aan ?? ["minister van Financiën"]).map((Functie) => ({ ActorNaam: "X", Functie, Relatie: "Gericht aan" })),
+      { Naam: o.naam ?? "A. Lid", FractieNaam: o.fractie ?? "SGP", Rol: "Indiener", Persoon_Id: o.persoon ?? (o.naam ? "p-other" : "p-lid") },
+      { Naam: "B. Mede", FractieNaam: "PVV", Rol: "Medeindiener" },
+      ...(o.aan ?? ["minister van Financiën"]).map((Functie) => ({ Naam: "X", Functie, Rol: "Gericht aan" })),
     ],
     Document: [
       ...(o.antwoord ? [{ Soort: "Antwoord schriftelijke vragen", Datum: `${o.antwoord}T00:00:00+01:00` }] : []),

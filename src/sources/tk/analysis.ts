@@ -2,7 +2,7 @@
  * Pure vote analysis over gegevensmagazijn rows: tallies, fractie positions from hoofdelijke stemmingen, agreement
  * matrix, dissenters, adoption rates. Every function is one pass over its input plus Map lookups.
  *
- * Vote chain: Zaak ⇄ Besluit (BesluitSoort `Stemmen - aangenomen|verworpen|aangehouden|uitstellen|…`) → Stemming
+ * Vote chain: Zaak ⇄ Besluit (Soort `Stemmen - aangenomen|verworpen|aangehouden|uitstellen|…`) → Stemming
  * rows. Met handopsteken: one row per fractie, weight FractieGrootte. Hoofdelijk: one row per member (Persoon_Id
  * set), and no fractie rows at all — a fractie's position there is the majority of its present members
  * (fractieStanden, the one place that decides it).
@@ -38,16 +38,16 @@ export interface FractieStand {
 /**
  * Each fractie's position in one besluit, in first-seen order. Handopsteken: its own row(s), weighted by
  * FractieGrootte. Hoofdelijk: the majority of its present members; an exact tie is "verdeeld", no member present is
- * "Niet deelgenomen". Rows selected without StemmingsSoort (the hoofdelijk-only queries) pass `hoofdelijk` = true.
+ * "Niet deelgenomen". Rows selected without Tekst (the hoofdelijk-only queries) pass `hoofdelijk` = true.
  */
-export function fractieStanden(b: Besluit, hoofdelijk = b.StemmingsSoort === "Hoofdelijk"): Map<string, FractieStand> {
+export function fractieStanden(b: Besluit, hoofdelijk = b.Tekst === "Hoofdelijk"): Map<string, FractieStand> {
   const per = new Map<string, FractieStand>();
   for (const r of b.Stemming ?? []) {
-    if (!r.ActorFractie) continue;
-    let s = per.get(r.ActorFractie);
+    if (!r.FractieNaam) continue;
+    let s = per.get(r.FractieNaam);
     if (!s) {
       s = { voor: 0, tegen: 0, afwezig: 0, positie: "Niet deelgenomen" };
-      per.set(r.ActorFractie, s);
+      per.set(r.FractieNaam, s);
     }
     // a handopsteken row with an unknown size still counts as that fractie's vote
     const w = hoofdelijk ? 1 : r.FractieGrootte || 1;
@@ -110,7 +110,7 @@ function rowTotals(st: readonly Stemming[], hoofdelijk: boolean): RowTotals {
     if (r.Soort === "Voor") t.voor += w;
     else if (r.Soort === "Tegen") t.tegen += w;
     else if (hoofdelijk && r.Soort === "Niet deelgenomen") t.afwezig.push(actorLabel(r));
-    if (r.Vergissing) t.vergissing.push(hoofdelijk ? actorLabel(r) : (r.ActorFractie ?? r.ActorNaam ?? "?"));
+    if (r.Vergissing) t.vergissing.push(hoofdelijk ? actorLabel(r) : (r.FractieNaam ?? r.Naam ?? "?"));
   }
   return t;
 }
@@ -141,11 +141,11 @@ function sides(standen: ReadonlyMap<string, FractieStand>): Sides {
  */
 export function tally(b: Besluit, perPersoon = false, standen: ReadonlyMap<string, FractieStand> = fractieStanden(b)): Tally {
   const st = b.Stemming ?? [];
-  const hoofdelijk = b.StemmingsSoort === "Hoofdelijk";
+  const hoofdelijk = b.Tekst === "Hoofdelijk";
   const res: Tally = {
-    besluit: outcome(b.BesluitSoort),
+    besluit: outcome(b.Soort),
     datum: day(b.Agendapunt?.Activiteit?.Datum),
-    stemmingsSoort: b.StemmingsSoort ?? null,
+    stemmingsSoort: b.Tekst ?? null,
     voor: null,
     tegen: null,
     voorFracties: null,
@@ -167,7 +167,7 @@ export function tally(b: Besluit, perPersoon = false, standen: ReadonlyMap<strin
   res.nietDeelgenomen = orNull(s.niet);
   res.afwezigeLeden = orNull(t.afwezig);
   res.vergissing = orNull(t.vergissing);
-  if (hoofdelijk && perPersoon) res.leden = st.map((r) => ({ naam: r.ActorNaam ?? null, fractie: r.ActorFractie ?? null, stem: r.Soort ?? null }));
+  if (hoofdelijk && perPersoon) res.leden = st.map((r) => ({ naam: r.Naam ?? null, fractie: r.FractieNaam ?? null, stem: r.Soort ?? null }));
   return res;
 }
 
@@ -178,12 +178,12 @@ const POSTPONED = new Set(["uitstellen", "Stemmen"]);
  * The besluit that settles a zaak's outcome, from its vote besluiten ordered newest first: the newest that is not a
  * postponement (aangenomen, verworpen, aangehouden, ingetrokken … beat a later "uitstellen"), else the newest.
  */
-export function finalBesluit<T extends { BesluitSoort?: string | null }>(newestFirst: readonly T[]): T | undefined {
-  for (const b of newestFirst) if (!POSTPONED.has(outcome(b.BesluitSoort) ?? "")) return b;
+export function finalBesluit<T extends { Soort?: string | null }>(newestFirst: readonly T[]): T | undefined {
+  for (const b of newestFirst) if (!POSTPONED.has(outcome(b.Soort) ?? "")) return b;
   return newestFirst[0];
 }
 
-/** Kamerstuk citation: `Nummer[-Toevoeging][ nr. Volgnummer]` (Volgnummer -1 = outside a dossier). */
+/** Kamerstuk citation: `Nummer[-Toevoeging][ nr. Ondernummer]` (Ondernummer -1 = outside a dossier). */
 export function kamerstuk(ks?: Kamerstukdossier | null, volg?: number | null): string | null {
   if (!ks) return null;
   return `${ks.Nummer}${ks.Toevoeging ? `-${ks.Toevoeging}` : ""}${volg && volg > 0 ? ` nr. ${volg}` : ""}`;
@@ -202,9 +202,9 @@ export interface ZaakSummary {
 }
 
 /** "Naam (Fractie)", or just the name for actors without a fractie (ministers, commissies). */
-export function actorLabel(a: Pick<Actor, "ActorNaam" | "ActorFractie">): string {
-  const n = a.ActorNaam ?? "?";
-  return a.ActorFractie ? `${n} (${a.ActorFractie})` : n;
+export function actorLabel(a: Pick<Actor, "Naam" | "FractieNaam">): string {
+  const n = a.Naam ?? "?";
+  return a.FractieNaam ? `${n} (${a.FractieNaam})` : n;
 }
 
 export function zaakSummary(z: Zaak, perPersoon = false): ZaakSummary {
@@ -220,16 +220,16 @@ export function zaakSummary(z: Zaak, perPersoon = false): ZaakSummary {
   const indieners: string[] = [];
   const mede: string[] = [];
   for (const a of z.ZaakActor ?? []) {
-    if (a.Relatie === "Indiener") indieners.push(actorLabel(a));
-    else if (a.Relatie === "Medeindiener") mede.push(actorLabel(a));
+    if (a.Rol === "Indiener") indieners.push(actorLabel(a));
+    else if (a.Rol === "Medeindiener") mede.push(actorLabel(a));
   }
   return {
     nummer: z.Nummer ?? null,
     soort: z.Soort ?? null,
-    datum: day(z.GestartOp),
+    datum: day(z.Datum),
     onderwerp: trim(z.Onderwerp),
-    kamerstuk: kamerstuk(z.Kamerstukdossier?.[0], hoofdDoc?.Volgnummer),
-    document: hoofdDoc?.DocumentNummer ?? null,
+    kamerstuk: kamerstuk(z.Kamerstukdossier?.[0], hoofdDoc?.Ondernummer),
+    document: hoofdDoc?.Nummer ?? null,
     indieners,
     medeindieners: mede.length ? mede : null,
     stemmingen: (z.Besluit ?? []).map((b) => tally(b, perPersoon)),
@@ -239,14 +239,14 @@ export function zaakSummary(z: Zaak, perPersoon = false): ZaakSummary {
 // ---------- hoofdelijke stemmingen as fractie positions ----------
 
 export interface FractiePosition {
-  ActorFractie: string;
+  FractieNaam: string;
   /** "verdeeld" (exact tie) and "Niet deelgenomen" (no member present) are no vote, but count for participation. */
   Soort: Positie;
 }
 
 export interface DerivedBesluit {
   Id?: string;
-  BesluitSoort?: string | null;
+  Soort?: string | null;
   Stemming: FractiePosition[];
 }
 
@@ -264,9 +264,9 @@ export function fractiePositions(rows: readonly Besluit[]): DerivedVotes {
     const Stemming: FractiePosition[] = [];
     for (const [f, s] of fractieStanden(b, true)) {
       if (s.positie === "verdeeld") gesplitst[f] = (gesplitst[f] ?? 0) + 1;
-      Stemming.push({ ActorFractie: f, Soort: s.positie });
+      Stemming.push({ FractieNaam: f, Soort: s.positie });
     }
-    besluiten.push({ Id: b.Id, BesluitSoort: b.BesluitSoort ?? null, Stemming });
+    besluiten.push({ Id: b.Id, Soort: b.Soort ?? null, Stemming });
   }
   return { besluiten, gesplitst };
 }
@@ -286,8 +286,8 @@ export function mergeHoofdelijk(
     // ≤ ~17 derived fractie rows per besluit: a scan is cheaper than building a Map
     for (const r of b.Stemming) {
       if (r.Soort !== "Voor" && r.Soort !== "Tegen") continue;
-      if (r.ActorFractie === fractie) a = r.Soort;
-      else if (other && r.ActorFractie === other) w = r.Soort;
+      if (r.FractieNaam === fractie) a = r.Soort;
+      else if (other && r.FractieNaam === other) w = r.Soort;
     }
     if (a) stemmen[a] = (stemmen[a] ?? 0) + 1;
     if (a && w) {
@@ -301,12 +301,12 @@ export function mergeHoofdelijk(
 // ---------- agreement matrix ----------
 
 export interface MatrixVote {
-  ActorFractie?: string | null;
+  FractieNaam?: string | null;
   Soort?: string | null;
 }
 
 export interface MatrixBesluit {
-  BesluitSoort?: string | null;
+  Soort?: string | null;
   Stemming?: readonly MatrixVote[];
 }
 
@@ -348,12 +348,12 @@ function castVotes(b: MatrixBesluit, only: ReadonlySet<string> | undefined, out:
   out.length = 0;
   took.clear();
   for (const r of b.Stemming ?? []) {
-    if (!r.ActorFractie || !r.Soort) continue;
-    if (only && !only.has(r.ActorFractie)) continue;
+    if (!r.FractieNaam || !r.Soort) continue;
+    if (only && !only.has(r.FractieNaam)) continue;
     const deel = r.Soort !== "Niet deelgenomen";
-    took.set(r.ActorFractie, deel || (took.get(r.ActorFractie) ?? false));
+    took.set(r.FractieNaam, deel || (took.get(r.FractieNaam) ?? false));
     // only Voor/Tegen is a vote: any other Soort (verdeeld, an unknown value) stays out of agreement
-    if (r.Soort === "Voor" || r.Soort === "Tegen") out.push({ f: r.ActorFractie, s: r.Soort });
+    if (r.Soort === "Voor" || r.Soort === "Tegen") out.push({ f: r.FractieNaam, s: r.Soort });
   }
 }
 
@@ -400,7 +400,7 @@ export function agreementMatrix(rows: readonly MatrixBesluit[], only?: ReadonlyS
   const st: FractieVote[] = [];
   const took = new Map<string, boolean>();
   for (const b of rows) {
-    const winner = WINNER[b.BesluitSoort ?? ""];
+    const winner = WINNER[b.Soort ?? ""];
     castVotes(b, only, st, took);
     countDeelname(part, took);
     for (const x of st) {
@@ -474,13 +474,13 @@ export function dissenters(rows: readonly Besluit[]): DissentItem[] {
     const standen = fractieStanden(b, true);
     const afwijkers: Dissent[] = [];
     for (const r of b.Stemming ?? []) {
-      if (!r.ActorFractie || (r.Soort !== "Voor" && r.Soort !== "Tegen")) continue;
-      const maj = standen.get(r.ActorFractie)?.positie;
-      if ((maj === "Voor" || maj === "Tegen") && r.Soort !== maj) afwijkers.push({ naam: r.ActorNaam ?? null, fractie: r.ActorFractie, stem: r.Soort, fractieMeerderheid: maj });
+      if (!r.FractieNaam || (r.Soort !== "Voor" && r.Soort !== "Tegen")) continue;
+      const maj = standen.get(r.FractieNaam)?.positie;
+      if ((maj === "Voor" || maj === "Tegen") && r.Soort !== maj) afwijkers.push({ naam: r.Naam ?? null, fractie: r.FractieNaam, stem: r.Soort, fractieMeerderheid: maj });
     }
     if (!afwijkers.length) continue;
     const z = b.Zaak?.[0];
-    out.push({ zaak: z?.Nummer ?? null, onderwerp: trim(z?.Onderwerp), uitslag: outcome(b.BesluitSoort), afwijkers });
+    out.push({ zaak: z?.Nummer ?? null, onderwerp: trim(z?.Onderwerp), uitslag: outcome(b.Soort), afwijkers });
   }
   return out;
 }
@@ -488,8 +488,8 @@ export function dissenters(rows: readonly Besluit[]): DissentItem[] {
 // ---------- adoption rate ----------
 
 export interface ActorCount {
-  ActorNaam?: string | null;
-  ActorFractie?: string | null;
+  Naam?: string | null;
+  FractieNaam?: string | null;
   n: number;
 }
 
@@ -505,7 +505,7 @@ export interface SuccessRow {
 /** Join three groupby results (all / aangenomen / verworpen) on fractie or lid+fractie via Maps. */
 export function successRows(tot: readonly ActorCount[], aan: readonly ActorCount[], ver: readonly ActorCount[], perLid: boolean): SuccessRow[] {
   function key(r: ActorCount): string {
-    return perLid ? `${r.ActorNaam}|${r.ActorFractie}` : String(r.ActorFractie);
+    return perLid ? `${r.Naam}|${r.FractieNaam}` : String(r.FractieNaam);
   }
   const ma = new Map<string, number>();
   for (const r of aan) ma.set(key(r), r.n);
@@ -514,8 +514,8 @@ export function successRows(tot: readonly ActorCount[], aan: readonly ActorCount
   const items = tot.map((r) => {
     const a = ma.get(key(r)) ?? 0;
     const v = mv.get(key(r)) ?? 0;
-    const row: SuccessRow = { fractie: r.ActorFractie ?? null, ingediend: r.n, aangenomen: a, verworpen: v, pctAangenomen: share(a, a + v) };
-    return perLid ? { lid: r.ActorNaam ?? null, ...row } : row;
+    const row: SuccessRow = { fractie: r.FractieNaam ?? null, ingediend: r.n, aangenomen: a, verworpen: v, pctAangenomen: share(a, a + v) };
+    return perLid ? { lid: r.Naam ?? null, ...row } : row;
   });
   return items.sort((a, b) => b.ingediend - a.ingediend);
 }
