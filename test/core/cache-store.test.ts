@@ -348,6 +348,40 @@ describe("prune", () => {
       }),
     ));
 
+  test("a prune logs how many rows went as dead and for the budget", () =>
+    runTest(
+      Effect.gen(function* () {
+        const store = yield* CacheStore;
+        yield* store.setLimits("tk", { maxMb: 0.001 });
+        const now = Date.now();
+        const body = "x".repeat(300);
+        const lines: string[] = [];
+        yield* Effect.gen(function* () {
+          yield* store.put("tk", row("old1", body, { fetchedAt: now - 5000 }));
+          yield* store.put("tk", row("old2", body, { fetchedAt: now - 4000 }));
+          yield* store.put("tk", row("old3", body, { fetchedAt: now - 3000 }));
+          yield* store.put("tk", row("dead", body, { fetchedAt: now, freshUntil: now - 2, staleUntil: now - 1 }));
+          yield* store.put("tk", row("new", body, { fetchedAt: now - 1000 }));
+        }).pipe(Effect.provide(capture(lines)));
+        const pruned = lines.filter((l) => l.includes(" cache pruned"));
+        expect(pruned).toHaveLength(5);
+        expect(pruned.every((l) => l.includes("source=tk") && l.includes("maxMb=0.001"))).toBe(true);
+        expect(pruned[3]).toContain("dead=1 overBudget=0");
+        expect(pruned[4]).toContain("dead=0 overBudget=1");
+      }),
+    ));
+
+  test("a put that does not prune logs no prune line", () =>
+    runTest(
+      Effect.gen(function* () {
+        const store = yield* CacheStore;
+        yield* store.put("tk", row("first", "1")); // the first put of a file prunes and stamps it
+        const lines: string[] = [];
+        yield* store.put("tk", row("second", "2")).pipe(Effect.provide(capture(lines)));
+        expect(lines.filter((l) => l.includes("cache pruned"))).toEqual([]);
+      }),
+    ));
+
   test("prune evicts fallback-only rows before fresh rows", () =>
     runTest(
       Effect.gen(function* () {

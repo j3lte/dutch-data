@@ -122,14 +122,25 @@ function copyOf<A>(s: Settled): A {
   return (s.text === undefined ? s.value : parseText(s.text, s.kind)?.value) as A;
 }
 
+/** Debug line for a value that was answered but not stored; the key stays out (it may hold query details). */
+function notStored(source: string, reason: "unencodable" | "invalid"): Effect.Effect<void> {
+  return Effect.logDebug("cache value not stored").pipe(Effect.annotateLogs({ source, reason }));
+}
+
 /** Fetch, then store what JSON can encode. */
 const fetchAndStore = Effect.fn("core.fetchAndStore")(function* <A, E, R>(store: Context.Service.Shape<typeof CacheStore>, route: CacheRoute<A>, fetch: Effect.Effect<A, E, R>): Effect.fn.Return<Settled, E, R> {
   const value = yield* fetch;
   const encoded = encode(value);
-  if (encoded === undefined) return { text: undefined, kind: "json", value };
+  if (encoded === undefined) {
+    yield* notStored(route.source, "unencodable");
+    return { text: undefined, kind: "json", value };
+  }
   const { text, kind } = encoded;
   // a value failing `valid` is answered but not stored: it would overwrite the row that serves as fallback
-  if (route.valid && !route.valid(value)) return { text, kind, value: undefined };
+  if (route.valid && !route.valid(value)) {
+    yield* notStored(route.source, "invalid");
+    return { text, kind, value: undefined };
+  }
   const now = yield* Clock.currentTimeMillis;
   const staleSeconds = route.staleSeconds ?? staleLimitSeconds(route.ttlSeconds);
   yield* store.put(route.source, {
@@ -138,6 +149,8 @@ const fetchAndStore = Effect.fn("core.fetchAndStore")(function* <A, E, R>(store:
     kind,
     fetchedAt: now,
     freshUntil: now + route.ttlSeconds * 1000,
+    // a staleSeconds below the TTL cuts the row's whole life short, on purpose: politie person data (1 d TTL, 1 h
+    // staleSeconds) is never served older than that, fresh or as fallback
     staleUntil: now + staleSeconds * 1000,
   });
   // callers get the round-tripped value, as on a hit: the fetcher's object may hold what JSON drops
@@ -272,6 +285,15 @@ const fallback = Effect.fn("core.fallback")(function* <A, E>(route: CacheRoute<A
   return stored.value;
 });
 
+type MissReason = "absent" | "expired" | "unreadable" | "bypass";
+
+/** Why a call goes upstream; `unreadable` is a fresh row that failed to decode or `valid`. */
+function missReason(bypass: boolean | undefined, row: Row | undefined, now: number): MissReason {
+  if (bypass) return "bypass";
+  if (!row) return "absent";
+  return row.freshUntil > now ? "unreadable" : "expired";
+}
+
 const cached = Effect.fn("core.cached")(function* <A, E, R>(
   store: Context.Service.Shape<typeof CacheStore>,
   flights: Flights,
@@ -285,6 +307,7 @@ const cached = Effect.fn("core.cached")(function* <A, E, R>(
     const hit = decodeRow(row, route.valid);
     if (hit) return hit.value;
   }
+  yield* Effect.logDebug("cache miss").pipe(Effect.annotateLogs({ source: route.source, reason: missReason(route.fresh, row, now) }));
   const exit = yield* Effect.exit(shared(flights, `${route.source}\u0000${route.key}`, route.source, fetchAndStore(store, route, fetch)));
   if (Exit.isSuccess(exit)) return copyOf<A>(exit.value);
   return yield* fallback(route, row, exit.cause);

@@ -96,6 +96,47 @@ describe("registry", () => {
 
 });
 
+describe("CACHE_MAX_MB and the per-source budgets", () => {
+  async function budgets(env: Record<string, string>): Promise<Record<string, number>> {
+    return runTest(
+      Effect.gen(function* () {
+        yield* registerLimits();
+        const store = yield* CacheStore;
+        const out: Record<string, number> = {};
+        for (const s of sources) if (s.id !== "dutch-data") for (const st of yield* store.stats(s.id)) out[st.source] = st.maxMb;
+        return out;
+      }),
+      { env },
+    );
+  }
+
+  test("unset: every source keeps its own default", async () => {
+    expect(await budgets({})).toEqual({ cbs: 100, tk: 100, rechtspraak: 100, politie: 25, rws: 50, overheid: 50, ndw: 50, wetten: 50 });
+  });
+
+  test("set: it overrides every source", async () => {
+    const got = await budgets({ CACHE_MAX_MB: "7" });
+    expect(Object.keys(got)).toHaveLength(8);
+    expect(Object.values(got).every((n) => n === 7)).toBe(true);
+  });
+
+  test("dutch_data_sources lists maxMb per cache entry, following the override", async () => {
+    const cacheBlock = (env: Record<string, string>) =>
+      runTest(
+        Effect.gen(function* () {
+          yield* registerLimits();
+          // a source shows once it has a file
+          yield* (yield* CacheStore).put("politie", { key: "k", body: "1", fetchedAt: 1, freshUntil: 2, staleUntil: 3 });
+          const out = (yield* metaSource.tools[0]!.handler({})) as { cache: Array<{ source: string; maxMb: number }> };
+          return out.cache.map((c) => [c.source, c.maxMb]);
+        }),
+        { env },
+      );
+    expect(await cacheBlock({})).toContainEqual(["politie", 25]);
+    expect(await cacheBlock({ CACHE_MAX_MB: "9" })).toContainEqual(["politie", 9]);
+  });
+});
+
 describe("the real registry (every data source since Task 23)", () => {
   test("the seven data sources in their README order, after the meta source", () => {
     expect(sources.map((s) => s.id)).toEqual(["dutch-data", "cbs", "politie", "tk", "rechtspraak", "wetten", "rws", "ndw", "overheid"]);

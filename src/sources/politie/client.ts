@@ -32,8 +32,20 @@ export const DAY_S = 86_400;
 export const CATALOG_TTL = 12 * HOUR_S;
 /** Code lists and DataProperties: tables are refreshed monthly (the 15th), quarterly for 47025. Keys carry the table's Modified stamp. */
 export const META_TTL = 7 * DAY_S;
-/** Query results: keys carry the table's Modified stamp, so a republished table never serves old rows. */
-export const DATA_TTL = DAY_S;
+/**
+ * Query results: keys carry the table's Modified stamp, so a republished table never serves old rows. Its only use is
+ * `derivedRows` (the `cells:<stamp>:` key). dataderden.cbs.nl is the same CBS platform with the same delivery stamps
+ * (a correction is a new delivery with a new `Modified`), and TableInfos is re-read every 12 h (CATALOG_TTL), so a
+ * corrected table gets a new key within half a day: 30 days is safe.
+ */
+export const DATA_TTL = 30 * DAY_S;
+/** A day of fallback past the fresh time of DATA_TTL. */
+export const DATA_STALE_S = 31 * DAY_S;
+/**
+ * Query results whose key holds no real stamp (the catalog failed, or lacks the table: NO_STAMP): nothing retires such
+ * a row when the table changes, so it keeps the old 1 day, with the default fallback of its TTL class.
+ */
+export const UNSTAMPED_DATA_TTL = DAY_S;
 /** api.politie.nl lists (gezocht, vermist, nieuws). */
 export const LIVE_TTL = 10 * MINUTE_S;
 /** One case, wijkagenten, politiebureaus: change rarely. */
@@ -122,8 +134,8 @@ export const rows = Effect.fn("politie.rows")(function* <T = RawRow>(table: stri
  * The rows of a query folded into a smaller value, and only that value cached under `key` (the raw rows are about
  * 113 bytes each, a nationwide buurt × months query 18 MB): a hit skips the download, the parse and the fold.
  */
-export function derivedRows<T, A>(apiUrl: string, key: string, ttl: number, derive: (rows: T[]) => A, feed = false): Effect.Effect<A, PolitieError, Upstream | Cache> {
-  return Effect.flatMap(Cache, (cache) => cache.cached({ source: SOURCE, key, ttlSeconds: ttl }, Effect.map(fetchRows<T>(apiUrl, { feed }), derive)));
+export function derivedRows<T, A>(apiUrl: string, key: string, ttl: number, derive: (rows: T[]) => A, feed = false, staleSeconds?: number): Effect.Effect<A, PolitieError, Upstream | Cache> {
+  return Effect.flatMap(Cache, (cache) => cache.cached({ source: SOURCE, key, ttlSeconds: ttl, ...(staleSeconds === undefined ? {} : { staleSeconds }) }, Effect.map(fetchRows<T>(apiUrl, { feed }), derive)));
 }
 
 /** One OData document (TableInfos, catalog), cached. */

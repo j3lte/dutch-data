@@ -2,6 +2,7 @@
 // Debat Direct, one test session (cache, fake fetch) per test. The document and video tools: document-tools.test.ts.
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
+import { TestClock } from "effect/testing";
 import { CacheStore, type Row as CacheRow } from "../../../src/core/cache/store.ts";
 import { ToolInputError, UpstreamError } from "../../../src/core/errors.ts";
 import { ddAgenda, DD_LIVE_STALE_S, LICENTIE } from "../../../src/sources/tk/debatdirect.ts";
@@ -563,6 +564,40 @@ describe("generic and errors", () => {
     });
     expect(await call("tk_raw", { path: "Persoon/$count" })).toBe(4484);
     await expect(call("tk_raw", { path: "Document/5273fd25-9818-4ab2-a0de-b5780250b094/resource" })).rejects.toBeInstanceOf(ToolInputError);
+  });
+
+  test("tk_raw: cached for 15 minutes by path, params and top; an error is not stored", async () => {
+    const calls = mock(() => json({ value: [{ Nummer: "a" }] }));
+    const input = { path: "Zaak", select: "Nummer" };
+    await call("tk_raw", input);
+    await call("tk_raw", input);
+    expect(calls).toHaveLength(1);
+    await call("tk_raw", { ...input, top: 3 });
+    await call("tk_raw", { ...input, select: "Id" });
+    expect(calls).toHaveLength(3);
+    await call("tk_raw", { path: "Persoon/$count" });
+    await call("tk_raw", { path: "Persoon/$count" });
+    expect(calls).toHaveLength(4);
+    await h.session.run(TestClock.adjust("16 minutes"));
+    await call("tk_raw", input);
+    expect(calls).toHaveLength(5);
+    const down = mock(() => new Response("boom", { status: 500 }));
+    await expect(call("tk_raw", { path: "Document" })).rejects.toThrow();
+    const failed = down.length;
+    await expect(call("tk_raw", { path: "Document" })).rejects.toThrow();
+    expect(down.length).toBeGreaterThan(failed);
+  });
+
+  test.each([404, 500])("tk_raw: a %d reply is never stored; the same error comes out each time", async (status) => {
+    const calls = mock(() => json({ error: { code: "", message: "nope" } }, status));
+    const first = await outcome("tk_raw", { path: "Zaak" });
+    expect(first.isError).toBe(true);
+    const n = calls.length;
+    const second = await outcome("tk_raw", { path: "Zaak" });
+    expect(second.isError).toBe(true);
+    expect(second.text).toBe(first.text);
+    expect(first.text).toContain(String(status));
+    expect(calls.length).toBeGreaterThan(n);
   });
 
   test("OData 400 → ToolInputError with the server message", async () => {

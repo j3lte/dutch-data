@@ -219,12 +219,16 @@ function parseParams(params: Readonly<Record<string, string | number>> | string 
   return out;
 }
 
+/** How long a raw GET stays stored: the source tools cache the same host, and a raw URL has no table stamp, so only briefly. */
+const RAW_TTL_S = 3_600;
+
 /** Raw OData GET on a Politie table (dataderden.cbs.nl only), rows trimmed and capped. */
 export const raw = Effect.fn("politie.raw")(function* (table: string, entity: string, params: Readonly<Record<string, string | number>> | string | undefined, limit: number, feed: boolean): PolFn<Record<string, unknown>> {
   const t = yield* politieTable(table);
   const e = entity.trim() || "TypedDataSet";
   const p = yield* fromPure(() => rawParams(e, entity, params, { limit, feed }));
-  const got = yield* rows<RawRow>(t, e, p, { feed, max: limit + 1 });
+  // the key holds the final URL with every param, the feed flag and the row limit; only a success is stored
+  const got = yield* rows<RawRow>(t, e, p, { feed, max: limit + 1, ttl: RAW_TTL_S });
   return rawResult({ t, e, feed, limit, skip: Number(p.$skip) || 0 }, got);
 });
 

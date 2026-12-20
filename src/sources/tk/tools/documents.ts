@@ -551,11 +551,11 @@ const publicationText = Effect.fn("tk.publicationText")(function* (id: string): 
   const { lezen: _lezen, xml: _xml, ...meta } = p.meta;
   const cache = yield* Cache;
   if (PDF_URL.test(p.url)) {
-    const r = yield* cache.cached({ source: SOURCE_ID, key: `pubpdf:${id}`, ttlSeconds: TTL.publication }, pdfPublicationText(p.url));
+    const r = yield* cache.cached({ source: SOURCE_ID, key: `pubpdf:${id}`, ttlSeconds: TTL.publication, staleSeconds: TTL.publicationStale }, pdfPublicationText(p.url));
     if ("scan" in r) return yield* new NoPdfTextError(p.url, "no-text");
     return { meta, text: r.text, bron: r.bron };
   }
-  const text = yield* cache.cached({ source: SOURCE_ID, key: `pubtext:${id}`, ttlSeconds: TTL.publication }, Effect.map(fetchXmlText(p.url), xmlToText));
+  const text = yield* cache.cached({ source: SOURCE_ID, key: `pubtext:${id}`, ttlSeconds: TTL.publication, staleSeconds: TTL.publicationStale }, Effect.map(fetchXmlText(p.url), xmlToText));
   return { meta, text, bron: "officielebekendmakingen" };
 });
 

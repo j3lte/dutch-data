@@ -1613,9 +1613,9 @@ describe("one cbs_query reads metadata once", () => {
   });
 });
 
-describe("observation pages are cached for 6 hours", () => {
+describe("observation pages are cached for 30 days", () => {
   const args = { table: "03759ned", region: "NL01", filters: { Geslacht: "3000,4000" }, period: "2026" };
-  const SIX_H_MS = 6 * 3_600_000;
+  const THIRTY_D_MS = 30 * 86_400_000;
 
   /** The query, its plan and run, in one session (the fixture's meta carries its Modified). */
   function prepared() {
@@ -1654,13 +1654,12 @@ describe("observation pages are cached for 6 hours", () => {
     expect(obs[0]).toStartWith(`obs:${q.meta.stamp}:https://`);
     expect(obs[0]).toContain("/Observations");
   });
-  test("observation pages answer an upstream failure from the store for 24 h at most", async () => {
-    const routes: { key: string; staleSeconds?: number }[] = [];
-    const spy = Effect.flatMap(Cache, (real) => Effect.provideService(callE("cbs_query", args), Cache, { cached: (r, f) => (routes.push(r), real.cached(r, f)) }));
-    await session.run(drive(spy));
-    const obs = routes.filter((r) => r.key.startsWith("obs:"));
-    expect(obs).toHaveLength(1);
-    expect(obs[0]?.staleSeconds).toBe(86_400);
+  test("observation pages stay 30 days (the Modified stamp in the key retires them) and answer a failure for a day more", async () => {
+    await call("cbs_query", args);
+    const [row] = (await session.run(
+      Effect.flatMap(CacheStore, (st) => st.query("cbs", "SELECT (fresh_until - fetched_at)/1000 AS fresh, (stale_until - fetched_at)/1000 AS stale FROM entries WHERE key LIKE 'obs:%'")),
+    )) as Array<{ fresh: number; stale: number }>;
+    expect(row).toEqual({ fresh: 30 * 86_400, stale: 31 * 86_400 });
   });
   test("a page above the v4 page size is not cached", async () => {
     const { q, p } = await prepared();
@@ -1705,20 +1704,62 @@ describe("observation pages are cached for 6 hours", () => {
     expect(observationCalls()).toHaveLength(2);
     expect(a.rijen.length).toBeGreaterThan(0);
   });
-  test("a stored page expires after 6 hours", async () => {
+  test("a page under a placeholder stamp keeps the old lifetime: 6 h fresh, 24 h fallback", async () => {
+    const { q, p } = await prepared();
+    for (const stamp of ["undefined", "null", ""]) await session.run(drive(run({ ...q, meta: { ...q.meta, stamp } }, p)));
+    const rows = (await session.run(
+      Effect.flatMap(CacheStore, (st) => st.query("cbs", "SELECT (fresh_until - fetched_at)/1000 AS fresh, (stale_until - fetched_at)/1000 AS stale FROM entries WHERE key LIKE 'obs:%'")),
+    )) as Array<{ fresh: number; stale: number }>;
+    expect(rows).toEqual([1, 2, 3].map(() => ({ fresh: 6 * 3600, stale: 24 * 3600 })));
+  });
+  test("a stored page expires after 30 days", async () => {
     await call("cbs_query", args);
-    await session.run(TestClock.adjust(SIX_H_MS - 60_000));
+    await session.run(TestClock.adjust(THIRTY_D_MS - 60_000));
     await call("cbs_query", args);
     expect(observationCalls()).toHaveLength(1);
     await session.run(TestClock.adjust(61_000));
     await call("cbs_query", args);
     expect(observationCalls()).toHaveLength(2);
   });
-  test("cbs_raw is never cached", async () => {
+  test("cbs_raw: a repeat call is cached for an hour; another $top is another request", async () => {
     const raw = { path: "CBS/03759ned/Observations", params: { $top: 1 } };
     await call("cbs_raw", raw);
     await call("cbs_raw", raw);
+    expect(observationCalls()).toHaveLength(1);
+    await call("cbs_raw", { ...raw, params: { $top: 2 } });
     expect(observationCalls()).toHaveLength(2);
+    // without its own $top the limit goes into the URL (and so the key)
+    await call("cbs_raw", { path: raw.path, limit: 5 });
+    await call("cbs_raw", { path: raw.path, limit: 7 });
+    expect(observationCalls()).toHaveLength(4);
+    await call("cbs_raw", { path: raw.path, limit: 7 });
+    expect(observationCalls()).toHaveLength(4);
+    await session.run(TestClock.adjust(59 * 60_000));
+    await call("cbs_raw", raw);
+    expect(observationCalls()).toHaveLength(4);
+    await session.run(TestClock.adjust(2 * 60_000));
+    await call("cbs_raw", raw);
+    expect(observationCalls()).toHaveLength(5);
+  });
+  test.each([404, 500])("cbs_raw: a %d reply is never stored; the same error comes out each time", async (status) => {
+    const raw = { path: "CBS/03759ned/Observations", params: { $top: 1 } };
+    route = () => new Response(JSON.stringify({ error: { message: "nope" } }), { status, headers: { "content-type": "application/json" } });
+    const first = await outcome("cbs_raw", raw);
+    expect(first.isError).toBe(true);
+    const n = observationCalls().length;
+    const second = await outcome("cbs_raw", raw);
+    expect(second.isError).toBe(true);
+    expect(second.text).toBe(first.text);
+    expect(first.text).toContain(String(status));
+    expect(observationCalls().length).toBeGreaterThan(n);
+  });
+  test("cbs_raw: an error is not stored; the next call goes upstream again", async () => {
+    const raw = { path: "CBS/03759ned/Observations", params: { $top: 1 } };
+    route = () => new Response("boom", { status: 500 });
+    expect((await outcome("cbs_raw", raw)).isError).toBe(true);
+    const failed = observationCalls().length;
+    expect((await outcome("cbs_raw", raw)).isError).toBe(true);
+    expect(observationCalls().length).toBeGreaterThan(failed);
   });
 });
 

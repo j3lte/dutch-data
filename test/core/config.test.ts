@@ -89,6 +89,19 @@ describe("configFromEnv", () => {
     expect((err as ConfigError).message).toContain(name);
   });
 
+  test("CACHE_MAX_MB: unset is undefined, a positive whole number is taken", async () => {
+    expect((await read({})).cacheMaxMb).toBeUndefined();
+    expect((await read({ CACHE_MAX_MB: "" })).cacheMaxMb).toBeUndefined();
+    expect((await read({ CACHE_MAX_MB: "75" })).cacheMaxMb).toBe(75);
+  });
+
+  test.each(["0", "-5", "1.5", "abc", "12MB", "1e3"])("CACHE_MAX_MB=%p is refused with the exact message", async (raw) => {
+    const exit = await readExit({ CACHE_MAX_MB: raw });
+    const err = Exit.isFailure(exit) ? (exit.cause.reasons[0] as { error?: ConfigError }).error : undefined;
+    expect(err).toBeInstanceOf(ConfigError);
+    expect(err?.message).toBe(`CACHE_MAX_MB must be a positive whole number of megabytes, got "${raw}"`);
+  });
+
   test("OUTPUT_FORMAT=xml message is today's", async () => {
     const exit = await readExit({ OUTPUT_FORMAT: "xml" });
     const err = Exit.isFailure(exit) ? (exit.cause.reasons[0] as { error?: ConfigError }).error : undefined;

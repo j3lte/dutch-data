@@ -4,8 +4,8 @@
  */
 import { Effect } from "effect";
 import { fromPure, inputError } from "../../core/errors.ts";
-import { CAP, DATA_TTL, derivedRows, rowsUrl, type Pol, type PolFn, type RawRow } from "./client.ts";
-import { catKey, dim, geoKey, tableStamp, topics, type DimItem, type Prop } from "./meta.ts";
+import { CAP, DATA_STALE_S, DATA_TTL, UNSTAMPED_DATA_TTL, derivedRows, rowsUrl, type Pol, type PolFn, type RawRow } from "./client.ts";
+import { catKey, dim, geoKey, NO_STAMP, tableStamp, topics, type DimItem, type Prop } from "./meta.ts";
 import type { Population } from "../cbs/lib.ts";
 import { population } from "./population.ts";
 import { DATASETS, geoTitles, isWijkBuurt, plainName, tableFor, type DatasetName, type Geo } from "./regions.ts";
@@ -566,6 +566,7 @@ export const query = Effect.fn("politie.query")(function* (q: QuerySpec): PolFn<
   const tkeys = tps.map((p) => ({ key: p.Key, out: slug(p.Title), pct: p.Unit === "%" }));
   const p2g = periodIndex(groups);
   const stamp = yield* tableStamp(t);
+  const stamped = stamp !== NO_STAMP;
   const urlOf = (part: QuerySpec): string => rowsUrl(t, "TypedDataSet", { $filter: and(geoClause(gk, part), cc, pf), $select: sel });
   const derive = (data: RawRow[]): StoredSums => packSums(sumRows(data, { gk, ck, p2g, catTitle: catTitles(cats), tkeys }));
   // the fetch sends `'` as %27: the length that counts against the host limit is the normalised URL's
@@ -576,7 +577,7 @@ export const query = Effect.fn("politie.query")(function* (q: QuerySpec): PolFn<
     split,
     (part) => {
       const apiUrl = urlOf(part);
-      return derivedRows<RawRow, StoredSums>(apiUrl, cellsKey(apiUrl, p2g, stamp), DATA_TTL, derive, useFeed(part, keys.length, cats));
+      return derivedRows<RawRow, StoredSums>(apiUrl, cellsKey(apiUrl, p2g, stamp), stamped ? DATA_TTL : UNSTAMPED_DATA_TTL, derive, useFeed(part, keys.length, cats), stamped ? DATA_STALE_S : undefined);
     },
     { concurrency: 4 },
   );

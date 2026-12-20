@@ -105,7 +105,7 @@ const ROW_UPSERT =
  * The sort is a full temp b-tree either way (EXPLAIN QUERY PLAN: no index serves this order), once per prune.
  */
 function rowsOverBudget(from: string): string {
-  return `SELECT t, key FROM (SELECT t, key, SUM(bytes) OVER (ORDER BY (fresh_until > ?1) DESC, CASE WHEN fresh_until > ?1 THEN fresh_until ELSE fetched_at END DESC, fetched_at DESC, t DESC, key DESC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS total FROM (${from})) WHERE total > ?2`;
+  return `SELECT t, key, bytes FROM (SELECT t, key, bytes, SUM(bytes) OVER (ORDER BY (fresh_until > ?1) DESC, CASE WHEN fresh_until > ?1 THEN fresh_until ELSE fetched_at END DESC, fetched_at DESC, t DESC, key DESC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS total FROM (${from})) WHERE total > ?2`;
 }
 
 const ENTRIES_SIZED = "SELECT 'e' AS t, key, bytes, fetched_at, fresh_until FROM entries";
@@ -463,19 +463,28 @@ function maxMbOf(st: State, source: string): number {
   return st.limits.get(source)?.maxMb ?? DEFAULT_MAX_MB;
 }
 
-function prune(db: SqliteDb, h: Handle, budget: number, now: number): void {
-  inTransaction(db, () => {
-    db.prepare("DELETE FROM entries WHERE stale_until <= ?").run(now);
+/** What a prune removed: rows past their limits, and rows (with their stored bytes) evicted to fit the budget. */
+interface Pruned {
+  dead: number;
+  overBudget: number;
+  overBudgetBytes: number;
+}
+
+function prune(db: SqliteDb, h: Handle, budget: number, now: number): Pruned {
+  const pruned = inTransaction(db, () => {
+    let dead = db.prepare("DELETE FROM entries WHERE stale_until <= ?").run(now).changes;
     const both = hasTable(db, "cache");
-    if (both) db.prepare("DELETE FROM cache WHERE expires_at <= ?").run(now);
-    const doomed = db.prepare(rowsOverBudget(both ? BOTH_SIZED : ENTRIES_SIZED)).all<{ t: string; key: string }>(now, budget);
+    if (both) dead += db.prepare("DELETE FROM cache WHERE expires_at <= ?").run(now).changes;
+    const doomed = db.prepare(rowsOverBudget(both ? BOTH_SIZED : ENTRIES_SIZED)).all<{ t: string; key: string; bytes: number }>(now, budget);
     const delEntry = db.prepare("DELETE FROM entries WHERE key = ?");
     const delCache = both ? db.prepare("DELETE FROM cache WHERE key = ?") : undefined;
     for (const d of doomed) (d.t === "e" ? delEntry : delCache)?.run(d.key);
     db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)").run(PRUNED_KEY, now);
+    return { dead, overBudget: doomed.length, overBudgetBytes: doomed.reduce((n, d) => n + d.bytes, 0) };
   });
   db.exec("PRAGMA incremental_vacuum");
   h.written = 0;
+  return pruned;
 }
 
 /** One `entries` row as SQLite returns it. */
@@ -528,23 +537,28 @@ function storedBytes(data: Uint8Array | string): number {
   return typeof data === "string" ? Buffer.byteLength(data) : data.byteLength;
 }
 
-/** False when the stored body is larger than the whole budget (it would evict everything, then itself). */
-function putRow(db: SqliteDb, h: Handle, row: Encoded, maxMb: number, now: number): boolean {
+/** What a put did: `stored` is false when the body is larger than the whole budget (it would evict everything, then itself); `pruned` when it ran a prune. */
+interface Put {
+  stored: boolean;
+  pruned?: Pruned;
+}
+
+function putRow(db: SqliteDb, h: Handle, row: Encoded, maxMb: number, now: number): Put {
   const bytes = storedBytes(row.data);
   const budget = maxMb * MB;
   if (bytes > budget) {
     // drop the older value so it isn't served instead
     db.prepare("DELETE FROM entries WHERE key = ?").run(row.key);
-    return false;
+    return { stored: false };
   }
   db.prepare(ROW_UPSERT).run(row.key, row.data, row.kind, row.codec, row.rawBytes, row.fetchedAt, row.freshUntil, row.staleUntil, bytes);
   // counted only once this put is through: a put retried after SQLITE_BUSY (upsert done, prune check not) would
   // otherwise count its bytes twice
   const written = h.written + bytes;
   const last = db.prepare("SELECT value FROM meta WHERE key = ?").get<{ value: number }>(PRUNED_KEY)?.value ?? 0;
-  if (now - last > HOUR || written > budget * PRUNE_AFTER_WRITTEN) prune(db, h, budget, now);
-  else h.written = written;
-  return true;
+  if (now - last > HOUR || written > budget * PRUNE_AFTER_WRITTEN) return { stored: true, pruned: prune(db, h, budget, now) };
+  h.written = written;
+  return { stored: true };
 }
 
 interface RawStats {
@@ -665,8 +679,9 @@ const put = Effect.fn("core.store.put")(function* (st: State, disabled: boolean,
   // other cache trouble
   const encoded = yield* Effect.result(Effect.try({ try: () => encodeRow(row), catch: (e) => e }));
   if (encoded._tag === "Failure") return yield* logWarn("cache value could not be encoded, not stored", { source, error: errorText(encoded.failure) });
-  const stored = yield* withDb(st, source, true, (db, h, now) => putRow(db, h, encoded.success, maxMb, now));
-  if (!stored) yield* Effect.logDebug("cache value larger than maxMb, not stored").pipe(Effect.annotateLogs({ source, maxMb }));
+  const done = yield* withDb<Put>(st, source, { stored: true }, (db, h, now) => putRow(db, h, encoded.success, maxMb, now));
+  if (!done.stored) yield* Effect.logDebug("cache value larger than maxMb, not stored").pipe(Effect.annotateLogs({ source, maxMb }));
+  if (done.pruned) yield* Effect.logDebug("cache pruned").pipe(Effect.annotateLogs({ source, ...done.pruned, maxMb }));
 });
 
 function invalidate(st: State, disabled: boolean, source: string, key: string): Effect.Effect<void> {

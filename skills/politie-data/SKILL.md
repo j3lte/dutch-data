@@ -38,8 +38,8 @@ Connect the server:
 ## Tools
 
 The tools resolve names to codes, pick the right table for the geo level, do one filtered request, and return
-trimmed rows with a `bron` link. Cached data follows each table's publication (data 24 h, metadata 7 days), live
-api.politie.nl answers 10 min, `politie_raw` is never cached (warm calls: one request or none).
+trimmed rows with a `bron` link. Cached data follows each table's publication (data 30 days, metadata 7 days), live
+api.politie.nl answers 10 min, `politie_raw` is cached 1 h per URL (warm calls: one request or none).
 
 | Question | Tool call |
 |---|---|

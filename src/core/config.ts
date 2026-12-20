@@ -37,6 +37,8 @@ export interface Config {
   trustedProxyHops: number;
   cacheDir: string;
   cacheDisabled: boolean;
+  /** CACHE_MAX_MB: the response-cache budget of every source, over each source's own `cacheMaxMb`; undefined = unset. */
+  cacheMaxMb: number | undefined;
   logLevel: LogLevel;
   /** LOG_LEVEL was set explicitly (CLI runs stay quiet otherwise). */
   logLevelSet: boolean;
@@ -80,6 +82,15 @@ function int(env: Env, name: string, fallback: number, min: number, max: number)
   if (!/^\d+$/.test(raw)) throw new ConfigError({ message: `${name} must be an integer, got "${raw}"` });
   const n = Number(raw);
   if (n < min || n > max) throw new ConfigError({ message: `${name} must be between ${min} and ${max}, got ${n}` });
+  return n;
+}
+
+/** A positive whole number of megabytes (no 0, sign, decimals or units), or undefined when unset. */
+function positiveMb(env: Env, name: string): number | undefined {
+  const raw = str(env, name);
+  if (raw === undefined) return undefined;
+  const n = /^\d+$/.test(raw) ? Number(raw) : 0;
+  if (!Number.isSafeInteger(n) || n < 1) throw new ConfigError({ message: `${name} must be a positive whole number of megabytes, got "${raw}"` });
   return n;
 }
 
@@ -190,6 +201,7 @@ export function loadConfig(env: Env = process.env): Config {
     trustedProxyHops: int(env, "TRUSTED_PROXY_HOPS", 1, 1, 10),
     cacheDir: cacheDir(env),
     cacheDisabled: bool(env, "CACHE_DISABLED", false),
+    cacheMaxMb: positiveMb(env, "CACHE_MAX_MB"),
     rawTools: bool(env, "RAW_TOOLS", true),
     sources: sourceList(env),
     logLevel,

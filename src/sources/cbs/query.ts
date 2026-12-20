@@ -511,10 +511,24 @@ function toResult(q: Query, p: Planned, fixed: Record<string, string>, kept: { r
   return result;
 }
 
-/** Observation pages are stored this long: the table's `Modified` in the key retires them when the table changes. */
-const OBS_TTL_S = 6 * 3600;
-/** How long a stored page may answer an upstream failure: a day, not the default 30 days of the TTL class. */
-const OBS_STALE_S = 24 * 3600;
+/**
+ * Observation pages are stored this long: the table's `Modified` in the key retires them when the table changes.
+ * Why 30 days is safe: CBS publishes a correction as a new delivery with a new `Modified` (catalog field
+ * `ReasonDelivery: "Correctie"`; seen 2026-12-20: five such deliveries in the month before, each with its own stamp).
+ * The catalog with the stamps is re-read every 24 h, so a corrected table gets a new key within a day, and the rows
+ * under one stamp are that delivery's data.
+ */
+const OBS_TTL_S = 30 * 86_400;
+/** How long a stored page may answer an upstream failure: a day past its fresh time (31 days), not longer. */
+const OBS_STALE_S = 31 * 86_400;
+/**
+ * The old lifetime (6 h fresh, a day of fallback) for a page whose key holds no real stamp. The catalog's `Modified`
+ * is always read from a catalog row, so this is a guard against a row without one ("undefined", "null" or "" after
+ * String()): nothing would retire a long-lived page when the table changes.
+ */
+const OBS_UNSTAMPED_TTL_S = 6 * 3600;
+const OBS_UNSTAMPED_STALE_S = 24 * 3600;
+const REAL_STAMP = /\d{4}-\d{2}-\d{2}/;
 /** A page whose rows serialize to this many characters or more is answered but not stored. */
 const OBS_MAX_STORED = 2_000_000;
 
@@ -524,10 +538,14 @@ interface Page {
   small: boolean;
 }
 
+function obsLifetime(stamp: string): { ttlSeconds: number; staleSeconds: number } {
+  return REAL_STAMP.test(stamp) ? { ttlSeconds: OBS_TTL_S, staleSeconds: OBS_STALE_S } : { ttlSeconds: OBS_UNSTAMPED_TTL_S, staleSeconds: OBS_UNSTAMPED_STALE_S };
+}
+
 /** One request's rows through the cache under the URL and the table's Modified (once per page: one stringify). */
 function cachedPage(q: Query, u: string, load: Effect.Effect<RawRow[], CbsError, Upstream>): Effect.Effect<RawRow[], CbsError, Upstream | Cache> {
   const fetch = Effect.map(load, (rows): Page => ({ rows, small: JSON.stringify(rows).length < OBS_MAX_STORED }));
-  const route = { source: SOURCE_ID, key: `obs:${q.meta.stamp}:${u}`, ttlSeconds: OBS_TTL_S, staleSeconds: OBS_STALE_S, valid: (v: Page) => v.small };
+  const route = { source: SOURCE_ID, key: `obs:${q.meta.stamp}:${u}`, ...obsLifetime(q.meta.stamp), valid: (v: Page) => v.small };
   return Effect.flatMap(Effect.service(Cache), (cache) => Effect.map(cache.cached(route, fetch), (page) => page.rows));
 }
 

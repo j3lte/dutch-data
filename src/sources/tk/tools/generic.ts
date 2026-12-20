@@ -137,6 +137,12 @@ interface RawInput {
   top?: number;
 }
 
+/**
+ * Raw GETs stay stored 15 minutes: the Kamer changes daily, and the keys hold the final URL (or the max) with every
+ * param. Only a success is stored.
+ */
+const RAW_TTL_S = 15 * 60;
+
 const rawQuery = Effect.fn("tk.rawQuery")(function* (o: RawInput): TkFn<unknown> {
   if (o.path.endsWith("/resource"))
     return yield* inputError("binary resources are not returned by tk_raw", "Read documents with tk_text, stenograms with tk_transcript.");
@@ -151,14 +157,14 @@ const rawQuery = Effect.fn("tk.rawQuery")(function* (o: RawInput): TkFn<unknown>
     $count: o.count ? "true" : undefined,
   };
   // a single entity or a $count is one response, not a collection to page
-  if (SINGLE_PATH.test(o.path) && !o.apply) return clean(yield* one<unknown>(o.path, p));
+  if (SINGLE_PATH.test(o.path) && !o.apply) return clean(yield* one<unknown>(o.path, p, RAW_TTL_S));
   if (o.apply) {
     // $top above 250 is an HTTP 400 with $apply too: larger tops are reached by following the pages
     if (o.top !== undefined && o.top <= PAGE) p.$top = o.top;
-    const r = yield* applyPages<unknown>(o.path, p, o.top ?? MAX_RAW);
+    const r = yield* applyPages<unknown>(o.path, p, o.top ?? MAX_RAW, RAW_TTL_S);
     return shaped(r.rows, undefined, r.afgekapt);
   }
-  const r = yield* list<unknown>(o.path, p, o.top ?? 25);
+  const r = yield* list<unknown>(o.path, p, o.top ?? 25, RAW_TTL_S);
   return shaped(r.rows, r.count, r.more === true);
 });
 

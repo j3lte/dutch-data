@@ -120,7 +120,7 @@ export const documentText = Effect.fn("tk.documentText")(function* (d: Document)
       bron: `publicatie-xml (${Identifier})`,
       ondertekenaars: signatories(xml),
     }));
-    return yield* cache.cached({ source: SOURCE_ID, key: `pubxml:${Id}`, ttlSeconds: TTL.publication }, read);
+    return yield* cache.cached({ source: SOURCE_ID, key: `pubxml:${Id}`, ttlSeconds: TTL.publication, staleSeconds: TTL.publicationStale }, read);
   }
   if (!d.ContentType) return yield* inputError(`document ${d.Nummer ?? d.Id} has no file`, "Check its metadata with tk_document.");
   const file = fileToText(resourceUrl(d), d.ContentType);

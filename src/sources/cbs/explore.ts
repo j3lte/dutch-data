@@ -12,6 +12,7 @@ import { isGeo, isTime } from "./select.ts";
 import type { CatEntry, CodeList, Dim, Meta } from "./types.ts";
 import { type CapError, capRefusal, V3_CAP } from "./v3.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
+import { Cache } from "../../core/cache/cache.ts";
 
 export interface SearchInput {
   query: string;
@@ -351,7 +352,7 @@ export function rawParams(p: Record<string, string | number> | string | undefine
 }
 
 /** Raw OData GET on a CBS host (v4 path relative to datasets.cbs.nl/odata/v1, or a full CBS URL). */
-export const rawQuery = Effect.fn("cbs.rawQuery")(function* (path: string, params: Record<string, string | number> | string | undefined, limit = 500): Effect.fn.Return<RawPage | RawEntity, MetaError, Upstream> {
+export const rawQuery = Effect.fn("cbs.rawQuery")(function* (path: string, params: Record<string, string | number> | string | undefined, limit = 500): Effect.fn.Return<RawPage | RawEntity, MetaError, Upstream | Cache> {
   const req = yield* fromPure(() => rawRequest(rawUrl(path), rawParams(params), limit));
   const j = yield* rawGet(req.url);
   const shown = decodedUrl(req.url);
@@ -440,11 +441,18 @@ function needsTop(url: URL, query: string): boolean {
   return !HAS_TOP.test(query) && !NOT_COLLECTION.test(decodeURIComponent(last));
 }
 
-/** GET; the v3 row cap becomes a ToolInputError with what to do instead. */
-function rawGet(url: string): Effect.Effect<unknown, MetaError, Upstream> {
+/** How long a raw GET stays stored: the same hosts are cached by the source tools, so a repeat is no news; short because the caller's own URL has no stamp. */
+const RAW_TTL_S = 3_600;
+
+/**
+ * GET, stored for RAW_TTL_S under the full URL (every param and the row limit are in it). The v3 row cap becomes a
+ * ToolInputError with what to do instead, outside the stored fetch: only a success is ever stored.
+ */
+function rawGet(url: string): Effect.Effect<unknown, MetaError, Upstream | Cache> {
   // the host is one of three fixed CBS hosts (checked in rawUrl): no publicOnly guard needed
   const { badRequest: _badRequest, ...spec } = CBS;
-  return getJson<unknown, CapError>(url, { ...spec, refuse: capRefusal }).pipe(
+  const fetch = getJson<unknown, CapError>(url, { ...spec, refuse: capRefusal });
+  return Effect.flatMap(Cache, (cache) => cache.cached({ source: CBS.source, key: `raw:${url}`, ttlSeconds: RAW_TTL_S }, fetch)).pipe(
     Effect.catchTag("CapError", () =>
       Effect.fail(inputError(`more than ${V3_CAP} rows: the v3 ODataApi refuses this request`, "Add $top or a narrower $filter, or use the same URL with /ODataFeed/ instead of /ODataApi/ (pages of 10 000).")),
     ),

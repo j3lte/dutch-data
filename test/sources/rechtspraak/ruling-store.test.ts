@@ -42,6 +42,16 @@ describe("the cached ruling", () => {
     expect(stored).toBeDefined();
     expect(stored as number).toBeLessThan(tekst * 1.05);
   });
+  test("a ruling stays fresh 30 days and is a fallback for 30 days more", async () => {
+    const [row] = (await runDriven(
+      Effect.gen(function* () {
+        yield* findDoc(ECLI);
+        return yield* (yield* CacheStore).query(SOURCE, "SELECT (fresh_until - fetched_at)/1000 AS fresh, (stale_until - fetched_at)/1000 AS stale FROM entries WHERE key = 'doc2:" + ECLI + "'");
+      }),
+      { route: route(bigRuling(3)) },
+    )) as Array<{ fresh: number; stale: number }>;
+    expect(row).toEqual({ fresh: 30 * 86_400, stale: 60 * 86_400 });
+  });
   test("packDoc/unpackDoc: the document comes back exactly, keys in the same order", () => {
     const synth = fixture("doc-synthetic.xml");
     const xmls = [
