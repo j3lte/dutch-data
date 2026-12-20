@@ -6,7 +6,7 @@
  *   bun run eval:skills --set triggers --skill wetten --runs 2
  *   bun run eval:skills --resume .claude/docs/evals/<report>.json
  *
- * Flags: --model, --set triggers|routing|all, --skill, --ids a,b, --limit N, --runs N, --concurrency N,
+ * Flags: --model, --set triggers|routing|all|tasks (task mode: see evals/README.md), --arm natural|skill, --skill, --ids a,b, --limit N, --runs N, --concurrency N,
  * --timeout <seconds>, --resume <report.json>, --dry-run, --out <dir>, --transcripts (raw stream-json per run). Stops on the first polluted run (isolation
  * problem, exit 1), when claude does not start (exit 1) and on a usage or rate limit (exit 2); what finished is
  * still written.
@@ -17,6 +17,9 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { claudeArgs, runCase } from "./evals/claude.ts";
+import { LIMIT_TEXT } from "./evals/limit.ts";
+import { runTasksMode } from "./evals/task-run.ts";
+import type { Arm } from "./evals/task-score.ts";
 import { checkIsolation } from "./evals/isolation.ts";
 import {
   renderMarkdown,
@@ -30,11 +33,12 @@ import { parseTranscript } from "./evals/transcript.ts";
 
 const root = join(import.meta.dirname, "..");
 const DEFAULT_MODEL = "claude-haiku-5-5";
-const LIMIT_TEXT = /usage limit|rate limit|limit reached|too many requests/i;
 
 export interface CliOptions {
   model: string;
-  set: "triggers" | "routing" | "all";
+  set: "triggers" | "routing" | "all" | "tasks";
+  /** Task mode only: run one arm (default both). */
+  arm?: Arm;
   skill: string | null;
   ids: string[] | null;
   limit: number | null;
@@ -63,6 +67,24 @@ function positiveInt(name: string, raw: string | undefined, fallback: number | n
   return n;
 }
 
+const SETS = ["triggers", "routing", "all", "tasks"] as const;
+
+function parseSet(raw: string | undefined): CliOptions["set"] {
+  const set = raw ?? "all";
+  const found = SETS.find((s) => s === set);
+  if (found === undefined) throw new Error("--set must be triggers, routing, all or tasks");
+  return found;
+}
+
+function parseArm(raw: string | undefined): Arm | undefined {
+  if (raw !== undefined && raw !== "natural" && raw !== "skill") throw new Error("--arm must be natural or skill");
+  return raw;
+}
+
+function parseIds(raw: string | undefined): string[] | null {
+  return raw ? raw.split(",").map((s) => s.trim()).filter(Boolean) : null;
+}
+
 export function parseCli(argv: readonly string[]): CliOptions {
   const { values } = parseArgs({
     args: [...argv],
@@ -80,24 +102,28 @@ export function parseCli(argv: readonly string[]): CliOptions {
       "dry-run": { type: "boolean" },
       out: { type: "string" },
       transcripts: { type: "boolean" },
+      arm: { type: "string" },
     },
   });
-  const set = values.set ?? "all";
-  if (set !== "triggers" && set !== "routing" && set !== "all") throw new Error("--set must be triggers, routing or all");
-  return {
+  const set = parseSet(values.set);
+  const arm = parseArm(values.arm);
+  const defaultTimeout = set === "tasks" ? 300 : 120;
+  const o: CliOptions = {
     model: values.model ?? DEFAULT_MODEL,
     set,
     skill: values.skill ?? null,
-    ids: values.ids ? values.ids.split(",").map((s) => s.trim()).filter(Boolean) : null,
+    ids: parseIds(values.ids),
     limit: positiveInt("limit", values.limit, null),
     runs: positiveInt("runs", values.runs, 1) ?? 1,
     concurrency: positiveInt("concurrency", values.concurrency, 3) ?? 3,
-    timeoutSeconds: positiveInt("timeout", values.timeout, 120) ?? 120,
+    timeoutSeconds: positiveInt("timeout", values.timeout, defaultTimeout) ?? defaultTimeout,
     resume: values.resume ?? null,
     dryRun: values["dry-run"] === true,
     out: values.out ?? ".claude/docs/evals",
     transcripts: values.transcripts === true,
   };
+  if (arm !== undefined) o.arm = arm;
+  return o;
 }
 
 // --- case selection -------------------------------------------------------------------------------------------------
@@ -106,6 +132,7 @@ type BaseJob = Omit<Job, "run">;
 
 export function selectCases(sets: LoadedSets, o: CliOptions): BaseJob[] {
   const out: BaseJob[] = [];
+  if (o.set === "tasks") return out;
   if (o.set !== "routing") {
     for (const [skill, cases] of sets.triggers) {
       if (o.skill !== null && o.skill !== skill) continue;
@@ -215,10 +242,10 @@ async function runJob(job: Job, ctx: Context): Promise<EvalResult | null> {
 }
 
 /** Runs the jobs with at most `concurrency` in flight; stops taking new jobs once `ctx.stop.reason` is set. */
-export async function runPool<T>(
-  jobs: readonly Job[],
+export async function runPool<T, J = Job>(
+  jobs: readonly J[],
   concurrency: number,
-  work: (job: Job) => Promise<T | null>,
+  work: (job: J) => Promise<T | null>,
   stopped: () => boolean,
 ): Promise<T[]> {
   const results: T[] = [];
@@ -356,6 +383,10 @@ async function main(): Promise<number> {
   if (sets.errors.length > 0) {
     for (const e of sets.errors) console.error(e);
     return 1;
+  }
+  if (o.set === "tasks") {
+    const deps = { root, runPool, resumeCommand, personalSkills: personalSkillNames, claudeVersion, packageVersion };
+    return runTasksMode(o, sets, deps, process.argv.slice(2));
   }
   const carried = loadResumed(o.resume, o.model, sets);
   const done = new Set(carried.map((r) => `${r.id}#${r.run}`));

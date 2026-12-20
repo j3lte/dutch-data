@@ -54,6 +54,11 @@ export function registryToolNames(): Set<string> {
   return names;
 }
 
+/** Every source id in the registry, plus the CLI's `sources` command. */
+export function registrySourceIds(): Set<string> {
+  return new Set([...sources.map((s) => s.id), "sources"]);
+}
+
 /** The plugin's skills: the directory names under skills/. */
 export function pluginSkillNames(root: string): Set<string> {
   const dir = join(root, "skills");
@@ -62,23 +67,23 @@ export function pluginSkillNames(root: string): Set<string> {
 
 // --- shape checks ---------------------------------------------------------------------------------------------------
 
-type Json = Record<string, unknown>;
+export type Json = Record<string, unknown>;
 
-function isObject(v: unknown): v is Json {
+export function isObject(v: unknown): v is Json {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-function isStringArray(v: unknown): v is string[] {
+export function isStringArray(v: unknown): v is string[] {
   return Array.isArray(v) && v.every((x) => typeof x === "string");
 }
 
-function checkKeys(where: string, o: Json, keys: readonly string[]): string[] {
+export function checkKeys(where: string, o: Json, keys: readonly string[]): string[] {
   const have = Object.keys(o).sort().join(",");
   const want = [...keys].sort().join(",");
   return have === want ? [] : [`${where}: keys must be exactly ${keys.join(", ")} (got ${Object.keys(o).join(", ")})`];
 }
 
-function checkVraag(where: string, vraag: unknown): string[] {
+export function checkVraag(where: string, vraag: unknown): string[] {
   if (typeof vraag !== "string") return [`${where}: vraag must be a string`];
   if (vraag.length === 0 || vraag !== vraag.trim()) return [`${where}: vraag must be non-empty and trimmed`];
   const problems: string[] = [];
@@ -87,7 +92,7 @@ function checkVraag(where: string, vraag: unknown): string[] {
   return problems;
 }
 
-function whereOf(index: number, o: Json): string {
+export function whereOf(index: number, o: Json): string {
   return typeof o["id"] === "string" ? o["id"] : `#${index}`;
 }
 
@@ -271,7 +276,7 @@ export interface LoadedSets {
   errors: string[];
 }
 
-function readJson(file: string): { data: unknown; error?: string } {
+export function readJson(file: string): { data: unknown; error?: string } {
   try {
     return { data: JSON.parse(readFileSync(file, "utf8")) as unknown };
   } catch (e) {

@@ -35,17 +35,17 @@ export interface Transcript {
   result: { isError: boolean; text: string } | null;
 }
 
-type Json = Record<string, unknown>;
+export type Json = Record<string, unknown>;
 
-function isObject(v: unknown): v is Json {
+export function isObject(v: unknown): v is Json {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-function str(v: unknown): string {
+export function str(v: unknown): string {
   return typeof v === "string" ? v : "";
 }
 
-function objects(v: unknown): Json[] {
+export function objects(v: unknown): Json[] {
   return Array.isArray(v) ? v.filter(isObject) : [];
 }
 
@@ -79,7 +79,7 @@ export function lineEndsRun(msg: unknown): "tool" | "result" | null {
   return toolUses(msg).some((u) => u.name.startsWith(TOOL_PREFIX)) ? "tool" : null;
 }
 
-function parseLine(line: string): Json | null {
+export function parseLine(line: string): Json | null {
   if (!line.trim()) return null;
   try {
     const v: unknown = JSON.parse(line);
@@ -89,7 +89,7 @@ function parseLine(line: string): Json | null {
   }
 }
 
-function pluginSkillName(input: Json, pluginSkills: ReadonlySet<string>): string | null {
+export function pluginSkillName(input: Json, pluginSkills: ReadonlySet<string>): string | null {
   const raw = str(input["skill"]);
   const name = raw.startsWith(SKILL_PREFIX) ? raw.slice(SKILL_PREFIX.length) : raw;
   return pluginSkills.has(name) ? name : null;

@@ -307,6 +307,83 @@ Ranked by expected gain. Each change gets its own before/after run against this 
    (ovh-bijna-02, -05) went to `rws_water_now` and `ndw_traffic_now` on every model. Fix it for consistency only.
    Lowest expected gain.
 
+## Task mode
+
+Trigger and routing runs stop at the first tool call. Task mode lets the run finish: a whole question goes in, the
+dutch-data tools really run, and the final answer is graded by code against expected ids and numbers.
+
+```sh
+bun run eval:skills --set tasks [--arm natural|skill] [--model <id>] [--runs <n>] [--skill <name>] [--ids a,b]
+```
+
+Flags work as above, with these differences: `--set tasks` selects `evals/tasks.json` (`--set all` still means
+triggers and routing only); `--skill` selects tasks whose `skills` contain it; `--timeout` defaults to 300 seconds;
+`--arm` runs one arm only (default: both). The resume key is `<id>#<arm>#<run>`, and the printed resume command keeps
+`--set tasks`.
+
+Arms. Both use the trigger argv with `--allowed-tools "Skill ToolSearch Read Glob Grep mcp__plugin_dutch-data_dutch-data"`.
+Arm `skill` also passes `--append-system-prompt` with exactly:
+
+```
+Before you use a dutch-data tool, load the dutch-data skill that matches the question.
+```
+
+Arm `natural` adds nothing. Run both arms to measure what that one line changes.
+
+Recorded per run: the ordered tool calls (name, error or not), the plugin skills loaded and whether each came before
+the first dutch-data call, the number of dutch-data calls and how many errored, the raw tools used (`*_raw`,
+`overheid_get`, `overheid_ckan`), the answer, tokens in (input plus cache) and out, cost and turns. Reports are
+`<stamp>-<model>-tasks.json` and `.md` in the report directory (gitignored: the JSON holds answers).
+
+Grading (`scripts/evals/grade.ts`, no model judge):
+
+- Numbers in the answer are read under the Dutch and the English convention (`1.234`, `1,234`, `1 234`, non-breaking
+  and thin spaces, decimals, a minus, `%` ignored) and scale words (`miljoen`, `miljard`, `duizend`, `million`,
+  `billion`, `thousand`, `mln`, `mld`) give extra readings. A value matches when some reading lies within its
+  `tolerance` (default: exact).
+- An id matches as a case-insensitive substring (whitespace collapsed), or as a regex when written `/…/flags`.
+- `idsOk`: at least one id matches (true without ids). `valuesOk`: every value matches. `toolsOk`: at least one
+  expected tool was called.
+- Verdicts: `correct` (idsOk, valuesOk and toolsOk), `no value` (the answer holds no number, or for id-only cases
+  no id and no number), `not finished` (run did not end on its result line, result error, empty answer), else `wrong`.
+- Follow: `follow.id` is one id or a list (any of). `followOk` is true when a call to a `follow.to` tool carries an
+  id that an earlier dutch-data result already showed. `followCalled` is true when such a tool was called at all.
+  Following is reported separately and never changes the verdict.
+
+One cache directory is shared by all runs of a session (`dd-eval-tasks-cache-*` in the temp dir, removed at the end),
+so repeated runs do not repeat upstream requests. Isolation is checked on every run as in the other modes, and a file
+left in the run's temp cwd also counts as a problem; the runner stops at the first one (exit 1). A usage limit gives
+exit 2 and a resume command.
+
+`bun run eval:tasks:verify [--ids a,b]` runs every case's `check` commands with `node dist/dutch-data.js` (live
+requests, one at a time, temp cache) and reports `ok` or `DRIFT` with what is missing; exit 1 on drift. It tests that
+the expected ids and values still occur in the data. `bun run eval:baseline:tasks <report.json>...` writes
+`evals/baseline-tasks.json` (numbers only: per model and arm the summary counts, per case `[correct, runs]` per arm).
+
+`evals/tasks.json` is an array of:
+
+```json
+{
+  "id": "task-cbs-01",
+  "vraag": "…",
+  "skills": ["cbs-data"],
+  "expect": {
+    "ids": ["03759ned"],
+    "values": [{ "value": 374238 }, { "value": 12.5, "tolerance": 0.1 }],
+    "tools": ["cbs_population", "cbs_query"],
+    "follow": { "to": ["rechtspraak_ruling"], "id": "ECLI:NL:HR:2024:1000" }
+  },
+  "check": [["cbs", "population", "--region", "GM0344"]],
+  "checkValues": [{ "value": 374238 }]
+}
+```
+
+Ids are `task-<cbs|politie|tk|rs|wet|rws|ndw|ovh|mix>-NN`. `skills` (non-empty) are the skills a good run loads;
+`expect.tools` (non-empty) are registry tools of which at least one must be called; at least one of `ids` or `values`
+is required. `check` is a list of CLI argvs (after `dutch-data`) whose output must still hold the expected ids and
+`checkValues` (default `expect.values`). The usual rules apply: ids and questions are unique across all sets, and a
+question must not copy a quoted description phrase. No local paths, session ids or e-mail addresses in a case.
+
 ## Files
 
 - `evals/triggers/<skill>.json`: an array of `{ "id", "vraag", "verwacht", "soort" }`. `verwacht` is a skill name or

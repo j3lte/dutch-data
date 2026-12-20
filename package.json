@@ -58,7 +58,9 @@
     "test:live": "bun run test/live/index.ts",
     "docs": "bun run scripts/gen-docs.ts",
     "eval:skills": "bun run scripts/eval-skills.ts",
-    "eval:baseline": "bun run scripts/eval-baseline.ts"
+    "eval:baseline": "bun run scripts/eval-baseline.ts",
+    "eval:baseline:tasks": "bun run scripts/eval-baseline-tasks.ts",
+    "eval:tasks:verify": "bun run scripts/eval-tasks-verify.ts"
   },
   "devDependencies": {
     "@changesets/changelog-github": "^2.0.1",
