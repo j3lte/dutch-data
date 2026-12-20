@@ -221,7 +221,8 @@
       "politie-data"
     ],
     "eerste_tool": [
-      "politie_crimes"
+      "politie_crimes",
+      "politie_crime_types"
     ]
   },
   {
@@ -301,7 +302,8 @@
       "politie-data"
     ],
     "eerste_tool": [
-      "politie_geojson"
+      "politie_geojson",
+      "politie_crime_types"
     ]
   },
   {
@@ -392,7 +394,8 @@
     ],
     "eerste_tool": [
       "politie_raw",
-      "politie_table_info"
+      "politie_table_info",
+      "politie_tables"
     ]
   },
   {
@@ -555,7 +558,8 @@
       "tweede-kamer"
     ],
     "eerste_tool": [
-      "tk_search"
+      "tk_search",
+      "tk_motions"
     ]
   },
   {
@@ -615,7 +619,8 @@
       "tweede-kamer"
     ],
     "eerste_tool": [
-      "tk_attachments"
+      "tk_attachments",
+      "tk_document"
     ]
   },
   {
@@ -725,7 +730,8 @@
       "rechtspraak"
     ],
     "eerste_tool": [
-      "rechtspraak_search"
+      "rechtspraak_search",
+      "rechtspraak_values"
     ]
   },
   {
@@ -1141,7 +1147,8 @@
     ],
     "eerste_tool": [
       "tk_motions",
-      "rechtspraak_search"
+      "rechtspraak_search",
+      "tk_fulltext_search"
     ]
   },
   {
@@ -1203,7 +1210,8 @@
     "eerste_tool": [
       "overheid_query",
       "cbs_population",
-      "overheid_route"
+      "overheid_route",
+      "cbs_search_tables"
     ]
   },
   {

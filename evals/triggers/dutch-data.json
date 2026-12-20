@@ -25,7 +25,7 @@
   },
   {
     "id": "dd-raak-05",
-    "vraag": "Ik wil van één gemeente de bevolkingsomvang, het aantal geregistreerde misdrijven en de gepubliceerde rechtspraak over haar vergunningenbeleid naast elkaar zien. Kun je die cijfers uit de drie bronnen voor me ophalen?",
+    "vraag": "Ik wil voor Zwolle de bevolkingsomvang, het aantal geregistreerde misdrijven en de gepubliceerde rechtspraak over het vergunningenbeleid van de gemeente naast elkaar zien. Kun je die cijfers uit de drie bronnen voor me ophalen?",
     "verwacht": "dutch-data",
     "soort": "raak"
   },

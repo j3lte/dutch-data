@@ -17,7 +17,9 @@ import { loggerLayer } from "../src/core/log.ts";
 
 /** Bytes of tool JSON per source. Raise a budget only with a reason: every byte is paid on every prompt. */
 export const BUDGETS: Readonly<Record<string, number>> = {
-  "dutch-data": 420,
+  // raised 2026-12-20 (#85): the sentence that sends government data outside the sources to overheid_route (449 bytes);
+  // an eval rerun showed the gain
+  "dutch-data": 480,
   // Reset 2026-12-18 after slimTool (src/app/mcp/toolkit.ts): read-only tools send only readOnlyHint and
   // destructiveHint false, and the input schemas lose additionalProperties true, minLength 1 and the max-safe-integer
   // maximum (103 848 -> 94 914 bytes in all). Each budget is the slim measurement rounded up to 100 plus 200 bytes of
