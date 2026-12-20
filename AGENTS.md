@@ -84,7 +84,7 @@ skills/<name>/SKILL.md skills: bare tool names, no shell commands except the sou
                        and a per-skill "Direct API fallback" section (test/skills.test.ts enforces both)
 skills/<name>/agents/openai.yaml  Codex picker metadata (display_name, short_description)
 templates/             skill templates (kept outside skills/ so they are never loaded)
-evals/                 skill eval question sets (triggers/, routing.json, tasks.json), baseline.json and README (findings)
+evals/                 skill eval question sets (triggers/, routing.json, tasks.json), baselines, README (how to) and FINDINGS
 scripts/eval-skills.ts CLI: bun run eval:skills (real claude -p runs, not in CI)
 scripts/eval-baseline.ts CLI: bun run eval:baseline (reports into evals/baseline.json)
 scripts/eval-baseline-tasks.ts, scripts/eval-tasks-verify.ts  CLIs: task baseline, task set check against live data
@@ -135,7 +135,8 @@ commit specs or plans, and never put them in `docs/`, which holds user-facing do
   the wrong way.
 - **Skill evals.** Run `bun run eval:skills` before you change a skill description (the frontmatter `description:`) or
   the routing table in `skills/dutch-data/SKILL.md`, and compare with the stored baseline (`evals/baseline.json`,
-  findings in `evals/README.md`). Put the numbers before and after in the PR. It calls a model, so it is not part of
+  findings in `evals/FINDINGS.md`). Take the "before" on the same day: one run moves by chance (README, "Comparing a
+  change"). Put the numbers before and after in the PR. It calls a model, so it is not part of
   CI. A new case follows the rules in `evals/README.md`.
 - **Labels:** issue forms add `bug`, `enhancement` or `new-source` plus `needs-triage`. `needs-info` closes an issue
   after 14 days without a reply (`.github/workflows/needs-info.yml`); a reply puts it back in `needs-triage`.
