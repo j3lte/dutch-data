@@ -26,9 +26,22 @@ export interface BudgetRow {
 
 type Obj = Record<string, unknown>;
 
+const DOUBLE_ENCODED = /[\u00c2-\u00f4][\u0080-\u00bf]/;
+const ABOVE_LATIN1 = /[^\u0000-\u00ff]/;
+
+/** Undo UTF-8 that was read as latin-1 upstream (JV 2025: "FinanciÃ«le" is "Financiële"); other text stays as it is. */
+export function repaired(s: string): string {
+  if (!DOUBLE_ENCODED.test(s) || ABOVE_LATIN1.test(s)) return s;
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(s, (c) => c.charCodeAt(0)));
+  } catch {
+    return s;
+  }
+}
+
 function field(o: Obj, key: string): string {
   const v = o[key];
-  return typeof v === "string" ? v : typeof v === "number" ? String(v) : "";
+  return typeof v === "string" ? repaired(v) : typeof v === "number" ? String(v) : "";
 }
 
 function isObj(v: unknown): v is Obj {
@@ -95,6 +108,8 @@ export function nameAt(r: BudgetRow, level: Level): string {
 }
 
 export interface Group {
+  /** What joins OWB to JV, see `joinKey`. */
+  key: string;
   code: string;
   naam: string;
   bedrag: number;
@@ -107,15 +122,23 @@ export interface GroupFilter {
   artikel?: string | undefined;
 }
 
-/** Sum per code at `level` for one vuo, in first-seen order. One pass, Map lookups. */
+/**
+ * The key that joins the phases. A regeling gets another number in each phase (OWB 596188, JV 686238 for the same
+ * regeling), so it joins on the code above it plus its name; every other level has stable codes.
+ */
+function joinKey(r: BudgetRow, level: Level): string {
+  return level === "regeling" ? `${codeAt(r, "instrument")}\u0000${norm(r.regeling)}` : codeAt(r, level);
+}
+
+/** Sum per key at `level` for one vuo, in first-seen order. One pass, Map lookups. */
 export function aggregate(rows: readonly BudgetRow[], f: GroupFilter): Group[] {
   const groups = new Map<string, Group>();
   for (const r of rows) {
     if (r.vuo !== f.vuo || (f.artikel !== undefined && r.artikelNr !== f.artikel)) continue;
-    const code = codeAt(r, f.level);
-    const g = groups.get(code);
+    const key = joinKey(r, f.level);
+    const g = groups.get(key);
     if (g) g.bedrag += r.bedrag;
-    else groups.set(code, { code, naam: nameAt(r, f.level), bedrag: r.bedrag });
+    else groups.set(key, { key, code: codeAt(r, f.level), naam: nameAt(r, f.level), bedrag: r.bedrag });
   }
   return [...groups.values()];
 }
@@ -135,16 +158,16 @@ export interface Joined {
   verschil: number | null;
 }
 
-/** OWB and JV groups side by side by code; verschil = JV - OWB when both exist. A phase that is null has no column data. */
+/** OWB and JV groups side by side by key (the code shown is the OWB one when both exist); verschil = JV - OWB when both exist. A phase that is null has no column data. */
 export function joinFases(owb: readonly Group[] | null, jv: readonly Group[] | null): Joined[] {
   const rows = new Map<string, Joined>();
-  for (const g of owb ?? []) rows.set(g.code, { code: g.code, naam: g.naam, OWB: g.bedrag, JV: null, verschil: null });
+  for (const g of owb ?? []) rows.set(g.key, { code: g.code, naam: g.naam, OWB: g.bedrag, JV: null, verschil: null });
   for (const g of jv ?? []) {
-    const row = rows.get(g.code);
+    const row = rows.get(g.key);
     if (row) {
       row.JV = g.bedrag;
       row.verschil = row.OWB === null ? null : g.bedrag - row.OWB;
-    } else rows.set(g.code, { code: g.code, naam: g.naam, OWB: null, JV: g.bedrag, verschil: null });
+    } else rows.set(g.key, { code: g.code, naam: g.naam, OWB: null, JV: g.bedrag, verschil: null });
   }
   return [...rows.values()];
 }

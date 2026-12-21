@@ -16,6 +16,14 @@ export function isChapterCode(s: string): boolean {
   return CODE.test(s.trim());
 }
 
+const LETTER_AFTER_NUMERAL = /^([IVXL]+)[A-HJKM-UWYZ]$/;
+
+/** The hoofdstukken with the same roman numeral: Financiën is IX in most tables, IXA and IXB in the OWB of 2025. */
+export function relatedChapters(code: string, chapters: readonly Chapter[]): Chapter[] {
+  const base = (c: string): string => c.replace(LETTER_AFTER_NUMERAL, "$1");
+  return chapters.filter((c) => base(c.code) === base(code));
+}
+
 /** The distinct hoofdstukken of some rows, in order of appearance. */
 export function chaptersOf(rows: readonly BudgetRow[]): Chapter[] {
   const seen = new Map<string, Chapter>();

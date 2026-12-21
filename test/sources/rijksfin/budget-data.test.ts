@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { aggregate, codeAt, joinFases, matchName, reduceBody, sortRows, totals, type BudgetRow } from "../../../src/sources/rijksfin/budget-data.ts";
-import { chaptersOf, isChapterCode, resolveChapterName } from "../../../src/sources/rijksfin/chapters.ts";
+import { aggregate, codeAt, joinFases, matchName, reduceBody, repaired, sortRows, totals, type BudgetRow } from "../../../src/sources/rijksfin/budget-data.ts";
+import { chaptersOf, isChapterCode, relatedChapters, resolveChapterName } from "../../../src/sources/rijksfin/chapters.ts";
 import { fixture } from "./helpers.ts";
 
 function row(over: Partial<BudgetRow>): BudgetRow {
@@ -41,10 +41,10 @@ describe("aggregate, join and sort", () => {
   test("sums per level and vuo, with the citable code path", () => {
     const art = aggregate(rows, { vuo: "U", level: "artikel" });
     expect(art).toEqual([
-      { code: "X.1", naam: "Inzet", bedrag: 150 },
-      { code: "X.2", naam: "Materieel", bedrag: -20 },
+      { key: "X.1", code: "X.1", naam: "Inzet", bedrag: 150 },
+      { key: "X.2", code: "X.2", naam: "Materieel", bedrag: -20 },
     ]);
-    expect(aggregate(rows, { vuo: "O", level: "artikelonderdeel" })).toEqual([{ code: "X.2.1", naam: "Vliegtuigen", bedrag: 7 }]);
+    expect(aggregate(rows, { vuo: "O", level: "artikelonderdeel" })).toEqual([{ key: "X.2.1", code: "X.2.1", naam: "Vliegtuigen", bedrag: 7 }]);
     expect(aggregate(rows, { vuo: "U", level: "artikelonderdeel", artikel: "1" }).map((g) => g.code)).toEqual(["X.1.1", "X.1.2"]);
     expect(aggregate(rows, { vuo: "V", level: "artikel" })).toEqual([]);
   });
@@ -61,8 +61,8 @@ describe("aggregate, join and sort", () => {
   });
 
   test("OWB/JV join: verschil is JV - OWB, a phase without the code is null", () => {
-    const owb = [{ code: "X.1", naam: "Inzet", bedrag: 100 }, { code: "X.2", naam: "Materieel", bedrag: 10 }];
-    const jv = [{ code: "X.1", naam: "Inzet", bedrag: 130 }, { code: "X.3", naam: "Nieuw", bedrag: -5 }];
+    const owb = [{ key: "X.1", code: "X.1", naam: "Inzet", bedrag: 100 }, { key: "X.2", code: "X.2", naam: "Materieel", bedrag: 10 }];
+    const jv = [{ key: "X.1", code: "X.1", naam: "Inzet", bedrag: 130 }, { key: "X.3", code: "X.3", naam: "Nieuw", bedrag: -5 }];
     expect(joinFases(owb, jv)).toEqual([
       { code: "X.1", naam: "Inzet", OWB: 100, JV: 130, verschil: 30 },
       { code: "X.2", naam: "Materieel", OWB: 10, JV: null, verschil: null },
@@ -71,14 +71,31 @@ describe("aggregate, join and sort", () => {
     expect(joinFases(owb, null).every((r) => r.JV === null)).toBe(true);
   });
 
+  test("a regeling joins on its name: the number differs per phase, the same name under another instrument stays apart", () => {
+    const at = (instrumentNr: string, regelingNr: string, regeling: string, bedrag: number) => row({ onderdeelNr: "1", instrumentNr, regelingNr, regeling, bedrag });
+    const f = { vuo: "U", level: "regeling" } as const;
+    const owb = aggregate([at("14", "596188", "Steun Oekraïne", 100), at("20", "596189", "Steun Oekraïne", 7)], f);
+    const jv = aggregate([at("14", "686238", "Steun Oekraine", 90), at("14", "686300", "Nieuw", 5)], f);
+    expect(joinFases(owb, jv)).toEqual([
+      { code: "X.1.1.14.596188", naam: "Steun Oekraïne", OWB: 100, JV: 90, verschil: -10 },
+      { code: "X.1.1.20.596189", naam: "Steun Oekraïne", OWB: 7, JV: null, verschil: null },
+      { code: "X.1.1.14.686300", naam: "Nieuw", OWB: null, JV: 5, verschil: null },
+    ]);
+  });
+
+  test("double-encoded names are repaired, other text is left alone", () => {
+    expect(repaired("Internationale financi\u00c3\u00able betrekkingen")).toBe("Internationale financiële betrekkingen");
+    for (const s of ["Financiële markten", "Bijdrage € 5", "Ã", "plain"]) expect(repaired(s)).toBe(s);
+  });
+
   test("sorted on the signed amount (JV, else OWB) descending, ties by code as numbers", () => {
-    const joined = joinFases([{ code: "X.10", naam: "a", bedrag: 5 }, { code: "X.2", naam: "b", bedrag: 5 }, { code: "X.3", naam: "c", bedrag: -9 }, { code: "X.4", naam: "d", bedrag: 1 }], [{ code: "X.4", naam: "d", bedrag: 50 }]);
+    const joined = joinFases([{ key: "X.10", code: "X.10", naam: "a", bedrag: 5 }, { key: "X.2", code: "X.2", naam: "b", bedrag: 5 }, { key: "X.3", code: "X.3", naam: "c", bedrag: -9 }, { key: "X.4", code: "X.4", naam: "d", bedrag: 1 }], [{ key: "X.4", code: "X.4", naam: "d", bedrag: 50 }]);
     expect(sortRows(joined).map((r) => r.code)).toEqual(["X.4", "X.2", "X.10", "X.3"]);
   });
 
   test("totals per phase; null when a phase has no amount", () => {
-    expect(totals(joinFases([{ code: "a", naam: "a", bedrag: 1 }, { code: "b", naam: "b", bedrag: 2 }], [{ code: "a", naam: "a", bedrag: 5 }]))).toEqual({ OWB: 3, JV: 5, verschil: 2 });
-    expect(totals(joinFases([{ code: "a", naam: "a", bedrag: 1 }], null))).toEqual({ OWB: 1, JV: null, verschil: null });
+    expect(totals(joinFases([{ key: "a", code: "a", naam: "a", bedrag: 1 }, { key: "b", code: "b", naam: "b", bedrag: 2 }], [{ key: "a", code: "a", naam: "a", bedrag: 5 }]))).toEqual({ OWB: 3, JV: 5, verschil: 2 });
+    expect(totals(joinFases([{ key: "a", code: "a", naam: "a", bedrag: 1 }], null))).toEqual({ OWB: 1, JV: null, verschil: null });
   });
 });
 
@@ -94,6 +111,13 @@ describe("hoofdstukken", () => {
   test("the distinct hoofdstukken of the summary, 24 in 2024", () => {
     expect(chapters).toHaveLength(24);
     expect(chapters.find((c) => c.code === "X")).toEqual({ code: "X", naam: "Defensie" });
+  });
+
+  test("related hoofdstukken share the numeral: IX and IXB, not VIII or X", () => {
+    const list = ["IX", "IXA", "X", "VIII", "A"].map((code) => ({ code, naam: code }));
+    expect(relatedChapters("IXB", list).map((c) => c.code)).toEqual(["IX", "IXA"]);
+    expect(relatedChapters("IX", list).map((c) => c.code)).toEqual(["IX", "IXA"]);
+    expect(relatedChapters("Q", list)).toEqual([]);
   });
 
   test("a name resolves to its code: exact, or one name that contains it", () => {

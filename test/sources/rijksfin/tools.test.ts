@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
 import { TestClock } from "effect/testing";
 import { json, runDriven, type Route } from "../../support/effect.ts";
+import { toWindow } from "../../../src/sources/rijksfin/client.ts";
 import { source } from "../../../src/sources/rijksfin/index.ts";
 import { BUDGET, call, callE, fixture, rfRoute, tool, viaRunner, type Obj } from "./helpers.ts";
 
@@ -21,8 +22,8 @@ describe("source", () => {
     expect(source.tools.map((t) => t.name)).toEqual(["rijksfin_budget", "rijksfin_instruments"]);
     for (const t of source.tools) {
       expect(t.readOnly).toBe(true);
-      const props = (JSON.parse(JSON.stringify((t.parameters as unknown as { ast: unknown }).ast)) as unknown) !== undefined;
-      expect(props).toBe(true);
+      const schema = Schema.toJsonSchemaDocument(t.parameters).schema as { properties: Record<string, unknown> };
+      for (const [name, p] of Object.entries(schema.properties)) expect([t.name, name, JSON.stringify(p).includes('"description"')]).toEqual([t.name, name, true]);
     }
   });
 });
@@ -48,6 +49,45 @@ describe("rijksfin_budget", () => {
   test("a hoofdstuk by name resolves through the year summary", async () => {
     const { out } = await call("rijksfin_budget", { jaar: 2024, hoofdstuk: "Binnenlandse Zaken", niveau: "artikel" }, rfRoute());
     expect((out.hoofdstuk as Obj).code).toBe("VII");
+  });
+
+  test("artikelen of every hoofdstuk have no total either", async () => {
+    const { out } = await call("rijksfin_budget", { jaar: 2024, niveau: "artikel" }, rfRoute());
+    expect(out.totaal).toBeUndefined();
+    expect(JSON.stringify(out.notes)).toContain("geen totaal");
+  });
+
+  test("a hoofdstuk coded differently in one phase: the note names the code there, not an unpublished JV", async () => {
+    const recode = (rows: unknown, nr: string) => (rows as Obj[]).map((r) => (r.hoofdstuk_nummer === "VII" ? { ...r, hoofdstuk_nummer: nr } : r));
+    const budget = { "2024:OWB:VIIB": recode(BUDGET["2024:OWB:VII"], "VIIB"), "2024:JV:*": BUDGET["2024:JV:*"] };
+    const { out } = await call("rijksfin_budget", { jaar: 2024, hoofdstuk: "VIIB" }, rfRoute({ budget }));
+    const notes = JSON.stringify(out.notes);
+    expect(notes).toContain("hoofdstuk VIIB is not in the JV of 2024; that has VII: Binnenlandse Zaken en Koninkrijksrelaties");
+    expect(notes).not.toContain("published in May");
+  });
+
+  test("an unknown hoofdstuk code is an input error, for one year and for a range", async () => {
+    for (const input of [{ jaar: 2024, hoofdstuk: "Q" }, { jaar: 2024, totJaar: 2025, hoofdstuk: "Q" }]) {
+      const r = await viaRunner("rijksfin_budget", input, rfRoute());
+      expect(r.isError).toBe(true);
+      expect(r.text).toContain("X: Defensie");
+    }
+  });
+
+  test("an unknown artikel is an input error with the artikelen; niveau hoofdstuk does not go with artikel", async () => {
+    const r = await viaRunner("rijksfin_budget", { jaar: 2024, hoofdstuk: "VII", artikel: "99" }, rfRoute());
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain("1: Openbaar bestuur en democratie");
+    expect((await viaRunner("rijksfin_budget", { jaar: 2024, hoofdstuk: "VII", artikel: "1", niveau: "hoofdstuk" }, rfRoute())).isError).toBe(true);
+  });
+
+  test("V amounts are served when the table has them, and a note explains when it has none", async () => {
+    const { out: none } = await call("rijksfin_budget", { jaar: 2024, hoofdstuk: "VII", vuo: "V" }, rfRoute());
+    expect(rows(none)).toEqual([]);
+    expect(JSON.stringify(none.notes)).toContain("partial 2018-2022");
+    const v = (BUDGET["2024:OWB:B"] as Obj[]).map((r) => ({ ...r, vuo: "V", jaar: 2019 }));
+    const { out } = await call("rijksfin_budget", { jaar: 2019, hoofdstuk: "B", vuo: "V", fase: "OWB" }, rfRoute({ budget: { "2019:OWB:B": v } }));
+    expect(rows(out)).toHaveLength(1);
   });
 
   test("a single fase has no verschil", async () => {
@@ -119,11 +159,43 @@ describe("rijksfin_instruments", () => {
     expect(urls.some((u) => u.includes("referrer_id=universiteit%20utrecht"))).toBe(true);
   });
 
-  test("a hoofdstuk filter resolves a code or a name to the v2 id", async () => {
+  test("a hoofdstuk filter resolves a code or a name to the v2 id and shows the name", async () => {
     const route = rfRoute({ lists: LISTS(), drill: () => fixture("v2-drill-hoofdstuk-ocw.json") });
-    const { out, urls } = await call("rijksfin_instruments", { jaar: 2024, hoofdstuk: "VII" }, route);
-    expect(out.filter).toMatchObject({ soort: "hoofdstuk" });
-    expect(urls.some((u) => u.includes("referrer=hoofdstuk"))).toBe(true);
+    for (const [hoofdstuk, naam] of [["VII", "Binnenlandse Zaken en Koninkrijksrelaties"], ["onderwijs", "Onderwijs, Cultuur en Wetenschap"]] as const) {
+      const { out, urls } = await call("rijksfin_instruments", { jaar: 2024, hoofdstuk }, route);
+      expect(out.filter).toEqual({ soort: "hoofdstuk", naam });
+      const drill = urls.find((u) => u.includes("referrer=hoofdstuk")) ?? "";
+      expect(new URLSearchParams(drill.split("?")[1]).get("referrer_id")).toBe(naam.toLowerCase());
+    }
+  });
+
+  test("an unknown hoofdstuk lists every name", async () => {
+    const r = await viaRunner("rijksfin_instruments", { jaar: 2024, hoofdstuk: "zzz" }, rfRoute({ lists: LISTS() }));
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain("BES-fonds");
+  });
+
+  test("zoek counts the matches that top leaves out", async () => {
+    const { out } = await call("rijksfin_instruments", { jaar: 2024, zoek: "gemeente", top: 5 }, rfRoute({ lists: LISTS() }));
+    const total = fixture<{ total_results: number }>("v2-ontvangers-2024.json").total_results;
+    expect(rows(out)).toHaveLength(5);
+    expect(out.meer).toBe(total - 5 - ((out.nietGetoond as Obj | undefined)?.aantal as number | undefined ?? 0));
+  });
+
+  test("sorteer naam on a drill-down sorts here, and is refused when not every row was read", async () => {
+    const { out, urls } = await call("rijksfin_instruments", { jaar: 2024, ontvanger: "Universiteit Utrecht", sorteer: "naam", top: 3 }, rfRoute({ lists: LISTS() }));
+    expect(rows(out).map((r) => r.naam)).toEqual(["Bevorderen Ondernemerschap (directie TOP)", "Co-FIN ERA-NET Energiecall", "College voor de Rechten van de Mens"]);
+    expect(out.meer).toBe(19);
+    expect(urls.some((u) => u.includes("referrer=ontvanger") && u.includes("limit=200"))).toBe(true);
+    const r = await viaRunner("rijksfin_instruments", { jaar: 2024, hoofdstuk: "onderwijs", sorteer: "naam" }, rfRoute({ lists: LISTS(), drill: () => fixture("v2-drill-hoofdstuk-ocw.json") }));
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain("sorteer bedrag");
+  });
+
+  test("a list that answers 404 is an upstream error, not a crash", async () => {
+    const r = await viaRunner("rijksfin_instruments", { jaar: 2024 }, rfRoute({ lists: {} }));
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain("no ontvangers list for 2024");
   });
 
   test("an unknown name is an input error with candidates, not a silent zero", async () => {
@@ -186,10 +258,10 @@ describe("privacy: persons are never returned", () => {
     expect(urls.filter((u) => /voorbeeld/i.test(u))).toEqual([]);
   });
 
-  test("a plain list counts what is hidden, with its amount but without the name", async () => {
+  test("a plain list counts what is hidden, without name or amount", async () => {
     const { out } = await call("rijksfin_instruments", { jaar: 2024 }, route());
     expect(rows(out)).toEqual([]);
-    expect(out.nietGetoond).toEqual({ aantal: 1, bedrag: 25_000 });
+    expect(out.nietGetoond).toEqual({ aantal: 1 });
     expect(JSON.stringify(out)).not.toMatch(/jan voorbeeld/i);
   });
 
@@ -197,5 +269,30 @@ describe("privacy: persons are never returned", () => {
     const r = await viaRunner("rijksfin_instruments", { jaar: 2024, ontvanger: "voorbeeld" }, rfRoute({ lists: { ...LISTS(), ontvangers: fixture("v2-ontvangers-person.json") }, drill: () => fixture("v2-drill-unknown.json") }));
     expect(r.isError).toBe(true);
     expect(r.text).not.toMatch(/jan voorbeeld/i);
+  });
+
+  test.each(["Jan\\ Voorbeeld", "Ja\\n Voorbeeld", "\\J. Voorbeeld", "Jan%Voorbeeld", "Jan_Voorbeeld", "Jan\u200B Voorbeeld", "Jan\u0007 Voorbeeld"])("a name upstream would read differently is refused before any request: %j", async (name) => {
+    for (const key of ["ontvanger", "zoek"]) {
+      const urls: string[] = [];
+      const base = route();
+      const r = await viaRunner("rijksfin_instruments", { jaar: 2024, [key]: name }, (u, c) => {
+        urls.push(u.href);
+        return base(u, c);
+      });
+      expect(r.isError).toBe(true);
+      expect(urls).toEqual([]);
+    }
+  });
+
+  test.each(["Jan Voorbeeld", "Universiteit Leiden"])("a drill-down that answers for another ontvanger is refused: %s", async (title) => {
+    const drill = () => ({ ...fixture<Obj>("v2-drill-ontvanger-uu.json"), title });
+    const r = await viaRunner("rijksfin_instruments", { jaar: 2024, ontvanger: "Universiteit Utrecht" }, rfRoute({ lists: LISTS(), drill }));
+    expect(r.isError).toBe(true);
+    expect(r.text).not.toMatch(/871|Voorbeeld/);
+  });
+
+  test("what is cached for a search holds neither the hidden name nor its amount", () => {
+    const req = { kind: "list", lijst: "ontvangers", jaar: 2024, search: "voorbeeld", sort: "amount desc", limit: 200 } as const;
+    expect(toWindow(fixture("v2-ontvangers-person.json"), req, "u")).toEqual({ total: null, totalResults: 1, rows: [{ naam: null, bedrag: null }] });
   });
 });

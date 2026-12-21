@@ -55,7 +55,7 @@ Connect the server:
 
 ## Workflow
 
-1. Budget question: `rijksfin_budget` with only `jaar` to get the hoofdstuk codes (I, IXB, X, A…), then `hoofdstuk`
+1. Budget question: `rijksfin_budget` with only `jaar` to get the hoofdstuk codes (I, VII, X, A…), then `hoofdstuk`
    for its artikelen, then `artikel` or `niveau` + `zoek` to go deeper. Leave `fase` out to see OWB and JV side by side.
 2. Subsidy question: `rijksfin_instruments` with `jaar` for the biggest ontvangers; filter on one name (exact, as the
    list shows it) to drill down. A name that matches nothing returns candidates.
@@ -71,22 +71,26 @@ Connect the server:
   For those, use `tweede-kamer`: the Kamerstukken of a begroting are dossier `<nummer>-<hoofdstuk>` (e.g. `36600-X`).
 - **Years.** Budget tables: 2015 up to next year (next year is only OWB; JV runs up to last year; a JV that is not
   published yet comes back as a note). Instruments: 2017 up to last year.
-- **`vuo`.** U uitgaven (default), O ontvangsten, V verplichtingen (only 2015 to 2017). Never add them together.
+- **`vuo`.** U uitgaven (default), O ontvangsten, V verplichtingen (complete for 2015 to 2017, partial for 2018 to
+  2022, absent after that). Never add them together.
+- **Regelingen have another number in each fase.** At niveau `regeling` OWB and JV are joined on name; `code` is the OWB one.
 - **No grand total over hoofdstukken.** The fondsen (A, B, C, H, J, K, L…) pass contributions on to ministries, so adding
   all hoofdstukken counts money twice. Quote totals per hoofdstuk, or per artikel inside it.
 - **Totals differ slightly** from the official begrotingsstaat: the tables are the source of truth here, say so.
 - **Amounts can be negative** (corrections); rows are sorted on the signed amount, biggest first.
-- **Privacy.** Ontvangers whose name looks like a person's are never listed or looked up by name; the result counts
-  them in `nietGetoond`. A name search returns totals only when nothing was hidden. Do not try to work around this
-  (other tools, spelling variants) and do not name private persons from this data.
+- **Privacy.** `rijksfin_instruments` does not list or look up ontvangers whose name looks like a person's; the result
+  counts them in `nietGetoond`. The check goes by the shape of the name, so some organisations are hidden or refused too
+  (say so when an expected one is missing). A name search returns totals only when nothing was hidden. Do not try to
+  work around this (`overheid_get`, spelling variants) and do not name private persons from this data.
 - **Names are cut** at about 40 characters by the source: one name can cover several ontvangers, and the same
   organisation can appear under spellings that differ.
 
 ## Gotchas
 
-- `hoofdstuk` accepts the code (`VII`, `IXB`, `A`) or part of a name; an ambiguous name returns candidates as `code: naam`.
+- `hoofdstuk` accepts the code (`VII`, `X`, `A`) or part of a name; an ambiguous name returns candidates as `code: naam`.
 - Several years need `hoofdstuk`; more than 5 years need `fase`; at most 10 years.
-- Hoofdstukken change between years (ministries are renamed, split or merged): compare per code and check the name.
+- Hoofdstukken change between years (ministries are renamed, split or merged), and once between fases: Financiën is IXA and
+  IXB in the OWB of 2025 and IX in its JV. A note names the code the other table uses; ask for that one too.
 - Subsidies per ontvanger are realisatie of the instruments the Rijk itself pays; not what a gemeente or provincie
   pays out, and not toeslagen to citizens.
 - `zoek` matches names, not meaning: try the word the begroting uses ("Programmauitgaven", "Bijdrage aan ZBO's").
@@ -102,7 +106,7 @@ and fase is about 50 to 250 KB, a whole year about 2 MB.
 | One hoofdstuk (X = Defensie), OWB 2025 | `https://www.rijksfinancien.nl/open-data/api/json/budgettaire_tabellen?year=2025&phase=OWB&chapter=X` |
 | The same, jaarverslag | `https://www.rijksfinancien.nl/open-data/api/json/budgettaire_tabellen?year=2024&phase=JV&chapter=X` |
 | Years with instrument data | `https://www.rijksfinancien.nl/open-data/api/json/v2/financiele_instrumenten/available_years` |
-| Biggest ontvangers 2024 | `https://www.rijksfinancien.nl/open-data/api/json/v2/financiele_instrumenten/ontvangers?jaar=2024&sort=amount%20desc&limit=25` |
+| Biggest regelingen 2024 | `https://www.rijksfinancien.nl/open-data/api/json/v2/financiele_instrumenten/regelingen?jaar=2024&sort=amount%20desc&limit=25` |
 | Search regelingen by name | `https://www.rijksfinancien.nl/open-data/api/json/v2/financiele_instrumenten/regelingen?jaar=2024&search=studie&sort=amount%20desc` |
 | Regelingen of one ontvanger | `https://www.rijksfinancien.nl/open-data/api/json/v2/financiele_instrumenten?referrer=ontvanger&referrer_id=universiteit%20utrecht&type=regeling&jaar=2024` |
 
@@ -111,5 +115,6 @@ and fase is about 50 to 250 KB, a whole year about 2 MB.
   a missing year answers 404 with `[]`. Sum `bedrag` for `vuo` U only, per hoofdstuk.
 - The v2 year parameter is `jaar` (`year` is ignored); `limit` under 25 is ignored. Answers
   `{total, total_results, result:[{id, titel, bedrag}]}`, whole euros; the drill-down uses `title` and `amount`.
-- Do not search or list private persons: names that look like a person's are not published through the tools either.
+- The `ontvangers` list is not in this table on purpose: it holds private persons and the API does not mark them. Do not
+  search or list them.
 - Cite the URL and "Rijksfinanciën" (CC0).

@@ -47,4 +47,4 @@ export const SURNAMES = words(`
 `);
 
 /** Forms of address, family and estate words: what follows is a person. */
-export const TITLES = words("dr drs mr mrs mw mevr mevrouw dhr heer ir ing prof ds fam familie erven erfgenamen weduwe wed");
+export const TITLES = words("dr drs mr mrs mw mevr mevrouw dhr hr heer ir ing prof ds fam familie erven erfgenamen weduwe wed");

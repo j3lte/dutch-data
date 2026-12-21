@@ -5,7 +5,7 @@ import { fromPure, inputError, type ToolInputError } from "../../core/errors.ts"
 import type { Upstream } from "../../core/http/upstream.ts";
 import { dayAt } from "../../lib/dates.ts";
 import { aggregate, joinFases, LEVELS, matchName, sortRows, totals, type BudgetRow, type Fase, type Group, type Joined, type Level, type Totals } from "./budget-data.ts";
-import { chaptersOf, isChapterCode, resolveChapterName, type Chapter } from "./chapters.ts";
+import { chaptersOf, isChapterCode, relatedChapters, resolveChapterName, type Chapter } from "./chapters.ts";
 import { budgetRows, budgetUrl, type RfError } from "./client.ts";
 
 export const FIRST_YEAR = 2015;
@@ -65,6 +65,7 @@ export function plan(i: BudgetInput, thisYear: number): Plan {
   const jaren = checkYears(i, thisYear);
   if (i.artikel !== undefined && i.hoofdstuk === undefined) throw inputError("artikel needs hoofdstuk", "Add hoofdstuk, or find an artikel by name with niveau artikel and zoek.");
   const level = i.niveau ?? defaultLevel(i);
+  if (i.artikel !== undefined && level === "hoofdstuk") throw inputError("niveau hoofdstuk cannot be combined with artikel", "Leave artikel out for the hoofdstuk's own amounts, or use niveau artikel or deeper.");
   if (i.hoofdstuk === undefined && LEVELS.indexOf(level) > 1) throw inputError(`niveau ${level} needs hoofdstuk`, "Add hoofdstuk (a code from the list at niveau hoofdstuk).");
   return { jaren, fasen: i.fase ? [i.fase] : ["OWB", "JV"], vuo: i.vuo, level, hoofdstuk: i.hoofdstuk, artikel: i.artikel, zoek: i.zoek, top: i.top, range: jaren.length > 1 };
 }
@@ -77,11 +78,20 @@ function unavailable(jaar: number, thisYear: number, fase?: Fase): ToolInputErro
 interface YearTables {
   jaar: number;
   tables: Map<Fase, BudgetRow[] | null>;
+  /** For a phase that has tables but not the asked hoofdstuk: the hoofdstukken it does have. */
+  others: Map<Fase, Chapter[]>;
 }
 
 const fetchYear = Effect.fn("rijksfin.fetchYear")(function* (p: Plan, chapter: string | null, jaar: number): Effect.fn.Return<YearTables, RfError, Upstream | Cache> {
   const got = yield* Effect.forEach(p.fasen, (f) => Effect.map(budgetRows(jaar, f, chapter), (rows) => [f, rows] as const), { concurrency: 2 });
-  return { jaar, tables: new Map(got) };
+  const others = new Map<Fase, Chapter[]>();
+  for (const [f, rows] of got) {
+    if (rows !== null || chapter === null) continue;
+    // the hoofdstuk is missing: is the whole phase unpublished, or does it code this hoofdstuk differently?
+    const summary = yield* budgetRows(jaar, f, null);
+    if (summary !== null) others.set(f, chaptersOf(summary));
+  }
+  return { jaar, tables: new Map(got), others };
 });
 
 /** The hoofdstuk to fetch: a code as it is; a name through the summary of the first year (once, never per year). */
@@ -108,8 +118,32 @@ interface YearOut {
   chapter: Chapter | undefined;
 }
 
-function missingNote(jaar: number, missing: Fase[]): string {
-  return `${missing.join(" and ")} ${jaar} not available${missing.includes("JV") ? " (the JV is published in May of the following year)" : ""}`;
+function codesHint(code: string, chapters: readonly Chapter[]): string {
+  const near = relatedChapters(code, chapters);
+  return (near.length ? near : chapters).map((c) => `${c.code}: ${c.naam}`).join("; ");
+}
+
+/** Why a phase has no rows: the hoofdstuk is not in its tables (with the codes it does have), or it is not published. */
+function missingNote(y: YearTables, fase: Fase, p: Plan): string {
+  const chapters = y.others.get(fase);
+  if (chapters) return `hoofdstuk ${p.hoofdstuk} is not in the ${fase} of ${y.jaar}; that has ${codesHint(p.hoofdstuk ?? "", chapters)}`;
+  return `${fase} ${y.jaar} not available${fase === "JV" ? " (the JV is published in May of the following year)" : ""}`;
+}
+
+/** A year without any table for the asked hoofdstuk or phases. */
+function noTables(y: YearTables, p: Plan, thisYear: number): ToolInputError {
+  const chapters = [...y.others.values()][0];
+  if (chapters) return inputError(`hoofdstuk ${p.hoofdstuk} has no budget table in ${y.jaar}`, `Hoofdstukken of ${y.jaar}: ${codesHint(p.hoofdstuk ?? "", chapters)}`);
+  return unavailable(y.jaar, thisYear, p.fasen.length === 1 ? p.fasen[0] : undefined);
+}
+
+/** The artikel must occur in one of the tables; throws ToolInputError with the artikelen there are. */
+function checkArtikel(p: Plan, years: readonly YearTables[]): void {
+  if (p.artikel === undefined) return;
+  const rows = years.flatMap((y) => [...y.tables.values()].flatMap((t) => t ?? []));
+  if (rows.some((r) => r.artikelNr === p.artikel)) return;
+  const names = new Map(rows.map((r) => [r.artikelNr, r.artikel]));
+  throw inputError(`hoofdstuk ${p.hoofdstuk} has no artikel ${p.artikel}`, `Artikelen: ${[...names].map(([nr, naam]) => `${nr}: ${naam}`).join("; ")}`);
 }
 
 /** One year's joined rows and notes; throws an input error when a single-year call has no table at all. */
@@ -118,13 +152,13 @@ function shapeYear(y: YearTables, p: Plan, thisYear: number): YearOut {
   const present = p.fasen.filter((f) => y.tables.get(f) != null);
   const missing = p.fasen.filter((f) => y.tables.get(f) == null);
   if (present.length === 0) {
-    if (!p.range) throw p.hoofdstuk === undefined ? unavailable(y.jaar, thisYear, p.fasen.length === 1 ? p.fasen[0] : undefined) : inputError(`hoofdstuk ${p.hoofdstuk} has no budget table in ${y.jaar}`, "Check the code with niveau hoofdstuk for that year.");
-    return { jaar: y.jaar, rows: [], notes: [missingNote(y.jaar, missing)], chapter: undefined };
+    if (!p.range) throw noTables(y, p, thisYear);
+    return { jaar: y.jaar, rows: [], notes: missing.map((f) => missingNote(y, f, p)), chapter: undefined };
   }
-  if (missing.length) notes.push(missingNote(y.jaar, missing));
+  notes.push(...missing.map((f) => missingNote(y, f, p)));
   const byFase = new Map<Fase, { all: Group[]; matched: Group[] }>();
   for (const f of present) byFase.set(f, groupsOf(y.tables.get(f) as BudgetRow[], p));
-  if ([...byFase.values()].every((g) => g.all.length === 0)) notes.push(`no ${p.vuo} amounts in ${y.jaar} at niveau ${p.level} (vuo V exists only 2015-2017; try vuo U or O)`);
+  if ([...byFase.values()].every((g) => g.all.length === 0)) notes.push(`no ${p.vuo} amounts in ${y.jaar} at niveau ${p.level} ${p.vuo === "V" ? " (V verplichtingen are complete only up to 2017, partial 2018-2022 and absent after that; try vuo U)" : ""}`);
   else if (p.zoek !== undefined && [...byFase.values()].every((g) => g.matched.length === 0)) notes.push(`no ${p.level} name contains "${p.zoek}" in ${y.jaar}`);
   const first = y.tables.get(present[0] as Fase)?.[0];
   const chapter = p.hoofdstuk !== undefined && first ? { code: first.hoofdstukNr, naam: first.hoofdstuk } : undefined;
@@ -153,6 +187,7 @@ function totalOf(t: Totals, p: Plan): Record<string, number | null> {
 }
 
 const NOTE_ACCURACY = "bedragen volgen de budgettaire tabellen; totalen kunnen afwijken van de officiële begrotingsstaat. Suppletoire begrotingen (1e/2e suppletoire) zitten er niet in: zie tk_* (Kamerstukken).";
+const NOTE_REGELING = "een regeling heeft per fase een ander nummer: OWB en JV zijn gekoppeld op naam, de code is die van de OWB (of van de JV als alleen die bestaat)";
 const NOTE_NO_TOTAL = "geen totaal: een som over hoofdstukken is niet 'de rijksbegroting' (de fondsen A, B, C, H, J, K, L tellen bijdragen dubbel)";
 
 function legend(p: Plan): Record<string, string> {
@@ -164,12 +199,25 @@ function yearsLabel(p: Plan): Record<string, unknown> {
   return p.range ? { jaren: `${first}-${p.jaren[p.jaren.length - 1]}` } : { jaar: first };
 }
 
+/** What holds for the whole answer, before the notes per year. */
+function generalNotes(p: Plan): string[] {
+  const notes = [NOTE_ACCURACY];
+  if (p.hoofdstuk === undefined) notes.push(NOTE_NO_TOTAL);
+  if (p.level === "regeling" && p.fasen.length === 2) notes.push(NOTE_REGELING);
+  return notes;
+}
+
+function hasTable(y: YearTables): boolean {
+  return [...y.tables.values()].some((t) => t !== null);
+}
+
 /** The output of all years; throws ToolInputError for a single year without tables. */
 export function shape(p: Plan, years: readonly YearTables[], thisYear: number): Record<string, unknown> {
+  if (p.range && !years.some(hasTable)) throw noTables(years[0] as YearTables, p, thisYear);
+  checkArtikel(p, years);
   const outs = years.map((y) => shapeYear(y, p, thisYear));
-  const notes = [NOTE_ACCURACY, ...outs.flatMap((o) => o.notes)];
+  const notes = [...generalNotes(p), ...outs.flatMap((o) => o.notes)];
   const all = p.level === "hoofdstuk" && p.hoofdstuk === undefined;
-  if (all) notes.push(NOTE_NO_TOTAL);
   let meer = 0;
   const rijen: Record<string, unknown>[] = [];
   for (const o of outs) {
@@ -188,7 +236,7 @@ export function shape(p: Plan, years: readonly YearTables[], thisYear: number): 
     ...(chapter ? { hoofdstuk: chapter } : {}),
     ...(p.artikel === undefined ? {} : { artikel: p.artikel }),
     niveau: p.level,
-    ...(all || p.range ? {} : { totaal: totalOf(totals(single.rows), p) }),
+    ...(p.hoofdstuk === undefined || p.range ? {} : { totaal: totalOf(totals(single.rows), p) }),
     rijen,
     ...(meer > 0 ? { meer } : {}),
     notes,
@@ -200,5 +248,6 @@ export const rijksfinBudget = Effect.fn("rijksfin.budget")(function* (input: Bud
   const p = yield* fromPure(() => plan(input, thisYear));
   const chapter = yield* resolveChapter(p, thisYear);
   const years = yield* Effect.forEach(p.jaren, (jaar) => fetchYear(p, chapter?.code ?? null, jaar), { concurrency: CONCURRENCY });
-  return yield* fromPure(() => shape(p, years, thisYear));
+  // from here on the hoofdstuk is its code, so notes and errors name what was looked up
+  return yield* fromPure(() => shape({ ...p, hoofdstuk: chapter?.code }, years, thisYear));
 });

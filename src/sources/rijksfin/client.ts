@@ -21,6 +21,7 @@ import { Cache } from "../../core/cache/cache.ts";
 import { UpstreamError, type SourceUnavailable } from "../../core/errors.ts";
 import { parse } from "../../core/http/odata.ts";
 import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
+import { norm } from "../../lib/text.ts";
 import { reduceBody, type BudgetRow, type Depth, type Fase } from "./budget-data.ts";
 import { looksLikePerson } from "./privacy.ts";
 
@@ -86,18 +87,18 @@ export type WindowRequest =
   | { kind: "list"; lijst: Lijst; jaar: number; search?: string | undefined; sort: string; limit: number }
   | { kind: "drill"; referrer: Soort; referrerId: string; type: Soort; jaar: number; sort: string; limit: number };
 
-/** One answer row. `naam` is null for an ontvanger whose name looks like a person's: only its amount stays. */
-export interface WindowRow {
-  naam: string | null;
-  bedrag: number;
-}
+/** One answer row. `naam` and `bedrag` are null for an ontvanger whose name looks like a person's: nothing of it stays. */
+export type WindowRow = { naam: string; bedrag: number } | { naam: null; bedrag: null };
 
 export interface Window {
-  total: number;
+  /** null for a name search that hit a hidden ontvanger: the sum would show an amount for a name. */
+  total: number | null;
   totalResults: number;
   rows: WindowRow[];
 }
 
+/** Part of every cache key of masked data. Raise it with each change of looksLikePerson, so rows masked by older rules are not served. */
+const MASK_VERSION = 1;
 const V2 = `${BASE}/v2/financiele_instrumenten`;
 
 export function windowUrl(r: WindowRequest): string {
@@ -134,21 +135,30 @@ function refused(url: string, message: string): UpstreamError {
   return new UpstreamError({ source: SOURCE, status: 200, message, url, reason: "refused" });
 }
 
-/** The answer as a Window: rows of a person-like ontvanger lose their name. null: unknown referrer (404). */
+/** A drill-down on one ontvanger must be about the name that was checked: not another one, not a person-like one. */
+function checkTitle(body: Obj, req: WindowRequest, url: string): void {
+  if (req.kind !== "drill" || req.referrer !== "ontvanger" || body.title === null) return;
+  const title = str(body, "title");
+  if (norm(title) !== norm(req.referrerId) || looksLikePerson(title)) throw refused(url, "Rijksfinanciën answered for another ontvanger than asked");
+}
+
+/** The answer as a Window: rows of a person-like ontvanger lose their name and amount. null: unknown referrer (404). */
 export function toWindow(body: unknown, req: WindowRequest, url: string): Window | null {
   if (body === null) return null;
   if (!isObj(body) || !Array.isArray(body.result)) throw refused(url, "unexpected answer from Rijksfinanciën");
   const echoed = req.kind === "list" ? body.jaar : body.year;
   // the API ignores unknown parameters; an answer for another year (or none) must not pass as this one
   if (echoed !== req.jaar) throw refused(url, `Rijksfinanciën answered for year ${String(echoed)} instead of ${req.jaar}`);
-  const mask = (req.kind === "list" ? req.lijst === "ontvangers" : req.type === "ontvanger");
+  checkTitle(body, req, url);
+  const mask = req.kind === "list" ? req.lijst === "ontvangers" : req.type === "ontvanger";
   const rows: WindowRow[] = [];
   for (const item of body.result) {
     if (!isObj(item)) continue;
     const naam = str(item, "titel", "title", "id");
-    rows.push({ naam: mask && looksLikePerson(naam) ? null : naam, bedrag: num(item, "bedrag", "amount") });
+    rows.push(mask && looksLikePerson(naam) ? { naam: null, bedrag: null } : { naam, bedrag: num(item, "bedrag", "amount") });
   }
-  return { total: num(body, "total"), totalResults: num(body, "total_results"), rows };
+  const totalHidden = req.kind === "list" && req.search !== undefined && rows.some((r) => r.naam === null);
+  return { total: totalHidden ? null : num(body, "total"), totalResults: num(body, "total_results"), rows };
 }
 
 const fetchWindow = Effect.fn("rijksfin.fetchWindow")(function* (req: WindowRequest): Effect.fn.Return<Window | null, RfError, Upstream> {
@@ -163,7 +173,7 @@ const fetchWindow = Effect.fn("rijksfin.fetchWindow")(function* (req: WindowRequ
  */
 export const instrumentsWindow = Effect.fn("rijksfin.window")(function* (req: WindowRequest): Effect.fn.Return<Window | null, RfError, Upstream | Cache> {
   const cache = yield* Cache;
-  return yield* cache.cached({ source: SOURCE, key: `v2:${windowUrl(req).slice(V2.length)}`, ttlSeconds: WEEK_S, valid: (v: Window | null) => v !== null }, fetchWindow(req));
+  return yield* cache.cached({ source: SOURCE, key: `v2:m${MASK_VERSION}:${windowUrl(req).slice(V2.length)}`, ttlSeconds: WEEK_S, valid: (v: Window | null) => v !== null }, fetchWindow(req));
 });
 
 const fetchYears = Effect.fn("rijksfin.fetchYears")(function* (): Effect.fn.Return<number[], RfError, Upstream> {
