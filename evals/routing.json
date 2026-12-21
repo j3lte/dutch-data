@@ -1608,5 +1608,75 @@
     "eerste_tool": [
       "bekendmakingen_text"
     ]
+  },
+  {
+    "id": "route-156",
+    "vraag": "Zoek de raadsstukken van de gemeente Utrecht over het warmtenet sinds begin dit jaar.",
+    "skills": [
+      "raadsinformatie"
+    ],
+    "eerste_tool": [
+      "raad_search"
+    ]
+  },
+  {
+    "id": "route-157",
+    "vraag": "Lees document:ibabs:gemeente:utrecht:c6a97ddf-4e5b-4dfd-b54b-7afaecfcdfd4 en vat samen waar het over gaat.",
+    "skills": [
+      "raadsinformatie"
+    ],
+    "eerste_tool": [
+      "raad_document"
+    ]
+  },
+  {
+    "id": "route-158",
+    "vraag": "Van welke waterschappen zijn de vergaderstukken in OpenBesluitvorming te vinden, en bij welke hapert de import?",
+    "skills": [
+      "raadsinformatie"
+    ],
+    "eerste_tool": [
+      "raad_sources"
+    ]
+  },
+  {
+    "id": "route-159",
+    "vraag": "Welke moties zijn er in juli 2026 in de gemeenteraad van Houten ingediend, en welke werden aangenomen?",
+    "skills": [
+      "raadsinformatie"
+    ],
+    "eerste_tool": [
+      "raad_search"
+    ]
+  },
+  {
+    "id": "route-160",
+    "vraag": "Wat was de uitkomst en de verdeling per fractie bij motion:ibabs:gemeente:houten:a80c794b-0607-4daa-9c85-04261a4706f4?",
+    "skills": [
+      "raadsinformatie"
+    ],
+    "eerste_tool": [
+      "raad_document"
+    ]
+  },
+  {
+    "id": "route-161",
+    "vraag": "Welke gemeenten hebben in de raad gesproken over het afschaffen van de hondenbelasting?",
+    "skills": [
+      "raadsinformatie"
+    ],
+    "eerste_tool": [
+      "raad_search"
+    ]
+  },
+  {
+    "id": "route-162",
+    "vraag": "Welke verordening over de hondenbelasting heeft de gemeente Zwolle officieel gepubliceerd, en wanneer trad die in werking?",
+    "skills": [
+      "bekendmakingen"
+    ],
+    "eerste_tool": [
+      "bekendmakingen_search"
+    ]
   }
 ]
