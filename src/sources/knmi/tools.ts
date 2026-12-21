@@ -4,7 +4,8 @@ import { optInt, optOneOf, optStr, optStrList, str } from "../../core/schema.ts"
 import { defineTool, type ToolDef } from "../../core/tool.ts";
 import { knmiDaily } from "./daily.ts";
 import { knmiHourly } from "./hourly.ts";
-import { knmiStations } from "./stations-tool.ts";
+import { knmiRain, RAIN_PERS } from "./rain.ts";
+import { knmiStations, NETWORKS } from "./stations-tool.ts";
 import { knmiSummary } from "./summary-tool.ts";
 import { PERS } from "./summary.ts";
 
@@ -18,11 +19,13 @@ const stationsTool = defineTool({
   description:
     "KNMI weather stations (about 50, closed ones too): code, naam, position, provincie, sinds/tot (years with data), " +
     "actief, meet (variable groups measured now: coastal stations often only wind). bij (place or address) puts the " +
-    "nearest first with afstandKm; gebied limits to a provincie or gemeente. Codes go into knmi_daily and knmi_hourly.",
+    "nearest first with afstandKm; gebied limits to a provincie or gemeente. Codes go into knmi_daily and knmi_hourly. " +
+    "netwerk neerslag lists the ~310 open and ~350 closed rain gauges instead (codes for knmi_rain).",
   parameters: Schema.Struct({
     bij: optStr("Place, address or postcode: nearest stations first (10 by default).", { trim: true, min: 2 }),
     gebied: optStr("Only stations inside this area: 'provincie Limburg', 'gemeente Utrecht'.", { trim: true, min: 2 }),
     zoek: optStr("Part of a station name or its code.", { trim: true, min: 1 }),
+    netwerk: optOneOf("weer (default) or neerslag: the rain gauges.", NETWORKS),
     limit: optInt("Maximum stations.", { min: 1, max: 100 }),
   }),
   readOnly: true,
@@ -36,7 +39,7 @@ const dailyTool = defineTool({
     "Daily weather values (KNMI; data runs about 2 days behind; De Bilt from 1901): temperature TG mean, TN min, TX max " +
     "(°C), rain RH (mm), sun SQ (h), wind, pressure, humidity, cloud, evaporation, by KNMI code in real units " +
     "(variabelen = legend). Name stations or give bij (nearest station with data). At most 366 days; per month, " +
-    "year or season, records and day counts (frost, summer days) use knmi_summary. Rain: weather stations only.",
+    "year or season, records and day counts (frost, summer days) use knmi_summary. Rain at a place: knmi_rain.",
   parameters: Schema.Struct({
     stations: optStrList(STATIONS, { max: MAX_STATIONS, item: { min: 1, trim: true } }),
     bij: optStr(BIJ, { trim: true, min: 2 }),
@@ -87,4 +90,24 @@ const summaryTool = defineTool({
   handler: (input) => knmiSummary(input),
 });
 
-export const tools: ToolDef[] = [stationsTool, dailyTool, hourlyTool, summaryTool];
+const rainTool = defineTool({
+  name: "knmi_rain",
+  title: "KNMI rain gauges",
+  description:
+    "Rain at a place from KNMI's ~310 manual rain gauges (neerslagstations; some from the 1850s), much denser than the ~33 " +
+    "weather stations with rain: sum, wettest day and wet days per month, year, season, calendar month or period, or " +
+    "mm per day. First choice for rain in a town. Runs 3 to 5 weeks behind: for yesterday or last week use knmi_daily. " +
+    "A day runs 08-08 UTC. bij takes the nearest gauge with the data.",
+  parameters: Schema.Struct({
+    stations: optStrList("Gauge codes or names, at most 5: ['550', 'Winterswijk']. Own codes, not those of knmi_daily (De Bilt = 550). Or bij.", { max: 5, item: { min: 1, trim: true } }),
+    bij: optStr("Place, address or postcode: the nearest gauge. Instead of stations.", { trim: true, min: 2 }),
+    van: str("First day, inclusive: YYYY, YYYY-MM or YYYY-MM-DD.", { trim: true }),
+    tot: optStr("Last day, inclusive. Default: the end of van's year, month or day.", { trim: true }),
+    per: optOneOf("dag (max 1000 rows), maand (default), jaar, seizoen, kalendermaand (01-12), periode (one row).", RAIN_PERS),
+  }),
+  readOnly: true,
+  deadlineSeconds: 180,
+  handler: (input) => knmiRain(input),
+});
+
+export const tools: ToolDef[] = [stationsTool, dailyTool, hourlyTool, summaryTool, rainTool];

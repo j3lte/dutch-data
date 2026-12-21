@@ -62,7 +62,7 @@ describe("knmi_daily output", () => {
 
   test("notes only when relevant: rain note with neerslag, none without", async () => {
     const withRain = await daily({ stations: ["260"], van: "2025-12-01", tot: "2025-12-03" });
-    expect(notes(withRain)).toContain("rain-gauge");
+    expect(notes(withRain)).toContain("knmi_rain has the");
     expect(notes(withRain)).not.toContain("-1 (");
     const without = await daily({ stations: ["260"], van: "2025-12-01", tot: "2025-12-03", variabelen: ["TG"] });
     expect(without.notities).toBeUndefined();

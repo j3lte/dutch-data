@@ -1,12 +1,12 @@
 ---
 name: knmi
-description: "Dutch weather history from KNMI (knmi_* tools): temperature, rain, sunshine, wind, pressure and humidity per weather station, daily (De Bilt since 1901), hourly, and per month, year or season (ijsdagen, vorstdagen, zomerse en tropische dagen, regensom, warmste en koudste). Finds the nearest station to a place. Use whenever the user asks what the weather was or how warm, cold, wet, sunny or windy it was, even when KNMI isn't named (\"hoe warm was het in december 2025\", \"hoeveel regen viel er in juli 2021 in Maastricht\", \"temperatuur De Bilt gisteren per uur\", \"aantal ijsdagen per winter\", \"wat was de hoogste windstoot\", \"welk weerstation ligt het dichtst bij Zwolle\", \"was 2022 warmer dan gemiddeld\", \"how much rain fell in Utrecht last month\", \"hottest day ever in De Bilt\"). Not for forecasts, radar or 10-minute data (KNMI Data Platform, needs a key; overheid-data), water levels and waves (rws), or other government datasets (overheid-data)."
+description: "Dutch weather history from KNMI (knmi_* tools): temperature, rain, sunshine, wind, pressure and humidity per weather station, daily (De Bilt since 1901), hourly, and per month, year or season (ijsdagen, zomerse en tropische dagen, regensom, warmste en koudste), and rain per town from the ~310 rain gauges (neerslagstations). Finds the nearest station to a place. Use whenever the user asks what the weather was or how warm, cold, wet, sunny or windy it was, even when KNMI isn't named (\"hoe warm was het in december 2025\", \"hoeveel regen viel er in juli 2021 in Maastricht\", \"temperatuur De Bilt gisteren per uur\", \"aantal ijsdagen per winter\", \"wat was de hoogste windstoot\", \"welk weerstation ligt het dichtst bij Zwolle\", \"how much rain fell in Utrecht last month\", \"hottest day ever in De Bilt\"). Not for forecasts, radar or 10-minute data (KNMI Data Platform, needs a key; overheid-data), water levels and waves (rws), or other government datasets (overheid-data)."
 ---
 
 # KNMI (weather history)
 
 Source: KNMI klimatologie, the daily (daggegevens) and hourly (uurgegevens) observations of the ~50 KNMI weather
-stations, through KNMI's keyless script endpoint. Licence CC BY 4.0: cite "KNMI" and the station.
+stations and the daily rain of the ~310 rain gauges (neerslagstations), through KNMI's keyless script endpoint. Licence CC BY 4.0: cite "KNMI" and the station.
 KNMI has announced that this script endpoint will stop ("stopt binnenkort", script page checked 2026-12-21); the data
 then lives only on the KNMI Data Platform, which needs an API key and is not supported here. When the tools fail
 with "did not answer with data", say so and do not guess values.
@@ -39,19 +39,23 @@ Connect the server:
 - Hour values (temperature, rain, wind gusts, weather flags), up to 31 days → `knmi_hourly`
 - Per month, year, season or calendar month, records with their date, day counts (ijsdagen, vorstdagen, zomerse dagen,
   tropische dagen, natte dagen), rain and sun sums, comparison with a 1991-2020 style mean → `knmi_summary`
+- Rain at a town or address, per month, year, season or day, longer ago than about a month → `knmi_rain`
+  (rain gauges, on average a few km away; the weather stations are often 20 km or more). Rain of the last weeks, or
+  together with temperature → `knmi_daily` / `knmi_summary`
 - Which station, where, what it measures, nearest to a place, since when → `knmi_stations`
 - Not this source: forecasts, radar, 10-minute data, satellite → KNMI Data Platform (key needed, not supported:
-  say so, see `overheid-data`); water levels, waves, tide → `rws`; the ~300 rain-gauge stations → see Gotchas;
+  say so, see `overheid-data`); water levels, waves, tide → `rws`;
   other government datasets → `overheid-data`
 
 ## Tools
 
 | Need | Tool | Key arguments |
 |---|---|---|
-| Stations and what they measure | `knmi_stations` | `bij`, `gebied`, `zoek`, `limit` |
+| Stations and what they measure, or the rain gauges | `knmi_stations` | `bij`, `gebied`, `zoek`, `netwerk` (`weer`, `neerslag`), `limit` |
 | Daily values | `knmi_daily` | `stations` or `bij`, `variabelen`, `van`, `tot` |
 | Hour values | `knmi_hourly` | `stations` or `bij`, `variabelen`, `van`, `tot` |
 | Aggregates | `knmi_summary` | `stations` or `bij`, `van`, `tot`, `per`, `variabelen` |
+| Rain at a place | `knmi_rain` | `stations` (gauge codes) or `bij`, `van`, `tot`, `per` |
 
 ## Workflow
 
@@ -73,6 +77,20 @@ Connect the server:
   `knmi_stations` lists what a station measures now; with `bij`, ask for what you need and the tool skips stations that lack it.
 - Closed stations (210 Valkenburg, 265 Soesterberg, 311 Hoofdplaat, 391 Arcen) have history only. A name like "Valkenburg"
   can match a closed station: use `bij` for a place.
+
+## Rain gauges (`knmi_rain`)
+
+- A separate network with its own numbers: De Bilt is gauge 550, weather station 260; gauge 260 is Oudkarspel. Take gauge
+  codes from `knmi_stations` with `netwerk: neerslag`, never from the weather list.
+- `per`: `maand` (default), `jaar`, `seizoen`, `kalendermaand`, `periode`, or `dag` for mm per day (max 1000 rows). For the
+  wettest day use `per: jaar` or `maand` and read `rdMax` with `rdMaxDatum`. Fields as in `knmi_summary`, with `rd` for `rh`.
+- A value dated D covers 08 UTC on D-1 to 08 UTC on D (read by hand in the morning), so most of it often fell the day
+  before. `knmi_daily` covers 00-24 UTC: never compare the two day by day.
+- KNMI publishes the gauges after validation, 3 to 5 weeks late. "No data yet" means use `knmi_daily`, and say so.
+- `bij` takes the nearest gauge with at least 90% of the days; the note names nearer ones that were passed over, with their
+  share. Check `dekking` and `compleet` before quoting a sum: a gap makes it too low.
+- Positions are centres of 1 km cells; about half of the gauges, all closed, have none and are found by name
+  or code only. So `bij` for a period long ago can miss a nearer closed gauge.
 
 ## Interpreting results
 
@@ -107,9 +125,8 @@ Connect the server:
   claim a warming trend or a record "since measurements began" from them. Homogenised temperature series exist for
   De Kooy (235), De Bilt (260), Eelde (280), Vlissingen (310) and Maastricht (380):
   https://www.knmi.nl/nederland-nu/klimatologie/daggegevens
-- Rain is the weather stations' rain only (~50). KNMI's ~300 rain-gauge stations (neerslagstations) are denser and
-  not covered: local extremes (a cloudburst, July 2021 in Limburg) can be much higher. Their daily values live at
-  https://www.daggegevens.knmi.nl/klimatologie/monv/reeksen (a web form, no tool).
+- Rain in `knmi_daily` and `knmi_summary` is the weather stations' rain only (~33 measure it). A cloudburst is local (July
+  2021 in Limburg): use `knmi_rain` for a place, and even a gauge 5 km away can have missed it.
 - The periods are capped (daily 366 days, hourly 31 days, summary about 200 kB of rows, estimated before any request): the error says what to change.
 - Wind: `FG` is the daily mean, `FXX` the highest gust; Beaufort is not given.
 
@@ -127,7 +144,9 @@ next day). The endpoint is deprecated by KNMI.
 | Same as JSON | `https://www.daggegevens.knmi.nl/klimatologie/daggegevens?stns=260&vars=TG:RH&start=20251201&end=20251203&fmt=json` |
 | Hourly De Bilt, 1 Dec 2025 | `https://www.daggegevens.knmi.nl/klimatologie/uurgegevens?stns=260&vars=T:RH:FH:FX&start=2025120101&end=2025120100&fmt=csv` |
 | All stations (header lists them) | `https://www.daggegevens.knmi.nl/klimatologie/daggegevens?stns=ALL&vars=TG&start=20251210&end=20251210&fmt=csv` |
+| Rain gauges Winterswijk (666) and De Bilt (550), RD in 0.1 mm | `https://www.daggegevens.knmi.nl/klimatologie/monv/reeksen?stns=666:550&vars=RD&start=20240701&end=20240731&fmt=csv` |
 | Several stations | `https://www.daggegevens.knmi.nl/klimatologie/daggegevens?stns=235:260:380&vars=TG&start=20251201&end=20251202&fmt=json` |
 
 - Divide tenths by 10 yourself; cite the station and https://www.knmi.nl/nederland-nu/klimatologie/daggegevens.
+- Rain gauges: over ~100 000 rows (stations × days) answers an HTML page with status 200; ask fewer stations or days.
 - Not homogenised; say so for any trend question.

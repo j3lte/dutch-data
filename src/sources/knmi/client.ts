@@ -1,5 +1,5 @@
 /**
- * KNMI klimatologie scripts: daggegevens (daily) and uurgegevens (hourly), GET, CSV, no key. The URL is the cache key.
+ * KNMI klimatologie scripts: daggegevens (daily), uurgegevens (hourly) and monv/reeksen (rain gauges), GET, CSV, no key. The URL is the cache key.
  *
  * Deprecation risk: KNMI's script page says this method "stopt binnenkort" (checked 2026-12-21) in favour of the KNMI
  * Data Platform, which needs an API key. When the endpoint goes, it answers 404 or a 200 HTML page; both become the
@@ -44,6 +44,17 @@ export function dailyUrl(stns: Stns, vars: readonly string[], van: string, tot: 
 export function hourlyUrl(stns: Stns, vars: readonly string[], van: string, tot: string): string {
   return `${BASE}/uurgegevens?stns=${stnsParam(stns)}&vars=${vars.join(":")}&start=${compact(van)}01&end=${compact(tot)}00`;
 }
+
+/** `monv/reeksen` URL: daily rain (RD) of the rain gauges, a separate network with its own station numbers. */
+export function rainUrl(stns: Stns, van: string, tot: string): string {
+  return `${BASE}/monv/reeksen?stns=${stnsParam(stns)}&vars=RD&start=${compact(van)}&end=${compact(tot)}&fmt=csv`;
+}
+
+/**
+ * KNMI validates the gauges per ten days and adds them up to three weeks later (checked 2026-12-21: latest 11-30), so
+ * the newest day can be about a month old. Older than this many days, what is not there will not come.
+ */
+export const RAIN_LAG_DAYS = 60;
 
 /** Cache TTL of a period: one that ended over 30 days ago no longer changes; the rest is 3 hours. */
 export function ttlFor(tot: string, today: string): number {
@@ -93,4 +104,24 @@ export const fetchDaily = Effect.fn("knmi.fetchDaily")(function* (stns: Stns, va
 export const fetchHourly = Effect.fn("knmi.fetchHourly")(function* (stns: Stns, vars: readonly string[], van: string, tot: string, o: Partial<FetchOptions> = {}) {
   const ttlSeconds = o.ttlSeconds ?? ttlFor(tot, yield* knmiToday());
   return yield* fetchCsv(hourlyUrl(stns, vars, van, tot), { ttlSeconds, ...optional(o) });
+});
+
+/** Daily rain of the gauges. The caller keeps stations × days under the endpoint's row cap (see rain.ts). */
+export const fetchRain = Effect.fn("knmi.fetchRain")(function* (stns: Stns, van: string, tot: string) {
+  const today = yield* knmiToday();
+  const ttlSeconds = tot < addDays(today, -RAIN_LAG_DAYS) ? 30 * DAY_S : 3 * HOUR_S;
+  return yield* fetchCsv(rainUrl(stns, van, tot), { ttlSeconds, timeoutMs: CHUNK_TIMEOUT_MS });
+});
+
+/**
+ * The newest day the network has values for: every gauge over the lag window, one request (~200 kB). One gauge's own
+ * newest day cannot tell a gauge that stopped from days that are still to come. The window moves daily, so the key is fixed.
+ */
+export const fetchRainEnd = Effect.fn("knmi.fetchRainEnd")(function* () {
+  const today = yield* knmiToday();
+  const from = addDays(today, -RAIN_LAG_DAYS);
+  const csv = yield* fetchCsv(rainUrl("ALL", from, today), { ttlSeconds: 3 * HOUR_S, timeoutMs: CHUNK_TIMEOUT_MS, key: "rain-recent" });
+  let end = from;
+  for (const r of csv.rows) if (r.datum > end && (r.v[0] ?? null) !== null) end = r.datum;
+  return end;
 });

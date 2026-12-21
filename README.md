@@ -289,9 +289,9 @@ Luchtmeetnet: air quality now (NO2, PM10, PM2.5, O3, LKI), hourly series and for
 | `lucht_series` | Air quality series at a station (Luchtmeetnet) |
 | `lucht_forecast` | Modelled air quality at a place (Luchtmeetnet) |
 
-### KNMI (klimatologie: daggegevens, uurgegevens) (`knmi`)
+### KNMI (klimatologie: daggegevens, uurgegevens, neerslagstations) (`knmi`)
 
-KNMI weather history: daily and hourly temperature, rain, sun, wind, pressure and more per weather station, nearest station to a place. Uses KNMI's keyless script endpoint, which KNMI has announced it will retire. https://www.knmi.nl/nederland-nu/klimatologie
+KNMI weather history: daily and hourly temperature, rain, sun, wind, pressure and more per weather station, daily rain of ~310 rain gauges, nearest station to a place. Uses KNMI's keyless script endpoint, which KNMI has announced it will retire. https://www.knmi.nl/nederland-nu/klimatologie
 
 | Tool | What it does |
 |---|---|
@@ -299,6 +299,7 @@ KNMI weather history: daily and hourly temperature, rain, sun, wind, pressure an
 | `knmi_daily` | KNMI daily weather values |
 | `knmi_hourly` | KNMI hourly weather values |
 | `knmi_summary` | KNMI weather summaries per month, year or season |
+| `knmi_rain` | KNMI rain gauges |
 
 ### TenderNed (public tenders) (`tenderned`)
 

@@ -12,12 +12,12 @@ import { drive, json, runDriven, runTest, text, world, type Route } from "../../
 import { callE, knmiRoute, NOW, rows } from "./fake.ts";
 
 describe("knmi source", () => {
-  test("id, licence, four read-only tools, no raw tool", () => {
+  test("id, licence, five read-only tools, no raw tool", () => {
     expect(source.id).toBe("knmi");
     expect(source.licence).toBe("CC BY 4.0 (bron: KNMI)");
     expect(source.defaultTtlSeconds).toBe(86_400);
     expect(source.cacheMaxMb).toBe(100);
-    expect(source.tools.map((t) => t.name)).toEqual(["knmi_stations", "knmi_daily", "knmi_hourly", "knmi_summary"]);
+    expect(source.tools.map((t) => t.name)).toEqual(["knmi_stations", "knmi_daily", "knmi_hourly", "knmi_summary", "knmi_rain"]);
     for (const t of source.tools) {
       expect(t.readOnly).toBe(true);
       expect(t.raw).toBeUndefined();
@@ -49,8 +49,8 @@ describe("knmi source", () => {
 });
 
 describe("deadlines and timeouts", () => {
-  test("only knmi_summary has the 180 s deadline (its chunk routes time out at 60 s); the rest stays at 20 s", () => {
-    expect(source.tools.filter((t) => t.deadlineSeconds !== undefined).map((t) => [t.name, t.deadlineSeconds])).toEqual([["knmi_summary", 180]]);
+  test("only knmi_summary and knmi_rain have the 180 s deadline (their routes time out at 60 s); the rest stays at 20 s", () => {
+    expect(source.tools.filter((t) => t.deadlineSeconds !== undefined).map((t) => [t.name, t.deadlineSeconds])).toEqual([["knmi_summary", 180], ["knmi_rain", 180]]);
   });
 
   test("a route that never answers is cut at 20 s per attempt", async () => {
@@ -88,13 +88,13 @@ describe("upstream failures", () => {
 
   test("MCP round trip: tools listed, daily answered", async () => {
     const { names, result } = await viaMcp(knmiRoute(), "knmi_daily", { stations: ["260"], van: "2025-12-01", tot: "2025-12-02", variabelen: ["TG"] });
-    expect(names).toEqual(["knmi_stations", "knmi_daily", "knmi_hourly", "knmi_summary"]);
+    expect(names).toEqual(["knmi_stations", "knmi_daily", "knmi_hourly", "knmi_summary", "knmi_rain"]);
     expect(result.isError).toBeFalsy();
     expect(body(result)).toContain("De Bilt");
   });
 
-  test.each(["knmi_stations", "knmi_daily", "knmi_hourly", "knmi_summary"])("%s: an upstream 500 is an isError result", async (name) => {
-    const { result } = await viaMcp(() => json({}, 500), name, name === "knmi_stations" ? {} : { stations: ["260"] });
+  test.each(["knmi_stations", "knmi_daily", "knmi_hourly", "knmi_summary", "knmi_rain"])("%s: an upstream 500 is an isError result", async (name) => {
+    const { result } = await viaMcp(() => json({}, 500), name, name === "knmi_stations" ? {} : { stations: ["260"], ...(name === "knmi_daily" || name === "knmi_hourly" ? {} : { van: "2025" }) });
     expect(result.isError).toBe(true);
     expect(body(result)).toContain("knmi");
   });
