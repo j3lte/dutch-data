@@ -1608,5 +1608,25 @@
     "eerste_tool": [
       "bekendmakingen_text"
     ]
+  },
+  {
+    "id": "route-156",
+    "vraag": "Welke algoritmes heeft de Belastingdienst geregistreerd in het Algoritmeregister, en welke daarvan zijn impactvol?",
+    "skills": [
+      "dutch-data"
+    ],
+    "eerste_tool": [
+      "algoritmes_search"
+    ]
+  },
+  {
+    "id": "route-157",
+    "vraag": "Wat staat er in het Algoritmeregister over het algoritme met LARS-code 91425951: wat is de wettelijke grondslag en is er een IAMA gedaan?",
+    "skills": [
+      "dutch-data"
+    ],
+    "eerste_tool": [
+      "algoritmes_detail"
+    ]
   }
 ]
