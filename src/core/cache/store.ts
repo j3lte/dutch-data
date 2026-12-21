@@ -192,6 +192,8 @@ export class CacheStore extends Context.Service<
   {
     /** The row for `key` while it is within its fallback limit. Never fails: trouble → undefined, logged. */
     get(source: string, key: string): Effect.Effect<Row | undefined>;
+    /** `get` that never creates the source's file: for a look in a cache the caller may not own. */
+    peek(source: string, key: string): Effect.Effect<Row | undefined>;
     put(source: string, row: NewRow): Effect.Effect<void>;
     invalidate(source: string, key: string): Effect.Effect<void>;
     setLimits(source: string, l: StoreLimits): Effect.Effect<void>;
@@ -678,6 +680,10 @@ function get(st: State, disabled: boolean, source: string, key: string): Effect.
   });
 }
 
+function peek(st: State, disabled: boolean, source: string, key: string): Effect.Effect<Row | undefined> {
+  return Effect.flatMap(handleFor(st, source), (h) => (h.db || existsSync(h.file) ? get(st, disabled, source, key) : Effect.succeed(undefined)));
+}
+
 const put = Effect.fn("core.store.put")(function* (st: State, disabled: boolean, source: string, row: NewRow): Effect.fn.Return<void> {
   if (disabled) return;
   const maxMb = maxMbOf(st, source);
@@ -819,6 +825,7 @@ export const cacheStoreLayer: Layer.Layer<CacheStore, never, SqliteFiles | AppCo
     yield* Effect.addFinalizer(() => Effect.sync(() => closeAll(st)));
     return CacheStore.of({
       get: (source, key) => get(st, disabled, source, key),
+      peek: (source, key) => peek(st, disabled, source, key),
       put: (source, row) => put(st, disabled, source, row),
       invalidate: (source, key) => invalidate(st, disabled, source, key),
       setLimits: (source, l) => setLimits(st, source, l),

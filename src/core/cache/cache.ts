@@ -319,7 +319,7 @@ const cached = Effect.fn("core.cached")(function* <A, E, R>(
 });
 
 const peek = Effect.fn("core.cache.peek")(function* <A>(store: Context.Service.Shape<typeof CacheStore>, route: CacheRoute<A>): Effect.fn.Return<A | undefined> {
-  const row = yield* store.get(route.source, route.key);
+  const row = yield* store.peek(route.source, route.key);
   const now = yield* Clock.currentTimeMillis;
   if (!row || route.fresh || row.freshUntil <= now) return undefined;
   return decodeRow(row, route.valid)?.value;

@@ -5,9 +5,8 @@
  */
 import { Context, Effect, Layer, Schema } from "effect";
 import { McpProtocol, McpSchema, McpServer, Tool, Toolkit } from "effect/ai";
-import { enumHints } from "../../core/enum-hint.ts";
-import { normalizeArgs, paramHints } from "../../core/param-alias.ts";
-import { MAX_ISSUES, moreIssues, runTool } from "../../core/runner.ts";
+import { normalizeArgs } from "../../core/param-alias.ts";
+import { inputHints, MAX_ISSUES, moreIssues, runTool } from "../../core/runner.ts";
 import type { Config } from "../../core/config.ts";
 import type { Source, ToolDef, ToolServices } from "../../core/tool.ts";
 import { enabledSources, enabledTools, sources } from "../registry.ts";
@@ -190,11 +189,6 @@ type Registration = Parameters<Context.Service.Shape<typeof McpServer.McpServer>
 type Handle = Registration["handle"];
 type Handled = Effect.Success<ReturnType<Handle>>;
 
-/** Hint lines for a failed decode: wrong enum values, then parameter names. Computed on the failure path only. */
-function failureHints(schema: unknown, payload: unknown): string[] {
-  return [...enumHints(schema, payload), ...paramHints(schema, payload)].slice(0, MAX_ISSUES);
-}
-
 /**
  * McpServer's decode message cut after `MAX_ISSUES` issues (it reports every one), with the hint lines added. Each
  * issue there ends with its `  at [path]` line.
@@ -204,7 +198,7 @@ function decodeMessage(message: string, schema: unknown, payload: unknown): stri
   const ends = lines.flatMap((line, i) => (line.startsWith("  at ") ? [i] : []));
   const last = ends[MAX_ISSUES - 1];
   const kept = last === undefined || ends.length === MAX_ISSUES ? lines : [...lines.slice(0, last + 1), moreIssues(ends.length)];
-  return [...kept, ...failureHints(schema, payload)].join("\n");
+  return [...kept, ...inputHints(schema, payload)].join("\n");
 }
 
 /**

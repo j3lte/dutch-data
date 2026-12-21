@@ -10,6 +10,7 @@ import { BUDGETS } from "../../../scripts/tool-size.ts";
 import { toolRegistrations } from "../../../src/app/mcp/toolkit.ts";
 import { Background } from "../../../src/core/background.ts";
 import { AppConfig } from "../../../src/core/config.ts";
+import { withDeadline } from "../../../src/core/deadline.ts";
 import { ToolInputError, UpstreamError } from "../../../src/core/errors.ts";
 import { inputJsonSchema } from "../../../src/core/schema.ts";
 import type { ToolDef, ToolServices } from "../../../src/core/tool.ts";
@@ -547,6 +548,25 @@ describe("wetten_text", () => {
     expect(outs).toHaveLength(4);
     for (const out of outs) expect((out as { artikelen: { artikel: string }[] }).artikelen[0]?.artikel).toBe("3:4");
     expect(repoCalls()).toBe(1);
+  });
+
+  test("a download cut by the deadline of the read that started it: a waiting read with time left downloads itself", async () => {
+    const base = routes();
+    // the first download never answers
+    const route: Route = (u, ctx) => (u.hostname === "repository.officiele-overheidspublicaties.nl" && repoCalls() === 1 ? new Promise<Response>(() => {}) : base(u, ctx));
+    const read = (seconds: number) => callE("wetten_text", { wet: "Awb", artikel: "3:4" }).pipe(withDeadline("t", seconds));
+    const out = await runDriven(
+      Effect.gen(function* () {
+        const hurried = yield* Effect.forkChild(Effect.exit(read(20)));
+        yield* until(() => repoCalls() === 1, "the download");
+        const patient = yield* Effect.forkChild(Effect.exit(read(170)));
+        return { hurried: yield* Fiber.join(hurried), patient: yield* Effect.flatten(Fiber.join(patient)) };
+      }),
+      { route },
+    );
+    expect(out.hurried._tag).toBe("Failure");
+    expect((out.patient as { artikelen: { artikel: string }[] }).artikelen[0]?.artikel).toBe("3:4");
+    expect(repoCalls()).toBe(2);
   });
 
   test("a failed shared download fails every waiter and is not kept", async () => {

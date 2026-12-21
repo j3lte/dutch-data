@@ -126,10 +126,17 @@ export const fetchDailyEach = Effect.fn("knmi.fetchDailyEach")(function* (
   const part = (stn: number) => {
     const alone = requestCsv(urlOf([stn]), o.timeoutMs);
     if (missing.length < 2 || !missing.includes(stn)) return alone;
-    return joint.pipe(
-      Effect.map((parts) => parts.get(stn) ?? ""),
-      Effect.catchIf(isRefusal, () => alone),
-    );
+    let ran = false;
+    return Effect.suspend(() => {
+      // Cache runs a fetch again when our deadline cut it and another caller with more time waits for this station:
+      // the kept joint answer is that failure, so the second run asks for the station itself
+      if (ran) return alone;
+      ran = true;
+      return joint.pipe(
+        Effect.map((parts) => parts.get(stn) ?? ""),
+        Effect.catchIf(isRefusal, () => alone),
+      );
+    });
   };
   // one station after the other: the caller bounds how many requests run at once
   for (const stn of stns) each(stn, parseKnmiCsv(yield* cache.cached(routeOf(stn), part(stn))));

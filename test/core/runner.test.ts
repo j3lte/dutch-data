@@ -248,6 +248,12 @@ describe("runTool", () => {
       expect(lines).toHaveLength(42);
     });
 
+    test("20 enum hints do not hide the hint for an unknown parameter", async () => {
+      const levels = fake({ parameters: Schema.Struct({ level: Schema.Array(Schema.Literals(["gemeente", "wijk"])) }), handler: () => Effect.succeed(null) });
+      const out = await runTest(runTool(levels, { level: Array<string>(30).fill("Gemeente"), extra: 1 }, CLI));
+      expect(out.text).toContain("`extra` is not a parameter of this tool.");
+    });
+
     test("a bad field: ToolInputError naming the field and the reason", async () => {
       const out = await runTest(runTool(echo, { name: "ab", limit: 0 }, CLI));
       expect(out.isError).toBe(true);

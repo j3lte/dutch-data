@@ -1,10 +1,12 @@
 /** knmi_summary asks one request per decade for the stations not yet cached, and stores each station's part. */
 import { describe, expect, test } from "bun:test";
-import { Effect } from "effect";
+import { Effect, Fiber } from "effect";
 import { TestClock } from "effect/testing";
+import { withDeadline } from "../../../src/core/deadline.ts";
 import { looksLikeKnmiCsv, parseKnmiCsv, splitKnmiCsv } from "../../../src/sources/knmi/csv.ts";
 import { dailyUrl, fetchDaily, fetchDailyEach } from "../../../src/sources/knmi/client.ts";
 import { drive, runDriven, runTest, text, world, type Route } from "../../support/effect.ts";
+import { until } from "../../support/latch.ts";
 import { callE, knmiRoute, NOW, rows } from "./fake.ts";
 
 const asked = () =>
@@ -101,6 +103,29 @@ describe("splitKnmiCsv", () => {
     expect(parseKnmiCsv(parts.get(235)!).stations.map((s) => s.code)).toEqual([235]);
     expect(looksLikeKnmiCsv(parts.get(999)!)).toBe(true);
     expect(parseKnmiCsv(parts.get(999)!).rows).toEqual([]);
+  });
+
+  test("a joint request cut by its own call's deadline does not fail another call that waits with time left", async () => {
+    const base = knmiRoute();
+    // the first request never answers
+    const route: Route = (u, ctx) => (world().calls.length === 1 ? new Promise<Response>(() => {}) : base(u, ctx));
+    const load = (stns: number[], seconds: number) => {
+      const lengths: number[] = [];
+      const o = { ttlSeconds: 60, timeoutMs: 60_000 };
+      return fetchDailyEach(stns, vars, "2020-01-01", "2020-01-05", o, (_, csv) => lengths.push(csv.rows.length)).pipe(Effect.as(lengths), withDeadline("t", seconds));
+    };
+    const out = await runDriven(
+      Effect.gen(function* () {
+        const hurried = yield* Effect.forkChild(Effect.exit(load([260, 235], 20)));
+        yield* until(() => world().calls.length === 1, "the joint request");
+        const patient = yield* Effect.forkChild(Effect.exit(load([260], 170)));
+        return { hurried: yield* Fiber.join(hurried), patient: yield* Effect.flatten(Fiber.join(patient)) };
+      }),
+      { route },
+    );
+    expect(out.hurried._tag).toBe("Failure");
+    expect(out.patient).toEqual([5]);
+    expect(world().calls.map((c) => new URL(c.url).searchParams.get("stns"))).toEqual(["260:235", "260"]);
   });
 
   test("fetchDailyEach stores a station without rows as header only, not as missing", async () => {

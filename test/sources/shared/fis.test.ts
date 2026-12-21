@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { Effect } from "effect";
 import { FIS, fairwayNames, fisList, operatingTimes } from "../../../src/sources/shared/fis.ts";
+import { AppConfig } from "../../../src/core/config.ts";
 import { Cache } from "../../../src/core/cache/cache.ts";
 import { UpstreamError } from "../../../src/core/errors.ts";
 import { latch, proveTwoAtATime } from "../../support/latch.ts";
@@ -173,6 +176,17 @@ describe("fisList: per-page cache and concurrency", () => {
       expect(s.world.calls.slice(before).map((c) => c.url)).toEqual([`${FIS}/geogeneration`]);
       const own = await s.run(Effect.flatMap(Cache, (cache) => cache.peek({ source: "ndw", key: "fis:5033:bridge:2", ttlSeconds: 60 })));
       expect(own).toMatchObject({ total: 1200 });
+    } finally {
+      await s.dispose();
+    }
+  });
+
+  test("looking in the other source's cache does not create its file", async () => {
+    const s = testSession({ route: fis({ bridges: 2 }) });
+    try {
+      await s.run(fisList(C, "bridge"));
+      const { cacheDir } = await s.run(AppConfig);
+      expect(["rws.db", "ndw.db"].map((f) => existsSync(join(cacheDir, f)))).toEqual([true, false]);
     } finally {
       await s.dispose();
     }
