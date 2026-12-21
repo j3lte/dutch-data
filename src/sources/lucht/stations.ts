@@ -162,6 +162,8 @@ const build = Effect.fn("lucht.buildStations")(function* (seed: Seed): Effect.fn
     .cached({ source: SOURCE, key: "stations:list", ttlSeconds: WEEK_S, staleSeconds: 30 * 86_400, valid: (l: StationListItem[]) => l.length > 0 }, pages<StationListItem>("/stations"))
     .pipe(Effect.catch((e) => Effect.succeed(e)));
   if (!Array.isArray(list)) return seedIndex(seed, `the live station list is unavailable (${list._tag === "UpstreamError" ? list.message : "source unavailable"})`);
+  // an empty list is no list (the cache refuses to store it too): never an empty index
+  if (list.length === 0) return seedIndex(seed, "the live station list came back empty");
   return yield* joinWithList(seed, list);
 });
 

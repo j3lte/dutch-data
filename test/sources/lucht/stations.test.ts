@@ -79,13 +79,6 @@ describe("loadStations", () => {
     expect(world().calls).toHaveLength(out.n);
   });
 
-  test("an empty live list is not stored", async () => {
-    const empty: Route = () => json({ pagination: { first_page: 1, prev_page: 1, current_page: 1, last_page: 0, next_page: 1, page_list: [] }, data: [] });
-    const index = await load(empty);
-    // nothing live: every seed number is "decommissioned" in a join, the index is empty but loaded
-    expect(index.stations).toEqual([]);
-  });
-
   test("the committed seed loads and covers the live shape", async () => {
     const seed = seedFile as unknown as Seed;
     expect(seed.stations.length).toBeGreaterThan(90);
@@ -173,4 +166,15 @@ describe("find, resolve, nearest", () => {
 test("a list failure does not fail the tool", async () => {
   const exit = await runTestExit(loadStations(SEED), { route: () => new Response("x", { status: 404 }) });
   expect(exit._tag).toBe("Success");
+});
+
+describe("loadStations: empty live list", () => {
+  test("an empty list falls back to the seed with a note, never an empty index", async () => {
+    const empty = { pagination: { first_page: 1, prev_page: 1, current_page: 1, last_page: 0, next_page: 1, page_list: [] }, data: [] };
+    const index = await load(() => json(empty));
+    expect(index.stations).toHaveLength(SEED.stations.length);
+    expect(index.notes).toHaveLength(1);
+    expect(index.notes[0]).toContain("empty");
+    expect(index.notes[0]).toContain("2026-12-21");
+  });
 });
