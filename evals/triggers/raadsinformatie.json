@@ -1,0 +1,122 @@
+[
+  {
+    "id": "raad-raak-01",
+    "vraag": "Wat vond de gemeenteraad van Amersfoort van de plannen voor een nieuw zwembad? Ik zoek de raadsvoorstellen.",
+    "verwacht": "raadsinformatie",
+    "soort": "raak"
+  },
+  {
+    "id": "raad-raak-02",
+    "vraag": "Zijn er in Houten moties ingediend over het centrumplan, en werden die aangenomen?",
+    "verwacht": "raadsinformatie",
+    "soort": "raak"
+  },
+  {
+    "id": "raad-raak-03",
+    "vraag": "Welke fracties stemden in Leiden voor de motie over betaald parkeren in de binnenstad?",
+    "verwacht": "raadsinformatie",
+    "soort": "raak"
+  },
+  {
+    "id": "raad-raak-04",
+    "vraag": "Kun je de stukken van de commissievergadering in Groningen over de Oosterpoort vinden?",
+    "verwacht": "raadsinformatie",
+    "soort": "raak"
+  },
+  {
+    "id": "raad-raak-05",
+    "vraag": "Wanneer is er in de raad van Apeldoorn gesproken over de bouw van windmolens, en wat werd er toen gezegd?",
+    "verwacht": "raadsinformatie",
+    "soort": "raak"
+  },
+  {
+    "id": "raad-raak-06",
+    "vraag": "Welke gemeenteraden hebben dit jaar gesproken over het verbod op gasbarbecues?",
+    "verwacht": "raadsinformatie",
+    "soort": "raak"
+  },
+  {
+    "id": "raad-raak-07",
+    "vraag": "Is Zeist eigenlijk aangesloten bij OpenBesluitvorming, en hoe actueel zijn de stukken daar?",
+    "verwacht": "raadsinformatie",
+    "soort": "raak"
+  },
+  {
+    "id": "raad-raak-08",
+    "vraag": "Welke raadsvoorstellen heeft de gemeenteraad van Haarlem het afgelopen jaar over windmolens behandeld?",
+    "verwacht": "raadsinformatie",
+    "soort": "raak"
+  },
+  {
+    "id": "raad-raak-09",
+    "vraag": "Wat stond er in de raadsbrief van Utrecht over de verduurzaming van vastgoed?",
+    "verwacht": "raadsinformatie",
+    "soort": "raak"
+  },
+  {
+    "id": "raad-raak-10",
+    "vraag": "Wat hebben de Staten van Drenthe besproken over de stikstofaanpak, en welke amendementen kwamen er?",
+    "verwacht": "raadsinformatie",
+    "soort": "raak"
+  },
+  {
+    "id": "raad-raak-11",
+    "vraag": "Welke raadsvragen zijn er in Tilburg gesteld over de dakloosheid in het centrum?",
+    "verwacht": "raadsinformatie",
+    "soort": "raak"
+  },
+  {
+    "id": "raad-raak-12",
+    "vraag": "Welke vergaderstukken van het algemeen bestuur van hoogheemraadschap Rijnland gaan over dijkversterking?",
+    "verwacht": "raadsinformatie",
+    "soort": "raak"
+  },
+  {
+    "id": "raad-raak-13",
+    "vraag": "Find the Nijmegen city council minutes where the new bicycle parking garage was discussed.",
+    "verwacht": "raadsinformatie",
+    "soort": "raak"
+  },
+  {
+    "id": "raad-raak-14",
+    "vraag": "Hoeveel raadsleden in Delft stemden tegen het amendement op de begroting?",
+    "verwacht": "raadsinformatie",
+    "soort": "raak"
+  },
+  {
+    "id": "raad-bijna-01",
+    "vraag": "Welke verordeningen heeft de gemeente Breda vorig jaar in het Gemeenteblad gepubliceerd over huisvesting?",
+    "verwacht": "bekendmakingen",
+    "soort": "bijna"
+  },
+  {
+    "id": "raad-bijna-02",
+    "vraag": "Is er een omgevingsvergunning verleend voor het kappen van de bomen aan de Singel in Alkmaar?",
+    "verwacht": "bekendmakingen",
+    "soort": "bijna"
+  },
+  {
+    "id": "raad-bijna-03",
+    "vraag": "Welke moties over woningbouw heeft de Tweede Kamer vorige maand aangenomen?",
+    "verwacht": "tweede-kamer",
+    "soort": "bijna"
+  },
+  {
+    "id": "raad-bijna-04",
+    "vraag": "Hoe stemde de SP-fractie in de Tweede Kamer over de eigen risico-verhoging in de zorg?",
+    "verwacht": "tweede-kamer",
+    "soort": "bijna"
+  },
+  {
+    "id": "raad-bijna-05",
+    "vraag": "Hoeveel zetels haalde de VVD bij de gemeenteraadsverkiezingen van 2022 in Zwolle?",
+    "verwacht": "overheid-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "raad-bijna-06",
+    "vraag": "Wat zegt artikel 147 van de Gemeentewet over de bevoegdheden van de gemeenteraad?",
+    "verwacht": "wetten",
+    "soort": "bijna"
+  }
+]

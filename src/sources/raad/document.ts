@@ -35,6 +35,12 @@ export const MAX_DOCS_PER_ITEM = 10;
 const OUTPUT_BYTES = 120_000;
 
 const NOTE_ASR = "Transcripts are speech recognition, no speaker names: not a quote of a named member.";
+/**
+ * OpenBesluitvorming extracts the first 40 pages of a document (every hit with more source pages has pageCount 40;
+ * checked 2026-12-21). The entity does not say how many pages the source has, so a long text gets a "may".
+ */
+const LONG_TEXT = 50_000;
+const NOTE_CUT_TEXT = "Only about the first 40 pages of a document are extracted: a longer document continues in the pdf, and zoek does not see that part.";
 const NOTE_NO_VOTES = "This council publishes no per-member votes: only the outcome.";
 const NOTE_VOTES = "voor/tegen only: abstention and absence are not distinguished.";
 
@@ -42,13 +48,17 @@ function head(m: Meta): Obj {
   return { id: m.id, soort: m.soort, titel: m.titel, organisatie: m.organisatie, orgType: m.orgType, datum: m.datum };
 }
 
+function longNotes(text: string): string[] {
+  return text.length >= LONG_TEXT ? [NOTE_CUT_TEXT] : [];
+}
+
 /** The text of a document or attachment: a window, or with zoek (and no offset) the passages that hold the words. */
 function textPart(text: string, i: DocumentInput, none: string): Part {
   if (text === "") return { fields: {}, notes: [none] };
   const words = i.zoek && i.offset === undefined ? queryWords(i.zoek) : [];
-  if (words.length === 0) return { fields: textWindow(text, i.max, i.offset), notes: [] };
+  if (words.length === 0) return { fields: textWindow(text, i.max, i.offset), notes: longNotes(text) };
   const found = findPassages(text, words, MAX_TREFFERS);
-  const notes: string[] = [];
+  const notes = longNotes(text);
   if (found.more) notes.push(`More than ${MAX_TREFFERS} passages match: showing the first ${MAX_TREFFERS}. Narrow zoek, or read on with offset.`);
   if (found.scattered) notes.push("All words occur, but never close together in one passage: search with fewer words.");
   if (found.passages.length === 0 && !found.scattered) notes.push("No passage contains all words (case and accents are ignored).");

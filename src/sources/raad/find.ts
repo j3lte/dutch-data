@@ -41,13 +41,9 @@ const PASSAGE = 400;
 const LEAD = 200;
 
 function together(folded: string, words: readonly string[], pos: number): boolean {
-  const lo = Math.max(0, pos - PASSAGE / 2);
-  const hi = pos + PASSAGE / 2;
-  for (const w of words) {
-    const at = folded.indexOf(w, lo);
-    if (at < 0 || at >= hi) return false;
-  }
-  return true;
+  // search only the window: an indexOf over the whole text would scan to its end for every occurrence
+  const near = folded.slice(Math.max(0, pos - PASSAGE / 2), pos + PASSAGE / 2);
+  return words.every((w) => near.includes(w));
 }
 
 function windowAt(text: string, pos: number): Passage {
@@ -59,7 +55,7 @@ function windowAt(text: string, pos: number): Passage {
 /**
  * Passages in which every word occurs within `PASSAGE` characters, at most `max`, in text order; a passage starts
  * `LEAD` characters before its first match and the next one starts after this one ends. One pass over the occurrences
- * of the first word, each checked against the others with `indexOf` from the window start: O(occurrences × words).
+ * of the first word, each checked against the others inside its own window: O(text + occurrences × words × window).
  */
 export function findPassages(text: string, words: readonly string[], max: number): Passages {
   const first = words[0];

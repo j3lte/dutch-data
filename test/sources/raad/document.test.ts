@@ -69,6 +69,16 @@ describe("raad_document schema", () => {
 });
 
 describe("raad_document: document", () => {
+  test("a long text says that only the first pages are extracted, also when zoek finds nothing; a short one does not", async () => {
+    const long = edited("entity-document.json", (e) => void (e.markdownText = "woord ".repeat(10_000)));
+    for (const input of [{ id: IDS.document, max: 500 }, { id: IDS.document, zoek: "onvindbaar" }]) {
+      const { data } = await read(input, long);
+      expect((data.notes as string[]).join("\n")).toContain("first 40 pages");
+    }
+    const { data } = await read({ id: IDS.document, zoek: "onvindbaar" });
+    expect((data.notes as string[]).join("\n")).not.toContain("40 pages");
+  });
+
   test("fields, the stable pdf link, the source link and the first window", async () => {
     const seen: URL[] = [];
     const { data, isError } = await read({ id: IDS.document, max: 500 }, raadRoute(() => undefined, seen));

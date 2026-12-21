@@ -15,8 +15,8 @@ export const searchTool = defineTool({
   description:
     "Search documents of gemeenteraden, Provinciale Staten and waterschappen (OpenBesluitvorming): agendas, raadsvoorstellen, moties, " +
     "minutes, what was said. Newest first; read a hit: raad_document. organisatie names one council (not every council takes part; " +
-    "its import status is in the answer). datum = the meeting where it was (last) discussed, not when written. totaal is an estimate " +
-    "and only the newest hits are reachable: narrow with van/tot; 'which councils discussed X' is a sample, not a list. " +
+    "its import status is in the answer). datum = the meeting where it was (last) discussed, not when written. totaal is an estimate; " +
+    "paging ends after about 1 000 hits: slice with van/tot. 'Which councils discussed X' gives a sample, not a list. " +
     "Published raadsbesluiten/verordeningen: bekendmakingen_search; national parliament: tk_*.",
   parameters: Schema.Struct({
     zoek: optStr('Words (all must occur) or a "quoted phrase" of at most 5 words (slower, costs more); no ~N', { trim: true, min: 1 }),
@@ -24,7 +24,7 @@ export const searchTool = defineTool({
     soort: optOneOf("opname: what was said (hits are meetings); motie: only councils that register moties", SOORTEN),
     van: optStr("From date, YYYY-MM-DD; undated items are left out", DAY),
     tot: optStr("Until date, YYYY-MM-DD, inclusive", DAY),
-    sorteer: oneOfDefault("relevantie reorders only the reachable hits", SORTEER, "nieuw"),
+    sorteer: oneOfDefault("relevantie: best match first", SORTEER, "nieuw"),
     limit: intDefault("Hits per page", 20, { min: 1, max: 100 }),
     offset: optInt("Skip this many hits: use `volgende`", { min: 0 }),
   }),

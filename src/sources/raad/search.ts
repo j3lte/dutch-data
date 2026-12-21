@@ -7,7 +7,7 @@ import { dayOfIso } from "./day.ts";
 import { raadGet, STALE, TTL, type RaadError } from "./client.ts";
 import { statusNote } from "./freshness.ts";
 import { orgTypeOf, pdfLink } from "./ids.ts";
-import { API, BRON, NOTE_BESLUITEN, NOTE_OPNAME, NOTE_ZERO_MOTIE, noteEstimate, notePartial, noteZero } from "./notes.ts";
+import { API, BRON, NOTE_BESLUITEN, NOTE_ESTIMATE, NOTE_OPNAME, NOTE_PAGING_ENDS, NOTE_ZERO_MOTIE, noteBeyond, notePartial, noteZero } from "./notes.ts";
 import { resolveOrganisation, type Organisation } from "./orgs.ts";
 
 type Obj = Record<string, unknown>;
@@ -71,7 +71,6 @@ export interface Row {
 export interface Page {
   totaal: number;
   schatting: boolean;
-  bereikbaar: number;
   meer: boolean;
   rows: Row[];
   /** Pages indexed of the source's pages, for the first long document in the page. */
@@ -120,14 +119,17 @@ function partial(hits: readonly Hit[]): Page["gedeeltelijk"] {
   return h ? { paginas: h.pageCount as number, van: h.sourcePageCount as number } : null;
 }
 
-/** The raw answer reduced to what the tool shows (this is what is cached). */
+/**
+ * The raw answer reduced to what the tool shows (this is what is cached). `reachableCount` is left out on purpose: the
+ * API documents it as the end of paging, but it is only how far this request read (18 at limit 3, 130 at limit 100,
+ * 908 at offset 900, for one query; checked 2026-12-21). `hasMore` false is the real end.
+ */
 export function shapePage(raw: unknown): Page {
-  const r = (raw ?? {}) as { results?: Hit[]; totalCount?: number; totalIsApproximate?: boolean; reachableCount?: number; hasMore?: boolean };
+  const r = (raw ?? {}) as { results?: Hit[]; totalCount?: number; totalIsApproximate?: boolean; hasMore?: boolean };
   const hits = r.results ?? [];
   return {
     totaal: r.totalCount ?? hits.length,
     schatting: r.totalIsApproximate === true,
-    bereikbaar: r.reachableCount ?? hits.length,
     meer: r.hasMore === true,
     rows: hits.map(toRow),
     gedeeltelijk: partial(hits),
@@ -148,16 +150,19 @@ export function searchUrl(i: SearchInput, key: string | undefined): string {
   return `${API}/search?${q.toString()}`;
 }
 
+/** Why the page is empty. An offset past the end says nothing about the council. */
+function emptyNotes(i: SearchInput, org: Organisation | undefined): string[] {
+  if (i.offset) return [noteBeyond(i.offset)];
+  return [...(org ? [noteZero(org.org.label), NOTE_BESLUITEN] : []), ...(i.soort === "motie" ? [NOTE_ZERO_MOTIE] : [])];
+}
+
 function notesOf(i: SearchInput, page: Page, org: Organisation | undefined): string[] {
   const notes: string[] = [...(org?.notes ?? [])];
   const fresh = org ? statusNote(org.org, org.status) : undefined;
   if (fresh) notes.push(fresh);
-  if (page.schatting) notes.push(noteEstimate(page.bereikbaar));
+  if (page.schatting && page.rows.length > 0) notes.push(page.meer ? NOTE_ESTIMATE : NOTE_PAGING_ENDS);
   if (page.gedeeltelijk) notes.push(notePartial(page.gedeeltelijk.paginas, page.gedeeltelijk.van));
-  if (page.rows.length === 0) {
-    if (org) notes.push(noteZero(org.org.label), NOTE_BESLUITEN);
-    if (i.soort === "motie") notes.push(NOTE_ZERO_MOTIE);
-  }
+  if (page.rows.length === 0) notes.push(...emptyNotes(i, org));
   if (i.soort === "opname") notes.push(NOTE_OPNAME);
   return notes;
 }
@@ -172,7 +177,6 @@ function output(i: SearchInput, page: Page, org: Organisation | undefined): Obj 
     ...(org ? { organisatie: organisatieOut(org) } : {}),
     totaal: page.totaal,
     totaalIsSchatting: page.schatting,
-    bereikbaar: page.bereikbaar,
     meer: page.meer,
     ...(page.meer ? { volgende: (i.offset ?? 0) + i.limit } : {}),
     resultaten: page.rows,

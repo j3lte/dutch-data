@@ -32,7 +32,8 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   rechtspraak: 7_900, // 7 618
   // raised 2026-12-20 (#90): the worked RDW example and the output column names of agg and order (+294 bytes)
   // raised 2026-12-21 (#103): overheid_get names bekendmakingen_* as the tools for official publications (+36 bytes)
-  overheid: 8_436, // 8 436
+  // raised 2026-12-21 (#106): overheid_get names raad_* as the tools for council documents (+26 bytes)
+  overheid: 8_470, // 8 462
   // wetten_raw's description carries the SRU's index list
   wetten: 3_200, // 2 906
   // the accident tools carry BRON's value lists as enums (provincie, aard, wegbeheerder), rws_assets its 12 asset kinds

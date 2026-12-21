@@ -98,7 +98,7 @@ Answers carry `"Succesvol":true` and `WaarnemingenLijst`.
 CKAN at `https://onderwijsdata.duo.nl/api/3/action/package_search?q=…` (same API as data.overheid.nl); resources are CSV per peiljaar.
 
 ## OpenBesluitvorming (formerly Open Raadsinformatie) ✅
-`api.openraadsinformatie.nl` is offline; openraadsinformatie.nl now opens OpenBesluitvorming. No key, JSON:
+`api.openraadsinformatie.nl` is offline; openraadsinformatie.nl now opens OpenBesluitvorming. Covered by the `raad_*` tools (skill `raadsinformatie`: `raad_search`, `raad_document`, `raad_sources`); use these patterns only for what they lack. No key, JSON:
 - `https://openbesluitvorming.nl/api/search?query=laadpalen&organization=utrecht&sort=date_desc&offset=0` →
   `{results[24], totalCount (estimate), hasMore}`; `sort` = `date_desc|date_asc|title_asc|relevance`; page size fixed at 24, page with `offset`.
 - `/api/sources?implemented=true` → 336 source keys (case-sensitive: `utrecht`, `provincie-utrecht`); `/api/stats`

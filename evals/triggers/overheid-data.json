@@ -36,12 +36,6 @@
     "soort": "raak"
   },
   {
-    "id": "ovh-raak-10",
-    "vraag": "Zoek raadsbesluiten van de gemeenteraad van Haarlem over windmolens.",
-    "verwacht": "overheid-data",
-    "soort": "raak"
-  },
-  {
     "id": "ovh-raak-12",
     "vraag": "Which API gives cadastral parcels and building addresses for a given street in the Netherlands?",
     "verwacht": "overheid-data",

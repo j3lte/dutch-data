@@ -89,7 +89,7 @@ describe("raad_search", () => {
     const url = searchCalls(seen)[0] as URL;
     expect(Object.fromEntries(url.searchParams)).toEqual({ query: "warmtenet", organization: "utrecht", sort: "date_desc", limit: "20" });
     expect(r.organisatie).toEqual({ key: "utrecht", naam: "Utrecht", type: "gemeente", status: "failing", laatsteImport: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
-    expect(r).toMatchObject({ totaal: 981, totaalIsSchatting: true, bereikbaar: 23, meer: true, volgende: 20 });
+    expect(r).toMatchObject({ totaal: 981, totaalIsSchatting: true, meer: true, volgende: 20 });
     const rows = r.resultaten as Obj[];
     expect(rows).toHaveLength(5);
     expect(Object.keys(rows[0] as Obj)).toEqual(["id", "soort", "organisatie", "orgType", "datum", "titel", "fragment", "pagina", "paginas", "pdf"]);
@@ -98,10 +98,29 @@ describe("raad_search", () => {
     const notes = (r.notes as string[]).join("\n");
     expect(notes).toContain("provincie-utrecht");
     expect(notes).toContain("Imports failing since");
-    expect(notes).toContain("only the newest 23 matches are reachable");
+    expect(notes).toContain("Page on with offset = volgende while meer is true");
+    expect(r).not.toHaveProperty("bereikbaar");
     expect(notes).toContain("first 40 of 220 pages");
     expect(String(r.bron)).toContain("openbesluitvorming.nl");
     expect(String(r.bron)).toContain("CC0");
+  });
+
+  test("the last reachable page of an estimated total says that more matches exist", async () => {
+    const last = { ...(fixture("search-document.json") as Obj), hasMore: false };
+    const out = await search({ zoek: "warmtenet", organisatie: "Utrecht", offset: 900 }, raadRoute((u) => (u.pathname === "/api/search" ? json(last) : undefined)));
+    expect(out.data).toMatchObject({ meer: false });
+    expect(out.data).not.toHaveProperty("volgende");
+    const notes = (out.data.notes as string[]).join("\n");
+    expect(notes).toContain("Paging ends here");
+    expect(notes).not.toContain("while meer is true");
+  });
+
+  test("an empty page past the end is not reported as a council without hits", async () => {
+    const out = await search({ zoek: "warmtenet", organisatie: "Utrecht", soort: "motie", offset: 2000 }, raadRoute((u) => (u.pathname === "/api/search" ? json({ ...emptySearch, totalCount: 981, totalIsApproximate: true }) : undefined)));
+    const notes = (out.data.notes as string[]).join("\n");
+    expect(notes).toContain("No hits from offset 2000 on");
+    expect(notes).not.toContain("No hits in");
+    expect(notes).not.toContain("may not register moties");
   });
 
   test("an exact total has no estimate note; a motion row has no fragment", async () => {

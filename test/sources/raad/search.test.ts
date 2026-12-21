@@ -128,19 +128,19 @@ describe("toRow", () => {
 });
 
 describe("shapePage", () => {
-  test("the approximate total keeps what is reachable and the partial-indexing numbers", () => {
+  test("the approximate total is marked, with the partial-indexing numbers", () => {
     const page = shapePage(fixture("search-document.json"));
-    expect(page).toMatchObject({ totaal: 981, schatting: true, bereikbaar: 23, meer: true, gedeeltelijk: { paginas: 40, van: 220 } });
+    expect(page).toMatchObject({ totaal: 981, schatting: true, meer: true, gedeeltelijk: { paginas: 40, van: 220 } });
     expect(page.rows).toHaveLength(5);
   });
 
   test("an exact total", () => {
     const page = shapePage(fixture("search-motion.json"));
-    expect(page).toMatchObject({ totaal: 25, schatting: false, bereikbaar: 25, gedeeltelijk: null });
+    expect(page).toMatchObject({ totaal: 25, schatting: false, gedeeltelijk: null });
   });
 
   test("an empty or odd answer does not throw", () => {
-    expect(shapePage({})).toEqual({ totaal: 0, schatting: false, bereikbaar: 0, meer: false, rows: [], gedeeltelijk: null });
+    expect(shapePage({})).toEqual({ totaal: 0, schatting: false, meer: false, rows: [], gedeeltelijk: null });
     expect(shapePage(null).rows).toEqual([]);
   });
 });

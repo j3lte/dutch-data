@@ -36,20 +36,20 @@ The sections below give the details: [when a source is down](#when-a-source-is-d
 
 ## Size budgets
 
-Each source's file has a budget. The budgets add up to 825 MB of stored bodies.
+Each source's file has a budget. The budgets add up to 875 MB of stored bodies.
 
 | Source | Budget |
 |---|---|
 | `cbs`, `tk`, `rechtspraak`, `knmi` | 100 MB each |
 | `politie` | 25 MB |
-| `rws`, `overheid`, `ndw`, `rdw`, `pdok`, `wetten`, `bekendmakingen` | 50 MB each |
+| `rws`, `overheid`, `ndw`, `rdw`, `pdok`, `wetten`, `bekendmakingen`, `raad` | 50 MB each |
 | `lucht` | 20 MB |
 | `tenderned` | 30 MB |
 
-- `CACHE_MAX_MB=N` (a positive whole number) sets all fourteen to N MB instead.
+- `CACHE_MAX_MB=N` (a positive whole number) sets all fifteen to N MB instead.
 - `dutch-data cache stats` and the `cache` block of `dutch_data_sources` show each source's `maxMb`.
 - Worst case on disk, wetten index included: about 1.1 GB by default.
-- With `CACHE_MAX_MB=N`: 14 × N MB plus about 415 MB.
+- With `CACHE_MAX_MB=N`: 15 × N MB plus about 415 MB.
 
 ## Lifetimes
 
@@ -73,6 +73,10 @@ Each source's file has a budget. The budgets add up to 825 MB of stored bodies.
 | `bekendmakingen_search` with `groepeerOp` (counts) | 1 hour | Stale at most 1 hour |
 | `bekendmakingen_text` | 1 hour | Publication text and metadata; stale at most 1 hour (a stale limit below the TTL cuts the entry's life) |
 | `bekendmakingen` organisation, soort and activiteit lists | 7 days | Facet lists used to resolve and check names (they name no one); stale up to 30 days (the default for a 7-day entry) |
+| `raad_search` results | 15 minutes | Per query, the shaped rows only. Stale at most 1 hour: records can name persons and can be taken down |
+| `raad_document` items | 1 hour | Per item, reduced to what the tool shows. Stale at most 1 hour; an item removed at the source (410) is an error, never answered from the cache |
+| `raad` source list and periods | 1 day | The councils and their oldest dated item; stale up to 30 days |
+| `raad` import status | 1 hour | Stale at most 1 day |
 | Wetten law text | no time limit | Part of the wetten index, bounded by size |
 
 A corrected table is fetched again:
