@@ -11,7 +11,7 @@ Toolkit that gives LLM agents access to Dutch public data. One codebase, three w
 
 Sources: **CBS StatLine** (`cbs`), **Politie** (`politie`), **data.overheid.nl + curated government APIs** (`overheid`),
 **Rechtspraak** (`rechtspraak`), **Tweede Kamer** (`tk`), **Basiswettenbestand / wetten.overheid.nl** (`wetten`),
-**Rijkswaterstaat** (`rws`), **NDW** (`ndw`), **RDW** (`rdw`), **PDOK** (`pdok`), **Luchtmeetnet** (`lucht`), **KNMI** (`knmi`).
+**Rijkswaterstaat** (`rws`), **NDW** (`ndw`), **RDW** (`rdw`), **PDOK** (`pdok`), **Luchtmeetnet** (`lucht`), **KNMI** (`knmi`), **TenderNed** (`tenderned`, experimental undocumented API).
 All read-only and public; no API keys, except RDW's optional app token (`RDW_APP_TOKEN`, a higher request limit for the
 `rdw_*` tools). An API that needs a key (DNB, KNMI Data Platform, KVK, …) gets its own source and skill, with
 its key, rather than a key on a raw tool.

@@ -7,7 +7,7 @@
 
 Dutch public data for LLM agents: **CBS StatLine** statistics, **Politie** crime data, **Tweede Kamer**
 (parliament), **Rechtspraak** (court rulings), **wetten** (laws in force), **Rijkswaterstaat** (water levels, road
-accidents), **NDW** (road traffic now), **RDW** (vehicles, APK, parking), **PDOK** (addresses, buildings, kadastrale percelen), **Luchtmeetnet** (air quality), **KNMI** (weather history per station) and **data.overheid.nl** (every other government dataset and API), as MCP
+accidents), **NDW** (road traffic now), **RDW** (vehicles, APK, parking), **PDOK** (addresses, buildings, kadastrale percelen), **Luchtmeetnet** (air quality), **KNMI** (weather history per station), **TenderNed** (public tenders) and **data.overheid.nl** (every other government dataset and API), as MCP
 tools, a CLI and Claude skills.
 
 [![ci](https://github.com/j3lte/dutch-data/actions/workflows/ci.yml/badge.svg)](https://github.com/j3lte/dutch-data/actions/workflows/ci.yml)
@@ -300,6 +300,17 @@ KNMI weather history: daily and hourly temperature, rain, sun, wind, pressure an
 | `knmi_hourly` | KNMI hourly weather values |
 | `knmi_summary` | KNMI weather summaries per month, year or season |
 
+### TenderNed (public tenders) (`tenderned`)
+
+TenderNed public tenders (aanbestedingen): search and count publications by buyer, CPV, type, procedure and period, one publication with documents and winners, buyer ids. Uses TenderNed's undocumented JSON API (experimental). https://www.tenderned.nl
+
+| Tool | What it does |
+|---|---|
+| `tenderned_search` | Search TenderNed tenders |
+| `tenderned_tender` | TenderNed publication in full |
+| `tenderned_count` | Count TenderNed publications |
+| `tenderned_buyers` | Find a TenderNed buyer |
+
 ### data.overheid.nl (`overheid`)
 
 Which government source/API answers a data need; query Socrata/ArcGIS/OGC/WFS/CSV datasets. https://data.overheid.nl
@@ -344,7 +355,7 @@ All settings are environment variables. Invalid values stop the server with a me
 | Variable | Default | |
 |---|---|---|
 | `OUTPUT_FORMAT` | `toon` | Tool result encoding: `toon` or `json` |
-| `SOURCES` | all | Comma-separated sources to load (`cbs,politie,tk,rechtspraak,wetten,rws,ndw,rdw,pdok,lucht,knmi,overheid`): fewer sources, fewer tool tokens |
+| `SOURCES` | all | Comma-separated sources to load (`cbs,politie,tk,rechtspraak,wetten,rws,ndw,rdw,pdok,lucht,knmi,tenderned,overheid`): fewer sources, fewer tool tokens |
 | `RAW_TOOLS` | `true` | Register the raw passthrough tools (`cbs_raw`, `tk_raw`, …) for queries the other tools don't cover |
 | `CACHE_DIR` | `$DUTCH_DATA_CACHE_DIR` → `$XDG_CACHE_HOME/dutch-data` → `~/.cache/dutch-data` | One SQLite file per source |
 | `CACHE_DISABLED` | `false` | Fetch everything live |

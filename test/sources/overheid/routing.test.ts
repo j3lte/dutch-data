@@ -97,7 +97,7 @@ describe("routing", () => {
       const text = JSON.stringify(b);
       expect(text).not.toContain("bun ");
       expect(text).not.toContain(".ts ");
-      if (b.skill) expect(b.skill.tools).toMatch(/^(cbs|politie|tk|rechtspraak|rdw|pdok|lucht|knmi)_\*$/);
+      if (b.skill) expect(b.skill.tools).toMatch(/^(cbs|politie|tk|rechtspraak|rdw|pdok|lucht|knmi|tenderned)_\*$/);
     }
   });
   test("bronView has one key set for every source", () => {
@@ -185,6 +185,18 @@ describe("classify", () => {
   });
   test("luchtmeetnet is the primary route with a filled-in skill example", () => {
     expect(advise(route("luchtkwaliteit Rotterdam"), [], [], ["luchtkwaliteit", "rotterdam"])[0]).toStartWith("Gedekt door skill luchtmeetnet (tools lucht_*)");
+  });
+  test("a dataset served by www.tenderned.nl/papi routes to the tenderned source and names the tenderned_* tools", () => {
+    const d = { name: "x", res_format: [`${FT}JSON`], res_url: ["https://www.tenderned.nl/papi/tenderned-rs-tns/publicaties"] };
+    expect(classify(d)).toEqual({ type: "tenderned", endpoint: "https://www.tenderned.nl/papi/tenderned-rs-tns/v2", tabel: null, skill: expect.stringContaining("tenderned_*") });
+    expect(bronVoor(toHit(d))).toBe("tenderned");
+  });
+  test("other tenderned.nl pages are not the API route", () => {
+    const d = { name: "x", res_format: [`${FT}HTML`], res_url: ["https://www.tenderned.nl/cms/aanbesteden-in-cijfers/datasets-aanbestedingen"] };
+    expect(classify(d).type).not.toBe("tenderned");
+  });
+  test("tenderned is the primary route with a filled-in skill example", () => {
+    expect(advise(route("openstaande aanbestedingen software"), [], [], ["openstaande", "aanbestedingen", "software"])[0]).toStartWith("Gedekt door skill tenderned (tools tenderned_*)");
   });
   test("BAG, BRK kadastrale kaart and Locatieserver endpoints route to bag-brk", () => {
     for (const url of [

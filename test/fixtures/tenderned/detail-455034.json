@@ -1,0 +1,76 @@
+{
+ "publicatieId": 455034,
+ "kenmerk": 597343,
+ "aanbestedingNaam": "Gemeentelijke uitvaarten gemeente Venlo",
+ "opdrachtgeverNaam": "Gemeente Venlo",
+ "numberOfDaysBeforeAanmeldenInschrijven": 0,
+ "opdrachtBeschrijving": "De opdracht waarvoor de Aanbestedende dienst een Opdrachtnemer zoekt en waarmee zij een overeenkomst wenst te sluiten, betreft het verzorgen van uitvaarten van overledenen binnen de gemeente Venlo die op grond van de Wet op de lijkbezorging onder de verantwoordelijkheid van de gemeente vallen. De maximale opdrachtwaarde over de totale looptijd van de raamovereenkomst bedraagt € 216.000,- exclusief btw. Indien de maximale opdrachtwaarde is bereikt, eindigt de raamovereenkomst van rechtswege.",
+ "publicatieDatum": "2026-12-21T16:10:16.314178",
+ "typePublicatie": "Vrijwillig gunningsbericht",
+ "publicatieCode": "EFE4",
+ "juridischKaderCode": {
+  "code": "NAW",
+  "omschrijving": "Aanbestedingswet 2012"
+ },
+ "nationaalOfEuropeesCode": {
+  "code": "NL",
+  "omschrijving": "Nationaal"
+ },
+ "typeOpdrachtCode": {
+  "code": "D",
+  "omschrijving": "Diensten"
+ },
+ "procedureCode": {
+  "code": "OHP",
+  "omschrijving": "Onderhandse procedure"
+ },
+ "cpvCodes": [
+  {
+   "isHoofdOpdracht": true,
+   "code": "98370000",
+   "omschrijving": "Begrafenis- en aanverwante diensten"
+  }
+ ],
+ "afgerondeAanbesteding": false,
+ "isGeimporteerd": false,
+ "isVroegtijdigBeeindigd": null,
+ "onlyGunningProcedure": true,
+ "isGegund": true,
+ "digitaalInschrijvenCode": {
+  "code": "TEN",
+  "omschrijving": "TenderNed"
+ },
+ "trefwoord1": "\"uitvaarten\"",
+ "referentieNummer": "561316",
+ "plaatsVanUitvoeringDienstenAndere": {
+  "code": "LND",
+  "omschrijving": "Overal in het desbetreffende land"
+ },
+ "aankondigingCode": {
+  "code": "AGO",
+  "omschrijving": "Aankondiging gegunde opdracht"
+ },
+ "opdrachtAardCode": {
+  "code": "RAA",
+  "omschrijving": "Raamovereenkomst"
+ },
+ "formType": "result",
+ "links": {
+  "pdf": {
+   "href": "/papi/tenderned-rs-tns/v2/publicaties/455034/pdf",
+   "title": "pdf"
+  },
+  "keepInformed": {
+   "href": "https://www.tenderned.nl/aanbestedende-dienst/aankondigingen/455034?keepInformed=true",
+   "title": "keepInformed"
+  },
+  "addToTenders": {
+   "href": "https://www.tenderned.nl/ondernemersplatform/aankondigingen/455034?addToTenders=true",
+   "title": "addToTenders"
+  },
+  "shareOnLinkedIn": {
+   "href": "https://www.linkedin.com/sharing/share-offsite/?url=https://www.tenderned.nl/aankondigingen/overzicht/455034",
+   "title": "shareOnLinkedIn"
+  }
+ }
+}

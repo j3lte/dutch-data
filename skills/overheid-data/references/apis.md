@@ -109,6 +109,7 @@ fixed page size 20 (`rows` is ignored), `start` = 0-based offset. `resultaten[].
 openbaarmakingsdatum, pid` (pid = document page; no summary field). `filters`: documentsoort, informatiecategorie, organisatie, thema.
 
 ## TenderNed (aanbestedingen) ✅
+Covered by the `tenderned_*` tools (skill `tenderned`); use these patterns only for what they lack. Experimental, undocumented API.
 `https://www.tenderned.nl/papi/tenderned-rs-tns/v2/publicaties?page=0&size=100&publicatieDatumVanaf=2026-12-01` →
 `{content[], totalElements, totalPages}` (Spring paging, newest first, ~148 000 publications). Per item: `publicatieId,
 publicatieDatum, typePublicatie, aanbestedingNaam, opdrachtgeverNaam, sluitingsDatum, procedure, typeOpdracht, europees`.

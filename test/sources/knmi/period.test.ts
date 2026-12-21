@@ -1,28 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { ToolInputError } from "../../../src/core/errors.ts";
 import { daysInclusive } from "../../../src/lib/dates.ts";
-import { clampPeriod, compact, decadeChunks, expand, inProfileWindow, latestDay, resolvePeriod, unitBounds } from "../../../src/sources/knmi/period.ts";
+import { clampPeriod, compact, decadeChunks, expand, inProfileWindow, latestDay, resolvePeriod } from "../../../src/sources/knmi/period.ts";
 
 const TODAY = "2026-12-21";
-
-describe("unitBounds", () => {
-  test.each([
-    ["2025", "2025-01-01", "2025-12-31"],
-    ["2025-12", "2025-12-01", "2025-12-31"],
-    ["2024-02", "2024-02-01", "2024-02-29"],
-    ["2025-02", "2025-02-01", "2025-02-28"],
-    ["1900-02", "1900-02-01", "1900-02-28"],
-    ["2000-02", "2000-02-01", "2000-02-29"],
-    ["2025-04", "2025-04-01", "2025-04-30"],
-    ["2025-12-31", "2025-12-31", "2025-12-31"],
-  ])("%s", (s, van, tot) => {
-    expect(unitBounds(s, "van")).toEqual({ van, tot });
-  });
-
-  test.each(["2025-13", "2025-00", "2025-02-30", "25", "2025-1", "december", "2025-12-1", ""])("rejects %p", (s) => {
-    expect(() => unitBounds(s, "van")).toThrow(ToolInputError);
-  });
-});
 
 describe("resolvePeriod", () => {
   test.each([

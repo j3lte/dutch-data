@@ -4,7 +4,7 @@
  * Effect's Clock). Bad input throws ToolInputError (run through `fromPure`).
  */
 import { inputError } from "../../core/errors.ts";
-import { addDays, daysInclusive, daysInMonth, isDay } from "../../lib/dates.ts";
+import { addDays, daysInclusive, unitBounds } from "../../lib/dates.ts";
 
 export type PeriodKind = "daily" | "hourly" | "summary";
 
@@ -22,34 +22,10 @@ export const LAG_DAYS = 2;
 const HOURLY_DEFAULT_LAG = 3;
 const DAILY_DEFAULT_DAYS = 31;
 const MAX_DAYS: Readonly<Record<"daily" | "hourly", number>> = { daily: 366, hourly: 31 };
-const PART = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/;
 
 /** The last day KNMI has data for, given today. */
 export function latestDay(today: string): string {
   return addDays(today, -LAG_DAYS);
-}
-
-function badPeriod(field: string, s: string): Error {
-  return inputError(`${field} "${s}" is not a valid date`, "Use YYYY, YYYY-MM or YYYY-MM-DD, a real calendar date, e.g. 2025, 2025-12 or 2025-12-31.");
-}
-
-/** First and last day of a `YYYY`, `YYYY-MM` or `YYYY-MM-DD`. */
-export function unitBounds(s: string, field: string): Period {
-  const m = PART.exec(s.trim());
-  if (!m) throw badPeriod(field, s);
-  const y = Number(m[1]);
-  if (m[3]) {
-    const d = s.trim();
-    if (!isDay(d)) throw badPeriod(field, s);
-    return { van: d, tot: d };
-  }
-  if (m[2]) {
-    const mo = Number(m[2]);
-    if (mo < 1 || mo > 12) throw badPeriod(field, s);
-    const mm = m[2];
-    return { van: `${m[1]}-${mm}-01`, tot: `${m[1]}-${mm}-${String(daysInMonth(y, mo)).padStart(2, "0")}` };
-  }
-  return { van: `${m[1]}-01-01`, tot: `${m[1]}-12-31` };
 }
 
 function defaultPeriod(kind: PeriodKind, today: string): Period {

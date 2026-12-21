@@ -104,6 +104,7 @@ const BY_ACCESS: readonly [test: (t: Toegang) => boolean, bron: string][] = [
   [(t) => Boolean(t.skill?.startsWith("tweede-kamer")), "tweede-kamer"],
   [(t) => t.type === "rechtspraak", "rechtspraak"],
   [(t) => t.type === "luchtmeetnet", "luchtmeetnet"],
+  [(t) => t.type === "tenderned", "tenderned"],
   [(t) => BAG_BRK.test(t.endpoint ?? ""), "bag-brk"],
   [(t) => PDOK.test(t.endpoint ?? ""), "pdok"],
 ];

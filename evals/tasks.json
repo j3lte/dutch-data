@@ -1528,5 +1528,36 @@
         "maand"
       ]
     ]
+  },
+  {
+    "id": "task-tn-01",
+    "vraag": "Hoeveel aankondigingen van opdrachten (type AAO) zijn er in 2025 op TenderNed gepubliceerd?",
+    "skills": [
+      "tenderned"
+    ],
+    "expect": {
+      "values": [
+        {
+          "value": 8545,
+          "tolerance": 85
+        }
+      ],
+      "tools": [
+        "tenderned_count",
+        "tenderned_search"
+      ]
+    },
+    "check": [
+      [
+        "tenderned",
+        "count",
+        "--publicatie-type",
+        "AAO",
+        "--van",
+        "2025",
+        "--tot",
+        "2025"
+      ]
+    ]
   }
 ]

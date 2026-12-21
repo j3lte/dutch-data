@@ -42,7 +42,7 @@ export interface CkanPackage {
 
 /** Access route. Same key set for every dataset (null when absent). */
 export interface Toegang {
-  /** cbs-odata | politie-odata | odata | tweede-kamer | rechtspraak | luchtmeetnet | ogc-api | wfs | wms | wcs | atom | socrata | arcgis | sparql | download | webpagina | onbekend */
+  /** cbs-odata | politie-odata | odata | tweede-kamer | rechtspraak | luchtmeetnet | tenderned | ogc-api | wfs | wms | wcs | atom | socrata | arcgis | sparql | download | webpagina | onbekend */
   type: string;
   /** What to call: API base or the best download URL. */
   endpoint: string | null;
@@ -62,6 +62,8 @@ const RS_AUTHORITY = /raadvoorderechtspraak/i;
 const RS_HOST = /(?:data|uitspraken)\.rechtspraak\.nl|rechtspraak\.nl\/uitspraken\/open-data/i;
 const RDW = /opendata\.rdw\.nl\/(?:api\/(?:v3\/)?views|resource)\/([a-z0-9]{4}-[a-z0-9]{4})/i;
 const LUCHT_HOST = /(?:api|iq)\.luchtmeetnet\.nl/i;
+/** TenderNed's JSON API (the data.overheid.nl resource points at www.tenderned.nl/papi/tenderned-rs-tns/publicaties). */
+const TENDERNED_API = /www\.tenderned\.nl\/papi\//i;
 const OGC = /\/ogc\/v\d/;
 const QUERY_OR_HASH = /[?#].*$/;
 const QUERY = /\?.*$/;
@@ -157,6 +159,11 @@ function luchtmeetnet(r: Rec): Toegang | undefined {
   return toegang("luchtmeetnet", "https://api.luchtmeetnet.nl/open_api", undefined, "luchtmeetnet: lucht_* tools (lucht_now, lucht_series, lucht_stations, lucht_forecast)");
 }
 
+function tenderned(r: Rec): Toegang | undefined {
+  if (!find(r, TENDERNED_API)) return undefined;
+  return toegang("tenderned", "https://www.tenderned.nl/papi/tenderned-rs-tns/v2", undefined, "tenderned: tenderned_* tools (tenderned_search, tenderned_tender, tenderned_count, tenderned_buyers)");
+}
+
 /** A file download that is not a web page. */
 function fileUrl(r: Rec): string | undefined {
   for (const x of r.res) if (FILE_FORMAT.test(x.format) && !HTML_URL.test(x.url)) return x.url;
@@ -170,7 +177,7 @@ function atomUrl(r: Rec): string | undefined {
 }
 
 /** Sources with their own tools (sibling skills) and RDW: checked first, in this order. */
-const SIBLING_RULES: readonly ((r: Rec) => Toegang | undefined)[] = [cbsTable, tweedeKamer, rechtspraak, rdw, luchtmeetnet];
+const SIBLING_RULES: readonly ((r: Rec) => Toegang | undefined)[] = [cbsTable, tweedeKamer, rechtspraak, rdw, luchtmeetnet, tenderned];
 
 /**
  * Then the access routes, in order of preference (OGC API over WFS, a file over a web service). The URL may be ""
