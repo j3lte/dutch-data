@@ -1,6 +1,6 @@
 ---
 name: dutch-data
-description: Entry point for Dutch public data — routes a question to the right source and its tools. Use whenever the user asks about the Netherlands with a factual/data angle (statistics, population, municipalities, neighbourhoods, crime, police, parliament, votes, motions, laws in progress, laws in force and their artikelen, court rulings, water levels, traffic jams, roadworks and matrix signs now, vehicles by kenteken, APK, recalls, vehicle counts, parking garages, addresses, buildings and kadastrale percelen, air quality (fijnstof, NO2, smog), KNMI weather history, public tenders (aanbestedingen), bekendmakingen (Gemeenteblad, vergunningen), government datasets/APIs, "volgens CBS", "hoeveel …in Nederland", "welke partij stemde …", "uitspraak van de rechtbank …", "is er open data over …"), even when no source is named. Then load the source skill (cbs-data, politie-data, tweede-kamer, rechtspraak, wetten, rws, ndw, rdw, pdok, luchtmeetnet, knmi, tenderned, bekendmakingen, overheid-data) for the details.
+description: Entry point for Dutch public data — routes a question to the right source and its tools. Use whenever the user asks about the Netherlands with a factual/data angle (statistics, population, municipalities, neighbourhoods, crime, police, parliament, votes, motions, laws in progress and in force, court rulings, water levels, traffic jams, roadworks and matrix signs now, vehicles by kenteken, APK, recalls, parking garages, addresses, buildings and kadastrale percelen, air quality (fijnstof, NO2, smog), KNMI weather history, public tenders (aanbestedingen), bekendmakingen (Gemeenteblad, vergunningen), rijksbegroting and subsidies, government datasets/APIs, "volgens CBS", "hoeveel …in Nederland", "welke partij stemde …", "uitspraak van de rechtbank …", "is er open data over …"), even when no source is named. Then load the source skill (cbs-data, politie-data, tweede-kamer, rechtspraak, wetten, rws, ndw, rdw, pdok, luchtmeetnet, knmi, tenderned, bekendmakingen, rijksfinancien, overheid-data) for the details.
 ---
 
 # Dutch public data
@@ -53,8 +53,9 @@ Connect the server:
 | Weather history: temperature, rain, sunshine, wind per KNMI weather station, daily (De Bilt since 1901), hourly, per month/year/season (ijsdagen, tropische dagen, regensom, warmest/coldest); nearest station to a place | `knmi` | `knmi_summary`, `knmi_daily`, `knmi_hourly`, `knmi_stations` |
 | Public tenders (aanbestedingen): search by buyer, keyword, CPV code, procedure, type, province, period; tenders still open for bids; one notice with documents, winners and amounts (eForms); counts per year, procedure or CPV; find a buyer | `tenderned` | `tenderned_search`, `tenderned_tender`, `tenderned_count`, `tenderned_buyers` |
 | Official announcements: what a gemeente, provincie, waterschap or ministerie published in the Gemeenteblad, Provinciaal blad, Waterschapsblad, Blad gemeenschappelijke regeling, Staatscourant, Staatsblad or Tractatenblad; permits and decisions (omgevingsvergunning, evenementenvergunning, kapvergunning, verkeersbesluit, verordening) near an address, per gemeente or topic; counts per gemeente or soort; text of one publication | `bekendmakingen` | `bekendmakingen_search`, `bekendmakingen_text` |
+| Rijksbegroting: amounts per ministry (hoofdstuk) and artikel, ontwerpbegroting vs jaarverslag (x € 1 000); who received how much subsidy, bijdrage or lening per ontvanger, regeling, hoofdstuk, artikel (realisatie, 2017+) | `rijksfinancien` | `rijksfin_budget`, `rijksfin_instruments` |
 | Boundary map of the Netherlands as GeoJSON/TopoJSON (gemeenten, provincies, wijken, buurten, COROP, veiligheids-/GGD-/arbeidsmarktregio's; for a choropleth or map app): the file URL and the join key | (none, the tool is always available) | `dutch_data_map` |
-| Anything else from government: which dataset or API answers a need (maps/BGT/BRT and other PDOK datasets, other RDW datasets, KNMI forecasts and radar (key needed), bulk TenderNed dataset files, local regulations (CVDR), education/DUO, elections, local datasets); querying Socrata/ArcGIS/OGC API/WFS/CSV datasets | `overheid-data` | `overheid_route` |
+| Anything else from government: which dataset or API answers a need (maps/BGT/BRT and other PDOK datasets, fiscale regelingen and zbo's, other RDW datasets, KNMI forecasts and radar (key needed), bulk TenderNed dataset files, local regulations (CVDR), education/DUO, elections, local datasets); querying Socrata/ArcGIS/OGC API/WFS/CSV datasets | `overheid-data` | `overheid_route` |
 
 Overlaps:
 - Address to area: exact containing gemeente, wijk, buurt, waterschap and perceel of a point or address → `pdok_locate`;
@@ -64,6 +65,7 @@ Overlaps:
 - Laws: the text of a law in force → `wetten`; its parliamentary history (wetsvoorstel, moties, debate) → `tweede-kamer`;
   how courts apply it → `rechtspraak`.
 - Official announcements: permits, decisions and regelingen in the Gemeenteblad, Staatscourant etc. → `bekendmakingen`; Kamerstukken, Handelingen and Kamervragen → `tweede-kamer` (`tk_fulltext_search`); laws in force → `wetten`.
+- Money: the rijksbegroting and subsidy recipients → `rijksfinancien`; the debate and Kamerstukken about a begroting (incl. suppletoire begrotingen) → `tweede-kamer`; macro figures (staatsschuld, bbp) → `cbs-data`.
 - Court case *counts* are CBS statistics (`cbs-data`); individual rulings are `rechtspraak`.
 - Per-inhabitant rates: `politie-data` adds CBS population itself, `cbs_query` with perInhabitant true for a CBS count table (bijstand, bedrijfsvestigingen, …); for other sources divide by `cbs_population`.
 - Totals per veiligheidsregio, GGD-regio, arbeidsmarktregio or COROP from a gemeente table: `cbs_query` with aggregateTo (counts only).
@@ -93,4 +95,5 @@ Without the tools, each source skill ends with ready-to-run requests. The public
 | KNMI klimatologie | `https://www.daggegevens.knmi.nl/klimatologie/daggegevens`, `…/uurgegevens` | `knmi` |
 | TenderNed (experimental) | `https://www.tenderned.nl/papi/tenderned-rs-tns/v2/publicaties` (keyless JSON, CC0) | `tenderned` |
 | Officiële bekendmakingen | `https://repository.overheid.nl/sru` (SRU 2.0, CQL; also the text of Kamerstukken) | `bekendmakingen` |
+| Rijksfinanciën | `https://www.rijksfinancien.nl/open-data/api/json/` (keyless JSON, CC0) | `rijksfinancien` |
 | data.overheid.nl | `https://data.overheid.nl/data/api/3/action/` (CKAN) | `overheid-data` |

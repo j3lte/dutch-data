@@ -116,6 +116,14 @@ Covered by the `tenderned_*` tools (skill `tenderned`); use these patterns only 
 `{content[], totalElements, totalPages}` (Spring paging, newest first, ~148 000 publications). Per item: `publicatieId,
 publicatieDatum, typePublicatie, aanbestedingNaam, opdrachtgeverNaam, sluitingsDatum, procedure, typeOpdracht, europees`.
 
+## Rijksfinanciën (rijksbegroting, subsidies) ✅
+Covered by the `rijksfin_*` tools (skill `rijksfinancien`); use these patterns only for what they lack. Keyless, CC0, 50 requests/s.
+`https://www.rijksfinancien.nl/open-data/api/json/budgettaire_tabellen?year=2025&phase=OWB&chapter=X` → flat array of rows
+(`jaar, fase, hoofdstuk_nummer, artikel_nummer, vuo, bedrag` x € 1 000, plus names per level); `year` and `phase` required, a
+missing year is 404 with `[]`, an unknown `phase` means no filter. Instruments (realisatie, whole euros):
+`…/v2/financiele_instrumenten/{ontvangers|regelingen|hoofdstukken|artikelen}?jaar=2024&sort=amount%20desc` → `{total, total_results, result[{id, titel, bedrag}]}`
+(parameter `jaar`, not `year`; `limit` under 25 is ignored); drill-down `…/v2/financiele_instrumenten?referrer=ontvanger&referrer_id=<lower-case name>&type=regeling&jaar=2024`.
+
 ## Catalog bronhouder filter
 `authority` is an untokenized, case-sensitive URI (`http://standaarden.overheid.nl/owms/terms/Kiesraad`): use wildcards,
 `fq=authority:(*Kiesraad*)` (39) — `authority:(kiesraad)` matches nothing. The `author` filter of
