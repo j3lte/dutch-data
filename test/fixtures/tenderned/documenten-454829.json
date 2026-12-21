@@ -1,0 +1,74 @@
+{
+ "documenten": [
+  {
+   "documentId": "0e8912b422a6403e97a62533a0638d4d",
+   "documentNaam": "TN630058 - EF16 Aankondiging van een opdracht - algemene richtlijn, standaardregeling 20261218161300",
+   "typeDocument": {
+    "code": "pdf",
+    "omschrijving": "Portable Document Format"
+   },
+   "datumPublicatie": "2026-12-20",
+   "publicatieCategorie": {
+    "code": "ANK",
+    "omschrijving": "Aankondiging"
+   },
+   "virusIndicatie": false,
+   "grootte": 211497,
+   "links": {
+    "download": {
+     "href": "/papi/tenderned-rs-tns/v2/publicaties/454829/documenten/15518522/content",
+     "title": "download"
+    }
+   }
+  },
+  {
+   "documentId": "30ff3f1c223857100c73aae8bf6af483",
+   "documentNaam": "GU Realisatie VO-school, sporthal en fietsenstalling Merwede blok 3 - Aanmeldingsleidraad 1v0",
+   "typeDocument": {
+    "code": "pdf",
+    "omschrijving": "Portable Document Format"
+   },
+   "datumPublicatie": "2026-12-20",
+   "publicatieCategorie": {
+    "code": "DOC",
+    "omschrijving": "Aanbestedingsdocumenten"
+   },
+   "virusIndicatie": false,
+   "grootte": 604267,
+   "links": {
+    "download": {
+     "href": "/papi/tenderned-rs-tns/v2/publicaties/454829/documenten/15518512/content",
+     "title": "download"
+    }
+   }
+  },
+  {
+   "documentId": "e5a5dd0cfc1b9bc4120edbbeb781fd40",
+   "documentNaam": "Bijlage 6c Opgave referentieopdrachten selectiecriterium 3 1v0",
+   "typeDocument": {
+    "code": "docx",
+    "omschrijving": "MS WORD 7 document"
+   },
+   "datumPublicatie": "2026-12-20",
+   "publicatieCategorie": {
+    "code": "DOC",
+    "omschrijving": "Aanbestedingsdocumenten"
+   },
+   "virusIndicatie": false,
+   "grootte": 75884,
+   "links": {
+    "download": {
+     "href": "/papi/tenderned-rs-tns/v2/publicaties/454829/documenten/15518491/content",
+     "title": "download"
+    }
+   }
+  }
+ ],
+ "links": {
+  "downloadZip": {
+   "href": "/papi/tenderned-rs-tns/v2/publicaties/454829/documenten/zip",
+   "title": "download-zip"
+  }
+ },
+ "_totalInFile": 11
+}

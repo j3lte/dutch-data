@@ -1,0 +1,101 @@
+/**
+ * tenderned_tender: one publication in full. Four requests in parallel: the detail (must succeed; 404 = unknown id),
+ * documents, related notices and the notice HTML (amounts and winners of eForms notices, optionally the text). A part
+ * that fails is null with a line in `fout`; the rest stays valid.
+ */
+import { Effect } from "effect";
+import type { Cache } from "../../core/cache/cache.ts";
+import { fromPure, inputError, type ToolInputError } from "../../core/errors.ts";
+import type { Upstream } from "../../core/http/upstream.ts";
+import { absolute, DAY_S, tnGet, type TnError } from "./client.ts";
+import { noticeFacts, noticeText } from "./notice.ts";
+import { detail, documentRow, relatedRow } from "./shape.ts";
+
+type Obj = Record<string, unknown>;
+
+export interface TenderInput {
+  publicatieId: string;
+  tekst: boolean;
+  chars: number;
+  offset: number;
+}
+
+/** Documents listed per publication (a tender can have hundreds); the total and the zip link say the rest. */
+export const MAX_DOCUMENTS = 50;
+const ID = /^\d{1,12}$/;
+const URL_ID = /\/aankondigingen\/overzicht\/(\d{1,12})(?:[/?#]|$)/;
+const OLD_NOTE = "oudere aankondiging: bedragen en winnaars staan alleen in de tekst (tekst=true)";
+const PRIVACY_NOTE = "persoonlijke contactgegevens verwijderd";
+
+/** The publication id from an id or a tenderned.nl publication URL. */
+export function publicationId(input: string): string {
+  const s = input.trim();
+  const id = ID.test(s) ? s : URL_ID.exec(s)?.[1];
+  if (!id) throw inputError(`"${input}" is not a TenderNed publication id`, "Use the publicatieId from tenderned_search, or the page URL https://www.tenderned.nl/aankondigingen/overzicht/<id>.");
+  return id;
+}
+
+function unknownId(id: string): () => ToolInputError {
+  return () => inputError(`No TenderNed publication ${id}`, "Use a publicatieId from tenderned_search.");
+}
+
+type Part<A> = { ok: true; value: A } | { ok: false; fout: string };
+
+/** A request whose failure is a `fout` line, not the tool's failure. */
+function part<A>(name: string, eff: Effect.Effect<A, TnError, Upstream | Cache>): Effect.Effect<Part<A>, never, Upstream | Cache> {
+  return eff.pipe(
+    Effect.map((value): Part<A> => ({ ok: true, value })),
+    Effect.catch((e) => Effect.succeed<Part<A>>({ ok: false, fout: `${name}: ${e._tag === "SourceUnavailable" ? "TenderNed is temporarily unavailable" : e.message}` })),
+  );
+}
+
+interface Docs {
+  documenten?: Obj[];
+  links?: { downloadZip?: { href?: string } };
+}
+
+function documents(p: Part<Docs>): Obj {
+  if (!p.ok) return { documenten: null, documentenTotaal: null, documentenZip: null };
+  const all = p.value.documenten ?? [];
+  return { documenten: all.slice(0, MAX_DOCUMENTS).map(documentRow), documentenTotaal: all.length, documentenZip: absolute(p.value.links?.downloadZip?.href) };
+}
+
+function textPart(full: string, i: TenderInput): Obj {
+  const end = i.offset + i.chars;
+  const more = full.length > end ? { notes: [`more text: offset ${end} of ${full.length} characters`] } : {};
+  return { tekst: full.slice(i.offset, end), tekstTotaal: full.length, ...more };
+}
+
+function noticePart(p: Part<{ html?: string }>, i: TenderInput): { fields: Obj; notes: string[] } {
+  if (!p.ok) return { fields: { bedragen: null, winnaars: null, ...(i.tekst ? { tekst: null } : {}) }, notes: [] };
+  const html = p.value.html ?? "";
+  const facts = noticeFacts(html);
+  const text = i.tekst ? textPart(noticeText(html), i) : {};
+  const notes = [...(i.tekst ? [PRIVACY_NOTE] : []), ...(facts.eforms ? [] : [OLD_NOTE])];
+  const { notes: more, ...rest } = text as { notes?: string[] } & Obj;
+  return { fields: { bedragen: facts.bedragen, winnaars: facts.winnaars, ...rest }, notes: [...notes, ...(more ?? [])] };
+}
+
+export const tnTender = Effect.fn("tenderned.tender")(function* (input: TenderInput): Effect.fn.Return<unknown, TnError, Upstream | Cache> {
+  const id = yield* fromPure(() => publicationId(input.publicatieId));
+  const base = `/publicaties/${id}`;
+  const [main, docs, related, html] = yield* Effect.all(
+    [
+      tnGet<Obj>(base, [], { ttlSeconds: DAY_S, notFound: unknownId(id) }),
+      part("documenten", tnGet<Docs>(`${base}/documenten`, [], { ttlSeconds: DAY_S })),
+      part("gerelateerd", tnGet<Obj[]>(`${base}/gerelateerd`, [], { ttlSeconds: DAY_S })),
+      part("tekst", tnGet<{ html?: string }>(`${base}/html`, [], { ttlSeconds: DAY_S })),
+    ],
+    { concurrency: 4 },
+  );
+  const notice = noticePart(html, input);
+  const fout = [docs, related, html].flatMap((p) => (p.ok ? [] : [p.fout]));
+  return {
+    ...detail(main),
+    gerelateerd: related.ok ? related.value.map(relatedRow) : null,
+    ...documents(docs),
+    ...notice.fields,
+    ...(notice.notes.length ? { notes: notice.notes } : {}),
+    ...(fout.length ? { fout } : {}),
+  };
+});

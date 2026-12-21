@@ -1,0 +1,90 @@
+{
+ "publicatieId": 454829,
+ "kenmerk": 630058,
+ "aanbestedingNaam": "Realisatie Voortgezet onderwijsschool, sporthal en fietsenstalling Merwede blok 3",
+ "opdrachtgeverNaam": "Gemeente Utrecht",
+ "numberOfDaysBeforeAanmeldenInschrijven": 43,
+ "opdrachtBeschrijving": "De gemeente Utrecht is opzoek naar een aannemer voor de verdere ontwerpuitwerking en realisatie van MWKZ blok 3 maatschappelijk deel in de stadswijk Merwede. De opdracht omvat het uitwerken van het Definitief Ontwerp (DO, incl. omgevingsvergunningsaanvraag) naar een Technisch Ontwerp (TO) en Uitvoeringsontwerp (UO) tot en met de realisatie van een toekomstbestendige VO-school, sporthal en openbare fietsenstalling binnen de gestelde ambities voor kwaliteit, duurzaamheid, planning en budget. Het maatschappelijke programma omvat circa 15.075 m² BVO, verdeeld over de volgende programmaonderdelen:\n-\tVO-school ‘X11’: ca. 9.111 m² BVO, bestemd voor circa 1.100 leerlingen, met een buitenruimte op het dak van de sporthal.\n-\tSporthal: ca. 3.433 m² BVO, met een wedstrijdruimte die in drie zaaldelen kan worden opgedeeld.\n-\tOpenbare fietsenstalling: ca. 2.230 m² BVO, gesitueerd onder de sporthal en voornamelijk bedoeld voor leerlingen, medewerkers en bezoekers van de wijk.\n-\tWKO-ruimte en afvalruimte: ca. 301 m² BVO",
+ "publicatieDatum": "2026-12-20T16:15:56.421553",
+ "sluitingsDatum": "2027-02-02T10:00:00",
+ "aanvangOpdrachtDatum": "2027-07-19",
+ "voltooiingOpdrachtDatum": "2028-07-19",
+ "typePublicatie": "Aankondiging van een opdracht - algemene richtlijn, standaardregeling",
+ "publicatieCode": "EF16",
+ "juridischKaderCode": {
+  "code": "NAW",
+  "omschrijving": "Aanbestedingswet 2012"
+ },
+ "nationaalOfEuropeesCode": {
+  "code": "EU",
+  "omschrijving": "Europees"
+ },
+ "typeOpdrachtCode": {
+  "code": "W",
+  "omschrijving": "Werken"
+ },
+ "procedureCode": {
+  "code": "CCD",
+  "omschrijving": "Concurrentiegerichte dialoog"
+ },
+ "cpvCodes": [
+  {
+   "isHoofdOpdracht": true,
+   "code": "45210000",
+   "omschrijving": "Bouwen van gebouwen"
+  },
+  {
+   "isHoofdOpdracht": false,
+   "code": "45214000",
+   "omschrijving": "Gebouwen voor onderwijs en onderzoek"
+  }
+ ],
+ "nutsCodes": [
+  {
+   "code": "NL350",
+   "omschrijving": "Utrecht"
+  }
+ ],
+ "afgerondeAanbesteding": false,
+ "isGeimporteerd": false,
+ "isVroegtijdigBeeindigd": null,
+ "urlDigitaalSysteem": "https://www.tenderned.nl/aankondigingen/overzicht/454829",
+ "onlyGunningProcedure": false,
+ "sluitingsDatumMarktconsultatie": "2027-02-02",
+ "isGegund": false,
+ "digitaalInschrijvenCode": {
+  "code": "TEN",
+  "omschrijving": "TenderNed"
+ },
+ "trefwoord1": "\"Realisatie\"",
+ "trefwoord2": "\"VO-school\"",
+ "trefwoord3": "\"Sporthal\"",
+ "trefwoord4": "\"Fietsenstalling\"",
+ "aankondigingCode": {
+  "code": "AAO",
+  "omschrijving": "Aankondiging opdracht"
+ },
+ "opdrachtAardCode": {
+  "code": "OOP",
+  "omschrijving": "Overheidsopdracht"
+ },
+ "formType": "competition",
+ "links": {
+  "pdf": {
+   "href": "/papi/tenderned-rs-tns/v2/publicaties/454829/pdf",
+   "title": "pdf"
+  },
+  "keepInformed": {
+   "href": "https://www.tenderned.nl/aanbestedende-dienst/aankondigingen/454829?keepInformed=true",
+   "title": "keepInformed"
+  },
+  "addToTenders": {
+   "href": "https://www.tenderned.nl/ondernemersplatform/aankondigingen/454829?addToTenders=true",
+   "title": "addToTenders"
+  },
+  "shareOnLinkedIn": {
+   "href": "https://www.linkedin.com/sharing/share-offsite/?url=https://www.tenderned.nl/aankondigingen/overzicht/454829",
+   "title": "shareOnLinkedIn"
+  }
+ }
+}

@@ -46,6 +46,8 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   lucht: 4_400, // 3 990
   // 2026-12-21 (#100): knmi_summary 1 462 (aggregates, caps, notes), knmi_daily 1 338, knmi_hourly 1 188, knmi_stations 933
   knmi: 5_400, // 4 921
+  // 2026-12-21 (#105): tenderned_search 2 353 and tenderned_count 2 345 share the 15-field filter block (about 2 000 bytes each), tenderned_tender 839, tenderned_buyers 502
+  tenderned: 6_600, // 6 039
 };
 
 export interface ToolSize {

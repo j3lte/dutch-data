@@ -1,0 +1,74 @@
+{
+ "content": [
+  {
+   "aanbestedendedienstId": "42cb1d7be4c0020a2d7552f72077feda",
+   "naam": "Centrale Vastgoedorganisatie Den Haag",
+   "vestigingsadres": {
+    "straat": "Spui",
+    "huisnummer": "70",
+    "plaats": "Den Haag"
+   }
+  },
+  {
+   "aanbestedendedienstId": "cc44ccc2ab433c2273525c98ab7ccc93",
+   "naam": "Gemeente Den Haag",
+   "vestigingsadres": {
+    "straat": "Spui",
+    "huisnummer": "70",
+    "plaats": "Den Haag"
+   }
+  },
+  {
+   "aanbestedendedienstId": "43fceee82863cdcf52fdbb93474cb849",
+   "naam": "Hogeschool der Kunsten Den Haag",
+   "vestigingsadres": {
+    "straat": "Prinsessegracht",
+    "huisnummer": "4",
+    "plaats": "'S-GRAVENHAGE"
+   }
+  },
+  {
+   "aanbestedendedienstId": "b626ecc1326d0dff0dfbacd653e3a072",
+   "naam": "Metropoolregio Rotterdam- Den Haag",
+   "vestigingsadres": {
+    "straat": "Westersingel",
+    "huisnummer": "12",
+    "plaats": "Rotterdam"
+   }
+  },
+  {
+   "aanbestedendedienstId": "b1121ee3a6e7d874425c0b850a2dc044",
+   "naam": "Stichting Kunstmuseum Den Haag",
+   "vestigingsadres": {
+    "straat": "Stadhouderslaan",
+    "huisnummer": "41",
+    "plaats": "Den Haag"
+   }
+  },
+  {
+   "aanbestedendedienstId": "3907e999bf9983d08fc800c13468f2a8",
+   "naam": "Stichting PEP Den Haag",
+   "vestigingsadres": {
+    "straat": "Riviervismarkt",
+    "huisnummer": "2",
+    "plaats": "Den Haag"
+   }
+  },
+  {
+   "aanbestedendedienstId": "8cb0fb728ccd7966e38c31d215db4fe0",
+   "naam": "Stichting Regionaal Samenwerkingsverband Passend Voortgezet Onderwijs Den Haag e.o.",
+   "vestigingsadres": {
+    "straat": "Johanna Westerdijkplein",
+    "huisnummer": "1",
+    "plaats": "'S-GRAVENHAGE"
+   }
+  }
+ ],
+ "first": true,
+ "last": true,
+ "totalElements": 7,
+ "totalPages": 1,
+ "size": 100,
+ "numberOfElements": 7,
+ "number": 0
+}

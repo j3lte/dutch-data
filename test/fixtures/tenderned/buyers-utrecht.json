@@ -1,0 +1,374 @@
+{
+ "content": [
+  {
+   "aanbestedendedienstId": "cabea39c80d564f405dc1e4a5c9a1f79",
+   "naam": "De Vrije School Utrecht Coöperatief U.A.",
+   "vestigingsadres": {
+    "straat": "Hieronymusplantsoen",
+    "huisnummer": "3",
+    "plaats": "Utrecht"
+   }
+  },
+  {
+   "aanbestedendedienstId": "439743be01252f3a2daa4a16b89ef3bf",
+   "naam": "Gemeenschappelijke regeling Afval Verwijdering Utrecht",
+   "vestigingsadres": {
+    "straat": "Lange Brinkweg",
+    "huisnummer": "81",
+    "plaats": "SOEST"
+   }
+  },
+  {
+   "aanbestedendedienstId": "0c4413b93550b1badf53c92a3f7a6e64",
+   "naam": "Gemeenschappelijke Regeling Belastingsamenwerking gemeenten en hoogheemraadschap Utrecht (BghU)",
+   "vestigingsadres": {
+    "straat": "Stadsplateau",
+    "huisnummer": "1",
+    "plaats": "UTRECHT"
+   }
+  },
+  {
+   "aanbestedendedienstId": "f44d185cdf09b04a757dec688a503a55",
+   "naam": "Gemeenschappelijke Regeling Omgevingsdienst Regio Utrecht",
+   "vestigingsadres": {
+    "straat": "Archimedeslaan",
+    "huisnummer": "6",
+    "plaats": "UTRECHT"
+   }
+  },
+  {
+   "aanbestedendedienstId": "bc92f1f7ef587563dcb1295f3d23420d",
+   "naam": "Gemeente Utrecht",
+   "vestigingsadres": {
+    "straat": "Stadsplateau",
+    "huisnummer": "1",
+    "plaats": "UTRECHT"
+   }
+  },
+  {
+   "aanbestedendedienstId": "377a2ac177d5dc4bbf4ca3dcd5b6e562",
+   "naam": "Gemeente Utrechtse Heuvelrug",
+   "vestigingsadres": {
+    "straat": "Kerkplein",
+    "huisnummer": "2",
+    "plaats": "Doorn"
+   }
+  },
+  {
+   "aanbestedendedienstId": "0021437bd1a740d1bd7dfb7a3ace7164",
+   "naam": "GGD regio Utrecht",
+   "vestigingsadres": {
+    "straat": "De Dreef",
+    "huisnummer": "5",
+    "plaats": "ZEIST"
+   }
+  },
+  {
+   "aanbestedendedienstId": "419666fbc6cef2618be46c68756b8714",
+   "naam": "Het Utrechts Archief",
+   "vestigingsadres": {
+    "straat": "Alexander Numankade",
+    "huisnummer": "199",
+    "toevoeging": "- 201",
+    "plaats": "Utrecht"
+   }
+  },
+  {
+   "aanbestedendedienstId": "48b7c00c0a55e3eb0a680e74c260d254",
+   "naam": "Hogeschool Utrecht",
+   "vestigingsadres": {
+    "straat": "Padualaan",
+    "huisnummer": "99",
+    "plaats": "Utrecht"
+   }
+  },
+  {
+   "aanbestedendedienstId": "4df191cea1905dab3ada0b2a5187f371",
+   "naam": "Katholieke Scholenstichting Utrecht (K.S.U.)",
+   "vestigingsadres": {
+    "straat": "Orteliuslaan",
+    "huisnummer": "871",
+    "plaats": "UTRECHT"
+   }
+  },
+  {
+   "aanbestedendedienstId": "8ae3a1ad2a145d7f68f606314d592e17",
+   "naam": "MBO Utrecht",
+   "vestigingsadres": {
+    "straat": "Australielaan",
+    "huisnummer": "23",
+    "plaats": "UTRECHT"
+   }
+  },
+  {
+   "aanbestedendedienstId": "642fb38d2b84d8bec3c1022078e8549c",
+   "naam": "Omgevingsdienst Utrecht",
+   "vestigingsadres": {
+    "straat": "Archimedeslaan",
+    "huisnummer": "6",
+    "plaats": "Utrecht"
+   }
+  },
+  {
+   "aanbestedendedienstId": "66d7ec0e73265230c5549981d7fc7763",
+   "naam": "Provincie Utrecht",
+   "vestigingsadres": {
+    "straat": "Archimedeslaan",
+    "huisnummer": "6",
+    "plaats": "Utrecht"
+   }
+  },
+  {
+   "aanbestedendedienstId": "728c14de136f6990a12428930d55af4e",
+   "naam": "Regionaal Archief Zuid-Utrecht",
+   "vestigingsadres": {
+    "straat": "Karel de Grotestraat",
+    "huisnummer": "30",
+    "plaats": "Wijk bij Duurstede"
+   }
+  },
+  {
+   "aanbestedendedienstId": "62fcde22d19ffb964d894e9788655f34",
+   "naam": "Regionale ICT-Dienst Utrecht",
+   "vestigingsadres": {
+    "straat": "Raadhuisplein",
+    "huisnummer": "2",
+    "plaats": "Doorn"
+   }
+  },
+  {
+   "aanbestedendedienstId": "85171f50fc5135251d7a536a075eed8e",
+   "naam": "Rijkswaterstaat Utrecht",
+   "vestigingsadres": {
+    "straat": "Griffioenlaan",
+    "huisnummer": "2",
+    "plaats": "Utrecht"
+   }
+  },
+  {
+   "aanbestedendedienstId": "765cbed5628534790a2fe497ab79875d",
+   "naam": "ROM Regio Utrecht B.V.",
+   "vestigingsadres": {
+    "straat": "Euclideslaan",
+    "huisnummer": "1",
+    "plaats": "Utrecht"
+   }
+  },
+  {
+   "aanbestedendedienstId": "30d1a683efb0899b31ded833a195960f",
+   "naam": "RUD Utrecht",
+   "vestigingsadres": {
+    "straat": "Archimedeslaan",
+    "huisnummer": "6",
+    "plaats": "UTRECHT"
+   }
+  },
+  {
+   "aanbestedendedienstId": "9ec416724919ff9e728d885d8367f0f6",
+   "naam": "SPO Utrecht",
+   "vestigingsadres": {
+    "straat": "Orteliuslaan",
+    "huisnummer": "871",
+    "plaats": "Utrecht"
+   }
+  },
+  {
+   "aanbestedendedienstId": "66709476fb0d34b5fb59b854678ac0f6",
+   "naam": "Stichting Centrummanagement Utrecht",
+   "vestigingsadres": {
+    "straat": "Damzigt",
+    "huisnummer": "45",
+    "plaats": "DE MEERN"
+   }
+  },
+  {
+   "aanbestedendedienstId": "f9cb5f4f772a71d14920255c27cfbf0b",
+   "naam": "stichting de Bibliotheek Utrecht",
+   "vestigingsadres": {
+    "straat": "Neude",
+    "huisnummer": "11",
+    "plaats": "UTRECHT"
+   }
+  },
+  {
+   "aanbestedendedienstId": "b28d80852cb287142849de4517abea7d",
+   "naam": "Stichting Energie Transitie Utrecht",
+   "vestigingsadres": {
+    "straat": "Ravellaan",
+    "huisnummer": "96",
+    "plaats": "UTRECHT"
+   }
+  },
+  {
+   "aanbestedendedienstId": "4d1c8adba6beb6e3d945a5e1118d4943",
+   "naam": "Stichting Gebiedsontwikkeling Utrecht-West",
+   "vestigingsadres": {
+    "straat": "Archimedeslaan",
+    "huisnummer": "6",
+    "plaats": "UTRECHT"
+   }
+  },
+  {
+   "aanbestedendedienstId": "181a59517750d0df646658404f688feb",
+   "naam": "Stichting Grafisch Lyceum Utrecht",
+   "vestigingsadres": {
+    "straat": "Vondellaan",
+    "huisnummer": "178",
+    "plaats": "Utrecht"
+   }
+  },
+  {
+   "aanbestedendedienstId": "d247ac1df10eab7b8845d18c9a8f0558",
+   "naam": "Stichting Het Utrechts Landschap",
+   "vestigingsadres": {
+    "straat": "Bunnikseweg",
+    "huisnummer": "39",
+    "plaats": "De Bilt"
+   }
+  },
+  {
+   "aanbestedendedienstId": "a7ef5b078faf1bb8cb6e6d5ed7ceb6ea",
+   "naam": "Stichting Hogeschool voor de Kunsten Utrecht",
+   "vestigingsadres": {
+    "straat": "Lange Viestraat",
+    "huisnummer": "2",
+    "toevoeging": "B",
+    "plaats": "UTRECHT"
+   }
+  },
+  {
+   "aanbestedendedienstId": "931216cfce9ff9d1ac06b6bd34140843",
+   "naam": "Stichting Jordan Montessori Lyceum Utrecht",
+   "vestigingsadres": {
+    "straat": "Jordanlaan",
+    "huisnummer": "3",
+    "plaats": "Zeist"
+   }
+  },
+  {
+   "aanbestedendedienstId": "136e5ffd8a550155dd2bbc401ec4ee62",
+   "naam": "Stichting Ondernemersfonds Utrecht",
+   "vestigingsadres": {
+    "straat": "Californiedreef",
+    "huisnummer": "21",
+    "plaats": "Utrecht"
+   }
+  },
+  {
+   "aanbestedendedienstId": "8c752abd34816e8fb76aa4bed480cbc6",
+   "naam": "Stichting Openbaar Primair Onderwijs Utrecht",
+   "vestigingsadres": {
+    "straat": "Orteliuslaan",
+    "huisnummer": "871",
+    "plaats": "Utrecht"
+   }
+  },
+  {
+   "aanbestedendedienstId": "f6079306a8a4628e577302f45d8b19e0",
+   "naam": "Stichting Openbaar Voortgezet Onderwijs Utrecht",
+   "vestigingsadres": {
+    "straat": "Orteliuslaan",
+    "huisnummer": "871",
+    "plaats": "Utrecht"
+   }
+  },
+  {
+   "aanbestedendedienstId": "26919f747aa17936942e831081c3ddb5",
+   "naam": "Stichting Protestants Christelijk Onderwijs te Utrecht",
+   "vestigingsadres": {
+    "straat": "Kaap Hoorndreef",
+    "huisnummer": "66",
+    "plaats": "UTRECHT"
+   }
+  },
+  {
+   "aanbestedendedienstId": "dcf0ae2956c105c3861fd44ba72bc429",
+   "naam": "stichting Stadsschouwburg Utrecht",
+   "vestigingsadres": {
+    "straat": "Lucasbolwerk",
+    "huisnummer": "24",
+    "plaats": "UTRECHT"
+   }
+  },
+  {
+   "aanbestedendedienstId": "12666f70182fffae2cb9483b996f4892",
+   "naam": "Stichting Utrecht Natuurlijk",
+   "vestigingsadres": {
+    "straat": "Hoge Woerdplein",
+    "huisnummer": "1",
+    "plaats": "DE MEERN"
+   }
+  },
+  {
+   "aanbestedendedienstId": "ddedee464e90861e1189d8afe1479444",
+   "naam": "\"Stichting voor Christelijk Voortgezet Onderwijs voor Zuidoost-Utrecht\"",
+   "vestigingsadres": {
+    "straat": "Graaf Adolflaan",
+    "huisnummer": "4",
+    "plaats": "ZEIST"
+   }
+  },
+  {
+   "aanbestedendedienstId": "aa8276d7b05f4541463db30e9e7de7e6",
+   "naam": "Stichting voor protestants-christelijk onderwijs De Oorsprong te Utrechtse Heuvelrug en Wijk bij Duurstede",
+   "vestigingsadres": {
+    "straat": "Sitiopark",
+    "huisnummer": "13",
+    "plaats": "DOORN"
+   }
+  },
+  {
+   "aanbestedendedienstId": "1a521996ce3ac9c192aa8e639342b118",
+   "naam": "Stichting Welkom Utrecht Centraal",
+   "vestigingsadres": {
+    "straat": "Jaarbeursplein",
+    "huisnummer": "15",
+    "plaats": "Utrecht"
+   }
+  },
+  {
+   "aanbestedendedienstId": "9593c4b39b3f182aaa3da7990ab1ee41",
+   "naam": "St Samenwerkingsverband VO regio Utrecht West",
+   "vestigingsadres": {
+    "straat": "Houttuinlaan",
+    "huisnummer": "4",
+    "toevoeging": "A kamers A1.",
+    "plaats": "Woerden"
+   }
+  },
+  {
+   "aanbestedendedienstId": "2fc2edf67d41dddae8200714d21fd32a",
+   "naam": "Universitair Medisch Centrum Utrecht",
+   "vestigingsadres": {
+    "straat": "Heidelberglaan",
+    "huisnummer": "100",
+    "plaats": "UTRECHT"
+   }
+  },
+  {
+   "aanbestedendedienstId": "9e9607a79454127804741db78b634106",
+   "naam": "Universiteit Utrecht",
+   "vestigingsadres": {
+    "straat": "Heidelberglaan",
+    "huisnummer": "8",
+    "plaats": "Utrecht"
+   }
+  },
+  {
+   "aanbestedendedienstId": "901a2322005937fb0819f5dc4643ac7c",
+   "naam": "Veiligheidsregio Utrecht",
+   "vestigingsadres": {
+    "straat": "Archimedeslaan",
+    "huisnummer": "6",
+    "plaats": "UTRECHT"
+   }
+  }
+ ],
+ "first": true,
+ "last": true,
+ "totalElements": 40,
+ "totalPages": 1,
+ "size": 100,
+ "numberOfElements": 40,
+ "number": 0
+}
