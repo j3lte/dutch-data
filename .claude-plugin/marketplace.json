@@ -2,14 +2,14 @@
   "name": "dutch-data",
   "owner": { "name": "Jelte Lagendijk", "url": "https://github.com/j3lte" },
   "metadata": {
-    "description": "Dutch public data (CBS, Politie, Tweede Kamer, Rechtspraak, wetten, Rijkswaterstaat, NDW, RDW, PDOK, Luchtmeetnet, KNMI, TenderNed, data.overheid.nl) for Claude Code"
+    "description": "Dutch public data (CBS, Politie, Tweede Kamer, Rechtspraak, wetten, Rijkswaterstaat, NDW, RDW, PDOK, Luchtmeetnet, KNMI, TenderNed, Officiële bekendmakingen, data.overheid.nl) for Claude Code"
   },
   "plugins": [
     {
       "name": "dutch-data",
       "source": "./",
       "version": "0.6.0",
-      "description": "Query Dutch public data (CBS, Politie, Tweede Kamer, Rechtspraak, wetten, Rijkswaterstaat, NDW, RDW, PDOK, Luchtmeetnet, KNMI, TenderNed, data.overheid.nl) from Claude Code",
+      "description": "Query Dutch public data (CBS, Politie, Tweede Kamer, Rechtspraak, wetten, Rijkswaterstaat, NDW, RDW, PDOK, Luchtmeetnet, KNMI, TenderNed, Officiële bekendmakingen, data.overheid.nl) from Claude Code",
       "category": "data",
       "tags": ["netherlands", "open-data", "statistics", "government"]
     }

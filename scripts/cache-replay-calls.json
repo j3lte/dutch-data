@@ -49,7 +49,8 @@
     ["lucht", "stations", "Vondelpark"],
     ["knmi", "stations", "--bij", "Maastricht"],
     ["knmi", "daily", "--bij", "Maastricht", "--van", "2025-12"],
-    ["tenderned", "buyers", "--naam", "Utrecht"]
+    ["tenderned", "buyers", "--naam", "Utrecht"],
+    ["bekendmakingen", "search", "omgevingsvergunning", "--organisatie", "Utrecht", "--limit", "5"]
   ],
   "laws": [
     "Awb",

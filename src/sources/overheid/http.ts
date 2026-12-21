@@ -14,6 +14,7 @@ import type { ThrottleSpec } from "../../core/http/throttle.ts";
 import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
 import { cacheKey } from "../../lib/cache-key.ts";
 import { LUCHT_THROTTLE } from "../lucht/client.ts";
+import { KOOP_SRU_THROTTLE } from "../shared/koop-sru.ts";
 
 export const SOURCE = "overheid";
 /** TTLs in seconds. */
@@ -95,9 +96,10 @@ function hostBreakerKey(url: string): string {
  * A 302 from api.luchtmeetnet.nl to iq.luchtmeetnet.nl (a request spanning more than 7 days) is two HTTP hops that take
  * one slot of the window. That is accepted: the window is 90 of the documented 100, which leaves room for them.
  */
-const HOST_THROTTLES: ReadonlyMap<string, ThrottleSpec> = new Map([
+const HOST_THROTTLES: ReadonlyMap<string, ThrottleSpec> = new Map<string, ThrottleSpec>([
   ["api.luchtmeetnet.nl", LUCHT_THROTTLE],
   ["iq.luchtmeetnet.nl", LUCHT_THROTTLE],
+  ["repository.overheid.nl", KOOP_SRU_THROTTLE],
 ]);
 
 function hostThrottle(url: string): ThrottleSpec | undefined {

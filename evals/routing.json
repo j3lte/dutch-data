@@ -1558,5 +1558,55 @@
     "eerste_tool": [
       "overheid_get"
     ]
+  },
+  {
+    "id": "route-151",
+    "vraag": "Welke omgevingsvergunningen zijn er recent aangevraagd bij Oudegracht 119 in Utrecht en in de straten eromheen?",
+    "skills": [
+      "bekendmakingen"
+    ],
+    "eerste_tool": [
+      "bekendmakingen_search"
+    ]
+  },
+  {
+    "id": "route-152",
+    "vraag": "Wat publiceerde de gemeente Haarlem het afgelopen jaar in het Gemeenteblad over de uitbreiding van betaald parkeren?",
+    "skills": [
+      "bekendmakingen"
+    ],
+    "eerste_tool": [
+      "bekendmakingen_search"
+    ]
+  },
+  {
+    "id": "route-153",
+    "vraag": "Zoek in de Staatscourant de Regeling nationale EZK- en LNV-subsidies op bij naam en geef de datum van publicatie.",
+    "skills": [
+      "bekendmakingen"
+    ],
+    "eerste_tool": [
+      "bekendmakingen_search"
+    ]
+  },
+  {
+    "id": "route-154",
+    "vraag": "In welke tien gemeenten zijn in november 2026 de meeste omgevingsvergunningen bekendgemaakt, en hoeveel?",
+    "skills": [
+      "bekendmakingen"
+    ],
+    "eerste_tool": [
+      "bekendmakingen_search"
+    ]
+  },
+  {
+    "id": "route-155",
+    "vraag": "Geef me de volledige tekst van bekendmaking gmb-2026-594713: wat wordt er aangevraagd en tot wanneer kan ik reageren?",
+    "skills": [
+      "bekendmakingen"
+    ],
+    "eerste_tool": [
+      "bekendmakingen_text"
+    ]
   }
 ]

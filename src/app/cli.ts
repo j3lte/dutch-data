@@ -162,7 +162,9 @@ function sourceHelp(source: Source): string {
 
 export function cliHelp(list: readonly Source[] = sources): string {
   const lines = ["Sources (dutch-data <source> <command> …):"];
-  for (const s of list) if ((s.tools.length || s.commands?.size) && s.id !== META_ID) lines.push(`  ${s.id.padEnd(12)} ${s.name}: ${s.description}`);
+  const shown = list.filter((s) => (s.tools.length || s.commands?.size) && s.id !== META_ID);
+  const width = Math.max(...shown.map((s) => s.id.length));
+  for (const s of shown) lines.push(`  ${s.id.padEnd(width)} ${s.name}: ${s.description}`);
   return lines.join("\n");
 }
 

@@ -36,20 +36,20 @@ The sections below give the details: [when a source is down](#when-a-source-is-d
 
 ## Size budgets
 
-Each source's file has a budget. The budgets add up to 775 MB of stored bodies.
+Each source's file has a budget. The budgets add up to 825 MB of stored bodies.
 
 | Source | Budget |
 |---|---|
 | `cbs`, `tk`, `rechtspraak`, `knmi` | 100 MB each |
 | `politie` | 25 MB |
-| `rws`, `overheid`, `ndw`, `rdw`, `pdok`, `wetten` | 50 MB each |
+| `rws`, `overheid`, `ndw`, `rdw`, `pdok`, `wetten`, `bekendmakingen` | 50 MB each |
 | `lucht` | 20 MB |
 | `tenderned` | 30 MB |
 
-- `CACHE_MAX_MB=N` (a positive whole number) sets all thirteen to N MB instead.
+- `CACHE_MAX_MB=N` (a positive whole number) sets all fourteen to N MB instead.
 - `dutch-data cache stats` and the `cache` block of `dutch_data_sources` show each source's `maxMb`.
 - Worst case on disk, wetten index included: about 1.1 GB by default.
-- With `CACHE_MAX_MB=N`: 13 × N MB plus about 415 MB.
+- With `CACHE_MAX_MB=N`: 14 × N MB plus about 415 MB.
 
 ## Lifetimes
 
@@ -69,6 +69,10 @@ Each source's file has a budget. The budgets add up to 775 MB of stored bodies.
 | `tenderned_count` | 1 hour | One entry per group |
 | `tenderned_buyers`, buyer name lookups | 1 day | |
 | `tenderned_tender` detail, notice text, documents, related notices | 1 day | Published notices do not change: a correction is a new notice (REC, AAW) |
+| `bekendmakingen_search` results | 15 minutes | Per query. Stale at most 1 hour: records can name persons |
+| `bekendmakingen_search` with `groepeerOp` (counts) | 1 hour | Stale at most 1 hour |
+| `bekendmakingen_text` | 1 hour | Publication text and metadata; stale at most 1 hour (a stale limit below the TTL cuts the entry's life) |
+| `bekendmakingen` organisation, soort and activiteit lists | 7 days | Facet lists used to resolve and check names (they name no one); stale up to 30 days (the default for a 7-day entry) |
 | Wetten law text | no time limit | Part of the wetten index, bounded by size |
 
 A corrected table is fetched again:

@@ -14,7 +14,8 @@ import { and, lit } from "../../lib/odata.ts";
 import type { PdfText } from "../../core/pdf-text.ts";
 import { fileToText } from "./files.ts";
 import { PLENARY } from "./video-match.ts";
-import { parseVerslag, rankVerslagen, signatories, stripBom, verslagSpeeches, xmlToText, type SpeakerWords, type VerslagCandidate, type VerslagParse, type Vlos } from "./xml.ts";
+import { parseVerslag, rankVerslagen, signatories, stripBom, verslagSpeeches, type SpeakerWords, type VerslagCandidate, type VerslagParse, type Vlos } from "./xml.ts";
+import { xmlToText } from "../../lib/xml-text.ts";
 
 export const REFERENCE_HINT = 'Use a document number (2026D12345), a zaak number (2026Z12345), a kamerstuk ("36600-VII nr 12" or "37020-XIV-87") or a GUID.';
 

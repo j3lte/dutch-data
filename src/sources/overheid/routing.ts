@@ -105,6 +105,7 @@ const BY_ACCESS: readonly [test: (t: Toegang) => boolean, bron: string][] = [
   [(t) => t.type === "rechtspraak", "rechtspraak"],
   [(t) => t.type === "luchtmeetnet", "luchtmeetnet"],
   [(t) => t.type === "tenderned", "tenderned"],
+  [(t) => t.type === "bekendmakingen", "officiele-publicaties"],
   [(t) => BAG_BRK.test(t.endpoint ?? ""), "bag-brk"],
   [(t) => PDOK.test(t.endpoint ?? ""), "pdok"],
 ];
@@ -163,8 +164,8 @@ export function rank(ms: readonly Match[], datasets: readonly HitView[]): Match[
   return [...scored.values()].sort((a, b) => b.score - a.score).slice(0, 4);
 }
 
-/** Registry sources with a sibling skill that is not the main way in (PDOK, publications, Eerste Kamer). */
-const SKILL_NOT_PRIMARY = new Set(["pdok", "officiele-publicaties", "eerste-kamer"]);
+/** Registry sources with a sibling skill that is not the main way in (PDOK, Eerste Kamer). */
+const SKILL_NOT_PRIMARY = new Set(["pdok", "eerste-kamer"]);
 const QUERYABLE_TYPES = new Set(["socrata", "arcgis", "ogc-api", "wfs", "download"]);
 
 /** The top source: its covering sibling skill with a filled-in example call, or its API (not for data.overheid itself). */

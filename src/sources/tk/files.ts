@@ -16,7 +16,7 @@ import { fromPure, inputError, ToolInputError, UpstreamError } from "../../core/
 import { Upstream } from "../../core/http/upstream.ts";
 import { PdfText, type PdfResult } from "../../core/pdf-text.ts";
 import { SOURCE_ID, type TkError } from "./odata.ts";
-import { xmlToText } from "./xml.ts";
+import { xmlToText } from "../../lib/xml-text.ts";
 import { readZipEntry, ZipError } from "./zip.ts";
 
 /** Kamer documents are a few MB at most; refuse anything absurd. */
