@@ -44,7 +44,8 @@ const SOURCE_PHRASE: Record<string, string> = {
   rws: "Rijkswaterstaat: water levels, registered road accidents (BRON, not CBS), roads, bridges, locks.",
   ndw: "NDW: traffic jams, roadworks and matrix signs now.",
   rdw: "RDW: vehicles by kenteken, fleet counts, APK history, recalls, parking areas.",
-  overheid: "data.overheid.nl: other government datasets and APIs (KNMI, PDOK, Kiesraad).",
+  pdok: "PDOK/Kadaster: addresses and buildings (BAG: bouwjaar, oppervlakte), kadastrale percelen, which gemeente/wijk/buurt a point lies in.",
+  overheid: "data.overheid.nl: other government datasets and APIs (KNMI, other PDOK maps and datasets, Kiesraad).",
 };
 
 const META_ID = "dutch-data";

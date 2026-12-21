@@ -1,0 +1,39 @@
+{
+  "response": {
+    "numFound": 1,
+    "start": 0,
+    "maxScore": 11.753498,
+    "numFoundExact": true,
+    "docs": [
+      {
+        "woonplaatscode": "3594",
+        "type": "adres",
+        "woonplaatsnaam": "Amsterdam",
+        "wijkcode": "WK0363AE",
+        "buurtnaam": "Oude Kerk e.o.",
+        "gemeentecode": "0363",
+        "weergavenaam": "Dam 1, 1012JS Amsterdam",
+        "adrestype": "hoofdadres",
+        "gekoppeld_perceel": [
+          "ASD04-F-6417",
+          "ASD04-F-7285"
+        ],
+        "gemeentenaam": "Amsterdam",
+        "buurtcode": "BU0363AE02",
+        "wijknaam": "Burgwallen-Oude Zijde",
+        "identificatie": "0363010003761571-0363200003761447",
+        "waterschapsnaam": "Waterschap Amstel, Gooi en Vecht",
+        "provinciecode": "PV27",
+        "postcode": "1012JS",
+        "provincienaam": "Noord-Holland",
+        "centroide_ll": "POINT(4.8937175 52.37329259)",
+        "nummeraanduiding_id": "0363200003761447",
+        "waterschapscode": "11",
+        "adresseerbaarobject_id": "0363010003761571",
+        "huisnummer": 1,
+        "centroide_rd": "POINT(121394 487383)",
+        "straatnaam": "Dam"
+      }
+    ]
+  }
+}

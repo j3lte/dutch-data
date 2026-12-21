@@ -2,13 +2,13 @@
 import { describe, expect, test } from "bun:test";
 import { CacheStore } from "../../../src/core/cache/store.ts";
 import { Effect } from "effect";
-import { locate, locateArea } from "../../../src/sources/shared/pdok.ts";
-import { json, runTest, runTestExit, world } from "../../support/effect.ts";
+import { attemptsFor, findAddressDoc, locate, locateArea, parseSuffix, quote, reverseAt } from "../../../src/sources/shared/pdok.ts";
+import { json, runDrivenExit, runTest, runTestExit, world } from "../../support/effect.ts";
 
 const CALLER = { source: "overheid", breakerKey: "overheid-pdok" };
 const SQUARE = "MULTIPOLYGON(((5.0 52.0,5.2 52.0,5.2 52.2,5.0 52.2,5.0 52.0)))";
 
-function docs(...d: Record<string, string>[]): Response {
+function docs(...d: Record<string, string | number>[]): Response {
   return json({ response: { numFound: d.length, docs: d } });
 }
 
@@ -248,5 +248,370 @@ describe("locate: names the place query matches by synonym or spelling (#23 revi
     const street = { type: "weg", weergavenaam: "Coolsingel, Rotterdam", centroide_ll: "POINT(4.479 51.92)" };
     const l = await runTest(locate(CALLER, "Coolsingel, 3011AD"), { route: world2([], street) });
     expect(l.naam).toBe("Coolsingel, Rotterdam");
+  });
+});
+
+describe("parseSuffix", () => {
+  test.each([
+    ["", {}],
+    ["A", { letter: "A" }],
+    ["a", { letter: "A" }],
+    [" B", { letter: "B" }],
+    ["-1", { toevoeging: "1" }],
+    [" 2", { toevoeging: "2" }],
+    ["bis", { toevoeging: "bis" }],
+    [" hs", { toevoeging: "hs" }],
+    ["A-2", { letter: "A", toevoeging: "2" }],
+    ["A 2", { letter: "A", toevoeging: "2" }],
+    ["-A", { letter: "A" }],
+    ["II", { toevoeging: "II" }],
+  ])("%j", (tail, want) => {
+    expect(parseSuffix(tail)).toEqual(want);
+  });
+});
+
+describe("address parsing: attemptsFor", () => {
+  const exactFq = (input: string) => attemptsFor(input)[0]?.p;
+  test.each([
+    ["Dam 1 Amsterdam", 'type:adres AND huisnummer:1 AND straatnaam:"Dam" AND (woonplaatsnaam:"Amsterdam" OR gemeentenaam:"Amsterdam")'],
+    ["Damrak 1 Amsterdam", 'type:adres AND huisnummer:1 AND straatnaam:"Damrak" AND (woonplaatsnaam:"Amsterdam" OR gemeentenaam:"Amsterdam")'],
+    ["Dam 1A Amsterdam", 'type:adres AND huisnummer:1 AND straatnaam:"Dam" AND huisletter:"A" AND (woonplaatsnaam:"Amsterdam" OR gemeentenaam:"Amsterdam")'],
+    ["Dam 1 Goes", 'type:adres AND huisnummer:1 AND straatnaam:"Dam" AND (woonplaatsnaam:"Goes" OR gemeentenaam:"Goes")'],
+    ["Plein 1944 5, Nijmegen", 'type:adres AND huisnummer:5 AND straatnaam:"Plein 1944" AND (woonplaatsnaam:"Nijmegen" OR gemeentenaam:"Nijmegen")'],
+    ["Laan 1940-1945 12, X", 'type:adres AND huisnummer:12 AND straatnaam:"Laan 1940-1945" AND (woonplaatsnaam:"X" OR gemeentenaam:"X")'],
+    ["Oudegracht 99-1, Utrecht", 'type:adres AND huisnummer:99 AND straatnaam:"Oudegracht" AND huisnummertoevoeging:("1" OR "01") AND (woonplaatsnaam:"Utrecht" OR gemeentenaam:"Utrecht")'],
+    ["Oudegracht 99 B 2, Utrecht", 'type:adres AND huisnummer:99 AND straatnaam:"Oudegracht" AND huisletter:"B" AND huisnummertoevoeging:("2" OR "02") AND (woonplaatsnaam:"Utrecht" OR gemeentenaam:"Utrecht")'],
+    ["Oudegracht 99 B 2 Utrecht", 'type:adres AND huisnummer:99 AND straatnaam:"Oudegracht" AND huisletter:"B" AND huisnummertoevoeging:("2" OR "02") AND (woonplaatsnaam:"Utrecht" OR gemeentenaam:"Utrecht")'],
+  ])("%s", (input, fq) => {
+    expect(exactFq(input)?.fq).toBe(fq);
+  });
+
+  test("a place word after the number is not a toevoeging: '1012JS 1 Amsterdam' is the postcode and number", () => {
+    expect(exactFq("1012JS 1 Amsterdam")).toEqual({ q: "postcode:1012JS AND huisnummer:1", fq: "type:adres" });
+    expect(exactFq("1012JS 1A")).toEqual({ q: "postcode:1012JS AND huisnummer:1", fq: 'type:adres AND huisletter:"A"' });
+  });
+
+  test("a letter or toevoeging adds the number-only retry before the free-text fallback", () => {
+    const a = attemptsFor("Oudegracht 99A, Utrecht");
+    expect(a.map((x) => [x.retry === true, x.approx])).toEqual([[false, false], [true, true], [false, true]]);
+    expect(a[1]?.p.fq).toBe('type:adres AND huisnummer:99 AND straatnaam:"Oudegracht" AND (woonplaatsnaam:"Utrecht" OR gemeentenaam:"Utrecht")');
+    expect(attemptsFor("Dam 1, Amsterdam")).toHaveLength(2);
+  });
+
+  test("only street words of 4 letters or more get a ~, special characters are not let through", () => {
+    const q = (i: string) => attemptsFor(i).at(-1)?.p.q;
+    expect(q("Dam 1, Amsterdam")).toBe("Dam 1 Amsterdam");
+    expect(q("Grote Markt 22, Haarlem")).toBe("Grote~ Markt~ 22 Haarlem");
+    expect(q("F.C. Dondersstraat 1, Amsterdam")).toBe("F.C. Dondersstraat~ 1 Amsterdam");
+    expect(q("Da+m(ark 1, X")).toBe("Da+m(ark 1 X");
+  });
+
+  test.each([
+    ["Dam 1, 1012JS Amsterdam", { q: "postcode:1012JS AND huisnummer:1", fq: 'type:adres AND straatnaam:"Dam"' }],
+    ["Nieuwegracht 56C-1, 3512LT Utrecht", { q: "postcode:3512LT AND huisnummer:56", fq: 'type:adres AND straatnaam:"Nieuwegracht" AND huisletter:"C" AND huisnummertoevoeging:("1" OR "01")' }],
+    ["Dam 1, 1012 js Amsterdam", { q: "postcode:1012JS AND huisnummer:1", fq: 'type:adres AND straatnaam:"Dam"' }],
+  ])("the tools' own output '%s' goes back in: postcode + number, the street as a check", (input, want) => {
+    expect(exactFq(input)).toEqual(want);
+  });
+
+  test("a lone letter after '-' or a space is a letter or a toevoeging; glued to the number it is a letter", () => {
+    expect(exactFq("F.C. Dondersstraat 1-H, Amsterdam")?.fq).toContain('AND (huisletter:"H" OR huisnummertoevoeging:"H")');
+    expect(exactFq("Dam 1 H, Amsterdam")?.fq).toContain('AND (huisletter:"H" OR huisnummertoevoeging:"H")');
+    expect(exactFq("Dam 1H, Amsterdam")?.fq).toContain('AND huisletter:"H" AND');
+    expect(exactFq("Dam 1H, Amsterdam")?.fq).not.toContain("OR huisnummertoevoeging");
+  });
+
+  test("a numeric toevoeging also asks its zero-padded form, and the other way round", () => {
+    expect(exactFq("Dam 1-1, Goes")?.fq).toContain('huisnummertoevoeging:("1" OR "01")');
+    expect(exactFq("Dam 1-01, Goes")?.fq).toContain('huisnummertoevoeging:("01" OR "1")');
+    expect(exactFq("Dam 1-10, Goes")?.fq).toContain('huisnummertoevoeging:"10"');
+  });
+
+  test("quote strips quotes and backslashes (a trailing backslash is a 400 upstream)", () => {
+    expect(quote('Da"m\\')).toBe("Dam");
+    expect(exactFq("Dam\\ 1, A\\")?.fq).toBe('type:adres AND huisnummer:1 AND straatnaam:"Dam" AND (woonplaatsnaam:"A" OR gemeentenaam:"A")');
+  });
+});
+
+describe("locate: a letter or toevoeging is a preference", () => {
+  test("no such letter: the number alone answers (flagged), before any free text", async () => {
+    const l = await runTest(locate(CALLER, "Oudegracht 99A, Utrecht"), {
+      route: (u) => {
+        const fq = u.searchParams.get("fq") ?? "";
+        if (fq.includes("huisletter")) return docs();
+        return fq.includes("straatnaam") ? docs({ type: "adres", weergavenaam: "Oudegracht 99, Utrecht", centroide_ll: "POINT(5.1 52.1)" }) : docs({ type: "adres", weergavenaam: "Oudegracht 40C-C, Utrecht", centroide_ll: "POINT(5.2 52.2)" });
+      },
+    });
+    expect(l).toMatchObject({ naam: "Oudegracht 99, Utrecht", benadering: true });
+    expect(world().calls).toHaveLength(2);
+  });
+});
+
+describe("locate: coordinates in every format", () => {
+  const near = (u: URL) => (u.pathname.endsWith("/reverse") ? docs({ type: "adres", weergavenaam: "Dam 2, 1012JS Amsterdam", centroide_ll: "POINT(4.8926 52.3731)", gemeentecode: "0363", wijkcode: "WK036300", buurtcode: "BU03630000" }) : undefined);
+
+  test("lat,lon asks the reverse endpoint with lat and lon", async () => {
+    const l = await runTest(locate(CALLER, "52.3731, 4.8926"), { route: near });
+    const u = new URL(world().calls[0]?.url ?? "");
+    expect(u.pathname).toEndWith("/reverse");
+    expect([u.searchParams.get("lat"), u.searchParams.get("lon"), u.searchParams.get("type")]).toEqual(["52.3731", "4.8926", "adres"]);
+    expect(l).toMatchObject({ naam: "52.3731, 4.8926 (bij Dam 2, 1012JS Amsterdam)", lat: 52.3731, lon: 4.8926, gemeente: "GM0363", buurt: "BU03630000" });
+  });
+
+  test("lon,lat is swapped to lat,lon", async () => {
+    const l = await runTest(locate(CALLER, "4.8926,52.3731"), { route: near });
+    expect(l).toMatchObject({ lat: 52.3731, lon: 4.8926 });
+    expect(new URL(world().calls[0]?.url ?? "").searchParams.get("lat")).toBe("52.3731");
+  });
+
+  test("RD x,y asks with X and Y and answers the WGS84 point", async () => {
+    const l = await runTest(locate(CALLER, "155000 463000"), { route: near });
+    const u = new URL(world().calls[0]?.url ?? "");
+    expect([u.searchParams.get("X"), u.searchParams.get("Y"), u.searchParams.has("lat")]).toEqual(["155000", "463000", false]);
+    expect(l.lat).toBeCloseTo(52.15517, 4);
+    expect(l.lon).toBeCloseTo(5.38721, 4);
+  });
+
+  test.each(["3511 99", "0 0"])("%s is no point in the Netherlands and no address: a postcode needs its two letters, no request", async (input) => {
+    const exit = await runTestExit(locate(CALLER, input), { route: () => docs() });
+    expect(failure(exit)).toContain("a postcode needs its two letters");
+    expect(failure(exit)).toContain("3511AB 99");
+    expect(world().calls).toHaveLength(0);
+  });
+
+  test.each(["60,5"])("%s is no point in the Netherlands: a text query, not reverse", async (input) => {
+    await runTestExit(locate(CALLER, input), { route: () => docs() });
+    expect(world().calls.every((c) => !c.url.includes("/reverse"))).toBe(true);
+    expect(world().calls.length).toBeGreaterThan(0);
+  });
+});
+
+describe("reverseAt", () => {
+  const TYPES = ["gemeente", "buurt", "perceel"];
+
+  test("one request with repeated type params, distance, rows and fl; coordinates rounded", async () => {
+    const out = await runTest(reverseAt(CALLER, { lat: 52.37310049, lon: 4.89260012 }, TYPES, { distance: 0, rows: 20, fl: "type,weergavenaam,afstand" }), {
+      route: () => docs({ type: "gemeente", weergavenaam: "Gemeente Amsterdam", afstand: "0" }),
+    });
+    expect(out).toHaveLength(1);
+    const u = new URL(world().calls[0]?.url ?? "");
+    expect(u.searchParams.getAll("type")).toEqual(TYPES);
+    expect(Object.fromEntries(["lat", "lon", "distance", "rows", "fl"].map((k) => [k, u.searchParams.get(k)]))).toEqual({ lat: "52.3731", lon: "4.8926", distance: "0", rows: "20", fl: "type,weergavenaam,afstand" });
+    expect(world().calls).toHaveLength(1);
+  });
+
+  test("RD uses X and Y rounded to 2 decimals; no distance param when not asked", async () => {
+    await runTest(reverseAt(CALLER, { x: 121000.123456, y: 487000.5 }, ["adres"], { fl: "weergavenaam" }), { route: () => docs() });
+    const u = new URL(world().calls[0]?.url ?? "");
+    expect([u.searchParams.get("X"), u.searchParams.get("Y"), u.searchParams.has("distance"), u.searchParams.has("lat")]).toEqual(["121000.12", "487000.5", false, false]);
+  });
+
+  test("near-identical points share one cache row (one request)", async () => {
+    await runTest(
+      Effect.all([reverseAt(CALLER, { lat: 52.3731000001, lon: 4.8926 }, TYPES, { fl: "type" }), reverseAt(CALLER, { lat: 52.3731, lon: 4.8926000004 }, TYPES, { fl: "type" })], { concurrency: 1 }),
+      { route: () => docs() },
+    );
+    expect(world().calls).toHaveLength(1);
+  });
+
+  test("an upstream 500 fails", async () => {
+    const exit = await runDrivenExit(reverseAt(CALLER, { lat: 52, lon: 5 }, TYPES, { fl: "type" }), { route: () => json({}, 500) });
+    expect(failure(exit)).toContain("UpstreamError");
+  });
+});
+
+describe("findAddressDoc", () => {
+  const DAM = { weergavenaam: "Dam 1, 1012JS Amsterdam", adrestype: "hoofdadres", nummeraanduiding_id: "0363200003761447" };
+  const fqOf = (i = 0) => new URL(world().calls[i]?.url ?? "").searchParams.get("fq") ?? "";
+  const paramOf = (k: string, i = 0) => new URL(world().calls[i]?.url ?? "").searchParams.get(k);
+
+  test("street + number + place: one request, exact fq, 10 rows, caller fields added to ours", async () => {
+    const f = await runTest(findAddressDoc(CALLER, "Dam 1, Amsterdam", "nummeraanduiding_id,centroide_ll"), { route: () => docs(DAM) });
+    expect(f).toMatchObject({ doc: DAM, approx: false });
+    expect(f.url).toBe(world().calls[0]?.url ?? "");
+    // no letter or toevoeging asked: the plain number first (the doc order would drown it in "1B-01…")
+    expect(fqOf()).toBe('type:adres AND huisnummer:1 AND straatnaam:"Dam" AND (woonplaatsnaam:"Amsterdam" OR gemeentenaam:"Amsterdam") AND -huisletter:[* TO *] AND -huisnummertoevoeging:[* TO *]');
+    expect(paramOf("rows")).toBe("10");
+    expect(paramOf("fl")).toContain("nummeraanduiding_id,centroide_ll");
+    expect(paramOf("fl")).toContain("huisletter");
+    expect(world().calls).toHaveLength(1);
+  });
+
+  test.each([
+    ["Oudegracht 99A, Utrecht", 'type:adres AND huisnummer:99 AND straatnaam:"Oudegracht" AND huisletter:"A"'],
+    ["Oudegracht 99-1, Utrecht", 'type:adres AND huisnummer:99 AND straatnaam:"Oudegracht" AND huisnummertoevoeging:("1" OR "01")'],
+    ["Oudegracht 99 bis, Utrecht", 'type:adres AND huisnummer:99 AND straatnaam:"Oudegracht" AND huisnummertoevoeging:"bis"'],
+    ["Oudegracht 99 B 2, Utrecht", 'type:adres AND huisnummer:99 AND straatnaam:"Oudegracht" AND huisletter:"B" AND huisnummertoevoeging:("2" OR "02")'],
+  ])("%s asks the letter / toevoeging as fq", async (input, want) => {
+    await runTest(findAddressDoc(CALLER, input, "id"), { route: () => docs({ weergavenaam: "x", huisletter: "A", huisnummertoevoeging: "1" }) });
+    expect(fqOf().startsWith(want)).toBe(true);
+  });
+
+  test("postcode + number + letter", async () => {
+    await runTest(findAddressDoc(CALLER, "3511AE 99A", "id"), { route: () => docs({ weergavenaam: "x", huisletter: "A" }) });
+    expect(paramOf("q")).toBe("postcode:3511AE AND huisnummer:99");
+    expect(fqOf()).toBe('type:adres AND huisletter:"A" AND -huisnummertoevoeging:[* TO *]');
+  });
+
+  test("several matches and no letter: the plain number wins when it is the only exact one", async () => {
+    const f = await runTest(findAddressDoc(CALLER, "Dam 1, Goes", "id"), {
+      route: () => docs({ weergavenaam: "Dam 1B-01, Goes", huisletter: "B", huisnummertoevoeging: "01" }, { weergavenaam: "Dam 1, Goes" }),
+    });
+    expect(f.doc.weergavenaam).toBe("Dam 1, Goes");
+  });
+
+  test("several matches that cannot be told apart: input error listing at most 10 weergavenamen", async () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({ weergavenaam: `Dam 1B-${String(i).padStart(2, "0")}, Goes`, huisletter: "B", huisnummertoevoeging: String(i).padStart(2, "0") }));
+    const exit = await runTestExit(findAddressDoc(CALLER, "Dam 1", "id"), { route: () => docs(...many) });
+    const f = failure(exit) ?? "";
+    expect(f).toContain("ToolInputError");
+    expect(f).toContain("matches several addresses");
+    expect(f).toContain("Dam 1B-09, Goes");
+    expect(f).not.toContain("Dam 1B-10, Goes");
+  });
+
+  test("no exact hit: the free-text fallback answers, flagged approximate, when it is the same number", async () => {
+    const f = await runTest(findAddressDoc(CALLER, "Dam 1, Amsterdam", "id"), {
+      route: (u) => (u.searchParams.get("fq")?.includes("straatnaam") ? docs() : docs({ weergavenaam: "Damstraat 1, Amsterdam", huisnummer: 1, straatnaam: "Damstraat", woonplaatsnaam: "Amsterdam" })),
+    });
+    expect(f).toMatchObject({ doc: { weergavenaam: "Damstraat 1, Amsterdam" }, approx: true });
+    // plain-number query, loose exact query, free text
+    expect(world().calls).toHaveLength(3);
+    expect(paramOf("rows", 2)).toBe("1");
+  });
+
+  test("the free-text fallback never answers with another huisnummer or suffix: address not found", async () => {
+    for (const hit of [{ weergavenaam: "Dam 40C-C, Utrecht", huisnummer: 40, huisletter: "C", huisnummertoevoeging: "C" }, { weergavenaam: "Dam 1B, Amsterdam", huisnummer: 1, huisletter: "B", huisnummertoevoeging: "" }]) {
+      const exit = await runTestExit(findAddressDoc(CALLER, "Dam 1, Amsterdam", "id"), { route: (u) => (u.searchParams.get("fq")?.includes("straatnaam") ? docs() : docs(hit)) });
+      expect(failure(exit)).toContain("address not found");
+    }
+  });
+
+  test("a letter that does not exist: input error naming the number without it", async () => {
+    const plain = { weergavenaam: "Oudegracht 99, 3511AE Utrecht", huisnummer: 99, straatnaam: "Oudegracht", woonplaatsnaam: "Utrecht" };
+    const exit = await runTestExit(findAddressDoc(CALLER, "Oudegracht 99A, Utrecht", "id"), { route: (u) => (u.searchParams.get("fq")?.includes("huisletter") ? docs() : docs(plain)) });
+    const f = failure(exit) ?? "";
+    expect(f).toContain("address not found");
+    expect(f).toContain("no 99A");
+    expect(f).toContain("Oudegracht 99, 3511AE Utrecht");
+  });
+
+  test("ambiguity candidates: one per street and place, with the total", async () => {
+    const mk = (n: number, place: string) => ({ weergavenaam: `Dam 1, ${place}${n}`, huisnummer: 1, straatnaam: "Dam", woonplaatsnaam: `${place}${n}` });
+    const same = Array.from({ length: 3 }, (_, i) => ({ weergavenaam: `Dam 1B-0${i}, Goes`, huisnummer: 1, straatnaam: "Dam", woonplaatsnaam: "Goes", huisletter: "B", huisnummertoevoeging: `0${i}` }));
+    const exit = await runTestExit(findAddressDoc(CALLER, "Dam 1", "id"), {
+      route: () => json({ response: { numFound: 40, docs: [mk(1, "A"), mk(2, "B"), ...same] } }),
+    });
+    const f = failure(exit) ?? "";
+    expect(f).toContain("40 in all");
+    expect(f).toContain("Dam 1B-00, Goes");
+    expect(f).not.toContain("Dam 1B-01, Goes");
+  });
+
+  describe("an approximate hit must be the asked street and place", () => {
+    const hit = (o: Record<string, unknown>) => (u: URL) => (u.searchParams.get("fq")?.includes("straatnaam") ? docs() : docs({ huisnummer: 99, ...o }));
+    const run = (input: string, o: Record<string, unknown>) => runTestExit(findAddressDoc(CALLER, input, "id"), { route: hit(o) });
+
+    test("the same number in another street is refused without a hint: it is another object", async () => {
+      const exit = await run("Oudegrach 99, Utrecht", { weergavenaam: "Abstederdijk 99, 3582BK Utrecht", straatnaam: "Abstederdijk", woonplaatsnaam: "Utrecht", gemeentenaam: "Utrecht" });
+      const f = failure(exit) ?? "";
+      expect(f).toContain("address not found");
+      expect(f).not.toContain("Did you mean");
+    });
+
+    test("the free-text fallback asks the number and a typo-tolerant street", async () => {
+      await run("Oudegrach 99, Utrecht", { weergavenaam: "x", straatnaam: "Oudegracht", woonplaatsnaam: "Utrecht" });
+      const last = world().calls.at(-1)?.url ?? "";
+      const u = new URL(last);
+      expect(u.searchParams.get("q")).toBe("Oudegrach~ 99 Utrecht");
+      expect(u.searchParams.get("fq")).toBe('type:adres AND huisnummer:99 AND (woonplaatsnaam:"Utrecht" OR gemeentenaam:"Utrecht")');
+    });
+
+    test.each([
+      ["a near spelling of the street", "Oudegrach 99, Utrecht", { straatnaam: "Oudegracht", woonplaatsnaam: "Utrecht" }],
+      ["a street the asked name starts", "Oudegracht 99, Utrecht", { straatnaam: "Oudegracht Noordzijde", woonplaatsnaam: "Utrecht" }],
+      ["no accents or case", "súdwest 99, Heerenveen", { straatnaam: "Sudwest", woonplaatsnaam: "Heerenveen" }],
+      ["the place as gemeente", "Oudegracht 99, Utrecht", { straatnaam: "Oudegracht", woonplaatsnaam: "Vleuten", gemeentenaam: "Utrecht" }],
+    ])("%s answers, flagged", async (_n, input, o) => {
+      const f = await runTest(findAddressDoc(CALLER, input, "id"), { route: hit({ weergavenaam: "x", ...o }) });
+      expect(f.approx).toBe(true);
+    });
+
+    test("the right street in another place is refused", async () => {
+      const exit = await run("Oudegracht 99, Utrecht", { weergavenaam: "Oudegracht 99, Alkmaar", straatnaam: "Oudegracht", woonplaatsnaam: "Alkmaar", gemeentenaam: "Alkmaar" });
+      expect(failure(exit)).toContain("Did you mean Oudegracht 99, Alkmaar?");
+    });
+  });
+
+  test.each(["3511 99", "3511 99 Utrecht"])("'%s': a postcode needs its two letters, no request", async (input) => {
+    const exit = await runTestExit(findAddressDoc(CALLER, input, "id"), { route: () => docs() });
+    expect(failure(exit)).toContain("a postcode needs its two letters ('3511AB 99')");
+    expect(world().calls).toHaveLength(0);
+  });
+
+  test("'1-H' is a letter or a toevoeging: one query for both, the one that exists answers", async () => {
+    const f = await runTest(findAddressDoc(CALLER, "F.C. Dondersstraat 1-H, Amsterdam", "id"), { route: () => docs({ weergavenaam: "F.C. Dondersstraat 1-H, Amsterdam", huisnummer: 1, huisletter: "", huisnummertoevoeging: "H" }) });
+    expect(f).toMatchObject({ approx: false });
+    expect(fqOf()).toContain('(huisletter:"H" OR huisnummertoevoeging:"H")');
+    expect(fqOf()).not.toContain("-huisnummertoevoeging");
+    expect(world().calls).toHaveLength(1);
+  });
+
+  test("'1-H' that exists as letter and as toevoeging: ambiguous, both are listed", async () => {
+    const exit = await runTestExit(findAddressDoc(CALLER, "Dam 1-H, Goes", "id"), { route: () => docs({ weergavenaam: "Dam 1H, Goes", huisnummer: 1, huisletter: "H" }, { weergavenaam: "Dam 1-H, Goes", huisnummer: 1, huisnummertoevoeging: "H" }) });
+    const f = failure(exit) ?? "";
+    expect(f).toContain("matches several addresses");
+    expect(f).toContain("Dam 1H, Goes");
+    expect(f).toContain("Dam 1-H, Goes");
+  });
+
+  test.each([["Dam 1-1, Goes", "01"], ["Dam 1-01, Goes", "1"]])("%s is the stored toevoeging '%s' too: compared as numbers", async (input, stored) => {
+    const f = await runTest(findAddressDoc(CALLER, input, "id"), { route: () => docs({ weergavenaam: "Dam 1-x, Goes", huisnummer: 1, huisnummertoevoeging: stored }) });
+    expect(f.approx).toBe(false);
+  });
+
+  test("a letter that does not exist lists the distinct addresses that do, with the total", async () => {
+    const complex = Array.from({ length: 12 }, (_, i) => ({ weergavenaam: `Dam 1B-${String(i).padStart(2, "0")}, Goes`, huisnummer: 1, straatnaam: "Dam", woonplaatsnaam: "Goes", huisletter: "B", huisnummertoevoeging: String(i).padStart(2, "0") }));
+    const exit = await runTestExit(findAddressDoc(CALLER, "Dam 1B-99, Goes", "id"), { route: (u) => (u.searchParams.get("fq")?.includes("huisnummertoevoeging:(") || u.searchParams.get("fq")?.includes('huisnummertoevoeging:"99"') ? docs() : json({ response: { numFound: 40, docs: [...complex, complex[0]] } })) });
+    const f = failure(exit) ?? "";
+    expect(f).toContain("no 1B-99");
+    expect(f).toContain("Dam 1B-00, Goes");
+    expect(f).toContain("Dam 1B-09, Goes");
+    expect(f).not.toContain("Dam 1B-10, Goes");
+    expect(f).toContain("40 in all");
+  });
+
+  test.each(["Amsterdam", "Dam, Amsterdam", "3511AE", "GM0363"])("%s is no address: input error with the caller's hint for places", async (input) => {
+    const exit = await runTestExit(findAddressDoc(CALLER, input, "id", "For a place use pdok_locate."), { route: () => docs() });
+    expect(failure(exit)).toContain("no huisnummer");
+    expect(failure(exit)).toContain("For a place use pdok_locate.");
+    expect(world().calls).toHaveLength(0);
+  });
+
+  test("not found", async () => {
+    const exit = await runTestExit(findAddressDoc(CALLER, "Xyzzy 1, Nergens", "id"), { route: () => docs() });
+    expect(failure(exit)).toContain("address not found");
+  });
+
+  test.each([
+    ["0363200003761447", "nummeraanduiding_id:0363200003761447"],
+    ["0363010003761571", "adresseerbaarobject_id:0363010003761571"],
+    ["0363020000000001", "adresseerbaarobject_id:0363020000000001"],
+    ["0363030000000001", "adresseerbaarobject_id:0363030000000001"],
+  ])("BAG id %s: fq %s", async (id, fq) => {
+    const f = await runTest(findAddressDoc(CALLER, id, "id"), { route: () => docs({ weergavenaam: "nevenadres", adrestype: "nevenadres" }, DAM) });
+    expect(fqOf()).toBe(fq);
+    expect(f.doc.adrestype).toBe("hoofdadres");
+  });
+
+  test("a pand id is no address id", async () => {
+    const exit = await runTestExit(findAddressDoc(CALLER, "0363100012345678", "id"), { route: () => docs() });
+    expect(failure(exit)).toContain("is not an address id");
+    expect(world().calls).toHaveLength(0);
+  });
+
+  test("an upstream 500 fails", async () => {
+    const exit = await runDrivenExit(findAddressDoc(CALLER, "Dam 1, Amsterdam", "id"), { route: () => json({}, 500) });
+    expect(failure(exit)).toContain("UpstreamError");
   });
 });

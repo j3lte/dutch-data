@@ -1,6 +1,6 @@
 ---
 name: overheid-data
-description: Decide which Dutch government open data source or API answers a data need, and how to access it — routes to the cbs-data, politie-data, tweede-kamer, rechtspraak, wetten, rws, ndw and rdw skills when they cover it, otherwise finds the dataset in the data.overheid.nl catalog (~21 000 datasets, CKAN) with endpoint, license and access restrictions, and queries it through its own API (RDW Socrata sets, ArcGIS, PDOK OGC API/WFS, CSV). Covers PDOK/BAG/BRK, other RDW datasets, KNMI, Rijkswaterstaat, Luchtmeetnet, officiële publicaties, Woo, TenderNed, Rijksfinanciën, DUO, Kiesraad and raadsinformatie. Use whenever the user asks where/how to get Dutch government data ("is er open data over…", "welke API heeft…", "waar vind ik gegevens over laadpalen/bomen/parkeren", "kan ik waterstanden opvragen", "Woo-besluiten over…", "aanbestedingen van gemeente X", "gemeentegrenzen als GeoJSON", "zoek op data.overheid.nl"), or before writing code against an unfamiliar Dutch government source.
+description: Decide which Dutch government open data source or API answers a data need, and how to access it — routes to the cbs-data, politie-data, tweede-kamer, rechtspraak, wetten, rws, ndw, rdw and pdok (BAG, BRK) skills when they cover it, otherwise finds the dataset in the data.overheid.nl catalog (~21 000 datasets, CKAN) with endpoint, license and access restrictions, and queries it through its own API (RDW Socrata sets, ArcGIS, PDOK OGC API/WFS, CSV). Covers PDOK BGT/BRT, other RDW datasets, KNMI, Rijkswaterstaat, Luchtmeetnet, officiële publicaties, Woo, TenderNed, Rijksfinanciën, DUO, Kiesraad and raadsinformatie. Use whenever the user asks where/how to get Dutch government data ("is er open data over…", "welke API heeft…", "waar vind ik gegevens over laadpalen/bomen/parkeren", "kan ik waterstanden opvragen", "Woo-besluiten over…", "aanbestedingen van gemeente X", "gemeentegrenzen als GeoJSON", "zoek op data.overheid.nl"), or before writing code against an unfamiliar Dutch government source.
 ---
 
 # Overheid open data: welke bron, welke API?
@@ -107,9 +107,12 @@ paste a key into the chat. RDW needs no key (an app token would only raise the r
 ## Then
 
 - Boundary map file (GeoJSON/TopoJSON URL of gemeenten, provincies, wijken, buurten, other CBS regions) → `dutch_data_map`, not PDOK.
+- Address, building (BAG), kadastraal perceel (BRK) or which area a point lies in → the `pdok` skill (`pdok_address`,
+  `pdok_locate`, `pdok_parcel`, `pdok_features`), not `overheid_query`. Counts and groups over the BAG (panden per
+  bouwjaar in a gemeente) stay here.
 - Covered by a sibling → switch to its tools (cbs_* for cbs-data: CBS StatLine statistics; politie_* for
   politie-data: crime figures, wanted/missing persons; tk_* for tweede-kamer: votes, motions, MPs, parliamentary
-  papers; rechtspraak_* for rechtspraak: court rulings by ECLI); don't hand-roll queries against those APIs.
+  papers; rechtspraak_* for rechtspraak: court rulings by ECLI; pdok_* for pdok: one address, building or parcel); don't hand-roll queries against those APIs.
 - Otherwise use `overheid_query`; for protocols it doesn't speak (SRU, Luchtmeetnet, OpenBesluitvorming, Woo,
   TenderNed) call `api.basis` with `overheid_get` (`body` makes it a POST, e.g. Rijkswaterstaat's DD-API). Request patterns: [references/apis.md](references/apis.md).
 - Catalog query syntax, fields and quirks (for `overheid_ckan`): [references/catalogus.md](references/catalogus.md).

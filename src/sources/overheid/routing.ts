@@ -95,6 +95,7 @@ for (const b of BRONNEN) {
 }
 
 const PDOK = /pdok\.nl/;
+const BAG_BRK = /api\.pdok\.nl\/(kadaster\/(bag|brk-kadastrale-kaart)|bzk\/locatieserver)/;
 
 /** Sibling sources and PDOK, recognised by the access route; first match wins. */
 const BY_ACCESS: readonly [test: (t: Toegang) => boolean, bron: string][] = [
@@ -102,6 +103,7 @@ const BY_ACCESS: readonly [test: (t: Toegang) => boolean, bron: string][] = [
   [(t) => t.type === "cbs-odata", "cbs"],
   [(t) => Boolean(t.skill?.startsWith("tweede-kamer")), "tweede-kamer"],
   [(t) => t.type === "rechtspraak", "rechtspraak"],
+  [(t) => BAG_BRK.test(t.endpoint ?? ""), "bag-brk"],
   [(t) => PDOK.test(t.endpoint ?? ""), "pdok"],
 ];
 

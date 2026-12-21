@@ -45,7 +45,8 @@ describe("registry", () => {
     const text = instructions(cfg());
     for (const s of sources) {
       // rdw has no raw tool on purpose: a raw SoQL tool would bypass the plate-list guard; overheid_query is its passthrough
-      if (s.id === "dutch-data" || s.id === "rdw") continue;
+      // pdok has no raw tool: overheid_get reaches every PDOK URL
+      if (s.id === "dutch-data" || s.id === "rdw" || s.id === "pdok") continue;
       const raw = s.tools.filter((t) => t.raw).map((t) => t.name);
       expect([s.id, raw.length > 0]).toEqual([s.id, true]);
       for (const name of raw) expect(text).toContain(name);

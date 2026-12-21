@@ -1,0 +1,73 @@
+{
+  "response" : {
+    "numFound" : 7,
+    "start" : 0,
+    "maxScore" : 16.517326,
+    "numFoundExact" : true,
+    "docs" : [ {
+      "identificatie" : "PV27",
+      "provinciecode" : "PV27",
+      "type" : "provincie",
+      "provincienaam" : "Noord-Holland",
+      "weergavenaam" : "Provincie Noord-Holland",
+      "afstand" : 0.0
+    }, {
+      "identificatie" : "0363",
+      "provinciecode" : "PV27",
+      "type" : "gemeente",
+      "provincienaam" : "Noord-Holland",
+      "gemeentecode" : "0363",
+      "weergavenaam" : "Gemeente Amsterdam",
+      "gemeentenaam" : "Amsterdam",
+      "afstand" : 0.0
+    }, {
+      "identificatie" : "3594",
+      "provinciecode" : "PV27",
+      "woonplaatscode" : "3594",
+      "type" : "woonplaats",
+      "woonplaatsnaam" : "Amsterdam",
+      "provincienaam" : "Noord-Holland",
+      "gemeentecode" : "0363",
+      "weergavenaam" : "Amsterdam, Amsterdam, Noord-Holland",
+      "gemeentenaam" : "Amsterdam",
+      "afstand" : 0.0
+    }, {
+      "identificatie" : "ASD04-F-6685",
+      "kadastrale_grootte" : 9402,
+      "type" : "perceel",
+      "weergavenaam" : "Perceel Amsterdam (ASD04) F 6685",
+      "afstand" : 0.0
+    }, {
+      "wijknaam" : "Burgwallen-Nieuwe Zijde",
+      "identificatie" : "WK0363AD",
+      "provinciecode" : "PV27",
+      "type" : "wijk",
+      "provincienaam" : "Noord-Holland",
+      "wijkcode" : "WK0363AD",
+      "gemeentecode" : "0363",
+      "weergavenaam" : "Burgwallen-Nieuwe Zijde Amsterdam",
+      "gemeentenaam" : "Amsterdam",
+      "afstand" : 0.0
+    }, {
+      "wijknaam" : "Burgwallen-Nieuwe Zijde",
+      "identificatie" : "BU0363AD05",
+      "provinciecode" : "PV27",
+      "type" : "buurt",
+      "provincienaam" : "Noord-Holland",
+      "wijkcode" : "WK0363AD",
+      "buurtnaam" : "Nieuwe Kerk e.o.",
+      "gemeentecode" : "0363",
+      "weergavenaam" : "Nieuwe Kerk e.o. Amsterdam",
+      "gemeentenaam" : "Amsterdam",
+      "buurtcode" : "BU0363AD05",
+      "afstand" : 0.0
+    }, {
+      "identificatie" : "11",
+      "waterschapsnaam" : "Waterschap Amstel, Gooi en Vecht",
+      "type" : "waterschap",
+      "waterschapscode" : "11",
+      "weergavenaam" : "Waterschap Amstel, Gooi en Vecht",
+      "afstand" : 0.0
+    } ]
+  }
+}

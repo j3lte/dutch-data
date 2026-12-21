@@ -1348,5 +1348,57 @@
     "eerste_tool": [
       "rdw_fleet_count"
     ]
+  },
+  {
+    "id": "route-131",
+    "vraag": "Wat is het bouwjaar en de oppervlakte van Dam 1 in Amsterdam?",
+    "skills": [
+      "pdok"
+    ],
+    "eerste_tool": [
+      "pdok_address"
+    ]
+  },
+  {
+    "id": "route-132",
+    "vraag": "Welk kadastraal perceel ligt onder Stationsplein 9 in Arnhem en hoe groot is het?",
+    "skills": [
+      "pdok"
+    ],
+    "eerste_tool": [
+      "pdok_parcel"
+    ]
+  },
+  {
+    "id": "route-133",
+    "vraag": "Ik heb de GPS-positie 51.9244, 4.4777: in welke wijk en buurt van Rotterdam staat dat punt?",
+    "skills": [
+      "pdok"
+    ],
+    "eerste_tool": [
+      "pdok_locate"
+    ]
+  },
+  {
+    "id": "route-134",
+    "vraag": "Welke panden van voor 1900 staan er binnen 80 meter van Grote Markt 1 in Groningen?",
+    "skills": [
+      "pdok"
+    ],
+    "eerste_tool": [
+      "pdok_features"
+    ]
+  },
+  {
+    "id": "route-135",
+    "vraag": "Op welk perceel staat het adres Oudegracht 10A in Utrecht, en welke gemeente en buurt hoort erbij?",
+    "skills": [
+      "pdok"
+    ],
+    "eerste_tool": [
+      "pdok_parcel",
+      "pdok_locate",
+      "pdok_address"
+    ]
   }
 ]
