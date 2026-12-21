@@ -1,0 +1,92 @@
+[
+  {
+    "id": "woo-raak-01",
+    "vraag": "Wat heeft de provincie Gelderland openbaar gemaakt na informatieverzoeken over de wolf?",
+    "verwacht": "woo",
+    "soort": "raak"
+  },
+  {
+    "id": "woo-raak-02",
+    "vraag": "Is er een besluit op een informatieverzoek over de coronavaccins, en wat staat erin over de prijsafspraken?",
+    "verwacht": "woo",
+    "soort": "raak"
+  },
+  {
+    "id": "woo-raak-03",
+    "vraag": "Zoek de beslisnota die het ministerie van Financiën bij de afschaffing van de salderingsregeling heeft vrijgegeven.",
+    "verwacht": "woo",
+    "soort": "raak"
+  },
+  {
+    "id": "woo-raak-04",
+    "vraag": "Welke ministeries hebben de meeste openbaarmakingsbesluiten over Schiphol op het landelijke platform staan?",
+    "verwacht": "woo",
+    "soort": "raak"
+  },
+  {
+    "id": "woo-raak-05",
+    "vraag": "Lees voor mij het onderzoeksrapport over de brugstremmingen dat Rijkswaterstaat heeft gepubliceerd en vat de conclusies samen.",
+    "verwacht": "woo",
+    "soort": "raak"
+  },
+  {
+    "id": "woo-raak-06",
+    "vraag": "What did the Dutch government release about the childcare benefits scandal under its freedom of information law?",
+    "verwacht": "woo",
+    "soort": "raak"
+  },
+  {
+    "id": "woo-raak-07",
+    "vraag": "Welke convenanten met woningcorporaties zijn er als document openbaar gemaakt door gemeenten?",
+    "verwacht": "woo",
+    "soort": "raak"
+  },
+  {
+    "id": "woo-raak-08",
+    "vraag": "Hoeveel documenten over PFAS zijn er per soort bestuursorgaan vrijgegeven sinds 2025?",
+    "verwacht": "woo",
+    "soort": "raak"
+  },
+  {
+    "id": "woo-raak-09",
+    "vraag": "Staat het adviesrapport van de Raad voor het openbaar bestuur over burgerberaden ergens als pdf?",
+    "verwacht": "woo",
+    "soort": "raak"
+  },
+  {
+    "id": "woo-raak-10",
+    "vraag": "Welke e-mails en memo's zijn vrijgegeven over de komst van een asielzoekerscentrum in Ter Apel?",
+    "verwacht": "woo",
+    "soort": "raak"
+  },
+  {
+    "id": "woo-bijna-01",
+    "vraag": "Welke moties over de uitvoering van de Wet open overheid zijn door de Kamer aangenomen?",
+    "verwacht": "tweede-kamer",
+    "soort": "bijna"
+  },
+  {
+    "id": "woo-bijna-02",
+    "vraag": "Binnen welke termijn moet een bestuursorgaan volgens de Wet open overheid beslissen?",
+    "verwacht": "wetten",
+    "soort": "bijna"
+  },
+  {
+    "id": "woo-bijna-03",
+    "vraag": "Welke omgevingsvergunningen zijn deze week in het Gemeenteblad van Haarlem gepubliceerd?",
+    "verwacht": "bekendmakingen",
+    "soort": "bijna"
+  },
+  {
+    "id": "woo-bijna-04",
+    "vraag": "Hoe oordeelt de Raad van State over het weigeren van informatie vanwege persoonlijke beleidsopvattingen?",
+    "verwacht": "rechtspraak",
+    "soort": "bijna"
+  },
+  {
+    "id": "woo-bijna-05",
+    "vraag": "Kun je een nette brief voor me opstellen waarin ik bij mijn gemeente om documenten vraag?",
+    "verwacht": null,
+    "soort": "bijna"
+  }
+]
