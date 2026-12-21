@@ -100,7 +100,7 @@ describe("tenderned_search", () => {
   });
 
   test("a period before mid-2021, or without a start, carries the coverage note", async () => {
-    for (const input of [{ van: "2015" }, { van: "2021-06" }, { tot: "2019" }]) {
+    for (const input of [{ van: "2015" }, { van: "2021-06" }, { tot: "2019" }, { tot: "2021-07-01" }]) {
       const { out } = await call("tenderned_search", input, baseRoute);
       expect(JSON.stringify(out.notes)).toContain("complete from about mid-2021 (2021-07-01)");
     }

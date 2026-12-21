@@ -79,9 +79,9 @@ function notes(i: SearchInput, total: number, shown: number, resolved: Resolved 
   const out = [...(resolved?.notes ?? [])];
   const reach = MAX_PAGES * i.limit;
   const period = rangeOf(i.van, i.tot, "van", "tot");
-  // no start: the period still ends before full coverage when `tot` does
-  const early = period.van === undefined && period.tot !== undefined && period.tot < COVERAGE_FROM;
-  out.push(...coverageNotes(early ? "" : period.van, false));
+  // no start: the whole history up to `tot` (inclusive) counts, so a `tot` up to the first fully covered day is early too
+  const early = period.van === undefined && period.tot !== undefined && period.tot <= COVERAGE_FROM;
+  out.push(...(early ? coverageNotes(undefined, true) : coverageNotes(period.van, false)));
   const end = (i.pagina - 1) * i.limit + shown;
   if (total > end && end < reach) out.push(`${total - end} more: pagina ${i.pagina + 1}`);
   else if (total > end) out.push(`only the first ${reach} of ${total} are reachable; narrow the filters`);
