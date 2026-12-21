@@ -65,10 +65,11 @@ Each source's file has a budget. The budgets add up to 945 MB of stored bodies.
 | `lucht_now` measurement and LKI windows | 10 minutes | One nationwide window per kind (measurements, LKI) under one fixed key, shared by every caller; stale up to 3 hours, also across the change of the hour. An empty answer is not stored |
 | `lucht_series` blocks | 1 day, blocks ending within the last day: 10 minutes | Fixed 7-day blocks: a block that ended more than a day ago keeps 1 day; a block that ends within the last day, or has not ended yet, 10 minutes |
 | `lucht_forecast` | 30 minutes | Per point (4 decimals) and formula; stale up to 3 hours |
-| `tenderned_search` | 15 minutes | Per query; TenderNed sends `Cache-Control: no-cache`, so there is nothing to validate against |
-| `tenderned_count` | 1 hour | One entry per group |
+| `tenderned_search` | 15 minutes | Per query; TenderNed sends `Cache-Control: no-cache`, so there is nothing to validate against. Stale at most 1 hour: descriptions can hold contact details |
+| `tenderned_count` | 1 hour | One entry per group; stale at most 1 hour |
 | `tenderned_buyers`, buyer name lookups | 1 day | |
-| `tenderned_tender` detail, notice text, documents, related notices | 1 day | Published notices do not change: a correction is a new notice (REC, AAW) |
+| `tenderned_tender` detail and notice | 1 hour | Can hold data about people. Of a notice only the amounts, winners and text without contact details are stored, never the HTML. Stale at most 1 hour |
+| `tenderned_tender` documents, related notices | 1 day | Published notices do not change: a correction is a new notice (REC, AAW) |
 | `bekendmakingen_search` results | 15 minutes | Per query. Stale at most 1 hour: records can name persons |
 | `bekendmakingen_search` with `groepeerOp` (counts) | 1 hour | Stale at most 1 hour |
 | `bekendmakingen_text` | 1 hour | Publication text and metadata; stale at most 1 hour (a stale limit below the TTL cuts the entry's life) |
