@@ -1,0 +1,129 @@
+---
+name: rdw
+description: "Dutch vehicle registry and parking data from the RDW (rdw_* tools): what a kenteken (licence plate) belongs to (make, model, colour, first registration, mass, fuel, emissions, APK expiry), APK inspection history, defects and open recall actions of one vehicle, counts of registered vehicles by make, model, year, colour or fuel (never lists of plates), and parking garages, park-and-ride and parking areas per gemeente with capacity, charging points and height. Use whenever the user asks about cars, plates or parking in the Netherlands, even when RDW isn't named (\"welke auto is kenteken GTZ-35-H\", \"wanneer moet mijn APK verlopen\", \"is er een terugroepactie\", \"hoeveel Tesla's zijn er in Nederland\", \"hoeveel elektrische auto's\", \"parkeergarages in Utrecht\", \"how many electric cars drive in the Netherlands\", \"look up this licence plate\"). Not for car ownership or sales statistics per gemeente (cbs-data), traffic jams (ndw), road accidents (rws) or other RDW datasets (overheid-data)."
+---
+
+# RDW (rdw)
+
+Source: RDW open data on `opendata.rdw.nl` (Socrata): the vehicle register (about 17 million vehicles), fuel and body
+data, APK inspections, defects and recalls, and the national parking registry. Refreshed daily. Public domain,
+no key; an optional app token (`RDW_APP_TOKEN`) raises the request limit of these tools.
+
+Never quote figures from memory — query them.
+
+## Data access: MCP tools first, direct API as fallback
+
+1. **Use the tools** of the `dutch-data` MCP server. The tools are named here as the server names them (for
+   example `cbs_query`); your client may show them with its own prefix in front. They resolve regions and
+   periods, page, cache, and keep results small.
+2. **The tools don't cover the question:** `overheid_query` with the RDW dataset id (skill `overheid-data`).
+3. **No tools, or a tool keeps failing** on an upstream error that other input doesn't fix: say so, then query the
+   public API yourself with what you have (a web fetch tool, `curl`). "Direct API fallback" at the end of this
+   skill lists endpoints and ready-to-run requests. Keep requests small (a row limit, only the fields you need,
+   filters), respect the rate limits, and cite the URL you used.
+4. Never answer from memory.
+
+Connect the server:
+- Claude Code: `/plugin marketplace add j3lte/dutch-data`, then `/plugin install dutch-data@dutch-data`
+- Other MCP clients (Claude Desktop, Cursor, Codex, Gemini CLI, …): `bunx --bun @j3lte/dutch-data mcp`
+  (or `npx -y @j3lte/dutch-data mcp`)
+- claude.ai, ChatGPT and other web clients: the URL of a self-hosted server
+- Setup per client: https://github.com/j3lte/dutch-data/blob/main/docs/clients.md
+
+## When to use
+
+- What is this kenteken (make, model, fuel, APK expiry) → `rdw_vehicle` `kentekens`
+- APK history, defects found, open recall → `rdw_apk` `kenteken`
+- How many cars of a make, model, colour or year; most popular makes → `rdw_fleet_count` (dataset `voertuigen`)
+- How many diesel, petrol, hybrid or electric vehicles → `rdw_fleet_count` dataset `brandstof` (fuel of all vehicle
+  kinds, no `voertuigsoort`); electric cars → dataset `voertuigen` with `zonderVerbrandingsmotor` + `voertuigsoort:
+  Personenauto`
+- Parking garages, P+R, paid or permit areas, charging points, max height in a gemeente → `rdw_parking`
+- Not this source: car ownership or sales per gemeente, buurt or year → `cbs-data`; traffic jams or roadworks now →
+  `ndw`; registered road accidents → `rws`; other RDW datasets (erkende bedrijven, tarieven) → `overheid-data` with
+  `overheid_query` (dataset id or catalog name)
+
+## Tools
+
+| Need | Tool | Key arguments |
+|---|---|---|
+| Vehicles by plate (up to 5) | `rdw_vehicle` | `kentekens`, `assen`, `alles` |
+| APK history, defects, recalls of one plate | `rdw_apk` | `kenteken`, `max` |
+| Grouped counts, never plates | `rdw_fleet_count` | `dataset` (voertuigen, brandstof), `groupBy` (up to 2), filters, `top` |
+| Parking areas and garages of a gemeente | `rdw_parking` | `gemeente`, `soort`, `limit`, `ookBeeindigd` |
+
+There is no raw tool: for any other RDW dataset use `overheid_query` (skill `overheid-data`).
+
+## Workflow
+
+1. A plate: pass it as the user wrote it (dashes and case do not matter) to `rdw_vehicle`; add `rdw_apk` for
+   inspections and recalls. Plates not found come back in `nietGevonden`.
+2. A count: call `rdw_fleet_count` with a `groupBy` first when you do not know RDW's spelling of a value (merk,
+   handelsbenaming, kleur), then repeat with the exact value as a filter.
+3. Fuel questions use dataset `brandstof`; make and model questions use dataset `voertuigen`. They cannot be combined
+   in one call.
+4. Parking: `rdw_parking` with the gemeente name (a wrong name returns the closest names). Default `soort` is `garage`.
+5. Answer with the figure and the `bron` dataset page, and say that the register is a snapshot of today.
+
+## Interpreting results
+
+- `rdw_vehicle`: one object per plate with uniform keys (`null` = RDW has no value). `brandstoffen` has one entry per
+  fuel (a plug-in hybrid has two); the unit is in the key: `catalogusprijsEur`, `massaLedigKg`, `massaRijklaarKg`,
+  `cilinderinhoudCc`, axle `spoorbreedteCm`, `afstandTotVolgendeAsCm`, `aslastWettelijkKg`; `vervaldatumApk` is the
+  current expiry only (the history is in `rdw_apk`).
+  `alles: true` adds every other registered field as `velden`.
+- `rdw_apk`: `keuringen`, `gebreken` and `terugroepacties` newest first. `nietGevonden: true` means no row in any of the
+  datasets for that plate.
+- `rdw_fleet_count`: `groepen` largest first (years chronological); `totaal` is the sum of the groups and null when the
+  list was cut (`afgekapt`). `request` is the exact Socrata URL used: cite it. Group values are RDW's own spelling and
+  can be reused as filters.
+- `rdw_parking`: one row per area with `capaciteit`, `laadpunten` (charging points), `maxHoogteCm`, `lat`/`lon`
+  (garages), `exploitant` and `actief`. `gemeente` says which areamanagerid was matched.
+
+## Gotchas
+
+- **Dataset `brandstof` covers all vehicle kinds** (cars, trucks, motorcycles, tractors) and has no `voertuigsoort`,
+  so "how many electric cars" cannot be answered there. Use `voertuigen` + `zonderVerbrandingsmotor` + `voertuigsoort:
+  Personenauto`.
+- **Fuel × make cannot be combined.** Fuel lives in a dataset without make or model, and Socrata has no join. Such a
+  call is refused. For electric cars per make use `rdw_fleet_count` on `voertuigen` with `voertuigsoort: Personenauto`
+  and `zonderVerbrandingsmotor: true`: vehicles with neither engine capacity nor cylinder count. That is a proxy for
+  battery-electric and fuel cell cars, not a fuel field, and only meaningful per vehicle kind (trailers and some
+  tractors have no engine data either): without `voertuigsoort` the call is refused.
+- **`Elektriciteit` includes hybrids, and the hybrid class sits on every fuel row of a hybrid.** A plug-in hybrid has an
+  Elektriciteit row and a Benzine row, both with `OVC-HEV`. So `hybride` (as filter or `groupBy`) implies brandstof
+  Elektriciteit unless you set or group by `brandstof`; that counts on Elektriciteit, which is one row per vehicle (the tool adds it and says so in `filters` and
+  `noot`). Pure battery-electric = Elektriciteit + `hybride: geen`; `OVC-HEV` is plug-in, `NOVC-HEV` full hybrid.
+  Without a hybrid class, a vehicle with two fuels counts once per fuel.
+- **Spelling as RDW stores it:** `merk` is uppercase (`TESLA`, `MERCEDES-BENZ`, `VOLKSWAGEN`), `handelsbenaming`
+  uppercase and filtered as a prefix (`MODEL` matches MODEL 3 and MODEL Y), `voertuigsoort` is `Personenauto`,
+  `Bedrijfsauto`, `Motorfiets`, `Bromfiets`, `Aanhangwagen`.
+- **Privacy: no plate lists.** The tools look up plates the user gives and count vehicles; they never list plates by
+  make, colour or owner. Do not work around this with `overheid_query`.
+- **Parking:** `gemeente` is the area manager as RDW lists it, and ids are unique per manager, not nationwide.
+  Operator garages (Q-Park, Interparking) sit under the operator's areamanagerid (e.g. 2449) with the gemeente id as
+  areaid prefix (`344_P2`); `exploitant` names the operator. The
+  garage coordinates (`garagesGeo`) were last updated 2025-03: newer garages can be missing. Ended areas are left out
+  unless `ookBeeindigd`.
+- Counts over the whole register can take up to a minute when the server is slow; the tools wait for it.
+
+## Direct API fallback
+
+Only when the tools are unavailable (see "Data access" above). Socrata SODA, keyless (an `X-App-Token` header is
+optional). Plates are stored uppercase without dashes; every value comes back as a string.
+
+| Need | Request |
+|---|---|
+| Vehicle by plate | `https://opendata.rdw.nl/resource/m9d7-ebf2.json?kenteken=GTZ35H` |
+| Fuel and emissions of that plate | `https://opendata.rdw.nl/resource/8ys7-d773.json?kenteken=GTZ35H` |
+| Teslas per first-registration year | `https://opendata.rdw.nl/resource/m9d7-ebf2.json?$select=date_extract_y(datum_eerste_toelating_dt) as jaar,count(*) as aantal&$where=merk='TESLA' AND voertuigsoort='Personenauto'&$group=jaar&$order=jaar` |
+| Electric registrations by hybrid class | `https://opendata.rdw.nl/resource/8ys7-d773.json?$select=klasse_hybride_elektrisch_voertuig,count(*) as aantal&$where=brandstof_omschrijving='Elektriciteit'&$group=klasse_hybride_elektrisch_voertuig` |
+| Current APK expiry of a plate (not the history) | `https://opendata.rdw.nl/resource/vkij-7mwc.json?kenteken=GTZ35H` |
+| APK inspection history of a plate (empty until the first APK) | `https://opendata.rdw.nl/resource/sgfe-77wx.json?kenteken=GTZ35H&$order=meld_datum_door_keuringsinstantie%20DESC&$limit=20` |
+| Parking: gemeente id by name | `https://opendata.rdw.nl/resource/2uc2-nnv3.json?$where=areamanagerdesc like 'Utrecht%'` |
+| Parking: garages with coordinates | `https://opendata.rdw.nl/resource/t5pc-eb34.json?$where=starts_with(areaid,'344_')` |
+
+- Encode the query (`curl -G --data-urlencode`). Never use a leading wildcard (`like '%x%'`) or an ungrouped count
+  on `m9d7-ebf2`: both scan 17 million rows and take a minute or more.
+- A wrong column name is a 400 `query.soql.no-such-column`; Socrata has no joins.
+- Cite the dataset page `https://opendata.rdw.nl/d/<id>`.

@@ -1034,9 +1034,10 @@
     "id": "route-102",
     "vraag": "Hoeveel voertuigen van het merk Volvo met elektriciteit als brandstof staan er in het RDW-register?",
     "skills": [
-      "overheid-data"
+      "rdw"
     ],
     "eerste_tool": [
+      "rdw_fleet_count",
       "overheid_query",
       "overheid_route"
     ]
@@ -1305,6 +1306,47 @@
     "skills": [],
     "eerste_tool": [
       "dutch_data_map"
+    ]
+  },
+  {
+    "id": "route-127",
+    "vraag": "Welke auto is dit: kenteken GTZ-35-H? Merk, type en brandstof graag.",
+    "skills": [
+      "rdw"
+    ],
+    "eerste_tool": [
+      "rdw_vehicle"
+    ]
+  },
+  {
+    "id": "route-128",
+    "vraag": "Wanneer verloopt de APK van kenteken GTZ-35-H, en is er een openstaande terugroepactie?",
+    "skills": [
+      "rdw"
+    ],
+    "eerste_tool": [
+      "rdw_apk",
+      "rdw_vehicle"
+    ]
+  },
+  {
+    "id": "route-129",
+    "vraag": "Welke parkeergarages zijn er in Utrecht en hoeveel laadpunten hebben ze?",
+    "skills": [
+      "rdw"
+    ],
+    "eerste_tool": [
+      "rdw_parking"
+    ]
+  },
+  {
+    "id": "route-130",
+    "vraag": "How many Tesla passenger cars are registered in the Netherlands, per year of first registration?",
+    "skills": [
+      "rdw"
+    ],
+    "eerste_tool": [
+      "rdw_fleet_count"
     ]
   }
 ]

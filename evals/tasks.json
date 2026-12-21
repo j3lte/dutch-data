@@ -840,6 +840,7 @@
     "id": "task-ovh-01",
     "vraag": "According to the RDW open vehicle register, how many Tesla passenger cars with a first admission date (datum eerste toelating) in 2019 are registered?",
     "skills": [
+      "rdw",
       "overheid-data"
     ],
     "expect": {
@@ -854,6 +855,7 @@
         }
       ],
       "tools": [
+        "rdw_fleet_count",
         "overheid_query",
         "overheid_get"
       ]
@@ -877,6 +879,7 @@
     "id": "task-ovh-02",
     "vraag": "Van welk automerk staan in het kentekenregister van de RDW de meeste personenauto's die in 2020 voor het eerst zijn toegelaten, en om hoeveel auto's gaat het?",
     "skills": [
+      "rdw",
       "overheid-data"
     ],
     "expect": {
@@ -890,6 +893,7 @@
         }
       ],
       "tools": [
+        "rdw_fleet_count",
         "overheid_query",
         "overheid_get"
       ]
@@ -1314,6 +1318,7 @@
     "id": "task-ovh-04",
     "vraag": "Welke kleur komt het vaakst voor bij de Tesla-personenauto's in het kentekenregister van de RDW, en hoeveel van die auto's hebben die kleur?",
     "skills": [
+      "rdw",
       "overheid-data"
     ],
     "expect": {
@@ -1327,6 +1332,7 @@
         }
       ],
       "tools": [
+        "rdw_fleet_count",
         "overheid_query",
         "overheid_get"
       ]

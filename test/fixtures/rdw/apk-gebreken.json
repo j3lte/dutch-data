@@ -1,0 +1,102 @@
+[
+  {
+    "kenteken": "00BBL8",
+    "soort_erkenning_keuringsinstantie": "AZ",
+    "meld_datum_door_keuringsinstantie": "20260123",
+    "meld_tijd_door_keuringsinstantie": "1223",
+    "gebrek_identificatie": "AC4",
+    "soort_erkenning_omschrijving": "APK Zware voertuigen",
+    "aantal_gebreken_geconstateerd": "1",
+    "meld_datum_door_keuringsinstantie_dt": "2026-01-23T12:23:00.000"
+  },
+  {
+    "kenteken": "00BBL8",
+    "soort_erkenning_keuringsinstantie": "AZ",
+    "meld_datum_door_keuringsinstantie": "20260123",
+    "meld_tijd_door_keuringsinstantie": "1223",
+    "gebrek_identificatie": "030",
+    "soort_erkenning_omschrijving": "APK Zware voertuigen",
+    "aantal_gebreken_geconstateerd": "1",
+    "meld_datum_door_keuringsinstantie_dt": "2026-01-23T12:23:00.000"
+  },
+  {
+    "kenteken": "00BBL8",
+    "soort_erkenning_keuringsinstantie": "AZ",
+    "meld_datum_door_keuringsinstantie": "20260123",
+    "meld_tijd_door_keuringsinstantie": "1223",
+    "gebrek_identificatie": "431",
+    "soort_erkenning_omschrijving": "APK Zware voertuigen",
+    "aantal_gebreken_geconstateerd": "1",
+    "meld_datum_door_keuringsinstantie_dt": "2026-01-23T12:23:00.000"
+  },
+  {
+    "kenteken": "00BBL8",
+    "soort_erkenning_keuringsinstantie": "AZ",
+    "meld_datum_door_keuringsinstantie": "20260123",
+    "meld_tijd_door_keuringsinstantie": "1223",
+    "gebrek_identificatie": "522",
+    "soort_erkenning_omschrijving": "APK Zware voertuigen",
+    "aantal_gebreken_geconstateerd": "2",
+    "meld_datum_door_keuringsinstantie_dt": "2026-01-23T12:23:00.000"
+  },
+  {
+    "kenteken": "00BBL8",
+    "soort_erkenning_keuringsinstantie": "AZ",
+    "meld_datum_door_keuringsinstantie": "20260123",
+    "meld_tijd_door_keuringsinstantie": "1223",
+    "gebrek_identificatie": "589",
+    "soort_erkenning_omschrijving": "APK Zware voertuigen",
+    "aantal_gebreken_geconstateerd": "1",
+    "meld_datum_door_keuringsinstantie_dt": "2026-01-23T12:23:00.000"
+  },
+  {
+    "kenteken": "00BBL8",
+    "soort_erkenning_keuringsinstantie": "AZ",
+    "meld_datum_door_keuringsinstantie": "20250129",
+    "meld_tijd_door_keuringsinstantie": "1700",
+    "gebrek_identificatie": "295",
+    "soort_erkenning_omschrijving": "APK Zware voertuigen",
+    "aantal_gebreken_geconstateerd": "2",
+    "meld_datum_door_keuringsinstantie_dt": "2025-01-29T17:00:00.000"
+  },
+  {
+    "kenteken": "00BBL8",
+    "soort_erkenning_keuringsinstantie": "AZ",
+    "meld_datum_door_keuringsinstantie": "20250129",
+    "meld_tijd_door_keuringsinstantie": "1700",
+    "gebrek_identificatie": "475",
+    "soort_erkenning_omschrijving": "APK Zware voertuigen",
+    "aantal_gebreken_geconstateerd": "1",
+    "meld_datum_door_keuringsinstantie_dt": "2025-01-29T17:00:00.000"
+  },
+  {
+    "kenteken": "00BBL8",
+    "soort_erkenning_keuringsinstantie": "AZ",
+    "meld_datum_door_keuringsinstantie": "20250129",
+    "meld_tijd_door_keuringsinstantie": "1700",
+    "gebrek_identificatie": "AC4",
+    "soort_erkenning_omschrijving": "APK Zware voertuigen",
+    "aantal_gebreken_geconstateerd": "1",
+    "meld_datum_door_keuringsinstantie_dt": "2025-01-29T17:00:00.000"
+  },
+  {
+    "kenteken": "00BBL8",
+    "soort_erkenning_keuringsinstantie": "AZ",
+    "meld_datum_door_keuringsinstantie": "20240126",
+    "meld_tijd_door_keuringsinstantie": "1604",
+    "gebrek_identificatie": "589",
+    "soort_erkenning_omschrijving": "APK Zware voertuigen",
+    "aantal_gebreken_geconstateerd": "1",
+    "meld_datum_door_keuringsinstantie_dt": "2024-01-26T16:04:00.000"
+  },
+  {
+    "kenteken": "00BBL8",
+    "soort_erkenning_keuringsinstantie": "AZ",
+    "meld_datum_door_keuringsinstantie": "20240126",
+    "meld_tijd_door_keuringsinstantie": "1604",
+    "gebrek_identificatie": "AC4",
+    "soort_erkenning_omschrijving": "APK Zware voertuigen",
+    "aantal_gebreken_geconstateerd": "1",
+    "meld_datum_door_keuringsinstantie_dt": "2024-01-26T16:04:00.000"
+  }
+]

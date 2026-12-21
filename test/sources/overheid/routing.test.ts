@@ -93,7 +93,7 @@ describe("routing", () => {
       const text = JSON.stringify(b);
       expect(text).not.toContain("bun ");
       expect(text).not.toContain(".ts ");
-      if (b.skill) expect(b.skill.tools).toMatch(/^(cbs|politie|tk|rechtspraak)_\*$/);
+      if (b.skill) expect(b.skill.tools).toMatch(/^(cbs|politie|tk|rechtspraak|rdw)_\*$/);
     }
   });
   test("bronView has one key set for every source", () => {
@@ -120,7 +120,7 @@ describe("advise", () => {
     expect(advise(route("uitspraken van de hoge raad over witwassen"), [], [])[0]).toStartWith("Gedekt door skill rechtspraak (tools rechtspraak_*)");
   });
   test("a queryable catalog hit gets overheid_query calls; no hits a search tip", () => {
-    const hit = hitView(toHit({ name: "rdw-x", title: "x", identifier: "https://opendata.rdw.nl/api/views/m9d7-ebf2" }));
+    const hit = hitView(toHit({ name: "rdw-x", title: "x", identifier: "https://opendata.rdw.nl/api/views/abcd-ef12" }));
     const tips = advise([], [hit], []);
     expect(tips[0]).toContain('overheid_query {dataset: "rdw-x", schema: true}');
     expect(advise([], [], ["BRP is niet open"]).join("\n")).toContain("overheid_search_datasets");
@@ -185,6 +185,12 @@ describe("classify", () => {
     expect(classify({ name: "x" }).type).toBe("onbekend");
     const geo = toHit({ name: "x", title: "x", organization: "nationaalgeoregister-nl", res_format: [`${FT}WFS_SRVC`], res_url: ["https://geo.rijkswaterstaat.nl/wfs"] });
     expect(bronVoor(geo)).toBeUndefined(); // NGR ≠ PDOK
+  });
+  test("RDW datasets the rdw tools read name those tools; other RDW sets do not", () => {
+    const pinned = classify({ name: "rdw-x", title: "x", identifier: "https://opendata.rdw.nl/api/views/m9d7-ebf2" });
+    expect(pinned).toEqual({ type: "socrata", endpoint: "https://opendata.rdw.nl/resource/m9d7-ebf2.json", tabel: "m9d7-ebf2", skill: "rdw: rdw_vehicle, rdw_fleet_count, rdw_apk, rdw_parking" });
+    const other = classify({ name: "rdw-y", title: "y", identifier: "https://opendata.rdw.nl/api/views/aaaa-bbbb" });
+    expect(other).toMatchObject({ type: "socrata", tabel: "aaaa-bbbb", skill: null });
   });
   test("Rechtspraak and Tweede Kamer datasets → sibling tools", () => {
     const d = {

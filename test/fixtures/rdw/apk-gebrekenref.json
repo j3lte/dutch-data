@@ -1,0 +1,49 @@
+[
+  {
+    "gebrek_identificatie": "030",
+    "ingangsdatum_gebrek": "20170401",
+    "gebrek_artikel_nummer": "5.*.1",
+    "gebrek_omschrijving": "Kentekenplaat; letter/cijfers niet goed leesbaar",
+    "ingangsdatum_gebrek_dt": "2017-04-01T00:00:00.000"
+  },
+  {
+    "gebrek_identificatie": "295",
+    "ingangsdatum_gebrek": "20170401",
+    "gebrek_artikel_nummer": "5.*.31",
+    "gebrek_omschrijving": "Luchtlekkage reminrichting",
+    "ingangsdatum_gebrek_dt": "2017-04-01T00:00:00.000"
+  },
+  {
+    "gebrek_identificatie": "431",
+    "ingangsdatum_gebrek": "20170401",
+    "gebrek_artikel_nummer": "5.*.48",
+    "gebrek_omschrijving": "Opspatafscherming ontbreekt",
+    "ingangsdatum_gebrek_dt": "2017-04-01T00:00:00.000"
+  },
+  {
+    "gebrek_identificatie": "475",
+    "ingangsdatum_gebrek": "20170401",
+    "gebrek_artikel_nummer": "5.*.55",
+    "gebrek_omschrijving": "Achterlicht werkt niet (goed)",
+    "ingangsdatum_gebrek_dt": "2017-04-01T00:00:00.000"
+  },
+  {
+    "gebrek_identificatie": "522",
+    "ingangsdatum_gebrek": "20170401",
+    "gebrek_artikel_nummer": "5.*.56",
+    "gebrek_omschrijving": "Licht- donkerscheiding dimlicht onduidelijk",
+    "ingangsdatum_gebrek_dt": "2017-04-01T00:00:00.000"
+  },
+  {
+    "gebrek_identificatie": "589",
+    "ingangsdatum_gebrek": "20170401",
+    "gebrek_artikel_nummer": "5.*.55",
+    "gebrek_omschrijving": "(Zij-)markeringslicht werkt niet (goed)",
+    "ingangsdatum_gebrek_dt": "2017-04-01T00:00:00.000"
+  },
+  {
+    "gebrek_identificatie": "AC4",
+    "gebrek_artikel_nummer": "AC4",
+    "gebrek_omschrijving": "Stuur- of fuseekogel met slijtage kleiner of gelijk 1,0 mm"
+  }
+]

@@ -1,0 +1,62 @@
+[
+  {
+    "id": "rdw-raak-01",
+    "vraag": "Hoeveel auto's van het merk Volvo kregen in 2024 hun eerste toelating in Nederland?",
+    "verwacht": "rdw",
+    "soort": "raak"
+  },
+  {
+    "id": "rdw-raak-02",
+    "vraag": "Ik heb een gebruikte Golf op het oog met een kenteken erbij, kun je nagaan wat voor motor erin zit en hoeveel hij weegt?",
+    "verwacht": "rdw",
+    "soort": "raak"
+  },
+  {
+    "id": "rdw-raak-03",
+    "vraag": "Staat er een openstaande terugroepactie op de auto met kenteken 12-ABC-3, en wanneer was de laatste keuring?",
+    "verwacht": "rdw",
+    "soort": "raak"
+  },
+  {
+    "id": "rdw-raak-04",
+    "vraag": "Welke kleur is het meest populair bij nieuw geregistreerde personenauto's in 2022?",
+    "verwacht": "rdw",
+    "soort": "raak"
+  },
+  {
+    "id": "rdw-raak-05",
+    "vraag": "Hoeveel plug-in hybrides rijden er rond in Nederland?",
+    "verwacht": "rdw",
+    "soort": "raak"
+  },
+  {
+    "id": "rdw-raak-06",
+    "vraag": "In welke parkeergarages in Eindhoven kan ik mijn elektrische auto opladen, en hoe hoog is de ingang?",
+    "verwacht": "rdw",
+    "soort": "raak"
+  },
+  {
+    "id": "rdw-bijna-01",
+    "vraag": "Hoe druk is het nu op de A12 richting Utrecht, staat er file?",
+    "verwacht": "ndw",
+    "soort": "bijna"
+  },
+  {
+    "id": "rdw-bijna-02",
+    "vraag": "Hoeveel verkeersdoden vielen er in 2023 per provincie op de weg?",
+    "verwacht": "rws",
+    "soort": "bijna"
+  },
+  {
+    "id": "rdw-bijna-03",
+    "vraag": "Hoeveel personenauto's per huishouden zijn er in Amsterdam volgens het CBS?",
+    "verwacht": "cbs-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "rdw-bijna-04",
+    "vraag": "Welke datasets over laadpalen publiceert de overheid en via welke API haal ik ze op?",
+    "verwacht": "overheid-data",
+    "soort": "bijna"
+  }
+]

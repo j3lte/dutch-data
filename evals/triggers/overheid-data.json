@@ -1,11 +1,5 @@
 [
   {
-    "id": "ovh-raak-01",
-    "vraag": "Hoeveel auto's van het merk Volvo kregen in 2024 hun eerste toelating in Nederland?",
-    "verwacht": "overheid-data",
-    "soort": "raak"
-  },
-  {
     "id": "ovh-raak-02",
     "vraag": "Welke datasets bestaan er over speeltuinen bij gemeenten, en via welke API kan ik ze ophalen?",
     "verwacht": "overheid-data",

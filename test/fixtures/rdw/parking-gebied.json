@@ -1,0 +1,51 @@
+[
+ {
+  "areamanagerid": "344",
+  "areaid": "344_P2",
+  "areadesc": "Gemeentegarage P2 desc",
+  "startdatearea": "20200101",
+  "enddatearea": "29991231"
+ },
+ {
+  "areamanagerid": "2449",
+  "areaid": "344_P2",
+  "areadesc": "Garage Hoog Catharijne P2 (Utrecht)",
+  "startdatearea": "20131108",
+  "enddatearea": "29991231"
+ },
+ {
+  "areamanagerid": "2448",
+  "areaid": "344_GALG",
+  "areadesc": "Garage Galgenwaard (Utrecht)",
+  "startdatearea": "20131108",
+  "enddatearea": "29991231"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "OUD",
+  "areadesc": "Oude garage",
+  "startdatearea": "20110101",
+  "enddatearea": "20200101"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "MORGEN",
+  "areadesc": "Morgen pas dicht",
+  "startdatearea": "20110101",
+  "enddatearea": "20261221"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "GISTEREN",
+  "areadesc": "Gisteren gesloten",
+  "startdatearea": "20110101",
+  "enddatearea": "20261220"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "UITHOF",
+  "areadesc": "P+R De Uithof",
+  "startdatearea": "20110101",
+  "enddatearea": "29991231"
+ }
+]

@@ -26,6 +26,7 @@ const SHORT_FORMS: Readonly<Record<string, string>> = {
   wetten: "wetten",
   rws: "Rijkswaterstaat",
   ndw: "NDW",
+  rdw: "RDW",
   overheid: "data.overheid.nl",
 };
 

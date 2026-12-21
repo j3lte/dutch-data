@@ -1,0 +1,43 @@
+[
+ {
+  "areamanagerid": "344",
+  "areaid": "344_P2",
+  "usageid": "GARAGEP",
+  "areaname": "Gemeentegarage P2"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "OUD",
+  "usageid": "GARAGEP",
+  "areaname": "Oude garage"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "MORGEN",
+  "usageid": "GARAGEP"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "GISTEREN",
+  "usageid": "GARAGEP",
+  "areaname": "Gisteren gesloten"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "UITHOF",
+  "usageid": "PARKRIDE",
+  "areaname": "P+R De Uithof"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "V1",
+  "usageid": "VERGUNP",
+  "areaname": "Vergunning 1"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "Z1",
+  "usageid": "VERGUNZ",
+  "areaname": "Vergunning zone 1"
+ }
+]

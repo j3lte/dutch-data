@@ -67,7 +67,7 @@ algorithms, fewest requests) apply to every source.
    - Also add it to `overheid_route`'s curated list if the source covers a data need people would ask
      data.overheid.nl about.
 10. **Keys**: a key belongs to the source whose own tools use it, never to a raw passthrough tool for another host.
-    - A new env var (e.g. `EXAMPLE_KEY`) goes in `SOURCE_ENV` (`src/core/config.ts`, empty today), `userConfig` in
+    - A new env var (e.g. `EXAMPLE_KEY`) goes in `SOURCE_ENV` (`src/core/config.ts`; `RDW_APP_TOKEN` is the example), `userConfig` in
       `.claude-plugin/plugin.json`, `.mcp.json` (as `DUTCH_DATA_<NAME>`), `deploy/.env.example` and the README.
     - Use `requiresEnv` only if the source is useless without it, else `optionalEnv`.
     - The source covers a keyed API from the overheid registry (KNMI, KVK, DNB, …): drop that host from `KEYED_HOSTS`

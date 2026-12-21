@@ -133,6 +133,19 @@ export function amsterdamStamp(local: string): string {
   return `${base}+0100`;
 }
 
+const COMPACT_RE = /^(\d{4})(\d{2})(\d{2})(?:\d{6})?$/;
+
+/**
+ * A compact calendar day, `YYYYMMDD` or `YYYYMMDDhhmmss` (the time is dropped), as YYYY-MM-DD; null when it is not
+ * that shape or not a real calendar date (the empty string, `0`, 20261340).
+ */
+export function compactDay(s: string): string | null {
+  const m = COMPACT_RE.exec(s);
+  if (!m) return null;
+  const d = `${m[1]}-${m[2]}-${m[3]}`;
+  return isDay(d) ? d : null;
+}
+
 /** Date part (YYYY-MM-DD) of an ISO timestamp or DateTimeOffset, as written (no time-zone shift); null for null. */
 export function day(s?: string | null): string | null {
   return s ? s.slice(0, 10) : null;

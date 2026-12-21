@@ -21,12 +21,19 @@ function firstSentence(s: string): string {
   return i < 0 ? s : s.slice(0, i + 1);
 }
 
+/** "Keys:" for required env vars, "Optional key:" for optional ones, each on its own line under the description. */
+function keyLines(s: { requiresEnv?: readonly string[] | undefined; optionalEnv?: readonly string[] | undefined }): string {
+  const list = (ks: readonly string[]): string => ks.map((k) => `\`${k}\``).join(", ");
+  const required = s.requiresEnv ?? [];
+  const optional = s.optionalEnv ?? [];
+  return `${required.length > 0 ? `  \nKeys: ${list(required)}` : ""}${optional.length > 0 ? `  \nOptional key: ${list(optional)}` : ""}`;
+}
+
 export function renderSources(): string {
   const out: string[] = [];
   for (const s of sources) {
     if (s.id === "dutch-data") continue;
-    const keys = [...(s.requiresEnv ?? []).map((k) => `${k} (required)`), ...(s.optionalEnv ?? [])];
-    out.push(`### ${s.name} (\`${s.id}\`)`, "", `${s.description}. ${s.homepage}${keys.length ? `  \nKeys: ${keys.map((k) => `\`${k}\``).join(", ")}` : ""}`, "");
+    out.push(`### ${s.name} (\`${s.id}\`)`, "", `${s.description}. ${s.homepage}${keyLines(s)}`, "");
     out.push("| Tool | What it does |", "|---|---|");
     for (const t of s.tools) out.push(`| \`${t.name}\` | ${cell(t.title ?? firstSentence(t.description))} |`);
     out.push("");
