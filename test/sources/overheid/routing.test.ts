@@ -99,7 +99,7 @@ describe("routing", () => {
       const text = JSON.stringify(b);
       expect(text).not.toContain("bun ");
       expect(text).not.toContain(".ts ");
-      if (b.skill) expect(b.skill.tools).toMatch(/^(cbs|politie|tk|rechtspraak|rdw|pdok|lucht|knmi|tenderned|bekendmakingen|algoritmes)_\*$/);
+      if (b.skill) expect(b.skill.tools).toMatch(/^(cbs|politie|tk|rechtspraak|rdw|pdok|lucht|knmi|tenderned|bekendmakingen|raad|algoritmes)_\*$/);
     }
   });
   test("bronView has one key set for every source", () => {
@@ -190,6 +190,13 @@ describe("classify", () => {
       const d = { name: "x", res_format: [`${FT}HTML`], res_url: [u] };
       expect(classify(d)).toEqual({ type: "bekendmakingen", endpoint: "https://repository.overheid.nl/sru", tabel: null, skill: expect.stringContaining("bekendmakingen_*") });
       expect(bronVoor(toHit(d))).toBe("officiele-publicaties");
+    }
+  });
+  test("a dataset on openbesluitvorming.nl or openraadsinformatie.nl routes to the ori source and names the raad_* tools", () => {
+    for (const u of ["https://openbesluitvorming.nl/api/search?query=x", "https://api.openraadsinformatie.nl/v1/elastic"]) {
+      const d = { name: "x", res_format: [`${FT}JSON`], res_url: [u] };
+      expect(classify(d)).toEqual({ type: "raad", endpoint: "https://openbesluitvorming.nl/api", tabel: null, skill: expect.stringContaining("raad_*") });
+      expect(bronVoor(toHit(d))).toBe("ori");
     }
   });
   test("the shared SRU endpoint and the parliamentary papers (kst) are not the bekendmakingen source", () => {

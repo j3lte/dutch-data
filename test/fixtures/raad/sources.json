@@ -1,0 +1,165 @@
+{
+ "sources": [
+  {
+   "key": "all_ibabs",
+   "sourceRef": "__supplier__:ibabs",
+   "label": "Alle iBabs-bronnen",
+   "supplier": "ibabs",
+   "organizationType": "verzameling",
+   "implemented": true,
+   "isAggregate": true
+  },
+  {
+   "key": "amsterdam",
+   "sourceRef": "notubiz:gemeente:amsterdam",
+   "label": "Amsterdam",
+   "supplier": "notubiz",
+   "organizationType": "gemeente",
+   "implemented": true
+  },
+  {
+   "key": "amsterdam_centrum",
+   "sourceRef": "notubiz:gemeente:amsterdam_centrum",
+   "label": "Amsterdam Centrum",
+   "supplier": "notubiz",
+   "organizationType": "gemeente",
+   "implemented": true
+  },
+  {
+   "key": "amsterdam_noord",
+   "sourceRef": "notubiz:gemeente:amsterdam_noord",
+   "label": "Amsterdam Noord",
+   "supplier": "notubiz",
+   "organizationType": "gemeente",
+   "implemented": true
+  },
+  {
+   "key": "capelle_ad_ijssel",
+   "sourceRef": "notubiz:gemeente:capelle_ad_ijssel",
+   "label": "Capelle Ad Ijssel",
+   "supplier": "notubiz",
+   "organizationType": "gemeente",
+   "implemented": true
+  },
+  {
+   "key": "den_bosch",
+   "sourceRef": "notubiz:gemeente:den_bosch",
+   "label": "Den Bosch",
+   "supplier": "notubiz",
+   "organizationType": "gemeente",
+   "implemented": true
+  },
+  {
+   "key": "den_haag",
+   "sourceRef": "notubiz:gemeente:den_haag",
+   "label": "Den Haag",
+   "supplier": "notubiz",
+   "organizationType": "gemeente",
+   "implemented": true
+  },
+  {
+   "key": "groningen",
+   "sourceRef": "gemeenteoplossingen:gemeente:groningen",
+   "label": "Groningen",
+   "supplier": "gemeenteoplossingen",
+   "organizationType": "gemeente",
+   "implemented": true
+  },
+  {
+   "key": "provincie_groningen",
+   "sourceRef": "notubiz:provincie:groningen",
+   "label": "Groningen",
+   "supplier": "notubiz",
+   "organizationType": "provincie",
+   "implemented": true
+  },
+  {
+   "key": "houten",
+   "sourceRef": "ibabs:gemeente:houten",
+   "label": "Houten",
+   "supplier": "ibabs",
+   "organizationType": "gemeente",
+   "implemented": true
+  },
+  {
+   "key": "landgraaf",
+   "sourceRef": "notubiz:gemeente:landgraaf",
+   "label": "Landgraaf",
+   "supplier": "notubiz",
+   "organizationType": "gemeente",
+   "implemented": true
+  },
+  {
+   "key": "landgraaf_ibabs",
+   "sourceRef": "ibabs:gemeente:landgraaf",
+   "label": "Landgraaf (iBabs)",
+   "supplier": "ibabs",
+   "organizationType": "gemeente",
+   "implemented": true
+  },
+  {
+   "key": "provincie_limburg",
+   "sourceRef": "ibabs:provincie:limburg",
+   "label": "Limburg",
+   "supplier": "ibabs",
+   "organizationType": "provincie",
+   "implemented": true
+  },
+  {
+   "key": "waterschap_limburg",
+   "sourceRef": "ibabs:waterschap:limburg",
+   "label": "Limburg",
+   "supplier": "ibabs",
+   "organizationType": "waterschap",
+   "implemented": true
+  },
+  {
+   "key": "provincie-utrecht",
+   "sourceRef": "gemeenteoplossingen:provincie:provincie-utrecht",
+   "label": "Provincie Utrecht",
+   "supplier": "gemeenteoplossingen",
+   "organizationType": "provincie",
+   "implemented": true
+  },
+  {
+   "key": "putten",
+   "sourceRef": "notubiz:gemeente:putten",
+   "label": "Putten",
+   "supplier": "notubiz",
+   "organizationType": "gemeente",
+   "implemented": true
+  },
+  {
+   "key": "amsterdam_weesp",
+   "sourceRef": "notubiz:gemeente:amsterdam_weesp",
+   "label": "Stadsgebied Weesp",
+   "supplier": "notubiz",
+   "organizationType": "gemeente",
+   "implemented": true
+  },
+  {
+   "key": "utrecht",
+   "sourceRef": "ibabs:gemeente:utrecht",
+   "label": "Utrecht",
+   "supplier": "ibabs",
+   "organizationType": "gemeente",
+   "implemented": true
+  },
+  {
+   "key": "weesp",
+   "sourceRef": "notubiz:gemeente:weesp",
+   "label": "Weesp",
+   "supplier": "notubiz",
+   "organizationType": "gemeente",
+   "implemented": true
+  },
+  {
+   "key": "aa_en_hunze",
+   "sourceRef": "ibabs:gemeente:aa_en_hunze",
+   "label": "Aa en Hunze",
+   "supplier": "ibabs",
+   "organizationType": "gemeente",
+   "implemented": false
+  }
+ ]
+}

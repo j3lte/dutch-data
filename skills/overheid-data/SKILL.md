@@ -1,6 +1,6 @@
 ---
 name: overheid-data
-description: Decide which Dutch government open data source or API answers a data need, and how to access it — routes to the cbs-data, politie-data, tweede-kamer, rechtspraak, wetten, rws, ndw, rdw, pdok, luchtmeetnet, knmi, tenderned and algoritmeregister skills when they cover it, otherwise finds the dataset in the data.overheid.nl catalog (~21 000 datasets, CKAN) with endpoint, license and access restrictions, and queries it through its own API (RDW Socrata, ArcGIS, PDOK OGC API/WFS). Covers PDOK BGT/BRT, other RDW datasets, KNMI radar/forecasts, Rijkswaterstaat, officiële publicaties, Woo, Rijksfinanciën, DUO, Kiesraad and raadsinformatie. Use whenever the user asks where/how to get Dutch government data ("is er open data over…", "welke API heeft…", "waar vind ik gegevens over laadpalen/bomen/parkeren", "waterstanden opvragen", "Woo-besluiten over…", "TenderNed-datasets downloaden", "gemeentegrenzen als GeoJSON", "zoek op data.overheid.nl"), or before writing code against an unfamiliar Dutch government source.
+description: Decide which Dutch government open data source or API answers a data need, and how to access it — routes to the cbs-data, politie-data, tweede-kamer, rechtspraak, wetten, rws, ndw, rdw, pdok, luchtmeetnet, knmi, tenderned, raadsinformatie and algoritmeregister skills when they cover it, otherwise finds the dataset in the data.overheid.nl catalog (~21 000 datasets, CKAN) with endpoint, license and access restrictions, and queries it through its own API (RDW Socrata, ArcGIS, PDOK OGC API/WFS). Covers PDOK BGT/BRT, other RDW datasets, KNMI radar/forecasts, Rijkswaterstaat, officiële publicaties, Woo, Rijksfinanciën, DUO and Kiesraad. Use whenever the user asks where/how to get Dutch government data ("is er open data over…", "welke API heeft…", "waar vind ik gegevens over laadpalen/bomen/parkeren", "waterstanden opvragen", "Woo-besluiten over…", "TenderNed-datasets downloaden", "gemeentegrenzen als GeoJSON", "zoek op data.overheid.nl"), or before writing code against an unfamiliar Dutch government source.
 ---
 
 # Overheid open data: welke bron, welke API?
@@ -19,6 +19,9 @@ an address) go to the `luchtmeetnet` skill (`lucht_now`, `lucht_series`, `lucht_
 Officiële bekendmakingen (Gemeenteblad, Provinciaal blad, Waterschapsblad, Staatscourant, Staatsblad; permits such as
 omgevingsvergunningen and evenementenvergunningen; verkeersbesluiten) go to the `bekendmakingen` skill
 (`bekendmakingen_search`, `bekendmakingen_text`).
+
+Council documents (gemeenteraad, Provinciale Staten, waterschap: raadsvoorstellen, agendas, moties, votes, minutes) go to the
+`raadsinformatie` skill (`raad_search`, `raad_document`, `raad_sources`).
 
 The algorithms and AI systems that government bodies registered (Algoritmeregister, algoritmes.overheid.nl) go to the
 `algoritmeregister` skill (`algoritmes_search`, `algoritmes_detail`).
@@ -55,7 +58,7 @@ Connect the server:
 | Rows through the dataset's own API (Socrata, ArcGIS, OGC API, WFS, CSV) | `overheid_query` dataset `"<naam>"`, filter `["veld=waarde"]`, select `["a","b"]`, limit 25 |
 | Count / group / aggregate, server-side where possible | `overheid_query` dataset `"hilversum-agol-laadpalen-voorkeurslocaties"`, filter `["charging_points>=1"]`, group `["city"]`, limit 10 · count true · agg `"sum:veld"` |
 | Pick layer / resource, geometry | layer `"gemeentegebied"` · resource `"2024"` (number or name part) · geo true (GeoJSON; keep limit small) |
-| The curated source list / one source (no network call) | `overheid_sources` · query `"weer"` · query `"rdw"`, `"knmi"`, `"rws-water"`, `"ori"`, `"open-overheid"`, `"tenderned"` |
+| The curated source list / one source (no network call) | `overheid_sources` · query `"weer"` · query `"rdw"`, `"knmi"`, `"rws-water"`, `"ori"` (points to raad_*), `"open-overheid"`, `"tenderned"` |
 | Catalog in numbers (organisation slugs, formats, licenses) | `overheid_catalog_overview` |
 | Call an API `overheid_query` doesn't speak | `overheid_get` url `"https://…"` |
 | Any read-only CKAN action | `overheid_ckan` action `"package_search"`, params `"q=…&fq=…&fl=…"` |
@@ -127,8 +130,8 @@ paste a key into the chat. RDW needs no key (an app token would only raise the r
   bouwjaar in a gemeente) stay here.
 - Covered by a sibling → switch to its tools (cbs_* for cbs-data: CBS StatLine statistics; politie_* for
   politie-data: crime figures, wanted/missing persons; tk_* for tweede-kamer: votes, motions, MPs, parliamentary
-  papers; rechtspraak_* for rechtspraak: court rulings by ECLI; pdok_* for pdok: one address, building or parcel; lucht_* for luchtmeetnet: air quality; knmi_* for knmi: weather history per station; tenderned_* for tenderned: public tenders, notices, buyers; bekendmakingen_* for bekendmakingen: Gemeenteblad, Staatscourant and permit announcements; algoritmes_* for algoritmeregister: registered government algorithms and AI); don't hand-roll queries against those APIs.
-- Otherwise use `overheid_query`; for protocols it doesn't speak (SRU, OpenBesluitvorming, Woo) call `api.basis` with `overheid_get` (`body` makes it a POST, e.g. Rijkswaterstaat's DD-API). Request patterns: [references/apis.md](references/apis.md).
+  papers; rechtspraak_* for rechtspraak: court rulings by ECLI; pdok_* for pdok: one address, building or parcel; lucht_* for luchtmeetnet: air quality; knmi_* for knmi: weather history per station; tenderned_* for tenderned: public tenders, notices, buyers; bekendmakingen_* for bekendmakingen: Gemeenteblad, Staatscourant and permit announcements; raad_* for raadsinformatie: council documents, moties and meetings; algoritmes_* for algoritmeregister: registered government algorithms and AI); don't hand-roll queries against those APIs.
+- Otherwise use `overheid_query`; for protocols it doesn't speak (SRU, Woo) call `api.basis` with `overheid_get` (`body` makes it a POST, e.g. Rijkswaterstaat's DD-API). Request patterns: [references/apis.md](references/apis.md).
 - Catalog query syntax, fields and quirks (for `overheid_ckan`): [references/catalogus.md](references/catalogus.md).
 
 ## Answering

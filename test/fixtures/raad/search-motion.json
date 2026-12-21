@@ -1,0 +1,52 @@
+{
+ "results": [
+  {
+   "entityId": "motion:ibabs:gemeente:houten:46eea4d8-6d60-4d2a-ba78-719df44322fa",
+   "organization": "Houten",
+   "entityType": "Motion",
+   "entityTypeLabel": "Motie",
+   "date": "14 juli 2026",
+   "sortDate": "2026-07-14T18:00:00Z",
+   "title": "020-2026 Meer dan woningbouw: Regie op een gemengd en vitaal CMK-gebied",
+   "summary": "020-2026 Meer dan woningbouw: Regie op een gemengd en vitaal CMK-gebied Moties Moties aangenomen aangenomen Partij ITH Partij D66 Partij PRO Partij",
+   "summaryHtml": "020-2026 Meer dan <b>woningbouw</b>: Regie op een gemengd en vitaal CMK-gebied Moties Moties aangenomen aangenomen Partij ITH Partij D66 Partij PRO Partij"
+  },
+  {
+   "entityId": "motion:ibabs:gemeente:houten:f949a8d3-83ca-4c0a-93eb-bb6c61088660",
+   "organization": "Houten",
+   "entityType": "Motion",
+   "entityTypeLabel": "Motie",
+   "date": "23 juni 2026",
+   "sortDate": "2026-06-23T18:00:00Z",
+   "title": "014-2026 Motie NH Meer dan woningbouw Regie op een gemengd en vitaal CMK-gebied",
+   "summary": "014-2026 Motie NH Meer dan woningbouw Regie op een gemengd en vitaal CMK-gebied Moties Moties ingetrokken ingetrokken Motie wordt aangepast en op de",
+   "summaryHtml": "014-2026 Motie NH Meer dan <b>woningbouw</b> Regie op een gemengd en vitaal CMK-gebied Moties Moties ingetrokken ingetrokken Motie wordt aangepast en op de"
+  },
+  {
+   "entityId": "motion:ibabs:gemeente:houten:493049d8-2b51-4a8f-a885-bcd48efc1a2f",
+   "organization": "Houten",
+   "entityType": "Motion",
+   "entityTypeLabel": "Motie",
+   "date": "12 november 2024",
+   "sortDate": "2024-11-12T18:00:00Z",
+   "title": "066-2024 Impuls sociale woningbouw",
+   "summary": "066-2024 Impuls sociale woningbouw Amendementen Amendementen aangenomen aangenomen Partij ITH Partij VVD Partij D66 Partij GroenLinks Partij",
+   "summaryHtml": "066-2024 Impuls sociale <b>woningbouw</b> Amendementen Amendementen aangenomen aangenomen Partij ITH Partij VVD Partij D66 Partij GroenLinks Partij"
+  },
+  {
+   "entityId": "motion:ibabs:gemeente:houten:1165c267-e4a3-4f04-9fb6-51c5a17d90f8",
+   "organization": "Houten",
+   "entityType": "Motion",
+   "entityTypeLabel": "Motie",
+   "date": "4 april 2023",
+   "sortDate": "2023-04-04T17:00:00Z",
+   "title": "025-2023 GEWIJZIGDE motie Spoorboekje Monitoren duurzame woningbouw",
+   "summary": "025-2023 GEWIJZIGDE motie Spoorboekje Monitoren duurzame woningbouw Moties Moties aangenomen aangenomen Partij ITH Partij VVD Partij D66 Partij",
+   "summaryHtml": "025-2023 GEWIJZIGDE motie Spoorboekje Monitoren duurzame <b>woningbouw</b> Moties Moties aangenomen aangenomen Partij ITH Partij VVD Partij D66 Partij"
+  }
+ ],
+ "totalCount": 25,
+ "totalIsApproximate": false,
+ "reachableCount": 25,
+ "hasMore": true
+}

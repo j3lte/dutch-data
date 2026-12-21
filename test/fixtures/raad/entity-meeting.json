@@ -1,0 +1,530 @@
+{
+  "entityId": "meeting:ibabs:gemeente:houten:27925beb-09a4-4e37-990b-c4ace94b2f2e",
+  "entityType": "Meeting",
+  "entityTypeLabel": "Vergadering",
+  "title": "Gemeenteraad",
+  "organization": "Houten",
+  "date": "14 juli 2026",
+  "sortDate": "2026-07-14T18:00:00Z",
+  "sourceUrl": "https://houten.bestuurlijkeinformatie.nl/Agenda/Index/27925beb-09a4-4e37-990b-c4ace94b2f2e",
+  "agenda": [
+    {
+      "description": "Hierbij nodig ik u uit voor de vergadering van de gemeenteraad op 14 juli 2026 om 20.00 uur in de Raadszaal. In onderstaande agenda staan de onderwerpen vermeld die tijdens deze vergadering behandeld zullen worden.",
+      "id": "agenda_item:ibabs:gemeente:houten:24cf904a-753e-423c-abda-d0f3f7ac739f",
+      "order": 1,
+      "title": "Opening"
+    },
+    {
+      "documents": [
+        {
+          "file_name": "2026-07-14 Gemeenteraad Agenda v5.pdf",
+          "id": "document:ibabs:gemeente:houten:77f00057-2138-4a0d-baae-1db5e68caa8f",
+          "name": "2026-07-14 Gemeenteraad Agenda v5",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=77f00057-2138-4a0d-baae-1db5e68caa8f",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3A77f00057-2138-4a0d-baae-1db5e68caa8f/pdf"
+        }
+      ],
+      "id": "agenda_item:ibabs:gemeente:houten:63140558-39d0-4aca-a2c4-4b5a693e3280",
+      "order": 2,
+      "title": "Vaststellen agenda"
+    },
+    {
+      "documents": [
+        {
+          "file_name": "Vragen t.b.v. het vragenhalfuur raad d.d.pdf",
+          "id": "document:ibabs:gemeente:houten:8916ad72-a3ba-4a8f-8780-2082d1b583b5",
+          "name": "Vragen t.b.v. het vragenhalfuur raad d.d. 14 juli 2026",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=8916ad72-a3ba-4a8f-8780-2082d1b583b5",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3A8916ad72-a3ba-4a8f-8780-2082d1b583b5/pdf"
+        }
+      ],
+      "id": "agenda_item:ibabs:gemeente:houten:4c454453-c601-4c7b-b4ba-3875f1adb9a6",
+      "order": 3,
+      "title": "Vragen halfuur"
+    },
+    {
+      "id": "agenda_item:ibabs:gemeente:houten:0a4c91e3-8532-4530-98b4-67615205b747",
+      "order": 4,
+      "title": "Besluitvormende raad"
+    },
+    {
+      "documents": [
+        {
+          "file_name": "Geamendeerd Raadsvoorstel Jaarstukken 2025.pdf",
+          "id": "document:ibabs:gemeente:houten:61aa722c-65af-426c-953d-83b66b9999b7",
+          "name": "Geamendeerd Raadsvoorstel Jaarstukken 2025",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=61aa722c-65af-426c-953d-83b66b9999b7",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3A61aa722c-65af-426c-953d-83b66b9999b7/pdf"
+        },
+        {
+          "file_name": "1.pdf",
+          "id": "document:ibabs:gemeente:houten:8d22b208-292b-4280-804a-d6f64bc83149",
+          "name": "1. Jaarstukken 2025 def versie (aanpassingen accountant)",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=8d22b208-292b-4280-804a-d6f64bc83149",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3A8d22b208-292b-4280-804a-d6f64bc83149/pdf"
+        },
+        {
+          "file_name": "3.pdf",
+          "id": "document:ibabs:gemeente:houten:ca4e6d18-9f1d-439a-a7b3-74b93e0e8b89",
+          "name": "3. Restant kredieten 2025 die zijn overgezet naar 2026",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=ca4e6d18-9f1d-439a-a7b3-74b93e0e8b89",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3Aca4e6d18-9f1d-439a-a7b3-74b93e0e8b89/pdf"
+        },
+        {
+          "file_name": "4.pdf",
+          "id": "document:ibabs:gemeente:houten:e2e38a7e-9d76-40b7-b888-e200f170d5c0",
+          "name": "4. Gemeente Houten - Accountantsverslag 2025",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=e2e38a7e-9d76-40b7-b888-e200f170d5c0",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3Ae2e38a7e-9d76-40b7-b888-e200f170d5c0/pdf"
+        },
+        {
+          "file_name": "5.pdf",
+          "id": "document:ibabs:gemeente:houten:0e9f8af3-d41f-41b4-92f1-33c4bb5b8d2b",
+          "name": "5. Gemeente Houten - Controleverklaring 2025 WAS GETEKEND",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=0e9f8af3-d41f-41b4-92f1-33c4bb5b8d2b",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3A0e9f8af3-d41f-41b4-92f1-33c4bb5b8d2b/pdf"
+        },
+        {
+          "file_name": "Brief bevindingen ARC jaarstukken 2025.pdf",
+          "id": "document:ibabs:gemeente:houten:33fe8cb7-500d-417e-b3e6-99d70d218091",
+          "name": "Brief bevindingen ARC jaarstukken 2025",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=33fe8cb7-500d-417e-b3e6-99d70d218091",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3A33fe8cb7-500d-417e-b3e6-99d70d218091/pdf"
+        },
+        {
+          "file_name": "Raadsinformatiebrief college reactie accountantsverslag 2025.pdf",
+          "id": "document:ibabs:gemeente:houten:be289321-04eb-4344-9f2d-8bb6ae839149",
+          "name": "Raadsinformatiebrief college reactie accountantsverslag 2025",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=be289321-04eb-4344-9f2d-8bb6ae839149",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3Abe289321-04eb-4344-9f2d-8bb6ae839149/pdf"
+        },
+        {
+          "file_name": "260707 Reactie college op ARC brief def.pdf",
+          "id": "document:ibabs:gemeente:houten:8962bce9-8a7d-46e4-8c0e-66f08196eeab",
+          "name": "260707 Reactie college op ARC brief def. docx",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=8962bce9-8a7d-46e4-8c0e-66f08196eeab",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3A8962bce9-8a7d-46e4-8c0e-66f08196eeab/pdf"
+        },
+        {
+          "file_name": "015-2026 Amendement VVD Van Interventie naar Preventie!.pdf",
+          "id": "document:ibabs:gemeente:houten:3b3c194e-8437-466a-9fa2-b90af0811d26",
+          "name": "015-2026 Amendement VVD Van Interventie naar Preventie!",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=3b3c194e-8437-466a-9fa2-b90af0811d26",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3A3b3c194e-8437-466a-9fa2-b90af0811d26/pdf"
+        },
+        {
+          "file_name": "016-2026 Motie VVD Grip op de Portemonnee.pdf",
+          "id": "document:ibabs:gemeente:houten:ae7b668a-5b68-4d29-ac08-ac8ed15b211e",
+          "name": "016-2026 Motie VVD Grip op de Portemonnee",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=ae7b668a-5b68-4d29-ac08-ac8ed15b211e",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3Aae7b668a-5b68-4d29-ac08-ac8ed15b211e/pdf"
+        }
+      ],
+      "id": "agenda_item:ibabs:gemeente:houten:eb31b919-1de4-4134-83b9-f43981e6e675",
+      "order": 5,
+      "title": "Jaarrekening 2025"
+    },
+    {
+      "id": "agenda_item:ibabs:gemeente:houten:10c9aa5a-b78e-4db6-ab99-15aea81d6c79",
+      "order": 6,
+      "title": "Schorsing"
+    },
+    {
+      "id": "agenda_item:ibabs:gemeente:houten:40d12463-6408-4d5b-adbe-e6d99ff9ecb6",
+      "order": 7,
+      "title": "Opening debatraad"
+    },
+    {
+      "documents": [
+        {
+          "file_name": "Geamendeerd Raadsvoorstel Ontwikkelkader Pelmolenhof.pdf",
+          "id": "document:ibabs:gemeente:houten:4a76090e-809d-4ec8-9eb5-8aa8a3119015",
+          "name": "Geamendeerd Raadsvoorstel Ontwikkelkader Pelmolenhof",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=4a76090e-809d-4ec8-9eb5-8aa8a3119015",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3A4a76090e-809d-4ec8-9eb5-8aa8a3119015/pdf"
+        },
+        {
+          "file_name": "Bijlage 1 Ontwikkelkader Pelmolenhof .pdf",
+          "id": "document:ibabs:gemeente:houten:273186a7-ad00-445d-ac97-7ab8ba0bf356",
+          "name": "Bijlage 1 Ontwikkelkader Pelmolenhof",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=273186a7-ad00-445d-ac97-7ab8ba0bf356",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3A273186a7-ad00-445d-ac97-7ab8ba0bf356/pdf"
+        },
+        {
+          "file_name": "018-2026 Amendement PRO Behoud bindend adviesrecht Pelmolenhof.pdf",
+          "id": "document:ibabs:gemeente:houten:48e752fe-076d-43df-91e7-aa50a5750a76",
+          "name": "018-2026 Amendement PRO Behoud bindend adviesrecht Pelmolenhof",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=48e752fe-076d-43df-91e7-aa50a5750a76",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3A48e752fe-076d-43df-91e7-aa50a5750a76/pdf"
+        },
+        {
+          "file_name": "019-2026 Amendement NH Duurzaam en leefbaar bouwen - voorkom kippenhokken.pdf",
+          "id": "document:ibabs:gemeente:houten:b00f367f-f0d0-4902-b3ae-5b02c847b406",
+          "name": "019-2026 Amendement NH Duurzaam en leefbaar bouwen - voorkom kippenhokken",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=b00f367f-f0d0-4902-b3ae-5b02c847b406",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3Ab00f367f-f0d0-4902-b3ae-5b02c847b406/pdf"
+        },
+        {
+          "file_name": "020-2026 Motie  NH Meer dan woningbouw Regie op een gemengd en vitaal CMK-gebied.pdf",
+          "id": "document:ibabs:gemeente:houten:f0f1102a-ae6b-4e5c-8f09-266d06a7d64b",
+          "name": "020-2026 Motie  NH Meer dan woningbouw Regie op een gemengd en vitaal CMK-gebied",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=f0f1102a-ae6b-4e5c-8f09-266d06a7d64b",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3Af0f1102a-ae6b-4e5c-8f09-266d06a7d64b/pdf"
+        },
+        {
+          "file_name": "021-2026 Motie  NH Van gebiedsvisie CMK naar integraal uitvoeringsoverzicht.pdf",
+          "id": "document:ibabs:gemeente:houten:a1c62d80-e9b2-4052-bf29-cd1e252270bd",
+          "name": "021-2026 Motie  NH Van gebiedsvisie CMK naar integraal uitvoeringsoverzicht",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=a1c62d80-e9b2-4052-bf29-cd1e252270bd",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3Aa1c62d80-e9b2-4052-bf29-cd1e252270bd/pdf"
+        },
+        {
+          "file_name": "022-2026 Motie Houtense VVD Structurele GebiedsPlintzones Pelmolenhof.pdf",
+          "id": "document:ibabs:gemeente:houten:e9e87347-3e68-49d4-bfc2-4e758fd40830",
+          "name": "022-2026 Motie Houtense VVD Structurele GebiedsPlintzones Pelmolenhof",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=e9e87347-3e68-49d4-bfc2-4e758fd40830",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3Ae9e87347-3e68-49d4-bfc2-4e758fd40830/pdf"
+        },
+        {
+          "file_name": "023-2026 Motie  de Houtense VVD - van Graan naar Groei.pdf",
+          "id": "document:ibabs:gemeente:houten:c41fcd11-20a1-4243-b03b-f600814bd67d",
+          "name": "023-2026 Motie  de Houtense VVD - van Graan naar Groei",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=c41fcd11-20a1-4243-b03b-f600814bd67d",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3Ac41fcd11-20a1-4243-b03b-f600814bd67d/pdf"
+        },
+        {
+          "file_name": "024-2026 Motie ITH Voorkom woningspeculatie en bescherm woningen  inwoners - Pelmolenhof.pdf",
+          "id": "document:ibabs:gemeente:houten:93d64ed8-8e98-45fe-9582-6fa7241f1d21",
+          "name": "024-2026 Motie ITH Voorkom woningspeculatie en bescherm woningen  inwoners - Pelmolenhof",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=93d64ed8-8e98-45fe-9582-6fa7241f1d21",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3A93d64ed8-8e98-45fe-9582-6fa7241f1d21/pdf"
+        },
+        {
+          "file_name": "030-2026 Amendement Intensieve participatie en bouwhoogte.pdf",
+          "id": "document:ibabs:gemeente:houten:12aded8e-af55-4f2a-bfda-c441b1671b9e",
+          "name": "030-2026 Amendement Intensieve participatie en bouwhoogte",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=12aded8e-af55-4f2a-bfda-c441b1671b9e",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3A12aded8e-af55-4f2a-bfda-c441b1671b9e/pdf"
+        }
+      ],
+      "id": "agenda_item:ibabs:gemeente:houten:d57a782d-2b03-47cd-bb25-de3bf5cb6522",
+      "order": 8,
+      "title": "Ontwikkelkader Pelmolenhof"
+    },
+    {
+      "documents": [
+        {
+          "file_name": "Raadsvoorstel Ontwikkelkader Kromme Schaft 1 - 5.pdf",
+          "id": "document:ibabs:gemeente:houten:7e00349c-dc7a-493e-9b26-866350f881c8",
+          "name": "Raadsvoorstel Ontwikkelkader Kromme Schaft 1 - 5",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=7e00349c-dc7a-493e-9b26-866350f881c8",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3A7e00349c-dc7a-493e-9b26-866350f881c8/pdf"
+        },
+        {
+          "file_name": "1.pdf",
+          "id": "document:ibabs:gemeente:houten:ce9864d2-bd99-4212-8385-89f1246d8a80",
+          "name": "1. Ontwikkelkader Kromme Schaft 1 & 5",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=ce9864d2-bd99-4212-8385-89f1246d8a80",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3Ace9864d2-bd99-4212-8385-89f1246d8a80/pdf"
+        },
+        {
+          "file_name": "1a.pdf",
+          "id": "document:ibabs:gemeente:houten:8c979661-76f5-409e-89cc-20fb2a6b6493",
+          "name": "1a. Participatieverslag Kromme Schaft 1 en 5 (geanonimiseerd)",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=8c979661-76f5-409e-89cc-20fb2a6b6493",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3A8c979661-76f5-409e-89cc-20fb2a6b6493/pdf"
+        },
+        {
+          "file_name": "025-2026 Amendement PRO Behoud bindend adviesrecht Kromme Schaft.pdf",
+          "id": "document:ibabs:gemeente:houten:9fa026b2-e88c-4b88-be29-da2d41be2cf2",
+          "name": "025-2026 Amendement PRO Behoud bindend adviesrecht Kromme Schaft",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=9fa026b2-e88c-4b88-be29-da2d41be2cf2",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3A9fa026b2-e88c-4b88-be29-da2d41be2cf2/pdf"
+        },
+        {
+          "file_name": "026-2026 Motie ITH Voorkom woningspeculatie en bescherm woningen inwoners  Kromme Schaft.pdf",
+          "id": "document:ibabs:gemeente:houten:ac8cca0a-02ee-4c6f-b227-f4ebfc31887b",
+          "name": "026-2026 Motie ITH Voorkom woningspeculatie en bescherm woningen inwoners  Kromme Schaft",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=ac8cca0a-02ee-4c6f-b227-f4ebfc31887b",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3Aac8cca0a-02ee-4c6f-b227-f4ebfc31887b/pdf"
+        },
+        {
+          "file_name": "027-2026 Motie Houtense VVD Inpassing Toereikende Herbergingscapaciteit Kromme Schaft.pdf",
+          "id": "document:ibabs:gemeente:houten:e0a3a3f7-5937-4ac5-b94d-b1213791a32a",
+          "name": "027-2026 Motie Houtense VVD Inpassing Toereikende Herbergingscapaciteit Kromme Schaft",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=e0a3a3f7-5937-4ac5-b94d-b1213791a32a",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3Ae0a3a3f7-5937-4ac5-b94d-b1213791a32a/pdf"
+        },
+        {
+          "file_name": "028-2026 Motie Houtense VVD Veilig Vrij Doortrappen Kromme Schaft.pdf",
+          "id": "document:ibabs:gemeente:houten:53adf7eb-4be2-49ed-9bb4-f04076e2f215",
+          "name": "028-2026 Motie Houtense VVD Veilig Vrij Doortrappen Kromme Schaft",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=53adf7eb-4be2-49ed-9bb4-f04076e2f215",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3A53adf7eb-4be2-49ed-9bb4-f04076e2f215/pdf"
+        },
+        {
+          "file_name": "029-2026 Motie CDA Kromme Schaft 1 en 5 Sociale huur nú en in de toekomst!.pdf",
+          "id": "document:ibabs:gemeente:houten:2c143e56-846b-4f08-bd9c-30b1252b26f9",
+          "name": "029-2026 Motie CDA Kromme Schaft 1 en 5 Sociale huur nú en in de toekomst!",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=2c143e56-846b-4f08-bd9c-30b1252b26f9",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3A2c143e56-846b-4f08-bd9c-30b1252b26f9/pdf"
+        }
+      ],
+      "id": "agenda_item:ibabs:gemeente:houten:1f7de5af-7def-4161-9aad-ebfa28f2f7b4",
+      "order": 9,
+      "title": "Ontwikkelkader Kromme Schaft 1 en 5"
+    },
+    {
+      "id": "agenda_item:ibabs:gemeente:houten:838b9918-9a8c-4bd6-928e-f0e2d6c951a9",
+      "order": 10,
+      "title": "Schorsing"
+    },
+    {
+      "id": "agenda_item:ibabs:gemeente:houten:acb9b51a-1628-40f8-ba00-800fd8c021b3",
+      "order": 11,
+      "title": "Heropening (besluitvormende raad)"
+    },
+    {
+      "documents": [
+        {
+          "file_name": "018-2026 Amendement PRO Behoud bindend adviesrecht Pelmolenhof.pdf",
+          "id": "document:ibabs:gemeente:houten:00fe3c29-e212-43b2-88c3-576b7040f6b0",
+          "name": "018-2026 Amendement PRO Behoud bindend adviesrecht Pelmolenhof",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=00fe3c29-e212-43b2-88c3-576b7040f6b0",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3A00fe3c29-e212-43b2-88c3-576b7040f6b0/pdf"
+        },
+        {
+          "file_name": "019-2026 Amendement NH Duurzaam en leefbaar bouwen - voorkom kippenhokken.pdf",
+          "id": "document:ibabs:gemeente:houten:75a9fb2c-0c2e-4b19-8f68-eac07a060fbb",
+          "name": "019-2026 Amendement NH Duurzaam en leefbaar bouwen - voorkom kippenhokken",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=75a9fb2c-0c2e-4b19-8f68-eac07a060fbb",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3A75a9fb2c-0c2e-4b19-8f68-eac07a060fbb/pdf"
+        },
+        {
+          "file_name": "030-2026 Amendement Intensieve participatie en bouwhoogte.pdf",
+          "id": "document:ibabs:gemeente:houten:45bc1dee-4600-4a95-9dcc-38849530345f",
+          "name": "030-2026 Amendement Intensieve participatie en bouwhoogte",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=45bc1dee-4600-4a95-9dcc-38849530345f",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3A45bc1dee-4600-4a95-9dcc-38849530345f/pdf"
+        },
+        {
+          "file_name": "020-2026 Motie  NH Meer dan woningbouw Regie op een gemengd en vitaal CMK-gebied.pdf",
+          "id": "document:ibabs:gemeente:houten:cdb7ee25-31e3-4992-8d6e-0ebb1cb58790",
+          "name": "020-2026 Motie  NH Meer dan woningbouw Regie op een gemengd en vitaal CMK-gebied",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=cdb7ee25-31e3-4992-8d6e-0ebb1cb58790",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3Acdb7ee25-31e3-4992-8d6e-0ebb1cb58790/pdf"
+        },
+        {
+          "file_name": "021-2026 Motie  NH Van gebiedsvisie CMK naar integraal uitvoeringsoverzicht.pdf",
+          "id": "document:ibabs:gemeente:houten:8fd95499-e44c-4aec-9dcd-cd1430d5d533",
+          "name": "021-2026 Motie  NH Van gebiedsvisie CMK naar integraal uitvoeringsoverzicht",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=8fd95499-e44c-4aec-9dcd-cd1430d5d533",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3A8fd95499-e44c-4aec-9dcd-cd1430d5d533/pdf"
+        },
+        {
+          "file_name": "022-2026 Motie Houtense VVD Structurele GebiedsPlintzones Pelmolenhof.pdf",
+          "id": "document:ibabs:gemeente:houten:266cdd71-5a7a-4ba4-8de9-5f9ab2f4460b",
+          "name": "022-2026 Motie Houtense VVD Structurele GebiedsPlintzones Pelmolenhof",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=266cdd71-5a7a-4ba4-8de9-5f9ab2f4460b",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3A266cdd71-5a7a-4ba4-8de9-5f9ab2f4460b/pdf"
+        },
+        {
+          "file_name": "023-2026 Motie  de Houtense VVD - van Graan naar Groei.pdf",
+          "id": "document:ibabs:gemeente:houten:d26922d1-4648-4b13-9181-036a7e87be74",
+          "name": "023-2026 Motie  de Houtense VVD - van Graan naar Groei",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=d26922d1-4648-4b13-9181-036a7e87be74",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3Ad26922d1-4648-4b13-9181-036a7e87be74/pdf"
+        },
+        {
+          "file_name": "024-2026 Motie ITH Voorkom woningspeculatie en bescherm woningen  inwoners - Pelmolenhof.pdf",
+          "id": "document:ibabs:gemeente:houten:6a6822aa-ab86-4628-aef1-ba3372db48e5",
+          "name": "024-2026 Motie ITH Voorkom woningspeculatie en bescherm woningen  inwoners - Pelmolenhof",
+          "original_url": "https://api1.ibabs.eu/publicdownload.aspx?site=Houten&id=6a6822aa-ab86-4628-aef1-ba3372db48e5",
+          "downloadUrl": "/api/entities/document%3Aibabs%3Agemeente%3Ahouten%3A6a6822aa-ab86-4628-aef1-ba3372db48e5/pdf"
+        }
+      ],
+      "id": "agenda_item:ibabs:gemeente:houten:ea709f98-cec2-4d94-91d3-0dd9a92dabc8",
+      "order": 12,
+      "title": "Ontwikkelkader Pelmolenhof"
+    }
+  ],
+  "motions": [
+    {
+      "id": "motion:ibabs:gemeente:houten:ce45747d-07f9-4fca-9cab-e5e68326945c",
+      "name": "026-2026 Voorkom woningspeculatie en bescherm woningen voor Houtense inwoners",
+      "motion_type": "Moties",
+      "status": "aangenomen",
+      "result": "aangenomen",
+      "votes": [
+        {
+          "group": "party:ibabs:gemeente:houten:a93295fa-e591-47b0-9385-157d4103574d",
+          "group_name": "Partij ITH",
+          "option": "voor",
+          "voter": "person:ibabs:gemeente:houten:4fe947d1-0416-4ac8-a643-0108becad458",
+          "voter_name": "Kasius, S."
+        },
+        {
+          "group": "party:ibabs:gemeente:houten:1b485836-d84a-4f63-8a10-d6d6d3bab6f3",
+          "group_name": "Partij D66",
+          "option": "voor",
+          "voter": "person:ibabs:gemeente:houten:53e521c7-c6cc-4b2f-afec-01145b0c01f7",
+          "voter_name": "Beugen, B. van"
+        },
+        {
+          "group": "party:ibabs:gemeente:houten:1f4a55f8-d26e-4ca1-841e-1f13ee9e2b77",
+          "group_name": "Partij PRO",
+          "option": "voor",
+          "voter": "person:ibabs:gemeente:houten:d937676d-87c1-48b0-9b24-068c9bae994c",
+          "voter_name": "Biesheuvel, A."
+        },
+        {
+          "group": "party:ibabs:gemeente:houten:c54d3219-9de2-412b-b4ac-27a5a888f8fc",
+          "group_name": "Partij CDA",
+          "option": "voor",
+          "voter": "person:ibabs:gemeente:houten:e5841a17-aac8-488b-a942-134fa2c2fcef",
+          "voter_name": "Boshuis, W."
+        },
+        {
+          "group": "party:ibabs:gemeente:houten:1b485836-d84a-4f63-8a10-d6d6d3bab6f3",
+          "group_name": "Partij D66",
+          "option": "voor",
+          "voter": "person:ibabs:gemeente:houten:b5d4ea38-ad0c-4551-b48b-2436c9ff9b8a",
+          "voter_name": "Stroomberg, B."
+        },
+        {
+          "group": "party:ibabs:gemeente:houten:a93295fa-e591-47b0-9385-157d4103574d",
+          "group_name": "Partij ITH",
+          "option": "voor",
+          "voter": "person:ibabs:gemeente:houten:b3b2b461-a5bb-43db-96fd-2c2f6cbe9d97",
+          "voter_name": "Bolwerk, P."
+        }
+      ],
+      "tally": {
+        "against": 0,
+        "in_favour": 28
+      },
+      "agenda_item": "agenda_item:ibabs:gemeente:houten:1f7de5af-7def-4161-9aad-ebfa28f2f7b4",
+      "attachment_id": "document:ibabs:gemeente:houten:7be047de-04d2-4068-be96-19ed8dcd37a5",
+      "download_url": "https://fsn1.your-objectstorage.com/woozi-dev/documents/ibabs/gemeente/houten/7be047de-04d2-4068-be96-19ed8dcd37a5/v0-unknown/026-2026 M Voorkom woningspeculatie en bescherm woningen voor Houtense inwoners.pdf",
+      "attachment_is_pdf": true
+    },
+    {
+      "id": "motion:ibabs:gemeente:houten:ea0b6dfa-9661-478b-be8b-cae04153a772",
+      "name": "023-2026 Vaan Graan naar Groei!",
+      "motion_type": "Moties",
+      "status": "aangenomen",
+      "result": "aangenomen",
+      "votes": [
+        {
+          "group": "party:ibabs:gemeente:houten:a93295fa-e591-47b0-9385-157d4103574d",
+          "group_name": "Partij ITH",
+          "option": "voor",
+          "voter": "person:ibabs:gemeente:houten:4fe947d1-0416-4ac8-a643-0108becad458",
+          "voter_name": "Kasius, S."
+        },
+        {
+          "group": "party:ibabs:gemeente:houten:1b485836-d84a-4f63-8a10-d6d6d3bab6f3",
+          "group_name": "Partij D66",
+          "option": "voor",
+          "voter": "person:ibabs:gemeente:houten:53e521c7-c6cc-4b2f-afec-01145b0c01f7",
+          "voter_name": "Beugen, B. van"
+        },
+        {
+          "group": "party:ibabs:gemeente:houten:1f4a55f8-d26e-4ca1-841e-1f13ee9e2b77",
+          "group_name": "Partij PRO",
+          "option": "voor",
+          "voter": "person:ibabs:gemeente:houten:d937676d-87c1-48b0-9b24-068c9bae994c",
+          "voter_name": "Biesheuvel, A."
+        },
+        {
+          "group": "party:ibabs:gemeente:houten:c54d3219-9de2-412b-b4ac-27a5a888f8fc",
+          "group_name": "Partij CDA",
+          "option": "voor",
+          "voter": "person:ibabs:gemeente:houten:e5841a17-aac8-488b-a942-134fa2c2fcef",
+          "voter_name": "Boshuis, W."
+        },
+        {
+          "group": "party:ibabs:gemeente:houten:1b485836-d84a-4f63-8a10-d6d6d3bab6f3",
+          "group_name": "Partij D66",
+          "option": "voor",
+          "voter": "person:ibabs:gemeente:houten:b5d4ea38-ad0c-4551-b48b-2436c9ff9b8a",
+          "voter_name": "Stroomberg, B."
+        },
+        {
+          "group": "party:ibabs:gemeente:houten:a93295fa-e591-47b0-9385-157d4103574d",
+          "group_name": "Partij ITH",
+          "option": "voor",
+          "voter": "person:ibabs:gemeente:houten:b3b2b461-a5bb-43db-96fd-2c2f6cbe9d97",
+          "voter_name": "Bolwerk, P."
+        }
+      ],
+      "tally": {
+        "against": 1,
+        "in_favour": 27
+      },
+      "agenda_item": "agenda_item:ibabs:gemeente:houten:d57a782d-2b03-47cd-bb25-de3bf5cb6522",
+      "attachment_id": "document:ibabs:gemeente:houten:af4c2bd0-455f-4d99-aadb-07fe61acf809",
+      "download_url": "https://fsn1.your-objectstorage.com/woozi-dev/documents/ibabs/gemeente/houten/af4c2bd0-455f-4d99-aadb-07fe61acf809/v0-unknown/023-2026 M Van Graan naar Groei_.pdf",
+      "attachment_is_pdf": true
+    },
+    {
+      "id": "motion:ibabs:gemeente:houten:e285d413-0738-48e0-a231-4b4a145f1d82",
+      "name": "029-2026 Sociale huur nu en in de toekomst",
+      "motion_type": "Moties",
+      "status": "aangenomen",
+      "result": "aangenomen",
+      "votes": [
+        {
+          "group": "party:ibabs:gemeente:houten:a93295fa-e591-47b0-9385-157d4103574d",
+          "group_name": "Partij ITH",
+          "option": "voor",
+          "voter": "person:ibabs:gemeente:houten:4fe947d1-0416-4ac8-a643-0108becad458",
+          "voter_name": "Kasius, S."
+        },
+        {
+          "group": "party:ibabs:gemeente:houten:1b485836-d84a-4f63-8a10-d6d6d3bab6f3",
+          "group_name": "Partij D66",
+          "option": "voor",
+          "voter": "person:ibabs:gemeente:houten:53e521c7-c6cc-4b2f-afec-01145b0c01f7",
+          "voter_name": "Beugen, B. van"
+        },
+        {
+          "group": "party:ibabs:gemeente:houten:1f4a55f8-d26e-4ca1-841e-1f13ee9e2b77",
+          "group_name": "Partij PRO",
+          "option": "voor",
+          "voter": "person:ibabs:gemeente:houten:d937676d-87c1-48b0-9b24-068c9bae994c",
+          "voter_name": "Biesheuvel, A."
+        },
+        {
+          "group": "party:ibabs:gemeente:houten:c54d3219-9de2-412b-b4ac-27a5a888f8fc",
+          "group_name": "Partij CDA",
+          "option": "voor",
+          "voter": "person:ibabs:gemeente:houten:e5841a17-aac8-488b-a942-134fa2c2fcef",
+          "voter_name": "Boshuis, W."
+        },
+        {
+          "group": "party:ibabs:gemeente:houten:1b485836-d84a-4f63-8a10-d6d6d3bab6f3",
+          "group_name": "Partij D66",
+          "option": "voor",
+          "voter": "person:ibabs:gemeente:houten:b5d4ea38-ad0c-4551-b48b-2436c9ff9b8a",
+          "voter_name": "Stroomberg, B."
+        },
+        {
+          "group": "party:ibabs:gemeente:houten:a93295fa-e591-47b0-9385-157d4103574d",
+          "group_name": "Partij ITH",
+          "option": "voor",
+          "voter": "person:ibabs:gemeente:houten:b3b2b461-a5bb-43db-96fd-2c2f6cbe9d97",
+          "voter_name": "Bolwerk, P."
+        }
+      ],
+      "tally": {
+        "against": 0,
+        "in_favour": 28
+      },
+      "agenda_item": "agenda_item:ibabs:gemeente:houten:1f7de5af-7def-4161-9aad-ebfa28f2f7b4",
+      "attachment_id": "document:ibabs:gemeente:houten:9af5d06b-ba13-405a-93f5-1562f861b11b",
+      "download_url": "https://fsn1.your-objectstorage.com/woozi-dev/documents/ibabs/gemeente/houten/9af5d06b-ba13-405a-93f5-1562f861b11b/v0-unknown/029-2026 M Sociale huur nu en in de toekomst.pdf",
+      "attachment_is_pdf": true
+    }
+  ]
+}

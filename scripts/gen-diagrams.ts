@@ -245,6 +245,7 @@ const overview: Diagram = {
       "KNMI",
       "TenderNed",
       "Officiële bekendmakingen",
+      "Raadsinformatie",
       "Algoritmeregister",
       "data.overheid.nl",
     ]);
