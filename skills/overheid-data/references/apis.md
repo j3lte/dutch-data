@@ -58,9 +58,17 @@ Judges (functions, nevenfuncties, rulings per judge): openrechtspraak.nl (Open S
 rechtspraak_* judge tools; details in the rechtspraak skill's references.
 
 ## Luchtmeetnet ✅
-`https://api.luchtmeetnet.nl/open_api` · no key · 100 requests / 5 min · paged (`page`, `pagination.last_page`).
-`/stations?page=1` · `/stations/<NL…>` · `/measurements?station_number=NL10418&formula=NO2&start=<ISO>&end=<ISO>` · `/lki?station_number=…`.
-Without `start`/`end`, `/lki` and `/measurements` return the last 7 days (redirected to `iq.luchtmeetnet.nl`).
+Air quality questions: use the `lucht_*` tools (skill `luchtmeetnet`); call the API with `overheid_get` only for what they
+lack (for example `/components`). `overheid_get` shares the throttle of the `lucht_*` tools.
+`https://api.luchtmeetnet.nl/open_api` · no key · 100 requests / 5 min (fair use) · paged (`page`, `pagination.last_page`;
+25 stations, 100 `/lki` rows or 1 000 `/measurements` rows per page).
+`/stations?page=1` · `/stations/<NL…>` · `/measurements?station_number=NL10418&formula=NO2&start=<ISO>Z&end=<ISO>Z` · `/lki?station_number=…`
+· `/concentrations?formula=NO2&latitude=…&longitude=…` (model, now and ~20 h ahead).
+- Times are UTC with a `Z`; `timestamp_measured` is the END of the hourly mean. A bare date is a 400.
+- **More than 7 days per request:** 302 to `iq.luchtmeetnet.nl/open_api/measurements?…` with the start moved to end − 7 days
+  (the older part is silently missing). Without `start`: the last 7 days.
+- **All API data is unvalidated.** Validated hourly values: https://data.rivm.nl/data/luchtmeetnet/ (RIVM, previous years).
+- Attribution is required: "bron: www.luchtmeetnet.nl".
 
 ## KNMI Data Platform 📄 (auth checked live)
 `https://api.dataplatform.knmi.nl/open-data/v1/datasets/<dataset>/versions/<v>/files` (list) → `…/files/<name>/url` (temporary download URL).

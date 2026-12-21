@@ -228,6 +228,7 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "RIVM e.a.",
     wat: "Luchtkwaliteit: metingen NO2, PM10, PM2.5, O3 per meetstation (uurwaarden), luchtkwaliteitsindex.",
     trefwoorden: ["luchtkwaliteit", "fijnstof", "stikstofdioxide", "no2", "pm10", "pm25", "ozon", "smog", "luchtvervuiling", "luchtmeetnet"],
+    skill: { naam: "luchtmeetnet", tools: "lucht_*", voorbeelden: ["luchtkwaliteit nu bij '<woorden>' (lucht_now: NO2, PM10, PM2.5, O3, LKI)", "uurwaarden van één meetstation over een periode (lucht_series)", "welke meetstations liggen bij een plaats of meten ozon (lucht_stations)", "verwachte luchtkwaliteit op een adres de komende uren (lucht_forecast)"] },
     api: {
       type: "REST JSON",
       basis: "https://api.luchtmeetnet.nl/open_api",
@@ -236,7 +237,7 @@ export const BRONNEN: readonly Bron[] = [
       voorbeeld: "https://api.luchtmeetnet.nl/open_api/stations?page=1",
     },
     geverifieerd: "live",
-    let: "/lki en /measurements zonder start/end geven de laatste 7 dagen (redirect naar iq.luchtmeetnet.nl).",
+    let: "Gebruik eerst lucht_now, lucht_series, lucht_stations en lucht_forecast; overheid_get alleen voor de rest (bv. /components). Limiet 100 requests per 5 min voor het hele netwerk (overheid_get deelt de throttle van de lucht_*-tools). Alle API-data is ongevalideerd; gevalideerde uurwaarden: data.rivm.nl/data/luchtmeetnet/. /measurements en /lki: meer dan 7 dagen per request geeft een 302 naar iq.luchtmeetnet.nl met een verschoven start (data valt stil weg); zonder start de laatste 7 dagen. Bronvermelding (www.luchtmeetnet.nl) verplicht.",
   },
   {
     id: "rechtspraak",

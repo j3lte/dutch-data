@@ -42,6 +42,8 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   // 2026-12-21 (#101): pdok_features carries the bouwjaar, gebruiksdoel and bbox rules (2 015 bytes), the three other tools
   // 720 to 845 each (pdok_locate says what its percelen are)
   pdok: 4_600, // 4 385
+  // lucht_series carries the 31-day cap, the daily roll-up and samenvatting/boven (1 582 bytes, 8 parameters); the other three 523 to 1 026
+  lucht: 4_400, // 3 990
 };
 
 export interface ToolSize {

@@ -10,6 +10,7 @@ const PLUGIN_SKILLS: ReadonlySet<string> = new Set([
   "ndw",
   "rdw",
   "pdok",
+  "luchtmeetnet",
   "overheid-data",
   "politie-data",
   "rechtspraak",

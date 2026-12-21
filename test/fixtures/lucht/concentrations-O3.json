@@ -1,0 +1,39 @@
+{
+ "data": [
+  {
+   "formula": "O3",
+   "value": 54.5,
+   "timestamp_measured": "2099-11-23T06:00:00+00:00"
+  },
+  {
+   "formula": "O3",
+   "value": 55.5,
+   "timestamp_measured": "2099-11-23T05:00:00+00:00"
+  },
+  {
+   "formula": "O3",
+   "value": 41.15,
+   "timestamp_measured": "2099-12-21T09:00:00+00:00"
+  },
+  {
+   "formula": "O3",
+   "value": 35.0,
+   "timestamp_measured": "2099-12-21T10:00:00+00:00"
+  },
+  {
+   "formula": "O3",
+   "value": 30.0,
+   "timestamp_measured": "2099-12-21T11:00:00+00:00"
+  },
+  {
+   "formula": "O3",
+   "value": 28.5,
+   "timestamp_measured": "2099-12-21T12:00:00+00:00"
+  },
+  {
+   "formula": "O3",
+   "value": 20.25,
+   "timestamp_measured": "2099-12-21T13:00:00+00:00"
+  }
+ ]
+}

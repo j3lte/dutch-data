@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import { FALLBACK_HEADING, REQUIRES_HEADING } from "../scripts/skill-requires.ts";
+import { FALLBACK_HEADING, REQUIRES_HEADING, withRequires } from "../scripts/skill-requires.ts";
 import { sources } from "../src/app/registry.ts";
 
 const skillsDir = join(import.meta.dirname, "..", "skills");
@@ -233,5 +233,27 @@ describe.each(skills)("skill %s", (name) => {
       .filter((f) => f.startsWith(refsDir + sep) && !isReached(f, root, files, dirs))
       .map((f) => relative(repoRoot, f));
     expect(orphans).toEqual([]);
+  });
+});
+
+describe("withRequires", () => {
+  test.each(["rdw", "luchtmeetnet"])("keeps the own step 2 of %s: running it again changes nothing", (name) => {
+    const text = readFileSync(join(skillsDir, name, "SKILL.md"), "utf8");
+    expect(withRequires(text, name)).toBe(text);
+  });
+
+  test("a stale copy of the standard step 2 in another skill is replaced; a custom skill keeps its own", () => {
+    const cbs = readFileSync(join(skillsDir, "cbs-data", "SKILL.md"), "utf8");
+    const stale = cbs.replace("2. **The tools don't cover the question:**", "2. **The tools do not cover it (old text):**");
+    expect(stale).not.toBe(cbs);
+    expect(withRequires(stale, "cbs-data")).toBe(cbs);
+    const rdw = readFileSync(join(skillsDir, "rdw", "SKILL.md"), "utf8");
+    expect(withRequires(rdw, "rdw")).toBe(rdw);
+    expect(withRequires(rdw, "cbs-data")).not.toBe(rdw);
+  });
+
+  test("a skill with the standard block is unchanged", () => {
+    const cbs = readFileSync(join(skillsDir, "cbs-data", "SKILL.md"), "utf8");
+    expect(withRequires(cbs, "cbs-data")).toBe(cbs);
   });
 });

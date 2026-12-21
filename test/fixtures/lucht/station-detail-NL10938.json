@@ -1,0 +1,13 @@
+{
+  "data": {
+    "type": "Industrial",
+    "components": ["NO2", "PM10", "LKI"],
+    "geometry": { "type": "point", "coordinates": [4.6, 52.45] },
+    "municipality": "Velsen",
+    "province": null,
+    "organisation": "Omgevingsdienst IJmond",
+    "location": "Nieuw-Station",
+    "year_start": "2025",
+    "description": { "NL": "Nieuw", "EN": "New" }
+  }
+}

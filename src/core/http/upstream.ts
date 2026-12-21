@@ -39,7 +39,7 @@ import { attemptBudget, fitsBudget } from "../deadline.ts";
 import { SourceUnavailable, UpstreamError, type UpstreamReason } from "../errors.ts";
 import { checkPublicUrl, detectPinning, HostResolver, isNotPublicRefusal, pinnedWire, type Pinning, type Wire } from "./public-url.ts";
 import { UpstreamSettings, type UpstreamSettingsShape } from "./settings.ts";
-import { throttleWait, type Slots, type ThrottleSpec } from "./throttle.ts";
+import { throttleWait, type Slots, type ThrottleSpec, type Windows } from "./throttle.ts";
 
 export interface RequestSpec {
   /** Source id: error attribution, stats, breaker key by default. */
@@ -118,6 +118,7 @@ const NO_TIME = "no time left within the tool's deadline";
 interface Ctx {
   client: HttpClient.HttpClient.With<HttpClientError.HttpClientError, Scope.Scope>;
   slots: Slots;
+  windows: Windows;
   stats: Map<string, HttpStats>;
   /** How `publicOnly` requests are pinned, per resolver (one in practice; tests bring their own). */
   pins: Map<HostResolver, Pinning>;
@@ -297,7 +298,7 @@ const follow = Effect.fn("core.follow")(function* (ctx: Ctx, x: Exchange): Effec
 /** One try: throttle slot, deadline-capped budget, send (all hops and SSRF checks within the budget). */
 const attempt = Effect.fn("core.attempt")(function* (ctx: Ctx, x: Exchange): Effect.fn.Return<Outcome, UpstreamError, Scope.Scope> {
   const { spec } = x;
-  if (spec.throttle) yield* throttleWait(ctx.slots, spec.throttle, spec.source, spec.url);
+  if (spec.throttle) yield* throttleWait(ctx.slots, ctx.windows, spec.throttle, spec.source, spec.url);
   const budget = yield* attemptBudget(x.routeMs);
   if (budget === undefined) return yield* fail(spec, "deadline", NO_TIME);
   x.stats.calls++;
@@ -624,7 +625,7 @@ const make = Effect.gen(function* () {
   const client = HttpClient.withScope(yield* HttpClient.HttpClient);
   const breaker = yield* Breaker;
   const cache = yield* Cache;
-  const ctx: Ctx = { client, slots: new Map(), stats: new Map(), pins: new Map() };
+  const ctx: Ctx = { client, slots: new Map(), windows: new Map(), stats: new Map(), pins: new Map() };
   // the response lives until the read is done: then the scope closes and the fetch is released
   function body<A>(spec: RequestSpec, consume: Consume<A>): Effect.Effect<A, Errors> {
     return Effect.scoped(run(ctx, breaker, spec, consume));

@@ -1,0 +1,10 @@
+{
+  "checked": "2026-12-21",
+  "stations": [
+    { "number": "NL01491", "location": "Overschie-A13", "lat": 51.9392, "lon": 4.4357, "type": "Traffic", "gemeente": "Rotterdam", "organisatie": "DCMR", "components": ["NO2", "PM10", "LKI"] },
+    { "number": "NL01493", "location": "Rotterdam-Zwartewaalstraat", "lat": 51.8857, "lon": 4.4378, "type": "Urban", "gemeente": "Rotterdam", "organisatie": "DCMR", "components": ["NO2", "O3", "PM10", "PM25", "LKI"] },
+    { "number": "NL10636", "location": "Amsterdam-Vondelpark", "lat": 52.3584, "lon": 4.8658, "type": "Urban", "gemeente": "Amsterdam", "organisatie": "GGD Amsterdam", "components": ["NO2", "O3", "PM10", "PM25", "LKI"] },
+    { "number": "NL99999", "location": "Oud-station", "lat": 52.0, "lon": 5.0, "type": "Regional", "gemeente": "Utrecht", "organisatie": "RIVM", "components": ["O3"] },
+    { "number": "NL10404", "location": "Zegveld-Oude Meije", "lat": null, "lon": null, "type": "Regional", "gemeente": "Woerden", "organisatie": "RIVM", "components": ["NO2", "O3", "NH3"] }
+  ]
+}

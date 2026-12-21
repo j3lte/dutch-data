@@ -108,6 +108,7 @@ function countingReads(effect: ReturnType<typeof resolveGeos>): Promise<Map<stri
         reads.set(k, (reads.get(k) ?? 0) + 1);
         return real.cached(route, fetch);
       },
+      peek: real.peek,
     }),
   );
   return h.session.run(drive(Effect.map(counted, () => reads)));

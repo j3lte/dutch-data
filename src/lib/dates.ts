@@ -133,6 +133,22 @@ export function amsterdamStamp(local: string): string {
   return `${base}+0100`;
 }
 
+const DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+/** "+0200" → "+02:00" (amsterdamStamp's compact offset, which Date.parse does not read everywhere). */
+const COMPACT_OFFSET = /([+-]\d{2})(\d{2})$/;
+
+/** A calendar day and a clock time that exist (Date.parse would roll 02-30 over to 03-02, and 25:00 is NaN). */
+function realDateTime(s: string): boolean {
+  return isDay(s.slice(0, 10)) && Number(s.slice(11, 13)) <= 23 && Number(s.slice(14, 16)) <= 59;
+}
+
+/** YYYY-MM-DD (local midnight) or YYYY-MM-DDTHH:MM (local time) → epoch ms; ToolInputError for anything else. */
+export function localMs(s: string, field: string): number {
+  if (DAY_RE.test(s)) return Date.parse(nlDate(s));
+  if (DATE_TIME.test(s) && realDateTime(s)) return Date.parse(amsterdamStamp(`${s}:00`).replace(COMPACT_OFFSET, "$1:$2"));
+  throw inputError(`${field} '${s}' is not a real date or time`, "Use YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time), e.g. 2026-02-28T14:30.");
+}
+
 const COMPACT_RE = /^(\d{4})(\d{2})(\d{2})(?:\d{6})?$/;
 
 /**

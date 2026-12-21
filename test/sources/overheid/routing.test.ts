@@ -96,7 +96,7 @@ describe("routing", () => {
       const text = JSON.stringify(b);
       expect(text).not.toContain("bun ");
       expect(text).not.toContain(".ts ");
-      if (b.skill) expect(b.skill.tools).toMatch(/^(cbs|politie|tk|rechtspraak|rdw|pdok)_\*$/);
+      if (b.skill) expect(b.skill.tools).toMatch(/^(cbs|politie|tk|rechtspraak|rdw|pdok|lucht)_\*$/);
     }
   });
   test("bronView has one key set for every source", () => {
@@ -176,6 +176,14 @@ describe("classify", () => {
     };
     expect(classify(d)).toEqual({ type: "ogc-api", endpoint: "https://api.pdok.nl/kadaster/brk-bestuurlijke-gebieden/ogc/v1", tabel: null, skill: null });
     expect(bronVoor(toHit(d))).toBe("pdok");
+  });
+  test("a dataset served by api.luchtmeetnet.nl routes to the luchtmeetnet source and names the lucht_* tools", () => {
+    const d = { name: "x", res_format: [`${FT}JSON`], res_url: ["https://api.luchtmeetnet.nl/open_api/stations"] };
+    expect(classify(d)).toEqual({ type: "luchtmeetnet", endpoint: "https://api.luchtmeetnet.nl/open_api", tabel: null, skill: expect.stringContaining("lucht_*") });
+    expect(bronVoor(toHit(d))).toBe("luchtmeetnet");
+  });
+  test("luchtmeetnet is the primary route with a filled-in skill example", () => {
+    expect(advise(route("luchtkwaliteit Rotterdam"), [], [], ["luchtkwaliteit", "rotterdam"])[0]).toStartWith("Gedekt door skill luchtmeetnet (tools lucht_*)");
   });
   test("BAG, BRK kadastrale kaart and Locatieserver endpoints route to bag-brk", () => {
     for (const url of [

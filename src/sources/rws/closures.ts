@@ -7,9 +7,8 @@
 import { Clock, Effect } from "effect";
 import { fromPure, inputError, type SourceUnavailable, type ToolInputError, UpstreamError } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
-import { amsterdamIso } from "../../lib/dates.ts";
+import { amsterdamIso, localMs } from "../../lib/dates.ts";
 import { normalise } from "./catalog.ts";
-import { localMs } from "./series.ts";
 
 const FRP = "https://www.vaarweginformatie.nl/frp/api/messages";
 const BREAKER = "rws-frp";

@@ -36,18 +36,19 @@ The sections below give the details: [when a source is down](#when-a-source-is-d
 
 ## Size budgets
 
-Each source's file has a budget. The budgets add up to 625 MB of stored bodies.
+Each source's file has a budget. The budgets add up to 645 MB of stored bodies.
 
 | Source | Budget |
 |---|---|
 | `cbs`, `tk`, `rechtspraak` | 100 MB each |
 | `politie` | 25 MB |
 | `rws`, `overheid`, `ndw`, `rdw`, `pdok`, `wetten` | 50 MB each |
+| `lucht` | 20 MB |
 
-- `CACHE_MAX_MB=N` (a positive whole number) sets all ten to N MB instead.
+- `CACHE_MAX_MB=N` (a positive whole number) sets all eleven to N MB instead.
 - `dutch-data cache stats` and the `cache` block of `dutch_data_sources` show each source's `maxMb`.
-- Worst case on disk, wetten index included: about 1.0 GB by default.
-- With `CACHE_MAX_MB=N`: 10 × N MB plus about 415 MB.
+- Worst case on disk, wetten index included: about 1.1 GB by default.
+- With `CACHE_MAX_MB=N`: 11 × N MB plus about 415 MB.
 
 ## Lifetimes
 
@@ -59,6 +60,10 @@ Each source's file has a budget. The budgets add up to 625 MB of stored bodies.
 | `rdw_vehicle`, `rdw_apk` lookups | 1 day | A stale copy may be at most 1 hour old: plate data can be tied to a person |
 | `rdw_fleet_count`, `rdw_parking` | 1 day | |
 | RDW reference lists (APK defect names, parking area managers) | 7 days | |
+| `lucht_stations` station list | 7 days | One request per list page; each new station's details 30 days (stale up to 30 days). A cached detail does not count against the 5 detail calls per call; a list that failed (seed only) is not kept in memory |
+| `lucht_now` measurement and LKI windows | 10 minutes | One nationwide window per kind (measurements, LKI) under one fixed key, shared by every caller; stale up to 3 hours, also across the change of the hour. An empty answer is not stored |
+| `lucht_series` blocks | 1 day, blocks ending within the last day: 10 minutes | Fixed 7-day blocks: a block that ended more than a day ago keeps 1 day; a block that ends within the last day, or has not ended yet, 10 minutes |
+| `lucht_forecast` | 30 minutes | Per point (4 decimals) and formula; stale up to 3 hours |
 | Wetten law text | no time limit | Part of the wetten index, bounded by size |
 
 A corrected table is fetched again:

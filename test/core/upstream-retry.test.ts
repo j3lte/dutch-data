@@ -227,6 +227,22 @@ describe("Upstream throttle", () => {
       { ...T, route: () => json({}) },
     ));
 
+  test("a window of 3 per 10 s: the 4th request waits until the first start + 10 s", () =>
+    runTest(
+      Effect.gen(function* () {
+        const settings = { ...(yield* UpstreamSettings), maxQueueWaitMs: 60_000 };
+        const throttle = { key: "w", perSecond: 1000, window: { max: 3, ms: 10_000 } };
+        const one = status({ source: "t", throttle }).pipe(Effect.provideService(UpstreamSettings, settings));
+        const first = yield* drive(Effect.all([one, one, one], { concurrency: "unbounded" }), 10);
+        expect(first.at).toBeLessThan(10);
+        const fourth = yield* drive(one, 100);
+        expect(Exit.isSuccess(fourth.exit)).toBe(true);
+        expect(fourth.at).toBe(10_000);
+        expect(calls()).toBe(4);
+      }),
+      { ...T, route: () => json({}) },
+    ));
+
   test("a slot beyond the deadline fails with reason deadline", () =>
     runTest(
       withDeadline(

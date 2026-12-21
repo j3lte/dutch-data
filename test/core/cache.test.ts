@@ -65,6 +65,39 @@ describe("staleLine", () => {
   });
 });
 
+describe("Cache.peek", () => {
+  test("a fresh hit answers; missing and expired give undefined; nothing is fetched or stored", () =>
+    runTest(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(START);
+        const cache = yield* Cache;
+        expect(yield* cache.peek(route())).toBeUndefined();
+        yield* cache.cached(route(), Effect.succeed(1));
+        expect(yield* cache.peek(route())).toBe(1);
+        expect(yield* cache.peek(route({ fresh: true }))).toBeUndefined();
+        yield* TestClock.adjust("11 minutes");
+        expect(yield* cache.peek(route())).toBeUndefined();
+        // the expired row was not touched: a failing fetch still falls back to it
+        expect(yield* cache.cached(route(), Effect.fail(upstream503()))).toBe(1);
+        expect(yield* cache.peek(route({ key: "other" }))).toBeUndefined();
+        expect(yield* cache.cached(route({ key: "other" }), Effect.succeed(5))).toBe(5);
+      }),
+      { clock: "test" },
+    ));
+
+  test("a stored value failing valid gives undefined", () =>
+    runTest(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(START);
+        const cache = yield* Cache;
+        yield* cache.cached(route(), Effect.succeed(1));
+        expect(yield* cache.peek(route({ valid: (v) => v !== 1 }))).toBeUndefined();
+        expect(yield* cache.peek(route({ valid: (v) => v === 1 }))).toBe(1);
+      }),
+      { clock: "test" },
+    ));
+});
+
 describe("Cache.cached", () => {
   test("a fresh hit makes no fetch; an expired row refetches and stores", () =>
     runTest(

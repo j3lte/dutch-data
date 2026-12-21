@@ -152,7 +152,7 @@ const getTool = defineTool({
   title: "GET or POST a government API URL",
   description:
     "GET a public http(s) URL as JSON or text (POST with `body`: RWS DD-API), for APIs overheid_query doesn't speak " +
-    "(Luchtmeetnet, Woo, TenderNed, SRU). URL patterns: overheid_sources `api.basis`. No API key is sent; binaries and " +
+    "(Woo, TenderNed, SRU; not air quality: lucht_*). URL patterns: overheid_sources `api.basis`. No API key is sent; binaries and " +
     "JSON over 512 KB are refused.",
   parameters: Schema.Struct({
     url: str("Full public http(s) URL.", { min: 8 }),

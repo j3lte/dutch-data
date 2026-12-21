@@ -1,0 +1,1696 @@
+{
+  "checked": "2026-12-21",
+  "stations": [
+    {
+      "number": "NL01484",
+      "location": "Rotterdam-Geulhaven",
+      "lat": 51.889,
+      "lon": 4.3125,
+      "type": "Industrial",
+      "gemeente": "Rotterdam",
+      "organisatie": "DCMR (Rijnmond)",
+      "components": [
+        "C6H6",
+        "C7H8",
+        "SO2"
+      ]
+    },
+    {
+      "number": "NL01485",
+      "location": "Rotterdam-Hoogvliet",
+      "lat": 51.86742,
+      "lon": 4.35524,
+      "type": "Municipal",
+      "gemeente": "Rotterdam",
+      "organisatie": "DCMR (Rijnmond)",
+      "components": [
+        "C6H6",
+        "C7H8",
+        "NO",
+        "NO2",
+        "O3",
+        "PM10",
+        "PM25",
+        "SO2"
+      ]
+    },
+    {
+      "number": "NL01487",
+      "location": "Rotterdam-Pleinweg",
+      "lat": 51.89113,
+      "lon": 4.48066,
+      "type": "Traffic",
+      "gemeente": "Rotterdam",
+      "organisatie": "DCMR (Rijnmond)",
+      "components": [
+        "BCWB",
+        "FN",
+        "NO",
+        "NO2",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL01488",
+      "location": "Rotterdam-Zwartewaalstraat",
+      "lat": 51.89361,
+      "lon": 4.48759,
+      "type": "Municipal",
+      "gemeente": "Rotterdam",
+      "organisatie": "DCMR (Rijnmond)",
+      "components": [
+        "BCWB",
+        "C6H6",
+        "C7H8",
+        "FN",
+        "NO",
+        "NO2",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL01489",
+      "location": "Ridderkerk-A16",
+      "lat": 51.86942,
+      "lon": 4.58007,
+      "type": "Traffic",
+      "gemeente": "Ridderkerk",
+      "organisatie": "DCMR (Rijnmond)",
+      "components": [
+        "NO",
+        "NO2",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL01491",
+      "location": "Overschie-A13",
+      "lat": 51.93858,
+      "lon": 4.4307,
+      "type": "Traffic",
+      "gemeente": "Rotterdam",
+      "organisatie": "DCMR (Rijnmond)",
+      "components": [
+        "BCWB",
+        "FN",
+        "NO",
+        "NO2",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL01493",
+      "location": "Rotterdam-Statenweg",
+      "lat": 51.92711,
+      "lon": 4.46136,
+      "type": "Traffic",
+      "gemeente": "Rotterdam",
+      "organisatie": "DCMR (Rijnmond)",
+      "components": [
+        "BCWB",
+        "FN",
+        "NO",
+        "NO2",
+        "O3",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL01494",
+      "location": "Schiedam-A.Arienstraat",
+      "lat": 51.92139,
+      "lon": 4.40139,
+      "type": "Municipal",
+      "gemeente": "Schiedam",
+      "organisatie": "DCMR (Rijnmond)",
+      "components": [
+        "BCWB",
+        "C6H6",
+        "C7H8",
+        "FN",
+        "NO",
+        "NO2",
+        "O3",
+        "PM10",
+        "PM25",
+        "PS"
+      ]
+    },
+    {
+      "number": "NL01495",
+      "location": "Maassluis-Kwartellaan",
+      "lat": 51.93207,
+      "lon": 4.22799,
+      "type": "Municipal",
+      "gemeente": "Maassluis",
+      "organisatie": "DCMR (Rijnmond)",
+      "components": [
+        "C6H6",
+        "C7H8",
+        "NO",
+        "NO2",
+        "O3",
+        "PM10",
+        "PM25",
+        "SO2"
+      ]
+    },
+    {
+      "number": "NL01496",
+      "location": "Rotterdam-HvHolland",
+      "lat": 51.9778,
+      "lon": 4.12194,
+      "type": "Other",
+      "gemeente": "Rotterdam",
+      "organisatie": "DCMR (Rijnmond)",
+      "components": [
+        "BCWB",
+        "C6H6",
+        "C7H8",
+        "FN",
+        "NO",
+        "NO2",
+        "O3",
+        "PM10",
+        "PM25",
+        "SO2"
+      ]
+    },
+    {
+      "number": "NL01497",
+      "location": "Rotterdam-Maasvlakte",
+      "lat": 51.93352,
+      "lon": 3.99972,
+      "type": "Regional",
+      "gemeente": "Rotterdam",
+      "organisatie": "DCMR (Rijnmond)",
+      "components": [
+        "LKI",
+        "NO",
+        "NO2",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL01912",
+      "location": "Ridderkerk-Voorweg",
+      "lat": 51.86173,
+      "lon": 4.56381,
+      "type": "Regional",
+      "gemeente": "Ridderkerk",
+      "organisatie": "DCMR (Rijnmond)",
+      "components": [
+        "NO2",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL01913",
+      "location": "Sluiskil-Stroodorpestraat",
+      "lat": 51.27938,
+      "lon": 3.83859,
+      "type": "Industrial",
+      "gemeente": "Terneuzen",
+      "organisatie": "DCMR (Rijnmond)",
+      "components": [
+        "BCWB",
+        "FN",
+        "NO",
+        "NO2",
+        "PM10",
+        "PM25",
+        "PS"
+      ]
+    },
+    {
+      "number": "NL10107",
+      "location": "Posterholt-Vlodropperweg",
+      "lat": 51.11919,
+      "lon": 6.0424,
+      "type": "Regional",
+      "gemeente": "Roerdalen",
+      "organisatie": "RIVM",
+      "components": [
+        "NO",
+        "NO2",
+        "O3"
+      ]
+    },
+    {
+      "number": "NL10131",
+      "location": "Vredepeel-Vredeweg",
+      "lat": 51.54048,
+      "lon": 5.85309,
+      "type": "Regional",
+      "gemeente": "Venray",
+      "organisatie": "RIVM",
+      "components": [
+        "BCWB",
+        "FN",
+        "NH3",
+        "NO",
+        "NO2",
+        "O3",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL10133",
+      "location": "Wijnandsrade-Opfergeltstraat",
+      "lat": 50.90233,
+      "lon": 5.8817,
+      "type": "Regional",
+      "gemeente": "Beekdaelen",
+      "organisatie": "RIVM",
+      "components": [
+        "NO",
+        "NO2",
+        "O3",
+        "PM10",
+        "SO2"
+      ]
+    },
+    {
+      "number": "NL10136",
+      "location": "Heerlen-Looierstraat",
+      "lat": 50.88795,
+      "lon": 5.97053,
+      "type": "Traffic",
+      "gemeente": "Heerlen",
+      "organisatie": "RIVM",
+      "components": [
+        "NO",
+        "NO2",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL10138",
+      "location": "Heerlen-Jamboreepad",
+      "lat": 50.90032,
+      "lon": 5.98685,
+      "type": "Municipal",
+      "gemeente": "Heerlen",
+      "organisatie": "RIVM",
+      "components": [
+        "BCWB",
+        "FN",
+        "NO",
+        "NO2",
+        "O3",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL10230",
+      "location": "Biest Houtakker-Biestsestraat",
+      "lat": 51.51839,
+      "lon": 5.14845,
+      "type": "Regional",
+      "gemeente": "Hilvarenbeek",
+      "organisatie": "RIVM",
+      "components": [
+        "NO",
+        "NO2",
+        "O3",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL10235",
+      "location": "Huijbergen-Vennekenstraat",
+      "lat": 51.43443,
+      "lon": 4.35977,
+      "type": "Regional",
+      "gemeente": "Woensdrecht",
+      "organisatie": "RIVM",
+      "components": [
+        "NO",
+        "NO2",
+        "O3",
+        "PM10"
+      ]
+    },
+    {
+      "number": "NL10236",
+      "location": "Eindhoven-Genovevalaan",
+      "lat": 51.46863,
+      "lon": 5.47231,
+      "type": "Traffic",
+      "gemeente": "Eindhoven",
+      "organisatie": "RIVM",
+      "components": [
+        "NO",
+        "NO2",
+        "O3",
+        "PM10"
+      ]
+    },
+    {
+      "number": "NL10237",
+      "location": "Eindhoven-Noordbrabantlaan",
+      "lat": 51.44416,
+      "lon": 5.44483,
+      "type": "Traffic",
+      "gemeente": "Eindhoven",
+      "organisatie": "RIVM",
+      "components": [
+        "BCWB",
+        "FN",
+        "NO",
+        "NO2",
+        "PM10"
+      ]
+    },
+    {
+      "number": "NL10240",
+      "location": "Breda-Tilburgseweg",
+      "lat": 51.59354,
+      "lon": 4.82499,
+      "type": "Traffic",
+      "gemeente": "Breda",
+      "organisatie": "RIVM",
+      "components": [
+        "NO",
+        "NO2",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL10241",
+      "location": "Breda-Bastenakenstraat",
+      "lat": 51.60308,
+      "lon": 4.78102,
+      "type": "Municipal",
+      "gemeente": "Breda",
+      "organisatie": "RIVM",
+      "components": [
+        "NO",
+        "NO2",
+        "O3",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL10246",
+      "location": "Fijnaart-Zwingelspaansedijk",
+      "lat": 51.65372,
+      "lon": 4.5153,
+      "type": "Regional",
+      "gemeente": "Moerdijk",
+      "organisatie": "RIVM",
+      "components": [
+        "NO",
+        "NO2",
+        "PM10"
+      ]
+    },
+    {
+      "number": "NL10247",
+      "location": "Veldhoven-Europalaan",
+      "lat": 51.40737,
+      "lon": 5.39333,
+      "type": "Municipal",
+      "gemeente": "Veldhoven",
+      "organisatie": "RIVM",
+      "components": [
+        "BCWB",
+        "FN",
+        "NO",
+        "NO2",
+        "O3",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL10248",
+      "location": "Nistelrode-Gagelstraat",
+      "lat": 51.69816,
+      "lon": 5.54332,
+      "type": "Regional",
+      "gemeente": "Bernheze",
+      "organisatie": "RIVM",
+      "components": [
+        "LKI",
+        "NH3",
+        "NO",
+        "NO2",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL10301",
+      "location": "Zierikzee-Lange Slikweg",
+      "lat": 51.63473,
+      "lon": 3.91664,
+      "type": "Regional",
+      "gemeente": "Schouwen-Duiveland",
+      "organisatie": "RIVM",
+      "components": [
+        "NO",
+        "NO2",
+        "O3"
+      ]
+    },
+    {
+      "number": "NL10318",
+      "location": "Philippine-Stelleweg",
+      "lat": 51.29447,
+      "lon": 3.74941,
+      "type": "Regional",
+      "gemeente": "Terneuzen",
+      "organisatie": "RIVM",
+      "components": [
+        "NO",
+        "NO2",
+        "O3",
+        "PM10",
+        "SO2"
+      ]
+    },
+    {
+      "number": "NL10320",
+      "location": "Burgh-Haamstede",
+      "lat": 51.70644,
+      "lon": 3.7145,
+      "type": "Regional",
+      "gemeente": "Schouwen-Duiveland",
+      "organisatie": "RIVM",
+      "components": [
+        "LKI",
+        "NH3"
+      ]
+    },
+    {
+      "number": "NL10404",
+      "location": "Den Haag-Rebecquestraat",
+      "lat": 52.07715,
+      "lon": 4.28919,
+      "type": "Municipal",
+      "gemeente": "'s-Gravenhage",
+      "organisatie": "RIVM",
+      "components": [
+        "NO",
+        "NO2",
+        "O3",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL10418",
+      "location": "Rotterdam-Schiedamsevest",
+      "lat": 51.91423,
+      "lon": 4.48,
+      "type": "Municipal",
+      "gemeente": "Rotterdam",
+      "organisatie": "RIVM",
+      "components": [
+        "NO",
+        "NO2",
+        "O3",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL10437",
+      "location": "Westmaas-Groeneweg",
+      "lat": 51.78658,
+      "lon": 4.45045,
+      "type": "Regional",
+      "gemeente": "Hoeksche Waard",
+      "organisatie": "RIVM",
+      "components": [
+        "NO",
+        "NO2",
+        "O3",
+        "PM10"
+      ]
+    },
+    {
+      "number": "NL10442",
+      "location": "Dordrecht-Bamendaweg",
+      "lat": 51.80066,
+      "lon": 4.70824,
+      "type": "Municipal",
+      "gemeente": "Dordrecht",
+      "organisatie": "RIVM",
+      "components": [
+        "NO",
+        "NO2",
+        "O3",
+        "PM10"
+      ]
+    },
+    {
+      "number": "NL10444",
+      "location": "De Zilk-Vogelaarsdreef",
+      "lat": 52.29656,
+      "lon": 4.51082,
+      "type": "Regional",
+      "gemeente": "Noordwijk",
+      "organisatie": "RIVM",
+      "components": [
+        "BCWB",
+        "FN",
+        "NH3",
+        "NO",
+        "NO2",
+        "O3",
+        "PM10",
+        "PM25",
+        "SO2"
+      ]
+    },
+    {
+      "number": "NL10445",
+      "location": "Den Haag-Amsterdamse Veerkade",
+      "lat": 52.07507,
+      "lon": 4.31587,
+      "type": "Traffic",
+      "gemeente": "'s-Gravenhage",
+      "organisatie": "RIVM",
+      "components": [
+        "NO",
+        "NO2",
+        "PM10"
+      ]
+    },
+    {
+      "number": "NL10446",
+      "location": "Den Haag-Bleriotlaan",
+      "lat": 52.03902,
+      "lon": 4.35938,
+      "type": "Municipal",
+      "gemeente": "'s-Gravenhage",
+      "organisatie": "RIVM",
+      "components": [
+        "NO",
+        "NO2",
+        "O3",
+        "PM10"
+      ]
+    },
+    {
+      "number": "NL10449",
+      "location": "Vlaardingen-Riouwlaan",
+      "lat": 51.91488,
+      "lon": 4.32943,
+      "type": "Traffic",
+      "gemeente": "Vlaardingen",
+      "organisatie": "RIVM",
+      "components": [
+        "NO",
+        "NO2",
+        "O3",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL10450",
+      "location": "Den Haag-Neherkade",
+      "lat": 52.06254,
+      "lon": 4.31855,
+      "type": "Traffic",
+      "gemeente": "'s-Gravenhage",
+      "organisatie": "RIVM",
+      "components": [
+        "NO",
+        "NO2",
+        "NOx",
+        "O3",
+        "PM10",
+        "PM2.5",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL10451",
+      "location": "Rotterdam-Blankenburgstraat",
+      "lat": 51.89336,
+      "lon": 4.48792,
+      "type": "Regional",
+      "gemeente": "Rotterdam",
+      "organisatie": "RIVM",
+      "components": [
+        "BCwb",
+        "FN",
+        "NO",
+        "NO2",
+        "O3",
+        "PM10",
+        "PM25",
+        "SO2"
+      ]
+    },
+    {
+      "number": "NL10538",
+      "location": "Wieringerwerf-Medemblikkerweg",
+      "lat": 52.80342,
+      "lon": 5.04899,
+      "type": "Regional",
+      "gemeente": "Hollands Kroon",
+      "organisatie": "RIVM",
+      "components": [
+        "NH3",
+        "NO",
+        "NO2",
+        "O3",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL10552",
+      "location": "Haarlem-Freddie Oversteegenstraat",
+      "lat": 52.37029,
+      "lon": 4.65179,
+      "type": "Other",
+      "gemeente": "Haarlem",
+      "organisatie": "RIVM",
+      "components": [
+        "NO",
+        "NO2",
+        "O3",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL10617",
+      "location": "Biddinghuizen-Kuilweg",
+      "lat": 52.42321,
+      "lon": 5.59338,
+      "type": "Regional",
+      "gemeente": "Dronten",
+      "organisatie": "RIVM",
+      "components": [
+        "NO",
+        "NO2",
+        "O3",
+        "PM10"
+      ]
+    },
+    {
+      "number": "NL10633",
+      "location": "Zegveld-Oude Meije",
+      "lat": 52.13795,
+      "lon": 4.83819,
+      "type": "Regional",
+      "gemeente": "Woerden",
+      "organisatie": "RIVM",
+      "components": [
+        "BCWB",
+        "FN",
+        "NH3",
+        "NO",
+        "NO2",
+        "O3",
+        "PM10"
+      ]
+    },
+    {
+      "number": "NL10636",
+      "location": "Utrecht-Kardinaal de Jongweg",
+      "lat": 52.10506,
+      "lon": 5.12444,
+      "type": "Traffic",
+      "gemeente": "Utrecht",
+      "organisatie": "RIVM",
+      "components": [
+        "NO",
+        "NO2",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL10639",
+      "location": "Utrecht-Constant Erzeijstraat",
+      "lat": 52.06775,
+      "lon": 5.12051,
+      "type": "Traffic",
+      "gemeente": "Utrecht",
+      "organisatie": "RIVM",
+      "components": [
+        "NO",
+        "NO2",
+        "O3",
+        "PM10"
+      ]
+    },
+    {
+      "number": "NL10641",
+      "location": "Breukelen-A2",
+      "lat": 52.20151,
+      "lon": 4.98737,
+      "type": "Traffic",
+      "gemeente": "Stichtse Vecht",
+      "organisatie": "RIVM",
+      "components": [
+        "BCWB",
+        "FN",
+        "NO",
+        "NO2",
+        "O3",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL10643",
+      "location": "Utrecht-Griftpark",
+      "lat": 52.10133,
+      "lon": 5.12821,
+      "type": "Municipal",
+      "gemeente": "Utrecht",
+      "organisatie": "RIVM",
+      "components": [
+        "NO",
+        "NO2",
+        "O3",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL10644",
+      "location": "Cabauw-Wielsekade",
+      "lat": 51.97449,
+      "lon": 4.9233,
+      "type": "Municipal",
+      "gemeente": "Lopik",
+      "organisatie": "RIVM",
+      "components": [
+        "BCWB",
+        "FN",
+        "Hg",
+        "NO",
+        "NO2",
+        "O3",
+        "PM10",
+        "PM25",
+        "PS",
+        "SO2"
+      ]
+    },
+    {
+      "number": "NL10722",
+      "location": "Eibergen-Lintveldseweg",
+      "lat": 52.09174,
+      "lon": 6.60535,
+      "type": "Regional",
+      "gemeente": "Berkelland",
+      "organisatie": "RIVM",
+      "components": [
+        "NO",
+        "NO2",
+        "O3",
+        "PM10",
+        "PS",
+        "SO2"
+      ]
+    },
+    {
+      "number": "NL10738",
+      "location": "Wekerom-Riemterdijk",
+      "lat": 52.11162,
+      "lon": 5.70842,
+      "type": "Regional",
+      "gemeente": "Ede",
+      "organisatie": "RIVM",
+      "components": [
+        "NH3",
+        "NO",
+        "NO2",
+        "O3",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL10741",
+      "location": "Nijmegen-Graafseweg",
+      "lat": 51.84138,
+      "lon": 5.85777,
+      "type": "Traffic",
+      "gemeente": "Nijmegen",
+      "organisatie": "RIVM",
+      "components": [
+        "BCWB",
+        "CO",
+        "FN",
+        "NO",
+        "NO2",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL10742",
+      "location": "Nijmegen-Ruyterstraat",
+      "lat": 51.83822,
+      "lon": 5.85694,
+      "type": "Municipal",
+      "gemeente": "Nijmegen",
+      "organisatie": "RIVM",
+      "components": [
+        "BCWB",
+        "FN",
+        "NO",
+        "NO2",
+        "O3",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL10807",
+      "location": "Hellendoorn-Luttenbergerweg",
+      "lat": 52.38829,
+      "lon": 6.4029,
+      "type": "Regional",
+      "gemeente": "Hellendoorn",
+      "organisatie": "RIVM",
+      "components": [
+        "BCWB",
+        "FN",
+        "NO",
+        "NO2",
+        "O3",
+        "PM10"
+      ]
+    },
+    {
+      "number": "NL10818",
+      "location": "Barsbeek-De Veenen",
+      "lat": 52.65415,
+      "lon": 6.01761,
+      "type": "Regional",
+      "gemeente": "Steenwijkerland",
+      "organisatie": "RIVM",
+      "components": [
+        "NO",
+        "NO2",
+        "O3",
+        "PM10"
+      ]
+    },
+    {
+      "number": "NL10821",
+      "location": "Enschede-Winkelshorst",
+      "lat": 52.23453,
+      "lon": 6.91945,
+      "type": "Municipal",
+      "gemeente": "Enschede",
+      "organisatie": "RIVM",
+      "components": [
+        "BCWB",
+        "FN",
+        "NO",
+        "NO2",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL10918",
+      "location": "Balk-Trophornsterweg",
+      "lat": 52.91694,
+      "lon": 5.57354,
+      "type": "Regional",
+      "gemeente": "De Friese Meren",
+      "organisatie": "RIVM",
+      "components": [
+        "NO",
+        "NO2",
+        "O3",
+        "PM10"
+      ]
+    },
+    {
+      "number": "NL10929",
+      "location": "Valthermond-Noorderdiep",
+      "lat": 52.87572,
+      "lon": 6.93269,
+      "type": "Regional",
+      "gemeente": "Borger-Odoorn",
+      "organisatie": "RIVM",
+      "components": [
+        "BCWB",
+        "FN",
+        "NH3",
+        "NO",
+        "NO2",
+        "O3",
+        "PM10"
+      ]
+    },
+    {
+      "number": "NL10934",
+      "location": "Kollumerwaard-Hooge Zuidwal",
+      "lat": 53.33043,
+      "lon": 6.27694,
+      "type": "Regional",
+      "gemeente": "Noardeast-Fryslân",
+      "organisatie": "RIVM",
+      "components": [
+        "NH3",
+        "NO",
+        "NO2",
+        "O3",
+        "PM10",
+        "PM25",
+        "PS",
+        "SO2",
+        "UFP"
+      ]
+    },
+    {
+      "number": "NL10937",
+      "location": "Groningen-Europaweg",
+      "lat": 53.21783,
+      "lon": 6.57889,
+      "type": "Traffic",
+      "gemeente": "Groningen",
+      "organisatie": "RIVM",
+      "components": [
+        "NO",
+        "NO2",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL10938",
+      "location": "Groningen-Nijensteinheerd",
+      "lat": 53.24651,
+      "lon": 6.60904,
+      "type": "Municipal",
+      "gemeente": "Groningen",
+      "organisatie": "RIVM",
+      "components": [
+        "BCWB",
+        "FN",
+        "NO",
+        "NO2",
+        "O3",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL49002",
+      "location": "Amsterdam-Haarlemmerweg",
+      "lat": 52.38542,
+      "lon": 4.87575,
+      "type": "Traffic",
+      "gemeente": "Amsterdam",
+      "organisatie": "GGD Amsterdam",
+      "components": [
+        "NO",
+        "NO2"
+      ]
+    },
+    {
+      "number": "NL49003",
+      "location": "Amsterdam-Nieuwendammerdijk",
+      "lat": 52.38931,
+      "lon": 4.94382,
+      "type": "Municipal",
+      "gemeente": "Amsterdam",
+      "organisatie": "GGD Amsterdam",
+      "components": [
+        "BCWB",
+        "FN",
+        "NO",
+        "NO2",
+        "O3",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL49007",
+      "location": "Amsterdam-Einsteinweg",
+      "lat": 52.38133,
+      "lon": 4.84523,
+      "type": "Traffic",
+      "gemeente": "Amsterdam",
+      "organisatie": "GGD Amsterdam",
+      "components": [
+        "CO",
+        "FN",
+        "NO",
+        "NO2",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL49012",
+      "location": "Amsterdam-Van Diemenstraat",
+      "lat": 52.38998,
+      "lon": 4.88781,
+      "type": "Traffic",
+      "gemeente": "Amsterdam",
+      "organisatie": "GGD Amsterdam",
+      "components": [
+        "BCWB",
+        "CO",
+        "FN",
+        "NO",
+        "NO2",
+        "O3",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL49014",
+      "location": "Amsterdam-Vondelpark",
+      "lat": 52.35971,
+      "lon": 4.86621,
+      "type": "Municipal",
+      "gemeente": "Amsterdam",
+      "organisatie": "GGD Amsterdam",
+      "components": [
+        "BCWB",
+        "CO",
+        "FN",
+        "NO",
+        "NO2",
+        "O3",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL49016",
+      "location": "Amsterdam-Westerpark",
+      "lat": 52.39397,
+      "lon": 4.87016,
+      "type": "Municipal",
+      "gemeente": "Amsterdam",
+      "organisatie": "GGD Amsterdam",
+      "components": [
+        "PM10",
+        "PM25",
+        "SO2"
+      ]
+    },
+    {
+      "number": "NL49017",
+      "location": "Amsterdam-Stadhouderskade",
+      "lat": 52.35804,
+      "lon": 4.8997,
+      "type": "Traffic",
+      "gemeente": "Amsterdam",
+      "organisatie": "GGD Amsterdam",
+      "components": [
+        "C6H6",
+        "C7H8",
+        "C8H10",
+        "FN",
+        "NO",
+        "NO2",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL49019",
+      "location": "Amsterdam-Oude Schans",
+      "lat": 52.37206,
+      "lon": 4.9044,
+      "type": "Municipal",
+      "gemeente": "Amsterdam",
+      "organisatie": "GGD Amsterdam",
+      "components": [
+        "NO",
+        "NO2"
+      ]
+    },
+    {
+      "number": "NL49020",
+      "location": "Amsterdam-Jan van Galenstraat",
+      "lat": 52.37479,
+      "lon": 4.86032,
+      "type": "Traffic",
+      "gemeente": "Amsterdam",
+      "organisatie": "GGD Amsterdam",
+      "components": [
+        "BCWB",
+        "FN",
+        "NO",
+        "NO2",
+        "PM10"
+      ]
+    },
+    {
+      "number": "NL49021",
+      "location": "Amsterdam -Kantershof",
+      "lat": 52.32069,
+      "lon": 4.9884,
+      "type": "Municipal",
+      "gemeente": "Amsterdam",
+      "organisatie": "GGD Amsterdam",
+      "components": [
+        "NO",
+        "NO2"
+      ]
+    },
+    {
+      "number": "NL49022",
+      "location": "Amsterdam-Ookmeer",
+      "lat": 52.36681,
+      "lon": 4.79334,
+      "type": "Municipal",
+      "gemeente": "Amsterdam",
+      "organisatie": "GGD Amsterdam",
+      "components": [
+        "NO",
+        "NO2"
+      ]
+    },
+    {
+      "number": "NL49546",
+      "location": "Zaanstad-Hemkade",
+      "lat": 52.42023,
+      "lon": 4.83206,
+      "type": "Industrial",
+      "gemeente": "Zaanstad",
+      "organisatie": "GGD Amsterdam",
+      "components": [
+        "C6H6",
+        "C7H8",
+        "C8H10",
+        "NO",
+        "NO2",
+        "PM10"
+      ]
+    },
+    {
+      "number": "NL49551",
+      "location": "IJmuiden-Kanaalstraat",
+      "lat": 52.46304,
+      "lon": 4.60184,
+      "type": "Industrial",
+      "gemeente": "Velsen",
+      "organisatie": "GGD Amsterdam",
+      "components": [
+        "BCWB",
+        "CO",
+        "FN",
+        "H2S",
+        "NO",
+        "NO2",
+        "PM10",
+        "PM25",
+        "SO2"
+      ]
+    },
+    {
+      "number": "NL49553",
+      "location": "Wijk aan Zee-De Banjaert",
+      "lat": 52.49399,
+      "lon": 4.60199,
+      "type": "Industrial",
+      "gemeente": "Velsen",
+      "organisatie": "GGD Amsterdam",
+      "components": [
+        "BCWB",
+        "CO",
+        "FN",
+        "H2S",
+        "NO",
+        "NO2",
+        "PM10",
+        "PM25",
+        "SO2"
+      ]
+    },
+    {
+      "number": "NL49556",
+      "location": "De Rijp-Oostdijkje",
+      "lat": 52.56359,
+      "lon": 4.8617,
+      "type": "Regional",
+      "gemeente": "Alkmaar",
+      "organisatie": "GGD Amsterdam",
+      "components": [
+        "BCWB",
+        "FN",
+        "PM10",
+        "PM25",
+        "SO2"
+      ]
+    },
+    {
+      "number": "NL49557",
+      "location": "Wijk aan Zee-Bosweg",
+      "lat": 52.49005,
+      "lon": 4.59931,
+      "type": "Industrial",
+      "gemeente": "Beverwijk",
+      "organisatie": "GGD Amsterdam",
+      "components": [
+        "C10H8",
+        "C6H6",
+        "C7H8",
+        "C8H10",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL49561",
+      "location": "Badhoevedorp-Sloterweg",
+      "lat": 52.334,
+      "lon": 4.77401,
+      "type": "Other",
+      "gemeente": "Haarlemmermeer",
+      "organisatie": "GGD Amsterdam",
+      "components": [
+        "CO",
+        "NO",
+        "NO2",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL49564",
+      "location": "Hoofddorp-Hoofdweg",
+      "lat": 52.32745,
+      "lon": 4.71507,
+      "type": "Other",
+      "gemeente": "Haarlemmermeer",
+      "organisatie": "GGD Amsterdam",
+      "components": [
+        "NO",
+        "NO2",
+        "PM10"
+      ]
+    },
+    {
+      "number": "NL49565",
+      "location": "Oude Meer-Aalsmeerderdijk",
+      "lat": 52.28013,
+      "lon": 4.77082,
+      "type": "Regional",
+      "gemeente": "Haarlemmermeer",
+      "organisatie": "GGD Amsterdam",
+      "components": [
+        "NO",
+        "NO2",
+        "PM10"
+      ]
+    },
+    {
+      "number": "NL49570",
+      "location": "Beverwijk-Creutzberglaan",
+      "lat": 52.4893,
+      "lon": 4.64053,
+      "type": "Other",
+      "gemeente": "Velsen",
+      "organisatie": "GGD Amsterdam",
+      "components": [
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL49572",
+      "location": "Velsen-Staalstraat",
+      "lat": 52.4744,
+      "lon": 4.6288,
+      "type": "Industrial",
+      "gemeente": "Velsen",
+      "organisatie": "GGD Amsterdam",
+      "components": [
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL49573",
+      "location": "Velsen-Reyndersweg",
+      "lat": 52.47887,
+      "lon": 4.57934,
+      "type": "Industrial",
+      "gemeente": "Velsen",
+      "organisatie": "GGD Amsterdam",
+      "components": [
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL49680",
+      "location": "Almere-Boomgaardweg",
+      "lat": 52.37357,
+      "lon": 5.23926,
+      "type": "Municipal",
+      "gemeente": "Almere",
+      "organisatie": "GGD Amsterdam",
+      "components": [
+        "NO",
+        "NO2",
+        "O3",
+        "PM10",
+        "PM25",
+        "PS"
+      ]
+    },
+    {
+      "number": "NL49701",
+      "location": "Zaandam-Wagenschotpad",
+      "lat": 52.44801,
+      "lon": 4.81671,
+      "type": "Municipal",
+      "gemeente": "Zaanstad",
+      "organisatie": "GGD Amsterdam",
+      "components": [
+        "BCWB",
+        "FN",
+        "NO",
+        "NO2",
+        "PM10",
+        "PM25",
+        "PS"
+      ]
+    },
+    {
+      "number": "NL49703",
+      "location": "Spaarnwoude-Machineweg",
+      "lat": 52.39844,
+      "lon": 4.72858,
+      "type": "Regional",
+      "gemeente": "Haarlemmermeer",
+      "organisatie": "GGD Amsterdam",
+      "components": [
+        "C6H6",
+        "C7H8",
+        "C8H10",
+        "NO",
+        "NO2",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL49704",
+      "location": "Zaanstad-Hoogtij",
+      "lat": 52.428,
+      "lon": 4.773,
+      "type": "Industrial",
+      "gemeente": "Zaanstad",
+      "organisatie": "GGD Amsterdam",
+      "components": [
+        "C6H6",
+        "C7H8",
+        "C8H10",
+        "NO",
+        "NO2",
+        "PM10",
+        "PM25",
+        "SO2"
+      ]
+    },
+    {
+      "number": "NL49980",
+      "location": "Baamsum - Oude Ae",
+      "lat": 53.29034,
+      "lon": 7.03893,
+      "type": "Regional",
+      "gemeente": "Delfzijl",
+      "organisatie": "GGD Amsterdam",
+      "components": [
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL50002",
+      "location": "Geleen-Vouershof",
+      "lat": 50.96309,
+      "lon": 5.81071,
+      "type": "Industrial",
+      "gemeente": "Sittard-Geleen",
+      "organisatie": "ODZL (Limburg)",
+      "components": [
+        "NO",
+        "NO2",
+        "O3"
+      ]
+    },
+    {
+      "number": "NL50003",
+      "location": "Geleen-Asterstraat",
+      "lat": 50.98445,
+      "lon": 5.82224,
+      "type": "Industrial",
+      "gemeente": "Sittard-Geleen",
+      "organisatie": "ODZL (Limburg)",
+      "components": [
+        "NO",
+        "NO2",
+        "O3",
+        "PM10",
+        "PM25",
+        "PS"
+      ]
+    },
+    {
+      "number": "NL50007",
+      "location": "Maastricht-Hoge_Fronten",
+      "lat": 50.85205,
+      "lon": 5.6758,
+      "type": "Municipal",
+      "gemeente": "Maastricht",
+      "organisatie": "ODZL (Limburg)",
+      "components": [
+        "BCWB",
+        "FN",
+        "O3",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL50010",
+      "location": "Maastricht-A2-Philipsweg",
+      "lat": 50.84105,
+      "lon": 5.71898,
+      "type": "Traffic",
+      "gemeente": "Maastricht",
+      "organisatie": "ODZL (Limburg)",
+      "components": [
+        "BCWB",
+        "FN",
+        "NO",
+        "NO2",
+        "O3",
+        "PM10",
+        "PM25",
+        "PS"
+      ]
+    },
+    {
+      "number": "NL50011",
+      "location": "Nederweert-Kuilstraat",
+      "lat": 51.30333,
+      "lon": 5.77136,
+      "type": "Other",
+      "gemeente": "Nederweert",
+      "organisatie": "ODZL (Limburg)",
+      "components": [
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL50012",
+      "location": "Eijsden-Trichterweg",
+      "lat": 50.78366,
+      "lon": 5.70311,
+      "type": "Other",
+      "gemeente": "Eijsden-Margraten",
+      "organisatie": "ODZL (Limburg)",
+      "components": [
+        "BCWB",
+        "FN",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL50013",
+      "location": "Meerssen- Beekerweg",
+      "lat": 50.90508,
+      "lon": 5.77365,
+      "type": "Other",
+      "gemeente": "Meerssen",
+      "organisatie": "ODZL (Limburg)",
+      "components": [
+        "PS"
+      ]
+    },
+    {
+      "number": "NL50014",
+      "location": "Gulpen-Kuttingerweg",
+      "lat": 50.75998,
+      "lon": 5.91679,
+      "type": "Regional",
+      "gemeente": "Gulpen-Wittem",
+      "organisatie": "ODZL (Limburg)",
+      "components": [
+        "BCWB",
+        "FN",
+        "NO",
+        "NO2",
+        "O3",
+        "PM10",
+        "PM25",
+        "PS"
+      ]
+    },
+    {
+      "number": "NL53001",
+      "location": "Ossendrecht-Burgemeester Voetenstraat",
+      "lat": 51.39329,
+      "lon": 4.32024,
+      "type": "Other",
+      "gemeente": "Woensdrecht",
+      "organisatie": "OMWB (Midden en West Brabant)",
+      "components": [
+        "C6H6",
+        "C7H8",
+        "C8H10",
+        "NO",
+        "NO2",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL53004",
+      "location": "Moerdijk-Julianastraat",
+      "lat": 51.69941,
+      "lon": 4.62371,
+      "type": "Other",
+      "gemeente": "Moerdijk",
+      "organisatie": "OMWB (Midden en West Brabant)",
+      "components": [
+        "C6H6",
+        "C7H8",
+        "C8H10",
+        "FN",
+        "NO",
+        "NO2",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL53015",
+      "location": "Klundert-Kerkweg",
+      "lat": 51.66894,
+      "lon": 4.54166,
+      "type": "Other",
+      "gemeente": "Moerdijk",
+      "organisatie": "OMWB (Midden en West Brabant)",
+      "components": [
+        "C6H6",
+        "C7H8",
+        "C8H10",
+        "NO",
+        "NO2",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL53016",
+      "location": "Zevenbergen-Galgenweg",
+      "lat": 51.65321,
+      "lon": 4.59488,
+      "type": "Other",
+      "gemeente": "Moerdijk",
+      "organisatie": "OMWB (Midden en West Brabant)",
+      "components": [
+        "C6H6",
+        "C7H8",
+        "C8H10",
+        "NO",
+        "NO2",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL53020",
+      "location": "Strijensas Buitendijk",
+      "lat": 51.7134,
+      "lon": 4.58325,
+      "type": "Other",
+      "gemeente": "Moerdijk",
+      "organisatie": "OMWB (Midden en West Brabant)",
+      "components": [
+        "C6H6",
+        "C7H8",
+        "C8H10",
+        "NO",
+        "NO2",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL54004",
+      "location": "Arnhem Velperbroek",
+      "lat": 51.97833,
+      "lon": 5.96949,
+      "type": "Regional",
+      "gemeente": "Arnhem",
+      "organisatie": "ODGM (Groene Metropool)",
+      "components": [
+        "BCWB",
+        "FN",
+        "NO",
+        "NO2",
+        "PM10",
+        "PM25"
+      ]
+    },
+    {
+      "number": "NL54010",
+      "location": "Arnhem GelreDome",
+      "lat": 51.9623,
+      "lon": 5.89766,
+      "type": "Other",
+      "gemeente": "Arnhem",
+      "organisatie": "ODGM (Groene Metropool)",
+      "components": [
+        "PM10",
+        "PM25"
+      ]
+    }
+  ]
+}

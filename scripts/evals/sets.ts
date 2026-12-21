@@ -33,6 +33,7 @@ export const ID_PREFIX: Readonly<Record<string, string>> = {
   ndw: "ndw",
   rdw: "rdw",
   pdok: "pdok",
+  luchtmeetnet: "lucht",
   "overheid-data": "ovh",
   "dutch-data": "dd",
 };
