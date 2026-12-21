@@ -1,6 +1,6 @@
 ---
 name: overheid-data
-description: Decide which Dutch government open data source or API answers a data need, and how to access it — routes to the cbs-data, politie-data, tweede-kamer, rechtspraak, wetten, rws and ndw skills when they cover it, otherwise finds the dataset in the data.overheid.nl catalog (~21 000 datasets, CKAN) with endpoint, license and access restrictions, and queries it through its own API (RDW Socrata, ArcGIS, PDOK OGC API/WFS, CSV). Covers PDOK/BAG/BRK, RDW, KNMI, Rijkswaterstaat, Luchtmeetnet, officiële publicaties, Woo, TenderNed, Rijksfinanciën, DUO, Kiesraad and raadsinformatie. Use whenever the user asks where/how to get Dutch government data ("is er open data over…", "welke API heeft…", "waar vind ik gegevens over laadpalen/bomen/parkeren", "kan ik kentekens/waterstanden opvragen", "hoeveel Tesla's zijn er geregistreerd", "Woo-besluiten over…", "aanbestedingen van gemeente X", "gemeentegrenzen als GeoJSON", "zoek op data.overheid.nl"), or before writing code against an unfamiliar Dutch government source.
+description: Decide which Dutch government open data source or API answers a data need, and how to access it — routes to the cbs-data, politie-data, tweede-kamer, rechtspraak, wetten, rws, ndw and rdw skills when they cover it, otherwise finds the dataset in the data.overheid.nl catalog (~21 000 datasets, CKAN) with endpoint, license and access restrictions, and queries it through its own API (RDW Socrata sets, ArcGIS, PDOK OGC API/WFS, CSV). Covers PDOK/BAG/BRK, other RDW datasets, KNMI, Rijkswaterstaat, Luchtmeetnet, officiële publicaties, Woo, TenderNed, Rijksfinanciën, DUO, Kiesraad and raadsinformatie. Use whenever the user asks where/how to get Dutch government data ("is er open data over…", "welke API heeft…", "waar vind ik gegevens over laadpalen/bomen/parkeren", "kan ik waterstanden opvragen", "Woo-besluiten over…", "aanbestedingen van gemeente X", "gemeentegrenzen als GeoJSON", "zoek op data.overheid.nl"), or before writing code against an unfamiliar Dutch government source.
 ---
 
 # Overheid open data: welke bron, welke API?
@@ -8,6 +8,10 @@ description: Decide which Dutch government open data source or API answers a dat
 Discovery layer: the **data.overheid.nl** catalog (CKAN 2.8 Action API, DCAT-AP-DONL, public, no key) plus a curated
 registry of the sources that matter — several of which aren't in the catalog (Tweede Kamer) or are listed there with
 stale URLs (old `*.basisregistraties.overheid.nl`). Plus one query tool that speaks five dataset protocols.
+
+Vehicle questions (what a kenteken is, APK, recalls, counts of registered vehicles, parking garages) go to the `rdw`
+skill (`rdw_vehicle`, `rdw_apk`, `rdw_fleet_count`, `rdw_parking`). Other RDW datasets stay here, through
+`overheid_query`.
 
 ## Data access: MCP tools first, direct API as fallback
 
@@ -131,7 +135,7 @@ lists its base URL and an example; catalog syntax is in [references/catalogus.md
 | A dataset and its download/API links | `https://data.overheid.nl/data/api/3/action/package_show?id=utrecht-p-route-parkeren` (`result.resources[].url`) |
 | Address → coordinates, gemeente and buurt codes | `https://api.pdok.nl/bzk/locatieserver/search/v3_1/free?q=Damrak 1 Amsterdam&fq=type:adres&rows=1&fl=weergavenaam,centroide_ll,gemeentecode,buurtcode` |
 | Buildings and addresses (BAG) | `https://api.pdok.nl/kadaster/bag/ogc/v2/collections?f=json`, then `…/collections/<id>/items?f=json&limit=10` |
-| A vehicle by licence plate (RDW) | `https://opendata.rdw.nl/resource/m9d7-ebf2.json?kenteken=16RSL9&$select=kenteken,merk,handelsbenaming` |
+| Find another RDW dataset (vehicles, plates, APK and parking are the `rdw` skill) | `https://opendata.rdw.nl/api/catalog/v1?q=parkeer&limit=5` (`resource.id` is the 4x4 id for `https://opendata.rdw.nl/resource/<id>.json`) |
 | Laws (BWB; the `wetten` skill and its `wetten_search` / `wetten_text` tools cover this) | `https://zoekservice.overheid.nl/sru/Search?x-connection=BWB&operation=searchRetrieve&version=1.2&query=overheidbwb.titel any "omgevingswet"&maximumRecords=10` |
 
 - Keyed APIs (KNMI, KVK, DNB, …) need the user's own key; without the server, say which key is needed and where to
