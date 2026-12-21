@@ -4,7 +4,7 @@ import type { Cache } from "../../core/cache/cache.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { RaadError } from "./client.ts";
 import { BRON, HINT_BESLUITEN, NOTE_AFTER_IMPORT, NOTE_FAILING, NOTE_VANAF } from "./notes.ts";
-import { filterByName, loadSince, loadSources, loadStatus, closestNames, isCode, statusByKey, type OrgSource, type Since, type StatusRow } from "./orgs.ts";
+import { filterByName, loadSince, loadSources, loadStatus, closestNames, HINT_CODES, isCode, statusByKey, type OrgSource, type Since, type StatusRow } from "./orgs.ts";
 
 type Obj = Record<string, unknown>;
 
@@ -101,7 +101,9 @@ function noRows(organisatie: string, named: readonly OrgSource[], sources: reado
     const more = named.length > MAX_NAMED ? ` and ${named.length - MAX_NAMED} more` : "";
     return `The name matches ${shown.join(", ")}${more}, but not with this type or status.`;
   }
-  const what = isCode(organisatie) ? `with code ${organisatie.trim().toUpperCase()}. ` : `under the name "${organisatie}". ${closestNames(organisatie, sources)}`;
+  const code = isCode(organisatie) ? organisatie.trim().toUpperCase() : undefined;
+  if (code && !code.startsWith("GM")) return `No council found with code ${code}. ${HINT_CODES}`;
+  const what = code ? `with code ${code}. ` : `under the name "${organisatie}". ${closestNames(organisatie, sources)}`;
   return `No council found ${what}Not every council takes part. ${HINT_BESLUITEN}`;
 }
 

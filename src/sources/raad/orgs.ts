@@ -148,6 +148,7 @@ const TYPE_SUFFIX = /^(.*\S)\s*\((gemeente|provincie|waterschap|gm|pv|ws)\)$/i;
 const TYPE_WORD = /^(?:provincie|waterschap|hoogheemraadschap|wetterskip)(?:\s+van)?\s+/i;
 const ARTICLE = /^de\s+/i;
 const GM_CODE = /^(GM|PV|WS)\d+$/i;
+export const HINT_CODES = "Only gemeente codes (GM….) are known; give the name for a provincie or waterschap.";
 const PREFIX_TYPE: Readonly<Record<string, string>> = {
   gemeente: "gemeente",
   gemeenteraad: "gemeente",
@@ -299,7 +300,7 @@ function choose(pool: readonly OrgSource[], wantedType: string | undefined, stat
 function resolveCode(code: string, sources: readonly OrgSource[], status: ReadonlyMap<string, StatusRow>): Resolved {
   if (status.size === 0) throw inputError(`cannot look up ${code} now`, "The status list is unavailable; give the name instead, e.g. 'Utrecht'.");
   const pool = sources.filter((s) => status.get(s.key)?.cbsId === code);
-  if (pool.length === 0) throw inputError(`no council with code ${code}`, `Only gemeente codes (GM….) are known; give the name for a provincie or waterschap. ${HINT_SOURCES}`);
+  if (pool.length === 0) throw inputError(`no council with code ${code}`, `${HINT_CODES} ${HINT_SOURCES}`);
   const org = pickBest(pool, status);
   return { org, notes: alsoNote(pool.filter((s) => s !== org)) };
 }

@@ -427,7 +427,9 @@ describe("raad_sources", () => {
 
   test("no row for a code says code; a council left out by type or status is named with its state", async () => {
     const notes = async (input: Obj): Promise<string> => ((await sources(input)).data.notes as string[]).join("\n");
-    expect(await notes({ organisatie: "gm9999" })).toContain("No council found with code GM9999.");
+    expect(await notes({ organisatie: "gm9999" })).toContain("No council found with code GM9999. Not every council takes part.");
+    // the status list has gemeente codes only: a provincie code says nothing about the provincie
+    expect(await notes({ organisatie: "PV26" })).toBe("No council found with code PV26. Only gemeente codes (GM….) are known; give the name for a provincie or waterschap.");
     expect(await notes({ organisatie: "Weesp", status: "actueel" })).toBe("The name matches Stadsgebied Weesp (amsterdam_weesp, gemeente, failing), Weesp (weesp, gemeente, discontinued), but not with this type or status.");
     expect(await notes({ organisatie: "amsterdam", type: "provincie" })).toContain(" and 1 more, but not with");
   });
