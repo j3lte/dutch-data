@@ -218,6 +218,7 @@ const PUBLIC_SOURCES = [
   "Raadsinformatie",
   "Algoritmeregister",
   "Rijksfinanciën",
+  "Woo documents",
   "data.overheid.nl",
 ];
 

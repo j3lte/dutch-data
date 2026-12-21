@@ -35,6 +35,7 @@ const SHORT_FORMS: Readonly<Record<string, string>> = {
   raad: "Raadsinformatie",
   algoritmes: "Algoritmeregister",
   rijksfin: "Rijksfinanciën",
+  woo: "Woo documents",
   overheid: "data.overheid.nl",
 };
 
