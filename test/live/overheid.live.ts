@@ -130,7 +130,7 @@ export const cases: LiveCase[] = [
     name: "sources",
     async run() {
       assert(arr(await callTool("overheid_sources")).length >= 15, "short registry");
-      assert(arr(await callTool("overheid_sources", { query: "weer" }))[0]?.id === "knmi", "weer is not knmi");
+      assert(arr(await callTool("overheid_sources", { query: "weer" }))[0]?.id === "knmi-klimatologie", "weer is not knmi-klimatologie");
     },
   },
   {
