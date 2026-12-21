@@ -63,7 +63,7 @@ export function makeMetaSource(data: readonly Source[]): Source {
     description:
       "Which Dutch data sources this server has, whether each is enabled, its tools, and cache stats. Call first when " +
       "unsure which source answers a question. Not for government data outside these sources (KNMI, Kiesraad): " +
-      "use overheid_route. Vehicles, kenteken, APK and parking: rdw_* tools.",
+      "use overheid_route.",
     parameters: Schema.Struct({}),
     readOnly: true,
     alwaysLoad: true,

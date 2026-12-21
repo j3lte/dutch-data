@@ -3,6 +3,7 @@
  * already wrap it? Pure: works on a CKAN record (package_search hit with `res_url`/`res_format`, or package_show
  * with `resources`). Each regex runs over the record's handful of URLs once.
  */
+import { DATASETS } from "../rdw/datasets.ts";
 import { fmt } from "./text.ts";
 
 export interface CkanResource {
@@ -142,11 +143,14 @@ function rechtspraak(r: Rec): Toegang | undefined {
   return toegang("rechtspraak", "https://data.rechtspraak.nl/uitspraken/zoeken", undefined, "rechtspraak: rechtspraak_* tools");
 }
 
+/** The 4x4 ids the rdw_* tools read: a catalog hit for one of them is answered by those tools. */
+const RDW_TOOL_IDS: ReadonlySet<string> = new Set(Object.values(DATASETS).map((d) => d.id));
+
 function rdw(r: Rec): Toegang | undefined {
   const u = find(r, RDW);
   if (!u) return undefined;
   const four = RDW.exec(u)?.[1] as string;
-  return toegang("socrata", `https://opendata.rdw.nl/resource/${four}.json`, four);
+  return toegang("socrata", `https://opendata.rdw.nl/resource/${four}.json`, four, RDW_TOOL_IDS.has(four) ? "rdw: rdw_* tools" : undefined);
 }
 
 /** A file download that is not a web page. */

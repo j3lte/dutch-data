@@ -56,6 +56,9 @@ Each source's file has a budget. The budgets add up to 575 MB of stored bodies.
 | CBS and Politie figures | 30 days | The key holds the table's `Modified` stamp, so a corrected table gets a new key (below) |
 | `cbs_raw`, `politie_raw`, `rechtspraak_raw` | 1 hour | Raw GET tools cache briefly |
 | `tk_raw` | 15 minutes | |
+| `rdw_vehicle`, `rdw_apk` lookups | 1 day | A stale copy may be at most 1 hour old: plate data can be tied to a person |
+| `rdw_fleet_count`, `rdw_parking` | 1 day | |
+| RDW reference lists (APK defect names, parking area managers) | 7 days | |
 | Wetten law text | no time limit | Part of the wetten index, bounded by size |
 
 A corrected table is fetched again:

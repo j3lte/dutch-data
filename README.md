@@ -258,7 +258,7 @@ CLI only (not MCP tools):
 ### RDW (`rdw`)
 
 RDW: vehicles by kenteken, fleet counts, APK history and recalls, parking. https://opendata.rdw.nl  
-Keys: `RDW_APP_TOKEN`
+Optional key: `RDW_APP_TOKEN`
 
 | Tool | What it does |
 |---|---|
@@ -316,6 +316,7 @@ All settings are environment variables. Invalid values stop the server with a me
 | `CACHE_DIR` | `$DUTCH_DATA_CACHE_DIR` → `$XDG_CACHE_HOME/dutch-data` → `~/.cache/dutch-data` | One SQLite file per source |
 | `CACHE_DISABLED` | `false` | Fetch everything live |
 | `CACHE_MAX_MB` | unset | Size budget in MB of every source's cache file, overriding the per-source defaults (cbs, tk, rechtspraak 100; politie 25; rws, overheid, ndw, rdw, wetten 50). A positive whole number |
+| `RDW_APP_TOKEN` (or `DUTCH_DATA_RDW_APP_TOKEN`) | unset | Optional Socrata app token, higher rate limit for the `rdw_*` tools only |
 | `WETTEN_INDEX` | `on` | Build the local legislation search index (`wetten-index.db` in `CACHE_DIR`) in the background; `off`, `false` or `0`: wetten tools answer live only |
 | `LOG_LEVEL` | `info` (`warn` for CLI runs) | `error`, `warn`, `info`, `debug`; logs go to stderr |
 | `HOST` | `127.0.0.1` | HTTP mode. The Docker image sets `0.0.0.0` |

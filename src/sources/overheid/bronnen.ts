@@ -154,7 +154,7 @@ export const BRONNEN: readonly Bron[] = [
     },
     catalogusOrg: "opendata-rdw-nl",
     geverifieerd: "live",
-    let: "Kenteken-opzoekingen, voertuigaantallen, APK/terugroepacties en parkeren lopen via rdw_vehicle / rdw_fleet_count / rdw_apk / rdw_parking; overheid_query (dataset = <4x4-id> of catalogusnaam) voor andere RDW-sets. SoQL. SoQL: $select, $where, $group, $order, $limit (server-side aggregatie in één call). Dataset-id staat in de catalogus-identifier (…/api/views/<id>).",
+    let: "Kenteken-opzoekingen, voertuigaantallen, APK/terugroepacties en parkeren lopen via rdw_vehicle / rdw_fleet_count / rdw_apk / rdw_parking; overheid_query (dataset = <4x4-id> of catalogusnaam) voor andere RDW-sets. SoQL: $select, $where, $group, $order, $limit (server-side aggregatie in één call). Dataset-id staat in de catalogus-identifier (…/api/views/<id>).",
   },
   {
     id: "knmi",
