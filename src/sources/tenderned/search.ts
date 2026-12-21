@@ -78,7 +78,10 @@ function pageIndex(i: SearchInput): number {
 function notes(i: SearchInput, total: number, shown: number, resolved: Resolved | undefined): string[] {
   const out = [...(resolved?.notes ?? [])];
   const reach = MAX_PAGES * i.limit;
-  out.push(...coverageNotes(rangeOf(i.van, undefined, "van", "tot").van, false));
+  const period = rangeOf(i.van, i.tot, "van", "tot");
+  // no start: the period still ends before full coverage when `tot` does
+  const early = period.van === undefined && period.tot !== undefined && period.tot < COVERAGE_FROM;
+  out.push(...coverageNotes(early ? "" : period.van, false));
   const end = (i.pagina - 1) * i.limit + shown;
   if (total > end && end < reach) out.push(`${total - end} more: pagina ${i.pagina + 1}`);
   else if (total > end) out.push(`only the first ${reach} of ${total} are reachable; narrow the filters`);

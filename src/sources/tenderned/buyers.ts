@@ -83,7 +83,7 @@ export function pickBuyers(name: string, hits: readonly Buyer[], total: number =
   if (starts.length >= 1 && starts.length <= MAX_BUYERS && total <= hits.length) {
     const left = hits.length - starts.length;
     const together = starts.length > 1 ? `"${name}" matches ${starts.length} buyers, counted together: ${starts.map((h) => h.naam).join("; ")}` : "";
-    const outside = left > 0 ? `${left} other buyer${left === 1 ? "" : "s"} mention${left === 1 ? "s" : ""} "${name}" but are not counted (tenderned_buyers lists them)` : "";
+    const outside = left > 0 ? `${left} other buyer${left === 1 ? "" : "s"} mention${left === 1 ? "s" : ""} "${name}" but ${left === 1 ? "is" : "are"} not counted (tenderned_buyers lists ${left === 1 ? "it" : "them"})` : "";
     const note = [together, outside].filter(Boolean).join(". ");
     return { buyers: starts, ...(note ? { note } : {}) };
   }

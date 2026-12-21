@@ -59,14 +59,14 @@ describe("pickBuyers", () => {
     const hits = buyers("Rijkswaterstaat Zee en Delta", "De Staat der Nederlanden, vertegenwoordigd door het ministerie (Rijkswaterstaat), NDW", "Rijkswaterstaat Noord");
     const picked = pickBuyers("Rijkswaterstaat", hits);
     expect(picked.buyers).toEqual([hits[0] as Buyer, hits[2] as Buyer]);
-    expect(picked.note).toBe(`"Rijkswaterstaat" matches 2 buyers, counted together: Rijkswaterstaat Zee en Delta; Rijkswaterstaat Noord. 1 other buyer mentions "Rijkswaterstaat" but are not counted (tenderned_buyers lists them)`);
+    expect(picked.note).toBe(`"Rijkswaterstaat" matches 2 buyers, counted together: Rijkswaterstaat Zee en Delta; Rijkswaterstaat Noord. 1 other buyer mentions "Rijkswaterstaat" but is not counted (tenderned_buyers lists it)`);
   });
 
   test("a single prefixed hit is picked, with the left-out note", () => {
     const hits = buyers("Defensie Materieel", "Stichting Vrienden van Defensie");
     const picked = pickBuyers("Defensie", hits);
     expect(picked.buyers).toEqual([hits[0] as Buyer]);
-    expect(picked.note).toBe(`1 other buyer mentions "Defensie" but are not counted (tenderned_buyers lists them)`);
+    expect(picked.note).toBe(`1 other buyer mentions "Defensie" but is not counted (tenderned_buyers lists it)`);
   });
 
   test("no prefixed hit is refused", () => {
