@@ -244,6 +244,7 @@ const overview: Diagram = {
       "Luchtmeetnet",
       "KNMI",
       "TenderNed",
+      "Officiële bekendmakingen",
       "data.overheid.nl",
     ]);
     c.arrow([[730, 139], [830, 139]], { label: "HTTPS,", at: [780, 124] });

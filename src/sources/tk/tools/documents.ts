@@ -19,10 +19,15 @@ import { DOCUMENT_REF, member, ONDERWERP, party, since, top, until } from "../sc
 import { ANTWOORD, answerState, GROUP_BY, questionStats, type GroupBy } from "../question-stats.ts";
 import { publicationUrl, sruSearch } from "../sru.ts";
 import { toV4Keys, type RowShape } from "../v4-names.ts";
-import { motieParts, xmlToText } from "../xml.ts";
+import { motieParts } from "../xml.ts";
+import { xmlToText } from "../../../lib/xml-text.ts";
+import { textWindow } from "../../../lib/output.ts";
 
 const DOSSIER = /^(\d+)(?:-([A-Z0-9]+))?$/i;
 const PUBLICATION_ID = /^(kst|h|ah|kv|blg|ag|stb|stcrt)-/i;
+/** Decentral and treaty publications are bekendmakingen's: not in the parliamentary index this tool reads. */
+const BEKENDMAKING_ID = /^(gmb|prb|wsb|bgr|trb)-\d/i;
+const BEKENDMAKINGEN_HINT = "gmb-, prb-, wsb-, bgr-, trb- (and stcrt-, stb-) ids: bekendmakingen_text.";
 const PDF_URL = /\.pdf$/i;
 const MOTIE = /^Motie/;
 /** tk_attachments with includeText: a brief can carry dozens of bijlagen; read at most this many per call. */
@@ -36,19 +41,6 @@ type TkFileFn<A> = Effect.fn.Return<A, TkError, Upstream | Cache | PdfText>;
 function nestedNote(rows: readonly unknown[]): { let_op?: string } {
   const cut = truncatedNavs(rows);
   return cut.length ? { let_op: `lijst(en) afgekapt op 250 rijen: ${cut.join(", ")}; vraag de rest op met tk_raw` } : {};
-}
-
-/** Cut text at `max` chars from `offset`; report what was cut. */
-export function textWindow(text: string, max: number, offset = 0): { tekens: number; vanaf?: number; afgekapt: boolean; volgende?: number; tekst: string } {
-  const end = offset + max;
-  const cut = end < text.length;
-  return {
-    tekens: text.length,
-    ...(offset ? { vanaf: offset } : {}),
-    afgekapt: cut,
-    ...(cut ? { volgende: end } : {}),
-    tekst: text.slice(offset, end),
-  };
 }
 
 function maxChars(def: number, description = "Max characters returned") {
@@ -484,7 +476,7 @@ function questionRow(z: Zaak, now: number): Record<string, unknown> {
 const fulltext = defineTool({
   name: "tk_fulltext_search",
   title: "Full-text search in parliamentary publications",
-  description: "BODY TEXT search in Tweede/Eerste Kamer publications since 1995. Read a hit: tk_text with its `lezen`. Titles " + "only: tk_search.",
+  description: "BODY TEXT search in Tweede/Eerste Kamer publications since 1995. Read a hit: tk_text with its `lezen`. Titles " + "only: tk_search. Gemeenteblad, Provinciaal blad, Waterschapsblad, Staatscourant: bekendmakingen_search.",
   parameters: Schema.Struct({
     query: optStr('Words and/or "quoted phrases"; all must occur'),
     kind: optOneOf("Publication type; antwoorden = answered Kamervragen, staatsblad = enacted laws", [
@@ -547,7 +539,7 @@ const pdfPublicationText = Effect.fn("tk.pdfPublicationText")(function* (url: st
 /** Text of an official-publication id found by tk_fulltext_search (kst-, h-tk-, ah-tk-, blg-, stb-, …). */
 const publicationText = Effect.fn("tk.publicationText")(function* (id: string): TkFileFn<{ meta: Record<string, unknown>; text: string; bron: string }> {
   const p = yield* publicationUrl(id);
-  if (!p) return yield* inputError(`publication ${id} not found`, "Use an id from tk_fulltext_search (e.g. kst-37020-XIV-87, h-tk-20262027-34-5).");
+  if (!p) return yield* inputError(`publication ${id} not found`, `Use an id from tk_fulltext_search (e.g. kst-37020-XIV-87, h-tk-20262027-34-5). ${BEKENDMAKINGEN_HINT}`);
   const { lezen: _lezen, xml: _xml, ...meta } = p.meta;
   const cache = yield* Cache;
   if (PDF_URL.test(p.url)) {
@@ -605,6 +597,7 @@ const text = defineTool({
   positional: ["reference"],
   handler({ reference, maxChars: max, offset }) {
     const q = reference.trim();
+    if (BEKENDMAKING_ID.test(q)) return Effect.fail(inputError(`${q} is not a parliamentary document`, BEKENDMAKINGEN_HINT));
     return PUBLICATION_ID.test(q) ? readPublication(q, max, offset) : readDocument(q, max, offset);
   },
 });

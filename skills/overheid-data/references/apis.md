@@ -31,8 +31,10 @@ Main datasets (ids from the catalog ✅): Gekentekende voertuigen `m9d7-ebf2`, b
 `maxRecordCount` (often 1000-2000) caps a page; `exceededTransferLimit` means more. Counts: `&returnCountOnly=true` · stats: `&outStatistics=[{"statisticType":"count","onStatisticField":"OBJECTID","outStatisticFieldName":"n"}]&groupByFieldsForStatistics=<veld>`.
 
 ## Officiële publicaties — SRU 2.0 ✅
+Gemeenteblad, Provinciaal blad, Waterschapsblad, Staatscourant, Staatsblad, permit announcements: use the `bekendmakingen_*` tools (skill `bekendmakingen`); call the SRU with `overheid_get` only for what they lack (it shares their throttle).
 `https://repository.overheid.nl/sru?query=<CQL>&maximumRecords=50&startRecord=1` (XML).
-CQL: `c.product-area==officielepublicaties AND dt.type==gemeenteblad AND dt.creator=="Utrecht" AND cql.textAndIndexes="parkeren"`;
+CQL: `c.product-area==officielepublicaties AND w.publicatienaam==Gemeenteblad AND dt.creator=="Utrecht" AND cql.textAndIndexes="parkeren"`;
+Keep notices about private persons out: end every record or count query with the `NOT dt.type …` clauses of the `bekendmakingen` skill (Direct API fallback: older Staatscourant records carry an old label such as "Gerechtelijke aankondigingen | …" next to the rubriek).
 `sortBy` only inside the CQL (`… sortBy dt.modified/sort.descending`). Kamerstukken full text: the tk_* full-text tool
 (skill tweede-kamer; Eerste Kamer as chamber: ~66 000 publications with `dt.creator=="Eerste Kamer der Staten-Generaal"`).
 Enacted law: `w.publicatienaam==Staatsblad AND cql.textAndIndexes="betaalbare huur"` (search the law's title; a dossier

@@ -97,7 +97,7 @@ describe("routing", () => {
       const text = JSON.stringify(b);
       expect(text).not.toContain("bun ");
       expect(text).not.toContain(".ts ");
-      if (b.skill) expect(b.skill.tools).toMatch(/^(cbs|politie|tk|rechtspraak|rdw|pdok|lucht|knmi|tenderned)_\*$/);
+      if (b.skill) expect(b.skill.tools).toMatch(/^(cbs|politie|tk|rechtspraak|rdw|pdok|lucht|knmi|tenderned|bekendmakingen)_\*$/);
     }
   });
   test("bronView has one key set for every source", () => {
@@ -182,6 +182,24 @@ describe("classify", () => {
     const d = { name: "x", res_format: [`${FT}JSON`], res_url: ["https://api.luchtmeetnet.nl/open_api/stations"] };
     expect(classify(d)).toEqual({ type: "luchtmeetnet", endpoint: "https://api.luchtmeetnet.nl/open_api", tabel: null, skill: expect.stringContaining("lucht_*") });
     expect(bronVoor(toHit(d))).toBe("luchtmeetnet");
+  });
+  test("a dataset on repository.overheid.nl or officielebekendmakingen.nl routes to the publications source and names the bekendmakingen_* tools", () => {
+    for (const u of ["https://repository.overheid.nl/frbr/officielepublicaties/gmb/2026/gmb-2026-1/1/xml/gmb-2026-1.xml", "https://zoek.officielebekendmakingen.nl/gmb-2026-1.html"]) {
+      const d = { name: "x", res_format: [`${FT}HTML`], res_url: [u] };
+      expect(classify(d)).toEqual({ type: "bekendmakingen", endpoint: "https://repository.overheid.nl/sru", tabel: null, skill: expect.stringContaining("bekendmakingen_*") });
+      expect(bronVoor(toHit(d))).toBe("officiele-publicaties");
+    }
+  });
+  test("the shared SRU endpoint and the parliamentary papers (kst) are not the bekendmakingen source", () => {
+    for (const u of ["https://repository.overheid.nl/sru", "https://repository.overheid.nl/frbr/officielepublicaties/kst/2026/kst-36000-1/1/xml/kst-36000-1.xml"]) {
+      const d = { name: "x", res_format: [`${FT}HTML`], res_url: [u] };
+      expect(classify(d).type).not.toBe("bekendmakingen");
+    }
+  });
+  test("publications are the primary route with the bekendmakingen skill and a filled-in example", () => {
+    const tip = advise(route("gemeenteblad parkeerverordening"), [], [], ["parkeerverordening"])[0];
+    expect(tip).toStartWith("Gedekt door skill bekendmakingen (tools bekendmakingen_*)");
+    expect(tip).toContain("parkeerverordening");
   });
   test("luchtmeetnet is the primary route with a filled-in skill example", () => {
     expect(advise(route("luchtkwaliteit Rotterdam"), [], [], ["luchtkwaliteit", "rotterdam"])[0]).toStartWith("Gedekt door skill luchtmeetnet (tools lucht_*)");

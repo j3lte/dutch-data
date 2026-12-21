@@ -1,6 +1,6 @@
 /** Output shaping (src/lib/output.ts): uniform rows for TOON, byte caps with a record of what was cut. */
 import { describe, expect, test } from "bun:test";
-import { boundJson, boundRows, boundText, fittingRows, jsonSize, MAX_OUTPUT_BYTES, uniformRows, type Cut } from "../../src/lib/output.ts";
+import { boundJson, boundRows, boundText, fittingRows, jsonSize, MAX_OUTPUT_BYTES, textWindow, uniformRows, type Cut } from "../../src/lib/output.ts";
 
 describe("jsonSize", () => {
   test.each([
@@ -109,5 +109,15 @@ describe("boundJson", () => {
   });
   test("the default cap is ~250 KB", () => {
     expect(MAX_OUTPUT_BYTES).toBe(250_000);
+  });
+});
+
+describe("textWindow", () => {
+  test.each([
+    { name: "cuts and reports the next offset", text: "abcdef", max: 4, offset: 0, want: { tekens: 6, afgekapt: true, volgende: 4, tekst: "abcd" } },
+    { name: "from an offset to the end", text: "abcdef", max: 4, offset: 4, want: { tekens: 6, vanaf: 4, afgekapt: false, tekst: "ef" } },
+    { name: "fits exactly", text: "abcd", max: 4, offset: 0, want: { tekens: 4, afgekapt: false, tekst: "abcd" } },
+  ])("$name", ({ text, max, offset, want }) => {
+    expect(textWindow(text, max, offset)).toEqual(want);
   });
 });

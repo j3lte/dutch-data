@@ -9,11 +9,12 @@ import { share as pct } from "../../../src/lib/numbers.ts";
 import { and, lit } from "../../../src/lib/odata.ts";
 import { activeOn, buildUrl, chunkTtl, clean, dateRange, isGuid, lower, naam, nameFilter, splitRange, truncatedNavs, TTL, votesTtl } from "../../../src/sources/tk/odata.ts";
 import { since } from "../../../src/sources/tk/schemas.ts";
-import { buildCql, parseSru, sruDiagnostic, termTokens } from "../../../src/sources/tk/sru.ts";
-import { textWindow } from "../../../src/sources/tk/tools/documents.ts";
+import { buildCql, parseSru } from "../../../src/sources/tk/sru.ts";
+import { sruDiagnostic } from "../../../src/sources/shared/koop-sru.ts";
 import { voteFilter } from "../../../src/sources/tk/tools/votes.ts";
 import { decode } from "../../../src/lib/xml.ts";
-import { motieParts, parseVlos, rankVerslagen, signatories, stripBom, xmlToText } from "../../../src/sources/tk/xml.ts";
+import { motieParts, parseVlos, rankVerslagen, signatories, stripBom } from "../../../src/sources/tk/xml.ts";
+import { xmlToText } from "../../../src/lib/xml-text.ts";
 import { readZipEntry, ZipError } from "../../../src/sources/tk/zip.ts";
 import { DOCUMENT_XML, fixture, makeZip } from "./tk-helpers.ts";
 
@@ -261,15 +262,9 @@ describe("sru", () => {
   test("CQL: an unknown soort passes through, also an Object.prototype name", () => {
     for (const soort of ["constructor", "__proto__", "toString"]) expect(buildCql({ term: "x", soort })).toContain(`w.publicatienaam=="${soort}"`);
   });
-  test("CQL quoting escapes backslashes before quotes", () => {
-    // a trailing backslash would otherwise escape the closing quote
-    expect(buildCql({ term: "x\\" })).toContain('cql.textAndIndexes="x\\\\"');
-    expect(buildCql({ term: '"a\\ b"' })).toContain('cql.textAndIndexes="a\\\\ b"');
-  });
-  test("termTokens: phrases and words", () => {
-    expect(termTokens('"vaste lasten" mantelzorg')).toEqual(["vaste lasten", "mantelzorg"]);
-    expect(termTokens("stikstof")).toEqual(["stikstof"]);
-    expect(termTokens("  ")).toEqual([]);
+  test("CQL quoting turns a backslash into a space (the server has no \\\\ escape, a trailing one would reopen the string)", () => {
+    expect(buildCql({ term: "x\\" })).toContain('cql.textAndIndexes="x "');
+    expect(buildCql({ term: '"a\\ b"' })).toContain('cql.textAndIndexes="a  b"');
   });
   test("parse gzd record", () => {
     const r = parseSru(fixture("sru-sample.xml"));
@@ -345,10 +340,6 @@ describe("files and zip", () => {
   test("DOCX → text: paragraphs, tabs, breaks, entities", () => {
     const t = docxToText(makeZip({ "word/document.xml": DOCUMENT_XML }));
     expect(t).toBe("Beslisnota\nBedrag: € 10 & meer\nRegel\ntwee"); // tabs collapse to a space like all horizontal whitespace
-  });
-  test("textWindow cuts and reports the next offset", () => {
-    expect(textWindow("abcdef", 4)).toEqual({ tekens: 6, afgekapt: true, volgende: 4, tekst: "abcd" });
-    expect(textWindow("abcdef", 4, 4)).toEqual({ tekens: 6, vanaf: 4, afgekapt: false, tekst: "ef" });
   });
 });
 

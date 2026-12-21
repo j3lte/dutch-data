@@ -1,0 +1,4 @@
+# Codex skill metadata (picker name and description). Model-invoked: no policy block.
+interface:
+  display_name: "Officiële bekendmakingen"
+  short_description: "Gemeenteblad, Staatscourant and permits near an address or per gemeente"

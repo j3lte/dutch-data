@@ -145,3 +145,16 @@ export function boundJson(v: unknown, maxBytes: number, cuts: Cut[], pad = "resu
   if (v === null || typeof v !== "object") return v;
   return boundObject(v as Record<string, unknown>, maxBytes, cuts, pad);
 }
+
+/** Cut text at `max` chars from `offset`; report what was cut. */
+export function textWindow(text: string, max: number, offset = 0): { tekens: number; vanaf?: number; afgekapt: boolean; volgende?: number; tekst: string } {
+  const end = offset + max;
+  const cut = end < text.length;
+  return {
+    tekens: text.length,
+    ...(offset ? { vanaf: offset } : {}),
+    afgekapt: cut,
+    ...(cut ? { volgende: end } : {}),
+    tekst: text.slice(offset, end),
+  };
+}

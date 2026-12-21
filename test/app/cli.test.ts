@@ -376,7 +376,7 @@ describe("cliMain (in process)", () => {
     expect(first.out).toStartWith(`dutch-data ${VERSION} — Dutch public data`);
     expect(first.out).toContain("  dutch-data mcp [--toon|--json]          stdio MCP server");
     expect(first.out).toContain("  dutch-data serve [--toon|--json]        HTTP MCP server");
-    expect(first.out).toContain("Sources (dutch-data <source> <command> …):\n  fake         Fake open data: A fake source for CLI tests");
+    expect(first.out).toContain("Sources (dutch-data <source> <command> …):\n  fake Fake open data: A fake source for CLI tests");
     expect(first.out).not.toContain("  dutch-data   ");
     expect(first.out).toBe(`${helpText(LIST)}\n`);
     for (const flag of ["--help", "-h", "help"]) expect((await main([flag])).out).toBe(first.out);
@@ -486,9 +486,9 @@ describe("main.ts (spawned)", () => {
 
   test("OUTPUT_FORMAT=json + mcp --toon answers in TOON (the flag wins)", async () => {
     const text = await sourcesText(mcp(["--toon"], { OUTPUT_FORMAT: "json" }));
-    // TOON on the real registry: indented keys, a counted list of the thirteen sources, inline tool lists
+    // TOON on the real registry: indented keys, a counted list of the fourteen sources, inline tool lists
     expect(text).toStartWith("server:\n  name: dutch-data\n");
-    expect(text).toContain("\nsources[13]:\n  - id: cbs\n");
+    expect(text).toContain("\nsources[14]:\n  - id: cbs\n");
     expect(text).toContain("\n  - id: tk\n    name: Tweede Kamer open data\n");
     expect(text).toMatch(/\n {4}tools\[32\]: tk_members,tk_person,[a-z_,]+,tk_raw\n/);
     expect(() => JSON.parse(text)).toThrow();
@@ -698,7 +698,7 @@ describe("source commands", () => {
   });
 
   test("a source with only commands is listed in the help and refused when SOURCES leaves it out", async () => {
-    expect((await mainCmd([])).out).toContain("  only         Only commands");
+    expect((await mainCmd([])).out).toContain("  only Only commands");
     const r = await mainCmd(["only", "hello"], { SOURCES: "cmd" });
     expect(r).toMatchObject({ code: 1, out: "" });
     expect(r.err).toStartWith("Only commands is not in SOURCES (cmd)");

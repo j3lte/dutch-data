@@ -1,0 +1,74 @@
+[
+  {
+    "id": "bm-raak-01",
+    "vraag": "Welke omgevingsvergunningen zijn de afgelopen weken aangevraagd of verleend rond de Oudegracht in Utrecht?",
+    "verwacht": "bekendmakingen",
+    "soort": "raak"
+  },
+  {
+    "id": "bm-raak-02",
+    "vraag": "Ik wil weten of er bij mij in de straat een kapvergunning is aangevraagd voor de bomen, ik woon op de Prins Bernhardlaan 12 in Amersfoort.",
+    "verwacht": "bekendmakingen",
+    "soort": "raak"
+  },
+  {
+    "id": "bm-raak-03",
+    "vraag": "Wat heeft de gemeente Eindhoven dit jaar in het Gemeenteblad gepubliceerd over parkeerbeleid?",
+    "verwacht": "bekendmakingen",
+    "soort": "raak"
+  },
+  {
+    "id": "bm-raak-04",
+    "vraag": "Is er voor het Bevrijdingsfestival in Zwolle een evenementenvergunning verleend, en zo ja wanneer liep de bezwaartermijn af?",
+    "verwacht": "bekendmakingen",
+    "soort": "raak"
+  },
+  {
+    "id": "bm-raak-05",
+    "vraag": "Hoeveel omgevingsvergunningen zijn er in december per gemeente bekendgemaakt? Ik wil de top tien.",
+    "verwacht": "bekendmakingen",
+    "soort": "raak"
+  },
+  {
+    "id": "bm-raak-06",
+    "vraag": "Kun je de Staatscourant-publicatie van de Regeling tegemoetkoming energiekosten opzoeken en voorlezen wat erin staat?",
+    "verwacht": "bekendmakingen",
+    "soort": "raak"
+  },
+  {
+    "id": "bm-raak-07",
+    "vraag": "Welke verkeersbesluiten heeft de provincie Gelderland de laatste maanden genomen over de N-wegen?",
+    "verwacht": "bekendmakingen",
+    "soort": "raak"
+  },
+  {
+    "id": "bm-raak-08",
+    "vraag": "Which permits for building work were published in the Dutch official gazette near the Dam in Amsterdam last month?",
+    "verwacht": "bekendmakingen",
+    "soort": "raak"
+  },
+  {
+    "id": "bm-bijna-01",
+    "vraag": "Welke moties over de bouw van windmolens op land zijn dit jaar in de Tweede Kamer aangenomen?",
+    "verwacht": "tweede-kamer",
+    "soort": "bijna"
+  },
+  {
+    "id": "bm-bijna-02",
+    "vraag": "Wat zegt artikel 2.1 van de Omgevingswet precies over de omgevingsvergunning en welke activiteiten vallen eronder?",
+    "verwacht": "wetten",
+    "soort": "bijna"
+  },
+  {
+    "id": "bm-bijna-03",
+    "vraag": "Welke uitspraken heeft de rechtbank gedaan over bezwaren tegen een omgevingsvergunning voor een windpark?",
+    "verwacht": "rechtspraak",
+    "soort": "bijna"
+  },
+  {
+    "id": "bm-bijna-04",
+    "vraag": "Hoeveel woningen zijn er de afgelopen vijf jaar gebouwd in Utrecht, per jaar, volgens de officiële statistieken?",
+    "verwacht": "cbs-data",
+    "soort": "bijna"
+  }
+]

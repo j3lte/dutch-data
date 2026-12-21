@@ -44,10 +44,11 @@ const SOURCE_PHRASE: Record<string, string> = {
   rws: "Rijkswaterstaat: water levels, registered road accidents (BRON, not CBS), roads, bridges, locks.",
   ndw: "NDW: traffic jams, roadworks and matrix signs now.",
   rdw: "RDW: vehicles by kenteken, fleet counts, APK history, recalls, parking areas.",
-  pdok: "PDOK/Kadaster: addresses and buildings (BAG: bouwjaar, oppervlakte), kadastrale percelen, which gemeente/wijk/buurt a point lies in.",
-  lucht: "Luchtmeetnet: air quality now (NO2, PM10, PM2.5, O3, LKI), hourly series per station, model forecast at an address.",
-  knmi: "KNMI: weather history per station (temperature, rain, sun, wind), daily since 1901, hourly, monthly/yearly summaries.",
+  pdok: "PDOK/Kadaster: addresses, buildings (BAG), kadastrale percelen, which gemeente/wijk/buurt a point lies in.",
+  lucht: "Luchtmeetnet: air quality now (NO2, PM10, PM2.5, O3, LKI), hourly series, forecast.",
+  knmi: "KNMI: weather history per station (temperature, rain, sun, wind), daily since 1901, hourly, summaries.",
   tenderned: "TenderNed: public tenders (aanbestedingen), notices, buyers, counts.",
+  bekendmakingen: "Officiële bekendmakingen: permits, besluiten (Gemeenteblad, Staatscourant…) by address or gemeente.",
   overheid: "data.overheid.nl: other government datasets and APIs (other PDOK maps and datasets, Kiesraad).",
 };
 

@@ -1,7 +1,7 @@
 {
   "name": "dutch-data",
   "version": "0.6.0",
-  "description": "Query Dutch public data from Claude Code: CBS StatLine statistics, Politie crime data, Tweede Kamer (parliament), Rechtspraak (court rulings), wetten (laws in force), Rijkswaterstaat (water, road accidents), NDW (road traffic now), RDW (vehicles by kenteken, APK, parking), PDOK (addresses, buildings, parcels), Luchtmeetnet (air quality), KNMI (weather history), TenderNed (public tenders) and data.overheid.nl",
+  "description": "Query Dutch public data from Claude Code: CBS StatLine statistics, Politie crime data, Tweede Kamer (parliament), Rechtspraak (court rulings), wetten (laws in force), Rijkswaterstaat (water, road accidents), NDW (road traffic now), RDW (vehicles by kenteken, APK, parking), PDOK (addresses, buildings, parcels), Luchtmeetnet (air quality), KNMI (weather history), TenderNed (public tenders), Officiële bekendmakingen (Gemeenteblad, Staatscourant, permits) and data.overheid.nl",
   "author": {
     "name": "Jelte Lagendijk",
     "url": "https://github.com/j3lte"
@@ -25,6 +25,8 @@
     "klimaat",
     "tenderned",
     "aanbestedingen",
+    "bekendmakingen",
+    "gemeenteblad",
     "bag",
     "mcp"
   ],
@@ -48,7 +50,7 @@
     "sources": {
       "type": "string",
       "title": "Sources",
-      "description": "Comma-separated sources to load (cbs, politie, tk, rechtspraak, wetten, rws, ndw, rdw, pdok, lucht, knmi, tenderned, overheid); empty = all. Fewer sources = fewer tool definitions in every prompt",
+      "description": "Comma-separated sources to load (cbs, politie, tk, rechtspraak, wetten, rws, ndw, rdw, pdok, lucht, knmi, tenderned, bekendmakingen, overheid); empty = all. Fewer sources = fewer tool definitions in every prompt",
       "default": ""
     },
     "rdw_app_token": {

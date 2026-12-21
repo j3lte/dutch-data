@@ -99,6 +99,8 @@ have no vote rows at all. It is fractie-level: hoofdelijk counts a fractie as ta
 voted (a tie too), so individual absent members (`afwezigeLeden` in `tk_vote`) are not in it. Fracties are not ranked
 by it; fracties with no counted votes are listed last.
 
+Gemeenteblad, Provinciaal blad, Waterschapsblad, Staatscourant and permit announcements (omgevingsvergunningen, verkeersbesluiten) are not parliamentary: use the `bekendmakingen` skill (`bekendmakingen_search`), not `tk_fulltext_search` with allGovernments.
+
 `tk_fulltext_search` uses the official-publications SRU index (see
 [references/documents.md](references/documents.md#full-text-search-sru)). It is occasionally slow or down for minutes
 (timeouts are retried; then try again later rather than

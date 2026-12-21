@@ -11,14 +11,8 @@
 import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { inputError } from "../../core/errors.ts";
-import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
+import { cqlQuote as q, fetchKoopSru, isPublicationHost, koopSruUrl, numberOfRecords, splitRecords, SRU_MAX_RECORDS, SRU_MAX_START, tagReader, termTokens } from "../shared/koop-sru.ts";
 import { SOURCE_ID, TTL, type TkFn } from "./odata.ts";
-import { decode } from "../../lib/xml.ts";
-
-export const SRU = "https://repository.overheid.nl/sru";
-/** startRecord ≥ 10 000 → immediate HTTP 504 (live 2026-12-15). */
-export const SRU_MAX_START = 9999;
-export const SRU_MAX_RECORDS = 1000;
 
 /** `kind` shortcuts → w.publicatienaam. */
 export const SOORTEN: ReadonlyMap<string, string> = new Map(Object.entries({
@@ -34,9 +28,7 @@ export const SOORTEN: ReadonlyMap<string, string> = new Map(Object.entries({
 /** Publication types not issued by the Staten-Generaal. */
 const NOT_PARLIAMENT = new Set(["Staatsblad"]);
 
-// "fair use", no published numbers; 20 sequential + 10 parallel requests were all served. Another host than the
-// gegevensmagazijn: its own throttle, and its own breaker (its outages of minutes must not cut off the OData tools)
-const THROTTLE = { key: "tk-sru", perSecond: 5 } as const;
+// its own breaker: the index' outages of minutes must not cut off the OData tools (the throttle is shared, per host)
 export const SRU_BREAKER = "tk-sru";
 
 export interface SruOptions {
@@ -74,25 +66,6 @@ export interface SruItem {
 export interface SruResult {
   totaal: number;
   items: SruItem[];
-}
-
-const BACKSLASH = /\\/g;
-const DQUOTE = /"/g;
-const TOKENS = /"([^"]+)"|(\S+)/g;
-
-/** CQL string literal: backslashes first, or a trailing `\` would escape the closing quote. */
-function q(v: string): string {
-  return `"${v.replace(BACKSLASH, "\\\\").replace(DQUOTE, '\\"')}"`;
-}
-
-/** Words and "quoted phrases" of a search term. */
-export function termTokens(term: string): string[] {
-  const out: string[] = [];
-  for (const m of term.matchAll(TOKENS)) {
-    const t = (m[1] ?? m[2] ?? "").trim();
-    if (t) out.push(t);
-  }
-  return out;
 }
 
 const KAMER_CREATOR = { EK: "Eerste Kamer der Staten-Generaal", TK: "Tweede Kamer der Staten-Generaal" } as const;
@@ -148,38 +121,15 @@ const TAGS = [
 ] as const;
 type Tag = (typeof TAGS)[number];
 
-/** One regexp per tag, built once. */
-const TAG_RES: ReadonlyMap<Tag, RegExp> = new Map(TAGS.map((t) => [t, new RegExp(`<${t}(?:\\s[^>]*)?>([^<]*)</${t}>`, "g")]));
+const { all, first } = tagReader(TAGS);
 
-function all(x: string, tag: Tag): string[] {
-  const re = TAG_RES.get(tag) as RegExp;
-  const out: string[] = [];
-  for (const m of x.matchAll(re)) out.push(decode(m[1] ?? "").trim());
-  return out;
-}
-
-function first(x: string, tag: Tag): string | null {
-  return all(x, tag)[0] ?? null;
-}
-
-const RECORD_SPLIT = /<(?:\w+:)?record>/;
-const NUMBER_OF_RECORDS = /<(?:\w+:)?numberOfRecords>(\d+)</;
-const DIAGNOSTIC = /<(?:\w+:)?diagnostic>[\s\S]*?<(?:\w+:)?message>([^<]*)</;
 const KST_ONDERNUMMER = /^\d+$/;
 const KAMER_SUFFIX = " der Staten-Generaal";
 
-/** Diagnostic message of an SRU response, if any. */
-export function sruDiagnostic(xml: string): string | null {
-  const m = DIAGNOSTIC.exec(xml);
-  return m ? decode(m[1] ?? "") : null;
-}
-
 /** Parse an SRU searchRetrieveResponse (gzd records). */
 export function parseSru(xml: string): SruResult {
-  const records = xml.split(RECORD_SPLIT);
   const items: SruItem[] = [];
-  for (let i = 1; i < records.length; i++) {
-    const r = records[i] as string;
+  for (const r of splitRecords(xml)) {
     const id = first(r, "dcterms:identifier") ?? "";
     const dossiers = all(r, "overheidwetgeving:dossiernummer");
     const nr = first(r, "overheidwetgeving:ondernummer");
@@ -200,29 +150,19 @@ export function parseSru(xml: string): SruResult {
       lezen: kst ?? id,
     });
   }
-  return { totaal: Number(NUMBER_OF_RECORDS.exec(xml)?.[1] ?? 0), items };
+  return { totaal: numberOfRecords(xml), items };
 }
 
 export function sruUrl(o: SruOptions): string {
-  const params = new URLSearchParams({
-    operation: "searchRetrieve",
-    version: "2.0",
-    query: buildCql(o),
-    maximumRecords: String(Math.min(o.top ?? 25, SRU_MAX_RECORDS)),
-    startRecord: String(o.start ?? 1),
-  });
-  return `${SRU}?${params}`;
+  return koopSruUrl({ cql: buildCql(o), max: Math.min(o.top ?? 25, SRU_MAX_RECORDS), start: o.start ?? 1 });
 }
 
 const SRU_HINT = 'Use plain words or "quoted phrases"; narrow with since/until, kind, subrubriek or dossier.';
 
+const CALLER = { source: SOURCE_ID, breakerKey: SRU_BREAKER } as const;
+
 const fetchSru = Effect.fn("tk.fetchSru")(function* (url: string): TkFn<SruResult> {
-  const up = yield* Upstream;
-  const spec: RequestSpec = { source: SOURCE_ID, url, throttle: THROTTLE, timeoutMs: 25_000, breakerKey: SRU_BREAKER };
-  const xml = yield* up.text(spec);
-  const diag = sruDiagnostic(xml);
-  if (diag) return yield* inputError(`full-text search rejected the query: ${diag}`, SRU_HINT);
-  return parseSru(xml);
+  return parseSru(yield* fetchKoopSru(CALLER, url, SRU_HINT));
 });
 
 export const sruSearch = Effect.fn("tk.sruSearch")(function* (o: SruOptions, ttl: number = TTL.search): TkFn<SruResult> {
@@ -236,12 +176,6 @@ export const sruSearch = Effect.fn("tk.sruSearch")(function* (o: SruOptions, ttl
   return yield* cache.cached({ source: SOURCE_ID, key: `sru:${url}`, ttlSeconds: ttl }, fetchSru(url));
 });
 
-/**
- * Hosts that serve officiële publicaties. The manifestation URL comes out of a search response; anything else (a
- * changed or poisoned index record) is not fetched.
- */
-const PUBLICATION_HOSTS = new Set(["repository.overheid.nl", "zoek.officielebekendmakingen.nl"]);
-
 /** XML (or PDF for blg-) manifestation of a publication id such as kst-37020-XIV-87, h-tk-…, ah-tk-…, blg-…. */
 export const publicationUrl = Effect.fn("tk.publicationUrl")(function* (id: string): TkFn<{ url: string; meta: SruItem } | null> {
   const { items } = yield* sruSearch({ identifier: id, top: 1, relevantie: true }, TTL.publicationLookup);
@@ -254,13 +188,3 @@ export const publicationUrl = Effect.fn("tk.publicationUrl")(function* (id: stri
     );
   return { url: it.xml, meta: it };
 });
-
-function isPublicationHost(url: string): boolean {
-  let u: URL;
-  try {
-    u = new URL(url);
-  } catch {
-    return false;
-  }
-  return u.protocol === "https:" && PUBLICATION_HOSTS.has(u.hostname);
-}

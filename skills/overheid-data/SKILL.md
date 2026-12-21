@@ -16,6 +16,10 @@ skill (`rdw_vehicle`, `rdw_apk`, `rdw_fleet_count`, `rdw_parking`). Other RDW da
 Air quality questions (luchtkwaliteit, fijnstof, NO2, ozon, LKI, smog; now, a station's series, stations, a forecast at
 an address) go to the `luchtmeetnet` skill (`lucht_now`, `lucht_series`, `lucht_stations`, `lucht_forecast`).
 
+Officiële bekendmakingen (Gemeenteblad, Provinciaal blad, Waterschapsblad, Staatscourant, Staatsblad; permits such as
+omgevingsvergunningen and evenementenvergunningen; verkeersbesluiten) go to the `bekendmakingen` skill
+(`bekendmakingen_search`, `bekendmakingen_text`).
+
 ## Data access: MCP tools first, direct API as fallback
 
 1. **Use the tools** of the `dutch-data` MCP server. The tools are named here as the server names them (for
@@ -120,7 +124,7 @@ paste a key into the chat. RDW needs no key (an app token would only raise the r
   bouwjaar in a gemeente) stay here.
 - Covered by a sibling → switch to its tools (cbs_* for cbs-data: CBS StatLine statistics; politie_* for
   politie-data: crime figures, wanted/missing persons; tk_* for tweede-kamer: votes, motions, MPs, parliamentary
-  papers; rechtspraak_* for rechtspraak: court rulings by ECLI; pdok_* for pdok: one address, building or parcel; lucht_* for luchtmeetnet: air quality; knmi_* for knmi: weather history per station; tenderned_* for tenderned: public tenders, notices, buyers); don't hand-roll queries against those APIs.
+  papers; rechtspraak_* for rechtspraak: court rulings by ECLI; pdok_* for pdok: one address, building or parcel; lucht_* for luchtmeetnet: air quality; knmi_* for knmi: weather history per station; tenderned_* for tenderned: public tenders, notices, buyers; bekendmakingen_* for bekendmakingen: Gemeenteblad, Staatscourant and permit announcements); don't hand-roll queries against those APIs.
 - Otherwise use `overheid_query`; for protocols it doesn't speak (SRU, OpenBesluitvorming, Woo) call `api.basis` with `overheid_get` (`body` makes it a POST, e.g. Rijkswaterstaat's DD-API). Request patterns: [references/apis.md](references/apis.md).
 - Catalog query syntax, fields and quirks (for `overheid_ckan`): [references/catalogus.md](references/catalogus.md).
 
