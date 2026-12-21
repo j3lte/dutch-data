@@ -26,6 +26,11 @@ describe("evals/ files", () => {
     expect(orphans).toEqual([]);
   });
 
+  test("every routing family has registry tools", () => {
+    const derived = new Set([...registryToolNames()].map(toolFamily));
+    expect(FAMILIES.filter((f) => !derived.has(f))).toEqual([]);
+  });
+
   test("loading works with an empty or missing evals directory", () => {
     const tmp = mkdtempSync(join(tmpdir(), "dd-sets-"));
     try {
