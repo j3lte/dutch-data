@@ -320,6 +320,15 @@ Officiële bekendmakingen: permits, besluiten and regelingen in the seven bladen
 | `bekendmakingen_search` | Search officiële bekendmakingen |
 | `bekendmakingen_text` | Read a publication's text |
 
+### Algoritmeregister (government algorithms) (`algoritmes`)
+
+Algoritmeregister: algorithms and AI systems registered by Dutch government bodies, by organisation, type, ministry, policy area, impact assessment and supplier; one record with purpose, legal basis, risks and oversight. https://algoritmes.overheid.nl
+
+| Tool | What it does |
+|---|---|
+| `algoritmes_search` | Search the Algoritmeregister |
+| `algoritmes_detail` | Algoritmeregister record |
+
 ### data.overheid.nl (`overheid`)
 
 Which government source/API answers a data need; query Socrata/ArcGIS/OGC/WFS/CSV datasets. https://data.overheid.nl

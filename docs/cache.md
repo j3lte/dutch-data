@@ -36,20 +36,20 @@ The sections below give the details: [when a source is down](#when-a-source-is-d
 
 ## Size budgets
 
-Each source's file has a budget. The budgets add up to 825 MB of stored bodies.
+Each source's file has a budget. The budgets add up to 845 MB of stored bodies.
 
 | Source | Budget |
 |---|---|
 | `cbs`, `tk`, `rechtspraak`, `knmi` | 100 MB each |
 | `politie` | 25 MB |
 | `rws`, `overheid`, `ndw`, `rdw`, `pdok`, `wetten`, `bekendmakingen` | 50 MB each |
-| `lucht` | 20 MB |
+| `lucht`, `algoritmes` | 20 MB each |
 | `tenderned` | 30 MB |
 
-- `CACHE_MAX_MB=N` (a positive whole number) sets all fourteen to N MB instead.
+- `CACHE_MAX_MB=N` (a positive whole number) sets all fifteen to N MB instead.
 - `dutch-data cache stats` and the `cache` block of `dutch_data_sources` show each source's `maxMb`.
 - Worst case on disk, wetten index included: about 1.1 GB by default.
-- With `CACHE_MAX_MB=N`: 14 × N MB plus about 415 MB.
+- With `CACHE_MAX_MB=N`: 15 × N MB plus about 415 MB.
 
 ## Lifetimes
 
@@ -73,6 +73,9 @@ Each source's file has a budget. The budgets add up to 825 MB of stored bodies.
 | `bekendmakingen_search` with `groepeerOp` (counts) | 1 hour | Stale at most 1 hour |
 | `bekendmakingen_text` | 1 hour | Publication text and metadata; stale at most 1 hour (a stale limit below the TTL cuts the entry's life) |
 | `bekendmakingen` organisation, soort and activiteit lists | 7 days | Facet lists used to resolve and check names (they name no one); stale up to 30 days (the default for a 7-day entry) |
+| `algoritmes_search` results and `groepeerOp` counts | 1 hour | Per query; stale at most 24 hours (the default for a 1-hour entry). Rows are shaped before they are stored |
+| `algoritmes_detail` | 1 day | One record, shaped; an unknown LARS code is an input error and is not stored. Stale up to 30 days |
+| `algoritmes` organisation and supplier lists | 1 day | Facets used to resolve names and hint after an empty answer; stale up to 30 days |
 | Wetten law text | no time limit | Part of the wetten index, bounded by size |
 
 A corrected table is fetched again:

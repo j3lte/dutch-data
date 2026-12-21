@@ -231,7 +231,7 @@ const overview: Diagram = {
     c.arrow([[650, 192], [650, 252]], { label: "read, store", at: [656, 226], anchor: "start" });
 
     c.heading(830, 28, "Official APIs");
-    c.box(830, 44, 190, 316, "12 public sources", [
+    c.box(830, 44, 190, 316, "15 public sources", [
       "CBS StatLine",
       "Politie",
       "Tweede Kamer",
@@ -245,6 +245,7 @@ const overview: Diagram = {
       "KNMI",
       "TenderNed",
       "Officiële bekendmakingen",
+      "Algoritmeregister",
       "data.overheid.nl",
     ]);
     c.arrow([[730, 139], [830, 139]], { label: "HTTPS,", at: [780, 124] });
