@@ -1,0 +1,44 @@
+[
+ {
+  "areamanagerid": "344",
+  "areamanagerdesc": "Utrecht",
+  "startdateareamanagerid": "20111014",
+  "enddateareamanagerid": "29991231"
+ },
+ {
+  "areamanagerid": "1581",
+  "areamanagerdesc": "Utrechtse Heuvelrug",
+  "startdateareamanagerid": "20151001",
+  "enddateareamanagerid": "29991231"
+ },
+ {
+  "areamanagerid": "2448",
+  "areamanagerdesc": "Q-Park Nederland BV",
+  "startdateareamanagerid": "20260701",
+  "enddateareamanagerid": "29991231"
+ },
+ {
+  "areamanagerid": "2449",
+  "areamanagerdesc": "Interparking",
+  "startdateareamanagerid": "20130916",
+  "enddateareamanagerid": "29991231"
+ },
+ {
+  "areamanagerid": "796",
+  "areamanagerdesc": "'s-Hertogenbosch",
+  "startdateareamanagerid": "20120101",
+  "enddateareamanagerid": "29991231"
+ },
+ {
+  "areamanagerid": "700",
+  "areamanagerdesc": "Oudstad",
+  "startdateareamanagerid": "20120101",
+  "enddateareamanagerid": "20190101"
+ },
+ {
+  "areamanagerid": "701",
+  "areamanagerdesc": "Oudstad",
+  "startdateareamanagerid": "20190102",
+  "enddateareamanagerid": "29991231"
+ }
+]

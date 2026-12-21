@@ -12,7 +12,7 @@ import { rdwRoute, VEHICLE_SETS } from "./support.ts";
 
 describe("rdw source", () => {
   test("read-only tools, optional app token, no raw tool", () => {
-    expect(source.tools.map((t) => t.name)).toEqual(["rdw_vehicle", "rdw_apk", "rdw_fleet_count"]);
+    expect(source.tools.map((t) => t.name)).toEqual(["rdw_vehicle", "rdw_apk", "rdw_fleet_count", "rdw_parking"]);
     for (const t of source.tools) {
       expect(t.readOnly).toBe(true);
       expect(t.raw).toBeUndefined();
@@ -29,8 +29,8 @@ describe("rdw source", () => {
   });
 
   test("short descriptions: they are paid on every prompt", () => {
-    // rdw_fleet_count carries the fuel × make limit, the proxy and the stored-value spelling: a model without the skill needs them
-    for (const t of source.tools) expect(t.description.length).toBeLessThan(t.name === "rdw_fleet_count" ? 900 : 420);
+    // rdw_parking says how to name the gemeente and where the garage data is dated; rdw_fleet_count carries the fuel × make limit, the proxy and the stored-value spelling: a model without the skill needs them
+    for (const t of source.tools) expect(t.description.length).toBeLessThan(t.name === "rdw_fleet_count" ? 900 : t.name === "rdw_parking" ? 560 : 420);
   });
 });
 
@@ -70,7 +70,7 @@ describe("MCP round trip", () => {
 
   test("tools listed, a call answered", async () => {
     const { names, result } = await viaMcp(rdwRoute(VEHICLE_SETS), { kentekens: ["GTZ-35-H"] });
-    expect(names).toEqual(["rdw_vehicle", "rdw_apk", "rdw_fleet_count"]);
+    expect(names).toEqual(["rdw_vehicle", "rdw_apk", "rdw_fleet_count", "rdw_parking"]);
     expect(result.isError).toBeFalsy();
     const first = result.content[0];
     expect(first?.type === "text" ? first.text : "").toContain("SPORTAGE");

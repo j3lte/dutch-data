@@ -1,0 +1,42 @@
+[
+ {
+  "areamanagerid": "344",
+  "areaid": "344_P2",
+  "startdatespecifications": "20200101000000",
+  "capacity": "50",
+  "chargingpointcapacity": "0",
+  "maximumvehicleheight": "0"
+ },
+ {
+  "areamanagerid": "2449",
+  "areaid": "344_P2",
+  "startdatespecifications": "20191122112051",
+  "capacity": "318",
+  "chargingpointcapacity": "3",
+  "maximumvehicleheight": "195"
+ },
+ {
+  "areamanagerid": "2449",
+  "areaid": "344_P2",
+  "startdatespecifications": "20150101000000",
+  "capacity": "300",
+  "chargingpointcapacity": "0",
+  "maximumvehicleheight": "190"
+ },
+ {
+  "areamanagerid": "2448",
+  "areaid": "344_GALG",
+  "startdatespecifications": "20180101000000",
+  "capacity": "1008",
+  "chargingpointcapacity": "0",
+  "maximumvehicleheight": "200"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "UITHOF",
+  "startdatespecifications": "20180101000000",
+  "capacity": "500",
+  "chargingpointcapacity": "0",
+  "maximumvehicleheight": "210"
+ }
+]

@@ -97,7 +97,7 @@ export const DATASETS = {
   specificaties: {
     id: "b3us-f26s",
     titel: "Parkeren: specificaties parkeergebied",
-    kolommen: ["areamanagerid", "areaid", "capacity", "chargingpointcapacity", "maximumvehicleheight"],
+    kolommen: ["areamanagerid", "areaid", "startdatespecifications", "capacity", "chargingpointcapacity", "maximumvehicleheight"],
   },
   // `startdataarea` / `enddataarea` are RDW's own spelling; `location` is a point with latitude and longitude
   garagesGeo: {

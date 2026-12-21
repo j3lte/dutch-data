@@ -4,6 +4,7 @@ import { boolDefault, intDefault, oneOfDefault, optBool, optOneOf, optStr, optSt
 import { defineTool, type ToolDef } from "../../core/tool.ts";
 import { apkLookup } from "./apk.ts";
 import { fleetCount } from "./fleet.ts";
+import { parkingLookup, SOORTEN } from "./parking.ts";
 import { vehicleLookup } from "./vehicle.ts";
 
 const PLATE = "Kenteken as the user gave it, e.g. GTZ-35-H; dashes optional.";
@@ -79,4 +80,23 @@ const fleetTool = defineTool({
   handler: (input) => fleetCount(input),
 });
 
-export const tools: readonly ToolDef[] = [vehicleTool, apkTool, fleetTool];
+const parkingTool = defineTool({
+  name: "rdw_parking",
+  title: "Parking areas and garages of a gemeente (RDW)",
+  description:
+    "Parking garages (default), park-and-ride, paid or permit areas of one gemeente from RDW's parking registry: " +
+    "capacity, charging points, max height, coordinates (garages), operator. Gemeente by name as RDW lists it (Utrecht) " +
+    "or areamanagerid; a wrong name returns close matches. Operator garages (Q-Park, Interparking) are included " +
+    "for soort garage. Ended areas are left out. Garage coordinates last updated 2025-03.",
+  parameters: Schema.Struct({
+    gemeente: str("Gemeente name, e.g. Utrecht, or the numeric areamanagerid.", { min: 1, trim: true }),
+    soort: oneOfDefault("garage (incl. operator garages), parkride, betaald (paid street parking), vergunning (permit), alle.", SOORTEN, "garage"),
+    limit: intDefault("Most areas returned, sorted by name.", 50, { min: 1, max: 200 }),
+    ookBeeindigd: boolDefault("Also list areas that have ended.", false),
+  }),
+  positional: ["gemeente"],
+  readOnly: true,
+  handler: (input) => parkingLookup(input),
+});
+
+export const tools: readonly ToolDef[] = [vehicleTool, apkTool, fleetTool, parkingTool];
