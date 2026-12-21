@@ -1,0 +1,4 @@
+# Codex skill metadata (picker name and description). Model-invoked: no policy block.
+interface:
+  display_name: "Woo documents"
+  short_description: "Woo decisions and published Dutch government documents"

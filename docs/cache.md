@@ -38,20 +38,20 @@ The sections below give the details: [when a source is down](#when-a-source-is-d
 
 ## Size budgets
 
-Each source's file has a budget. The budgets add up to 945 MB of stored bodies.
+Each source's file has a budget. The budgets add up to 995 MB of stored bodies.
 
 | Source | Budget |
 |---|---|
 | `cbs`, `tk`, `rechtspraak`, `knmi` | 100 MB each |
 | `politie` | 25 MB |
-| `rws`, `overheid`, `ndw`, `rdw`, `pdok`, `wetten`, `bekendmakingen`, `raad`, `rijksfin` | 50 MB each |
+| `rws`, `overheid`, `ndw`, `rdw`, `pdok`, `wetten`, `bekendmakingen`, `raad`, `rijksfin`, `woo` | 50 MB each |
 | `lucht`, `algoritmes` | 20 MB each |
 | `tenderned` | 30 MB |
 
-- `CACHE_MAX_MB=N` (a positive whole number) sets all seventeen to N MB instead.
+- `CACHE_MAX_MB=N` (a positive whole number) sets all eighteen to N MB instead.
 - `dutch-data cache stats` and the `cache` block of `dutch_data_sources` show each source's `maxMb`.
 - Worst case on disk, wetten index included: about 1.4 GB by default.
-- With `CACHE_MAX_MB=N`: 17 × N MB plus about 415 MB.
+- With `CACHE_MAX_MB=N`: 18 × N MB plus about 415 MB.
 
 ## Lifetimes
 
@@ -92,6 +92,9 @@ Each source's file has a budget. The budgets add up to 945 MB of stored bodies.
 | `rijksfin_instruments` lists and drill-downs | 7 days | Realisatie changes once a year. Only masked rows are stored: of an ontvanger whose name looks like a person's neither name nor amount reaches the cache; stale up to 30 days |
 | `rijksfin_instruments` split per instrument of one ontvanger | 7 days | Only `{instrument, bedrag}`, and only for names that do not look like a person's |
 | `rijksfin_instruments` available years | 1 day | |
+| `woo_search` result pages and counts | 15 minutes | Stale up to 1 hour on an upstream error |
+| `woo_search` facet list (publishers, categories, types, themes) | 1 day | Used to resolve names; stale up to 30 days |
+| `woo_document` record and extracted text | 1 hour | Never served older than 1 hour: a withdrawn document disappears. The PDF itself is not stored |
 | Wetten law text | no time limit | Part of the wetten index, bounded by size |
 
 A corrected table is fetched again:

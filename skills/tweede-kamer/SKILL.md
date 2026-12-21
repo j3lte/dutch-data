@@ -210,7 +210,7 @@ Hard rules (each one is an HTTP 400 or wrong data otherwise):
   `"kiesraad"`); seats now: `tk_parties`.
 - **Gemeenteraad / Provinciale Staten / waterschap**: OpenBesluitvorming, via the `raadsinformatie`
   skill (`raad_search`, `raad_document`, `raad_sources`).
-- **Woo documents** behind a debate: `overheid-data` (`overheid_sources` query `"open-overheid"`).
+- **Woo documents** behind a debate: `woo` (`woo_search`).
 - **Begroting amounts** behind a debate (per hoofdstuk and artikel, OWB vs JV, subsidy recipients): `rijksfinancien`
   (`rijksfin_budget`, `rijksfin_instruments`). The suppletoire begrotingen and the debates stay here: dossier
   `<nummer>-<hoofdstuk>`, e.g. `36600-X`.
