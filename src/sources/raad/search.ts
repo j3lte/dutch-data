@@ -7,7 +7,7 @@ import { dayOfIso } from "./day.ts";
 import { raadGet, SEARCH_ALLOWED, STALE, TTL, type RaadError } from "./client.ts";
 import { statusNote } from "./freshness.ts";
 import { orgTypeOf, pdfLink } from "./ids.ts";
-import { API, BRON, NOTE_BESLUITEN, NOTE_ESTIMATE, NOTE_OPNAME, NOTE_PAGING_ENDS, NOTE_ZERO_MOTIE, noteBeyond, notePartial, noteZero } from "./notes.ts";
+import { API, BRON, NOTE_BESLUITEN, NOTE_ESTIMATE, NOTE_OPNAME, NOTE_PAGING_ENDS, NOTE_ZERO_MOTIE, NOTE_ZERO_OPNAME, noteBeyond, notePartial, noteZero } from "./notes.ts";
 import { resolveOrganisation, type Organisation } from "./orgs.ts";
 
 type Obj = Record<string, unknown>;
@@ -153,7 +153,7 @@ export function searchUrl(i: SearchInput, key: string | undefined): string {
 /** Why the page is empty. An offset past the end says nothing about the council. */
 function emptyNotes(i: SearchInput, org: Organisation | undefined): string[] {
   if (i.offset) return [noteBeyond(i.offset)];
-  return [...(org ? [noteZero(org.org.label), NOTE_BESLUITEN] : []), ...(i.soort === "motie" ? [NOTE_ZERO_MOTIE] : [])];
+  return [...(org ? [noteZero(org.org.label), NOTE_BESLUITEN] : []), ...(i.soort === "motie" ? [NOTE_ZERO_MOTIE] : []), ...(i.soort === "opname" && org ? [NOTE_ZERO_OPNAME] : [])];
 }
 
 /** A transcript search over every council ends in a 502 for all but rare words or short periods (seen 2026-12-21): no retry. */
@@ -168,7 +168,7 @@ function notesOf(i: SearchInput, page: Page, org: Organisation | undefined): str
   if (page.schatting && page.rows.length > 0) notes.push(page.meer ? NOTE_ESTIMATE : NOTE_PAGING_ENDS);
   if (page.gedeeltelijk) notes.push(notePartial(page.gedeeltelijk.paginas, page.gedeeltelijk.van));
   if (page.rows.length === 0) notes.push(...emptyNotes(i, org));
-  if (i.soort === "opname") notes.push(NOTE_OPNAME);
+  if (i.soort === "opname" && page.rows.length > 0) notes.push(NOTE_OPNAME);
   return notes;
 }
 

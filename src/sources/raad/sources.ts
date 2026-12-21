@@ -3,8 +3,8 @@ import { Effect, Result } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { RaadError } from "./client.ts";
-import { BRON, NOTE_AFTER_IMPORT, NOTE_FAILING, NOTE_VANAF } from "./notes.ts";
-import { filterByName, loadSince, loadSources, loadStatus, notFoundHint, statusByKey, type OrgSource, type Since, type StatusRow } from "./orgs.ts";
+import { BRON, HINT_BESLUITEN, NOTE_AFTER_IMPORT, NOTE_FAILING, NOTE_VANAF } from "./notes.ts";
+import { filterByName, loadSince, loadSources, loadStatus, closestNames, isCode, statusByKey, type OrgSource, type Since, type StatusRow } from "./orgs.ts";
 
 type Obj = Record<string, unknown>;
 
@@ -92,6 +92,19 @@ function notesOf(rows: readonly Row[], total: number, since: Since): string[] {
   return notes;
 }
 
+const MAX_NAMED = 3;
+
+/** Why a named council gives no row: it is not there, or the type or status asked leaves it out. */
+function noRows(organisatie: string, named: readonly OrgSource[], sources: readonly OrgSource[], status: ReadonlyMap<string, StatusRow>): string {
+  if (named.length > 0) {
+    const shown = named.slice(0, MAX_NAMED).map((o) => `${o.label} (${o.key}, ${o.type}, ${stateOf(status.get(o.key))})`);
+    const more = named.length > MAX_NAMED ? ` and ${named.length - MAX_NAMED} more` : "";
+    return `The name matches ${shown.join(", ")}${more}, but not with this type or status.`;
+  }
+  const what = isCode(organisatie) ? `with code ${organisatie.trim().toUpperCase()}. ` : `under the name "${organisatie}". ${closestNames(organisatie, sources)}`;
+  return `No council found ${what}Not every council takes part. ${HINT_BESLUITEN}`;
+}
+
 function byName(a: OrgSource, b: OrgSource): number {
   return a.label.localeCompare(b.label) || a.key.localeCompare(b.key);
 }
@@ -105,7 +118,7 @@ export const sourcesRun = Effect.fn("raad.sources")(function* (i: SourcesInput):
   const since: Since = Result.isSuccess(sinceResult) ? sinceResult.success : {};
   const rows = list.slice(0, i.limit).map((o) => toRow(o, status.get(o.key), since));
   const notes = notesOf(rows, list.length, since);
-  if (i.organisatie && named.length === 0) notes.push(`No council found under the name "${i.organisatie}". ${notFoundHint(i.organisatie, sources)}`);
+  if (i.organisatie && list.length === 0) notes.push(noRows(i.organisatie, named, sources, status));
   return {
     aantal: list.length,
     perStatus: countStates(list, status),

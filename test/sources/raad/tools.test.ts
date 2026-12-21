@@ -260,13 +260,16 @@ describe("raad_search", () => {
     expect(one.text).not.toContain("Name one council");
   });
 
-  test("searches the API gives up on do not open the cutoff: the next search is still asked", async () => {
+  test.each([
+    ["503 search_busy", {}, () => errorBody("error-search-busy.json", 503)],
+    ["502 on transcripts of every council", { soort: "opname" }, () => text("Bad Gateway", 502)],
+  ])("searches the API gives up on do not open the cutoff: the next search is still asked (%s)", async (_n, more, answer) => {
     let busy = true;
     const seen: URL[] = [];
-    const route = raadRoute((u) => (u.pathname === "/api/search" && busy ? errorBody("error-search-busy.json", 503) : undefined), seen);
+    const route = raadRoute((u) => (u.pathname === "/api/search" && busy ? answer() : undefined), seen);
     const last = await runDriven(
       Effect.gen(function* () {
-        for (let n = 0; n < 12; n++) yield* viaRunner(searchTool, { zoek: `"druk ${n}"` });
+        for (let n = 0; n < 12; n++) yield* viaRunner(searchTool, { zoek: `"druk ${n}"`, ...more });
         busy = false;
         return yield* viaRunner(searchTool, { zoek: "warmtenet" });
       }),
@@ -290,7 +293,7 @@ describe("raad_search", () => {
     );
     expect(second.isError).toBe(false);
     expect(second.text).toBe(first.text);
-    expect(second.stale.length).toBeGreaterThan(0);
+    expect(JSON.stringify(second.stale)).toContain("phrase searches are busy right now");
   });
 
   test("500 is an error naming the source", async () => {
@@ -360,6 +363,13 @@ describe("raad_search", () => {
   });
 });
 
+test("no opname hits in a council: it may have no transcripts, and no note about hits that are not there", async () => {
+  const out = await search({ zoek: "x", organisatie: "Houten", soort: "opname" }, raadRoute((u) => (u.pathname === "/api/search" ? json(emptySearch) : undefined)));
+  const notes = (out.data.notes as string[]).join("\n");
+  expect(notes).toContain("may have no transcribed recordings");
+  expect(notes).not.toContain("Hits are meetings");
+});
+
 describe("raad_sources", () => {
   test("every council with its state, since when and the totals; rows are uniform", async () => {
     const { data } = await sources({});
@@ -412,6 +422,14 @@ describe("raad_sources", () => {
     expect(notes).toContain("Utrecht (utrecht)");
     expect(notes).toContain("bekendmakingen_search");
     expect(notes).not.toContain("vanaf is the oldest");
+    expect(notes).not.toContain("raad_sources");
+  });
+
+  test("no row for a code says code; a council left out by type or status is named with its state", async () => {
+    const notes = async (input: Obj): Promise<string> => ((await sources(input)).data.notes as string[]).join("\n");
+    expect(await notes({ organisatie: "gm9999" })).toContain("No council found with code GM9999.");
+    expect(await notes({ organisatie: "Weesp", status: "actueel" })).toBe("The name matches Stadsgebied Weesp (amsterdam_weesp, gemeente, failing), Weesp (weesp, gemeente, discontinued), but not with this type or status.");
+    expect(await notes({ organisatie: "amsterdam", type: "provincie" })).toContain(" and 1 more, but not with");
   });
 
   test("limit cuts the rows, not the totals, and says so", async () => {

@@ -223,7 +223,7 @@ describe("raad_document: motion", () => {
     expect(motie.perFractie).toEqual([{ fractie: "CDA", voor: 2, tegen: 1 }, { fractie: "VVD", voor: 0, tegen: 1 }]);
   });
 
-  test("no votes and no attachment: the notes say what this council publishes", async () => {
+  test("no votes and no attachment: the notes say what is published for this motion", async () => {
     const route = edited("entity-motion.json", (e) => {
       (e.motion as Obj).votes = [];
       delete (e.motion as Obj).tally;

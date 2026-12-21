@@ -5,8 +5,8 @@
  * A search the API gives up on (503 `search_busy`, 504 `search_timeout`, and 502 for a transcript search over every
  * council) is let through on the search route only, so `Upstream` does not retry it: a retry costs rate-limit units
  * and times out again. It does not count for the cutoff, a stored answer may stand in for it, and without one it is a
- * ToolInputError that says how to search instead. 429 and every other 5xx stay with `Upstream` (retry, Retry-After,
- * stale fallback).
+ * ToolInputError that says how to search instead. A 503/504 there without one of those codes is an ordinary source
+ * failure: counted, not retried. 429 and every other 5xx stay with `Upstream` (retry, Retry-After, stale fallback).
  */
 import { Effect } from "effect";
 import type { Scope } from "effect";
@@ -69,23 +69,32 @@ const MAPPERS: ReadonlyMap<string, Mapper> = new Map<string, Mapper>([
   ["entity_removed", (b, id) => inputError(`${id ?? "the item"} was removed (${b.reason ?? "no reason given"}${b.removedAt ? `, ${b.removedAt.slice(0, 10)}` : ""})`, "The source no longer publishes it; ask the griffie.")],
 ]);
 
-/** 502 without a body: the API's gateway gives up on a transcript search over every council. */
-const TRANSCRIPTS_TOO_BROAD = "transcripts_too_broad";
-
-/** Searches the API gave up on, by `code`: an UpstreamError inside the cache (so a stored answer can stand in), then this. */
-const GIVEN_UP: ReadonlyMap<string, () => ToolInputError> = new Map([
-  ["search_busy", () => inputError("phrase searches are busy right now", "Search the same words without quotes (an ordinary search), or retry in a minute.")],
-  ["search_timeout", () => inputError("the search took too long", "Use fewer or rarer words and drop the quotes; narrow with van/tot.")],
-  [TRANSCRIPTS_TOO_BROAD, () => inputError("searching the transcripts of every council took too long", "Name one council in organisatie, or give a short recent period with van/tot (a few weeks).")],
-]);
-
-function givenUpCode(status: number, b: ApiBody): string | undefined {
-  if (status === 502) return TRANSCRIPTS_TOO_BROAD;
-  return b.code !== undefined && GIVEN_UP.has(b.code) ? b.code : undefined;
+interface GivenUp {
+  message: string;
+  hint: string;
 }
 
+/** 502 without a body: what the API's gateway answers to a transcript search over every council (or when it is down). */
+const TRANSCRIPTS_FAILED: GivenUp = {
+  message: "the search in the transcripts of every council failed, as it does for all but short, recent periods",
+  hint: "Name one council in organisatie, or a shorter recent period with van/tot (a few weeks). If that fails too, the source is down: try later.",
+};
+
+/** Searches the API gave up on, by `code`. */
+const GIVEN_UP: ReadonlyMap<string, GivenUp> = new Map([
+  ["search_busy", { message: "phrase searches are busy right now", hint: "Search the same words without quotes (an ordinary search), or retry in a minute." }],
+  ["search_timeout", { message: "the search took too long", hint: "Use fewer or rarer words and drop the quotes; narrow with van/tot." }],
+]);
+const GIVEN_UP_HINTS: ReadonlyMap<string, string> = new Map([TRANSCRIPTS_FAILED, ...GIVEN_UP.values()].map((g) => [g.message, g.hint]));
+
+function givenUp(status: number, b: ApiBody): GivenUp | undefined {
+  return status === 502 ? TRANSCRIPTS_FAILED : GIVEN_UP.get(b.code ?? "");
+}
+
+/** A search given up on is an UpstreamError inside the cache, so a stored answer can stand in; without one it is input to fix. */
 function explain(e: RaadError): RaadError {
-  return (e instanceof UpstreamError ? GIVEN_UP.get(e.message)?.() : undefined) ?? e;
+  const hint = e instanceof UpstreamError ? GIVEN_UP_HINTS.get(e.message) : undefined;
+  return hint === undefined ? e : inputError(e.message, hint);
 }
 
 function unexpected(spec: RequestSpec, status: number, b: ApiBody): UpstreamError {
@@ -97,8 +106,8 @@ export const failure = Effect.fn("raad.failure")(function* (spec: RequestSpec, s
   const b = apiBody(body);
   const mapper = b.code === undefined ? undefined : MAPPERS.get(b.code);
   if (mapper) return mapper(b, id);
-  const code = givenUpCode(status, b);
-  if (code) return new UpstreamError({ source: SOURCE, status, message: code, url: spec.url, reason: "status" });
+  const stopped = givenUp(status, b);
+  if (stopped) return new UpstreamError({ source: SOURCE, status, message: stopped.message, url: spec.url, reason: "status" });
   const err = unexpected(spec, status, b);
   // an allowed 5xx is not counted by the breaker on its own
   if (status >= 500) yield* (yield* Upstream).count(spec, err);

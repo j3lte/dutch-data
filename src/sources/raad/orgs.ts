@@ -141,6 +141,10 @@ export function statusByKey(rows: readonly StatusRow[]): Map<string, StatusRow> 
 // Resolution
 
 const TYPE_PREFIX = /^(gemeenteraad|gemeente|raad|provinciale staten|staten|provincie|waterschap|hoogheemraadschap|wetterskip)\s+(?:van\s+)?(?:(?:de\s+)?(?:gemeente|provincie)\s+)?(\S.*)$/i;
+/** What may stand before the type word: "de gemeente X", "het algemeen bestuur van waterschap X". */
+const LEAD = /^(?:(?:het\s+)?(?:algemeen|dagelijks)\s+bestuur\s+van\s+)?(?:(?:de|het)\s+(?=(?:gemeenteraad|gemeente|raad|provinciale staten|staten|provincie|waterschap|hoogheemraadschap|wetterskip)\s))?/i;
+/** The type behind the name: "Utrecht (provincie)", and "Utrecht (PV)" as CBS writes it. */
+const TYPE_SUFFIX = /^(.*\S)\s*\((gemeente|provincie|waterschap|gm|pv|ws)\)$/i;
 const TYPE_WORD = /^(?:provincie|waterschap|hoogheemraadschap|wetterskip)(?:\s+van)?\s+/i;
 const ARTICLE = /^de\s+/i;
 const GM_CODE = /^(GM|PV|WS)\d+$/i;
@@ -154,6 +158,9 @@ const PREFIX_TYPE: Readonly<Record<string, string>> = {
   waterschap: "waterschap",
   hoogheemraadschap: "waterschap",
   wetterskip: "waterschap",
+  gm: "gemeente",
+  pv: "provincie",
+  ws: "waterschap",
 };
 const TYPE_ORDER: Readonly<Record<string, number>> = { gemeente: 0, provincie: 1, waterschap: 2 };
 const OTHER_TYPE = 3;
@@ -200,9 +207,13 @@ interface Wanted {
   type: string | undefined;
 }
 
-function splitPrefix(input: string): Wanted {
-  const m = TYPE_PREFIX.exec(input);
-  return m ? { name: (m[2] as string).trim(), type: PREFIX_TYPE[(m[1] as string).toLowerCase()] } : { name: input, type: undefined };
+/** The name and the type said with it, in front ("de gemeenteraad van X") or behind ("X (provincie)"). */
+function splitType(input: string): Wanted {
+  const behind = TYPE_SUFFIX.exec(input);
+  const rest = (behind ? (behind[1] as string) : input).replace(LEAD, "");
+  const front = TYPE_PREFIX.exec(rest);
+  if (front) return { name: (front[2] as string).trim(), type: PREFIX_TYPE[(front[1] as string).toLowerCase()] };
+  return { name: rest, type: behind ? PREFIX_TYPE[(behind[2] as string).toLowerCase()] : undefined };
 }
 
 /** The folded spellings to try, best first: as given, without the article, then the common name (no parentheses). */
@@ -293,16 +304,16 @@ function resolveCode(code: string, sources: readonly OrgSource[], status: Readon
   return { org, notes: alsoNote(pool.filter((s) => s !== org)) };
 }
 
-/** What to try for a name that matches no council: the closest labels with their keys, and where else to look. */
-export function notFoundHint(input: string, sources: readonly OrgSource[]): string {
+/** The closest labels with their keys for a name that matches no council ("" when none is near). */
+export function closestNames(input: string, sources: readonly OrgSource[]): string {
   const labels = new Map<string, OrgSource>();
   for (const s of sources) if (!labels.has(s.label)) labels.set(s.label, s);
   const near = closest(input, [...labels.keys()]).map((l) => `${l} (${(labels.get(l) as OrgSource).key})`);
-  return `${near.length ? `Closest: ${near.join(", ")}. ` : ""}${HINT_SOURCES}`;
+  return near.length ? `Closest: ${near.join(", ")}. ` : "";
 }
 
 function notFound(input: string, sources: readonly OrgSource[]): ToolInputError {
-  return inputError(`no council found under the name "${input}"`, notFoundHint(input, sources));
+  return inputError(`no council found under the name "${input}"`, `${closestNames(input, sources)}${HINT_SOURCES}`);
 }
 
 /**
@@ -315,17 +326,21 @@ export function resolveOrg(input: string, sources: readonly OrgSource[], status:
   // a lower-case name is often a key too ("groningen"): the others that go by that name are still worth a note
   if (exact) return { org: exact, notes: alsoNote(matchName({ name: t, type: undefined }, sources, indexNames(sources)).filter((s) => s !== exact)) };
   if (GM_CODE.test(t)) return resolveCode(t.toUpperCase(), sources, status);
-  const wanted = splitPrefix(t);
+  const wanted = splitType(t);
   const pool = matchName(wanted, sources, indexNames(sources));
   if (pool.length === 0) throw notFound(wanted.name, sources);
   return choose(pool, wanted.type, status);
+}
+
+export function isCode(input: string): boolean {
+  return GM_CODE.test(input.trim());
 }
 
 /** For raad_sources: every source whose name contains `input` (folded), or whose code it is. */
 export function filterByName(input: string, sources: readonly OrgSource[], status: ReadonlyMap<string, StatusRow>): OrgSource[] {
   const t = input.trim();
   if (GM_CODE.test(t)) return sources.filter((s) => status.get(s.key)?.cbsId === t.toUpperCase());
-  const wanted = splitPrefix(t);
+  const wanted = splitType(t);
   const needles = spellings(wanted.name);
   // an alias is a whole name ("Bergen (NH.)"): it lists that council, not everything that holds a part of it
   const alias = needles.map((n) => ALIASES.get(n)).find((k) => k !== undefined);

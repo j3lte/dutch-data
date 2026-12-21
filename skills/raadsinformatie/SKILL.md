@@ -76,7 +76,7 @@ shares the rate limit of these tools).
 - `totaal` is an estimate when `totaalIsSchatting` is true. `meer` true: page on with `offset` = `volgende`.
 - `soort` is vergadering, document or motie. A recording hit comes back as its meeting; the spoken text is in `fragment`.
 - A motion has `voor` and `tegen` only: abstention and absence are not distinguished. Votes per member (`perLid`)
-  exist only for councils that publish them; otherwise the answer says so and gives the outcome only.
+  exist only for some councils, and not for every motion there; without them the answer says so and gives the outcome.
 - Transcripts are speech recognition without speaker names: not a quote of a named member.
 - Only about the first 40 pages of a long document are indexed and returned as text; the `pdf` link has all pages. A
   `zoek` without a hit says nothing about the rest.

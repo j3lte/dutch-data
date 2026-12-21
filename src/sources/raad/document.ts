@@ -41,7 +41,7 @@ const NOTE_ASR = "Transcripts are speech recognition, no speaker names: not a qu
  */
 const LONG_TEXT = 50_000;
 const NOTE_CUT_TEXT = "Only about the first 40 pages of a document are extracted: a longer document continues in the pdf, and zoek does not see that part.";
-const NOTE_NO_VOTES = "No per-member votes are published for this motion (withdrawn, passed without a roll call, or not registered).";
+const NOTE_NO_VOTES = "No per-member votes are published for this motion (withdrawn, decided without a roll call, or not registered).";
 const NOTE_NO_WORDS = "zoek holds no letters or digits: nothing was searched.";
 const NOTE_ZOEK_OFFSET = "zoek is not used together with offset: this is the text from offset on.";
 const NOTE_ONLY_TRANSCRIPT = "agenda and moties are left out when zoek searches the transcripts: call without zoek for them.";
