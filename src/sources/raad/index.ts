@@ -4,8 +4,8 @@
  *
  * Terms (checked 2026-12-21): CC0 1.0 (DCAT dct:license on the catalogue and every dataset; metadata, structure and
  * extracted text; the documents stay the public body's). No key. Rate limit: a token bucket of 60 units a minute per
- * client (a search of up to 24 rows is 1 unit, a quoted phrase +1 per word), 429 with Retry-After: one throttle of 1
- * request a second (src/sources/raad/client.ts). Files in object storage: on demand only, never prefetched (we link
+ * client (a search of up to 24 rows is 1 unit, a quoted phrase +1 per word), 429 with Retry-After: one throttle of at
+ * most 50 requests a minute, 4 a second (src/sources/raad/client.ts). Files in object storage: on demand only, never prefetched (we link
  * the stable /api/entities/<id>/pdf, never fetch it). No bulk (/api/export is not used), no raw tool: overheid_get is
  * the passthrough.
  *
