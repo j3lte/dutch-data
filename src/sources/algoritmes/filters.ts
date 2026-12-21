@@ -40,14 +40,6 @@ export interface Body {
   provider?: string;
 }
 
-/** A facet row of the organisation list. */
-export interface OrgRow {
-  key: string;
-  label: string;
-  aantal: number;
-  heeftOnderdelen: boolean;
-}
-
 /** The value lists a filter is resolved against: the constants, or those plus what the live facets hold. */
 export interface Lists {
   categories: readonly string[];
@@ -101,6 +93,23 @@ export function ministryName(s: string): string {
   return words(s).replace(MINISTRY_OF, "");
 }
 
+const TRAILING_PARENS = /\s*\([^()]*\)\s*$/;
+const MINISTRY_WORD = /^ministerie (?:van )?/;
+
+/** A name without an addition in brackets, as `words`: "Dienst Uitvoering Onderwijs (DUO)" → "dienst uitvoering onderwijs". */
+export function bareName(name: string): string {
+  return words(name.replace(TRAILING_PARENS, ""));
+}
+
+/** The full name behind an abbreviation ("uwv", also "ministerie van bzk"), given as `words`; undefined when it is none. */
+export function expand(q: string): string | undefined {
+  const own = ABBREVIATIONS.get(q);
+  if (own !== undefined) return own;
+  const short = q.replace(MINISTRY_WORD, "");
+  const ministry = short === q ? undefined : ABBREVIATIONS.get(short);
+  return ministry?.startsWith("ministerie ") ? ministry : undefined;
+}
+
 const MINISTRY_HINT = " This filter finds the bodies related to a ministry; for a ministry's own algorithms use organisatie.";
 
 /**
@@ -108,7 +117,8 @@ const MINISTRY_HINT = " This filter finds the bodies related to a ministry; for 
  * ("Economische Zaken" and "Economische Zaken en Klimaat"); the note names the other one.
  */
 export function ministry(value: string, ministries: readonly Ministry[] = MINISTRIES): Resolved {
-  const full = ABBREVIATIONS.get(words(value)) ?? words(value);
+  const bare = bareName(value);
+  const full = expand(bare) ?? bare;
   const name = ministryName(full);
   const hit =
     ministries.find((m) => words(m.label) === full) ??

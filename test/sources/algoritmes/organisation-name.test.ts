@@ -33,6 +33,12 @@ describe("pickOrganisation", () => {
     ["UWV", "zb000117"],
     ["OCW", "mnre1109"], // not the Inspectie van het Onderwijs (OCW)
     ["LVVN", "mnre1153"],
+    ["Uitvoeringsinstituut Werknemersverzekeringen (UWV)", "zb000117"],
+    ["UWV (Uitvoeringsinstituut Werknemersverzekeringen)", "zb000117"],
+    ["Ministerie van Economische Zaken en Klimaat (EZK)", "mnre1045"],
+    ["Inspectie van het Onderwijs (OCW)", "oorg12355"],
+    ["Ministerie van OCW", "mnre1109"],
+    ["Ministerie VWS", "mnre1025"],
     ["Ministerie van Landbouw, Visserij, Voedselzekerheid en Natuur", "mnre1153"],
     ["Ministerie van Economische Zaken", "mnre1045"],
     ["Financiën", "mnre1090"],

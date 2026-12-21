@@ -109,30 +109,35 @@ describe("algoritmes_search rows", () => {
 
   test("every filter maps to its upstream key in the register's spelling", async () => {
     const { seen } = await call("algoritmes_search", { zoek: " fraude ", organisatietype: "Zelfstandig bestuursorgaan", ministerie: "financien", categorie: "verkeer", status: "In gebruik", publicatiecategorie: "Overige algoritmes", impacttoets: "iama", leverancier: "Microsoft", limit: 5, pagina: 3 });
-    expect(seen.bodies).toEqual([
-      { page: 1, limit: 1 },
-      {
-        page: 3,
-        limit: 5,
-        searchtext: "fraude",
-        organisationtype: "zelfstandig_bestuursorgaan",
-        relatie_ministerie: "Financiën",
-        category: "Verkeer",
-        status: "In gebruik",
-        publicationcategory: "Overige algoritmes",
-        impact_assessment: "Impact Assessment Mensenrechten en Algoritmes (IAMA)",
-        provider: "Microsoft",
-      },
-    ]);
+    const filters = {
+      searchtext: "fraude",
+      organisationtype: "zelfstandig_bestuursorgaan",
+      relatie_ministerie: "Financiën",
+      category: "Verkeer",
+      status: "In gebruik",
+      publicationcategory: "Overige algoritmes",
+      impact_assessment: "Impact Assessment Mensenrechten en Algoritmes (IAMA)",
+      provider: "Microsoft",
+    };
+    expect(seen.bodies).toHaveLength(3);
+    expect(seen.bodies[0]).toEqual({ page: 1, limit: 1 });
+    expect(seen.bodies).toContainEqual({ page: 3, limit: 5, ...filters });
+    expect(seen.bodies).toContainEqual({ page: 1, limit: 10, ...filters }); // the match check
   });
 
-  test("an org id passes straight through, lower-cased, with no facets request; its name comes from the answer", async () => {
-    const own = () => json({ ...SEARCH, filter_data: { organisation: [{ key: "mnre1090", label: "Ministerie van Financiën", count: 150, has_children: true }] } });
-    for (const extra of [{}, { groepeerOp: "status" }]) {
-      const { out, seen } = await call("algoritmes_search", { organisatie: "MNRE1090", ...extra }, own);
-      expect(seen.bodies.map(filtersOf)).toEqual([{ organisation: "mnre1090", include_children: true }]);
+  test("an org id is sent lower-cased; name and sub-organisations come from the list, also when other filters are set", async () => {
+    for (const extra of [{}, { groepeerOp: "status" }, { zoek: "fraude" }]) {
+      const { out, seen } = await call("algoritmes_search", { organisatie: "MNRE1090", ...extra });
+      expect(seen.bodies[1]).toMatchObject({ organisation: "mnre1090", include_children: true });
       expect(out.organisatie).toEqual({ naam: "Ministerie van Financiën", orgId: "mnre1090", inclusiefOnderdelen: true });
     }
+  });
+
+  test("an org id works without the list (down): no name, no claim that it is unknown", async () => {
+    const { out } = await call("algoritmes_search", { organisatie: "gm0344" }, (b) => (b.organisation ? json(NONE) : json({}, 500)));
+    expect(out.organisatie).toEqual({ naam: null, orgId: "gm0344" });
+    expect(out.totaal).toBe(0);
+    expect(JSON.stringify(out.notities)).not.toContain("No organisation");
   });
 
   test("an unknown org id is said to be unknown", async () => {
@@ -144,6 +149,8 @@ describe("algoritmes_search rows", () => {
   test("a name of one type with another organisatietype: the empty answer says why", async () => {
     const { out } = await call("algoritmes_search", { organisatie: "Den Haag", organisatietype: "provincie" }, (b) => (b.organisation ? json(NONE) : undefined));
     expect((out.notities as string[])[0]).toContain('Nothing is both organisatie Gemeente Den Haag and organisatietype "provincie"');
+    const more = await call("algoritmes_search", { organisatie: "Den Haag", organisatietype: "gemeente", zoek: "qqqzzz" }, (b) => (b.organisation ? json(NONE) : undefined));
+    expect((more.out.notities as string[])[0]).toBe('Gemeente Den Haag may not be of organisatietype "gemeente": try without it.');
   });
 
   test("similar words instead of the search words: the first note says it is no evidence, for rows and for counts", async () => {
@@ -152,17 +159,24 @@ describe("algoritmes_search rows", () => {
       const { out, seen } = await call("algoritmes_search", { zoek: "risicoprofilering", ...extra }, fuzzy);
       expect(out.totaal).toBe(64);
       expect((out.notities as string[])[0]).toStartWith('NO EXACT MATCH for zoek "risicoprofilering"');
-      expect(seen.bodies).toEqual([{ page: 1, limit: "groepeerOp" in extra ? 5 : 20, searchtext: "risicoprofilering" }]);
+      expect(seen.bodies).toEqual([{ page: 1, limit: "groepeerOp" in extra ? 10 : 20, searchtext: "risicoprofilering" }]);
     }
     expect(JSON.stringify((await call("algoritmes_search", { zoek: "fraude" })).out.notities)).not.toContain("NO EXACT MATCH");
   });
 
-  test("a page past the end says so and does not vouch for the total of a text search", async () => {
-    const past = () => json({ ...SEARCH, results: [], total_count: 89 });
-    const text = await call("algoritmes_search", { zoek: "fraude", pagina: 99 }, past);
-    expect((text.out.notities as string[])[0]).toBe("pagina 99 is past the last page; totaal is not reliable here, take it from pagina 1.");
-    const all = await call("algoritmes_search", { pagina: 99 }, past);
-    expect((all.out.notities as string[])[0]).toBe("pagina 99 is past the last page.");
+  test("a small or later page of a text search takes verdict and total from the first records of page 1", async () => {
+    // past the end upstream answers with a fallback: another total, sometimes records
+    const upstream = (b: Obj) => (b.page === 1 ? undefined : json({ ...FUZZY, total_count: 89 }));
+    const small = await call("algoritmes_search", { zoek: "fraude", limit: 2 }, upstream);
+    expect(small.seen.bodies.map((b) => [b.page, b.limit]).sort()).toEqual([[1, 10], [1, 2]]);
+    const past = await call("algoritmes_search", { zoek: "fraude", pagina: 99 }, upstream);
+    expect(past.out).toMatchObject({ totaal: 84, getoond: 0, algoritmes: [] });
+    expect((past.out.notities as string[])[0]).toBe("pagina 99 is past the last page.");
+  });
+
+  test("top without groepeerOp is pointed at limit", async () => {
+    expect((await call("algoritmes_search", { top: 5 })).out.notities).toContain("top only limits the groups of groepeerOp; use limit for rows.");
+    expect(JSON.stringify((await call("algoritmes_search", {})).out.notities)).not.toContain("top only");
   });
 
   test("a name is resolved against the cached facets: Utrecht is Gemeente Utrecht, with a note about Provincie Utrecht", async () => {

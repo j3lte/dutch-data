@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { isFuzzy, needles } from "../../../src/sources/algoritmes/match.ts";
+import { isFuzzy } from "../../../src/sources/algoritmes/match.ts";
 import { FUZZY, SEARCH } from "./helpers.ts";
 
 function rec(goal: string) {
@@ -20,34 +20,42 @@ describe("isFuzzy", () => {
     ["uitkeringen", "een uitkering aanvragen"],
     ["Privé", "prive-adres"],
     ["kenteken", "automatische kentekenherkenning"],
+    ["veiligheid", "veilige systemen"],
+    ["betrouwbaarheid", "betrouwbare uitkomst"],
+    ["verantwoordelijkheid", "de verantwoordelijke persoon"],
+    ["persoonlijk", "de persoon zelf"],
+    ["onzekerheid", "onzekere uitkomst"],
     ["herkenning", "kentekenherkenning"],
     ["AI", "een AI-systeem"],
     ["Awb", "niets"],
   ])("%s matches a record with %s", (zoek, text) => expect(isFuzzy(zoek, [rec(text)])).toBe(false));
 
+  test.each([
+    ["ChatGPT", "vat chatgesprekken samen"],
+    ["onderwijs", "het onderwerp van een brief"],
+    ["Woo", "er wordt gewoon gezocht"],
+    ["AI", "maintenance"],
+    ["risicoprofilering", "een risicoprofiel"],
+    ["bijstandsfraude", "bijstand en fraude"],
+  ])("%s does not match a record with %s", (zoek, text) => expect(isFuzzy(zoek, [rec(text)])).toBe(true));
+
+  test("one record with the words as typed settles it, whatever the others hold", () => {
+    expect(isFuzzy("veiligheid", [rec("x"), rec("y"), rec("de veiligheid van"), rec("z")])).toBe(false);
+  });
+
   test("every word must be there; a field name is not text", () => {
     expect(isFuzzy("chatbot qqqzzz", [rec("een chatbot")])).toBe(true);
     expect(isFuzzy("tags", [rec("niets")])).toBe(true);
-    expect(isFuzzy("AI", [rec("maintenance")])).toBe(true);
-    expect(isFuzzy("Woo", [rec("er wordt gewoon gezocht")])).toBe(true);
   });
 
-  test("fewer than half of the records is a fallback, half is not", () => {
-    expect(isFuzzy("fraude", [rec("fraude"), rec("x")])).toBe(false);
-    expect(isFuzzy("fraude", [rec("fraude"), rec("x"), rec("y")])).toBe(true);
+  test("stems in fewer than half of the records is a fallback, half is not", () => {
+    expect(isFuzzy("parkeren", [rec("parkeerdruk"), rec("x")])).toBe(false);
+    expect(isFuzzy("parkeren", [rec("parkeerdruk"), rec("x"), rec("y")])).toBe(true);
   });
 
   test("nothing to judge: no zoek, no word characters, no records", () => {
     expect(isFuzzy(undefined, [rec("x")])).toBe(false);
     expect(isFuzzy("??", [rec("x")])).toBe(false);
     expect(isFuzzy("fraude", [])).toBe(false);
-  });
-});
-
-describe("needles", () => {
-  test("words under three letters count only when there is nothing longer; short words stay as written", () => {
-    expect(needles("AI chatbot")).toEqual([{ text: "chatb", folded: true }]);
-    expect(needles("AI")).toEqual([{ text: " ai", folded: false }]);
-    expect(needles("Woo")).toEqual([{ text: " woo", folded: false }]);
   });
 });

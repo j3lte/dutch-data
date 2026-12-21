@@ -122,15 +122,8 @@ interface Meta {
   fuzzy: boolean;
 }
 
-/** The asked-for organisation as the answer's own facet names it. */
-export interface OrgMeta {
-  naam: string;
-  heeftOnderdelen: boolean;
-}
-
 export interface Page extends Meta {
   rows: Row[];
-  org?: OrgMeta;
 }
 
 export interface Group {
@@ -145,9 +138,15 @@ export interface Counts extends Meta {
   facets: Record<string, Group[]>;
 }
 
+/**
+ * Records that decide whether a text search matched: always the first ones of page 1, so that rows and counts of the
+ * same search, and every limit and page, get the same verdict.
+ */
+export const PROBE_ROWS = 10;
+
 function metaOf(a: Answer, body: Body): Meta {
   const records = a.results ?? [];
-  return { totaal: a.total_count ?? records.length, fuzzy: isFuzzy(body.searchtext, records) };
+  return { totaal: a.total_count ?? records.length, fuzzy: isFuzzy(body.searchtext, records.slice(0, PROBE_ROWS)) };
 }
 
 function groupsOf(rows: readonly FacetRow[]): Group[] {
@@ -162,14 +161,8 @@ export function countsOf(a: Answer, body: Body): Counts {
   return { ...metaOf(a, body), facets: Object.fromEntries(Object.entries(a.filter_data ?? {}).map(([k, v]) => [k, groupsOf(v ?? [])])) };
 }
 
-export function orgMeta(rows: readonly Group[], key: string | undefined): OrgMeta | undefined {
-  const own = key === undefined ? undefined : rows.find((r) => r.waarde === key);
-  return own && { naam: own.label, heeftOnderdelen: own.hasChildren };
-}
-
 export function pageOf(a: Answer, body: Body): Page {
-  const org = orgMeta(groupsOf(a.filter_data?.organisation ?? []), body.organisation);
-  return { ...metaOf(a, body), rows: (a.results ?? []).map(summaryRow), ...(org ? { org } : {}) };
+  return { ...metaOf(a, body), rows: (a.results ?? []).map(summaryRow) };
 }
 
 /** The organisation facet as rows for name resolution. */

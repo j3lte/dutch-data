@@ -24,6 +24,8 @@ describe("closed lists", () => {
     ["Financiën", "Financiën"],
     ["ministerie van financien", "Financiën"],
     ["SZW", "Sociale Zaken en Werkgelegenheid"],
+    ["Ministerie van SZW", "Sociale Zaken en Werkgelegenheid"],
+    ["Ministerie van Financiën (FIN)", "Financiën"],
     ["Justitie", "Justitie en Veiligheid"],
     ["Landbouw, Natuur en Voedselkwaliteit", "Landbouw, Visserij, Voedselzekerheid en Natuur"],
     ["LVVN", "Landbouw, Visserij, Voedselzekerheid en Natuur"],

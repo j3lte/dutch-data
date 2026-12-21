@@ -1,36 +1,47 @@
 /**
  * Did the register find the search words, or something that looks like them? Upstream matches stemmed words with AND
- * ("parkeren" finds "parkeer"), but when no record has them all it silently falls back to fuzzy matching: probed
- * 2026-12-21, "risicoprofilering" gives 64 records, 48 of the Douane, and none holds the word; "chatbot qqqzzz" gives
- * every chatbot. Nothing in the answer tells the two apart, so the returned records are checked here. In 44 probed
- * queries nearly all records of a real match pass this check and none of a fallback, hence the "half" below.
+ * ("parkeren" finds "parkeer", "veiligheid" finds "veilig"), but when no record has them all it silently falls back to
+ * fuzzy matching: probed 2026-12-21, "risicoprofilering" gives 64 records, 48 of the Douane, and none holds the word.
+ * Nothing in the answer tells the two apart, so the first records are checked here, in two steps: a record that holds
+ * every word as typed proves a real match; else at least half must hold the words' stems. Our stems are an approximation
+ * of upstream's, so a rare word can be judged wrongly ("SyRI" passes on "Syrië"): the skill says to read the rows.
  */
 import { words } from "../../lib/prefix-pick.ts";
 
 const TAGS = /<[^>]*>/g;
 const DOUBLED = /([a-z])\1+/g;
+/** Dutch endings, longest first: at most one of each list comes off, and at least MIN_STEM letters stay. */
+const INFLECTIONS = ["heden", "heid", "ingen", "ing", "eren", "en", "er", "e", "s", "t"] as const;
+const DERIVATIONS = ["lijk", "baar", "ig"] as const;
+const MIN_STEM = 3;
+/** Stems shorter than this are only looked for at the start of a word: "bom" is in too many words. */
+const MIN_INSIDE = 4;
 
-/** Normalised words without the Dutch spelling changes between forms: parkeren/parkeer, huizen/huis, brieven/brief. */
+function without(w: string, endings: readonly string[]): string {
+  const end = endings.find((e) => w.endsWith(e) && w.length - e.length >= MIN_STEM);
+  return end === undefined ? w : w.slice(0, -end.length);
+}
+
+/** Without the spelling changes between a word's forms: parkeren/parkeer, huizen/huis, brieven/brief. */
 function fold(normalised: string): string {
   return normalised.replace(DOUBLED, "$1").replace(/z/g, "s").replace(/v/g, "f");
 }
 
-export interface Needle {
-  text: string;
-  /** Looked for in the folded text, also inside a compound; else as the start of a word as written ("Woo", "AI"). */
-  folded: boolean;
+interface Needle {
+  /** The word as typed (normalised). */
+  word: string;
+  /** Its stem, looked for in the folded text; a short one only at the start of a word. undefined: only as typed. */
+  stem?: string;
 }
 
 /** What to look for per search word; words of one or two letters only count when there is nothing longer ("AI"). */
-export function needles(zoek: string): Needle[] {
+function needles(zoek: string): Needle[] {
   const all = words(zoek).split(" ").filter((w) => w !== "");
   const long = all.filter((w) => w.length >= 3);
-  return (long.length ? long : all).map((w) => {
-    if (w.length <= 3) return { text: ` ${w}`, folded: false };
-    const f = fold(w);
-    // the start that a word's other forms share
-    const start = f.slice(0, Math.max(3, f.length - (f.length >= 8 ? 3 : 2)));
-    return { text: start.length > 3 ? start : ` ${start}`, folded: true };
+  return (long.length ? long : all).map((word) => {
+    if (word.length <= 3) return { word };
+    const stem = fold(without(without(word, INFLECTIONS), DERIVATIONS));
+    return { word, stem: stem.length < MIN_INSIDE ? ` ${stem}` : stem };
   });
 }
 
@@ -40,15 +51,16 @@ function texts(v: unknown): string[] {
   return v !== null && typeof v === "object" ? Object.values(v).flatMap(texts) : [];
 }
 
-/** True when fewer than half of the returned full records hold every search word: the answer is a fuzzy fallback. */
+/** True when the records are a fuzzy fallback: none holds every search word as typed, and fewer than half their stems. */
 export function isFuzzy(zoek: string | undefined, records: readonly unknown[]): boolean {
   const need = zoek === undefined ? [] : needles(zoek);
   if (!need.length || !records.length) return false;
   let hits = 0;
   for (const r of records) {
-    const plain = ` ${words(texts(r).join(" ").replace(TAGS, " "))}`;
+    const plain = ` ${words(texts(r).join(" ").replace(TAGS, " "))} `;
+    if (need.every((n) => plain.includes(` ${n.word} `))) return false;
     const folded = fold(plain);
-    if (need.every((n) => (n.folded ? folded : plain).includes(n.text))) hits++;
+    if (need.every((n) => (n.stem === undefined ? plain.includes(` ${n.word}`) : folded.includes(n.stem)))) hits++;
   }
   return hits * 2 < records.length;
 }

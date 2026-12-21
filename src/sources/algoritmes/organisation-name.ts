@@ -6,8 +6,8 @@
 import { inputError } from "../../core/errors.ts";
 import { pickByPrefix, words } from "../../lib/prefix-pick.ts";
 import { placeAlias } from "../../lib/text.ts";
-import { ABBREVIATIONS, MINISTRIES } from "./constants.ts";
-import { MAX_CANDIDATES, ministryName, typeKey } from "./filters.ts";
+import { MINISTRIES } from "./constants.ts";
+import { MAX_CANDIDATES, bareName, expand, ministryName, typeKey } from "./filters.ts";
 
 /** A facet row of the organisation list. */
 export interface OrgRow {
@@ -61,12 +61,13 @@ function ministryLabels(q: string): string[] {
 
 /** The names a person may mean, as `words`: as typed, then under other names of the same place, water board or ministry. */
 export function nameVariants(name: string): string[] {
-  const typed = words(name);
-  const full = ABBREVIATIONS.get(typed);
+  const typed = bareName(name);
+  const full = expand(typed);
   if (full !== undefined) return [full];
   const [, kind, place] = KIND.exec(typed) ?? [];
   const water = WATER_KIND.exec(typed)?.[1];
   const variants = [
+    words(name), // the register itself has names with an addition in brackets
     typed,
     ...placeNames(typed),
     ...(kind === undefined || place === undefined ? [] : placeNames(place).map((p) => `${kind} ${p}`)),

@@ -1,6 +1,5 @@
 /**
- * The filters that need the register's own lists: `organisatie` (an org id passes straight through, a name is resolved)
- * and `leverancier`. One unfiltered request gives every facet; it is cached a day and shared by all lookups.
+ * The filters that need the register's own lists: `organisatie` (an id or a name) and `leverancier`. One unfiltered request gives every facet; it is cached a day and shared by all lookups.
  */
 import { Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
@@ -31,8 +30,11 @@ export function liveLists(c: Counts): Lists {
 export interface Org {
   /** The org id sent upstream; undefined when the name matches nothing. */
   key?: string;
-  /** The register's name for it, when a name was resolved. */
+  /** The register's name for it; missing for an id the register does not list (`unknown`) or when the list is down. */
   naam?: string;
+  heeftOnderdelen?: boolean;
+  /** The id is not in the register's list. */
+  unknown?: boolean;
   notes: string[];
   /** Nothing matched the name: what the register has that looks like it. */
   suggestions?: string[];
@@ -41,7 +43,17 @@ export interface Org {
 function byName(name: string, rows: readonly OrgRow[], type: string | undefined): Org {
   const pick = pickOrganisation(name, rows, type);
   if (!pick.row) return { notes: [], suggestions: pick.suggestions ?? [] };
-  return { key: pick.row.key, naam: pick.row.label, notes: pick.note === undefined ? [] : [pick.note] };
+  return { ...named(pick.row), notes: pick.note === undefined ? [] : [pick.note] };
+}
+
+function named(row: OrgRow): Pick<Org, "key" | "naam" | "heeftOnderdelen"> {
+  return { key: row.key, naam: row.label, heeftOnderdelen: row.heeftOnderdelen };
+}
+
+/** An id is sent as it is, listed or not (the list can be a day old); the list only adds its name. */
+function byId(key: string, rows: readonly OrgRow[] | undefined): Org {
+  const row = rows?.find((r) => r.key === key);
+  return row ? { ...named(row), notes: [] } : { key, notes: [], ...(rows ? { unknown: true } : {}) };
 }
 
 /** The organisation of the filters, or undefined when none is asked for; organisatietype steers a name. */
@@ -49,7 +61,7 @@ export const resolveOrganisation = Effect.fn("algoritmes.organisation")(function
   const name = f.organisatie;
   if (!name) return undefined;
   const key = orgId(name);
-  if (key !== undefined) return { key, notes: [] };
+  if (key !== undefined) return byId(key, yield* Effect.matchEffect(facets(), { onFailure: () => Effect.succeed(undefined), onSuccess: (c) => Effect.succeed(orgRows(c)) }));
   const rows = orgRows(yield* facets());
   return yield* fromPure(() => byName(name, rows, f.organisatietype));
 });

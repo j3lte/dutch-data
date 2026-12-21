@@ -18,7 +18,10 @@ describe("htmlToText", () => {
     expect(htmlToText("<p>x &lt; 5 &gt; 3</p>")).toBe("x < 5 > 3");
   });
   test("nested lists number on their own", () => {
-    expect(htmlToText("<ol><li>a<ul><li>x</li></ul></li><li>b</li></ol><ul><li>c</li></ul>")).toBe("1. a- x\n\n2. b\n\n- c");
+    expect(htmlToText("<ol><li>a<ul><li>x</li></ul></li><li>b</li></ol><ul><li>c</li></ul>")).toBe("1. a\n- x\n\n2. b\n\n- c");
+  });
+  test("an ordered list can start at another number", () => {
+    expect(htmlToText('<ol start="3"><li>c</li><li>d</li></ol>')).toBe("3. c\n4. d");
   });
   test("a bare < is text, not a tag; comments go", () => {
     expect(htmlToText("<p>score <50 of leeftijd >18 telt</p>")).toBe("score <50 of leeftijd >18 telt");

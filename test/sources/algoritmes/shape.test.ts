@@ -38,10 +38,6 @@ describe("pageOf", () => {
     expect(page.rows).toHaveLength(2);
     expect(pageOf(FUZZY, { page: 1, limit: 3, searchtext: "risicoprofilering" }).fuzzy).toBe(true);
   });
-  test("names the asked-for organisation from the answer's own facet", () => {
-    expect(pageOf(FACETS, { page: 1, limit: 1, organisation: "mnre1090" }).org).toEqual({ naam: "Ministerie van Financiën", heeftOnderdelen: true });
-    expect(pageOf(FACETS, { page: 1, limit: 1, organisation: "gm9999" }).org).toBeUndefined();
-  });
 });
 
 describe("text helpers", () => {

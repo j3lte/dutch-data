@@ -65,7 +65,8 @@ There is no raw tool: for other requests use `overheid_get` on `algoritmes.overh
 - **`zoek` is full text over every field**, including the risk, data and legal-basis sections. All words must occur in
   one record, in any form ("parkeren" also finds "parkeer"). Use one or two common words: `fraude`, `chatbot`,
   `kenteken`, `risicoprofiel`. It over-matches on names: "Utrecht" finds both Gemeente and Provincie Utrecht. For one
-  body use `organisatie`, not `zoek`. Check a few hits before you call a body a user of something.
+  body use `organisatie`, not `zoek`. Short words can match another word
+  ("mest" finds "meest", "SyRI" finds "Syrië"): check that the rows hold your word before you call a body a user of it.
 - **`NO EXACT MATCH` in `notities`:** when no record has the words, the register silently returns records with similar
   words ("bijstandsfraude": 64 records, none with that word). Those rows and counts are not evidence: never report
   them as users of X. Search again with one shorter, more common word (`fraude`, `bijstand`).
@@ -85,7 +86,7 @@ There is no raw tool: for other requests use `overheid_get` on `algoritmes.overh
 - **Impact assessments:** `impacttoets` takes the short form (IAMA, DPIA, DEDA, FRAIA, AIIA, …). `publicatiecategorie`
   is one of "Impactvolle algoritmes", "Hoog-risico AI-systeem", "Overige algoritmes".
 - **Groups overlap or add up to more than `totaal`:** categorie and impacttoets are multi-valued; organisatie groups
-  of a parent count their whole tree (`heeftOnderdelen`), whatever the other filters say. A filtered field lists only
+  of a parent count their whole tree (`heeftOnderdelen`), also when `organisatietype` is set. A filtered field lists only
   the selected value, but with categorie and impacttoets also the other values of the same records. The result says so
   in `notities`.
 - **Gemeente org ids are CBS codes** (`gm0344` = Utrecht): join with `cbs_*` to compare per inwoner.
