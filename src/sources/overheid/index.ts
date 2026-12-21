@@ -96,7 +96,7 @@ const queryTool = defineTool({
   name: "overheid_query",
   title: "Query a dataset through its own API",
   description:
-    "Rows from one dataset via its own API: Socrata (RDW), ArcGIS, OGC API (PDOK), WFS or CSV. Call `schema: true` " +
+    "Rows from one dataset via its own API: Socrata (RDW), ArcGIS, OGC API (PDOK), WFS or CSV. Vehicles, kentekens, APK, recalls, fleet counts, parking: rdw_* first. Call `schema: true` " +
     "first when you don't know the field names (they differ per source). Several resources/layers: pass `resource`/`layer` (the error lists them). " +
     "Returns request (cite it), totaal, rijen; Socrata/CSV values are strings. Example, Teslas first registered in 2019: " +
     "dataset 'm9d7-ebf2', filter ['merk=TESLA','voertuigsoort=Personenauto','datum_eerste_toelating>=20190101'," +
