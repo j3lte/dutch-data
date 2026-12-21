@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { Effect, Exit } from "effect";
-import { AppConfig, checkServeConfig, configFromEnv, configLayer, loadConfig, parseFormatFlags, readSourceEnv } from "../../src/core/config.ts";
+import { AppConfig, checkServeConfig, configFromEnv, configLayer, loadConfig, parseFormatFlags, readSourceEnv, SOURCE_ENV } from "../../src/core/config.ts";
 import { ConfigError } from "../../src/core/errors.ts";
 
 type Env = Record<string, string | undefined>;
@@ -65,8 +65,12 @@ describe("configFromEnv", () => {
     expect(c.outputFormat).toBe("json");
   });
 
-  test("no source keys are read today (SOURCE_ENV is empty)", async () => {
+  test("SOURCE_ENV is RDW_APP_TOKEN: DUTCH_DATA_ prefix wins, unknown keys and blanks are ignored", async () => {
+    expect(SOURCE_ENV).toEqual(["RDW_APP_TOKEN"]);
     expect((await read({ EXAMPLE_KEY: "k", DUTCH_DATA_EXAMPLE_KEY: "p" })).sourceEnv).toEqual({});
+    expect((await read({ RDW_APP_TOKEN: "plain" })).sourceEnv).toEqual({ RDW_APP_TOKEN: "plain" });
+    expect((await read({ RDW_APP_TOKEN: "plain", DUTCH_DATA_RDW_APP_TOKEN: "prefixed" })).sourceEnv).toEqual({ RDW_APP_TOKEN: "prefixed" });
+    expect((await read({ RDW_APP_TOKEN: "  ", DUTCH_DATA_RDW_APP_TOKEN: "" })).sourceEnv).toEqual({});
   });
 
   test.each([

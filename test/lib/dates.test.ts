@@ -1,7 +1,7 @@
 /** Calendar-day helpers (src/lib/dates.ts). */
 import { describe, expect, test } from "bun:test";
 import { ToolInputError } from "../../src/core/errors.ts";
-import { addDays, amsterdamFormatter, amsterdamIso, amsterdamOffsetMinutes, amsterdamStamp, day, dayAt, isDay, nlDate, today, utcToday } from "../../src/lib/dates.ts";
+import { addDays, amsterdamFormatter, amsterdamIso, amsterdamOffsetMinutes, amsterdamStamp, compactDay, day, dayAt, isDay, nlDate, today, utcToday } from "../../src/lib/dates.ts";
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -148,5 +148,22 @@ describe("amsterdamIso", () => {
     expect(amsterdamIso(Date.parse("2026-03-29T01:00:00Z"))).toBe("2026-03-29T03:00:00+02:00");
     expect(amsterdamIso(Date.parse("2026-10-25T00:30:00Z"))).toBe("2026-10-25T02:30:00+02:00");
     expect(amsterdamIso(Date.parse("2026-10-25T01:30:00Z"))).toBe("2026-10-25T02:30:00+01:00");
+  });
+});
+
+describe("compactDay", () => {
+  test.each([
+    ["20241203", "2024-12-03"],
+    ["20180831150449", "2018-08-31"],
+    ["20240229", "2024-02-29"],
+    ["20250229", null], // not a leap year
+    ["20261340", null],
+    ["0", null],
+    ["", null],
+    ["2024-12-03", null],
+    ["2024120", null],
+    ["202412031504", null], // neither 8 nor 14 digits
+  ])("%j → %j", (s, want) => {
+    expect(compactDay(s)).toBe(want);
   });
 });

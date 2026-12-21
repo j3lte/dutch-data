@@ -12,9 +12,10 @@ import { isLogLevel, type LogLevel } from "./log.ts";
 /**
  * API keys/tokens a source may use. Add new ones here, in .claude-plugin/plugin.json (userConfig), .mcp.json,
  * deploy/.env.example and the README. Each is read from DUTCH_DATA_<NAME>, then <NAME>.
- * Empty on purpose: a key belongs to a dedicated source whose tools use it, and no current source needs one.
+ * A key belongs to the source whose own tools use it, never to a raw passthrough for another host. RDW_APP_TOKEN is an
+ * optional Socrata app token (a higher request limit) for the rdw tools.
  */
-export const SOURCE_ENV = [] as const satisfies readonly string[];
+export const SOURCE_ENV = ["RDW_APP_TOKEN"] as const satisfies readonly string[];
 export type SourceEnvName = (typeof SOURCE_ENV)[number];
 
 export interface Config {
