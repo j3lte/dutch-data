@@ -59,6 +59,7 @@ Each source's file has a budget. The budgets add up to 945 MB of stored bodies.
 | `cbs_raw`, `politie_raw`, `rechtspraak_raw` | 1 hour | Raw GET tools cache briefly |
 | `tk_raw` | 15 minutes | |
 | `rdw_vehicle`, `rdw_apk` lookups | 1 day | A stale copy may be at most 1 hour old: plate data can be tied to a person |
+| `pdok_features` | 1 day | Per collection, area and filters. A BAG circle stores every object within the radius, so another `limit` is served from the same entry |
 | `rdw_fleet_count`, `rdw_parking` | 1 day | A grouped fleet count always stores the 201 largest groups, so another `top` is served from the same entry |
 | `overheid_query` results | Rows 15 minutes, counts and groups 1 hour | Per query; stale up to 1 hour past expiry. A CSV, WFS or OGC API `group` stores its 1 000 largest rows, shared by every `limit` and `offset` within them |
 | RDW reference lists (APK defect names, parking area managers) | 7 days | |
