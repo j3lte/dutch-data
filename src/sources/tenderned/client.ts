@@ -7,11 +7,10 @@
  * `Cache-Control: no-cache`, so there is nothing to revalidate against: TTLs here are ours.
  */
 import { Clock, Effect } from "effect";
-import type { Scope } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { ToolInputError, UpstreamError, inputError, type SourceUnavailable } from "../../core/errors.ts";
-import { parse } from "../../core/http/odata.ts";
-import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
+import { requestParsed } from "../../core/http/request-parsed.ts";
+import type { Upstream, RequestSpec } from "../../core/http/upstream.ts";
 import { dayAt } from "../../lib/dates.ts";
 import { queryString, type Entries } from "./filters.ts";
 
@@ -56,23 +55,17 @@ export const tnToday = Effect.fn("tenderned.today")(function* () {
   return dayAt(yield* Clock.currentTimeMillis);
 });
 
-const fetchOnce = Effect.fn("tenderned.fetch")(
-  function* <T>(url: string, o: GetOptions): Effect.fn.Return<T, TnError, Upstream | Scope.Scope> {
-    const up = yield* Upstream;
-    const spec: RequestSpec = { source: SOURCE, url, throttle: THROTTLE, headers: { accept: "application/json" }, allowStatus: [400, 404, 422] };
-    const res = yield* up.request(spec);
-    const body = yield* up.read(res, spec);
-    if (res.status === 404) return yield* o.notFound ? Effect.fail(o.notFound()) : Effect.fail(new UpstreamError({ source: SOURCE, status: 404, message: "not found", url, reason: "status" }));
-    if (res.status === 400 || res.status === 422) return yield* Effect.fail((o.badRequest ?? refused)(upstreamMessage(body)));
-    return yield* parse<T>(body, url, SOURCE, res.status);
-  },
-  Effect.scoped,
-);
+function refusal(url: string, o: GetOptions, status: number, body: string): ToolInputError | UpstreamError | undefined {
+  if (status === 404) return o.notFound?.() ?? new UpstreamError({ source: SOURCE, status: 404, message: "not found", url, reason: "status" });
+  if (status === 400 || status === 422) return (o.badRequest ?? refused)(upstreamMessage(body));
+  return undefined;
+}
 
 /** GET `path` (relative to the v2 base) with the query entries, cached by URL for `ttlSeconds`. */
 export const tnGet = Effect.fn("tenderned.get")(function* <T>(path: string, entries: Entries, o: GetOptions): Effect.fn.Return<T, TnError, Upstream | Cache> {
   const cache = yield* Cache;
   const qs = queryString(entries);
   const url = `${BASE}${path}${qs ? `?${qs}` : ""}`;
-  return yield* cache.cached({ source: SOURCE, key: url, ttlSeconds: o.ttlSeconds }, fetchOnce<T>(url, o));
+  const spec: RequestSpec = { source: SOURCE, url, throttle: THROTTLE, headers: { accept: "application/json" }, allowStatus: [400, 404, 422] };
+  return yield* cache.cached({ source: SOURCE, key: url, ttlSeconds: o.ttlSeconds }, requestParsed<T>(spec, (status, body) => refusal(url, o, status, body)));
 });

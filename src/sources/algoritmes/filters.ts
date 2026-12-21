@@ -1,13 +1,13 @@
 /**
  * The filters of algoritmes_search → the register's query body. Pure: bad input throws a ToolInputError (run it
  * through `fromPure`). Upstream matches every value exactly and case-sensitively (`GM0344`, `verkeer`, `in gebruik`
- * and `IAMA` all give 0 hits or a 422), so each value is resolved to its upstream spelling first, from constants
- * (no request) except organisation names (the facet list) and leveranciers (a hint after an empty answer).
+ * and `IAMA` all give 0 hits or a 422), so each value is resolved to its upstream spelling first: from constants (no
+ * request), except organisations (organisation-name.ts) and suppliers, which need the facet lists.
  */
 import { inputError } from "../../core/errors.ts";
-import { pickByPrefix, words } from "../../lib/prefix-pick.ts";
-import { norm, placeAlias } from "../../lib/text.ts";
-import { CATEGORIES, IMPACT_ASSESSMENTS, MINISTRIES, ORGANISATION_TYPES } from "./constants.ts";
+import { words } from "../../lib/prefix-pick.ts";
+import { norm } from "../../lib/text.ts";
+import { ABBREVIATIONS, CATEGORIES, IMPACT_ASSESSMENTS, MINISTRIES, ORGANISATION_TYPES, REGIONAL, REGIONAL_TYPES, type Ministry } from "./constants.ts";
 
 export interface Filters {
   zoek?: string | undefined;
@@ -22,7 +22,7 @@ export interface Filters {
 }
 
 export const MAX_ZOEK = 1000;
-const MAX_CANDIDATES = 10;
+export const MAX_CANDIDATES = 10;
 
 /** The query body of the register's `AlgoritmeQuery`; only the keys that are set. */
 export interface Body {
@@ -48,22 +48,24 @@ export interface OrgRow {
   heeftOnderdelen: boolean;
 }
 
-/** An org id as the register keys them: gm0344, pv26, mnre1090, so0854, zb000312, 189378. Names contain no such digits. */
-const ORG_ID = /^(?:[a-z]{1,6})?\d{2,}$/i;
-
-export function isOrgId(s: string): boolean {
-  return ORG_ID.test(s.trim());
+/** The value lists a filter is resolved against: the constants, or those plus what the live facets hold. */
+export interface Lists {
+  categories: readonly string[];
+  ministries: readonly Ministry[];
+  types: readonly string[];
 }
 
+export const KNOWN: Lists = { categories: CATEGORIES, ministries: MINISTRIES, types: ORGANISATION_TYPES };
+
 /** The value of `options` that `value` names: exact (ignoring case and accents), else the one containing it. */
-export function pickOne(value: string, options: readonly string[], field: string): string {
+export function pickOne(value: string, options: readonly string[], field: string, hint = ""): string {
   const q = norm(value);
   const exact = options.find((o) => norm(o) === q);
   if (exact !== undefined) return exact;
   const part = q === "" ? [] : options.filter((o) => norm(o).includes(q));
   if (part.length === 1) return part[0] as string;
   const why = part.length > 1 ? `matches ${part.length} values` : "is not a known value";
-  throw inputError(`${field} "${value}" ${why}`, `Use one of: ${options.join("; ")}.`);
+  throw inputError(`${field} "${value}" ${why}`, `Use one of: ${options.join("; ")}.${hint}`);
 }
 
 const SHORT_FORM = /\(([^)]+)\)$/;
@@ -72,139 +74,99 @@ const SHORT_FORM = /\(([^)]+)\)$/;
 export function impactAssessment(value: string): string {
   const q = norm(value);
   const short = IMPACT_ASSESSMENTS.find((l) => norm(SHORT_FORM.exec(l)?.[1] ?? "") === q);
-  const exact = IMPACT_ASSESSMENTS.find((l) => norm(l) === q);
-  return exact ?? short ?? pickOne(value, IMPACT_ASSESSMENTS, "impacttoets");
+  return short ?? pickOne(value, IMPACT_ASSESSMENTS, "impacttoets");
+}
+
+export interface Resolved {
+  key: string;
+  note?: string;
 }
 
 /** An organisation type key: `gemeente`, `Zelfstandig bestuursorgaan` and `zelfstandig-bestuursorgaan` all work. */
-export function organisationType(value: string): string {
-  const key = words(value).replace(/ /g, "_");
-  const found = ORGANISATION_TYPES.find((t) => t === key);
-  if (found !== undefined) return found;
-  throw inputError(`organisatietype "${value}" is not a known type`, `Use one of: ${ORGANISATION_TYPES.join(", ")}.`);
+export function organisationType(value: string, types: readonly string[] = ORGANISATION_TYPES): Resolved {
+  const key = typeKey(value);
+  if (types.includes(key)) return { key };
+  if (REGIONAL_TYPES.has(key)) return { key: REGIONAL, note: `The register files organisatietype "${value}" under ${REGIONAL} (Regionaal samenwerkingsorgaan), with veiligheidsregio's, omgevingsdiensten and GGD's together.` };
+  throw inputError(`organisatietype "${value}" is not a known type`, `Use one of: ${types.join(", ")}.`);
 }
 
-/** The `relatie_ministerie` key for a ministry named by key or full name ("Financiën", "Ministerie van Financiën"). */
-export function ministry(value: string): string {
-  const q = norm(value);
-  const byKey = MINISTRIES.find((m) => norm(m.key) === q);
-  const byLabel = MINISTRIES.find((m) => norm(m.label) === q);
-  const hit = byKey ?? byLabel;
-  if (hit) return hit.key;
-  return pickOne(value, MINISTRIES.map((m) => m.key), "ministerie");
+export function typeKey(value: string): string {
+  return words(value).replace(/ /g, "_");
 }
 
-const STEER: Readonly<Record<string, readonly string[]>> = {
-  gemeente: ["gemeente"],
-  provincie: ["provincie"],
-  waterschap: ["waterschap", "hoogheemraadschap"],
-  ministerie: ["ministerie van"],
-  veiligheidsregio: ["veiligheidsregio"],
-  omgevingsdienst: ["omgevingsdienst"],
-  inspectie: ["inspectie"],
-};
-const DEFAULT_PREFIXES = ["gemeente", "provincie"] as const;
+const MINISTRY_OF = /^ministerie van /;
 
-export interface OrgPick {
-  row?: OrgRow;
-  note?: string;
-  /** Rows that share a word with the name, when nothing matched. */
-  suggestions?: string[];
+/** A ministry's name without "Ministerie van", for comparison. */
+export function ministryName(s: string): string {
+  return words(s).replace(MINISTRY_OF, "");
 }
 
-function label(o: OrgRow): string {
-  return `${o.label} (${o.key}, ${o.aantal})`;
+const MINISTRY_HINT = " This filter finds the bodies related to a ministry; for a ministry's own algorithms use organisatie.";
+
+/**
+ * The `relatie_ministerie` key for a ministry named by key, full name or abbreviation. One ministry can have two keys
+ * ("Economische Zaken" and "Economische Zaken en Klimaat"); the note names the other one.
+ */
+export function ministry(value: string, ministries: readonly Ministry[] = MINISTRIES): Resolved {
+  const full = ABBREVIATIONS.get(words(value)) ?? words(value);
+  const name = ministryName(full);
+  const hit =
+    ministries.find((m) => words(m.label) === full) ??
+    ministries.find((m) => words(m.key) === name) ??
+    ministries.find((m) => ministryName(m.label) === name);
+  const key = hit?.key ?? pickOne(value, ministries.map((m) => m.key), "ministerie", MINISTRY_HINT);
+  const own = ministries.find((m) => m.key === key);
+  const twin = ministries.find((m) => m.key !== key && own !== undefined && ministryName(m.label) === ministryName(own.label));
+  return twin ? { key, note: `ministerie is "${key}"; the register also files bodies of this ministry under "${twin.key}": query that too.` } : { key };
 }
 
-function ambiguous(name: string, rows: readonly OrgRow[]): never {
-  const top = [...rows].sort((a, b) => b.aantal - a.aantal || a.label.localeCompare(b.label)).slice(0, MAX_CANDIDATES);
-  throw inputError(`organisatie "${name}" matches ${rows.length} organisations`, `Use the exact name or an id: ${top.map(label).join("; ")}.`);
+export interface ProviderRow {
+  key: string;
+  aantal: number;
 }
 
-/** The names a person may mean: as typed, and the common name's alias ("Den Bosch" → 's-Hertogenbosch). */
-function queries(name: string): string[] {
-  const alias = placeAlias(name);
-  return [...new Set([words(name), ...(alias === undefined ? [] : [words(alias)])])].filter((q) => q !== "");
-}
-
-function exactLabel(qs: readonly string[], rows: readonly OrgRow[]): OrgRow[] {
-  for (const q of qs) {
-    const hit = rows.filter((r) => words(r.label) === q);
-    if (hit.length) return hit;
-  }
-  return [];
-}
-
-function prefixed(qs: readonly string[], rows: readonly OrgRow[], prefixes: readonly string[]): { hits: OrgRow[]; other?: OrgRow } | undefined {
-  for (const q of qs) {
-    const hit = pickByPrefix(q, rows, (r) => r.label, prefixes);
-    if (hit) return hit;
-  }
-  return undefined;
-}
-
-function containing(qs: readonly string[], rows: readonly OrgRow[]): OrgRow[] {
-  for (const q of qs) {
-    const need = q.split(" ");
-    const hit = rows.filter((r) => {
-      const have = new Set(words(r.label).split(" "));
-      return need.every((w) => have.has(w));
-    });
-    if (hit.length) return hit;
-  }
-  return [];
-}
-
-function nearby(qs: readonly string[], rows: readonly OrgRow[]): string[] {
-  const need = new Set(qs.flatMap((q) => q.split(" ")).filter((w) => w.length >= 4));
-  return rows
-    .filter((r) => words(r.label).split(" ").some((w) => need.has(w)))
-    .sort((a, b) => b.aantal - a.aantal)
-    .slice(0, 5)
-    .map(label);
-}
-
-function single(name: string, hits: readonly OrgRow[]): OrgRow {
-  if (hits.length === 1) return hits[0] as OrgRow;
-  return ambiguous(name, hits);
+function quoted(p: ProviderRow): string {
+  return `${JSON.stringify(p.key)} (${p.aantal})`;
 }
 
 /**
- * The organisation a name means, among the organisations that have registered algorithms: exact name, else
- * "Gemeente <name>" then "Provincie <name>" (the type, when given, picks the prefix: provincie + Utrecht → Provincie
- * Utrecht), else the one organisation whose name contains all the words. Several matches → an input error with the
- * candidates; none → no row, with the nearest names.
+ * The supplier's spelling to send. The register keeps every spelling apart ("Xxllnc", "xxllnc", "Microsoft " with a
+ * trailing blank), so: the exact key, else the most used key with the same words; the other spellings go in a note,
+ * because the filter takes one at a time. Unknown → as typed, with what looks like it.
  */
-export function pickOrganisation(name: string, rows: readonly OrgRow[], type?: string): OrgPick {
-  const qs = queries(name);
-  const exact = exactLabel(qs, rows);
-  if (exact.length) return { row: single(name, exact) };
-  const prefixes = (type === undefined ? undefined : STEER[type]) ?? DEFAULT_PREFIXES;
-  const byPrefix = prefixed(qs, rows, prefixes);
-  if (byPrefix) {
-    const other = byPrefix.other;
-    const note = other ? `"${name}" is ${(byPrefix.hits[0] as OrgRow).label}; ${other.label} (${other.key}) is also in the register: give its name or id for that one` : undefined;
-    return { row: single(name, byPrefix.hits), ...(note ? { note } : {}) };
-  }
-  const part = containing(qs, rows);
-  if (part.length) return { row: single(name, part) };
-  return { suggestions: nearby(qs, rows) };
+export function provider(typed: string, rows: readonly ProviderRow[]): Resolved {
+  const q = words(typed);
+  const sorted = [...rows].sort((a, b) => b.aantal - a.aantal || (a.key < b.key ? -1 : 1));
+  const pick = sorted.find((p) => p.key === typed) ?? (q === "" ? undefined : sorted.find((p) => words(p.key) === q));
+  const similar = q === "" ? [] : sorted.filter((p) => p !== pick && ` ${words(p.key)} `.includes(` ${q} `));
+  const list = similar.slice(0, MAX_CANDIDATES).map(quoted).join("; ");
+  const rest = similar.length > MAX_CANDIDATES ? ` and ${similar.length - MAX_CANDIDATES} more` : "";
+  if (!pick) return { key: typed, note: list ? `No leverancier is spelled "${typed}"; similar: ${list}${rest}.` : `No leverancier like "${typed}" in the register.` };
+  if (!list) return { key: pick.key };
+  return { key: pick.key, note: `Only leverancier ${quoted(pick)} is counted; other spellings are separate values: ${list}${rest}.` };
 }
 
-/** The filters (all but the organisation name) resolved to the register's spelling, as body keys. */
-export function resolvedFilters(f: Filters): Omit<Body, "page" | "limit"> {
-  const out: Omit<Body, "page" | "limit"> = {};
-  const zoek = f.zoek?.trim();
-  if (zoek) {
-    if (zoek.length > MAX_ZOEK) throw inputError(`zoek is ${zoek.length} characters`, `Use at most ${MAX_ZOEK}.`);
-    out.searchtext = zoek;
-  }
-  if (f.organisatietype) out.organisationtype = organisationType(f.organisatietype);
-  if (f.ministerie) out.relatie_ministerie = ministry(f.ministerie);
-  if (f.categorie) out.category = pickOne(f.categorie, CATEGORIES, "categorie");
-  if (f.status) out.status = f.status;
-  if (f.publicatiecategorie) out.publicationcategory = f.publicatiecategorie;
-  if (f.impacttoets) out.impact_assessment = impactAssessment(f.impacttoets);
-  if (f.leverancier) out.provider = f.leverancier.trim();
-  return out;
+type FilterBody = Omit<Body, "page" | "limit">;
+
+export interface ResolvedFilters {
+  body: FilterBody;
+  notes: string[];
+}
+
+/** The filters (all but organisatie and leverancier) in the register's spelling, as body keys in a fixed order. */
+export function resolvedFilters(f: Filters, lists: Lists = KNOWN): ResolvedFilters {
+  const body: FilterBody = {};
+  const notes: string[] = [];
+  const take = (r: Resolved): string => {
+    if (r.note !== undefined) notes.push(r.note);
+    return r.key;
+  };
+  if (f.zoek) body.searchtext = f.zoek;
+  if (f.organisatietype) body.organisationtype = take(organisationType(f.organisatietype, lists.types));
+  if (f.ministerie) body.relatie_ministerie = take(ministry(f.ministerie, lists.ministries));
+  if (f.categorie) body.category = pickOne(f.categorie, lists.categories, "categorie");
+  if (f.status) body.status = f.status;
+  if (f.publicatiecategorie) body.publicationcategory = f.publicatiecategorie;
+  if (f.impacttoets) body.impact_assessment = impactAssessment(f.impacttoets);
+  return { body, notes };
 }

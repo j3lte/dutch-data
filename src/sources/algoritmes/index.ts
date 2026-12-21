@@ -9,7 +9,8 @@
  * `GET /api/algoritme/NLD/<lars>` (unknown → 404 `{"detail":"Kan algoritme niet vinden."}`). All filter values match
  * exactly and case-sensitively; org ids are lower case (`gm0344` = CBS gemeentecode of Utrecht, `pv26`, `mnre1090`,
  * digits). The `searchtext` is full text over every field, so an organisation question needs the `organisation`
- * filter. Public page of a record: https://algoritmes.overheid.nl/nl/algoritme/<lars>.
+ * filter; it wants all words (stemmed), and when no record has them it silently answers with similar words (match.ts).
+ * A page past the end is empty with a total that can differ from page 1's. Public page of a record: https://algoritmes.overheid.nl/nl/algoritme/<lars>.
  *
  * Not used: `/api/chat`, `/ida/*`, `/api/algoritmekader/*` (not the register), and the bulk CSV
  * `/api/downloads/NLD?filetype=csv` (the whole register; no tool fetches it, the skill points at it, see "Data

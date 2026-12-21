@@ -221,6 +221,60 @@
         "key": "so0636",
         "count": 2,
         "has_children": false
+      },
+      {
+        "label": "GGD IJsselland",
+        "key": "so0670",
+        "count": 4,
+        "has_children": false
+      },
+      {
+        "label": "HDSR Hoogheemraadschap De Stichtse Rijnlanden",
+        "key": "ws0636",
+        "count": 2,
+        "has_children": false
+      },
+      {
+        "label": "Inspectie van het Onderwijs (OCW)",
+        "key": "oorg12355",
+        "count": 2,
+        "has_children": false
+      },
+      {
+        "label": "Ministerie van Landbouw, Natuur en Voedselkwaliteit",
+        "key": "mnre1153",
+        "count": 3,
+        "has_children": false
+      },
+      {
+        "label": "Ministerie van Onderwijs, Cultuur en Wetenschap",
+        "key": "mnre1109",
+        "count": 2,
+        "has_children": false
+      },
+      {
+        "label": "Modulaire gemeenschappelijke regeling Rijk van Nijmegen",
+        "key": "so0840",
+        "count": 2,
+        "has_children": false
+      },
+      {
+        "label": "Omgevingsdienst Haaglanden",
+        "key": "so0700",
+        "count": 3,
+        "has_children": false
+      },
+      {
+        "label": "Provincie Fryslân",
+        "key": "pv21",
+        "count": 1,
+        "has_children": false
+      },
+      {
+        "label": "Uitvoeringsinstituut Werknemersverzekeringen",
+        "key": "zb000117",
+        "count": 15,
+        "has_children": false
       }
     ],
     "relatie_ministerie": [
@@ -700,6 +754,120 @@
         "label": "Geronimo.AI",
         "key": "Geronimo.AI",
         "count": 4,
+        "has_children": null
+      },
+      {
+        "label": "Microsoft ",
+        "key": "Microsoft ",
+        "count": 3,
+        "has_children": null
+      },
+      {
+        "label": "XXLLNC",
+        "key": "XXLLNC",
+        "count": 2,
+        "has_children": null
+      },
+      {
+        "label": "Xxllnc (DataMask)",
+        "key": "Xxllnc (DataMask)",
+        "count": 2,
+        "has_children": null
+      },
+      {
+        "label": "Xxllnc Sociaal",
+        "key": "Xxllnc Sociaal",
+        "count": 2,
+        "has_children": null
+      },
+      {
+        "label": "Microsoft   ",
+        "key": "Microsoft   ",
+        "count": 1,
+        "has_children": null
+      },
+      {
+        "label": "Microsoft (Azure OpenAI)",
+        "key": "Microsoft (Azure OpenAI)",
+        "count": 1,
+        "has_children": null
+      },
+      {
+        "label": "Microsoft (Copilot 365)",
+        "key": "Microsoft (Copilot 365)",
+        "count": 1,
+        "has_children": null
+      },
+      {
+        "label": "Microsoft Azure",
+        "key": "Microsoft Azure",
+        "count": 1,
+        "has_children": null
+      },
+      {
+        "label": "Microsoft Corporation",
+        "key": "Microsoft Corporation",
+        "count": 1,
+        "has_children": null
+      },
+      {
+        "label": "Microsoft en team RPA",
+        "key": "Microsoft en team RPA",
+        "count": 1,
+        "has_children": null
+      },
+      {
+        "label": "Microsoft inc.",
+        "key": "Microsoft inc.",
+        "count": 1,
+        "has_children": null
+      },
+      {
+        "label": "PinkRoccade ",
+        "key": "PinkRoccade ",
+        "count": 1,
+        "has_children": null
+      },
+      {
+        "label": "PinkRoccade (Local Government)",
+        "key": "PinkRoccade (Local Government)",
+        "count": 1,
+        "has_children": null
+      },
+      {
+        "label": "PinkRoccade local government",
+        "key": "PinkRoccade local government",
+        "count": 1,
+        "has_children": null
+      },
+      {
+        "label": "PinkRoccade Local Government",
+        "key": "PinkRoccade Local Government",
+        "count": 1,
+        "has_children": null
+      },
+      {
+        "label": "XXLLNC Anonimiseren",
+        "key": "XXLLNC Anonimiseren",
+        "count": 1,
+        "has_children": null
+      },
+      {
+        "label": "XXLLNC B.V.",
+        "key": "XXLLNC B.V.",
+        "count": 1,
+        "has_children": null
+      },
+      {
+        "label": "Xxllnc ",
+        "key": "Xxllnc ",
+        "count": 1,
+        "has_children": null
+      },
+      {
+        "label": "xxllnc Productiviteit B.V.",
+        "key": "xxllnc Productiviteit B.V.",
+        "count": 1,
         "has_children": null
       }
     ],

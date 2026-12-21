@@ -8,13 +8,42 @@ import { UpstreamSettings } from "../../../src/core/http/settings.ts";
 import { inputJsonSchema } from "../../../src/core/schema.ts";
 import { source } from "../../../src/sources/algoritmes/index.ts";
 import { drive, json, runTest, runTestExit, world, type Route } from "../../support/effect.ts";
-import { algRoute, call, callE, DETAIL, FACETS, SEARCH, tool, viaRunner, type Obj, type Seen } from "./helpers.ts";
+import { algRoute, call, callE, DETAIL, FACETS, FACETS_VERKEER, FUZZY, SEARCH, tool, viaRunner, type Obj, type Seen } from "./helpers.ts";
 
 const search = tool("algoritmes_search");
 const detail = tool("algoritmes_detail");
 
 function decodes(t: typeof search, input: Obj): boolean {
   return Schema.decodeUnknownExit(t.parameters as unknown as Schema.Codec<unknown, unknown>)(input)._tag === "Success";
+}
+
+const NONE = { results: [], total_count: 0, filter_data: {} };
+
+/** `input` twice through the runner, with upstream down (500) from after the first answer; `pause` passes in between. */
+async function staleRun(t: typeof search, input: Obj, pause: "2 hours" | "2 days" | "20 minutes") {
+  let down = false;
+  const ok = algRoute();
+  const route: Route = (u, c) => (down ? json({}, 500) : ok(u, c));
+  return await runTest(
+    drive(
+      Effect.gen(function* () {
+        const fresh = yield* viaRunner(t, input);
+        const before = world().calls.length;
+        down = true;
+        yield* TestClock.adjust(pause);
+        return { fresh, later: yield* viaRunner(t, input), refetches: world().calls.length - before };
+      }),
+    ),
+    { route, clock: "test" },
+  );
+}
+
+function expectStale(r: Awaited<ReturnType<typeof staleRun>>): void {
+  expect(r.refetches).toBeGreaterThan(0); // the entry had expired: upstream was asked again and failed
+  expect(r.fresh.stale).toEqual([]);
+  expect(r.later.isError).toBe(false);
+  expect(r.later.text).toBe(r.fresh.text);
+  expect(r.later.stale).toHaveLength(1);
 }
 
 /** Everything the search body carries beyond page and limit. */
@@ -53,11 +82,11 @@ describe("source", () => {
 
   test("schemas accept the documented examples and refuse what they should", () => {
     expect(decodes(search, {})).toBe(true);
-    expect(decodes(search, { zoek: "fraude", organisatie: "Belastingdienst", organisatietype: "gemeente", ministerie: "Financiën", categorie: "Verkeer", status: "In gebruik", publicatiecategorie: "Hoog-risico AI-systeem", impacttoets: "IAMA", leverancier: "Microsoft", top: 100, pagina: 2 })).toBe(true);
+    expect(decodes(search, { zoek: "fraude", organisatie: "Belastingdienst", organisatietype: "gemeente", ministerie: "Financiën", categorie: "Verkeer", status: "In gebruik", publicatiecategorie: "Hoog-risico AI-systeem", impacttoets: "IAMA", leverancier: "Microsoft", limit: 100, pagina: 2 })).toBe(true);
     expect(decodes(search, { groepeerOp: "organisatietype", top: 400 })).toBe(true);
     expect(decodes(search, { groepeerOp: "titel" })).toBe(false);
     expect(decodes(search, { status: "gebruik" })).toBe(false);
-    expect(decodes(search, { top: 401 })).toBe(false);
+    expect(decodes(search, { top: 401 }) || decodes(search, { limit: 101 })).toBe(false);
     expect(decodes(search, { pagina: 10_001 })).toBe(false);
     expect(decodes(search, { zoek: "x".repeat(1001) })).toBe(false);
     expect(decodes(detail as never, { lars: "91425951" })).toBe(true);
@@ -79,8 +108,9 @@ describe("algoritmes_search rows", () => {
   });
 
   test("every filter maps to its upstream key in the register's spelling", async () => {
-    const { seen } = await call("algoritmes_search", { zoek: " fraude ", organisatietype: "Zelfstandig bestuursorgaan", ministerie: "financien", categorie: "verkeer", status: "In gebruik", publicatiecategorie: "Overige algoritmes", impacttoets: "iama", leverancier: "Microsoft", top: 5, pagina: 3 });
+    const { seen } = await call("algoritmes_search", { zoek: " fraude ", organisatietype: "Zelfstandig bestuursorgaan", ministerie: "financien", categorie: "verkeer", status: "In gebruik", publicatiecategorie: "Overige algoritmes", impacttoets: "iama", leverancier: "Microsoft", limit: 5, pagina: 3 });
     expect(seen.bodies).toEqual([
+      { page: 1, limit: 1 },
       {
         page: 3,
         limit: 5,
@@ -96,10 +126,43 @@ describe("algoritmes_search rows", () => {
     ]);
   });
 
-  test("an org id passes straight through, lower-cased, with no facets request", async () => {
-    const { out, seen } = await call("algoritmes_search", { organisatie: "GM0344" });
-    expect(seen.bodies).toEqual([{ page: 1, limit: 20, organisation: "gm0344", include_children: true }]);
-    expect(out.organisatie).toEqual({ naam: null, orgId: "gm0344" });
+  test("an org id passes straight through, lower-cased, with no facets request; its name comes from the answer", async () => {
+    const own = () => json({ ...SEARCH, filter_data: { organisation: [{ key: "mnre1090", label: "Ministerie van Financiën", count: 150, has_children: true }] } });
+    for (const extra of [{}, { groepeerOp: "status" }]) {
+      const { out, seen } = await call("algoritmes_search", { organisatie: "MNRE1090", ...extra }, own);
+      expect(seen.bodies.map(filtersOf)).toEqual([{ organisation: "mnre1090", include_children: true }]);
+      expect(out.organisatie).toEqual({ naam: "Ministerie van Financiën", orgId: "mnre1090", inclusiefOnderdelen: true });
+    }
+  });
+
+  test("an unknown org id is said to be unknown", async () => {
+    const { out } = await call("algoritmes_search", { organisatie: "gm9999" }, (b) => (b.organisation ? json(NONE) : undefined));
+    expect(out.organisatie).toEqual({ naam: null, orgId: "gm9999" });
+    expect((out.notities as string[])[0]).toBe("No organisation in the register has id gm9999.");
+  });
+
+  test("a name of one type with another organisatietype: the empty answer says why", async () => {
+    const { out } = await call("algoritmes_search", { organisatie: "Den Haag", organisatietype: "provincie" }, (b) => (b.organisation ? json(NONE) : undefined));
+    expect((out.notities as string[])[0]).toContain('Nothing is both organisatie Gemeente Den Haag and organisatietype "provincie"');
+  });
+
+  test("similar words instead of the search words: the first note says it is no evidence, for rows and for counts", async () => {
+    const fuzzy = () => json(FUZZY);
+    for (const extra of [{}, { groepeerOp: "organisatie" }]) {
+      const { out, seen } = await call("algoritmes_search", { zoek: "risicoprofilering", ...extra }, fuzzy);
+      expect(out.totaal).toBe(64);
+      expect((out.notities as string[])[0]).toStartWith('NO EXACT MATCH for zoek "risicoprofilering"');
+      expect(seen.bodies).toEqual([{ page: 1, limit: "groepeerOp" in extra ? 5 : 20, searchtext: "risicoprofilering" }]);
+    }
+    expect(JSON.stringify((await call("algoritmes_search", { zoek: "fraude" })).out.notities)).not.toContain("NO EXACT MATCH");
+  });
+
+  test("a page past the end says so and does not vouch for the total of a text search", async () => {
+    const past = () => json({ ...SEARCH, results: [], total_count: 89 });
+    const text = await call("algoritmes_search", { zoek: "fraude", pagina: 99 }, past);
+    expect((text.out.notities as string[])[0]).toBe("pagina 99 is past the last page; totaal is not reliable here, take it from pagina 1.");
+    const all = await call("algoritmes_search", { pagina: 99 }, past);
+    expect((all.out.notities as string[])[0]).toBe("pagina 99 is past the last page.");
   });
 
   test("a name is resolved against the cached facets: Utrecht is Gemeente Utrecht, with a note about Provincie Utrecht", async () => {
@@ -117,18 +180,18 @@ describe("algoritmes_search rows", () => {
   });
 
   test("an organisation with sub-organisations says so, and a ministry points at ministerie", async () => {
-    const { out } = await call("algoritmes_search", { organisatie: "Ministerie van Financiën" });
+    const { out } = await call("algoritmes_search", { organisatie: "Ministerie van Financiën" }, (b) => (b.organisation ? json({ ...SEARCH, filter_data: FACETS.filter_data }) : undefined));
     expect(out.organisatie).toEqual({ naam: "Ministerie van Financiën", orgId: "mnre1090", inclusiefOnderdelen: true });
     expect(JSON.stringify(out.notities)).toContain("ministerie");
   });
 
-  test("a name the register does not have: an empty answer with the nearest names, no search request", async () => {
+  test("a name the register does not have: an empty answer with the nearest names that claims no absence, no search request", async () => {
     const { out, seen } = await call("algoritmes_search", { organisatie: "Zorgverzekeraar Groningen" });
     expect(seen.bodies).toEqual([{ page: 1, limit: 1 }]);
     expect(out.totaal).toBe(0);
     expect(out.algoritmes).toEqual([]);
     const notes = JSON.stringify(out.notities);
-    expect(notes).toContain("has registered algorithms");
+    expect(notes).toContain("may be registered under another name");
     expect(notes).toContain("Gemeente Groningen (gm0014, 15)");
     expect(notes).toContain("does not mean");
   });
@@ -141,44 +204,43 @@ describe("algoritmes_search rows", () => {
   });
 
   test("notes: how many more and on which page, and the incompleteness caveat", async () => {
-    const { out } = await call("algoritmes_search", { top: 2, pagina: 1 });
+    const { out } = await call("algoritmes_search", { limit: 2, pagina: 1 });
     expect(out.notities).toEqual(["82 more: pagina 2", "The register is incomplete (registration is partly voluntary): no hit does not mean a body uses no algorithm."]);
-    const last = await call("algoritmes_search", { top: 2, pagina: 42 });
+    const last = await call("algoritmes_search", { limit: 2, pagina: 42 });
     expect(JSON.stringify(last.out.notities)).not.toContain("more");
   });
 
-  test("top over 100 rows is refused with the way out; no request is made", async () => {
-    const seen: Seen = { bodies: [], urls: [] };
-    const exit = await runTestExit(drive(callE(search, { top: 150 })), { route: algRoute(seen), clock: "test" });
-    expect(JSON.stringify(exit)).toContain("groepeerOp");
-    expect(seen.urls).toEqual([]);
-  });
-
-  test("bad filter values fail before any request", async () => {
-    const seen: Seen = { bodies: [], urls: [] };
-    for (const input of [{ categorie: "auto" }, { ministerie: "Defensie" }, { impacttoets: "xyz" }, { organisatietype: "bedrijf" }]) {
+  test("bad filter values are input errors: impacttoets without a request, the others after one look at the live lists", async () => {
+    for (const [input, bodies] of [
+      [{ impacttoets: "xyz" }, []],
+      [{ categorie: "auto" }, [{ page: 1, limit: 1 }]],
+      [{ ministerie: "Defensie" }, [{ page: 1, limit: 1 }]],
+      [{ organisatietype: "bedrijf" }, [{ page: 1, limit: 1 }]],
+    ] as const) {
+      const seen: Seen = { bodies: [], urls: [] };
       const exit = await runTestExit(drive(callE(search, input)), { route: algRoute(seen), clock: "test" });
       expect(JSON.stringify(exit)).toContain("ToolInputError");
+      expect(seen.bodies).toEqual([...bodies]);
     }
-    expect(seen.urls).toEqual([]);
   });
 
-  test("leverancier with 0 hits: retried once in the register's spelling, and said so", async () => {
-    const handler = (b: Obj) => (b.provider === "PinkRoccade Local Government" ? undefined : b.provider ? json({ ...SEARCH, results: [], total_count: 0 }) : undefined);
-    const { out, seen } = await call("algoritmes_search", { leverancier: "pinkroccade local government" }, handler);
-    expect(seen.bodies.map((b) => b.provider)).toEqual(["pinkroccade local government", undefined, "PinkRoccade Local Government"]);
-    expect(out.totaal).toBe(84);
-    expect((out.notities as string[])[0]).toContain('spelled "PinkRoccade Local Government"');
+  test("a category the constants lack but the register uses is accepted", async () => {
+    const live = { ...FACETS, filter_data: { ...FACETS.filter_data, category: [{ key: "Ruimtevaart", label: "Ruimtevaart", count: 1 }] } };
+    const { seen } = await call("algoritmes_search", { categorie: "ruimtevaart" }, (b) => (Object.keys(b).length === 2 ? json(live) : undefined));
+    expect(filtersOf(seen.bodies[1] as Obj)).toEqual({ category: "Ruimtevaart" });
   });
 
-  test("leverancier with 0 hits and no exact name: similar names as a hint; two spellings differing in case are not guessed", async () => {
-    const none = () => json({ ...SEARCH, results: [], total_count: 0 });
-    const similar = await call("algoritmes_search", { leverancier: "Centric" }, (b) => (b.provider ? none() : undefined));
-    expect(similar.out.totaal).toBe(0);
-    expect(JSON.stringify(similar.out.notities)).toContain("similar:");
-    const both = await call("algoritmes_search", { leverancier: "XXLLNC" }, (b) => (b.provider ? none() : undefined));
-    expect(both.seen.bodies.filter((b) => b.provider).length).toBe(1);
-    expect(JSON.stringify(both.out.notities)).toContain("similar: Xxllnc; xxllnc");
+  test("a bad value while the live lists are down is still the input error", async () => {
+    const exit = await runTestExit(drive(callE(search, { categorie: "auto" })), { route: () => json({}, 500), clock: "test" });
+    expect(JSON.stringify(exit)).toContain("ToolInputError");
+  });
+
+  test("leverancier goes out in the register's most used spelling, for rows and for counts; the others are in the notes", async () => {
+    for (const extra of [{}, { groepeerOp: "status" }]) {
+      const { out, seen } = await call("algoritmes_search", { leverancier: "pinkroccade local government", ...extra });
+      expect(seen.bodies.map((b) => b.provider)).toEqual([undefined, "PinkRoccade Local Government"]);
+      expect(JSON.stringify(out.notities)).toContain("other spellings are separate values");
+    }
   });
 
   test("the second identical call is served from cache; the same filters given in another order share it", async () => {
@@ -210,22 +272,11 @@ describe("algoritmes_search rows", () => {
     expect(calls).toBe(3);
   });
 
-  test("a failing upstream after the TTL: the stored rows stand in", async () => {
-    let down = false;
-    const ok = algRoute();
-    const route: Route = (u, c) => (down ? json({}, 500) : ok(u, c));
-    const [fresh, stale] = await runTest(
-      drive(
-        Effect.gen(function* () {
-          const a = yield* callE(search, { zoek: "fraude" });
-          down = true;
-          yield* TestClock.adjust("2 hours");
-          return [a, yield* callE(search, { zoek: "fraude" })] as const;
-        }),
-      ),
-      { route, clock: "test" },
-    );
-    expect(stale).toEqual(fresh);
+  test("a failing upstream after the hour: the stored rows stand in, marked stale; within the hour nothing is asked", async () => {
+    expectStale(await staleRun(search, { zoek: "fraude" }, "2 hours"));
+    const within = await staleRun(search, { zoek: "fraude" }, "20 minutes");
+    expect(within.refetches).toBe(0);
+    expect(within.later.stale).toEqual([]);
   });
 
   test("a 500 is isError", async () => {
@@ -244,6 +295,7 @@ describe("algoritmes_search groepeerOp", () => {
     const { out, rows, seen } = await groups({ top: 25 });
     expect(seen.bodies).toEqual([{ page: 1, limit: 1 }]);
     expect(out.totaal).toBe(1718);
+    expect(out.getoond).toBeUndefined();
     expect(out.groepeerOp).toBe("organisatietype");
     expect(rows[0]).toEqual({ waarde: "gemeente", label: "Gemeente", aantal: 1100 });
     expect(rows.map((r) => r.aantal)).toEqual([...rows.map((r) => r.aantal as number)].sort((a, b) => b - a));
@@ -277,6 +329,44 @@ describe("algoritmes_search groepeerOp", () => {
     expect((await groups({ groepeerOp: "status" })).notes).not.toContain("add up");
   });
 
+  test("grouping by the filtered categorie: the other groups are explained as values of the same records", async () => {
+    const { out, rows, notes } = await groups({ groepeerOp: "categorie", categorie: "Verkeer" }, () => json(FACETS_VERKEER));
+    expect(out.totaal).toBe(108);
+    expect(rows.length).toBeGreaterThan(1);
+    expect(notes).toContain("values that these same records also have");
+    expect(notes).not.toContain("only the selected value");
+  });
+
+  test("a supplier's waarde keeps its blanks and can be sent back as leverancier", async () => {
+    const { rows } = await groups({ groepeerOp: "leverancier", top: 400 });
+    const blank = rows.find((r) => r.waarde === "Microsoft ") as Obj;
+    expect(blank).toEqual({ waarde: "Microsoft ", label: "Microsoft", aantal: 3 });
+    const { seen } = await call("algoritmes_search", { leverancier: blank.waarde });
+    expect(seen.bodies[1]?.provider).toBe("Microsoft ");
+  });
+
+  test("two groupings of one filter set are one request", async () => {
+    const calls = await runTest(
+      drive(
+        Effect.gen(function* () {
+          yield* callE(search, { groepeerOp: "status", zoek: "fraude" });
+          yield* callE(search, { zoek: "fraude", groepeerOp: "categorie" });
+          return world().calls.length;
+        }),
+      ),
+      { route: algRoute(), clock: "test" },
+    );
+    expect(calls).toBe(1);
+  });
+
+  test("the overlap note shows only when a parent is among the shown groups", async () => {
+    const child = { key: "a", label: "A", count: 9, has_children: false };
+    const parent = { key: "b", label: "B", count: 5, has_children: true };
+    const answer = () => json({ ...FACETS, filter_data: { organisation: [parent, child] } });
+    expect((await groups({ groepeerOp: "organisatie", top: 1, status: "In gebruik" }, answer)).notes).not.toContain("groups overlap");
+    expect((await groups({ groepeerOp: "organisatie", top: 2, status: "In gebruik" }, answer)).notes).toContain("groups overlap");
+  });
+
   test("ministerie groups read relatie_ministerie; the group value is what the ministerie parameter takes", async () => {
     const { rows } = await groups({ groepeerOp: "ministerie", top: 12 });
     expect(rows.map((r) => r.waarde)).toContain("Sociale Zaken en Werkgelegenheid");
@@ -289,22 +379,8 @@ describe("algoritmes_search groepeerOp", () => {
     expect(out.totaal).toBe(0);
   });
 
-  test("a failing upstream after the facets TTL: stored groups stand in", async () => {
-    let down = false;
-    const ok = algRoute();
-    const route: Route = (u, c) => (down ? json({}, 500) : ok(u, c));
-    const [fresh, stale] = await runTest(
-      drive(
-        Effect.gen(function* () {
-          const a = yield* callE(search, { groepeerOp: "status", organisatie: "Belastingdienst" });
-          down = true;
-          yield* TestClock.adjust("2 hours");
-          return [a, yield* callE(search, { groepeerOp: "status", organisatie: "Belastingdienst" })] as const;
-        }),
-      ),
-      { route, clock: "test" },
-    );
-    expect(stale).toEqual(fresh);
+  test("a failing upstream after the hour: the stored groups stand in, marked stale", async () => {
+    expectStale(await staleRun(search, { groepeerOp: "status", organisatie: "Belastingdienst" }, "2 hours"));
   });
 });
 
@@ -338,22 +414,9 @@ describe("algoritmes_detail", () => {
     expect(r.isError).toBe(true);
   });
 
-  test("a failing upstream after the TTL: the stored record stands in", async () => {
-    let down = false;
-    const ok = algRoute();
-    const route: Route = (u, c) => (down ? json({}, 500) : ok(u, c));
-    const [fresh, stale] = await runTest(
-      drive(
-        Effect.gen(function* () {
-          const a = yield* callE(detail, { lars: "91425951" });
-          down = true;
-          yield* TestClock.adjust("2 days");
-          return [a, yield* callE(detail, { lars: "91425951" })] as const;
-        }),
-      ),
-      { route, clock: "test" },
-    );
-    expect(stale).toEqual(fresh);
+  test("a failing upstream after the day: the stored record stands in, marked stale; after 2 hours nothing is asked", async () => {
+    expectStale(await staleRun(detail, { lars: "91425951" }, "2 days"));
+    expect((await staleRun(detail, { lars: "91425951" }, "2 hours")).refetches).toBe(0);
   });
 
   test("a 500 is isError", async () => {

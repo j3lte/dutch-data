@@ -1,18 +1,22 @@
 /**
  * Register records → what the tools return. Search answers carry the FULL record (~12 KB each, HTML strings), so rows
- * are cut down to a summary here, before anything is cached. Quirks (probed 2026-12-21): `name` has zero-width spaces
- * and trailing blanks; `url` is always null (the public page is built from `lars`); `create_dt` is the registration
- * time; `description` is null while `description_short` holds the summary; most long fields are HTML or null.
+ * are cut down to a summary here, before anything is cached. Quirks (checked on all 1 718 records, 2026-12-21): `name`
+ * can have zero-width spaces and trailing blanks; `url` is not the register page but, in 189 records, the body's own page
+ * about the algorithm (the register page is built from `lars`); `create_dt` is the registration time; `begin_date` can
+ * be "-". Fields of older standard versions (revision_date, impact, iama, dpia, monitoring, documentation,
+ * objection_procedure, department, decision_making_process, lawful_basis_link, source_data_link, description) are empty
+ * in every record, so they are not read.
  */
-import { htmlToText } from "../../lib/html-text.ts";
+import { ZERO_WIDTH, htmlToText } from "../../lib/html-text.ts";
 import { ORIGIN } from "./client.ts";
-import type { OrgRow } from "./filters.ts";
+import type { Body, ProviderRow } from "./filters.ts";
+import { isFuzzy } from "./match.ts";
+import type { OrgRow } from "./organisation-name.ts";
 
 export type Obj = Record<string, unknown>;
 
 const SUMMARY_CHARS = 300;
 const SECTION_CHARS = 4000;
-const ZERO_WIDTH = /[\u200b\u200c\u200d\ufeff]/g;
 const SPACES = /\s+/g;
 
 export function publicUrl(lars: string): string {
@@ -54,6 +58,12 @@ function joined(list: readonly string[]): string | null {
   return list.length ? list.join("; ") : null;
 }
 
+/** `begin_date` as registered ("2026-01", sometimes a month name); "-" is empty. */
+function begin(v: unknown): string | null {
+  const t = plain(v);
+  return t !== null && /[a-z0-9]/i.test(t) ? t : null;
+}
+
 function categories(v: unknown): string | null {
   return Array.isArray(v) ? joined(v.flatMap((x) => plain(x) ?? [])) : null;
 }
@@ -85,22 +95,11 @@ export function summaryRow(r: Obj): Row {
     publicatiecategorie: plain(r.publication_category),
     categorie: categories(r.category),
     impacttoetsen: joined(titles(r.impacttoetsen_grouping)),
-    begin: plain(r.begin_date),
+    begin: begin(r.begin_date),
     geregistreerd: day(r.create_dt),
-    samenvatting: cut(textOf(r.description_short) ?? textOf(r.description), SUMMARY_CHARS),
+    samenvatting: cut(textOf(r.description_short), SUMMARY_CHARS),
     url: publicUrl(lars),
   };
-}
-
-export interface Page {
-  totaal: number;
-  rows: Row[];
-}
-
-export interface Answer {
-  results?: Obj[];
-  total_count?: number;
-  filter_data?: Record<string, FacetRow[] | undefined>;
 }
 
 interface FacetRow {
@@ -110,34 +109,76 @@ interface FacetRow {
   has_children?: boolean | null;
 }
 
-export function pageOf(a: Answer): Page {
-  const rows = (a.results ?? []).map(summaryRow);
-  return { totaal: a.total_count ?? rows.length, rows };
+export interface Answer {
+  results?: Obj[];
+  total_count?: number;
+  filter_data?: Record<string, FacetRow[] | undefined>;
+}
+
+/** What every answer says about itself, next to its rows or counts. */
+interface Meta {
+  totaal: number;
+  /** The search words matched nothing exactly: these are the register's similar-word results. */
+  fuzzy: boolean;
+}
+
+/** The asked-for organisation as the answer's own facet names it. */
+export interface OrgMeta {
+  naam: string;
+  heeftOnderdelen: boolean;
+}
+
+export interface Page extends Meta {
+  rows: Row[];
+  org?: OrgMeta;
 }
 
 export interface Group {
+  /** The upstream key as it is, blanks included: sending it back as a filter must match. */
   waarde: string;
   label: string;
   aantal: number;
-  heeftOnderdelen?: boolean;
+  hasChildren: boolean;
 }
 
-/** The counted values of one facet, count 0 left out (a facet lists values the filters exclude). */
-export function facetRows(a: Answer, facet: string): { waarde: string; label: string; aantal: number; hasChildren: boolean }[] {
-  return (a.filter_data?.[facet] ?? []).flatMap((f) => {
-    const waarde = plain(f.key);
-    if (waarde === null || !f.count) return [];
-    return [{ waarde, label: plain(f.label) ?? waarde, aantal: f.count, hasChildren: f.has_children === true }];
+export interface Counts extends Meta {
+  facets: Record<string, Group[]>;
+}
+
+function metaOf(a: Answer, body: Body): Meta {
+  const records = a.results ?? [];
+  return { totaal: a.total_count ?? records.length, fuzzy: isFuzzy(body.searchtext, records) };
+}
+
+function groupsOf(rows: readonly FacetRow[]): Group[] {
+  return rows.flatMap((f) => {
+    if (typeof f.key !== "string" || plain(f.key) === null || !f.count) return [];
+    return [{ waarde: f.key, label: plain(f.label) ?? f.key, aantal: f.count, hasChildren: f.has_children === true }];
   });
 }
 
-/** The organisation facet as rows for name resolution. */
-export function orgRows(a: Answer): OrgRow[] {
-  return facetRows(a, "organisation").map((f) => ({ key: f.waarde, label: f.label, aantal: f.aantal, heeftOnderdelen: f.hasChildren }));
+/** Every facet of an answer, count 0 left out (a facet lists values the filters exclude). */
+export function countsOf(a: Answer, body: Body): Counts {
+  return { ...metaOf(a, body), facets: Object.fromEntries(Object.entries(a.filter_data ?? {}).map(([k, v]) => [k, groupsOf(v ?? [])])) };
 }
 
-export function providerNames(a: Answer): string[] {
-  return facetRows(a, "provider").map((f) => f.waarde);
+export function orgMeta(rows: readonly Group[], key: string | undefined): OrgMeta | undefined {
+  const own = key === undefined ? undefined : rows.find((r) => r.waarde === key);
+  return own && { naam: own.label, heeftOnderdelen: own.hasChildren };
+}
+
+export function pageOf(a: Answer, body: Body): Page {
+  const org = orgMeta(groupsOf(a.filter_data?.organisation ?? []), body.organisation);
+  return { ...metaOf(a, body), rows: (a.results ?? []).map(summaryRow), ...(org ? { org } : {}) };
+}
+
+/** The organisation facet as rows for name resolution. */
+export function orgRows(c: Counts): OrgRow[] {
+  return (c.facets.organisation ?? []).map((f) => ({ key: f.waarde, label: f.label, aantal: f.aantal, heeftOnderdelen: f.hasChildren }));
+}
+
+export function providerRows(c: Counts): ProviderRow[] {
+  return (c.facets.provider ?? []).map((f) => ({ key: f.waarde, aantal: f.aantal }));
 }
 
 function links(v: unknown): string[] {
@@ -151,46 +192,32 @@ function links(v: unknown): string[] {
   });
 }
 
-function withLinks(text: string | null, list: readonly string[]): string | null {
-  if (!list.length) return text;
-  return `${text === null ? "" : `${text}\n`}${list.join("\n")}`;
-}
-
-function labelled(label: string, ...parts: (string | null)[]): string | null {
-  const text = parts.filter((p) => p !== null).join("\n");
-  return text === "" ? null : `${label}: ${text}`;
-}
-
 interface Section {
   key: string;
   text: string | null;
+  /** Lines that stay whole when the text is cut. */
+  links?: string[];
 }
 
 /** Long text sections of a record, in reading order. */
 function sections(r: Obj): Section[] {
-  const impacttoetsen = [
-    textOf(r.impacttoetsen),
-    labelled("IAMA", textOf(r.iama), textOf(r.iama_description)),
-    labelled("DPIA", textOf(r.dpia), textOf(r.dpia_description)),
-  ].filter((p) => p !== null);
-  const toetsen = withLinks(impacttoetsen.length ? impacttoetsen.join("\n") : null, links(r.impacttoetsen_grouping));
   return [
     { key: "doel", text: textOf(r.goal) },
-    { key: "impact", text: textOf(r.impact) },
     { key: "proportionaliteit", text: textOf(r.proportionality) },
-    { key: "besluitvorming", text: textOf(r.decision_making_process) },
-    { key: "wettelijkeGrondslag", text: withLinks(textOf(r.lawful_basis), [...links(r.lawful_basis_grouping), ...(plain(r.lawful_basis_link) ? [plain(r.lawful_basis_link) as string] : [])]) },
-    { key: "impacttoetsen", text: toetsen },
-    { key: "bronnen", text: withLinks(textOf(r.source_data), [...links(r.source_data_grouping), ...(plain(r.source_data_link) ? [plain(r.source_data_link) as string] : [])]) },
+    { key: "wettelijkeGrondslag", text: textOf(r.lawful_basis), links: links(r.lawful_basis_grouping) },
+    { key: "impacttoetsen", text: textOf(r.impacttoetsen), links: links(r.impacttoetsen_grouping) },
+    { key: "bronnen", text: textOf(r.source_data), links: links(r.source_data_grouping) },
     { key: "methodenEnModellen", text: textOf(r.methods_and_models) },
     { key: "menselijkeTussenkomst", text: textOf(r.human_intervention) },
     { key: "risicobeheer", text: textOf(r.risks) },
-    { key: "monitoring", text: textOf(r.monitoring) },
-    { key: "bezwaarprocedure", text: textOf(r.objection_procedure) },
     { key: "leverancier", text: textOf(r.provider) },
-    { key: "documentatie", text: textOf(r.documentation) },
     { key: "tags", text: textOf(r.tags) },
   ];
+}
+
+function sectionText(s: Section): string | null {
+  const parts = [cut(s.text, SECTION_CHARS), ...(s.links ?? [])].filter((p) => p !== null);
+  return parts.length ? parts.join("\n") : null;
 }
 
 function identity(r: Obj, lars: string): Obj {
@@ -199,16 +226,17 @@ function identity(r: Obj, lars: string): Obj {
     naam: plain(r.name),
     organisatie: plain(r.organization),
     orgId: plain(r.org_id),
-    afdeling: plain(r.department),
     status: plain(r.status),
     publicatiecategorie: plain(r.publication_category),
     categorie: categories(r.category),
-    begin: plain(r.begin_date),
+    begin: begin(r.begin_date),
     einde: plain(r.end_date),
     geregistreerd: day(r.create_dt),
-    herzien: day(r.revision_date),
     url: publicUrl(lars),
+    eigenPagina: plain(r.url),
     website: plain(r.website),
+    broncode: plain(r.publiccode),
+    verwerkingsregister: plain(r.process_index_url),
     contact: plain(r.contact_email),
   };
 }
@@ -219,9 +247,10 @@ export function detailOf(r: Obj): Obj {
   const out = Object.fromEntries(Object.entries(identity(r, lars)).filter(([, v]) => v !== null));
   const capped: string[] = [];
   for (const s of sections(r)) {
-    if (s.text === null) continue;
-    if (s.text.length > SECTION_CHARS) capped.push(s.key);
-    out[s.key] = cut(s.text, SECTION_CHARS);
+    const text = sectionText(s);
+    if (text === null) continue;
+    if (s.text !== null && s.text.length > SECTION_CHARS) capped.push(s.key);
+    out[s.key] = text;
   }
   if (capped.length) out.notities = [`Cut at ${SECTION_CHARS} characters: ${capped.join(", ")}. Full text: ${publicUrl(lars)}`];
   return out;

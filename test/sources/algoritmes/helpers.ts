@@ -4,6 +4,7 @@ import { Effect, Schema } from "effect";
 import { runTool } from "../../../src/core/runner.ts";
 import type { ToolDef, ToolServices } from "../../../src/core/tool.ts";
 import { tools } from "../../../src/sources/algoritmes/tools.ts";
+import type { Answer } from "../../../src/sources/algoritmes/shape.ts";
 import { drive, json, runTest, type FetchCall, type Route } from "../../support/effect.ts";
 
 export type Obj = Record<string, unknown>;
@@ -19,15 +20,23 @@ export function tool(name: string): ToolDef {
   return t;
 }
 
-interface Search {
-  results?: Obj[];
-  total_count?: number;
-  filter_data?: Obj;
-}
-
-export const SEARCH = fixture<Search>("search-fraude.json");
-export const FACETS = fixture<Search>("facets.json");
+export const SEARCH = fixture<Answer>("search-fraude.json");
+export const FACETS = fixture<Answer>("facets.json");
+/** The answer to "risicoprofilering": 64 records that hold similar words only (3 kept, trimmed fields). */
+export const FUZZY = fixture<Answer>("search-fuzzy.json");
+/** The facets with category Verkeer: the records' other categories are counted too. */
+export const FACETS_VERKEER = fixture<Answer>("facets-verkeer.json");
 export const DETAIL = fixture<Obj>("detail-91425951.json");
+
+/** What a pure function threw, as JSON; "" when it did not. */
+export function thrown(f: () => unknown): string {
+  try {
+    f();
+  } catch (e) {
+    return JSON.stringify(e);
+  }
+  return "";
+}
 
 /** The request bodies the fake saw. */
 export interface Seen {
@@ -38,8 +47,9 @@ export interface Seen {
 type Handler = (body: Obj) => Response | undefined;
 
 /**
- * A fake algoritmes.overheid.nl. A POST to the search route is answered by `search(body)` (default: the fraude page for
- * any body with filters, the facets answer for the bare `{page:1,limit:1}`); GET `<API>/<lars>` is the detail fixture for
+ * A fake algoritmes.overheid.nl. A POST to the search route is answered by `search(body)` (default: the fraude page
+ * for any body with filters, whatever they are, the facets answer for the bare `{page:1,limit:1}`; a test about what a
+ * filter does to the answer passes its own `search`); GET `<API>/<lars>` is the detail fixture for
  * 91425951 and the real 404 body for anything else.
  */
 export function algRoute(seen: Seen = { bodies: [], urls: [] }, search?: Handler): Route {

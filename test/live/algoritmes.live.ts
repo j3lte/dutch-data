@@ -1,6 +1,6 @@
 /**
  * Live smoke tests against the Algoritmeregister (algoritmes.overheid.nl/api, keyless, unofficial JSON API). Network.
- * `CACHE_DIR=$(mktemp -d) bun run test:live algoritmes [case]`. About 12 requests; a LARS code is found at run time.
+ * `CACHE_DIR=$(mktemp -d) bun run test:live algoritmes [case]`. About 18 requests; a LARS code is found at run time.
  */
 import { assert, callTool, rejects, type LiveCase } from "./index.ts";
 
@@ -19,7 +19,7 @@ export const cases: LiveCase[] = [
   {
     name: "search by organisation name: Belastingdienst resolves and every row is its own",
     async run() {
-      const r = await obj("algoritmes_search", { organisatie: "Belastingdienst", top: 5 });
+      const r = await obj("algoritmes_search", { organisatie: "Belastingdienst", limit: 5 });
       const org = r.organisatie as Row;
       assert(org.orgId === "189378" && org.naam === "Belastingdienst", `organisatie ${JSON.stringify(org)}`);
       const a = rows(r.algoritmes);
@@ -31,7 +31,7 @@ export const cases: LiveCase[] = [
   {
     name: "detail: the first hit in full, sections as text, built url",
     async run() {
-      const first = rows((await obj("algoritmes_search", { zoek: "fraude", top: 1 })).algoritmes)[0];
+      const first = rows((await obj("algoritmes_search", { zoek: "fraude", limit: 1 })).algoritmes)[0];
       assert(first !== undefined, "no hit for fraude");
       const d = await obj("algoritmes_detail", { lars: String(first.lars) });
       assert(d.lars === first.lars && d.naam === first.naam && d.url === first.url, `identity ${JSON.stringify([d.lars, d.naam])}`);
@@ -58,15 +58,15 @@ export const cases: LiveCase[] = [
   {
     name: "ministerie: Sociale Zaken en Werkgelegenheid finds the related bodies' algorithms",
     async run() {
-      const r = await obj("algoritmes_search", { ministerie: "Sociale Zaken en Werkgelegenheid", top: 3 });
+      const r = await obj("algoritmes_search", { ministerie: "Sociale Zaken en Werkgelegenheid", limit: 3 });
       assert(Number(r.totaal) > 20 && rows(r.algoritmes).length === 3, `totaal ${String(r.totaal)}`);
     },
   },
   {
     name: "Utrecht is the gemeente; organisatietype provincie steers it to the provincie",
     async run() {
-      const g = (await obj("algoritmes_search", { organisatie: "Utrecht", top: 1 })).organisatie as Row;
-      const p = (await obj("algoritmes_search", { organisatie: "Utrecht", organisatietype: "provincie", top: 1 })).organisatie as Row;
+      const g = (await obj("algoritmes_search", { organisatie: "Utrecht", limit: 1 })).organisatie as Row;
+      const p = (await obj("algoritmes_search", { organisatie: "Utrecht", organisatietype: "provincie", limit: 1 })).organisatie as Row;
       assert(g.orgId === "gm0344", `gemeente ${JSON.stringify(g)}`);
       assert(p.orgId === "pv26", `provincie ${JSON.stringify(p)}`);
     },
@@ -74,18 +74,39 @@ export const cases: LiveCase[] = [
   {
     name: "an org id passes through; a mistyped filter value is resolved (IAMA short form, categorie case)",
     async run() {
-      const byId = await obj("algoritmes_search", { organisatie: "gm0344", top: 1 });
+      const byId = await obj("algoritmes_search", { organisatie: "gm0344", limit: 1 });
       assert(Number(byId.totaal) > 10, `gm0344 totaal ${String(byId.totaal)}`);
-      const iama = await obj("algoritmes_search", { impacttoets: "IAMA", categorie: "verkeer", top: 1 });
-      assert(Number(iama.totaal) >= 0 && iama.algoritmes !== undefined, "iama + verkeer answered");
-      const onlyIama = await obj("algoritmes_search", { impacttoets: "iama", top: 1 });
+      const iama = await obj("algoritmes_search", { impacttoets: "IAMA", categorie: "verkeer", limit: 1 });
+      assert(rows(iama.algoritmes).every((x) => String(x.categorie).includes("Verkeer") && String(x.impacttoetsen).includes("IAMA")), `iama + verkeer ${JSON.stringify(iama.algoritmes)}`);
+      assert(Number(iama.totaal) > 0, "no Verkeer record with an IAMA");
+      const onlyIama = await obj("algoritmes_search", { impacttoets: "iama", limit: 1 });
       assert(Number(onlyIama.totaal) > 20, `iama totaal ${String(onlyIama.totaal)}`);
     },
   },
   {
-    name: "a bad filter value is refused before any request, listing the choices",
+    name: "a bad filter value is refused, listing the choices",
     async run() {
       await rejects(callTool("algoritmes_search", { categorie: "auto" }), /Verkeer/);
+    },
+  },
+  {
+    name: "zoek: real matches carry no warning; a word no record has comes back with the similar-words note",
+    async run() {
+      const real = await obj("algoritmes_search", { zoek: "parkeren", limit: 10 });
+      assert(!String((real.notities as string[])[0]).startsWith("NO EXACT MATCH"), "parkeren flagged as no match");
+      // two words that never occur together; upstream then falls back to one of them
+      const fuzzy = await obj("algoritmes_search", { zoek: "chatbot qqqzzz", groepeerOp: "organisatie" });
+      assert(Number(fuzzy.totaal) > 0, "upstream no longer falls back: revisit match.ts");
+      assert(String((fuzzy.notities as string[])[0]).startsWith("NO EXACT MATCH"), `notes ${JSON.stringify(fuzzy.notities)}`);
+    },
+  },
+  {
+    name: "abbreviations and suppliers resolve: UWV, pinkroccade in lower case",
+    async run() {
+      const uwv = await obj("algoritmes_search", { organisatie: "UWV", limit: 1 });
+      assert((uwv.organisatie as Row).orgId === "zb000117" && Number(uwv.totaal) > 0, `UWV ${JSON.stringify(uwv.organisatie)}`);
+      const pink = await obj("algoritmes_search", { leverancier: "pinkroccade local government", limit: 1 });
+      assert(Number(pink.totaal) > 20, `pinkroccade totaal ${String(pink.totaal)}`);
     },
   },
 ];

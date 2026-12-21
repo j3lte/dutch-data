@@ -1,6 +1,7 @@
 /**
  * The closed value lists of the register's filters (OpenAPI `/api/openapi.json` enums and the facets of 2026-12-21).
- * Upstream matches them case-sensitively and exactly, so each is resolved here from what a person types.
+ * Upstream matches them case-sensitively and exactly, so each is resolved here from what a person types. Categories,
+ * ministries and types are not fixed upstream: a value missing here is looked up in the live facets before it is refused.
  */
 
 export const STATUSES = ["In gebruik", "In ontwikkeling", "Buiten gebruik"] as const;
@@ -25,8 +26,13 @@ export const CATEGORIES: readonly string[] = [
   "Cultuur en recreatie",
 ];
 
-/** `relatie_ministerie` keys (the ministry a non-ministry body relates to) with the ministry's name. */
-export const MINISTRIES: readonly { key: string; label: string }[] = [
+/** A `relatie_ministerie` key (the ministry a non-ministry body relates to) with the ministry's name. */
+export interface Ministry {
+  key: string;
+  label: string;
+}
+
+export const MINISTRIES: readonly Ministry[] = [
   { key: "Justitie en Veiligheid", label: "Ministerie van Justitie en Veiligheid" },
   { key: "Economische Zaken", label: "Ministerie van Economische Zaken en Klimaat" },
   { key: "Sociale Zaken en Werkgelegenheid", label: "Ministerie van Sociale Zaken en Werkgelegenheid" },
@@ -66,39 +72,74 @@ export const IMPACT_ASSESSMENTS: readonly string[] = [
   "Geen",
 ];
 
-/** The `OrgType` enum (30 values; 14 occur in the register today). */
+/**
+ * The organisation types that occur in the register. The `OrgType` enum has 30 values; the others give 0 hits, and
+ * `ggdregio` and `regionaal_samenwerkingsverband` a 500, so they are not offered.
+ */
 export const ORGANISATION_TYPES: readonly string[] = [
-  "adviescollege",
-  "agentschap",
-  "brandweer",
-  "caribisch_openbaar_lichaam",
-  "gemeenschappelijke_regeling",
   "gemeente",
-  "grensoverschrijdend_gemeenschappelijke_regeling",
-  "grensoverschrijdend_regionaal_samenwerkingsorgaan",
-  "hoog_college_van_staat",
-  "inspectie",
-  "interdepartementale_commissie",
-  "kabinet_van_de_koning",
-  "koepelorganisatie",
-  "ministerie",
-  "omgevingsdienst",
-  "openbaar_lichaam_voor_beroep_en_bedrijf",
-  "organisatie_met_overheidsbemoeienis",
-  "organisatieonderdeel",
-  "politie",
-  "provinciale_rekenkamer",
   "provincie",
-  "regionaal_samenwerkingsverband",
-  "rechtspraak",
-  "regionaal_samenwerkingsorgaan",
-  "veiligheidsregio",
   "waterschap",
-  "ggdregio",
+  "ministerie",
+  "agentschap",
   "zelfstandig_bestuursorgaan",
+  "organisatieonderdeel",
+  "organisatie_met_overheidsbemoeienis",
+  "veiligheidsregio",
+  "gemeenschappelijke_regeling",
+  "politie",
+  "inspectie",
+  "adviescollege",
   "overig",
-  "nationaal_overig",
 ];
+
+/** Types people name that the register files under `veiligheidsregio` (label "Regionaal samenwerkingsorgaan"). */
+export const REGIONAL_TYPES: ReadonlySet<string> = new Set(["omgevingsdienst", "ggdregio", "ggd", "regionaal_samenwerkingsverband", "regionaal_samenwerkingsorgaan"]);
+export const REGIONAL = "veiligheidsregio";
+
+/**
+ * Abbreviations people use → the register's name (as `words` normalises it), for bodies whose registered name does not
+ * hold the abbreviation. "acm" would otherwise find nothing, and "ocw" the Inspectie van het Onderwijs (OCW).
+ */
+export const ABBREVIATIONS: ReadonlyMap<string, string> = new Map(Object.entries({
+  uwv: "uitvoeringsinstituut werknemersverzekeringen",
+  svb: "sociale verzekeringsbank",
+  duo: "dienst uitvoering onderwijs",
+  rvo: "rijksdienst voor ondernemend nederland",
+  rvig: "rijksdienst voor identiteitsgegevens",
+  rvb: "rijksvastgoedbedrijf",
+  rws: "rijkswaterstaat",
+  acm: "autoriteit consument en markt",
+  ap: "autoriteit persoonsgegevens",
+  cbs: "centraal bureau voor de statistiek",
+  cbr: "centraal bureau rijvaardigheidsbewijzen",
+  cjib: "centraal justitieel incassobureau",
+  coa: "centraal orgaan opvang asielzoekers",
+  dji: "dienst justitiele inrichtingen",
+  dnb: "de nederlandsche bank",
+  knmi: "koninklijk nederlands meteorologisch instituut",
+  kvk: "kamer van koophandel",
+  ncsc: "nationaal cyber security centrum",
+  nfi: "nederlands forensisch instituut",
+  nipv: "nederlands instituut publieke veiligheid",
+  rivm: "rijksinstituut voor volksgezondheid en milieu",
+  igj: "inspectie gezondheidszorg en jeugd",
+  az: "ministerie van algemene zaken",
+  bz: "ministerie van buitenlandse zaken",
+  bzk: "ministerie van binnenlandse zaken en koninkrijksrelaties",
+  ez: "ministerie van economische zaken en klimaat",
+  ezk: "ministerie van economische zaken en klimaat",
+  ienw: "ministerie van infrastructuur en waterstaat",
+  "i w": "ministerie van infrastructuur en waterstaat",
+  jenv: "ministerie van justitie en veiligheid",
+  "j v": "ministerie van justitie en veiligheid",
+  lnv: "ministerie van landbouw natuur en voedselkwaliteit",
+  lvvn: "ministerie van landbouw natuur en voedselkwaliteit",
+  ocw: "ministerie van onderwijs cultuur en wetenschap",
+  szw: "ministerie van sociale zaken en werkgelegenheid",
+  vro: "ministerie van volkshuisvesting en ruimtelijke ordening",
+  vws: "ministerie van volksgezondheid welzijn en sport",
+}));
 
 /** The grouping dimensions of the search tool → the facet each reads. */
 export const GROUPS = {
@@ -112,4 +153,5 @@ export const GROUPS = {
   leverancier: "provider",
 } as const;
 
-export const GROUP_VALUES = ["organisatietype", "organisatie", "ministerie", "categorie", "status", "publicatiecategorie", "impacttoets", "leverancier"] as const;
+export type GroupBy = keyof typeof GROUPS;
+export const GROUP_VALUES = Object.keys(GROUPS) as [GroupBy, ...GroupBy[]];

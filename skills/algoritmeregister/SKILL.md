@@ -47,7 +47,7 @@ Connect the server:
 
 | Need | Tool | Key arguments |
 |---|---|---|
-| Find algorithms, or count them per value | `algoritmes_search` | `zoek`, `organisatie`, `organisatietype`, `ministerie`, `categorie`, `status`, `publicatiecategorie`, `impacttoets`, `leverancier`, `groepeerOp`, `top`, `pagina` |
+| Find algorithms, or count them per value | `algoritmes_search` | `zoek`, `organisatie`, `organisatietype`, `ministerie`, `categorie`, `status`, `publicatiecategorie`, `impacttoets`, `leverancier`, `groepeerOp`, `limit`, `top`, `pagina` |
 | One algorithm in full | `algoritmes_detail` | `lars` |
 
 There is no raw tool: for other requests use `overheid_get` on `algoritmes.overheid.nl` (skill `overheid-data`).
@@ -62,9 +62,13 @@ There is no raw tool: for other requests use `overheid_get` on `algoritmes.overh
 
 ## Filters recipe
 
-- **`zoek` is full text over every field**, including the risk, data and legal-basis sections. It over-matches:
-  "Belastingdienst" also finds Dienst Toeslagen records, "Utrecht" both Gemeente and Provincie Utrecht. For one body
-  use `organisatie`, not `zoek`. Check a few hits before you call a body a user of something.
+- **`zoek` is full text over every field**, including the risk, data and legal-basis sections. All words must occur in
+  one record, in any form ("parkeren" also finds "parkeer"). Use one or two common words: `fraude`, `chatbot`,
+  `kenteken`, `risicoprofiel`. It over-matches on names: "Utrecht" finds both Gemeente and Provincie Utrecht. For one
+  body use `organisatie`, not `zoek`. Check a few hits before you call a body a user of something.
+- **`NO EXACT MATCH` in `notities`:** when no record has the words, the register silently returns records with similar
+  words ("bijstandsfraude": 64 records, none with that word). Those rows and counts are not evidence: never report
+  them as users of X. Search again with one shorter, more common word (`fraude`, `bijstand`).
 - **Which gemeenten use X:** `zoek` + `organisatietype` gemeente + `groepeerOp` organisatie. Each group is a
   gemeente with the number of matching records; read some rows of the top groups before you name them.
 - **`organisatie` vs `ministerie`:** `organisatie` takes a name or org id and includes sub-organisations. Only
@@ -74,11 +78,16 @@ There is no raw tool: for other requests use `overheid_get` on `algoritmes.overh
   Sociale Zaken en Werkgelegenheid). To cover both, run both.
 - **`organisatietype`** separates look-alikes (gemeente vs provincie vs waterschap). Values: gemeente, provincie,
   waterschap, ministerie, agentschap, zelfstandig_bestuursorgaan, organisatieonderdeel, … The error lists them all.
+  Omgevingsdiensten, GGD's and veiligheidsregio's all sit under `veiligheidsregio` ("Regionaal samenwerkingsorgaan");
+  the UWV and the SVB are zelfstandig_bestuursorgaan.
+- **`leverancier`:** every spelling is its own value ("Xxllnc" 70, "xxllnc" 10; "Centric" 5, "Centric Netherlands BV"
+  79). The tool takes one and names the others with their counts in `notities`: query those too before you give a total.
 - **Impact assessments:** `impacttoets` takes the short form (IAMA, DPIA, DEDA, FRAIA, AIIA, …). `publicatiecategorie`
   is one of "Impactvolle algoritmes", "Hoog-risico AI-systeem", "Overige algoritmes".
 - **Groups overlap or add up to more than `totaal`:** categorie and impacttoets are multi-valued; organisatie groups
-  of a parent count their whole tree (`heeftOnderdelen`). A filtered dimension lists only the selected value. The
-  result says so in `notities`.
+  of a parent count their whole tree (`heeftOnderdelen`), whatever the other filters say. A filtered field lists only
+  the selected value, but with categorie and impacttoets also the other values of the same records. The result says so
+  in `notities`.
 - **Gemeente org ids are CBS codes** (`gm0344` = Utrecht): join with `cbs_*` to compare per inwoner.
 
 ## Interpreting results
@@ -87,10 +96,14 @@ There is no raw tool: for other requests use `overheid_get` on `algoritmes.overh
   `publicatiecategorie`, `categorie`, `impacttoetsen`, `begin`, `geregistreerd`, `samenvatting`, `url`). More pages:
   `pagina`. With `groepeerOp`: `groepen` (`waarde`, `label`, `aantal`) and no rows.
 - Detail: identity plus plain-text sections (`doel`, `proportionaliteit`, `wettelijkeGrondslag`, `impacttoetsen`,
-  `bronnen`, `methodenEnModellen`, `menselijkeTussenkomst`, `risicobeheer`, …). Long texts are cut and `notities`
-  names the cut fields. A missing section is empty in the register, not "no".
-- `begin` is the start of use (month), `geregistreerd` when the record was registered.
-- Organisation names that do not resolve give an error with candidates; a resolved name that has no records says so.
+  `bronnen`, `methodenEnModellen`, `menselijkeTussenkomst`, `risicobeheer`, …), and when registered the body's own page
+  (`eigenPagina`), source code (`broncode`) and processing register (`verwerkingsregister`). Long texts are cut and
+  `notities` names the cut fields. A missing section is empty in the register, not "no".
+- `begin` is the start of use (a month, as the body wrote it), `geregistreerd` when the record was registered.
+- `organisatie` shows which organisation a name was taken as: check it. Abbreviations (UWV, RVO, BZK) work. An
+  ambiguous name is an error with candidates. A name that is not found gives an empty result with the nearest names: it
+  may be registered under another name, so try the full official name or `groepeerOp` organisatie before you say a body
+  registered nothing.
 
 ## Gotchas
 
@@ -119,8 +132,10 @@ key, no published rate limit: keep to a few requests per second. Not a documente
 - Filter values match exactly and case-sensitively: `organisation` is an org id (`gm0344`, `pv26`, `mnre1090`, a
   number; a name gives 0 hits), `organisationtype` a key (`gemeente`, `zelfstandig_bestuursorgaan`), `status` and
   `publicationcategory` the exact label. Find keys in `filter_data` (`organisation[].key`, `organisationtype[].key`).
-- `searchtext` is full text over all fields: use `organisation` for a body. Answers are newest registered first
+- `searchtext` is full text over all fields: use `organisation` for a body. When no record has all the words, the answer
+  holds records with similar words, without a sign of it: check that the results contain your words before you use
+  them or their counts. Answers are newest registered first
   (`sort_option` is ignored); `limit` is at most 100. Results are full records of about 12 KB each: keep `limit` low.
 - `organisation` + `include_children` covers only the sub-organisations of a ministry; `relatie_ministerie` (e.g.
   `"Financiën"`) is the related bodies.
-- Texts are HTML strings; the record `url` field is null: build the page URL from the `lars`.
+- Texts are HTML strings; the record `url` field is the body's own page or null: build the register page from the `lars`.
