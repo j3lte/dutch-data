@@ -116,9 +116,18 @@ interface Entry {
   state: State;
 }
 
-/** Every station × decade chunk of the period. */
+/**
+ * False when the chunk lies wholly outside the station's years: the answer would be a header without rows. One year of
+ * margin on both sides, because the history table was probed on two days a year. Unknown history counts as yes.
+ */
+function mayHaveData(s: Station, c: Chunk): boolean {
+  if (s.sinds === null) return true;
+  return Number(c.tot.slice(0, 4)) >= s.sinds - 1 && (s.tot === null || Number(c.van.slice(0, 4)) <= s.tot + 1);
+}
+
+/** Every station × decade chunk of the period that may hold data. */
 function jobsOf(entries: readonly Entry[], chunks: readonly Chunk[]): { entry: Entry; chunk: Chunk }[] {
-  return entries.flatMap((entry) => chunks.map((chunk) => ({ entry, chunk })));
+  return entries.flatMap((entry) => chunks.filter((c) => mayHaveData(entry.station, c)).map((chunk) => ({ entry, chunk })));
 }
 
 const fetchAll = Effect.fn("knmi.summaryFetch")(function* (entries: readonly Entry[], codes: readonly string[], chunks: readonly Chunk[]): Effect.fn.Return<void, Fail, Upstream | Cache> {
