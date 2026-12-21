@@ -4,11 +4,11 @@
  * processes on one CACHE_DIR (the second sees the lease and exits 0). WETTEN_INDEX=off: no automatic builds.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FAKE_UPSTREAM_PRELOAD, spawnMain } from "../support/spawn.ts";
+import { FAKE_UPSTREAM_PRELOAD, SPAWN_RECORDER_PRELOAD, spawnMain } from "../support/spawn.ts";
 
 function record(id: string): string {
   return `<record><recordData><gzd><originalData><overheidbwb:meta>
@@ -133,6 +133,31 @@ describe("dutch-data wetten index (process)", () => {
       expect(r.stderr).toContain(`wetten index unavailable: cannot use ${join(dir, "wetten-index.db")}`);
       expect(r.stderr).not.toContain("another process is building");
       expect(upstream.seen).toBe(before);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  test("a one-shot search starts one marked index child; a marked process starts none", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "dutch-data-wetten-"));
+    const log = join(dir, "children.log");
+    const recorder = join(dir, "recorder.sh");
+    writeFileSync(recorder, `#!/bin/sh\nshift\necho "$DUTCH_DATA_INDEX_CHILD $*" >> "${log}"\n`, { mode: 0o755 });
+    const search = (cache: string, env: Record<string, string> = {}) => {
+      const s = spawnMain(["wetten", "search", "kinderopvang"], { FAKE_UPSTREAM: upstream.url, CACHE_DIR: join(dir, cache), SPAWN_RECORDER: recorder, ...env }, [
+        "--preload",
+        FAKE_UPSTREAM_PRELOAD,
+        "--preload",
+        SPAWN_RECORDER_PRELOAD,
+      ]);
+      s.proc.stdin.end();
+      return finished(s);
+    };
+    try {
+      expect((await search("marked", { DUTCH_DATA_INDEX_CHILD: "1" })).code).toBe(0);
+      expect((await search("plain")).code).toBe(0);
+      for (let i = 0; i < 500 && !existsSync(log); i++) await new Promise((r) => setTimeout(r, 10));
+      expect(readFileSync(log, "utf8")).toBe("1 wetten index --quiet\n");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
