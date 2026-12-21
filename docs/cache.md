@@ -48,7 +48,7 @@ Each source's file has a budget. The budgets add up to 875 MB of stored bodies.
 
 - `CACHE_MAX_MB=N` (a positive whole number) sets all fifteen to N MB instead.
 - `dutch-data cache stats` and the `cache` block of `dutch_data_sources` show each source's `maxMb`.
-- Worst case on disk, wetten index included: about 1.1 GB by default.
+- Worst case on disk, wetten index included: about 1.3 GB by default.
 - With `CACHE_MAX_MB=N`: 15 × N MB plus about 415 MB.
 
 ## Lifetimes
@@ -74,7 +74,7 @@ Each source's file has a budget. The budgets add up to 875 MB of stored bodies.
 | `bekendmakingen_text` | 1 hour | Publication text and metadata; stale at most 1 hour (a stale limit below the TTL cuts the entry's life) |
 | `bekendmakingen` organisation, soort and activiteit lists | 7 days | Facet lists used to resolve and check names (they name no one); stale up to 30 days (the default for a 7-day entry) |
 | `raad_search` results | 15 minutes | Per query, the shaped rows only. Stale at most 1 hour: records can name persons and can be taken down |
-| `raad_document` items | 1 hour | Per item, reduced to what the tool shows. Stale at most 1 hour; an item removed at the source (410) is an error, never answered from the cache |
+| `raad_document` items | 30 minutes | Per item, reduced to what the tool shows. Stale at most 1 hour, so a copy outlives a removal at the source (410, an error) by at most 1 hour |
 | `raad` source list and periods | 1 day | The councils and their oldest dated item; stale up to 30 days |
 | `raad` import status | 1 hour | Stale at most 1 day |
 | Wetten law text | no time limit | Part of the wetten index, bounded by size |

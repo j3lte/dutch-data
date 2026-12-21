@@ -4,7 +4,7 @@ import type { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { dayOfIso } from "./day.ts";
-import { raadGet, STALE, TTL, type RaadError } from "./client.ts";
+import { raadGet, SEARCH_ALLOWED, STALE, TTL, type RaadError } from "./client.ts";
 import { statusNote } from "./freshness.ts";
 import { orgTypeOf, pdfLink } from "./ids.ts";
 import { API, BRON, NOTE_BESLUITEN, NOTE_ESTIMATE, NOTE_OPNAME, NOTE_PAGING_ENDS, NOTE_ZERO_MOTIE, noteBeyond, notePartial, noteZero } from "./notes.ts";
@@ -156,6 +156,11 @@ function emptyNotes(i: SearchInput, org: Organisation | undefined): string[] {
   return [...(org ? [noteZero(org.org.label), NOTE_BESLUITEN] : []), ...(i.soort === "motie" ? [NOTE_ZERO_MOTIE] : [])];
 }
 
+/** A transcript search over every council ends in a 502 for all but rare words or short periods (seen 2026-12-21): no retry. */
+function allowed(i: SearchInput, org: Organisation | undefined): readonly number[] {
+  return i.soort === "opname" && !org ? [...SEARCH_ALLOWED, 502] : SEARCH_ALLOWED;
+}
+
 function notesOf(i: SearchInput, page: Page, org: Organisation | undefined): string[] {
   const notes: string[] = [...(org?.notes ?? [])];
   const fresh = org ? statusNote(org.org, org.status) : undefined;
@@ -189,6 +194,6 @@ export const searchRun = Effect.fn("raad.search")(function* (i: SearchInput): Se
   yield* fromPure(() => validate(i));
   const org = i.organisatie ? yield* resolveOrganisation(i.organisatie) : undefined;
   const url = searchUrl(i, org?.org.key);
-  const page = yield* raadGet(url, { key: `s:${url}`, ttlSeconds: TTL.search, staleSeconds: STALE.search }, shapePage);
+  const page = yield* raadGet(url, { key: `s:${url}`, ttlSeconds: TTL.search, staleSeconds: STALE.search, allowStatus: allowed(i, org) }, shapePage);
   return output(i, page, org);
 });

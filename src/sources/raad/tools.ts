@@ -16,12 +16,12 @@ export const searchTool = defineTool({
     "Search documents of gemeenteraden, Provinciale Staten and waterschappen (OpenBesluitvorming): agendas, raadsvoorstellen, moties, " +
     "minutes, what was said. Newest first; read a hit: raad_document. organisatie names one council (not every council takes part; " +
     "its import status is in the answer). datum = the meeting where it was (last) discussed, not when written. totaal is an estimate; " +
-    "paging ends after about 1 000 hits: slice with van/tot. 'Which councils discussed X' gives a sample, not a list. " +
+    "follow volgende while meer is true, slice long lists with van/tot. 'Which councils discussed X' gives a sample, not a list. " +
     "Published raadsbesluiten/verordeningen: bekendmakingen_search; national parliament: tk_*.",
   parameters: Schema.Struct({
     zoek: optStr('Words (all must occur) or a "quoted phrase" of at most 5 words (slower, costs more); no ~N', { trim: true, min: 1 }),
     organisatie: optStr("One council: 'Utrecht', 'provincie Utrecht', 'waterschap Limburg', 'GM0344'", { trim: true, min: 1 }),
-    soort: optOneOf("opname: what was said (hits are meetings); motie: only councils that register moties", SOORTEN),
+    soort: optOneOf("opname: what was said (hits are meetings), needs organisatie or a short period; motie: only councils that register moties", SOORTEN),
     van: optStr("From date, YYYY-MM-DD; undated items are left out", DAY),
     tot: optStr("Until date, YYYY-MM-DD, inclusive", DAY),
     sorteer: oneOfDefault("relevantie: best match first", SORTEER, "nieuw"),
@@ -59,7 +59,8 @@ export const sourcesTool = defineTool({
   title: "Councils in OpenBesluitvorming",
   description:
     "Which councils take part in OpenBesluitvorming, since when (vanaf), their newest meeting held and how current the import is " +
-    "(status). Check it before concluding nothing was decided. organisatie matches a name or GM code. Not what was decided: raad_search.",
+    "(status). For questions about coverage; not a first step for what a council discussed or decided: raad_search finds the council " +
+    "itself and reports its status. organisatie matches a name or GM code.",
   parameters: Schema.Struct({
     organisatie: optStr("Part of a name, or a GM code: 'Groningen', 'GM0363'", { trim: true, min: 1 }),
     type: optOneOf("Kind of council", TYPES),

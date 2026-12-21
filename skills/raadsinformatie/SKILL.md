@@ -60,7 +60,8 @@ shares the rate limit of these tools).
 ## Workflow
 
 1. Name the council in `organisatie` ("Utrecht", "provincie Utrecht", "waterschap Limburg", "GM0344"). The answer's
-   `organisatie` object shows what it resolved to and the import status. Gemeente beats provincie when a name is shared; say `provincie …` for the Staten.
+   `organisatie` object shows what it resolved to and the import status. Gemeente beats provincie when a name is shared; say
+   `provincie …` for the Staten. There is no need to call `raad_sources` first.
 2. `raad_search` with `zoek` (plain words, all must occur) and, for a period, `van`/`tot`. Newest first.
 3. Read the best hits with `raad_document`: a document gives text in windows (`volgende` is the next `offset`;
    `zoek` lists the passages); a motion gives outcome, `voor`/`tegen` and a count per fractie; a meeting gives its
@@ -73,7 +74,7 @@ shares the rate limit of these tools).
 
 - `datum` is the date of the meeting where the item was (last) discussed, not the date it was written.
 - `totaal` is an estimate when `totaalIsSchatting` is true. `meer` true: page on with `offset` = `volgende`.
-- `soort` is vergadering, document or motie. A recording hit comes back as its meeting; the matching fragment is in the summary.
+- `soort` is vergadering, document or motie. A recording hit comes back as its meeting; the spoken text is in `fragment`.
 - A motion has `voor` and `tegen` only: abstention and absence are not distinguished. Votes per member (`perLid`)
   exist only for councils that publish them; otherwise the answer says so and gives the outcome only.
 - Transcripts are speech recognition without speaker names: not a quote of a named member.
@@ -86,8 +87,9 @@ shares the rate limit of these tools).
 - **Not every council takes part, and freshness differs.** `status` failing means imports fail now: newer documents may
   be missing (check `laatsteImport` and `nieuwsteVergadering`). A discontinued council names its successor. An empty
   result is not "nothing happened".
-- **Paging ends after about 1 000 hits**, also when `totaal` is higher (a note says so). Slice by month with `van`/`tot`, or
-  use rarer words.
+- **Long result lists.** Page on while `meer` is true; for a broad query paging ends somewhere past 1 000 hits, before
+  `totaal` (a note says so). Slice by month with `van`/`tot`, or use rarer words. Pages can overlap: count by unique `id`.
+- **`soort` opname needs `organisatie`** or a period of a few weeks: over every council a transcript search times out.
 - **"Which councils discussed X"** gives a sample of the newest hits across councils, not a complete list. Say so, or
   slice by month and by council.
 - **`soort` motie only for councils that register moties** as entities (mostly iBabs). Elsewhere search documents with
@@ -116,6 +118,7 @@ each quoted word costs 1 more). Cite the entity id and the `sourceUrl`. Full API
 
 - `organization` is a case-sensitive key (`utrecht`, `provincie-utrecht`, `den_haag`), not a name: take it from `/api/sources`.
 - `entityType` is Meeting, Document, Motion or Recording; `sort` is date_desc, date_asc, title_asc or relevance; dates are
-  YYYY-MM-DD and inclusive. Page with `offset` while `hasMore` is true; it ends after about 1 000 hits: slice by date.
+  YYYY-MM-DD and inclusive. Page with `offset` while `hasMore` is true; a broad query ends somewhere past 1 000 hits: slice by date. A
+  Recording search without `organization` often answers 502.
 - Errors are JSON `{code, error, hint}`: branch on `code`; 410 `entity_removed` means taken down, do not look for a copy.
 - Do not extract or compile information about private persons from the documents.

@@ -10,8 +10,9 @@
  * the passthrough.
  *
  * Privacy: these are public records as the council published them; the tools read them one search or one item at a
- * time and extract nothing about persons. An item removed at the source answers 410 and is never served again:
- * searches and entities are cached 15 minutes and 1 hour, with a 1 hour stale limit.
+ * time and extract nothing about persons. An item removed at the source answers 410, an error here. A copy cached
+ * before the removal can be served for at most 1 hour (searches 15 minutes and entities 30 minutes fresh, both up to 1
+ * hour when the source is down).
  */
 import type { Source } from "../../core/tool.ts";
 import { documentTool, searchTool, sourcesTool } from "./tools.ts";

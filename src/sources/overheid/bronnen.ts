@@ -334,7 +334,7 @@ export const BRONNEN: readonly Bron[] = [
       voorbeeld: "https://openbesluitvorming.nl/api/search?query=laadpalen&organization=utrecht · /api/sources?implemented=true (bron-keys) · /api/entities/<entityId> (markdownText, pdfUrl)",
     },
     geverifieerd: "live",
-    let: "Gebruik eerst raad_search, raad_document en raad_sources; overheid_get alleen voor de rest. Gepubliceerde raadsbesluiten en verordeningen (Gemeenteblad): bekendmakingen_*. De oude API api.openraadsinformatie.nl (v0/v1) is offline; openraadsinformatie.nl verwijst naar OpenBesluitvorming. Limiet 60 eenheden/min (zoeken tot 24 rijen = 1 eenheid); 24 resultaten per pagina (offset), totalCount is een schatting; organization-keys zijn hoofdlettergevoelig (utrecht, provincie-utrecht).",
+    let: "Gebruik eerst raad_search, raad_document en raad_sources; overheid_get alleen voor de rest. Gepubliceerde raadsbesluiten en verordeningen (Gemeenteblad): bekendmakingen_*. De oude API api.openraadsinformatie.nl (v0/v1) is offline; openraadsinformatie.nl verwijst naar OpenBesluitvorming. Limiet 60 eenheden/min (zoeken tot 24 rijen = 1 eenheid); limit 1-100 per pagina (standaard 24), verder met offset; totalCount is een schatting; organization-keys zijn hoofdlettergevoelig (utrecht, provincie-utrecht).",
   },
   {
     id: "eerste-kamer",

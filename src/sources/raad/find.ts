@@ -1,17 +1,18 @@
 /** Finding words in a text or a transcript: case and diacritics ignored, positions that map back to the original text. */
-import { norm } from "../../lib/text.ts";
 
 const DIACRITICS = /[\u0300-\u036f]/g;
 const SPACES = /\s+/g;
+const NOT_WORD = /[^\p{L}\p{N}]+/u;
 
-/** Words of a text query, folded, without duplicates. */
+/** Words of a text query, folded, without duplicates; quotes and punctuation separate words (none left: an empty list). */
 export function queryWords(zoek: string): string[] {
-  return [...new Set(norm(zoek).split(" ").filter((w) => w !== ""))];
+  return [...new Set(foldAligned(zoek.normalize("NFC")).split(NOT_WORD).filter((w) => w !== ""))];
 }
 
 /**
  * Lower case and no diacritics, one character out for every character in, so an index in the result is an index in
- * the original (`norm` collapses spaces and drops marks: its indexes do not map back).
+ * the original (`norm` collapses spaces and drops marks: its indexes do not map back). Expects composed (NFC) text,
+ * which entity.ts stores.
  */
 export function foldAligned(s: string): string {
   const out: string[] = [];

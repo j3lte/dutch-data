@@ -62,6 +62,12 @@ describe("resolveOrg", () => {
     ["gemeente Utrecht", "utrecht"],
     ["Gemeente Utrecht", "utrecht"],
     ["provincie Utrecht", "provincie-utrecht"],
+    ["gemeenteraad Utrecht", "utrecht"],
+    ["gemeenteraad van Utrecht", "utrecht"],
+    ["raad van de gemeente Utrecht", "utrecht"],
+    ["Provinciale Staten Utrecht", "provincie-utrecht"],
+    ["Provinciale Staten van Utrecht", "provincie-utrecht"],
+    ["Staten van de provincie Utrecht", "provincie-utrecht"],
     ["Provincie Utrecht", "provincie-utrecht"],
     ["Houten", "houten"],
     ["Amsterdam", "amsterdam"],
@@ -144,7 +150,7 @@ describe("resolveOrg", () => {
 
   test("not found: the closest labels with their keys, and where else to look", () => {
     const e = failure(() => resolve("Utrechtt"));
-    expect(e.message).toContain('"Utrechtt" is not in OpenBesluitvorming');
+    expect(e.message).toContain('no council found under the name "Utrechtt"');
     expect(e.hint).toContain("Closest: ");
     expect(e.hint).toContain("Utrecht (utrecht)");
     expect(e.hint).toContain("raad_sources");
@@ -158,12 +164,64 @@ describe("resolveOrg", () => {
   });
 
   test("an aggregate is not a council", () => {
-    expect(failure(() => resolve("all_ibabs")).message).toContain("not in OpenBesluitvorming");
+    expect(failure(() => resolve("all_ibabs")).message).toContain("no council found");
   });
 
   test("an explicit type with no such council is not found", () => {
-    expect(failure(() => resolve("waterschap Houten")).message).toContain("not in OpenBesluitvorming");
+    expect(failure(() => resolve("waterschap Houten")).message).toContain("no council found");
   });
+});
+
+describe("names that need more than their label", () => {
+  const src = (key: string, label: string, type: string): OrgSource => ({ key, label, type, supplier: null, implemented: true });
+  // keys and labels as the live list has them
+  const REAL = [
+    src("bergen", "Bergen", "gemeente"),
+    src("bergen_nh", "Bergen Nh", "gemeente"),
+    src("nuenen", "Nuenen", "gemeente"),
+    src("rijnland", "Hoogheemraadschap van Rijnland", "waterschap"),
+    src("stichtse_rijnlanden", "Stichtse Rijnlanden", "waterschap"),
+    src("de-dommel", "De Dommel", "waterschap"),
+    src("hunze-en-aa", "Hunze en Aa", "waterschap"),
+    src("hoogheemraadschap_hollands_noorderkwartier", "Hollands Noorderkwartier", "waterschap"),
+  ];
+  const real = (input: string) => resolveOrg(input, REAL, new Map());
+
+  test.each([
+    ["Bergen (NH.)", "bergen_nh"],
+    ["Bergen (NH)", "bergen_nh"],
+    ["gemeente Bergen (NH.)", "bergen_nh"],
+    ["Bergen (L.)", "bergen"],
+    ["Nuenen, Gerwen en Nederwetten", "nuenen"],
+    ["Hunze en Aa's", "hunze-en-aa"],
+    ["waterschap Hunze en Aa's", "hunze-en-aa"],
+    ["HHNK", "hoogheemraadschap_hollands_noorderkwartier"],
+    ["Hoogheemraadschap De Stichtse Rijnlanden", "stichtse_rijnlanden"],
+    ["Hoogheemraadschap van Rijnland", "rijnland"],
+    ["waterschap De Dommel", "de-dommel"],
+    ["De Dommel", "de-dommel"],
+  ])("%s -> %s, without a note", (input, key) => {
+    expect(real(input)).toMatchObject({ org: { key }, notes: [] });
+  });
+
+  test("Bergen alone names the other Bergen, as a name and as a key", () => {
+    for (const input of ["Bergen", "bergen", "gemeente Bergen"]) {
+      expect(real(input).org.key).toBe("bergen");
+      expect(real(input).notes.join()).toContain("bergen_nh");
+    }
+  });
+
+  test("raad_sources lists only the Bergen that was named", () => {
+    expect(filterByName("Bergen (NH.)", REAL, new Map()).map((s) => s.key)).toEqual(["bergen_nh"]);
+    expect(filterByName("Bergen", REAL, new Map()).map((s) => s.key)).toEqual(["bergen", "bergen_nh"]);
+  });
+});
+
+test("an exact key that is also a shared name keeps its council and names the others", () => {
+  const r = resolve("groningen");
+  expect(r.org.key).toBe("groningen");
+  expect(r.notes.join()).toContain("provincie_groningen");
+  expect(resolve("provincie_groningen").notes).toEqual([]);
 });
 
 describe("pickBest", () => {
@@ -204,6 +262,7 @@ describe("filterByName (raad_sources)", () => {
     ["amsterdam", ["amsterdam", "amsterdam_centrum", "amsterdam_noord", "amsterdam_weesp"]],
     ["den haag", ["den_haag"]],
     ["xyzxyz", []],
+    ["!!", []],
   ])("%s", (input, expected) => {
     expect(keys(input)).toEqual(expected);
   });

@@ -4,7 +4,7 @@ import type { Cache } from "../../core/cache/cache.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { RaadError } from "./client.ts";
 import { BRON, NOTE_AFTER_IMPORT, NOTE_FAILING, NOTE_VANAF } from "./notes.ts";
-import { filterByName, loadSince, loadSources, loadStatus, statusByKey, type OrgSource, type Since, type StatusRow } from "./orgs.ts";
+import { filterByName, loadSince, loadSources, loadStatus, notFoundHint, statusByKey, type OrgSource, type Since, type StatusRow } from "./orgs.ts";
 
 type Obj = Record<string, unknown>;
 
@@ -87,7 +87,7 @@ function notesOf(rows: readonly Row[], total: number, since: Since): string[] {
   const notes: string[] = [];
   if (rows.some((r) => r.status === "failing")) notes.push(NOTE_FAILING);
   if (rows.some((r) => r.laatsteImport)) notes.push(NOTE_AFTER_IMPORT);
-  if (Object.keys(since).length > 0) notes.push(NOTE_VANAF);
+  if (rows.some((r) => since[r.key] !== undefined)) notes.push(NOTE_VANAF);
   if (rows.length < total) notes.push(`Showing ${rows.length} of ${total}: narrow with organisatie, type or status, or raise limit.`);
   return notes;
 }
@@ -105,6 +105,7 @@ export const sourcesRun = Effect.fn("raad.sources")(function* (i: SourcesInput):
   const since: Since = Result.isSuccess(sinceResult) ? sinceResult.success : {};
   const rows = list.slice(0, i.limit).map((o) => toRow(o, status.get(o.key), since));
   const notes = notesOf(rows, list.length, since);
+  if (i.organisatie && named.length === 0) notes.push(`No council found under the name "${i.organisatie}". ${notFoundHint(i.organisatie, sources)}`);
   return {
     aantal: list.length,
     perStatus: countStates(list, status),

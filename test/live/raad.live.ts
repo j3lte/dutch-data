@@ -1,7 +1,7 @@
 /**
  * Live smoke tests against openbesluitvorming.nl. Network, 60 requests a minute for everyone.
- * `CACHE_DIR=$(mktemp -d) bun run test:live raad [case]`. Six requests in total: sources, status and dcat (one `raad_sources`
- * call), one search, then the motion and its meeting.
+ * `CACHE_DIR=$(mktemp -d) bun run test:live raad [case]`. Seven requests in total: sources, status and dcat (one `raad_sources`
+ * call), a search, a transcript search in one council, then the motion and its meeting.
  */
 import { callTool } from "../support/call-tool.ts";
 import { assert, type LiveCase } from "./index.ts";
@@ -40,6 +40,15 @@ export const cases: LiveCase[] = [
       assert(doc !== undefined, "no document hit");
       assert(String(doc.pdf).startsWith("https://openbesluitvorming.nl/api/entities/document%3A"), `pdf ${String(doc.pdf)}`);
       assert(/^\d{4}-\d{2}-\d{2}$/.test(String(doc.datum)), `datum ${String(doc.datum)}`);
+    },
+  },
+  {
+    name: "search: what was said in one council",
+    async run() {
+      const out = await obj("raad_search", { zoek: "rondweg", soort: "opname", organisatie: "Putten", limit: 5 });
+      const rows = out.resultaten as Row[];
+      assert(rows.length > 0, "no transcript hits");
+      assert(rows.every((r) => String(r.id).startsWith("meeting:")), `ids ${rows.map((r) => String(r.id)).join()}`);
     },
   },
   {

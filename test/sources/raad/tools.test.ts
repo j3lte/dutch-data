@@ -97,10 +97,10 @@ describe("raad_search", () => {
     expect(String(rows[0]?.pdf)).toBe("https://openbesluitvorming.nl/api/entities/document%3Aibabs%3Agemeente%3Autrecht%3Ac6a97ddf-4e5b-4dfd-b54b-7afaecfcdfd4/pdf");
     const notes = (r.notes as string[]).join("\n");
     expect(notes).toContain("provincie-utrecht");
-    expect(notes).toContain("Imports failing since");
+    expect(notes).toContain("Imports are failing (last success 2026-12-10)");
     expect(notes).toContain("Page on with offset = volgende while meer is true");
     expect(r).not.toHaveProperty("bereikbaar");
-    expect(notes).toContain("first 40 of 220 pages");
+    expect(notes).toContain("(here 40 of 220)");
     expect(String(r.bron)).toContain("openbesluitvorming.nl");
     expect(String(r.bron)).toContain("CC0");
   });
@@ -163,7 +163,7 @@ describe("raad_search", () => {
 
   test.each([
     ["Landgraaf", "Also matches: Landgraaf (iBabs)", undefined],
-    ["Weesp", "merged into Amsterdam; later material: organisatie amsterdam", undefined],
+    ["Weesp", "merged on 2022-03-24 into Amsterdam; later material: organisatie amsterdam", undefined],
     ["Aa en Hunze", "No longer imported; older material only.", undefined],
     ["Groningen", "provincie_groningen", undefined],
   ])("the council note for %s", async (organisatie, expected) => {
@@ -245,6 +245,52 @@ describe("raad_search", () => {
     expect(out.text).toContain("fewer or rarer words");
     // default settings (with retries) still ask once
     expect(searchCalls(seen)).toHaveLength(1);
+  });
+
+  test("opname over every council, 502: one request, the hint says to name a council; with a council a 502 stays a source failure", async () => {
+    const seen: URL[] = [];
+    const route = raadRoute((u) => (u.pathname === "/api/search" ? text("Bad Gateway", 502) : undefined), seen);
+    const wide = await runDriven(viaRunner(searchTool, { zoek: "stikstof", soort: "opname" }), { route });
+    expect(wide.isError).toBe(true);
+    expect(wide.text).toContain("Name one council in organisatie");
+    expect(searchCalls(seen)).toHaveLength(1);
+    const one = await search({ zoek: "stikstof", soort: "opname", organisatie: "Houten" }, route);
+    expect(one.isError).toBe(true);
+    expect(one.text).toContain("502");
+    expect(one.text).not.toContain("Name one council");
+  });
+
+  test("searches the API gives up on do not open the cutoff: the next search is still asked", async () => {
+    let busy = true;
+    const seen: URL[] = [];
+    const route = raadRoute((u) => (u.pathname === "/api/search" && busy ? errorBody("error-search-busy.json", 503) : undefined), seen);
+    const last = await runDriven(
+      Effect.gen(function* () {
+        for (let n = 0; n < 12; n++) yield* viaRunner(searchTool, { zoek: `"druk ${n}"` });
+        busy = false;
+        return yield* viaRunner(searchTool, { zoek: "warmtenet" });
+      }),
+      { route },
+    );
+    expect(last.isError).toBe(false);
+    expect(searchCalls(seen)).toHaveLength(13);
+  });
+
+  test("search_busy with a stored answer under an hour old: that answer", async () => {
+    let busy = false;
+    const route = raadRoute((u) => (u.pathname === "/api/search" && busy ? errorBody("error-search-busy.json", 503) : undefined));
+    const [first, second] = await runDriven(
+      Effect.gen(function* () {
+        const a = yield* viaRunner(searchTool, { zoek: '"warmtenet utrecht"' });
+        yield* TestClock.adjust("20 minutes");
+        busy = true;
+        return [a, yield* viaRunner(searchTool, { zoek: '"warmtenet utrecht"' })] as const;
+      }),
+      { route },
+    );
+    expect(second.isError).toBe(false);
+    expect(second.text).toBe(first.text);
+    expect(second.stale.length).toBeGreaterThan(0);
   });
 
   test("500 is an error naming the source", async () => {
@@ -360,6 +406,14 @@ describe("raad_sources", () => {
     expect(data.aantal).toBe(keys.length);
   });
 
+  test("no row for a name: the closest names and where else to look, no note about rows that are not there", async () => {
+    const notes = ((await sources({ organisatie: "Utrechtt" })).data.notes as string[]).join("\n");
+    expect(notes).toContain('No council found under the name "Utrechtt"');
+    expect(notes).toContain("Utrecht (utrecht)");
+    expect(notes).toContain("bekendmakingen_search");
+    expect(notes).not.toContain("vanaf is the oldest");
+  });
+
   test("limit cuts the rows, not the totals, and says so", async () => {
     const { data } = await sources({ limit: 3 });
     expect(data.bronnen).toHaveLength(3);
@@ -394,7 +448,7 @@ describe("raad_sources", () => {
   });
 
   test("the sources list is stored for a day, the status list for an hour", async () => {
-    let calls = { sources: 0, status: 0 };
+    const calls = { sources: 0, status: 0 };
     const route = raadRoute((u) => {
       if (u.pathname === "/api/sources") calls.sources++;
       if (u.pathname === "/api/status") calls.status++;
@@ -409,12 +463,21 @@ describe("raad_sources", () => {
       { route },
     );
     expect(calls).toEqual({ sources: 1, status: 2 });
-    calls = { sources: 0, status: 0 };
   });
 
-  test("the fixture sources decode like the live list (a key the tool shows is a key the search accepts)", () => {
-    const keys = (fixture<{ sources: { key: string }[] }>("sources.json")).sources.map((s) => s.key);
-    expect(keys).toContain("utrecht");
+  test("every key the tool shows is one raad_search accepts, unchanged", async () => {
+    const seen: URL[] = [];
+    const route = raadRoute(() => undefined, seen);
+    const keys = await runDriven(
+      Effect.gen(function* () {
+        const shown = (JSON.parse((yield* viaRunner(sourcesTool, {})).text) as { bronnen: { key: string }[] }).bronnen.map((r) => r.key);
+        for (const organisatie of shown) yield* viaRunner(searchTool, { organisatie });
+        return shown;
+      }),
+      { route },
+    );
+    expect(keys).toHaveLength(19);
+    expect(searchCalls(seen).map((u) => u.searchParams.get("organization"))).toEqual(keys);
   });
 });
 

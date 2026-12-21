@@ -140,10 +140,21 @@ export function statusByKey(rows: readonly StatusRow[]): Map<string, StatusRow> 
 // ---------------------------------------------------------------------------------------------------------------
 // Resolution
 
-const TYPE_PREFIX = /^(gemeente|provincie|waterschap|hoogheemraadschap)\s+(?:van\s+)?(\S.*)$/i;
-const TYPE_WORD = /^(?:provincie|waterschap|hoogheemraadschap)(?:\s+van)?\s+/i;
+const TYPE_PREFIX = /^(gemeenteraad|gemeente|raad|provinciale staten|staten|provincie|waterschap|hoogheemraadschap|wetterskip)\s+(?:van\s+)?(?:(?:de\s+)?(?:gemeente|provincie)\s+)?(\S.*)$/i;
+const TYPE_WORD = /^(?:provincie|waterschap|hoogheemraadschap|wetterskip)(?:\s+van)?\s+/i;
+const ARTICLE = /^de\s+/i;
 const GM_CODE = /^(GM|PV|WS)\d+$/i;
-const PREFIX_TYPE: Readonly<Record<string, string>> = { gemeente: "gemeente", provincie: "provincie", waterschap: "waterschap", hoogheemraadschap: "waterschap" };
+const PREFIX_TYPE: Readonly<Record<string, string>> = {
+  gemeente: "gemeente",
+  gemeenteraad: "gemeente",
+  raad: "gemeente",
+  provincie: "provincie",
+  staten: "provincie",
+  "provinciale staten": "provincie",
+  waterschap: "waterschap",
+  hoogheemraadschap: "waterschap",
+  wetterskip: "waterschap",
+};
 const TYPE_ORDER: Readonly<Record<string, number>> = { gemeente: 0, provincie: 1, waterschap: 2 };
 const OTHER_TYPE = 3;
 const MAX_ALSO = 3;
@@ -157,8 +168,14 @@ const ALIASES: ReadonlyMap<string, string> = new Map(Object.entries({
   bergenl: "bergen",
   bergenlimburg: "bergen",
   kaagenbraassem: "kaag_en_brasssem",
-  fryslan: "fryslan",
+  nuenengerwenennederwetten: "nuenen",
+  hunzeenaas: "hunze-en-aa",
+  hhnk: "hoogheemraadschap_hollands_noorderkwartier",
+  hdsr: "stichtse_rijnlanden",
 }));
+
+/** Names two councils go by although only one label shows it: Bergen in Limburg and Bergen in Noord-Holland. */
+const SHARED: ReadonlyMap<string, readonly string[]> = new Map([["bergen", ["bergen", "bergen_nh"]]]);
 
 /** Every spelling of a source's name: label, label without "(iBabs)" and alias, key, and each without a type word. */
 export function nameVariants(s: OrgSource): string[] {
@@ -188,13 +205,33 @@ function splitPrefix(input: string): Wanted {
   return m ? { name: (m[2] as string).trim(), type: PREFIX_TYPE[(m[1] as string).toLowerCase()] } : { name: input, type: undefined };
 }
 
-/** The sources a name stands for (several when the label is shared), the type prefix applied. */
+/** The folded spellings to try, best first: as given, without the article, then the common name (no parentheses). */
+function spellings(name: string): string[] {
+  const bare = name.replace(ARTICLE, "");
+  return [...new Set([fold(name), fold(bare), fold(base(name)), fold(base(bare))])].filter((v) => v !== "");
+}
+
+function byKeys(keys: readonly string[], sources: readonly OrgSource[]): OrgSource[] {
+  return sources.filter((s) => keys.includes(s.key));
+}
+
+/** The sources one folded spelling stands for: an alias names one, a shared name two, else what the labels say. */
+function bySpelling(v: string, sources: readonly OrgSource[], index: ReadonlyMap<string, OrgSource[]>): OrgSource[] {
+  const alias = ALIASES.get(v);
+  if (alias) return byKeys([alias], sources);
+  return [...new Set([...(index.get(v) ?? []), ...byKeys(SHARED.get(v) ?? [], sources)])];
+}
+
+/**
+ * The sources a name stands for (several when the label is shared), the type prefix applied. The first spelling that
+ * matches wins, so the official "Bergen (NH.)" is not read as "Bergen".
+ */
 function matchName(w: Wanted, sources: readonly OrgSource[], index: ReadonlyMap<string, OrgSource[]>): OrgSource[] {
-  const found = new Set<OrgSource>();
-  for (const v of [fold(w.name), fold(base(w.name))]) for (const s of index.get(v) ?? []) found.add(s);
-  const alias = ALIASES.get(fold(w.name));
-  if (alias) for (const s of sources) if (s.key === alias) found.add(s);
-  return [...found].filter((s) => w.type === undefined || s.type === w.type);
+  for (const v of spellings(w.name)) {
+    const found = bySpelling(v, sources, index).filter((s) => w.type === undefined || s.type === w.type);
+    if (found.length > 0) return found;
+  }
+  return [];
 }
 
 function typeRank(s: OrgSource): number {
@@ -256,11 +293,16 @@ function resolveCode(code: string, sources: readonly OrgSource[], status: Readon
   return { org, notes: alsoNote(pool.filter((s) => s !== org)) };
 }
 
-function notFound(input: string, sources: readonly OrgSource[]): ToolInputError {
+/** What to try for a name that matches no council: the closest labels with their keys, and where else to look. */
+export function notFoundHint(input: string, sources: readonly OrgSource[]): string {
   const labels = new Map<string, OrgSource>();
   for (const s of sources) if (!labels.has(s.label)) labels.set(s.label, s);
   const near = closest(input, [...labels.keys()]).map((l) => `${l} (${(labels.get(l) as OrgSource).key})`);
-  return inputError(`"${input}" is not in OpenBesluitvorming`, `${near.length ? `Closest: ${near.join(", ")}. ` : ""}${HINT_SOURCES}`);
+  return `${near.length ? `Closest: ${near.join(", ")}. ` : ""}${HINT_SOURCES}`;
+}
+
+function notFound(input: string, sources: readonly OrgSource[]): ToolInputError {
+  return inputError(`no council found under the name "${input}"`, notFoundHint(input, sources));
 }
 
 /**
@@ -270,7 +312,8 @@ function notFound(input: string, sources: readonly OrgSource[]): ToolInputError 
 export function resolveOrg(input: string, sources: readonly OrgSource[], status: ReadonlyMap<string, StatusRow>): Resolved {
   const t = input.trim();
   const exact = sources.find((s) => s.key === t);
-  if (exact) return { org: exact, notes: [] };
+  // a lower-case name is often a key too ("groningen"): the others that go by that name are still worth a note
+  if (exact) return { org: exact, notes: alsoNote(matchName({ name: t, type: undefined }, sources, indexNames(sources)).filter((s) => s !== exact)) };
   if (GM_CODE.test(t)) return resolveCode(t.toUpperCase(), sources, status);
   const wanted = splitPrefix(t);
   const pool = matchName(wanted, sources, indexNames(sources));
@@ -283,9 +326,11 @@ export function filterByName(input: string, sources: readonly OrgSource[], statu
   const t = input.trim();
   if (GM_CODE.test(t)) return sources.filter((s) => status.get(s.key)?.cbsId === t.toUpperCase());
   const wanted = splitPrefix(t);
-  const needle = fold(base(wanted.name)) || fold(wanted.name);
-  const alias = ALIASES.get(fold(wanted.name));
-  return sources.filter((s) => (wanted.type === undefined || s.type === wanted.type) && (s.key === alias || nameVariants(s).some((v) => v.includes(needle))));
+  const needles = spellings(wanted.name);
+  // an alias is a whole name ("Bergen (NH.)"): it lists that council, not everything that holds a part of it
+  const alias = needles.map((n) => ALIASES.get(n)).find((k) => k !== undefined);
+  const matches = (s: OrgSource): boolean => (alias ? s.key === alias : nameVariants(s).some((v) => needles.some((n) => v.includes(n))));
+  return sources.filter((s) => (wanted.type === undefined || s.type === wanted.type) && matches(s));
 }
 
 export interface Organisation extends Resolved {

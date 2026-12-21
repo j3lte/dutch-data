@@ -75,8 +75,8 @@ describe("raad_document: document", () => {
       const { data } = await read(input, long);
       expect((data.notes as string[]).join("\n")).toContain("first 40 pages");
     }
-    const { data } = await read({ id: IDS.document, zoek: "onvindbaar" });
-    expect((data.notes as string[]).join("\n")).not.toContain("40 pages");
+    const { data } = await read({ id: IDS.document, max: 500 });
+    expect(((data.notes as string[] | undefined) ?? []).join("\n")).not.toContain("40 pages");
   });
 
   test("fields, the stable pdf link, the source link and the first window", async () => {
@@ -129,13 +129,29 @@ describe("raad_document: document", () => {
   test("zoek without a match says so; a long text with many matches stops at 10 and says so", async () => {
     const none = (await read({ id: IDS.document, zoek: "zeppelin" })).data;
     expect(none.treffers).toEqual([]);
-    expect((none.notes as string[]).join("\n")).toContain("No passage contains all words");
+    expect((none.notes as string[]).join("\n")).toContain("No passage in the extracted text (at most about the first 40 pages) contains all words");
     const route = edited("entity-document.json", (e) => {
       e.markdownText = Array.from({ length: 14 }, (_, i) => `Alinea ${i} over het warmtenet. ${"vulling ".repeat(80)}`).join("\n");
     });
     const many = (await read({ id: IDS.document, zoek: "warmtenet" }, route)).data;
     expect(many.treffers).toHaveLength(10);
     expect((many.notes as string[]).join("\n")).toContain("More than 10 passages");
+  });
+
+  test("zoek together with offset, zoek without a word, and an offset past the end each say so", async () => {
+    const notes = async (input: Obj): Promise<string> => (((await read({ id: IDS.document, ...input })).data.notes as string[] | undefined) ?? []).join("\n");
+    expect(await notes({ zoek: "warmtenet", offset: 100 })).toContain("zoek is not used together with offset");
+    expect(await notes({ zoek: "!!" })).toContain("no letters or digits");
+    expect(await notes({ offset: 9_000_000 })).toContain("offset 9000000 is past the end of the text (");
+    expect(await notes({ offset: 100 })).toBe("");
+  });
+
+  test("decomposed text (a letter and a separate accent) is found, and the offset reads there", async () => {
+    const route = edited("entity-document.json", (e) => void (e.markdownText = `${"cafe\u0301 ".repeat(200)}een coo\u0308rdinator voor de wijk`));
+    const hits = (await read({ id: IDS.document, zoek: "coördinator" }, route)).data.treffers as { offset: number }[];
+    expect(hits).toHaveLength(1);
+    const { tekst } = (await read({ id: IDS.document, offset: hits[0]?.offset, max: 500 }, route)).data;
+    expect(String(tekst)).toContain("coördinator");
   });
 
   test("a document without text points to the pdf; one without a pdf has no link", async () => {
@@ -220,8 +236,14 @@ describe("raad_document: motion", () => {
     expect(data.documentId).toBeNull();
     expect(data.pdf).toBeNull();
     const notes = (data.notes as string[]).join("\n");
-    expect(notes).toContain("This council publishes no per-member votes: only the outcome.");
-    expect(notes).toContain("no attachment text");
+    expect(notes).toContain("No per-member votes are published for this motion");
+    expect(notes).toContain("This motion has no attachment");
+  });
+
+  test("an attachment without extracted text points to its pdf", async () => {
+    const { data } = await read({ id: IDS.motion }, edited("entity-motion.json", (e) => void delete e.markdownText));
+    expect(data.pdf).toStartWith("https://openbesluitvorming.nl/api/entities/");
+    expect((data.notes as string[]).join("\n")).toContain("The attachment has no extracted text (perhaps a scan): the pdf link has the original.");
   });
 
   test("zoek works on the attachment text", async () => {
@@ -300,15 +322,22 @@ describe("raad_document: meeting", () => {
       }));
       (e.recordings as { segments: Obj[] }[])[0]!.segments = Array.from({ length: 30 }, (_, i) => ({ start_seconds: i * 60, text: `Over de rondweg, deel ${i}.` }));
     });
-    const { data } = await read({ id: IDS.meetingPutten, zoek: "rondweg" }, route);
+    const { data } = await read({ id: IDS.meetingPutten }, route);
     const agenda = data.agenda as { documenten: unknown[] }[];
     expect(agenda).toHaveLength(60);
     expect(agenda[0]?.documenten).toHaveLength(10);
-    expect(data.fragmenten).toHaveLength(20);
     const notes = (data.notes as string[]).join("\n");
     expect(notes).toContain("Agenda cut to the first 60 of 75 items.");
     expect(notes).toContain("more than 10 documents");
-    expect(notes).toContain("30 moments match: showing the first 20");
+    // a transcript search answers with the moments, not the agenda
+    const searched = (await read({ id: IDS.meetingPutten, zoek: "rondweg" }, route)).data;
+    expect(searched.fragmenten).toHaveLength(20);
+    expect(searched).not.toHaveProperty("agenda");
+    expect(searched).not.toHaveProperty("moties");
+    const searchedNotes = (searched.notes as string[]).join("\n");
+    expect(searchedNotes).toContain("30 moments match: showing the first 20");
+    expect(searchedNotes).toContain("agenda and moties are left out");
+    expect(searchedNotes).not.toContain("Agenda cut");
   });
 
   test("a huge meeting is bounded as a whole, with a note", async () => {
@@ -403,17 +432,18 @@ describe("raad_document: errors and caching", () => {
     expect(entityCalls(seen)).toHaveLength(3);
   });
 
-  test("the stored copy is never served past an hour, even when the source is down: a removal must reach the model", async () => {
+  test("the source down: the stored copy answers up to an hour after it was read, never later (a removal must reach the model)", async () => {
     let down = false;
     const route = raadRoute((u) => (down && u.pathname.startsWith("/api/entities/") ? text("down", 500) : undefined));
     const result = await runDriven(
       noRetry(
         Effect.gen(function* () {
           const first = yield* viaRunner(documentTool, { id: IDS.document });
-          yield* TestClock.adjust("30 minutes");
+          // past the 30 minutes it is fresh, so the source is asked and fails
+          yield* TestClock.adjust("45 minutes");
           down = true;
           const within = yield* viaRunner(documentTool, { id: IDS.document });
-          yield* TestClock.adjust("90 minutes");
+          yield* TestClock.adjust("16 minutes");
           const gone = yield* viaRunner(documentTool, { id: IDS.document });
           return { first, within, gone };
         }),

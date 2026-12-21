@@ -18,7 +18,9 @@ describe("perFractie", () => {
 describe("text search", () => {
   test("queryWords folds, splits and drops repeats", () => {
     expect(queryWords("  Warmtenet  ÉÉN warmtenet ")).toEqual(["warmtenet", "een"]);
-    expect(queryWords("!!")).toEqual(["!!"]);
+    expect(queryWords('"sociale huur", Oud-West')).toEqual(["sociale", "huur", "oud", "west"]);
+    expect(queryWords("!!")).toEqual([]);
+    expect(queryWords("cafe\u0301")).toEqual(["cafe"]);
   });
 
   test("foldAligned keeps every index", () => {

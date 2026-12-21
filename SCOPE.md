@@ -19,7 +19,7 @@ judged against the bar below. Issues track changes to the tools, skills and serv
     private party (Ontola). The documents are official records that gemeenten, provincies and waterschappen publish in
     their own council information systems; OpenBesluitvorming collects them behind one documented API. CC0 covers the
     metadata and the extracted text, the documents remain the public body's. Every result names the operator, and
-    `raad_document` links to the official version.
+    `raad_document` links to the official version when the source gives its address.
 - **Read-only and public.** Tools only read. No tool writes, submits or changes data upstream, and none exposes
   arbitrary SQL.
 - **No keys by default.** The built-in sources need no account. An API that needs a key gets its own source and

@@ -104,20 +104,31 @@ describe("fetchEntity", () => {
     expect(calls.n).toBe(3);
   });
 
-  test("entities have a 1 hour stale limit: a 500 after 90 minutes is an error, after 30 minutes the stored answer", async () => {
+  test("entities are fresh for 30 minutes and kept for 1 hour: a 500 after 45 minutes gives the stored answer, after 90 an error", async () => {
     const calls = { n: 0 };
     const route = entityRoute((n) => (n === 1 ? json({ title: "stored" }) : text("down", 500)), calls);
     const result = await runDriven(
       noRetry(
         Effect.gen(function* () {
           yield* fetchEntity(ID, pick);
-          yield* TestClock.adjust("90 minutes");
-          return yield* Effect.flip(fetchEntity(ID, pick));
+          yield* TestClock.adjust("45 minutes");
+          const stored = yield* fetchEntity(ID, pick);
+          yield* TestClock.adjust("45 minutes");
+          return { stored, late: yield* Effect.flip(fetchEntity(ID, pick)) };
         }),
       ),
       { route },
     );
-    expect(result).toBeInstanceOf(UpstreamError);
+    expect(result.stored).toEqual({ title: "stored" });
+    expect(result.late).toBeInstanceOf(UpstreamError);
+    expect(calls.n).toBe(3);
+  });
+
+  test("503 and 504 on an item are retried like any other failure", async () => {
+    const calls = { n: 0 };
+    const route = entityRoute((n) => (n === 1 ? text("busy", 503) : json({ title: "ok" })), calls);
+    expect(await runDriven(quickRetry(fetchEntity(ID, pick)), { route })).toEqual({ title: "ok" });
+    expect(calls.n).toBe(2);
   });
 });
 

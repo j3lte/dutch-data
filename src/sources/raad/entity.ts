@@ -77,6 +77,11 @@ function str(v: unknown): string | null {
   return typeof v === "string" && v !== "" ? v : null;
 }
 
+/** Text to search in: composed characters, so folding keeps its positions (find.ts). */
+function text(v: unknown): string {
+  return (str(v) ?? "").normalize("NFC");
+}
+
 function num(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
@@ -152,7 +157,7 @@ function stemmen(votes: readonly Obj[]): Stem[] {
 }
 
 function shapeDocument(r: Obj, meta: Meta): Shaped {
-  return { kind: "document", meta, pdf: str(r.downloadUrl) || str(r.pdfUrl) ? pdfLink(meta.id) : null, text: str(r.markdownText) ?? "" };
+  return { kind: "document", meta, pdf: str(r.downloadUrl) || str(r.pdfUrl) ? pdfLink(meta.id) : null, text: text(r.markdownText) };
 }
 
 function shapeMotion(r: Obj, meta: Meta): Shaped {
@@ -166,7 +171,7 @@ function shapeMotion(r: Obj, meta: Meta): Shaped {
     stemmen: stemmen(votes),
     documentId: doc,
     pdf: doc ? pdfLink(doc) : null,
-    text: str(r.markdownText) ?? "",
+    text: text(r.markdownText),
   };
 }
 
@@ -191,7 +196,7 @@ function opname(r: Obj): Opname {
 }
 
 function segmentsOf(recordings: readonly Obj[]): Segment[] {
-  return recordings.flatMap((r) => list(r.segments).flatMap((s) => (str(s.text) ? [{ opname: str(r.id) ?? "", s: num(s.start_seconds) ?? 0, t: str(s.text) as string }] : [])));
+  return recordings.flatMap((r) => list(r.segments).flatMap((s) => (str(s.text) ? [{ opname: str(r.id) ?? "", s: num(s.start_seconds) ?? 0, t: text(s.text) }] : [])));
 }
 
 function shapeMeeting(r: Obj, meta: Meta): Shaped {

@@ -14,7 +14,7 @@ export const NOTE_AFTER_IMPORT = "After laatsteImport, documents and minutes may
 
 export const HINT_SOURCES = "Not every council takes part (raad_sources lists them). Published raadsbesluiten and verordeningen: bekendmakingen_search with organisatie.";
 
-export const NOTE_ESTIMATE = "totaal is an estimate. Page on with offset = volgende while meer is true; paging ends after about 1 000 hits: slice with van/tot for the rest.";
+export const NOTE_ESTIMATE = "totaal is an estimate. Page on with offset = volgende while meer is true; a long list can end before totaal (somewhere past 1 000 hits): slice with van/tot for the rest.";
 export const NOTE_PAGING_ENDS = "Paging ends here, but more matches exist (totaal, an estimate): slice with van/tot to reach them.";
 
 export function noteBeyond(offset: number): string {
@@ -22,7 +22,7 @@ export function noteBeyond(offset: number): string {
 }
 
 export function notePartial(pages: number, of: number): string {
-  return `Search covers only the first ${pages} of ${of} pages of long documents; the pdf link has all pages.`;
+  return `Only the first pages of a long document are searched (here ${pages} of ${of}); the pdf link has all pages.`;
 }
 
 export function noteZero(naam: string): string {

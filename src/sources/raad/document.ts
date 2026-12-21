@@ -41,7 +41,10 @@ const NOTE_ASR = "Transcripts are speech recognition, no speaker names: not a qu
  */
 const LONG_TEXT = 50_000;
 const NOTE_CUT_TEXT = "Only about the first 40 pages of a document are extracted: a longer document continues in the pdf, and zoek does not see that part.";
-const NOTE_NO_VOTES = "This council publishes no per-member votes: only the outcome.";
+const NOTE_NO_VOTES = "No per-member votes are published for this motion (withdrawn, passed without a roll call, or not registered).";
+const NOTE_NO_WORDS = "zoek holds no letters or digits: nothing was searched.";
+const NOTE_ZOEK_OFFSET = "zoek is not used together with offset: this is the text from offset on.";
+const NOTE_ONLY_TRANSCRIPT = "agenda and moties are left out when zoek searches the transcripts: call without zoek for them.";
 const NOTE_VOTES = "voor/tegen only: abstention and absence are not distinguished.";
 
 function head(m: Meta): Obj {
@@ -52,16 +55,25 @@ function longNotes(text: string): string[] {
   return text.length >= LONG_TEXT ? [NOTE_CUT_TEXT] : [];
 }
 
+/** The text from `offset` (default the start), with what is odd about the request. */
+function windowPart(text: string, i: DocumentInput): Part {
+  const offset = i.offset ?? 0;
+  const notes = longNotes(text);
+  if (i.zoek) notes.unshift(i.offset === undefined ? NOTE_NO_WORDS : NOTE_ZOEK_OFFSET);
+  if (offset >= text.length) notes.unshift(`offset ${offset} is past the end of the text (${text.length} characters).`);
+  return { fields: textWindow(text, i.max, i.offset), notes };
+}
+
 /** The text of a document or attachment: a window, or with zoek (and no offset) the passages that hold the words. */
 function textPart(text: string, i: DocumentInput, none: string): Part {
   if (text === "") return { fields: {}, notes: [none] };
   const words = i.zoek && i.offset === undefined ? queryWords(i.zoek) : [];
-  if (words.length === 0) return { fields: textWindow(text, i.max, i.offset), notes: longNotes(text) };
+  if (words.length === 0) return windowPart(text, i);
   const found = findPassages(text, words, MAX_TREFFERS);
   const notes = longNotes(text);
   if (found.more) notes.push(`More than ${MAX_TREFFERS} passages match: showing the first ${MAX_TREFFERS}. Narrow zoek, or read on with offset.`);
   if (found.scattered) notes.push("All words occur, but never close together in one passage: search with fewer words.");
-  if (found.passages.length === 0 && !found.scattered) notes.push("No passage contains all words (case and accents are ignored).");
+  if (found.passages.length === 0 && !found.scattered) notes.push("No passage in the extracted text (at most about the first 40 pages) contains all words; case and accents are ignored.");
   return { fields: { tekens: text.length, treffers: found.passages }, notes };
 }
 
@@ -77,7 +89,7 @@ function motionNotes(s: Extract<Shaped, { kind: "motion" }>, i: DocumentInput): 
 
 function motionPart(s: Extract<Shaped, { kind: "motion" }>, i: DocumentInput): Part {
   const { stemverklaring, ...rest } = s.motie;
-  const text = textPart(s.text, i, "This motion has no attachment text: the outcome and votes above are all that is published.");
+  const text = textPart(s.text, i, s.documentId ? "The attachment has no extracted text (perhaps a scan): the pdf link has the original." : "This motion has no attachment: the outcome and votes above are all that is published here.");
   return {
     fields: {
       ...head(s.meta),
@@ -108,7 +120,7 @@ function fragmenten(s: Extract<Shaped, { kind: "meeting" }>, zoek: string, notes
     return {};
   }
   if (s.segments.length === 0 || words.length === 0) {
-    if (s.segments.length === 0) notes.push("The recordings of this meeting have no transcript.");
+    notes.push(s.segments.length === 0 ? "The recordings of this meeting have no transcript." : NOTE_NO_WORDS);
     return {};
   }
   const first = words[0] as string;
@@ -121,11 +133,14 @@ function fragmenten(s: Extract<Shaped, { kind: "meeting" }>, zoek: string, notes
 
 function meetingPart(s: Extract<Shaped, { kind: "meeting" }>, i: DocumentInput): Part {
   const notes: string[] = [];
-  const agenda = agendaOut(s.agenda, notes);
   const found = i.zoek ? fragmenten(s, i.zoek, notes) : {};
+  // a transcript search answers with the moments only: the agenda of a long meeting would crowd them out
+  const searched = "fragmenten" in found;
+  if (searched) notes.push(NOTE_ONLY_TRANSCRIPT);
+  const rest = searched ? {} : { agenda: agendaOut(s.agenda, notes), moties: s.moties };
   if (!i.zoek && s.segments.length > 0) notes.push("raad_document with zoek finds the moment a word was said in the transcripts.");
   return {
-    fields: { ...head(s.meta), bronUrl: s.meta.bronUrl, agenda, moties: s.moties, opnames: s.opnames, ...found },
+    fields: { ...head(s.meta), bronUrl: s.meta.bronUrl, ...rest, opnames: s.opnames, ...found },
     notes,
   };
 }
@@ -146,7 +161,7 @@ function present(s: Shaped, i: DocumentInput, extra: readonly string[]): Obj {
   const notes = [...extra, ...part.notes];
   const cuts: Cut[] = [];
   const out = boundJson({ ...part.fields, bron: BRON }, OUTPUT_BYTES, cuts) as Obj;
-  if (cuts.length > 0) notes.push(`The answer was too large and was cut at ${cuts.map((c) => `${c.pad} (${c.getoond} of ${c.totaal})`).join(", ")}: narrow with zoek or max.`);
+  if (cuts.length > 0) notes.push(`The answer was too large and was cut at ${cuts.map((c) => `${c.pad} (${c.getoond} of ${c.totaal})`).join(", ")}: use a smaller max, or read the items by their own id.`);
   return notes.length > 0 ? { ...out, notes } : out;
 }
 

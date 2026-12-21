@@ -4,7 +4,7 @@ type Say = (org: OrgSource, s: StatusRow) => string;
 
 /** What a source state means for a search in it; `ok` says nothing. */
 const SAYS: ReadonlyMap<string, Say> = new Map<string, Say>([
-  ["failing", (_o, s) => `Imports failing since ${s.laatsteImport ?? "an unknown date"}: newer documents may be missing.`],
+  ["failing", (_o, s) => `Imports are failing (last success ${s.laatsteImport ?? "unknown"}): newer documents may be missing.`],
   ["stale", (_o, s) => `Imports are behind (last success ${s.laatsteImport ?? "unknown"}): newer documents may be missing.`],
   ["never_imported", () => "Never imported: nothing to find yet."],
   ["not_implemented", () => "No longer imported; older material only."],
@@ -12,7 +12,7 @@ const SAYS: ReadonlyMap<string, Say> = new Map<string, Say>([
     "discontinued",
     (o, s) => {
       const next = s.opvolger ? `${s.opvolger.label}${s.opvolger.key ? `; later material: organisatie ${s.opvolger.key}` : " (not in OpenBesluitvorming)"}` : "a successor";
-      return `${o.label} merged into ${next}${s.stopgezet ? `, since ${s.stopgezet}` : ""}.`;
+      return `${o.label} merged${s.stopgezet ? ` on ${s.stopgezet}` : ""} into ${next}.`;
     },
   ],
 ]);
