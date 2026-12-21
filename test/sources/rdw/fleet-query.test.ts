@@ -45,6 +45,15 @@ describe("buildFleetQuery: where, select, group", () => {
     expect(q({ dataset: "brandstof", brandstof: "Diesel", groupBy: ["hybride"] })).toMatchObject({ impliedElektriciteit: false, params: { where: "brandstof_omschrijving = 'Diesel'" } });
   });
 
+  test.each<[string, Record<string, unknown>]>([
+    ["groupBy brandstof + hybride", { groupBy: ["brandstof", "hybride"] }],
+    ["hybride filter + groupBy brandstof", { hybride: "OVC-HEV", groupBy: ["brandstof"] }],
+  ])("an explicit brandstof grouping keeps per-fuel groups: %s", (_n, input) => {
+    const r = q({ dataset: "brandstof", ...input });
+    expect(r.impliedElektriciteit).toBe(false);
+    expect(String(r.params.where ?? "")).not.toContain("Elektriciteit");
+  });
+
   test("quotes and wildcards in a value stay text", () => {
     expect(q({ merk: "O'NEIL" }).params.where).toBe("merk = 'O''NEIL'");
     expect(q({ handelsbenaming: "A%_" }).params.where).toBe("starts_with(handelsbenaming, 'A%_')");

@@ -156,7 +156,7 @@ const FILTERS: readonly FilterSpec[] = [
 const MIX_HINT =
   "RDW keeps fuel in a separate dataset without make or vehicle kind, and no join is possible. Count fuels with dataset " +
   "'brandstof' and vehicles with dataset 'voertuigen' in two calls. For battery-electric cars per make or year use dataset " +
-  "'voertuigen' with voertuigsoort 'Personenauto' and zonderVerbrandingsmotor true (a proxy: vehicles without engine capacity).";
+  "'voertuigen' with voertuigsoort 'Personenauto' and zonderVerbrandingsmotor true (a proxy: no engine capacity or cylinders; needs voertuigsoort).";
 
 const ENGINE_HINT = "Add voertuigsoort, e.g. Personenauto: trailers and tractors have no engine data either, so the proxy only means something per vehicle kind.";
 
@@ -192,7 +192,7 @@ function dimsOf(input: FleetInput): { dims: Dim[]; implicit: boolean } {
   return { dims: keys.map((k) => dimFor(input.dataset, k)), implicit: false };
 }
 
-function filtersOf(input: FleetInput, dims: readonly Dim[]): { clauses: string[]; filters: Record<string, FilterValue>; impliedElektriciteit: boolean } {
+function filtersOf(input: FleetInput, dims: readonly Dim[], implicit: boolean): { clauses: string[]; filters: Record<string, FilterValue>; impliedElektriciteit: boolean } {
   const clauses: string[] = [];
   const filters: Record<string, FilterValue> = {};
   for (const f of FILTERS) {
@@ -203,7 +203,7 @@ function filtersOf(input: FleetInput, dims: readonly Dim[]): { clauses: string[]
     filters[f.name] = v;
   }
   if ("zonderVerbrandingsmotor" in filters && !("voertuigsoort" in filters)) throw inputError("zonderVerbrandingsmotor needs a voertuigsoort", ENGINE_HINT);
-  const impliedElektriciteit = hybrideScope(filters, dims);
+  const impliedElektriciteit = hybrideScope(filters, implicit ? [] : dims);
   if (impliedElektriciteit) {
     clauses.push("brandstof_omschrijving = 'Elektriciteit'");
     filters.brandstof = "Elektriciteit";
@@ -214,16 +214,18 @@ function filtersOf(input: FleetInput, dims: readonly Dim[]): { clauses: string[]
 /**
  * The hybrid class sits on every fuel row of a hybrid (its Elektriciteit row and its Benzine row alike), so a hybride
  * filter or grouping without a fuel counts each hybrid twice, and `hybride: geen` would match every petrol car. The
- * Elektriciteit row exists exactly once per hybrid: count there.
+ * Elektriciteit row exists exactly once per hybrid: count there. Only the caller's own fuel counts: a brandstof filter or
+ * an explicit groupBy brandstof keeps per-fuel groups (`explicitDims` is empty when the caller gave no groupBy).
  */
-function hybrideScope(filters: Record<string, FilterValue>, dims: readonly Dim[]): boolean {
-  return !("brandstof" in filters) && ("hybride" in filters || dims.some((d) => d.key === "hybride"));
+function hybrideScope(filters: Record<string, FilterValue>, explicitDims: readonly Dim[]): boolean {
+  const dims = explicitDims;
+  return !("brandstof" in filters) && !dims.some((d) => d.key === "brandstof") && ("hybride" in filters || dims.some((d) => d.key === "hybride"));
 }
 
 /** Input → query. Throws ToolInputError for a fuel × make mix, a field outside the allow-list, a bad date, or zonderVerbrandingsmotor without voertuigsoort. */
 export function buildFleetQuery(input: FleetInput): FleetQuery {
   const { dims, implicit } = dimsOf(input);
-  const { clauses, filters, impliedElektriciteit } = filtersOf(input, dims);
+  const { clauses, filters, impliedElektriciteit } = filtersOf(input, dims, implicit);
   // one more than asked: a full answer means the groups were cut off
   const limit = implicit ? 100 : input.top + 1;
   return {

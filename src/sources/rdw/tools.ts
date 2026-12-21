@@ -53,8 +53,8 @@ const fleetTool = defineTool({
     "stores it (TESLA, MERCEDES-BENZ; voertuigsoort Personenauto/Bedrijfsauto/Motorfiets); groupBy a field first to see its " +
     "values. Dataset voertuigen: filter merk, handelsbenaming (prefix), voertuigsoort, kleur, inrichting, years, apkVervaltVoor. " +
     "Dataset brandstof: filter brandstof, hybride. Fuel has no make: fuel × make is refused. Electric cars per make: " +
-    "voertuigen + zonderVerbrandingsmotor + voertuigsoort (proxy: no engine data). A hybride filter or grouping counts one " +
-    "row per vehicle (brandstof Elektriciteit is added); pure electric = Elektriciteit + hybride geen. Per-plate data: rdw_vehicle.",
+    "voertuigen + zonderVerbrandingsmotor + voertuigsoort (proxy: no engine data). hybride implies brandstof Elektriciteit (one " +
+    "row per vehicle) unless you set or group by brandstof; pure electric = Elektriciteit + hybride geen. Per-plate data: rdw_vehicle.",
   parameters: Schema.Struct({
     dataset: oneOfDefault("voertuigen: vehicles (merk, year, …); brandstof: fuel registrations of all vehicle kinds, no voertuigsoort (fuel, hybrid class, emission class). Electric cars: voertuigen + zonderVerbrandingsmotor + Personenauto.", ["voertuigen", "brandstof"], "voertuigen"),
     groupBy: optStrList(

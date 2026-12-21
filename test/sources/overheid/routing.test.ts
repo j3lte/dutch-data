@@ -188,7 +188,7 @@ describe("classify", () => {
   });
   test("RDW datasets the rdw tools read name those tools; other RDW sets do not", () => {
     const pinned = classify({ name: "rdw-x", title: "x", identifier: "https://opendata.rdw.nl/api/views/m9d7-ebf2" });
-    expect(pinned).toEqual({ type: "socrata", endpoint: "https://opendata.rdw.nl/resource/m9d7-ebf2.json", tabel: "m9d7-ebf2", skill: "rdw: rdw_* tools" });
+    expect(pinned).toEqual({ type: "socrata", endpoint: "https://opendata.rdw.nl/resource/m9d7-ebf2.json", tabel: "m9d7-ebf2", skill: "rdw: rdw_vehicle, rdw_fleet_count, rdw_apk, rdw_parking" });
     const other = classify({ name: "rdw-y", title: "y", identifier: "https://opendata.rdw.nl/api/views/aaaa-bbbb" });
     expect(other).toMatchObject({ type: "socrata", tabel: "aaaa-bbbb", skill: null });
   });

@@ -21,6 +21,11 @@ const HYBRIDE_NOTE = "brandstof Elektriciteit was added: the hybrid class sits o
 /** Text filters whose stored spelling the caller may have guessed wrong. */
 const SPELLING_FILTERS = ["merk", "handelsbenaming", "kleur", "inrichting"] as const;
 
+function spellingAdvice(text: readonly (typeof SPELLING_FILTERS)[number][]): string {
+  const model = text.includes("handelsbenaming") && text.includes("merk") ? " (for handelsbenaming keep merk and group by handelsbenaming)" : "";
+  return `drop the ${text.join(" or ")} filter and groupBy ${text.join(" or ")} to see the stored spelling${model}.`;
+}
+
 export interface FleetResult {
   dataset: string;
   bron: string[];
@@ -55,10 +60,10 @@ function ordered(groups: Record<string, unknown>[], dims: readonly Dim[]): Recor
 function notes(q: FleetQuery, totaal: number | null): string | undefined {
   const parts: string[] = [];
   if ("zonderVerbrandingsmotor" in q.filters) parts.push(PROXY_NOTE);
-  if (q.dataset === "brandstof") parts.push(FUEL_NOTE);
+  if (q.dataset === "brandstof" && !q.impliedElektriciteit) parts.push(FUEL_NOTE);
   if (q.impliedElektriciteit) parts.push(HYBRIDE_NOTE);
   const text = SPELLING_FILTERS.filter((f) => f in q.filters);
-  if (totaal === 0 && text.length > 0) parts.push(`0: check the stored spelling with groupBy ${text.join(" or ")}.`);
+  if (totaal === 0 && text.length > 0) parts.push(`0: ${spellingAdvice(text)}`);
   return parts.length > 0 ? parts.join(" ") : undefined;
 }
 

@@ -91,8 +91,8 @@ There is no raw tool: for any other RDW dataset use `overheid_query` (skill `ove
   battery-electric and fuel cell cars, not a fuel field, and only meaningful per vehicle kind (trailers and some
   tractors have no engine data either): without `voertuigsoort` the call is refused.
 - **`Elektriciteit` includes hybrids, and the hybrid class sits on every fuel row of a hybrid.** A plug-in hybrid has an
-  Elektriciteit row and a Benzine row, both with `OVC-HEV`. So `hybride` (as filter or `groupBy`) without `brandstof`
-  counts on brandstof Elektriciteit, which is one row per vehicle (the tool adds it and says so in `filters` and
+  Elektriciteit row and a Benzine row, both with `OVC-HEV`. So `hybride` (as filter or `groupBy`) implies brandstof
+  Elektriciteit unless you set or group by `brandstof`; that counts on Elektriciteit, which is one row per vehicle (the tool adds it and says so in `filters` and
   `noot`). Pure battery-electric = Elektriciteit + `hybride: geen`; `OVC-HEV` is plug-in, `NOVC-HEV` full hybrid.
   Without a hybrid class, a vehicle with two fuels counts once per fuel.
 - **Spelling as RDW stores it:** `merk` is uppercase (`TESLA`, `MERCEDES-BENZ`, `VOLKSWAGEN`), `handelsbenaming`

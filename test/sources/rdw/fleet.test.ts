@@ -50,6 +50,7 @@ describe("rdw_fleet_count", () => {
     const r = await call({ dataset: "brandstof", groupBy: ["hybride"] }, HYBRIDS);
     expect(r.filters).toEqual({ brandstof: "Elektriciteit" });
     expect(String(r.noot)).toContain("Elektriciteit was added");
+    expect(String(r.noot)).not.toContain("fuel registrations");
     expect(new URL(world().calls[0]?.url ?? "").searchParams.get("$where")).toBe("brandstof_omschrijving = 'Elektriciteit'");
   });
 
@@ -60,14 +61,14 @@ describe("rdw_fleet_count", () => {
   });
 
   test.each<[string, Obj, string]>([
-    ["merk", { merk: "TESLO" }, "groupBy merk"],
-    ["merk and model", { merk: "TESLA", handelsbenaming: "MODL" }, "groupBy merk or handelsbenaming"],
-    ["colour", { kleur: "ZWART" }, "groupBy kleur"],
-    ["body style", { inrichting: "hatchbak" }, "groupBy inrichting"],
+    ["merk", { merk: "TESLO" }, "drop the merk filter and groupBy merk to see the stored spelling"],
+    ["merk and model", { merk: "TESLA", handelsbenaming: "MODL" }, "drop the merk or handelsbenaming filter and groupBy merk or handelsbenaming to see the stored spelling (for handelsbenaming keep merk and group by handelsbenaming)"],
+    ["colour", { kleur: "ZWART" }, "drop the kleur filter and groupBy kleur to see the stored spelling"],
+    ["body style", { inrichting: "hatchbak" }, "drop the inrichting filter and groupBy inrichting to see the stored spelling"],
   ])("zero with a text filter points at the stored spelling: %s", async (_n, input, hint) => {
     const r = await call({ groupBy: ["merk"], ...input }, []);
     expect(r.totaal).toBe(0);
-    expect(String(r.noot)).toContain(`0: check the stored spelling with ${hint}`);
+    expect(String(r.noot)).toContain(`0: ${hint}`);
   });
 
   test("zero without a text filter, or a non-zero total, has no spelling note", async () => {
