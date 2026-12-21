@@ -26,7 +26,7 @@ export type QueryType = (typeof QUERY_TYPES)[number];
 const QUERYABLE_SET = new Set<string>(QUERY_TYPES);
 
 const RDW_ID = /^[a-z0-9]{4}-[a-z0-9]{4}$/;
-const RDW_URL_HEAD = /^https?:\/\/opendata\.rdw\.nl\/(?:api\/(?:v3\/)?views|resource)\/[a-z0-9]{4}-[a-z0-9]{4}(?![a-z0-9-])/i;
+const RDW_ID_ANY_CASE = /^[a-z0-9]{4}-[a-z0-9]{4}$/i;
 const RDW_ENDPOINT = /^https?:\/\/opendata\.rdw\.nl\/(?:api\/(?:v3\/)?views|resource)\/([a-z0-9]{4}-[a-z0-9]{4})(?![a-z0-9-])/i;
 const DATASET_URL = /^https?:\/\/data\.overheid\.nl\/(?:en\/)?(?:community\/)?dataset\//i;
 const HTTP_URL = /^https?:\/\//i;
@@ -59,8 +59,8 @@ export function datasetId(arg: string): string {
 
 /** Lower-case an RDW 4x4 id, or the scheme, host, path and id of an opendata.rdw.nl endpoint (the query string stays as typed). */
 function normalizeRdw(a: string): string {
-  if (/^[a-z0-9]{4}-[a-z0-9]{4}$/i.test(a)) return a.toLowerCase();
-  const head = RDW_URL_HEAD.exec(a)?.[0];
+  if (RDW_ID_ANY_CASE.test(a)) return a.toLowerCase();
+  const head = RDW_ENDPOINT.exec(a)?.[0];
   return head ? head.toLowerCase() + a.slice(head.length) : a;
 }
 

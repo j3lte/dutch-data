@@ -172,6 +172,15 @@ export const cases: LiveCase[] = [
     },
   },
   {
+    // the worked example in overheid_query's description: keep the two in step
+    name: "query arcgis description example",
+    async run() {
+      const r = obj(await callTool("overheid_query", { dataset: HILVERSUM, filter: ["charging_points>=1"], group: ["city"] }));
+      const rows = arr(r.rijen);
+      assert(rows.length > 0 && typeof rows[0]?.city === "string" && Number(rows[0]?.aantal) > 0, "example gave no city counts");
+    },
+  },
+  {
     name: "query arcgis rows",
     async run() {
       const r = obj(await callTool("overheid_query", { dataset: HILVERSUM, filter: ["charging_points>=1"], select: ["street", "charging_points"], limit: 3 }));
