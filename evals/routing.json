@@ -1451,8 +1451,7 @@
     ],
     "eerste_tool": [
       "tenderned_count",
-      "tenderned_search",
-      "overheid_get"
+      "tenderned_search"
     ]
   },
   {
@@ -1548,6 +1547,16 @@
     "eerste_tool": [
       "tenderned_search",
       "tenderned_buyers"
+    ]
+  },
+  {
+    "id": "route-150",
+    "vraag": "Vraag bij de CKAN-API van onderwijsdata.duo.nl (https://onderwijsdata.duo.nl/api/3/action/package_search?q=leerlingen&rows=0) hoeveel datasets er op de zoekterm leerlingen passen.",
+    "skills": [
+      "overheid-data"
+    ],
+    "eerste_tool": [
+      "overheid_get"
     ]
   }
 ]

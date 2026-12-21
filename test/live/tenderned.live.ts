@@ -79,6 +79,17 @@ export const cases: LiveCase[] = [
     },
   },
   {
+    // COVERAGE_FROM (src/sources/tenderned/search.ts) is 2021-07-01 because the counts jump there (2021-06 1 363, 2021-07 2 180,
+    // against 287 in 2020-07). If TenderNed keeps a rolling window, the jump moves and this case notices.
+    name: "coverage: 2021-07 has far more publications than 2020-07",
+    async run() {
+      const after = await obj("tenderned_count", { van: "2021-07", tot: "2021-07" });
+      const before = await obj("tenderned_count", { van: "2020-07", tot: "2020-07" });
+      assert(Number(after.totaal) > 4 * Number(before.totaal) && Number(after.totaal) > 1000, `2021-07 ${String(after.totaal)} vs 2020-07 ${String(before.totaal)}`);
+      assert(JSON.stringify(before.notes).includes("2021-07-01"), "no coverage note for 2020");
+    },
+  },
+  {
     name: "buyers: Den Haag",
     async run() {
       const r = await obj("tenderned_buyers", { naam: "Den Haag" });

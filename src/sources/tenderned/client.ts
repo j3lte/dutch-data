@@ -19,7 +19,7 @@ export const SOURCE = "tenderned";
 export const ORIGIN = "https://www.tenderned.nl";
 export const BASE = `${ORIGIN}/papi/tenderned-rs-tns/v2`;
 export const DAY_S = 86_400;
-/** A request per second per source is plenty for a keyless site API with no documented limit: be polite. */
+/** Up to 5 requests per second per source: polite for a keyless site API with no documented limit (the count groups run four at a time). */
 const THROTTLE = { key: SOURCE, perSecond: 5 } as const;
 
 export type TnError = UpstreamError | SourceUnavailable | ToolInputError;

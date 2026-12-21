@@ -36,7 +36,7 @@ const TAG = /<(\/?)([a-zA-Z][a-zA-Z0-9]*)[^>]*>/g;
 const WS = /[^\S\n]+/g;
 const SOURCE_BREAKS = /[\r\n]+/g;
 const LABEL = /^([^:]{1,60}):\s*(.*)$/;
-const PHONE_INTL = /(?<![\w.])(?:\+|00)\d[\d ()./-]{6,}\d/g;
+const PHONE_INTL = /(?<![\w.])(?:\+|00)[1-9][\d ()./-]{6,}\d/g;
 const PHONE_NL = /(?<![\d/])0\d{1,2}[ -]?\d{7,8}(?!\d)/g;
 const HEADER = /class="header(\d)"/;
 const CURRENCY = /^[A-Z]{3}$/;

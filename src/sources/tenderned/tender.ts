@@ -25,6 +25,7 @@ export const MAX_DOCUMENTS = 50;
 const ID = /^\d{1,12}$/;
 const URL_ID = /\/aankondigingen\/overzicht\/(\d{1,12})(?:[/?#]|$)/;
 const OLD_NOTE = "oudere aankondiging: bedragen en winnaars staan alleen in de tekst (tekst=true)";
+const OLD_NOTE_TEXT = "oudere aankondiging: bedragen en winnaars staan in de tekst hieronder";
 const PRIVACY_NOTE = "persoonlijke contactgegevens verwijderd";
 
 /** The publication id from an id or a tenderned.nl publication URL. */
@@ -71,7 +72,7 @@ function noticePart(p: Part<{ html?: string }>, i: TenderInput): { fields: Obj; 
   const html = p.value.html ?? "";
   const facts = noticeFacts(html);
   const text = i.tekst ? textPart(noticeText(html), i) : {};
-  const notes = [...(i.tekst ? [PRIVACY_NOTE] : []), ...(facts.eforms ? [] : [OLD_NOTE])];
+  const notes = [...(i.tekst ? [PRIVACY_NOTE] : []), ...(facts.eforms ? [] : [i.tekst ? OLD_NOTE_TEXT : OLD_NOTE])];
   const { notes: more, ...rest } = text as { notes?: string[] } & Obj;
   return { fields: { bedragen: facts.bedragen, winnaars: facts.winnaars, ...rest }, notes: [...notes, ...(more ?? [])] };
 }

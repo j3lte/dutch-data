@@ -4,6 +4,7 @@
  */
 import { amsterdamStamp, day } from "../../lib/dates.ts";
 import { absolute, ORIGIN } from "./client.ts";
+import { maskContact } from "./notice.ts";
 
 type Obj = Record<string, unknown>;
 
@@ -56,6 +57,12 @@ export function brief(v: unknown, max: number): string | null {
   return s.length > max ? `${s.slice(0, max)}…` : s;
 }
 
+/** A description as `brief` shows it, with e-mail addresses and phone numbers masked first (before the cut, so none is left half). */
+function description(v: unknown, max: number): string | null {
+  const s = str(v)?.replace(WS, " ").trim();
+  return s ? brief(maskContact(s), max) : null;
+}
+
 function label(v: unknown): string | null {
   return str(obj(v).omschrijving);
 }
@@ -84,7 +91,7 @@ export function listRow(r: Obj): Obj {
     europees: bool(r.europees),
     sluitingsDatum: closing(r.sluitingsDatum),
     url: id ? publicationUrl(id) : null,
-    beschrijving: brief(r.opdrachtBeschrijving, DESCRIPTION_CHARS),
+    beschrijving: description(r.opdrachtBeschrijving, DESCRIPTION_CHARS),
   };
 }
 
@@ -141,7 +148,7 @@ export function detail(d: Obj): Obj {
     geimporteerd: bool(d.isGeimporteerd),
     referentie: str(d.referentieNummer),
     platform: str(d.urlDigitaalSysteem),
-    beschrijving: brief(d.opdrachtBeschrijving, 4_000),
+    beschrijving: description(d.opdrachtBeschrijving, 4_000),
     cpv: cpvList(d.cpvCodes),
     plaats: placeList(d.nutsCodes),
     trefwoorden: keywords(d),

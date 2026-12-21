@@ -19,13 +19,18 @@ export interface SearchInput extends Filters {
 /** The list route's page index is 0..99 whatever the size (101st page answers 400). */
 export const MAX_PAGES = 100;
 const LIST_TTL_S = 900;
-/** Totals before this year are an undercount (TenderNed's import history; checked 2026-12-21: 2 410 up to mid-2016). */
-const COVERAGE_FROM = "2018-01-01";
-const COVERAGE_NOTE = "TenderNed's history before 2018 is incomplete (sparse until mid-2016): figures from before then undercount.";
+/**
+ * TenderNed's list is complete from about mid-2021: yearly totals were 982 (2017), 1 212, 1 626, 2 695 (2020), then
+ * 15 017 in 2021 with the jump inside the year (2021-06 1 363 → 2021-07 2 180), and 22–28k a year after (checked
+ * 2026-12-21). Older publications are only partly kept; it may be a rolling retention, so the live test watches the
+ * monthly count of 2021-07 against 2020-07 and will notice a shift.
+ */
+export const COVERAGE_FROM = "2021-07-01";
+const COVERAGE_NOTE = `TenderNed's history is complete from about mid-2021 (${COVERAGE_FROM}); older years are only partly kept, so counts that reach back before then undercount.`;
 
-/** The coverage caveat when a period starts before 2018. */
+/** The coverage caveat when a period starts before mid-2021, or has no start (the whole history). */
 export function coverageNotes(from: string | undefined): string[] {
-  return from !== undefined && from < COVERAGE_FROM ? [COVERAGE_NOTE] : [];
+  return from === undefined || from < COVERAGE_FROM ? [COVERAGE_NOTE] : [];
 }
 
 interface Page {

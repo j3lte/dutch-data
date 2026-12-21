@@ -1,18 +1,19 @@
 /**
  * tenderned_count: how many publications match, optionally per group. TenderNed has no facet endpoint, so each group
  * is one list request with `size=1` (its `totalElements` is the count), at most 12 groups, four at a time, cached an
- * hour. The groups that partition the whole set (years, months, niveau, typeOpdracht) give the total as their sum;
- * for the rest one more request counts the filters without grouping.
+ * hour. The groups that partition the whole set (years, months, niveau) give the total as their sum; for the rest one
+ * more request counts the filters without grouping. typeOpdracht is not one of them: a publication can carry several
+ * contract types (2025: W 3 620 + D 15 370 + L 6 924 = 25 914 against a total of 25 776).
  */
 import { Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
-import { fromPure, inputError } from "../../core/errors.ts";
+import { fromPure, inputError, type ToolInputError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { daysInMonth, unitBounds } from "../../lib/dates.ts";
-import { resolveBuyers, type Resolved } from "./buyers.ts";
+import { resolveBuyers, tooMany, type Resolved } from "./buyers.ts";
 import { tnToday, type TnError } from "./client.ts";
 import { BUYER_TYPES, CONTRACT_TYPES, labelOf, NATURES, NOTICE_TYPES, PROCEDURES, REGIONS, SCOPES, type CodeTable } from "./codes.ts";
-import { codesOf, cpvParam, filterEntries, MAX_CPV, rangeOf, regionCode, type Entries, type Filters } from "./filters.ts";
+import { codesOf, cpvParam, filterEntries, MAX_BUYERS, MAX_CPV, rangeOf, regionCode, type Entries, type Filters } from "./filters.ts";
 import { coverageNotes, listPage, withBuyers } from "./search.ts";
 
 export const GROUP_BYS = ["jaar", "maand", "publicatieType", "procedure", "typeOpdracht", "niveau", "soortOpdrachtgever", "regio", "aard", "cpv", "opdrachtgever"] as const;
@@ -59,7 +60,7 @@ interface CodeKind {
 const CODE_KINDS: Readonly<Record<string, CodeKind>> = {
   publicatieType: { key: "publicatieType", api: "publicatieType", table: NOTICE_TYPES, partition: false },
   procedure: { key: "procedure", api: "procedure", table: PROCEDURES, partition: false },
-  typeOpdracht: { key: "typeOpdracht", api: "typeOpdracht", table: CONTRACT_TYPES, partition: true },
+  typeOpdracht: { key: "typeOpdracht", api: "typeOpdracht", table: CONTRACT_TYPES, partition: false },
   soortOpdrachtgever: { key: "soortOpdrachtgever", api: "typeAanbestedendeDienst", table: BUYER_TYPES, partition: false },
   aard: { key: "aard", api: "aardVanDeOpdracht", table: NATURES, partition: false },
 };
@@ -116,6 +117,10 @@ function cpvGroups(f: Filters, ids: readonly string[]): Plan {
   };
 }
 
+function futureVan(): ToolInputError {
+  return inputError("van is in the future", "Give a van that is not after today, or add a tot.");
+}
+
 /** Year of a YYYY-MM-DD. */
 function yearOf(d: string): number {
   return Number(d.slice(0, 4));
@@ -124,6 +129,7 @@ function yearOf(d: string): number {
 function yearGroups(f: Filters, today: string, ids: readonly string[]): Plan {
   const given = rangeOf(f.van, f.tot, "van", "tot");
   const last = given.tot ?? `${yearOf(today)}-12-31`;
+  if (given.tot === undefined && given.van !== undefined && given.van > today) throw futureVan();
   const first = given.van ?? `${yearOf(last) - (DEFAULT_YEARS - 1)}-01-01`;
   const n = yearOf(last) - yearOf(first) + 1;
   if (n > MAX_GROUPS) throw inputError(`${n} years is more than ${MAX_GROUPS} groups`, "Narrow van/tot to at most 12 years, or count a longer span in several calls.");
@@ -170,6 +176,7 @@ function monthRange(f: Filters, today: string): { first: string; last: string } 
 
 function monthGroups(f: Filters, today: string, ids: readonly string[]): Plan {
   const { first, last } = monthRange(f, today);
+  if (f.tot === undefined && f.van !== undefined && first > today) throw futureVan();
   if (first > last) throw inputError("van is after tot", "Give van before tot.");
   const months = monthsOf(first, last, MAX_MONTHS);
   if (months.length > MAX_MONTHS) throw inputError(`the period is more than ${MAX_MONTHS} months`, "groupBy maand takes at most 24 months; use jaar for longer spans.");
@@ -183,19 +190,30 @@ function monthGroups(f: Filters, today: string, ids: readonly string[]): Plan {
 const buyerGroups = Effect.fn("tenderned.buyerGroups")(function* (f: Filters): Effect.fn.Return<Plan, TnError, Upstream | Cache> {
   const names = f.opdrachtgever ?? [];
   if (names.length < 2 || names.length > MAX_GROUP_BUYERS) return yield* Effect.fail(inputError(`groupBy opdrachtgever needs 2 to ${MAX_GROUP_BUYERS} opdrachtgever values`, "Name the buyers to compare; tenderned_buyers finds names and ids."));
+  const base = yield* fromPure(() => filterEntries(without(f, "opdrachtgever")));
   const resolved = yield* Effect.forEach(names, (n) => resolveBuyers([n]), { concurrency: 4 });
-  const groups = names.map((n, i): Group => ({ waarde: n, label: resolved[i]?.buyers[0]?.naam ?? n, entries: (resolved[i]?.buyers ?? []).map((b): [string, string] => ["aanbestedendeDienstId", b.id]) }));
   const all: Resolved = { buyers: resolved.flatMap((r) => r.buyers), notes: resolved.flatMap((r) => r.notes) };
-  return { base: yield* fromPure(() => filterEntries(without(f, "opdrachtgever"))), groups, partition: false, named: true, notes: [], buyers: all };
+  const unique = new Set(all.buyers.map((b) => b.id));
+  if (unique.size > MAX_BUYERS) return yield* tooMany(unique.size);
+  const groups = names.map((n, i): Group => ({ waarde: n, label: resolved[i]?.buyers[0]?.naam ?? n, entries: (resolved[i]?.buyers ?? []).map((b): [string, string] => ["aanbestedendeDienstId", b.id]) }));
+  return { base, groups, partition: false, named: true, notes: [], buyers: all };
 });
 
-/** The plan for a grouping; ToolInputError for bad input. Buyer names in `opdrachtgever` are resolved first. */
+/**
+ * The plan for a grouping; ToolInputError for bad input. The pure plan and the filters are checked first, so bad input
+ * costs no request; buyer names in `opdrachtgever` are resolved after that and the plan is built again with their ids.
+ */
 const planOf = Effect.fn("tenderned.countPlan")(function* (f: Filters, by: GroupBy): Effect.fn.Return<Plan, TnError, Upstream | Cache> {
   const today = yield* tnToday();
   if (by === "opdrachtgever") return yield* buyerGroups(f);
-  const buyers = f.opdrachtgever?.length ? yield* resolveBuyers(f.opdrachtgever) : undefined;
-  const plan = yield* fromPure(() => planPure(f, by, today, (buyers?.buyers ?? []).map((b) => b.id)));
-  return buyers ? { ...plan, buyers } : plan;
+  const checked = yield* fromPure(() => {
+    filterEntries(f);
+    return planPure(f, by, today, []);
+  });
+  if (!f.opdrachtgever?.length) return checked;
+  const buyers = yield* resolveBuyers(f.opdrachtgever);
+  const plan = yield* fromPure(() => planPure(f, by, today, buyers.buyers.map((b) => b.id)));
+  return { ...plan, buyers };
 });
 
 function planPure(f: Filters, by: GroupBy, today: string, ids: readonly string[]): Plan {

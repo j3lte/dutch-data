@@ -32,6 +32,11 @@ async function failure(name: string, input: Obj, route: Route): Promise<string> 
   return JSON.stringify(exit);
 }
 
+/** A buyers answer with these names (ids from 1) and `total` hits overall. */
+function buyerPage(names: string[], total = names.length, from = 1): Obj {
+  return { content: names.map((naam, i) => ({ aanbestedendedienstId: (from + i).toString(16).padStart(32, "0"), naam, vestigingsadres: { plaats: "X" } })), totalElements: total };
+}
+
 const UTRECHT = "bc92f1f7ef587563dcb1295f3d23420d";
 const buyersUtrecht = () => json(fixture("buyers-utrecht.json"));
 const baseRoute = tnRoute({
@@ -94,9 +99,29 @@ describe("tenderned_search", () => {
     expect(await failure("tenderned_search", { pagina: 101 }, baseRoute)).toContain("100");
   });
 
-  test("a period before 2018 carries the coverage note", async () => {
-    const { out } = await call("tenderned_search", { van: "2015" }, baseRoute);
-    expect(JSON.stringify(out.notes)).toContain("2018");
+  test("a period before mid-2021, or without a start, carries the coverage note", async () => {
+    for (const van of ["2015", "2021-06", undefined]) {
+      const { out } = await call("tenderned_search", van ? { van } : {}, baseRoute);
+      expect(JSON.stringify(out.notes)).toContain("complete from about mid-2021 (2021-07-01)");
+    }
+    const { out } = await call("tenderned_search", { van: "2021-07" }, baseRoute);
+    expect(JSON.stringify(out.notes)).not.toContain("mid-2021");
+  });
+
+  test("descriptions have e-mail addresses and phone numbers masked, in rows and in the detail", async () => {
+    const page = fixture<{ content: Obj[] }>("list.json");
+    const dirty = "Vragen via jan@voorbeeld.test of 020-1234567 of +31 6 12345678 over het project.";
+    const route = tnRoute({
+      "/publicaties": () => json({ ...page, content: [{ ...(page.content[0] as Obj), opdrachtBeschrijving: dirty }], totalElements: 1 }),
+      "/publicaties/454829": () => json({ ...fixture<Obj>("detail-454829.json"), opdrachtBeschrijving: dirty }),
+      "/publicaties/454829/documenten": () => json(fixture("documenten-454829.json")),
+      "/publicaties/454829/gerelateerd": () => json([]),
+      "/publicaties/454829/html": () => json({ html: fixtureText("notice-eforms.html") }),
+    });
+    const row = ((await call("tenderned_search", {}, route)).out.aanbestedingen as Obj[])[0] as Obj;
+    expect(row.beschrijving).toBe("Vragen via [e-mail] of [telefoon] of [telefoon] over het project.");
+    const tender = (await call("tenderned_tender", { publicatieId: "454829" }, route)).out;
+    expect(tender.beschrijving).toBe("Vragen via [e-mail] of [telefoon] of [telefoon] over het project.");
   });
 
   test("a 422 is a input error carrying TenderNed's message", async () => {
@@ -111,6 +136,27 @@ describe("tenderned_search", () => {
     const r = await runTest(drive(viaRunner(tool("tenderned_search"), { opdrachtgever: ["a".repeat(32)] })), { route, clock: "test" });
     expect(r.isError).toBe(true);
     expect(JSON.stringify(r)).toContain("tenderned_buyers");
+  });
+
+  test("an empty 400 without buyer ids is a plain refusal", async () => {
+    const route = tnRoute({ "/publicaties": emptyBody(400) });
+    const r = await runTest(drive(viaRunner(tool("tenderned_search"), {})), { route, clock: "test" });
+    expect(r.isError).toBe(true);
+    expect(JSON.stringify(r)).toContain("TenderNed refused the query");
+    expect(JSON.stringify(r)).not.toContain("opdrachtgever ids");
+  });
+
+  test.each([400, 422])("a %d is never cached: the second call goes upstream again", async (status) => {
+    const route = tnRoute({ "/publicaties": json({ message: "Invalid" }, status) });
+    const calls = await runTest(
+      drive(Effect.gen(function* () {
+        yield* Effect.exit(callE(tool("tenderned_search"), {}));
+        yield* Effect.exit(callE(tool("tenderned_search"), {}));
+        return world().calls.length;
+      })),
+      { route, clock: "test" },
+    );
+    expect(calls).toBe(2);
   });
 
   test("a 500 is isError", async () => {
@@ -140,10 +186,26 @@ describe("tenderned_buyers", () => {
     expect(rows).toHaveLength(3);
     expect(rows[0]).toEqual({ id: UTRECHT, naam: "Gemeente Utrecht", plaats: "UTRECHT" });
     expect(out.totaal).toBe(40);
+    expect(out.notes).toEqual(["37 more; give a longer name"]);
+    const all = (await call("tenderned_buyers", { naam: "Utrecht", limit: 100 }, baseRoute)).out;
+    expect(all.notes).toBeUndefined();
   });
 });
 
 describe("buyer resolution in search", () => {
+  test("a name every hit starts with counts all of them together and says so", async () => {
+    const route = tnRoute({ "/publicaties": () => listPage(9), "/aanbestedendediensten": () => json(buyerPage(["Rijkswaterstaat Zee en Delta", "Rijkswaterstaat Noord"])) });
+    const { out, queries } = await call("tenderned_search", { opdrachtgever: ["Rijkswaterstaat"] }, route);
+    expect((out.opdrachtgevers as Obj[]).map((b) => b.naam)).toEqual(["Rijkswaterstaat Zee en Delta", "Rijkswaterstaat Noord"]);
+    expect(JSON.stringify(out.notes)).toContain("matches 2 buyers, counted together");
+    expect(queries[1]?.match(/aanbestedendeDienstId=/g)).toHaveLength(2);
+  });
+
+  test("a name only contained in other names is refused with candidates", async () => {
+    const route = tnRoute({ "/publicaties": () => listPage(9), "/aanbestedendediensten": () => json(buyerPage(["Museum Den Bosch", "Gymnasium Den Bosch"])) });
+    expect(await failure("tenderned_search", { opdrachtgever: ["Den Bosch"] }, route)).toContain("Gymnasium Den Bosch");
+  });
+
   const denHaag = tnRoute({ "/publicaties": () => listPage(1), "/aanbestedendediensten": () => json(fixture("buyers-denhaag.json")) });
 
   test("a hex id passes through without a buyers request", async () => {
@@ -228,6 +290,18 @@ describe("tenderned_tender", () => {
     expect(out.winnaars).toEqual([]);
     expect(JSON.stringify(out.notes)).toContain("tekst=true");
   });
+
+  test("an old notice read with tekst=true points at the text below, not at tekst=true", async () => {
+    const old = tnRoute({
+      "/publicaties/454829": () => json(fixture("detail-454829.json")),
+      "/publicaties/454829/documenten": () => json(fixture("documenten-454829.json")),
+      "/publicaties/454829/gerelateerd": () => json([]),
+      "/publicaties/454829/html": () => json({ html: fixtureText("notice-old.html") }),
+    });
+    const { out } = await call("tenderned_tender", { publicatieId: "454829", tekst: true }, old);
+    expect(JSON.stringify(out.notes)).toContain("oudere aankondiging: bedragen en winnaars staan in de tekst hieronder");
+    expect(JSON.stringify(out.notes)).not.toContain("tekst=true");
+  });
 });
 
 describe("tenderned_count", () => {
@@ -251,6 +325,20 @@ describe("tenderned_count", () => {
     expect(queries[0]).toContain("publicatieDatumVanaf=2025-01-01");
   });
 
+  test("groupBy typeOpdracht is not a partition: the total is its own request, not the group sum", async () => {
+    const perContract = (u: URL): number => ({ W: 3620, D: 15_370, L: 6924 })[u.searchParams.get("typeOpdracht") ?? ""] ?? 25_776;
+    const { out, queries } = await call("tenderned_count", { groupBy: "typeOpdracht", van: "2025", tot: "2025" }, counting(perContract));
+    expect((out.groepen as Obj[]).map((g) => g.aantal)).toEqual([3620, 15_370, 6924]);
+    expect(out.totaal).toBe(25_776);
+    expect(queries).toHaveLength(4);
+  });
+
+  test("groupBy niveau still partitions: no extra request", async () => {
+    const { out, queries } = await call("tenderned_count", { groupBy: "niveau" }, counting(() => 4));
+    expect(out.totaal).toBe(8);
+    expect(queries).toHaveLength(2);
+  });
+
   test("groupBy jaar: the groups partition, so the total is their sum", async () => {
     const { out, queries } = await call("tenderned_count", { groupBy: "jaar", van: "2023", tot: "2025" }, counting(() => 10));
     expect((out.groepen as Obj[]).map((g) => g.waarde)).toEqual(["2023", "2024", "2025"]);
@@ -262,6 +350,38 @@ describe("tenderned_count", () => {
   test("groupBy maand", async () => {
     const { out } = await call("tenderned_count", { groupBy: "maand", van: "2025-11", tot: "2026-01" }, counting(() => 5));
     expect((out.groepen as Obj[]).map((g) => g.waarde)).toEqual(["2025-11", "2025-12", "2026-01"]);
+  });
+
+  test("groupBy maand: 24 months are fine, 25 are refused, no period gives the last 12", async () => {
+    const ok = (await call("tenderned_count", { groupBy: "maand", van: "2024-01", tot: "2025-12" }, counting(() => 1))).out;
+    expect((ok.groepen as Obj[]).length).toBe(24);
+    expect(await failure("tenderned_count", { groupBy: "maand", van: "2023-12", tot: "2025-12" }, counting(() => 1))).toContain("24 months");
+    const dflt = (await call("tenderned_count", { groupBy: "maand" }, counting(() => 1))).out;
+    expect((dflt.groepen as Obj[]).length).toBe(12);
+  });
+
+  test("a van in the future with no tot is named as such", async () => {
+    expect(await failure("tenderned_count", { groupBy: "jaar", van: "2999" }, counting(() => 1))).toContain("van is in the future");
+    expect(await failure("tenderned_count", { groupBy: "maand", van: "2999-01" }, counting(() => 1))).toContain("van is in the future");
+  });
+
+  test("bad filters are refused before any buyer name is looked up", async () => {
+    for (const input of [{ groupBy: "jaar", van: "nonsense", opdrachtgever: ["Utrecht"] }, { groupBy: "typeOpdracht", procedure: ["NOPE"], opdrachtgever: ["Utrecht"] }]) {
+      const route = counting(() => 1);
+      const exit = await runTestExit(
+        drive(Effect.gen(function* () {
+          yield* callE(tool("tenderned_count"), input);
+        })),
+        { route, clock: "test" },
+      );
+      expect(exit._tag).toBe("Failure");
+      expect(world().calls.some((c) => c.url.includes("aanbestedendediensten"))).toBe(false);
+    }
+  });
+
+  test("with a buyer, the groups are rebuilt with its id", async () => {
+    const { queries } = await call("tenderned_count", { groupBy: "niveau", opdrachtgever: ["Utrecht"] }, counting(() => 1));
+    expect(queries.filter((q) => q.startsWith("/publicaties")).every((q) => q.includes(`aanbestedendeDienstId=${UTRECHT}`))).toBe(true);
   });
 
   test("groupBy jaar without a period covers the last years", async () => {
@@ -285,10 +405,32 @@ describe("tenderned_count", () => {
     expect(await failure("tenderned_count", { groupBy: "cpv" }, counting(() => 3))).toContain("cpv");
   });
 
-  test("groupBy opdrachtgever compares named buyers", async () => {
-    const { out } = await call("tenderned_count", { groupBy: "opdrachtgever", opdrachtgever: ["Utrecht", "Gemeente Utrecht"] }, counting(() => 3));
-    expect((out.groepen as Obj[]).length).toBeGreaterThan(0);
+  test("groupBy opdrachtgever compares named buyers; the total is the OR of all their ids", async () => {
+    const A = "a".repeat(32);
+    const B = "b".repeat(32);
+    const byBuyer = (u: URL): number => {
+      const ids = u.searchParams.getAll("aanbestedendeDienstId");
+      return ids.length === 2 ? 70 : ids[0] === A ? 30 : 50;
+    };
+    const { out, queries } = await call("tenderned_count", { groupBy: "opdrachtgever", opdrachtgever: [A, B] }, counting(byBuyer));
+    expect((out.groepen as Obj[]).map((g) => [g.waarde, g.aantal])).toEqual([[A, 30], [B, 50]]);
+    expect(out.totaal).toBe(70);
+    expect(queries[2]).toContain(`aanbestedendeDienstId=${A}&aanbestedendeDienstId=${B}`);
+    const dup = (await call("tenderned_count", { groupBy: "opdrachtgever", opdrachtgever: ["Utrecht", "Gemeente Utrecht"] }, counting(() => 3))).out;
+    expect((dup.groepen as Obj[]).length).toBe(2);
     expect(await failure("tenderned_count", { groupBy: "opdrachtgever", opdrachtgever: ["Utrecht"] }, counting(() => 3))).toContain("2 to");
+  });
+
+  test("groupBy opdrachtgever: all resolved ids together are capped at 25", async () => {
+    const route = tnRoute({
+      "/publicaties": () => listPage(1, 1),
+      "/aanbestedendediensten": (u) => {
+        const name = u.searchParams.get("search") ?? "";
+        return json(buyerPage(Array.from({ length: 15 }, (_, i) => `${name} ${i}`), 15, name === "Alpha" ? 1 : 100));
+      },
+    });
+    const msg = await failure("tenderned_count", { groupBy: "opdrachtgever", opdrachtgever: ["Alpha", "Beta"] }, route);
+    expect(msg).toContain("30 buyers");
   });
 
   test("a failing group request fails the call", async () => {

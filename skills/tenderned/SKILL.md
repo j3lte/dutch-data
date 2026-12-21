@@ -62,13 +62,18 @@ Dates are `YYYY`, `YYYY-MM` or `YYYY-MM-DD`, `tot` inclusive.
 ## Workflow
 
 1. A buyer is named: pass the name in `opdrachtgever`; the tool resolves it and echoes who it used. An exact name wins;
-   "Utrecht" picks Gemeente Utrecht. When several entities share a name (Rijkswaterstaat is split in many units) they
-   are all included (OR). An ambiguous name returns candidates: pick one, or look them up with `tenderned_buyers`.
+   "Utrecht" picks Gemeente Utrecht. When every hit's name starts with the words you gave (Rijkswaterstaat is split in
+   many units, all "Rijkswaterstaat …") they are counted together (OR) and a note names them. Any other name that matches
+   several buyers ("Den Bosch" also matches museums and schools) returns candidates: pick one by exact name or id, or look
+   them up with `tenderned_buyers`.
 2. Search with the filters you have. Newest first by default; `sortering` relevantie only together with `zoek`.
 3. Open tenders: `open` true (closing date in the future), usually with `publicatieType` AAO or a `cpv`.
 4. Details of a hit: `tenderned_tender` with its `publicatieId`. Winners and amounts: see below.
-5. Counts: `tenderned_count`, with `groupBy` for a breakdown. Name the groups you want for CPV and buyers
-   (`cpv` or `opdrachtgever` lists become the groups): TenderNed has no facet endpoint.
+5. Counts: `tenderned_count`, with `groupBy` for a breakdown (max 12 groups): `jaar`, `maand` (at most 24 months, default
+   the last 12), `publicatieType`, `procedure`, `typeOpdracht`, `niveau`, `soortOpdrachtgever`, `regio`, `aard`, `cpv`,
+   `opdrachtgever`. Name the groups you want for CPV and buyers (`cpv` or `opdrachtgever` lists, 2 to 10 and 2 to 5
+   values, become the groups): TenderNed has no facet endpoint. Groups of `typeOpdracht` and `cpv` can overlap, so read
+   `totaal` and not the sum.
 6. Answer with the publication id or URL, the date and the buyer.
 
 ## Interpreting results
@@ -91,7 +96,9 @@ Dates are `YYYY`, `YYYY-MM` or `YYYY-MM-DD`, `tot` inclusive.
 
 - At most 10 000 rows are reachable per filter set (`pagina` × `limit`); totals stay exact. Narrow the filters or split
   by period.
-- Coverage before 2018 is incomplete (sparse before mid-2016): do not read counts of those years as market size.
+- Coverage is complete from about mid-2021 (2021-07-01); older years are only partly kept (2017 982, 2020 2 695, 2021 15 017
+  publications, then 22 000 to 28 000 a year). Do not read counts of earlier periods as market size or trend; the tools add
+  a note when a period starts before then or has no start.
 - A name filter on buyers matches TenderNed's registered entities, not the real-world organisation structure.
 - Bulk analysis (all winners, contract values over years): the half-yearly dataset files at
   https://www.tenderned.nl/cms/aanbesteden-in-cijfers/datasets-aanbestedingen. Not available through the tools; point the

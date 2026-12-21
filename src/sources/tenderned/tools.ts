@@ -10,10 +10,10 @@ import { tnTender } from "./tender.ts";
 /** The filter block of tenderned_search and tenderned_count (a lot of the bytes of tools/list: keep each line short). */
 const filters = {
   zoek: optStr("Free text, at most 200 characters.", { trim: true }),
-  opdrachtgever: optStrList("Buyer names or 32-hex ids, max 5: ['Gemeente Utrecht']. Ids: tenderned_buyers.", { max: 5 }),
-  soortOpdrachtgever: optStrList("cga, def-cont, spec-rights-entity, eu-ins-bod-ag, org-sub, pub-undert, body-pl, ra."),
-  publicatieType: optStrList("MAC consultation, VAK prior notice, AAO tender, REC rectification, AGO award, AAW change."),
-  procedure: optStrList("OPE open, NOP restricted, CCD, OMB, OZB, OHP, OH, INP, CA, APM, APE, VUB."),
+  opdrachtgever: optStrList("Buyer names or 32-hex ids, max 5: ['Gemeente Utrecht']. An exact name wins, 'Utrecht' = Gemeente Utrecht; a name that every hit starts with (Rijkswaterstaat) counts those together, said in notes; else candidates are listed. Ids: tenderned_buyers.", { max: 5 }),
+  soortOpdrachtgever: optStrList("Buyer kind, codes or Dutch labels: ra municipalities, provinces, water boards; cga national government; body-pl public-law body; pub-undert public company; def-cont, spec-rights-entity, eu-ins-bod-ag, org-sub."),
+  publicatieType: optStrList("Codes or Dutch labels: MAC consultation, VAK prior notice, AAO tender, REC rectification, AGO award, AAW change."),
+  procedure: optStrList("OPE open, NOP restricted, CCD dialogue, OMB negotiated, OZB negotiated no call, OHP private, OH open house, INP innovation, CA, APM other multi-stage, APE other one-stage, VUB interest call."),
   typeOpdracht: optStrList("W works, D services, L supplies."),
   niveau: optOneOf("EU or NL.", ["EU", "NL"]),
   aard: optStrList("OOP, OPD, RAA framework, ERK, CCO concession, PRV, IDA."),
@@ -65,7 +65,7 @@ const countTool = defineTool({
   title: "Count TenderNed publications",
   description:
     "Count TenderNed publications for the filters of tenderned_search, optionally per group. publicatieType AAO = tenders " +
-    "started, AGO = awards; one procedure has several publications. Before 2018 incomplete. cpv and opdrachtgever groups " +
+    "started, AGO = awards; one procedure has several publications. Complete from about mid-2021 (2021-07-01); older years only partly kept. cpv and opdrachtgever groups " +
     "need those values named.",
   parameters: Schema.Struct({
     ...filters,

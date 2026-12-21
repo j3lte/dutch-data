@@ -87,6 +87,8 @@ describe("noticeText: contact details", () => {
   test("a contact label with a stray e-mail elsewhere is masked by the backstop", () => {
     expect(maskContact("Meer info via jan@voorbeeld.test of 020-1234567")).toBe("Meer info via [e-mail] of [telefoon]");
     expect(maskContact("bel +31 (0)20 123 45 67 nu")).toBe("bel [telefoon] nu");
+    expect(maskContact("bel 0031 20 123 45 67 nu")).toBe("bel [telefoon] nu");
+    expect(maskContact("waarde 1 000 000 000 en 1 000 000 euro")).toBe("waarde 1 000 000 000 en 1 000 000 euro");
     expect(maskContact("Registratienummer: 34367959, datum 04/11/2026, 124 500 Euro")).toBe("Registratienummer: 34367959, datum 04/11/2026, 124 500 Euro");
   });
 

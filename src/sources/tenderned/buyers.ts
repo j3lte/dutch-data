@@ -56,7 +56,11 @@ export interface Picked {
   note?: string;
 }
 
-/** Exact name, else "Gemeente <name>", else every hit containing the name as whole words (≤ MAX_BUYERS); else an error. */
+/**
+ * Exact name, else "Gemeente <name>", else every hit whose name starts with the query words (≤ MAX_BUYERS: Rijkswaterstaat
+ * is split in many units, all named "Rijkswaterstaat …"); else an error with candidates. A name that merely contains the
+ * words ("Den Bosch" in three museums and schools) is never merged: those are different organisations.
+ */
 export function pickBuyers(name: string, hits: readonly Buyer[]): Picked {
   const q = words(name);
   if (hits.length === 0) throw inputError(`no buyer named "${name}"`, "Try a shorter name with tenderned_buyers.");
@@ -68,9 +72,10 @@ export function pickBuyers(name: string, hits: readonly Buyer[]): Picked {
     const other = prefixed[1]?.found[0];
     return { buyers: gemeente, ...(other ? { note: `"${name}" is Gemeente ${name}; ${other.naam} is also a buyer (use its name or id for that one)` } : {}) };
   }
-  const padded = ` ${q} `;
-  const whole = hits.filter((h) => ` ${words(h.naam)} `.includes(padded));
-  if (whole.length === hits.length && hits.length <= MAX_BUYERS) return { buyers: [...hits] };
+  const starts = hits.every((h) => `${words(h.naam)} `.startsWith(`${q} `));
+  if (starts && hits.length <= MAX_BUYERS) {
+    return { buyers: [...hits], note: `"${name}" matches ${hits.length} buyers, counted together: ${hits.map((h) => h.naam).join("; ")}` };
+  }
   throw inputError(`"${name}" matches several buyers`, `Pick one by its exact name or id: ${candidateList(hits)}. tenderned_buyers lists more.`);
 }
 
@@ -98,7 +103,7 @@ export const resolveBuyers = Effect.fn("tenderned.resolveBuyers")(function* (nam
   return { buyers: [...seen].map(([id, naam]) => ({ id, naam })), notes };
 });
 
-function tooMany(n: number): Effect.Effect<never, ToolInputError> {
+export function tooMany(n: number): Effect.Effect<never, ToolInputError> {
   return Effect.fail(inputError(`the opdrachtgever values match ${n} buyers`, `At most ${MAX_BUYERS} buyers per call: use exact names or ids.`));
 }
 
@@ -110,5 +115,7 @@ export const findBuyers = Effect.fn("tenderned.buyers")(function* (input: { naam
   // the search is on the name, but exact names first helps: "Gemeente Utrecht" before "Utrechtse Heuvelrug"
   const rank = (b: Buyer): number => (fold(b.naam) === q ? 0 : fold(b.naam) === `gemeente${q}` ? 1 : 2);
   const sorted = buyers.map((b, i) => ({ b, i, r: rank(b) })).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.b);
-  return { totaal, opdrachtgevers: sorted.slice(0, input.limit ?? 20) };
+  const shown = sorted.slice(0, input.limit ?? 20);
+  const more = totaal - shown.length;
+  return { totaal, opdrachtgevers: shown, ...(more > 0 ? { notes: [`${more} more; give a longer name`] } : {}) };
 });
