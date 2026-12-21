@@ -97,7 +97,7 @@ describe("routing", () => {
       const text = JSON.stringify(b);
       expect(text).not.toContain("bun ");
       expect(text).not.toContain(".ts ");
-      if (b.skill) expect(b.skill.tools).toMatch(/^(cbs|politie|tk|rechtspraak|rdw|pdok|lucht|knmi|tenderned|bekendmakingen)_\*$/);
+      if (b.skill) expect(b.skill.tools).toMatch(/^(cbs|politie|tk|rechtspraak|rdw|pdok|lucht|knmi|tenderned|bekendmakingen|rijksfin)_\*$/);
     }
   });
   test("bronView has one key set for every source", () => {
@@ -208,6 +208,21 @@ describe("classify", () => {
     const d = { name: "x", res_format: [`${FT}JSON`], res_url: ["https://www.tenderned.nl/papi/tenderned-rs-tns/publicaties"] };
     expect(classify(d)).toEqual({ type: "tenderned", endpoint: "https://www.tenderned.nl/papi/tenderned-rs-tns/v2", tabel: null, skill: expect.stringContaining("tenderned_*") });
     expect(bronVoor(toHit(d))).toBe("tenderned");
+  });
+  test("subsidy and begroting questions route to rijksfinancien", () => {
+    expect(route("wie kreeg subsidie ontvanger")[0]?.bron.id).toBe("rijksfinancien");
+  });
+  test("a dataset served by rijksfinancien.nl/open-data/api routes to the rijksfinancien source and names the rijksfin_* tools", () => {
+    const d = { name: "x", res_format: [`${FT}JSON`], res_url: ["https://www.rijksfinancien.nl/open-data/api/json/budgettaire_tabellen?year=2025&phase=OWB"] };
+    expect(classify(d)).toEqual({ type: "rijksfin", endpoint: "https://www.rijksfinancien.nl/open-data/api/json", tabel: null, skill: expect.stringContaining("rijksfin_*") });
+    expect(bronVoor(toHit(d))).toBe("rijksfinancien");
+  });
+  test("other rijksfinancien.nl pages are not the API route", () => {
+    const d = { name: "x", res_format: [`${FT}HTML`], res_url: ["https://www.rijksfinancien.nl/open-data/api-documentatie"] };
+    expect(classify(d).type).not.toBe("rijksfin");
+  });
+  test("rijksfinancien is the primary route with the rijksfinancien skill", () => {
+    expect(advise(route("rijksbegroting defensie uitgaven"), [], [], ["defensie"])[0]).toStartWith("Gedekt door skill rijksfinancien (tools rijksfin_*)");
   });
   test("other tenderned.nl pages are not the API route", () => {
     const d = { name: "x", res_format: [`${FT}HTML`], res_url: ["https://www.tenderned.nl/cms/aanbesteden-in-cijfers/datasets-aanbestedingen"] };

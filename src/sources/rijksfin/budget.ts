@@ -1,0 +1,204 @@
+/** rijksfin_budget: the begrotingsstaten (budgettaire tabellen) per hoofdstuk, artikel and deeper, OWB next to JV. */
+import { Clock, Effect } from "effect";
+import type { Cache } from "../../core/cache/cache.ts";
+import { fromPure, inputError, type ToolInputError } from "../../core/errors.ts";
+import type { Upstream } from "../../core/http/upstream.ts";
+import { dayAt } from "../../lib/dates.ts";
+import { aggregate, joinFases, LEVELS, matchName, sortRows, totals, type BudgetRow, type Fase, type Group, type Joined, type Level, type Totals } from "./budget-data.ts";
+import { chaptersOf, isChapterCode, resolveChapterName, type Chapter } from "./chapters.ts";
+import { budgetRows, budgetUrl, type RfError } from "./client.ts";
+
+export const FIRST_YEAR = 2015;
+const MAX_RANGE = 10;
+const LONG_RANGE = 5;
+const CONCURRENCY = 4;
+
+export const EENHEID = "x € 1 000 (duizend euro)";
+const FASE_LEGEND: Record<Fase, string> = {
+  OWB: "ontwerpbegroting (Prinsjesdag, de september vóór het jaar)",
+  JV: "jaarverslag (realisatie, gepubliceerd de mei na het jaar)",
+};
+const VUO_LEGEND: Record<string, string> = { U: "U (uitgaven)", O: "O (ontvangsten)", V: "V (verplichtingen)" };
+
+export interface BudgetInput {
+  jaar: number;
+  totJaar?: number | undefined;
+  fase?: Fase | undefined;
+  vuo: string;
+  hoofdstuk?: string | undefined;
+  artikel?: string | undefined;
+  niveau?: Level | undefined;
+  zoek?: string | undefined;
+  top: number;
+}
+
+export interface Plan {
+  jaren: number[];
+  fasen: Fase[];
+  vuo: string;
+  level: Level;
+  hoofdstuk: string | undefined;
+  artikel: string | undefined;
+  zoek: string | undefined;
+  top: number;
+  range: boolean;
+}
+
+function checkYears(i: BudgetInput, thisYear: number): number[] {
+  const last = thisYear + 1;
+  const to = i.totJaar ?? i.jaar;
+  if (i.jaar > last || to > last) throw inputError(`no budget for ${Math.max(i.jaar, to)}`, `Years ${FIRST_YEAR}-${last} are served (${last} is the ontwerpbegroting of Prinsjesdag).`);
+  if (to < i.jaar) throw inputError("totJaar is before jaar", "Give jaar as the first and totJaar as the last year.");
+  if (to - i.jaar + 1 > MAX_RANGE) throw inputError(`a range is at most ${MAX_RANGE} years`, "Use a shorter range.");
+  if (to > i.jaar && i.hoofdstuk === undefined) throw inputError("a range of years needs hoofdstuk", "Add hoofdstuk (a code like X or a name like Defensie), or ask one year at a time.");
+  if (to - i.jaar + 1 > LONG_RANGE && i.fase === undefined) throw inputError(`a range over ${LONG_RANGE} years needs fase`, "Add fase OWB or JV.");
+  return Array.from({ length: to - i.jaar + 1 }, (_, k) => i.jaar + k);
+}
+
+function defaultLevel(i: BudgetInput): Level {
+  if (i.artikel !== undefined) return "artikelonderdeel";
+  return i.hoofdstuk === undefined ? "hoofdstuk" : "artikel";
+}
+
+/** Validation of the combination of parameters; throws ToolInputError. */
+export function plan(i: BudgetInput, thisYear: number): Plan {
+  const jaren = checkYears(i, thisYear);
+  if (i.artikel !== undefined && i.hoofdstuk === undefined) throw inputError("artikel needs hoofdstuk", "Add hoofdstuk, or find an artikel by name with niveau artikel and zoek.");
+  const level = i.niveau ?? defaultLevel(i);
+  if (i.hoofdstuk === undefined && LEVELS.indexOf(level) > 1) throw inputError(`niveau ${level} needs hoofdstuk`, "Add hoofdstuk (a code from the list at niveau hoofdstuk).");
+  return { jaren, fasen: i.fase ? [i.fase] : ["OWB", "JV"], vuo: i.vuo, level, hoofdstuk: i.hoofdstuk, artikel: i.artikel, zoek: i.zoek, top: i.top, range: jaren.length > 1 };
+}
+
+function unavailable(jaar: number, thisYear: number, fase?: Fase): ToolInputError {
+  const jv = fase === "JV" ? ` The JV of ${jaar} is published in May ${jaar + 1}.` : "";
+  return inputError(`no ${fase ?? ""} budget tables for ${jaar}`.replace("  ", " "), `OWB exists for ${FIRST_YEAR}-${thisYear + 1}, JV up to ${thisYear - 1} at most.${jv}`);
+}
+
+interface YearTables {
+  jaar: number;
+  tables: Map<Fase, BudgetRow[] | null>;
+}
+
+const fetchYear = Effect.fn("rijksfin.fetchYear")(function* (p: Plan, chapter: string | null, jaar: number): Effect.fn.Return<YearTables, RfError, Upstream | Cache> {
+  const got = yield* Effect.forEach(p.fasen, (f) => Effect.map(budgetRows(jaar, f, chapter), (rows) => [f, rows] as const), { concurrency: 2 });
+  return { jaar, tables: new Map(got) };
+});
+
+/** The hoofdstuk to fetch: a code as it is; a name through the summary of the first year (once, never per year). */
+const resolveChapter = Effect.fn("rijksfin.resolveChapter")(function* (p: Plan, thisYear: number): Effect.fn.Return<Chapter | undefined, RfError | ToolInputError, Upstream | Cache> {
+  if (p.hoofdstuk === undefined) return undefined;
+  if (isChapterCode(p.hoofdstuk)) return { code: p.hoofdstuk.trim().toUpperCase(), naam: "" };
+  const first = p.jaren[0] as number;
+  const summary = yield* fetchYear(p, null, first);
+  const rows = [...summary.tables.values()].find((r) => r !== null);
+  if (!rows) return yield* Effect.fail(unavailable(first, thisYear, p.fasen.length === 1 ? p.fasen[0] : undefined));
+  const hoofdstuk = p.hoofdstuk;
+  return yield* fromPure(() => resolveChapterName(hoofdstuk, chaptersOf(rows)));
+});
+
+function groupsOf(rows: BudgetRow[], p: Plan): { all: Group[]; matched: Group[] } {
+  const all = aggregate(rows, { vuo: p.vuo, level: p.level, artikel: p.artikel });
+  return { all, matched: matchName(all, p.zoek) };
+}
+
+interface YearOut {
+  jaar: number;
+  rows: Joined[];
+  notes: string[];
+  chapter: Chapter | undefined;
+}
+
+function missingNote(jaar: number, missing: Fase[]): string {
+  return `${missing.join(" and ")} ${jaar} not available${missing.includes("JV") ? " (the JV is published in May of the following year)" : ""}`;
+}
+
+/** One year's joined rows and notes; throws an input error when a single-year call has no table at all. */
+function shapeYear(y: YearTables, p: Plan, thisYear: number): YearOut {
+  const notes: string[] = [];
+  const present = p.fasen.filter((f) => y.tables.get(f) != null);
+  const missing = p.fasen.filter((f) => y.tables.get(f) == null);
+  if (present.length === 0) {
+    if (!p.range) throw p.hoofdstuk === undefined ? unavailable(y.jaar, thisYear, p.fasen.length === 1 ? p.fasen[0] : undefined) : inputError(`hoofdstuk ${p.hoofdstuk} has no budget table in ${y.jaar}`, "Check the code with niveau hoofdstuk for that year.");
+    return { jaar: y.jaar, rows: [], notes: [missingNote(y.jaar, missing)], chapter: undefined };
+  }
+  if (missing.length) notes.push(missingNote(y.jaar, missing));
+  const byFase = new Map<Fase, { all: Group[]; matched: Group[] }>();
+  for (const f of present) byFase.set(f, groupsOf(y.tables.get(f) as BudgetRow[], p));
+  if ([...byFase.values()].every((g) => g.all.length === 0)) notes.push(`no ${p.vuo} amounts in ${y.jaar} at niveau ${p.level} (vuo V exists only 2015-2017; try vuo U or O)`);
+  else if (p.zoek !== undefined && [...byFase.values()].every((g) => g.matched.length === 0)) notes.push(`no ${p.level} name contains "${p.zoek}" in ${y.jaar}`);
+  const first = y.tables.get(present[0] as Fase)?.[0];
+  const chapter = p.hoofdstuk !== undefined && first ? { code: first.hoofdstukNr, naam: first.hoofdstuk } : undefined;
+  const rows = joinFases(byFase.get("OWB")?.matched ?? null, byFase.get("JV")?.matched ?? null);
+  return { jaar: y.jaar, rows: sortRows(rows), notes, chapter };
+}
+
+/** Uniform row keys: only the phases asked for (and verschil when both). */
+function rowOf(r: Joined, p: Plan, jaar: number | undefined): Record<string, unknown> {
+  const row: Record<string, unknown> = {};
+  if (jaar !== undefined) row.jaar = jaar;
+  row.code = r.code;
+  row.naam = r.naam;
+  if (p.fasen.includes("OWB")) row.OWB = r.OWB;
+  if (p.fasen.includes("JV")) row.JV = r.JV;
+  if (p.fasen.length === 2) row.verschil = r.verschil;
+  return row;
+}
+
+function totalOf(t: Totals, p: Plan): Record<string, number | null> {
+  const out: Record<string, number | null> = {};
+  if (p.fasen.includes("OWB")) out.OWB = t.OWB;
+  if (p.fasen.includes("JV")) out.JV = t.JV;
+  if (p.fasen.length === 2) out.verschil = t.verschil;
+  return out;
+}
+
+const NOTE_ACCURACY = "bedragen volgen de budgettaire tabellen; totalen kunnen afwijken van de officiële begrotingsstaat. Suppletoire begrotingen (1e/2e suppletoire) zitten er niet in: zie tk_* (Kamerstukken).";
+const NOTE_NO_TOTAL = "geen totaal: een som over hoofdstukken is niet 'de rijksbegroting' (de fondsen A, B, C, H, J, K, L tellen bijdragen dubbel)";
+
+function legend(p: Plan): Record<string, string> {
+  return Object.fromEntries(p.fasen.map((f) => [f, FASE_LEGEND[f]]));
+}
+
+function yearsLabel(p: Plan): Record<string, unknown> {
+  const first = p.jaren[0] as number;
+  return p.range ? { jaren: `${first}-${p.jaren[p.jaren.length - 1]}` } : { jaar: first };
+}
+
+/** The output of all years; throws ToolInputError for a single year without tables. */
+export function shape(p: Plan, years: readonly YearTables[], thisYear: number): Record<string, unknown> {
+  const outs = years.map((y) => shapeYear(y, p, thisYear));
+  const notes = [NOTE_ACCURACY, ...outs.flatMap((o) => o.notes)];
+  const all = p.level === "hoofdstuk" && p.hoofdstuk === undefined;
+  if (all) notes.push(NOTE_NO_TOTAL);
+  let meer = 0;
+  const rijen: Record<string, unknown>[] = [];
+  for (const o of outs) {
+    const shown = all ? o.rows : o.rows.slice(0, p.top);
+    meer += o.rows.length - shown.length;
+    for (const r of shown) rijen.push(rowOf(r, p, p.range ? o.jaar : undefined));
+  }
+  const chapter = outs.find((o) => o.chapter)?.chapter;
+  const single = outs[0] as YearOut;
+  return {
+    bron: years.flatMap((y) => p.fasen.filter((f) => y.tables.get(f) != null).map((f) => budgetUrl(y.jaar, f, chapter?.code ?? null))),
+    ...yearsLabel(p),
+    fase: legend(p),
+    vuo: VUO_LEGEND[p.vuo] ?? p.vuo,
+    eenheid: EENHEID,
+    ...(chapter ? { hoofdstuk: chapter } : {}),
+    ...(p.artikel === undefined ? {} : { artikel: p.artikel }),
+    niveau: p.level,
+    ...(all || p.range ? {} : { totaal: totalOf(totals(single.rows), p) }),
+    rijen,
+    ...(meer > 0 ? { meer } : {}),
+    notes,
+  };
+}
+
+export const rijksfinBudget = Effect.fn("rijksfin.budget")(function* (input: BudgetInput): Effect.fn.Return<Record<string, unknown>, RfError | ToolInputError, Upstream | Cache> {
+  const thisYear = Number(dayAt(yield* Clock.currentTimeMillis).slice(0, 4));
+  const p = yield* fromPure(() => plan(input, thisYear));
+  const chapter = yield* resolveChapter(p, thisYear);
+  const years = yield* Effect.forEach(p.jaren, (jaar) => fetchYear(p, chapter?.code ?? null, jaar), { concurrency: CONCURRENCY });
+  return yield* fromPure(() => shape(p, years, thisYear));
+});

@@ -42,7 +42,7 @@ export interface CkanPackage {
 
 /** Access route. Same key set for every dataset (null when absent). */
 export interface Toegang {
-  /** cbs-odata | politie-odata | odata | tweede-kamer | rechtspraak | luchtmeetnet | tenderned | ogc-api | wfs | wms | wcs | atom | socrata | arcgis | sparql | download | webpagina | onbekend */
+  /** cbs-odata | politie-odata | odata | tweede-kamer | rechtspraak | luchtmeetnet | tenderned | bekendmakingen | rijksfin | ogc-api | wfs | wms | wcs | atom | socrata | arcgis | sparql | download | webpagina | onbekend */
   type: string;
   /** What to call: API base or the best download URL. */
   endpoint: string | null;
@@ -64,6 +64,8 @@ const RDW = /opendata\.rdw\.nl\/(?:api\/(?:v3\/)?views|resource)\/([a-z0-9]{4}-[
 const LUCHT_HOST = /(?:api|iq)\.luchtmeetnet\.nl/i;
 /** TenderNed's JSON API (the data.overheid.nl resource points at www.tenderned.nl/papi/tenderned-rs-tns/publicaties). */
 const TENDERNED_API = /www\.tenderned\.nl\/papi\//i;
+/** Rijksfinanciën's open-data API (budgettaire tabellen, financiële instrumenten); data.overheid.nl resources point at it. */
+const RIJKSFIN_API = /rijksfinancien\.nl\/open-data\/api\//i;
 const BEKENDMAKINGEN_HOST = /repository\.overheid\.nl\/frbr\/officielepublicaties\/(?:gmb|prb|wsb|bgr|stcrt|stb|trb)\b|officielebekendmakingen\.nl/i;
 const OGC = /\/ogc\/v\d/;
 const QUERY_OR_HASH = /[?#].*$/;
@@ -165,6 +167,11 @@ function tenderned(r: Rec): Toegang | undefined {
   return toegang("tenderned", "https://www.tenderned.nl/papi/tenderned-rs-tns/v2", undefined, "tenderned: tenderned_* tools (tenderned_search, tenderned_tender, tenderned_count, tenderned_buyers)");
 }
 
+function rijksfin(r: Rec): Toegang | undefined {
+  if (!find(r, RIJKSFIN_API)) return undefined;
+  return toegang("rijksfin", "https://www.rijksfinancien.nl/open-data/api/json", undefined, "rijksfinancien: rijksfin_* tools (rijksfin_budget, rijksfin_instruments)");
+}
+
 function bekendmakingen(r: Rec): Toegang | undefined {
   if (!find(r, BEKENDMAKINGEN_HOST)) return undefined;
   return toegang("bekendmakingen", "https://repository.overheid.nl/sru", undefined, "bekendmakingen: bekendmakingen_* tools (bekendmakingen_search, bekendmakingen_text)");
@@ -183,7 +190,7 @@ function atomUrl(r: Rec): string | undefined {
 }
 
 /** Sources with their own tools (sibling skills) and RDW: checked first, in this order. */
-const SIBLING_RULES: readonly ((r: Rec) => Toegang | undefined)[] = [cbsTable, tweedeKamer, rechtspraak, rdw, luchtmeetnet, tenderned, bekendmakingen];
+const SIBLING_RULES: readonly ((r: Rec) => Toegang | undefined)[] = [cbsTable, tweedeKamer, rechtspraak, rdw, luchtmeetnet, tenderned, bekendmakingen, rijksfin];
 
 /**
  * Then the access routes, in order of preference (OGC API over WFS, a file over a web service). The URL may be ""

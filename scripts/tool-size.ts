@@ -53,6 +53,8 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   tenderned: 7_650, // 6 962
   // 2026-12-21 (#103): bekendmakingen_search has 16 parameters (2 470 bytes); bekendmakingen_text 758
   bekendmakingen: 3_600, // 3 228
+  // 2026-12-21 (#108): rijksfin_budget 1 946 bytes, rijksfin_instruments 1 690; measured + ~10 %
+  rijksfin: 4_000, // 3 636
 };
 
 export interface ToolSize {
