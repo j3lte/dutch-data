@@ -10,15 +10,15 @@ import { words } from "../../lib/prefix-pick.ts";
 
 const TAGS = /<[^>]*>/g;
 const DOUBLED = /([a-z])\1+/g;
-/** Dutch endings, longest first: at most one of each list comes off, and at least MIN_STEM letters stay. */
-const INFLECTIONS = ["heden", "heid", "ingen", "ing", "eren", "en", "er", "e", "s", "t"] as const;
+/** Dutch endings, each before the shorter ones it ends in: at most one of each list comes off, and MIN_STEM letters stay. */
+const INFLECTIONS = ["heden", "heid", "ingen", "ing", "ende", "end", "eren", "en", "er", "e", "s", "t"] as const;
 const DERIVATIONS = ["lijk", "baar", "ig"] as const;
-const MIN_STEM = 3;
-/** Stems shorter than this are only looked for at the start of a word: "bom" is in too many words. */
-const MIN_INSIDE = 4;
+const MIN_STEM = 4;
+/** Plurals and verbs keep a three-letter stem ("bomen", "wonen"); with the other endings that is another word ("meting" is not "met"). */
+const SHORT_STEM: ReadonlySet<string> = new Set(["en", "e"]);
 
 function without(w: string, endings: readonly string[]): string {
-  const end = endings.find((e) => w.endsWith(e) && w.length - e.length >= MIN_STEM);
+  const end = endings.find((e) => w.endsWith(e) && w.length - e.length >= (SHORT_STEM.has(e) ? MIN_STEM - 1 : MIN_STEM));
   return end === undefined ? w : w.slice(0, -end.length);
 }
 
@@ -34,14 +34,14 @@ interface Needle {
   stem?: string;
 }
 
-/** What to look for per search word; words of one or two letters only count when there is nothing longer ("AI"). */
+/** What to look for per search word; one letter only counts when there is nothing longer ("auto's"). */
 function needles(zoek: string): Needle[] {
   const all = words(zoek).split(" ").filter((w) => w !== "");
-  const long = all.filter((w) => w.length >= 3);
+  const long = all.filter((w) => w.length >= 2);
   return (long.length ? long : all).map((word) => {
     if (word.length <= 3) return { word };
     const stem = fold(without(without(word, INFLECTIONS), DERIVATIONS));
-    return { word, stem: stem.length < MIN_INSIDE ? ` ${stem}` : stem };
+    return { word, stem: stem.length < MIN_STEM ? ` ${stem}` : stem };
   });
 }
 

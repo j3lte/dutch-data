@@ -34,7 +34,7 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   // raised 2026-12-21 (#103): overheid_get names bekendmakingen_* as the tools for official publications (+36 bytes)
   // raised 2026-12-21 (#106): overheid_get names raad_* as the tools for council documents (+26 bytes)
   // raised 2026-12-21 (#107): overheid_get names algoritmes_* as the tools for registered algorithms (+25 bytes)
-  overheid: 8_495, // 8 487
+  overheid: 8_495, // 8 492
   // wetten_raw's description carries the SRU's index list
   wetten: 3_200, // 2 906
   // the accident tools carry BRON's value lists as enums (provincie, aard, wegbeheerder), rws_assets its 12 asset kinds
@@ -48,7 +48,8 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   // lucht_series carries the 31-day cap, the daily roll-up and samenvatting/boven (1 582 bytes, 8 parameters); the other three 523 to 1 026
   lucht: 4_400, // 3 990
   // 2026-12-21 (#100): knmi_summary 1 462 (aggregates, caps, notes), knmi_daily 1 338, knmi_hourly 1 188, knmi_stations 933
-  knmi: 5_400, // 4 921
+  // 2026-12-21 (#115): knmi_rain 1 319 (rain gauges: own codes, the lag, the 08-08 day), knmi_stations +212 for netwerk
+  knmi: 7_100, // 6 480
   // 2026-12-21 (#105): tenderned_search 2 790 and tenderned_count 2 831 both carry the 15-field filter block (about 2 300 bytes
   // each: code glosses for soortOpdrachtgever and procedure, the buyer-name rule), tenderned_tender 839, tenderned_buyers 502.
   // The shared block is accepted over the 5 kB target (the maintainer lets budgets grow for a new source): measured + ~10 %.

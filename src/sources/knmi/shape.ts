@@ -95,7 +95,7 @@ export interface NoteInput {
 }
 
 export const RAIN_NOTE =
-  "Rain: KNMI's ~300 rain-gauge stations (neerslagstations, /klimatologie/monv/reeksen) are denser than these ~50 weather stations and not covered; local extremes may be higher.";
+  "Rain: these are the ~50 weather stations; knmi_rain has the ~300 rain gauges, often much nearer to a place.";
 const HOMOGENEITY_NOTE = "Series are not homogenised (station moves, method changes): unfit for trend analysis.";
 const EMPTY_NOTE = "No values: the station may not measure these variables, not exist (yet or any more) in this period, or KNMI has no data for it; knmi_stations shows meet, sinds and tot.";
 const HOURLY_NOTE = "Each value covers the hour ending at tijd (local time); a local day holds 23, 24 or 25 hours.";

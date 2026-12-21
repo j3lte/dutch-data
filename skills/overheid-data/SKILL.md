@@ -120,8 +120,8 @@ paste a key into the chat. RDW needs no key (an app token would only raise the r
 ## Then
 
 - Boundary map file (GeoJSON/TopoJSON URL of gemeenten, provincies, wijken, buurten, other CBS regions) → `dutch_data_map`, not PDOK.
-- Weather history (temperature, rain, sun, wind per station, daily, hourly, per month or year) → the `knmi` skill
-  (`knmi_stations`, `knmi_daily`, `knmi_hourly`, `knmi_summary`), not `overheid_get`. Radar, forecasts and 10-minute
+- Weather history (temperature, rain, sun, wind per station, daily, hourly, per month or year; rain gauges) → the `knmi`
+  skill (`knmi_stations`, `knmi_daily`, `knmi_hourly`, `knmi_summary`, `knmi_rain`), not `overheid_get`. Radar, forecasts and 10-minute
   data are on the keyed KNMI Data Platform: not supported, say so.
 - Public tenders (aanbestedingen, openstaande tenders, winners, counts per CPV or year) → the `tenderned` skill
   (`tenderned_search`, `tenderned_tender`, `tenderned_count`, `tenderned_buyers`), not `overheid_get`. Bulk dataset files stay here.

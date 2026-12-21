@@ -46,7 +46,7 @@ const SOURCE_PHRASE: Record<string, string> = {
   rdw: "RDW: vehicles by kenteken, fleet counts, APK, recalls, parking.",
   pdok: "PDOK/Kadaster: addresses, buildings (BAG), parcels, gemeente/wijk/buurt of a point.",
   lucht: "Luchtmeetnet: air quality now (NO2, PM10, PM2.5, O3, LKI), series, forecast.",
-  knmi: "KNMI: weather history per station (temperature, rain, sun, wind), daily since 1901.",
+  knmi: "KNMI: weather history (temperature, sun, wind, rain per town), daily since 1901.",
   tenderned: "TenderNed: public tenders (aanbestedingen), notices, buyers.",
   bekendmakingen: "Officiële bekendmakingen: permits, besluiten (Gemeenteblad, Staatscourant…).",
   raad: "Raadsinformatie: council agendas, moties.",

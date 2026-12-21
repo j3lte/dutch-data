@@ -1,5 +1,6 @@
 /**
- * The filters that need the register's own lists: `organisatie` (an id or a name) and `leverancier`. One unfiltered request gives every facet; it is cached a day and shared by all lookups.
+ * The filters that need the register's own lists: `organisatie` (an id or a name) and `leverancier`. One
+ * unfiltered request gives every facet; it is cached a day and shared by all lookups.
  */
 import { Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";

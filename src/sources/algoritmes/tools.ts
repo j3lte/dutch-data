@@ -1,11 +1,11 @@
 /** Tool definitions for the Algoritmeregister: names, descriptions and input schemas (what the model sees). Recipes live in the algoritmeregister skill. */
 import { Schema } from "effect";
-import { intDefault, optOneOf, optStr, str } from "../../core/schema.ts";
+import { intDefault, optInt, optOneOf, optStr, str } from "../../core/schema.ts";
 import { defineTool, type ToolDef } from "../../core/tool.ts";
 import { PUBLICATION_CATEGORIES, STATUSES, GROUP_VALUES } from "./constants.ts";
 import { LARS_PATTERN, algorithmDetail } from "./detail.ts";
 import { MAX_ZOEK } from "./filters.ts";
-import { DEFAULT_TOP, searchRun } from "./search.ts";
+import { searchRun } from "./search.ts";
 
 const searchTool = defineTool({
   name: "algoritmes_search",
@@ -27,7 +27,7 @@ const searchTool = defineTool({
     leverancier: optStr("Supplier; one spelling at a time, others are in notities", { min: 1 }),
     groepeerOp: optOneOf("Counts per value of this field instead of rows", GROUP_VALUES),
     limit: intDefault("Rows per page", 20, { min: 1, max: 100 }),
-    top: intDefault("Groups with groepeerOp", DEFAULT_TOP, { min: 1, max: 400 }),
+    top: optInt("Groups with groepeerOp (default 25)", { min: 1, max: 400 }),
     pagina: intDefault("Page of rows (not with groepeerOp)", 1, { min: 1, max: 10_000 }),
   }),
   readOnly: true,

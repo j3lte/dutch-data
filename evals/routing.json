@@ -1179,6 +1179,7 @@
       "knmi_stations",
       "knmi_summary",
       "knmi_daily",
+      "knmi_rain",
       "rws_water_now"
     ]
   },
@@ -1680,7 +1681,39 @@
     ]
   },
   {
-    "id": "route-163",
+    "id": "route-168",
+    "vraag": "Hoeveel millimeter viel er in Winterswijk in augustus 2024?",
+    "skills": [
+      "knmi"
+    ],
+    "eerste_tool": [
+      "knmi_rain",
+      "knmi_stations"
+    ]
+  },
+  {
+    "id": "route-169",
+    "vraag": "Wat was de natste dag van 2023 in Coevorden, en hoeveel regende het toen?",
+    "skills": [
+      "knmi"
+    ],
+    "eerste_tool": [
+      "knmi_rain",
+      "knmi_stations"
+    ]
+  },
+  {
+    "id": "route-170",
+    "vraag": "Welke handmatige KNMI-neerslagstations staan er in de gemeente Súdwest-Fryslân?",
+    "skills": [
+      "knmi"
+    ],
+    "eerste_tool": [
+      "knmi_stations"
+    ]
+  },
+  {
+    "id": "route-171",
     "vraag": "Ik schrijf een stuk over de Belastingdienst: welke algoritmes heeft die dienst openbaar gemaakt, en welke daarvan vallen onder de impactvolle algoritmes?",
     "skills": [
       "algoritmeregister"
@@ -1690,7 +1723,7 @@
     ]
   },
   {
-    "id": "route-164",
+    "id": "route-172",
     "vraag": "Kun je voor het algoritme met LARS-code 91425951 uitzoeken op welke wet het berust en of er een IAMA is uitgevoerd?",
     "skills": [
       "algoritmeregister"
@@ -1701,7 +1734,7 @@
     ]
   },
   {
-    "id": "route-165",
+    "id": "route-173",
     "vraag": "In welke gemeenten draait een algoritme dat bijstandsfraude of andere fraude opspoort? Geef de gemeenten met het aantal algoritmes per gemeente.",
     "skills": [
       "algoritmeregister"
@@ -1711,7 +1744,7 @@
     ]
   },
   {
-    "id": "route-166",
+    "id": "route-174",
     "vraag": "Hoeveel algoritmes hebben gemeenten geregistreerd, en hoeveel provincies en waterschappen? Ik wil de verdeling per type organisatie.",
     "skills": [
       "algoritmeregister"
@@ -1721,7 +1754,7 @@
     ]
   },
   {
-    "id": "route-167",
+    "id": "route-175",
     "vraag": "Which high-risk AI systems has the Dutch government registered, and which organisations run them?",
     "skills": [
       "algoritmeregister"

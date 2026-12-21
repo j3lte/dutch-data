@@ -150,7 +150,7 @@ describe("algoritmes_search rows", () => {
     const { out } = await call("algoritmes_search", { organisatie: "Den Haag", organisatietype: "provincie" }, (b) => (b.organisation ? json(NONE) : undefined));
     expect((out.notities as string[])[0]).toContain('Nothing is both organisatie Gemeente Den Haag and organisatietype "provincie"');
     const more = await call("algoritmes_search", { organisatie: "Den Haag", organisatietype: "gemeente", zoek: "qqqzzz" }, (b) => (b.organisation ? json(NONE) : undefined));
-    expect((more.out.notities as string[])[0]).toBe('Gemeente Den Haag may not be of organisatietype "gemeente": try without it.');
+    expect(JSON.stringify(more.out.notities)).not.toContain("organisatietype"); // zoek can be the cause
   });
 
   test("similar words instead of the search words: the first note says it is no evidence, for rows and for counts", async () => {
@@ -174,8 +174,14 @@ describe("algoritmes_search rows", () => {
     expect((past.out.notities as string[])[0]).toBe("pagina 99 is past the last page.");
   });
 
+  test("only the first ten records decide, so a bigger page gives the same verdict", async () => {
+    const other = Array.from({ length: 20 }, (_, n) => ({ ...FUZZY.results?.[0], lars: String(n), name: n === 14 ? "qqqzzz" : "x" }));
+    const { out } = await call("algoritmes_search", { zoek: "qqqzzz" }, () => json({ ...FUZZY, results: other }));
+    expect((out.notities as string[])[0]).toContain("NO EXACT MATCH");
+  });
+
   test("top without groepeerOp is pointed at limit", async () => {
-    expect((await call("algoritmes_search", { top: 5 })).out.notities).toContain("top only limits the groups of groepeerOp; use limit for rows.");
+    for (const top of [5, 25]) expect((await call("algoritmes_search", { top })).out.notities).toContain("top only limits the groups of groepeerOp; use limit for rows.");
     expect(JSON.stringify((await call("algoritmes_search", {})).out.notities)).not.toContain("top only");
   });
 

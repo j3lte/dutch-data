@@ -13,12 +13,12 @@ import { PROBE_ROWS, countsOf, pageOf, providerRows, type Answer, type Counts, t
 type Run<A> = Effect.fn.Return<A, AlgError, Upstream | Cache>;
 
 /** Groups shown when top is not given. */
-export const DEFAULT_TOP = 25;
+const DEFAULT_TOP = 25;
 
 export interface SearchInput extends Filters {
   groepeerOp?: GroupBy | undefined;
   limit: number;
-  top: number;
+  top?: number | undefined;
   pagina: number;
 }
 
@@ -60,17 +60,14 @@ function orgOutput(org: Org | undefined): Obj {
   return { organisatie: { naam: org.naam ?? null, orgId: org.key, ...(org.heeftOnderdelen ? { inclusiefOnderdelen: true } : {}) } };
 }
 
-/** Why a query for one organisation gave nothing: an unknown id, or a type it does not have. */
+/** Why a query for one organisation gave nothing: an unknown id, or a type it does not have (only sure without other filters). */
 function emptyNotes(i: SearchInput, plan: Plan): string[] {
   const org = plan.org;
   if (org?.key === undefined) return [];
   if (org.unknown) return [`No organisation in the register has id ${org.key}.`];
-  if (!i.organisatietype) return [];
   const { organisation: _o, include_children: _c, organisationtype: _t, ...others } = plan.body;
-  const name = org.naam ?? org.key;
-  return Object.keys(others).length
-    ? [`${name} may not be of organisatietype "${i.organisatietype}": try without it.`]
-    : [`Nothing is both organisatie ${name} and organisatietype "${i.organisatietype}": leave organisatietype out.`];
+  if (!i.organisatietype || Object.keys(others).length) return [];
+  return [`Nothing is both organisatie ${org.naam ?? org.key} and organisatietype "${i.organisatietype}": leave organisatietype out.`];
 }
 
 /** The notes rows and counts share, the ones that change how the numbers read first. */
@@ -121,7 +118,7 @@ const pageFor = Effect.fn("algoritmes.page")(function* (i: SearchInput, plan: Pl
 
 const rows = Effect.fn("algoritmes.rows")(function* (i: SearchInput, plan: Plan): Run<Obj> {
   const page = yield* pageFor(i, plan);
-  const notities = [...commonNotes(i, plan, page), ...pagingNotes(i, page), ...(i.top === DEFAULT_TOP ? [] : [NOTE_TOP]), NOTE_INCOMPLETE];
+  const notities = [...commonNotes(i, plan, page), ...pagingNotes(i, page), ...(i.top === undefined ? [] : [NOTE_TOP]), NOTE_INCOMPLETE];
   return { totaal: page.totaal, pagina: i.pagina, getoond: page.rows.length, ...orgOutput(plan.org), algoritmes: page.rows, notities };
 });
 
@@ -142,7 +139,7 @@ function groupRow(dim: GroupBy, g: Group): Obj {
 const grouped = Effect.fn("algoritmes.grouped")(function* (i: SearchInput, dim: GroupBy, plan: Plan): Run<Obj> {
   const c = yield* countsFor(plan);
   const all = [...(c.facets[GROUPS[dim]] ?? [])].sort((a, b) => b.aantal - a.aantal || a.label.localeCompare(b.label, "nl"));
-  const shown = all.slice(0, i.top);
+  const shown = all.slice(0, i.top ?? DEFAULT_TOP);
   const notities = [...commonNotes(i, plan, c), ...groupNotes(i, dim, shown, all.length - shown.length)];
   return { totaal: c.totaal, ...orgOutput(plan.org), groepeerOp: dim, groepen: shown.map((g) => groupRow(dim, g)), notities };
 });

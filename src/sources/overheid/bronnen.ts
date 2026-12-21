@@ -176,12 +176,13 @@ export const BRONNEN: readonly Bron[] = [
   },
   {
     id: "knmi-klimatologie",
-    naam: "KNMI klimatologie (daggegevens, uurgegevens)",
+    naam: "KNMI klimatologie (daggegevens, uurgegevens, neerslagstations)",
     beheerder: "KNMI",
-    wat: "Weergeschiedenis per KNMI-weerstation: temperatuur, neerslag, zonneschijn, wind, luchtdruk en meer, per dag (De Bilt sinds 1901) en per uur, plus maand- en jaaroverzichten (ijsdagen, zomerse en tropische dagen, regensom).",
+    wat: "Weergeschiedenis per KNMI-weerstation: temperatuur, neerslag, zonneschijn, wind, luchtdruk en meer, per dag (De Bilt sinds 1901) en per uur, plus maand- en jaaroverzichten (ijsdagen, zomerse en tropische dagen, regensom) en de dagelijkse neerslag van ruim 300 neerslagstations.",
     trefwoorden: [
       "weer", "temperatuur", "neerslag", "regen", "zon", "zonneschijn", "wind", "ijsdagen", "vorst", "hittegolf", "weerstation",
       "knmi", "klimaat", "gemiddelde temperatuur", "warmste", "koudste", "windstoten", "tropische",
+      "neerslagstation", "regenmeter",
     ],
     skill: { naam: "knmi", tools: "knmi_*", voorbeelden: ["weergeschiedenis voor '<woorden>' (temperatuur, neerslag, zon, wind per dag, uur, maand of jaar)", "dichtstbijzijnde KNMI-weerstation bij een plaats (bv. Maastricht)", "gemiddelde temperatuur en regensom per maand of jaar bij De Bilt"] },
     api: {
@@ -192,7 +193,7 @@ export const BRONNEN: readonly Bron[] = [
       voorbeeld: "https://www.daggegevens.knmi.nl/klimatologie/daggegevens?stns=260&vars=TG:RH&start=20251201&end=20251203&fmt=json",
     },
     geverifieerd: "live",
-    let: "De knmi_* tools beantwoorden dit: knmi_stations (stations, wat ze meten, het dichtstbijzijnde bij een plaats), knmi_daily, knmi_hourly en knmi_summary (maand/jaar/seizoen-aggregaten). Reeksen zijn niet gehomogeniseerd (geen trendclaims), data loopt ongeveer 2 dagen achter, licentie CC BY 4.0 (bron KNMI). Risico: KNMI heeft aangekondigd dat deze scripts stoppen ('stopt binnenkort'); de data staat dan alleen nog op het KNMI Data Platform (sleutel nodig).",
+    let: "De knmi_* tools beantwoorden dit: knmi_stations (stations, wat ze meten, het dichtstbijzijnde bij een plaats), knmi_daily, knmi_hourly en knmi_summary (maand/jaar/seizoen-aggregaten) en knmi_rain (neerslag per plaats van de neerslagstations, 3 tot 5 weken achter). Reeksen zijn niet gehomogeniseerd (geen trendclaims), data loopt ongeveer 2 dagen achter, licentie CC BY 4.0 (bron KNMI). Risico: KNMI heeft aangekondigd dat deze scripts stoppen ('stopt binnenkort'); de data staat dan alleen nog op het KNMI Data Platform (sleutel nodig).",
   },
   {
     id: "knmi",
@@ -391,7 +392,7 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "Ministerie van Binnenlandse Zaken en Koninkrijksrelaties",
     wat: "Algoritmes en AI-systemen die overheidsorganisaties (gemeenten, provincies, waterschappen, ministeries, uitvoeringsorganisaties) hebben geregistreerd: ~1 700 algoritmebeschrijvingen met doel, wettelijke grondslag, impacttoetsen (IAMA, DPIA), risico's en menselijke tussenkomst.",
     trefwoorden: ["algoritme", "algoritmes", "algoritmeregister", "ai", "kunstmatige intelligentie", "iama", "dpia", "hoog-risico", "risicoprofilering", "fraudedetectie"],
-    skill: { naam: "algoritmeregister", tools: "algoritmes_*", voorbeelden: ["algoritmes van een organisatie (bv. Belastingdienst, gemeente Utrecht)", "welke gemeenten fraudedetectie of risicoprofilering gebruiken ('<woorden>')", "tel algoritmes per organisatietype, beleidsterrein of impacttoets (groepeerOp)", "doel, wettelijke grondslag en IAMA van één algoritme (bv. LARS 91425951)"] },
+    skill: { naam: "algoritmeregister", tools: "algoritmes_*", voorbeelden: ["algoritmes van een organisatie (bv. Belastingdienst, gemeente Utrecht)", "welke gemeenten fraudedetectie of een risicoprofiel gebruiken ('<woorden>')", "tel algoritmes per organisatietype, beleidsterrein of impacttoets (groepeerOp)", "doel, wettelijke grondslag en IAMA van één algoritme (bv. LARS 91425951)"] },
     api: {
       type: "REST JSON (POST search)",
       basis: "https://algoritmes.overheid.nl/api/algoritme/NLD",

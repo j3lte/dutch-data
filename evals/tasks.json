@@ -1530,6 +1530,38 @@
     ]
   },
   {
+    "id": "task-knmi-02",
+    "vraag": "Hoeveel millimeter neerslag viel er in heel juli 2024 in Winterswijk, volgens de neerslagmeter van het KNMI aldaar?",
+    "skills": [
+      "knmi"
+    ],
+    "expect": {
+      "ids": [
+        "666",
+        "Winterswijk Sibinkweg"
+      ],
+      "values": [
+        {
+          "value": 121.6,
+          "tolerance": 0.05
+        }
+      ],
+      "tools": [
+        "knmi_rain"
+      ]
+    },
+    "check": [
+      [
+        "knmi",
+        "rain",
+        "--stations",
+        "666",
+        "--van",
+        "2024-07"
+      ]
+    ]
+  },
+  {
     "id": "task-tn-01",
     "vraag": "Hoeveel aankondigingen van opdrachten (type AAO) zijn er in 2025 op TenderNed gepubliceerd?",
     "skills": [
