@@ -1,0 +1,29 @@
+{
+ "data": [
+  {
+   "formula": "NO2",
+   "value": 20.04,
+   "timestamp_measured": "2099-12-21T09:00:00+00:00"
+  },
+  {
+   "formula": "NO2",
+   "value": 25.56,
+   "timestamp_measured": "2099-12-21T10:00:00+00:00"
+  },
+  {
+   "formula": "NO2",
+   "value": 31.26,
+   "timestamp_measured": "2099-12-21T11:00:00+00:00"
+  },
+  {
+   "formula": "NO2",
+   "value": 40.0,
+   "timestamp_measured": "2099-12-21T12:00:00+00:00"
+  },
+  {
+   "formula": "NO2",
+   "value": 44.44,
+   "timestamp_measured": "2099-12-21T13:00:00+00:00"
+  }
+ ]
+}

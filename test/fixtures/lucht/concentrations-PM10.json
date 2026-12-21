@@ -1,0 +1,29 @@
+{
+ "data": [
+  {
+   "formula": "PM10",
+   "value": 10.0,
+   "timestamp_measured": "2099-12-21T09:00:00+00:00"
+  },
+  {
+   "formula": "PM10",
+   "value": 11.5,
+   "timestamp_measured": "2099-12-21T10:00:00+00:00"
+  },
+  {
+   "formula": "PM10",
+   "value": 12.25,
+   "timestamp_measured": "2099-12-21T11:00:00+00:00"
+  },
+  {
+   "formula": "PM10",
+   "value": 13.75,
+   "timestamp_measured": "2099-12-21T12:00:00+00:00"
+  },
+  {
+   "formula": "PM10",
+   "value": 14.0,
+   "timestamp_measured": "2099-12-21T13:00:00+00:00"
+  }
+ ]
+}

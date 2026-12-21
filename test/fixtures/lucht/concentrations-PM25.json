@@ -1,0 +1,29 @@
+{
+ "data": [
+  {
+   "formula": "PM25",
+   "value": 5.0,
+   "timestamp_measured": "2099-12-21T09:00:00+00:00"
+  },
+  {
+   "formula": "PM25",
+   "value": 6.04,
+   "timestamp_measured": "2099-12-21T10:00:00+00:00"
+  },
+  {
+   "formula": "PM25",
+   "value": 6.06,
+   "timestamp_measured": "2099-12-21T11:00:00+00:00"
+  },
+  {
+   "formula": "PM25",
+   "value": 7.0,
+   "timestamp_measured": "2099-12-21T12:00:00+00:00"
+  },
+  {
+   "formula": "PM25",
+   "value": 8.0,
+   "timestamp_measured": "2099-12-21T13:00:00+00:00"
+  }
+ ]
+}
