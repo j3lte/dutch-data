@@ -201,6 +201,25 @@ interface Diagram {
   draw: (c: Canvas) => void;
 }
 
+const PUBLIC_SOURCES = [
+  "CBS StatLine",
+  "Politie",
+  "Tweede Kamer",
+  "Rechtspraak",
+  "wetten.overheid.nl",
+  "Rijkswaterstaat",
+  "NDW",
+  "RDW",
+  "PDOK",
+  "Luchtmeetnet",
+  "KNMI",
+  "TenderNed",
+  "Officiële bekendmakingen",
+  "Raadsinformatie",
+  "Algoritmeregister",
+  "data.overheid.nl",
+];
+
 const overview: Diagram = {
   name: "overview",
   width: 1040,
@@ -231,23 +250,7 @@ const overview: Diagram = {
     c.arrow([[650, 192], [650, 252]], { label: "read, store", at: [656, 226], anchor: "start" });
 
     c.heading(830, 28, "Official APIs");
-    c.box(830, 44, 190, 316, "12 public sources", [
-      "CBS StatLine",
-      "Politie",
-      "Tweede Kamer",
-      "Rechtspraak",
-      "wetten.overheid.nl",
-      "Rijkswaterstaat",
-      "NDW",
-      "RDW",
-      "PDOK",
-      "Luchtmeetnet",
-      "KNMI",
-      "TenderNed",
-      "Officiële bekendmakingen",
-      "Raadsinformatie",
-      "data.overheid.nl",
-    ]);
+    c.box(830, 44, 190, 316, `${PUBLIC_SOURCES.length} public sources`, PUBLIC_SOURCES);
     c.arrow([[730, 139], [830, 139]], { label: "HTTPS,", at: [780, 124] });
     c.label(780, 160, "read-only");
   },

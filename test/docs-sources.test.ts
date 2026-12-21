@@ -33,6 +33,7 @@ const SHORT_FORMS: Readonly<Record<string, string>> = {
   tenderned: "TenderNed",
   bekendmakingen: "Officiële bekendmakingen",
   raad: "Raadsinformatie",
+  algoritmes: "Algoritmeregister",
   overheid: "data.overheid.nl",
 };
 

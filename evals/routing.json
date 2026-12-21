@@ -1711,5 +1711,56 @@
     "eerste_tool": [
       "knmi_stations"
     ]
+  },
+  {
+    "id": "route-171",
+    "vraag": "Ik schrijf een stuk over de Belastingdienst: welke algoritmes heeft die dienst openbaar gemaakt, en welke daarvan vallen onder de impactvolle algoritmes?",
+    "skills": [
+      "algoritmeregister"
+    ],
+    "eerste_tool": [
+      "algoritmes_search"
+    ]
+  },
+  {
+    "id": "route-172",
+    "vraag": "Kun je voor het algoritme met LARS-code 91425951 uitzoeken op welke wet het berust en of er een IAMA is uitgevoerd?",
+    "skills": [
+      "algoritmeregister"
+    ],
+    "eerste_tool": [
+      "algoritmes_detail",
+      "algoritmes_search"
+    ]
+  },
+  {
+    "id": "route-173",
+    "vraag": "In welke gemeenten draait een algoritme dat bijstandsfraude of andere fraude opspoort? Geef de gemeenten met het aantal algoritmes per gemeente.",
+    "skills": [
+      "algoritmeregister"
+    ],
+    "eerste_tool": [
+      "algoritmes_search"
+    ]
+  },
+  {
+    "id": "route-174",
+    "vraag": "Hoeveel algoritmes hebben gemeenten geregistreerd, en hoeveel provincies en waterschappen? Ik wil de verdeling per type organisatie.",
+    "skills": [
+      "algoritmeregister"
+    ],
+    "eerste_tool": [
+      "algoritmes_search"
+    ]
+  },
+  {
+    "id": "route-175",
+    "vraag": "Which high-risk AI systems has the Dutch government registered, and which organisations run them?",
+    "skills": [
+      "algoritmeregister"
+    ],
+    "eerste_tool": [
+      "algoritmes_search"
+    ]
   }
 ]

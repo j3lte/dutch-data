@@ -116,6 +116,12 @@ Covered by the `tenderned_*` tools (skill `tenderned`); use these patterns only 
 `{content[], totalElements, totalPages}` (Spring paging, newest first, ~148 000 publications). Per item: `publicatieId,
 publicatieDatum, typePublicatie, aanbestedingNaam, opdrachtgeverNaam, sluitingsDatum, procedure, typeOpdracht, europees`.
 
+## Algoritmeregister ✅
+Covered by the `algoritmes_*` tools (skill `algoritmeregister`); use these patterns only for what they lack. Undocumented JSON API, no key.
+`POST https://algoritmes.overheid.nl/api/algoritme/NLD` with `{"page":1,"limit":10,"searchtext":"fraude","organisationtype":"gemeente"}` (`overheid_get` with `body`) →
+`{results[], total_count, filter_data}`: `results` are full records (~12 KB each, newest registered first), `filter_data` the facet counts of the filtered set. One record:
+`GET /api/algoritme/NLD/<lars>`. Filter values are exact and case-sensitive (`organisation` is an org id such as `gm0344`).
+
 ## Catalog bronhouder filter
 `authority` is an untokenized, case-sensitive URI (`http://standaarden.overheid.nl/owms/terms/Kiesraad`): use wildcards,
 `fq=authority:(*Kiesraad*)` (39) — `authority:(kiesraad)` matches nothing. The `author` filter of
