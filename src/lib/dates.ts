@@ -188,3 +188,33 @@ export function daysBetween(a: string, b: string): number {
 export function daysInclusive(a: string, b: string): number {
   return daysBetween(a, b) + 1;
 }
+
+const PART = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/;
+
+/** First and last day of a period. */
+export interface DayRange {
+  van: string;
+  tot: string;
+}
+
+function badPeriod(field: string, s: string): ToolInputError {
+  return inputError(`${field} "${s}" is not a valid date`, "Use YYYY, YYYY-MM or YYYY-MM-DD, a real calendar date, e.g. 2025, 2025-12 or 2025-12-31.");
+}
+
+/** First and last day of a `YYYY`, `YYYY-MM` or `YYYY-MM-DD`; ToolInputError (naming `field`) for anything else. */
+export function unitBounds(s: string, field: string): DayRange {
+  const m = PART.exec(s.trim());
+  if (!m) throw badPeriod(field, s);
+  const y = Number(m[1]);
+  if (m[3]) {
+    const d = s.trim();
+    if (!isDay(d)) throw badPeriod(field, s);
+    return { van: d, tot: d };
+  }
+  if (m[2]) {
+    const mo = Number(m[2]);
+    if (mo < 1 || mo > 12) throw badPeriod(field, s);
+    return { van: `${m[1]}-${m[2]}-01`, tot: `${m[1]}-${m[2]}-${String(daysInMonth(y, mo)).padStart(2, "0")}` };
+  }
+  return { van: `${m[1]}-01-01`, tot: `${m[1]}-12-31` };
+}

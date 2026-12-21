@@ -1,7 +1,7 @@
 /** Calendar-day helpers (src/lib/dates.ts). */
 import { describe, expect, test } from "bun:test";
 import { ToolInputError } from "../../src/core/errors.ts";
-import { addDays, amsterdamFormatter, amsterdamIso, amsterdamOffsetMinutes, amsterdamStamp, compactDay, day, dayAt, daysBetween, daysInclusive, daysInMonth, isDay, isLeap, nlDate, today, utcToday } from "../../src/lib/dates.ts";
+import { addDays, amsterdamFormatter, amsterdamIso, amsterdamOffsetMinutes, amsterdamStamp, compactDay, day, dayAt, daysBetween, daysInclusive, daysInMonth, isDay, isLeap, nlDate, today, unitBounds, utcToday } from "../../src/lib/dates.ts";
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -189,5 +189,24 @@ describe("daysInMonth, isLeap, daysBetween, daysInclusive", () => {
     expect(daysInclusive("2025-03-29", "2025-03-31")).toBe(3);
     expect(daysInclusive("2025-01-01", "2025-12-31")).toBe(365);
     expect(daysInclusive("2024-01-01", "2024-12-31")).toBe(366);
+  });
+});
+
+describe("unitBounds", () => {
+  test.each([
+    ["2025", "2025-01-01", "2025-12-31"],
+    ["2025-12", "2025-12-01", "2025-12-31"],
+    ["2024-02", "2024-02-01", "2024-02-29"],
+    ["2025-02", "2025-02-01", "2025-02-28"],
+    ["1900-02", "1900-02-01", "1900-02-28"],
+    ["2000-02", "2000-02-01", "2000-02-29"],
+    ["2025-04", "2025-04-01", "2025-04-30"],
+    ["2025-12-31", "2025-12-31", "2025-12-31"],
+  ])("%s", (s, van, tot) => {
+    expect(unitBounds(s, "van")).toEqual({ van, tot });
+  });
+
+  test.each(["2025-13", "2025-00", "2025-02-30", "25", "2025-1", "december", "2025-12-1", ""])("rejects %p", (s) => {
+    expect(() => unitBounds(s, "van")).toThrow(ToolInputError);
   });
 });
