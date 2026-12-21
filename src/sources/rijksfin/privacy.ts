@@ -106,12 +106,12 @@ const LEADING_ARTICLE = /^(?:['‘’`]?t\s+\S+$|het\s)/i;
 /** An acronym in brackets ("Voorbeeld Instituut (VIN)") belongs to an organisation. */
 const BRACKETED_ACRONYM = /\((?!ZZP|EMZ|MSC|PHD|MBA)\p{Lu}[\p{Lu}&]{2,7}\)/u;
 /** Well-known organisations whose name has the shape of a person's. */
-const KNOWN = /\brode kruis\b|\bleger (?:des )?heils\b|\bartsen zonder grenzen\b/;
+const KNOWN = /\brode kruis\b|\bleger (?:des )?heils\b|\bartsen zonder grenzen\b|\boxfam novib\b|\btata steel\b|\bmax havelaar\b|\bpax christi\b|\bterre des hommes\b|\bwar child\b|\b(?:ing|bng|nwb) bank\b|\bzilveren kruis\b|\b(?:eerste|tweede) kamer\b|\balgemene rekenkamer\b|\berasmus mc\b|^per saldo$|\bkennisland\b|\bsociaal[- ]economische raad\b/;
 const ANONYMISED = /^geanonimiseerde\b/;
 /** "J. Jansen h.o.d.n. Bakkerij X": the trade name follows, the ontvanger is what stands before it. */
-const TRADE_NAME = /[\s,(]+(?:h\/o|(?:t\.?\s?)?h\.?\s?o\.?\s?d\.?\s?n\.?|(?:tevens )?handelend onder)(?=\s|$).*$/i;
+const TRADE_NAME = /[\s,(]+(?:h\/o|p\/a|c\/o|(?:t\.?\s?)?h\.?\s?o\.?\s?d\.?\s?n\.?|(?:tevens )?handelend onder)(?=\s|$).*$/i;
 /** "J. Jansen, huisarts", "J. Jansen adviseur zorg": a profession behind a name is still that person, unless a legal form follows. */
-const PROFESSION = /[\s,(]+(?:(?:huis|tand|dieren|oog|bedrijfs)arts|notaris|advocaat|architect|fysiotherapeut|logopedist|psycholoog|psychiater|verloskundige|apotheker|makelaar|fotograaf|journalist|kunstenaar|schrijver|vertaler|tolk|adviseur|consultant|orthodontist|tandprotheticus|dietist|diëtist)(?=[\s,)]|$)(?!.*\b(?:b\.? ?v|n\.? ?v|v\.? ?o\.? ?f)\b).*$/i;
+const PROFESSION = /[\s,(]+(?:(?:huis|tand|dieren|oog|bedrijfs)arts|notaris|advocaat|architect|fysiotherapeut|logopedist|psycholoog|psychiater|verloskundige|apotheker|makelaar|fotograaf|journalist|kunstenaar|schrijver|vertaler|tolk|adviseur|consultant|orthodontist|tandprotheticus|dietist|diëtist|onderzoeker|onderzoekster|docent|docente)(?=[\s,)]|$)(?!.*\b(?:b\.? ?v|n\.? ?v|v\.? ?o\.? ?f)\b).*$/i;
 /**
  * A dotted legal form is evidence at the end of a name ("Jansen B.V.", "M.N.T. B.V.") or after a word of two letters or
  * more ("Jansen B.V. te Ede"). Not behind a comma, a form of address or a surname with an initial, and not in front:
@@ -123,6 +123,20 @@ const PERSON_BEFORE_END = /\p{L}{2}.*\s\p{L}\.$|^(?:mevr|mw|dhr|hr|dr|drs|mr|ir|
 const LEGAL_FORM_INSIDE = /(?:^|[\s(.&-])(?!(?:mevr|mw|dhr|hr|dr|drs|mr|ir|ing|prof|ds|fam)\b)[\p{L}\p{N}'’&)-]*[\p{L}\p{N})]{2,}\s+(?:b\. ?v\.?|n\. ?v\.?|v\. ?o\. ?f\.?)(?=[\s,)/])/iu;
 /** Whole-name shapes that are organisations, as strong evidence. */
 const NAME_SHAPES = [LEGAL_FORM_INSIDE, CLUB_IN_QUOTES, LEADING_ABBREVIATION] as const;
+/** "Huisarts J. Jansen": a profession in front of initials. */
+const PROFESSION_IN_FRONT = /^(?:huisarts|tandarts|dierenarts|notaris|advocaat|architect|fysiotherapeut|logopedist|psycholoog|psychiater|verloskundige|apotheker|makelaar|fotograaf|kunstenaar)\s+(?=(?:\p{L}\.\s*)+\p{L}{2})/iu;
+/** A list number in front ("1. Jan Jansen"), and a postcode or a range of years at the end. */
+const LIST_NUMBER = /^\d{1,3}[.)]\s+/;
+const END_POSTCODE = /[\s,(]+(?:[1-9]\d{3}\s?[A-Z]{2}|(?:19|20)\d\d\s?[-/]\s?(?:19|20)?\d\d)\)?$/;
+/** The whole name in one pair of quotes (not "'De Zwaluw'"), or one quoted word in front ("'Jan' Jansen"): quotes that say nothing. */
+const WHOLE_IN_QUOTES = /^["“”'‘’](?!(?:de|het)\s)([^"“”'‘’]+)["“”'‘’]$/i;
+const QUOTED_FIRST_WORD = /^["“”'‘’]([^"“”'‘’\s]+)["“”'‘’](?=\s)/;
+/** Where a second name can start: "J. Jansen | Bakkerij X", "J. Jansen (Bakkerij X)", "J. Jansen, Universiteit X". */
+const SECOND_NAME = /\s*[|(,]/;
+/** The legal form behind everything makes the whole name one company: "J. Jansen, Transport B.V.". */
+const COMPANY_AT_END = /\b(?:b\.? ?v|n\.? ?v|v\.? ?o\.? ?f|ltd|lda|ua|ug|gmbh)\b[.)]*$/iu;
+/** Initials that the bracket spells out: "V.V. Voorbeeld (Voetbalvereniging Voorbeeld)". */
+const INITIALS_IN_FULL = /^(\p{L})\.? ?\p{L}\.?.*\(\s*["“'‘]?\1\p{L}/iu;
 /** A year or date at the end ("… 1961", "… 12-3-1961") can be a birth date and a small number anything: no organisation hint. */
 const END_DATE = /[\s,(]+(?:(?:\d{1,2}[-/.]\d{1,2}[-/.])?(?:19|20)\d\d|\d{1,3})\)?$/;
 const SEPARATORS = /[\s/+&,;:()[\]{}<>*_"“”|]+/;
@@ -142,12 +156,12 @@ const PLAIN_WORD = /^\p{L}[\p{L}\p{M}'’`´?\uFFFD-]*$/u;
 const CAPITALS = /^\p{Lu}{2,}$/u;
 const HAS_LOWER = /\p{Ll}/u;
 /** Capitals inside a word (ActioCura), except after a surname prefix (McDonald, DeVries). */
-const CAMEL = /^(?!(?:Mc|Mac|Fitz|Van|Vande|Vander|Vanden|De|Den|Der|Des|Ter|Ten|Le|La|Di|Da|Du|Dos|Del|Della|Al|El|Ben|Bin|Abu|San|O['’])\p{Lu})\p{L}*\p{Ll}\p{Lu}/u;
+const CAMEL = /^(?!(?:Mc|Mac|Fitz|Van|Vande|Vander|Vanden|Uit|Uitden|Uitde|Opde|Opden|Op|De|Den|Der|Des|Ter|Ten|Le|La|Di|Da|Du|Dos|Del|Della|Al|El|Ben|Bin|Abu|San|O['’])\p{Lu})\p{L}*\p{Ll}\p{Lu}/u;
 
 /** Letters behind a name: titles, and how the source marks a one-person business. */
 const POST_NOMINALS = words("phd msc bsc bba mba llm llb ra aa rb md eur zzp zzper emz eo cs eenmanszaak");
 /** Words in WEAK_WORDS that are also common enough as a surname: "Xandrine Park". */
-const WEAK_SURNAMES = words("park kerk green church house bond winkel kamer hof kasteel huis villa haven water school parket hoeve markt dutch world young");
+const WEAK_SURNAMES = words("park kerk green church house bond winkel kamer hof kasteel huis villa haven water school parket hoeve markt dutch world young sas raad");
 /** In ABBREVIATIONS, but also a surname or given name: only an abbreviation in capitals. */
 const NAME_LIKE_ABBREVIATIONS = words("ong has tu ado abc per");
 /** Legal forms that are initials when they open the name. */
@@ -237,7 +251,8 @@ function hasAcronym(tokens: readonly Token[], allCapitals: boolean): boolean {
 /** The name in one normal form, without what may stand behind a person: trade name, date, profession. */
 function ownName(name: string): string {
   const plain = name.normalize("NFC").replace(INVISIBLE, "").replace(DASHES, "-").trim();
-  const own = plain.replace(TRADE_NAME, "").replace(END_DATE, "");
+  const bare = plain.replace(LIST_NUMBER, "").replace(WHOLE_IN_QUOTES, "$1").replace(QUOTED_FIRST_WORD, "$1").replace(PROFESSION_IN_FRONT, "");
+  const own = bare.replace(TRADE_NAME, "").replace(END_POSTCODE, "").replace(END_DATE, "");
   // "J. Schrijver" is a surname, "J. Jansen, schrijver" a profession
   const rest = own.replace(PROFESSION, "");
   return tokensOf(rest).length < 2 ? own : rest;
@@ -246,6 +261,24 @@ function ownName(name: string): string {
 function hasWeakEvidence(own: string, tokens: readonly Token[], allCapitals: boolean): boolean {
   if (DIGIT.test(own) || QUOTED.test(own) || LEADING_ARTICLE.test(own) || BRACKETED_ACRONYM.test(own)) return true;
   return hasAcronym(tokens, allCapitals) || tokens.some((t, k) => isWeak(t, tokens[k - 1]));
+}
+
+function isOrganisation(own: string, tokens: readonly Token[]): boolean {
+  return endsInLegalForm(own) || NAME_SHAPES.some((re) => re.test(own)) || hasClubCapitals(own) || tokens.some(isStrong);
+}
+
+/**
+ * A person in front of a second name. Behind "|" any person-like name counts; in front of a bracket or a comma only one
+ * with a person signal, because "Sociaal Werk, Stichting" is one name.
+ */
+function opensWithPerson(own: string): boolean {
+  const at = SECOND_NAME.exec(own);
+  if (at === null || at.index === 0 || COMPANY_AT_END.test(own) || INITIALS_IN_FULL.test(own)) return false;
+  const front = own.slice(0, at.index);
+  const tokens = tokensOf(front);
+  if (tokens.length < 2 || isOrganisation(front, tokens)) return false;
+  const allCapitals = !HAS_LOWER.test(front);
+  return hasPersonSignal(tokens, allCapitals) || (at[0].endsWith("|") && !hasWeakEvidence(front, tokens, allCapitals));
 }
 
 /**
@@ -258,7 +291,8 @@ export function looksLikePerson(name: string): boolean {
   if (ANONYMISED.test(folded) || KNOWN.test(folded)) return false;
   const tokens = tokensOf(own);
   if (tokens.length < 2) return false;
-  if (endsInLegalForm(own) || NAME_SHAPES.some((re) => re.test(own)) || hasClubCapitals(own) || tokens.some(isStrong)) return false;
+  if (opensWithPerson(own)) return true;
+  if (isOrganisation(own, tokens)) return false;
   const allCapitals = !HAS_LOWER.test(own);
   return hasPersonSignal(BRACKETED_ACRONYM.test(own) ? tokens.slice(0, -1) : tokens, allCapitals) || !hasWeakEvidence(own, tokens, allCapitals);
 }

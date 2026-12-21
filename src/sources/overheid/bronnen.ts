@@ -391,7 +391,7 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "Ministerie van Financiën",
     wat: "Rijksbegroting en jaarverslagen per hoofdstuk/artikel (budgettaire tabellen), financiële instrumenten (wie kreeg hoeveel subsidie, bijdrage of lening), fiscale regelingen, zbo's.",
     trefwoorden: ["rijksbegroting", "rijksuitgaven", "suppletoire", "rijksfinancien", "miljoenennota", "begrotingsstaat", "budgettaire", "subsidie", "subsidies", "subsidieontvanger", "financiële instrumenten", "ontvanger", "begroting", "fiscale regeling", "fiscale regelingen", "zbo", "zelfstandig bestuursorgaan", "zelfstandige bestuursorganen"],
-    uitsluiten: ["gemeente", "gemeenten", "gemeentelijke", "gemeentebegroting", "provincie", "provinciale", "provinciebegroting", "waterschap", "waterschappen", "aanvragen", "aanvraag"],
+    uitsluiten: ["gemeenteraad", "raadsvoorstel", "notulen", "gemeente", "gemeenten", "gemeentelijke", "gemeentebegroting", "provincie", "provinciale", "provinciebegroting", "waterschap", "waterschappen", "aanvragen", "aanvraag"],
     skill: { naam: "rijksfinancien", tools: "rijksfin_*", voorbeelden: ["begroting van een ministerie (bv. Defensie 2025), ontwerpbegroting naast jaarverslag", "artikelen van een hoofdstuk, of een artikel/regeling zoeken op naam", "wie kreeg in 2024 hoeveel subsidie (ontvangers, regelingen, hoofdstukken)"] },
     api: {
       type: "REST JSON + CSV",

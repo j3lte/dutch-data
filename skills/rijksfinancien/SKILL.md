@@ -93,7 +93,12 @@ Connect the server:
   IXB in the OWB of 2025 and IX in its JV. A note names the code the other table uses; ask for that one too.
 - Subsidies per ontvanger are realisatie of the instruments the Rijk itself pays; not what a gemeente or provincie
   pays out, and not toeslagen to citizens.
-- `zoek` matches names, not meaning: try the word the begroting uses ("Programmauitgaven", "Bijdrage aan ZBO's").
+- `zoek` matches names, not meaning: try the word the begroting uses ("Programmauitgaven", "Bijdrage aan ZBO's"). In
+  `rijksfin_budget` it finds any part of a name; in `rijksfin_instruments` only the start of a word ("praktijkleren", not
+  "kleren"), and several words must all match.
+- A big `verschil` is not always over- or underspending: in some years (2020, 2025) the OWB of XVI (VWS) counts
+  premium-funded care (Zvw, Wlz) that the JV leaves out. A note warns when much of the money is in one phase only.
+- An ontvanger or regeling with double quotes in its name cannot be drilled down: the source does not answer for it.
 
 ## Direct API fallback
 

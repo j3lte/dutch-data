@@ -12,6 +12,8 @@ export const FIRST_YEAR = 2015;
 const MAX_RANGE = 10;
 const LONG_RANGE = 5;
 const CONCURRENCY = 4;
+const V_PARTIAL_FROM = 2018;
+const V_YEARS = "V verplichtingen are complete only up to 2017, partial 2018-2022 and absent after that";
 
 export const EENHEID = "x € 1 000 (duizend euro)";
 const FASE_LEGEND: Record<Fase, string> = {
@@ -146,6 +148,34 @@ function checkArtikel(p: Plan, years: readonly YearTables[]): void {
   throw inputError(`hoofdstuk ${p.hoofdstuk} has no artikel ${p.artikel}`, `Artikelen: ${[...names].map(([nr, naam]) => `${nr}: ${naam}`).join("; ")}`);
 }
 
+/** Rows of one phase only that hold this share of the bigger total make the totals hard to compare. */
+const ONE_PHASE_SHARE = 0.1;
+
+/** A warning when a good part of the money is in rows that exist in one phase only: verschil is then not over- or underspending. */
+function onePhaseNote(rows: readonly Joined[], jaar: number): string | undefined {
+  let owbOnly = 0;
+  let jvOnly = 0;
+  let owb = 0;
+  let jv = 0;
+  for (const r of rows) {
+    owb += Math.abs(r.OWB ?? 0);
+    jv += Math.abs(r.JV ?? 0);
+    if (r.JV === null) owbOnly += Math.abs(r.OWB ?? 0);
+    if (r.OWB === null) jvOnly += Math.abs(r.JV ?? 0);
+  }
+  if (Math.max(owbOnly, jvOnly) < ONE_PHASE_SHARE * Math.max(owb, jv) || owbOnly + jvOnly === 0) return undefined;
+  return `${jaar}: rijen in maar één fase zijn samen ${owbOnly} (alleen OWB) en ${jvOnly} (alleen JV), x € 1 000: het verschil van de totalen is dan geen onder- of overbesteding (andere indeling, of een post die de andere fase niet telt)`;
+}
+
+/** Why amounts or matches are missing, or incomplete, in one year. */
+function amountNotes(jaar: number, p: Plan, groups: readonly { all: Group[]; matched: Group[] }[]): string[] {
+  if (groups.every((g) => g.all.length === 0)) return [`no ${p.vuo} amounts in ${jaar} at niveau ${p.level}${p.vuo === "V" ? ` (${V_YEARS}; try vuo U)` : ""}`];
+  const notes: string[] = [];
+  if (p.vuo === "V" && jaar >= V_PARTIAL_FROM) notes.push(`V ${jaar} is partial, so amounts and verschil are incomplete (${V_YEARS})`);
+  if (p.zoek !== undefined && groups.every((g) => g.matched.length === 0)) notes.push(`no ${p.level} name contains "${p.zoek}" in ${jaar}`);
+  return notes;
+}
+
 /** One year's joined rows and notes; throws an input error when a single-year call has no table at all. */
 function shapeYear(y: YearTables, p: Plan, thisYear: number): YearOut {
   const notes: string[] = [];
@@ -158,11 +188,12 @@ function shapeYear(y: YearTables, p: Plan, thisYear: number): YearOut {
   notes.push(...missing.map((f) => missingNote(y, f, p)));
   const byFase = new Map<Fase, { all: Group[]; matched: Group[] }>();
   for (const f of present) byFase.set(f, groupsOf(y.tables.get(f) as BudgetRow[], p));
-  if ([...byFase.values()].every((g) => g.all.length === 0)) notes.push(`no ${p.vuo} amounts in ${y.jaar} at niveau ${p.level} ${p.vuo === "V" ? " (V verplichtingen are complete only up to 2017, partial 2018-2022 and absent after that; try vuo U)" : ""}`);
-  else if (p.zoek !== undefined && [...byFase.values()].every((g) => g.matched.length === 0)) notes.push(`no ${p.level} name contains "${p.zoek}" in ${y.jaar}`);
+  notes.push(...amountNotes(y.jaar, p, [...byFase.values()]));
   const first = y.tables.get(present[0] as Fase)?.[0];
   const chapter = p.hoofdstuk !== undefined && first ? { code: first.hoofdstukNr, naam: first.hoofdstuk } : undefined;
   const rows = joinFases(byFase.get("OWB")?.matched ?? null, byFase.get("JV")?.matched ?? null);
+  const unlike = present.length === 2 ? onePhaseNote(rows, y.jaar) : undefined;
+  if (unlike) notes.push(unlike);
   return { jaar: y.jaar, rows: sortRows(rows), notes, chapter };
 }
 
@@ -187,7 +218,8 @@ function totalOf(t: Totals, p: Plan): Record<string, number | null> {
 }
 
 const NOTE_ACCURACY = "bedragen volgen de budgettaire tabellen; totalen kunnen afwijken van de officiële begrotingsstaat. Suppletoire begrotingen (1e/2e suppletoire) zitten er niet in: zie tk_* (Kamerstukken).";
-const NOTE_REGELING = "een regeling heeft per fase een ander nummer: OWB en JV zijn gekoppeld op naam, de code is die van de OWB (of van de JV als alleen die bestaat)";
+const NOTE_XVI = "hoofdstuk XVI (VWS): in sommige jaren (o.a. 2020 en 2025) telt de OWB premiegefinancierde zorg (Zvw, Wlz) mee die niet of maar deels in de JV staat; een groot verschil is dan geen onderbesteding";
+const NOTE_REGELING = "regelingen met dezelfde naam onder één instrument zijn opgeteld (de code is die van de eerste); een regeling heeft per fase een ander nummer: OWB en JV zijn gekoppeld op naam, de code is die van de OWB (of van de JV als alleen die bestaat)";
 const NOTE_NO_TOTAL = "geen totaal: een som over hoofdstukken is niet 'de rijksbegroting' (de fondsen A, B, C, H, J, K, L tellen bijdragen dubbel)";
 
 function legend(p: Plan): Record<string, string> {
@@ -203,6 +235,7 @@ function yearsLabel(p: Plan): Record<string, unknown> {
 function generalNotes(p: Plan): string[] {
   const notes = [NOTE_ACCURACY];
   if (p.hoofdstuk === undefined) notes.push(NOTE_NO_TOTAL);
+  if (p.fasen.length === 2 && (p.hoofdstuk === undefined || p.hoofdstuk === "XVI")) notes.push(NOTE_XVI);
   if (p.level === "regeling" && p.fasen.length === 2) notes.push(NOTE_REGELING);
   return notes;
 }

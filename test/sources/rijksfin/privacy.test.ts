@@ -24,6 +24,9 @@ const PERSONS: Record<string, string[]> = {
   "a surname that is also a common word or abbreviation": ["Xandrine Park", "Xandrine Kerk", "Xandrine Green", "Xandrine Bond", "Xandrine Ong", "Xandrine Has", "Xandrine van het Hof", "Per Quellhorst", "de heer Kerk", "J. Schrijver"],
   "a nickname, number, title or status": ["'t Hoen Xandrine", "Xandrine \"Xan\" Quellhorst", "Xandrine Quellhorst 12", "Xandrine Quellhorst ZZP", "Xandrine Quellhorst (ZZP)", "Xandrine Quellhorst PhD", "Xandrine Quellhorst RA"],
   "a trade name in brackets or a profession behind it": ["J. Quellhorst (h.o.d.n. Bakkerij Voorbeeld)", "J. Quellhorst, huisarts", "J.P. Quellhorst tandarts", "Xandrine Quellhorst adviseur zorg en"],
+  "a second name behind the person": ["Xandrine Quellhorst | Bakkerij", "J. Quellhorst (Bakkerij Zon)", "Jan Quellhorst, Universiteit Leiden", "J. Quellhorst p/a Universiteit Utrecht", "J. Quellhorst, onderzoeker", "Huisarts J. Quellhorst"],
+  "quotes, a list number, a postcode or years around it": ["\"Xandrine Quellhorst\"", "\u2018Xandrine\u2019 Quellhorst", "1. Xandrine Quellhorst", "Xandrine Quellhorst 1234AB", "Xandrine Quellhorst 2019-2020"],
+  "more surnames that look like something else": ["Xandrine Sas", "Xandrine Raad", "Xandrine UitdenBoogaard"],
   "surname of three words": ["Voorbeeld Ho Foek"],
 };
 
@@ -34,6 +37,8 @@ const ORGANISATIONS: Record<string, string[]> = {
   "trade names": ["Bakkerij J. Voorbeeld", "Autobedrijf Voorbeeld", "Taxibedrijf Jan Voorbeeld", "Voorbeeld B.V. h.o.d.n. Jan Voorbeeld"],
   "associations and clubs": ["Stichting FCB Dienstverlenen in", "Vereniging Eigen Huis", "Tennisclub Voorbeeld", "RKVV Voorbeeld", "R.K.V.V. Voorbeeld", "SV Voorbeeld", "FC Voorbeeld", "T.C. \"De Voorbeelden\"", "Forum voor Democratie", "VVD Amsterdam"],
   "names with other signs of an organisation": ["TNO Delft", "Loods 22 Voorbeeld", "KlimZicht Ontwerp", "bol.com Utrecht", "'t Regthuys", "Danish Refugee Council", "Het Goede Voorbeeld", "Dienst Voorbeeld (DVB)", "NOC*NSF", "Rode Kruis", "Leger des Heils"],
+  "known names with the shape of a person's": ["Oxfam Novib", "Tata Steel", "Max Havelaar", "Pax Christi", "Terre des Hommes", "War Child", "ING Bank", "BNG Bank", "NWB Bank", "Zilveren Kruis", "Eerste Kamer", "Tweede Kamer", "Algemene Rekenkamer", "Erasmus MC", "Per Saldo", "Kennisland", "Sociaal-Economische Raad (SER)"],
+  "a comma, bracket or quotes in an organisation's name": ["J. Voorbeeld, Transport en Verhuur B.V.", "V.V. Voorbeeld (Voetbalvereniging Voorbeeld)", "'De Voorbeelden'", "Huisartsenpraktijk J. Voorbeeld"],
   "the source's own anonymous rows": ["Geanonimiseerde ontvanger(s) van Leningen voor Rentedragende lening (NR)"],
   "single words and nothing": ["Eneco", "Voorbeeld", "", "   "],
 };

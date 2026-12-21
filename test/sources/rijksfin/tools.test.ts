@@ -88,6 +88,16 @@ describe("rijksfin_budget", () => {
     const v = (BUDGET["2024:OWB:B"] as Obj[]).map((r) => ({ ...r, vuo: "V", jaar: 2019 }));
     const { out } = await call("rijksfin_budget", { jaar: 2019, hoofdstuk: "B", vuo: "V", fase: "OWB" }, rfRoute({ budget: { "2019:OWB:B": v } }));
     expect(rows(out)).toHaveLength(1);
+    expect(JSON.stringify(out.notes)).toContain("V 2019 is partial");
+  });
+
+  test("much money in rows of one phase: a note says that verschil is not underspending", async () => {
+    const owb = BUDGET["2024:OWB:B"] as Obj[];
+    const jv = owb.map((r) => ({ ...r, fase: "JV", artikel_nummer: "99", artikel_naam: "Anders" }));
+    const { out } = await call("rijksfin_budget", { jaar: 2024, hoofdstuk: "B" }, rfRoute({ budget: { "2024:OWB:B": owb, "2024:JV:B": jv } }));
+    expect(JSON.stringify(out.notes)).toContain("rijen in maar één fase");
+    const same = await call("rijksfin_budget", { jaar: 2024, hoofdstuk: "B" }, rfRoute({ budget: { "2024:OWB:B": owb, "2024:JV:B": owb.map((r) => ({ ...r, fase: "JV" })) } }));
+    expect(JSON.stringify(same.out.notes)).not.toContain("rijen in maar één fase");
   });
 
   test("a single fase has no verschil", async () => {
@@ -205,6 +215,40 @@ describe("rijksfin_instruments", () => {
     expect(r.text).toContain("Did you mean: Onderwijsdeel wo");
   });
 
+  test.each([["'s-Gravenhage", "Gravenhage"], ["Gemeente 's-Gravenhage", "Gemeente%20Gravenhage"], ["100% voetbal", "100%20voetbal"]])("zoek %s is sent as the words upstream matches", async (zoek, sent) => {
+    const urls: string[] = [];
+    const base = rfRoute({ lists: LISTS() });
+    const r = await viaRunner("rijksfin_instruments", { jaar: 2024, zoek }, (u, c) => {
+      urls.push(u.href);
+      return base(u, c);
+    });
+    expect(r.isError).toBeFalsy();
+    expect(urls.some((u) => u.includes(`search=${sent}&`))).toBe(true);
+  });
+
+  test("zoek without a word of two letters is an input error; no match explains how zoek works", async () => {
+    const r = await viaRunner("rijksfin_instruments", { jaar: 2024, lijst: "regelingen", zoek: "a.b" }, rfRoute({ lists: LISTS() }));
+    expect(r.isError).toBe(true);
+    const empty = { ...fixture<Obj>("v2-regelingen-search.json"), total: 0, total_results: 0, result: [] };
+    const { out } = await call("rijksfin_instruments", { jaar: 2024, lijst: "regelingen", zoek: "kleren" }, rfRoute({ lists: { ...LISTS(), regelingen: empty } }));
+    expect(JSON.stringify(out.notes)).toContain("begin van een woord");
+  });
+
+  test("a name with double quotes: the error says the source cannot drill down on it", async () => {
+    const r = await viaRunner("rijksfin_instruments", { jaar: 2024, ontvanger: 'Stichting "De Voorbeelden"' }, rfRoute({ lists: LISTS(), drill: () => fixture("v2-drill-unknown.json") }));
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain("cannot drill down");
+    expect(r.text).not.toContain("Did you mean");
+  });
+
+  test("a name with _ drills down, without the split that reads _ as a wildcard", async () => {
+    const drill = () => ({ ...fixture<Obj>("v2-drill-ontvanger-uu.json"), title: "Stichting H_Zorg" });
+    const { out } = await call("rijksfin_instruments", { jaar: 2024, ontvanger: "Stichting H_Zorg" }, rfRoute({ lists: LISTS(), drill }));
+    expect(rows(out).length).toBeGreaterThan(0);
+    expect(out.perInstrument).toEqual([]);
+    expect(JSON.stringify(out.notes)).toContain("wildcards");
+  });
+
   test("a year without data is an input error before any list is fetched", async () => {
     const r = await viaRunner("rijksfin_instruments", { jaar: 1999 }, rfRoute({ lists: LISTS() }));
     expect(r.isError).toBe(true);
@@ -246,7 +290,7 @@ describe("privacy: persons are never returned", () => {
     expect(JSON.stringify(out.nietGetoond)).not.toMatch(/bedrag/);
   });
 
-  test.each([{ ontvanger: "Jan Voorbeeld" }, { ontvanger: "J.P.M. Voorbeeld" }, { zoek: "jan voorbeeld" }, { zoek: "Voorbeeld, J.P." }])("a person's name is refused before any request for it: %p", async (input) => {
+  test.each([{ ontvanger: "Jan Voorbeeld" }, { ontvanger: "J.P.M. Voorbeeld" }, { zoek: "jan voorbeeld" }, { zoek: "Voorbeeld, J.P." }, { zoek: "Jan-Voorbeeld" }, { zoek: "Jan=Voorbeeld" }, { zoek: "Jan#Voorbeeld" }, { zoek: "J'Voorbeeld" }])("a person's name is refused before any request for it: %p", async (input) => {
     const urls: string[] = [];
     const base = route();
     const r = await viaRunner("rijksfin_instruments", { jaar: 2024, ...input }, (u, c) => {
@@ -256,6 +300,20 @@ describe("privacy: persons are never returned", () => {
     expect(r.isError).toBe(true);
     expect(r.text).toContain("persoonsnaam");
     expect(urls.filter((u) => /voorbeeld/i.test(u))).toEqual([]);
+  });
+
+  test("zoek on several words gives the same answer for a hidden ontvanger as for none", async () => {
+    const none = { ...fixture<Obj>("v2-ontvangers-person.json"), total: 0, total_results: 0, result: [] };
+    const hit = await call("rijksfin_instruments", { jaar: 2024, zoek: "voorbeeld bakkerij" }, route());
+    const miss = await call("rijksfin_instruments", { jaar: 2024, zoek: "voorbeeld bakkerij" }, rfRoute({ lists: { ...LISTS(), ontvangers: none } }));
+    expect(hit.out).toEqual(miss.out);
+    expect(hit.out.nietGetoond).toBeUndefined();
+  });
+
+  test("bron of an ontvanger search leaves the search out: that URL lists the hidden names", async () => {
+    const { out } = await call("rijksfin_instruments", { jaar: 2024, zoek: "voorbeeld" }, route());
+    expect(String((out.bron as string[])[0])).toContain("/ontvangers?jaar=2024");
+    expect(JSON.stringify(out.bron)).not.toContain("search");
   });
 
   test("a plain list counts what is hidden, without name or amount", async () => {

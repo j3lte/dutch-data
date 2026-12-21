@@ -98,7 +98,7 @@ export interface Window {
 }
 
 /** Part of every cache key of masked data. Raise it with each change of looksLikePerson, so rows masked by older rules are not served. */
-const MASK_VERSION = 1;
+const MASK_VERSION = 2;
 const V2 = `${BASE}/v2/financiele_instrumenten`;
 
 export function windowUrl(r: WindowRequest): string {

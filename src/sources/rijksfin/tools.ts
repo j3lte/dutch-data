@@ -45,7 +45,7 @@ const instrumentsTool = defineTool({
     regeling: optStr("One regeling, exact name.", { trim: true, min: 1 }),
     hoofdstuk: optStr("One hoofdstuk: code (VIII) or name.", { trim: true, min: 1 }),
     artikel: optStr("One artikel as '<hoofdstuk>: <artikel>', e.g. 'onderwijs, cultuur en wetenschap: media'.", { trim: true, min: 1 }),
-    zoek: optStr("Part of a name on the list (not with a filter).", { trim: true, min: 3 }),
+    zoek: optStr("Start of a word in a name on the list; several words must all match (not with a filter).", { trim: true, min: 3 }),
     sorteer: oneOfDefault("bedrag (biggest first) or naam.", ["bedrag", "naam"], "bedrag"),
     top: intDefault("Rows to return.", 25, { min: 1, max: 100 }),
   }),

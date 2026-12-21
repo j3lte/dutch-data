@@ -75,6 +75,7 @@ describe("routing", () => {
   });
   test("budget words of a gemeente don't route to Rijksfinanciën", () => {
     expect(top("begroting gemeente Amsterdam")).not.toBe("rijksfinancien");
+    for (const q of ["begroting gemeenteraad", "raadsvoorstel begroting", "notulen gemeenteraad begroting"]) expect(top(q)).toBe("ori");
   });
   test("generic election words don't drop the Tweede Kamer", () => {
     expect(route("kamervragen over de opkomst bij verkiezingen").map((m) => m.bron.id)).toContain("tweede-kamer");
