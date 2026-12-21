@@ -1,0 +1,54 @@
+[
+  {
+    "kenteken": "00BBL8",
+    "soort_erkenning_keuringsinstantie": "AZ",
+    "meld_datum_door_keuringsinstantie": "20260123",
+    "meld_tijd_door_keuringsinstantie": "1223",
+    "soort_erkenning_omschrijving": "APK Zware voertuigen",
+    "soort_melding_ki_omschrijving": "periodieke controle",
+    "vervaldatum_keuring": "20270129",
+    "meld_datum_door_keuringsinstantie_dt": "2026-01-23T12:23:00.000",
+    "vervaldatum_keuring_dt": "2027-01-29T00:00:00.000",
+    "api_gebrek_constateringen": "https://opendata.rdw.nl/Voertuigen/Open-Data-RDW-Geconstateerde-Gebreken/a34c-vvps",
+    "api_gebrek_beschrijving": "https://opendata.rdw.nl/dataset/Open-Data-RDW-Gebreken/hx2c-gt7k/"
+  },
+  {
+    "kenteken": "00BBL8",
+    "soort_erkenning_keuringsinstantie": "AZ",
+    "meld_datum_door_keuringsinstantie": "20250129",
+    "meld_tijd_door_keuringsinstantie": "1700",
+    "soort_erkenning_omschrijving": "APK Zware voertuigen",
+    "soort_melding_ki_omschrijving": "periodieke controle",
+    "vervaldatum_keuring": "20260129",
+    "meld_datum_door_keuringsinstantie_dt": "2025-01-29T17:00:00.000",
+    "vervaldatum_keuring_dt": "2026-01-29T00:00:00.000",
+    "api_gebrek_constateringen": "https://opendata.rdw.nl/Voertuigen/Open-Data-RDW-Geconstateerde-Gebreken/a34c-vvps",
+    "api_gebrek_beschrijving": "https://opendata.rdw.nl/dataset/Open-Data-RDW-Gebreken/hx2c-gt7k/"
+  },
+  {
+    "kenteken": "00BBL8",
+    "soort_erkenning_keuringsinstantie": "TA",
+    "meld_datum_door_keuringsinstantie": "20250129",
+    "meld_tijd_door_keuringsinstantie": "1433",
+    "soort_erkenning_omschrijving": "Controleapparaten",
+    "soort_melding_ki_omschrijving": "periodieke controle",
+    "vervaldatum_keuring": "20270129",
+    "meld_datum_door_keuringsinstantie_dt": "2025-01-29T14:33:00.000",
+    "vervaldatum_keuring_dt": "2027-01-29T00:00:00.000",
+    "api_gebrek_constateringen": "https://opendata.rdw.nl/Voertuigen/Open-Data-RDW-Geconstateerde-Gebreken/a34c-vvps",
+    "api_gebrek_beschrijving": "https://opendata.rdw.nl/dataset/Open-Data-RDW-Gebreken/hx2c-gt7k/"
+  },
+  {
+    "kenteken": "00BBL8",
+    "soort_erkenning_keuringsinstantie": "AZ",
+    "meld_datum_door_keuringsinstantie": "20240126",
+    "meld_tijd_door_keuringsinstantie": "1604",
+    "soort_erkenning_omschrijving": "APK Zware voertuigen",
+    "soort_melding_ki_omschrijving": "periodieke controle",
+    "vervaldatum_keuring": "20250126",
+    "meld_datum_door_keuringsinstantie_dt": "2024-01-26T16:04:00.000",
+    "vervaldatum_keuring_dt": "2025-01-26T00:00:00.000",
+    "api_gebrek_constateringen": "https://opendata.rdw.nl/Voertuigen/Open-Data-RDW-Geconstateerde-Gebreken/a34c-vvps",
+    "api_gebrek_beschrijving": "https://opendata.rdw.nl/dataset/Open-Data-RDW-Gebreken/hx2c-gt7k/"
+  }
+]

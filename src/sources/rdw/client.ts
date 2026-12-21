@@ -13,7 +13,7 @@ export const SOURCE = "rdw";
 const HOST = "https://opendata.rdw.nl";
 /** Socrata answers about 5 req/s per client without a token before it throttles. */
 const PER_SECOND = 5;
-const DEFAULT_TIMEOUT_MS = 30_000;
+export const DEFAULT_TIMEOUT_MS = 30_000;
 
 export type Row = Record<string, unknown>;
 
