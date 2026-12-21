@@ -26,6 +26,7 @@ export type QueryType = (typeof QUERY_TYPES)[number];
 const QUERYABLE_SET = new Set<string>(QUERY_TYPES);
 
 const RDW_ID = /^[a-z0-9]{4}-[a-z0-9]{4}$/;
+const RDW_URL_HEAD = /^https?:\/\/opendata\.rdw\.nl\/(?:api\/(?:v3\/)?views|resource)\/[a-z0-9]{4}-[a-z0-9]{4}(?![a-z0-9-])/i;
 const RDW_ENDPOINT = /^https?:\/\/opendata\.rdw\.nl\/(?:api\/(?:v3\/)?views|resource)\/([a-z0-9]{4}-[a-z0-9]{4})(?![a-z0-9-])/i;
 const DATASET_URL = /^https?:\/\/data\.overheid\.nl\/(?:en\/)?(?:community\/)?dataset\//i;
 const HTTP_URL = /^https?:\/\//i;
@@ -54,6 +55,13 @@ export interface Target {
 /** data.overheid.nl dataset URL or name → CKAN id. */
 export function datasetId(arg: string): string {
   return arg.trim().replace(DATASET_URL, "").replace(PATH_TAIL, "");
+}
+
+/** Lower-case an RDW 4x4 id, or the scheme, host, path and id of an opendata.rdw.nl endpoint (the query string stays as typed). */
+function normalizeRdw(a: string): string {
+  if (/^[a-z0-9]{4}-[a-z0-9]{4}$/i.test(a)) return a.toLowerCase();
+  const head = RDW_URL_HEAD.exec(a)?.[0];
+  return head ? head.toLowerCase() + a.slice(head.length) : a;
 }
 
 /** An RDW 4x4 id or a direct http(s) endpoint (not a catalog page): no catalog call. Undefined for a dataset. */
@@ -110,7 +118,7 @@ function targetOf(d: CkanPackage, t: Toegang, type: string | undefined, list: st
 
 /** Dataset name/url, direct endpoint URL or RDW 4x4 id → { type, endpoint, dataset? }. */
 export const resolveTarget = Effect.fn("overheid.resolveTarget")(function* (arg: string, type?: string, resource?: string): Effect.fn.Return<Target, ToolFailure, Upstream | Cache> {
-  const a = arg.trim();
+  const a = normalizeRdw(arg.trim());
   const direct = yield* fromPure(() => directTarget(a, type));
   return withRdwHint(direct ?? (yield* datasetTarget(a, type, resource)));
 });

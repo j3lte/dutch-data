@@ -91,9 +91,6 @@ export const DATASETS = {
   },
 } as const satisfies Record<string, Dataset>;
 
-/** The 4x4 ids the rdw_* tools read. */
-export const RDW_DATASET_IDS: ReadonlySet<string> = new Set(Object.values(DATASETS).map((d) => d.id));
-
 export type DatasetKey = keyof typeof DATASETS;
 
 /** Dataset page, for citing. */

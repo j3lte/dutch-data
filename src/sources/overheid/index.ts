@@ -98,9 +98,8 @@ const queryTool = defineTool({
   description:
     "Rows from one dataset via its own API: Socrata (RDW), ArcGIS, OGC API (PDOK), WFS or CSV. Vehicles, kentekens, APK, recalls, fleet counts, parking: rdw_* first. Call `schema: true` " +
     "first when you don't know the field names (they differ per source). Several resources/layers: pass `resource`/`layer` (the error lists them). " +
-    "Returns request (cite it), totaal, rijen; Socrata/CSV values are strings. Example, Teslas first registered in 2019: " +
-    "dataset 'm9d7-ebf2', filter ['merk=TESLA','voertuigsoort=Personenauto','datum_eerste_toelating>=20190101'," +
-    "'datum_eerste_toelating<20200101'], count true.",
+    "Returns request (cite it), totaal, rijen; Socrata/CSV values are strings. Example, charging points per city: " +
+    "dataset 'hilversum-agol-laadpalen-voorkeurslocaties', filter ['charging_points>=1'], group ['city'].",
   parameters: Schema.Struct({
     dataset: str("Catalog name or URL, RDW 4x4 id ('m9d7-ebf2'), or endpoint URL.", { min: 1 }),
     schema: optBool("Fields and types instead of rows."),

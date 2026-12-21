@@ -60,6 +60,25 @@ describe("overheid_query RDW precedence", () => {
     expect(rdwNotes(r)).toHaveLength(1);
     expect(notes(r)).toContain("rdw_vehicle, rdw_fleet_count");
   });
+  test.each(["M9D7-EBF2", "m9d7-EBF2"])("upper-case 4x4 id %s resolves like the lower-case id", async (dataset) => {
+    const r = await call({ dataset });
+    expect(r.endpoint).toBe("https://opendata.rdw.nl/resource/m9d7-ebf2.json");
+    expect(rdwNotes(r)).toHaveLength(1);
+    expect(notes(r)).toContain("rdw_vehicle, rdw_fleet_count");
+  });
+  test.each([
+    "https://OPENDATA.RDW.NL/resource/M9D7-EBF2.json",
+    "HTTPS://OpenData.RDW.nl/api/views/M9D7-EBF2",
+  ])("upper/mixed-case endpoint %s resolves without `type`", async (dataset) => {
+    const r = await call({ dataset });
+    expect(r.type).toBe("socrata");
+    expect(rdwNotes(r)).toHaveLength(1);
+    expect(r.rijen).toEqual([{ merk: "A" }]);
+  });
+  test("the query string keeps its case", async () => {
+    const r = await call({ dataset: "https://OpenData.RDW.nl/resource/M9D7-EBF2.json?kenteken=GTZ35H" });
+    expect(String(r.endpoint)).toContain("?kenteken=GTZ35H");
+  });
   test("catalog name that resolves to a pinned set: one note, rows still returned", async () => {
     const r = await call({ dataset: "test-rdw-voertuigen" });
     expect(r.endpoint).toBe("https://opendata.rdw.nl/resource/m9d7-ebf2.json");
