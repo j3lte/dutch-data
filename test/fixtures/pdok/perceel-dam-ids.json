@@ -1,0 +1,27 @@
+{
+  "response":{
+    "numFound":2,
+    "start":0,
+    "maxScore":1.0,
+    "numFoundExact":true,
+    "docs":[{
+      "identificatie":"ASD04-F-6417",
+      "kadastrale_gemeentecode":"ASD04",
+      "kadastrale_sectie":"F",
+      "kadastrale_grootte":2770,
+      "perceelnummer":6417,
+      "centroide_ll":"POINT(4.89427385 52.37361333)",
+      "kadastrale_gemeentenaam":"Amsterdam",
+      "centroide_rd":"POINT(121432.129 487418.428)"
+    },{
+      "identificatie":"ASD04-F-7285",
+      "kadastrale_gemeentecode":"ASD04",
+      "kadastrale_sectie":"F",
+      "kadastrale_grootte":1164,
+      "perceelnummer":7285,
+      "centroide_ll":"POINT(4.89455151 52.37355929)",
+      "kadastrale_gemeentenaam":"Amsterdam",
+      "centroide_rd":"POINT(121450.997 487412.287)"
+    }]
+  }
+}

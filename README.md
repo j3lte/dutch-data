@@ -7,7 +7,7 @@
 
 Dutch public data for LLM agents: **CBS StatLine** statistics, **Politie** crime data, **Tweede Kamer**
 (parliament), **Rechtspraak** (court rulings), **wetten** (laws in force), **Rijkswaterstaat** (water levels, road
-accidents), **NDW** (road traffic now), **RDW** (vehicles, APK, parking) and **data.overheid.nl** (every other government dataset and API), as MCP
+accidents), **NDW** (road traffic now), **RDW** (vehicles, APK, parking), **PDOK** (addresses, buildings, kadastrale percelen) and **data.overheid.nl** (every other government dataset and API), as MCP
 tools, a CLI and Claude skills.
 
 [![ci](https://github.com/j3lte/dutch-data/actions/workflows/ci.yml/badge.svg)](https://github.com/j3lte/dutch-data/actions/workflows/ci.yml)
@@ -25,7 +25,7 @@ One codebase, three ways to use it:
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/j3lte/dutch-data/main/docs/assets/overview-dark.svg">
-    <img src="https://raw.githubusercontent.com/j3lte/dutch-data/main/docs/assets/overview-light.svg" alt="Claude Code, other MCP clients, web clients and the CLI reach the same tools; every call goes through the cache to the official APIs of eight Dutch public sources" width="100%">
+    <img src="https://raw.githubusercontent.com/j3lte/dutch-data/main/docs/assets/overview-light.svg" alt="Claude Code, other MCP clients, web clients and the CLI reach the same tools; every call goes through the cache to the official APIs of ten Dutch public sources" width="100%">
   </picture>
 </p>
 
@@ -267,6 +267,17 @@ Optional key: `RDW_APP_TOKEN`
 | `rdw_fleet_count` | Vehicle counts (RDW) |
 | `rdw_parking` | Parking areas and garages of a gemeente (RDW) |
 
+### PDOK (Kadaster: BAG addresses and buildings, kadastrale percelen) (`pdok`)
+
+PDOK: addresses and buildings (BAG: bouwjaar, oppervlakte), kadastrale percelen, which gemeente/wijk/buurt a point lies in. https://www.pdok.nl
+
+| Tool | What it does |
+|---|---|
+| `pdok_address` | Building facts for one address (BAG) |
+| `pdok_locate` | Which gemeente, wijk and buurt a point or address lies in |
+| `pdok_parcel` | Kadastrale percelen at an address, point or aanduiding |
+| `pdok_features` | Buildings, objects and parcels in a small area (BAG, kadaster) |
+
 ### data.overheid.nl (`overheid`)
 
 Which government source/API answers a data need; query Socrata/ArcGIS/OGC/WFS/CSV datasets. https://data.overheid.nl
@@ -311,11 +322,11 @@ All settings are environment variables. Invalid values stop the server with a me
 | Variable | Default | |
 |---|---|---|
 | `OUTPUT_FORMAT` | `toon` | Tool result encoding: `toon` or `json` |
-| `SOURCES` | all | Comma-separated sources to load (`cbs,politie,tk,rechtspraak,wetten,rws,ndw,rdw,overheid`): fewer sources, fewer tool tokens |
+| `SOURCES` | all | Comma-separated sources to load (`cbs,politie,tk,rechtspraak,wetten,rws,ndw,rdw,pdok,overheid`): fewer sources, fewer tool tokens |
 | `RAW_TOOLS` | `true` | Register the raw passthrough tools (`cbs_raw`, `tk_raw`, …) for queries the other tools don't cover |
 | `CACHE_DIR` | `$DUTCH_DATA_CACHE_DIR` → `$XDG_CACHE_HOME/dutch-data` → `~/.cache/dutch-data` | One SQLite file per source |
 | `CACHE_DISABLED` | `false` | Fetch everything live |
-| `CACHE_MAX_MB` | unset | Size budget in MB of every source's cache file, overriding the per-source defaults (cbs, tk, rechtspraak 100; politie 25; rws, overheid, ndw, rdw, wetten 50). A positive whole number |
+| `CACHE_MAX_MB` | unset | Size budget in MB of every source's cache file, overriding the per-source defaults (cbs, tk, rechtspraak 100; politie 25; rws, overheid, ndw, rdw, pdok, wetten 50). A positive whole number |
 | `RDW_APP_TOKEN` (or `DUTCH_DATA_RDW_APP_TOKEN`) | unset | Optional Socrata app token, higher rate limit for the `rdw_*` tools only |
 | `WETTEN_INDEX` | `on` | Build the local legislation search index (`wetten-index.db` in `CACHE_DIR`) in the background; `off`, `false` or `0`: wetten tools answer live only |
 | `LOG_LEVEL` | `info` (`warn` for CLI runs) | `error`, `warn`, `info`, `debug`; logs go to stderr |

@@ -284,3 +284,55 @@ function scanPoint(rings: readonly Position[][], y: number): [number, number] | 
   }
   return best;
 }
+
+const WKT_POINT = /^POINT\(([-\d.]+) ([-\d.]+)\)$/;
+
+/** "POINT(x y)" → its two numbers (lon, lat for WGS84), or undefined for anything else. */
+export function wktPoint(s: string | undefined): [number, number] | undefined {
+  const m = s ? WKT_POINT.exec(s) : null;
+  return m ? [Number(m[1]), Number(m[2])] : undefined;
+}
+
+/** Maps a position of a geometry to planar metres (identity when the geometry already is). */
+export type Projection = (p: Position) => [number, number];
+
+/** Distance from (x, y) to the segment a-b. */
+function distanceToSegment(x: number, y: number, a: readonly number[], b: readonly number[]): number {
+  const [ax = 0, ay = 0] = a;
+  const [bx = 0, by = 0] = b;
+  const dx = bx - ax;
+  const dy = by - ay;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len2));
+  return Math.hypot(x - (ax + t * dx), y - (ay + t * dy));
+}
+
+/** Distance from (x, y) to the nearest edge of a line or ring (to its only vertex when it has one). */
+function distanceToLine(x: number, y: number, line: readonly Position[]): number {
+  let best = Infinity;
+  for (let i = 0; i < line.length; i++) best = Math.min(best, distanceToSegment(x, y, line[i] as Position, (line[i + 1] ?? line[i]) as Position));
+  return best;
+}
+
+/** The lines of a (Multi)LineString. */
+function linesOf(g: Geometry): Position[][] {
+  if (g.type === "LineString") return [g.coordinates as Position[]];
+  return g.type === "MultiLineString" ? (g.coordinates as Position[][]) : [];
+}
+
+/**
+ * Distance from (x, y) to a geometry, in the units of its coordinates after `project` (planar metres for RD): 0 when the
+ * point lies inside a polygon (outside its holes), else the distance to the nearest edge, line or point. O(vertices).
+ */
+export function distanceToGeometry(g: Geometry, x: number, y: number, project?: Projection): number {
+  const map = (ps: readonly Position[]): Position[] => (project ? ps.map(project) : (ps as Position[]));
+  let best = Infinity;
+  for (const [outer, ...holes] of polygonsOf(g)) {
+    const rings = [outer, ...holes].map((r) => map(r ?? []));
+    if (rings[0] && inRing(x, y, rings[0]) && !rings.slice(1).some((h) => inRing(x, y, h))) return 0;
+    for (const r of rings) best = Math.min(best, distanceToLine(x, y, r));
+  }
+  for (const line of linesOf(g)) best = Math.min(best, distanceToLine(x, y, map(line)));
+  if (g.type === "Point" || g.type === "MultiPoint") for (const p of map(positionsOf(g.coordinates, []))) best = Math.min(best, Math.hypot(x - (p[0] ?? 0), y - (p[1] ?? 0)));
+  return best;
+}

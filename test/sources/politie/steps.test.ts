@@ -296,7 +296,7 @@ describe("PDOK locatieserver queries", () => {
       "Dam 1, Amsterdam",
       [
         { p: { q: "Dam 1 Amsterdam", fq: `type:adres AND huisnummer:1 AND straatnaam:"Dam"${AMS}` }, approx: false },
-        { p: { q: "Dam 1 Amsterdam", fq: `type:adres${AMS}` }, approx: true },
+        { p: { q: "Dam 1 Amsterdam", fq: `type:adres AND huisnummer:1${AMS}` }, approx: true },
       ],
     ],
     [
@@ -304,7 +304,7 @@ describe("PDOK locatieserver queries", () => {
       "Oudegracht 100, 3511AB",
       [
         { p: { q: "Oudegracht 100 3511AB", fq: 'type:adres AND huisnummer:100 AND straatnaam:"Oudegracht"' }, approx: false },
-        { p: { q: "Oudegracht 100 3511AB", fq: "type:adres" }, approx: true },
+        { p: { q: "Oudegracht~ 100 3511AB", fq: "type:adres AND huisnummer:100" }, approx: true },
       ],
     ],
     [

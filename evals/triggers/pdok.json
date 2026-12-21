@@ -1,0 +1,122 @@
+[
+  {
+    "id": "pdok-raak-01",
+    "vraag": "In welk jaar is het huis aan de Kerkstraat 12 in Zwolle gebouwd?",
+    "verwacht": "pdok",
+    "soort": "raak"
+  },
+  {
+    "id": "pdok-raak-02",
+    "vraag": "Wat is het bouwjaar van Prinsengracht 263, Amsterdam, en voor wat voor doel wordt het pand gebruikt?",
+    "verwacht": "pdok",
+    "soort": "raak"
+  },
+  {
+    "id": "pdok-raak-03",
+    "vraag": "Hoe groot is de woning op postcode 3511AB nummer 99 in vierkante meter?",
+    "verwacht": "pdok",
+    "soort": "raak"
+  },
+  {
+    "id": "pdok-raak-04",
+    "vraag": "Welk kadastraal perceel hoort bij Markt 1 in Delft en hoe groot is dat in m²?",
+    "verwacht": "pdok",
+    "soort": "raak"
+  },
+  {
+    "id": "pdok-raak-05",
+    "vraag": "Ik heb de coördinaten 52.0907, 5.1214. In welke gemeente, wijk en buurt ligt dat punt?",
+    "verwacht": "pdok",
+    "soort": "raak"
+  },
+  {
+    "id": "pdok-raak-06",
+    "vraag": "Which parcel number is the house at Herengracht 502 in Amsterdam on, and how big is the plot?",
+    "verwacht": "pdok",
+    "soort": "raak"
+  },
+  {
+    "id": "pdok-raak-07",
+    "vraag": "Wat staat er voor oude panden binnen 100 meter van Grote Markt 22 in Haarlem? Alleen gebouwd voor 1900.",
+    "verwacht": "pdok",
+    "soort": "raak"
+  },
+  {
+    "id": "pdok-raak-08",
+    "vraag": "Ik heb een RD-coördinaat, x 155000 en y 463000. Welk waterschap en welke buurt hoort daarbij?",
+    "verwacht": "pdok",
+    "soort": "raak"
+  },
+  {
+    "id": "pdok-raak-09",
+    "vraag": "Is het BAG-pand achter Oudegracht 10A in Utrecht nog in gebruik, en wat is de status?",
+    "verwacht": "pdok",
+    "soort": "raak"
+  },
+  {
+    "id": "pdok-raak-10",
+    "vraag": "Wat is de registergrootte van perceel ASD04 F 6417 in Amsterdam?",
+    "verwacht": "pdok",
+    "soort": "raak"
+  },
+  {
+    "id": "pdok-raak-11",
+    "vraag": "Show me all residential buildings built after 2010 within 200 metres of Stationshal 1 in Utrecht (the Central Station hall).",
+    "verwacht": "pdok",
+    "soort": "raak"
+  },
+  {
+    "id": "pdok-raak-12",
+    "vraag": "Welke winkelpanden zitten er rond Korte Poten 2 in Den Haag, met hun bouwjaar?",
+    "verwacht": "pdok",
+    "soort": "raak"
+  },
+  {
+    "id": "pdok-bijna-01",
+    "vraag": "Hoeveel woninginbraken waren er vorig jaar in de buurt Jordaan in Amsterdam?",
+    "verwacht": "politie-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "pdok-bijna-02",
+    "vraag": "Wat is de gemiddelde WOZ-waarde en het aantal inwoners van buurt Lombok in Utrecht?",
+    "verwacht": "cbs-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "pdok-bijna-03",
+    "vraag": "Hoeveel panden uit voor 1900 staan er in totaal in gemeente Leiden? Ik wil een telling per bouwjaarklasse.",
+    "verwacht": "overheid-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "pdok-bijna-04",
+    "vraag": "Ik zoek de BGT-kaartlaag van wegdelen in Nederland. Via welke API kan ik die downloaden?",
+    "verwacht": "overheid-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "pdok-bijna-05",
+    "vraag": "Geef me het GeoJSON-bestand met alle wijkgrenzen van Rotterdam voor mijn kaart.",
+    "verwacht": null,
+    "soort": "bijna"
+  },
+  {
+    "id": "pdok-bijna-06",
+    "vraag": "Wie is de wijkagent voor de Hoogstraat in Eindhoven en onder welk politiebureau valt dat?",
+    "verwacht": "politie-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "pdok-bijna-07",
+    "vraag": "Hoeveel mensen wonen er in Zwolle, en wat is de leeftijdsverdeling?",
+    "verwacht": "cbs-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "pdok-bijna-08",
+    "vraag": "Welke open dataset heeft alle laadpalen in Nederland, en welke licentie hoort erbij?",
+    "verwacht": "overheid-data",
+    "soort": "bijna"
+  }
+]

@@ -52,6 +52,9 @@ describe("routing", () => {
     ["neerslag De Bilt vorige maand", "knmi"],
     ["uitspraken rechtbank huurrecht", "rechtspraak"],
     ["gemeentegrenzen geojson", "pdok"],
+    ["BGT WFS", "pdok"],
+    ["bouwjaar Dam 1", "bag-brk"],
+    ["kadastraal perceel bij een adres", "bag-brk"],
     ["slagingspercentage examens per school", "duo"],
     ["gemeenteblad parkeerverordening", "officiele-publicaties"],
     ["woo-besluiten over stikstof", "open-overheid"], // hyphenated word split
@@ -93,7 +96,7 @@ describe("routing", () => {
       const text = JSON.stringify(b);
       expect(text).not.toContain("bun ");
       expect(text).not.toContain(".ts ");
-      if (b.skill) expect(b.skill.tools).toMatch(/^(cbs|politie|tk|rechtspraak|rdw)_\*$/);
+      if (b.skill) expect(b.skill.tools).toMatch(/^(cbs|politie|tk|rechtspraak|rdw|pdok)_\*$/);
     }
   });
   test("bronView has one key set for every source", () => {
@@ -173,6 +176,17 @@ describe("classify", () => {
     };
     expect(classify(d)).toEqual({ type: "ogc-api", endpoint: "https://api.pdok.nl/kadaster/brk-bestuurlijke-gebieden/ogc/v1", tabel: null, skill: null });
     expect(bronVoor(toHit(d))).toBe("pdok");
+  });
+  test("BAG, BRK kadastrale kaart and Locatieserver endpoints route to bag-brk", () => {
+    for (const url of [
+      "https://api.pdok.nl/kadaster/bag/ogc/v2",
+      "https://api.pdok.nl/kadaster/brk-kadastrale-kaart/ogc/v1",
+      "https://api.pdok.nl/bzk/locatieserver/search/v3_1/free",
+    ])
+      expect(bronVoor({ toegang: { type: "ogc-api", endpoint: url, tabel: null, skill: null }, organisatie: null, bron: null })).toBe("bag-brk");
+  });
+  test("bag-brk is the primary route with a filled-in skill example", () => {
+    expect(advise(route("bouwjaar Dam 1"), [], [], ["bouwjaar", "dam"])[0]).toStartWith("Gedekt door skill pdok (tools pdok_*)");
   });
   test("non-PDOK geo, ArcGIS, downloads, web pages", () => {
     expect(classify({ name: "x", res_format: [`${FT}WFS_SRVC`], res_url: ["https://geodata.utrecht.nl/geoserver/wfs?request=GetCapabilities"] }).type).toBe("wfs");

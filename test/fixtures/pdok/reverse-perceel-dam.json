@@ -1,0 +1,18 @@
+{
+  "response" : {
+    "numFound" : 1,
+    "start" : 0,
+    "maxScore" : 7.2289305,
+    "numFoundExact" : true,
+    "docs" : [ {
+      "identificatie" : "ASD04-F-6685",
+      "kadastrale_gemeentecode" : "ASD04",
+      "kadastrale_sectie" : "F",
+      "kadastrale_grootte" : 9402,
+      "perceelnummer" : 6685,
+      "centroide_ll" : "POINT(4.89249986 52.37309835)",
+      "kadastrale_gemeentenaam" : "Amsterdam",
+      "centroide_rd" : "POINT(121310.933 487361.953)"
+    } ]
+  }
+}

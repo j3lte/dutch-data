@@ -206,7 +206,7 @@ const overview: Diagram = {
   width: 1040,
   height: 400,
   title: "How dutch-data is used",
-  desc: "Four kinds of clients reach the same tools: Claude Code through the plugin and other MCP clients over stdio, web clients over HTTP, and a person through the CLI. Every tool call goes through the cache to the official APIs of eight Dutch public sources.",
+  desc: "Four kinds of clients reach the same tools: Claude Code through the plugin and other MCP clients over stdio, web clients over HTTP, and a person through the CLI. Every tool call goes through the cache to the official APIs of ten Dutch public sources.",
   draw(c) {
     c.heading(20, 28, "Who calls");
     c.box(20, 44, 230, 64, "Claude Code", ["plugin: skills + MCP server"]);
@@ -240,6 +240,7 @@ const overview: Diagram = {
       "Rijkswaterstaat",
       "NDW",
       "RDW",
+      "PDOK",
       "data.overheid.nl",
     ]);
     c.arrow([[730, 139], [830, 139]], { label: "HTTPS,", at: [780, 124] });

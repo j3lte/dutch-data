@@ -1,6 +1,6 @@
 ---
 name: dutch-data
-description: Entry point for Dutch public data — routes a question to the right source and its tools. Use whenever the user asks about the Netherlands with a factual/data angle (statistics, population, municipalities, neighbourhoods, crime, police, parliament, votes, motions, laws in progress, laws in force and their artikelen, court rulings, water levels, traffic jams, roadworks and matrix signs now, vehicles by kenteken (licence plate), APK and recalls, vehicle counts, parking garages, government datasets/APIs, "volgens CBS", "hoeveel …in Nederland", "welke partij stemde …", "uitspraak van de rechtbank …", "is er open data over …"), even when no source is named. Then load the source skill (cbs-data, politie-data, tweede-kamer, rechtspraak, wetten, rws, ndw, rdw, overheid-data) for the details.
+description: Entry point for Dutch public data — routes a question to the right source and its tools. Use whenever the user asks about the Netherlands with a factual/data angle (statistics, population, municipalities, neighbourhoods, crime, police, parliament, votes, motions, laws in progress, laws in force and their artikelen, court rulings, water levels, traffic jams, roadworks and matrix signs now, vehicles by kenteken (licence plate), APK and recalls, vehicle counts, parking garages, addresses, buildings and kadastrale percelen, government datasets/APIs, "volgens CBS", "hoeveel …in Nederland", "welke partij stemde …", "uitspraak van de rechtbank …", "is er open data over …"), even when no source is named. Then load the source skill (cbs-data, politie-data, tweede-kamer, rechtspraak, wetten, rws, ndw, rdw, pdok, overheid-data) for the details.
 ---
 
 # Dutch public data
@@ -48,10 +48,14 @@ Connect the server:
 | Water levels, discharge, water/air temperature, waves, wind per measuring location (now, over a period, forecast, tide; yearly max/min/percentiles and threshold exceedance); registered road accidents 2022-2024 (exact counts by gemeente, provincie, outcome, kind, also per 100 000 inhabitants; lists with place and circumstances); older accident years via the yearly BRON downloads; A/N roads (managers, km posts, speed limits); Rijkswaterstaat bridges, tunnels, viaducts, locks; waterway bridges, locks and berths with operating hours; waterway closures (experimental) | `rws` | `rws_water_now`, `rws_water_series`, `rws_accident_count`, `rws_road`, `rws_assets`, `rws_waterway_objects`, `rws_closures` |
 | Road traffic now: traffic jams (delay, queue length), accidents and roadworks on A/N roads by road, provincie or place; matrix signs above the lanes; bridge openings now and planned; planned roadworks and travel times (CLI only) | `ndw` | `ndw_traffic_now`, `ndw_matrix_signs`, `ndw_bridge_openings`; CLI `dutch-data ndw roadworks-planned`, `travel-times` |
 | Vehicles and parking: what a kenteken (licence plate) belongs to, APK expiry and inspection history, recalls, counts of registered vehicles by make, model, year, colour or fuel (electric, diesel, hybrid), parking garages, P+R and parking areas per gemeente | `rdw` | `rdw_vehicle`, `rdw_fleet_count`, `rdw_apk`, `rdw_parking` |
+| Addresses and buildings: bouwjaar, oppervlakte, gebruiksdoel of an address (BAG); kadastrale percelen and their size; which gemeente, wijk, buurt or waterschap a point or address lies in; panden and objects around a point | `pdok` | `pdok_address`, `pdok_locate`, `pdok_parcel`, `pdok_features` |
 | Boundary map of the Netherlands as GeoJSON/TopoJSON (gemeenten, provincies, wijken, buurten, COROP, veiligheids-/GGD-/arbeidsmarktregio's; for a choropleth or map app): the file URL and the join key | (none, the tool is always available) | `dutch_data_map` |
-| Anything else from government: which dataset or API answers a need (addresses/BAG, maps/PDOK, weather/KNMI, air quality, local regulations (CVDR), education/DUO, elections, local datasets); querying Socrata/ArcGIS/OGC API/WFS/CSV datasets | `overheid-data` | `overheid_route` |
+| Anything else from government: which dataset or API answers a need (maps/BGT/BRT and other PDOK datasets, other RDW datasets, weather/KNMI, air quality, local regulations (CVDR), education/DUO, elections, local datasets); querying Socrata/ArcGIS/OGC API/WFS/CSV datasets | `overheid-data` | `overheid_route` |
 
 Overlaps:
+- Address to area: exact containing gemeente, wijk, buurt, waterschap and perceel of a point or address → `pdok_locate`;
+  the police units (eenheid, district, team) and a safety profile of an address → `politie_address`. Boundary
+  files for a map → `dutch_data_map`, not `pdok`.
 - Crime: registered crime → `politie-data`; victim survey (incl. unreported crime) and suspects → `cbs-data`.
 - Laws: the text of a law in force → `wetten`; its parliamentary history (wetsvoorstel, moties, debate) → `tweede-kamer`;
   how courts apply it → `rechtspraak`.
@@ -79,4 +83,5 @@ Without the tools, each source skill ends with ready-to-run requests. The public
 | Wetten (BWB) | `https://zoekservice.overheid.nl/sru/Search?x-connection=BWB`, text on `https://repository.officiele-overheidspublicaties.nl/bwb/` | `wetten` |
 | Rijkswaterstaat | `https://ddapi20-waterwebservices.rijkswaterstaat.nl/` (POST JSON), BRON WFS `https://geo.rijkswaterstaat.nl/services/ogc/gdr/verkeersongevallen_nederland/ows`, GDR `https://geo.rijkswaterstaat.nl/arcgis/rest/services/GDR`, FIS `https://www.vaarweginformatie.nl/wfswms/dataservice/1.4` | `rws` |
 | NDW | `https://opendata.ndw.nu/actueel_beeld.xml.gz`, `https://opendata.ndw.nu/planningsfeed_brugopeningen.xml.gz` (gzip, DATEX II v3) | `ndw` |
+| PDOK (BAG, BRK) | `https://api.pdok.nl/bzk/locatieserver/search/v3_1/`, `https://api.pdok.nl/kadaster/bag/ogc/v2/` | `pdok` |
 | data.overheid.nl | `https://data.overheid.nl/data/api/3/action/` (CKAN) | `overheid-data` |

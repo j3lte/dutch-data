@@ -8,8 +8,11 @@ import { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
 import { Memo } from "../../core/memo.ts";
-import { bboxOf, parseWkt, type Geometry } from "../../lib/geo.ts";
+import { bboxOf, parseWkt, wktPoint, type Geometry } from "../../lib/geo.ts";
+import { round } from "../../lib/numbers.ts";
 import { qs } from "../../lib/odata.ts";
+import { inNetherlands, parsePoint, rdToWgs84, type ParsedPoint } from "../../lib/rd.ts";
+import { closest } from "../../lib/closest.ts";
 import { norm, placeAlias } from "../../lib/text.ts";
 
 /** Which source asks: its cache file and stats, and the breaker key PDOK failures count against. */
@@ -18,25 +21,34 @@ export interface PdokCaller {
   breakerKey: string;
 }
 
-type Params = Record<string, string | number | undefined>;
+export type Params = Record<string, string | number | undefined>;
 type PdokError = ToolInputError | UpstreamError | SourceUnavailable;
 type Pdok<A> = Effect.Effect<A, PdokError, Upstream | Cache>;
 type PdokFn<A> = Effect.fn.Return<A, PdokError, Upstream | Cache>;
 const DAY_S = 86_400;
 
 export const LOC = "https://api.pdok.nl/bzk/locatieserver/search/v3_1/free";
-const REVERSE = "https://api.pdok.nl/bzk/locatieserver/search/v3_1/reverse";
+export const REVERSE = "https://api.pdok.nl/bzk/locatieserver/search/v3_1/reverse";
 /** Addresses and their wijk/buurt codes change rarely. */
 const LOC_TTL = 7 * DAY_S;
-const POINT = /POINT\(([-\d.]+) ([-\d.]+)\)/;
-const LATLON = /^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/;
 const BU_CODE = /^BU\d{4}\w{4}$/;
 const WK_CODE = /^WK\d{4}\w{2}$/;
 const GM_CODE = /^GM\d{4}$/;
-const POSTCODE = /^(\d{4})\s?([A-Za-z]{2})(?:\s+(\d+)\s*\w*)?$/;
+const POSTCODE = /^(\d{4})\s?([A-Za-z]{2})(?:\s+(\d+)(.*))?$/i;
 const POSTCODE_ONLY = /^\d{4}\s?[A-Z]{2}$/i;
-const STREET_NUMBER = /^(.+?)\s+(\d+)\s*([a-z0-9-]*)$/i;
-const QUOTES = /"/g;
+const STREET_NUMBER = /^(.+)\s+(\d+)(.*)$/;
+/** A street that ends in "99 B": that is a number and a letter, so the real number comes later ("Oudegracht 99 B 2"). */
+const ENDS_NUMBER_LETTER = /\s\d+[\s-]*[a-z]$/i;
+const SUFFIX_LETTER = /^([-\s]*)([a-z])(?![a-z])/i;
+const PLAATS_POSTCODE = /^(\d{4})\s?([A-Za-z]{2})\s+(.+)$/;
+const LETTER = /\p{L}/u;
+const ALL_DIGITS = /^\d+$/;
+/** A toevoeging is one token of at most 4 characters (BAG): after "-", a space or the number or letter itself. */
+const SUFFIX_TOEVOEGING = /^(?:\s*-\s*|\s+|)([a-z0-9]{1,4})(?![a-z0-9])/i;
+const DIGIT = /\d/;
+const JUNK_LEAD = /^[\s,-]+/;
+const BAG_ID = /^\d{16}$/;
+const QUOTES = /["\\]/g;
 
 export interface Loc {
   naam: string;
@@ -60,9 +72,9 @@ interface LocDoc {
 }
 
 function point(s: string): { lat: number; lon: number } {
-  const m = s.match(POINT);
-  if (!m) throw inputError(`PDOK returned no coordinate (${s})`);
-  return { lon: Number(m[1]), lat: Number(m[2]) };
+  const p = wktPoint(s);
+  if (!p) throw inputError(`PDOK returned no coordinate (${s})`);
+  return { lon: p[0], lat: p[1] };
 }
 
 function toLoc(d: LocDoc, approx = false): Loc {
@@ -76,18 +88,42 @@ function toLoc(d: LocDoc, approx = false): Loc {
 
 const FL = "type,weergavenaam,centroide_ll,gemeentecode,wijkcode,buurtcode";
 
-const askAll = Effect.fn("shared.pdok.askAll")(function* (c: PdokCaller, p: Params, base = LOC): PdokFn<LocDoc[]> {
-  const u = `${base}${qs({ fl: FL, rows: 1, ...p })}`;
-  const up = yield* Upstream;
-  const j = yield* up.json<{ response?: { docs?: LocDoc[] } }>({ source: c.source, url: u, breakerKey: c.breakerKey, cache: { key: `pdok:${u}`, ttlSeconds: LOC_TTL } });
-  return j.response?.docs ?? [];
-});
+/** The docs of one Locatieserver answer, how many matched in all, and the URL that was asked (to cite as source). */
+export interface DocsPage<D> {
+  url: string;
+  docs: D[];
+  numFound: number;
+}
+
+/** One cached Locatieserver request. */
+function getPage<D>(c: PdokCaller, url: string): Pdok<DocsPage<D>> {
+  return Effect.flatMap(Upstream, (up) =>
+    Effect.map(up.json<{ response?: { docs?: D[]; numFound?: number } }>({ source: c.source, url, breakerKey: c.breakerKey, cache: { key: `pdok:${url}`, ttlSeconds: LOC_TTL } }), (j) => {
+      const docs = j.response?.docs ?? [];
+      return { url, docs, numFound: j.response?.numFound ?? docs.length };
+    }),
+  );
+}
+
+function getDocs<D>(c: PdokCaller, url: string): Pdok<D[]> {
+  return Effect.map(getPage<D>(c, url), (r) => r.docs);
+}
+
+/** A free-text search request with the caller's own query parameters (q, fq, fl, rows). */
+export function searchFree<D = PdokDoc>(c: PdokCaller, p: Params): Pdok<DocsPage<D>> {
+  return getPage<D>(c, `${LOC}${qs(p)}`);
+}
+
+function askAll(c: PdokCaller, p: Params, base = LOC): Pdok<LocDoc[]> {
+  return getDocs<LocDoc>(c, `${base}${qs({ fl: FL, rows: 1, ...p })}`);
+}
 
 function ask(c: PdokCaller, p: Params, base = LOC): Pdok<LocDoc | undefined> {
   return Effect.map(askAll(c, p, base), (d) => d[0]);
 }
 
-function quote(s: string): string {
+/** A value inside a Locatieserver "…" phrase: without quotes and backslashes (a trailing `\` makes the server answer 400). */
+export function quote(s: string): string {
   return s.replace(QUOTES, "");
 }
 
@@ -95,6 +131,8 @@ function quote(s: string): string {
 interface Attempt {
   p: Params;
   approx: boolean;
+  /** The exact number without the asked letter or toevoeging. */
+  retry?: boolean;
   /** A place query: the best of AREA_ROWS docs (see placeOrStreet), not the first doc. */
   place?: boolean;
 }
@@ -106,11 +144,55 @@ const CODE_FIELDS: readonly { re: RegExp; field: string; type: string; from: num
   { re: GM_CODE, field: "gemeentecode", type: "gemeente", from: 2 },
 ];
 
-/** "lat,lon": reverse geocode to the nearest address so the wijk/buurt codes come along. */
-function nearestAddress(c: PdokCaller, s: string, lat: number, lon: number): Pdok<Loc> {
-  return Effect.flatMap(ask(c, { lat, lon, type: "adres" }, REVERSE), (d) =>
-    d ? Effect.map(fromLoc(d), (l) => ({ ...l, lat, lon, naam: `${s} (bij ${d.weergavenaam})` })) : Effect.succeed({ naam: s, type: "coördinaat", lat, lon }),
-  );
+/** A coordinate: reverse geocode to the nearest address so the wijk/buurt codes come along. */
+function nearestAddress(c: PdokCaller, s: string, p: ParsedPoint): Pdok<Loc> {
+  const at = p.kind === "rd" ? rdToWgs84(p.x, p.y) : p;
+  const query = p.kind === "rd" ? { x: p.x, y: p.y } : { lat: p.lat, lon: p.lon };
+  return Effect.flatMap(reverseAt<LocDoc>(c, query, ["adres"], { rows: 1, fl: FL }), (docs) => {
+    const d = docs[0];
+    return d ? Effect.map(fromLoc(d), (l) => ({ ...l, lat: at.lat, lon: at.lon, naam: `${s} (bij ${d.weergavenaam})` })) : Effect.succeed({ naam: s, type: "coördinaat", lat: at.lat, lon: at.lon });
+  });
+}
+
+/** A point for the reverse geocoder: WGS84 or RD (x, y in metres). */
+export type ReversePoint = { lat: number; lon: number } | { x: number; y: number };
+
+export interface ReverseOptions {
+  /** Radius in metres; 0 = only areas that contain the point. */
+  distance?: number;
+  /** Docs over all types together (the Locatieserver cuts the whole answer, not each type). */
+  rows?: number;
+  fl: string;
+}
+
+/** A Locatieserver doc as far as every type shares it. */
+export interface PdokDoc {
+  type?: string;
+  weergavenaam?: string;
+  /** Reverse only: metres from the asked point. */
+  afstand?: number;
+  [field: string]: unknown;
+}
+
+/** Near-identical points share one cache row: 6 decimals of a degree is 0.1 m, 2 decimals of a metre 1 cm. */
+export function reverseUrl(point: ReversePoint, types: readonly string[], o: ReverseOptions): string {
+  const where = "lat" in point ? [`lat=${round(point.lat, 6)}`, `lon=${round(point.lon, 6)}`] : [`X=${round(point.x, 2)}`, `Y=${round(point.y, 2)}`];
+  const parts = [...where, ...types.map((t) => `type=${encodeURIComponent(t)}`), `fl=${encodeURIComponent(o.fl)}`, `rows=${o.rows ?? 10}`];
+  if (o.distance !== undefined) parts.push(`distance=${o.distance}`);
+  return `${REVERSE}?${parts.join("&")}`;
+}
+
+/**
+ * One reverse request for a point: the docs of every asked type within `distance` (the containing area of each area
+ * type with distance 0), each with its `afstand`. Types are repeated `type=` params, so one request serves them all.
+ */
+export function reverseAt<D = PdokDoc>(c: PdokCaller, point: ReversePoint, types: readonly string[], o: ReverseOptions): Pdok<D[]> {
+  return getDocs<D>(c, reverseUrl(point, types, o));
+}
+
+/** Like `reverseAt`, with the URL that was asked. */
+export function reversePage<D = PdokDoc>(c: PdokCaller, point: ReversePoint, types: readonly string[], o: ReverseOptions): Pdok<DocsPage<D>> {
+  return getPage<D>(c, reverseUrl(point, types, o));
 }
 
 /** toLoc as a step (a doc without a coordinate is an input error). */
@@ -118,28 +200,169 @@ function fromLoc(d: LocDoc, approx = false): Pdok<Loc> {
   return fromPure(() => toLoc(d, approx));
 }
 
-/** postcode [huisnummer] → an address in it (postcode docs carry no wijk/buurt codes). */
+/** postcode → an address in it (postcode docs carry no wijk/buurt codes). */
 function postcodeAttempt(m: RegExpMatchArray): Attempt {
-  const pc = `${m[1]}${(m[2] as string).toUpperCase()}`;
-  return { p: { q: m[3] ? `postcode:${pc} AND huisnummer:${m[3]}` : `postcode:${pc}`, fq: "type:adres" }, approx: false };
+  return { p: { q: `postcode:${postcodeOf(m)}`, fq: "type:adres" }, approx: false };
+}
+
+function postcodeOf(m: RegExpMatchArray): string {
+  return `${m[1]}${(m[2] as string).toUpperCase()}`;
+}
+
+/** The letter and the toevoeging after a huisnummer. */
+export interface HouseSuffix {
+  letter?: string;
+  toevoeging?: string;
 }
 
 /**
- * "straat 12[, Plaats]": exact street + number first; free text happily matches the same street elsewhere
- * ("Oudegracht 100 Utrecht" matched Alkmaar until straatnaam, huisnummer and woonplaats were constrained).
+ * What follows the huisnummer, as at most one letter, then at most one toevoeging (a token of up to 4 characters, after
+ * "-", a space or the letter), then the rest (place words). A toevoeging that is a word after a space ("Dam 1 Goes")
+ * counts only when `wordToevoeging` says so (a ", plaats" follows): else it is a place word.
  */
-function textAttempts(s: string): Attempt[] {
+function splitTail(tail: string, wordToevoeging: boolean): { suffix: HouseSuffix; rest: string; loose: boolean } {
+  let t = tail;
+  const suffix: HouseSuffix = {};
+  const l = t.match(SUFFIX_LETTER);
+  const separated = !!l?.[1];
+  if (l) {
+    suffix.letter = (l[2] as string).toUpperCase();
+    t = t.slice(l[0].length);
+  }
+  const v = t.match(SUFFIX_TOEVOEGING);
+  const spaced = v && /^\s+[^-\s]/.test(t);
+  if (v && (!spaced || wordToevoeging || DIGIT.test(v[1] as string))) {
+    suffix.toevoeging = v[1] as string;
+    t = t.slice(v[0].length);
+  }
+  // a lone letter after "-" or a space is a huisletter or a toevoeging: BAG stores both ("1-H", "56C-1")
+  return { suffix, rest: t.replace(JUNK_LEAD, "").trim(), loose: separated && !!suffix.letter && !suffix.toevoeging };
+}
+
+/**
+ * The suffix after a huisnummer: "A" (letter), "-1" or " 1" (toevoeging), "bis" (a word: toevoeging, not letter "b"),
+ * "A-2" and "A 2" (letter, then toevoeging). Anything after that one token is not part of it.
+ */
+export function parseSuffix(tail: string): HouseSuffix {
+  return splitTail(tail, true).suffix;
+}
+
+/** An address as typed: street or postcode, huisnummer, letter, toevoeging, place. */
+interface AddressInput {
+  /** The input without its ", plaats" comma, for the free-text query. */
+  text: string;
+  nummer: string;
+  suffix: HouseSuffix;
+  /** The lone letter may be a toevoeging ("1-H"): both readings count. */
+  loose?: boolean;
+  /** straat: the street name; postcode: undefined. */
+  straat?: string;
+  postcode?: string;
+  plaats?: string;
+}
+
+/** Text before and after the last comma: "straat 12, Plaats". */
+function splitPlace(s: string): { q: string; plaats?: string } {
   const comma = s.lastIndexOf(",");
-  const q = (comma >= 0 ? s.slice(0, comma) : s).trim();
-  const plaats = comma >= 0 ? s.slice(comma + 1).trim() : undefined;
-  const inPlaats = plaats && !POSTCODE_ONLY.test(plaats) ? ` AND (woonplaatsnaam:"${quote(plaats)}" OR gemeentenaam:"${quote(plaats)}")` : "";
+  return comma >= 0 ? { q: s.slice(0, comma).trim(), plaats: s.slice(comma + 1).trim() } : { q: s.trim() };
+}
+
+/** Street, number and the text after it: the street is the longest one ("Plein 1944 5" is street "Plein 1944", number 5). */
+function splitNumber(q: string): { straat: string; nummer: string; tail: string } | undefined {
+  const m = q.match(STREET_NUMBER);
+  if (!m) return undefined;
+  const straat = m[1] as string;
+  if (!ENDS_NUMBER_LETTER.test(straat)) return { straat, nummer: m[2] as string, tail: m[3] as string };
+  // "Oudegracht 99 B 2": the last number is the toevoeging; split again before it
+  const inner = splitNumber(straat);
+  return inner ? { ...inner, tail: `${inner.tail}${q.slice(straat.length)}` } : { straat, nummer: m[2] as string, tail: m[3] as string };
+}
+
+/** "straat 12[A][-1][ plaats][, Plaats]" or "postcode 12[A]": undefined when no huisnummer is given (a place, a street, a postcode). */
+function parseAddress(s: string): AddressInput | undefined {
+  const { q, plaats } = splitPlace(s);
+  const pc = q.match(POSTCODE);
+  if (pc?.[3]) {
+    const t = splitTail(pc[4] ?? "", plaats !== undefined);
+    return { text: s, nummer: pc[3], suffix: t.suffix, ...(t.loose ? { loose: true } : {}), postcode: postcodeOf(pc) };
+  }
+  const adr = splitNumber(q);
+  if (!adr || !LETTER.test(adr.straat)) return undefined;
+  const t = splitTail(adr.tail, plaats !== undefined);
   const text = `${q} ${plaats ?? ""}`.trim();
-  const adr = q.match(STREET_NUMBER);
-  if (adr)
-    return [
-      { p: { q: text, fq: `type:adres AND huisnummer:${adr[2]} AND straatnaam:"${quote(adr[1] as string)}"${inPlaats}` }, approx: false },
-      { p: { q: text, fq: `type:adres${inPlaats}` }, approx: true },
-    ];
+  const base = { text, nummer: adr.nummer, suffix: t.suffix, ...(t.loose ? { loose: true } : {}), straat: adr.straat };
+  // the tools' own output "Dam 1, 1012JS Amsterdam": the postcode finds the address, the rest is the place
+  const inPostcode = plaats?.match(PLAATS_POSTCODE);
+  if (inPostcode) return { ...base, postcode: postcodeOf(inPostcode), plaats: inPostcode[3] as string };
+  const where = plaats ?? (t.rest || undefined);
+  return { ...base, ...(where ? { plaats: where } : {}) };
+}
+
+/** "3511 99": a postcode without its two letters is no address (and no place); the fuzzy search would answer anyway. */
+function lacksLetters(s: string): boolean {
+  const adr = splitNumber(splitPlace(s).q);
+  return !!adr && !LETTER.test(adr.straat);
+}
+
+function noLetters(input: string) {
+  return inputError(`"${input}" is no address: a postcode needs its two letters ('3511AB 99')`, "Or give street + number + place ('Dam 1, Amsterdam').");
+}
+
+/** A toevoeging as a filter; a number also as its zero-padded form ("1" is stored as "01" in some complexes, as "1" in others). */
+function toevoegingFq(t: string): string {
+  const n = ALL_DIGITS.test(t) ? String(Number(t)) : t;
+  const forms = ALL_DIGITS.test(t) ? [...new Set([t, n, n.padStart(2, "0")])] : [t];
+  return forms.length > 1 ? `huisnummertoevoeging:(${forms.map((f) => `"${quote(f)}"`).join(" OR ")})` : `huisnummertoevoeging:"${quote(t)}"`;
+}
+
+function suffixFq(x: HouseSuffix, loose = false): string {
+  if (loose && x.letter) return ` AND (huisletter:"${quote(x.letter)}" OR ${toevoegingFq(x.letter)})`;
+  return `${x.letter ? ` AND huisletter:"${quote(x.letter)}"` : ""}${x.toevoeging ? ` AND ${toevoegingFq(x.toevoeging)}` : ""}`;
+}
+
+/** The base of an exact query: the postcode + number as `q`, or the street + number as a filter. */
+function exactQuery(a: AddressInput): { q: string; fq: string } {
+  // "Dam 1, 1012JS Amsterdam": the street must be the one of the postcode
+  if (a.postcode) return { q: `postcode:${a.postcode} AND huisnummer:${a.nummer}`, fq: `type:adres${a.straat ? ` AND straatnaam:"${quote(a.straat)}"` : ""}` };
+  return { q: a.text, fq: `type:adres AND huisnummer:${a.nummer} AND straatnaam:"${quote(a.straat ?? "")}"` };
+}
+
+/**
+ * The queries for an address with a huisnummer: the exact street (or postcode) + number first; free text happily
+ * matches the same street elsewhere ("Oudegracht 100 Utrecht" matched Alkmaar until straatnaam, huisnummer and
+ * woonplaats were constrained). With a letter or toevoeging that does not exist, the number alone comes next
+ * (`retry`: the letter and toevoeging are a preference); a street then also gets a free-text fallback, flagged approximate.
+ */
+function addressAttempts(a: AddressInput): Attempt[] {
+  const inPlaats = a.postcode ? "" : inPlaatsFq(a.plaats);
+  const { q, fq } = exactQuery(a);
+  const suffix = suffixFq(a.suffix, a.loose);
+  const exact: Attempt = { p: { q, fq: `${fq}${suffix}${inPlaats}` }, approx: false };
+  const retry: Attempt[] = suffix ? [{ p: { q, fq: `${fq}${inPlaats}` }, approx: true, retry: true }] : [];
+  if (a.postcode) return [exact, ...retry];
+  return [exact, ...retry, { p: { q: fuzzyText(a), fq: `type:adres AND huisnummer:${a.nummer}${inPlaats}` }, approx: true }];
+}
+
+/** Words of at least this many letters tolerate a typo in the free-text fallback ("Oudegrach~" finds Oudegracht). */
+const FUZZY_MIN = 4;
+const SOLR_SPECIAL = /[+\-&|!(){}[\]^"~*?:\\/]/g;
+
+/** The free text with `~` on each street word of FUZZY_MIN letters or more; the number and place stay as typed. */
+function fuzzyText(a: AddressInput): string {
+  const street = a.straat ?? "";
+  const words = street.split(/\s+/).map((w) => (w.replace(SOLR_SPECIAL, "").length >= FUZZY_MIN && /^\p{L}+$/u.test(w) ? `${w}~` : w));
+  return `${words.join(" ")}${a.text.slice(street.length)}`;
+}
+
+function inPlaatsFq(plaats: string | undefined): string {
+  return plaats && !POSTCODE_ONLY.test(plaats) ? ` AND (woonplaatsnaam:"${quote(plaats)}" OR gemeentenaam:"${quote(plaats)}")` : "";
+}
+
+/** No huisnummer: a place (gemeente, woonplaats, wijk, buurt) first, then a street or postcode. */
+function placeAttempts(s: string): Attempt[] {
+  const { q, plaats } = splitPlace(s);
+  const inPlaats = inPlaatsFq(plaats);
+  const text = `${q} ${plaats ?? ""}`.trim();
   return [
     { p: { q: text, fq: `type:(gemeente OR woonplaats OR wijk OR buurt)${inPlaats}`, rows: AREA_ROWS }, approx: false, place: true },
     { p: { q: text, fq: `type:(weg OR postcode OR adres)${inPlaats}` }, approx: true },
@@ -224,16 +447,20 @@ const placeOrStreet = Effect.fn("shared.pdok.placeOrStreet")(function* (c: PdokC
 export function attemptsFor(s: string): Attempt[] {
   const code = s.toUpperCase();
   for (const c of CODE_FIELDS) if (c.re.test(code)) return [{ p: { q: `${c.field}:${code.slice(c.from)}`, fq: `type:${c.type}` }, approx: false }];
+  const a = parseAddress(s);
+  if (a) return addressAttempts(a);
   const m = s.match(POSTCODE);
-  return m ? [postcodeAttempt(m)] : textAttempts(s);
+  return m ? [postcodeAttempt(m)] : placeAttempts(s);
 }
 
-/** Address, postcode [+ huisnummer], plaats, gemeente, CBS code (GM/WK/BU) or "lat,lon" → point + CBS codes. Usually 1 call. */
+/** Address, postcode [+ huisnummer], plaats, gemeente, CBS code (GM/WK/BU) or a coordinate (WGS84 "lat,lon", RD "x,y") → point + CBS codes. Usually 1 call. */
 export const locate = Effect.fn("shared.pdok.locate")(function* (c: PdokCaller, input: string): PdokFn<Loc> {
   const s = input.trim();
-  if (!s) return yield* inputError("location is empty", "Give an address ('Dam 1, Amsterdam'), postcode ('3511AB'), plaats, gemeente, wijk/buurt code or 'lat,lon'.");
-  const m = s.match(LATLON);
-  if (m) return yield* nearestAddress(c, s, Number(m[1]), Number(m[2]));
+  if (!s) return yield* inputError("location is empty", "Give an address ('Dam 1, Amsterdam'), postcode ('3511AB'), plaats, gemeente, wijk/buurt code or a coordinate ('52.37,4.89' or RD '121000,487000').");
+  // "3511 99" parses as two numbers but lies outside the country: not a point, and no address either (below)
+  const pt = parsePoint(s);
+  if (pt && inNetherlands(pt)) return yield* nearestAddress(c, s, pt);
+  if (lacksLetters(s)) return yield* noLetters(input);
   // fallbacks depend on the previous answer: sequential
   const attempts = attemptsFor(s);
   for (const [i, a] of attempts.entries()) {
@@ -247,6 +474,190 @@ export const locate = Effect.fn("shared.pdok.locate")(function* (c: PdokCaller, 
   }
   return yield* inputError(`location not found: ${input}`, "Try 'Straat 12, Plaats', a postcode with huisnummer ('3511AB 99') or a gemeente/wijk/buurt code.");
 });
+
+/** An address doc of the Locatieserver; the caller's `fl` decides which more fields it carries. */
+export interface AdresDoc extends PdokDoc {
+  weergavenaam: string;
+  huisnummer?: number;
+  huisletter?: string;
+  huisnummertoevoeging?: string;
+  adrestype?: string;
+  straatnaam?: string;
+  woonplaatsnaam?: string;
+  gemeentenaam?: string;
+}
+
+export interface FoundAddress<D> {
+  doc: D;
+  /** The Locatieserver URL that answered. */
+  url: string;
+  /** A fuzzy fallback matched, not the exact street + number. */
+  approx: boolean;
+}
+
+/** BAG ids are 16 digits: gemeente (4), object type (2), serial. Type 20 is a nummeraanduiding. */
+const BAG_ID_FIELDS: Record<string, string> = { "20": "nummeraanduiding_id", "01": "adresseerbaarobject_id", "02": "adresseerbaarobject_id", "03": "adresseerbaarobject_id" };
+const ADRES_FL = "weergavenaam,huisnummer,huisletter,huisnummertoevoeging,adrestype,straatnaam,woonplaatsnaam,gemeentenaam";
+const ADDRESS_HINT = "Give street + number + place ('Dam 1, Amsterdam'), postcode + number ('1012JS 1'), or a 16-digit BAG id of a nummeraanduiding, verblijfsobject, ligplaats or standplaats.";
+const CANDIDATES = 10;
+/** The messages callers recognise (see pdok/client `plainMiss`): built here, so a rewording cannot go unnoticed. */
+export const DID_YOU_MEAN = "Did you mean ";
+export function notFoundMessage(input: string): string {
+  return `address not found: ${input}`;
+}
+export function noHuisnummerMessage(input: string): string {
+  return `"${input}" has no huisnummer: it is a place, street or postcode, not an address`;
+}
+const NO_LETTER = " AND -huisletter:[* TO *]";
+const NO_TOEVOEGING = " AND -huisnummertoevoeging:[* TO *]";
+
+function upper(v: string | undefined): string {
+  return (v ?? "").toUpperCase();
+}
+
+/** Toevoegingen are equal as text, or as numbers when both are digits ("1" and "01"). */
+function sameToevoeging(a: string | undefined, b: string | undefined): boolean {
+  const x = upper(a);
+  const y = upper(b);
+  return x === y || (ALL_DIGITS.test(x) && ALL_DIGITS.test(y) && Number(x) === Number(y));
+}
+
+/** The doc's letter and toevoeging are the asked ones; `loose`: a lone asked letter may also be the toevoeging. */
+function sameSuffix(d: AdresDoc, x: HouseSuffix, loose = false): boolean {
+  if (upper(d.huisletter) === upper(x.letter) && sameToevoeging(d.huisnummertoevoeging, x.toevoeging)) return true;
+  return loose && !d.huisletter && sameToevoeging(d.huisnummertoevoeging, x.letter);
+}
+
+/** The doc that is exactly the asked letter and toevoeging; else the only doc; else none (ambiguous). */
+function pickExact(docs: readonly AdresDoc[], x: HouseSuffix, loose: boolean): AdresDoc | undefined {
+  const same = docs.filter((d) => sameSuffix(d, x, loose));
+  return same.length === 1 ? same[0] : docs.length === 1 ? docs[0] : undefined;
+}
+
+/** An address by BAG id: its hoofdadres when an object has several. */
+function pickById(docs: readonly AdresDoc[]): AdresDoc | undefined {
+  return docs.find((d) => d.adrestype === "hoofdadres") ?? docs[0];
+}
+
+const addressById = Effect.fn("shared.pdok.addressById")(function* (c: PdokCaller, id: string, fl: string): PdokFn<FoundAddress<AdresDoc>> {
+  const field = BAG_ID_FIELDS[id.slice(4, 6)];
+  if (!field) return yield* inputError(`BAG id ${id} is not an address id`, "Use a nummeraanduiding id (type 20), or a verblijfsobject (01), ligplaats (02) or standplaats (03) id. A pand id has no single address.");
+  const page = yield* getPage<AdresDoc>(c, `${LOC}${qs({ q: "*:*", fq: `${field}:${id}`, fl, rows: CANDIDATES })}`);
+  const doc = pickById(page.docs);
+  return doc ? { doc, url: page.url, approx: false } : yield* inputError(`BAG id not found: ${id}`, ADDRESS_HINT);
+});
+
+/** Distinct addresses to name in an error, at most CANDIDATES, with how many there are in all. */
+function listed(docs: readonly AdresDoc[], numFound: number): string {
+  const names = [...new Set(docs.map((d) => d.weergavenaam))];
+  const shown = names.slice(0, CANDIDATES).join("; ");
+  return numFound > Math.min(names.length, CANDIDATES) ? `${shown} (${numFound} in all)` : shown;
+}
+
+/** The addresses to name in an error: one per street, number and place (a complex has dozens of "Dam 1B-01"). */
+function candidates(docs: readonly AdresDoc[]): string[] {
+  const seen = new Map<string, string>();
+  for (const d of docs) {
+    const key = d.straatnaam && d.woonplaatsnaam ? `${d.straatnaam}|${d.huisnummer ?? ""}|${d.woonplaatsnaam}` : d.weergavenaam;
+    seen.set(key, seen.get(key) ?? d.weergavenaam);
+  }
+  return [...seen.values()].slice(0, CANDIDATES);
+}
+
+/** The exact query for an address with no suffix asked: only the plain number, not "1B-01" (those come second). */
+function plainOnly(a: Attempt, x: HouseSuffix): Attempt {
+  return { ...a, p: { ...a.p, fq: `${a.p.fq}${x.letter ? "" : NO_LETTER}${x.toevoeging ? "" : NO_TOEVOEGING}` } };
+}
+
+interface Asked {
+  input: string;
+  parsed: AddressInput;
+  fl: string;
+}
+
+/** One exact attempt: the plain number first when no letter/toevoeging was asked, then the asked suffix as it is. */
+const exactDoc = Effect.fn("shared.pdok.exactDoc")(function* (c: PdokCaller, a: Attempt, q: Asked): PdokFn<FoundAddress<AdresDoc> | undefined> {
+  const { suffix } = q.parsed;
+  // a lone letter that may be a toevoeging ("1-H") asks both readings at once
+  const tries = (suffix.letter && suffix.toevoeging) || q.parsed.loose ? [a] : [plainOnly(a, suffix), a];
+  for (const t of tries) {
+    const page = yield* getPage<AdresDoc>(c, `${LOC}${qs({ ...t.p, fl: q.fl, rows: CANDIDATES })}`);
+    if (!page.docs.length) continue;
+    const doc = pickExact(page.docs, suffix, !!q.parsed.loose);
+    if (doc) return { doc, url: page.url, approx: false };
+    return yield* inputError(`"${q.input}" matches several addresses (${page.numFound} in all)`, `Add the place or the letter/toevoeging: ${candidates(page.docs).join("; ")}`);
+  }
+  return undefined;
+});
+
+/** The asked number without its letter/toevoeging exists, the letter/toevoeging does not: say what does. */
+const missingSuffix = Effect.fn("shared.pdok.missingSuffix")(function* (c: PdokCaller, a: Attempt, q: Asked): PdokFn<undefined> {
+  const page = yield* getPage<AdresDoc>(c, `${LOC}${qs({ ...a.p, fl: q.fl, rows: CANDIDATES })}`);
+  if (!page.docs.length) return undefined;
+  const { letter, toevoeging } = q.parsed.suffix;
+  const asked = `${q.parsed.nummer}${letter ?? ""}${toevoeging ? `-${toevoeging}` : ""}`;
+  return yield* inputError(`address not found: ${q.input} (there is no ${asked}, only the number)`, `Existing: ${listed(page.docs, page.numFound)}`);
+});
+
+/** The asked number and suffix, whatever the street. */
+function sameNumber(d: AdresDoc | undefined, x: AddressInput): d is AdresDoc {
+  return !!d && String(d.huisnummer) === String(Number(x.nummer)) && sameSuffix(d, x.suffix, x.loose);
+}
+
+/** The same name or a near spelling of it ("Oudegrach" for "Oudegracht", "Dam" for "Damstraat"). */
+function nearName(asked: string, name: string | undefined): boolean {
+  return !!name && closest(asked, [name], { max: 1 }).length > 0;
+}
+
+/** The hit lies in the asked street and, when one was given, the asked place (woonplaats or gemeente). */
+function sameStreetAndPlace(d: AdresDoc, x: AddressInput): boolean {
+  if (x.straat && !nearName(x.straat, d.straatnaam)) return false;
+  return !x.plaats || x.postcode !== undefined || nearName(x.plaats, d.woonplaatsnaam) || nearName(x.plaats, d.gemeentenaam);
+}
+
+/**
+ * One adres doc for an address: "straat 12[A][-1], Plaats", "postcode 12[A]", or a BAG id (16 digits). Asks up to 10
+ * docs of the exact query (the plain number first when no letter or toevoeging was asked); more than one without a
+ * way to tell them apart is an input error that lists them. A letter or toevoeging that does not exist is an input
+ * error that names the number without it. The free-text fallback answers (flagged approximate) only with a doc of
+ * the same huisnummer and suffix, never another object. A place, street or postcode without a number is no address
+ * (input error; `placeHint` says where a place goes instead). `fl` are the doc fields the caller needs; the
+ * letter, toevoeging and adrestype fields are always asked.
+ */
+const findAddress = Effect.fn("shared.pdok.findAddress")(function* (c: PdokCaller, input: string, fl: string, placeHint: string): PdokFn<FoundAddress<AdresDoc>> {
+  const s = input.trim();
+  const flAll = `${ADRES_FL},${fl}`;
+  if (BAG_ID.test(s)) return yield* addressById(c, s, flAll);
+  if (!s) return yield* inputError("address is empty", ADDRESS_HINT);
+  if (lacksLetters(s)) return yield* noLetters(input);
+  const parsed = parseAddress(s);
+  if (!parsed) return yield* inputError(noHuisnummerMessage(input), `${ADDRESS_HINT} ${placeHint}`.trim());
+  const asked: Asked = { input, parsed, fl: flAll };
+  let near: string | undefined;
+  for (const a of addressAttempts(parsed)) {
+    if (a.retry) {
+      yield* missingSuffix(c, a, asked);
+    } else if (a.approx) {
+      const { docs, url } = yield* getPage<AdresDoc>(c, `${LOC}${qs({ ...a.p, fl: flAll, rows: 1 })}`);
+      const hit = docs[0];
+      // the same number in another street or place is another object: only offered
+      if (sameNumber(hit, parsed)) {
+        if (sameStreetAndPlace(hit, parsed)) return { doc: hit, url, approx: true };
+        // offered only when it is the asked street (in another place): another street is no hint
+        if (nearName(parsed.straat ?? "", hit.straatnaam)) near = hit.weergavenaam;
+      }
+    } else {
+      const found = yield* exactDoc(c, a, asked);
+      if (found) return found;
+    }
+  }
+  return yield* inputError(notFoundMessage(input), near ? `${DID_YOU_MEAN}${near}? ${ADDRESS_HINT}` : ADDRESS_HINT);
+});
+
+/** See `findAddress`: the doc typed as the caller's own field list. */
+export function findAddressDoc<D extends AdresDoc = AdresDoc>(c: PdokCaller, input: string, fl: string, placeHint = ""): Pdok<FoundAddress<D>> {
+  return findAddress(c, input, fl, placeHint) as Pdok<FoundAddress<D>>;
+}
 
 /** An area: its display name, Locatieserver type and boundary, plus the envelope for a server-side bbox. */
 export interface Area {

@@ -1,0 +1,12 @@
+{
+  "response" : {
+    "numFound" : 1,
+    "start" : 0,
+    "maxScore" : 7.224047,
+    "numFoundExact" : true,
+    "docs" : [ {
+      "weergavenaam" : "Dam 2, 1012NP Amsterdam",
+      "afstand" : 41.12
+    } ]
+  }
+}

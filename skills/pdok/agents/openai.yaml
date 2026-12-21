@@ -1,0 +1,4 @@
+# Codex skill metadata (picker name and description). Model-invoked: no policy block.
+interface:
+  display_name: "PDOK addresses and parcels"
+  short_description: "Bouwjaar, oppervlakte, percelen and areas for an address"

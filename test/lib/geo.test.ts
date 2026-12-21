@@ -1,6 +1,6 @@
 /** Geometry helpers (src/lib/geo.ts): point in polygon, distance, simplification, WKT, bbox. */
 import { describe, expect, test } from "bun:test";
-import { bboxOf, inPoly, km, nearest, parseWkt, representativePoint, simplifyGeometry, simplifyRing } from "../../src/lib/geo.ts";
+import { bboxOf, distanceToGeometry, inPoly, km, nearest, parseWkt, representativePoint, simplifyGeometry, simplifyRing, wktPoint } from "../../src/lib/geo.ts";
 
 /** Square 0..10 with a hole 4..6, plus a separate island 20..21. */
 const WKT = "MULTIPOLYGON(((0 0,10 0,10 10,0 10,0 0),(4 4,6 4,6 6,4 6,4 4)),((20 20,21 20,21 21,20 21,20 20)))";
@@ -141,5 +141,46 @@ describe("geo", () => {
       expect(nearest(rows, dam, d, at, keep)).toHaveLength(1);
       expect(nearest(rows, dam, d - 0.01, at, keep)).toHaveLength(0);
     });
+  });
+});
+
+describe("distanceToGeometry", () => {
+  const poly = parseWkt(WKT) as NonNullable<ReturnType<typeof parseWkt>>;
+  test("inside a polygon is 0, whatever the size (the representative point may lie far away)", () => {
+    expect(distanceToGeometry(poly, 1, 1)).toBe(0);
+    expect(distanceToGeometry(poly, 9.9, 0.1)).toBe(0);
+  });
+  test("outside: the distance to the nearest edge, not to a vertex or the middle", () => {
+    expect(distanceToGeometry(poly, 5, 12)).toBe(2);
+    expect(distanceToGeometry(poly, 13, 5)).toBe(3);
+    expect(distanceToGeometry(poly, 13, 14)).toBeCloseTo(5, 10);
+  });
+  test("in a hole: the distance to the hole's edge", () => {
+    expect(distanceToGeometry(poly, 5, 5)).toBe(1);
+  });
+  test("a MultiPolygon: the nearest part counts", () => {
+    expect(distanceToGeometry(poly, 22, 20.5)).toBe(1);
+  });
+  test("points and lines", () => {
+    expect(distanceToGeometry({ type: "Point", coordinates: [3, 4] }, 0, 0)).toBe(5);
+    expect(distanceToGeometry({ type: "LineString", coordinates: [[0, 0], [10, 0]] }, 5, 3)).toBe(3);
+    expect(distanceToGeometry({ type: "MultiLineString", coordinates: [[[0, 0], [1, 0]], [[0, 5], [10, 5]]] }, 5, 3)).toBe(2);
+  });
+  test("a projection maps the positions first", () => {
+    const double = (p: number[]): [number, number] => [(p[0] ?? 0) * 2, (p[1] ?? 0) * 2];
+    expect(distanceToGeometry({ type: "Point", coordinates: [3, 4] }, 0, 0, double)).toBe(10);
+    expect(distanceToGeometry({ type: "Polygon", coordinates: [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]] }, 1, 1, double)).toBe(0);
+  });
+  test("an empty geometry is infinitely far", () => {
+    expect(distanceToGeometry({ type: "Polygon", coordinates: [] }, 0, 0)).toBe(Infinity);
+  });
+});
+
+describe("wktPoint", () => {
+  test("two numbers, or undefined", () => {
+    expect(wktPoint("POINT(4.8926 52.3731)")).toEqual([4.8926, 52.3731]);
+    expect(wktPoint("POINT(-1 2)")).toEqual([-1, 2]);
+    expect(wktPoint("LINESTRING(1 2,3 4)")).toBeUndefined();
+    expect(wktPoint(undefined)).toBeUndefined();
   });
 });
