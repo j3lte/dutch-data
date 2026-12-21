@@ -19,6 +19,8 @@ The sections below give the details: [when a source is down](#when-a-source-is-d
 - `CACHE_DIR` defaults to `$DUTCH_DATA_CACHE_DIR`, then `$XDG_CACHE_HOME/dutch-data`, then `~/.cache/dutch-data`.
 - Several processes can share one directory. On a server, see [self-hosting](self-hosting.md#cache) for volumes.
 - `CACHE_DISABLED=true` fetches everything live.
+- The `entries_sized` index covers what `cache stats` and pruning read. Existing files get it on their next open, with
+  no format change.
 
 ## Compression
 
