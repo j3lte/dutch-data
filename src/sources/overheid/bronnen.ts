@@ -323,18 +323,19 @@ export const BRONNEN: readonly Bron[] = [
   {
     id: "ori",
     naam: "OpenBesluitvorming (Open Raadsinformatie)",
-    beheerder: "Open State Foundation / VNG / Ontola",
+    beheerder: "Ontola (OpenBesluitvorming), opvolger van Open Raadsinformatie (Open State Foundation / VNG)",
     wat: "Raads-, Staten- en waterschapsdocumenten: vergaderingen, agenda's, moties, raadsvoorstellen, notulen; ~6,6 mln documenten van 309 gemeenten, 8 provincies en 13 waterschappen, volledige tekst.",
-    trefwoorden: ["gemeenteraad", "raadsvoorstel", "raadsinformatie", "raadsvergadering", "raadsleden", "raadsbesluit", "statenvergadering", "provinciale staten", "waterschap", "wethouder", "openbesluitvorming"],
+    trefwoorden: ["gemeenteraad", "raadsvoorstel", "raadsinformatie", "raadsvergadering", "raadsleden", "raadsbesluit", "statenvergadering", "provinciale staten", "waterschap", "wethouder", "openbesluitvorming", "motie", "amendement", "raadsvragen", "commissievergadering"],
+    skill: { naam: "raadsinformatie", tools: "raad_*", voorbeelden: ["raadsdocumenten, agenda's en moties over '<woorden>' in een gemeente, provincie of waterschap", "wat besloot of besprak de gemeenteraad van Utrecht over warmtenet", "uitkomst en stemmen per fractie van een motie (bv. Houten)", "welke raden dekt OpenBesluitvorming en hoe actueel (raad_sources)"] },
     api: {
       type: "REST JSON",
       basis: "https://openbesluitvorming.nl/api/search?query=<term>&organization=<bron-key>&sort=date_desc&offset=0",
-      docs: "https://github.com/ontola/openbesluitvorming",
+      docs: "https://openbesluitvorming.nl/docs/api",
       sleutel: "geen",
       voorbeeld: "https://openbesluitvorming.nl/api/search?query=laadpalen&organization=utrecht · /api/sources?implemented=true (bron-keys) · /api/entities/<entityId> (markdownText, pdfUrl)",
     },
     geverifieerd: "live",
-    let: "De oude API api.openraadsinformatie.nl (v0/v1) is offline; openraadsinformatie.nl verwijst naar OpenBesluitvorming. 24 resultaten per pagina (offset), totalCount is een schatting; organization-keys zijn hoofdlettergevoelig (utrecht, provincie-utrecht).",
+    let: "Gebruik eerst raad_search, raad_document en raad_sources; overheid_get alleen voor de rest. Gepubliceerde raadsbesluiten en verordeningen (Gemeenteblad): bekendmakingen_*. De oude API api.openraadsinformatie.nl (v0/v1) is offline; openraadsinformatie.nl verwijst naar OpenBesluitvorming. Limiet 60 eenheden/min (zoeken tot 24 rijen = 1 eenheid); limit 1-100 per pagina (standaard 24), verder met offset; totalCount is een schatting; organization-keys zijn hoofdlettergevoelig (utrecht, provincie-utrecht).",
   },
   {
     id: "eerste-kamer",

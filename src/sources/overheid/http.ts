@@ -14,6 +14,7 @@ import type { ThrottleSpec } from "../../core/http/throttle.ts";
 import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
 import { cacheKey } from "../../lib/cache-key.ts";
 import { LUCHT_THROTTLE } from "../lucht/client.ts";
+import { RAAD_THROTTLE } from "../raad/client.ts";
 import { KOOP_SRU_THROTTLE } from "../shared/koop-sru.ts";
 
 export const SOURCE = "overheid";
@@ -100,6 +101,7 @@ const HOST_THROTTLES: ReadonlyMap<string, ThrottleSpec> = new Map<string, Thrott
   ["api.luchtmeetnet.nl", LUCHT_THROTTLE],
   ["iq.luchtmeetnet.nl", LUCHT_THROTTLE],
   ["repository.overheid.nl", KOOP_SRU_THROTTLE],
+  ["openbesluitvorming.nl", RAAD_THROTTLE],
 ]);
 
 function hostThrottle(url: string): ThrottleSpec | undefined {

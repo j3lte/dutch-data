@@ -245,6 +245,7 @@ const overview: Diagram = {
       "KNMI",
       "TenderNed",
       "Officiële bekendmakingen",
+      "Raadsinformatie",
       "data.overheid.nl",
     ]);
     c.arrow([[730, 139], [830, 139]], { label: "HTTPS,", at: [780, 124] });

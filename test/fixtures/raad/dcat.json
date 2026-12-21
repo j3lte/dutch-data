@@ -1,0 +1,658 @@
+{
+ "@context": {
+  "dcat": "http://www.w3.org/ns/dcat#",
+  "dct": "http://purl.org/dc/terms/",
+  "foaf": "http://xmlns.com/foaf/0.1/",
+  "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+  "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+  "vcard": "http://www.w3.org/2006/vcard/ns#",
+  "xsd": "http://www.w3.org/2001/XMLSchema#"
+ },
+ "@graph": [
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat",
+   "@type": [
+    "dcat:Catalog"
+   ],
+   "dct:identifier": "https://openbesluitvorming.nl/api/dcat",
+   "dct:title": {
+    "@value": "Openbesluitvorming.nl",
+    "@language": "nl"
+   },
+   "dct:description": {
+    "@value": "Open data over de besluitvorming van Nederlandse gemeenten, provincies en waterschappen. Per bron één dataset met de vergaderingen, vergaderstukken, besluiten en moties van dat bestuursorgaan, met als distributies de bulkexport, de wijzigingsfeed en de zoek-API.",
+    "@language": "nl"
+   },
+   "dct:publisher": {
+    "@id": "https://ontola.io/"
+   },
+   "dct:creator": {
+    "@id": "https://ontola.io/"
+   },
+   "dcat:contactPoint": {
+    "@id": "https://openbesluitvorming.nl/api/dcat#contact"
+   },
+   "foaf:homepage": {
+    "@id": "https://openbesluitvorming.nl/"
+   },
+   "dct:language": {
+    "@id": "http://publications.europa.eu/resource/authority/language/NLD"
+   },
+   "dct:license": {
+    "@id": "http://creativecommons.org/publicdomain/zero/1.0/deed.nl"
+   },
+   "dct:rights": {
+    "@id": "https://openbesluitvorming.nl/api/dcat#rights"
+   },
+   "dcat:theme": {
+    "@id": "http://standaarden.overheid.nl/owms/terms/Bestuur"
+   },
+   "dcat:themeTaxonomy": {
+    "@id": "http://standaarden.overheid.nl/owms/terms/TaxonomieBeleidsagenda"
+   },
+   "dct:modified": {
+    "@value": "2026-12-21T08:57:37.885Z",
+    "@type": "xsd:dateTime"
+   },
+   "dcat:service": {
+    "@id": "https://openbesluitvorming.nl/api/dcat#api"
+   },
+   "dcat:dataset": [
+    {
+     "@id": "https://openbesluitvorming.nl/api/dcat#amsterdam"
+    },
+    {
+     "@id": "https://openbesluitvorming.nl/api/dcat#amsterdam_centrum"
+    },
+    {
+     "@id": "https://openbesluitvorming.nl/api/dcat#amsterdam_noord"
+    },
+    {
+     "@id": "https://openbesluitvorming.nl/api/dcat#amsterdam_weesp"
+    },
+    {
+     "@id": "https://openbesluitvorming.nl/api/dcat#capelle_ad_ijssel"
+    },
+    {
+     "@id": "https://openbesluitvorming.nl/api/dcat#den_bosch"
+    },
+    {
+     "@id": "https://openbesluitvorming.nl/api/dcat#den_haag"
+    },
+    {
+     "@id": "https://openbesluitvorming.nl/api/dcat#groningen"
+    },
+    {
+     "@id": "https://openbesluitvorming.nl/api/dcat#houten"
+    },
+    {
+     "@id": "https://openbesluitvorming.nl/api/dcat#landgraaf"
+    },
+    {
+     "@id": "https://openbesluitvorming.nl/api/dcat#landgraaf_ibabs"
+    },
+    {
+     "@id": "https://openbesluitvorming.nl/api/dcat#provincie_groningen"
+    },
+    {
+     "@id": "https://openbesluitvorming.nl/api/dcat#provincie_limburg"
+    },
+    {
+     "@id": "https://openbesluitvorming.nl/api/dcat#provincie-utrecht"
+    },
+    {
+     "@id": "https://openbesluitvorming.nl/api/dcat#putten"
+    },
+    {
+     "@id": "https://openbesluitvorming.nl/api/dcat#utrecht"
+    },
+    {
+     "@id": "https://openbesluitvorming.nl/api/dcat#waterschap_limburg"
+    },
+    {
+     "@id": "https://openbesluitvorming.nl/api/dcat#weesp"
+    }
+   ]
+  },
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat#amsterdam",
+   "@type": [
+    "dcat:Dataset"
+   ],
+   "dct:title": {
+    "@value": "Besluitvorming Gemeente Amsterdam",
+    "@language": "nl"
+   },
+   "dct:publisher": {
+    "@id": "https://identifier.overheid.nl/tooi/id/gemeente/gm0363"
+   },
+   "dct:temporal": {
+    "@id": "https://openbesluitvorming.nl/api/dcat#amsterdam-period"
+   }
+  },
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat#amsterdam_centrum",
+   "@type": [
+    "dcat:Dataset"
+   ],
+   "dct:title": {
+    "@value": "Besluitvorming Amsterdam Centrum (Gemeente Amsterdam)",
+    "@language": "nl"
+   },
+   "dct:publisher": {
+    "@id": "https://identifier.overheid.nl/tooi/id/gemeente/gm0363"
+   },
+   "dct:temporal": {
+    "@id": "https://openbesluitvorming.nl/api/dcat#amsterdam_centrum-period"
+   }
+  },
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat#amsterdam_noord",
+   "@type": [
+    "dcat:Dataset"
+   ],
+   "dct:title": {
+    "@value": "Besluitvorming Amsterdam Noord (Gemeente Amsterdam)",
+    "@language": "nl"
+   },
+   "dct:publisher": {
+    "@id": "https://identifier.overheid.nl/tooi/id/gemeente/gm0363"
+   },
+   "dct:temporal": {
+    "@id": "https://openbesluitvorming.nl/api/dcat#amsterdam_noord-period"
+   }
+  },
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat#amsterdam_weesp",
+   "@type": [
+    "dcat:Dataset"
+   ],
+   "dct:title": {
+    "@value": "Besluitvorming Stadsgebied Weesp (Gemeente Amsterdam)",
+    "@language": "nl"
+   },
+   "dct:publisher": {
+    "@id": "https://identifier.overheid.nl/tooi/id/gemeente/gm0363"
+   },
+   "dct:temporal": {
+    "@id": "https://openbesluitvorming.nl/api/dcat#amsterdam_weesp-period"
+   }
+  },
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat#capelle_ad_ijssel",
+   "@type": [
+    "dcat:Dataset"
+   ],
+   "dct:title": {
+    "@value": "Besluitvorming Gemeente Capelle Ad Ijssel",
+    "@language": "nl"
+   },
+   "dct:publisher": {
+    "@id": "https://identifier.overheid.nl/tooi/id/gemeente/gm0502"
+   },
+   "dct:temporal": {
+    "@id": "https://openbesluitvorming.nl/api/dcat#capelle_ad_ijssel-period"
+   }
+  },
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat#den_bosch",
+   "@type": [
+    "dcat:Dataset"
+   ],
+   "dct:title": {
+    "@value": "Besluitvorming Gemeente Den Bosch",
+    "@language": "nl"
+   },
+   "dct:publisher": {
+    "@id": "https://identifier.overheid.nl/tooi/id/gemeente/gm0796"
+   },
+   "dct:temporal": {
+    "@id": "https://openbesluitvorming.nl/api/dcat#den_bosch-period"
+   }
+  },
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat#den_haag",
+   "@type": [
+    "dcat:Dataset"
+   ],
+   "dct:title": {
+    "@value": "Besluitvorming Gemeente Den Haag",
+    "@language": "nl"
+   },
+   "dct:publisher": {
+    "@id": "https://identifier.overheid.nl/tooi/id/gemeente/gm0518"
+   },
+   "dct:temporal": {
+    "@id": "https://openbesluitvorming.nl/api/dcat#den_haag-period"
+   }
+  },
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat#groningen",
+   "@type": [
+    "dcat:Dataset"
+   ],
+   "dct:title": {
+    "@value": "Besluitvorming Gemeente Groningen",
+    "@language": "nl"
+   },
+   "dct:publisher": {
+    "@id": "https://identifier.overheid.nl/tooi/id/gemeente/gm0014"
+   },
+   "dct:temporal": {
+    "@id": "https://openbesluitvorming.nl/api/dcat#groningen-period"
+   }
+  },
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat#houten",
+   "@type": [
+    "dcat:Dataset"
+   ],
+   "dct:title": {
+    "@value": "Besluitvorming Gemeente Houten",
+    "@language": "nl"
+   },
+   "dct:publisher": {
+    "@id": "https://identifier.overheid.nl/tooi/id/gemeente/gm0321"
+   },
+   "dct:temporal": {
+    "@id": "https://openbesluitvorming.nl/api/dcat#houten-period"
+   }
+  },
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat#landgraaf",
+   "@type": [
+    "dcat:Dataset"
+   ],
+   "dct:title": {
+    "@value": "Besluitvorming Gemeente Landgraaf",
+    "@language": "nl"
+   },
+   "dct:publisher": {
+    "@id": "https://identifier.overheid.nl/tooi/id/gemeente/gm0882"
+   },
+   "dct:temporal": {
+    "@id": "https://openbesluitvorming.nl/api/dcat#landgraaf-period"
+   }
+  },
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat#landgraaf_ibabs",
+   "@type": [
+    "dcat:Dataset"
+   ],
+   "dct:title": {
+    "@value": "Besluitvorming Landgraaf (iBabs) (Gemeente Landgraaf)",
+    "@language": "nl"
+   },
+   "dct:publisher": {
+    "@id": "https://identifier.overheid.nl/tooi/id/gemeente/gm0882"
+   },
+   "dct:temporal": {
+    "@id": "https://openbesluitvorming.nl/api/dcat#landgraaf_ibabs-period"
+   }
+  },
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat#provincie_groningen",
+   "@type": [
+    "dcat:Dataset"
+   ],
+   "dct:title": {
+    "@value": "Besluitvorming Provincie Groningen",
+    "@language": "nl"
+   },
+   "dct:publisher": {
+    "@id": "https://identifier.overheid.nl/tooi/id/provincie/pv20"
+   },
+   "dct:temporal": {
+    "@id": "https://openbesluitvorming.nl/api/dcat#provincie_groningen-period"
+   }
+  },
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat#provincie_limburg",
+   "@type": [
+    "dcat:Dataset"
+   ],
+   "dct:title": {
+    "@value": "Besluitvorming Provincie Limburg",
+    "@language": "nl"
+   },
+   "dct:publisher": {
+    "@id": "https://identifier.overheid.nl/tooi/id/provincie/pv31"
+   },
+   "dct:temporal": {
+    "@id": "https://openbesluitvorming.nl/api/dcat#provincie_limburg-period"
+   }
+  },
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat#provincie-utrecht",
+   "@type": [
+    "dcat:Dataset"
+   ],
+   "dct:title": {
+    "@value": "Besluitvorming Provincie Utrecht",
+    "@language": "nl"
+   },
+   "dct:publisher": {
+    "@id": "https://identifier.overheid.nl/tooi/id/provincie/pv26"
+   },
+   "dct:temporal": {
+    "@id": "https://openbesluitvorming.nl/api/dcat#provincie-utrecht-period"
+   }
+  },
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat#putten",
+   "@type": [
+    "dcat:Dataset"
+   ],
+   "dct:title": {
+    "@value": "Besluitvorming Gemeente Putten",
+    "@language": "nl"
+   },
+   "dct:publisher": {
+    "@id": "https://identifier.overheid.nl/tooi/id/gemeente/gm0273"
+   },
+   "dct:temporal": {
+    "@id": "https://openbesluitvorming.nl/api/dcat#putten-period"
+   }
+  },
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat#utrecht",
+   "@type": [
+    "dcat:Dataset"
+   ],
+   "dct:title": {
+    "@value": "Besluitvorming Gemeente Utrecht",
+    "@language": "nl"
+   },
+   "dct:publisher": {
+    "@id": "https://identifier.overheid.nl/tooi/id/gemeente/gm0344"
+   },
+   "dct:temporal": {
+    "@id": "https://openbesluitvorming.nl/api/dcat#utrecht-period"
+   }
+  },
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat#waterschap_limburg",
+   "@type": [
+    "dcat:Dataset"
+   ],
+   "dct:title": {
+    "@value": "Besluitvorming Waterschap Limburg",
+    "@language": "nl"
+   },
+   "dct:publisher": {
+    "@id": "https://identifier.overheid.nl/tooi/id/waterschap/ws0665"
+   },
+   "dct:temporal": {
+    "@id": "https://openbesluitvorming.nl/api/dcat#waterschap_limburg-period"
+   }
+  },
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat#weesp",
+   "@type": [
+    "dcat:Dataset"
+   ],
+   "dct:title": {
+    "@value": "Besluitvorming Gemeente Weesp",
+    "@language": "nl"
+   },
+   "dct:publisher": {
+    "@id": "https://identifier.overheid.nl/tooi/id/gemeente/gm0457"
+   },
+   "dct:temporal": {
+    "@id": "https://openbesluitvorming.nl/api/dcat#weesp-period"
+   }
+  },
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat#amsterdam-period",
+   "@type": [
+    "dct:PeriodOfTime"
+   ],
+   "dcat:startDate": {
+    "@value": "2006-07-12",
+    "@type": "xsd:date"
+   },
+   "dcat:endDate": {
+    "@value": "2026-12-17",
+    "@type": "xsd:date"
+   }
+  },
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat#amsterdam_centrum-period",
+   "@type": [
+    "dct:PeriodOfTime"
+   ],
+   "dcat:startDate": {
+    "@value": "2002-01-01",
+    "@type": "xsd:date"
+   },
+   "dcat:endDate": {
+    "@value": "2026-12-15",
+    "@type": "xsd:date"
+   }
+  },
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat#amsterdam_noord-period",
+   "@type": [
+    "dct:PeriodOfTime"
+   ],
+   "dcat:startDate": {
+    "@value": "2006-01-01",
+    "@type": "xsd:date"
+   },
+   "dcat:endDate": {
+    "@value": "2026-12-16",
+    "@type": "xsd:date"
+   }
+  },
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat#amsterdam_weesp-period",
+   "@type": [
+    "dct:PeriodOfTime"
+   ],
+   "dcat:startDate": {
+    "@value": "2022-03-31",
+    "@type": "xsd:date"
+   },
+   "dcat:endDate": {
+    "@value": "2026-12-15",
+    "@type": "xsd:date"
+   }
+  },
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat#capelle_ad_ijssel-period",
+   "@type": [
+    "dct:PeriodOfTime"
+   ],
+   "dcat:startDate": {
+    "@value": "2002-05-27",
+    "@type": "xsd:date"
+   },
+   "dcat:endDate": {
+    "@value": "2026-12-15",
+    "@type": "xsd:date"
+   }
+  },
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat#den_bosch-period",
+   "@type": [
+    "dct:PeriodOfTime"
+   ],
+   "dcat:startDate": {
+    "@value": "2001-01-21",
+    "@type": "xsd:date"
+   },
+   "dcat:endDate": {
+    "@value": "2026-12-15",
+    "@type": "xsd:date"
+   }
+  },
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat#den_haag-period",
+   "@type": [
+    "dct:PeriodOfTime"
+   ],
+   "dcat:startDate": {
+    "@value": "2000-01-07",
+    "@type": "xsd:date"
+   },
+   "dcat:endDate": {
+    "@value": "2026-12-17",
+    "@type": "xsd:date"
+   }
+  },
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat#groningen-period",
+   "@type": [
+    "dct:PeriodOfTime"
+   ],
+   "dcat:startDate": {
+    "@value": "2002-04-19",
+    "@type": "xsd:date"
+   },
+   "dcat:endDate": {
+    "@value": "2026-12-16",
+    "@type": "xsd:date"
+   }
+  },
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat#houten-period",
+   "@type": [
+    "dct:PeriodOfTime"
+   ],
+   "dcat:startDate": {
+    "@value": "2014-01-07",
+    "@type": "xsd:date"
+   },
+   "dcat:endDate": {
+    "@value": "2026-12-10",
+    "@type": "xsd:date"
+   }
+  },
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat#landgraaf-period",
+   "@type": [
+    "dct:PeriodOfTime"
+   ],
+   "dcat:startDate": {
+    "@value": "2008-07-03",
+    "@type": "xsd:date"
+   },
+   "dcat:endDate": {
+    "@value": "2026-12-17",
+    "@type": "xsd:date"
+   }
+  },
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat#landgraaf_ibabs-period",
+   "@type": [
+    "dct:PeriodOfTime"
+   ],
+   "dcat:startDate": {
+    "@value": "2018-03-21",
+    "@type": "xsd:date"
+   },
+   "dcat:endDate": {
+    "@value": "2026-12-17",
+    "@type": "xsd:date"
+   }
+  },
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat#provincie_groningen-period",
+   "@type": [
+    "dct:PeriodOfTime"
+   ],
+   "dcat:startDate": {
+    "@value": "2010-03-31",
+    "@type": "xsd:date"
+   },
+   "dcat:endDate": {
+    "@value": "2026-12-16",
+    "@type": "xsd:date"
+   }
+  },
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat#provincie_limburg-period",
+   "@type": [
+    "dct:PeriodOfTime"
+   ],
+   "dcat:startDate": {
+    "@value": "2005-05-20",
+    "@type": "xsd:date"
+   },
+   "dcat:endDate": {
+    "@value": "2026-12-16",
+    "@type": "xsd:date"
+   }
+  },
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat#provincie-utrecht-period",
+   "@type": [
+    "dct:PeriodOfTime"
+   ],
+   "dcat:startDate": {
+    "@value": "2001-12-31",
+    "@type": "xsd:date"
+   },
+   "dcat:endDate": {
+    "@value": "2026-12-16",
+    "@type": "xsd:date"
+   }
+  },
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat#putten-period",
+   "@type": [
+    "dct:PeriodOfTime"
+   ],
+   "dcat:startDate": {
+    "@value": "2010-03-09",
+    "@type": "xsd:date"
+   },
+   "dcat:endDate": {
+    "@value": "2026-12-08",
+    "@type": "xsd:date"
+   }
+  },
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat#utrecht-period",
+   "@type": [
+    "dct:PeriodOfTime"
+   ],
+   "dcat:startDate": {
+    "@value": "1996-11-26",
+    "@type": "xsd:date"
+   },
+   "dcat:endDate": {
+    "@value": "2026-12-17",
+    "@type": "xsd:date"
+   }
+  },
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat#waterschap_limburg-period",
+   "@type": [
+    "dct:PeriodOfTime"
+   ],
+   "dcat:startDate": {
+    "@value": "2017-01-02",
+    "@type": "xsd:date"
+   },
+   "dcat:endDate": {
+    "@value": "2026-12-16",
+    "@type": "xsd:date"
+   }
+  },
+  {
+   "@id": "https://openbesluitvorming.nl/api/dcat#weesp-period",
+   "@type": [
+    "dct:PeriodOfTime"
+   ],
+   "dcat:startDate": {
+    "@value": "2009-01-21",
+    "@type": "xsd:date"
+   },
+   "dcat:endDate": {
+    "@value": "2022-07-12",
+    "@type": "xsd:date"
+   }
+  }
+ ]
+}

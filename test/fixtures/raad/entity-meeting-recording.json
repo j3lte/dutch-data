@@ -1,0 +1,119 @@
+{
+  "entityId": "meeting:notubiz:gemeente:putten:1571034",
+  "entityType": "Meeting",
+  "entityTypeLabel": "Vergadering",
+  "title": "Vergadering 2026-12-08 20:45:00",
+  "organization": "Putten",
+  "date": "8 december 2026",
+  "sortDate": "2026-12-08T19:45:00Z",
+  "sourceUrl": "https://putten.notubiz.nl/vergadering/1571034/Commissie+Economie%2C+Bestuur+en+Openbare+Ruimte",
+  "agenda": [
+    {
+      "classification": "agenda_point",
+      "id": "agenda_item:notubiz:gemeente:putten:10798122",
+      "is_heading": false,
+      "number": "1",
+      "order": 1,
+      "title": "Heropening"
+    },
+    {
+      "classification": "agenda_point",
+      "id": "agenda_item:notubiz:gemeente:putten:10798125",
+      "is_heading": false,
+      "number": "2",
+      "order": 2,
+      "title": "Vaststelling agenda"
+    },
+    {
+      "classification": "agenda_point",
+      "id": "agenda_item:notubiz:gemeente:putten:10798121",
+      "is_heading": false,
+      "number": "3",
+      "order": 4,
+      "title": "Spreekrecht burgers"
+    },
+    {
+      "classification": "agenda_point",
+      "description": "<p>Bespreken</p>",
+      "id": "agenda_item:notubiz:gemeente:putten:10798323",
+      "is_heading": false,
+      "number": "4",
+      "order": 5,
+      "title": "Vervolg haalbaarheidsonderzoek zuidelijke ontsluitingsweg"
+    }
+  ],
+  "recordings": [
+    {
+      "id": "recording:notubiz:gemeente:putten:408033",
+      "name": "Vergadering 2026-12-08 20:45:00",
+      "media_type": "video",
+      "stream_url": "https://wowza1.notubiz.nl/nbvod/_definst_/mp4:Putten/bestanden/S_08.12.2026-PUTTEN-RAA_2026.12.08_234546.mp4/playlist.m3u8",
+      "media_url": "https://api.notubiz.nl/media/download?folder=Putten&file=S_08.12.2026-PUTTEN-RAA_2026.12.08_234546.mp4",
+      "player_url": "https://putten.notubiz.nl/vergadering/1571034/Commissie+Economie%2C+Bestuur+en+Openbare+Ruimte",
+      "duration_seconds": 10230,
+      "transcript_kind": "asr",
+      "chapters": [
+        {
+          "start_seconds": 614,
+          "end_seconds": 663,
+          "title": "1 Heropening",
+          "agenda_item": "agenda_item:notubiz:gemeente:putten:10798122"
+        },
+        {
+          "start_seconds": 663,
+          "end_seconds": 664,
+          "title": "2 Vaststelling agenda",
+          "agenda_item": "agenda_item:notubiz:gemeente:putten:10798125"
+        },
+        {
+          "start_seconds": 664,
+          "end_seconds": 667,
+          "title": "3 Spreekrecht burgers",
+          "agenda_item": "agenda_item:notubiz:gemeente:putten:10798121"
+        }
+      ],
+      "segments": [
+        {
+          "start_seconds": 656.58,
+          "end_seconds": 729.279,
+          "text": "In hun reactie is vanmiddag via de mail onder de aandacht van de commissie gebracht. Dan ga ik naar agendapunt vier vervolg haalbaarheidsonderzoek Zuidelijke ontsluitingsweg de gemeenteraad heeft op 28 november 2024 besloten een haalbaarheidsonderzoek uit te voeren naar het focus tracé van de Zuidelijke ontsluitingsweg. Sindsdien is een groot aantal onderzoeken uitgevoerd bij de besluitvorming in november 2024 heeft het college toegezegd de raad tussentijds te informeren wanneer zich tijdens het haalbaarheidsonderzoek kritische knelpunten voordoen die van invloed kunnen zijn op de haalbaarheid van het voorkeur tracé, de recente besluitvorming van provinciale staten van Gelderland over de bescherming van oude bos groeiplaatsen heeft geleid tot een dergelijke eerste kritische knelpunt sinds de start van het onderzoek. Met deze notitie vraagt het college de commissie om haar opvattingen over de gewenste vervolgaanpak van het haalbaarheidsonderzoek. Dan geef ik nu de insprekers gedurende maximaal 5 minuten gelegenheid hun inspraak te doen. En begin ik bij de heer Kroon, voorzitter van de vrienden van Heynen."
+        },
+        {
+          "start_seconds": 742.62,
+          "end_seconds": 858.259,
+          "text": "Op het knopje als je op het knopje duwt het ja. Hij wordt rood geachte voorzitter leden van de commissie. Dank u wel voor de gelegenheid om in te spreken. Ik wil reageren op de Opiniërende notitie over het vervolg van de haalbaarheidsonderzoek naar de Zuidelijke ontsluitingsweg in de notitie wordt aangegeven dat het huidige voorkeur tracé een beschermde oude Bosgoed plaats doorsnijdt. Ook wordt vermeld dat de provincie in het verleden tweemaal een ontheffing heeft verleend voor een aantasting van een oude Bosgoed plaats namelijk in Ede en Elburg. Vervolgens wordt voorgesteld om het haalbaarheidsonderzoek op basis van het huidige voorkeur tracé af te ronden. Juist die vergelijking met Ede en Elburg maakt duidelijk dat putten bij de provincie hoogstwaarschijnlijk bod gaat vangen. In Ede ging het om de Parklaan, een project dat al sinds 2004 in voorbereiding was. Een essentieel werd geacht acht voor de ontsluiting van een gebied met meer dan drie duizend woningen in Elburg Het harde ging het om de ontwikkeling van een woonwijk met vijfennegentig woningen in beide gevallen zag de provincie een zwaarwegend maatschappelijk belang dat reeds uitgebreid was onderbouwd. Bovendien waren die projecten al vergevorderd. In putten is daarvan geen sprake. De Zuidelijke ontsluitingsweg bevindt zich nog steeds in de fase van haalbaarheidsonderzoek. Belangrijke onderzoeken naar onder andere geluid, luchtkwaliteit, stikstof en financiën moeten nog worden afgerond. De integrale afweging moet nog plaatsvinden maar er is nog iets anders aan de hand. De notitie presenteert feitelijk drie onwenselijke varianten het huidige voorkeur tracé doorsnijdt oude Bosgoed plaatsen het noordelijk alternatief vereist sloop van vier woningen en het zuidelijk alternatief raakt een Alverschool ligt buiten het oorspronkelijk onderzoeksgebied en vraagt om aanvullend onderzoek. Daardoor ontstaat de indruk dat dit de enige beschikbare opties zijn. Maar dat is niet de geschiedenis van dit dossier. Al in 2009 heeft Royal Haskoning de zuidflank studie vier hoofdvariant onderzoek CF één tot en met CF vier de conclusie was helder indien het nut van een Zuidelijke ontsluitingsweg wordt onderschreven, geldt CF drie als focus variant C Feen en CF twee als mogelijk alternatieven C4 niet."
+        },
+        {
+          "start_seconds": 2472.82,
+          "end_seconds": 2591.599,
+          "text": "Is al eerder genoemd. Vanavond en dan vervolgens de overige delen van de rondweg de komende tijd uit te werken. En wij vragen ons ook af en nog steeds waarom voor een traject van zo'n vierenhalve kilometer met drie rotondes een gebiedsontwikkeling weg met 80 kilometer noodzakelijk is. Vorige week hebben we dit ook besproken met de wethouder en de projectleider zij weten dus dat wij dat vinden. Dan heb ik nog drie andere punten die ik onder uw aandacht wil brengen. BMW wil na de besluitvorming over het voorkeursrecht dus volgende voorjaar de zogenaamde procedure van wensen en bedenkingen starten. Dat wil zeggen bij een aangetoond groot maatschappelijk belang kan de provincie ontheffing verlenen voor het verwijderen van oude Bosgoed plaatsen. Voor de mensen die willen opzoeken provinciale omgevingsverordening artikelen een vier één 9 en zeven twee zeven lid twee g. van onze partnerorganisatie natuur en milieu Gelderland horen we dat deze procedure veel tijd en inzet van de aanvragen vraagt, met een zeer beperkte kans op resultaat de klankbordgroep om daar dat is tweede punt zou een grote rol kunnen hebben, kan actief meedenken in hoe deze situatie aan te pakken. We hadden graag gezien dat de klankbordgroep, die begin december was gepland, niet was uitgesteld, maar was benut om het om dit punt te bespreken en vervolgens u als raad te adviseren, want dat is de rol van de klankbordgroep en het derde punt. Twee onderzoeken zijn bijna gereed. Die zijn deels bekend bij ons en deels ook bij de klankbordgroep, maar niet gedeeld met uw raad. Dat is voor ons ongemakkelijk. Het belangrijkste van die twee is dat de stichting Das en Boom een second opinion heeft gemaakt bij de natuurtoets waaruit blijkt dat er niet vijf maar vijf hoofd burchten van de das"
+        },
+        {
+          "start_seconds": 2592.019,
+          "end_seconds": 2710.78,
+          "text": "betrokken zijn bij het voor Kusters en een aantal bij burchten op verzoek van de projectleider is Touw bezig op dit moment om de natuurtoets aan te passen. En nou dat die zal binnenkort er zijn. En daarnaast is ook het verkeersonderzoek in de afrondende fase in de klankbordgroep heeft daar informatie over gekregen. We zagen daarin ook dat er een helder verhaal ook komt voor de impact op de natuur elders in de in de gemeente. Dus ook daarvan. Ja dat zit niet bij de stukken bij de bij de commissie en we hebben soms het gevoel dat als klankbordgroep in de klankbordgroep dingen horen of wij omdat we betrokken zijn met het onderzoek van Das boom. Dingen weten die u niet weet. Dat ja wat ik zei dat is ongemakkelijk voor ons als stichting. Nou dat zijn de drie punten die ik nog wil toevoegen dus ik wil graag melden dat wij uiteraard in de klankbordgroep onze aan aandeel willen blijven leveren en bovendien met u als raad, als commissie, de wethouder en de projectleider het gesprek voortzetten. Net als we al ja. Al jaren doen. Tot zover dank u wel. Ik zie een vinger van de heer van de Koot voor een vraag in de richting van de heer Lorist voorzitter. Sorry voorzitter, dank u wel, heer Lorist. U geeft aan dat de provincie of dat het college voornemens is om volgend voorjaar een procedure van wensen en bedenkingen te starten bij de provincie. Ik lees dat niet terug in onze notitie waar heeft u die informatie vandaan? Ik lees dat de commissie dat het voorstel van BMW's om het totaalpakket van onderzoeken aan te bieden en dan bij de procedure de aanvraag in te dienen voor om die oude Bosgoed plaatsen te mogen verwijderen. En dat heet officieel de procedure van wensen en bedenkingen. Dank u wel. Kijk de commissie rond of er nog andere vingers zijn. De heer Luitjes ja dat gaat even over die twee onderzoeken waarvan"
+        },
+        {
+          "start_seconds": 2712.019,
+          "end_seconds": 2831.3,
+          "text": "u trekt wel natuurlijk waarvan u zegt ja die heb ik maar u niet en dat laatste dat zou zomaar kunnen kloppen want ik weet ik heb geen onderzoeken en ik voel me wat ja toch bezwaard om om dat met u te delen. Waar zit waar zit die hiccup dan precies bij u om dat met ons te delen dat verkeersonderzoek, daar weten wij niet meer van dan ook eens zou kunnen zien als u kijkt op punten punt nl las ik ontsluitingsweg. Daar staan die informatie dus in die zin is die wel beschikbaar, alleen niet rechtstreeks naar de raad. Het andere onderzoek van of de officieel heet de second opinion van Das&Boom bij de natuurtoets is een opdracht van de gemeente gemaakt. Dus dat kan ik ook verder niet delen. Maar u heeft het wel ja want we waren er nou bij betrokken werd gesprek gehad daarover wij waren aanwezig bij het gesprek met touw en Das&Boom en de projectleider dus ik kan niet met u delen maar ik het is ook in de krant groep is ik bedoel het is ook in die zin niet. Ja het is niet het is. In de klankbordgroep verteld de projectleider dat het er is, dus in die zin is het niet geheim alleen ik mag niet delen. Dank u wel. Kijk de commissie rond of er nog andere vragen zijn. Ik constateer dat dat niet het geval is. Dan ga ik naar de laatste inspreken. Dat is mevrouw van Zomeren op persoonlijke titel en ook als lid van de klankbordgroep. Even. De ja. Geachte leden van de commissie Bor geachte voorzitter. Vanavond wil ik als een van de klankbordgroep leden Zuidelijke ontsluitingsweg inspreken ik ben bewoner van de Hardewijk straat. Dus in die hoedanigheid zit ik ook in de klankbordgroep."
+        },
+        {
+          "start_seconds": 2831.659,
+          "end_seconds": 2948.8,
+          "text": "Even voor de commissieleden het college stelt voor eerst het haalbaarheidsonderzoek af te ronden, om zo een integraal rapport te hebben, waarbij de onderzoeken ten aanzien van geluid, stikstof en luchtkwaliteit worden afgerond. En dan te kijken naar de vervolgaanpak voor de Zuidelijke ontsluitingsweg. Dat ligt volgens mij voor vanavond en meer is het niet. Dus ja. Ik wil dat toch even benadrukken dat we die vraag vooral moeten beantwoorden. Ik kan mij namelijk daarin vinden waarom omdat we dan ook duidelijk krijgen of de Zuidelijke ontsluitingsweg gaat bijdragen aan de vier doelstellingen die ooit zijn bedacht in 2024, namelijk de leefbaarheid in het centrum van putten en op de Van Geenstraat. Naast de ontsluiting van de Halvinkhuizen en het ruimte geven aan Putten Zuid. Uit de onderzoeken die bij het haalbaarheidsonderzoek 2024 waren gevoegd. Dat was heel uitgebreid. Onder meer een verkeersonderzoek in van juli 2024 blijkt dat we steeds meer verkeerd te verwerken krijgen. In 2040 dat betekent dat wij ongeveer op de Harderwijkerstraat 14.000 voertuigen per dag krijgen, terwijl dat nu rond de 9000 ligt wat mij betreft is niets doen dus ook geen optie. Dus voor mij is het zo dat er een Zuidelijke ontsluitingsweg ergens moet komen. Zoals beschreven in het verkeersonderzoek van 2024 is de optimale verkeerssituatie die voldoet aan de vier genoemde doelstellingen. Dat er een Zuidelijke ontsluitingsweg komt met een zuidelijke ligging en een knip in de drie nul drie voor thuis straat voor gestraft deze variant zorgt voor een betere leefbaarheid in Putten. Met de zuidelijke ligging wordt het doorgaand verkeer op een logische wijze omgeleid naar de en zeven negen acht zijden minder"
+        },
+        {
+          "start_seconds": 3300.96,
+          "end_seconds": 3419.78,
+          "text": "de eerste fase kostte 128 procent meer dan begroot in 2024 was de planning anderhalf jaar onderzoek. Nu wordt het op zijn vroegst het tweede kwartaal van 2027 vanuit het gemeentehuis kijk je niet naar een simpel lijntje op een open op de kaart, maar naar een tot 12 jaar waarin grondpolitiek stikstof begroting risico's de dienst uitmaken. Langetermijnvisie dus zes blokken hebben eigenlijk dit project van de eerste pennenstreek tot beheer. En onder zijn zes grote blokken voor zo'n grote zo 80 weg haalbaarheid en verkenning de MER planologische procedures, natuur stikstof ecologie, grondpolitiek, grondverwerving, wegontwerp, techniek, ondergrond, financiën, aanbesteding bestuur, inclusief tientallen jaren van beheer elk Blok heeft weer tientallen deelthema 's, met elke weer eigen valkuilen. Dat doe je als onze gemeente er misschien niet even bij ik durf dat niet hart stellig hier te zeggen, maar ik heb echt op dit dossier gezeten en ik maak me hier gewoon zorgen om eerste streep dan de argumenten veel gemeentelijke infraprojecten in Nederland sleuven omdat het bestuur begint met een streep op de kaart en achteraf argumenten gaat zoeken de raad van State en de commissie mer prikken daar gewoon doorheen. Dat risico zie ik. Het voorkeur dossier werd in 2024 gekozen op quickscans de MS starten pas in twee duizend vijfentwintig en de nieuwe varianten liggen volgens de notitie zo dicht mogelijk bij het vastgestelde voorkeursrecht Dan begin je alweer bij de streep. En ik mis daarbij gewoon een maatschappelijke kosten-batenanalyse en weg van tientallen tot misschien wel 100 miljoen zonder een maatschappelijke kosten-batenanalyse. Vind ik als een huis kopen zonder taxatie. Ik ga wat sneller het krediet, het krediet, het financieel overzicht."
+        },
+        {
+          "start_seconds": 3419.82,
+          "end_seconds": 3539.039,
+          "text": "Het letterlijk er is dus geen sprake van overschrijding een paar regels verder dus een tekort van 250.000 dan eind prognose. Nu met de extra 250.000 blijft er dan 625.000 over zonder post onvoorzien die er nu niet meer in zit. Dat is geen begroting. Dat noem ik hopen en de 30.938 euro ging naar tekorten niet aangegeven in het raadsvoorstel november 24. Dit is financieel wel zo verwerkt. Dat raakt wel aan het budgetrecht van deze raad de weg zelf is geraamd op rond de 45 miljoen, met 40 procent onzekerheid gedekt is 17,1 miljoen en op 10 november schreef het college nog geen concreet zicht op cofinanciering vanuit de provincie Gelderland. Dat baart me ook. Zorgen daarnaast de informatie en communicatie waar ik volledig met de insprekers eenmans- wat de klankbord, al wist Lazai als raadsleden letterlijk op Instagram. De beoordeling van de provincie kwam niet van het college bij de raad maar via een woo-verzoek en een brief van bewoners dat is dat is dat is voor hier als raad de hoogste ambtelijke organisatie eigenlijk die moet beslissen over het geld. Die hoort eigenlijk als eerste weten wat er speelt en niet als laatste over de over de communicatie staat in een notitie. Precies één zin er wordt een persbericht opgesteld. Bij variant waarvoor vier woningen moeten worden gesloopt, weet de bewoners dat al een persbericht is geen communicatie. Dat is een mededeling twee nieuwe routes noord en zuid. Naar mijn oordeel zijn die twee nieuwe routes technisch niet inpasbaar. Ze zijn getekend op de minimale ontwerp vereist op 80 kilometer per uur liggen volgens mij een meting op de concept tekening op 0,4 en een komma acht meter van dezelfde oude bos groeiplaatsen waar we niet doorheen kunnen. Een weg van 80 heeft een besloot obstakelvrije zone en bij de aanleg van een wegtrok nodig. Die medicijnen niet"
+        }
+      ]
+    }
+  ]
+}

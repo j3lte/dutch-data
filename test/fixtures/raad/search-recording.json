@@ -1,0 +1,41 @@
+{
+ "results": [
+  {
+   "entityId": "meeting:notubiz:gemeente:putten:1571034",
+   "organization": "Putten",
+   "entityType": "Meeting",
+   "entityTypeLabel": "Vergadering",
+   "date": "8 december 2026",
+   "sortDate": "2026-12-08T19:45:00Z",
+   "title": "Vergadering 2026-12-08 20:45:00",
+   "summary": "quickscan op het gebied van stikstof uit te voeren aangezien stikstof een belangrijk belemmerende factor kan zijn voor de haalbaarheid van een project",
+   "summaryHtml": "quickscan op het gebied van <b>stikstof</b> uit te voeren aangezien <b>stikstof</b> een belangrijk belemmerende factor kan zijn voor de haalbaarheid van een project"
+  },
+  {
+   "entityId": "meeting:notubiz:gemeente:putten:1508788",
+   "organization": "Putten",
+   "entityType": "Meeting",
+   "entityTypeLabel": "Vergadering",
+   "date": "3 december 2026",
+   "sortDate": "2026-12-03T18:30:00Z",
+   "title": "Vergadering 2026-12-03 19:30:00",
+   "summary": "als het gaat over allerlei soorten van voorbereiding, heel veel belemmeringen ook denk aan stikstof aan de stroomvoorziening de ontsluiting. Noem het",
+   "summaryHtml": "als het gaat over allerlei soorten van voorbereiding, heel veel belemmeringen ook denk aan <b>stikstof</b> aan de stroomvoorziening de ontsluiting. Noem het"
+  },
+  {
+   "entityId": "meeting:notubiz:gemeente:putten:1508781",
+   "organization": "Putten",
+   "entityType": "Meeting",
+   "entityTypeLabel": "Vergadering",
+   "date": "8 oktober 2026",
+   "sortDate": "2026-10-08T17:30:00Z",
+   "title": "Vergadering 2026-10-08 19:30:00",
+   "summary": "aanzienlijke afname van stikstof, duizenden kilo stikstof verdwijnen. Daarnaast behoudt Putten een prachtig bedrijf een houtbewerking bedrijf is hier",
+   "summaryHtml": "aanzienlijke afname van <b>stikstof</b>, duizenden kilo <b>stikstof</b> verdwijnen. Daarnaast behoudt Putten een prachtig bedrijf een houtbewerking bedrijf is hier"
+  }
+ ],
+ "totalCount": 81,
+ "totalIsApproximate": true,
+ "reachableCount": 4,
+ "hasMore": true
+}

@@ -51,7 +51,8 @@
     ["knmi", "daily", "--bij", "Maastricht", "--van", "2025-12"],
     ["knmi", "rain", "--bij", "Maastricht", "--van", "2025-07"],
     ["tenderned", "buyers", "--naam", "Utrecht"],
-    ["bekendmakingen", "search", "omgevingsvergunning", "--organisatie", "Utrecht", "--limit", "5"]
+    ["bekendmakingen", "search", "omgevingsvergunning", "--organisatie", "Utrecht", "--limit", "5"],
+    ["raad", "search", "warmtenet", "--organisatie", "Utrecht", "--limit", "5"]
   ],
   "laws": [
     "Awb",
