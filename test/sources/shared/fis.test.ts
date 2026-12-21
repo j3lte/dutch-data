@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { FIS, fairwayNames, fisList, operatingTimes } from "../../../src/sources/shared/fis.ts";
+import { Cache } from "../../../src/core/cache/cache.ts";
 import { UpstreamError } from "../../../src/core/errors.ts";
 import { latch, proveTwoAtATime } from "../../support/latch.ts";
 import { drive, json, runDriven, testSession, text, world } from "../../support/effect.ts";
@@ -158,6 +159,33 @@ describe("fisList: per-page cache and concurrency", () => {
       expect(again.map((u) => u.searchParams.get("offset"))).toEqual(["6000"]);
     } finally {
       await session.dispose();
+    }
+  });
+
+  test("ndw copies the pages rws stored, into its own cache", async () => {
+    const NDW = { source: "ndw", breakerKey: "ndw-fis" };
+    const s = testSession({ route: fis() });
+    try {
+      const rws = await s.run(fisList(C, "bridge"));
+      const before = s.world.calls.length;
+      expect(await s.run(fisList(NDW, "bridge"))).toEqual(rws);
+      // its own generation request, no list pages
+      expect(s.world.calls.slice(before).map((c) => c.url)).toEqual([`${FIS}/geogeneration`]);
+      const own = await s.run(Effect.flatMap(Cache, (cache) => cache.peek({ source: "ndw", key: "fis:5033:bridge:2", ttlSeconds: 60 })));
+      expect(own).toMatchObject({ total: 1200 });
+    } finally {
+      await s.dispose();
+    }
+  });
+
+  test("pages of another generation are not copied", async () => {
+    const s = testSession({ route: fis({ gens: [5000, 5033], bridges: 2 }) });
+    try {
+      await s.run(fisList(C, "bridge"));
+      await s.run(fisList({ source: "ndw", breakerKey: "ndw-fis" }, "bridge"));
+      expect(s.world.calls.filter((c) => c.url.includes("/bridge?")).map((c) => c.url)).toEqual([5000, 5033].map((g) => `${FIS}/${g}/bridge?count=500&offset=0`));
+    } finally {
+      await s.dispose();
     }
   });
 

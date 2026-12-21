@@ -148,13 +148,32 @@ const fetchChunk = Effect.fn("shared.fis.chunk")(function* <B>(c: FisCaller, gen
   return { total, items: p.Result.flatMap(project) };
 });
 
+/** The sources that read FIS lists, each into its own cache file. */
+const FIS_SOURCES = ["ndw", "rws"] as const;
+
+/** `load`, unless another FIS source has stored this page. A key names its generation, so a copy is never outdated. */
+function copiedOr<B>(cache: Cache["Service"], c: FisCaller, key: string, load: Effect.Effect<Chunk<B>, FisErr, Upstream>): Effect.Effect<Chunk<B>, FisErr, Upstream> {
+  const others = FIS_SOURCES.filter((s) => s !== c.source);
+  return Effect.flatMap(
+    Effect.forEach(others, (source) => cache.peek<Chunk<B>>({ source, key, ttlSeconds: WEEK_S })),
+    (found) => {
+      const copy = found.find((v) => v !== undefined);
+      return copy ? Effect.succeed(copy) : load;
+    },
+  );
+}
+
 /**
  * Every record of a type, projected: the first page says the total, the rest follow two at a time (the throttle
- * allows 2 requests a second). Each page is cached on its own (`fis:<gen>:<name>:<page>`).
+ * allows 2 requests a second). Each page is cached on its own (`fis:<gen>:<name>:<page>`); one the other FIS source
+ * already stored is copied from there instead of fetched again.
  */
 const allPages = Effect.fn("shared.fis.all")(function* <B>(c: FisCaller, gen: number, name: string, type: string, project: (r: Raw) => B[]): Effect.fn.Return<B[], FisErr, Upstream | Cache> {
   const cache = yield* Cache;
-  const chunk = (index: number) => cache.cached({ source: c.source, key: `fis:${gen}:${name}:${index}`, ttlSeconds: WEEK_S }, fetchChunk(c, gen, type, index, project));
+  const chunk = (index: number) => {
+    const key = `fis:${gen}:${name}:${index}`;
+    return cache.cached({ source: c.source, key, ttlSeconds: WEEK_S }, copiedOr(cache, c, key, fetchChunk(c, gen, type, index, project)));
+  };
   const first = yield* chunk(0);
   const more = yield* Effect.forEach(Array.from({ length: Math.ceil(first.total / PAGE) - 1 }, (_, i) => i + 1), chunk, { concurrency: 2 });
   return [first, ...more].flatMap((k) => k.items);

@@ -34,7 +34,7 @@ export const FAKE_UPSTREAM_PRELOAD = join(import.meta.dir, "fake-upstream-preloa
 export const SPAWN_RECORDER_PRELOAD = join(import.meta.dir, "spawn-recorder-preload.ts");
 
 /**
- * Start `main.ts <args>`; env is merged over the parent's minus LOG_LEVEL / OUTPUT_FORMAT, plus a temp CACHE_DIR.
+ * Start `main.ts <args>`; env is merged over the parent's minus LOG_LEVEL / OUTPUT_FORMAT / DUTCH_DATA_INDEX_CHILD, plus a temp CACHE_DIR.
  * `runtimeArgs` go before the script (e.g. `--preload <file>`).
  */
 export function spawnMain(args: readonly string[], env: Record<string, string> = {}, runtimeArgs: readonly string[] = []): Spawned {
@@ -42,6 +42,8 @@ export function spawnMain(args: readonly string[], env: Record<string, string> =
   const base: Record<string, string | undefined> = { ...process.env };
   delete base.LOG_LEVEL;
   delete base.OUTPUT_FORMAT;
+  // set when the tests themselves run under an index child or a wrapper that sets it: the child would never spawn
+  delete base.DUTCH_DATA_INDEX_CHILD;
   const proc = spawn(process.execPath, [...runtimeArgs, MAIN, ...args], { cwd: ROOT, env: { ...base, CACHE_DIR: cacheDir, ...env } });
   let out = "";
   let err = "";
