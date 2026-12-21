@@ -141,9 +141,9 @@ const fetchBlock = Effect.fn("lucht.seriesBlock")(function* (station: string, t:
   return yield* cache.cached(route, Effect.map(fetch, (rows) => trim(t.block, rows)));
 });
 
-/** The newest hour is published about an hour after it ends: when the period reaches now, the last hour expected ended one full hour ago. */
+/** The newest hour is published about an hour after it ends: no hour newer than the last full hour before now is expected. */
 export function expectedUpTo(b: number, now: number): number {
-  return b >= now ? Math.min(b, Math.floor(now / HOUR_MS) * HOUR_MS - HOUR_MS) : b;
+  return Math.min(b, Math.floor(now / HOUR_MS) * HOUR_MS - HOUR_MS);
 }
 
 /** The hours that ended in (a, b] as epoch ms of their end. */
@@ -211,9 +211,17 @@ export function expectedPerDay(ends: readonly number[]): Map<string, number> {
   return out;
 }
 
-/** One row per stof and day (long form: 31 days × 6 stoffen stays 186 uniform rows, where a wide table would have 25 columns). */
-export function dailyRows(ends: readonly number[], series: Series, stoffen: readonly string[]): object[] {
-  const expected = expectedPerDay(ends);
+/**
+ * One row per stof and day (long form: 31 days × 6 stoffen stays 186 uniform rows, where a wide table would have 25 columns).
+ * `ends` are all hours of the period, `expected` those not still unpublished. The days come from `ends`, kept when they
+ * have an expected hour or a value (a day whose only hour is the newest, already published one still gets its row).
+ * `n` counts every value of the day, so it can pass `verwacht` by that one newest hour.
+ */
+export function dailyRows(ends: readonly number[], expectedEnds: readonly number[], series: Series, stoffen: readonly string[]): object[] {
+  const expected = expectedPerDay(expectedEnds);
+  const valued = new Set<string>();
+  for (const points of series.values()) for (const e of points.keys()) valued.add(localDay(e - HOUR_MS));
+  const days = [...expectedPerDay(ends).keys()].filter((d) => expected.has(d) || valued.has(d));
   const rows: object[] = [];
   for (const f of stoffen) {
     const byDay = new Map<string, [number, number][]>();
@@ -223,15 +231,16 @@ export function dailyRows(ends: readonly number[], series: Series, stoffen: read
       if (day) day.push(p);
       else byDay.set(d, [p]);
     }
-    for (const [dag, verwacht] of expected) {
+    for (const dag of days) {
       const s = statOf(byDay.get(dag) ?? []);
-      rows.push({ stof: f, dag, min: s.min, gem: mean(f, s.gem), max: s.max, n: s.n, verwacht });
+      rows.push({ stof: f, dag, min: s.min, gem: mean(f, s.gem), max: s.max, n: s.n, verwacht: expected.get(dag) ?? 0 });
     }
   }
   return rows;
 }
 
-export function summaryRows(ends: readonly number[], series: Series, stoffen: readonly string[], iso: (ms: number) => string, above?: number): object[] {
+/** `n` counts every value of the period; `ontbrekend` only the expected hours (`expected`) without one. */
+export function summaryRows(expected: readonly number[], series: Series, stoffen: readonly string[], iso: (ms: number) => string, above?: number): object[] {
   return stoffen.map((f) => {
     const s = statOf(sorted(series.get(f) ?? new Map()), above);
     return {
@@ -242,7 +251,7 @@ export function summaryRows(ends: readonly number[], series: Series, stoffen: re
       maxTijd: s.maxTijd === null ? null : iso(s.maxTijd),
       gem: mean(f, s.gem),
       n: s.n,
-      ontbrekend: Math.max(0, ends.length - s.n),
+      ontbrekend: expected.filter((e) => !series.get(f)?.has(e)).length,
       ...(above === undefined ? {} : { uurBoven: s.boven }),
     };
   });
@@ -287,7 +296,7 @@ export const seriesRun = Effect.fn("lucht.series")(function* (i: SeriesInput): E
     station: describe(station, afstandKm),
     periode: { van: iso(a), tot: iso(upTo) },
     eenheden: Object.fromEntries(chosen.stoffen.map((f) => [f, componentInfo(f)?.eenheid ?? null])),
-    ...(hourly ? { uren: hourlyRows(ends, series, chosen.stoffen, iso) } : { dagen: dailyRows(expected, series, chosen.stoffen) }),
+    ...(hourly ? { uren: hourlyRows(ends, series, chosen.stoffen, iso) } : { dagen: dailyRows(ends, expected, series, chosen.stoffen) }),
     ...(stats ? { samenvatting: summaryRows(expected, series, chosen.stoffen, iso, i.boven) } : {}),
     tijdNotitie: TIME_NOTE,
     ongevalideerd: UNVALIDATED,

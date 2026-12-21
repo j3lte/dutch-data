@@ -132,15 +132,10 @@ const detail = Effect.fn("lucht.stationDetail")(function* (item: StationListItem
   return fromDetail(item, d.data);
 });
 
-const NOT_CACHED = { _tag: "NotCached" } as const;
-
-/**
- * The cached detail of a station, or undefined. The Cache has no read-only call, so a fetch that always fails stands
- * in: a fresh row answers, and the failure is no counted one, so nothing falls back to a stale row and nothing is stored.
- */
+/** The cached detail of a station, or undefined: a read only, nothing is fetched, stored or served stale. */
 const cachedDetail = Effect.fn("lucht.cachedDetail")(function* (item: StationListItem): Effect.fn.Return<Station | undefined, never, Cache> {
   const cache = yield* Cache;
-  const d = yield* cache.cached(detailRoute(item.number), Effect.fail(NOT_CACHED)).pipe(Effect.catch(() => Effect.succeed(undefined)));
+  const d = yield* cache.peek(detailRoute(item.number));
   return d === undefined ? undefined : fromDetail(item, d.data);
 });
 

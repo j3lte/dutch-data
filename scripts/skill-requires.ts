@@ -37,14 +37,20 @@ Connect the server:
 /** The standard step 2 of the block (an item that runs up to step 3). */
 const STEP2 = /^2\. [\s\S]*?(?=^3\. )/m;
 
-/** A skill's own step 2 (sources without a raw tool name their fallback there), when it differs from the standard one. */
-function ownStep2(existing: string): string | undefined {
-  const own = STEP2.exec(existing)?.[0];
-  return own !== undefined && own !== STEP2.exec(REQUIRES_BLOCK)?.[0] ? own : undefined;
+/**
+ * Skills with a step 2 of their own: sources without a raw tool name their fallback there. Every other skill gets the
+ * standard text, so a stale copy of it is replaced when the standard changes.
+ */
+export const CUSTOM_STEP2 = new Set(["rdw", "luchtmeetnet"]);
+
+/** The own step 2 of a skill in CUSTOM_STEP2, as the existing block has it. */
+function ownStep2(name: string | undefined, existing: string): string | undefined {
+  if (name === undefined || !CUSTOM_STEP2.has(name)) return undefined;
+  return STEP2.exec(existing)?.[0];
 }
 
-/** The skill text with the block inserted before the first "## " heading (replacing an existing block; its own step 2 stays). */
-export function withRequires(text: string): string {
+/** The skill text with the block inserted before the first "## " heading (replacing an existing block; a skill in CUSTOM_STEP2 keeps its own step 2). */
+export function withRequires(text: string, name?: string): string {
   let heading = REQUIRES_HEADING;
   let start = text.indexOf(heading);
   for (const h of LEGACY_HEADINGS) {
@@ -54,7 +60,7 @@ export function withRequires(text: string): string {
   }
   if (start >= 0) {
     const next = text.indexOf("\n## ", start + heading.length);
-    const step2 = ownStep2(text.slice(start, next >= 0 ? next : undefined));
+    const step2 = ownStep2(name, text.slice(start, next >= 0 ? next : undefined));
     const block = step2 === undefined ? REQUIRES_BLOCK : REQUIRES_BLOCK.replace(STEP2, () => step2);
     return `${text.slice(0, start)}${block}${next >= 0 ? text.slice(next) : ""}`;
   }
@@ -74,7 +80,7 @@ function main(): void {
     } catch {
       continue;
     }
-    const next = withRequires(text);
+    const next = withRequires(text, d.name);
     if (next !== text) {
       writeFileSync(file, next);
       console.error(`updated ${file}`);

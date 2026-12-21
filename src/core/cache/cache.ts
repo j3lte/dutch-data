@@ -40,6 +40,11 @@ export class Cache extends Context.Service<
   {
     /** Fails with the fetch's E, or `UpstreamError { reason: "deadline" }` when the caller's deadline ends its wait. */
     cached<A, E, R>(route: CacheRoute<A>, fetch: Effect.Effect<A, E, R>): Effect.Effect<A, E | UpstreamError, R>;
+    /**
+     * A read-only look: the fresh, valid stored value, else undefined. No fetch, no log, no stale fallback, no store
+     * write (`route.fresh` forces a miss).
+     */
+    peek<A>(route: CacheRoute<A>): Effect.Effect<A | undefined>;
   }
 >()("dutch-data/Cache") {}
 
@@ -313,11 +318,18 @@ const cached = Effect.fn("core.cached")(function* <A, E, R>(
   return yield* fallback(route, row, exit.cause);
 });
 
+const peek = Effect.fn("core.cache.peek")(function* <A>(store: Context.Service.Shape<typeof CacheStore>, route: CacheRoute<A>): Effect.fn.Return<A | undefined> {
+  const row = yield* store.get(route.source, route.key);
+  const now = yield* Clock.currentTimeMillis;
+  if (!row || route.fresh || row.freshUntil <= now) return undefined;
+  return decodeRow(row, route.valid)?.value;
+});
+
 export const cacheLayer: Layer.Layer<Cache, never, CacheStore> = Layer.effect(
   Cache,
   Effect.gen(function* () {
     const store = yield* CacheStore;
     const flights: Flights = new Map();
-    return Cache.of({ cached: (route, fetch) => cached(store, flights, route, fetch) });
+    return Cache.of({ cached: (route, fetch) => cached(store, flights, route, fetch), peek: (route) => peek(store, route) });
   }),
 );

@@ -293,6 +293,32 @@ describe("lucht_series: summary", () => {
     expect(rows(past, "samenvatting")[0]).toMatchObject({ n: 0, ontbrekend: 24 });
   });
 
+  test("tot inside the last hour: the hour ending at the last full hour is not counted as missing", async () => {
+    // NOW 10:30, tot 10:15: the hour ending 10:00 is unpublished; 09:00 is the last expected
+    const late: Gen = { formulas: ["NO2"], value: (_f, e) => (e > utc("2099-12-21T09:00:00Z") ? null : 5) };
+    const r = await run({ station: VONDEL, stoffen: ["NO2"], samenvatting: true, van: "2099-12-21T08:00", tot: "2099-12-21T11:15" }, late);
+    expect(rows(r, "samenvatting")[0]).toMatchObject({ n: 2, ontbrekend: 0 });
+  });
+
+  test("an already published newest hour does not hide a missing hour", async () => {
+    // 09:00 is missing while the newest hour (10:00) is there: n 23, ontbrekend 1 of 23 expected
+    const g: Gen = { formulas: ["NO2"], value: (_f, e) => (e === utc("2099-12-21T09:00:00Z") ? null : 5) };
+    const r = await run({ station: VONDEL, stoffen: ["NO2"], samenvatting: true }, g);
+    expect(rows(r, "samenvatting")[0]).toMatchObject({ n: 23, ontbrekend: 1 });
+  });
+
+  test("daily: a new local day whose only hour is the newest published one still gets a row", async () => {
+    // now 01:30 local (00:30Z) on 2099-12-22: the hour ending 01:00 local (00:00Z) started on the new day
+    const now = utc("2099-12-22T00:30:00Z");
+    const g: Gen = { formulas: ["NO2"], value: () => 7 };
+    const r = await run({ station: VONDEL, stoffen: ["NO2"], van: "2099-12-20" }, g, now);
+    const d = rows(r, "dagen");
+    expect(d.map((x) => x.dag)).toEqual(["2099-12-20", "2099-12-21", "2099-12-22"]);
+    expect(d[2]).toMatchObject({ dag: "2099-12-22", n: 1, verwacht: 0 });
+    const none = await run({ station: VONDEL, stoffen: ["NO2"], van: "2099-12-20" }, { formulas: ["NO2"], value: (_f, e) => (e >= utc("2099-12-22T00:00:00Z") ? null : 7) }, now);
+    expect(rows(none, "dagen").map((x) => x.dag)).toEqual(["2099-12-20", "2099-12-21"]);
+  });
+
   test("equal extremes keep the earliest hour", () => {
     const s = statOf([[1, 5], [2, 5], [3, 9], [4, 9]]);
     expect([s.minTijd, s.maxTijd]).toEqual([1, 3]);

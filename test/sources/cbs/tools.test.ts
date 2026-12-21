@@ -1578,6 +1578,7 @@ describe("one cbs_query reads metadata once", () => {
           keys.push(r.key);
           return real.cached(r, f);
         },
+        peek: real.peek,
       }),
     );
     await session.run(drive(counted));
@@ -1646,7 +1647,7 @@ describe("observation pages are cached for 30 days", () => {
   });
   test("the key is obs:<full Modified stamp>:<url>", async () => {
     const keys: string[] = [];
-    const spy = Effect.flatMap(Cache, (real) => Effect.provideService(callE("cbs_query", args), Cache, { cached: (r, f) => (keys.push(r.key), real.cached(r, f)) }));
+    const spy = Effect.flatMap(Cache, (real) => Effect.provideService(callE("cbs_query", args), Cache, { cached: (r, f) => (keys.push(r.key), real.cached(r, f)), peek: real.peek }));
     await session.run(drive(spy));
     const { q } = await prepared();
     const obs = keys.filter((k) => k.startsWith("obs:"));
