@@ -178,8 +178,11 @@ function onePhase(rows: readonly Joined[]): OnePhase | undefined {
 function unlikeNotes(rows: readonly Joined[], y: YearTables, p: Plan): string[] {
   if (p.hoofdstuk === undefined) return [];
   const artikelen = (f: Fase): Group[] => aggregate(y.tables.get(f) ?? [], { vuo: p.vuo, level: "artikel", artikel: p.artikel });
-  const perArtikel = p.level === "hoofdstuk" || p.zoek !== undefined ? undefined : onePhase(joinFases(artikelen("OWB"), artikelen("JV")));
-  if (perArtikel) return [`${y.jaar}: artikelen in maar één fase zijn samen ${perArtikel.owb} (alleen OWB) en ${perArtikel.jv} (alleen JV), x € 1 000: het verschil van de totalen is dan geen onder- of overbesteding (andere indeling, of een post die de andere fase niet telt)`];
+  // the matches of a zoek below artikel are not whole artikelen; at artikel the rows are what the totals add up
+  const matches = p.zoek !== undefined && p.level !== "hoofdstuk";
+  const perArtikel = matches ? undefined : onePhase(joinFases(artikelen("OWB"), artikelen("JV")));
+  const total = matches && p.level === "artikel" ? onePhase(rows) : perArtikel;
+  if (total) return [`${y.jaar}: artikelen in maar één fase zijn samen ${total.owb} (alleen OWB) en ${total.jv} (alleen JV), x € 1 000: het verschil van de totalen is dan geen onder- of overbesteding (andere indeling, of een post die de andere fase niet telt)`];
   const perRow = onePhase(rows);
   if (perRow) return [`${y.jaar}: rijen in maar één fase zijn samen ${perRow.owb} (alleen OWB) en ${perRow.jv} (alleen JV), x € 1 000: vaak dezelfde post met een andere naam of code in de andere fase, dus geen conclusie per rij trekken`];
   return [];

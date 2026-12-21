@@ -96,6 +96,8 @@ describe("rijksfin_budget", () => {
     const jv = owb.map((r) => ({ ...r, fase: "JV", artikel_nummer: "99", artikel_naam: "Anders" }));
     const { out } = await call("rijksfin_budget", { jaar: 2024, hoofdstuk: "B" }, rfRoute({ budget: { "2024:OWB:B": owb, "2024:JV:B": jv } }));
     expect(JSON.stringify(out.notes)).toContain("artikelen in maar één fase");
+    const top = await call("rijksfin_budget", { jaar: 2024, hoofdstuk: "B", niveau: "hoofdstuk" }, rfRoute({ budget: { "2024:OWB:B": owb, "2024:JV:B": jv } }));
+    expect(JSON.stringify(top.out.notes)).toContain("artikelen in maar één fase");
     const same = await call("rijksfin_budget", { jaar: 2024, hoofdstuk: "B" }, rfRoute({ budget: { "2024:OWB:B": owb, "2024:JV:B": owb.map((r) => ({ ...r, fase: "JV" })) } }));
     expect(JSON.stringify(same.out.notes)).not.toContain("artikelen in maar één fase");
   });

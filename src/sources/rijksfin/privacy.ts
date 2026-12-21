@@ -137,6 +137,10 @@ const SECOND_NAME = /\s*[|(,]/;
 const COMPANY_AT_END = /\b(?:b\.? ?v|n\.? ?v|v\.? ?o\.? ?f|ltd|lda|ua|ug|gmbh)\b[.)]*$/iu;
 /** One name with a comma in it: "Jong Leren, Stichting voor", "N.V. NOM, Investerings-…", "Het College van B&W, Gemeente …". */
 const ONE_NAME = /, ?(?:Stichting|Vereniging) (?:voor|van)$|^[NB]\.V\. \p{Lu}{2,},|^Het /u;
+/** "J. Jansen, Stichting voor" is a person in spite of ONE_NAME; "N.V. NOM, …" is not. */
+const STARTS_WITH_INITIAL = /^(?![NB]\.V\. \p{Lu}{2,}$)\p{L}\./u;
+/** What follows is who the payment is for: "Voorbeeld t.a.v. J. Jansen". */
+const CARE_OF = /[\s,(](?:p\/a|c\/o|t\.?a\.?v\.?)\s+(.+)$/i;
 /** Initials that the bracket spells out: "V.V. Voorbeeld (Voetbalvereniging Voorbeeld)". */
 const INITIALS_IN_FULL = /^(\p{L})\.? ?\p{L}\.?.*\(\s*["“'‘]?\1\p{L}/iu;
 /** A year or date at the end ("… 1961", "… 12-3-1961") can be a birth date and a small number anything: no organisation hint. */
@@ -275,9 +279,10 @@ function isOrganisation(own: string, tokens: readonly Token[]): boolean {
  */
 function opensWithPerson(own: string): boolean {
   const at = SECOND_NAME.exec(own);
-  if (at === null || at.index === 0 || COMPANY_AT_END.test(own) || INITIALS_IN_FULL.test(own) || ONE_NAME.test(own)) return false;
+  if (at === null || at.index === 0 || COMPANY_AT_END.test(own) || INITIALS_IN_FULL.test(own)) return false;
   const front = own.slice(0, at.index);
   const tokens = tokensOf(front);
+  if (KNOWN.test(norm(front)) || (ONE_NAME.test(own) && !STARTS_WITH_INITIAL.test(front))) return false;
   if (tokens.length < 2 || isOrganisation(front, tokens)) return false;
   const allCapitals = !HAS_LOWER.test(front);
   return hasPersonSignal(tokens, allCapitals) || (at[0].endsWith("|") && !hasWeakEvidence(front, tokens, allCapitals));
@@ -288,6 +293,8 @@ function opensWithPerson(own: string): boolean {
  * "Geanonimiseerde ontvanger(s)…" rows are not.
  */
 export function looksLikePerson(name: string): boolean {
+  const behind = CARE_OF.exec(name)?.[1];
+  if (behind !== undefined && looksLikePerson(behind)) return true;
   const own = ownName(name);
   const folded = norm(own);
   if (ANONYMISED.test(folded)) return false;
