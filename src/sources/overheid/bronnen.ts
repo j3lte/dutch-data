@@ -385,6 +385,23 @@ export const BRONNEN: readonly Bron[] = [
     let: "Zoeken, openstaande aanbestedingen, één publicatie (CPV, documenten, gerelateerde aankondigingen, winnaars en bedragen uit eForms), tellingen en opdrachtgevers lopen via de tenderned_* tools (tenderned_search, tenderned_tender, tenderned_count, tenderned_buyers), niet via overheid_get. Experimenteel: onofficiële JSON-API van de TenderNed-site, zonder sleutel, kan zonder bericht wijzigen; CC0. De gedocumenteerde XML-API vraagt inloggegevens per e-mail en wordt niet gebruikt. Max. 10 000 rijen per filter ({content[], totalElements}); compleet vanaf ca. medio 2021 (2021-07-01), oudere jaren slechts deels bewaard. Bulk: halfjaarlijkse datasetbestanden op tenderned.nl/cms/aanbesteden-in-cijfers/datasets-aanbestedingen. Catalogus: aankondigingen-van-overheidsopdrachten---tenderned.",
   },
   {
+    id: "algoritmeregister",
+    naam: "Algoritmeregister",
+    beheerder: "Ministerie van Binnenlandse Zaken en Koninkrijksrelaties",
+    wat: "Algoritmes en AI-systemen die overheidsorganisaties (gemeenten, provincies, waterschappen, ministeries, uitvoeringsorganisaties) hebben geregistreerd: ~1 700 algoritmebeschrijvingen met doel, wettelijke grondslag, impacttoetsen (IAMA, DPIA), risico's en menselijke tussenkomst.",
+    trefwoorden: ["algoritme", "algoritmes", "algoritmeregister", "ai", "kunstmatige intelligentie", "iama", "dpia", "hoog-risico", "risicoprofilering", "fraudedetectie"],
+    skill: { naam: "algoritmeregister", tools: "algoritmes_*", voorbeelden: ["algoritmes van een organisatie (bv. Belastingdienst, gemeente Utrecht)", "welke gemeenten fraudedetectie of risicoprofilering gebruiken ('<woorden>')", "tel algoritmes per organisatietype, beleidsterrein of impacttoets (groepeerOp)", "doel, wettelijke grondslag en IAMA van één algoritme (bv. LARS 91425951)"] },
+    api: {
+      type: "REST JSON (POST search)",
+      basis: "https://algoritmes.overheid.nl/api/algoritme/NLD",
+      docs: "https://algoritmes.overheid.nl/api/openapi.json",
+      sleutel: "geen",
+      voorbeeld: "https://algoritmes.overheid.nl/api/algoritme/NLD/91425951",
+    },
+    geverifieerd: "live",
+    let: "Zoeken en tellen lopen via de algoritmes_* tools (algoritmes_search, algoritmes_detail), niet via overheid_get. Onofficiële JSON-API van de site (zoeken is een POST met JSON-body {page, limit ≤ 100, searchtext, organisation, organisationtype, …}; filterwaarden zijn exact en hoofdlettergevoelig; antwoord {results[], total_count, filter_data}). searchtext is full text over alle velden: gebruik voor één organisatie het filter organisation (org-id; gemeente-id's zijn CBS-codes, gm0344 = Utrecht). Registratie is deels vrijwillig en onvolledig: geen treffer betekent niet dat een organisatie geen algoritmes gebruikt. Gehele register als CSV: https://algoritmes.overheid.nl/api/downloads/NLD?filetype=csv. Hergebruik van teksten vrij (Copyright-pagina).",
+  },
+  {
     id: "rijksfinancien",
     naam: "Rijksfinanciën (begrotingen en uitgaven)",
     beheerder: "Ministerie van Financiën",
