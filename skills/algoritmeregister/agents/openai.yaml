@@ -1,0 +1,4 @@
+# Codex skill metadata (picker name and description). Model-invoked: no policy block.
+interface:
+  display_name: "Algoritmeregister"
+  short_description: "Algorithms and AI systems registered by Dutch government"

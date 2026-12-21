@@ -1714,6 +1714,57 @@
   },
   {
     "id": "route-171",
+    "vraag": "Ik schrijf een stuk over de Belastingdienst: welke algoritmes heeft die dienst openbaar gemaakt, en welke daarvan vallen onder de impactvolle algoritmes?",
+    "skills": [
+      "algoritmeregister"
+    ],
+    "eerste_tool": [
+      "algoritmes_search"
+    ]
+  },
+  {
+    "id": "route-172",
+    "vraag": "Kun je voor het algoritme met LARS-code 91425951 uitzoeken op welke wet het berust en of er een IAMA is uitgevoerd?",
+    "skills": [
+      "algoritmeregister"
+    ],
+    "eerste_tool": [
+      "algoritmes_detail",
+      "algoritmes_search"
+    ]
+  },
+  {
+    "id": "route-173",
+    "vraag": "In welke gemeenten draait een algoritme dat bijstandsfraude of andere fraude opspoort? Geef de gemeenten met het aantal algoritmes per gemeente.",
+    "skills": [
+      "algoritmeregister"
+    ],
+    "eerste_tool": [
+      "algoritmes_search"
+    ]
+  },
+  {
+    "id": "route-174",
+    "vraag": "Hoeveel algoritmes hebben gemeenten geregistreerd, en hoeveel provincies en waterschappen? Ik wil de verdeling per type organisatie.",
+    "skills": [
+      "algoritmeregister"
+    ],
+    "eerste_tool": [
+      "algoritmes_search"
+    ]
+  },
+  {
+    "id": "route-175",
+    "vraag": "Which high-risk AI systems has the Dutch government registered, and which organisations run them?",
+    "skills": [
+      "algoritmeregister"
+    ],
+    "eerste_tool": [
+      "algoritmes_search"
+    ]
+  },
+  {
+    "id": "route-176",
     "vraag": "Hoeveel geeft Defensie volgens de begroting van 2025 uit, en hoe verhoudt de ontwerpbegroting zich tot het jaarverslag?",
     "skills": [
       "rijksfinancien"
@@ -1723,7 +1774,7 @@
     ]
   },
   {
-    "id": "route-172",
+    "id": "route-177",
     "vraag": "Welke ontvangers kregen in 2024 het meeste geld van het Rijk in de vorm van subsidies en bijdragen?",
     "skills": [
       "rijksfinancien"
@@ -1733,7 +1784,7 @@
     ]
   },
   {
-    "id": "route-173",
+    "id": "route-178",
     "vraag": "Welke artikelen heeft de begroting van Onderwijs, Cultuur en Wetenschap voor 2025 en hoeveel is er per artikel gepland?",
     "skills": [
       "rijksfinancien"
@@ -1743,7 +1794,7 @@
     ]
   },
   {
-    "id": "route-174",
+    "id": "route-179",
     "vraag": "Vergelijk de ontwerpbegroting van Infrastructuur en Waterstaat voor 2024 met wat er volgens het jaarverslag echt is uitgegeven.",
     "skills": [
       "rijksfinancien"
@@ -1753,7 +1804,7 @@
     ]
   },
   {
-    "id": "route-175",
+    "id": "route-180",
     "vraag": "Op welk begrotingsartikel van Justitie en Veiligheid valt de politie, en hoeveel geld is er in 2025 voor uitgetrokken?",
     "skills": [
       "rijksfinancien"
@@ -1763,7 +1814,7 @@
     ]
   },
   {
-    "id": "route-176",
+    "id": "route-181",
     "vraag": "Hoeveel kreeg de Universiteit Utrecht in 2024 van het Rijk, uitgesplitst per regeling?",
     "skills": [
       "rijksfinancien"
@@ -1773,7 +1824,7 @@
     ]
   },
   {
-    "id": "route-177",
+    "id": "route-182",
     "vraag": "Welke ontvangers kregen in 2024 geld uit de regeling Studievoorschot middelen?",
     "skills": [
       "rijksfinancien"
@@ -1783,7 +1834,7 @@
     ]
   },
   {
-    "id": "route-178",
+    "id": "route-183",
     "vraag": "Wat vond de Tweede Kamer van de begroting van Defensie? Zoek het begrotingsdebat erbij.",
     "skills": [
       "tweede-kamer"
@@ -1797,7 +1848,7 @@
     ]
   },
   {
-    "id": "route-179",
+    "id": "route-184",
     "vraag": "Wat staat er in de eerste suppletoire begroting 2025 van Financiën?",
     "skills": [
       "tweede-kamer"
@@ -1811,7 +1862,7 @@
     ]
   },
   {
-    "id": "route-180",
+    "id": "route-185",
     "vraag": "Zoek Kamerstukdossier 36600-X, de begroting van Defensie, en laat de stukken zien.",
     "skills": [
       "tweede-kamer"
@@ -1823,7 +1874,7 @@
     ]
   },
   {
-    "id": "route-181",
+    "id": "route-186",
     "vraag": "Welke fiscale regelingen van het ministerie van Financiën staan als open data in de catalogus?",
     "skills": [
       "overheid-data"
@@ -1835,7 +1886,7 @@
     ]
   },
   {
-    "id": "route-182",
+    "id": "route-187",
     "vraag": "Welke zelfstandige bestuursorganen (zbo's) zijn er, en in welke dataset staat die lijst?",
     "skills": [
       "overheid-data"

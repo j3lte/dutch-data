@@ -116,6 +116,12 @@ Covered by the `tenderned_*` tools (skill `tenderned`); use these patterns only 
 `{content[], totalElements, totalPages}` (Spring paging, newest first, ~148 000 publications). Per item: `publicatieId,
 publicatieDatum, typePublicatie, aanbestedingNaam, opdrachtgeverNaam, sluitingsDatum, procedure, typeOpdracht, europees`.
 
+## Algoritmeregister ✅
+Covered by the `algoritmes_*` tools (skill `algoritmeregister`); use these patterns only for what they lack. Undocumented JSON API, no key.
+`POST https://algoritmes.overheid.nl/api/algoritme/NLD` with `{"page":1,"limit":10,"searchtext":"fraude","organisationtype":"gemeente"}` (`overheid_get` with `body`) →
+`{results[], total_count, filter_data}`: `results` are full records (~12 KB each, newest registered first), `filter_data` the facet counts of the filtered set. One record:
+`GET /api/algoritme/NLD/<lars>`. Filter values are exact and case-sensitive (`organisation` is an org id such as `gm0344`).
+
 ## Rijksfinanciën (rijksbegroting, subsidies) ✅
 Covered by the `rijksfin_*` tools (skill `rijksfinancien`); use these patterns only for what they lack. Keyless, CC0, 50 requests/s.
 `https://www.rijksfinancien.nl/open-data/api/json/budgettaire_tabellen?year=2025&phase=OWB&chapter=X` → flat array of rows

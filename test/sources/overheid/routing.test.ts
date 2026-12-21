@@ -60,6 +60,8 @@ describe("routing", () => {
     ["gemeenteblad parkeerverordening", "officiele-publicaties"],
     ["woo-besluiten over stikstof", "open-overheid"], // hyphenated word split
     ["aanbestedingen van de gemeente Utrecht", "tenderned"],
+    ["algoritmes van de Belastingdienst", "algoritmeregister"],
+    ["welke gemeenten gebruiken AI voor fraudedetectie", "algoritmeregister"],
     ["raadsvoorstel laadpalen gemeenteraad Utrecht", "ori"],
     ["rijksbegroting defensie uitgaven", "rijksfinancien"],
     ["hoe stemde de eerste kamer over het wetsvoorstel", "eerste-kamer"],
@@ -98,7 +100,7 @@ describe("routing", () => {
       const text = JSON.stringify(b);
       expect(text).not.toContain("bun ");
       expect(text).not.toContain(".ts ");
-      if (b.skill) expect(b.skill.tools).toMatch(/^(cbs|politie|tk|rechtspraak|rdw|pdok|lucht|knmi|tenderned|bekendmakingen|raad|rijksfin)_\*$/);
+      if (b.skill) expect(b.skill.tools).toMatch(/^(cbs|politie|tk|rechtspraak|rdw|pdok|lucht|knmi|tenderned|bekendmakingen|raad|algoritmes|rijksfin)_\*$/);
     }
   });
   test("bronView has one key set for every source", () => {

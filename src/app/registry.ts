@@ -11,6 +11,7 @@ import { ConfigError } from "../core/errors.ts";
 import { defineTool, type Source, type ToolDef } from "../core/tool.ts";
 import { mapTool } from "./map/tool.ts";
 import { runtimeName, runtimeVersion } from "../runtime/index.ts";
+import { source as algoritmes } from "../sources/algoritmes/index.ts";
 import { source as bekendmakingen } from "../sources/bekendmakingen/index.ts";
 import { source as raad } from "../sources/raad/index.ts";
 import { source as cbs } from "../sources/cbs/index.ts";
@@ -30,7 +31,7 @@ import { source as wetten } from "../sources/wetten/index.ts";
 import { VERSION } from "../version.ts";
 
 /** Data sources, in the order tools are listed. */
-const DATA_SOURCES: readonly Source[] = [cbs, politie, tk, rechtspraak, wetten, rws, ndw, rdw, pdok, lucht, knmi, tenderned, bekendmakingen, raad, rijksfin, overheid];
+const DATA_SOURCES: readonly Source[] = [cbs, politie, tk, rechtspraak, wetten, rws, ndw, rdw, pdok, lucht, knmi, tenderned, bekendmakingen, raad, algoritmes, rijksfin, overheid];
 
 const META_ID = "dutch-data";
 

@@ -1,0 +1,86 @@
+[
+  {
+    "id": "alg-raak-01",
+    "vraag": "Welke algoritmes gebruikt het UWV volgens het register van de overheid, en zijn er ook AI-systemen bij?",
+    "verwacht": "algoritmeregister",
+    "soort": "raak"
+  },
+  {
+    "id": "alg-raak-02",
+    "vraag": "Ik zoek gemeenten die een algoritme inzetten om bijstandsfraude te signaleren. Welke zijn dat en hoeveel hebben ze er geregistreerd?",
+    "verwacht": "algoritmeregister",
+    "soort": "raak"
+  },
+  {
+    "id": "alg-raak-03",
+    "vraag": "Welke hoog-risico AI-systemen hebben Nederlandse overheidsorganisaties openbaar gemeld?",
+    "verwacht": "algoritmeregister",
+    "soort": "raak"
+  },
+  {
+    "id": "alg-raak-04",
+    "vraag": "Is voor het algoritme met LARS-code 91425951 een impact assessment gedaan, en wat is de wettelijke grondslag?",
+    "verwacht": "algoritmeregister",
+    "soort": "raak"
+  },
+  {
+    "id": "alg-raak-05",
+    "vraag": "Hoeveel algoritmes hebben ministeries, gemeenten en waterschappen elk geregistreerd? Ik wil een verdeling per organisatietype.",
+    "verwacht": "algoritmeregister",
+    "soort": "raak"
+  },
+  {
+    "id": "alg-raak-06",
+    "vraag": "Welke chatbots en andere AI-toepassingen zet de gemeente Rotterdam in voor burgers, en wie levert ze?",
+    "verwacht": "algoritmeregister",
+    "soort": "raak"
+  },
+  {
+    "id": "alg-raak-07",
+    "vraag": "Which Dutch municipalities use risk profiling algorithms to detect welfare fraud, according to the national algorithm register?",
+    "verwacht": "algoritmeregister",
+    "soort": "raak"
+  },
+  {
+    "id": "alg-raak-08",
+    "vraag": "Welke algoritmes bij de politie en justitie hebben een IAMA of DPIA laten uitvoeren en wat zeggen ze over menselijke tussenkomst?",
+    "verwacht": "algoritmeregister",
+    "soort": "raak"
+  },
+  {
+    "id": "alg-raak-09",
+    "vraag": "Voor een raadsvraag: welke algoritmes van gemeente Utrecht staan in het openbare overzicht en welke zijn nog in ontwikkeling?",
+    "verwacht": "algoritmeregister",
+    "soort": "raak"
+  },
+  {
+    "id": "alg-bijna-01",
+    "vraag": "Wat staat er in de Europese AI-verordening over hoog-risico systemen, en welke artikelen gelden voor overheden?",
+    "verwacht": "wetten",
+    "soort": "bijna"
+  },
+  {
+    "id": "alg-bijna-02",
+    "vraag": "Welke rechtszaken zijn er gevoerd over het gebruik van SyRI en het toeslagenschandaal, en wat besliste de rechter?",
+    "verwacht": "rechtspraak",
+    "soort": "bijna"
+  },
+  {
+    "id": "alg-bijna-03",
+    "vraag": "Hoe stemde de Tweede Kamer over moties over algoritmes bij de overheid dit jaar?",
+    "verwacht": "tweede-kamer",
+    "soort": "bijna"
+  },
+  {
+    "id": "alg-bijna-04",
+    "vraag": "Hoeveel bedrijven in Nederland gebruiken kunstmatige intelligentie, per sector en bedrijfsgrootte?",
+    "verwacht": "cbs-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "alg-bijna-05",
+    "vraag": "Welke aanbestedingen voor AI-software hebben gemeenten de afgelopen maanden uitgeschreven, en wat was de sluitingsdatum?",
+    "verwacht": "tenderned",
+    "soort": "bijna"
+  }
+]

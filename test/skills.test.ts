@@ -237,7 +237,7 @@ describe.each(skills)("skill %s", (name) => {
 });
 
 describe("withRequires", () => {
-  test.each(["rdw", "luchtmeetnet", "bekendmakingen"])("keeps the own step 2 of %s: running it again changes nothing", (name) => {
+  test.each(["rdw", "luchtmeetnet", "bekendmakingen", "algoritmeregister"])("keeps the own step 2 of %s: running it again changes nothing", (name) => {
     const text = readFileSync(join(skillsDir, name, "SKILL.md"), "utf8");
     expect(withRequires(text, name)).toBe(text);
   });

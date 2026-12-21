@@ -1,0 +1,104 @@
+{
+  "results": [],
+  "total_count": 108,
+  "filter_data": {
+    "category": [
+      {
+        "label": "Verkeer",
+        "key": "Verkeer",
+        "count": 108,
+        "has_children": null
+      },
+      {
+        "label": "Ruimte en infrastructuur",
+        "key": "Ruimte en infrastructuur",
+        "count": 24,
+        "has_children": null
+      },
+      {
+        "label": "Economie",
+        "key": "Economie",
+        "count": 8,
+        "has_children": null
+      },
+      {
+        "label": "Openbare orde en veiligheid",
+        "key": "Openbare orde en veiligheid",
+        "count": 7,
+        "has_children": null
+      },
+      {
+        "label": "Organisatie en bedrijfsvoering",
+        "key": "Organisatie en bedrijfsvoering",
+        "count": 3,
+        "has_children": null
+      },
+      {
+        "label": "Natuur en milieu",
+        "key": "Natuur en milieu",
+        "count": 3,
+        "has_children": null
+      },
+      {
+        "label": "Cultuur en recreatie",
+        "key": "Cultuur en recreatie",
+        "count": 2,
+        "has_children": null
+      },
+      {
+        "label": "Overheidsfinanciën",
+        "key": "Overheidsfinanciën",
+        "count": 2,
+        "has_children": null
+      },
+      {
+        "label": "Wonen",
+        "key": "Wonen",
+        "count": 2,
+        "has_children": null
+      },
+      {
+        "label": "Recht",
+        "key": "Recht",
+        "count": 2,
+        "has_children": null
+      },
+      {
+        "label": "Internationaal",
+        "key": "Internationaal",
+        "count": 1,
+        "has_children": null
+      },
+      {
+        "label": "Migratie en integratie",
+        "key": "Migratie en integratie",
+        "count": 1,
+        "has_children": null
+      },
+      {
+        "label": "Onderwijs en wetenschap",
+        "key": "Onderwijs en wetenschap",
+        "count": 1,
+        "has_children": null
+      },
+      {
+        "label": "Sociale zekerheid",
+        "key": "Sociale zekerheid",
+        "count": 1,
+        "has_children": null
+      },
+      {
+        "label": "Werk",
+        "key": "Werk",
+        "count": 1,
+        "has_children": null
+      },
+      {
+        "label": "Zorg en gezondheid",
+        "key": "Zorg en gezondheid",
+        "count": 1,
+        "has_children": null
+      }
+    ]
+  }
+}

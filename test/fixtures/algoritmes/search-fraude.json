@@ -1,0 +1,366 @@
+{
+  "results": [
+    {
+      "name": "hzk-regeling CAF - UHT",
+      "organization": "Dienst Toeslagen",
+      "preferred_name": null,
+      "department": null,
+      "description_short": "Het algoritme ondersteunt de uitvoering van de hzk-regeling door zaken van burgers te herkennen die waarschijnlijk institutioneel vooringenomen zijn behandeld, omdat zij betrokken waren bij een CAF-zaak. Op basis van gegevens uit verschillende bronnen draagt het bij aan een zorgvuldige, steeds dezelfde en efficiënte selectie en beoordeling van zaken van burgers die toeslagen hebben gekregen.",
+      "type": null,
+      "category": [
+        "Sociale zekerheid"
+      ],
+      "website": "https://hzkregeling.nl/",
+      "status": "In gebruik",
+      "goal": "<div><p>Het doel van het algoritme is de uitvoering van de hzk-regeling te ondersteunen bij het onderscheiden van burgers die waarschijnlijk recht hebben op herstel vanwege institutioneel vooringenomen behandeling in een CAF-zaak. Het algoritme helpt dossiers te selecteren en te beoordelen op een consistente, zorgvuldige en efficiënte manier.</p><p>Het algoritme heeft daarbij een ondersteunende rol binnen het besluitvormingsproces. Het algoritme maakt het mogelijk om een groot aantal zaken op eenzelfde manier te analyseren en te selecteren voor verdere beoordeling. Hierdoor wordt de uitvoering efficiënter, worden beoordelingen vaker op dezelfde manier uitgevoerd en komen mogelijk benadeelde burgers sneller in beeld. Daarnaast ondersteunt het algoritme medewerkers bij het verwerken van informatie uit verschillende gegevensbronnen. Medewerkers blijven de uiteindelijke besluiten nemen.</p></div>",
+      "impact": null,
+      "proportionality": "<div><p>Het gebruik van dit algoritme levert de volgende voordelen op:</p><p>· Snelheid en efficiëntie: dankzij het algoritme kunnen burgers sneller geholpen worden</p><p>· Consistentie: burgers worden altijd op dezelfde manier bediend en krijgen het geldbedrag dat bij hun situatie past</p><p>· Nauwkeurigheid: de groep wordt steeds op basis van de meest recente gegevens bepaald</p><p>· Traceerbaarheid en reproduceerbaarheid: het algoritme legt alle stappen vast, zodat duidelijk is waarom een burger recht heeft op de regeling</p><p>· Flexibiliteit: bestaande processen en communicatie zijn makkelijk aan te passen bij nieuwe regels of ontwikkelingen</p><p><br></p><p>Toen de keuze werd gemaakt om een  algoritme te gebruiken, zijn de volgende mogelijke nadelen bekeken, om die keuze goed te kunnen maken: </p><p>· Afhankelijkheid van goede data: het algoritme werkt alleen goed als de gegevens juist en volledig zijn. Daarom worden de gegevens extra gecontroleerd en worden de uitkomsten bij iedere verzending handmatig nagekeken.</p><p>· Beperkte menselijke nuance: het algoritme kan minder goed rekening houden met uitzonderlijke of unieke situaties. Daarom zijn er extra handmatige controles en bestaat er een duidelijke werkwijze als er op hoger organisatieniveau een beslissing genomen moet worden.</p><p><br></p></div>",
+      "decision_making_process": null,
+      "documentation": null,
+      "competent_authority": null,
+      "lawful_basis": "<div><p>Wet hersteloperatie toeslagen, Afdeling 2.5 (artikel 2.16, 2.18 en 2.19) en artikelen 6.8 en 6.9 Wht</p><p>· Algemene wet bestuursrecht (Awb)</p><p>· Uitvoeringswet algemene verordening gegevensbescherming</p><p>· Wet algemene bepalingen burgerservicenummer</p><p>· Archiefwet 1995</p><p>Selectielijsten Dienst Toeslagen</p></div>",
+      "iama": null,
+      "iama_description": null,
+      "dpia": null,
+      "dpia_description": null,
+      "objection_procedure": null,
+      "standard_version": "1.0",
+      "uuid": null,
+      "url": null,
+      "contact_email": "algoritmeregister@toeslagen.nl",
+      "area": null,
+      "revision_date": null,
+      "description": null,
+      "application_url": null,
+      "publiccode": null,
+      "mprd": null,
+      "source_data": "<div><p>Voor de hzk-regeling worden onder meer de volgende gegevens verwerkt: persoonsgegevens (zoals naam, adresgegevens, BSN, gezins- en partnerschapsrelaties), procesgegevens, financiële gegevens (betaalinformatie), behandelnotities en gegevens over gezins- en partnerschapsrelaties. Deze informatie wordt gecombineerd om burgers te vinden die misschien recht hebben op de hzk-regeling en om te kunnen beoordelen of de regeling op hen van toepassing is.</p><p>Er is geen sprake van verwerking van bijzondere persoonsgegevens.</p></div>",
+      "methods_and_models": "<div><p>De hzk-regeling is er voor mensen die institutioneel vooringenomen zijn behandeld, omdat zij betrokken waren bij een onderzoek naar fraude in een CAF-zaak en daardoor schade hebben gehad.</p><p>Om vast te stellen bij welke burgers dat is gebeurd, worden gegevens gebruikt over de CAF-onderzoeken naar huurtoeslag, zorgtoeslag en/of kindgebonden budget. Hieronder vallen alleen, de burgers die betrokken waren bij deze CAF-zaken. Deze gegevens worden gecontroleerd en gevalideerd en aangevuld als dat nodig is.</p><p>Op basis van onderzoek is door de Commissie Donner en Commissie van Wijzen bij 5 CAF-onderzoeken naar huurtoeslag, zorgtoeslag en/of kindgebonden budget vastgesteld dat er institutioneel vooringenomen is gehandeld. Beide commissies hebben nog 15 CAF-zaken aangewezen waarvan nog onderzocht moet worden of daarin  institutioneel vooringenomen is gehandeld. </p><p>Het organisatieonderdeel van de Belastingdienst Centrale Administratieve Processen (CAP) vult deze gegevens aan. Zij vullen informatie die nodig is om te kunnen beoordelen of iemand recht heeft op de regeling. Bijvoorbeeld informatie over het type toeslag(en) en relevante financiële gegevens. Vervolgens vult Uitvoeringsorganisatie Herstel Toeslagen (UHT) de dataset aan met de benodigde contactgegevens.</p><p>Alle mensen die in de CAF-zaken voor huurtoeslag, zorgtoeslag en kindgebonden budget voorkomen waarin institutioneel vooringenomen is gehandeld, zijn de basis voor verschillende processen en verzoeken binnen UHT. Daarna wordt door medewerkers bekeken welke burgers in deze CAF-zaken institutioneel vooringenomen zijn behandeld en of die persoon schade heeft gehad. Dat onderzoek wordt uitgevoerd zonder gebruik te maken van het algoritme en gebeurt handmatig door een medewerker.</p><p>Alle bovenstaande stappen worden uitgevoerd met respect voor de privacy van de burgers, volgens de regels van de Algemene Verordening Gegevensbescherming (AVG).</p></div>",
+      "monitoring": null,
+      "human_intervention": "<div><p>Voordat een beschikking wordt uitgevoerd, controleert een medewerker altijd eerst de situatie en de berekening. De medewerker beoordeelt of de persoon daadwerkelijk in aanmerking komt voor de regeling en of de beschikbare gegevens juist zijn.</p><p>Ook als er aanwijzingen zijn dat een dossier extra aandacht nodig heeft, beoordeelt een medewerker het dossier handmatig. Extra aandacht kan bijvoorbeeld nodig zijn, omdat gegevens tegenstrijdig zijn of omdat er mogelijk een fout in de brongegevens zit. Dit kan ook het geval zijn als de burger onder bewind staat of vrijwillig wordt vertegenwoordigd, of als er strafrechtelijke omstandigheden zijn. De medewerker onderzoekt dan altijd de situatie van de burger. De medewerker neemt de benodigde stappen, zodat er een zorgvuldige beoordeling is en de beschikking en betaling juist zijn.</p></div>",
+      "risks": "<div><p>· Risicobeheersing en waarborgen</p><p>Voor de ontwikkeling van algoritmes heeft de Dienst Toeslagen voorwaarden opgesteld, in de vorm van een kwaliteitsraamwerk. Hierin staan regels en afspraken die gevolgd dienen te worden bij het ontwikkelen van het algoritme. De voorwaarden zijn van de Auditdienst Rijk afkomstig en leidend. Het algoritme heeft bedrijfsregels gebaseerd op de wet- en regelgeving. Deze bedrijfsregels worden getest en onderhouden om te blijven voldoen aan wet- en regelgeving en politieke wensen. Bij wijzigingen in een algoritme toetst de Dienst Toeslagen of nog steeds aan de kwaliteitseisen wordt voldaan.</p><p>· Gelijkheid, non-discriminatie en privacy</p><p>Het gebruik van gegevens wordt getoetst aan de Algemene Verordening Gegevensbescherming (AVG). De AVG schrijft voor dat we niet meer gegevens mogen gebruiken dan noodzakelijk is om een bepaald doel te bereiken. Dat heet dataminimalisatie. UHT onderzoekt welke gegevens nodig zijn en gebruikt mogen worden.</p><p>Daarnaast maakt het algoritme een selectie op basis van criteria die direct samenhangen met de regeling, zoals de relatie tot een overleden kind, de overlijdensdatum en beschikkingsgegevens. Beschermde kenmerken, zoals afkomst, geslacht, religie of nationaliteit, maken geen onderdeel uit van de selectiecriteria. Daardoor is er geen sprake van direct onderscheid op basis van beschermde kenmerken en is het risico op discriminatie beperkt.</p><p>· Profilering</p><p>Het algoritme wordt uitsluitend gebruikt om personen te identificeren die mogelijk in aanmerking komen voor deze regeling. De selectie vindt plaats op basis van objectieve criteria die rechtstreeks voortvloeien uit de regeling. Het algoritme analyseert geen gedrag, voorspelt geen toekomstige gebeurtenissen en stelt geen persoonsprofielen op. Daarom is er geen sprake van profilering in de zin van het opstellen van profielen om personen te beoordelen of te classificeren.</p><p>· Rechten van burgers</p><p>Burgers hebben het recht om de informatie te zien die over hen wordt verzameld door Dienst Toeslagen. Ook kunnen ze een aanvraag doen om deze informatie aan te laten passen. Zie Privacyverklaring Dienst Toeslagen | Dienst Toeslagen voor meer informatie.</p></div>",
+      "performance_standard": null,
+      "provider": null,
+      "process_index_url": null,
+      "tags": "<p>Hzk-regeling, hzk, huurtoeslag, zorgtoeslag, kindgebonden budget, CAF, institutioneel vooringenomen</p>",
+      "source_id": null,
+      "begin_date": "2026-01",
+      "end_date": null,
+      "lawful_basis_link": null,
+      "impacttoetsen": "<div><p>Privacy en AVG</p><p>Het gebruik van de gegevens dient te worden getoetst aan de Algemene Verordening Gegevensbescherming (AVG). Door het toetsen van persoonsgegevens komen eventuele privacyrisico's in beeld en kunnen passende maatregelen genomen worden.</p><p>De AVG schrijft voor dat er niet meer gegevens gebruikt mogen worden dan noodzakelijk is. Dat principe wordt dataminimalisatie genoemd. De Belastingdienst onderzoekt regelmatig of de gebruikte gegevens nog nodig zijn en dus gebruikt mogen worden.</p><p>Het document voor AVG-compliance is opgesteld. Risico’s op het gebied van de AVG zijn uitgewerkt en aanbevelingen zijn opgevolgd met maatregelen.</p><p>Een Data Protection Impact Assessment (DPIA) wordt uitgevoerd om de privacyrisico’s van de verwerking van persoonsgegevens in kaart te brengen en helpt maatregelen vast te stellen om die risico’s te beperken.</p><p>De DPIA is momenteel nog in uitvoering.</p><p><br></p><p>Gelijkheid en non-discriminatie</p><p>Het algoritme wordt beoordeeld in lijn met toepasselijke non-discriminatiebeginselen voor directe en indirecte discriminatie. Door alleen persoonsgegevens te verwerken die noodzakelijk zijn voor het doel en waarvan de verwerking een wettelijke grondslag heeft, wordt het risico op directe discriminatie verkleind. Medewerkers die betrokken zijn bij de ontwikkeling en het beheer van de algoritmen krijgen training over gegevensbescherming en vooroordelen.</p><p>Een Impact Assessment Mensenrechten en Algoritmes (IAMA) helpt vooraf de gevolgen van een algoritme voor mensenrechten, publieke waarden en mogelijke discriminatie in kaart te brengen, zodat risico’s tijdig kunnen worden voorkomen of beperkt.</p></div>",
+      "source_data_link": null,
+      "publication_category": "Impactvolle algoritmes",
+      "lawful_basis_grouping": [
+        {
+          "title": "Wetten Overheid",
+          "link": "https://wetten.overheid.nl/BWBR0047436/2026-04-01#Hoofdstuk3"
+        },
+        {
+          "title": "Archiveren",
+          "link": "https://www.nationaalarchief.nl/archiveren/"
+        }
+      ],
+      "impacttoetsen_grouping": [
+        {
+          "title": "Impact Assessment Mensenrechten en Algoritmes (IAMA)",
+          "link": null
+        }
+      ],
+      "source_data_grouping": null,
+      "lars": "91425951",
+      "language": "NLD",
+      "create_dt": "2026-12-16T13:00:15.641726Z",
+      "code": "toeslagen",
+      "org_id": "117418",
+      "hierarchy_path": "mnre1090"
+    },
+    {
+      "name": "Integrity - Bibob documentanalyse",
+      "organization": "Gemeente Den Haag",
+      "preferred_name": null,
+      "department": null,
+      "description_short": "Integrity is een hulpmiddel voor Bibob‑onderzoeken. De tool leest aangeleverde documenten in, controleert of de set aan documentatie compleet is en geeft signalen als er mogelijk iets niet klopt of als documenten zijn aangepast. De onderzoeker houdt altijd de regie en beoordeelt de uitkomsten zelf. In deze pilot gebruiken we de tool om te testen of het werk sneller en zorgvuldiger kan.",
+      "type": null,
+      "category": [
+        "Openbare orde en veiligheid"
+      ],
+      "website": null,
+      "status": "In gebruik",
+      "goal": "<div><p>Het algoritme is ontwikkeld om Bibob‑onderzoeken sneller en zorgvuldiger te maken door automatisch documenten te controleren op volledigheid, afwijkingen en mogelijke vervalsingen, zodat onderzoekers geen signalen van ondermijning missen en tijd besparen, en ondernemers minder administratieve lasten ondervinden doordat zij gerichtere en kortere vragen krijgen. </p><p><br></p><p>Burgers en bedrijven komen alleen indirect met het algoritme in aanraking: wanneer zij een vergunning of andere rechtshandeling aanvragen, worden hun ingediende documenten in de pilot met behulp van de tool gescand, maar een menselijke onderzoeker beoordeelt altijd zelf de aanvraag en neemt de uiteindelijke beslissing.</p></div>",
+      "impact": null,
+      "proportionality": "<div><p>De inzet van dit algoritme biedt duidelijke voordelen: Bibob‑onderzoeken worden sneller en zorgvuldiger omdat de tool automatisch nagaat of documenten compleet zijn, afwijkingen signaleert en mogelijke vervalsingen herkent. Hierdoor neemt de kwaliteit van onderzoeken toe en wordt de kans kleiner dat signalen van ondermijning worden gemist, zeker gezien de complexiteit van Bibob‑dossiers en de beperkte capaciteit bij gemeenten. In het huidige proces zonder Integrity moeten Bibob-onderzoekers een groot aantal documenten nalopen op volledigheid en echtheid, maar ook de verbanden tussen de documenten checken. Integrity maakt hier een eerste, ondersteunende slag in waardoor onderzoekers zich kunnen richten op mogelijke afwijkingen. </p><p><br></p><p>Tegelijk zijn er nadelen, zoals het risico op foutieve signalen of afhankelijkheid van technologie. Om dit te beperken blijft de menselijke onderzoeker volledig verantwoordelijk: alle AI‑uitkomsten zijn uitlegbaar, herleidbaar en worden alleen gebruikt als ondersteuning. Er zijn strenge beveiligings‑ en privacymaatregelen genomen, zoals AI-verwerking binnen een beveiligde en afgeschermde omgeving, waarbij de gegevens binnen de EER worden opgeslagen, encryptie, toegang op basis van rollen (dit zijn de betrokken Bibob onderzoekers, dit zijn 7 personen) en een volledige audittrail. Daarom is de inzet van het algoritme redelijk gerechtvaardigd binnen de pilot, omdat de voordelen voor zorgvuldigheid en veiligheid opwegen tegen de beheersbare risico’s.</p></div>",
+      "decision_making_process": null,
+      "documentation": null,
+      "competent_authority": null,
+      "lawful_basis": "<p>De inzet van dit algoritme vindt plaats binnen het Bibob‑proces op basis van de Wet bevordering integriteitsbeoordelingen door het openbaar bestuur (Wet Bibob). Deze wet geeft gemeenten de taak om te onderzoeken of er een risico bestaat dat een vergunning, subsidie, overheidsopdracht of vastgoedtransactie wordt misbruikt voor criminele activiteiten. Het doel van de wet is om te voorkomen dat de overheid onbedoeld criminaliteit mogelijk maakt en om bonafide ondernemers te beschermen. De wet biedt bestuursorganen daarom de mogelijkheid om achtergrondinformatie te verzamelen en te beoordelen voordat een vergunning of andere rechtshandeling wordt verleend. Het algoritme ondersteunt uitsluitend dit bestaande proces; alle besluiten blijven menselijke besluiten volgens de regels van de Wet Bibob.</p>",
+      "iama": null,
+      "iama_description": null,
+      "dpia": null,
+      "dpia_description": null,
+      "objection_procedure": null,
+      "standard_version": "1.0",
+      "uuid": null,
+      "url": null,
+      "contact_email": "datashop@denhaag.nl",
+      "area": null,
+      "revision_date": null,
+      "description": null,
+      "application_url": null,
+      "publiccode": null,
+      "mprd": null,
+      "source_data": "<p>Het algoritme gebruikt documenten die door aanvragers worden aangeleverd binnen een Bibob‑onderzoek, zoals identiteitsbewijzen, jaarrekeningen, aandeelhoudersregisters, leningsovereenkomsten, bankafschriften en KvK‑uittreksels. Deze documenten bevatten (bijzondere)persoonsgegevens zoals naam, adres, woonplaats, geboortedatum, geboorteplaats, contactgegevens, BSN, functiegegevens, financiële gegevens en in sommige gevallen IBAN‑nummers. Daarnaast gebruikt het algoritme gegevens uit openbare bronnen, zoals KvK‑informatie, om gegevens te vergelijken. De data komen rechtstreeks van de aanvrager (via het Bibob‑vragenformulier en bijlagen) en uit externe, openbaar toegankelijke registers. Alle gegevens worden alleen gebruikt om documenten automatisch te lezen, te controleren op volledigheid, mogelijke vervalsingen te signaleren en inconsistenties te herkennen; het algoritme maakt geen eigen voorspellingen en verwerkt niet meer gegevens dan strikt nodig voor het Bibob‑onderzoek. Er is een bewaartermijn van 1 jaar afgesproken met de leverancier.</p>",
+      "methods_and_models": "<div><p>Het algoritme verwerkt drie typen input: (1) door de aanvrager aangeleverde documenten zoals identiteitsbewijzen, jaarrekeningen, aandeelhoudersregisters, leningsovereenkomsten en bankafschriften, (2) gegevens uit het Bibob‑vragenformulier, en (3) gegevens uit externe bronnen zoals KvK‑uittreksels en Kadastrale gegevens. Deze documenten worden met behulp van documentherkenning, optische karakterherkenning (OCR) en structuurherkenningsmodellen automatisch omgezet in gestructureerde data. Daarbij wordt vastgesteld welk type document is aangeleverd, welke entiteiten erin voorkomen en welke relevante velden (zoals bedragen, namen, adressen of datums) moeten worden geëxtraheerd.</p><p><br></p><p>De werking van het algoritme bestaat uit drie technische componenten: (1) documentclassificatie en volledigheidscontrole, waarbij het systeem bepaalt welke documenten zijn aangeleverd en welke documenten ontbreken voor een volledige Bibob‑toets; (2) authenticiteitscontrole, waarbij het systeem visuele en metadata‑kenmerken analyseert om mogelijke manipulaties te signaleren, zoals afwijkende lettertypen, inconsistenties in marges of verschillen tussen bewerkings‑ en aanmaakdatums; en (3) een vergelijkingseenheid op basis van regels, die de gestructureerde informatie uit het formulier, de documenten en de externe bronnen naast elkaar zet om inconsistenties en mogelijke risico‑indicatoren te detecteren. Alle gevonden signalen worden gepresenteerd met volledige herleidbaarheid: het systeem toont altijd het onderliggende document en de relevante passage.</p><p><br></p><p>Het algoritme is niet zelflerend: alle modellen voor documentherkenning, patrooncontrole en authenticiteitsanalyse draaien lokaal binnen de afgesloten omgeving en worden niet automatisch bijgewerkt. Het systeem gebruikt vaste, vooraf getrainde modellen binnen een gecontroleerde OTAP‑omgeving, waarbij versies van modellen en data worden vastgelegd voor auditdoeleinden. De output bestaat uit gestructureerde signalen, waarschuwingen over ontbrekende of mogelijk gemanipuleerde documenten, relaties tussen entiteiten en inconsistenties tussen bronnen. Deze output ondersteunt uitsluitend de menselijke onderzoeker; het algoritme neemt geen zelfstandige besluiten en kent geen autonoom beslissingspad.</p></div>",
+      "monitoring": null,
+      "human_intervention": "<p>De uitkomsten van het algoritme worden altijd door een menselijke Bibob‑onderzoeker bekeken, gecontroleerd en geïnterpreteerd. De tool geeft alleen signalen, zoals ontbrekende documenten, mogelijke vervalsingen of afwijkingen tussen gegevens, maar neemt nooit zelf beslissingen. De onderzoeker moet altijd beoordelen of deze signalen kloppen. Daarnaast raadpleegt diegene de onderliggende documenten die altijd zichtbaar en uitlegbaar zijn, en past waar nodig conclusies of vervolgstappen aan. De mens blijft volledig verantwoordelijk voor het onderzoek, houdt de regie en kan besluiten signalen te negeren, nader te onderzoeken of aanvullende informatie op te vragen. Op deze manier is wordt geborgd dat de menselijke tussenkomst ook 'betekenisvol' blijft.</p>",
+      "risks": "<p>De belangrijkste risico’s bij het gebruik van dit algoritme gaan over AI: foutieve of overdreven signalen, onjuiste verbanden, of mogelijke bias in de herkenning van documenten. Deze risico’s worden beperkt doordat een menselijke onderzoeker altijd bepaalt wat er met de signalen gebeurt, en doordat de leverancier alle AI‑onderdelen opneemt in een AI‑risicoregister, jaarlijks herbeoordeelt en test op betrouwbaarheid, uitlegbaarheid en mogelijke ethische gevolgen. De onderzoekers volgen bovendien een verplichte training, zodat zij goed begrijpen hoe de AI‑functies werken, hoe zij signalen moeten interpreteren en wat de grenzen van de technologie zijn. Technische en privacyrisico’s worden extra beperkt via encryptie, rolgebaseerde toegang, logging, scheiding van omgevingen en het feit dat de leverancier geen toegang heeft tot Bibob‑gegevens.</p>",
+      "performance_standard": null,
+      "provider": "Avendar",
+      "process_index_url": null,
+      "tags": "<p>Bibob, ondermijning, documentanalyse, documentauthenticiteit, veiligheid, vergunningverlening, risicosignalering, financiële documenten, fraude, datagedreven onderzoek, wetshandhaving, screeningstool, criminele risico’s</p>",
+      "source_id": null,
+      "begin_date": "2026-05",
+      "end_date": null,
+      "lawful_basis_link": null,
+      "impacttoetsen": "<p>Voor dit algoritme is een Impact Assessment Mensenrechten en Algoritmes (IAMA) uitgevoerd, omdat het gaat om een toepassing die valt binnen overheidsdomeinen met een hoog risico voor inwoners, zoals integriteitsbeoordelingen, vergunningverlening en vormen van wetshandhaving. Dergelijke algoritmes kunnen indirect invloed hebben op toegang tot belangrijke voorzieningen of op besluitvorming rondom veiligheid, waardoor extra zorgvuldigheid nodig is. Een nieuwe DPIA is niet uitgevoerd, omdat het Bibob‑proces bij de gemeente Den Haag al recent is onderzocht in een bestaande DPIA en deze pilot geen verandering brengt in de manier waarop persoonsgegevens worden verwerkt. Eventuele privacyrisico’s die specifiek gerelateerd zijn aan het gebruik van AI zijn daarom binnen de IAMA meegenomen.</p>",
+      "source_data_link": null,
+      "publication_category": "Hoog-risico AI-systeem",
+      "lawful_basis_grouping": [
+        {
+          "title": "Wet bevordering integriteitsbeoordelingen door het openbaar bestuur",
+          "link": "https://wetten.overheid.nl/BWBR0013798/2025-07-16"
+        }
+      ],
+      "impacttoetsen_grouping": [
+        {
+          "title": "Impact Assessment Mensenrechten en Algoritmes (IAMA)",
+          "link": null
+        }
+      ],
+      "source_data_grouping": [
+        {
+          "title": "Formulier Wet Bibob en Vergunningen",
+          "link": "https://www.denhaag.nl/wp-content/uploads/2022/04/Bibob-vragenformulier-Vergunningen-2025.pdf"
+        }
+      ],
+      "lars": "71964919",
+      "language": "NLD",
+      "create_dt": "2026-12-02T09:54:16.180913Z",
+      "code": "gemeente-den-haag",
+      "org_id": "gm0518",
+      "hierarchy_path": ""
+    }
+  ],
+  "total_count": 84,
+  "filter_data": {
+    "organisationtype": [
+      {
+        "label": "Gemeente",
+        "key": "gemeente",
+        "count": 55,
+        "has_children": null
+      },
+      {
+        "label": "Organisatieonderdeel",
+        "key": "organisatieonderdeel",
+        "count": 15,
+        "has_children": null
+      },
+      {
+        "label": "Ministerie",
+        "key": "ministerie",
+        "count": 5,
+        "has_children": null
+      },
+      {
+        "label": "Regionaal samenwerkingsorgaan",
+        "key": "veiligheidsregio",
+        "count": 3,
+        "has_children": null
+      }
+    ],
+    "organisation": [
+      {
+        "label": "ABG-organisatie",
+        "key": "so0854",
+        "count": 2,
+        "has_children": false
+      },
+      {
+        "label": "Adviescollege Openbaarheid en Informatiehuishouding (ACOI)",
+        "key": "oorg10236",
+        "count": 1,
+        "has_children": false
+      },
+      {
+        "label": "Belastingdienst",
+        "key": "189378",
+        "count": 3,
+        "has_children": false
+      },
+      {
+        "label": "Dienst Toeslagen",
+        "key": "117418",
+        "count": 2,
+        "has_children": false
+      }
+    ],
+    "relatie_ministerie": [
+      {
+        "label": "Ministerie van Financiën",
+        "key": "Financiën",
+        "count": 2,
+        "has_children": null
+      },
+      {
+        "label": "Ministerie van Justitie en Veiligheid",
+        "key": "Justitie en Veiligheid",
+        "count": 2,
+        "has_children": null
+      },
+      {
+        "label": "Asiel en Migratie",
+        "key": "Asiel en Migratie",
+        "count": 1,
+        "has_children": null
+      },
+      {
+        "label": "Ministerie van Binnenlandse Zaken en Koninkrijksrelaties",
+        "key": "Binnenlandse Zaken en Koninkrijksrelaties",
+        "count": 1,
+        "has_children": null
+      }
+    ],
+    "publicationcategory": [
+      {
+        "label": "Overige algoritmes",
+        "key": "Overige algoritmes",
+        "count": 41,
+        "has_children": null
+      },
+      {
+        "label": "Impactvolle algoritmes",
+        "key": "Impactvolle algoritmes",
+        "count": 39,
+        "has_children": null
+      },
+      {
+        "label": "Hoog-risico AI-systeem",
+        "key": "Hoog-risico AI-systeem",
+        "count": 4,
+        "has_children": null
+      }
+    ],
+    "status": [
+      {
+        "label": "In gebruik",
+        "key": "In gebruik",
+        "count": 80,
+        "has_children": null
+      },
+      {
+        "label": "Buiten gebruik",
+        "key": "Buiten gebruik",
+        "count": 3,
+        "has_children": null
+      },
+      {
+        "label": "In ontwikkeling",
+        "key": "In ontwikkeling",
+        "count": 1,
+        "has_children": null
+      }
+    ],
+    "category": [
+      {
+        "label": "Organisatie en bedrijfsvoering",
+        "key": "Organisatie en bedrijfsvoering",
+        "count": 56,
+        "has_children": null
+      },
+      {
+        "label": "Overheidsfinanciën",
+        "key": "Overheidsfinanciën",
+        "count": 14,
+        "has_children": null
+      },
+      {
+        "label": "Openbare orde en veiligheid",
+        "key": "Openbare orde en veiligheid",
+        "count": 8,
+        "has_children": null
+      },
+      {
+        "label": "Sociale zekerheid",
+        "key": "Sociale zekerheid",
+        "count": 5,
+        "has_children": null
+      }
+    ],
+    "impact_assessment": [
+      {
+        "label": "Geen",
+        "key": "Geen",
+        "count": 64,
+        "has_children": null
+      },
+      {
+        "label": "Data Protection Impact Assessment (DPIA)",
+        "key": "Data Protection Impact Assessment (DPIA)",
+        "count": 18,
+        "has_children": null
+      },
+      {
+        "label": "Impact Assessment Mensenrechten en Algoritmes (IAMA)",
+        "key": "Impact Assessment Mensenrechten en Algoritmes (IAMA)",
+        "count": 3,
+        "has_children": null
+      },
+      {
+        "label": "Overig",
+        "key": "Overig",
+        "count": 1,
+        "has_children": null
+      }
+    ],
+    "provider": [
+      {
+        "label": "Octobox Nederland B.V.",
+        "key": "Octobox Nederland B.V.",
+        "count": 17,
+        "has_children": null
+      },
+      {
+        "label": "Oribi B.V.",
+        "key": "Oribi B.V.",
+        "count": 12,
+        "has_children": null
+      },
+      {
+        "label": "Intern ontwikkeld",
+        "key": "Intern ontwikkeld",
+        "count": 10,
+        "has_children": null
+      },
+      {
+        "label": "Anonimizer",
+        "key": "Anonimizer",
+        "count": 1,
+        "has_children": null
+      }
+    ],
+    "open_source": [
+      {
+        "label": "false",
+        "key": "false",
+        "count": 84,
+        "has_children": null
+      }
+    ]
+  },
+  "selected_filters": [
+    {
+      "key": "searchtext",
+      "value": "fraude"
+    }
+  ]
+}

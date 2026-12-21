@@ -1,0 +1,126 @@
+{
+  "results": [
+    {
+      "lars": "47842380",
+      "name": "Samenvatten van juridische bezwaaradviezen",
+      "organization": "Gemeente Amsterdam",
+      "org_id": "gm0363",
+      "status": "In gebruik",
+      "publication_category": "Overige algoritmes",
+      "category": [
+        "Organisatie en bedrijfsvoering"
+      ],
+      "description_short": "Door generatieve AI (kunstmatige intelligentie) gemaakte samenvattingen van bestaande bezwaaradviezen. Deze ondersteunen de juristen in hun behoefte aan informatie en zorgt voor een snellere juridische beoordeling van nieuwe bezwaren. ",
+      "goal": "<div><p>Er worden samenvattingen gemaakt van bestaande bezwaaradviezen. Met deze samenvattingen kan de Zaakbibliotheek worden verrijkt. Dit kan door op de homepage eerst de kern van de zaak weer te geven. De Zaakbibliotheek is de interne databank voor de juristen van het Juridisch Bureau (JB). De databank bevat bezwaaradviezen en ondersteunt de juristen bij het behandelen van nieuwe bezwaren. </p><p> </p><p>De samenvatting bevat de essentie van het bezwaaradvies. Met behulp hiervan kunnen juristen sneller beoordelen of het bezwaaradvies aansluit bij de informatie die zij zoeken. Het probleem dat hiermee wordt opgelost is het lange zoeken naar het juiste bezwaaradvies, dit levert tijdswinst op.</p></div>",
+      "risks": "<div><p>Data is alleen inzichtelijk in een beveiligde omgeving. Juristen gebruiken ze uitsluitend als zoekfunctie. Er is, zoals aangegeven, een terugmeldfunctie om eventuele fouten in de data te verbeteren. Daarnaast zal worden vermeld dat de samenvatting met generatieve AI is gemaakt. </p><p> </p><p>De resultaten van samenvattingen zullen steekproefsgewijs worden gecontroleerd om eventuele onjuiste output van het taalmodel (op basis van het algoritme) te voorkomen. Dit gebeurt in het proces van fine-tuning en zal zoveel mogelijk vanuit de technieken van prompt-engineering worden voorkomen. </p><p> </p><p>Er zijn geen risico's voor kwetsbare groepen, uitsluiting en profilering  </p></div>",
+      "create_dt": "2026-07-13T11:25:08.654215Z",
+      "begin_date": "2022-07",
+      "impacttoetsen_grouping": [
+        {
+          "title": "Data Protection Impact Assessment (DPIA)",
+          "link": null
+        },
+        {
+          "title": "De Ethische Bijsluiter",
+          "link": "https://open.amsterdam/woo-zoeken/detail/4ec7c01c-b112-4b54-9981-75d4e2827d1a/media/?mode=detail&view=list&rows=1&page=3&fq%5B%5D=search_s_dossiernaam:%22Ethische%20bijsluiters%22&sort=order_i_created_time%20desc"
+        }
+      ],
+      "url": null
+    },
+    {
+      "lars": "66827551",
+      "name": "Documentonderzoek",
+      "organization": "IND",
+      "org_id": "oorg10222",
+      "status": "In gebruik",
+      "publication_category": "Overige algoritmes",
+      "category": [
+        "Migratie en integratie"
+      ],
+      "description_short": "Documentdeskundigen controleren of brondocumenten, zoals een geboorteakte en huwelijksakte, echt zijn. Het gebruik van herkenningsalgoritmes ondersteunt documentdeskundigen bij documentonderzoek.",
+      "goal": "<p>Het doel van de algoritmes is om brondocumenten sneller te verwerken. De functie “documentherkenning” categoriseert brondocumenten. Hiermee wordt bepaald of een brondocument op een lijst staat die door een documentdeskundigen is opgesteld. Dit is een lijst met documenten die door laag risico op fraude niet verder worden onderzocht. De functie “detailherkenning” helpt om kenmerken van echtheid op brondocumenten te vinden. </p>",
+      "risks": "<p>De documentdeskundigen controleren de resultaten van het documentherkenningsalgoritme. Ze beoordelen of het brondocument juist is herkend. Wanneer het algoritme een verkeerd resultaat heeft gegeven, wordt dit door de documentdeskundigen handmatig gecorrigeerd. Ook brondocumenten met een laag risicoprofiel worden willekeurig handmatig onderzocht. De documentdeskundigen zijn altijd verantwoordelijk voor het eindadvies. Detailherkenning wordt alleen handmatig door documentdeskundigen uitgevoerd. De resultaten van dit algoritme zijn ondersteunend en worden niet automatisch gebruikt in het verdere documentonderzoek.</p>",
+      "create_dt": "2026-05-27T09:48:51.031312Z",
+      "begin_date": "2024-04",
+      "impacttoetsen_grouping": [
+        {
+          "title": "Data Protection Impact Assessment (DPIA)",
+          "link": null
+        }
+      ],
+      "url": null
+    },
+    {
+      "lars": "97723628",
+      "name": "Microsoft 365 Copilot",
+      "organization": "Gemeente De Bilt",
+      "org_id": "gm0310",
+      "status": "In gebruik",
+      "publication_category": "Impactvolle algoritmes",
+      "category": [
+        "Organisatie en bedrijfsvoering"
+      ],
+      "description_short": "Copilot ondersteunt bij schrijven, samenvatten, e-mailen en het voorbereiden van overleggen. Met Copilot werken we efficiënter en verbeteren we onze dienstverlening. We zetten Copilot verantwoord in en investeren actief in de AI-kennis van medewerkers.",
+      "goal": "<div><p>Het doel van de inzet van Microsoft 365 Copilot is om medewerkers te ondersteunen bij veelvoorkomende werkzaamheden zoals het schrijven van teksten, het samenvatten van documenten, het opstellen van e-mails en het voorbereiden van vergaderingen. Door routinetaken sneller uit te voeren helpt Copilot medewerkers meer tijd vrij te maken voor inhoudelijke werkzaamheden en samenwerking.</p><p>Het gebruik van Copilot draagt bij aan een hogere efficiëntie en een betere kwaliteit van documenten en communicatie. Inwoners en bedrijven merken dit indirect, bijvoorbeeld doordat brieven duidelijker zijn en reactietijden korter worden. Daarnaast ondersteunt de toepassing de ontwikkeling van digitale vaardigheden en vergroot zij de kennis over generatieve AI binnen de organisatie.</p><p>De gemeente verkent daarnaast het gebruik van AI-agents om werkprocessen verder te versnellen. Deze agents ondersteunen bij specifieke taken maar worden altijd ingezet met expliciete menselijke controle en beoordeling.</p></div>",
+      "risks": "<div><p>ij het gebruik van Microsoft 365 Copilot zijn verschillende technische, juridische en ethische risico’s in kaart gebracht. Voorbeelden hiervan zijn onjuiste of misleidende output, onjuist gebruik van data en het risico dat medewerkers te veel vertrouwen op automatisch gegenereerde informatie. Om deze risico’s te beperken worden medewerkers getraind in het verantwoord gebruik van generatieve AI. Zij leren de output kritisch te beoordelen, zorgvuldig met informatie om te gaan en de geldende richtlijnen te volgen.</p><p>Tijdens de pilotfase is uitgebreid onderzocht welke toepassingen op een verantwoorde manier kunnen worden ingezet. Daarbij is onder meer gekeken naar datagebruik, privacy, beveiliging en de mogelijke invloed op besluitvorming. Toepassingen met een hoger risicoprofiel worden vooraf getoetst door de privacy officer en de informatiemanager. Zo wordt vastgesteld wat wel en niet is toegestaan en welke aanvullende risicobeperkende maatregelen eventueel nodig zijn.</p><p><br></p></div>",
+      "create_dt": "2026-03-11T11:10:21.193988Z",
+      "begin_date": "2025-10",
+      "impacttoetsen_grouping": [
+        {
+          "title": "Data Protection Impact Assessment (DPIA)",
+          "link": null
+        }
+      ],
+      "url": null
+    }
+  ],
+  "total_count": 64,
+  "filter_data": {
+    "organisation": [
+      {
+        "label": "Douane",
+        "key": "184120",
+        "count": 48,
+        "has_children": false
+      },
+      {
+        "label": "Gemeente Amsterdam",
+        "key": "gm0363",
+        "count": 2,
+        "has_children": false
+      },
+      {
+        "label": "Gemeente Arnhem",
+        "key": "gm0202",
+        "count": 1,
+        "has_children": false
+      },
+      {
+        "label": "Gemeente Asten",
+        "key": "gm0743",
+        "count": 1,
+        "has_children": false
+      }
+    ],
+    "organisationtype": [
+      {
+        "label": "Organisatieonderdeel",
+        "key": "organisatieonderdeel",
+        "count": 49,
+        "has_children": null
+      },
+      {
+        "label": "Gemeente",
+        "key": "gemeente",
+        "count": 7,
+        "has_children": null
+      },
+      {
+        "label": "Zelfstandig bestuursorgaan",
+        "key": "zelfstandig_bestuursorgaan",
+        "count": 3,
+        "has_children": null
+      }
+    ]
+  }
+}
