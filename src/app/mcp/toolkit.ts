@@ -51,6 +51,7 @@ const SOURCE_PHRASE: Record<string, string> = {
   raad: "Raadsinformatie: council papers, moties.",
   algoritmes: "Algoritmeregister: registered government algorithms and AI.",
   rijksfin: "Rijksfinanciën: rijksbegroting, subsidy recipients.",
+  woo: "Woo: published government documents (open.overheid.nl).",
   overheid: "data.overheid.nl: other government datasets and APIs (PDOK maps, Kiesraad).",
 };
 
