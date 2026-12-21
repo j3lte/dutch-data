@@ -238,6 +238,16 @@ describe("runTool", () => {
       expect(both.text).toEndWith("\n`id` is another name for `table`: send only `table`.");
     });
 
+    test("a long list of wrong items: the first 20 issues and hints, then how many more issues there are", async () => {
+      const levels = fake({ parameters: Schema.Struct({ level: Schema.Array(Schema.Literals(["gemeente", "wijk"])) }), handler: () => Effect.succeed(null) });
+      const out = await runTest(runTool(levels, { level: Array<string>(1000).fill("Gemeente") }, CLI));
+      const lines = out.text.split("\n");
+      expect(lines.filter((l) => l.startsWith("  level."))).toHaveLength(20);
+      expect(lines[21]).toBe("  … 980 more issues");
+      expect(lines.filter((l) => l.includes("did you mean"))).toHaveLength(20);
+      expect(lines).toHaveLength(42);
+    });
+
     test("a bad field: ToolInputError naming the field and the reason", async () => {
       const out = await runTest(runTool(echo, { name: "ab", limit: 0 }, CLI));
       expect(out.isError).toBe(true);

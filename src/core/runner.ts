@@ -49,13 +49,21 @@ function pathText(path: ReadonlyArray<PathSegment> | undefined): string {
   return path.map((p) => String(typeof p === "object" ? p.key : p)).join(".");
 }
 
+/** A list argument with thousands of wrong items has one issue per item: that many tell the model nothing more. */
+export const MAX_ISSUES = 20;
+
+export function moreIssues(total: number): string {
+  return `  … ${total - MAX_ISSUES} more issues`;
+}
+
 /**
  * `invalid input:` and one `  <field>: <reason>` line per issue, then a did-you-mean line per wrong enum value and
- * one line per unknown parameter.
+ * one line per unknown parameter; issues and hints each stop at `MAX_ISSUES`.
  */
 function inputError(error: Schema.SchemaError, schema: unknown, input: unknown): ToolInputError {
   const lines = formatIssues(error.issue).issues.map((i) => `  ${pathText(i.path)}: ${i.message}`);
-  const hints = [...enumHints(schema, input), ...paramHints(schema, input)];
+  const hints = [...enumHints(schema, input), ...paramHints(schema, input)].slice(0, MAX_ISSUES);
+  if (lines.length > MAX_ISSUES) lines.splice(MAX_ISSUES, lines.length, moreIssues(lines.length));
   return new ToolInputError({ message: `invalid input:\n${[...lines, ...hints].join("\n")}` });
 }
 
