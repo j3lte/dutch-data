@@ -108,16 +108,22 @@ const BRACKETED_ACRONYM = /\((?!ZZP|EMZ|MSC|PHD|MBA)\p{Lu}[\p{Lu}&]{2,7}\)/u;
 /** Well-known organisations whose name has the shape of a person's. */
 const KNOWN = /\brode kruis\b|\bleger (?:des )?heils\b|\bartsen zonder grenzen\b|\boxfam novib\b|\btata steel\b|\bmax havelaar\b|\bpax christi\b|\bterre des hommes\b|\bwar child\b|\b(?:ing|bng|nwb) bank\b|\bzilveren kruis\b|\b(?:eerste|tweede) kamer\b|\balgemene rekenkamer\b|\berasmus mc\b|^per saldo$|\bkennisland\b|\bsociaal[- ]economische raad\b/;
 const ANONYMISED = /^geanonimiseerde\b/;
-/** "J. Jansen h.o.d.n. Bakkerij X": the trade name follows, the ontvanger is what stands before it. */
-const TRADE_NAME = /[\s,(]+(?:h\/o|p\/a|c\/o|t\.?a\.?v\.?|(?:t\.?\s?)?h\.?\s?o\.?\s?d\.?\s?n\.?|(?:tevens )?handelend onder)(?=\s|$).*$/i;
+/**
+ * The lookbehinds in front of the unanchored runs below and in SECOND_NAME and LEGAL_FORM_AT_END change no match: the
+ * leftmost one starts at the head of a run anyway. They stop a long run of spaces, commas or brackets from being
+ * scanned again from each of its characters.
+ *
+ * "J. Jansen h.o.d.n. Bakkerij X": the trade name follows, the ontvanger is what stands before it.
+ */
+const TRADE_NAME = /(?<![\s,(])[\s,(]+(?:h\/o|p\/a|c\/o|t\.?a\.?v\.?|(?:t\.?\s?)?h\.?\s?o\.?\s?d\.?\s?n\.?|(?:tevens )?handelend onder)(?=\s|$).*$/i;
 /** "J. Jansen, huisarts", "J. Jansen adviseur zorg": a profession behind a name is still that person, unless a legal form follows. */
-const PROFESSION = /[\s,(]+(?:(?:huis|tand|dieren|oog|bedrijfs)arts|notaris|advocaat|architect|fysiotherapeut|logopedist|psycholoog|psychiater|verloskundige|apotheker|makelaar|fotograaf|journalist|kunstenaar|schrijver|vertaler|tolk|adviseur|consultant|orthodontist|tandprotheticus|dietist|diëtist|onderzoeker|onderzoekster|docent|docente)(?=[\s,)]|$)(?!.*\b(?:b\.? ?v|n\.? ?v|v\.? ?o\.? ?f)\b).*$/i;
+const PROFESSION = /(?<![\s,(])[\s,(]+(?:(?:huis|tand|dieren|oog|bedrijfs)arts|notaris|advocaat|architect|fysiotherapeut|logopedist|psycholoog|psychiater|verloskundige|apotheker|makelaar|fotograaf|journalist|kunstenaar|schrijver|vertaler|tolk|adviseur|consultant|orthodontist|tandprotheticus|dietist|diëtist|onderzoeker|onderzoekster|docent|docente)(?=[\s,)]|$)(?!.*\b(?:b\.? ?v|n\.? ?v|v\.? ?o\.? ?f)\b).*$/i;
 /**
  * A dotted legal form is evidence at the end of a name ("Jansen B.V.", "M.N.T. B.V.") or after a word of two letters or
  * more ("Jansen B.V. te Ede"). Not behind a comma, a form of address or a surname with an initial, and not in front:
  * there it can be initials ("Jansen, B.V.", "Mevr. B.V. Jansen", "Jansen A. B.V.", "B.V. Jansen").
  */
-const LEGAL_FORM_AT_END = /(?<!,)\s+(?:b\. ?v\.?|n\. ?v\.?|v\. ?o\. ?f\.?)\)?$/iu;
+const LEGAL_FORM_AT_END = /(?<!,|[^,]\s)\s+(?:b\. ?v\.?|n\. ?v\.?|v\. ?o\. ?f\.?)\)?$/iu;
 /** What stands before that legal form when it is not one: a surname and an initial, or only a form of address. */
 const PERSON_BEFORE_END = /\p{L}{2}.*\s\p{L}\.$|^(?:mevr|mw|dhr|hr|dr|drs|mr|ir|ing|prof|ds|fam)\.?$/iu;
 const LEGAL_FORM_INSIDE = /(?:^|[\s(.&-])(?!(?:mevr|mw|dhr|hr|dr|drs|mr|ir|ing|prof|ds|fam)\b)[\p{L}\p{N}'’&)-]*[\p{L}\p{N})]{2,}\s+(?:b\. ?v\.?|n\. ?v\.?|v\. ?o\. ?f\.?)(?=[\s,)/])/iu;
@@ -127,12 +133,12 @@ const NAME_SHAPES = [LEGAL_FORM_INSIDE, CLUB_IN_QUOTES, LEADING_ABBREVIATION] as
 const PROFESSION_IN_FRONT = /^(?:huisarts|tandarts|dierenarts|notaris|advocaat|architect|fysiotherapeut|logopedist|psycholoog|psychiater|verloskundige|apotheker|makelaar|fotograaf|kunstenaar)\s+(?=(?:\p{L}\.\s*)+\p{L}{2})/iu;
 /** A list number in front ("1. Jan Jansen"), and a postcode or a range of years at the end. */
 const LIST_NUMBER = /^\d{1,3}[.)]\s+/;
-const END_POSTCODE = /[\s,(]+(?:[1-9]\d{3}\s?[A-Z]{2}|(?:19|20)\d\d\s?[-/]\s?(?:19|20)?\d\d)\)?$/;
+const END_POSTCODE = /(?<![\s,(])[\s,(]+(?:[1-9]\d{3}\s?[A-Z]{2}|(?:19|20)\d\d\s?[-/]\s?(?:19|20)?\d\d)\)?$/;
 /** The whole name in one pair of quotes (not "'De Zwaluw'"), or one quoted word in front ("'Jan' Jansen"): quotes that say nothing. */
 const WHOLE_IN_QUOTES = /^["“”'‘’](?!(?:de|het)\s)([^"“”'‘’]+)["“”'‘’]$/i;
 const QUOTED_FIRST_WORD = /^["“”'‘’]([^"“”'‘’\s]+)["“”'‘’](?=\s)/;
 /** Where a second name can start: "J. Jansen | Bakkerij X", "J. Jansen (Bakkerij X)", "J. Jansen, Universiteit X". */
-const SECOND_NAME = /\s*[|(,]/;
+const SECOND_NAME = /(?<!\s)\s*[|(,]/;
 /** The legal form behind everything makes the whole name one company: "J. Jansen, Transport B.V.". */
 const COMPANY_AT_END = /\b(?:b\.? ?v|n\.? ?v|v\.? ?o\.? ?f|ltd|lda|ua|ug|gmbh)\b[.)]*$/iu;
 /** One name with a comma in it: "Jong Leren, Stichting voor", "N.V. NOM, Investerings-…", "Het College van B&W, Gemeente …". */
@@ -144,7 +150,7 @@ const CARE_OF = /[\s,(](?:p\/a|c\/o|t\.?a\.?v\.?)\s+(.+)$/i;
 /** Initials that the bracket spells out: "V.V. Voorbeeld (Voetbalvereniging Voorbeeld)". */
 const INITIALS_IN_FULL = /^(\p{L})\.? ?\p{L}\.?.*\(\s*["“'‘]?\1\p{L}/iu;
 /** A year or date at the end ("… 1961", "… 12-3-1961") can be a birth date and a small number anything: no organisation hint. */
-const END_DATE = /[\s,(]+(?:(?:\d{1,2}[-/.]\d{1,2}[-/.])?(?:19|20)\d\d|\d{1,3})\)?$/;
+const END_DATE = /(?<![\s,(])[\s,(]+(?:(?:\d{1,2}[-/.]\d{1,2}[-/.])?(?:19|20)\d\d|\d{1,3})\)?$/;
 const SEPARATORS = /[\s/+&,;:()[\]{}<>*_"“”|]+/;
 /** Hyphens and dashes that are not "-", and characters without a width. */
 const DASHES = /[\u2010-\u2015\u2212]/g;
