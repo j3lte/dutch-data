@@ -1,0 +1,62 @@
+[
+  {
+    "id": "lucht-raak-01",
+    "vraag": "Hoe is de luchtkwaliteit in Rotterdam op dit moment? Ik wil weten of ik vandaag kan gaan hardlopen.",
+    "verwacht": "luchtmeetnet",
+    "soort": "raak"
+  },
+  {
+    "id": "lucht-raak-02",
+    "vraag": "Wat was de hoogste fijnstofwaarde (PM2.5) bij het meetstation in Utrecht de afgelopen week?",
+    "verwacht": "luchtmeetnet",
+    "soort": "raak"
+  },
+  {
+    "id": "lucht-raak-03",
+    "vraag": "Welke meetstations in Nederland meten ozon, en welke ligt het dichtst bij Nijmegen?",
+    "verwacht": "luchtmeetnet",
+    "soort": "raak"
+  },
+  {
+    "id": "lucht-raak-04",
+    "vraag": "Is er op dit moment smog in Nederland? Wat is de luchtkwaliteitsindex bij mij in de buurt in Eindhoven?",
+    "verwacht": "luchtmeetnet",
+    "soort": "raak"
+  },
+  {
+    "id": "lucht-raak-05",
+    "vraag": "Hoe is morgenochtend de lucht bij Coolsingel 40 in Rotterdam, kan ik mijn kind buiten laten fietsen?",
+    "verwacht": "luchtmeetnet",
+    "soort": "raak"
+  },
+  {
+    "id": "lucht-raak-06",
+    "vraag": "How much nitrogen dioxide is there in the air at the Amsterdam Vondelpark measuring station right now?",
+    "verwacht": "luchtmeetnet",
+    "soort": "raak"
+  },
+  {
+    "id": "lucht-bijna-01",
+    "vraag": "Hoe warm wordt het morgen in De Bilt, en gaat het regenen? Ik wil de weersverwachting.",
+    "verwacht": "overheid-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "lucht-bijna-02",
+    "vraag": "Wat is de huidige waterstand bij Lobith en hoe verandert die de komende dagen?",
+    "verwacht": "rws",
+    "soort": "bijna"
+  },
+  {
+    "id": "lucht-bijna-03",
+    "vraag": "Hoeveel stikstof en broeikasgassen stootte de Nederlandse industrie in 2022 uit, volgens de officiële emissiecijfers?",
+    "verwacht": "cbs-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "lucht-bijna-04",
+    "vraag": "Welk bouwjaar heeft het huis aan de Coolsingel 40 in Rotterdam en wat is de oppervlakte van het kadastrale perceel?",
+    "verwacht": "pdok",
+    "soort": "bijna"
+  }
+]

@@ -4,6 +4,7 @@ import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { BREAKER, Breaker } from "../../../src/core/breaker.ts";
 import { UpstreamError } from "../../../src/core/errors.ts";
+import { LUCHT_THROTTLE } from "../../../src/sources/lucht/client.ts";
 import { getJson, keyHint, requestSpec } from "../../../src/sources/overheid/http.ts";
 import { json, runTest, text, world } from "../../support/effect.ts";
 
@@ -54,6 +55,15 @@ describe("requests", () => {
     const err = await runTest(Effect.flip(getJson("https://data.overheid.nl/x", { trusted: true, retries: 0 })), { route: () => text("unauthorized", 401) });
     expect(err).toBeInstanceOf(UpstreamError);
     expect((err as UpstreamError).message).not.toContain("personal key");
+  });
+});
+
+describe("host throttles", () => {
+  test("Luchtmeetnet hosts share the lucht source's throttle; other hosts have none", () => {
+    for (const url of ["https://api.luchtmeetnet.nl/open_api/stations?page=1", "https://iq.luchtmeetnet.nl/open_api/measurements?x=1", "https://API.Luchtmeetnet.nl/open_api/lki"])
+      expect(requestSpec(url).throttle).toEqual(LUCHT_THROTTLE);
+    expect(requestSpec("https://opendata.rdw.nl/resource/m9d7-ebf2.json").throttle).toBeUndefined();
+    expect(requestSpec("not a url").throttle).toBeUndefined();
   });
 });
 

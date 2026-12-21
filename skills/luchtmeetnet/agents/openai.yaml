@@ -1,0 +1,4 @@
+# Codex skill metadata (picker name and description). Model-invoked: no policy block.
+interface:
+  display_name: "Luchtmeetnet air quality"
+  short_description: "Air quality now, hourly series, LKI and forecast per station or address"

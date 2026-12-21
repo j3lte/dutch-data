@@ -10,8 +10,10 @@ import type { Scope } from "effect";
 import type { HttpClientResponse } from "effect/http";
 import { Cache } from "../../core/cache/cache.ts";
 import { type SourceUnavailable, UpstreamError } from "../../core/errors.ts";
+import type { ThrottleSpec } from "../../core/http/throttle.ts";
 import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
 import { cacheKey } from "../../lib/cache-key.ts";
+import { LUCHT_THROTTLE } from "../lucht/client.ts";
 
 export const SOURCE = "overheid";
 /** TTLs in seconds. */
@@ -87,6 +89,23 @@ function hostBreakerKey(url: string): string {
 }
 
 /**
+ * Hosts with a documented request limit: a request by overheid_get shares the throttle of the source's own tools
+ * (Luchtmeetnet: 100 requests per 5 minutes for the whole network), so both together stay inside it.
+ */
+const HOST_THROTTLES: ReadonlyMap<string, ThrottleSpec> = new Map([
+  ["api.luchtmeetnet.nl", LUCHT_THROTTLE],
+  ["iq.luchtmeetnet.nl", LUCHT_THROTTLE],
+]);
+
+function hostThrottle(url: string): ThrottleSpec | undefined {
+  try {
+    return HOST_THROTTLES.get(new URL(url).hostname.toLowerCase());
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * The request spec of a GET of `url`: public-only unless trusted, 30 s and 2 retries unless the route says otherwise.
  * Trusted URLs (fixed hosts this source builds) share the `overheid` cutoff; untrusted ones get a cutoff per host.
  */
@@ -99,6 +118,7 @@ export function requestSpec(url: string, o: GetOptions = {}): RequestSpec {
     timeoutMs: o.timeoutMs ?? 30_000,
     retries: o.retries ?? 2,
     ...(o.allowStatus ? { allowStatus: o.allowStatus } : {}),
+    ...(hostThrottle(url) ? { throttle: hostThrottle(url) as ThrottleSpec } : {}),
     ...(o.trusted ? {} : { breakerKey: hostBreakerKey(url) }),
   };
 }

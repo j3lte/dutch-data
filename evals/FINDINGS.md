@@ -194,7 +194,7 @@ Seven cases failed in all four runs on `d767563` and `32b104c`. Five of them als
 | route-045 | `tk_register` | `tk_group_by`, `tk_raw` | "most nevenfuncties" read as a count per person |
 | route-073 | `rechtspraak_count` | `rechtspraak_values` | looks up the court names first: a fair first step |
 | route-088 | `rws_accidents` | `rws_accident_count`, `rws_road` | right before #90, see above |
-| route-104 | `overheid_get`, `overheid_sources` | `overheid_route` | asks the router for the Luchtmeetnet API first: a fair first step |
+| route-104 | `overheid_get`, `overheid_sources` | `overheid_route` | asks the router for the Luchtmeetnet API first: a fair first step. Since the `lucht` source (#104) the case expects the `luchtmeetnet` skill and `lucht_now`, `lucht_stations`, `overheid_route` or `overheid_get` (the only case that covers `overheid_get` as a first tool); the table row records the pre-#104 runs |
 
 ### Fair first steps accepted
 

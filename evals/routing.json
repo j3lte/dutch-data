@@ -1056,12 +1056,13 @@
     "id": "route-104",
     "vraag": "Wat is de actuele NO2-concentratie bij het meetstation Amsterdam-Vondelpark volgens Luchtmeetnet?",
     "skills": [
-      "overheid-data"
+      "luchtmeetnet"
     ],
     "eerste_tool": [
-      "overheid_get",
-      "overheid_sources",
-      "overheid_route"
+      "lucht_now",
+      "lucht_stations",
+      "overheid_route",
+      "overheid_get"
     ]
   },
   {
@@ -1399,6 +1400,48 @@
       "pdok_parcel",
       "pdok_locate",
       "pdok_address"
+    ]
+  },
+  {
+    "id": "route-136",
+    "vraag": "Hoe is de luchtkwaliteit in Rotterdam nu?",
+    "skills": [
+      "luchtmeetnet"
+    ],
+    "eerste_tool": [
+      "lucht_now",
+      "lucht_stations"
+    ]
+  },
+  {
+    "id": "route-137",
+    "vraag": "PM2.5 en NO2 bij het meetstation dichtst bij Dam 1 Amsterdam, afgelopen week",
+    "skills": [
+      "luchtmeetnet"
+    ],
+    "eerste_tool": [
+      "lucht_series",
+      "lucht_stations"
+    ]
+  },
+  {
+    "id": "route-138",
+    "vraag": "Which Luchtmeetnet stations measure ozone?",
+    "skills": [
+      "luchtmeetnet"
+    ],
+    "eerste_tool": [
+      "lucht_stations"
+    ]
+  },
+  {
+    "id": "route-139",
+    "vraag": "Wat wordt de luchtkwaliteit morgenochtend bij Coolsingel 40 Rotterdam?",
+    "skills": [
+      "luchtmeetnet"
+    ],
+    "eerste_tool": [
+      "lucht_forecast"
     ]
   }
 ]

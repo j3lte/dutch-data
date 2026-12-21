@@ -92,7 +92,7 @@
   {
     "id": "rws-bijna-04",
     "vraag": "Hoe is de luchtkwaliteit in Rotterdam-Zuid op dit moment, wat is de stikstofdioxideconcentratie?",
-    "verwacht": "overheid-data",
+    "verwacht": "luchtmeetnet",
     "soort": "bijna"
   },
   {

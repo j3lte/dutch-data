@@ -42,7 +42,7 @@ export interface CkanPackage {
 
 /** Access route. Same key set for every dataset (null when absent). */
 export interface Toegang {
-  /** cbs-odata | politie-odata | odata | tweede-kamer | rechtspraak | ogc-api | wfs | wms | wcs | atom | socrata | arcgis | sparql | download | webpagina | onbekend */
+  /** cbs-odata | politie-odata | odata | tweede-kamer | rechtspraak | luchtmeetnet | ogc-api | wfs | wms | wcs | atom | socrata | arcgis | sparql | download | webpagina | onbekend */
   type: string;
   /** What to call: API base or the best download URL. */
   endpoint: string | null;
@@ -61,6 +61,7 @@ const TK_ODATA = /gegevensmagazijn\.tweedekamer\.nl/;
 const RS_AUTHORITY = /raadvoorderechtspraak/i;
 const RS_HOST = /(?:data|uitspraken)\.rechtspraak\.nl|rechtspraak\.nl\/uitspraken\/open-data/i;
 const RDW = /opendata\.rdw\.nl\/(?:api\/(?:v3\/)?views|resource)\/([a-z0-9]{4}-[a-z0-9]{4})/i;
+const LUCHT_HOST = /(?:api|iq)\.luchtmeetnet\.nl/i;
 const OGC = /\/ogc\/v\d/;
 const QUERY_OR_HASH = /[?#].*$/;
 const QUERY = /\?.*$/;
@@ -151,6 +152,11 @@ function rdw(r: Rec): Toegang | undefined {
   return toegang("socrata", `https://opendata.rdw.nl/resource/${four}.json`, four, rdwTools ? `rdw: ${rdwTools}` : undefined);
 }
 
+function luchtmeetnet(r: Rec): Toegang | undefined {
+  if (!find(r, LUCHT_HOST)) return undefined;
+  return toegang("luchtmeetnet", "https://api.luchtmeetnet.nl/open_api", undefined, "luchtmeetnet: lucht_* tools (lucht_now, lucht_series, lucht_stations, lucht_forecast)");
+}
+
 /** A file download that is not a web page. */
 function fileUrl(r: Rec): string | undefined {
   for (const x of r.res) if (FILE_FORMAT.test(x.format) && !HTML_URL.test(x.url)) return x.url;
@@ -164,7 +170,7 @@ function atomUrl(r: Rec): string | undefined {
 }
 
 /** Sources with their own tools (sibling skills) and RDW: checked first, in this order. */
-const SIBLING_RULES: readonly ((r: Rec) => Toegang | undefined)[] = [cbsTable, tweedeKamer, rechtspraak, rdw];
+const SIBLING_RULES: readonly ((r: Rec) => Toegang | undefined)[] = [cbsTable, tweedeKamer, rechtspraak, rdw, luchtmeetnet];
 
 /**
  * Then the access routes, in order of preference (OGC API over WFS, a file over a web service). The URL may be ""
