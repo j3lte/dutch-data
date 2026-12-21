@@ -95,9 +95,17 @@ describe("rijksfin_budget", () => {
     const owb = BUDGET["2024:OWB:B"] as Obj[];
     const jv = owb.map((r) => ({ ...r, fase: "JV", artikel_nummer: "99", artikel_naam: "Anders" }));
     const { out } = await call("rijksfin_budget", { jaar: 2024, hoofdstuk: "B" }, rfRoute({ budget: { "2024:OWB:B": owb, "2024:JV:B": jv } }));
-    expect(JSON.stringify(out.notes)).toContain("rijen in maar één fase");
+    expect(JSON.stringify(out.notes)).toContain("artikelen in maar één fase");
     const same = await call("rijksfin_budget", { jaar: 2024, hoofdstuk: "B" }, rfRoute({ budget: { "2024:OWB:B": owb, "2024:JV:B": owb.map((r) => ({ ...r, fase: "JV" })) } }));
-    expect(JSON.stringify(same.out.notes)).not.toContain("rijen in maar één fase");
+    expect(JSON.stringify(same.out.notes)).not.toContain("artikelen in maar één fase");
+  });
+
+  test("a regeling renamed between the phases: the note is about the rows, not about the totals", async () => {
+    const owb = BUDGET["2024:OWB:B"] as Obj[];
+    const jv = owb.map((r) => ({ ...r, fase: "JV", regeling_detailniveau_naam: "Andere naam" }));
+    const { out } = await call("rijksfin_budget", { jaar: 2024, hoofdstuk: "B", niveau: "regeling" }, rfRoute({ budget: { "2024:OWB:B": owb, "2024:JV:B": jv } }));
+    expect(JSON.stringify(out.notes)).toContain("andere naam of code");
+    expect(JSON.stringify(out.notes)).not.toContain("onder- of overbesteding");
   });
 
   test("a single fase has no verschil", async () => {
@@ -215,7 +223,7 @@ describe("rijksfin_instruments", () => {
     expect(r.text).toContain("Did you mean: Onderwijsdeel wo");
   });
 
-  test.each([["'s-Gravenhage", "Gravenhage"], ["Gemeente 's-Gravenhage", "Gemeente%20Gravenhage"], ["100% voetbal", "100%20voetbal"]])("zoek %s is sent as the words upstream matches", async (zoek, sent) => {
+  test.each([["'s-Gravenhage", "Gravenhage"], ["Gemeente 's-Gravenhage", "Gemeente%20Gravenhage"], ["100% voetbal", "100%20voetbal"], ["Voorbeeld B.V.", "Voorbeeld%20B.V."], ["Invest-NL N.V.", "Invest%20NL%20N.V."], ["Foto's", "Foto%27s"], ["bol.com", "bol.com"], ["R.K.V.V. Voorbeeld", "R.K.V.V.%20Voorbeeld"]])("zoek %s is sent as the words upstream matches", async (zoek, sent) => {
     const urls: string[] = [];
     const base = rfRoute({ lists: LISTS() });
     const r = await viaRunner("rijksfin_instruments", { jaar: 2024, zoek }, (u, c) => {
@@ -227,7 +235,7 @@ describe("rijksfin_instruments", () => {
   });
 
   test("zoek without a word of two letters is an input error; no match explains how zoek works", async () => {
-    const r = await viaRunner("rijksfin_instruments", { jaar: 2024, lijst: "regelingen", zoek: "a.b" }, rfRoute({ lists: LISTS() }));
+    const r = await viaRunner("rijksfin_instruments", { jaar: 2024, lijst: "regelingen", zoek: "a b" }, rfRoute({ lists: LISTS() }));
     expect(r.isError).toBe(true);
     const empty = { ...fixture<Obj>("v2-regelingen-search.json"), total: 0, total_results: 0, result: [] };
     const { out } = await call("rijksfin_instruments", { jaar: 2024, lijst: "regelingen", zoek: "kleren" }, rfRoute({ lists: { ...LISTS(), regelingen: empty } }));
@@ -290,7 +298,7 @@ describe("privacy: persons are never returned", () => {
     expect(JSON.stringify(out.nietGetoond)).not.toMatch(/bedrag/);
   });
 
-  test.each([{ ontvanger: "Jan Voorbeeld" }, { ontvanger: "J.P.M. Voorbeeld" }, { zoek: "jan voorbeeld" }, { zoek: "Voorbeeld, J.P." }, { zoek: "Jan-Voorbeeld" }, { zoek: "Jan=Voorbeeld" }, { zoek: "Jan#Voorbeeld" }, { zoek: "J'Voorbeeld" }])("a person's name is refused before any request for it: %p", async (input) => {
+  test.each([{ ontvanger: "Jan Voorbeeld" }, { ontvanger: "J.P.M. Voorbeeld" }, { zoek: "jan voorbeeld" }, { zoek: "Voorbeeld, J.P." }, { zoek: "Jan-Voorbeeld" }, { zoek: "Jan=Voorbeeld" }, { zoek: "Jan#Voorbeeld" }, { zoek: "Jan_Voorbeeld" }, { zoek: "jan.voorbeeld" }, { zoek: "Jan'Voorbeeld" }, { zoek: "J'Voorbeeld" }])("a person's name is refused before any request for it: %p", async (input) => {
     const urls: string[] = [];
     const base = route();
     const r = await viaRunner("rijksfin_instruments", { jaar: 2024, ...input }, (u, c) => {

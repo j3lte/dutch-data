@@ -151,20 +151,38 @@ function checkArtikel(p: Plan, years: readonly YearTables[]): void {
 /** Rows of one phase only that hold this share of the bigger total make the totals hard to compare. */
 const ONE_PHASE_SHARE = 0.1;
 
-/** A warning when a good part of the money is in rows that exist in one phase only: verschil is then not over- or underspending. */
-function onePhaseNote(rows: readonly Joined[], jaar: number): string | undefined {
-  let owbOnly = 0;
-  let jvOnly = 0;
+interface OnePhase {
+  owb: number;
+  jv: number;
+}
+
+/** The money in rows that exist in one phase only, when that is a good part of the bigger total. */
+function onePhase(rows: readonly Joined[]): OnePhase | undefined {
+  const only: OnePhase = { owb: 0, jv: 0 };
   let owb = 0;
   let jv = 0;
   for (const r of rows) {
     owb += Math.abs(r.OWB ?? 0);
     jv += Math.abs(r.JV ?? 0);
-    if (r.JV === null) owbOnly += Math.abs(r.OWB ?? 0);
-    if (r.OWB === null) jvOnly += Math.abs(r.JV ?? 0);
+    if (r.JV === null) only.owb += Math.abs(r.OWB ?? 0);
+    if (r.OWB === null) only.jv += Math.abs(r.JV ?? 0);
   }
-  if (Math.max(owbOnly, jvOnly) < ONE_PHASE_SHARE * Math.max(owb, jv) || owbOnly + jvOnly === 0) return undefined;
-  return `${jaar}: rijen in maar één fase zijn samen ${owbOnly} (alleen OWB) en ${jvOnly} (alleen JV), x € 1 000: het verschil van de totalen is dan geen onder- of overbesteding (andere indeling, of een post die de andere fase niet telt)`;
+  const most = Math.max(only.owb, only.jv);
+  return most > 0 && most >= ONE_PHASE_SHARE * Math.max(owb, jv) ? only : undefined;
+}
+
+/**
+ * Warnings for one hoofdstuk with money in one phase only. Whole artikelen that the other phase lacks make the totals
+ * unlike. Below artikel it is mostly a renamed or renumbered row: that row has no verschil, but the totals hold.
+ */
+function unlikeNotes(rows: readonly Joined[], y: YearTables, p: Plan): string[] {
+  if (p.hoofdstuk === undefined) return [];
+  const artikelen = (f: Fase): Group[] => aggregate(y.tables.get(f) ?? [], { vuo: p.vuo, level: "artikel", artikel: p.artikel });
+  const perArtikel = p.level === "hoofdstuk" || p.zoek !== undefined ? undefined : onePhase(joinFases(artikelen("OWB"), artikelen("JV")));
+  if (perArtikel) return [`${y.jaar}: artikelen in maar één fase zijn samen ${perArtikel.owb} (alleen OWB) en ${perArtikel.jv} (alleen JV), x € 1 000: het verschil van de totalen is dan geen onder- of overbesteding (andere indeling, of een post die de andere fase niet telt)`];
+  const perRow = onePhase(rows);
+  if (perRow) return [`${y.jaar}: rijen in maar één fase zijn samen ${perRow.owb} (alleen OWB) en ${perRow.jv} (alleen JV), x € 1 000: vaak dezelfde post met een andere naam of code in de andere fase, dus geen conclusie per rij trekken`];
+  return [];
 }
 
 /** Why amounts or matches are missing, or incomplete, in one year. */
@@ -192,8 +210,7 @@ function shapeYear(y: YearTables, p: Plan, thisYear: number): YearOut {
   const first = y.tables.get(present[0] as Fase)?.[0];
   const chapter = p.hoofdstuk !== undefined && first ? { code: first.hoofdstukNr, naam: first.hoofdstuk } : undefined;
   const rows = joinFases(byFase.get("OWB")?.matched ?? null, byFase.get("JV")?.matched ?? null);
-  const unlike = present.length === 2 ? onePhaseNote(rows, y.jaar) : undefined;
-  if (unlike) notes.push(unlike);
+  if (present.length === 2) notes.push(...unlikeNotes(rows, y, p));
   return { jaar: y.jaar, rows: sortRows(rows), notes, chapter };
 }
 

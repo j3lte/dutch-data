@@ -109,7 +109,7 @@ const BRACKETED_ACRONYM = /\((?!ZZP|EMZ|MSC|PHD|MBA)\p{Lu}[\p{Lu}&]{2,7}\)/u;
 const KNOWN = /\brode kruis\b|\bleger (?:des )?heils\b|\bartsen zonder grenzen\b|\boxfam novib\b|\btata steel\b|\bmax havelaar\b|\bpax christi\b|\bterre des hommes\b|\bwar child\b|\b(?:ing|bng|nwb) bank\b|\bzilveren kruis\b|\b(?:eerste|tweede) kamer\b|\balgemene rekenkamer\b|\berasmus mc\b|^per saldo$|\bkennisland\b|\bsociaal[- ]economische raad\b/;
 const ANONYMISED = /^geanonimiseerde\b/;
 /** "J. Jansen h.o.d.n. Bakkerij X": the trade name follows, the ontvanger is what stands before it. */
-const TRADE_NAME = /[\s,(]+(?:h\/o|p\/a|c\/o|(?:t\.?\s?)?h\.?\s?o\.?\s?d\.?\s?n\.?|(?:tevens )?handelend onder)(?=\s|$).*$/i;
+const TRADE_NAME = /[\s,(]+(?:h\/o|p\/a|c\/o|t\.?a\.?v\.?|(?:t\.?\s?)?h\.?\s?o\.?\s?d\.?\s?n\.?|(?:tevens )?handelend onder)(?=\s|$).*$/i;
 /** "J. Jansen, huisarts", "J. Jansen adviseur zorg": a profession behind a name is still that person, unless a legal form follows. */
 const PROFESSION = /[\s,(]+(?:(?:huis|tand|dieren|oog|bedrijfs)arts|notaris|advocaat|architect|fysiotherapeut|logopedist|psycholoog|psychiater|verloskundige|apotheker|makelaar|fotograaf|journalist|kunstenaar|schrijver|vertaler|tolk|adviseur|consultant|orthodontist|tandprotheticus|dietist|diëtist|onderzoeker|onderzoekster|docent|docente)(?=[\s,)]|$)(?!.*\b(?:b\.? ?v|n\.? ?v|v\.? ?o\.? ?f)\b).*$/i;
 /**
@@ -135,6 +135,8 @@ const QUOTED_FIRST_WORD = /^["“”'‘’]([^"“”'‘’\s]+)["“”'‘�
 const SECOND_NAME = /\s*[|(,]/;
 /** The legal form behind everything makes the whole name one company: "J. Jansen, Transport B.V.". */
 const COMPANY_AT_END = /\b(?:b\.? ?v|n\.? ?v|v\.? ?o\.? ?f|ltd|lda|ua|ug|gmbh)\b[.)]*$/iu;
+/** One name with a comma in it: "Jong Leren, Stichting voor", "N.V. NOM, Investerings-…", "Het College van B&W, Gemeente …". */
+const ONE_NAME = /, ?(?:Stichting|Vereniging) (?:voor|van)$|^[NB]\.V\. \p{Lu}{2,},|^Het /u;
 /** Initials that the bracket spells out: "V.V. Voorbeeld (Voetbalvereniging Voorbeeld)". */
 const INITIALS_IN_FULL = /^(\p{L})\.? ?\p{L}\.?.*\(\s*["“'‘]?\1\p{L}/iu;
 /** A year or date at the end ("… 1961", "… 12-3-1961") can be a birth date and a small number anything: no organisation hint. */
@@ -273,7 +275,7 @@ function isOrganisation(own: string, tokens: readonly Token[]): boolean {
  */
 function opensWithPerson(own: string): boolean {
   const at = SECOND_NAME.exec(own);
-  if (at === null || at.index === 0 || COMPANY_AT_END.test(own) || INITIALS_IN_FULL.test(own)) return false;
+  if (at === null || at.index === 0 || COMPANY_AT_END.test(own) || INITIALS_IN_FULL.test(own) || ONE_NAME.test(own)) return false;
   const front = own.slice(0, at.index);
   const tokens = tokensOf(front);
   if (tokens.length < 2 || isOrganisation(front, tokens)) return false;
@@ -288,10 +290,10 @@ function opensWithPerson(own: string): boolean {
 export function looksLikePerson(name: string): boolean {
   const own = ownName(name);
   const folded = norm(own);
-  if (ANONYMISED.test(folded) || KNOWN.test(folded)) return false;
-  const tokens = tokensOf(own);
-  if (tokens.length < 2) return false;
+  if (ANONYMISED.test(folded)) return false;
   if (opensWithPerson(own)) return true;
+  const tokens = tokensOf(own);
+  if (tokens.length < 2 || KNOWN.test(folded)) return false;
   if (isOrganisation(own, tokens)) return false;
   const allCapitals = !HAS_LOWER.test(own);
   return hasPersonSignal(BRACKETED_ACRONYM.test(own) ? tokens.slice(0, -1) : tokens, allCapitals) || !hasWeakEvidence(own, tokens, allCapitals);

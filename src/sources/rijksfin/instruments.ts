@@ -56,12 +56,23 @@ function checkReceiver(naam: string): void {
   if (looksLikePerson(naam) || looksLikePerson(naam.replace(/[%_]/g, " "))) throw inputError(REFUSED, "An organisation whose name looks like a person's is refused too: list the ontvangers of a regeling or hoofdstuk instead.");
 }
 
-const NOT_A_WORD = /[^\p{L}\p{M}\p{N}]+/gu;
 const DUTCH_ARTICLE = /(?<![\p{L}\p{N}])['‘’`][st](?![\p{L}\p{N}])/giu;
+/** Upstream splits words at everything but these: a dot ("B.V.", "bol.com"), an underscore ("H_Zorg") and "'s" behind a word. */
+const SEPARATOR = /(?!(?<=\p{L})['’]s(?!\p{L}))[^\p{L}\p{M}\p{N}._'’]+|['’](?!s(?!\p{L}))|(?<!\p{L})['’]/giu;
+/** "B.V.", "R.K.V.V.": dotted letters that belong together. */
+const DOTTED_LETTERS = /^(?:\p{L}\.)+\p{L}?$/u;
+/** "bol.com" is one name, "jan.jansen" is two. */
+const WEB_ADDRESS = /^[\p{L}\p{N}]+\.(?:com|nl|org|net|eu)$/iu;
+const GLUE = /[^\p{L}\p{M}\p{N}'’]+/gu;
 
-/** The words of `zoek` as upstream reads them: every other character separates words there too. */
+/** The words of `zoek` as upstream reads them. */
 function wordsOf(zoek: string): string[] {
-  return zoek.normalize("NFC").replace(DUTCH_ARTICLE, " ").split(NOT_A_WORD).filter((w) => w !== "");
+  return zoek.normalize("NFC").replace(DUTCH_ARTICLE, " ").split(SEPARATOR).filter((w) => /[\p{L}\p{N}]/u.test(w));
+}
+
+/** The words with everything that glues two names together taken as a space, for the person check: "Jan_Jansen". */
+function unglued(words: readonly string[]): string {
+  return words.map((w) => (DOTTED_LETTERS.test(w) || WEB_ADDRESS.test(w) ? w : w.replace(GLUE, " "))).join(" ");
 }
 
 /**
@@ -71,8 +82,8 @@ function wordsOf(zoek: string): string[] {
  */
 function searchText(zoek: string, lijst: Lijst): string {
   const all = wordsOf(zoek);
-  if (lijst === "ontvangers" && (looksLikePerson(zoek) || looksLikePerson(all.join(" ")))) throw inputError(REFUSED, "Search one distinctive word of an organisation's name, or list a regeling's ontvangers.");
-  const sent = all.filter((w) => w.length > 1);
+  if (lijst === "ontvangers" && (looksLikePerson(zoek) || looksLikePerson(unglued(all)))) throw inputError(REFUSED, "Search one distinctive word of an organisation's name, or list a regeling's ontvangers.");
+  const sent = all.filter((w) => w.replace(/[._]/g, "").length > 1);
   if (sent.length === 0) throw inputError(`zoek "${zoek}" has no word of two letters or more`, "Give the start of a word in the name.");
   return sent.join(" ");
 }
