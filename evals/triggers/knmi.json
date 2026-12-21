@@ -54,6 +54,18 @@
     "soort": "raak"
   },
   {
+    "id": "knmi-raak-10",
+    "vraag": "Wat was de totale neerslag in Winterswijk in juli 2024?",
+    "verwacht": "knmi",
+    "soort": "raak"
+  },
+  {
+    "id": "knmi-raak-11",
+    "vraag": "Bij welke neerslagmeters rond Dokkum houdt het KNMI de dagelijkse regen bij, en sinds wanneer?",
+    "verwacht": "knmi",
+    "soort": "raak"
+  },
+  {
     "id": "knmi-bijna-01",
     "vraag": "Hoe hoog staat het water van de Rijn bij Lobith op dit moment?",
     "verwacht": "rws",

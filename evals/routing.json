@@ -1179,6 +1179,7 @@
       "knmi_stations",
       "knmi_summary",
       "knmi_daily",
+      "knmi_rain",
       "rws_water_now"
     ]
   },
@@ -1677,6 +1678,38 @@
     ],
     "eerste_tool": [
       "bekendmakingen_search"
+    ]
+  },
+  {
+    "id": "route-168",
+    "vraag": "Hoeveel millimeter viel er in Winterswijk in augustus 2024?",
+    "skills": [
+      "knmi"
+    ],
+    "eerste_tool": [
+      "knmi_rain",
+      "knmi_stations"
+    ]
+  },
+  {
+    "id": "route-169",
+    "vraag": "Wat was de natste dag van 2023 in Coevorden, en hoeveel regende het toen?",
+    "skills": [
+      "knmi"
+    ],
+    "eerste_tool": [
+      "knmi_rain",
+      "knmi_stations"
+    ]
+  },
+  {
+    "id": "route-170",
+    "vraag": "Welke handmatige KNMI-neerslagstations staan er in de gemeente Súdwest-Fryslân?",
+    "skills": [
+      "knmi"
+    ],
+    "eerste_tool": [
+      "knmi_stations"
     ]
   }
 ]

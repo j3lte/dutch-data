@@ -80,7 +80,17 @@ export const fetchStations = Effect.fn("knmi.fetchStations")(function* (o: Parti
   return buildStations(csv);
 });
 
-function describe(s: Station): string {
+/** What a station needs to be found by code or name: the weather stations here, the gauges in rain-stations.ts. */
+export interface Named {
+  code: number;
+  naam: string;
+  actief: boolean;
+  sinds: number | null;
+  tot: number | null;
+  provincie: Provincie | null;
+}
+
+export function describe(s: Named): string {
   const where = s.provincie ? `, ${s.provincie}` : "";
   const closed = s.actief ? "" : s.tot ? `, closed ${s.tot}` : ", no recent data";
   return `${s.code} ${s.naam}${where}${closed}`;
@@ -88,23 +98,23 @@ function describe(s: Station): string {
 
 const USE_STATIONS = "Use knmi_stations to list stations, or bij with a place name to get the nearest one.";
 
-export interface Resolved {
-  stations: Station[];
+export interface Resolved<S extends Named> {
+  stations: S[];
   /** Short remarks for the result: a closed station and what to do. */
   notes: string[];
 }
 
-interface Index {
-  byCode: Map<number, Station>;
-  folded: [string, Station][];
+interface Index<S extends Named> {
+  byCode: Map<number, S>;
+  folded: [string, S][];
 }
 
-function indexOf(stations: readonly Station[]): Index {
+function indexOf<S extends Named>(stations: readonly S[]): Index<S> {
   return { byCode: new Map(stations.map((s) => [s.code, s])), folded: stations.map((s) => [fold(s.naam), s]) };
 }
 
 /** Exact fold, then prefix, then substring: the first tier with a hit decides. */
-function matchName(idx: Index, input: string): Station[] {
+function matchName<S extends Named>(idx: Index<S>, input: string): S[] {
   const f = fold(input);
   if (!f) return [];
   const tiers: ((n: string) => boolean)[] = [(n) => n === f, (n) => n.startsWith(f), (n) => n.includes(f)];
@@ -115,44 +125,58 @@ function matchName(idx: Index, input: string): Station[] {
   return [];
 }
 
-function unknownCode(input: string): ToolInputError {
-  return inputError(`unknown station code "${input}"`, USE_STATIONS);
+function unknownCode(input: string, hint: string): ToolInputError {
+  return inputError(`unknown station code "${input}"`, hint);
 }
 
-function unknownStation(input: string, stations: readonly Station[]): ToolInputError {
+function unknownStation(input: string, stations: readonly Named[], hint: string): ToolInputError {
   const names = closest(input, stations.map((s) => s.naam));
   const byName = new Map(stations.map((s) => [s.naam, s]));
-  const near = names.map((n) => byName.get(n)).filter((s): s is Station => s !== undefined);
+  const near = names.map((n) => byName.get(n)).filter((s): s is Named => s !== undefined);
   const did = near.length ? `Did you mean ${near.map(describe).join("; ")}? ` : "";
-  return inputError(`unknown station "${input}"`, `${did}${USE_STATIONS}`);
+  return inputError(`unknown station "${input}"`, `${did}${hint}`);
 }
 
-function ambiguousStation(input: string, hit: readonly Station[]): ToolInputError {
-  return inputError(`station "${input}" is ambiguous`, `Matches: ${hit.map(describe).join("; ")}. Give the code. For a place, use bij.`);
+function ambiguousStation(input: string, hit: readonly Named[]): ToolInputError {
+  const list = hit.map((s) => `${describe(s)}${s.sinds === null ? "" : ` (data ${s.sinds}-${s.tot ?? "now"})`}`);
+  return inputError(`station "${input}" is ambiguous`, `Matches: ${list.join("; ")}. Give the code. For a place, use bij.`);
 }
 
-function findOne(idx: Index, stations: readonly Station[], input: string): Station {
-  const t = input.trim();
-  if (/^\d+$/.test(t)) {
-    const s = idx.byCode.get(Number(t));
-    if (!s) throw unknownCode(t);
-    return s;
-  }
-  const hit = matchName(idx, t);
-  if (hit.length === 1 && hit[0]) return hit[0];
-  throw hit.length ? ambiguousStation(t, hit) : unknownStation(t, stations);
+export interface ResolveOptions<S extends Named> {
+  /** Stations whose names are tried before all others (the gauges with data in the period). A code always finds its station. */
+  first?: readonly S[];
+  /** What to do when nothing matches. */
+  hint?: string;
+}
+
+function findCode<S extends Named>(idx: Index<S>, code: string, hint: string): S {
+  const s = idx.byCode.get(Number(code));
+  if (!s) throw unknownCode(code, hint);
+  return s;
 }
 
 /**
  * Codes ("260", 260) and names ("De Bilt", "bilt") to stations, de-duplicated in the order given. Unknown or ambiguous
  * input throws with candidates. A closed station resolves (its history is data) with a note that points to `bij`.
  */
-export function resolveStations(stations: readonly Station[], inputs: readonly (string | number)[]): Resolved {
+export function resolveStations<S extends Named>(stations: readonly S[], inputs: readonly (string | number)[], o: ResolveOptions<S> = {}): Resolved<S> {
+  const hint = o.hint ?? USE_STATIONS;
   const idx = indexOf(stations);
-  const out = new Map<number, Station>();
-  // inputs is a handful (max 10) and each lookup is a scan of ~50 stations
+  const first = o.first ? indexOf(o.first) : null;
+  const out = new Map<number, S>();
+  // inputs is a handful (max 10) and each lookup is a scan of the ~50 stations or ~660 gauges
   for (const i of inputs) {
-    const s = findOne(idx, stations, String(i));
+    const t = String(i).trim();
+    if (/^\d+$/.test(t)) {
+      const s = findCode(idx, t, hint);
+      out.set(s.code, s);
+      continue;
+    }
+    const preferred = first ? matchName(first, t) : [];
+    const hit = preferred.length ? preferred : matchName(idx, t);
+    if (hit.length > 1) throw ambiguousStation(t, hit);
+    const s = hit[0];
+    if (!s) throw unknownStation(t, stations, hint);
     out.set(s.code, s);
   }
   const picked = [...out.values()];
