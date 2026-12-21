@@ -208,8 +208,8 @@ Hard rules (each one is an HTTP 400 or wrong data otherwise):
   with `wetten` (`wetten_text`).
 - **Elections** (results per gemeente/stembureau): Kiesraad, via `overheid-data` (`overheid_sources` query
   `"kiesraad"`); seats now: `tk_parties`.
-- **Gemeenteraad / Provinciale Staten / waterschap**: OpenBesluitvorming, via `overheid-data` (`overheid_sources`
-  query `"ori"`).
+- **Gemeenteraad / Provinciale Staten / waterschap**: OpenBesluitvorming, via the `raadsinformatie`
+  skill (`raad_search`, `raad_document`, `raad_sources`).
 - **Woo documents** behind a debate: `overheid-data` (`overheid_sources` query `"open-overheid"`).
 - **Begroting amounts** behind a debate (per hoofdstuk and artikel, OWB vs JV, subsidy recipients): `rijksfinancien`
   (`rijksfin_budget`, `rijksfin_instruments`). The suppletoire begrotingen and the debates stay here: dossier

@@ -11,8 +11,8 @@ import { ConfigError } from "../core/errors.ts";
 import { defineTool, type Source, type ToolDef } from "../core/tool.ts";
 import { mapTool } from "./map/tool.ts";
 import { runtimeName, runtimeVersion } from "../runtime/index.ts";
-import { source as rijksfin } from "../sources/rijksfin/index.ts";
 import { source as bekendmakingen } from "../sources/bekendmakingen/index.ts";
+import { source as raad } from "../sources/raad/index.ts";
 import { source as cbs } from "../sources/cbs/index.ts";
 import { source as overheid } from "../sources/overheid/index.ts";
 import { source as politie } from "../sources/politie/index.ts";
@@ -24,12 +24,13 @@ import { source as lucht } from "../sources/lucht/index.ts";
 import { source as pdok } from "../sources/pdok/index.ts";
 import { source as knmi } from "../sources/knmi/index.ts";
 import { source as tenderned } from "../sources/tenderned/index.ts";
+import { source as rijksfin } from "../sources/rijksfin/index.ts";
 import { source as rws } from "../sources/rws/index.ts";
 import { source as wetten } from "../sources/wetten/index.ts";
 import { VERSION } from "../version.ts";
 
 /** Data sources, in the order tools are listed. */
-const DATA_SOURCES: readonly Source[] = [cbs, politie, tk, rechtspraak, wetten, rws, ndw, rdw, pdok, lucht, knmi, tenderned, bekendmakingen, rijksfin, overheid];
+const DATA_SOURCES: readonly Source[] = [cbs, politie, tk, rechtspraak, wetten, rws, ndw, rdw, pdok, lucht, knmi, tenderned, bekendmakingen, raad, rijksfin, overheid];
 
 const META_ID = "dutch-data";
 

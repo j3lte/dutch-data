@@ -42,7 +42,7 @@ export interface CkanPackage {
 
 /** Access route. Same key set for every dataset (null when absent). */
 export interface Toegang {
-  /** cbs-odata | politie-odata | odata | tweede-kamer | rechtspraak | luchtmeetnet | tenderned | bekendmakingen | rijksfin | ogc-api | wfs | wms | wcs | atom | socrata | arcgis | sparql | download | webpagina | onbekend */
+  /** cbs-odata | politie-odata | odata | tweede-kamer | rechtspraak | luchtmeetnet | tenderned | bekendmakingen | raad | rijksfin | ogc-api | wfs | wms | wcs | atom | socrata | arcgis | sparql | download | webpagina | onbekend */
   type: string;
   /** What to call: API base or the best download URL. */
   endpoint: string | null;
@@ -67,6 +67,7 @@ const TENDERNED_API = /www\.tenderned\.nl\/papi\//i;
 /** Rijksfinanciën's open-data API (budgettaire tabellen, financiële instrumenten); data.overheid.nl resources point at it. */
 const RIJKSFIN_API = /rijksfinancien\.nl\/open-data\/api\//i;
 const BEKENDMAKINGEN_HOST = /repository\.overheid\.nl\/frbr\/officielepublicaties\/(?:gmb|prb|wsb|bgr|stcrt|stb|trb)\b|officielebekendmakingen\.nl/i;
+const RAAD_HOST = /(?:openbesluitvorming|openraadsinformatie)\.nl/i;
 const OGC = /\/ogc\/v\d/;
 const QUERY_OR_HASH = /[?#].*$/;
 const QUERY = /\?.*$/;
@@ -177,6 +178,11 @@ function bekendmakingen(r: Rec): Toegang | undefined {
   return toegang("bekendmakingen", "https://repository.overheid.nl/sru", undefined, "bekendmakingen: bekendmakingen_* tools (bekendmakingen_search, bekendmakingen_text)");
 }
 
+function raad(r: Rec): Toegang | undefined {
+  if (!find(r, RAAD_HOST)) return undefined;
+  return toegang("raad", "https://openbesluitvorming.nl/api", undefined, "raad: raad_* tools (raad_search, raad_document, raad_sources)");
+}
+
 /** A file download that is not a web page. */
 function fileUrl(r: Rec): string | undefined {
   for (const x of r.res) if (FILE_FORMAT.test(x.format) && !HTML_URL.test(x.url)) return x.url;
@@ -190,7 +196,7 @@ function atomUrl(r: Rec): string | undefined {
 }
 
 /** Sources with their own tools (sibling skills) and RDW: checked first, in this order. */
-const SIBLING_RULES: readonly ((r: Rec) => Toegang | undefined)[] = [cbsTable, tweedeKamer, rechtspraak, rdw, luchtmeetnet, tenderned, bekendmakingen, rijksfin];
+const SIBLING_RULES: readonly ((r: Rec) => Toegang | undefined)[] = [cbsTable, tweedeKamer, rechtspraak, rdw, luchtmeetnet, tenderned, bekendmakingen, raad, rijksfin];
 
 /**
  * Then the access routes, in order of preference (OGC API over WFS, a file over a web service). The URL may be ""

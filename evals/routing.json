@@ -1611,6 +1611,76 @@
   },
   {
     "id": "route-156",
+    "vraag": "Zoek de raadsstukken van de gemeente Utrecht over het warmtenet sinds begin dit jaar.",
+    "skills": [
+      "raadsinformatie"
+    ],
+    "eerste_tool": [
+      "raad_search"
+    ]
+  },
+  {
+    "id": "route-157",
+    "vraag": "Lees document:ibabs:gemeente:utrecht:c6a97ddf-4e5b-4dfd-b54b-7afaecfcdfd4 en vat samen waar het over gaat.",
+    "skills": [
+      "raadsinformatie"
+    ],
+    "eerste_tool": [
+      "raad_document"
+    ]
+  },
+  {
+    "id": "route-158",
+    "vraag": "Van welke waterschappen zijn de vergaderstukken in OpenBesluitvorming te vinden, en bij welke hapert de import?",
+    "skills": [
+      "raadsinformatie"
+    ],
+    "eerste_tool": [
+      "raad_sources"
+    ]
+  },
+  {
+    "id": "route-159",
+    "vraag": "Welke moties zijn er in juli 2026 in de gemeenteraad van Houten ingediend, en welke werden aangenomen?",
+    "skills": [
+      "raadsinformatie"
+    ],
+    "eerste_tool": [
+      "raad_search"
+    ]
+  },
+  {
+    "id": "route-160",
+    "vraag": "Wat was de uitkomst en de verdeling per fractie bij motion:ibabs:gemeente:houten:a80c794b-0607-4daa-9c85-04261a4706f4?",
+    "skills": [
+      "raadsinformatie"
+    ],
+    "eerste_tool": [
+      "raad_document"
+    ]
+  },
+  {
+    "id": "route-161",
+    "vraag": "Welke gemeenten hebben in de raad gesproken over het afschaffen van de hondenbelasting?",
+    "skills": [
+      "raadsinformatie"
+    ],
+    "eerste_tool": [
+      "raad_search"
+    ]
+  },
+  {
+    "id": "route-162",
+    "vraag": "Welke verordening over de hondenbelasting heeft de gemeente Zwolle officieel gepubliceerd, en wanneer trad die in werking?",
+    "skills": [
+      "bekendmakingen"
+    ],
+    "eerste_tool": [
+      "bekendmakingen_search"
+    ]
+  },
+  {
+    "id": "route-163",
     "vraag": "Hoeveel geeft Defensie volgens de begroting van 2025 uit, en hoe verhoudt de ontwerpbegroting zich tot het jaarverslag?",
     "skills": [
       "rijksfinancien"
@@ -1620,7 +1690,7 @@
     ]
   },
   {
-    "id": "route-157",
+    "id": "route-164",
     "vraag": "Welke ontvangers kregen in 2024 het meeste geld van het Rijk in de vorm van subsidies en bijdragen?",
     "skills": [
       "rijksfinancien"
@@ -1630,7 +1700,7 @@
     ]
   },
   {
-    "id": "route-158",
+    "id": "route-165",
     "vraag": "Welke artikelen heeft de begroting van Onderwijs, Cultuur en Wetenschap voor 2025 en hoeveel is er per artikel gepland?",
     "skills": [
       "rijksfinancien"
@@ -1640,7 +1710,7 @@
     ]
   },
   {
-    "id": "route-159",
+    "id": "route-166",
     "vraag": "Vergelijk de ontwerpbegroting van Infrastructuur en Waterstaat voor 2024 met wat er volgens het jaarverslag echt is uitgegeven.",
     "skills": [
       "rijksfinancien"
@@ -1650,7 +1720,7 @@
     ]
   },
   {
-    "id": "route-160",
+    "id": "route-167",
     "vraag": "Op welk begrotingsartikel van Justitie en Veiligheid valt de politie, en hoeveel geld is er in 2025 voor uitgetrokken?",
     "skills": [
       "rijksfinancien"
@@ -1660,7 +1730,7 @@
     ]
   },
   {
-    "id": "route-161",
+    "id": "route-168",
     "vraag": "Hoeveel kreeg de Universiteit Utrecht in 2024 van het Rijk, uitgesplitst per regeling?",
     "skills": [
       "rijksfinancien"
@@ -1670,7 +1740,7 @@
     ]
   },
   {
-    "id": "route-162",
+    "id": "route-169",
     "vraag": "Welke ontvangers kregen in 2024 geld uit de regeling Studievoorschot middelen?",
     "skills": [
       "rijksfinancien"
@@ -1680,7 +1750,7 @@
     ]
   },
   {
-    "id": "route-163",
+    "id": "route-170",
     "vraag": "Wat vond de Tweede Kamer van de begroting van Defensie? Zoek het begrotingsdebat erbij.",
     "skills": [
       "tweede-kamer"
@@ -1694,7 +1764,7 @@
     ]
   },
   {
-    "id": "route-164",
+    "id": "route-171",
     "vraag": "Wat staat er in de eerste suppletoire begroting 2025 van Financiën?",
     "skills": [
       "tweede-kamer"
@@ -1708,7 +1778,7 @@
     ]
   },
   {
-    "id": "route-165",
+    "id": "route-172",
     "vraag": "Zoek Kamerstukdossier 36600-X, de begroting van Defensie, en laat de stukken zien.",
     "skills": [
       "tweede-kamer"
@@ -1720,7 +1790,7 @@
     ]
   },
   {
-    "id": "route-166",
+    "id": "route-173",
     "vraag": "Welke fiscale regelingen van het ministerie van Financiën staan als open data in de catalogus?",
     "skills": [
       "overheid-data"
@@ -1732,7 +1802,7 @@
     ]
   },
   {
-    "id": "route-167",
+    "id": "route-174",
     "vraag": "Welke zelfstandige bestuursorganen (zbo's) zijn er, en in welke dataset staat die lijst?",
     "skills": [
       "overheid-data"

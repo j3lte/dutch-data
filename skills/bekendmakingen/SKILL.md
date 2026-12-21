@@ -39,6 +39,7 @@ Connect the server:
 - A Staatscourant regeling, a verordening or a verkeersbesluit by title or subject → `bekendmakingen_search` (`alleenTitel` for a known title)
 - How many permits per gemeente, soort, blad or activiteit → `bekendmakingen_search` with `groepeerOp`
 - Read one publication → `bekendmakingen_text` with its id
+- Council process (agenda, moties, amendementen, debates, what was said) rather than the published result → `raadsinformatie` (`raad_search`, `raad_document`)
 - Not this source: Kamerstukken, Handelingen, Kamervragen, the Kamer agenda → `tweede-kamer`; the text of a law in force → `wetten`; Woo-besluiten and other datasets (including local regulations in CVDR) → `overheid-data`; court rulings → `rechtspraak`
 
 ## Tools

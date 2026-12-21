@@ -51,6 +51,7 @@
     ["knmi", "daily", "--bij", "Maastricht", "--van", "2025-12"],
     ["tenderned", "buyers", "--naam", "Utrecht"],
     ["bekendmakingen", "search", "omgevingsvergunning", "--organisatie", "Utrecht", "--limit", "5"],
+    ["raad", "search", "warmtenet", "--organisatie", "Utrecht", "--limit", "5"],
     ["rijksfin", "budget", "2025", "--hoofdstuk", "X", "--top", "5"]
   ],
   "laws": [

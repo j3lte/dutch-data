@@ -1,0 +1,4 @@
+# Codex skill metadata (picker name and description). Model-invoked: no policy block.
+interface:
+  display_name: "Raadsinformatie"
+  short_description: "Council documents, moties and meetings of gemeenten, Staten and waterschappen"
