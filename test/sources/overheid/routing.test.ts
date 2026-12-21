@@ -1,5 +1,6 @@
 // Pure routing, text and classification logic (no network).
 import { describe, expect, test } from "bun:test";
+import { sources } from "../../../src/app/registry.ts";
 import { classify } from "../../../src/sources/overheid/access.ts";
 import { BRON_BY_ID, BRONNEN } from "../../../src/sources/overheid/bronnen.ts";
 import { toHit } from "../../../src/sources/overheid/catalog.ts";
@@ -100,8 +101,13 @@ describe("routing", () => {
       const text = JSON.stringify(b);
       expect(text).not.toContain("bun ");
       expect(text).not.toContain(".ts ");
-      if (b.skill) expect(b.skill.tools).toMatch(/^(cbs|politie|tk|rechtspraak|rdw|pdok|lucht|knmi|tenderned|bekendmakingen|raad|algoritmes|rijksfin)_\*$/);
+      if (b.skill) expect(b.skill.tools).toMatch(/^(cbs|politie|tk|rechtspraak|rdw|pdok|lucht|knmi|tenderned|bekendmakingen|raad|algoritmes|rijksfin|wetten|rws|ndw)_\*$/);
     }
+  });
+  test("every data source with its own tools is named by a registry source", () => {
+    const named = new Set(BRONNEN.map((b) => b.skill?.tools));
+    const missing = sources.map((s) => `${s.id}_*`).filter((t) => t !== "overheid_*" && t !== "dutch-data_*" && !named.has(t));
+    expect(missing).toEqual([]);
   });
   test("bronView has one key set for every source", () => {
     const keys = new Set(BRONNEN.map((b) => Object.keys(bronView(b)).join(",")));
@@ -125,6 +131,14 @@ describe("advise", () => {
   });
   test("rechtspraak questions route to the rechtspraak tools", () => {
     expect(advise(route("uitspraken van de hoge raad over witwassen"), [], [])[0]).toStartWith("Gedekt door skill rechtspraak (tools rechtspraak_*)");
+  });
+  test.each([
+    ["wat zegt artikel 3:4 Awb", "wetten (tools wetten_*)"],
+    ["waterstand Lobith", "rws (tools rws_*)"],
+    ["dodelijke verkeersongevallen Utrecht", "rws (tools rws_*)"],
+    ["file op de A2 nu", "ndw (tools ndw_*)"],
+  ])("'%s' is covered by %s, not sent to the raw API", (vraag, skill) => {
+    expect(advise(route(vraag), [], [])[0]).toStartWith(`Gedekt door skill ${skill}`);
   });
   test("a queryable catalog hit gets overheid_query calls; no hits a search tip", () => {
     const hit = hitView(toHit({ name: "rdw-x", title: "x", identifier: "https://opendata.rdw.nl/api/views/abcd-ef12" }));

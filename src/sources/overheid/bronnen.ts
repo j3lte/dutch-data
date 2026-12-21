@@ -106,6 +106,7 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "KOOP",
     wat: "Geldende landelijke wet- en regelgeving (wetten, AMvB's, ministeriële regelingen) met versies per datum.",
     trefwoorden: ["wet", "wetten", "wetgeving", "regelgeving", "wetsartikel", "artikel", "amvb", "bwb", "geldende"],
+    skill: { naam: "wetten", tools: "wetten_*", voorbeelden: ["zoek de regeling of het artikel voor '<woorden>'", "lees een artikel (bv. artikel 3:4 Awb)", "wettekst zoals die gold op een datum (bv. 2020-01-01)"] },
     api: {
       type: "SRU 1.2 (XML) + XML-repository",
       basis: "https://zoekservice.overheid.nl/sru/Search?x-connection=BWB",
@@ -217,6 +218,7 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "Rijkswaterstaat",
     wat: "Waterstanden, debieten, golfhoogte, watertemperatuur, waterkwaliteit per meetlocatie (Waterinfo).",
     trefwoorden: ["waterstand", "waterstanden", "waterhoogte", "waterpeil", "debiet", "golfhoogte", "getij", "eb", "vloed", "watertemperatuur", "waterkwaliteit", "waterinfo", "rijkswaterstaat"],
+    skill: { naam: "rws", tools: "rws_*", voorbeelden: ["meting, reeks of verwachting voor '<woorden>' (waterstand, afvoer, golven, temperatuur)", "waterstand nu (bv. Lobith)", "verwachte waterstand en getij (bv. Hoek van Holland)"] },
     api: {
       type: "REST (POST JSON), DD-API 2.0",
       basis: "https://ddapi20-waterwebservices.rijkswaterstaat.nl/ONLINEWAARNEMINGENSERVICES/OphalenWaarnemingen",
@@ -233,6 +235,7 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "Rijkswaterstaat",
     wat: "Geregistreerde verkeersongevallen: afloop (dodelijk, letsel, schade), aard, partijen, omstandigheden, plaats; per jaar.",
     trefwoorden: ["verkeersongevallen", "verkeersongeval", "ongevallen", "ongeluk", "ongelukken", "aanrijding", "bron", "verkeersveiligheid", "dodelijke ongevallen"],
+    skill: { naam: "rws", tools: "rws_*", voorbeelden: ["aantal geregistreerde ongevallen voor '<woorden>' (2022-2024, per gemeente, provincie of afloop)", "dodelijke ongevallen per provincie in 2024", "lijst van ongevallen in een gemeente (bv. Utrecht)"] },
     api: {
       type: "WFS 2.0 (GeoServer), CQL-filter",
       basis: "https://geo.rijkswaterstaat.nl/services/ogc/gdr/verkeersongevallen_nederland/ows",
@@ -437,9 +440,10 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "Nationaal Dataportaal Wegverkeer",
     wat: "Actuele en historische verkeersintensiteiten, snelheden, files, wegwerkzaamheden, matrixborden (DATEX II).",
     trefwoorden: ["verkeer", "files", "file", "verkeersintensiteit", "snelheid", "wegwerkzaamheden", "snelweg", "ndw", "datex"],
+    skill: { naam: "ndw", tools: "ndw_*", voorbeelden: ["verkeerssituatie nu voor '<woorden>' (files, ongevallen, wegwerkzaamheden)", "files op een weg (bv. A2)", "is een brug open (bv. bij Haarlem)"] },
     api: { type: "Bestanden (DATEX II XML, gz)", basis: "https://opendata.ndw.nu", docs: "https://docs.ndw.nu", sleutel: "geen" },
     geverifieerd: "live",
-    let: "Gebruik de ndw-tools: ndw_traffic_now (files, ongevallen en wegwerkzaamheden nu, per weg, provincie of plaats), ndw_bridge_openings (brugopeningen nu en gepland), ndw_raw (DATEX II-situaties). Intensiteiten, reistijden, matrixborden: de bestanden zelf. Verkeersongevallen per jaar: rws_accident_count; verkeersdoden: CBS.",
+    let: "Gebruik de ndw-tools: ndw_traffic_now (files, ongevallen en wegwerkzaamheden nu, per weg, provincie of plaats), ndw_bridge_openings (brugopeningen nu en gepland), ndw_matrix_signs (wat de matrixborden nu tonen), ndw_raw (DATEX II-situaties). Intensiteiten: de bestanden zelf; reistijden en geplande werkzaamheden: de CLI (dutch-data ndw travel-times, roadworks-planned). Verkeersongevallen per jaar: rws_accident_count; verkeersdoden: CBS.",
   },
   {
     id: "gemeenten",
