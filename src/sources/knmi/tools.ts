@@ -26,7 +26,7 @@ const stationsTool = defineTool({
     gebied: optStr("Only stations inside this area: 'provincie Limburg', 'gemeente Utrecht'.", { trim: true, min: 2 }),
     zoek: optStr("Part of a station name or its code.", { trim: true, min: 1 }),
     netwerk: optOneOf("weer (default) or neerslag: the rain gauges.", NETWORKS),
-    limit: optInt("Maximum stations.", { min: 1, max: 100 }),
+    limit: optInt("Maximum stations.", { min: 1, max: 700 }),
   }),
   readOnly: true,
   handler: (input) => knmiStations(input),

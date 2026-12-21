@@ -10,14 +10,14 @@ import type { Upstream } from "../../core/http/upstream.ts";
 import { addDays, daysInclusive } from "../../lib/dates.ts";
 import { round } from "../../lib/numbers.ts";
 import { boundRows } from "../../lib/output.ts";
-import { locate } from "../shared/pdok.ts";
 import { fetchRain, fetchRainEnd, knmiToday, RAIN_LAG_DAYS, rainUrl } from "./client.ts";
-import type { KnmiCsv } from "./csv.ts";
+import type { CsvRow, KnmiCsv } from "./csv.ts";
 import { historyOf } from "./history.ts";
 import { resolvePeriod, type Period } from "./period.ts";
 import { emptyGaugesError, ENOUGH, GAUGE_HINT, FIRST_RAIN_DAY, nearbyGauges, noGaugeError, RAIN_STATIONS, spanShare, type RainStation, type RankedGauge } from "./rain-stations.ts";
+import { locateForGauge } from "./rain-place.ts";
 import { checkChoice, stationCount, type StationArgs } from "./select.ts";
-import { describe, PDOK_CALLER, resolveStations } from "./stations.ts";
+import { describe, resolveStations } from "./stations.ts";
 import { addChunk, bucketCount, estimateBytes, newState, PERS, stationRows, widenPeriod, type Per } from "./summary.ts";
 
 export const RAIN_PERS = ["dag", ...PERS] as const;
@@ -35,10 +35,10 @@ type Row = Record<string, unknown>;
 const MAX_DAY_ROWS = 1_000;
 const MAX_ROW_BYTES = 200_000;
 /**
- * The endpoint answers a 200 HTML page ("De query geeft te veel resultaten terug") above about 100 000 rows (probed
- * 2026-12-21: 98 157 passed). The longest series of one gauge is ~65 000 days, so one gauge always fits.
+ * Gauge days per request. The endpoint answers a 200 HTML page ("De query geeft te veel resultaten terug") above about
+ * 100 000 rows (probed 2026-12-21: 98 157 passed), and it sends every row of gauge 733 (Ritthem) twice.
  */
-const MAX_REQUEST_ROWS = 90_000;
+const MAX_REQUEST_DAYS = 45_000;
 const CONCURRENCY = 2;
 const MAX_SKIPPED_LISTED = 4;
 
@@ -62,11 +62,20 @@ function checkSize(per: RainPer, p: Period, stations: number): void {
   if (est > MAX_ROW_BYTES) throw inputError(`about ${Math.round(est / 1000)} kB of rows is more than a call returns (max ${MAX_ROW_BYTES / 1000} kB)`, "Use per jaar or periode, fewer stations, or a shorter span.");
 }
 
-/** Station codes per request, so that stations × days stays under the endpoint's cap. */
-export function requestGroups(codes: readonly number[], days: number): number[][] {
-  const size = Math.max(1, Math.floor(MAX_REQUEST_ROWS / days));
-  const out: number[][] = [];
-  for (let i = 0; i < codes.length; i += size) out.push(codes.slice(i, i + size));
+export interface RainRequest extends Period {
+  codes: number[];
+}
+
+/** The requests for a period: several gauges together while their rows fit, else one gauge each, a very long period in parts. */
+export function rainRequests(codes: readonly number[], p: Period): RainRequest[] {
+  const out: RainRequest[] = [];
+  for (let van = p.van; van <= p.tot; ) {
+    const last = addDays(van, MAX_REQUEST_DAYS - 1);
+    const tot = last < p.tot ? last : p.tot;
+    const size = Math.max(1, Math.floor(MAX_REQUEST_DAYS / daysInclusive(van, tot)));
+    for (let i = 0; i < codes.length; i += size) out.push({ codes: codes.slice(i, i + size), van, tot });
+    van = addDays(tot, 1);
+  }
   return out;
 }
 
@@ -82,16 +91,28 @@ interface Fetched {
   notes: string[];
 }
 
-/** An answer split per station; every asked station is in it. */
-function splitSeries(codes: readonly number[], csv: KnmiCsv, into: Map<number, Series>): void {
-  // one column, RD, in the same tenths of mm as RH: named RH it goes through the arithmetic of knmi_summary
-  for (const c of codes) into.set(c, { csv: { ...csv, columns: ["RH"], rows: [] }, n: 0 });
-  for (const r of csv.rows) {
-    const s = into.get(r.stn);
-    if (!s) continue;
-    s.csv.rows.push(r);
-    if ((r.v[0] ?? null) !== null) s.n++;
+interface Answers {
+  csvs: KnmiCsv[];
+  answered: Set<number>;
+  refused: Map<number, UpstreamError>;
+}
+
+/** The answers split per station: one row per day, the one with a value when KNMI sends a day twice (733 Ritthem). */
+function seriesOf(a: Answers): Map<number, Series> {
+  const days = new Map<number, Map<string, CsvRow>>([...a.answered].map((c) => [c, new Map()]));
+  for (const csv of a.csvs) {
+    for (const r of csv.rows) {
+      const s = days.get(r.stn);
+      if (s && (s.get(r.datum)?.v[0] ?? null) === null) s.set(r.datum, r);
+    }
   }
+  const out = new Map<number, Series>();
+  for (const [code, byDay] of days) {
+    const rows = [...byDay.values()].sort((x, y) => (x.datum < y.datum ? -1 : 1));
+    // one column, RD, in the same tenths of mm as RH: named RH it goes through the arithmetic of knmi_summary
+    out.set(code, { csv: { stations: [], hourly: false, columns: ["RH"], rows }, n: rows.filter((r) => (r.v[0] ?? null) !== null).length });
+  }
+  return out;
 }
 
 /** KNMI answers a 500 for a whole request when it does not know one of its stations. */
@@ -99,29 +120,27 @@ function isRefusal(e: UpstreamError | SourceUnavailable): e is UpstreamError {
   return e instanceof UpstreamError && e.status === 500;
 }
 
-const fetchGroup = Effect.fn("knmi.rainGroup")(function* (codes: readonly number[], p: Period, out: Fetched): Effect.fn.Return<void, UpstreamError | SourceUnavailable, Upstream | Cache> {
-  const all = yield* Effect.result(fetchRain(codes, p.van, p.tot));
-  if (all._tag === "Success") return splitSeries(codes, all.success, out.series);
-  if (codes.length < 2 || !isRefusal(all.failure)) return yield* Effect.fail(all.failure);
-  // one by one: a gauge KNMI dropped since the seed was made must not take the others with it
-  let got = 0;
-  for (const c of codes) {
-    const one = yield* Effect.result(fetchRain([c], p.van, p.tot));
-    if (one._tag === "Success") {
-      splitSeries([c], one.success, out.series);
-      got++;
-    } else if (isRefusal(one.failure)) out.notes.push(`KNMI refused station ${c}: it may have been removed`);
-    else return yield* Effect.fail(one.failure);
+/** One request; when KNMI refuses it, each gauge alone, so that one it dropped does not take the others with it. */
+const fetchRequest = Effect.fn("knmi.rainRequest")(function* (q: RainRequest, out: Answers): Effect.fn.Return<void, UpstreamError | SourceUnavailable, Upstream | Cache> {
+  const got = yield* Effect.result(fetchRain(q.codes, q.van, q.tot));
+  if (got._tag === "Success") {
+    out.csvs.push(got.success);
+    for (const c of q.codes) out.answered.add(c);
+    return;
   }
-  if (got === 0) return yield* Effect.fail(all.failure);
+  const e = got.failure;
+  if (!isRefusal(e)) return yield* Effect.fail(e);
+  const [only] = q.codes;
+  if (q.codes.length === 1 && only !== undefined) out.refused.set(only, e);
+  else for (const c of q.codes) yield* fetchRequest({ ...q, codes: [c] }, out);
 });
 
 const fetchSeries = Effect.fn("knmi.rainSeries")(function* (codes: readonly number[], p: Period | null): Effect.fn.Return<Fetched, UpstreamError | SourceUnavailable, Upstream | Cache> {
-  const out: Fetched = { series: new Map(), notes: [] };
-  if (!p) return out;
-  const asked = requested(p);
-  yield* Effect.forEach(requestGroups(codes, daysInclusive(asked.van, asked.tot)), (g) => fetchGroup(g, asked, out), { concurrency: CONCURRENCY, discard: true });
-  return out;
+  const a: Answers = { csvs: [], answered: new Set(), refused: new Map() };
+  if (p) yield* Effect.forEach(rainRequests(codes, requested(p)), (q) => fetchRequest(q, a), { concurrency: CONCURRENCY, discard: true });
+  // no gauge answered, or one answered a part of its period only: an upstream failure, not a gauge that is gone
+  for (const [c, e] of a.refused) if (a.answered.size === 0 || a.answered.has(c)) return yield* Effect.fail(e);
+  return { series: seriesOf(a), notes: [...a.refused.keys()].map((c) => `KNMI refused station ${c}: it may have been removed`) };
 });
 
 /** No request for days before the first gauge. */
@@ -129,13 +148,21 @@ function requested(p: Period): Period {
   return p.van < FIRST_RAIN_DAY ? { van: FIRST_RAIN_DAY, tot: p.tot } : p;
 }
 
-/** The asked period cut at the newest day KNMI has published for the gauges; `data` null when it starts after that. */
-const publishedPeriod = Effect.fn("knmi.rainPublished")(function* (p: Period): Effect.fn.Return<{ data: Period | null; end: string }, UpstreamError | SourceUnavailable, Upstream | Cache> {
+interface Published {
+  /** The days that can have data; null when the asked period starts after them. */
+  data: Period | null;
+  /** The newest published day; null when KNMI published nothing in the whole lag window. */
+  end: string | null;
+}
+
+/** The asked period cut at the newest day KNMI has published for the gauges. */
+const publishedPeriod = Effect.fn("knmi.rainPublished")(function* (p: Period): Effect.fn.Return<Published, UpstreamError | SourceUnavailable, Upstream | Cache> {
   const settled = addDays(yield* knmiToday(), -RAIN_LAG_DAYS);
   if (p.tot <= settled) return { data: p, end: p.tot };
   const end = yield* fetchRainEnd();
-  if (p.van > end) return { data: null, end };
-  return { data: { van: p.van, tot: p.tot < end ? p.tot : end }, end };
+  const last = end ?? settled;
+  if (p.van > last) return { data: null, end };
+  return { data: { van: p.van, tot: p.tot < last ? p.tot : last }, end };
 });
 
 interface Picked extends Fetched {
@@ -158,27 +185,29 @@ export function chooseGauge(cands: readonly RankedGauge[], shareOf: (code: numbe
   return best;
 }
 
+/** Which nearer gauges were passed over: the fetched ones, also without any value, and others that existed for a part of the period. */
 function skippedNote(best: RankedGauge, others: readonly RankedGauge[], shareOf: (g: RankedGauge) => number): string[] {
-  const nearer = others.filter((g) => g.afstandKm < best.afstandKm && shareOf(g) > 0).sort((a, b) => a.afstandKm - b.afstandKm);
+  const nearer = others.filter((g) => g.afstandKm < best.afstandKm).sort((a, b) => a.afstandKm - b.afstandKm);
   if (!nearer.length) return [];
   const list = nearer.slice(0, MAX_SKIPPED_LISTED).map((g) => `${g.station.code} ${g.station.naam} (${g.afstandKm} km, ${Math.round(shareOf(g) * 100)}% of the days)`);
   return [`nearer gauges not used, too little data in this period: ${list.join("; ")}`];
 }
 
 const pickByPlace = Effect.fn("knmi.rainPlace")(function* (bij: string, asked: Period, data: Period | null): Effect.fn.Return<Picked, Fail, Upstream | Cache> {
-  const place = yield* locate(PDOK_CALLER, bij);
+  const place = yield* locateForGauge(bij);
   const today = yield* knmiToday();
   // nothing published yet: the nearest gauge that is open now
   const near = nearbyGauges(RAIN_STATIONS, place, data ?? { van: today, tot: today });
   const first = near.candidates[0];
   if (!first) return yield* Effect.fail(noGaugeError(bij, asked));
-  if (!data) return { stations: [first], codes: [], series: new Map(), notes: [], plaats: place.naam };
+  if (!data) return { stations: [first], codes: [], series: new Map(), notes: place.notes, plaats: place.naam };
   const codes = near.candidates.map((c) => c.station.code);
   const got = yield* fetchSeries(codes, data);
   const best = chooseGauge(near.candidates, (code) => share(got.series.get(code), data));
   if (!best) return yield* Effect.fail(emptyGaugesError(bij, near.candidates));
+  const others = [...near.candidates, ...near.skipped.filter((g) => spanShare(g.station, data) > 0)];
   const shareOf = (g: RankedGauge) => (codes.includes(g.station.code) ? share(got.series.get(g.station.code), data) : spanShare(g.station, data));
-  return { stations: [best], codes, series: got.series, notes: [...skippedNote(best, [...near.candidates, ...near.skipped], shareOf), ...got.notes], plaats: place.naam };
+  return { stations: [best], codes, series: got.series, notes: [...place.notes, ...skippedNote(best, others, shareOf), ...got.notes], plaats: place.naam };
 });
 
 /** The two networks reuse each other's numbers for other places: 260 is De Bilt in knmi_daily and Oudkarspel here. */
@@ -239,15 +268,16 @@ interface NoteIn {
   per: RainPer;
   asked: Period;
   data: Period | null;
-  /** Newest day that can have data. */
-  end: string;
+  /** Newest published day; null when there is none in the lag window. */
+  end: string | null;
   rows: number;
   shown: number;
 }
 
 function endNotes(i: NoteIn): string[] {
-  if (!i.data) return [`No data yet for this period: the gauges run to ${i.end}.`, LAG_NOTE];
-  return i.data.tot < i.asked.tot ? [`data tot ${i.end}`, LAG_NOTE] : [];
+  const until = i.end === null ? `KNMI published no gauge data in the last ${RAIN_LAG_DAYS} days` : `the gauges run to ${i.end}`;
+  if (!i.data) return [`No data yet for this period: ${until}.`, LAG_NOTE];
+  return i.data.tot < i.asked.tot ? [`data tot ${i.data.tot}: ${until}.`, LAG_NOTE] : [];
 }
 
 function notesOf(i: NoteIn): string[] {
@@ -265,8 +295,7 @@ function checkStart(p: Period): void {
 
 function urlsOf(codes: readonly number[], data: Period | null): string[] {
   if (!data || !codes.length) return [];
-  const p = requested(data);
-  return requestGroups(codes, daysInclusive(p.van, p.tot)).map((g) => rainUrl(g, p.van, p.tot));
+  return rainRequests(codes, requested(data)).map((q) => rainUrl(q.codes, q.van, q.tot));
 }
 
 export const knmiRain = Effect.fn("knmi.rain")(function* (input: RainInput): Effect.fn.Return<Record<string, unknown>, Fail, Upstream | Cache> {

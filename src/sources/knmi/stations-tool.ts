@@ -7,6 +7,7 @@ import { fold } from "../../lib/closest.ts";
 import { inPoly, nearest } from "../../lib/geo.ts";
 import { locate, locateArea, type Area, type Loc } from "../shared/pdok.ts";
 import { dailyUrl, knmiToday } from "./client.ts";
+import { locateForGauge } from "./rain-place.ts";
 import { RAIN_STATIONS, type RainStation } from "./rain-stations.ts";
 import { fetchStations, PDOK_CALLER, profilePeriod, rankStations, type Station } from "./stations.ts";
 import { PROFILE_VARS } from "./vars.ts";
@@ -84,7 +85,7 @@ function insideArea(s: RainStation, area: Area | null): boolean {
 /** The rain gauges, from the committed list: no request to KNMI. */
 const gaugeList = Effect.fn("knmi.gauges")(function* (input: StationsInput): Effect.fn.Return<Record<string, unknown>, Fail, Upstream | Cache> {
   const [area, place] = yield* Effect.all(
-    [input.gebied ? locateArea(PDOK_CALLER, input.gebied) : Effect.succeed(null), input.bij ? locate(PDOK_CALLER, input.bij) : Effect.succeed(null)],
+    [input.gebied ? locateArea(PDOK_CALLER, input.gebied) : Effect.succeed(null), input.bij ? locateForGauge(input.bij) : Effect.succeed(null)],
     { concurrency: 2 },
   );
   const named = RAIN_STATIONS.filter((s) => matches(s, input.zoek));
@@ -99,6 +100,7 @@ const gaugeList = Effect.fn("knmi.gauges")(function* (input: StationsInput): Eff
     bron: GAUGE_PAGE,
     notities: [
       "Rain gauges (daily rain only), codes for knmi_rain, not for knmi_daily. Positions are 1 km cell centres.",
+      ...(place?.notes ?? []),
       ...notesFor(pool, area, rows.length, shown.length),
       ...(unplaced ? [`${unplaced} closed gauges have no known position and are left out`] : []),
     ],

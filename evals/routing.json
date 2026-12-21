@@ -1179,6 +1179,7 @@
       "knmi_stations",
       "knmi_summary",
       "knmi_daily",
+      "knmi_rain",
       "rws_water_now"
     ]
   },

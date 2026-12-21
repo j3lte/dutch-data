@@ -82,6 +82,17 @@ export const cases: LiveCase[] = [
     },
   },
   {
+    // KNMI sends every row of 733 twice; its whole history is over the endpoint's row cap in one request
+    name: "rain: Ritthem (733) counts each day once, also over its whole history",
+    async run() {
+      const row = rows((await obj("knmi_rain", { stations: ["733"], van: "2024-07" })).rijen)[0];
+      assert(row?.rdSom === 112.8 && row.compleet === true, `row: ${JSON.stringify(row)}`);
+      const all = await obj("knmi_rain", { stations: ["733"], van: "1855", tot: "2024", per: "periode" });
+      const share = Number(rows(all.stations)[0]?.dekking);
+      assert(rows(all.rijen).length === 1 && share > 0.5 && share <= 1, `stations: ${JSON.stringify(all.stations)}`);
+    },
+  },
+  {
     name: "rain bij Valkenburg: a gauge within 10 km saw the July 2021 cloudburst",
     async run() {
       const r = await obj("knmi_rain", { bij: "Valkenburg aan de Geul", van: "2021-07-12", tot: "2021-07-16", per: "dag" });

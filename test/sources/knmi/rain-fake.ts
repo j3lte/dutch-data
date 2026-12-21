@@ -18,7 +18,9 @@ export function rainDay(_stn: number, datum: string): number {
   return Number(datum.slice(8, 10));
 }
 
-/** `stns=ALL` answers for two gauges, enough to tell the newest day. `unknown` codes answer a 500, as the service does. */
+/**
+ * `stns=ALL` answers for two gauges, enough to tell the newest day. `unknown` codes answer a 500, as the
+ * service does; it sends every row of 733 twice, as the service does too. */
 export function rainRoute(rain: Rain = rainDay, o: { end?: string; unknown?: readonly number[] } = {}): Route {
   const end = o.end ?? RAIN_END;
   const known = new Set(RAIN_STATIONS.map((s) => s.code));
@@ -29,14 +31,15 @@ export function rainRoute(rain: Rain = rainDay, o: { end?: string; unknown?: rea
     const stns = all ? [550, 666] : (q.get("stns") ?? "").split(":").map(Number);
     if (stns.some((s) => !known.has(s) || o.unknown?.includes(s))) return text("<html>Internal Server Error</html>", 500, "text/html");
     const out: string[] = [];
-    let days = 0;
     for (const s of stns) {
       for (let d = iso(q.get("start") ?? ""); d <= iso(q.get("end") ?? ""); d = addDays(d, 1)) {
-        days++;
         const v = d > end ? undefined : all ? 1 : rain(s, d);
-        if (v !== undefined) out.push(`${String(s).padStart(5)},${d.replaceAll("-", "")},${String(v ?? "").padStart(5)}`);
+        if (v === undefined) continue;
+        const line = `${String(s).padStart(5)},${d.replaceAll("-", "")},${String(v ?? "").padStart(5)}`;
+        out.push(line);
+        if (s === 733) out.push(line);
       }
     }
-    return days > 100_000 ? text(TOO_MANY, 200, "text/html") : text([HEADER, ...out].join("\n"));
+    return out.length > 100_000 ? text(TOO_MANY, 200, "text/html") : text([HEADER, ...out].join("\n"));
   };
 }

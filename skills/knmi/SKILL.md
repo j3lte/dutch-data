@@ -88,7 +88,8 @@ Connect the server:
   before. `knmi_daily` covers 00-24 UTC: never compare the two day by day.
 - KNMI publishes the gauges after validation, 3 to 5 weeks late. "No data yet" means use `knmi_daily`, and say so.
 - `bij` takes the nearest gauge with at least 90% of the days; the note names nearer ones that were passed over, with their
-  share. Check `dekking` and `compleet` before quoting a sum: a gap makes it too low.
+  share. For a town the distance is from an address near its centre: give an address or postcode when the exact spot
+  matters. Check `dekking` and `compleet` before quoting a sum: a gap makes it too low.
 - Positions are centres of 1 km cells; about half of the gauges, all closed, have none and are found by name
   or code only. So `bij` for a period long ago can miss a nearer closed gauge.
 

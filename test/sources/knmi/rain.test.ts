@@ -4,11 +4,11 @@ import { TestClock } from "effect/testing";
 import { ToolInputError } from "../../../src/core/errors.ts";
 import { rainUrl } from "../../../src/sources/knmi/client.ts";
 import { parseKnmiCsv } from "../../../src/sources/knmi/csv.ts";
-import { chooseGauge, requestGroups } from "../../../src/sources/knmi/rain.ts";
+import { chooseGauge, rainRequests } from "../../../src/sources/knmi/rain.ts";
 import { FIRST_RAIN_DAY, nearbyGauges, RAIN_STATIONS, spanShare, type RainStation, type RankedGauge } from "../../../src/sources/knmi/rain-stations.ts";
 import seed from "../../../src/sources/knmi/rain-stations.json" with { type: "json" };
 import { runDriven, text, world, type Route } from "../../support/effect.ts";
-import { pdok } from "../pdok/helpers.ts";
+import { docs, pdok } from "../pdok/helpers.ts";
 import { callE, knmiRoute, NOW, notes, rows } from "./fake.ts";
 import { fixtureText } from "./helpers.ts";
 import { rainRoute, TOO_MANY, type Rain } from "./rain-fake.ts";
@@ -67,18 +67,24 @@ describe("requests", () => {
     expect(csv.rows).toHaveLength(93);
     expect(csv.rows.find((r) => r.stn === 666)).toMatchObject({ datum: "2024-07-01", v: [33] });
   });
-  test("stations are split so that stations × days stays under the endpoint's cap; one gauge always goes", () => {
-    expect(requestGroups([1, 2, 3, 4, 5], 366)).toEqual([[1, 2, 3, 4, 5]]);
-    expect(requestGroups([1, 2, 3], 45_000)).toEqual([[1, 2], [3]]);
-    expect(requestGroups([1, 2], 64_000)).toEqual([[1], [2]]);
-    expect(requestGroups([1], 200_000)).toEqual([[1]]);
+  test("gauges and then the period are split so that a request stays at 45 000 gauge days", () => {
+    const year = { van: "2020-01-01", tot: "2020-12-31" };
+    expect(rainRequests([1, 2, 3, 4, 5], year)).toEqual([{ codes: [1, 2, 3, 4, 5], ...year }]);
+    const sixty = { van: "1961-01-01", tot: "2020-12-31" };
+    expect(rainRequests([1, 2, 3], sixty)).toEqual([{ codes: [1, 2], ...sixty }, { codes: [3], ...sixty }]);
+    const long = rainRequests([1, 2], { van: "1850-01-01", tot: "2020-12-31" });
+    expect(long.map((q) => [q.codes, q.van, q.tot])).toEqual([
+      [[1], "1850-01-01", "1973-03-16"],
+      [[2], "1850-01-01", "1973-03-16"],
+      [[1, 2], "1973-03-17", "2020-12-31"],
+    ]);
   });
   test("long series over two requests give the same rows as one gauge at a time", async () => {
     const both = await rain({ stations: ["550", "666"], van: "1951", tot: "2020", per: "periode" });
     const n = rainCalls().length;
     expect(n).toBeGreaterThanOrEqual(1);
     const three = await rain({ stations: ["550", "666", "973"], van: "1901", tot: "2020", per: "periode" });
-    expect(rainCalls().length).toBe(2);
+    expect(rainCalls().length).toBeGreaterThan(2);
     expect(rows(three)).toHaveLength(3);
     const one = await rain({ stations: ["550"], van: "1951", tot: "2020", per: "periode" });
     expect(rows(both)[0]).toEqual(rows(one)[0]);
@@ -106,6 +112,34 @@ describe("requests", () => {
       { route: rainRoute() },
     );
     expect(rainCalls().filter((u) => u.includes("stns=666"))).toHaveLength(2);
+  });
+});
+
+describe("a gauge that KNMI sends twice (733 Ritthem)", () => {
+  test("each day counts once: per dag, maand and kalendermaand", async () => {
+    const day = await rain({ stations: ["733"], van: "2024-07", per: "dag" });
+    expect(rows(day)).toHaveLength(31);
+    expect(notes(day)).not.toContain("no value");
+    const month = await rain({ stations: ["733"], van: "2024-07" });
+    expect(rows(month)[0]).toMatchObject({ compleet: true, rdSom: 49.6, rdOntbrekend: 0 });
+    const calendar = await rain({ stations: ["733"], van: "2023", tot: "2024", per: "kalendermaand" });
+    expect(rows(calendar)[6]).toMatchObject({ periode: "07", compleet: true, jaren: 2, rdSom: 49.6 });
+  });
+  test("duplicates do not hide a gap", async () => {
+    const r = await rain({ stations: ["733"], van: "2024-07", per: "dag" }, rainRoute((_s, d) => (d > "2024-07-20" ? undefined : 10)));
+    expect(rows(r)).toHaveLength(20);
+    expect(notes(r)).toContain("733: 11 of 31 days");
+  });
+  test("a day sent once empty and once with a value has the value", async () => {
+    const lines = ["  666,20240701,     ", "  666,20240701,   33", "  666,20240702,   10", "  666,20240702,     "];
+    const head = fixtureText("rain.csv").split("\n").filter((l) => l.startsWith("#"));
+    const r = await rain({ stations: ["666"], van: "2024-07-01", tot: "2024-07-02", per: "dag" }, (u) => (u.pathname.endsWith("/monv/reeksen") ? text([...head, ...lines].join("\n")) : undefined));
+    expect(rows(r).map((x) => x.RD)).toEqual([3.3, 1]);
+  });
+  test("its whole history stays under the endpoint's cap", async () => {
+    const r = await rain({ stations: ["733"], van: "1855", tot: "2025", per: "periode" }, rainRoute(() => 10));
+    expect(rows(r)[0]).toMatchObject({ compleet: true, rdSom: 62_457, rdOntbrekend: 0 });
+    expect(r.bron as string[]).toHaveLength(2);
   });
 });
 
@@ -157,9 +191,18 @@ describe("the end of the data", () => {
     const r = await rain({ stations: ["666"], van: "2026", per: "jaar" });
     expect(rows(r)[0]).toMatchObject({ periode: "2026", compleet: false, rdOntbrekend: 0 });
     expect(chosen(r)[0]?.dekking).toBe(1);
-    expect(notes(r)).toContain("data tot 2026-11-30");
+    expect(notes(r)).toContain("data tot 2026-11-30: the gauges run to 2026-11-30");
     expect(notes(r)).toContain("use knmi_daily");
     expect(r.bron).toEqual([rainUrl([666], "2026-01-01", "2026-11-30")]);
+  });
+  test("nothing published in the whole lag window: says so, without a made-up last day", async () => {
+    const route = rainRoute(undefined, { end: "2026-10-01" });
+    const all: Route = (u, c) => (u.searchParams.get("stns") === "ALL" ? text(fixtureText("rain.csv").split("\n").filter((l) => l.startsWith("#")).join("\n")) : route(u, c));
+    const later = await rain({ stations: ["666"], van: "2026-12-01", per: "dag" }, all);
+    expect(notes(later)).toContain("KNMI published no gauge data in the last 60 days");
+    expect(notes(later)).not.toContain("run to");
+    const year = await rain({ stations: ["666"], van: "2026", per: "jaar" }, all);
+    expect(notes(year)).toContain("data tot 2026-10-22: KNMI published no gauge data");
   });
   test("a gauge that stopped is missing days, not complete up to its own last day", async () => {
     const r = await rain({ stations: ["666"], van: "2026", per: "jaar" }, rainRoute((_s, d) => (d > "2026-03-31" ? undefined : 10)));
@@ -223,6 +266,35 @@ describe("knmi_rain with bij", () => {
     expect(notes(r)).toContain(`nearer gauges not used, too little data in this period: ${first} `);
     expect(notes(r)).toContain("32% of the days");
   });
+  test("a nearer gauge without any value is named too", async () => {
+    const first = near[0]?.station.code;
+    const r = await rain({ bij: DAM, van: "2024-07" }, rainRoute((s) => (s === first ? undefined : 10)));
+    expect(notes(r)).toContain(`${first} `);
+    expect(notes(r)).toContain(", 0% of the days");
+  });
+  test("a town: the address nearest its centre decides, because the centre can lie at sea", async () => {
+    const sea = { type: "woonplaats", weergavenaam: "Vlissingen, Vlissingen, Zeeland", centroide_ll: "POINT(3.44327971 51.4707676)", gemeentecode: "0718" };
+    const asked: URL[] = [];
+    const place: Route = (u) => {
+      if (u.hostname !== "api.pdok.nl") return undefined;
+      const fq = u.searchParams.get("fq") ?? "";
+      if (!fq.includes('woonplaatsnaam:"Vlissingen"')) return docs(sea);
+      asked.push(u);
+      return docs({ centroide_ll: "POINT(3.52741562 51.4631153)" });
+    };
+    const route = rainRoute();
+    const r = await rain({ bij: "Vlissingen", van: "2024-07" }, (u, c) => place(u, c) ?? route(u, c));
+    const want = nearbyGauges(RAIN_STATIONS, { lat: 51.4631153, lon: 3.52741562 }, { van: "2024-07-01", tot: "2024-07-31" }).candidates[0];
+    expect(chosen(r)[0]).toMatchObject({ code: want?.station.code as number, afstandKm: want?.afstandKm as number });
+    expect(chosen(r)[0]?.naam).not.toBe("Westkapelle");
+    expect(notes(r)).toContain("Give an address or postcode");
+    expect(asked).toHaveLength(1);
+    expect(asked[0]?.searchParams.get("fq")).toBe('type:adres AND gemeentecode:0718 AND woonplaatsnaam:"Vlissingen"');
+    expect(Number(asked[0]?.searchParams.get("lat"))).toBeCloseTo(51.4707676, 5);
+  });
+  test("an address needs no second lookup and gets no note", async () => {
+    expect(notes(await rain({ bij: DAM, van: "2024-07" }))).not.toContain("Give an address or postcode");
+  });
   test("all candidates empty: an input error that names them", async () => {
     const e = await failure({ bij: DAM, van: "2024-07" }, rainRoute(() => undefined));
     expect(e.message).toContain("none of the nearest KNMI rain gauges has values");
@@ -233,6 +305,23 @@ describe("knmi_rain with bij", () => {
     const r = await rain({ bij: DAM, van: "2024-07" }, rainRoute(undefined, { unknown: [gone] }));
     expect(chosen(r)[0]?.code).toBe(near[1]?.station.code as number);
     expect(notes(r)).toContain(`KNMI refused station ${gone}`);
+  });
+});
+
+describe("a gauge KNMI refuses, by station", () => {
+  test.each([["2020", "2020"], ["1860", "2020"]])("the others are answered, also over a long period (%s-%s)", async (van, tot) => {
+    const r = await rain({ stations: ["550", "666"], van, tot, per: "periode" }, rainRoute(undefined, { unknown: [666] }));
+    expect(rows(r).map((x) => x.station)).toEqual([550]);
+    expect(notes(r)).toContain("KNMI refused station 666");
+  });
+  test("refused for a part of the period only: a failure, not a partial sum", async () => {
+    const route = rainRoute();
+    const e = await failure({ stations: ["550"], van: "1860", tot: "2020", per: "periode" }, (u, c) => ((u.searchParams.get("start") ?? "") > "1900" ? text("x", 500) : route(u, c)));
+    expect(e.message).toBeTruthy();
+    expect(e.hint).toBe("");
+  });
+  test("the only gauge refused: a failure", async () => {
+    expect((await failure({ stations: ["666"], van: "2020" }, rainRoute(undefined, { unknown: [666] }))).hint).toBe("");
   });
 });
 

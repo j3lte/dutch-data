@@ -114,14 +114,14 @@ export const fetchRain = Effect.fn("knmi.fetchRain")(function* (stns: Stns, van:
 });
 
 /**
- * The newest day the network has values for: every gauge over the lag window, one request (~200 kB). One gauge's own
+ * The newest day the network has values for, null when there is none in the lag window: every gauge over the lag window, one request (~200 kB). One gauge's own
  * newest day cannot tell a gauge that stopped from days that are still to come. The window moves daily, so the key is fixed.
  */
 export const fetchRainEnd = Effect.fn("knmi.fetchRainEnd")(function* () {
   const today = yield* knmiToday();
   const from = addDays(today, -RAIN_LAG_DAYS);
   const csv = yield* fetchCsv(rainUrl("ALL", from, today), { ttlSeconds: 3 * HOUR_S, timeoutMs: CHUNK_TIMEOUT_MS, key: "rain-recent" });
-  let end = from;
-  for (const r of csv.rows) if (r.datum > end && (r.v[0] ?? null) !== null) end = r.datum;
+  let end: string | null = null;
+  for (const r of csv.rows) if ((end === null || r.datum > end) && (r.v[0] ?? null) !== null) end = r.datum;
   return end;
 });
