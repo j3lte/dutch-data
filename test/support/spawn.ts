@@ -30,6 +30,9 @@ const SIGNALS: Record<string, number> = { SIGINT: 2, SIGTERM: 15, SIGKILL: 9 };
 /** Path of the preload that sends every fetch of the child to a local fake upstream (env FAKE_UPSTREAM). */
 export const FAKE_UPSTREAM_PRELOAD = join(import.meta.dir, "fake-upstream-preload.ts");
 
+/** Path of the preload that makes the child start its index children through a recorder (env SPAWN_RECORDER). */
+export const SPAWN_RECORDER_PRELOAD = join(import.meta.dir, "spawn-recorder-preload.ts");
+
 /**
  * Start `main.ts <args>`; env is merged over the parent's minus LOG_LEVEL / OUTPUT_FORMAT, plus a temp CACHE_DIR.
  * `runtimeArgs` go before the script (e.g. `--preload <file>`).
