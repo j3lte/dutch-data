@@ -3,7 +3,7 @@ import { Effect } from "effect";
 import { TestClock } from "effect/testing";
 import { nowLookup, type NowResult } from "../../../src/sources/lucht/now.ts";
 import { runDriven, runDrivenExit, world, json } from "../../support/effect.ts";
-import { measurementsBody, NOW, nowRoute, SEED } from "./helpers.ts";
+import { END10, END11, measurementsBody, NOW, nowRoute, SEED } from "./helpers.ts";
 
 const call = (input: { stations?: string[]; bij?: string; aantal?: number }) =>
   Effect.gen(function* () {
@@ -23,7 +23,7 @@ describe("lucht_now", () => {
     ]);
     expect(r.achterstand).toEqual(["NL01493 O3: last 2026-12-20T11:00:00+01:00", "NL10636 PM10: no value in the window", "NL10636 PM25: no value in the window"]);
     expect(r.eenheid).toBe("µg/m³ (lki: index 1–11)");
-    expect(r.tijdNotitie).toBe("uurgemiddelde over het uur vóór tijd");
+    expect(r.tijdNotitie).toContain("end of the hour");
     expect(r.ongevalideerd).toContain("data.rivm.nl/data/luchtmeetnet/");
     expect(r.lkiNotitie).toContain("LKI");
     expect(r.bron).toBe("https://api.luchtmeetnet.nl/open_api/stations/<nummer>");
@@ -76,6 +76,23 @@ describe("lucht_now", () => {
     expect(r.stations[0]).toMatchObject({ NO2: 31.5, tijd: "2026-12-20T12:00:00+01:00" });
   });
 
+  test("an outage just after the hour changes is answered from the stale window of the hour before", async () => {
+    let down = false;
+    const { route } = nowRoute({ fail: () => down });
+    const r = await runDriven(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(Date.parse("2026-12-20T11:55:00Z"));
+        yield* nowLookup({ aantal: 3, stations: ["NL01493"] }, SEED);
+        // 12:05: the hour key of the first call is gone, the 10 minute TTL has run out
+        yield* TestClock.setTime(Date.parse("2026-12-20T12:05:00Z"));
+        down = true;
+        return yield* nowLookup({ aantal: 3, stations: ["NL01493"] }, SEED);
+      }),
+      { route },
+    );
+    expect(r.stations[0]).toMatchObject({ NO2: 31.5, tijd: "2026-12-20T12:00:00+01:00" });
+  });
+
   test("an upstream error with nothing cached fails", async () => {
     const { route } = nowRoute({ fail: () => true });
     const exit = await runDrivenExit(call({ stations: ["NL01493"] }), { route });
@@ -118,6 +135,14 @@ describe("lucht_now", () => {
     const { route } = nowRoute({ l: [["NL10636", 6, "2026-12-20T09:00:00+00:00"]] });
     const r: NowResult = await runDriven(call({ stations: ["NL10636"] }), { route });
     expect(r.stations[0]).toMatchObject({ lki: 6, klasse: "matig" });
+    expect(r.achterstand).toContain("NL10636 LKI: last 2026-12-20T10:00:00+01:00");
+  });
+
+  test("the LKI rounds up and no lag is noted when the LKI is of the hour of tijd", async () => {
+    const { route } = nowRoute({ l: [["NL01493", 3.2, END11], ["NL10636", 2.2, END10]] });
+    const r: NowResult = await runDriven(call({ stations: ["NL01493", "NL10636"] }), { route });
+    expect(r.stations.map((x) => x.lki)).toEqual([4, 3]);
+    expect(r.achterstand?.some((a) => a.includes("LKI"))).toBeFalsy();
   });
 });
 

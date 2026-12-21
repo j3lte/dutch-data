@@ -60,9 +60,9 @@ Each source's file has a budget. The budgets add up to 645 MB of stored bodies.
 | `rdw_vehicle`, `rdw_apk` lookups | 1 day | A stale copy may be at most 1 hour old: plate data can be tied to a person |
 | `rdw_fleet_count`, `rdw_parking` | 1 day | |
 | RDW reference lists (APK defect names, parking area managers) | 7 days | |
-| `lucht_stations` station list | 7 days | One request per list page; each new station's details 30 days (stale up to 30 days) |
-| `lucht_now` measurement and LKI windows | 10 minutes | One nationwide window per hour, shared by every caller; stale up to 3 hours. An empty answer is not stored |
-| `lucht_series` blocks | 1 day, current block 10 minutes | Fixed 7-day blocks: a block that ended more than a day ago keeps 1 day, the block with the current hour 10 minutes |
+| `lucht_stations` station list | 7 days | One request per list page; each new station's details 30 days (stale up to 30 days). A cached detail does not count against the 5 detail calls per call; a list that failed (seed only) is not kept in memory |
+| `lucht_now` measurement and LKI windows | 10 minutes | One nationwide window per kind (measurements, LKI) under one fixed key, shared by every caller; stale up to 3 hours, also across the change of the hour. An empty answer is not stored |
+| `lucht_series` blocks | 1 day, blocks ending within the last day: 10 minutes | Fixed 7-day blocks: a block that ended more than a day ago keeps 1 day; a block that ends within the last day, or has not ended yet, 10 minutes |
 | `lucht_forecast` | 30 minutes | Per point (4 decimals) and formula; stale up to 3 hours |
 | Wetten law text | no time limit | Part of the wetten index, bounded by size |
 

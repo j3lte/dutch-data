@@ -22,7 +22,7 @@ describe("lucht_forecast: schema", () => {
     expect(schema.required).toEqual(["plaats"]);
     expect(schema.properties.plaats?.description).toBeTruthy();
     for (const plaats of ["Dam 1, Amsterdam", "52.37,4.89", "3511AB"]) {
-      expect(((await run({ plaats })).uren as unknown[]).length).toBe(5);
+      expect(((await run({ plaats })).uren as unknown[]).length).toBe(4);
     }
   });
 
@@ -33,16 +33,17 @@ describe("lucht_forecast: schema", () => {
 });
 
 describe("lucht_forecast: output", () => {
-  test("rows per hour: ceil + klasse, 2-decimal model value, 1-decimal stoffen; stale rows dropped", async () => {
+  test("rows per hour: ceil + klasse, 2-decimal model value, 1-decimal stoffen; finished hours dropped", async () => {
     const r = await run({ plaats: "Dam 1, Amsterdam" });
     expect(r.eenheid).toBe("µg/m³");
     expect(r.bronvermelding).toBe("bron: www.luchtmeetnet.nl");
-    expect(r.notities).toEqual([expect.stringContaining("RIVM-model (OPS + TREDM, 125 m), geen meting")])
-    expect(r.tijdNotitie).toContain("~20 uur vooruit");
+    expect(r.notities).toEqual([expect.stringContaining("RIVM model (OPS + TREDM, 125 m grid), not a measurement")]);
+    expect(r.tijdNotitie).toContain("tijd = start of the hour");
     expect(r.lkiNotitie).toContain("LKI");
     expect(r.plaats).toMatchObject({ lat: expect.any(Number), lon: expect.any(Number) });
+    // now is 10:30 UTC: the stamp is the START of the hour, so 10:00 UTC (11:00 local) is the current hour and the
+    // 09:00 UTC row (its hour ended at 10:00) is dropped
     expect(r.uren).toEqual([
-      { tijd: "2099-12-21T10:00:00+01:00", lki: 4, lkiBerekend: 3.2, klasse: "matig", NO2: 20, O3: 41.2, PM10: 10, PM25: 5 },
       { tijd: "2099-12-21T11:00:00+01:00", lki: 4, lkiBerekend: 4, klasse: "matig", NO2: 25.6, O3: 35, PM10: 11.5, PM25: 6 },
       { tijd: "2099-12-21T12:00:00+01:00", lki: 5, lkiBerekend: 4.01, klasse: "matig", NO2: 31.3, O3: 30, PM10: 12.3, PM25: 6.1 },
       { tijd: "2099-12-21T13:00:00+01:00", lki: 7, lkiBerekend: 6.9, klasse: "onvoldoende", NO2: 40, O3: 28.5, PM10: 13.8, PM25: 7 },
@@ -81,14 +82,14 @@ describe("lucht_forecast: output", () => {
     const route = modelRoute((u) => (u.searchParams.get("formula") === "PM10" ? json({ data: [] }) : json(fixture(`concentrations-${u.searchParams.get("formula")}.json`))));
     const r = await run({ plaats: "Dam 1, Amsterdam" }, route);
     const rows = r.uren as Obj[];
-    expect(rows).toHaveLength(5);
+    expect(rows).toHaveLength(4);
     expect(rows.every((x) => x.PM10 === null && typeof x.NO2 === "number")).toBe(true);
   });
 
   test("renders as one tabular TOON block", async () => {
     const out = await runDriven(atNow(viaRunner(forecastTool, { plaats: "Dam 1, Amsterdam" }, "toon")), { route: modelRoute() });
     expect(out.isError).toBe(false);
-    expect(out.text).toContain("uren[5]{tijd,lki,lkiBerekend,klasse,NO2,O3,PM10,PM25}:");
+    expect(out.text).toContain("uren[4]{tijd,lki,lkiBerekend,klasse,NO2,O3,PM10,PM25}:");
   });
 });
 

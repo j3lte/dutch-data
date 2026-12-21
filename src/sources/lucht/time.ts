@@ -68,8 +68,3 @@ export function weekBlocks(a: number, b: number): Block[] {
 export function localDay(startMs: number): string {
   return dayAt(startMs);
 }
-
-/** 23, 24 or 25: the hours in a local day (the clocks change on the last Sunday of March and October). */
-export function hoursInLocalDay(day: string): number {
-  return (localMs(addDays(day, 1), "dag") - localMs(day, "dag")) / HOUR_MS;
-}

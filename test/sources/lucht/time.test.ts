@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { inPeriod, hoursInLocalDay, localDay, periodMs, weekBlocks, DAY_MS, HOUR_MS, WEEK_MS } from "../../../src/sources/lucht/time.ts";
+import { inPeriod, localDay, periodMs, weekBlocks, DAY_MS, HOUR_MS, WEEK_MS } from "../../../src/sources/lucht/time.ts";
 
 const NOW = Date.parse("2026-12-21T10:30:00Z");
 const utc = (s: string) => Date.parse(s);
@@ -88,7 +88,7 @@ describe("weekBlocks", () => {
   });
 });
 
-describe("localDay and hoursInLocalDay", () => {
+describe("localDay", () => {
   test.each([
     ["winter midnight", "2026-12-20T23:00:00Z", "2026-12-21"],
     ["just before local midnight", "2026-12-20T22:00:00Z", "2026-12-20"],
@@ -104,21 +104,11 @@ describe("localDay and hoursInLocalDay", () => {
 
   test.each([
     ["2026-12-20", 24],
-    ["2026-03-28", 24],
     ["2026-03-29", 23],
-    ["2026-03-30", 24],
-    ["2026-10-24", 24],
     ["2026-10-25", 25],
-    ["2026-10-26", 24],
-  ])("hoursInLocalDay %s", (day, n) => {
-    expect(hoursInLocalDay(day)).toBe(n);
-  });
-
-  test("the hours that start in a local day number hoursInLocalDay", () => {
-    for (const day of ["2026-03-29", "2026-10-25", "2026-12-20"]) {
-      let n = 0;
+  ])("the hours that start in local day %s number %d", (day, expected) => {
+    let n = 0;
       for (let s = utc("2026-03-27T00:00:00Z"); s < utc("2026-12-30T00:00:00Z"); s += HOUR_MS) if (localDay(s) === day) n++;
-      expect(n).toBe(hoursInLocalDay(day));
-    }
+    expect(n).toBe(expected);
   });
 });

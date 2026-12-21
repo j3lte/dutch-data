@@ -91,6 +91,9 @@ function hostBreakerKey(url: string): string {
 /**
  * Hosts with a documented request limit: a request by overheid_get shares the throttle of the source's own tools
  * (Luchtmeetnet: 100 requests per 5 minutes for the whole network), so both together stay inside it.
+ *
+ * A 302 from api.luchtmeetnet.nl to iq.luchtmeetnet.nl (a request spanning more than 7 days) is two HTTP hops that take
+ * one slot of the window. That is accepted: the window is 90 of the documented 100, which leaves room for them.
  */
 const HOST_THROTTLES: ReadonlyMap<string, ThrottleSpec> = new Map([
   ["api.luchtmeetnet.nl", LUCHT_THROTTLE],

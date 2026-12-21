@@ -1060,9 +1060,7 @@
     ],
     "eerste_tool": [
       "lucht_now",
-      "lucht_stations",
-      "overheid_route",
-      "overheid_get"
+      "lucht_stations"
     ]
   },
   {
@@ -1442,6 +1440,16 @@
     ],
     "eerste_tool": [
       "lucht_forecast"
+    ]
+  },
+  {
+    "id": "route-140",
+    "vraag": "Haal https://www.tenderned.nl/papi/tenderned-rs-tns/v2/publicaties?page=0&size=1 op en zeg hoeveel publicaties er in totaal zijn.",
+    "skills": [
+      "overheid-data"
+    ],
+    "eerste_tool": [
+      "overheid_get"
     ]
   }
 ]

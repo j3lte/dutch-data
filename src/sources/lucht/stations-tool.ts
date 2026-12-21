@@ -5,14 +5,13 @@
 import { Effect } from "effect";
 import { inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
 import { nearest } from "../../lib/geo.ts";
-import { locate, type PdokCaller } from "../shared/pdok.ts";
+import { locate } from "../shared/pdok.ts";
 import { allFormulas, normFormula } from "./components.ts";
 import { BASE } from "./client.ts";
+import { ATTRIBUTION, PDOK_CALLER } from "./notes.ts";
 import { findStations, loadStations, type Seed, type Station, type StationServices, type StationType } from "./stations.ts";
 
-export const PDOK_CALLER: PdokCaller = { source: "lucht", breakerKey: "lucht-pdok" };
 export const TYPES = ["verkeer", "stad", "regionaal", "industrie", "overig"] as const;
-export const ATTRIBUTION = "bron: www.luchtmeetnet.nl";
 export const STATION_URL = `${BASE}/stations/<nummer>`;
 
 export interface StationsInput {

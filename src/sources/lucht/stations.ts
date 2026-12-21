@@ -2,9 +2,9 @@
  * The Luchtmeetnet station index: the committed seed (number, name, coordinates, type, municipality, stoffen; made by
  * scripts/lucht-stations.ts) joined with the live list (5 pages of number + name). Coordinates need one
  * `/stations/{n}` call per station, and 103 of them would blow the network limit of 100 requests per 5 minutes, so
- * only numbers the seed does not know are looked up (at most 5 per call; the rest stay without coordinates and are
- * reported). Seed numbers missing from the live list are decommissioned and dropped. When the live list fails the seed
- * alone answers, with a note.
+ * only numbers the seed does not know are looked up (a cached detail is free; at most 5 uncached ones per call, the
+ * rest stay without coordinates, are reported and follow in a later call). Seed numbers missing from the live list are
+ * decommissioned and dropped. When the live list fails the seed alone answers, with a note, and is not kept in memory.
  */
 import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
@@ -124,29 +124,57 @@ function seedIndex(seed: Seed, why: string): StationIndex {
   return makeIndex(seed.stations.map(fromSeed), [`${why}; using the stations list of ${seed.checked}`]);
 }
 
+type DetailBody = { data: StationDetail };
+const detailRoute = (number: string) => ({ source: SOURCE, key: `station:${number}`, ttlSeconds: MONTH_S, valid: (v: DetailBody) => v.data !== undefined });
+
 const detail = Effect.fn("lucht.stationDetail")(function* (item: StationListItem): Effect.fn.Return<Station, StationErrors, Upstream> {
-  const d = yield* get<{ data: StationDetail }>(`/stations/${item.number}`, {}, { cache: { key: `station:${item.number}`, ttlSeconds: MONTH_S, valid: (v) => v.data !== undefined } });
+  const d = yield* get<DetailBody>(`/stations/${item.number}`, {}, { cache: detailRoute(item.number) });
   return fromDetail(item, d.data);
 });
 
-/** New numbers: the first MAX_DETAIL_CALLS get their detail, the others (and failed ones) stay bare, with a note. */
-const addNew = Effect.fn("lucht.addNewStations")(function* (fresh: StationListItem[]): Effect.fn.Return<{ stations: Station[]; notes: string[] }, never, Upstream> {
-  const look = fresh.slice(0, MAX_DETAIL_CALLS);
-  const rest = fresh.slice(MAX_DETAIL_CALLS);
-  const looked = yield* Effect.forEach(look, (item) => detail(item).pipe(Effect.catch(() => Effect.succeed(undefined))), { concurrency: 2 });
+const NOT_CACHED = { _tag: "NotCached" } as const;
+
+/**
+ * The cached detail of a station, or undefined. The Cache has no read-only call, so a fetch that always fails stands
+ * in: a fresh row answers, and the failure is no counted one, so nothing falls back to a stale row and nothing is stored.
+ */
+const cachedDetail = Effect.fn("lucht.cachedDetail")(function* (item: StationListItem): Effect.fn.Return<Station | undefined, never, Cache> {
+  const cache = yield* Cache;
+  const d = yield* cache.cached(detailRoute(item.number), Effect.fail(NOT_CACHED)).pipe(Effect.catch(() => Effect.succeed(undefined)));
+  return d === undefined ? undefined : fromDetail(item, d.data);
+});
+
+/**
+ * New numbers: those with a cached detail are free. Of the others the first MAX_DETAIL_CALLS get a detail call, so a
+ * cap met on one call does not keep the same stations first on the next; the rest, and failed ones, stay bare with a note.
+ */
+const addNew = Effect.fn("lucht.addNewStations")(function* (fresh: StationListItem[]): Effect.fn.Return<{ stations: Station[]; notes: string[] }, never, Upstream | Cache> {
+  const known = yield* Effect.forEach(fresh, cachedDetail, { concurrency: 4 });
   const stations: Station[] = [];
-  const bareNumbers = new Set(rest.map((r) => r.number));
+  const misses: StationListItem[] = [];
+  fresh.forEach((item, i) => {
+    const s = known[i];
+    if (s) stations.push(s);
+    else misses.push(item);
+  });
+  const look = misses.slice(0, MAX_DETAIL_CALLS);
+  const later = misses.slice(MAX_DETAIL_CALLS);
+  const looked = yield* Effect.forEach(look, (item) => detail(item).pipe(Effect.catch(() => Effect.succeed(undefined))), { concurrency: 2 });
+  const failed: StationListItem[] = [];
   look.forEach((item, i) => {
     const s = looked[i];
     if (s) stations.push(s);
-    else bareNumbers.add(item.number);
+    else failed.push(item);
   });
-  stations.push(...fresh.filter((f) => bareNumbers.has(f.number)).map(bare));
-  const notes = bareNumbers.size === 0 ? [] : [`stations ${[...bareNumbers].join(", ")} are new and have no coordinates or stoffen yet (looked up in a later call)`];
+  stations.push(...[...failed, ...later].map(bare));
+  const notes = [
+    ...(later.length > 0 ? [`stations ${later.map((l) => l.number).join(", ")} are new and have no coordinates or stoffen yet (at most ${MAX_DETAIL_CALLS} are looked up per call; the rest follow in later calls)`] : []),
+    ...(failed.length > 0 ? [`stations ${failed.map((l) => l.number).join(", ")} are new and their details could not be fetched (tried again in a later call)`] : []),
+  ];
   return { stations, notes };
 });
 
-const joinWithList = Effect.fn("lucht.joinStations")(function* (seed: Seed, list: StationListItem[]): Effect.fn.Return<StationIndex, never, Upstream> {
+const joinWithList = Effect.fn("lucht.joinStations")(function* (seed: Seed, list: StationListItem[]): Effect.fn.Return<StationIndex, never, Upstream | Cache> {
   const known = new Map(seed.stations.map((s) => [s.number, s]));
   const kept = list.flatMap((item) => {
     const s = known.get(item.number);
@@ -156,21 +184,28 @@ const joinWithList = Effect.fn("lucht.joinStations")(function* (seed: Seed, list
   return makeIndex([...kept, ...added.stations], added.notes);
 });
 
-const build = Effect.fn("lucht.buildStations")(function* (seed: Seed): Effect.fn.Return<StationIndex, never, Upstream | Cache> {
+/** The seed alone answers, but is not kept in memory: the next call tries the live list again. */
+interface SeedOnly {
+  readonly _tag: "SeedOnly";
+  readonly index: StationIndex;
+}
+
+const build = Effect.fn("lucht.buildStations")(function* (seed: Seed): Effect.fn.Return<StationIndex, SeedOnly, Upstream | Cache> {
   const cache = yield* Cache;
   const list = yield* cache
     .cached({ source: SOURCE, key: "stations:list", ttlSeconds: WEEK_S, staleSeconds: 30 * 86_400, valid: (l: StationListItem[]) => l.length > 0 }, pages<StationListItem>("/stations"))
     .pipe(Effect.catch((e) => Effect.succeed(e)));
-  if (!Array.isArray(list)) return seedIndex(seed, `the live station list is unavailable (${list._tag === "UpstreamError" ? list.message : "source unavailable"})`);
+  if (!Array.isArray(list)) return yield* Effect.fail<SeedOnly>({ _tag: "SeedOnly", index: seedIndex(seed, `the live station list is unavailable (${list._tag === "UpstreamError" ? list.message : "source unavailable"})`) });
   // an empty list is no list (the cache refuses to store it too): never an empty index
-  if (list.length === 0) return seedIndex(seed, "the live station list came back empty");
+  if (list.length === 0) return yield* Effect.fail<SeedOnly>({ _tag: "SeedOnly", index: seedIndex(seed, "the live station list came back empty") });
   return yield* joinWithList(seed, list);
 });
 
-/** The station index; kept in memory for an hour per process. `seed` is for tests. */
+/** The joined station index, kept in memory for an hour per process (a seed-only answer is not). `seed` is for tests. */
 export const loadStations = Effect.fn("lucht.loadStations")(function* (seed: Seed = SEED): Effect.fn.Return<StationIndex, never, StationServices> {
   const memo = yield* Memo;
-  return yield* memo.get("lucht:stations", MEMO_TTL_MS, build(seed));
+  // Memo keeps only successes, so a seed-only index leaves the build as a failure and is unwrapped here
+  return yield* memo.get("lucht:stations", MEMO_TTL_MS, build(seed)).pipe(Effect.catch((e: SeedOnly) => Effect.succeed(e.index)));
 });
 
 /** An exact station number (any case), else every station whose name or municipality contains `query` (folded). */

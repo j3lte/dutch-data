@@ -13,21 +13,20 @@ import { boolDefault, optNum, optStr, optStrList, type StrOptions } from "../../
 import { defineTool } from "../../core/tool.ts";
 import { amsterdamFormatter } from "../../lib/dates.ts";
 import { round } from "../../lib/numbers.ts";
-import { locate, type PdokCaller } from "../shared/pdok.ts";
+import { locate } from "../shared/pdok.ts";
 import { allFormulas, componentInfo, CORE, normFormula } from "./components.ts";
 import { pages, SOURCE, utcParam, type LkiItem, type Measurement } from "./client.ts";
 import { LKI_NOTE } from "./lki.ts";
+import { ATTRIBUTION, PDOK_CALLER, TIME_END_NOTE, UNVALIDATED } from "./notes.ts";
 import { loadStations, nearestStations, resolveStation, type Station, type StationIndex } from "./stations.ts";
 import { type Block, DAY_MS, HOUR_MS, inPeriod, localDay, MAX_DAYS, periodMs, weekBlocks } from "./time.ts";
 
-const PDOK: PdokCaller = { source: SOURCE, breakerKey: "lucht-pdok" };
 const WHEN: StrOptions = { pattern: /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/, message: "use YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time)" };
 /** Longest span that is still shown hour by hour. */
 const HOURLY_MAX_MS = 2 * DAY_MS;
 const BLOCK_CONCURRENCY = 2;
 const DAY_S = 86_400;
 const CURRENT_TTL_S = 600;
-const RIVM = "https://data.rivm.nl/data/luchtmeetnet/";
 
 /** One stored hour: [formula, value, end of the hour in epoch ms]. */
 type Stored = [string, number, number];
@@ -93,7 +92,7 @@ export function chooseStoffen(s: Station, asked: string[] | undefined): Chosen {
 const pickStation = Effect.fn("lucht.seriesStation")(function* (index: StationIndex, i: SeriesInput, asked: string[] | undefined): Effect.fn.Return<{ station: Station; afstandKm?: number }, SeriesErrors, Upstream | Cache> {
   if ((i.station === undefined) === (i.bij === undefined)) return yield* inputError("give exactly one of station and bij", "station: a number or name (lucht_stations finds them); bij: a place or address, then the nearest station that measures the stof is used.");
   if (i.station !== undefined) return { station: yield* fromPure(() => resolveStation(index, i.station as string)) };
-  const place = yield* locate(PDOK, i.bij as string);
+  const place = yield* locate(PDOK_CALLER, i.bij as string);
   const first = asked?.find((f) => f !== "LKI");
   const near = nearestStations(index, place, 1, (s) => (first ? s.stoffen.includes(first) : CORE.some((f) => s.stoffen.includes(f))));
   const [hit] = near;
@@ -141,6 +140,11 @@ const fetchBlock = Effect.fn("lucht.seriesBlock")(function* (station: string, t:
   const route = { source: SOURCE, key: blockKey(station, t), ttlSeconds: past ? DAY_S : CURRENT_TTL_S, ...(past ? {} : { valid: (v: Stored[]) => v.length > 0 }) };
   return yield* cache.cached(route, Effect.map(fetch, (rows) => trim(t.block, rows)));
 });
+
+/** The newest hour is published about an hour after it ends: when the period reaches now, the last hour expected ended one full hour ago. */
+export function expectedUpTo(b: number, now: number): number {
+  return b >= now ? Math.min(b, Math.floor(now / HOUR_MS) * HOUR_MS - HOUR_MS) : b;
+}
 
 /** The hours that ended in (a, b] as epoch ms of their end. */
 export function hourEnds(a: number, b: number): number[] {
@@ -253,8 +257,7 @@ function notes(index: StationIndex, c: Chosen, series: Series, hourly: boolean):
   return out;
 }
 
-const TIME_NOTE = "tijd = end of the hour in local time (Europe/Amsterdam): the value is the hourly mean over the hour before it; dag = the local day the hour started in. Negative values are real (measurement uncertainty).";
-const UNVALIDATED = `Unvalidated, provisional hourly values. Validated values and longer history: ${RIVM} (previous year, from 15 March).`;
+const TIME_NOTE = `${TIME_END_NOTE} dag = the local day the hour started in. Negative values are real (measurement uncertainty).`;
 
 function describe(station: Station, afstandKm: number | undefined) {
   return { nummer: station.nummer, naam: station.naam, gemeente: station.gemeente, type: station.type, lat: station.lat, lon: station.lon, ...(afstandKm === undefined ? {} : { afstandKm }) };
@@ -267,12 +270,15 @@ export const seriesRun = Effect.fn("lucht.series")(function* (i: SeriesInput): E
   const index = yield* loadStations();
   const { station, afstandKm } = yield* pickStation(index, i, asked);
   const chosen = yield* fromPure(() => chooseStoffen(station, asked));
+  // one threshold has one unit: it cannot apply to NO2 (µg/m³) and the LKI (index) alike
+  if (i.boven !== undefined && chosen.stoffen.length > 1) return yield* inputError(`boven applies to one stof, not ${chosen.stoffen.length} (${chosen.stoffen.join(", ")})`, "ask one stof per call when using boven");
   // nothing newer than now exists; the answer says up to where it covers
   const upTo = Math.min(b, now);
   const tasks = planTasks(weekBlocks(a, upTo), chosen);
   const rows = yield* Effect.forEach(tasks, (t) => fetchBlock(station.nummer, t, now), { concurrency: BLOCK_CONCURRENCY });
   const series = collect(rows, chosen.stoffen, a, upTo);
   const ends = hourEnds(a, upTo);
+  const expected = hourEnds(a, expectedUpTo(b, now));
   const iso = amsterdamFormatter();
   const hourly = upTo - a <= HOURLY_MAX_MS;
   const extra = notes(index, chosen, series, hourly);
@@ -281,14 +287,14 @@ export const seriesRun = Effect.fn("lucht.series")(function* (i: SeriesInput): E
     station: describe(station, afstandKm),
     periode: { van: iso(a), tot: iso(upTo) },
     eenheden: Object.fromEntries(chosen.stoffen.map((f) => [f, componentInfo(f)?.eenheid ?? null])),
-    ...(hourly ? { uren: hourlyRows(ends, series, chosen.stoffen, iso) } : { dagen: dailyRows(ends, series, chosen.stoffen) }),
-    ...(stats ? { samenvatting: summaryRows(ends, series, chosen.stoffen, iso, i.boven) } : {}),
+    ...(hourly ? { uren: hourlyRows(ends, series, chosen.stoffen, iso) } : { dagen: dailyRows(expected, series, chosen.stoffen) }),
+    ...(stats ? { samenvatting: summaryRows(expected, series, chosen.stoffen, iso, i.boven) } : {}),
     tijdNotitie: TIME_NOTE,
     ongevalideerd: UNVALIDATED,
     ...(chosen.lki ? { lkiNotitie: LKI_NOTE } : {}),
     ...(extra.length > 0 ? { notities: extra } : {}),
     bron: `https://api.luchtmeetnet.nl/open_api/stations/${station.nummer}`,
-    bronvermelding: "bron: www.luchtmeetnet.nl",
+    bronvermelding: ATTRIBUTION,
   };
 });
 
@@ -306,7 +312,7 @@ export const seriesTool = defineTool({
     van: optStr("Start, local: YYYY-MM-DD or YYYY-MM-DDTHH:MM (default 24 h before tot).", WHEN),
     tot: optStr("End, local; a plain date includes that day (default now). At most 31 days after van.", WHEN),
     samenvatting: boolDefault("Add per stof min, max (with time), mean, hours present and missing.", false),
-    boven: optNum("Threshold: add the number of hours above it per stof (implies samenvatting)."),
+    boven: optNum("Threshold in the stof's unit (one stof only): add the number of hours above it (implies samenvatting)."),
   }),
   readOnly: true,
   positional: ["station"],

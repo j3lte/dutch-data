@@ -1,8 +1,11 @@
 /**
  * lucht_now: the latest hourly NO2, PM10, PM2.5 and O3 and the LKI at named stations or the stations nearest to a
  * place. Two nationwide requests serve every call and every caller (the network limit is 100 per 5 minutes): the
- * measurements of the last 3 hours and the LKI of the last 2, each cached under a key of the window's hour and stored
- * trimmed to what this tool reads. An empty answer is returned but never stored, so it cannot replace the stale row.
+ * measurements of the last 3 hours and the LKI of the last 2, each cached under one fixed key (not one per hour, so an
+ * outage just after hh:00 is still answered from the previous hour's row, up to 3 hours old) and stored trimmed to what
+ * this tool reads. An empty answer is returned but never stored, so it cannot replace the stale row. `valid` can only
+ * test the value itself (it also runs on the stale row, whose stamps are old by then), so freshness is the TTL's job:
+ * the window always ends at the fetch time.
  */
 import { Clock, Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
@@ -14,7 +17,8 @@ import { pages, SOURCE, utcParam, type LkiItem, type Measurement } from "./clien
 import { CORE } from "./components.ts";
 import { lkiKlasse, LKI_NOTE, type LkiKlasse } from "./lki.ts";
 import { loadStations, resolveStation, type Seed, type Station, type StationServices } from "./stations.ts";
-import { ATTRIBUTION, PDOK_CALLER, STATION_URL } from "./stations-tool.ts";
+import { ATTRIBUTION, PDOK_CALLER, TIME_END_NOTE, UNVALIDATED } from "./notes.ts";
+import { STATION_URL } from "./stations-tool.ts";
 import { HOUR_MS } from "./time.ts";
 
 const MEASUREMENT_HOURS = 3;
@@ -27,10 +31,7 @@ export type MRow = [string, string, number, number];
 /** [station, LKI, end of the hour (epoch ms)] */
 export type LRow = [string, number, number];
 
-export const TIJD_NOTITIE = "uurgemiddelde over het uur vóór tijd";
 export const EENHEID = "µg/m³ (lki: index 1–11)";
-export const ONGEVALIDEERD =
-  "Ongevalideerd/voorlopig; definitieve gevalideerde uurwaarden: data.rivm.nl/data/luchtmeetnet/ (voorgaand jaar, vanaf 15 maart).";
 
 const CORE_SET: ReadonlySet<string> = new Set(CORE);
 
@@ -93,11 +94,11 @@ function windows(nowMs: number): Fetched {
   return Effect.gen(function* () {
     const cache = yield* Cache;
     const measurements = cache.cached(
-      { source: SOURCE, key: `now:measurements:${hour}`, ttlSeconds: TTL_S, staleSeconds: STALE_S, valid: (v: MRow[]) => v.length > 0 },
+      { source: SOURCE, key: "now:measurements", ttlSeconds: TTL_S, staleSeconds: STALE_S, valid: (v: MRow[]) => v.length > 0 },
       pages<Measurement>("/measurements", { start: utcParam(hour - MEASUREMENT_HOURS * HOUR_MS), end: utcParam(nowMs) }).pipe(Effect.map(trimMeasurements)),
     );
     const lki = cache.cached(
-      { source: SOURCE, key: `now:lki:${hour}`, ttlSeconds: TTL_S, staleSeconds: STALE_S, valid: (v: LRow[]) => v.length > 0 },
+      { source: SOURCE, key: "now:lki", ttlSeconds: TTL_S, staleSeconds: STALE_S, valid: (v: LRow[]) => v.length > 0 },
       pages<LkiItem>("/lki", { start: utcParam(hour - LKI_HOURS * HOUR_MS), end: utcParam(nowMs) }).pipe(Effect.map(trimLki)),
     );
     const [m, l] = yield* Effect.all([measurements, lki], { concurrency: 2 });
@@ -138,10 +139,12 @@ function buildRow(s: Station, afstandKm: number | null, mine: readonly MRow[], l
   }
   const sameHour = lki.find((r) => r[2] === tijd);
   const newest = lki.reduce<LRow | undefined>((best, r) => (best === undefined || r[2] > best[2] ? r : best), undefined);
-  const value = (sameHour ?? newest)?.[1];
-  if (value !== undefined) {
-    row.lki = Math.round(value);
+  const used = sameHour ?? newest;
+  if (used !== undefined) {
+    // the LKI rule rounds up (the API's values are whole numbers anyway)
+    row.lki = Math.ceil(used[1]);
     row.klasse = lkiKlasse(row.lki);
+    if (used[2] !== tijd) lag.push(`${s.nummer} LKI: last ${amsterdamIso(used[2])}`);
   }
   return { row, lag };
 }
@@ -179,9 +182,9 @@ export const nowLookup = Effect.fn("lucht.now")(function* (input: NowInput, seed
   const lag = built.flatMap((b) => b.lag);
   return {
     eenheid: EENHEID,
-    tijdNotitie: TIJD_NOTITIE,
+    tijdNotitie: TIME_END_NOTE,
     lkiNotitie: LKI_NOTE,
-    ongevalideerd: ONGEVALIDEERD,
+    ongevalideerd: UNVALIDATED,
     ...(lag.length > 0 ? { achterstand: lag } : {}),
     ...(notities.length > 0 ? { notities } : {}),
     stations: built.map((b) => b.row),

@@ -1,8 +1,12 @@
 /**
  * lucht_forecast: the RIVM model (OPS + TREDM, 125 m grid) at a point for the current hour and about 20 hours ahead.
  * Five `/concentrations` answers (LKI, NO2, O3, PM10, PM25), one per formula, joined per hour. A model value is not
- * a measurement. Some answers start with stale rows from earlier days (seen for O3): rows older than the current
- * hour minus one are dropped.
+ * a measurement. Some answers start with stale rows from earlier days (seen for O3): rows whose hour has fully passed
+ * are dropped.
+ *
+ * The stamp is the START of the model hour. Unlike a measurement (stamped with the end of its hour, see time.ts), a
+ * concentration's first row is the current, not yet finished hour: probed 2026-12-21 at 17:46 UTC (twice, 2 s apart),
+ * `/concentrations?formula=NO2&latitude=51.9244&longitude=4.4777` began at 17:00+00:00 and went on with 18:00, 19:00.
  */
 import { Clock, Effect, Schema } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
@@ -12,12 +16,12 @@ import { str } from "../../core/schema.ts";
 import { defineTool } from "../../core/tool.ts";
 import { amsterdamFormatter } from "../../lib/dates.ts";
 import { round } from "../../lib/numbers.ts";
-import { locate, type PdokCaller } from "../shared/pdok.ts";
+import { locate } from "../shared/pdok.ts";
 import { get, SOURCE, type Concentration } from "./client.ts";
 import { LKI_NOTE, lkiKlasse } from "./lki.ts";
+import { ATTRIBUTION, PDOK_CALLER, TIME_START_NOTE } from "./notes.ts";
 import { HOUR_MS } from "./time.ts";
 
-const PDOK: PdokCaller = { source: SOURCE, breakerKey: "lucht-pdok" };
 const FORMULAS = ["LKI", "NO2", "O3", "PM10", "PM25"] as const;
 const TTL_S = 1_800;
 const STALE_S = 10_800;
@@ -37,9 +41,9 @@ const fetchOne = Effect.fn("lucht.forecastFormula")(function* (formula: string, 
   return yield* cache.cached(route, fetch);
 });
 
-/** Hours before the current one that are still shown. */
+/** The first row kept: the hour that has not fully passed (stamp = its start), i.e. the current one. */
 export function cutoff(now: number): number {
-  return Math.floor(now / HOUR_MS) * HOUR_MS - HOUR_MS;
+  return Math.floor(now / HOUR_MS) * HOUR_MS;
 }
 
 type Model = Map<string, Map<number, number>>;
@@ -72,7 +76,7 @@ export function forecastRows(model: Model, iso: (ms: number) => string): object[
 }
 
 export const forecastRun = Effect.fn("lucht.forecast")(function* (plaats: string): Effect.fn.Return<object, ForecastErrors, Upstream | Cache> {
-  const place = yield* locate(PDOK, plaats);
+  const place = yield* locate(PDOK_CALLER, plaats);
   // 4 decimals (about 10 m) is finer than the 125 m model grid and keeps nearby callers on one cached answer
   const lat = round(place.lat, 4);
   const lon = round(place.lon, 4);
@@ -85,11 +89,11 @@ export const forecastRun = Effect.fn("lucht.forecast")(function* (plaats: string
     plaats: { naam: place.naam, lat, lon },
     eenheid: "µg/m³",
     uren: rows,
-    tijdNotitie: "tijd = lokale tijd (Europe/Amsterdam) van het uur; ~20 uur vooruit",
-    notities: ["berekend met het RIVM-model (OPS + TREDM, 125 m), geen meting"],
+    tijdNotitie: `${TIME_START_NOTE} About 20 hours ahead.`,
+    notities: ["calculated with the RIVM model (OPS + TREDM, 125 m grid), not a measurement"],
     lkiNotitie: LKI_NOTE,
     bron: `https://api.luchtmeetnet.nl/open_api/concentrations?formula=LKI&latitude=${lat}&longitude=${lon}`,
-    bronvermelding: "bron: www.luchtmeetnet.nl",
+    bronvermelding: ATTRIBUTION,
   };
 });
 

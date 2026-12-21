@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { drive, json, runDriven, testSession, world, type Route } from "../../support/effect.ts";
 import { inputJsonSchema } from "../../../src/core/schema.ts";
 import { blockKey, chooseStoffen, expectedPerDay, hourEnds, parseStoffen, planTasks, seriesTool, statOf } from "../../../src/sources/lucht/series.ts";
-import { DAY_MS, hoursInLocalDay, weekBlocks } from "../../../src/sources/lucht/time.ts";
+import { DAY_MS, weekBlocks } from "../../../src/sources/lucht/time.ts";
 import { loadStations } from "../../../src/sources/lucht/stations.ts";
 import { locatieserver } from "../pdok/helpers.ts";
 import { atNow, callE, type Gen, HOUR, luchtRoute, NOW, type Obj, viaRunner } from "./call.ts";
@@ -23,7 +23,7 @@ describe("lucht_series: schema", () => {
       { station: "NL49014" },
       { station: "Vondelpark", stoffen: ["NO2", "PM2.5"], van: "2026-12-01", tot: "2026-12-07" },
       { bij: "Dam 1, Amsterdam", stoffen: ["ozon"], van: "2026-12-10T08:00", tot: "2026-12-10T20:00", samenvatting: true },
-      { station: "NL49014", boven: 25 },
+      { station: "NL49014", stoffen: ["NO2"], boven: 25 },
     ];
     for (const input of examples) expect(await run(input).then((r) => r.station)).toBeDefined();
   });
@@ -152,7 +152,6 @@ describe("lucht_series: daily", () => {
     const d = rows(r, "dagen");
     expect(d.map((x) => x.verwacht)).toEqual([...expected]);
     expect(d.map((x) => x.n)).toEqual([...expected]);
-    expect(d.map((x) => hoursInLocalDay(x.dag as string))).toEqual([...expected]);
     expect(r.uren).toBeUndefined();
     expect(d[0]).toEqual({ stof: "NO2", dag: van, min: 10, gem: 10, max: 10, n: expected[0], verwacht: expected[0] });
   });
@@ -272,6 +271,26 @@ describe("lucht_series: summary", () => {
     expect(s[0]).not.toHaveProperty("uurBoven");
     expect(s[0]).toMatchObject({ n: 69, ontbrekend: 3, min: -1.5 });
     expect(rows(r, "dagen")).toHaveLength(3);
+  });
+
+  test("boven with more than one stof is refused: one threshold has one unit", async () => {
+    for (const stoffen of [["NO2", "PM10"], undefined]) {
+      const out = await runDriven(atNow(viaRunner(seriesTool, { station: VONDEL, boven: 20, ...(stoffen ? { stoffen } : {}) })), { route: route() });
+      expect(out.isError).toBe(true);
+      expect(out.text).toContain("ask one stof per call when using boven");
+    }
+    expect(inputJsonSchema(seriesTool.parameters)).toMatchObject({ properties: { boven: { description: expect.stringContaining("in the stof's unit") } } });
+  });
+
+  test("a period that reaches now does not count the not yet published newest hour as missing", async () => {
+    // NOW is 10:30 UTC: the hour ending at 10:00 is not published yet (about an hour of lag); everything up to 09:00 is
+    const late: Gen = { formulas: ["NO2"], value: (_f, e) => (e > utc("2099-12-21T09:00:00Z") ? null : 5) };
+    const r = await run({ station: VONDEL, stoffen: ["NO2"], samenvatting: true }, late);
+    expect(rows(r, "samenvatting")[0]).toMatchObject({ n: 23, ontbrekend: 0 });
+    expect(rows(r)).toHaveLength(24);
+    // a period that ended in the past is complete: the newest hour counts
+    const past = await run({ station: VONDEL, stoffen: ["NO2"], samenvatting: true, van: "2099-12-20", tot: "2099-12-20" }, { formulas: ["NO2"], value: () => null });
+    expect(rows(past, "samenvatting")[0]).toMatchObject({ n: 0, ontbrekend: 24 });
   });
 
   test("equal extremes keep the earliest hour", () => {

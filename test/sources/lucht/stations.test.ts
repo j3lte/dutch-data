@@ -2,8 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { findStations, loadStations, nearestStations, resolveStation, stationType, type Seed, type StationIndex } from "../../../src/sources/lucht/stations.ts";
 import seedFile from "../../../src/sources/lucht/stations-seed.json" with { type: "json" };
-import { json, runTest, runTestExit, world, type Route } from "../../support/effect.ts";
-import { SEED, stationsRoute } from "./helpers.ts";
+import { TestClock } from "effect/testing";
+import { json, runDriven, runTest, runTestExit, world, type Route } from "../../support/effect.ts";
+import { NOW, SEED, stationsRoute } from "./helpers.ts";
 
 const load = (route: Route, seed: Seed = SEED) => runTest(loadStations(seed), { route });
 
@@ -51,6 +52,35 @@ describe("loadStations", () => {
     expect(index.notes[0]).toContain("NL20005, NL20006, NL20007");
   });
 
+  test("cached details do not count against the cap: 7 new numbers are all looked up over two calls", async () => {
+    const extra = Array.from({ length: 7 }, (_, i) => ({ number: `NL2000${i}`, location: `Extra ${i}` }));
+    const route: Route = (u, c) => {
+      if (u.pathname === "/open_api/stations") return json({ pagination: { first_page: 1, prev_page: 1, current_page: 1, last_page: 1, next_page: 1, page_list: [1] }, data: [{ number: "NL01491", location: "Overschie-A13" }, ...extra] });
+      const n = /^\/open_api\/stations\/(NL\d+)$/.exec(u.pathname)?.[1];
+      return n ? json({ data: { type: "Traffic", components: ["NO2"], geometry: { coordinates: [5, 52] }, municipality: "Utrecht", location: `Extra ${n}` } }) : stationsRoute()(u, c);
+    };
+    const detailPaths = () => world().calls.map((c) => new URL(c.url).pathname).filter((p) => p.startsWith("/open_api/stations/"));
+    const out = await runDriven(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(NOW);
+        const first = yield* loadStations(SEED);
+        const firstCalls = detailPaths().length;
+        // the index is kept in memory for an hour; the list (7 days) and the details (30 days) stay cached
+        yield* TestClock.adjust("61 minutes");
+        const second = yield* loadStations(SEED);
+        return { first, second, firstCalls };
+      }),
+      { route },
+    );
+    expect(out.firstCalls).toBe(5);
+    expect(out.first.stations.filter((s) => s.lat === null).map((s) => s.nummer)).toEqual(["NL20005", "NL20006"]);
+    expect(out.first.notes[0]).toContain("NL20005, NL20006");
+    expect(detailPaths()).toHaveLength(7);
+    expect(new Set(detailPaths()).size).toBe(7);
+    expect(out.second.stations.filter((s) => s.lat === null)).toEqual([]);
+    expect(out.second.notes).toEqual([]);
+  });
+
   test("a failing detail call keeps that station bare and notes it", async () => {
     const route: Route = (u, c) => (u.pathname === "/open_api/stations/NL10938" ? new Response("boom", { status: 404 }) : stationsRoute()(u, c));
     const index = await load(route);
@@ -65,6 +95,26 @@ describe("loadStations", () => {
     expect(index.notes).toHaveLength(1);
     expect(index.notes[0]).toContain("unavailable");
     expect(index.notes[0]).toContain("2026-12-21");
+  });
+
+  test("a seed-only index is not kept in memory: the next call asks the list again", async () => {
+    let down = true;
+    const base = stationsRoute();
+    const route: Route = (u, c) => (down && u.pathname === "/open_api/stations" ? new Response("down", { status: 404 }) : base(u, c));
+    const out = await runDriven(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(NOW);
+        const a = yield* loadStations(SEED);
+        down = false;
+        const b = yield* loadStations(SEED);
+        return { a, b };
+      }),
+      { route },
+    );
+    expect(out.a.notes[0]).toContain("unavailable");
+    expect(out.b.notes).toEqual([]);
+    expect(out.b.byNumber.has("NL10938")).toBe(true);
+    expect(out.b.byNumber.has("NL99999")).toBe(false);
   });
 
   test("the list is cached: a later process-less call reads it from the cache; the index is kept in memory", async () => {

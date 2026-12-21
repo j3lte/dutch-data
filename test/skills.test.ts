@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import { FALLBACK_HEADING, REQUIRES_HEADING } from "../scripts/skill-requires.ts";
+import { FALLBACK_HEADING, REQUIRES_HEADING, withRequires } from "../scripts/skill-requires.ts";
 import { sources } from "../src/app/registry.ts";
 
 const skillsDir = join(import.meta.dirname, "..", "skills");
@@ -233,5 +233,17 @@ describe.each(skills)("skill %s", (name) => {
       .filter((f) => f.startsWith(refsDir + sep) && !isReached(f, root, files, dirs))
       .map((f) => relative(repoRoot, f));
     expect(orphans).toEqual([]);
+  });
+});
+
+describe("withRequires", () => {
+  test.each(["rdw", "luchtmeetnet"])("keeps the own step 2 of %s: running it again changes nothing", (name) => {
+    const text = readFileSync(join(skillsDir, name, "SKILL.md"), "utf8");
+    expect(withRequires(text)).toBe(text);
+  });
+
+  test("a skill with the standard block is unchanged", () => {
+    const cbs = readFileSync(join(skillsDir, "cbs-data", "SKILL.md"), "utf8");
+    expect(withRequires(cbs)).toBe(cbs);
   });
 });

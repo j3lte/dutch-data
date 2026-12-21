@@ -34,7 +34,16 @@ Connect the server:
 - Setup per client: https://github.com/j3lte/dutch-data/blob/main/docs/clients.md
 `;
 
-/** The skill text with the block inserted before the first "## " heading (replacing an existing block). */
+/** The standard step 2 of the block (an item that runs up to step 3). */
+const STEP2 = /^2\. [\s\S]*?(?=^3\. )/m;
+
+/** A skill's own step 2 (sources without a raw tool name their fallback there), when it differs from the standard one. */
+function ownStep2(existing: string): string | undefined {
+  const own = STEP2.exec(existing)?.[0];
+  return own !== undefined && own !== STEP2.exec(REQUIRES_BLOCK)?.[0] ? own : undefined;
+}
+
+/** The skill text with the block inserted before the first "## " heading (replacing an existing block; its own step 2 stays). */
 export function withRequires(text: string): string {
   let heading = REQUIRES_HEADING;
   let start = text.indexOf(heading);
@@ -45,7 +54,9 @@ export function withRequires(text: string): string {
   }
   if (start >= 0) {
     const next = text.indexOf("\n## ", start + heading.length);
-    return `${text.slice(0, start)}${REQUIRES_BLOCK}${next >= 0 ? text.slice(next) : ""}`;
+    const step2 = ownStep2(text.slice(start, next >= 0 ? next : undefined));
+    const block = step2 === undefined ? REQUIRES_BLOCK : REQUIRES_BLOCK.replace(STEP2, () => step2);
+    return `${text.slice(0, start)}${block}${next >= 0 ? text.slice(next) : ""}`;
   }
   const first = text.search(/^## /m);
   if (first < 0) return `${text.trimEnd()}\n\n${REQUIRES_BLOCK}`;
