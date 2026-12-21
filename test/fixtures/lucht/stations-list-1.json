@@ -1,0 +1,8 @@
+{
+  "pagination": { "first_page": 1, "prev_page": 1, "current_page": 1, "last_page": 2, "next_page": 2, "page_list": [1, 2] },
+  "data": [
+    { "number": "NL01491", "location": "Overschie-A13" },
+    { "number": "NL01493", "location": "Rotterdam-Zwartewaalstraat" },
+    { "number": "NL10404", "location": "Zegveld-Oude Meije" }
+  ]
+}

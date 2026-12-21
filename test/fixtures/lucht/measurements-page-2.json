@@ -1,0 +1,6 @@
+{
+  "pagination": { "first_page": 1, "prev_page": 1, "current_page": 2, "last_page": 2, "next_page": 2, "page_list": [1, 2] },
+  "data": [
+    { "station_number": "NL01493", "formula": "O3", "value": 12, "timestamp_measured": "2026-12-20T10:00:00+00:00", "timestamp_measured_start": "2026-12-20T09:00:00+00:00", "timestamp_measured_end": "2026-12-20T10:00:00+00:00" }
+  ]
+}

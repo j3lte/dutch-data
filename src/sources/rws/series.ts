@@ -4,7 +4,7 @@
  * Buckets are local (Europe/Amsterdam) hours and days.
  */
 import { inputError } from "../../core/errors.ts";
-import { addDays, amsterdamIso, amsterdamStamp, isDay, nlDate } from "../../lib/dates.ts";
+import { addDays, amsterdamIso, isDay, localMs } from "../../lib/dates.ts";
 
 export type Soort = "meting" | "verwachting" | "astronomisch";
 
@@ -29,26 +29,10 @@ const STEP_MS = 600_000;
 const MAX_SPAN_DAYS = 93;
 const MAX_POINTS = 300;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
-/** "+0200" → "+02:00" (amsterdamStamp's compact offset, which Date.parse does not read everywhere). */
-const COMPACT_OFFSET = /([+-]\d{2})(\d{2})$/;
-
 /** A DD-API time: local, milliseconds, offset with a colon. */
 export function ddapiTime(ms: number): string {
   const iso = amsterdamIso(ms);
   return `${iso.slice(0, 19)}.000${iso.slice(19)}`;
-}
-
-/** A calendar day and a clock time that exist (Date.parse would roll 02-30 over to 03-02, and 25:00 is NaN). */
-function realDateTime(s: string): boolean {
-  return isDay(s.slice(0, 10)) && Number(s.slice(11, 13)) <= 23 && Number(s.slice(14, 16)) <= 59;
-}
-
-/** YYYY-MM-DD (local midnight) or YYYY-MM-DDTHH:MM (local time) → epoch ms. */
-export function localMs(s: string, field: string): number {
-  if (DATE.test(s)) return Date.parse(nlDate(s));
-  if (DATE_TIME.test(s) && realDateTime(s)) return Date.parse(amsterdamStamp(`${s}:00`).replace(COMPACT_OFFSET, "$1:$2"));
-  throw inputError(`${field} '${s}' is not a real date or time`, "Use YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time), e.g. 2026-02-28T14:30.");
 }
 
 function defaultSpanMs(soort: Soort): number {
