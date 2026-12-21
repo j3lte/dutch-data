@@ -30,12 +30,12 @@ async function sources(input: Obj, route: Route = raadRoute()) {
 }
 
 describe("raad source", () => {
-  test("metadata: two read-only tools, no raw tool, the default deadline, CC0", () => {
+  test("metadata: three read-only tools, no raw tool, the default deadline, CC0", () => {
     expect(source.id).toBe("raad");
     expect(source.name).toBe("Raadsinformatie (OpenBesluitvorming)");
     expect(source.licence).toBe("CC0 1.0");
     expect(source.defaultTtlSeconds).toBe(900);
-    expect(source.tools.map((t) => t.name)).toEqual(["raad_search", "raad_sources"]);
+    expect(source.tools.map((t) => t.name)).toEqual(["raad_search", "raad_document", "raad_sources"]);
     for (const t of source.tools) {
       expect(t.readOnly).toBe(true);
       expect(t.raw).toBeUndefined();
@@ -418,7 +418,7 @@ describe("MCP round trip", () => {
 
   test("search answers as TOON rows with the attribution", async () => {
     const { names, result } = await viaMcp(raadRoute(), "raad_search", { zoek: "warmtenet", organisatie: "Utrecht" });
-    expect(names).toEqual(["raad_search", "raad_sources"]);
+    expect(names).toEqual(["raad_search", "raad_document", "raad_sources"]);
     expect(result.isError).toBeFalsy();
     const out = textOf(result as never);
     expect(out).toContain("c6a97ddf-4e5b-4dfd-b54b-7afaecfcdfd4");

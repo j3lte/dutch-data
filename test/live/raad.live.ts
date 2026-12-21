@@ -1,7 +1,7 @@
 /**
  * Live smoke tests against openbesluitvorming.nl. Network, 60 requests a minute for everyone.
- * `CACHE_DIR=$(mktemp -d) bun run test:live raad [case]`. Four requests in total: sources, status and dcat (one `raad_sources`
- * call), then one search.
+ * `CACHE_DIR=$(mktemp -d) bun run test:live raad [case]`. Six requests in total: sources, status and dcat (one `raad_sources`
+ * call), one search, then the motion and its meeting.
  */
 import { callTool } from "../support/call-tool.ts";
 import { assert, type LiveCase } from "./index.ts";
@@ -40,6 +40,22 @@ export const cases: LiveCase[] = [
       assert(doc !== undefined, "no document hit");
       assert(String(doc.pdf).startsWith("https://openbesluitvorming.nl/api/entities/document%3A"), `pdf ${String(doc.pdf)}`);
       assert(/^\d{4}-\d{2}-\d{2}$/.test(String(doc.datum)), `datum ${String(doc.datum)}`);
+    },
+  },
+  {
+    name: "document: a motion with its votes per fractie, then its meeting",
+    async run() {
+      const id = "motion:ibabs:gemeente:houten:46eea4d8-6d60-4d2a-ba78-719df44322fa";
+      const motion = await obj("raad_document", { id, max: 500 });
+      const motie = motion.motie as Row;
+      assert(motie.uitkomst === "aangenomen", `uitkomst ${String(motie.uitkomst)}`);
+      assert(Number(motie.voor) > 0, `voor ${String(motie.voor)}`);
+      assert((motie.perFractie as Row[]).length > 3, "no perFractie");
+      assert(typeof motion.vergadering === "string", "no meeting id");
+      const meeting = await obj("raad_document", { id: String(motion.vergadering) });
+      assert(meeting.soort === "vergadering", `soort ${String(meeting.soort)}`);
+      assert((meeting.agenda as Row[]).length > 5, "no agenda");
+      assert((meeting.moties as Row[]).some((m) => m.id === id), "motion not in its meeting");
     },
   },
 ];

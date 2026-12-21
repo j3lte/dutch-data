@@ -53,8 +53,8 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   tenderned: 7_650, // 6 962
   // 2026-12-21 (#103): bekendmakingen_search has 16 parameters (2 470 bytes); bekendmakingen_text 758
   bekendmakingen: 3_600, // 3 228
-  // 2026-12-21 (#106): raad_search 1 768 bytes, raad_sources 909; raad_document comes in part 2 and raises it then
-  raad: 2_950, // 2 677
+  // 2026-12-21 (#106): raad_search 1 768 bytes, raad_document 1 221 (id pattern, paging, zoek, perLid), raad_sources 909
+  raad: 4_300, // 3 898
 };
 
 export interface ToolSize {

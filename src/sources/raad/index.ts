@@ -14,7 +14,7 @@
  * searches and entities are cached 15 minutes and 1 hour, with a 1 hour stale limit.
  */
 import type { Source } from "../../core/tool.ts";
-import { searchTool, sourcesTool } from "./tools.ts";
+import { documentTool, searchTool, sourcesTool } from "./tools.ts";
 
 export const source: Source = {
   id: "raad",
@@ -25,5 +25,5 @@ export const source: Source = {
   description: "Council documents of gemeenten, provincies and waterschappen: agendas, raadsvoorstellen, moties, minutes and transcripts, and which councils take part and how current they are",
   defaultTtlSeconds: 900,
   cacheMaxMb: 50,
-  tools: [searchTool, sourcesTool],
+  tools: [searchTool, documentTool, sourcesTool],
 };

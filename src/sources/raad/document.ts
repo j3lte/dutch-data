@@ -1,0 +1,157 @@
+/**
+ * raad_document: one meeting, document, motion or recording, read from /api/entities. The reduced entity is cached
+ * (client.ts); max, offset, zoek and perLid only choose what is shown of it.
+ */
+import { Effect } from "effect";
+import type { Cache } from "../../core/cache/cache.ts";
+import { fromPure, inputError } from "../../core/errors.ts";
+import type { Upstream } from "../../core/http/upstream.ts";
+import { boundJson, textWindow, type Cut } from "../../lib/output.ts";
+import { fetchEntity, type RaadError } from "./client.ts";
+import { shapeEntity, type AgendaItem, type Meta, type Shaped } from "./entity.ts";
+import { clock, findPassages, hasAll, queryWords, segmentWindow } from "./find.ts";
+import { BRON } from "./notes.ts";
+
+type Obj = Record<string, unknown>;
+
+export interface DocumentInput {
+  id: string;
+  max: number;
+  offset?: number;
+  zoek?: string;
+  perLid?: boolean;
+}
+
+interface Part {
+  fields: Obj;
+  notes: string[];
+}
+
+export const MAX_TREFFERS = 10;
+export const MAX_FRAGMENTEN = 20;
+export const MAX_AGENDA = 60;
+export const MAX_DOCS_PER_ITEM = 10;
+/** A guard on the whole answer; the text window alone is at most 50 000 characters. */
+const OUTPUT_BYTES = 120_000;
+
+const NOTE_ASR = "Transcripts are speech recognition, no speaker names: not a quote of a named member.";
+const NOTE_NO_VOTES = "This council publishes no per-member votes: only the outcome.";
+const NOTE_VOTES = "voor/tegen only: abstention and absence are not distinguished.";
+
+function head(m: Meta): Obj {
+  return { id: m.id, soort: m.soort, titel: m.titel, organisatie: m.organisatie, orgType: m.orgType, datum: m.datum };
+}
+
+/** The text of a document or attachment: a window, or with zoek (and no offset) the passages that hold the words. */
+function textPart(text: string, i: DocumentInput, none: string): Part {
+  if (text === "") return { fields: {}, notes: [none] };
+  const words = i.zoek && i.offset === undefined ? queryWords(i.zoek) : [];
+  if (words.length === 0) return { fields: textWindow(text, i.max, i.offset), notes: [] };
+  const found = findPassages(text, words, MAX_TREFFERS);
+  const notes: string[] = [];
+  if (found.more) notes.push(`More than ${MAX_TREFFERS} passages match: showing the first ${MAX_TREFFERS}. Narrow zoek, or read on with offset.`);
+  if (found.scattered) notes.push("All words occur, but never close together in one passage: search with fewer words.");
+  if (found.passages.length === 0 && !found.scattered) notes.push("No passage contains all words (case and accents are ignored).");
+  return { fields: { tekens: text.length, treffers: found.passages }, notes };
+}
+
+function documentPart(s: Extract<Shaped, { kind: "document" }>, i: DocumentInput): Part {
+  const text = textPart(s.text, i, "This document has no extracted text (perhaps a scan): the pdf link has the original.");
+  return { fields: { ...head(s.meta), vergadering: s.meta.vergadering, pdf: s.pdf, bronUrl: s.meta.bronUrl, ...text.fields }, notes: text.notes };
+}
+
+function motionNotes(s: Extract<Shaped, { kind: "motion" }>, i: DocumentInput): string[] {
+  if (s.stemmen.length === 0) return [NOTE_NO_VOTES];
+  return i.perLid ? [NOTE_VOTES] : [NOTE_VOTES, "perLid: true lists every member's vote."];
+}
+
+function motionPart(s: Extract<Shaped, { kind: "motion" }>, i: DocumentInput): Part {
+  const { stemverklaring, ...rest } = s.motie;
+  const text = textPart(s.text, i, "This motion has no attachment text: the outcome and votes above are all that is published.");
+  return {
+    fields: {
+      ...head(s.meta),
+      vergadering: s.meta.vergadering,
+      motie: { ...rest, ...(stemverklaring ? { stemverklaring } : {}) },
+      ...(i.perLid ? { stemmen: s.stemmen } : {}),
+      documentId: s.documentId,
+      pdf: s.pdf,
+      bronUrl: s.meta.bronUrl,
+      ...text.fields,
+    },
+    notes: [...motionNotes(s, i), ...text.notes],
+  };
+}
+
+function agendaOut(agenda: readonly AgendaItem[], notes: string[]): Obj[] {
+  if (agenda.length > MAX_AGENDA) notes.push(`Agenda cut to the first ${MAX_AGENDA} of ${agenda.length} items.`);
+  const long = agenda.slice(0, MAX_AGENDA).filter((a) => a.documenten.length > MAX_DOCS_PER_ITEM).length;
+  if (long > 0) notes.push(`${long} agenda item(s) hold more than ${MAX_DOCS_PER_ITEM} documents: the first ${MAX_DOCS_PER_ITEM} are listed.`);
+  return agenda.slice(0, MAX_AGENDA).map((a) => ({ nr: a.nr, titel: a.titel, documenten: a.documenten.slice(0, MAX_DOCS_PER_ITEM) }));
+}
+
+/** Transcript segments that hold every word, each as a window around the match. */
+function fragmenten(s: Extract<Shaped, { kind: "meeting" }>, zoek: string, notes: string[]): Obj {
+  const words = queryWords(zoek);
+  if (s.opnames.length === 0) {
+    notes.push("This meeting has no recordings: there is no transcript to search.");
+    return {};
+  }
+  if (s.segments.length === 0 || words.length === 0) {
+    if (s.segments.length === 0) notes.push("The recordings of this meeting have no transcript.");
+    return {};
+  }
+  const first = words[0] as string;
+  const hits = s.segments.filter((g) => hasAll(g.t, words));
+  if (hits.length === 0) notes.push("No moment in the transcripts contains all words (case and accents are ignored).");
+  if (hits.length > MAX_FRAGMENTEN) notes.push(`${hits.length} moments match: showing the first ${MAX_FRAGMENTEN}. Narrow zoek.`);
+  notes.push(NOTE_ASR);
+  return { fragmenten: hits.slice(0, MAX_FRAGMENTEN).map((g) => ({ opname: g.opname, start: clock(g.s), seconden: Math.floor(g.s), tekst: segmentWindow(g.t, first) })) };
+}
+
+function meetingPart(s: Extract<Shaped, { kind: "meeting" }>, i: DocumentInput): Part {
+  const notes: string[] = [];
+  const agenda = agendaOut(s.agenda, notes);
+  const found = i.zoek ? fragmenten(s, i.zoek, notes) : {};
+  if (!i.zoek && s.segments.length > 0) notes.push("raad_document with zoek finds the moment a word was said in the transcripts.");
+  return {
+    fields: { ...head(s.meta), bronUrl: s.meta.bronUrl, agenda, moties: s.moties, opnames: s.opnames, ...found },
+    notes,
+  };
+}
+
+type Presenter = (s: never, i: DocumentInput) => Part;
+
+/** One presenter per kind of entity. */
+const PRESENTERS: ReadonlyMap<string, Presenter> = new Map<string, Presenter>([
+  ["document", documentPart as Presenter],
+  ["motion", motionPart as Presenter],
+  ["meeting", meetingPart as Presenter],
+]);
+
+function present(s: Shaped, i: DocumentInput, extra: readonly string[]): Obj {
+  const presenter = PRESENTERS.get(s.kind);
+  if (!presenter) throw inputError(`${s.meta.id} is a ${s.meta.soort}, which raad_document does not read`, "Use a meeting, document or motion id from raad_search.");
+  const part = presenter(s as never, i);
+  const notes = [...extra, ...part.notes];
+  const cuts: Cut[] = [];
+  const out = boundJson({ ...part.fields, bron: BRON }, OUTPUT_BYTES, cuts) as Obj;
+  if (cuts.length > 0) notes.push(`The answer was too large and was cut at ${cuts.map((c) => `${c.pad} (${c.getoond} of ${c.totaal})`).join(", ")}: narrow with zoek or max.`);
+  return notes.length > 0 ? { ...out, notes } : out;
+}
+
+type DocFn<A> = Effect.fn.Return<A, RaadError, Upstream | Cache>;
+
+/** A recording is read as its meeting: one more request. */
+const followRecording = Effect.fn("raad.followRecording")(function* (rec: Shaped): DocFn<{ shaped: Shaped; note: string }> {
+  const meetingId = rec.meta.vergadering;
+  if (!meetingId) return yield* Effect.fail(inputError(`recording ${rec.meta.id} names no meeting`, "Find the meeting with raad_search (soort vergadering) and read that."));
+  const meeting = yield* fetchEntity(meetingId, shapeEntity);
+  return { shaped: meeting, note: `${rec.meta.id} is a recording; this is its meeting ${meetingId}.` };
+});
+
+export const documentRun = Effect.fn("raad.document")(function* (i: DocumentInput): DocFn<Obj> {
+  const first = yield* fetchEntity(i.id, shapeEntity);
+  const { shaped, note } = first.kind === "recording" ? yield* followRecording(first) : { shaped: first, note: undefined };
+  return yield* fromPure(() => present(shaped, i, note ? [note] : []));
+});

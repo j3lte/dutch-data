@@ -1,8 +1,9 @@
 /** Tool definitions for raad: names, descriptions and input schemas (what the model sees). Recipes and caveats live in the raadsinformatie skill. */
 import { Schema } from "effect";
-import { intDefault, oneOfDefault, optInt, optOneOf, optStr, type StrOptions } from "../../core/schema.ts";
+import { intDefault, oneOfDefault, optBool, optInt, optOneOf, optStr, str, type StrOptions } from "../../core/schema.ts";
 import { defineTool } from "../../core/tool.ts";
 import { isDay } from "../../lib/dates.ts";
+import { documentRun } from "./document.ts";
 import { searchRun, SOORTEN, SORTEER } from "./search.ts";
 import { sourcesRun, STATUS_GROUPS, TYPES } from "./sources.ts";
 
@@ -30,6 +31,27 @@ export const searchTool = defineTool({
   readOnly: true,
   positional: ["zoek"],
   handler: (input) => searchRun(input),
+});
+
+const ID = /^(meeting|document|motion|recording):[a-z0-9_]+:[a-z]+:[a-z0-9_-]+:\S+$/;
+
+export const documentTool = defineTool({
+  name: "raad_document",
+  title: "Read a council document, motion or meeting",
+  description:
+    "Read one item from raad_search by its id: a document's text (paged: offset = volgende), a motion's outcome and votes per fractie " +
+    "(perLid: every member), or a meeting's agenda, moties and recordings. zoek finds the passages in a text, or the moment a word " +
+    "was said in a transcript (speech recognition, no speaker names). Meetings: use the meeting id.",
+  parameters: Schema.Struct({
+    id: str("Item id from raad_search, e.g. document:ibabs:gemeente:utrecht:<uuid>", { trim: true, pattern: ID, message: "expected a meeting, document, motion or recording id from raad_search (agenda_item ids are not served: use the meeting id)" }),
+    max: intDefault("Characters of text to return", 8000, { min: 500, max: 50000 }),
+    offset: optInt("Start of the text window: `volgende` or a treffers offset", { min: 0 }),
+    zoek: optStr("Words (all must occur): lists the passages in the text, or the moments in a meeting's transcripts", { trim: true, min: 2 }),
+    perLid: optBool("Motion: also every member's vote"),
+  }),
+  readOnly: true,
+  positional: ["id"],
+  handler: (input) => documentRun(input),
 });
 
 export const sourcesTool = defineTool({
