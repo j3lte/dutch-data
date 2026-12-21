@@ -22,6 +22,8 @@ describe("isFuzzy", () => {
     ["kenteken", "automatische kentekenherkenning"],
     ["veiligheid", "veilige systemen"],
     ["voorspellend", "een voorspelling"],
+    ["voorspellende", "een voorspelling"],
+    ["rode", "een rood vlak"],
     ["ondersteunend", "ter ondersteuning"],
     ["mogelijkheden", "is het mogelijk"],
     ["auto's", "een auto"],

@@ -13,7 +13,7 @@ import { PROBE_ROWS, countsOf, pageOf, providerRows, type Answer, type Counts, t
 type Run<A> = Effect.fn.Return<A, AlgError, Upstream | Cache>;
 
 /** Groups shown when top is not given. */
-const DEFAULT_TOP = 25;
+export const DEFAULT_TOP = 25;
 
 export interface SearchInput extends Filters {
   groepeerOp?: GroupBy | undefined;
