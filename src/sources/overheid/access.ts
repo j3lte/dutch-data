@@ -3,7 +3,7 @@
  * already wrap it? Pure: works on a CKAN record (package_search hit with `res_url`/`res_format`, or package_show
  * with `resources`). Each regex runs over the record's handful of URLs once.
  */
-import { RDW_DATASET_IDS } from "../rdw/datasets.ts";
+import { RDW_TOOLS_BY_ID } from "../rdw/datasets.ts";
 import { fmt } from "./text.ts";
 
 export interface CkanResource {
@@ -60,7 +60,7 @@ const TK_HOST = /tweedekamer\.nl/;
 const TK_ODATA = /gegevensmagazijn\.tweedekamer\.nl/;
 const RS_AUTHORITY = /raadvoorderechtspraak/i;
 const RS_HOST = /(?:data|uitspraken)\.rechtspraak\.nl|rechtspraak\.nl\/uitspraken\/open-data/i;
-const RDW = /opendata\.rdw\.nl\/(?:api\/(?:v3\/)?views|resource)\/([a-z0-9]{4}-[a-z0-9]{4})/;
+const RDW = /opendata\.rdw\.nl\/(?:api\/(?:v3\/)?views|resource)\/([a-z0-9]{4}-[a-z0-9]{4})/i;
 const OGC = /\/ogc\/v\d/;
 const QUERY_OR_HASH = /[?#].*$/;
 const QUERY = /\?.*$/;
@@ -146,8 +146,9 @@ function rechtspraak(r: Rec): Toegang | undefined {
 function rdw(r: Rec): Toegang | undefined {
   const u = find(r, RDW);
   if (!u) return undefined;
-  const four = RDW.exec(u)?.[1] as string;
-  return toegang("socrata", `https://opendata.rdw.nl/resource/${four}.json`, four, RDW_DATASET_IDS.has(four) ? "rdw: rdw_vehicle, rdw_fleet_count, rdw_apk, rdw_parking" : undefined);
+  const four = (RDW.exec(u)?.[1] as string).toLowerCase();
+  const rdwTools = RDW_TOOLS_BY_ID.get(four);
+  return toegang("socrata", `https://opendata.rdw.nl/resource/${four}.json`, four, rdwTools ? `rdw: ${rdwTools}` : undefined);
 }
 
 /** A file download that is not a web page. */

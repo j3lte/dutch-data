@@ -91,12 +91,24 @@ export const DATASETS = {
   },
 } as const satisfies Record<string, Dataset>;
 
-/** The 4x4 ids the rdw_* tools read. */
-export const RDW_DATASET_IDS: ReadonlySet<string> = new Set(Object.values(DATASETS).map((d) => d.id));
-
 export type DatasetKey = keyof typeof DATASETS;
 
 /** Dataset page, for citing. */
 export function datasetPage(key: DatasetKey): string {
   return `https://opendata.rdw.nl/d/${DATASETS[key].id}`;
 }
+
+const VEHICLE = "rdw_vehicle";
+const FLEET = "rdw_vehicle, rdw_fleet_count";
+const APK = "rdw_apk";
+const PARKING = "rdw_parking";
+const TOOLS: Record<keyof typeof DATASETS, string> = {
+  voertuigen: FLEET, brandstof: FLEET, carrosserie: VEHICLE, assen: VEHICLE,
+  keuringen: APK, meldingen: APK, gebrekenGeconstateerd: APK, gebrekenRef: APK, terugroepStatus: APK, terugroepActie: APK,
+  gebiedsbeheerder: PARKING, parkeergebied: PARKING, gebied: PARKING, specificaties: PARKING, garagesGeo: PARKING,
+};
+
+/** The rdw_* tools that read a pinned dataset id (undefined for any other id). */
+export const RDW_TOOLS_BY_ID: ReadonlyMap<string, string> = new Map(
+  (Object.keys(DATASETS) as (keyof typeof DATASETS)[]).map((k) => [DATASETS[k].id, TOOLS[k]]),
+);

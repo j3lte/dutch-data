@@ -273,8 +273,9 @@ function toSpec(i: QueryInput): Spec {
   return spec;
 }
 
-function queryNotes(r: Result, i: QueryInput, type: string): string[] {
+function queryNotes(r: Result, i: QueryInput, type: string, t?: Target): string[] {
   const notes = [...(r.let ?? [])];
+  if (t?.rdwTools) notes.push(`RDW-dataset: gebruik eerst ${t.rdwTools}; overheid_query alleen voor wat die niet bieden`);
   if (i.where && !NATIVE_WHERE.has(type)) notes.push(`where genegeerd: alleen socrata en arcgis kennen een native where (gebruik filter)`);
   return notes;
 }
@@ -321,10 +322,10 @@ const areaQuery = Effect.fn("overheid.areaQuery")(function* (t: Target, i: Query
   const asked = areaSpec(spec, area);
   const r = yield* query(t.type, t.endpoint, asked);
   const head = { ...targetHead(t), gebied: areaLabel(area) };
-  if (spec.count) return rowOutput(head, r, [...queryNotes(r, i, t.type), ...areaNotes({ area, fetched: 0, asked: 0, kept: 0, limit: 0, noGeometry: 0, count: true })]);
+  if (spec.count) return rowOutput(head, r, [...queryNotes(r, i, t.type, t), ...areaNotes({ area, fetched: 0, asked: 0, kept: 0, limit: 0, noGeometry: 0, count: true })]);
   const { inside, noGeometry } = withinArea(r.rijen, area);
   const kept = inside.slice(0, spec.limit);
-  const notes = [...queryNotes(r, i, t.type), ...areaNotes({ area, fetched: r.rijen.length, asked: asked.limit, kept: kept.length, limit: spec.limit, noGeometry })];
+  const notes = [...queryNotes(r, i, t.type, t), ...areaNotes({ area, fetched: r.rijen.length, asked: asked.limit, kept: kept.length, limit: spec.limit, noGeometry })];
   const shaped: Result = { request: r.request, rijen: i.geo ? kept : kept.map((f) => plainRow(t.type, f, spec.select)), ...(r.laag ? { laag: r.laag } : {}) };
   return i.geo ? geoOutput(head, shaped, notes) : rowOutput(head, shaped, notes);
 });
@@ -337,7 +338,7 @@ export const queryDataset = Effect.fn("overheid.queryDataset")(function* (i: Que
   if (i.gebied) return yield* areaQuery(t, i, i.gebied);
   const spec = yield* fromPure(() => toSpec(i));
   const r = yield* query(t.type, t.endpoint, spec);
-  const notes = queryNotes(r, i, t.type);
+  const notes = queryNotes(r, i, t.type, t);
   return i.geo && !i.group ? geoOutput(head, r, notes) : rowOutput(head, r, notes);
 });
 

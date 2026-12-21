@@ -15,6 +15,7 @@ import { cachedFor, canonical, DAY, HOUR } from "./http.ts";
 import { ogc, ogcSchema } from "./ogc.ts";
 import { socrata, socrataSchema } from "./socrata.ts";
 import type { Result, Row, Spec } from "./spec.ts";
+import { RDW_TOOLS_BY_ID } from "../rdw/datasets.ts";
 import { fmt } from "./text.ts";
 import { wfs, wfsSchema } from "./wfs.ts";
 
@@ -25,6 +26,8 @@ export type QueryType = (typeof QUERY_TYPES)[number];
 const QUERYABLE_SET = new Set<string>(QUERY_TYPES);
 
 const RDW_ID = /^[a-z0-9]{4}-[a-z0-9]{4}$/;
+const RDW_ID_ANY_CASE = /^[a-z0-9]{4}-[a-z0-9]{4}$/i;
+const RDW_ENDPOINT = /^https?:\/\/opendata\.rdw\.nl\/(?:api\/(?:v3\/)?views|resource)\/([a-z0-9]{4}-[a-z0-9]{4})(?![a-z0-9-])/i;
 const DATASET_URL = /^https?:\/\/data\.overheid\.nl\/(?:en\/)?(?:community\/)?dataset\//i;
 const HTTP_URL = /^https?:\/\//i;
 const ANY_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
@@ -45,11 +48,20 @@ export interface Target {
   tabel?: string;
   /** "1=name (FORMAT)" per resource, for error hints. */
   resources?: string[];
+  /** rdw_* tools that take precedence over a pinned RDW dataset, whether reached by 4x4 id, endpoint URL or catalog name */
+  rdwTools?: string;
 }
 
 /** data.overheid.nl dataset URL or name → CKAN id. */
 export function datasetId(arg: string): string {
   return arg.trim().replace(DATASET_URL, "").replace(PATH_TAIL, "");
+}
+
+/** Lower-case an RDW 4x4 id, or the scheme, host, path and id of an opendata.rdw.nl endpoint (the query string stays as typed). */
+function normalizeRdw(a: string): string {
+  if (RDW_ID_ANY_CASE.test(a)) return a.toLowerCase();
+  const head = RDW_ENDPOINT.exec(a)?.[0];
+  return head ? head.toLowerCase() + a.slice(head.length) : a;
 }
 
 /** An RDW 4x4 id or a direct http(s) endpoint (not a catalog page): no catalog call. Undefined for a dataset. */
@@ -59,6 +71,13 @@ function directTarget(a: string, type: string | undefined): Target | undefined {
     throw inputError(`only http(s) URLs can be queried, got '${a.slice(0, 40)}'`, "Pass a data.overheid.nl dataset name, a dataset URL or an http(s) endpoint.");
   if (!HTTP_URL.test(a) || DATASET_URL.test(a)) return undefined;
   return { type: type ?? (CSV_URL.test(a) ? "download" : classify({ name: "", res_url: [a], res_format: [] }).type), endpoint: a };
+}
+
+/** The endpoint decides, so a 4x4 id, an endpoint URL and a catalog name that resolve to the same RDW set agree. */
+function withRdwHint(t: Target): Target {
+  const id = RDW_ENDPOINT.exec(t.endpoint)?.[1]?.toLowerCase();
+  const tools = id === undefined ? undefined : RDW_TOOLS_BY_ID.get(id);
+  return tools ? { ...t, rdwTools: tools } : t;
 }
 
 /** A resource by number (1-based) or by a word in its name. */
@@ -99,9 +118,9 @@ function targetOf(d: CkanPackage, t: Toegang, type: string | undefined, list: st
 
 /** Dataset name/url, direct endpoint URL or RDW 4x4 id → { type, endpoint, dataset? }. */
 export const resolveTarget = Effect.fn("overheid.resolveTarget")(function* (arg: string, type?: string, resource?: string): Effect.fn.Return<Target, ToolFailure, Upstream | Cache> {
-  const a = arg.trim();
+  const a = normalizeRdw(arg.trim());
   const direct = yield* fromPure(() => directTarget(a, type));
-  return direct ?? (yield* datasetTarget(a, type, resource));
+  return withRdwHint(direct ?? (yield* datasetTarget(a, type, resource)));
 });
 
 type Query = Effect.Effect<Result, ToolFailure, Upstream | Cache>;

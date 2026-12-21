@@ -135,6 +135,13 @@ describe("Socrata (SoQL)", () => {
     // LIKE wildcards in a ~ value are literal (backslash: SoQL runs on PostgreSQL; verified live on RDW)
     expect(dec(socrataUrl(ep, spec({ filters: [parseCond("handelsbenaming~50%_x\\")] })))).toContain("upper(handelsbenaming) like upper('%50\\%\\_x\\\\%')");
   });
+  test.each([
+    ["https://OPENDATA.RDW.NL/resource/M9D7-EBF2.json", "https://opendata.rdw.nl/resource/m9d7-ebf2.json"],
+    ["https://Data.CityOfChicago.org/api/views/YDR8-5ENU", "https://data.cityofchicago.org/resource/ydr8-5enu.json"],
+    ["https://data.example.org/resource/abcd-1234.json", "https://data.example.org/resource/abcd-1234.json"],
+  ])("host and 4x4 id of %s are lower-cased, filter values keep their case", (endpoint, base) => {
+    expect(dec(socrataUrl(endpoint, spec({ filters: [parseCond("kenteken=GtZ35H")] })))).toBe(`${base}?$limit=25&$where=(kenteken = 'GtZ35H')`);
+  });
 });
 
 describe("ArcGIS / WFS / OGC filters", () => {

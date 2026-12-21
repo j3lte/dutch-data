@@ -12,7 +12,7 @@ import { sqlString } from "../../lib/sql.ts";
 import { cachedFor, DAY, getJson, SOURCE } from "./http.ts";
 import { aggName, isNum, likeEscape, type Agg, type Cond, type Result, type Row, type Spec } from "./spec.ts";
 
-const SOCRATA = /^https?:\/\/([^/]+)\/(?:resource|api\/(?:v3\/)?views)\/([a-z0-9]{4}-[a-z0-9]{4})/;
+const SOCRATA = /^https?:\/\/([^/]+)\/(?:resource|api\/(?:v3\/)?views)\/([a-z0-9]{4}-[a-z0-9]{4})/i;
 /** URLs built on this host by this module are trusted (fixed public host, our own path and query). */
 const RDW_HOST = "opendata.rdw.nl";
 /** `~` (contains) scans every row: RDW kentekens (~17 M rows) take 13–40 s. */
@@ -21,7 +21,7 @@ export const SOCRATA_TIMEOUT_MS = 90_000;
 export function socrataParts(endpoint: string): { domain: string; id: string } {
   const m = SOCRATA.exec(endpoint);
   if (!m) throw inputError(`not a Socrata endpoint: ${endpoint}`, "Expected https://<host>/resource/<4x4-id>.json or an RDW 4x4 id such as m9d7-ebf2.");
-  return { domain: (m[1] as string).toLowerCase(), id: m[2] as string };
+  return { domain: (m[1] as string).toLowerCase(), id: (m[2] as string).toLowerCase() };
 }
 
 function cond(c: Cond): string {

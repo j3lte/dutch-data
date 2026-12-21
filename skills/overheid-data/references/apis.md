@@ -24,7 +24,7 @@ SoQL does filtering and aggregation server-side in one call:
 - `?kenteken=AB123C` (exact field match, kenteken without dashes, uppercase)
 - `?$select=merk,count(*) as n&$where=datum_eerste_toelating>'20240101'&$group=merk&$order=n DESC&$limit=10`
 Main datasets (ids from the catalog ✅): Gekentekende voertuigen `m9d7-ebf2`, brandstof `8ys7-d773`, assen `3huj-srit`, keuringen `vkij-7mwc` — all via `overheid_search_datasets` org `"opendata-rdw-nl"`.
-`overheid_query` dataset `"m9d7-ebf2"` takes the 4x4 id directly.
+`overheid_query` dataset `"m9d7-ebf2"` takes the 4x4 id directly (any case), but vehicles, fleet counts, APK and parking belong to the `rdw_*` tools: use `overheid_query` on RDW only for other sets.
 
 ## ArcGIS FeatureServer (municipal hubs) ✅
 `<…/FeatureServer/0>/query?where=1=1&outFields=*&f=geojson&resultRecordCount=2000&resultOffset=0` ·
