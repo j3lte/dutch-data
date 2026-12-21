@@ -187,6 +187,12 @@ function monthGroups(f: Filters, today: string, ids: readonly string[]): Plan {
   return { base: filterEntries(without(f, "van", "tot"), ids), groups, partition: true, named: false, notes: periodNotes(f, first, last) };
 }
 
+/** A group of one buyer is labelled with its name; one that ORs several buyers says so (the first name would mislead). */
+function buyerLabel(given: string, buyers: readonly { naam: string | null }[]): string {
+  if (buyers.length > 1) return `${given} (${buyers.length} buyers)`;
+  return buyers[0]?.naam ?? given;
+}
+
 const buyerGroups = Effect.fn("tenderned.buyerGroups")(function* (f: Filters): Effect.fn.Return<Plan, TnError, Upstream | Cache> {
   const names = f.opdrachtgever ?? [];
   if (names.length < 2 || names.length > MAX_GROUP_BUYERS) return yield* Effect.fail(inputError(`groupBy opdrachtgever needs 2 to ${MAX_GROUP_BUYERS} opdrachtgever values`, "Name the buyers to compare; tenderned_buyers finds names and ids."));
@@ -195,7 +201,7 @@ const buyerGroups = Effect.fn("tenderned.buyerGroups")(function* (f: Filters): E
   const all: Resolved = { buyers: resolved.flatMap((r) => r.buyers), notes: resolved.flatMap((r) => r.notes) };
   const unique = new Set(all.buyers.map((b) => b.id));
   if (unique.size > MAX_BUYERS) return yield* tooMany(unique.size);
-  const groups = names.map((n, i): Group => ({ waarde: n, label: resolved[i]?.buyers[0]?.naam ?? n, entries: (resolved[i]?.buyers ?? []).map((b): [string, string] => ["aanbestedendeDienstId", b.id]) }));
+  const groups = names.map((n, i): Group => ({ waarde: n, label: buyerLabel(n, resolved[i]?.buyers ?? []), entries: (resolved[i]?.buyers ?? []).map((b): [string, string] => ["aanbestedendeDienstId", b.id]) }));
   return { base, groups, partition: false, named: true, notes: [], buyers: all };
 });
 

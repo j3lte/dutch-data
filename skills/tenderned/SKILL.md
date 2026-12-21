@@ -62,10 +62,10 @@ Dates are `YYYY`, `YYYY-MM` or `YYYY-MM-DD`, `tot` inclusive.
 ## Workflow
 
 1. A buyer is named: pass the name in `opdrachtgever`; the tool resolves it and echoes who it used. An exact name wins;
-   "Utrecht" picks Gemeente Utrecht. When 2 to 25 hits' names start with the words you gave (Rijkswaterstaat is split in
-   many units, all "Rijkswaterstaat …") they are counted together (OR); a note names them and says how many other buyers
-   that merely mention the name were left out. Otherwise (no hit starts with it, over 25, or over 100 upstream)
-   a name that matches several buyers ("Den Bosch" also matches museums and schools) returns candidates: pick one by exact name or id, or look
+   "Utrecht" picks Gemeente Utrecht (and notes the Provincie); "Gelderland" picks Provincie Gelderland. 1 to 25 hits whose
+   names start with the words: one is picked, several are counted together (OR; Rijkswaterstaat is split in many units,
+   all "Rijkswaterstaat …"); a note names them and says how many other buyers that merely mention the name were left out.
+   None: refused with candidates ("Den Bosch" also matches museums and schools): pick one by exact name or id, or look
    them up with `tenderned_buyers`.
 2. Search with the filters you have. Newest first by default; `sortering` relevantie only together with `zoek`.
 3. Open tenders: `open` true (closing date in the future), usually with `publicatieType` AAO or a `cpv`.

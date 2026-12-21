@@ -28,9 +28,10 @@ const LIST_TTL_S = 900;
 export const COVERAGE_FROM = "2021-07-01";
 const COVERAGE_NOTE = `TenderNed's history is complete from about mid-2021 (${COVERAGE_FROM}); older years are only partly kept, so counts that reach back before then undercount.`;
 
-/** The coverage caveat when a period starts before mid-2021, or has no start (the whole history). */
-export function coverageNotes(from: string | undefined): string[] {
-  return from === undefined || from < COVERAGE_FROM ? [COVERAGE_NOTE] : [];
+/** The coverage caveat when a period starts before mid-2021, or (`openStart`, for counts) has no start: the whole history. */
+export function coverageNotes(from: string | undefined, openStart = true): string[] {
+  if (from === undefined) return openStart ? [COVERAGE_NOTE] : [];
+  return from < COVERAGE_FROM ? [COVERAGE_NOTE] : [];
 }
 
 interface Page {
@@ -77,7 +78,7 @@ function pageIndex(i: SearchInput): number {
 function notes(i: SearchInput, total: number, shown: number, resolved: Resolved | undefined): string[] {
   const out = [...(resolved?.notes ?? [])];
   const reach = MAX_PAGES * i.limit;
-  out.push(...coverageNotes(rangeOf(i.van, undefined, "van", "tot").van));
+  out.push(...coverageNotes(rangeOf(i.van, undefined, "van", "tot").van, false));
   const end = (i.pagina - 1) * i.limit + shown;
   if (total > end && end < reach) out.push(`${total - end} more: pagina ${i.pagina + 1}`);
   else if (total > end) out.push(`only the first ${reach} of ${total} are reachable; narrow the filters`);

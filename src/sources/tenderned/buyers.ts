@@ -56,8 +56,18 @@ export interface Picked {
   note?: string;
 }
 
+/** "Gemeente <name>" (noting a Provincie of that name), else "Provincie <name>"; undefined when neither is a buyer. */
+function pickByPrefix(name: string, q: string, hits: readonly Buyer[]): Picked | undefined {
+  const [gemeente = [], provincie = []] = PREFIXES.map((p) => hits.filter((h) => words(h.naam) === `${p} ${q}`));
+  if (gemeente.length) {
+    const other = provincie[0];
+    return { buyers: gemeente, ...(other ? { note: `"${name}" is Gemeente ${name}; ${other.naam} is also a buyer (use its name or id for that one)` } : {}) };
+  }
+  return provincie.length ? { buyers: provincie } : undefined;
+}
+
 /**
- * Exact name, else "Gemeente <name>", else the hits whose name starts with the query words (1 to MAX_BUYERS: Rijkswaterstaat
+ * Exact name, else "Gemeente <name>", else "Provincie <name>", else the hits whose name starts with the query words (1 to MAX_BUYERS: Rijkswaterstaat
  * is split in many units, all named "Rijkswaterstaat …") counted together, else an error with candidates. Hits that merely
  * contain the words ("Den Bosch" in three museums and schools) are never merged: those are different organisations; they
  * are left out and said so. `total` is the upstream hit count: more than the page we saw means too broad, refuse.
@@ -67,17 +77,13 @@ export function pickBuyers(name: string, hits: readonly Buyer[], total: number =
   if (hits.length === 0) throw inputError(`no buyer named "${name}"`, "Try a shorter name with tenderned_buyers.");
   const exact = hits.filter((h) => words(h.naam) === q);
   if (exact.length) return { buyers: exact };
-  const prefixed = PREFIXES.map((p) => ({ p, found: hits.filter((h) => words(h.naam) === `${p} ${q}`) }));
-  const gemeente = prefixed[0]?.found ?? [];
-  if (gemeente.length) {
-    const other = prefixed[1]?.found[0];
-    return { buyers: gemeente, ...(other ? { note: `"${name}" is Gemeente ${name}; ${other.naam} is also a buyer (use its name or id for that one)` } : {}) };
-  }
+  const byPrefix = pickByPrefix(name, q, hits);
+  if (byPrefix) return byPrefix;
   const starts = hits.filter((h) => `${words(h.naam)} `.startsWith(`${q} `));
   if (starts.length >= 1 && starts.length <= MAX_BUYERS && total <= hits.length) {
     const left = hits.length - starts.length;
     const together = starts.length > 1 ? `"${name}" matches ${starts.length} buyers, counted together: ${starts.map((h) => h.naam).join("; ")}` : "";
-    const outside = left > 0 ? `${left} other buyers mention "${name}" but are not counted (tenderned_buyers lists them)` : "";
+    const outside = left > 0 ? `${left} other buyer${left === 1 ? "" : "s"} mention${left === 1 ? "s" : ""} "${name}" but are not counted (tenderned_buyers lists them)` : "";
     const note = [together, outside].filter(Boolean).join(". ");
     return { buyers: starts, ...(note ? { note } : {}) };
   }

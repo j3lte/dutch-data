@@ -100,12 +100,14 @@ describe("tenderned_search", () => {
   });
 
   test("a period before mid-2021, or without a start, carries the coverage note", async () => {
-    for (const van of ["2015", "2021-06", undefined]) {
-      const { out } = await call("tenderned_search", van ? { van } : {}, baseRoute);
+    for (const van of ["2015", "2021-06"]) {
+      const { out } = await call("tenderned_search", { van }, baseRoute);
       expect(JSON.stringify(out.notes)).toContain("complete from about mid-2021 (2021-07-01)");
     }
-    const { out } = await call("tenderned_search", { van: "2021-07" }, baseRoute);
-    expect(JSON.stringify(out.notes)).not.toContain("mid-2021");
+    for (const input of [{ van: "2021-07" }, {}]) {
+      const { out } = await call("tenderned_search", input, baseRoute);
+      expect(JSON.stringify(out.notes)).not.toContain("mid-2021");
+    }
   });
 
   test("descriptions have e-mail addresses and phone numbers masked, in rows and in the detail", async () => {
@@ -419,6 +421,24 @@ describe("tenderned_count", () => {
     const dup = (await call("tenderned_count", { groupBy: "opdrachtgever", opdrachtgever: ["Utrecht", "Gemeente Utrecht"] }, counting(() => 3))).out;
     expect((dup.groepen as Obj[]).length).toBe(2);
     expect(await failure("tenderned_count", { groupBy: "opdrachtgever", opdrachtgever: ["Utrecht"] }, counting(() => 3))).toContain("2 to");
+  });
+
+  test("a count without van keeps the coverage note", async () => {
+    const { out } = await call("tenderned_count", {}, counting(() => 1));
+    expect(JSON.stringify(out.notes)).toContain("mid-2021");
+  });
+
+  test("groupBy opdrachtgever: a group that ORs several buyers says how many", async () => {
+    const route = tnRoute({
+      "/publicaties": () => listPage(1, 1),
+      "/aanbestedendediensten": (u) => {
+        const name = u.searchParams.get("search") ?? "";
+        const names = name === "Rijkswaterstaat" ? ["Rijkswaterstaat Noord", "Rijkswaterstaat Zuid"] : ["Gemeente Utrecht"];
+        return json(buyerPage(names, names.length, 100));
+      },
+    });
+    const { out } = await call("tenderned_count", { groupBy: "opdrachtgever", opdrachtgever: ["Rijkswaterstaat", "Utrecht"] }, route);
+    expect((out.groepen as Obj[]).map((g) => g.label)).toEqual(["Rijkswaterstaat (2 buyers)", "Gemeente Utrecht"]);
   });
 
   test("groupBy opdrachtgever: all resolved ids together are capped at 25", async () => {
