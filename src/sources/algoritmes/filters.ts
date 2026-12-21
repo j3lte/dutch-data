@@ -5,9 +5,10 @@
  * request), except organisations (organisation-name.ts) and suppliers, which need the facet lists.
  */
 import { inputError } from "../../core/errors.ts";
+import { bareName, expandAbbreviation } from "../../lib/org-name.ts";
 import { words } from "../../lib/prefix-pick.ts";
 import { norm } from "../../lib/text.ts";
-import { ABBREVIATIONS, CATEGORIES, IMPACT_ASSESSMENTS, MINISTRIES, ORGANISATION_TYPES, REGIONAL, REGIONAL_TYPES, type Ministry } from "./constants.ts";
+import { CATEGORIES, IMPACT_ASSESSMENTS, MINISTRIES, ORGANISATION_TYPES, REGIONAL, REGIONAL_TYPES, type Ministry } from "./constants.ts";
 
 export interface Filters {
   zoek?: string | undefined;
@@ -93,23 +94,6 @@ export function ministryName(s: string): string {
   return words(s).replace(MINISTRY_OF, "");
 }
 
-const TRAILING_PARENS = /\s*\([^()]*\)\s*$/;
-const MINISTRY_WORD = /^ministerie (?:van )?/;
-
-/** A name without an addition in brackets, as `words`: "Dienst Uitvoering Onderwijs (DUO)" → "dienst uitvoering onderwijs". */
-export function bareName(name: string): string {
-  return words(name.replace(TRAILING_PARENS, ""));
-}
-
-/** The full name behind an abbreviation ("uwv", also "ministerie van bzk"), given as `words`; undefined when it is none. */
-export function expand(q: string): string | undefined {
-  const own = ABBREVIATIONS.get(q);
-  if (own !== undefined) return own;
-  const short = q.replace(MINISTRY_WORD, "");
-  const ministry = short === q ? undefined : ABBREVIATIONS.get(short);
-  return ministry?.startsWith("ministerie ") ? ministry : undefined;
-}
-
 const MINISTRY_HINT = " This filter finds the bodies related to a ministry; for a ministry's own algorithms use organisatie.";
 
 /**
@@ -118,7 +102,7 @@ const MINISTRY_HINT = " This filter finds the bodies related to a ministry; for 
  */
 export function ministry(value: string, ministries: readonly Ministry[] = MINISTRIES): Resolved {
   const bare = bareName(value);
-  const full = expand(bare) ?? bare;
+  const full = expandAbbreviation(bare) ?? bare;
   const name = ministryName(full);
   const hit =
     ministries.find((m) => words(m.label) === full) ??

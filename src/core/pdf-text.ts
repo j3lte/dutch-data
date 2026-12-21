@@ -4,11 +4,35 @@
  * (src/sources/tk/files.ts: makePdfTextLayer / pdfTextLayer).
  */
 import { Context, type Effect } from "effect";
-import type { ToolInputError } from "./errors.ts";
+import { ToolInputError } from "./errors.ts";
 
 export interface PdfResult {
   text: string;
   bron: string;
+}
+
+/**
+ * No text from a PDF: no reader could run, or the PDF is a scan without a text layer. The message carries the URL
+ * so the user can open the file; tk_text answers with it instead of failing.
+ */
+export class NoPdfTextError extends ToolInputError {
+  readonly url: string;
+  /** "no-text": the file itself has no text layer (stable, may be remembered); "no-reader": this install cannot read PDFs. */
+  readonly reason: "no-reader" | "no-text";
+  constructor(url: string, reason: "no-reader" | "no-text" = "no-reader") {
+    const [message, hint] = noPdfTextMessage(url, reason);
+    super({ message, hint });
+    this.url = url;
+    this.reason = reason;
+  }
+}
+
+function noPdfTextMessage(url: string, reason: "no-reader" | "no-text"): [string, string] {
+  if (reason === "no-text") return ["This PDF has no text layer (probably a scan), so there is no text to read.", `Open the PDF: ${url}`];
+  return [
+    "Reading PDF text failed: `pdftotext` (poppler) is not installed and the built-in PDF reader (dist/pdf.js) is missing.",
+    `Reinstall dutch-data, or install poppler (macOS: brew install poppler; Debian/Ubuntu: apt install poppler-utils; Windows: scoop install poppler), or open the PDF: ${url}`,
+  ];
 }
 
 export class PdfText extends Context.Service<

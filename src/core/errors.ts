@@ -20,6 +20,11 @@ export class UpstreamError extends Data.TaggedError("UpstreamError")<{
   reason: UpstreamReason;
 }> {}
 
+/** `Upstream`'s refusal of a body over the route's `maxBytes`: a tool may answer that with a link instead. */
+export function isTooLarge(e: unknown): boolean {
+  return e instanceof UpstreamError && e.reason === "refused" && e.message.startsWith("response too large");
+}
+
 /** Bad or ambiguous input. `hint` tells the model how to fix the call. */
 export class ToolInputError extends Data.TaggedError("ToolInputError")<{ message: string; hint?: string }> {}
 

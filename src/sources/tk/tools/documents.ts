@@ -7,8 +7,8 @@ import { intDefault, oneOfDefault, optBool, optInt, optOneOf, optStr, str } from
 import { defineTool, type ToolDef } from "../../../core/tool.ts";
 import { actorLabel, finalBesluit, kamerstuk, outcome } from "../analysis.ts";
 import { documentText, fetchXmlText, kamerstukRef, resolveDocument, resourceUrl, type DocText } from "../documents.ts";
-import type { PdfText } from "../../../core/pdf-text.ts";
-import { fileToText, NoPdfTextError } from "../files.ts";
+import { NoPdfTextError, type PdfText } from "../../../core/pdf-text.ts";
+import { fileToText } from "../files.ts";
 import type { Document, Kamerstukdossier, Zaak } from "../model.ts";
 import { clean, count, dateRange, isGuid, list, listChunked, lower, ND, PAGE, SOURCE_ID, trim, truncatedNavs, TTL, votesTtl, type ListResult, type Tk, type TkError, type TkFn } from "../odata.ts";
 import { DOC_NR, ZAAK_NR } from "../numbers.ts";
