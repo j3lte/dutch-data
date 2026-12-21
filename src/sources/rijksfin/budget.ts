@@ -84,16 +84,41 @@ interface YearTables {
   others: Map<Fase, Chapter[]>;
 }
 
-const fetchYear = Effect.fn("rijksfin.fetchYear")(function* (p: Plan, chapter: string | null, jaar: number): Effect.fn.Return<YearTables, RfError, Upstream | Cache> {
+/** One year's tables of the asked hoofdstuk (or the whole year without one). */
+const fetchTables = Effect.fn("rijksfin.fetchTables")(function* (p: Plan, chapter: string | null, jaar: number): Effect.fn.Return<YearTables, RfError, Upstream | Cache> {
   const got = yield* Effect.forEach(p.fasen, (f) => Effect.map(budgetRows(jaar, f, chapter), (rows) => [f, rows] as const), { concurrency: 2 });
+  return { jaar, tables: new Map(got), others: new Map() };
+});
+
+/** For each phase without the hoofdstuk: is the whole phase unpublished, or does it code this hoofdstuk differently? */
+const withOthers = Effect.fn("rijksfin.withOthers")(function* (p: Plan, y: YearTables): Effect.fn.Return<YearTables, RfError, Upstream | Cache> {
   const others = new Map<Fase, Chapter[]>();
-  for (const [f, rows] of got) {
-    if (rows !== null || chapter === null) continue;
-    // the hoofdstuk is missing: is the whole phase unpublished, or does it code this hoofdstuk differently?
-    const summary = yield* budgetRows(jaar, f, null);
+  for (const f of p.fasen) {
+    if (y.tables.get(f) !== null) continue;
+    const summary = yield* budgetRows(y.jaar, f, null);
     if (summary !== null) others.set(f, chaptersOf(summary));
   }
-  return { jaar, tables: new Map(got), others };
+  return { ...y, others };
+});
+
+/**
+ * All years' tables. The whole-year tables (about 2 MB each) that say what a missing hoofdstuk is are read only after
+ * every year answered: when no year has it, the error names the codes of the first year, so only that one is read.
+ */
+const fetchYears = Effect.fn("rijksfin.fetchYears")(function* (p: Plan, chapter: string | null): Effect.fn.Return<YearTables[], RfError, Upstream | Cache> {
+  const years = yield* Effect.forEach(p.jaren, (jaar) => fetchTables(p, chapter, jaar), { concurrency: CONCURRENCY });
+  if (chapter === null) return years;
+  const some = years.some(hasTable);
+  return yield* Effect.forEach(years, (y, k) => (some || k === 0 ? withOthers(p, y) : Effect.succeed(y)), { concurrency: CONCURRENCY });
+});
+
+/** The rows of the whole year in the first phase that has them; the phases after it are not fetched. */
+const firstSummary = Effect.fn("rijksfin.firstSummary")(function* (p: Plan, jaar: number): Effect.fn.Return<BudgetRow[] | null, RfError, Upstream | Cache> {
+  for (const f of p.fasen) {
+    const rows = yield* budgetRows(jaar, f, null);
+    if (rows !== null) return rows;
+  }
+  return null;
 });
 
 /** The hoofdstuk to fetch: a code as it is; a name through the summary of the first year (once, never per year). */
@@ -101,8 +126,7 @@ const resolveChapter = Effect.fn("rijksfin.resolveChapter")(function* (p: Plan, 
   if (p.hoofdstuk === undefined) return undefined;
   if (isChapterCode(p.hoofdstuk)) return { code: p.hoofdstuk.trim().toUpperCase(), naam: "" };
   const first = p.jaren[0] as number;
-  const summary = yield* fetchYear(p, null, first);
-  const rows = [...summary.tables.values()].find((r) => r !== null);
+  const rows = yield* firstSummary(p, first);
   if (!rows) return yield* Effect.fail(unavailable(first, thisYear, p.fasen.length === 1 ? p.fasen[0] : undefined));
   const hoofdstuk = p.hoofdstuk;
   return yield* fromPure(() => resolveChapterName(hoofdstuk, chaptersOf(rows)));
@@ -300,7 +324,7 @@ export const rijksfinBudget = Effect.fn("rijksfin.budget")(function* (input: Bud
   const thisYear = Number(dayAt(yield* Clock.currentTimeMillis).slice(0, 4));
   const p = yield* fromPure(() => plan(input, thisYear));
   const chapter = yield* resolveChapter(p, thisYear);
-  const years = yield* Effect.forEach(p.jaren, (jaar) => fetchYear(p, chapter?.code ?? null, jaar), { concurrency: CONCURRENCY });
+  const years = yield* fetchYears(p, chapter?.code ?? null);
   // from here on the hoofdstuk is its code, so notes and errors name what was looked up
   return yield* fromPure(() => shape({ ...p, hoofdstuk: chapter?.code }, years, thisYear));
 });
