@@ -162,7 +162,7 @@ const olderWithValues = Effect.fn("cbs.olderWithValues")(function* (kq: KwbQuery
 const olderResult = Effect.fn("cbs.olderResult")(function* (pt: CatEntry, kq: KwbQuery): KwbFn<Result | undefined> {
   const pm = yield* getMeta(pt.id);
   const g = yield* fromPure(() => geoDim(pm));
-  const q = yield* buildQuery(pt.id, { [g.id]: kq.sel }, kq.ms, kq.opts);
+  const q = yield* buildQuery(pt.id, { [g.id]: kq.sel }, kq.ms, { ...kq.opts, loaded: { meta: pm, cls: {} } });
   return yield* Effect.orElseSucceed(run(q), () => undefined);
 });
 
@@ -222,7 +222,7 @@ const fillFrom = Effect.fn("cbs.fillFrom")(function* (r: Result, o: OlderFill): 
     if (prevCodes.has(c)) known.push(c); // indeling changes between years
   }
   if (!known.length) return undefined;
-  const r2 = yield* run(yield* buildQuery(o.table.id, { [gid]: known.join(",") }, o.missing.map((m) => m.id).join(",")));
+  const r2 = yield* run(yield* buildQuery(o.table.id, { [gid]: known.join(",") }, o.missing.map((m) => m.id).join(","), { loaded: { meta: o.meta, cls: { [gid]: pcl } } }));
   const prevJaar = yearOfTable(o.table);
   mergeColumns(r, r2, { geoId: o.geoId, fixed: o.fixed, gid, first: known[0] }, prevJaar);
   return `${o.missing.length} from ${o.table.id} (${prevJaar})`;

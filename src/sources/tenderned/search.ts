@@ -4,7 +4,7 @@ import type { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, type ToolInputError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { resolveBuyers, type Resolved } from "./buyers.ts";
-import { tnGet, type TnError } from "./client.ts";
+import { PERSON_S, tnGet, type TnError } from "./client.ts";
 import { filterEntries, rangeOf, type Entries, type Filters } from "./filters.ts";
 import { listRow } from "./shape.ts";
 
@@ -47,9 +47,9 @@ export function badList(hadBuyerIds: boolean): (message: string | undefined) => 
   };
 }
 
-/** One list page of the filters (cached 15 minutes). `size` 1 is a count. */
+/** One list page of the filters (cached 15 minutes, never served older than an hour: raw rows). `size` 1 is a count. */
 export const listPage = Effect.fn("tenderned.listPage")(function* (entries: Entries, page: number, size: number, hadBuyerIds: boolean, ttlSeconds = LIST_TTL_S): Effect.fn.Return<Page, TnError, Upstream | Cache> {
-  return yield* tnGet<Page>("/publicaties", [...entries, ["page", String(page)], ["size", String(size)]], { ttlSeconds, badRequest: badList(hadBuyerIds) });
+  return yield* tnGet<Page>("/publicaties", [...entries, ["page", String(page)], ["size", String(size)]], { ttlSeconds, staleSeconds: PERSON_S, badRequest: badList(hadBuyerIds) });
 });
 
 /** Buyers resolved to ids, or none; the filters are checked first so bad input costs no request. */

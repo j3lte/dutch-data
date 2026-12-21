@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { parsedVerslag, verslagWords } from "../../../src/sources/tk/documents.ts";
 import { CacheStore } from "../../../src/core/cache/store.ts";
-import { parseVerslag, parseVlos, verslagSpeeches } from "../../../src/sources/tk/xml.ts";
+import { parseVerslag, parseVlos, verslagSpeeches, wordsPerActiviteit } from "../../../src/sources/tk/xml.ts";
 import { json, text } from "../../support/effect.ts";
 import { Effect } from "effect";
 import { call, mock, run, useSession } from "./harness.ts";
@@ -169,10 +169,17 @@ describe("the cached parse keeps every speech once", () => {
     ["2026A00002", speech("Bos", "D66", "vier vijf")],
     ["2026A00001", speech("Jansen", "PVV", "zes zeven")],
   ).replace("<vergadering><titel>V</titel>", `<vergadering><titel>V</titel>${speech("Voor", "VVD", "los begin")}`);
+  const motie = '<alineagroep type="Motietekst"><alinea><alineaitem>De Kamer, gehoord de beraadslaging</alineaitem></alinea></alineagroep></tekst>';
+  const MOTION = vlos(
+    ["2026A00001", speech("Jansen", "PVV", "een twee").replace("</tekst>", motie) + speech("Bos", "D66", "drie")],
+    ["2026A00002", speech("Bos", "D66", "vier vijf")],
+    ["2026A00001", speech("Jansen", "PVV", "zes")],
+  );
 
   for (const [name, xml] of [
     ["the sample verslag", fixture("vlos-sample.xml")],
     ["a debate resumed after another one, with a speech outside any activiteit", RESUMED],
+    ["a debate with a motion read out", MOTION],
   ] as const) {
     test(`${name}: derived speeches equal parseVlos for the whole verslag and every activiteit`, () => {
       const parse = parseVerslag(xml);
@@ -180,6 +187,23 @@ describe("the cached parse keeps every speech once", () => {
       expect(parse.activiteiten.length).toBeGreaterThan(0);
       for (const nr of parse.activiteiten) expect(verslagSpeeches(parse, nr)).toEqual(parseVlos(xml, nr).speeches);
       expect(verslagSpeeches(parse, "2099A00000")).toBeUndefined();
+      expect(parse.words).toEqual(wordsPerActiviteit(xml));
     });
   }
+
+  test("a part is split into speeches again only when it has motion text to leave out", () => {
+    const real = String.prototype.matchAll;
+    let splits = 0;
+    String.prototype.matchAll = function (this: string, re: RegExp) {
+      if (re.source.startsWith("<(woordvoerder|interrumpant)")) splits++;
+      return real.call(this, re);
+    };
+    try {
+      parseVerslag(MOTION);
+    } finally {
+      String.prototype.matchAll = real;
+    }
+    // the preamble and three activiteit parts, plus the one with the motion
+    expect(splits).toBe(5);
+  });
 });

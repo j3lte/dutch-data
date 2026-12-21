@@ -5,6 +5,9 @@
  * an empty body. Those three come back as ToolInputErrors and are never cached; 5xx is retried and can fall back to a
  * stored answer. The API ignores unknown parameters (filters are validated in filters.ts) and sends
  * `Cache-Control: no-cache`, so there is nothing to revalidate against: TTLs here are ours.
+ *
+ * Privacy: list and detail descriptions can hold e-mail addresses and phone numbers, and a notice names contact
+ * persons. Those routes are stored for at most PERSON_S, and a notice only after it was reduced to what the tool shows.
  */
 import { Clock, Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
@@ -18,6 +21,8 @@ export const SOURCE = "tenderned";
 export const ORIGIN = "https://www.tenderned.nl";
 export const BASE = `${ORIGIN}/papi/tenderned-rs-tns/v2`;
 export const DAY_S = 86_400;
+/** The longest a stored answer that can hold data about people is kept or served. */
+export const PERSON_S = 3_600;
 /** Up to 5 requests per second per source: polite for a keyless site API with no documented limit (the count groups run four at a time). */
 const THROTTLE = { key: SOURCE, perSecond: 5 } as const;
 
@@ -25,6 +30,10 @@ export type TnError = UpstreamError | SourceUnavailable | ToolInputError;
 
 export interface GetOptions {
   ttlSeconds: number;
+  /** Fallback limit; default by TTL class. */
+  staleSeconds?: number;
+  /** Store `shape(body)` instead of the body, under keys that start with `prefix`. */
+  stored?: { prefix: string; shape: (body: unknown) => unknown };
   /** The input error for a 404 (an unknown id). Default: an UpstreamError. */
   notFound?: () => ToolInputError;
   /** The input error for a 400 or 422, given the upstream message (empty body → undefined). */
@@ -61,11 +70,15 @@ function refusal(url: string, o: GetOptions, status: number, body: string): Tool
   return undefined;
 }
 
-/** GET `path` (relative to the v2 base) with the query entries, cached by URL for `ttlSeconds`. */
+/** GET `path` (relative to the v2 base) with the query entries, cached by URL for `ttlSeconds`; T is what is stored. */
 export const tnGet = Effect.fn("tenderned.get")(function* <T>(path: string, entries: Entries, o: GetOptions): Effect.fn.Return<T, TnError, Upstream | Cache> {
   const cache = yield* Cache;
   const qs = queryString(entries);
   const url = `${BASE}${path}${qs ? `?${qs}` : ""}`;
   const spec: RequestSpec = { source: SOURCE, url, throttle: THROTTLE, headers: { accept: "application/json" }, allowStatus: [400, 404, 422] };
-  return yield* cache.cached({ source: SOURCE, key: url, ttlSeconds: o.ttlSeconds }, requestParsed<T>(spec, (status, body) => refusal(url, o, status, body)));
+  const { stored, staleSeconds } = o;
+  const request = requestParsed<unknown>(spec, (status, body) => refusal(url, o, status, body));
+  const fetch = (stored ? request.pipe(Effect.map(stored.shape)) : request) as Effect.Effect<T, Effect.Error<typeof request>, Effect.Services<typeof request>>;
+  const route = { source: SOURCE, key: stored ? `${stored.prefix}:${url}` : url, ttlSeconds: o.ttlSeconds, ...(staleSeconds === undefined ? {} : { staleSeconds }) };
+  return yield* cache.cached(route, fetch);
 });

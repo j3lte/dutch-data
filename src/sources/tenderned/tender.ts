@@ -7,8 +7,8 @@ import { Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, type ToolInputError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
-import { absolute, DAY_S, tnGet, type TnError } from "./client.ts";
-import { noticeFacts, noticeText } from "./notice.ts";
+import { absolute, DAY_S, PERSON_S, tnGet, type TnError } from "./client.ts";
+import { noticeFacts, noticeText, type Notice } from "./notice.ts";
 import { detail, documentRow, relatedRow } from "./shape.ts";
 
 type Obj = Record<string, unknown>;
@@ -67,11 +67,20 @@ function textPart(full: string, i: TenderInput): Obj {
   return { tekst: full.slice(i.offset, end), tekstTotaal: full.length, ...more };
 }
 
-function noticePart(p: Part<{ html?: string }>, i: TenderInput): { fields: Obj; notes: string[] } {
+/** What is kept of a notice: the facts and the redacted text, never the HTML with its contact persons. */
+interface StoredNotice extends Notice {
+  tekst: string;
+}
+
+function storedNotice(body: unknown): StoredNotice {
+  const html = (body as { html?: string }).html ?? "";
+  return { ...noticeFacts(html), tekst: noticeText(html) };
+}
+
+function noticePart(p: Part<StoredNotice>, i: TenderInput): { fields: Obj; notes: string[] } {
   if (!p.ok) return { fields: { bedragen: null, winnaars: null, ...(i.tekst ? { tekst: null } : {}) }, notes: [] };
-  const html = p.value.html ?? "";
-  const facts = noticeFacts(html);
-  const text = i.tekst ? textPart(noticeText(html), i) : {};
+  const facts = p.value;
+  const text = i.tekst ? textPart(facts.tekst, i) : {};
   const notes = [...(i.tekst ? [PRIVACY_NOTE] : []), ...(facts.eforms ? [] : [i.tekst ? OLD_NOTE_TEXT : OLD_NOTE])];
   const { notes: more, ...rest } = text as { notes?: string[] } & Obj;
   return { fields: { bedragen: facts.bedragen, winnaars: facts.winnaars, ...rest }, notes: [...notes, ...(more ?? [])] };
@@ -80,17 +89,17 @@ function noticePart(p: Part<{ html?: string }>, i: TenderInput): { fields: Obj; 
 export const tnTender = Effect.fn("tenderned.tender")(function* (input: TenderInput): Effect.fn.Return<unknown, TnError, Upstream | Cache> {
   const id = yield* fromPure(() => publicationId(input.publicatieId));
   const base = `/publicaties/${id}`;
-  const [main, docs, related, html] = yield* Effect.all(
+  const [main, docs, related, read] = yield* Effect.all(
     [
-      tnGet<Obj>(base, [], { ttlSeconds: DAY_S, notFound: unknownId(id) }),
+      tnGet<Obj>(base, [], { ttlSeconds: PERSON_S, staleSeconds: PERSON_S, notFound: unknownId(id) }),
       part("documenten", tnGet<Docs>(`${base}/documenten`, [], { ttlSeconds: DAY_S })),
       part("gerelateerd", tnGet<Obj[]>(`${base}/gerelateerd`, [], { ttlSeconds: DAY_S })),
-      part("tekst", tnGet<{ html?: string }>(`${base}/html`, [], { ttlSeconds: DAY_S })),
+      part("tekst", tnGet<StoredNotice>(`${base}/html`, [], { ttlSeconds: PERSON_S, staleSeconds: PERSON_S, stored: { prefix: "notice:v1", shape: storedNotice } })),
     ],
     { concurrency: 4 },
   );
-  const notice = noticePart(html, input);
-  const fout = [docs, related, html].flatMap((p) => (p.ok ? [] : [p.fout]));
+  const notice = noticePart(read, input);
+  const fout = [docs, related, read].flatMap((p) => (p.ok ? [] : [p.fout]));
   return {
     ...detail(main),
     gerelateerd: related.ok ? related.value.map(relatedRow) : null,

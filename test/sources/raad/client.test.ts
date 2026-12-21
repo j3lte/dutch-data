@@ -3,6 +3,7 @@ import { Effect } from "effect";
 import { TestClock } from "effect/testing";
 import { ToolInputError, UpstreamError } from "../../../src/core/errors.ts";
 import { UpstreamSettings } from "../../../src/core/http/settings.ts";
+import { reserve, type Windows } from "../../../src/core/http/throttle.ts";
 import { apiBody, fetchEntity, RAAD_THROTTLE } from "../../../src/sources/raad/client.ts";
 import { json, runDriven, text, type Route } from "../../support/effect.ts";
 import { fixtureText } from "./support.ts";
@@ -141,7 +142,14 @@ describe("error bodies", () => {
     expect(apiBody("null")).toEqual({});
   });
 
-  test("the throttle is one request a second under the source's own key, for overheid_get to share", () => {
-    expect(RAAD_THROTTLE).toEqual({ key: "raad", perSecond: 1 });
+  test("the three requests of a cold search start within half a second, at most 50 in a minute", () => {
+    expect(RAAD_THROTTLE).toEqual({ key: "raad", perSecond: 4, window: { max: 50, ms: 60_000 } });
+    const slots = new Map<string, number>();
+    const windows: Windows = new Map();
+    const next = (now: number) => reserve(slots, RAAD_THROTTLE, now, 30_000, Infinity, windows);
+    expect([next(0), next(0), next(0)]).toEqual([0, 250, 500].map((ms) => ({ _tag: "wait", ms })));
+    for (let i = 3; i < 50; i++) next(0);
+    // the window is full: the 51st waits for the first to leave it, which is longer than a caller queues
+    expect(next(0)).toEqual({ _tag: "full", ms: 60_000 });
   });
 });

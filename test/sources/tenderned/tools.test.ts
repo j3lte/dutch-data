@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { McpProtocol, McpTest } from "effect/ai";
 import { toolRegistrations } from "../../../src/app/mcp/toolkit.ts";
+import { CacheStore } from "../../../src/core/cache/store.ts";
 import { AppConfig } from "../../../src/core/config.ts";
 import { UpstreamSettings } from "../../../src/core/http/settings.ts";
 import { inputJsonSchema } from "../../../src/core/schema.ts";
@@ -303,6 +304,75 @@ describe("tenderned_tender", () => {
     const { out } = await call("tenderned_tender", { publicatieId: "454829", tekst: true }, old);
     expect(JSON.stringify(out.notes)).toContain("oudere aankondiging: bedragen en winnaars staan in de tekst hieronder");
     expect(JSON.stringify(out.notes)).not.toContain("tekst=true");
+  });
+});
+
+describe("what the cache keeps", () => {
+  /** Every stored row as text, with how long it may be served (seconds). */
+  const stored = Effect.gen(function* () {
+    const store = yield* CacheStore;
+    const keys = (yield* store.query("tenderned", "select key from entries order by key")) as { key: string }[];
+    return yield* Effect.forEach(keys, ({ key }) =>
+      Effect.map(store.get("tenderned", key), (row) => ({ key, body: row?.read() ?? "", life: ((row?.staleUntil ?? 0) - (row?.fetchedAt ?? 0)) / 1000 })),
+    );
+  });
+
+  const routeFor = (notice: string) =>
+    tnRoute({
+      "/publicaties": () => listPage(5),
+      "/publicaties/454829": () => json(fixture("detail-454829.json")),
+      "/publicaties/454829/documenten": () => json(fixture("documenten-454829.json")),
+      "/publicaties/454829/gerelateerd": () => json([]),
+      "/publicaties/454829/html": () => json({ html: fixtureText(notice) }),
+    });
+
+  test.each(["notice-eforms.html", "notice-old.html"])("%s: no contact person, e-mail address or phone number is stored", async (notice) => {
+    // the fixture holds them, so their absence below means something
+    expect(fixtureText(notice)).toMatch(/@voorbeeld\.test/);
+    const rows = await runTest(
+      drive(Effect.gen(function* () {
+        yield* callE(tool("tenderned_tender"), { publicatieId: "454829", tekst: true });
+        return yield* stored;
+      })),
+      { route: routeFor(notice), clock: "test" },
+    );
+    expect(rows).toHaveLength(4);
+    for (const r of rows) expect(r.body).not.toMatch(/@|\+31|6000000\d\d|Voorbeeld|mailto|class=\\?"value/);
+  });
+
+  test("the stored notice answers a later call with the text, without a request", async () => {
+    const { first, again, calls } = await runTest(
+      drive(Effect.gen(function* () {
+        const first = (yield* callE(tool("tenderned_tender"), { publicatieId: "454829" })) as Obj;
+        const again = (yield* callE(tool("tenderned_tender"), { publicatieId: "454829", tekst: true })) as Obj;
+        return { first, again, calls: world().calls.length };
+      })),
+      { route: routeFor("notice-eforms.html"), clock: "test" },
+    );
+    expect(calls).toBe(4);
+    expect(again.winnaars).toEqual(first.winnaars);
+    expect(String(again.tekst)).toContain("[verwijderd]");
+  });
+
+  test("entries that can hold data about people live at most an hour", async () => {
+    const rows = await runTest(
+      drive(Effect.gen(function* () {
+        yield* callE(tool("tenderned_search"), {});
+        yield* callE(tool("tenderned_count"), {});
+        yield* callE(tool("tenderned_tender"), { publicatieId: "454829" });
+        return yield* stored;
+      })),
+      { route: routeFor("notice-eforms.html"), clock: "test" },
+    );
+    const lives = Object.fromEntries(rows.map((r) => [r.key.replace("https://www.tenderned.nl/papi/tenderned-rs-tns/v2", ""), r.life]));
+    expect(lives).toEqual({
+      "/publicaties?page=0&size=20": 3_600,
+      "/publicaties?page=0&size=1": 3_600,
+      "/publicaties/454829": 3_600,
+      "notice:v1:/publicaties/454829/html": 3_600,
+      "/publicaties/454829/documenten": 2_592_000,
+      "/publicaties/454829/gerelateerd": 2_592_000,
+    });
   });
 });
 
