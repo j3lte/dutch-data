@@ -13,6 +13,7 @@ const PLUGIN_SKILLS: ReadonlySet<string> = new Set([
   "luchtmeetnet",
   "knmi",
   "tenderned",
+  "rijksfinancien",
   "overheid-data",
   "politie-data",
   "rechtspraak",

@@ -47,11 +47,12 @@ const SOURCE_PHRASE: Record<string, string> = {
   pdok: "PDOK/Kadaster: addresses, buildings (BAG), parcels, gemeente/wijk/buurt of a point.",
   lucht: "Luchtmeetnet: air quality now (NO2, PM10, PM2.5, O3, LKI), series, forecast.",
   knmi: "KNMI: weather history (temperature, sun, wind, rain per town), daily since 1901.",
-  tenderned: "TenderNed: public tenders (aanbestedingen), notices, buyers.",
-  bekendmakingen: "Officiële bekendmakingen: permits, besluiten (Gemeenteblad, Staatscourant…).",
-  raad: "Raadsinformatie: council agendas, moties.",
-  algoritmes: "Algoritmeregister: algorithms and AI systems government bodies registered.",
-  overheid: "data.overheid.nl: other government datasets and APIs (other PDOK maps, Kiesraad).",
+  tenderned: "TenderNed: public tenders (aanbestedingen), buyers.",
+  bekendmakingen: "Bekendmakingen: permits, besluiten (Gemeenteblad).",
+  raad: "Raadsinformatie: council papers, moties.",
+  algoritmes: "Algoritmeregister: registered government algorithms and AI.",
+  rijksfin: "Rijksfinanciën: rijksbegroting, subsidy recipients.",
+  overheid: "data.overheid.nl: other government datasets and APIs (PDOK maps, Kiesraad).",
 };
 
 const META_ID = "dutch-data";

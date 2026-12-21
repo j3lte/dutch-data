@@ -36,20 +36,20 @@ The sections below give the details: [when a source is down](#when-a-source-is-d
 
 ## Size budgets
 
-Each source's file has a budget. The budgets add up to 895 MB of stored bodies.
+Each source's file has a budget. The budgets add up to 945 MB of stored bodies.
 
 | Source | Budget |
 |---|---|
 | `cbs`, `tk`, `rechtspraak`, `knmi` | 100 MB each |
 | `politie` | 25 MB |
-| `rws`, `overheid`, `ndw`, `rdw`, `pdok`, `wetten`, `bekendmakingen`, `raad` | 50 MB each |
+| `rws`, `overheid`, `ndw`, `rdw`, `pdok`, `wetten`, `bekendmakingen`, `raad`, `rijksfin` | 50 MB each |
 | `lucht`, `algoritmes` | 20 MB each |
 | `tenderned` | 30 MB |
 
-- `CACHE_MAX_MB=N` (a positive whole number) sets all sixteen to N MB instead.
+- `CACHE_MAX_MB=N` (a positive whole number) sets all seventeen to N MB instead.
 - `dutch-data cache stats` and the `cache` block of `dutch_data_sources` show each source's `maxMb`.
-- Worst case on disk, wetten index included: about 1.3 GB by default.
-- With `CACHE_MAX_MB=N`: 16 × N MB plus about 415 MB.
+- Worst case on disk, wetten index included: about 1.4 GB by default.
+- With `CACHE_MAX_MB=N`: 17 × N MB plus about 415 MB.
 
 ## Lifetimes
 
@@ -80,6 +80,12 @@ Each source's file has a budget. The budgets add up to 895 MB of stored bodies.
 | `algoritmes_search` results and `groepeerOp` counts | 1 hour | Per query; one stored set of counts serves every `groepeerOp`. Stale at most 24 hours (the default for a 1-hour entry). Rows are shaped before they are stored |
 | `algoritmes_detail` | 1 day | One record, shaped; an unknown LARS code is an input error and is not stored. Stale up to 30 days |
 | `algoritmes` organisation and supplier lists | 1 day | Facet lists used to resolve names and check filter values; stale up to 30 days |
+| `rijksfin_budget` year summary (`phase` OWB or JV of one year) | 7 days | One whole-year fetch (about 2 MB) reduced to about 1 000 small rows; only the reduced rows are stored, not the body: not a mirror. Stale up to 30 days |
+| `rijksfin_budget` one hoofdstuk of one year and fase | 7 days | About 50 to 250 KB, stored compressed. Stale up to 30 days |
+| `rijksfin_budget` JV not published yet (404) | 1 day | Marker only, so calls without `fase` for the current year do not refetch every time |
+| `rijksfin_instruments` lists and drill-downs | 7 days | Realisatie changes once a year. Only masked rows are stored: of an ontvanger whose name looks like a person's neither name nor amount reaches the cache; stale up to 30 days |
+| `rijksfin_instruments` split per instrument of one ontvanger | 7 days | Only `{instrument, bedrag}`, and only for names that do not look like a person's |
+| `rijksfin_instruments` available years | 1 day | |
 | Wetten law text | no time limit | Part of the wetten index, bounded by size |
 
 A corrected table is fetched again:

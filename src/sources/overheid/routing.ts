@@ -107,6 +107,7 @@ const BY_ACCESS: readonly [test: (t: Toegang) => boolean, bron: string][] = [
   [(t) => t.type === "tenderned", "tenderned"],
   [(t) => t.type === "bekendmakingen", "officiele-publicaties"],
   [(t) => t.type === "raad", "ori"],
+  [(t) => t.type === "rijksfin", "rijksfinancien"],
   [(t) => BAG_BRK.test(t.endpoint ?? ""), "bag-brk"],
   [(t) => PDOK.test(t.endpoint ?? ""), "pdok"],
 ];

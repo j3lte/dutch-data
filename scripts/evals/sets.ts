@@ -39,6 +39,7 @@ export const ID_PREFIX: Readonly<Record<string, string>> = {
   bekendmakingen: "bm",
   raadsinformatie: "raad",
   algoritmeregister: "alg",
+  rijksfinancien: "rf",
   "overheid-data": "ovh",
   "dutch-data": "dd",
 };

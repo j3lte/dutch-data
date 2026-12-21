@@ -1762,5 +1762,139 @@
     "eerste_tool": [
       "algoritmes_search"
     ]
+  },
+  {
+    "id": "route-176",
+    "vraag": "Hoeveel geeft Defensie volgens de begroting van 2025 uit, en hoe verhoudt de ontwerpbegroting zich tot het jaarverslag?",
+    "skills": [
+      "rijksfinancien"
+    ],
+    "eerste_tool": [
+      "rijksfin_budget"
+    ]
+  },
+  {
+    "id": "route-177",
+    "vraag": "Welke ontvangers kregen in 2024 het meeste geld van het Rijk in de vorm van subsidies en bijdragen?",
+    "skills": [
+      "rijksfinancien"
+    ],
+    "eerste_tool": [
+      "rijksfin_instruments"
+    ]
+  },
+  {
+    "id": "route-178",
+    "vraag": "Welke artikelen heeft de begroting van Onderwijs, Cultuur en Wetenschap voor 2025 en hoeveel is er per artikel gepland?",
+    "skills": [
+      "rijksfinancien"
+    ],
+    "eerste_tool": [
+      "rijksfin_budget"
+    ]
+  },
+  {
+    "id": "route-179",
+    "vraag": "Vergelijk de ontwerpbegroting van Infrastructuur en Waterstaat voor 2024 met wat er volgens het jaarverslag echt is uitgegeven.",
+    "skills": [
+      "rijksfinancien"
+    ],
+    "eerste_tool": [
+      "rijksfin_budget"
+    ]
+  },
+  {
+    "id": "route-180",
+    "vraag": "Op welk begrotingsartikel van Justitie en Veiligheid valt de politie, en hoeveel geld is er in 2025 voor uitgetrokken?",
+    "skills": [
+      "rijksfinancien"
+    ],
+    "eerste_tool": [
+      "rijksfin_budget"
+    ]
+  },
+  {
+    "id": "route-181",
+    "vraag": "Hoeveel kreeg de Universiteit Utrecht in 2024 van het Rijk, uitgesplitst per regeling?",
+    "skills": [
+      "rijksfinancien"
+    ],
+    "eerste_tool": [
+      "rijksfin_instruments"
+    ]
+  },
+  {
+    "id": "route-182",
+    "vraag": "Welke ontvangers kregen in 2024 geld uit de regeling Studievoorschot middelen?",
+    "skills": [
+      "rijksfinancien"
+    ],
+    "eerste_tool": [
+      "rijksfin_instruments"
+    ]
+  },
+  {
+    "id": "route-183",
+    "vraag": "Wat vond de Tweede Kamer van de begroting van Defensie? Zoek het begrotingsdebat erbij.",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_search",
+      "tk_debate",
+      "tk_dossier",
+      "tk_fulltext_search",
+      "tk_agenda"
+    ]
+  },
+  {
+    "id": "route-184",
+    "vraag": "Wat staat er in de eerste suppletoire begroting 2025 van Financiën?",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_dossier",
+      "tk_fulltext_search",
+      "tk_search",
+      "tk_document",
+      "tk_text"
+    ]
+  },
+  {
+    "id": "route-185",
+    "vraag": "Zoek Kamerstukdossier 36600-X, de begroting van Defensie, en laat de stukken zien.",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_dossier",
+      "tk_search",
+      "tk_document"
+    ]
+  },
+  {
+    "id": "route-186",
+    "vraag": "Welke fiscale regelingen van het ministerie van Financiën staan als open data in de catalogus?",
+    "skills": [
+      "overheid-data"
+    ],
+    "eerste_tool": [
+      "overheid_route",
+      "overheid_search_datasets",
+      "overheid_sources"
+    ]
+  },
+  {
+    "id": "route-187",
+    "vraag": "Welke zelfstandige bestuursorganen (zbo's) zijn er, en in welke dataset staat die lijst?",
+    "skills": [
+      "overheid-data"
+    ],
+    "eerste_tool": [
+      "overheid_route",
+      "overheid_search_datasets",
+      "overheid_sources"
+    ]
   }
 ]

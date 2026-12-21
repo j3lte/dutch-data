@@ -1,0 +1,4 @@
+# Codex skill metadata (picker name and description). Model-invoked: no policy block.
+interface:
+  display_name: "Rijksfinanciën"
+  short_description: "Rijksbegroting per hoofdstuk and artikel, and who received subsidies"

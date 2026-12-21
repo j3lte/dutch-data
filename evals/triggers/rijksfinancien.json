@@ -1,0 +1,80 @@
+[
+  {
+    "id": "rf-raak-01",
+    "vraag": "Wat gaf het ministerie van Infrastructuur en Waterstaat in 2023 uit volgens het jaarverslag?",
+    "verwacht": "rijksfinancien",
+    "soort": "raak"
+  },
+  {
+    "id": "rf-raak-02",
+    "vraag": "Hoeveel stond er voor 2026 op de ontwerpbegroting van Justitie en Veiligheid, en hoeveel is daar in 2024 werkelijk aan uitgegeven?",
+    "verwacht": "rijksfinancien",
+    "soort": "raak"
+  },
+  {
+    "id": "rf-raak-03",
+    "vraag": "Welke artikelen heeft de rijksbegroting van Landbouw, Natuur en Voedselkwaliteit en wat is er per artikel uitgetrokken?",
+    "verwacht": "rijksfinancien",
+    "soort": "raak"
+  },
+  {
+    "id": "rf-raak-04",
+    "vraag": "Hoeveel geld kreeg de TU Delft in 2023 van het Rijk via subsidies en bijdragen?",
+    "verwacht": "rijksfinancien",
+    "soort": "raak"
+  },
+  {
+    "id": "rf-raak-05",
+    "vraag": "Welke organisaties ontvingen in 2024 de grootste bedragen aan rijkssubsidie?",
+    "verwacht": "rijksfinancien",
+    "soort": "raak"
+  },
+  {
+    "id": "rf-raak-06",
+    "vraag": "Hoe groot was in 2024 de bijdrage van het Rijk aan het Gemeentefonds, en onder welk begrotingsartikel valt dat?",
+    "verwacht": "rijksfinancien",
+    "soort": "raak"
+  },
+  {
+    "id": "rf-raak-07",
+    "vraag": "How much did the Dutch central government plan to spend on defence for next year, and how does that compare with what it spent in the last published annual report?",
+    "verwacht": "rijksfinancien",
+    "soort": "raak"
+  },
+  {
+    "id": "rf-raak-08",
+    "vraag": "Wie kreeg er in 2024 geld uit de regeling Studievoorschot middelen, en hoeveel in totaal?",
+    "verwacht": "rijksfinancien",
+    "soort": "raak"
+  },
+  {
+    "id": "rf-bijna-01",
+    "vraag": "Hoe stemde de Tweede Kamer over de begroting van Defensie en welke moties zijn daarbij ingediend?",
+    "verwacht": "tweede-kamer",
+    "soort": "bijna"
+  },
+  {
+    "id": "rf-bijna-02",
+    "vraag": "Wat zijn de baten en lasten van de gemeente Utrecht volgens de gemeentebegroting?",
+    "verwacht": "overheid-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "rf-bijna-03",
+    "vraag": "Hoe groot was de Nederlandse staatsschuld als percentage van het bbp in 2024?",
+    "verwacht": "cbs-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "rf-bijna-04",
+    "vraag": "Hoe vraag ik via RVO subsidie aan voor een warmtepomp, en aan welke voorwaarden moet ik voldoen?",
+    "verwacht": null,
+    "soort": "bijna"
+  },
+  {
+    "id": "rf-bijna-05",
+    "vraag": "Wat staat er in de eerste suppletoire begroting van Financiën en hoe is die in de Kamer behandeld?",
+    "verwacht": "tweede-kamer",
+    "soort": "bijna"
+  }
+]

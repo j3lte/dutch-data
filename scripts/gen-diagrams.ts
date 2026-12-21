@@ -217,6 +217,7 @@ const PUBLIC_SOURCES = [
   "Officiële bekendmakingen",
   "Raadsinformatie",
   "Algoritmeregister",
+  "Rijksfinanciën",
   "data.overheid.nl",
 ];
 
@@ -225,7 +226,7 @@ const overview: Diagram = {
   width: 1040,
   height: 400,
   title: "How dutch-data is used",
-  desc: "Four kinds of clients reach the same tools: Claude Code through the plugin and other MCP clients over stdio, web clients over HTTP, and a person through the CLI. Every tool call goes through the cache to the official APIs of twelve Dutch public sources.",
+  desc: `Four kinds of clients reach the same tools: Claude Code through the plugin and other MCP clients over stdio, web clients over HTTP, and a person through the CLI. Every tool call goes through the cache to the official APIs of ${PUBLIC_SOURCES.length} Dutch public sources.`,
   draw(c) {
     c.heading(20, 28, "Who calls");
     c.box(20, 44, 230, 64, "Claude Code", ["plugin: skills + MCP server"]);

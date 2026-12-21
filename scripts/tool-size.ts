@@ -60,6 +60,8 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   raad: 4_300, // 3 898
   // 2026-12-21 (#107): algoritmes_search 2 219 (13 parameters), algoritmes_detail 485
   algoritmes: 2_950, // 2 704
+  // 2026-12-21 (#108): rijksfin_budget 1 946 bytes, rijksfin_instruments 1 690; measured + ~10 %
+  rijksfin: 4_000, // 3 636
 };
 
 export interface ToolSize {
