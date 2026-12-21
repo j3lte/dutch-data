@@ -45,7 +45,8 @@
     ["overheid", "get", "https://opendata.rdw.nl/resource/m9d7-ebf2.json?$limit=200"],
     ["ndw", "traffic-now", "--provincie", "Utrecht"],
     ["ndw", "bridge-openings"],
-    ["pdok", "address", "Dam 1, Amsterdam"]
+    ["pdok", "address", "Dam 1, Amsterdam"],
+    ["lucht", "stations", "Vondelpark"]
   ],
   "laws": [
     "Awb",

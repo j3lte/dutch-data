@@ -45,6 +45,7 @@ const SOURCE_PHRASE: Record<string, string> = {
   ndw: "NDW: traffic jams, roadworks and matrix signs now.",
   rdw: "RDW: vehicles by kenteken, fleet counts, APK history, recalls, parking areas.",
   pdok: "PDOK/Kadaster: addresses and buildings (BAG: bouwjaar, oppervlakte), kadastrale percelen, which gemeente/wijk/buurt a point lies in.",
+  lucht: "Luchtmeetnet: air quality now (NO2, PM10, PM2.5, O3, LKI), hourly series per station, model forecast at an address.",
   overheid: "data.overheid.nl: other government datasets and APIs (KNMI, other PDOK maps and datasets, Kiesraad).",
 };
 

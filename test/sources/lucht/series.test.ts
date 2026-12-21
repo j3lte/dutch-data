@@ -86,7 +86,7 @@ describe("lucht_series: hourly", () => {
     expect(u[0]).toEqual({ tijd: "2099-12-20T12:00:00+01:00", NO2: 11, PM10: 111, PM25: 111, O3: 111 });
     expect(u[23]).toEqual({ tijd: "2099-12-21T11:00:00+01:00", NO2: 10, PM10: 110, PM25: 110, O3: 110 });
     expect(r.ongevalideerd).toContain("https://data.rivm.nl/data/luchtmeetnet/");
-    expect(r.attributie).toBe("bron: www.luchtmeetnet.nl");
+    expect(r.bronvermelding).toBe("bron: www.luchtmeetnet.nl");
     expect(r.bron).toBe(`https://api.luchtmeetnet.nl/open_api/stations/${VONDEL}`);
     expect(r.lkiNotitie).toBeUndefined();
     expect(r.samenvatting).toBeUndefined();

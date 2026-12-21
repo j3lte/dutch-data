@@ -288,7 +288,7 @@ export const seriesRun = Effect.fn("lucht.series")(function* (i: SeriesInput): E
     ...(chosen.lki ? { lkiNotitie: LKI_NOTE } : {}),
     ...(extra.length > 0 ? { notities: extra } : {}),
     bron: `https://api.luchtmeetnet.nl/open_api/stations/${station.nummer}`,
-    attributie: "bron: www.luchtmeetnet.nl",
+    bronvermelding: "bron: www.luchtmeetnet.nl",
   };
 });
 

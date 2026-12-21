@@ -85,10 +85,11 @@ export const forecastRun = Effect.fn("lucht.forecast")(function* (plaats: string
     plaats: { naam: place.naam, lat, lon },
     eenheid: "µg/m³",
     uren: rows,
-    notitie: "berekend met het RIVM-model (OPS + TREDM, 125 m), geen meting; ~20 uur vooruit. tijd = lokale tijd (Europe/Amsterdam).",
+    tijdNotitie: "tijd = lokale tijd (Europe/Amsterdam) van het uur; ~20 uur vooruit",
+    notities: ["berekend met het RIVM-model (OPS + TREDM, 125 m), geen meting"],
     lkiNotitie: LKI_NOTE,
     bron: `https://api.luchtmeetnet.nl/open_api/concentrations?formula=LKI&latitude=${lat}&longitude=${lon}`,
-    attributie: "bron: www.luchtmeetnet.nl",
+    bronvermelding: "bron: www.luchtmeetnet.nl",
   };
 });
 

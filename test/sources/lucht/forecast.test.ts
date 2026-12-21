@@ -36,8 +36,9 @@ describe("lucht_forecast: output", () => {
   test("rows per hour: ceil + klasse, 2-decimal model value, 1-decimal stoffen; stale rows dropped", async () => {
     const r = await run({ plaats: "Dam 1, Amsterdam" });
     expect(r.eenheid).toBe("µg/m³");
-    expect(r.attributie).toBe("bron: www.luchtmeetnet.nl");
-    expect(r.notitie).toContain("RIVM-model (OPS + TREDM, 125 m), geen meting; ~20 uur vooruit");
+    expect(r.bronvermelding).toBe("bron: www.luchtmeetnet.nl");
+    expect(r.notities).toEqual([expect.stringContaining("RIVM-model (OPS + TREDM, 125 m), geen meting")])
+    expect(r.tijdNotitie).toContain("~20 uur vooruit");
     expect(r.lkiNotitie).toContain("LKI");
     expect(r.plaats).toMatchObject({ lat: expect.any(Number), lon: expect.any(Number) });
     expect(r.uren).toEqual([

@@ -2,7 +2,9 @@
 import { Schema } from "effect";
 import { intDefault, optOneOf, optStr, optStrList } from "../../core/schema.ts";
 import { defineTool, type ToolDef } from "../../core/tool.ts";
+import { forecastTool } from "./forecast.ts";
 import { nowLookup } from "./now.ts";
+import { seriesTool } from "./series.ts";
 import { stationsLookup, TYPES } from "./stations-tool.ts";
 
 const stationsTool = defineTool({
@@ -39,4 +41,4 @@ const nowTool = defineTool({
   handler: (input) => nowLookup(input),
 });
 
-export const tools: readonly ToolDef[] = [stationsTool, nowTool];
+export const tools: readonly ToolDef[] = [stationsTool, nowTool, seriesTool, forecastTool];

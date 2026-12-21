@@ -22,7 +22,7 @@ describe("lucht source", () => {
     expect(source.licence).toContain("www.luchtmeetnet.nl");
     expect(source.defaultTtlSeconds).toBe(600);
     expect(source.cacheMaxMb).toBe(20);
-    expect(source.tools.map((t) => t.name)).toEqual(["lucht_stations", "lucht_now"]);
+    expect(source.tools.map((t) => t.name)).toEqual(["lucht_stations", "lucht_now", "lucht_series", "lucht_forecast"]);
     for (const t of source.tools) {
       expect(t.readOnly).toBe(true);
       expect(t.raw).toBeUndefined();
@@ -48,6 +48,10 @@ describe("lucht source", () => {
     expect(decodes("lucht_now", { bij: "Utrecht", aantal: 5 })).toBe(true);
     expect(decodes("lucht_now", { stations: ["a", "b", "c", "d", "e", "f"] })).toBe(false);
     expect(decodes("lucht_now", { bij: "Utrecht", aantal: 6 })).toBe(false);
+    expect(decodes("lucht_series", { station: "NL49014", stoffen: ["NO2", "LKI"], van: "2026-12-01", tot: "2026-12-07T10:00", samenvatting: true, boven: 25 })).toBe(true);
+    expect(decodes("lucht_series", { station: "NL49014", van: "2026-12-1" })).toBe(false);
+    expect(decodes("lucht_forecast", { plaats: "Dam 1, Amsterdam" })).toBe(true);
+    expect(decodes("lucht_forecast", {})).toBe(false);
   });
 });
 
@@ -68,7 +72,7 @@ describe("MCP round trip", () => {
 
   test("lucht_now answers as TOON rows with the attribution", async () => {
     const { names, result } = await viaMcp(nowRoute().route, "lucht_now", { stations: ["NL01493"] });
-    expect(names).toEqual(["lucht_stations", "lucht_now"]);
+    expect(names).toEqual(["lucht_stations", "lucht_now", "lucht_series", "lucht_forecast"]);
     expect(result.isError).toBeFalsy();
     const out = textOf(result as never);
     expect(out).toContain("NL01493");
