@@ -1,0 +1,721 @@
+{
+  "results": [],
+  "total_count": 1718,
+  "selected_filters": [],
+  "filter_data": {
+    "organisationtype": [
+      {
+        "label": "Gemeente",
+        "key": "gemeente",
+        "count": 1100,
+        "has_children": null
+      },
+      {
+        "label": "Organisatieonderdeel",
+        "key": "organisatieonderdeel",
+        "count": 151,
+        "has_children": null
+      },
+      {
+        "label": "Agentschap",
+        "key": "agentschap",
+        "count": 88,
+        "has_children": null
+      },
+      {
+        "label": "Zelfstandig bestuursorgaan",
+        "key": "zelfstandig_bestuursorgaan",
+        "count": 86,
+        "has_children": null
+      },
+      {
+        "label": "Provincie",
+        "key": "provincie",
+        "count": 67,
+        "has_children": null
+      },
+      {
+        "label": "Regionaal samenwerkingsorgaan",
+        "key": "veiligheidsregio",
+        "count": 66,
+        "has_children": null
+      },
+      {
+        "label": "Ministerie",
+        "key": "ministerie",
+        "count": 49,
+        "has_children": null
+      },
+      {
+        "label": "Organisatie met overheidsbemoeienis",
+        "key": "organisatie_met_overheidsbemoeienis",
+        "count": 46,
+        "has_children": null
+      },
+      {
+        "label": "Waterschap",
+        "key": "waterschap",
+        "count": 27,
+        "has_children": null
+      },
+      {
+        "label": "Politie",
+        "key": "politie",
+        "count": 23,
+        "has_children": null
+      },
+      {
+        "label": "Inspectie",
+        "key": "inspectie",
+        "count": 18,
+        "has_children": null
+      },
+      {
+        "label": "Gemeenschappelijke regeling",
+        "key": "gemeenschappelijke_regeling",
+        "count": 6,
+        "has_children": null
+      },
+      {
+        "label": "Adviescollege",
+        "key": "adviescollege",
+        "count": 3,
+        "has_children": null
+      },
+      {
+        "label": "Overig",
+        "key": "overig",
+        "count": 1,
+        "has_children": null
+      }
+    ],
+    "organisation": [
+      {
+        "label": "Belastingdienst",
+        "key": "189378",
+        "count": 69,
+        "has_children": false
+      },
+      {
+        "label": "Dienst Toeslagen",
+        "key": "117418",
+        "count": 22,
+        "has_children": false
+      },
+      {
+        "label": "Douane",
+        "key": "184120",
+        "count": 48,
+        "has_children": false
+      },
+      {
+        "label": "Gemeenschappelijke regeling Regionale ICT-dienst Utrecht",
+        "key": "324564",
+        "count": 3,
+        "has_children": false
+      },
+      {
+        "label": "Gemeente 's-Hertogenbosch",
+        "key": "gm0796",
+        "count": 2,
+        "has_children": false
+      },
+      {
+        "label": "Gemeente Amsterdam",
+        "key": "gm0363",
+        "count": 73,
+        "has_children": false
+      },
+      {
+        "label": "Gemeente Den Haag",
+        "key": "gm0518",
+        "count": 56,
+        "has_children": false
+      },
+      {
+        "label": "Gemeente Groningen",
+        "key": "gm0014",
+        "count": 15,
+        "has_children": false
+      },
+      {
+        "label": "Gemeente Midden-Groningen",
+        "key": "gm1952",
+        "count": 10,
+        "has_children": false
+      },
+      {
+        "label": "Gemeente Utrecht",
+        "key": "gm0344",
+        "count": 45,
+        "has_children": false
+      },
+      {
+        "label": "Instituut Mijnbouwschade Groningen",
+        "key": "zb000312",
+        "count": 8,
+        "has_children": false
+      },
+      {
+        "label": "Ministerie van Economische Zaken en Klimaat",
+        "key": "mnre1045",
+        "count": 4,
+        "has_children": true
+      },
+      {
+        "label": "Ministerie van Financiën",
+        "key": "mnre1090",
+        "count": 150,
+        "has_children": true
+      },
+      {
+        "label": "Ministerie van Justitie en Veiligheid",
+        "key": "mnre1058",
+        "count": 14,
+        "has_children": true
+      },
+      {
+        "label": "Ministerie van Volksgezondheid, Welzijn en Sport",
+        "key": "mnre1025",
+        "count": 5,
+        "has_children": true
+      },
+      {
+        "label": "Nationaal Coördinator Groningen",
+        "key": "243087",
+        "count": 1,
+        "has_children": false
+      },
+      {
+        "label": "Omgevingsdienst regio Utrecht",
+        "key": "so0697",
+        "count": 2,
+        "has_children": false
+      },
+      {
+        "label": "Provincie Groningen",
+        "key": "pv20",
+        "count": 15,
+        "has_children": false
+      },
+      {
+        "label": "Provincie Utrecht",
+        "key": "pv26",
+        "count": 8,
+        "has_children": false
+      },
+      {
+        "label": "Regionale uitvoeringsdienst Utrecht 2.0",
+        "key": "so0843",
+        "count": 1,
+        "has_children": false
+      },
+      {
+        "label": "Rijkswaterstaat",
+        "key": "oorg10004",
+        "count": 3,
+        "has_children": false
+      },
+      {
+        "label": "Veiligheidsregio Amsterdam-Amstelland",
+        "key": "so0636",
+        "count": 2,
+        "has_children": false
+      }
+    ],
+    "relatie_ministerie": [
+      {
+        "label": "Ministerie van Justitie en Veiligheid",
+        "key": "Justitie en Veiligheid",
+        "count": 76,
+        "has_children": null
+      },
+      {
+        "label": "Ministerie van Economische Zaken en Klimaat",
+        "key": "Economische Zaken",
+        "count": 56,
+        "has_children": null
+      },
+      {
+        "label": "Ministerie van Sociale Zaken en Werkgelegenheid",
+        "key": "Sociale Zaken en Werkgelegenheid",
+        "count": 45,
+        "has_children": null
+      },
+      {
+        "label": "Ministerie van Binnenlandse Zaken en Koninkrijksrelaties",
+        "key": "Binnenlandse Zaken en Koninkrijksrelaties",
+        "count": 32,
+        "has_children": null
+      },
+      {
+        "label": "Ministerie van Financiën",
+        "key": "Financiën",
+        "count": 23,
+        "has_children": null
+      },
+      {
+        "label": "Ministerie van Onderwijs, Cultuur en Wetenschap",
+        "key": "Onderwijs, Cultuur en Wetenschap",
+        "count": 13,
+        "has_children": null
+      },
+      {
+        "label": "Ministerie van Volksgezondheid, Welzijn en Sport",
+        "key": "Volksgezondheid, Welzijn en Sport",
+        "count": 12,
+        "has_children": null
+      },
+      {
+        "label": "Ministerie van Infrastructuur en Waterstaat",
+        "key": "Infrastructuur en Waterstaat",
+        "count": 8,
+        "has_children": null
+      },
+      {
+        "label": "Ministerie van Volkshuisvesting en Ruimtelijke Ordening",
+        "key": "Volkshuisvesting en Ruimtelijke Ordening",
+        "count": 6,
+        "has_children": null
+      },
+      {
+        "label": "Ministerie van Landbouw, Natuur en Voedselkwaliteit",
+        "key": "Landbouw, Visserij, Voedselzekerheid en Natuur",
+        "count": 5,
+        "has_children": null
+      },
+      {
+        "label": "Asiel en Migratie",
+        "key": "Asiel en Migratie",
+        "count": 2,
+        "has_children": null
+      },
+      {
+        "label": "Economische Zaken en Klimaat",
+        "key": "Economische Zaken en Klimaat",
+        "count": 1,
+        "has_children": null
+      }
+    ],
+    "publicationcategory": [
+      {
+        "label": "Overige algoritmes",
+        "key": "Overige algoritmes",
+        "count": 920,
+        "has_children": null
+      },
+      {
+        "label": "Impactvolle algoritmes",
+        "key": "Impactvolle algoritmes",
+        "count": 755,
+        "has_children": null
+      },
+      {
+        "label": "Hoog-risico AI-systeem",
+        "key": "Hoog-risico AI-systeem",
+        "count": 43,
+        "has_children": null
+      }
+    ],
+    "status": [
+      {
+        "label": "In gebruik",
+        "key": "In gebruik",
+        "count": 1561,
+        "has_children": null
+      },
+      {
+        "label": "In ontwikkeling",
+        "key": "In ontwikkeling",
+        "count": 83,
+        "has_children": null
+      },
+      {
+        "label": "Buiten gebruik",
+        "key": "Buiten gebruik",
+        "count": 74,
+        "has_children": null
+      }
+    ],
+    "category": [
+      {
+        "label": "Organisatie en bedrijfsvoering",
+        "key": "Organisatie en bedrijfsvoering",
+        "count": 742,
+        "has_children": null
+      },
+      {
+        "label": "Openbare orde en veiligheid",
+        "key": "Openbare orde en veiligheid",
+        "count": 169,
+        "has_children": null
+      },
+      {
+        "label": "Sociale zekerheid",
+        "key": "Sociale zekerheid",
+        "count": 168,
+        "has_children": null
+      },
+      {
+        "label": "Ruimte en infrastructuur",
+        "key": "Ruimte en infrastructuur",
+        "count": 149,
+        "has_children": null
+      },
+      {
+        "label": "Overheidsfinanciën",
+        "key": "Overheidsfinanciën",
+        "count": 129,
+        "has_children": null
+      },
+      {
+        "label": "Verkeer",
+        "key": "Verkeer",
+        "count": 108,
+        "has_children": null
+      },
+      {
+        "label": "Natuur en milieu",
+        "key": "Natuur en milieu",
+        "count": 92,
+        "has_children": null
+      },
+      {
+        "label": "Economie",
+        "key": "Economie",
+        "count": 57,
+        "has_children": null
+      },
+      {
+        "label": "Recht",
+        "key": "Recht",
+        "count": 55,
+        "has_children": null
+      },
+      {
+        "label": "Wonen",
+        "key": "Wonen",
+        "count": 55,
+        "has_children": null
+      },
+      {
+        "label": "Zorg en gezondheid",
+        "key": "Zorg en gezondheid",
+        "count": 54,
+        "has_children": null
+      },
+      {
+        "label": "Werk",
+        "key": "Werk",
+        "count": 36,
+        "has_children": null
+      },
+      {
+        "label": "Onderwijs en wetenschap",
+        "key": "Onderwijs en wetenschap",
+        "count": 20,
+        "has_children": null
+      },
+      {
+        "label": "Migratie en integratie",
+        "key": "Migratie en integratie",
+        "count": 14,
+        "has_children": null
+      },
+      {
+        "label": "Internationaal",
+        "key": "Internationaal",
+        "count": 11,
+        "has_children": null
+      },
+      {
+        "label": "Cultuur en recreatie",
+        "key": "Cultuur en recreatie",
+        "count": 5,
+        "has_children": null
+      }
+    ],
+    "impact_assessment": [
+      {
+        "label": "Geen",
+        "key": "Geen",
+        "count": 1170,
+        "has_children": null
+      },
+      {
+        "label": "Data Protection Impact Assessment (DPIA)",
+        "key": "Data Protection Impact Assessment (DPIA)",
+        "count": 480,
+        "has_children": null
+      },
+      {
+        "label": "Impact Assessment Mensenrechten en Algoritmes (IAMA)",
+        "key": "Impact Assessment Mensenrechten en Algoritmes (IAMA)",
+        "count": 54,
+        "has_children": null
+      },
+      {
+        "label": "Utrecht Uthiek Assessment",
+        "key": "Utrecht Uthiek Assessment",
+        "count": 44,
+        "has_children": null
+      },
+      {
+        "label": "De Ethische Data Assistant (DEDA)",
+        "key": "De Ethische Data Assistant (DEDA)",
+        "count": 34,
+        "has_children": null
+      },
+      {
+        "label": "Overig",
+        "key": "Overig",
+        "count": 20,
+        "has_children": null
+      },
+      {
+        "label": "Pre-scan DPIA",
+        "key": "Pre-scan DPIA",
+        "count": 17,
+        "has_children": null
+      },
+      {
+        "label": "Privacy Quickscan",
+        "key": "Privacy Quickscan",
+        "count": 16,
+        "has_children": null
+      },
+      {
+        "label": "AI Impact Assessment (AIIA)",
+        "key": "AI Impact Assessment (AIIA)",
+        "count": 11,
+        "has_children": null
+      },
+      {
+        "label": "De Ethische Bijsluiter",
+        "key": "De Ethische Bijsluiter",
+        "count": 10,
+        "has_children": null
+      },
+      {
+        "label": "Ethische Impact Assessment (EIA)",
+        "key": "Ethische Impact Assessment (EIA)",
+        "count": 5,
+        "has_children": null
+      },
+      {
+        "label": "Quickscan ethiek",
+        "key": "Quickscan ethiek",
+        "count": 3,
+        "has_children": null
+      },
+      {
+        "label": "Business Impact Analyse (BIA)",
+        "key": "Business Impact Analyse (BIA)",
+        "count": 2,
+        "has_children": null
+      },
+      {
+        "label": "Fundamentele Rechten en Algoritme Impact Assessment (FRAIA)",
+        "key": "Fundamentele Rechten en Algoritme Impact Assessment (FRAIA)",
+        "count": 2,
+        "has_children": null
+      },
+      {
+        "label": "Information Risk Analysis Method (IRAM)",
+        "key": "Information Risk Analysis Method (IRAM)",
+        "count": 2,
+        "has_children": null
+      },
+      {
+        "label": "Risicoclassificatie",
+        "key": "Risicoclassificatie",
+        "count": 2,
+        "has_children": null
+      },
+      {
+        "label": "Inkoopeisen Cybersecurity Overheid Wizard (ICO Wizard)",
+        "key": "Inkoopeisen Cybersecurity Overheid Wizard (ICO Wizard)",
+        "count": 1,
+        "has_children": null
+      },
+      {
+        "label": "Toetsingskader Algemene Rekenkamer",
+        "key": "Toetsingskader Algemene Rekenkamer",
+        "count": 1,
+        "has_children": null
+      },
+      {
+        "label": "Z-Inspection",
+        "key": "Z-Inspection",
+        "count": 1,
+        "has_children": null
+      }
+    ],
+    "provider": [
+      {
+        "label": "Intern ontwikkeld",
+        "key": "Intern ontwikkeld",
+        "count": 133,
+        "has_children": null
+      },
+      {
+        "label": "PinkRoccade Local Government",
+        "key": "PinkRoccade Local Government",
+        "count": 90,
+        "has_children": null
+      },
+      {
+        "label": "Zivver",
+        "key": "Zivver",
+        "count": 80,
+        "has_children": null
+      },
+      {
+        "label": "Centric Netherlands BV",
+        "key": "Centric Netherlands BV",
+        "count": 79,
+        "has_children": null
+      },
+      {
+        "label": "Xxllnc",
+        "key": "Xxllnc",
+        "count": 70,
+        "has_children": null
+      },
+      {
+        "label": "DataMask B.V.",
+        "key": "DataMask B.V.",
+        "count": 60,
+        "has_children": null
+      },
+      {
+        "label": "Microsoft",
+        "key": "Microsoft",
+        "count": 33,
+        "has_children": null
+      },
+      {
+        "label": "Octobox Nederland B.V.",
+        "key": "Octobox Nederland B.V.",
+        "count": 28,
+        "has_children": null
+      },
+      {
+        "label": "eData B.V.",
+        "key": "eData B.V.",
+        "count": 27,
+        "has_children": null
+      },
+      {
+        "label": "Brickyard B.V.",
+        "key": "Brickyard B.V.",
+        "count": 21,
+        "has_children": null
+      },
+      {
+        "label": "eData / eSpecialisten",
+        "key": "eData / eSpecialisten",
+        "count": 18,
+        "has_children": null
+      },
+      {
+        "label": "ReadSpeaker",
+        "key": "ReadSpeaker",
+        "count": 17,
+        "has_children": null
+      },
+      {
+        "label": "Gemeente Tilburg",
+        "key": "Gemeente Tilburg",
+        "count": 12,
+        "has_children": null
+      },
+      {
+        "label": "Oribi B.V.",
+        "key": "Oribi B.V.",
+        "count": 12,
+        "has_children": null
+      },
+      {
+        "label": "xxllnc",
+        "key": "xxllnc",
+        "count": 10,
+        "has_children": null
+      },
+      {
+        "label": "Decos",
+        "key": "Decos",
+        "count": 9,
+        "has_children": null
+      },
+      {
+        "label": "SafeGPT",
+        "key": "SafeGPT",
+        "count": 9,
+        "has_children": null
+      },
+      {
+        "label": "Centric Netherlands B.V.",
+        "key": "Centric Netherlands B.V.",
+        "count": 8,
+        "has_children": null
+      },
+      {
+        "label": "NEO BV",
+        "key": "NEO BV",
+        "count": 6,
+        "has_children": null
+      },
+      {
+        "label": "PinkRoccade",
+        "key": "PinkRoccade",
+        "count": 6,
+        "has_children": null
+      },
+      {
+        "label": "Centric",
+        "key": "Centric",
+        "count": 5,
+        "has_children": null
+      },
+      {
+        "label": "Weglot",
+        "key": "Weglot",
+        "count": 5,
+        "has_children": null
+      },
+      {
+        "label": "Wolters Kluwer",
+        "key": "Wolters Kluwer",
+        "count": 5,
+        "has_children": null
+      },
+      {
+        "label": "DGMR",
+        "key": "DGMR",
+        "count": 4,
+        "has_children": null
+      },
+      {
+        "label": "Geronimo.AI",
+        "key": "Geronimo.AI",
+        "count": 4,
+        "has_children": null
+      }
+    ],
+    "open_source": [
+      {
+        "label": "true",
+        "key": "true",
+        "count": 81,
+        "has_children": null
+      },
+      {
+        "label": "false",
+        "key": "false",
+        "count": 1637,
+        "has_children": null
+      }
+    ]
+  }
+}
