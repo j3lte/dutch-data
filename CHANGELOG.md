@@ -1,5 +1,47 @@
 # @j3lte/dutch-data
 
+## 0.7.0
+
+### Minor Changes
+
+- [#121](https://github.com/j3lte/dutch-data/pull/121) [`add19d6`](https://github.com/j3lte/dutch-data/commit/add19d6a2f97464bce89715d346cee8d2a780c5b) - New source Algoritmeregister (algoritmes.overheid.nl, BZK): `algoritmes_search` finds the algorithms and AI systems that government bodies registered (by organisation, type, ministry, policy area, impact assessment such as IAMA or DPIA, supplier; counts per value with `groepeerOp`) and `algoritmes_detail` reads one record by LARS code with purpose, legal basis, risks and human oversight. `overheid_route` points algorithm questions to these tools.
+
+- [#117](https://github.com/j3lte/dutch-data/pull/117) [`abc0350`](https://github.com/j3lte/dutch-data/commit/abc03508352625957a6bd59259582e4089631add) - New source Officiële bekendmakingen (KOOP): `bekendmakingen_search` finds publications in the Gemeenteblad, Provinciaal blad, Waterschapsblad, Blad gemeenschappelijke regeling, Staatscourant, Staatsblad and Tractatenblad (permits via `soort`, near an address with `bij`, counts per value with `groepeerOp`) and `bekendmakingen_text` reads one. Notices about private persons are excluded; `overheid_get` to repository.overheid.nl shares the source's throttle.
+
+- [#120](https://github.com/j3lte/dutch-data/pull/120) [`bfd7ad8`](https://github.com/j3lte/dutch-data/commit/bfd7ad8e5d25754f76a8996c697206cf5ba0488b) - `knmi_rain`: rain at a place from KNMI's ~310 rain gauges (neerslagstations), per day, month, year, season, calendar month or period, with the wettest day and wet-day counts. `knmi_stations` lists the gauges with `netwerk: neerslag`.
+
+- [#114](https://github.com/j3lte/dutch-data/pull/114) [`c68d1e9`](https://github.com/j3lte/dutch-data/commit/c68d1e90282e0614c4130289d7218ee59956d434) - New source KNMI: weather history per station (temperature, rain, sun, wind) through `knmi_stations`, `knmi_daily`, `knmi_hourly` and `knmi_summary`. Daily data since 1901, hourly data, and per month, year or season summaries (ijsdagen, tropical days, rain sums). Uses KNMI's keyless script endpoint, which KNMI has announced it will retire.
+
+- [#113](https://github.com/j3lte/dutch-data/pull/113) [`1d25388`](https://github.com/j3lte/dutch-data/commit/1d25388cfb4a95ce70a74ee3d950c6fa16600543) - New source Luchtmeetnet (air quality): `lucht_stations`, `lucht_now` (latest NO2, PM10, PM2.5, O3 and LKI), `lucht_series` (hourly or daily values of a station, up to 31 days) and `lucht_forecast` (modelled air quality at an address). Data is unvalidated; `overheid_get` to Luchtmeetnet shares the source's rate limit.
+
+- [#112](https://github.com/j3lte/dutch-data/pull/112) [`7432c2a`](https://github.com/j3lte/dutch-data/commit/7432c2a2b0df3288bd13f48bc09b578d46be4766) - New source PDOK: `pdok_address`, `pdok_parcel`, `pdok_locate` and `pdok_features`. Address parameters in every source also take RD x,y, lon,lat, a place without comma and house letters and toevoegingen. politie, ndw and rws fall back to the number for a letter that does not exist; pdok refuses and lists the real addresses.
+
+- [#119](https://github.com/j3lte/dutch-data/pull/119) [`18bf07f`](https://github.com/j3lte/dutch-data/commit/18bf07f675a6ea6824522f0207cb50d646446583) - New source Raadsinformatie (OpenBesluitvorming), council documents of gemeenten, provincies and waterschappen:
+  - `raad_search`: agendas, raadsvoorstellen, moties, minutes and what was said in recorded meetings.
+  - `raad_document`: one document's text, a motion's outcome and votes per fractie, or a meeting's agenda.
+  - `raad_sources`: which councils take part, since when and how current.
+
+- [#109](https://github.com/j3lte/dutch-data/pull/109) [`aeffbb4`](https://github.com/j3lte/dutch-data/commit/aeffbb49f426e80a9a7d0dddf6ac4500f31d71c9) - New source `rdw` (RDW vehicle register and parking), no key needed:
+  - `rdw_vehicle`: vehicle details by kenteken (make, fuel, emissions, APK expiry).
+  - `rdw_apk`: APK history, defects and recalls of one plate.
+  - `rdw_fleet_count`: grouped counts of registered vehicles, never plates.
+  - `rdw_parking`: parking garages and areas per gemeente.
+  Optional `RDW_APP_TOKEN` raises the request limit of these tools.
+
+- [#122](https://github.com/j3lte/dutch-data/pull/122) [`ec68789`](https://github.com/j3lte/dutch-data/commit/ec68789a3cb75eeb5c56884294bd5be4335fc571) - New source Rijksfinanciën (rijksfinancien.nl, CC0): `rijksfin_budget` gives the rijksbegroting per hoofdstuk, artikel and deeper (ontwerpbegroting next to jaarverslag, x € 1 000, 2015 to next year) and `rijksfin_instruments` shows who received how much in subsidies, bijdragen, leningen and garanties per ontvanger, regeling, hoofdstuk or artikel (realisatie, 2017 on). It does not show ontvangers whose name looks like a person's. Suppletoire begrotingen stay with `tk_*`.
+
+- [#116](https://github.com/j3lte/dutch-data/pull/116) [`abe5d1b`](https://github.com/j3lte/dutch-data/commit/abe5d1b4be71938c7715feeebd3f734c49417d5d) - New source TenderNed: public tenders (aanbestedingen) through `tenderned_search`, `tenderned_tender`, `tenderned_count` and `tenderned_buyers`. Search by buyer, CPV code, procedure, type, province and period, list tenders still open, read a notice with documents, winners and amounts (eForms), and count per year, procedure or CPV. Uses TenderNed's keyless, undocumented JSON API: experimental.
+
+### Patch Changes
+
+- [#111](https://github.com/j3lte/dutch-data/pull/111) [`f4da775`](https://github.com/j3lte/dutch-data/commit/f4da77507def0e55354d925a559d15e36d3db0bf) - `overheid_query` points vehicles, kentekens, APK, recalls, fleet counts and parking to the `rdw_*` tools first, and a query on an RDW dataset those tools read carries a note naming them. Upper-case RDW ids and URLs now resolve too.
+
+- [#124](https://github.com/j3lte/dutch-data/pull/124) [`f0c28b4`](https://github.com/j3lte/dutch-data/commit/f0c28b43da0bb66f1e89a0cb0b782d26cd3ef5b7) - Fewer slow requests: CBS figures for all gemeenten are cached, title searches in `tk_search` and `tk_motions` are kept for 5 minutes, and a higher `limit` on a grouped `overheid_query` over a CSV, WFS or OGC source reuses the cached answer.
+
+- [#124](https://github.com/j3lte/dutch-data/pull/124) [`f0c28b4`](https://github.com/j3lte/dutch-data/commit/f0c28b43da0bb66f1e89a0cb0b782d26cd3ef5b7) - Lighter server: `dutch_data_sources` no longer reads the whole cache, parallel reads of one law share a download, expired values leave memory, and a list with thousands of wrong items gives a short error. The Fly.io example now uses 512 MB and a 2 GB volume.
+
+- [#123](https://github.com/j3lte/dutch-data/pull/123) [`64f51c2`](https://github.com/j3lte/dutch-data/commit/64f51c234989fbf995d019c3e245f2037505d584) - Only the `dutch-data` command itself starts the background build of the wetten index. A script that imported the source could start copies of itself without end.
+
 ## 0.6.0
 
 ### Minor Changes
