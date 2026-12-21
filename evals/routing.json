@@ -1447,12 +1447,11 @@
     "id": "route-140",
     "vraag": "Hoeveel aanbestedingspublicaties staan er op dit moment in totaal in TenderNed volgens hun open API?",
     "skills": [
-      "overheid-data"
+      "tenderned"
     ],
     "eerste_tool": [
-      "overheid_get",
-      "overheid_route",
-      "overheid_sources"
+      "tenderned_count",
+      "tenderned_search"
     ]
   },
   {
@@ -1497,6 +1496,57 @@
     ],
     "eerste_tool": [
       "knmi_stations"
+    ]
+  },
+  {
+    "id": "route-145",
+    "vraag": "Welke tenders voor beveiligingsdiensten staan nu open voor inschrijving?",
+    "skills": [
+      "tenderned"
+    ],
+    "eerste_tool": [
+      "tenderned_search"
+    ]
+  },
+  {
+    "id": "route-146",
+    "vraag": "Laat de documenten en de gerelateerde aankondigingen zien van TenderNed-publicatie 454829.",
+    "skills": [
+      "tenderned"
+    ],
+    "eerste_tool": [
+      "tenderned_tender"
+    ]
+  },
+  {
+    "id": "route-147",
+    "vraag": "Hoeveel aankondigingen van opdrachten werden er in 2024 per maand gepubliceerd?",
+    "skills": [
+      "tenderned"
+    ],
+    "eerste_tool": [
+      "tenderned_count"
+    ]
+  },
+  {
+    "id": "route-148",
+    "vraag": "Hoe staat de Veiligheidsregio Utrecht geregistreerd als aanbestedende dienst, en met welk id?",
+    "skills": [
+      "tenderned"
+    ],
+    "eerste_tool": [
+      "tenderned_buyers"
+    ]
+  },
+  {
+    "id": "route-149",
+    "vraag": "Welke opdrachten heeft Rijkswaterstaat dit jaar gegund?",
+    "skills": [
+      "tenderned"
+    ],
+    "eerste_tool": [
+      "tenderned_search",
+      "tenderned_buyers"
     ]
   }
 ]

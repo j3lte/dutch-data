@@ -1,0 +1,92 @@
+[
+  {
+    "id": "tn-raak-01",
+    "vraag": "Welke Nederlandse overheden hebben deze maand een tender voor cloudhosting uitgezet waar bedrijven nog op kunnen inschrijven?",
+    "verwacht": "tenderned",
+    "soort": "raak"
+  },
+  {
+    "id": "tn-raak-02",
+    "vraag": "Hoeveel opdrachten voor wegenonderhoud kondigde Rijkswaterstaat vorig jaar aan?",
+    "verwacht": "tenderned",
+    "soort": "raak"
+  },
+  {
+    "id": "tn-raak-03",
+    "vraag": "Welke partij kreeg de gunning voor de nieuwbouw van de scholen in Utrecht, en wat was het bedrag?",
+    "verwacht": "tenderned",
+    "soort": "raak"
+  },
+  {
+    "id": "tn-raak-04",
+    "vraag": "Tot wanneer kunnen bedrijven nog inschrijven op de Utrechtse aanbesteding voor een sporthal?",
+    "verwacht": "tenderned",
+    "soort": "raak"
+  },
+  {
+    "id": "tn-raak-05",
+    "vraag": "Which Dutch universities published tenders for laboratory equipment this year?",
+    "verwacht": "tenderned",
+    "soort": "raak"
+  },
+  {
+    "id": "tn-raak-06",
+    "vraag": "Verdeel de aanbestedingen voor werken, diensten en leveringen van 2025 over de provincies.",
+    "verwacht": "tenderned",
+    "soort": "raak"
+  },
+  {
+    "id": "tn-raak-07",
+    "vraag": "Welke documenten kan ik downloaden bij de aankondiging over glasvezel in Drenthe, en wat is de hoofd-CPV-code?",
+    "verwacht": "tenderned",
+    "soort": "raak"
+  },
+  {
+    "id": "tn-raak-08",
+    "vraag": "Hoeveel Europese openbare procedures voor ICT-diensten zijn er in 2024 gestart, vergeleken met 2023?",
+    "verwacht": "tenderned",
+    "soort": "raak"
+  },
+  {
+    "id": "tn-raak-09",
+    "vraag": "Onder welke exacte naam staat waterschap Vechtstromen geregistreerd als aanbestedende dienst?",
+    "verwacht": "tenderned",
+    "soort": "raak"
+  },
+  {
+    "id": "tn-raak-10",
+    "vraag": "Welke opdrachten voor schoonmaak heeft de gemeente Eindhoven openstaan, en wanneer sluiten ze?",
+    "verwacht": "tenderned",
+    "soort": "raak"
+  },
+  {
+    "id": "tn-bijna-01",
+    "vraag": "Hoe groot waren de consumptieve bestedingen van de overheid in 2024 volgens de nationale rekeningen?",
+    "verwacht": "cbs-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "tn-bijna-02",
+    "vraag": "Zoek in de datacatalogus van de overheid naar datasets over aanbestedingen en vertel onder welke licentie ze staan.",
+    "verwacht": "overheid-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "tn-bijna-03",
+    "vraag": "Welke Woo-verzoeken over het inkoopbeleid heeft de gemeente Zwolle gepubliceerd?",
+    "verwacht": "overheid-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "tn-bijna-04",
+    "vraag": "Wat bepaalt de Aanbestedingswet 2012 over de drempelwaarden voor een Europese aanbesteding?",
+    "verwacht": "wetten",
+    "soort": "bijna"
+  },
+  {
+    "id": "tn-bijna-05",
+    "vraag": "Zijn er rechtbankuitspraken over een inschrijver die ten onrechte is afgewezen bij een aanbesteding?",
+    "verwacht": "rechtspraak",
+    "soort": "bijna"
+  }
+]
