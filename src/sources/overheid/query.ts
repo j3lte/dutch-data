@@ -23,6 +23,10 @@ import { wfs, wfsSchema } from "./wfs.ts";
 export const QUERYABLE = ["socrata", "arcgis", "ogc-api", "wfs", "download"] as const;
 export const QUERY_TYPES = ["socrata", "arcgis", "ogc-api", "wfs", "csv", "download"] as const;
 export type QueryType = (typeof QUERY_TYPES)[number];
+/** Most rows one call can ask for (`limit`). */
+export const MAX_LIMIT = 1_000;
+/** The types whose `group` is computed here from the whole source, not by the server. */
+const GROUPED_HERE = new Set(["download", "csv", "wfs", "ogc-api"]);
 const QUERYABLE_SET = new Set<string>(QUERY_TYPES);
 
 const RDW_ID = /^[a-z0-9]{4}-[a-z0-9]{4}$/;
@@ -138,8 +142,25 @@ const STALE_GRACE = HOUR;
  * is for a URL that passed that check. A failed query stores nothing.
  */
 export function query(type: string, endpoint: string, s: Spec): Query {
+  if (s.group && GROUPED_HERE.has(type)) return groupedPage(type, endpoint, s);
+  return cachedQuery(type, endpoint, s);
+}
+
+function cachedQuery(type: string, endpoint: string, s: Spec): Query {
   const ttl = s.count || s.group ? AGGREGATE_TTL : ROWS_TTL;
   return cachedFor(`query-${type}`, canonical([endpoint, s]), ttl, runQuery(type, endpoint, s), ttl + STALE_GRACE);
+}
+
+/**
+ * A group of these types reads the whole source and is cut at the end, so `limit` and `offset` would only repeat that
+ * read: cache the largest page and cut here. A page past it is queried as asked.
+ */
+function groupedPage(type: string, endpoint: string, s: Spec): Query {
+  const from = s.offset ?? 0;
+  const to = from + s.limit;
+  if (to > MAX_LIMIT) return cachedQuery(type, endpoint, s);
+  const { offset: _, ...rest } = s;
+  return Effect.map(cachedQuery(type, endpoint, { ...rest, limit: MAX_LIMIT }), (r) => ({ ...r, rijen: r.rijen.slice(from, to) }));
 }
 
 function runQuery(type: string, endpoint: string, s: Spec): Query {

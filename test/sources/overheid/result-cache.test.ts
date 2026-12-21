@@ -173,3 +173,35 @@ describe("overheid_query result cache", () => {
     expect(b.getoond).toBe(3);
   });
 });
+
+// csv, wfs and ogc group locally over the whole source: another limit or offset must not read it again
+describe("overheid_query groups and paging", () => {
+  const letters = ["a", "b", "b", "c", "c", "c"];
+  const features = letters.map((k, i) => ({ type: "Feature", id: i, properties: { k }, geometry: null }));
+  const csvGroups: Route = () => text(`k\n${letters.join("\n")}\n`, 200, "text/csv");
+  const wfsGroups: Route = (u) =>
+    (u.searchParams.get("request") ?? u.searchParams.get("REQUEST")) === "GetCapabilities"
+      ? text(readFileSync(join(FIX, "wfs-capabilities.xml"), "utf8"), 200, "application/xml")
+      : json({ type: "FeatureCollection", features });
+  const ogcGroups: Route = (u) =>
+    u.pathname.endsWith("/conformance") ? json({ conformsTo: [] }) : u.pathname.endsWith("/items") ? json({ type: "FeatureCollection", features, links: [] }) : undefined;
+
+  test.each<[string, Obj, Route, string]>([
+    ["csv", { dataset: CSV }, csvGroups, "d.csv"],
+    ["wfs", { dataset: `${PUBLIC}/wfs`, type: "wfs", layer: "gemeentegebied" }, wfsGroups, "GetFeature"],
+    ["ogc", { dataset: `${OGC}/collections/c`, type: "ogc-api" }, ogcGroups, "/items"],
+  ])("%s: every limit and offset is cut from one scan, as a fresh query answers", async (_n, base, route, part) => {
+    const pages: Obj[] = [{ limit: 3 }, { limit: 1 }, { limit: 2, offset: 1 }, { limit: 25, offset: 5 }];
+    const inputs = pages.map((p) => ({ ...base, group: ["k"], ...p }));
+    const together = await session(route, Effect.forEach(inputs, callE));
+    expect(fetched(part)).toBe(1);
+    expect(together.map((r) => (r.rijen as Obj[]).map((x) => x.k))).toEqual([["c", "b", "a"], ["c"], ["b", "a"], []]);
+    for (const [i, input] of inputs.entries()) expect(await session(route, callE(input))).toEqual(together[i] as Obj);
+  });
+
+  test("an offset past the largest page still answers", async () => {
+    const r = await session(csvGroups, callE({ dataset: CSV, group: ["k"], limit: 5, offset: 1000 }));
+    expect(r.rijen).toEqual([]);
+    expect(r.totaal).toBe(6);
+  });
+});
