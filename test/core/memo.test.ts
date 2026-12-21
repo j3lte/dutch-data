@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { Effect, Exit, Fiber } from "effect";
 import { TestClock } from "effect/testing";
-import { Memo, memoLayer } from "../../src/core/memo.ts";
+import { MAX_EXPIRING, Memo, memoLayer } from "../../src/core/memo.ts";
 
 function run<A, E>(effect: Effect.Effect<A, E, Memo>): Promise<A> {
   return Effect.runPromise(effect.pipe(Effect.provide(memoLayer), Effect.provide(TestClock.layer())));
@@ -121,5 +121,50 @@ describe("Memo", () => {
     expect(started).toBe(2);
     expect(loads).toBe(1);
     expect(interrupted).toBe(1);
+  });
+  /** `get` of `key` with a load that records the key, so a second entry in `loaded` means it was not kept. */
+  function counting(loaded: string[]) {
+    return Effect.fn(function* (key: string, ttlMs: number) {
+      const memo = yield* Memo;
+      return yield* memo.get(key, ttlMs, Effect.sync(() => (loaded.push(key), key)));
+    });
+  }
+
+  test("ttl 0 keeps nothing: the next call loads again, whatever time it allows", async () => {
+    const loaded: string[] = [];
+    const get = counting(loaded);
+    await run(Effect.andThen(get("k", 0), get("k", 1000)));
+    expect(loaded).toEqual(["k", "k"]);
+  });
+  test("at the cap the oldest entry with a finite time goes; one without a limit never does", async () => {
+    const loaded: string[] = [];
+    const get = counting(loaded);
+    await run(
+      Effect.gen(function* () {
+        yield* get("forever", Number.POSITIVE_INFINITY);
+        for (let i = 0; i <= MAX_EXPIRING; i++) yield* get(`k${i}`, 1000);
+        loaded.length = 0;
+        yield* get("forever", Number.POSITIVE_INFINITY);
+        yield* get("k1", 1000);
+        yield* get(`k${MAX_EXPIRING}`, 1000);
+        yield* get("k0", 1000);
+      }),
+    );
+    expect(loaded).toEqual(["k0"]);
+  });
+  test("expired entries are dropped when a value is stored, so they take no room from live ones", async () => {
+    const loaded: string[] = [];
+    const get = counting(loaded);
+    await run(
+      Effect.gen(function* () {
+        yield* get("long", 10_000);
+        for (let i = 1; i < MAX_EXPIRING; i++) yield* get(`short${i}`, 1000);
+        yield* TestClock.adjust(1000);
+        yield* get("new", 10_000);
+        loaded.length = 0;
+        yield* get("long", 10_000);
+      }),
+    );
+    expect(loaded).toEqual([]);
   });
 });
