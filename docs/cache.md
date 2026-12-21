@@ -58,6 +58,7 @@ Each source's file has a budget. The budgets add up to 945 MB of stored bodies.
 | CBS and Politie figures | 30 days | The key holds the table's `Modified` stamp, so a corrected table gets a new key (below). A CBS page of 16 million characters of JSON or more, or estimated above 100 000 observations, is not stored |
 | `cbs_raw`, `politie_raw`, `rechtspraak_raw` | 1 hour | Raw GET tools cache briefly |
 | `tk_raw` | 15 minutes | |
+| `tk_search`, and `tk_motions` with a title word | 5 minutes | Per query; stale at most 1 hour |
 | `rdw_vehicle`, `rdw_apk` lookups | 1 day | A stale copy may be at most 1 hour old: plate data can be tied to a person |
 | `rdw_fleet_count`, `rdw_parking` | 1 day | |
 | RDW reference lists (APK defect names, parking area managers) | 7 days | |

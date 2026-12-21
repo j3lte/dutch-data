@@ -114,6 +114,7 @@ function searchDocuments(filter: string, n: number): Tk<Record<string, unknown>>
         $expand: `Kamerstukdossier($filter=${ND};$select=Nummer,Toevoeging)`,
       },
       n,
+      TTL.titleSearch,
     ),
     ({ rows, count: c }) => ({
       totaal: c ?? rows.length,
@@ -131,7 +132,7 @@ function searchDocuments(filter: string, n: number): Tk<Record<string, unknown>>
 
 function searchZaken(filter: string, n: number): Tk<Record<string, unknown>> {
   return Effect.map(
-    list<Zaak>("Zaak", { $filter: filter, $count: "true", $orderby: "Datum desc,Id desc", $select: "Nummer,Soort,Onderwerp,Datum,Afgedaan" }, n),
+    list<Zaak>("Zaak", { $filter: filter, $count: "true", $orderby: "Datum desc,Id desc", $select: "Nummer,Soort,Onderwerp,Datum,Afgedaan" }, n, TTL.titleSearch),
     ({ rows, count: c }) => ({
       totaal: c ?? rows.length,
       getoond: rows.length,
