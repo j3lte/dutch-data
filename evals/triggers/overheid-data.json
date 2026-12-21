@@ -18,12 +18,6 @@
     "soort": "raak"
   },
   {
-    "id": "ovh-raak-07",
-    "vraag": "Waar vind ik de begroting van het ministerie van Onderwijs als open data, uitgesplitst per artikel?",
-    "verwacht": "overheid-data",
-    "soort": "raak"
-  },
-  {
     "id": "ovh-raak-08",
     "vraag": "Welke basisscholen in Friesland hebben minder dan 100 leerlingen?",
     "verwacht": "overheid-data",

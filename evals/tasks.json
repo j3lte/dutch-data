@@ -1559,5 +1559,31 @@
         "2025"
       ]
     ]
+  },
+  {
+    "id": "task-rf-01",
+    "vraag": "Hoeveel euro (in hele euro's) heeft het Zorginstituut Nederland in 2024 in totaal van het Rijk ontvangen, volgens de financiële instrumenten van Rijksfinanciën?",
+    "skills": [
+      "rijksfinancien"
+    ],
+    "expect": {
+      "values": [
+        {
+          "value": 24286070000
+        }
+      ],
+      "tools": [
+        "rijksfin_instruments"
+      ]
+    },
+    "check": [
+      [
+        "rijksfin",
+        "instruments",
+        "2024",
+        "--ontvanger",
+        "Zorginstituut Nederland"
+      ]
+    ]
   }
 ]
