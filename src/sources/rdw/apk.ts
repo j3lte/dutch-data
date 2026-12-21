@@ -76,6 +76,12 @@ function recall(status: Row, actie: Row | undefined): Record<string, unknown> {
   return { referentie: textOrNull(status.referentiecode_rdw), status: textOrNull(status.status), ...shape(actie ?? {}, RECALL_FIELDS) };
 }
 
+/** Newest publication first, recalls without a date last (the sort is stable). */
+export function newestRecallsFirst(recalls: Record<string, unknown>[]): Record<string, unknown>[] {
+  const stamp = (r: Record<string, unknown>): string => (typeof r.publicatiedatum === "string" ? r.publicatiedatum : "");
+  return recalls.sort((a, b) => stamp(b).localeCompare(stamp(a)));
+}
+
 /** What the first round returns: current APK expiry, inspections, defects, recall statuses. */
 interface Round1 {
   expiry: Row[];
@@ -95,16 +101,20 @@ const firstRound = Effect.fn("rdw.apk.first")(function* (kenteken: string, max: 
       soql("keuringen", { select: "vervaldatum_keuring", where, limit: 1 }, { cache: cacheFor("keuringen", kenteken, 1) }),
       soql("meldingen", { select: selectOf(INSPECTION_FIELDS), where, order: NEWEST_FIRST, limit: max }, { cache: cacheFor("meldingen", kenteken, max) }),
       soql("gebrekenGeconstateerd", { select: selectOf(DEFECT_FIELDS), where, order: NEWEST_FIRST, limit: max }, { cache: cacheFor("gebrekenGeconstateerd", kenteken, max) }),
-      soql("terugroepStatus", { select: "referentiecode_rdw,status", where, limit: MAX_RECALLS }, { cache: cacheFor("terugroepStatus", kenteken, MAX_RECALLS) }),
+      soql("terugroepStatus", { select: "referentiecode_rdw,status", where, order: "referentiecode_rdw DESC", limit: MAX_RECALLS }, { cache: cacheFor("terugroepStatus", kenteken, MAX_RECALLS) }),
     ],
     { concurrency: 4 },
   );
   return { expiry, inspections, defects, statuses };
 });
 
+function recallRefs(r: Round1): string[] {
+  return r.statuses.map((s) => textOrNull(s.referentiecode_rdw)).filter((x): x is string => x !== null);
+}
+
 /** The reference tables the first round points at; each only when something refers to it. */
 const secondRound = Effect.fn("rdw.apk.second")(function* (r: Round1): Effect.fn.Return<{ names: Map<string, string>; actions: Map<string, Row> }, UpstreamError | SourceUnavailable, Upstream | AppConfig> {
-  const refs = r.statuses.map((s) => textOrNull(s.referentiecode_rdw)).filter((x): x is string => x !== null);
+  const refs = recallRefs(r);
   const [ref, actions] = yield* Effect.all(
     [
       r.defects.length === 0
@@ -123,7 +133,12 @@ const secondRound = Effect.fn("rdw.apk.second")(function* (r: Round1): Effect.fn
   return { names: defectNames(ref), actions: new Map(actions.map((a) => [String(a.referentiecode_rdw), a] as const)) };
 });
 
-const USED: readonly DatasetKey[] = ["keuringen", "meldingen", "gebrekenGeconstateerd", "gebrekenRef", "terugroepStatus", "terugroepActie"];
+const ALWAYS_USED: readonly DatasetKey[] = ["keuringen", "meldingen", "gebrekenGeconstateerd", "terugroepStatus"];
+
+/** The datasets the lookup actually read: the reference tables only when something pointed at them. */
+function usedSets(r: Round1): DatasetKey[] {
+  return [...ALWAYS_USED, ...(r.defects.length > 0 ? (["gebrekenRef"] as const) : []), ...(recallRefs(r).length > 0 ? (["terugroepActie"] as const) : [])];
+}
 
 export const apkLookup = Effect.fn("rdw.apk")(function* (input: ApkInput): Effect.fn.Return<ApkResult, ToolInputError | UpstreamError | SourceUnavailable, Upstream | AppConfig> {
   const kenteken = yield* fromPure(() => normaliseKenteken(input.kenteken));
@@ -135,9 +150,9 @@ export const apkLookup = Effect.fn("rdw.apk")(function* (input: ApkInput): Effec
     vervaldatumApk: rdwDate(first.expiry[0]?.vervaldatum_keuring),
     keuringen: first.inspections.map((r) => shape(r, INSPECTION_FIELDS)),
     gebreken: first.defects.map((r) => defect(r, names)),
-    terugroepacties: first.statuses.map((s) => recall(s, actions.get(String(s.referentiecode_rdw)))),
+    terugroepacties: newestRecallsFirst(first.statuses.map((s) => recall(s, actions.get(String(s.referentiecode_rdw))))),
     nietGevonden: !found,
-    bron: USED.map(datasetPage),
+    bron: usedSets(first).map(datasetPage),
   };
 });
 

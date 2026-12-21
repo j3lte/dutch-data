@@ -18,16 +18,31 @@ describe("buildFleetQuery: where, select, group", () => {
     ["colour", { kleur: "zwart" }, "eerste_kleur = 'ZWART'", "voertuigsoort"],
     ["year bounds: from inclusive, to exclusive", { eersteToelatingVan: "2024", eersteToelatingTot: "2025-06-01" }, "datum_eerste_toelating >= '20240101' AND datum_eerste_toelating < '20250601'", "voertuigsoort"],
     ["apk", { apkVervaltVoor: "2027-01-01" }, "vervaldatum_apk < '20270101'", "voertuigsoort"],
-    ["the electric proxy", { voertuigsoort: "Personenauto", zonderVerbrandingsmotor: true }, "voertuigsoort = 'Personenauto' AND cilinderinhoud IS NULL", "voertuigsoort"],
+    ["the electric proxy", { voertuigsoort: "Personenauto", zonderVerbrandingsmotor: true }, "voertuigsoort = 'Personenauto' AND cilinderinhoud IS NULL AND aantal_cilinders IS NULL", "voertuigsoort"],
     ["proxy false is no filter", { zonderVerbrandingsmotor: false }, undefined, "voertuigsoort"],
     ["fuel dataset", { dataset: "brandstof", brandstof: "Elektriciteit" }, "brandstof_omschrijving = 'Elektriciteit'", "brandstof_omschrijving"],
     ["pure electric is hybride geen", { dataset: "brandstof", brandstof: "Elektriciteit", hybride: "geen" }, "brandstof_omschrijving = 'Elektriciteit' AND klasse_hybride_elektrisch_voertuig IS NULL", "brandstof_omschrijving"],
-    ["plug-in", { dataset: "brandstof", hybride: "OVC-HEV" }, "klasse_hybride_elektrisch_voertuig = 'OVC-HEV'", "brandstof_omschrijving"],
+    ["plug-in: Elektriciteit is added", { dataset: "brandstof", hybride: "OVC-HEV" }, "klasse_hybride_elektrisch_voertuig = 'OVC-HEV' AND brandstof_omschrijving = 'Elektriciteit'", "brandstof_omschrijving"],
+    ["hybride geen alone is pure electric, not every petrol car", { dataset: "brandstof", hybride: "geen" }, "klasse_hybride_elektrisch_voertuig IS NULL AND brandstof_omschrijving = 'Elektriciteit'", "brandstof_omschrijving"],
+    ["an explicit fuel with a hybrid class is kept", { dataset: "brandstof", brandstof: "Benzine", hybride: "NOVC-HEV" }, "brandstof_omschrijving = 'Benzine' AND klasse_hybride_elektrisch_voertuig = 'NOVC-HEV'", "brandstof_omschrijving"],
+    ["body style is compared upper-cased (RDW mixes cases)", { inrichting: " Hatchback " }, "upper(inrichting) = 'HATCHBACK'", "voertuigsoort"],
   ])("%s", (_name, input, where, group) => {
     const r = q(input);
     expect(r.params.where).toBe(where);
     expect(r.params.group).toBe(group);
     expect(r.implicit).toBe(true);
+  });
+
+  test("grouping on the hybrid class without a fuel also scopes to Elektriciteit, and says so", () => {
+    const r = q({ dataset: "brandstof", groupBy: ["hybride"] });
+    expect(r.params.where).toBe("brandstof_omschrijving = 'Elektriciteit'");
+    expect(r.impliedElektriciteit).toBe(true);
+    expect(r.filters).toEqual({ brandstof: "Elektriciteit" });
+  });
+
+  test("no hybrid class, or a fuel of the caller's: nothing is added", () => {
+    expect(q({ dataset: "brandstof", groupBy: ["brandstof"] }).impliedElektriciteit).toBe(false);
+    expect(q({ dataset: "brandstof", brandstof: "Diesel", groupBy: ["hybride"] })).toMatchObject({ impliedElektriciteit: false, params: { where: "brandstof_omschrijving = 'Diesel'" } });
   });
 
   test("quotes and wildcards in a value stay text", () => {
@@ -80,6 +95,15 @@ describe("buildFleetQuery: refusals", () => {
     expect(e.message).toContain("cannot be combined");
     expect(e.hint).toContain("zonderVerbrandingsmotor");
     expect(e.hint).toContain("'brandstof'");
+  });
+
+  test.each<[string, Partial<FleetInput>]>([
+    ["alone", { zonderVerbrandingsmotor: true }],
+    ["with a make only", { zonderVerbrandingsmotor: true, merk: "TESLA" }],
+  ])("the engine proxy without voertuigsoort is refused with a hint: %s", (_n, input) => {
+    const e = refused(input);
+    expect(e.message).toContain("needs a voertuigsoort");
+    expect(e.hint).toContain("Personenauto");
   });
 
   test.each(["kenteken", "datum_eerste_toelating", "vin", "*", "Merk"])("groupBy %j is outside the allow-list, naming the allowed fields", (key) => {

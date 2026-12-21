@@ -15,8 +15,11 @@ const DAY_SECONDS = 86_400;
 const TIMEOUT_MS = 90_000;
 const RETRIES = 1;
 
-const PROXY_NOTE = "zonderVerbrandingsmotor is a proxy: vehicles with no engine capacity (battery-electric, fuel cell); not a fuel field.";
-const FUEL_NOTE = "Rows are fuel registrations: a vehicle with two fuels (a plug-in hybrid) counts once per fuel. Elektriciteit includes plug-in and full hybrids; pure electric is hybride geen.";
+const PROXY_NOTE = "zonderVerbrandingsmotor is a proxy: vehicles with neither engine capacity nor cylinder count (battery-electric, fuel cell), per voertuigsoort; not a fuel field.";
+const FUEL_NOTE = "Rows are fuel registrations: a vehicle with two fuels (a plug-in hybrid) counts once per fuel. Elektriciteit includes plug-in and full hybrids; pure electric = Elektriciteit + hybride geen.";
+const HYBRIDE_NOTE = "brandstof Elektriciteit was added: the hybrid class sits on every fuel row of a hybrid, and its Elektriciteit row is the one per vehicle.";
+/** Text filters whose stored spelling the caller may have guessed wrong. */
+const SPELLING_FILTERS = ["merk", "handelsbenaming", "kleur", "inrichting"] as const;
 
 export interface FleetResult {
   dataset: string;
@@ -49,10 +52,13 @@ function ordered(groups: Record<string, unknown>[], dims: readonly Dim[]): Recor
   return groups.sort((a, b) => Number(a[year.key] ?? Infinity) - Number(b[year.key] ?? Infinity));
 }
 
-function notes(q: FleetQuery): string | undefined {
+function notes(q: FleetQuery, totaal: number | null): string | undefined {
   const parts: string[] = [];
   if ("zonderVerbrandingsmotor" in q.filters) parts.push(PROXY_NOTE);
   if (q.dataset === "brandstof") parts.push(FUEL_NOTE);
+  if (q.impliedElektriciteit) parts.push(HYBRIDE_NOTE);
+  const text = SPELLING_FILTERS.filter((f) => f in q.filters);
+  if (totaal === 0 && text.length > 0) parts.push(`0: check the stored spelling with groupBy ${text.join(" or ")}.`);
   return parts.length > 0 ? parts.join(" ") : undefined;
 }
 
@@ -62,13 +68,14 @@ export function fleetResult(q: FleetQuery, rows: readonly Row[], top: number): F
   const kept = cut ? rows.slice(0, top) : rows;
   const groups = kept.map((r) => group(r, q.dims));
   const sum = groups.reduce((n, g) => n + (g.aantal as number), 0);
-  const noot = notes(q);
+  const totaal = cut ? null : sum;
+  const noot = notes(q, totaal);
   return {
     dataset: q.dataset,
     bron: [datasetPage(q.dataset)],
     request: soqlUrl(q.dataset, q.params),
     filters: q.filters,
-    totaal: cut ? null : sum,
+    totaal,
     ...(cut ? { afgekapt: true as const } : {}),
     ...(q.implicit ? {} : { groepen: uniformRows(ordered(groups, q.dims)) }),
     ...(noot ? { noot } : {}),

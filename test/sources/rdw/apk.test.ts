@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { newestRecallsFirst } from "../../../src/sources/rdw/apk.ts";
 import { runTool } from "../../../src/core/runner.ts";
 import { ToolInputError, UpstreamError } from "../../../src/core/errors.ts";
 import { json, runDriven, runDrivenExit, world } from "../../support/effect.ts";
@@ -22,10 +23,24 @@ describe("rdw_apk", () => {
     expect(gebreken[0]).toEqual({ datum: "2026-01-23", gebrekId: "AC4", omschrijving: "Stuur- of fuseekogel met slijtage kleiner of gelijk 1,0 mm", aantal: 1 });
     expect(gebreken[3]).toEqual({ datum: "2026-01-23", gebrekId: "522", omschrijving: "Licht- donkerscheiding dimlicht onduidelijk", aantal: 2 });
     const recalls = r.terugroepacties as Obj[];
-    expect(recalls.map((x) => x.referentie)).toEqual(["MGP130086", "MGP140311"]);
-    expect(recalls[0]).toMatchObject({ status: "Producent heeft herstel gemeld", risico: "ERN", publicatiedatum: "2013-06-06" });
-    expect(String(recalls[0]?.omschrijvingDefect).length).toBeGreaterThan(10);
+    // newest publication first
+    expect(recalls.map((x) => x.referentie)).toEqual(["MGP140311", "MGP130086"]);
+    expect(recalls[1]).toMatchObject({ status: "Producent heeft herstel gemeld", risico: "ERN", publicatiedatum: "2013-06-06" });
+    expect(String(recalls[1]?.omschrijvingDefect).length).toBeGreaterThan(10);
     expect(r.bron).toContain("https://opendata.rdw.nl/d/vkij-7mwc");
+  });
+
+  test("recalls are sorted newest publication first, undated ones last", () => {
+    const rows = [{ referentie: "A", publicatiedatum: "2013-06-06" }, { referentie: "B", publicatiedatum: null }, { referentie: "C", publicatiedatum: "2024-01-02" }];
+    expect(newestRecallsFirst(rows).map((r) => r.referentie)).toEqual(["C", "A", "B"]);
+  });
+
+  test("bron lists only the datasets read: the reference tables only when something points at them", async () => {
+    const full = (await call({ kenteken: "00BBL8" })).bron as string[];
+    expect(full).toContain("https://opendata.rdw.nl/d/hx2c-gt7k");
+    expect(full).toContain("https://opendata.rdw.nl/d/j9yg-7rg9");
+    const none = (await call({ kenteken: "ZZ99ZZ" })).bron as string[];
+    expect(none).toEqual(["vkij-7mwc", "sgfe-77wx", "a34c-vvps", "t49b-isb7"].map((id) => `https://opendata.rdw.nl/d/${id}`));
   });
 
   test("uniform keys per list", async () => {
@@ -65,6 +80,8 @@ describe("rdw_apk", () => {
     expect(by("a34c-vvps")?.get("$limit")).toBe("5");
     expect(quoted(by("t49b-isb7")?.get("$where") ?? null)).toEqual(["00BBL8"]);
     expect(quoted(by("j9yg-7rg9")?.get("$where") ?? null)).toEqual(["MGP130086", "MGP140311"]);
+    // a capped list keeps the newest recalls, not arbitrary ones
+    expect(by("t49b-isb7")?.get("$order")).toBe("referentiecode_rdw DESC");
     expect(by("hx2c-gt7k")?.has("$where")).toBe(false);
     expect(calls).toHaveLength(6);
   });

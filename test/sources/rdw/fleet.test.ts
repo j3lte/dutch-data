@@ -46,10 +46,33 @@ describe("rdw_fleet_count", () => {
     expect(String(r.noot)).toContain("hybride geen");
   });
 
+  test("a hybrid class without a fuel: Elektriciteit is added, in the filters and the note", async () => {
+    const r = await call({ dataset: "brandstof", groupBy: ["hybride"] }, HYBRIDS);
+    expect(r.filters).toEqual({ brandstof: "Elektriciteit" });
+    expect(String(r.noot)).toContain("Elektriciteit was added");
+    expect(new URL(world().calls[0]?.url ?? "").searchParams.get("$where")).toBe("brandstof_omschrijving = 'Elektriciteit'");
+  });
+
   test("the electric proxy says it is a proxy", async () => {
     const r = await call({ groupBy: ["merk"], voertuigsoort: "Personenauto", zonderVerbrandingsmotor: true }, [{ merk: "TESLA", aantal: "138844" }]);
     expect(String(r.noot)).toContain("proxy");
     expect(r.groepen).toEqual([{ merk: "TESLA", aantal: 138844 }]);
+  });
+
+  test.each<[string, Obj, string]>([
+    ["merk", { merk: "TESLO" }, "groupBy merk"],
+    ["merk and model", { merk: "TESLA", handelsbenaming: "MODL" }, "groupBy merk or handelsbenaming"],
+    ["colour", { kleur: "ZWART" }, "groupBy kleur"],
+    ["body style", { inrichting: "hatchbak" }, "groupBy inrichting"],
+  ])("zero with a text filter points at the stored spelling: %s", async (_n, input, hint) => {
+    const r = await call({ groupBy: ["merk"], ...input }, []);
+    expect(r.totaal).toBe(0);
+    expect(String(r.noot)).toContain(`0: check the stored spelling with ${hint}`);
+  });
+
+  test("zero without a text filter, or a non-zero total, has no spelling note", async () => {
+    expect((await call({ groupBy: ["merk"], voertuigsoort: "Personenauto" }, [])).noot).toBeUndefined();
+    expect((await call({ groupBy: ["merk"], merk: "TESLA" }, [{ merk: "TESLA", aantal: "3" }])).noot).toBeUndefined();
   });
 
   test("more groups than top: cut at top, no total, afgekapt", async () => {

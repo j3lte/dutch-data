@@ -121,7 +121,8 @@ function cmp(col: string, op: ">=" | "<"): (v: FilterValue) => string {
   return (v) => `${col} ${op} ${sqlString(String(v))}`;
 }
 
-const NO_ENGINE = "cilinderinhoud IS NULL";
+/** Pre-2011 combustion cars often lack the capacity alone; the cylinder count is empty only for engine-less vehicles. */
+const NO_ENGINE = "cilinderinhoud IS NULL AND aantal_cilinders IS NULL";
 
 /** Clause order is the order in `$where` (stable cache keys). `starts_with`, never `like`: `%` and `_` stay text. */
 const FILTERS: readonly FilterSpec[] = [
@@ -137,7 +138,8 @@ const FILTERS: readonly FilterSpec[] = [
   { name: "merk", dataset: "voertuigen", value: (i) => upper(i.merk), clause: eq("merk") },
   { name: "handelsbenaming", dataset: "voertuigen", value: (i) => upper(i.handelsbenaming), clause: (v) => `starts_with(handelsbenaming, ${sqlString(String(v))})` },
   { name: "kleur", dataset: "voertuigen", value: (i) => upper(i.kleur), clause: eq("eerste_kleur") },
-  { name: "inrichting", dataset: "voertuigen", value: (i) => i.inrichting?.trim() || undefined, clause: eq("inrichting") },
+  // RDW mixes cases ("hatchback", "MPV", a few "Hatchback"): compare upper-cased on both sides
+  { name: "inrichting", dataset: "voertuigen", value: (i) => upper(i.inrichting), clause: (v) => `upper(inrichting) = ${sqlString(String(v))}` },
   { name: "eersteToelatingVan", dataset: "voertuigen", value: (i) => dateOf(i.eersteToelatingVan), clause: cmp("datum_eerste_toelating", ">=") },
   { name: "eersteToelatingTot", dataset: "voertuigen", value: (i) => dateOf(i.eersteToelatingTot), clause: cmp("datum_eerste_toelating", "<") },
   { name: "apkVervaltVoor", dataset: "voertuigen", value: (i) => dateOf(i.apkVervaltVoor), clause: cmp("vervaldatum_apk", "<") },
@@ -156,6 +158,8 @@ const MIX_HINT =
   "'brandstof' and vehicles with dataset 'voertuigen' in two calls. For battery-electric cars per make or year use dataset " +
   "'voertuigen' with voertuigsoort 'Personenauto' and zonderVerbrandingsmotor true (a proxy: vehicles without engine capacity).";
 
+const ENGINE_HINT = "Add voertuigsoort, e.g. Personenauto: trailers and tractors have no engine data either, so the proxy only means something per vehicle kind.";
+
 const MIX_MESSAGE = "fuel fields and make/model/year fields cannot be combined in one count";
 
 export interface FleetQuery {
@@ -167,6 +171,8 @@ export interface FleetQuery {
   implicit: boolean;
   /** The filters as applied (normalised), for the answer. */
   filters: Record<string, FilterValue>;
+  /** True when `brandstof` Elektriciteit was added because hybride is filtered or grouped on (see `hybrideScope`). */
+  impliedElektriciteit: boolean;
   /** Rows asked beyond `top`, to see whether more groups exist. */
   limit: number;
 }
@@ -186,7 +192,7 @@ function dimsOf(input: FleetInput): { dims: Dim[]; implicit: boolean } {
   return { dims: keys.map((k) => dimFor(input.dataset, k)), implicit: false };
 }
 
-function filtersOf(input: FleetInput): { clauses: string[]; filters: Record<string, FilterValue> } {
+function filtersOf(input: FleetInput, dims: readonly Dim[]): { clauses: string[]; filters: Record<string, FilterValue>; impliedElektriciteit: boolean } {
   const clauses: string[] = [];
   const filters: Record<string, FilterValue> = {};
   for (const f of FILTERS) {
@@ -196,13 +202,28 @@ function filtersOf(input: FleetInput): { clauses: string[]; filters: Record<stri
     clauses.push(f.clause(v));
     filters[f.name] = v;
   }
-  return { clauses, filters };
+  if ("zonderVerbrandingsmotor" in filters && !("voertuigsoort" in filters)) throw inputError("zonderVerbrandingsmotor needs a voertuigsoort", ENGINE_HINT);
+  const impliedElektriciteit = hybrideScope(filters, dims);
+  if (impliedElektriciteit) {
+    clauses.push("brandstof_omschrijving = 'Elektriciteit'");
+    filters.brandstof = "Elektriciteit";
+  }
+  return { clauses, filters, impliedElektriciteit };
 }
 
-/** Input → query. Throws ToolInputError for a fuel × make mix, a field outside the allow-list, or a bad date. */
+/**
+ * The hybrid class sits on every fuel row of a hybrid (its Elektriciteit row and its Benzine row alike), so a hybride
+ * filter or grouping without a fuel counts each hybrid twice, and `hybride: geen` would match every petrol car. The
+ * Elektriciteit row exists exactly once per hybrid: count there.
+ */
+function hybrideScope(filters: Record<string, FilterValue>, dims: readonly Dim[]): boolean {
+  return !("brandstof" in filters) && ("hybride" in filters || dims.some((d) => d.key === "hybride"));
+}
+
+/** Input → query. Throws ToolInputError for a fuel × make mix, a field outside the allow-list, a bad date, or zonderVerbrandingsmotor without voertuigsoort. */
 export function buildFleetQuery(input: FleetInput): FleetQuery {
   const { dims, implicit } = dimsOf(input);
-  const { clauses, filters } = filtersOf(input);
+  const { clauses, filters, impliedElektriciteit } = filtersOf(input, dims);
   // one more than asked: a full answer means the groups were cut off
   const limit = implicit ? 100 : input.top + 1;
   return {
@@ -217,6 +238,7 @@ export function buildFleetQuery(input: FleetInput): FleetQuery {
     dims,
     implicit,
     filters,
+    impliedElektriciteit,
     limit,
   };
 }

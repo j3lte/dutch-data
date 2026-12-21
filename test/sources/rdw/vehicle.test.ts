@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { Effect } from "effect";
+import { Clock, Effect } from "effect";
 import { runTool } from "../../../src/core/runner.ts";
 import { CacheStore, type Row as CacheRow } from "../../../src/core/cache/store.ts";
 import { ToolInputError, UpstreamError } from "../../../src/core/errors.ts";
@@ -54,9 +54,9 @@ describe("rdw_vehicle output", () => {
       datumEersteToelating: "2024-12-03",
       vervaldatumApk: "2028-12-03",
       wamVerzekerd: "Ja",
-      catalogusprijs: 43575,
-      massaRijklaar: 1649,
-      cilinderinhoud: 1598,
+      catalogusprijsEur: 43575,
+      massaRijklaarKg: 1649,
+      cilinderinhoudCc: 1598,
       aantalZitplaatsen: 5,
       zuinigheidsklasse: "B",
       europeseCategorie: "M1",
@@ -103,8 +103,8 @@ describe("rdw_vehicle output", () => {
     expect(world().calls).toHaveLength(4);
     const axles = (r.voertuigen[0] as Obj).assen as Obj[];
     expect(axles).toHaveLength(2);
-    expect(axles[0]).toMatchObject({ nr: 1, aangedreven: "J", plaats: "V", spoorbreedte: 162, aslastWettelijk: 1260, afstandTotVolgendeAs: 268 });
-    expect(axles[1]).toMatchObject({ nr: 2, aangedreven: "N", afstandTotVolgendeAs: null });
+    expect(axles[0]).toMatchObject({ nr: 1, aangedreven: "J", plaats: "V", spoorbreedteCm: 162, aslastWettelijkKg: 1260, afstandTotVolgendeAsCm: 268 });
+    expect(axles[1]).toMatchObject({ nr: 2, aangedreven: "N", afstandTotVolgendeAsCm: null });
     expect(r.bron).toContain("https://opendata.rdw.nl/d/3huj-srit");
   });
 
@@ -129,6 +129,12 @@ describe("rdw_vehicle requests", () => {
       expect(q.get("$where")).toStartWith("kenteken in (");
       expect(c.headers["x-app-token"]).toBeUndefined();
     }
+  });
+
+  test("`alles` only changes the vehicle row's cache key: the children are shared with the short answer", async () => {
+    await runDriven(Effect.all([callE("rdw_vehicle", { kentekens: ["GTZ35H"] }), callE("rdw_vehicle", { kentekens: ["GTZ35H"], alles: true })], { concurrency: 1 }), { route });
+    expect(world().calls).toHaveLength(4);
+    expect(new URL(world().calls[3]?.url ?? "").pathname).toBe("/resource/m9d7-ebf2.json");
   });
 
   test("every selected column exists in the pinned dataset columns", () => {
@@ -162,9 +168,10 @@ describe("rdw_vehicle failures and cache", () => {
     expect(world().calls).toHaveLength(3);
   });
 
-  test("stale fallback: 50 min old and past its fresh time, a 503 is answered from the cache with a stale line; 2 h old is an error", async () => {
-    let down = false;
-    const s = testSession({ clock: "test", route: (u, c) => (down ? new Response("down", { status: 503 }) : route(u, c)) });
+  /** A session over the fake RDW with a switch to take it down, and helpers to read and age what the cache stored. */
+  function staleKit(env: Record<string, string> = {}) {
+    const state = { down: false, status: 503 };
+    const s = testSession({ clock: "test", env, route: (u, c) => (state.down ? new Response("down", { status: state.status }) : route(u, c)) });
     const outcome = () => s.run(drive(runTool(tool("rdw_vehicle"), { kentekens: ["GTZ35H"] }, { decode: true, deadline: true, format: "json" })));
     const rows = (): Promise<CacheRow[]> =>
       s.run(
@@ -179,32 +186,74 @@ describe("rdw_vehicle failures and cache", () => {
           return out;
         }),
       );
-    /** Stored rows `ageMs` old; `expired` also ends their fresh time so the next call fetches. */
+    /** Stored rows `ageMs` old by the session's clock; the fresh time ends at once so the next call fetches. */
     const age = (stored: readonly CacheRow[], ageMs: number) =>
       s.run(
         Effect.gen(function* () {
           const store = yield* CacheStore;
-          const shift = Date.now() - ageMs;
-          for (const r of stored) yield* store.put("rdw", { ...r, body: r.read()!, fetchedAt: shift, freshUntil: shift + 1, staleUntil: shift + 3_600_000 });
+          const at = (yield* Clock.currentTimeMillis) - ageMs;
+          for (const r of stored) yield* store.put("rdw", { ...r, body: r.read()!, fetchedAt: at, freshUntil: at + 1, staleUntil: at + (r.staleUntil - r.fetchedAt) });
         }),
       );
+    return { s, state, outcome, rows, age };
+  }
+
+  test("stale fallback: 50 min old and past its fresh time, a 503 is answered from the cache with a stale line; 2 h old is an error", async () => {
+    const k = staleKit();
     try {
-      const first = await outcome();
+      const first = await k.outcome();
       expect(first.isError).toBe(false);
-      const stored = await rows();
+      const stored = await k.rows();
       expect(stored).toHaveLength(3);
       // vehicle data is about a person: a stand-in may be at most 1 h old
       for (const r of stored) expect(r.staleUntil - r.fetchedAt).toBe(3_600_000);
-      await age(stored, 50 * 60_000);
-      down = true;
-      const stale = await outcome();
+      await k.age(stored, 50 * 60_000);
+      k.state.down = true;
+      const stale = await k.outcome();
       expect(stale.isError).toBe(false);
       expect(stale.text).toBe(first.text);
       expect(stale.stale[0]).toMatch(/^stale: rdw data from .*HTTP 503/);
-      await age(await rows(), 2 * 3_600_000);
-      expect((await outcome()).isError).toBe(true);
+      await k.age(await k.rows(), 2 * 3_600_000);
+      expect((await k.outcome()).isError).toBe(true);
     } finally {
-      await s.dispose();
+      await k.s.dispose();
     }
+  });
+
+  test("the app token never shows in result text, stale notes, errors or log lines (also on an upstream 500)", async () => {
+    const TOKEN = "tok-secret-9f3a";
+    const lines: string[] = [];
+    const realWrite = process.stderr.write.bind(process.stderr);
+    const realLevel = process.env.LOG_LEVEL;
+    process.env.LOG_LEVEL = "debug";
+    process.stderr.write = ((chunk: string | Uint8Array) => {
+      lines.push(String(chunk));
+      return true;
+    }) as typeof process.stderr.write;
+    const k = staleKit({ RDW_APP_TOKEN: TOKEN });
+    const seen: string[] = [];
+    try {
+      const first = await k.outcome();
+      seen.push(first.text);
+      await k.age(await k.rows(), 50 * 60_000);
+      k.state.down = true;
+      const stale = await k.outcome();
+      seen.push(stale.text, ...stale.stale);
+      expect(stale.stale.length).toBeGreaterThan(0);
+      k.state.status = 500;
+      await k.age(await k.rows(), 2 * 3_600_000);
+      const failed = await k.outcome();
+      expect(failed.isError).toBe(true);
+      seen.push(failed.text, ...failed.stale);
+      // the token was really sent, so the checks above can fail
+      expect(k.s.world.calls.some((c) => c.headers["x-app-token"] === TOKEN)).toBe(true);
+    } finally {
+      process.stderr.write = realWrite;
+      if (realLevel === undefined) delete process.env.LOG_LEVEL;
+      else process.env.LOG_LEVEL = realLevel;
+      await k.s.dispose();
+    }
+    expect(lines.length).toBeGreaterThan(0);
+    for (const text of [...seen, ...lines]) expect(text).not.toContain(TOKEN);
   });
 });

@@ -49,29 +49,29 @@ const fleetTool = defineTool({
   name: "rdw_fleet_count",
   title: "Vehicle counts (RDW)",
   description:
-    "Counts of registered vehicles, grouped (never plates), e.g. Tesla cars per first-registration year. Values as RDW " +
-    "stores them: merk uppercase (TESLA, MERCEDES-BENZ), voertuigsoort Personenauto/Bedrijfsauto/Motorfiets; groupBy a " +
-    "field first to see its values. Dataset voertuigen: filter merk, handelsbenaming (prefix), voertuigsoort, kleur, years. " +
-    "Fuel lives in dataset brandstof, which has no make: fuel × make cannot be combined (refused). Electric per make: " +
-    "voertuigen with zonderVerbrandingsmotor + voertuigsoort Personenauto (proxy: no engine capacity). Elektriciteit " +
-    "includes plug-in and full hybrids; pure electric is hybride geen. Per-plate data: rdw_vehicle.",
+    "Counts of registered vehicles, grouped (never plates), e.g. Tesla cars per first-registration year. Spelling as RDW " +
+    "stores it (TESLA, MERCEDES-BENZ; voertuigsoort Personenauto/Bedrijfsauto/Motorfiets); groupBy a field first to see its " +
+    "values. Dataset voertuigen: filter merk, handelsbenaming (prefix), voertuigsoort, kleur, inrichting, years, apkVervaltVoor. " +
+    "Dataset brandstof: filter brandstof, hybride. Fuel has no make: fuel × make is refused. Electric cars per make: " +
+    "voertuigen + zonderVerbrandingsmotor + voertuigsoort (proxy: no engine data). A hybride filter or grouping counts one " +
+    "row per vehicle (brandstof Elektriciteit is added); pure electric = Elektriciteit + hybride geen. Per-plate data: rdw_vehicle.",
   parameters: Schema.Struct({
-    dataset: oneOfDefault("voertuigen: vehicles (merk, year, …); brandstof: fuel registrations (fuel, hybrid class, emission class).", ["voertuigen", "brandstof"], "voertuigen"),
+    dataset: oneOfDefault("voertuigen: vehicles (merk, year, …); brandstof: fuel registrations of all vehicle kinds, no voertuigsoort (fuel, hybrid class, emission class). Electric cars: voertuigen + zonderVerbrandingsmotor + Personenauto.", ["voertuigen", "brandstof"], "voertuigen"),
     groupBy: optStrList(
       "Up to 2. voertuigen: merk, handelsbenaming, voertuigsoort, kleur, inrichting, jaarEersteToelating, zuinigheidsklasse, europeseCategorie, aantalZitplaatsen, aantalCilinders, wamVerzekerd, taxi. brandstof: brandstof, emissieklasse, hybride. Omitted: one total.",
       { max: 2 },
     ),
-    voertuigsoort: optStr("voertuigen only. E.g. Personenauto, Bedrijfsauto, Motorfiets, Bromfiets, Aanhangwagen."),
-    merk: optStr("voertuigen only. Make, exact, e.g. TESLA, VOLKSWAGEN."),
-    handelsbenaming: optStr("voertuigen only. Model name prefix, e.g. MODEL (matches MODEL 3, MODEL Y)."),
-    kleur: optStr("voertuigen only. Colour as stored, e.g. ZWART."),
-    inrichting: optStr("voertuigen only. Body style as stored, e.g. hatchback, stationwagen, MPV."),
-    eersteToelatingVan: optStr(`voertuigen only. First admission from, inclusive. ${DATE_HINT}`),
-    eersteToelatingTot: optStr(`voertuigen only. First admission before, exclusive. ${DATE_HINT}`),
-    apkVervaltVoor: optStr("voertuigen only. APK expires before this date, YYYY-MM-DD."),
-    zonderVerbrandingsmotor: optBool("voertuigen only. True: only vehicles without engine capacity (battery-electric or fuel cell). Combine with voertuigsoort."),
-    brandstof: optOneOf("brandstof only. One fuel.", BRANDSTOFFEN),
-    hybride: optOneOf("brandstof only. Hybrid class: geen (not a hybrid), OVC-HEV (plug-in), NOVC-HEV (full), OVC-FCHV and NOVC-FCHV (fuel cell).", HYBRIDE),
+    voertuigsoort: optStr("E.g. Personenauto, Bedrijfsauto, Motorfiets, Bromfiets, Aanhangwagen."),
+    merk: optStr("Make, e.g. TESLA, VOLKSWAGEN (any case)."),
+    handelsbenaming: optStr("Model name prefix, e.g. MODEL (matches MODEL 3, MODEL Y)."),
+    kleur: optStr("Colour, e.g. ZWART."),
+    inrichting: optStr("Body style, e.g. hatchback, stationwagen, MPV."),
+    eersteToelatingVan: optStr(`First admission from, inclusive. ${DATE_HINT}`),
+    eersteToelatingTot: optStr(`First admission before, exclusive. ${DATE_HINT}`),
+    apkVervaltVoor: optStr(`APK expires before this date. ${DATE_HINT}`),
+    zonderVerbrandingsmotor: optBool("True: only vehicles with no engine capacity or cylinders (battery-electric, fuel cell). Needs voertuigsoort."),
+    brandstof: optOneOf("One fuel.", BRANDSTOFFEN),
+    hybride: optOneOf("Hybrid class: geen (not a hybrid), OVC-HEV (plug-in), NOVC-HEV (full), OVC-FCHV and NOVC-FCHV (fuel cell).", HYBRIDE),
     top: intDefault("Most groups returned, largest first.", 25, { min: 1, max: 200 }),
   }),
   readOnly: true,

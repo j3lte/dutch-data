@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { TestClock } from "effect/testing";
+import { CacheStore } from "../../../src/core/cache/store.ts";
 import { ToolInputError } from "../../../src/core/errors.ts";
 import { drive, json, runTest, runTestExit, world, type Route } from "../../support/effect.ts";
 import { callE, fixture, quoted, tool, type Obj } from "./support.ts";
@@ -51,6 +52,27 @@ async function parking(input: Obj, o: { now?: number } = {}): Promise<Result> {
 function dataCalls(): string[] {
   return world().calls.map((c) => new URL(c.url).pathname.replace("/resource/", "").replace(".json", ""));
 }
+
+describe("rdw_parking join cache keys", () => {
+  test("the specs and gebied lookups are cached under a key made from their query, not from gemeente and soort", async () => {
+    const keys = await runTest(
+      drive(
+        Effect.gen(function* () {
+          yield* TestClock.setTime(DEC_21);
+          yield* callE("rdw_parking", { gemeente: "Utrecht" });
+          yield* callE("rdw_parking", { gemeente: "Utrecht", soort: "parkride" });
+          const store = yield* CacheStore;
+          return (yield* store.query("rdw", "SELECT key FROM entries WHERE key LIKE 'parking:specs:%' OR key LIKE 'parking:gebied:%'")) as { key: string }[];
+        }),
+      ),
+      { clock: "test", route },
+    );
+    const names = keys.map((k) => k.key);
+    expect(names.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(names).size).toBe(names.length);
+    for (const k of names) expect(k).toMatch(/^parking:(specs|gebied):[A-Za-z0-9_-]{32}$/);
+  });
+});
 
 describe("rdw_parking garages", () => {
   test("operator garages and the gemeente's own, sorted by name, ended ones left out", async () => {

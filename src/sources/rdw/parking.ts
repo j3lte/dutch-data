@@ -8,7 +8,9 @@ import { Clock, Effect } from "effect";
 import type { AppConfig } from "../../core/config.ts";
 import { fromPure, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
+import { cacheKey } from "../../lib/cache-key.ts";
 import { dayAt } from "../../lib/dates.ts";
+import { pushTo } from "../../lib/multimap.ts";
 import { sqlString } from "../../lib/sql.ts";
 import { soql, type Row } from "./client.ts";
 import { datasetPage, type DatasetKey } from "./datasets.ts";
@@ -105,11 +107,7 @@ export function entriesOf(areas: readonly Row[], garages: readonly Row[]): Map<s
 /** `(areamanagerid = 'M' AND areaid in (…))` per manager, or the whole manager when it has many areas; OR-ed. */
 export function joinWhere(entries: Iterable<Entry>): string {
   const ids = new Map<string, string[]>();
-  for (const e of entries) {
-    const list = ids.get(e.manager);
-    if (list) list.push(e.areaId);
-    else ids.set(e.manager, [e.areaId]);
-  }
+  for (const e of entries) pushTo(ids, e.manager, e.areaId);
   return [...ids]
     .map(([manager, areas]) => {
       const m = `areamanagerid = ${sqlString(manager)}`;
@@ -196,13 +194,13 @@ const firstRound = Effect.fn("rdw.parking.first")(function* (manager: string, so
   return { areas, garages };
 });
 
-const secondRound = Effect.fn("rdw.parking.second")(function* (manager: string, soort: Soort, entries: ReadonlyMap<string, Entry>): Effect.fn.Return<{ specs: Row[]; gebied: Row[] }, UpstreamError | SourceUnavailable, Upstream | AppConfig> {
+const secondRound = Effect.fn("rdw.parking.second")(function* (entries: ReadonlyMap<string, Entry>): Effect.fn.Return<{ specs: Row[]; gebied: Row[] }, UpstreamError | SourceUnavailable, Upstream | AppConfig> {
   if (entries.size === 0) return { specs: [], gebied: [] };
   const where = joinWhere(entries.values());
   const [specs, gebied] = yield* Effect.all(
     [
-      soql("specificaties", { select: selectOf(SPEC_FIELDS, "areamanagerid", "areaid", "startdatespecifications"), where, limit: JOIN_LIMIT }, { cache: cacheOf(DAY_SECONDS, `parking:specs:${manager}:${soort}`) }),
-      soql("gebied", { select: "areamanagerid,areaid,areadesc,startdatearea,enddatearea", where, limit: JOIN_LIMIT }, { cache: cacheOf(DAY_SECONDS, `parking:gebied:${manager}:${soort}`) }),
+      soql("specificaties", { select: selectOf(SPEC_FIELDS, "areamanagerid", "areaid", "startdatespecifications"), where, limit: JOIN_LIMIT }, { cache: cacheOf(DAY_SECONDS, cacheKey("parking:specs", where)) }),
+      soql("gebied", { select: "areamanagerid,areaid,areadesc,startdatearea,enddatearea", where, limit: JOIN_LIMIT }, { cache: cacheOf(DAY_SECONDS, cacheKey("parking:gebied", where)) }),
     ],
     { concurrency: 2 },
   );
@@ -226,7 +224,7 @@ export const parkingLookup = Effect.fn("rdw.parking")(function* (input: ParkingI
   const gemeente = yield* fromPure(() => resolveGemeente(input.gemeente, list, today.replaceAll("-", "")));
   const first = yield* firstRound(gemeente.id, input.soort);
   const entries = entriesOf(first.areas, first.garages);
-  const second = yield* secondRound(gemeente.id, input.soort, entries);
+  const second = yield* secondRound(entries);
   const { rows, totaal } = areaRows(entries, { specs: newest(second.specs, "startdatespecifications"), gebied: newest(second.gebied, "startdatearea"), beheerders: byId(list, today.replaceAll("-", "")), today }, input);
   return {
     gemeente: { naam: gemeente.naam, areamanagerid: gemeente.id },

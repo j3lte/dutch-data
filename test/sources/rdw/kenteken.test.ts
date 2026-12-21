@@ -10,11 +10,14 @@ describe("normaliseKenteken", () => {
     ["1-AB-23", "1AB23"],
     ["K026SV", "K026SV"],
     ["AB", "AB"],
+    ["GTZ\u201035\u2011H", "GTZ35H"], // hyphen, non-breaking hyphen
+    ["GTZ\u201335\u2014H", "GTZ35H"], // en dash, em dash
+    ["GTZ\u201535H", "GTZ35H"], // horizontal bar
   ])("%j → %j", (raw, want) => {
     expect(normaliseKenteken(raw)).toBe(want);
   });
 
-  test.each(["", "---", "GTZ*", "GT%", "GT_35H", "GTZ35H12345", "GTZ'35", "é-12-ab", "GT Z;35"])("%j is refused with a hint", (raw) => {
+  test.each(["", "---", "GTZ*", "GT%", "GT_35H", "GTZ35H12345", "GTZ'35", "é-12-ab", "GTZ\u221235H", "GT Z;35"])("%j is refused with a hint", (raw) => {
     try {
       normaliseKenteken(raw);
       throw new Error("did not throw");

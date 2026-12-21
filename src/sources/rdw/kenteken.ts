@@ -2,7 +2,8 @@
 import { inputError } from "../../core/errors.ts";
 
 const PLATE = /^[A-Z0-9]{1,8}$/;
-const SEPARATORS = /[\s.-]/g;
+/** Whitespace, dots, hyphens and the unicode dashes (‐ to ―) that word processors and phones substitute. */
+const SEPARATORS = /[\s.\-\u2010-\u2015]/g;
 
 /** A plate as RDW stores it: `gtz-35-h` → `GTZ35H`. Throws ToolInputError for anything else (wildcards included). */
 export function normaliseKenteken(raw: string): string {

@@ -16,8 +16,7 @@ Never quote figures from memory — query them.
 1. **Use the tools** of the `dutch-data` MCP server. The tools are named here as the server names them (for
    example `cbs_query`); your client may show them with its own prefix in front. They resolve regions and
    periods, page, cache, and keep results small.
-2. **The tools don't cover the question:** use this source's raw passthrough tool (named below), if the server
-   offers it (`RAW_TOOLS` can switch it off).
+2. **The tools don't cover the question:** `overheid_query` with the RDW dataset id (skill `overheid-data`).
 3. **No tools, or a tool keeps failing** on an upstream error that other input doesn't fix: say so, then query the
    public API yourself with what you have (a web fetch tool, `curl`). "Direct API fallback" at the end of this
    skill lists endpoints and ready-to-run requests. Keep requests small (a row limit, only the fields you need,
@@ -36,7 +35,9 @@ Connect the server:
 - What is this kenteken (make, model, fuel, APK expiry) → `rdw_vehicle` `kentekens`
 - APK history, defects found, open recall → `rdw_apk` `kenteken`
 - How many cars of a make, model, colour or year; most popular makes → `rdw_fleet_count` (dataset `voertuigen`)
-- How many electric, diesel or hybrid vehicles → `rdw_fleet_count` dataset `brandstof`
+- How many diesel, petrol, hybrid or electric vehicles → `rdw_fleet_count` dataset `brandstof` (fuel of all vehicle
+  kinds, no `voertuigsoort`); electric cars → dataset `voertuigen` with `zonderVerbrandingsmotor` + `voertuigsoort:
+  Personenauto`
 - Parking garages, P+R, paid or permit areas, charging points, max height in a gemeente → `rdw_parking`
 - Not this source: car ownership or sales per gemeente, buurt or year → `cbs-data`; traffic jams or roadworks now →
   `ndw`; registered road accidents → `rws`; other RDW datasets (erkende bedrijven, tarieven) → `overheid-data` with
@@ -67,7 +68,9 @@ There is no raw tool: for any other RDW dataset use `overheid_query` (skill `ove
 ## Interpreting results
 
 - `rdw_vehicle`: one object per plate with uniform keys (`null` = RDW has no value). `brandstoffen` has one entry per
-  fuel (a plug-in hybrid has two); `catalogusprijs` is in euro, masses in kg, `vervaldatumApk` the current expiry.
+  fuel (a plug-in hybrid has two); the unit is in the key: `catalogusprijsEur`, `massaLedigKg`, `massaRijklaarKg`,
+  `cilinderinhoudCc`, axle `spoorbreedteCm`, `afstandTotVolgendeAsCm`, `aslastWettelijkKg`; `vervaldatumApk` is the
+  current expiry only (the history is in `rdw_apk`).
   `alles: true` adds every other registered field as `velden`.
 - `rdw_apk`: `keuringen`, `gebreken` and `terugroepacties` newest first. `nietGevonden: true` means no row in any of the
   datasets for that plate.
@@ -79,20 +82,27 @@ There is no raw tool: for any other RDW dataset use `overheid_query` (skill `ove
 
 ## Gotchas
 
+- **Dataset `brandstof` covers all vehicle kinds** (cars, trucks, motorcycles, tractors) and has no `voertuigsoort`,
+  so "how many electric cars" cannot be answered there. Use `voertuigen` + `zonderVerbrandingsmotor` + `voertuigsoort:
+  Personenauto`.
 - **Fuel × make cannot be combined.** Fuel lives in a dataset without make or model, and Socrata has no join. Such a
   call is refused. For electric cars per make use `rdw_fleet_count` on `voertuigen` with `voertuigsoort: Personenauto`
-  and `zonderVerbrandingsmotor: true` (no engine capacity): that is a proxy for battery-electric and fuel cell cars,
-  not a fuel field, and trailers have no engine either, hence the voertuigsoort.
-- **`Elektriciteit` includes hybrids.** Dataset `brandstof` counts plug-in (`OVC-HEV`) and full hybrids
-  (`NOVC-HEV`) under Elektriciteit. Pure battery-electric is `hybride: geen`. A vehicle with two fuels counts once per
-  fuel.
+  and `zonderVerbrandingsmotor: true`: vehicles with neither engine capacity nor cylinder count. That is a proxy for
+  battery-electric and fuel cell cars, not a fuel field, and only meaningful per vehicle kind (trailers and some
+  tractors have no engine data either): without `voertuigsoort` the call is refused.
+- **`Elektriciteit` includes hybrids, and the hybrid class sits on every fuel row of a hybrid.** A plug-in hybrid has an
+  Elektriciteit row and a Benzine row, both with `OVC-HEV`. So `hybride` (as filter or `groupBy`) without `brandstof`
+  counts on brandstof Elektriciteit, which is one row per vehicle (the tool adds it and says so in `filters` and
+  `noot`). Pure battery-electric = Elektriciteit + `hybride: geen`; `OVC-HEV` is plug-in, `NOVC-HEV` full hybrid.
+  Without a hybrid class, a vehicle with two fuels counts once per fuel.
 - **Spelling as RDW stores it:** `merk` is uppercase (`TESLA`, `MERCEDES-BENZ`, `VOLKSWAGEN`), `handelsbenaming`
   uppercase and filtered as a prefix (`MODEL` matches MODEL 3 and MODEL Y), `voertuigsoort` is `Personenauto`,
   `Bedrijfsauto`, `Motorfiets`, `Bromfiets`, `Aanhangwagen`.
 - **Privacy: no plate lists.** The tools look up plates the user gives and count vehicles; they never list plates by
   make, colour or owner. Do not work around this with `overheid_query`.
 - **Parking:** `gemeente` is the area manager as RDW lists it, and ids are unique per manager, not nationwide.
-  Operator garages (Q-Park, Interparking) sit under the gemeente's ids but name the operator as `exploitant`. The
+  Operator garages (Q-Park, Interparking) sit under the operator's areamanagerid (e.g. 2449) with the gemeente id as
+  areaid prefix (`344_P2`); `exploitant` names the operator. The
   garage coordinates (`garagesGeo`) were last updated 2025-03: newer garages can be missing. Ended areas are left out
   unless `ookBeeindigd`.
 - Counts over the whole register can take up to a minute when the server is slow; the tools wait for it.
@@ -108,7 +118,8 @@ optional). Plates are stored uppercase without dashes; every value comes back as
 | Fuel and emissions of that plate | `https://opendata.rdw.nl/resource/8ys7-d773.json?kenteken=GTZ35H` |
 | Teslas per first-registration year | `https://opendata.rdw.nl/resource/m9d7-ebf2.json?$select=date_extract_y(datum_eerste_toelating_dt) as jaar,count(*) as aantal&$where=merk='TESLA' AND voertuigsoort='Personenauto'&$group=jaar&$order=jaar` |
 | Electric registrations by hybrid class | `https://opendata.rdw.nl/resource/8ys7-d773.json?$select=klasse_hybride_elektrisch_voertuig,count(*) as aantal&$where=brandstof_omschrijving='Elektriciteit'&$group=klasse_hybride_elektrisch_voertuig` |
-| APK inspections of a plate | `https://opendata.rdw.nl/resource/vkij-7mwc.json?kenteken=GTZ35H` |
+| Current APK expiry of a plate (not the history) | `https://opendata.rdw.nl/resource/vkij-7mwc.json?kenteken=GTZ35H` |
+| APK inspection history of a plate (empty until the first APK) | `https://opendata.rdw.nl/resource/sgfe-77wx.json?kenteken=GTZ35H&$order=meld_datum_door_keuringsinstantie%20DESC&$limit=20` |
 | Parking: gemeente id by name | `https://opendata.rdw.nl/resource/2uc2-nnv3.json?$where=areamanagerdesc like 'Utrecht%'` |
 | Parking: garages with coordinates | `https://opendata.rdw.nl/resource/t5pc-eb34.json?$where=starts_with(areaid,'344_')` |
 

@@ -28,10 +28,10 @@ export const VEHICLE_FIELDS: readonly Field[] = [
   { key: "datumTenaamstelling", col: "datum_tenaamstelling", kind: "d" },
   { key: "vervaldatumApk", col: "vervaldatum_apk", kind: "d" },
   { key: "wamVerzekerd", col: "wam_verzekerd", kind: "s" },
-  { key: "catalogusprijs", col: "catalogusprijs", kind: "n" },
-  { key: "massaLedig", col: "massa_ledig_voertuig", kind: "n" },
-  { key: "massaRijklaar", col: "massa_rijklaar", kind: "n" },
-  { key: "cilinderinhoud", col: "cilinderinhoud", kind: "n" },
+  { key: "catalogusprijsEur", col: "catalogusprijs", kind: "n" },
+  { key: "massaLedigKg", col: "massa_ledig_voertuig", kind: "n" },
+  { key: "massaRijklaarKg", col: "massa_rijklaar", kind: "n" },
+  { key: "cilinderinhoudCc", col: "cilinderinhoud", kind: "n" },
   { key: "aantalCilinders", col: "aantal_cilinders", kind: "n" },
   { key: "aantalZitplaatsen", col: "aantal_zitplaatsen", kind: "n" },
   { key: "zuinigheidsklasse", col: "zuinigheidsclassificatie", kind: "s" },
@@ -65,10 +65,10 @@ const AXLE_FIELDS: readonly Field[] = [
   { key: "nr", col: "as_nummer", kind: "n" },
   { key: "aangedreven", col: "aangedreven_as", kind: "s" },
   { key: "plaats", col: "plaatscode_as", kind: "s" },
-  { key: "spoorbreedte", col: "spoorbreedte", kind: "n" },
-  { key: "aslastWettelijk", col: "wettelijk_toegestane_maximum_aslast", kind: "n" },
-  { key: "aslastTechnisch", col: "technisch_toegestane_maximum_aslast", kind: "n" },
-  { key: "afstandTotVolgendeAs", col: "afstand_tot_volgende_as_voertuig", kind: "n" },
+  { key: "spoorbreedteCm", col: "spoorbreedte", kind: "n" },
+  { key: "aslastWettelijkKg", col: "wettelijk_toegestane_maximum_aslast", kind: "n" },
+  { key: "aslastTechnischKg", col: "technisch_toegestane_maximum_aslast", kind: "n" },
+  { key: "afstandTotVolgendeAsCm", col: "afstand_tot_volgende_as_voertuig", kind: "n" },
 ];
 
 /** Most rows one vehicle has per child dataset (fuels, bodies, axles); a bound for `$limit`. */
@@ -96,8 +96,11 @@ function byPlate(rows: readonly Row[]): ByPlate {
   return m;
 }
 
+/** The datasets one lookup reads: the vehicle row and its children. */
+type VehicleSet = Extract<DatasetKey, "voertuigen" | "brandstof" | "carrosserie" | "assen">;
+
 /** The query of each dataset; the children are ordered by their sequence number so no local sort is needed. */
-function paramsFor(ds: DatasetKey, plates: readonly string[], alles: boolean): SoqlParams {
+function paramsFor(ds: VehicleSet, plates: readonly string[], alles: boolean): SoqlParams {
   const where = inList("kenteken", plates);
   const limit = plates.length * MAX_CHILD_ROWS;
   switch (ds) {
@@ -107,7 +110,7 @@ function paramsFor(ds: DatasetKey, plates: readonly string[], alles: boolean): S
       return { select: selectOf(FUEL_FIELDS, "kenteken"), where, order: "kenteken,brandstof_volgnummer", limit };
     case "carrosserie":
       return { select: selectOf(BODY_FIELDS, "kenteken"), where, order: "kenteken,carrosserie_volgnummer", limit };
-    default:
+    case "assen":
       return { select: selectOf(AXLE_FIELDS, "kenteken"), where, order: "kenteken,as_nummer", limit };
   }
 }
@@ -141,8 +144,8 @@ function vehicle(row: Row, parts: Parts): Record<string, unknown> {
   return out;
 }
 
-function datasetsOf(input: VehicleInput): DatasetKey[] {
-  const sets: DatasetKey[] = ["voertuigen", "brandstof", "carrosserie"];
+function datasetsOf(input: VehicleInput): VehicleSet[] {
+  const sets: VehicleSet[] = ["voertuigen", "brandstof", "carrosserie"];
   if (input.assen) sets.push("assen");
   return sets;
 }
@@ -150,10 +153,12 @@ function datasetsOf(input: VehicleInput): DatasetKey[] {
 export const vehicleLookup = Effect.fn("rdw.vehicle")(function* (input: VehicleInput): Effect.fn.Return<VehicleResult, ToolInputError | UpstreamError | SourceUnavailable, Upstream | AppConfig> {
   const plates = yield* fromPure(() => normaliseKentekens(input.kentekens));
   const sets = datasetsOf(input);
-  const cacheName = `${[...plates].sort().join(",")}:${input.alles ? "alles" : "kort"}`;
+  const plateKey = [...plates].sort().join(",");
+  // only the vehicle row changes shape with `alles`; the children are the same either way
+  const cacheName = (ds: VehicleSet): string => (ds === "voertuigen" ? `${plateKey}:${input.alles ? "alles" : "kort"}` : plateKey);
   const answers = yield* Effect.forEach(
     sets,
-    (ds) => soql(ds, paramsFor(ds, plates, input.alles), { cache: { key: `vehicle:${ds}:${cacheName}`, ttlSeconds: DAY_SECONDS, staleSeconds: STALE_SECONDS } }),
+    (ds) => soql(ds, paramsFor(ds, plates, input.alles), { cache: { key: `vehicle:${ds}:${cacheName(ds)}`, ttlSeconds: DAY_SECONDS, staleSeconds: STALE_SECONDS } }),
     { concurrency: 4 },
   );
   const rows = new Map(sets.map((ds, i) => [ds, byPlate(answers[i] ?? [])] as const));
