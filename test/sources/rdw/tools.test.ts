@@ -11,8 +11,8 @@ import { drive, json, runTest, type Route } from "../../support/effect.ts";
 import { rdwRoute, VEHICLE_SETS } from "./support.ts";
 
 describe("rdw source", () => {
-  test("two read-only tools, optional app token, no raw tool", () => {
-    expect(source.tools.map((t) => t.name)).toEqual(["rdw_vehicle", "rdw_apk"]);
+  test("read-only tools, optional app token, no raw tool", () => {
+    expect(source.tools.map((t) => t.name)).toEqual(["rdw_vehicle", "rdw_apk", "rdw_fleet_count"]);
     for (const t of source.tools) {
       expect(t.readOnly).toBe(true);
       expect(t.raw).toBeUndefined();
@@ -29,13 +29,14 @@ describe("rdw source", () => {
   });
 
   test("short descriptions: they are paid on every prompt", () => {
-    for (const t of source.tools) expect(t.description.length).toBeLessThan(420);
+    // rdw_fleet_count carries the fuel × make limit, the proxy and the stored-value spelling: a model without the skill needs them
+    for (const t of source.tools) expect(t.description.length).toBeLessThan(t.name === "rdw_fleet_count" ? 900 : 420);
   });
 });
 
 describe("deadlines and timeouts", () => {
-  test("the default deadline (60 s) is enough: every route times out at 30 s", () => {
-    for (const t of source.tools) expect(t.deadlineSeconds).toBeUndefined();
+  test("the default deadline (60 s) is enough for the lookups: every route times out at 30 s", () => {
+    for (const t of source.tools.filter((x) => x.name !== "rdw_fleet_count")) expect(t.deadlineSeconds).toBeUndefined();
     expect(DEFAULT_TIMEOUT_MS).toBe(30_000);
   });
 
@@ -69,7 +70,7 @@ describe("MCP round trip", () => {
 
   test("tools listed, a call answered", async () => {
     const { names, result } = await viaMcp(rdwRoute(VEHICLE_SETS), { kentekens: ["GTZ-35-H"] });
-    expect(names).toEqual(["rdw_vehicle", "rdw_apk"]);
+    expect(names).toEqual(["rdw_vehicle", "rdw_apk", "rdw_fleet_count"]);
     expect(result.isError).toBeFalsy();
     const first = result.content[0];
     expect(first?.type === "text" ? first.text : "").toContain("SPORTAGE");

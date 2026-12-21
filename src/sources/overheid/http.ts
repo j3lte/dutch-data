@@ -5,13 +5,13 @@
  * public host (the CKAN API, RDW Socrata) may skip the check. Caller-supplied URLs, catalog resource URLs and links
  * taken from upstream responses (OGC `next`) are never trusted.
  */
-import { createHash } from "node:crypto";
 import { Effect } from "effect";
 import type { Scope } from "effect";
 import type { HttpClientResponse } from "effect/http";
 import { Cache } from "../../core/cache/cache.ts";
 import { type SourceUnavailable, UpstreamError } from "../../core/errors.ts";
 import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
+import { cacheKey } from "../../lib/cache-key.ts";
 
 export const SOURCE = "overheid";
 /** TTLs in seconds. */
@@ -137,11 +137,6 @@ export const open = Effect.fn("overheid.open")(
   },
   (effect, spec) => Effect.mapError(effect, (e) => withHint(spec.url, e)),
 );
-
-/** Short stable cache key for a URL: `<kind>:<sha256 prefix>`. */
-export function cacheKey(kind: string, url: string): string {
-  return `${kind}:${createHash("sha256").update(url).digest("base64url").slice(0, 32)}`;
-}
 
 /** `fetch` cached under (kind, url) for `ttl` seconds. Store trimmed values, not whole upstream documents. */
 export const cachedFor = Effect.fn("overheid.cachedFor")(function* <A, E, R>(kind: string, url: string, ttl: number, fetch: Effect.Effect<A, E, R>, staleSeconds?: number): Effect.fn.Return<A, E | UpstreamError, R | Cache> {

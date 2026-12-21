@@ -1,8 +1,9 @@
 /** rdw tool definitions: names, descriptions and input schemas are what the model sees. */
 import { Schema } from "effect";
-import { boolDefault, intDefault, str, strList } from "../../core/schema.ts";
+import { boolDefault, intDefault, oneOfDefault, optBool, optOneOf, optStr, optStrList, str, strList } from "../../core/schema.ts";
 import { defineTool, type ToolDef } from "../../core/tool.ts";
 import { apkLookup } from "./apk.ts";
+import { fleetCount } from "./fleet.ts";
 import { vehicleLookup } from "./vehicle.ts";
 
 const PLATE = "Kenteken as the user gave it, e.g. GTZ-35-H; dashes optional.";
@@ -39,4 +40,43 @@ const apkTool = defineTool({
   handler: (input) => apkLookup(input),
 });
 
-export const tools: readonly ToolDef[] = [vehicleTool, apkTool];
+const BRANDSTOFFEN = ["Benzine", "Diesel", "Elektriciteit", "LPG", "CNG", "LNG", "Waterstof", "Alcohol"] as const;
+const HYBRIDE = ["geen", "OVC-HEV", "NOVC-HEV", "OVC-FCHV", "NOVC-FCHV"] as const;
+const DATE_HINT = "YYYY or YYYY-MM-DD.";
+
+const fleetTool = defineTool({
+  name: "rdw_fleet_count",
+  title: "Vehicle counts (RDW)",
+  description:
+    "Counts of registered vehicles, grouped (never plates), e.g. Tesla cars per first-registration year. Values as RDW " +
+    "stores them: merk uppercase (TESLA, MERCEDES-BENZ), voertuigsoort Personenauto/Bedrijfsauto/Motorfiets; groupBy a " +
+    "field first to see its values. Dataset voertuigen: filter merk, handelsbenaming (prefix), voertuigsoort, kleur, years. " +
+    "Fuel lives in dataset brandstof, which has no make: fuel × make cannot be combined (refused). Electric per make: " +
+    "voertuigen with zonderVerbrandingsmotor + voertuigsoort Personenauto (proxy: no engine capacity). Elektriciteit " +
+    "includes plug-in and full hybrids; pure electric is hybride geen. Per-plate data: rdw_vehicle.",
+  parameters: Schema.Struct({
+    dataset: oneOfDefault("voertuigen: vehicles (merk, year, …); brandstof: fuel registrations (fuel, hybrid class, emission class).", ["voertuigen", "brandstof"], "voertuigen"),
+    groupBy: optStrList(
+      "Up to 2. voertuigen: merk, handelsbenaming, voertuigsoort, kleur, inrichting, jaarEersteToelating, zuinigheidsklasse, europeseCategorie, aantalZitplaatsen, aantalCilinders, wamVerzekerd, taxi. brandstof: brandstof, emissieklasse, hybride. Omitted: one total.",
+      { max: 2 },
+    ),
+    voertuigsoort: optStr("voertuigen only. E.g. Personenauto, Bedrijfsauto, Motorfiets, Bromfiets, Aanhangwagen."),
+    merk: optStr("voertuigen only. Make, exact, e.g. TESLA, VOLKSWAGEN."),
+    handelsbenaming: optStr("voertuigen only. Model name prefix, e.g. MODEL (matches MODEL 3, MODEL Y)."),
+    kleur: optStr("voertuigen only. Colour as stored, e.g. ZWART."),
+    inrichting: optStr("voertuigen only. Body style as stored, e.g. hatchback, stationwagen, MPV."),
+    eersteToelatingVan: optStr(`voertuigen only. First admission from, inclusive. ${DATE_HINT}`),
+    eersteToelatingTot: optStr(`voertuigen only. First admission before, exclusive. ${DATE_HINT}`),
+    apkVervaltVoor: optStr("voertuigen only. APK expires before this date, YYYY-MM-DD."),
+    zonderVerbrandingsmotor: optBool("voertuigen only. True: only vehicles without engine capacity (battery-electric or fuel cell). Combine with voertuigsoort."),
+    brandstof: optOneOf("brandstof only. One fuel.", BRANDSTOFFEN),
+    hybride: optOneOf("brandstof only. Hybrid class: geen (not a hybrid), OVC-HEV (plug-in), NOVC-HEV (full), OVC-FCHV and NOVC-FCHV (fuel cell).", HYBRIDE),
+    top: intDefault("Most groups returned, largest first.", 25, { min: 1, max: 200 }),
+  }),
+  readOnly: true,
+  // a grouped count over millions of rows is usually 1–2 s, but the server varies up to a minute; two attempts of 90 s
+  deadlineSeconds: 180,
+  handler: (input) => fleetCount(input),
+});
+
+export const tools: readonly ToolDef[] = [vehicleTool, apkTool, fleetTool];
