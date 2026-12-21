@@ -93,7 +93,7 @@ describe("routing", () => {
       const text = JSON.stringify(b);
       expect(text).not.toContain("bun ");
       expect(text).not.toContain(".ts ");
-      if (b.skill) expect(b.skill.tools).toMatch(/^(cbs|politie|tk|rechtspraak)_\*$/);
+      if (b.skill) expect(b.skill.tools).toMatch(/^(cbs|politie|tk|rechtspraak|rdw)_\*$/);
     }
   });
   test("bronView has one key set for every source", () => {

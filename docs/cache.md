@@ -36,18 +36,18 @@ The sections below give the details: [when a source is down](#when-a-source-is-d
 
 ## Size budgets
 
-Each source's file has a budget. The budgets add up to 525 MB of stored bodies.
+Each source's file has a budget. The budgets add up to 575 MB of stored bodies.
 
 | Source | Budget |
 |---|---|
 | `cbs`, `tk`, `rechtspraak` | 100 MB each |
 | `politie` | 25 MB |
-| `rws`, `overheid`, `ndw`, `wetten` | 50 MB each |
+| `rws`, `overheid`, `ndw`, `rdw`, `wetten` | 50 MB each |
 
-- `CACHE_MAX_MB=N` (a positive whole number) sets all eight to N MB instead.
+- `CACHE_MAX_MB=N` (a positive whole number) sets all nine to N MB instead.
 - `dutch-data cache stats` and the `cache` block of `dutch_data_sources` show each source's `maxMb`.
-- Worst case on disk, wetten index included: about 0.95 GB by default.
-- With `CACHE_MAX_MB=N`: 8 × N MB plus about 415 MB.
+- Worst case on disk, wetten index included: about 1.0 GB by default.
+- With `CACHE_MAX_MB=N`: 9 × N MB plus about 415 MB.
 
 ## Lifetimes
 

@@ -43,7 +43,8 @@ const SOURCE_PHRASE: Record<string, string> = {
   wetten: "wetten.overheid.nl: Dutch law text in force, per artikel and date.",
   rws: "Rijkswaterstaat: water levels, registered road accidents (BRON, not CBS), roads, bridges, locks.",
   ndw: "NDW: traffic jams, roadworks and matrix signs now.",
-  overheid: "data.overheid.nl: other government datasets and APIs (RDW, KNMI, PDOK, Kiesraad).",
+  rdw: "RDW: vehicles by kenteken, fleet counts, APK history, recalls, parking areas.",
+  overheid: "data.overheid.nl: other government datasets and APIs (KNMI, PDOK, Kiesraad).",
 };
 
 const META_ID = "dutch-data";

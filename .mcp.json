@@ -6,7 +6,8 @@
       "env": {
         "OUTPUT_FORMAT": "${user_config.output_format}",
         "RAW_TOOLS": "${user_config.allow_raw_tools}",
-        "SOURCES": "${user_config.sources}"
+        "SOURCES": "${user_config.sources}",
+        "DUTCH_DATA_RDW_APP_TOKEN": "${user_config.rdw_app_token}"
       }
     }
   }

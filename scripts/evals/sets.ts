@@ -31,6 +31,7 @@ export const ID_PREFIX: Readonly<Record<string, string>> = {
   wetten: "wet",
   rws: "rws",
   ndw: "ndw",
+  rdw: "rdw",
   "overheid-data": "ovh",
   "dutch-data": "dd",
 };
