@@ -1451,7 +1451,8 @@
     ],
     "eerste_tool": [
       "tenderned_count",
-      "tenderned_search"
+      "tenderned_search",
+      "overheid_get"
     ]
   },
   {
