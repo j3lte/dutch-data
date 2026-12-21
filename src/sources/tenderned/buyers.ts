@@ -8,7 +8,7 @@ import type { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, type ToolInputError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { fold } from "../../lib/closest.ts";
-import { norm } from "../../lib/text.ts";
+import { pickByPrefix as pickPrefixed, words } from "../../lib/prefix-pick.ts";
 import { DAY_S, tnGet, type TnError } from "./client.ts";
 import { MAX_BUYERS } from "./filters.ts";
 
@@ -21,18 +21,12 @@ export interface Buyer {
 }
 
 const HEX_ID = /^[0-9a-f]{32}$/i;
-const NON_ALNUM = /[^a-z0-9]+/g;
 const MAX_CANDIDATES = 10;
 const PAGE = 100;
 const PREFIXES = ["gemeente", "provincie"] as const;
 
 export function isBuyerId(s: string): boolean {
   return HEX_ID.test(s);
-}
-
-/** Lower case words separated by single spaces, for whole-word comparison. */
-function words(s: string): string {
-  return norm(s).replace(NON_ALNUM, " ").trim();
 }
 
 function buyerOf(r: Obj): Buyer {
@@ -58,12 +52,10 @@ export interface Picked {
 
 /** "Gemeente <name>" (noting a Provincie of that name), else "Provincie <name>"; undefined when neither is a buyer. */
 function pickByPrefix(name: string, q: string, hits: readonly Buyer[]): Picked | undefined {
-  const [gemeente = [], provincie = []] = PREFIXES.map((p) => hits.filter((h) => words(h.naam) === `${p} ${q}`));
-  if (gemeente.length) {
-    const other = provincie[0];
-    return { buyers: gemeente, ...(other ? { note: `"${name}" is Gemeente ${name}; ${other.naam} is also a buyer (use its name or id for that one)` } : {}) };
-  }
-  return provincie.length ? { buyers: provincie } : undefined;
+  const picked = pickPrefixed(q, hits, (h) => h.naam, PREFIXES);
+  if (!picked) return undefined;
+  const other = picked.other;
+  return { buyers: picked.hits, ...(other ? { note: `"${name}" is Gemeente ${name}; ${other.naam} is also a buyer (use its name or id for that one)` } : {}) };
 }
 
 /**
