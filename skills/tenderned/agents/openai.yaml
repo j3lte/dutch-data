@@ -1,0 +1,4 @@
+# Codex skill metadata (picker name and description). Model-invoked: no policy block.
+interface:
+  display_name: "TenderNed public tenders"
+  short_description: "Dutch public tenders: search, open tenders, notices, buyers, counts"
