@@ -71,11 +71,15 @@ docker compose up -d
 ```sh
 cd deploy
 fly launch --copy-config --no-deploy
-fly volumes create dutch_data_cache --size 1
+fly volumes create dutch_data_cache --size 2
 TOKEN=$(openssl rand -hex 32) && echo "AUTH_TOKEN: $TOKEN"   # Fly secrets can't be read back: keep it
 fly secrets set AUTH_TOKEN="$TOKEN"
 fly deploy
 ```
+
+- **Volume:** 2 GB, because a full [cache](cache.md#size-budgets) with the wetten index takes about 1.4 GB. On a full
+  disk new answers are no longer cached.
+- **Memory:** 512 MB. The server alone reaches about 300 MB after a few thousand requests, before any upstream data.
 
 ### Without Docker
 

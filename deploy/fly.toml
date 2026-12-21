@@ -1,4 +1,4 @@
-# fly launch --copy-config --no-deploy && fly volumes create dutch_data_cache --size 1
+# fly launch --copy-config --no-deploy && fly volumes create dutch_data_cache --size 2
 # TOKEN=$(openssl rand -hex 32) && echo "AUTH_TOKEN: $TOKEN"   # keep it: Fly secrets can't be read back
 # fly secrets set AUTH_TOKEN="$TOKEN"
 # fly deploy
@@ -38,4 +38,5 @@ primary_region = "ams"
 
 [[vm]]
   size = "shared-cpu-1x"
-  memory = "256mb"
+  # the server alone reaches about 300 MB RSS after a few thousand requests, before any upstream data
+  memory = "512mb"
