@@ -105,7 +105,7 @@ const withOthers = Effect.fn("rijksfin.withOthers")(function* (p: Plan, y: YearT
  * All years' tables. The whole-year tables (about 2 MB each) that say what a missing hoofdstuk is are read only after
  * every year answered: when no year has it, the error names the codes of the first year, so only that one is read.
  */
-const fetchYears = Effect.fn("rijksfin.fetchYears")(function* (p: Plan, chapter: string | null): Effect.fn.Return<YearTables[], RfError, Upstream | Cache> {
+const fetchYears = Effect.fn("rijksfin.budgetYears")(function* (p: Plan, chapter: string | null): Effect.fn.Return<YearTables[], RfError, Upstream | Cache> {
   const years = yield* Effect.forEach(p.jaren, (jaar) => fetchTables(p, chapter, jaar), { concurrency: CONCURRENCY });
   if (chapter === null) return years;
   const some = years.some(hasTable);
