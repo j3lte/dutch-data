@@ -262,7 +262,7 @@ function notes(index: StationIndex, c: Chosen, series: Series, hourly: boolean):
   if (c.missing.length > 0) out.push(`not measured at this station: ${c.missing.join(", ")}`);
   if (c.stoffen.some((f) => componentInfo(f)?.indicatief)) out.push("FN and BCWB are indicative values without a unit");
   if ([...series.values()].every((m) => m.size === 0)) out.push("no values in this period (the station may be down, or the newest hour has not arrived yet)");
-  if (!hourly) out.push("n = hours with a value, verwacht = hours in that local day (23 or 25 on a clock-change day, fewer on the edge of the period)");
+  if (!hourly) out.push("n = hours with a value, verwacht = hours in that local day (23 or 25 on a clock-change day, fewer on the edge of the period; the newest hour is not expected yet, so n can exceed verwacht by 1)");
   return out;
 }
 
