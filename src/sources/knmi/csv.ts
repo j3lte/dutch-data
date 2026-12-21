@@ -87,6 +87,21 @@ export function parseKnmiCsv(text: string): KnmiCsv {
   return out;
 }
 
+/**
+ * A joint answer as one CSV text per station, each what a request for that station alone answers: the header with only
+ * its own station line, then its rows. A station without rows gets the header alone.
+ */
+export function splitKnmiCsv(text: string, codes: readonly number[]): Map<number, string> {
+  const parts = new Map(codes.map((c) => [c, [] as string[]]));
+  for (const line of text.split("\n")) {
+    if (line.startsWith("#")) {
+      const own = stationOf(line.replace(/\r$/, ""))?.code;
+      for (const [code, lines] of parts) if (own === undefined || own === code) lines.push(line);
+    } else parts.get(Number(line.split(",", 1)[0]))?.push(line);
+  }
+  return new Map([...parts].map(([code, lines]) => [code, lines.join("\n")]));
+}
+
 /** column code → index into `CsvRow.v`. */
 export function columnIndex(csv: KnmiCsv): Map<string, number> {
   return new Map(csv.columns.map((c, i) => [c, i]));
