@@ -8,12 +8,14 @@
  *   end for up to 30 days (its next full rebuild). Only when that request fails does the index's version answer, with a
  *   note that it was not verified live.
  * - The toestand (one XML per version, immutable) is read from wetten-index.db when stored, else downloaded (25 MiB,
- *   60 s, not through the response cache: it is parsed and stored instead), checked, parsed and stored.
+ *   60 s, not through the response cache: it is parsed and stored instead), checked, parsed and stored. Reads of one
+ *   version that come in meanwhile share that one download.
  */
 import { Clock, Effect } from "effect";
 import { AppConfig } from "../../core/config.ts";
 import { inputError, type SourceUnavailable, ToolInputError, UpstreamError } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
+import { Memo } from "../../core/memo.ts";
 import type { ToolFailure, ToolServices } from "../../core/tool.ts";
 import { dayAt } from "../../lib/dates.ts";
 import { boundText } from "../../lib/output.ts";
@@ -164,6 +166,12 @@ const download = Effect.fn("wetten.downloadToestand")(function* (url: string): E
   return xml;
 });
 
+const fetchToestand = Effect.fn("wetten.fetchToestand")(function* (v: BwbVersion, peildatum: string): Effect.fn.Return<Toestand, UpstreamError | SourceUnavailable, ToolServices> {
+  const t = parseToestand(yield* download(v.xmlUrl), peildatum);
+  yield* (yield* indexDb()).putLaw(v, t);
+  return t;
+});
+
 /**
  * Stored per version. The stored artikel `status` is not trusted for "nog niet in werking": `artikelRow` computes it
  * from `inwerking` and the read's peildatum (`statusAt`), so rows stored by older versions need no rebuild.
@@ -172,9 +180,9 @@ const loadToestand = Effect.fn("wetten.loadToestand")(function* (v: BwbVersion, 
   const db = yield* indexDb();
   const stored = yield* db.getLaw(v.bwbId, v.xmlUrl);
   if (stored) return stored;
-  const t = parseToestand(yield* download(v.xmlUrl), peildatum);
-  yield* db.putLaw(v, t);
-  return t;
+  // ttl 0: only the load is shared, the parsed law is not kept. The key needs no peildatum: it only decides the
+  // artikelen's stored status, which every read computes again (`statusAt`).
+  return yield* (yield* Memo).get(`wetten:toestand:${v.xmlUrl}`, 0, fetchToestand(v, peildatum));
 });
 
 // ---------- output ----------

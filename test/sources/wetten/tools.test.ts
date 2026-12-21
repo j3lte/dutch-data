@@ -3,7 +3,7 @@
 // Every call runs in CLI process mode with the SpawnChild recorder, so no test ever starts a real index child.
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { Clock, Effect, Schema } from "effect";
+import { Clock, Effect, Fiber, Schema } from "effect";
 import { McpProtocol, McpTest } from "effect/ai";
 import { TestClock } from "effect/testing";
 import { BUDGETS } from "../../../scripts/tool-size.ts";
@@ -22,6 +22,7 @@ import { source } from "../../../src/sources/wetten/index.ts";
 import { SpawnChild } from "../../../src/sources/wetten/spawn.ts";
 import type { BwbVersion } from "../../../src/sources/wetten/types.ts";
 import { drive, type Route, runDriven, runTest, type TestOptions, text, world } from "../../support/effect.ts";
+import { holds, type Latch, latch, until } from "../../support/latch.ts";
 
 function fixture(name: string): string {
   return readFileSync(new URL(`../../fixtures/wetten/${name}`, import.meta.url), "utf8");
@@ -523,6 +524,43 @@ describe("wetten_text", () => {
     expect(out.err).toBeInstanceOf(UpstreamError);
     expect((out.err as UpstreamError).message).toContain("geen BWB-toestand");
     expect(out.stored).toBeUndefined();
+  });
+
+  /** Five reads of one law at once, its download held until all of them have looked for a stored copy. */
+  const fiveAtOnce = Effect.fn("test.wetten.fiveAtOnce")(function* (gate: Latch, interruptFirst: boolean) {
+    const read = callE("wetten_text", { wet: "Awb", artikel: "3:4" });
+    const fibers = yield* Effect.forEach([1, 2, 3, 4, 5], () => Effect.forkChild(Effect.exit(read)));
+    yield* until(() => gate.started() >= 1, "the download");
+    yield* holds(() => true, "the other reads catching up");
+    if (interruptFirst) yield* Fiber.interrupt(fibers[0]!);
+    gate.open();
+    return yield* Effect.forEach(interruptFirst ? fibers.slice(1) : fibers, (f) => Effect.flatten(Fiber.join(f)));
+  });
+
+  function gatedRepo(o: RouteOptions = {}): Latch {
+    return latch(routes(o), (u) => u.hostname === "repository.officiele-overheidspublicaties.nl");
+  }
+
+  test("parallel reads of a law not stored yet share one download; interrupting one leaves the rest", async () => {
+    const gate = gatedRepo();
+    const outs = await runDriven(fiveAtOnce(gate, true), { route: gate.route });
+    expect(outs).toHaveLength(4);
+    for (const out of outs) expect((out as { artikelen: { artikel: string }[] }).artikelen[0]?.artikel).toBe("3:4");
+    expect(repoCalls()).toBe(1);
+  });
+
+  test("a failed shared download fails every waiter and is not kept", async () => {
+    const gate = gatedRepo({ repo: HTML });
+    const errors = await runDriven(
+      Effect.gen(function* () {
+        const first = yield* Effect.flip(fiveAtOnce(gate, false));
+        const again = yield* Effect.flip(callE("wetten_text", { wet: "Awb", artikel: "3:4" }));
+        return [first, again];
+      }),
+      { route: gate.route },
+    );
+    for (const e of errors) expect(e).toBeInstanceOf(UpstreamError);
+    expect(repoCalls()).toBe(2);
   });
 
   test("a Juriconnect id from rechtspraak verwijzingen opens the artikel", async () => {
