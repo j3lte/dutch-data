@@ -701,6 +701,17 @@ describe("cbs_neighbourhood", () => {
     expect(r.kolommen.gemiddelde_woz_waarde_van_woningen?.jaar).toBe("2025");
     expect(r.aangevuld).toContain("86165NED (2025)");
   });
+  test.each([
+    ["filling from an older table", { areas: "Jordaan" }],
+    ["ranking on an older table", { within: "Utrecht", level: "buurt", rankBy: "Gemiddelde WOZ-waarde van woningen", top: 2 }],
+  ])("%s reads each code list and that table's metadata once", async (_n, input) => {
+    const keys: string[] = [];
+    const spy = Effect.flatMap(Cache, (real) => Effect.provideService(callE("cbs_neighbourhood", input), Cache, { cached: (r, f) => (keys.push(r.key), real.cached(r, f)), peek: real.peek }));
+    await session.run(drive(spy));
+    const older = keys.filter((k) => k.includes("86165NED"));
+    expect(older.length).toBeGreaterThan(0);
+    expect(older).toEqual([...new Set(older)]);
+  });
   test("ambiguous name → ToolInputError; within a gemeente resolves it", async () => {
     await expect(call("cbs_neighbourhood", { areas: "Binnenstad" })).rejects.toThrow(/ambiguous/);
     const r = await call<Result>("cbs_neighbourhood", { areas: "Binnenstad", within: "Utrecht", measures: "Aantal inwoners" });
