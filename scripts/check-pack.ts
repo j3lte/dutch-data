@@ -20,8 +20,9 @@ export const PACK_FILES: readonly string[] = [
   "package.json",
 ];
 
-// 0.1.0 packs to ~740 kB, most of it dist/pdf.js. Past 1 MB something got bundled or shipped by accident.
-export const MAX_TARBALL_BYTES = 1_000_000;
+// 0.1.0 packs to ~740 kB, most of it dist/pdf.js; 12 sources (2026-12-21, #100) pack to ~1.0 MB as the bundle grows
+// with each source. Past 1.25 MB something got bundled or shipped by accident.
+export const MAX_TARBALL_BYTES = 1_250_000;
 
 export interface PackFile {
   path: string;

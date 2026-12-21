@@ -1172,13 +1172,14 @@
     "id": "route-114",
     "vraag": "Hoeveel regen viel er afgelopen maand volgens het KNMI in Limburg, en wat is de huidige waterstand van de Maas bij Venlo?",
     "skills": [
-      "overheid-data",
+      "knmi",
       "rws"
     ],
     "eerste_tool": [
-      "overheid_route",
-      "rws_water_now",
-      "overheid_sources"
+      "knmi_stations",
+      "knmi_summary",
+      "knmi_daily",
+      "rws_water_now"
     ]
   },
   {
@@ -1452,6 +1453,50 @@
       "overheid_get",
       "overheid_route",
       "overheid_sources"
+    ]
+  },
+  {
+    "id": "route-141",
+    "vraag": "Hoe warm was het in Zwolle in augustus 2024 vergeleken met een gemiddelde augustus?",
+    "skills": [
+      "knmi"
+    ],
+    "eerste_tool": [
+      "knmi_summary",
+      "knmi_stations",
+      "knmi_daily"
+    ]
+  },
+  {
+    "id": "route-142",
+    "vraag": "Geef de laagste en hoogste temperatuur per dag in Maastricht van 1 tot en met 7 december 2025.",
+    "skills": [
+      "knmi"
+    ],
+    "eerste_tool": [
+      "knmi_daily",
+      "knmi_stations"
+    ]
+  },
+  {
+    "id": "route-143",
+    "vraag": "Hoe hard waaide het op 14 december 2025 per uur bij Hoek van Holland?",
+    "skills": [
+      "knmi"
+    ],
+    "eerste_tool": [
+      "knmi_hourly",
+      "knmi_stations"
+    ]
+  },
+  {
+    "id": "route-144",
+    "vraag": "Welke KNMI-weerstations liggen er in Friesland, en vanaf welk jaar meten ze?",
+    "skills": [
+      "knmi"
+    ],
+    "eerste_tool": [
+      "knmi_stations"
     ]
   }
 ]

@@ -1,0 +1,133 @@
+---
+name: knmi
+description: "Dutch weather history from KNMI (knmi_* tools): temperature, rain, sunshine, wind, pressure and humidity per weather station, daily (De Bilt since 1901), hourly, and per month, year or season (ijsdagen, vorstdagen, zomerse en tropische dagen, regensom, warmste en koudste). Finds the nearest station to a place. Use whenever the user asks what the weather was or how warm, cold, wet, sunny or windy it was, even when KNMI isn't named (\"hoe warm was het in december 2025\", \"hoeveel regen viel er in juli 2021 in Maastricht\", \"temperatuur De Bilt gisteren per uur\", \"aantal ijsdagen per winter\", \"wat was de hoogste windstoot\", \"welk weerstation ligt het dichtst bij Zwolle\", \"was 2022 warmer dan gemiddeld\", \"how much rain fell in Utrecht last month\", \"hottest day ever in De Bilt\"). Not for forecasts, radar or 10-minute data (KNMI Data Platform, needs a key; overheid-data), water levels and waves (rws), or other government datasets (overheid-data)."
+---
+
+# KNMI (weather history)
+
+Source: KNMI klimatologie, the daily (daggegevens) and hourly (uurgegevens) observations of the ~50 KNMI weather
+stations, through KNMI's keyless script endpoint. Licence CC BY 4.0: cite "KNMI" and the station.
+KNMI has announced that this script endpoint will stop ("stopt binnenkort", script page checked 2026-12-21); the data
+then lives only on the KNMI Data Platform, which needs an API key and is not supported here. When the tools fail
+with "did not answer with data", say so and do not guess values.
+
+Never quote figures from memory — query them.
+
+## Data access: MCP tools first, direct API as fallback
+
+1. **Use the tools** of the `dutch-data` MCP server. The tools are named here as the server names them (for
+   example `cbs_query`); your client may show them with its own prefix in front. They resolve regions and
+   periods, page, cache, and keep results small.
+2. **The tools don't cover the question:** use this source's raw passthrough tool (named below), if the server
+   offers it (`RAW_TOOLS` can switch it off).
+3. **No tools, or a tool keeps failing** on an upstream error that other input doesn't fix: say so, then query the
+   public API yourself with what you have (a web fetch tool, `curl`). "Direct API fallback" at the end of this
+   skill lists endpoints and ready-to-run requests. Keep requests small (a row limit, only the fields you need,
+   filters), respect the rate limits, and cite the URL you used.
+4. Never answer from memory.
+
+Connect the server:
+- Claude Code: `/plugin marketplace add j3lte/dutch-data`, then `/plugin install dutch-data@dutch-data`
+- Other MCP clients (Claude Desktop, Cursor, Codex, Gemini CLI, …): `bunx --bun @j3lte/dutch-data mcp`
+  (or `npx -y @j3lte/dutch-data mcp`)
+- claude.ai, ChatGPT and other web clients: the URL of a self-hosted server
+- Setup per client: https://github.com/j3lte/dutch-data/blob/main/docs/clients.md
+
+## When to use
+
+- Daily values (temperature, rain, sun, wind) for a station and period, up to 366 days → `knmi_daily`
+- Hour values (temperature, rain, wind gusts, weather flags), up to 31 days → `knmi_hourly`
+- Per month, year, season or calendar month, records with their date, day counts (ijsdagen, vorstdagen, zomerse dagen,
+  tropische dagen, natte dagen), rain and sun sums, comparison with a 1991-2020 style mean → `knmi_summary`
+- Which station, where, what it measures, nearest to a place, since when → `knmi_stations`
+- Not this source: forecasts, radar, 10-minute data, satellite → KNMI Data Platform (key needed, not supported:
+  say so, see `overheid-data`); water levels, waves, tide → `rws`; the ~300 rain-gauge stations → see Gotchas;
+  other government datasets → `overheid-data`
+
+## Tools
+
+| Need | Tool | Key arguments |
+|---|---|---|
+| Stations and what they measure | `knmi_stations` | `bij`, `gebied`, `zoek`, `limit` |
+| Daily values | `knmi_daily` | `stations` or `bij`, `variabelen`, `van`, `tot` |
+| Hour values | `knmi_hourly` | `stations` or `bij`, `variabelen`, `van`, `tot` |
+| Aggregates | `knmi_summary` | `stations` or `bij`, `van`, `tot`, `per`, `variabelen` |
+
+## Workflow
+
+1. Pick the station. A named station: `stations` (code or name: `['260']`, `['De Bilt']`). A place, address or
+   postcode: `bij` (the nearest station that has the data, with `afstandKm`; a nearer station that lacks the variable
+   or the period is skipped and named in `notities`, with why: "measures no zon", "data from 1990"). Without `variabelen`
+   only the temperature is required of the station; name `variabelen` to require more. For "which station is near X" or "where is the station": `knmi_stations`.
+2. Pick the grain. A day or a few weeks → `knmi_daily`; one day's course → `knmi_hourly`; a month, year, season, or a
+   record or day count → `knmi_summary` (computed over the daily data in one call, any span from 1901).
+3. Periods are `YYYY`, `YYYY-MM` or `YYYY-MM-DD`, `tot` inclusive. Pass `van: "2025-12"` for the whole month.
+4. Answer with the station name and code, the period and the unit, and cite KNMI.
+
+## Station choice
+
+- A history question ("sinds 1950", "in 1976") needs a station with data in that period: `knmi_stations` shows
+  `sinds` and `tot` (years with data). De Bilt (260) has daily data from 1901. With `bij`, a closed station can be
+  chosen when it covers the period.
+- Coastal and water stations (IJmond, Hoek van Holland, platforms, lightships) often measure only wind. `meet` in
+  `knmi_stations` lists what a station measures now; with `bij`, ask for what you need and the tool skips stations that lack it.
+- Closed stations (210 Valkenburg, 265 Soesterberg, 311 Hoofdplaat, 391 Arcen) have history only. A name like "Valkenburg"
+  can match a closed station: use `bij` for a place.
+
+## Interpreting results
+
+- Values are in real units, keyed by KNMI code; `variabelen` (daily, hourly) and `eenheden` (summary) are the legend.
+  Daily: TG mean, TN min, TX max temperature (°C), RH rain (mm), SQ sunshine (h), SP sunshine (%), FG mean wind
+  and FXX highest gust (m/s), PG pressure (hPa), UG humidity (%), NG cloud (octants, 9 = sky not visible).
+- A daily value covers the UT day (00-24 UT). An hourly `tijd` is the end of the hour in local time (Amsterdam); the
+  value covers the hour before it.
+- Trace values (-1, less than 0.05 mm or h) are shown as 0 and the result says so.
+- `null` is a missing value, not 0. `compleet` in a summary row is true only when no day is missing; `...Ontbrekend`
+  counts the missing days. `dekking` is the share of days with data (hours for `knmi_hourly`).
+- Day counts in `knmi_summary` (`eenheden.dagen` lists them): warmeDagen TX ≥ 20 °C, zomerseDagen ≥ 25, tropischeDagen ≥ 30,
+  vorstdagen TN < 0, ijsdagen TX < 0, strengeVorstdagen TN < -10, natteDagen RH ≥ 1 mm, zeerNatteDagen ≥ 10 mm.
+- A heat wave (hittegolf, KNMI definition: at least 5 consecutive days with TX ≥ 25 °C, of which at least 3 with
+  TX ≥ 30 °C) is not a summary field: derive it from `knmi_daily` TX of the summer.
+- `knmi_summary` with per maand, jaar or seizoen widens the period to whole months, years or seasons (the note says so;
+  a half bucket is never labelled whole). A bucket is `compleet: false` when a day is missing, e.g. the last one when
+  the data ends or the first when a station starts mid-way. Buckets without any value, the years before a station's
+  first data included, are left out and counted in `notities`. `bron` is one URL per station over the whole period;
+  the tool fetched it in decade chunks.
+- `knmi_summary` seasons are meteorological (winter = December-February, labelled "winter 2024/25") and follow the
+  KNMI convention that a season belongs to the year it ends in: `van 2025 per seizoen` gives winter 2024/25, lente,
+  zomer and herfst 2025 (no winter 2025/26). `kalendermaand` averages the complete months of the same calendar month
+  over the years (`jaren` says how many).
+- `bij` without `variabelen` picks the nearest station on temperature alone; a note names the default groups it does
+  not measure (those fields are empty). Name `variabelen` to get the nearest station that measures them.
+
+## Gotchas
+
+- Data runs about 2 days behind: yesterday is usually not there yet. The result notes the last available day.
+- The series are not homogenised (station moves, method changes) and KNMI calls them unfit for trend analysis. Do not
+  claim a warming trend or a record "since measurements began" from them. Homogenised temperature series exist for
+  De Kooy (235), De Bilt (260), Eelde (280), Vlissingen (310) and Maastricht (380):
+  https://www.knmi.nl/nederland-nu/klimatologie/daggegevens
+- Rain is the weather stations' rain only (~50). KNMI's ~300 rain-gauge stations (neerslagstations) are denser and
+  not covered: local extremes (a cloudburst, July 2021 in Limburg) can be much higher. Their daily values live at
+  https://www.daggegevens.knmi.nl/klimatologie/monv/reeksen (a web form, no tool).
+- The periods are capped (daily 366 days, hourly 31 days, summary about 200 kB of rows, estimated before any request): the error says what to change.
+- Wind: `FG` is the daily mean, `FXX` the highest gust; Beaufort is not given.
+
+## Direct API fallback
+
+Only when the tools are unavailable (see "Data access" above). Public, no key; GET with `fmt=csv` or `fmt=json`. Values
+are integers in KNMI's own units (TG, TN, TX, RH, SQ, FG in tenths; -1 = under 0.05); a CSV header lists every unit and
+the station list. An unknown station or variable → HTTP 500 (an HTML page). Hourly `start` and `end` are
+`YYYYMMDDHH`, hours are UT 1-24: use `start=D01` and `end=E00` (E00 returns all 24 hours of day E; E24 spills into the
+next day). The endpoint is deprecated by KNMI.
+
+| Need | Request |
+|---|---|
+| Daily De Bilt, 1-3 Dec 2025 | `https://www.daggegevens.knmi.nl/klimatologie/daggegevens?stns=260&vars=TG:TN:TX:RH:SQ&start=20251201&end=20251203&fmt=csv` |
+| Same as JSON | `https://www.daggegevens.knmi.nl/klimatologie/daggegevens?stns=260&vars=TG:RH&start=20251201&end=20251203&fmt=json` |
+| Hourly De Bilt, 1 Dec 2025 | `https://www.daggegevens.knmi.nl/klimatologie/uurgegevens?stns=260&vars=T:RH:FH:FX&start=2025120101&end=2025120100&fmt=csv` |
+| All stations (header lists them) | `https://www.daggegevens.knmi.nl/klimatologie/daggegevens?stns=ALL&vars=TG&start=20251210&end=20251210&fmt=csv` |
+| Several stations | `https://www.daggegevens.knmi.nl/klimatologie/daggegevens?stns=235:260:380&vars=TG&start=20251201&end=20251202&fmt=json` |
+
+- Divide tenths by 10 yourself; cite the station and https://www.knmi.nl/nederland-nu/klimatologie/daggegevens.
+- Not homogenised; say so for any trend question.

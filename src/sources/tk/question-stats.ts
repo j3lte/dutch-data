@@ -2,7 +2,7 @@
  * Answer-time statistics of schriftelijke vragen (tk_questions groupBy): one row per ministry, fractie or member.
  * Pure: the tool fetches the zaken, this module counts.
  */
-import { day } from "../../lib/dates.ts";
+import { day, daysBetween } from "../../lib/dates.ts";
 import { actorLabel } from "./analysis.ts";
 import type { Actor, Document, Zaak } from "./model.ts";
 
@@ -52,10 +52,6 @@ export function ministryKey(functie: string | null | undefined, naam?: string | 
   const special = SPECIAL[f.toLowerCase()];
   if (special) return special;
   return TITLE.exec(f)?.[1] ?? f;
-}
-
-function daysBetween(a: string, b: string): number {
-  return Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 864e5);
 }
 
 function median(sorted: readonly number[]): number {

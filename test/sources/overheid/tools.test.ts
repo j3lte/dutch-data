@@ -332,7 +332,7 @@ describe("registry tools", () => {
     expect(rdw).toMatchObject({ id: "rdw" });
     expect(Object.keys(rdw).filter((k) => k.startsWith("sleutel"))).toEqual([]); // key text lives in api.sleutel only
     const weer = (await call("overheid_sources", { query: "weer" })) as unknown as Obj[];
-    expect(weer[0]).toMatchObject({ id: "knmi" });
+    expect(weer[0]).toMatchObject({ id: "knmi-klimatologie" });
     expect(await fails("overheid_sources", { query: "xyzzy" })).toBeInstanceOf(ToolInputError);
   });
 });

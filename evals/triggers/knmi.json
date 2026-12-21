@@ -1,0 +1,80 @@
+[
+  {
+    "id": "knmi-raak-01",
+    "vraag": "Wat was de gemiddelde temperatuur in Eindhoven in juli 2022, en hoeveel tropische dagen waren er?",
+    "verwacht": "knmi",
+    "soort": "raak"
+  },
+  {
+    "id": "knmi-raak-02",
+    "vraag": "Hoeveel mm regen viel er in 2023 in De Bilt, en welke dag was de natste?",
+    "verwacht": "knmi",
+    "soort": "raak"
+  },
+  {
+    "id": "knmi-raak-03",
+    "vraag": "Hoe liep de temperatuur op 10 december 2025 uur voor uur bij Schiphol?",
+    "verwacht": "knmi",
+    "soort": "raak"
+  },
+  {
+    "id": "knmi-raak-04",
+    "vraag": "Hoeveel ijsdagen telde De Bilt elke winter sinds 1950?",
+    "verwacht": "knmi",
+    "soort": "raak"
+  },
+  {
+    "id": "knmi-raak-05",
+    "vraag": "Welk KNMI-weerstation staat het dichtst bij Leeuwarden, en meet dat ook zonuren?",
+    "verwacht": "knmi",
+    "soort": "raak"
+  },
+  {
+    "id": "knmi-raak-06",
+    "vraag": "Wat was de zwaarste windstoot per dag in de week van 1 tot en met 7 december 2025 bij Vlissingen?",
+    "verwacht": "knmi",
+    "soort": "raak"
+  },
+  {
+    "id": "knmi-raak-07",
+    "vraag": "Hoeveel uur scheen de zon in de zomer van 2018 vergeleken met de zomer van 2021, gemeten bij De Kooy?",
+    "verwacht": "knmi",
+    "soort": "raak"
+  },
+  {
+    "id": "knmi-raak-08",
+    "vraag": "How did the average temperature in Groningen in January 2024 compare with an average January over 1991-2020?",
+    "verwacht": "knmi",
+    "soort": "raak"
+  },
+  {
+    "id": "knmi-raak-09",
+    "vraag": "Wat was de temperatuur per uur in De Bilt op 3 januari 2025?",
+    "verwacht": "knmi",
+    "soort": "raak"
+  },
+  {
+    "id": "knmi-bijna-01",
+    "vraag": "Hoe hoog staat het water van de Rijn bij Lobith op dit moment?",
+    "verwacht": "rws",
+    "soort": "bijna"
+  },
+  {
+    "id": "knmi-bijna-02",
+    "vraag": "Is er een open API voor de KNMI-neerslagradar, en heb ik daarvoor een sleutel nodig?",
+    "verwacht": "overheid-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "knmi-bijna-03",
+    "vraag": "Hoeveel woningen met zonnepanelen zijn er in Nederland, uitgesplitst per gemeente?",
+    "verwacht": "cbs-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "knmi-bijna-04",
+    "vraag": "Staat er nu file op de A12 bij Gouda door de gladheid?",
+    "verwacht": "ndw",
+    "soort": "bijna"
+  }
+]

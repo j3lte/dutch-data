@@ -1494,5 +1494,39 @@
         "310"
       ]
     ]
+  },
+  {
+    "id": "task-knmi-01",
+    "vraag": "Wat was de gemiddelde etmaaltemperatuur in De Bilt in december 2025, in graden Celsius?",
+    "skills": [
+      "knmi"
+    ],
+    "expect": {
+      "ids": [
+        "260"
+      ],
+      "values": [
+        {
+          "value": 6.1,
+          "tolerance": 0.05
+        }
+      ],
+      "tools": [
+        "knmi_summary",
+        "knmi_daily"
+      ]
+    },
+    "check": [
+      [
+        "knmi",
+        "summary",
+        "--stations",
+        "260",
+        "--van",
+        "2025-12",
+        "--per",
+        "maand"
+      ]
+    ]
   }
 ]

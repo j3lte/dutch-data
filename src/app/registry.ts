@@ -20,12 +20,13 @@ import { source as ndw } from "../sources/ndw/index.ts";
 import { source as rdw } from "../sources/rdw/index.ts";
 import { source as lucht } from "../sources/lucht/index.ts";
 import { source as pdok } from "../sources/pdok/index.ts";
+import { source as knmi } from "../sources/knmi/index.ts";
 import { source as rws } from "../sources/rws/index.ts";
 import { source as wetten } from "../sources/wetten/index.ts";
 import { VERSION } from "../version.ts";
 
 /** Data sources, in the order tools are listed. */
-const DATA_SOURCES: readonly Source[] = [cbs, politie, tk, rechtspraak, wetten, rws, ndw, rdw, pdok, lucht, overheid];
+const DATA_SOURCES: readonly Source[] = [cbs, politie, tk, rechtspraak, wetten, rws, ndw, rdw, pdok, lucht, knmi, overheid];
 
 const META_ID = "dutch-data";
 
@@ -64,7 +65,7 @@ export function makeMetaSource(data: readonly Source[]): Source {
     title: "List Dutch data sources",
     description:
       "Which Dutch data sources this server has, whether each is enabled, its tools, and cache stats. Call first when " +
-      "unsure which source answers a question. Not for government data outside these sources (KNMI, Kiesraad): " +
+      "unsure which source answers a question. Not for government data outside these sources (Kiesraad): " +
       "use overheid_route.",
     parameters: Schema.Struct({}),
     readOnly: true,

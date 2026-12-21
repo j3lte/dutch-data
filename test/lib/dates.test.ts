@@ -1,7 +1,7 @@
 /** Calendar-day helpers (src/lib/dates.ts). */
 import { describe, expect, test } from "bun:test";
 import { ToolInputError } from "../../src/core/errors.ts";
-import { addDays, amsterdamFormatter, amsterdamIso, amsterdamOffsetMinutes, amsterdamStamp, compactDay, day, dayAt, isDay, nlDate, today, utcToday } from "../../src/lib/dates.ts";
+import { addDays, amsterdamFormatter, amsterdamIso, amsterdamOffsetMinutes, amsterdamStamp, compactDay, day, dayAt, daysBetween, daysInclusive, daysInMonth, isDay, isLeap, nlDate, today, utcToday } from "../../src/lib/dates.ts";
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -165,5 +165,29 @@ describe("compactDay", () => {
     ["202412031504", null], // neither 8 nor 14 digits
   ])("%j → %j", (s, want) => {
     expect(compactDay(s)).toBe(want);
+  });
+});
+
+describe("daysInMonth, isLeap, daysBetween, daysInclusive", () => {
+  test.each([
+    [2024, 2, 29],
+    [2025, 2, 28],
+    [1900, 2, 28],
+    [2000, 2, 29],
+    [2025, 4, 30],
+    [2025, 12, 31],
+  ])("daysInMonth(%i, %i) = %i", (y, m, n) => {
+    expect(daysInMonth(y, m)).toBe(n);
+  });
+  test("isLeap: century rules", () => {
+    expect([1900, 2000, 2023, 2024].map(isLeap)).toEqual([false, true, false, true]);
+  });
+  test("daysBetween is the difference, daysInclusive counts both ends, across DST and leap days", () => {
+    expect(daysBetween("2025-03-29", "2025-03-31")).toBe(2);
+    expect(daysBetween("2025-03-31", "2025-03-31")).toBe(0);
+    expect(daysBetween("2025-03-31", "2025-03-29")).toBe(-2);
+    expect(daysInclusive("2025-03-29", "2025-03-31")).toBe(3);
+    expect(daysInclusive("2025-01-01", "2025-12-31")).toBe(365);
+    expect(daysInclusive("2024-01-01", "2024-12-31")).toBe(366);
   });
 });

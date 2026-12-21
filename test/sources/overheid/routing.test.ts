@@ -49,7 +49,8 @@ describe("routing", () => {
     ["APK vervaldatum kenteken", "rdw"],
     ["waterstand Lobith", "rws-water"],
     ["fijnstof Eindhoven", "luchtmeetnet"],
-    ["neerslag De Bilt vorige maand", "knmi"],
+    ["neerslag De Bilt vorige maand", "knmi-klimatologie"],
+    ["KNMI radar verwachting", "knmi"],
     ["uitspraken rechtbank huurrecht", "rechtspraak"],
     ["gemeentegrenzen geojson", "pdok"],
     ["BGT WFS", "pdok"],
@@ -96,7 +97,7 @@ describe("routing", () => {
       const text = JSON.stringify(b);
       expect(text).not.toContain("bun ");
       expect(text).not.toContain(".ts ");
-      if (b.skill) expect(b.skill.tools).toMatch(/^(cbs|politie|tk|rechtspraak|rdw|pdok|lucht)_\*$/);
+      if (b.skill) expect(b.skill.tools).toMatch(/^(cbs|politie|tk|rechtspraak|rdw|pdok|lucht|knmi)_\*$/);
     }
   });
   test("bronView has one key set for every source", () => {
@@ -192,6 +193,9 @@ describe("classify", () => {
       "https://api.pdok.nl/bzk/locatieserver/search/v3_1/free",
     ])
       expect(bronVoor({ toegang: { type: "ogc-api", endpoint: url, tabel: null, skill: null }, organisatie: null, bron: null })).toBe("bag-brk");
+  });
+  test("knmi-klimatologie is the primary route for weather history, with the knmi skill and tools", () => {
+    expect(advise(route("neerslag De Bilt vorige maand"), [], [], ["neerslag", "bilt"])[0]).toStartWith("Gedekt door skill knmi (tools knmi_*)");
   });
   test("bag-brk is the primary route with a filled-in skill example", () => {
     expect(advise(route("bouwjaar Dam 1"), [], [], ["bouwjaar", "dam"])[0]).toStartWith("Gedekt door skill pdok (tools pdok_*)");

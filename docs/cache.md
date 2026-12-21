@@ -36,11 +36,11 @@ The sections below give the details: [when a source is down](#when-a-source-is-d
 
 ## Size budgets
 
-Each source's file has a budget. The budgets add up to 645 MB of stored bodies.
+Each source's file has a budget. The budgets add up to 745 MB of stored bodies.
 
 | Source | Budget |
 |---|---|
-| `cbs`, `tk`, `rechtspraak` | 100 MB each |
+| `cbs`, `tk`, `rechtspraak`, `knmi` | 100 MB each |
 | `politie` | 25 MB |
 | `rws`, `overheid`, `ndw`, `rdw`, `pdok`, `wetten` | 50 MB each |
 | `lucht` | 20 MB |

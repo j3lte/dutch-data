@@ -46,7 +46,8 @@ const SOURCE_PHRASE: Record<string, string> = {
   rdw: "RDW: vehicles by kenteken, fleet counts, APK history, recalls, parking areas.",
   pdok: "PDOK/Kadaster: addresses and buildings (BAG: bouwjaar, oppervlakte), kadastrale percelen, which gemeente/wijk/buurt a point lies in.",
   lucht: "Luchtmeetnet: air quality now (NO2, PM10, PM2.5, O3, LKI), hourly series per station, model forecast at an address.",
-  overheid: "data.overheid.nl: other government datasets and APIs (KNMI, other PDOK maps and datasets, Kiesraad).",
+  knmi: "KNMI: weather history per station (temperature, rain, sun, wind), daily since 1901, hourly, monthly/yearly summaries.",
+  overheid: "data.overheid.nl: other government datasets and APIs (other PDOK maps and datasets, Kiesraad).",
 };
 
 const META_ID = "dutch-data";

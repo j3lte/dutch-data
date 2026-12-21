@@ -6,12 +6,6 @@
     "soort": "raak"
   },
   {
-    "id": "ovh-raak-03",
-    "vraag": "Waar kan ik historische uurmetingen van de temperatuur in De Bilt downloaden, en met welke API?",
-    "verwacht": "overheid-data",
-    "soort": "raak"
-  },
-  {
     "id": "ovh-raak-04",
     "vraag": "Hoe haal ik de actuele fijnstofwaarden van een Luchtmeetnet-station via een API op?",
     "verwacht": "overheid-data",
