@@ -30,6 +30,7 @@ const SHORT_FORMS: Readonly<Record<string, string>> = {
   pdok: "PDOK",
   lucht: "Luchtmeetnet",
   knmi: "KNMI",
+  tenderned: "TenderNed",
   overheid: "data.overheid.nl",
 };
 

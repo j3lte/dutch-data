@@ -48,7 +48,8 @@
     ["pdok", "address", "Dam 1, Amsterdam"],
     ["lucht", "stations", "Vondelpark"],
     ["knmi", "stations", "--bij", "Maastricht"],
-    ["knmi", "daily", "--bij", "Maastricht", "--van", "2025-12"]
+    ["knmi", "daily", "--bij", "Maastricht", "--van", "2025-12"],
+    ["tenderned", "buyers", "--naam", "Utrecht"]
   ],
   "laws": [
     "Awb",

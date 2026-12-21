@@ -36,7 +36,7 @@ The sections below give the details: [when a source is down](#when-a-source-is-d
 
 ## Size budgets
 
-Each source's file has a budget. The budgets add up to 745 MB of stored bodies.
+Each source's file has a budget. The budgets add up to 775 MB of stored bodies.
 
 | Source | Budget |
 |---|---|
@@ -44,11 +44,12 @@ Each source's file has a budget. The budgets add up to 745 MB of stored bodies.
 | `politie` | 25 MB |
 | `rws`, `overheid`, `ndw`, `rdw`, `pdok`, `wetten` | 50 MB each |
 | `lucht` | 20 MB |
+| `tenderned` | 30 MB |
 
-- `CACHE_MAX_MB=N` (a positive whole number) sets all eleven to N MB instead.
+- `CACHE_MAX_MB=N` (a positive whole number) sets all thirteen to N MB instead.
 - `dutch-data cache stats` and the `cache` block of `dutch_data_sources` show each source's `maxMb`.
 - Worst case on disk, wetten index included: about 1.1 GB by default.
-- With `CACHE_MAX_MB=N`: 11 × N MB plus about 415 MB.
+- With `CACHE_MAX_MB=N`: 13 × N MB plus about 415 MB.
 
 ## Lifetimes
 
@@ -64,6 +65,10 @@ Each source's file has a budget. The budgets add up to 745 MB of stored bodies.
 | `lucht_now` measurement and LKI windows | 10 minutes | One nationwide window per kind (measurements, LKI) under one fixed key, shared by every caller; stale up to 3 hours, also across the change of the hour. An empty answer is not stored |
 | `lucht_series` blocks | 1 day, blocks ending within the last day: 10 minutes | Fixed 7-day blocks: a block that ended more than a day ago keeps 1 day; a block that ends within the last day, or has not ended yet, 10 minutes |
 | `lucht_forecast` | 30 minutes | Per point (4 decimals) and formula; stale up to 3 hours |
+| `tenderned_search` | 15 minutes | Per query; TenderNed sends `Cache-Control: no-cache`, so there is nothing to validate against |
+| `tenderned_count` | 1 hour | One entry per group |
+| `tenderned_buyers`, buyer name lookups | 1 day | |
+| `tenderned_tender` detail, notice text, documents, related notices | 1 day | Published notices do not change: a correction is a new notice (REC, AAW) |
 | Wetten law text | no time limit | Part of the wetten index, bounded by size |
 
 A corrected table is fetched again:
