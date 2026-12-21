@@ -153,6 +153,7 @@ function motionRows(o: MotionQuery, party: string | undefined, ids: readonly str
       $expand: `${X_ZAAK_BASE},${xStemmen()}`,
     },
     o.top,
+    o.query ? TTL.titleSearch : 0,
   );
 }
 

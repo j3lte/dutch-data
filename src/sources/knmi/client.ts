@@ -11,7 +11,7 @@ import { Cache } from "../../core/cache/cache.ts";
 import { SourceUnavailable, UpstreamError } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
 import { addDays, dayAt } from "../../lib/dates.ts";
-import { looksLikeKnmiCsv, parseKnmiCsv, type KnmiCsv } from "./csv.ts";
+import { looksLikeKnmiCsv, parseKnmiCsv, splitKnmiCsv, type KnmiCsv } from "./csv.ts";
 import { compact } from "./period.ts";
 
 export const SOURCE = "knmi";
@@ -76,18 +76,70 @@ export interface FetchOptions {
   key?: string;
 }
 
-/** One CSV request, cached by URL for `ttlSeconds`; the parsed answer. */
-export const fetchCsv = Effect.fn("knmi.fetchCsv")(function* (url: string, o: FetchOptions): Effect.fn.Return<KnmiCsv, UpstreamError | SourceUnavailable, Upstream | Cache> {
+/** The body of one request, checked to be CSV. */
+const requestCsv = Effect.fn("knmi.requestCsv")(function* (url: string, timeoutMs = TIMEOUT_MS) {
   const up = yield* Upstream;
-  const cache = yield* Cache;
   // `acceptBody` makes a 200 that is not CSV (an HTML page) a counted 503-like failure inside the breaker's guard, so five in
   // a row open it; it is not retried and a stored answer may stand in (`isFallbackEligible`).
-  const spec = { source: SOURCE, url, timeoutMs: o.timeoutMs ?? TIMEOUT_MS, throttle: { key: SOURCE, perSecond: 2 }, acceptBody: looksLikeKnmiCsv, acceptBodyMessage: SHUTDOWN_MESSAGE };
-  const fetch = up.text(spec).pipe(
+  const spec = { source: SOURCE, url, timeoutMs, throttle: { key: SOURCE, perSecond: 2 }, acceptBody: looksLikeKnmiCsv, acceptBodyMessage: SHUTDOWN_MESSAGE };
+  return yield* up.text(spec).pipe(
     Effect.mapError((e) => (e instanceof UpstreamError && e.status === 404 ? shutdown(url, 404) : e)),
   );
-  const body = yield* cache.cached({ source: SOURCE, key: o.key ?? url, ttlSeconds: o.ttlSeconds, valid: looksLikeKnmiCsv }, fetch);
-  return parseKnmiCsv(body);
+});
+
+function csvRoute(key: string, ttlSeconds: number) {
+  return { source: SOURCE, key, ttlSeconds, valid: looksLikeKnmiCsv };
+}
+
+/** One CSV request, cached by URL for `ttlSeconds`; the parsed answer. */
+export const fetchCsv = Effect.fn("knmi.fetchCsv")(function* (url: string, o: FetchOptions): Effect.fn.Return<KnmiCsv, UpstreamError | SourceUnavailable, Upstream | Cache> {
+  const cache = yield* Cache;
+  return parseKnmiCsv(yield* cache.cached(csvRoute(o.key ?? url, o.ttlSeconds), requestCsv(url, o.timeoutMs)));
+});
+
+/** KNMI answers a 500 for a whole request when it does not know one of its stations. */
+export function isRefusal(e: UpstreamError | SourceUnavailable): e is UpstreamError {
+  return e instanceof UpstreamError && e.status === 500;
+}
+
+/**
+ * Daily values per station: the stations not cached go in one request, and each part is stored under the key of a
+ * request for that station alone, so it serves (and is served by) any other combination. Each station keeps its own
+ * stale fallback; when KNMI refuses the joint request each station is asked alone. The caller keeps stations × days
+ * under the endpoint's row cap (see rain.ts); knmi_summary's 5 stations × one decade is under 20 000 rows.
+ */
+export const fetchDailyEach = Effect.fn("knmi.fetchDailyEach")(function* (
+  stns: readonly number[],
+  vars: readonly string[],
+  van: string,
+  tot: string,
+  o: Pick<FetchOptions, "ttlSeconds" | "timeoutMs">,
+  each: (stn: number, csv: KnmiCsv) => void,
+): Effect.fn.Return<void, UpstreamError | SourceUnavailable, Upstream | Cache> {
+  const cache = yield* Cache;
+  const urlOf = (s: readonly number[]) => dailyUrl(s, vars, van, tot);
+  const routeOf = (stn: number) => csvRoute(urlOf([stn]), o.ttlSeconds);
+  const missing: number[] = [];
+  for (const stn of stns) if ((yield* cache.peek(routeOf(stn))) === undefined) missing.push(stn);
+  // run at most once, by the first station that needs it; a failure is shared, so KNMI down costs one request
+  const joint = yield* Effect.cached(requestCsv(urlOf(missing), o.timeoutMs).pipe(Effect.map((body) => splitKnmiCsv(body, missing))));
+  const part = (stn: number) => {
+    const alone = requestCsv(urlOf([stn]), o.timeoutMs);
+    if (missing.length < 2 || !missing.includes(stn)) return alone;
+    let ran = false;
+    return Effect.suspend(() => {
+      // Cache runs a fetch again when our deadline cut it and another caller with more time waits for this station:
+      // the kept joint answer is that failure, so the second run asks for the station itself
+      if (ran) return alone;
+      ran = true;
+      return joint.pipe(
+        Effect.map((parts) => parts.get(stn) ?? ""),
+        Effect.catchIf(isRefusal, () => alone),
+      );
+    });
+  };
+  // one station after the other: the caller bounds how many requests run at once
+  for (const stn of stns) each(stn, parseKnmiCsv(yield* cache.cached(routeOf(stn), part(stn))));
 });
 
 function optional(o: Partial<FetchOptions>): Partial<FetchOptions> {

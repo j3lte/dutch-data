@@ -5,9 +5,8 @@
  */
 import { Context, Effect, Layer, Schema } from "effect";
 import { McpProtocol, McpSchema, McpServer, Tool, Toolkit } from "effect/ai";
-import { enumHints } from "../../core/enum-hint.ts";
-import { normalizeArgs, paramHints } from "../../core/param-alias.ts";
-import { runTool } from "../../core/runner.ts";
+import { normalizeArgs } from "../../core/param-alias.ts";
+import { inputHints, MAX_ISSUES, moreIssues, runTool } from "../../core/runner.ts";
 import type { Config } from "../../core/config.ts";
 import type { Source, ToolDef, ToolServices } from "../../core/tool.ts";
 import { enabledSources, enabledTools, sources } from "../registry.ts";
@@ -190,9 +189,16 @@ type Registration = Parameters<Context.Service.Shape<typeof McpServer.McpServer>
 type Handle = Registration["handle"];
 type Handled = Effect.Success<ReturnType<Handle>>;
 
-/** Hint lines for a failed decode: wrong enum values, then parameter names. Computed on the failure path only. */
-function failureHints(schema: unknown, payload: unknown): string[] {
-  return [...enumHints(schema, payload), ...paramHints(schema, payload)];
+/**
+ * McpServer's decode message cut after `MAX_ISSUES` issues (it reports every one), with the hint lines added. Each
+ * issue there ends with its `  at [path]` line.
+ */
+function decodeMessage(message: string, schema: unknown, payload: unknown): string {
+  const lines = message.split("\n");
+  const ends = lines.flatMap((line, i) => (line.startsWith("  at ") ? [i] : []));
+  const last = ends[MAX_ISSUES - 1];
+  const kept = last === undefined || ends.length === MAX_ISSUES ? lines : [...lines.slice(0, last + 1), moreIssues(ends.length)];
+  return [...kept, ...inputHints(schema, payload)].join("\n");
 }
 
 /**
@@ -203,16 +209,16 @@ function withResultHint(result: Handled, schema: unknown, payload: unknown): Han
   if (!(result instanceof McpSchema.CallToolResult) || !result.isError) return result;
   const [first, ...rest] = result.content;
   if (first?.type !== "text" || !first.text.startsWith(INVALID_PREFIX)) return result;
-  const hints = failureHints(schema, payload);
-  if (hints.length === 0) return result;
-  return new McpSchema.CallToolResult({ ...result, content: [{ ...first, text: `${first.text}\n${hints.join("\n")}` }, ...rest] });
+  const text = decodeMessage(first.text, schema, payload);
+  if (text === first.text) return result;
+  return new McpSchema.CallToolResult({ ...result, content: [{ ...first, text }, ...rest] });
 }
 
 /** The 2025-06-18 path: McpServer answers the failed decode as a JSON-RPC InvalidParams error. */
 function withErrorHint(error: McpSchema.InvalidParams, schema: unknown, payload: unknown): McpSchema.InvalidParams {
-  const hints = failureHints(schema, payload);
-  if (hints.length === 0) return error;
-  return new McpSchema.InvalidParams({ ...error, message: `${error.message}\n${hints.join("\n")}` });
+  const message = decodeMessage(error.message, schema, payload);
+  if (message === error.message) return error;
+  return new McpSchema.InvalidParams({ ...error, message });
 }
 
 /**

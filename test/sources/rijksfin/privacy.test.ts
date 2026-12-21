@@ -54,6 +54,20 @@ describe("looksLikePerson", () => {
       expect(looksLikePerson(name)).toBe(false);
     });
   }
+  // runs of spaces, commas and brackets: a verdict does not depend on how many there are
+  const run = (c: string) => c.repeat(500);
+  test.each([
+    [`Jan${run(" ")}Voorbeeld`, true],
+    [`J. Voorbeeld${run(" ")}h.o.d.n. Bakkerij`, true],
+    [`J. Voorbeeld${run(",")} huisarts`, true],
+    [`J. Voorbeeld${run("(")}1961`, true],
+    [`Jan Voorbeeld${run(" ,(")}1234 AB`, true],
+    [`Jansen,${run(" ")}B.V.`, false],
+    [`Jansen${run(" ")}B.V.`, false],
+    [`Voorbeeld${run(" ")}(Voetbalvereniging)`, false],
+  ])("long runs: %#", (name, person) => {
+    expect(looksLikePerson(name)).toBe(person);
+  });
   // a doubtful name is hidden on purpose: these are organisations that a person's name could be
   test.each(["De Vries", "S.V. Voorbeeldveld", "N.V. Voorbeeld"])("doubtful, so hidden: %s", (name) => {
     expect(looksLikePerson(name)).toBe(true);

@@ -32,7 +32,7 @@ describe("rdw_fleet_count", () => {
     const q = new URL(world().calls[0]?.url ?? "").searchParams;
     expect(q.get("$where")).toBe("voertuigsoort = 'Personenauto' AND merk = 'TESLA'");
     expect(q.get("$group")).toBe("jaar");
-    expect(q.get("$limit")).toBe("26");
+    expect(q.get("$limit")).toBe("201");
   });
 
   test("a hybrid class: the missing key is 'geen'; fuel rows note says one count per fuel", async () => {
@@ -157,5 +157,24 @@ describe("rdw_fleet_count deadlines", () => {
     expect(calls).toBe(2);
     expect(ms).toBeGreaterThanOrEqual(180_000);
     expect(ms).toBeLessThan(181_000);
+  });
+});
+
+describe("rdw_fleet_count and top", () => {
+  const rows = Array.from({ length: 201 }, (_, i) => ({ merk: `M${i}`, aantal: String(1000 - i) }));
+
+  test("another top is cut from the same cached count: one request, its own truncation", async () => {
+    const answers = await runDriven(
+      Effect.forEach([2, 40, 200], (top) => callE("rdw_fleet_count", { groupBy: ["merk"], top })),
+      { route: route(rows) },
+    );
+    expect(world().calls).toHaveLength(1);
+    expect(new URL(world().calls[0]?.url ?? "").searchParams.get("$limit")).toBe("201");
+    expect(answers.map((r) => [(r.groepen as unknown[]).length, r.totaal, r.afgekapt])).toEqual([[2, null, true], [40, null, true], [200, null, true]]);
+  });
+
+  test("top at or above the number of groups: complete, with a total", async () => {
+    const r = await call({ groupBy: ["merk"], top: 3 }, rows.slice(0, 3));
+    expect([r.totaal, r.afgekapt]).toEqual([2997, undefined]);
   });
 });

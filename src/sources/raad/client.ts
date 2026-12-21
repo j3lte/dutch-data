@@ -19,10 +19,11 @@ import { API, SOURCE } from "./notes.ts";
 
 /**
  * One shared bucket (60 units a minute upstream; a search of up to 24 rows is 1 unit). overheid_get reuses it for the
- * same host. The spacing counts requests, not units: a quoted phrase (up to 6 units) or a long page can still run into
- * a 429, which `Upstream` waits out by its Retry-After.
+ * same host. A short burst (4 a second), so the two or three requests of one search don't wait for each other; the
+ * window keeps the minute budget, with room to spare. Both count requests, not units: a quoted phrase (up to 6 units)
+ * or a long page can still run into a 429, which `Upstream` waits out by its Retry-After.
  */
-export const RAAD_THROTTLE: ThrottleSpec = { key: SOURCE, perSecond: 1 };
+export const RAAD_THROTTLE: ThrottleSpec = { key: SOURCE, perSecond: 4, window: { max: 50, ms: 60_000 } };
 
 export type RaadError = ToolInputError | UpstreamError | SourceUnavailable;
 

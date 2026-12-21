@@ -845,8 +845,11 @@ function searchAll(db: SqliteDb, fts: boolean, input: string, max: number): Arti
   if (words.length === 0 || max < 1) return [];
   const cols = `${A_COLS}, l.bwb_id, coalesce(l.citeertitel, l.titel) AS law_titel`;
   if (fts) {
-    const sql = `SELECT ${cols} FROM artikelen_fts JOIN artikelen a ON a.id = artikelen_fts.rowid JOIN laws l ON l.xml_url = a.xml_url
-      WHERE artikelen_fts MATCH ? ORDER BY bm25(artikelen_fts, 2, 1) LIMIT ?`;
+    // rank and cut inside FTS, then join only those: a common word hits tens of thousands of artikelen. The limit can
+    // go first because every FTS row has its artikel (triggers) and its law (written and evicted in one transaction)
+    const sql = `SELECT ${cols} FROM (SELECT rowid AS id, bm25(artikelen_fts, 2, 1) AS score FROM artikelen_fts
+      WHERE artikelen_fts MATCH ? ORDER BY score, rowid LIMIT ?) h JOIN artikelen a ON a.id = h.id JOIN laws l ON l.xml_url = a.xml_url
+      ORDER BY h.score, h.id`;
     return db.prepare(sql).all<HitRow>(ftsMatch(words), max).map(toHit);
   }
   const all = words.map(() => `${A_HAY} LIKE ? ESCAPE '\\'`).join(" AND ");

@@ -184,6 +184,32 @@ describe("MCP toolkit", () => {
   });
 
   for (const [label, protocols] of [
+    ["2025-06-18", V2025_06],
+    ["2025-11-25", V2025],
+    ["2026-07-28", V2026],
+  ] as const) {
+    test(`over ${label}: a long list of wrong items names the first 20, then how many more there are`, () =>
+      runTest(
+        Effect.gen(function* () {
+          const levels = tool({ name: "fake_levels", parameters: Schema.Struct({ level: Schema.Array(Schema.Literals(["gemeente", "wijk"])) }), handler: () => Effect.succeed(null) });
+          const c = yield* client(protocols, [source("fake", "Fake", [levels])]);
+          const call = c.callTool({ name: "fake_levels", arguments: { level: Array<string>(1000).fill("Gemeente") } });
+          // 2025-06-18 answers a failed decode as a JSON-RPC error, the later revisions as a tool result
+          const text = yield* call.pipe(
+            Effect.map((r) => texts(r.content).join("\n")),
+            Effect.catch((e) => Effect.succeed((e as { message: string }).message)),
+          );
+          const lines = text.split("\n");
+          expect(lines[0]).toStartWith("Invalid parameters for tool 'fake_levels'");
+          expect(lines.filter((l) => l.startsWith("  at "))).toHaveLength(20);
+          expect(text).toContain("\n  … 980 more issues\n");
+          expect(lines.filter((l) => l.includes("did you mean"))).toHaveLength(20);
+          expect(text.length).toBeLessThan(3000);
+        }),
+      ));
+  }
+
+  for (const [label, protocols] of [
     ["2025-11-25", V2025],
     ["2026-07-28", V2026],
   ] as const) {

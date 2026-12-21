@@ -590,6 +590,59 @@ describe("searchArtikelen across laws", () => {
   });
 });
 
+describe("searchAllArtikelen ranking", () => {
+  /** Three laws with the same two texts (tied scores) and one artikel that repeats the word (the best score). */
+  const seedRanked = Effect.fn("test.wetten.seedRanked")(function* (db: IndexDb) {
+    for (const n of [1, 2, 3]) {
+      yield* db.putLaw(version(`BWBR000000${n}`, `Wet ${n}`), { artikelen: [artikel("1", "een besluit van de minister"), artikel("2", "geen woord hier")] });
+    }
+    yield* db.putLaw(version("BWBR0000004", "Wet 4"), { artikelen: [artikel("9", "besluit besluit besluit")] });
+  });
+
+  test("best score first, ties in the order the artikelen were stored, cut at max", async () => {
+    const hits = await runTest(
+      Effect.gen(function* () {
+        const db = yield* indexDb();
+        yield* seedRanked(db);
+        return yield* db.searchAllArtikelen("besluit", 3);
+      }),
+    );
+    expect(hits.map((h) => `${h.bwbId} ${h.artikel.nr}`)).toEqual(["BWBR0000004 9", "BWBR0000001 1", "BWBR0000002 1"]);
+  });
+
+  test("only the hits that are returned are joined to their artikel and law", async () => {
+    const prepared: string[] = [];
+    const plan = await runTest(
+      Effect.gen(function* () {
+        const real = yield* SqliteFiles;
+        const spy = Layer.succeed(SqliteFiles, {
+          open: (file: string) =>
+            real.open(file).pipe(
+              Effect.map((db) => ({
+                exec: (sql: string) => db.exec(sql),
+                prepare: (sql: string) => (prepared.push(sql), db.prepare(sql)),
+                close: () => db.close(),
+              })),
+            ),
+        });
+        const db = yield* openIndexDb().pipe(Effect.provide(spy));
+        yield* seedRanked(db);
+        prepared.length = 0;
+        yield* db.searchAllArtikelen("besluit", 3);
+        const sql = prepared.find((q) => q.includes("artikelen_fts MATCH"));
+        yield* db.close();
+        if (!sql) throw new Error("no fts query prepared");
+        const raw = yield* Effect.promise(() => openDb(join(world().cacheDir, INDEX_FILE)));
+        const rows = raw.prepare(`EXPLAIN QUERY PLAN ${sql}`).all<{ detail: string }>('"besluit"*', 3);
+        raw.close();
+        return rows.map((x) => x.detail);
+      }),
+    );
+    // the ranked and limited hits are built on their own first; the joins then run once per row of that
+    expect(plan[0]).toMatch(/^(CO-ROUTINE|MATERIALIZE) h$/);
+  });
+});
+
 describe("laws", () => {
   test("putLaw / getLaw round-trip, citeertitel into the index, searchArtikelen hits", async () => {
     const r = await runTest(

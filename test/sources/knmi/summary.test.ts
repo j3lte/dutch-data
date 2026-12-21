@@ -230,9 +230,9 @@ describe("knmi_summary tool", () => {
     expect(notes(r)).toContain("-1");
   });
 
-  test("1901-2026 × 5 stations per jaar: 65 chunk requests, 630 rows, within caps", async () => {
+  test("1901-2026 × 5 stations per jaar: 13 decade requests, 630 rows, within caps", async () => {
     const r = await summary({ stations: ["260", "235", "280", "310", "380"], van: "1901", tot: "2026", per: "jaar", variabelen: ["temperatuur"] });
-    expect(dataCalls()).toHaveLength(5 * 13);
+    expect(dataCalls()).toHaveLength(13);
     expect(rows(r)).toHaveLength(5 * 126);
     expect(rows(r).length).toBeLessThanOrEqual(1_200);
     expect(JSON.stringify(rows(r)).length).toBeLessThan(200_000);

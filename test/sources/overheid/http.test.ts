@@ -65,7 +65,7 @@ describe("host throttles", () => {
     for (const url of ["https://api.luchtmeetnet.nl/open_api/stations?page=1", "https://iq.luchtmeetnet.nl/open_api/measurements?x=1", "https://API.Luchtmeetnet.nl/open_api/lki"])
       expect(requestSpec(url).throttle).toEqual(LUCHT_THROTTLE);
     expect(requestSpec("https://repository.overheid.nl/sru?operation=searchRetrieve").throttle).toEqual(KOOP_SRU_THROTTLE);
-    expect(requestSpec("https://openbesluitvorming.nl/api/search?query=x").throttle).toEqual(RAAD_THROTTLE);
+    expect(requestSpec("https://openbesluitvorming.nl/api/search?query=x").throttle).toBe(RAAD_THROTTLE);
     expect(requestSpec("https://opendata.rdw.nl/resource/m9d7-ebf2.json").throttle).toBeUndefined();
     expect(requestSpec("not a url").throttle).toBeUndefined();
   });

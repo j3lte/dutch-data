@@ -529,8 +529,11 @@ const OBS_STALE_S = 31 * 86_400;
 const OBS_UNSTAMPED_TTL_S = 6 * 3600;
 const OBS_UNSTAMPED_STALE_S = 24 * 3600;
 const REAL_STAMP = /\d{4}-\d{2}-\d{2}/;
-/** A page whose rows serialize to this many characters or more is answered but not stored. */
-const OBS_MAX_STORED = 2_000_000;
+/**
+ * A page whose rows serialize to this many characters or more is answered but not stored. Raw JSON, while the store
+ * compresses about twentyfold: average age of every gemeente is 7.3 million characters and a few hundred KB stored.
+ */
+const OBS_MAX_STORED = 16_000_000;
 
 /** A request's rows, with whether they are small enough to store. */
 interface Page {
@@ -551,7 +554,7 @@ function cachedPage(q: Query, u: string, load: Effect.Effect<RawRow[], CbsError,
 
 /**
  * Observations one request returns: its share of the estimate (an even split: halved chunks can be uneven, so this is
- * an estimate that only decides whether to skip the cache; the 2 MB store guard still protects storage), and at most `top` on v4 (the server ranks).
+ * an estimate that only decides whether to skip the cache; the OBS_MAX_STORED guard still protects storage), and at most `top` on v4 (the server ranks).
  */
 function pageEstimate(q: Query, p: Plan): number {
   const per = p.estimate / p.urls.length;

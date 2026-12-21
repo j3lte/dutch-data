@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { Context, Effect, Fiber, Layer } from "effect";
 import { TestClock } from "effect/testing";
 import { AppConfig } from "../../src/core/config.ts";
-import { CACHE_APPLICATION_ID, CACHE_SCHEMA_VERSION, CacheStore, cacheStoreLayer, type NewRow } from "../../src/core/cache/store.ts";
+import { CACHE_APPLICATION_ID, CACHE_SCHEMA_VERSION, CacheStore, cacheStoreLayer, type NewRow, PLANNED_SQL } from "../../src/core/cache/store.ts";
 import { DbOpenError, SqliteFiles } from "../../src/core/db.ts";
 import { loggerLayer } from "../../src/core/log.ts";
 import { openDb, type SqliteDb, type SqliteStatement } from "../../src/db/index.ts";
@@ -573,6 +573,94 @@ describe("versioning", () => {
         const store = yield* CacheStore;
         expect(yield* store.get("tk", "a")).toBeUndefined();
         expect(yield* Effect.promise(() => header(tkFile()))).toEqual({ appId: 0, version: 0, tables: ["p"] });
+      }),
+    ));
+});
+
+describe("indexes", () => {
+  /** The schema of releases that only had `entries_stale`, as they run it on every open. */
+  const OLD_SCHEMA = `
+    CREATE TABLE IF NOT EXISTS entries (key TEXT PRIMARY KEY, body BLOB NOT NULL, kind TEXT NOT NULL, codec TEXT NOT NULL,
+      raw_bytes INTEGER NOT NULL, fetched_at INTEGER NOT NULL, fresh_until INTEGER NOT NULL, stale_until INTEGER NOT NULL,
+      bytes INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS entries_stale ON entries(stale_until);
+    CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
+  `;
+
+  async function withDb<T>(f: (db: SqliteDb) => T): Promise<T> {
+    const db = await openDb(tkFile());
+    try {
+      return f(db);
+    } finally {
+      db.close();
+    }
+  }
+
+  function indexes(db: SqliteDb): string[] {
+    return db
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'entries' AND sql IS NOT NULL ORDER BY name")
+      .all<{ name: string }>()
+      .map((i) => i.name);
+  }
+
+  function plan(db: SqliteDb, sql: string): string {
+    const marks = sql.split("?").length - 1;
+    return db
+      .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+      .all<{ detail: string }>(...Array<number>(marks).fill(0))
+      .map((r) => r.detail)
+      .join("; ");
+  }
+
+  test("stats and the prune scan read only the index, the expiry delete searches it", () =>
+    runTest(
+      Effect.gen(function* () {
+        yield* (yield* CacheStore).put("tk", row("a", "1"));
+        const plans = yield* Effect.promise(() => withDb((db) => [plan(db, PLANNED_SQL.stats), plan(db, PLANNED_SQL.sized), plan(db, PLANNED_SQL.dead)]));
+        expect(plans).toEqual([
+          "SCAN entries USING COVERING INDEX entries_sized",
+          "SCAN entries USING COVERING INDEX entries_sized",
+          "SEARCH entries USING INDEX entries_sized (stale_until<?)",
+        ]);
+      }),
+    ));
+
+  test("a file with the old index keeps its rows and swaps it for the new one; an older release can still use it", () =>
+    runTest(
+      Effect.gen(function* () {
+        const now = Date.now();
+        const oldPut = (db: SqliteDb, key: string): void => {
+          db.exec(OLD_SCHEMA);
+          db.prepare("INSERT OR REPLACE INTO entries VALUES (?, '1', 'json', 'none', 1, ?, ?, ?, 1)").run(key, now, now + HOUR, now + HOUR);
+        };
+        yield* Effect.promise(() =>
+          withDb((db) => {
+            db.exec(`PRAGMA application_id = ${CACHE_APPLICATION_ID}; PRAGMA user_version = ${CACHE_SCHEMA_VERSION}`);
+            oldPut(db, "old");
+          }),
+        );
+        yield* withStore((s) =>
+          Effect.gen(function* () {
+            expect((yield* s.get("tk", "old"))?.read()).toBe("1");
+          }),
+        );
+        expect(yield* Effect.promise(() => withDb(indexes))).toEqual(["entries_sized"]);
+        // the older release opens the file again: its schema puts its own index back, and its statements work
+        const both = yield* Effect.promise(() =>
+          withDb((db) => {
+            oldPut(db, "again");
+            db.prepare("DELETE FROM entries WHERE stale_until <= ?").run(now);
+            return indexes(db);
+          }),
+        );
+        expect(both).toEqual(["entries_sized", "entries_stale"]);
+        yield* withStore((s) =>
+          Effect.gen(function* () {
+            expect((yield* s.get("tk", "old"))?.read()).toBe("1");
+            expect((yield* s.get("tk", "again"))?.read()).toBe("1");
+          }),
+        );
+        expect(yield* Effect.promise(() => withDb(indexes))).toEqual(["entries_sized"]);
       }),
     ));
 });

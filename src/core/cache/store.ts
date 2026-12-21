@@ -26,6 +26,10 @@
  * files have 0) is deleted with its -wal/-shm and recreated empty. Bump CACHE_SCHEMA_VERSION whenever the table layout
  * or the stored value format changes.
  *
+ * Indexes are not part of the version: every open creates `entries_sized` and drops the narrower `entries_stale` it
+ * replaced, without touching rows. A release that still knows `entries_stale` puts it back when it opens the file,
+ * which costs some write work until this one drops it again.
+ *
  * Coexistence with 0.2.x on one CACHE_DIR: a 0.2.x process opening a version-3 file only adds its own `cache` table
  * and never sees `entries`. This store never creates, alters or inserts into `cache`; it only deletes that table's
  * expired or oldest rows when pruning and counts its bytes.
@@ -81,7 +85,9 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS entries (key TEXT PRIMARY KEY, body BLOB NOT NULL, kind TEXT NOT NULL, codec TEXT NOT NULL,
     raw_bytes INTEGER NOT NULL, fetched_at INTEGER NOT NULL, fresh_until INTEGER NOT NULL, stale_until INTEGER NOT NULL,
     bytes INTEGER NOT NULL);
-  CREATE INDEX IF NOT EXISTS entries_stale ON entries(stale_until);
+  -- the body sits before the small columns, so without them in an index, stats and prune read every row's blob pages
+  CREATE INDEX IF NOT EXISTS entries_sized ON entries(stale_until, fresh_until, fetched_at, bytes, key);
+  DROP INDEX IF EXISTS entries_stale;
   CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
 `;
 
@@ -108,9 +114,16 @@ function rowsOverBudget(from: string): string {
   return `SELECT t, key, bytes FROM (SELECT t, key, bytes, SUM(bytes) OVER (ORDER BY (fresh_until > ?1) DESC, CASE WHEN fresh_until > ?1 THEN fresh_until ELSE fetched_at END DESC, fetched_at DESC, t DESC, key DESC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS total FROM (${from})) WHERE total > ?2`;
 }
 
+const DEAD_ENTRIES = "DELETE FROM entries WHERE stale_until <= ?";
+const ENTRY_STATS =
+  "SELECT COUNT(*) AS n, COALESCE(SUM(stale_until <= ?), 0) AS expired, COALESCE(SUM(fresh_until <= ? AND stale_until > ?), 0) AS staleUsable, COALESCE(SUM(bytes), 0) AS b, MIN(fetched_at) AS oldest FROM entries";
+
 const ENTRIES_SIZED = "SELECT 'e' AS t, key, bytes, fetched_at, fresh_until FROM entries";
 /** A 0.2.x row is fresh until `expires_at`; it has no separate fallback period. */
 const BOTH_SIZED = `${ENTRIES_SIZED} UNION ALL SELECT 'c' AS t, key, bytes, fetched_at, expires_at AS fresh_until FROM cache`;
+
+/** The statements whose query plans a test checks. */
+export const PLANNED_SQL = { stats: ENTRY_STATS, dead: DEAD_ENTRIES, sized: ENTRIES_SIZED } as const;
 
 /** What `body` holds once decoded: a string value as it is (`text`), or the value's JSON (`json`). */
 export type Kind = "text" | "json";
@@ -179,6 +192,8 @@ export class CacheStore extends Context.Service<
   {
     /** The row for `key` while it is within its fallback limit. Never fails: trouble → undefined, logged. */
     get(source: string, key: string): Effect.Effect<Row | undefined>;
+    /** `get` that never creates the source's file: for a look in a cache the caller may not own. */
+    peek(source: string, key: string): Effect.Effect<Row | undefined>;
     put(source: string, row: NewRow): Effect.Effect<void>;
     invalidate(source: string, key: string): Effect.Effect<void>;
     setLimits(source: string, l: StoreLimits): Effect.Effect<void>;
@@ -439,13 +454,13 @@ const openLocked = Effect.fn("core.openLocked")(
 
 /**
  * Once per open (so once per process and source): rows past `stale_until` can never be served, and a file that is
- * only read would otherwise keep them until the next write-triggered prune. Uses `entries_stale`. Best effort: when
+ * only read would otherwise keep them until the next write-triggered prune. Uses `entries_sized`. Best effort: when
  * another process holds the write lock (busy after the short busy_timeout) or anything else fails, skip it; the next
  * prune does the same delete.
  */
 function dropDeadRows(db: SqliteDb, now: number): void {
   try {
-    db.prepare("DELETE FROM entries WHERE stale_until <= ?").run(now);
+    db.prepare(DEAD_ENTRIES).run(now);
   } catch {
     // busy or damaged: the next prune deletes them, and damage surfaces on the first real call
   }
@@ -472,7 +487,7 @@ interface Pruned {
 
 function prune(db: SqliteDb, h: Handle, budget: number, now: number): Pruned {
   const pruned = inTransaction(db, () => {
-    let dead = db.prepare("DELETE FROM entries WHERE stale_until <= ?").run(now).changes;
+    let dead = db.prepare(DEAD_ENTRIES).run(now).changes;
     const both = hasTable(db, "cache");
     if (both) dead += db.prepare("DELETE FROM cache WHERE expires_at <= ?").run(now).changes;
     const doomed = db.prepare(rowsOverBudget(both ? BOTH_SIZED : ENTRIES_SIZED)).all<{ t: string; key: string; bytes: number }>(now, budget);
@@ -570,11 +585,7 @@ interface RawStats {
 }
 
 function readStats(db: SqliteDb, now: number): RawStats {
-  const r = db
-    .prepare(
-      "SELECT COUNT(*) AS n, COALESCE(SUM(stale_until <= ?), 0) AS expired, COALESCE(SUM(fresh_until <= ? AND stale_until > ?), 0) AS staleUsable, COALESCE(SUM(bytes), 0) AS b, MIN(fetched_at) AS oldest FROM entries",
-    )
-    .get<RawStats>(now, now, now) ?? { n: 0, expired: 0, staleUsable: 0, b: 0, oldest: null };
+  const r = db.prepare(ENTRY_STATS).get<RawStats>(now, now, now) ?? { n: 0, expired: 0, staleUsable: 0, b: 0, oldest: null };
   if (!hasTable(db, "cache")) return r;
   const c = db.prepare("SELECT COALESCE(SUM(bytes), 0) AS b, MIN(fetched_at) AS oldest FROM cache").get<{ b: number; oldest: number | null }>();
   const oldest = [r.oldest, c?.oldest ?? null].filter((x): x is number => x !== null);
@@ -667,6 +678,10 @@ function get(st: State, disabled: boolean, source: string, key: string): Effect.
     const raw = db.prepare(ROW_SELECT).get<RawRow>(key, now);
     return raw && toRow(raw);
   });
+}
+
+function peek(st: State, disabled: boolean, source: string, key: string): Effect.Effect<Row | undefined> {
+  return Effect.flatMap(handleFor(st, source), (h) => (h.db || existsSync(h.file) ? get(st, disabled, source, key) : Effect.succeed(undefined)));
 }
 
 const put = Effect.fn("core.store.put")(function* (st: State, disabled: boolean, source: string, row: NewRow): Effect.fn.Return<void> {
@@ -810,6 +825,7 @@ export const cacheStoreLayer: Layer.Layer<CacheStore, never, SqliteFiles | AppCo
     yield* Effect.addFinalizer(() => Effect.sync(() => closeAll(st)));
     return CacheStore.of({
       get: (source, key) => get(st, disabled, source, key),
+      peek: (source, key) => peek(st, disabled, source, key),
       put: (source, row) => put(st, disabled, source, row),
       invalidate: (source, key) => invalidate(st, disabled, source, key),
       setLimits: (source, l) => setLimits(st, source, l),

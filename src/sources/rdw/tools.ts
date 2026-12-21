@@ -3,6 +3,7 @@ import { Schema } from "effect";
 import { boolDefault, intDefault, oneOfDefault, optBool, optOneOf, optStr, optStrList, str, strList } from "../../core/schema.ts";
 import { defineTool, type ToolDef } from "../../core/tool.ts";
 import { apkLookup } from "./apk.ts";
+import { MAX_TOP } from "./fleet-query.ts";
 import { fleetCount } from "./fleet.ts";
 import { parkingLookup, SOORTEN } from "./parking.ts";
 import { vehicleLookup } from "./vehicle.ts";
@@ -72,7 +73,7 @@ const fleetTool = defineTool({
     zonderVerbrandingsmotor: optBool("True: only vehicles with no engine capacity or cylinders (battery-electric, fuel cell). Needs voertuigsoort."),
     brandstof: optOneOf("One fuel.", BRANDSTOFFEN),
     hybride: optOneOf("Hybrid class: geen (not a hybrid), OVC-HEV (plug-in), NOVC-HEV (full), OVC-FCHV and NOVC-FCHV (fuel cell).", HYBRIDE),
-    top: intDefault("Most groups returned, largest first.", 25, { min: 1, max: 200 }),
+    top: intDefault("Most groups returned, largest first.", 25, { min: 1, max: MAX_TOP }),
   }),
   readOnly: true,
   // a grouped count over millions of rows is usually 1–2 s, but the server varies up to a minute; two attempts of 90 s

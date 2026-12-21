@@ -42,6 +42,11 @@ export const TTL = {
   fileText: 7 * 86_400,
   /** SRU full-text search result pages: new publications arrive daily. */
   search: 3600,
+  /**
+   * tk_search and tk_motions with a title word: `contains` on Onderwerp takes the server 2-12 s. Short, as motions
+   * and documents arrive all day; the fallback is the live-data hour.
+   */
+  titleSearch: 5 * 60,
   /** SRU identifier → manifestation URL. */
   publicationLookup: 7 * 86_400,
   /** A document reference resolved to its Document row (publications, bijlagen): a page 2 of tk_text reuses it. */

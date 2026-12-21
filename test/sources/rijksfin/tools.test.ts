@@ -74,6 +74,34 @@ describe("rijksfin_budget", () => {
     }
   });
 
+  test("an unknown hoofdstuk over a range fetches the other whole-year tables of the first year only", async () => {
+    const urls: string[] = [];
+    const route: Route = (u, c) => {
+      urls.push(u.search);
+      return rfRoute()(u, c);
+    };
+    const one = await viaRunner("rijksfin_budget", { jaar: 2024, hoofdstuk: "Q" }, rfRoute());
+    const r = await viaRunner("rijksfin_budget", { jaar: 2024, totJaar: 2026, hoofdstuk: "Q" }, route);
+    expect(r.text).toBe(one.text);
+    // 3 years x 2 phases for the hoofdstuk, then 2024 OWB and JV whole
+    expect(urls).toHaveLength(8);
+    expect(urls.filter((q) => !q.includes("chapter=")).every((q) => q.includes("year=2024"))).toBe(true);
+  });
+
+  test("a hoofdstuk missing in one year of a range still fetches that year's summaries", async () => {
+    const { urls } = await call("rijksfin_budget", { jaar: 2024, totJaar: 2025, hoofdstuk: "VII" }, rfRoute());
+    expect(urls.filter((u) => !u.includes("chapter=")).map((u) => new URLSearchParams(u.split("?")[1]).get("year"))).toEqual(["2025", "2025"]);
+  });
+
+  test("a hoofdstuk by name reads one whole-year table: the first phase that has one", async () => {
+    const whole = (urls: string[]) => urls.filter((u) => !u.includes("chapter=")).map((u) => new URLSearchParams(u.split("?")[1]).get("phase"));
+    const input = { jaar: 2024, hoofdstuk: "Binnenlandse Zaken" };
+    expect(whole((await call("rijksfin_budget", input, rfRoute())).urls)).toEqual(["OWB"]);
+    const noOwb = { "2024:JV:*": BUDGET["2024:JV:*"], "2024:JV:VII": BUDGET["2024:JV:VII"] };
+    // OWB whole is asked (404) before JV; the missing OWB chapter table asks for it again from the cache
+    expect(whole((await call("rijksfin_budget", input, rfRoute({ budget: noOwb }))).urls)).toEqual(["OWB", "JV"]);
+  });
+
   test("an unknown artikel is an input error with the artikelen; niveau hoofdstuk does not go with artikel", async () => {
     const r = await viaRunner("rijksfin_budget", { jaar: 2024, hoofdstuk: "VII", artikel: "99" }, rfRoute());
     expect(r.isError).toBe(true);

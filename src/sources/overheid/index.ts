@@ -7,7 +7,7 @@ import { Schema } from "effect";
 import { intDefault, optBool, optInt, optNumList, optOneOf, optStr, optStrList, str } from "../../core/schema.ts";
 import { defineTool, type Source } from "../../core/tool.ts";
 import { catalogOverview, ckanAction, datasetDetails, getUrl, listSources, queryDataset, routeQuestion, searchDatasets } from "./handlers.ts";
-import { QUERY_TYPES } from "./query.ts";
+import { MAX_LIMIT, QUERY_TYPES } from "./query.ts";
 
 const catalogFilters = {
   org: optStr("Catalog organisation (harvester) slug, e.g. 'opendata-rdw-nl'."),
@@ -112,7 +112,7 @@ const queryTool = defineTool({
     group: optStrList("Group by columns."),
     agg: optStr("With group/count: 'count' (column `aantal`) or 'sum|avg|min|max:veld' (column `<fn>_<veld>`)."),
     order: optStr("'veld' or 'veld desc'; order a count by `aantal`."),
-    limit: intDefault("Rows to return.", 25, { min: 1, max: 1000 }),
+    limit: intDefault("Rows to return.", 25, { min: 1, max: MAX_LIMIT }),
     offset: optInt("Rows to skip; OGC API: offset + limit ≤ 10 000.", { min: 0 }),
     count: optBool("Only count matches (`totaal`)."),
     bbox: optNumList("[minLon, minLat, maxLon, maxLat], WGS84.", { min: 4, max: 4 }),

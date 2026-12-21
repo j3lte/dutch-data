@@ -3,13 +3,14 @@
 // Every call runs in CLI process mode with the SpawnChild recorder, so no test ever starts a real index child.
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { Clock, Effect, Schema } from "effect";
+import { Clock, Effect, Fiber, Schema } from "effect";
 import { McpProtocol, McpTest } from "effect/ai";
 import { TestClock } from "effect/testing";
 import { BUDGETS } from "../../../scripts/tool-size.ts";
 import { toolRegistrations } from "../../../src/app/mcp/toolkit.ts";
 import { Background } from "../../../src/core/background.ts";
 import { AppConfig } from "../../../src/core/config.ts";
+import { withDeadline } from "../../../src/core/deadline.ts";
 import { ToolInputError, UpstreamError } from "../../../src/core/errors.ts";
 import { inputJsonSchema } from "../../../src/core/schema.ts";
 import type { ToolDef, ToolServices } from "../../../src/core/tool.ts";
@@ -22,6 +23,7 @@ import { source } from "../../../src/sources/wetten/index.ts";
 import { SpawnChild } from "../../../src/sources/wetten/spawn.ts";
 import type { BwbVersion } from "../../../src/sources/wetten/types.ts";
 import { drive, type Route, runDriven, runTest, type TestOptions, text, world } from "../../support/effect.ts";
+import { holds, type Latch, latch, until } from "../../support/latch.ts";
 
 function fixture(name: string): string {
   return readFileSync(new URL(`../../fixtures/wetten/${name}`, import.meta.url), "utf8");
@@ -523,6 +525,62 @@ describe("wetten_text", () => {
     expect(out.err).toBeInstanceOf(UpstreamError);
     expect((out.err as UpstreamError).message).toContain("geen BWB-toestand");
     expect(out.stored).toBeUndefined();
+  });
+
+  /** Five reads of one law at once, its download held until all of them have looked for a stored copy. */
+  const fiveAtOnce = Effect.fn("test.wetten.fiveAtOnce")(function* (gate: Latch, interruptFirst: boolean) {
+    const read = callE("wetten_text", { wet: "Awb", artikel: "3:4" });
+    const fibers = yield* Effect.forEach([1, 2, 3, 4, 5], () => Effect.forkChild(Effect.exit(read)));
+    yield* until(() => gate.started() >= 1, "the download");
+    yield* holds(() => true, "the other reads catching up");
+    if (interruptFirst) yield* Fiber.interrupt(fibers[0]!);
+    gate.open();
+    return yield* Effect.forEach(interruptFirst ? fibers.slice(1) : fibers, (f) => Effect.flatten(Fiber.join(f)));
+  });
+
+  function gatedRepo(o: RouteOptions = {}): Latch {
+    return latch(routes(o), (u) => u.hostname === "repository.officiele-overheidspublicaties.nl");
+  }
+
+  test("parallel reads of a law not stored yet share one download; interrupting one leaves the rest", async () => {
+    const gate = gatedRepo();
+    const outs = await runDriven(fiveAtOnce(gate, true), { route: gate.route });
+    expect(outs).toHaveLength(4);
+    for (const out of outs) expect((out as { artikelen: { artikel: string }[] }).artikelen[0]?.artikel).toBe("3:4");
+    expect(repoCalls()).toBe(1);
+  });
+
+  test("a download cut by the deadline of the read that started it: a waiting read with time left downloads itself", async () => {
+    const base = routes();
+    // the first download never answers
+    const route: Route = (u, ctx) => (u.hostname === "repository.officiele-overheidspublicaties.nl" && repoCalls() === 1 ? new Promise<Response>(() => {}) : base(u, ctx));
+    const read = (seconds: number) => callE("wetten_text", { wet: "Awb", artikel: "3:4" }).pipe(withDeadline("t", seconds));
+    const out = await runDriven(
+      Effect.gen(function* () {
+        const hurried = yield* Effect.forkChild(Effect.exit(read(20)));
+        yield* until(() => repoCalls() === 1, "the download");
+        const patient = yield* Effect.forkChild(Effect.exit(read(170)));
+        return { hurried: yield* Fiber.join(hurried), patient: yield* Effect.flatten(Fiber.join(patient)) };
+      }),
+      { route },
+    );
+    expect(out.hurried._tag).toBe("Failure");
+    expect((out.patient as { artikelen: { artikel: string }[] }).artikelen[0]?.artikel).toBe("3:4");
+    expect(repoCalls()).toBe(2);
+  });
+
+  test("a failed shared download fails every waiter and is not kept", async () => {
+    const gate = gatedRepo({ repo: HTML });
+    const errors = await runDriven(
+      Effect.gen(function* () {
+        const first = yield* Effect.flip(fiveAtOnce(gate, false));
+        const again = yield* Effect.flip(callE("wetten_text", { wet: "Awb", artikel: "3:4" }));
+        return [first, again];
+      }),
+      { route: gate.route },
+    );
+    for (const e of errors) expect(e).toBeInstanceOf(UpstreamError);
+    expect(repoCalls()).toBe(2);
   });
 
   test("a Juriconnect id from rechtspraak verwijzingen opens the artikel", async () => {

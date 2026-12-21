@@ -254,15 +254,20 @@ const MOTIE_GROUP = /<alineagroep type="Motie(?:tekst|info)">[\s\S]*?<\/alineagr
  */
 export function wordsPerActiviteit(xml: string): Record<string, SpeakerWords[]> {
   const parts = splitActiviteiten(xml);
+  return partWords(parts, (p) => speechesIn(p.body.replace(MOTIE_GROUP, "")));
+}
+
+/** `wordsPerActiviteit` over split parts; `spoken` gives a part's speeches without the motion texts. */
+function partWords(parts: readonly ActiviteitPart[], spoken: (p: ActiviteitPart, i: number) => readonly Speech[]): Record<string, SpeakerWords[]> {
   const speeches = new Map<string, Speech[]>();
-  for (const p of parts) {
+  for (const [i, p] of parts.entries()) {
     if (!p.own) continue;
     let list = speeches.get(p.own);
     if (!list) {
       list = [];
       speeches.set(p.own, list);
     }
-    for (const x of speechesIn(p.body.replace(MOTIE_GROUP, ""))) list.push(x);
+    for (const x of spoken(p, i)) list.push(x);
   }
   const out: Record<string, SpeakerWords[]> = {};
   for (const [nr, list] of speeches) out[nr] = speakerWords(list);
@@ -287,7 +292,13 @@ export function parseVerslag(xml: string): VerslagParse {
   const head = vlosHeader(xml);
   const index: Record<string, number[]> = {};
   for (const nr of head.activiteiten) index[nr] = activiteitPartIndexes(parts, nr);
-  return { ...head, parts: parts.map((p) => speechesIn(p.body)), index, words: wordsPerActiviteit(xml) };
+  const speeches = parts.map((p) => speechesIn(p.body));
+  // a part without motion text reads the same for the word count: only the others are parsed a second time
+  const words = partWords(parts, (p, i) => {
+    const spoken = p.body.replace(MOTIE_GROUP, "");
+    return spoken === p.body ? (speeches[i] as Speech[]) : speechesIn(spoken);
+  });
+  return { ...head, parts: speeches, index, words };
 }
 
 /** Every speech of a parsed verslag in document order, or the speeches of one activiteit (undefined when it is not in it). */

@@ -310,6 +310,37 @@ describe("votes", () => {
     expect(f).toContain("$top=2"); // top + 1: the extra row tells a cut list
   });
 
+  test.each([
+    ["tk_search", { query: "stikstof" }],
+    ["tk_search", { query: "stikstof", target: "document" }],
+    ["tk_motions", { query: "stikstof" }],
+  ])("%s %o: a title search is kept for 5 minutes", async (name, input) => {
+    const calls = mock(() => json({ "@odata.count": 0, value: [] }));
+    await call(name, input);
+    await call(name, input);
+    expect(calls).toHaveLength(1);
+    await h.session.run(TestClock.adjust("301 seconds"));
+    await call(name, input);
+    expect(calls).toHaveLength(2);
+  });
+
+  test("tk_search: a kept title search stands in for a failing Kamer for at most an hour", async () => {
+    mock(() => json({ "@odata.count": 0, value: [] }));
+    await call("tk_search", { query: "stikstof" });
+    mock(() => new Response("boom", { status: 503 }));
+    await h.session.run(TestClock.adjust("59 minutes"));
+    expect((await outcome("tk_search", { query: "stikstof" })).isError).toBeFalsy();
+    await h.session.run(TestClock.adjust("2 minutes"));
+    expect((await outcome("tk_search", { query: "stikstof" })).isError).toBe(true);
+  });
+
+  test("tk_motions without a title word is read live every time", async () => {
+    const calls = mock(() => json({ "@odata.count": 0, value: [] }));
+    await call("tk_motions", {});
+    await call("tk_motions", {});
+    expect(calls).toHaveLength(2);
+  });
+
   test("tk_vote: per-member detail; unknown reference → ToolInputError; not found → ToolInputError", async () => {
     mock((url) => (entity(url) === "Zaak" && param(url, "$filter").includes("2026Z26558") ? json({ value: [ZAAK] }) : json({ value: [] })));
     const r = (await call("tk_vote", { reference: "2026z26558" })) as { stemmingen: { voor: number; leden: unknown }[] }[];
