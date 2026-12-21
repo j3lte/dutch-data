@@ -166,3 +166,25 @@ export function compactDay(s: string): string | null {
 export function day(s?: string | null): string | null {
   return s ? s.slice(0, 10) : null;
 }
+
+const DAY_MS = 86_400_000;
+
+export function isLeap(y: number): boolean {
+  return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+}
+
+/** Days in month `m` (1-12) of year `y`. */
+export function daysInMonth(y: number, m: number): number {
+  if (m === 2) return isLeap(y) ? 29 : 28;
+  return [4, 6, 9, 11].includes(m) ? 30 : 31;
+}
+
+/** Days from `a` to `b` (both YYYY-MM-DD): `b` − `a`, so 0 for the same day, negative when `b` is earlier. */
+export function daysBetween(a: string, b: string): number {
+  return Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / DAY_MS);
+}
+
+/** Days from `a` to `b` with both included (`daysBetween` + 1). */
+export function daysInclusive(a: string, b: string): number {
+  return daysBetween(a, b) + 1;
+}

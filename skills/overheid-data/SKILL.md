@@ -1,6 +1,6 @@
 ---
 name: overheid-data
-description: Decide which Dutch government open data source or API answers a data need, and how to access it — routes to the cbs-data, politie-data, tweede-kamer, rechtspraak, wetten, rws, ndw, rdw, pdok (BAG, BRK) and luchtmeetnet skills when they cover it, otherwise finds the dataset in the data.overheid.nl catalog (~21 000 datasets, CKAN) with endpoint, license and access restrictions, and queries it through its own API (RDW Socrata sets, ArcGIS, PDOK OGC API/WFS, CSV). Covers PDOK BGT/BRT, other RDW datasets, KNMI, Rijkswaterstaat, officiële publicaties, Woo, TenderNed, Rijksfinanciën, DUO, Kiesraad and raadsinformatie. Use whenever the user asks where/how to get Dutch government data ("is er open data over…", "welke API heeft…", "waar vind ik gegevens over laadpalen/bomen/parkeren", "kan ik waterstanden opvragen", "Woo-besluiten over…", "aanbestedingen van gemeente X", "gemeentegrenzen als GeoJSON", "zoek op data.overheid.nl"), or before writing code against an unfamiliar Dutch government source.
+description: Decide which Dutch government open data source or API answers a data need, and how to access it — routes to the cbs-data, politie-data, tweede-kamer, rechtspraak, wetten, rws, ndw, rdw, pdok (BAG, BRK), luchtmeetnet and knmi skills when they cover it, otherwise finds the dataset in the data.overheid.nl catalog (~21 000 datasets, CKAN) with endpoint, license and access restrictions, and queries it through its own API (RDW Socrata, ArcGIS, PDOK OGC API/WFS, CSV). Covers PDOK BGT/BRT, other RDW datasets, KNMI radar/forecasts, Rijkswaterstaat, officiële publicaties, Woo, TenderNed, Rijksfinanciën, DUO, Kiesraad and raadsinformatie. Use whenever the user asks where/how to get Dutch government data ("is er open data over…", "welke API heeft…", "waar vind ik gegevens over laadpalen/bomen/parkeren", "kan ik waterstanden opvragen", "Woo-besluiten over…", "aanbestedingen van gemeente X", "gemeentegrenzen als GeoJSON", "zoek op data.overheid.nl"), or before writing code against an unfamiliar Dutch government source.
 ---
 
 # Overheid open data: welke bron, welke API?
@@ -100,7 +100,7 @@ rectangle.
 ## API keys
 
 dutch-data sends no API keys. APIs that need a personal key are not supported (yet): KNMI Data Platform (free
-personal key), KVK (paid per request), DNB Statistics (free registration) and the developer.overheid.nl API register
+personal key; station history is served keyless by the `knmi` skill, the platform stays for radar, forecasts and 10-minute data), KVK (paid per request), DNB Statistics (free registration) and the developer.overheid.nl API register
 (free key). `overheid_get` on their hosts returns 401/403 with a hint to look for a keyless route.
 `overheid_route`/`overheid_sources` still list them: `sleutel` says a key is needed and, where there is one, names the
 keyless alternative (DNB: dataset pages with CSV export on dnb.nl; KVK: the open dataset on kvk.nl, or CBS for
@@ -110,12 +110,15 @@ paste a key into the chat. RDW needs no key (an app token would only raise the r
 ## Then
 
 - Boundary map file (GeoJSON/TopoJSON URL of gemeenten, provincies, wijken, buurten, other CBS regions) → `dutch_data_map`, not PDOK.
+- Weather history (temperature, rain, sun, wind per station, daily, hourly, per month or year) → the `knmi` skill
+  (`knmi_stations`, `knmi_daily`, `knmi_hourly`, `knmi_summary`), not `overheid_get`. Radar, forecasts and 10-minute
+  data are on the keyed KNMI Data Platform: not supported, say so.
 - Address, building (BAG), kadastraal perceel (BRK) or which area a point lies in → the `pdok` skill (`pdok_address`,
   `pdok_locate`, `pdok_parcel`, `pdok_features`), not `overheid_query`. Counts and groups over the BAG (panden per
   bouwjaar in a gemeente) stay here.
 - Covered by a sibling → switch to its tools (cbs_* for cbs-data: CBS StatLine statistics; politie_* for
   politie-data: crime figures, wanted/missing persons; tk_* for tweede-kamer: votes, motions, MPs, parliamentary
-  papers; rechtspraak_* for rechtspraak: court rulings by ECLI; pdok_* for pdok: one address, building or parcel; lucht_* for luchtmeetnet: air quality); don't hand-roll queries against those APIs.
+  papers; rechtspraak_* for rechtspraak: court rulings by ECLI; pdok_* for pdok: one address, building or parcel; lucht_* for luchtmeetnet: air quality; knmi_* for knmi: weather history per station); don't hand-roll queries against those APIs.
 - Otherwise use `overheid_query`; for protocols it doesn't speak (SRU, OpenBesluitvorming, Woo,
   TenderNed) call `api.basis` with `overheid_get` (`body` makes it a POST, e.g. Rijkswaterstaat's DD-API). Request patterns: [references/apis.md](references/apis.md).
 - Catalog query syntax, fields and quirks (for `overheid_ckan`): [references/catalogus.md](references/catalogus.md).
@@ -144,7 +147,7 @@ lists its base URL and an example; catalog syntax is in [references/catalogus.md
 | Find another RDW dataset (vehicles, plates, APK and parking are the `rdw` skill) | `https://opendata.rdw.nl/api/catalog/v1?q=parkeer&limit=5` (`resource.id` is the 4x4 id for `https://opendata.rdw.nl/resource/<id>.json`) |
 | Laws (BWB; the `wetten` skill and its `wetten_search` / `wetten_text` tools cover this) | `https://zoekservice.overheid.nl/sru/Search?x-connection=BWB&operation=searchRetrieve&version=1.2&query=overheidbwb.titel any "omgevingswet"&maximumRecords=10` |
 
-- Keyed APIs (KNMI, KVK, DNB, …) need the user's own key; without the server, say which key is needed and where to
+- Keyed APIs (KNMI Data Platform, KVK, DNB, …) need the user's own key; without the server, say which key is needed and where to
   get it instead of guessing data.
 - Use small pages (`rows`, `limit`, `$limit`) and server-side filters; never download a full dataset to answer one
   question.

@@ -151,6 +151,7 @@ Options of `Upstream` calls and cache routes (step 6).
 | `throttle: { key, perSecond }` | Rate limit | Documented rate limits |
 | `breakerKey` | Cutoff key per upstream host | The source talks to more than one host |
 | `publicOnly: true` | SSRF guard, checked on every redirect | Tools that fetch caller-supplied URLs |
+| `acceptBody` + `acceptBodyMessage` | `text` only: a 2xx body failing the check (an HTML page instead of CSV) fails as a counted 503 inside the breaker, no retry, stale fallback eligible | The upstream answers 200 with something that is not the data |
 | `allowStatus: [404]` | Lets a status through to the handler | A status is an answer the handler turns into a `ToolInputError` |
 
 ### Stale fallback

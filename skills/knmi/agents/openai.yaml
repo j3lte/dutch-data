@@ -1,0 +1,4 @@
+# Codex skill metadata (picker name and description). Model-invoked: no policy block.
+interface:
+  display_name: "KNMI weather history"
+  short_description: "Temperature, rain, sun and wind per station, by day, hour, month"

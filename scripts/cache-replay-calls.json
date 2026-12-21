@@ -46,7 +46,9 @@
     ["ndw", "traffic-now", "--provincie", "Utrecht"],
     ["ndw", "bridge-openings"],
     ["pdok", "address", "Dam 1, Amsterdam"],
-    ["lucht", "stations", "Vondelpark"]
+    ["lucht", "stations", "Vondelpark"],
+    ["knmi", "stations", "--bij", "Maastricht"],
+    ["knmi", "daily", "--bij", "Maastricht", "--van", "2025-12"]
   ],
   "laws": [
     "Awb",

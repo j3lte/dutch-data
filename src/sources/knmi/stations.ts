@@ -1,0 +1,302 @@
+/**
+ * KNMI stations: the list with what each measures (one CSV request: the header carries name and place, a ten-day
+ * profile of one variable per group tells what is measured now), merged with the static history; resolving codes and
+ * names; and picking stations near a place (`bij`).
+ */
+import { Effect } from "effect";
+import { inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
+import type { Cache } from "../../core/cache/cache.ts";
+import type { Upstream } from "../../core/http/upstream.ts";
+import { closest, fold } from "../../lib/closest.ts";
+import { nearest } from "../../lib/geo.ts";
+import { round } from "../../lib/numbers.ts";
+import { addDays } from "../../lib/dates.ts";
+import type { Provincie } from "../../lib/provinces.ts";
+import { locate, type Loc, type PdokCaller } from "../shared/pdok.ts";
+import { DAY_S, fetchDaily, knmiToday, SOURCE, type FetchOptions } from "./client.ts";
+import type { KnmiCsv } from "./csv.ts";
+import { historyOf } from "./history.ts";
+import { latestDay, type Period } from "./period.ts";
+import { PROFILE_GROUPS, PROFILE_VARS, type ProfileGroup } from "./vars.ts";
+
+export const PDOK_CALLER: PdokCaller = { source: SOURCE, breakerKey: "knmi-pdok" };
+/** The profile covers today-12 … today-2: long enough that a station with a gap still shows. */
+const PROFILE_DAYS_BACK = 12;
+export const MAX_DISTANCE_KM = 75;
+const MAX_CANDIDATES = 3;
+
+export interface Station {
+  code: number;
+  naam: string;
+  lat: number;
+  lon: number;
+  hoogteM: number;
+  /** At least one value in the profile window. */
+  actief: boolean;
+  /** Groups with a value in the profile window. */
+  meet: ProfileGroup[];
+  /** First and last year with data (static history); tot null while active. */
+  sinds: number | null;
+  tot: number | null;
+  provincie: Provincie | null;
+}
+
+/** Profile window: the request `knmi_stations` makes (and caches for a day). */
+export function profilePeriod(today: string): Period {
+  return { van: addDays(today, -PROFILE_DAYS_BACK), tot: latestDay(today) };
+}
+
+/** Stations from the header and the profile rows of a `stns=ALL` answer. */
+export function buildStations(csv: KnmiCsv): Station[] {
+  // one pass over the rows: per station the columns that had a value
+  const seen = new Map<number, boolean[]>();
+  for (const r of csv.rows) {
+    let flags = seen.get(r.stn);
+    if (!flags) {
+      flags = csv.columns.map(() => false);
+      seen.set(r.stn, flags);
+    }
+    for (let i = 0; i < r.v.length; i++) if (r.v[i] !== null) flags[i] = true;
+  }
+  const order = new Map<string, number>(PROFILE_VARS.map((c, i) => [c, i]));
+  return csv.stations.map((s) => {
+    const flags = seen.get(s.code) ?? [];
+    const groups = csv.columns
+      .filter((c, i) => flags[i] && c in PROFILE_GROUPS)
+      .sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0))
+      .map((c) => PROFILE_GROUPS[c as keyof typeof PROFILE_GROUPS]);
+    const h = historyOf(s.code);
+    return { code: s.code, naam: s.naam, lat: s.lat, lon: s.lon, hoogteM: s.hoogteM, actief: groups.length > 0, meet: groups, sinds: h?.sinds ?? null, tot: h?.tot ?? null, provincie: h?.provincie ?? null };
+  });
+}
+
+/**
+ * All stations with their profile: one cached request (1 day). The window moves every day, so the cache key is fixed:
+ * with the URL as key a day-old answer would never be found as the stale fallback.
+ */
+export const fetchStations = Effect.fn("knmi.fetchStations")(function* (o: Partial<FetchOptions> = {}): Effect.fn.Return<Station[], UpstreamError | SourceUnavailable, Upstream | Cache> {
+  const p = profilePeriod(yield* knmiToday());
+  const csv = yield* fetchDaily("ALL", PROFILE_VARS, p.van, p.tot, { ttlSeconds: DAY_S, key: "stations-profile", ...o });
+  return buildStations(csv);
+});
+
+function describe(s: Station): string {
+  const where = s.provincie ? `, ${s.provincie}` : "";
+  const closed = s.actief ? "" : s.tot ? `, closed ${s.tot}` : ", no recent data";
+  return `${s.code} ${s.naam}${where}${closed}`;
+}
+
+const USE_STATIONS = "Use knmi_stations to list stations, or bij with a place name to get the nearest one.";
+
+export interface Resolved {
+  stations: Station[];
+  /** Short remarks for the result: a closed station and what to do. */
+  notes: string[];
+}
+
+interface Index {
+  byCode: Map<number, Station>;
+  folded: [string, Station][];
+}
+
+function indexOf(stations: readonly Station[]): Index {
+  return { byCode: new Map(stations.map((s) => [s.code, s])), folded: stations.map((s) => [fold(s.naam), s]) };
+}
+
+/** Exact fold, then prefix, then substring: the first tier with a hit decides. */
+function matchName(idx: Index, input: string): Station[] {
+  const f = fold(input);
+  if (!f) return [];
+  const tiers: ((n: string) => boolean)[] = [(n) => n === f, (n) => n.startsWith(f), (n) => n.includes(f)];
+  for (const test of tiers) {
+    const hit = idx.folded.filter(([n]) => test(n)).map(([, s]) => s);
+    if (hit.length) return hit;
+  }
+  return [];
+}
+
+function unknownCode(input: string): ToolInputError {
+  return inputError(`unknown station code "${input}"`, USE_STATIONS);
+}
+
+function unknownStation(input: string, stations: readonly Station[]): ToolInputError {
+  const names = closest(input, stations.map((s) => s.naam));
+  const byName = new Map(stations.map((s) => [s.naam, s]));
+  const near = names.map((n) => byName.get(n)).filter((s): s is Station => s !== undefined);
+  const did = near.length ? `Did you mean ${near.map(describe).join("; ")}? ` : "";
+  return inputError(`unknown station "${input}"`, `${did}${USE_STATIONS}`);
+}
+
+function ambiguousStation(input: string, hit: readonly Station[]): ToolInputError {
+  return inputError(`station "${input}" is ambiguous`, `Matches: ${hit.map(describe).join("; ")}. Give the code. For a place, use bij.`);
+}
+
+function findOne(idx: Index, stations: readonly Station[], input: string): Station {
+  const t = input.trim();
+  if (/^\d+$/.test(t)) {
+    const s = idx.byCode.get(Number(t));
+    if (!s) throw unknownCode(t);
+    return s;
+  }
+  const hit = matchName(idx, t);
+  if (hit.length === 1 && hit[0]) return hit[0];
+  throw hit.length ? ambiguousStation(t, hit) : unknownStation(t, stations);
+}
+
+/**
+ * Codes ("260", 260) and names ("De Bilt", "bilt") to stations, de-duplicated in the order given. Unknown or ambiguous
+ * input throws with candidates. A closed station resolves (its history is data) with a note that points to `bij`.
+ */
+export function resolveStations(stations: readonly Station[], inputs: readonly (string | number)[]): Resolved {
+  const idx = indexOf(stations);
+  const out = new Map<number, Station>();
+  // inputs is a handful (max 10) and each lookup is a scan of ~50 stations
+  for (const i of inputs) {
+    const s = findOne(idx, stations, String(i));
+    out.set(s.code, s);
+  }
+  const picked = [...out.values()];
+  const notes = picked.filter((s) => !s.actief).map((s) => `station ${describe(s)}; for a place use bij to get the nearest station that measures it`);
+  return { stations: picked, notes };
+}
+
+export interface Ranked {
+  station: Station;
+  afstandKm: number;
+}
+
+/** Stations nearest first with their distance in km (1 decimal). */
+export function rankStations(stations: readonly Station[], point: { lat: number; lon: number }, radiusKm = Number.POSITIVE_INFINITY): Ranked[] {
+  return nearest(stations, point, radiusKm, (s) => s, (station, afstandKm) => ({ station, afstandKm }));
+}
+
+/** Years of the period, as numbers. */
+function yearsOf(p: Period): [number, number] {
+  return [Number(p.van.slice(0, 4)), Number(p.tot.slice(0, 4))];
+}
+
+/** Could this station have data in the period? Unknown history counts as yes. */
+export function existedIn(s: Station, p: Period): boolean {
+  const [a, b] = yearsOf(p);
+  if (s.sinds === null) return true;
+  return s.sinds <= b && (s.tot === null || s.tot >= a);
+}
+
+/** The asked groups an active station has no value for; none for a closed one (its profile is empty: unknown, not lacking). */
+export function lackingGroups(s: Station, groups: readonly ProfileGroup[]): ProfileGroup[] {
+  if (!s.actief) return [];
+  const have = new Set(s.meet);
+  return groups.filter((g) => !have.has(g));
+}
+
+/** `bij` with default variabelen picks on the temperature only: say which default groups the chosen station lacks (`named`: the caller named the station, so the hint is `bij`). */
+export function unmeasuredNote(s: Station, groups: readonly ProfileGroup[], named = false): string[] {
+  const lacking = lackingGroups(s, groups);
+  if (!lacking.length) return [];
+  const hint = named ? "use bij with variabelen" : "name variabelen";
+  return [`${s.code} ${s.naam} measures no ${lacking.join(", ")}: those fields are empty; ${hint} to get the nearest station that measures them`];
+}
+
+/** Why a station cannot serve the request, or null when it can. Unknown history counts as yes. */
+function whyNot(s: Station, groups: readonly ProfileGroup[], p: Period): string | null {
+  if (!existedIn(s, p)) return s.sinds !== null && s.sinds > Number(p.tot.slice(0, 4)) ? `data from ${s.sinds}` : `data until ${s.tot ?? "?"}`;
+  const lacking = lackingGroups(s, groups);
+  return lacking.length ? `measures no ${lacking.join(", ")}` : null;
+}
+
+export interface Skipped extends Ranked {
+  reason: string;
+}
+
+export interface Screened {
+  candidates: Ranked[];
+  /** Stations within the radius that were left out, nearest first, with why. */
+  skipped: Skipped[];
+}
+
+/**
+ * The (at most 3) nearest stations within 75 km that could have the data: active ones measuring every requested group,
+ * or closed ones; all must have existed in the period. The stations left out come with their reason.
+ */
+export function screenStations(stations: readonly Station[], point: { lat: number; lon: number }, groups: readonly ProfileGroup[], p: Period): Screened {
+  const candidates: Ranked[] = [];
+  const skipped: Skipped[] = [];
+  for (const r of rankStations(stations, point, MAX_DISTANCE_KM)) {
+    const reason = whyNot(r.station, groups, p);
+    if (reason !== null) skipped.push({ ...r, reason });
+    else if (candidates.length < MAX_CANDIDATES) candidates.push(r);
+  }
+  return { candidates, skipped };
+}
+
+const MAX_SKIPPED_LISTED = 4;
+
+/** Nearer stations that were left out of the choice, with why: one note, or none. */
+export function leftOutNote(skipped: readonly Skipped[], chosenKm: number): string[] {
+  const near = skipped.filter((s) => s.afstandKm < chosenKm).slice(0, MAX_SKIPPED_LISTED);
+  if (!near.length) return [];
+  return [`nearer stations not used: ${near.map((s) => `${s.station.code} ${s.station.naam} (${s.afstandKm} km, ${s.reason})`).join("; ")}`];
+}
+
+/** Nothing qualified: say which stations are nearest and what they measure. */
+export function noCandidateError(stations: readonly Station[], point: { lat: number; lon: number }, place: string, groups: readonly ProfileGroup[]): ToolInputError {
+  const near = rankStations(stations, point).slice(0, MAX_CANDIDATES);
+  const list = near.map((r) => `${describe(r.station)} (${r.afstandKm} km, measures ${r.station.meet.join(", ") || "nothing recently"})`).join("; ");
+  return inputError(`no KNMI station within ${MAX_DISTANCE_KM} km of "${place}" measures ${groups.join(", ") || "these variables"}`, `Nearest: ${list}. Ask for stations by code, or other variables.`);
+}
+
+export interface Coverage {
+  code: number;
+  naam: string;
+  afstandKm: number;
+  /** Rows with a value for the main code. */
+  n: number;
+  /** n / expected, 2 decimals. */
+  dekking: number;
+}
+
+export interface Pick {
+  chosen: Ranked;
+  coverage: Coverage[];
+}
+
+/**
+ * Of the candidates (nearest first) the one with the most non-null values for `mainCode`; the nearest on a tie.
+ * `expected` = rows a complete series would have (days, or hours). null when no candidate has any value.
+ */
+export function pickByCoverage(cands: readonly Ranked[], csv: KnmiCsv, mainCode: string, expected: number): Pick | null {
+  const col = csv.columns.indexOf(mainCode);
+  const counts = new Map<number, number>();
+  if (col >= 0) for (const r of csv.rows) if (r.v[col] !== null && r.v[col] !== undefined) counts.set(r.stn, (counts.get(r.stn) ?? 0) + 1);
+  const coverage = cands.map((c) => {
+    const n = counts.get(c.station.code) ?? 0;
+    return { code: c.station.code, naam: c.station.naam, afstandKm: c.afstandKm, n, dekking: expected > 0 ? round(Math.min(1, n / expected), 2) : 0 };
+  });
+  let best = -1;
+  let bestN = 0;
+  for (const [i, c] of coverage.entries()) {
+    if (c.n > bestN) {
+      best = i;
+      bestN = c.n;
+    }
+  }
+  const chosen = cands[best];
+  return chosen ? { chosen, coverage } : null;
+}
+
+export interface Nearby {
+  place: Loc;
+  /** The nearest candidate. */
+  first: Ranked;
+  candidates: Ranked[];
+  skipped: Skipped[];
+}
+
+/** `bij`: geocode through PDOK and select the candidates (the data request that picks among them is the caller's). */
+export const nearbyStations = Effect.fn("knmi.nearbyStations")(function* (stations: readonly Station[], bij: string, groups: readonly ProfileGroup[], p: Period) {
+  const place = yield* locate(PDOK_CALLER, bij);
+  const { candidates, skipped } = screenStations(stations, place, groups, p);
+  const first = candidates[0];
+  if (!first) return yield* Effect.fail(noCandidateError(stations, place, bij, groups));
+  return { place, first, candidates, skipped } satisfies Nearby;
+});

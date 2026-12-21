@@ -44,6 +44,8 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   pdok: 4_600, // 4 385
   // lucht_series carries the 31-day cap, the daily roll-up and samenvatting/boven (1 582 bytes, 8 parameters); the other three 523 to 1 026
   lucht: 4_400, // 3 990
+  // 2026-12-21 (#100): knmi_summary 1 462 (aggregates, caps, notes), knmi_daily 1 338, knmi_hourly 1 188, knmi_stations 933
+  knmi: 5_400, // 4 921
 };
 
 export interface ToolSize {

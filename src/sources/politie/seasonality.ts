@@ -12,6 +12,7 @@ import { resolveGeos, tableFor, type Geo } from "./regions.ts";
 import { MONTHS, periods } from "./selection.ts";
 import type { SeriesInput } from "./analyses.ts";
 import { num, round } from "../../lib/numbers.ts";
+import { daysInMonth } from "../../lib/dates.ts";
 import { slug } from "../../lib/text.ts";
 
 /** Default number of whole years. */
@@ -94,10 +95,6 @@ interface MonthAgg {
   days: number[];
 }
 
-function daysIn(y: number, m: number): number {
-  return new Date(Date.UTC(y, m, 0)).getUTCDate();
-}
-
 function newAgg(c: Cell): MonthAgg {
   return { regio: c.regio, code: c.code, soort: c.soort, soortCode: c.soortCode, byYear: new Map(), sum: new Array<number>(12).fill(0), n: new Array<number>(12).fill(0), days: new Array<number>(12).fill(0) };
 }
@@ -156,7 +153,7 @@ function sumYears(a: MonthAgg, years: readonly number[]): void {
       if (v == null) continue;
       a.sum[m] = (a.sum[m] ?? 0) + v;
       a.n[m] = (a.n[m] ?? 0) + 1;
-      a.days[m] = (a.days[m] ?? 0) + daysIn(y, m + 1);
+      a.days[m] = (a.days[m] ?? 0) + daysInMonth(y, m + 1);
     }
   }
 }

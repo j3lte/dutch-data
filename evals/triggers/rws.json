@@ -86,7 +86,7 @@
   {
     "id": "rws-bijna-03",
     "vraag": "Hoeveel neerslag is er vorige maand gemeten bij het KNMI-station in Zeeland dat het dichtst bij Vlissingen ligt?",
-    "verwacht": "overheid-data",
+    "verwacht": "knmi",
     "soort": "bijna"
   },
   {

@@ -61,6 +61,14 @@ export interface RequestSpec {
   maxBytes?: number;
   /** Breaker key; default `source`. */
   breakerKey?: string;
+  /**
+   * Only `Upstream.text` applies it; ignored by json/bytes/request. A 2xx body that fails this check (an HTML page
+   * where data was promised) fails the exchange inside the breaker's guard as `reason: "status"`, status 503: counted,
+   * stale-fallback-eligible, and NOT retried (the same page would come back). A status let through by `allowStatus`
+   * is never checked. The message is `acceptBodyMessage`.
+   */
+  acceptBody?: (body: string) => boolean;
+  acceptBodyMessage?: string;
 }
 
 export type CacheOption<A> = Omit<CacheRoute<A>, "source">;
@@ -567,6 +575,16 @@ function readText(x: Exchange, res: HttpClientResponse.HttpClientResponse): Effe
   return readBody(x, res).pipe(Effect.map((r) => (r._tag === "value" ? { _tag: "value", value: decoder.decode(r.value) } : r)));
 }
 
+/** `text`: the body, then the spec's `acceptBody` check (2xx only); a refused body is a counted 503-like failure that ends the exchange. */
+function readChecked(x: Exchange, res: HttpClientResponse.HttpClientResponse): Effect.Effect<Read<string>, UpstreamError> {
+  return Effect.flatMap(readText(x, res), (r) => {
+    const { acceptBody, acceptBodyMessage } = x.spec;
+    const ok = res.status >= 200 && res.status < 300;
+    if (r._tag !== "value" || !ok || !acceptBody || acceptBody(r.value)) return Effect.succeed(r);
+    return fail(x.spec, "status", acceptBodyMessage ?? "2xx response body not accepted (unexpected content)", 503);
+  });
+}
+
 /** Invalid JSON (an HTML error page) is a refusal naming the host, as `src/lib/json.ts` words it. */
 function readJson<A>(x: Exchange, res: HttpClientResponse.HttpClientResponse): Effect.Effect<Read<A>, UpstreamError> {
   return Effect.flatMap(readText(x, res), (r) => {
@@ -636,7 +654,7 @@ const make = Effect.gen(function* () {
       const s = { ...spec, headers: { accept: "application/json", ...spec.headers } };
       return routed(cache, s, spec.cache, body(s, readJson<A>));
     },
-    text: (spec) => routed(cache, spec, spec.cache, body(spec, readText)),
+    text: (spec) => routed(cache, spec, spec.cache, body(spec, readChecked)),
     bytes: (spec) => body(spec, readBody),
     read: (res, spec) => readResponse(ctx, res, spec),
     scan: (res, spec, push) => scanResponse(ctx, res, spec, push),

@@ -5,7 +5,7 @@ import { StaleNotes, type StaleNote } from "../../src/core/cache/stale.ts";
 import { staleLines } from "../../src/core/runner.ts";
 import { TestClock } from "effect/testing";
 import { withDeadline } from "../../src/core/deadline.ts";
-import { SourceUnavailable, UpstreamError } from "../../src/core/errors.ts";
+import { isCounted, isFallbackEligible, SourceUnavailable, UpstreamError } from "../../src/core/errors.ts";
 import { UpstreamSettings } from "../../src/core/http/settings.ts";
 import { Upstream, type RequestSpec } from "../../src/core/http/upstream.ts";
 import { json, runTest, runTestExit, text, world } from "../support/effect.ts";
@@ -392,5 +392,38 @@ describe("Upstream breaker", () => {
         expect(calls()).toBe(6);
       }),
       { ...T, route: (u) => (u.hostname === "cbs.example" ? json({}) : text("down", 503)) },
+    ).then(() => undefined));
+});
+
+describe("RequestSpec.acceptBody", () => {
+  const getText = (s: Omit<RequestSpec, "url">) => Upstream.use((u) => u.text({ url: "https://example.org/x", ...s }));
+  const spec = { source: "t", acceptBody: (b: string) => b.startsWith("OK"), acceptBodyMessage: "not the data" };
+
+  test("a refused 2xx body fails as a counted 503 status, once (no retry)", async () => {
+    const err = failure(await runTestExit(getText(spec), { route: () => text("<html>", 200) }));
+    expect(err).toBeInstanceOf(UpstreamError);
+    expect(err).toMatchObject({ reason: "status", status: 503, message: "not the data" });
+    expect(isCounted(err) && isFallbackEligible(err)).toBe(true);
+    expect(calls()).toBe(1);
+  });
+
+  test("allowStatus 404 is not body-checked: the handler sees the 404 body", async () => {
+    const got = await runTest(getText({ ...spec, allowStatus: [404] }), { route: () => text("<html>nope", 404) });
+    expect(got).toBe("<html>nope");
+  });
+
+  test("an accepted body passes", async () => {
+    expect(await runTest(getText(spec), { route: () => text("OK data") })).toBe("OK data");
+  });
+
+  test("five refused bodies open the breaker", () =>
+    runTest(
+      Effect.gen(function* () {
+        for (let i = 0; i < 5; i++) yield* Effect.flip(getText(spec));
+        expect(calls()).toBe(5);
+        expect(yield* Effect.flip(getText(spec))).toBeInstanceOf(SourceUnavailable);
+        expect(calls()).toBe(5);
+      }),
+      { ...T, route: () => text("<html>", 200) },
     ).then(() => undefined));
 });

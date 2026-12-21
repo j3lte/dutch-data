@@ -175,11 +175,31 @@ export const BRONNEN: readonly Bron[] = [
     let: "Kenteken-opzoekingen, voertuigaantallen, APK/terugroepacties en parkeren lopen via rdw_vehicle / rdw_fleet_count / rdw_apk / rdw_parking; overheid_query (dataset = <4x4-id> of catalogusnaam) voor andere RDW-sets. SoQL: $select, $where, $group, $order, $limit (server-side aggregatie in één call). Dataset-id staat in de catalogus-identifier (…/api/views/<id>).",
   },
   {
+    id: "knmi-klimatologie",
+    naam: "KNMI klimatologie (daggegevens, uurgegevens)",
+    beheerder: "KNMI",
+    wat: "Weergeschiedenis per KNMI-weerstation: temperatuur, neerslag, zonneschijn, wind, luchtdruk en meer, per dag (De Bilt sinds 1901) en per uur, plus maand- en jaaroverzichten (ijsdagen, zomerse en tropische dagen, regensom).",
+    trefwoorden: [
+      "weer", "temperatuur", "neerslag", "regen", "zon", "zonneschijn", "wind", "ijsdagen", "vorst", "hittegolf", "weerstation",
+      "knmi", "klimaat", "gemiddelde temperatuur", "warmste", "koudste", "windstoten", "tropische",
+    ],
+    skill: { naam: "knmi", tools: "knmi_*", voorbeelden: ["weergeschiedenis voor '<woorden>' (temperatuur, neerslag, zon, wind per dag, uur, maand of jaar)", "dichtstbijzijnde KNMI-weerstation bij een plaats (bv. Maastricht)", "gemiddelde temperatuur en regensom per maand of jaar bij De Bilt"] },
+    api: {
+      type: "KNMI klimatologie-scripts (CSV/JSON, GET)",
+      basis: "https://www.daggegevens.knmi.nl/klimatologie/daggegevens",
+      docs: "https://www.knmi.nl/nederland-nu/klimatologie/daggegevens",
+      sleutel: "geen",
+      voorbeeld: "https://www.daggegevens.knmi.nl/klimatologie/daggegevens?stns=260&vars=TG:RH&start=20251201&end=20251203&fmt=json",
+    },
+    geverifieerd: "live",
+    let: "De knmi_* tools beantwoorden dit: knmi_stations (stations, wat ze meten, het dichtstbijzijnde bij een plaats), knmi_daily, knmi_hourly en knmi_summary (maand/jaar/seizoen-aggregaten). Reeksen zijn niet gehomogeniseerd (geen trendclaims), data loopt ongeveer 2 dagen achter, licentie CC BY 4.0 (bron KNMI). Risico: KNMI heeft aangekondigd dat deze scripts stoppen ('stopt binnenkort'); de data staat dan alleen nog op het KNMI Data Platform (sleutel nodig).",
+  },
+  {
     id: "knmi",
     naam: "KNMI Data Platform",
     beheerder: "KNMI",
-    wat: "Weer en klimaat: waarnemingen (temperatuur, neerslag, wind, zon) per station, radar, modelverwachtingen, klimaatreeksen.",
-    trefwoorden: ["knmi", "weer", "temperatuur", "neerslag", "regen", "wind", "zonneschijn", "klimaat", "hittegolf", "storm", "radar", "weerstation", "vorst"],
+    wat: "Weer en klimaat: radar, modelverwachtingen, 10-minutenwaarnemingen en andere bestanden (NetCDF/HDF5) van het KNMI.",
+    trefwoorden: ["knmi", "storm", "radar", "neerslagradar", "verwachting", "verwachtingen", "modelverwachting", "satelliet", "bliksem"],
     api: {
       type: "REST (bestanden) + OGC EDR",
       basis: "https://api.dataplatform.knmi.nl/open-data/v1/datasets/<dataset>/versions/<versie>/files",
@@ -188,7 +208,7 @@ export const BRONNEN: readonly Bron[] = [
         "ja: eigen gratis sleutel (de gedeelde anonieme sleutel op de docs-pagina gaf live 429); header Authorization zonder 'Bearer'. dutch-data ondersteunt die sleutel (nog) niet",
     },
     geverifieerd: "docs",
-    let: "Open Data API levert bestanden (NetCDF/HDF5); EDR API voor tijdreeksen per locatie heeft een eigen sleutel. Live 2026-12-15: zonder sleutel 401, de gedeelde anonieme sleutel gaf 429 (limiet van alle gebruikers samen op). dutch-data ondersteunt de eigen gratis sleutel (nog) niet: zeg dat deze data een KNMI-sleutel vraagt in plaats van waarden te raden.",
+    let: "Weergeschiedenis per station (dag, uur, maand, jaar) loopt via de knmi_* tools (bron knmi-klimatologie), niet via dit platform; het KDP blijft nodig voor radar, verwachtingen en 10-minutendata. Open Data API levert bestanden (NetCDF/HDF5); EDR API voor tijdreeksen per locatie heeft een eigen sleutel. Live 2026-12-15: zonder sleutel 401, de gedeelde anonieme sleutel gaf 429 (limiet van alle gebruikers samen op). dutch-data ondersteunt de eigen gratis sleutel (nog) niet: zeg dat deze data een KNMI-sleutel vraagt in plaats van waarden te raden.",
   },
   {
     id: "rws-water",
