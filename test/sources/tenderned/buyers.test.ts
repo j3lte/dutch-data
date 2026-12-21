@@ -45,8 +45,27 @@ describe("pickBuyers", () => {
     expect(text).toContain("Stedelijk Gymnasium Den Bosch");
   });
 
-  test("one outsider among prefixed names refuses the OR", () => {
-    expect(message(() => pickBuyers("Defensie", buyers("Defensie Materieel", "Defensie Vastgoed", "Stichting Vrienden van Defensie")))).toContain("matches several buyers");
+  test("one outsider among prefixed names is left out and said so (Rijkswaterstaat-like)", () => {
+    const hits = buyers("Rijkswaterstaat Zee en Delta", "De Staat der Nederlanden, vertegenwoordigd door het ministerie (Rijkswaterstaat), NDW", "Rijkswaterstaat Noord");
+    const picked = pickBuyers("Rijkswaterstaat", hits);
+    expect(picked.buyers).toEqual([hits[0] as Buyer, hits[2] as Buyer]);
+    expect(picked.note).toBe(`"Rijkswaterstaat" matches 2 buyers, counted together: Rijkswaterstaat Zee en Delta; Rijkswaterstaat Noord. 1 other buyers mention "Rijkswaterstaat" but are not counted (tenderned_buyers lists them)`);
+  });
+
+  test("a single prefixed hit is picked, with the left-out note", () => {
+    const hits = buyers("Defensie Materieel", "Stichting Vrienden van Defensie");
+    const picked = pickBuyers("Defensie", hits);
+    expect(picked.buyers).toEqual([hits[0] as Buyer]);
+    expect(picked.note).toBe(`1 other buyers mention "Defensie" but are not counted (tenderned_buyers lists them)`);
+  });
+
+  test("no prefixed hit is refused", () => {
+    expect(message(() => pickBuyers("Defensie", buyers("Stichting Vrienden van Defensie", "Fonds Defensie Nederland")))).toContain("matches several buyers");
+  });
+
+  test("more hits upstream than the page is refused (too broad)", () => {
+    const hits = buyers("Rijkswaterstaat A", "Rijkswaterstaat B");
+    expect(message(() => pickBuyers("Rijkswaterstaat", hits, 150))).toContain("matches several buyers");
   });
 
   test("more than 25 hits is refused even when all start with the name", () => {

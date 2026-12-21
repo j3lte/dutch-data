@@ -10,7 +10,7 @@ import { tnTender } from "./tender.ts";
 /** The filter block of tenderned_search and tenderned_count (a lot of the bytes of tools/list: keep each line short). */
 const filters = {
   zoek: optStr("Free text, at most 200 characters.", { trim: true }),
-  opdrachtgever: optStrList("Buyer names or 32-hex ids, max 5: ['Gemeente Utrecht']. An exact name wins, 'Utrecht' = Gemeente Utrecht; a name that every hit starts with (Rijkswaterstaat) counts those together, said in notes; else candidates are listed. Ids: tenderned_buyers.", { max: 5 }),
+  opdrachtgever: optStrList("Buyer names or 32-hex ids, max 5: ['Gemeente Utrecht']. An exact name wins, 'Utrecht' = Gemeente Utrecht; names starting with it (Rijkswaterstaat) count together, others are left out, said in notes; else candidates are listed. Ids: tenderned_buyers.", { max: 5 }),
   soortOpdrachtgever: optStrList("Buyer kind, codes or Dutch labels: ra municipalities, provinces, water boards; cga national government; body-pl public-law body; pub-undert public company; def-cont, spec-rights-entity, eu-ins-bod-ag, org-sub."),
   publicatieType: optStrList("Codes or Dutch labels: MAC consultation, VAK prior notice, AAO tender, REC rectification, AGO award, AAW change."),
   procedure: optStrList("OPE open, NOP restricted, CCD dialogue, OMB negotiated, OZB negotiated no call, OHP private, OH open house, INP innovation, CA, APM other multi-stage, APE other one-stage, VUB interest call."),

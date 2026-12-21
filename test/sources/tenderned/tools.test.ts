@@ -224,8 +224,8 @@ describe("buyer resolution in search", () => {
     expect(await failure("tenderned_search", { opdrachtgever: ["Nergens"] }, none)).toContain("no buyer named");
   });
 
-  test("an ambiguous name lists candidates", async () => {
-    const msg = await failure("tenderned_search", { opdrachtgever: ["Hogeschool"] }, denHaag);
+  test("a name no hit starts with lists candidates", async () => {
+    const msg = await failure("tenderned_search", { opdrachtgever: ["Haag"] }, denHaag);
     expect(msg).toContain("matches several");
   });
 });

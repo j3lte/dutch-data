@@ -57,11 +57,12 @@ export interface Picked {
 }
 
 /**
- * Exact name, else "Gemeente <name>", else every hit whose name starts with the query words (≤ MAX_BUYERS: Rijkswaterstaat
- * is split in many units, all named "Rijkswaterstaat …"); else an error with candidates. A name that merely contains the
- * words ("Den Bosch" in three museums and schools) is never merged: those are different organisations.
+ * Exact name, else "Gemeente <name>", else the hits whose name starts with the query words (1 to MAX_BUYERS: Rijkswaterstaat
+ * is split in many units, all named "Rijkswaterstaat …") counted together, else an error with candidates. Hits that merely
+ * contain the words ("Den Bosch" in three museums and schools) are never merged: those are different organisations; they
+ * are left out and said so. `total` is the upstream hit count: more than the page we saw means too broad, refuse.
  */
-export function pickBuyers(name: string, hits: readonly Buyer[]): Picked {
+export function pickBuyers(name: string, hits: readonly Buyer[], total: number = hits.length): Picked {
   const q = words(name);
   if (hits.length === 0) throw inputError(`no buyer named "${name}"`, "Try a shorter name with tenderned_buyers.");
   const exact = hits.filter((h) => words(h.naam) === q);
@@ -72,9 +73,13 @@ export function pickBuyers(name: string, hits: readonly Buyer[]): Picked {
     const other = prefixed[1]?.found[0];
     return { buyers: gemeente, ...(other ? { note: `"${name}" is Gemeente ${name}; ${other.naam} is also a buyer (use its name or id for that one)` } : {}) };
   }
-  const starts = hits.every((h) => `${words(h.naam)} `.startsWith(`${q} `));
-  if (starts && hits.length <= MAX_BUYERS) {
-    return { buyers: [...hits], note: `"${name}" matches ${hits.length} buyers, counted together: ${hits.map((h) => h.naam).join("; ")}` };
+  const starts = hits.filter((h) => `${words(h.naam)} `.startsWith(`${q} `));
+  if (starts.length >= 1 && starts.length <= MAX_BUYERS && total <= hits.length) {
+    const left = hits.length - starts.length;
+    const together = starts.length > 1 ? `"${name}" matches ${starts.length} buyers, counted together: ${starts.map((h) => h.naam).join("; ")}` : "";
+    const outside = left > 0 ? `${left} other buyers mention "${name}" but are not counted (tenderned_buyers lists them)` : "";
+    const note = [together, outside].filter(Boolean).join(". ");
+    return { buyers: starts, ...(note ? { note } : {}) };
   }
   throw inputError(`"${name}" matches several buyers`, `Pick one by its exact name or id: ${candidateList(hits)}. tenderned_buyers lists more.`);
 }
@@ -86,8 +91,8 @@ export interface Resolved {
 
 const resolveOne = Effect.fn("tenderned.resolveBuyer")(function* (name: string): Effect.fn.Return<Picked, TnError, Upstream | Cache> {
   if (isBuyerId(name)) return { buyers: [{ id: name.toLowerCase(), naam: "", plaats: null }] };
-  const { buyers } = yield* searchBuyers(name, PAGE);
-  return yield* fromPure(() => pickBuyers(name, buyers));
+  const { totaal, buyers } = yield* searchBuyers(name, PAGE);
+  return yield* fromPure(() => pickBuyers(name, buyers, totaal));
 });
 
 /** Names and ids of the `opdrachtgever` filter → the ids to send, with the buyers resolved (echoed in the result). */
