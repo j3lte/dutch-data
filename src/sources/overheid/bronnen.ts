@@ -373,6 +373,7 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "PIANOo / Ministerie van Economische Zaken",
     wat: "Aankondigingen van overheidsopdrachten (aanbestedingen, gunningen, rectificaties) van alle aanbestedende diensten: opdrachtgever, procedure, type opdracht, sluitingsdatum, Europees of nationaal.",
     trefwoorden: ["aanbesteding", "aanbestedingen", "tender", "tenders", "tenderned", "overheidsopdracht", "overheidsopdrachten", "gunning", "inkoop"],
+    skill: { naam: "tenderned", tools: "tenderned_*", voorbeelden: ["openstaande aanbestedingen over '<woorden>' (bv. software, wegenonderhoud)", "aanbestedingen van een opdrachtgever (bv. gemeente Utrecht)", "aantal Europese aanbestedingen per jaar of CPV-code"] },
     api: {
       type: "REST JSON (Spring pages)",
       basis: "https://www.tenderned.nl/papi/tenderned-rs-tns/v2/publicaties?page=0&size=100",
@@ -381,7 +382,7 @@ export const BRONNEN: readonly Bron[] = [
       voorbeeld: "https://www.tenderned.nl/papi/tenderned-rs-tns/v2/publicaties?page=0&size=10&publicatieDatumVanaf=2026-12-01",
     },
     geverifieerd: "live",
-    let: "{content[], totalElements, totalPages}; ~148 000 publicaties, nieuwste eerst; publicatieDatumVanaf filtert. Velden: publicatieId, publicatieDatum, typePublicatie, aanbestedingNaam, opdrachtgeverNaam, sluitingsDatum, procedure, typeOpdracht, europees. Catalogus: aankondigingen-van-overheidsopdrachten---tenderned.",
+    let: "Zoeken, openstaande aanbestedingen, één publicatie (CPV, documenten, gerelateerde aankondigingen, winnaars en bedragen uit eForms), tellingen en opdrachtgevers lopen via de tenderned_* tools (tenderned_search, tenderned_tender, tenderned_count, tenderned_buyers), niet via overheid_get. Experimenteel: onofficiële JSON-API van de TenderNed-site, zonder sleutel, kan zonder bericht wijzigen; CC0. De gedocumenteerde XML-API vraagt inloggegevens per e-mail en wordt niet gebruikt. Max. 10 000 rijen per filter ({content[], totalElements}); vóór 2018 onvolledig. Bulk: halfjaarlijkse datasetbestanden op tenderned.nl/cms/aanbesteden-in-cijfers/datasets-aanbestedingen. Catalogus: aankondigingen-van-overheidsopdrachten---tenderned.",
   },
   {
     id: "rijksfinancien",
