@@ -1179,6 +1179,7 @@
       "knmi_stations",
       "knmi_summary",
       "knmi_daily",
+      "knmi_rain",
       "rws_water_now"
     ]
   },
@@ -1680,7 +1681,39 @@
     ]
   },
   {
-    "id": "route-163",
+    "id": "route-168",
+    "vraag": "Hoeveel millimeter viel er in Winterswijk in augustus 2024?",
+    "skills": [
+      "knmi"
+    ],
+    "eerste_tool": [
+      "knmi_rain",
+      "knmi_stations"
+    ]
+  },
+  {
+    "id": "route-169",
+    "vraag": "Wat was de natste dag van 2023 in Coevorden, en hoeveel regende het toen?",
+    "skills": [
+      "knmi"
+    ],
+    "eerste_tool": [
+      "knmi_rain",
+      "knmi_stations"
+    ]
+  },
+  {
+    "id": "route-170",
+    "vraag": "Welke handmatige KNMI-neerslagstations staan er in de gemeente Súdwest-Fryslân?",
+    "skills": [
+      "knmi"
+    ],
+    "eerste_tool": [
+      "knmi_stations"
+    ]
+  },
+  {
+    "id": "route-171",
     "vraag": "Hoeveel geeft Defensie volgens de begroting van 2025 uit, en hoe verhoudt de ontwerpbegroting zich tot het jaarverslag?",
     "skills": [
       "rijksfinancien"
@@ -1690,7 +1723,7 @@
     ]
   },
   {
-    "id": "route-164",
+    "id": "route-172",
     "vraag": "Welke ontvangers kregen in 2024 het meeste geld van het Rijk in de vorm van subsidies en bijdragen?",
     "skills": [
       "rijksfinancien"
@@ -1700,7 +1733,7 @@
     ]
   },
   {
-    "id": "route-165",
+    "id": "route-173",
     "vraag": "Welke artikelen heeft de begroting van Onderwijs, Cultuur en Wetenschap voor 2025 en hoeveel is er per artikel gepland?",
     "skills": [
       "rijksfinancien"
@@ -1710,7 +1743,7 @@
     ]
   },
   {
-    "id": "route-166",
+    "id": "route-174",
     "vraag": "Vergelijk de ontwerpbegroting van Infrastructuur en Waterstaat voor 2024 met wat er volgens het jaarverslag echt is uitgegeven.",
     "skills": [
       "rijksfinancien"
@@ -1720,7 +1753,7 @@
     ]
   },
   {
-    "id": "route-167",
+    "id": "route-175",
     "vraag": "Op welk begrotingsartikel van Justitie en Veiligheid valt de politie, en hoeveel geld is er in 2025 voor uitgetrokken?",
     "skills": [
       "rijksfinancien"
@@ -1730,7 +1763,7 @@
     ]
   },
   {
-    "id": "route-168",
+    "id": "route-176",
     "vraag": "Hoeveel kreeg de Universiteit Utrecht in 2024 van het Rijk, uitgesplitst per regeling?",
     "skills": [
       "rijksfinancien"
@@ -1740,7 +1773,7 @@
     ]
   },
   {
-    "id": "route-169",
+    "id": "route-177",
     "vraag": "Welke ontvangers kregen in 2024 geld uit de regeling Studievoorschot middelen?",
     "skills": [
       "rijksfinancien"
@@ -1750,7 +1783,7 @@
     ]
   },
   {
-    "id": "route-170",
+    "id": "route-178",
     "vraag": "Wat vond de Tweede Kamer van de begroting van Defensie? Zoek het begrotingsdebat erbij.",
     "skills": [
       "tweede-kamer"
@@ -1764,7 +1797,7 @@
     ]
   },
   {
-    "id": "route-171",
+    "id": "route-179",
     "vraag": "Wat staat er in de eerste suppletoire begroting 2025 van Financiën?",
     "skills": [
       "tweede-kamer"
@@ -1778,7 +1811,7 @@
     ]
   },
   {
-    "id": "route-172",
+    "id": "route-180",
     "vraag": "Zoek Kamerstukdossier 36600-X, de begroting van Defensie, en laat de stukken zien.",
     "skills": [
       "tweede-kamer"
@@ -1790,7 +1823,7 @@
     ]
   },
   {
-    "id": "route-173",
+    "id": "route-181",
     "vraag": "Welke fiscale regelingen van het ministerie van Financiën staan als open data in de catalogus?",
     "skills": [
       "overheid-data"
@@ -1802,7 +1835,7 @@
     ]
   },
   {
-    "id": "route-174",
+    "id": "route-182",
     "vraag": "Welke zelfstandige bestuursorganen (zbo's) zijn er, en in welke dataset staat die lijst?",
     "skills": [
       "overheid-data"

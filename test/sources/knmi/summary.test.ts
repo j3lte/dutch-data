@@ -198,7 +198,7 @@ describe("knmi_summary tool", () => {
     expect(notes(r)).toContain("decade chunks");
     expect(notes(r)).toContain("not homogenised");
     expect(notes(r)).toContain("https://www.knmi.nl/nederland-nu/klimatologie/daggegevens");
-    expect(notes(r)).toContain("rain-gauge");
+    expect(notes(r)).toContain("knmi_rain has the");
   });
 
   test("groups pick the codes; no rain note without neerslag", async () => {
@@ -206,7 +206,7 @@ describe("knmi_summary tool", () => {
     expect(dataCalls()[0]?.url).toContain("vars=FG:FHX:FXX");
     expect(rows(r)).toHaveLength(1);
     expect(rows(r)[0]).toMatchObject({ periode: "2025-12-01/2025-12-31", compleet: true });
-    expect(notes(r)).not.toContain("rain-gauge");
+    expect(notes(r)).not.toContain("knmi_rain has the");
   });
 
   test("a period reaching into the lag is clamped with a note; the month is incomplete", async () => {

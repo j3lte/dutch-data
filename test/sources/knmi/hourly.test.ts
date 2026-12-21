@@ -80,7 +80,7 @@ describe("knmi_hourly default period and request", () => {
     const r = await hourly({ stations: ["260"], variabelen: ["RH"] }, cell);
     expect(rows(r).every((x) => x.RH === 0)).toBe(true);
     expect(notes(r)).toContain("-1");
-    expect(notes(r)).toContain("rain-gauge");
+    expect(notes(r)).toContain("knmi_rain has the");
   });
 
   test("the default period follows the clock", async () => {
