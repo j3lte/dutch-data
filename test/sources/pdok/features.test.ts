@@ -417,3 +417,32 @@ describe("pdok_features: failures and the cache", () => {
     expect(stale).toEqual(fresh);
   });
 });
+
+describe("pdok_features: bij, another limit", () => {
+  const at = { bij: "52.37345,4.8921", straalM: 250 };
+  const itemCalls = () => world().calls.filter((c) => c.url.includes("/items")).length;
+
+  test("BAG: cut from the same cached circle; geometrie has its own entry", async () => {
+    const out = await runTest(
+      Effect.gen(function* () {
+        const all = yield* features({ collectie: "pand", ...at, limit: 100 });
+        const one = yield* features({ collectie: "pand", ...at, limit: 1 });
+        const calls = itemCalls();
+        const geo = yield* features({ collectie: "pand", ...at, limit: 1, geometrie: true });
+        return { all, one, calls, geo };
+      }),
+      { route: upstream },
+    );
+    const items = out.all.items as unknown[];
+    expect(items.length).toBeGreaterThan(1);
+    expect(out.calls).toBe(1);
+    expect(out.one.items).toEqual(items.slice(0, 1));
+    expect([out.one.aantal, out.one.meer, out.all.meer]).toEqual([1, items.length - 1, undefined]);
+    expect(itemCalls()).toBe(2);
+  });
+
+  test("a bbox still asks the server for its limit", async () => {
+    await runTest(Effect.forEach([1, 2], (limit) => features({ collectie: "pand", bbox: BBOX, limit })), { route: upstream });
+    expect(itemCalls()).toBe(2);
+  });
+});

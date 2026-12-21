@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { ToolInputError } from "../../../src/core/errors.ts";
-import { buildFleetQuery, groupKeys, type FleetInput } from "../../../src/sources/rdw/fleet-query.ts";
+import { buildFleetQuery, groupKeys, type FleetInput, MAX_TOP } from "../../../src/sources/rdw/fleet-query.ts";
 import { soqlUrl } from "../../../src/sources/rdw/client.ts";
 import { DATASETS } from "../../../src/sources/rdw/datasets.ts";
 
@@ -61,7 +61,7 @@ describe("buildFleetQuery: where, select, group", () => {
 
   test("year grouping uses date_extract_y on the _dt twin; the select is fixed and ordered by count", () => {
     const r = q({ groupBy: ["jaarEersteToelating", "merk"], top: 10 });
-    expect(r.params).toEqual({ select: "date_extract_y(datum_eerste_toelating_dt) as jaar,merk,count(*) as aantal", group: "jaar,merk", order: "aantal DESC", limit: 11 });
+    expect(r.params).toEqual({ select: "date_extract_y(datum_eerste_toelating_dt) as jaar,merk,count(*) as aantal", group: "jaar,merk", order: "aantal DESC", limit: MAX_TOP + 1 });
     expect(r.implicit).toBe(false);
     expect(soqlUrl("voertuigen", r.params)).toContain("/m9d7-ebf2.json?%24select=");
   });

@@ -1,7 +1,7 @@
 /**
- * knmi_summary: aggregates per month, year, season, calendar month or period from daily data. One request per station
- * and calendar decade (ten years of one station is ~3 600 rows), two at a time; each answer is folded into its
- * station's compact state and dropped, so 1901-2026 × 5 stations never exists as 230 000 rows.
+ * knmi_summary: aggregates per month, year, season, calendar month or period from daily data. One request per calendar
+ * decade for the stations not cached (ten years of one station is ~3 600 rows), two at a time; each station's answer is
+ * folded into its compact state and dropped, so 1901-2026 × 5 stations never exists as 230 000 rows.
  *
  * Station choice with `bij` costs no extra request: of the (at most 3) candidates the profile/history table allows, the
  * nearest one whose years of data cover most of the period wins (the nearest on a tie). `dekking` in the result then
@@ -13,7 +13,7 @@ import { fromPure, inputError, type SourceUnavailable, type ToolInputError, type
 import type { Upstream } from "../../core/http/upstream.ts";
 import { boundRows } from "../../lib/output.ts";
 import { fold } from "../../lib/closest.ts";
-import { CHUNK_TIMEOUT_MS, DAY_S, dailyUrl, fetchDaily, knmiToday } from "./client.ts";
+import { CHUNK_TIMEOUT_MS, DAY_S, dailyUrl, fetchDailyEach, knmiToday } from "./client.ts";
 import { checkChoice, stationCount, variablesGiven, type StationArgs } from "./select.ts";
 import { RAIN_NOTE } from "./shape.ts";
 import { clampPeriod, decadeChunks, latestDay, resolvePeriod, type Chunk, type Period } from "./period.ts";
@@ -116,18 +116,22 @@ interface Entry {
   state: State;
 }
 
-/** Every station × decade chunk of the period. */
-function jobsOf(entries: readonly Entry[], chunks: readonly Chunk[]): { entry: Entry; chunk: Chunk }[] {
-  return entries.flatMap((entry) => chunks.map((chunk) => ({ entry, chunk })));
+/**
+ * False when the chunk lies wholly outside the station's years: the answer would be a header without rows. One year of
+ * margin on both sides, because the history table was probed on two days a year. Unknown history counts as yes.
+ */
+function mayHaveData(s: Station, c: Chunk): boolean {
+  if (s.sinds === null) return true;
+  return Number(c.tot.slice(0, 4)) >= s.sinds - 1 && (s.tot === null || Number(c.van.slice(0, 4)) <= s.tot + 1);
 }
 
 const fetchAll = Effect.fn("knmi.summaryFetch")(function* (entries: readonly Entry[], codes: readonly string[], chunks: readonly Chunk[]): Effect.fn.Return<void, Fail, Upstream | Cache> {
   yield* Effect.forEach(
-    jobsOf(entries, chunks),
-    (j) =>
-      fetchDaily([j.entry.station.code], codes, j.chunk.van, j.chunk.tot, { ttlSeconds: chunkTtl(j.chunk), timeoutMs: CHUNK_TIMEOUT_MS }).pipe(
-        Effect.map((csv) => addChunk(j.entry.state, csv)),
-      ),
+    chunks,
+    (chunk) => {
+      const states = new Map(entries.filter((e) => mayHaveData(e.station, chunk)).map((e) => [e.station.code, e.state]));
+      return fetchDailyEach([...states.keys()], codes, chunk.van, chunk.tot, { ttlSeconds: chunkTtl(chunk), timeoutMs: CHUNK_TIMEOUT_MS }, (stn, csv) => addChunk(states.get(stn)!, csv));
+    },
     { concurrency: CHUNK_CONCURRENCY, discard: true },
   );
 });

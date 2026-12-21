@@ -29,6 +29,9 @@ export interface FleetInput {
   top: number;
 }
 
+/** Most groups a caller can ask for (`top`). */
+export const MAX_TOP = 200;
+
 /** One groupable dimension: the key the model uses, the SoQL select expression and the field it comes back as. */
 export interface Dim {
   key: string;
@@ -173,7 +176,7 @@ export interface FleetQuery {
   filters: Record<string, FilterValue>;
   /** True when `brandstof` Elektriciteit was added because hybride is filtered or grouped on (see `hybrideScope`). */
   impliedElektriciteit: boolean;
-  /** Rows asked beyond `top`, to see whether more groups exist. */
+  /** Rows asked of RDW; `fleetResult` cuts them to `top`. */
   limit: number;
 }
 
@@ -226,8 +229,9 @@ function hybrideScope(filters: Record<string, FilterValue>, explicitDims: readon
 export function buildFleetQuery(input: FleetInput): FleetQuery {
   const { dims, implicit } = dimsOf(input);
   const { clauses, filters, impliedElektriciteit } = filtersOf(input, dims, implicit);
-  // one more than asked: a full answer means the groups were cut off
-  const limit = implicit ? 100 : input.top + 1;
+  // always the most a caller can ask, plus one to see whether more exist: the URL is the cache key, so another `top`
+  // is cut from the same answer instead of repeating a grouped count over millions of rows
+  const limit = implicit ? 100 : MAX_TOP + 1;
   return {
     dataset: input.dataset,
     params: {

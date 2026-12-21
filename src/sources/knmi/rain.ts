@@ -5,12 +5,12 @@
  */
 import { Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
-import { fromPure, inputError, UpstreamError, type SourceUnavailable, type ToolInputError } from "../../core/errors.ts";
+import { fromPure, inputError, type UpstreamError, type SourceUnavailable, type ToolInputError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { addDays, daysInclusive } from "../../lib/dates.ts";
 import { round } from "../../lib/numbers.ts";
 import { boundRows } from "../../lib/output.ts";
-import { fetchRain, fetchRainEnd, knmiToday, RAIN_LAG_DAYS, rainUrl } from "./client.ts";
+import { fetchRain, fetchRainEnd, isRefusal, knmiToday, RAIN_LAG_DAYS, rainUrl } from "./client.ts";
 import type { CsvRow, KnmiCsv } from "./csv.ts";
 import { historyOf } from "./history.ts";
 import { resolvePeriod, type Period } from "./period.ts";
@@ -113,11 +113,6 @@ function seriesOf(a: Answers): Map<number, Series> {
     out.set(code, { csv: { stations: [], hourly: false, columns: ["RH"], rows }, n: rows.filter((r) => (r.v[0] ?? null) !== null).length });
   }
   return out;
-}
-
-/** KNMI answers a 500 for a whole request when it does not know one of its stations. */
-function isRefusal(e: UpstreamError | SourceUnavailable): e is UpstreamError {
-  return e instanceof UpstreamError && e.status === 500;
 }
 
 /** One request; when KNMI refuses it, each gauge alone, so that one it dropped does not take the others with it. */

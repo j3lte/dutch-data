@@ -333,9 +333,8 @@ function withinRadius(features: readonly Feature[], rows: readonly FeatureRow[],
 
 /** What is cached for one request: the shaped rows and what the reader needs to know about them. */
 interface Shaped {
+  /** The rows for the answer; for a BAG circle all within the radius, cut to `limit` after the cache. */
   items: FeatureRow[];
-  /** Rows that matched within the radius but are beyond `limit` (`bij` mode). */
-  meer: number;
   /** Why the list may be incomplete (the note for the reader), or null when it is complete. */
   onvolledig: string | null;
   notes: string[];
@@ -356,9 +355,9 @@ const fetchOgc = Effect.fn("pdok.featuresFetch")(function* (spec: CollectionSpec
   const rows = features.map((f) => toRow(spec, f, { geometry: input.geometrie, crs: input.crs }));
   const more = (page.links ?? []).some((l) => l.rel === "next");
   const notes = spec.notes(features);
-  if (where.mode === "bbox") return { items: rows.slice(0, input.limit), meer: 0, onvolledig: more ? NOT_COMPLETE_BOX : null, notes, bron: [url] };
+  if (where.mode === "bbox") return { items: rows.slice(0, input.limit), onvolledig: more ? NOT_COMPLETE_BOX : null, notes, bron: [url] };
   const hits = withinRadius(features, rows, { centre: where.centre, radius: input.straalM, crs: input.crs });
-  return { items: hits.slice(0, input.limit), meer: Math.max(0, hits.length - input.limit), onvolledig: more ? NOT_COMPLETE_CIRCLE : null, notes, bron: [url] };
+  return { items: hits, onvolledig: more ? NOT_COMPLETE_CIRCLE : null, notes, bron: [url] };
 });
 
 /** `bij` mode for perceel: the Locatieserver sorts by distance; one row more than `limit` tells whether it was cut (its count is only the rows returned). */
@@ -371,7 +370,7 @@ const fetchPercelen = Effect.fn("pdok.featuresPercelen")(function* (where: Extra
     const afstandM = typeof d.afstand === "number" ? Math.round(d.afstand * 10) / 10 : undefined;
     return { ...rest, punt: rest.punt, ...(afstandM === undefined ? {} : { afstandM }), ...(geometrie ? { geometrie } : {}) };
   });
-  return { items, meer: 0, onvolledig: page.docs.length > shown.length ? NOT_COMPLETE_PERCELEN : null, notes: [], bron: [page.url] };
+  return { items, onvolledig: page.docs.length > shown.length ? NOT_COMPLETE_PERCELEN : null, notes: [], bron: [page.url] };
 });
 
 function fetchShaped(spec: CollectionSpec, where: Where, input: FeaturesInput, cql: string | undefined): Pdok<Shaped> {
@@ -380,10 +379,14 @@ function fetchShaped(spec: CollectionSpec, where: Where, input: FeaturesInput, c
   return fetchOgc(spec, url, where, input);
 }
 
-/** Cache key: what the answer depends on. Geometry only when asked; the centre as it is used (6 decimals). */
+/**
+ * Cache key: what the stored rows depend on. Geometry only when asked; the centre as it is used (6 decimals). Not
+ * `limit` for a BAG circle: its request is the same whatever the limit. A bbox and the percelen send it upstream.
+ */
 function cacheKey(input: FeaturesInput, where: Where, cql: string | undefined): string {
   const at = where.mode === "bij" ? [where.centre.lat, where.centre.lon, input.straalM] : where.box;
-  return `features:${JSON.stringify([input.collectie, at, cql ?? null, input.limit, input.crs, input.geometrie])}`;
+  const limit = where.mode === "bij" && input.collectie !== "perceel" ? null : input.limit;
+  return `features:${JSON.stringify([input.collectie, at, cql ?? null, limit, input.crs, input.geometrie])}`;
 }
 
 export interface FeaturesResult {
@@ -418,10 +421,12 @@ export const pdokFeatures = Effect.fn("pdok.features")(function* (input: Feature
   const cache = yield* Cache;
   const shaped = yield* cache.cached({ source: SOURCE, key: cacheKey(input, where, cql), ttlSeconds: DAY_S }, fetchShaped(spec, where, input, cql));
   const notities = notesOf(spec, where, shaped);
+  const items = shaped.items.slice(0, input.limit);
+  const meer = shaped.items.length - items.length;
   return {
-    items: shaped.items,
-    aantal: shaped.items.length,
-    ...(shaped.meer > 0 ? { meer: shaped.meer } : {}),
+    items,
+    aantal: items.length,
+    ...(meer > 0 ? { meer } : {}),
     ...(shaped.onvolledig ? { onvolledig: true } : {}),
     ...(where.mode === "bij" ? { bij: where.naam } : {}),
     ...(notities.length ? { notities } : {}),
