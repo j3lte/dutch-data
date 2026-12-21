@@ -272,25 +272,29 @@ describe("knmi_rain with bij", () => {
     expect(notes(r)).toContain(`${first} `);
     expect(notes(r)).toContain(", 0% of the days");
   });
-  test("a town: the address nearest its centre decides, because the centre can lie at sea", async () => {
-    const sea = { type: "woonplaats", weergavenaam: "Vlissingen, Vlissingen, Zeeland", centroide_ll: "POINT(3.44327971 51.4707676)", gemeentecode: "0718" };
-    const asked: URL[] = [];
-    const place: Route = (u) => {
-      if (u.hostname !== "api.pdok.nl") return undefined;
-      const fq = u.searchParams.get("fq") ?? "";
-      if (!fq.includes('woonplaatsnaam:"Vlissingen"')) return docs(sea);
-      asked.push(u);
-      return docs({ centroide_ll: "POINT(3.52741562 51.4631153)" });
-    };
+  /** Vlissingen as PDOK gives it: the centre 9 km out at sea; its postcodes are answered with `postcodes`. */
+  function vlissingen(postcodes: Record<string, unknown>[], asked: URL[] = []): Route {
     const route = rainRoute();
-    const r = await rain({ bij: "Vlissingen", van: "2024-07" }, (u, c) => place(u, c) ?? route(u, c));
-    const want = nearbyGauges(RAIN_STATIONS, { lat: 51.4631153, lon: 3.52741562 }, { van: "2024-07-01", tot: "2024-07-31" }).candidates[0];
-    expect(chosen(r)[0]).toMatchObject({ code: want?.station.code as number, afstandKm: want?.afstandKm as number });
-    expect(chosen(r)[0]?.naam).not.toBe("Westkapelle");
-    expect(notes(r)).toContain("Give an address or postcode");
-    expect(asked).toHaveLength(1);
-    expect(asked[0]?.searchParams.get("fq")).toBe('type:adres AND gemeentecode:0718 AND woonplaatsnaam:"Vlissingen"');
-    expect(Number(asked[0]?.searchParams.get("lat"))).toBeCloseTo(51.4707676, 5);
+    return (u, c) => {
+      if (u.hostname !== "api.pdok.nl") return route(u, c);
+      if (!(u.searchParams.get("fq") ?? "").includes("type:postcode AND gemeentecode")) return docs({ type: "woonplaats", weergavenaam: "Vlissingen, Vlissingen, Zeeland", centroide_ll: "POINT(3.44327971 51.4707676)", gemeentecode: "0718" });
+      asked.push(u);
+      return docs(...postcodes);
+    };
+  }
+  test("a town: the middle of its postcodes decides, because the centre can lie at sea", async () => {
+    const asked: URL[] = [];
+    const far = { centroide_ll: "POINT(3.9 51.9)" };
+    const r = await rain({ bij: "Vlissingen", van: "2024-07" }, vlissingen([far, { centroide_ll: "POINT(3.5735 51.4430)" }, { centroide_ll: "POINT(3.5700 51.4420)" }], asked));
+    expect(chosen(r)[0]).toMatchObject({ code: 733, naam: "Ritthem" });
+    expect(chosen(r)[0]?.afstandKm).toBeLessThan(5);
+    expect(notes(r)).toContain("from the middle of its postcodes");
+    expect(asked.map((u) => u.searchParams.get("fq"))).toEqual(['type:postcode AND gemeentecode:0718 AND woonplaatsnaam:"Vlissingen"']);
+  });
+  test("a town without postcodes in PDOK keeps its centre, and the note says so", async () => {
+    const r = await rain({ bij: "Vlissingen", van: "2024-07" }, vlissingen([]));
+    expect(chosen(r)[0]?.naam).toBe("Westkapelle");
+    expect(notes(r)).toContain("geometric centre, which can lie on water");
   });
   test("an address needs no second lookup and gets no note", async () => {
     expect(notes(await rain({ bij: DAM, van: "2024-07" }))).not.toContain("Give an address or postcode");
