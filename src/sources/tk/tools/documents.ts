@@ -201,6 +201,7 @@ const documentTool = defineTool({
 });
 
 const MAX_DOSSIER_DOCS = 2000;
+const DOSSIER_DOCS = 100;
 /** Zaken counted per dossier: a bigger one (a begroting with thousands of moties) is cut, with a note. */
 const MAX_DOSSIER_ZAKEN = 2000;
 
@@ -254,17 +255,51 @@ function dossierZaakList(inDossier: string, soorten: string, max: number, orderb
   );
 }
 
+/** A page of a dossier's documents, newest volgnummer first; documents without one come last, newest first. */
+function dossierDocs(inDossier: string, max: number, offset: number | undefined): Tk<ListResult<Document>> {
+  return list<Document>(
+    "Document",
+    {
+      $filter: and(ND, inDossier),
+      $orderby: "Ondernummer desc,Datum desc,Id",
+      $count: "true",
+      $skip: offset,
+      $select: "Nummer,Ondernummer,Soort,Onderwerp,Datum",
+    },
+    max,
+  );
+}
+
+/** Total, how many older ones are left, and the rows. */
+function documentPage(docs: ListResult<Document>, offset: number, all: boolean | undefined): Record<string, unknown> {
+  const total = docs.count ?? offset + docs.rows.length;
+  const meer = Math.max(0, total - offset - docs.rows.length);
+  return {
+    documentenTotaal: total,
+    documentenMeer: meer,
+    ...(all && meer ? { let_op: `all geeft max ${MAX_DOSSIER_DOCS} documenten: oudere met offset ${offset + docs.rows.length}` } : {}),
+    documenten: docs.rows.map((d) => ({
+      nr: d.Ondernummer ?? null,
+      soort: d.Soort ?? null,
+      onderwerp: trim(d.Onderwerp),
+      datum: day(d.Datum),
+      document: d.Nummer ?? null,
+    })),
+  };
+}
+
 const dossier = defineTool({
   name: "tk_dossier",
   title: "Kamerstukdossier overview",
-  description: "A kamerstukdossier: status, wetsvoorstellen with their deciding vote, moties and amendementen per outcome, documents " + "by volgnummer.",
+  description: "A kamerstukdossier: status, wetsvoorstellen with their deciding vote, moties and amendementen per outcome, documents " + "newest volgnummer first.",
   parameters: Schema.Struct({
     dossier: str('Dossier number[-toevoeging], e.g. "36600-VII"', { min: 1 }),
-    all: optBool(`All documents (max ${MAX_DOSSIER_DOCS})`),
+    all: optBool(`All documents (max ${MAX_DOSSIER_DOCS}) instead of the newest ${DOSSIER_DOCS}`),
+    offset: optInt("Skip this many newest documents, to reach older ones", { min: 0 }),
   }),
   readOnly: true,
   positional: ["dossier"],
-  handler: Effect.fn("tk.tk_dossier")(function* ({ dossier: ref, all }) {
+  handler: Effect.fn("tk.tk_dossier")(function* ({ dossier: ref, all, offset }) {
     const m = DOSSIER.exec(ref.trim());
     if (!m) return yield* inputError(`can't parse dossier "${ref}"`, 'Use the dossier number with optional toevoeging, e.g. "37097" or "36600-VII".');
     const nr = m[1];
@@ -276,11 +311,7 @@ const dossier = defineTool({
     const [ks, docs, wet, bew] = yield* Effect.all(
       [
         list<Kamerstukdossier>("Kamerstukdossier", { $filter: and(ND, kf("")), $select: "Nummer,Toevoeging,Titel,Afgesloten,AantalDocumenten,Kamer" }, 1),
-        list<Document>(
-          "Document",
-          { $filter: and(ND, inDossier), $orderby: "Ondernummer,Id", $select: "Nummer,Ondernummer,Soort,Onderwerp,Datum" },
-          all ? MAX_DOSSIER_DOCS : 500,
-        ),
+        dossierDocs(inDossier, all ? MAX_DOSSIER_DOCS : DOSSIER_DOCS, offset),
         // wetsvoorstellen and begrotingen: few, always all of them, in the server's order
         dossierZaakList(inDossier, "(Soort eq 'Wetgeving' or Soort eq 'Initiatiefwetgeving' or Soort eq 'Begroting')", Number.POSITIVE_INFINITY, "Nummer"),
         // moties and amendementen can run to thousands: the newest MAX_DOSSIER_ZAKEN, a stable cut
@@ -302,13 +333,7 @@ const dossier = defineTool({
               "Beperk met een toevoeging (bijv. 36600-VII) of zoek de moties met tk_motions.",
           }
         : {}),
-      documenten: docs.rows.map((d) => ({
-        nr: d.Ondernummer ?? null,
-        soort: d.Soort ?? null,
-        onderwerp: trim(d.Onderwerp),
-        datum: day(d.Datum),
-        document: d.Nummer ?? null,
-      })),
+      ...documentPage(docs, offset ?? 0, all),
     };
   }),
 });
