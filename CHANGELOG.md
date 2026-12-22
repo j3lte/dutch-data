@@ -1,5 +1,24 @@
 # @j3lte/dutch-data
 
+## 0.8.0
+
+### Minor Changes
+
+- [#128](https://github.com/j3lte/dutch-data/pull/128) [`a7cda7a`](https://github.com/j3lte/dutch-data/commit/a7cda7ae5bcf817020a04856bc7cb0b3037a4b7a) - New source `duo` (DUO Onderwijsdata): find schools, read one school's pupils, advice and exam results, compare exam
+  pass rates, count mbo, hbo and university students, and query every DUO education table (`duo_*` tools, skill `duo`).
+
+- [#129](https://github.com/j3lte/dutch-data/pull/129) [`aa5cbe6`](https://github.com/j3lte/dutch-data/commit/aa5cbe684fba121cf2bc8fad03af892dbb4b06d2) - New source `rivm` (RIVM on StatLine, CC BY 4.0): `rivm_health` (health and lifestyle per gemeente, wijk and buurt),
+  `rivm_vaccination`, `rivm_mortality` (causes of death, life expectancy) and `rivm_care_costs`.
+
+- [#127](https://github.com/j3lte/dutch-data/pull/127) [`42e775e`](https://github.com/j3lte/dutch-data/commit/42e775e32b4b848c80d327e825f729142cd85fde) - New source `woo` (open.overheid.nl, CC0): `woo_search` finds published government documents by words, publisher,
+  category, type, theme and date, or counts them per value; `woo_document` reads one with its PDF text.
+
+### Patch Changes
+
+- [#127](https://github.com/j3lte/dutch-data/pull/127) [`42e775e`](https://github.com/j3lte/dutch-data/commit/42e775e32b4b848c80d327e825f729142cd85fde) - Passage search (`raad_document` with `zoek`) now finds words that a PDF writes with ligatures (ﬁ, ﬂ, ﬀ).
+
+- [#125](https://github.com/j3lte/dutch-data/pull/125) [`01cd921`](https://github.com/j3lte/dutch-data/commit/01cd9216faff988e72d97038502af9a44d2734ee) - `overheid_route` and `overheid_sources` now name the `wetten_*`, `rws_*` and `ndw_*` tools for laws, water levels, road accidents and traffic, instead of pointing to the raw APIs.
+
 ## 0.7.0
 
 ### Minor Changes
