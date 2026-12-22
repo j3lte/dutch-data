@@ -67,6 +67,8 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   woo: 2_900, // 2 602
   // 2026-12-22: five duo_* tools; duo_students and duo_exams carry the province and group enums. Measured + ~10 %
   duo: 7_000, // 6 383
+  // 2026-12-22: rivm_health, rivm_vaccination, rivm_mortality and rivm_care_costs; measured + ~5 %
+  rivm: 5_400, // 5 144
 };
 
 export interface ToolSize {

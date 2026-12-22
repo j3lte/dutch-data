@@ -47,7 +47,7 @@ describe("registry", () => {
       // rdw has no raw tool on purpose: a raw SoQL tool would bypass the plate-list guard; overheid_query is its passthrough
       // pdok has no raw tool: overheid_get reaches every PDOK URL
       // lucht has no raw tool: overheid_get is the passthrough
-      if (s.id === "dutch-data" || s.id === "rdw" || s.id === "pdok" || s.id === "lucht" || s.id === "knmi" || s.id === "tenderned" || s.id === "bekendmakingen" || s.id === "raad" || s.id === "algoritmes" || s.id === "rijksfin" || s.id === "woo" || s.id === "duo") continue;
+      if (s.id === "dutch-data" || s.id === "rdw" || s.id === "pdok" || s.id === "lucht" || s.id === "knmi" || s.id === "tenderned" || s.id === "bekendmakingen" || s.id === "raad" || s.id === "algoritmes" || s.id === "rijksfin" || s.id === "woo" || s.id === "duo" || s.id === "rivm") continue;
       const raw = s.tools.filter((t) => t.raw).map((t) => t.name);
       expect([s.id, raw.length > 0]).toEqual([s.id, true]);
       for (const name of raw) expect(text).toContain(name);

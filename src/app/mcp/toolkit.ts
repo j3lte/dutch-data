@@ -38,7 +38,7 @@ const SOURCE_PHRASE: Record<string, string> = {
   cbs: "CBS StatLine: official statistics (population, economy, income, housing, neighbourhoods).",
   politie: "Politie: registered crime and nuisance per area, wanted/missing persons, police news.",
   tk: "Tweede Kamer: MPs, parties, votes, motions, documents, debates.",
-  rechtspraak: "Rechtspraak: published court rulings (ECLI) and judges.",
+  rechtspraak: "Rechtspraak: court rulings (ECLI) and judges.",
   wetten: "wetten.overheid.nl: law text in force, per artikel and date.",
   rws: "Rijkswaterstaat: water levels, registered road accidents (BRON, not CBS), roads, bridges, locks.",
   ndw: "NDW: traffic jams, roadworks and matrix signs now.",
@@ -50,9 +50,10 @@ const SOURCE_PHRASE: Record<string, string> = {
   bekendmakingen: "Bekendmakingen: permits, besluiten (Gemeenteblad).",
   raad: "Raadsinformatie: council papers, moties.",
   algoritmes: "Algoritmeregister: government algorithms.",
-  rijksfin: "Rijksfinanciën: rijksbegroting, subsidies.",
+  rijksfin: "Rijksfinanciën: rijksbegroting, subsidy recipients.",
   woo: "Woo: government documents.",
   duo: "DUO: schools, exams, students.",
+  rivm: "RIVM: health, vaccination, deaths, care costs.",
   overheid: "data.overheid.nl: other government datasets and APIs (Kiesraad).",
 };
 
@@ -84,8 +85,8 @@ export function instructions(config: Config, list: readonly Source[] = sources):
     .filter((t) => t.raw)
     .map((t) => t.name);
   let text =
-    `Dutch public data:\n${lines.join("\n")}\nNever answer figures, law text, rulings or votes from memory: query them ` +
-    "and cite the table id, ECLI, artikel or document id the tools return. Results are TOON unless configured as JSON; long texts follow under a `--- path ---` header.";
+    `Dutch public data:\n${lines.join("\n")}\nNever answer figures, law text, rulings or votes from memory: query ` +
+    "and cite the table id, ECLI, artikel or document id the tools return. Results are TOON unless configured as JSON; long texts under a `--- path ---` header.";
   if (raw.length) text += ` The raw passthroughs (${raw.join(", ")}) are only for queries the specific tools don't cover.`;
   return text + READING;
 }

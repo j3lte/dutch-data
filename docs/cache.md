@@ -38,20 +38,20 @@ The sections below give the details: [when a source is down](#when-a-source-is-d
 
 ## Size budgets
 
-Each source's file has a budget. The budgets add up to 1045 MB of stored bodies.
+Each source's file has a budget. The budgets add up to 1095 MB of stored bodies.
 
 | Source | Budget |
 |---|---|
 | `cbs`, `tk`, `rechtspraak`, `knmi` | 100 MB each |
 | `politie` | 25 MB |
-| `rws`, `overheid`, `ndw`, `rdw`, `pdok`, `wetten`, `bekendmakingen`, `raad`, `rijksfin`, `woo`, `duo` | 50 MB each |
+| `rws`, `overheid`, `ndw`, `rdw`, `pdok`, `wetten`, `bekendmakingen`, `raad`, `rijksfin`, `woo`, `duo`, `rivm` | 50 MB each |
 | `lucht`, `algoritmes` | 20 MB each |
 | `tenderned` | 30 MB |
 
-- `CACHE_MAX_MB=N` (a positive whole number) sets all nineteen to N MB instead.
+- `CACHE_MAX_MB=N` (a positive whole number) sets all twenty to N MB instead.
 - `dutch-data cache stats` and the `cache` block of `dutch_data_sources` show each source's `maxMb`.
 - Worst case on disk, wetten index included: about 1.4 GB by default.
-- With `CACHE_MAX_MB=N`: 19 × N MB plus about 415 MB.
+- With `CACHE_MAX_MB=N`: 20 × N MB plus about 415 MB.
 
 ## Lifetimes
 
@@ -97,6 +97,8 @@ Each source's file has a budget. The budgets add up to 1045 MB of stored bodies.
 | `woo_search` result pages and counts | 15 minutes | Stale up to 1 hour on an upstream error |
 | `woo_search` facet list (publishers, categories, types, themes) | 1 day | Used to resolve names; stale up to 30 days |
 | `woo_document` record and extracted text | 1 hour | Never served older than 1 hour: a withdrawn document disappears. The PDF itself is not stored |
+| `rivm_*` figures | 1 day | Per URL (dimension filter and selected columns) |
+| `rivm` table catalog, column lists and code lists | 7 days | Used to find the newest edition and to resolve names |
 | Wetten law text | no time limit | Part of the wetten index, bounded by size |
 
 A corrected table is fetched again:

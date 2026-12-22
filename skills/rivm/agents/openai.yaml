@@ -1,0 +1,4 @@
+# Codex skill metadata (picker name and description). Model-invoked: no policy block.
+interface:
+  display_name: "RIVM health figures"
+  short_description: "Dutch health per neighbourhood, vaccination, deaths and care costs"

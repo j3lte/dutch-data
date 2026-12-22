@@ -95,6 +95,9 @@ income, prices, housing, economy, health, education, safety) and [references/rec
   crime is not all crime: CBS has the victim survey, which counts unreported crime too (Veiligheidsmonitor `85146NED`,
   slachtofferschap `85322NED` traditional / `85472NED` online, per regio, 2021/2023/2025), and suspects by
   age/herkomst (`85655NED`).
+- Health per gemeente/wijk/buurt, vaccination uptake, causes of death per gemeente, life expectancy, care costs per
+  neighbourhood → the `rivm` skill (`rivm_health`, `rivm_vaccination`, `rivm_mortality`, `rivm_care_costs`). Other
+  RIVM tables, youth health (`50131NED`) among them, work with `cbs_query`.
 - Court rulings → `rechtspraak`. Case counts are CBS: prosecution/trial `85812NED` (to 2023); all-court `70229ned`
   stopped in 2016.
 - Kamerleden, votes, moties, kamerstukken → `tweede-kamer`.

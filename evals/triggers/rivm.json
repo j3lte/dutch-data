@@ -1,0 +1,92 @@
+[
+  {
+    "id": "rivm-raak-01",
+    "vraag": "Hoeveel procent van de volwassenen in Enschede rookt?",
+    "verwacht": "rivm",
+    "soort": "raak"
+  },
+  {
+    "id": "rivm-raak-02",
+    "vraag": "Hoe eenzaam zijn mensen in de Jordaan vergeleken met heel Amsterdam?",
+    "verwacht": "rivm",
+    "soort": "raak"
+  },
+  {
+    "id": "rivm-raak-03",
+    "vraag": "Welke gemeenten hebben de laagste vaccinatiegraad voor mazelen?",
+    "verwacht": "rivm",
+    "soort": "raak"
+  },
+  {
+    "id": "rivm-raak-04",
+    "vraag": "Is de HPV-vaccinatie in Twente de afgelopen jaren gestegen?",
+    "verwacht": "rivm",
+    "soort": "raak"
+  },
+  {
+    "id": "rivm-raak-05",
+    "vraag": "In welke wijken van Utrecht zeggen de meeste mensen dat ze zich niet gezond voelen?",
+    "verwacht": "rivm",
+    "soort": "raak"
+  },
+  {
+    "id": "rivm-raak-06",
+    "vraag": "Waaraan overlijden mensen in Heerlen vaker dan gemiddeld in Nederland?",
+    "verwacht": "rivm",
+    "soort": "raak"
+  },
+  {
+    "id": "rivm-raak-07",
+    "vraag": "Hoe oud worden mensen gemiddeld in de gemeente Vaals vergeleken met Wassenaar?",
+    "verwacht": "rivm",
+    "soort": "raak"
+  },
+  {
+    "id": "rivm-raak-08",
+    "vraag": "Wat zijn de kosten voor geestelijke gezondheidszorg per inwoner in mijn buurt in Deventer?",
+    "verwacht": "rivm",
+    "soort": "raak"
+  },
+  {
+    "id": "rivm-raak-09",
+    "vraag": "How common is obesity among adults in the neighbourhoods of Rotterdam?",
+    "verwacht": "rivm",
+    "soort": "raak"
+  },
+  {
+    "id": "rivm-raak-10",
+    "vraag": "Waar in Nederland heeft men het meest moeite met rondkomen én veel stress, per gemeente?",
+    "verwacht": "rivm",
+    "soort": "raak"
+  },
+  {
+    "id": "rivm-bijna-01",
+    "vraag": "Hoeveel mensen werden er in 2024 in Nederlandse ziekenhuizen opgenomen voor hart- en vaatziekten?",
+    "verwacht": "cbs-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "rivm-bijna-02",
+    "vraag": "Hoe is de luchtkwaliteit nu bij de Vondelstraat en is die slecht voor mensen met astma?",
+    "verwacht": "luchtmeetnet",
+    "soort": "bijna"
+  },
+  {
+    "id": "rivm-bijna-03",
+    "vraag": "Hoeveel meldingen van geluidsoverlast en overlast door verwarde personen kreeg de politie in Enschede vorig jaar?",
+    "verwacht": "politie-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "rivm-bijna-04",
+    "vraag": "Welke moties over het rookverbod op terrassen zijn door de Tweede Kamer aangenomen?",
+    "verwacht": "tweede-kamer",
+    "soort": "bijna"
+  },
+  {
+    "id": "rivm-bijna-05",
+    "vraag": "Hoeveel 80-plussers wonen er per wijk in Apeldoorn?",
+    "verwacht": "cbs-data",
+    "soort": "bijna"
+  }
+]
