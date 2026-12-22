@@ -42,6 +42,7 @@ describe("CSV charset", () => {
     ["UTF-16 little endian by its BOM", [utf16("naam\ncaf\xe9\n", false)], "text/csv", "café"],
     ["UTF-16 big endian by its BOM", [utf16("naam\ncaf\xe9\n", true)], "text/csv; charset=utf-8", "café"],
     ["a one-character file", [latin("n")], "text/csv", undefined],
+    ["declared UTF-8, really windows-1252", [latin("naam\ncaf\xe9\n")], "text/csv; charset=utf-8", "café"],
     ["an unknown declared charset is sniffed", [latin("naam\ncaf\xe9\n")], "text/csv; charset=nonsense", "café"],
   ])("%s", async (_name, chunks, ct, want) => {
     expect(await read(chunks, ct)).toEqual(want === undefined ? [] : [want]);

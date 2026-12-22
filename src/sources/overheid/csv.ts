@@ -180,11 +180,13 @@ interface Decoder {
   end(): string;
 }
 
+const UTF8 = /^utf-?8$/i;
 const CHARSET = /charset\s*=\s*"?([^\s;"]+)/i;
 
 function declared(contentType: string): Decoder | undefined {
   const label = CHARSET.exec(contentType)?.[1];
-  if (!label) return undefined;
+  // "utf-8" is often a server default over a windows-1252 file: sniffing keeps real UTF-8 as it is
+  if (!label || UTF8.test(label)) return undefined;
   try {
     return streamed(new TextDecoder(label as ConstructorParameters<typeof TextDecoder>[0]));
   } catch {
