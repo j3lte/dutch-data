@@ -69,6 +69,7 @@ describe("routing", () => {
     ["is dit een zelfstandig bestuursorgaan", "roo"],
     ["wat is het OIN van een waterschap", "roo"],
     ["adres van het ministerie van defensie", "roo"],
+    ["adres ministerie van Financiën", "roo"],
     ["fusie van gemeenten", "roo"],
     ["gemeenteblad parkeerverordening", "officiele-publicaties"],
     ["woo-besluiten over stikstof", "open-overheid"], // hyphenated word split
