@@ -49,7 +49,17 @@ export const cases: LiveCase[] = [
       const g = await search({ stof: ["paracetamol"], zonder: ["gluten"], toonOnduidelijk: true, max: 3 });
       assert(Number(g.totaal) > 0 && rows(g.rows).every((x) => (x.onduidelijkDoor as string[]).length > 0), brief(g));
       assert((r.onvolledig ?? null) === null, `unreadable lines: ${String(r.onvolledig)}`);
-      await rejects(search({ zonder: ["lactsoe"] }), /lactose/);
+      await rejects(search({ zonder: ["lactsoe"] }), /cannot answer for "lactsoe"/);
+    },
+  },
+  {
+    name: "what is the allergen is never not listed; a strength per ml is not the amount",
+    async run() {
+      const p = await search({ tekst: "palforzia", zonder: ["pinda"] });
+      const z = p.zonder as Row;
+      assert(p.totaal === 0 && z.nietVermeld === 0 && Number(z.bevatHet) >= 1, brief(p));
+      const a = await medicine("Abilify 1 mg");
+      assert(a.gevonden === false && rows(a.kandidaten).some((c) => String(c.sterkte).includes("/")), brief(a));
     },
   },
   {

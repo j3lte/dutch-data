@@ -364,7 +364,12 @@ When upgrading Effect (`effect`, `@effect/platform-node`, `@effect/platform-bun`
 - **Exception: the CBG register file.** The Geneesmiddeleninformatiebank has no query API; the register of medicines
   is one CC0 file (`metadata.csv`, about 16 MB, renewed weekly). The `cbg` source streams it, keeps reduced rows (one
   cached value of under 1 MB) and asks again at most once a day with `If-None-Match`, so the file is downloaded only
-  after it changed. A body that is not the whole register is refused and the stored rows answer for at most 30 days. No
+  after it changed. A body that is not the whole register is refused and the stored rows answer for at most 30 days: a
+  wrong header, a cut line, too few rows, fewer bytes than an uncompressed `Content-Length`, or a tenth fewer rows than
+  the stored file. A file cut at a line end with little missing cannot be seen on a first download without
+  `Content-Length`. "Not listed" answers rest on `src/sources/cbg/assessed.ts`, every excipient and substance name that
+  was judged; a name outside it is unclear. After a new file, `bun scripts/cbg-names.ts <metadata.csv>` shows the new
+  names (`--write` adds them as unknown); judge them there and in `ingredients.ts`. No
   other download from the site: leaflets and SmPC documents are linked, never fetched. In development use a local copy;
   the live tests download it once per run.
 - **Exception: the kiesraad station files.** Votes per polling station are only published as one ZIP per election on

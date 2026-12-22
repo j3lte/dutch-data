@@ -46,13 +46,16 @@ In this order of weight.
 1. **No medical advice.** Give no dose, no interaction, no safety in pregnancy or breastfeeding and no choice between
    medicines, also not from general knowledge dressed up with a register link. Give the leaflet link (`bijsluiter`,
    or `productinformatie` for an EU registration) and send a personal question to a doctor or pharmacist.
-2. **"Without X" is only what the register's text shows.** The leaflet and the pharmacist decide. Report the counts
-   that were set aside:
-   - `onduidelijk`: an ingredient that does not say where it comes from (starch for gluten, lecithin for soya or egg,
-     gelatin for fish). These are not "without" and not "with". `toonOnduidelijk` lists them.
+2. **Say "not listed", never "without" or "free of".** `zonder` gives the registrations where the register does not
+   list the ingredient (`nietVermeld`); that is no proof it is absent. The leaflet and the pharmacist decide. Report
+   the counts that were set aside:
+   - `onduidelijk`: a name that may hold it (starch for gluten, lecithin for soya or egg, gelatin for fish), a flavour,
+     ink, coating or mixture of unnamed content, a substance of biological origin (for a food allergen), or a name not
+     judged yet. These count neither way. `toonOnduidelijk` lists them.
    - `hulpstoffenNietIngevuld`: no excipients filled in, so nobody can say.
-   - `alleenOpTekst`: the term is no known allergen here; only names holding that text were found.
-   - Flavours, inks, mixtures and manufacturing residues are not all named.
+   - `zonder` answers for the ingredients it names in its error and refuses others: then say so and send the question
+     to the leaflet or a pharmacist. `bevat` also takes free text (`alleenOpTekst`: only names holding it were found).
+   - Manufacturing residues are not named.
 3. **Registered is not available and not reimbursed.** This source knows no stock, shortages or prices.
 4. **A count is of registrations, not of medicines.** One medicine has several: per strength, form and holder,
    parallel imports included.
@@ -72,7 +75,8 @@ In this order of weight.
    the number or the full name.
 2. A question about a substance or a group goes to `cbg_search` with `stof` (Dutch names: `metformine`,
    `ethinylestradiol`) or `atc`. `per` (`stof`, `vorm`, `houder`, `aflevering`) gives the breakdown.
-3. For an allergy, use `zonder` with the allergen and report all the counts, not only the rows.
+3. For an allergy, use `zonder` with the allergen and report all the counts, not only the rows. A strength that is
+   not found under a name gives candidates with their strengths: an amount per ml or dose is another strength.
 
 ## Interpreting results
 
@@ -105,7 +109,9 @@ awk -F'|' 'NR==1{for(i=1;i<=NF;i++)c[$i]=i; next} tolower($c["WERKZAMESTOFFEN"])
 ```
 
 - Other columns: `HANDELSVERGUNNINGHOUDER`, `HULPSTOFFEN` (empty means not filled in), `BIJSLUITER_FILENAAM`, `ATC`.
-- A name that does not hold the word proves nothing about an allergen: origins are often not named.
+- In a field, `$SEMICOLON$` stands for `;` (several dispensing statuses) and `$HASHTAG$` for `#`.
+- A name that does not hold the word proves nothing about an allergen: origins are often not named. Do not answer
+  "without X" from this file.
 
 The page of one product, with its leaflet: `https://www.geneesmiddeleninformatiebank.nl/nl/rvg08963` (the number is in
 `PRODUCTDETAIL_LINK`; EU registrations have `/nl/cp…`).
