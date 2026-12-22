@@ -5,7 +5,8 @@
  *
  * Only successes are kept; a failure is not, so the next call loads again. A value that came with a stale note (a
  * `Cache` fallback inside the load) is kept with its notes, which every hit gets too, but for `STALE_MS` at most: long
- * enough that a source that is down is not asked again on every call, short enough to notice it is back.
+ * enough that a source that is down is not asked again on every call, short enough to notice it is back. Not under a
+ * key without a time limit, whose load runs once: its notes are replayed for good.
  *
  * Calls that miss at once share one load (a flight, as in `Cache`): it runs detached, under the latest deadline of its
  * waiters and with its own stale notes, so a caller that is interrupted does not cancel it for the others; when the
@@ -89,7 +90,7 @@ const join = Effect.fn("core.memo.join")(function* <A, E, R>(st: State, key: str
     const stale = yield* Ref.get(notes);
     const now = yield* Clock.currentTimeMillis;
     // a stale value's time starts when it arrives: a load that fell back may have spent long on retries first
-    const entry = stale.length > 0 ? { at: now, ttlMs: Math.min(ttlMs, STALE_MS), value, notes: stale } : { at, ttlMs, value, notes: stale };
+    const entry = stale.length > 0 && ttlMs !== Number.POSITIVE_INFINITY ? { at: now, ttlMs: Math.min(ttlMs, STALE_MS), value, notes: stale } : { at, ttlMs, value, notes: stale };
     store(st.entries, key, entry, now);
   });
   const forget = Effect.sync(() => {

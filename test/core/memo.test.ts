@@ -373,6 +373,27 @@ describe("Memo", () => {
     expect(runs).toBe(1);
   });
 
+  test("a key without a time limit is not loaded again for a stale note: the note is replayed", async () => {
+    let runs = 0;
+    const load = Effect.gen(function* () {
+      runs++;
+      const notes = yield* Effect.serviceOption(StaleNotes);
+      if (notes._tag === "Some") yield* Ref.update(notes.value, (all) => [...all, NOTE]);
+      return "once";
+    });
+    const out = await run(
+      Effect.gen(function* () {
+        const memo = yield* Memo;
+        const get = noted(memo.get("k", Number.POSITIVE_INFINITY, load));
+        yield* get;
+        yield* TestClock.adjust(120_000);
+        return yield* get;
+      }),
+    );
+    expect(out).toEqual(["once", [NOTE.reason]]);
+    expect(runs).toBe(1);
+  });
+
   test("a waiter with more time than the first one is not cut by the first one's deadline", async () => {
     let loads = 0;
     // like an upstream attempt: it gets the time budget in force when it starts
