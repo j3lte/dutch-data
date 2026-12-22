@@ -1,7 +1,7 @@
 {
   "name": "dutch-data",
   "version": "0.7.0",
-  "description": "Query Dutch public data from Claude Code: CBS StatLine statistics, Politie crime data, Tweede Kamer (parliament), Rechtspraak (court rulings), wetten (laws in force), Rijkswaterstaat (water, road accidents), NDW (road traffic now), RDW (vehicles by kenteken, APK, parking), PDOK (addresses, buildings, parcels), Luchtmeetnet (air quality), KNMI (weather history), TenderNed (public tenders), Officiële bekendmakingen (Gemeenteblad, Staatscourant, permits), Raadsinformatie (council documents, moties), Algoritmeregister (government algorithms), Rijksfinanciën (rijksbegroting, subsidies), Woo documents (open.overheid.nl) and data.overheid.nl",
+  "description": "Query Dutch public data from Claude Code: CBS StatLine statistics, Politie crime data, Tweede Kamer (parliament), Rechtspraak (court rulings), wetten (laws in force), Rijkswaterstaat (water, road accidents), NDW (road traffic now), RDW (vehicles by kenteken, APK, parking), PDOK (addresses, buildings, parcels), Luchtmeetnet (air quality), KNMI (weather history), TenderNed (public tenders), Officiële bekendmakingen (Gemeenteblad, Staatscourant, permits), Raadsinformatie (council documents, moties), Algoritmeregister (government algorithms), Rijksfinanciën (rijksbegroting, subsidies), Woo documents (open.overheid.nl), DUO education (schools, exam results, students) and data.overheid.nl",
   "author": {
     "name": "Jelte Lagendijk",
     "url": "https://github.com/j3lte"
@@ -29,6 +29,8 @@
     "rijksfinancien",
     "rijksbegroting",
     "woo",
+    "duo",
+    "onderwijs",
     "gemeenteblad",
     "raadsinformatie",
     "algoritmeregister",
@@ -55,7 +57,7 @@
     "sources": {
       "type": "string",
       "title": "Sources",
-      "description": "Comma-separated sources to load (cbs, politie, tk, rechtspraak, wetten, rws, ndw, rdw, pdok, lucht, knmi, tenderned, bekendmakingen, raad, algoritmes, rijksfin, woo, overheid); empty = all. Fewer sources = fewer tool definitions in every prompt",
+      "description": "Comma-separated sources to load (cbs, politie, tk, rechtspraak, wetten, rws, ndw, rdw, pdok, lucht, knmi, tenderned, bekendmakingen, raad, algoritmes, rijksfin, woo, duo, overheid); empty = all. Fewer sources = fewer tool definitions in every prompt",
       "default": ""
     },
     "rdw_app_token": {
