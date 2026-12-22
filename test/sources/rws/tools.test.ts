@@ -309,6 +309,12 @@ describe("rws_accident_count", () => {
     expect(r.aantal).toBe(0);
     expect(String(r.let)).toContain("official");
   });
+  test("zero hits with a street name: the note covers the street, also grouped and in the list", async () => {
+    for (const [name, input] of [["rws_accident_count", {}], ["rws_accident_count", { groepeerOp: "jaar" }], ["rws_accidents", { limit: 5 }]] as const) {
+      const r = await call(name, { straatnaam: "Nergensweg", ...input }, bron(() => 0, []));
+      expect(String(r.let)).toContain("straatnaam 'Nergensweg'");
+    }
+  });
   test("a year outside 2022-2024 is refused by the schema", async () => {
     expect(await fails("rws_accident_count", { jaar: 2021 }, bron(() => 1))).toBeInstanceOf(Schema.SchemaError);
   });

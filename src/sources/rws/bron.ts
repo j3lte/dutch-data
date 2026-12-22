@@ -46,7 +46,8 @@ function eq(field: string, v: string | undefined): string[] {
 function like(v: string | undefined): string[] {
   if (v === undefined) return [];
   if (WILDCARD.test(v)) throw inputError("straatnaam may not contain % or _", "Give a plain part of the street name, e.g. 'Rijksweg' or 'Catharijnesingel'.");
-  return [`straatnaam LIKE ${sqlString(`%${v}%`)}`];
+  // ILIKE: names are stored as 'Catharijnesingel', and LIKE is case-sensitive (probed 2026-12-22)
+  return [`straatnaam ILIKE ${sqlString(`%${v}%`)}`];
 }
 
 function kom(v: boolean | undefined): string[] {

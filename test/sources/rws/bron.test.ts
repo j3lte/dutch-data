@@ -25,7 +25,7 @@ describe("cqlFor", () => {
     expect(cqlFor({ bebouwdeKom: false })).toBe("bebouwde_kom = 'Buiten'");
   });
   test("straatnaam is a contains match; % and _ are refused", () => {
-    expect(cqlFor({ straatnaam: "Rijksweg" })).toBe("straatnaam LIKE '%Rijksweg%'");
+    expect(cqlFor({ straatnaam: "Rijksweg" })).toBe("straatnaam ILIKE '%Rijksweg%'");
     expect(thrown(() => cqlFor({ straatnaam: "A_2" })).message).toContain("straatnaam");
     expect(() => cqlFor({ straatnaam: "100%" })).toThrow(ToolInputError);
   });

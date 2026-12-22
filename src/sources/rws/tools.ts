@@ -83,7 +83,7 @@ const accidentFilter = {
   gemeente: optStr("Gemeente, e.g. 'Utrecht', 'Den Haag'.", { trim: true, min: 2 }),
   provincie: optOneOf("Provincie.", GROUP_VALUES.provincie),
   wegbeheerder: optOneOf("Road authority (Rijk = national roads).", GROUP_VALUES.wegbeheerder),
-  straatnaam: optStr("Part of the street name, e.g. 'Rijksweg 27'.", { trim: true, min: 2 }),
+  straatnaam: optStr("Part of the street name, any case, e.g. 'Rijksweg 27'.", { trim: true, min: 2 }),
   afloop: optOneOf("Outcome: dodelijk fatal, letsel injury, ums damage only.", GROUP_VALUES.afloop),
   aard: optOneOf("Kind of accident.", GROUP_VALUES.aard),
   bebouwdeKom: optBool("Inside (true) or outside the built-up area."),
