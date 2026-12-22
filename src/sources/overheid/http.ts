@@ -5,10 +5,11 @@
  * public host (the CKAN API, RDW Socrata) may skip the check. Caller-supplied URLs, catalog resource URLs and links
  * taken from upstream responses (OGC `next`) are never trusted.
  */
-import { Effect } from "effect";
+import { Effect, Option, Ref } from "effect";
 import type { Scope } from "effect";
 import type { HttpClientResponse } from "effect/http";
 import { Cache } from "../../core/cache/cache.ts";
+import { StaleNotes, type StaleNote } from "../../core/cache/stale.ts";
 import { type SourceUnavailable, UpstreamError } from "../../core/errors.ts";
 import type { ThrottleSpec } from "../../core/http/throttle.ts";
 import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
@@ -170,6 +171,28 @@ export const cachedFor = Effect.fn("overheid.cachedFor")(function* <A, E, R>(kin
   const cache = yield* Cache;
   return yield* cache.cached({ source: SOURCE, key: cacheKey(kind, url), ttlSeconds: ttl, ...(staleSeconds === undefined ? {} : { staleSeconds }), ...(valid ? { valid } : {}) }, fetch);
 });
+
+/** A value built from a stored copy that stood in for a failed fetch. Never stored, so never read back. */
+type Answer<A> = A & { verouderd?: true };
+
+/**
+ * Run `fetch`, marking its value when anything inside it was answered stale; the stale notes go on to the caller.
+ */
+const markStale = Effect.fn("overheid.markStale")(function* <A extends object, E, R>(fetch: Effect.Effect<A, E, R>): Effect.fn.Return<Answer<A>, E, R> {
+  const outer = yield* Effect.serviceOption(StaleNotes);
+  const mine = yield* Ref.make<StaleNote[]>([]);
+  const forward = Option.isNone(outer) ? Effect.void : Effect.flatMap(Ref.get(mine), (notes) => Ref.update(outer.value, (all) => [...all, ...notes]));
+  const value = yield* fetch.pipe(Effect.provideService(StaleNotes, mine), Effect.ensuring(forward));
+  return (yield* Ref.get(mine)).length ? { ...value, verouderd: true } : value;
+});
+
+/**
+ * cachedFor for a value derived from other cached fetches: one built from stale data is answered but not stored, or
+ * later calls would get it as fresh, without the note.
+ */
+export function cachedDerived<A extends object, E, R>(kind: string, url: string, ttl: number, fetch: Effect.Effect<A, E, R>, staleSeconds?: number): Effect.Effect<A, E | UpstreamError, R | Cache> {
+  return cachedFor<Answer<A>, E, R>(kind, url, ttl, markStale(fetch), staleSeconds, (v) => !v.verouderd);
+}
 
 /** JSON with object keys sorted at every level: equal values give equal text (a cache key part). */
 export function canonical(value: unknown): string {

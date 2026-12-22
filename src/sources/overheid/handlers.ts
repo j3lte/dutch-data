@@ -11,7 +11,7 @@ import type { ToolFailure } from "../../core/tool.ts";
 import { classify, type CkanPackage } from "./access.ts";
 import { BRON_BY_ID, BRONNEN } from "./bronnen.ts";
 import { ckan, MAX_ROWS, search, SITE, toHit, type Filters, type PackageSearch, type SearchResult } from "./catalog.ts";
-import { cachedFor, canonical, type Capped, DAY, HOUR, open, readCapped, requestSpec, SOURCE } from "./http.ts";
+import { cachedDerived, canonical, type Capped, DAY, HOUR, open, readCapped, requestSpec, SOURCE } from "./http.ts";
 import { datasetId, isQueryable, query, QUERYABLE, resolveTarget, runQuery, schema, type Target } from "./query.ts";
 import { advise, bronVoor, bronView, hitView, nietOpen, rank, route } from "./routing.ts";
 import { boundJson, boundRows, MAX_OUTPUT_BYTES, uniformRows, type Cut } from "../../lib/output.ts";
@@ -320,7 +320,7 @@ const areaCount = Effect.fn("overheid.areaCount")(function* (t: Target, spec: Sp
     const total = r.meer ? { totaalMinimaal: inside.length } : { totaal: inside.length };
     return { request: r.request, ...total, rijen: [], ...(r.laag ? { laag: r.laag } : {}), ...notesOf(notes) };
   });
-  return yield* cachedFor(`area-count-${t.type}`, canonical([t.endpoint, asked, areaLabel(area)]), HOUR, count);
+  return yield* cachedDerived(`area-count-${t.type}`, canonical([t.endpoint, asked, areaLabel(area)]), HOUR, count);
 });
 
 /**

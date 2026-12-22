@@ -11,7 +11,7 @@ import { classify, type CkanPackage, type CkanResource, type Toegang } from "./a
 import { arcgis, arcgisSchema } from "./arcgis.ts";
 import { ckan } from "./catalog.ts";
 import { csv, csvSchema } from "./csv.ts";
-import { cachedFor, canonical, DAY, HOUR } from "./http.ts";
+import { cachedDerived, canonical, DAY, HOUR } from "./http.ts";
 import { ogc, ogcSchema } from "./ogc.ts";
 import { socrata, socrataSchema } from "./socrata.ts";
 import { GROUPS_CUT, notesOf, type Result, type Row, type Spec } from "./spec.ts";
@@ -148,7 +148,7 @@ export function query(type: string, endpoint: string, s: Spec): Query {
 
 function cachedQuery(type: string, endpoint: string, s: Spec): Query {
   const ttl = s.count || s.group || s.agg ? AGGREGATE_TTL : ROWS_TTL;
-  return cachedFor(`query-${type}`, canonical([endpoint, s]), ttl, runQuery(type, endpoint, s), ttl + STALE_GRACE);
+  return cachedDerived(`query-${type}`, canonical([endpoint, s]), ttl, runQuery(type, endpoint, s), ttl + STALE_GRACE);
 }
 
 /**
