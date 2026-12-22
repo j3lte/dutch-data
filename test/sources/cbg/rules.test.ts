@@ -22,11 +22,11 @@ const TELLING: Readonly<Record<string, RegExp>> = {
   gluten: /TARWE|WHEAT|GERST|BARLEY|\bROGGE\b|GLUTEN|TRITIC|CARAMEL/,
   lactose: /LACT|MELKSUIKER/,
   melk: /\bMELK|MILK|CASE[IÏ]|LACT|\bLAC\b|WHEY|\bWEI-/,
-  soja: /SOJA|SOYA|\bSOY\b|TOCOFER|TOCOPHER/,
-  ei: /\bEI\b|\bEGG|KIPPEN|CHICKEN|OVALB|INFLUENZAVACCIN|ACHTIGE STAM/,
-  pinda: /ARACH|PINDA|PEANUT/,
-  sesam: /SESAM/,
-  noten: /AMANDEL|ALMOND|HAZEL|ANACARD|CASHEW|WALNOOT|KOKOS|\bCOCO|COCAMI|COCOAAT|COCOYL/,
+  soja: /SOJA|SOYA|\bSOY\b|TOCOFER|TOCOPHER|GLYCERO-3-(PHOSPHO|FOSF)|COLFOSCERIL|^GLYCERYL|^GLYCEROL(MONO|DI)/,
+  ei: /GLYCERO-3-(PHOSPHO|FOSF)|COLFOSCERIL|\bEI\b|\bEGG|KIPPEN|CHICKEN|OVALB|INFLUENZAVACCIN|ACHTIGE STAM/,
+  pinda: /ARACH|PINDA|PEANUT|^GLYCERYL|^GLYCEROL(MONO|DI)/,
+  sesam: /SESAM|^GLYCERYL|^GLYCEROL(MONO|DI)/,
+  noten: /^GLYCERYL|^GLYCEROL(MONO|DI)|MIDDELLANGE|TRICAPRIL|AMANDEL|ALMOND|HAZEL|ANACARD|CASHEW|WALNOOT|KOKOS|\bCOCO|COCAMI|COCOAAT|COCOYL/,
   vis: /\bVIS|FISH|IECORIS|ZALM|SALMON\b|OMEGA-3|PROTAMINE/,
   gelatine: /GELATIN/,
   varkensgelatine: /GELATIN.*VARKEN/,
@@ -57,30 +57,46 @@ const TELLING: Readonly<Record<string, RegExp>> = {
 /** Names with a telling part that do not hold the ingredient, per ingredient, with the reason. */
 const EXCEPT: Readonly<Record<string, readonly (readonly [RegExp, string])[]>> = {
   gluten: [[/NOT FROM WHEAT/, "says it is not from wheat"]],
-  lactose: [[/LACTAAT|LACTATE|LACTYL|MELKZUUR|LACTICUM|LACTIDE/, "lactic acid, its salts and polymers, not milk sugar"], [/LACTROMETAMOL/, "ketorolac trometamol"], [/LACTOBACILL/, "a bacterium, unclear only as a substance"], [/LACTON|PROLACTIN|GALACTOSIDASE|LACTAM/, "another compound"]],
-  melk: [[/LACTAAT|LACTATE|LACTYL|MELKZUUR|LACTICUM|LACTIDE/, "lactic acid, its salts and polymers"], [/LACTROMETAMOL/, "ketorolac trometamol"], [/LACTOBACILL/, "a bacterium, unclear only as a substance"], [/LACTON|PROLACTIN|GALACTOSIDASE|LACTAM|GALACTOSE\b/, "another compound"]],
-  noten: [[/COCARBOXYLASE|COCAÏNE|\?/, "not coconut"]],
-  vis: [[/VISC(UM|O)|VISNAGA|VISMODEGIB/, "a plant or another compound"], [/VARKEN/, "pork"]],
-  sulfiet: [[/METHYLSULF|THIOSULFONAAT/, "another compound"]],
+  lactose: [[/LACTAAT|LACTYL|LACTICUM|LACTIDE/, "lactic acid, its salts and polymers, not milk sugar"], [/LACTROMETAMOL/, "ketorolac trometamol"], [/LACTON|LACTAM/, "another compound"]],
+  melk: [[/LACTAAT|LACTYL|MELKZUUR|LACTICUM|LACTIDE/, "lactic acid, its salts and polymers"], [/LACTROMETAMOL/, "ketorolac trometamol"], [/LACTON|LACTAM/, "another compound"]],
+  vis: [[/VISCUM|VISCOSE|VISNAGA|VISMODEGIB/, "a plant or another compound"]],
   gelatine: [[/PREGELATIN/, "pregelatinised starch holds no gelatin"]],
   benzoaat: [[/HYDROXYBENZOAAT/, "a paraben, asked under parabenen"]],
   sorbinezuur: [[/POLYSORBAAT|ADSORBATE/, "a sorbitan ester or an adsorbate"]],
   azokleurstoffen: [[/MESALAZINE/, "has no azo bond"]],
   propyleenglycol: [[/DIPROPYLEENGLYCOL/, "another compound"]],
-  sorbitol: [[/ISOMALTULOSE|DERISOMALTOSE/, "sugars without sorbitol"]],
-  suiker: [[/GLUCOSE \(18F\)|FLUDEOXY|FRUCTOSE VRIJ|SUIKERVRIJ/, "no sugar in it"]],
+  sorbitol: [[/ISOMALTULOSE/, "a sugar without sorbitol"]],
+  suiker: [[/GLUCOSE \(18F\)|FLUDEOXY|FRUCTOSE VRIJ/, "no sugar in it"]],
   glucose: [[/GLUCOSE \(18F\)|FLUDEOXY/, "a tracer, not sugar"]],
-  fructose: [[/FRUCTOSE VRIJ/, "says it is free of fructose"], [/DERISOMALTOSE/, "a glucose chain"]],
+  fructose: [[/FRUCTOSE VRIJ/, "says it is free of fructose"]],
   fenylalanine: [[/PREGELATIN/, "pregelatinised starch holds no gelatin"]],
   alcohol: [[/ETHANOLAMINE|ETHANOLSULF/, "another compound"], [/TINCTORIA/, "a species name"]],
-  galactose: [],
+  soja: [[/TOCOFEROL, DL-/, "synthetic vitamin E"], [/RICIN/, "a castor oil ester: the plant is named"]],
+  pinda: [[/RICIN/, "a castor oil ester: the plant is named"]],
+  sesam: [[/RICIN/, "a castor oil ester: the plant is named"]],
+  noten: [[/RICIN/, "a castor oil ester: the plant is named"]],
 };
+
+/** An exception, or a part of one, that excuses no name is a gap waiting for a new name. */
+const unused = () =>
+  Object.entries(EXCEPT).flatMap(([term, list]) =>
+    list.flatMap(([rx]) =>
+      rx.source
+        .split("|")
+        .filter((part) => !NAMES.some((n) => new RegExp(part).test(n.toUpperCase()) && (TELLING[term] as RegExp).test(n.toUpperCase()) && of(term, n) === "no"))
+        .map((part) => `${term}: ${part}`),
+    ),
+  );
 
 const excepted = (term: string, name: string) => (EXCEPT[term] ?? []).some(([rx]) => rx.test(name));
 
 describe("rules over every assessed name", () => {
   test("every ingredient has its telling parts", () => {
     expect(Object.keys(TELLING).sort()).toEqual([...SUPPORTED].sort());
+  });
+
+  test("every exception excuses a name", () => {
+    expect(unused()).toEqual([]);
   });
 
   test.each(Object.keys(TELLING))("%s: no name with a telling part is 'not listed'", (term) => {
@@ -151,7 +167,6 @@ const FOUND: readonly (readonly [number, string, string, string[], Role?])[] = [
   [16, "unclear", "PHOSPHATIDYLGLYCEROL (RI)", ["ei", "soja"]],
   [16, "unclear", "HARD VET", ["soja", "pinda", "sesam", "noten"]],
   [16, "unclear", "MONO- EN DIGLYCERIDEN VAN VETZUREN (E 471)", ["soja", "pinda"]],
-  [16, "unclear", "TOCOFEROL, DL-ALFA ACETAAT", ["soja"]],
   [16, "unclear", "COCOBETAINE", ["noten"]],
   [16, "no", "MAGNESIUMSTEARAAT (E 470b)", ["soja", "pinda", "noten"]],
   [17, "unclear", "ARLACEL 165", ["parabenen"]],
@@ -194,50 +209,13 @@ describe("gelatine of one animal", () => {
   });
 });
 
-/** How many names each ingredient holds and doubts, so that a name cannot drop out of the table unseen. */
-describe("the size of the table", () => {
-  test("entries per ingredient", () => {
-    const sizes = INGREDIENTS.map((i) => {
-      const unclear = new Set((i.unclear ?? []).flatMap(([, names]) => names));
-      return `${i.namen[0]} ${new Set(i.has).size} ${unclear.size}`;
-    });
-    expect(sizes).toMatchInlineSnapshot(`
-      [
-        "gluten 1 27",
-        "lactose 4 39",
-        "melk 8 35",
-        "soja 14 56",
-        "ei 5 12",
-        "pinda 2 36",
-        "sesam 1 35",
-        "noten 2 45",
-        "vis 6 18",
-        "varkensgelatine 1 7",
-        "rundergelatine 0 7",
-        "gelatine 7 3",
-        "lanoline 4 3",
-        "parabenen 8 0",
-        "sulfiet 6 7",
-        "benzoaat 4 12",
-        "benzylalcohol 1 3",
-        "benzalkonium 4 3",
-        "sorbinezuur 2 3",
-        "propyleenglycol 7 1",
-        "alcohol 12 7",
-        "azokleurstoffen 15 3",
-        "aspartaam 1 0",
-        "saccharine 2 0",
-        "fenylalanine 2 31",
-        "suiker 18 36",
-        "saccharose 4 13",
-        "glucose 19 74",
-        "fructose 22 14",
-        "galactose 6 37",
-        "sorbitol 8 6",
-        "ricinusolie 10 6",
-        "titaandioxide 3 3",
-      ]
-    `);
+/** The names of every ingredient, so that a name cannot drop out of the table, or change places, unseen. */
+describe("the table", () => {
+  test("names per ingredient", () => {
+    for (const i of INGREDIENTS) {
+      const unclear = (i.unclear ?? []).flatMap(([, names]) => names);
+      expect({ has: [...new Set(i.has)].sort(), unclear: [...new Set(unclear)].sort() }).toMatchSnapshot(i.namen[0] as string);
+    }
   });
 });
 
@@ -249,5 +227,34 @@ describe("finding 25: influenza vaccines and egg", () => {
     const haemophilus = NAMES.filter((n) => n.includes("HAEMOPHILUS"));
     expect(haemophilus.length).toBeGreaterThan(0);
     for (const name of haemophilus) expect([name, classify(egg, name, "stof")]).not.toEqual([name, why]);
+  });
+});
+
+/** Third review: names the second round left wrong. */
+const THIRD: readonly (readonly [number, string, string, string[]])[] = [
+  [3, "unclear", "1,2-DISTEAROYL-SN-GLYCERO-3-PHOSPHOCHOLINE", ["ei", "soja"]],
+  [3, "unclear", "COLFOSCERILPALMITAAT", ["ei", "soja"]],
+  [3, "unclear", "COLFOSCERILSTEARAAT", ["ei", "soja"]],
+  [3, "unclear", "1,2-DIPALMITOYL-SN-GLYCERO-3-FOSFAATNATRIUM", ["ei", "soja"]],
+  [3, "unclear", "GLYCERYL BEHENATE (E 471) (RI)", ["pinda", "soja", "sesam", "noten"]],
+  [3, "unclear", "GLYCERYL STEARATE (RI)", ["pinda"]],
+  [3, "unclear", "GLYCERYLMONOSTEARAAT, ZELF-EMULGEREND", ["pinda"]],
+  [3, "unclear", "GLYCERYLDIOLEAAT", ["pinda"]],
+  [3, "unclear", "GLYCERYLMONO-OLEAAT", ["pinda"]],
+  [3, "unclear", "POLYGLYCERYL-3 OLEAAT (E 475)", ["pinda"]],
+  [7, "no", "TOCOFEROL, DL-ALFA (E 307)", ["soja"]],
+  [7, "no", "TOCOFEROL, DL-ALFA ACETAAT", ["soja"]],
+  [7, "unclear", "TOCOFEROL, D-ALFA (E 307)", ["soja"]],
+  [8, "unclear", "TRIGLYCERIDEN MIDDELLANGE KETEN", ["noten"]],
+  [8, "no", "TRIGLYCERIDEN MIDDELLANGE KETEN", ["soja", "pinda", "sesam"]],
+  [8, "no", "TRICAPRILIN", ["soja", "pinda", "sesam"]],
+  [8, "no", "CAPRYL, CAPROYL, CAPRINEZURE MONO, DI, TRIGLYCERIDES", ["soja", "pinda", "sesam"]],
+  [9, "unclear", "IJZER DERISOMALTOSE", ["sorbitol", "fructose"]],
+];
+
+describe("the names of the third review", () => {
+  test.each(THIRD)("finding %d: %s %s", (_n, cls, name, terms) => {
+    expect(NAMES).toContain(name);
+    expect(Object.fromEntries(terms.map((t) => [t, of(t, name)]))).toEqual(Object.fromEntries(terms.map((t) => [t, cls])));
   });
 });

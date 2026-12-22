@@ -22,8 +22,9 @@
  * metals, salts and minerals.
  *
  * Fats. An oil, fat, wax ester or glyceride whose source the name does not give may come from soya, peanut, sesame or a
- * nut: unclear for all four. A phospholipid of unnamed source may come from soya or egg. A tocopherol of any form may
- * come from soya oil. A name saying coconut is unclear for nuts. A defined derivative of one fatty acid or fatty alcohol
+ * nut: unclear for all four. A medium-chain triglyceride is made from coconut or palm kernel oil: unclear for nuts
+ * only. A phospholipid of unnamed source may come from soya or egg. A tocopherol may come from soya oil, except the
+ * DL forms, which are synthetic. A name saying coconut is unclear for nuts. A defined derivative of one fatty acid or fatty alcohol
  * (a stearate, palmitate, laurate, lauryl sulphate, polysorbate) is not listed.
  */
 
@@ -77,7 +78,6 @@ const LECITHIN = "LECITHINE (E 322)";
 const UNNAMED_GLYCERIDES = [
   "AZIJNZUURESTERS VAN MONO- EN DIGLYCERIDEN VAN VETZUREN (E 472a)",
   "BIS-DIGLYCEROLPOLYACYLADIPINAAT-2",
-  "CAPRYL, CAPROYL, CAPRINEZURE MONO, DI, TRIGLYCERIDES",
   "CAPRYLOCAPROYLMACROGOLGLYCERIDEN",
   "CITROENZUURESTERS VAN MONO- EN DIGLYCERIDEN VAN VETZUREN (E 472c)",
   "GLYCEROL MONOCAPRILAAT, TYPE I",
@@ -90,6 +90,12 @@ const UNNAMED_GLYCERIDES = [
   "GLYCEROLMONOSTEARAAT 40-55 (E 471)",
   "GLYCEROLPALMITOSTEARAAT",
   "GLYCEROLSTEARAAT",
+  "GLYCERYL BEHENATE (E 471) (RI)",
+  "GLYCERYL STEARATE (RI)",
+  "GLYCERYLDIOLEAAT",
+  "GLYCERYLMONO-OLEAAT",
+  "GLYCERYLMONOSTEARAAT, ZELF-EMULGEREND",
+  "POLYGLYCERYL-3 OLEAAT (E 475)",
   "HARD VET",
   "LAUROYLMACROGOLGLYCERIDEN",
   "MACROGOL 20 GLYCEROL MONOSTEARAAT",
@@ -102,8 +108,6 @@ const UNNAMED_GLYCERIDES = [
   "MONOGLYCERIDEN, GEDIACETYLEERD",
   "OLEOYL MACROGOLGLYCERIDES",
   "STEAROYLMACROGOLGLYCERIDEN",
-  "TRICAPRILIN",
-  "TRIGLYCERIDEN MIDDELLANGE KETEN",
 ];
 /** Oils, fats and glycerides whose plant or animal the name does not give. */
 const UNNAMED_FAT = [...PLANT_OIL, ...UNNAMED_GLYCERIDES];
@@ -114,6 +118,10 @@ const COCONUT = [
   "COCOYLCAPRYLOCAPRAAT",
   "KOKOSNOOTOLIE, GERAFFINEERD",
   "MACROGOLGLYCEROLCOCOAAT",
+  // medium-chain triglycerides
+  "CAPRYL, CAPROYL, CAPRINEZURE MONO, DI, TRIGLYCERIDES",
+  "TRICAPRILIN",
+  "TRIGLYCERIDEN MIDDELLANGE KETEN",
   "TRIGLYCERID OF COCONUT (IN)",
 ];
 const TOCOPHEROLS = [
@@ -122,8 +130,6 @@ const TOCOPHEROLS = [
   "TOCOFEROL, D-ALFA (E 307)",
   "TOCOFEROL, D-ALFA ACETAAT",
   "TOCOFEROL, D-ALFA WATERSTOFSUCCINAAT",
-  "TOCOFEROL, DL-ALFA (E 307)",
-  "TOCOFEROL, DL-ALFA ACETAAT",
   "TOCOFERSOLAN",
   "TOCOPHEROLUM (HO)",
 ];
@@ -139,6 +145,11 @@ const PHOSPHOLIPIDS = [
   "N-(METHOXYPOLYETHYLEENGLYCOL 5000 CARBAMOYL)-1,2-DIPALMITOYL-SN-GLYCERO-3-PHOSPHATIDYLETHANOLAMINENATRIUM",
   "PALMITOYL-OLEOLYLFOSFATIDYLCHOLINE (RI)",
   "PHOSPHATIDYLGLYCEROL (RI)",
+  "1,2-DIPALMITOYL-SN-GLYCERO-3-FOSFAATNATRIUM",
+  "1,2-DISTEAROYL-SN-GLYCERO-3-PHOSPHOCHOLINE",
+  "COLFOSCERILPALMITAAT",
+  "COLFOSCERILSTEARAAT",
+  "N-(CARBONYL-METHOXYPOLYETHYLEENGLYCOL 2000)-1,2-DISTEAROYL-SN-GLYCERO-3-PHOSPHOETHANOLAMINE NATRIUM",
 ];
 const ALBUMINS = [
   "ALBUMINE, HUMAAN",
@@ -533,6 +544,7 @@ export const INGREDIENTS: readonly Ingredient[] = [
       ["a sucrose compound or formulation", SUCROSE_COMPLEXES],
       ["a juice, syrup or caramel holds sugar in an amount not given", [...JUICE, ...CARAMEL]],
       [DERIVED, [...SUGAR_ESTERS, "POLYDEXTROSE (E 1200)", "POLYOXYETHYLEEN (40) SORBITOLSEPTAOLEAAT"]],
+      ["an iron sugar complex that ends in sorbitol", ["IJZER DERISOMALTOSE"]],
     ],
   },
   {
@@ -546,7 +558,7 @@ export const INGREDIENTS: readonly Ingredient[] = [
   {
     namen: ["sorbitol", "e420"],
     has: SORBITOLS,
-    unclear: [["a sugar alcohol or polymer that gives or holds sorbitol", [...SUGAR_ALCOHOLS, LACTITOL, "POLYDEXTROSE (E 1200)", "POLYOXYETHYLEEN (40) SORBITOLSEPTAOLEAAT"]]],
+    unclear: [["a sugar alcohol or polymer that gives or holds sorbitol", [...SUGAR_ALCOHOLS, LACTITOL, "POLYDEXTROSE (E 1200)", "POLYOXYETHYLEEN (40) SORBITOLSEPTAOLEAAT", "IJZER DERISOMALTOSE"]]],
   },
   {
     namen: ["ricinusolie", "wonderolie", "castorolie", "castor oil"],
