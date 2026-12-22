@@ -48,8 +48,10 @@ const INLINE_SLOT = /\ben\s+gaat\s+over\s+tot\s+de\s+orde\b/i;
 /** A line after which a new sentence may start; a comma is where visual lines wrap, so it does not count. */
 const CLAUSE_END = /[;.:]$/;
 /** Openers that no wrapped line starts with by chance: they open a clause whatever precedes them. */
-const STRONG =
-  /^(constaterende\b|overwegende\b|(verzoekt|roept|draagt)\s+(\S+\s+){0,2}?(de\s+(regering|staatssecretaris|minister)|het\s+presidium)\b|(roept|draagt)\b.*\bop\b|spreekt\b.*\buit\b)/i;
+const ALWAYS = /^(constaterende|overwegende)\b/i;
+/** A dictum opener naming who is addressed, or the Kamer speaking: after a comma it opens a clause inside a sentence. */
+const ADDRESSED =
+  /^((verzoekt|vraagt|roept|draagt)\s+(\S+\s+){0,2}?(de\s+(regering|staatssecretaris(sen)?|ministers?|bewinds(persoon|personen|lieden)|kamer|voorzitter)|het\s+(kabinet|presidium))\b|spreekt\s+(als\s+haar\s+(mening|oordeel)|haar\b|zich\s+uit\b|uit\b))/i;
 /** Page footer of a Kamerstuk PDF: it can fall in the middle of a clause. */
 const FOOTER = /^(kst-\d[\w-]*$|ISSN\s+\d|[’']s-Gravenhage\s+\d{4}|Tweede Kamer, vergaderjaar\s+\d{4})/;
 const PAGE_NUMBER = /^\d{1,3}$/;
@@ -86,25 +88,27 @@ function beforeSlot(lines: readonly string[], i: number): string | undefined {
 
 /**
  * The clause line `l` opens. In PDF text "vraagt", "stelt" and "van mening" also start wrapped lines, so inside a
- * clause they open one only after its end; an XML paragraph is a whole line.
+ * sentence they open none; only an addressed dictum after a comma does. An XML paragraph is a whole line.
  */
-function opener(l: string, midSentence: boolean): Clause | undefined {
+function opener(l: string, previous: string | undefined): Clause | undefined {
   const kind = l ? opens(l) : undefined;
-  return kind && midSentence && !STRONG.test(l) ? undefined : kind;
+  if (!kind || previous === undefined || ALWAYS.test(l)) return kind;
+  return previous.endsWith(",") && ADDRESSED.test(l) ? kind : undefined;
 }
 
 /** Whole clauses up to the closing formula; undefined without it. */
 function wholeClauses(lines: readonly string[], visualLines: boolean): [Clause, string][] | undefined {
   const out: [Clause, string[]][] = [];
-  let ended = true;
+  /** The line before, when the sentence runs on from it. */
+  let open: string | undefined;
   for (let i = 0; i < lines.length; i++) {
     const head = beforeSlot(lines, i);
     const l = head ?? (lines[i] as string);
-    const kind = opener(l, visualLines && out.length > 0 && !ended);
+    const kind = opener(l, visualLines && out.length > 0 ? open : undefined);
     if (kind) out.push([kind, [l]]);
     else if (l) out.at(-1)?.[1].push(l);
     if (head !== undefined) return out.map(([k, parts]) => [k, parts.join(" ")]);
-    ended = !l || CLAUSE_END.test(l);
+    open = !l || CLAUSE_END.test(l) ? undefined : l;
   }
   return undefined;
 }

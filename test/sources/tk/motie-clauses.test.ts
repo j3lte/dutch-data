@@ -30,3 +30,36 @@ describe("motieParts clause ends", () => {
     expect(motieParts(page, [], true)?.constaterende).toEqual(["constaterende dat de richtlijnen verplichten tot bescherming;"]);
   });
 });
+
+describe("motieParts dictum openers inside a sentence (PDF lines)", () => {
+  const motie = (body: string) => motieParts(`${body}\nen gaat over tot de orde van de dag.`, [], true);
+
+  test.each([
+    "overwegende dat de stikstofuitstoot sterk\ndraagt bij aan de druk op de natuur;",
+    "constaterende dat de Kamer een motie aannam die\nverzoekt de regering de norm te halen;",
+    "overwegende dat het besluit veel\nroept vragen op bij gemeenten;",
+    "overwegende dat de minister in de brief\nspreekt over uitstel en het verdrag uit 1951;",
+    "overwegende dat de minister, anders dan in de brief,\nspreekt over uitstel en het verdrag uit 1951;",
+  ])("a wrapped line stays in its clause: %j", (body) => {
+    const r = motie(body);
+    expect(r?.dictum).toEqual([]);
+    expect([...(r?.constaterende ?? []), ...(r?.overwegende ?? [])]).toEqual([body.replace("\n", " ")]);
+  });
+
+  test.each([
+    "verzoekt de regering de norm te halen;",
+    "verzoekt het kabinet de norm te halen;",
+    "verzoekt de Voorzitter de norm te halen;",
+    "verzoekt de ministers de norm te halen;",
+    "verzoekt de bewindspersonen de norm te halen;",
+    "verzoekt de staatssecretarissen de norm te halen;",
+    "vraagt de regering de norm te halen;",
+    "roept het kabinet op de norm te halen;",
+    "spreekt als haar mening\nuit dat de norm gehaald moet worden;",
+    "spreekt uit dat de norm gehaald moet worden;",
+    "spreekt haar zorgen uit over de norm;",
+    "spreekt zich uit voor de norm;",
+  ])("after a comma the dictum opens: %j", (dictum) => {
+    expect(motie(`overwegende dat de uitstoot oploopt,\n${dictum}`)?.dictum).toEqual([dictum.replace("\n", " ")]);
+  });
+});
