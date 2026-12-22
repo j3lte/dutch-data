@@ -46,6 +46,7 @@ describe("lucht_stations", () => {
 
   test("bij: nearest first with afstandKm; limit cuts but totaal counts all matches", async () => {
     const r = await run({ bij: "Overschie", limit: 2 });
+    expect(r.bij).toMatchObject({ naam: expect.any(String) });
     expect(r.totaal).toBe(4); // NL10404 has no coordinates
     expect(r.stations.map((s) => s.nummer)).toEqual(["NL01491", "NL01493"]);
     expect(r.stations[0]?.afstandKm).toBeLessThan(1);
@@ -57,5 +58,12 @@ describe("lucht_stations", () => {
     const r = await run({}, () => new Response("down", { status: 404 }));
     expect(r.stations).toHaveLength(5);
     expect(r.notities?.[0]).toContain("unavailable");
+  });
+});
+
+describe("lucht_stations: a bij place that stands in", () => {
+  test("an answer that lacks a word of the question is flagged", async () => {
+    const r = await run({ bij: "Nergensweg Overschie" });
+    expect(r.bij).toMatchObject({ benadering: true });
   });
 });

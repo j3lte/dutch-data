@@ -83,6 +83,8 @@ Connect the server:
   `knmi_stations` lists what a station measures now; with `bij`, ask for what you need and the tool skips stations that lack it.
 - Closed stations (210 Valkenburg, 265 Soesterberg, 311 Hoofdplaat, 391 Arcen) have history only. A name like "Valkenburg"
   can match a closed station: use `bij` for a place.
+- With `bij` the answer names the place used (`plaats`); `benadering: true` means its name differs from the question (an
+  unknown or misspelled place): check it before you answer.
 
 ## Rain gauges (`knmi_rain`)
 

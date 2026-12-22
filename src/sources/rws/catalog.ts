@@ -27,6 +27,8 @@ export interface CatalogIndex {
   /** normalised name → its locations */
   byName: Map<string, RwsLocation[]>;
   keys: SearchKey[];
+  /** lower case grootheid code → the catalogue's spelling */
+  grootheden: Map<string, string>;
 }
 
 export interface Wanted {
@@ -100,18 +102,29 @@ export function indexOf(locations: readonly RwsLocation[]): CatalogIndex {
   const all = [...byCode.values()];
   const byName = new Map<string, RwsLocation[]>();
   const keys: SearchKey[] = [];
+  const grootheden = new Map<string, string>();
   for (const loc of all) {
+    // a handful per location
+    for (const g of loc.grootheden) {
+      const code = g.slice(g.indexOf(":") + 1);
+      grootheden.set(code.toLowerCase(), code);
+    }
     const name = normalise(loc.naam);
     const same = byName.get(name);
     if (same) same.push(loc);
     else byName.set(name, [loc]);
     keys.push({ loc, code: loc.code.toLowerCase(), tokens: name.split(" ") });
   }
-  return { byCode, all, byName, keys };
+  return { byCode, all, byName, keys, grootheden };
 }
 
 export function buildIndex(raw: unknown): CatalogIndex {
   return indexOf(parseLocations(raw));
+}
+
+/** `want` with the grootheid as the catalogue spells it ("wathte" is WATHTE): the DD-API matches case. */
+export function spelled(ix: CatalogIndex, want: Wanted): Wanted {
+  return { ...want, grootheid: ix.grootheden.get(want.grootheid.toLowerCase()) ?? want.grootheid };
 }
 
 function measures(l: RwsLocation, w: Wanted): boolean {
@@ -119,7 +132,8 @@ function measures(l: RwsLocation, w: Wanted): boolean {
 }
 
 function hasGrootheid(l: RwsLocation, grootheid: string): boolean {
-  return l.grootheden.some((g) => g.endsWith(`:${grootheid}`));
+  const suffix = `:${grootheid}`.toLowerCase();
+  return l.grootheden.some((g) => g.toLowerCase().endsWith(suffix));
 }
 
 /** Every query token is a prefix of a name token, or part of the code (a name has a handful of tokens). */

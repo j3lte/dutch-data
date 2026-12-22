@@ -61,8 +61,8 @@ const featuresTool = defineTool({
   description:
     "Lists panden, verblijfsobjecten, ligplaatsen, standplaatsen or percelen in a small area (PDOK): within straalM of an " +
     "address or point (bij; nearest first, afstandM to the outline) or in a bbox, filtered by bouwjaar, gebruiksdoel or " +
-    "minOppervlakte. Demolished or withdrawn BAG objects are left out. onvolledig = more exist than shown. No counts, no " +
-    "area names: use overheid_query (gebied, count, group).",
+    "minOppervlakte. Demolished or withdrawn BAG objects are left out. onvolledig = more exist than shown. No counts or " +
+    "area names: overheid_query (gebied; count may then be a lower bound, group is refused).",
   parameters: Schema.Struct({
     collectie: oneOf("What to list.", COLLECTION_IDS),
     bij: optStr("Centre: address with number ('Dam 1, Amsterdam'), 'lat,lon' or RD 'x,y'. Or bbox.", { trim: true, min: 2 }),

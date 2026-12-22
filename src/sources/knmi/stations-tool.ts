@@ -5,7 +5,7 @@ import type { SourceUnavailable, ToolInputError, UpstreamError } from "../../cor
 import type { Upstream } from "../../core/http/upstream.ts";
 import { fold } from "../../lib/closest.ts";
 import { inPoly, nearest } from "../../lib/geo.ts";
-import { locate, locateArea, type Area, type Loc } from "../shared/pdok.ts";
+import { approximate, locate, locateArea, type Area, type Loc } from "../shared/pdok.ts";
 import { dailyUrl, knmiToday } from "./client.ts";
 import { locateForGauge } from "./rain-place.ts";
 import { RAIN_STATIONS, type RainStation } from "./rain-stations.ts";
@@ -94,7 +94,7 @@ const gaugeList = Effect.fn("knmi.gauges")(function* (input: StationsInput): Eff
   const rows = orderedGauges(pool, place);
   const shown = rows.slice(0, input.limit ?? (place ? DEFAULT_NEAR : DEFAULT_GAUGES));
   return {
-    ...(place ? { plaats: place.naam } : {}),
+    ...(place ? { plaats: place.naam, ...approximate(place) } : {}),
     ...(area ? { gebied: area.naam } : {}),
     stations: shown,
     bron: GAUGE_PAGE,
@@ -119,7 +119,7 @@ const weatherList = Effect.fn("knmi.weatherStations")(function* (input: Stations
   const p = profilePeriod(yield* knmiToday());
   const notes = notesFor(pool, area, rows.length, shown.length);
   return {
-    ...(place ? { plaats: place.naam } : {}),
+    ...(place ? { plaats: place.naam, ...approximate(place) } : {}),
     ...(area ? { gebied: area.naam } : {}),
     stations: shown,
     // today's profile window: a stale fallback (cache key "stations-profile") may hold an older day's window, and the

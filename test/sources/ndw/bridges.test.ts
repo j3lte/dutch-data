@@ -99,6 +99,7 @@ describe("ndw_bridge_openings", () => {
 
   test("bij: within 15 km, nearest first", async () => {
     const r = await openings({ bij: "Haarlem" });
+    expect(r.bij).toMatchObject({ naam: expect.any(String) });
     expect(r.rows.map((b) => b.brug.ris)).toEqual(["NLHAA002020469800079"]);
     expect(r.rows[0]?.brug.afstandKm).toBe(0.9);
   });
@@ -146,5 +147,18 @@ describe("ndw_bridge_openings: url", () => {
     const none = await openings({ naam: "bestaatniet" });
     expect(none.aantal).toBe(0);
     expect(none.url).toBe("https://docs.ndw.nu/producten/situatieberichten-v3/planningsfeed-brugopeningen/");
+  });
+});
+
+describe("ndw_bridge_openings: an opening with an end time", () => {
+  const xml = withOpenings([opening("p1", "NLTEST1", "2026-12-18T15:30:00Z", "2026-12-18T15:50:00Z", 53.2, 6.5).replace("riskOf", "certain")]);
+  const test1 = async (now: number) => (await openings({ naam: "Verre" }, xml, now)).rows[0];
+
+  test("is open now while it runs", async () => {
+    expect(await test1(T0)).toMatchObject({ nuOpen: true });
+  });
+  test("is gone once the end has passed, and not open before the start", async () => {
+    expect(await test1(T0 + 3_600_000)).toBeUndefined();
+    expect(await test1(T0 - 3_600_000)).toMatchObject({ nuOpen: false });
   });
 });

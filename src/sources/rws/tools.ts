@@ -57,7 +57,7 @@ const waterSeriesTool = defineTool({
   title: "Rijkswaterstaat water series and forecasts",
   description:
     "Measured, forecast (verwachting) or tide (astronomisch) values of one location over a period, at most 93 days; long " +
-    "periods come as hourly or daily min/gem/max. samenvatting/boven/onder: stats and threshold exceedance over up to 366 " +
+    "periods come as hourly or daily min/gem/max (a direction: vector mean only). samenvatting/boven/onder: stats and threshold exceedance over up to 366 " +
     "days. Default: last 24 h measured, next 48 h otherwise. Latest only: rws_water_now.",
   parameters: Schema.Struct({
     locatie: str("Location name or code, e.g. 'Vlissingen'; a name matching several locations returns their codes.", { trim: true, min: 2 }),
@@ -83,7 +83,7 @@ const accidentFilter = {
   gemeente: optStr("Gemeente, e.g. 'Utrecht', 'Den Haag'.", { trim: true, min: 2 }),
   provincie: optOneOf("Provincie.", GROUP_VALUES.provincie),
   wegbeheerder: optOneOf("Road authority (Rijk = national roads).", GROUP_VALUES.wegbeheerder),
-  straatnaam: optStr("Part of the street name, e.g. 'Rijksweg 27'.", { trim: true, min: 2 }),
+  straatnaam: optStr("Part of the street name, any case, e.g. 'Rijksweg 27'.", { trim: true, min: 2 }),
   afloop: optOneOf("Outcome: dodelijk fatal, letsel injury, ums damage only.", GROUP_VALUES.afloop),
   aard: optOneOf("Kind of accident.", GROUP_VALUES.aard),
   bebouwdeKom: optBool("Inside (true) or outside the built-up area."),

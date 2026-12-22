@@ -112,3 +112,12 @@ describe("localDay", () => {
     expect(n).toBe(expected);
   });
 });
+
+describe("periodMs counts calendar days", () => {
+  test("a full October, with its 25-hour day, is 31 days", () => {
+    const now = Date.parse("2026-01-01T00:00:00Z");
+    const [a, b] = periodMs("2025-10-01", "2025-10-31", now);
+    expect(b - a).toBe(31 * DAY_MS + HOUR_MS);
+    expect(() => periodMs("2025-09-30", "2025-10-31", now)).toThrow("at most 31 days");
+  });
+});

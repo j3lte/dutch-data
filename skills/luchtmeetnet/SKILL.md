@@ -37,7 +37,7 @@ Connect the server:
 - One station over hours or days, peaks, averages, hours above a limit → `lucht_series`
 - Which stations are near a place, in a gemeente, measure ozone, or are traffic stations → `lucht_stations`
 - Air quality at an address tomorrow or the next hours (modelled) → `lucht_forecast`
-- Not this source: weather, temperature, wind → `overheid-data` (KNMI); water levels → `rws`; emissions per sector or
+- Not this source: weather, temperature, wind → `knmi`; water levels → `rws`; emissions per sector or
   year, national totals → `cbs-data`; validated years of data → data.rivm.nl (see Gotchas)
 
 ## Tools
@@ -92,6 +92,8 @@ There is no raw tool: for other API paths (for example `/components`) use `overh
   short `stations` list.
 - A station name that matches several stations is an error that lists the numbers: pick one. Stations come and go;
   the list is a committed seed plus the live list, so a very new station can lack coordinates.
+- The answer names the place used (`bij`, or `plaats` for the forecast); `benadering: true` means it differs from the
+  question (an unknown street can resolve to its town).
 - `bij` needs a place PDOK can find; coordinates (`52.37,4.89`) always work. The forecast only exists inside the
   Netherlands.
 - Not every station measures every stof; `lucht_stations` with `stof` filters. LKI is not a stof of a station.

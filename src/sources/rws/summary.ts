@@ -13,6 +13,7 @@
  */
 import { amsterdamFormatter, amsterdamIso } from "../../lib/dates.ts";
 import { round } from "../../lib/numbers.ts";
+import { addDirection, meanDirection, type Vector } from "./series.ts";
 import { type CompactEntry, type Distinguishing, distinguishing, entryKey, tellApart, timesOf } from "./compact.ts";
 
 const MIN_MS = 60_000;
@@ -32,15 +33,16 @@ export interface Exceedance {
   laatste: string | null;
 }
 
+/** For a direction only gem and the counts: the others have no meaning on a circle. */
 export interface Samenvatting {
-  min: number | null;
-  minTijd: string | null;
-  max: number | null;
-  maxTijd: string | null;
+  min?: number | null;
+  minTijd?: string | null;
+  max?: number | null;
+  maxTijd?: string | null;
   gem: number | null;
-  p10: number | null;
-  p50: number | null;
-  p90: number | null;
+  p10?: number | null;
+  p50?: number | null;
+  p90?: number | null;
   n: number;
   ontbrekend: number;
   twijfelachtig: number;
@@ -93,6 +95,8 @@ interface SeriesAcc {
 export interface SummaryState {
   thresholds: Thresholds;
   series: Map<string, SeriesAcc>;
+  /** The values are directions in degrees. */
+  direction: boolean;
 }
 
 /** Linear interpolation between the closest ranks (the R-7 / Excel PERCENTILE.INC definition) on sorted values. */
@@ -104,8 +108,8 @@ export function percentile(sorted: Float64Array, p: number): number {
   return a + (h - lo) * (b - a);
 }
 
-export function newSummary(thresholds: Thresholds): SummaryState {
-  return { thresholds, series: new Map() };
+export function newSummary(thresholds: Thresholds, direction = false): SummaryState {
+  return { thresholds, series: new Map(), direction };
 }
 
 function newSeries(e: CompactEntry): SeriesAcc {
@@ -224,6 +228,8 @@ function exceedance(e: ExceedAcc): Exceedance {
 interface Pass {
   values: number[];
   wSum: number;
+  /** Sum of the values as unit vectors, weighted like wSum; read for a direction only. */
+  vector: Vector;
   w: number;
   min: number;
   minMs: number;
@@ -236,12 +242,13 @@ interface Pass {
 
 function newPass(t: Thresholds): Pass {
   const fmt = amsterdamFormatter();
-  return { values: [], wSum: 0, w: 0, min: Infinity, minMs: 0, max: -Infinity, maxMs: 0, doubtful: 0, notNormal: 0, exceed: [...newExceed(t.boven, true, fmt), ...newExceed(t.onder, false, fmt)] };
+  return { values: [], wSum: 0, vector: { x: 0, y: 0 }, w: 0, min: Infinity, minMs: 0, max: -Infinity, maxMs: 0, doubtful: 0, notNormal: 0, exceed: [...newExceed(t.boven, true, fmt), ...newExceed(t.onder, false, fmt)] };
 }
 
 function addValue(p: Pass, ms: number, v: number, weight: number): void {
   p.values.push(v);
   p.wSum += v * weight;
+  addDirection(p.vector, v, weight);
   p.w += weight;
   // strict comparisons in time order: on a tie the earliest time stays
   if (v < p.min) [p.min, p.minMs] = [v, ms];
@@ -269,11 +276,17 @@ function runPass(x: Sorted, step: number, b: number, t: Thresholds): Pass {
   return p;
 }
 
+/** The vector mean of the pass's values, weighted like `gem` (addValue keeps the sums). */
+function directionSummary(p: Pass, counts: Omit<Samenvatting, "gem">): Samenvatting {
+  return { gem: meanDirection(p.vector, p.w > 0 ? p.w : counts.n), ...counts };
+}
+
 const EMPTY = { min: null, minTijd: null, max: null, maxTijd: null, gem: null, p10: null, p50: null, p90: null };
 
-function samenvatting(p: Pass, ontbrekend: number): Samenvatting {
+function samenvatting(p: Pass, ontbrekend: number, direction: boolean): Samenvatting {
   const n = p.values.length;
   const counts = { n, ontbrekend, twijfelachtig: p.doubtful, nietNormaal: p.notNormal };
+  if (direction) return directionSummary(p, counts);
   if (n === 0) return { ...EMPTY, ...counts };
   const sorted = Float64Array.from(p.values).sort();
   const q = (f: number): number => round(percentile(sorted, f), 2);
@@ -285,7 +298,7 @@ function samenvatting(p: Pass, ontbrekend: number): Samenvatting {
  * Missing slots are counted inside the series' own span (first to last timestamp): a method that was retired mid-year
  * (Lobith Q F216 stops 2024-06-18) is not a broken gauge. `eersteTijd`/`laatsteTijd` show that span.
  */
-function finishSeries(s: SeriesAcc, b: number, t: Thresholds): SummaryRow {
+function finishSeries(s: SeriesAcc, b: number, t: Thresholds, direction: boolean): SummaryRow {
   const x = sortedUnique(s);
   const step = stepOf(x.ms);
   const first = x.ms[0];
@@ -298,7 +311,7 @@ function finishSeries(s: SeriesAcc, b: number, t: Thresholds): SummaryRow {
     stapMinuten: step === undefined ? null : step / MIN_MS,
     eersteTijd: iso(first),
     laatsteTijd: iso(last),
-    samenvatting: samenvatting(p, Math.max(0, slots - p.values.length - p.doubtful)),
+    samenvatting: samenvatting(p, Math.max(0, slots - p.values.length - p.doubtful), direction),
   };
   for (const e of p.exceed) row[e.above ? "boven" : "onder"] = exceedance(e);
   return row;
@@ -306,7 +319,7 @@ function finishSeries(s: SeriesAcc, b: number, t: Thresholds): SummaryRow {
 
 export function finishSummary(state: SummaryState, b: number): SummaryRow[] {
   const accs = [...state.series.values()];
-  const rows = accs.map((s) => finishSeries(s, b, state.thresholds));
+  const rows = accs.map((s) => finishSeries(s, b, state.thresholds, state.direction));
   const extras = new Map(rows.map((r, i) => [r, accs[i]?.extra ?? {}]));
   return tellApart(rows, (r) => `${r.procestype}|${r.hoedanigheid}|${r.methode ?? ""}|${r.bewerking ?? ""}`, (r) => extras.get(r) ?? {});
 }

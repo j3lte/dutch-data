@@ -159,3 +159,13 @@ describe("exceedance", () => {
     expect(distinct.every((r) => !("parameter" in r))).toBe(true);
   });
 });
+
+describe("summary of a direction", () => {
+  test("gem is the vector mean; min, max and percentiles are left out", () => {
+    const a = Date.parse("2024-01-01T00:00:00+01:00");
+    const s = newSummary({}, true);
+    addChunk(s, compact([series("2024-01-01T00:00:00+01:00", 144, (i) => (i % 2 ? 20 : 350))]), a, a + DAY);
+    const [r] = finishSummary(s, a + DAY);
+    expect(r?.samenvatting).toEqual({ gem: 5, n: 144, ontbrekend: 0, twijfelachtig: 0, nietNormaal: 0 });
+  });
+});

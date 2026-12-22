@@ -4,7 +4,7 @@
  * Buckets are local (Europe/Amsterdam) hours and days.
  */
 import { inputError } from "../../core/errors.ts";
-import { addDays, amsterdamIso, isDay, localMs } from "../../lib/dates.ts";
+import { addDays, amsterdamIso, isDay, localMs, wallMs } from "../../lib/dates.ts";
 
 export type Soort = "meting" | "verwachting" | "astronomisch";
 
@@ -12,11 +12,12 @@ export interface Point {
   tijd: string;
   waarde: number | null;
 }
+/** min and max are absent for a direction; gem is null when the directions cancel out. */
 export interface Bucket {
   tijd: string;
-  min: number;
-  gem: number;
-  max: number;
+  min?: number;
+  gem: number | null;
+  max?: number;
   n: number;
 }
 export interface Shaped {
@@ -54,7 +55,7 @@ function bounds(soort: Soort, van: string | undefined, tot: string | undefined, 
 export function seriesBounds(soort: Soort, van: string | undefined, tot: string | undefined, now: Date, maxDays = MAX_SPAN_DAYS): [number, number] {
   const [a, b] = bounds(soort, van, tot, now);
   if (a >= b) throw inputError("van is not before tot", "Give van earlier than tot.");
-  if (b - a > maxDays * 24 * HOUR_MS) {
+  if (wallMs(b) - wallMs(a) > maxDays * 24 * HOUR_MS) {
     const hint = maxDays === MAX_SPAN_DAYS ? `At most ${MAX_SPAN_DAYS} days per call: split it, or use samenvatting (up to 366 days).` : `At most ${maxDays} days per call: split it.`;
     throw inputError("period too long", hint);
   }
@@ -64,6 +65,39 @@ export function seriesBounds(soort: Soort, van: string | undefined, tot: string 
 export function seriesPeriod(soort: Soort, van: string | undefined, tot: string | undefined, now: Date): { van: string; tot: string } {
   const [a, b] = seriesBounds(soort, van, tot, now);
   return { van: ddapiTime(a), tot: ddapiTime(b) };
+}
+
+/**
+ * The grootheden in `graad` that are a direction (DD-API catalog, 2026-12-22). WINDRTG_SD and S0BH are spreads in
+ * degrees, and temperature is `oC`: those average like any number.
+ */
+const DIRECTIONS = new Set(["STROOMRTG", "TH0", "TH3", "WINDRTG", "WR1"]);
+export function isDirection(grootheid: string): boolean {
+  return DIRECTIONS.has(grootheid.toUpperCase());
+}
+
+export const DIRECTION_NOTE = "A direction in degrees: gem is the vector mean (null when they cancel out); min, max and percentiles are left out. North is 360 in a raw point and 0 in a mean.";
+
+const RAD = Math.PI / 180;
+/** Below this mean vector length the directions cancel out: there is no mean direction. */
+const NO_DIRECTION = 1e-6;
+
+export interface Vector {
+  x: number;
+  y: number;
+}
+
+export function addDirection(v: Vector, degrees: number, weight = 1): void {
+  v.x += Math.cos(degrees * RAD) * weight;
+  v.y += Math.sin(degrees * RAD) * weight;
+}
+
+/** The mean direction in [0, 360) of a vector sum over a total weight. */
+export function meanDirection(v: Vector, weight: number): number | null {
+  if (weight <= 0 || Math.hypot(v.x, v.y) / weight < NO_DIRECTION) return null;
+  const degrees = Math.atan2(v.y, v.x) / RAD;
+  // round last: adding 360 to a rounded number leaves float noise (232.01999999999998)
+  return (Math.round((degrees < 0 ? degrees + 360 : degrees) * 100) / 100) % 360 || 0;
 }
 
 interface Acc {
@@ -97,6 +131,18 @@ function dayKey(ms: number): string {
   return amsterdamIso(ms).slice(0, 10);
 }
 
+function directionBucket(points: readonly { ms: number; v: number }[], key: (ms: number) => string): Bucket[] {
+  const acc = new Map<string, Vector & { n: number }>();
+  for (const p of points) {
+    const k = key(p.ms);
+    let a = acc.get(k);
+    if (!a) acc.set(k, (a = { x: 0, y: 0, n: 0 }));
+    addDirection(a, p.v);
+    a.n++;
+  }
+  return [...acc].map(([tijd, a]) => ({ tijd, gem: meanDirection(a, a.n), n: a.n }));
+}
+
 function bucket(points: readonly { ms: number; v: number }[], key: (ms: number) => string): Bucket[] {
   const acc = new Map<string, Acc>();
   for (const p of points) {
@@ -113,12 +159,13 @@ function bucket(points: readonly { ms: number; v: number }[], key: (ms: number) 
   return [...acc.values()].map((a) => ({ tijd: a.tijd, min: a.min, gem: Math.round((a.sum / a.n) * 100) / 100, max: a.max, n: a.n }));
 }
 
-export function shapeSeries(points: readonly Point[]): Shaped {
+export function shapeSeries(points: readonly Point[], direction = false): Shaped {
   const valid = points.filter((p): p is { tijd: string; waarde: number } => p.waarde !== null);
   if (valid.length <= MAX_POINTS) return { resolutie: "raw", punten: valid };
   const timed = valid.map((p) => ({ ms: Date.parse(p.tijd), v: p.waarde }));
-  const hours = bucket(timed, perHour(hourKey));
-  return hours.length <= MAX_POINTS ? { resolutie: "uur", punten: hours } : { resolutie: "dag", punten: bucket(timed, perHour(dayKey)) };
+  const group = direction ? directionBucket : bucket;
+  const hours = group(timed, perHour(hourKey));
+  return hours.length <= MAX_POINTS ? { resolutie: "uur", punten: hours } : { resolutie: "dag", punten: group(timed, perHour(dayKey)) };
 }
 
 export interface Quarter {

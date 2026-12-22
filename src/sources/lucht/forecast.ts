@@ -16,7 +16,7 @@ import { str } from "../../core/schema.ts";
 import { defineTool } from "../../core/tool.ts";
 import { amsterdamFormatter } from "../../lib/dates.ts";
 import { round } from "../../lib/numbers.ts";
-import { locate } from "../shared/pdok.ts";
+import { locate, placeUsed } from "../shared/pdok.ts";
 import { get, SOURCE, type Concentration } from "./client.ts";
 import { LKI_NOTE, lkiKlasse } from "./lki.ts";
 import { ATTRIBUTION, PDOK_CALLER, TIME_START_NOTE } from "./notes.ts";
@@ -86,7 +86,7 @@ export const forecastRun = Effect.fn("lucht.forecast")(function* (plaats: string
   const rows = forecastRows(model, amsterdamFormatter());
   if (rows.length === 0) return yield* inputError("no model values for this point; only inside the Netherlands", "Give an address, place or coordinate in the Netherlands.");
   return {
-    plaats: { naam: place.naam, lat, lon },
+    plaats: { ...placeUsed(place), lat, lon },
     eenheid: "µg/m³",
     uren: rows,
     tijdNotitie: `${TIME_START_NOTE} About 20 hours ahead.`,

@@ -13,7 +13,8 @@ import { round } from "../../lib/numbers.ts";
 import { qs } from "../../lib/odata.ts";
 import { inNetherlands, parsePoint, rdToWgs84, type ParsedPoint } from "../../lib/rd.ts";
 import { closest } from "../../lib/closest.ts";
-import { norm, placeAlias } from "../../lib/text.ts";
+import { officialProvince, PROVINCIES } from "../../lib/provinces.ts";
+import { aliasPhrases, norm, placeAlias } from "../../lib/text.ts";
 
 /** Which source asks: its cache file and stats, and the breaker key PDOK failures count against. */
 export interface PdokCaller {
@@ -58,8 +59,18 @@ export interface Loc {
   gemeente?: string;
   wijk?: string;
   buurt?: string;
-  /** A fuzzy fallback matched (not the exact street + number). */
+  /** A fuzzy fallback matched (not the exact street + number), or the name lacks words of the query. */
   benadering?: boolean;
+}
+
+/** What an answer to a `bij` or near question says about the place it used. */
+export function placeUsed(l: Loc): { naam: string; benadering?: true } {
+  return { naam: l.naam, ...approximate(l) };
+}
+
+/** `benadering: true` for an answer when the place found may not be the one asked for, else nothing. */
+export function approximate(l: { benadering?: boolean }): { benadering?: true } {
+  return l.benadering ? { benadering: true } : {};
 }
 
 interface LocDoc {
@@ -200,6 +211,10 @@ function fromLoc(d: LocDoc, approx = false): Pdok<Loc> {
   return fromPure(() => toLoc(d, approx));
 }
 
+function flagged(l: Loc, approx: boolean): Loc {
+  return approx ? { ...l, benadering: true } : l;
+}
+
 /** postcode → an address in it (postcode docs carry no wijk/buurt codes). */
 function postcodeAttempt(m: RegExpMatchArray): Attempt {
   return { p: { q: `postcode:${postcodeOf(m)}`, fq: "type:adres" }, approx: false };
@@ -261,8 +276,24 @@ interface AddressInput {
   plaats?: string;
 }
 
+const COUNTRY = /,\s*(?:nederland|netherlands|nl)\s*$/i;
+const ADAM = /\ba['\u2018\u2019]dam\b/gi;
+const SNITS = /\bsnits\b/gi;
+const LJOUWERT = /\bljouwert\b/gi;
+/** Not "Rotterdam The Hague Airport", nor the street "Rotterdam The Hague". */
+const THE_HAGUE = /(?<!rotterdam )\bthe hague\b(?! airport)/gi;
+
+/**
+ * The query as the Locatieserver understands it: without a trailing country (it would read "Nederland" as the village
+ * of that name) and with "A'dam", "The Hague" and the Frisian "Snits" and "Ljouwert" written out (it knows none of them).
+ */
+function tidy(s: string): string {
+  return s.replace(COUNTRY, "").replace(ADAM, "Amsterdam").replace(SNITS, "Sneek").replace(LJOUWERT, "Leeuwarden").replace(THE_HAGUE, "Den Haag");
+}
+
 /** Text before and after the last comma: "straat 12, Plaats". */
-function splitPlace(s: string): { q: string; plaats?: string } {
+function splitPlace(input: string): { q: string; plaats?: string } {
+  const s = tidy(input);
   const comma = s.lastIndexOf(",");
   return comma >= 0 ? { q: s.slice(0, comma).trim(), plaats: s.slice(comma + 1).trim() } : { q: s.trim() };
 }
@@ -358,13 +389,18 @@ function inPlaatsFq(plaats: string | undefined): string {
   return plaats && !POSTCODE_ONLY.test(plaats) ? ` AND (woonplaatsnaam:"${quote(plaats)}" OR gemeentenaam:"${quote(plaats)}")` : "";
 }
 
+/** The filter for a place: "Amersfoort, Utrecht" names the province, "Lombok, Utrecht" the town of the same name. */
+function placeFq(plaats: string | undefined, inPlaats: string): string {
+  return plaats && inPlaats && PROVINCE_AND_PLACE.has(norm(plaats)) ? inPlaats.replace(/\)$/, ` OR provincienaam:"${quote(plaats)}")`) : inPlaats;
+}
+
 /** No huisnummer: a place (gemeente, woonplaats, wijk, buurt) first, then a street or postcode. */
 function placeAttempts(s: string): Attempt[] {
   const { q, plaats } = splitPlace(s);
-  const inPlaats = inPlaatsFq(plaats);
+  const inPlaats = plaats && isProvince(plaats) ? "" : inPlaatsFq(plaats);
   const text = `${q} ${plaats ?? ""}`.trim();
   return [
-    { p: { q: text, fq: `type:(gemeente OR woonplaats OR wijk OR buurt)${inPlaats}`, rows: AREA_ROWS }, approx: false, place: true },
+    { p: { q: text, fq: `type:(gemeente OR woonplaats OR wijk OR buurt)${placeFq(plaats, inPlaats)}`, rows: AREA_ROWS }, approx: false, place: true },
     { p: { q: text, fq: `type:(weg OR postcode OR adres)${inPlaats}` }, approx: true },
   ];
 }
@@ -373,8 +409,21 @@ function placeAttempts(s: string): Attempt[] {
 const PLACE_RANK: Record<string, number> = { woonplaats: 0, gemeente: 1, wijk: 2, buurt: 3 };
 const MARKS = /\p{M}/gu;
 const CURLY = /[\u2018\u2019]/g;
-/** Abbreviations in place names: "St. Michielsgestel" is Sint-Michielsgestel. */
-const ABBREV: Record<string, string> = { st: "sint" };
+/** Other ways to write a word of a place name: "St. Michielsgestel", "Hengelo Gld", "1e Jan Steenstraat". */
+const ABBREV: Record<string, string> = {
+  st: "sint",
+  gld: "gelderland",
+  ov: "overijssel",
+  nh: "noord holland",
+  zh: "zuid holland",
+  lb: "limburg",
+  nb: "noord brabant",
+  "1e": "eerste",
+  "2e": "tweede",
+  "3e": "derde",
+};
+/** Words that say what kind of thing is meant, not its name. */
+const TYPE_WORDS: ReadonlySet<string> = new Set(["gemeente", "stad", "plaats"]);
 const NAME_SPLIT = /[\s,\-()/]+/;
 const EDGE_PUNCT = /^[^\p{L}\p{N}']+|[^\p{L}\p{N}]+$/gu;
 
@@ -388,8 +437,57 @@ function fold(s: string): string {
 function wordsOf(s: string): string[] {
   return fold(quote(s))
     .split(NAME_SPLIT)
-    .map((w) => ABBREV[w.replace(EDGE_PUNCT, "")] ?? w.replace(EDGE_PUNCT, ""))
+    .flatMap((w) => {
+      const bare = w.replace(EDGE_PUNCT, "");
+      return ABBREV[bare]?.split(" ") ?? bare;
+    })
     .filter(Boolean);
+}
+
+const POSTCODE_IN_TEXT = /\b\d{4}\s?[a-z]{2}\b/gi;
+const APOSTROPHES = /'/g;
+
+/** Provinces whose name is a woonplaats too. */
+const PROVINCE_AND_PLACE: ReadonlySet<string> = new Set(["Groningen", "Utrecht", "Zeeland"].map(norm));
+/** The other provinces: no woonplaats or gemeente has their name. */
+const ONLY_PROVINCE: ReadonlySet<string> = new Set(
+  PROVINCIES.filter((p) => !PROVINCE_AND_PLACE.has(norm(p))).flatMap((p) => [p, officialProvince(p)].map((n) => wordsOf(n).join(" "))),
+);
+
+/** "Zuidlaren, Drenthe", "Hengelo, Gld": a province is no woonplaatsnaam, so it only belongs in the text. */
+function isProvince(plaats: string): boolean {
+  return ONLY_PROVINCE.has(wordsOf(plaats).join(" "));
+}
+
+/** The words of a query or name for `unnamed`, without apostrophes. */
+function bareWords(s: string): string[] {
+  return wordsOf(s).map((w) => w.replace(APOSTROPHES, ""));
+}
+
+/** The words the name should hold: type words say nothing about the name, unless they are all there is. */
+function named(words: string[]): string[] {
+  const rest = words.filter((w) => !TYPE_WORDS.has(w));
+  return rest.length ? rest : words;
+}
+
+/** A word the name holds as a prefix ("a/d" for "aan den"); a query of one word needs a whole word ("Hout" is not Houten). */
+function lacks(own: readonly string[], words: readonly string[]): boolean {
+  const whole = words.length === 1;
+  return words.some((w) => !own.some((x) => (whole ? x === w : x.startsWith(w))));
+}
+
+/**
+ * True when the name lacks a word of the query: PDOK answered with something else (a town for an unknown street).
+ * `strict` counts type words too: a street must hold them before it may answer instead of the place.
+ */
+function unnamed(name: string, query: string, strict = false): boolean {
+  const own = bareWords(name);
+  const asked = fold(tidy(query).replace(POSTCODE_IN_TEXT, " "));
+  // with aliases ("Den Haag" is 's-Gravenhage), unless the street itself carries the typed word ("Friesland, Amsterdam"):
+  // then as typed counts too
+  const street = fold(name.split(",")[0] ?? "");
+  const forms = aliasPhrases(street) === street ? [aliasPhrases(asked)] : [asked, aliasPhrases(asked)];
+  return forms.every((q) => lacks(own, strict ? bareWords(q) : named(bareWords(q))));
 }
 
 /** The input words that start no word of the name ("den" starts no word of "De Wolden"). */
@@ -423,24 +521,19 @@ function pickPlace(docs: readonly LocDoc[], text: string): { doc: LocDoc; rest: 
   return { doc: townOf(top, docs), rest: missing(top.weergavenaam, words) };
 }
 
-/** The street part of a weg/adres name: "Coolsingel, Rotterdam" → "Coolsingel". */
-function streetPart(d: LocDoc): string {
-  return d.weergavenaam.split(",")[0] ?? "";
-}
-
 /**
- * A place query: the place whose name holds every word; else, when the leftover words name the street the next
- * attempt finds ("Coolsingel Rotterdam"), that street; else the best place anyway, as PDOK also matches synonyms
- * ("Den Haag" is 's-Gravenhage) and the street query then finds only look-alikes ("De Haag, Brakel").
+ * A place query: the place whose name holds every word; else, when the next attempt finds a street whose name
+ * holds every word of the query ("Coolsingel Rotterdam"), that street; else the best place anyway, as PDOK also matches
+ * synonyms ("Den Haag" is 's-Gravenhage) and the street query then finds only look-alikes ("De Haag, Brakel").
  */
 const placeOrStreet = Effect.fn("shared.pdok.placeOrStreet")(function* (c: PdokCaller, a: Attempt, next: Attempt | undefined): PdokFn<Loc | undefined> {
   const best = pickPlace(yield* askAll(c, a.p), String(a.p.q));
   if (!best) return undefined;
   if (best.rest.length && next) {
     const st = yield* ask(c, next.p);
-    if (st && missing(streetPart(st), best.rest).length === 0) return yield* fromLoc(st, next.approx);
+    if (st && !unnamed(st.weergavenaam, String(a.p.q), true)) return yield* fromLoc(st);
   }
-  return yield* fromLoc(best.doc, a.approx);
+  return yield* fromLoc(best.doc);
 });
 
 /** The queries to try for an input, best first: a CBS code, a postcode, else an address or place. */
@@ -463,14 +556,17 @@ export const locate = Effect.fn("shared.pdok.locate")(function* (c: PdokCaller, 
   if (lacksLetters(s)) return yield* noLetters(input);
   // fallbacks depend on the previous answer: sequential
   const attempts = attemptsFor(s);
+  // a place or street query is judged by its words; an address query by which attempt answered
+  const byName = attempts.some((a) => a.place);
   for (const [i, a] of attempts.entries()) {
     if (a.place) {
       const l = yield* placeOrStreet(c, a, attempts[i + 1]);
-      if (l) return l;
+      if (l) return flagged(l, unnamed(l.naam, s));
       continue;
     }
     const d = yield* ask(c, a.p);
-    if (d) return yield* fromLoc(d, a.approx);
+    // no huisnummer asked: an address can only stand in for the place, whatever its name holds
+    if (d) return yield* fromLoc(d, byName ? d.type === "adres" || unnamed(d.weergavenaam, s) : a.approx);
   }
   return yield* inputError(`location not found: ${input}`, "Try 'Straat 12, Plaats', a postcode with huisnummer ('3511AB 99') or a gemeente/wijk/buurt code.");
 });

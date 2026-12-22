@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { Effect, Schema } from "effect";
+import { TestClock } from "effect/testing";
 import { sources } from "../../../src/app/registry.ts";
 import { ToolInputError, UpstreamError } from "../../../src/core/errors.ts";
 import { UpstreamSettings } from "../../../src/core/http/settings.ts";
@@ -53,6 +54,13 @@ describe("rws_locations", () => {
     expect(r.locaties.map((l) => l.code)).toEqual(["lobith.bovenrijn.haven", "lobith.bovenrijn.tolkamer"]);
     expect(r.locaties[1]).toEqual({ code: "lobith.bovenrijn.tolkamer", naam: "Lobith Tolkamer", lat: 51.855, lon: 6.11, grootheden: ["OW:WATHTE", "OW:Q"] });
   });
+  test("a cut list carries the total; grootheid in any case", async () => {
+    const cut = await call("rws_locations", { query: "lobith", limit: 1 }, routes());
+    expect(cut.totaal).toBe(2);
+    expect((await call("rws_locations", { query: "lobith" }, routes())).totaal).toBeUndefined();
+    const r = (await call("rws_locations", { query: "lobith", grootheid: "wathte" }, routes())) as { locaties: Obj[] };
+    expect(r.locaties.map((l) => l.code)).toEqual(["lobith.bovenrijn.tolkamer"]);
+  });
   test("narrowed to a grootheid", async () => {
     const r = (await call("rws_locations", { query: "lobith", grootheid: "WATHTE" }, routes())) as { locaties: Obj[] };
     expect(r.locaties.map((l) => l.code)).toEqual(["lobith.bovenrijn.tolkamer"]);
@@ -76,6 +84,37 @@ describe("rws_water_now", () => {
   test("a location without recent data: named in a let note, not silently missing", async () => {
     const r = await call("rws_water_now", { locaties: ["hoekvanholland", "denhelder"] }, latestRoute);
     expect(String(r.let)).toContain("denhelder");
+  });
+  test("a value older than a few hours is named with its age", async () => {
+    const newest = Math.max(...(LATEST as { WaarnemingenLijst: { MetingenLijst: { Tijdstip: string }[] }[] }).WaarnemingenLijst.flatMap((w) => w.MetingenLijst.map((m) => Date.parse(m.Tijdstip))));
+    const ask = (now: number) => runDriven(Effect.andThen(TestClock.setTime(now), callE("rws_water_now", { locaties: ["hoekvanholland"] })), { clock: "test", route: latestRoute });
+    expect(String((await ask(newest + 3_600_000)).let ?? "")).not.toContain("old");
+    expect(String((await ask(newest + 30 * 3_600_000)).let)).toMatch(/hoekvanholland WATHTE \w+ is \d+ hours old/);
+  });
+  function series(procestype: string, hoedanigheid: string, tijd: string): unknown {
+    return { Locatie: { Code: "hoekvanholland", Naam: "Hoek van Holland" }, AquoMetadata: { Grootheid: { Code: "WATHTE" }, Hoedanigheid: { Code: hoedanigheid }, ProcesType: procestype }, MetingenLijst: [{ Tijdstip: tijd, Meetwaarde: { Waarde_Numeriek: 1 } }] };
+  }
+  async function notes(...list: unknown[]): Promise<unknown> {
+    const route = routes((u) => (u.pathname.endsWith("/OphalenLaatsteWaarnemingen") ? json({ Succesvol: true, WaarnemingenLijst: list }) : undefined));
+    const now = Date.parse("2026-12-18T12:00:00Z");
+    const r = await runDriven(Effect.andThen(TestClock.setTime(now), callE("rws_water_now", { locaties: ["hoekvanholland"] })), { clock: "test", route });
+    return r.let;
+  }
+  test("an old series next to a current one of the same kind is not named", async () => {
+    expect(await notes(series("meting", "NAP", "2026-12-18T11:50:00Z"), series("meting", "MSL", "2026-12-18T02:00:00Z"))).toBeUndefined();
+  });
+  test("the old series is named by procestype: a current verwachting does not excuse an old meting", async () => {
+    expect(await notes(series("meting", "NAP", "2026-12-18T02:00:00Z"), series("verwachting", "NAP", "2026-12-18T13:00:00Z"))).toEqual(["Not current: hoekvanholland WATHTE meting is 10 hours old."]);
+  });
+  test("hoedanigheid is named when they differ", async () => {
+    expect(await notes(series("meting", "NAP", "2026-12-18T02:00:00Z"), series("astronomisch", "MSL", "2026-12-18T02:00:00Z"))).toEqual([
+      "Not current: hoekvanholland WATHTE meting NAP is 10 hours old, hoekvanholland WATHTE astronomisch MSL is 10 hours old.",
+    ]);
+  });
+  test("grootheid in any case is asked as the catalogue spells it", async () => {
+    await call("rws_water_now", { locaties: ["hoekvanholland"], grootheid: "wathte" }, latestRoute);
+    const post = world().calls.find((c) => c.url.includes("OphalenLaatsteWaarnemingen"));
+    expect(JSON.parse(post?.body ?? "{}").AquoPlusWaarnemingMetadataLijst).toEqual([{ AquoMetadata: { Compartiment: { Code: "OW" }, Grootheid: { Code: "WATHTE" } } }]);
   });
   test("resolves names, one POST with every code, rows for each", async () => {
     const r = (await call("rws_water_now", { locaties: ["Lobith", "hoekvanholland"] }, latestRoute)) as { waarnemingen: Obj[] };
@@ -109,6 +148,15 @@ describe("rws_water_now", () => {
 });
 
 describe("rws_water_series", () => {
+  test("grootheid in any case is asked and echoed as the catalogue spells it", async () => {
+    const answer = { Succesvol: true, WaarnemingenLijst: [{ AquoMetadata: { Eenheid: { Code: "cm" }, ProcesType: "meting" }, MetingenLijst: [{ Tijdstip: "2026-12-18T10:00:00.000+01:00", Meetwaarde: { Waarde_Numeriek: 1 } }] }] };
+    const route = routes((u) => (u.pathname.endsWith("/OphalenWaarnemingen") ? json(answer) : undefined));
+    const r = await call("rws_water_series", { locatie: "hoekvanholland", grootheid: "wathte", van: "2026-12-18", tot: "2026-12-19" }, route);
+    expect(r.grootheid).toBe("WATHTE");
+    const post = world().calls.find((c) => c.url.includes("/OphalenWaarnemingen"));
+    expect(JSON.parse(post?.body ?? "{}").AquoPlusWaarnemingMetadata.AquoMetadata.Grootheid).toEqual({ Code: "WATHTE" });
+  });
+
   const SERIES = { Succesvol: true, WaarnemingenLijst: [{ Locatie: { Code: "hoekvanholland", Naam: "Hoek van Holland" }, AquoMetadata: { Compartiment: { Code: "OW" }, Grootheid: { Code: "WATHTE" }, Hoedanigheid: { Code: "NAP" }, Eenheid: { Code: "cm" }, ProcesType: "verwachting" }, MetingenLijst: [{ Tijdstip: "2026-12-18T14:00:00.000+01:00", Meetwaarde: { Waarde_Numeriek: 12 } }, { Tijdstip: "2026-12-18T14:10:00.000+01:00", Meetwaarde: { Waarde_Numeriek: 15 } }] }] };
   test("no data (DD-API answers 204, empty body): ToolInputError, not an upstream refusal", async () => {
     const e = await fails("rws_water_series", { locatie: "hoekvanholland", soort: "verwachting", van: "2020-01-01", tot: "2020-01-02" }, routes((u) => (u.pathname.endsWith("/OphalenWaarnemingen") ? new Response(null, { status: 204 }) : undefined)));
@@ -309,6 +357,12 @@ describe("rws_accident_count", () => {
     expect(r.aantal).toBe(0);
     expect(String(r.let)).toContain("official");
   });
+  test("zero hits with a street name: the note covers the street, also grouped and in the list", async () => {
+    for (const [name, input] of [["rws_accident_count", {}], ["rws_accident_count", { groepeerOp: "jaar" }], ["rws_accidents", { limit: 5 }]] as const) {
+      const r = await call(name, { straatnaam: "Nergensweg", ...input }, bron(() => 0, []));
+      expect(String(r.let)).toContain("straatnaam 'Nergensweg'");
+    }
+  });
   test("a year outside 2022-2024 is refused by the schema", async () => {
     expect(await fails("rws_accident_count", { jaar: 2021 }, bron(() => 1))).toBeInstanceOf(Schema.SchemaError);
   });
@@ -457,5 +511,31 @@ describe("url: where the data comes from (one field per result)", () => {
   test("rws_accidents: rows and a short page", async () => {
     expect((await call("rws_accidents", { gemeente: "Utrecht", limit: 1 }, bron(() => 7, [FEATURE]))).url).toBe(ACCIDENTS);
     expect((await call("rws_accidents", { gemeente: "Utrecht", limit: 5 }, bron(() => 7, []))).url).toBe(ACCIDENTS);
+  });
+});
+
+describe("rws_water_series: wind direction", () => {
+  const catalog = CATALOG as { LocatieLijst: { Locatie_MessageID: number; Code: string }[]; AquoMetadataLijst: object[]; AquoMetadataLocatieLijst: object[] };
+  const at = catalog.LocatieLijst.find((l) => l.Code === "hoekvanholland")?.Locatie_MessageID;
+  const windy = {
+    ...catalog,
+    AquoMetadataLijst: [...catalog.AquoMetadataLijst, { AquoMetadata_MessageID: 9999, Compartiment: { Code: "LT" }, Grootheid: { Code: "WINDRTG" } }],
+    AquoMetadataLocatieLijst: [...catalog.AquoMetadataLocatieLijst, { AquoMetaData_MessageID: 9999, Locatie_MessageID: at }],
+  };
+  const answer = {
+    Succesvol: true,
+    WaarnemingenLijst: [
+      {
+        AquoMetadata: { ProcesType: "meting", Eenheid: { Code: "graad" }, Grootheid: { Code: "WINDRTG" } },
+        MetingenLijst: ["00:00", "00:10"].map((t, i) => ({ Tijdstip: `2026-12-01T${t}:00.000+01:00`, Meetwaarde: { Waarde_Numeriek: i ? 10 : 350 } })),
+      },
+    ],
+  };
+  const route: Route = (u) => (u.pathname.endsWith("/OphalenCatalogus") ? json(windy) : json(answer));
+
+  test("the summary says it is a vector mean", async () => {
+    const r = await call("rws_water_series", { locatie: "hoekvanholland", grootheid: "WINDRTG", compartiment: "LT", van: "2026-12-01", tot: "2026-12-01", samenvatting: true }, route);
+    expect(r.series).toMatchObject([{ samenvatting: { gem: 0, n: 2 } }]);
+    expect(String(r.let)).toContain("vector mean");
   });
 });

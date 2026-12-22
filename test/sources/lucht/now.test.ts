@@ -103,6 +103,7 @@ describe("lucht_now", () => {
     // Rotterdam: NL01491 (Overschie, no data), NL01493 (data), then Amsterdam NL10636 (data)
     const { route } = nowRoute({ pdok: [51.9392, 4.4357] });
     const r = await runDriven(call({ bij: "Overschie", aantal: 2 }), { route });
+    expect(r.bij).toMatchObject({ naam: expect.any(String) });
     expect(r.stations.map((s) => s.nummer)).toEqual(["NL01493", "NL10636"]);
     expect(r.stations[0]?.afstandKm).toBeGreaterThan(0);
     expect(r.stations[0]?.afstandKm).toBeLessThan(r.stations[1]?.afstandKm ?? 0);

@@ -78,6 +78,7 @@ describe("dutch-data ndw travel-times", () => {
     expect(ids(await travel(["--weg", "A9", "--min-delay", "0"]))).toEqual([ABM]);
     expect(ids(await travel(["--naam", "abcoude", "--min-delay", "0"]))).toEqual([ABM]);
     const near = await travel(["--bij", "Weesp", "--min-delay", "0"]);
+    expect(near.bij).toMatchObject({ naam: expect.any(String) });
     expect(ids(near)).toEqual([ABM]);
     expect(near.rijen[0]?.afstandKm).toBe(3);
   });

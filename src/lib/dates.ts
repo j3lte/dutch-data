@@ -98,6 +98,14 @@ export function amsterdamIso(ms: number): string {
 }
 
 /**
+ * Europe/Amsterdam wall-clock time as if it were UTC, for period limits: differences count calendar days, so the
+ * 25-hour day of a clock change does not push a full month over its limit.
+ */
+export function wallMs(ms: number): number {
+  return Date.parse(`${amsterdamIso(ms).slice(0, 19)}Z`);
+}
+
+/**
  * `amsterdamIso` for a loop over many points: the offset is read once per UTC hour (EU clocks change on the hour,
  * so it is constant within one) into a memo owned by this formatter. Same output as `amsterdamIso`.
  */

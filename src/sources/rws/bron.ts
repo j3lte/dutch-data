@@ -35,8 +35,8 @@ export interface AccidentFilter {
 }
 
 const AFLOOP: Record<Afloop, string> = { dodelijk: "Dodelijk", letsel: "Letsel", ums: "Uitsluitend materiele schade" };
-/** LIKE wildcards: GeoServer's ECQL LIKE has no escape clause, so they can't be matched literally. */
-const WILDCARD = /[%_]/;
+/** LIKE wildcards and the backslash: GeoServer's ECQL LIKE has no escape clause, so they can't be matched literally. */
+const WILDCARD = /[%_\\]/;
 const OLDER_YEARS = "The WFS has 2022-2024; older years (2003-2021) and 2025 are yearly zip downloads: see the rws skill (references/bron.md).";
 
 function eq(field: string, v: string | undefined): string[] {
@@ -45,8 +45,9 @@ function eq(field: string, v: string | undefined): string[] {
 
 function like(v: string | undefined): string[] {
   if (v === undefined) return [];
-  if (WILDCARD.test(v)) throw inputError("straatnaam may not contain % or _", "Give a plain part of the street name, e.g. 'Rijksweg' or 'Catharijnesingel'.");
-  return [`straatnaam LIKE ${sqlString(`%${v}%`)}`];
+  if (WILDCARD.test(v)) throw inputError("straatnaam may not contain %, _ or \\", "Give a plain part of the street name, e.g. 'Rijksweg' or 'Catharijnesingel'.");
+  // ILIKE: names are stored as 'Catharijnesingel', and LIKE is case-sensitive (probed 2026-12-22)
+  return [`straatnaam ILIKE ${sqlString(`%${v}%`)}`];
 }
 
 function kom(v: boolean | undefined): string[] {
