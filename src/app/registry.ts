@@ -9,6 +9,7 @@ import { CacheStore } from "../core/cache/store.ts";
 import { AppConfig, type Config } from "../core/config.ts";
 import { ConfigError } from "../core/errors.ts";
 import { defineTool, type Source, type ToolDef } from "../core/tool.ts";
+import { DISCLAIMER } from "./disclaimer.ts";
 import { mapTool } from "./map/tool.ts";
 import { runtimeName, runtimeVersion } from "../runtime/index.ts";
 import { source as algoritmes } from "../sources/algoritmes/index.ts";
@@ -89,6 +90,7 @@ export function makeMetaSource(data: readonly Source[]): Source {
         server: { name: "dutch-data", version: VERSION, runtime: `${runtimeName()} ${runtimeVersion()}` },
         sources: data.map((s) => sourceInfo(config, s)),
         cache: cache.map((c) => ({ source: c.source, entries: c.entries, expired: c.expired, maxMb: c.maxMb, mb: Math.round((c.bytes / 1048576) * 100) / 100 })),
+        disclaimer: DISCLAIMER,
       };
     }),
   });

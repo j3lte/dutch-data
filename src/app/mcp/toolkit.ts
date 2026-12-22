@@ -90,7 +90,7 @@ export function instructions(config: Config, list: readonly Source[] = sources):
     .map((t) => t.name);
   let rules =
     "Dutch public data.\nNever answer figures, law text, rulings or votes from memory: query " +
-    "and cite the table id, ECLI, artikel or document id the tools return. Results are TOON unless set to JSON; long texts under a `--- path ---` header.";
+    "and cite the table id, ECLI, artikel or document id the tools return. Neither tool nor model guarantees the data: tell the user to check the source before a decision. Results are TOON unless set to JSON; long texts under a `--- path ---` header.";
   if (raw.length) rules += ` The raw passthroughs (${raw.join(", ")}) are only for what the specific tools don't cover.`;
   return `${rules}${READING}\nSources:\n${lines.join("\n")}`;
 }

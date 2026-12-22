@@ -38,6 +38,7 @@ import type { ListenError } from "./http/server.ts";
 import { stdioProgram } from "./mcp/stdio.ts";
 import { downloadTo } from "./map/download.ts";
 import { mapGet, mapList, mapTool, type MapInput } from "./map/tool.ts";
+import { DISCLAIMER } from "./disclaimer.ts";
 import { checkSourceSelection, enabledSources, registerLimits, sources } from "./registry.ts";
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -505,6 +506,7 @@ Output: pretty JSON (default), --json (NDJSON), --toon (TOON). --full: a raw too
 (overheid get); write it to a file (> /tmp/reply.json) and read parts of it.
 MCP results (mcp, serve): --toon or --json, else OUTPUT_FORMAT, else TOON.
 Environment: see https://github.com/j3lte/dutch-data#configuration
+Disclaimer: ${DISCLAIMER}
 `;
 
 export function helpText(list: readonly Source[] = sources): string {

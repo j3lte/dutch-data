@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { DISCLAIMER } from "../../src/app/disclaimer.ts";
 import { Effect, Schema } from "effect";
 import { CacheStore } from "../../src/core/cache/store.ts";
 import { AppConfig, configFromEnv, type Config } from "../../src/core/config.ts";
@@ -66,6 +67,8 @@ describe("registry", () => {
     expect(out.sources[0]).toEqual({ id: "cbs", name: "CBS", homepage: "https://cbs.example", description: "cbs data", enabled: true, tools: ["cbs_get"] });
     expect(out.sources[1]).toMatchObject({ id: "tk", enabled: false, disabledBy: "SOURCES" });
     expect(Array.isArray(out.cache)).toBe(true);
+    expect(out.disclaimer).toBe(DISCLAIMER);
+    expect(Object.keys(out).at(-1)).toBe("disclaimer");
   });
 
   test("dutch_data_sources: licence and licenceUrl after homepage, only when the source sets them", async () => {

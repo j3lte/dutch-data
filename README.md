@@ -32,6 +32,17 @@ One codebase, three ways to use it:
 Tool results are encoded as [TOON](https://toonformat.dev) by default: statistical tables cost far fewer tokens
 than JSON. Set `OUTPUT_FORMAT=json`, or start the server with `--json`, for JSON (see [Output format](#output-format)).
 
+## Disclaimer
+
+dutch-data tries to give you exactly the data that the source publishes. It cannot guarantee that an answer is
+complete, correct or up to date: a source can be wrong or late, an API can change, this tool can have bugs, and an AI
+model can misread a result.
+
+- **Always cite the source** with the answer: the table id, ECLI, document id or link that the tool returns.
+- **Check the source yourself** before you publish an answer or base a decision on it.
+
+This is an independent project, not made or endorsed by the bodies that publish the data.
+
 ## Quick start
 
 ### Claude Code
@@ -566,4 +577,4 @@ Bugs, changes to existing tools and skills, and new data sources start as an iss
 ## License
 
 [MIT](LICENSE). Data comes from the respective publishers under their own terms (mostly CC0 / CC BY 4.0); cite
-them.
+them. See the [Disclaimer](#disclaimer).

@@ -4,6 +4,7 @@ import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Cause, Effect, Exit, Fiber, Runtime, Schema } from "effect";
+import { DISCLAIMER } from "../../src/app/disclaimer.ts";
 import { CliError, cliMain, helpText, parseToolArgs, processModeOf, runCli, splitFlag, takePositional, type CliIO, stdoutFailed } from "../../src/app/cli.ts";
 import { makeMetaSource, sources } from "../../src/app/registry.ts";
 import { Cache } from "../../src/core/cache/cache.ts";
@@ -378,6 +379,7 @@ describe("cliMain (in process)", () => {
     expect(first.out).toContain("  dutch-data serve [--toon|--json]        HTTP MCP server");
     expect(first.out).toContain("Sources (dutch-data <source> <command> …):\n  fake Fake open data: A fake source for CLI tests");
     expect(first.out).not.toContain("  dutch-data   ");
+    expect(first.out).toContain(`\nDisclaimer: ${DISCLAIMER}\n`);
     expect(first.out).toBe(`${helpText(LIST)}\n`);
     for (const flag of ["--help", "-h", "help"]) expect((await main([flag])).out).toBe(first.out);
   });

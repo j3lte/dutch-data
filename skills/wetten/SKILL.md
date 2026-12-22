@@ -21,7 +21,8 @@ Never quote a law from memory: read it with `wetten_text` and cite the `bwb_id`,
    public API yourself with what you have (a web fetch tool, `curl`). "Direct API fallback" at the end of this
    skill lists endpoints and ready-to-run requests. Keep requests small (a row limit, only the fields you need,
    filters), respect the rate limits, and cite the URL you used.
-4. Never answer from memory.
+4. Never answer from memory. Always give the source (id or link) so the user can check it. Neither the tool
+   nor the model can guarantee the data: for a decision that matters, the user should check the source itself.
 
 Connect the server:
 - Claude Code: `/plugin marketplace add j3lte/dutch-data`, then `/plugin install dutch-data@dutch-data`
