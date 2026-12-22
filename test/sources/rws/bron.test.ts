@@ -28,6 +28,8 @@ describe("cqlFor", () => {
     expect(cqlFor({ straatnaam: "Rijksweg" })).toBe("straatnaam ILIKE '%Rijksweg%'");
     expect(thrown(() => cqlFor({ straatnaam: "A_2" })).message).toContain("straatnaam");
     expect(() => cqlFor({ straatnaam: "100%" })).toThrow(ToolInputError);
+    // a backslash escapes the closing % of the pattern
+    expect(() => cqlFor({ straatnaam: "Dam\\" })).toThrow(ToolInputError);
   });
   test("a year range filters jaar_ongeval; no filter at all is undefined", () => {
     expect(cqlFor({ jaar: 2022, jaarTot: 2024, provincie: "Utrecht" })).toBe("provincie = 'Utrecht' AND jaar_ongeval BETWEEN 2022 AND 2024");
