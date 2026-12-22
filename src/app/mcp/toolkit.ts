@@ -36,9 +36,9 @@ type Content = Array<{ type: "text"; text: string }>;
  */
 const SOURCE_PHRASE: Record<string, string> = {
   cbs: "CBS StatLine: official statistics (population, economy, income, housing, neighbourhoods).",
-  politie: "Politie: registered crime and nuisance per area, wanted/missing persons, police news.",
+  politie: "Politie: registered crime and nuisance per area, wanted/missing persons, news.",
   tk: "Tweede Kamer: MPs, parties, votes, motions, documents, debates.",
-  rechtspraak: "Rechtspraak: court rulings (ECLI) and judges.",
+  rechtspraak: "Rechtspraak: court rulings (ECLI), judges.",
   wetten: "wetten.overheid.nl: law text in force, per artikel and date.",
   rws: "Rijkswaterstaat: water levels, registered road accidents (BRON, not CBS), roads, bridges, locks.",
   ndw: "NDW: traffic jams, roadworks and matrix signs now.",
@@ -55,7 +55,8 @@ const SOURCE_PHRASE: Record<string, string> = {
   duo: "DUO: schools, exams, students.",
   rivm: "RIVM: health, vaccination, deaths, care costs.",
   kiesraad: "Kiesraad: election results.",
-  overheid: "data.overheid.nl: other government datasets and APIs.",
+  rce: "RCE: rijksmonumenten.",
+  overheid: "data.overheid.nl: other datasets and APIs.",
 };
 
 const META_ID = "dutch-data";

@@ -118,6 +118,16 @@ export const BRONNEN: readonly Bron[] = [
     let: "Gebruik de wetten_* tools: wetten_search (regeling zoeken op naam, afkorting of onderwerp, op een peildatum), wetten_text (artikel, zoekterm of inhoud van een versie; ook Juriconnect-ids jci1.31:c:BWBR… uit uitspraken), wetten_raw (eigen CQL). Lokale regelgeving (CVDR): x-connection=cvdr, niet in deze tools.",
   },
   {
+    id: "rce",
+    naam: "Rijksmonumentenregister",
+    beheerder: "Rijksdienst voor het Cultureel Erfgoed (RCE)",
+    wat: "Rijksmonumenten: of een adres of nummer beschermd is, functie, architect, bouwperiode en omschrijving; zoeken en tellen. Geen gemeentelijke of provinciale monumenten.",
+    trefwoorden: ["monument", "monumenten", "rijksmonument", "rijksmonumenten", "monumentenregister", "erfgoed", "rce"],
+    api: { type: "SPARQL", basis: "https://api.linkeddata.cultureelerfgoed.nl/datasets/rce/cho/services/cho/sparql", docs: "https://monumentenregister.cultureelerfgoed.nl", sleutel: "geen" },
+    geverifieerd: "live",
+    skill: { naam: "rijksmonumenten", tools: "rce_*", voorbeelden: ["is een adres of nummer een rijksmonument (bv. Dam 9 Amsterdam)", "rijksmonumenten zoeken op plaats, functie, architect of rond een adres", "rijksmonumenten tellen per gemeente, provincie of functie"] },
+  },
+  {
     id: "bag-brk",
     naam: "BAG en kadastrale percelen (Kadaster via PDOK)",
     beheerder: "Kadaster / PDOK",

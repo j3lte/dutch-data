@@ -488,7 +488,7 @@ describe("main.ts (spawned)", () => {
     const text = await sourcesText(mcp(["--toon"], { OUTPUT_FORMAT: "json" }));
     // TOON on the real registry: indented keys, a counted list of the twenty-one sources, inline tool lists
     expect(text).toStartWith("server:\n  name: dutch-data\n");
-    expect(text).toContain("\nsources[21]:\n  - id: cbs\n");
+    expect(text).toContain("\nsources[22]:\n  - id: cbs\n");
     expect(text).toContain("\n  - id: tk\n    name: Tweede Kamer open data\n");
     expect(text).toMatch(/\n {4}tools\[32\]: tk_members,tk_person,[a-z_,]+,tk_raw\n/);
     expect(() => JSON.parse(text)).toThrow();
