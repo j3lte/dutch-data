@@ -35,6 +35,15 @@ const ALIAS: ReadonlyMap<string, string> = new Map([
   ["cu", "ChristenUnie"],
 ]);
 
+/** The vote spellings (live 2026-12-22) that are neither the afkorting nor the NaamNL, or only the NaamNL: by afkorting. */
+export const VOTE_NAMES: ReadonlyMap<string, string> = new Map([
+  ["BRINK", "Brinkman"],
+  ["GL", "GroenLinks"],
+  ["Groep Keijzer", "Keijzer"],
+  ["Nieuw Sociaal Contract", "NSC"],
+  ["vKA", "Van Kooten-Arissen"],
+]);
+
 const MAX_SUGGESTIONS = 3;
 /** More keys than suggestions: two keys of one entry (afkorting and NaamNL) count as one suggestion. */
 const SUGGESTION_KEYS = 8;
@@ -122,7 +131,8 @@ export function fractieRows(): Tk<Fractie[]> {
 export function afkortingEntries(): Tk<FractieEntry[]> {
   return Effect.map(fractieRows(), (rows) => {
     const out: FractieEntry[] = [];
-    for (const f of rows) if (f.Afkorting) out.push({ name: f.Afkorting, keys: f.NaamNL ? [f.Afkorting, f.NaamNL] : [f.Afkorting] });
+    for (const f of rows)
+      if (f.Afkorting) out.push({ name: f.Afkorting, keys: [f.Afkorting, f.NaamNL, VOTE_NAMES.get(f.Afkorting)].filter((k): k is string => !!k) });
     return out;
   });
 }

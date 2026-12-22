@@ -7,6 +7,7 @@ import type { Commissie, CommissieZetelPersoon, Fractie, FractieZetelPersoon, Pe
 import { activeOn, BASE, clean, groupBy, isGuid, list, lower, naam, nameFilter, ND, PAGE, TTL, type ListResult, type NameParts, type Tk, type TkFn } from "../odata.ts";
 import { day, dayAt, nlDate } from "../../../lib/dates.ts";
 import { and, lit } from "../../../lib/odata.ts";
+import { existedNote } from "../fractie-history.ts";
 import { didYouMean, orResolved } from "../fracties.ts";
 import { idIn, personIds } from "../persons.ts";
 import { COMMITTEE, DAY_FIELD, member, party, since, top } from "../schemas.ts";
@@ -300,8 +301,11 @@ const composition = defineTool({
     const d = date ?? now;
     const ttl = d < now ? TTL.compositionPast : TTL.composition;
     if (c) return { datum: d, commissies: yield* committeeOn(d, c, f, ttl) };
-    const { rows } = f ? yield* partySeats(f, yield* seatsOn(d, f, ttl), (name) => seatsOn(d, name, ttl)) : yield* seatsOn(d, undefined, ttl);
-    return { datum: d, zetels: rows.length, fracties: seatsPerFractie(rows, Boolean(f) || Boolean(includeMembers)) };
+    const found = f ? yield* partySeats(f, yield* seatsOn(d, f, ttl), (name) => seatsOn(d, name, ttl)) : undefined;
+    const { rows } = found ? found.value : yield* seatsOn(d, undefined, ttl);
+    // a known fractie without seats that day: say when it had them
+    const let_op = found && !rows.length ? yield* Effect.orElseSucceed(existedNote(found.party, d), () => undefined) : undefined;
+    return { datum: d, zetels: rows.length, let_op, fracties: seatsPerFractie(rows, Boolean(f) || Boolean(includeMembers)) };
   }),
 });
 
@@ -325,8 +329,8 @@ function partySeats(
   f: string,
   first: ListResult<FractieZetelPersoon>,
   rerun: (name: string) => Tk<ListResult<FractieZetelPersoon>>,
-): Tk<ListResult<FractieZetelPersoon>> {
-  return Effect.map(orResolved(first, { space: "afkorting", party: f, empty: (r) => r.rows.length === 0, rerun }), (r) => r.value);
+): Tk<{ value: ListResult<FractieZetelPersoon>; party: string }> {
+  return orResolved(first, { space: "afkorting", party: f, empty: (r) => r.rows.length === 0, rerun });
 }
 
 /** The same choice as the server filter of seatsOn, over rows already read. */
@@ -345,7 +349,7 @@ type CommissieLid = { naam: string | null; fractie: string | null; functie: stri
 /** The Persoon ids of a fractie's seats among all of a day's; undefined without a fractie (everyone). */
 const fractieMembers = Effect.fn("tk.fractieMembers")(function* (all: readonly FractieZetelPersoon[], f: string | undefined): TkFn<Set<string | null | undefined> | undefined> {
   if (!f) return undefined;
-  const { rows } = yield* partySeats(f, seatsOf(all, f), (name) => Effect.succeed(seatsOf(all, name)));
+  const { rows } = (yield* partySeats(f, seatsOf(all, f), (name) => Effect.succeed(seatsOf(all, name)))).value;
   return new Set(rows.map((r) => r.Persoon_Id));
 });
 

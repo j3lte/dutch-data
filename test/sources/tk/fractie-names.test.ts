@@ -30,7 +30,7 @@ function history(url: URL) {
   return json({ "@odata.count": 0, value: [] });
 }
 
-const noteOf = async (tool: string, input: object) => {
+const noteOf = async (tool: string, input: Record<string, unknown>) => {
   mock((u) => history(new URL(u)));
   return ((await call(tool, input)) as { let_op?: string }).let_op;
 };
@@ -54,5 +54,25 @@ describe("fractie period note", () => {
     mock((u) => (entity(new URL(u)) === "ZaakActor" ? json({ value: [{ FractieNaam: "50PLUS", n: 1 }] }) : history(new URL(u))));
     const r = (await call("tk_success_rate", { since: "2021-01-01", until: "2022-01-01" })) as { let_op?: string };
     expect(r.let_op).toContain("50PLUS t/m 2021-05-11, enige lid verder als Fractie Den Haan vanaf 2021-05-10");
+  });
+
+  test("tk_motions without since: the note's request does not wait for the moties", async () => {
+    const asked = Promise.withResolvers<void>();
+    mock((u) => {
+      const url = new URL(u);
+      if (entity(url) === "Fractie") asked.resolve();
+      if (entity(url) === "Zaak") return asked.promise.then(() => json({ "@odata.count": 1, value: [{ Nummer: "2026Z1" }] }));
+      return history(url);
+    });
+    expect(await call("tk_motions", { party: "50PLUS" })).toMatchObject({ getoond: 1 });
+  });
+});
+
+describe("tk_composition without seats", () => {
+  test("says when the fractie had them", async () => {
+    mock((u) => history(new URL(u)));
+    const r = (await call("tk_composition", { party: "NSC", date: "2022-01-01" })) as { zetels: number; let_op?: string };
+    expect(r.zetels).toBe(0);
+    expect((await noteOf("tk_composition", { party: "Nieuw Sociaal Contract", date: "2022-01-01" }))).toContain("2023-12-05 t/m 2025-11-11");
   });
 });

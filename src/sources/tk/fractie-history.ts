@@ -9,7 +9,7 @@
 import { Effect } from "effect";
 import { addDays, day, today } from "../../lib/dates.ts";
 import { and } from "../../lib/odata.ts";
-import { fractieRows } from "./fracties.ts";
+import { fractieRows, VOTE_NAMES } from "./fracties.ts";
 import type { Fractie, FractieZetelPersoon } from "./model.ts";
 import { list, ND, TTL, type TkFn } from "./odata.ts";
 import { idIn } from "./persons.ts";
@@ -21,15 +21,6 @@ export interface Period {
   since?: string | undefined;
   until?: string | undefined;
 }
-
-/** The vote spellings (live 2026-12-22) that are neither the afkorting nor the NaamNL, or only the NaamNL: by afkorting. */
-const VOTE_NAMES: ReadonlyMap<string, string> = new Map([
-  ["BRINK", "Brinkman"],
-  ["GL", "GroenLinks"],
-  ["Groep Keijzer", "Keijzer"],
-  ["Nieuw Sociaal Contract", "NSC"],
-  ["vKA", "Van Kooten-Arissen"],
-]);
 
 /** One Fractie row with its days; `name` as votes spell it, which every fractie input accepts. */
 interface Span {
@@ -150,6 +141,19 @@ const linksOf = Effect.fn("tk.fractieLinks")(function* (changed: readonly Span[]
   for (const [from, to] of pairs)
     if (succeeded(from, to, seats)) out.set(`${from.id} ${to.id}`, { from, to, sole: membersAt(seats.get(from.id) ?? [], from.end as string, "last").size === 1 });
   return [...out.values()];
+});
+
+/**
+ * "Nieuw Sociaal Contract: 2023-12-05 t/m 2025-11-11" for a fractie that did not exist on day d; nothing when it did.
+ * The name matches as the seat filter does: the afkorting or a vote spelling exactly, else part of the name.
+ */
+export const existedNote = Effect.fn("tk.fractieExistedNote")(function* (name: string, d: string): TkFn<string | undefined> {
+  const all = spans(yield* fractieRows());
+  const key = name.toLowerCase();
+  const exact = all.filter((s) => s.keys.includes(key));
+  const own = exact.length ? exact : all.filter((s) => s.keys.some((k) => k.includes(key)));
+  if (!own.length || own.some((s) => (s.start === null || s.start <= d) && (s.end === null || s.end >= d))) return undefined;
+  return `geen zetels op ${d}; ${own.map((s) => `${s.name}: ${s.start} t/m ${s.end ?? "nu"}`).join("; ")}`;
 });
 
 function names(xs: readonly Span[]): string {

@@ -116,7 +116,7 @@ looping).
   `let_op` gives the dates and, when the seats show it, `voorganger`/`opvolger` (`GroenLinks-PvdA` → `PRO`, June 2026).
   Ask that name too and report both.
 - `party` (also in `tk_composition`) and `compareWith` also take the full name or a common variant (`Partij voor de Dieren`, `GL-PvdA`, `cu`): it is
-  resolved only when the exact name finds nothing, and an unknown name is an error with suggestions.
+  resolved only when the exact name finds nothing, and an unknown name is an error with suggestions. A known fractie without seats on the date: `zetels` 0 and a `let_op` with when it existed.
 - Ids: zaak `2026Z12345`, document `2026D12345`, activiteit `2026A01234`, toezegging `TZ202612-072`, kamerstuk
   `"37020-XIV nr 87"` or `"36600-VII-12"` (dossier[-toevoeging] nr volgnummer), dossier `"36600-VII"`, publication
   `kst-37020-XIV-87`, `h-tk-20262027-34-5`, `ah-tk-20262027-512`, `blg-1285356`. A zaak number where a document is
