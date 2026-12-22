@@ -1,0 +1,276 @@
+/**
+ * ndw_charging: EV charging points now (NDW DOT-NL, `charging-api.ts`) in a gemeente/wijk/buurt outline, around a
+ * place or in a bbox: filters on the connectors, the likely doubles, totals.
+ */
+import { Clock, Effect } from "effect";
+import { inputError, type ToolInputError } from "../../core/errors.ts";
+import { amsterdamIso } from "../../lib/dates.ts";
+import { boxAround, inPoly, metres } from "../../lib/geo.ts";
+import { inNetherlands } from "../../lib/rd.ts";
+import { locate, locateArea, placeUsed } from "../shared/pdok.ts";
+import { type Bbox, type ChargeRow, type ChargeSet, chargingIn, type Connector } from "./charging-api.ts";
+import { SOURCE } from "./feed.ts";
+
+const PDOK = { source: SOURCE, breakerKey: "ndw-pdok" };
+/** NDW refuses a larger box (400). */
+const MAX_DEG2 = 1;
+const DEFAULT_KM = 1;
+const DOUBLE_M = 25;
+const OLD_MS = 3 * 86_400_000;
+const WORD_SPLIT = /[^\p{L}\p{N}]+/u;
+
+/** The NDW docs page of the API (checked 2026-12-22). */
+export const CHARGING_URL = "https://docs.ndw.nu/en/data-uitwisseling/interface-beschrijvingen/dafne-api/dafne_api_consumer_pull/";
+
+export interface ChargingInput {
+  gebied?: string;
+  bij?: string;
+  km?: number;
+  bbox?: readonly number[];
+  minKw?: number;
+  alleenVrij: boolean;
+  limit: number;
+}
+
+/** The asked area: what the answer says about it, the box to fetch, and which rows of the box belong to it. */
+interface Scope {
+  head: { gebied?: { naam: string; type: string }; bij?: { naam: string; benadering?: true; km: number } };
+  box: Bbox;
+  holds(r: ChargeRow): boolean;
+  /** only with `bij` */
+  metres?: (r: ChargeRow) => number;
+}
+
+/** Rounded outward to 4 decimals (~11 m), so near-equal questions share one cached box; 1e-6 absorbs float noise. */
+function outward([x0, y0, x1, y1]: Bbox): Bbox {
+  return [Math.floor(x0 * 1e4 + 1e-6) / 1e4, Math.floor(y0 * 1e4 + 1e-6) / 1e4, Math.ceil(x1 * 1e4 - 1e-6) / 1e4, Math.ceil(y1 * 1e4 - 1e-6) / 1e4];
+}
+
+/** With a margin for float noise: a box of exactly 1 square degree is allowed. */
+function tooLarge([x0, y0, x1, y1]: Bbox): boolean {
+  return (x1 - x0) * (y1 - y0) > MAX_DEG2 + 1e-9;
+}
+
+function within([x0, y0, x1, y1]: Bbox): (r: ChargeRow) => boolean {
+  return (r) => r.lon >= x0 && r.lon <= x1 && r.lat >= y0 && r.lat <= y1;
+}
+
+function inputProblem(i: ChargingInput): ToolInputError | undefined {
+  if ([i.gebied, i.bij, i.bbox].filter((x) => x !== undefined).length !== 1) {
+    return inputError("give exactly one of gebied, bij or bbox", "gebied: 'Utrecht' or 'Lombok Utrecht'; bij: an address or place (with km); bbox: [minLon, minLat, maxLon, maxLat].");
+  }
+  if (i.km !== undefined && i.bij === undefined) return inputError("km only works with bij", "Drop km, or ask with bij: an address or place.");
+  return undefined;
+}
+
+function bboxProblem(box: Bbox): ToolInputError | undefined {
+  const [x0, y0, x1, y1] = box;
+  const hint = "Give [minLon, minLat, maxLon, maxLat] in WGS84, e.g. [5.10, 52.08, 5.13, 52.10].";
+  if (!(x0 < x1 && y0 < y1)) return inputError("bbox needs min < max for both lon and lat", hint);
+  const inside = [[x0, y0], [x1, y1]].every(([lon = 0, lat = 0]) => inNetherlands({ kind: "wgs84", lon, lat, swapped: false }));
+  if (!inside) return inputError("bbox is outside the Netherlands (lat and lon swapped?)", hint);
+  if (tooLarge(box)) return inputError("bbox is larger than 1 square degree", "Ask a smaller bbox, or a gemeente, wijk or buurt as gebied.");
+  return undefined;
+}
+
+const bboxScope = Effect.fn("ndw.chargingBbox")(function* (bbox: readonly number[]) {
+  const asked = [...bbox] as Bbox;
+  const problem = bboxProblem(asked);
+  if (problem) return yield* problem;
+  return { head: {}, box: outward(asked), holds: within(asked) } satisfies Scope;
+});
+
+const nearScope = Effect.fn("ndw.chargingNear")(function* (bij: string, km: number) {
+  const at = yield* locate(PDOK, bij);
+  function away(r: ChargeRow): number {
+    return metres(at, r);
+  }
+  return { head: { bij: { ...placeUsed(at), km } }, box: outward(boxAround(at, km * 1000)), holds: (r) => away(r) <= km * 1000, metres: away } satisfies Scope;
+});
+
+const areaScope = Effect.fn("ndw.chargingArea")(function* (gebied: string) {
+  const area = yield* locateArea(PDOK, gebied);
+  const box = outward(area.bbox);
+  if (tooLarge(box)) return yield* inputError(`${area.naam} spans more than 1 square degree, too large for one call`, "Ask a smaller area: a gemeente, woonplaats, wijk or buurt.");
+  return { head: { gebied: { naam: area.naam, type: area.type } }, box, holds: (r) => inPoly(r.lon, r.lat, area.geometry) } satisfies Scope;
+});
+
+const scopeOf = Effect.fn("ndw.chargingScope")(function* (i: ChargingInput) {
+  const problem = inputProblem(i);
+  if (problem) return yield* problem;
+  if (i.bbox !== undefined) return yield* bboxScope(i.bbox);
+  if (i.bij !== undefined) return yield* nearScope(i.bij, i.km ?? DEFAULT_KM);
+  return yield* areaScope(i.gebied ?? "");
+});
+
+/** The same address whatever the word order: "14 Zoutmanstraat" = "Zoutmanstraat 14". */
+function addressKey(adres: string | null): string {
+  return (adres ?? "").toLowerCase().split(WORD_SPLIT).filter(Boolean).sort().join(" ");
+}
+
+function byNewest(a: ChargeRow, b: ChargeRow): number {
+  return (b.bijgewerkt ?? 0) - (a.bijgewerkt ?? 0) || a.id.localeCompare(b.id);
+}
+
+/** Another operator's entry of the same pole: close, and a connector type with the same count. */
+function samePole(older: ChargeRow, newer: ChargeRow): boolean {
+  if (older.cpo === null || newer.cpo === null || older.cpo === newer.cpo || metres(older, newer) > DOUBLE_M) return false;
+  // a location has a handful of connector rows: a small constant
+  return older.aansluitingen.some((a) => newer.aansluitingen.some((b) => a.type === b.type && a.totaal === b.totaal));
+}
+
+/**
+ * The same pole listed by two operators (mostly TotalEnergies and Velian): older id → newer id. Each newer one is
+ * used once, and a flagged one is no twin, so subtracting the flagged ones never counts a pole zero times.
+ */
+function doubles(rows: readonly ChargeRow[]): Map<string, string> {
+  const groups = new Map<string, ChargeRow[]>();
+  for (const r of rows) {
+    const key = addressKey(r.adres);
+    if (key === "") continue;
+    const list = groups.get(key);
+    if (list) list.push(r);
+    else groups.set(key, [r]);
+  }
+  const out = new Map<string, string>();
+  const used = new Set<string>();
+  for (const list of groups.values()) {
+    list.sort(byNewest);
+    // at most ~50 locations share an address nationwide: the pairwise loop is bounded
+    for (const [i, older] of list.entries()) {
+      const twin = list.slice(0, i).find((n) => !used.has(n.id) && !out.has(n.id) && samePole(older, n));
+      if (!twin) continue;
+      out.set(older.id, twin.id);
+      used.add(twin.id);
+    }
+  }
+  return out;
+}
+
+/** minKw and alleenVrij must hold on the same connector row; unknown power never reaches a minimum. */
+function fits(i: ChargingInput): (c: Connector) => boolean {
+  return (c) => (i.minKw === undefined || (c.kw !== null && c.kw >= i.minKw)) && (!i.alleenVrij || c.vrij > 0);
+}
+
+interface Match {
+  row: ChargeRow;
+  /** the connector rows that pass the filters */
+  aansluitingen: Connector[];
+  kw: number;
+  vrij: number;
+  totaal: number;
+  afstand: number;
+}
+
+function matchOf(row: ChargeRow, ok: (c: Connector) => boolean, scope: Scope): Match | undefined {
+  const aansluitingen = row.aansluitingen.filter(ok);
+  if (aansluitingen.length === 0) return undefined;
+  let [kw, vrij, totaal] = [-1, 0, 0];
+  for (const c of aansluitingen) {
+    kw = Math.max(kw, c.kw ?? -1);
+    vrij += c.vrij;
+    totaal += c.totaal;
+  }
+  return { row, aansluitingen, kw, vrij, totaal, afstand: scope.metres?.(row) ?? 0 };
+}
+
+/** Without `bij`. */
+function order(a: Match, b: Match): number {
+  return b.kw - a.kw || b.vrij - a.vrij || a.row.id.localeCompare(b.row.id);
+}
+
+function nearest(a: Match, b: Match): number {
+  return a.afstand - b.afstand || a.row.id.localeCompare(b.row.id);
+}
+
+/** `mogelijkDubbel` is what to subtract for a lower estimate: flagged matches whose newer twin matches too. */
+function totals(matches: readonly Match[], twins: ReadonlyMap<string, string>) {
+  const found = new Set(matches.map((m) => m.row.id));
+  const all = { aansluitingen: 0, vrij: 0 };
+  const twice = { locaties: 0, aansluitingen: 0, vrij: 0 };
+  for (const m of matches) {
+    all.aansluitingen += m.totaal;
+    all.vrij += m.vrij;
+    if (!found.has(twins.get(m.row.id) ?? "")) continue;
+    twice.locaties++;
+    twice.aansluitingen += m.totaal;
+    twice.vrij += m.vrij;
+  }
+  return { ...all, ...(twice.locaties > 0 ? { mogelijkDubbel: twice } : {}) };
+}
+
+interface Facts {
+  input: ChargingInput;
+  set: ChargeSet;
+  area: readonly ChargeRow[];
+  matches: readonly Match[];
+  dubbel: boolean;
+  now: number;
+}
+
+function doubleNote(f: Facts): string | undefined {
+  return f.dubbel ? "Some poles are listed by two operators (mogelijkDubbelVan) and counted twice: subtract totalen.mogelijkDubbel for a lower estimate." : undefined;
+}
+
+function oldNote(f: Facts): string | undefined {
+  const n = f.matches.filter((m) => m.row.bijgewerkt === null || f.now - m.row.bijgewerkt > OLD_MS).length;
+  return n === 0 ? undefined : `${n} location(s) have a status older than 3 days (bijgewerkt): vrij may be wrong there.`;
+}
+
+function unknownPowerNote(f: Facts): string | undefined {
+  const left = f.input.minKw !== undefined && f.area.some((r) => r.aansluitingen.some((c) => c.kw === null));
+  return left ? "Connectors of unknown power are left out with minKw." : undefined;
+}
+
+function incompleteNote(f: Facts): string | undefined {
+  if (f.set.compleet) return undefined;
+  const of = f.set.totaal === null ? " (NDW gave no total)" : ` of ${f.set.totaal}`;
+  return `The list is incomplete: read ${f.set.gelezen}${of} locations in this box, so counts and totals are too low.`;
+}
+
+const NOTES = [incompleteNote, doubleNote, oldNote, unknownPowerNote];
+
+function notes(f: Facts): { let?: string[] } {
+  const out = NOTES.flatMap((n) => n(f) ?? []);
+  return out.length === 0 ? {} : { let: out };
+}
+
+function shown(m: Match, scope: Scope, twins: ReadonlyMap<string, string>) {
+  const { row } = m;
+  return {
+    id: row.id,
+    adres: row.adres,
+    exploitant: row.exploitant,
+    lat: row.lat,
+    lon: row.lon,
+    ...(scope.metres ? { afstandM: Math.round(m.afstand) } : {}),
+    aansluitingen: m.aansluitingen,
+    bijgewerkt: row.bijgewerkt === null ? null : amsterdamIso(row.bijgewerkt),
+    mogelijkDubbelVan: twins.get(row.id) ?? null,
+  };
+}
+
+export const chargingAt = Effect.fn("ndw.chargingAt")(function* (i: ChargingInput, now: number) {
+  const scope: Scope = yield* scopeOf(i);
+  const set = yield* chargingIn(scope.box);
+  // over everything fetched: the twin of a row may lie just outside the area
+  const twins = doubles(set.rijen);
+  const area = set.rijen.filter(scope.holds);
+  const ok = fits(i);
+  const matches = area.flatMap((r) => matchOf(r, ok, scope) ?? []).sort(scope.metres ? nearest : order);
+  const totalen = totals(matches, twins);
+  return {
+    ...scope.head,
+    aantal: matches.length,
+    totaalInGebied: area.length,
+    totalen,
+    locaties: matches.slice(0, i.limit).map((m) => shown(m, scope, twins)),
+    ...notes({ input: i, set, area, matches, dubbel: totalen.mogelijkDubbel !== undefined, now }),
+    bron: `NDW DOT-NL, ${amsterdamIso(set.tijd)}`,
+    url: CHARGING_URL,
+  };
+});
+
+export const charging = Effect.fn("ndw.charging")(function* (i: ChargingInput) {
+  return yield* chargingAt(i, yield* Clock.currentTimeMillis);
+});

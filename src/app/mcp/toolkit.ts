@@ -42,7 +42,7 @@ const SOURCE_PHRASE: Record<string, string> = {
   rechtspraak: "Rechtspraak: court rulings (ECLI) and judges.",
   wetten: "wetten.overheid.nl: law text in force, per artikel and date.",
   rws: "Rijkswaterstaat: water levels, registered road accidents (BRON, not CBS), roads, bridges, locks.",
-  ndw: "NDW: traffic jams, roadworks and matrix signs now.",
+  ndw: "NDW: traffic jams, roadworks, matrix signs and EV charging points now.",
   rdw: "RDW: vehicles by kenteken, fleet counts, APK, recalls, parking.",
   pdok: "PDOK/Kadaster: addresses, buildings (BAG), parcels, gemeente/wijk/buurt of a point.",
   lucht: "Luchtmeetnet: air quality now (NO2, PM, O3, LKI), forecast.",

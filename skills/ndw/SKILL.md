@@ -1,13 +1,14 @@
 ---
 name: ndw
-description: "Dutch road traffic right now from NDW (Nationaal Dataportaal Wegverkeer, ndw_* tools): traffic jams with delay and queue length, accidents, broken-down vehicles and roadworks on A and N roads, by road, provincie or near a place; what the matrix signs above the lanes show (speed limits, closed lanes); bridge openings now and planned (which road bridges are open for shipping, when they open next); through the CLI, planned roadworks and events and travel times per road segment. Use whenever the user asks about the traffic situation now, even when NDW isn't named (\"staat er file op de A2\", \"hoe lang is de file bij Utrecht\", \"ongeluk op de A12\", \"wegwerkzaamheden in Gelderland nu\", \"is de brug open\", \"wanneer gaat de Julianabrug open\", \"welke snelheid staat er boven de A13\", \"wegwerkzaamheden volgend weekend\", \"reistijd A2 nu\", \"is there a traffic jam near Amsterdam\"). Not for registered accident statistics (rws) or traffic counts over time."
+description: "Dutch road traffic and EV charging right now from NDW (Nationaal Dataportaal Wegverkeer, ndw_* tools): traffic jams with delay and queue length, accidents, broken-down vehicles and roadworks on A and N roads, by road, provincie or place; matrix signs (speed limits, closed lanes); bridge openings now and planned; electric car charging points, which are free and how fast; through the CLI, planned roadworks, events and travel times. Use whenever the user asks about traffic or charging points now, even when NDW isn't named (\"staat er file op de A2\", \"ongeluk op de A12\", \"is de brug open\", \"wanneer gaat de Julianabrug open\", \"welke snelheid staat er boven de A13\", \"wegwerkzaamheden volgend weekend\", \"reistijd A2 nu\", \"vrije laadpaal in de buurt\", \"waar kan ik snelladen in Utrecht\", \"is there a traffic jam near Amsterdam\"). Not for accident statistics (rws) or traffic counts over time."
 ---
 
 # NDW (ndw)
 
 Source: NDW, Nationaal Dataportaal Wegverkeer. The open feeds on `opendata.ndw.nu`: `actueel_beeld` (jams,
 accidents, roadworks and other situations now), `planningsfeed_brugopeningen` (bridge openings) and
-`Matrixsignaalinformatie` (matrix signs), each refreshed every minute; two big feeds only through the CLI (below). Road numbers and place names come from Rijkswaterstaat's VILD location table, bridge names from FIS
+`Matrixsignaalinformatie` (matrix signs), each refreshed every minute; two big feeds only through the CLI (below). EV
+charging points come from NDW's DOT-NL API (`dotnl.ndw.nu`), with the status each operator last reported. Road numbers and place names come from Rijkswaterstaat's VILD location table, bridge names from FIS
 (vaarweginformatie.nl). Public, no key.
 
 Never quote figures from memory — query them.
@@ -41,6 +42,8 @@ Connect the server:
   `ndw_traffic_now` `soort: file`: read `totalen`; add `groepeerOp` `weg` or `provincie` for the ranking
 - Is a bridge open, when does it open → `ndw_bridge_openings` `naam` / `bij`
 - What the signs above the lanes show (speed, X, merge) → `ndw_matrix_signs` `wegnummer`, `vanKm`/`totKm`
+- Charging points: how many, which are free, fast chargers ("laadpaal", "snellader") → `ndw_charging` `gebied` /
+  `bij` / `bbox`, with `minKw` (50 for fast charging) and `alleenVrij`
 - Planned roadworks or events (next weekend, a date) → CLI `dutch-data ndw roadworks-planned` (below)
 - Travel time or delay on a stretch now → CLI `dutch-data ndw travel-times` (below)
 - A DATEX field the tools don't read → `ndw_raw`
@@ -54,6 +57,7 @@ Connect the server:
 | Situations now, worst first; totals | `ndw_traffic_now` | `wegnummer`, `provincie`, `bij`, `soort` (file, ongeval, werk, alles), `groepeerOp` (weg, provincie), `limit` |
 | Bridge openings, open-now first | `ndw_bridge_openings` | `naam`, `bij`, `limit` |
 | Matrix signs per gantry | `ndw_matrix_signs` | `wegnummer`, `vanKm`, `totKm`, `rijbaan` (L/R), `ookLeeg`, `limit` |
+| EV charging points now | `ndw_charging` | one of `gebied`, `bij` (+ `km`, default 1, max 25), `bbox`; `minKw`, `alleenVrij`, `limit` |
 | Raw situations | `ndw_raw` | `feed`, `limit` |
 
 ## Only through the CLI (not MCP)
@@ -135,6 +139,22 @@ flags.) Then read the file with `jq` or `head`. The first run downloads the feed
   progress (certain, started, and its end still ahead; without an end time only when it started less than 2 hours ago). `naamBron` says where the name comes from:
   `FIS (nearest, <m> m)` = the nearest FIS bridge within 150 m, `VILD` = the AlertC point's name, null = unnamed.
 
+- `ndw_charging`: one row per charging location (`adres`, `exploitant`, `lat`/`lon`, `bijgewerkt`), with `aansluitingen`
+  per connector type and power: `type` (Type 2, CCS, CHAdeMO, Type 1), `kw` (null = unknown or impossible upstream
+  value), `stroom` AC/DC, `vrij` and `totaal` connectors, `vasteKabel`, `tarieven` (ids). With `minKw` / `alleenVrij`
+  both must hold on the same connector row, and only matching rows are shown and counted. `aantal` counts every matching
+  location (not only `limit`), `totaalInGebied` all locations in the area before those filters, `totalen` adds up
+  `aansluitingen` and `vrij`. Sorted by distance with `bij` (`afstandM`), else by highest kW, then most free.
+  - `totaal - vrij` is not "in use": `totaal` also counts removed, broken and unknown connectors, and a charge point
+    with CCS and CHAdeMO counts in both rows.
+  - `mogelijkDubbelVan`: the same pole listed by a second operator (mostly TotalEnergies and Velian). Nothing is
+    dropped: subtract `totalen.mogelijkDubbel` for a lower estimate and give both numbers.
+  - The status is what the operator last sent: some feeds are stuck for days or weeks (`bijgewerkt`, `let`).
+  - No prices: `tarieven` are ids into the tariff file (see "Direct API fallback"). No history and no municipality
+    field: an area is its PDOK outline or a box.
+  - One call reads at most 10 000 locations and 1 square degree: a provincie is mostly too large. For a national count
+    use the GeoJSON file below.
+
 ## Gotchas
 
 - With `bij` the answer names the place used; `benadering: true` means the name differs from the question (an unknown
@@ -157,9 +177,21 @@ Only when the tools are unavailable (see "Data access" above). Keyless. The feed
 | Situations now (DATEX II v3) | `https://opendata.ndw.nu/actueel_beeld.xml.gz` |
 | Bridge openings | `https://opendata.ndw.nu/planningsfeed_brugopeningen.xml.gz` |
 | Matrix signs (SOAP XML, ~9 MB) | `https://opendata.ndw.nu/Matrixsignaalinformatie.xml.gz` |
+| Charging points in a box (GeoJSON) | `https://dotnl.ndw.nu/api/rest/geojson/dynamic-road-status/charge-point-data/v1/features?bbox=5.10,52.08,5.13,52.10` |
+| Charging points, national (GeoJSON, 4.7 MB) | `https://opendata.ndw.nu/charging_point_locations.geojson.gz` |
+| Charging points, national (OCPI, 17 MB) | `https://opendata.ndw.nu/charging_point_locations_ocpi.json.gz` |
+| Charging tariffs (OCPI, 4.7 MB) | `https://opendata.ndw.nu/charging_point_tariffs_ocpi.json.gz` |
 | AlertC code → road and name (VILD) | `POST https://geo.rijkswaterstaat.nl/arcgis/rest/services/GDR/vild/MapServer/1/query` form `where=loc_nr in (9398,9390)&outFields=loc_nr,roadnumber,first_name,secnd_name&returnGeometry=false&f=json` |
 
 - One `sit:situation` holds several `sit:situationRecord`s (roadworks: a speed limit plus lane closures): group by
   situation. `loc:posList` is "lat lon" pairs; `delayTimeValue` is seconds, `queueLength` metres.
 - `brugopeningen.xml.gz` (without `planningsfeed_`) is a 404.
+- The box API takes `minLon,minLat,maxLon,maxLat`, at most 1 square degree and 1 000 locations per answer
+  (`x-total-count` says how many the box has). Don't page with the cursor of the `link` header: it skips locations and
+  its path is wrong. Ask smaller boxes instead. At most 10 requests per second.
+- National count of charging locations: the features of the GeoJSON file (download once, keep the file):
+  `curl -s https://opendata.ndw.nu/charging_point_locations.geojson.gz | gunzip | jq '.features | length'`.
+- Price of a tariff id (`party_id` is the operator code in the location id, `NL-<party_id>-…`; prices per OCPI are
+  excl. VAT, `vat` is the percentage):
+  `curl -s https://opendata.ndw.nu/charging_point_tariffs_ocpi.json.gz | gunzip | jq '.[] | select(.id=="600525333" and .party_id=="VLN") | {currency, elements}'`
 - Cite NDW and the feed's `publicationTime`.

@@ -1,10 +1,11 @@
 /** Tool definitions for NDW: names, descriptions and input schemas (what the model sees). Caveats live in the ndw skill. */
 import { Schema } from "effect";
-import { boolDefault, intDefault, oneOf, oneOfDefault, optNum, optOneOf, optStr, str } from "../../core/schema.ts";
+import { boolDefault, intDefault, oneOf, oneOfDefault, optNum, optNumList, optOneOf, optStr, str } from "../../core/schema.ts";
 import { PROVINCIES } from "../../lib/provinces.ts";
 import { defineTool, type ToolDef } from "../../core/tool.ts";
 import { FEEDS } from "./feed.ts";
 import { bridgeOpenings } from "./bridges.ts";
+import { charging } from "./charging.ts";
 import { matrixSigns } from "./msi.ts";
 import { RAW_MAX, rawFeed } from "./raw.ts";
 import { TRAFFIC_GROEPEN, TRAFFIC_SOORTEN, trafficNow } from "./traffic.ts";
@@ -62,6 +63,25 @@ const msiTool = defineTool({
   handler: (input) => matrixSigns(input),
 });
 
+const chargingTool = defineTool({
+  name: "ndw_charging",
+  title: "EV charging points now",
+  description:
+    "Electric car charging points in the Netherlands now (NDW DOT-NL): address, operator, per connector type and power " +
+    "how many are free, tariff ids (no prices). One of gebied, bij or bbox.",
+  parameters: Schema.Struct({
+    gebied: optStr("Gemeente, woonplaats, wijk or buurt: inside its outline.", { trim: true, min: 2 }),
+    bij: optStr("Place or address: within km, nearest first.", { trim: true, min: 2 }),
+    km: optNum("Radius with bij (default 1).", { min: 0.1, max: 25 }),
+    bbox: optNumList("[minLon, minLat, maxLon, maxLat] WGS84, at most 1 square degree.", { min: 4, max: 4 }),
+    minKw: optNum("Only connectors of at least this power, e.g. 50 for fast charging.", { min: 0.1 }),
+    alleenVrij: boolDefault("Only connectors free now.", false),
+    limit: intDefault("Max locations.", 20, { min: 1, max: 100 }),
+  }),
+  readOnly: true,
+  handler: (input) => charging(input),
+});
+
 const rawTool = defineTool({
   name: "ndw_raw",
   raw: true,
@@ -78,4 +98,4 @@ const rawTool = defineTool({
   handler: (input) => rawFeed(input),
 });
 
-export const tools: ToolDef[] = [trafficTool, bridgesTool, msiTool, rawTool];
+export const tools: ToolDef[] = [trafficTool, bridgesTool, msiTool, chargingTool, rawTool];
