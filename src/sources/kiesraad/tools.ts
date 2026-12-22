@@ -63,6 +63,7 @@ export const trendTool = defineTool({
     soort: oneOfDefault(SOORT, SOORTEN, "TK"),
     gemeente: optStr(GEMEENTE),
     provincie: optStr(PROVINCIE),
+    openbaarLichaam: optStr("Bonaire, Saba or Sint Eustatius; needed for ER and KC."),
     partijen: optStrList("Parties, e.g. ['VVD','PvdA']."),
     van: intDefault("From year.", 2000, { min: 1918, max: 2100 }),
     tot: optInt("To year."),

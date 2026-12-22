@@ -6,7 +6,7 @@ import { areaOf, areaResult, type AreaInput, type AreaResult, type Gebied, type 
 import { fetchCandidates, type KiesraadFn, type ListRow } from "./client.ts";
 import { resolveElection, type Election, type Resolved } from "./elections.ts";
 import { isJoint, matchLists } from "./parties.ts";
-import { CREDIT, listNotes, listRows, type ListOut } from "./shape.ts";
+import { CREDIT, ekNotes, listNotes, listRows, shareNote, turnoutNote, type ListOut } from "./shape.ts";
 
 export interface ResultsInput extends AreaInput {
   verkiezing?: string | undefined;
@@ -58,9 +58,23 @@ function oneList(party: string, lists: readonly ListRow[], year: number): ListRo
   return inputError(`"${party}" matches several lists`, `Give one in full: ${hits.join("; ")}.`);
 }
 
-function output(r: Resolved, area: AreaResult, lists: readonly ListRow[], extra: Partial<ResultsOutput>): ResultsOutput {
-  const rows = listRows(lists, area.opkomst?.geldig ?? null);
-  const notes = [...area.notes, ...listNotes(r.election, lists.map((l) => l.naam), area.gebied.type === "land")];
+/** `only`: the one list shown, with its notes; shares stay over all lists. */
+function notesOf(r: Resolved, area: AreaResult, rows: readonly ListOut[]): string[] {
+  const uncounted = rows.length > 0 && rows.every((l) => l.stemmen === 0);
+  return [
+    ...area.notes,
+    ...(uncounted ? ["No votes were counted here."] : []),
+    ...shareNote(r.election.code, area.lijsten, area.opkomst?.geldig ?? null),
+    ...turnoutNote([area.opkomst?.opkomstPct]),
+    ...ekNotes([{ election: r.election, rows }]),
+    ...listNotes(r.election, rows.map((l) => l.lijst), area.gebied.type === "land"),
+  ];
+}
+
+function output(r: Resolved, area: AreaResult, extra: Partial<ResultsOutput>, only?: string): ResultsOutput {
+  const all = listRows(r.election, area.lijsten);
+  const rows = only === undefined ? all : all.filter((l) => l.lijst === only);
+  const notes = notesOf(r, area, rows);
   return {
     ...head(r),
     gebied: area.gebied,
@@ -88,10 +102,8 @@ const candidates = Effect.fn("kiesraad.listCandidates")(function* (election: Ele
 export const results = Effect.fn("kiesraad.results")(function* (input: ResultsInput): KiesraadFn<ResultsOutput> {
   const r = yield* fromPure(() => resolveElection(input.verkiezing));
   const area = yield* areaResult(areaOf(r), input);
-  if (input.kandidaten === undefined) return output(r, area, area.lijsten, {});
+  if (input.kandidaten === undefined) return output(r, area, {});
   const { list, all } = yield* candidates(r.election, area, input);
   const shown = [...all].sort((a, b) => (b.stemmen ?? 0) - (a.stemmen ?? 0)).slice(0, input.max);
-  // the share of the list is over all valid votes, so keep the region's total rather than the one row's
-  const out = output(r, area, area.lijsten, { aantalKandidaten: all.length, kandidaten: shown });
-  return { ...out, lijsten: out.lijsten.filter((l) => l.lijst === list.naam) };
+  return output(r, area, { aantalKandidaten: all.length, kandidaten: shown }, list.naam);
 });

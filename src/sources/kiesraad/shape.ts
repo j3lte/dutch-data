@@ -22,12 +22,22 @@ function total(rows: readonly ListRow[], of: "stemmen" | "gewogen"): number {
   return sum;
 }
 
-/** Rows by votes (weighted votes where the election has them), shares computed from the votes. */
-export function listRows(all: readonly ListRow[], valid: number | null): ListOut[] {
-  const votes = valid ?? total(all, "stemmen");
-  const weighted = total(all, "gewogen");
+/** A weighted vote is worth hundreds: no vote by the Statenleden themselves adds up to this. */
+const WEIGHTED_FROM = 10_000;
+
+/** EK 2003 and 2007 give the weighted votes as votes: they are moved to their own column. */
+function ownColumns(election: Election, rows: readonly ListRow[]): readonly ListRow[] {
+  if (election.soort !== "EK" || total(rows, "gewogen") > 0 || total(rows, "stemmen") < WEIGHTED_FROM) return rows;
+  return rows.map((r) => ({ ...r, gewogen: r.stemmen, stemmen: null }));
+}
+
+/** Rows by votes (weighted votes where the election has them), shares of the votes of the lists. */
+export function listRows(election: Election, all: readonly ListRow[]): ListOut[] {
+  const rows = ownColumns(election, all);
+  const votes = total(rows, "stemmen");
+  const weighted = total(rows, "gewogen");
   const order = weighted > 0 ? "gewogen" : "stemmen";
-  return [...all]
+  return [...rows]
     .sort((a, b) => (b[order] ?? 0) - (a[order] ?? 0))
     .map((l) => ({
       lijst: l.naam,
@@ -38,11 +48,48 @@ export function listRows(all: readonly ListRow[], valid: number | null): ListOut
     }));
 }
 
+/** Where the lists do not add up to the valid votes the site gives (old elections): what procent is of. */
+export function shareNote(code: string, all: readonly ListRow[], valid: number | null): string[] {
+  const votes = total(all, "stemmen");
+  if (valid === null || valid === 0 || votes === 0 || Math.abs(votes - valid) <= valid / 1000) return [];
+  return [`${code}: procent is of the ${votes} votes of the lists; the site gives ${valid} valid votes.`];
+}
+
+type Votes = "both" | "weighted" | "cast";
+
+function votesOf(rows: readonly ListOut[]): Votes {
+  if (!rows.some((r) => r.gewogen != null)) return "cast";
+  return rows.some((r) => r.stemmen !== null) ? "both" : "weighted";
+}
+
+const EK_VOTES: Readonly<Record<Votes, string>> = {
+  both: "stemmen are cast by Statenleden, gewogen is weighted by province; seats follow gewogen.",
+  weighted: "only weighted votes (gewogen, by province) are published.",
+  cast: "stemmen are cast by Statenleden; no weighted votes are published.",
+};
+
+/** What the votes of each Eerste Kamer election are. */
+export function ekNotes(shown: readonly { election: Election; rows: readonly ListOut[] }[]): string[] {
+  const codes = new Map<Votes, string[]>();
+  for (const { election, rows } of shown) {
+    if (election.soort !== "EK") continue;
+    const kind = votesOf(rows);
+    const list = codes.get(kind);
+    if (list) list.push(election.code);
+    else codes.set(kind, [election.code]);
+  }
+  return [...codes].map(([kind, list]) => `${list.join(", ")}: ${EK_VOTES[kind]}`);
+}
+
+/** Turnout above 100%: more voters than the gemeente has on its roll. */
+export function turnoutNote(pcts: readonly (number | null | undefined)[]): string[] {
+  return pcts.some((p) => (p ?? 0) > 100) ? ["Turnout above 100%: people from elsewhere may vote there (kiezerspas), as on the Wadden islands."] : [];
+}
+
 /** The caveats of the lists shown, each once. */
 export function listNotes(election: Election, names: readonly string[], national: boolean): string[] {
   const notes: string[] = [];
   if (names.some(isJoint)) notes.push("A joint list (A / B) is one list: its votes are not split between the parties.");
-  if (election.soort === "EK") notes.push("Eerste Kamer: cast by Statenleden; seats follow the weighted votes (gewogen).");
   if (national && (election.soort === "GR" || election.soort === "PS" || election.soort === "WS")) {
     notes.push("National totals add up separate elections: zetels are over all councils together.");
   }

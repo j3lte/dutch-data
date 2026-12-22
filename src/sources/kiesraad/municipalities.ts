@@ -8,7 +8,7 @@ import { hasGemeenten, pageUrl, resolveElection, SOORT_NAMES, type Resolved } fr
 import { matchLists } from "./parties.ts";
 import { pickRegion } from "./regions.ts";
 import { head, ran, type Head } from "./results.ts";
-import { CREDIT, listNotes } from "./shape.ts";
+import { CREDIT, listNotes, turnoutNote } from "./shape.ts";
 
 export interface MunicipalitiesInput {
   verkiezing?: string | undefined;
@@ -167,12 +167,12 @@ const partyRanking = Effect.fn("kiesraad.partyRanking")(function* (r: Resolved, 
 
 export const municipalities = Effect.fn("kiesraad.municipalities")(function* (input: MunicipalitiesInput): KiesraadFn<MunicipalitiesOutput> {
   const r = yield* fromPure(() => resolveElection(input.verkiezing));
-  if (!hasGemeenten(r.election.soort)) return yield* inputError(`${SOORT_NAMES[r.election.soort]} has no results per gemeente`, "Use kiesraad_results with provincie.");
+  if (!hasGemeenten(r.election.soort)) return yield* inputError(`${SOORT_NAMES[r.election.soort]} has no results per gemeente`,  `Use kiesraad_results with ${r.election.soort === "ER" ? "openbaarLichaam" : "provincie"}.`);
   const s = yield* scope(r, input);
   if (input.partij !== undefined) return yield* partyRanking(r, s, input);
   const chart = s.chart ?? [];
   const rows = s.csv.length > 0 ? winnerRows(s.csv, chart) : yield* chartOnly(r, chart);
   if (rows.length === 0) return yield* inputError(`no overview per gemeente for ${r.election.code}`, "Use kiesraad_results with gemeente.");
   const postal = s.csv.length > 0 ? postalNote(yield* fetchPostal(r.election), new Set()) : [];
-  return output(r, s, input, ranked(rows, (row) => row.opkomstPct, input.volgorde), {}, ["Sorted on turnout (whole %, as published; null where the election has none).", ...postal]);
+  return output(r, s, input, ranked(rows, (row) => row.opkomstPct, input.volgorde), {}, ["Sorted on turnout (whole %, as published; null where the election has none).", ...turnoutNote(rows.slice(0, input.top).map((w) => (w as WinnerRow).opkomstPct)), ...postal]);
 });

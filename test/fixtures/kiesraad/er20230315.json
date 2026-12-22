@@ -1,0 +1,87 @@
+{
+ "Info": {
+  "StemmingId": 10924,
+  "IsReferendum": false
+ },
+ "Stemregio": {
+  "StemregioId": 745603,
+  "Naam": "Bonaire",
+  "Kiesgerechtigden": "16.315",
+  "Opkomst": "10.524",
+  "OpkomstPercentage": "64,51%",
+  "AantalGeldigeStemmen": "10.232",
+  "AantalBlancoStemmen": "118",
+  "AantalOngeldigeStemmen": "174",
+  "Partij": [
+   {
+    "KandidatenlijstId": 612971,
+    "Naam": "DEMOKRAT",
+    "AantalStemmen": "3.975",
+    "AantalGewogenstemmen": null,
+    "AantalZetels": "3",
+    "HasKandidaten": true
+   },
+   {
+    "KandidatenlijstId": 612972,
+    "Naam": "UPB",
+    "AantalStemmen": "2.908",
+    "AantalGewogenstemmen": null,
+    "AantalZetels": "3",
+    "HasKandidaten": true
+   },
+   {
+    "KandidatenlijstId": 612970,
+    "Naam": "MPB",
+    "AantalStemmen": "2.034",
+    "AantalGewogenstemmen": null,
+    "AantalZetels": "2",
+    "HasKandidaten": true
+   },
+   {
+    "KandidatenlijstId": 612974,
+    "Naam": "Movementu 21",
+    "AantalStemmen": "985",
+    "AantalGewogenstemmen": null,
+    "AantalZetels": "1",
+    "HasKandidaten": true
+   },
+   {
+    "KandidatenlijstId": 612973,
+    "Naam": "1 Union pa Pueblo",
+    "AantalStemmen": "268",
+    "AantalGewogenstemmen": null,
+    "AantalZetels": null,
+    "HasKandidaten": true
+   },
+   {
+    "KandidatenlijstId": 612975,
+    "Naam": "Lijst Suzy Thode",
+    "AantalStemmen": "62",
+    "AantalGewogenstemmen": null,
+    "AantalZetels": null,
+    "HasKandidaten": true
+   }
+  ]
+ },
+ "Regios": {
+  "Regios": [
+   {
+    "Name": "Openbaarlichaam",
+    "Options": [
+     {
+      "Id": 745603,
+      "Value": "Bonaire"
+     },
+     {
+      "Id": 745605,
+      "Value": "Saba"
+     },
+     {
+      "Id": 745604,
+      "Value": "Sint Eustatius"
+     }
+    ]
+   }
+  ]
+ }
+}

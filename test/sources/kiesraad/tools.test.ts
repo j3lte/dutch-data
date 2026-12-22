@@ -83,7 +83,8 @@ describe("kiesraad_results", () => {
     const out = await call(resultsTool, { verkiezing: "TK2025" });
     expect(out).toMatchObject({ verkiezing: "TK20251029", datum: "2025-10-29", gebied: { type: "land", naam: "Nederland" }, url: "https://www.verkiezingsuitslagen.nl/verkiezingen/detail/TK20251029", bron: "Kiesraad, CC0" });
     expect(out.opkomst).toMatchObject({ opkomstPct: 78.3, geldig: 10571990 });
-    expect(out.lijsten[0]).toEqual({ lijst: "D66", stemmen: 1790634, procent: 16.94, zetels: 26 });
+    // the fixture holds six of the lists, and shares are of the lists
+    expect(out.lijsten[0]).toEqual({ lijst: "D66", stemmen: 1790634, procent: 23.39, zetels: 26 });
   });
 
   test("a gemeente: found in the export, turnout from its region page; 'Den Haag' is 's-Gravenhage", async () => {

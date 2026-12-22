@@ -5,13 +5,14 @@ import { areaOf, areaResult, checkAreaInput, csvPlaces, fromCsv, type AreaResult
 import { fetchCsv, type CsvGemeente, type KiesraadFn } from "./client.ts";
 import { ELECTIONS, hasExport, SOORT_NAMES, type Election, type Soort } from "./elections.ts";
 import { matchLists } from "./parties.ts";
-import { pickGemeente, statedCode } from "./regions.ts";
-import { CREDIT, listNotes, listRows, type ListOut } from "./shape.ts";
+import { doubleNote, pickGemeente, statedCode } from "./regions.ts";
+import { CREDIT, ekNotes, listNotes, listRows, shareNote, type ListOut } from "./shape.ts";
 
 export interface TrendInput {
   soort: Soort;
   gemeente?: string | undefined;
   provincie?: string | undefined;
+  openbaarLichaam?: string | undefined;
   partijen?: readonly string[] | undefined;
   van: number;
   tot?: number | undefined;
@@ -29,6 +30,9 @@ export interface TrendRow {
   stemmen: number | null;
   procent: number | null;
   zetels: number | null;
+  /** Eerste Kamer only. */
+  gewogen?: number | null;
+  gewogenPct?: number | null;
 }
 
 export interface TrendOutput {
@@ -51,6 +55,15 @@ interface Point {
 interface Gathered {
   points: Point[];
   missing: Election[];
+  /** Codes of former gemeenten of the same name in the elections without this one. */
+  former?: string[];
+  /** Another gemeente of the name asked for, in the same years. */
+  twins?: string[];
+}
+
+interface Absent {
+  election: Election;
+  problem: ToolInputError;
 }
 
 function inRange(e: Election, input: TrendInput): boolean {
@@ -58,26 +71,28 @@ function inRange(e: Election, input: TrendInput): boolean {
   return e.soort === input.soort && year >= input.van && (input.tot === undefined || year <= input.tot);
 }
 
-/** An election without this gemeente counts as missing; anything else fails. */
-const attempt = Effect.fn("kiesraad.trendPoint")(function* (election: Election, input: TrendInput): KiesraadFn<Point | Election> {
-  const area = areaResult(areaOf({ election, andere: [], live: false }), { gemeente: input.gemeente, provincie: input.provincie });
+/** An election without this gemeente or openbaar lichaam counts as missing; anything else fails. */
+const attempt = Effect.fn("kiesraad.trendPoint")(function* (election: Election, input: TrendInput): KiesraadFn<Point | Absent> {
+  const where = { gemeente: input.gemeente, provincie: input.provincie, openbaarLichaam: input.openbaarLichaam };
+  const area = areaResult(areaOf({ election, andere: [], live: false }), where);
+  const optional = (input.gemeente ?? input.openbaarLichaam) !== undefined;
   return yield* area.pipe(
-    Effect.map((a): Point | Election => ({ election, area: a })),
-    Effect.catchTag("ToolInputError", (e) => (input.gemeente === undefined ? Effect.fail(e) : Effect.succeed(election))),
+    Effect.map((a): Point | Absent => ({ election, area: a })),
+    Effect.catchTag("ToolInputError", (problem) => (optional ? Effect.succeed({ election, problem }) : Effect.fail(problem))),
   );
 });
 
-function split(all: readonly (Point | Election)[]): Gathered {
+const fromPages = Effect.fn("kiesraad.trendPages")(function* (elections: readonly Election[], input: TrendInput): KiesraadFn<Gathered> {
+  const all = yield* Effect.forEach(elections, (e) => attempt(e, input), { concurrency: CONCURRENCY });
   const out: Gathered = { points: [], missing: [] };
   for (const x of all) {
     if ("area" in x) out.points.push(x);
-    else out.missing.push(x);
+    else out.missing.push(x.election);
   }
+  // nowhere found: a wrong name, so say what the newest election says about it
+  const first = all[0];
+  if (out.points.length === 0 && first && "problem" in first) return yield* first.problem;
   return out;
-}
-
-const fromPages = Effect.fn("kiesraad.trendPages")(function* (elections: readonly Election[], input: TrendInput): KiesraadFn<Gathered> {
-  return split(yield* Effect.forEach(elections, (e) => attempt(e, input), { concurrency: CONCURRENCY }));
 });
 
 interface Export {
@@ -107,11 +122,21 @@ const fromExports = Effect.fn("kiesraad.trendCsv")(function* (general: readonly 
   // a gemeente that merged voted in a herindelingsverkiezing of its own
   const own = ELECTIONS.filter((e) => e.subtype !== null && inRange(e, input) && e.gemeenten.includes(code));
   const out: Gathered = { points: [], missing: [] };
+  const lacking: CsvGemeente[] = [];
+  let naam: string | undefined;
   for (const { election, csv } of [...exports, ...(yield* exportsOf(own))]) {
     const hit = csv.find((g) => g.code === code);
-    if (hit) out.points.push({ election, area: fromCsv(election, hit) });
-    else out.missing.push(election);
+    if (hit) {
+      naam ??= hit.naam;
+      out.points.push({ election, area: fromCsv(election, hit) });
+    } else {
+      out.missing.push(election);
+      lacking.push(...csv);
+    }
   }
+  const oldest = Math.min(...out.points.map((x) => Number(x.election.datum.slice(0, 4))));
+  out.twins = doubleNote(input.gemeente as string, code, oldest);
+  out.former = [...new Set(lacking.filter((g) => g.naam === naam).map((g) => g.code))];
   if (out.points.length === 0) return yield* inputError(`no results for "${input.gemeente}"`, "No election in this period has it; try an earlier van.");
   return out;
 });
@@ -138,19 +163,25 @@ interface Table {
   rijen: TrendRow[];
   geenLijst: { verkiezing: string; partij: string }[];
   seen: Set<string>;
+  shown: { election: Election; rows: ListOut[] }[];
+  /** Notes on what procent is of. */
+  shares: string[];
 }
 
 function table(points: readonly Point[], input: TrendInput): Table {
-  const out: Table = { rijen: [], geenLijst: [], seen: new Set() };
+  const out: Table = { rijen: [], geenLijst: [], seen: new Set(), shown: [], shares: [] };
   const all: string[] = [];
   for (const { election, area } of points) {
-    const lists = listRows(area.lijsten, area.opkomst?.geldig ?? null);
+    const lists = listRows(election, area.lijsten);
+    out.shares.push(...shareNote(election.code, area.lijsten, area.opkomst?.geldig ?? null));
     for (const l of lists) all.push(l.lijst);
     const picked = select(lists, input.partijen, Number(election.datum.slice(0, 4)));
     for (const partij of picked.none) out.geenLijst.push({ verkiezing: election.code, partij });
+    out.shown.push({ election, rows: picked.rows });
     for (const r of picked.rows) {
       out.seen.add(r.lijst);
-      out.rijen.push({ verkiezing: election.code, datum: election.datum, lijst: r.lijst, stemmen: r.stemmen, procent: r.procent, zetels: r.zetels });
+      const weighted = election.soort === "EK" ? { gewogen: r.gewogen ?? null, gewogenPct: r.gewogenPct ?? null } : {};
+      out.rijen.push({ verkiezing: election.code, datum: election.datum, lijst: r.lijst, stemmen: r.stemmen, procent: r.procent, zetels: r.zetels, ...weighted });
     }
   }
   if (input.partijen !== undefined && out.rijen.length === 0 && points.length > 0) {
@@ -159,21 +190,25 @@ function table(points: readonly Point[], input: TrendInput): Table {
   return out;
 }
 
-function notes(points: readonly Point[], input: TrendInput, seen: ReadonlySet<string>, missing: boolean): string[] {
-  const first = points[0]?.election;
-  const national = input.gemeente === undefined && input.provincie === undefined;
-  const out = first ? listNotes(first, [...seen], national) : [];
+function notes(gathered: Gathered, input: TrendInput, found: Table): string[] {
+  const first = gathered.points[0]?.election;
+  const national = (input.gemeente ?? input.provincie ?? input.openbaarLichaam) === undefined;
+  const out = first ? listNotes(first, [...found.seen], national) : [];
+  out.push(...ekNotes(found.shown), ...found.shares);
   if (input.partijen === undefined) out.push(`The ${TOP_LISTS} biggest lists per election; name partijen for others.`);
-  if (missing) out.push("ontbreekt: elections without this gemeente. A former gemeente has its own name and code.");
+  if (gathered.missing.length > 0) out.push("ontbreekt: elections without this place. A former gemeente has its own name and code.");
+  if (gathered.former?.length) out.push(`Some of those have a former gemeente of this name, not joined here: ${gathered.former.join(", ")}. Ask for it by code.`);
+  out.push(...(gathered.twins ?? []));
   if (input.gemeente !== undefined && hasExport(input.soort)) out.push("Per gemeente no turnout here: kiesraad_results gives it per election.");
   return out;
 }
 
 function output(gathered: Gathered, input: TrendInput, left: readonly Election[]): TrendOutput {
   const points = [...gathered.points].sort((a, b) => a.election.datum.localeCompare(b.election.datum));
-  const { rijen, geenLijst, seen } = table(points, input);
+  const found = table(points, input);
+  const { rijen, geenLijst } = found;
   const latest = points.at(-1)?.area.gebied ?? { type: "land" as const, naam: "Nederland" };
-  const note = notes(points, input, seen, gathered.missing.length > 0);
+  const note = notes({ ...gathered, points }, input, found);
   return {
     soort: SOORT_NAMES[input.soort],
     gebied: latest,
@@ -196,8 +231,12 @@ export const trend = Effect.fn("kiesraad.trend")(function* (input: TrendInput): 
   const all = ELECTIONS.filter((e) => e.subtype === null && inRange(e, input));
   const newest = all[0];
   if (!newest) return yield* inputError(`no ${SOORT_NAMES[input.soort]} election in that period`, "Widen van and tot; see kiesraad_elections.");
-  const problem = checkAreaInput(newest, { gemeente: input.gemeente, provincie: input.provincie });
+  const problem = checkAreaInput(newest, { gemeente: input.gemeente, provincie: input.provincie, openbaarLichaam: input.openbaarLichaam });
   if (problem) return yield* problem;
+  if ((input.soort === "ER" || input.soort === "KC") && (input.gemeente ?? input.openbaarLichaam) === undefined) {
+    const bodies = `Bonaire, Saba or Sint Eustatius${input.soort === "KC" ? " (or Niet-ingezetenen)" : ""}`;
+    return yield* inputError(`${SOORT_NAMES[input.soort]} has no national result`, `Give openbaarLichaam: ${bodies}.`);
+  }
   const gathered = yield* gather(all.slice(0, MAX_ELECTIONS), input);
   return yield* fromPure(() => output(gathered, input, all.slice(MAX_ELECTIONS)));
 });

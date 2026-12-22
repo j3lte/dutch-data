@@ -1,0 +1,183 @@
+{
+ "Info": {
+  "StemmingId": 10871,
+  "IsReferendum": false
+ },
+ "Stemregio": {
+  "StemregioId": 663263,
+  "Naam": "Nederland",
+  "Kiesgerechtigden": "566",
+  "Opkomst": "566",
+  "OpkomstPercentage": "100%",
+  "AantalGeldigeStemmen": "565",
+  "AantalBlancoStemmen": "0",
+  "AantalOngeldigeStemmen": "1",
+  "Partij": [
+   {
+    "KandidatenlijstId": 544082,
+    "Naam": "VVD",
+    "AantalStemmen": "111",
+    "AantalGewogenstemmen": null,
+    "AantalZetels": "16",
+    "HasKandidaten": false
+   },
+   {
+    "KandidatenlijstId": 546892,
+    "Naam": "Partij van de Arbeid (P.v.d.A.)",
+    "AantalStemmen": "106",
+    "AantalGewogenstemmen": null,
+    "AantalZetels": "14",
+    "HasKandidaten": false
+   },
+   {
+    "KandidatenlijstId": 544081,
+    "Naam": "Christen Democratisch Appèl (CDA)",
+    "AantalStemmen": "86",
+    "AantalGewogenstemmen": null,
+    "AantalZetels": "11",
+    "HasKandidaten": false
+   },
+   {
+    "KandidatenlijstId": 545361,
+    "Naam": "PVV (Partij voor de Vrijheid)",
+    "AantalStemmen": "72",
+    "AantalGewogenstemmen": null,
+    "AantalZetels": "10",
+    "HasKandidaten": false
+   },
+   {
+    "KandidatenlijstId": 546893,
+    "Naam": "SP (Socialistische Partij)",
+    "AantalStemmen": "58",
+    "AantalGewogenstemmen": null,
+    "AantalZetels": "8",
+    "HasKandidaten": false
+   },
+   {
+    "KandidatenlijstId": 546889,
+    "Naam": "Democraten 66 (D66)",
+    "AantalStemmen": "40",
+    "AantalGewogenstemmen": null,
+    "AantalZetels": "5",
+    "HasKandidaten": false
+   },
+   {
+    "KandidatenlijstId": 546890,
+    "Naam": "GROENLINKS",
+    "AantalStemmen": "35",
+    "AantalGewogenstemmen": null,
+    "AantalZetels": "5",
+    "HasKandidaten": false
+   },
+   {
+    "KandidatenlijstId": 546888,
+    "Naam": "ChristenUnie",
+    "AantalStemmen": "24",
+    "AantalGewogenstemmen": null,
+    "AantalZetels": "2",
+    "HasKandidaten": false
+   },
+   {
+    "KandidatenlijstId": 545094,
+    "Naam": "Staatkundig Gereformeerde Partij (SGP)",
+    "AantalStemmen": "11",
+    "AantalGewogenstemmen": null,
+    "AantalZetels": "1",
+    "HasKandidaten": false
+   },
+   {
+    "KandidatenlijstId": 546891,
+    "Naam": "Onafhankelijke Senaatsfractie",
+    "AantalStemmen": "10",
+    "AantalGewogenstemmen": null,
+    "AantalZetels": "1",
+    "HasKandidaten": false
+   },
+   {
+    "KandidatenlijstId": 545360,
+    "Naam": "50PLUS",
+    "AantalStemmen": "6",
+    "AantalGewogenstemmen": null,
+    "AantalZetels": "1",
+    "HasKandidaten": false
+   },
+   {
+    "KandidatenlijstId": 545093,
+    "Naam": "Partij voor de Dieren",
+    "AantalStemmen": "6",
+    "AantalGewogenstemmen": null,
+    "AantalZetels": "1",
+    "HasKandidaten": false
+   },
+   {
+    "KandidatenlijstId": 546887,
+    "Naam": "blanco lijst",
+    "AantalStemmen": "0",
+    "AantalGewogenstemmen": null,
+    "AantalZetels": null,
+    "HasKandidaten": false
+   }
+  ]
+ },
+ "Regios": {
+  "Regios": [
+   {
+    "Name": "Provincie",
+    "Options": [
+     {
+      "Id": 663263,
+      "Value": "-"
+     },
+     {
+      "Id": 663493,
+      "Value": "Drenthe"
+     },
+     {
+      "Id": 663606,
+      "Value": "Flevoland"
+     },
+     {
+      "Id": 663424,
+      "Value": "Fryslân"
+     },
+     {
+      "Id": 663688,
+      "Value": "Gelderland"
+     },
+     {
+      "Id": 663342,
+      "Value": "Groningen"
+     },
+     {
+      "Id": 664143,
+      "Value": "Limburg"
+     },
+     {
+      "Id": 664061,
+      "Value": "Noord-Brabant"
+     },
+     {
+      "Id": 663840,
+      "Value": "Noord-Holland"
+     },
+     {
+      "Id": 663578,
+      "Value": "Overijssel"
+     },
+     {
+      "Id": 663757,
+      "Value": "Utrecht"
+     },
+     {
+      "Id": 663990,
+      "Value": "Zeeland"
+     },
+     {
+      "Id": 663911,
+      "Value": "Zuid-Holland"
+     }
+    ]
+   }
+  ]
+ }
+}

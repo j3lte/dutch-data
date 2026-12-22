@@ -5,10 +5,10 @@
  */
 import { Effect } from "effect";
 import { inputError, type ToolInputError, fromPure } from "../../core/errors.ts";
-import { closest } from "../../lib/closest.ts";
+import { closest, fold } from "../../lib/closest.ts";
 import { fetchChart, fetchCsv, fetchRegion, type ChartRow, type CsvGemeente, type KiesraadFn, type ListRow, type RegionData } from "./client.ts";
 import { ELECTIONS, hasGemeenten, pageUrl, SOORT_NAMES, type Election, type Resolved } from "./elections.ts";
-import { indexPlaces, pickGemeente, pickRegion, statedCode, type Place, type Places, type Region } from "./regions.ts";
+import { doubleNote, indexPlaces, pickGemeente, pickRegion, statedCode, type Place, type Places, type Region } from "./regions.ts";
 
 export interface AreaInput {
   provincie?: string | undefined;
@@ -18,7 +18,7 @@ export interface AreaInput {
 }
 
 export interface Gebied {
-  type: "land" | "provincie" | "gemeente" | "waterschap" | "openbaar lichaam";
+  type: "land" | "provincie" | "gemeente" | "waterschap" | "openbaar lichaam" | "niet-ingezetenen";
   naam: string;
   /** GM code of a gemeente, where the election has one. */
   code?: string;
@@ -87,18 +87,39 @@ export function fromCsv(election: Election, g: CsvGemeente): AreaResult {
   };
 }
 
-/** The hint for a gemeente that is not in this election: near names, herindeling elections, former gemeenten. */
-export function notInElection(input: string, election: Election, names: readonly string[]): ToolInputError {
-  const code = statedCode(input);
-  const special = code === undefined ? [] : ELECTIONS.filter((e) => e.soort === election.soort && e.gemeenten.includes(code)).map((e) => e.code);
-  const near = closest(input, names);
-  const hint = [
-    near.length > 0 ? `Did you mean: ${near.join(", ")}?` : "",
-    special.length > 0 ? `It voted in: ${special.join(", ")}.` : "",
-    "Names and codes are those of the election's day: a former gemeente has its own name, a newly merged one is missing from older elections.",
-  ];
-  return inputError(`"${input}" has no results in ${election.code}`, hint.filter((h) => h !== "").join(" "));
+const CARIBBEAN = /bonaire|saba|eustatius/i;
+const PROVINCES = new Set(["groningen", "friesland", "fryslan", "drenthe", "overijssel", "gelderland", "utrecht", "noordholland", "zuidholland", "zeeland", "noordbrabant", "brabant", "limburg", "flevoland"]);
+
+/** For a name that is another kind of place: the parameter it goes in. */
+function elsewhere(input: string): string | undefined {
+  if (CARIBBEAN.test(input)) return `${input} is an openbaar lichaam: give it as openbaarLichaam.`;
+  if (PROVINCES.has(fold(input))) return `${input} is a provincie: give it as provincie.`;
+  return undefined;
 }
+
+/** The code a name has today, for an election that did not have it under any. */
+const codeToday = Effect.fn("kiesraad.codeToday")(function* (input: string, election: Election): KiesraadFn<string | undefined> {
+  const stated = statedCode(input);
+  if (stated !== undefined) return stated;
+  if (!ELECTIONS.some((e) => e.soort === election.soort && e.gemeenten.length > 0)) return undefined;
+  const newest = ELECTIONS.find((e) => e.soort === election.soort && e.subtype === null) as Election;
+  const csv = yield* fetchCsv(newest);
+  return (yield* fromPure(() => pickGemeente(input, csvPlaces(csv))))?.code;
+});
+
+/** The error for a gemeente that is not in this election: its own election, else near names and former gemeenten. */
+export const notInElection = Effect.fn("kiesraad.notInElection")(function* (input: string, election: Election, names: readonly string[]): KiesraadFn<never> {
+  const message = `"${input}" has no results in ${election.code}`;
+  const code = yield* codeToday(input, election);
+  const special = code === undefined ? [] : ELECTIONS.filter((e) => e.soort === election.soort && e.gemeenten.includes(code)).map((e) => e.code);
+  if (special.length > 0) return yield* inputError(message, `It voted on its own day, in: ${special.join(", ")}.`);
+  // after the gemeenten: Groningen and Utrecht are provinciën too
+  const other = elsewhere(input);
+  if (other !== undefined) return yield* inputError(message, other);
+  const near = closest(input, names);
+  const hint = near.length > 0 ? `Did you mean: ${near.join(", ")}? ` : "";
+  return yield* inputError(message, `${hint}Names and codes are those of the election's day: a former gemeente has its own name, a newly merged one is missing from older elections.`);
+});
 
 /** The general Tweede Kamer election nearest in time: whose gemeente names and codes a referendum can borrow. */
 export function reference(election: Election): Election {
@@ -165,7 +186,9 @@ const gemeenteResult = Effect.fn("kiesraad.gemeenteResult")(function* (area: Are
   const g = yield* findGemeente(area, input, root);
   const id = yield* gemeenteRegionId(area, g, root);
   const data = yield* fetchRegion(area.election, id, area.live);
-  return fromRegion(area.election, { type: "gemeente", naam: g.naam, ...(g.code === "" ? {} : { code: g.code }) }, data, false);
+  const result = fromRegion(area.election, { type: "gemeente", naam: g.naam, ...(g.code === "" ? {} : { code: g.code }) }, data, false);
+  result.notes.push(...doubleNote(input, g.code, Number(area.election.datum.slice(0, 4))));
+  return result;
 });
 
 /** Waterschap elections: one waterschap, a gemeente within it, or a gemeente over all of its waterschappen. */
@@ -209,8 +232,21 @@ const namedResult = Effect.fn("kiesraad.namedResult")(function* (area: Area, inp
   }
   const region = yield* openbaarLichaamRegion(area, input.openbaarLichaam as string, root);
   const data = yield* fetchRegion(area.election, region.id, area.live);
-  return fromRegion(area.election, { type: "openbaar lichaam", naam: region.naam }, data, false);
+  return fromRegion(area.election, { type: bodyType(region.naam), naam: region.naam }, data, false);
 });
+
+function bodyType(naam: string): "openbaar lichaam" | "niet-ingezetenen" {
+  return /niet-ingezetenen/i.test(naam) ? "niet-ingezetenen" : "openbaar lichaam";
+}
+
+/** The ER and KC have no national result: the site's root page is one of the bodies. */
+function ofOneBody(election: Election, root: RegionData): AreaResult {
+  const result = fromRegion(election, { type: bodyType(root.naam), naam: root.naam }, root, true);
+  const others = [...new Set([...root.regios.Openbaarlichaam, ...root.regios.Gemeente].map((r) => r.naam))].filter((n) => n !== root.naam);
+  const rest = others.length > 0 ? `Also: ${others.join(", ")} (give openbaarLichaam).` : "No other body voted.";
+  result.notes.push(`${SOORT_NAMES[election.soort]} elections are per openbaar lichaam: this is ${root.naam} alone. ${rest}`);
+  return result;
+}
 
 /** At most one region, except a gemeente within a waterschap. */
 export function checkAreaInput(election: Election, input: AreaInput): ToolInputError | undefined {
@@ -232,5 +268,6 @@ export const areaResult = Effect.fn("kiesraad.areaResult")(function* (area: Area
   if (area.election.soort === "WS" && (input.gemeente ?? input.waterschap) !== undefined) return yield* waterResult(area, input, root);
   if (input.gemeente !== undefined) return yield* gemeenteResult(area, input.gemeente, root);
   if ((input.provincie ?? input.openbaarLichaam) !== undefined) return yield* namedResult(area, input, root);
+  if (area.election.soort === "ER" || area.election.soort === "KC") return ofOneBody(area.election, root);
   return fromRegion(area.election, { type: "land", naam: "Nederland" }, root, true);
 });

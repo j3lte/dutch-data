@@ -21,13 +21,18 @@ export interface ElectionRow {
   stembureaus: boolean;
 }
 
+/** ER and KC turnout is per openbaar lichaam; the databank's one figure is that of no result shown. */
+function perBody(e: Election): boolean {
+  return e.soort === "ER" || e.soort === "KC";
+}
+
 function row(e: Election): ElectionRow {
   return {
     code: e.code,
     soort: SOORT_NAMES[e.soort],
     datum: e.datum,
     subtype: e.subtype,
-    opkomstPct: e.opkomst,
+    opkomstPct: perBody(e) ? null : e.opkomst,
     gemeenten: hasGemeenten(e.soort),
     zetelsPerGemeente: e.soort === "GR",
     stembureaus: stationsAvailable(e.code),
@@ -54,6 +59,7 @@ export function elections(input: ElectionsInput): { totaal: number; verkiezingen
   const left = all.length - input.max;
   const shown = all.slice(0, input.max);
   const notes = shown.flatMap((e) => INCOMPLETE[e.code] ?? []);
+  if (shown.some(perBody)) notes.push("ER and KC: turnout is per openbaar lichaam, in kiesraad_results.");
   if (left > 0) notes.push(`${left} older elections left out: narrow with soort, van or tot, or raise max.`);
   return {
     totaal: all.length,
