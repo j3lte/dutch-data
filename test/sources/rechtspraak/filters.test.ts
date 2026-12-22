@@ -185,23 +185,23 @@ describe("courts abolished in 2013", () => {
   }
 
   test("a place counts the court it had before 2013, when the period reaches back", async () => {
-    expect(await courts("Utrecht", "2010")).toEqual(["RBMNE", "RBUTR"]);
+    expect(await courts("Utrecht", "2010")).toEqual(["RBUTR"]);
     expect(await courts("Utrecht", "2012..2014")).toEqual(["RBMNE", "RBUTR"]);
     expect(await courts("Utrecht")).toEqual(["RBMNE", "RBUTR"]);
     expect(await courts("Utrecht", "2014")).toEqual(["RBMNE"]);
-    expect(await courts("Nijmegen", "2010")).toEqual(["RBGEL", "RBARN", "RBONE"]);
+    expect(await courts("Nijmegen", "2010")).toEqual(["RBARN"]);
     expect(await courts("Amsterdam", "2010")).toEqual(["RBAMS"]);
-    expect(await courts("gerechtshof Den Haag", "2010")).toEqual(["GHDHA", "GHSGR"]);
+    expect(await courts("gerechtshof Den Haag", "2010")).toEqual(["GHSGR"]);
   });
 
   test("a court asked by code or full name stays that court", async () => {
-    expect(await courts("RBMNE", "2010")).toEqual(["RBMNE"]);
+    expect(await courts("RBMNE", "2010")).toEqual(["RBMNE"]); // the only court asked: kept, never all courts
     expect(await courts("Rechtbank Midden-Nederland", "2010")).toEqual(["RBMNE"]);
   });
 
   test("a group takes the abolished courts of its type along, each once", async () => {
     const hoven = await courts("gerechtshoven", "2010");
-    expect(hoven).toEqual(expect.arrayContaining(["GHARL", "GHARN", "GHLEE", "GHSGR", "GHDHA"]));
+    expect(hoven).toEqual(expect.arrayContaining(["GHARN", "GHLEE", "GHSGR"]));
     const banks = await filtersOf({ court: ["rechtbanken", "Utrecht"], date: "2010" });
     expect(codes(banks.uitleg.instanties)).toContain("RBZUT");
     const ids = banks.zoek.instanties as string[];
@@ -244,5 +244,38 @@ describe("courts abolished in 2013", () => {
     const labels = (await groupsOf("court", { datum: ["2010-01-01", "2010-12-31"] })).map((g) => g.label);
     expect(labels).toContain("Rechtbank Utrecht [opgeheven 2012-12-31]");
     expect(labels).toContain("Hoge Raad");
+  });
+
+  test.each([
+    ["rechtbanken", "2005..2012"],
+    ["gerechtshoven", "2005"],
+  ])("%s in %s asks no court that began in 2013", async (court, date) => {
+    const got = await courts(court, date);
+    for (const later of ["RBMNE", "RBGEL", "RBOVE", "RBONE", "GHARL"]) expect(got).not.toContain(later);
+  });
+
+  test("groupBy court without a court filter leaves out courts that began later", async () => {
+    const labels = (await groupsOf("court", { datum: ["2005-01-01", "2005-12-31"] })).map((g) => g.label);
+    expect(labels).not.toContain("Rechtbank Midden-Nederland");
+    expect(labels).not.toContain("Gerechtshof Arnhem-Leeuwarden");
+    expect(labels).toContain("Rechtbank Utrecht [opgeheven 2012-12-31]");
+    expect(labels).toContain("Hoge Raad");
+  });
+
+  test.each([
+    ["hof Arnhem", "2005", ["GHARN"]],
+    ["hof Leeuwarden", "2005", ["GHLEE"]],
+    ["hof Arnhem", "2015", ["GHARL"]],
+    ["hof Leeuwarden", "2012..2013", ["GHARL", "GHLEE"]],
+    ["hof Den Haag", "2010", ["GHSGR"]],
+  ])("%s in %s", async (court, date, want) => {
+    expect(await courts(court, date)).toEqual(want);
+  });
+
+  test("Oost-Nederland coming in through a place is noted: it counts the whole region", async () => {
+    const note = async (court: string, date: string) => String((await filtersOf({ court: [court], date })).uitleg.let ?? "");
+    expect(await note("Arnhem", "2013-02")).toContain("Oost-Nederland");
+    expect(await note("Arnhem", "2014")).toBe("");
+    expect(await note("rechtbanken", "2013-02")).toBe("");
   });
 });

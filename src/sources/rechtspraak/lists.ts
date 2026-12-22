@@ -170,6 +170,9 @@ const PLAATS: ReadonlyMap<string, string> = new Map(Object.entries({
   "den bosch": "RBOBR",
   "'s-hertogenbosch": "RBOBR",
   eindhoven: "RBOBR",
+  "hof arnhem": "GHARL",
+  "hof leeuwarden": "GHARL",
+  "hof den haag": "GHDHA",
 }));
 
 /**
@@ -204,7 +207,30 @@ const PLAATS_VOOR_2013: ReadonlyMap<string, readonly string[]> = new Map(Object.
   "den bosch": ["RBSHE"],
   "'s-hertogenbosch": ["RBSHE"],
   eindhoven: ["RBSHE"],
+  "hof arnhem": ["GHARN"],
+  "hof leeuwarden": ["GHLEE"],
+  "hof den haag": ["GHSGR"],
 }));
+
+/** The court types the 2013 reform replaced: their dates say which of them a period can have rulings of. */
+const DATED_TYPES: ReadonlySet<string> = new Set(["Rechtbank", "Gerechtshof"]);
+
+/** False for a rechtbank or hof that was not there at any time in [from, to]. */
+function existed(i: Instantie, [from, to]: readonly [string, string]): boolean {
+  return !DATED_TYPES.has(i.type) || !((i.eind !== null && i.eind < from) || (i.begin !== null && i.begin > to));
+}
+
+/** The courts that existed in the period; all of them when none did, as no court would mean every court. */
+export function existingIn(courts: readonly Instantie[], period: readonly [string, string] | undefined): readonly Instantie[] {
+  if (!period) return courts;
+  const kept = courts.filter((i) => existed(i, period));
+  return kept.length > 0 ? kept : courts;
+}
+
+/** A place whose court of early 2013 covered more than that place. */
+export function bringsOostNederland(q: string): boolean {
+  return PLAATS_VOOR_2013.get(normQuotes(q))?.includes("RBONE") === true;
+}
 
 /** Courts that ended before this left no rulings here (the small rechtbanken of 1966). */
 const EERSTE_UITSPRAKEN = "1999-01-01";

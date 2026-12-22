@@ -116,7 +116,8 @@ filter combined with court/area/date.
   text is on tuchtrecht.overheid.nl (the document's `url`). A search or count with 0 hits says so in `let`.
 - Courts were merged in 2013: "Rechtbank Utrecht" (RBUTR, until 2012) ≠ Rechtbank Midden-Nederland (RBMNE). A place
   (`Utrecht`) or group (`rechtbanken`, `gerechtshoven`) counts the abolished courts too when `date` reaches back before
-  2013 or is absent; `filters.instanties` lists what was counted. A code or full name is that one court (except
+  2013 or is absent, and leaves out rechtbanken and hoven that did not exist in the period (`hof Arnhem` covers both);
+  `filters.instanties` lists what was counted, `filters.let` says when Oost-Nederland (early 2013) covers more than the place. A code or full name is that one court (except
   `Rechtbank Den Haag` and `Gerechtshof Den Haag`, which count their old codes RBSGR and GHSGR too): add the old one
   (`rechtspraak_values` list `"courts"`, includeHistorical true).
 - Rulings are pseudonymised (`[appellant]`, `[verdachte]`): never try to identify parties.

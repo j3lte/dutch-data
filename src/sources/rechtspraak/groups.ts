@@ -7,7 +7,7 @@ import { today } from "../../lib/dates.ts";
 import type { RechtspraakError } from "./client.ts";
 import { dateRange } from "./dates.ts";
 import type { Filters } from "./filters.ts";
-import { abolishedSince, actief, instanties, rechtsgebieden, type Instantie, type Rechtsgebied } from "./lists.ts";
+import { abolishedSince, actief, existingIn, instanties, rechtsgebieden, type Instantie, type Rechtsgebied } from "./lists.ts";
 import type { Zoek } from "./search.ts";
 
 export const GROUP_BY = ["year", "month", "type", "area", "subarea", "court"] as const;
@@ -97,7 +97,7 @@ function courtGroups(z: Zoek, now: string): GroupEffect {
     const chosen = z.instanties ? new Set(z.instanties) : undefined;
     // no chosen court: the main courts of the period, those abolished in 2013 included when it reaches back
     const inPeriod = (i: Instantie) => actief(i, now) || abolishedSince(i, z.datum?.[0] ?? "", now);
-    const sel: Instantie[] = list.filter((i) => (chosen ? chosen.has(i.id) : MAIN_COURT_TYPES.has(i.type) && inPeriod(i)));
+    const sel = existingIn(list.filter((i) => (chosen ? chosen.has(i.id) : MAIN_COURT_TYPES.has(i.type) && inPeriod(i))), z.datum);
     return sel.map((i) => ({ label: actief(i, now) ? i.naam : `${i.naam} [opgeheven ${i.eind}]`, zoek: { ...z, instanties: [i.id] } }));
   });
 }
@@ -116,22 +116,16 @@ const GROUPERS: Record<GroupBy, (z: Zoek, now: string) => GroupEffect> = {
   court: courtGroups,
 };
 
-function existed(i: Instantie, [from, to]: [string, string]): boolean {
-  return !(i.eind !== null && i.eind < from) && !(i.begin !== null && i.begin > to);
-}
-
 /**
  * A group of one period asks only the courts that existed in it: the pre-2013 and current courts together would double
- * the requests of every group. With none left the group keeps them all, as no court would mean every court.
+ * the requests of every group.
  */
 function withExisting(g: Group, byId: ReadonlyMap<string, Instantie>): Group {
   const { instanties: ids, datum } = g.zoek;
   if (!ids || !datum) return g;
-  const kept = ids.filter((id) => {
-    const court = byId.get(id);
-    return !court || existed(court, datum);
-  });
-  return kept.length > 0 && kept.length < ids.length ? { ...g, zoek: { ...g.zoek, instanties: kept } } : g;
+  const courts = ids.flatMap((id) => byId.get(id) ?? []);
+  const kept = existingIn(courts, datum);
+  return kept.length < courts.length ? { ...g, zoek: { ...g.zoek, instanties: kept.map((i) => i.id) } } : g;
 }
 
 function prune(gs: Group[], z: Zoek): GroupEffect {
