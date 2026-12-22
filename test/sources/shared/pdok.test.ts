@@ -683,3 +683,58 @@ describe("locate: a street must hold every word of the query", () => {
     expect(attemptsFor("Dam 1, Amsterdam, Nederland")[0]?.p.fq).toContain('woonplaatsnaam:"Amsterdam"');
   });
 });
+
+describe("locate: other ways to write a place are not flagged", () => {
+  const HENGELO = [doc("gemeente", "Gemeente Hengelo", "0164"), doc("woonplaats", "Hengelo, Bronckhorst, Gelderland", "1876", "POINT(6.3 52.05)")];
+
+  test.each<[string, Record<string, string>[]]>([
+    ["gemeente Den Haag", HAAG],
+    ["stad Den Haag", HAAG],
+    ["plaats Den Haag", HAAG],
+    ["Hengelo Gld", HENGELO],
+    ["Hengelo (Gld)", HENGELO],
+    ["Raalte Ov", [doc("woonplaats", "Raalte, Raalte, Overijssel", "0177")]],
+    ["Bergen NH", [doc("woonplaats", "Bergen, Bergen (NH.), Noord-Holland", "0373")]],
+    ["Delft ZH", [doc("woonplaats", "Delft, Delft, Zuid-Holland", "0503")]],
+    ["Weert Lb", [doc("woonplaats", "Weert, Weert, Limburg", "0988")]],
+    ["Oss NB", [doc("woonplaats", "Oss, Oss, Noord-Brabant", "0828")]],
+    ["Snits", [doc("woonplaats", "Sneek, Súdwest-Fryslân, Fryslân", "1900")]],
+    ["A'dam", [doc("woonplaats", "Amsterdam, Amsterdam, Noord-Holland", "0363")]],
+    ["A’dam", [doc("woonplaats", "Amsterdam, Amsterdam, Noord-Holland", "0363")]],
+  ])("%s", async (input, places) => {
+    const l = await runTest(locate(CALLER, input), { route: answers(places) });
+    expect(l.benadering).toBeUndefined();
+  });
+
+  test("the province picks the town of that name", async () => {
+    const l = await runTest(locate(CALLER, "Hengelo Gld"), { route: answers(HENGELO) });
+    expect(l.naam).toBe("Hengelo, Bronckhorst, Gelderland");
+  });
+
+  test("A'dam is asked as Amsterdam (PDOK knows no A'dam)", async () => {
+    await runTest(locate(CALLER, "A'dam"), { route: answers([doc("woonplaats", "Amsterdam, Amsterdam, Noord-Holland", "0363")]) });
+    expect(new URL(world().calls[0]?.url ?? "").searchParams.get("q")).toBe("Amsterdam");
+  });
+
+  test.each<[string, string]>([
+    ["Markt Den Bosch", "Markt, 's-Hertogenbosch"],
+    ["1e Jan Steenstraat Amsterdam", "Eerste Jan Steenstraat, Amsterdam"],
+    ["2e Jan Steenstraat Amsterdam", "Tweede Jan Steenstraat, Amsterdam"],
+    ["3e Oosterparkstraat Amsterdam", "Derde Oosterparkstraat, Amsterdam"],
+  ])("a street: %s", async (input, name) => {
+    const town = [doc("woonplaats", "Amsterdam, Amsterdam, Noord-Holland", "0363")];
+    const l = await runTest(locate(CALLER, input), { route: answers(town, [doc("weg", name, "0363")]) });
+    expect(l.naam).toBe(name);
+    expect(l.benadering).toBeUndefined();
+  });
+
+  test("a type word alone asks no street, and a look-alike street does not answer for the gemeente", async () => {
+    const l = await runTest(locate(CALLER, "gemeente Den Haag"), { route: answers(HAAG, [doc("weg", "Gravenhagestraat, Den Helder", "0400")]) });
+    expect(l.naam).toBe("'s-Gravenhage, 's-Gravenhage, Zuid-Holland");
+  });
+
+  test("a street named after a type word is still found", async () => {
+    const l = await runTest(locate(CALLER, "Plaats Den Haag"), { route: answers(HAAG, [doc("weg", "Plaats, 's-Gravenhage", "0518")]) });
+    expect(l.naam).toBe("Plaats, 's-Gravenhage");
+  });
+});

@@ -271,10 +271,14 @@ interface AddressInput {
 }
 
 const COUNTRY = /,\s*(?:nederland|netherlands|nl)\s*$/i;
+const ADAM = /\ba['\u2018\u2019]dam\b/gi;
 
-/** The query without a trailing country: the Locatieserver would read "Nederland" as the village of that name. */
+/**
+ * The query as the Locatieserver understands it: without a trailing country (it would read "Nederland" as the village
+ * of that name) and with "A'dam" written out.
+ */
 function tidy(s: string): string {
-  return s.replace(COUNTRY, "");
+  return s.replace(COUNTRY, "").replace(ADAM, "Amsterdam");
 }
 
 /** Text before and after the last comma: "straat 12, Plaats". */
@@ -390,8 +394,22 @@ function placeAttempts(s: string): Attempt[] {
 const PLACE_RANK: Record<string, number> = { woonplaats: 0, gemeente: 1, wijk: 2, buurt: 3 };
 const MARKS = /\p{M}/gu;
 const CURLY = /[\u2018\u2019]/g;
-/** Abbreviations in place names: "St. Michielsgestel" is Sint-Michielsgestel. */
-const ABBREV: Record<string, string> = { st: "sint" };
+/** Other ways to write a word of a place name: "St. Michielsgestel", "Hengelo Gld", "1e Jan Steenstraat", Frisian "Snits". */
+const ABBREV: Record<string, string> = {
+  st: "sint",
+  gld: "gelderland",
+  ov: "overijssel",
+  nh: "noord holland",
+  zh: "zuid holland",
+  lb: "limburg",
+  nb: "noord brabant",
+  "1e": "eerste",
+  "2e": "tweede",
+  "3e": "derde",
+  snits: "sneek",
+};
+/** Words that say what kind of thing is meant, not its name. */
+const TYPE_WORDS: ReadonlySet<string> = new Set(["gemeente", "stad", "plaats"]);
 const NAME_SPLIT = /[\s,\-()/]+/;
 const EDGE_PUNCT = /^[^\p{L}\p{N}']+|[^\p{L}\p{N}]+$/gu;
 
@@ -405,7 +423,10 @@ function fold(s: string): string {
 function wordsOf(s: string): string[] {
   return fold(quote(s))
     .split(NAME_SPLIT)
-    .map((w) => ABBREV[w.replace(EDGE_PUNCT, "")] ?? w.replace(EDGE_PUNCT, ""))
+    .flatMap((w) => {
+      const bare = w.replace(EDGE_PUNCT, "");
+      return ABBREV[bare]?.split(" ") ?? bare;
+    })
     .filter(Boolean);
 }
 
@@ -417,15 +438,27 @@ function bareWords(s: string): string[] {
   return wordsOf(s).map((w) => w.replace(APOSTROPHES, ""));
 }
 
-/** True when the name lacks a word of the query: PDOK answered with something else (a town for an unknown street). */
-function unnamed(name: string, query: string): boolean {
+/** The words the name should hold: type words say nothing about the name, unless they are all there is. */
+function named(words: string[]): string[] {
+  const rest = words.filter((w) => !TYPE_WORDS.has(w));
+  return rest.length ? rest : words;
+}
+
+/**
+ * True when the name lacks a word of the query: PDOK answered with something else (a town for an unknown street).
+ * `strict` counts type words too: a street must hold them before it may answer instead of the place.
+ */
+function unnamed(name: string, query: string, strict = false): boolean {
   const own = bareWords(name);
   const asked = fold(tidy(query).replace(POSTCODE_IN_TEXT, " "));
   // with aliases ("Den Haag" is 's-Gravenhage), unless the street itself carries the typed word ("Friesland, Amsterdam"):
   // then as typed counts too
   const street = fold(name.split(",")[0] ?? "");
   const forms = aliasPhrases(street) === street ? [aliasPhrases(asked)] : [asked, aliasPhrases(asked)];
-  return forms.every((q) => bareWords(q).some((w) => !own.some((x) => x.startsWith(w))));
+  return forms.every((q) => {
+    const words = bareWords(q);
+    return (strict ? words : named(words)).some((w) => !own.some((x) => x.startsWith(w)));
+  });
 }
 
 /** The input words that start no word of the name ("den" starts no word of "De Wolden"). */
@@ -469,7 +502,7 @@ const placeOrStreet = Effect.fn("shared.pdok.placeOrStreet")(function* (c: PdokC
   if (!best) return undefined;
   if (best.rest.length && next) {
     const st = yield* ask(c, next.p);
-    if (st && !unnamed(st.weergavenaam, String(a.p.q))) return yield* fromLoc(st);
+    if (st && !unnamed(st.weergavenaam, String(a.p.q), true)) return yield* fromLoc(st);
   }
   return yield* fromLoc(best.doc);
 });
