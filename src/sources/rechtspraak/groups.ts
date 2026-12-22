@@ -98,7 +98,7 @@ function courtGroups(z: Zoek, now: string): GroupEffect {
     // no chosen court: the main courts of the period, those abolished in 2013 included when it reaches back
     const inPeriod = (i: Instantie) => actief(i, now) || abolishedSince(i, z.datum?.[0] ?? "", now);
     const sel: Instantie[] = list.filter((i) => (chosen ? chosen.has(i.id) : MAIN_COURT_TYPES.has(i.type) && inPeriod(i)));
-    return sel.map((i) => ({ label: i.naam, zoek: { ...z, instanties: [i.id] } }));
+    return sel.map((i) => ({ label: actief(i, now) ? i.naam : `${i.naam} [opgeheven ${i.eind}]`, zoek: { ...z, instanties: [i.id] } }));
   });
 }
 
@@ -116,7 +116,34 @@ const GROUPERS: Record<GroupBy, (z: Zoek, now: string) => GroupEffect> = {
   court: courtGroups,
 };
 
+function existed(i: Instantie, [from, to]: [string, string]): boolean {
+  return !(i.eind !== null && i.eind < from) && !(i.begin !== null && i.begin > to);
+}
+
+/**
+ * A group of one period asks only the courts that existed in it: the pre-2013 and current courts together would double
+ * the requests of every group. With none left the group keeps them all, as no court would mean every court.
+ */
+function withExisting(g: Group, byId: ReadonlyMap<string, Instantie>): Group {
+  const { instanties: ids, datum } = g.zoek;
+  if (!ids || !datum) return g;
+  const kept = ids.filter((id) => {
+    const court = byId.get(id);
+    return !court || existed(court, datum);
+  });
+  return kept.length > 0 && kept.length < ids.length ? { ...g, zoek: { ...g.zoek, instanties: kept } } : g;
+}
+
+function prune(gs: Group[], z: Zoek): GroupEffect {
+  // one court asked: nothing to leave out, and no court list needed
+  if ((z.instanties?.length ?? 0) < 2) return Effect.succeed(gs);
+  return Effect.map(instanties(), (list) => {
+    const byId = new Map(list.map((i) => [i.id, i]));
+    return gs.map((g) => withExisting(g, byId));
+  });
+}
+
 /** Count groups for rechtspraak_count: one search (max=0) each. `now` defaults to today in Europe/Amsterdam. */
 export function groups(per: GroupBy, f: Filters, now = today()): GroupEffect {
-  return GROUPERS[per](f.zoek, now);
+  return Effect.flatMap(GROUPERS[per](f.zoek, now), (gs) => prune(gs, f.zoek));
 }

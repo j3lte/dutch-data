@@ -160,7 +160,7 @@ describe("count groups", () => {
     const g = await groupsOf("court", { datum: ["2020-01-01", "2020-12-31"] }, "2026-12-17");
     expect(g).toHaveLength(20);
     expect(g.map((x) => x.label)).toContain("Hoge Raad");
-    expect(g.map((x) => x.label)).not.toContain("Rechtbank Utrecht"); // abolished in 2013
+    expect(g.map((x) => x.label)).not.toContain("Rechtbank Utrecht [opgeheven 2012-12-31]"); // abolished in 2013
   });
 });
 
@@ -189,7 +189,7 @@ describe("courts abolished in 2013", () => {
     expect(await courts("Utrecht", "2012..2014")).toEqual(["RBMNE", "RBUTR"]);
     expect(await courts("Utrecht")).toEqual(["RBMNE", "RBUTR"]);
     expect(await courts("Utrecht", "2014")).toEqual(["RBMNE"]);
-    expect(await courts("Nijmegen", "2010")).toEqual(["RBGEL", "RBARN"]);
+    expect(await courts("Nijmegen", "2010")).toEqual(["RBGEL", "RBARN", "RBONE"]);
     expect(await courts("Amsterdam", "2010")).toEqual(["RBAMS"]);
     expect(await courts("gerechtshof Den Haag", "2010")).toEqual(["GHDHA", "GHSGR"]);
   });
@@ -211,10 +211,38 @@ describe("courts abolished in 2013", () => {
 
   test("groupBy court lists them too when the period reaches back", async () => {
     const labels = async (datum: [string, string]) => (await groupsOf("court", { datum })).map((g) => g.label);
-    expect(await labels(["2010-01-01", "2010-12-31"])).toContain("Rechtbank Utrecht");
-    expect(await labels(["2020-01-01", "2020-12-31"])).not.toContain("Rechtbank Utrecht");
+    expect(await labels(["2010-01-01", "2010-12-31"])).toContain("Rechtbank Utrecht [opgeheven 2012-12-31]");
+    expect(await labels(["2020-01-01", "2020-12-31"])).not.toContain("Rechtbank Utrecht [opgeheven 2012-12-31]");
     const all = (await groupsOf("court", {})).map((g) => g.label);
-    expect(all).toContain("Gerechtshof Leeuwarden");
+    expect(all).toContain("Gerechtshof Leeuwarden [opgeheven 2012-12-31]");
     expect(all.length).toBeLessThanOrEqual(60);
+  });
+
+  test("the first months of 2013: Oost-Nederland for the places it served, and Zwolle-Lelystad's older court", async () => {
+    for (const place of ["Zwolle", "Almelo", "Enschede", "Arnhem", "Nijmegen", "Zutphen"]) expect(await courts(place, "2013-01-01..2013-03-31")).toContain("RBONE");
+    expect(await courts("Zwolle", "2014")).toEqual(["RBOVE"]);
+    expect(await courts("Lelystad", "2000..2003")).toContain("RBZWO");
+  });
+
+  test("a period group asks only the courts that existed in it", async () => {
+    const banks = (await filtersOf({ court: ["rechtbanken"], date: "2010..2015" })).zoek;
+    const years = await groupsOf("year", banks);
+    const ids = (label: string) => (years.find((g) => g.label === label)?.zoek.instanties ?? []).map((u) => u.split("/").at(-1));
+    expect(ids("2010")).toContain("Rechtbank_Utrecht");
+    expect(ids("2010")).not.toContain("Rechtbank_Midden-Nederland");
+    expect(ids("2015")).toContain("Rechtbank_Midden-Nederland");
+    expect(ids("2015")).not.toContain("Rechtbank_Utrecht");
+    expect(ids("2015")).toHaveLength(11);
+  });
+
+  test("a period without any of the courts asked keeps them: never a search over all courts", async () => {
+    const utrecht = (await filtersOf({ court: ["RBUTR"], date: "2014..2015" })).zoek;
+    for (const g of await groupsOf("year", utrecht)) expect(g.zoek.instanties).toEqual(utrecht.instanties);
+  });
+
+  test("groupBy court marks the abolished courts", async () => {
+    const labels = (await groupsOf("court", { datum: ["2010-01-01", "2010-12-31"] })).map((g) => g.label);
+    expect(labels).toContain("Rechtbank Utrecht [opgeheven 2012-12-31]");
+    expect(labels).toContain("Hoge Raad");
   });
 });

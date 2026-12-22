@@ -174,7 +174,8 @@ const PLAATS: ReadonlyMap<string, string> = new Map(Object.entries({
 
 /**
  * The courts a place had before the 2013 herziening (rechtbanken Amsterdam and Rotterdam went on under their own
- * code; Den Haag was 's-Gravenhage).
+ * code; Den Haag was 's-Gravenhage). Rechtbank Oost-Nederland (RBONE) served the eastern ones from January to
+ * March 2013.
  */
 const PLAATS_VOOR_2013: ReadonlyMap<string, readonly string[]> = new Map(Object.entries({
   dordrecht: ["RBDOR"],
@@ -184,15 +185,15 @@ const PLAATS_VOOR_2013: ReadonlyMap<string, readonly string[]> = new Map(Object.
   "gerechtshof den haag": ["GHSGR"],
   utrecht: ["RBUTR"],
   amersfoort: ["RBUTR"],
-  lelystad: ["RBZLY"],
+  lelystad: ["RBZLY", "RBZWO"],
   haarlem: ["RBHAA"],
   alkmaar: ["RBALK"],
-  arnhem: ["RBARN"],
-  nijmegen: ["RBARN"],
-  zutphen: ["RBZUT"],
-  zwolle: ["RBZLY", "RBZWO"],
-  almelo: ["RBALM"],
-  enschede: ["RBALM"],
+  arnhem: ["RBARN", "RBONE"],
+  nijmegen: ["RBARN", "RBONE"],
+  zutphen: ["RBZUT", "RBONE"],
+  zwolle: ["RBZLY", "RBZWO", "RBONE"],
+  almelo: ["RBALM", "RBONE"],
+  enschede: ["RBALM", "RBONE"],
   groningen: ["RBGRO"],
   leeuwarden: ["RBLEE"],
   assen: ["RBASS"],
