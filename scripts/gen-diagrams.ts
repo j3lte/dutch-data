@@ -264,6 +264,7 @@ const PUBLIC_SOURCES = [
   "Kiesraad",
   "Rijksmonumenten",
   "Overheidsorganisaties",
+  "Geneesmiddelen (CBG)",
   "data.overheid.nl",
 ];
 

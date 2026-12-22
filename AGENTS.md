@@ -13,7 +13,8 @@ Sources: **CBS StatLine** (`cbs`), **Politie** (`politie`), **data.overheid.nl +
 **Rechtspraak** (`rechtspraak`), **Tweede Kamer** (`tk`), **Basiswettenbestand / wetten.overheid.nl** (`wetten`),
 **Rijkswaterstaat** (`rws`), **NDW** (`ndw`), **RDW** (`rdw`), **PDOK** (`pdok`), **Luchtmeetnet** (`lucht`), **KNMI** (`knmi`), **TenderNed** (`tenderned`, experimental undocumented API),
 **Officiële bekendmakingen** (`bekendmakingen`), **Raadsinformatie** (`raad`, OpenBesluitvorming; see the exception in SCOPE.md), **Algoritmeregister** (`algoritmes`), **Rijksfinanciën** (`rijksfin`: rijksbegroting and subsidy recipients), **Woo documents** (`woo`: published government documents on open.overheid.nl), **DUO Onderwijsdata** (`duo`: schools, pupils, exam results, students), **RIVM** (`rivm`: health per neighbourhood, vaccination, causes of death, care costs; StatLine on dataderden.cbs.nl), **Kiesraad** (`kiesraad`: election results; verkiezingsuitslagen.nl JSON routes are experimental and undocumented), **Rijksmonumenten** (`rce`: the national monuments register of the Rijksdienst voor het Cultureel Erfgoed, over SPARQL), **Register van Overheidsorganisaties** (`roo`: government
-bodies, their codes and addresses, mergers; GET only, no people).
+bodies, their codes and addresses, mergers; GET only, no people), **CBG medicines** (`cbg`: registered medicines from
+the one CSV the Geneesmiddeleninformatiebank publishes; no medical advice).
 All read-only and public; no API keys, except RDW's optional app token (`RDW_APP_TOKEN`, a higher request limit for the
 `rdw_*` tools). An API that needs a key (DNB, KNMI Data Platform, KVK, …) gets its own source and skill, with
 its key, rather than a key on a raw tool.
