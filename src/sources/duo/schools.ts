@@ -64,18 +64,29 @@ export function toSchool(niveau: Niveau, r: Row, boards: ReadonlyMap<string, str
   };
 }
 
-const loadNiveau = Effect.fn("duo.loadNiveau")(function* (niveau: Niveau): Effect.fn.Return<School[], DuoError, DuoServices> {
+const BOARD_FIELDS = ["BEVOEGD GEZAG NUMMER", "BEVOEGD GEZAG NAAM"];
+
+/** With a BRIN code only its rows are asked, then only their boards. */
+const listRows = Effect.fn("duo.listRows")(function* (list: List, brin: string | undefined) {
+  const everyBoard = allRows(list.dataset, list.boards, { fields: BOARD_FIELDS });
+  if (brin === undefined) return yield* Effect.all([allRows(list.dataset, list.locations), everyBoard], { concurrency: 2 });
+  const rows = yield* allRows(list.dataset, list.locations, { filters: { [brin.length === 4 ? "INSTELLINGSCODE" : "VESTIGINGSCODE"]: [brin] } });
+  if (rows.length === 0) return [rows, [] as Row[]] as const;
+  const numbers = [...new Set(rows.map((r) => text(r["BEVOEGD GEZAG NUMMER"])))];
+  return [rows, yield* allRows(list.dataset, list.boards, { fields: BOARD_FIELDS, filters: { "BEVOEGD GEZAG NUMMER": numbers } })] as const;
+});
+
+const loadNiveau = Effect.fn("duo.loadNiveau")(function* (niveau: Niveau, brin: string | undefined): Effect.fn.Return<School[], DuoError, DuoServices> {
   const list = LISTS[niveau];
-  const [rows, boardRows] = yield* Effect.all(
-    [allRows(list.dataset, list.locations), allRows(list.dataset, list.boards, { fields: ["BEVOEGD GEZAG NUMMER", "BEVOEGD GEZAG NAAM"] })],
-    { concurrency: 2 },
-  );
+  const [rows, boardRows] = yield* listRows(list, brin);
   const boards = new Map(boardRows.map((r) => [text(r["BEVOEGD GEZAG NUMMER"]), text(r["BEVOEGD GEZAG NAAM"])]));
   return rows.map((r) => toSchool(niveau, r, boards));
 });
 
-export const loadSchools = Effect.fn("duo.loadSchools")(function* (niveau?: Niveau): Effect.fn.Return<School[], DuoError, DuoServices> {
-  const lists = yield* Effect.forEach(niveau ? [niveau] : NIVEAUS, (n) => loadNiveau(n), { concurrency: 4 });
+export const loadSchools = Effect.fn("duo.loadSchools")(function* (niveau?: Niveau, brin?: string): Effect.fn.Return<School[], DuoError, DuoServices> {
+  // a 6-character code names a location: mbo and ho list institutions only
+  const wanted = (niveau ? [niveau] : NIVEAUS).filter((n) => brin?.length !== 6 || LISTS[n].vestigingen);
+  const lists = yield* Effect.forEach(wanted, (n) => loadNiveau(n, brin), { concurrency: 4 });
   return lists.flat();
 });
 
@@ -184,9 +195,14 @@ function listed(all: readonly School[]): string {
     .join("; ");
 }
 
+/** The input as a BRIN code, or undefined when it is a name. */
+export function brinCode(input: string): string | undefined {
+  return BRIN.test(input.trim()) ? input.trim().toUpperCase() : undefined;
+}
+
 /** The one location (or mbo/ho institution) meant by a BRIN code or a name. */
 export function pickSchool(all: readonly School[], input: string): School | ToolInputError {
-  const code = BRIN.test(input.trim()) ? input.trim().toUpperCase() : undefined;
+  const code = brinCode(input);
   let hits: School[];
   if (code) {
     hits = all.filter((s) => s.brin === code || (code.length === 4 && s.brin.startsWith(code)));
