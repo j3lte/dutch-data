@@ -19,7 +19,7 @@ const ARTIKEL_PREFIX = /^(?:artikel|art\.?)\s+/i;
 const ARTIKEL_REF =
   /^(\d+[a-z]*(?::\d+[a-z]*|(?:\.\d+[a-z]*){2,})?|[ivxl]+)(?:\s+lid\s+(\d+[a-z]*))?(?:\s+(?:sub|onder|onderdeel)\s+([a-z0-9]+))?$/i;
 /** A bijlage is asked for by its label: "Lijst I", "Bijlage 2", "Tabel A". */
-const BIJLAGE_REF = /^(?:bijlage|lijst|tabel)(?:\s+\S.*)?$/i;
+export const BIJLAGE_REF = /^(?:bijlage|lijst|tabel)(?:\s+\S.*)?$/i;
 const BIJLAGE_LINK = /^(?:bijlage|lijst|tabel)(?:\s+([A-Z0-9.]+))?$/i;
 /** "Bijlage 2 artikel 5": an artikel of a bijlage, numbered apart from the law's own. */
 const IN_BIJLAGE_REF = /^((?:bijlage|lijst|tabel)(?:\s+\S+?)?)\s+(?:artikel|art\.?)\s+(.+)$/i;

@@ -53,6 +53,8 @@ export interface TextInput {
 interface RefPlan {
   ref: ArtikelRef;
   suggestion?: string;
+  /** Not a notation: still looked up as a label of the law ("Model K 1"), and this is the error when it has none. */
+  refused?: string;
 }
 
 type Resolved = { bwbId: string } | { candidates: BwbVersion[] };
@@ -69,7 +71,7 @@ interface Ctx {
 function refPlan(artikel: string): RefPlan | ToolInputError {
   const r = parseArtikelRef(artikel);
   if ("ref" in r) return { ref: r.ref };
-  if ("error" in r) return inputError(r.error);
+  if ("error" in r) return artikel.trim() ? { ref: { artikel: artikel.trim() }, refused: r.error } : inputError(r.error);
   const colon = parseArtikelRef(r.suggestion);
   if (!("ref" in colon)) return inputError(`Onbekend artikelformaat '${artikel}'.`, `Bedoel je '${r.suggestion}'?`);
   // never converted: the dotted number is looked up as written, the colon form only suggested
@@ -250,8 +252,10 @@ function oneArtikel(v: BwbVersion, t: Toestand, plan: RefPlan, offset: number, c
   const sel = selectArtikel(t, plan.ref);
   if ("artikel" in sel) {
     if (sel.buiten) ctx.notes.push(`Artikel ${plan.ref.artikel} staat in ${sel.buiten}, niet in de wet zelf.`);
+    if (offset && offset >= sel.tekst.length) ctx.notes.push(`offset ${offset} ligt voorbij het einde van de tekst (${sel.tekst.length} tekens).`);
     return { artikelen: [artikelRow(v.bwbId, sel.artikel, sel.tekst, offset, ctx.chars, ctx)] };
   }
+  if (plan.refused) return inputError(plan.refused);
   if (plan.suggestion) return inputError(`Artikel '${refLabel(plan.ref)}' staat niet in ${v.titel}.`, `Bedoel je '${plan.suggestion}'? Een dubbele punt scheidt hoofdstuk en artikel (3:4).`);
   const near = sel.suggestions.length > 0 ? ` Dichtstbij: ${sel.suggestions.join(", ")}.` : "";
   ctx.notes.push(`Artikel ${refLabel(plan.ref)} niet gevonden in deze versie (${v.geldigVanaf}).${near}`);
@@ -265,7 +269,8 @@ function hitStart(tekst: string, words: readonly string[], chars: number): numbe
   // where all words stand close together, else the first one
   const from = findPassages(tekst, words, 1).passages[0]?.offset ?? 0;
   const at = foldAligned(tekst).indexOf(first, from);
-  return at + first.length <= chars ? 0 : at - Math.floor(chars / 4);
+  // never so late that less than `chars` is left
+  return at + first.length <= chars ? 0 : Math.min(at - Math.floor(chars / 4), tekst.length - chars);
 }
 
 /** Rows for every hit until `chars` is spent across them; what did not fit is counted in a note. */
@@ -375,13 +380,14 @@ export const readLaw = Effect.fn("wetten.readLaw")(function* (input: TextInput):
   if (plan instanceof ToolInputError) return yield* plan;
   // an artikel from the Juriconnect id counts too
   if (plan && input.zoekterm) ctx.notes.push("artikel en zoekterm samen gegeven: artikel gebruikt, zoekterm genegeerd");
+  if (!plan && input.offset) ctx.notes.push("offset geldt alleen met artikel: genegeerd");
   const { note, state } = yield* checkIndex();
   if ((yield* AppConfig).cacheDisabled) ctx.notes.push("cache uitgeschakeld (CACHE_DISABLED): tekst live opgehaald en niet bewaard");
   const resolved = yield* resolveWet(wet, plan?.ref, ctx.peildatum, note);
   if ("candidates" in resolved) return candidatesAnswer(input, resolved.candidates, ctx);
   const v = yield* versionFor(resolved.bwbId, ctx);
-  if (!v) return withNotes({ bwb_id: resolved.bwbId, peildatum: ctx.peildatum, artikelen: [] }, [`Geen versie van ${resolved.bwbId} geldig op ${ctx.peildatum} (nog niet of niet meer in werking).`, ...ctx.notes]);
   if (ctx.peildatum > today) ctx.notes.push(NOTE_LATER);
+  if (!v) return withNotes({ bwb_id: resolved.bwbId, peildatum: ctx.peildatum, artikelen: [] }, [`Geen versie van ${resolved.bwbId} geldig op ${ctx.peildatum} (nog niet of niet meer in werking).`, ...ctx.notes]);
   const local = localPlan(plan, v.bwbId);
   const t = (yield* storedOne(v, local)) ?? (yield* loadToestand(v, ctx.peildatum));
   const out = yield* body(v, t, input, local, state?.available === true, ctx);

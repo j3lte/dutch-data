@@ -11,7 +11,7 @@
  */
 import { attr, ENTITY_CASE, elements, firstElement, firstText, text } from "../../lib/xml-scan.ts";
 import { decode } from "../../lib/xml.ts";
-import type { ArtikelRef } from "./refs.ts";
+import { BIJLAGE_REF, type ArtikelRef } from "./refs.ts";
 
 export type ArtikelStatus = "geldend" | "vervallen" | "nog niet in werking";
 
@@ -343,7 +343,8 @@ function numberParts(nr: string): { prefix: string; n: number; suffix: string } 
 /** Artikel numbers with the same prefix ("3:", "2.") closest in number to the one asked for, at most five. */
 function nearestNumbers(artikelen: Artikel[], nr: string): string[] {
   const want = numberParts(nr);
-  if (!want) return artikelen.filter((a) => a.pad === BIJLAGE_PAD).slice(0, 10).map((a) => a.nr);
+  if (BIJLAGE_REF.test(nr)) return artikelen.filter((a) => a.pad === BIJLAGE_PAD).slice(0, 10).map((a) => a.nr);
+  if (!want) return [];
   const scored: { nr: string; d: number }[] = [];
   for (const a of artikelen) {
     const p = a.inBijlage ? undefined : numberParts(a.nr);

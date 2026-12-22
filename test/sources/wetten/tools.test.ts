@@ -836,3 +836,49 @@ describe("an artikel that only a bijlage has", () => {
     expect((out.let ?? []).join(" ").includes("staat in Bijlage 2, niet in de wet zelf")).toBe(artikel === "5");
   });
 });
+
+describe("what is asked and what comes back", () => {
+  const bijlage = (label: string, body: string) => `<bijlage label="${label}"><al>${body}</al></bijlage>`;
+  const XML = `<toestand><wetgeving><citeertitel>Awb</citeertitel><artikel label="Artikel 1"><kop><nr>1</nr></kop><al>${"vul ".repeat(100)}naald</al></artikel>${bijlage("Model K 1", "Stembiljet.")}${bijlage("Tarieventabel", "Tarief.")}</wetgeving></toestand>`;
+  const o = { route: routes({ repo: XML }) };
+  const text = (input: Record<string, unknown>) => call("wetten_text", { wet: AWB, ...input }, o);
+
+  test.each(["Model K 1", "tarieventabel"])("a label the law lists is read: %s", async (artikel) => {
+    expect((await text({ artikel })).artikelen[0].artikel.toLowerCase()).toBe(artikel.toLowerCase());
+  });
+
+  test("a label the law does not have stays refused", async () => {
+    const err = await failure("wetten_text", { wet: AWB, artikel: "Model Z" }, o);
+    expect(String((err as Error).message)).toContain("Onbekend artikelformaat");
+  });
+
+  test("a zoekterm row near the end of a text starts no further than chars before it", async () => {
+    const row = (await text({ zoekterm: "naald", chars: 200 })).artikelen[0];
+    expect(row.vanaf).toBe(405 - 200);
+    expect(row.tekst).toEndWith("naald");
+  });
+
+  test("offset past the end says so", async () => {
+    const out = await text({ artikel: "1", offset: 9000 });
+    expect(out.let.join(" ")).toContain("offset 9000 ligt voorbij het einde van de tekst (405 tekens)");
+  });
+
+  test("offset without artikel says it is not used", async () => {
+    expect((await text({ offset: 10 })).let.join(" ")).toContain("offset geldt alleen met artikel");
+  });
+
+  test.each([
+    ["II", []],
+    ["bijlage 2.1", ["Model K 1", "Tarieventabel"]],
+    ["Lijst X", ["Model K 1", "Tarieventabel"]],
+  ])("suggestions for a missing %s", async (artikel, suggesties) => {
+    expect((await text({ artikel })).suggesties).toEqual(suggesties);
+  });
+});
+
+describe("a later peildatum", () => {
+  test("is noted also when no version is found", async () => {
+    const out = await call("wetten_text", { wet: AWB, artikel: "1", peildatum: "2099-01-01" }, { route: (u) => (u.hostname === "zoekservice.overheid.nl" ? text(sru([])) : undefined) });
+    expect(out.let.join(" ")).toContain("vandaag");
+  });
+});
