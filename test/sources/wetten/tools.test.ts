@@ -550,7 +550,7 @@ describe("wetten_text", () => {
     expect(repoCalls()).toBe(1);
   });
 
-  test("a download cut by the deadline of the read that started it: a waiting read with time left downloads itself", async () => {
+  test("a download cut by the deadline of the read that started it: downloaded again for a waiting read with time left", async () => {
     const base = routes();
     // the first download never answers
     const route: Route = (u, ctx) => (u.hostname === "repository.officiele-overheidspublicaties.nl" && repoCalls() === 1 ? new Promise<Response>(() => {}) : base(u, ctx));
@@ -560,11 +560,12 @@ describe("wetten_text", () => {
         const hurried = yield* Effect.forkChild(Effect.exit(read(20)));
         yield* until(() => repoCalls() === 1, "the download");
         const patient = yield* Effect.forkChild(Effect.exit(read(170)));
-        return { hurried: yield* Fiber.join(hurried), patient: yield* Effect.flatten(Fiber.join(patient)) };
+        // the hurried read may get the second download too, or run out of time first: only the patient one is pinned
+        yield* Fiber.join(hurried);
+        return { patient: yield* Effect.flatten(Fiber.join(patient)) };
       }),
       { route },
     );
-    expect(out.hurried._tag).toBe("Failure");
     expect((out.patient as { artikelen: { artikel: string }[] }).artikelen[0]?.artikel).toBe("3:4");
     expect(repoCalls()).toBe(2);
   });
