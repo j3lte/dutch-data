@@ -141,12 +141,16 @@ const expectancy = Effect.fn("rivm.lifeExpectancy")(function* (input: MortalityI
     ...periodFilter(periods, input.trend),
   ].join(" and ");
   const rows = yield* dataRows(ed.id, filter, [DIM, "Perioden", ...(input.marges ? ["Marges"] : []), column]);
+  const cijfers = expectancyRows(rows, column, picked, periods, input.marges);
+  const have = new Set(cijfers.map((r) => r.regio));
+  const missing = picked.filter((r) => !have.has(r.code));
   return {
     ...head(ed, indeling, picked, NOTE_EXPECTANCY),
     leeftijd: input.leeftijd ?? "0",
     geslacht: input.geslacht,
     ...explained(fourNotes(kind, input, NOTE_FOUR)),
-    cijfers: expectancyRows(rows, column, picked, periods, input.marges),
+    cijfers,
+    ...(missing.length ? { zonder_cijfer: missing.map((r) => r.naam) } : {}),
   };
 });
 

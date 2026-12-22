@@ -94,6 +94,7 @@ There is no raw tool: use `cbs_query` or `cbs_raw` on the table id.
 - Maternal flu vaccination exists per GGD region and Nederland only. Uptake without age limit starts in 2022. A
   `*` on a year marks a provisional figure.
 - A merged gemeente has no code in a newer table: search by name, or use the gemeente that absorbed it.
+- `deelmatch` means the name asked was only part of the area's name: check it is the area meant.
 - A wijk or buurt name that occurs in several gemeenten gives a list: add the gemeente in brackets. `ook_mogelijk`
   names another area the same name could have meant.
 - Care costs often stop some years before the table title says: the answer gives the newest year with figures.

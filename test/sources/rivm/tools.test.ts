@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { Effect, Schema } from "effect";
 import type { ToolDef } from "../../../src/core/tool.ts";
 import { careCostsTool, healthTool, mortalityTool, vaccinationTool } from "../../../src/sources/rivm/tools.ts";
-import { testSession, type TestSession } from "../../support/effect.ts";
+import { json, testSession, type TestSession } from "../../support/effect.ts";
 import { route } from "./fake.ts";
 
 let session: TestSession | undefined;
@@ -110,6 +110,14 @@ describe("rivm_health", () => {
     expect((await call(healthTool, { gebied: "Stadsveld (Enschede)" })).gebieden[0]?.code).toBe("BU01530102");
     expect(await fails(healthTool, { gebied: "Bergen" })).toContain("GM0373");
     expect(await fails(healthTool, { gebied: "Nergenshuizen" })).toContain("no gemeente, wijk or buurt");
+  });
+
+  test("a fragment of a name is marked as a partial match, a whole name is not", async () => {
+    const out = await call(healthTool, { gebied: "Elandsgr", maat: "roken" });
+    expect(out.gebieden[0]?.code).toBe("BU0363AB02");
+    expect(out.deelmatch).toBe('"Elandsgr" is only part of the name Elandsgracht [BU0363AB02]');
+    expect((await call(healthTool, { gebied: "Jordaan", maat: "roken" })).deelmatch).toBeUndefined();
+    expect((await call(healthTool, { gebied: "Ter Apel", maat: "roken" })).deelmatch).toBeUndefined();
   });
 
   test("a buurt without figures gives null, never 0", async () => {
@@ -482,6 +490,20 @@ describe("requests stay small", () => {
     expect(properties()).toEqual(["Key,Title,Type"]);
     await call(careCostsTool, { gebied: "Enschede" });
     expect(properties()[1]).toContain("Description");
+  });
+
+  test("life expectancy names a region without a figure", async () => {
+    session = testSession({
+      route: async (u) => {
+        const r = await route(u);
+        if (!r || !u.pathname.endsWith("/TypedDataSet")) return r;
+        const body = (await r.json()) as { value: Record<string, unknown>[] };
+        return json({ value: body.value.filter((x) => !String(Object.values(x)).includes("GM0153")) });
+      },
+    });
+    const out = await call(mortalityTool, { regio: "Enschede", wat: "levensverwachting" });
+    expect(out.cijfers.map((r) => r.regio)).toEqual(["NL01"]);
+    expect(out.zonder_cijfer).toEqual(["Enschede"]);
   });
 
   test("life expectancy and deaths share one region list", async () => {
