@@ -63,18 +63,24 @@ Connect the server:
   later.
 - `status` `onbekend` means it was not checked, not that the body exists. `roo_organisation` checks one.
 - Former bodies are left out of `roo_search` unless `status` is `opgeheven` or `alle`.
+- A zbo (and some other bodies) comes with `ministerie`, the responsible ministry, and `kaderwetZbo` (`ja` or `nee`:
+  whether the Kaderwet zelfstandige bestuursorganen applies).
+- Domains and classifications with a `tot` end on that day; running ones are listed first.
 - Read `opmerkingen`: it says what was cut off, not checked or matched on part of the name.
-- An announced change can still move or be dropped.
+- An announced change can still move or be dropped. One dated after the seed's check date is asked again, and the
+  body's own record has the last word.
+- Change rows use the names of that date: a ministry can have had another name than today.
 
 ## Gotchas
 
 - **No people.** This source gives no ministers, mayors, officials or contact persons. MPs: `tweede-kamer`.
 - GET only: the register's change forms are not reachable from these tools.
-- Abbreviations outside the register's own do not resolve (an omgevingsdienst is often not found by its short
-  name). Try the full name or the web domain.
+- Abbreviations resolve when the register records them (or they are a common ministry short name); many bodies have
+  none. "Not found under the name" never means the body does not exist: try the full name or the web domain.
+- zbo clusters (groups such as the Notarissen) are under `soort` `overig`, not `zbo`.
+- A general e-mail address that may be a person's is left out, and that is said.
 - Most change events carry no legal basis in the register, and some founding events have no date. No basis given does
   not mean there is none: look it up with `bekendmakingen` (Staatsblad).
-- It does not say under which ministry a zbo falls.
 - A gemeente's `provincie` is in the record; `roo_search` by `provincie` uses CBS's current division.
 
 ## Direct API fallback

@@ -68,6 +68,8 @@ describe("routing", () => {
     ["welke gemeenten krijgen een herindeling", "roo"],
     ["is dit een zelfstandig bestuursorgaan", "roo"],
     ["wat is het OIN van een waterschap", "roo"],
+    ["adres van het ministerie van defensie", "roo"],
+    ["fusie van gemeenten", "roo"],
     ["gemeenteblad parkeerverordening", "officiele-publicaties"],
     ["woo-besluiten over stikstof", "open-overheid"], // hyphenated word split
     ["aanbestedingen van de gemeente Utrecht", "tenderned"],
