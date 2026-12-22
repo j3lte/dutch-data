@@ -362,7 +362,7 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "KOOP / ministeries",
     wat: "Actief en op verzoek openbaar gemaakte overheidsdocumenten (Wet open overheid): Woo-besluiten, beslisnota's, adviezen, onderzoeksrapporten, Kamerbrief-bijlagen van ministeries en andere organisaties.",
     trefwoorden: ["woo", "wob", "woo-verzoek", "woo-besluit", "openbaarmaking", "openbaar gemaakt", "beslisnota", "beslisnotas", "plooi"],
-    skill: { naam: "woo", tools: "woo_*", voorbeelden: ["Woo-besluiten over '<woorden>' (bv. warmtenet, Schiphol)", "documenten van een organisatie (bv. gemeente Utrecht, VWS), tekst uit de PDF", "aantallen per organisatie, categorie of documentsoort"] },
+    skill: { naam: "woo", tools: "woo_*", voorbeelden: ["Woo-besluiten over '<woorden>' (soort 'Woo-besluit'; bv. warmtenet, Schiphol)", "documenten van een organisatie (bv. gemeente Utrecht, VWS), tekst uit de PDF", "aantallen per organisatie, categorie of documentsoort"] },
     api: {
       type: "REST JSON",
       basis: "https://open.overheid.nl/overheid/openbaarmakingen/api/v0/zoek?zoektekst=<term>&aantalResultaten=10&start=0",

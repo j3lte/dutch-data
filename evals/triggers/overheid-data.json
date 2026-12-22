@@ -12,12 +12,6 @@
     "soort": "raak"
   },
   {
-    "id": "ovh-raak-05",
-    "vraag": "Welke open datasets heeft het ministerie van Defensie in de catalogus staan?",
-    "verwacht": "overheid-data",
-    "soort": "raak"
-  },
-  {
     "id": "ovh-raak-08",
     "vraag": "Welke basisscholen in Friesland hebben minder dan 100 leerlingen?",
     "verwacht": "overheid-data",
@@ -38,6 +32,12 @@
   {
     "id": "ovh-raak-13",
     "vraag": "Is er een open API of dataset met alle openbare laadpalen in Nederland, en hoe vraag ik die per gemeente op?",
+    "verwacht": "overheid-data",
+    "soort": "raak"
+  },
+  {
+    "id": "ovh-raak-14",
+    "vraag": "Welke open datasets heeft het ministerie van Defensie in de catalogus staan?",
     "verwacht": "overheid-data",
     "soort": "raak"
   },
