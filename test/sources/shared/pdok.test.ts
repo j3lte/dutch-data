@@ -757,3 +757,17 @@ describe("locate: one word must be a word of the name", () => {
     expect(l.benadering).toBeUndefined();
   });
 });
+
+describe("locate: an address for a question without huisnummer", () => {
+  const METRO = doc("adres", "Metrostation Centraal Station, Amsterdam", "0363");
+
+  test("is approximate, though its name holds every word", async () => {
+    const l = await runTest(locate(CALLER, "Centraal Station Amsterdam"), { route: answers([], [METRO]) });
+    expect(l).toMatchObject({ type: "adres", benadering: true });
+  });
+
+  test("a weg is not", async () => {
+    const l = await runTest(locate(CALLER, "Coolsingel Rotterdam"), { route: answers([], [doc("weg", "Coolsingel, Rotterdam", "0599")]) });
+    expect(l.benadering).toBeUndefined();
+  });
+});

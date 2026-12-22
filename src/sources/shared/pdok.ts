@@ -539,7 +539,8 @@ export const locate = Effect.fn("shared.pdok.locate")(function* (c: PdokCaller, 
       continue;
     }
     const d = yield* ask(c, a.p);
-    if (d) return yield* fromLoc(d, byName ? unnamed(d.weergavenaam, s) : a.approx);
+    // no huisnummer asked: an address can only stand in for the place, whatever its name holds
+    if (d) return yield* fromLoc(d, byName ? d.type === "adres" || unnamed(d.weergavenaam, s) : a.approx);
   }
   return yield* inputError(`location not found: ${input}`, "Try 'Straat 12, Plaats', a postcode with huisnummer ('3511AB 99') or a gemeente/wijk/buurt code.");
 });
