@@ -400,6 +400,15 @@ describe("knmi_summary tool", () => {
     expect((r.stations as Record<string, unknown>[])[0]).toHaveProperty("afstandKm");
   });
 
+  test("bij: every nearer station passed over for its years is named", async () => {
+    const { pdok } = await import("../pdok/helpers.ts");
+    const r = await runDriven(callE("knmi_summary", { bij: "Dam 1, Amsterdam", van: "1930", tot: "2000", per: "periode", variabelen: ["temperatuur"] }), { route: (u, c) => pdok(u, c) ?? route(u, c) });
+    const chosen = (r.stations as { code: number; afstandKm: number }[])[0];
+    const note = (r.notities as string[]).find((n) => n.includes("less of the period")) ?? "";
+    expect(chosen).toBeDefined();
+    expect(note.match(/\(\d+(\.\d+)? km/g)).toHaveLength(2);
+  });
+
   test("description and size: says what it answers, not homogenised, from 1901", () => {
     const t = source.tools.find((x) => x.name === "knmi_summary");
     expect(t?.description).toContain("1901");

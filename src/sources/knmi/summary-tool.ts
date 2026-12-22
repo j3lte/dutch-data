@@ -88,11 +88,16 @@ function placeGroups(input: SummaryInput, groups: readonly Group[]): readonly Gr
   return variablesGiven(input.variabelen) ? groups : ["temperatuur"];
 }
 
+/** The nearer candidates whose years cover too little of the period, all named. */
+function passedOver(nearer: readonly Ranked[]): string[] {
+  const list = nearer.map(({ station: s, afstandKm }) => `${s.code} ${s.naam} (${afstandKm} km, sinds ${s.sinds ?? "?"}${s.tot ? `, tot ${s.tot}` : ""})`);
+  return list.length ? [`nearer stations skipped, their data covers less of the period: ${list.join("; ")}`] : [];
+}
+
 const pickByPlace = Effect.fn("knmi.summaryPlace")(function* (all: readonly Station[], input: SummaryInput & { bij: string }, groups: readonly Group[], p: Period): Effect.fn.Return<Picked, Fail, Upstream | Cache> {
   const near = yield* nearbyStations(all, input.bij, placeGroups(input, groups), p);
-  const first = near.first;
-  const best = bestCandidate(near.candidates, p) ?? first;
-  const later = first !== best ? [`nearer station ${first.station.code} ${first.station.naam} (${first.afstandKm} km) skipped: its data covers less of the period (sinds ${first.station.sinds ?? "?"}${first.station.tot ? `, tot ${first.station.tot}` : ""})`] : [];
+  const best = bestCandidate(near.candidates, p) ?? near.first;
+  const later = passedOver(near.candidates.slice(0, near.candidates.indexOf(best)));
   const lacking = variablesGiven(input.variabelen) ? [] : unmeasuredNote(best.station, groups);
   return { stations: [{ station: best.station, afstandKm: best.afstandKm }], notes: [...leftOutNote(near.skipped, best.afstandKm), ...later, ...lacking], plaats: near.place.naam };
 });
