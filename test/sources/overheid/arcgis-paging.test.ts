@@ -31,7 +31,7 @@ function offsets(): (string | null)[] {
 
 describe("ArcGIS paging without maxRecordCount", () => {
   test("pages below the asked size are followed, from the rows received", async () => {
-    const r = await run(5000, capped(5, 2));
+    const r = await run(100, capped(5, 2));
     expect(r.ids).toEqual([1, 2, 3, 4, 5]);
     expect(r.meer).toBeUndefined();
     // null: the count, asked once when the short last page carries no flag
@@ -62,7 +62,7 @@ describe("ArcGIS without maxRecordCount and without the flag", () => {
   }
 
   test("a short page is checked against one count and paged on", async () => {
-    const r = await run(5000, silent(5, 2));
+    const r = await run(100, silent(5, 2));
     expect(r.ids).toEqual([1, 2, 3, 4, 5]);
     expect(r.meer).toBeUndefined();
     expect(counts()).toBe(1);
@@ -105,4 +105,45 @@ describe("ArcGIS statistics", () => {
     const r = await runTest(arcgis(LAYER, { filters: [], limit: 5, agg: { fn: "sum", veld: "n" } }), { route: statistics(0, false) });
     expect(r.rijen).toEqual([{ sum_n: null }]);
   });
+});
+
+/** A layer without an object id; resultOffset is ignored when `stuck`. */
+function noOid(n: number, cap: number, stuck: boolean): Route {
+  return (u) => {
+    if (!u.pathname.endsWith("/query")) return json({ name: "l", fields: [], maxRecordCount: cap });
+    const off = stuck ? 0 : Number(u.searchParams.get("resultOffset"));
+    const size = Math.min(cap, Number(u.searchParams.get("resultRecordCount")), n - off);
+    return json({ features: Array.from({ length: size }, (_, i) => ({ attributes: { k: off + i } })), exceededTransferLimit: true });
+  };
+}
+
+describe("ArcGIS without an object id", () => {
+  test.each([1000, 700])("an ignored resultOffset does not repeat rows up to limit %d", async (limit) => {
+    const r = await runTest(arcgis(LAYER, { filters: [], limit }), { route: noOid(5000, 500, true) });
+    expect(r.rijen).toHaveLength(500);
+    expect(r.let?.join(" ")).toContain("resultOffset");
+  });
+
+  test("a server that pages is read to the limit", async () => {
+    const r = await runTest(arcgis(LAYER, { filters: [], limit: 700 }), { route: noOid(5000, 500, false) });
+    expect(r.rijen).toHaveLength(700);
+    expect(r.let).toBeUndefined();
+  });
+});
+
+test("ArcGIS: a failing count keeps the rows that were read", async () => {
+  const rows = silent(5000, 30);
+  const route: Route = (u, call) => (u.searchParams.get("returnCountOnly") ? json({ error: { code: 400, message: "no" } }) : rows(u, call));
+  const r = await runTest(arcgis(LAYER, { filters: [], limit: 100 }), { route });
+  expect(r.rijen).toHaveLength(30);
+  expect(r.meer).toBe(true);
+  expect(r.let).toEqual(["de server meldt niet of er meer dan 30 rijen zijn"]);
+});
+
+test("ArcGIS: a page cap that would take over 100 requests is not paged, and says so", async () => {
+  const r = await runTest(arcgis(LAYER, { filters: [], limit: 1000 }), { route: capped(5000, 1) });
+  expect(offsets()).toHaveLength(1);
+  expect(r.rijen).toHaveLength(1);
+  expect(r.meer).toBe(true);
+  expect(r.let?.join(" ")).toContain("onvolledig");
 });

@@ -302,29 +302,68 @@ export function pagingNote(t: Taken, more: boolean, pages: boolean, n: number): 
   return undefined;
 }
 
+/** Most requests spent on a server with a low page cap. */
+const MAX_PAGES = 100;
+
+/** A first page so small that filling the limit would take more than MAX_PAGES requests. */
+function capNote(firstOfMore: boolean, got: number, left: number, n: number): string | undefined {
+  if (!firstOfMore || 1 + Math.ceil(left / got) <= MAX_PAGES) return undefined;
+  return `server geeft maar ${got} rijen per keer: alleen de eerste ${n} rijen, resultaat onvolledig; verfijn met filter, where of bbox`;
+}
+
+/** The page as text when its rows carry no id: the same page twice then shows that resultOffset is ignored. */
+function contentKey(got: readonly Row[], idOf: (r: Row) => unknown): string | undefined {
+  return got.length && got.every((r) => (idOf(r) ?? undefined) === undefined) ? JSON.stringify(got) : undefined;
+}
+
+/** `take`, except that a page without ids equal to the one before counts as duplicates only. */
+function takeNew(rows: Row[], seen: Set<unknown>, got: readonly Row[], idOf: (r: Row) => unknown, limit: number, repeated: boolean): Taken {
+  return repeated ? { fresh: 0, dupes: got.length } : take(rows, seen, got, idOf, limit);
+}
+
+/** The count, or undefined when the server refuses it: the rows already read must not be lost for it. */
+function countOrUnknown(l: Layer): Effect.Effect<number | undefined, never, Upstream> {
+  return arcgisCount(l).pipe(
+    Effect.map((r) => r.totaal),
+    Effect.orElseSucceed(() => undefined),
+  );
+}
+
+/** The layer's count, asked at most once per answer, for a server that sends no flag. */
+interface LazyCount {
+  total?: number;
+}
+
+/** Whether rows lie past `off`. A server that refuses the count leaves that unknown, with a note. */
+const countSaysMore = Effect.fn("overheid.countSaysMore")(function* (l: Layer, c: LazyCount, off: number, n: number, notes: string[]): Effect.fn.Return<boolean, never, Upstream> {
+  const total = (c.total ??= yield* countOrUnknown(l));
+  if (total === undefined) notes.push(`de server meldt niet of er meer dan ${n} rijen zijn`);
+  return off < (total ?? 0);
+});
+
 const fetchRows = Effect.fn("overheid.fetchRows")(function* (l: Layer, s: Spec, p: RowPlan): Effect.fn.Return<{ first: string; rows: Row[]; notes: string[] }, ToolFailure, Upstream> {
   const rows: Row[] = [];
   const seen = new Set<unknown>();
   const notes: string[] = [];
   const idOf = rowId(Boolean(s.geo), l.oid);
   let first = "";
-  // asked at most once, for a server that sends no flag
-  let total: number | undefined;
+  const count: LazyCount = {};
+  let last: string | undefined;
   // sequential on purpose: each page depends on whether the previous one said there is more
   for (let off = s.offset ?? 0; rows.length < s.limit; ) {
-    const asked = Math.min(p.page, s.limit - rows.length);
+    // without an object id a repeated page is only recognised when every page is asked at the same size
+    const asked = l.oid ? Math.min(p.page, s.limit - rows.length) : p.page;
     const u = rowUrl(l, p, off, asked);
     first ||= u;
     const j = yield* arcgisQuery(u);
     const got: Row[] = s.geo ? ((j.features ?? []) as Row[]) : attributes(j.features);
-    const taken = take(rows, seen, got, idOf, s.limit);
+    const page = contentKey(got, idOf);
+    const taken = takeNew(rows, seen, got, idOf, s.limit, page !== undefined && page === last);
+    last = page;
     off += got.length;
     let more = hasMore(j, got.length);
-    if (!more && silentShort(l, j, got.length, asked)) {
-      total ??= (yield* arcgisCount(l)).totaal ?? 0;
-      more = off < total;
-    }
-    const note = pagingNote(taken, more, p.pages, rows.length);
+    if (!more && silentShort(l, j, got.length, asked)) more = yield* countSaysMore(l, count, off, rows.length, notes);
+    const note = pagingNote(taken, more, p.pages, rows.length) ?? capNote(more && u === first, got.length, s.limit - rows.length, rows.length);
     if (note) notes.push(note);
     if (note || !more) break;
   }
