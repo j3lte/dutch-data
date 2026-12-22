@@ -21,8 +21,8 @@ import { getMeta } from "../../../src/sources/cbs/meta.ts";
 import { buildQuery, plan, run } from "../../../src/sources/cbs/query.ts";
 import type { Result } from "../../../src/sources/cbs/types.ts";
 import { GEBIEDEN_REQUESTS_PER_YEAR, GEBIEDEN_V3_REQUESTS } from "../../../src/sources/cbs/aggregate.ts";
-import { fakeCbs } from "../../fixtures/cbs/fake.ts";
-import { ALL_TABLES, GEBIEDEN_2012, GEBIEDEN_ROWS, gebiedenTable, MISDRIJVEN, POLITIE } from "../../fixtures/cbs/tables.ts";
+import { type FakeTable, fakeCbs } from "../../fixtures/cbs/fake.ts";
+import { ALL_TABLES, KWB_2025, GEBIEDEN_2012, GEBIEDEN_ROWS, gebiedenTable, MISDRIJVEN, POLITIE } from "../../fixtures/cbs/tables.ts";
 import { drive, json, testSession, type FetchCall, type Route, type TestSession } from "../../support/effect.ts";
 import { expectParity } from "../../support/parity.ts";
 
@@ -752,6 +752,19 @@ describe("cbs_neighbourhood", () => {
     const older = Object.keys(row).at(-1) as string;
     expect(r.kolommen[older]?.jaar).toBe("2025");
     expect(`${r.aangevuld ?? ""} ${r.let ?? ""}`).toContain("86165NED");
+  });
+  test("a measure only two tables back is found when the table in between has nothing to add", async () => {
+    const older: FakeTable = {
+      ...KWB_2025,
+      id: "85984NED",
+      title: "Kerncijfers wijken en buurten 2024",
+      measures: [{ id: "M000300", title: "Personen per soort uitkering; Bijstand", group: "Sociale zekerheid" }],
+      value: () => 1_200,
+    };
+    route = fakeCbs([...ALL_TABLES, older]);
+    const r = await call<Result & { aangevuld?: string }>("cbs_neighbourhood", { areas: "Jordaan", measures: "Aantal inwoners,Personen per soort uitkering; Bijstand" });
+    expect(r.rijen).toEqual([{ aantal_inwoners: 19_355, personen_per_soort_uitkering_bijstand: 1_200 }]);
+    expect(r.aangevuld).toContain("85984NED (2024)");
   });
   test("a measure no table has is still refused", async () => {
     await expect(call("cbs_neighbourhood", { areas: "Jordaan", measures: "Aantal inwoners,Zonnepanelen" })).rejects.toThrow(/no measure matches "Zonnepanelen" in 86358NED/);

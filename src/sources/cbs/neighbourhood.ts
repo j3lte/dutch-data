@@ -119,7 +119,7 @@ const askedMeasures = Effect.fn("cbs.askedMeasures")(function* (kq: KwbQuery, me
     for (const p of parts) if (knownMeasures(pm, [p]).length) found.add(p);
     return knownMeasures(pm, parts).filter((m) => !have.has(norm(m.title)));
   };
-  if (r.rijen.length) addFilled(out, yield* fillFromOlder(r, g.id, jaar, wanted));
+  if (r.rijen.length) addFilled(out, yield* fillFromOlder(r, g.id, jaar, wanted, () => parts.every((p) => found.has(p))));
   for (const p of parts) if (!found.has(p)) yield* fromPure(() => resolveMeasures(meta, p));
   return out;
 });
@@ -226,7 +226,7 @@ const olderResult = Effect.fn("cbs.olderResult")(function* (pt: CatEntry, kq: Kw
  * Fill the `wanted` measures that are absent or all-null from up to two older tables, matched by title. Rows are
  * matched by area code (codes the older indeling doesn't know stay null). Mutates `r`.
  */
-const fillFromOlder = Effect.fn("cbs.fillFromOlder")(function* (r: Result, geoId: string, jaar: string, wanted: Wanted): KwbFn<string[]> {
+const fillFromOlder = Effect.fn("cbs.fillFromOlder")(function* (r: Result, geoId: string, jaar: string, wanted: Wanted, settled: () => boolean = () => true): KwbFn<string[]> {
   const filled: string[] = [];
   const fixed = vastCode(r, geoId);
   for (let back = 1; back <= 2; back++) {
@@ -235,7 +235,9 @@ const fillFromOlder = Effect.fn("cbs.fillFromOlder")(function* (r: Result, geoId
     if (!prevT) break;
     const pm = yield* getMeta(prevT.id);
     const missing = wanted(pm, have);
-    if (!missing.length) break;
+    // nothing to add here, but an asked name may only be in the table before
+    if (!missing.length && settled()) break;
+    if (!missing.length) continue;
     const done = yield* fillFrom(r, { table: prevT, meta: pm, missing, geoId, fixed });
     if (done) filled.push(done);
   }
