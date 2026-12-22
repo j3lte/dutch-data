@@ -185,7 +185,7 @@ function findWijkBuurt(q: string, kind: string | undefined, ds: DatasetName, gm:
     gm && `Municipality eq ${lit(gm)}`,
   );
   return Effect.flatMap(tableStamp(t), (stamp) =>
-    Effect.map(rows<WbRow>(t, "WijkenEnBuurten", { $filter: f, $select: "Key,Title,Municipality", $top: 200 }, { ttl: META_TTL, stamp }), (r) => tiered(r, nq)),
+    Effect.map(rows<WbRow>(t, "WijkenEnBuurten", { $filter: f, $select: "Key,Title,Municipality" }, { ttl: META_TTL, stamp }), (r) => tiered(r, nq)),
   );
 }
 
@@ -223,11 +223,6 @@ export const searchWijkBuurtTiered = Effect.fn("politie.searchWijkBuurtTiered")(
   if (!h) return yield* inputError(`no ${whatOf(kind)} matches "${q}"${gm ? ` in ${gm}` : ""}`, "Search with politie_find_region, or give the code (WK0363AB, BU0363AD01).");
   return h;
 });
-
-/** Wijken/buurten for a search: the exact titles if any, else every title containing the name. */
-export function searchWijkBuurt(q: string, kind: string | undefined, ds: DatasetName, gemeente?: string): Pol<Geo[]> {
-  return Effect.map(searchWijkBuurtTiered(q, kind, ds, gemeente), (h) => (h.tier === "exact" ? h.geos : h.all));
-}
 
 /** "Centrum in Amsterdam (WK036300)" for each candidate, and the first candidate's gemeente name. */
 function wbCandidates(h: WijkBuurtHits, n = 10): Pol<{ text: string; gemeente: string }> {

@@ -18,7 +18,7 @@ import {
   plainName,
   regioNames,
   resolveGeo,
-  searchWijkBuurt,
+  searchWijkBuurtTiered,
   type DatasetName,
   type Geo,
   type Level,
@@ -113,7 +113,7 @@ export const findRegion = Effect.fn("politie.findRegion")(function* (q: string, 
   const [wb, lists] = yield* Effect.all(
     [
       // no wijk/buurt match is an empty answer here, not an error; an outage stays one
-      wantWb ? noMatchAsEmpty(searchWijkBuurt(q, want, "misdrijven", gm)) : Effect.succeed<Geo[]>([]),
+      wantWb ? noMatchAsEmpty(searchWijkBuurtTiered(q, want, "misdrijven", gm).pipe(Effect.map((h) => h.all))) : Effect.succeed<Geo[]>([]),
       wantRegio ? Effect.all([dim("47013NED", "RegioS"), dim("47015NED", "Plaatsen")], { concurrency: "unbounded" }) : Effect.succeed<DimItem[][]>([]),
     ],
     { concurrency: "unbounded" },
@@ -125,19 +125,22 @@ function noMatchAsEmpty(search: Pol<Geo[]>): Pol<Geo[]> {
   return search.pipe(Effect.catchIf((e): e is ToolInputError => e instanceof ToolInputError, () => Effect.succeed<Geo[]>([])));
 }
 
-/** The wijk/buurt search returns at most this many rows. */
-const WB_CAP = 200;
+/** Order within one rank: gemeenten and larger regions, then woonplaatsen, wijken and buurten. */
+const KIND_ORDER: Record<string, number> = { WP: 1, WK: 2, BU: 3 };
 
-/**
- * Order of the hits: the exact name (or base name), then gemeenten and larger regions, then other names that start
- * with the query, then fragments; in each, names that start with it first.
- */
+/** A later word of `name` starts with the query (Súdwest-Fryslân for "fryslan"). */
+function startsAWord(name: string, nq: string): boolean {
+  for (let i = name.indexOf(nq, 1); i > 0; i = name.indexOf(nq, i + 1)) if (!/[\p{L}\p{N}]/u.test(name[i - 1] as string)) return true;
+  return false;
+}
+
+/** Order of the hits: the exact name (or base name), names that start with the query, a later word of it, fragments. */
 function hitRank(g: Geo, nq: string, bq: string): number {
   const name = plainName(g.naam);
-  if (norm(name) === nq || base(name) === bq) return 0;
-  const starts = norm(name).startsWith(nq) || base(name).startsWith(bq);
-  if (!isWijkBuurt(g.kind) && g.kind !== "WP") return starts ? 1 : 2;
-  return starts ? 3 : 4;
+  const n = norm(name);
+  if (n === nq || base(name) === bq) return 0;
+  if (n.startsWith(nq) || base(name).startsWith(bq)) return 1;
+  return startsAWord(n, nq) ? 2 : 3;
 }
 
 /** The first `top` hits; when more match, how many, so the list is not taken for all of them. */
@@ -152,12 +155,11 @@ function regionHits(wb: readonly Geo[], lists: readonly (readonly DimItem[])[], 
       const kind = x.Key.slice(0, 2);
       if ((!want || kind === want) && (norm(x.Title).includes(nq) || base(x.Title) === bq)) res.push({ code: x.Key, naam: x.Title, kind });
     }
-  // stable: hits of one rank keep their order
-  const ranked = res.map((g) => ({ g, r: hitRank(g, nq, bq) })).sort((a, b) => a.r - b.r);
+  // stable: hits of one rank and kind keep their order
+  const ranked = res.map((g) => ({ g, r: hitRank(g, nq, bq), k: KIND_ORDER[g.kind] ?? 0 })).sort((a, b) => a.r - b.r || a.k - b.k);
   const regios = ranked.slice(0, top).map(({ g }) => ({ code: g.code, naam: g.naam, kind: levelName(g.kind) }));
   if (res.length <= top) return regios;
-  const more = wb.length >= WB_CAP ? " or more" : "";
-  return { totaal: res.length, let: `${regios.length} of ${res.length}${more} shown: raise top, or add level or gemeente.`, regios };
+  return { totaal: res.length, let: `${regios.length} of ${res.length} shown: raise top, or add level (gemeente narrows wijken/buurten only).`, regios };
 }
 
 /** Category codes of a dataset (crime types, overlast types), optionally filtered. */

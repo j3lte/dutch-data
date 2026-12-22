@@ -127,8 +127,9 @@ Connect the server:
 
 ## Output
 
-`politie_find_region` lists exact names first, then gemeenten and larger regions. When more match than `top` it returns
-`{totaal, let, regios}` instead of a list.
+`politie_find_region` lists exact names first, then names that start with the query, then a later word, then
+fragments; within each, gemeenten and larger regions before woonplaatsen, wijken and buurten. When more match than
+`top` it returns `{totaal, let, regios}` instead of a list.
 
 Data tools: `{tabel, bron, rijen: [{regio, code, soort, soortCode, periode, <measure>…}]}`. `politie_trend` returns
 `reeksen[].jaren`
