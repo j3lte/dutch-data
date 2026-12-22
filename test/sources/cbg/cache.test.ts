@@ -129,7 +129,7 @@ describe("one download, revalidated", () => {
   test("a 304 whose stored rows cannot be read: the file is asked again, without the ETag", async () => {
     const s = session({ body: file([ONE]) });
     const spoil = Effect.gen(function* () {
-      yield* (yield* CacheStore).put("cbg", { key: "register:v2", body: JSON.stringify({ v: 1, etag: '"a-1"' }), fetchedAt: 0, freshUntil: 0, staleUntil: Number.MAX_SAFE_INTEGER });
+      yield* (yield* CacheStore).put("cbg", { key: "register:v2", body: `{"v":2,"etag":${JSON.stringify('"a-1"')},"cut`, fetchedAt: 0, freshUntil: 0, staleUntil: Number.MAX_SAFE_INTEGER });
     });
     try {
       await s.run(spoil as Effect.Effect<void, never, TestServices>);

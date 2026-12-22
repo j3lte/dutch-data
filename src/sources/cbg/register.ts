@@ -2,7 +2,8 @@
  * The register, one cached value. There is no query API: the College ter Beoordeling van Geneesmiddelen publishes one
  * file, weekly (AGENTS.md data etiquette). It is asked for at most once a day with the stored ETag, so it is only
  * downloaded again after it changed; an unchanged file answers 304 and the stored rows stay. A file that is refused
- * is remembered, so that it too is downloaded at most once a day.
+ * is remembered, so that it too is downloaded at most once a day; after a break, and while nothing stored can answer,
+ * it is asked again after ten minutes.
  */
 import { Clock, Effect } from "effect";
 import type { Scope } from "effect";
@@ -25,13 +26,17 @@ const MEMO_MS = 600_000;
 
 /** Where the last refused file is noted. */
 const REFUSED = "refused:v1";
-const WAIT_MS = TTL_SECONDS * 1000;
+const DAY_MS = TTL_SECONDS * 1000;
+/** After a transfer that broke off, and while no stored file can answer. */
+const SHORT_MS = 600_000;
 
 interface Refusal {
   reden: string;
   etag: string | null;
   /** Rows of a file that was whole but much smaller: the only kind that is accepted when offered again. */
   rijen: number | null;
+  /** The transfer broke off: nothing is known about the file. */
+  afgebroken?: true;
 }
 
 const ROUTE: CacheRoute<Register> = { source: SOURCE, key: "register:v2", ttlSeconds: TTL_SECONDS, staleSeconds: STALE_SECONDS, valid: (r) => r.v === 2 };
@@ -80,9 +85,9 @@ interface Stored {
 const stored = Effect.fn("cbg.stored")(function* (): Effect.fn.Return<Stored | undefined, never, CacheStore> {
   const row = yield* (yield* CacheStore).get(ROUTE.source, ROUTE.key);
   const body = row?.read();
-  if (body === undefined) return undefined;
-  // `rijen` and `etag` are among the first keys of the JSON
-  const head = body.slice(0, 500);
+  // `v`, `rijen` and `etag` are among the first keys of the JSON; rows of another version are no stored file
+  const head = body?.slice(0, 500);
+  if (body === undefined || head === undefined || !head.startsWith('{"v":2,')) return undefined;
   const etag = /"etag":("(?:[^"\\]|\\.)*")/.exec(head)?.[1];
   return {
     rijen: Number(/"rijen":(\d+)/.exec(head)?.[1] ?? 0),
@@ -105,23 +110,46 @@ function announced(headers: Readonly<Record<string, string | undefined>>): numbe
   return (encoding === undefined || encoding === "identity") && length > 0 ? length : undefined;
 }
 
+function parsed(body: string): Refusal | undefined {
+  try {
+    const value = JSON.parse(body) as Partial<Refusal> | null;
+    return typeof value?.reden === "string" ? (value as Refusal) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 const refusal = Effect.fn("cbg.refusal")(function* (): Effect.fn.Return<(Refusal & { at: number }) | undefined, never, CacheStore> {
   const row = yield* (yield* CacheStore).get(ROUTE.source, REFUSED);
-  const body = row?.read();
-  return body === undefined || !row ? undefined : { ...(JSON.parse(body) as Refusal), at: row.fetchedAt };
+  const value = parsed(row?.read() ?? "");
+  return value && row ? { ...value, at: row.fetchedAt } : undefined;
 });
 
-/** Note the refused file for a day, and fail with why. */
-const refuse = Effect.fn("cbg.refuse")(function* (refused: Refusal): Effect.fn.Return<never, UpstreamError, CacheStore> {
+/** Note a refused file. How long it counts is decided when it is read. */
+const note = Effect.fn("cbg.note")(function* (refused: Refusal): Effect.fn.Return<void, never, CacheStore> {
   const now = yield* Clock.currentTimeMillis;
-  yield* (yield* CacheStore).put(ROUTE.source, { key: REFUSED, body: JSON.stringify(refused), fetchedAt: now, freshUntil: now + WAIT_MS, staleUntil: now + STALE_SECONDS * 1000 });
+  const { reden, etag, rijen, afgebroken } = refused;
+  const body = JSON.stringify({ reden, etag, rijen, afgebroken });
+  yield* (yield* CacheStore).put(ROUTE.source, { key: REFUSED, body, fetchedAt: now, freshUntil: now + DAY_MS, staleUntil: now + STALE_SECONDS * 1000 });
+});
+
+/** Note the refused file, and fail with why. */
+const refuse = Effect.fn("cbg.refuse")(function* (refused: Refusal): Effect.fn.Return<never, UpstreamError, CacheStore> {
+  yield* note(refused);
   return yield* Effect.fail(notTheFile(refused.reden));
 });
 
-/** A register that really shrank is offered again: the same ETag, or without one the same number of rows. */
+/** Why the last refusal still holds: a day, but ten minutes after a break or with no stored file to answer. */
+function waiting(before: (Refusal & { at: number }) | undefined, previous: Stored | undefined, now: number): string | undefined {
+  if (!before) return undefined;
+  const wait = before.afgebroken || !previous ? SHORT_MS : DAY_MS;
+  return now - before.at < wait ? `${before.reden}; not downloaded again yet` : undefined;
+}
+
+/** A register that really shrank is offered again: the same ETag and the same number of rows. */
 function offeredAgain(before: Refusal | undefined, etag: string | null, rows: number): boolean {
   if (before === undefined || before.rijen === null) return false;
-  return etag === null ? before.etag === null && before.rijen === rows : before.etag === etag;
+  return before.rijen === rows && before.etag === etag;
 }
 
 /** Why a body that was read is not to be trusted as the whole file. */
@@ -135,18 +163,24 @@ function short(bytes: number, rows: number, expected: number | undefined, previo
 const read = Effect.fn("cbg.read")(function* (res: HttpClientResponse.HttpClientResponse, request: RequestSpec, previous: number, before: Refusal | undefined): Effect.fn.Return<Register, Failure, Upstream | CacheStore | Scope.Scope> {
   const reader = registerReader();
   const etag = res.headers.etag ?? null;
-  const scanned = yield* (yield* Upstream).scan(res, request, (chunk) => reader.push(chunk));
+  // a break says nothing about the file: what was known about a smaller one is kept
+  const broke = (e: UpstreamError) => note({ reden: e.message, etag: before?.etag ?? null, rijen: before?.rijen ?? null, afgebroken: true });
+  const scanned = yield* (yield* Upstream).scan(res, request, (chunk) => reader.push(chunk)).pipe(Effect.tapError(broke));
   if (scanned.over) return yield* refuse({ reden: `over ${MAX_BYTES} bytes`, etag, rijen: null });
   const reg = yield* finish(reader, { etag, bestandVan: day(res.headers["last-modified"]) }).pipe(Effect.catch((reden) => refuse({ reden, etag, rijen: null })));
-  const why = short(scanned.bytes, reg.rijen, announced(res.headers), previous, offeredAgain(before, etag, reg.rijen));
-  return why ? yield* refuse({ ...why, etag }) : reg;
+  const again = offeredAgain(before, etag, reg.rijen);
+  const why = short(scanned.bytes, reg.rijen, announced(res.headers), previous, again);
+  if (why) return yield* refuse({ ...why, etag });
+  // accepted as smaller: without its ETag the next day downloads again, so a cut file cannot stay behind a 304
+  return again && reg.rijen < previous * MIN_SHARE_OF_STORED ? { ...reg, etag: null } : reg;
 });
 
 const download = Effect.fn("cbg.download")(function* (): Effect.fn.Return<Register, Failure, Upstream | CacheStore | Scope.Scope> {
   const up = yield* Upstream;
   const before = yield* refusal();
-  if (before && (yield* Clock.currentTimeMillis) - before.at < WAIT_MS) return yield* Effect.fail(notTheFile(`${before.reden}; not downloaded again within a day`));
   const previous = yield* stored();
+  const why = waiting(before, previous, yield* Clock.currentTimeMillis);
+  if (why) return yield* Effect.fail(notTheFile(why));
   let request = spec(previous?.etag);
   let res = yield* up.request(request);
   if (res.status === 304) {

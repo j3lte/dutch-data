@@ -234,7 +234,7 @@ describe("findings 10 and 28: a refused file", () => {
     });
   });
 
-  test("with nothing stored, the next call of that day fails without a download", async () => {
+  test("with nothing stored, the next call fails without a download", async () => {
     await after({ body: "<html>storing</html>\n" }, async ({ look, calls }) => {
       await expect(look()).rejects.toThrow(/not the register file/);
       await expect(look()).rejects.toThrow(/not the register file/);

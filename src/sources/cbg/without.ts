@@ -9,6 +9,11 @@ import { ingredient, match, SUPPORTED, type Matched } from "./excipients.ts";
 import type { Register } from "./file.ts";
 import { vocabulary } from "./filters.ts";
 
+const GELATINES: ReadonlySet<string> = new Set(["gelatine", "varkensgelatine", "rundergelatine"]);
+/** What a capsule shell is made of: a capsule that lists none of these does not say what it is in. */
+const SHELL = /GELATIN|HYPROMELLOSE|PULLULAN|CARRAGE/i;
+const NO_SHELL: readonly [string, string] = ["capsule shell", "the capsule shell is not listed"];
+
 /** Ingredients named per answer; the counts stay complete. */
 const MAX_NAMED = 15;
 
@@ -85,14 +90,22 @@ function reasons(terms: readonly Term[]): Names {
   return { hulp: new Map(terms.flatMap((t) => [...t.hulp.unclear])), stof: new Map(terms.flatMap((t) => [...t.stof.unclear])) };
 }
 
+/** A capsule with excipients of which none is a shell material, asked about gelatine. */
+function bareCapsule(reg: Register, row: number, terms: readonly Term[]): boolean {
+  if (!terms.some((t) => GELATINES.has(t.als ?? ""))) return false;
+  const hulp = reg.hulp[row];
+  if (!hulp || !/capsule/i.test(reg.dict.vorm[reg.vorm[row] as number] ?? "")) return false;
+  return !hulp.some((id) => SHELL.test(reg.dict.hulp[id] as string));
+}
+
 /** Collects the rows with an unclear name and counts each name. */
-function collector(reg: Register, why: Names) {
+function collector(reg: Register, why: Names, terms: readonly Term[]) {
   const rows: number[] = [];
   const door = new Map<number, string[]>();
   const counts = new Map<string, Named>();
-  function found(row: number): [string, string][] {
+  function found(row: number): (readonly [string, string])[] {
     const of = (list: "hulp" | "stof") => (reg[list][row] ?? []).flatMap((id): [string, string][] => (why[list].has(id) ? [[reg.dict[list][id] as string, why[list].get(id) as string]] : []));
-    return [...of("hulp"), ...of("stof")];
+    return [...of("hulp"), ...of("stof"), ...(bareCapsule(reg, row, terms) ? [NO_SHELL] : [])];
   }
   return {
     /** True when the row has an unclear name: it is taken in. */
@@ -116,7 +129,7 @@ const sorted = (reg: Register, ids: ReadonlySet<number>) => [...ids].map((id) =>
 /** Split the matching rows into those where no term is listed and those that cannot be said to be so. */
 export function without(reg: Register, rows: readonly number[], terms: readonly Term[]): Without {
   const excluded = { hulp: new Set(terms.flatMap((t) => [...t.hulp.ids])), stof: new Set(terms.flatMap((t) => [...t.stof.ids])) };
-  const unclear = collector(reg, reasons(terms));
+  const unclear = collector(reg, reasons(terms), terms);
   const used = new Set<number>();
   const out = { rows: [] as number[], bevatHet: 0, nietIngevuld: 0 };
   for (const row of rows) {
@@ -137,14 +150,14 @@ function holds(reg: Register, row: number, t: Term, set: (m: Matched) => { has(i
 
 /** Rows with every term, and those that miss one only as far as the names say. */
 export function withAll(reg: Register, rows: readonly number[], terms: readonly Term[]): { rows: number[]; hulpstoffen: string[]; misschien: UnclearRows } {
-  const maybe = collector(reg, reasons(terms));
+  const maybe = collector(reg, reasons(terms), terms);
   const used = new Set<number>();
   const out: number[] = [];
   for (const row of rows) {
     if (terms.every((t) => holds(reg, row, t, (m) => m.ids))) {
       out.push(row);
       for (const id of reg.hulp[row] ?? []) if (terms.some((t) => t.hulp.ids.has(id))) used.add(id);
-    } else if (terms.every((t) => holds(reg, row, t, (m) => m.ids) || holds(reg, row, t, (m) => m.unclear))) {
+    } else if (terms.every((t) => holds(reg, row, t, (m) => m.ids) || holds(reg, row, t, (m) => m.unclear) || bareCapsule(reg, row, [t]))) {
       maybe.take(row);
     }
   }

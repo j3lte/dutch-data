@@ -45,12 +45,14 @@ function textOnly(terms: readonly Term[]) {
   return { alleenOpTekst: free, waarschuwing: `${free.join(", ")}: matched on the text of the names only; other names for it are missed.` };
 }
 
+const ONE_ANIMAL = "The register does not always give the animal of a gelatine; fish gelatine is not counted. Only gelatine is judged, not other material from pigs or cattle.";
+
 /** Said when a term was read as this ingredient. */
 const REMARKS: Readonly<Record<string, string>> = {
   suiker: "suiker leaves lactose (milk sugar) out: ask it too if it matters.",
   glucose: "lactose counts as glucose: it is made of glucose and galactose.",
-  varkensgelatine: "The register does not always give the animal of a gelatine; fish gelatine is not counted.",
-  rundergelatine: "The register does not always give the animal of a gelatine; fish gelatine is not counted.",
+  varkensgelatine: ONE_ANIMAL,
+  rundergelatine: ONE_ANIMAL,
 };
 
 function remarks(terms: readonly Term[]): string[] {

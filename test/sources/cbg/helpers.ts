@@ -49,8 +49,22 @@ export interface Fake {
   /** "": no ETag. */
   etag?: string;
   modified?: string;
+  /** The connection is lost halfway through the body. */
+  breaks?: boolean;
   /** Answer 500. */
   down?: boolean;
+}
+
+/** Half of `body`, then an error. */
+function broken(body: string): ReadableStream<Uint8Array> {
+  let sent = false;
+  return new ReadableStream({
+    pull(controller) {
+      if (sent) return controller.error(new Error("connection reset"));
+      sent = true;
+      controller.enqueue(new TextEncoder().encode(body.slice(0, body.length / 2)));
+    },
+  });
 }
 
 /** The file server: an ETag, a Last-Modified and 304 for a matching If-None-Match. Mutate `fake` between calls. */
@@ -61,7 +75,7 @@ export function route(fake: Fake = {}): Route {
     const etag = fake.etag ?? '"a-1"';
     const headers = { ...(etag ? { etag } : {}), "last-modified": fake.modified ?? "Wed, 09 Dec 2026 05:44:55 GMT", "content-type": "application/octet-stream" };
     if (etag && call.headers["if-none-match"] === etag) return new Response(null, { status: 304, headers });
-    return new Response(fake.body ?? BODY, { headers });
+    return new Response(fake.breaks ? broken(fake.body ?? BODY) : (fake.body ?? BODY), { headers });
   };
 }
 
