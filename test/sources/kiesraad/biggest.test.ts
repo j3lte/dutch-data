@@ -36,8 +36,8 @@ const OLD = exported({
 function call(input: unknown, route: Route = OLD): Promise<any> {
   session ??= testSession({ route, clock: "test" });
   const decoded = Schema.decodeUnknownSync(municipalitiesTool.parameters as unknown as Schema.Codec<unknown>)(input) as never;
-  const handled = municipalitiesTool.handler(decoded) as unknown as Effect.Effect<any, { message: string }, never>;
-  return session.run(drive(Effect.match(handled, { onFailure: (e) => ({ error: e.message }), onSuccess: (x) => x })));
+  const handled = municipalitiesTool.handler(decoded) as unknown as Effect.Effect<any, { message: string; hint?: string }, never>;
+  return session.run(drive(Effect.match(handled, { onFailure: (e) => ({ error: e.message, hint: e.hint }), onSuccess: (x) => x })));
 }
 
 const notes = (out: any): string => (out.toelichting ?? []).join(" ");
@@ -94,5 +94,108 @@ describe("what grootste and grootsteLijsten count", () => {
     const out = await call({ verkiezing: "GR2022", grootste: "Zet" }, route);
     expect(out.grootsteLijsten).toHaveLength(11);
     expect(notes(out)).toContain("1 more list");
+  });
+});
+
+describe("numbered lists that stand alone", () => {
+  const route = exported({
+    Aa: [["CHU 1", 40], ["CHU 2", 35], ["SDAP", 50]],
+    Bb: [["CHU 2", 60], ["SDAP", 30]],
+    Cc: [["Samen 1", 9], ["VVD", 1]],
+    Dd: [["Vrijheidsbond 1", 5], ["Vrijheidsbond 2", 4]],
+    Ee: [["Vrijheidsbond 1", 5], ["Vrijheidsbond 3", 4]],
+  });
+
+  test("count under the party when more than one number ran in the election", async () => {
+    const out = await call({ verkiezing: "TK1929", grootste: "CHU" }, route);
+    expect(winners(out).sort()).toEqual([["Aa", "CHU"], ["Bb", "CHU"]]);
+    expect(out.grootsteLijsten).toContainEqual({ lijst: "CHU", gemeenten: 2 });
+    expect((await call({ verkiezing: "TK1929", grootste: "CHU 2" }, route)).gemeenten).toHaveLength(2);
+  });
+
+  test("are noted with all their numbers also when each stands alone", async () => {
+    const alone = exported({ Aa: [["CHU 1", 40]], Bb: [["CHU 2", 60]] });
+    expect(notes(await call({ verkiezing: "TK1929" }, alone))).toContain('"CHU 1", "CHU 2" are numbered lists of one party: added as "CHU".');
+  });
+
+  test("keep their name when it is the only number", async () => {
+    expect(winners(await call({ verkiezing: "TK1929", grootste: "Samen 1" }, route))).toEqual([["Cc", "Samen 1"]]);
+  });
+
+  test("one note per party with all its numbers", async () => {
+    const all = (await call({ verkiezing: "TK1929" }, route)).toelichting.filter((n: string) => n.includes("numbered lists"));
+    expect(all).toContain('"Vrijheidsbond 1", "Vrijheidsbond 2", "Vrijheidsbond 3" are numbered lists of one party: added as "Vrijheidsbond".');
+    expect(all).toHaveLength(2);
+  });
+
+  test("partij next to grootste keeps the note on the winner's lists, once", async () => {
+    const both = notes(await call({ verkiezing: "TK1929", grootste: "CHU", partij: "SDAP" }, route));
+    expect(both.match(/added as "CHU"/g)).toHaveLength(1);
+    const same = notes(await call({ verkiezing: "TK1929", grootste: "CHU", partij: "CHU" }, route));
+    expect(same.match(/added as "CHU"/g)).toHaveLength(1);
+  });
+});
+
+describe("wording, zero votes and long hints", () => {
+  test("one gemeente", async () => {
+    expect(notes(await call({ verkiezing: "TK1929", grootste: "CHU" }))).toContain('1 gemeente where "CHU"');
+  });
+
+  test("one more tie and a three-way tie", async () => {
+    const tie: [string, number][] = [["SDAP", 3], ["ARP", 3], ["KVP", 3]];
+    const route = exported(Object.fromEntries(Array.from({ length: 6 }, (_, i): [string, [string, number][]] => [`Gem${i}`, tie])));
+    const out = notes(await call({ verkiezing: "TK1929" }, route));
+    expect(out).toContain('Gem0: "SDAP", "ARP" and "KVP" have the same votes.');
+    expect(out).toContain("1 more gemeente has a tie.");
+  });
+
+  test("a gemeente without a counted vote has no biggest list", async () => {
+    const out = await call({ verkiezing: "TK1929" }, exported({ Aa: [["ARP", 0], ["SDAP", 0]] }));
+    expect(out.gemeenten[0]).toMatchObject({ grootste: null, procent: null });
+    expect(out.grootsteLijsten).toEqual([]);
+    expect(notes(out)).not.toContain("same votes");
+  });
+
+  test("the hint names a part of the lists", async () => {
+    const many = exported({ Aa: Array.from({ length: 60 }, (_, i): [string, number] => [`Lijst${String.fromCharCode(65 + (i % 26))}${String.fromCharCode(65 + Math.floor(i / 26))}`, 60 - i]) });
+    for (const input of [{ grootste: "xyzzy" }, { partij: "xyzzy" }]) {
+      const out = await call({ verkiezing: "TK1929", ...input }, many);
+      expect(out.hint).toContain("and 40 more");
+      expect(out.hint.split("; ")).toHaveLength(21);
+    }
+  });
+});
+
+describe("a referendum", () => {
+  const route: Route = (url) => {
+    if (url.pathname.endsWith("/gemeenten")) return new Response(url.pathname.includes("NR") ? HEAD : `${HEAD}\nAa;G0001;1;VVD;1;;`);
+    if (url.pathname.includes("Chart")) return json({ UitslagPerRegio: [{ StemregioId: 1, AmsterdamseCode: 1, RegioNaam: "Aa", Grootste: "Tegen" }] });
+    const detail = JSON.parse(readFileSync(join(import.meta.dir, "../../fixtures/kiesraad/er20230315.json"), "utf8"));
+    detail.Stemregio.Partij = ["Voor", "Tegen"].map((Naam, i) => ({ KandidatenlijstId: i, Naam, AantalStemmen: "1", AantalZetels: "0" }));
+    return json(detail);
+  };
+
+  test("an answer that won nowhere is an empty answer, not an unknown one", async () => {
+    const out = await call({ verkiezing: "NR20160406", grootste: "Voor" }, route);
+    expect(out.error).toBeUndefined();
+    expect(out.gemeenten).toEqual([]);
+    expect(notes(out)).toContain('0 gemeenten where "Voor" is the biggest list.');
+  });
+});
+
+describe("an empty answer under a provincie", () => {
+  test("names the provincie and what ran there", async () => {
+    const route: Route = (url) => {
+      if (url.pathname.endsWith("/gemeenten")) return new Response([HEAD, "Aa;G0001;1;VVD;4;;", "Aa;G0001;1;D66;1;;", "Bb;G0002;2;CDA;4;;"].join("\n"));
+      if (url.pathname.includes("Chart")) return json({ UitslagPerRegio: [1, 2].map((i) => ({ StemregioId: i, RegioCode: `G000${i}`, RegioNaam: i === 1 ? "Aa" : "Bb" })) });
+      const detail = JSON.parse(readFileSync(join(import.meta.dir, "../../fixtures/kiesraad/er20230315.json"), "utf8"));
+      const group = (Name: string, id: number, Value: string) => ({ Name, Options: [{ Id: id, Value }] });
+      detail.Regios = { Regios: [group("Provincie", 9, "Overijssel"), group("Gemeente", 1, "Aa")] };
+      return json(detail);
+    };
+    const ran = await call({ verkiezing: "GR2022", grootste: "D66", provincie: "Overijssel" }, route);
+    expect(notes(ran)).toContain('0 gemeenten in Overijssel where "D66" is the biggest list. Its lists that ran there: D66.');
+    const none = await call({ verkiezing: "GR2022", grootste: "CDA", provincie: "Overijssel" }, route);
+    expect(notes(none)).toContain('0 gemeenten in Overijssel where "CDA" is the biggest list. No list of it ran there.');
   });
 });

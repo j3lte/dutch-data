@@ -39,10 +39,15 @@ export interface ResultsOutput extends Head {
   bron: string;
 }
 
+/** Lists named in a hint besides the near ones: a gemeenteraad election has hundreds. */
+const MAX_RAN = 20;
+
 /** The names of the lists asked for, or the hint with those that ran. */
 export function ran(party: string, names: readonly string[]): string {
   const near = closest(party, names);
-  return `Lists that ran: ${[...new Set([...near, ...names])].join("; ")}.`;
+  const others = [...new Set(names)].filter((name) => !near.includes(name));
+  const rest = others.length - MAX_RAN;
+  return `Lists that ran: ${[...near, ...others.slice(0, MAX_RAN)].join("; ")}${rest > 0 ? `; and ${rest} more` : ""}.`;
 }
 
 /** The one list meant: a list of its own goes before the joint lists the party is in. */

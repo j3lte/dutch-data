@@ -146,26 +146,50 @@ function added<T extends Countable>(a: T, b: T, lijst: string): T {
   return { ...a, lijst, stemmen: plus(a.stemmen, b.stemmen), procent: plus(a.procent, b.procent), zetels: plus(a.zetels, b.zetels), ...weighted };
 }
 
-/** The numbered lists of one party as one row; `notes` names what was added. */
-export function addNumbered<T extends Countable>(rows: readonly T[]): { rows: T[]; notes: string[] } {
+/** The parties that have several numbers in one election. */
+export interface Bases {
+  has(base: string): boolean;
+}
+
+/** `"CHU 1", "CHU 2" are numbered lists of one party`: one note per party. */
+export function numberedNote(base: string, lists: Iterable<string>): string {
+  const names = [...lists].map((name) => `"${name}"`).sort();
+  return `${names.join(", ")} are numbered lists of one party: added as "${base}".`;
+}
+
+/**
+ * The numbered lists of one party as one row; `notes` names what was added, `added` holds the same per party. With
+ * `bases` (the parties that have several numbers in the election) only those lose the number, also when one stands
+ * alone, and every other name stays as it is.
+ */
+export function addNumbered<T extends Countable>(rows: readonly T[], bases?: Bases): { rows: T[]; notes: string[]; added: Map<string, string[]> } {
   const groups = new Map<string, T[]>();
   for (const row of rows) {
-    const base = unnumbered(row.lijst);
+    const base = bases === undefined ? unnumbered(row.lijst) : underParty(row.lijst, bases);
     const group = groups.get(base);
     if (group) group.push(row);
     else groups.set(base, [row]);
   }
   const out: T[] = [];
   const notes: string[] = [];
+  const summed = new Map<string, string[]>();
   for (const [base, group] of groups) {
-    if (group.length === 1) out.push(group[0] as T);
+    const first = group[0] as T;
+    if (group.length === 1) out.push(bases === undefined ? first : { ...first, lijst: base });
     else {
       out.push(group.reduce((a, b) => added(a, b, base)));
-      const names = group.map((row) => `"${row.lijst}"`).sort();
-      notes.push(`${names.join(", ")} are numbered lists of one party: added as "${base}".`);
+      const names = group.map((row) => row.lijst);
+      summed.set(base, names);
+      notes.push(numberedNote(base, names));
     }
   }
-  return { rows: out, notes };
+  return { rows: out, notes, added: summed };
+}
+
+/** The name a list counts under: without its number only for a party in `bases`. */
+export function underParty(name: string, bases: Bases): string {
+  const base = unnumbered(name);
+  return bases.has(base) ? base : name;
 }
 
 /** A list the databank writes twice with the same votes, counted once. */

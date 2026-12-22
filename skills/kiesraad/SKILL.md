@@ -73,7 +73,8 @@ Connect the server:
   ("Gemeentebelangen-VVD", "PGA/PvdA") counts for that party, the whole of it: say so. Short names that can be
   words or other initials (SP, LP, DENK, Volt) count only as a part of their own. In a trend, say when a party stood alone and when it shared a list: the change is not the party's own gain or loss.
 - Old elections have numbered lists of one party ("CHU 1", "CHU 2"): a trend, a ranking and the biggest list add them
-  and say so.
+  and say so. In the biggest list a name loses its number only when two or more numbers of it ran in the election, so a
+  local "Samen 1" keeps its name.
 - `grootsteLijsten` counts per list name as on the ballot, so one party can appear under several names; under
   `provincie` it counts that provincie's gemeenten only. A tie counts for each list, is named in a note, and `grootste`
   finds it by either.
