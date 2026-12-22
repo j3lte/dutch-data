@@ -13,7 +13,6 @@
  */
 import { Clock, Effect } from "effect";
 import { AppConfig } from "../../core/config.ts";
-import { attemptBudget } from "../../core/deadline.ts";
 import { inputError, type SourceUnavailable, ToolInputError, UpstreamError } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
 import { Memo } from "../../core/memo.ts";
@@ -173,29 +172,13 @@ const fetchToestand = Effect.fn("wetten.fetchToestand")(function* (v: BwbVersion
   return t;
 });
 
-/** Whether the deadline of the call that ran a load cut it, while this call still has time. */
-const cutForAnother = Effect.fn("wetten.cutForAnother")(function* (e: UpstreamError | SourceUnavailable): Effect.fn.Return<boolean> {
-  return e instanceof UpstreamError && e.reason === "deadline" && (yield* attemptBudget(TOESTAND_TIMEOUT_MS)) !== undefined;
-});
-
 /**
  * One download, parse and store per version for all calls that need it at once. Ttl 0: only the load is shared, the
  * parsed law is not kept. The key needs no peildatum: it only decides the artikelen's stored status, which every read
- * computes again (`statusAt`). `Memo` runs the load under the deadline of the call that started it, so a call that
- * only waited tries again when that deadline cut the load; its own load is final, which ends the loop.
+ * computes again (`statusAt`).
  */
 const sharedToestand = Effect.fn("wetten.sharedToestand")(function* (v: BwbVersion, peildatum: string): Effect.fn.Return<Toestand, UpstreamError | SourceUnavailable, ToolServices> {
-  const memo = yield* Memo;
-  let own = false;
-  const load = Effect.suspend(() => {
-    own = true;
-    return fetchToestand(v, peildatum);
-  });
-  for (;;) {
-    const r = yield* Effect.result(memo.get(`wetten:toestand:${v.xmlUrl}`, 0, load));
-    if (r._tag === "Success") return r.success;
-    if (own || !(yield* cutForAnother(r.failure))) return yield* Effect.fail(r.failure);
-  }
+  return yield* (yield* Memo).get(`wetten:toestand:${v.xmlUrl}`, 0, fetchToestand(v, peildatum));
 });
 
 /**
