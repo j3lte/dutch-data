@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { ToolInputError } from "../../../src/core/errors.ts";
 import { amsterdamIso } from "../../../src/lib/dates.ts";
-import { seriesPeriod, shapeSeries } from "../../../src/sources/rws/series.ts";
+import { addDirection, meanDirection, seriesPeriod, shapeSeries } from "../../../src/sources/rws/series.ts";
 
 const NOW = new Date("2026-12-18T12:00:00Z");
 
@@ -118,5 +118,21 @@ describe("the period limit counts calendar days", () => {
   test("93 days over the autumn clock change pass, 94 do not", () => {
     expect(seriesPeriod("meting", "2025-08-01", "2025-11-02", NOW).tot).toBe("2025-11-02T00:00:00.000+01:00");
     expect(thrown(() => seriesPeriod("meting", "2025-08-01", "2025-11-03", NOW)).hint).toContain("93 days");
+  });
+});
+
+describe("meanDirection", () => {
+  test.each<[number[], number]>([
+    [[120.1, 120.3], 120.2],
+    [[0, 180, 90], 90],
+    [[350, 10], 0],
+    [[360, 360], 0],
+    [[359.999, 359.999], 0],
+    [[270], 270],
+    [[359.99], 359.99],
+  ])("%j → %d, without float noise, -0 or 360", (degrees, want) => {
+    const v = { x: 0, y: 0 };
+    for (const d of degrees) addDirection(v, d);
+    expect(meanDirection(v, degrees.length)).toBe(want);
   });
 });

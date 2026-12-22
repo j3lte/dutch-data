@@ -97,7 +97,8 @@ export function addDirection(v: Vector, degrees: number, weight = 1): void {
 export function meanDirection(v: Vector, weight: number): number | null {
   if (weight <= 0 || Math.hypot(v.x, v.y) / weight < NO_DIRECTION) return null;
   const degrees = Math.round((Math.atan2(v.y, v.x) / RAD) * 100) / 100;
-  return (degrees + 360) % 360;
+  // add 360 only when negative: (x + 360) % 360 leaves float noise
+  return (degrees < 0 ? degrees + 360 : degrees) % 360 || 0;
 }
 
 interface Acc {
