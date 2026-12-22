@@ -42,6 +42,7 @@ export const ID_PREFIX: Readonly<Record<string, string>> = {
   rijksfinancien: "rf",
   woo: "woo",
   duo: "duo",
+  rivm: "rivm",
   "overheid-data": "ovh",
   "dutch-data": "dd",
 };

@@ -115,6 +115,12 @@ Covered by the `woo_*` tools (skill `woo`: `woo_search`, `woo_document`); use th
   twice (`%252C`). `publicatiedatumVan`/`Tot` are dd-mm-yyyy; `sort=publicatiedatum` is newest first.
 - `/zoek/<id>` → one record with `versies[].bestanden[]`; `/documenten/<id>` → its PDF (`oep-…` records: an HTML page, take the file url of the record).
 
+## RIVM health figures (StatLine) ✅
+Covered by the `rivm_*` tools (skill `rivm`); other RIVM tables work with `cbs_query`. No key, CC BY 4.0.
+- `https://dataderden.cbs.nl/ODataCatalog/Tables?$format=json&$filter=Catalog eq 'RIVM'` → the RIVM tables.
+- `https://dataderden.cbs.nl/ODataApi/OData/<table>/TypedDataSet`: filter on dimensions only; `eq` needs the key with its
+  padding, and `$filter`/`$orderby` on a measure are silently ignored.
+
 ## TenderNed (aanbestedingen) ✅
 Covered by the `tenderned_*` tools (skill `tenderned`); use these patterns only for what they lack. Experimental, undocumented API.
 `https://www.tenderned.nl/papi/tenderned-rs-tns/v2/publicaties?page=0&size=100&publicatieDatumVanaf=2026-12-01` →

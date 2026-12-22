@@ -132,16 +132,16 @@ describe("MCP toolkit", () => {
         "- Tweede Kamer: MPs, parties, votes, motions, documents, debates.\n" +
         "- Xyz Data\n" +
         MAP_LINE +
-        "Never answer figures, law text, rulings or votes from memory: query them and cite the table id, ECLI, artikel or " +
+        "Never answer figures, law text, rulings or votes from memory: query and cite the table id, ECLI, artikel or " +
         "document id the tools return. Results are TOON unless configured as JSON; " +
-        "long texts follow under a `--- path ---` header. The raw passthroughs (tk_raw) are only for queries the specific tools don't cover." +
+        "long texts under a `--- path ---` header. The raw passthroughs (tk_raw) are only for queries the specific tools don't cover." +
         READING,
     );
     expect(instructions({ ...base, rawTools: false, sources: ["tk"] } as Config, list)).toBe(
       "Dutch public data:\n- Tweede Kamer: MPs, parties, votes, motions, documents, debates.\n" +
         MAP_LINE +
-        "Never answer figures, law text, rulings or votes from memory: query them and cite the table id, ECLI, artikel or " +
-        "document id the tools return. Results are TOON unless configured as JSON; long texts follow under a `--- path ---` header." +
+        "Never answer figures, law text, rulings or votes from memory: query and cite the table id, ECLI, artikel or " +
+        "document id the tools return. Results are TOON unless configured as JSON; long texts under a `--- path ---` header." +
         READING,
     );
   });

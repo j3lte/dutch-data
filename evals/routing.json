@@ -1986,5 +1986,76 @@
     "eerste_tool": [
       "duo_query"
     ]
+  },
+  {
+    "id": "route-197",
+    "vraag": "Welk deel van de inwoners van Hengelo voelt zich sterk eenzaam?",
+    "skills": [
+      "rivm"
+    ],
+    "eerste_tool": [
+      "rivm_health"
+    ]
+  },
+  {
+    "id": "route-198",
+    "vraag": "Zet de vijf gemeenten met de laagste BMR-vaccinatiegraad op een rij.",
+    "skills": [
+      "rivm"
+    ],
+    "eerste_tool": [
+      "rivm_vaccination"
+    ]
+  },
+  {
+    "id": "route-199",
+    "vraag": "Wat is de levensverwachting bij geboorte in de gemeente Enschede?",
+    "skills": [
+      "rivm"
+    ],
+    "eerste_tool": [
+      "rivm_mortality"
+    ]
+  },
+  {
+    "id": "route-200",
+    "vraag": "Hoeveel werd er in Almelo uitgegeven aan huisartsenzorg binnen de basisverzekering?",
+    "skills": [
+      "rivm"
+    ],
+    "eerste_tool": [
+      "rivm_care_costs"
+    ]
+  },
+  {
+    "id": "route-201",
+    "vraag": "Hoeveel mensen overleden er per maand in Nederland in 2025?",
+    "skills": [
+      "cbs-data"
+    ],
+    "eerste_tool": [
+      "cbs_query",
+      "cbs_search_tables"
+    ]
+  },
+  {
+    "id": "route-202",
+    "vraag": "Wat is de gemeten hoeveelheid fijnstof nu in Hengelo?",
+    "skills": [
+      "luchtmeetnet"
+    ],
+    "eerste_tool": [
+      "lucht_now"
+    ]
+  },
+  {
+    "id": "route-203",
+    "vraag": "Hoeveel registraties van drugsoverlast waren er vorig jaar per wijk in Enschede?",
+    "skills": [
+      "politie-data"
+    ],
+    "eerste_tool": [
+      "politie_nuisance"
+    ]
   }
 ]

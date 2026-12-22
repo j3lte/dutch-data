@@ -56,7 +56,8 @@
     ["algoritmes", "search", "fraude", "--organisatietype", "gemeente", "--limit", "5"],
     ["rijksfin", "budget", "2025", "--hoofdstuk", "X", "--top", "5"],
     ["woo", "search", "warmtenet", "--organisatie", "gemeente Utrecht", "--limit", "5"],
-    ["duo", "schools", "kottenpark", "--niveau", "vo"]
+    ["duo", "schools", "kottenpark", "--niveau", "vo"],
+    ["rivm", "health", "Enschede", "--maat", "roken"]
   ],
   "laws": [
     "Awb",

@@ -1,6 +1,6 @@
 ---
 name: overheid-data
-description: Decide which Dutch government open data source or API answers a data need, and how to access it — routes to the cbs-data, politie-data, tweede-kamer, rechtspraak, wetten, rws, ndw, rdw, pdok, luchtmeetnet, knmi, tenderned, raadsinformatie, algoritmeregister, rijksfinancien, woo and duo skills when they cover it, otherwise finds the dataset in the data.overheid.nl catalog (~21 000 datasets, CKAN) with endpoint, license and access restrictions, and queries it through its own API (RDW Socrata, ArcGIS, PDOK OGC API/WFS). Covers PDOK BGT/BRT, other RDW datasets, KNMI radar/forecasts, Rijkswaterstaat, officiële publicaties and Kiesraad. Use whenever the user asks where/how to get Dutch government data ("is er open data over…", "welke API heeft…", "waar vind ik gegevens over laadpalen/bomen/parkeren", "waterstanden opvragen", "TenderNed-datasets downloaden", "gemeentegrenzen als GeoJSON", "zoek op data.overheid.nl"), or before writing code against an unfamiliar Dutch government source.
+description: Decide which Dutch government open data source or API answers a data need, and how to access it — routes to the cbs-data, politie-data, tweede-kamer, rechtspraak, wetten, rws, ndw, rdw, pdok, luchtmeetnet, knmi, tenderned, raadsinformatie, algoritmeregister, rijksfinancien, woo, duo and rivm skills when they cover it, otherwise finds the dataset in the data.overheid.nl catalog (~21 000 datasets, CKAN) with endpoint, license and access restrictions, and queries it through its own API (RDW Socrata, ArcGIS, PDOK OGC API/WFS). Covers PDOK BGT/BRT, other RDW datasets, KNMI radar/forecasts, Rijkswaterstaat, officiële publicaties and Kiesraad. Use whenever the user asks where/how to get Dutch government data ("is er open data over…", "welke API heeft…", "waar vind ik gegevens over laadpalen/bomen/parkeren", "waterstanden opvragen", "TenderNed-datasets downloaden", "gemeentegrenzen als GeoJSON", "zoek op data.overheid.nl"), or before writing code against an unfamiliar Dutch government source.
 ---
 
 # Overheid open data: welke bron, welke API?
@@ -21,6 +21,10 @@ skill (`woo_search`, `woo_document`).
 
 Schools, exam results and pupil and student numbers (DUO) go to the `duo` skill (`duo_schools`, `duo_school`, `duo_exams`,
 `duo_students`, `duo_query`).
+
+RIVM health figures (health per neighbourhood, vaccination uptake, causes of death, life expectancy, care costs) go
+to the `rivm` skill (`rivm_health`, `rivm_vaccination`, `rivm_mortality`, `rivm_care_costs`). RIVM downloads and map
+layers (data.rivm.nl) stay here.
 
 Officiële bekendmakingen (Gemeenteblad, Provinciaal blad, Waterschapsblad, Staatscourant, Staatsblad; permits such as
 omgevingsvergunningen and evenementenvergunningen; verkeersbesluiten) go to the `bekendmakingen` skill
@@ -139,7 +143,7 @@ paste a key into the chat. RDW needs no key (an app token would only raise the r
   bouwjaar in a gemeente) stay here.
 - Covered by a sibling → switch to its tools (cbs_* for cbs-data: CBS StatLine statistics; politie_* for
   politie-data: crime figures, wanted/missing persons; tk_* for tweede-kamer: votes, motions, MPs, parliamentary
-  papers; rechtspraak_* for rechtspraak: court rulings by ECLI; pdok_* for pdok: one address, building or parcel; lucht_* for luchtmeetnet: air quality; knmi_* for knmi: weather history per station; tenderned_* for tenderned: public tenders, notices, buyers; bekendmakingen_* for bekendmakingen: Gemeenteblad, Staatscourant and permit announcements; raad_* for raadsinformatie: council documents, moties and meetings; algoritmes_* for algoritmeregister: registered government algorithms and AI; rijksfin_* for rijksfinancien: rijksbegroting, subsidy recipients); don't hand-roll queries against those APIs.
+  papers; rechtspraak_* for rechtspraak: court rulings by ECLI; pdok_* for pdok: one address, building or parcel; lucht_* for luchtmeetnet: air quality; knmi_* for knmi: weather history per station; tenderned_* for tenderned: public tenders, notices, buyers; bekendmakingen_* for bekendmakingen: Gemeenteblad, Staatscourant and permit announcements; raad_* for raadsinformatie: council documents, moties and meetings; algoritmes_* for algoritmeregister: registered government algorithms and AI; rijksfin_* for rijksfinancien: rijksbegroting, subsidy recipients; rivm_* for rivm: health, vaccination, mortality and care cost figures); don't hand-roll queries against those APIs.
 - Otherwise use `overheid_query`; for protocols it doesn't speak (SRU) call `api.basis` with `overheid_get` (`body` makes it a POST, e.g. Rijkswaterstaat's DD-API). Request patterns: [references/apis.md](references/apis.md).
 - Catalog query syntax, fields and quirks (for `overheid_ckan`): [references/catalogus.md](references/catalogus.md).
 

@@ -149,10 +149,25 @@ export function bronView(b: Bron, extra: { score: number; op: string[] } | undef
   };
 }
 
+/** RIVM publishes on the StatLine "derden" host, so a hit's access route says cbs: the bronhouder label tells them apart. */
+const RIVM_LABEL = "Rijksinstituut voor Volksgezondheid en Milieu";
+
+/**
+ * The source a catalog hit votes for. An RIVM table counts for rivm only when the question already names one of its
+ * topics: the rivm tools cover a few table families, not everything RIVM publishes.
+ */
+function votedFor(d: HitView, rivmAsked: boolean): string | null {
+  return rivmAsked && d.bron === RIVM_LABEL && d.bronId === "cbs" ? "rivm" : d.bronId;
+}
+
 /** Registry matches plus votes from catalog hits (e.g. CBS tables for a question without CBS keywords), top 4. */
 export function rank(ms: readonly Match[], datasets: readonly HitView[]): Match[] {
   const votes = new Map<string, number>();
-  for (const d of datasets) if (d.bronId) votes.set(d.bronId, (votes.get(d.bronId) ?? 0) + 1);
+  const rivmAsked = ms.some((m) => m.bron.id === "rivm");
+  for (const d of datasets) {
+    const id = votedFor(d, rivmAsked);
+    if (id) votes.set(id, (votes.get(id) ?? 0) + 1);
+  }
   const scored = new Map<string, Match>();
   for (const m of ms) scored.set(m.bron.id, { ...m });
   for (const [id, v] of votes) {

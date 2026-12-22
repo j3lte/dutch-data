@@ -51,6 +51,11 @@ describe("routing", () => {
     ["waterstand Lobith", "rws-water"],
     ["fijnstof Eindhoven", "luchtmeetnet"],
     ["neerslag De Bilt vorige maand", "knmi-klimatologie"],
+    ["hoeveel rokers zijn er in Enschede", "rivm"],
+    ["eenzaamheid per wijk", "rivm"],
+    ["vaccinatiegraad per gemeente", "rivm"],
+    ["doodsoorzaken in mijn gemeente", "rivm"],
+    ["aantal ziekenhuisopnamen volgens CBS", "cbs"],
     ["KNMI radar verwachting", "knmi"],
     ["uitspraken rechtbank huurrecht", "rechtspraak"],
     ["gemeentegrenzen geojson", "pdok"],
@@ -101,7 +106,7 @@ describe("routing", () => {
       const text = JSON.stringify(b);
       expect(text).not.toContain("bun ");
       expect(text).not.toContain(".ts ");
-      if (b.skill) expect(b.skill.tools).toMatch(/^(cbs|politie|tk|rechtspraak|rdw|pdok|lucht|knmi|tenderned|bekendmakingen|raad|algoritmes|rijksfin|woo|duo|wetten|rws|ndw)_\*$/);
+      if (b.skill) expect(b.skill.tools).toMatch(/^(cbs|politie|tk|rechtspraak|rdw|pdok|lucht|knmi|tenderned|bekendmakingen|raad|algoritmes|rijksfin|woo|duo|rivm|wetten|rws|ndw)_\*$/);
     }
   });
   test("every data source with its own tools is named by a registry source", () => {
@@ -151,6 +156,19 @@ describe("advise", () => {
     const ranked = rank(route("fietsenstallingen"), [cbsHit, cbsHit]);
     expect(ranked.some((m) => m.bron.id === "cbs" && m.op.includes("2 catalogus-treffers"))).toBe(true);
   });
+  test("an RIVM StatLine hit counts for rivm only when the question already names a RIVM topic", () => {
+    const hit = hitView(
+      toHit({
+        name: "r",
+        title: "r",
+        identifier: "https://dataderden.cbs.nl/ODataApi/OData/50151NED",
+        authority: "http://standaarden.overheid.nl/owms/terms/Rijksinstituut_voor_Volksgezondheid_en_Milieu",
+      }),
+    );
+    expect(rank(route("vaccinatiegraad"), Array(8).fill(hit))[0]?.bron.id).toBe("rivm");
+    expect(rank(route("drinkwater"), [hit, hit]).map((m) => m.bron.id)).not.toContain("rivm");
+  });
+
 });
 
 describe("classify", () => {
@@ -257,6 +275,9 @@ describe("classify", () => {
   });
   test("school questions are the primary route with the duo skill", () => {
     expect(advise(route("slagingspercentage middelbare scholen Enschede"), [], [], ["enschede"])[0]).toStartWith("Gedekt door skill duo (tools duo_*)");
+  });
+  test("RIVM health figures are the primary route with the rivm skill", () => {
+    expect(advise(route("vaccinatiegraad in Enschede"), [], [], ["vaccinatiegraad"])[0]).toStartWith("Gedekt door skill rivm (tools rivm_*)");
   });
   test("tenderned is the primary route with a filled-in skill example", () => {
     expect(advise(route("openstaande aanbestedingen software"), [], [], ["openstaande", "aanbestedingen", "software"])[0]).toStartWith("Gedekt door skill tenderned (tools tenderned_*)");

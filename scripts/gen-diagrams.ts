@@ -219,13 +219,15 @@ const PUBLIC_SOURCES = [
   "Algoritmeregister",
   "Rijksfinanciën",
   "Woo documents",
+  "DUO",
+  "RIVM",
   "data.overheid.nl",
 ];
 
 const overview: Diagram = {
   name: "overview",
   width: 1040,
-  height: 400,
+  height: 420,
   title: "How dutch-data is used",
   desc: `Four kinds of clients reach the same tools: Claude Code through the plugin and other MCP clients over stdio, web clients over HTTP, and a person through the CLI. Every tool call goes through the cache to the official APIs of ${PUBLIC_SOURCES.length} Dutch public sources.`,
   draw(c) {
@@ -252,7 +254,7 @@ const overview: Diagram = {
     c.arrow([[650, 192], [650, 252]], { label: "read, store", at: [656, 226], anchor: "start" });
 
     c.heading(830, 28, "Official APIs");
-    c.box(830, 44, 190, 316, `${PUBLIC_SOURCES.length} public sources`, PUBLIC_SOURCES);
+    c.box(830, 44, 190, 356, `${PUBLIC_SOURCES.length} public sources`, PUBLIC_SOURCES);
     c.arrow([[730, 139], [830, 139]], { label: "HTTPS,", at: [780, 124] });
     c.label(780, 160, "read-only");
   },

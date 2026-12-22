@@ -1,6 +1,6 @@
 ---
 name: dutch-data
-description: Entry point for Dutch public data — routes a question to the right source. Use whenever the user asks about the Netherlands with a factual/data angle (statistics, population, municipalities, neighbourhoods, crime, police, parliament, votes, motions, laws in progress and in force, court rulings, water levels, traffic jams, roadworks and matrix signs now, kenteken, APK, addresses, buildings, percelen, air quality, KNMI weather history, aanbestedingen, bekendmakingen (Gemeenteblad, vergunningen), council documents, rijksbegroting, subsidies, algorithms, Woo documents, schools (DUO), datasets/APIs, "volgens CBS", "hoeveel …in Nederland", "welke partij stemde …", "uitspraak van de rechtbank …", "is er open data over …"), even when no source is named. Then load the source skill (cbs-data, politie-data, tweede-kamer, rechtspraak, wetten, rws, ndw, rdw, pdok, luchtmeetnet, knmi, tenderned, bekendmakingen, raadsinformatie, algoritmeregister, rijksfinancien, woo, duo, overheid-data).
+description: Entry point for Dutch public data — routes a question to the right source. Use whenever the user asks about the Netherlands with a factual/data angle (statistics, population, municipalities, neighbourhoods, crime, police, parliament, votes, motions, laws in progress and in force, court rulings, water levels, traffic jams, roadworks and matrix signs now, kenteken, APK, addresses, buildings, percelen, air quality, KNMI weather history, aanbestedingen, bekendmakingen (Gemeenteblad, vergunningen), council documents, rijksbegroting, subsidies, algorithms, Woo documents, schools (DUO), health figures, datasets/APIs, "volgens CBS", "hoeveel …in Nederland", "welke partij stemde …", "uitspraak van de rechtbank …", "is er open data over …"), even when no source is named. Then load the source skill (cbs-data, politie-data, tweede-kamer, rechtspraak, wetten, rws, ndw, rdw, pdok, luchtmeetnet, knmi, tenderned, bekendmakingen, raadsinformatie, algoritmeregister, rijksfinancien, woo, duo, rivm, overheid-data).
 ---
 
 # Dutch public data
@@ -59,6 +59,7 @@ Connect the server:
 | Documents government bodies published on open.overheid.nl (Wet open overheid): Woo-besluiten with released documents, beslisnota's, reports, advice, convenanten; counts per publisher, category, type or theme; the PDF text | `woo` | `woo_search`, `woo_document` |
 | Schools and education figures: find schools (address, board, BRIN); per school pupils, advice, doorstroomtoets, exam results; exam pass rates per school or gemeente; mbo, hbo and university students and graduates | `duo` | `duo_schools`, `duo_school`, `duo_exams`, `duo_students`, `duo_query` |
 | Boundary map of the Netherlands as GeoJSON/TopoJSON (gemeenten, provincies, wijken, buurten, COROP, veiligheids-/GGD-/arbeidsmarktregio's; for a choropleth or map app): the file URL and the join key | (none, the tool is always available) | `dutch_data_map` |
+| Health per gemeente, wijk or buurt (health, loneliness, smoking, weight, noise, money worries), vaccination uptake, causes of death, life expectancy, care costs | `rivm` | `rivm_health`, `rivm_vaccination`, `rivm_mortality`, `rivm_care_costs` |
 | Anything else from government: which dataset or API answers a need (maps/BGT/BRT and other PDOK datasets, fiscale regelingen and zbo's, other RDW datasets, KNMI forecasts and radar (key needed), bulk TenderNed dataset files, local regulations (CVDR), elections, local datasets); querying Socrata/ArcGIS/OGC API/WFS/CSV datasets | `overheid-data` | `overheid_route` |
 
 Overlaps:
@@ -74,6 +75,7 @@ Overlaps:
 - Woo and disclosure: documents a body published (Woo-besluiten, beslisnota's, reports) → `woo`; how to write a Woo request is not a data question.
 - Education: a school, exam results or student numbers per institution → `duo`; national education statistics and the education level of residents → `cbs-data`.
 - Money: the rijksbegroting and subsidy recipients → `rijksfinancien`; the debate and Kamerstukken about a begroting (incl. suppletoire begrotingen) → `tweede-kamer`; macro figures (staatsschuld, bbp) → `cbs-data`.
+- Health: local figures, vaccination, causes of death and care costs → `rivm`; national health surveys, hospital care and population → `cbs-data`; measured air quality → `luchtmeetnet`; police nuisance reports → `politie-data`.
 - Court case *counts* are CBS statistics (`cbs-data`); individual rulings are `rechtspraak`.
 - Per-inhabitant rates: `politie-data` adds CBS population itself, `cbs_query` with perInhabitant true for a CBS count table (bijstand, bedrijfsvestigingen, …); for other sources divide by `cbs_population`.
 - Totals per veiligheidsregio, GGD-regio, arbeidsmarktregio or COROP from a gemeente table: `cbs_query` with aggregateTo (counts only).
@@ -107,4 +109,5 @@ Without the tools, each source skill ends with ready-to-run requests. The public
 | Rijksfinanciën | `https://www.rijksfinancien.nl/open-data/api/json/` (keyless JSON, CC0) | `rijksfinancien` |
 | Woo documents | `https://open.overheid.nl/overheid/openbaarmakingen/api/v0/` (keyless JSON, CC0) | `woo` |
 | DUO education | `https://onderwijsdata.duo.nl/api/3/action/` (CKAN datastore, keyless, CC BY) | `duo` |
+| RIVM (StatLine) | `https://dataderden.cbs.nl/ODataApi/OData/` (keyless, CC BY 4.0; tables `50…NED`) | `rivm` |
 | data.overheid.nl | `https://data.overheid.nl/data/api/3/action/` (CKAN) | `overheid-data` |
