@@ -114,3 +114,27 @@ describe("OGC scan without a server-side filter", () => {
     expect(items()[0]!.searchParams.get("naam")).toBe("a");
   });
 });
+
+/** `total` features in pages of 1000 with numberMatched; no queryables document. */
+function paged(total: number): Route {
+  return (u) => {
+    if (u.pathname.endsWith("/conformance")) return json({ conformsTo: [] });
+    if (u.pathname.endsWith("/queryables")) return json({}, 404);
+    const from = Number(u.searchParams.get("o") ?? 0);
+    const features = Array.from({ length: Math.min(1000, total - from) }, (_, i) => ({ type: "Feature", id: from + i, properties: { g: "a", n: 1 }, geometry }));
+    const links = from + 1000 < total ? [{ rel: "next", href: `${URL_C}/items?o=${from + 1000}` }] : [];
+    return json({ features, numberMatched: total, links });
+  };
+}
+
+describe("OGC scans in flight together", () => {
+  test("a plain count does not cut the group and sum that run beside it", async () => {
+    const all = Effect.all([ogc(URL_C, spec({ count: true })), ogc(URL_C, spec({ group: ["g"] })), ogc(URL_C, spec({ agg: { fn: "sum", veld: "n" } }))], {
+      concurrency: 3,
+    });
+    const [count, group, sum] = await runTest(all, { route: paged(3000) });
+    expect(count.totaal).toBe(3000);
+    expect(group.rijen).toEqual([{ g: "a", aantal: 3000 }]);
+    expect(sum.rijen).toEqual([{ sum_n: 3000 }]);
+  });
+});

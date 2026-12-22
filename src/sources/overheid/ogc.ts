@@ -345,8 +345,6 @@ function ignoredNote(st: Paged, p: Plan): string | undefined {
 interface Snapshot {
   /** Features without geometry; null when they were too many to keep. */
   feats: Row[] | null;
-  /** A plain count that numberMatched answered after one page: the features are only that page, not to be kept. */
-  matched?: number | undefined;
   complete: boolean;
   looped: boolean;
 }
@@ -357,36 +355,30 @@ function withoutGeometry(features: readonly Row[]): Row[] {
 
 /** Every filter runs here, on every feature of the collection (up to the scan cap). */
 function wholePlan(s: Spec, p: Plan): Plan {
-  return { server: [], local: s.filters, verify: [], check: undefined, scan: true, want: p.want, cap: MAX_SCAN, countOnly: p.countOnly };
+  return { server: [], local: s.filters, verify: [], check: undefined, scan: true, want: p.want, cap: MAX_SCAN, countOnly: false };
 }
 
-function snapshot(st: Paged, p: Plan): Snapshot {
-  const snap = { feats: withoutGeometry(st.feats), complete: st.complete, looped: st.looped };
-  return p.countOnly && !st.complete && st.matched !== undefined ? { ...snap, matched: st.matched } : snap;
-}
-
-function wholeCollection(snap: Snapshot): boolean {
-  return snap.matched === undefined;
+function snapshot(st: Paged): Snapshot {
+  return { feats: withoutGeometry(st.feats), complete: st.complete, looped: st.looped };
 }
 
 /** The query answered from the collection's attribute rows, kept under the collection URL (with the bbox, if any). */
 const fromRows = Effect.fn("overheid.ogcFromRows")(function* (col: { base: string; id: string }, s: Spec, caps: Caps, asked: Plan): Effect.fn.Return<Result, ToolFailure, Upstream | Cache> {
   const p = wholePlan(s, asked);
   const url = itemsUrl(col, s, caps, p);
-  const fetch = Effect.map(fetchPages(url, p), (st) => snapshot(st, p));
+  const fetch = Effect.map(fetchPages(url, p), snapshot);
   // what this call fetched, for when it is too large to keep
   let fresh: Snapshot | undefined;
   const marked = Effect.map(fetch, (snap) => {
     fresh = snap;
     return JSON.stringify(snap.feats).length > MAX_KEPT_CHARS ? { ...snap, feats: null } : snap;
   });
-  const kept = yield* cachedFor("ogc-rows", url, ROWS_TTL, marked, undefined, wholeCollection);
+  const kept = yield* cachedFor("ogc-rows", url, ROWS_TTL, marked);
   // the marker of a too large collection (stored earlier): fetch again
   const snap = fresh ?? (kept.feats ? kept : yield* fetch);
   const feats = snap.feats ?? [];
   const capped = !snap.complete && feats.length >= MAX_SCAN;
-  const matched = p.local.length ? undefined : snap.matched;
-  const f: Fetched = { request: url, feats, laag: col.id, velden: caps.queryables, matched, complete: snap.complete, capped, looped: snap.looped };
+  const f: Fetched = { request: url, feats, laag: col.id, velden: caps.queryables, complete: snap.complete, capped, looped: snap.looped };
   return yield* fromPure(() => finish(f, s, p.local));
 });
 
@@ -400,8 +392,9 @@ export const ogc = Effect.fn("overheid.ogc")(function* (endpoint: string, s: Spe
   const conf = yield* confExit;
   const caps = yield* ogcCaps(col.base, col.id, conf, s.filters);
   const p = plan(s, caps, want);
-  // every feature is needed and the server can narrow none of it: the collection's rows answer, kept for the next query
-  if (p.scan && !p.server.length && !s.geo) return yield* fromRows(col, s, caps, p);
+  // every feature is needed and the server can narrow none of it: the collection's rows answer, kept for the next query.
+  // Not a plain count: it stops after the page that carries numberMatched, so it must not share the rows' cache key.
+  if (p.scan && !p.server.length && !s.geo && !p.countOnly) return yield* fromRows(col, s, caps, p);
   const first = itemsUrl(col, s, caps, p);
   const st = yield* fetchPages(first, p);
   const r = yield* fromPure(() => finish(fetched(first, col.id, st, p, caps.queryables), s, p.verify.length ? [...p.local, ...p.verify] : p.local));
