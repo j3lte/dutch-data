@@ -2,7 +2,7 @@
  * Shared last step for GeoJSON feature sources (OGC API Features, WFS): client-side filter/group/order on the
  * fetched features, or GeoJSON features as-is when geometry was asked for.
  */
-import { createSink, localQuery, notesOf, project, type Cond, type Result, type Row, type Spec } from "./spec.ts";
+import { assertKnown, createSink, localQuery, notesOf, project, type Cond, type Result, type Row, type Spec } from "./spec.ts";
 
 /** Most features fetched for a client-side scan (group, order, non-server filters, count without numberMatched). */
 export const MAX_SCAN = 10_000;
@@ -18,6 +18,8 @@ export interface Fetched {
   request: string;
   feats: readonly Row[];
   laag: string;
+  /** Field names the server declares (OGC queryables), besides those the features carry. */
+  velden?: readonly string[];
   /**
    * The server's numberMatched, only when it counts exactly the rows asked for: the caller leaves it out when a
    * filter was (or had to be) applied locally.
@@ -35,6 +37,16 @@ export interface Fetched {
 export function featureRow(f: Row): Row {
   const ft = f as Feature;
   return ft.id !== undefined ? { id: ft.id, ...ft.properties } : { ...ft.properties };
+}
+
+/**
+ * Every field any feature has, plus the declared ones: a server may leave an empty property out, so the first feature
+ * alone does not tell which fields exist.
+ */
+function knownFields(rows: readonly Row[], declared: readonly string[] | undefined): Set<string> {
+  const known = new Set(declared);
+  for (const r of rows) for (const k in r) known.add(k);
+  return known;
 }
 
 /** One finishing job: what was fetched, what was asked, and the filters still to apply here. */
@@ -96,12 +108,16 @@ function keptFeatures(rows: readonly Row[], byRow: ReadonlyMap<Row, Row>, select
  * are featureRow's (id + properties), as without geo, so a filter or order on `id` works the same either way.
  */
 function geoFeatures({ f, s, local }: Job): { kept: Row[]; counted: Counted } {
-  const sink = createSink(propertySpec(s), local);
+  const rows = f.feats.map(featureRow);
+  const known = knownFields(rows, f.velden);
+  // the sink works without `select` (projected below, per feature), so it is checked here
+  if (rows.length) assertKnown(s.select ?? [], known);
+  const sink = createSink(propertySpec(s), local, known);
   const byRow = new Map<Row, Row>();
   let stopped = false;
-  for (const ft of f.feats) {
-    const row = featureRow(ft);
-    byRow.set(row, ft);
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i] as Row;
+    byRow.set(row, f.feats[i] as Row);
     if (sink.add(row)) {
       stopped = true;
       break;
@@ -118,7 +134,8 @@ export function finish(f: Fetched, s: Spec, local: readonly Cond[]): Result {
     const g = geoFeatures(job);
     return { request: f.request, ...totals(job, g.counted), rijen: g.kept, ...tail };
   }
-  const res = localQuery(f.feats.map(featureRow), s, local);
+  const rows = f.feats.map(featureRow);
+  const res = localQuery(rows, s, local, knownFields(rows, f.velden));
   const notes = [...(tail.let ?? []), ...(res.let ?? [])];
   return { request: f.request, ...totals(job, { n: res.totaal, sawAll: f.complete }), rijen: s.count && !s.group ? [] : res.rijen, ...tail, ...notesOf(notes) };
 }

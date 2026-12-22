@@ -207,13 +207,22 @@ function testCond(v: unknown, c: Compiled): boolean {
 }
 
 /**
- * Every filtered (and grouped) field exists in the first row; an unknown one is an input error with the field list.
- * Own keys only: with `in`, Object.prototype names (constructor, toString, __proto__) would pass and filter on a
+ * Every named field is one of `known` (by default the first row's own keys); an unknown one is an input error with the
+ * field list. A set, not `in`: Object.prototype names (constructor, toString, __proto__) would pass and filter on a
  * function's text.
  */
-function assertFields(r: Row, conds: readonly Compiled[], group: readonly string[] | undefined): void {
-  for (const c of conds) if (!Object.hasOwn(r, c.veld)) throw unknownField(c.veld, r);
-  if (group) for (const g of group) if (!Object.hasOwn(r, g)) throw unknownField(g, r);
+export function assertKnown(names: Iterable<string>, known: ReadonlySet<string>): void {
+  for (const n of names) if (!known.has(n)) throw unknownField(n, known);
+}
+
+/** The fields a query reads from a row. A grouped order names a group column or the aggregate's own, nothing else. */
+function assertSpecFields(s: Spec, conds: readonly Compiled[], known: ReadonlySet<string>): void {
+  const agg = s.agg ?? { fn: "count" };
+  assertKnown(conds.map((c) => c.veld), known);
+  if (s.group) {
+    assertKnown([...s.group, ...(agg.veld ? [agg.veld] : [])], known);
+    if (s.order) assertKnown([s.order.veld], new Set([...s.group, aggName(agg)]));
+  } else if (!s.count) assertKnown([...(s.order ? [s.order.veld] : []), ...(s.select ?? [])], known);
 }
 
 function passes(r: Row, conds: readonly Compiled[]): boolean {
@@ -228,7 +237,7 @@ export function condFilter(cs: readonly Cond[]): (r: Row) => boolean {
   return (r: Row): boolean => {
     if (!checked) {
       checked = true;
-      assertFields(r, conds, undefined);
+      assertKnown(conds.map((c) => c.veld), new Set(Object.keys(r)));
     }
     return passes(r, conds);
   };
@@ -236,12 +245,12 @@ export function condFilter(cs: readonly Cond[]): (r: Row) => boolean {
 
 /** One condition against one row (tests and one-off checks; the engine compiles conditions once). */
 export function matches(r: Row, c: Cond): boolean {
-  if (!Object.hasOwn(r, c.veld)) throw unknownField(c.veld, r);
+  assertKnown([c.veld], new Set(Object.keys(r)));
   return testCond(r[c.veld], compile(c));
 }
 
-function unknownField(veld: string, r: Row): ToolInputError {
-  const keys = Object.keys(r);
+function unknownField(veld: string, known: ReadonlySet<string>): ToolInputError {
+  const keys = [...known];
   return inputError(
     `unknown field '${veld}'`,
     `Fields: ${keys.slice(0, 60).join(", ")}${keys.length > 60 ? ", …" : ""} (overheid_query with schema: true lists them).`,
@@ -422,7 +431,7 @@ function topRows(size: number, dir: 1 | -1): { offer(k: Keyed<Row>): void; sorte
  * needs: nothing for a count, offset+limit rows for an order (a bounded heap, selected columns only), the running
  * aggregates for a group.
  */
-export function createSink(s: Spec, local: readonly Cond[]): Sink {
+export function createSink(s: Spec, local: readonly Cond[], known?: ReadonlySet<string>): Sink {
   const conds = local.map(compile);
   const agg = s.agg ?? { fn: "count" };
   const groups = s.group ? new Map<string, Group>() : undefined;
@@ -440,7 +449,7 @@ export function createSink(s: Spec, local: readonly Cond[]): Sink {
     add(r: Row): boolean {
       if (!checked) {
         checked = true;
-        assertFields(r, conds, s.group);
+        assertSpecFields(s, conds, known ?? new Set(Object.keys(r)));
       }
       if (!passes(r, conds)) return false;
       matched++;
@@ -483,8 +492,8 @@ export function sortRows(rows: readonly Row[], o: Order): Row[] {
 }
 
 /** filter → group/aggregate → order → select → offset/limit, on plain rows. */
-export function localQuery(rows: readonly Row[], s: Spec, local: readonly Cond[]): ReturnType<Sink["result"]> {
-  const sink = createSink(s, local);
+export function localQuery(rows: readonly Row[], s: Spec, local: readonly Cond[], known?: ReadonlySet<string>): ReturnType<Sink["result"]> {
+  const sink = createSink(s, local, known);
   for (const r of rows) sink.add(r);
   return sink.result();
 }

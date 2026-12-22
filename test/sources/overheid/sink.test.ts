@@ -38,10 +38,10 @@ describe("sink characterisation (today's output)", () => {
     expect(ids(run(rows, spec({ order: { veld: "land", desc: false }, limit: 7 })))).toEqual(["f", "b", "d", "g", "c", "a", "e"]);
   });
   test("order + select projects after ordering on a column select drops", () => {
-    const r = run(rows, spec({ order: { veld: "n", desc: true }, select: ["id", "nope"], offset: 1, limit: 2 }));
+    const r = run(rows, spec({ order: { veld: "n", desc: true }, select: ["id", "land"], offset: 1, limit: 2 }));
     expect(r.rijen).toEqual([
-      { id: "b", nope: null },
-      { id: "f", nope: null },
+      { id: "b", land: "Aruba" },
+      { id: "f", land: "Ärland" },
     ]);
     expect(r.totaal).toBe(7);
   });

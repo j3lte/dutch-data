@@ -303,11 +303,11 @@ const fetchPages = Effect.fn("overheid.fetchPages")(function* (first: string, p:
   return st;
 });
 
-function fetched(first: string, id: string, st: Paged, p: Plan): Fetched {
+function fetched(first: string, id: string, st: Paged, p: Plan, velden: readonly string[]): Fetched {
   const capped = (p.scan || Boolean(p.check)) && !st.complete && !st.enough && st.feats.length >= MAX_SCAN;
   // numberMatched counts what the server filtered: valid only when nothing had to be filtered here
   const matched = !p.local.length && !st.dropped ? st.matched : undefined;
-  return { request: first, feats: st.feats, laag: id, matched, complete: st.complete, capped, looped: st.looped };
+  return { request: first, feats: st.feats, laag: id, velden, matched, complete: st.complete, capped, looped: st.looped };
 }
 
 /**
@@ -337,7 +337,7 @@ export const ogc = Effect.fn("overheid.ogc")(function* (endpoint: string, s: Spe
   const p = plan(s, caps, want);
   const first = itemsUrl(col, s, caps, p);
   const st = yield* fetchPages(first, p);
-  const r = yield* fromPure(() => finish(fetched(first, col.id, st, p), s, p.verify.length ? [...p.local, ...p.verify] : p.local));
+  const r = yield* fromPure(() => finish(fetched(first, col.id, st, p, caps.queryables), s, p.verify.length ? [...p.local, ...p.verify] : p.local));
   const ignored = ignoredNote(st, p);
   if (ignored) r.let = [...(r.let ?? []), ignored];
   return r;
