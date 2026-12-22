@@ -125,14 +125,15 @@ describe("countAccidents perInwoners", () => {
     }
   });
 
-  /** 03759ned's RegioS description for one code (the herindelingen), the rest to the fake CBS. */
-  function withDescription(code: string, description: string): Route {
-    return (u) => (u.pathname.endsWith("/RegioSCodes") && (u.searchParams.get("$filter") ?? "") === "startswith(Identifier,'GM')" ? json({ value: [{ Identifier: code, Description: description }] }) : cbs(u));
+  /** 03759ned's RegioS description for one code (the herindelingen), the members of `gone` abolished; the rest to the fake CBS. */
+  function withDescription(code: string, description: string, datum = "", ...gone: string[]): Route {
+    const value = [{ Identifier: code, Description: description }, ...gone.map((c) => ({ Identifier: c, Description: `Opgeheven per ${datum}, overgegaan naar:\r\n` }))];
+    return (u) => (u.pathname.endsWith("/RegioSCodes") && (u.searchParams.get("$filter") ?? "") === "startswith(Identifier,'GM')" ? json({ value }) : cbs(u));
   }
 
   test("a gemeente that absorbed another after 1 January of the accident year: the predecessors summed, noted", async () => {
     const desc = "Gemeentelijke herindeling per 24-03-2024, ontvangen van:\r\n- Amsterdam (GM0363),\r\n... x\r\n- Amersfoort (GM0307),\r\n... x\r\n";
-    const r = (await onClock(countAccidents({ jaar: 2024, gemeente: "Amsterdam", perInwoners: true }), route(() => 233, { Amsterdam: "0363" }, withDescription("GM0363", desc)))) as Out;
+    const r = (await onClock(countAccidents({ jaar: 2024, gemeente: "Amsterdam", perInwoners: true }), route(() => 233, { Amsterdam: "0363" }, withDescription("GM0363", desc, "24-03-2024", "GM0307")))) as Out;
     // 1696 (GM0363) + 636 (GM0307) in 2024
     expect(r.inwoners).toBe(2332);
     expect(r.per100k).toBe(9991.4);
@@ -141,14 +142,14 @@ describe("countAccidents perInwoners", () => {
 
   test("a herindeling on 1 January of the accident year is already in that year's population", async () => {
     const desc = "Gemeentelijke herindeling per 01-01-2024, ontvangen van:\r\n- Amsterdam (GM0363),\r\n- Amersfoort (GM0307),\r\n";
-    const r = (await onClock(countAccidents({ jaar: 2024, gemeente: "Amsterdam", perInwoners: true }), route(() => 233, { Amsterdam: "0363" }, withDescription("GM0363", desc)))) as Out;
+    const r = (await onClock(countAccidents({ jaar: 2024, gemeente: "Amsterdam", perInwoners: true }), route(() => 233, { Amsterdam: "0363" }, withDescription("GM0363", desc, "01-01-2024", "GM0307")))) as Out;
     expect(r.inwoners).toBe(1696);
     expect(r.let ?? []).toEqual([]);
   });
 
   test("a gemeente formed after the accident year: the population of the gemeenten it was formed from", async () => {
     const desc = "Ontstaan per 01-01-2025, ontvangen van:\r\n- Amersfoort (GM0307),\r\n- 's-Gravenhage (GM0518),\r\n";
-    const r = (await onClock(countAccidents({ jaar: 2024, gemeente: "Utrecht", perInwoners: true }), route(() => 100, { Utrecht: "0344" }, withDescription("GM0344", desc)))) as Out;
+    const r = (await onClock(countAccidents({ jaar: 2024, gemeente: "Utrecht", perInwoners: true }), route(() => 100, { Utrecht: "0344" }, withDescription("GM0344", desc, "01-01-2025", "GM0307", "GM0518")))) as Out;
     // 636 + 1272 in 2024, not GM0344's own 848
     expect(r.inwoners).toBe(1908);
   });

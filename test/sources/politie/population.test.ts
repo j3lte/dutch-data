@@ -25,6 +25,8 @@ const DESCRIPTIONS: Record<string, string> = {
   GM0363: `Gemeentelijke herindeling per 01-01-2025, ontvangen van:\r\n${from("GM9004")}`,
 };
 
+for (const [code, datum] of [["GM9001", "01-01-2025"], ["GM9002", "01-01-2025"], ["GM9003", "01-01-2025"], ["GM9004", "01-01-2025"]]) DESCRIPTIONS[code as string] = `Opgeheven per ${datum}, overgegaan naar:\r\n`;
+
 /** Inwoners per year; a gemeente has no row for the years it did not exist. */
 const POP: Record<string, Partial<Record<string, number>>> = {
   GM0344: { "2024": 100_000, "2025": 130_000 },

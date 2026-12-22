@@ -65,6 +65,8 @@ export const BEVOLKING: FakeTable = {
       id: "RegioS",
       kind: "GeoDimension",
       title: "Regio's",
+      // merged into Amersfoort: the herindeling below counts it only with this
+      ended: [{ id: "GM0999", title: "Oud", description: "Opgeheven per 01-01-2026, overgegaan naar:\r\n- Amersfoort (GM0307),\r\n" }],
       codes: [
         { id: "NL01", title: "Nederland", group: "NL" },
         { id: "PV26", title: "Utrecht (PV)", group: "PV" },

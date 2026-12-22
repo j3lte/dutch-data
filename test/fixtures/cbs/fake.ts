@@ -22,6 +22,8 @@ export interface FakeGroup {
 }
 
 export interface FakeDim {
+  /** Codes only the descriptions request (`$filter` on `startswith(Identifier,…)`) returns: an abolished region without data. */
+  ended?: FakeCode[];
   id: string;
   kind: "Dimension" | "GeoDimension" | "GeoDetailDimension" | "TimeDimension";
   title?: string;
@@ -225,7 +227,8 @@ function v4Route(t: FakeTable, entity: string, url: URL): Response {
   }
   for (const d of t.dims) {
     if (entity === `${d.id}Codes`) {
-      const rows = d.codes.map((c) => ({ Identifier: c.id, Title: c.title, DimensionGroupId: c.group ?? null, Description: c.description ?? null, ...(c.status ? { Status: c.status } : {}) }));
+      const listed = d.ended && p.get("$filter")?.startsWith("startswith(Identifier,") ? [...d.codes, ...d.ended] : d.codes;
+      const rows = listed.map((c) => ({ Identifier: c.id, Title: c.title, DimensionGroupId: c.group ?? null, Description: c.description ?? null, ...(c.status ? { Status: c.status } : {}) }));
       const top = p.get("$top");
       const hit = filterCodes(rows, p.get("$filter"));
       return json({ value: top ? hit.slice(0, Number(top)) : hit });

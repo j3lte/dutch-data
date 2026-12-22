@@ -2,7 +2,9 @@
  * Gemeentelijke herindelingen from the RegioS code descriptions of 03759ned: "Gemeentelijke herindeling per
  * 24-03-2022, ontvangen van: - Amsterdam (GM0363), - Weesp (GM0457)" or "Ontstaan per 01-01-2023, ontvangen van: …".
  * Sources that file older data under today's gemeente (BRON) sum these predecessors for a population in today's
- * borders. Grenswijzigingen (a few hectares) are left out.
+ * borders. Grenswijzigingen (a few hectares) are left out. A member of a herindeling also needs "Opgeheven per" that
+ * date in its own description: CBS lists Weesp under Gooise Meren (2016) for 4 hectare and 0 inwoners. A new code can
+ * also come from a "Naamswijziging" alone (De Friese Meren → De Fryske Marren).
  */
 import { Effect } from "effect";
 import { qs } from "../../lib/odata.ts";
@@ -19,15 +21,23 @@ export interface Herindeling {
 }
 
 const HEADER = /^(Gemeentelijke herindeling|Ontstaan) per (\d{2})-(\d{2})-(\d{4}), ontvangen van:/;
+const RENAME = /^Naamswijziging per (\d{2})-(\d{2})-(\d{4})/;
+const OLD_NAME = /^oude naam: .*\((GM\d{4})\)/;
+const NEW_NAME = /^nieuwe naam: .*\((GM\d{4})\)/;
+const ABOLISHED = /^Opgeheven per (\d{2})-(\d{2})-(\d{4})/;
 const OTHER_HEADER = /^\S.* per \d{2}-\d{2}-\d{4}/;
 const MEMBER = /^- .*\((GM\d{4})\)/;
 
-/** The herindelingen in a RegioS description, in its order (newest first). */
+/** The herindelingen and code changes in a RegioS description, in its order (newest first). */
 export function herindelingen(code: string, description: string): Herindeling[] {
   const out: Herindeling[] = [];
   let cur: Herindeling | undefined;
+  let renamed: string | undefined;
   for (const raw of description.split(/\r?\n/)) {
     const line = raw.trim();
+    const old = renamed && OLD_NAME.exec(line)?.[1];
+    if (old && old !== code) out.push({ datum: renamed as string, codes: [old] });
+    renamed = isoDate(RENAME.exec(line));
     const h = HEADER.exec(line);
     if (h) {
       cur = { datum: `${h[4]}-${h[3]}-${h[2]}`, codes: h[1] === "Ontstaan" ? [] : [code] };
@@ -39,6 +49,48 @@ export function herindelingen(code: string, description: string): Herindeling[] 
     if (cur && m?.[1] && !cur.codes.includes(m[1])) cur.codes.push(m[1]);
   }
   return out;
+}
+
+/** The dd-mm-yyyy of a header match as YYYY-MM-DD. */
+function isoDate(m: RegExpExecArray | null): string | undefined {
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : undefined;
+}
+
+/** `code date` of the gemeente if a line pair says its code ended: abolished, or renamed to another code. */
+function endsOf(code: string, description: string): string[] {
+  const out: string[] = [];
+  let renamed: string | undefined;
+  for (const raw of description.split(/\r?\n/)) {
+    const line = raw.trim();
+    const next = renamed ? NEW_NAME.exec(line)?.[1] : undefined;
+    if (next && next !== code) out.push(`${code} ${renamed}`);
+    renamed = isoDate(RENAME.exec(line));
+    const gone = isoDate(ABOLISHED.exec(line));
+    if (gone) out.push(`${code} ${gone}`);
+  }
+  return out;
+}
+
+/** Only the members that ceased to exist on the date; a herindeling left with none is no herindeling of whole gemeenten. */
+function whole(code: string, her: readonly Herindeling[], ended: ReadonlySet<string>): Herindeling[] {
+  const out: Herindeling[] = [];
+  for (const h of her) {
+    const codes = h.codes.filter((c) => c === code || ended.has(`${c} ${h.datum}`));
+    if (codes.some((c) => c !== code)) out.push({ datum: h.datum, codes });
+  }
+  return out;
+}
+
+/** Every gemeente's herindelingen by code, from all descriptions together. */
+function byCodeOf(rows: readonly { Identifier?: string; Description?: string | null }[]): Record<string, Herindeling[]> {
+  const list = rows.map((x) => ({ code: String(x.Identifier ?? "").trim(), text: x.Description ?? "" }));
+  const ended = new Set(list.flatMap((x) => endsOf(x.code, x.text)));
+  const byCode: Record<string, Herindeling[]> = {};
+  for (const x of list) {
+    const her = whole(x.code, herindelingen(x.code, x.text), ended);
+    if (x.code && her.length) byCode[x.code] = her;
+  }
+  return byCode;
 }
 
 /** Every gemeente's herindelingen from 03759ned, with the table's Modified they were read at. */
@@ -54,16 +106,8 @@ interface Herindelingen {
 const allHerindelingen = Effect.fn("cbs.allHerindelingen")(function* (): Effect.fn.Return<Herindelingen, MetaError, MetaServices> {
   const table = yield* findTable(T_BEV);
   const url = `${V4}/CBS/${T_BEV}/RegioSCodes${qs({ $filter: "startswith(Identifier,'GM')", $select: "Identifier,Description" })}`;
-  const load = Effect.map(cbsJson<{ value?: { Identifier?: string; Description?: string | null }[] }>(url), (r): Herindelingen => {
-    const byCode: Record<string, Herindeling[]> = {};
-    for (const x of r.value ?? []) {
-      const code = String(x.Identifier ?? "").trim();
-      const her = herindelingen(code, x.Description ?? "");
-      if (code && her.length) byCode[code] = her;
-    }
-    return { stamp: table.stamp, byCode };
-  });
-  return yield* cachedMeta<Herindelingen, CbsError, Upstream>(`herindelingen2:${T_BEV}`, (v) => v.stamp === table.stamp, load);
+  const load = Effect.map(cbsJson<{ value?: { Identifier?: string; Description?: string | null }[] }>(url), (r): Herindelingen => ({ stamp: table.stamp, byCode: byCodeOf(r.value ?? []) }));
+  return yield* cachedMeta<Herindelingen, CbsError, Upstream>(`herindelingen3:${T_BEV}`, (v) => v.stamp === table.stamp, load);
 });
 
 /** Every gemeente's herindelingen by code (abolished ones too); a predecessor listed by several was split. */
