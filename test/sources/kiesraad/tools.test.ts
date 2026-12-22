@@ -124,6 +124,15 @@ describe("kiesraad_trend", () => {
   });
 });
 
+describe("gemeente seats", () => {
+  test("only a gemeenteraad has seats per gemeente: elsewhere the export repeats the total on every row", async () => {
+    const csv = "Gemeente;Code;AmsterdamseCode;Partij;AantalStemmen;AantalZetels;\nEnschede;G0153;10364;VVD;14009;31;\n";
+    session = testSession({ route: (u, c) => (u.pathname.endsWith("/gemeenten") ? new Response(csv) : route(u, c)) });
+    const out = await call(trendTool, { gemeente: "Enschede", partijen: ["VVD"], van: 2025 });
+    expect(out.rijen[0]).toMatchObject({ stemmen: 14009, zetels: null });
+  });
+});
+
 describe("kiesraad_municipalities", () => {
   test("a party's share per gemeente, both ways, with GM codes", async () => {
     const high = await call(municipalitiesTool, { verkiezing: "TK2025", partij: "VVD", top: 2 });

@@ -244,12 +244,18 @@ export function parseCsv(csv: string): CsvGemeente[] {
   return [...gemeenten.values()].map(({ out, lists }) => ({ ...out, lijsten: [...lists.values()].sort((a, b) => b.stemmen - a.stemmen) }));
 }
 
+function withoutSeats(gemeenten: CsvGemeente[]): CsvGemeente[] {
+  return gemeenten.map((g) => ({ ...g, lijsten: g.lijsten.map((l) => ({ ...l, zetels: null })) }));
+}
+
 /** Votes per list for every gemeente of an election; [] for the elections the export has none for. */
 export const fetchCsv = Effect.fn("kiesraad.csv")(function* (election: Election): KiesraadFn<CsvGemeente[]> {
   const up = yield* Upstream;
   const url = `${BASE}/uitslag/verkiezing/${election.code}/gemeenten`;
   const spec = { ...request(url), acceptBody: (body: string) => body.replace(/^\ufeff/, "").startsWith(CSV_HEADER), acceptBodyMessage: "the CSV export answered something else" };
-  return yield* cached(election, url, Effect.map(up.text(spec), parseCsv));
+  // PS 1999/2003 and TK 2010 repeat the national or provincial seats on every gemeente row
+  const parse = (body: string) => (election.soort === "GR" ? parseCsv(body) : withoutSeats(parseCsv(body)));
+  return yield* cached(election, url, Effect.map(up.text(spec), parse));
 });
 
 export interface Kandidaat {
