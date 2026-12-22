@@ -66,6 +66,52 @@ describe("woo_search", () => {
     expect(searches()[0]!.get("publicatiedatumTot")).toBe("31-12-2026");
   });
 
+  // open.overheid.nl's search index holds the date of what it indexed up to 1 July 2024 one day early, and filters on that
+  test.each([
+    ["2023-08-25", "24-08-2023"],
+    ["2023-01-01", "31-12-2022"],
+    ["2024-07-01", "30-06-2024"],
+  ])("van %s is searched from a day earlier, and said", async (van, upstream) => {
+    const out = await call("woo_search", { van, tot: van });
+    expect(searches()[0]!.get("publicatiedatumVan")).toBe(upstream);
+    expect(searches()[0]!.get("publicatiedatumTot")).toBe(van.split("-").reverse().join("-"));
+    expect(notes(out)).toContain("one day early");
+    expect(notes(out)).toContain("day before van");
+  });
+
+  test("groepeerOp counts the same widened period, and says so", async () => {
+    const out = await call("woo_search", { van: "2023-01-01", tot: "2023-12-31", groepeerOp: "soort" });
+    expect(searches()[0]!.get("publicatiedatumVan")).toBe("31-12-2022");
+    expect(notes(out)).toContain("day before van");
+  });
+
+  test("a van after the shift is sent as it is, without a note", async () => {
+    const out = await call("woo_search", { van: "2024-07-02" });
+    expect(searches()[0]!.get("publicatiedatumVan")).toBe("02-07-2024");
+    expect(notes(out)).not.toContain("one day early");
+  });
+
+  test("only tot before the shift: nothing to widen, the extra day is said", async () => {
+    const out = await call("woo_search", { tot: "2023-12-31" });
+    expect(searches()[0]!.get("publicatiedatumVan")).toBeNull();
+    expect(notes(out)).toContain("day after tot");
+    expect(notes(out)).not.toContain("day before van");
+  });
+
+  test.each([
+    ["2023-08-24", "2023-08-25T07:19:18.585Z", true],
+    ["2024-06-30", "2024-07-01T09:42:36.95Z", true],
+    ["2024-07-02", "2024-07-02T14:11:16.282Z", false],
+    // indexed again since: the search has the record's own date
+    ["2023-08-25", "2025-06-23T18:24:46.905Z", false],
+  ])("a row dated %s, changed %s: date doubt said %p", async (openbaarmakingsdatum, mutatiedatumtijd, said) => {
+    const hit = { document: { id: "x", openbaarmakingsdatum, mutatiedatumtijd } };
+    const out = await call("woo_search", { zoek: "wolf" }, { search: () => json({ totaal: 1, resultaten: [hit], filters: {} }) });
+    expect(notes(out).includes("one day early")).toBe(said);
+    expect(Object.keys(rows(out)[0]!)).not.toContain("mutatiedatumtijd");
+    expect(rows(out)[0]!.datum).toBe(openbaarmakingsdatum);
+  });
+
   test("a date that is no calendar day, or van after tot, is input to fix", async () => {
     expect((await viaRunnerText({ van: "2026-02-30" })).isError).toBe(true);
     expect((await fails("woo_search", { van: "2026-02-02", tot: "2026-01-01" })).message).toContain("after");

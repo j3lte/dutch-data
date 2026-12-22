@@ -6,6 +6,15 @@ export const NOTE_NO_HITS = "No match: zoek needs all words (no phrases, no OR).
 export const NOTE_NO_MATCH =
   "No match for these filters. Many documents lack a category, type or theme, and van/tot is the publication date: drop one, or see what there is with groepeerOp.";
 
+export const NOTE_ROW_DATE = "Dates in these rows from before July 2024 can be one day early; woo_document gives the right one.";
+
+/** The period notes: what a `van` or `tot` in the shifted years lets in (search.ts widens `van`). */
+export function periodNote(widened: boolean, tot: boolean): string {
+  const extra = [...(widened ? ["the day before van"] : []), ...(tot ? ["the day after tot"] : [])].join(" or ");
+  const why = widened ? ", so it was searched from a day before van" : "";
+  return `Search dates before July 2024 can be one day early${why}: rows and totals can include documents from ${extra}. woo_document gives the exact date.`;
+}
+
 export const WOO_DECISION = "beslissing op Wob-/Woo-verzoek";
 /** Probed 2026-12-22: the Woo category holds 0 documents of 2022, this document type over 4 000. */
 export const NOTE_WOO_CATEGORY = `Many Woo decisions carry no category: soort "${WOO_DECISION}" (without categorie) finds far more.`;

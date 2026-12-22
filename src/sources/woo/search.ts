@@ -3,9 +3,10 @@ import { Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
-import { FIELDS, facetList, search, searchRoute, type Field, type Page, type WooError } from "./client.ts";
+import { addDays } from "../../lib/dates.ts";
+import { FIELDS, SEARCH_DATES_RIGHT_FROM, facetList, search, searchRoute, type Field, type Page, type WooError } from "./client.ts";
 import { isWooCategory, resolveName } from "./names.ts";
-import { NOTE_CATEGORY_COUNTS, NOTE_NO_HITS, NOTE_NO_MATCH, NOTE_PUBLISHER, NOTE_WOO_CATEGORY, bladNotes, preferenceNotes } from "./notes.ts";
+import { NOTE_CATEGORY_COUNTS, NOTE_NO_HITS, NOTE_NO_MATCH, NOTE_PUBLISHER, NOTE_ROW_DATE, NOTE_WOO_CATEGORY, bladNotes, periodNote, preferenceNotes } from "./notes.ts";
 
 type Obj = Record<string, unknown>;
 type Run<A> = Effect.fn.Return<A, WooError, Upstream | Cache>;
@@ -60,12 +61,27 @@ function filterValue(name: string): string {
   return name.replaceAll("%", "%25").replaceAll(",", "%2C").replaceAll("+", "%2B");
 }
 
+/** A `van` in the shifted years: the search has some documents of that day on the day before (client.ts). */
+function widens(van: string | undefined): van is string {
+  return van !== undefined && van < SEARCH_DATES_RIGHT_FROM;
+}
+
+/** A `tot` with a shifted day after it: that day's documents can carry the date `tot`. */
+function lets(tot: string | undefined): boolean {
+  return tot !== undefined && addDays(tot, 1) < SEARCH_DATES_RIGHT_FROM;
+}
+
+function periodNotes(i: SearchInput): string[] {
+  const [van, tot] = [widens(i.van), lets(i.tot)];
+  return van || tot ? [periodNote(van, tot)] : [];
+}
+
 /** The query without paging, in one fixed order (it is the cache key). */
 function queryOf(i: SearchInput, plan: Plan): URLSearchParams {
   const q = new URLSearchParams();
   if (i.zoek) q.set("zoektekst", i.zoek.normalize("NFC"));
   for (const [field, names] of plan.filters) for (const name of names) q.append(FIELDS[field], filterValue(name));
-  if (i.van) q.set("publicatiedatumVan", dutchDate(i.van));
+  if (i.van) q.set("publicatiedatumVan", dutchDate(widens(i.van) ? addDays(i.van, -1) : i.van));
   if (i.tot) q.set("publicatiedatumTot", dutchDate(i.tot));
   return q;
 }
@@ -91,6 +107,7 @@ function namesOf(plan: Plan, field: Field): string[] {
 function commonNotes(i: SearchInput, plan: Plan, page: Page): string[] {
   return [
     ...plan.notes,
+    ...periodNotes(i),
     ...(page.totaal === 0 ? [i.zoek ? NOTE_NO_HITS : NOTE_NO_MATCH] : []),
     ...(isWooCategory(namesOf(plan, "categorie")) ? [NOTE_WOO_CATEGORY] : []),
     ...bladNotes(namesOf(plan, "organisatie")),
@@ -104,6 +121,14 @@ function publisherNotes(plan: Plan, shown: Page["rows"]): string[] {
   return asked.size > 0 && shown.some((r) => r.publisher === null || !asked.has(r.publisher)) ? [NOTE_PUBLISHER] : [];
 }
 
+/** Said for the rows shown, unless the period note already says it. */
+function rowDateNotes(i: SearchInput, page: Page, shown: Page["rows"]): string[] {
+  if (periodNotes(i).length > 0) return [];
+  // a page cached by an older version has no list
+  const doubt = new Set(page.twijfel ?? []);
+  return shown.some((r) => doubt.has(r.id)) ? [NOTE_ROW_DATE] : [];
+}
+
 const rows = Effect.fn("woo.rows")(function* (i: SearchInput, plan: Plan): Run<Obj> {
   const q = queryOf(i, plan);
   if ((i.sorteer ?? (i.zoek ? "relevantie" : "nieuw")) === "nieuw") q.set("sort", "publicatiedatum");
@@ -113,7 +138,7 @@ const rows = Effect.fn("woo.rows")(function* (i: SearchInput, plan: Plan): Run<O
   const page = yield* search(q, searchRoute("s", q));
   const shown = page.rows.slice(0, i.limit);
   const next = offset + shown.length;
-  const notes = [...commonNotes(i, plan, page), ...publisherNotes(plan, shown)];
+  const notes = [...commonNotes(i, plan, page), ...publisherNotes(plan, shown), ...rowDateNotes(i, page, shown)];
   if (page.totaal > 0 && shown.length === 0) notes.push(`offset ${offset} is past the end.`);
   const more = shown.length > 0 && next < page.totaal ? { volgende: next } : {};
   return withNotes({ totaal: page.totaal, getoond: shown.length, ...more, ...filtered(plan), documenten: shown }, notes);

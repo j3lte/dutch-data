@@ -13,6 +13,11 @@
  * arrive still encoded (`%252C`, `%252B`), as in "ministerie van Onderwijs, Cultuur en Wetenschap".
  *
  * `GET /zoek/<id>` is one record; unknown: 404 with an empty body.
+ *
+ * The search index's `openbaarmakingsdatum` is not always the record's. What was indexed up to 1 July 2024 can be one
+ * day early (26 of 32 documents of February 2022 to June 2024 sampled), and `publicatiedatumVan`/`Tot` filter on that
+ * same shifted day. What was indexed again later has the record's date. The search row's `mutatiedatumtijd` says
+ * when that was (measured 2026-12-22: 1 July 2024 early, 2 July right).
  */
 import { Effect } from "effect";
 import { Cache, type CacheRoute } from "../../core/cache/cache.ts";
@@ -27,6 +32,9 @@ export const ORIGIN = "https://open.overheid.nl";
 export const API = `${ORIGIN}/overheid/openbaarmakingen/api/v0`;
 /** 5 requests a second: polite for a keyless site API with no documented limit. */
 export const THROTTLE = { key: SOURCE, perSecond: 5 } as const;
+
+/** The first day from which the search has the record's own date (see above). */
+export const SEARCH_DATES_RIGHT_FROM = "2024-07-02";
 
 export const TTL = { search: 900, facets: 86_400, document: 3_600 } as const;
 /**
@@ -61,11 +69,13 @@ export interface Page {
   totaal: number;
   rows: Row[];
   facets: Facets;
+  /** Ids of the rows whose date can be one day early. */
+  twijfel: string[];
 }
 
 interface RawHit {
   highlightedText?: string;
-  document: { id: string; titel?: string; publisher?: string; aanbieder?: string; openbaarmakingsdatum?: string; pid?: string };
+  document: { id: string; titel?: string; publisher?: string; aanbieder?: string; openbaarmakingsdatum?: string; mutatiedatumtijd?: string; pid?: string };
 }
 
 export interface RawAnswer {
@@ -105,8 +115,14 @@ function facetsOf(a: RawAnswer): Facets {
   return { organisatie: of("organisatie"), categorie: of("categorie"), soort: of("soort"), thema: of("thema") };
 }
 
+/** Dated and last changed before the search had the record's own date. */
+function doubtful({ document: d }: RawHit): boolean {
+  return [d.openbaarmakingsdatum, d.mutatiedatumtijd].every((t) => (t ?? "") < SEARCH_DATES_RIGHT_FROM);
+}
+
 export function pageOf(a: RawAnswer): Page {
-  return { totaal: a.totaal, rows: (a.resultaten ?? []).map(row), facets: facetsOf(a) };
+  const hits = a.resultaten ?? [];
+  return { totaal: a.totaal, rows: hits.map(row), facets: facetsOf(a), twijfel: hits.filter(doubtful).map((h) => bareId(h.document.id)) };
 }
 
 export function spec(url: string): RequestSpec {

@@ -72,6 +72,14 @@ export const cases: LiveCase[] = [
     },
   },
   {
+    // the search index holds this day as 24-08-2023 (client.ts); upstream alone answers 0 for it
+    name: "a one-day search before July 2024 finds that day's document",
+    async run() {
+      const r = await obj("woo_search", { zoek: "wolf", van: "2023-08-25", tot: "2023-08-25" });
+      assert(rows(r.documenten).some((d) => d.id === "79a13671-bbb3-4492-aa92-072ff220f1e3"), `totaal ${String(r.totaal)}`);
+    },
+  },
+  {
     name: "an unknown id is an input error",
     async run() {
       await rejects(callTool("woo_document", { id: "00000000-0000-0000-0000-000000000000" }), /no document/);

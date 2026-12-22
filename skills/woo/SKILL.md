@@ -74,7 +74,9 @@ There is no raw tool: for other requests use `overheid_get` on `open.overheid.nl
   Groene Groei). `notes` names the sibling names with their counts: query those too before you give a total.
 - **Names are resolved against the live list.** An unknown name is an error with the nearest values, never an empty
   result: take one of those.
-- **`van` / `tot`** filter on the publication date, not on the date of the request or decision.
+- **`van` / `tot`** filter on the publication date, not on the date of the request or decision. For periods before July
+  2024 the tool starts a day earlier (see "Gotchas"): check the dates at the edges with `woo_document` before you give
+  an exact count or list for the period.
 
 ## Interpreting results
 
@@ -94,8 +96,9 @@ There is no raw tool: for other requests use `overheid_get` on `open.overheid.nl
 - Speeches, press releases and circulars often have no file: you get the metadata, `omschrijving` and the `link`.
 - One Woo request can be split over several records (the decision, the inventory, each batch of documents): search on
   the reference number (`kenmerk`) or subject to find the others.
-- A date is the publication date on the platform, which can be long after the document was written. The date in a
-  search row and on the document can differ by a day.
+- A date is the publication date on the platform, which can be long after the document was written.
+- **Search dates before July 2024 can be one day early**, and the upstream date filter works on the same shifted day.
+  `woo_document` has the right date: cite that one.
 - Blacked-out passages are the body's own: they are not in the text.
 
 ## Direct API fallback
@@ -113,6 +116,8 @@ requests per second.
 | One record with its files | `https://open.overheid.nl/overheid/openbaarmakingen/api/v0/zoek/739388a0-ed19-4dd3-be9f-6b90fed10d98` |
 | The PDF of a record | `https://open.overheid.nl/documenten/739388a0-ed19-4dd3-be9f-6b90fed10d98` |
 
+- Before July 2024, `openbaarmakingsdatum` in `/zoek` and the date filter can be one day early: start
+  `publicatiedatumVan` a day earlier and take the date from the record (`/zoek/<id>`).
 - The search words go in `zoektekst`; unknown parameters such as `q` are ignored and you get everything.
 - `aantalResultaten` is 10, 20 or 50 (anything else: 400); page with `start`. `informatiecategorie`, `documentsoort`,
   `thema` and `organisatie` take the exact value from `filters`.
