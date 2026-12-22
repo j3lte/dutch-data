@@ -1,15 +1,16 @@
 /**
  * tenderned_tender: one publication in full. Four requests in parallel: the detail (must succeed; 404 = unknown id),
  * documents, related notices and the notice HTML (amounts and winners of eForms notices, optionally the text). A part
- * that fails is null with a line in `fout`; the rest stays valid.
+ * that fails is null with a line in `fout`; the rest stays valid. A newer related notice (a rectification, a
+ * termination) is one more request: it is the current state of the procedure.
  */
-import { Effect } from "effect";
+import { Clock, Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, type ToolInputError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { absolute, DAY_S, PERSON_S, tnGet, type TnError } from "./client.ts";
 import { noticeFacts, noticeText, type Notice } from "./notice.ts";
-import { detail, documentRow, relatedRow } from "./shape.ts";
+import { currentState, detail, documentRow, newerRelated, relatedRow } from "./shape.ts";
 
 type Obj = Record<string, unknown>;
 
@@ -86,6 +87,70 @@ function noticePart(p: Part<StoredNotice>, i: TenderInput): { fields: Obj; notes
   return { fields: { bedragen: facts.bedragen, winnaars: facts.winnaars, ...rest }, notes: [...notes, ...(more ?? [])] };
 }
 
+interface Current {
+  fields: Obj;
+  notes: string[];
+  fout: string[];
+}
+
+const ENDED = "The procedure was terminated early: not open for bids.";
+const AWARDED = "The procedure was awarded: not open for bids.";
+
+function isTermination(d: Obj): boolean {
+  return d.isVroegtijdigBeeindigd === true || (d.aankondigingCode as Obj | undefined)?.code === "VBE";
+}
+
+/** Both set up a dynamic purchasing system, which takes new candidates and mini-competitions until its closing date. */
+const PURCHASING_SYSTEM: ReadonlySet<unknown> = new Set(["IDA", "IDY"]);
+
+function isPurchasingSystem(d: Obj): boolean {
+  return PURCHASING_SYSTEM.has((d.opdrachtAardCode as Obj | undefined)?.code);
+}
+
+interface State {
+  /** A purchasing system (on either notice): only its closing date ends it. */
+  system: boolean;
+  now: number;
+}
+
+function passed(date: unknown, state: State): boolean {
+  return typeof date === "string" && Date.parse(date) < state.now;
+}
+
+/** isGegund is already true on the notice that opens a purchasing system, and one award can be for one lot. */
+function awarded(date: unknown, before: unknown, latest: Obj, state: State): string {
+  if (passed(date, state) || (!state.system && latest.afgerondeAanbesteding === true)) return ` ${AWARDED}`;
+  const ahead = date === before ? `the closing date is still ${date}` : `the closing date is ${date}`;
+  const closes = date ? ahead : "no closing date is given";
+  return ` An award was published; ${closes}, and an award can be for one lot or mini-competition.`;
+}
+
+/** What a newer notice changes for somebody who wants to bid. */
+function change(now: Obj, latest: Obj, before: unknown, state: State): string {
+  if (latest.isGegund === true || now.typeCode === "AGO") return awarded(now.sluitingsDatum ?? before, before, latest, state);
+  const date = now.sluitingsDatum;
+  if (!date || date === before) return "";
+  return before ? ` Its closing date ${date} replaces ${before}.` : ` Its closing date: ${date}.`;
+}
+
+/**
+ * The newest notice after this one, read so that a moved closing date, an award or a termination is not missed. A
+ * termination ends the whole procedure, a purchasing system too, whatever closing date it repeats. One read itself
+ * stays one: a later rectification need not repeat it, and may not be readable.
+ */
+const current = Effect.fn("tenderned.current")(function* (main: Obj, related: readonly Obj[], closes: unknown): Effect.fn.Return<Current, never, Upstream | Cache> {
+  const own = isTermination(main) ? [ENDED] : [];
+  const id = newerRelated(main, related);
+  if (id === undefined) return { fields: {}, notes: own, fout: [] };
+  const read = yield* part(`nieuwste (${id})`, tnGet<Obj>(`/publicaties/${id}`, [], { ttlSeconds: PERSON_S, staleSeconds: PERSON_S }));
+  if (!read.ok) return { fields: {}, notes: [...own, `${id} is a newer notice of this procedure, not read: check it with tenderned_tender.`], fout: [read.fout] };
+  const now = currentState(read.value);
+  const what = `${id} (${now.type}, ${now.publicatieDatum}) is a newer notice of this procedure: see actueel.`;
+  const state = { system: isPurchasingSystem(main) || isPurchasingSystem(read.value), now: yield* Clock.currentTimeMillis };
+  const says = own.length || isTermination(read.value) ? ` ${ENDED}` : change(now, read.value, closes, state);
+  return { fields: { actueel: now }, notes: [`${what}${says}`], fout: [] };
+});
+
 export const tnTender = Effect.fn("tenderned.tender")(function* (input: TenderInput): Effect.fn.Return<unknown, TnError, Upstream | Cache> {
   const id = yield* fromPure(() => publicationId(input.publicatieId));
   const base = `/publicaties/${id}`;
@@ -93,19 +158,24 @@ export const tnTender = Effect.fn("tenderned.tender")(function* (input: TenderIn
     [
       tnGet<Obj>(base, [], { ttlSeconds: PERSON_S, staleSeconds: PERSON_S, notFound: unknownId(id) }),
       part("documenten", tnGet<Docs>(`${base}/documenten`, [], { ttlSeconds: DAY_S })),
-      part("gerelateerd", tnGet<Obj[]>(`${base}/gerelateerd`, [], { ttlSeconds: DAY_S })),
+      // an hour: a rectification of today must show
+      part("gerelateerd", tnGet<Obj[]>(`${base}/gerelateerd`, [], { ttlSeconds: PERSON_S })),
       part("tekst", tnGet<StoredNotice>(`${base}/html`, [], { ttlSeconds: PERSON_S, staleSeconds: PERSON_S, stored: { prefix: "notice:v1", shape: storedNotice } })),
     ],
     { concurrency: 4 },
   );
   const notice = noticePart(read, input);
-  const fout = [docs, related, read].flatMap((p) => (p.ok ? [] : [p.fout]));
+  const shaped = detail(main);
+  const latest = yield* current(main, related.ok ? related.value : [], shaped.sluitingsDatum);
+  const fout = [...[docs, related, read].flatMap((p) => (p.ok ? [] : [p.fout])), ...latest.fout];
+  const notes = [...latest.notes, ...notice.notes];
   return {
-    ...detail(main),
+    ...shaped,
+    ...latest.fields,
     gerelateerd: related.ok ? related.value.map(relatedRow) : null,
     ...documents(docs),
     ...notice.fields,
-    ...(notice.notes.length ? { notes: notice.notes } : {}),
+    ...(notes.length ? { notes } : {}),
     ...(fout.length ? { fout } : {}),
   };
 });

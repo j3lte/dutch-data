@@ -36,14 +36,15 @@ const textTool = defineTool({
   name: "wetten_text",
   title: "Read a Dutch law",
   description:
-    "Read a Dutch law as in force on a date: one artikel (lid, sub), the artikelen matching zoekterm, or the table of contents. " +
+    "Read a Dutch law as in force on a date: one artikel (lid, sub) or bijlage, those matching zoekterm, or the table of contents. " +
     "Per artikel status, in force since, changed by, JCI url. Ambiguous wet: kandidaten; missing artikel: suggesties.",
   parameters: Schema.Struct({
     wet: str("BWB id, Juriconnect id (jci1.3:c:BWBR...&artikel=...), name or afkorting (Awb, Sr, 'BW boek 6').", { trim: true, min: 1 }),
-    artikel: optStr("Artikel, e.g. '3:4', '6:162 lid 2 sub b', '1a'.", { trim: true }),
+    artikel: optStr("Artikel or bijlage, e.g. '3:4', '6:162 lid 2 sub b', '1a', 'Lijst I'.", { trim: true }),
     zoekterm: optStr("Words every returned artikel contains.", { trim: true, min: 2 }),
     peildatum,
     chars: intDefault("Text characters.", 4000, { min: 100, max: 20_000 }),
+    offset: intDefault("Start in the artikel: a volgende.", 0, { min: 0 }),
   }),
   positional: ["wet", "artikel"],
   readOnly: true,

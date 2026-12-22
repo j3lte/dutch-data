@@ -160,6 +160,17 @@ describe("bekendmakingen_search", () => {
     expect(q).toContain('w.geometrielabel="Oudegracht" AND w.geometrielabel="Utrecht"');
   });
 
+  test.each([
+    ["Oudegracht, Utrecht", {}, undefined],
+    ["Oudegragt, Utrecht", {}, true],
+    ["Oudegragt, Utrecht", { groepeerOp: "soort" }, true],
+  ])("bij %s %j: the answer names the place used, benadering when its name differs", async (bij, more, benadering) => {
+    const route = either(pdokRoute({ type: "weg", weergavenaam: "Oudegracht, Utrecht", at: "5.1205 52.0905" }), sru());
+    const out = await runDriven(viaRunner(searchTool, { bij, ...more }), { route, clock: "test" });
+    expect(out.isError).toBe(false);
+    expect((JSON.parse(out.text) as Obj).bij).toEqual({ naam: "Oudegracht, Utrecht", ...(benadering ? { benadering } : {}) });
+  });
+
   test("bij a whole woonplaats is an input error without any SRU request", async () => {
     const seen: SruRequest[] = [];
     const route = either(pdokRoute({ type: "woonplaats", weergavenaam: "Utrecht", at: "5.1 52.09" }), sru(() => undefined, seen));
@@ -181,7 +192,11 @@ describe("bekendmakingen_search", () => {
     expect(r.items).toBeUndefined();
     expect(r.totaal).toBe(6854);
     expect((r.groepen as Obj[])[0]).toEqual({ waarde: "overige overheidsinformatie", aantal: 2919 });
-    expect(r.notities).toEqual(["totaal is the server's estimate."]);
+    expect(r.notities).toEqual([
+      "totaal is the server's estimate.",
+      "These are the first 3 groups and there may be more: raise top (max 100).",
+      "soort: an older publication counts under its old label and its rubriek, so groups can overlap.",
+    ]);
     const last = seen.at(-1);
     expect(last?.query).toContain('NOT dt.type adj "Gerechtelijke aankondigingen"');
     expect(last?.params.get("maximumRecords")).toBe("0");
@@ -191,6 +206,81 @@ describe("bekendmakingen_search", () => {
   test("groepeerOp organisatie without blad warns that courts and agencies are in it", async () => {
     const out = await runDriven(viaRunner(searchTool, { groepeerOp: "organisatie" }), { route: sru(), clock: "test" });
     expect((JSON.parse(out.text) as Obj).notities).toContain("organisatie counts include courts, agencies and other bodies; add blad or organisatietype to limit them.");
+  });
+
+  test.each([
+    [20, undefined],
+    [2, "These are the first 2 groups and there may be more: raise top (max 100)."],
+  ])("groepeerOp with top %d over 2 groups", async (top, note) => {
+    const route = sru(() => facetXml("dt.creator", [["Utrecht", 9], ["Ede", 1]]));
+    const out = await runDriven(viaRunner(searchTool, { groepeerOp: "organisatie", blad: "gemeenteblad", top }), { route, clock: "test" });
+    expect((JSON.parse(out.text) as Obj).notities).toEqual(["totaal is the server's estimate.", ...(note ? [note] : [])]);
+  });
+
+  test("100 groups is the most: no advice to raise top", async () => {
+    const many = Array.from({ length: 100 }, (_, i): [string, number] => [`Orgaan ${i}`, 1]);
+    const out = await runDriven(viaRunner(searchTool, { groepeerOp: "organisatie", blad: "gemeenteblad", top: 100 }), { route: sru(() => facetXml("dt.creator", many)), clock: "test" });
+    expect((JSON.parse(out.text) as Obj).notities).toContain("These are the first 100 groups and there may be more: narrow with blad, organisatietype, soort or van/tot.");
+  });
+
+  test.each([
+    [{ organisatie: "utrecht" }, true],
+    [{ organisatie: "Utrecht", groepeerOp: "soort" }, true],
+    [{ organisatie: "Utrecht", organisatietype: "gemeente" }, false],
+    [{ organisatie: "Utrecht", blad: "provinciaalblad" }, false],
+    [{ organisatie: "Utrecht", blad: "staatscourant" }, true],
+  ])("a name of a gemeente and a provincie: %o", async (input, warned) => {
+    const route = sru((r) => (r.query.includes("dt.creator all") ? facetXml("dt.creator", [["Utrecht", 900]]) : undefined));
+    const out = await runDriven(viaRunner(searchTool, input), { route, clock: "test" });
+    const r = JSON.parse(out.text) as Obj;
+    const note = "Utrecht is a gemeente and a provincie: both are counted. Set organisatietype to gemeente or provincie for one.";
+    expect((r.notities as string[]).includes(note)).toBe(warned);
+  });
+
+  test.each([
+    ["gemeente Utrecht", "gemeente"],
+    ["Provincie Utrecht", "provincie"],
+  ])("%s: the prefix names the body", async (organisatie, type) => {
+    const seen: SruRequest[] = [];
+    const route = sru((r) => (r.query.includes("dt.creator all") ? facetXml("dt.creator", [["Utrecht", 900]]) : undefined), seen);
+    const out = await runDriven(viaRunner(searchTool, { organisatie }), { route, clock: "test" });
+    expect(seen.at(-1)?.query).toContain(`w.organisatietype=="${type}"`);
+    expect(seen.at(-1)?.query).toContain('dt.creator=="Utrecht"');
+    expect(((JSON.parse(out.text) as Obj).notities as string[]).join(" ")).not.toContain("both are counted");
+  });
+
+  test.each([
+    ["no hits for a typed prefix", { organisatie: "gemeente Utrecht" }, 0, true],
+    ["no hits in groups", { organisatie: "gemeente Utrecht", groepeerOp: "soort" }, 0, true],
+    ["hits", { organisatie: "gemeente Utrecht" }, 3, false],
+    ["no prefix", { organisatie: "Utrecht", organisatietype: "gemeente" }, 0, false],
+    ["a given organisatietype", { organisatie: "gemeente Utrecht", organisatietype: "gemeente" }, 0, false],
+  ])("an empty answer says when the organisatietype came from the prefix: %s", async (_, input, hits, said) => {
+    const route = sru((r) => {
+      if (r.query.includes("dt.creator all")) return facetXml("dt.creator", [["Utrecht", 900]]);
+      return hits === 0 ? facetXml("dt.type", [], 0) : undefined;
+    });
+    const out = await runDriven(viaRunner(searchTool, input), { route, clock: "test" });
+    const body = JSON.parse(out.text) as Obj;
+    const notes = ((body.notities ?? []) as string[]).join(" ");
+    expect(body.totaal === 0).toBe(hits === 0);
+    expect(notes.includes('organisatietype gemeente was read from the prefix in "gemeente Utrecht"')).toBe(said);
+  });
+
+  test("a given organisatietype wins over the prefix", async () => {
+    const seen: SruRequest[] = [];
+    const route = sru((r) => (r.query.includes("dt.creator all") ? facetXml("dt.creator", [["Utrecht", 900]]) : undefined), seen);
+    await runDriven(viaRunner(searchTool, { organisatie: "gemeente Utrecht", organisatietype: "provincie" }), { route, clock: "test" });
+    expect(seen.at(-1)?.query).toContain('w.organisatietype=="provincie"');
+    expect(seen.at(-1)?.query).not.toContain('w.organisatietype=="gemeente"');
+  });
+
+  test("a resolved organisatie name that differs from the input is returned", async () => {
+    const route = sru((r) => (r.query.includes("dt.creator all") ? facetXml("dt.creator", [["'s-Gravenhage", 9]]) : undefined));
+    const out = await runDriven(viaRunner(searchTool, { organisatie: "Den Haag" }), { route, clock: "test" });
+    expect((JSON.parse(out.text) as Obj).organisatie).toBe("'s-Gravenhage");
+    const grouped = await runDriven(viaRunner(searchTool, { organisatie: "Den Haag", groepeerOp: "soort" }), { route, clock: "test" });
+    expect((JSON.parse(grouped.text) as Obj).organisatie).toBe("'s-Gravenhage");
   });
 
   test("an unknown organisatie is an input error naming the nearest", async () => {

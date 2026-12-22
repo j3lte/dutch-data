@@ -91,7 +91,7 @@ expand: ZaakActor($filter=ND;$select=Naam,FractieNaam,Rol),
 
 # Only adopted / filed by fractie X: add to filter
   and Besluit/any(b: b/Verwijderd eq false and b/Soort eq 'Stemmen - aangenomen')
-  and ZaakActor/any(a: a/Rol eq 'Indiener' and a/FractieNaam eq 'SGP')
+  and ZaakActor/any(a: a/Verwijderd eq false and a/Rol eq 'Indiener' and a/FractieNaam eq 'SGP')
 
 # Filed by a member (what tk_motions member does), 2 calls. Naam holds initials ("C.A.M. van der Plas"):
 # contains(tolower(a/Naam),'caroline van der plas') finds nothing. Per-word name clauses inside the lambda
@@ -100,7 +100,7 @@ entitySet: Persoon, select: Id
 filter: Verwijderd eq false and (contains(tolower(Roepnaam),'caroline') or contains(tolower(Tussenvoegsel),'caroline')
         or contains(tolower(Achternaam),'caroline')) and (… same for 'plas' …)
 # then add to the Zaak filter (GUIDs unquoted; an in list is one node):
-  and ZaakActor/any(a: (a/Rol eq 'Indiener' or a/Rol eq 'Medeindiener') and a/Persoon_Id in (<id>,<id>))
+  and ZaakActor/any(a: a/Verwijderd eq false and (a/Rol eq 'Indiener' or a/Rol eq 'Medeindiener') and a/Persoon_Id in (<id>,<id>))
 
 # A fractie's votes in a period, as counts (1 tiny call) — tk_group_by
 entitySet: Stemming
@@ -190,7 +190,7 @@ expand: Zaak($select=Nummer)
 # All docs in a dossier (wetsvoorstel history) — tk_dossier
 path: Kamerstukdossier
 filter: Nummer eq 37097
-expand: Document($filter=ND;$orderby=Ondernummer;$select=Ondernummer,Soort,Onderwerp,Datum)
+expand: Document($filter=ND;$orderby=Ondernummer desc;$select=Ondernummer,Soort,Onderwerp,Datum)
 
 # Open bills
 path: Zaak

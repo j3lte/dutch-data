@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { world } from "../../support/effect.ts";
-import { call, VO_ROWS, type Obj, type Tables } from "./helpers.ts";
+import { Effect } from "effect";
+import { TestClock } from "effect/testing";
+import { drive, runTest, world } from "../../support/effect.ts";
+import { call, callE, duoRoute, fails, TODAY, VO_ROWS, type Obj, type Tables } from "./helpers.ts";
 
 const at = { INSTELLINGSCODE: "00AP", VESTIGINGSCODE: "00", TYPE_PO: "BO" };
 const eind = (peiljaar: number, leerjaar: number, score: number | null): Obj => ({ ...at, PEILJAAR: peiljaar, LEERJAAR: leerjaar, DOORSTROOMTOETS_PO: "LIB       ", GEMIDDELDE_UITSLAG: score, AANTAL_LEERLINGEN: 8, AANTAL_ONTHEFFINGEN: null });
@@ -50,5 +52,43 @@ describe("secondary school profile", () => {
       ["2024-2025", "HAVO"],
       ["2024-2025", "VWO"],
     ]);
+  });
+});
+
+describe("duo_school by BRIN code", () => {
+  const searches = () => world().calls.filter((c) => c.url.includes("datastore_search")).map((c) => new URL(c.url));
+  const addressQueries = () => searches().filter((u) => u.searchParams.get("fields") === null && u.searchParams.get("filters")?.includes("CODE"));
+
+  test("a location code asks the three location lists for that code, and one board list", async () => {
+    const r = await call("duo_school", { school: "00ah00" }, { tables: vo });
+    expect((r.school as Obj).naam).toBe("Het Stedelijk Kottenpark");
+    expect((r.school as Obj).bestuur).toBe("Stichting Voorbeeldonderwijs");
+    // 3 address lists, 1 board list, 1 pupil table
+    expect(searches()).toHaveLength(5);
+    expect(addressQueries().map((u) => u.searchParams.get("filters")).slice(0, 3)).toEqual(Array(3).fill('{"VESTIGINGSCODE":["00AH00"]}'));
+  });
+
+  test("a school code asks all five lists for that institution", async () => {
+    const e = await fails("duo_school", { school: "32JK" });
+    expect(e.hint).toContain("32JK01");
+    expect(searches().filter((u) => u.searchParams.get("filters")?.includes('"INSTELLINGSCODE":["32JK"]'))).toHaveLength(5);
+    expect(searches()).toHaveLength(6);
+  });
+});
+
+describe("duo_school after duo_schools", () => {
+  test.each([{ niveau: "vo" }, {}])("takes the whole address lists from the cache %o", async (niveau) => {
+    const searches = () => world().calls.filter((c) => c.url.includes("datastore_search")).map((c) => c.url);
+    const both = Effect.gen(function* () {
+      yield* TestClock.setTime(TODAY);
+      yield* callE("duo_schools", { plaats: "Enschede", ...niveau });
+      const before = searches().length;
+      const got = yield* callE("duo_school", { school: "00AH00", ...niveau });
+      return { got: got as Obj, added: searches().slice(before) };
+    });
+    const out = await runTest(drive(both), { route: duoRoute({ tables: vo }), clock: "test" });
+    expect((out.got.school as Obj).bestuur).toBe("Stichting Voorbeeldonderwijs");
+    // the pupil table only
+    expect(out.added).toHaveLength(1);
   });
 });

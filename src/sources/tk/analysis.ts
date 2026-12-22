@@ -236,12 +236,72 @@ export function zaakSummary(z: Zaak, perPersoon = false): ZaakSummary {
   };
 }
 
+// ---------- tk_motions rows ----------
+
+function joined(xs: readonly string[] | null | undefined, sep = ", "): string | null {
+  return xs?.length ? xs.join(sep) : null;
+}
+
+/** The last vote of a zaak as flat cells. */
+function voteCells(t: Tally | undefined) {
+  return {
+    uitslag: t?.besluit ?? null,
+    stemDatum: t?.datum ?? null,
+    stemmingsSoort: t?.stemmingsSoort ?? null,
+    voor: t?.voor ?? null,
+    tegen: t?.tegen ?? null,
+    voorFracties: joined(t?.voorFracties),
+    tegenFracties: joined(t?.tegenFracties),
+    verdeeld: joined(t?.verdeeld?.map((v) => `${v.fractie} ${v.voor} voor/${v.tegen} tegen`)),
+    nietDeelgenomen: joined(t?.nietDeelgenomen),
+    afwezigeLeden: joined(t?.afwezigeLeden, "; "),
+    vergissing: joined(t?.vergissing),
+  };
+}
+
+/** An earlier vote of a zaak as one phrase: usually a postponement without figures, else all it has. */
+function earlierVote(t: Tally): string {
+  const { uitslag, stemDatum, ...rest } = voteCells(t);
+  const facts = Object.entries(rest).filter(([, v]) => v !== null);
+  const head = `${uitslag} ${stemDatum}`;
+  return facts.length ? `${head} (${facts.map(([k, v]) => `${k} ${v}`).join("; ")})` : head;
+}
+
+/** Columns left out of the table when no row has a value. */
+const OPTIONAL_COLUMNS = ["medeindieners", "stemmingsSoort", "eerder", "verdeeld", "nietDeelgenomen", "afwezigeLeden", "vergissing"] as const;
+
+/**
+ * Zaak summaries as one flat row each, so a list stays a table: names joined, the last vote in columns, earlier ones
+ * under `eerder`. Nothing is dropped but columns that are empty in every row.
+ */
+export function motionRows(zaken: readonly ZaakSummary[]): Record<string, unknown>[] {
+  const rows: Record<string, unknown>[] = zaken.map((z) => {
+    const { indieners, medeindieners, stemmingen, ...head } = z;
+    return {
+      ...head,
+      indieners: joined(indieners, "; "),
+      medeindieners: joined(medeindieners, "; "),
+      ...voteCells(stemmingen.at(-1)),
+      eerder: joined(stemmingen.slice(0, -1).map(earlierVote), "; "),
+    };
+  });
+  const empty = OPTIONAL_COLUMNS.filter((k) => rows.every((r) => r[k] === null));
+  return rows.map((r) => {
+    for (const k of empty) delete r[k];
+    return r;
+  });
+}
+
 // ---------- hoofdelijke stemmingen as fractie positions ----------
 
 export interface FractiePosition {
   FractieNaam: string;
   /** "verdeeld" (exact tie) and "Niet deelgenomen" (no member present) are no vote, but count for participation. */
   Soort: Positie;
+  /** A member of the fractie declared their vote a mistake. */
+  Vergissing?: true;
+  /** How many members did. */
+  vergissingen?: number;
 }
 
 export interface DerivedBesluit {
@@ -262,9 +322,12 @@ export function fractiePositions(rows: readonly Besluit[]): DerivedVotes {
   const besluiten: DerivedBesluit[] = [];
   for (const b of rows) {
     const Stemming: FractiePosition[] = [];
+    const mistaken = new Map<string | null | undefined, number>();
+    for (const r of b.Stemming ?? []) if (r.Vergissing) mistaken.set(r.FractieNaam, (mistaken.get(r.FractieNaam) ?? 0) + 1);
     for (const [f, s] of fractieStanden(b, true)) {
       if (s.positie === "verdeeld") gesplitst[f] = (gesplitst[f] ?? 0) + 1;
-      Stemming.push({ FractieNaam: f, Soort: s.positie });
+      const n = mistaken.get(f);
+      Stemming.push(n ? { FractieNaam: f, Soort: s.positie, Vergissing: true, vergissingen: n } : { FractieNaam: f, Soort: s.positie });
     }
     besluiten.push({ Id: b.Id, Soort: b.Soort ?? null, Stemming });
   }
@@ -302,11 +365,28 @@ export function mergeHoofdelijk(
   return { gezamenlijk, gelijk };
 }
 
+/** Declared mistakes among the rows of these fracties (all without `only`); names compared without case. */
+export function mistakes(rows: readonly MatrixBesluit[], only?: Iterable<string>): number {
+  const wanted = only && new Set([...only].map((n) => n.toLowerCase()));
+  let n = 0;
+  for (const b of rows)
+    for (const r of b.Stemming ?? []) if (r.Vergissing && (!wanted || wanted.has(r.FractieNaam?.toLowerCase() ?? ""))) n += r.vergissingen ?? 1;
+  return n;
+}
+
+/** The note on declared mistakes; nothing when there are none. */
+export function mistakeNote(n: number): string | undefined {
+  return n ? `${n} ${n === 1 ? "vergissing" : "vergissingen"} gemeld; geteld zoals gestemd, de uitslag verandert niet` : undefined;
+}
+
 // ---------- agreement matrix ----------
 
 export interface MatrixVote {
   FractieNaam?: string | null;
   Soort?: string | null;
+  Vergissing?: boolean | null;
+  /** Set on a position derived from a hoofdelijke stemming: its members with a vergissing. */
+  vergissingen?: number;
 }
 
 export interface MatrixBesluit {

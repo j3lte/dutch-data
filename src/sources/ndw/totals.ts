@@ -12,6 +12,8 @@ export interface Measured {
   tot: string | null;
   fileKm: number | null;
   vertragingMin: number | null;
+  /** has an accident record, whatever the soort */
+  _ongeval?: boolean;
 }
 
 export interface Totalen {
@@ -21,6 +23,8 @@ export interface Totalen {
   langsteFile: { weg: string | null; van: string | null; tot: string | null; km: number } | null;
   /** jams (soort file) without a queue length or delay: left out of the sums */
   onbekend: { fileKm: number; vertragingMin: number };
+  /** accidents that perSoort counts as file, not as ongeval (soort ongeval lists them too); absent when none */
+  ongevalMetFile?: number;
 }
 
 export interface Groep {
@@ -64,7 +68,8 @@ export function totals(rows: readonly Measured[]): Totalen {
   }
   const l = longest(rows);
   const langsteFile = l ? { weg: l.weg, van: l.van, tot: l.tot, km: l.fileKm as number } : null;
-  return { perSoort, fileKmTotaal: tenth(km), vertragingMinTotaal: min, langsteFile, onbekend };
+  const ongevalMetFile = rows.filter((r) => r.soort === "file" && r._ongeval).length;
+  return { perSoort, ...(ongevalMetFile > 0 ? { ongevalMetFile } : {}), fileKmTotaal: tenth(km), vertragingMinTotaal: min, langsteFile, onbekend };
 }
 
 function byKm(a: Groep, b: Groep): number {

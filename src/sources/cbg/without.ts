@@ -8,11 +8,13 @@ import { inputError, type ToolInputError } from "../../core/errors.ts";
 import { ingredient, match, SUPPORTED, type Matched } from "./excipients.ts";
 import type { Register } from "./file.ts";
 import { vocabulary } from "./filters.ts";
+import { homeopathic } from "./answer.ts";
 
 const GELATINES: ReadonlySet<string> = new Set(["gelatine", "varkensgelatine", "rundergelatine"]);
 /** What a capsule shell is made of: a capsule that lists none of these does not say what it is in. */
 const SHELL = /GELATIN|HYPROMELLOSE|PULLULAN|CARRAGE/i;
 const NO_SHELL: readonly [string, string] = ["capsule shell", "the capsule shell is not listed"];
+const HOMEOPATHIC: readonly [string, string] = ["homeopathic product", "homeopathic product: mother tinctures and dilutions are made with ethanol"];
 
 /** Ingredients named per answer; the counts stay complete. */
 const MAX_NAMED = 15;
@@ -98,6 +100,16 @@ function bareCapsule(reg: Register, row: number, terms: readonly Term[]): boolea
   return !hulp.some((id) => SHELL.test(reg.dict.hulp[id] as string));
 }
 
+/** A homeopathic product asked about alcohol: its names are plant names, which say nothing of the ethanol. */
+function homeopathicAlcohol(reg: Register, row: number, terms: readonly Term[]): boolean {
+  return homeopathic(reg, row).homeopathisch === true && terms.some((t) => t.als === "alcohol");
+}
+
+/** What can make a row unclear besides its names. */
+function byProduct(reg: Register, row: number, terms: readonly Term[]): (readonly [string, string])[] {
+  return [...(bareCapsule(reg, row, terms) ? [NO_SHELL] : []), ...(homeopathicAlcohol(reg, row, terms) ? [HOMEOPATHIC] : [])];
+}
+
 /** Collects the rows with an unclear name and counts each name. */
 function collector(reg: Register, why: Names, terms: readonly Term[]) {
   const rows: number[] = [];
@@ -105,7 +117,7 @@ function collector(reg: Register, why: Names, terms: readonly Term[]) {
   const counts = new Map<string, Named>();
   function found(row: number): (readonly [string, string])[] {
     const of = (list: "hulp" | "stof") => (reg[list][row] ?? []).flatMap((id): [string, string][] => (why[list].has(id) ? [[reg.dict[list][id] as string, why[list].get(id) as string]] : []));
-    return [...of("hulp"), ...of("stof"), ...(bareCapsule(reg, row, terms) ? [NO_SHELL] : [])];
+    return [...of("hulp"), ...of("stof"), ...byProduct(reg, row, terms)];
   }
   return {
     /** True when the row has an unclear name: it is taken in. */

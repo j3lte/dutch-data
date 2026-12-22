@@ -4,9 +4,12 @@ import type { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { SRU_MAX_START } from "../shared/koop-sru.ts";
-import { groupCounts, locateBij, resolveCreator, searchPage, verifyTerms, type Page, type Paging, type Rd } from "./client.ts";
+import { groupCounts, locateBij, prefixType, resolveCreator, searchPage, verifyTerms, type Bij, type Page, type Paging } from "./client.ts";
 import { isPersonRubriek, soortValue, type Filters, type Geo } from "./cql.ts";
-import { BRON, NOTE_CAP, NOTE_ESTIMATE, NOTE_GEO, NOTE_ORG } from "./notes.ts";
+import { BRON, moreGroupsNote, NOTE_CAP, NOTE_ESTIMATE, NOTE_GEO, NOTE_ORG, NOTE_SOORT_OVERLAP, SHARED_NAMES, sharedNameNote } from "./notes.ts";
+
+/** The highest `top` the tool takes. */
+export const MAX_TOP = 100;
 
 type SearchError = ToolInputError | UpstreamError | SourceUnavailable;
 type SearchFn<A> = Effect.fn.Return<A, SearchError, Upstream | Cache>;
@@ -43,7 +46,8 @@ function filtersOf(i: SearchInput, soort: string | undefined, creator: string | 
     zoek: i.zoek,
     alleenTitel: i.alleenTitel,
     blad: i.blad,
-    organisatietype: i.organisatietype,
+    // the prefix is dropped from the name, so what it said is kept as the type
+    organisatietype: i.organisatietype ?? prefixType(i.organisatie ?? ""),
     creator,
     soort,
     activiteit: i.activiteit?.trim().toLowerCase(),
@@ -61,12 +65,49 @@ const withTermCheck = Effect.fn("bekendmakingen.withTermCheck")(function* <A ext
   return checked.soort === f.soort && checked.activiteit === f.activiteit ? first : yield* run(checked);
 });
 
-function itemsOutput(page: Page, p: Paging, bij: boolean): Obj {
+/** The blad or organisatietype that separates a gemeente from a provincie of the same name. */
+const ONE_BODY_BLADEN: ReadonlySet<string> = new Set(["gemeenteblad", "provinciaalblad", "waterschapsblad"]);
+
+function nameNotes(f: Filters): string[] {
+  const narrowed = f.organisatietype !== undefined || ONE_BODY_BLADEN.has(f.blad ?? "");
+  return f.creator && SHARED_NAMES.has(f.creator) && !narrowed ? [sharedNameNote(f.creator)] : [];
+}
+
+/** "gemeente Limburg" finds nothing and Limburg is a provincie: say where the type came from. */
+function prefixNotes(i: SearchInput, totaal: number): string[] {
+  const type = prefixType(i.organisatie ?? "");
+  if (totaal > 0 || type === undefined || i.organisatietype !== undefined) return [];
+  return [`organisatietype ${type} was read from the prefix in "${i.organisatie}": drop the prefix if that body is not meant.`];
+}
+
+/** The place used for `bij`. */
+function placeOf(bij: Bij | undefined): Obj {
+  return bij ? { bij: bij.plaats } : {};
+}
+
+/** The published name, when it is not what was asked for. */
+function resolvedName(f: Filters, i: SearchInput): Obj {
+  return f.creator && f.creator !== i.organisatie ? { organisatie: f.creator } : {};
+}
+
+function groupNotes(f: Filters, i: SearchInput, groep: string, shown: number): string[] {
+  return [
+    NOTE_ESTIMATE,
+    ...(i.bij ? [NOTE_GEO] : []),
+    ...(groep === "organisatie" && !f.blad && !f.organisatietype ? [NOTE_ORG] : []),
+    ...(shown >= i.top ? [moreGroupsNote(i.top, MAX_TOP)] : []),
+    ...(groep === "soort" ? [NOTE_SOORT_OVERLAP] : []),
+    ...nameNotes(f),
+  ];
+}
+
+function itemsOutput(page: Page, p: Paging, f: Filters, bij: boolean): Obj {
   const next = p.start + page.fetched;
   const notities: string[] = [];
   notities.push(NOTE_ESTIMATE);
   if (bij) notities.push(NOTE_GEO);
   if (page.totaal > SRU_MAX_START + 1) notities.push(NOTE_CAP);
+  notities.push(...nameNotes(f));
   return {
     totaal: page.totaal,
     getoond: page.rows.length,
@@ -79,18 +120,18 @@ function itemsOutput(page: Page, p: Paging, bij: boolean): Obj {
   };
 }
 
-const items = Effect.fn("bekendmakingen.items")(function* (f: Filters, i: SearchInput, rd: Rd | undefined): SearchFn<Obj> {
+const items = Effect.fn("bekendmakingen.items")(function* (f: Filters, i: SearchInput, bij: Bij | undefined): SearchFn<Obj> {
   const paging: Paging = { limit: i.limit, start: i.start ?? 1, relevantie: i.relevantie ?? false };
-  const page = yield* withTermCheck(f, (g) => searchPage(g, paging, rd));
-  return itemsOutput(page, paging, rd !== undefined);
+  const page = yield* withTermCheck(f, (g) => searchPage(g, paging, bij?.rd));
+  const out = itemsOutput(page, paging, f, bij !== undefined);
+  const notities = [...((out.notities as string[] | undefined) ?? []), ...prefixNotes(i, page.totaal)];
+  return { ...resolvedName(f, i), ...placeOf(bij), ...out, ...(notities.length ? { notities } : {}) };
 });
 
-const grouped = Effect.fn("bekendmakingen.grouped")(function* (f: Filters, i: SearchInput, groep: string): SearchFn<Obj> {
+const grouped = Effect.fn("bekendmakingen.grouped")(function* (f: Filters, i: SearchInput, bij: Bij | undefined, groep: string): SearchFn<Obj> {
   const counts = yield* withTermCheck(f, (g) => groupCounts(g, groep, i.top));
-  const notities = [NOTE_ESTIMATE];
-  if (i.bij) notities.push(NOTE_GEO);
-  if (groep === "organisatie" && !f.blad && !f.organisatietype) notities.push(NOTE_ORG);
-  return { totaal: counts.totaal, groepen: counts.groepen, notities, bron: BRON };
+  const notities = [...groupNotes(f, i, groep, counts.groepen.length), ...prefixNotes(i, counts.totaal)];
+  return { ...resolvedName(f, i), ...placeOf(bij), totaal: counts.totaal, groepen: counts.groepen, notities, bron: BRON };
 });
 
 export const searchRun = Effect.fn("bekendmakingen.search")(function* (i: SearchInput): SearchFn<Obj> {
@@ -99,5 +140,5 @@ export const searchRun = Effect.fn("bekendmakingen.search")(function* (i: Search
   const soort = i.soort ? yield* fromPure(() => soortFilter(i.soort as string)) : undefined;
   const [bij, creator] = yield* Effect.all([i.bij ? locateBij(i.bij, i.straalM) : Effect.succeed(undefined), i.organisatie ? resolveCreator(i.organisatie) : Effect.succeed(undefined)], { concurrency: 2 });
   const f = filtersOf(i, soort, creator, bij?.geo);
-  return i.groepeerOp ? yield* grouped(f, i, i.groepeerOp) : yield* items(f, i, bij?.rd);
+  return i.groepeerOp ? yield* grouped(f, i, bij, i.groepeerOp) : yield* items(f, i, bij);
 });

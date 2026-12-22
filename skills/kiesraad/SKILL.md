@@ -37,6 +37,8 @@ Connect the server:
 - What an election gave, nationally or in a gemeente, provincie, waterschap or openbaar lichaam → `kiesraad_results`
 - A party or all big lists over the years → `kiesraad_trend`
 - Which gemeenten voted most or least for a party, turnout per gemeente → `kiesraad_municipalities`
+- Where a party was the biggest, and in how many gemeenten → `kiesraad_municipalities` with `grootste`; without
+  `partij` the answer counts gemeenten per biggest list (`grootsteLijsten`)
 - Where in a gemeente people voted what → `kiesraad_polling_stations`
 - Which elections there were (dates, turnout history, herindeling, station files) → `kiesraad_elections`. Not needed
   before the other tools: they take `"TK2025"` or `"waterschap 2023"`.
@@ -50,7 +52,7 @@ Connect the server:
 | Which elections | `kiesraad_elections` | `soort`, `van`, `tot`, `herindeling`, `max` |
 | One result, candidates | `kiesraad_results` | `verkiezing`, `gemeente`, `provincie`, `waterschap`, `openbaarLichaam`, `kandidaten`, `max` |
 | Over the years | `kiesraad_trend` | `soort`, `gemeente`, `provincie`, `openbaarLichaam`, `partijen`, `van`, `tot` |
-| All gemeenten | `kiesraad_municipalities` | `verkiezing`, `partij`, `provincie`, `volgorde`, `top` |
+| All gemeenten | `kiesraad_municipalities` | `verkiezing`, `partij`, `grootste`, `provincie`, `volgorde`, `top` |
 | Polling stations | `kiesraad_polling_stations` | `gemeente`, `verkiezing`, `partij`, `zoek`, `minStemmen`, `volgorde`, `top` |
 
 ## Workflow
@@ -70,7 +72,12 @@ Connect the server:
   `GroenLinks-PvdA` finds the lists that hold both, in any spelling. A list of one party with or under a local name
   ("Gemeentebelangen-VVD", "PGA/PvdA") counts for that party, the whole of it: say so. Short names that can be
   words or other initials (SP, LP, DENK, Volt) count only as a part of their own. In a trend, say when a party stood alone and when it shared a list: the change is not the party's own gain or loss.
-- Old elections have numbered lists of one party ("CHU 1", "CHU 2"): a trend or ranking adds them and says so.
+- Old elections have numbered lists of one party ("CHU 1", "CHU 2"): a trend, a ranking and the biggest list add them
+  and say so. In the biggest list a name loses its number only when two or more numbers of it ran in the election, so a
+  local "Samen 1" keeps its name.
+- `grootsteLijsten` counts per list name as on the ballot, so one party can appear under several names; under
+  `provincie` it counts that provincie's gemeenten only. A tie counts for each list, is named in a note, and `grootste`
+  finds it by either.
 - Gemeenteraad elections are dominated by local parties; the national total groups them as "Lokale partijen".
 - **Gemeenten merge.** A former gemeente has its own name and code; a merged one has no results before the merger.
   `ontbreekt` in a trend lists the elections without that gemeente.
@@ -81,7 +88,10 @@ Connect the server:
 - **Eilandsraad and Kiescollege have no national result**: each openbaar lichaam is its own election. Without a body
   `kiesraad_results` shows the one the databank puts first, by name; `kiesraad_trend` needs `openbaarLichaam`.
 - Postal votes (Briefstemmen, NBSB) are no gemeente: left out of rankings and named in a note.
-- Per gemeente the export has no turnout, blank or invalid counts, and no seats except for gemeenteraad.
+- **Seats belong to the body elected**: the country (Tweede Kamer, Eerste Kamer, European Parliament), a provincie
+  (PS), waterschap (WS), gemeente (GR) or openbaar lichaam (eilandsraad, kiescollege). `zetels` is null for any other
+  area. National `zetels` of GR, PS and WS add all councils up.
+- Per gemeente the export has no turnout, blank or invalid counts.
 - **Polling-station figures are research data, not the official result.** A station code is not unique: cite it with
   the name. Some files leave gemeenten out (TK2017 lacks 109, among them Amsterdam, Rotterdam and Den Haag); the
   error says so, and `kiesraad_results` has the total.
@@ -115,4 +125,6 @@ verification off.
 | Station files (ZIP per election) | `https://data.overheid.nl/data/api/3/action/package_search?fq=authority:*Kiesraad&rows=200` |
 
 - An unknown election or region answers HTTP 500 with an empty body.
+- A region page repeats the seats of the whole body: `AantalZetels` of a gemeente in a Tweede Kamer election is the
+  national figure, not the gemeente's.
 - The routes `detailJson` and `KandidaatJson` are what the site's own page calls: undocumented.

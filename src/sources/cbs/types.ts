@@ -68,11 +68,15 @@ export interface Measure {
   decimals?: number;
   /** Long | Double | String | … */
   type?: string;
+  /** CBS presents it as relative (an average or median, though the unit looks like a count's). */
+  relative?: true;
 }
 
 export interface Meta {
   id: string;
   backend: "v4" | "v3";
+  /** Version of the stored v4 metadata's fields. */
+  shape?: number;
   /** v3 host (unused for v4). */
   host: string;
   catalog: string;
@@ -116,6 +120,8 @@ export interface Query {
   measures: Measure[];
   /** Server-side ranking (v4) on the single measure. */
   top?: { n: number; desc: boolean };
+  /** Set when time took its default and newer months or quarters exist. */
+  newer?: string;
   /** Code lists already loaded by buildQuery (saves re-reading them from the cache). */
   cls?: Record<string, CodeList>;
 }

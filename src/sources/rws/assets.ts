@@ -80,7 +80,7 @@ function asset(f: GdrFeature): Asset {
 }
 
 type Err = ToolInputError | UpstreamError | SourceUnavailable;
-type Out = { soort: AssetSoort; aantal: number; objecten: Asset[]; gebied?: string; let?: string[]; bron: string; url: string };
+type Out = { soort: AssetSoort; aantal: number; objecten: Asset[]; gebied?: string; benadering?: true; let?: string[]; bron: string; url: string };
 
 const whereOf = Effect.fn("rws.assetWhere")(function* (wegnummer: string | undefined) {
   if (wegnummer === undefined) return "1=1";
@@ -119,7 +119,7 @@ const nearPlace = Effect.fn("rws.assetsNear")(function* (i: AssetInput, where: s
   const p = yield* locate(PDOK, i.bij ?? "");
   const { features, capped } = yield* inEnvelope({ ...baseQuery(i.soort, where), envelope: boxAround(p, REACH_KM * 1000) });
   const hits = nearest(features.map(asset), p, REACH_KM, (a) => a, (a, afstandKm) => ({ ...a, afstandKm }));
-  return { soort: i.soort, aantal: hits.length, objecten: i.alleenAantal ? [] : hits.slice(0, i.limit), gebied: p.naam, ...capNote(capped), bron: BRON, url: ASSETS_URL };
+  return { soort: i.soort, aantal: hits.length, objecten: i.alleenAantal ? [] : hits.slice(0, i.limit), gebied: p.naam, ...(p.benadering ? { benadering: true as const } : {}), ...capNote(capped), bron: BRON, url: ASSETS_URL };
 });
 
 const listed = Effect.fn("rws.assetsListed")(function* (i: AssetInput, where: string): Effect.fn.Return<Out, Err, Upstream | Cache> {

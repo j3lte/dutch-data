@@ -74,6 +74,7 @@ export interface CasesInput {
 function addNear(out: Record<string, unknown>, loc: Loc | undefined, p: Params): void {
   if (!loc) return;
   out.bij = loc.naam;
+  if (loc.benadering) out.benadering = true;
   out.straalKm = Number(p.radius);
 }
 

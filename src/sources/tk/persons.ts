@@ -4,7 +4,10 @@
  * Why ids: ActiviteitActor/ZaakActor Naam holds initials ("C.A.M. van der Plas"), so a full name never matches it; and per-word name
  * clauses on a/Persoon/… inside a lambda cost ~20 nodes each, while the server refuses a $filter over 100 nodes
  * ("The node count limit of '100' has been exceeded", HTTP 400). Live 2026-12-17: "caroline van der plas" alone, or
- * "van der plas" next to tk_motions' other filters, was refused; an `in` list of 40 ids next to all of them was not.
+ * "van der plas" next to tk_motions' other filters, was refused; an `in` list is one node, however long.
+ * Live 2026-12-22, with `Verwijderd` in every lambda: the largest filters of tk_motions, tk_questions, tk_votes and
+ * tk_success_rate pass with 50 ids. The widest of tk_questions uses 93 of the
+ * 100 nodes: check a new clause there live (test/sources/tk/filter-nodes.test.ts holds its shape).
  */
 import { Effect } from "effect";
 import { fromPure, inputError } from "../../core/errors.ts";

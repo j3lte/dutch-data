@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { ToolInputError } from "../../../src/core/errors.ts";
 import { amsterdamIso } from "../../../src/lib/dates.ts";
-import { seriesPeriod, shapeSeries } from "../../../src/sources/rws/series.ts";
+import { addDirection, DIRECTION_NOTE, meanDirection, seriesPeriod, shapeSeries } from "../../../src/sources/rws/series.ts";
 
 const NOW = new Date("2026-12-18T12:00:00Z");
 
@@ -99,5 +99,46 @@ describe("shapeSeries", () => {
     expect(raw.punten).toEqual([{ tijd: "2026-12-18T10:10:00+01:00", waarde: 4 }]);
     const b = shapeSeries(every10min("2026-12-01T00:00:00Z", 1_000, (i) => (i % 2 ? 1 : Number.NaN)).map((p) => ({ ...p, waarde: Number.isNaN(p.waarde) ? null : p.waarde })));
     expect(b.punten[0]).toMatchObject({ min: 1, max: 1, n: 3 });
+  });
+});
+
+describe("shapeSeries: a direction", () => {
+  test("buckets carry the vector mean and no min or max: 350° and 10° give 0°, not 180°", () => {
+    const s = shapeSeries(every10min("2026-12-01T00:00:00Z", 1_000, (i) => (i % 2 ? 10 : 350)), true);
+    expect(s.resolutie).toBe("uur");
+    expect(s.punten[0]).toEqual({ tijd: "2026-12-01T01:00:00+01:00", gem: 0, n: 6 });
+  });
+  test("opposite directions have no mean", () => {
+    const s = shapeSeries(every10min("2026-12-01T00:00:00Z", 1_000, (i) => (i % 2 ? 90 : 270)), true);
+    expect(s.punten[0]).toMatchObject({ gem: null });
+  });
+});
+
+describe("the period limit counts calendar days", () => {
+  test("93 days over the autumn clock change pass, 94 do not", () => {
+    expect(seriesPeriod("meting", "2025-08-01", "2025-11-02", NOW).tot).toBe("2025-11-02T00:00:00.000+01:00");
+    expect(thrown(() => seriesPeriod("meting", "2025-08-01", "2025-11-03", NOW)).hint).toContain("93 days");
+  });
+});
+
+describe("meanDirection", () => {
+  test.each<[number[], number]>([
+    [[120.1, 120.3], 120.2],
+    [[0, 180, 90], 90],
+    [[350, 10], 0],
+    [[360, 360], 0],
+    [[359.999, 359.999], 0],
+    [[270], 270],
+    [[359.99], 359.99],
+    [[232.02], 232.02],
+    [[232.17], 232.17],
+  ])("%j → %d, without float noise, -0 or 360", (degrees, want) => {
+    const v = { x: 0, y: 0 };
+    for (const d of degrees) addDirection(v, d);
+    expect(meanDirection(v, degrees.length)).toBe(want);
+  });
+
+  test("the note says a raw 360 is the same north as a mean of 0", () => {
+    expect(DIRECTION_NOTE).toContain("360 in a raw point and 0 in a mean");
   });
 });

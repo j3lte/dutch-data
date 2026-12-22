@@ -178,7 +178,26 @@ describe("locate: places and streets (#23)", () => {
 
   test.each(["Coolsingel, Rotterdam", "Coolsingel Rotterdam"])("a street without a number is the street, not the gemeente: %s", async (input) => {
     const l = await runTest(locate(CALLER, input), { route });
-    expect(l).toMatchObject({ naam: "Coolsingel, Rotterdam", type: "weg", lat: 51.92, lon: 4.479, benadering: true });
+    expect(l).toMatchObject({ naam: "Coolsingel, Rotterdam", type: "weg", lat: 51.92, lon: 4.479 });
+    expect(l.benadering).toBeUndefined();
+  });
+
+  test("an unknown street that resolves to its town is flagged", async () => {
+    const l = await runTest(locate(CALLER, "Nergensweg Rotterdam"), { route: (u) => (/type:\(gemeente/.test(u.searchParams.get("fq") ?? "") ? docs(GEMEENTE, WOONPLAATS) : docs()) });
+    expect(l).toMatchObject({ type: "woonplaats", benadering: true });
+  });
+
+  test.each<[string, string]>([
+    ["rotterdam", "Rotterdam, Rotterdam, Zuid-Holland"],
+    ["Sudwest Fryslan", "Súdwest-Fryslân, Súdwest-Fryslân, Fryslân"],
+    ["Den Haag", "'s-Gravenhage, 's-Gravenhage, Zuid-Holland"],
+    ["s Gravenhage", "'s-Gravenhage, 's-Gravenhage, Zuid-Holland"],
+    ["Kalverstr. Amsterdam", "Kalverstraat, Amsterdam"],
+    ["St. Michielsgestel", "Sint-Michielsgestel, Sint-Michielsgestel, Noord-Brabant"],
+    ["3511 AB Utrecht", "Utrecht, Utrecht, Utrecht"],
+  ])("another spelling of the name is not flagged: %s", async (input, weergavenaam) => {
+    const l = await runTest(locate(CALLER, input), { route: () => docs({ type: "woonplaats", weergavenaam, centroide_ll: "POINT(5 52)" }) });
+    expect(l.benadering).toBeUndefined();
   });
 
   test("a town is its woonplaats point, not the gemeente centroid (the port, for Rotterdam)", async () => {
@@ -613,5 +632,175 @@ describe("findAddressDoc", () => {
   test("an upstream 500 fails", async () => {
     const exit = await runDrivenExit(findAddressDoc(CALLER, "Dam 1, Amsterdam", "id"), { route: () => json({}, 500) });
     expect(failure(exit)).toContain("UpstreamError");
+  });
+});
+
+/** Docs cut from real Locatieserver answers (2026-12-22): the place query, then the street query. */
+function answers(places: Record<string, string>[], streets: Record<string, string>[] = []) {
+  return (u: URL) => (/type:\(gemeente/.test(u.searchParams.get("fq") ?? "") ? docs(...places) : docs(...streets));
+}
+
+function doc(type: string, weergavenaam: string, gemeentecode: string, ll = "POINT(5 52)"): Record<string, string> {
+  return { type, weergavenaam, gemeentecode, centroide_ll: ll };
+}
+
+const HAAG = [doc("gemeente", "Gemeente 's-Gravenhage", "0518"), doc("woonplaats", "'s-Gravenhage, 's-Gravenhage, Zuid-Holland", "0518")];
+
+describe("locate: a street must hold every word of the query", () => {
+  test("'Spui Den Haag' is the Spui in Den Haag, not the hamlet Spui", async () => {
+    const places = [doc("woonplaats", "Spui, Terneuzen, Zeeland", "0715"), ...HAAG];
+    const l = await runTest(locate(CALLER, "Spui Den Haag"), { route: answers(places, [doc("weg", "Spui, 's-Gravenhage", "0518")]) });
+    expect(l.naam).toBe("Spui, 's-Gravenhage");
+    expect(l.benadering).toBeUndefined();
+  });
+
+  test("'station Zwolle' is Zwolle, flagged, not a street Station elsewhere", async () => {
+    const places = [doc("gemeente", "Gemeente Zwolle", "0193"), doc("woonplaats", "Zwolle, Zwolle, Overijssel", "0193"), doc("buurt", "Vlodrop Station Roerdalen", "1669")];
+    const l = await runTest(locate(CALLER, "station Zwolle"), { route: answers(places, [doc("weg", "Station, Vlodrop", "1669")]) });
+    expect(l).toMatchObject({ naam: "Zwolle, Zwolle, Overijssel", benadering: true });
+  });
+
+  test.each(["Spui The Hague", "Spui, Den Haag"])("an alias inside the text names the same place: %s", async (input) => {
+    const l = await runTest(locate(CALLER, input), { route: answers([], [doc("weg", "Spui, 's-Gravenhage", "0518")]) });
+    expect(l.benadering).toBeUndefined();
+  });
+
+  test("a street that carries the alias word itself is not flagged either", async () => {
+    const l = await runTest(locate(CALLER, "Friesland Amsterdam"), { route: answers([], [doc("weg", "Friesland, Amsterdam", "0363")]) });
+    expect(l.benadering).toBeUndefined();
+  });
+
+  test.each(["Utrecht, Nederland", "Utrecht, Netherlands", "Utrecht, NL"])("the country is no part of the place: %s", async (input) => {
+    const utrecht = [doc("woonplaats", "Utrecht, Utrecht, Utrecht", "0344")];
+    const l = await runTest(locate(CALLER, input), { route: answers(utrecht) });
+    expect(l.naam).toBe("Utrecht, Utrecht, Utrecht");
+    expect(l.benadering).toBeUndefined();
+    expect(new URL(world().calls[0]?.url ?? "").searchParams.get("q")).toBe("Utrecht");
+    expect(world().calls[0]?.url).not.toContain("woonplaatsnaam");
+  });
+
+  test("an address with the country keeps its place filter", () => {
+    expect(attemptsFor("Dam 1, Amsterdam, Nederland")[0]?.p.fq).toContain('woonplaatsnaam:"Amsterdam"');
+  });
+});
+
+describe("locate: other ways to write a place are not flagged", () => {
+  const HENGELO = [doc("gemeente", "Gemeente Hengelo", "0164"), doc("woonplaats", "Hengelo, Bronckhorst, Gelderland", "1876", "POINT(6.3 52.05)")];
+
+  test.each<[string, Record<string, string>[]]>([
+    ["gemeente Den Haag", HAAG],
+    ["stad Den Haag", HAAG],
+    ["plaats Den Haag", HAAG],
+    ["Hengelo Gld", HENGELO],
+    ["Hengelo (Gld)", HENGELO],
+    ["Raalte Ov", [doc("woonplaats", "Raalte, Raalte, Overijssel", "0177")]],
+    ["Bergen NH", [doc("woonplaats", "Bergen, Bergen (NH.), Noord-Holland", "0373")]],
+    ["Delft ZH", [doc("woonplaats", "Delft, Delft, Zuid-Holland", "0503")]],
+    ["Weert Lb", [doc("woonplaats", "Weert, Weert, Limburg", "0988")]],
+    ["Oss NB", [doc("woonplaats", "Oss, Oss, Noord-Brabant", "0828")]],
+    ["Snits", [doc("woonplaats", "Sneek, Súdwest-Fryslân, Fryslân", "1900")]],
+    ["A'dam", [doc("woonplaats", "Amsterdam, Amsterdam, Noord-Holland", "0363")]],
+    ["A’dam", [doc("woonplaats", "Amsterdam, Amsterdam, Noord-Holland", "0363")]],
+  ])("%s", async (input, places) => {
+    const l = await runTest(locate(CALLER, input), { route: answers(places) });
+    expect(l.benadering).toBeUndefined();
+  });
+
+  test("the province picks the town of that name", async () => {
+    const l = await runTest(locate(CALLER, "Hengelo Gld"), { route: answers(HENGELO) });
+    expect(l.naam).toBe("Hengelo, Bronckhorst, Gelderland");
+  });
+
+  test.each([
+    ["A'dam", "Amsterdam"],
+    ["Snits", "Sneek"],
+    ["Ljouwert", "Leeuwarden"],
+    ["The Hague", "Den Haag"],
+    ["Rotterdam The Hague Airport", "Rotterdam The Hague Airport"],
+  ])("%s is asked as %s (PDOK doesn't know it)", async (input, q) => {
+    await runTest(locate(CALLER, input), { route: answers([doc("woonplaats", `${q}, ${q}, Fryslân`, "1900")]) });
+    expect(new URL(world().calls[0]?.url ?? "").searchParams.get("q")).toBe(q);
+  });
+
+  test.each(["Zuidlaren, Drenthe", "Hengelo, Gelderland", "Hengelo, Gld", "Goutum, Fryslân", "Goutum, Friesland", "Bergen, NH"])("%s: a province is text, not a place filter", (input) => {
+    expect(attemptsFor(input)[0]?.p.fq).toBe("type:(gemeente OR woonplaats OR wijk OR buurt)");
+    expect(attemptsFor(input)[0]?.p.q).toBe(input.replace(",", ""));
+  });
+
+  test.each([
+    ["Amersfoort, Utrecht", "Utrecht"],
+    ["Middelburg, Zeeland", "Zeeland"],
+    ["Winschoten, Groningen", "Groningen"],
+  ])("%s: a place in the town or the province of that name, a street in the town only", (input, name) => {
+    const inTown = `woonplaatsnaam:"${name}" OR gemeentenaam:"${name}"`;
+    expect(attemptsFor(input).map((a) => a.p.fq)).toEqual([
+      `type:(gemeente OR woonplaats OR wijk OR buurt) AND (${inTown} OR provincienaam:"${name}")`,
+      `type:(weg OR postcode OR adres) AND (${inTown})`,
+    ]);
+  });
+
+  test("'The Hague' is the city, not a street that carries the words", async () => {
+    const l = await runTest(locate(CALLER, "The Hague"), { route: answers(HAAG, [doc("weg", "Rotterdam The Hague 11, Rotterdam", "0599")]) });
+    expect(l.naam).toBe("'s-Gravenhage, 's-Gravenhage, Zuid-Holland");
+    expect(l.benadering).toBeUndefined();
+  });
+
+  test("an address in 'The Hague' filters on Den Haag", () => {
+    expect(attemptsFor("Spui 70, The Hague")[0]?.p.fq).toContain('woonplaatsnaam:"Den Haag"');
+  });
+
+  test.each<[string, string]>([
+    ["Markt Den Bosch", "Markt, 's-Hertogenbosch"],
+    ["1e Jan Steenstraat Amsterdam", "Eerste Jan Steenstraat, Amsterdam"],
+    ["2e Jan Steenstraat Amsterdam", "Tweede Jan Steenstraat, Amsterdam"],
+    ["3e Oosterparkstraat Amsterdam", "Derde Oosterparkstraat, Amsterdam"],
+  ])("a street: %s", async (input, name) => {
+    const town = [doc("woonplaats", "Amsterdam, Amsterdam, Noord-Holland", "0363")];
+    const l = await runTest(locate(CALLER, input), { route: answers(town, [doc("weg", name, "0363")]) });
+    expect(l.naam).toBe(name);
+    expect(l.benadering).toBeUndefined();
+  });
+
+  test("a type word alone asks no street, and a look-alike street does not answer for the gemeente", async () => {
+    const l = await runTest(locate(CALLER, "gemeente Den Haag"), { route: answers(HAAG, [doc("weg", "Gravenhagestraat, Den Helder", "0400")]) });
+    expect(l.naam).toBe("'s-Gravenhage, 's-Gravenhage, Zuid-Holland");
+  });
+
+  test("a street named after a type word is still found", async () => {
+    const l = await runTest(locate(CALLER, "Plaats Den Haag"), { route: answers(HAAG, [doc("weg", "Plaats, 's-Gravenhage", "0518")]) });
+    expect(l.naam).toBe("Plaats, 's-Gravenhage");
+  });
+});
+
+describe("locate: one word must be a word of the name", () => {
+  test.each<[string, string]>([
+    ["Hout", "Houten, Houten, Utrecht"],
+    ["gemeente Hout", "Gemeente Houten"],
+  ])("%s is not quietly %s", async (input, name) => {
+    const l = await runTest(locate(CALLER, input), { route: answers([doc("woonplaats", name, "0321")]) });
+    expect(l.benadering).toBe(true);
+  });
+
+  test.each<[string, string]>([
+    ["Michielsgestel", "Sint-Michielsgestel, Sint-Michielsgestel, Noord-Brabant"],
+    ["Alphen a/d Rijn", "Alphen aan den Rijn, Alphen aan den Rijn, Zuid-Holland"],
+    ["Kalverstr. Amsterdam", "Kalverstraat, Amsterdam"],
+  ])("a whole word, or a prefix among more words: %s", async (input, name) => {
+    const l = await runTest(locate(CALLER, input), { route: answers([doc("woonplaats", name, "0344")]) });
+    expect(l.benadering).toBeUndefined();
+  });
+});
+
+describe("locate: an address for a question without huisnummer", () => {
+  const METRO = doc("adres", "Metrostation Centraal Station, Amsterdam", "0363");
+
+  test("is approximate, though its name holds every word", async () => {
+    const l = await runTest(locate(CALLER, "Centraal Station Amsterdam"), { route: answers([], [METRO]) });
+    expect(l).toMatchObject({ type: "adres", benadering: true });
+  });
+
+  test("a weg is not", async () => {
+    const l = await runTest(locate(CALLER, "Coolsingel Rotterdam"), { route: answers([], [doc("weg", "Coolsingel, Rotterdam", "0599")]) });
+    expect(l.benadering).toBeUndefined();
   });
 });

@@ -66,3 +66,22 @@ describe("ndw_matrix_signs: url", () => {
     expect(none.url).toBe("https://docs.ndw.nu/producten/msi/");
   });
 });
+
+describe("ndw_matrix_signs: why there is nothing", () => {
+  test("blank signs and no signs read differently", async () => {
+    const blank = await runDriven(callE("ndw_matrix_signs", { wegnummer: "A12" }), { route: route() });
+    expect(String(blank.let)).toBe("2 gantries here, all blank (ookLeeg lists them).");
+    const none = await runDriven(callE("ndw_matrix_signs", { wegnummer: "A99" }), { route: route() });
+    expect(String(none.let)).toBe("No matrix signs here: check the road, km range and rijbaan.");
+    const shown = await runDriven(callE("ndw_matrix_signs", { wegnummer: "A13" }), { route: route() });
+    expect(shown.let).toBeUndefined();
+  });
+});
+
+describe("ndw_matrix_signs: one blank gantry", () => {
+  test("is singular", async () => {
+    const xml = `<x>${sign("a", 1, 50.1, "<blank/>")}</x>`;
+    const r = await runDriven(callE("ndw_matrix_signs", { wegnummer: "A2" }), { route: route(xml) });
+    expect(String(r.let)).toBe("1 gantry here, blank (ookLeeg lists it).");
+  });
+});

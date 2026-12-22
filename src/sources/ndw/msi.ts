@@ -10,7 +10,7 @@ import { amsterdamIso } from "../../lib/dates.ts";
 import { roadKey } from "../../lib/roads.ts";
 import { attr, elements, firstElement, firstText } from "../../lib/xml-scan.ts";
 import { feedXml, SOURCE } from "./feed.ts";
-import { isoMs } from "./traffic.ts";
+import { isoMs } from "./datex.ts";
 
 export interface Gantry {
   weg: string;
@@ -116,11 +116,20 @@ function wanted(i: MsiInput, key: string): (g: Gantry) => boolean {
   return (g) => roadKey(g.weg) === key && g.km >= lo && g.km <= hi && (i.rijbaan === undefined || g.rijbaan === i.rijbaan) && (i.ookLeeg || g.banen.some((b) => b !== ""));
 }
 
+/** No rows: blank signs at that place, or no signs there at all. */
+function emptyNote(all: readonly Gantry[], i: MsiInput, key: string): { let?: string[] } {
+  const blank = i.ookLeeg ? 0 : all.filter(wanted({ ...i, ookLeeg: true }, key)).length;
+  const found = blank === 1 ? "1 gantry here, blank (ookLeeg lists it)." : `${blank} gantries here, all blank (ookLeeg lists them).`;
+  if (blank > 0) return { let: [found] };
+  return { let: ["No matrix signs here: check the road, km range and rijbaan."] };
+}
+
 /** The NDW docs page of the product (checked 2026-12-20). */
 export const MSI_URL = "https://docs.ndw.nu/producten/msi/";
 
 export const matrixSigns = Effect.fn("ndw.matrixSigns")(function* (i: MsiInput) {
   const all = yield* snapshot();
-  const hits = all.filter(wanted(i, roadKey(i.wegnummer)));
-  return { aantal: hits.length, portalen: hits.slice(0, i.limit), bron: "NDW Matrixsignaalinformatie", url: MSI_URL };
+  const key = roadKey(i.wegnummer);
+  const hits = all.filter(wanted(i, key));
+  return { aantal: hits.length, portalen: hits.slice(0, i.limit), ...(hits.length > 0 ? {} : emptyNote(all, i, key)), bron: "NDW Matrixsignaalinformatie", url: MSI_URL };
 });

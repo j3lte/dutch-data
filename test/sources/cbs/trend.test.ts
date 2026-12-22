@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { addTrend, parsePeriod, trendSpec, withTrend, type TrendSpec } from "../../../src/sources/cbs/trend.ts";
+import { addTrend, parsePeriod, trendSpec, dropPrevious, withTrend, type TrendSpec } from "../../../src/sources/cbs/trend.ts";
 import type { Dim, Measure, Meta, Query, Result, Row } from "../../../src/sources/cbs/types.ts";
 
 describe("parsePeriod", () => {
@@ -230,12 +230,19 @@ describe("trendSpec: only on one numeric measure over a varying time dimension",
   });
 });
 
+describe("dropPrevious", () => {
+  test("the previous period and value leave the rows, the change stays", () => {
+    const r = dropPrevious(withTrend(query([COUNT]), result({ Geslacht: "x" }, TWO_YEARS.map((x) => ({ ...x })))));
+    expect(r.rijen[1]).toEqual({ RegioS: "NL01", Perioden: "2025JJ00", bevolking: 12, verschil: 2, verschil_pct: 20 });
+  });
+});
+
 describe("withTrend", () => {
   test("adds the columns and describes the computed ones in kolommen", () => {
     const r = withTrend(query([COUNT]), result({ Geslacht: "x" }, TWO_YEARS.map((x) => ({ ...x }))));
     expect(r.rijen[1]).toEqual({ RegioS: "NL01", Perioden: "2025JJ00", bevolking: 12, vorige_periode: "2024JJ00", vorige_waarde: 10, verschil: 2, verschil_pct: 20 });
-    expect(r.kolommen.verschil).toEqual({ id: "berekend", titel: "bevolking min vorige_waarde (vorige periode van dezelfde reeks)", eenheid: "aantal" });
-    expect(r.kolommen.verschil_pct).toEqual({ id: "berekend", titel: "verschil in % van |vorige_waarde|", eenheid: "%" });
+    expect(r.kolommen.verschil).toEqual({ id: "berekend", titel: "bevolking min die van de vorige periode in deze rijen (zelfde reeks)", eenheid: "aantal" });
+    expect(r.kolommen.verschil_pct).toEqual({ id: "berekend", titel: "verschil in % van de vorige |waarde|", eenheid: "%" });
   });
   test("leaves an inert result untouched", () => {
     const r = result({ Geslacht: "x" }, TWO_YEARS.map((x) => ({ ...x })));

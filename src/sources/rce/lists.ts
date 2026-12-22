@@ -25,6 +25,8 @@ function namesOf(rows: readonly Row[]): string[] {
 const whereIs = Effect.fn("rce.whereIs")(function* (input: string): Effect.fn.Return<string | undefined, never, RceServices> {
   const found = Effect.gen(function* () {
     const at = yield* locate(PDOK_CALLER, input);
+    // a look-alike would point to the wrong gemeente
+    if (at.benadering) return undefined;
     const [area] = yield* reverseAt(PDOK_CALLER, at, ["gemeente"], { distance: 0, rows: 1, fl: "gemeentenaam" });
     const gemeente = area?.gemeentenaam;
     return typeof gemeente === "string" ? `PDOK finds "${at.naam}" in gemeente ${gemeente}: give gemeente="${gemeente}" (that is the whole gemeente).` : undefined;

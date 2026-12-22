@@ -15,7 +15,7 @@ import { inNetherlands, parsePoint, wgs84ToRd } from "../../lib/rd.ts";
 import { placeAlias } from "../../lib/text.ts";
 import { xmlToText } from "../../lib/xml-text.ts";
 import { cqlQuote as q, fetchKoopSru, KOOP_SRU_THROTTLE, koopSruUrl, numberOfRecords, parseFacets } from "../shared/koop-sru.ts";
-import { locate, type Loc } from "../shared/pdok.ts";
+import { locate, type Loc, placeUsed } from "../shared/pdok.ts";
 import { bladClause, buildCql, GROUP_INDEX, isPersonRecord, isPersonRubriek, streetOf, type Filters, type Geo } from "./cql.ts";
 import { PDOK_CALLER, SOURCE, SRU_CALLER, SRU_HINT } from "./notes.ts";
 import { parseRecords, toRow, type Detail, type Row } from "./records.ts";
@@ -89,13 +89,20 @@ const termList = Effect.fn("bekendmakingen.termList")(function* (key: string, cq
   return yield* cache.cached({ source: SOURCE, key: `t:${key}`, ttlSeconds: TTL.terms, valid: (v) => keepEmpty || v.length > 0 }, fetch);
 });
 
-const GEMEENTE_PREFIX = /^gemeente\s+/i;
+const BODY_PREFIX = /^(gemeente|provincie)\s+/i;
 /** The index splits words at an apostrophe: "'s-Gravenhage" is found by "Gravenhage". */
 const LEADING_S = /^(?:['’‘`]?s)-/i;
 
-/** The name to look for: alias applied ("Den Haag" is published as 's-Gravenhage), no "Gemeente " in front. */
+/** The name to look for: alias applied ("Den Haag" is published as 's-Gravenhage), no "Gemeente " or "Provincie " in front. */
 export function creatorName(input: string): string {
-  return placeAlias(input) ?? input.trim().replace(GEMEENTE_PREFIX, "");
+  // the prefix first: "gemeente Den Haag" must reach the alias, not the small creator "Den Haag"
+  const bare = input.trim().replace(BODY_PREFIX, "");
+  return placeAlias(bare) ?? bare;
+}
+
+/** "gemeente Utrecht" says which of the two bodies: its organisatietype, or undefined. */
+export function prefixType(input: string): string | undefined {
+  return input.trim().match(BODY_PREFIX)?.[1]?.toLowerCase();
 }
 
 /** The published name for a wanted one: the exact (case-insensitive) one, else the only candidate, else the candidates (none, or several). */
@@ -156,10 +163,17 @@ function isCoordinate(bij: string): boolean {
   return p !== undefined && inNetherlands(p);
 }
 
-export const locateBij = Effect.fn("bekendmakingen.locateBij")(function* (bij: string, straalM: number): BmFn<{ geo: Geo; rd: Rd }> {
+export interface Bij {
+  geo: Geo;
+  rd: Rd;
+  /** The place used, as the answer names it. */
+  plaats: ReturnType<typeof placeUsed>;
+}
+
+export const locateBij = Effect.fn("bekendmakingen.locateBij")(function* (bij: string, straalM: number): BmFn<Bij> {
   const found = yield* locate(PDOK_CALLER, bij);
   const loc = isCoordinate(bij) ? { ...found, type: "coördinaat" } : found;
-  return yield* fromPure(() => geoFor(loc, straalM));
+  return { ...(yield* fromPure(() => geoFor(loc, straalM))), plaats: placeUsed(loc) };
 });
 
 /** The record of one id (metadata and manifestation URLs), null when the index has none. A miss is not stored: it may be indexed soon. */

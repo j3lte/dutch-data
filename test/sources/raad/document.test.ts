@@ -297,10 +297,39 @@ describe("raad_document: meeting", () => {
     expect((data.notes as string[]).join("\n")).toContain("speech recognition, no speaker names: not a quote of a named member.");
   });
 
-  test("all words must be in the same segment; none found says so", async () => {
-    const none = (await read({ id: IDS.meetingPutten, zoek: "rondweg zeppelin" })).data;
-    expect(none.fragmenten).toEqual([]);
-    expect((none.notes as string[]).join("\n")).toContain("No moment in the transcripts");
+  const spoken = (texts: string[], second: string[] = []) =>
+    edited("entity-meeting-recording.json", (e) => {
+      const rec = (e.recordings as Obj[])[0]!;
+      const segments = (list: string[]) => list.map((text, i) => ({ start_seconds: i * 60, text }));
+      e.recordings = [{ ...rec, segments: segments(texts) }, { ...rec, id: "recording:second", segments: segments(second) }];
+    });
+  const moments = async (zoek: string, route: ReturnType<typeof edited>) => {
+    const { data } = await read({ id: IDS.meetingPutten, zoek }, route);
+    return { starts: (data.fragmenten as { start: string }[]).map((f) => f.start), notes: (data.notes as string[]).join("\n"), data };
+  };
+
+  test("the words may be spread over neighbouring segments: the moment starts where the first one is said", async () => {
+    const route = spoken(["Opening.", "Over de rondweg nu.", "Even tussendoor.", "Daar horen geluidsschermen bij.", "Sluiting."]);
+    const r = await moments("geluidsschermen rondweg", route);
+    expect(r.starts).toEqual(["0:01:00"]);
+    expect((r.data.fragmenten as { tekst: string }[])[0]?.tekst).toContain("geluidsschermen");
+    expect(r.notes).not.toContain("any of");
+  });
+
+  test("words far apart, or in two recordings, are not one moment: then any word, with a note", async () => {
+    const far = spoken(["De rondweg.", "a", "b", "De geluidsschermen."]);
+    const two = spoken(["a", "De rondweg."], ["De geluidsschermen."]);
+    for (const route of [far, two]) {
+      const r = await moments("rondweg geluidsschermen", route);
+      expect(r.starts).toHaveLength(2);
+      expect(r.notes).toContain("No moment holds all words: these hold any of them.");
+    }
+  });
+
+  test("no word said at all says so", async () => {
+    const r = await moments("zeppelin luchtschip", spoken(["De rondweg."]));
+    expect(r.starts).toEqual([]);
+    expect(r.notes).toContain("No moment in the transcripts holds any of these words");
   });
 
   test("a meeting without transcript text says so", async () => {

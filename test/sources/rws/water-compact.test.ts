@@ -177,6 +177,31 @@ describe("compact cache entries", () => {
     expect(forecast.map((r) => r.ttlMs)).toEqual([600_000]);
   });
 
+  test("a period that ended under 48 hours ago still gets late measurements: 10 minutes, then 30 days", async () => {
+    const NOW = Date.parse("2024-05-15T10:00:00Z");
+    const rows = await runTest(
+      drive(
+        Effect.gen(function* () {
+          yield* TestClock.setTime(NOW);
+          yield* callE({ locatie: "hoekvanholland", van: "2024-05-13", tot: "2024-05-14" });
+          yield* callE({ locatie: "hoekvanholland", van: "2024-05-11", tot: "2024-05-12" });
+          return yield* storedRows;
+        }),
+      ),
+      { clock: "test", route: singleRoute },
+    );
+    expect(rows.find((r) => r.key.includes("2024-05-13"))?.ttlMs).toBe(600_000);
+    expect(rows.find((r) => r.key.includes("2024-05-11"))?.ttlMs).toBe(30 * DAY);
+  });
+
+  test("tot is exclusive; the default period keeps the point at this moment", async () => {
+    const times = (r: Obj): string[] => ((r.series as Obj[])[0]?.punten as { tijd: string }[]).map((p) => p.tijd);
+    const day = await runTest(drive(callE({ locatie: "hoekvanholland", van: "2024-02-09", tot: "2024-02-10" })), { clock: "test", route: singleRoute });
+    expect(times(day).at(-1)).toBe("2024-02-09T23:50:00+01:00");
+    const last = await runTest(drive(Effect.andThen(TestClock.setTime(Date.parse("2024-05-15T10:00:00Z")), callE({ locatie: "hoekvanholland" }))), { clock: "test", route: singleRoute });
+    expect(times(last).at(-1)).toBe("2024-05-15T12:00:00+02:00");
+  });
+
   test("the past entry still answers after 11 minutes, the one ending now does not", async () => {
     const [afterPast, afterOpen] = await runTest(
       drive(

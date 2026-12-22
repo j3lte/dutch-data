@@ -93,11 +93,14 @@ flags.) Then read the file with `jq` or `head`. The first run downloads the feed
   when the secondary point lies on one (a jam onto a junction). `van`/`tot` are VILD point names (junctions, exits;
   no hectometre posts: for those use `rws_road` with the road and a km), `vertragingMin` the delay in minutes,
   `fileKm` the queue length, `sinds` the start (local time). Sorted by delay, then queue, then newest; with `bij` by
-  distance (`afstandKm`). `aantal` counts after filters, `totaalLandelijk` every situation in the feed.
+  distance (`afstandKm`). `aantal` counts after filters, `totaalLandelijk` every situation in the
+  feed, of all soorten (not only the asked one). With `soort: file` and no jam, a `let` note counts the roadworks and
+  accidents there that report slow or stationary traffic without a delay or queue length.
 - `totalen` (always there) sums every situation left after the filters, also the ones `limit` cuts off: answer "how
   many km of jam" from it, never by adding up the rows. `perSoort` counts per soort, `fileKmTotaal` and
   `vertragingMinTotaal` add up queue km and delay minutes, `langsteFile` is the longest queue (`weg`, `van`, `tot`,
-  `km`, jams only). `onbekend` counts jams (soort `file`) without a queue length or delay: they are left out of the
+  `km`, jams only). `ongevalMetFile` (when any) counts accidents that are in `perSoort.file`, so `soort: ongeval`
+  lists `perSoort.ongeval` + `ongevalMetFile`. `onbekend` counts jams (soort `file`) without a queue length or delay: they are left out of the
   sums, so a sum is a lower bound (a `let` note says "ondergrens"). Often most jams have neither, outside rush hour:
   then report the number of jams, not only the km. Queue km on an accident or roadworks counts in the sums. Delay minutes added up over jams on different roads are a rough
   measure, not anyone's travel time. Snapshot only: NDW keeps no history, so no "filezwaarte" over a day.
@@ -116,20 +119,26 @@ flags.) Then read the file with `jq` or `head`. The first run downloads the feed
   guarding a stop or works). `oorzaak` is the cause text, or the cause code in Dutch.
 - `richting` is the AlertC direction along the location table (`positive`/`negative`), not a compass direction:
   read the direction from `van` → `tot`.
-- `soort`: `file` = stationary or slow traffic; `ongeval` = accident; `werk` = roadworks active now; `evenement` =
+- `soort`: `file` = stationary or slow traffic with a delay or queue length, or without roadworks. Inside
+  roadworks, traffic without either counts only when its record is under 24 hours old; else it stays `werk`, with the
+  traffic in `wat`. `ongeval` = accident (an accident with a jam with a delay or queue length, or a fresh one, has
+  soort `file`, `Accident` in `wat`, and is listed for both); `werk` = roadworks active now; `evenement` =
   a public event; everything else (broken-down vehicle, arrow truck, hard shoulder in use, bridge swing) is `overig`.
   `evenement` and `overig` only show with `alles`.
 - `ndw_matrix_signs`: one row per gantry (`weg`, `rijbaan`, `km`), `banen` left to right: `80` = speed limit (red
   ring), `90 advies` = advised speed, `X` = lane closed, `naar links`/`naar rechts` = merge, `open`, `einde` (end of
   restrictions), `""` = blank; ` (knippert)` = flashing lights. `rijbaan` `L`/`R` is the main carriageway (R = km
   rising); lower-case letters are parallel carriageways and ramps. Gantries that show nothing are left out unless
-  `ookLeeg`; `sinds` is when the display last changed.
+  `ookLeeg`; `sinds` is when the display last changed. With 0 rows a `let` note says whether the gantries there are blank or
+  there are none.
 - `ndw_bridge_openings`: per bridge (RIS index code `ris`) the next 5 openings; `nuOpen` = an opening is in
-  progress (certain, no end time, started less than 2 hours ago). `naamBron` says where the name comes from:
+  progress (certain, started, and its end still ahead; without an end time only when it started less than 2 hours ago). `naamBron` says where the name comes from:
   `FIS (nearest, <m> m)` = the nearest FIS bridge within 150 m, `VILD` = the AlertC point's name, null = unnamed.
 
 ## Gotchas
 
+- With `bij` the answer names the place used; `benadering: true` means the name differs from the question (an unknown
+  street can resolve to its town): check it before you report.
 - The road comes from the AlertC code through VILD, not from the feed: near junctions it can be the crossing road.
   A code VILD doesn't know gives `weg: null` (the row stays, with lat/lon); a `let` note says how many.
 - DRIP texts (the roadside route panels) are not in this source: NDW publishes most of them as images.

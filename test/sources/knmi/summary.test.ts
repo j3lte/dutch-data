@@ -30,6 +30,7 @@ function run(per: Per, van: string, tot: string, f: (d: string) => Day | undefin
   return { st, ...stationRows(260, st, ctx) };
 }
 
+const TEMP: Day = { TG: 10, TN: 5, TX: 15 };
 const FULL: Day = { TG: 100, TN: 50, TX: 150, RH: 20, SQ: 10, SP: 50, FG: 40, FHX: 80, FXX: 120 };
 
 describe("summary stats (table-driven)", () => {
@@ -77,14 +78,14 @@ describe("summary stats (table-driven)", () => {
 
 describe("buckets", () => {
   test("jaar and periode", () => {
-    const y = run("jaar", "2024-11-01", "2025-02-28", () => ({ TG: 10 }), ["temperatuur"]);
+    const y = run("jaar", "2024-11-01", "2025-02-28", () => TEMP, ["temperatuur"]);
     expect(y.rows.map((r) => [r.periode, r.compleet])).toEqual([["2024", false], ["2025", false]]);
-    const p = run("periode", "2025-01-01", "2025-01-31", () => ({ TG: 10 }), ["temperatuur"]);
+    const p = run("periode", "2025-01-01", "2025-01-31", () => TEMP, ["temperatuur"]);
     expect(p.rows.map((r) => [r.periode, r.compleet])).toEqual([["2025-01-01/2025-01-31", true]]);
   });
 
   test("seizoen: December belongs to the next winter across years, edge buckets are incomplete", () => {
-    const r = run("seizoen", "2024-11-15", "2025-12-31", () => ({ TG: 10 }), ["temperatuur"]);
+    const r = run("seizoen", "2024-11-15", "2025-12-31", () => TEMP, ["temperatuur"]);
     expect(r.rows.map((x) => [x.periode, x.compleet])).toEqual([
       ["herfst 2024", false],
       ["winter 2024/25", true],
@@ -100,10 +101,10 @@ describe("buckets", () => {
     expect(extentOf("seizoen", "2000-02", { van: "1999-12-01", tot: "2000-02-29" })).toMatchObject({ label: "winter 1999/00", van: "1999-12-01", tot: "2000-02-29" });
   });
 
-  test("kalendermaand: the incomplete month is left out; means and day counts averaged per year, extremes over all years", () => {
+  test("kalendermaand: the incomplete month is left out of means and day counts, which are averaged per year, extremes over all years", () => {
     const f = (d: string): Day | undefined => {
       const y = Number(d.slice(0, 4));
-      if (y === 2025 && d === "2025-01-10") return { TG: null, TX: 40 }; // one missing TG day in 2025
+      if (y === 2025 && d === "2025-01-10") return { TG: null, TN: -10, TX: 40 }; // one missing TG day in 2025
       const base = y === 2023 ? 0 : y === 2024 ? 100 : 500;
       return { TG: base, TN: -10, TX: d === "2024-01-15" ? 120 : 20, RH: 20 };
     };
@@ -115,7 +116,7 @@ describe("buckets", () => {
   });
 
   test("kalendermaand sorted 01..12, compleet when every occurrence is complete", () => {
-    const r = run("kalendermaand", "2024-01-01", "2025-12-31", () => ({ TG: 10 }), ["temperatuur"]);
+    const r = run("kalendermaand", "2024-01-01", "2025-12-31", () => TEMP, ["temperatuur"]);
     expect(r.rows.map((x) => x.periode)).toEqual(["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"]);
     expect(r.rows.every((x) => x.compleet === true && x.jaren === 2)).toBe(true);
   });
@@ -132,12 +133,12 @@ describe("buckets", () => {
 
 describe("clamping and missing days", () => {
   test("ontbrekend counts calendar days up to the end only; the month is incomplete", () => {
-    const r = run("maand", "2025-12-01", "2025-12-31", (d) => (d === "2025-12-04" ? { TG: null } : d <= "2025-12-10" ? { TG: 10 } : undefined), ["temperatuur"], { van: "2025-12-01", tot: "2025-12-10" });
+    const r = run("maand", "2025-12-01", "2025-12-31", (d) => (d === "2025-12-04" ? { ...TEMP, TG: null } : d <= "2025-12-10" ? TEMP : undefined), ["temperatuur"], { van: "2025-12-01", tot: "2025-12-10" });
     expect(r.rows[0]).toMatchObject({ tgOntbrekend: 1, compleet: false });
   });
 
   test("a month inside the clamped period without a gap is complete only when it reaches its last day", () => {
-    const r = run("maand", "2025-11-01", "2025-12-10", () => ({ TG: 10 }), ["temperatuur"]);
+    const r = run("maand", "2025-11-01", "2025-12-10", () => TEMP, ["temperatuur"]);
     expect(r.rows.map((x) => [x.periode, x.compleet])).toEqual([["2025-11", true], ["2025-12", false]]);
   });
 
@@ -170,6 +171,9 @@ describe("helpers", () => {
     const p = { van: "1960-01-01", tot: "2000-12-31" };
     expect(bestCandidate([st(1, 1990, null), st(2, 1950, 2005), st(3, 1950, 2005)], p)?.station.code).toBe(2);
     expect(bestCandidate([st(1, 1950, null), st(2, 1950, null)], p)?.station.code).toBe(1);
+    // from 90 % of the years on, the nearer station is enough
+    expect(bestCandidate([st(1, 1964, null), st(2, 1950, null)], p)?.station.code).toBe(1);
+    expect(bestCandidate([st(1, 1965, null), st(2, 1950, null)], p)?.station.code).toBe(2);
     expect(bestCandidate([], p)).toBeUndefined();
   });
 });
@@ -183,18 +187,18 @@ function summary(input: Record<string, unknown>, cell?: Cell) {
 }
 
 describe("knmi_summary tool", () => {
-  test("output shape: monthly values of one year, one request per chunk with only the codes needed, documented example decodes", async () => {
+  test("output shape: monthly values of one year, one request per chunk with the codes of every group, documented example decodes", async () => {
     const r = await summary({ stations: ["260", "De Bilt"], van: "2025", per: "maand" });
     expect(r.per).toBe("maand");
     expect(r.stations).toEqual([{ code: 260, naam: "De Bilt", dekking: 1 }]);
     expect(rows(r)).toHaveLength(12);
     expect(rows(r)[0]).toMatchObject({ station: 260, periode: "2025-01", compleet: true });
     expect(new Set(rows(r).map((x) => Object.keys(x).join()))).toHaveLength(1);
-    expect(dataCalls().map((c) => c.url)).toEqual([`${DAILY}?stns=260&vars=TG:TN:TX:RH:SQ:SP&start=20250101&end=20251231`]);
+    expect(dataCalls().map((c) => c.url)).toEqual([`${DAILY}?stns=260&vars=TG:TN:TX:RH:SQ:SP:FG:FHX:FXX&start=20250101&end=20251231`]);
     expect(r.eenheden).toMatchObject({ temperatuur: "°C", neerslag: "mm", zon: "h (sq), % (sp)" });
     expect((r.eenheden as Record<string, string>).dagen).toContain("zomerseDagen TX ≥ 25 °C");
     expect((r.eenheden as Record<string, string>).dagen).toContain("zeerNatteDagen RH ≥ 10 mm");
-    expect((r.bron as string[])).toEqual([`${DAILY}?stns=260&vars=TG:TN:TX:RH:SQ:SP&start=20250101&end=20251231`]);
+    expect((r.bron as string[])).toEqual([`${DAILY}?stns=260&vars=TG:TN:TX:RH:SQ:SP:FG:FHX:FXX&start=20250101&end=20251231`]);
     expect(notes(r)).toContain("decade chunks");
     expect(notes(r)).toContain("not homogenised");
     expect(notes(r)).toContain("https://www.knmi.nl/nederland-nu/klimatologie/daggegevens");
@@ -203,7 +207,7 @@ describe("knmi_summary tool", () => {
 
   test("groups pick the codes; no rain note without neerslag", async () => {
     const r = await summary({ stations: ["260"], van: "2025-12", variabelen: ["wind"], per: "periode" });
-    expect(dataCalls()[0]?.url).toContain("vars=FG:FHX:FXX");
+    expect(dataCalls()[0]?.url).toContain("vars=TG:TN:TX:RH:SQ:SP:FG:FHX:FXX");
     expect(rows(r)).toHaveLength(1);
     expect(rows(r)[0]).toMatchObject({ periode: "2025-12-01/2025-12-31", compleet: true });
     expect(notes(r)).not.toContain("knmi_rain has the");
@@ -219,9 +223,28 @@ describe("knmi_summary tool", () => {
     const r = await summary({ stations: ["260"], van: "2026-12-20", per: "periode" });
     expect(rows(r)).toEqual([]);
     expect(r.stations).toEqual([{ code: 260, naam: "De Bilt", dekking: 0 }]);
-    expect(r.bron).toEqual([`${DAILY}?stns=260&vars=TG:TN:TX:RH:SQ:SP&start=20261220&end=20261220`]);
+    expect(r.bron).toEqual([`${DAILY}?stns=260&vars=TG:TN:TX:RH:SQ:SP:FG:FHX:FXX&start=20261220&end=20261220`]);
     expect(dataCalls()).toHaveLength(0);
     expect(notes(r)).toContain("data tot 2026-12-19");
+  });
+
+  test("every choice of variabelen shares the same requests and shows its own values only", async () => {
+    // wind from 2025 on, everything else from 2024
+    const cell: Cell = (s, d, h, c) => (c === "RH" ? -1 : d < "2025" && c.startsWith("F") ? null : 100);
+    const out = await runDriven(
+      Effect.gen(function* () {
+        yield* callE("knmi_summary", { stations: ["260"], van: "2024", tot: "2025", per: "jaar" });
+        const before = dataCalls().length;
+        const temp = yield* callE("knmi_summary", { stations: ["260"], van: "2024", tot: "2025", per: "jaar", variabelen: ["temperatuur"] });
+        const wind = yield* callE("knmi_summary", { stations: ["260"], van: "2024", tot: "2025", per: "jaar", variabelen: ["wind"] });
+        return { before, after: dataCalls().length, temp, wind };
+      }),
+      { route: knmiRoute(cell) },
+    );
+    expect(out.after).toBe(out.before);
+    expect(notes(out.temp)).not.toContain("-1");
+    expect(rows(out.wind).map((x) => x.periode)).toEqual(["2025"]);
+    expect(notes(out.wind)).toContain("first data 2025-01-01");
   });
 
   test("trace -1 counts as 0 and says so", async () => {
@@ -377,6 +400,15 @@ describe("knmi_summary tool", () => {
     expect((r.stations as Record<string, unknown>[])[0]).toHaveProperty("afstandKm");
   });
 
+  test("bij: every nearer station passed over for its years is named", async () => {
+    const { pdok } = await import("../pdok/helpers.ts");
+    const r = await runDriven(callE("knmi_summary", { bij: "Dam 1, Amsterdam", van: "1930", tot: "2000", per: "periode", variabelen: ["temperatuur"] }), { route: (u, c) => pdok(u, c) ?? route(u, c) });
+    const chosen = (r.stations as { code: number; afstandKm: number }[])[0];
+    const note = (r.notities as string[]).find((n) => n.includes("less of the period")) ?? "";
+    expect(chosen).toBeDefined();
+    expect(note.match(/\(\d+(\.\d+)? km/g)).toHaveLength(2);
+  });
+
   test("description and size: says what it answers, not homogenised, from 1901", () => {
     const t = source.tools.find((x) => x.name === "knmi_summary");
     expect(t?.description).toContain("1901");
@@ -386,3 +418,139 @@ describe("knmi_summary tool", () => {
   });
 });
 void json;
+
+describe("completeness per group", () => {
+  // April 2023 has temperature only and April 2024 everything
+  const april = (d: string): Day | undefined => {
+    if (d.slice(5, 7) !== "04") return undefined;
+    return d < "2024" ? { TG: 80, TN: 40, TX: d === "2023-04-15" ? 255 : 120 } : FULL;
+  };
+  const over = { van: "2023-01-01", tot: "2024-12-31" };
+
+  test("a kalendermaand keeps a group's months when another group is missing, and says jaren per group", () => {
+    const out = run("kalendermaand", over.van, over.tot, april, ["temperatuur", "neerslag"], over);
+    expect(out.rows).toHaveLength(1);
+    expect(out.rows[0]).toMatchObject({ periode: "04", compleet: false, tgJaren: 2, rhJaren: 1, tgGem: 9, txMax: 25.5, txMaxDatum: "2023-04-15", rhSom: 60 });
+    expect(out.rows[0]).not.toHaveProperty("jaren");
+    expect(run("kalendermaand", over.van, over.tot, april, ["temperatuur"], over).rows[0]).toMatchObject({ jaren: 2, compleet: true, tgGem: 9 });
+  });
+
+  test("a kalendermaand without any complete month still has the extremes", () => {
+    const f = (d: string): Day | undefined => (d.slice(0, 7) !== "2024-04" || d === "2024-04-02" ? undefined : FULL);
+    const out = run("kalendermaand", over.van, over.tot, f, ["temperatuur"], over);
+    expect(out.rows[0]).toMatchObject({ periode: "04", jaren: 0, compleet: false, tgGem: null, txGem: null, vorstdagen: null, txMax: 15, txMaxDatum: "2024-04-01" });
+  });
+
+  test.each(["TN", "TX", "FHX", "FXX", "SP"] as const)("a month with a day without %s is not compleet", (code) => {
+    const r = run("maand", "2025-12-01", "2025-12-31", (d) => ({ ...FULL, [code]: d === "2025-12-10" ? null : FULL[code] }));
+    expect(r.rows[0]?.compleet).toBe(false);
+  });
+
+  test("gusts that were never measured do not make a month incomplete", () => {
+    const r = run("maand", "2025-12-01", "2025-12-31", () => ({ ...FULL, FHX: null, FXX: null }));
+    expect(r.rows[0]).toMatchObject({ compleet: true, fgGem: 4, fxxMax: null });
+    const calendar = run("kalendermaand", "2025-12-01", "2025-12-31", () => ({ ...FULL, FXX: null }), ["wind"]);
+    expect(calendar.rows[0]).toMatchObject({ compleet: true, jaren: 1 });
+  });
+
+  test("a gap in the gusts leaves the wind mean of that month in", () => {
+    const r = run("kalendermaand", "2025-12-01", "2025-12-31", (d) => ({ ...FULL, FXX: d === "2025-12-10" ? null : 120 }), ["wind"]);
+    expect(r.rows[0]).toMatchObject({ jaren: 1, compleet: false, fgGem: 4 });
+  });
+});
+
+describe("completeness per column", () => {
+  const over = { van: "2023-01-01", tot: "2024-12-31" };
+  // April 2023 lacks TN on one day, April 2024 lacks TX on one day
+  const april = (d: string): Day | undefined => {
+    if (d.slice(5, 7) !== "04") return undefined;
+    return { ...FULL, TG: d < "2024" ? 80 : 100, TN: d === "2023-04-10" ? null : d < "2024" ? 40 : 60, TX: d === "2024-04-10" ? null : d < "2024" ? 120 : 140 };
+  };
+
+  test("each mean and count takes the months complete for its own column", () => {
+    const out = run("kalendermaand", over.van, over.tot, april, ["temperatuur"], over);
+    expect(out.rows[0]).toMatchObject({ jaren: 2, compleet: false, tgGem: 9, tnGem: 6, txGem: 12, vorstdagen: 0, warmeDagen: 0 });
+    expect(out.fewer).toEqual(["TN", "TX"]);
+  });
+
+  test("sunshine percentage rests on its own months", () => {
+    const f = (d: string): Day | undefined => (d.slice(5, 7) !== "04" ? undefined : { ...FULL, SP: d === "2023-04-10" ? null : d < "2024" ? 10 : 70 });
+    const out = run("kalendermaand", over.van, over.tot, f, ["zon"], over);
+    expect(out.rows[0]).toMatchObject({ jaren: 2, spGem: 70 });
+    expect(out.fewer).toEqual(["SP"]);
+  });
+
+  test("a month with TN and TX but no TG is a row", () => {
+    const f = (): Day => ({ TN: 40, TX: 120 });
+    const month = run("maand", "2025-04-01", "2025-04-30", f, ["temperatuur"]);
+    expect(month.leftOut).toBe(0);
+    expect(month.rows[0]).toMatchObject({ compleet: false, tgGem: null, tnGem: 4, txMax: 12, tgOntbrekend: 30 });
+    expect(run("kalendermaand", "2025-04-01", "2025-04-30", f, ["temperatuur"]).rows[0]).toMatchObject({ jaren: 0, tnGem: 4, txGem: 12 });
+  });
+
+  test("a group with data and no complete month still counts when the years are compared", () => {
+    const f = (d: string): Day | undefined => (d.slice(5, 7) !== "04" ? undefined : { ...FULL, RH: d.endsWith("-10") ? null : 20 });
+    const out = run("kalendermaand", over.van, over.tot, f, ["temperatuur", "neerslag"], over);
+    expect(out.rows[0]).toMatchObject({ tgJaren: 2, rhJaren: 0 });
+  });
+
+  test("an unmeasured group that shows values decides compleet", () => {
+    const st = newState();
+    addChunk(st, parseKnmiCsv(csvOf("2025-01-01", "2025-01-31", (d) => ({ ...FULL, RH: d < "2025-01-20" ? 20 : null }))));
+    const ctx: Ctx = { per: "maand", groups: ["temperatuur", "neerslag"], period: { van: "2025-01-01", tot: "2025-01-31" }, measured: ["temperatuur"] };
+    expect(stationRows(260, st, ctx).rows[0]?.compleet).toBe(false);
+  });
+
+  test("a row that nothing in it explains names the column with missing days", () => {
+    const f = (d: string): Day => ({ ...FULL, FXX: d === "2025-12-10" ? null : 120 });
+    expect(run("maand", "2025-12-01", "2025-12-31", f, ["wind"]).gaps).toEqual({ columns: ["FXX"], periods: ["2025-12"] });
+    expect(run("kalendermaand", "2025-12-01", "2025-12-31", f, ["wind"]).gaps).toEqual({ columns: ["FXX"], periods: ["12"] });
+    // a gap in the main column shows as ...Ontbrekend
+    expect(run("maand", "2025-12-01", "2025-12-31", (d) => ({ ...FULL, FG: d === "2025-12-10" ? null : 40 }), ["wind"]).gaps).toBeUndefined();
+  });
+
+  test("dekking is rounded down: 1 only when nothing is missing", () => {
+    const out = run("jaar", "2025-01-01", "2025-12-31", (d) => (d === "2025-05-05" ? undefined : FULL), ["temperatuur"]);
+    expect(out.dekking).toBe(0.99);
+  });
+});
+
+describe("knmi_summary notes on completeness", () => {
+  test("name the columns that lack days and those that rest on other years", async () => {
+    const cell: Cell = (_s, d, _h, c) => (c === "FXX" && d === "2025-04-10" ? null : c === "TN" && d === "2025-04-10" ? null : 100);
+    const wind = await summary({ stations: ["260"], van: "2025-04", variabelen: ["wind"] }, cell);
+    expect(notes(wind)).toContain("station 260: compleet false where FXX lacks days (2025-04).");
+    const calendar = await summary({ stations: ["260"], van: "2024-04", tot: "2025-04", variabelen: ["temperatuur"], per: "kalendermaand" }, cell);
+    expect(notes(calendar)).toContain("station 260: TN rests on other years than jaren in some calendar months.");
+    expect(notes(calendar)).toContain("fewer years");
+  });
+});
+
+describe("gap notes", () => {
+  const gusts = (d: string): Day => ({ ...FULL, FXX: d.endsWith("-10") ? null : 120 });
+
+  test("a chosen group the station lacks does not hide the column that makes a row incomplete", () => {
+    const st = newState();
+    addChunk(st, parseKnmiCsv(csvOf("2025-01-01", "2025-01-31", (d) => ({ ...gusts(d), RH: null }))));
+    const ctx: Ctx = { per: "maand", groups: ["neerslag", "wind"], period: { van: "2025-01-01", tot: "2025-01-31" }, measured: ["wind"] };
+    expect(stationRows(260, st, ctx).gaps).toEqual({ columns: ["FXX"], periods: ["2025-01"] });
+  });
+
+  test("seasons stay in time order, calendar months in month order", () => {
+    const seasons = run("seizoen", "2023-12-01", "2024-11-30", gusts, ["wind"]).gaps?.periods;
+    expect(seasons).toEqual(["winter 2023/24", "lente 2024", "zomer 2024", "herfst 2024"]);
+    const months = run("kalendermaand", "2023-12-01", "2024-02-29", gusts, ["wind"]).gaps?.periods;
+    expect(months).toEqual(["01", "02", "12"]);
+  });
+
+  test("the same number of other months is named too", () => {
+    const f = (d: string): Day => ({ ...FULL, TG: d === "2023-04-05" ? null : 100, TN: d === "2024-04-05" ? null : 50 });
+    expect(run("kalendermaand", "2023-04-01", "2024-04-30", (d) => (d.slice(5, 7) === "04" ? f(d) : undefined), ["temperatuur"], { van: "2023-01-01", tot: "2024-12-31" }).fewer).toEqual(["TN", "TX"]);
+  });
+
+  test("every calendar month is named in the note", async () => {
+    const cell: Cell = (_s, d, _h, c) => (c === "TG" && d.endsWith("-10") ? null : 100);
+    const r = await summary({ stations: ["260"], van: "2024", variabelen: ["temperatuur"], per: "kalendermaand" }, cell);
+    expect(notes(r)).toContain("lacks days (01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12).");
+  });
+});

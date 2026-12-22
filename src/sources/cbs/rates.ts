@@ -11,7 +11,7 @@ import type { MetaError, MetaServices } from "./meta.ts";
 import { populationOf, type Population } from "./population.ts";
 import { isExpanded, planWithin, run } from "./query.ts";
 import { isGeo, isTime } from "./select.ts";
-import { withTrend } from "./trend.ts";
+import { dropPrevious, withTrend } from "./trend.ts";
 import type { Cell, Column, Measure, Query, Result, Row } from "./types.ts";
 import { addNote, codeOf, rankOn } from "./util.ts";
 
@@ -40,7 +40,8 @@ export function rateMeasure(ms: readonly Measure[]): Measure {
 
 /** A count: adds up over inhabitants and areas (the unit and title rules above). */
 export function isCount(m: Measure): boolean {
-  return m.type !== "String" && !!parseUnit(m.unit) && !NOT_COUNT_TITLE.test(m.title);
+  // the group too: 70072ned's "Type: Eenoudergezin" is an average only by its group
+  return m.type !== "String" && !m.relative && !!parseUnit(m.unit) && !NOT_COUNT_TITLE.test(m.title) && !NOT_COUNT_TITLE.test(m.group ?? "");
 }
 
 /** Refuse a measure that is not a count, with `hint` (the rule of the caller). */
@@ -281,7 +282,7 @@ export const rateQuery = Effect.fn("cbs.rateQuery")(function* (q: Query, t: Rate
   const out = ranked ? r : withTrend(q, r);
   yield* withRates(out, t.m, t, { minInhabitants: o.minInhabitants, ranked, population: agg?.population });
   if (!ranked && agg) yield* agg.markChanges(out);
-  if (!ranked) return out;
+  if (!ranked) return dropPrevious(out);
   const k = rankOn(out.rijen, "per1000", o);
   out.rijen = k.rows;
   return out;

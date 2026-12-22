@@ -9,8 +9,8 @@ import type { Upstream } from "../../core/http/upstream.ts";
 import { boundJson, textWindow, type Cut } from "../../lib/output.ts";
 import { findPassages, queryWords } from "../../lib/passages.ts";
 import { fetchEntity, type RaadError } from "./client.ts";
-import { shapeEntity, type AgendaItem, type Meta, type Shaped } from "./entity.ts";
-import { clock, hasAll, segmentWindow } from "./find.ts";
+import { shapeEntity, type AgendaItem, type Meta, type Segment, type Shaped } from "./entity.ts";
+import { allWordMoments, anyWordMoments, clock, excerpt, type Moment } from "./find.ts";
 import { BRON } from "./notes.ts";
 
 type Obj = Record<string, unknown>;
@@ -46,6 +46,8 @@ const NOTE_NO_VOTES = "No per-member votes are published for this motion (withdr
 const NOTE_NO_WORDS = "zoek holds no letters or digits: nothing was searched.";
 const NOTE_ZOEK_OFFSET = "zoek is not used together with offset: this is the text from offset on.";
 const NOTE_ONLY_TRANSCRIPT = "agenda and moties are left out when zoek searches the transcripts: call without zoek for them.";
+const NOTE_ANY_WORD = "No moment holds all words: these hold any of them.";
+const NOTE_NO_MOMENT = "No moment in the transcripts holds any of these words (case and accents are ignored).";
 const NOTE_VOTES = "voor/tegen only: abstention and absence are not distinguished.";
 
 function head(m: Meta): Obj {
@@ -113,7 +115,16 @@ function agendaOut(agenda: readonly AgendaItem[], notes: string[]): Obj[] {
   return agenda.slice(0, MAX_AGENDA).map((a) => ({ nr: a.nr, titel: a.titel, documenten: a.documenten.slice(0, MAX_DOCS_PER_ITEM) }));
 }
 
-/** Transcript segments that hold every word, each as a window around the match. */
+/** The moments with all words; without one, those with any word. */
+function momentsFor(segments: readonly Segment[], words: readonly string[], notes: string[]): Moment<Segment>[] {
+  const all = allWordMoments(segments, words);
+  if (all.length > 0) return all;
+  const any = anyWordMoments(segments, words);
+  notes.push(any.length > 0 ? NOTE_ANY_WORD : NOTE_NO_MOMENT);
+  return any;
+}
+
+/** Moments in the transcripts that hold the words, each as a window around a match. */
 function fragmenten(s: Extract<Shaped, { kind: "meeting" }>, zoek: string, notes: string[]): Obj {
   const words = queryWords(zoek);
   if (s.opnames.length === 0) {
@@ -124,12 +135,10 @@ function fragmenten(s: Extract<Shaped, { kind: "meeting" }>, zoek: string, notes
     notes.push(s.segments.length === 0 ? "The recordings of this meeting have no transcript." : NOTE_NO_WORDS);
     return {};
   }
-  const first = words[0] as string;
-  const hits = s.segments.filter((g) => hasAll(g.t, words));
-  if (hits.length === 0) notes.push("No moment in the transcripts contains all words (case and accents are ignored).");
+  const hits = momentsFor(s.segments, words, notes);
   if (hits.length > MAX_FRAGMENTEN) notes.push(`${hits.length} moments match: showing the first ${MAX_FRAGMENTEN}. Narrow zoek.`);
   notes.push(NOTE_ASR);
-  return { fragmenten: hits.slice(0, MAX_FRAGMENTEN).map((g) => ({ opname: g.opname, start: clock(g.s), seconden: Math.floor(g.s), tekst: segmentWindow(g.t, first) })) };
+  return { fragmenten: hits.slice(0, MAX_FRAGMENTEN).map(({ first: g, text, words: held }) => ({ opname: g.opname, start: clock(g.s), seconden: Math.floor(g.s), tekst: excerpt(text, held) })) };
 }
 
 function meetingPart(s: Extract<Shaped, { kind: "meeting" }>, i: DocumentInput): Part {

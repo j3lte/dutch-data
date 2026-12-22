@@ -26,6 +26,10 @@ describe("rateMeasure", () => {
     ["years", m("Leeftijd bij overlijden", "jaar")],
     ["an index base unit", m("Consumentenprijzen", "2015=100")],
     ["text", m("Gemeentenaam", "naam", "String")],
+    ["an average named by its group", { ...m("Type: Eenoudergezin", "1 000 euro"), group: "Inkomen › Gemiddeld gestandaardiseerd inkomen" }],
+    ["a median named by a parent group", { ...m("Particuliere huishoudens", "1 000 euro"), group: "Mediaan vermogen huishoudens › Type" }],
+    // 70072ned files some average incomes under an unrelated group: CBS marks them Relative
+    ["a measure CBS marks Relative", { ...m("Type: Paar, zonder kind", "1 000 euro"), group: "Onderwijs › Naar schoolregio", relative: true }],
   ])("refuses %s, naming the rule", (_n, x) => {
     const e = (() => {
       try {
@@ -43,6 +47,7 @@ describe("rateMeasure", () => {
     ["hectares", m("Oppervlakte land", "ha")],
     ["no unit", m("Bedrijfsvestigingen")],
     ["money in millions", m("Uitgaven", "x mln euro")],
+    ["a count in a group", { ...m("Kinderen", "aantal"), group: "Bevolking › Personen per herkomst" }],
   ])("accepts %s", (_n, x) => {
     expect(rateMeasure([x])).toBe(x);
   });

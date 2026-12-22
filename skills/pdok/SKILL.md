@@ -118,8 +118,9 @@ Connect the server:
 - **Police units.** Which politie eenheid, district or team covers an address is `politie_address`; PDOK only gives
   gemeente, wijk and buurt.
 - **Not a counter.** `pdok_features` lists at most 100 items near one point. "How many panden before 1900 in
-  Utrecht?" is `overheid_query` on the BAG dataset (`count`, `group`), not a loop over this tool. `overheid_query`
-  counts pages of up to 10 000 features: a bigger area is cut there, so keep a count's `gebied` and filters narrow.
+  Utrecht?" is `overheid_query` on the BAG dataset with `gebied` and `count`, not a loop over this tool. It counts
+  after the boundary check when the scan is complete, else it gives only a lower bound, so keep `gebied` and filters
+  narrow. `group` with `gebied` is refused.
 - **Daily data.** BAG and BRK update daily; a brand-new address can be missing for a day or two.
 
 ## Direct API fallback

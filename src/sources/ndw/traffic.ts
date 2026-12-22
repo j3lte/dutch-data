@@ -9,9 +9,9 @@ import { inPoly, nearest } from "../../lib/geo.ts";
 import { officialProvince, PROVINCIES, type Provincie } from "../../lib/provinces.ts";
 import { roadKey } from "../../lib/roads.ts";
 import { firstText } from "../../lib/xml-scan.ts";
-import { type Area, locate, locateArea } from "../shared/pdok.ts";
+import { type Area, locate, locateArea, placeUsed } from "../shared/pdok.ts";
 import { type VildPoint, vildPoints } from "../shared/vild.ts";
-import { type Situation, type Soort, situations } from "./datex.ts";
+import { isoMs, type Situation, type Soort, situations } from "./datex.ts";
 import { feedXml, SOURCE } from "./feed.ts";
 import { type Groep, groups, ONBEKEND, type Totalen, totals } from "./totals.ts";
 
@@ -46,14 +46,16 @@ export interface TrafficRow {
   _start: number;
   /** a primary code VILD doesn't know */
   _onbekend: boolean;
+  /** has an Accident record, also when the soort is file */
+  _ongeval: boolean;
+  /** has an AbnormalTraffic record: slow or stationary traffic, also when the soort is not file */
+  _traag: boolean;
 }
 
 interface Snapshot {
   tijd: string | null;
   rows: TrafficRow[];
 }
-
-const FRACTION = /(\.\d{3})\d+/;
 
 /** DATEX causeType codes in Dutch; an unlisted code is shown as it is. */
 const CAUSE: Record<string, string> = {
@@ -71,13 +73,6 @@ const CAUSE: Record<string, string> = {
 function cause(s: Situation): string | null {
   if (s.oorzaakTekst !== null) return s.oorzaakTekst;
   return s.oorzaak === null ? null : (CAUSE[s.oorzaak] ?? s.oorzaak);
-}
-
-/** DATEX times carry up to 9 fraction digits; Date.parse wants at most 3. */
-export function isoMs(s: string | null): number | null {
-  if (s === null) return null;
-  const ms = Date.parse(s.replace(FRACTION, "$1"));
-  return Number.isFinite(ms) ? ms : null;
 }
 
 export function localIso(s: string | null): string | null {
@@ -98,15 +93,22 @@ export function codesOf(list: readonly Situation[]): number[] {
   return [...set];
 }
 
+/** An accident with a jam is one situation of soort file: wat still names the accident. */
+function what(s: Situation, accident: boolean): string[] {
+  const wat = s.details.length > 0 ? s.details : [...new Set(s.types)];
+  return accident && s.soort !== "ongeval" && !wat.includes("Accident") ? [...wat, "Accident"] : wat;
+}
+
 function toRow(s: Situation, vild: Map<number, VildPoint>): TrafficRow {
   const p = s.alertc.primair === null ? undefined : vild.get(s.alertc.primair);
   const q = s.alertc.secundair === null ? undefined : vild.get(s.alertc.secundair);
   const weg = p?.weg ?? null;
   const ook = q?.weg && q.weg !== weg ? { ookWeg: q.weg } : {};
+  const accident = s.types.includes("Accident");
   return {
     id: s.id,
     soort: s.soort,
-    wat: s.details.length > 0 ? s.details : [...new Set(s.types)],
+    wat: what(s, accident),
     ...(s.opmerking === null ? {} : { opmerking: s.opmerking }),
     weg,
     ...ook,
@@ -121,6 +123,8 @@ function toRow(s: Situation, vild: Map<number, VildPoint>): TrafficRow {
     lon: s.lon,
     _start: isoMs(s.start) ?? 0,
     _onbekend: s.alertc.primair !== null && p === undefined,
+    _ongeval: accident,
+    _traag: s.types.includes("AbnormalTraffic"),
   };
 }
 
@@ -137,7 +141,7 @@ const loadSnapshot = Effect.fn("ndw.trafficSnapshot")(function* () {
 });
 
 const snapshot = Effect.fn("ndw.traffic")(function* () {
-  return yield* (yield* Cache).cached({ source: SOURCE, key: "traffic:v1", ttlSeconds: 60, staleSeconds: 600 }, loadSnapshot());
+  return yield* (yield* Cache).cached({ source: SOURCE, key: "traffic:v3", ttlSeconds: 60, staleSeconds: 600 }, loadSnapshot());
 });
 
 export interface TrafficInput {
@@ -153,6 +157,12 @@ function onRoad(rows: TrafficRow[], wegnummer: string | undefined): TrafficRow[]
   if (wegnummer === undefined) return rows;
   const key = roadKey(wegnummer);
   return rows.filter((r) => (r.weg !== null && roadKey(r.weg) === key) || (r.ookWeg !== undefined && roadKey(r.ookWeg) === key));
+}
+
+/** ongeval also finds a file that has an accident. */
+function ofSoort(rows: TrafficRow[], soort: Filter): TrafficRow[] {
+  if (soort === "alles") return rows;
+  return rows.filter((r) => r.soort === soort || (soort === "ongeval" && r._ongeval));
 }
 
 const provinceArea = Effect.fn("ndw.provinceArea")(function* (p: Provincie) {
@@ -212,18 +222,26 @@ const grouped = Effect.fn("ndw.grouped")(function* (rows: TrafficRow[], i: Traff
 });
 
 const near = Effect.fn("ndw.near")(function* (rows: TrafficRow[], bij: string | undefined) {
-  if (bij === undefined) return rows;
+  if (bij === undefined) return { rows };
   const at = yield* locate(PDOK, bij);
-  return nearest(rows, at, NEAR_KM, (r) => r, (r, afstandKm): TrafficRow => ({ ...r, afstandKm }));
+  return { rows: nearest(rows, at, NEAR_KM, (r) => r, (r, afstandKm): TrafficRow => ({ ...r, afstandKm })), bij: placeUsed(at) };
 });
 
-function shown(r: TrafficRow): Omit<TrafficRow, "_start" | "_onbekend"> {
-  const { _start, _onbekend, ...rest } = r;
+function shown(r: TrafficRow): Omit<TrafficRow, "_start" | "_onbekend" | "_ongeval" | "_traag"> {
+  const { _start, _onbekend, _ongeval, _traag, ...rest } = r;
   return rest;
 }
 
-function notes(rows: readonly TrafficRow[], t: Totalen): { let?: string[] } {
-  const out: string[] = [];
+/** No jam is not "nothing reported": say what else in the same place reports slow traffic (`here`: every soort). */
+function noJam(here: readonly TrafficRow[]): string {
+  const n = here.filter((r) => r._traag && r.soort !== "file").length;
+  if (n === 0) return "No jams reported here now.";
+  const what = n === 1 ? "roadworks or accident here reports" : "roadworks or accidents here report";
+  return `No jams reported here now. ${n} ${what} slow or stationary traffic without a delay or queue length (soort alles).`;
+}
+
+function notes(rows: readonly TrafficRow[], t: Totalen, none: string | undefined): { let?: string[] } {
+  const out: string[] = none === undefined ? [] : [none];
   const n = rows.filter((r) => r._onbekend).length;
   if (n > 0) out.push(`${n} situation(s) have an AlertC code VILD doesn't know: weg and van are null there (lat/lon still given).`);
   const { fileKm, vertragingMin } = t.onbekend;
@@ -238,16 +256,18 @@ export const TRAFFIC_URL = "https://docs.ndw.nu/producten/situatieberichten-v3/a
 
 export const trafficNow = Effect.fn("ndw.trafficNow")(function* (i: TrafficInput) {
   const snap = yield* snapshot();
-  const typed = i.soort === "alles" ? snap.rows : snap.rows.filter((r) => r.soort === i.soort);
-  const inProv = yield* inProvince(onRoad(typed, i.wegnummer), i.provincie);
-  const rows = yield* near(inProv, i.bij);
+  const inProv = yield* inProvince(onRoad(snap.rows, i.wegnummer), i.provincie);
+  const { rows: here, bij } = yield* near(inProv, i.bij);
+  const rows = ofSoort(here, i.soort);
+  const none = i.soort === "file" && rows.length === 0 ? noJam(here) : undefined;
   const totalen = totals(rows);
   return {
+    ...(bij ? { bij } : {}),
     aantal: rows.length,
     totaalLandelijk: snap.rows.length,
     totalen,
     ...(yield* grouped(rows, i)),
-    ...notes(rows, totalen),
+    ...notes(rows, totalen, none),
     bron: `NDW actueel beeld, ${snap.tijd ?? "unknown time"}`,
     url: TRAFFIC_URL,
   };

@@ -70,9 +70,9 @@ export interface Source {
   name: string;
   homepage: string;
   /**
-   * The licence the source's data is published under, short ("CC0 1.0"); shown by dutch_data_sources so an answer can
-   * name it. State what the publisher states, with the page checked in a comment next to the value; a source whose
-   * datasets differ says so. `licenceUrl` is the licence text.
+   * The licence the source's data is published under, short ("CC0 1.0"); shown by dutch_data_sources with details, so
+   * an answer can name it. State what the publisher states, with the page checked in a comment next to the value; a
+   * source whose datasets differ says so. `licenceUrl` is the licence text.
    */
   licence?: string;
   licenceUrl?: string;

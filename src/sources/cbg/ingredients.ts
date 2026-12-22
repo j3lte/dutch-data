@@ -287,7 +287,9 @@ const AZO = [
   "ZONNEGEEL FCF (E 110)",
   "ZONNEGEEL FCF ALUMINIUMLAK (E 110)",
 ];
-const SOLVENT = "an extract made with ethanol: how much is left is not given";
+const SOLVENT = "an extract, tincture or pressed juice with ethanol or an unnamed solvent: how much is left is not given";
+/** Ethanol named; an oleoresin (a solvent extract); a pressed juice (often preserved with ethanol); or an extract, tincture or spagyric preparation whose name gives no solvent that is no alcohol. */
+const ETHANOL_OR_UNNAMED = /\bETHANOL(ISCH)?\b|\b(OLEORESIN|PERSSAP)\b|^(?!.*(?:\b(?:WATER|WATERIGE?|AQUOSUM|ETHYLACETAAT)\b|HEPTAAN)).*(?:EXTRACT|TINCTUUR|TINCTURA|\bSPAG\b)/i;
 
 export const INGREDIENTS: readonly Ingredient[] = [
   {
@@ -468,10 +470,11 @@ export const INGREDIENTS: readonly Ingredient[] = [
       "VALERIAANWORTEL, TINCTUUR (ETHANOL-WATER 58-42 v,v)(1 = 10-11)",
     ],
     unclear: [
-      [SOLVENT, ["ZOETHOUTWORTELEXTRACT", "TUCATINIB HEMI-ETHANOLAAT", "DARUNAVIRETHANOLAAT", "THYME EXTRACT (IN)", "EXTRACTUM FLUIDUM THYMI VULGARAE (IN)", "SACCHAROMYCETIS VIVI EXTRACTUM"]],
+      ["a solvate that holds ethanol in its crystals: how much is not given", ["TUCATINIB HEMI-ETHANOLAAT", "DARUNAVIRETHANOLAAT"]],
+      [SOLVENT, ["ZOETHOUTWORTELEXTRACT", "THYME EXTRACT (IN)", "EXTRACTUM FLUIDUM THYMI VULGARAE (IN)", "SACCHAROMYCETIS VIVI EXTRACTUM"]],
       ["a phospholipid concentrate that may hold ethanol", ["PHOSAL 53 MCT"]],
     ],
-    pattern: [SOLVENT, /\bETHANOL(ISCH)?\b/i],
+    pattern: [SOLVENT, ETHANOL_OR_UNNAMED],
   },
   { namen: ["azokleurstoffen", "azokleurstof", "azo", "azo dyes", "azo dye", "azo colours", "e102", "e110", "e122", "e123", "e124", "e129", "e151"], has: AZO, unclear: [["an azo compound, not a colour", ["DISPERS BLAUW 106", "OLSALAZINE DINATRIUM", "SULFASALAZINE"]]] },
   {
@@ -579,6 +582,6 @@ export const INGREDIENTS: readonly Ingredient[] = [
   {
     namen: ["titaandioxide", "titaniumdioxide", "titanium dioxide", "titaan dioxide", "e171"],
     has: ["TITAANDIOXIDE (E 171)", "TITANII DIOXIDUM (LN)", "VOORVERPAKTE KOLOM GEVULD MET TITANIUMDIOXIDE EN AFGEDICHT MET POLYMEER AFSLUITERS"],
-    unclear: [["may hold titanium", ["POLYBUTYLTITANATE (RI)", "POLYESTERFOLIE BEKLEED MET GEPIGMENTEERD POLYETHYLEEN, THERMOPLASTISCH POLYMEER EN ALLUMINIUM", "TITANIC HYDROXIDE (IN)"]]],
+    unclear: [["the carrier of pearl pigments, which are often coated with titanium dioxide", ["KALIUMALUMINIUMSILICAAT (E 555)"]], ["may hold titanium", ["POLYBUTYLTITANATE (RI)", "POLYESTERFOLIE BEKLEED MET GEPIGMENTEERD POLYETHYLEEN, THERMOPLASTISCH POLYMEER EN ALLUMINIUM", "TITANIC HYDROXIDE (IN)"]]],
   },
 ];

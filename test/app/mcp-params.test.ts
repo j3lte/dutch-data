@@ -124,11 +124,11 @@ describe("strict decoding", () => {
       }),
     ));
 
-  test("dutch_data_sources still takes any object", () =>
+  test("dutch_data_sources refuses an unknown parameter and names the one it has", () =>
     runTest(
       Effect.gen(function* () {
-        const r = yield* (yield* client(V2025, sources)).callTool({ name: "dutch_data_sources", arguments: { anything: 1 } });
-        expect(r.isError).toBe(false);
+        const text = yield* failureOf(V2025, "dutch_data_sources", { anything: 1 });
+        expect(text).toContain("`anything` is not a parameter of this tool. Parameters: details.");
       }),
     ));
 });

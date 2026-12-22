@@ -1,6 +1,6 @@
 // Only the pure argv builder is tested: no test may start a `claude` process.
 import { describe, expect, test } from "bun:test";
-import { childEnv, claudeArgs } from "../../scripts/evals/claude.ts";
+import { childEnv, claudeArgs, killGroup } from "../../scripts/evals/claude.ts";
 
 describe("claudeArgs", () => {
   const args = claudeArgs("claude-haiku-5-5", "/plugin");
@@ -58,5 +58,27 @@ describe("childEnv", () => {
 
   test("keeps unrelated base keys", () => {
     expect(childEnv({ HOME: "/h", PATH: "/bin" }, "/c")).toMatchObject({ HOME: "/h", PATH: "/bin" });
+  });
+});
+
+describe("killGroup", () => {
+  function failing(code: string): () => never {
+    return () => {
+      throw Object.assign(new Error(`kill() failed: ${code}`), { code });
+    };
+  }
+
+  test("signals the group, not the process", () => {
+    const calls: [number, string][] = [];
+    killGroup(42, "SIGTERM", (pid, signal) => calls.push([pid, signal]));
+    expect(calls).toEqual([[-42, "SIGTERM"]]);
+  });
+
+  test.each(["ESRCH", "EPERM"])("a group that is gone (%s) is fine", (code) => {
+    expect(() => killGroup(42, "SIGKILL", failing(code))).not.toThrow();
+  });
+
+  test("any other failure is thrown", () => {
+    expect(() => killGroup(42, "SIGKILL", failing("EINVAL"))).toThrow("EINVAL");
   });
 });

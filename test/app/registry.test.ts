@@ -59,7 +59,7 @@ describe("registry", () => {
   test("dutch_data_sources output shape", async () => {
     const t = enabledTools(cfg({ SOURCES: "cbs", RAW_TOOLS: "false" }), [meta, ...data]).find((x) => x.name === "dutch_data_sources");
     if (!t) throw new Error("missing meta tool");
-    const out = (await runTest(t.handler({}) as Effect.Effect<any, never, any>, { env: { SOURCES: "cbs", RAW_TOOLS: "false" } })) as any;
+    const out = (await runTest(t.handler({ details: true }) as Effect.Effect<any, never, any>, { env: { SOURCES: "cbs", RAW_TOOLS: "false" } })) as any;
     expect(out.server.name).toBe("dutch-data");
     expect(typeof out.server.version).toBe("string");
     expect(out.server.runtime).toMatch(/^(bun|node) /);
@@ -71,11 +71,23 @@ describe("registry", () => {
     expect(Object.keys(out).at(-1)).toBe("disclaimer");
   });
 
+  test("dutch_data_sources by default: per source only id, description, enabled and tools, and no cache stats", async () => {
+    const list = [fake("cbs", { licence: "CC BY 4.0", optionalEnv: ["CACHE_DIR" as never] }), fake("tk")];
+    const t = enabledTools(cfg({ SOURCES: "cbs", RAW_TOOLS: "false" }), [makeMetaSource(list), ...list]).find((x) => x.name === "dutch_data_sources");
+    if (!t) throw new Error("missing meta tool");
+    const out = (await runTest(t.handler({}) as Effect.Effect<any, never, any>, { env: { SOURCES: "cbs", RAW_TOOLS: "false" } })) as any;
+    expect(Object.keys(out)).toEqual(["server", "sources", "disclaimer"]);
+    expect(out.sources).toEqual([
+      { id: "cbs", description: "cbs data", enabled: true, tools: ["cbs_get"] },
+      { id: "tk", description: "tk data", enabled: false, disabledBy: "SOURCES", tools: ["tk_get"] },
+    ]);
+  });
+
   test("dutch_data_sources: licence and licenceUrl after homepage, only when the source sets them", async () => {
     const list = [fake("cbs", { licence: "CC BY 4.0", licenceUrl: "https://creativecommons.org/licenses/by/4.0/" }), fake("tk", { licence: "per dataset" }), fake("rechtspraak")];
     const t = enabledTools(cfg({ RAW_TOOLS: "false" }), [makeMetaSource(list), ...list]).find((x) => x.name === "dutch_data_sources");
     if (!t) throw new Error("missing meta tool");
-    const out = (await runTest(t.handler({}) as Effect.Effect<any, never, any>, { env: { RAW_TOOLS: "false" } })) as any;
+    const out = (await runTest(t.handler({ details: true }) as Effect.Effect<any, never, any>, { env: { RAW_TOOLS: "false" } })) as any;
     const [cbs, tk, rp] = out.sources;
     expect(cbs.licence).toBe("CC BY 4.0");
     expect(cbs.licenceUrl).toBe("https://creativecommons.org/licenses/by/4.0/");
@@ -130,7 +142,7 @@ describe("CACHE_MAX_MB and the per-source budgets", () => {
           yield* registerLimits();
           // a source shows once it has a file
           yield* (yield* CacheStore).put("politie", { key: "k", body: "1", fetchedAt: 1, freshUntil: 2, staleUntil: 3 });
-          const out = (yield* metaSource.tools[0]!.handler({})) as { cache: Array<{ source: string; maxMb: number }> };
+          const out = (yield* metaSource.tools[0]!.handler({ details: true })) as { cache: Array<{ source: string; maxMb: number }> };
           return out.cache.map((c) => [c.source, c.maxMb]);
         }),
         { env },

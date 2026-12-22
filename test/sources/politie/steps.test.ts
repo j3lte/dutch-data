@@ -73,8 +73,8 @@ describe("query steps", () => {
     ["2025", months(2025, 1, 3)],
     ["2024", ["2024JJ00"]],
   ]);
-  const p2g = new Map<string, string>();
-  for (const [lab, ks] of groups) for (const k of ks) p2g.set(k, lab);
+  const p2g = new Map<string, string[]>();
+  for (const [lab, ks] of groups) for (const k of ks) p2g.set(k, [lab]);
   const ctx = { gk: "RegioS", ck: "SoortMisdrijf", p2g, catTitle: new Map([["1.1.1", "Diefstal"]]), tkeys };
 
   test("sumRows + finishCells: months summed, % recomputed, nulls kept, a missing month flagged", () => {
@@ -143,7 +143,7 @@ describe("query steps", () => {
 
 describe("area steps", () => {
   function side(o: Partial<{ sum: number; cells: number; num: number; den: number; missing: boolean; inw: number | null }> = {}) {
-    return { sum: 0, cells: 1, num: 0, den: 0, missing: false, inw: null, ...o };
+    return { sum: 0, cells: 1, num: 0, den: 0, missing: false, known: 1, valued: true, inw: null, ...o };
   }
   const parts = { num: "ophelderingen", den: "geregistreerde_misdrijven", decimals: 0 };
 
@@ -202,7 +202,7 @@ describe("area steps", () => {
   test("collectAreas: a cell whose counts cover different months makes the area's share unknown", () => {
     const full = { regio: "A", code: "RE03", periode: "2025", ophelderingen: 60, geregistreerde_misdrijven: 200, ophelderingen_pct: 30 };
     const partialCell = { regio: "B", code: "RE05", periode: "2025", ophelderingen: 60, geregistreerde_misdrijven: 300, ophelderingen_pct: 30 };
-    const x = { k: "ophelderingen_pct", parts, vs: undefined, curLabs: new Set<string>(), rates: false, partial: new Map([[partialCell, new Set(["ophelderingen"])]]) };
+    const x = { k: "ophelderingen_pct", parts, vs: undefined, curLabs: new Set<string>(), prevLabs: new Set<string>(), rates: false, partial: new Map([[partialCell, new Set(["ophelderingen"])]]) };
     const areas = collectAreas([full, partialCell], x);
     expect(sideValue(areas.get("RE03")?.nu, true, parts)).toBe(30);
     expect(sideValue(areas.get("RE05")?.nu, true, parts)).toBeNull();

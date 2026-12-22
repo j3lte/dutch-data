@@ -1,14 +1,15 @@
 /**
  * Which stations a daily/hourly call reads and the one request that fetches them: named stations (`stations`) or the
  * nearest ones to a place (`bij`). With `bij` and a period inside the profile window the profile alone decides (one
- * request for the chosen station); otherwise the nearest candidates are fetched together and the one with the most
- * values for the main variable wins.
+ * request for the chosen station); otherwise the nearest candidates are fetched together and the nearest with at
+ * least 90 % of the values for the main variable wins, else the one with the most.
  */
 import { Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
 import { fold } from "../../lib/closest.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
+import { approximate } from "../shared/pdok.ts";
 import type { Stns } from "./client.ts";
 import type { KnmiCsv } from "./csv.ts";
 import { inProfileWindow, type Period } from "./period.ts";
@@ -53,6 +54,8 @@ export interface Chosen {
   notes: string[];
   /** The resolved place of `bij`. */
   plaats?: string;
+  /** The place may not be the one asked for. */
+  benadering?: true;
 }
 
 /** How many stations a call reads: `bij` is one; named stations count once per distinct (trimmed, folded) input. */
@@ -128,7 +131,7 @@ const byPlace = Effect.fn("knmi.byPlace")(function* (all: readonly Station[], c:
   const near = yield* nearbyStations(all, c.bij, candidateGroups(c.kind, c.codes, c.explicit), c.period);
   const cands = near.candidates;
   const first = near.first;
-  const base = { plaats: near.place.naam };
+  const base = { plaats: near.place.naam, ...approximate(near.place) };
   if (!f) return { ...base, stations: [placed(first, 0)], csv: null, urls: [], notes: [...leftOutNote(near.skipped, first.afstandKm), ...lacking(c, first)] };
   if (inProfileWindow(c.period, c.today)) {
     const csv = yield* f.get([first.station.code]);

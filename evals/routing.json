@@ -418,7 +418,8 @@
     ],
     "eerste_tool": [
       "tk_person",
-      "tk_members"
+      "tk_members",
+      "tk_committees"
     ]
   },
   {
@@ -2055,7 +2056,8 @@
       "politie-data"
     ],
     "eerste_tool": [
-      "politie_nuisance"
+      "politie_nuisance",
+      "politie_ranking"
     ]
   },
   {

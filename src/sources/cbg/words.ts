@@ -44,11 +44,46 @@ function sameUnits(s: string): string {
     .replace(COMMA_THOUSANDS, "$1$2");
 }
 
+function tidy(s: string): string {
+  const numbers = s.replace(THOUSANDS, "$1$2").replace(LEADING_POINT, "$10.").replace(DECIMAL_COMMA, "$1.");
+  return numbers.replace(TRAILING_ZEROS, (_, whole: string, part: string) => (part ? `${whole}.${part}` : whole));
+}
+
+function split(s: string): string[] {
+  return s.replace(E_NUMBER, "e").match(WORD) ?? [];
+}
+
 export function words(s: string): string[] {
-  const units = sameUnits(norm(s)).replace(PER, " per ");
-  const numbers = units.replace(THOUSANDS, "$1$2").replace(LEADING_POINT, "$10.").replace(DECIMAL_COMMA, "$1.");
-  const trimmed = numbers.replace(TRAILING_ZEROS, (_, whole: string, part: string) => (part ? `${whole}.${part}` : whole));
-  return trimmed.replace(E_NUMBER, "e").match(WORD) ?? [];
+  return split(tidy(sameUnits(norm(s)).replace(PER, " per ")));
+}
+
+/** One number of a chain "80 mg/400 mg/5 ml", "50/5 mg", "500+65 mg", with its own unit when it has one. */
+const MEMBER = String.raw`\d+(?:\.\d+)*(?:\s*(?:mg|g|microgram|nanogram|mmol|mol|ml|ie|kbq|mbq|gbq|%)(?![a-z]))?`;
+const CHAIN = new RegExp(String.raw`(?<![a-z\d.,/])(${MEMBER}(?:\s*[/+]\s*${MEMBER})+)((?: per (?:\d+(?:\.\d+)*\s*)?[a-z]+)?)`, "g");
+/** "(80 mg + 20 mg) /ml": the bracket is between the last unit and what it is per. */
+const BEFORE_PER = /\)(?=\s*\/)/g;
+
+/** Every number of the chain with its unit (the next one written) and with what the chain is per. */
+function spread(match: string, chain: string, per: string): string {
+  const members = chain.split(/[/+]/).map((m) => m.trim());
+  let unit = "";
+  for (let i = members.length - 1; i >= 0; i--) {
+    const own = members[i]!.replace(/^[\d.]+\s*/, "");
+    if (own) unit = own;
+    else if (unit) members[i] = `${members[i]} ${unit}`;
+  }
+  return unit ? members.map((m) => `${m}${per}`).join(" ") : match;
+}
+
+/**
+ * The ways to read a text: as written, and with the numbers of a combination each given the unit and the "per" they
+ * share. A name matches when any reading of the question fits any reading of the name, so the second never loses what
+ * the first finds.
+ */
+export function readings(s: string): string[][] {
+  const plain = words(s);
+  const spelled = split(tidy(sameUnits(norm(s)).replace(BEFORE_PER, "").replace(PER, " per ")).replace(CHAIN, spread));
+  return spelled.join(" ") === plain.join(" ") ? [plain] : [plain, spelled];
 }
 
 const UNITS = new Set(["mg", "g", "microgram", "nanogram", "mmol", "mol", "ml", "l", "ie", "kbq", "mbq", "gbq", "%"]);
@@ -76,13 +111,10 @@ export function withoutAmounts(asked: readonly string[]): string[] {
 
 /** The name writes this amount the way it was asked: per something, or on its own. */
 export function writes(hay: string, amount: Amount): boolean {
-  const [, ...after] = hay.split(` ${amount.text} `);
-  return after.some((rest) => rest.startsWith("per ") === amount.per);
-}
-
-/** The name has this amount only in the other way: "1 mg/ml" for "1 mg". */
-export function clashes(hay: string, amount: Amount): boolean {
-  return hay.includes(` ${amount.text} `) && !writes(hay, amount);
+  const needle = ` ${amount.text} `;
+  // not split(): two equal amounts in a row share the space between them
+  for (let at = hay.indexOf(needle); at >= 0; at = hay.indexOf(needle, at + 1)) if (hay.startsWith("per ", at + needle.length) === amount.per) return true;
+  return false;
 }
 
 /** A number as a name writes it, thousands apart included: never only its last part. */
@@ -104,6 +136,45 @@ export function haystack(s: string): string {
   return ` ${words(s).join(" ")} `;
 }
 
+/**
+ * The amounts of the combination a text writes ("5/10 mg"), in its order; none when it writes no combination. Without a
+ * unit ("5/10") they are bare numbers.
+ */
+function combination(s: string): string[] {
+  const text = tidy(sameUnits(norm(s)).replace(BEFORE_PER, "").replace(PER, " per "));
+  const [match] = text.matchAll(CHAIN);
+  if (!match) return [];
+  const members = split(spread(match[0], match[1]!, match[2]!));
+  const own = amounts(members).map((a) => a.text);
+  return own.length > 0 ? own : members.filter((w) => NUMBER.test(w));
+}
+
+const numberOf = (amount: string) => amount.split(" ")[0] ?? "";
+
+/**
+ * Names are matched whatever the order of a combination's strengths, so none is hidden. The order follows the
+ * substances, which a name rarely states: say which names write another one.
+ */
+export function orderNote(asked: string, names: readonly string[]): string | undefined {
+  const chain = combination(asked);
+  if (chain.length < 2) return undefined;
+  const bare = chain.every((a) => NUMBER.test(a));
+  const written = chain.join(" ");
+  const sorted = (list: readonly string[]) => [...list].sort().join(" ");
+  const other = names.filter((name) => {
+    const own = bare ? combination(name).map(numberOf) : combination(name);
+    return own.join(" ") !== written && sorted(own) === sorted(chain);
+  });
+  if (other.length === 0) return undefined;
+  const numbers = chain.map(numberOf).join("/");
+  return `${other.length} of these names write the strengths in another order than ${numbers} (e.g. "${other[0]}"): in a combination the order follows the substances, so these can be other strengths.`;
+}
+
+/** A haystack per reading of a name. */
+export function haystacks(s: string): string[] {
+  return readings(s).map((r) => ` ${r.join(" ")} `);
+}
+
 /** A word with a digit matches whole, another one the start of a word. */
 export function has(hay: string, word: string): boolean {
   return hay.includes(DIGIT.test(word) ? ` ${word} ` : ` ${word}`);
@@ -112,4 +183,20 @@ export function has(hay: string, word: string): boolean {
 /** Every one of `wanted` in one name. */
 export function hasAll(hay: string, wanted: readonly string[]): boolean {
   return wanted.every((w) => has(hay, w));
+}
+
+/** Some reading of the name writes every amount of this reading of the question. */
+export function writesAll(hays: readonly string[], asked: readonly string[]): boolean {
+  const strengths = amounts(asked);
+  return hays.some((hay) => strengths.every((a) => writes(hay, a)));
+}
+
+/** A name has all words of the question and writes its amounts, in some reading of both. */
+export function fits(hays: readonly string[], asked: readonly (readonly string[])[]): boolean {
+  return asked.some((wanted) => hays.some((hay) => hasAll(hay, wanted) && amounts(wanted).every((a) => writes(hay, a))));
+}
+
+/** A name starts with the words of the question, in some reading of both. */
+export function startsAs(hays: readonly string[], asked: readonly (readonly string[])[]): boolean {
+  return asked.some((wanted) => hays.some((hay) => hay.startsWith(` ${wanted.join(" ")} `)));
 }

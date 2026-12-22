@@ -21,7 +21,7 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   // an eval rerun showed the gain
   // raised 2026-12-20 (#91): dutch_data_map, the boundary map tool, always loaded (1 088 bytes; 1 537 with the
   // sources tool)
-  "dutch-data": 1_600, // 1 537
+  "dutch-data": 1_600, // 1 590
   // Reset 2026-12-18 after slimTool (src/app/mcp/toolkit.ts): read-only tools send only readOnlyHint and
   // destructiveHint false, and the input schemas lose additionalProperties true, minLength 1 and the max-safe-integer
   // maximum (103 848 -> 94 914 bytes in all). Each budget is the slim measurement rounded up to 100 plus 200 bytes of

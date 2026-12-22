@@ -49,7 +49,7 @@ Connect the server:
 - Waterway bridges, locks, lock chambers, berths, with operating hours → `rws_waterway_objects`
 - Closed bridges, locks or fairways (Notices to Skippers) → `rws_closures` (experimental)
 - Other DD-API services or grootheden the tools don't cover → `rws_raw`
-- Not this source: weather (KNMI) → `knmi`; air quality → `overheid-data`; traffic jams, accidents and roadworks now, bridge openings → `ndw`
+- Not this source: weather (KNMI) → `knmi`; air quality → `luchtmeetnet`; traffic jams, accidents and roadworks now, bridge openings → `ndw`
 
 ## Tools
 
@@ -58,7 +58,7 @@ Connect the server:
 | Latest values | `rws_water_now` | `locaties` (≤ 10 names or codes), `grootheid`, `compartiment` |
 | Series, forecast, tide | `rws_water_series` | `locatie`, `soort`, `van`, `tot` (local YYYY-MM-DD or YYYY-MM-DDTHH:MM), `grootheid` |
 | Period statistics, exceedance | `rws_water_series` | `samenvatting: true`, `boven`, `onder` (≤ 366 days) |
-| Find location codes | `rws_locations` | `query`, `grootheid` |
+| Find location codes | `rws_locations` | `query`, `grootheid`; `totaal` when the list is cut at `limit` |
 | Count accidents | `rws_accident_count` | `jaar`/`jaarTot`, `gemeente`, `provincie`, `afloop`, `groepeerOp`, `perInwoners` |
 | List accidents | `rws_accidents` | the same filters, `limit` |
 | Road, or what is at a km | `rws_road` | `wegnummer` (A2, N201), `km` |
@@ -75,6 +75,9 @@ Connect the server:
   `stapMinuten`, `eersteTijd`/`laatsteTijd`, `samenvatting` `{min, minTijd, max, maxTijd, gem, p10, p50, p90, n,
   ontbrekend, twijfelachtig, nietNormaal}` and per threshold `{drempel, aantalMetingen, uren, dagenMetOverschrijding,
   eerste, laatste}`.
+  - A direction (`WINDRTG`, `WR1`, `Th0`, `Th3`, `STROOMRTG`, degrees): `gem` is the vector mean (350° and 10° give
+    0°), and there is no min, max or percentile, in the summary and in hourly or daily buckets alike. A raw
+    point can be 360, which is the north a mean gives as 0.
   - Computed from the raw values, sorted and de-duplicated (the DD-API can repeat or reorder a series across
     entries), not from bucket means. `stapMinuten` is the most common interval (10 for nearly everything, 1440 for
     an Etmaalgemiddelde series). Each value counts until the next one, at most one step: that weights `gem` and
@@ -142,6 +145,8 @@ Connect the server:
 
 ## Gotchas
 
+- With `bij` the answer names the place used (`bij`, or `gebied` for assets); `benadering: true` means the name differs
+  from the question (an unknown street can resolve to its town): check it before you report.
 - Lobith and other river stations also report old yearly maxima; `rws_water_now` drops series that are more than
   2 days behind the newest one of that location.
 - Accident counts changed little between releases, but BRON is updated yearly: cite the year and the WFS filter.

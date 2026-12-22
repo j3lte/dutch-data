@@ -74,10 +74,17 @@ Connect the server:
 - A history question ("sinds 1950", "in 1976") needs a station with data in that period: `knmi_stations` shows
   `sinds` and `tot` (years with data). De Bilt (260) has daily data from 1901. With `bij`, a closed station can be
   chosen when it covers the period.
+- `bij` can take a station that lacks days, so check `dekking` (1 only when nothing is missing) or `compleet`:
+  - `knmi_daily`, `knmi_hourly`: the nearest station with at least 90 % of the period's days (hours), else the one with
+    the most. For a period within the last 12 days: the nearest station that measures it, days not checked.
+  - `knmi_summary`: compares calendar years, not days: the nearest station with data in at least 90 % of the period's
+    years, else the one with the most.
 - Coastal and water stations (IJmond, Hoek van Holland, platforms, lightships) often measure only wind. `meet` in
   `knmi_stations` lists what a station measures now; with `bij`, ask for what you need and the tool skips stations that lack it.
 - Closed stations (210 Valkenburg, 265 Soesterberg, 311 Hoofdplaat, 391 Arcen) have history only. A name like "Valkenburg"
   can match a closed station: use `bij` for a place.
+- With `bij` the answer names the place used (`plaats`); `benadering: true` means its name differs from the question (an
+  unknown or misspelled place): check it before you answer.
 
 ## Rain gauges (`knmi_rain`)
 
@@ -102,8 +109,10 @@ Connect the server:
 - A daily value covers the UT day (00-24 UT). An hourly `tijd` is the end of the hour in local time (Amsterdam); the
   value covers the hour before it.
 - Trace values (-1, less than 0.05 mm or h) are shown as 0 and the result says so.
-- `null` is a missing value, not 0. `compleet` in a summary row is true only when no day is missing; `...Ontbrekend`
-  counts the missing days. `dekking` is the share of days with data (hours for `knmi_hourly`).
+- `null` is a missing value, not 0. `compleet` in a summary row is true only when no day is missing in any value shown
+  (gusts and SP only count where the station measured them); `...Ontbrekend` counts the missing days of TG, RH, SQ, FG.
+  A note names another column when only that one explains a `compleet: false`. `dekking` is the share of days with data
+  (hours for `knmi_hourly`), rounded down.
 - Day counts in `knmi_summary` (`eenheden.dagen` lists them): warmeDagen TX ≥ 20 °C, zomerseDagen ≥ 25, tropischeDagen ≥ 30,
   vorstdagen TN < 0, ijsdagen TX < 0, strengeVorstdagen TN < -10, natteDagen RH ≥ 1 mm, zeerNatteDagen ≥ 10 mm.
 - A heat wave (hittegolf, KNMI definition: at least 5 consecutive days with TX ≥ 25 °C, of which at least 3 with
@@ -116,7 +125,10 @@ Connect the server:
 - `knmi_summary` seasons are meteorological (winter = December-February, labelled "winter 2024/25") and follow the
   KNMI convention that a season belongs to the year it ends in: `van 2025 per seizoen` gives winter 2024/25, lente,
   zomer and herfst 2025 (no winter 2025/26). `kalendermaand` averages the complete months of the same calendar month
-  over the years (`jaren` says how many).
+  over the years, each value over the months complete for its own column (TG, TN, TX, RH, SQ, SP, FG). `jaren` counts
+  those of TG, RH, SQ, FG (`tgJaren`, `rhJaren`, `sqJaren`, `fgJaren` where the groups differ); a note names TN, TX or
+  SP where they rest on other years. Extremes come from all data, also of months left out of the means, so gusts can
+  rest on fewer years.
 - `bij` without `variabelen` picks the nearest station on temperature alone; a note names the default groups it does
   not measure (those fields are empty). Name `variabelen` to get the nearest station that measures them.
 

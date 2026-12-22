@@ -8,6 +8,7 @@ import type { SourceEnvName } from "../core/config.ts";
 import { CacheStore } from "../core/cache/store.ts";
 import { AppConfig, type Config } from "../core/config.ts";
 import { ConfigError } from "../core/errors.ts";
+import { optBool } from "../core/schema.ts";
 import { defineTool, type Source, type ToolDef } from "../core/tool.ts";
 import { DISCLAIMER } from "./disclaimer.ts";
 import { mapTool } from "./map/tool.ts";
@@ -53,23 +54,28 @@ function missingEnv(config: Config, s: Source): SourceEnvName[] {
   return (s.requiresEnv ?? []).filter((name) => !config.sourceEnv[name]);
 }
 
-function sourceInfo(config: Config, s: Source) {
+/** By default only what picking a source needs: this answer is read before a question, so every field costs tokens. */
+function sourceInfo(config: Config, s: Source, details: boolean) {
   const missing = missingEnv(config, s);
   const on = selected(config, s);
   return {
     id: s.id,
-    name: s.name,
-    homepage: s.homepage,
-    ...(s.licence ? { licence: s.licence } : {}),
-    ...(s.licenceUrl ? { licenceUrl: s.licenceUrl } : {}),
+    ...(details ? { name: s.name, homepage: s.homepage } : {}),
+    ...(details && s.licence ? { licence: s.licence } : {}),
+    ...(details && s.licenceUrl ? { licenceUrl: s.licenceUrl } : {}),
     description: s.description,
     enabled: on && missing.length === 0,
     ...(on ? {} : { disabledBy: "SOURCES" }),
     ...(missing.length ? { missingEnv: missing } : {}),
-    ...(s.optionalEnv?.length ? { optionalEnv: s.optionalEnv.map((name) => ({ name, set: Boolean(config.sourceEnv[name]) })) } : {}),
+    ...(details && s.optionalEnv?.length ? { optionalEnv: s.optionalEnv.map((name) => ({ name, set: Boolean(config.sourceEnv[name]) })) } : {}),
     tools: s.tools.filter((t) => config.rawTools || !t.raw).map((t) => t.name),
   };
 }
+
+const cacheBlock = Effect.fn("app.cacheBlock")(function* () {
+  const cache = yield* (yield* CacheStore).stats();
+  return cache.map((c) => ({ source: c.source, entries: c.entries, expired: c.expired, maxMb: c.maxMb, mb: Math.round((c.bytes / 1048576) * 100) / 100 }));
+});
 
 /** The meta source, listing `data`. Exported so tests can list fake sources. */
 export function makeMetaSource(data: readonly Source[]): Source {
@@ -77,20 +83,18 @@ export function makeMetaSource(data: readonly Source[]): Source {
     name: "dutch_data_sources",
     title: "List Dutch data sources",
     description:
-      "Which Dutch data sources this server has, whether each is enabled, its tools, and cache stats. For questions " +
+      "Which Dutch data sources this server has, whether each is enabled, and its tools. For questions " +
       "about this server itself; not needed before a source tool: call that directly. Not for government data " +
       "outside these sources: use overheid_route.",
-    parameters: Schema.Struct({}),
+    parameters: Schema.Struct({ details: optBool("Add licence, homepage, keys, cache.") }),
     readOnly: true,
     alwaysLoad: true,
-    handler: Effect.fn("app.dutch_data_sources")(function* () {
+    handler: Effect.fn("app.dutch_data_sources")(function* ({ details = false }) {
       const config = yield* AppConfig;
-      const store = yield* CacheStore;
-      const cache = yield* store.stats();
       return {
         server: { name: "dutch-data", version: VERSION, runtime: `${runtimeName()} ${runtimeVersion()}` },
-        sources: data.map((s) => sourceInfo(config, s)),
-        cache: cache.map((c) => ({ source: c.source, entries: c.entries, expired: c.expired, maxMb: c.maxMb, mb: Math.round((c.bytes / 1048576) * 100) / 100 })),
+        sources: data.map((s) => sourceInfo(config, s, details)),
+        ...(details ? { cache: yield* cacheBlock() } : {}),
         disclaimer: DISCLAIMER,
       };
     }),

@@ -957,7 +957,7 @@ describe("member filters on tk_questions", () => {
     const calls = mock(persons());
     await call("tk_questions", { member: "caroline van der plas" });
     const f = filterOf(calls[1]);
-    expect(f).toContain(`ZaakActor/any(a: a/Rol eq 'Indiener' and a/Persoon_Id in (${PLAS}))`);
+    expect(f).toContain(`ZaakActor/any(a: a/Verwijderd eq false and a/Rol eq 'Indiener' and a/Persoon_Id in (${PLAS}))`);
     expect(f).not.toContain("a/Naam");
   });
   test("more people match than an id list should hold → ToolInputError asking for more of the name", async () => {
@@ -1002,5 +1002,52 @@ describe("soft-deleted rows and nested truncation (document tools)", () => {
     mock(() => json({ value: [{ Nummer: "2026Z1", Document: [], "Document@odata.nextLink": "https://x" }] }));
     const r = (await call("tk_case", { zaak: "2026Z1" })) as Record<string, unknown>;
     expect(String(r.let_op)).toContain("Document");
+  });
+});
+
+describe("tk_dossier documents", () => {
+  type Docs = { documentenTotaal: number; documentenMeer: number; documenten: { nr: number }[]; let_op?: string };
+  /** `n` documents, highest volgnummer first, paged by $top/$skip. */
+  function serve(n: number) {
+    return mock((url) => {
+      const e = entity(url);
+      if (e === "Kamerstukdossier") return json({ value: [{ Nummer: 21501, Toevoeging: "02" }] });
+      if (e === "Zaak") return json({ value: [] });
+      if (e !== "Document") return undefined;
+      const skip = Number(param(url, "$skip")) || 0;
+      const top = Number(param(url, "$top")) || 250;
+      const value = Array.from({ length: Math.max(0, Math.min(top, n - skip)) }, (_, i) => ({ Nummer: `D${n - skip - i}`, Ondernummer: n - skip - i }));
+      const next = skip + value.length < n && value.length === 250 ? `${url.origin}${url.pathname}?$count=true&$skip=${skip + 250}` : undefined;
+      return json({ "@odata.count": n, value, ...(next ? { "@odata.nextLink": next } : {}) });
+    });
+  }
+
+  test("the newest 100 by default, with the total and how many are older", async () => {
+    const calls = serve(3530);
+    const r = (await call("tk_dossier", { dossier: "21501-02" })) as Docs;
+    expect(r.documenten.map((d) => d.nr).slice(0, 2)).toEqual([3530, 3529]);
+    expect(r.documenten).toHaveLength(100);
+    expect(r).toMatchObject({ documentenTotaal: 3530, documentenMeer: 3430 });
+    const docCalls = calls.map((c) => new URL(c.url)).filter((u) => entity(u) === "Document");
+    expect(docCalls).toHaveLength(1);
+    expect(param(docCalls[0] as URL, "$orderby")).toBe("Ondernummer desc,Datum desc,Id");
+  });
+
+  test("offset reaches older ones; the last page has nothing left", async () => {
+    serve(120);
+    const r = (await call("tk_dossier", { dossier: "21501-02", offset: 100 })) as Docs;
+    expect(r.documenten.map((d) => d.nr)).toEqual(Array.from({ length: 20 }, (_, i) => 20 - i));
+    expect(r).toMatchObject({ documentenTotaal: 120, documentenMeer: 0 });
+  });
+
+  test("all keeps its cap and says when it cut", async () => {
+    serve(2100);
+    const r = (await call("tk_dossier", { dossier: "21501-02", all: true })) as Docs;
+    expect(r.documenten).toHaveLength(2000);
+    expect(r.documentenMeer).toBe(100);
+    expect(r.let_op).toContain("offset 2000");
+    serve(30);
+    const small = (await call("tk_dossier", { dossier: "21501-02", all: true })) as Docs;
+    expect(small.let_op).toBeUndefined();
   });
 });

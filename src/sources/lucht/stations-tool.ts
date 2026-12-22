@@ -5,7 +5,7 @@
 import { Effect } from "effect";
 import { inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
 import { nearest } from "../../lib/geo.ts";
-import { locate } from "../shared/pdok.ts";
+import { locate, placeUsed } from "../shared/pdok.ts";
 import { allFormulas, normFormula } from "./components.ts";
 import { BASE } from "./client.ts";
 import { ATTRIBUTION, PDOK_CALLER } from "./notes.ts";
@@ -36,6 +36,7 @@ export interface StationRow {
 }
 
 export interface StationsResult {
+  bij?: ReturnType<typeof placeUsed>;
   totaal: number;
   stations: StationRow[];
   notities?: string[];
@@ -63,15 +64,18 @@ export const stationsLookup = Effect.fn("lucht.stations")(function* (input: Stat
   if (input.type !== undefined) pool = pool.filter((s) => s.type === input.type);
   const notities = [...index.notes];
   let rows: StationRow[];
+  let bij: ReturnType<typeof placeUsed> | undefined;
   if (input.bij === undefined) {
     rows = pool.map((s) => rowOf(s, null));
   } else {
     const place = yield* locate(PDOK_CALLER, input.bij);
+    bij = placeUsed(place);
     rows = nearest(pool, place, Number.POSITIVE_INFINITY, (s) => s, (s, afstandKm) => rowOf(s, afstandKm));
     const without = pool.length - rows.length;
     if (without > 0) notities.push(`${without} station(s) without coordinates are left out of the distance order`);
   }
   return {
+    ...(bij ? { bij } : {}),
     totaal: rows.length,
     stations: rows.slice(0, input.limit),
     ...(notities.length > 0 ? { notities } : {}),

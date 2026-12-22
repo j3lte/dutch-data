@@ -15,14 +15,15 @@ import { neighbourhood } from "./neighbourhood.ts";
 import { rateQuery, rateTarget } from "./rates.ts";
 import { buildQuery, MAX_ROWS, plan, planWithin, run } from "./query.ts";
 import { geoSel, LEVELS, regionLookup } from "./regions.ts";
+import { addNote } from "./util.ts";
 import { isGeo, isTime } from "./select.ts";
-import { withTrend } from "./trend.ts";
-import type { Loaded } from "./types.ts";
+import { dropPrevious, withTrend } from "./trend.ts";
+import type { Meta, Loaded } from "./types.ts";
 
 // ---------- shared field descriptions ----------
 
 const TABLE = str("Table id, e.g. `03759ned`.", { min: 1, trim: true });
-const REGIONS = optStr("Names or codes, comma list, e.g. `Utrecht (PV)`, `GM*`. Default NL01.");
+const REGIONS = optStr("Names or codes, comma list, e.g. `Utrecht (PV)`, `GM*`. Default NL01.", { commaList: true });
 const LEVEL = optOneOf("All areas of this level.", LEVELS);
 const WITHIN = optStr("Parent area for `level`, e.g. `Zeeland`.");
 const PERIOD = optStr("`2025`, `2015..2025`, `2025-03`, `2025Q1`, `laatste`, `laatste:N` (N years).");
@@ -82,7 +83,7 @@ const searchTablesTool = defineTool({
   title: "Search CBS tables",
   description:
     "Find CBS StatLine tables (Dutch official statistics) by Dutch title words (all must match) when you lack a table id. Best " +
-    "first. Next: cbs_table_info. Not for election results (kiesraad_results) or vehicle registrations by make " +
+    "first; more title matches than `limit`: `{totaal, let, tabellen}`. Next: cbs_table_info. Not for election results (kiesraad_results) or vehicle registrations by make " +
     "(rdw_fleet_count).",
   parameters: Schema.Struct({
     query: str("Title words, e.g. `werkloosheid gemeente`.", { min: 1, trim: true }),
@@ -168,7 +169,7 @@ const queryParameters = Schema.Struct({
   level: LEVEL,
   within: WITHIN,
   period: PERIOD,
-  measures: optStr("Ids, keys or title fragments, comma list. Default all."),
+  measures: optStr("Ids, keys or title fragments, comma list. Default all.", { commaList: true }),
   top: top("Top N; needs exactly one measure. Server-side, except with compareTo, perInhabitant or aggregateTo."),
   ascending: ASC,
   compareTo: COMPARE_TO,
@@ -193,24 +194,34 @@ interface CountOnly {
   urls?: string[];
 }
 
+/** The period asked: a filter on the time dimension wins over `period`. */
+function askedPeriod(meta: Meta, f: Record<string, string>, input: QueryInput): string | undefined {
+  const time = meta.dims.find(isTime)?.id.toLowerCase();
+  return Object.entries(f).find(([k]) => k.toLowerCase() === time)?.[1] ?? input.period;
+}
+
 /** filters, plus region/level/within on the geo dimension and period on the time dimension unless filters set them. */
-const queryFilters = Effect.fn("cbs.queryFilters")(function* (input: QueryInput): Effect.fn.Return<{ f: Record<string, string>; loaded: Loaded }, MetaError, MetaServices> {
+const queryFilters = Effect.fn("cbs.queryFilters")(function* (input: QueryInput): Effect.fn.Return<{ f: Record<string, string>; loaded: Loaded; note: string | undefined }, MetaError, MetaServices> {
   const f = yield* fromPure(() => parseFilters(input.filters));
   const meta = yield* getMeta(input.table, input.v3);
   const loaded: Loaded = { meta, cls: {} };
+  let note: string | undefined;
   const keys = new Set(Object.keys(f).map((k) => k.toLowerCase()));
   const g = meta.dims.find(isGeo);
   if (g && !keys.has(g.id.toLowerCase())) {
     // aggregateTo sums gemeenten: no region asked means all of them
     const level = input.level ?? (input.aggregateTo && !input.region && !input.within ? "gemeente" : undefined);
-    const gs = yield* geoSel(meta, { regions: input.region, level, within: input.within }, loaded);
+    const notes: string[] = [];
+    const period = askedPeriod(meta, f, input);
+    const gs = yield* geoSel(meta, { regions: input.region, level, within: input.within, period, compareTo: input.compareTo, notes }, loaded);
     if (gs) f[g.id] = gs;
+    note = notes[0];
   } else if (!g && (input.region || input.level || input.within)) {
     return yield* inputError(`${meta.id} has no region dimension`, `Dimensions: ${meta.dims.map((d) => d.id).join(", ")}.`);
   }
   const t = meta.dims.find(isTime);
   if (t && input.period && !keys.has(t.id.toLowerCase())) f[t.id] = input.period;
-  return { f, loaded };
+  return { f, loaded, note };
 });
 
 /** The size of a query before fetching; aggregateTo adds the cold Gebieden in Nederland requests of each classification year (an upper bound). */
@@ -234,13 +245,32 @@ function checkRateOptions(input: QueryInput): void {
   if (input.minInhabitants !== undefined) throw inputError("minInhabitants filters rates", "Add perInhabitant: true.");
 }
 
+/** cbs_query on the selection made: plain, counted, compared, per inhabitant or aggregated. */
+const queryResult = Effect.fn("cbs.queryResult")(function* (input: QueryInput, f: Record<string, string>, loaded: Loaded) {
+  const table = input.table;
+  const cmp = input.compareTo ? yield* compareFilter(table, f, input.compareTo, input.v3, loaded) : undefined;
+  // with compareTo `top` ranks the change after pairing, with perInhabitant per1000 after the join: never the
+  // values server-side
+  const clientRank = !!cmp || !!input.perInhabitant || !!input.aggregateTo;
+  const q = yield* buildQuery(table, f, input.measures, { top: clientRank ? undefined : input.top, asc: input.ascending, v3: input.v3, loaded });
+  // checked before countOnly: an estimate for a call that would be refused helps no one
+  if (cmp) yield* fromPure(() => compareMeasure(q.measures, input.sortBy));
+  const agg = input.aggregateTo ? yield* fromPure(() => aggregateTarget(q, input.aggregateTo as AggregateTo)) : undefined;
+  const rt = input.perInhabitant ? yield* fromPure(() => rateTarget(q)) : undefined;
+  if (input.countOnly) return yield* countOnly(q, agg);
+  if (cmp) return yield* runCompare(q, cmp, { ...input, aggregate: agg && aggregator(agg), rates: rt && { target: rt, minInhabitants: input.minInhabitants } });
+  if (rt) return yield* rateQuery(q, rt, { ...input, aggregate: agg && aggregator(agg) });
+  if (agg) return yield* aggregateQuery(q, agg, input);
+  return dropPrevious(withTrend(q, yield* run(q, yield* planWithin(q, input.maxRows))));
+});
+
 const queryTool = defineTool({
   name: "cbs_query",
   title: "Query any CBS table",
   description:
-    "Fetch a slice of any CBS table (call cbs_table_info first). Unset dimensions take their total code and time the latest period: " +
+    "Fetch a slice of any CBS table (call cbs_table_info first). Unset dimensions take their total code and time the latest period (whole years first; `let` names newer months): " +
     "read `vast`. A column per measure. One measure over several periods " +
-    "adds vorige_periode, vorige_waarde, verschil, verschil_pct per series; compareTo ranks regions on the change between two periods. " +
+    "adds verschil, verschil_pct against the series' previous period; compareTo ranks regions on the change between two periods. " +
     "Rows mix hierarchy levels: never sum all. null = unknown, not 0.",
   parameters: queryParameters,
   readOnly: true,
@@ -250,21 +280,10 @@ const queryTool = defineTool({
     const table = input.table.trim();
     yield* fromPure(() => checkSortBy(input.sortBy, input.compareTo));
     yield* fromPure(() => checkRateOptions(input));
-    const { f, loaded } = yield* queryFilters({ ...input, table });
-    const cmp = input.compareTo ? yield* compareFilter(table, f, input.compareTo, input.v3, loaded) : undefined;
-    // with compareTo `top` ranks the change after pairing, with perInhabitant per1000 after the join: never the
-    // values server-side
-    const clientRank = !!cmp || !!input.perInhabitant || !!input.aggregateTo;
-    const q = yield* buildQuery(table, f, input.measures, { top: clientRank ? undefined : input.top, asc: input.ascending, v3: input.v3, loaded });
-    // checked before countOnly: an estimate for a call that would be refused helps no one
-    if (cmp) yield* fromPure(() => compareMeasure(q.measures, input.sortBy));
-    const agg = input.aggregateTo ? yield* fromPure(() => aggregateTarget(q, input.aggregateTo as AggregateTo)) : undefined;
-    const rt = input.perInhabitant ? yield* fromPure(() => rateTarget(q)) : undefined;
-    if (input.countOnly) return yield* countOnly(q, agg);
-    if (cmp) return yield* runCompare(q, cmp, { ...input, aggregate: agg && aggregator(agg), rates: rt && { target: rt, minInhabitants: input.minInhabitants } });
-    if (rt) return yield* rateQuery(q, rt, { ...input, aggregate: agg && aggregator(agg) });
-    if (agg) return yield* aggregateQuery(q, agg, input);
-    return withTrend(q, yield* run(q, yield* planWithin(q, input.maxRows)));
+    const { f, loaded, note } = yield* queryFilters({ ...input, table });
+    const out = yield* queryResult({ ...input, table }, f, loaded);
+    if (note) addNote(out as { let?: string }, note);
+    return out;
   }),
 });
 
@@ -311,7 +330,7 @@ const populationTool = defineTool({
     ageBands: optStr("`0-17,18-64,65+` (upper age included; `0 tot 18` = 0-17) or Leeftijd codes."),
     gemiddeldeLeeftijd: optBool("Mean + median age per region, one row each; top/ascending rank on it."),
     sex: SEX,
-    measures: optStr("Default `M000352` (1 January); `M000365` = average."),
+    measures: optStr("Default `M000352` (1 January); `M000365` = average.", { commaList: true }),
     top: top("N highest rows (by sortBy with bands or compareTo)."),
     sortBy: optOneOf("With bands: rank on count or share; with compareTo: on verschil or verschil_pct (default; verschil for gemiddeldeLeeftijd).", ["value", "pct", "verschil", "verschil_pct"]),
     ascending: ASC,
@@ -358,7 +377,7 @@ const originTool = defineTool({
     within: WITHIN,
     period: PERIOD,
     detail: boolDefault("All 65 herkomstlanden.", false),
-    countries: optStr("Titles or codes, `@group`, `*`, e.g. `Turkije,Marokko`."),
+    countries: optStr("Titles or codes, `@group`, `*`, e.g. `Turkije,Marokko`.", { commaList: true }),
     age: AGE,
     sex: SEX,
     byBirthCountry: boolDefault("Also split born in NL / abroad.", false),
@@ -386,7 +405,7 @@ const migrationTool = defineTool({
     within: WITHIN,
     period: PERIOD,
     sex: SEX,
-    measures: optStr("Instead of the default set: ids, keys or titles."),
+    measures: optStr("Instead of the default set: ids, keys or titles.", { commaList: true }),
     top: top(TOP_ONE),
     ascending: ASC,
     maxRows: MAX_ROWS_FIELD,
@@ -412,10 +431,10 @@ const migrationByCountryTool = defineTool({
     within: WITHIN,
     period: PERIOD,
     detail: boolDefault("Every country.", false),
-    countries: optStr("Titles or codes, `@group`, `*`."),
+    countries: optStr("Titles or codes, `@group`, `*`.", { commaList: true }),
     age: AGE,
     sex: SEX,
-    measures: optStr("Default `Immigratie,Emigratie,Migratiesaldo`."),
+    measures: optStr("Default `Immigratie,Emigratie,Migratiesaldo`.", { commaList: true }),
     top: top(TOP_ONE),
     ascending: ASC,
     maxRows: MAX_ROWS_FIELD,
@@ -437,10 +456,10 @@ const neighbourhoodTool = defineTool({
     "Kerncijfers wijken en buurten: profile of wijken/buurten (inwoners, age, herkomst, housing, WOZ, income), or list/rank those of a " +
     "gemeente. Gaps in new tables come from older ones (`jaar` per column). Counts rounded to 5.",
   parameters: Schema.Struct({
-    areas: optStr("Names or codes, e.g. `Jordaan,BU0363AD01`. Omit to list `within`."),
+    areas: optStr("Names or codes, e.g. `Jordaan,BU0363AD01`. Omit to list `within`.", { commaList: true }),
     within: optStr("Gemeente of the areas, or whose to list."),
     level: optOneOf("Without `areas`: list wijken (default) or buurten.", ["gemeente", "wijk", "buurt"]),
-    measures: optStr("Instead of the profile: titles, keys or ids, comma list."),
+    measures: optStr("Instead of the profile: titles, keys or ids, comma list.", { commaList: true }),
     rankBy: optStr("Rank on this one measure."),
     top: top("With rankBy: how many (default 10)."),
     ascending: ASC,

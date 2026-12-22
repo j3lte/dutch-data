@@ -4,8 +4,9 @@ import type { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, type ToolInputError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { resolveBuyers, type Resolved } from "./buyers.ts";
-import { PERSON_S, tnGet, type TnError } from "./client.ts";
-import { filterEntries, rangeOf, type Entries, type Filters } from "./filters.ts";
+import { PERSON_S, tnGet, type TnError, tnToday } from "./client.ts";
+import { NOTICE_TYPES } from "./codes.ts";
+import { codesOf, filterEntries, rangeOf, type Entries, type Filters } from "./filters.ts";
 import { listRow } from "./shape.ts";
 
 type Obj = Record<string, unknown>;
@@ -32,6 +33,36 @@ const COVERAGE_NOTE = `TenderNed's history is complete from about mid-2021 (${CO
 export function coverageNotes(from: string | undefined, openStart = true): string[] {
   if (from === undefined) return openStart ? [COVERAGE_NOTE] : [];
   return from < COVERAGE_FROM ? [COVERAGE_NOTE] : [];
+}
+
+const OPEN_NOTE = "open: totaal counts publications, not tenders: a rectification counts next to its tender, and early terminations are included.";
+const MOVED_NOTE = "sluitingsDatum is that of each publication: a later notice can move or end it; tenderned_tender shows the current state.";
+
+/** What `open` counts, for search and count alike. */
+export function openNotes(open: boolean | undefined): string[] {
+  return open ? [OPEN_NOTE, MOVED_NOTE] : [];
+}
+
+/** The rows of a terminated procedure: the termination itself, and others of its kenmerk on this page. */
+function terminatedNotes(rows: readonly Obj[]): string[] {
+  const own = new Set(rows.filter((r) => r.isVroegtijdigeBeeindiging === true || (r.typePublicatie as Obj | undefined)?.code === "VBE"));
+  if (own.size === 0) return [];
+  const ended = new Set([...own].map((r) => r.kenmerk));
+  ended.delete(undefined);
+  ended.delete(null);
+  const ids = rows.filter((r) => own.has(r) || ended.has(r.kenmerk)).map((r) => r.publicatieId);
+  return [`Terminated early, not open for bids: ${ids.join(", ")}.`];
+}
+
+/** A closing date that has passed is history: only one still ahead can be moved or end early. */
+function anyAhead(rows: readonly Obj[], today: string): boolean {
+  return rows.some((r) => typeof r.sluitingsDatum === "string" && r.sluitingsDatum.slice(0, 10) >= today);
+}
+
+function stateNotes(i: SearchInput, rows: readonly Obj[], today: string): string[] {
+  const tenders = codesOf(NOTICE_TYPES, i.publicatieType).includes("AAO") && anyAhead(rows, today);
+  // a Set: open says MOVED_NOTE too
+  return [...new Set([...openNotes(i.open), ...terminatedNotes(rows), ...(tenders ? [MOVED_NOTE] : [])])];
 }
 
 interface Page {
@@ -95,7 +126,7 @@ export const tnSearch = Effect.fn("tenderned.search")(function* (input: SearchIn
   const list = yield* listPage([...entries, ...sort], page, input.limit, resolved !== undefined);
   const rows = (list.content ?? []).map(listRow);
   const totaal = list.totalElements ?? rows.length;
-  const n = notes(input, totaal, rows.length, resolved);
+  const n = [...stateNotes(input, list.content ?? [], yield* tnToday()), ...notes(input, totaal, rows.length, resolved)];
   return {
     totaal,
     getoond: rows.length,

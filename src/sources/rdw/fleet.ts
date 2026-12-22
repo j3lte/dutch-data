@@ -62,9 +62,17 @@ function notes(q: FleetQuery, totaal: number | null): string | undefined {
   if ("zonderVerbrandingsmotor" in q.filters) parts.push(PROXY_NOTE);
   if (q.dataset === "brandstof" && !q.impliedElektriciteit) parts.push(FUEL_NOTE);
   if (q.impliedElektriciteit) parts.push(HYBRIDE_NOTE);
+  const model = q.filters.handelsbenaming;
+  if (typeof model === "string") parts.push(prefixNote(model, q.filters.merk));
   const text = SPELLING_FILTERS.filter((f) => f in q.filters);
   if (totaal === 0 && text.length > 0) parts.push(`0: ${spellingAdvice(text)}`);
   return parts.length > 0 ? parts.join(" ") : undefined;
+}
+
+/** Stored model names vary ("VW GOLF", "GOLF PLUS"): a prefix counts some and misses others. */
+function prefixNote(model: string, merk: unknown): string {
+  const prefixed = typeof merk === "string" ? `'${merk} ${model}'` : "a name with the make in front";
+  return `handelsbenaming matches names that start with '${model}': '${model} PLUS' counts, ${prefixed} does not (groupBy handelsbenaming shows the spellings).`;
 }
 
 /** Answer rows → result. Pure. `top` is the number of groups the caller asked for. */

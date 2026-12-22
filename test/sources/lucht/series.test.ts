@@ -360,6 +360,7 @@ describe("lucht_series: station choice", () => {
 
   test("bij: the nearest station that measures the first stof, with its distance", async () => {
     const r = await runDriven(atNow(callE(seriesTool, { bij: "Dam 1, Amsterdam", stoffen: ["O3"] })), { route: route(CORE_GEN, locatieserver) });
+    expect(r.bij).toMatchObject({ naam: expect.any(String) });
     const st = r.station as Obj;
     expect(st.gemeente).toBe("Amsterdam");
     expect(typeof st.afstandKm).toBe("number");

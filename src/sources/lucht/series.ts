@@ -13,7 +13,7 @@ import { boolDefault, optNum, optStr, optStrList, type StrOptions } from "../../
 import { defineTool } from "../../core/tool.ts";
 import { amsterdamFormatter } from "../../lib/dates.ts";
 import { round } from "../../lib/numbers.ts";
-import { locate } from "../shared/pdok.ts";
+import { locate, placeUsed } from "../shared/pdok.ts";
 import { allFormulas, componentInfo, CORE, normFormula } from "./components.ts";
 import { pages, SOURCE, utcParam, type LkiItem, type Measurement } from "./client.ts";
 import { LKI_NOTE } from "./lki.ts";
@@ -89,7 +89,7 @@ export function chooseStoffen(s: Station, asked: string[] | undefined): Chosen {
   return { stoffen, formulas: stoffen.filter((f) => f !== "LKI"), lki: stoffen.includes("LKI"), missing };
 }
 
-const pickStation = Effect.fn("lucht.seriesStation")(function* (index: StationIndex, i: SeriesInput, asked: string[] | undefined): Effect.fn.Return<{ station: Station; afstandKm?: number }, SeriesErrors, Upstream | Cache> {
+const pickStation = Effect.fn("lucht.seriesStation")(function* (index: StationIndex, i: SeriesInput, asked: string[] | undefined): Effect.fn.Return<{ station: Station; afstandKm?: number; bij?: ReturnType<typeof placeUsed> }, SeriesErrors, Upstream | Cache> {
   if ((i.station === undefined) === (i.bij === undefined)) return yield* inputError("give exactly one of station and bij", "station: a number or name (lucht_stations finds them); bij: a place or address, then the nearest station that measures the stof is used.");
   if (i.station !== undefined) return { station: yield* fromPure(() => resolveStation(index, i.station as string)) };
   const place = yield* locate(PDOK_CALLER, i.bij as string);
@@ -97,7 +97,7 @@ const pickStation = Effect.fn("lucht.seriesStation")(function* (index: StationIn
   const near = nearestStations(index, place, 1, (s) => (first ? s.stoffen.includes(first) : CORE.some((f) => s.stoffen.includes(f))));
   const [hit] = near;
   if (!hit) return yield* inputError(`no station with coordinates measures ${first ?? "NO2, PM10, PM25 or O3"}`, "Use station with a number from lucht_stations.");
-  return { station: hit.station, afstandKm: hit.afstandKm };
+  return { station: hit.station, afstandKm: hit.afstandKm, bij: placeUsed(place) };
 });
 
 export function planTasks(blocks: readonly Block[], c: Chosen): Task[] {
@@ -277,7 +277,7 @@ export const seriesRun = Effect.fn("lucht.series")(function* (i: SeriesInput): E
   const [a, b] = yield* fromPure(() => periodMs(i.van, i.tot, now, MAX_DAYS));
   const asked = yield* fromPure(() => parseStoffen(i.stoffen));
   const index = yield* loadStations();
-  const { station, afstandKm } = yield* pickStation(index, i, asked);
+  const { station, afstandKm, bij } = yield* pickStation(index, i, asked);
   const chosen = yield* fromPure(() => chooseStoffen(station, asked));
   // one threshold has one unit: it cannot apply to NO2 (µg/m³) and the LKI (index) alike
   if (i.boven !== undefined && chosen.stoffen.length > 1) return yield* inputError(`boven applies to one stof, not ${chosen.stoffen.length} (${chosen.stoffen.join(", ")})`, "ask one stof per call when using boven");
@@ -293,6 +293,7 @@ export const seriesRun = Effect.fn("lucht.series")(function* (i: SeriesInput): E
   const extra = notes(index, chosen, series, hourly);
   const stats = i.samenvatting || i.boven !== undefined;
   return {
+    ...(bij ? { bij } : {}),
     station: describe(station, afstandKm),
     periode: { van: iso(a), tot: iso(upTo) },
     eenheden: Object.fromEntries(chosen.stoffen.map((f) => [f, componentInfo(f)?.eenheid ?? null])),

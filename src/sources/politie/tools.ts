@@ -19,13 +19,13 @@ const REGION_EXAMPLES = "'Utrecht', 'Utrecht (PV)', 'Amsterdam (RE)'";
 
 const TRIM = { trim: true } as const;
 
-const REGIONS = optStr(`Names/codes, comma list, one level: ${REGION_EXAMPLES}.`, TRIM);
+const REGIONS = optStr(`Names/codes, comma list, one level: ${REGION_EXAMPLES}.`, { ...TRIM, commaList: true });
 
 const LEVEL = optOneOf("Level for name lookup.", LEVELS);
 
-const CATEGORY = optStr("Fragment ('woning'), code ('1.1.1'), prefix ('1.4'), list or 'alle'.", TRIM);
+const CATEGORY = optStr("Fragment ('woning'), code ('1.1.1'), prefix ('1.4'), list or 'alle'.", { ...TRIM, commaList: true });
 
-const PERIOD = optStr("laatste, laatste:N (N months), 2025, 2025-03, 2020..2025 or list.", TRIM);
+const PERIOD = optStr("laatste, laatste:N (N months), 2025, 2025-03, 2020..2025 or list.", { ...TRIM, commaList: true });
 
 function perInhabitant(description: string) {
   return boolDefault(description, false);
@@ -106,7 +106,7 @@ const methodologyTool = defineTool({
 const findRegionTool = defineTool({
   name: "politie_find_region",
   title: "Find Politie region codes",
-  description: "Region codes by name, any level. For ambiguous names and wijk/buurt codes.",
+  description: "Region codes by name, any level, exact names first. For ambiguous names and wijk/buurt codes. More than `top` hits: `{totaal, let, regios}`.",
   parameters: Schema.Struct({
     query: str("Name or part, e.g. 'jordaan'.", { min: 1, trim: true }),
     level: optOneOf("Only this level.", LEVELS),
@@ -206,7 +206,7 @@ const clearanceTool = defineTool({
   title: "Clearance rates (ophelderingen)",
   description: "Ophelderingen and % per politie-eenheid and NL only, quarterly. Hidden since Oct 2024: null, not 0.",
   parameters: Schema.Struct({
-    regions: optStr("Eenheden, comma list: 'Amsterdam (RE)', RE05, NL01.", TRIM),
+    regions: optStr("Eenheden, comma list: 'Amsterdam (RE)', RE05, NL01.", { ...TRIM, commaList: true }),
     category: CATEGORY,
     period: PERIOD,
     maxRows: MAX_ROWS,
@@ -315,7 +315,7 @@ const rankingTool = defineTool({
   name: "politie_ranking",
   title: "Rank areas",
   description:
-    "Rank areas on one category by count, per-1000 rate or change. Counts favour big cities: use perInhabitant for 'veiligste'.",
+    "Rank areas on one category by count, per-1000 rate or change. Counts favour big cities: use perInhabitant for 'veiligste'. compareTo compares equal months.",
   parameters: Schema.Struct({
     ...areaFields,
     ascending: boolDefault("Lowest first (safest).", false),

@@ -92,12 +92,20 @@ Connect the server:
   `ophelderingen_pct`; reactietijd `totaal` (number of Prio 1 meldingen, default) or `relatief` (% on site within 15
   minutes). `politie_year_to_date` sums months, so it takes count topics only.
 - `perInhabitant`: adds `inwoners` and per-1000 rates from CBS population on 1 January of the period's year (wijk/buurt:
-  Kerncijfers wijken en buurten; eenheid: the sum of its gemeenten). There is no population for woonplaatsen.
+  Kerncijfers wijken en buurten; eenheid, provincie, landsdeel: the sum of today's gemeenten). There is no population for woonplaatsen.
+  The police tables file every year under today's gemeenten, so for years before a herindeling the inwoners of the
+  gemeenten of then are summed; after a split (Haaren, 2021) the first year in today's borders is used. `bevolking`
+  says when either happened or another year than the crimes' was used.
   `politie_trend` then computes the % change on the rate.
 - Ranking/map fields (`politie_ranking`, `politie_geojson`): `within` takes a provincie (`"Gelderland"`,
   `"Utrecht (PV)"`), politie-eenheid (`"Amsterdam (RE)"`, `RE05`), landsdeel (`LD03`) or veiligheidsregio (`VR13`) for
   level gemeente, and a gemeente for wijk/buurt. `compareTo` uses the period syntax and adds `vorig`, `verschil`,
-  `verschilPct` (ranked by change). `minBase` (default 20): the minimum count in `compareTo` for a % change; for a
+  `verschilPct` (ranked by change).
+  When the two sides hold a different number of months (an incomplete year against a whole one), the longer year is
+  cut to the same months (`2025 (t/m november)` in `periode`); where that can't be done the call is refused with a
+  usable pair. Periods that overlap within one side (`2025,2025-03`) are refused, and so are identical sides; a month
+  on both sides counts for both. An area with no numbers, or numbers for only some months, of a side is not ranked (on
+  a map: no value) and is named in `onvolledig`. `minBase` (default 20): the minimum count in `compareTo` for a % change; for a
   percentage topic the minimum summed base (meldingen, misdrijven) of each period, shown as `basis`.
 - `politie_trend` `from`/`to`: years, default the last 10 (from = latest − 9, not before the table's first year). The
   current, incomplete year is labelled `(t/m <maand>)` and gets no % change: "this year vs last year" is
@@ -113,9 +121,15 @@ Connect the server:
   wijk/buurt, misdrijven also woonplaats; opheldering RE + NL only); fewer than 100 cases behind a month mean is
   noise: listed in `kleineAantallen`.
 - `location` / `near`: an address (`"Oudegracht 99, Utrecht"`), postcode with or without huisnummer (`"3511AB"`,
-  `"3511AB 99"`), plaats, gemeente, GM/WK/BU code or `"lat,lon"`, geocoded with PDOK.
+  `"3511AB 99"`), plaats, gemeente, GM/WK/BU code or `"lat,lon"`, geocoded with PDOK. `benadering: true` means only a
+  fuzzy match was found: check the name before relying on it. In `politie_neighbourhood_profile` an area without
+  figures has `misdrijven12m: null` (not 0), and `let` says when months are missing.
 
 ## Output
+
+`politie_find_region` lists exact names first, then names that start with the query, then a later word, then
+fragments; within each, gemeenten and larger regions before woonplaatsen, wijken and buurten. When more match than
+`top` it returns `{totaal, let, regios}` instead of a list.
 
 Data tools: `{tabel, bron, rijen: [{regio, code, soort, soortCode, periode, <measure>…}]}`. `politie_trend` returns
 `reeksen[].jaren`

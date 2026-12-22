@@ -60,16 +60,14 @@ describe("WFS group scan: propertyName", () => {
     await run({ ...base, group: ["naam"], agg: "max:naam" }, route);
     expect(featureCalls()[0]?.searchParams.get("propertyName")).toBe("naam");
   });
-  test("a server that refuses propertyName gets the plain request, so an unknown field ends in our hint", async () => {
+  test("a server that refuses propertyName gets the plain request, so an unknown field ends in our note", async () => {
     const refusing: Route = (u) => {
       if (u.searchParams.get("request") === "GetCapabilities") return caps();
       if (u.searchParams.has("propertyName")) return json({ error: "bad property" }, 400);
       return json({ features: features(0, 4) });
     };
-    const e = await runTest(Effect.flip(callE({ dataset: WFS, type: "wfs", layer: "gemeentegebied", group: ["nope"] })), { route: refusing });
-    expect(e).toBeInstanceOf(ToolInputError);
-    expect((e as ToolInputError).message).toContain("nope");
-    expect((e as ToolInputError).hint).toContain("Fields");
+    const r = await run({ dataset: WFS, type: "wfs", layer: "gemeentegebied", group: ["nope"] }, refusing);
+    expect((r.let as string[]).join(" ")).toContain("veld 'nope' staat op geen");
   });
   test("both the lean and the plain request refused: the plain request's 4xx comes back", async () => {
     const refusing: Route = (u) => (u.searchParams.get("request") === "GetCapabilities" ? caps() : json({ error: "bad" }, 400));
@@ -78,15 +76,14 @@ describe("WFS group scan: propertyName", () => {
     expect((e as UpstreamError).status).toBe(400);
     expect(featureCalls().map((u) => u.searchParams.has("propertyName"))).toEqual([true, false]);
   });
-  test("a 200 XML exception for the lean request falls back to the plain one (unknown-field hint)", async () => {
+  test("a 200 XML exception for the lean request falls back to the plain one (unknown-field note)", async () => {
     const xml: Route = (u) => {
       if (u.searchParams.get("request") === "GetCapabilities") return caps();
       if (u.searchParams.has("propertyName")) return text("<ExceptionReport><Exception/></ExceptionReport>", 200, "text/xml");
       return json({ features: features(0, 4) });
     };
-    const e = await runTest(Effect.flip(callE({ ...base0, group: ["nope"] })), { route: xml });
-    expect(e).toBeInstanceOf(ToolInputError);
-    expect((e as ToolInputError).hint).toContain("Fields");
+    const r = await run({ ...base0, group: ["nope"] }, xml);
+    expect((r.let as string[]).join(" ")).toContain("velden:");
     expect(featureCalls().map((u) => u.searchParams.has("propertyName"))).toEqual([true, false]);
   });
   test("a 429 for the lean request is not retried plain", async () => {
@@ -148,14 +145,15 @@ describe("WFS paging", () => {
     expect(r.totaal).toBe(2400);
     expect(featureCalls().map((u) => u.searchParams.get("startIndex"))).toEqual(["0", "1000", "2000"]);
   });
-  test("a short page in the middle ends the scan; later pages are dropped", async () => {
+  test("a short page in the middle ends the scan; later pages are dropped and the count is a lower bound", async () => {
     const route: Route = (u) => {
       if (u.searchParams.get("request") === "GetCapabilities") return caps();
       const start = Number(u.searchParams.get("startIndex") ?? 0);
       return json({ numberMatched: 5000, features: features(start, start === 1000 ? 400 : 1000) });
     };
     const r = await run({ dataset: WFS, type: "wfs", layer: "gemeentegebied", group: ["n"], limit: 1000 }, route);
-    expect(r.totaal).toBe(1400);
+    expect(r.totaal).toBeUndefined();
+    expect(r.totaalMinimaal).toBe(1400);
   });
 });
 

@@ -4,12 +4,12 @@ import { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
 import type { Memo } from "../../core/memo.ts";
-import { amsterdamFormatter, amsterdamIso } from "../../lib/dates.ts";
-import { resolveLocation, type RwsLocation, type Wanted } from "./catalog.ts";
+import { amsterdamFormatter, amsterdamIso, wallMs } from "../../lib/dates.ts";
+import { resolveLocation, type RwsLocation, spelled, type Wanted } from "./catalog.ts";
 import { catalog, ddapiQuery } from "./ddapi.ts";
 import { compactSeries, type CompactSeries, type Distinguishing, hasData, type PlainSeries, plainSeries, tellApart } from "./compact.ts";
-import { ddapiFailure, latestRows } from "./observations.ts";
-import { ddapiTime, type Quarter, quarterChunks, seriesBounds, shapeSeries, type Soort } from "./series.ts";
+import { ddapiFailure, latestRows, type NowRow } from "./observations.ts";
+import { ddapiTime, DIRECTION_NOTE, isDirection, type Quarter, quarterChunks, seriesBounds, shapeSeries, type Soort } from "./series.ts";
 import { addChunk, coverageNotes, finishSummary, MAX_SUMMARY_DAYS, newSummary, type Thresholds } from "./summary.ts";
 
 /** The DD-API water data, as the Rijkswaterstaat open data portal describes it (checked 2026-12-20). */
@@ -21,9 +21,11 @@ export function aquo(w: Wanted): { Compartiment: { Code: string }; Grootheid: { 
   return { Compartiment: { Code: w.compartiment }, Grootheid: { Code: w.grootheid } };
 }
 
-export const resolveAll = Effect.fn("rws.resolveAll")(function* (names: readonly string[], want: Wanted): Effect.fn.Return<RwsLocation[], WaterError, Upstream | Memo | Cache> {
+/** Location names → locations that measure `asked`; `want` is `asked` as the catalogue spells it, to send upstream. */
+export const resolveAll = Effect.fn("rws.resolveAll")(function* (names: readonly string[], asked: Wanted): Effect.fn.Return<{ locs: RwsLocation[]; want: Wanted }, WaterError, Upstream | Memo | Cache> {
   const ix = yield* catalog();
-  return yield* fromPure(() => names.map((n) => resolveLocation(ix, n, want)));
+  const want = spelled(ix, asked);
+  return { want, locs: yield* fromPure(() => names.map((n) => resolveLocation(ix, n, want))) };
 });
 
 /** What a DD-API answer with `Succesvol: false` is: about the request (no data, unknown combination). */
@@ -38,29 +40,65 @@ export function checked(raw: unknown): unknown {
 }
 
 /** Locations asked for that came back without a recent value: said, never silently left out. */
-function missingNote(locs: readonly RwsLocation[], rows: readonly { locatie: string }[]): object {
+function missingNote(locs: readonly RwsLocation[], rows: readonly { locatie: string }[]): string[] {
   const seen = new Set(rows.map((r) => r.locatie));
   const missing = locs.filter((l) => !seen.has(l.code)).map((l) => l.code);
-  return missing.length > 0 ? { let: [`No recent ${missing.length === 1 ? "value" : "values"} for: ${missing.join(", ")}.`] } : {};
+  return missing.length > 0 ? [`No recent ${missing.length === 1 ? "value" : "values"} for: ${missing.join(", ")}.`] : [];
+}
+
+/** A "latest" value can be a station's last one before it went quiet. A forecast lies ahead, so never counts. */
+const OLD_HOURS = 3;
+
+function hoursOld(r: NowRow, nowMs: number): number {
+  return Math.floor((nowMs - Date.parse(r.tijd)) / 3_600_000);
+}
+
+function seriesKey(r: NowRow): string {
+  return `${r.locatie} ${r.grootheid} ${r.procestype}`;
+}
+
+/** The location + grootheid pairs whose rows differ in hoedanigheid (NAP, MSL): there the name needs it. */
+function mixed(rows: readonly NowRow[]): Set<string> {
+  const first = new Map<string, string | null>();
+  const out = new Set<string>();
+  for (const r of rows) {
+    const k = `${r.locatie} ${r.grootheid}`;
+    const seen = first.get(k);
+    if (seen === undefined) first.set(k, r.hoedanigheid);
+    else if (seen !== r.hoedanigheid) out.add(k);
+  }
+  return out;
+}
+
+function oldNotes(rows: readonly NowRow[], nowMs: number): string[] {
+  // one current row (another hoedanigheid or unit) answers the question for its kind
+  const current = new Set(rows.filter((r) => hoursOld(r, nowMs) < OLD_HOURS).map(seriesKey));
+  const differ = mixed(rows);
+  const old = rows.flatMap((r) => {
+    if (current.has(seriesKey(r))) return [];
+    const how = differ.has(`${r.locatie} ${r.grootheid}`) && r.hoedanigheid ? ` ${r.hoedanigheid}` : "";
+    return [`${seriesKey(r)}${how} is ${hoursOld(r, nowMs)} hours old`];
+  });
+  return old.length > 0 ? [`Not current: ${[...new Set(old)].join(", ")}.`] : [];
 }
 
 export const waterNow = Effect.fn("rws.waterNow")(function* (i: { locaties: readonly string[]; grootheid: string; compartiment: string }): Effect.fn.Return<object, WaterError, Upstream | Memo | Cache> {
-  const want = { grootheid: i.grootheid, compartiment: i.compartiment };
-  const locs = yield* resolveAll(i.locaties, want);
+  const { locs, want } = yield* resolveAll(i.locaties, { grootheid: i.grootheid, compartiment: i.compartiment });
   // sorted: the same set in another order is one request, one stored answer and one row order
   const codes = locs.map((l) => l.code).sort();
   const body = { LocatieLijst: codes.map((Code) => ({ Code })), AquoPlusWaarnemingMetadataLijst: [{ AquoMetadata: aquo(want) }] };
   const key = `latest:${JSON.stringify(body)}`;
   const raw = yield* ddapiQuery("/ONLINEWAARNEMINGENSERVICES/OphalenLaatsteWaarnemingen", body, 30_000, { key, ttlSeconds: 300, staleSeconds: 3_600 });
   const rows = latestRows(yield* fromPure(() => checked(raw)));
-  return { bron: "Rijkswaterstaat WaterWebservices (DD-API)", url: WATER_URL, waarnemingen: rows, ...missingNote(locs, rows) };
+  const lets = [...missingNote(locs, rows), ...oldNotes(rows, yield* Clock.currentTimeMillis)];
+  return { bron: "Rijkswaterstaat WaterWebservices (DD-API)", url: WATER_URL, waarnemingen: rows, ...(lets.length > 0 ? { let: lets } : {}) };
 });
 
-function oneSeries(w: PlainSeries & Distinguishing): object {
+function oneSeries(w: PlainSeries & Distinguishing, direction: boolean): object {
   const iso = amsterdamFormatter();
   const punten = w.points.map((p) => ({ tijd: iso(p.ms), waarde: p.v }));
   const { parameter, eenheid, meetapparaat } = w;
-  return { procestype: w.procestype, hoedanigheid: w.hoedanigheid, ...(parameter ? { parameter } : {}), ...(eenheid ? { eenheid } : {}), ...(meetapparaat ? { meetapparaat } : {}), ...shapeSeries(punten) };
+  return { procestype: w.procestype, hoedanigheid: w.hoedanigheid, ...(parameter ? { parameter } : {}), ...(eenheid ? { eenheid } : {}), ...(meetapparaat ? { meetapparaat } : {}), ...shapeSeries(punten, direction) };
 }
 
 interface SeriesInput {
@@ -84,20 +122,28 @@ const STEP_MS = 600_000;
 /** A period over this many days comes as quarter chunks; a shorter one is fetched as asked (a short request must not download a quarter). */
 const EXACT_DAYS = 31;
 const SHORT_TTL_S = 600;
+/** Measurements can still arrive this long after their time. */
+const LATE_MS = 2 * DAY_MS;
 /** A past period is not final (see seriesTtl: unchecked values are replaced by checked ones later): no longer than 30 days. */
 const PAST_TTL_S = 30 * 86_400;
 
 /**
- * How long a stored answer for a period ending at `end` stands. A period that ended before the current 10-minute step
- * keeps its values for 30 days. It is not final: checked values replace unchecked ones later (observed 2026-12-20:
- * values 10 days old come back with `Statuswaarde: "Ongecontroleerd"`, values from January 2024 with
- * `"Gecontroleerd"`), which is why it is no longer than 30 days. A period that ends now or later still gets values, so
- * it stands 10 minutes (the default period ends on the step). A forecast is revised all the time, so it is always
- * short, past or not.
+ * `tot` is exclusive (van D, tot D+1 is one day), but the default measured period ends at the current 10-minute step:
+ * its point at that moment is the newest there is, so it stays.
+ */
+function shownEnd(i: SeriesInput, b: number): number {
+  return i.van === undefined && i.tot === undefined ? b + 1 : b;
+}
+
+/**
+ * How long a stored answer for a period ending at `end` stands. A period that ended more than 48 hours ago keeps its
+ * values for 30 days; a more recent one still gets late measurements, so it stands 10 minutes. Even the old one is not
+ * final: checked values replace unchecked ones later (observed 2026-12-20: values 10 days old come back with
+ * `Statuswaarde: "Ongecontroleerd"`, values from January 2024 with `"Gecontroleerd"`), which is why it is no longer
+ * than 30 days. A forecast is revised all the time, so it is always short, past or not.
  */
 function seriesTtl(soort: Soort, end: number, nowMs: number): number {
-  const step = Math.floor(nowMs / STEP_MS) * STEP_MS;
-  return soort !== "verwachting" && end < step ? PAST_TTL_S : SHORT_TTL_S;
+  return soort !== "verwachting" && end < nowMs - LATE_MS ? PAST_TTL_S : SHORT_TTL_S;
 }
 
 /**
@@ -146,6 +192,10 @@ function thresholds(i: SeriesInput): Thresholds {
   return t;
 }
 
+function directionNotes(grootheid: string): string[] {
+  return isDirection(grootheid) ? [DIRECTION_NOTE] : [];
+}
+
 function emptyNote(empty: readonly [number, number][]): string[] {
   return empty.length > 0 ? [`No data from ${empty.map(([a, b]) => `${amsterdamIso(a)} to ${amsterdamIso(b)}`).join(", ")}.`] : [];
 }
@@ -168,7 +218,7 @@ const waterSummary = Effect.fn("rws.waterSummary")(function* (i: SeriesInput, lo
   const { b, notes } = yield* fromPure(() => clampToNow(i.soort, a, end, nowMs));
   const quarters = quarterChunks(a, b);
   const chunks = yield* quarterSeriesAll(loc.code, want, i.soort, quarters, nowMs);
-  const state = newSummary(thresholds(i));
+  const state = newSummary(thresholds(i), isDirection(i.grootheid));
   const empty: [number, number][] = [];
   let eenheid = "";
   chunks.forEach((c, n) => {
@@ -183,7 +233,7 @@ const waterSummary = Effect.fn("rws.waterSummary")(function* (i: SeriesInput, lo
   });
   if (state.series.size === 0) return yield* noObservations("No data for this location, grootheid and period");
   const series = finishSummary(state, b);
-  const lets = [...notes, ...emptyNote(empty), ...coverageNotes(series, a, b)];
+  const lets = [...notes, ...directionNotes(i.grootheid), ...emptyNote(empty), ...coverageNotes(series, a, b)];
   return { locatie: loc.code, naam: loc.naam, grootheid: i.grootheid, eenheid, van: ddapiTime(a), tot: ddapiTime(b), series, ...(lets.length > 0 ? { let: lets } : {}), url: WATER_URL };
 });
 
@@ -197,11 +247,6 @@ function reachable(quarters: Quarter[], soort: Soort, nowMs: number): Quarter[] 
   return soort === "meting" ? quarters.filter((q) => q.from < now) : quarters;
 }
 
-/** Local wall-clock time as if it were UTC: differences count calendar days, so a DST change does not move the 31-day limit. */
-function wallMs(ms: number): number {
-  return Date.parse(`${amsterdamIso(ms).slice(0, 19)}Z`);
-}
-
 /** The answers a plain series is made of: the exact period, or quarters for a period over 31 days. */
 const plainChunks = Effect.fn("rws.plainChunks")(function* (loc: RwsLocation, want: Wanted, soort: Soort, a: number, b: number, nowMs: number): Effect.fn.Return<{ chunks: CompactSeries[]; empty: [number, number][] }, WaterError, Upstream | Cache> {
   if (wallMs(b) - wallMs(a) <= EXACT_DAYS * DAY_MS) return { chunks: [yield* exactSeries(loc.code, want, soort, a, b, nowMs)], empty: [] };
@@ -211,18 +256,18 @@ const plainChunks = Effect.fn("rws.plainChunks")(function* (loc: RwsLocation, wa
   return { chunks: all, empty };
 });
 
-export const waterSeries = Effect.fn("rws.waterSeries")(function* (i: SeriesInput): Effect.fn.Return<object, WaterError, Upstream | Memo | Cache> {
-  const want = { grootheid: i.grootheid, compartiment: i.compartiment };
+export const waterSeries = Effect.fn("rws.waterSeries")(function* (asked: SeriesInput): Effect.fn.Return<object, WaterError, Upstream | Memo | Cache> {
   const nowMs = yield* Clock.currentTimeMillis;
-  const summary = isSummary(i);
-  const [a, b] = yield* fromPure(() => seriesBounds(i.soort, i.van, i.tot, new Date(nowMs), summary ? MAX_SUMMARY_DAYS : undefined));
-  const [loc] = yield* resolveAll([i.locatie], want);
-  if (!loc) return yield* inputError(`no location '${i.locatie}'`, "Find the code with rws_locations.");
+  const summary = isSummary(asked);
+  const [a, b] = yield* fromPure(() => seriesBounds(asked.soort, asked.van, asked.tot, new Date(nowMs), summary ? MAX_SUMMARY_DAYS : undefined));
+  const { locs: [loc], want } = yield* resolveAll([asked.locatie], { grootheid: asked.grootheid, compartiment: asked.compartiment });
+  if (!loc) return yield* inputError(`no location '${asked.locatie}'`, "Find the code with rws_locations.");
+  const i = { ...asked, grootheid: want.grootheid };
   if (summary) return yield* waterSummary(i, loc, a, b, nowMs);
   const { chunks, empty } = yield* plainChunks(loc, want, i.soort, a, b, nowMs);
   const found = chunks.filter((c) => c.fail === undefined);
   const first = found[0];
   if (!first) return yield* noObservations(chunks[0]?.fail ?? "the DD-API found no data");
-  const lets = emptyNote(empty);
-  return { locatie: loc.code, naam: loc.naam, grootheid: i.grootheid, eenheid: first.eenheid, van: ddapiTime(a), tot: ddapiTime(b), series: tellApart(plainSeries(found, a, b), (w) => `${w.procestype}|${w.hoedanigheid}`, (w) => w.extra).map(oneSeries), ...(lets.length > 0 ? { let: lets } : {}), url: WATER_URL };
+  const lets = [...directionNotes(i.grootheid), ...emptyNote(empty)];
+  return { locatie: loc.code, naam: loc.naam, grootheid: i.grootheid, eenheid: first.eenheid, van: ddapiTime(a), tot: ddapiTime(b), series: tellApart(plainSeries(found, a, shownEnd(i, b)), (w) => `${w.procestype}|${w.hoedanigheid}`, (w) => w.extra).map((w) => oneSeries(w, isDirection(i.grootheid))), ...(lets.length > 0 ? { let: lets } : {}), url: WATER_URL };
 });

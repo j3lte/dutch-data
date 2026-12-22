@@ -36,21 +36,21 @@ Connect the server:
 | Question | Tool call (requests) |
 |---|---|
 | Who sits in the Kamer / fractie X | `tk_members` party `"SGP"` (1) |
-| Composition on a past date (seats, fractievoorzitters; one fractie's or commissie's members) | `tk_composition` date `"2024-03-01"` [party `"PVV"` \| committee `"DiZa"` \| includeMembers] (1–2; seats should sum to 150) |
+| Composition on a past date (seats, fractievoorzitters; one fractie's or commissie's members) | `tk_composition` date `"2024-03-01"` [party `"PVV"` \| committee `"DiZa"` \| includeMembers; party with committee: that fractie's members of it] (1–2; seats should sum to 150) |
 | Person profile (fracties, commissies, contact, loopbaan, nevenfuncties, reizen, geschenken) | `tk_person` name `"van der plas"`, details true (1) |
 | Fracties, seats, chair, members | `tk_parties` [includeMembers] [includeInactive] (1) |
 | Commissies and members | `tk_committees` committee `"DiZa"` or `"digitale zaken"` (2 parallel) |
-| Moties/amendementen with outcome (period, fractie, lid, onderwerp, uitslag) | `tk_motions` since `"2026-11-01"`, party `"SGP"`, query `"stikstof"`, outcome `"aangenomen"` [kind `"Amendement"`] (1) |
+| Moties/amendementen with outcome (period, fractie, lid, onderwerp, uitslag) | `tk_motions` since `"2026-11-01"`, party `"SGP"`, query `"stikstof"`, outcome `"aangenomen"` [kind `"Amendement"`] (1; outcome = the deciding vote, `totaal` counts "ever voted so", reads up to 3 pages to fill `top`, `let_op` says what was dropped or not looked at; one row per motie: `uitslag`, `voor`, `tegen`, `voorFracties`/`tegenFracties` of the last vote, earlier votes under `eerder`) |
 | Exact vote on one item (hoofdelijk: per member, split fracties under `verdeeld`, absent members under `afwezigeLeden`) | `tk_vote` reference `"2026Z26558"` / `"2026D61434"` / `"37020-XIV nr 87"` (1) |
 | Everything voted on a day, narrowed server-side (e.g. adopted moties SGP opposed) | `tk_votes` [date `"2026-12-10"`] party `"SGP"`, vote `"Tegen"`, kind `"Motie"`, outcome `"aangenomen"` (default: last vote day; only until: the last vote day on or before it) (1 count + 1–4) |
 | A fractie's vote counts / agreement of two fracties | `tk_voting_behaviour` party `"PVV"`, since `"2026-09-01"`, compareWith `"VVD"` (3 counts + 1 hoofdelijk) |
 | Agreement matrix of all fracties + "voted with the result" % + participation (% niet deelgenomen) per fractie | `tk_agreement_matrix` since `"2026-09-01"` [table true] [parties `["PVV","VVD"]`] (1 count + ~12 parallel, 5–20 s) |
 | Members voting against their fractie (hoofdelijk only) | `tk_dissenters` since `"2026-01-01"` (1) |
-| Adoption rate of moties/amendementen per fractie or lid | `tk_success_rate` [kind `"Amendement"`] [per `"lid"`] (3 aggregates) |
+| Adoption rate of moties/amendementen per fractie or lid | `tk_success_rate` [kind `"Amendement"`] [per `"lid"`] (3 aggregates; an outcome is "ever voted so") |
 | Most active members (moties, schriftelijke vragen, …) | `tk_ranking` kind `"Schriftelijke vragen"` [per `"fractie"`] (1 aggregate), then e.g. `tk_questions` member for that person's open ones |
-| Zaak with documents, besluiten, activiteiten | `tk_case` zaak `"2026Z26558"` (1) |
-| Bill / dossier history and outcomes | `tk_dossier` dossier `"37097"` / `"36600-VII"` (4 parallel; the first 500 documents, all: up to 2 000; every wetsvoorstel, counts the newest 2 000 moties and amendementen, a bigger dossier gets an `opmerking` saying the counts are a lower bound: narrow with a toevoeging) |
-| Written questions, answered or not | `tk_questions` [open true] [member] [party] [addressedTo `"financiën"`] (1) |
+| Zaak with documents, besluiten, activiteiten | `tk_case` zaak `"2026Z26558"` (1; besluiten dated, oldest first) |
+| Bill / dossier history and outcomes | `tk_dossier` dossier `"37097"` / `"36600-VII"` (4 parallel; documents newest volgnummer first: 100, all: up to 2 000, older ones with offset, `documentenTotaal`/`documentenMeer` say how many; every wetsvoorstel, counts the newest 2 000 moties and amendementen, a bigger dossier gets an `opmerking` saying the counts are a lower bound: narrow with a toevoeging) |
+| Written questions, answered or not | `tk_questions` [open true: unanswered and not withdrawn] [member] [party] [addressedTo `"financiën"`] (1) |
 | Answer times of written questions per ministry, fractie or lid (which ministry answers slowest, share within 3 weeks) | `tk_questions` groupBy `"gerichtAan"`\|`"fractie"`\|`"lid"` [since] [until] (default: the last year) [party] [member] [addressedTo] → per group `n`, `beantwoord`, `open`, `mediaanDagen`, `gemDagen`, `pctBinnen21`, `pctMetUitstel`, `langstOpen` (1 count + ≤ 12 parallel; max 4 000 questions, a year has ~2 000–3 100) |
 | Find zaken/documents by title | `tk_search` query `"woningbouw"` [target `"document"`] [kind `"Motie"`] (1) |
 | **Full-text search** in kamerstukken, Handelingen, Kamervragen of Tweede and Eerste Kamer (body text, back to 1995) | `tk_fulltext_search` query `"\"vaste lasten\" mantelzorg"` [chamber `"TK"`\|`"EK"`] [kind `"kamerstuk"`\|`"handelingen"`\|`"antwoorden"`\|`"vragen"`\|`"staatsblad"`] [subrubriek `"Motie"`] [dossier `"37020-XIV"`] [since] [relevance] → read a hit with `tk_text` reference = its `lezen` (1) |
@@ -86,7 +86,7 @@ signer) only, not the medeindieners; `lid` is one row per person, listing both f
 
 Hoofdelijke stemmingen record one row per member, no fractie rows. Every vote tool derives a fractie's position from
 the majority of its present members: `tk_vote`/`tk_motions` list a fractie on one side only, put split fracties under
-`verdeeld` (with their voor/tegen counts) and absent members under `afwezigeLeden` (`nietDeelgenomen` holds only
+`verdeeld` (with their voor/tegen counts), declared mistakes under `vergissing` (also a `tk_votes` column; `tk_voting_behaviour` and the matrix note how many) and absent members under `afwezigeLeden` (`nietDeelgenomen` holds only
 fracties with nobody present); `tk_votes` with party shows that majority (`"verdeeld"` on a tie) and `vote` matches
 it. `tk_voting_behaviour` and `tk_agreement_matrix` count those majorities (exact ties left out and reported);
 handRaiseOnly restores fractie-level votes only. Agreement (`percentageGelijk`, the matrix) leaves out votes where either
@@ -112,8 +112,11 @@ looping).
 - `party`: the fractie afkorting exactly as `tk_parties` returns it, case-sensitive (`PVV`, `GroenLinks-PvdA` in 2024,
   `PRO` now, `Groep Markuszower`). In votes the column is the fractie *name used at the vote* (`Keijzer` for fractie
   `Lid Keijzer`).
-- `party` and `compareWith` also take the full name or a common variant (`Partij voor de Dieren`, `GL-PvdA`, `cu`): it is
-  resolved only when the exact name finds nothing, and an unknown name is an error with suggestions.
+- A fractie that started or ended inside the period (merger, rename, split) is not merged with any other: the result's
+  `let_op` gives the dates and, when the seats show it, `voorganger`/`opvolger` (`GroenLinks-PvdA` → `PRO`, June 2026).
+  Ask that name too and report both.
+- `party` (also in `tk_composition`) and `compareWith` also take the full name or a common variant (`Partij voor de Dieren`, `GL-PvdA`, `cu`): it is
+  resolved only when the exact name finds nothing, and an unknown name is an error with suggestions. A known fractie without seats on the date: `zetels` 0 and a `let_op` with when it existed.
 - Ids: zaak `2026Z12345`, document `2026D12345`, activiteit `2026A01234`, toezegging `TZ202612-072`, kamerstuk
   `"37020-XIV nr 87"` or `"36600-VII-12"` (dossier[-toevoeging] nr volgnummer), dossier `"36600-VII"`, publication
   `kst-37020-XIV-87`, `h-tk-20262027-34-5`, `ah-tk-20262027-512`, `blg-1285356`. A zaak number where a document is

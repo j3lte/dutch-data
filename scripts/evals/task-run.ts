@@ -24,6 +24,7 @@ export interface TaskJob {
 export interface TaskDeps {
   root: string;
   runPool: <T>(jobs: readonly TaskJob[], concurrency: number, work: (job: TaskJob) => Promise<T | null>, stopped: () => boolean) => Promise<T[]>;
+  guarded: <T>(work: (job: TaskJob) => Promise<T | null>, onCrash: (reason: string) => void) => (job: TaskJob) => Promise<T | null>;
   resumeCommand: (args: readonly string[], file: string) => string;
   personalSkills: () => Set<string>;
   claudeVersion: () => string;
@@ -36,7 +37,7 @@ export interface TaskReport {
 }
 
 const NO_INIT_LIMIT = 2;
-const EXIT_FOR: Record<StopKind, number> = { isolation: 1, start: 1, limit: 2 };
+const EXIT_FOR: Record<StopKind, number> = { isolation: 1, start: 1, limit: 2, crash: 1 };
 
 // --- selection ------------------------------------------------------------------------------------------------------
 
@@ -265,13 +266,13 @@ async function executeIn(o: CliOptions, deps: TaskDeps, session: SessionPlan): P
     transcriptDir: o.transcripts ? reportBase(o, deps.root, stamp) : null,
     noInit: 0,
   };
-  const fresh = await deps.runPool(jobs, o.concurrency, (j) => runTaskJob(j, ctx), () => ctx.stop.reason !== null);
+  const fresh = await deps.runPool(jobs, o.concurrency, deps.guarded((j) => runTaskJob(j, ctx), (reason) => stopRun(ctx, "crash", reason)), () => ctx.stop.reason !== null);
   const file = writeReports(ctx, [...carried, ...fresh], stamp);
   console.error(`wrote ${file} and .md`);
   if (ctx.stop.kind === null) return 0;
   console.error(`STOPPED: ${ctx.stop.reason}`);
   for (const p of ctx.stop.problems) console.error(`  ${p}`);
-  if (ctx.stop.kind === "limit") console.error(`continue with: ${deps.resumeCommand(args, file)}`);
+  if (ctx.stop.kind === "limit" || ctx.stop.kind === "crash") console.error(`continue with: ${deps.resumeCommand(args, file)}`);
   return EXIT_FOR[ctx.stop.kind];
 }
 

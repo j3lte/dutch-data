@@ -10,11 +10,10 @@ import { km, nearest as nearestRows } from "../../lib/geo.ts";
 import { norm } from "../../lib/text.ts";
 import { firstText } from "../../lib/xml-scan.ts";
 import { type FisObject, fisList } from "../shared/fis.ts";
-import { locate } from "../shared/pdok.ts";
+import { locate, placeUsed } from "../shared/pdok.ts";
 import { vildPoints } from "../shared/vild.ts";
-import { type Situation, situations } from "./datex.ts";
+import { isoMs, type Situation, situations } from "./datex.ts";
 import { feedXml, SOURCE } from "./feed.ts";
-import { isoMs } from "./traffic.ts";
 
 const FIS_CALLER = { source: SOURCE, breakerKey: "ndw-fis" };
 const VILD = { source: SOURCE, breakerKey: "ndw-gdr" };
@@ -140,11 +139,11 @@ interface Row {
 }
 
 function isOpen(o: Opening, now: number): boolean {
-  return o.zeker && o.eind === null && o.start <= now;
+  return o.zeker && o.start <= now && (o.eind === null || o.eind > now);
 }
 
 function staleSince(openingen: readonly Opening[], now: number): { openSinds?: string } {
-  const old = openingen.find((o) => isOpen(o, now) && now - o.start > STALE_MS);
+  const old = openingen.find((o) => o.eind === null && isOpen(o, now) && now - o.start > STALE_MS);
   return old ? { openSinds: amsterdamIso(old.start) } : {};
 }
 
@@ -157,7 +156,7 @@ function toRow(g: Group, now: number): Row | null {
   const first = next[0];
   if (!first) return null;
   const openingen = next.slice(0, NEXT).map((o) => ({ van: amsterdamIso(o.start), tot: o.eind === null ? null : amsterdamIso(o.eind) }));
-  const nuOpen = g.openingen.some((o) => isOpen(o, now) && now - o.start <= STALE_MS);
+  const nuOpen = g.openingen.some((o) => isOpen(o, now) && (o.eind !== null || now - o.start <= STALE_MS));
   return { brug: g.brug, nuOpen, ...staleSince(g.openingen, now), openingen, _next: first.start };
 }
 
@@ -176,9 +175,9 @@ function nameMatch(query: string | undefined): (r: Row) => boolean {
 }
 
 const near = Effect.fn("ndw.bridgesNear")(function* (rows: Row[], bij: string | undefined) {
-  if (bij === undefined) return rows;
+  if (bij === undefined) return { hits: rows };
   const at = yield* locate(PDOK, bij);
-  return nearestRows(rows, at, NEAR_KM, (r) => r.brug, (r, afstandKm): Row => ({ ...r, brug: { ...r.brug, afstandKm } }));
+  return { hits: nearestRows(rows, at, NEAR_KM, (r) => r.brug, (r, afstandKm): Row => ({ ...r, brug: { ...r.brug, afstandKm } })), bij: placeUsed(at) };
 });
 
 function staleNote(rows: readonly Row[]): { let?: string[] } {
@@ -205,8 +204,9 @@ export const bridgeOpeningsAt = Effect.fn("ndw.bridgeOpeningsAt")(function* (i: 
     .flatMap((g) => toRow(g, now) ?? [])
     .filter(nameMatch(i.naam))
     .sort(byOpen);
-  const hits = yield* near(rows, i.bij);
+  const { hits, bij } = yield* near(rows, i.bij);
   return {
+    ...(bij ? { bij } : {}),
     aantal: hits.length,
     bruggen: hits.slice(0, i.limit).map(shown),
     ...staleNote(hits),

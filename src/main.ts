@@ -3,7 +3,7 @@
  *
  *   dutch-data mcp [--toon|--json]         stdio MCP server
  *   dutch-data serve [--toon|--json]       HTTP MCP server (Streamable HTTP)
- *   dutch-data sources                     list sources (alias for the dutch_data_sources tool)
+ *   dutch-data sources                     list sources (alias for the dutch_data_sources tool; --details)
  *   dutch-data <source> <command> …        run a tool from the shell
  *   dutch-data cache stats|clear [source]|query <source> <sql>
  *   dutch-data --version | --help

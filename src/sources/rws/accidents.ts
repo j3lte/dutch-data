@@ -100,16 +100,21 @@ const byValue = Effect.fn("rws.countByValue")(function* (f: AccidentFilter, g: E
 });
 
 function zeroNote(f: AccidentFilter, n: number): { let?: string[] } {
-  if (n > 0 || f.gemeente === undefined) return {};
-  return { let: [`No accidents found for gemeente '${f.gemeente}': check the official gemeente name ('s-Gravenhage, not Den Haag) and the other filters.`] };
+  if (n > 0) return {};
+  const out: string[] = [];
+  if (f.gemeente !== undefined) out.push(`No accidents found for gemeente '${f.gemeente}': check the official gemeente name ('s-Gravenhage, not Den Haag) and the other filters.`);
+  if (f.straatnaam !== undefined) out.push(`No accidents found for straatnaam '${f.straatnaam}': it matches part of BRON's street name (any case); try a shorter or other spelling.`);
+  return out.length > 0 ? { let: out } : {};
 }
 
 /** The counts for the resolved filter: one total, per year or per value. */
 const counted = Effect.fn("rws.counted")(function* (f: AccidentFilter, groepeerOp: Groep | undefined): Effect.fn.Return<Counted, BronError, Upstream> {
   const typeName = yield* fromPure(() => typeNameFor(f));
   const bron = citation(typeName, yield* fromPure(() => cqlFor(f)));
-  if (groepeerOp === "jaar") return { filter: f, ...(yield* byYear(f)), bron, url: ACCIDENTS_URL };
-  if (groepeerOp) return { filter: f, ...(yield* byValue(f, groepeerOp)), bron, url: ACCIDENTS_URL };
+  if (groepeerOp) {
+    const grouped = groepeerOp === "jaar" ? yield* byYear(f) : yield* byValue(f, groepeerOp);
+    return { filter: f, ...grouped, bron, url: ACCIDENTS_URL, ...zeroNote(f, grouped.totaal ?? 0) };
+  }
   const aantal = yield* hitsFor(f);
   return { aantal, filter: f, bron, url: ACCIDENTS_URL, ...zeroNote(f, aantal) };
 });
@@ -133,5 +138,5 @@ export const listAccidents = Effect.fn("rws.listAccidents")(function* (i: Accide
   const cql = yield* fromPure(() => cqlFor(f) ?? "");
   const ongevallen = (yield* accidentFeatures(typeName, cql, limit)).map(accidentRow);
   const totaal = ongevallen.length < limit ? ongevallen.length : yield* accidentHits(typeName, cql);
-  return { filter: f, totaal, ongevallen, bron: citation(typeName, cql), url: ACCIDENTS_URL };
+  return { filter: f, totaal, ongevallen, bron: citation(typeName, cql), url: ACCIDENTS_URL, ...zeroNote(f, totaal) };
 });

@@ -65,9 +65,13 @@ export function tableStamp(t: string): Pol<string> {
     const m = rs.find((x) => x.Identifier.toUpperCase() === t.toUpperCase())?.Modified;
     return m ? String(m) : NO_STAMP;
   };
-  return Effect.flatMap(Memo, (memo) => memo.get(STAMP_FAILED_KEY, STAMP_FAILED_MS, Effect.flip(catalogRows()))).pipe(
-    // flipped: a stored success is a remembered failure, a failure carries the rows
-    Effect.match({ onFailure: stampOf, onSuccess: () => NO_STAMP }),
+  // flipped: a success is a failure worth remembering; a failure carries the rows, or a deadline's cut, which says
+  // nothing about the catalog and so is not kept (and stays that error, so a shared load sees it and can run again)
+  const failedCatalog = catalogRows().pipe(
+    Effect.matchEffect({ onFailure: (e) => (e._tag === "UpstreamError" && e.reason === "deadline" ? Effect.fail(e) : Effect.succeed(e)), onSuccess: (rows) => Effect.fail(rows) }),
+  );
+  return Effect.flatMap(Memo, (memo) => memo.get(STAMP_FAILED_KEY, STAMP_FAILED_MS, failedCatalog)).pipe(
+    Effect.match({ onFailure: (x) => (Array.isArray(x) ? stampOf(x) : NO_STAMP), onSuccess: () => NO_STAMP }),
   );
 }
 

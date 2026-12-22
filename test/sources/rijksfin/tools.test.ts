@@ -392,3 +392,22 @@ describe("privacy: persons are never returned", () => {
     expect(toWindow(fixture("v2-ontvangers-person.json"), req, "u")).toEqual({ total: null, totalResults: 1, rows: [{ naam: null, bedrag: null }] });
   });
 });
+
+describe("a hoofdstuk renamed within a range of years", () => {
+  const renamed = (rows: unknown, naam: string) => (rows as Obj[]).map((r) => ({ ...r, jaar: 2025, hoofdstuk_naam: naam }));
+  const budget = (later: string) =>
+    Object.fromEntries(["OWB", "JV"].flatMap((f) => [
+      [`2024:${f}:VII`, BUDGET[`2024:${f}:VII`]],
+      [`2025:${f}:VII`, renamed(BUDGET[`2024:${f}:VII`], later)],
+    ]));
+
+  test("is said, with the years", async () => {
+    const { out } = await call("rijksfin_budget", { jaar: 2024, totJaar: 2025, hoofdstuk: "VII" }, rfRoute({ budget: budget("Binnenlandse Zaken") }));
+    expect((out.notes as string[]).join(" ")).toContain('2024 "Binnenlandse Zaken en Koninkrijksrelaties"; 2025 "Binnenlandse Zaken"');
+  });
+
+  test("no note where the name stays", async () => {
+    const { out } = await call("rijksfin_budget", { jaar: 2024, totJaar: 2025, hoofdstuk: "VII" }, rfRoute({ budget: budget("Binnenlandse Zaken en Koninkrijksrelaties") }));
+    expect((out.notes as string[]).join(" ")).not.toContain("named differently");
+  });
+});

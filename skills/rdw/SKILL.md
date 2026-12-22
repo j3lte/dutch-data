@@ -97,7 +97,8 @@ There is no raw tool: for any other RDW dataset use `overheid_query` (skill `ove
   `noot`). Pure battery-electric = Elektriciteit + `hybride: geen`; `OVC-HEV` is plug-in, `NOVC-HEV` full hybrid.
   Without a hybrid class, a vehicle with two fuels counts once per fuel.
 - **Spelling as RDW stores it:** `merk` is uppercase (`TESLA`, `MERCEDES-BENZ`, `VOLKSWAGEN`), `handelsbenaming`
-  uppercase and filtered as a prefix (`MODEL` matches MODEL 3 and MODEL Y), `voertuigsoort` is `Personenauto`,
+  uppercase and filtered as a prefix (`MODEL` matches MODEL 3 and MODEL Y; `GOLF` also counts GOLF PLUS but misses
+  VW GOLF, so check the spellings with `groupBy: handelsbenaming`), `voertuigsoort` is `Personenauto`,
   `Bedrijfsauto`, `Motorfiets`, `Bromfiets`, `Aanhangwagen`.
 - **Privacy: no plate lists.** The tools look up plates the user gives and count vehicles; they never list plates by
   make, colour or owner. Do not work around this with `overheid_query`.

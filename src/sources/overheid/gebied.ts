@@ -1,12 +1,13 @@
 /**
  * overheid_query `gebied`: an area name (gemeente, woonplaats, wijk, buurt, provincie) → its boundary via the PDOK
  * Locatieserver. The envelope goes to the server as bbox; the features that come back are tested against the exact
- * boundary here (holes and separate parts included), so neighbouring areas inside the rectangle drop out.
+ * boundary here (holes and separate parts included), so neighbouring areas inside the rectangle drop out. A count
+ * therefore fetches the features (at most MAX_SCAN) rather than asking the server to count the rectangle.
  */
 import { inputError } from "../../core/errors.ts";
 import { inPoly, representativePoint, type Geometry } from "../../lib/geo.ts";
 import type { Area } from "../shared/pdok.ts";
-import { featureRow } from "./features.ts";
+import { featureRow, MAX_SCAN } from "./features.ts";
 import { SOURCE } from "./http.ts";
 import { project, type Row, type Spec } from "./spec.ts";
 
@@ -50,7 +51,11 @@ export function overfetch(limit: number): number {
 
 /** The query spec for an area: its envelope as bbox, geometry on, the over-fetch as limit. */
 export function areaSpec(spec: Spec, area: Area): Spec {
-  if (spec.count) return { ...spec, bbox: area.bbox };
+  // a count needs every feature with its geometry; order and columns don't matter to it
+  if (spec.count) {
+    const { count: _count, order: _order, select: _select, ...rest } = spec;
+    return { ...rest, bbox: area.bbox, geo: true, limit: MAX_SCAN };
+  }
   return { ...spec, bbox: area.bbox, geo: true, limit: overfetch(spec.limit) };
 }
 
@@ -78,12 +83,22 @@ export function areaLabel(area: Area): string {
   return `${area.naam} (${area.type})`;
 }
 
-/** Notes for an area answer: rows without coordinates, a short over-fetch, an envelope count. */
-export function areaNotes(o: { area: Area; fetched: number; asked: number; kept: number; limit: number; noGeometry: number; count?: boolean }): string[] {
-  if (o.count) return [`totaal telt de rechthoek rond ${o.area.naam}, niet de exacte grens`];
+/** Notes for an area answer: rows without coordinates, a short over-fetch. */
+export function areaNotes(o: { fetched: number; asked: number; kept: number; limit: number; noGeometry: number }): string[] {
   const notes: string[] = [];
   if (o.noGeometry) notes.push(`${o.noGeometry} rijen zonder coördinaten overgeslagen`);
   if (o.kept < o.limit && o.fetched >= o.asked)
     notes.push(`alleen ${o.fetched} features in de rechthoek bekeken; verhoog limit of verfijn met filter`);
+  return notes;
+}
+
+/** Notes for a count inside an area. */
+export function areaCountNotes(area: Area, noGeometry: number, partial: boolean): string[] {
+  const notes: string[] = [];
+  if (noGeometry) notes.push(`${noGeometry} rijen zonder coördinaten niet meegeteld`);
+  if (partial)
+    notes.push(
+      `niet de hele rechthoek rond ${area.naam} doorzocht (hooguit de eerste ${MAX_SCAN} features): totaalMinimaal is een ondergrens; verfijn met filter of neem een kleiner gebied`,
+    );
   return notes;
 }

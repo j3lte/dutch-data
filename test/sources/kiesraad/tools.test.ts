@@ -148,6 +148,25 @@ describe("kiesraad_municipalities", () => {
     const out = await call(municipalitiesTool, { verkiezing: "TK2025", top: 1 });
     expect(out.gemeenten[0]).toMatchObject({ gemeente: "Urk", opkomstPct: 89 });
   });
+
+  test("counts the gemeenten per biggest list over all of them, not only the rows shown", async () => {
+    const all = await call(municipalitiesTool, { verkiezing: "TK2025", top: 400 });
+    const one = await call(municipalitiesTool, { verkiezing: "TK2025", top: 1 });
+    expect(one.grootsteLijsten).toEqual(all.grootsteLijsten);
+    const counted = new Map<string, number>((one.grootsteLijsten as any[]).map((c: any) => [c.lijst, c.gemeenten]));
+    expect([...counted.values()].reduce<number>((a, b) => a + b, 0)).toBe(all.aantalGemeenten as number);
+    for (const [lijst, n] of counted) expect(all.gemeenten.filter((g: any) => g.grootste === lijst)).toHaveLength(n);
+  });
+
+  test("grootste keeps the gemeenten where that party is the biggest", async () => {
+    const out = await call(municipalitiesTool, { verkiezing: "TK2025", grootste: "PVV", top: 400 });
+    const n: number = (out.grootsteLijsten as any[]).find((c) => c.lijst.startsWith("PVV")).gemeenten;
+    expect(out.gemeenten).toHaveLength(n);
+    expect(out.gemeenten.every((g: any) => g.grootste.startsWith("PVV"))).toBe(true);
+    const ranked = await call(municipalitiesTool, { verkiezing: "TK2025", grootste: "PVV", partij: "VVD", top: 400 });
+    expect(new Set(ranked.gemeenten.map((g: any) => g.code))).toEqual(new Set(out.gemeenten.map((g: any) => g.code)));
+    expect(ranked.toelichting.join(" ")).toContain("biggest");
+  });
 });
 
 describe("kiesraad_polling_stations", () => {

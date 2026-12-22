@@ -415,7 +415,8 @@ describe("votes", () => {
     const r = (await call("tk_voting_behaviour", { party: "PVV", since: "2026-09-01", compareWith: "VVD" })) as Record<string, unknown>;
     expect(r.stemmen).toEqual({ Voor: 11, Tegen: 5 });
     expect(r.vergelijk).toEqual({ met: "VVD", gezamenlijkeStemmingen: 13, gelijk: 9, percentageGelijk: 69.2 });
-    expect(calls).toHaveLength(4);
+    // 4 counts/aggregates + 1 hoofdelijk + the Fractie rows of the period note
+    expect(calls).toHaveLength(6);
   });
 
   test("tk_agreement_matrix: chunked handopsteken + hoofdelijk, nested and table output", async () => {
@@ -869,7 +870,7 @@ describe("member filters match every word of the name", () => {
     const calls = mock(persons([], [PLAS, OTHER]));
     await call("tk_motions", { member: "van der plas", party: "BBB", query: "stikstof", outcome: "aangenomen", since: "2024-01-01" });
     const f = filterOf(calls[1]);
-    expect(f).toContain(`ZaakActor/any(a: (a/Rol eq 'Indiener' or a/Rol eq 'Medeindiener') and a/Persoon_Id in (${PLAS},${OTHER}))`);
+    expect(f).toContain(`ZaakActor/any(a: a/Verwijderd eq false and (a/Rol eq 'Indiener' or a/Rol eq 'Medeindiener') and a/Persoon_Id in (${PLAS},${OTHER}))`);
     expect(f).not.toContain("a/Naam");
   });
   // tk_questions: document-tools.test.ts
@@ -972,7 +973,8 @@ describe("$apply paging", () => {
     const r = (await call("tk_success_rate", { per: "lid", since: "2026-01-01" })) as { items: { lid: string }[]; let_op?: string };
     expect(r.items.map((i) => i.lid)).toEqual(["A", "B"]);
     expect(r.let_op).toBeUndefined();
-    expect(calls).toHaveLength(4);
+    // 3 aggregates (one of 2 pages) + the Fractie rows of the period note
+    expect(calls).toHaveLength(5);
   });
   test("groupBy stops at the page cap and says so", async () => {
     const calls = mock((url) =>
@@ -1261,5 +1263,44 @@ describe("Debat Direct staleness", () => {
     const settled = await stored("dd:/agenda/2020-01-06");
     expect(live && live.staleUntil - live.fetchedAt).toBe(DD_LIVE_STALE_S * 1000);
     expect(settled && settled.staleUntil - settled.fetchedAt).toBe(2_592_000 * 1000);
+  });
+});
+
+describe("tk_composition party names", () => {
+  const seat = (af: string, naam: string, persoon: string) => ({
+    Persoon_Id: persoon,
+    Persoon: { Achternaam: persoon },
+    FractieZetel: { Fractie: { Afkorting: af, NaamNL: naam } },
+  });
+  const seats = [seat("GroenLinks-PvdA", "GroenLinks-PvdA", "p1"), seat("SGP", "Staatkundig Gereformeerde Partij", "p2")];
+  const member = (id: string) => ({ Persoon_Id: id, Persoon: { Achternaam: id }, CommissieZetel: { Commissie: { NaamNL: "DiZa" } } });
+  function route(url: URL) {
+    const e = entity(url);
+    if (e === "Fractie") return json({ value: seats.map((s) => ({ Id: s.Persoon_Id, ...s.FractieZetel.Fractie })) });
+    if (e === "CommissieZetelVastPersoon") return json({ value: [member("p1"), member("p2")] });
+    if (e !== "FractieZetelPersoon") return undefined;
+    const f = /Afkorting eq '([^']+)'/.exec(param(url, "$filter"))?.[1];
+    return json({ value: f ? seats.filter((s) => s.FractieZetel.Fractie.Afkorting === f) : seats });
+  }
+
+  test("a common variant resolves, as the other tools do", async () => {
+    mock((u) => route(new URL(u)));
+    const r = (await call("tk_composition", { date: "2024-03-01", party: "GL-PvdA" })) as { zetels: number; fracties: { fractie: string }[] };
+    expect(r.zetels).toBe(1);
+    expect(r.fracties.map((f) => f.fractie)).toEqual(["GroenLinks-PvdA"]);
+  });
+
+  test("an unknown name is an error, with and without committee", async () => {
+    mock((u) => route(new URL(u)));
+    await expect(call("tk_composition", { date: "2024-03-01", party: "Nietbestaand" })).rejects.toBeInstanceOf(ToolInputError);
+    await expect(call("tk_composition", { date: "2024-03-01", party: "Nietbestaand", committee: "DiZa" })).rejects.toBeInstanceOf(ToolInputError);
+  });
+
+  test("committee with party: that fractie's members only, with their fractie", async () => {
+    mock((u) => route(new URL(u)));
+    for (const party of ["SGP", "gereformeerde"]) {
+      const r = (await call("tk_composition", { date: "2024-03-01", party, committee: "DiZa" })) as { commissies: Record<string, unknown[]> };
+      expect(r.commissies.DiZa).toEqual([{ naam: "p2", fractie: "SGP", functie: null }]);
+    }
   });
 });

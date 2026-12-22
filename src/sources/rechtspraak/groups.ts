@@ -7,7 +7,7 @@ import { today } from "../../lib/dates.ts";
 import type { RechtspraakError } from "./client.ts";
 import { dateRange } from "./dates.ts";
 import type { Filters } from "./filters.ts";
-import { actief, instanties, rechtsgebieden, type Instantie, type Rechtsgebied } from "./lists.ts";
+import { abolishedSince, actief, existingIn, instanties, rechtsgebieden, type Instantie, type Rechtsgebied } from "./lists.ts";
 import type { Zoek } from "./search.ts";
 
 export const GROUP_BY = ["year", "month", "type", "area", "subarea", "court"] as const;
@@ -60,33 +60,28 @@ function typeGroups(z: Zoek): Group[] {
   return (["Uitspraak", "Conclusie"] as const).map((t) => ({ label: t, zoek: { ...z, type: t } }));
 }
 
-/** Names of the chosen areas (the `area` filter); undefined without one. */
-function chosenAreaNames(list: readonly Rechtsgebied[], ids: readonly string[] | undefined): Set<string> | undefined {
-  if (!ids) return undefined;
-  const chosen = new Set(ids);
-  const names = new Set<string>();
-  for (const r of list) if (chosen.has(r.id)) names.add(r.naam);
-  return names;
-}
-
-/** A sub-area, of one of `parents` when given. */
-function isSubArea(r: Rechtsgebied, parents: ReadonlySet<string> | undefined): boolean {
-  return r.ouder !== null && (!parents || parents.has(r.ouder));
-}
-
 type GroupEffect = Effect.Effect<Group[], RechtspraakError | ToolInputError, Upstream | Cache>;
 
-/** The sub-areas of the `area` filter; without one, the main areas (`mainByDefault`) or every sub-area. */
-function areaGroups(z: Zoek, mainByDefault: boolean): GroupEffect {
-  return Effect.map(rechtsgebieden(), (list) => {
-    const parents = chosenAreaNames(list, z.rechtsgebieden);
-    const mainAreas = mainByDefault && !parents;
-    const sel = list.filter((r) => (mainAreas ? !r.ouder : isSubArea(r, parents)));
-    return sel.map((r) => ({ label: r.ouder ? `${r.ouder} › ${r.naam}` : r.naam, zoek: { ...z, rechtsgebieden: [r.id] } }));
-  });
+/** Names of the chosen areas (the `area` filter) that are a main area. */
+function mainNames(list: readonly Rechtsgebied[], chosen: ReadonlySet<string>): Set<string> {
+  return new Set(list.filter((r) => !r.ouder && chosen.has(r.id)).map((r) => r.naam));
 }
 
-/** groupBy area: the 4 main areas, or the sub-areas of `area`. */
+/** The areas to count: the sub-areas of a chosen main area, a chosen sub-area itself; without a choice the default. */
+function areasToCount(list: readonly Rechtsgebied[], ids: readonly string[] | undefined, mainByDefault: boolean): Rechtsgebied[] {
+  if (!ids) return list.filter((r) => mainByDefault !== (r.ouder !== null));
+  const chosen = new Set(ids);
+  const parents = mainNames(list, chosen);
+  return list.filter((r) => r.ouder !== null && (parents.has(r.ouder) || chosen.has(r.id)));
+}
+
+function areaGroups(z: Zoek, mainByDefault: boolean): GroupEffect {
+  return Effect.map(rechtsgebieden(), (list) =>
+    areasToCount(list, z.rechtsgebieden, mainByDefault).map((r) => ({ label: r.ouder ? `${r.ouder} › ${r.naam}` : r.naam, zoek: { ...z, rechtsgebieden: [r.id] } })),
+  );
+}
+
+/** groupBy area: the 4 main areas, or the sub-areas of `area` (a chosen sub-area: itself). */
 function mainAreaGroups(z: Zoek): GroupEffect {
   return areaGroups(z, true);
 }
@@ -100,8 +95,10 @@ function subAreaGroups(z: Zoek): GroupEffect {
 function courtGroups(z: Zoek, now: string): GroupEffect {
   return Effect.map(instanties(), (list) => {
     const chosen = z.instanties ? new Set(z.instanties) : undefined;
-    const sel: Instantie[] = list.filter((i) => (chosen ? chosen.has(i.id) : actief(i, now) && MAIN_COURT_TYPES.has(i.type)));
-    return sel.map((i) => ({ label: i.naam, zoek: { ...z, instanties: [i.id] } }));
+    // no chosen court: the main courts of the period, those abolished in 2013 included when it reaches back
+    const inPeriod = (i: Instantie) => actief(i, now) || abolishedSince(i, z.datum?.[0] ?? "", now);
+    const sel = existingIn(list.filter((i) => (chosen ? chosen.has(i.id) : MAIN_COURT_TYPES.has(i.type) && inPeriod(i))), z.datum);
+    return sel.map((i) => ({ label: actief(i, now) ? i.naam : `${i.naam} [opgeheven ${i.eind}]`, zoek: { ...z, instanties: [i.id] } }));
   });
 }
 
@@ -119,7 +116,28 @@ const GROUPERS: Record<GroupBy, (z: Zoek, now: string) => GroupEffect> = {
   court: courtGroups,
 };
 
+/**
+ * A group of one period asks only the courts that existed in it: the pre-2013 and current courts together would double
+ * the requests of every group.
+ */
+function withExisting(g: Group, byId: ReadonlyMap<string, Instantie>): Group {
+  const { instanties: ids, datum } = g.zoek;
+  if (!ids || !datum) return g;
+  const courts = ids.flatMap((id) => byId.get(id) ?? []);
+  const kept = existingIn(courts, datum);
+  return kept.length < courts.length ? { ...g, zoek: { ...g.zoek, instanties: kept.map((i) => i.id) } } : g;
+}
+
+function prune(gs: Group[], z: Zoek): GroupEffect {
+  // one court asked: nothing to leave out, and no court list needed
+  if ((z.instanties?.length ?? 0) < 2) return Effect.succeed(gs);
+  return Effect.map(instanties(), (list) => {
+    const byId = new Map(list.map((i) => [i.id, i]));
+    return gs.map((g) => withExisting(g, byId));
+  });
+}
+
 /** Count groups for rechtspraak_count: one search (max=0) each. `now` defaults to today in Europe/Amsterdam. */
 export function groups(per: GroupBy, f: Filters, now = today()): GroupEffect {
-  return GROUPERS[per](f.zoek, now);
+  return Effect.flatMap(GROUPERS[per](f.zoek, now), (gs) => prune(gs, f.zoek));
 }

@@ -5,7 +5,7 @@
  */
 import { inputError } from "../../core/errors.ts";
 import { unitBounds, type DayRange } from "../../lib/dates.ts";
-import { BUYER_TYPES, CONTRACT_TYPES, NATURES, NOTICE_TYPES, PROCEDURES, REGIONS, SCOPES, lookupCode, resolveCode, type CodeTable } from "./codes.ts";
+import { BUYER_TYPES, CONTRACT_TYPES, NATURES, NOTICE_TYPES, PROCEDURES, REGIONS, SCOPES, lookupCode, nutsVintages, resolveCode, type CodeTable } from "./codes.ts";
 
 export type Entries = [key: string, value: string][];
 
@@ -62,14 +62,13 @@ export function cpvParam(value: string): string {
   return `${m[1]}-${m[2] ?? "0"}`;
 }
 
-/** A province name or a NUTS code (NL35, NL350) → the NUTS code. */
-export function regionCode(value: string): string {
+/** A province name or a NUTS code (NL35, NL350) → the NUTS codes to ask for: two where a region was renumbered. */
+export function regionCodes(value: string): readonly string[] {
   const v = value.trim();
   const nuts = v.toUpperCase();
-  if (NUTS.test(nuts)) return nuts;
-  const code = lookupCode(REGIONS, v);
+  const code = NUTS.test(nuts) ? nuts : lookupCode(REGIONS, v);
   if (code === undefined) throw inputError(`regio "${value}" is not a province or NUTS code`, `Use a province (${REGIONS.rows.map((r) => r[1]).join(", ")}) or a NUTS code like NL35 or NL350.`);
-  return code;
+  return nutsVintages(code);
 }
 
 function listEntries(f: Filters, out: Entries): void {
@@ -81,7 +80,7 @@ function codeEntries(f: Filters, out: Entries): void {
   const cpv = f.cpv ?? [];
   if (cpv.length > MAX_CPV) throw inputError(`${cpv.length} cpv codes is too many`, `Give at most ${MAX_CPV}.`);
   for (const c of new Set(cpv.map(cpvParam))) out.push(["cpvCodes", c]);
-  for (const r of new Set((f.regio ?? []).map(regionCode))) out.push(["nutsCodes", r]);
+  for (const r of new Set((f.regio ?? []).flatMap(regionCodes))) out.push(["nutsCodes", r]);
 }
 
 /** First and last day of a pair of period parameters (each YYYY, YYYY-MM or YYYY-MM-DD), `from` before `to`. */

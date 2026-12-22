@@ -371,7 +371,7 @@ describe("what the cache keeps", () => {
       "/publicaties/454829": 3_600,
       "notice:v1:/publicaties/454829/html": 3_600,
       "/publicaties/454829/documenten": 2_592_000,
-      "/publicaties/454829/gerelateerd": 2_592_000,
+      "/publicaties/454829/gerelateerd": 86_400,
     });
   });
 });
@@ -470,6 +470,15 @@ describe("tenderned_count", () => {
     expect((out.groepen as Obj[]).length).toBe(12);
   });
 
+  test("groupBy regio: Zuid-Holland and Utrecht count their old codes too, in one group", async () => {
+    const { out, queries } = await call("tenderned_count", { groupBy: "regio", regio: ["Zuid-Holland", "NL33", "Utrecht"] }, counting(() => 2));
+    expect((out.groepen as Obj[]).map((g) => [g.waarde, g.label])).toEqual([["NL36", "Zuid-Holland"], ["NL35", "Utrecht"]]);
+    expect(queries[0]).toContain("nutsCodes=NL36&nutsCodes=NL33&");
+    expect(queries[1]).toContain("nutsCodes=NL35&nutsCodes=NL31&");
+    const all = await call("tenderned_count", { groupBy: "regio" }, counting(() => 2));
+    expect(all.queries.filter((q) => /nutsCodes=NL3[56]&nutsCodes=NL3[13]&/.test(q))).toHaveLength(2);
+  });
+
   test("groupBy cpv needs the codes and counts each", async () => {
     const { out, queries } = await call("tenderned_count", { groupBy: "cpv", cpv: ["72000000", "45000000"] }, counting(() => 3));
     expect((out.groepen as Obj[]).map((g) => g.waarde)).toEqual(["72000000", "45000000"]);
@@ -560,5 +569,173 @@ describe("MCP round trip", () => {
   test("a 404 on a tender is an isError result", async () => {
     const { result } = await viaMcp(tnRoute({}), "tenderned_tender", { publicatieId: "12" });
     expect(result.isError).toBe(true);
+  });
+});
+
+describe("the current state of a procedure", () => {
+  const AAO = { ...fixture<Obj>("detail-454829.json"), publicatieId: 454829, publicatieDatum: "2026-12-10T10:00:00", sluitingsDatum: "2027-02-10T12:00:00" };
+  const newer = (code: string, omschrijving: string, extra: Obj = {}) => ({ ...AAO, publicatieId: 455233, publicatieDatum: "2026-12-22T15:10:00", sluitingsDatum: "2027-03-03T12:00:00", aankondigingCode: { code, omschrijving }, ...extra });
+  const row = (id: number, publicatieDatum: string) => ({ publicatieId: id, publicatieDatum, typePublicatie: "Aankondiging van een opdracht" });
+  const routeFor = (related: Obj[], latest: Obj) =>
+    tnRoute({
+      "/publicaties/454829": () => json(AAO),
+      "/publicaties/455233": () => json(latest),
+      "/publicaties/454829/documenten": () => json(fixture("documenten-454829.json")),
+      "/publicaties/454829/gerelateerd": () => json(related),
+      "/publicaties/454829/html": () => json({ html: fixtureText("notice-eforms.html") }),
+    });
+  const related = [row(436615, "2026-08-20T04:00:00"), row(455233, "2026-12-22T15:10:00"), row(455000, "2026-12-15T10:00:00")];
+
+  test("the newest related notice is read and shown, with the closing date it moved", async () => {
+    const { out, queries } = await call("tenderned_tender", { publicatieId: "454829" }, routeFor(related, newer("REC", "Rectificatie")));
+    expect(out.sluitingsDatum).toBe("2027-02-10T12:00:00+01:00");
+    expect(out.actueel).toEqual({ publicatieId: "455233", publicatieDatum: "2026-12-22", typeCode: "REC", type: "Rectificatie", sluitingsDatum: "2027-03-03T12:00:00+01:00", url: "https://www.tenderned.nl/aankondigingen/overzicht/455233" });
+    expect((out.notes as string[])[0]).toBe("455233 (Rectificatie, 2026-12-22) is a newer notice of this procedure: see actueel. Its closing date 2027-03-03T12:00:00+01:00 replaces 2027-02-10T12:00:00+01:00.");
+    expect(queries).toHaveLength(5);
+  });
+
+  test.each([
+    ["VBE", {}],
+    ["AAO", { isVroegtijdigBeeindigd: true }],
+  ])("an early termination (%s) is said to be one", async (code, extra) => {
+    const { out } = await call("tenderned_tender", { publicatieId: "454829" }, routeFor(related, newer(code, "Vroegtijdige beëindiging", extra)));
+    expect((out.notes as string[])[0]).toContain("The procedure was terminated early: not open for bids.");
+  });
+
+  const ENDED = "The procedure was terminated early: not open for bids.";
+  const self = (main: Obj, rel: Obj[], latest: Obj) =>
+    tnRoute({
+      "/publicaties/454829": () => json(main),
+      "/publicaties/455233": () => json(latest),
+      "/publicaties/454829/documenten": () => json(fixture("documenten-454829.json")),
+      "/publicaties/454829/gerelateerd": () => json(rel),
+      "/publicaties/454829/html": () => json({ html: fixtureText("notice-eforms.html") }),
+    });
+  const vbe = { ...AAO, aankondigingCode: { code: "VBE", omschrijving: "Vroegtijdige beëindiging" } };
+
+  test.each([
+    ["alone", vbe, [], AAO],
+    ["flagged, alone", { ...AAO, isVroegtijdigBeeindigd: true }, [], AAO],
+    ["with a later rectification without the flag", vbe, [row(455233, "2026-12-22T15:10:00")], newer("REC", "Rectificatie")],
+    ["with a later notice that cannot be read", vbe, [row(1, "2026-12-30T00:00:00")], AAO],
+  ])("a termination read itself is said to be one: %s", async (_, main, rel, latest) => {
+    const { out } = await call("tenderned_tender", { publicatieId: "454829" }, self(main, rel, latest));
+    const notes = (out.notes as string[]).join(" ");
+    expect(notes.split(ENDED)).toHaveLength(2);
+  });
+
+  const award = newer("AGO", "Aankondiging van een gegunde opdracht", { isGegund: true, sluitingsDatum: "2099-11-30T00:00:00" });
+  const OPEN = { sluitingsDatum: "2099-11-30T00:00:00" };
+  const DPS = { opdrachtAardCode: { code: "IDA", omschrijving: "Instellen van dynamisch aankoopsysteem" } };
+  const firstNote = async (main: Obj, latest: Obj) => {
+    const { out } = await call("tenderned_tender", { publicatieId: "454829" }, self(main, related, latest));
+    return (out.notes as string[])[0] as string;
+  };
+
+  test.each([
+    ["per lot", { ...AAO, ...OPEN }, award],
+    ["a running purchasing system", { ...AAO, ...DPS, isGegund: true, sluitingsDatum: "2099-11-30T00:00:00" }, { ...award, ...DPS }],
+    ["a running purchasing system marked done", { ...AAO, ...DPS, ...OPEN }, { ...award, ...DPS, afgerondeAanbesteding: true }],
+  ])("an award is not the end while the closing date is ahead: %s", async (_, main, latest) => {
+    const first = await firstNote(main, latest);
+    expect(first).toContain("An award was published; the closing date is still 2099-11-30T00:00:00+01:00, and an award can be for one lot or mini-competition.");
+    expect(first).not.toContain("not open");
+  });
+
+  test.each([
+    ["the closing date has passed", AAO, { ...award, sluitingsDatum: "2000-01-10T12:00:00" }],
+    ["the procedure is done", AAO, { ...award, afgerondeAanbesteding: true }],
+    ["a purchasing system past its end", { ...AAO, ...DPS }, { ...award, ...DPS, sluitingsDatum: "2000-01-10T12:00:00" }],
+  ])("a newer award: not open for bids when %s", async (_, main, latest) => {
+    const first = await firstNote(main, latest);
+    expect(first).toContain("The procedure was awarded: not open for bids.");
+    expect(first).not.toContain("replaces");
+  });
+
+  // 453281 on 241809: kind IDY, "Het dynamische aankoopsysteem is beëindigd", closing date 2029 repeated
+  test.each(["IDA", "IDY"])("an early termination ends a purchasing system too, whatever closing date it repeats (%s)", async (code) => {
+    const dps = { opdrachtAardCode: { code }, sluitingsDatum: "2099-11-30T00:00:00" };
+    expect(await firstNote({ ...AAO, ...dps }, newer("VBE", "Vroegtijdige beëindiging", dps))).toContain("The procedure was terminated early: not open for bids.");
+  });
+
+  test("an award under kind IDY does not close the purchasing system", async () => {
+    const idy = { opdrachtAardCode: { code: "IDY" }, afgerondeAanbesteding: true };
+    expect(await firstNote({ ...AAO, ...idy }, { ...award, ...idy })).not.toContain("not open");
+  });
+
+  test("an award with another closing date does not call it unchanged", async () => {
+    const first = await firstNote({ ...AAO, sluitingsDatum: "2098-01-10T12:00:00" }, award);
+    expect(first).toContain("the closing date is 2099-11-30T00:00:00+01:00");
+  });
+
+  test("older notices only: no extra request", async () => {
+    const { out, queries } = await call("tenderned_tender", { publicatieId: "454829" }, routeFor([row(436615, "2026-08-20T04:00:00")], newer("REC", "Rectificatie")));
+    expect(out.actueel).toBeUndefined();
+    expect(queries).toHaveLength(4);
+  });
+
+  test("a newer notice that cannot be read is named, and the rest stays", async () => {
+    const { out } = await call("tenderned_tender", { publicatieId: "454829" }, routeFor([row(1, "2026-12-30T00:00:00")], AAO));
+    expect(out.publicatieId).toBe("454829");
+    expect(JSON.stringify(out.fout)).toContain("nieuwste (1)");
+    expect((out.notes as string[])[0]).toContain("1 is a newer notice");
+  });
+});
+
+describe("what search and count say about open and terminated", () => {
+  const rows = [
+    { publicatieId: "455199", kenmerk: 617064, typePublicatie: { code: "VBE", omschrijving: "Vroegtijdige beëindiging" }, isVroegtijdigeBeeindiging: true },
+    { publicatieId: "450000", kenmerk: 617064, typePublicatie: { code: "AAO", omschrijving: "Aankondiging opdracht" } },
+    { publicatieId: "450001", kenmerk: 1, typePublicatie: { code: "AAO", omschrijving: "Aankondiging opdracht" } },
+  ];
+  const route = tnRoute({ "/publicaties": () => json({ content: rows, totalElements: 3 }) });
+  const notes = async (name: string, input: Obj) => JSON.stringify((await call(name, input, route)).out.notes ?? []);
+
+  test("open: totaal counts publications, and terminated rows are marked", async () => {
+    const text = await notes("tenderned_search", { open: true });
+    expect(text).toContain("counts publications, not tenders");
+    expect(text).toContain("Terminated early, not open for bids: 455199, 450000.");
+    expect(await notes("tenderned_count", { open: true })).toContain("counts publications, not tenders");
+    expect(await notes("tenderned_search", {})).not.toContain("counts publications");
+    expect(await notes("tenderned_search", {})).toContain("455199, 450000");
+  });
+
+  test("open: closing dates can have moved, said once", async () => {
+    for (const input of [{ open: true }, { open: true, publicatieType: ["AAO"] }]) expect((await notes("tenderned_search", input)).split("tenderned_tender shows the current")).toHaveLength(2);
+    expect(await notes("tenderned_count", { open: true })).toContain("tenderned_tender shows the current");
+  });
+
+  test("a row without a kenmerk does not mark the others without one", async () => {
+    const bare = [{ publicatieId: "1", typePublicatie: { code: "VBE" } }, { publicatieId: "2", typePublicatie: { code: "AAO" } }];
+    const { out } = await call("tenderned_search", {}, tnRoute({ "/publicaties": () => json({ content: bare, totalElements: 2 }) }));
+    expect(JSON.stringify(out.notes)).toContain("not open for bids: 1.");
+  });
+
+  test.each([
+    ["ahead", "2099-01-10T12:00:00", ["AAO"], true],
+    ["passed, as in a 2019 search", "2019-03-01T12:00:00", ["AAO"], false],
+    ["not given", undefined, ["AAO"], false],
+    ["ahead, but no AAO filter", "2099-01-10T12:00:00", ["AGO"], false],
+  ])("closing dates can have moved, said for an AAO filter when one is %s", async (_, sluitingsDatum, publicatieType, said) => {
+    const content = [{ publicatieId: "1", sluitingsDatum }];
+    const { out } = await call("tenderned_search", { publicatieType }, tnRoute({ "/publicaties": () => json({ content, totalElements: 1 }) }));
+    expect(JSON.stringify(out.notes ?? []).includes("tenderned_tender shows the current")).toBe(said);
+  });
+
+  test("a plain AGO count says it is no count of awards", async () => {
+    expect(await notes("tenderned_count", { publicatieType: ["AGO"], van: "2025" })).toContain("AGO also counts early terminations (VBE): this is not a number of awards");
+    expect(await notes("tenderned_count", { publicatieType: ["AAO"], van: "2025" })).not.toContain("number of awards");
+  });
+
+  test.each(["VBE", "vroegtijdige beëindiging"])("%s is no filter", async (value) => {
+    expect(await failure("tenderned_search", { publicatieType: [value] }, route)).toContain("ignores a filter on it");
+    expect(await failure("tenderned_count", { publicatieType: [value] }, route)).toContain("ignores a filter on it");
+  });
+
+  test("groupBy publicatieType: AGO includes terminations and groups can overlap", async () => {
+    const text = await notes("tenderned_count", { groupBy: "publicatieType", van: "2025" });
+    expect(text).toContain("AGO also counts early terminations (VBE)");
+    expect(text).not.toContain("in none of these");
+    expect(text).toContain("REC also returns MAC");
   });
 });

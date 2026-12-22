@@ -4,7 +4,7 @@ import { intDefault, optBool, optInt, optOneOf, optStr, str, type StrOptions } f
 import { defineTool } from "../../core/tool.ts";
 import { isDay } from "../../lib/dates.ts";
 import { BLAD_VALUES, GROUP_VALUES, ORGANISATIETYPES } from "./cql.ts";
-import { searchRun } from "./search.ts";
+import { MAX_TOP, searchRun } from "./search.ts";
 import { ID_PATTERN, readPublication } from "./text.ts";
 
 const DAY: StrOptions = { pattern: /^\d{4}-\d{2}-\d{2}$/, message: "expected YYYY-MM-DD", refine: { test: isDay, message: "not a real calendar date" }, trim: true };
@@ -13,7 +13,7 @@ const searchParameters = Schema.Struct({
   zoek: optStr('Words and/or "quoted phrases"; all must occur', { trim: true, min: 1 }),
   alleenTitel: optBool("Match zoek in the title only (needs zoek)"),
   blad: optOneOf("Publication; default all seven", BLAD_VALUES),
-  organisatie: optStr("Gemeente, provincie, waterschap or ministerie: 'Utrecht', 'Den Haag'", { trim: true, min: 1 }),
+  organisatie: optStr("Gemeente, provincie, waterschap or ministerie: 'Utrecht', 'Den Haag', 'provincie Utrecht'", { trim: true, min: 1 }),
   organisatietype: optOneOf("Separates gemeente Utrecht from provincie Utrecht", ORGANISATIETYPES),
   soort: optStr("Rubriek: omgevingsvergunning, evenementenvergunning, verkeersbesluit, verordening, …", { trim: true, min: 1 }),
   activiteit: optStr("Vergunning activity: bouwen, kappen, slopen, milieu, …", { trim: true, min: 1 }),
@@ -22,7 +22,7 @@ const searchParameters = Schema.Struct({
   bij: optStr("Address, postcode or 'lat,lon': publications at that place", { trim: true, min: 2 }),
   straalM: intDefault("Metres around bij (only with bij)", 500, { min: 50, max: 5000 }),
   groepeerOp: optOneOf("Counts per value instead of items (limit, start, relevantie ignored)", GROUP_VALUES),
-  top: intDefault("Groups with groepeerOp", 20, { min: 1, max: 100 }),
+  top: intDefault("Groups with groepeerOp", 20, { min: 1, max: MAX_TOP }),
   limit: intDefault("Items per page", 20, { min: 1, max: 100 }),
   start: optInt("1-based first hit, for paging", { min: 1, max: 9999 }),
   relevantie: optBool("Order by relevance, not newest first"),

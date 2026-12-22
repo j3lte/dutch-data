@@ -26,6 +26,22 @@ describe("creator resolution", () => {
     expect(creatorName("Gemeente Utrecht")).toBe("Utrecht");
   });
 
+  test.each([
+    ["Den Haag", "'s-gravenhage"],
+    ["gemeente Den Haag", "'s-gravenhage"],
+    ["Den Bosch", "'s-hertogenbosch"],
+    ["Gemeente Den Bosch", "'s-hertogenbosch"],
+    ["Utrecht", "Utrecht"],
+    ["provincie Utrecht", "Utrecht"],
+    ["provincie Friesland", "fryslan"],
+  ])("the prefix comes off before the alias: %s", (input, name) => {
+    expect(creatorName(input)).toBe(name);
+  });
+
+  test("the alias of Friesland picks the published Fryslân", () => {
+    expect(pickCreator(creatorName("provincie Friesland"), ["Fryslân"])).toBe("Fryslân");
+  });
+
   test("pickCreator: exact (any case) first, a single candidate next, else the candidates", () => {
     expect(pickCreator("utrecht", ["Utrecht (provincie)", "Utrecht"])).toBe("Utrecht");
     expect(pickCreator("Gravenhage", ["'s-Gravenhage"])).toBe("'s-Gravenhage");

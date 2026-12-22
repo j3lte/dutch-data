@@ -170,7 +170,76 @@ const PLAATS: ReadonlyMap<string, string> = new Map(Object.entries({
   "den bosch": "RBOBR",
   "'s-hertogenbosch": "RBOBR",
   eindhoven: "RBOBR",
+  "hof arnhem": "GHARL",
+  "hof leeuwarden": "GHARL",
+  "hof den haag": "GHDHA",
 }));
+
+/**
+ * The courts a place had before the 2013 herziening (rechtbanken Amsterdam and Rotterdam went on under their own
+ * code; Den Haag was 's-Gravenhage). Rechtbank Oost-Nederland (RBONE) served the eastern ones from January to
+ * March 2013.
+ */
+const PLAATS_VOOR_2013: ReadonlyMap<string, readonly string[]> = new Map(Object.entries({
+  dordrecht: ["RBDOR"],
+  "den haag": ["RBSGR"],
+  "'s-gravenhage": ["RBSGR"],
+  "rechtbank den haag": ["RBSGR"],
+  "gerechtshof den haag": ["GHSGR"],
+  utrecht: ["RBUTR"],
+  amersfoort: ["RBUTR"],
+  lelystad: ["RBZLY", "RBZWO"],
+  haarlem: ["RBHAA"],
+  alkmaar: ["RBALK"],
+  arnhem: ["RBARN", "RBONE"],
+  nijmegen: ["RBARN", "RBONE"],
+  zutphen: ["RBZUT", "RBONE"],
+  zwolle: ["RBZLY", "RBZWO", "RBONE"],
+  almelo: ["RBALM", "RBONE"],
+  enschede: ["RBALM", "RBONE"],
+  groningen: ["RBGRO"],
+  leeuwarden: ["RBLEE"],
+  assen: ["RBASS"],
+  maastricht: ["RBMAA"],
+  roermond: ["RBROE"],
+  breda: ["RBBRE"],
+  middelburg: ["RBMID"],
+  "den bosch": ["RBSHE"],
+  "'s-hertogenbosch": ["RBSHE"],
+  eindhoven: ["RBSHE"],
+  "hof arnhem": ["GHARN"],
+  "hof leeuwarden": ["GHLEE"],
+  "hof den haag": ["GHSGR"],
+}));
+
+/** The court types the 2013 reform replaced: their dates say which of them a period can have rulings of. */
+const DATED_TYPES: ReadonlySet<string> = new Set(["Rechtbank", "Gerechtshof"]);
+
+/** False for a rechtbank or hof that was not there at any time in [from, to]. */
+export function existed(i: Instantie, period: readonly [string, string] | undefined): boolean {
+  if (!period || !DATED_TYPES.has(i.type)) return true;
+  const [from, to] = period;
+  return !((i.eind !== null && i.eind < from) || (i.begin !== null && i.begin > to));
+}
+
+/** The courts that existed in the period; all of them when none did, as no court would mean every court. */
+export function existingIn(courts: readonly Instantie[], period: readonly [string, string] | undefined): readonly Instantie[] {
+  const kept = courts.filter((i) => existed(i, period));
+  return kept.length > 0 ? kept : courts;
+}
+
+/** A place whose court of early 2013 covered more than that place. */
+export function bringsOostNederland(q: string): boolean {
+  return PLAATS_VOOR_2013.get(normQuotes(q))?.includes("RBONE") === true;
+}
+
+/** Courts that ended before this left no rulings here (the small rechtbanken of 1966). */
+const EERSTE_UITSPRAKEN = "1999-01-01";
+
+/** Abolished, and still there at some point of a period that starts on `from` ("" = no date filter). */
+export function abolishedSince(i: Instantie, from: string, now: string): boolean {
+  return !actief(i, now) && i.eind !== null && i.eind >= (from > EERSTE_UITSPRAKEN ? from : EERSTE_UITSPRAKEN);
+}
 
 /** Tie-break for partial name matches: highest courts first, Kantongerecht/Ambtenarengerecht last. */
 const TYPE_RANK = new Map(
@@ -218,11 +287,18 @@ function label(i: Instantie): string {
   return `${i.naam} (${i.afkorting ?? "-"})`;
 }
 
-/** Every current court of a group's type (rechtbanken → the current rechtbanken). */
-function groupMembers(idx: InstantieIndex, type: string): Instantie[] {
+/** Every current court of a group's type (rechtbanken → the current rechtbanken), and those of the period. */
+function groupMembers(idx: InstantieIndex, type: string, from: string | undefined): Instantie[] {
   const out: Instantie[] = [];
-  for (const i of idx.list) if (i.type === type && actief(i, idx.today)) out.push(i);
+  for (const i of idx.list) if (i.type === type && (actief(i, idx.today) || (from !== undefined && abolishedSince(i, from, idx.today)))) out.push(i);
   return out;
+}
+
+/** The courts a place (not a code or a full name) had before 2013, when the period reaches back to them. */
+function predecessors(idx: InstantieIndex, n: string, from: string | undefined): Instantie[] {
+  if (from === undefined) return [];
+  const all = (PLAATS_VOOR_2013.get(n) ?? []).flatMap((code) => idx.byAfkorting.get(code) ?? []);
+  return all.filter((i) => abolishedSince(i, from, idx.today));
 }
 
 /** ECLI court code for an alias (Raad van State), a place (Utrecht), an ECLI (ECLI:NL:RBAMS:2024:1) or a code. */
@@ -276,15 +352,16 @@ function bestPartial(idx: InstantieIndex, q: string, n: string): Instantie {
 
 /**
  * User input → courts: a group (rechtbanken, gerechtshoven, tucht, …), a URI, an ECLI court code or an ECLI, an
- * alias (Raad van State), a place (Utrecht → Rechtbank Midden-Nederland), an exact name, or words of a name.
+ * alias (Raad van State), a place (Utrecht → Rechtbank Midden-Nederland), an exact name, or words of a name. With
+ * `from` (start of the decision period, "" = none given) a group or a place also gets the courts abolished since.
  */
-export function matchInstantie(idx: InstantieIndex, q: string): Instantie[] {
+export function matchInstantie(idx: InstantieIndex, q: string, from?: string): Instantie[] {
   const n = normQuotes(q);
   if (!n) throw inputError("empty court name");
   const group = INST_GROUPS.get(n);
-  if (group) return groupMembers(idx, group);
+  if (group) return groupMembers(idx, group, from);
   const direct = directMatch(idx, q, n);
-  return [direct ?? bestPartial(idx, q, n)];
+  return [direct ?? bestPartial(idx, q, n), ...predecessors(idx, n, from)];
 }
 
 const NO_SPACE = / /g;

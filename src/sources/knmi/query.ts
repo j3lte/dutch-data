@@ -7,6 +7,7 @@ import type { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { boundRows } from "../../lib/output.ts";
+import { approximate } from "../shared/pdok.ts";
 import { knmiToday } from "./client.ts";
 import type { CsvRow } from "./csv.ts";
 import { clampPeriod, latestDay, resolvePeriod, type Clamped, type Period, type PeriodKind } from "./period.ts";
@@ -65,7 +66,7 @@ function output(spec: Spec, a: Assembled, codes: readonly string[], period: Peri
   const cut = boundRows(a.shaped.rows, MAX_ROW_BYTES);
   const notes = [...a.chosen.notes, ...buildNotes({ kind: spec.kind, codes, period, clamp, today, shaped: a.shaped, shown: cut.rows.length, truncated: cut.truncated })];
   return {
-    ...(a.chosen.plaats ? { plaats: a.chosen.plaats } : {}),
+    ...(a.chosen.plaats ? { plaats: a.chosen.plaats, ...approximate(a.chosen) } : {}),
     stations: a.chosen.stations,
     ...(cut.rows.length ? { variabelen: legend(spec.kind, codes) } : {}),
     rijen: cut.rows,

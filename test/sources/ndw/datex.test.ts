@@ -95,3 +95,71 @@ describe("position", () => {
     expect(position("<x/>")).toEqual({ lat: null, lon: null });
   });
 });
+
+function rec(type: string, extra = "", cause = ""): string {
+  const c = cause ? `<sit:cause><sit:causeType>${cause}</sit:causeType></sit:cause>` : "";
+  return `<sit:situationRecord xsi:type="sit:${type}" id="r">${c}${extra}</sit:situationRecord>`;
+}
+
+function one(...records: string[]) {
+  const [s] = situations(`<mc:payload><sit:situation id="X">${records.join("")}</sit:situation></mc:payload>`);
+  if (!s) throw new Error("no situation");
+  return s;
+}
+
+const STILL = "<sit:abnormalTrafficType>stationaryTraffic</sit:abnormalTrafficType>";
+const WORKS = rec("MaintenanceWorks", "", "roadMaintenance");
+
+describe("AbnormalTraffic is a file only with a delay or queue, or without roadworks", () => {
+  test("inside roadworks without either it stays werk, with the traffic in wat", () => {
+    expect(one(WORKS, rec("AbnormalTraffic", STILL, "roadMaintenance"))).toMatchObject({ soort: "werk", details: ["stationaryTraffic"] });
+  });
+
+  test("an abnormal traffic type 'other' is still visible", () => {
+    expect(one(WORKS, rec("AbnormalTraffic")).details).toEqual(["AbnormalTraffic"]);
+  });
+
+  test("a delay or a queue inside roadworks is a file", () => {
+    expect(one(WORKS, rec("AbnormalTraffic", "<sit:delayTimeValue>300</sit:delayTimeValue>")).soort).toBe("file");
+    expect(one(WORKS, rec("AbnormalTraffic", "<sit:queueLength>2000</sit:queueLength>")).soort).toBe("file");
+  });
+
+  test("a delay of 0 is no delay", () => {
+    expect(one(WORKS, rec("AbnormalTraffic", "<sit:delayTimeValue>0</sit:delayTimeValue>")).soort).toBe("werk");
+  });
+
+  test("without roadworks it is a file, also next to an accident; with roadworks and no delay the accident wins", () => {
+    expect(one(rec("AbnormalTraffic", STILL)).soort).toBe("file");
+    expect(one(rec("Accident"), rec("AbnormalTraffic", STILL)).soort).toBe("file");
+    expect(one(WORKS, rec("Accident"), rec("AbnormalTraffic", STILL)).soort).toBe("ongeval");
+  });
+});
+
+describe("a fresh jam inside roadworks", () => {
+  const PUB = "<com:publicationTime>2026-12-18T15:39:00Z</com:publicationTime>";
+  function jam(start: string): string {
+    return rec("AbnormalTraffic", `<com:overallStartTime>${start}</com:overallStartTime>${STILL}`, "roadMaintenance");
+  }
+  function soort(pub: string, start: string) {
+    return situations(`<mc:payload>${pub}<sit:situation id="X">${WORKS}${jam(start)}</sit:situation></mc:payload>`)[0]?.soort;
+  }
+
+  test.each([
+    ["under 24 hours before publication: a file", "2026-12-18T14:46:27.036151Z", "file"],
+    ["23:59 before: a file", "2026-12-17T15:40:00Z", "file"],
+    ["24 hours before: the works' own traffic record", "2026-12-17T15:39:00Z", "werk"],
+    ["weeks before", "2026-11-18T15:39:00Z", "werk"],
+  ])("%s", (_n, start, want) => {
+    expect(soort(PUB, start)).toBe(want as "file");
+  });
+
+  test("the record's own start counts, not the works'", () => {
+    const works = rec("MaintenanceWorks", "<com:overallStartTime>2026-12-18T14:00:00Z</com:overallStartTime>", "roadMaintenance");
+    const xml = `<mc:payload>${PUB}<sit:situation id="X">${works}${jam("2026-11-18T15:39:00Z")}</sit:situation></mc:payload>`;
+    expect(situations(xml)[0]?.soort).toBe("werk");
+  });
+
+  test("a feed without publicationTime decides on delay and queue alone", () => {
+    expect(soort("", "2026-12-18T14:46:27Z")).toBe("werk");
+  });
+});

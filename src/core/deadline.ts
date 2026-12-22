@@ -21,12 +21,19 @@ export interface MovingDeadline {
 }
 
 /** Epoch ms at which the current tool call must be finished; `undefined` = no deadline (CLI). */
-export const Deadline = Context.Reference<number | MovingDeadline | undefined>("dutch-data/Deadline", { defaultValue: () => undefined });
+export const Deadline = Context.Reference<DeadlineRef>("dutch-data/Deadline", { defaultValue: () => undefined });
+
+/** What `Deadline` holds: a fixed instant, a moving one, or none. */
+export type DeadlineRef = number | MovingDeadline | undefined;
+
+/** The instant `d` stands for now. */
+export function resolveDeadline(d: DeadlineRef): number | undefined {
+  return typeof d === "object" ? d.current() : d;
+}
 
 /** The deadline in effect now (a moving one resolved). */
 export const currentDeadline = Effect.fn("core.currentDeadline")(function* (): Effect.fn.Return<number | undefined> {
-  const d = yield* Deadline;
-  return typeof d === "object" ? d.current() : d;
+  return resolveDeadline(yield* Deadline);
 });
 
 /** Run `self` under a hard stop `seconds` from now. A nested deadline never extends an outer one. */
