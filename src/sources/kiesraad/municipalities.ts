@@ -57,11 +57,11 @@ function ranked<T>(rows: T[], value: (row: T) => number | null, volgorde: "hoog"
   });
 }
 
-function partyRows(csv: readonly CsvGemeente[], party: string): { rows: PartyRow[]; names: Set<string>; without: number; all: string[] } {
+function partyRows(csv: readonly CsvGemeente[], party: string, year: number): { rows: PartyRow[]; names: Set<string>; without: number; all: string[] } {
   const all = new Set<string>();
   for (const g of csv) for (const l of g.lijsten) all.add(l.naam);
   // matched once over all names, not per gemeente
-  const names = new Set(matchLists(party, [...all]));
+  const names = new Set(matchLists(party, [...all], year));
   const rows: PartyRow[] = [];
   let without = 0;
   for (const g of csv) {
@@ -143,7 +143,7 @@ function output(r: Resolved, s: Scope, input: MunicipalitiesInput, rows: (PartyR
 const partyRanking = Effect.fn("kiesraad.partyRanking")(function* (r: Resolved, s: Scope, input: MunicipalitiesInput) {
   const party = input.partij as string;
   if (s.csv.length === 0) return yield* inputError(`no votes per gemeente for ${r.election.code}`, "Leave partij out for the biggest answer and turnout, or use kiesraad_results per gemeente.");
-  const found = partyRows(s.csv, party);
+  const found = partyRows(s.csv, party, Number(r.election.datum.slice(0, 4)));
   if (found.rows.length === 0) return yield* inputError(`no list "${party}" in ${r.election.code}`, ran(party, found.all));
   const names = [...new Set(found.rows.map((row) => row.lijst))];
   const rows = ranked(found.rows, (row) => row.procent, input.volgorde);

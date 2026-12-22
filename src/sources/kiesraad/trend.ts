@@ -124,13 +124,13 @@ function gather(elections: readonly Election[], input: TrendInput) {
 }
 
 /** The lists shown for one election: those of the parties asked for, else the biggest. */
-function select(rows: readonly ListOut[], partijen: readonly string[] | undefined): { rows: ListOut[]; none: string[] } {
+function select(rows: readonly ListOut[], partijen: readonly string[] | undefined, year: number): { rows: ListOut[]; none: string[] } {
   if (partijen === undefined) return { rows: rows.slice(0, TOP_LISTS), none: [] };
   const names = rows.map((r) => r.lijst);
   const wanted = new Set<string>();
   const none: string[] = [];
   for (const partij of partijen) {
-    const hits = matchLists(partij, names);
+    const hits = matchLists(partij, names, year);
     if (hits.length === 0) none.push(partij);
     for (const hit of hits) wanted.add(hit);
   }
@@ -149,7 +149,7 @@ function table(points: readonly Point[], input: TrendInput): Table {
   for (const { election, area } of points) {
     const lists = listRows(area.lijsten, area.opkomst?.geldig ?? null);
     for (const l of lists) all.push(l.lijst);
-    const picked = select(lists, input.partijen);
+    const picked = select(lists, input.partijen, Number(election.datum.slice(0, 4)));
     for (const partij of picked.none) out.geenLijst.push({ verkiezing: election.code, partij });
     for (const r of picked.rows) {
       out.seen.add(r.lijst);

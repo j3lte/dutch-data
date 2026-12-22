@@ -1,7 +1,7 @@
 /** kiesraad_results: one election in one region, or one list's candidates there. */
 import { Effect } from "effect";
 import { inputError, type ToolInputError, fromPure } from "../../core/errors.ts";
-import { closest } from "../../lib/closest.ts";
+import { closest, fold } from "../../lib/closest.ts";
 import { areaOf, areaResult, type AreaInput, type AreaResult, type Gebied, type Turnout } from "./area.ts";
 import { fetchCandidates, type KiesraadFn, type ListRow } from "./client.ts";
 import { resolveElection, type Election, type Resolved } from "./elections.ts";
@@ -46,11 +46,12 @@ export function ran(party: string, names: readonly string[]): string {
 }
 
 /** The one list meant: a list of its own goes before the joint lists the party is in. */
-function oneList(party: string, lists: readonly ListRow[]): ListRow | ToolInputError {
+function oneList(party: string, lists: readonly ListRow[], year: number): ListRow | ToolInputError {
   const names = lists.map((l) => l.naam);
-  const hits = matchLists(party, names);
+  const hits = matchLists(party, names, year);
+  const exact = hits.filter((n) => fold(n) === fold(party));
   const own = hits.filter((n) => !isJoint(n));
-  const pick = own.length === 1 ? own[0] : hits.length === 1 ? hits[0] : undefined;
+  const pick = [exact, own, hits].find((some) => some.length === 1)?.[0];
   const list = lists.find((l) => l.naam === pick);
   if (list) return list;
   if (hits.length === 0) return inputError(`no list "${party}" here`, ran(party, names));
@@ -75,7 +76,7 @@ function output(r: Resolved, area: AreaResult, lists: readonly ListRow[], extra:
 }
 
 const candidates = Effect.fn("kiesraad.listCandidates")(function* (election: Election, area: AreaResult, input: ResultsInput) {
-  const list = oneList(input.kandidaten as string, area.lijsten);
+  const list = oneList(input.kandidaten as string, area.lijsten, Number(election.datum.slice(0, 4)));
   if (!("naam" in list)) return yield* list;
   if (!list.kandidaten || area.regionId === null) {
     return yield* inputError(`no candidate votes for ${list.naam} here`, "Try without a region. Where the databank has none, the election's files on data.overheid.nl do (overheid_search_datasets).");
