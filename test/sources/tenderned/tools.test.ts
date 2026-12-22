@@ -701,9 +701,15 @@ describe("what search and count say about open and terminated", () => {
     expect(JSON.stringify(out.notes)).toContain("not open for bids: 1.");
   });
 
-  test("an AAO filter: closing dates can have moved", async () => {
-    expect(await notes("tenderned_search", { publicatieType: ["AAO"] })).toContain("tenderned_tender shows the current");
-    expect(await notes("tenderned_search", { publicatieType: ["AGO"] })).not.toContain("tenderned_tender shows the current");
+  test.each([
+    ["ahead", "2099-01-10T12:00:00", ["AAO"], true],
+    ["passed, as in a 2019 search", "2019-03-01T12:00:00", ["AAO"], false],
+    ["not given", undefined, ["AAO"], false],
+    ["ahead, but no AAO filter", "2099-01-10T12:00:00", ["AGO"], false],
+  ])("closing dates can have moved, said for an AAO filter when one is %s", async (_, sluitingsDatum, publicatieType, said) => {
+    const content = [{ publicatieId: "1", sluitingsDatum }];
+    const { out } = await call("tenderned_search", { publicatieType }, tnRoute({ "/publicaties": () => json({ content, totalElements: 1 }) }));
+    expect(JSON.stringify(out.notes ?? []).includes("tenderned_tender shows the current")).toBe(said);
   });
 
   test("a plain AGO count says it is no count of awards", async () => {

@@ -4,7 +4,7 @@ import type { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, type ToolInputError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { resolveBuyers, type Resolved } from "./buyers.ts";
-import { PERSON_S, tnGet, type TnError } from "./client.ts";
+import { PERSON_S, tnGet, type TnError, tnToday } from "./client.ts";
 import { NOTICE_TYPES } from "./codes.ts";
 import { codesOf, filterEntries, rangeOf, type Entries, type Filters } from "./filters.ts";
 import { listRow } from "./shape.ts";
@@ -54,8 +54,13 @@ function terminatedNotes(rows: readonly Obj[]): string[] {
   return [`Terminated early, not open for bids: ${ids.join(", ")}.`];
 }
 
-function stateNotes(i: SearchInput, rows: readonly Obj[]): string[] {
-  const tenders = codesOf(NOTICE_TYPES, i.publicatieType).includes("AAO");
+/** A closing date that has passed is history: only one still ahead can be moved or end early. */
+function anyAhead(rows: readonly Obj[], today: string): boolean {
+  return rows.some((r) => typeof r.sluitingsDatum === "string" && r.sluitingsDatum.slice(0, 10) >= today);
+}
+
+function stateNotes(i: SearchInput, rows: readonly Obj[], today: string): string[] {
+  const tenders = codesOf(NOTICE_TYPES, i.publicatieType).includes("AAO") && anyAhead(rows, today);
   // a Set: open says MOVED_NOTE too
   return [...new Set([...openNotes(i.open), ...terminatedNotes(rows), ...(tenders ? [MOVED_NOTE] : [])])];
 }
@@ -121,7 +126,7 @@ export const tnSearch = Effect.fn("tenderned.search")(function* (input: SearchIn
   const list = yield* listPage([...entries, ...sort], page, input.limit, resolved !== undefined);
   const rows = (list.content ?? []).map(listRow);
   const totaal = list.totalElements ?? rows.length;
-  const n = [...stateNotes(input, list.content ?? []), ...notes(input, totaal, rows.length, resolved)];
+  const n = [...stateNotes(input, list.content ?? [], yield* tnToday()), ...notes(input, totaal, rows.length, resolved)];
   return {
     totaal,
     getoond: rows.length,
