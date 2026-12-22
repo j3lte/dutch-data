@@ -385,7 +385,7 @@ Usage:
   dutch-data map                          the same as map list
 
 Flags of get:
-  --year, --jaar <number>                 year of the division; default newest
+  --year, --jaar <number>                 year of the division; default this year
   --projection, --projectie <wgs84|rd>    wgs84 (lon/lat, web maps; default) or rd (EPSG:28992)
   --format, --formaat <geojson|topojson>  geojson (default) or topojson (smaller)
   --download <file>                       also save the file there (at most the upstream size cap)

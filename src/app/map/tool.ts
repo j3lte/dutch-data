@@ -4,11 +4,12 @@
  * published on GitHub Pages; the tool only links to them and says who made them. Two modes: a type (or an alias of one)
  * gives its URL, anything else lists the types, filtered on a word.
  */
-import { Effect, Schema } from "effect";
+import { Clock, Effect, Schema } from "effect";
 import { inputError, isFallbackEligible, ToolInputError } from "../../core/errors.ts";
 import { oneOfDefault, optInt, optStr } from "../../core/schema.ts";
 import { defineTool } from "../../core/tool.ts";
 import { fold, nearest } from "../../lib/closest.ts";
+import { dayAt } from "../../lib/dates.ts";
 import { headFile, loadCatalog, type Catalog, type Head } from "./catalog.ts";
 import { CARTOMAP_BASE, compactYears, expandYears, fileUrl, type Formaat, type Projectie, type RecordedType } from "./index-csv.ts";
 import { RECORDED, RECORDED_DATE } from "./recorded-index.ts";
@@ -45,6 +46,26 @@ function kb(bytes: number): number {
 
 function newest(years: readonly number[]): number {
   return years[years.length - 1] as number;
+}
+
+interface Chosen {
+  jaar: number;
+  /** Set when the default was not simply the newest year. */
+  opmerking?: string;
+}
+
+/**
+ * The year when none is asked: the newest one in force, so not after the current year in Amsterdam. The index already
+ * lists next year's division, which lacks gemeenten that still exist.
+ */
+function defaultYear(years: readonly number[], current: number): Chosen {
+  const inForce = years.filter((y) => y <= current);
+  if (inForce.length === 0) {
+    const first = years[0] as number;
+    return { jaar: first, opmerking: `Nog geen kaart voor ${current} of eerder: ${first} is de vroegste.` };
+  }
+  const later = years.slice(inForce.length);
+  return { jaar: newest(inForce), ...(later.length > 0 ? { opmerking: `${compactYears(later)} bestaat ook (nog niet van kracht).` } : {}) };
 }
 
 // ---------- which type a word means ----------
@@ -190,9 +211,10 @@ function check(catalog: Catalog, regio: string, jaar: number, input: MapInput, y
   );
 }
 
-function resultOf(catalog: Catalog, regio: string, jaar: number, input: MapInput, seen: Seen): Record<string, unknown> {
+function resultOf(catalog: Catalog, regio: string, { jaar, opmerking }: Chosen, input: MapInput, seen: Seen): Record<string, unknown> {
   const info = REGIO_INFO[regio];
   const rec = RECORDED[regio];
+  const remarks = [opmerking, seen.opmerking].filter((r) => r !== undefined).join(" ");
   return {
     url: fileUrl(regio, jaar, input.projectie, input.formaat),
     regio,
@@ -209,7 +231,7 @@ function resultOf(catalog: Catalog, regio: string, jaar: number, input: MapInput
     formaat_keuze: FORMAAT_KEUZE,
     jaar_keuze: JAAR_KEUZE,
     let: `${LET} Exacter: ${pdokRoute(regio, jaar)}.`,
-    ...(seen.opmerking ? { opmerking: seen.opmerking } : {}),
+    ...(remarks ? { opmerking: remarks } : {}),
     ...(catalog.live ? {} : { index: indexNote(catalog) }),
     bron: `${CARTOMAP_BASE}/`,
     attributie: ATTRIBUTIE,
@@ -220,10 +242,12 @@ const getWith = Effect.fn("app.map.getWith")(function* (catalog: Catalog, input:
   const regio = pickRegio(catalog, input.regio ?? "");
   if (regio === undefined) return yield* unknownType(catalog, input.regio ?? "");
   const years = catalog.years.get(regio) ?? [];
-  const jaar = input.jaar ?? newest(years);
+  const current = Number(dayAt(yield* Clock.currentTimeMillis).slice(0, 4));
+  const chosen = input.jaar === undefined ? defaultYear(years, current) : { jaar: input.jaar };
+  const { jaar } = chosen;
   if (!years.includes(jaar)) return yield* yearError(regio, jaar, years);
   const seen = yield* check(catalog, regio, jaar, input, years);
-  return resultOf(catalog, regio, jaar, input, seen);
+  return resultOf(catalog, regio, chosen, input, seen);
 });
 
 // ---------- entry points ----------
@@ -233,7 +257,7 @@ export const mapList = Effect.fn("app.map.list")(function* (word: string | undef
   return yield* listWith(yield* loadCatalog(), word);
 });
 
-/** The URL of one map. `regio` is a type or an alias of one; the year defaults to the newest. */
+/** The URL of one map. `regio` is a type or an alias of one; the year defaults to the one in force now. */
 export const mapGet = Effect.fn("app.map.get")(function* (input: MapInput) {
   return yield* getWith(yield* loadCatalog(), input);
 });
@@ -255,7 +279,7 @@ export const mapTool = defineTool({
     "Join `statcode` (GM0014) to cbs_query/politie codes. No `regio` lists every type and what it is.",
   parameters: Schema.Struct({
     regio: optStr("Region type, e.g. gemeente, provincie, wijk; a search word lists matching types.", { trim: true }),
-    jaar: optInt("Year of the division; default newest. Take the year of your figures.", { min: 1990, max: 2100 }),
+    jaar: optInt("Year of the division; default this year. Take the year of your figures.", { min: 1990, max: 2100 }),
     projectie: oneOfDefault("wgs84 (lon/lat, web maps) or rd (EPSG:28992).", PROJECTIES, "wgs84"),
     formaat: oneOfDefault("geojson, or topojson (smaller).", FORMATEN, "geojson"),
   }),

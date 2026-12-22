@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { Cause, Effect, Exit, Schema } from "effect";
 import { McpProtocol, McpTest } from "effect/ai";
+import { TestClock } from "effect/testing";
 import { toolRegistrations } from "../../../src/app/mcp/toolkit.ts";
 import { mapGet, mapList, mapTool, type MapInput } from "../../../src/app/map/tool.ts";
 import { compactYears, expandYears } from "../../../src/app/map/index-csv.ts";
 import { RECORDED } from "../../../src/app/map/recorded-index.ts";
 import { makeMetaSource } from "../../../src/app/registry.ts";
+import { today } from "../../../src/lib/dates.ts";
 import { AppConfig } from "../../../src/core/config.ts";
 import { ToolInputError, UpstreamError } from "../../../src/core/errors.ts";
 import { formatResult } from "../../../src/format.ts";
@@ -44,8 +46,13 @@ function site(o: Site = {}): Route {
 
 type Row = Record<string, unknown>;
 
+const TODAY = "2026-12-22T12:00:00Z";
+/** The year the MCP tests (real clock) get by default. */
+const CURRENT = Math.min(2027, Number(today().slice(0, 4)));
+
 const list = (word?: string, o?: Site) => runDriven(mapList(word), { route: site(o) }) as Promise<Row & { typen: Row[] }>;
-const get = (input: Parameters<typeof mapGet>[0], o?: Site) => runDriven(mapGet(input), { route: site(o) }) as Promise<Row>;
+/** `get` as on `at` (ISO instant): the default year follows the clock, so it is pinned. */
+const get = (input: Parameters<typeof mapGet>[0], o?: Site, at = TODAY) => runDriven(Effect.andThen(TestClock.setTime(Date.parse(at)), mapGet(input)), { route: site(o) }) as Promise<Row>;
 
 const decode = Schema.decodeUnknownSync(mapTool.parameters as unknown as Schema.Decoder<MapInput>);
 
@@ -111,15 +118,14 @@ describe("list", () => {
 });
 
 describe("get", () => {
-  test("default: newest year, wgs84, geojson: url, size from HEAD, features, key, joins", async () => {
-    const r = await get({ regio: "gemeente", ...GET }, { sizes: { "wgs84/gemeente_2027.geojson": 173_115 } });
+  test("default: the current year, not a later one, wgs84, geojson: url, size from HEAD, features, key, joins", async () => {
+    const r = await get({ regio: "gemeente", ...GET }, { sizes: { "wgs84/gemeente_2026.geojson": 173_115 } });
     expect(r).toMatchObject({
-      url: `${U}/wgs84/gemeente_2027.geojson`,
+      url: `${U}/wgs84/gemeente_2026.geojson`,
       regio: "gemeente",
-      jaar: 2027,
+      jaar: 2026,
       projectie: "wgs84",
       formaat: "geojson",
-      features: 341,
       grootte_kb: 169,
       bron: `${U}/`,
     });
@@ -137,10 +143,31 @@ describe("get", () => {
     expect(r.index).toBeUndefined();
   });
 
+  test("a later year is named, not used; the year turns at Amsterdam midnight", async () => {
+    const before = await get({ regio: "gemeente", ...GET }, undefined, "2026-12-31T22:59:00Z");
+    expect(before.jaar).toBe(2026);
+    expect(before.opmerking).toBe("2027 bestaat ook (nog niet van kracht).");
+    const after = await get({ regio: "gemeente", ...GET }, undefined, "2026-12-31T23:00:00Z");
+    expect(after).toMatchObject({ jaar: 2027, features: 341 });
+    expect(after.opmerking).toBeUndefined();
+  });
+
+  test("only later years exist: the earliest of them, and it says so", async () => {
+    const r = await get({ regio: "nieuwsoort", ...GET }, undefined, "2024-06-01T12:00:00Z");
+    expect(r.jaar).toBe(2025);
+    expect(r.opmerking).toBe("Nog geen kaart voor 2024 of eerder: 2025 is de vroegste.");
+  });
+
+  test("an explicit later year is not remarked on", async () => {
+    const r = await get({ regio: "gemeente", jaar: 2027, ...GET });
+    expect(r.url).toBe(`${U}/wgs84/gemeente_2027.geojson`);
+    expect(r.opmerking).toBeUndefined();
+  });
+
   test("the HEAD is one request with Accept-Encoding identity", async () => {
     await get({ regio: "gemeente", ...GET });
     const heads = world().calls.filter((c) => c.method === "HEAD");
-    expect(heads.map((c) => c.url)).toEqual([`${U}/wgs84/gemeente_2027.geojson`]);
+    expect(heads.map((c) => c.url)).toEqual([`${U}/wgs84/gemeente_2026.geojson`]);
     expect(heads[0]?.headers["accept-encoding"]).toBe("identity");
   });
 
@@ -187,7 +214,7 @@ describe("get", () => {
   });
 
   test("HEAD fails for network reasons: url from the recorded index, with a note and the recorded size", async () => {
-    const r = await get({ regio: "gemeente", ...GET }, { headDown: true });
+    const r = await get({ regio: "gemeente", jaar: 2027, ...GET }, { headDown: true });
     expect(r.url).toBe(`${U}/wgs84/gemeente_2027.geojson`);
     expect(String(r.opmerking)).toContain("opgenomen index van");
     expect(r.grootte_kb).toBe(169);
@@ -207,7 +234,7 @@ describe("get", () => {
 
   test("site down (index fetch fails, nothing cached): recorded index, the note, the PDOK route, no HEAD", async () => {
     const r = await get({ regio: "provincie", ...GET }, { indexDown: true });
-    expect(r.url).toBe(`${U}/wgs84/provincie_2027.geojson`);
+    expect(r.url).toBe(`${U}/wgs84/provincie_2026.geojson`);
     expect(String(r.index)).toMatch(/^opgenomen kopie van \d{4}-\d{2}-\d{2} \(cartomap\.github\.io onbereikbaar\)$/);
     expect(String(r.let)).toContain("api.pdok.nl/cbs/gebiedsindelingen/ogc/v1");
     expect(r.grootte_kb).toBeUndefined();
@@ -236,7 +263,7 @@ describe("the tool", () => {
     const listed = (await runDriven(mapTool.handler({ projectie: "wgs84", formaat: "geojson" }), { route: site() })) as Row;
     expect(Array.isArray(listed.typen)).toBe(true);
     const one = (await runDriven(mapTool.handler({ regio: "provincie", projectie: "wgs84", formaat: "geojson" }), { route: site() })) as Row;
-    expect(one.url).toBe(`${U}/wgs84/provincie_2027.geojson`);
+    expect(one.url).toBe(`${U}/wgs84/provincie_${CURRENT}.geojson`);
   });
 
   test("jaar is bounded", () => {
@@ -269,7 +296,7 @@ describe("aliases reach the tool through the MCP layer", () => {
         const client = yield* McpTest.makeClient(toolRegistrations(config, [makeMetaSource([])]), { protocols: V2025 });
         for (const key of ["type", "level", "niveau"]) {
           const r = yield* client.callTool({ name: "dutch_data_map", arguments: { [key]: "provincie" } });
-          expect(textOf(r.content), key).toContain(`${U}/wgs84/provincie_2027.geojson`);
+          expect(textOf(r.content), key).toContain(`${U}/wgs84/provincie_${CURRENT}.geojson`);
         }
       }),
       { route: site() },
