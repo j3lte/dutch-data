@@ -203,6 +203,18 @@ describe("rce_search", () => {
     expect((r.rows as Obj[]).map((m) => [m.nummer, m.afstandM])).toEqual([["2", 11], ["1", 14]]);
   });
 
+  test("a village is pointed to its gemeente, a province to provincie, a function to tekst", async () => {
+    const pdok = (u: URL) => ({
+      response: {
+        numFound: 1,
+        docs: [u.pathname.endsWith("reverse") ? { gemeentenaam: "Landgraaf" } : { type: "wijk", weergavenaam: "Wijk 00 Schaesberg", centroide_ll: "POINT(6.02 50.9)" }],
+      },
+    });
+    expect((await fails("rce_search", { gemeente: "Schaesberg" }, { pdok })).hint).toContain('give gemeente="Landgraaf"');
+    expect((await fails("rce_search", { gemeente: "Friesland" })).hint).toContain('provincie="Friesland"');
+    expect((await fails("rce_search", { functie: "hunebed" })).hint).toContain("tekst");
+  });
+
   test("near an address: nearest first, outside the radius left out", async () => {
     const at = { response: { numFound: 1, docs: [{ type: "adres", weergavenaam: "Dam 9, 1012JS Amsterdam", centroide_ll: "POINT(4.894385 52.372729)" }] } };
     const points = table([
