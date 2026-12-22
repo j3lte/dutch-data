@@ -305,3 +305,13 @@ describe("ndw_traffic_now: url", () => {
     expect(none.url).toBe(URL);
   });
 });
+
+describe("ndw_traffic_now: an accident with a jam in one situation", () => {
+  const XML = `<mc:payload><sit:situation id="X"><sit:situationRecord xsi:type="sit:Accident" id="a"></sit:situationRecord><sit:situationRecord xsi:type="sit:AbnormalTraffic" id="b"><sit:queueLength>2000</sit:queueLength><sit:abnormalTrafficType>stationaryTraffic</sit:abnormalTrafficType></sit:situationRecord></sit:situation></mc:payload>`;
+  const route: Route = (u, c) => (u.pathname.endsWith("actueel_beeld.xml.gz") ? new Response(gzipSync(XML)) : routes(u, c));
+
+  test.each(["file", "ongeval", "alles"])("soort %s lists it, and wat shows both", async (soort) => {
+    const r: Record<string, unknown> = await runDriven(callE("ndw_traffic_now", { soort }), { route });
+    expect(r.situaties).toMatchObject([{ id: "X", soort: "file", wat: ["stationaryTraffic", "Accident"] }]);
+  });
+});

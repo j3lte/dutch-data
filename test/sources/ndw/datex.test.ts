@@ -95,3 +95,42 @@ describe("position", () => {
     expect(position("<x/>")).toEqual({ lat: null, lon: null });
   });
 });
+
+function rec(type: string, extra = "", cause = ""): string {
+  const c = cause ? `<sit:cause><sit:causeType>${cause}</sit:causeType></sit:cause>` : "";
+  return `<sit:situationRecord xsi:type="sit:${type}" id="r">${c}${extra}</sit:situationRecord>`;
+}
+
+function one(...records: string[]) {
+  const [s] = situations(`<mc:payload><sit:situation id="X">${records.join("")}</sit:situation></mc:payload>`);
+  if (!s) throw new Error("no situation");
+  return s;
+}
+
+const STILL = "<sit:abnormalTrafficType>stationaryTraffic</sit:abnormalTrafficType>";
+const WORKS = rec("MaintenanceWorks", "", "roadMaintenance");
+
+describe("AbnormalTraffic is a file only with a delay or queue, or without roadworks", () => {
+  test("inside roadworks without either it stays werk, with the traffic in wat", () => {
+    expect(one(WORKS, rec("AbnormalTraffic", STILL, "roadMaintenance"))).toMatchObject({ soort: "werk", details: ["stationaryTraffic"] });
+  });
+
+  test("an abnormal traffic type 'other' is still visible", () => {
+    expect(one(WORKS, rec("AbnormalTraffic")).details).toEqual(["AbnormalTraffic"]);
+  });
+
+  test("a delay or a queue inside roadworks is a file", () => {
+    expect(one(WORKS, rec("AbnormalTraffic", "<sit:delayTimeValue>300</sit:delayTimeValue>")).soort).toBe("file");
+    expect(one(WORKS, rec("AbnormalTraffic", "<sit:queueLength>2000</sit:queueLength>")).soort).toBe("file");
+  });
+
+  test("a delay of 0 is no delay", () => {
+    expect(one(WORKS, rec("AbnormalTraffic", "<sit:delayTimeValue>0</sit:delayTimeValue>")).soort).toBe("werk");
+  });
+
+  test("without roadworks it is a file, also next to an accident; with roadworks and no delay the accident wins", () => {
+    expect(one(rec("AbnormalTraffic", STILL)).soort).toBe("file");
+    expect(one(rec("Accident"), rec("AbnormalTraffic", STILL)).soort).toBe("file");
+    expect(one(WORKS, rec("Accident"), rec("AbnormalTraffic", STILL)).soort).toBe("ongeval");
+  });
+});

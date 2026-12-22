@@ -46,6 +46,8 @@ export interface TrafficRow {
   _start: number;
   /** a primary code VILD doesn't know */
   _onbekend: boolean;
+  /** has an Accident record, also when the soort is file */
+  _ongeval: boolean;
 }
 
 interface Snapshot {
@@ -98,15 +100,22 @@ export function codesOf(list: readonly Situation[]): number[] {
   return [...set];
 }
 
+/** An accident with a jam is one situation of soort file: wat still names the accident. */
+function what(s: Situation, accident: boolean): string[] {
+  const wat = s.details.length > 0 ? s.details : [...new Set(s.types)];
+  return accident && s.soort !== "ongeval" && !wat.includes("Accident") ? [...wat, "Accident"] : wat;
+}
+
 function toRow(s: Situation, vild: Map<number, VildPoint>): TrafficRow {
   const p = s.alertc.primair === null ? undefined : vild.get(s.alertc.primair);
   const q = s.alertc.secundair === null ? undefined : vild.get(s.alertc.secundair);
   const weg = p?.weg ?? null;
   const ook = q?.weg && q.weg !== weg ? { ookWeg: q.weg } : {};
+  const accident = s.types.includes("Accident");
   return {
     id: s.id,
     soort: s.soort,
-    wat: s.details.length > 0 ? s.details : [...new Set(s.types)],
+    wat: what(s, accident),
     ...(s.opmerking === null ? {} : { opmerking: s.opmerking }),
     weg,
     ...ook,
@@ -121,6 +130,7 @@ function toRow(s: Situation, vild: Map<number, VildPoint>): TrafficRow {
     lon: s.lon,
     _start: isoMs(s.start) ?? 0,
     _onbekend: s.alertc.primair !== null && p === undefined,
+    _ongeval: accident,
   };
 }
 
@@ -137,7 +147,7 @@ const loadSnapshot = Effect.fn("ndw.trafficSnapshot")(function* () {
 });
 
 const snapshot = Effect.fn("ndw.traffic")(function* () {
-  return yield* (yield* Cache).cached({ source: SOURCE, key: "traffic:v1", ttlSeconds: 60, staleSeconds: 600 }, loadSnapshot());
+  return yield* (yield* Cache).cached({ source: SOURCE, key: "traffic:v2", ttlSeconds: 60, staleSeconds: 600 }, loadSnapshot());
 });
 
 export interface TrafficInput {
@@ -153,6 +163,12 @@ function onRoad(rows: TrafficRow[], wegnummer: string | undefined): TrafficRow[]
   if (wegnummer === undefined) return rows;
   const key = roadKey(wegnummer);
   return rows.filter((r) => (r.weg !== null && roadKey(r.weg) === key) || (r.ookWeg !== undefined && roadKey(r.ookWeg) === key));
+}
+
+/** ongeval also finds a file that has an accident. */
+function ofSoort(rows: TrafficRow[], soort: Filter): TrafficRow[] {
+  if (soort === "alles") return rows;
+  return rows.filter((r) => r.soort === soort || (soort === "ongeval" && r._ongeval));
 }
 
 const provinceArea = Effect.fn("ndw.provinceArea")(function* (p: Provincie) {
@@ -217,8 +233,8 @@ const near = Effect.fn("ndw.near")(function* (rows: TrafficRow[], bij: string | 
   return nearest(rows, at, NEAR_KM, (r) => r, (r, afstandKm): TrafficRow => ({ ...r, afstandKm }));
 });
 
-function shown(r: TrafficRow): Omit<TrafficRow, "_start" | "_onbekend"> {
-  const { _start, _onbekend, ...rest } = r;
+function shown(r: TrafficRow): Omit<TrafficRow, "_start" | "_onbekend" | "_ongeval"> {
+  const { _start, _onbekend, _ongeval, ...rest } = r;
   return rest;
 }
 
@@ -238,7 +254,7 @@ export const TRAFFIC_URL = "https://docs.ndw.nu/producten/situatieberichten-v3/a
 
 export const trafficNow = Effect.fn("ndw.trafficNow")(function* (i: TrafficInput) {
   const snap = yield* snapshot();
-  const typed = i.soort === "alles" ? snap.rows : snap.rows.filter((r) => r.soort === i.soort);
+  const typed = ofSoort(snap.rows, i.soort);
   const inProv = yield* inProvince(onRoad(typed, i.wegnummer), i.provincie);
   const rows = yield* near(inProv, i.bij);
   const totalen = totals(rows);

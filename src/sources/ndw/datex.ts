@@ -20,7 +20,7 @@ export interface Situation {
   soort: Soort;
   /** Record types (`AbnormalTraffic`, `Accident`, …), in record order. */
   types: string[];
-  /** The records' *Type values (`stationaryTraffic`, `laneClosures`, …), in record order, without duplicates. */
+  /** The records' *Type values (`stationaryTraffic`, `laneClosures`, …), in record order, without duplicates; "AbnormalTraffic" for such a record without one. */
   details: string[];
   start: string | null;
   eind: string | null;
@@ -153,14 +153,19 @@ function hasPlace(s: Situation): boolean {
   return s.alertc.primair !== null || s.lat !== null;
 }
 
-function addRecord(s: Situation, open: string, rec: string, seen: Set<string>): void {
+function addRecord(s: Situation, open: string, rec: string, seen: Set<string>, soorten: Set<Soort>): void {
   const type = (attr(open, "xsi:type") ?? "").replace(/^sit:/, "");
   const cause = firstText(rec, "sit:causeType") ?? null;
   const text = valueIn(rec, "sit:causeDescription");
-  const soort = recordSoort(type, cause, text);
-  if (RANK[soort] > RANK[s.soort]) s.soort = soort;
+  soorten.add(recordSoort(type, cause, text));
   s.types.push(type);
+  const before = s.details.length;
   details(rec, s.details, seen);
+  // slow or stationary traffic must stay visible when the situation is not a file
+  if (type === "AbnormalTraffic" && s.details.length === before && !seen.has(type)) {
+    seen.add(type);
+    s.details.push(type);
+  }
   s.start ??= firstText(rec, "com:overallStartTime") ?? null;
   s.eind ??= firstText(rec, "com:overallEndTime") ?? null;
   s.zeker ||= firstText(rec, "sit:probabilityOfOccurrence") === "certain";
@@ -173,13 +178,29 @@ function addRecord(s: Situation, open: string, rec: string, seen: Set<string>): 
   if (!hasPlace(s)) Object.assign(s, { alertc: alertc(rec) }, position(rec));
 }
 
+/**
+ * The highest-ranked soort of the records. Inside roadworks, AbnormalTraffic is a file only with a delay or queue
+ * length: seen 2026-12-22, long-running works carry a bare "stationaryTraffic" record for weeks.
+ */
+function soortOf(s: Situation, soorten: ReadonlySet<Soort>): Soort {
+  const measured = (s.vertragingS ?? 0) > 0 || (s.fileLengteM ?? 0) > 0;
+  let best: Soort = "overig";
+  for (const soort of soorten) {
+    if (soort === "file" && !measured && soorten.has("werk")) continue;
+    if (RANK[soort] > RANK[best]) best = soort;
+  }
+  return best;
+}
+
 /** Every situation in a DATEX II v3 SituationPublication, O(n) over the document. */
 export function situations(xml: string): Situation[] {
   const out: Situation[] = [];
   for (const sit of elements(xml, "sit:situation")) {
     const s = empty(attr(sit.open, "id") ?? "");
     const seen = new Set<string>();
-    for (const r of elements(sit.inner, "sit:situationRecord")) addRecord(s, r.open, r.inner, seen);
+    const soorten = new Set<Soort>();
+    for (const r of elements(sit.inner, "sit:situationRecord")) addRecord(s, r.open, r.inner, seen, soorten);
+    s.soort = soortOf(s, soorten);
     out.push(s);
   }
   return out;
