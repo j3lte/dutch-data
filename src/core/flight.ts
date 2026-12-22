@@ -21,14 +21,17 @@ export type Waiting = Map<object, DeadlineRef>;
  */
 const JOIN_GRACE_MS = 1_000;
 
-/** Returns once a caller with `deadline` has waited as long as it may; a moving one is read again each time. */
-const waitedOut = Effect.fnUntraced(function* (deadline: DeadlineRef): Effect.fn.Return<void> {
+/**
+ * Returns once a caller with `deadline` has waited as long as it may; a moving one is read again each time. While
+ * `mayStop` says no, it goes on waiting and asks again: a later caller may change the answer.
+ */
+const waitedOut = Effect.fnUntraced(function* (deadline: DeadlineRef, mayStop: () => boolean): Effect.fn.Return<void> {
   for (;;) {
     const end = resolveDeadline(deadline);
     if (end === undefined) return yield* Effect.never;
     const left = end - MARGIN_MS + JOIN_GRACE_MS - (yield* Clock.currentTimeMillis);
-    if (left <= 0) return;
-    yield* Effect.sleep(left);
+    if (left <= 0 && mayStop()) return;
+    yield* Effect.sleep(left > 0 ? left : JOIN_GRACE_MS);
   }
 });
 
@@ -37,9 +40,10 @@ export const boundedWait = Effect.fn("core.boundedWait")(function* <A, E, R, B, 
   joined: Effect.Effect<A, E, R>,
   deadline: DeadlineRef,
   expired: Effect.Effect<B, E2, R2>,
+  mayStop: () => boolean = () => true,
 ): Effect.fn.Return<A | B, E | E2, R | R2> {
   if (deadline === undefined) return yield* joined;
-  return yield* Effect.raceFirst(joined, Effect.flatMap(waitedOut(deadline), () => expired));
+  return yield* Effect.raceFirst(joined, Effect.flatMap(waitedOut(deadline, mayStop), () => expired));
 });
 
 /** The deadline a flight runs under: the latest of its waiting callers', none when one of them has none. */
@@ -51,6 +55,17 @@ function flightDeadline(waiting: Waiting): number | undefined {
     if (latest === undefined || d > latest) latest = d;
   }
   return latest;
+}
+
+/**
+ * Whether the flight runs for clearly longer than a caller with `deadline` has: a few ms between two calls made
+ * together is not more time.
+ */
+export function outlasts(waiting: Waiting, deadline: DeadlineRef): boolean {
+  const own = resolveDeadline(deadline);
+  if (own === undefined) return false;
+  const flight = flightDeadline(waiting);
+  return flight === undefined || flight > own + JOIN_GRACE_MS;
 }
 
 export function movingDeadline(waiting: Waiting): MovingDeadline {

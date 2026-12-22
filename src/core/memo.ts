@@ -9,10 +9,10 @@
  *
  * Calls that miss at once share one load (a flight, as in `Cache`): it runs detached, under the latest deadline of its
  * waiters and with its own stale notes, so a caller that is interrupted does not cancel it for the others; when the
- * last caller waiting for it is gone, it is interrupted. A caller with less time than the flight stops waiting before
- * its deadline and runs `load` itself: with no time left for upstream, that answers from what `Cache` has stored, or
- * fails with the load's own deadline error. Not under a key without a time limit: such a load may only run once at a
- * time. Time comes from `Clock`; every layer starts empty.
+ * last caller waiting for it is gone, it is interrupted. A caller with clearly less time than the flight stops waiting
+ * before its deadline and runs `load` itself: with no time left for upstream, that answers from what `Cache` has
+ * stored, or fails with the load's own deadline error. Not under a key without a time limit: such a load may only run
+ * once at a time. Time comes from `Clock`; every layer starts empty.
  *
  * Keys can come from a caller (an area name) or change over time (a data generation), so storing a value drops the
  * expired ones and keeps at most `MAX_EXPIRING` with a time limit, the oldest going first. An entry without a limit
@@ -22,7 +22,7 @@
 import { Clock, Context, Effect, Fiber, Layer, Ref } from "effect";
 import { recordNotes, StaleNotes, type StaleNote } from "./cache/stale.ts";
 import { Deadline, type DeadlineRef } from "./deadline.ts";
-import { boundedWait, movingDeadline, runFlight, type Waiting } from "./flight.ts";
+import { boundedWait, movingDeadline, outlasts, runFlight, type Waiting } from "./flight.ts";
 
 export const MAX_EXPIRING = 300;
 export const STALE_MS = 60_000;
@@ -121,7 +121,8 @@ function leave(st: State, key: string, flight: Flight, me: object): Effect.Effec
 
 /**
  * The load's outcome for one waiter, whose stale notes get the flight's. Past `deadline` (undefined: none) the waiter
- * runs `load` itself instead.
+ * runs `load` itself instead, but only when the flight runs for a later caller: the one it runs for waits it out, as
+ * what is left may be enough to finish and a second run would not be.
  */
 const wait = Effect.fn("core.memo.wait")(function* <A, E, R>(flight: Flight, deadline: DeadlineRef, load: Effect.Effect<A, E, R>): Effect.fn.Return<A, E, R> {
   const shared = Effect.gen(function* () {
@@ -129,7 +130,7 @@ const wait = Effect.fn("core.memo.wait")(function* <A, E, R>(flight: Flight, dea
     yield* recordNotes(yield* Ref.get(flight.notes));
     return yield* exit;
   });
-  return yield* boundedWait(shared, deadline, load);
+  return yield* boundedWait(shared, deadline, load, () => outlasts(flight.waiting, deadline));
 });
 
 function make(): Context.Service.Shape<typeof Memo> {

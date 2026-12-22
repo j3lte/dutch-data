@@ -342,6 +342,37 @@ describe("Memo", () => {
     expect(out).toEqual({ short: [{ v: 3 }, []], long: [{ v: 3 }, []] });
   });
 
+  test.each([
+    ["one caller", [0]],
+    ["two callers with the same deadline", [0, 0]],
+    ["two callers a few ms apart", [0, 5]],
+  ])("a load that ends inside the margin is waited for by the caller with the latest deadline (%s)", async (_, starts) => {
+    let runs = 0;
+    // the download ends 5.1 s before the deadline, then 2 s of parsing; with no time left a download fails at once
+    const load = Effect.gen(function* () {
+      runs++;
+      if ((yield* attemptBudget(170_000)) === undefined) return yield* new UpstreamError({ source: "cbs", status: 0, message: "cut", reason: "deadline" });
+      yield* Effect.sleep(54_900);
+      yield* Effect.sleep(2000);
+      return "value";
+    });
+    const out = await runTest(
+      drive(
+        Effect.gen(function* () {
+          const memo = yield* Memo;
+          const callers = yield* Effect.forEach(starts, (after) =>
+            Effect.forkChild(Effect.sleep(after).pipe(Effect.andThen(Effect.exit(memo.get("k", 1000, load).pipe(withDeadline("t", 60)))))),
+          );
+          return yield* Effect.forEach(callers, Fiber.join);
+        }),
+        100,
+      ),
+      { clock: "test" },
+    );
+    expect(out).toEqual(starts.map(() => Exit.succeed("value")));
+    expect(runs).toBe(1);
+  });
+
   test("a waiter with more time than the first one is not cut by the first one's deadline", async () => {
     let loads = 0;
     // like an upstream attempt: it gets the time budget in force when it starts
