@@ -47,6 +47,22 @@ const DETAIL_RE = /<sit:(\w+Type)>(\w+)<\/sit:\1>/g;
 // kinds that say nothing about what happens on the road; "other" is no detail either
 const NO_DETAIL = new Set(["causeType", "persistenceDeterminationType", "mobilityType", "commentType"]);
 const WORKS_TEXT = /werkzaamheden/i;
+const FRACTION = /(\.\d{3})\d+/;
+const FRESH_MS = 86_400_000;
+
+/** DATEX times carry up to 9 fraction digits; Date.parse wants at most 3. */
+export function isoMs(s: string | null): number | null {
+  if (s === null) return null;
+  const ms = Date.parse(s.replace(FRACTION, "$1"));
+  return Number.isFinite(ms) ? ms : null;
+}
+
+/** A jam record that started under 24 hours before the feed: today's traffic, not the bare record long-running works carry. */
+function freshJam(type: string, rec: string, publication: number | null): boolean {
+  if (type !== "AbnormalTraffic" || publication === null) return false;
+  const start = isoMs(firstText(rec, "com:overallStartTime") ?? null);
+  return start !== null && publication - start < FRESH_MS;
+}
 
 /** Roadworks: a works record, or traffic management caused by roadMaintenance or described as "…werkzaamheden". */
 function recordSoort(type: string, cause: string | null, causeText: string | null): Soort {
@@ -160,7 +176,8 @@ function keepAbnormal(s: Situation, type: string, seen: Set<string>): void {
   s.details.push(type);
 }
 
-function addRecord(s: Situation, open: string, rec: string, seen: Set<string>, soorten: Set<Soort>): void {
+/** The record's type, for the caller to judge the record by. */
+function addRecord(s: Situation, open: string, rec: string, seen: Set<string>, soorten: Set<Soort>): string {
   const type = (attr(open, "xsi:type") ?? "").replace(/^sit:/, "");
   const cause = firstText(rec, "sit:causeType") ?? null;
   const text = valueIn(rec, "sit:causeDescription");
@@ -179,14 +196,16 @@ function addRecord(s: Situation, open: string, rec: string, seen: Set<string>, s
   addTexts(s, rec);
   s.extern ??= firstText(rec, "loc:externalLocationCode") ?? null;
   if (!hasPlace(s)) Object.assign(s, { alertc: alertc(rec) }, position(rec));
+  return type;
 }
 
 /**
  * The highest-ranked soort of the records. Inside roadworks, AbnormalTraffic is a file only with a delay or queue
- * length: seen 2026-12-22, long-running works carry a bare "stationaryTraffic" record for weeks.
+ * length, or a fresh record (see freshJam): seen 2026-12-22, long-running works carry a bare "stationaryTraffic" record
+ * for weeks.
  */
-function soortOf(s: Situation, soorten: ReadonlySet<Soort>): Soort {
-  const measured = (s.vertragingS ?? 0) > 0 || (s.fileLengteM ?? 0) > 0;
+function soortOf(s: Situation, soorten: ReadonlySet<Soort>, fresh: boolean): Soort {
+  const measured = fresh || (s.vertragingS ?? 0) > 0 || (s.fileLengteM ?? 0) > 0;
   let best: Soort = "overig";
   for (const soort of soorten) {
     if (soort === "file" && !measured && soorten.has("werk")) continue;
@@ -198,12 +217,17 @@ function soortOf(s: Situation, soorten: ReadonlySet<Soort>): Soort {
 /** Every situation in a DATEX II v3 SituationPublication, O(n) over the document. */
 export function situations(xml: string): Situation[] {
   const out: Situation[] = [];
+  const publication = isoMs(firstText(xml, "com:publicationTime") ?? null);
   for (const sit of elements(xml, "sit:situation")) {
     const s = empty(attr(sit.open, "id") ?? "");
     const seen = new Set<string>();
     const soorten = new Set<Soort>();
-    for (const r of elements(sit.inner, "sit:situationRecord")) addRecord(s, r.open, r.inner, seen, soorten);
-    s.soort = soortOf(s, soorten);
+    let fresh = false;
+    for (const r of elements(sit.inner, "sit:situationRecord")) {
+      const type = addRecord(s, r.open, r.inner, seen, soorten);
+      fresh ||= freshJam(type, r.inner, publication);
+    }
+    s.soort = soortOf(s, soorten, fresh);
     out.push(s);
   }
   return out;

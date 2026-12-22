@@ -116,9 +116,10 @@ flags.) Then read the file with `jq` or `head`. The first run downloads the feed
   guarding a stop or works). `oorzaak` is the cause text, or the cause code in Dutch.
 - `richting` is the AlertC direction along the location table (`positive`/`negative`), not a compass direction:
   read the direction from `van` → `tot`.
-- `soort`: `file` = stationary or slow traffic with a delay or queue length, or without roadworks (inside roadworks
-  without either it stays `werk`, with the traffic in `wat`); `ongeval` = accident (an accident with a jam has soort
-  `file`, `Accident` in `wat`, and is listed for both); `werk` = roadworks active now; `evenement` =
+- `soort`: `file` = stationary or slow traffic with a delay or queue length, or without roadworks. Inside
+  roadworks, traffic without either counts only when its record is under 24 hours old; else it stays `werk`, with the
+  traffic in `wat`. `ongeval` = accident (an accident with a jam with a delay or queue length, or a fresh one, has
+  soort `file`, `Accident` in `wat`, and is listed for both); `werk` = roadworks active now; `evenement` =
   a public event; everything else (broken-down vehicle, arrow truck, hard shoulder in use, bridge swing) is `overig`.
   `evenement` and `overig` only show with `alles`.
 - `ndw_matrix_signs`: one row per gantry (`weg`, `rijbaan`, `km`), `banen` left to right: `80` = speed limit (red

@@ -10,7 +10,7 @@ import { amsterdamIso } from "../../lib/dates.ts";
 import { roadKey } from "../../lib/roads.ts";
 import { attr, elements, firstElement, firstText } from "../../lib/xml-scan.ts";
 import { feedXml, SOURCE } from "./feed.ts";
-import { isoMs } from "./traffic.ts";
+import { isoMs } from "./datex.ts";
 
 export interface Gantry {
   weg: string;

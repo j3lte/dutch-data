@@ -12,9 +12,8 @@ import { firstText } from "../../lib/xml-scan.ts";
 import { type FisObject, fisList } from "../shared/fis.ts";
 import { locate, placeUsed } from "../shared/pdok.ts";
 import { vildPoints } from "../shared/vild.ts";
-import { type Situation, situations } from "./datex.ts";
+import { isoMs, type Situation, situations } from "./datex.ts";
 import { feedXml, SOURCE } from "./feed.ts";
-import { isoMs } from "./traffic.ts";
 
 const FIS_CALLER = { source: SOURCE, breakerKey: "ndw-fis" };
 const VILD = { source: SOURCE, breakerKey: "ndw-gdr" };

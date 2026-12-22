@@ -134,3 +134,32 @@ describe("AbnormalTraffic is a file only with a delay or queue, or without roadw
     expect(one(WORKS, rec("Accident"), rec("AbnormalTraffic", STILL)).soort).toBe("ongeval");
   });
 });
+
+describe("a fresh jam inside roadworks", () => {
+  const PUB = "<com:publicationTime>2026-12-18T15:39:00Z</com:publicationTime>";
+  function jam(start: string): string {
+    return rec("AbnormalTraffic", `<com:overallStartTime>${start}</com:overallStartTime>${STILL}`, "roadMaintenance");
+  }
+  function soort(pub: string, start: string) {
+    return situations(`<mc:payload>${pub}<sit:situation id="X">${WORKS}${jam(start)}</sit:situation></mc:payload>`)[0]?.soort;
+  }
+
+  test.each([
+    ["under 24 hours before publication: a file", "2026-12-18T14:46:27.036151Z", "file"],
+    ["23:59 before: a file", "2026-12-17T15:40:00Z", "file"],
+    ["24 hours before: the works' own traffic record", "2026-12-17T15:39:00Z", "werk"],
+    ["weeks before", "2026-11-18T15:39:00Z", "werk"],
+  ])("%s", (_n, start, want) => {
+    expect(soort(PUB, start)).toBe(want as "file");
+  });
+
+  test("the record's own start counts, not the works'", () => {
+    const works = rec("MaintenanceWorks", "<com:overallStartTime>2026-12-18T14:00:00Z</com:overallStartTime>", "roadMaintenance");
+    const xml = `<mc:payload>${PUB}<sit:situation id="X">${works}${jam("2026-11-18T15:39:00Z")}</sit:situation></mc:payload>`;
+    expect(situations(xml)[0]?.soort).toBe("werk");
+  });
+
+  test("a feed without publicationTime decides on delay and queue alone", () => {
+    expect(soort("", "2026-12-18T14:46:27Z")).toBe("werk");
+  });
+});

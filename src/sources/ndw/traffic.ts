@@ -11,7 +11,7 @@ import { roadKey } from "../../lib/roads.ts";
 import { firstText } from "../../lib/xml-scan.ts";
 import { type Area, locate, locateArea, placeUsed } from "../shared/pdok.ts";
 import { type VildPoint, vildPoints } from "../shared/vild.ts";
-import { type Situation, type Soort, situations } from "./datex.ts";
+import { isoMs, type Situation, type Soort, situations } from "./datex.ts";
 import { feedXml, SOURCE } from "./feed.ts";
 import { type Groep, groups, ONBEKEND, type Totalen, totals } from "./totals.ts";
 
@@ -55,8 +55,6 @@ interface Snapshot {
   rows: TrafficRow[];
 }
 
-const FRACTION = /(\.\d{3})\d+/;
-
 /** DATEX causeType codes in Dutch; an unlisted code is shown as it is. */
 const CAUSE: Record<string, string> = {
   roadMaintenance: "wegwerkzaamheden",
@@ -73,13 +71,6 @@ const CAUSE: Record<string, string> = {
 function cause(s: Situation): string | null {
   if (s.oorzaakTekst !== null) return s.oorzaakTekst;
   return s.oorzaak === null ? null : (CAUSE[s.oorzaak] ?? s.oorzaak);
-}
-
-/** DATEX times carry up to 9 fraction digits; Date.parse wants at most 3. */
-export function isoMs(s: string | null): number | null {
-  if (s === null) return null;
-  const ms = Date.parse(s.replace(FRACTION, "$1"));
-  return Number.isFinite(ms) ? ms : null;
 }
 
 export function localIso(s: string | null): string | null {
@@ -147,7 +138,7 @@ const loadSnapshot = Effect.fn("ndw.trafficSnapshot")(function* () {
 });
 
 const snapshot = Effect.fn("ndw.traffic")(function* () {
-  return yield* (yield* Cache).cached({ source: SOURCE, key: "traffic:v2", ttlSeconds: 60, staleSeconds: 600 }, loadSnapshot());
+  return yield* (yield* Cache).cached({ source: SOURCE, key: "traffic:v3", ttlSeconds: 60, staleSeconds: 600 }, loadSnapshot());
 });
 
 export interface TrafficInput {

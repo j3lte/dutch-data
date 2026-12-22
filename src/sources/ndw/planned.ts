@@ -15,11 +15,11 @@ import { roadKey } from "../../lib/roads.ts";
 import { norm } from "../../lib/text.ts";
 import { locate, placeUsed } from "../shared/pdok.ts";
 import { type VildPoint, vildPoints } from "../shared/vild.ts";
-import { type Situation, type Soort, situations } from "./datex.ts";
+import { isoMs, type Situation, type Soort, situations } from "./datex.ts";
 import { NDW, SOURCE } from "./feed.ts";
 import { kmFlag, limitFlag, parseFlags } from "./flags.ts";
 import { streamItems } from "./stream.ts";
-import { codesOf, isoMs, localIso, place } from "./traffic.ts";
+import { codesOf, localIso, place } from "./traffic.ts";
 
 const URL_ = `${NDW}/planningsfeed_wegwerkzaamheden_en_evenementen.xml.gz`;
 const VILD = { source: SOURCE, breakerKey: "ndw-gdr" };
