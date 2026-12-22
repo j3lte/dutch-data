@@ -1265,3 +1265,42 @@ describe("Debat Direct staleness", () => {
     expect(settled && settled.staleUntil - settled.fetchedAt).toBe(2_592_000 * 1000);
   });
 });
+
+describe("tk_composition party names", () => {
+  const seat = (af: string, naam: string, persoon: string) => ({
+    Persoon_Id: persoon,
+    Persoon: { Achternaam: persoon },
+    FractieZetel: { Fractie: { Afkorting: af, NaamNL: naam } },
+  });
+  const seats = [seat("GroenLinks-PvdA", "GroenLinks-PvdA", "p1"), seat("SGP", "Staatkundig Gereformeerde Partij", "p2")];
+  const member = (id: string) => ({ Persoon_Id: id, Persoon: { Achternaam: id }, CommissieZetel: { Commissie: { NaamNL: "DiZa" } } });
+  function route(url: URL) {
+    const e = entity(url);
+    if (e === "Fractie") return json({ value: seats.map((s) => ({ Id: s.Persoon_Id, ...s.FractieZetel.Fractie })) });
+    if (e === "CommissieZetelVastPersoon") return json({ value: [member("p1"), member("p2")] });
+    if (e !== "FractieZetelPersoon") return undefined;
+    const f = /Afkorting eq '([^']+)'/.exec(param(url, "$filter"))?.[1];
+    return json({ value: f ? seats.filter((s) => s.FractieZetel.Fractie.Afkorting === f) : seats });
+  }
+
+  test("a common variant resolves, as the other tools do", async () => {
+    mock((u) => route(new URL(u)));
+    const r = (await call("tk_composition", { date: "2024-03-01", party: "GL-PvdA" })) as { zetels: number; fracties: { fractie: string }[] };
+    expect(r.zetels).toBe(1);
+    expect(r.fracties.map((f) => f.fractie)).toEqual(["GroenLinks-PvdA"]);
+  });
+
+  test("an unknown name is an error, with and without committee", async () => {
+    mock((u) => route(new URL(u)));
+    await expect(call("tk_composition", { date: "2024-03-01", party: "Nietbestaand" })).rejects.toBeInstanceOf(ToolInputError);
+    await expect(call("tk_composition", { date: "2024-03-01", party: "Nietbestaand", committee: "DiZa" })).rejects.toBeInstanceOf(ToolInputError);
+  });
+
+  test("committee with party: that fractie's members only, with their fractie", async () => {
+    mock((u) => route(new URL(u)));
+    for (const party of ["SGP", "gereformeerde"]) {
+      const r = (await call("tk_composition", { date: "2024-03-01", party, committee: "DiZa" })) as { commissies: Record<string, unknown[]> };
+      expect(r.commissies.DiZa).toEqual([{ naam: "p2", fractie: "SGP", functie: null }]);
+    }
+  });
+});

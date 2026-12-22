@@ -36,7 +36,7 @@ Connect the server:
 | Question | Tool call (requests) |
 |---|---|
 | Who sits in the Kamer / fractie X | `tk_members` party `"SGP"` (1) |
-| Composition on a past date (seats, fractievoorzitters; one fractie's or commissie's members) | `tk_composition` date `"2024-03-01"` [party `"PVV"` \| committee `"DiZa"` \| includeMembers] (1–2; seats should sum to 150) |
+| Composition on a past date (seats, fractievoorzitters; one fractie's or commissie's members) | `tk_composition` date `"2024-03-01"` [party `"PVV"` \| committee `"DiZa"` \| includeMembers; party with committee: that fractie's members of it] (1–2; seats should sum to 150) |
 | Person profile (fracties, commissies, contact, loopbaan, nevenfuncties, reizen, geschenken) | `tk_person` name `"van der plas"`, details true (1) |
 | Fracties, seats, chair, members | `tk_parties` [includeMembers] [includeInactive] (1) |
 | Commissies and members | `tk_committees` committee `"DiZa"` or `"digitale zaken"` (2 parallel) |
@@ -115,7 +115,7 @@ looping).
 - A fractie that started or ended inside the period (merger, rename, split) is not merged with any other: the result's
   `let_op` gives the dates and, when the seats show it, `voorganger`/`opvolger` (`GroenLinks-PvdA` → `PRO`, June 2026).
   Ask that name too and report both.
-- `party` and `compareWith` also take the full name or a common variant (`Partij voor de Dieren`, `GL-PvdA`, `cu`): it is
+- `party` (also in `tk_composition`) and `compareWith` also take the full name or a common variant (`Partij voor de Dieren`, `GL-PvdA`, `cu`): it is
   resolved only when the exact name finds nothing, and an unknown name is an error with suggestions.
 - Ids: zaak `2026Z12345`, document `2026D12345`, activiteit `2026A01234`, toezegging `TZ202612-072`, kamerstuk
   `"37020-XIV nr 87"` or `"36600-VII-12"` (dossier[-toevoeging] nr volgnummer), dossier `"36600-VII"`, publication

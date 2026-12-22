@@ -299,30 +299,64 @@ const composition = defineTool({
     const now = dayAt(yield* Clock.currentTimeMillis);
     const d = date ?? now;
     const ttl = d < now ? TTL.compositionPast : TTL.composition;
-    const zetels = list<FractieZetelPersoon>(
-      "FractieZetelPersoon",
-      {
-        $filter: and(ND, activeOn(d), f && `(FractieZetel/Fractie/Afkorting eq ${lit(f)} or contains(tolower(FractieZetel/Fractie/NaamNL),${lower(f)}))`),
-        $select: "Functie,Persoon_Id",
-        $orderby: "Id",
-        $expand: `${PERSOON_NAAM},FractieZetel($select=Id;$expand=Fractie($select=Afkorting,NaamNL))`,
-      },
-      Number.POSITIVE_INFINITY,
-      ttl,
-    );
-    if (c) return { datum: d, commissies: yield* committeeOn(d, c, zetels, ttl) };
-    const { rows } = yield* zetels;
+    if (c) return { datum: d, commissies: yield* committeeOn(d, c, f, ttl) };
+    const { rows } = f ? yield* partySeats(f, yield* seatsOn(d, f, ttl), (name) => seatsOn(d, name, ttl)) : yield* seatsOn(d, undefined, ttl);
     return { datum: d, zetels: rows.length, fracties: seatsPerFractie(rows, Boolean(f) || Boolean(includeMembers)) };
   }),
 });
 
+/** The seats held on day d, all of them or those of a fractie by afkorting or name part. */
+function seatsOn(d: string, f: string | undefined, ttl: number): Tk<ListResult<FractieZetelPersoon>> {
+  return list<FractieZetelPersoon>(
+    "FractieZetelPersoon",
+    {
+      $filter: and(ND, activeOn(d), f && `(FractieZetel/Fractie/Afkorting eq ${lit(f)} or contains(tolower(FractieZetel/Fractie/NaamNL),${lower(f)}))`),
+      $select: "Functie,Persoon_Id",
+      $orderby: "Id",
+      $expand: `${PERSOON_NAAM},FractieZetel($select=Id;$expand=Fractie($select=Afkorting,NaamNL))`,
+    },
+    Number.POSITIVE_INFINITY,
+    ttl,
+  );
+}
+
+/** `first`, or when it has no seats the seats under the name `f` resolves to, as the other tools resolve it. */
+function partySeats(
+  f: string,
+  first: ListResult<FractieZetelPersoon>,
+  rerun: (name: string) => Tk<ListResult<FractieZetelPersoon>>,
+): Tk<ListResult<FractieZetelPersoon>> {
+  return Effect.map(orResolved(first, { space: "afkorting", party: f, empty: (r) => r.rows.length === 0, rerun }), (r) => r.value);
+}
+
+/** The same choice as the server filter of seatsOn, over rows already read. */
+function seatsOf(rows: readonly FractieZetelPersoon[], f: string): ListResult<FractieZetelPersoon> {
+  const n = f.toLowerCase();
+  return {
+    rows: rows.filter((r) => {
+      const fr = r.FractieZetel?.Fractie;
+      return fr?.Afkorting?.toLowerCase() === n || Boolean(fr?.NaamNL?.toLowerCase().includes(n));
+    }),
+  };
+}
+
 type CommissieLid = { naam: string | null; fractie: string | null; functie: string | null };
 
-/** Members of the commissie(s) matching `c` on day d, with the fractie each sat in that day. */
-const committeeOn = Effect.fn("tk.committeeOn")(function* (d: string, c: string, zetels: Tk<ListResult<FractieZetelPersoon>>, ttl: number): TkFn<Record<string, CommissieLid[]>> {
+/** The Persoon ids of a fractie's seats among all of a day's; undefined without a fractie (everyone). */
+const fractieMembers = Effect.fn("tk.fractieMembers")(function* (all: readonly FractieZetelPersoon[], f: string | undefined): TkFn<Set<string | null | undefined> | undefined> {
+  if (!f) return undefined;
+  const { rows } = yield* partySeats(f, seatsOf(all, f), (name) => Effect.succeed(seatsOf(all, name)));
+  return new Set(rows.map((r) => r.Persoon_Id));
+});
+
+/**
+ * Members of the commissie(s) matching `c` on day d, with the fractie each sat in that day; with `f` that fractie's
+ * only. All seats are read for the fractie labels, the fractie narrows the members.
+ */
+const committeeOn = Effect.fn("tk.committeeOn")(function* (d: string, c: string, f: string | undefined, ttl: number): TkFn<Record<string, CommissieLid[]>> {
   const [z, com] = yield* Effect.all(
     [
-      zetels,
+      seatsOn(d, undefined, ttl),
       list<CommissieZetelPersoon>(
         "CommissieZetelVastPersoon",
         {
@@ -344,10 +378,13 @@ const committeeOn = Effect.fn("tk.committeeOn")(function* (d: string, c: string,
   if (!com.rows.length) return yield* inputError(`no commissie "${c}" with members on ${d}`, "Check the name with tk_committees.");
   const fr = new Map<string, string | null>();
   for (const r of z.rows) if (r.Persoon_Id) fr.set(r.Persoon_Id, r.FractieZetel?.Fractie?.Afkorting ?? null);
+  const own = yield* fractieMembers(z.rows, f);
   const byCom: Record<string, CommissieLid[]> = {};
   for (const r of com.rows) {
     const key = r.CommissieZetel?.Commissie?.NaamNL ?? "?";
-    (byCom[key] ??= []).push({ naam: naam(r.Persoon), fractie: (r.Persoon_Id && fr.get(r.Persoon_Id)) || null, functie: r.Functie ?? null });
+    const members = (byCom[key] ??= []);
+    if (own && !own.has(r.Persoon_Id)) continue;
+    members.push({ naam: naam(r.Persoon), fractie: (r.Persoon_Id && fr.get(r.Persoon_Id)) || null, functie: r.Functie ?? null });
   }
   return byCom;
 });
