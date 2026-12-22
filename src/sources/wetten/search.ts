@@ -14,7 +14,7 @@ import { aliasFor } from "./aliases.ts";
 import { type IndexState, indexDb } from "./index-db.ts";
 import { checkIndex, type IndexNote } from "./indexer.ts";
 import { jciUrl } from "./refs.ts";
-import { isSruBody, liveSearch, liveVersion, parseRecords, SOURCE, sruDiagnostic, sruUrl, THROTTLE, uniqueRegelingen } from "./sru.ts";
+import { isSruBody, liveFind, type LiveFound, liveSearch, liveVersion, parseRecords, SOURCE, sruDiagnostic, sruUrl, THROTTLE, uniqueRegelingen } from "./sru.ts";
 import type { BwbVersion } from "./types.ts";
 
 const DAY_S = 86_400;
@@ -74,8 +74,24 @@ function filtersOf(input: SearchInput): { type?: string; rechtsgebied?: string }
 /** Live: title words first; a short name like "Awb" is no title word, so the afkorting index when that finds nothing. */
 const liveRows = Effect.fn("wetten.liveRows")(function* (input: SearchInput, peildatum: string) {
   const filters = { ...filtersOf(input), peildatum, max: input.max };
-  const byTitle = yield* liveSearch({ query: input.query, ...filters });
-  return byTitle.length > 0 ? byTitle : yield* liveSearch({ afkorting: input.query, ...filters });
+  const byTitle = yield* liveFind({ query: input.query, ...filters });
+  return byTitle.versions.length > 0 ? byTitle : yield* liveFind({ afkorting: input.query, ...filters });
+});
+
+/** What `max` cut off: the total when known, else that there is more. Rows added by short name count too. */
+function cutOff(totaal: number | undefined, found: number, shown: number, max: number): { totaal?: number; meer?: true } {
+  const known = totaal === undefined ? undefined : Math.max(totaal, found);
+  if (known !== undefined) return known > shown ? { totaal: known } : {};
+  return found > shown || shown === max ? { meer: true } : {};
+}
+
+const indexRows = Effect.fn("wetten.indexRows")(function* (input: SearchInput, peildatum: string) {
+  const db = yield* indexDb();
+  const query = { query: input.query, peildatum, max: input.max + DEDUPE_SLACK, ...filtersOf(input) };
+  const found = uniqueRegelingen(yield* db.search(query));
+  const totaal = yield* db.count(query);
+  const versions = yield* afkortingFirst(found, input, peildatum);
+  return { versions, totaal } satisfies LiveFound;
 });
 
 /**
@@ -131,11 +147,9 @@ export const searchLaws = Effect.fn("wetten.searchLaws")(function* (input: Searc
   const today = dayAt(yield* Clock.currentTimeMillis);
   const peildatum = input.peildatum ?? today;
   const { note, state } = yield* checkIndex();
-  const db = yield* indexDb();
   const fromIndex = note === "ready" && state !== undefined && covers(state, peildatum, today);
-  const query = { query: input.query, peildatum, max: input.max + DEDUPE_SLACK, ...filtersOf(input) };
-  const found = fromIndex ? yield* afkortingFirst(uniqueRegelingen(yield* db.search(query)), input, peildatum) : yield* liveRows(input, peildatum);
-  const versions = yield* aliasFirst(uniqueRegelingen(found), input, peildatum, fromIndex);
+  const found: LiveFound = fromIndex ? yield* indexRows(input, peildatum) : yield* liveRows(input, peildatum);
+  const versions = yield* aliasFirst(uniqueRegelingen(found.versions), input, peildatum, fromIndex);
   const rows = versions.slice(0, input.max).map((v) => searchRow(v, peildatum, today));
   const inTekst = yield* contentHits(input.query, peildatum, today);
   const notes: string[] = [];
@@ -145,6 +159,7 @@ export const searchLaws = Effect.fn("wetten.searchLaws")(function* (input: Searc
   return {
     peildatum,
     regelingen: rows,
+    ...cutOff(found.totaal, versions.length, rows.length, input.max),
     ...(inTekst.length > 0 ? { in_tekst: inTekst } : {}),
     ...(notes.length > 0 ? { let: notes } : {}),
   };

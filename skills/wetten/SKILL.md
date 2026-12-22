@@ -76,6 +76,7 @@ Connect the server:
   artikel is in force on the peildatum; `gewijzigd_bij` names the amending law (null if unchanged since the original).
   Without an artikel: `artikelen_totaal`, `inhoud [{artikel, titel, pad}]` (bijlagen have `pad: bijlage`), `begin`.
   `zoekterm` searches bijlagen too.
+- `totaal` (or `meer: true` when it is not known) says `max` cut the `regelingen` list: raise `max` or narrow the query.
 - A `peildatum` after today gets today's text, with a note: changes that take effect later are not visible here.
 - `url` is a wetten.overheid.nl deep link (Juriconnect, `jci1.3:c:<BWBR>&artikel=<nr>`, `&bijlage=<nr>` for a bijlage). It carries `&g=<date>` when the
   peildatum is in the past, so the link opens the same version you read.

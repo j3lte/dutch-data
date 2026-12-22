@@ -763,3 +763,43 @@ describe("a peildatum after today", () => {
     expect(out.let).toBeUndefined();
   });
 });
+
+// ---------- how many matched ----------
+
+describe("wetten_search says how many matched when max cuts", () => {
+  const MANY = [1, 2, 3].map((n): Rec => ({ id: `BWBR000000${n}`, titel: `Wet zorg ${n}`, vanaf: "2020-01-01", xml: `${REPO}/x/${n}.xml` }));
+  function live(total: number): Route {
+    return (u) => (u.hostname === "zoekservice.overheid.nl" ? text(sru(MANY).replace("<numberOfRecords>3<", `<numberOfRecords>${total}<`)) : undefined);
+  }
+  const off = { env: { WETTEN_INDEX: "off" } };
+
+  test("live, all records fetched: the total", async () => {
+    const out = await call("wetten_search", { query: "zorg", max: 2 }, { route: live(3), ...off });
+    expect(out.regelingen).toHaveLength(2);
+    expect(out).toMatchObject({ totaal: 3 });
+  });
+
+  test("live, more records than the window: meer", async () => {
+    const out = await call("wetten_search", { query: "zorg", max: 2 }, { route: live(900), ...off });
+    expect(out).toMatchObject({ meer: true });
+    expect(out.totaal).toBeUndefined();
+  });
+
+  test("nothing cut: neither", async () => {
+    const out = await call("wetten_search", { query: "zorg", max: 3 }, { route: live(3), ...off });
+    expect(out.totaal).toBeUndefined();
+    expect(out.meer).toBeUndefined();
+  });
+
+  test.each([undefined, 1])("from the index: the total (max %p)", async (max) => {
+    spawned = [];
+    const out = await runDriven(
+      Effect.gen(function* () {
+        yield* seed(MANY.map((r) => version(r.id, r.titel)));
+        return yield* callE("wetten_search", { query: "wet zorg", ...(max ? { max } : {}) });
+      }),
+      { route: routes() },
+    );
+    expect(out.totaal).toBe(max ? 3 : undefined);
+  });
+});

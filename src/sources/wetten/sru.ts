@@ -123,7 +123,7 @@ function clauses(q: LiveQuery): string[] {
 }
 
 /** One row per bwbId (the version with the latest zichtVanaf), exact title match first, stable otherwise. */
-function pick(versions: BwbVersion[], query: string | undefined, max: number): BwbVersion[] {
+function pick(versions: BwbVersion[], query: string | undefined): BwbVersion[] {
   const byId = new Map<string, BwbVersion>();
   for (const v of versions) {
     const old = byId.get(v.bwbId);
@@ -134,12 +134,18 @@ function pick(versions: BwbVersion[], query: string | undefined, max: number): B
     const want = norm(query);
     const exact = rows.filter((v) => norm(v.titel) === want);
     const rest = rows.filter((v) => norm(v.titel) !== want);
-    return [...exact, ...rest].slice(0, max);
+    return [...exact, ...rest];
   }
-  return rows.slice(0, max);
+  return rows;
 }
 
-export const liveSearch = Effect.fn("wetten.liveSearch")(function* (q: LiveQuery): Effect.fn.Return<BwbVersion[], UpstreamError | SourceUnavailable | ToolInputError, Upstream | Cache> {
+export interface LiveFound {
+  versions: BwbVersion[];
+  /** Regelingen that match, when every record was fetched; with more records than the window it is unknown. */
+  totaal?: number;
+}
+
+export const liveFind = Effect.fn("wetten.liveFind")(function* (q: LiveQuery): Effect.fn.Return<LiveFound, UpstreamError | SourceUnavailable | ToolInputError, Upstream | Cache> {
   // spliced into CQL unquoted: only a real YYYY-MM-DD may pass
   if (!isDay(q.peildatum)) return yield* inputError(`Ongeldige peildatum: ${q.peildatum}`, "Gebruik YYYY-MM-DD, bijvoorbeeld 2026-12-18.");
   const upstream = yield* Upstream;
@@ -157,7 +163,14 @@ export const liveSearch = Effect.fn("wetten.liveSearch")(function* (q: LiveQuery
   const diag = sruDiagnostic(body);
   if (!diag && !isSruBody(body)) return yield* new UpstreamError({ source: SOURCE, status: 200, message: "Geen SRU-antwoord van de zoekservice", url, reason: "status" });
   if (diag) return yield* new UpstreamError({ source: SOURCE, status: 200, message: `SRU weigert de zoekopdracht: ${diag}`, url, reason: "status" });
-  return pick(parseRecords(body).versions, q.query, q.max);
+  const parsed = parseRecords(body);
+  const found = pick(parsed.versions, q.query);
+  const versions = found.slice(0, q.max);
+  return parsed.next === undefined && parsed.total <= window ? { versions, totaal: found.length } : { versions };
+});
+
+export const liveSearch = Effect.fn("wetten.liveSearch")(function* (q: LiveQuery) {
+  return (yield* liveFind(q)).versions;
 });
 
 /** Which version is in force changes rarely within a day; 6 h keeps a same-day change from hiding for long. */

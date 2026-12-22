@@ -123,6 +123,8 @@ export interface IndexDb {
   /** Regelingen (distinct BWB ids) in the current generation; 0 without one. */
   regelingen(): Effect.Effect<number>;
   search(q: IndexQuery): Effect.Effect<BwbVersion[]>;
+  /** Regelingen `search` would find without `max`. */
+  count(q: IndexQuery): Effect.Effect<number>;
   byBwbId(id: string, peildatum: string): Effect.Effect<BwbVersion | undefined>;
   takeLease(owner: string, ttlMs: number): Effect.Effect<boolean>;
   /** Extends the owner's lease by its ttl; false when another owner holds it. */
@@ -690,6 +692,18 @@ function search(db: SqliteDb, fts: boolean, q: IndexQuery): BwbVersion[] {
   return (fts ? searchFts(db, gen, q, words) : searchLike(db, gen, q, words)).map(toVersion);
 }
 
+function count(db: SqliteDb, fts: boolean, q: IndexQuery): number {
+  const gen = currentGen(db);
+  const words = wordsOf(q.query);
+  if (gen === null || words.length === 0) return 0;
+  const from = fts ? "versions_fts JOIN versions v ON v.id = versions_fts.rowid WHERE versions_fts MATCH ? AND" : "versions v WHERE";
+  const all = fts ? "" : words.map(() => `AND ${V_HAY} LIKE ? ESCAPE '\\'`).join(" ");
+  const sql = `SELECT COUNT(DISTINCT v.bwb_id) AS n FROM ${from} ${VALID_ON} ${FILTERS} ${all}`;
+  const params = [gen, q.peildatum, q.peildatum, ...filterParams(q)];
+  const bound = fts ? [ftsMatch(words), ...params] : [...params, ...words.map(likeArg)];
+  return db.prepare(sql).get<{ n: number }>(...bound)?.n ?? 0;
+}
+
 function byBwbId(db: SqliteDb, id: string, peildatum: string): BwbVersion | undefined {
   const gen = currentGen(db);
   if (gen === null) return undefined;
@@ -912,6 +926,7 @@ function make(st: St): IndexDb {
     markCaughtUp: (at, coverageTo) => withDb(st, undefined, (db) => markCaughtUp(db, at, coverageTo)),
     regelingen: () => withDb(st, 0, countRegelingen),
     search: (q) => withDb<BwbVersion[]>(st, [], (db, _now, fts) => search(db, fts, q)),
+    count: (q) => withDb(st, 0, (db, _now, fts) => count(db, fts, q)),
     byBwbId: (id, peildatum) => withDb<BwbVersion | undefined>(st, undefined, (db) => byBwbId(db, id, peildatum)),
     takeLease: (owner, ttlMs) => withDb(st, false, (db, now) => takeLease(db, now, owner, ttlMs)),
     renewLease: (owner) => withDb(st, false, (db, now) => renewLease(db, now, owner)),
