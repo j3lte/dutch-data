@@ -743,6 +743,26 @@ export const geojson = Effect.fn("politie.geojson")(function* (o: GeoJsonInput):
   return { type: "FeatureCollection", metadata, features };
 });
 
+/** One area's crimes over the 12 months: unknown (not 0) without a number, and a note when months are missing. */
+function sum12(cells: readonly Cell[], code: string, months: number): { area: Record<string, unknown>; note?: string } {
+  let n = 0;
+  let known = 0;
+  let first: Cell | undefined;
+  for (const c of cells) {
+    if (c.code !== code) continue;
+    first ??= c;
+    const v = num(c.geregistreerde_misdrijven);
+    if (v == null) continue;
+    n += v;
+    known++;
+  }
+  const inw = first ? num(first.inwoners) : null;
+  const total = known ? n : null;
+  const area = { regio: first?.regio ?? null, code, misdrijven12m: total, inwoners: inw, per1000: total != null && inw ? round((1000 * total) / inw, 1) : null };
+  if (known === months && known) return { area };
+  return { area, note: known ? `${code}: ${known} of ${months} months.` : `${code}: no figures in these 12 months.` };
+}
+
 /** One-stop safety profile for an address or buurt: buurt vs wijk vs gemeente per 1000 (same 12 months), top types, overlast, wijkagent. */
 export const profile = Effect.fn("politie.profile")(function* (location: string): PolFn<Record<string, unknown>> {
   const loc = yield* locate(location);
@@ -763,22 +783,6 @@ export const profile = Effect.fn("politie.profile")(function* (location: string)
   const span = `${ms[0] ?? ""}..${ms[ms.length - 1] ?? ""}`;
   const gmNow = yield* query({ ds: "misdrijven", geos: [{ code: gm, naam: "", kind: "GM" }], periode: span, one: true, rates: true });
 
-  function sum12(cells: Cell[], code: string): Record<string, unknown> {
-    let n = 0;
-    let regio: string | null = null;
-    let inw: number | null = null;
-    let seen = false;
-    for (const c of cells) {
-      if (c.code !== code) continue;
-      if (!seen) {
-        regio = c.regio;
-        inw = num(c.inwoners);
-        seen = true;
-      }
-      n += num(c.geregistreerde_misdrijven) ?? 0;
-    }
-    return { regio, code, misdrijven12m: n, inwoners: inw, per1000: inw ? round((1000 * n) / inw, 1) : null };
-  }
   function top5(cells: Cell[], k: string): Record<string, unknown> {
     let tot: number | null = null;
     const items: { soort: string; aantal: number }[] = [];
@@ -790,10 +794,13 @@ export const profile = Effect.fn("politie.profile")(function* (location: string)
     items.sort((x, y) => y.aantal - x.aantal);
     return { periode: cells[0]?.periode ?? null, totaal: tot, top: items.slice(0, 5) };
   }
-  const areas = [sum12(wbNow.cells, bu), sum12(wbNow.cells, wk), sum12(gmNow.cells, gm)];
+  const months = [sum12(wbNow.cells, bu, ms.length), sum12(wbNow.cells, wk, ms.length), sum12(gmNow.cells, gm, ms.length)];
+  const areas = months.map((m) => m.area);
   const buInw = areas[0]?.inwoners as number | null;
-  const out: Record<string, unknown> = { locatie: loc.naam, periode12m: span, vergelijking: areas };
-  if (buInw != null && buInw < 500) out.let = "Weinig inwoners in deze buurt: per-1000 cijfers zijn instabiel (winkel-/uitgaansgebied?).";
+  const out: Record<string, unknown> = { locatie: loc.naam, ...(loc.benadering ? { benadering: true } : {}), periode12m: span, vergelijking: areas };
+  const lets = months.flatMap((m) => (m.note ? [m.note] : []));
+  if (buInw != null && buInw < 500) lets.push("Weinig inwoners in deze buurt: per-1000 cijfers zijn instabiel (winkel-/uitgaansgebied?).");
+  if (lets.length) out.let = lets.join(" ");
   out.misdrijvenBuurt = top5(soorten.cells, "geregistreerde_misdrijven");
   out.overlastBuurt = top5(overlast.cells, "geregistreerde_overlast");
   out.wijkagenten = ag.filter((w) => responsible(w, loc)).map((w) => ({ naam: w.naam ?? null, werkgebied: w.werkgebied ?? null, url: w.url ?? null }));

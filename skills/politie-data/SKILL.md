@@ -120,7 +120,9 @@ Connect the server:
   wijk/buurt, misdrijven also woonplaats; opheldering RE + NL only); fewer than 100 cases behind a month mean is
   noise: listed in `kleineAantallen`.
 - `location` / `near`: an address (`"Oudegracht 99, Utrecht"`), postcode with or without huisnummer (`"3511AB"`,
-  `"3511AB 99"`), plaats, gemeente, GM/WK/BU code or `"lat,lon"`, geocoded with PDOK.
+  `"3511AB 99"`), plaats, gemeente, GM/WK/BU code or `"lat,lon"`, geocoded with PDOK. `benadering: true` means only a
+  fuzzy match was found: check the name before relying on it. In `politie_neighbourhood_profile` an area without
+  figures has `misdrijven12m: null` (not 0), and `let` says when months are missing.
 
 ## Output
 
