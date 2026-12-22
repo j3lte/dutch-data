@@ -57,18 +57,18 @@ export function moreIssues(total: number): string {
 }
 
 /** Hint lines for a failed decode: wrong enum values, then parameter names. Capped apart, so neither hides the other. */
-export function inputHints(schema: unknown, input: unknown): string[] {
-  return [...enumHints(schema, input).slice(0, MAX_ISSUES), ...paramHints(schema, input).slice(0, MAX_ISSUES)];
+export function inputHints(schema: unknown, input: unknown, lists?: ReadonlySet<string>): string[] {
+  return [...enumHints(schema, input).slice(0, MAX_ISSUES), ...paramHints(schema, input, lists).slice(0, MAX_ISSUES)];
 }
 
 /**
  * `invalid input:` and one `  <field>: <reason>` line per issue, then a did-you-mean line per wrong enum value and
  * one line per unknown parameter; each of the three stops at `MAX_ISSUES`.
  */
-function inputError(error: Schema.SchemaError, schema: unknown, input: unknown): ToolInputError {
+function inputError(error: Schema.SchemaError, schema: unknown, input: unknown, lists: ReadonlySet<string>): ToolInputError {
   const lines = formatIssues(error.issue).issues.map((i) => `  ${pathText(i.path)}: ${i.message}`);
   if (lines.length > MAX_ISSUES) lines.splice(MAX_ISSUES, lines.length, moreIssues(lines.length));
-  return new ToolInputError({ message: `invalid input:\n${[...lines, ...inputHints(schema, input)].join("\n")}` });
+  return new ToolInputError({ message: `invalid input:\n${[...lines, ...inputHints(schema, input, lists)].join("\n")}` });
 }
 
 /**
@@ -79,10 +79,11 @@ function inputError(error: Schema.SchemaError, schema: unknown, input: unknown):
 function decodeInput(tool: ToolDef, input: unknown): Effect.Effect<unknown, ToolInputError> {
   const open = Object.keys(tool.parameters.fields).length === 0;
   const schema = inputJsonSchema(tool.parameters);
-  const normalized = open ? input : normalizeArgs(schema, input, commaLists(tool.parameters));
+  const lists = commaLists(tool.parameters);
+  const normalized = open ? input : normalizeArgs(schema, input, lists);
   const decoded = Schema.decodeUnknownEffect(tool.parameters)(normalized, { errors: "all", onExcessProperty: open ? "ignore" : "error" });
   // the helpers in schema.ts build schemas without decoding services
-  return (decoded as Effect.Effect<unknown, Schema.SchemaError>).pipe(Effect.mapError((e) => inputError(e, schema, normalized)));
+  return (decoded as Effect.Effect<unknown, Schema.SchemaError>).pipe(Effect.mapError((e) => inputError(e, schema, normalized, lists)));
 }
 
 /** The tool's own format (GeoJSON is always JSON) wins over TOON; the CLI's pretty JSON and NDJSON stay. */

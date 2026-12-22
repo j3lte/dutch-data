@@ -202,30 +202,30 @@ type Handled = Effect.Success<ReturnType<Handle>>;
  * McpServer's decode message cut after `MAX_ISSUES` issues (it reports every one), with the hint lines added. Each
  * issue there ends with its `  at [path]` line.
  */
-function decodeMessage(message: string, schema: unknown, payload: unknown): string {
+function decodeMessage(message: string, schema: unknown, payload: unknown, lists?: ReadonlySet<string>): string {
   const lines = message.split("\n");
   const ends = lines.flatMap((line, i) => (line.startsWith("  at ") ? [i] : []));
   const last = ends[MAX_ISSUES - 1];
   const kept = last === undefined || ends.length === MAX_ISSUES ? lines : [...lines.slice(0, last + 1), moreIssues(ends.length)];
-  return [...kept, ...inputHints(schema, payload)].join("\n");
+  return [...kept, ...inputHints(schema, payload, lists)].join("\n");
 }
 
 /**
  * A failed decode on the 2025-11-25 path: a CallToolResult with isError whose first text is McpServer's own
  * "Invalid parameters for tool" message. Our runner's failures never start with it, so they pass through.
  */
-function withResultHint(result: Handled, schema: unknown, payload: unknown): Handled {
+function withResultHint(result: Handled, schema: unknown, payload: unknown, lists?: ReadonlySet<string>): Handled {
   if (!(result instanceof McpSchema.CallToolResult) || !result.isError) return result;
   const [first, ...rest] = result.content;
   if (first?.type !== "text" || !first.text.startsWith(INVALID_PREFIX)) return result;
-  const text = decodeMessage(first.text, schema, payload);
+  const text = decodeMessage(first.text, schema, payload, lists);
   if (text === first.text) return result;
   return new McpSchema.CallToolResult({ ...result, content: [{ ...first, text }, ...rest] });
 }
 
 /** The 2025-06-18 path: McpServer answers the failed decode as a JSON-RPC InvalidParams error. */
-function withErrorHint(error: McpSchema.InvalidParams, schema: unknown, payload: unknown): McpSchema.InvalidParams {
-  const message = decodeMessage(error.message, schema, payload);
+function withErrorHint(error: McpSchema.InvalidParams, schema: unknown, payload: unknown, lists?: ReadonlySet<string>): McpSchema.InvalidParams {
+  const message = decodeMessage(error.message, schema, payload, lists);
   if (message === error.message) return error;
   return new McpSchema.InvalidParams({ ...error, message });
 }
@@ -238,8 +238,8 @@ function hintedHandle(handle: Handle, schema: unknown, lists: ReadonlySet<string
   return (payload) => {
     const normalized = normalizeArgs(schema, payload, lists) as typeof payload;
     return handle(normalized).pipe(
-      Effect.map((result) => withResultHint(result, schema, normalized)),
-      Effect.mapError((error) => (error instanceof McpSchema.InvalidParams ? withErrorHint(error, schema, normalized) : error)),
+      Effect.map((result) => withResultHint(result, schema, normalized, lists)),
+      Effect.mapError((error) => (error instanceof McpSchema.InvalidParams ? withErrorHint(error, schema, normalized, lists) : error)),
     );
   };
 }

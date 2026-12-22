@@ -115,8 +115,8 @@ function listScalar(schema: Json): "string" | "number" | undefined {
 
 /**
  * `value` as the string a string-only property wants: a whole number as its digits (never a fraction, a boolean, or a
- * number too large to be exact; nothing is padded or rounded), a list of strings joined for a comma list (not when an
- * item holds a comma itself, which would split it). Anything else comes back as it is.
+ * number too large to be exact; nothing is padded or rounded), a list of strings joined for a comma list, its empty
+ * items dropped (not joined when an item holds a comma itself, which would split it). Anything else comes back as it is.
  */
 function asString(schema: Json, value: unknown, commaList: boolean): unknown {
   const types = typesOf(schema);
@@ -124,9 +124,18 @@ function asString(schema: Json, value: unknown, commaList: boolean): unknown {
   if (Number.isSafeInteger(value)) return String(value);
   if (!Array.isArray(value) || value.length === 0 || !commaList) return value;
   if (!value.every((item): item is string => typeof item === "string" && !item.includes(","))) return value;
-  const joined = value.join(",");
+  const joined = value.filter((item) => item.trim() !== "").join(",");
   // the length check of the call ran on the items: don't let joining them pass it
-  return joined.length <= DEFAULT_MAX_ARG_LENGTH ? joined : value;
+  return joined !== "" && joined.length <= DEFAULT_MAX_ARG_LENGTH ? joined : value;
+}
+
+/** Why {@link asString} left a list for a comma list as it was: the decoder only says it wants a string. */
+function listHint(name: string, value: unknown): string[] {
+  if (!Array.isArray(value) || !value.every((item): item is string => typeof item === "string")) return [];
+  const comma = value.find((item) => item.includes(","));
+  if (comma !== undefined) return [`\`${name}\` takes one string, comma list: the item \`${comma}\` holds a comma itself, which would split it. Use its code.`];
+  if (value.join(",").length <= DEFAULT_MAX_ARG_LENGTH) return [];
+  return [`\`${name}\` takes one string, comma list, of at most ${DEFAULT_MAX_ARG_LENGTH} characters: send fewer items.`];
 }
 
 /** True when `value` is a legal value of the property, or a single scalar of a list property's item type. */
@@ -217,11 +226,15 @@ function hintFor(key: string, input: Json, properties: Json, jsonSchema: unknown
   return `\`${key}\` is not a parameter of this tool. Parameters: ${names.join(", ")}.`;
 }
 
-/** One short line per top-level input key that is no parameter of the tool. Nothing for a tool without properties. */
-export function paramHints(jsonSchema: unknown, input: unknown): string[] {
+/**
+ * One short line per top-level input key that is no parameter of the tool, and per comma list that could not be
+ * joined. Nothing for a tool without properties.
+ */
+export function paramHints(jsonSchema: unknown, input: unknown, commaLists: ReadonlySet<string> = new Set()): string[] {
   const properties = propertiesOf(jsonSchema);
   if (!properties || !isObject(input)) return [];
-  return Object.keys(input)
+  const unknown = Object.keys(input)
     .filter((key) => !has(properties, key))
     .map((key) => hintFor(key, input, properties, jsonSchema));
+  return [...[...commaLists].flatMap((name) => listHint(name, input[name])), ...unknown];
 }

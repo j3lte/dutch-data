@@ -91,6 +91,19 @@ describe("normalizeArgs", () => {
       expect(normalizeArgs(schema, input, lists)).toEqual(expected);
     });
 
+    test("empty items of a list are dropped, not joined as `a,,b`", () => {
+      expect(normalizeArgs(schema, { regions: ["Ede", "", "  ", "Zwolle"] }, lists)).toEqual({ regions: "Ede,Zwolle" });
+      expect(normalizeArgs(schema, { regions: ["", " "] }, lists)).toEqual({ regions: ["", " "] });
+    });
+
+    test("a list that cannot be joined gets a hint that says why", () => {
+      const hints = (regions: unknown) => paramHints(schema, normalizeArgs(schema, { regions }, lists), lists);
+      expect(hints(["Nuenen, Gerwen", "Ede"])).toEqual(["`regions` takes one string, comma list: the item `Nuenen, Gerwen` holds a comma itself, which would split it. Use its code."]);
+      expect(hints(Array.from({ length: 300 }, () => "Amsterdam"))).toEqual(["`regions` takes one string, comma list, of at most 2000 characters: send fewer items."]);
+      expect(hints(["Ede", "Zwolle"])).toEqual([]);
+      expect(paramHints(schema, { naam: ["a,b"] }, lists)).toEqual([]);
+    });
+
     test("marking a comma list adds nothing to the schema", () => {
       const plain = Schema.Struct({ a: optStr("Plain, comma list.") });
       const marked = Schema.Struct({ a: optStr("Plain, comma list.", { commaList: true }) });
