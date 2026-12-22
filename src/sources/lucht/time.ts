@@ -3,8 +3,7 @@
  * stamps equals the hours that START in [a, b). Inputs are local (Europe/Amsterdam) dates or date-times.
  */
 import { inputError, type ToolInputError } from "../../core/errors.ts";
-import { addDays, dayAt, isDay, localMs } from "../../lib/dates.ts";
-import { wallMs } from "../shared/wall.ts";
+import { addDays, dayAt, isDay, localMs, wallMs } from "../../lib/dates.ts";
 
 export const HOUR_MS = 3_600_000;
 export const DAY_MS = 86_400_000;

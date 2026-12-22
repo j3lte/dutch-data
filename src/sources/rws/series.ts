@@ -4,8 +4,7 @@
  * Buckets are local (Europe/Amsterdam) hours and days.
  */
 import { inputError } from "../../core/errors.ts";
-import { addDays, amsterdamIso, isDay, localMs } from "../../lib/dates.ts";
-import { wallMs } from "../shared/wall.ts";
+import { addDays, amsterdamIso, isDay, localMs, wallMs } from "../../lib/dates.ts";
 
 export type Soort = "meting" | "verwachting" | "astronomisch";
 

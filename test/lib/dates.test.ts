@@ -1,7 +1,7 @@
 /** Calendar-day helpers (src/lib/dates.ts). */
 import { describe, expect, test } from "bun:test";
 import { ToolInputError } from "../../src/core/errors.ts";
-import { addDays, amsterdamFormatter, amsterdamIso, amsterdamOffsetMinutes, amsterdamStamp, compactDay, day, dayAt, daysBetween, daysInclusive, daysInMonth, isDay, isLeap, nlDate, today, unitBounds, utcToday } from "../../src/lib/dates.ts";
+import { addDays, amsterdamFormatter, amsterdamIso, amsterdamOffsetMinutes, amsterdamStamp, compactDay, day, dayAt, daysBetween, daysInclusive, daysInMonth, isDay, isLeap, nlDate, today, unitBounds, utcToday, wallMs } from "../../src/lib/dates.ts";
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -208,5 +208,25 @@ describe("unitBounds", () => {
 
   test.each(["2025-13", "2025-00", "2025-02-30", "25", "2025-1", "december", "2025-12-1", ""])("rejects %p", (s) => {
     expect(() => unitBounds(s, "van")).toThrow(ToolInputError);
+  });
+});
+
+describe("wallMs", () => {
+  const DAY = 86_400_000;
+  test.each<[string, string, string, number]>([
+    ["the March change (a 23-hour day)", "2026-03-28T00:00:00+01:00", "2026-03-31T00:00:00+02:00", 3],
+    ["the October change (a 25-hour day)", "2026-10-24T00:00:00+02:00", "2026-10-27T00:00:00+01:00", 3],
+    ["a month over the October change", "2026-10-01T00:00:00+02:00", "2026-11-01T00:00:00+01:00", 31],
+  ])("counts calendar days across %s", (_n, a, b, days) => {
+    expect(wallMs(Date.parse(b)) - wallMs(Date.parse(a))).toBe(days * DAY);
+  });
+
+  test.each<[string, string]>([
+    ["2026-03-29T00:59:59Z", "2026-03-29T01:59:59Z"],
+    ["2026-03-29T01:00:00Z", "2026-03-29T03:00:00Z"],
+    ["2026-10-25T00:30:00Z", "2026-10-25T02:30:00Z"],
+    ["2026-10-25T01:30:00Z", "2026-10-25T02:30:00Z"],
+  ])("%s reads as the Amsterdam clock %s", (instant, clock) => {
+    expect(wallMs(Date.parse(instant))).toBe(Date.parse(clock));
   });
 });
