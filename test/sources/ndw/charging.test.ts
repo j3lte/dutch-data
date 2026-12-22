@@ -785,6 +785,30 @@ describe("ndw_charging: cache and upstream", () => {
     expect(dotnlCalls().length).toBeGreaterThan(1);
   });
 
+  test("an incomplete answer is given, but does not replace the complete stored one", async () => {
+    const poles = Array.from({ length: 30 }, (_, i) => feature({ id: `p${i}` }));
+    let state: "whole" | "short" | "down" = "whole";
+    const route: Route = (u, c) => {
+      if (state === "whole") return routes(poles)(u, c);
+      if (state === "down") return text("oops", 503);
+      state = "down";
+      return routes(poles.slice(0, 10), { total: 30 })(u, c);
+    };
+    const results = await runDriven(
+      Effect.gen(function* () {
+        const whole = yield* drive(chargingAt(input({ bbox: BOX }), NOW));
+        state = "short";
+        yield* TestClock.adjust("2 minutes");
+        const short = yield* drive(chargingAt(input({ bbox: BOX }), NOW));
+        yield* TestClock.adjust("2 minutes");
+        return [whole, short, yield* drive(chargingAt(input({ bbox: BOX }), NOW))] as unknown as Result[];
+      }),
+      { route },
+    );
+    expect(results.map((r) => r.aantal)).toEqual([30, 10, 30]);
+    expect(results[1]?.let?.join(" ")).toMatch(/incomplete/);
+  });
+
   test.each<[string, string, boolean]>([
     ["TTL 60 s: a hit at 55 s", "55 seconds", false],
     ["TTL 60 s: fetched again at 65 s", "65 seconds", true],

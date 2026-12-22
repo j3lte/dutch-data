@@ -222,9 +222,8 @@ function merged(first: Answer, second: Answer): Answer {
 }
 
 /**
- * A short answer that is not a full page is asked once more, and only then accepted as incomplete: so a passing gap
- * upstream does not replace a complete cached answer (the stale fallback) with a partial one. The second ask can only
- * add: when it fails or answers less, the first stands.
+ * A short answer that is not a full page is asked once more, and only then accepted as incomplete. The second ask can
+ * only add: when it fails or answers less, the first stands.
  */
 const settle = Effect.fn("ndw.chargingSettle")(function* (walk: Walk, a: Answer) {
   if (!short(a) || crowded(a) || walk.requests >= MAX_REQUESTS) return a;
@@ -269,5 +268,7 @@ const load = Effect.fn("ndw.chargingLoad")(function* (box: Bbox) {
 });
 
 export const chargingIn = Effect.fn("ndw.chargingIn")(function* (box: Bbox): Effect.fn.Return<ChargeSet, ToolInputError | UpstreamError | SourceUnavailable, Upstream | Cache> {
-  return yield* (yield* Cache).cached({ source: SOURCE, key: `dotnl:v1:${box.join(",")}`, ttlSeconds: 60, staleSeconds: 600 }, load(box));
+  // an incomplete answer is given but not stored: the stored row stays the last complete one
+  const route = { source: SOURCE, key: `dotnl:v1:${box.join(",")}`, ttlSeconds: 60, staleSeconds: 600, valid: (s: ChargeSet) => s.compleet };
+  return yield* (yield* Cache).cached(route, load(box));
 });
