@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { crc32, deflateRawSync } from "node:zlib";
 import { Cause, Effect, Exit } from "effect";
-import { readZipEntry, ZipError } from "../../src/lib/zip.ts";
+import { readZipEntry, streamZipEntry, ZipError } from "../../src/lib/zip.ts";
 
 interface Spec {
   name: string;
@@ -102,8 +102,31 @@ describe("readZipEntry", () => {
     expect(entry.name).toBe("Fryslân/uitslag_Súdwest.csv");
   });
 
-  test("fails when nothing matches", async () => {
-    expect(await failure(zipOf([{ name: "a.txt", text: "x" }]))).toContain("no matching entry");
+  test("fails when nothing matches, and says so in the reason", async () => {
+    const error = await Effect.runPromise(Effect.flip(readZipEntry(zipOf([{ name: "a.txt", text: "x" }]), isCsv, { maxBytes: 10 })));
+    expect([error.reason, error.message]).toEqual(["not-found", "no matching entry in the ZIP file"]);
+  });
+
+  test("streams a large entry in chunks that add up to it", async () => {
+    const text = "Súdwest;€;1\n".repeat(40_000);
+    const chunks: Uint8Array[] = [];
+    const sink = (chunk: Uint8Array) => void chunks.push(chunk);
+    const name = await Effect.runPromise(streamZipEntry(zipOf([{ name: "a.csv", text }]), isCsv, { maxBytes: 1_000_000, sink, sinkError: String }));
+    expect(name).toBe("a.csv");
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(Buffer.concat(chunks).toString()).toBe(text);
+  });
+
+  test("what the sink throws comes out typed", async () => {
+    const sink = () => {
+      throw new Error("no more");
+    };
+    const effect = streamZipEntry(zipOf([{ name: "a.csv", text: CSV }]), isCsv, { maxBytes: 1_000_000, sink, sinkError: (e) => `sink: ${(e as Error).message}` });
+    expect(await Effect.runPromise(Effect.flip(effect))).toBe("sink: no more");
+  });
+
+  test("tolerates bytes after the archive", async () => {
+    expect((await read(Buffer.concat([zipOf([{ name: "a.csv", text: CSV }]), Buffer.alloc(9)]))).name).toBe("a.csv");
   });
 
   test("a throwing matcher is a typed failure", async () => {
@@ -116,15 +139,15 @@ describe("readZipEntry", () => {
   const good = zipOf([{ name: "a.csv", text: CSV }]);
 
   test.each([
-    ["empty", new Uint8Array(0), "not a ZIP file"],
-    ["not a ZIP", Buffer.from("<html>".repeat(20)), "not a ZIP file"],
-    ["cut at the end", good.subarray(0, good.length - 10), "not a ZIP file"],
-    ["cut at the front", good.subarray(20), "damaged"],
-    ["central directory past the end", Buffer.concat([good.subarray(0, good.length - 10), u32(0xfffff), good.subarray(good.length - 6)]), "damaged"],
-    ["stored data past the end", zipOf([{ name: "a.csv", text: "abc", method: 0, compSize: 5000, size: 5000 }]), "damaged"],
+    ["empty", new Uint8Array(0), "not a zip file"],
+    ["not a ZIP", Buffer.from("<html>".repeat(20)), "not a zip file"],
+    ["cut at the end", good.subarray(0, good.length - 10), "not a zip file"],
+    ["cut at the front", good.subarray(20), "corrupt"],
+    ["central directory past the end", Buffer.concat([good.subarray(0, good.length - 10), u32(0xfffff), good.subarray(good.length - 6)]), "corrupt"],
+    ["stored data past the end", zipOf([{ name: "a.csv", text: "abc", method: 0, compSize: 5000, size: 5000 }]), "corrupt"],
     ["stored sizes differ", zipOf([{ name: "a.csv", text: "abc", method: 0, size: 2 }]), "size"],
-    ["deflate cut short", zipOf([{ name: "a.csv", text: CSV, compSize: 5 }]), "damaged"],
-    ["declared too large", zipOf([{ name: "a.csv", text: CSV, size: 2_000_000 }]), "larger than"],
+    ["deflate cut short", zipOf([{ name: "a.csv", text: CSV, compSize: 5 }]), "corrupt"],
+    ["declared too large", zipOf([{ name: "a.csv", text: CSV, size: 2_000_000 }]), "too large"],
     ["inflates beyond its declared size", zipOf([{ name: "a.csv", text: CSV, size: 10 }]), "size"],
     ["shorter than declared", zipOf([{ name: "a.csv", text: CSV, size: CSV.length + 1 }]), "size"],
     ["bad CRC, deflate", zipOf([{ name: "a.csv", text: CSV, crc: 1 }]), "CRC"],
@@ -139,7 +162,7 @@ describe("readZipEntry", () => {
 
   test("caps output that the header understates", async () => {
     const bomb = zipOf([{ name: "a.csv", text: "0".repeat(100_000), size: 100 }]);
-    expect(await failure(bomb, 1000)).toContain("size");
+    expect(await failure(bomb, 1000)).toContain("inflates to more than");
   });
 
   test("every truncation and every flipped byte ends in a result or a ZipError", async () => {
