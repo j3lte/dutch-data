@@ -20,7 +20,7 @@ import { clampPeriod, decadeChunks, latestDay, resolvePeriod, type Chunk, type P
 import { fetchStations, leftOutNote, nearbyStations, lackingGroups, nearestEnough, resolveStations, unmeasuredNote, type Ranked, type Station } from "./stations.ts";
 import {
   addChunk, bucketCount, codesFor, effectiveEnd, estimateBytes, GROUPS, newState, stationRows, widenPeriod,
-  type Ctx, type Group, type Per, type State,
+  type Ctx, type Group, type Per, type State, type StationRows,
 } from "./summary.ts";
 import { TRACE_NOTE } from "./vars.ts";
 
@@ -39,7 +39,7 @@ const DAY_COUNTS: Readonly<Partial<Record<Group, string>>> = {
 const HOMOGENEITY_NOTE =
   "Series are not homogenised (station moves, method changes): no trend claims from them. Homogenised temperature series exist for 235, 260, 280, 310, 380: https://www.knmi.nl/nederland-nu/klimatologie/daggegevens";
 const CALENDAR_NOTE =
-  "kalendermaand: means, sums and day counts are per year over the months without a missing day, per variabelen group; extremes over all data with their date; jaren = months used (tgJaren, rhJaren, sqJaren, fgJaren where the groups differ).";
+  "kalendermaand: means, sums and day counts are per year over the months without a missing day in their own column; extremes over all data with their date, so fhxMax and fxxMax can rest on fewer years; jaren = months used for TG, RH, SQ, FG (tgJaren, rhJaren, sqJaren, fgJaren where the groups differ).";
 const CHUNK_NOTE = "bron: one URL per station over the whole period; the data was fetched in decade chunks of it.";
 
 type Fail = ToolInputError | UpstreamError | SourceUnavailable;
@@ -149,6 +149,16 @@ function leftOutOf(code: number, leftOut: number, first: string, last: string, e
   return [`station ${code}: ${leftOut} ${leftOut === 1 ? "bucket" : "buckets"} without data left out${dataSpan(first, last, end)}`];
 }
 
+/** Periods named one by one in the note on missing days. */
+const MAX_PERIODS = 5;
+
+function gapNotes(code: number, gaps: StationRows["gaps"]): string[] {
+  if (!gaps) return [];
+  const rest = gaps.periods.length - MAX_PERIODS;
+  const periods = `${gaps.periods.slice(0, MAX_PERIODS).join(", ")}${rest > 0 ? ` and ${rest} more` : ""}`;
+  return [`station ${code}: compleet false where ${gaps.columns.join(", ")} lacks days (${periods}).`];
+}
+
 /** The chosen groups a station measures; all of them for a closed station (its profile is empty: unknown). */
 function measuredOf(s: Station, groups: readonly Group[]): readonly Group[] {
   const have = groups.filter((g) => !lackingGroups(s, [g]).length);
@@ -161,6 +171,8 @@ function build(entries: readonly Entry[], ctx: Ctx): Built {
     const r = stationRows(e.station.code, e.state, { ...ctx, measured: measuredOf(e.station, ctx.groups) });
     out.rows.push(...r.rows);
     out.notes.push(...leftOutOf(e.station.code, r.leftOut, e.state.first, e.state.last, ctx.period.tot));
+    if (r.fewer) out.notes.push(`station ${e.station.code}: ${r.fewer.join(", ")} rests on other years than jaren in some calendar months.`);
+    out.notes.push(...gapNotes(e.station.code, r.gaps));
     out.stations.push({ code: e.station.code, naam: e.station.naam, ...(e.afstandKm === undefined ? {} : { afstandKm: e.afstandKm }), dekking: r.dekking });
   }
   return out;

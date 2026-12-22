@@ -207,7 +207,7 @@ describe("the end of the data", () => {
   test("a gauge that stopped is missing days, not complete up to its own last day", async () => {
     const r = await rain({ stations: ["666"], van: "2026", per: "jaar" }, rainRoute((_s, d) => (d > "2026-03-31" ? undefined : 10)));
     expect(rows(r)[0]).toMatchObject({ rdOntbrekend: 244 });
-    expect(chosen(r)[0]?.dekking).toBe(0.27);
+    expect(chosen(r)[0]?.dekking).toBe(0.26);
   });
   test.each([[{ stations: ["666"] }], [{ bij: DAM }]])("a period after the newest day: no rows, a note, no data request (%j)", async (who) => {
     const r = await rain({ ...who, van: "2026-12-10", tot: "2026-12-15", per: "dag" });

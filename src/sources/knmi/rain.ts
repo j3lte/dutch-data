@@ -17,7 +17,7 @@ import { resolvePeriod, type Period } from "./period.ts";
 import { emptyGaugesError, GAUGE_HINT, FIRST_RAIN_DAY, nearbyGauges, noGaugeError, RAIN_STATIONS, spanShare, type RainStation, type RankedGauge } from "./rain-stations.ts";
 import { locateForGauge } from "./rain-place.ts";
 import { checkChoice, stationCount, type StationArgs } from "./select.ts";
-import { describe, nearestEnough, resolveStations } from "./stations.ts";
+import { coverageShare, describe, nearestEnough, resolveStations } from "./stations.ts";
 import { addChunk, bucketCount, estimateBytes, newState, PERS, stationRows, widenPeriod, type Per } from "./summary.ts";
 
 export const RAIN_PERS = ["dag", ...PERS] as const;
@@ -167,8 +167,9 @@ interface Picked extends Fetched {
   plaats?: string;
 }
 
+/** Unrounded: the choice of a gauge compares it with the 90 % mark; what is shown is rounded down. */
 function share(s: Series | undefined, p: Period): number {
-  return round(Math.min(1, (s?.n ?? 0) / daysInclusive(p.van, p.tot)), 2);
+  return Math.min(1, (s?.n ?? 0) / daysInclusive(p.van, p.tot));
 }
 
 /** The nearest candidate with (nearly) every day, else the one with most days (the nearest on a tie); undefined when all are empty. */
@@ -180,7 +181,7 @@ export function chooseGauge(cands: readonly RankedGauge[], shareOf: (code: numbe
 function skippedNote(best: RankedGauge, others: readonly RankedGauge[], shareOf: (g: RankedGauge) => number): string[] {
   const nearer = others.filter((g) => g.afstandKm < best.afstandKm).sort((a, b) => a.afstandKm - b.afstandKm);
   if (!nearer.length) return [];
-  const list = nearer.slice(0, MAX_SKIPPED_LISTED).map((g) => `${g.station.code} ${g.station.naam} (${g.afstandKm} km, ${Math.round(shareOf(g) * 100)}% of the days)`);
+  const list = nearer.slice(0, MAX_SKIPPED_LISTED).map((g) => `${g.station.code} ${g.station.naam} (${g.afstandKm} km, ${Math.floor(shareOf(g) * 100)}% of the days)`);
   return [`nearer gauges not used, too little data in this period: ${list.join("; ")}`];
 }
 
@@ -252,7 +253,7 @@ function bucketRows(code: number, s: Series, per: Per, period: Period): Built {
 function build(code: number, s: Series | undefined, per: RainPer, p: Period | null): Built {
   if (!s || !p) return { rows: [], dekking: 0, note: null };
   const b = per === "dag" ? dayRows(code, s, p) : bucketRows(code, s, per, p);
-  return { ...b, dekking: share(s, p) };
+  return { ...b, dekking: coverageShare(s.n, daysInclusive(p.van, p.tot)) };
 }
 
 interface NoteIn {

@@ -449,3 +449,70 @@ describe("completeness per group", () => {
     expect(r.rows[0]).toMatchObject({ jaren: 1, compleet: false, fgGem: 4 });
   });
 });
+
+describe("completeness per column", () => {
+  const over = { van: "2023-01-01", tot: "2024-12-31" };
+  // April 2023 lacks TN on one day, April 2024 lacks TX on one day
+  const april = (d: string): Day | undefined => {
+    if (d.slice(5, 7) !== "04") return undefined;
+    return { ...FULL, TG: d < "2024" ? 80 : 100, TN: d === "2023-04-10" ? null : d < "2024" ? 40 : 60, TX: d === "2024-04-10" ? null : d < "2024" ? 120 : 140 };
+  };
+
+  test("each mean and count takes the months complete for its own column", () => {
+    const out = run("kalendermaand", over.van, over.tot, april, ["temperatuur"], over);
+    expect(out.rows[0]).toMatchObject({ jaren: 2, compleet: false, tgGem: 9, tnGem: 6, txGem: 12, vorstdagen: 0, warmeDagen: 0 });
+    expect(out.fewer).toEqual(["TN", "TX"]);
+  });
+
+  test("sunshine percentage rests on its own months", () => {
+    const f = (d: string): Day | undefined => (d.slice(5, 7) !== "04" ? undefined : { ...FULL, SP: d === "2023-04-10" ? null : d < "2024" ? 10 : 70 });
+    const out = run("kalendermaand", over.van, over.tot, f, ["zon"], over);
+    expect(out.rows[0]).toMatchObject({ jaren: 2, spGem: 70 });
+    expect(out.fewer).toEqual(["SP"]);
+  });
+
+  test("a month with TN and TX but no TG is a row", () => {
+    const f = (): Day => ({ TN: 40, TX: 120 });
+    const month = run("maand", "2025-04-01", "2025-04-30", f, ["temperatuur"]);
+    expect(month.leftOut).toBe(0);
+    expect(month.rows[0]).toMatchObject({ compleet: false, tgGem: null, tnGem: 4, txMax: 12, tgOntbrekend: 30 });
+    expect(run("kalendermaand", "2025-04-01", "2025-04-30", f, ["temperatuur"]).rows[0]).toMatchObject({ jaren: 0, tnGem: 4, txGem: 12 });
+  });
+
+  test("a group with data and no complete month still counts when the years are compared", () => {
+    const f = (d: string): Day | undefined => (d.slice(5, 7) !== "04" ? undefined : { ...FULL, RH: d.endsWith("-10") ? null : 20 });
+    const out = run("kalendermaand", over.van, over.tot, f, ["temperatuur", "neerslag"], over);
+    expect(out.rows[0]).toMatchObject({ tgJaren: 2, rhJaren: 0 });
+  });
+
+  test("an unmeasured group that shows values decides compleet", () => {
+    const st = newState();
+    addChunk(st, parseKnmiCsv(csvOf("2025-01-01", "2025-01-31", (d) => ({ ...FULL, RH: d < "2025-01-20" ? 20 : null }))));
+    const ctx: Ctx = { per: "maand", groups: ["temperatuur", "neerslag"], period: { van: "2025-01-01", tot: "2025-01-31" }, measured: ["temperatuur"] };
+    expect(stationRows(260, st, ctx).rows[0]?.compleet).toBe(false);
+  });
+
+  test("a row that nothing in it explains names the column with missing days", () => {
+    const f = (d: string): Day => ({ ...FULL, FXX: d === "2025-12-10" ? null : 120 });
+    expect(run("maand", "2025-12-01", "2025-12-31", f, ["wind"]).gaps).toEqual({ columns: ["FXX"], periods: ["2025-12"] });
+    expect(run("kalendermaand", "2025-12-01", "2025-12-31", f, ["wind"]).gaps).toEqual({ columns: ["FXX"], periods: ["12"] });
+    // a gap in the main column shows as ...Ontbrekend
+    expect(run("maand", "2025-12-01", "2025-12-31", (d) => ({ ...FULL, FG: d === "2025-12-10" ? null : 40 }), ["wind"]).gaps).toBeUndefined();
+  });
+
+  test("dekking is rounded down: 1 only when nothing is missing", () => {
+    const out = run("jaar", "2025-01-01", "2025-12-31", (d) => (d === "2025-05-05" ? undefined : FULL), ["temperatuur"]);
+    expect(out.dekking).toBe(0.99);
+  });
+});
+
+describe("knmi_summary notes on completeness", () => {
+  test("name the columns that lack days and those that rest on other years", async () => {
+    const cell: Cell = (_s, d, _h, c) => (c === "FXX" && d === "2025-04-10" ? null : c === "TN" && d === "2025-04-10" ? null : 100);
+    const wind = await summary({ stations: ["260"], van: "2025-04", variabelen: ["wind"] }, cell);
+    expect(notes(wind)).toContain("station 260: compleet false where FXX lacks days (2025-04).");
+    const calendar = await summary({ stations: ["260"], van: "2024-04", tot: "2025-04", variabelen: ["temperatuur"], per: "kalendermaand" }, cell);
+    expect(notes(calendar)).toContain("station 260: TN rests on other years than jaren in some calendar months.");
+    expect(notes(calendar)).toContain("fewer years");
+  });
+});

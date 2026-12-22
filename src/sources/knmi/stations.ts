@@ -286,6 +286,11 @@ export interface Pick {
 /** From this share of the period on, a station or gauge counts as having it: a nearer one beats a slightly more complete one. */
 export const ENOUGH = 0.9;
 
+/** Share of the expected rows with a value, 2 decimals rounded down: 1 only when nothing is missing. */
+export function coverageShare(n: number, expected: number): number {
+  return expected > 0 ? Math.min(1, Math.floor((n * 100) / expected) / 100) : 0;
+}
+
 /**
  * Of candidates (nearest first) the first with at least ENOUGH of the period, else the one with the most (the nearest
  * on a tie); undefined when none has any.
@@ -308,7 +313,7 @@ export function pickByCoverage(cands: readonly Ranked[], csv: KnmiCsv, mainCode:
   if (col >= 0) for (const r of csv.rows) if (r.v[col] !== null && r.v[col] !== undefined) counts.set(r.stn, (counts.get(r.stn) ?? 0) + 1);
   const coverage = cands.map((c) => {
     const n = counts.get(c.station.code) ?? 0;
-    return { code: c.station.code, naam: c.station.naam, afstandKm: c.afstandKm, n, dekking: expected > 0 ? Math.min(1, Math.floor((n * 100) / expected) / 100) : 0 };
+    return { code: c.station.code, naam: c.station.naam, afstandKm: c.afstandKm, n, dekking: coverageShare(n, expected) };
   });
   const best = nearestEnough(coverage, (c) => c.n / Math.max(1, expected));
   const chosen = best && cands[coverage.indexOf(best)];
