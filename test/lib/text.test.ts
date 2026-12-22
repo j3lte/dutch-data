@@ -1,6 +1,6 @@
 /** Source-agnostic name/string helpers (src/lib/text.ts). */
 import { describe, expect, test } from "bun:test";
-import { base, escapeRegExp, norm, normQuotes, placeAlias, slug, splitList } from "../../src/lib/text.ts";
+import { aliasPhrases, base, escapeRegExp, norm, normQuotes, placeAlias, slug, splitList } from "../../src/lib/text.ts";
 
 describe("norm", () => {
   test.each([
@@ -97,5 +97,18 @@ describe("splitList", () => {
     expect(splitList("Centrum (Amsterdam, Noord),Jordaan")).toEqual(["Centrum (Amsterdam, Noord)", "Jordaan"]);
     expect(splitList(" , a ,, b ")).toEqual(["a", "b"]);
     expect(splitList("")).toEqual([]);
+  });
+});
+
+describe("aliasPhrases", () => {
+  test.each([
+    ["spui den haag", "spui 's-gravenhage"],
+    ["the hague centraal", "'s-gravenhage centraal"],
+    ["markt den bosch", "markt 's-hertogenbosch"],
+    ["ljouwert, friesland", "leeuwarden, fryslan"],
+    ["den haagweg", "den haagweg"],
+    ["frieslandlaan", "frieslandlaan"],
+  ])("%s", (input, want) => {
+    expect(aliasPhrases(input)).toBe(want);
   });
 });

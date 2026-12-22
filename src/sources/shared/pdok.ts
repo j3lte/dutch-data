@@ -13,7 +13,7 @@ import { round } from "../../lib/numbers.ts";
 import { qs } from "../../lib/odata.ts";
 import { inNetherlands, parsePoint, rdToWgs84, type ParsedPoint } from "../../lib/rd.ts";
 import { closest } from "../../lib/closest.ts";
-import { norm, placeAlias } from "../../lib/text.ts";
+import { aliasPhrases, norm, placeAlias } from "../../lib/text.ts";
 
 /** Which source asks: its cache file and stats, and the breaker key PDOK failures count against. */
 export interface PdokCaller {
@@ -270,8 +270,16 @@ interface AddressInput {
   plaats?: string;
 }
 
+const COUNTRY = /,\s*(?:nederland|netherlands|nl)\s*$/i;
+
+/** The query without a trailing country: the Locatieserver would read "Nederland" as the village of that name. */
+function tidy(s: string): string {
+  return s.replace(COUNTRY, "");
+}
+
 /** Text before and after the last comma: "straat 12, Plaats". */
-function splitPlace(s: string): { q: string; plaats?: string } {
+function splitPlace(input: string): { q: string; plaats?: string } {
+  const s = tidy(input);
   const comma = s.lastIndexOf(",");
   return comma >= 0 ? { q: s.slice(0, comma).trim(), plaats: s.slice(comma + 1).trim() } : { q: s.trim() };
 }
@@ -404,20 +412,20 @@ function wordsOf(s: string): string[] {
 const POSTCODE_IN_TEXT = /\b\d{4}\s?[a-z]{2}\b/gi;
 const APOSTROPHES = /'/g;
 
-/** The words of a query or name for `unnamed`: aliases applied per comma part ("Den Haag"), no postcodes or apostrophes. */
-function placeWords(s: string): string[] {
-  return s
-    .replace(POSTCODE_IN_TEXT, " ")
-    .split(",")
-    .flatMap((part) => wordsOf(placeAlias(part) ?? part))
-    .map((w) => w.replace(APOSTROPHES, ""));
+/** The words of a query or name for `unnamed`, without apostrophes. */
+function bareWords(s: string): string[] {
+  return wordsOf(s).map((w) => w.replace(APOSTROPHES, ""));
 }
 
 /** True when the name lacks a word of the query: PDOK answered with something else (a town for an unknown street). */
 function unnamed(name: string, query: string): boolean {
-  const words = placeWords(query);
-  const own = wordsOf(name).map((w) => w.replace(APOSTROPHES, ""));
-  return words.some((w) => !own.some((x) => x.startsWith(w)));
+  const own = bareWords(name);
+  const asked = fold(tidy(query).replace(POSTCODE_IN_TEXT, " "));
+  // with aliases ("Den Haag" is 's-Gravenhage), unless the street itself carries the typed word ("Friesland, Amsterdam"):
+  // then as typed counts too
+  const street = fold(name.split(",")[0] ?? "");
+  const forms = aliasPhrases(street) === street ? [aliasPhrases(asked)] : [asked, aliasPhrases(asked)];
+  return forms.every((q) => bareWords(q).some((w) => !own.some((x) => x.startsWith(w))));
 }
 
 /** The input words that start no word of the name ("den" starts no word of "De Wolden"). */
@@ -451,22 +459,17 @@ function pickPlace(docs: readonly LocDoc[], text: string): { doc: LocDoc; rest: 
   return { doc: townOf(top, docs), rest: missing(top.weergavenaam, words) };
 }
 
-/** The street part of a weg/adres name: "Coolsingel, Rotterdam" → "Coolsingel". */
-function streetPart(d: LocDoc): string {
-  return d.weergavenaam.split(",")[0] ?? "";
-}
-
 /**
- * A place query: the place whose name holds every word; else, when the leftover words name the street the next
- * attempt finds ("Coolsingel Rotterdam"), that street; else the best place anyway, as PDOK also matches synonyms
- * ("Den Haag" is 's-Gravenhage) and the street query then finds only look-alikes ("De Haag, Brakel").
+ * A place query: the place whose name holds every word; else, when the next attempt finds a street whose name
+ * holds every word of the query ("Coolsingel Rotterdam"), that street; else the best place anyway, as PDOK also matches
+ * synonyms ("Den Haag" is 's-Gravenhage) and the street query then finds only look-alikes ("De Haag, Brakel").
  */
 const placeOrStreet = Effect.fn("shared.pdok.placeOrStreet")(function* (c: PdokCaller, a: Attempt, next: Attempt | undefined): PdokFn<Loc | undefined> {
   const best = pickPlace(yield* askAll(c, a.p), String(a.p.q));
   if (!best) return undefined;
   if (best.rest.length && next) {
     const st = yield* ask(c, next.p);
-    if (st && missing(streetPart(st), best.rest).length === 0) return yield* fromLoc(st);
+    if (st && !unnamed(st.weergavenaam, String(a.p.q))) return yield* fromLoc(st);
   }
   return yield* fromLoc(best.doc);
 });

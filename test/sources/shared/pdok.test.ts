@@ -634,3 +634,52 @@ describe("findAddressDoc", () => {
     expect(failure(exit)).toContain("UpstreamError");
   });
 });
+
+/** Docs cut from real Locatieserver answers (2026-12-22): the place query, then the street query. */
+function answers(places: Record<string, string>[], streets: Record<string, string>[] = []) {
+  return (u: URL) => (/type:\(gemeente/.test(u.searchParams.get("fq") ?? "") ? docs(...places) : docs(...streets));
+}
+
+function doc(type: string, weergavenaam: string, gemeentecode: string, ll = "POINT(5 52)"): Record<string, string> {
+  return { type, weergavenaam, gemeentecode, centroide_ll: ll };
+}
+
+const HAAG = [doc("gemeente", "Gemeente 's-Gravenhage", "0518"), doc("woonplaats", "'s-Gravenhage, 's-Gravenhage, Zuid-Holland", "0518")];
+
+describe("locate: a street must hold every word of the query", () => {
+  test("'Spui Den Haag' is the Spui in Den Haag, not the hamlet Spui", async () => {
+    const places = [doc("woonplaats", "Spui, Terneuzen, Zeeland", "0715"), ...HAAG];
+    const l = await runTest(locate(CALLER, "Spui Den Haag"), { route: answers(places, [doc("weg", "Spui, 's-Gravenhage", "0518")]) });
+    expect(l.naam).toBe("Spui, 's-Gravenhage");
+    expect(l.benadering).toBeUndefined();
+  });
+
+  test("'station Zwolle' is Zwolle, flagged, not a street Station elsewhere", async () => {
+    const places = [doc("gemeente", "Gemeente Zwolle", "0193"), doc("woonplaats", "Zwolle, Zwolle, Overijssel", "0193"), doc("buurt", "Vlodrop Station Roerdalen", "1669")];
+    const l = await runTest(locate(CALLER, "station Zwolle"), { route: answers(places, [doc("weg", "Station, Vlodrop", "1669")]) });
+    expect(l).toMatchObject({ naam: "Zwolle, Zwolle, Overijssel", benadering: true });
+  });
+
+  test.each(["Spui The Hague", "Spui, Den Haag"])("an alias inside the text names the same place: %s", async (input) => {
+    const l = await runTest(locate(CALLER, input), { route: answers([], [doc("weg", "Spui, 's-Gravenhage", "0518")]) });
+    expect(l.benadering).toBeUndefined();
+  });
+
+  test("a street that carries the alias word itself is not flagged either", async () => {
+    const l = await runTest(locate(CALLER, "Friesland Amsterdam"), { route: answers([], [doc("weg", "Friesland, Amsterdam", "0363")]) });
+    expect(l.benadering).toBeUndefined();
+  });
+
+  test.each(["Utrecht, Nederland", "Utrecht, Netherlands", "Utrecht, NL"])("the country is no part of the place: %s", async (input) => {
+    const utrecht = [doc("woonplaats", "Utrecht, Utrecht, Utrecht", "0344")];
+    const l = await runTest(locate(CALLER, input), { route: answers(utrecht) });
+    expect(l.naam).toBe("Utrecht, Utrecht, Utrecht");
+    expect(l.benadering).toBeUndefined();
+    expect(new URL(world().calls[0]?.url ?? "").searchParams.get("q")).toBe("Utrecht");
+    expect(world().calls[0]?.url).not.toContain("woonplaatsnaam");
+  });
+
+  test("an address with the country keeps its place filter", () => {
+    expect(attemptsFor("Dam 1, Amsterdam, Nederland")[0]?.p.fq).toContain('woonplaatsnaam:"Amsterdam"');
+  });
+});

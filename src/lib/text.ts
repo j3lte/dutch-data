@@ -39,6 +39,12 @@ const ALIAS: ReadonlyMap<string, string> = new Map(Object.entries({
   // failed on politie_find_region, cbs_region and overheid_query gebied (issue #72 measurement)
   ljouwert: "leeuwarden",
 }));
+const ALIAS_PHRASE = new RegExp(`\\b(?:${[...ALIAS.keys()].join("|")})\\b`, "g");
+
+/** `placeAlias` for names inside a longer lower-case text ("spui den haag" → "spui 's-gravenhage"), whole words only. */
+export function aliasPhrases(s: string): string {
+  return s.replace(ALIAS_PHRASE, (name) => ALIAS.get(name) ?? name);
+}
 
 /** "'s-" as people type it: with a straight, curly or back quote, a space for the hyphen, or only "s " / "s-". */
 const LEADING_S = /^(?:['’‘`]s|s)[- ](?=\S)/;
