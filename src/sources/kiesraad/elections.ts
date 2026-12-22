@@ -92,7 +92,7 @@ const WORDS: Record<Soort, readonly string[]> = {
   EP: ["ep", "europees parlement", "europees", "europese", "europa", "europese parlements"],
   EK: ["ek", "eerste kamer", "senaat"],
   WS: ["ws", "waterschap", "waterschaps", "waterschappen"],
-  NR: ["nr", "referendum", "nationaal referendum", "raadgevend referendum"],
+  NR: ["nr", "referendum", "nationaal referendum", "raadgevend referendum", "oekraine referendum"],
   ER: ["er", "eilandsraad", "eilandsraads"],
   KC: ["kc", "kiescollege", "kiescolleges"],
 };
@@ -161,14 +161,35 @@ function inYear(soort: Soort, year: string): Resolved {
   throw inputError(`no ${SOORT_NAMES[soort]} election in ${year} in the list`, `Nearest: ${nearby(soort, Number(year))}. ${CODE_HINT}`);
 }
 
-/** `verkiezing`: a code, soort + year, or a soort (the newest). Default: the newest Tweede Kamer election. */
+const ISO_DATE = /\b((?:19|20)\d{2})-(\d{1,2})-(\d{1,2})\b/;
+const DUTCH_DATE = /\b(\d{1,2})-(\d{1,2})-((?:19|20)\d{2})\b/;
+
+function pad(n: string | undefined): string {
+  return (n ?? "").padStart(2, "0");
+}
+
+/** A date as the digits of a code, without punctuation and the words around the soort. */
+function tidy(input: string): string {
+  return norm(input)
+    .replace(ISO_DATE, (_, y, m, d) => `${y}${pad(m)}${pad(d)}`)
+    .replace(DUTCH_DATE, (_, d, m, y) => `${y}${pad(m)}${pad(d)}`)
+    .replace(/[-.,;:()'"]+/g, " ")
+    .replace(/\b(?:van|de|uit|in)\b|^\s*verkiezing(?:en)?\b/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** `verkiezing`: a code, soort + year or date, a year (Tweede Kamer) or a soort (the newest). */
 export function resolveElection(input?: string): Resolved {
-  const q = norm(input ?? "TK");
+  const q = tidy(input ?? "TK");
   const code = CODE.exec(q);
   if (code) return byCode(code[1] ?? "", code[2] ?? "");
-  const year = YEAR.exec(q)?.[0];
-  const soort = parseSoort(year === undefined ? q : q.replace(year, " ").replace(/\s+/g, " "));
+  const dated = /\b((?:19|20)\d{6})\b/.exec(q)?.[1];
+  const year = dated === undefined ? YEAR.exec(q)?.[0] : undefined;
+  const rest = q.replace(dated ?? year ?? "", " ").replace(/\s+/g, " ").trim();
+  const soort = rest === "" && (year ?? dated) !== undefined ? "TK" : parseSoort(rest);
   if (!soort) throw inputError(`unknown election "${input}"`, `Use a soort (${SOORTEN.map((s) => `${s} = ${SOORT_NAMES[s]}`).join(", ")}), optionally with a year, or a code. ${CODE_HINT}`);
+  if (dated !== undefined) return byCode(soort, dated);
   if (year !== undefined) return inYear(soort, year);
   const newest = ELECTIONS.find((e) => e.soort === soort && e.subtype === null) as Election;
   return known(newest);

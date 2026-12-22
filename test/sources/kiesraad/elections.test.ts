@@ -39,6 +39,14 @@ describe("resolveElection", () => {
     ["Eerste Kamer 2023", "EK20230530"],
     ["eilandsraad 2023", "ER20230315"],
     ["kiescollege", "KC20230315"],
+    ["2025", "TK20251029"],
+    ["Tweede-Kamerverkiezingen 2025", "TK20251029"],
+    ["verkiezingen Tweede Kamer 2025", "TK20251029"],
+    ["gemeenteraadsverkiezing van 2026", "GR20260318"],
+    ["tweede kamer 2025-10-29", "TK20251029"],
+    ["TK 29-10-2025", "TK20251029"],
+    ["TK2025.", "TK20251029"],
+    ["Oekraïne-referendum (2016)", "NR20160406"],
   ])("%s -> %s", (input, expected) => {
     expect(code(input)).toBe(expected);
   });

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { ToolInputError } from "../../../src/core/errors.ts";
-import { indexPlaces, pickGemeente, pickRegion } from "../../../src/sources/kiesraad/regions.ts";
+import { doubleNote, indexPlaces, pickGemeente, pickRegion } from "../../../src/sources/kiesraad/regions.ts";
 
 const PLACES = indexPlaces([
   { code: "GM0153", naam: "Enschede" },
@@ -31,6 +31,36 @@ describe("pickGemeente", () => {
     expect(pickGemeente(input, PLACES)?.code).toBe(expected);
   });
 
+  test.each([
+    ["Hengelo (O.)", "GM0164"],
+    ["GM153", "GM0153"],
+    ["153", "GM0153"],
+    ["Enschede (gemeente)", "GM0153"],
+    ["Enschede (Ov.)", "GM0153"],
+  ])("also %s", (input, expected) => {
+    expect(pickGemeente(input, PLACES)?.code).toBe(expected);
+  });
+
+  test("two of one name are told apart by provincie", () => {
+    const twins = indexPlaces([{ code: "GM0164", naam: "Hengelo" }, { code: "GM0248", naam: "Hengelo" }]);
+    expect(pickGemeente("Hengelo (Gld)", twins)?.code).toBe("GM0248");
+    try {
+      pickGemeente("Hengelo", twins);
+      throw new Error("no error");
+    } catch (e) {
+      expect((e as ToolInputError).hint).toContain("Overijssel");
+      expect((e as ToolInputError).hint).toContain("Gelderland");
+    }
+  });
+
+  test("a plain name with one bearer here names the other one of that year", () => {
+    expect(doubleNote("Bergen", "GM0373", 2010)).toEqual([expect.stringContaining("GM0893")]);
+    expect(doubleNote("Bergen (NH)", "GM0373", 2010)).toEqual([]);
+    expect(doubleNote("GM0373", "GM0373", 2010)).toEqual([]);
+    expect(doubleNote("Hengelo", "GM0164", 2025)).toEqual([]);
+    expect(doubleNote("Hengelo", "GM0164", 1998)).toEqual([expect.stringContaining("GM0248")]);
+  });
+
   test("the two Bergens are ambiguous, with their codes", () => {
     expect(() => pickGemeente("Bergen", PLACES)).toThrow(ToolInputError);
     try {
@@ -52,12 +82,14 @@ describe("pickRegion", () => {
     { id: 1, naam: "Delfland" },
     { id: 2, naam: "Fryslân" },
     { id: 3, naam: "Amstel, Gooi en Vecht" },
+    { id: 4, naam: "Noord-Brabant" },
   ];
   test.each([
     ["Hoogheemraadschap van Delfland", 1],
     ["waterschap Amstel Gooi en Vecht", 3],
     ["Wetterskip Fryslân", 2],
     ["Friesland", 2],
+    ["Brabant", 4],
   ])("%s", (input, id) => {
     expect(pickRegion("waterschap", input, WATER).id).toBe(id);
   });
