@@ -360,6 +360,12 @@ When upgrading Effect (`effect`, `@effect/platform-node`, `@effect/platform-bun`
   (about 4 MB, at most 16 MB), keep the rows cut from it for 7 days and fetch nothing else from the site. No other
   tool downloads it, and no other DUO file is downloaded. A missing five-year window answers 200 with HTML: the
   source then tries the one before (at most 3).
+- **Exception: the CBG register file.** The Geneesmiddeleninformatiebank has no query API; the register of medicines
+  is one CC0 file (`metadata.csv`, about 16 MB, renewed weekly). The `cbg` source streams it, keeps reduced rows (one
+  cached value of under 1 MB) and asks again at most once a day with `If-None-Match`, so the file is downloaded only
+  after it changed. A body that is not the whole register is refused and the stored rows answer for at most 30 days. No
+  other download from the site: leaflets and SmPC documents are linked, never fetched. In development use a local copy;
+  the live tests download it once per run.
 - **Exception: the kiesraad station files.** Votes per polling station are only published as one ZIP per election on
   data.overheid.nl (at most 8 MB, 64 MB unpacked). Only `kiesraad_polling_stations` downloads it, for the election
   asked, one at a time, and keeps the reduced rows 30 days; no other tool fetches it.
