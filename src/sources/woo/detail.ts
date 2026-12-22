@@ -68,6 +68,7 @@ interface RawVersion {
 interface RawRecord {
   document: {
     publisher?: Labelled;
+    verantwoordelijke?: Labelled;
     titelcollectie?: { officieleTitel?: string };
     omschrijvingen?: string[];
     identifiers?: string[];
@@ -107,7 +108,8 @@ export function shapeRecord(id: string, raw: RawRecord): Record_ {
   return {
     id,
     titel: d.titelcollectie?.officieleTitel?.trim() || null,
-    organisatie: d.publisher?.label ?? null,
+    // the responsible body is what the organisatie filter and counts use; the publisher can be the ministry above it
+    organisatie: labels([d.verantwoordelijke ?? {}])[0] ?? labels([d.publisher ?? {}])[0] ?? null,
     datum: v.openbaarmakingsdatum ?? null,
     aanbieder: raw.plooiIntern?.aanbieder ?? null,
     ...classification(d),

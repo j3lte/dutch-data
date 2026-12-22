@@ -171,9 +171,83 @@ describe("woo_document", () => {
     expect(notes(await none([{ bestandsnaam: "x.pdf" }], huge))).toContain("too large");
   });
 
-  test.each(["https://evil.example/a.pdf", "http://repository.overheid.nl/a.pdf", "https://overheid.nl.evil.example/a.pdf"])("a file url elsewhere is not followed: %s", async (url) => {
-    await none([{ ...PDF_FILE, url }]);
+  test.each(["https://evil.example/a.pdf", "http://repository.overheid.nl/a.pdf", "https://overheid.nl.evil.example/a.pdf"])("a file url elsewhere is not followed, the download route is used: %s", async (url) => {
+    const out = await call("woo_document", { id: PDF_ID }, fake([{ ...PDF_FILE, url }], () => pdf("via de route")));
+    expect(out.tekst).toBe("via de route");
+    expect(paths()).toEqual([`${API}/zoek/${PDF_ID}`, `/documenten/${PDF_ID}`]);
+  });
+
+  test.each([404, 500])("a file url elsewhere and no file at the download route (%p): the reason names the url", async (status) => {
+    const out = await none([{ ...PDF_FILE, url: "https://opendata.rijksoverheid.nl/a.pdf" }], () => text("{}", status));
+    expect(notes(out)).toContain("https://opendata.rijksoverheid.nl/a.pdf");
+    expect(world().calls).toHaveLength(2);
+  });
+
+  test("a later file elsewhere has no download route", async () => {
+    const out = await call("woo_document", { id: PDF_ID, bestand: 2 }, fake([PDF_FILE, { ...PDF_FILE, url: "https://evil.example/b.pdf" }], () => pdf("x")));
+    expect(out.tekst).toBeUndefined();
+    expect(notes(out)).toContain("evil.example");
     expect(world().calls).toHaveLength(1);
+  });
+
+  test.each([404, 410, 500, 502, 503])("a record without a file and a download route answering %p: no file, one try, remembered", async (status) => {
+    const twice = Effect.gen(function* () {
+      yield* callE("woo_document", { id: PDF_ID });
+      return yield* callE("woo_document", { id: PDF_ID });
+    });
+    const route = wooRoute(fake([], () => text('{"status":500}', status)));
+    const out = (await runTest(drive(twice).pipe(Effect.provide(reader())), { route, clock: "test" })) as Obj;
+    expect(out.titel).toBeDefined();
+    expect(out.link).toBe(LINK);
+    expect(out.tekst).toBeUndefined();
+    expect(notes(out)).toContain("lists no file");
+    expect(world().calls).toHaveLength(2);
+  });
+
+  test("records without a file never cut off searching or other downloads", async () => {
+    const route = wooRoute({ other: (u) => (u.pathname.startsWith("/documenten/") ? text("{}", 500) : u.pathname.startsWith(`${API}/zoek/`) ? json(withFiles(DETAIL, [])) : undefined) });
+    const many = Effect.gen(function* () {
+      for (let n = 0; n < 8; n++) yield* callE("woo_document", { id: `ronl-${n}` });
+      yield* callE("woo_search", { zoek: "warmtenet" });
+      return yield* callE("woo_document", { id: "ronl-9" });
+    });
+    const out = (await runTest(drive(many).pipe(Effect.provide(reader())), { route, clock: "test" })) as Obj;
+    expect(notes(out)).toContain("lists no file");
+  });
+
+  test("failing downloads of listed files have their own cutoff: searching goes on", async () => {
+    const route = wooRoute({ other: (u) => (u.pathname.startsWith("/documenten/") ? text("kapot", 500) : undefined) });
+    const program = Effect.gen(function* () {
+      for (let n = 0; n < 8; n++) yield* viaRunner("woo_document", { id: PDF_ID });
+      return yield* callE("woo_search", { zoek: "warmtenet" });
+    });
+    const out = (await runTest(drive(program).pipe(Effect.provide(reader())), { route, clock: "test" })) as Obj;
+    expect(out.totaal).toBeGreaterThan(0);
+  });
+
+  const redirect = (to: string) => () => new Response(null, { status: 302, headers: { location: to } });
+
+  test.each(["https://evil.example/a.pdf", "http://repository.overheid.nl/a.pdf"])("a download is not redirected off https overheid.nl: %s", async (to) => {
+    const out = await none([PDF_FILE], redirect(to));
+    expect(notes(out)).toContain("redirect");
+    expect(world().calls).toHaveLength(2);
+  });
+
+  test("a redirect within overheid.nl is followed", async () => {
+    const hop: Fake = { other: (u) => (u.hostname === "repository.overheid.nl" ? pdf("daar") : fake([PDF_FILE], redirect("https://repository.overheid.nl/x.pdf")).other!(u)) };
+    expect((await call("woo_document", { id: PDF_ID }, hop)).tekst).toBe("daar");
+  });
+
+  test("organisatie is the responsible body; the publisher only without one", async () => {
+    const record = (document: Obj): Fake => ({ other: (u) => (u.pathname === `${API}/zoek/${PDF_ID}` ? json({ ...DETAIL, document: { ...DETAIL.document, ...document } }) : undefined) });
+    const uwv = record({ publisher: { label: "ministerie van Binnenlandse Zaken en Koninkrijksrelaties" }, verantwoordelijke: { label: "Uitvoeringsinstituut Werknemersverzekeringen" } });
+    expect((await call("woo_document", { id: PDF_ID }, uwv)).organisatie).toBe("Uitvoeringsinstituut Werknemersverzekeringen");
+    const tk = record({ publisher: { label: "Onbekend" }, verantwoordelijke: { label: "Tweede Kamer" } });
+    expect((await call("woo_document", { id: PDF_ID }, tk)).organisatie).toBe("Tweede Kamer");
+    const only = record({ publisher: { label: "gemeente Utrecht" }, verantwoordelijke: undefined });
+    expect((await call("woo_document", { id: PDF_ID }, only)).organisatie).toBe("gemeente Utrecht");
+    const neither = record({ publisher: { label: "Onbekend" }, verantwoordelijke: undefined });
+    expect((await call("woo_document", { id: PDF_ID }, neither)).organisatie).toBeUndefined();
   });
 
   test("no PDF reader: said, and not downloaded", async () => {

@@ -95,8 +95,55 @@ describe("category, document type and theme", () => {
     expect(r.notes).toHaveLength(1);
   });
 
-  test("no match lists the values of a short list", () => {
-    expect(refused("categorie", "bestaat niet").hint).toContain("convenanten");
+  test("no match lists at most 5 values", () => {
+    for (const [field, value] of [["categorie", "bestaat niet"], ["soort", "Kamerbrie"]] as const) {
+      const listed = refused(field, value).hint!.split("Nearest: ")[1]!.split(". woo_search")[0]!;
+      expect(listed.split("; ").length).toBeLessThanOrEqual(5);
+    }
     expect(refused("soort", "Kamerbrie").hint).toContain("Kamerbrief");
+  });
+
+  test.each([
+    ["soort", "rapporten", "rapport"],
+    ["soort", "convenanten", "convenant"],
+    ["categorie", "convenant", "convenanten"],
+    ["soort", "adviezen", "advies"],
+  ] as const)("%s %p: the singular or plural comes first", (field, typed, name) => {
+    expect(refused(field, typed).hint).toStartWith(`Nearest: ${name}`);
+  });
+
+  test.each(["Woo-besluit", "Woo-besluiten", "wob-besluit", "Wob-besluiten"])("soort %p is the Woo decision type", (typed) => {
+    expect(resolve("soort", typed).namen).toEqual(["beslissing op Wob-/Woo-verzoek"]);
+  });
+});
+
+describe("abbreviations and successors", () => {
+  const items = [
+    "Nederlandse Voedsel- en Warenautoriteit",
+    "Nederlandse Zorgautoriteit",
+    "Inspectie Leefomgeving en Transport",
+    "Nederlandse Emissieautoriteit",
+    "ministerie van Justitie en Veiligheid",
+    "ministerie van Asiel en Migratie",
+    "ministerie van Binnenlandse Zaken en Koninkrijksrelaties",
+    "ministerie van Volkshuisvesting en Ruimtelijke Ordening",
+  ].map((naam) => ({ naam, aantal: 1 }));
+
+  test.each([
+    ["NVWA", "Nederlandse Voedsel- en Warenautoriteit"],
+    ["NZa", "Nederlandse Zorgautoriteit"],
+    ["ILT", "Inspectie Leefomgeving en Transport"],
+    ["NEa", "Nederlandse Emissieautoriteit"],
+  ])("%p is %p", (typed, name) => {
+    expect(resolveName("organisatie", typed, items).namen).toEqual([name]);
+  });
+
+  test.each([
+    ["JenV", "ministerie van Asiel en Migratie"],
+    ["AenM", "ministerie van Justitie en Veiligheid"],
+    ["BZK", "ministerie van Volkshuisvesting en Ruimtelijke Ordening"],
+    ["VRO", "ministerie van Binnenlandse Zaken en Koninkrijksrelaties"],
+  ])("%p names %p as related", (typed, other) => {
+    expect(resolveName("organisatie", typed, items).notes.join(" ")).toContain(other);
   });
 });

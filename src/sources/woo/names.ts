@@ -33,6 +33,16 @@ const WOO_ABBREVIATIONS: ReadonlyMap<string, string> = new Map([
     fin: "financien",
     def: "defensie",
   }).map(([short, name]) => [short, `${MINISTRY}${name}`] as const),
+  ...Object.entries({
+    nvwa: "nederlandse voedsel en warenautoriteit",
+    nza: "nederlandse zorgautoriteit",
+    ilt: "inspectie leefomgeving en transport",
+    nea: "nederlandse emissieautoriteit",
+    anvs: "autoriteit nucleaire veiligheid en stralingsbescherming",
+    rce: "rijksdienst voor het cultureel erfgoed",
+    rdi: "rijksinspectie digitale infrastructuur",
+    ksa: "kansspelautoriteit",
+  }),
 ]);
 
 /** Ministries that succeeded or split from each other: their documents stay under their own name. */
@@ -40,19 +50,41 @@ const FAMILIES: readonly (readonly string[])[] = [
   ["economische zaken", "economische zaken en klimaat", "klimaat en groene groei"],
   ["landbouw natuur en voedselkwaliteit", "landbouw visserij voedselzekerheid en natuur"],
   ["justitie en veiligheid", "veiligheid en justitie"],
+  ["justitie en veiligheid", "asiel en migratie"],
+  ["binnenlandse zaken en koninkrijksrelaties", "volkshuisvesting en ruimtelijke ordening"],
 ].map((f) => f.map((n) => `${MINISTRY}${n}`));
-const FAMILY_OF: ReadonlyMap<string, readonly string[]> = new Map(FAMILIES.flatMap((f) => f.map((name) => [name, f] as const)));
+
+/** Each name with the ministries of every family it is in. */
+function relatives(): Map<string, string[]> {
+  const of = new Map<string, string[]>();
+  // a handful of names: no index needed beyond this one
+  for (const family of FAMILIES) for (const name of family) of.set(name, [...(of.get(name) ?? []), ...family]);
+  return of;
+}
+const FAMILY_OF: ReadonlyMap<string, readonly string[]> = relatives();
 
 /** Woo requests are filed under two categories, one of them nearly empty: both are asked. */
 const WOO_CATEGORIES = ["woo verzoeken", "woo verzoeken en besluiten"];
+/** What people call the document type "beslissing op Wob-/Woo-verzoek". */
+const WOO_DECISIONS = ["beslissing op wob woo verzoek"];
 const GROUPS: Partial<Record<Field, ReadonlyMap<string, readonly string[]>>> = {
   categorie: new Map(["woo", "woo verzoeken", "woo besluiten", "wob"].map((k) => [k, WOO_CATEGORIES])),
+  soort: new Map(["woo besluit", "woo besluiten", "wob besluit", "wob besluiten"].map((k) => [k, WOO_DECISIONS])),
 };
+
+export function isWooCategory(namen: readonly string[]): boolean {
+  return namen.some((n) => WOO_CATEGORIES.includes(words(n)));
+}
 
 const PREFIXES = ["gemeente", "provincie", "ministerie van", ...WATER_BOARD_PREFIXES] as const;
 const MAX_CANDIDATES = 8;
-/** A list this short is given whole when a value matches nothing. */
+const MAX_NEAREST = 5;
+/** From a list this short, the most used values are offered when nothing looks alike. */
 const SHORT_LIST = 20;
+/** Dutch plural endings, the doubled "rapport(en)" and "advies/adviezen" included. */
+const PLURAL = /(?:'s|en|n|s)$/;
+const FINAL_Z = /z$/;
+const CUT_IE = /ie$/;
 
 interface Item {
   naam: string;
@@ -86,14 +118,23 @@ function holding(items: readonly Item[], qs: readonly string[]): Item[] {
   );
 }
 
+/** A word without its plural ending, so "convenant" meets "convenanten" and "adviezen" meets "advies". */
+function stem(q: string): string {
+  return q.replace(PLURAL, "").replace(FINAL_Z, "s").replace(CUT_IE, "ies");
+}
+
+/** The singular or plural of what was typed first, then look-alikes, then names sharing a word. */
 function suggestions(value: string, qs: readonly string[], items: readonly Item[]): string[] {
-  const near = closest(value, items.map((i) => i.naam), { max: 5 });
-  const shared = sharingAWord(qs, items, (i) => i.naam).sort(byCount).slice(0, 5).map((i) => i.naam);
-  return [...new Set([...near, ...shared])].slice(0, MAX_CANDIDATES);
+  const stems = new Set(qs.map(stem));
+  const number = items.filter((i) => stems.has(stem(i.words))).map((i) => i.naam);
+  const near = closest(value, items.map((i) => i.naam), { max: MAX_NEAREST });
+  const shared = sharingAWord(qs, items, (i) => i.naam).sort(byCount).map((i) => i.naam);
+  return [...new Set([...number, ...near, ...shared])].slice(0, MAX_NEAREST);
 }
 
 function unknown(field: Field, value: string, qs: readonly string[], items: readonly Item[]): never {
-  const near = items.length <= SHORT_LIST ? items.map((i) => i.naam) : suggestions(value, qs, items);
+  const alike = suggestions(value, qs, items);
+  const near = alike.length || items.length > SHORT_LIST ? alike : [...items].sort(byCount).slice(0, MAX_NEAREST).map((i) => i.naam);
   const hint = near.length ? `Nearest: ${near.join("; ")}. ` : "";
   throw inputError(`${field} "${value}" matches no value on open.overheid.nl`, `${hint}woo_search with groepeerOp: "${field}" lists them.`);
 }

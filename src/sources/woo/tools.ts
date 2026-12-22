@@ -20,8 +20,8 @@ const searchTool = defineTool({
   parameters: Schema.Struct({
     zoek: optStr("Words, all must occur; word* for prefixes", { trim: true, min: 1 }),
     organisatie: optStr("Publisher: 'gemeente Utrecht', 'Rijkswaterstaat', 'BZK'", { trim: true, min: 1 }),
-    categorie: optStr("Woo category: Woo-besluiten, convenanten, onderzoeksrapporten, adviezen, beschikkingen, …", { trim: true, min: 1 }),
-    soort: optStr("Document type: Kamerbrief, beslisnota, rapport, besluit, …", { trim: true, min: 1 }),
+    categorie: optStr("Woo category: convenanten, onderzoeksrapporten, adviezen, beschikkingen, … (Woo decisions: use soort)", { trim: true, min: 1 }),
+    soort: optStr("Document type: Woo-besluit, Kamerbrief, beslisnota, rapport, …", { trim: true, min: 1 }),
     thema: optStr("Theme: energie, verkeer, zorg en gezondheid, …", { trim: true, min: 1 }),
     van: day("Published from, YYYY-MM-DD"),
     tot: day("Published up to, YYYY-MM-DD"),

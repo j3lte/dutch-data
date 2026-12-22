@@ -24,9 +24,9 @@ describe("woo_search", () => {
     const out = await call("woo_search", { zoek: "warmtenet" });
     expect(out.totaal).toBe(SEARCH.totaal);
     expect(out.getoond).toBe(3);
-    for (const r of rows(out)) expect(Object.keys(r)).toEqual(["id", "titel", "organisatie", "datum", "aanbieder", "fragment", "link"]);
+    for (const r of rows(out)) expect(Object.keys(r)).toEqual(["id", "titel", "publisher", "datum", "aanbieder", "fragment", "link"]);
     const [first, second, third] = rows(out);
-    expect(first).toMatchObject({ id: "5d2eaf08-a43f-4916-8ecd-367bbef99acb", organisatie: "ministerie van Economische Zaken en Klimaat", datum: "2026-12-17", link: "https://open.overheid.nl/documenten/5d2eaf08-a43f-4916-8ecd-367bbef99acb" });
+    expect(first).toMatchObject({ id: "5d2eaf08-a43f-4916-8ecd-367bbef99acb", publisher: "ministerie van Economische Zaken en Klimaat", datum: "2026-12-17", link: "https://open.overheid.nl/documenten/5d2eaf08-a43f-4916-8ecd-367bbef99acb" });
     expect(first!.fragment).toContain("Gebruikers warmtenet betalen");
     expect(first!.fragment).not.toContain("<b>");
     expect(second!.fragment).toBeNull();
@@ -97,21 +97,85 @@ describe("woo_search", () => {
     expect(out.gefilterd).toEqual({ organisatie: ["ministerie van Onderwijs, Cultuur en Wetenschap"] });
   });
 
+  test("a plus and a percent sign in a filter value are encoded twice", async () => {
+    const facets = { totaal: 3, filters: { organisatie: [{ naam: "Fonds 100% voor Podiumkunsten+", aantal: 3 }] } };
+    await call("woo_search", { organisatie: "Fonds 100% voor Podiumkunsten+" }, { search: (p) => ([...p.keys()].join() === "aantalResultaten" ? json(facets) : undefined) });
+    expect(searches()[0]!.getAll("organisatie")).toEqual(["Fonds 100%25 voor Podiumkunsten%2B"]);
+  });
+
+  test("zoek is sent composed (NFC)", async () => {
+    await call("woo_search", { zoek: "financie\u0308n" });
+    expect(searches()[0]!.get("zoektekst")).toBe("financi\u00ebn");
+  });
+
+  const WOO_SOORT = "beslissing op Wob-/Woo-verzoek";
+
+  test("a Woo category filter names the document type that finds more", async () => {
+    const out = await call("woo_search", { categorie: "Woo-besluiten" });
+    expect(notes(out)).toContain(`soort "${WOO_SOORT}"`);
+    expect(notes(await call("woo_search", { categorie: "Woo-besluiten", groepeerOp: "soort" }))).toContain(`soort "${WOO_SOORT}"`);
+    expect(notes(await call("woo_search", { categorie: "convenanten" }))).not.toContain(WOO_SOORT);
+  });
+
+  test("groepeerOp categorie says the counts are a lower bound", async () => {
+    const out = await call("woo_search", { groepeerOp: "categorie" });
+    expect(notes(out)).toContain("lower bound");
+    expect(notes(out)).toContain(WOO_SOORT);
+  });
+
+  test("no hits without zoek: what to try", async () => {
+    const none = () => json({ totaal: 0, resultaten: [], filters: {} });
+    const out = await call("woo_search", { van: "2026-01-01" }, { search: none });
+    expect(notes(out)).toContain("groepeerOp");
+    expect(notes(await call("woo_search", { van: "2026-01-01", groepeerOp: "soort" }, { search: none }))).toContain("No match");
+  });
+
+  test.each([
+    ["provincie Utrecht", "gemeente Utrecht"],
+    ["provincie Groningen", "gemeente Groningen"],
+    ["provincie Limburg", "waterschap Limburg"],
+  ])("Provinciaal blad of %s sits under %s: said in both directions", async (province, under) => {
+    const filters = { organisatie: [{ naam: "provincie Utrecht", aantal: 1 }, { naam: "provincie Groningen", aantal: 1 }, { naam: "provincie Limburg", aantal: 1 }, { naam: "gemeente Utrecht", aantal: 9 }, { naam: "gemeente Groningen", aantal: 9 }, { naam: "waterschap Limburg", aantal: 9 }] };
+    const search = (p: URLSearchParams) => ([...p.keys()].join() === "aantalResultaten" ? json({ totaal: 30, filters }) : undefined);
+    const there = notes(await call("woo_search", { organisatie: province }, { search }));
+    expect(there).toContain("Provinciaal blad");
+    expect(there).toContain(under);
+    const here = notes(await call("woo_search", { organisatie: under }, { search }));
+    expect(here).toContain("Provinciaal blad");
+    expect(here).toContain(province);
+  });
+
+  test("rows published by another body than the organisatie filter: said", async () => {
+    const same = await call("woo_search", { organisatie: "ministerie van Economische Zaken en Klimaat", limit: 1 });
+    expect(notes(same)).not.toContain("publisher");
+    const other = await call("woo_search", { organisatie: "UWV" });
+    expect(notes(other)).toContain("publisher");
+  });
+
+  test("groepeerOp thema with a thema filter: other themes are counted too", async () => {
+    const out = await call("woo_search", { thema: "energie", groepeerOp: "thema" });
+    expect(notes(out)).not.toContain("only the selected values");
+    expect(notes(out)).toContain("overlap");
+  });
+
   test("an unknown name never becomes a silent 0", async () => {
     const e = await fails("woo_search", { organisatie: "gemeente Atlantis Utrecht" });
     expect(e._tag).toBe("ToolInputError");
     expect(searches()).toHaveLength(0);
   });
 
-  test("the preference note counts what tk, wetten and bekendmakingen read better", async () => {
+  test("the preference note counts what tk, wetten and bekendmakingen read better, each document once", async () => {
     const out = await call("woo_search", { zoek: "warmtenet" });
     expect(notes(out)).toContain("1692 parliamentary papers");
     expect(notes(out)).toContain("tk_");
-    expect(notes(out)).toContain("1075");
+    // Staatsblad 34
+    expect(notes(out)).toContain("34 in the Staatsblad");
     expect(notes(out)).toContain("wetten_");
-    // Gemeenteblad 1143 + Provinciaal blad 56 + Staatsblad 34 + Staatscourant 48
-    expect(notes(out)).toContain("1281");
+    // Gemeenteblad 1143 + Provinciaal blad 56 + Staatscourant 48 + Tractatenblad and the rest
+    expect(notes(out)).toContain("1251");
     expect(notes(out)).toContain("bekendmakingen_");
+    // the category also holds decentral regulations, which wetten_* does not have
+    expect(notes(out)).not.toContain("1075");
     expect(world().calls).toHaveLength(1);
   });
 

@@ -4,8 +4,8 @@ import type { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { FIELDS, facetList, search, searchRoute, type Field, type Page, type WooError } from "./client.ts";
-import { resolveName } from "./names.ts";
-import { NOTE_NO_HITS, preferenceNotes } from "./notes.ts";
+import { isWooCategory, resolveName } from "./names.ts";
+import { NOTE_CATEGORY_COUNTS, NOTE_NO_HITS, NOTE_NO_MATCH, NOTE_PUBLISHER, NOTE_WOO_CATEGORY, bladNotes, preferenceNotes } from "./notes.ts";
 
 type Obj = Record<string, unknown>;
 type Run<A> = Effect.fn.Return<A, WooError, Upstream | Cache>;
@@ -55,15 +55,15 @@ export function dutchDate(day: string): string {
   return day.split("-").reverse().join("-");
 }
 
-/** Upstream splits a filter value on commas (and then finds nothing) unless the comma arrives still encoded. */
+/** Upstream decodes a filter value once more (see client.ts): these must arrive still encoded. */
 function filterValue(name: string): string {
-  return name.replaceAll(",", "%2C");
+  return name.replaceAll("%", "%25").replaceAll(",", "%2C").replaceAll("+", "%2B");
 }
 
 /** The query without paging, in one fixed order (it is the cache key). */
 function queryOf(i: SearchInput, plan: Plan): URLSearchParams {
   const q = new URLSearchParams();
-  if (i.zoek) q.set("zoektekst", i.zoek);
+  if (i.zoek) q.set("zoektekst", i.zoek.normalize("NFC"));
   for (const [field, names] of plan.filters) for (const name of names) q.append(FIELDS[field], filterValue(name));
   if (i.van) q.set("publicatiedatumVan", dutchDate(i.van));
   if (i.tot) q.set("publicatiedatumTot", dutchDate(i.tot));
@@ -83,9 +83,25 @@ function withNotes(out: Obj, notes: string[]): Obj {
   return notes.length ? { ...out, notes } : out;
 }
 
+function namesOf(plan: Plan, field: Field): string[] {
+  return plan.filters.find(([f]) => f === field)?.[1] ?? [];
+}
+
 /** The notes rows and counts share. */
 function commonNotes(i: SearchInput, plan: Plan, page: Page): string[] {
-  return [...plan.notes, ...(page.totaal === 0 && i.zoek ? [NOTE_NO_HITS] : []), ...preferenceNotes(page.facets)];
+  return [
+    ...plan.notes,
+    ...(page.totaal === 0 ? [i.zoek ? NOTE_NO_HITS : NOTE_NO_MATCH] : []),
+    ...(isWooCategory(namesOf(plan, "categorie")) ? [NOTE_WOO_CATEGORY] : []),
+    ...bladNotes(namesOf(plan, "organisatie")),
+    ...preferenceNotes(page.facets),
+  ];
+}
+
+/** Rows name the publisher, the filter matches the responsible body: say so when they differ. */
+function publisherNotes(plan: Plan, shown: Page["rows"]): string[] {
+  const asked = new Set(namesOf(plan, "organisatie"));
+  return asked.size > 0 && shown.some((r) => r.publisher === null || !asked.has(r.publisher)) ? [NOTE_PUBLISHER] : [];
 }
 
 const rows = Effect.fn("woo.rows")(function* (i: SearchInput, plan: Plan): Run<Obj> {
@@ -97,7 +113,7 @@ const rows = Effect.fn("woo.rows")(function* (i: SearchInput, plan: Plan): Run<O
   const page = yield* search(q, searchRoute("s", q));
   const shown = page.rows.slice(0, i.limit);
   const next = offset + shown.length;
-  const notes = commonNotes(i, plan, page);
+  const notes = [...commonNotes(i, plan, page), ...publisherNotes(plan, shown)];
   if (page.totaal > 0 && shown.length === 0) notes.push(`offset ${offset} is past the end.`);
   const more = shown.length > 0 && next < page.totaal ? { volgende: next } : {};
   return withNotes({ totaal: page.totaal, getoond: shown.length, ...more, ...filtered(plan), documenten: shown }, notes);
@@ -105,12 +121,13 @@ const rows = Effect.fn("woo.rows")(function* (i: SearchInput, plan: Plan): Run<O
 
 /** Why the counts may not add up to the total. */
 const GROUP_NOTES: Partial<Record<Field, string>> = {
-  categorie: "Many documents have no category, so the counts add up to less than totaal.",
+  categorie: NOTE_CATEGORY_COUNTS,
   thema: "A document can have several themes: the counts overlap.",
 };
 
 function groupNotes(i: SearchInput, plan: Plan, field: Field, left: number): string[] {
-  const own = plan.filters.some(([f]) => f === field);
+  // themes are the exception: the other themes of the matches are counted too
+  const own = field !== "thema" && plan.filters.some(([f]) => f === field);
   const why = GROUP_NOTES[field];
   return [
     ...(own ? [`${field} is filtered, so only the selected values are counted.`] : []),

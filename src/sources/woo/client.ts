@@ -7,9 +7,10 @@
  * fields are ANDed, and they match exactly and case-sensitively (a wrong value gives totaal 0, not an error). Dates are
  * dd-mm-yyyy, `sort=publicatiedatum` is newest first (absent: relevance), `aantalResultaten` is 10, 20 or 50, `start`
  * the row offset. Anything else is a 400, and unknown parameters (`q`, `rows`) are silently ignored. Every answer
- * counts its own filtered set per filter value (`filters`); a filtered field shows the selected values only.
- * A comma inside a filter value splits it (totaal 0) unless it is encoded twice (`%252C`), as in "ministerie van
- * Onderwijs, Cultuur en Wetenschap".
+ * counts its own filtered set per filter value (`filters`); a filtered field shows the selected values only, except
+ * `thema`: a document has several, and the co-themes of the matches are counted too.
+ * A filter value is decoded once more upstream: a comma splits it and a `+` becomes a space (totaal 0) unless they
+ * arrive still encoded (`%252C`, `%252B`), as in "ministerie van Onderwijs, Cultuur en Wetenschap".
  *
  * `GET /zoek/<id>` is one record; unknown: 404 with an empty body.
  */
@@ -48,7 +49,8 @@ export type Facets = Record<Field, Count[]>;
 export interface Row {
   id: string;
   titel: string | null;
-  organisatie: string | null;
+  /** Who published the record: not always the responsible body the organisatie filter matches. */
+  publisher: string | null;
   datum: string | null;
   aanbieder: string | null;
   fragment: string | null;
@@ -90,7 +92,7 @@ function row(h: RawHit): Row {
   return {
     id,
     titel: d.titel?.trim() || null,
-    organisatie: d.publisher ?? null,
+    publisher: d.publisher ?? null,
     datum: d.openbaarmakingsdatum ?? null,
     aanbieder: d.aanbieder ?? null,
     fragment: fragment(h.highlightedText),
