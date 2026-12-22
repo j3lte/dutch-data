@@ -738,3 +738,22 @@ describe("locate: other ways to write a place are not flagged", () => {
     expect(l.naam).toBe("Plaats, 's-Gravenhage");
   });
 });
+
+describe("locate: one word must be a word of the name", () => {
+  test.each<[string, string]>([
+    ["Hout", "Houten, Houten, Utrecht"],
+    ["gemeente Hout", "Gemeente Houten"],
+  ])("%s is not quietly %s", async (input, name) => {
+    const l = await runTest(locate(CALLER, input), { route: answers([doc("woonplaats", name, "0321")]) });
+    expect(l.benadering).toBe(true);
+  });
+
+  test.each<[string, string]>([
+    ["Michielsgestel", "Sint-Michielsgestel, Sint-Michielsgestel, Noord-Brabant"],
+    ["Alphen a/d Rijn", "Alphen aan den Rijn, Alphen aan den Rijn, Zuid-Holland"],
+    ["Kalverstr. Amsterdam", "Kalverstraat, Amsterdam"],
+  ])("a whole word, or a prefix among more words: %s", async (input, name) => {
+    const l = await runTest(locate(CALLER, input), { route: answers([doc("woonplaats", name, "0344")]) });
+    expect(l.benadering).toBeUndefined();
+  });
+});

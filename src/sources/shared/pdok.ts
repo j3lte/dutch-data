@@ -444,6 +444,12 @@ function named(words: string[]): string[] {
   return rest.length ? rest : words;
 }
 
+/** A word the name holds as a prefix ("a/d" for "aan den"); a query of one word needs a whole word ("Hout" is not Houten). */
+function lacks(own: readonly string[], words: readonly string[]): boolean {
+  const whole = words.length === 1;
+  return words.some((w) => !own.some((x) => (whole ? x === w : x.startsWith(w))));
+}
+
 /**
  * True when the name lacks a word of the query: PDOK answered with something else (a town for an unknown street).
  * `strict` counts type words too: a street must hold them before it may answer instead of the place.
@@ -455,10 +461,7 @@ function unnamed(name: string, query: string, strict = false): boolean {
   // then as typed counts too
   const street = fold(name.split(",")[0] ?? "");
   const forms = aliasPhrases(street) === street ? [aliasPhrases(asked)] : [asked, aliasPhrases(asked)];
-  return forms.every((q) => {
-    const words = bareWords(q);
-    return (strict ? words : named(words)).some((w) => !own.some((x) => x.startsWith(w)));
-  });
+  return forms.every((q) => lacks(own, strict ? bareWords(q) : named(bareWords(q))));
 }
 
 /** The input words that start no word of the name ("den" starts no word of "De Wolden"). */
