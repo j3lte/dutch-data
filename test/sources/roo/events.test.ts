@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { compactEvent, dayBefore, endedByEvents } from "../../../src/sources/roo/events.ts";
+import { compactEvent, dayBefore, endedByEvents, type RawEvent } from "../../../src/sources/roo/events.ts";
 
 const ID = "https://identifier.overheid.nl/tooi/id/";
 const DEF = "https://identifier.overheid.nl/tooi/def/ont/";
@@ -62,7 +62,8 @@ describe("change events", () => {
   });
 
   test("anything else is not an event", () => {
-    expect(compactEvent({ message: "Niet gevonden" })).toBeUndefined();
+    const answer = { message: "Niet gevonden" };
+    expect(compactEvent(answer as RawEvent)).toBeUndefined();
   });
 
   test("the last day is the day before the change", () => {
