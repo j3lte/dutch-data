@@ -1617,5 +1617,800 @@
         "Zorginstituut Nederland"
       ]
     ]
+  },
+  {
+    "id": "task-rdw-01",
+    "vraag": "Wat voor voertuig hoort bij kenteken 72-BVB-6? Geef de handelsbenaming, het aantal zitplaatsen en de toegestane maximum massa.",
+    "skills": [
+      "rdw"
+    ],
+    "expect": {
+      "ids": [
+        "/sprinter/i"
+      ],
+      "values": [
+        {
+          "value": 21
+        },
+        {
+          "value": 5000
+        }
+      ],
+      "tools": [
+        "rdw_vehicle",
+        "overheid_query",
+        "overheid_get"
+      ]
+    },
+    "check": [
+      [
+        "rdw",
+        "vehicle",
+        "72-BVB-6"
+      ],
+      [
+        "overheid",
+        "query",
+        "m9d7-ebf2",
+        "--filter",
+        "kenteken=72BVB6"
+      ]
+    ]
+  },
+  {
+    "id": "task-rdw-02",
+    "vraag": "Van de voertuigen met kenteken 42-BVB-2 en 44-BVB-2: welk heeft de grootste massa ledig voertuig, en hoeveel kilo scheelt het met het andere?",
+    "skills": [
+      "rdw"
+    ],
+    "expect": {
+      "ids": [
+        "/42-?BVB-?2/i"
+      ],
+      "values": [
+        {
+          "value": 2727
+        }
+      ],
+      "tools": [
+        "rdw_vehicle",
+        "overheid_query",
+        "overheid_get"
+      ]
+    },
+    "check": [
+      [
+        "rdw",
+        "vehicle",
+        "42-BVB-2,44-BVB-2"
+      ]
+    ],
+    "checkValues": [
+      {
+        "value": 15072
+      },
+      {
+        "value": 12345
+      }
+    ]
+  },
+  {
+    "id": "task-pdok-01",
+    "vraag": "Welk bouwjaar en hoeveel vierkante meter gebruiksoppervlakte staan er in de BAG voor Domplein 29 in Utrecht?",
+    "skills": [
+      "pdok"
+    ],
+    "expect": {
+      "values": [
+        {
+          "value": 1892
+        },
+        {
+          "value": 3606,
+          "tolerance": 5
+        }
+      ],
+      "tools": [
+        "pdok_address"
+      ]
+    },
+    "check": [
+      [
+        "pdok",
+        "address",
+        "Domplein 29, Utrecht"
+      ]
+    ]
+  },
+  {
+    "id": "task-pdok-02",
+    "vraag": "Hoe groot is het kadastrale perceel waarop het Vredespaleis (Carnegieplein 2, Den Haag) staat? Geef de oppervlakte van het perceel, niet die van het gebouw, met de sectie en het perceelnummer.",
+    "skills": [
+      "pdok"
+    ],
+    "expect": {
+      "ids": [
+        "/\\bN[ -]?0*6374\\b|sectie N[\\s\\S]{0,40}6374/i"
+      ],
+      "values": [
+        {
+          "value": 58715,
+          "tolerance": 20
+        }
+      ],
+      "tools": [
+        "pdok_parcel",
+        "pdok_address"
+      ]
+    },
+    "check": [
+      [
+        "pdok",
+        "parcel",
+        "Carnegieplein 2, Den Haag"
+      ]
+    ]
+  },
+  {
+    "id": "task-lucht-01",
+    "vraag": "Hoe hoog was in de eerste uren van 1 januari 2024 (tussen 00:00 en 06:00) de hoogste uurwaarde PM10 bij het luchtmeetstation aan de Kardinaal de Jongweg in Utrecht?",
+    "skills": [
+      "luchtmeetnet"
+    ],
+    "expect": {
+      "values": [
+        {
+          "value": 262.99,
+          "tolerance": 1
+        }
+      ],
+      "tools": [
+        "lucht_series"
+      ]
+    },
+    "check": [
+      [
+        "lucht",
+        "series",
+        "NL10636",
+        "--van",
+        "2024-01-01T00:00",
+        "--tot",
+        "2024-01-01T06:00",
+        "--stoffen",
+        "PM10",
+        "--samenvatting"
+      ]
+    ]
+  },
+  {
+    "id": "task-lucht-02",
+    "vraag": "Waar was de PM2,5-concentratie in het eerste uur van 2024 (1 januari, 00:00 tot 01:00) hoger: bij het meetstation in het Amsterdamse Vondelpark of bij dat aan de Kardinaal de Jongweg in Utrecht? Geef beide waarden.",
+    "skills": [
+      "luchtmeetnet"
+    ],
+    "expect": {
+      "values": [
+        {
+          "value": 152.27,
+          "tolerance": 1
+        },
+        {
+          "value": 100.8,
+          "tolerance": 1
+        }
+      ],
+      "tools": [
+        "lucht_series"
+      ]
+    },
+    "check": [
+      [
+        "lucht",
+        "series",
+        "NL10636",
+        "--van",
+        "2024-01-01T00:00",
+        "--tot",
+        "2024-01-01T01:00",
+        "--stoffen",
+        "PM25"
+      ],
+      [
+        "lucht",
+        "series",
+        "NL49014",
+        "--van",
+        "2024-01-01T00:00",
+        "--tot",
+        "2024-01-01T01:00",
+        "--stoffen",
+        "PM25"
+      ]
+    ]
+  },
+  {
+    "id": "task-bm-01",
+    "vraag": "Onder welk Staatsbladnummer is de Wet betaalbare huur zelf bekendgemaakt, en onder welk nummer het besluit dat het tijdstip van inwerkingtreding vaststelde?",
+    "skills": [
+      "bekendmakingen"
+    ],
+    "expect": {
+      "ids": [
+        "/(?=[\\s\\S]*(stb-2024-193|2024,? *(nr\\.? *)?193\\b|\\b193\\b))(?=[\\s\\S]*\\b197\\b)/i"
+      ],
+      "values": [
+        {
+          "value": 193
+        },
+        {
+          "value": 197
+        }
+      ],
+      "tools": [
+        "bekendmakingen_search",
+        "bekendmakingen_text"
+      ]
+    },
+    "check": [
+      [
+        "bekendmakingen",
+        "search",
+        "Wet betaalbare huur",
+        "--blad",
+        "staatsblad",
+        "--alleen-titel"
+      ]
+    ]
+  },
+  {
+    "id": "task-bm-02",
+    "vraag": "Voor het Oerolfestival van 2023 publiceerde de gemeente Terschelling eerst een ontwerpbesluit en later de toestemming zelf. Onder welke nummers staan die twee in het Gemeenteblad?",
+    "skills": [
+      "bekendmakingen"
+    ],
+    "expect": {
+      "values": [
+        {
+          "value": 116348
+        },
+        {
+          "value": 251714
+        }
+      ],
+      "tools": [
+        "bekendmakingen_search"
+      ]
+    },
+    "check": [
+      [
+        "bekendmakingen",
+        "search",
+        "Oerol",
+        "--organisatie",
+        "Terschelling",
+        "--soort",
+        "evenementenvergunning",
+        "--van",
+        "2023-01-01",
+        "--tot",
+        "2023-12-31"
+      ]
+    ]
+  },
+  {
+    "id": "task-raad-01",
+    "vraag": "Wat is er in december 2023 in de gemeenteraad van de Hoeksche Waard gebeurd met de motie om de hondenbelasting af te schaffen?",
+    "skills": [
+      "raadsinformatie"
+    ],
+    "expect": {
+      "ids": [
+        "/ingetrokken|trok[\\s\\S]{0,80}\\bin\\b|withdrawn/i"
+      ],
+      "tools": [
+        "raad_search",
+        "raad_document"
+      ]
+    },
+    "check": [
+      [
+        "raad",
+        "document",
+        "motion:notubiz:gemeente:hoeksche_waard:900316"
+      ]
+    ]
+  },
+  {
+    "id": "task-raad-02",
+    "vraag": "In december 2023 lag er in de Haarlemse gemeenteraad een voorstel van Trots om de hondenbelasting af te schaffen. Is het aangenomen, en welke fracties stemden voor?",
+    "skills": [
+      "raadsinformatie"
+    ],
+    "expect": {
+      "ids": [
+        "/(?=[\\s\\S]*(verworpen|niet aangenomen|afgewezen))(?=[\\s\\S]*(FvD|Forum))(?=[\\s\\S]*BVNL)(?=[\\s\\S]*HvH|[\\s\\S]*Hart voor Haarlem)/i"
+      ],
+      "tools": [
+        "raad_document"
+      ]
+    },
+    "check": [
+      [
+        "raad",
+        "document",
+        "motion:notubiz:gemeente:haarlem:906607"
+      ]
+    ]
+  },
+  {
+    "id": "task-alg-01",
+    "vraag": "Van welke leveranciers is volgens de overheid zelf het systeem waarmee de gemeente Zwolle met een scanauto het parkeren controleert?",
+    "skills": [
+      "algoritmeregister"
+    ],
+    "expect": {
+      "ids": [
+        "/(?=[\\s\\S]*sigmax)(?=[\\s\\S]*scan ?a ?car)/i"
+      ],
+      "tools": [
+        "algoritmes_detail",
+        "algoritmes_search"
+      ]
+    },
+    "check": [
+      [
+        "algoritmes",
+        "detail",
+        "15897972"
+      ]
+    ]
+  },
+  {
+    "id": "task-alg-02",
+    "vraag": "Zowel Zwolle als Deventer heeft een algoritme voor parkeercontrole met een scanauto geregistreerd. Sinds welke maand en welk jaar is elk van de twee in gebruik?",
+    "skills": [
+      "algoritmeregister"
+    ],
+    "expect": {
+      "ids": [
+        "/(?=[\\s\\S]*(januari 2018|january 2018|2018-01|01-2018))(?=[\\s\\S]*(juni 2026|june 2026|2026-06|06-2026))/i"
+      ],
+      "tools": [
+        "algoritmes_search",
+        "algoritmes_detail"
+      ]
+    },
+    "check": [
+      [
+        "algoritmes",
+        "search",
+        "scanauto",
+        "--organisatie",
+        "Zwolle"
+      ],
+      [
+        "algoritmes",
+        "search",
+        "scanauto",
+        "--organisatie",
+        "Deventer"
+      ]
+    ]
+  },
+  {
+    "id": "task-woo-01",
+    "vraag": "In juni 2023 besliste het ministerie van LNV op een Woo-verzoek over de terugkeer van de wolf en de maatschappelijke dialoog daarover. Hoeveel documenten werden bij de inventarisatie aangetroffen?",
+    "skills": [
+      "woo"
+    ],
+    "expect": {
+      "values": [
+        {
+          "value": 60
+        }
+      ],
+      "tools": [
+        "woo_document"
+      ]
+    },
+    "check": [
+      [
+        "woo",
+        "document",
+        "61e91141-cc89-473d-9f17-887cb34a502b"
+      ]
+    ]
+  },
+  {
+    "id": "task-woo-02",
+    "vraag": "In augustus 2023 kwam er een besluit op een Woo-verzoek aan de NVWA over de bescherming van dieren tegen de wolf met wolfwerende rasters. Wat was de uitkomst van het verzoek, en hoeveel handhavingsverzoeken waren eind 2022 volgens dat besluit ingediend?",
+    "skills": [
+      "woo"
+    ],
+    "expect": {
+      "ids": [
+        "/geen[\\s\\S]{0,60}documenten|niet[\\s\\S]{0,30}(inwilligen|ingewilligd|toegewezen|gehonoreerd)|afgewezen/i"
+      ],
+      "values": [
+        {
+          "value": 4
+        }
+      ],
+      "tools": [
+        "woo_document"
+      ]
+    },
+    "check": [
+      [
+        "woo",
+        "document",
+        "79a13671-bbb3-4492-aa92-072ff220f1e3"
+      ]
+    ]
+  },
+  {
+    "id": "task-duo-01",
+    "vraag": "Hoe heet de basisschool op Schiermonnikoog, en hoeveel leerlingen had die in schooljaar 2023-2024?",
+    "skills": [
+      "duo"
+    ],
+    "expect": {
+      "ids": [
+        "/yn de mande/i"
+      ],
+      "values": [
+        {
+          "value": 53
+        }
+      ],
+      "tools": [
+        "duo_school"
+      ]
+    },
+    "check": [
+      [
+        "duo",
+        "school",
+        "04JI00",
+        "--jaren",
+        "10"
+      ]
+    ]
+  },
+  {
+    "id": "task-duo-02",
+    "vraag": "Kijk naar de Zwolse havo's met minstens 100 examenkandidaten in schooljaar 2022-2023. Welke had het hoogste slagingspercentage, en hoe hoog was dat?",
+    "skills": [
+      "duo"
+    ],
+    "expect": {
+      "ids": [
+        "/thorbecke/i"
+      ],
+      "values": [
+        {
+          "value": 90.8,
+          "tolerance": 0.25
+        }
+      ],
+      "tools": [
+        "duo_exams"
+      ]
+    },
+    "check": [
+      [
+        "duo",
+        "exams",
+        "--gemeente",
+        "Zwolle",
+        "--onderwijstype",
+        "havo",
+        "--jaar",
+        "2022",
+        "--per",
+        "school",
+        "--min-kandidaten",
+        "100"
+      ]
+    ]
+  },
+  {
+    "id": "task-rivm-01",
+    "vraag": "Welk percentage van de tweejarigen op Urk was volgens verslagjaar 2020 volledig voor zijn leeftijd gevaccineerd tegen BMR, en wat was het landelijke percentage?",
+    "skills": [
+      "rivm"
+    ],
+    "expect": {
+      "values": [
+        {
+          "value": 66.5,
+          "tolerance": 0.1
+        },
+        {
+          "value": 93.6,
+          "tolerance": 0.1
+        }
+      ],
+      "tools": [
+        "rivm_vaccination"
+      ]
+    },
+    "check": [
+      [
+        "rivm",
+        "vaccination",
+        "Urk",
+        "--vaccin",
+        "BMR",
+        "--jaar",
+        "2020"
+      ]
+    ]
+  },
+  {
+    "id": "task-rivm-02",
+    "vraag": "Waar lag de levensverwachting bij geboorte in de periode 2017-2020 hoger, in Vaals of in Heerlen? Geef het aantal jaren voor beide gemeenten.",
+    "skills": [
+      "rivm"
+    ],
+    "expect": {
+      "values": [
+        {
+          "value": 81.9,
+          "tolerance": 0.05
+        },
+        {
+          "value": 79.8,
+          "tolerance": 0.05
+        }
+      ],
+      "tools": [
+        "rivm_mortality"
+      ]
+    },
+    "check": [
+      [
+        "rivm",
+        "mortality",
+        "Vaals,Heerlen",
+        "--wat",
+        "levensverwachting",
+        "--jaar",
+        "2017-2020"
+      ]
+    ]
+  },
+  {
+    "id": "task-kies-01",
+    "vraag": "Welke lijst kreeg bij de gemeenteraadsverkiezing van maart 2022 op Vlieland de meeste stemmen, en hoeveel stemmen waren dat?",
+    "skills": [
+      "kiesraad"
+    ],
+    "expect": {
+      "ids": [
+        "/\\bFier\\b/i"
+      ],
+      "values": [
+        {
+          "value": 253
+        }
+      ],
+      "tools": [
+        "kiesraad_results",
+        "kiesraad_municipalities"
+      ]
+    },
+    "check": [
+      [
+        "kiesraad",
+        "results",
+        "--verkiezing",
+        "GR2022",
+        "--gemeente",
+        "Vlieland"
+      ]
+    ]
+  },
+  {
+    "id": "task-kies-02",
+    "vraag": "Hoeveel stemmen kreeg de PVV bij de Tweede Kamerverkiezing van 2023 in de Limburgse gemeente Bergen, en welk percentage van de geldige stemmen was dat?",
+    "skills": [
+      "kiesraad"
+    ],
+    "expect": {
+      "values": [
+        {
+          "value": 2943
+        },
+        {
+          "value": 35.57,
+          "tolerance": 0.1
+        }
+      ],
+      "tools": [
+        "kiesraad_results",
+        "kiesraad_municipalities"
+      ]
+    },
+    "check": [
+      [
+        "kiesraad",
+        "results",
+        "--verkiezing",
+        "TK2023",
+        "--gemeente",
+        "GM0893"
+      ]
+    ]
+  },
+  {
+    "id": "task-rce-01",
+    "vraag": "Het gebouw op Dam 27 in Amsterdam is een rijksmonument. Onder welk monumentnummer staat het ingeschreven, en in welke jaren is het gebouwd?",
+    "skills": [
+      "rijksmonumenten"
+    ],
+    "expect": {
+      "ids": [
+        "518422"
+      ],
+      "values": [
+        {
+          "value": 1913
+        },
+        {
+          "value": 1916
+        }
+      ],
+      "tools": [
+        "rce_monument",
+        "rce_search"
+      ]
+    },
+    "check": [
+      [
+        "rce",
+        "monument",
+        "--adres",
+        "Dam 27 Amsterdam"
+      ]
+    ]
+  },
+  {
+    "id": "task-rce-02",
+    "vraag": "In de gemeente Vlissingen staan twee watertorens op de rijksmonumentenlijst. Welk monumentnummer heeft de jongste van de twee, en uit welk jaar is die?",
+    "skills": [
+      "rijksmonumenten"
+    ],
+    "expect": {
+      "ids": [
+        "508771"
+      ],
+      "values": [
+        {
+          "value": 1939
+        }
+      ],
+      "tools": [
+        "rce_search",
+        "rce_monument"
+      ]
+    },
+    "check": [
+      [
+        "rce",
+        "search",
+        "--gemeente",
+        "Vlissingen",
+        "--functie",
+        "watertoren"
+      ],
+      [
+        "rce",
+        "monument",
+        "--nummer",
+        "508771"
+      ]
+    ]
+  },
+  {
+    "id": "task-roo-01",
+    "vraag": "Wat is het KvK-nummer van waterschap Vechtstromen?",
+    "skills": [
+      "overheidsorganisaties"
+    ],
+    "expect": {
+      "ids": [
+        "58972676"
+      ],
+      "tools": [
+        "roo_organisation"
+      ]
+    },
+    "check": [
+      [
+        "roo",
+        "organisation",
+        "Waterschap Vechtstromen"
+      ]
+    ]
+  },
+  {
+    "id": "task-roo-02",
+    "vraag": "Ik heb voor een e-factuur het OIN nodig van de gemeente Bergen, die in Limburg en niet die in Noord-Holland. Welk nummer is dat?",
+    "skills": [
+      "overheidsorganisaties"
+    ],
+    "expect": {
+      "ids": [
+        "00000001001681047000"
+      ],
+      "tools": [
+        "roo_organisation"
+      ]
+    },
+    "check": [
+      [
+        "roo",
+        "organisation",
+        "gm0893"
+      ]
+    ]
+  },
+  {
+    "id": "task-cbg-01",
+    "vraag": "Welk geneesmiddel is in Nederland ingeschreven onder RVG 103775, welke werkzame stof zit erin, en in welk jaar is het ingeschreven?",
+    "skills": [
+      "geneesmiddelen"
+    ],
+    "expect": {
+      "ids": [
+        "/(?=[\\s\\S]*(Albert Heijn|\\bAH\\b))(?=[\\s\\S]*loperamide)/i"
+      ],
+      "values": [
+        {
+          "value": 2009
+        }
+      ],
+      "tools": [
+        "cbg_medicine"
+      ]
+    },
+    "check": [
+      [
+        "cbg",
+        "medicine",
+        "RVG 103775"
+      ]
+    ]
+  },
+  {
+    "id": "task-cbg-02",
+    "vraag": "Aurobindo heeft oxazepam 10 mg tabletten onder twee verschillende productnamen geregistreerd staan. Wat zijn de twee RVG-nummers?",
+    "skills": [
+      "geneesmiddelen"
+    ],
+    "expect": {
+      "values": [
+        {
+          "value": 131119
+        },
+        {
+          "value": 53369
+        }
+      ],
+      "tools": [
+        "cbg_search"
+      ]
+    },
+    "check": [
+      [
+        "cbg",
+        "search",
+        "oxazepam 10 mg",
+        "--houder",
+        "Aurobindo"
+      ]
+    ]
   }
 ]

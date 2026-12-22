@@ -44,6 +44,10 @@ describe("validateTasks", () => {
     }
   });
 
+  test.each(["rdw", "pdok", "lucht", "bm", "raad", "alg", "woo", "duo", "rivm", "kies", "rce", "roo", "cbg"])("id prefix %s passes", (prefix) => {
+    expect(errs(mod((o) => (o["id"] = `task-${prefix}-01`)))).toEqual([]);
+  });
+
   test("not an array", () => expect(validateTasks({}, skills, tools, srcs)).toHaveLength(1));
   test("not an object", () => expect(errs("x")).toHaveLength(1));
 
