@@ -2,10 +2,13 @@
 import { describe, expect, test } from "bun:test";
 import { Effect, Exit, Fiber, Ref } from "effect";
 import { TestClock } from "effect/testing";
+import { Cache } from "../../src/core/cache/cache.ts";
 import { StaleNotes, type StaleNote } from "../../src/core/cache/stale.ts";
+import { Upstream } from "../../src/core/http/upstream.ts";
 import { attemptBudget, Deadline } from "../../src/core/deadline.ts";
 import { UpstreamError } from "../../src/core/errors.ts";
 import { MAX_EXPIRING, Memo, memoLayer } from "../../src/core/memo.ts";
+import { drive, runTest, text, world } from "../support/effect.ts";
 
 function run<A, E>(effect: Effect.Effect<A, E, Memo>): Promise<A> {
   return Effect.runPromise(effect.pipe(Effect.provide(memoLayer), Effect.provide(TestClock.layer())));
@@ -194,7 +197,7 @@ describe("Memo", () => {
     );
   }
 
-  test("a stale load tells every waiter and is not kept", async () => {
+  test("a stale load tells every waiter, and every later hit while it is kept", async () => {
     const state = { loads: 0, stale: true };
     const out = await run(
       Effect.gen(function* () {
@@ -206,17 +209,48 @@ describe("Memo", () => {
         yield* TestClock.adjust(100);
         const both = [yield* Fiber.join(a), yield* Fiber.join(b)];
         state.stale = false;
+        const hit = yield* get;
+        yield* TestClock.adjust(1000);
         const c = yield* Effect.forkChild(get);
         yield* Effect.yieldNow;
         yield* TestClock.adjust(100);
         const after = yield* Fiber.join(c);
-        return { both, after, kept: yield* get };
+        return { both, hit, after, kept: yield* get };
       }),
     );
     expect(out.both).toEqual([["old", [NOTE.reason]], ["old", [NOTE.reason]]]);
+    expect(out.hit).toEqual(["old", [NOTE.reason]]);
     expect(out.after).toEqual(["new", []]);
     expect(out.kept).toEqual(["new", []]);
     expect(state.loads).toBe(2);
+  });
+
+  test("with the source down, a stale value and its note are kept for a minute at most", async () => {
+    let up = true;
+    const out = await runTest(
+      drive(
+        Effect.gen(function* () {
+          const upstream = yield* Upstream;
+          const load = (yield* Cache).cached({ source: "t", key: "k", ttlSeconds: 1 }, upstream.json<object>({ source: "t", url: "https://example.org/x" }));
+          const memo = yield* Memo;
+          const get = noted(memo.get("k", 600_000, load));
+          yield* load;
+          up = false;
+          yield* TestClock.adjust(2000);
+          const seen: Array<[boolean, number]> = [];
+          for (const wait of [0, 1000, 1000, 1000, 60_000, 1000]) {
+            yield* TestClock.adjust(wait);
+            const before = world().calls.length;
+            const [, notes] = yield* get;
+            seen.push([world().calls.length > before, notes.length]);
+          }
+          return seen;
+        }),
+      ),
+      { clock: "test", route: () => (up ? text("{}", 200, "application/json") : text("down", 503)) },
+    );
+    // [asked upstream, stale notes]
+    expect(out).toEqual([[true, 1], [false, 1], [false, 1], [false, 1], [true, 1], [false, 1]]);
   });
 
   test("a waiter with more time than the first one is not cut by the first one's deadline", async () => {

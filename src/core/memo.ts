@@ -3,9 +3,9 @@
  * is expensive to rebuild on each call although `Cache` still holds it (the CBS catalog: ~6 000 entries, 2 MB of
  * JSON, resolved by nearly every cbs call). The value is shared, not copied: callers must not mutate it.
  *
- * Only successes are kept; a failure is not, so the next call loads again. Nor is a value that came with a stale note
- * (a `Cache` fallback inside the load): every caller of that load gets the note, and the next call tries again, which
- * costs what the load costs with its source down. Calls that miss at once share one load (a flight, as in `Cache`):
+ * Only successes are kept; a failure is not, so the next call loads again. A value that came with a stale note (a
+ * `Cache` fallback inside the load) is kept with its notes, which every hit gets too, but for `STALE_MS` at most:
+ * long enough that a source that is down is not asked again on every call, short enough to notice it is back. Calls that miss at once share one load (a flight, as in `Cache`):
  * it runs detached, under the latest deadline of its waiters and with its own stale notes, so a caller that is
  * interrupted does not cancel it for the others; when the last caller waiting for it is gone, it is interrupted.
  * Time comes from `Clock`; every layer starts empty.
@@ -21,6 +21,7 @@ import { currentDeadline, Deadline } from "./deadline.ts";
 import { movingDeadline, runFlight, type Waiting } from "./flight.ts";
 
 export const MAX_EXPIRING = 300;
+export const STALE_MS = 60_000;
 
 export class Memo extends Context.Service<
   Memo,
@@ -34,6 +35,8 @@ interface Entry {
   at: number;
   ttlMs: number;
   value: unknown;
+  /** Empty for a fresh value. */
+  notes: readonly StaleNote[];
 }
 
 /** One shared load; `waiting` holds the callers still waiting for it. */
@@ -79,8 +82,11 @@ const join = Effect.fn("core.memo.join")(function* <A, E, R>(st: State, key: str
   const waiting: Waiting = new Map([[me, deadline]]);
   const notes = Ref.makeUnsafe<StaleNote[]>([]);
   const keep = Effect.fnUntraced(function* (value: A) {
-    if ((yield* Ref.get(notes)).length > 0) return;
-    store(st.entries, key, { at, ttlMs, value }, yield* Clock.currentTimeMillis);
+    const stale = yield* Ref.get(notes);
+    const now = yield* Clock.currentTimeMillis;
+    // a stale value's time starts when it arrives: a load that fell back may have spent long on retries first
+    const entry = stale.length > 0 ? { at: now, ttlMs: Math.min(ttlMs, STALE_MS), value, notes: stale } : { at, ttlMs, value, notes: stale };
+    store(st.entries, key, entry, now);
   });
   const forget = Effect.sync(() => {
     if (st.flights.get(key) === flight) st.flights.delete(key);
@@ -123,7 +129,10 @@ function make(): Context.Service.Shape<typeof Memo> {
       const now = yield* Clock.currentTimeMillis;
       const hit = st.entries.get(key);
       // a key is only ever loaded by one kind of `load`, so its value is that load's A and its failure E
-      if (hit && now - hit.at < ttlMs) return hit.value as A;
+      if (hit && now - hit.at < Math.min(ttlMs, hit.ttlMs)) {
+        yield* recordNotes(hit.notes);
+        return hit.value as A;
+      }
       const me = {};
       return yield* Effect.acquireUseRelease(
         join(st, key, ttlMs, me, load),
