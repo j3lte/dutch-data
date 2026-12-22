@@ -119,7 +119,8 @@ function wanted(i: MsiInput, key: string): (g: Gantry) => boolean {
 /** No rows: blank signs at that place, or no signs there at all. */
 function emptyNote(all: readonly Gantry[], i: MsiInput, key: string): { let?: string[] } {
   const blank = i.ookLeeg ? 0 : all.filter(wanted({ ...i, ookLeeg: true }, key)).length;
-  if (blank > 0) return { let: [`${blank} gantries here, all blank (ookLeeg lists them).`] };
+  const found = blank === 1 ? "1 gantry here, blank (ookLeeg lists it)." : `${blank} gantries here, all blank (ookLeeg lists them).`;
+  if (blank > 0) return { let: [found] };
   return { let: ["No matrix signs here: check the road, km range and rijbaan."] };
 }
 

@@ -77,3 +77,11 @@ describe("ndw_matrix_signs: why there is nothing", () => {
     expect(shown.let).toBeUndefined();
   });
 });
+
+describe("ndw_matrix_signs: one blank gantry", () => {
+  test("is singular", async () => {
+    const xml = `<x>${sign("a", 1, 50.1, "<blank/>")}</x>`;
+    const r = await runDriven(callE("ndw_matrix_signs", { wegnummer: "A2" }), { route: route(xml) });
+    expect(String(r.let)).toBe("1 gantry here, blank (ookLeeg lists it).");
+  });
+});
