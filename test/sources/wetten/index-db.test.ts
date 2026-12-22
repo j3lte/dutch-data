@@ -5,7 +5,7 @@ import { Clock, Effect, Layer } from "effect";
 import { TestClock } from "effect/testing";
 import { SqliteFiles } from "../../../src/core/db.ts";
 import { CacheStore } from "../../../src/core/cache/store.ts";
-import { openDb } from "../../../src/db/index.ts";
+import { openDb, type SqliteDb } from "../../../src/db/index.ts";
 import {
   INDEX_FILE,
   type IndexDb,
@@ -429,7 +429,7 @@ describe("lease", () => {
 async function readAt(file: string, xmlUrl: string): Promise<number | undefined> {
   const db = await openDb(file);
   try {
-    return db.prepare("SELECT read_at FROM laws WHERE xml_url = ?").get<{ read_at: number }>(xmlUrl)?.read_at;
+    return db.prepare("SELECT read_at FROM stored_laws WHERE xml_url = ?").get<{ read_at: number }>(xmlUrl)?.read_at;
   } finally {
     db.close();
   }
@@ -473,9 +473,9 @@ describe("one artikel and read_at", () => {
     expect(r.main?.artikel.tekst).toBe("hoofdtekst");
     expect(r.missing).toBeUndefined();
     expect(r.noLaw).toBeUndefined();
-    const full = prepared.filter((s) => /FROM artikelen a WHERE a\.xml_url = \? ORDER BY a\.seq/.test(s));
+    const full = prepared.filter((s) => /FROM stored_artikelen a WHERE a\.xml_url = \? ORDER BY a\.seq/.test(s));
     expect(full).toEqual([]);
-    expect(prepared.some((s) => s.includes("FROM artikelen"))).toBe(true);
+    expect(prepared.some((s) => s.includes("FROM stored_artikelen"))).toBe(true);
   });
 
   test("read_at is written at most once per hour per law, by getLaw and getArtikel alike", async () => {
@@ -520,7 +520,7 @@ describe("read_at after a clock step back", () => {
         yield* db.putLaw(AWB, AWB_TEKST);
         const future = (yield* Clock.currentTimeMillis) + 10 * 86_400_000;
         const raw = yield* Effect.promise(() => openDb(file));
-        raw.prepare("UPDATE laws SET read_at = ? WHERE xml_url = ?").run(future, AWB.xmlUrl);
+        raw.prepare("UPDATE stored_laws SET read_at = ? WHERE xml_url = ?").run(future, AWB.xmlUrl);
         raw.close();
         const before = yield* Effect.promise(() => readAt(file, AWB.xmlUrl));
         yield* db.getArtikel(AWB.bwbId, AWB.xmlUrl, "3:4");
@@ -640,6 +640,8 @@ describe("searchAllArtikelen ranking", () => {
     );
     // the ranked and limited hits are built on their own first; the joins then run once per row of that
     expect(plan[0]).toMatch(/^(CO-ROUTINE|MATERIALIZE) h$/);
+    // MATCH runs once: a rowid list handed to FTS5 ("=") makes it run again for every stored artikel
+    expect(plan.find((d) => d.includes("artikelen_fts"))).not.toContain("=");
   });
 });
 
@@ -770,9 +772,9 @@ describe("searchAllArtikelen and versions", () => {
   });
 });
 
-// ---------- a file of schema 1 ----------
+// ---------- old and new processes on one file ----------
 
-/** The tables as schema 1 made them: `laws` without the validity dates. */
+/** The tables as released versions make them: `laws` without the validity dates. */
 const V1 = `
   PRAGMA application_id = ${WETTEN_APPLICATION_ID};
   PRAGMA journal_mode = WAL;
@@ -812,8 +814,29 @@ const writeV1 = Effect.fn("test.wetten.v1")(function* (fts: boolean) {
   db.close();
 });
 
-/** What a migrated index answers: the versions still there, the laws gone and storable again. */
-const afterMigration = Effect.fn("test.wetten.migrated")(function* (db: IndexDb) {
+/** What a released version runs on every open: it deletes a file of another user_version, then adds what is missing. */
+function openAsOld(db: SqliteDb, fts: boolean): void {
+  const version = db.prepare("PRAGMA user_version").get<{ user_version: number }>()?.user_version;
+  if (version !== 1) throw new Error(`an older process would delete a file of version ${version}`);
+  db.exec(V1.replaceAll("CREATE TABLE ", "CREATE TABLE IF NOT EXISTS "));
+  if (fts) db.exec(V1_FTS.replace(/CREATE (VIRTUAL TABLE|TRIGGER) /g, "CREATE $1 IF NOT EXISTS "));
+}
+
+/** What an older process sees after it stores a law of its own, the way it does. */
+const asOld = Effect.fn("test.wetten.old")(function* (fts: boolean) {
+  const db = yield* Effect.promise(() => openDb(join(world().cacheDir, INDEX_FILE)));
+  openAsOld(db, fts);
+  db.prepare("INSERT OR REPLACE INTO laws (xml_url, bwb_id, titel, citeertitel, bytes, read_at) VALUES ('old', ?, 'Oude wet', NULL, 1, 1)").run(AWB.bwbId);
+  db.prepare("DELETE FROM artikelen WHERE xml_url = 'old'").run();
+  db.exec("INSERT INTO artikelen (xml_url, seq, nr, label, pad, in_bijlage, status, leden, tekst) VALUES ('old', 0, '1', 'Artikel 1', '', 0, 'geldend', '[]', 'oud')");
+  const versions = db.prepare("SELECT bwb_id FROM versions").all<{ bwb_id: string }>().map((r) => r.bwb_id);
+  const artikelen = db.prepare("SELECT tekst FROM artikelen ORDER BY xml_url").all<{ tekst: string }>().map((r) => r.tekst);
+  db.close();
+  return { versions, artikelen };
+});
+
+/** What this version answers on a file an older one wrote: the versions, and its own laws stored anew. */
+const asNew = Effect.fn("test.wetten.new")(function* (db: IndexDb) {
   const versions = yield* db.search({ query: "bestuursrecht", peildatum: "2026-12-18", max: 5 });
   const generation = (yield* db.state()).generation;
   const old = yield* db.getLaw(AWB.bwbId, AWB.xmlUrl);
@@ -822,39 +845,91 @@ const afterMigration = Effect.fn("test.wetten.migrated")(function* (db: IndexDb)
   return { versions: versions.map((v) => v.bwbId), generation, old, stored: stored.map((a) => a.nr) };
 });
 
-const MIGRATED = { versions: [AWB.bwbId], generation: 1, old: undefined, stored: ["3:4"] };
+const SHARED = { versions: [AWB.bwbId], generation: 1, old: undefined, stored: ["3:4"] };
 
-describe("a file of schema 1 is converted, not rebuilt", () => {
+const userVersionOf = () => Effect.promise(() => header(join(world().cacheDir, INDEX_FILE))).pipe(Effect.map((h) => h.version));
+
+const OPENER = join(import.meta.dir, "..", "..", "support", "wetten-open.ts");
+
+/** Two children that wait for each other and then open the index of `cacheDir`. */
+async function openTwice(cacheDir: string): Promise<{ code: number; seen: unknown }[]> {
+  const go = join(cacheDir, "go");
+  const children = ["a", "b"].map((id) => Bun.spawn([process.execPath, OPENER, cacheDir, go, id], { stdout: "pipe", stderr: "inherit" }));
+  const readers = children.map((c) => c.stdout.getReader());
+  await Promise.all(readers.map((r) => r.read())); // "ready"
+  await Bun.write(go, "");
+  return Promise.all(
+    children.map(async (child, i) => {
+      let out = "";
+      for (let r = await readers[i]?.read(); r && !r.done; r = await readers[i]?.read()) out += new TextDecoder().decode(r.value);
+      return { code: await child.exited, seen: out.trim() ? (JSON.parse(out.trim()) as unknown) : out };
+    }),
+  );
+}
+
+describe("old and new processes share one file", () => {
   test.each([
     ["with FTS5", true, {}],
     ["without FTS5", false, { fts: false }],
-  ])("%s: the versions stay, artikelen are stored anew", async (_name, fts, options) => {
+  ])("%s: new reads what old wrote, and old goes on", async (_name, fts, options) => {
     const out = await runTest(
       Effect.gen(function* () {
         yield* writeV1(fts);
         const db = yield* openIndexDb(options);
-        const result = yield* afterMigration(db);
+        const fresh = yield* asNew(db);
+        const old = yield* asOld(fts);
+        const again = yield* db.getArtikel(AWB.bwbId, AWB.xmlUrl, "3:4");
         yield* db.close();
-        return { result, header: yield* Effect.promise(() => header(join(world().cacheDir, INDEX_FILE))) };
+        return { fresh, old, again: again?.artikel.nr, version: yield* userVersionOf() };
       }),
     );
-    expect(out.result).toEqual(MIGRATED);
-    expect(out.header.version).toBe(WETTEN_INDEX_SCHEMA_VERSION);
+    expect(out.fresh).toEqual(SHARED);
+    expect(out.old).toEqual({ versions: [AWB.bwbId], artikelen: ["oud", "oud"] });
+    expect(out).toMatchObject({ again: "3:4", version: 1 });
   });
 
-  test("two opening it at once", async () => {
+  test.each([true, false])("old opens a file new wrote and keeps the versions, fts %p", async (fts) => {
+    const out = await runTest(
+      Effect.gen(function* () {
+        const db = yield* openIndexDb({ fts });
+        yield* seed(db, [AWB]);
+        yield* db.putLaw(AWB, AWB_TEKST);
+        const old = yield* asOld(fts);
+        const mine = yield* db.searchArtikelen(AWB.bwbId, AWB.xmlUrl, "belangen");
+        yield* db.close();
+        return { old, mine: mine.map((a) => a.nr) };
+      }),
+    );
+    expect(out).toEqual({ old: { versions: [AWB.bwbId], artikelen: ["oud"] }, mine: ["3:4"] });
+  });
+
+  test("a file left at version 2 (never released) is brought back, versions kept", async () => {
     const out = await runTest(
       Effect.gen(function* () {
         yield* writeV1(true);
-        const handles = [yield* openIndexDb(), yield* openIndexDb()];
-        const states = yield* Effect.forEach(handles, (db) => db.state(), { concurrency: 2 });
-        const result = yield* afterMigration(handles[1] as IndexDb);
-        for (const db of handles) yield* db.close();
-        return { states: states.map((s) => [s.available, s.generation]), result };
+        const raw = yield* Effect.promise(() => openDb(join(world().cacheDir, INDEX_FILE)));
+        raw.exec("PRAGMA user_version = 2");
+        raw.close();
+        const db = yield* openIndexDb();
+        const fresh = yield* asNew(db);
+        const old = yield* asOld(true);
+        yield* db.close();
+        return { fresh, old };
       }),
     );
-    expect(out.states).toEqual([[true, 1], [true, 1]]);
-    expect(out.result).toEqual(MIGRATED);
+    expect(out.fresh).toEqual(SHARED);
+    expect(out.old).toEqual({ versions: [AWB.bwbId], artikelen: ["oud"] });
+  });
+
+  test("two processes opening an old file at the same moment both use it", async () => {
+    const out = await runTest(
+      Effect.gen(function* () {
+        yield* writeV1(true);
+        return yield* Effect.promise(() => openTwice(world().cacheDir));
+      }),
+    );
+    const want = { code: 0, seen: { available: true, generation: 1, stored: 1 } };
+    expect(out).toEqual([want, want]);
   });
 
   test("laws are looked up by regeling and date through an index", async () => {
@@ -864,11 +939,11 @@ describe("a file of schema 1 is converted, not rebuilt", () => {
         yield* db.state();
         yield* db.close();
         const raw = yield* Effect.promise(() => openDb(join(world().cacheDir, INDEX_FILE)));
-        const rows = raw.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'laws'").all<{ name: string }>();
+        const rows = raw.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'stored_laws'").all<{ name: string }>();
         raw.close();
         return rows.map((r) => r.name);
       }),
     );
-    expect(names).toContain("laws_bwb");
+    expect(names).toContain("stored_laws_bwb");
   });
 });
