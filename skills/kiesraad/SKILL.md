@@ -37,7 +37,8 @@ Connect the server:
 - A party or all big lists over the years → `kiesraad_trend`
 - Which gemeenten voted most or least for a party, turnout per gemeente → `kiesraad_municipalities`
 - Where in a gemeente people voted what → `kiesraad_polling_stations`
-- Which elections exist, their codes → `kiesraad_elections`
+- Which elections there were (dates, turnout history, herindeling, station files) → `kiesraad_elections`. Not needed
+  before the other tools: they take `"TK2025"` or `"waterschap 2023"`.
 - Not this source: seats and members of the Tweede Kamer today (`tk_parties`), votes on motions and bills →
   `tweede-kamer`; votes in a council → `raadsinformatie`; opinion polls (no source here); forming a coalition.
 
@@ -47,7 +48,7 @@ Connect the server:
 |---|---|---|
 | Which elections | `kiesraad_elections` | `soort`, `van`, `tot`, `herindeling`, `max` |
 | One result, candidates | `kiesraad_results` | `verkiezing`, `gemeente`, `provincie`, `waterschap`, `openbaarLichaam`, `kandidaten`, `max` |
-| Over the years | `kiesraad_trend` | `soort`, `gemeente`, `provincie`, `partijen`, `van`, `tot` |
+| Over the years | `kiesraad_trend` | `soort`, `gemeente`, `provincie`, `openbaarLichaam`, `partijen`, `van`, `tot` |
 | All gemeenten | `kiesraad_municipalities` | `verkiezing`, `partij`, `provincie`, `volgorde`, `top` |
 | Polling stations | `kiesraad_polling_stations` | `gemeente`, `verkiezing`, `partij`, `zoek`, `minStemmen`, `volgorde`, `top` |
 
@@ -56,19 +57,26 @@ Connect the server:
 1. Name the election as the user does: `"TK2025"`, `"gemeenteraad 2026"`, `"PS"` (the newest). A code is the kind
    plus the date (`TK20251029`). Kinds: TK, PS, GR, EP, EK, WS (waterschap), NR (referendum), ER (eilandsraad), KC
    (kiescollege).
-2. Areas go by name or CBS code (`"Den Haag"`, `GM0153`). Two gemeenten are called Bergen: the error gives the codes.
+2. Areas go by name or CBS code (`"Den Haag"`, `GM0153`). Where two gemeenten share a name (Bergen, Hengelo until
+   2004), add the provincie (`"Bergen (L)"`) or use the code; the error lists both.
 3. A vague question ("how did Enschede vote") means the newest Tweede Kamer election; say which one you used.
 
 ## Interpreting results
 
 - Cite the election code and date, the `url` and "Kiesraad, CC0".
 - **A joint list (GROENLINKS / Partij van de Arbeid) is one list.** Its votes cannot be split between the parties.
-  In a trend, say when a party stood alone and when it shared a list: the change is not the party's own gain or loss.
+  `GroenLinks-PvdA` finds the lists that hold both, in any spelling. A local list that names one national party among
+  other words ("Gemeentebelangen-VVD") is not counted as that party: ask for it by its full name. In a trend, say when a party stood alone and when it shared a list: the change is not the party's own gain or loss.
 - Gemeenteraad elections are dominated by local parties; the national total groups them as "Lokale partijen".
 - **Gemeenten merge.** A former gemeente has its own name and code; a merged one has no results before the merger.
   `ontbreekt` in a trend lists the elections without that gemeente.
 - A year can have several GR elections: the general one (March) and herindeling elections for merged gemeenten
   only (`andere`, or `kiesraad_elections` with `herindeling`).
+- `procent` is the share of the votes of all lists. In some old elections the site's valid-vote figure differs; the
+  result then says so.
+- **Eilandsraad and Kiescollege have no national result**: each openbaar lichaam is its own election. Without a body
+  `kiesraad_results` shows the one the databank puts first, by name; `kiesraad_trend` needs `openbaarLichaam`.
+- Postal votes (Briefstemmen, NBSB) are no gemeente: left out of rankings and named in a note.
 - Per gemeente the export has no turnout, blank or invalid counts, and no seats except for gemeenteraad.
 - **Polling-station figures are research data, not the official result.** A station code is not unique: cite it with
   the name. Some files leave gemeenten out (TK2017 lacks 109, among them Amsterdam, Rotterdam and Den Haag); the
@@ -77,12 +85,15 @@ Connect the server:
 
 ## Gotchas
 
-- Eerste Kamer: the members of Provinciale Staten vote; `stemmen` are persons, `gewogen` the weighted votes that
-  decide the seats.
-- A gemeente in two waterschappen votes in both: without `waterschap` its votes are added up, with it you get turnout.
+- Eerste Kamer: the members of Provinciale Staten vote. `stemmen` are votes cast, `gewogen` the weighted votes that
+  decide the seats. 2003 and 2007 publish only weighted votes, 2011 and 2015 only votes cast: never compare the two
+  columns with each other.
+- The voters of a gemeente can be split over two waterschappen: without `waterschap` its votes are added up, with it
+  you get that part and its turnout.
 - Referendum answers are lists ("Voor", "Tegen", "Blanco").
 - Before 1918 there are no party results here.
-- The newest election is cached for an hour: preliminary figures can still change.
+- Results are cached for an hour in the first two months after an election, then a day, after a year 30 days:
+  preliminary figures can still change.
 
 ## Direct API fallback
 
@@ -97,7 +108,7 @@ verification off.
 | One region | `https://www.verkiezingsuitslagen.nl/verkiezingen/detailJson/TK20251029/<StemregioId>` |
 | Votes per gemeente (CSV, `;`) | `https://www.verkiezingsuitslagen.nl/uitslag/verkiezing/TK20251029/gemeenten` |
 | Candidates of one list | `https://www.verkiezingsuitslagen.nl/verkiezingen/KandidaatJson/TK20251029?stemregioId=<id>&kandidatenLijst=<KandidatenlijstId>` |
-| Station files (ZIP per election) | `https://data.overheid.nl/data/api/3/action/package_search?fq=authority:*Kiesraad&rows=50` |
+| Station files (ZIP per election) | `https://data.overheid.nl/data/api/3/action/package_search?fq=authority:*Kiesraad&rows=200` |
 
 - An unknown election or region answers HTTP 500 with an empty body.
 - The routes `detailJson` and `KandidaatJson` are what the site's own page calls: undocumented.
