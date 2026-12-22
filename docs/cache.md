@@ -105,7 +105,7 @@ Each source's file has a budget. The budgets add up to 1305 MB of stored bodies.
 | `rce_*` query results | 1 day | Per query; the register changes daily |
 | `rce` value lists (gemeenten, woonplaatsen, functions) | 30 days | Used to read typed names |
 | `roo` lists, records and change events | 1 day | Per request, shaped before it is stored (no contact persons); stale up to 7 days when the register is down |
-| `cbg` register (one file, about 16 MB) | 1 day | Revalidated with its ETag; stored reduced, about 1 MB compressed; stale up to 30 days. While it is read the process peaks near 270 MB, and the parsed copy stays in memory for 10 minutes: a long-running server on Bun reaches about 500 MB, on Node about 300 MB |
+| `cbg` register (one file, about 16 MB) | 1 day | Revalidated with its ETag; stored reduced, about 1 MB compressed; stale up to 30 days. The parsed copy stays in memory for 10 minutes. A server that answers `cbg` calls from a warm cache peaks near 300 MB on Bun and 260 MB on Node, against 150 and 170 MB without them; a first download in a running server takes it to about 500 MB on Bun and 310 MB on Node |
 | Wetten law text | no time limit | Part of the wetten index, bounded by size |
 
 A corrected table is fetched again:
