@@ -36,7 +36,7 @@ export const cases: LiveCase[] = [
       assert(JSON.stringify(r.gefilterd) === JSON.stringify({ organisatie: ["gemeente Utrecht"] }), `gefilterd ${JSON.stringify(r.gefilterd)}`);
       const d = rows(r.documenten);
       assert(Number(r.totaal) > 100 && d.length === 5 && r.volgende === 5, `totaal ${String(r.totaal)}, rows ${d.length}`);
-      assert(d.every((x) => x.organisatie === "gemeente Utrecht" && !/_\d+$/.test(String(x.id)) && String(x.link).endsWith(String(x.id))), "row shape");
+      assert(d.every((x) => x.publisher === "gemeente Utrecht" && !/_\d+$/.test(String(x.id)) && String(x.link).endsWith(String(x.id))), "row shape");
       assert(String(d[0]?.datum) >= String(d[4]?.datum), "not newest first");
     },
   },
