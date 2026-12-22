@@ -115,9 +115,9 @@ function facetsOf(a: RawAnswer): Facets {
   return { organisatie: of("organisatie"), categorie: of("categorie"), soort: of("soort"), thema: of("thema") };
 }
 
-/** Dated and last changed before the search had the record's own date. */
+/** Dated and last changed before the search had the record's own date; a row without a date has none to doubt. */
 function doubtful({ document: d }: RawHit): boolean {
-  return [d.openbaarmakingsdatum, d.mutatiedatumtijd].every((t) => (t ?? "") < SEARCH_DATES_RIGHT_FROM);
+  return !!d.openbaarmakingsdatum && [d.openbaarmakingsdatum, d.mutatiedatumtijd].every((t) => (t ?? "") < SEARCH_DATES_RIGHT_FROM);
 }
 
 export function pageOf(a: RawAnswer): Page {

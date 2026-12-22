@@ -112,6 +112,11 @@ describe("woo_search", () => {
     expect(rows(out)[0]!.datum).toBe(openbaarmakingsdatum);
   });
 
+  test("a row without a date has no date to doubt", async () => {
+    const out = await call("woo_search", { zoek: "wolf" }, { search: () => json({ totaal: 1, resultaten: [{ document: { id: "x" } }], filters: {} }) });
+    expect(notes(out)).not.toContain("one day early");
+  });
+
   test("a date that is no calendar day, or van after tot, is input to fix", async () => {
     expect((await viaRunnerText({ van: "2026-02-30" })).isError).toBe(true);
     expect((await fails("woo_search", { van: "2026-02-02", tot: "2026-01-01" })).message).toContain("after");
