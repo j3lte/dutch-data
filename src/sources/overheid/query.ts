@@ -14,7 +14,7 @@ import { csv, csvSchema } from "./csv.ts";
 import { cachedFor, canonical, DAY, HOUR } from "./http.ts";
 import { ogc, ogcSchema } from "./ogc.ts";
 import { socrata, socrataSchema } from "./socrata.ts";
-import type { Result, Row, Spec } from "./spec.ts";
+import { GROUPS_CUT, notesOf, type Result, type Row, type Spec } from "./spec.ts";
 import { RDW_TOOLS_BY_ID } from "../rdw/datasets.ts";
 import { fmt } from "./text.ts";
 import { wfs, wfsSchema } from "./wfs.ts";
@@ -147,7 +147,7 @@ export function query(type: string, endpoint: string, s: Spec): Query {
 }
 
 function cachedQuery(type: string, endpoint: string, s: Spec): Query {
-  const ttl = s.count || s.group ? AGGREGATE_TTL : ROWS_TTL;
+  const ttl = s.count || s.group || s.agg ? AGGREGATE_TTL : ROWS_TTL;
   return cachedFor(`query-${type}`, canonical([endpoint, s]), ttl, runQuery(type, endpoint, s), ttl + STALE_GRACE);
 }
 
@@ -160,7 +160,11 @@ function groupedPage(type: string, endpoint: string, s: Spec): Query {
   const to = from + s.limit;
   if (to > MAX_LIMIT) return cachedQuery(type, endpoint, s);
   const { offset: _, ...rest } = s;
-  return Effect.map(cachedQuery(type, endpoint, { ...rest, limit: MAX_LIMIT }), (r) => ({ ...r, rijen: r.rijen.slice(from, to) }));
+  return Effect.map(cachedQuery(type, endpoint, { ...rest, limit: MAX_LIMIT }), (r) => {
+    // the cached page is cut at MAX_LIMIT: this one may be cut earlier
+    const notes = r.rijen.length > to && !r.let?.includes(GROUPS_CUT) ? [...(r.let ?? []), GROUPS_CUT] : (r.let ?? []);
+    return { ...r, rijen: r.rijen.slice(from, to), ...notesOf(notes) };
+  });
 }
 
 function runQuery(type: string, endpoint: string, s: Spec): Query {

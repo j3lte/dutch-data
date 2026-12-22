@@ -10,7 +10,7 @@ import type { Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
 import { sqlString } from "../../lib/sql.ts";
 import { cachedFor, DAY, getJson, SOURCE } from "./http.ts";
-import { aggName, isNum, likeEscape, type Agg, type Cond, type Result, type Row, type Spec } from "./spec.ts";
+import { aggName, aggregateOnly, isNum, likeEscape, notesOf, type Agg, type Cond, type Result, type Row, type Spec } from "./spec.ts";
 
 const SOCRATA = /^https?:\/\/([^/]+)\/(?:resource|api\/(?:v3\/)?views)\/([a-z0-9]{4}-[a-z0-9]{4})/i;
 /** URLs built on this host by this module are trusted (fixed public host, our own path and query). */
@@ -40,7 +40,9 @@ export function socrataUrl(endpoint: string, s: Spec): string {
   const name = aggName(agg);
   const aggExpr = agg.fn === "count" ? "count(*)" : `${agg.fn}(${agg.veld})`;
   const p = new URLSearchParams();
-  if (s.count && !s.group) {
+  if (aggregateOnly(s)) {
+    p.set("$select", `${aggExpr} as ${name}${s.count ? ",count(*) as aantal" : ""}`);
+  } else if (s.count && !s.group) {
     p.set("$select", `${aggExpr} as ${name}`);
   } else {
     if (s.group) {
@@ -70,12 +72,19 @@ function socrataResult(url: string, rows: Row[], s: Spec): Result {
     const v = r[name];
     if (v !== undefined && isNum(String(v))) r[name] = Number(v);
   }
+  // a sum over nothing comes back without the column
+  if (aggregateOnly(s)) {
+    const { aantal, ...row } = rows[0] ?? {};
+    return { request: url, ...(s.count ? { totaal: Number(aantal ?? 0) } : {}), rijen: [{ [name]: row[name] ?? null }] };
+  }
   if (s.count && !s.group) {
     const first = rows[0];
     const v = first ? Object.values(first)[0] : 0;
     return { request: url, totaal: Number(v ?? 0), rijen: [] };
   }
-  return { request: url, rijen: rows };
+  // Socrata cuts the groups itself: a full page is all we can tell
+  const full = Boolean(s.group) && rows.length >= s.limit;
+  return { request: url, rijen: rows, ...notesOf(full ? ["limit bereikt: mogelijk meer groepen (offset)"] : []) };
 }
 
 export const socrata = Effect.fn("overheid.socrata")(function* (endpoint: string, s: Spec): Effect.fn.Return<Result, ToolFailure, Upstream> {

@@ -11,7 +11,7 @@ import { getFeatureParams, type FeatureCollection } from "../../lib/wfs.ts";
 import { escapeXml } from "../../lib/xml.ts";
 import { finish, MAX_SCAN } from "./features.ts";
 import { cachedFor, DAY, getJson, getText } from "./http.ts";
-import { needsScan, notesOf, type Cond, type Result, type Row, type Spec } from "./spec.ts";
+import { groupBy, needsScan, notesOf, type Cond, type Result, type Row, type Spec } from "./spec.ts";
 
 const FEATURE_TYPE = /<(?:wfs:)?FeatureType\b[\s\S]*?<(?:wfs:)?Name>([^<]+)<\/(?:wfs:)?Name>/g;
 const NUMBER_MATCHED = /numberMatched="(\d+)"/;
@@ -115,8 +115,9 @@ function wfsCount(q: WfsQuery): Effect.Effect<Result, ToolFailure, Upstream> {
 /** Properties a group scan reads: the group fields and the aggregated one. Undefined when every property is needed. */
 function neededProperties(s: Spec): string | undefined {
   // geometry (geo, or a bbox filter) and plain rows need the full feature; a comma in a name can't be listed
-  if (!s.group || s.geo || s.bbox) return undefined;
-  const names = [...s.group, ...(s.agg?.veld ? [s.agg.veld] : [])];
+  const by = groupBy(s);
+  if (!by || s.geo || s.bbox) return undefined;
+  const names = [...by, ...(s.agg?.veld ? [s.agg.veld] : [])];
   return names.some((n) => n.includes(",")) ? undefined : [...new Set(names)].join(",");
 }
 
@@ -205,7 +206,7 @@ const fetchFeatures = Effect.fn("overheid.fetchFeatures")(function* (q: WfsQuery
 export const wfs = Effect.fn("overheid.wfs")(function* (endpoint: string, s: Spec): Effect.fn.Return<Result, ToolFailure, Upstream | Cache> {
   const base = endpoint.split("?")[0] as string;
   const q = wfsQuery(base, yield* wfsType(base, s.laag), s);
-  if (s.count && !s.group) return yield* wfsCount(q);
+  if (s.count && !groupBy(s)) return yield* wfsCount(q);
   const scan = needsScan(s, []);
   const want = scan ? MAX_SCAN : s.limit;
   const st = yield* fetchFeatures(q, s, scan, want);

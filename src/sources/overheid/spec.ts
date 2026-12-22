@@ -48,6 +48,18 @@ export interface Result {
   laag?: string;
 }
 
+/** An aggregate over all matching rows: it is answered as one row under its own name. A plain count is `totaal`. */
+export function aggregateOnly(s: Spec): boolean {
+  return !s.group && s.agg !== undefined && s.agg.fn !== "count";
+}
+
+/** The columns rows are grouped by: none for an aggregate without `group`; undefined when rows are answered. */
+export function groupBy(s: Spec): readonly string[] | undefined {
+  return s.group ?? (aggregateOnly(s) ? [] : undefined);
+}
+
+export const GROUPS_CUT = "niet alle groepen getoond (limit): verhoog limit of gebruik offset";
+
 /** A Result's `let`, only when there are notes (no empty list in the output). */
 export function notesOf(notes: string[]): { let?: string[] } {
   return notes.length ? { let: notes } : {};
@@ -149,7 +161,7 @@ export function likeEscape(v: string): string {
 
 /** Client-side scans need every row (group, order, non-server filters). */
 export function needsScan(s: Spec, local: readonly Cond[]): boolean {
-  return Boolean(s.group || s.order || local.length);
+  return Boolean(groupBy(s) || s.order || local.length);
 }
 
 // ---------- client-side engine ----------
@@ -219,9 +231,10 @@ export function assertKnown(names: Iterable<string>, known: ReadonlySet<string>)
 function assertSpecFields(s: Spec, conds: readonly Compiled[], known: ReadonlySet<string>): void {
   const agg = s.agg ?? { fn: "count" };
   assertKnown(conds.map((c) => c.veld), known);
-  if (s.group) {
-    assertKnown([...s.group, ...(agg.veld ? [agg.veld] : [])], known);
-    if (s.order) assertKnown([s.order.veld], new Set([...s.group, aggName(agg)]));
+  const by = groupBy(s);
+  if (by) {
+    assertKnown([...by, ...(agg.veld ? [agg.veld] : [])], known);
+    if (s.order && by.length) assertKnown([s.order.veld], new Set([...by, aggName(agg)]));
   } else if (!s.count) assertKnown([...(s.order ? [s.order.veld] : []), ...(s.select ?? [])], known);
 }
 
@@ -434,17 +447,20 @@ function topRows(size: number, dir: 1 | -1): { offer(k: Keyed<Row>): void; sorte
 export function createSink(s: Spec, local: readonly Cond[], known?: ReadonlySet<string>): Sink {
   const conds = local.map(compile);
   const agg = s.agg ?? { fn: "count" };
-  const groups = s.group ? new Map<string, Group>() : undefined;
+  const by = groupBy(s);
+  const groups = by ? new Map<string, Group>() : undefined;
+  // an aggregate without group has its one row even when nothing matches
+  if (groups && by?.length === 0) groupOf(groups, by, {});
   const off = s.offset ?? 0;
-  const counting = !s.group && Boolean(s.count);
-  const top = !s.group && !counting && s.order ? topRows(off + s.limit, s.order.desc ? -1 : 1) : undefined;
+  const counting = !by && Boolean(s.count);
+  const top = !by && !counting && s.order ? topRows(off + s.limit, s.order.desc ? -1 : 1) : undefined;
   const kept: Row[] = [];
   // without grouping, ordering or counting, the first offset+limit matches are the answer
-  const enough = s.group || s.order || s.count ? Number.POSITIVE_INFINITY : off + s.limit;
+  const enough = by || s.order || s.count ? Number.POSITIVE_INFINITY : off + s.limit;
   let matched = 0;
   let checked = false;
   const folded: Folded = { notNumbers: 0, example: "", comma: false, dotThousands: false };
-  const keep = (r: Row): Row => (s.select && !s.group ? project(r, s.select) : r);
+  const keep = (r: Row): Row => (s.select && !by ? project(r, s.select) : r);
   return {
     add(r: Row): boolean {
       if (!checked) {
@@ -453,8 +469,8 @@ export function createSink(s: Spec, local: readonly Cond[], known?: ReadonlySet<
       }
       if (!passes(r, conds)) return false;
       matched++;
-      if (groups && s.group) {
-        const e = groupOf(groups, s.group, r);
+      if (groups && by) {
+        const e = groupOf(groups, by, r);
         e.n++;
         // a count counts rows: what its column holds doesn't matter
         if (agg.veld && agg.fn !== "count") accumulate(e, r[agg.veld], folded);
@@ -475,6 +491,7 @@ export function createSink(s: Spec, local: readonly Cond[], known?: ReadonlySet<
       if (groups) {
         const order = s.order ?? { veld: aggName(agg), desc: true };
         const notes = foldedNotes(folded, agg.veld ?? "");
+        if (groups.size > off + s.limit) notes.push(GROUPS_CUT);
         return { rijen: sortRows(groupRows(groups, agg), order).slice(off, off + s.limit), totaal: matched, ...notesOf(notes) };
       }
       const rs = top ? top.sorted() : kept;

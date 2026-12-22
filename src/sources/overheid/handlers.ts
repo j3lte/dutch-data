@@ -15,7 +15,7 @@ import { type Capped, DAY, HOUR, open, readCapped, requestSpec, SOURCE } from ".
 import { datasetId, isQueryable, query, QUERYABLE, resolveTarget, schema, type Target } from "./query.ts";
 import { advise, bronVoor, bronView, hitView, nietOpen, rank, route } from "./routing.ts";
 import { boundJson, boundRows, MAX_OUTPUT_BYTES, uniformRows, type Cut } from "../../lib/output.ts";
-import { notesOf, parseAgg, parseFilters, parseOrder, type Result, type Row, type Spec } from "./spec.ts";
+import { groupBy, notesOf, parseAgg, parseFilters, parseOrder, type Result, type Row, type Spec } from "./spec.ts";
 import { fmt, label, licentie, terms } from "./text.ts";
 import { areaLabel, areaNotes, areaSpec, assertGebied, OVERHEID_PDOK, plainRow, withinArea } from "./gebied.ts";
 import { locateArea } from "../shared/pdok.ts";
@@ -339,7 +339,7 @@ export const queryDataset = Effect.fn("overheid.queryDataset")(function* (i: Que
   const spec = yield* fromPure(() => toSpec(i));
   const r = yield* query(t.type, t.endpoint, spec);
   const notes = queryNotes(r, i, t.type, t);
-  return i.geo && !i.group ? geoOutput(head, r, notes) : rowOutput(head, r, notes);
+  return i.geo && !groupBy(spec) ? geoOutput(head, r, notes) : rowOutput(head, r, notes);
 });
 
 // ---------- overheid_get (get) ----------

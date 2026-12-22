@@ -2,7 +2,7 @@
  * Shared last step for GeoJSON feature sources (OGC API Features, WFS): client-side filter/group/order on the
  * fetched features, or GeoJSON features as-is when geometry was asked for.
  */
-import { assertKnown, createSink, localQuery, notesOf, project, type Cond, type Result, type Row, type Spec } from "./spec.ts";
+import { aggregateOnly, assertKnown, createSink, groupBy, localQuery, notesOf, project, type Cond, type Result, type Row, type Spec } from "./spec.ts";
 
 /** Most features fetched for a client-side scan (group, order, non-server filters, count without numberMatched). */
 export const MAX_SCAN = 10_000;
@@ -73,7 +73,7 @@ const LOOPED_NOTE =
  */
 function totals({ f, s, local }: Job, c: Counted): Pick<Result, "totaal" | "totaalMinimaal"> {
   if (!s.group && f.matched !== undefined) return { totaal: f.matched };
-  if (!local.length && !s.group && !s.count) return {};
+  if (!local.length && !s.group && !s.count && !aggregateOnly(s)) return {};
   if (c.sawAll) return { totaal: c.n };
   if (f.capped || f.looped) return { totaalMinimaal: c.n };
   return {};
@@ -130,12 +130,12 @@ function geoFeatures({ f, s, local }: Job): { kept: Row[]; counted: Counted } {
 export function finish(f: Fetched, s: Spec, local: readonly Cond[]): Result {
   const job: Job = { f, s, local };
   const tail = { laag: f.laag, ...partialNotes(f) };
-  if (s.geo && !s.group && !s.count) {
+  if (s.geo && !groupBy(s) && !s.count) {
     const g = geoFeatures(job);
     return { request: f.request, ...totals(job, g.counted), rijen: g.kept, ...tail };
   }
   const rows = f.feats.map(featureRow);
   const res = localQuery(rows, s, local, knownFields(rows, f.velden));
   const notes = [...(tail.let ?? []), ...(res.let ?? [])];
-  return { request: f.request, ...totals(job, { n: res.totaal, sawAll: f.complete }), rijen: s.count && !s.group ? [] : res.rijen, ...tail, ...notesOf(notes) };
+  return { request: f.request, ...totals(job, { n: res.totaal, sawAll: f.complete }), rijen: s.count && !groupBy(s) ? [] : res.rijen, ...tail, ...notesOf(notes) };
 }

@@ -13,7 +13,7 @@ import type { ToolFailure } from "../../core/tool.ts";
 import { sqlString } from "../../lib/sql.ts";
 import { featureRow, finish, MAX_SCAN, type Fetched } from "./features.ts";
 import { cachedFor, DAY, getJson } from "./http.ts";
-import { condFilter, isNum, LIKE_WILDCARD, needsScan, type Cond, type Result, type Row, type Spec } from "./spec.ts";
+import { aggregateOnly, condFilter, isNum, LIKE_WILDCARD, needsScan, type Cond, type Result, type Row, type Spec } from "./spec.ts";
 
 const OGC_BASE = /^(.*\/ogc\/v\d[^/]*)(?:\/collections\/([^/?#]+))?/;
 const FILTER_CONF = /ogcapi-features-3\/[\d.]+\/conf\/filter$/;
@@ -224,7 +224,7 @@ function plan(s: Spec, caps: Caps, want: number): Plan {
     want,
     // re-checked rows may fail, so keep paging (up to the scan cap) until enough of them pass
     cap: scan || check ? MAX_SCAN : want,
-    countOnly: Boolean(s.count) && !local.length && !s.group,
+    countOnly: Boolean(s.count) && !local.length && !s.group && !aggregateOnly(s),
   };
 }
 

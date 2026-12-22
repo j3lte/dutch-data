@@ -110,7 +110,7 @@ const queryTool = defineTool({
     where: optStr("Native filter: SoQL (Socrata) or SQL (ArcGIS)."),
     select: optStrList("Columns to return."),
     group: optStrList("Group by columns."),
-    agg: optStr("With group/count: 'count' (column `aantal`) or 'sum|avg|min|max:veld' (column `<fn>_<veld>`)."),
+    agg: optStr("'count' (column `aantal`) or 'sum|avg|min|max:veld' (column `<fn>_<veld>`; alone: one row)."),
     order: optStr("'veld' or 'veld desc'; order a count by `aantal`."),
     limit: intDefault("Rows to return.", 25, { min: 1, max: MAX_LIMIT }),
     offset: optInt("Rows to skip; OGC API: offset + limit ≤ 10 000.", { min: 0 }),

@@ -12,7 +12,7 @@ import type { Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
 import { sqlString } from "../../lib/sql.ts";
 import { cachedFor, DAY, getJson, SOURCE } from "./http.ts";
-import { aggName, isNum, LIKE_WILDCARD, likeEscape, notesOf, type Cond, type Result, type Row, type Spec } from "./spec.ts";
+import { aggName, aggregateOnly, GROUPS_CUT, isNum, LIKE_WILDCARD, likeEscape, notesOf, type Agg, type Cond, type Result, type Row, type Spec } from "./spec.ts";
 
 const TIMEOUT_MS = 60_000;
 const SERVICE = /(FeatureServer|MapServer)$/;
@@ -171,17 +171,33 @@ function arcgisCount(l: Layer): Effect.Effect<Result, ToolFailure, Upstream> {
   return Effect.map(arcgisQuery(u), (j) => ({ request: u, totaal: j.count ?? 0, rijen: [], ...laagOf(l.laag) }));
 }
 
+function statistics(l: Layer, agg: Agg): string {
+  return JSON.stringify([{ statisticType: agg.fn, onStatisticField: agg.veld ?? l.oid ?? "OBJECTID", outStatisticFieldName: aggName(agg) }]);
+}
+
+/** An aggregate without group: one statistics row, and the row count beside it when asked. */
+const arcgisAggregate = Effect.fn("overheid.arcgisAggregate")(function* (l: Layer, s: Spec, agg: Agg): Effect.fn.Return<Result, ToolFailure, Upstream> {
+  const u = `${l.url}/query?${new URLSearchParams({ ...l.base, outStatistics: statistics(l, agg) })}`;
+  const count = s.count ? Effect.map(arcgisCount(l), (r) => r.totaal) : Effect.succeed(undefined);
+  const [j, totaal] = yield* Effect.all([arcgisQuery(u), count], { concurrency: 2 });
+  return { request: u, ...(totaal === undefined ? {} : { totaal }), rijen: attributes(j.features), ...laagOf(l.laag) };
+});
+
 /** group: outStatistics + groupByFieldsForStatistics, ordered by the aggregate (largest first) unless asked otherwise. */
 function arcgisGroup(l: Layer, s: Spec, group: readonly string[]): Effect.Effect<Result, ToolFailure, Upstream> {
   const agg = s.agg ?? { fn: "count" };
-  const stat = [{ statisticType: agg.fn, onStatisticField: agg.veld ?? l.oid ?? "OBJECTID", outStatisticFieldName: aggName(agg) }];
   const u = `${l.url}/query?${new URLSearchParams({
     ...l.base,
-    outStatistics: JSON.stringify(stat),
+    outStatistics: statistics(l, agg),
     groupByFieldsForStatistics: group.join(","),
     orderByFields: `${s.order?.veld ?? aggName(agg)} ${s.order && !s.order.desc ? "ASC" : "DESC"}`,
   })}`;
-  return Effect.map(arcgisQuery(u), (j) => ({ request: u, rijen: attributes(j.features).slice(0, s.limit), ...laagOf(l.laag) }));
+  const from = s.offset ?? 0;
+  return Effect.map(arcgisQuery(u), (j) => {
+    const all = attributes(j.features);
+    const cut = all.length > from + s.limit || Boolean(j.exceededTransferLimit);
+    return { request: u, rijen: all.slice(from, from + s.limit), ...laagOf(l.laag), ...notesOf(cut ? [GROUPS_CUT] : []) };
+  });
 }
 
 /** Object ids detect a server that ignores resultOffset (it repeats the first page): with `select`, ask the id too. */
@@ -292,6 +308,7 @@ const arcgisRows = Effect.fn("overheid.arcgisRows")(function* (l: Layer, s: Spec
 export const arcgis = Effect.fn("overheid.arcgis")(function* (endpoint: string, s: Spec): Effect.fn.Return<Result, ToolFailure, Upstream | Cache> {
   const { url, info } = yield* arcgisLayer(endpoint, s.laag);
   const l: Layer = { url, info, laag: info.name ?? undefined, oid: oidField(info.fields), base: baseParams(s) };
+  if (s.agg && aggregateOnly(s)) return yield* arcgisAggregate(l, s, s.agg);
   if (s.count && !s.group) return yield* arcgisCount(l);
   if (s.group) return yield* arcgisGroup(l, s, s.group);
   return yield* arcgisRows(l, s);

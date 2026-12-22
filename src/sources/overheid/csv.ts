@@ -10,7 +10,7 @@ import { Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
 import { splitCsvLine } from "../../lib/csv.ts";
 import { open, requestSpec } from "./http.ts";
-import { createSink, notesOf, type Result, type Row, type Sink, type Spec } from "./spec.ts";
+import { createSink, groupBy, notesOf, type Result, type Row, type Sink, type Spec } from "./spec.ts";
 
 export { splitCsvLine };
 
@@ -255,7 +255,7 @@ export const csv = Effect.fn("overheid.csv")(
     return {
       request: url,
       ...(partial ? {} : { totaal }),
-      rijen: s.count && !s.group ? [] : rijen,
+      rijen: s.count && !groupBy(s) ? [] : rijen,
       ...notesOf(notes),
     };
   },
