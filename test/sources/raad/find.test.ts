@@ -88,4 +88,19 @@ describe("words that say little", () => {
     expect(out).not.toContain("de start");
     expect(out.length).toBeLessThanOrEqual(610);
   });
+
+  test("more of the words outranks one somewhat rarer word", () => {
+    // das in one segment; kerk, brug and park in two each
+    const many = spoken("das", "kerk brug park", "kerk", "brug", "park", "x", "x", "x", "x", "x", "x", "x");
+    expect(anyWordMoments(many, ["das", "kerk", "brug", "park"]).map((m) => m.text)).toEqual(["kerk brug park", "das", "kerk", "brug", "park"]);
+  });
+
+  test("two windows that overlap become one: nothing is said twice", () => {
+    const text = `${"x ".repeat(300)}rondweg ${"y ".repeat(110)}das ${"z ".repeat(300)}`;
+    const out = excerpt(text, ["das", "rondweg"]);
+    expect(out.match(/rondweg/g)).toHaveLength(1);
+    expect(out.match(/das/g)).toHaveLength(1);
+    expect(out.match(/…/g)).toHaveLength(2);
+    expect(out.length).toBeLessThanOrEqual(602);
+  });
 });

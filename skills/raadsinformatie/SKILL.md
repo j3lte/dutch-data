@@ -80,7 +80,7 @@ shares the rate limit of these tools).
   exist only for some councils, and not for every motion there; without them the answer says so and gives the outcome.
 - Transcripts are speech recognition without speaker names: not a quote of a named member.
 - `zoek` on a meeting finds all words close together (neighbouring segments). Without such a moment it lists moments
-  with any of the words, rarest word first, leaving out words said in most segments ("de") when a rarer one occurs,
+  with any of the words, the most telling (rare, several) first, leaving out words said in most segments ("de") when a rarer one occurs,
   and says so: do not read those as the words being said together.
 - Only about the first 40 pages of a long document are indexed and returned as text; the `pdf` link has all pages. A
   `zoek` without a hit says nothing about the rest.

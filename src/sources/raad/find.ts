@@ -5,12 +5,22 @@ const SPACES = /\s+/g;
 
 const SEGMENT_CHARS = 300;
 
+/** Where the window of about `SEGMENT_CHARS` around a word's first match (or the start of the text) stands. */
+function windowAt(text: string, folded: string, word: string): [number, number] {
+  const at = folded.indexOf(word);
+  const start = Math.max(0, Math.min(at < 0 ? 0 : at - SEGMENT_CHARS / 2, text.length - SEGMENT_CHARS));
+  return [start, start + SEGMENT_CHARS];
+}
+
+/** That part of the text, whitespace collapsed, "…" where it is cut. */
+function cut(text: string, [start, end]: [number, number]): string {
+  const raw = text.slice(start, end).replace(SPACES, " ").trim();
+  return `${start > 0 ? "…" : ""}${raw}${end < text.length ? "…" : ""}`;
+}
+
 /** About `SEGMENT_CHARS` around the first word's match in a segment (or the start of it), whitespace collapsed. */
 export function segmentWindow(text: string, first: string): string {
-  const at = foldAligned(text).indexOf(first);
-  const start = Math.max(0, Math.min(at < 0 ? 0 : at - SEGMENT_CHARS / 2, text.length - SEGMENT_CHARS));
-  const raw = text.slice(start, start + SEGMENT_CHARS).replace(SPACES, " ").trim();
-  return `${start > 0 ? "…" : ""}${raw}${start + SEGMENT_CHARS < text.length ? "…" : ""}`;
+  return cut(text, windowAt(text, foldAligned(text), first));
 }
 
 /** A moment may run over this many segments of one recording: a sentence is often cut between two. */
@@ -87,26 +97,39 @@ export function allWordMoments<S extends Spoken>(segments: readonly S[], words: 
   return out;
 }
 
-/** The segments that hold any telling word: the rarest word first, then those with most words. */
+/**
+ * The segments that hold any telling word, those whose words say most first: rarity summed over the words held, so
+ * several words beat one somewhat rarer one. Ties: the most words, then as spoken.
+ */
 export function anyWordMoments<S extends Spoken>(segments: readonly S[], words: readonly string[]): Moment<S>[] {
   const all = held(segments, words);
   const n = counts(all);
   const kept = new Set(telling(words, n, segments.length));
-  const moments = segments.map((g, i) => ({ first: g, text: g.t, words: rarestFirst((all[i] ?? []).filter((w) => kept.has(w)), n) }));
-  const rarity = (m: Moment<S>) => n.get(m.words[0] ?? "") ?? 0;
-  return moments.filter((m) => m.words.length > 0).sort((a, b) => rarity(a) - rarity(b) || b.words.length - a.words.length);
+  const rarity = (w: string) => Math.log((segments.length + 1) / (n.get(w) ?? 1));
+  return segments
+    .map((g, i) => {
+      const found = rarestFirst((all[i] ?? []).filter((w) => kept.has(w)), n);
+      return { first: g, text: g.t, words: found, score: found.reduce((sum, w) => sum + rarity(w), 0) };
+    })
+    .filter((m) => m.words.length > 0)
+    .sort((a, b) => b.score - a.score || b.words.length - a.words.length)
+    .map(({ score: _, ...m }) => m);
 }
 
-/** A window around the rarest word, and a second one for the next rarest word that the first does not show. */
+/**
+ * A window around the rarest word, and one for the next rarest word it does not show; one window over both when they
+ * would overlap.
+ */
 export function excerpt(text: string, words: readonly string[]): string {
   const [rarest = "", ...rest] = words;
-  const first = segmentWindow(text, rarest);
-  const shown = foldAligned(first);
   const folded = foldAligned(text);
+  const first = windowAt(text, folded, rarest);
+  const shown = folded.slice(...first);
   const other = rest.find((w) => !shown.includes(w) && folded.includes(w));
-  if (other === undefined) return first;
-  const second = segmentWindow(text, other);
-  return folded.indexOf(other) < folded.indexOf(rarest) ? `${second} ${first}` : `${first} ${second}`;
+  if (other === undefined) return cut(text, first);
+  const second = windowAt(text, folded, other);
+  const [a, b] = second[0] < first[0] ? [second, first] : [first, second];
+  return b[0] <= a[1] ? cut(text, [a[0], b[1]]) : `${cut(text, a)} ${cut(text, b)}`;
 }
 
 /** Seconds as h:mm:ss ("1:02:03"; under an hour "0:07:05"). */
