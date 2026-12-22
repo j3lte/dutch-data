@@ -15,7 +15,7 @@ import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
 import { splitCsvLine } from "../../lib/csv.ts";
 import { htmlToText } from "../../lib/html-text.ts";
 import { INTERMEDIATES } from "./ca.ts";
-import type { Election } from "./elections.ts";
+import { hasExport, isUnlisted, type Election } from "./elections.ts";
 import type { Region } from "./regions.ts";
 
 export const SOURCE = "kiesraad";
@@ -139,8 +139,17 @@ export function shapeRegion(raw: RawDetail): RegionData | undefined {
   };
 }
 
-function changed(url: string): UpstreamError {
-  return new UpstreamError({ source: SOURCE, status: 0, message: "unexpected answer: the site's route may have changed", url, reason: "refused" });
+function changed(url: string, message = "unexpected answer: the site's route may have changed"): UpstreamError {
+  return new UpstreamError({ source: SOURCE, status: 0, message, url, reason: "refused" });
+}
+
+/** An election outside the seed is tried once: the site's empty 500 means it does not have it. */
+function once(url: string, live: boolean): RequestSpec {
+  return { ...request(url), ...(live ? { allowStatus: [500], retries: 0 } : {}) };
+}
+
+function notThere(election: Election): ToolInputError {
+  return inputError(`no results for ${election.code}`, "Not (yet) in the Databank Verkiezingsuitslagen. See kiesraad_elections for the known codes.");
 }
 
 /**
@@ -149,10 +158,8 @@ function changed(url: string): UpstreamError {
  */
 const detailBody = Effect.fn("kiesraad.detailBody")(function* (url: string, election: Election, live: boolean): Effect.fn.Return<RawDetail, KiesraadError, Upstream> {
   const up = yield* Upstream;
-  const body = yield* up.text({ ...request(url), ...(live ? { allowStatus: [500], retries: 0 } : {}) });
-  if (live && body === "") {
-    return yield* inputError(`no results for ${election.code}`, "Not (yet) in the Databank Verkiezingsuitslagen. See kiesraad_elections for the known codes.");
-  }
+  const body = yield* up.text(once(url, live));
+  if (live && body === "") return yield* notThere(election);
   return yield* Effect.try({ try: () => JSON.parse(body) as RawDetail, catch: () => changed(url) });
 });
 
@@ -195,7 +202,7 @@ export const fetchChart = Effect.fn("kiesraad.chart")(function* (election: Elect
   const fetch = Effect.gen(function* () {
     const raw = yield* up.json<{ UitslagPerRegio?: Record<string, unknown>[] }>(request(url));
     if (!Array.isArray(raw.UitslagPerRegio)) return yield* changed(url);
-    return raw.UitslagPerRegio.map(chartRow);
+    return raw.UitslagPerRegio.map(chartRow).filter((r) => r.code === null || isGemeente(r.code));
   });
   return yield* cached(election, url, fetch);
 });
@@ -216,18 +223,27 @@ export interface CsvGemeente {
 
 const CSV_HEADER = "Gemeente;Code;AmsterdamseCode;Partij;AantalStemmen;AantalZetels";
 
-function addList(lists: Map<string, CsvList>, naam: string, stemmen: number, zetels: number | null): void {
-  const list = lists.get(naam);
-  if (!list) lists.set(naam, { naam, stemmen, zetels });
-  else {
-    // a gemeente in two waterschappen has a list twice
-    list.stemmen += stemmen;
-    if (zetels !== null) list.zetels = (list.zetels ?? 0) + zetels;
+/**
+ * A gemeente in two waterschappen has a list twice, with its votes split over them: `water` adds them. Elsewhere a
+ * second row with the same votes is the same row again.
+ */
+function addList(lists: Map<string, CsvList>, list: CsvList, water: boolean): void {
+  const key = water ? list.naam : `${list.naam}\n${list.stemmen}`;
+  const hit = lists.get(key);
+  if (!hit) lists.set(key, list);
+  else if (water) {
+    hit.stemmen += list.stemmen;
+    if (list.zetels !== null) hit.zetels = (hit.zetels ?? 0) + list.zetels;
   }
 }
 
-/** The per-gemeente CSV as one entry per gemeente, its lists by votes. */
-export function parseCsv(csv: string): CsvGemeente[] {
+/** Codes from 9000 are postal votes (Briefstemmen, NBSB), not a gemeente. */
+export function isGemeente(code: string): boolean {
+  return code < "GM9000";
+}
+
+/** The per-gemeente CSV as one entry per code, its lists by votes. */
+export function parseCsv(csv: string, water = false): CsvGemeente[] {
   const gemeenten = new Map<string, { out: CsvGemeente; lists: Map<string, CsvList> }>();
   const lines = csv.split("\n");
   for (let i = 1; i < lines.length; i++) {
@@ -239,7 +255,7 @@ export function parseCsv(csv: string): CsvGemeente[] {
       hit = { out: { code: `GM${code.slice(1)}`, ams: dutchNumber(ams), naam, lijsten: [] }, lists: new Map() };
       gemeenten.set(code, hit);
     }
-    addList(hit.lists, lijst.trim(), dutchNumber(stemmen) ?? 0, dutchNumber(zetels));
+    addList(hit.lists, { naam: lijst.trim(), stemmen: dutchNumber(stemmen) ?? 0, zetels: dutchNumber(zetels) }, water);
   }
   return [...gemeenten.values()].map(({ out, lists }) => ({ ...out, lijsten: [...lists.values()].sort((a, b) => b.stemmen - a.stemmen) }));
 }
@@ -248,14 +264,33 @@ function withoutSeats(gemeenten: CsvGemeente[]): CsvGemeente[] {
   return gemeenten.map((g) => ({ ...g, lijsten: g.lijsten.map((l) => ({ ...l, zetels: null })) }));
 }
 
-/** Votes per list for every gemeente of an election; [] for the elections the export has none for. */
-export const fetchCsv = Effect.fn("kiesraad.csv")(function* (election: Election): KiesraadFn<CsvGemeente[]> {
+/** Every row of the export; [] for the elections it has none for. */
+const fetchExport = Effect.fn("kiesraad.csv")(function* (election: Election): KiesraadFn<CsvGemeente[]> {
   const up = yield* Upstream;
   const url = `${BASE}/uitslag/verkiezing/${election.code}/gemeenten`;
-  const spec = { ...request(url), acceptBody: (body: string) => body.replace(/^\ufeff/, "").startsWith(CSV_HEADER), acceptBodyMessage: "the CSV export answered something else" };
-  // PS 1999/2003 and TK 2010 repeat the national or provincial seats on every gemeente row
-  const parse = (body: string) => (election.soort === "GR" ? parseCsv(body) : withoutSeats(parseCsv(body)));
-  return yield* cached(election, url, Effect.map(up.text(spec), parse));
+  const live = isUnlisted(election.code);
+  const isExport = (body: string) => body.replace(/^\ufeff/, "").startsWith(CSV_HEADER);
+  const spec = { ...once(url, live), acceptBody: isExport, acceptBodyMessage: "the CSV export answered something else" };
+  const fetch = Effect.gen(function* () {
+    const body = yield* up.text(spec);
+    if (live && body === "") return yield* notThere(election);
+    const all = parseCsv(body, election.soort === "WS");
+    // an empty export of an election with votes is a fault on their side, not an answer to keep
+    if (all.length === 0 && hasExport(election.soort)) return yield* changed(url, "the CSV export has no rows");
+    // PS 1999/2003 and TK 2010 repeat the national or provincial seats on every gemeente row
+    return election.soort === "GR" ? all : withoutSeats(all);
+  });
+  return yield* cached(election, url, fetch);
+});
+
+/** Votes per list for every gemeente of an election. */
+export const fetchCsv = Effect.fn("kiesraad.gemeenteCsv")(function* (election: Election): KiesraadFn<CsvGemeente[]> {
+  return (yield* fetchExport(election)).filter((g) => isGemeente(g.code));
+});
+
+/** The export's rows that are no gemeente. */
+export const fetchPostal = Effect.fn("kiesraad.postalCsv")(function* (election: Election): KiesraadFn<CsvGemeente[]> {
+  return (yield* fetchExport(election)).filter((g) => !isGemeente(g.code));
 });
 
 export interface Kandidaat {

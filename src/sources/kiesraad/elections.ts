@@ -39,6 +39,11 @@ export function hasGemeenten(soort: Soort): boolean {
   return soort !== "EK" && soort !== "ER";
 }
 
+/** The soorten whose per-gemeente export has rows; NR, EK, ER and KC answer a header only. */
+export function hasExport(soort: Soort): boolean {
+  return soort === "TK" || soort === "PS" || soort === "GR" || soort === "EP" || soort === "WS";
+}
+
 /** The elections with a per-polling-station CSV on data.overheid.nl (GR2022 has only OSV XML). */
 const STATION_FILES: ReadonlySet<string> = new Set([
   "TK20100609", "TK20120912", "TK20170315", "TK20210317", "TK20231122", "TK20251029",
@@ -73,6 +78,11 @@ export const ELECTIONS: readonly Election[] = (seed as (string | number | string
   .sort((a, b) => (a.datum < b.datum ? 1 : a.datum > b.datum ? -1 : 0));
 
 const BY_CODE: ReadonlyMap<string, Election> = new Map(ELECTIONS.map((e) => [e.code, e]));
+
+/** Not in the seed, so the site may not have it. */
+export function isUnlisted(code: string): boolean {
+  return !BY_CODE.has(code);
+}
 
 /** What people call an election, without "verkiezing(en)". */
 const WORDS: Record<Soort, readonly string[]> = {

@@ -3,7 +3,7 @@ import { Effect } from "effect";
 import { inputError, ToolInputError, fromPure } from "../../core/errors.ts";
 import { areaOf, areaResult, checkAreaInput, csvPlaces, fromCsv, type AreaResult, type Gebied } from "./area.ts";
 import { fetchCsv, type CsvGemeente, type KiesraadFn } from "./client.ts";
-import { ELECTIONS, SOORT_NAMES, type Election, type Soort } from "./elections.ts";
+import { ELECTIONS, hasExport, SOORT_NAMES, type Election, type Soort } from "./elections.ts";
 import { matchLists } from "./parties.ts";
 import { pickGemeente, statedCode } from "./regions.ts";
 import { CREDIT, listNotes, listRows, type ListOut } from "./shape.ts";
@@ -116,11 +116,8 @@ const fromExports = Effect.fn("kiesraad.trendCsv")(function* (general: readonly 
   return out;
 });
 
-/** The soorten whose export has rows. */
-const WITH_EXPORT: ReadonlySet<Soort> = new Set(["TK", "PS", "GR", "EP", "WS"]);
-
 function gather(elections: readonly Election[], input: TrendInput) {
-  return input.gemeente !== undefined && WITH_EXPORT.has(input.soort) ? fromExports(elections, input) : fromPages(elections, input);
+  return input.gemeente !== undefined && hasExport(input.soort) ? fromExports(elections, input) : fromPages(elections, input);
 }
 
 /** The lists shown for one election: those of the parties asked for, else the biggest. */
@@ -168,7 +165,7 @@ function notes(points: readonly Point[], input: TrendInput, seen: ReadonlySet<st
   const out = first ? listNotes(first, [...seen], national) : [];
   if (input.partijen === undefined) out.push(`The ${TOP_LISTS} biggest lists per election; name partijen for others.`);
   if (missing) out.push("ontbreekt: elections without this gemeente. A former gemeente has its own name and code.");
-  if (input.gemeente !== undefined && WITH_EXPORT.has(input.soort)) out.push("Per gemeente no turnout here: kiesraad_results gives it per election.");
+  if (input.gemeente !== undefined && hasExport(input.soort)) out.push("Per gemeente no turnout here: kiesraad_results gives it per election.");
   return out;
 }
 

@@ -3,7 +3,7 @@ import { Effect } from "effect";
 import { inputError, type ToolInputError, fromPure } from "../../core/errors.ts";
 import { share } from "../../lib/numbers.ts";
 import { chartFinder, reference } from "./area.ts";
-import { fetchChart, fetchCsv, fetchRegion, type ChartRow, type CsvGemeente, type KiesraadFn } from "./client.ts";
+import { fetchChart, fetchCsv, fetchPostal, fetchRegion, type ChartRow, type CsvGemeente, type KiesraadFn } from "./client.ts";
 import { hasGemeenten, pageUrl, resolveElection, SOORT_NAMES, type Resolved } from "./elections.ts";
 import { matchLists } from "./parties.ts";
 import { pickRegion } from "./regions.ts";
@@ -140,6 +140,19 @@ function output(r: Resolved, s: Scope, input: MunicipalitiesInput, rows: (PartyR
   };
 }
 
+/** The postal votes the ranking leaves out. */
+function postalNote(postal: readonly CsvGemeente[], lists: ReadonlySet<string>): string[] {
+  return postal.map((g) => {
+    let total = 0;
+    let own = 0;
+    for (const l of g.lijsten) {
+      total += l.stemmen;
+      if (lists.has(l.naam)) own += l.stemmen;
+    }
+    return `${g.naam} is no gemeente, so not ranked: ${total} votes${lists.size > 0 ? `, ${own} of them for the lists asked for` : ""}.`;
+  });
+}
+
 const partyRanking = Effect.fn("kiesraad.partyRanking")(function* (r: Resolved, s: Scope, input: MunicipalitiesInput) {
   const party = input.partij as string;
   if (s.csv.length === 0) return yield* inputError(`no votes per gemeente for ${r.election.code}`, "Leave partij out for the biggest answer and turnout, or use kiesraad_results per gemeente.");
@@ -147,7 +160,8 @@ const partyRanking = Effect.fn("kiesraad.partyRanking")(function* (r: Resolved, 
   if (found.rows.length === 0) return yield* inputError(`no list "${party}" in ${r.election.code}`, ran(party, found.all));
   const names = [...new Set(found.rows.map((row) => row.lijst))];
   const rows = ranked(found.rows, (row) => row.procent, input.volgorde);
-  const notes = ["procent: share of the gemeente's votes. A gemeente without the list is not ranked.", ...listNotes(r.election, names, false)];
+  const postal = postalNote(yield* fetchPostal(r.election), found.names);
+  const notes = ["procent: share of the gemeente's votes. A gemeente without the list is not ranked.", ...postal, ...listNotes(r.election, names, false)];
   return output(r, s, input, rows, { lijsten: names, zonderLijst: found.without }, notes);
 });
 
@@ -159,5 +173,6 @@ export const municipalities = Effect.fn("kiesraad.municipalities")(function* (in
   const chart = s.chart ?? [];
   const rows = s.csv.length > 0 ? winnerRows(s.csv, chart) : yield* chartOnly(r, chart);
   if (rows.length === 0) return yield* inputError(`no overview per gemeente for ${r.election.code}`, "Use kiesraad_results with gemeente.");
-  return output(r, s, input, ranked(rows, (row) => row.opkomstPct, input.volgorde), {}, ["Sorted on turnout (whole %, as published; null where the election has none)."]);
+  const postal = s.csv.length > 0 ? postalNote(yield* fetchPostal(r.election), new Set()) : [];
+  return output(r, s, input, ranked(rows, (row) => row.opkomstPct, input.volgorde), {}, ["Sorted on turnout (whole %, as published; null where the election has none).", ...postal]);
 });
