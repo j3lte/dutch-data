@@ -106,7 +106,7 @@ The tools find laws by name and subject, not by words inside all law texts. For 
 
 - **Parliamentary history** of a law (wetsvoorstel, moties, debate): `tweede-kamer`.
 - **Case law** applying an artikel; a ruling's `verwijzingen` carry JCI ids you can paste into `wetten_text`: `rechtspraak`.
-- **Other legislation** (local regulations CVDR, treaties, Woo): `overheid-data`.
+- **Other legislation** (local regulations CVDR, treaties): `overheid-data`; Woo documents: `woo`.
 
 ## Direct API fallback
 

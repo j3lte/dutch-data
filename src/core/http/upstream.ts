@@ -55,6 +55,8 @@ export interface RequestSpec {
   throttle?: ThrottleSpec;
   /** Refuse non-public targets (caller-supplied URLs), checked on every redirect hop. */
   publicOnly?: boolean;
+  /** Which redirect targets are followed; another one is refused before it is requested. Default: any http(s). */
+  allowRedirect?: (url: URL) => boolean;
   /** Status codes returned instead of failed (e.g. a 404 the caller handles). */
   allowStatus?: readonly number[];
   /** `json`/`text`/`bytes` refuse bodies larger than this. Default `UpstreamSettings.maxBytes`. */
@@ -233,6 +235,7 @@ function redirectHop(spec: RequestSpec, hop: Hop, status: number, location: stri
   }
   if (next.protocol !== "https:" && next.protocol !== "http:")
     return fail(spec, "refused", `redirect to an unsupported scheme (${next.protocol})`, status);
+  if (spec.allowRedirect && !spec.allowRedirect(next)) return fail(spec, "refused", `redirect to ${next.origin} is not followed`, status);
   const headers = next.origin === new URL(hop.url).origin ? hop.headers : crossOriginHeaders(hop.headers);
   const asGet = status === 303 || ((status === 301 || status === 302) && hop.method === "POST");
   const url = next.toString();

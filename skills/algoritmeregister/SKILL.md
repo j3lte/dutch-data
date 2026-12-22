@@ -41,7 +41,7 @@ Connect the server:
 - Which bodies use an algorithm kind (fraudedetectie, risicoprofiel, chatbot) → `algoritmes_search` with `zoek` and `groepeerOp`
 - How many per organisation type, ministry, policy area, supplier or impact assessment → `algoritmes_search` with `groepeerOp`
 - Purpose, legal basis, impact assessments, data, risks and human oversight of one algorithm → `algoritmes_detail`
-- Not this source: AI or algorithm statistics (CBS) → `cbs-data`; the text of AI laws → `wetten`; Woo-besluiten and other datasets → `overheid-data`
+- Not this source: AI or algorithm statistics (CBS) → `cbs-data`; the text of AI laws → `wetten`; Woo-besluiten → `woo`; other datasets → `overheid-data`
 
 ## Tools
 

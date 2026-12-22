@@ -54,7 +54,8 @@
     ["bekendmakingen", "search", "omgevingsvergunning", "--organisatie", "Utrecht", "--limit", "5"],
     ["raad", "search", "warmtenet", "--organisatie", "Utrecht", "--limit", "5"],
     ["algoritmes", "search", "fraude", "--organisatietype", "gemeente", "--limit", "5"],
-    ["rijksfin", "budget", "2025", "--hoofdstuk", "X", "--top", "5"]
+    ["rijksfin", "budget", "2025", "--hoofdstuk", "X", "--top", "5"],
+    ["woo", "search", "warmtenet", "--organisatie", "gemeente Utrecht", "--limit", "5"]
   ],
   "laws": [
     "Awb",

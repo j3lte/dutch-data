@@ -12,9 +12,9 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Context, Effect, Layer, Result, type Scope } from "effect";
-import { fromPure, inputError, ToolInputError, UpstreamError } from "../../core/errors.ts";
+import { fromPure, inputError, isTooLarge, ToolInputError } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
-import { PdfText, type PdfResult } from "../../core/pdf-text.ts";
+import { NoPdfTextError, PdfText, type PdfResult } from "../../core/pdf-text.ts";
 import { SOURCE_ID, type TkError } from "./odata.ts";
 import { xmlToText } from "../../lib/xml-text.ts";
 import { readZipEntry, ZipError } from "./zip.ts";
@@ -31,30 +31,6 @@ export function fileKind(contentType: string): FileKind {
   if (contentType.includes("wordprocessingml")) return "docx";
   if (contentType.includes("msword")) return "doc";
   return null;
-}
-
-/**
- * No text from a PDF: no reader could run, or the PDF is a scan without a text layer. The message carries the URL
- * so the user can open the file; tk_text answers with it instead of failing.
- */
-export class NoPdfTextError extends ToolInputError {
-  readonly url: string;
-  /** "no-text": the file itself has no text layer (stable, may be remembered); "no-reader": this install cannot read PDFs. */
-  readonly reason: "no-reader" | "no-text";
-  constructor(url: string, reason: "no-reader" | "no-text" = "no-reader") {
-    const [message, hint] = noPdfTextMessage(url, reason);
-    super({ message, hint });
-    this.url = url;
-    this.reason = reason;
-  }
-}
-
-function noPdfTextMessage(url: string, reason: "no-reader" | "no-text"): [string, string] {
-  if (reason === "no-text") return ["This PDF has no text layer (probably a scan), so there is no text to read.", `Open the PDF: ${url}`];
-  return [
-    "Reading PDF text failed: `pdftotext` (poppler) is not installed and the built-in PDF reader (dist/pdf.js) is missing.",
-    `Reinstall dutch-data, or install poppler (macOS: brew install poppler; Debian/Ubuntu: apt install poppler-utils; Windows: scoop install poppler), or open the PDF: ${url}`,
-  ];
 }
 
 function pdfResult(text: string, url: string): Effect.Effect<PdfResult, ToolInputError> {
@@ -196,10 +172,6 @@ export const pdfTextLayer: Layer.Layer<PdfText> = makePdfTextLayer();
 
 function tooLarge(url: string, bytes: number): ToolInputError {
   return inputError(`file is too large to read here (${Math.round(bytes / 1048576)} MB or more)`, `Open it directly: ${url}`);
-}
-
-function isTooLarge(e: unknown): boolean {
-  return e instanceof UpstreamError && e.reason === "refused" && e.message.startsWith("response too large");
 }
 
 /** Binary body, streamed (shared size cap + stats) so a file without a content-length can't exceed MAX_FILE_BYTES. */

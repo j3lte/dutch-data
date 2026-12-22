@@ -106,9 +106,12 @@ CKAN at `https://onderwijsdata.duo.nl/api/3/action/package_search?q=…` (same A
 - `/api/entities/<entityId>` → `title, organization, date, markdownText, pdfUrl, sourceUrl, meetingId`.
 
 ## Woo-publicaties (open.overheid.nl) ✅
-`https://open.overheid.nl/overheid/openbaarmakingen/api/v0/zoek?q=stikstof&start=0` → `{totaal, resultaten[20], filters}`;
-fixed page size 20 (`rows` is ignored), `start` = 0-based offset. `resultaten[].document`: `titel, publisher, aanbieder,
-openbaarmakingsdatum, pid` (pid = document page; no summary field). `filters`: documentsoort, informatiecategorie, organisatie, thema.
+Covered by the `woo_*` tools (skill `woo`: `woo_search`, `woo_document`); use these patterns only for what they lack. No key, CC0.
+- `https://open.overheid.nl/overheid/openbaarmakingen/api/v0/zoek?zoektekst=stikstof&aantalResultaten=10&start=0` → `{totaal, resultaten[], filters}`;
+  `aantalResultaten` 10, 20 or 50, `start` = 0-based offset. An unknown parameter (`q`) is ignored.
+- Filters `organisatie`, `informatiecategorie`, `documentsoort`, `thema` take the exact value from `filters`; encode a comma
+  twice (`%252C`). `publicatiedatumVan`/`Tot` are dd-mm-yyyy; `sort=publicatiedatum` is newest first.
+- `/zoek/<id>` → one record with `versies[].bestanden[]`; `/documenten/<id>` → its PDF (`oep-…` records: an HTML page, take the file url of the record).
 
 ## TenderNed (aanbestedingen) ✅
 Covered by the `tenderned_*` tools (skill `tenderned`); use these patterns only for what they lack. Experimental, undocumented API.

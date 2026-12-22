@@ -97,50 +97,6 @@ export const ORGANISATION_TYPES: readonly string[] = [
 export const REGIONAL_TYPES: ReadonlySet<string> = new Set(["omgevingsdienst", "ggdregio", "ggd", "regionaal_samenwerkingsverband", "regionaal_samenwerkingsorgaan"]);
 export const REGIONAL = "veiligheidsregio";
 
-/**
- * Abbreviations people use → the register's name (as `words` normalises it), for bodies whose registered name does not
- * hold the abbreviation. "acm" would otherwise find nothing, and "ocw" the Inspectie van het Onderwijs (OCW).
- */
-export const ABBREVIATIONS: ReadonlyMap<string, string> = new Map(Object.entries({
-  uwv: "uitvoeringsinstituut werknemersverzekeringen",
-  svb: "sociale verzekeringsbank",
-  duo: "dienst uitvoering onderwijs",
-  rvo: "rijksdienst voor ondernemend nederland",
-  rvig: "rijksdienst voor identiteitsgegevens",
-  rvb: "rijksvastgoedbedrijf",
-  rws: "rijkswaterstaat",
-  acm: "autoriteit consument en markt",
-  ap: "autoriteit persoonsgegevens",
-  cbs: "centraal bureau voor de statistiek",
-  cbr: "centraal bureau rijvaardigheidsbewijzen",
-  cjib: "centraal justitieel incassobureau",
-  coa: "centraal orgaan opvang asielzoekers",
-  dji: "dienst justitiele inrichtingen",
-  dnb: "de nederlandsche bank",
-  knmi: "koninklijk nederlands meteorologisch instituut",
-  kvk: "kamer van koophandel",
-  ncsc: "nationaal cyber security centrum",
-  nfi: "nederlands forensisch instituut",
-  nipv: "nederlands instituut publieke veiligheid",
-  rivm: "rijksinstituut voor volksgezondheid en milieu",
-  igj: "inspectie gezondheidszorg en jeugd",
-  az: "ministerie van algemene zaken",
-  bz: "ministerie van buitenlandse zaken",
-  bzk: "ministerie van binnenlandse zaken en koninkrijksrelaties",
-  ez: "ministerie van economische zaken en klimaat",
-  ezk: "ministerie van economische zaken en klimaat",
-  ienw: "ministerie van infrastructuur en waterstaat",
-  "i w": "ministerie van infrastructuur en waterstaat",
-  jenv: "ministerie van justitie en veiligheid",
-  "j v": "ministerie van justitie en veiligheid",
-  lnv: "ministerie van landbouw natuur en voedselkwaliteit",
-  lvvn: "ministerie van landbouw natuur en voedselkwaliteit",
-  ocw: "ministerie van onderwijs cultuur en wetenschap",
-  szw: "ministerie van sociale zaken en werkgelegenheid",
-  vro: "ministerie van volkshuisvesting en ruimtelijke ordening",
-  vws: "ministerie van volksgezondheid welzijn en sport",
-}));
-
 /** The grouping dimensions of the search tool → the facet each reads. */
 export const GROUPS = {
   organisatietype: "organisationtype",

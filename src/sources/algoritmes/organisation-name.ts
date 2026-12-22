@@ -4,10 +4,10 @@
  * registered something, and a name can also simply be spelled differently there.
  */
 import { inputError } from "../../core/errors.ts";
+import { WATER_BOARD_PREFIXES, bareName, expandAbbreviation, firstOf, placeVariants, sharingAWord } from "../../lib/org-name.ts";
 import { pickByPrefix, words } from "../../lib/prefix-pick.ts";
-import { placeAlias } from "../../lib/text.ts";
 import { MINISTRIES } from "./constants.ts";
-import { MAX_CANDIDATES, bareName, expand, ministryName, typeKey } from "./filters.ts";
+import { MAX_CANDIDATES, ministryName, typeKey } from "./filters.ts";
 
 /** A facet row of the organisation list. */
 export interface OrgRow {
@@ -29,12 +29,11 @@ export function orgId(s: string): string | undefined {
 }
 
 const DEFAULT_PREFIXES = ["gemeente", "provincie"] as const;
-const WATER = ["waterschap", "hoogheemraadschap", "wetterskip"] as const;
 /** The name prefixes an organisatietype (as typed) stands for. */
 const STEER: Readonly<Record<string, readonly string[]>> = {
   gemeente: ["gemeente"],
   provincie: ["provincie"],
-  waterschap: WATER,
+  waterschap: WATER_BOARD_PREFIXES,
   ministerie: ["ministerie van"],
   veiligheidsregio: ["veiligheidsregio", "omgevingsdienst", "ggd"],
   omgevingsdienst: ["omgevingsdienst"],
@@ -42,16 +41,6 @@ const STEER: Readonly<Record<string, readonly string[]>> = {
   ggd: ["ggd"],
   inspectie: ["inspectie"],
 };
-
-/** The register writes "Den Haag" where `placeAlias` goes to the official 's-Gravenhage. */
-const REGISTER_PLACE: Readonly<Record<string, string>> = { "s gravenhage": "den haag", "the hague": "den haag" };
-const KIND = /^(gemeente|provincie) (.+)$/;
-const WATER_KIND = /^(?:waterschap|hoogheemraadschap|wetterskip) (.+)$/;
-
-function placeNames(place: string): string[] {
-  const alias = placeAlias(place);
-  return [REGISTER_PLACE[place], alias === undefined ? undefined : words(alias)].filter((x) => x !== undefined);
-}
 
 /** A ministry under its present or former name → the name the register uses. */
 function ministryLabels(q: string): string[] {
@@ -62,18 +51,10 @@ function ministryLabels(q: string): string[] {
 /** The names a person may mean, as `words`: as typed, then under other names of the same place, water board or ministry. */
 export function nameVariants(name: string): string[] {
   const typed = bareName(name);
-  const full = expand(typed);
+  const full = expandAbbreviation(typed);
   if (full !== undefined) return [full];
-  const [, kind, place] = KIND.exec(typed) ?? [];
-  const water = WATER_KIND.exec(typed)?.[1];
-  const variants = [
-    words(name), // the register itself has names with an addition in brackets
-    typed,
-    ...placeNames(typed),
-    ...(kind === undefined || place === undefined ? [] : placeNames(place).map((p) => `${kind} ${p}`)),
-    ...(water === undefined ? [] : WATER.map((w) => `${w} ${water}`)),
-    ...ministryLabels(typed),
-  ];
+  // the register itself has names with an addition in brackets: the name as typed comes first
+  const variants = [words(name), typed, ...placeVariants(typed), ...ministryLabels(typed)];
   return [...new Set(variants)].filter((q) => q !== "");
 }
 
@@ -98,29 +79,12 @@ function single(name: string, hits: readonly OrgRow[]): OrgRow {
   throw inputError(`organisatie "${name}" matches ${hits.length} organisations`, `Use the exact name or an id: ${top.map(label).join("; ")}.`);
 }
 
-/** The result of the first variant that has one. */
-function firstOf<T>(variants: readonly string[], find: (q: string) => T | undefined): T | undefined {
-  for (const q of variants) {
-    const hit = find(q);
-    if (hit !== undefined) return hit;
-  }
-  return undefined;
-}
-
 function some(rows: OrgRow[]): OrgRow[] | undefined {
   return rows.length ? rows : undefined;
 }
 
-/** Words that say what kind of body it is, not which one: useless for "did you mean". */
-const GENERIC = new Set(["gemeente", "gemeenten", "provincie", "ministerie", "waterschap", "hoogheemraadschap", "dienst", "stichting", "organisatie", "regeling", "gemeenschappelijke", "nederland", "nederlandse", "nationaal", "centraal", "bureau", "instituut", "autoriteit", "inspectie", "veiligheidsregio", "omgevingsdienst", "regio", "regionale", "voor", "zaken"]);
-
 function nearby(variants: readonly string[], rows: readonly OrgRow[]): string[] {
-  const need = new Set(variants.flatMap((q) => q.split(" ")).filter((w) => w.length >= 4 && !GENERIC.has(w)));
-  return rows
-    .filter((r) => words(r.label).split(" ").some((w) => need.has(w)))
-    .sort(byCount)
-    .slice(0, 5)
-    .map(label);
+  return sharingAWord(variants, rows, (r) => r.label).sort(byCount).slice(0, 5).map(label);
 }
 
 /**

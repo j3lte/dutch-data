@@ -7,9 +7,10 @@ import type { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { boundJson, textWindow, type Cut } from "../../lib/output.ts";
+import { findPassages, queryWords } from "../../lib/passages.ts";
 import { fetchEntity, type RaadError } from "./client.ts";
 import { shapeEntity, type AgendaItem, type Meta, type Shaped } from "./entity.ts";
-import { clock, findPassages, hasAll, queryWords, segmentWindow } from "./find.ts";
+import { clock, hasAll, segmentWindow } from "./find.ts";
 import { BRON } from "./notes.ts";
 
 type Obj = Record<string, unknown>;

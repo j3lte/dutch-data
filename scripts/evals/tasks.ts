@@ -27,7 +27,7 @@ export interface TaskCase {
   checkValues?: ValueSpec[];
 }
 
-const TASK_ID = /^task-(cbs|politie|tk|rs|wet|rws|ndw|knmi|tn|rf|ovh|mix)-\d{2}$/;
+const TASK_ID = /^task-(cbs|politie|tk|rs|wet|rws|ndw|knmi|tn|rf|woo|ovh|mix)-\d{2}$/;
 const REQUIRED = ["id", "vraag", "skills", "expect", "check"];
 const EXPECT_KEYS = ["ids", "values", "tools", "follow"];
 const PRIVATE = /\/Users\/|session_|[^\s@]+@[^\s@]+\.[^\s@]+/;

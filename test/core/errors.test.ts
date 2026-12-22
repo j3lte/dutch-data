@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Cause, Effect, Exit } from "effect";
-import { ConfigError, SourceUnavailable, ToolInputError, ToolTimeout, UpstreamError, clientMessage, fromPure, isCounted, isFallbackEligible, type UpstreamReason } from "../../src/core/errors.ts";
+import { ConfigError, SourceUnavailable, ToolInputError, ToolTimeout, UpstreamError, clientMessage, fromPure, isCounted, isFallbackEligible, isTooLarge, type UpstreamReason } from "../../src/core/errors.ts";
 
 const now = 1_000_000;
 const msg = (e: unknown) => clientMessage(Cause.fail(e), now);
@@ -63,5 +63,15 @@ describe("fromPure", () => {
   test("anything else thrown is a defect", async () => {
     const exit = await Effect.runPromiseExit(fromPure(() => { throw new TypeError("bug"); }));
     expect(Exit.isFailure(exit) && Cause.hasDies(exit.cause)).toBe(true);
+  });
+});
+
+describe("isTooLarge", () => {
+  const err = (reason: "refused" | "network", message: string) => new UpstreamError({ source: "x", status: 0, message, reason });
+  test("only Upstream's refusal of an oversized body", () => {
+    expect(isTooLarge(err("refused", "response too large (over 64 MB)"))).toBe(true);
+    expect(isTooLarge(err("refused", "not a valid URL"))).toBe(false);
+    expect(isTooLarge(err("network", "response too large"))).toBe(false);
+    expect(isTooLarge(new Error("response too large"))).toBe(false);
   });
 });

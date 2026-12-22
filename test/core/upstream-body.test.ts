@@ -145,6 +145,25 @@ describe("Upstream redirects", () => {
   });
 });
 
+describe("Upstream allowRedirect", () => {
+  const spec = { source: "t", url: "https://example.org/x", allowRedirect: (u: URL) => u.hostname === "example.org" };
+  const to = (location: string) => (u: URL) => (u.pathname === "/x" ? new Response(null, { status: 302, headers: { location } }) : json({}));
+
+  test("a hop the caller refuses is not requested; refused, so neither retried nor counted", async () => {
+    const exit = await runTestExit(status(spec), { route: to("https://other.example/y") });
+    const err = failure(exit);
+    expect(err).toMatchObject({ reason: "refused", status: 302 });
+    expect(err.message).toContain("other.example");
+    expect(isCounted(err)).toBe(false);
+    expect(calls()).toBe(1);
+  });
+
+  test("an accepted hop is followed", async () => {
+    expect(await runTest(status(spec), { route: to("/y") })).toBe(200);
+    expect(calls()).toBe(2);
+  });
+});
+
 describe("Upstream publicOnly", () => {
   test("a non-public first hop is refused without a call", async () => {
     const exit = await runTestExit(status({ source: "t", url: "http://127.0.0.1/admin", publicOnly: true }), { route: () => json({}) });
