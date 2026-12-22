@@ -122,6 +122,13 @@ describe("numbered lists that stand alone", () => {
     expect(winners(await call({ verkiezing: "TK1929", grootste: "Samen 1" }, route))).toEqual([["Cc", "Samen 1"]]);
   });
 
+  test("nameless lists with their ballot number are not one party", async () => {
+    const blank = exported({ Aa: [["CDA", 50], ["Blanco lijst 8", 30], ["Blanco lijst 9", 25]], Bb: [["CDA", 5], ["Blanco lijst 8", 10]] });
+    const out = await call({ verkiezing: "GR2018" }, blank);
+    expect(winners(out)).toEqual([["Aa", "CDA"], ["Bb", "Blanco lijst 8"]]);
+    expect(notes(out)).not.toContain("numbered lists");
+  });
+
   test("one note per party with all its numbers", async () => {
     const all = (await call({ verkiezing: "TK1929" }, route)).toelichting.filter((n: string) => n.includes("numbered lists"));
     expect(all).toContain('"Vrijheidsbond 1", "Vrijheidsbond 2", "Vrijheidsbond 3" are numbered lists of one party: added as "Vrijheidsbond".');
