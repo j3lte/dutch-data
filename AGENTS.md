@@ -165,6 +165,8 @@ commit specs or plans, and never put them in `docs/`, which holds user-facing do
   `SourceUnavailable` (open cutoff); the runner adds `ToolTimeout`. The runner turns them into `isError: true`
   results with their client message. Anything else is a defect: the client gets "Internal error while running the
   tool.", the log gets the cause. Never leak stack traces to clients, never let `unknown` errors reach the MCP layer.
+- **TLS verification is never switched off.** A server that omits an intermediate gets it through
+  `RequestSpec.intermediates`, for its own host only (`src/sources/kiesraad/ca.ts`).
 - **Secrets**: API keys come from env via `src/core/config.ts` only. Never log tokens, keys or request bodies.
 - **Versions**: `package.json`, `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` always match.
   Never bump them by hand: every user-facing change adds a changeset (`bun run changeset`), and the release

@@ -26,7 +26,8 @@
 import type { LookupAddress } from "node:dns";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
-import { checkServerIdentity, type PeerCertificate } from "node:tls";
+import * as tls from "node:tls";
+import type { PeerCertificate } from "node:tls";
 import { Context, Effect } from "effect";
 import { UpstreamError } from "../errors.ts";
 const BLOCKED_HOST = /(^|\.)(localhost|local|internal|home\.arpa)$/i;
@@ -319,22 +320,49 @@ function agentClass(): AgentClass | undefined {
   return undefined;
 }
 
-function makeDispatcher(Agent: AgentClass, resolve: HostResolver): object | undefined {
+function makeDispatcher(Agent: AgentClass, connect: Record<string, unknown>): object | undefined {
   try {
-    const d = new Agent({ connect: { lookup: checkedLookup(resolve) } });
+    const d = new Agent({ connect });
     return typeof d.dispatch === "function" ? d : undefined;
   } catch {
     return undefined;
   }
 }
 
+/** Node's fetch creates its global dispatcher on first use; a data: URL wakes it without any network. */
+const wakeDispatcher = Effect.suspend(() =>
+  agentClass() ? Effect.void : Effect.promise(() => globalThis.fetch("data:,").then((r) => r.arrayBuffer(), () => undefined).catch(() => undefined)),
+);
+
 /** The pinning this runtime supports, for requests resolved with `resolve`. Build once and keep it (Upstream does). */
 export const detectPinning = Effect.fn("core.detectPinning")(function* (resolve: HostResolver): Effect.fn.Return<Pinning> {
-  // Node's fetch creates its global dispatcher on first use; a data: URL wakes it without any network
-  if (!agentClass()) yield* Effect.promise(() => globalThis.fetch("data:,").then((r) => r.arrayBuffer(), () => undefined).catch(() => undefined));
+  yield* wakeDispatcher;
   const Agent = agentClass();
-  const dispatcher = Agent && makeDispatcher(Agent, resolve);
+  const dispatcher = Agent && makeDispatcher(Agent, { lookup: checkedLookup(resolve) });
   return dispatcher ? { _tag: "dispatcher", dispatcher } : { _tag: "address" };
+});
+
+/**
+ * What the runtime trusts by default, NODE_EXTRA_CA_CERTS and the system store (when asked for) included: a `ca`
+ * option replaces that list. Older runtimes (Bun 1.2.0) lack `getCACertificates`, so no named import.
+ */
+function trustedRoots(): readonly string[] {
+  const get = (tls as { getCACertificates?: (type: "default") => string[] }).getCACertificates;
+  return get ? get("default") : tls.rootCertificates;
+}
+
+/**
+ * Fetch options that complete the chain of a server that sends its own certificate only: the runtime's roots plus the
+ * intermediates it leaves out. Verification stays as strict (the intermediate must chain to a root). `tls` is Bun's
+ * option, `dispatcher` Node's; each runtime ignores the other. Behind NODE_USE_ENV_PROXY a proxied connection does
+ * not get them.
+ */
+export const completingChain = Effect.fn("core.completingChain")(function* (intermediates: readonly string[]): Effect.fn.Return<Record<string, unknown>> {
+  const ca = [...trustedRoots(), ...intermediates];
+  yield* wakeDispatcher;
+  const Agent = agentClass();
+  const dispatcher = Agent && makeDispatcher(Agent, { ca });
+  return { tls: { ca }, ...(dispatcher ? { dispatcher } : {}) };
 });
 
 /** What actually goes on the wire for a checked hop: URL, headers and extra fetch options. */
@@ -351,7 +379,7 @@ function preferred(addrs: readonly LookupAddress[]): LookupAddress | undefined {
 
 /** Bun's `tls` fetch option: SNI and the certificate check for the host name, not the address connected to. */
 function tlsFor(host: string): Record<string, unknown> {
-  return { serverName: host, checkServerIdentity: (_address: string, cert: PeerCertificate) => checkServerIdentity(host, cert) };
+  return { serverName: host, checkServerIdentity: (_address: string, cert: PeerCertificate) => tls.checkServerIdentity(host, cert) };
 }
 
 /** The request for `target` sent so that it reaches only a checked address. */
