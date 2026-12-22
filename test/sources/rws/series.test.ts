@@ -113,3 +113,10 @@ describe("shapeSeries: a direction", () => {
     expect(s.punten[0]).toMatchObject({ gem: null });
   });
 });
+
+describe("the period limit counts calendar days", () => {
+  test("93 days over the autumn clock change pass, 94 do not", () => {
+    expect(seriesPeriod("meting", "2025-08-01", "2025-11-02", NOW).tot).toBe("2025-11-02T00:00:00.000+01:00");
+    expect(thrown(() => seriesPeriod("meting", "2025-08-01", "2025-11-03", NOW)).hint).toContain("93 days");
+  });
+});

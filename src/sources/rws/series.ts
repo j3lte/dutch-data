@@ -5,6 +5,7 @@
  */
 import { inputError } from "../../core/errors.ts";
 import { addDays, amsterdamIso, isDay, localMs } from "../../lib/dates.ts";
+import { wallMs } from "../shared/wall.ts";
 
 export type Soort = "meting" | "verwachting" | "astronomisch";
 
@@ -55,7 +56,7 @@ function bounds(soort: Soort, van: string | undefined, tot: string | undefined, 
 export function seriesBounds(soort: Soort, van: string | undefined, tot: string | undefined, now: Date, maxDays = MAX_SPAN_DAYS): [number, number] {
   const [a, b] = bounds(soort, van, tot, now);
   if (a >= b) throw inputError("van is not before tot", "Give van earlier than tot.");
-  if (b - a > maxDays * 24 * HOUR_MS) {
+  if (wallMs(b) - wallMs(a) > maxDays * 24 * HOUR_MS) {
     const hint = maxDays === MAX_SPAN_DAYS ? `At most ${MAX_SPAN_DAYS} days per call: split it, or use samenvatting (up to 366 days).` : `At most ${maxDays} days per call: split it.`;
     throw inputError("period too long", hint);
   }

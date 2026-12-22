@@ -4,6 +4,7 @@
  */
 import { inputError, type ToolInputError } from "../../core/errors.ts";
 import { addDays, dayAt, isDay, localMs } from "../../lib/dates.ts";
+import { wallMs } from "../shared/wall.ts";
 
 export const HOUR_MS = 3_600_000;
 export const DAY_MS = 86_400_000;
@@ -34,7 +35,7 @@ export function periodMs(van: string | undefined, tot: string | undefined, now: 
   const [a, b] = resolveBounds(van, tot, now);
   if (a > now) throw future(van);
   if (a >= b) throw inputError("tot is not after van", "Give van earlier than tot.");
-  if (b - a > maxDays * DAY_MS) throw inputError(`period too long: at most ${maxDays} days per call`, `Split it, or use samenvatting. Validated history: https://data.rivm.nl/data/luchtmeetnet/`);
+  if (wallMs(b) - wallMs(a) > maxDays * DAY_MS) throw inputError(`period too long: at most ${maxDays} days per call`, `Split it, or use samenvatting. Validated history: https://data.rivm.nl/data/luchtmeetnet/`);
   return [a, b];
 }
 

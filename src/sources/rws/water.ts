@@ -8,6 +8,7 @@ import { amsterdamFormatter, amsterdamIso } from "../../lib/dates.ts";
 import { resolveLocation, type RwsLocation, type Wanted } from "./catalog.ts";
 import { catalog, ddapiQuery } from "./ddapi.ts";
 import { compactSeries, type CompactSeries, type Distinguishing, hasData, type PlainSeries, plainSeries, tellApart } from "./compact.ts";
+import { wallMs } from "../shared/wall.ts";
 import { ddapiFailure, latestRows } from "./observations.ts";
 import { ddapiTime, DIRECTION_NOTE, isDirection, type Quarter, quarterChunks, seriesBounds, shapeSeries, type Soort } from "./series.ts";
 import { addChunk, coverageNotes, finishSummary, MAX_SUMMARY_DAYS, newSummary, type Thresholds } from "./summary.ts";
@@ -199,11 +200,6 @@ function isSummary(i: SeriesInput): boolean {
 function reachable(quarters: Quarter[], soort: Soort, nowMs: number): Quarter[] {
   const now = Math.floor(nowMs / STEP_MS) * STEP_MS;
   return soort === "meting" ? quarters.filter((q) => q.from < now) : quarters;
-}
-
-/** Local wall-clock time as if it were UTC: differences count calendar days, so a DST change does not move the 31-day limit. */
-function wallMs(ms: number): number {
-  return Date.parse(`${amsterdamIso(ms).slice(0, 19)}Z`);
 }
 
 /** The answers a plain series is made of: the exact period, or quarters for a period over 31 days. */
