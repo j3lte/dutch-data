@@ -164,3 +164,21 @@ describe("without Part 3 and without a queryables document", () => {
     expect(items().filter((u) => u.searchParams.has("n"))).toHaveLength(1);
   });
 });
+
+describe("a collection too large to keep", () => {
+  test("calls in flight together share one download; a later one downloads again", async () => {
+    const big = route(["a", "b"], "x".repeat(2_100_000));
+    const out = await runTest(
+      Effect.gen(function* () {
+        const together = yield* Effect.all([ogc(URL_C, spec({ group: ["naam"] })), ogc(URL_C, spec({ order: { veld: "naam", desc: true } }))], { concurrency: 2 });
+        const inFlight = items().length;
+        yield* ogc(URL_C, spec({ group: ["naam"] }));
+        return { together, inFlight, after: items().length };
+      }),
+      { route: big },
+    );
+    expect(out.together.map((r) => r.rijen.length)).toEqual([2, 2]);
+    expect(out.inFlight).toBe(1);
+    expect(out.after).toBe(2);
+  });
+});

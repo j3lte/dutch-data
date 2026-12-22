@@ -197,6 +197,8 @@ interface Plan {
   cap: number;
   /** numberMatched answers a count when every filter ran on the server. */
   countOnly: boolean;
+  /** No geometry asked: it is dropped page by page. */
+  strip: boolean;
 }
 
 /** What paging fetched. */
@@ -255,6 +257,7 @@ function plan(s: Spec, caps: Caps, want: number): Plan {
     // re-checked rows may fail, so keep paging (up to the scan cap) until enough of them pass
     cap: scan || check ? MAX_SCAN : want,
     countOnly: Boolean(s.count) && !local.length && !s.group && !aggregateOnly(s),
+    strip: !s.geo,
   };
 }
 
@@ -270,11 +273,11 @@ function itemsUrl(col: { base: string; id: string }, s: Spec, caps: Caps, p: Pla
 }
 
 /** Add one page; returns its feature count. */
-function addPage(st: Paged, j: FeaturePage, check: Plan["check"]): number {
+function addPage(st: Paged, j: FeaturePage, { check, strip }: Plan): number {
   st.matched ??= j.numberMatched;
   const page = j.features ?? [];
   for (const f of page) {
-    st.feats.push(f);
+    st.feats.push(strip ? { id: f.id, properties: f.properties } : f);
     if (!check) continue;
     if (check(featureRow(f))) st.passed++;
     else st.dropped = true;
@@ -325,7 +328,7 @@ const fetchPages = Effect.fn("overheid.fetchPages")(function* (first: string, p:
     // `next` comes from the server's response: fetched public-only like every other URL here
     const j: FeaturePage = yield* getJson<FeaturePage>(next, { timeoutMs: TIMEOUT_MS });
     // the re-check throws on an unknown field (an input error)
-    const n = yield* fromPure(() => addPage(st, j, p.check));
+    const n = yield* fromPure(() => addPage(st, j, p));
     if (pageDone(st, n, p)) break;
     next = nextPage(j, st, p, seen);
     if (!next) st.complete = !st.looped;
@@ -355,41 +358,31 @@ function ignoredNote(st: Paged, p: Plan): string | undefined {
   );
 }
 
+/** What is kept of a scan, as JSON text: the features without geometry. */
 interface Snapshot {
-  /** Features without geometry; null when they were too many to keep. */
-  feats: Row[] | null;
+  feats: Row[];
   complete: boolean;
   looped: boolean;
 }
 
-function withoutGeometry(features: readonly Row[]): Row[] {
-  return features.map((f) => ({ id: f.id, properties: f.properties }));
+function fits(json: unknown): boolean {
+  return typeof json === "string" && json.length <= MAX_KEPT_CHARS;
 }
 
 /** Every filter runs here, on every feature of the collection (up to the scan cap). */
 function wholePlan(s: Spec, p: Plan): Plan {
-  return { server: [], local: s.filters, verify: [], check: undefined, scan: true, want: p.want, cap: MAX_SCAN, countOnly: false };
-}
-
-function snapshot(st: Paged): Snapshot {
-  return { feats: withoutGeometry(st.feats), complete: st.complete, looped: st.looped };
+  return { server: [], local: s.filters, verify: [], check: undefined, scan: true, want: p.want, cap: MAX_SCAN, countOnly: false, strip: true };
 }
 
 /** The query answered from the collection's attribute rows, kept under the collection URL (with the bbox, if any). */
 const fromRows = Effect.fn("overheid.ogcFromRows")(function* (col: { base: string; id: string }, s: Spec, caps: Caps, asked: Plan): Effect.fn.Return<Result, ToolFailure, Upstream | Cache> {
   const p = wholePlan(s, asked);
   const url = itemsUrl(col, s, caps, p);
-  const fetch = Effect.map(fetchPages(url, p), snapshot);
-  // what this call fetched, for when it is too large to keep
-  let fresh: Snapshot | undefined;
-  const marked = Effect.map(fetch, (snap) => {
-    fresh = snap;
-    return JSON.stringify(snap.feats).length > MAX_KEPT_CHARS ? { ...snap, feats: null } : snap;
-  });
-  const kept = yield* cachedFor("ogc-rows", url, ROWS_TTL, marked);
-  // the marker of a too large collection (stored earlier): fetch again
-  const snap = fresh ?? (kept.feats ? kept : yield* fetch);
-  const feats = snap.feats ?? [];
+  // stringified once, here: the cache stores a string as it is
+  const fetch = Effect.map(fetchPages(url, p), (st) => JSON.stringify({ feats: st.feats, complete: st.complete, looped: st.looped } satisfies Snapshot));
+  // too large to keep: not stored, but calls in flight together still share the one download
+  const snap = JSON.parse(yield* cachedFor("ogc-rows", url, ROWS_TTL, fetch, undefined, fits)) as Snapshot;
+  const feats = snap.feats;
   const capped = !snap.complete && feats.length >= MAX_SCAN;
   const f: Fetched = { request: url, feats, laag: col.id, velden: caps.queryables, complete: snap.complete, capped, looped: snap.looped };
   return yield* fromPure(() => finish(f, s, p.local));
