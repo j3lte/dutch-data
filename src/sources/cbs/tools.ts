@@ -238,7 +238,7 @@ const queryTool = defineTool({
   name: "cbs_query",
   title: "Query any CBS table",
   description:
-    "Fetch a slice of any CBS table (call cbs_table_info first). Unset dimensions take their total code and time the latest period: " +
+    "Fetch a slice of any CBS table (call cbs_table_info first). Unset dimensions take their total code and time the latest period (the last whole year where there is one; `let` says if newer months exist): " +
     "read `vast`. A column per measure. One measure over several periods " +
     "adds vorige_periode, vorige_waarde, verschil, verschil_pct per series; compareTo ranks regions on the change between two periods. " +
     "Rows mix hierarchy levels: never sum all. null = unknown, not 0.",

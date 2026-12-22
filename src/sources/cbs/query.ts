@@ -12,7 +12,7 @@ import { and, lit, qs, type RawRow } from "../../lib/odata.ts";
 import { V3_CAP, v3Fetch } from "./v3.ts";
 import { CBS, SOURCE_ID, V4_PAGE, v4All, v4Parallel, type CbsError } from "./http.ts";
 import { getCodes, getMeta, gewijzigdOf, loadedCodes, v4Base, type MetaError, type MetaServices } from "./meta.ts";
-import { defaultCode, isTime, pad, resolveMeasures, resolveSel } from "./select.ts";
+import { defaultCode, isTime, newerThanLatest, pad, resolveMeasures, resolveSel } from "./select.ts";
 import type { Cell, CodeList, Column, Dim, Loaded, Measure, Meta, Query, Result, Row, Sel } from "./types.ts";
 import { rankOn } from "./util.ts";
 
@@ -507,7 +507,8 @@ function toResult(q: Query, p: Planned, fixed: Record<string, string>, kept: { r
   };
   if (time) result.voorlopig = provisional(q.sel[time.id] ?? {}, codeList(p.cls, time.id));
   if (kept.dropped) result.legeRijenWeggelaten = kept.dropped;
-  if (meta.note) result.let = meta.note;
+  const lets = [meta.note, q.newer].filter(Boolean);
+  if (lets.length) result.let = lets.join("; ");
   return result;
 }
 
@@ -647,8 +648,19 @@ export const buildQuery = Effect.fn("cbs.buildQuery")(function* (table: string, 
   }
   const q: Query = { meta, sel, measures: ms, cls };
   if (o.top) q.top = { n: o.top, desc: !o.asc };
+  const newer = unsaidNewer(meta, cls, lower);
+  if (newer) q.newer = newer;
   return q;
 });
+
+const PLAIN_LATEST = /^\s*(laatste|latest|last)?\s*$/i;
+
+/** What is newer than the period the default (or a plain "laatste") picked. */
+function unsaidNewer(meta: Meta, cls: Record<string, CodeList>, lower: ReadonlyMap<string, string>): string | undefined {
+  const time = meta.dims.find(isTime);
+  if (!time || !PLAIN_LATEST.test(lower.get(time.id.toLowerCase()) ?? "")) return undefined;
+  return newerThanLatest(codeList(cls, time.id).codes);
+}
 
 /** One dimension's selection: the user's string, else its default code (total / latest period). */
 function dimSel(meta: Meta, d: Dim, cl: CodeList, v: string | undefined): Sel {

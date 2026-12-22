@@ -120,6 +120,8 @@ export interface Query {
   measures: Measure[];
   /** Server-side ranking (v4) on the single measure. */
   top?: { n: number; desc: boolean };
+  /** Set when time took its default and newer months or quarters exist. */
+  newer?: string;
   /** Code lists already loaded by buildQuery (saves re-reading them from the cache). */
   cls?: Record<string, CodeList>;
 }
