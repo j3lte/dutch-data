@@ -138,10 +138,11 @@ describe("tk_voting_behaviour", () => {
     expect(r.let_op).toContain("geen stemmen gevonden");
   });
 
-  test("a working call sends no lookup", async () => {
+  test("a working call sends no name lookup", async () => {
     const calls = mock(route);
     await call("tk_voting_behaviour", { party: "PVV", compareWith: "ChristenUnie", ...PAST });
-    expect(lookups(calls)).toEqual([]);
+    // the Fractie rows carry the start and end days for the period note (cached a day)
+    expect(lookups(calls)).toEqual(["Fractie"]);
   });
 });
 
@@ -216,10 +217,11 @@ describe("tk_votes", () => {
     expect(e.message).toBe('no fractie matches "Forum voor Democratie"');
   });
 
-  test("a working call sends no lookup", async () => {
+  test("a working call sends no name lookup", async () => {
     const calls = mock(route);
     await call("tk_votes", { date: "2026-12-10", party: "PVV" });
-    expect(lookups(calls)).toEqual([]);
+    // the Fractie rows carry the start and end days for the period note (cached a day)
+    expect(lookups(calls)).toEqual(["Fractie"]);
   });
 });
 
@@ -261,10 +263,11 @@ describe("tk_agreement_matrix", () => {
     expect(e.message).toBe('no fractie matches "Forum voor Democratie"');
   });
 
-  test("names present in the rows send no lookup", async () => {
+  test("names present in the rows send no name lookup", async () => {
     const calls = mock(route);
     await call("tk_agreement_matrix", { ...DAY, parties: ["SGP", "PVV"] });
-    expect(lookups(calls)).toEqual([]);
+    // the Fractie rows carry the start and end days for the period note (cached a day)
+    expect(lookups(calls)).toEqual(["Fractie"]);
   });
 });
 
@@ -289,10 +292,11 @@ describe("tk_motions", () => {
     expect(((await call("tk_motions", { party: "NSC" })) as { items: unknown[] }).items).toEqual([]);
   });
 
-  test("a working call sends no lookup", async () => {
+  test("a working call sends no name lookup", async () => {
     const calls = mock((url) => (entity(url) === "Zaak" ? json({ value: [zaak] }) : nameLookup(url)));
     await call("tk_motions", { party: "PVV" });
-    expect(lookups(calls)).toEqual([]);
+    // the Fractie rows carry the start and end days for the period note (cached a day)
+    expect(lookups(calls)).toEqual(["Fractie"]);
   });
 });
 
@@ -316,9 +320,10 @@ describe("tk_ranking", () => {
     expect((await inputError("tk_ranking", { party: "Forum voor Democratie", since: "2026-01-01" })).message).toBe('no fractie matches "Forum voor Democratie"');
   });
 
-  test("a working call sends no lookup", async () => {
+  test("a working call sends no name lookup", async () => {
     const calls = mock((url) => (entity(url) === "ZaakActor" ? json({ value: [{ Naam: "A", FractieNaam: "PVV", n: 2 }] }) : nameLookup(url)));
     await call("tk_ranking", { party: "PVV", since: "2026-01-01" });
-    expect(lookups(calls)).toEqual([]);
+    // the Fractie rows carry the start and end days for the period note (cached a day)
+    expect(lookups(calls)).toEqual(["Fractie"]);
   });
 });

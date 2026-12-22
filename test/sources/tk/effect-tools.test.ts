@@ -415,7 +415,8 @@ describe("votes", () => {
     const r = (await call("tk_voting_behaviour", { party: "PVV", since: "2026-09-01", compareWith: "VVD" })) as Record<string, unknown>;
     expect(r.stemmen).toEqual({ Voor: 11, Tegen: 5 });
     expect(r.vergelijk).toEqual({ met: "VVD", gezamenlijkeStemmingen: 13, gelijk: 9, percentageGelijk: 69.2 });
-    expect(calls).toHaveLength(4);
+    // 3 counts/aggregates + 1 hoofdelijk + the Fractie rows of the period note
+    expect(calls).toHaveLength(5);
   });
 
   test("tk_agreement_matrix: chunked handopsteken + hoofdelijk, nested and table output", async () => {
@@ -972,7 +973,8 @@ describe("$apply paging", () => {
     const r = (await call("tk_success_rate", { per: "lid", since: "2026-01-01" })) as { items: { lid: string }[]; let_op?: string };
     expect(r.items.map((i) => i.lid)).toEqual(["A", "B"]);
     expect(r.let_op).toBeUndefined();
-    expect(calls).toHaveLength(4);
+    // 3 aggregates (one of 2 pages) + the Fractie rows of the period note
+    expect(calls).toHaveLength(5);
   });
   test("groupBy stops at the page cap and says so", async () => {
     const calls = mock((url) =>

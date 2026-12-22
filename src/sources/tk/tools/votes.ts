@@ -19,6 +19,7 @@ import {
   type MatrixBesluit,
   type Positie,
 } from "../analysis.ts";
+import { joinNotes, periodNote } from "../fractie-history.ts";
 import { orResolved, presentNames } from "../fracties.ts";
 import { isDocumentNummer, isZaakNummer, kamerstukClause, parseKamerstuk } from "../documents.ts";
 import type { Activiteit, Besluit, Zaak } from "../model.ts";
@@ -116,10 +117,11 @@ const motions = defineTool({
     const ids = o.member ? yield* personIds(o.member) : undefined;
     const load = (party: string | undefined) => motionRows(o, party, ids);
     const first = yield* load(o.party);
-    const { value } = o.party
+    const { value, party } = o.party
       ? yield* orResolved(first, { space: "actor", party: o.party, empty: (r) => r.rows.length === 0, rerun: load })
-      : { value: first };
-    return { totaal: value.count ?? value.rows.length, getoond: value.rows.length, items: value.rows.map((z) => zaakSummary(z)) };
+      : { value: first, party: undefined };
+    const let_op = party ? yield* periodNote([party], [], o) : undefined;
+    return { totaal: value.count ?? value.rows.length, getoond: value.rows.length, let_op, items: value.rows.map((z) => zaakSummary(z)) };
   }),
 });
 
@@ -279,9 +281,10 @@ const votes = defineTool({
     const first = yield* load(o.party);
     const party = o.party;
     // no item has this fractie's position: the name may be one the votes do not use
-    const { value: items } = party
+    const { value: items, party: asked } = party
       ? yield* orResolved(first, { space: "actor", party, empty: (r) => r.every((i) => (i[party] ?? null) === null), rerun: load })
-      : { value: first };
+      : { value: first, party: undefined };
+    const fractie = asked ? yield* periodNote([asked], [], { since: s, until: u }) : undefined;
     const limit = o.all ? MAX_VOTE_ITEMS : o.top;
     const shown = items.length > limit ? items.slice(0, limit) : items;
     return {
@@ -291,7 +294,7 @@ const votes = defineTool({
       getoond: shown.length,
       perUitslag: countBy(items, (i) => i.uitslag),
       perSoort: countBy(items, (i) => i.soort),
-      let_op: shown.length < items.length ? "items afgekapt; gebruik all of vernauw met kind/outcome/vote" : undefined,
+      let_op: joinNotes(shown.length < items.length ? "items afgekapt; gebruik all of vernauw met kind/outcome/vote" : undefined, fractie),
       items: shown,
     };
   }),
@@ -345,9 +348,10 @@ const votingBehaviour = defineTool({
     // the name used at the vote may differ from what was typed: resolve only when it found no votes, and the
     // comparison fractie only when the two share no vote
     const mine = yield* orResolved(yield* run(f, v), { space: "actor", party: f, empty: noVotes, rerun: (name) => run(name, v) });
-    if (!v) return mine.value;
-    const theirs = yield* orResolved(mine.value, { space: "actor", party: v, empty: noJointVotes, rerun: (name) => run(mine.party, name) });
-    return theirs.value;
+    const theirs = v ? yield* orResolved(mine.value, { space: "actor", party: v, empty: noJointVotes, rerun: (name) => run(mine.party, name) }) : undefined;
+    const result = theirs?.value ?? mine.value;
+    const fractie = yield* periodNote([mine.party, theirs?.party], [], { since: s, until: u });
+    return { ...result, let_op: joinNotes(result.let_op, fractie) };
   }),
 });
 
@@ -474,12 +478,14 @@ const matrix = defineTool({
     const hoofdelijk = hd
       ? { stemmingen: hd.besluiten.length, meegeteld: "als meerderheid van de aanwezige fractieleden", gesplitstUitgesloten: hd.gesplitst }
       : "uitgesloten";
-    if (table) return { van: s, tot: u, stemmingen: m.stemmingen, hoofdelijk, tabel: matrixTable(m) };
+    const let_op = yield* periodNote(names ?? [], m.fracties, { since: s, until: u });
+    if (table) return { van: s, tot: u, stemmingen: m.stemmingen, hoofdelijk, let_op, tabel: matrixTable(m) };
     return {
       van: s,
       tot: u,
       stemmingen: m.stemmingen,
       hoofdelijk,
+      let_op,
       metUitslagMee: m.metUitslagMee,
       deelname: m.deelname,
       overeenstemming: m.overeenstemming,
@@ -497,7 +503,9 @@ const dissent = defineTool({
     const s = s0 ?? addDays(today(), -365);
     const rows = yield* hoofdelijkBesluiten(s, u);
     const items = dissenters(rows);
-    return { since: s, until: u ?? null, hoofdelijkeStemmingen: rows.length, metAfwijkers: items.length, items };
+    const fracties = new Set(items.flatMap((i) => i.afwijkers.map((a) => a.fractie)));
+    const let_op = yield* periodNote([], [...fracties], { since: s, until: u });
+    return { since: s, until: u ?? null, hoofdelijkeStemmingen: rows.length, metAfwijkers: items.length, let_op, items };
   }),
 });
 
@@ -533,13 +541,14 @@ const success = defineTool({
     );
     const items = successRows(tot?.rows ?? [], aan?.rows ?? [], ver?.rows ?? [], perLid);
     const afgekapt = Boolean(tot?.afgekapt || aan?.afgekapt || ver?.afgekapt);
+    const fractie = yield* periodNote([], items.map((i) => i.fractie), { since: s, until: u });
     return {
       soort: kind,
       since: s,
       until: u ?? null,
       items: perLid ? items.slice(0, n) : items,
       noot: "pctAangenomen = aangenomen / (aangenomen + verworpen); telt alleen eerste indiener",
-      let_op: afgekapt ? "te veel groepen: niet alle indieners zijn meegeteld; kies een kortere periode" : undefined,
+      let_op: joinNotes(afgekapt ? "te veel groepen: niet alle indieners zijn meegeteld; kies een kortere periode" : undefined, fractie),
     };
   }),
 });
@@ -576,11 +585,15 @@ const ranking = defineTool({
         ttlSeconds: votesTtl(u, t),
       });
     const first = yield* load(f);
-    const { value } = f ? yield* orResolved(first, { space: "actor", party: f, empty: (r) => r.rows.length === 0, rerun: load }) : { value: first };
+    const { value, party } = f
+      ? yield* orResolved(first, { space: "actor", party: f, empty: (r) => r.rows.length === 0, rerun: load })
+      : { value: first, party: undefined };
+    const let_op = yield* periodNote([party], value.rows.map((r) => r.FractieNaam), { since: s, until: u });
     return {
       soort: kind,
       relatie: relation,
       since: s,
+      let_op,
       items: value.rows.map((r) =>
         perFractie ? { fractie: r.FractieNaam ?? null, aantal: r.n } : { lid: r.Naam ?? null, fractie: r.FractieNaam ?? null, aantal: r.n },
       ),

@@ -7,6 +7,7 @@ import { addDays, day, today } from "../../../lib/dates.ts";
 import { share } from "../../../lib/numbers.ts";
 import { and } from "../../../lib/odata.ts";
 import { dayVerslagen, vergaderingSoort, verslagWords } from "../documents.ts";
+import { joinNotes, periodNote } from "../fractie-history.ts";
 import type { Activiteit } from "../model.ts";
 import { dateRange, list, lower, ND, trim, type Tk, type TkFn } from "../odata.ts";
 import { dateField, ONDERWERP } from "../schemas.ts";
@@ -213,6 +214,7 @@ const speaking = defineTool({
     const settled = yield* settle(outcomes);
     const { used, zonder, voorlopig, fout } = settled;
     const { woorden, rijen } = speakingRows(used, o.per);
+    const fractie = yield* periodNote([], rijen.map((r) => String(r.fractie)), { since: s, until: u });
     return {
       onderwerp: o.onderwerp ?? null,
       since: s,
@@ -224,7 +226,7 @@ const speaking = defineTool({
       ...(fout.length ? { fout } : {}),
       woorden,
       rijen,
-      let_op: notes(settled),
+      let_op: joinNotes(notes(settled), fractie),
     };
   }),
 });

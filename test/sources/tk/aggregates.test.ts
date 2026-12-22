@@ -13,7 +13,7 @@ describe("aggregates", () => {
   test("tk_voting_behaviour twice makes its aggregate requests once", async () => {
     const calls = mock((url) => {
       if (entity(url) === "Stemming") return json({ value: [{ Soort: "Voor", n: 3 }] });
-      if (entity(url) === "Besluit") return json({ value: [] });
+      if (entity(url) === "Besluit" || entity(url) === "Fractie") return json({ value: [] });
       return undefined;
     });
     const first = await call("tk_voting_behaviour", { party: "PVV", ...PAST });
@@ -26,7 +26,7 @@ describe("aggregates", () => {
   test("tk_voting_behaviour with compareWith twice makes its counts and aggregates once", async () => {
     const calls = mock((url) => {
       if (entity(url) === "Stemming") return json(param(url, "$top") === "0" ? { "@odata.count": 4, value: [] } : { value: [{ Soort: "Voor", n: 3 }] });
-      if (entity(url) === "Besluit") return json({ value: [] });
+      if (entity(url) === "Besluit" || entity(url) === "Fractie") return json({ value: [] });
       return undefined;
     });
     const first = await call("tk_voting_behaviour", { party: "PVV", compareWith: "VVD", ...PAST });

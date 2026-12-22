@@ -112,6 +112,9 @@ looping).
 - `party`: the fractie afkorting exactly as `tk_parties` returns it, case-sensitive (`PVV`, `GroenLinks-PvdA` in 2024,
   `PRO` now, `Groep Markuszower`). In votes the column is the fractie *name used at the vote* (`Keijzer` for fractie
   `Lid Keijzer`).
+- A fractie that started or ended inside the period (merger, rename, split) is not merged with any other: the result's
+  `let_op` gives the dates and, when the seats show it, `voorganger`/`opvolger` (`GroenLinks-PvdA` → `PRO`, June 2026).
+  Ask that name too and report both.
 - `party` and `compareWith` also take the full name or a common variant (`Partij voor de Dieren`, `GL-PvdA`, `cu`): it is
   resolved only when the exact name finds nothing, and an unknown name is an error with suggestions.
 - Ids: zaak `2026Z12345`, document `2026D12345`, activiteit `2026A01234`, toezegging `TZ202612-072`, kamerstuk
