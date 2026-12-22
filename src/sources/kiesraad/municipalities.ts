@@ -112,7 +112,7 @@ function keptNote(party: string, kept: number, area: Area, matched: ReadonlySet<
   const there = area.lists.filter((name) => matched.has(name));
   if (there.length === 0) return `${note} No list of it ran there.`;
   const rest = there.length - MAX_RAN_THERE;
-  return `${note} Its lists that ran there: ${there.slice(0, MAX_RAN_THERE).join("; ")}${rest > 0 ? `; and ${rest} more` : ""}.`;
+  return `${note} Its lists that ran${where === "" ? "" : " there"}: ${there.slice(0, MAX_RAN_THERE).join("; ")}${rest > 0 ? `; and ${rest} more` : ""}.`;
 }
 
 /**
