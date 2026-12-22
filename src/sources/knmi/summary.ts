@@ -90,9 +90,10 @@ interface Cols {
   FXX: number;
 }
 
-function colsOf(csv: KnmiCsv): Cols {
+/** Where each column is; -1 for one the answer lacks or `codes` leaves out. */
+function colsOf(csv: KnmiCsv, codes: readonly string[]): Cols {
   const at = columnIndex(csv);
-  const i = (c: string) => at.get(c) ?? -1;
+  const i = (c: string) => (codes.includes(c) ? (at.get(c) ?? -1) : -1);
   return { TG: i("TG"), TN: i("TN"), TX: i("TX"), RH: i("RH"), SQ: i("SQ"), SP: i("SP"), FG: i("FG"), FHX: i("FHX"), FXX: i("FXX") };
 }
 
@@ -188,9 +189,13 @@ function monthAcc(st: State, ym: string): Acc {
   return a;
 }
 
-/** Fold one chunk (one station, ten years at most) into the state. The chunk can be dropped afterwards. */
-export function addChunk(st: State, csv: KnmiCsv): void {
-  const c = colsOf(csv);
+/**
+ * Fold one chunk (one station, ten years at most) into the state. The chunk can be dropped afterwards. Only the
+ * columns in `codes` count: the request holds those of every group, the answer those of the chosen ones.
+ */
+export function addChunk(st: State, csv: KnmiCsv, codes: readonly string[] = csv.columns): void {
+  const c = colsOf(csv, codes);
+  const at = Object.values(c) as number[];
   let key = "";
   let acc: Acc | undefined;
   for (const r of csv.rows) {
@@ -200,7 +205,7 @@ export function addChunk(st: State, csv: KnmiCsv): void {
       acc = monthAcc(st, ym);
     }
     if (r.datum > st.newest) st.newest = r.datum;
-    if (r.v.some((x) => x !== null)) {
+    if (at.some((i) => val(r, i) !== null)) {
       if (st.first === "" || r.datum < st.first) st.first = r.datum;
       if (r.datum > st.last) st.last = r.datum;
     }

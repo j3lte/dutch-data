@@ -102,6 +102,9 @@ function byNames(all: readonly Station[], names: readonly string[], groups: read
   return { stations: r.stations.map((station) => ({ station })), notes: [...r.notes, ...r.stations.flatMap((s) => unmeasuredNote(s, groups, true))] };
 }
 
+/** The columns of every group go into each request, so that every choice of `variabelen` shares the cached chunks. */
+const ALL_CODES = codesFor(GROUPS);
+
 /** A picked station with the state its chunks are folded into. */
 interface Entry {
   station: Station;
@@ -123,7 +126,7 @@ const fetchAll = Effect.fn("knmi.summaryFetch")(function* (entries: readonly Ent
     chunks,
     (chunk) => {
       const states = new Map(entries.filter((e) => mayHaveData(e.station, chunk)).map((e) => [e.station.code, e.state]));
-      return fetchDailyEach([...states.keys()], codes, chunk.van, chunk.tot, { ttlSeconds: chunkTtl(chunk), timeoutMs: CHUNK_TIMEOUT_MS }, (stn, csv) => addChunk(states.get(stn)!, csv));
+      return fetchDailyEach([...states.keys()], ALL_CODES, chunk.van, chunk.tot, { ttlSeconds: chunkTtl(chunk), timeoutMs: CHUNK_TIMEOUT_MS }, (stn, csv) => addChunk(states.get(stn)!, csv, codes));
     },
     { concurrency: CHUNK_CONCURRENCY, discard: true },
   );
@@ -232,14 +235,13 @@ export const knmiSummary = Effect.fn("knmi.summary")(function* (input: SummaryIn
     groups, per, asked, effective, latest, trace: entries.some((e) => e.state.trace), empty: built.rows.length === 0,
     shown: cut.rows.length, truncated: cut.truncated, lead: [...picked.notes, ...(wide.note ? [wide.note] : [])], built: built.notes,
   });
-  const codes = codesFor(groups);
   return {
     ...(picked.plaats ? { plaats: picked.plaats } : {}),
     per,
     stations: built.stations,
     eenheden: unitsOf(groups),
     rijen: cut.rows,
-    bron: entries.map((e) => dailyUrl([e.station.code], codes, (effective ?? asked).van, (effective ?? asked).tot)),
+    bron: entries.map((e) => dailyUrl([e.station.code], ALL_CODES, (effective ?? asked).van, (effective ?? asked).tot)),
     notities: notes,
   };
 });

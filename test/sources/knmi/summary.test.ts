@@ -187,18 +187,18 @@ function summary(input: Record<string, unknown>, cell?: Cell) {
 }
 
 describe("knmi_summary tool", () => {
-  test("output shape: monthly values of one year, one request per chunk with only the codes needed, documented example decodes", async () => {
+  test("output shape: monthly values of one year, one request per chunk with the codes of every group, documented example decodes", async () => {
     const r = await summary({ stations: ["260", "De Bilt"], van: "2025", per: "maand" });
     expect(r.per).toBe("maand");
     expect(r.stations).toEqual([{ code: 260, naam: "De Bilt", dekking: 1 }]);
     expect(rows(r)).toHaveLength(12);
     expect(rows(r)[0]).toMatchObject({ station: 260, periode: "2025-01", compleet: true });
     expect(new Set(rows(r).map((x) => Object.keys(x).join()))).toHaveLength(1);
-    expect(dataCalls().map((c) => c.url)).toEqual([`${DAILY}?stns=260&vars=TG:TN:TX:RH:SQ:SP&start=20250101&end=20251231`]);
+    expect(dataCalls().map((c) => c.url)).toEqual([`${DAILY}?stns=260&vars=TG:TN:TX:RH:SQ:SP:FG:FHX:FXX&start=20250101&end=20251231`]);
     expect(r.eenheden).toMatchObject({ temperatuur: "°C", neerslag: "mm", zon: "h (sq), % (sp)" });
     expect((r.eenheden as Record<string, string>).dagen).toContain("zomerseDagen TX ≥ 25 °C");
     expect((r.eenheden as Record<string, string>).dagen).toContain("zeerNatteDagen RH ≥ 10 mm");
-    expect((r.bron as string[])).toEqual([`${DAILY}?stns=260&vars=TG:TN:TX:RH:SQ:SP&start=20250101&end=20251231`]);
+    expect((r.bron as string[])).toEqual([`${DAILY}?stns=260&vars=TG:TN:TX:RH:SQ:SP:FG:FHX:FXX&start=20250101&end=20251231`]);
     expect(notes(r)).toContain("decade chunks");
     expect(notes(r)).toContain("not homogenised");
     expect(notes(r)).toContain("https://www.knmi.nl/nederland-nu/klimatologie/daggegevens");
@@ -207,7 +207,7 @@ describe("knmi_summary tool", () => {
 
   test("groups pick the codes; no rain note without neerslag", async () => {
     const r = await summary({ stations: ["260"], van: "2025-12", variabelen: ["wind"], per: "periode" });
-    expect(dataCalls()[0]?.url).toContain("vars=FG:FHX:FXX");
+    expect(dataCalls()[0]?.url).toContain("vars=TG:TN:TX:RH:SQ:SP:FG:FHX:FXX");
     expect(rows(r)).toHaveLength(1);
     expect(rows(r)[0]).toMatchObject({ periode: "2025-12-01/2025-12-31", compleet: true });
     expect(notes(r)).not.toContain("knmi_rain has the");
@@ -223,9 +223,28 @@ describe("knmi_summary tool", () => {
     const r = await summary({ stations: ["260"], van: "2026-12-20", per: "periode" });
     expect(rows(r)).toEqual([]);
     expect(r.stations).toEqual([{ code: 260, naam: "De Bilt", dekking: 0 }]);
-    expect(r.bron).toEqual([`${DAILY}?stns=260&vars=TG:TN:TX:RH:SQ:SP&start=20261220&end=20261220`]);
+    expect(r.bron).toEqual([`${DAILY}?stns=260&vars=TG:TN:TX:RH:SQ:SP:FG:FHX:FXX&start=20261220&end=20261220`]);
     expect(dataCalls()).toHaveLength(0);
     expect(notes(r)).toContain("data tot 2026-12-19");
+  });
+
+  test("every choice of variabelen shares the same requests and shows its own values only", async () => {
+    // wind from 2025 on, everything else from 2024
+    const cell: Cell = (s, d, h, c) => (c === "RH" ? -1 : d < "2025" && c.startsWith("F") ? null : 100);
+    const out = await runDriven(
+      Effect.gen(function* () {
+        yield* callE("knmi_summary", { stations: ["260"], van: "2024", tot: "2025", per: "jaar" });
+        const before = dataCalls().length;
+        const temp = yield* callE("knmi_summary", { stations: ["260"], van: "2024", tot: "2025", per: "jaar", variabelen: ["temperatuur"] });
+        const wind = yield* callE("knmi_summary", { stations: ["260"], van: "2024", tot: "2025", per: "jaar", variabelen: ["wind"] });
+        return { before, after: dataCalls().length, temp, wind };
+      }),
+      { route: knmiRoute(cell) },
+    );
+    expect(out.after).toBe(out.before);
+    expect(notes(out.temp)).not.toContain("-1");
+    expect(rows(out.wind).map((x) => x.periode)).toEqual(["2025"]);
+    expect(notes(out.wind)).toContain("first data 2025-01-01");
   });
 
   test("trace -1 counts as 0 and says so", async () => {
