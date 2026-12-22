@@ -145,14 +145,15 @@ describe("WFS paging", () => {
     expect(r.totaal).toBe(2400);
     expect(featureCalls().map((u) => u.searchParams.get("startIndex"))).toEqual(["0", "1000", "2000"]);
   });
-  test("a short page in the middle ends the scan; later pages are dropped", async () => {
+  test("a short page in the middle ends the scan; later pages are dropped and the count is a lower bound", async () => {
     const route: Route = (u) => {
       if (u.searchParams.get("request") === "GetCapabilities") return caps();
       const start = Number(u.searchParams.get("startIndex") ?? 0);
       return json({ numberMatched: 5000, features: features(start, start === 1000 ? 400 : 1000) });
     };
     const r = await run({ dataset: WFS, type: "wfs", layer: "gemeentegebied", group: ["n"], limit: 1000 }, route);
-    expect(r.totaal).toBe(1400);
+    expect(r.totaal).toBeUndefined();
+    expect(r.totaalMinimaal).toBe(1400);
   });
 });
 

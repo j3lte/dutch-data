@@ -30,6 +30,8 @@ export interface Fetched {
   complete: boolean;
   /** The scan stopped at MAX_SCAN features: local results cover only those. */
   capped: boolean;
+  /** The server stopped giving features before numberMatched was reached (a page cap that could not be passed). */
+  short?: boolean;
   /** Paging stopped at a `next` link fetched before (a looping cursor): there may be more features than fetched. */
   looped?: boolean;
 }
@@ -131,10 +133,11 @@ const LOOPED_NOTE =
  * looping cursor it is a minimum (totaalMinimaal), never presented as the total.
  */
 function totals({ f, s, local }: Job, c: Counted): Pick<Result, "totaal" | "totaalMinimaal"> {
-  if (!s.group && f.matched !== undefined) return { totaal: f.matched };
+  // an aggregate over part of the matches must not stand under their full count
+  if (!s.group && f.matched !== undefined && !(f.short && aggregateOnly(s))) return { totaal: f.matched };
   if (!local.length && !s.group && !s.count && !aggregateOnly(s)) return {};
   if (c.sawAll) return { totaal: c.n };
-  if (f.capped || f.looped) return { totaalMinimaal: c.n };
+  if (f.capped || f.looped || f.short) return { totaalMinimaal: c.n };
   return {};
 }
 
@@ -143,6 +146,7 @@ function partialNotes(f: Fetched): string[] {
   const notes: string[] = [];
   if (f.capped) notes.push(CAPPED_NOTE);
   if (f.looped) notes.push(LOOPED_NOTE);
+  if (f.short) notes.push(`de server gaf maar ${f.feats.length} van ${f.matched} features (eigen paginagrens): resultaten onvolledig`);
   return notes;
 }
 
