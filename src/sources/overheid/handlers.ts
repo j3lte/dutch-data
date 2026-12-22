@@ -266,7 +266,8 @@ function toSpec(i: QueryInput): Spec {
   const order = parseOrder(i.order, agg, spec.group);
   if (order) spec.order = order;
   if (i.offset) spec.offset = i.offset;
-  if (i.count) spec.count = true;
+  // agg "count" without a group asks for the count, not for rows
+  if (i.count || (agg?.fn === "count" && !spec.group)) spec.count = true;
   if (i.bbox) spec.bbox = i.bbox;
   if (i.geo) spec.geo = true;
   if (i.layer) spec.laag = i.layer;

@@ -99,3 +99,11 @@ describe("groups cut at limit", () => {
     expect((r.let as string[]).join(" ")).toContain("mogelijk meer groepen");
   });
 });
+
+describe("agg count without group", () => {
+  test.each(BACKENDS)("%s: it means count: true", async (type, dataset, route) => {
+    const r = await call({ dataset, type, agg: "count" }, route);
+    expect(r.totaal).toBe(3);
+    expect(r.rijen).toEqual([]);
+  });
+});
