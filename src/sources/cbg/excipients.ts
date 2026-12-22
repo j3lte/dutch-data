@@ -42,8 +42,14 @@ const STARCH: Unclear = {
 const GELATIN_ORIGIN: Unclear = { names: [" gelatine"], unless: ["varken", "rund"], why: "gelatin of unnamed origin may come from fish" };
 const MILK_FLAVOUR: Unclear = { names: ["roomsmaak", "butter", "toffee", "cream", "creme", "chocola"], unless: [], why: "a flavour named after a dairy product, its content not given" };
 
+const OAT_FLAVOUR: Unclear = { names: ["haverstroo"], unless: [], why: "an oat straw flavouring, its gluten content not given" };
+const HONEY_FLAVOUR: Unclear = { names: ["honing"], unless: [], why: "a honey flavouring, its sugar content not given" };
+const SUGAR_ESTER: Unclear = { names: ["saccharose", "sucrose"], unless: [], why: "a sugar ester (emulsifier), not sugar itself" };
+const POLYDEXTROSE: Unclear = { names: ["polydextrose"], unless: [], why: "polydextrose holds a little free sugar" };
+/** Flavourings and substances only made from a sugar: not the sugar itself. */
+const NOT_A_SUGAR = ["smaakstof", "polydextrose", "lauraat", "stearaat", "palmitaat", "methyl glucose", "polyoxyethyleen"];
 const WHEAT: Term = { parts: ["tarwe", "wheat", "spelt"], except: ["not from wheat"], unclear: [STARCH] };
-const GLUTEN: Term = { parts: ["gluten", "tarwe", "wheat", "spelt", "gerst", "rogge", "haver", "mout"], except: ["not from wheat"], unclear: [STARCH] };
+const GLUTEN: Term = { parts: ["gluten", "tarwe", "wheat", "spelt", "gerst", "rogge", "haver", "mout"], except: ["not from wheat", "haverstroo"], unclear: [STARCH, OAT_FLAVOUR] };
 const MILK: Term = { parts: ["lactose", "melk eiwit", "melkeiwit", "melkpoeder", "casein"], exact: ["melk", "wei"], unclear: [MILK_FLAVOUR] };
 const SOY: Term = { parts: ["soja", "soya"], unclear: [LECITHIN, PLANT_OIL] };
 const EGG: Term = { exact: ["ei", "eieren"], parts: ["ovalbumine", "eigeel", "kippenei", "lysozym"], unclear: [LECITHIN] };
@@ -57,10 +63,10 @@ const BENZOATE: Term = { parts: ["benzoezuur", "natriumbenzoaat", "kaliumbenzoaa
 const SORBATE: Term = { parts: ["sorbinezuur", "kaliumsorbaat", "natriumsorbaat", "calciumsorbaat"] };
 const AZO: Term = { parts: ["tartrazine", "zonnegeel", "azorubine", "amarant", "ponceau", "briljantzwart", "allurarood", "pigment rood"], exact: ["e102", "e110", "e122", "e123", "e124", "e129", "e151"] };
 // fructose intolerance: the annex counts sorbitol as a source of fructose, and sucrose splits into it
-const FRUCTOSE: Term = { parts: ["fructose", "saccharose", "sucrose", "suiker", "sorbitol", "honing"] };
-const SUCROSE: Term = { parts: ["saccharose", "sucrose", "suiker"] };
-const GLUCOSE: Term = { parts: ["glucose", "dextrose", "suiker"] };
-const SUGAR: Term = { parts: ["suiker", "saccharose", "sucrose", "glucose", "fructose", "dextrose", "honing", "maltose"] };
+const FRUCTOSE: Term = { parts: ["fructose", "saccharose", "sucrose", "suiker", "sorbitol", "honing"], except: NOT_A_SUGAR, unclear: [HONEY_FLAVOUR, SUGAR_ESTER] };
+const SUCROSE: Term = { parts: ["saccharose", "sucrose", "suiker"], except: NOT_A_SUGAR, unclear: [SUGAR_ESTER] };
+const GLUCOSE: Term = { parts: ["glucose", "dextrose", "suiker"], except: NOT_A_SUGAR, unclear: [POLYDEXTROSE] };
+const SUGAR: Term = { parts: ["suiker", "saccharose", "sucrose", "glucose", "fructose", "dextrose", "honing", "maltose"], except: NOT_A_SUGAR, unclear: [HONEY_FLAVOUR, SUGAR_ESTER, POLYDEXTROSE] };
 const CASTOR: Term = { parts: ["castorolie", "ricinus", "ricinol"] };
 const LANOLIN: Term = { parts: ["wolvet", "wolalcohol", "lanoline"] };
 const ONLY = (...parts: string[]): Term => ({ parts });
@@ -128,7 +134,7 @@ const TERMS: ReadonlyMap<string, Term> = new Map(Object.entries({
   glucose: GLUCOSE,
   fructose: FRUCTOSE,
   galactose: ONLY("galactose", "lactose"),
-  sorbitol: ONLY("sorbitol"),
+  sorbitol: { parts: ["sorbitol"], except: ["polyoxyethyleen"] },
   ricinusolie: CASTOR,
   wonderolie: CASTOR,
 }));

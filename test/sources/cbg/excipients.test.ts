@@ -114,3 +114,23 @@ describe("excipient terms", () => {
     }
   });
 });
+
+describe("a flavouring or a derived substance is not the thing itself", () => {
+  const names = ["SACCHAROSE", "HONINGSMAAKSTOF 503666 A Firmenich", "HONING", "POLYDEXTROSE (E 1200)", "SACCHAROSELAURAAT (E 473)", "SUCROSESTEARAAT (E 473)", "MACROGOL 120 METHYL GLUCOSE DIOLAAT", "POLYOXYETHYLEEN (40) SORBITOLSEPTAOLEAAT", "HAVERSTROO FLAVOUR ZD 49284", "TARWEZETMEEL", "SORBITOL (E 420)", "GLUCOSE 1-WATER"];
+  const of = (term: string) => {
+    const m = match(term, names);
+    return { has: [...m.ids].map((i) => names[i]), unclear: [...m.unclear.keys()].map((i) => names[i]) };
+  };
+
+  test("sugars", () => {
+    expect(of("suiker")).toEqual({ has: ["SACCHAROSE", "HONING", "GLUCOSE 1-WATER"], unclear: ["HONINGSMAAKSTOF 503666 A Firmenich", "POLYDEXTROSE (E 1200)", "SACCHAROSELAURAAT (E 473)", "SUCROSESTEARAAT (E 473)"] });
+    expect(of("saccharose")).toEqual({ has: ["SACCHAROSE"], unclear: ["SACCHAROSELAURAAT (E 473)", "SUCROSESTEARAAT (E 473)"] });
+    expect(of("glucose")).toEqual({ has: ["GLUCOSE 1-WATER"], unclear: ["POLYDEXTROSE (E 1200)"] });
+    expect(of("fructose")).toEqual({ has: ["SACCHAROSE", "HONING", "SORBITOL (E 420)"], unclear: ["HONINGSMAAKSTOF 503666 A Firmenich", "SACCHAROSELAURAAT (E 473)", "SUCROSESTEARAAT (E 473)"] });
+    expect(of("sorbitol")).toEqual({ has: ["SORBITOL (E 420)"], unclear: [] });
+  });
+
+  test("oat straw flavouring", () => {
+    expect(of("gluten")).toEqual({ has: ["TARWEZETMEEL"], unclear: ["HAVERSTROO FLAVOUR ZD 49284"] });
+  });
+});
