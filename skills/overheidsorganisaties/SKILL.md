@@ -59,14 +59,17 @@ Connect the server:
 - Cite "Register van Overheidsorganisaties (Logius), publiek domein" and `bron`, the body's register page. Former
   bodies and some others have no page of their own: `bron` is then the register's home page.
 - **`opgeheven` means the body no longer exists**; `tot` is its last day. Never present it as existing. Its address
-  and numbers are not asked for. `tot` on a body that still exists is an announced end. `nog niet opgericht` starts
+  and phone number are not asked for. `tot` on a body that still exists is an announced end. `nog niet opgericht` starts
   later.
 - `status` `onbekend` means it was not checked, not that the body exists. `roo_organisation` checks one.
 - Former bodies are left out of `roo_search` unless `status` is `opgeheven` or `alle`.
 - A zbo (and some other bodies) comes with `ministerie`, the responsible ministry, and `kaderwetZbo` (`ja` or `nee`:
-  whether the Kaderwet zelfstandige bestuursorganen applies).
+  whether the Kaderwet zelfstandige bestuursorganen applies), when the register has it. A missing value is not `nee`.
+  The register can still name an abolished ministry: `opmerkingen` then names it and its successor.
 - Domains and classifications with a `tot` end on that day; running ones are listed first.
 - Read `opmerkingen`: it says what was cut off, not checked or matched on part of the name.
+- When a part is "niet opgehaald (storing)", the rest of the answer holds; say what is missing. If the change events
+  could not be fetched, the answer gives the date they are from.
 - An announced change can still move or be dropped. One dated after the seed's check date is asked again, and the
   body's own record has the last word.
 - Change rows use the names of that date: a ministry can have had another name than today.
@@ -78,7 +81,7 @@ Connect the server:
 - Abbreviations resolve when the register records them (or they are a common ministry short name); many bodies have
   none. "Not found under the name" never means the body does not exist: try the full name or the web domain.
 - zbo clusters (groups such as the Notarissen) are under `soort` `overig`, not `zbo`.
-- A general e-mail address that may be a person's is left out, and that is said.
+- A general e-mail address or mobile number that may be a person's is left out, and that is said.
 - Most change events carry no legal basis in the register, and some founding events have no date. No basis given does
   not mean there is none: look it up with `bekendmakingen` (Staatsblad).
 - A gemeente's `provincie` is in the record; `roo_search` by `provincie` uses CBS's current division.
