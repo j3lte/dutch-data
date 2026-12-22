@@ -71,6 +71,7 @@ describe("duo_students", () => {
 
   test("by sex, newest year", async () => {
     const r = await call("duo_students", { onderwijs: "hbo", per: "geslacht", instelling: "saxion" }, { tables });
+    expect(r.instelling).toMatch(/^\w{4} .*Saxion/i);
     expect([r.jaar, r.totaal]).toEqual([2025, 512]);
     expect(r.rows).toEqual([{ geslacht: "man", aantal: 300 }, { geslacht: "vrouw", aantal: 212 }]);
   });

@@ -267,11 +267,12 @@ function nameFilter(rows: readonly Student[], key: "onderdeel" | "opleiding", in
   return unknown(key, input, values(rows, key));
 }
 
-/** Which sectors and programmes a filter took: words can match several. */
-export function matchedNames(rows: readonly Student[], q: StudentsInput): { onderdelen?: string[]; opleidingen?: string[] } {
+/** Which institution, sectors and programmes a filter took: words can match another name than the user meant. */
+export function matchedNames(rows: readonly Student[], q: StudentsInput): { instelling?: string; onderdelen?: string[]; opleidingen?: string[] } {
   const list = (key: NameKey) => values(rows, key).sort((a, b) => a.localeCompare(b, "nl"));
   const capped = (all: string[]) => (all.length > 20 ? [...all.slice(0, 20), `… and ${all.length - 20} more`] : all);
-  return { ...(q.onderdeel ? { onderdelen: capped(list("onderdeel")) } : {}), ...(q.opleiding ? { opleidingen: capped(list("opleiding")) } : {}) };
+  const [taken] = q.instelling ? rows : [];
+  return { ...(taken ? { instelling: `${taken.brin} ${taken.instelling}` } : {}), ...(q.onderdeel ? { onderdelen: capped(list("onderdeel")) } : {}), ...(q.opleiding ? { opleidingen: capped(list("opleiding")) } : {}) };
 }
 
 export function filterStudents(rows: readonly Student[], q: StudentsInput, gemeente: Gemeente | undefined): Student[] | ToolInputError {
