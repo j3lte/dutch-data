@@ -190,8 +190,16 @@ const arcgisAggregate = Effect.fn("overheid.arcgisAggregate")(function* (l: Laye
   const u = `${l.url}/query?${new URLSearchParams({ ...l.base, outStatistics: statistics(l, agg) })}`;
   const count = s.count ? Effect.map(arcgisCount(l), (r) => r.totaal) : Effect.succeed(undefined);
   const [j, totaal] = yield* Effect.all([arcgisQuery(u), count], { concurrency: 2 });
-  return { request: u, ...(totaal === undefined ? {} : { totaal }), rijen: attributes(j.features), ...laagOf(l.laag) };
+  const rows = attributes(j.features);
+  // over no features some servers answer no statistics row: the other backends answer one with null
+  return { request: u, ...(totaal === undefined ? {} : { totaal }), rijen: rows.length ? rows : [{ [aggName(agg)]: null }], ...laagOf(l.laag) };
 });
+
+/** Which cut the groups ran into: our limit (limit or offset shows more) or the server's own cap (neither does). */
+function groupsNote(n: number, to: number, serverCut: boolean): string | undefined {
+  if (serverCut && n <= to) return `de server geeft niet meer dan ${n} groepen: verklein met filter of where`;
+  return n > to ? GROUPS_CUT : undefined;
+}
 
 /** group: outStatistics + groupByFieldsForStatistics, ordered by the aggregate (largest first) unless asked otherwise. */
 function arcgisGroup(l: Layer, s: Spec, group: readonly string[]): Effect.Effect<Result, ToolFailure, Upstream> {
@@ -205,8 +213,8 @@ function arcgisGroup(l: Layer, s: Spec, group: readonly string[]): Effect.Effect
   const from = s.offset ?? 0;
   return Effect.map(arcgisQuery(u), (j) => {
     const all = attributes(j.features);
-    const cut = all.length > from + s.limit || Boolean(j.exceededTransferLimit);
-    return { request: u, rijen: all.slice(from, from + s.limit), ...laagOf(l.laag), ...notesOf(cut ? [GROUPS_CUT] : []) };
+    const note = groupsNote(all.length, from + s.limit, Boolean(j.exceededTransferLimit));
+    return { request: u, rijen: all.slice(from, from + s.limit), ...laagOf(l.laag), ...notesOf(note ? [note] : []) };
   });
 }
 

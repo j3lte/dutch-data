@@ -79,3 +79,30 @@ describe("ArcGIS without maxRecordCount and without the flag", () => {
     expect(counts()).toBe(0);
   });
 });
+
+/** outStatistics answers `groups` rows, with the flag when the server cut them. */
+function statistics(groups: number, cut: boolean): Route {
+  return (u) => {
+    if (!u.pathname.endsWith("/query")) return json({ name: "l", fields: [] });
+    const features = Array.from({ length: groups }, (_, i) => ({ attributes: { g: i, aantal: 1 } }));
+    return json({ features, ...(cut ? { exceededTransferLimit: true } : {}) });
+  };
+}
+
+describe("ArcGIS statistics", () => {
+  test.each([
+    ["past the server's cap: filter, not offset", 500, true, 500, "filter", "offset"],
+    ["a page that reaches the cap", 500, true, 450, "filter", "offset"],
+    ["within the cap: limit or offset", 500, true, 0, "offset", undefined],
+  ] as const)("groups cut %s", async (_name, groups, cut, offset, has, hasNot) => {
+    const r = await runTest(arcgis(LAYER, { filters: [], limit: 100, offset, group: ["g"] }), { route: statistics(groups, cut) });
+    const notes = r.let?.join(" ") ?? "";
+    expect(notes).toContain(has);
+    if (hasNot) expect(notes).not.toContain(hasNot);
+  });
+
+  test("an aggregate over no features is one row with null", async () => {
+    const r = await runTest(arcgis(LAYER, { filters: [], limit: 5, agg: { fn: "sum", veld: "n" } }), { route: statistics(0, false) });
+    expect(r.rijen).toEqual([{ sum_n: null }]);
+  });
+});
