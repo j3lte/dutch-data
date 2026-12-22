@@ -10,7 +10,7 @@ import { boundJson, textWindow, type Cut } from "../../lib/output.ts";
 import { findPassages, queryWords } from "../../lib/passages.ts";
 import { fetchEntity, type RaadError } from "./client.ts";
 import { shapeEntity, type AgendaItem, type Meta, type Segment, type Shaped } from "./entity.ts";
-import { allWordMoments, anyWordMoments, clock, segmentWindow, type Moment } from "./find.ts";
+import { allWordMoments, anyWordMoments, clock, excerpt, type Moment } from "./find.ts";
 import { BRON } from "./notes.ts";
 
 type Obj = Record<string, unknown>;
@@ -116,8 +116,8 @@ function agendaOut(agenda: readonly AgendaItem[], notes: string[]): Obj[] {
 }
 
 /** The moments with all words; without one, those with any word. */
-function momentsFor(segments: readonly Segment[], words: readonly string[], notes: string[]): (Moment<Segment> & { word: string })[] {
-  const all = allWordMoments(segments, words).map((m) => ({ ...m, word: words[0] as string }));
+function momentsFor(segments: readonly Segment[], words: readonly string[], notes: string[]): Moment<Segment>[] {
+  const all = allWordMoments(segments, words);
   if (all.length > 0) return all;
   const any = anyWordMoments(segments, words);
   notes.push(any.length > 0 ? NOTE_ANY_WORD : NOTE_NO_MOMENT);
@@ -138,7 +138,7 @@ function fragmenten(s: Extract<Shaped, { kind: "meeting" }>, zoek: string, notes
   const hits = momentsFor(s.segments, words, notes);
   if (hits.length > MAX_FRAGMENTEN) notes.push(`${hits.length} moments match: showing the first ${MAX_FRAGMENTEN}. Narrow zoek.`);
   notes.push(NOTE_ASR);
-  return { fragmenten: hits.slice(0, MAX_FRAGMENTEN).map(({ first: g, text, word }) => ({ opname: g.opname, start: clock(g.s), seconden: Math.floor(g.s), tekst: segmentWindow(text, word) })) };
+  return { fragmenten: hits.slice(0, MAX_FRAGMENTEN).map(({ first: g, text, words: held }) => ({ opname: g.opname, start: clock(g.s), seconden: Math.floor(g.s), tekst: excerpt(text, held) })) };
 }
 
 function meetingPart(s: Extract<Shaped, { kind: "meeting" }>, i: DocumentInput): Part {
