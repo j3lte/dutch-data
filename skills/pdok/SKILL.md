@@ -43,6 +43,7 @@ Connect the server:
   `dutch_data_map`; counts or groups over a whole gemeente (how many panden per bouwjaar) → `overheid-data`
   (`overheid_query`); BGT, BRT, WFS or other PDOK datasets → `overheid-data`; a place name, not an address →
   `cbs_region` or `politie_area`
+- Whether a building is a rijksmonument, its architect and history → the `rijksmonumenten` skill (`rce_monument`).
 
 ## Tools
 

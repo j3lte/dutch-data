@@ -1,0 +1,4 @@
+# Codex skill metadata (picker name and description). Model-invoked: no policy block.
+interface:
+  display_name: "Dutch national monuments"
+  short_description: "Listed status, architect, search and counts of rijksmonumenten (RCE)"

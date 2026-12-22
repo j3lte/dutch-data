@@ -7,7 +7,7 @@
 
 Dutch public data for LLM agents: **CBS StatLine** statistics, **Politie** crime data, **Tweede Kamer**
 (parliament), **Rechtspraak** (court rulings), **wetten** (laws in force), **Rijkswaterstaat** (water levels, road
-accidents), **NDW** (road traffic now), **RDW** (vehicles, APK, parking), **PDOK** (addresses, buildings, kadastrale percelen), **Luchtmeetnet** (air quality), **KNMI** (weather history per station), **TenderNed** (public tenders), **Officiële bekendmakingen** (Gemeenteblad, Staatscourant, permits), **Raadsinformatie** (council documents, moties, votes), **Algoritmeregister** (government algorithms), **Rijksfinanciën** (rijksbegroting, subsidies), **Woo documents** (published government documents), **DUO** (schools, exam results, students), **RIVM** (health per neighbourhood, vaccination, causes of death), **Kiesraad** (election results) and **data.overheid.nl** (every other government dataset and API), as MCP
+accidents), **NDW** (road traffic now), **RDW** (vehicles, APK, parking), **PDOK** (addresses, buildings, kadastrale percelen), **Luchtmeetnet** (air quality), **KNMI** (weather history per station), **TenderNed** (public tenders), **Officiële bekendmakingen** (Gemeenteblad, Staatscourant, permits), **Raadsinformatie** (council documents, moties, votes), **Algoritmeregister** (government algorithms), **Rijksfinanciën** (rijksbegroting, subsidies), **Woo documents** (published government documents), **DUO** (schools, exam results, students), **RIVM** (health per neighbourhood, vaccination, causes of death), **Kiesraad** (election results), **Rijksmonumenten** (national monuments) and **data.overheid.nl** (every other government dataset and API), as MCP
 tools, a CLI and Claude skills.
 
 [![ci](https://github.com/j3lte/dutch-data/actions/workflows/ci.yml/badge.svg)](https://github.com/j3lte/dutch-data/actions/workflows/ci.yml)
@@ -393,6 +393,16 @@ Dutch election and referendum results since 1918 per gemeente, provincie and wat
 | `kiesraad_municipalities` | Election result per gemeente |
 | `kiesraad_polling_stations` | Votes per polling station |
 
+### Rijksdienst voor het Cultureel Erfgoed (monuments) (`rce`)
+
+Rijksmonumenten (Dutch national monuments): what is listed at an address or number, search by place, function or architect, and counts. https://monumentenregister.cultureelerfgoed.nl
+
+| Tool | What it does |
+|---|---|
+| `rce_monument` | One national monument |
+| `rce_search` | Find national monuments |
+| `rce_count` | Count national monuments |
+
 ### data.overheid.nl (`overheid`)
 
 Which government source/API answers a data need; query Socrata/ArcGIS/OGC/WFS/CSV datasets. https://data.overheid.nl
@@ -437,11 +447,11 @@ All settings are environment variables. Invalid values stop the server with a me
 | Variable | Default | |
 |---|---|---|
 | `OUTPUT_FORMAT` | `toon` | Tool result encoding: `toon` or `json` |
-| `SOURCES` | all | Comma-separated sources to load (`cbs,politie,tk,rechtspraak,wetten,rws,ndw,rdw,pdok,lucht,knmi,tenderned,bekendmakingen,raad,algoritmes,rijksfin,woo,duo,rivm,kiesraad,overheid`): fewer sources, fewer tool tokens |
+| `SOURCES` | all | Comma-separated sources to load (`cbs,politie,tk,rechtspraak,wetten,rws,ndw,rdw,pdok,lucht,knmi,tenderned,bekendmakingen,raad,algoritmes,rijksfin,woo,duo,rivm,kiesraad,rce,overheid`): fewer sources, fewer tool tokens |
 | `RAW_TOOLS` | `true` | Register the raw passthrough tools (`cbs_raw`, `tk_raw`, …) for queries the other tools don't cover |
 | `CACHE_DIR` | `$DUTCH_DATA_CACHE_DIR` → `$XDG_CACHE_HOME/dutch-data` → `~/.cache/dutch-data` | One SQLite file per source |
 | `CACHE_DISABLED` | `false` | Fetch everything live |
-| `CACHE_MAX_MB` | unset | Size budget in MB of every source's cache file, overriding the per-source defaults (cbs, tk, rechtspraak, knmi, kiesraad 100; politie 25; rws, overheid, ndw, rdw, pdok, wetten, bekendmakingen, raad, rijksfin, woo, duo, rivm 50; lucht, algoritmes 20; tenderned 30). A positive whole number |
+| `CACHE_MAX_MB` | unset | Size budget in MB of every source's cache file, overriding the per-source defaults (cbs, tk, rechtspraak, knmi, kiesraad 100; politie 25; rws, overheid, ndw, rdw, pdok, wetten, bekendmakingen, raad, rijksfin, woo, duo, rivm 50; lucht, algoritmes 20; tenderned, rce 30). A positive whole number |
 | `RDW_APP_TOKEN` (or `DUTCH_DATA_RDW_APP_TOKEN`) | unset | Optional Socrata app token, higher rate limit for the `rdw_*` tools only |
 | `WETTEN_INDEX` | `on` | Build the local legislation search index (`wetten-index.db` in `CACHE_DIR`) in the background; `off`, `false` or `0`: wetten tools answer live only |
 | `LOG_LEVEL` | `info` (`warn` for CLI runs) | `error`, `warn`, `info`, `debug`; logs go to stderr |

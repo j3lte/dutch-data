@@ -1,6 +1,6 @@
 /** Geometry helpers (src/lib/geo.ts): point in polygon, distance, simplification, WKT, bbox. */
 import { describe, expect, test } from "bun:test";
-import { bboxOf, distanceToGeometry, inPoly, km, nearest, parseWkt, representativePoint, simplifyGeometry, simplifyRing, wktPoint } from "../../src/lib/geo.ts";
+import { bboxOf, boxAround, distanceToGeometry, inPoly, km, metres, nearest, parseWkt, representativePoint, simplifyGeometry, simplifyRing, wktPoint } from "../../src/lib/geo.ts";
 
 /** Square 0..10 with a hole 4..6, plus a separate island 20..21. */
 const WKT = "MULTIPOLYGON(((0 0,10 0,10 10,0 10,0 0),(4 4,6 4,6 6,4 6,4 4)),((20 20,21 20,21 21,20 21,20 20)))";
@@ -183,4 +183,26 @@ describe("wktPoint", () => {
     expect(wktPoint("LINESTRING(1 2,3 4)")).toBeUndefined();
     expect(wktPoint(undefined)).toBeUndefined();
   });
+});
+
+describe("boxAround", () => {
+  test.each([
+    [50.75, 100],
+    [52.37, 2000],
+    [53.55, 25_000],
+  ])("is never too small at %p° for %p m, and hardly larger", (lat, radius) => {
+    const c = { lat, lon: 5 };
+    const [w, s, e, n] = boxAround(c, radius);
+    for (const edge of [{ lat: s, lon: c.lon }, { lat: n, lon: c.lon }, { lat, lon: w }, { lat, lon: e }]) {
+      expect(metres(c, edge)).toBeGreaterThanOrEqual(radius);
+      expect(metres(c, edge)).toBeLessThan(radius * 1.01);
+    }
+  });
+});
+
+test("metres is km without the rounding", () => {
+  const a = { lat: 52.372729, lon: 4.894385 };
+  const b = { lat: 52.372855, lon: 4.894385 };
+  expect(metres(a, b)).toBeCloseTo(14, 0);
+  expect(km(a, b)).toBe(0.01);
 });

@@ -44,6 +44,7 @@ export const ID_PREFIX: Readonly<Record<string, string>> = {
   duo: "duo",
   rivm: "rivm",
   kiesraad: "kies",
+  rijksmonumenten: "mon",
   "overheid-data": "ovh",
   "dutch-data": "dd",
 };
