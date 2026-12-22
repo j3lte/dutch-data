@@ -10,6 +10,8 @@ const E_NUMBER = /\be[ -]?(?=\d{3})/g;
 /** µg, μg and mcg are one unit; without this "µg" would read as "g". */
 const MICROGRAM = /(?<![a-z])(?:[\u00b5\u03bc]g|mcg)(?![a-z])/g;
 const PER = /(?<=[a-z%])\s*\/\s*(?=(?:\d[\d.,]*\s*)?(?:ml|g|l|dosis|uur|u|h|verstuiving|puff|inhalatie|inhalation|druppel|spray|vial|flacon|ampul)(?![a-z]))/g;
+/** "500/65 mg", "50/5 mg per ml": numbers of a combination that share the unit after the last one, and what it is per. */
+const SHARED_UNIT = /(?<![a-z\d.,/])((?:\d+(?:\.\d+)*\s*\/\s*)+)(\d+(?:\.\d+)*)\s*(mg|g|microgram|nanogram|mmol|mol|ml|ie|kbq|mbq|gbq|%)(?![a-z])((?: per (?:\d+(?:\.\d+)*\s*)?[a-z]+)?)/g;
 const PERCENT = /(?<=\d\s*)(?:pct|procent)(?![a-z])/g;
 /** "1 000 mg" and "1 800 mg": thousands written apart. */
 const SPACED_THOUSANDS = /(?<![\d.,])([1-9]\d{0,2})((?:[ \u00a0]000)+)(?![\d.,])|(?<![a-z\d.,])(\d)[ \u00a0](\d{3})(?=\s*(?:mg|g|microgram|ie)(?![a-z]))/g;
@@ -48,7 +50,10 @@ export function words(s: string): string[] {
   const units = sameUnits(norm(s)).replace(PER, " per ");
   const numbers = units.replace(THOUSANDS, "$1$2").replace(LEADING_POINT, "$10.").replace(DECIMAL_COMMA, "$1.");
   const trimmed = numbers.replace(TRAILING_ZEROS, (_, whole: string, part: string) => (part ? `${whole}.${part}` : whole));
-  return trimmed.replace(E_NUMBER, "e").match(WORD) ?? [];
+  const each = trimmed.replace(SHARED_UNIT, (_, firsts: string, last: string, unit: string, per: string) =>
+    [...firsts.split("/").slice(0, -1), last].map((number) => `${number.trim()} ${unit}${per}`).join(" "),
+  );
+  return each.replace(E_NUMBER, "e").match(WORD) ?? [];
 }
 
 const UNITS = new Set(["mg", "g", "microgram", "nanogram", "mmol", "mol", "ml", "l", "ie", "kbq", "mbq", "gbq", "%"]);

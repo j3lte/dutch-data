@@ -579,6 +579,6 @@ export const INGREDIENTS: readonly Ingredient[] = [
   {
     namen: ["titaandioxide", "titaniumdioxide", "titanium dioxide", "titaan dioxide", "e171"],
     has: ["TITAANDIOXIDE (E 171)", "TITANII DIOXIDUM (LN)", "VOORVERPAKTE KOLOM GEVULD MET TITANIUMDIOXIDE EN AFGEDICHT MET POLYMEER AFSLUITERS"],
-    unclear: [["may hold titanium", ["POLYBUTYLTITANATE (RI)", "POLYESTERFOLIE BEKLEED MET GEPIGMENTEERD POLYETHYLEEN, THERMOPLASTISCH POLYMEER EN ALLUMINIUM", "TITANIC HYDROXIDE (IN)"]]],
+    unclear: [["the carrier of pearl pigments, which are often coated with titanium dioxide", ["KALIUMALUMINIUMSILICAAT (E 555)"]], ["may hold titanium", ["POLYBUTYLTITANATE (RI)", "POLYESTERFOLIE BEKLEED MET GEPIGMENTEERD POLYETHYLEEN, THERMOPLASTISCH POLYMEER EN ALLUMINIUM", "TITANIC HYDROXIDE (IN)"]]],
   },
 ];
