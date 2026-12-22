@@ -2129,5 +2129,66 @@
       "tk_votes",
       "tk_search"
     ]
+  },
+  {
+    "id": "route-211",
+    "vraag": "Staat Lange Voorhout 34 in Den Haag op de rijksmonumentenlijst?",
+    "skills": [
+      "rijksmonumenten"
+    ],
+    "eerste_tool": [
+      "rce_monument"
+    ]
+  },
+  {
+    "id": "route-212",
+    "vraag": "Wie ontwierp het pand met rijksmonumentnummer 3960 en wanneer is het gebouwd?",
+    "skills": [
+      "rijksmonumenten"
+    ],
+    "eerste_tool": [
+      "rce_monument"
+    ]
+  },
+  {
+    "id": "route-213",
+    "vraag": "Welke oude watertorens zijn er in Overijssel beschermd?",
+    "skills": [
+      "rijksmonumenten"
+    ],
+    "eerste_tool": [
+      "rce_search"
+    ]
+  },
+  {
+    "id": "route-214",
+    "vraag": "What protected buildings are within 150 metres of the Vrijthof in Maastricht?",
+    "skills": [
+      "rijksmonumenten"
+    ],
+    "eerste_tool": [
+      "rce_search"
+    ]
+  },
+  {
+    "id": "route-215",
+    "vraag": "In welke gemeente staan de meeste beschermde kastelen?",
+    "skills": [
+      "rijksmonumenten"
+    ],
+    "eerste_tool": [
+      "rce_count"
+    ]
+  },
+  {
+    "id": "route-216",
+    "vraag": "Hoeveel beschermde kerken heeft Groningen als provincie?",
+    "skills": [
+      "rijksmonumenten"
+    ],
+    "eerste_tool": [
+      "rce_count",
+      "rce_search"
+    ]
   }
 ]

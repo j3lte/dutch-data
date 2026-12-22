@@ -1,0 +1,98 @@
+[
+  {
+    "id": "mon-raak-01",
+    "vraag": "Is het huis aan de Oudegracht 99 in Utrecht een monument?",
+    "verwacht": "rijksmonumenten",
+    "soort": "raak"
+  },
+  {
+    "id": "mon-raak-02",
+    "vraag": "Welke architect heeft het stadhuis van Hilversum ontworpen, en staat dat gebouw op de monumentenlijst?",
+    "verwacht": "rijksmonumenten",
+    "soort": "raak"
+  },
+  {
+    "id": "mon-raak-03",
+    "vraag": "Waar staan er nog oude molens in Friesland?",
+    "verwacht": "rijksmonumenten",
+    "soort": "raak"
+  },
+  {
+    "id": "mon-raak-04",
+    "vraag": "Welke kerken in Zeeland van vóór 1500 zijn beschermd?",
+    "verwacht": "rijksmonumenten",
+    "soort": "raak"
+  },
+  {
+    "id": "mon-raak-05",
+    "vraag": "Ik sta op de Markt in Delft. Wat is hier in de buurt beschermd erfgoed?",
+    "verwacht": "rijksmonumenten",
+    "soort": "raak"
+  },
+  {
+    "id": "mon-raak-06",
+    "vraag": "Hoeveel beschermde boerderijen heeft elke provincie?",
+    "verwacht": "rijksmonumenten",
+    "soort": "raak"
+  },
+  {
+    "id": "mon-raak-07",
+    "vraag": "Wat is het verhaal achter het monument met nummer 46622?",
+    "verwacht": "rijksmonumenten",
+    "soort": "raak"
+  },
+  {
+    "id": "mon-raak-08",
+    "vraag": "Welke gebouwen van Rietveld zijn door het Rijk beschermd?",
+    "verwacht": "rijksmonumenten",
+    "soort": "raak"
+  },
+  {
+    "id": "mon-raak-09",
+    "vraag": "Which windmills near Kinderdijk are listed as national heritage?",
+    "verwacht": "rijksmonumenten",
+    "soort": "raak"
+  },
+  {
+    "id": "mon-raak-10",
+    "vraag": "Is the building at Herengracht 502 in Amsterdam a listed monument?",
+    "verwacht": "rijksmonumenten",
+    "soort": "raak"
+  },
+  {
+    "id": "mon-bijna-01",
+    "vraag": "In welk jaar is het rijtjeshuis aan de Beukenlaan 8 in Ede gebouwd en hoe groot is het?",
+    "verwacht": "pdok",
+    "soort": "bijna"
+  },
+  {
+    "id": "mon-bijna-02",
+    "vraag": "Is er onlangs een omgevingsvergunning aangevraagd voor de verbouwing van een monumentaal pand in Deventer?",
+    "verwacht": "bekendmakingen",
+    "soort": "bijna"
+  },
+  {
+    "id": "mon-bijna-03",
+    "vraag": "Wat bepaalt de Erfgoedwet over het slopen van een beschermd gebouw?",
+    "verwacht": "wetten",
+    "soort": "bijna"
+  },
+  {
+    "id": "mon-bijna-04",
+    "vraag": "Hoeveel subsidie heeft het Rijk in 2024 uitgegeven aan het onderhoud van monumenten?",
+    "verwacht": "rijksfinancien",
+    "soort": "bijna"
+  },
+  {
+    "id": "mon-bijna-05",
+    "vraag": "Welke gemeentelijke monumenten staan er in de binnenstad van Amersfoort?",
+    "verwacht": "overheid-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "mon-bijna-06",
+    "vraag": "Welke musea in Leiden zijn op maandag open?",
+    "verwacht": null,
+    "soort": "bijna"
+  }
+]
