@@ -34,7 +34,7 @@ Connect the server:
 
 | Question | Tool call |
 |---|---|
-| Find a table | `cbs_search_tables` query `"werkloosheid gemeente"` · query `"population age"`, english true · includeDiscontinued true · deep true (also searches descriptions) · catalog `"Politie"`. More title matches than `limit` (15): `{totaal, let, tabellen}` |
+| Find a table | `cbs_search_tables` query `"werkloosheid gemeente"` · query `"population age"`, english true · includeDiscontinued true · deep true (also searches descriptions) · catalog `"Politie"`. More title matches than `limit` (15), or description matches next to title matches: `{totaal, let, tabellen}` |
 | What's in a table (dims, code counts, groups, measures) | `cbs_table_info` table `"85458NED"` → `cbs_codes` table `"85458NED"`, dimension `"Herkomstland"`, search `"turk"` · table `"37259ned"`, dimension `"Measure"`, search `"migratie"` |
 | Any slice of any table | `cbs_query` table, filters `{"Dim": "values"}`, region, period, measures (unset dims → total code, latest period: the last whole year if the table has years, `let` names newer months) |
 | Top/bottom N server-side | `cbs_query` table `"03759ned"`, filters `{"RegioS": "gemeenten"}`, period `"2025"`, measures `"M000352"`, top 10 (ascending true for the smallest) |

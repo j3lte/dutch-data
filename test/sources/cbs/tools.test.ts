@@ -703,6 +703,23 @@ describe("demographic shortcuts", () => {
   });
 });
 
+describe("cbs_search_tables deep", () => {
+  const tables: FakeTable[] = [
+    { ...KWB_2025, id: "11111NED", title: "Zonnestroom" },
+    { ...KWB_2025, id: "22222NED", title: "Energie", description: "onder meer zonnestroom" },
+  ];
+  test("description matches added to title matches are said", async () => {
+    route = fakeCbs(tables);
+    const r = await call<{ let: string; tabellen: { id: string }[] }>("cbs_search_tables", { query: "zonnestroom", deep: true });
+    expect(r.tabellen.map((x) => x.id)).toEqual(["11111NED", "22222NED"]);
+    expect(r.let).toBe("1 title match, then 1 whose description matches.");
+  });
+  test("a plain title search has no note", async () => {
+    route = fakeCbs(tables);
+    expect(Array.isArray(await call("cbs_search_tables", { query: "zonnestroom" }))).toBe(true);
+  });
+});
+
 describe("cbs_neighbourhood", () => {
   test("profile from the newest table, WOZ and income filled from the previous year", async () => {
     const r = await call<Result & { jaar: string; aangevuld?: string }>("cbs_neighbourhood", { areas: "Jordaan" });

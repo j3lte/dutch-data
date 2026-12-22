@@ -63,10 +63,20 @@ export const searchTables = Effect.fn("cbs.searchTables")(function* (input: Sear
   const matches = searchCatalog(cat, input.query, { ...sopts, top: cat.length });
   const hits = matches.slice(0, sopts.top);
   const deep = (!hits.length || input.deep) && !input.english && !wanted;
+  // deepSearch appends to `hits`
+  const titled = hits.length;
   const tabellen = (deep ? yield* deepSearch(cat, input.query, hits, sopts) : hits).map(hit);
-  if (matches.length <= sopts.top) return tabellen;
-  return { totaal: matches.length, let: `${sopts.top} of ${matches.length} title matches shown: add a word or raise limit.`, tabellen };
+  const note = searchNote(matches.length, titled, tabellen.length - titled, sopts.top);
+  return note ? { totaal: Math.max(matches.length, tabellen.length), let: note, tabellen } : tabellen;
 });
+
+/** What a list of title matches leaves out, and which tables only matched on their description. */
+function searchNote(matches: number, titled: number, described: number, top: number): string | undefined {
+  const cut = matches > top ? `${top} of ${matches} title matches shown: add a word or raise limit.` : "";
+  if (!titled || !described) return cut || undefined;
+  const added = `then ${described} whose description matches.`;
+  return cut ? `${cut} ${added[0]?.toUpperCase()}${added.slice(1)}` : `${titled} title match${titled > 1 ? "es" : ""}, ${added}`;
+}
 
 /** Tables of one third-party catalog on dataderden.cbs.nl ("derden": all of them). */
 const derdenCatalog = Effect.fn("cbs.derdenCatalog")(function* (wanted: string): ExploreFn<readonly CatEntry[]> {
