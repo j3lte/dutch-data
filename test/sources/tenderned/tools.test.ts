@@ -706,14 +706,20 @@ describe("what search and count say about open and terminated", () => {
     expect(await notes("tenderned_search", { publicatieType: ["AGO"] })).not.toContain("tenderned_tender shows the current");
   });
 
+  test("a plain AGO count says it is no count of awards", async () => {
+    expect(await notes("tenderned_count", { publicatieType: ["AGO"], van: "2025" })).toContain("AGO also counts early terminations (VBE): this is not a number of awards");
+    expect(await notes("tenderned_count", { publicatieType: ["AAO"], van: "2025" })).not.toContain("number of awards");
+  });
+
   test.each(["VBE", "vroegtijdige beëindiging"])("%s is no filter", async (value) => {
     expect(await failure("tenderned_search", { publicatieType: [value] }, route)).toContain("ignores a filter on it");
     expect(await failure("tenderned_count", { publicatieType: [value] }, route)).toContain("ignores a filter on it");
   });
 
-  test("groupBy publicatieType: terminations are in no group and groups can overlap", async () => {
+  test("groupBy publicatieType: AGO includes terminations and groups can overlap", async () => {
     const text = await notes("tenderned_count", { groupBy: "publicatieType", van: "2025" });
-    expect(text).toContain("VBE");
+    expect(text).toContain("AGO also counts early terminations (VBE)");
+    expect(text).not.toContain("in none of these");
     expect(text).toContain("REC also returns MAC");
   });
 });

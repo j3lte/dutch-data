@@ -87,10 +87,10 @@ Dates are `YYYY`, `YYYY-MM` or `YYYY-MM-DD`, `tot` inclusive.
 ## Interpreting results
 
 - `publicatieType`: MAC marktconsultatie, VAK vooraankondiging, AAO aankondiging opdracht, REC rectificatie, AGO
-  aankondiging gegunde opdracht, AAW aankondiging van een wijziging, VBE vroegtijdige beëindiging (in rows only:
-  TenderNed ignores a filter on it, so `groupBy` publicatieType leaves them out). One procedure has several
-  publications.
-- **AAO vs AGO counting:** count AAO for "tenders started", AGO for "awards". Counting all types double-counts procedures.
+  aankondiging gegunde opdracht, AAW aankondiging van een wijziging, VBE vroegtijdige beëindiging (no filter of its own:
+  TenderNed ignores a filter on it; AGO returns them too). One procedure has several publications.
+- **AAO vs AGO counting:** count AAO for "tenders started". An AGO count includes early terminations (VBE),
+  so it is not a number of awards: say so. Counting all types double-counts procedures.
 - CPV codes are 8 digits (`72000000`; an optional check digit `-5` is accepted). A code includes its sub-codes:
   `72000000` (IT services) covers `72200000` (software) and below. Give the most specific code that fits; several codes
   are OR'ed.

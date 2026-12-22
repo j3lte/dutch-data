@@ -65,8 +65,9 @@ const CODE_KINDS: Readonly<Record<string, CodeKind>> = {
   aard: { key: "aard", api: "aardVanDeOpdracht", table: NATURES, partition: false },
 };
 
-/** The API ignores a VBE filter, and its REC also returns MAC rows. */
-const TYPE_GROUPS_NOTE = "early terminations (VBE) are in none of these groups, and groups can overlap (REC also returns MAC rows)";
+/** The API ignores a VBE filter, but its AGO filter returns terminations (form EF29), and its REC also MAC rows. */
+const TYPE_GROUPS_NOTE = "AGO also counts early terminations (VBE), and groups can overlap (REC also returns MAC rows)";
+const AGO_NOTE = "AGO also counts early terminations (VBE): this is not a number of awards";
 
 function without(f: Filters, ...keys: (keyof Filters)[]): Filters {
   const copy: Record<string, unknown> = { ...f };
@@ -243,7 +244,8 @@ const countOf = Effect.fn("tenderned.count1")(function* (entries: Entries): Effe
 });
 
 function singleNotes(f: Filters): string[] {
-  return coverageNotes(rangeOf(f.van, undefined, "van", "tot").van);
+  const awards = codesOf(NOTICE_TYPES, f.publicatieType).includes("AGO") ? [AGO_NOTE] : [];
+  return [...awards, ...coverageNotes(rangeOf(f.van, undefined, "van", "tot").van)];
 }
 
 const countPlain = Effect.fn("tenderned.countPlain")(function* (f: Filters): Effect.fn.Return<unknown, TnError, Upstream | Cache> {

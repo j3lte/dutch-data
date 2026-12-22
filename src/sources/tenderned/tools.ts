@@ -12,7 +12,7 @@ const filters = {
   zoek: optStr("Free text, at most 200 characters.", { trim: true }),
   opdrachtgever: optStrList("Buyer names or 32-hex ids, max 5: ['Gemeente Utrecht']. An exact name wins, 'Utrecht' = Gemeente Utrecht; names starting with it (Rijkswaterstaat) count together, others are left out, said in notes; else candidates are listed. Ids: tenderned_buyers.", { max: 5 }),
   soortOpdrachtgever: optStrList("Buyer kind, codes or Dutch labels: ra municipalities, provinces, water boards; cga national government; body-pl public-law body; pub-undert public company; def-cont, spec-rights-entity, eu-ins-bod-ag, org-sub."),
-  publicatieType: optStrList("Codes or Dutch labels: MAC consultation, VAK prior notice, AAO tender, REC rectification, AGO award, AAW change; VBE (early termination) cannot be filtered."),
+  publicatieType: optStrList("Codes or Dutch labels: MAC consultation, VAK prior notice, AAO tender, REC rectification, AGO award, AAW change. AGO also returns early terminations (VBE), which cannot be filtered alone."),
   procedure: optStrList("OPE open, NOP restricted, CCD dialogue, OMB negotiated, OZB negotiated no call, OHP private, OH open house, INP innovation, CA, APM other multi-stage, APE other one-stage, VUB interest call."),
   typeOpdracht: optStrList("W works, D services, L supplies."),
   niveau: optOneOf("EU or NL.", ["EU", "NL"]),

@@ -16,7 +16,7 @@ export interface CodeTable {
   refused?: ReadonlyMap<string, string>;
 }
 
-const NO_TERMINATIONS = "TenderNed ignores a filter on it. Rows of an early termination have typeCode VBE: search without this filter and read typeCode.";
+const NO_TERMINATIONS = "TenderNed ignores a filter on it. Rows of an early termination have typeCode VBE: search without this filter (or with AGO, which returns them too) and read typeCode.";
 
 export const NOTICE_TYPES: CodeTable = {
   param: "publicatieType",
