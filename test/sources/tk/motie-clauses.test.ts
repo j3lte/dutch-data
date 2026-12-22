@@ -15,7 +15,7 @@ describe("motieParts clause ends", () => {
 
   test("XML: every opener line opens a clause", () => {
     const t = "overwegende dat X\nvraagt de regering Y\nen gaat over tot de orde van de dag.";
-    expect(motieParts(t, [], false).dictum).toEqual(["vraagt de regering Y"]);
+    expect(motieParts(t).dictum).toEqual(["vraagt de regering Y"]);
   });
 
   test.each(["verzoekt de regering Y te doen, en gaat over tot de orde van de dag.", "verzoekt de regering Y te doen, en gaat\nover tot de orde van de dag."])(
