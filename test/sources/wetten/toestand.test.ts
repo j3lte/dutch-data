@@ -187,3 +187,16 @@ test.each(["Lijst I", "lijst i", "bijlage I"])("selectArtikel reads the bijlage 
 test("a bijlage that is not there suggests the ones that are", () => {
   expect(selectArtikel(parseToestand(WITH_LIJST, PEIL), { artikel: "Lijst IX" })).toEqual({ suggestions: ["Lijst I"] });
 });
+
+const SUBS = `<toestand><artikel label="Artikel 2"><kop><nr>2</nr></kop><al>Onder rijden wordt verstaan:</al><lijst><li><li.nr>a.</li.nr><al>fietsen;</al></li><li><li.nr>b.</li.nr><al>lopen.</al></li></lijst></artikel>
+<artikel label="Artikel 3"><kop><nr>3</nr></kop><lid><lidnr>1</lidnr><al>Niets.</al></lid><lid><lidnr>2</lidnr><al>Verboden:</al><lijst><li><li.nr>b.</li.nr><al>zwemmen.</al></li></lijst></lid></artikel></toestand>`;
+
+test("sub on an artikel without leden selects from the artikel text", () => {
+  const t = parseToestand(SUBS, PEIL);
+  expect(selectArtikel(t, { artikel: "2", onderdeel: "b" })).toMatchObject({ tekst: "b. lopen." });
+  expect(selectArtikel(t, { artikel: "2", onderdeel: "z" })).toEqual({ suggestions: ["2 sub a", "2 sub b"] });
+});
+
+test("sub without a lid on an artikel with leden names the leden that have it", () => {
+  expect(selectArtikel(parseToestand(SUBS, PEIL), { artikel: "3", onderdeel: "b" })).toEqual({ suggestions: ["3 lid 2 sub b"] });
+});

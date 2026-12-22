@@ -206,16 +206,25 @@ function findArtikel(t: Toestand, nr: string): Artikel | undefined {
 export function selectArtikel(t: Toestand, ref: ArtikelRef): Selection {
   const artikel = findArtikel(t, ref.artikel);
   if (!artikel) return { suggestions: nearestNumbers(t.artikelen, ref.artikel) };
-  if (ref.lid === undefined) return { artikel, tekst: artikel.tekst };
+  if (ref.lid === undefined) return ref.onderdeel === undefined ? { artikel, tekst: artikel.tekst } : withoutLid(artikel, ref.onderdeel);
   const lid = artikel.leden.find((l) => l.nr.toLowerCase() === ref.lid?.toLowerCase());
   if (!lid) return { suggestions: artikel.leden.map((l) => `${artikel.nr} lid ${l.nr}`) };
   if (ref.onderdeel === undefined) return { artikel, tekst: lid.tekst };
-  const onderdeel = selectOnderdeel(lid.tekst.split("\n"), ref.onderdeel);
-  if (!onderdeel) {
-    const markers = markersOf(lid.tekst.split("\n")).map((m) => `${artikel.nr} lid ${lid.nr} sub ${m}`);
-    return { suggestions: markers };
-  }
-  return { artikel, tekst: onderdeel };
+  return onderdeelOf(artikel, lid.tekst, ref.onderdeel, `${artikel.nr} lid ${lid.nr}`);
+}
+
+function onderdeelOf(artikel: Artikel, tekst: string, onderdeel: string, at: string): Selection {
+  const lines = tekst.split("\n");
+  const found = selectOnderdeel(lines, onderdeel);
+  return found ? { artikel, tekst: found } : { suggestions: markersOf(lines).map((m) => `${at} sub ${m}`) };
+}
+
+/** "2 sub b": the artikel's own list; with leden the lid is needed, so name the leden that have that onderdeel. */
+function withoutLid(artikel: Artikel, onderdeel: string): Selection {
+  if (artikel.leden.length === 0) return onderdeelOf(artikel, artikel.tekst, onderdeel, artikel.nr);
+  const want = onderdeel.toLowerCase();
+  const having = artikel.leden.filter((l) => markersOf(l.tekst.split("\n")).includes(want));
+  return { suggestions: having.map((l) => `${artikel.nr} lid ${l.nr} sub ${want}`) };
 }
 
 function markerOf(line: string): string | undefined {

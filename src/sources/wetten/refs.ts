@@ -11,10 +11,11 @@ export type JciRef = { bwbId: string; ref?: ArtikelRef; peildatum?: string };
 
 export type WetInput = { bwbId: string } | { jci: JciRef } | { name: string; boek?: string };
 
-// Artikel numbers: "3:4", "6:162", "1a", "2.1a" is not valid (dots are suggested as colons, never converted).
+// Artikel numbers: "3:4", "6:162", "1a", three parts ("2.3.5", Wmo 2015, Wlz, Jeugdwet) and Roman ones
+// (wijzigingswetten). Two dotted parts are not matched here: they are suggested as colons, never converted.
 const ARTIKEL_PREFIX = /^(?:artikel|art\.?)\s+/i;
 const ARTIKEL_REF =
-  /^(\d+[a-z]*(?::\d+[a-z]*)?)(?:\s+lid\s+(\d+[a-z]*))?(?:\s+(?:sub|onder|onderdeel)\s+([a-z0-9]+))?$/i;
+  /^(\d+[a-z]*(?::\d+[a-z]*|(?:\.\d+[a-z]*){2,})?|[ivxl]+)(?:\s+lid\s+(\d+[a-z]*))?(?:\s+(?:sub|onder|onderdeel)\s+([a-z0-9]+))?$/i;
 /** A bijlage is asked for by its label: "Lijst I", "Bijlage 2", "Tabel A". */
 const BIJLAGE_REF = /^(?:bijlage|lijst|tabel)(?:\s+\S.*)?$/i;
 const BIJLAGE_LINK = /^(?:bijlage|lijst|tabel)(?:\s+([A-Z0-9.]+))?$/i;

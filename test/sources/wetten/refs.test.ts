@@ -54,3 +54,13 @@ test("jciUrl links a bijlage unit by its number", () => {
   expect(jciUrl("BWBR0001941", "Lijst Ia", "2026-12-22", "2026-12-22")).toBe("https://wetten.overheid.nl/jci1.3:c:BWBR0001941&bijlage=Ia");
   expect(jciUrl("BWBR0001941", "Bijlage", "2026-12-22", "2026-12-22")).toBe("https://wetten.overheid.nl/jci1.3:c:BWBR0001941");
 });
+
+test.each([
+  ["2.3.5", { artikel: "2.3.5" }],
+  ["artikel 3.1.1 lid 2", { artikel: "3.1.1", lid: "2" }],
+  ["1.2.3a", { artikel: "1.2.3a" }],
+  ["II", { artikel: "II" }],
+  ["artikel XLIV onderdeel b", { artikel: "XLIV", onderdeel: "b" }],
+])("a literal artikel number: %s", (s, ref) => {
+  expect(parseArtikelRef(s)).toEqual({ ref });
+});

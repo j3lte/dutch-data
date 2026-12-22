@@ -61,7 +61,8 @@ Connect the server:
    then `wetten_text` with the `bwb_id`.
 2. **Ambiguous name** (`Ow`, a short word): pick one of the `kandidaten` and call again with its `bwb_id` as `wet`.
    Never guess.
-3. **Artikel notation:** `3:4` (hoofdstuk:artikel, as in Awb and BW), `1a` (letter suffix), `6:162 lid 2 sub b`. The
+3. **Artikel notation:** `3:4` (hoofdstuk:artikel, as in Awb and BW), `1a` (letter suffix), `6:162 lid 2 sub b`, `2.3.5`
+   (three parts, as written) and Roman `II`. A `sub` of an artikel with leden needs its lid. The
    Burgerlijk Wetboek is split in boeken: `BW boek 6` + artikel `162`, or `BW` + `6:162`. A bijlage (the lists of the
    Opiumwet, tariffs, tables) is read by its label as artikel: `Lijst I`, `Bijlage 2`.
 4. **Missing artikel:** the answer has `artikelen: []` and `suggesties`, or a note with the nearest artikelen. Report
