@@ -55,7 +55,7 @@ interface Point {
 interface Gathered {
   points: Point[];
   missing: Election[];
-  /** Codes of former gemeenten of the same name in the elections without this one. */
+  /** Former gemeenten of the same name in the elections without this one. */
   former?: string[];
   /** Another gemeente of the name asked for, in the same years. */
   twins?: string[];
@@ -136,7 +136,8 @@ const fromExports = Effect.fn("kiesraad.trendCsv")(function* (general: readonly 
   }
   const oldest = Math.min(...out.points.map((x) => Number(x.election.datum.slice(0, 4))));
   out.twins = doubleNote(input.gemeente as string, code, oldest);
-  out.former = [...new Set(lacking.filter((g) => g.naam === naam).map((g) => g.code))];
+  // "Sluis-Aardenburg" before there was a Sluis of this code
+  out.former = [...new Set(lacking.filter((g) => g.naam === naam || g.naam.startsWith(`${naam}-`)).map((g) => `${g.code} (${g.naam})`))];
   if (out.points.length === 0) return yield* inputError(`no results for "${input.gemeente}"`, "No election in this period has it; try an earlier van.");
   return out;
 });
@@ -197,7 +198,7 @@ function notes(gathered: Gathered, input: TrendInput, found: Table): string[] {
   out.push(...ekNotes(found.shown), ...found.shares);
   if (input.partijen === undefined) out.push(`The ${TOP_LISTS} biggest lists per election; name partijen for others.`);
   if (gathered.missing.length > 0) out.push("ontbreekt: elections without this place. A former gemeente has its own name and code.");
-  if (gathered.former?.length) out.push(`Some of those have a former gemeente of this name, not joined here: ${gathered.former.join(", ")}. Ask for it by code.`);
+  if (gathered.former?.length) out.push(`Some of those have a former gemeente with this name, not joined here: ${gathered.former.join(", ")}. Ask for it by code.`);
   out.push(...(gathered.twins ?? []));
   if (input.gemeente !== undefined && hasExport(input.soort)) out.push("Per gemeente no turnout here: kiesraad_results gives it per election.");
   return out;

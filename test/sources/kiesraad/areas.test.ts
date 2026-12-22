@@ -183,14 +183,13 @@ describe("a gemeente that is not in this election", () => {
 describe("a former gemeente of the same name", () => {
   const exports: Route = (url, c) => {
     if (!url.pathname.endsWith("/gemeenten")) return route(url, c);
-    const code = url.pathname.includes("TK20251029") ? "G1714;2" : "G0692;1";
-    return csv(`Sluis;${code};VVD;10;;`);
+    return csv(url.pathname.includes("TK20251029") ? "Sluis;G1714;2;VVD;10;;" : "Sluis-Aardenburg;G1698;1;VVD;10;;");
   };
 
   test("is named in a trend, not joined", async () => {
     const out = await call(trendTool, { gemeente: "Sluis", partijen: ["VVD"], van: 2023 }, exports);
     expect(out.rijen).toHaveLength(1);
     expect(out.ontbreekt).toEqual(["TK20231122"]);
-    expect(out.toelichting.join(" ")).toContain("GM0692");
+    expect(out.toelichting.join(" ")).toContain("GM1698 (Sluis-Aardenburg)");
   });
 });
