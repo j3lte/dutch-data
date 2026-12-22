@@ -269,7 +269,7 @@ A task case:
 }
 ```
 
-Ids are `task-<cbs|politie|tk|rs|wet|rws|ndw|knmi|tn|rf|woo|duo|rivm|kies|ovh|mix>-NN`. `skills` (non-empty) are the skills a good run loads;
+Ids are `task-<cbs|politie|tk|rs|wet|rws|ndw|knmi|tn|rf|woo|duo|rivm|kies|rdw|pdok|lucht|bm|raad|alg|rce|roo|cbg|ovh|mix>-NN`. `skills` (non-empty) are the skills a good run loads;
 `expect.tools` (non-empty) are registry tools of which at least one must be called; at least one of `ids` or `values`
 is required. `check` is a list of CLI argvs (after `dutch-data`) whose output must still hold the expected ids and
 `checkValues` (default `expect.values`). An argv starts with a source id or `map`.
