@@ -18,9 +18,10 @@
  * neither reads nor writes, so every call fetches and nothing falls back.
  */
 import { Cause, Clock, Context, Effect, Exit, Fiber, Layer, Option, Ref } from "effect";
-import { currentDeadline, Deadline, MARGIN_MS, type MovingDeadline } from "../deadline.ts";
+import { Deadline, type DeadlineRef } from "../deadline.ts";
 import { isFallbackEligible, UpstreamError } from "../errors.ts";
-import { StaleNotes, staleLimitSeconds, staleReason, type StaleNote } from "./stale.ts";
+import { boundedWait, movingDeadline, runFlight, type Waiting } from "../flight.ts";
+import { recordNotes, StaleNotes, staleLimitSeconds, staleReason, type StaleNote } from "./stale.ts";
 import { CacheStore, type Kind, type Row } from "./store.ts";
 
 export interface CacheRoute<A> {
@@ -66,7 +67,7 @@ interface Settled {
 interface Flight {
   readonly token: object;
   readonly fiber: Fiber.Fiber<Settled, unknown>;
-  readonly waiting: Map<object, number | undefined>;
+  readonly waiting: Waiting;
   readonly notes: Ref.Ref<StaleNote[]>;
 }
 
@@ -162,57 +163,15 @@ const fetchAndStore = Effect.fn("core.fetchAndStore")(function* <A, E, R>(store:
   return { text, kind, value: undefined };
 });
 
-/**
- * How far past its margin a caller still waits for a flight. A caller whose deadline is the flight's own sees the
- * flight's deadline failure (cut at the margin) first; a caller with less time than the flight stops waiting here and
- * still has most of the margin for its stale fallback.
- */
-const JOIN_GRACE_MS = 1_000;
-
-/** The deadline a flight runs under: the latest of its waiting callers', none when one of them has none. */
-function flightDeadline(waiting: Map<object, number | undefined>): number | undefined {
-  let latest: number | undefined;
-  for (const d of waiting.values()) {
-    if (d === undefined) return undefined;
-    if (latest === undefined || d > latest) latest = d;
-  }
-  return latest;
-}
-
-/** Whether `after` gives more time than `before` (`undefined` = no deadline). */
-function extended(before: number | undefined, after: number | undefined): boolean {
-  if (before === undefined) return false;
-  return after === undefined || after > before;
-}
-
-function cutByDeadline(cause: Cause.Cause<unknown>): boolean {
-  const reason = cause.reasons.find(Cause.isFailReason);
-  return reason?.error instanceof UpstreamError && reason.error.reason === "deadline";
-}
-
-/**
- * The flight's fetch. An attempt takes its time budget when it starts, so a caller joining later with more time
- * cannot stretch it: when the deadline cut the fetch and a caller with more time joined meanwhile, it runs again for
- * that caller. Each rerun needs a later deadline than the last, so it ends.
- */
-const runFlight = Effect.fn("core.cache.runFlight")(function* <E, R>(run: Effect.Effect<Settled, E, R>, waiting: Map<object, number | undefined>): Effect.fn.Return<Settled, E, R> {
-  for (;;) {
-    const before = flightDeadline(waiting);
-    const exit = yield* Effect.exit(run);
-    if (Exit.isSuccess(exit) || !cutByDeadline(exit.cause) || !extended(before, flightDeadline(waiting))) return yield* exit;
-  }
-});
-
-const join = Effect.fn("core.cache.join")(function* <E, R>(flights: Flights, id: string, me: object, deadline: number | undefined, run: Effect.Effect<Settled, E, R>): Effect.fn.Return<Flight, never, R> {
+const join = Effect.fn("core.cache.join")(function* <E, R>(flights: Flights, id: string, me: object, deadline: DeadlineRef, run: Effect.Effect<Settled, E, R>): Effect.fn.Return<Flight, never, R> {
   const existing = flights.get(id);
   if (existing) {
     existing.waiting.set(me, deadline);
     return existing;
   }
   const token = {};
-  const waiting = new Map<object, number | undefined>([[me, deadline]]);
+  const waiting: Waiting = new Map([[me, deadline]]);
   const notes = Ref.makeUnsafe<StaleNote[]>([]);
-  const moving: MovingDeadline = { current: () => flightDeadline(waiting) };
   const forget = Effect.sync(() => {
     if (flights.get(id)?.token === token) flights.delete(id);
   });
@@ -220,7 +179,7 @@ const join = Effect.fn("core.cache.join")(function* <E, R>(flights: Flights, id:
   // waiting callers' latest) and its stale notes (the flight's own, copied to every caller). It does not start
   // before it is registered below.
   const fiber = yield* Effect.forkDetach(
-    runFlight(run, waiting).pipe(Effect.provideService(Deadline, moving), Effect.provideService(StaleNotes, notes), Effect.ensuring(forget)),
+    runFlight(run, waiting, notes).pipe(Effect.provideService(Deadline, movingDeadline(waiting)), Effect.provideService(StaleNotes, notes), Effect.ensuring(forget)),
   );
   const flight: Flight = { token, fiber, waiting, notes };
   flights.set(id, flight);
@@ -242,20 +201,11 @@ function leave(flights: Flights, id: string, flight: Flight, me: object): Effect
  * to stale data) while the flight goes on for the others. Either way the flight's stale notes so far become the
  * caller's.
  */
-const wait = Effect.fn("core.cache.wait")(function* <E>(flight: Flight, source: string, deadline: number | undefined): Effect.fn.Return<Settled, E | UpstreamError> {
+const wait = Effect.fn("core.cache.wait")(function* <E>(flight: Flight, source: string, deadline: DeadlineRef): Effect.fn.Return<Settled, E | UpstreamError> {
   // sound: a flight id is one route (source + key), and every caller of a route runs the same fetch, whose error is E
   const joined = Fiber.join(flight.fiber) as Effect.Effect<Settled, E>;
-  const now = yield* Clock.currentTimeMillis;
-  const bounded =
-    deadline === undefined
-      ? joined
-      : joined.pipe(
-          Effect.timeoutOrElse({
-            duration: Math.max(0, deadline - MARGIN_MS + JOIN_GRACE_MS - now),
-            orElse: () => Effect.fail(new UpstreamError({ source, status: 0, message: "no time left within the tool's deadline", reason: "deadline" })),
-          }),
-        );
-  const exit = yield* Effect.exit(bounded);
+  const expired = Effect.suspend(() => Effect.fail(new UpstreamError({ source, status: 0, message: "no time left within the tool's deadline", reason: "deadline" })));
+  const exit = yield* Effect.exit(boundedWait(joined, deadline, expired));
   yield* recordNotes(yield* Ref.get(flight.notes));
   return yield* exit;
 });
@@ -263,18 +213,12 @@ const wait = Effect.fn("core.cache.wait")(function* <E>(flight: Flight, source: 
 /** Run `run` as the shared flight for `id`, or wait for the one already running. */
 const shared = Effect.fn("core.cache.shared")(function* <E, R>(flights: Flights, id: string, source: string, run: Effect.Effect<Settled, E, R>): Effect.fn.Return<Settled, E | UpstreamError, R> {
   const me = {};
-  const deadline = yield* currentDeadline();
+  const deadline = yield* Deadline;
   return yield* Effect.acquireUseRelease(
     join(flights, id, me, deadline, run),
     (flight) => wait<E>(flight, source, deadline),
     (flight) => leave(flights, id, flight, me),
   );
-});
-
-const recordNotes = Effect.fn("core.recordNotes")(function* (added: readonly StaleNote[]): Effect.fn.Return<void> {
-  if (added.length === 0) return;
-  const notes = yield* Effect.serviceOption(StaleNotes);
-  if (Option.isSome(notes)) yield* Ref.update(notes.value, (all) => [...all, ...added]);
 });
 
 /** The stored value in place of a failed fetch, when the failure allows it and the row is within its limit. */

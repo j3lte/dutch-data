@@ -33,8 +33,8 @@ Connect the server:
 
 ## Start
 
-1. Unsure what is available? Call `dutch_data_sources`: lists every source, whether it is enabled, its tools and
-   cache state.
+1. Unsure what is available? Call `dutch_data_sources`: lists every source, whether it is enabled and its tools
+   (`details: true` adds licence, homepage, keys and cache stats).
 2. Pick the source from the routing table, then load that source's skill for workflow, parameters and gotchas.
 
 ## Routing

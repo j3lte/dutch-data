@@ -22,7 +22,7 @@ import type { Loaded } from "./types.ts";
 // ---------- shared field descriptions ----------
 
 const TABLE = str("Table id, e.g. `03759ned`.", { min: 1, trim: true });
-const REGIONS = optStr("Names or codes, comma list, e.g. `Utrecht (PV)`, `GM*`. Default NL01.");
+const REGIONS = optStr("Names or codes, comma list, e.g. `Utrecht (PV)`, `GM*`. Default NL01.", { commaList: true });
 const LEVEL = optOneOf("All areas of this level.", LEVELS);
 const WITHIN = optStr("Parent area for `level`, e.g. `Zeeland`.");
 const PERIOD = optStr("`2025`, `2015..2025`, `2025-03`, `2025Q1`, `laatste`, `laatste:N` (N years).");
@@ -168,7 +168,7 @@ const queryParameters = Schema.Struct({
   level: LEVEL,
   within: WITHIN,
   period: PERIOD,
-  measures: optStr("Ids, keys or title fragments, comma list. Default all."),
+  measures: optStr("Ids, keys or title fragments, comma list. Default all.", { commaList: true }),
   top: top("Top N; needs exactly one measure. Server-side, except with compareTo, perInhabitant or aggregateTo."),
   ascending: ASC,
   compareTo: COMPARE_TO,
@@ -311,7 +311,7 @@ const populationTool = defineTool({
     ageBands: optStr("`0-17,18-64,65+` (upper age included; `0 tot 18` = 0-17) or Leeftijd codes."),
     gemiddeldeLeeftijd: optBool("Mean + median age per region, one row each; top/ascending rank on it."),
     sex: SEX,
-    measures: optStr("Default `M000352` (1 January); `M000365` = average."),
+    measures: optStr("Default `M000352` (1 January); `M000365` = average.", { commaList: true }),
     top: top("N highest rows (by sortBy with bands or compareTo)."),
     sortBy: optOneOf("With bands: rank on count or share; with compareTo: on verschil or verschil_pct (default; verschil for gemiddeldeLeeftijd).", ["value", "pct", "verschil", "verschil_pct"]),
     ascending: ASC,
@@ -358,7 +358,7 @@ const originTool = defineTool({
     within: WITHIN,
     period: PERIOD,
     detail: boolDefault("All 65 herkomstlanden.", false),
-    countries: optStr("Titles or codes, `@group`, `*`, e.g. `Turkije,Marokko`."),
+    countries: optStr("Titles or codes, `@group`, `*`, e.g. `Turkije,Marokko`.", { commaList: true }),
     age: AGE,
     sex: SEX,
     byBirthCountry: boolDefault("Also split born in NL / abroad.", false),
@@ -386,7 +386,7 @@ const migrationTool = defineTool({
     within: WITHIN,
     period: PERIOD,
     sex: SEX,
-    measures: optStr("Instead of the default set: ids, keys or titles."),
+    measures: optStr("Instead of the default set: ids, keys or titles.", { commaList: true }),
     top: top(TOP_ONE),
     ascending: ASC,
     maxRows: MAX_ROWS_FIELD,
@@ -412,10 +412,10 @@ const migrationByCountryTool = defineTool({
     within: WITHIN,
     period: PERIOD,
     detail: boolDefault("Every country.", false),
-    countries: optStr("Titles or codes, `@group`, `*`."),
+    countries: optStr("Titles or codes, `@group`, `*`.", { commaList: true }),
     age: AGE,
     sex: SEX,
-    measures: optStr("Default `Immigratie,Emigratie,Migratiesaldo`."),
+    measures: optStr("Default `Immigratie,Emigratie,Migratiesaldo`.", { commaList: true }),
     top: top(TOP_ONE),
     ascending: ASC,
     maxRows: MAX_ROWS_FIELD,
@@ -437,10 +437,10 @@ const neighbourhoodTool = defineTool({
     "Kerncijfers wijken en buurten: profile of wijken/buurten (inwoners, age, herkomst, housing, WOZ, income), or list/rank those of a " +
     "gemeente. Gaps in new tables come from older ones (`jaar` per column). Counts rounded to 5.",
   parameters: Schema.Struct({
-    areas: optStr("Names or codes, e.g. `Jordaan,BU0363AD01`. Omit to list `within`."),
+    areas: optStr("Names or codes, e.g. `Jordaan,BU0363AD01`. Omit to list `within`.", { commaList: true }),
     within: optStr("Gemeente of the areas, or whose to list."),
     level: optOneOf("Without `areas`: list wijken (default) or buurten.", ["gemeente", "wijk", "buurt"]),
-    measures: optStr("Instead of the profile: titles, keys or ids, comma list."),
+    measures: optStr("Instead of the profile: titles, keys or ids, comma list.", { commaList: true }),
     rankBy: optStr("Rank on this one measure."),
     top: top("With rankBy: how many (default 10)."),
     ascending: ASC,

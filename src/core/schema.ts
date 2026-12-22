@@ -4,7 +4,7 @@
  * every tools/list. Defaults are applied on decode and shown as `default` in the JSON Schema, like zod's `.default()`.
  * The annotation goes on before the decoding default: annotating afterwards drops it from the JSON Schema.
  */
-import { Effect, Schema, SchemaTransformation, type JsonSchema, type SchemaAST } from "effect";
+import { Effect, Schema, SchemaTransformation, type JsonSchema, SchemaAST } from "effect";
 import { Tool } from "effect/ai";
 
 export type JsonSchemaObject = JsonSchema.JsonSchema;
@@ -13,6 +13,11 @@ export interface StrOptions {
   /** Minimum length. */
   min?: number;
   pattern?: RegExp;
+  /**
+   * The parameter is a comma list, so a client that sends an array of strings gets it joined (param-alias.ts). Only
+   * `str` and `optStr` take it; it adds nothing to tools/list.
+   */
+  commaList?: boolean;
   /** Decode error for a value that misses `pattern` (an LLM-actionable hint, e.g. "use YYYY-MM-DD"). */
   message?: string;
   /**
@@ -119,9 +124,17 @@ function plainStrList(o: StrListOptions): Schema.$Array<Schema.String> {
   return first ? list.check(first, ...rest) : list;
 }
 
+const COMMA_LIST = "commaList";
+
+/** The names of the string parameters marked `commaList` (`optStr("…, comma list.", { commaList: true })`). */
+export function commaLists(parameters: { readonly fields: Readonly<Record<string, { readonly ast: SchemaAST.AST }>> }): ReadonlySet<string> {
+  const marked = Object.entries(parameters.fields).filter(([, field]) => SchemaAST.resolveAt<boolean>(COMMA_LIST)(SchemaAST.toEncoded(field.ast)) === true);
+  return new Set(marked.map(([name]) => name));
+}
+
 /** A string field. Its type is a codec from string to string: with `trim` the decoded value is trimmed. */
 export function str(description: string, o: StrOptions = {}): Schema.Codec<string, string> {
-  const s = plainString(o).annotate({ description });
+  const s = plainString(o).annotate(o.commaList ? { description, [COMMA_LIST]: true } : { description });
   // the checks and the description stay on the encoded side: the JSON Schema is built from it
   return o.trim ? s.pipe(Schema.decode(SchemaTransformation.trim())) : s;
 }

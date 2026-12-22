@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { today } from "../../src/lib/dates.ts";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -63,7 +64,7 @@ describe("dutch-data map: list", () => {
 describe("dutch-data map: get", () => {
   test("`map <type>` is get", async () => {
     const r = JSON.parse(await run(["gemeente", "--json"]));
-    expect(r).toMatchObject({ regio: "gemeente", jaar: 2027, projectie: "wgs84", formaat: "geojson" });
+    expect(r).toMatchObject({ regio: "gemeente", jaar: Math.min(2027, Number(today().slice(0, 4))), projectie: "wgs84", formaat: "geojson" });
   });
 
   test("English flag names", async () => {

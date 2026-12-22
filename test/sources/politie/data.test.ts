@@ -13,6 +13,8 @@ import { Effect } from "effect";
 import { dim, props, tableStamp } from "../../../src/sources/politie/meta.ts";
 import { TestClock } from "effect/testing";
 import { CacheStore } from "../../../src/core/cache/store.ts";
+import { withDeadline } from "../../../src/core/deadline.ts";
+import { Memo } from "../../../src/core/memo.ts";
 import { CAP, CATALOG_TTL, DATA_TTL, META_TTL, rowsUrl, type Pol } from "../../../src/sources/politie/client.ts";
 import { and } from "../../../src/lib/odata.ts";
 import { periodFilter } from "../../../src/sources/politie/selection.ts";
@@ -720,6 +722,24 @@ describe("cached summed cells", () => {
       await h.session.run(TestClock.adjust("61 seconds"));
       await run(tableStamp("47013NED"));
       expect(catalogCalls()).toBe(2 * one);
+    });
+
+    test("a catalog call that a deadline cut is not remembered: the next call asks again", async () => {
+      const ok = fakePolitie();
+      let catalogs = 0;
+      useRoute((u) => (u.pathname.includes("ODataCatalog") && ++catalogs === 1 ? new Promise<Response>(() => {}) : ok(u)));
+      const run = <A>(e: Pol<A>) => h.session.run(drive(e));
+      expect(await h.session.run(drive(tableStamp("47013NED").pipe(withDeadline("t", 12))))).toBe("?");
+      expect(await run(tableStamp("47013NED"))).not.toBe("?");
+    });
+
+    test("a catalog load that a deadline cut fails with that error, so a shared load can run it again for a longer caller", async () => {
+      const ok = fakePolitie();
+      useRoute((u) => (u.pathname.includes("ODataCatalog") ? new Promise<Response>(() => {}) : ok(u)));
+      const failures: unknown[] = [];
+      const memo: Parameters<typeof Memo.of>[0] = { get: (_key, _ttl, load) => load.pipe(Effect.tapError((e) => Effect.sync(() => failures.push(e)))) };
+      expect(await h.session.run(drive(tableStamp("47013NED").pipe(withDeadline("t", 12), Effect.provideService(Memo, memo))))).toBe("?");
+      expect(failures).toMatchObject([{ _tag: "UpstreamError", reason: "deadline" }]);
     });
 
     test("a table absent from the catalog gets the sentinel stamp", async () => {
