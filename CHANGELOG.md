@@ -1,5 +1,61 @@
 # @j3lte/dutch-data
 
+## 0.10.0
+
+### Minor Changes
+
+- [#141](https://github.com/j3lte/dutch-data/pull/141) [`45f112d`](https://github.com/j3lte/dutch-data/commit/45f112daf9ab0a229f50b948bd93e9777304d24e) - `kiesraad_municipalities` counts the gemeenten per biggest list, and `grootste` keeps those where one party is the
+  biggest. Parameters that take a comma list now accept a JSON list too.
+
+- [#144](https://github.com/j3lte/dutch-data/pull/144) [`162e677`](https://github.com/j3lte/dutch-data/commit/162e67773f1c7dfae34609366e3a153b2a3d64f8) - EV charging points from NDW: `ndw_charging`.
+  
+  - Free connectors and power per location, in a gemeente, wijk or buurt, near an address or in a bbox
+  - Filters: `minKw` (fast chargers) and `alleenVrij`
+
+### Patch Changes
+
+- [#141](https://github.com/j3lte/dutch-data/pull/141) [`45f112d`](https://github.com/j3lte/dutch-data/commit/45f112daf9ab0a229f50b948bd93e9777304d24e) - Laws, court rulings and council papers.
+  
+  - `wetten_text` and `wetten_search` read annexes (bijlagen), long articles and tables whole; searching stored laws is much faster
+  - `rechtspraak_*`: courts abolished in 2013 count for the years they existed
+  - `raad_document` with `zoek` finds words spread over neighbouring parts of a meeting
+
+- [#141](https://github.com/j3lte/dutch-data/pull/141) [`45f112d`](https://github.com/j3lte/dutch-data/commit/45f112daf9ab0a229f50b948bd93e9777304d24e) - Medicines, tenders and official announcements.
+  
+  - `cbg_search` and `cbg_medicine`: combinations such as 5/10 mg are found however they are written; more hidden alcohol is seen
+  - `tenderned_tender` shows the current state of a procedure (`actueel`): a moved closing date, an award or a termination
+  - `bekendmakingen_search`: "gemeente Den Haag" works, and `bij` names the place used
+
+- [#141](https://github.com/j3lte/dutch-data/pull/141) [`45f112d`](https://github.com/j3lte/dutch-data/commit/45f112daf9ab0a229f50b948bd93e9777304d24e) - data.overheid.nl: `overheid_query` counts and sums right on more servers.
+  
+  - `gebied` with `count` counts what lies inside the boundary, not the rectangle around it
+  - Repeated pages are not counted twice; a partial count says so
+  - CSV files: Dutch number notation, dates and character sets are read correctly; an unknown field is refused
+
+- [#141](https://github.com/j3lte/dutch-data/pull/141) [`45f112d`](https://github.com/j3lte/dutch-data/commit/45f112daf9ab0a229f50b948bd93e9777304d24e) - Tweede Kamer: better motie texts and votes.
+  
+  - `tk_motions`: the whole request of a motie, one row per motie, filtered pages filled up
+  - Votes show declared mistakes (vergissingen); two votes on one day stand in the right order
+  - Notes say when a fractie started, ended or had one member
+
+- [#141](https://github.com/j3lte/dutch-data/pull/141) [`45f112d`](https://github.com/j3lte/dutch-data/commit/45f112daf9ab0a229f50b948bd93e9777304d24e) - More accurate CBS, police and RIVM figures.
+  
+  - `within` takes the gemeenten of the period asked; a merged gemeente from another provincie is no longer added
+  - `politie_*`: rates per 1,000 inwoners over the same borders; rankings compare equal months
+  - `cbs_*` say which newer months exist and which search hits were left out
+
+- [#141](https://github.com/j3lte/dutch-data/pull/141) [`45f112d`](https://github.com/j3lte/dutch-data/commit/45f112daf9ab0a229f50b948bd93e9777304d24e) - Traffic, water and places.
+  
+  - `ndw_traffic_now`: long-running roadworks no longer count as traffic jams
+  - Places such as "The Hague", "Amersfoort, Utrecht" and "Ljouwert" are found; `benadering: true` marks a place that may be another one
+  - `rws_water_series`: mean wind, wave and current directions are right
+
+- [#141](https://github.com/j3lte/dutch-data/pull/141) [`45f112d`](https://github.com/j3lte/dutch-data/commit/45f112daf9ab0a229f50b948bd93e9777304d24e) - KNMI, Kiesraad and Woo.
+  
+  - `knmi_summary` takes the nearest station with 90% of the period and says which months are missing
+  - Kiesraad: 14 elections added, among them 18 November 2026; blank lists are not one party
+  - `woo_search` finds documents of before July 2024 that the site dates a day early
+
 ## 0.9.0
 
 ### Minor Changes
