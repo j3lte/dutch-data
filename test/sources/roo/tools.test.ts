@@ -135,6 +135,9 @@ describe("roo_organisation", () => {
     expect(out).toMatchObject({ naam: "gemeente 's-Graveland", status: "opgeheven", tot: "2001-12-31" });
     expect(String(out.melding)).toContain("bestaat niet meer");
     expect(out.telefoon).toBeUndefined();
+    // no identification record, so no page of its own to link
+    expect(out.bron).toBe("https://organisaties.overheid.nl");
+    expect(notes(out)).toContain("geen directe paginalink");
     expect(out.wijzigingen).toEqual([expect.objectContaining({ datum: "2002-01-01", soort: "Samenvoeging", na: "gemeente Wijdemeren (gm1696)" })]);
     expect(paths().some((p) => p.endsWith("/contact"))).toBe(false);
   });
@@ -302,6 +305,13 @@ describe("roo_changes", () => {
     expect(out.wijzigingen).toEqual([
       expect.objectContaining({ datum: "2023-01-01", soort: "Samenvoeging", voor: "gemeente Brielle (gm0501); gemeente Hellevoetsluis (gm0530); gemeente Westvoorne (gm0614)", na: "gemeente Voorne aan Zee (gm1992)", toekomstig: false }),
     ]);
+  });
+
+  test("an abolition has no successor and a founding no predecessor, and that is said", async () => {
+    const out = await call(changesTool, { van: "2027-01-01", tot: "2027-01-01", soort: "opheffing" });
+    expect(out.wijzigingen[0]?.na).toBe("geen opvolger geregistreerd");
+    const born = await call(changesTool, { van: "2026-12-01", tot: "2026-12-01", soort: "oprichting" });
+    expect(born.wijzigingen[0]?.voor).toBe("nieuw");
   });
 
   test("an event registered after the seed is fetched", async () => {

@@ -33,7 +33,11 @@ function named(codes: readonly string[], names: Names): string {
 /** A state change has one organisation: before it had the version's name, after it the current one. */
 function sides(e: ChangeEvent, names: Names): { voor: string; na: string; opmerking: string | null } {
   const old = e.versie === undefined ? undefined : names.was[e.versie];
-  if (old === undefined) return { voor: named([...e.opgeheven, ...e.blijft], names), na: named([...e.nieuw, ...e.blijft], names), opmerking: e.opmerking ?? null };
+  if (old === undefined) {
+    const voor = named([...e.opgeheven, ...e.blijft], names);
+    const na = named([...e.nieuw, ...e.blijft], names);
+    return { voor: voor || "nieuw", na: na || "geen opvolger geregistreerd", opmerking: e.opmerking ?? null };
+  }
   const same = old.naam === names.now.get(old.code);
   return {
     voor: `${old.naam} (${old.code})`,

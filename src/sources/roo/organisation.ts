@@ -112,6 +112,7 @@ const one = Effect.fn("roo.one")(function* (code: string, parts: readonly Part[]
   const melding = message(d.naam, life);
   const provincie = provinceName(orgs, d.provincie);
   const all = [...notes, ...(changes.total > changes.rows.length ? [`${changes.rows.length} van ${changes.total} wijzigingen getoond; alle: roo_changes.`] : []), ...extras.flatMap((x) => x.notes)];
+  if (codes.systeemId === undefined) all.push("Het register geeft voor deze organisatie geen systeemId, dus geen directe paginalink.");
   return {
     naam: d.naam,
     soort: d.soort,
