@@ -1,6 +1,6 @@
 // Pure parts of the eval CLI. Importing it starts nothing (main only runs as the entry point).
 import { describe, expect, test } from "bun:test";
-import { carryOver, expandRuns, parseCli, resumeCommand, selectCases, wholeRoutingSet } from "../../scripts/eval-skills.ts";
+import { carryOver, expandRuns, guarded, parseCli, resumeCommand, runPool, selectCases, wholeRoutingSet } from "../../scripts/eval-skills.ts";
 import type { LoadedSets } from "../../scripts/evals/sets.ts";
 
 const sets: LoadedSets = {
@@ -99,5 +99,24 @@ describe("carryOver", () => {
   });
   test("a report without results or meta is refused", () => {
     expect(() => carryOver({}, "m", known)).toThrow();
+  });
+});
+
+describe("guarded", () => {
+  test("a crash in one run stops the pool and keeps the finished runs", async () => {
+    let reason: string | null = null;
+    const seen: number[] = [];
+    const work = guarded(
+      async (n: number) => {
+        seen.push(n);
+        if (n === 3) throw new Error("boom");
+        return n;
+      },
+      (r) => (reason = r),
+    );
+    const done = await runPool([1, 2, 3, 4, 5], 1, work, () => reason !== null);
+    expect(done).toEqual([1, 2]);
+    expect(seen).toEqual([1, 2, 3]);
+    expect(String(reason)).toBe("the runner crashed: boom");
   });
 });

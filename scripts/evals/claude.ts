@@ -89,12 +89,16 @@ export function taskArgs(model: string, pluginDir: string, arm: "mcp" | "skill",
   return [...base, "--append-system-prompt", SKILL_INSTRUCTION, "--allowed-tools", TASK_TOOLS];
 }
 
-function killGroup(pid: number | undefined, signal: NodeJS.Signals): void {
+// macOS answers EPERM, not ESRCH, for a group in which only exited processes are left
+const GROUP_GONE: ReadonlySet<string | undefined> = new Set(["ESRCH", "EPERM"]);
+
+/** Signals the run's own process group; a group that is already gone is fine. */
+export function killGroup(pid: number | undefined, signal: NodeJS.Signals, kill: (pid: number, signal: NodeJS.Signals) => unknown = process.kill): void {
   if (pid === undefined) return;
   try {
-    process.kill(-pid, signal);
+    kill(-pid, signal);
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== "ESRCH") throw e;
+    if (!GROUP_GONE.has((e as NodeJS.ErrnoException).code)) throw e;
   }
 }
 

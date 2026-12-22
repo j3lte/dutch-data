@@ -170,7 +170,7 @@ interface Context {
   noInit: number;
 }
 
-export type StopKind = "isolation" | "limit" | "start";
+export type StopKind = "isolation" | "limit" | "start" | "crash";
 
 export interface StopState {
   reason: string | null;
@@ -238,6 +238,18 @@ async function runJob(job: Job, ctx: Context): Promise<EvalResult | null> {
     einde: outcome.einde,
     ms: outcome.ms,
     ...(fout === undefined ? {} : { fout }),
+  };
+}
+
+/** `work` that never rejects: a crash in one run stops the session, so the finished runs are still written. */
+export function guarded<T, J>(work: (job: J) => Promise<T | null>, onCrash: (reason: string) => void): (job: J) => Promise<T | null> {
+  return async (job) => {
+    try {
+      return await work(job);
+    } catch (e) {
+      onCrash(`the runner crashed: ${e instanceof Error ? e.message : String(e)}`);
+      return null;
+    }
   };
 }
 
@@ -354,7 +366,9 @@ function printDryRun(o: CliOptions, jobs: readonly Job[]): void {
   console.log(`argv: claude ${claudeArgs(o.model, root).map((a) => JSON.stringify(a)).join(" ")}  (question on stdin)`);
 }
 
-const EXIT_FOR: Record<StopKind, number> = { isolation: 1, start: 1, limit: 2 };
+const EXIT_FOR: Record<StopKind, number> = { isolation: 1, start: 1, limit: 2, crash: 1 };
+/** Stops after which the finished runs are good and the session can go on. */
+const RESUMABLE: ReadonlySet<StopKind> = new Set(["limit", "crash"]);
 
 async function execute(o: CliOptions, jobs: Job[], sets: LoadedSets, carried: EvalResult[]): Promise<number> {
   const pluginSkills = pluginSkillNames(root);
@@ -367,13 +381,13 @@ async function execute(o: CliOptions, jobs: Job[], sets: LoadedSets, carried: Ev
     transcriptDir: o.transcripts ? reportBase(o, stamp) : null,
     noInit: 0,
   };
-  const fresh = await runPool(jobs, o.concurrency, (j) => runJob(j, ctx), () => ctx.stop.reason !== null);
+  const fresh = await runPool(jobs, o.concurrency, guarded((j: Job) => runJob(j, ctx), (reason) => stopRun(ctx, "crash", reason)), () => ctx.stop.reason !== null);
   const file = `${writeReports(o, [...carried, ...fresh], sets, [...pluginSkills].sort(), stamp)}.json`;
   console.error(`wrote ${file} and .md`);
   if (ctx.stop.kind === null) return 0;
   console.error(`STOPPED: ${ctx.stop.reason}`);
   for (const p of ctx.stop.problems) console.error(`  ${p}`);
-  if (ctx.stop.kind === "limit") console.error(`continue with: ${resumeCommand(process.argv.slice(2), file)}`);
+  if (RESUMABLE.has(ctx.stop.kind)) console.error(`continue with: ${resumeCommand(process.argv.slice(2), file)}`);
   return EXIT_FOR[ctx.stop.kind];
 }
 
@@ -385,7 +399,7 @@ async function main(): Promise<number> {
     return 1;
   }
   if (o.set === "tasks") {
-    const deps = { root, runPool, resumeCommand, personalSkills: personalSkillNames, claudeVersion, packageVersion };
+    const deps = { root, runPool, guarded, resumeCommand, personalSkills: personalSkillNames, claudeVersion, packageVersion };
     return runTasksMode(o, sets, deps, process.argv.slice(2));
   }
   const carried = loadResumed(o.resume, o.model, sets);
