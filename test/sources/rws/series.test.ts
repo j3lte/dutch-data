@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { ToolInputError } from "../../../src/core/errors.ts";
 import { amsterdamIso } from "../../../src/lib/dates.ts";
-import { addDirection, meanDirection, seriesPeriod, shapeSeries } from "../../../src/sources/rws/series.ts";
+import { addDirection, DIRECTION_NOTE, meanDirection, seriesPeriod, shapeSeries } from "../../../src/sources/rws/series.ts";
 
 const NOW = new Date("2026-12-18T12:00:00Z");
 
@@ -134,5 +134,9 @@ describe("meanDirection", () => {
     const v = { x: 0, y: 0 };
     for (const d of degrees) addDirection(v, d);
     expect(meanDirection(v, degrees.length)).toBe(want);
+  });
+
+  test("the note says a raw 360 is the same north as a mean of 0", () => {
+    expect(DIRECTION_NOTE).toContain("360 in a raw point and 0 in a mean");
   });
 });

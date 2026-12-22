@@ -77,7 +77,7 @@ export function isDirection(grootheid: string): boolean {
   return DIRECTIONS.has(grootheid.toUpperCase());
 }
 
-export const DIRECTION_NOTE = "A direction in degrees: gem is the vector mean (null when they cancel out); min, max and percentiles are left out.";
+export const DIRECTION_NOTE = "A direction in degrees: gem is the vector mean (null when they cancel out); min, max and percentiles are left out. North is 360 in a raw point and 0 in a mean.";
 
 const RAD = Math.PI / 180;
 /** Below this mean vector length the directions cancel out: there is no mean direction. */
