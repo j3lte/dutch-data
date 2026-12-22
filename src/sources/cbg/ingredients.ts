@@ -470,7 +470,8 @@ export const INGREDIENTS: readonly Ingredient[] = [
       "VALERIAANWORTEL, TINCTUUR (ETHANOL-WATER 58-42 v,v)(1 = 10-11)",
     ],
     unclear: [
-      [SOLVENT, ["ZOETHOUTWORTELEXTRACT", "TUCATINIB HEMI-ETHANOLAAT", "DARUNAVIRETHANOLAAT", "THYME EXTRACT (IN)", "EXTRACTUM FLUIDUM THYMI VULGARAE (IN)", "SACCHAROMYCETIS VIVI EXTRACTUM"]],
+      ["a solvate that holds ethanol in its crystals: how much is not given", ["TUCATINIB HEMI-ETHANOLAAT", "DARUNAVIRETHANOLAAT"]],
+      [SOLVENT, ["ZOETHOUTWORTELEXTRACT", "THYME EXTRACT (IN)", "EXTRACTUM FLUIDUM THYMI VULGARAE (IN)", "SACCHAROMYCETIS VIVI EXTRACTUM"]],
       ["a phospholipid concentrate that may hold ethanol", ["PHOSAL 53 MCT"]],
     ],
     pattern: [SOLVENT, ETHANOL_OR_UNNAMED],

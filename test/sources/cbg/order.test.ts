@@ -1,5 +1,6 @@
-/** A combination strength asked in one order is also found in the other: every row stays, and a note says which order differs. */
+/** Re-check points: the order of a combination's strengths, and ethanol solvates. */
 import { afterAll, describe, expect, test } from "bun:test";
+import { classify, ingredient } from "../../../src/sources/cbg/excipients.ts";
 import { file, row, shared, type Obj } from "./helpers.ts";
 
 let n = 710_000;
@@ -39,5 +40,12 @@ describe("the order of the strengths of a combination", () => {
 
   test.each(["Orderam 5/5 mg", "Orderam", "Orderam 10 mg"])("no note without two orders: %s", async (tekst) => {
     expect(notes(await search(tekst))).not.toContain("another order");
+  });
+});
+
+describe("an ethanol solvate has its own reason", () => {
+  test.each(["DARUNAVIRETHANOLAAT", "TUCATINIB HEMI-ETHANOLAAT"])("%s is no extract or tincture", (name) => {
+    const verdict = classify(ingredient("alcohol")!, name, "stof");
+    expect(verdict).toEqual({ why: "a solvate that holds ethanol in its crystals: how much is not given" });
   });
 });
