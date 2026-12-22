@@ -10,7 +10,7 @@ import { rawSru, searchLaws, SRU_INDEXES } from "./search.ts";
 import { readLaw } from "./text.ts";
 
 const DAY: StrOptions = { pattern: /^\d{4}-\d{2}-\d{2}$/, message: "expected YYYY-MM-DD", refine: { test: isDay, message: "not a real calendar date" } };
-const peildatum = optStr("Date the law is read as in force, YYYY-MM-DD; default today.", DAY);
+const peildatum = optStr("Date the law is read as in force, YYYY-MM-DD; default today. A later date gets today's text.", DAY);
 
 const searchTool = defineTool({
   name: "wetten_search",

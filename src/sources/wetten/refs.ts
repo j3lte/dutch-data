@@ -86,10 +86,11 @@ function linkPart(artikel: string): string {
 
 /**
  * wetten.overheid.nl deep link (Juriconnect): the regeling, or one artikel or bijlage of it, as in force on `peildatum`. `&g=` only
- * when that is not today: without it the site shows the version in force now, which is what a link for today means.
+ * for a past date: without it the site shows the version in force now, which is what a link for today means, and
+ * what a later date gets too (its version is not known yet).
  */
 export function jciUrl(bwbId: string, artikel: string | undefined, peildatum: string, today: string): string {
   const art = artikel ? linkPart(artikel) : "";
-  const g = peildatum === today ? "" : `&g=${peildatum}`;
+  const g = peildatum >= today ? "" : `&g=${peildatum}`;
   return `https://wetten.overheid.nl/jci1.3:c:${bwbId}${art}${g}`;
 }

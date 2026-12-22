@@ -74,8 +74,9 @@ Connect the server:
   artikel is in force on the peildatum; `gewijzigd_bij` names the amending law (null if unchanged since the original).
   Without an artikel: `artikelen_totaal`, `inhoud [{artikel, titel, pad}]` (bijlagen have `pad: bijlage`), `begin`.
   `zoekterm` searches bijlagen too.
+- A `peildatum` after today gets today's text, with a note: changes that take effect later are not visible here.
 - `url` is a wetten.overheid.nl deep link (Juriconnect, `jci1.3:c:<BWBR>&artikel=<nr>`, `&bijlage=<nr>` for a bijlage). It carries `&g=<date>` when the
-  peildatum isn't today, so the link opens the same version you read.
+  peildatum is in the past, so the link opens the same version you read.
 - `let` = notes to pass on. The ones that matter:
   - "de lokale index wordt op de achtergrond opgebouwd": search runs live on title words only and isn't ranked. It
     improves by itself once the index is built (a full metadata listing, about 23 sequential SRU requests, once per

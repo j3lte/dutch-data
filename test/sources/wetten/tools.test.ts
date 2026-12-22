@@ -723,3 +723,26 @@ describe("MCP server mode", () => {
     expect(spawned).toEqual([]);
   });
 });
+
+// ---------- a peildatum after today ----------
+
+describe("a peildatum after today", () => {
+  const LATER = "2099-01-01";
+
+  test("wetten_text: a note says this is today's text, and the link does not claim the date", async () => {
+    const out = await call("wetten_text", { wet: AWB, artikel: "9:36", peildatum: LATER });
+    expect(out.let.join(" ")).toContain("vandaag");
+    expect(out.artikelen[0].url).toBe(`https://wetten.overheid.nl/jci1.3:c:${AWB}&artikel=9:36`);
+  });
+
+  test("wetten_search says the same", async () => {
+    const out = await call("wetten_search", { query: "algemene wet bestuursrecht", peildatum: LATER }, { env: { WETTEN_INDEX: "off" } });
+    expect(out.let.join(" ")).toContain("vandaag");
+    expect(out.regelingen[0].url).not.toContain("&g=");
+  });
+
+  test("today gives no such note", async () => {
+    const out = await call("wetten_text", { wet: AWB, artikel: "3:4" });
+    expect(out.let).toBeUndefined();
+  });
+});

@@ -30,6 +30,7 @@ export const SRU_INDEXES =
   'Example: overheidbwb.titel all "kinderopvang" and overheidbwb.geldigheidsdatum=2026-12-18';
 
 const NOTE_LIVE = "live gezocht in de SRU: alleen op titelwoorden (of afkorting), niet gerangschikt";
+export const NOTE_LATER = "peildatum na vandaag: dit is wat vandaag geldt; later ingaande wijzigingen zijn hier niet zichtbaar";
 const NOTE_IN_TEKST = "in_tekst: alleen artikelen van eerder gelezen wetten (wetten_text); geen zoekfunctie over alle wetstekst";
 
 export interface SearchInput {
@@ -124,6 +125,7 @@ export const searchLaws = Effect.fn("wetten.searchLaws")(function* (input: Searc
   const rows = versions.slice(0, input.max).map((v) => searchRow(v, peildatum, today));
   const inTekst = yield* contentHits(input.query, peildatum, today);
   const notes: string[] = [];
+  if (peildatum > today) notes.push(NOTE_LATER);
   if (!fromIndex) notes.push(`${liveReason(note, (yield* AppConfig).cacheDisabled)}; ${NOTE_LIVE}`);
   if (inTekst.length > 0 || rows.length === 0) notes.push(NOTE_IN_TEKST);
   return {

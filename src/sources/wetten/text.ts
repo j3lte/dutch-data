@@ -25,6 +25,7 @@ import { aliasFor, bwBoekOf } from "./aliases.ts";
 import { indexDb } from "./index-db.ts";
 import { checkIndex, type IndexNote } from "./indexer.ts";
 import { type ArtikelRef, jciUrl, parseArtikelRef, parseWetInput, type WetInput } from "./refs.ts";
+import { NOTE_LATER } from "./search.ts";
 import { liveSearch, liveVersion, SOURCE, THROTTLE, uniqueRegelingen } from "./sru.ts";
 import { type Artikel, BIJLAGE_PAD, isToestand, parseToestand, selectArtikel, statusAt, type Toestand } from "./toestand.ts";
 import type { BwbVersion } from "./types.ts";
@@ -361,6 +362,7 @@ export const readLaw = Effect.fn("wetten.readLaw")(function* (input: TextInput):
   if ("candidates" in resolved) return candidatesAnswer(input, resolved.candidates, ctx);
   const v = yield* versionFor(resolved.bwbId, ctx);
   if (!v) return withNotes({ bwb_id: resolved.bwbId, peildatum: ctx.peildatum, artikelen: [] }, [`Geen versie van ${resolved.bwbId} geldig op ${ctx.peildatum} (nog niet of niet meer in werking).`, ...ctx.notes]);
+  if (ctx.peildatum > today) ctx.notes.push(NOTE_LATER);
   const local = localPlan(plan, v.bwbId);
   const t = (yield* storedOne(v, local)) ?? (yield* loadToestand(v, ctx.peildatum));
   const out = yield* body(v, t, input, local, state?.available === true, ctx);
