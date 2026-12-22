@@ -109,13 +109,17 @@ function putRow(source: string, key: string, value: unknown, fetchedAt: number, 
 }
 
 /** The map tool's line: after the source lines, while the meta source carries the tool. */
-const MAP_LINE = "- Boundary maps (GeoJSON/TopoJSON URL) of gemeenten, provincies, wijken, buurten and 32 other region types: dutch_data_map.\n";
+const MAP_LINE = "- Boundary maps (GeoJSON/TopoJSON URL) of gemeenten, provincies, wijken, buurten and 32 other region types: dutch_data_map.";
 
-/** How to read results: the sentence every instructions variant ends with. */
+/** How to read results: the last of the rules, before the source lines. */
 const READING =
   " A result with isError true is a failure: its message says what went wrong and, for bad input, the fix. " +
   "Zero results without isError is a real empty answer, not a failure. A `fout` field marks one part that failed " +
   "(a bijlage, a video, an unknown ECLI); the rest of that result is valid.";
+
+const RULES =
+  "Never answer figures, law text, rulings or votes from memory: query and cite the table id, ECLI, artikel or " +
+  "document id the tools return. Results are TOON unless set to JSON; long texts under a `--- path ---` header.";
 
 describe("MCP toolkit", () => {
   test("PROTOCOLS: the five revisions, newest first", () => {
@@ -127,22 +131,18 @@ describe("MCP toolkit", () => {
     const list = [makeMetaSource([]), source("cbs", "CBS", []), source("tk", "TK", [raw]), source("xyz", "Xyz Data", [])];
     const base = { sources: undefined, rawTools: true, sourceEnv: {} } as unknown as Config;
     expect(instructions(base, list)).toBe(
-      "Dutch public data:\n" +
+      "Dutch public data.\n" +
+        RULES +
+        " The raw passthroughs (tk_raw) are only for what the specific tools don't cover." +
+        READING +
+        "\nSources:\n" +
         "- CBS StatLine: official statistics (population, economy, income, housing, neighbourhoods).\n" +
         "- Tweede Kamer: MPs, parties, votes, motions, documents, debates.\n" +
         "- Xyz Data\n" +
-        MAP_LINE +
-        "Never answer figures, law text, rulings or votes from memory: query and cite the table id, ECLI, artikel or " +
-        "document id the tools return. Results are TOON unless set to JSON; " +
-        "long texts under a `--- path ---` header. The raw passthroughs (tk_raw) are only for what the specific tools don't cover." +
-        READING,
+        MAP_LINE,
     );
     expect(instructions({ ...base, rawTools: false, sources: ["tk"] } as Config, list)).toBe(
-      "Dutch public data:\n- Tweede Kamer: MPs, parties, votes, motions, documents, debates.\n" +
-        MAP_LINE +
-        "Never answer figures, law text, rulings or votes from memory: query and cite the table id, ECLI, artikel or " +
-        "document id the tools return. Results are TOON unless set to JSON; long texts under a `--- path ---` header." +
-        READING,
+      "Dutch public data.\n" + RULES + READING + "\nSources:\n- Tweede Kamer: MPs, parties, votes, motions, documents, debates.\n" + MAP_LINE,
     );
   });
 
@@ -163,10 +163,15 @@ describe("MCP toolkit", () => {
     expect(instructions(base, [source("cbs", "CBS", [])])).not.toContain("dutch_data_map");
   });
 
-  test("instructions stay under the 2,048 characters older Claude Code versions keep (newer ones keep 4,096)", () => {
+  // Claude Code keeps 4,096 characters of instructions, 2,048 before v2.1.296: an old client may only lose source lines
+  test("instructions: the rules and the first ten source lines fit 2,048 characters, the whole under 3,000", () => {
     const all = instructions({ sources: undefined, rawTools: true, sourceEnv: {} } as unknown as Config);
-    expect(all).toContain(READING);
-    expect(all.length).toBeLessThan(2048);
+    const [rules = "", lines = ""] = all.split("\nSources:\n");
+    expect(rules).toContain(RULES);
+    expect(rules).toContain(READING);
+    expect(rules).toContain("overheid_get");
+    expect(`${rules}\nSources:\n${lines.split("\n").slice(0, 10).join("\n")}`.length).toBeLessThan(2048);
+    expect(all.length).toBeLessThan(3000);
   });
 
   test("instructions on the real registry: tk_raw among the raw passthroughs, none with RAW_TOOLS=false", () => {
