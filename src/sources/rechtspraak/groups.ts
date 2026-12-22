@@ -7,7 +7,7 @@ import { today } from "../../lib/dates.ts";
 import type { RechtspraakError } from "./client.ts";
 import { dateRange } from "./dates.ts";
 import type { Filters } from "./filters.ts";
-import { actief, instanties, rechtsgebieden, type Instantie, type Rechtsgebied } from "./lists.ts";
+import { abolishedSince, actief, instanties, rechtsgebieden, type Instantie, type Rechtsgebied } from "./lists.ts";
 import type { Zoek } from "./search.ts";
 
 export const GROUP_BY = ["year", "month", "type", "area", "subarea", "court"] as const;
@@ -100,7 +100,9 @@ function subAreaGroups(z: Zoek): GroupEffect {
 function courtGroups(z: Zoek, now: string): GroupEffect {
   return Effect.map(instanties(), (list) => {
     const chosen = z.instanties ? new Set(z.instanties) : undefined;
-    const sel: Instantie[] = list.filter((i) => (chosen ? chosen.has(i.id) : actief(i, now) && MAIN_COURT_TYPES.has(i.type)));
+    // no chosen court: the main courts of the period, those abolished in 2013 included when it reaches back
+    const inPeriod = (i: Instantie) => actief(i, now) || abolishedSince(i, z.datum?.[0] ?? "", now);
+    const sel: Instantie[] = list.filter((i) => (chosen ? chosen.has(i.id) : MAIN_COURT_TYPES.has(i.type) && inPeriod(i)));
     return sel.map((i) => ({ label: i.naam, zoek: { ...z, instanties: [i.id] } }));
   });
 }

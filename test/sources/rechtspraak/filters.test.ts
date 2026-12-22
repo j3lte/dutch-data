@@ -108,7 +108,7 @@ describe("filter clauses with value lists", () => {
   test("a group without current members is an input error", async () => {
     const kanton = "<Instantie><Identifier>http://x/KGAMS</Identifier><Naam>Kantongerecht Amsterdam</Naam><Type>Kantongerecht</Type><EndDate>2001-12-31</EndDate></Instantie>";
     const route: Route = () => text(`<Instanties>${kanton}</Instanties>`, 200, "application/xml");
-    await expect(runTest(buildFilters({ court: ["kantongerechten"] }), { route })).rejects.toThrow(/no current court for "kantongerechten"/);
+    await expect(runTest(buildFilters({ court: ["kantongerechten"], date: "2024" }), { route })).rejects.toThrow(/no current court for "kantongerechten"/);
   });
 });
 
@@ -144,7 +144,7 @@ describe("count groups", () => {
     expect(g[0]?.zoek).toEqual({ alleenDoc: true, rechtsgebieden: [`${RG}bestuursrecht_ambtenarenrecht`] });
   });
   test("court groups without a court filter: the 20 current main courts", async () => {
-    const g = await groupsOf("court", {}, "2026-12-17");
+    const g = await groupsOf("court", { datum: ["2020-01-01", "2020-12-31"] }, "2026-12-17");
     expect(g).toHaveLength(20);
     expect(g.map((x) => x.label)).toContain("Hoge Raad");
     expect(g.map((x) => x.label)).not.toContain("Rechtbank Utrecht"); // abolished in 2013
@@ -163,4 +163,45 @@ describe("court ranking (ties in a partial name match)", () => {
     [court("TypeHr", "2012-12-31"), 101], // historical after every current court
     [court("Rechtbank", "2030-01-01"), 6], // abolished only in the future: still current
   ])("%j → %d", (i, rank) => expect(courtRank(i, "2026-12-17")).toBe(rank));
+});
+
+describe("courts abolished in 2013", () => {
+  const codes = (labels: unknown) => (labels as string[]).map((l) => /\(([A-Z]+)\)/.exec(l)?.[1] ?? l);
+  async function courts(court: string, date?: string) {
+    return codes((await filtersOf({ court: [court], ...(date ? { date } : {}) })).uitleg.instanties);
+  }
+
+  test("a place counts the court it had before 2013, when the period reaches back", async () => {
+    expect(await courts("Utrecht", "2010")).toEqual(["RBMNE", "RBUTR"]);
+    expect(await courts("Utrecht", "2012..2014")).toEqual(["RBMNE", "RBUTR"]);
+    expect(await courts("Utrecht")).toEqual(["RBMNE", "RBUTR"]);
+    expect(await courts("Utrecht", "2014")).toEqual(["RBMNE"]);
+    expect(await courts("Nijmegen", "2010")).toEqual(["RBGEL", "RBARN"]);
+    expect(await courts("Amsterdam", "2010")).toEqual(["RBAMS"]);
+    expect(await courts("gerechtshof Den Haag", "2010")).toEqual(["GHDHA", "GHSGR"]);
+  });
+
+  test("a court asked by code or full name stays that court", async () => {
+    expect(await courts("RBMNE", "2010")).toEqual(["RBMNE"]);
+    expect(await courts("Rechtbank Midden-Nederland", "2010")).toEqual(["RBMNE"]);
+  });
+
+  test("a group takes the abolished courts of its type along, each once", async () => {
+    const hoven = await courts("gerechtshoven", "2010");
+    expect(hoven).toEqual(expect.arrayContaining(["GHARL", "GHARN", "GHLEE", "GHSGR", "GHDHA"]));
+    const banks = await filtersOf({ court: ["rechtbanken", "Utrecht"], date: "2010" });
+    expect(codes(banks.uitleg.instanties)).toContain("RBZUT");
+    const ids = banks.zoek.instanties as string[];
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(await courts("rechtbanken", "2020")).toHaveLength(11);
+  });
+
+  test("groupBy court lists them too when the period reaches back", async () => {
+    const labels = async (datum: [string, string]) => (await groupsOf("court", { datum })).map((g) => g.label);
+    expect(await labels(["2010-01-01", "2010-12-31"])).toContain("Rechtbank Utrecht");
+    expect(await labels(["2020-01-01", "2020-12-31"])).not.toContain("Rechtbank Utrecht");
+    const all = (await groupsOf("court", {})).map((g) => g.label);
+    expect(all).toContain("Gerechtshof Leeuwarden");
+    expect(all.length).toBeLessThanOrEqual(60);
+  });
 });

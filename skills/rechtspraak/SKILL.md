@@ -82,7 +82,8 @@ wetten.overheid.nl link (rare, mostly older rulings). `ingekort` says the text w
 output cap when many rulings are read with chars 0: ask fewer ECLIs per call, or use part / match).
 `rechtspraak_count` groupBy `year` defaults to the last 10 years and `month` to this year (both stay within `date` when
 given); `area` splits into the 4 main areas (or the sub-areas of `area`), `subarea` into all 28 (or those of `area`),
-`court` into the 20 main courts (or each of `court`).
+`court` into the main courts of the period (20 today, plus those abolished in 2013 when
+`date` reaches back or is absent) or each of `court`.
 `rechtspraak_chain`: oldest first; `samenvatting` is cut at 300 characters, and a linked ruling that isn't published
 shows `fout`.
 `rechtspraak_judges`: `functies` are the register's entries as-is (current first; overlaps and duplicates occur).
@@ -113,8 +114,10 @@ filter combined with court/area/date.
 - `datum` = uitspraakdatum; `publicatiedatum` can be weeks later. Recent months fill up over time.
 - Tuchtrecht (gezondheidszorg, advocatuur, notariaat …) ECLIs are indexed without text: use includeWithoutText; the
   text is on tuchtrecht.overheid.nl (the document's `url`). A search or count with 0 hits says so in `let`.
-- Courts were merged in 2013: "Rechtbank Utrecht" (RBUTR, until 2012) ≠ Rechtbank Midden-Nederland (RBMNE). For
-  older years, add the old court (`rechtspraak_values` list `"courts"`, filter `"utrecht"`, includeHistorical true).
+- Courts were merged in 2013: "Rechtbank Utrecht" (RBUTR, until 2012) ≠ Rechtbank Midden-Nederland (RBMNE). A place
+  (`Utrecht`) or group (`rechtbanken`, `gerechtshoven`) counts the abolished courts too when `date` reaches back before
+  2013 or is absent; `filters.instanties` lists what was counted. A code or full name is that one court: add the old one
+  (`rechtspraak_values` list `"courts"`, includeHistorical true).
 - Rulings are pseudonymised (`[appellant]`, `[verdachte]`): never try to identify parties.
 
 ## Related skills

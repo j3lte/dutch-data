@@ -59,6 +59,7 @@ const countTool = defineTool({
   title: "Count Dutch court rulings",
   description:
     "Count rulings for rechtspraak_search's filters, optionally per group (1 request each, max 60). " +
+    "A place or court group also counts courts abolished in 2013 if date reaches back. " +
     "Published rulings, not caseload; area groups overlap. Returns totaal or groepen.",
   parameters: Schema.Struct({
     ...filterFields,

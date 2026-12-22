@@ -8,6 +8,7 @@
  */
 import { Clock, Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
+import { inputError, type ToolInputError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { BASE, cachedFor, CLOSED_COUNT_TTL, CONCURRENCY, getXml, PAGE_MAX, SCAN_MAX, SEARCH_TTL, type RechtspraakError } from "./client.ts";
 import { dayAt } from "../../lib/dates.ts";
@@ -102,10 +103,71 @@ export function parseFeed(xml: string): Page {
   return { totaal, hits };
 }
 
-/** One search call (cached 1 hour unless `ttl` says otherwise). max 0 → count only. */
-export function search(z: Zoek, max: number, from = 0, ttl = SEARCH_TTL): Effect.Effect<Page, RechtspraakError, Upstream | Cache> {
+/** IIS refuses a longer query string with a 404 (29 court URIs, seen live 2026-12-22); some room to spare. */
+const QUERY_MAX = 2000;
+
+function queryLength(z: Zoek): number {
+  // with the longest paging parameters a part can be asked with
+  return searchUrl(z, PAGE_MAX, SCAN_MAX * PAGE_MAX).length - `${BASE}/uitspraken/zoeken?`.length;
+}
+
+/** `z` split over its courts into searches whose query strings the server takes (usually just `z`). */
+function parts(z: Zoek): Zoek[] {
+  const courts = z.instanties;
+  if (!courts || queryLength(z) <= QUERY_MAX) return [z];
+  const base = queryLength({ ...z, instanties: [] });
+  const out: Zoek[] = [];
+  let chunk: string[] = [];
+  let length = base;
+  for (const court of courts) {
+    const add = `creator=${encodeURIComponent(court)}&`.length;
+    if (chunk.length && length + add > QUERY_MAX) {
+      out.push({ ...z, instanties: chunk });
+      chunk = [];
+      length = base;
+    }
+    chunk.push(court);
+    length += add;
+  }
+  out.push({ ...z, instanties: chunk });
+  return out;
+}
+
+/** One request (cached `ttl`). */
+function request(z: Zoek, max: number, from: number, ttl: number): Effect.Effect<Page, RechtspraakError, Upstream | Cache> {
   const url = searchUrl(z, max, from);
   return cachedFor(`search:${url.slice(BASE.length)}`, ttl, Effect.map(getXml(url), parseFeed));
+}
+
+/** A search fails on upstream trouble, or on an offset too deep for a split one. */
+type SearchError = RechtspraakError | ToolInputError;
+
+/**
+ * The window [from, from+max) over several parts: each part's pages up to its end, merged in the server's order (by
+ * modification date). Each court is in one part, so the totals add up without double counting.
+ */
+const merged = Effect.fn("rechtspraak.mergedSearch")(function* (all: readonly Zoek[], max: number, from: number, ttl: number): Effect.fn.Return<Page, SearchError, Upstream | Cache> {
+  const end = max === 0 ? 0 : from + Math.min(max, PAGE_MAX);
+  if (end > SCAN_MAX * PAGE_MAX)
+    return yield* inputError(`offset too deep for this many courts (max ${SCAN_MAX * PAGE_MAX} results)`, "Name fewer courts or narrow the date.");
+  const starts = max === 0 ? [0] : Array.from({ length: Math.ceil(end / PAGE_MAX) }, (_, i) => i * PAGE_MAX);
+  const asked = all.flatMap((part) => starts.map((start) => ({ part, start })));
+  const pages = yield* Effect.forEach(asked, ({ part, start }) => request(part, max === 0 ? 0 : PAGE_MAX, start, ttl), { concurrency: CONCURRENCY });
+  let totaal = 0;
+  const hits: Hit[] = [];
+  pages.forEach((page, i) => {
+    if (asked[i]?.start === 0) totaal += page.totaal;
+    for (const h of page.hits) hits.push(h);
+  });
+  const dir = all[0]?.sort === "ASC" ? 1 : -1;
+  hits.sort((a, b) => (a.gewijzigd === b.gewijzigd ? 0 : a.gewijzigd < b.gewijzigd ? -dir : dir));
+  return { totaal, hits: hits.slice(from, end) };
+});
+
+/** One search (cached 1 hour unless `ttl` says otherwise), split over requests for many courts. max 0 → count only. */
+export function search(z: Zoek, max: number, from = 0, ttl = SEARCH_TTL): Effect.Effect<Page, SearchError, Upstream | Cache> {
+  const all = parts(z);
+  return all.length === 1 ? request(z, max, from, ttl) : merged(all, max, from, ttl);
 }
 
 /**
@@ -122,13 +184,13 @@ export function closedPeriod(z: Zoek, today: string): boolean {
  * one cache key whatever limit or offset the caller used. Callers slice locally (`at - base`). A small first request
  * downloads 1 000 entries (~0.56 s, ~580 KB live) where 30 were asked (~0.17 s, ~60 KB); the follow-up reuses it.
  */
-function alignedPage(z: Zoek, at: number): Effect.Effect<{ base: number; page: Page }, RechtspraakError, Upstream | Cache> {
+function alignedPage(z: Zoek, at: number): Effect.Effect<{ base: number; page: Page }, SearchError, Upstream | Cache> {
   const base = at - (at % PAGE_MAX);
   return Effect.map(search(z, PAGE_MAX, base), (page) => ({ base, page }));
 }
 
 /** Number of ECLIs matching `z` (1 request, max=0): cached 24 hours for a closed period, else 1 hour. */
-export const count = Effect.fn("rechtspraak.count")(function* (z: Zoek): Effect.fn.Return<number, RechtspraakError, Upstream | Cache> {
+export const count = Effect.fn("rechtspraak.count")(function* (z: Zoek): Effect.fn.Return<number, SearchError, Upstream | Cache> {
   const today = dayAt(yield* Clock.currentTimeMillis);
   return (yield* search(z, 0, 0, closedPeriod(z, today) ? CLOSED_COUNT_TTL : SEARCH_TTL)).totaal;
 });
@@ -178,7 +240,7 @@ function scanPage(s: Scan, r: Page, skip: number, room: number, re: RegExp, limi
  * alternation from phraseRegex, client-side: the service has no full-text search). With `re` the scan is sequential on purpose: it stops as soon as `limit`
  * matches are found. Without, the first page gives the total and the remaining pages (≤ 5 from an unaligned offset) load in parallel.
  */
-export const searchMany = Effect.fn("rechtspraak.searchMany")(function* (z: Zoek, limit: number, opt: { from?: number; re?: RegExp; pages?: number } = {}): Effect.fn.Return<ScanResult, RechtspraakError, Upstream | Cache> {
+export const searchMany = Effect.fn("rechtspraak.searchMany")(function* (z: Zoek, limit: number, opt: { from?: number; re?: RegExp; pages?: number } = {}): Effect.fn.Return<ScanResult, SearchError, Upstream | Cache> {
   const pages = Math.min(opt.pages ?? SCAN_MAX, SCAN_MAX);
   const start = opt.from ?? 0;
   const re = opt.re;
@@ -194,7 +256,7 @@ export const searchMany = Effect.fn("rechtspraak.searchMany")(function* (z: Zoek
   return out;
 });
 
-const listPages = Effect.fn("rechtspraak.listPages")(function* (z: Zoek, limit: number, start: number, pages: number): Effect.fn.Return<ScanResult, RechtspraakError, Upstream | Cache> {
+const listPages = Effect.fn("rechtspraak.listPages")(function* (z: Zoek, limit: number, start: number, pages: number): Effect.fn.Return<ScanResult, SearchError, Upstream | Cache> {
   const first = yield* alignedPage(z, start);
   const totaal = first.page.totaal;
   const end = Math.min(start + limit, totaal, start + pages * PAGE_MAX);

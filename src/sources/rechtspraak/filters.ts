@@ -40,10 +40,10 @@ function areaLabel(r: Rechtsgebied): string {
 }
 
 /** Court names → creator URIs (deduplicated); the labels list every match, in input order. */
-function courtClause(f: Filters, list: Instantie[], courts: string[]): void {
+function courtClause(f: Filters, list: Instantie[], courts: string[], from: string): void {
   const idx = indexInstanties(list);
   const hits: Instantie[] = [];
-  for (const q of courts) for (const i of matchInstantie(idx, q)) hits.push(i);
+  for (const q of courts) for (const i of matchInstantie(idx, q, from)) hits.push(i);
   if (!hits.length) throw inputError(`no current court for "${courts.join(", ")}"`, "See rechtspraak_values (list: \"courts\").");
   f.zoek.instanties = [...new Set(hits.map((i) => i.id))];
   f.uitleg.instanties = hits.map(courtLabel);
@@ -99,7 +99,7 @@ type FilterEffectFn<A> = Effect.fn.Return<A, RechtspraakError | ToolInputError, 
 /** The filters from the (already loaded) value lists and the input; throws ToolInputError for an unknown name or date. */
 function applyClauses(input: FilterInput, courts: string[], areas: string[], instList: Instantie[] | undefined, rgList: Rechtsgebied[] | undefined): Filters {
   const f: Filters = { zoek: { alleenDoc: !input.includeWithoutText, sort: input.oldestFirst ? "ASC" : "DESC" }, uitleg: {} };
-  if (instList) courtClause(f, instList, courts);
+  if (instList) courtClause(f, instList, courts, input.date ? dateRange(input.date)[0] : "");
   if (rgList) areaClause(f, rgList, areas);
   for (const clause of INPUT_CLAUSES) clause(f, input);
   f.uitleg.alleenMetTekst = Boolean(f.zoek.alleenDoc);
@@ -120,7 +120,7 @@ export const buildFilters = Effect.fn("rechtspraak.buildFilters")(function* (inp
  * 0 hits with return=DOC: count without it (1 request). Tuchtrecht, for one, is indexed without text here (the text
  * is on tuchtrecht.overheid.nl).
  */
-export const withoutTextNote = Effect.fn("rechtspraak.withoutTextNote")(function* (f: Filters, totaal: number): Effect.fn.Return<{ let?: string }, RechtspraakError, Upstream | Cache> {
+export const withoutTextNote = Effect.fn("rechtspraak.withoutTextNote")(function* (f: Filters, totaal: number): Effect.fn.Return<{ let?: string }, RechtspraakError | ToolInputError, Upstream | Cache> {
   if (totaal !== 0 || !f.zoek.alleenDoc) return {};
   const n = yield* count({ ...f.zoek, alleenDoc: false });
   return n
