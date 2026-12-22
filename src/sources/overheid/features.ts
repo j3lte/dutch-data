@@ -118,6 +118,7 @@ export function finish(f: Fetched, s: Spec, local: readonly Cond[]): Result {
     const g = geoFeatures(job);
     return { request: f.request, ...totals(job, g.counted), rijen: g.kept, ...tail };
   }
-  const { rijen, totaal } = localQuery(f.feats.map(featureRow), s, local);
-  return { request: f.request, ...totals(job, { n: totaal, sawAll: f.complete }), rijen: s.count && !s.group ? [] : rijen, ...tail };
+  const res = localQuery(f.feats.map(featureRow), s, local);
+  const notes = [...(tail.let ?? []), ...(res.let ?? [])];
+  return { request: f.request, ...totals(job, { n: res.totaal, sawAll: f.complete }), rijen: s.count && !s.group ? [] : res.rijen, ...tail, ...notesOf(notes) };
 }

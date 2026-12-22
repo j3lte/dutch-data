@@ -113,6 +113,8 @@ rectangle.
 | `wfs` | FES 2.0 filters, count (`resultType=hits`) | group, order (also on GeoJSON with geo true) |
 | `download` (CSV) | — (streamed; stops as soon as the first `limit` matches are in when there is no group/order/count — then no `totaal`) | everything; delimiter sniffed |
 
+- Filtering, ordering and aggregating done here read decimal commas ("1.234,56"); an empty value never passes `<` `>`.
+  `sum`/`avg`/`min`/`max` skip values that are no number (units, €) and say so in `let`; a group with none gives null.
 - Geometry-heavy OGC/WFS scans (group/order/non-queryable filters) download full features: filter server-side first.
 - Output is capped at ~250 KB of rows (`let` says when it was cut); CSV downloads stop at 50 MB, and an unterminated
   quoted field at 4 MB (the rows so far come back with a note). `overheid_ckan`

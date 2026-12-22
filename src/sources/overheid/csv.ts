@@ -248,8 +248,8 @@ export const csv = Effect.fn("overheid.csv")(
     const partial = scanned.stopped || scanned.over || reader.unterminated;
     if (!partial) yield* fromPure(() => reader.end());
     const tooBig = reader.tooBig || scanned.over;
-    const { rijen, totaal } = sink.result();
-    const notes = tooBig ? [`gestopt na ${MAX_CSV_BYTES / 1048576} MB; resultaten onvolledig`] : [];
+    const { rijen, totaal, let: engineNotes = [] } = sink.result();
+    const notes = [...engineNotes, ...(tooBig ? [`gestopt na ${MAX_CSV_BYTES / 1048576} MB; resultaten onvolledig`] : [])];
     if (reader.unterminated)
       notes.push(`geen afsluitend aanhalingsteken binnen ${MAX_LINE / 1048576} MB: rijen daarna zijn niet gelezen; resultaten onvolledig`);
     return {

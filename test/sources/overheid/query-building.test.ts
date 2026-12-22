@@ -347,7 +347,7 @@ describe("client-side engine", () => {
     expect(localQuery(rows, spec({ group: ["land"], agg: { fn: "sum", veld: "n" } }), []).rijen).toEqual([
       { land: "Syrie", sum_n: 190 },
       { land: "Eritrea", sum_n: 40 },
-      { land: "Turkije", sum_n: 0 },
+      { land: "Turkije", sum_n: null },
     ]);
     const r = localQuery(rows, spec({ order: { veld: "n", desc: true }, select: ["land"], limit: 2 }), [parseCond("jaar=2025")]);
     expect(r).toEqual({ rijen: [{ land: "Syrie" }, { land: "Eritrea" }], totaal: 2 });

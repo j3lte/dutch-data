@@ -114,6 +114,30 @@ export function isNum(v: string): boolean {
   return NUM.test(v);
 }
 
+/** "12,5" and "1.234,56": the comma is the decimal mark, dots before it group thousands. */
+const DUTCH_DECIMAL = /^-?(\d{1,3}(\.\d{3})+|\d*),\d+$/;
+/** "1,234.56": the English form, recognised by the dot after the commas. */
+const ENGLISH_DECIMAL = /^-?\d{1,3}(,\d{3})+\.\d+$/;
+/** "1.234": 1.234 here, but 1234 in a column that writes decimals with a comma. */
+const DOT_THOUSANDS = /^-?[1-9]\d{0,2}\.\d{3}$/;
+
+function commaNumber(v: string): number | undefined {
+  if (DUTCH_DECIMAL.test(v)) return Number(v.replaceAll(".", "").replace(",", "."));
+  return ENGLISH_DECIMAL.test(v) ? Number(v.replaceAll(",", "")) : undefined;
+}
+
+/** A value written as a plain or decimal-comma number: what comparing and ordering treat as one (not "12E3" or a date). */
+function plainNumber(v: string): number | undefined {
+  return NUM.test(v) ? Number(v) : commaNumber(v);
+}
+
+/** A non-empty value of an aggregated column: any Number() form or a decimal-comma one; units and € are no number. */
+function aggNumber(v: unknown): number | undefined {
+  if (typeof v === "string" && v.includes(",")) return commaNumber(v.trim());
+  const x = Number(v);
+  return Number.isFinite(x) ? x : undefined;
+}
+
 const LIKE_SPECIAL = /[\\%_]/g;
 /** A `~` value with a LIKE wildcard (% or _) in it: needs escaping, or local matching. */
 export const LIKE_WILDCARD = /[%_]/;
@@ -147,7 +171,7 @@ interface Compiled {
 }
 
 function compile(c: Cond): Compiled {
-  return { veld: c.veld, op: c.op, raw: c.waarde, lower: c.waarde.toLowerCase(), num: NUM.test(c.waarde) ? Number(c.waarde) : undefined };
+  return { veld: c.veld, op: c.op, raw: c.waarde, lower: c.waarde.toLowerCase(), num: plainNumber(c.waarde) };
 }
 
 function text(v: unknown): string {
@@ -159,13 +183,16 @@ function text(v: unknown): string {
 function testCond(v: unknown, c: Compiled): boolean {
   const a = text(v);
   if (c.op === "~") return a.toLowerCase().includes(c.lower);
-  const cmp = c.num !== undefined && NUM.test(a) ? Number(a) - c.num : undefined;
+  const n = c.num === undefined ? undefined : plainNumber(a);
+  const cmp = n === undefined ? undefined : n - (c.num as number);
   switch (c.op) {
     case "=":
       return cmp !== undefined ? cmp === 0 : a.toLowerCase() === c.lower;
     case "!=":
       return cmp !== undefined ? cmp !== 0 : a.toLowerCase() !== c.lower;
   }
+  // an empty value is unknown: it is neither below nor above anything
+  if (!a.trim()) return false;
   const d = cmp ?? collator().compare(a, c.raw);
   switch (c.op) {
     case ">":
@@ -230,12 +257,28 @@ interface Group {
   max: number;
 }
 
+/** What folding the aggregated column met, over all groups: for the notes. */
+interface Folded {
+  notNumbers: number;
+  example: string;
+  comma: boolean;
+  dotThousands: boolean;
+}
+
+function foldedNotes(f: Folded, veld: string): string[] {
+  const notes: string[] = [];
+  if (f.notNumbers) notes.push(`${f.notNumbers} waarden van ${veld} zijn geen getal en niet meegeteld (bv. '${f.example}')`);
+  if (f.comma && f.dotThousands)
+    notes.push(`${veld} heeft komma-decimalen én waarden als '1.234' (hier gelezen als 1 komma 234, niet als 1234): dubbelzinnig`);
+  return notes;
+}
+
 export interface Sink {
   /** Feed one row; returns true when the answer is complete (the caller may stop reading). */
   add(r: Row): boolean;
   /** Rows held right now (tests assert it stays bounded). */
   retained(): number;
-  result(): { rijen: Row[]; totaal: number };
+  result(): { rijen: Row[]; totaal: number; let?: string[] };
 }
 
 /** The running aggregate of a group (one per distinct key), created on its first row. */
@@ -252,21 +295,31 @@ function groupOf(groups: Map<string, Group>, by: readonly string[], r: Row): Gro
   return e;
 }
 
-/** Fold one value into sum/min/max; empty and non-numeric values don't count. */
-function accumulate(e: Group, v: unknown): void {
+function noteForm(f: Folded, v: unknown): void {
+  if (typeof v !== "string") return;
+  if (v.includes(",")) f.comma = true;
+  else if (DOT_THOUSANDS.test(v)) f.dotThousands = true;
+}
+
+/** Fold one value into sum/min/max; empty values don't count, others that are no number are counted for the note. */
+function accumulate(e: Group, v: unknown, f: Folded): void {
   if (v == null || v === "") return;
-  const x = Number(v);
-  if (Number.isNaN(x)) return;
+  const x = aggNumber(v);
+  if (x === undefined) {
+    if (!f.notNumbers++) f.example = text(v).slice(0, 40);
+    return;
+  }
+  noteForm(f, v);
   e.sum += x;
   e.cnt++;
   if (x < e.min) e.min = x;
   if (x > e.max) e.max = x;
 }
 
-/** A group's aggregate value; avg/min/max of a group without numbers is null. */
+/** A group's aggregate value; a group without numbers has none (null), except its count. */
 const AGG_VALUE: Record<AggFn, (e: Group) => number | null> = {
   count: (e) => e.n,
-  sum: (e) => e.sum,
+  sum: (e) => (e.cnt === 0 ? null : e.sum),
   avg: (e) => (e.cnt === 0 ? null : e.sum / e.cnt),
   min: (e) => (e.cnt === 0 ? null : e.min),
   max: (e) => (e.cnt === 0 ? null : e.max),
@@ -301,7 +354,7 @@ interface Keyed<T> {
 
 function keyed<T>(r: T, v: unknown, i: number): Keyed<T> {
   const str = v == null ? "" : text(v);
-  const num = typeof v === "number" ? v : NUM.test(str) ? Number(str) : undefined;
+  const num = typeof v === "number" ? v : plainNumber(str);
   return { r, i, num, str };
 }
 
@@ -381,6 +434,7 @@ export function createSink(s: Spec, local: readonly Cond[]): Sink {
   const enough = s.group || s.order || s.count ? Number.POSITIVE_INFINITY : off + s.limit;
   let matched = 0;
   let checked = false;
+  const folded: Folded = { notNumbers: 0, example: "", comma: false, dotThousands: false };
   const keep = (r: Row): Row => (s.select && !s.group ? project(r, s.select) : r);
   return {
     add(r: Row): boolean {
@@ -393,7 +447,8 @@ export function createSink(s: Spec, local: readonly Cond[]): Sink {
       if (groups && s.group) {
         const e = groupOf(groups, s.group, r);
         e.n++;
-        if (agg.veld) accumulate(e, r[agg.veld]);
+        // a count counts rows: what its column holds doesn't matter
+        if (agg.veld && agg.fn !== "count") accumulate(e, r[agg.veld], folded);
         return false;
       }
       if (counting) return false;
@@ -407,10 +462,11 @@ export function createSink(s: Spec, local: readonly Cond[]): Sink {
     retained(): number {
       return top ? top.length : groups ? groups.size : kept.length;
     },
-    result(): { rijen: Row[]; totaal: number } {
+    result() {
       if (groups) {
         const order = s.order ?? { veld: aggName(agg), desc: true };
-        return { rijen: sortRows(groupRows(groups, agg), order).slice(off, off + s.limit), totaal: matched };
+        const notes = foldedNotes(folded, agg.veld ?? "");
+        return { rijen: sortRows(groupRows(groups, agg), order).slice(off, off + s.limit), totaal: matched, ...notesOf(notes) };
       }
       const rs = top ? top.sorted() : kept;
       return { rijen: rs.slice(off, off + s.limit), totaal: matched };
@@ -427,7 +483,7 @@ export function sortRows(rows: readonly Row[], o: Order): Row[] {
 }
 
 /** filter → group/aggregate → order → select → offset/limit, on plain rows. */
-export function localQuery(rows: readonly Row[], s: Spec, local: readonly Cond[]): { rijen: Row[]; totaal: number } {
+export function localQuery(rows: readonly Row[], s: Spec, local: readonly Cond[]): ReturnType<Sink["result"]> {
   const sink = createSink(s, local);
   for (const r of rows) sink.add(r);
   return sink.result();
