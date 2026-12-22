@@ -5,7 +5,7 @@
  */
 import { closest } from "../../lib/closest.ts";
 import type { Dictionary, Register } from "./file.ts";
-import { amounts, has, hasAll, haystack, words, writes } from "./words.ts";
+import { has, hasAll, haystack, haystacks, readings, words, writesAll } from "./words.ts";
 
 export const CHANNELS = ["recept", "apotheek", "drogist", "vrij", "zonder_recept"] as const;
 export type Channel = (typeof CHANNELS)[number];
@@ -81,21 +81,22 @@ function inLists(column: readonly (readonly number[] | null)[], set: ReadonlySet
 }
 
 /** One word of free text: in the product name, a substance, an ATC code or name, or the holder. */
-function textWord(reg: Register, names: readonly string[], word: string): Test {
+function textWord(reg: Register, names: readonly string[][], word: string): Test {
   const judged = (dict: Dictionary) => ids(reg, dict, (n) => has(haystack(n), word));
   const tests = [inLists(reg.stof, judged("stof")), inLists(reg.atc, judged("atc")), inColumn(reg.houder, judged("houder"))];
-  return (i) => has(names[i] as string, word) || tests.some((t) => t(i));
+  return (i) => names[i]!.some((hay) => has(hay, word)) || tests.some((t) => t(i));
 }
 
 function textFilter(reg: Register, c: Criteria, out: Compiled): void {
   const wanted = words(c.tekst ?? "");
   if (wanted.length === 0) return;
-  const names = reg.naam.map(haystack);
-  const perWord = wanted.map((w) => ({ word: w, test: textWord(reg, names, w) }));
-  out.tests.push(...perWord.map((p) => p.test));
-  const strengths = amounts(wanted);
+  const names = reg.naam.map(haystacks);
+  const byWord = new Map<string, Test>();
+  const test = (word: string): Test => byWord.get(word) ?? byWord.set(word, textWord(reg, names, word)).get(word)!;
   // an amount counts only as a name writes it: its number and unit loose are in "10 mg/ml, oplossing 5 ml" too
-  if (strengths.length) out.tests.push((i) => strengths.every((a) => writes(names[i] as string, a)));
+  const each = readings(c.tekst ?? "").map((asked) => ({ asked, tests: asked.map(test) }));
+  out.tests.push((i) => each.some((r) => r.tests.every((t) => t(i)) && writesAll(names[i]!, r.asked)));
+  const perWord = wanted.map((word) => ({ word, test: test(word) }));
   const nowhere = perWord.filter((p) => !reg.naam.some((_, i) => p.test(i)));
   let vocab: string[] | undefined;
   for (const { word } of nowhere) {
@@ -175,9 +176,14 @@ export function channels(status: string): Set<Channel> {
   return out;
 }
 
+/** The rows with a pack size in this dispensing category. */
+export function channelTest(reg: Register, channel: Channel): Test {
+  return inColumn(reg.aflevering, ids(reg, "aflevering", (s) => channels(s).has(channel)));
+}
+
 function otherFilters(reg: Register, c: Criteria, out: Compiled): void {
   const { aflevering, extraMonitoring, sinds } = c;
-  if (aflevering) out.tests.push(inColumn(reg.aflevering, ids(reg, "aflevering", (s) => channels(s).has(aflevering))));
+  if (aflevering) out.tests.push(channelTest(reg, aflevering));
   if (extraMonitoring !== undefined) out.tests.push((i) => reg.monitoring[i] === (extraMonitoring ? 1 : 0));
   if (sinds !== undefined) out.tests.push((i) => (reg.ingeschreven[i] as string) >= sinds);
 }

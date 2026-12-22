@@ -2,7 +2,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { ASSESSED } from "../../../src/sources/cbg/assessed.ts";
 import { classify, ingredient } from "../../../src/sources/cbg/excipients.ts";
-import { words } from "../../../src/sources/cbg/words.ts";
+import { readings, words } from "../../../src/sources/cbg/words.ts";
 import { file, row, shared, type Obj } from "./helpers.ts";
 
 let n = 800_000;
@@ -26,9 +26,9 @@ const names = (r: Obj) => (r.rows as Obj[]).map((x) => x.naam);
 const found = async (tekst: string) => names(await s.call("cbg_search", { tekst }));
 
 describe("REG-13: the numbers of a combination share the unit", () => {
-  test("each number has the unit, and what it is per", () => {
-    expect(words("500/65 mg")).toEqual(["500", "mg", "65", "mg"]);
-    expect(words("50/12,5/5 mg/ml")).toEqual(["50", "mg", "per", "ml", "12.5", "mg", "per", "ml", "5", "mg", "per", "ml"]);
+  test("a second reading gives each number the unit, and what it is per", () => {
+    expect(readings("500/65 mg")).toEqual([["500", "65", "mg"], ["500", "mg", "65", "mg"]]);
+    expect(readings("50/12,5/5 mg/ml")[1]).toEqual(["50", "mg", "per", "ml", "12.5", "mg", "per", "ml", "5", "mg", "per", "ml"]);
     expect(words("1 mg/24u")).toEqual(["1", "mg", "per", "24", "u"]);
   });
 

@@ -7,7 +7,7 @@ import { askedNumber, euParts, looksLikeNumber, parts, type Asked } from "./numb
 import { register } from "./register.ts";
 import { closest } from "../../lib/closest.ts";
 import { norm } from "../../lib/text.ts";
-import { amounts, hasAll, haystack, strengthOf, withoutAmounts, words, writes } from "./words.ts";
+import { amounts, fits, hasAll, haystack, haystacks, readings, startsAs, strengthOf, withoutAmounts, words } from "./words.ts";
 
 /** Full records up to this many rows; more (16 strengths of one name, 31 of one EU number) are listed short. */
 const FULL = 4;
@@ -86,9 +86,8 @@ function registrations(n: number): string {
 }
 
 /** The names that start with the asked words are the answer; what has them further on is only said to exist. */
-function byStart(reg: Register, name: string, asked: readonly string[], loose: readonly number[]): Named | undefined {
-  const start = ` ${asked.join(" ")} `;
-  const rows = loose.filter((i) => haystack(reg.naam[i] as string).startsWith(start));
+function byStart(reg: Register, name: string, asked: readonly string[][], loose: readonly number[]): Named | undefined {
+  const rows = loose.filter((i) => startsAs(haystacks(reg.naam[i] as string), asked));
   if (rows.length === 0) return undefined;
   const more = loose.length - rows.length;
   const elsewhere = more ? ` ${more} more have these words elsewhere in their name (cbg_search tekst).` : "";
@@ -97,13 +96,9 @@ function byStart(reg: Register, name: string, asked: readonly string[], loose: r
 }
 
 /** The names that have all words and write every asked amount the asked way. */
-function having(reg: Register, asked: readonly string[]): number[] {
-  if (asked.length === 0) return [];
-  const strengths = amounts(asked);
-  return where(reg, (i) => {
-    const hay = haystack(reg.naam[i] as string);
-    return hasAll(hay, asked) && strengths.every((a) => writes(hay, a));
-  });
+function having(reg: Register, asked: readonly string[][]): number[] {
+  if (asked[0]?.length === 0) return [];
+  return where(reg, (i) => fits(haystacks(reg.naam[i] as string), asked));
 }
 
 /** Nothing has the asked strength: the names that have the rest, to choose from. */
@@ -122,12 +117,12 @@ function byName(reg: Register, name: string): Named {
   const wanted = norm(name);
   const exact = where(reg, (i) => norm(reg.naam[i] as string) === wanted);
   if (exact.length) return { rows: exact, kandidaten: [] };
-  const asked = words(name);
+  const asked = readings(name);
   const loose = having(reg, asked);
   const started = byStart(reg, name, asked, loose);
   if (started) return started;
   if (loose.length && new Set(loose.map((i) => product(reg, i))).size === 1) return { rows: loose, kandidaten: [], melding: `"${name}" is not an exact name in the register; these are the registrations whose name has all its words.` };
-  return (loose.length ? undefined : otherStrengths(reg, asked)) ?? { rows: [], kandidaten: loose };
+  return (loose.length ? undefined : otherStrengths(reg, words(name))) ?? { rows: [], kandidaten: loose };
 }
 
 /** Which other rows are a copy of this one. */
