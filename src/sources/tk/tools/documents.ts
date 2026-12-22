@@ -10,7 +10,7 @@ import { documentText, fetchXmlText, kamerstukRef, resolveDocument, resourceUrl,
 import { NoPdfTextError, type PdfText } from "../../../core/pdf-text.ts";
 import { fileToText } from "../files.ts";
 import type { Besluit, Document, Kamerstukdossier, Zaak } from "../model.ts";
-import { clean, count, dateRange, isGuid, list, listChunked, lower, ND, PAGE, SOURCE_ID, trim, truncatedNavs, TTL, votesTtl, type ListResult, type Tk, type TkError, type TkFn } from "../odata.ts";
+import { BESLUIT_ORDER, BESLUIT_ORDER_DESC, clean, count, dateRange, isGuid, list, listChunked, lower, ND, PAGE, SOURCE_ID, trim, truncatedNavs, TTL, votesTtl, type ListResult, type Tk, type TkError, type TkFn } from "../odata.ts";
 import { DOC_NR, ZAAK_NR } from "../numbers.ts";
 import { idIn, personIds } from "../persons.ts";
 import { addDays, day, dayAt } from "../../../lib/dates.ts";
@@ -98,7 +98,7 @@ const caseTool = defineTool({
         $expand:
           `ZaakActor($filter=${ND};$select=Naam,FractieNaam,Rol),Kamerstukdossier($filter=${ND};$select=Nummer,Toevoeging,Titel),` +
           `Document($filter=${ND};$orderby=Datum;$select=Nummer,Soort,Onderwerp,Datum,Ondernummer),` +
-          `Besluit($filter=${ND};$orderby=Volgorde,Id;$select=Soort,BesluitTekst,Tekst;$expand=Agendapunt($select=Id;$expand=Activiteit($select=Datum))),` +
+          `Besluit($filter=${ND};$orderby=${BESLUIT_ORDER};$select=Soort,BesluitTekst,Tekst;$expand=Agendapunt($select=Id;$expand=Activiteit($select=Datum))),` +
           `Activiteit($filter=${ND};$orderby=Datum;$select=Nummer,Soort,Onderwerp,Datum,Status),` +
           `GerelateerdNaar($filter=${ND};$select=Nummer,Soort,Onderwerp),VervangenDoor($filter=${ND};$select=Nummer,Soort,Onderwerp)`,
       },
@@ -256,7 +256,7 @@ function dossierZaakList(inDossier: string, soorten: string, max: number, orderb
       $select: "Nummer,Soort,Onderwerp,Datum,Afgedaan",
       $orderby: orderby,
       $expand:
-        `Besluit($filter=${ND} and startswith(Soort,'Stemmen');$orderby=Agendapunt/Activiteit/Datum desc,Volgorde desc,Id;` +
+        `Besluit($filter=${ND} and startswith(Soort,'Stemmen');$orderby=${BESLUIT_ORDER_DESC};` +
         "$select=Soort;$expand=Agendapunt($select=Id;$expand=Activiteit($select=Datum)))",
     },
     max,

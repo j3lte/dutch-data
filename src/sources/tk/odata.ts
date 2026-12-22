@@ -23,6 +23,14 @@ export const PAGE = 250;
 /** Soft-deleted rows stay in the feed: filter on the root and on every expanded collection. */
 export const ND = "Verwijderd eq false";
 
+/**
+ * Vote order of Besluiten. Volgorde restarts per agendapunt, so on one day the activiteit's start and the agendapunt's
+ * place come first (live 2026-12-22).
+ */
+export const BESLUIT_ORDER = "Agendapunt/Activiteit/Datum,Agendapunt/Activiteit/Aanvangstijd,Agendapunt/Volgorde,Volgorde,Id";
+export const BESLUIT_ORDER_DESC =
+  "Agendapunt/Activiteit/Datum desc,Agendapunt/Activiteit/Aanvangstijd desc,Agendapunt/Volgorde desc,Volgorde desc,Id";
+
 /** Cache TTLs in seconds. Conservative: the Kamer changes daily, published texts hardly ever. */
 export const TTL = {
   /** Current members / fracties / commissies: change a few times a year. */

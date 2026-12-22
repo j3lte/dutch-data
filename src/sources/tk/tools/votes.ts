@@ -27,7 +27,7 @@ import { joinNotes, periodNote } from "../fractie-history.ts";
 import { orResolved, presentNames } from "../fracties.ts";
 import { isDocumentNummer, isZaakNummer, kamerstukClause, parseKamerstuk } from "../documents.ts";
 import type { Activiteit, Besluit, Zaak } from "../model.ts";
-import { count, dateRange, groupBy, list, listChunked, lower, ND, trim, TTL, votesTtl, type ListResult, type Tk, type TkFn } from "../odata.ts";
+import { BESLUIT_ORDER, count, dateRange, groupBy, list, listChunked, lower, ND, trim, TTL, votesTtl, type ListResult, type Tk, type TkFn } from "../odata.ts";
 import { idIn, personIds } from "../persons.ts";
 import { addDays, day, dayAt, nlDate, today } from "../../../lib/dates.ts";
 import { share } from "../../../lib/numbers.ts";
@@ -54,7 +54,7 @@ const BUSY_MONTH_CHUNKS = { concurrency: 4, cache: true, halves: true } as const
 /** A zaak's vote besluiten in vote order (a zaak can be voted on, aangehouden, voted again). */
 function xStemmen(perPersoon = false): string {
   return (
-    `Besluit($filter=${ND} and startswith(Soort,'Stemmen');$orderby=${BESLUIT_DATUM},Volgorde,Id;` +
+    `Besluit($filter=${ND} and startswith(Soort,'Stemmen');$orderby=${BESLUIT_ORDER};` +
     `$select=Id,Soort,BesluitTekst,Tekst;$expand=${X_BESLUIT_DATUM},` +
     `Stemming($filter=${ND};$select=Soort,Naam,FractieNaam,FractieGrootte,Vergissing${perPersoon ? ",Persoon_Id" : ""}))`
   );
