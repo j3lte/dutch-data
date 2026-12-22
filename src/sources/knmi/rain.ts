@@ -10,6 +10,7 @@ import type { Upstream } from "../../core/http/upstream.ts";
 import { addDays, daysInclusive } from "../../lib/dates.ts";
 import { round } from "../../lib/numbers.ts";
 import { boundRows } from "../../lib/output.ts";
+import { approximate } from "../shared/pdok.ts";
 import { fetchRain, fetchRainEnd, isRefusal, knmiToday, RAIN_LAG_DAYS, rainUrl } from "./client.ts";
 import type { CsvRow, KnmiCsv } from "./csv.ts";
 import { historyOf } from "./history.ts";
@@ -165,6 +166,8 @@ interface Picked extends Fetched {
   /** Every station the requests asked for. */
   codes: number[];
   plaats?: string;
+  /** The place may not be the one asked for. */
+  benadering?: true;
 }
 
 function share(s: Series | undefined, p: Period): number {
@@ -195,14 +198,14 @@ const pickByPlace = Effect.fn("knmi.rainPlace")(function* (bij: string, asked: P
   const near = nearbyGauges(RAIN_STATIONS, place, data ?? { van: today, tot: today });
   const first = near.candidates[0];
   if (!first) return yield* Effect.fail(noGaugeError(bij, asked));
-  if (!data) return { stations: [first], codes: [], series: new Map(), notes: place.notes, plaats: place.naam };
+  if (!data) return { stations: [first], codes: [], series: new Map(), notes: place.notes, plaats: place.naam, ...approximate(place) };
   const codes = near.candidates.map((c) => c.station.code);
   const got = yield* fetchSeries(codes, data);
   const best = chooseGauge(near.candidates, (code) => share(got.series.get(code), data));
   if (!best) return yield* Effect.fail(emptyGaugesError(bij, near.candidates));
   const others = [...near.candidates, ...near.skipped.filter((g) => spanShare(g.station, data) > 0)];
   const shareOf = (g: RankedGauge) => (codes.includes(g.station.code) ? share(got.series.get(g.station.code), data) : spanShare(g.station, data));
-  return { stations: [best], codes, series: got.series, notes: [...place.notes, ...skippedNote(best, others, shareOf), ...got.notes], plaats: place.naam };
+  return { stations: [best], codes, series: got.series, notes: [...place.notes, ...skippedNote(best, others, shareOf), ...got.notes], plaats: place.naam, ...approximate(place) };
 });
 
 /** The two networks reuse each other's numbers for other places: 260 is De Bilt in knmi_daily and Oudkarspel here. */
@@ -309,7 +312,7 @@ export const knmiRain = Effect.fn("knmi.rain")(function* (input: RainInput): Eff
   const rows = built.flatMap((b) => b.rows);
   const cut = boundRows(rows, MAX_ROW_BYTES);
   return {
-    ...(picked.plaats ? { plaats: picked.plaats } : {}),
+    ...(picked.plaats ? { plaats: picked.plaats, ...approximate(picked) } : {}),
     per,
     stations: picked.stations.map((s, i) => ({ code: s.station.code, naam: s.station.naam, ...(s.afstandKm === undefined ? {} : { afstandKm: s.afstandKm }), dekking: built[i]?.dekking ?? 0 })),
     eenheden: per === "dag" ? UNITS : SUM_UNITS,

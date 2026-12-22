@@ -9,6 +9,7 @@ import type { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
 import { fold } from "../../lib/closest.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
+import { approximate } from "../shared/pdok.ts";
 import type { Stns } from "./client.ts";
 import type { KnmiCsv } from "./csv.ts";
 import { inProfileWindow, type Period } from "./period.ts";
@@ -53,6 +54,8 @@ export interface Chosen {
   notes: string[];
   /** The resolved place of `bij`. */
   plaats?: string;
+  /** The place may not be the one asked for. */
+  benadering?: true;
 }
 
 /** How many stations a call reads: `bij` is one; named stations count once per distinct (trimmed, folded) input. */
@@ -128,7 +131,7 @@ const byPlace = Effect.fn("knmi.byPlace")(function* (all: readonly Station[], c:
   const near = yield* nearbyStations(all, c.bij, candidateGroups(c.kind, c.codes, c.explicit), c.period);
   const cands = near.candidates;
   const first = near.first;
-  const base = { plaats: near.place.naam };
+  const base = { plaats: near.place.naam, ...approximate(near.place) };
   if (!f) return { ...base, stations: [placed(first, 0)], csv: null, urls: [], notes: [...leftOutNote(near.skipped, first.afstandKm), ...lacking(c, first)] };
   if (inProfileWindow(c.period, c.today)) {
     const csv = yield* f.get([first.station.code]);

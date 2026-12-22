@@ -65,7 +65,12 @@ export interface Loc {
 
 /** What an answer to a `bij` or near question says about the place it used. */
 export function placeUsed(l: Loc): { naam: string; benadering?: true } {
-  return { naam: l.naam, ...(l.benadering ? { benadering: true as const } : {}) };
+  return { naam: l.naam, ...approximate(l) };
+}
+
+/** `benadering: true` for an answer when the place found may not be the one asked for, else nothing. */
+export function approximate(l: { benadering?: boolean }): { benadering?: true } {
+  return l.benadering ? { benadering: true } : {};
 }
 
 interface LocDoc {

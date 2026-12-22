@@ -13,6 +13,7 @@ import { fromPure, inputError, type SourceUnavailable, type ToolInputError, type
 import type { Upstream } from "../../core/http/upstream.ts";
 import { boundRows } from "../../lib/output.ts";
 import { fold } from "../../lib/closest.ts";
+import { approximate } from "../shared/pdok.ts";
 import { CHUNK_TIMEOUT_MS, DAY_S, dailyUrl, fetchDailyEach, knmiToday } from "./client.ts";
 import { checkChoice, stationCount, variablesGiven, type StationArgs } from "./select.ts";
 import { RAIN_NOTE } from "./shape.ts";
@@ -88,6 +89,8 @@ interface Picked {
   stations: { station: Station; afstandKm?: number }[];
   notes: string[];
   plaats?: string;
+  /** The place may not be the one asked for. */
+  benadering?: true;
 }
 
 /** With `bij`, only what was asked for must be measured: no `variabelen` means the temperature alone. */
@@ -101,7 +104,7 @@ const pickByPlace = Effect.fn("knmi.summaryPlace")(function* (all: readonly Stat
   const best = bestCandidate(near.candidates, p) ?? first;
   const later = first !== best ? [`nearer station ${first.station.code} ${first.station.naam} (${first.afstandKm} km) skipped: its data covers less of the period (sinds ${first.station.sinds ?? "?"}${first.station.tot ? `, tot ${first.station.tot}` : ""})`] : [];
   const lacking = variablesGiven(input.variabelen) ? [] : unmeasuredNote(best.station, groups);
-  return { stations: [{ station: best.station, afstandKm: best.afstandKm }], notes: [...leftOutNote(near.skipped, best.afstandKm), ...later, ...lacking], plaats: near.place.naam };
+  return { stations: [{ station: best.station, afstandKm: best.afstandKm }], notes: [...leftOutNote(near.skipped, best.afstandKm), ...later, ...lacking], plaats: near.place.naam, ...approximate(near.place) };
 });
 
 function byNames(all: readonly Station[], names: readonly string[], groups: readonly Group[]): Picked {
@@ -241,7 +244,7 @@ export const knmiSummary = Effect.fn("knmi.summary")(function* (input: SummaryIn
   });
   const codes = codesFor(groups);
   return {
-    ...(picked.plaats ? { plaats: picked.plaats } : {}),
+    ...(picked.plaats ? { plaats: picked.plaats, ...approximate(picked) } : {}),
     per,
     stations: built.stations,
     eenheden: unitsOf(groups),

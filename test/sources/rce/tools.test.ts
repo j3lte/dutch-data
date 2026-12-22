@@ -229,6 +229,8 @@ describe("rce_search", () => {
       },
     });
     expect((await fails("rce_search", { gemeente: "Schaesberg" }, { pdok })).hint).toContain('give gemeente="Landgraaf"');
+    // PDOK's best guess carries another name: its gemeente is no advice
+    expect((await fails("rce_search", { gemeente: "Schaesbrg" }, { pdok })).hint ?? "").not.toContain("Landgraaf");
     expect((await fails("rce_search", { gemeente: "Friesland" })).hint).toContain('provincie="Friesland"');
     expect((await fails("rce_search", { functie: "hunebed" })).hint).toContain("tekst");
   });
