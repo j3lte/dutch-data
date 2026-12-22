@@ -114,14 +114,21 @@ inside the boundary by fetching the features (max 10 000): past that the answer 
 | `wfs` | FES 2.0 filters, count (`resultType=hits`) | group, order (also on GeoJSON with geo true) |
 | `download` (CSV) | — (streamed; stops as soon as the first `limit` matches are in when there is no group/order/count — then no `totaal`) | everything; delimiter sniffed, charset from Content-Type else UTF-8 or windows-1252 |
 
-- Filtering, ordering and aggregating done here read decimal commas ("1.234,56"); an empty value never passes `<` `>`.
+- Filtering, ordering and aggregating done here read decimal commas ("1.234,56") and thousands ("1.234.567", or
+  "1,234" in a column that also writes "1,234.56"). A lone "1.234" or "1,234" is read as a decimal, with a note:
+  check what the column means. `=`/`!=` compare codes as text ("0363" is not "363"). An empty value, or one without
+  a digit ("onbekend"), never passes `<` `>` against a number.
   `sum`/`avg`/`min`/`max` skip values that are no number (units, €) and say so in `let`; a group with none gives null.
+  `min`/`max` also take ISO dates.
 - `agg` `sum`/`avg`/`min`/`max` without `group` gives one row (`sum_veld`); `totaal` is always the number of matching
-  rows, or absent. Groups cut at `limit` get a note.
-- OGC API/WFS: a field on no fetched feature is empty or misspelled: you get rows plus a note, not an error.
+  rows, or absent. `agg` `count` without `group` is `count` true. Groups cut at `limit` get a note.
+- OGC API/WFS: a field on no fetched feature is empty or misspelled. In `select`, `order`, `group` or `agg` you get
+  rows plus a note. In a filter run here it is an error with the field list; when not everything was searched (or
+  nothing came back), there is no total and the first note says so.
 - Geometry-heavy OGC/WFS scans (group/order/non-queryable filters) download full features: filter server-side first.
   OGC API without `geo`: a query whose filters the server can't run (not in the schema, e.g. `code` on BRK gebieden),
-  or a group/order without filter, keeps the collection's attribute rows 15 min, so the next costs no download.
+  or a group/order without filter, keeps the collection's attribute rows 15 min, so the next costs no download (not
+  for a plain `count`, nor for a collection whose rows are over 4 million characters).
 - Output is capped at ~250 KB of rows (`let` says when it was cut); CSV downloads stop at 50 MB, and an unterminated
   quoted field at 4 MB (the rows so far come back with a note). `overheid_ckan`
   output is capped the same way (`let` names what was cut: narrow with rows/fl, facet.limit, or limit/offset for
