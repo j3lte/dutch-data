@@ -58,14 +58,21 @@ function pickByPrefix(name: string, q: string, hits: readonly Buyer[]): Picked |
   return { buyers: picked.hits, ...(other ? { note: `"${name}" is Gemeente ${name}; ${other.naam} is also a buyer (use its name or id for that one)` } : {}) };
 }
 
-/** How a unit's name goes on after the body's name: "Gemeente Amsterdam, …", never "Gemeente Geldrop-Mierlo". */
-const UNIT = /^(?:\s*[,:/(]|\s+[–-]\s+)/;
+/** How a unit's name goes on after the body's name: "Gemeente Amsterdam, …" or "… Vastgoed", never "Gemeente Geldrop-Mierlo". */
+const UNIT = /^(?:\s*[,:/(]|\s+[–-]\s+|\s+(?=[^\s–-]))/;
+/** A gemeente name that goes on as a place name is another gemeente: "Bergen" and "Bergen op Zoom". */
+const PLACE_GOES_ON = /^\s+(?:op|aan|bij)\s/i;
 const MAX_UNITS = 3;
+
+function isUnit(own: string, other: string): boolean {
+  if (!other.toLowerCase().startsWith(own.toLowerCase())) return false;
+  const rest = other.slice(own.length);
+  return UNIT.test(rest) && !(/^gemeente /i.test(own) && PLACE_GOES_ON.test(rest));
+}
 
 /** Says which buyers named after a picked body are not counted: they are buyers of their own. */
 function unitsNote(picked: Buyer, hits: readonly Buyer[], more: boolean): string | undefined {
-  const own = picked.naam.toLowerCase();
-  const units = hits.filter((h) => h.naam.toLowerCase().startsWith(own) && UNIT.test(h.naam.slice(own.length)));
+  const units = hits.filter((h) => isUnit(picked.naam, h.naam));
   if (units.length === 0) return undefined;
   const some = units.slice(0, MAX_UNITS).map((h) => h.naam).join("; ");
   const count = `${more ? "At least " : ""}${units.length} other ${units.length === 1 ? "buyer has" : "buyers have"} a name that starts with "${picked.naam}" (e.g. ${some})`;

@@ -111,6 +111,13 @@ describe("units named after an exact match", () => {
     expect(pickBuyers("Gemeente Utrecht", buyers("Gemeente Utrecht", other)).note).toContain(other);
   });
 
+  test.each([
+    ["Gemeente Utrecht", "Gemeente Utrecht Vastgoed"],
+    ["Belastingdienst", "Belastingdienst Centrum voor facilitaire dienstverlening"],
+  ])("%s: a unit without punctuation is named too", (name, other) => {
+    expect(pickBuyers(name, buyers(name, other)).note).toContain(other);
+  });
+
   test("a longer name of another body is no unit", () => {
     expect(pickBuyers("Gemeente Bergen", buyers("Gemeente Bergen", "Gemeente Bergen op Zoom"))).not.toHaveProperty("note");
     expect(pickBuyers("Gemeente Geldrop", buyers("Gemeente Geldrop", "Gemeente Geldrop-Mierlo"))).not.toHaveProperty("note");
