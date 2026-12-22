@@ -797,6 +797,713 @@
           ]
         }
       }
+    },
+    "claude-opus-5-6": {
+      "runsPerCase": 2,
+      "arms": {
+        "mcp": {
+          "runs": 132,
+          "correct": 132,
+          "wrong": 0,
+          "noValue": 0,
+          "notFinished": 0,
+          "correctRate": 1,
+          "callsMean": 1.909,
+          "callsMedian": 1.5,
+          "runsWithError": 3,
+          "errorCallShare": 0.02,
+          "runsWithRaw": 2,
+          "skillBefore": 0,
+          "skillLate": 0,
+          "skillNever": 132,
+          "followRuns": 12,
+          "followed": 7,
+          "tokensInMean": 93079.235,
+          "tokensOutMean": 759.341
+        },
+        "skill": {
+          "runs": 132,
+          "correct": 132,
+          "wrong": 0,
+          "noValue": 0,
+          "notFinished": 0,
+          "correctRate": 1,
+          "callsMean": 1.894,
+          "callsMedian": 1,
+          "runsWithError": 4,
+          "errorCallShare": 0.016,
+          "runsWithRaw": 0,
+          "skillBefore": 130,
+          "skillLate": 0,
+          "skillNever": 2,
+          "followRuns": 12,
+          "followed": 9,
+          "tokensInMean": 134656.098,
+          "tokensOutMean": 835.424
+        }
+      },
+      "perCase": {
+        "task-alg-01": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-alg-02": {
+          "skill": [
+            2,
+            2
+          ],
+          "mcp": [
+            2,
+            2
+          ]
+        },
+        "task-bm-01": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-bm-02": {
+          "skill": [
+            2,
+            2
+          ],
+          "mcp": [
+            2,
+            2
+          ]
+        },
+        "task-cbg-01": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-cbg-02": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-cbs-01": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-cbs-02": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-cbs-03": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-duo-01": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-duo-02": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-kies-01": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-kies-02": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-knmi-01": {
+          "skill": [
+            2,
+            2
+          ],
+          "mcp": [
+            2,
+            2
+          ]
+        },
+        "task-knmi-02": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-lucht-01": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-lucht-02": {
+          "skill": [
+            2,
+            2
+          ],
+          "mcp": [
+            2,
+            2
+          ]
+        },
+        "task-mix-01": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-mix-02": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-mix-03": {
+          "skill": [
+            2,
+            2
+          ],
+          "mcp": [
+            2,
+            2
+          ]
+        },
+        "task-mix-04": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-mix-05": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-mix-06": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-mix-07": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-mix-08": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-ndw-01": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-ndw-02": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-ovh-01": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-ovh-02": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-ovh-03": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-ovh-04": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-pdok-01": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-pdok-02": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-politie-01": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-politie-02": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-politie-03": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-politie-04": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-raad-01": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-raad-02": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-rce-01": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-rce-02": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-rdw-01": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-rdw-02": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-rf-01": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-rivm-01": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-rivm-02": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-roo-01": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-roo-02": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-rs-01": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-rs-02": {
+          "skill": [
+            2,
+            2
+          ],
+          "mcp": [
+            2,
+            2
+          ]
+        },
+        "task-rs-03": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-rws-01": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-rws-02": {
+          "skill": [
+            2,
+            2
+          ],
+          "mcp": [
+            2,
+            2
+          ]
+        },
+        "task-rws-03": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-rws-04": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-rws-05": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-tk-01": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-tk-02": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-tk-03": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-tn-01": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-wet-01": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-wet-02": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-wet-03": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-wet-04": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-woo-01": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        },
+        "task-woo-02": {
+          "mcp": [
+            2,
+            2
+          ],
+          "skill": [
+            2,
+            2
+          ]
+        }
+      }
     }
   }
 }

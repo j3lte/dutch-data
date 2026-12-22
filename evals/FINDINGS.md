@@ -19,7 +19,7 @@ plugin 0.9.0 and Claude Code 2.1.355. "Opus" without a number is Opus 5.5. The s
 4. **Haiku routing moves by chance.** The same commit scores between 100 and 107 of 121 from run to run. A difference
    of 5 cases between two single runs means nothing.
 5. **Open suspicion: #90 may have cost Haiku about 5 points of routing.** See "How much a run moves".
-6. **Opus 5.6 answers the whole task set correctly, with and without skills**, in 1.9 calls per run either way. It opens
+6. **Opus 5.6 answers all 66 tasks correctly, with and without skills**, in 1.9 calls per run either way. It opens
    the expected skill in 73 % of the cases that have one and goes straight to that source's tools in another 22 %.
 
 ## Triggers and routing
@@ -250,9 +250,11 @@ control runs, scored again with the wider lists (no new runs: a report keeps the
 
 ### Stored baseline
 
-`evals/baseline-tasks.json`: 36 cases. Runs per case per arm: 3 on Haiku, 2 on Sonnet. It holds the latest runs per
-case and arm: the `mcp` arm from the first run with the #90 reruns, the `skill` arm from #70. The table is the 35
-cases before `task-mix-08`.
+`evals/baseline-tasks.json`: 36 cases on Haiku and Sonnet (plugin 0.5.1), 66 on Opus 5.6 (plugin 0.9.0). Runs per case
+per arm: 3 on Haiku, 2 on Sonnet and Opus. It holds the latest runs per case and arm: the `mcp` arm from the first run
+with the #90 reruns, the `skill` arm from #70; for Opus the run of 40 cases with `task-ovh-03` run again, and the run
+of the 26 newer ones. The fields at the top (date, plugin and Claude version) are those of Haiku and Sonnet. The table
+is the 35 cases before `task-mix-08`.
 
 | | Haiku `mcp` | Haiku `skill` | Sonnet `mcp` | Sonnet `skill` |
 | --- | --- | --- | --- | --- |
@@ -284,6 +286,20 @@ on the same day.
   almost twice the cost.
 - Apart from the outage three calls were refused: 'Lobith' names several water locations (`task-rws-02`), and km 3 on
   the A12 does not exist (`task-rws-03`, twice).
+
+Later that day 26 cases were added for the 13 sources that had none (2 each for rdw, pdok, lucht, bekendmakingen, raad,
+algoritmes, woo, duo, rivm, kiesraad, rce, roo and cbg), again with 2 runs per case per arm (104 runs, $8.01 for the
+`mcp` arm):
+
+| | `mcp` | `skill` |
+| --- | --- | --- |
+| correct | 52 / 52 | 52 / 52 |
+| dutch-data calls per run, mean | 1.98 | 2.00 |
+| runs with an error call | 0 | 1 |
+| tokens in, mean | 93 958 | 134 201 |
+
+`task-raad-01` takes 9 to 11 calls, by choice: the second call can already hold the answer (the motie was withdrawn), and
+Opus goes on to the decision list, the debate and what happened to the subject later.
 
 ### First run: the server alone is as correct as with skills
 
