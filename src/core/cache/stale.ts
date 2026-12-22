@@ -3,7 +3,7 @@
  * did. The classes follow the route TTL: live data (≤ 10 min) may be an hour old, searches and listings (≤ 1 h) a
  * day, everything slower 30 days.
  */
-import { Cause, Context, type Ref } from "effect";
+import { Cause, Context, Effect, Option, Ref } from "effect";
 import { clientMessage } from "../errors.ts";
 
 const MINUTE = 60_000;
@@ -26,6 +26,13 @@ export interface StaleNote {
 
 /** The stale notes of one tool call. Optional: `Cache` records a note only when the caller provides it. */
 export class StaleNotes extends Context.Service<StaleNotes, Ref.Ref<StaleNote[]>>()("dutch-data/StaleNotes") {}
+
+/** Add `added` to the caller's notes, when it keeps any: a shared load hands its own notes to each waiter. */
+export const recordNotes = Effect.fn("core.recordNotes")(function* (added: readonly StaleNote[]): Effect.fn.Return<void> {
+  if (added.length === 0) return;
+  const notes = yield* Effect.serviceOption(StaleNotes);
+  if (Option.isSome(notes)) yield* Ref.update(notes.value, (all) => [...all, ...added]);
+});
 
 function age(ms: number): string {
   if (ms < HOUR) return `${Math.floor(ms / MINUTE)} min`;

@@ -1,7 +1,10 @@
 /** Memo: an in-process value per key for a short time (parsed catalogs), shared by every call of one process. */
 import { describe, expect, test } from "bun:test";
-import { Effect, Exit, Fiber } from "effect";
+import { Effect, Exit, Fiber, Ref } from "effect";
 import { TestClock } from "effect/testing";
+import { StaleNotes, type StaleNote } from "../../src/core/cache/stale.ts";
+import { attemptBudget, Deadline } from "../../src/core/deadline.ts";
+import { UpstreamError } from "../../src/core/errors.ts";
 import { MAX_EXPIRING, Memo, memoLayer } from "../../src/core/memo.ts";
 
 function run<A, E>(effect: Effect.Effect<A, E, Memo>): Promise<A> {
@@ -166,5 +169,83 @@ describe("Memo", () => {
       }),
     );
     expect(loaded).toEqual([]);
+  });
+
+  /** A caller with its own stale notes, as every tool call has: the value and what it was told. */
+  const noted = Effect.fn(function* <A, E>(get: Effect.Effect<A, E>) {
+    const notes = yield* Ref.make<StaleNote[]>([]);
+    const value = yield* get.pipe(Effect.provideService(StaleNotes, notes));
+    return [value, (yield* Ref.get(notes)).map((n) => n.reason)] as const;
+  });
+  const NOTE: StaleNote = { source: "cbs", fetchedAt: 0, reason: "HTTP 503: down" };
+
+  /** A load that answers from a stale fallback while `stale` says so, as a `Cache.cached` load does. */
+  function staleable(state: { loads: number; stale: boolean }) {
+    return Effect.sleep(100).pipe(
+      Effect.andThen(
+        Effect.gen(function* () {
+          state.loads++;
+          if (!state.stale) return "new";
+          const notes = yield* Effect.serviceOption(StaleNotes);
+          if (notes._tag === "Some") yield* Ref.update(notes.value, (all) => [...all, NOTE]);
+          return "old";
+        }),
+      ),
+    );
+  }
+
+  test("a stale load tells every waiter and is not kept", async () => {
+    const state = { loads: 0, stale: true };
+    const out = await run(
+      Effect.gen(function* () {
+        const memo = yield* Memo;
+        const get = noted(memo.get("k", 1000, staleable(state)));
+        const a = yield* Effect.forkChild(get);
+        const b = yield* Effect.forkChild(get);
+        yield* Effect.yieldNow;
+        yield* TestClock.adjust(100);
+        const both = [yield* Fiber.join(a), yield* Fiber.join(b)];
+        state.stale = false;
+        const c = yield* Effect.forkChild(get);
+        yield* Effect.yieldNow;
+        yield* TestClock.adjust(100);
+        const after = yield* Fiber.join(c);
+        return { both, after, kept: yield* get };
+      }),
+    );
+    expect(out.both).toEqual([["old", [NOTE.reason]], ["old", [NOTE.reason]]]);
+    expect(out.after).toEqual(["new", []]);
+    expect(out.kept).toEqual(["new", []]);
+    expect(state.loads).toBe(2);
+  });
+
+  test("a waiter with more time than the first one is not cut by the first one's deadline", async () => {
+    let loads = 0;
+    // like an upstream attempt: it gets the time budget in force when it starts
+    const load = Effect.gen(function* () {
+      loads++;
+      const budget = yield* attemptBudget(60_000);
+      if (budget === undefined || budget < 20_000) {
+        yield* Effect.sleep(budget ?? 0);
+        return yield* new UpstreamError({ source: "cbs", status: 0, message: "cut", reason: "deadline" });
+      }
+      yield* Effect.sleep(20_000);
+      return "value";
+    });
+    const out = await run(
+      Effect.gen(function* () {
+        const memo = yield* Memo;
+        const get = memo.get("k", 1000, load);
+        const short = yield* Effect.forkChild(Effect.exit(get.pipe(Effect.provideService(Deadline, 15_000))));
+        yield* Effect.yieldNow;
+        const long = yield* Effect.forkChild(get.pipe(Effect.provideService(Deadline, 60_000)));
+        yield* Effect.yieldNow;
+        for (let i = 0; i < 40; i++) yield* TestClock.adjust(1000);
+        yield* Fiber.join(short);
+        return yield* Fiber.join(long);
+      }),
+    );
+    expect(out).toBe("value");
+    expect(loads).toBe(2);
   });
 });

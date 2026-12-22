@@ -3,16 +3,22 @@
  * is expensive to rebuild on each call although `Cache` still holds it (the CBS catalog: ~6 000 entries, 2 MB of
  * JSON, resolved by nearly every cbs call). The value is shared, not copied: callers must not mutate it.
  *
- * Only successes are kept; a failure is not, so the next call loads again. Calls that miss at once share one load
- * (a flight, as in `Cache`): it runs detached, so a caller that is interrupted does not cancel it for the others;
- * when the last caller waiting for it is gone, it is interrupted. Time comes from `Clock`; every layer starts empty.
+ * Only successes are kept; a failure is not, so the next call loads again. Nor is a value that came with a stale note
+ * (a `Cache` fallback inside the load): every caller of that load gets the note, and the next call tries again, which
+ * costs what the load costs with its source down. Calls that miss at once share one load (a flight, as in `Cache`):
+ * it runs detached, under the latest deadline of its waiters and with its own stale notes, so a caller that is
+ * interrupted does not cancel it for the others; when the last caller waiting for it is gone, it is interrupted.
+ * Time comes from `Clock`; every layer starts empty.
  *
  * Keys can come from a caller (an area name) or change over time (a data generation), so storing a value drops the
  * expired ones and keeps at most `MAX_EXPIRING` with a time limit, the oldest going first. An entry without a limit
  * (`Infinity`) is never dropped: some guard work that must happen once per process. A `ttlMs` of 0 stores nothing,
  * which leaves only the shared load.
  */
-import { Clock, Context, Effect, Fiber, Layer } from "effect";
+import { Clock, Context, Effect, Fiber, Layer, Ref } from "effect";
+import { recordNotes, StaleNotes, type StaleNote } from "./cache/stale.ts";
+import { currentDeadline, Deadline } from "./deadline.ts";
+import { movingDeadline, runFlight, type Waiting } from "./flight.ts";
 
 export const MAX_EXPIRING = 300;
 
@@ -30,10 +36,11 @@ interface Entry {
   value: unknown;
 }
 
-/** One shared load; `waiting` counts the callers still waiting for it. */
+/** One shared load; `waiting` holds the callers still waiting for it. */
 interface Flight {
   readonly fiber: Fiber.Fiber<unknown, unknown>;
-  waiting: number;
+  readonly waiting: Waiting;
+  readonly notes: Ref.Ref<StaleNote[]>;
 }
 
 interface State {
@@ -60,34 +67,54 @@ function store(entries: Map<string, Entry>, key: string, entry: Entry, now: numb
   for (const old of expiring.slice(0, Math.max(0, expiring.length - MAX_EXPIRING))) entries.delete(old);
 }
 
-/** Join the running load for `key`, or start it: detached, keeping the value on success, forgotten when it ends. */
-const join = Effect.fn("core.memo.join")(function* <A, E, R>(st: State, key: string, ttlMs: number, load: Effect.Effect<A, E, R>): Effect.fn.Return<Flight, never, R> {
+/** Join the running load for `key`, or start it: detached, keeping a fresh value, forgotten when it ends. */
+const join = Effect.fn("core.memo.join")(function* <A, E, R>(st: State, key: string, ttlMs: number, me: object, load: Effect.Effect<A, E, R>): Effect.fn.Return<Flight, never, R> {
+  const deadline = yield* currentDeadline();
   const running = st.flights.get(key);
   if (running) {
-    running.waiting++;
+    running.waiting.set(me, deadline);
     return running;
   }
   const at = yield* Clock.currentTimeMillis;
-  const keep = (value: A) => Effect.map(Clock.currentTimeMillis, (now) => store(st.entries, key, { at, ttlMs, value }, now));
+  const waiting: Waiting = new Map([[me, deadline]]);
+  const notes = Ref.makeUnsafe<StaleNote[]>([]);
+  const keep = Effect.fnUntraced(function* (value: A) {
+    if ((yield* Ref.get(notes)).length > 0) return;
+    store(st.entries, key, { at, ttlMs, value }, yield* Clock.currentTimeMillis);
+  });
   const forget = Effect.sync(() => {
     if (st.flights.get(key) === flight) st.flights.delete(key);
   });
   // registered below before it can run: forkDetach only schedules the fiber
-  const fiber = yield* Effect.forkDetach(load.pipe(Effect.tap(keep), Effect.ensuring(forget)));
-  const flight: Flight = { fiber, waiting: 1 };
+  const fiber = yield* Effect.forkDetach(
+    runFlight(load, waiting).pipe(
+      Effect.tap(keep),
+      Effect.provideService(Deadline, movingDeadline(waiting)),
+      Effect.provideService(StaleNotes, notes),
+      Effect.ensuring(forget),
+    ),
+  );
+  const flight: Flight = { fiber, waiting, notes };
   st.flights.set(key, flight);
   return flight;
 });
 
-function leave(st: State, key: string, flight: Flight): Effect.Effect<void> {
+function leave(st: State, key: string, flight: Flight, me: object): Effect.Effect<void> {
   return Effect.suspend(() => {
-    flight.waiting--;
-    if (flight.waiting > 0) return Effect.void;
+    flight.waiting.delete(me);
+    if (flight.waiting.size > 0) return Effect.void;
     if (st.flights.get(key) === flight) st.flights.delete(key);
     // nobody waits for the value any more; a load that already ended ignores this
     return Fiber.interrupt(flight.fiber);
   });
 }
+
+/** The load's outcome for one waiter, whose stale notes get the flight's. */
+const wait = Effect.fn("core.memo.wait")(function* <A, E>(flight: Flight): Effect.fn.Return<A, E> {
+  const exit = yield* Effect.exit(Fiber.join(flight.fiber as Fiber.Fiber<A, E>));
+  yield* recordNotes(yield* Ref.get(flight.notes));
+  return yield* exit;
+});
 
 function make(): Context.Service.Shape<typeof Memo> {
   const st: State = { entries: new Map(), flights: new Map() };
@@ -97,10 +124,11 @@ function make(): Context.Service.Shape<typeof Memo> {
       const hit = st.entries.get(key);
       // a key is only ever loaded by one kind of `load`, so its value is that load's A and its failure E
       if (hit && now - hit.at < ttlMs) return hit.value as A;
+      const me = {};
       return yield* Effect.acquireUseRelease(
-        join(st, key, ttlMs, load),
-        (flight) => Fiber.join(flight.fiber as Fiber.Fiber<A, E>),
-        (flight) => leave(st, key, flight),
+        join(st, key, ttlMs, me, load),
+        (flight) => wait<A, E>(flight),
+        (flight) => leave(st, key, flight, me),
       );
     }),
   };
