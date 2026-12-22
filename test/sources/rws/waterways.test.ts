@@ -99,3 +99,10 @@ describe("findWaterwayObjects: url", () => {
     expect(none.url).toBe("https://www.vaarweginformatie.nl");
   });
 });
+
+describe("findWaterwayObjects: a bij place that stands in", () => {
+  test("a town for an unknown street is flagged", async () => {
+    const r = await runDriven(findWaterwayObjects({ soort: "brug", bij: "Nergensweg Rotterdam", metBedieningstijden: false, limit: 20 }), { route });
+    expect(r.bij).toEqual({ naam: "Rotterdam", benadering: true });
+  });
+});

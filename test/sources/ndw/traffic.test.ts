@@ -364,3 +364,10 @@ describe("ndw_traffic_now totalen: accidents listed as file", () => {
     expect(r.totalen).toMatchObject({ perSoort: { file: 1, ongeval: 1 }, ongevalMetFile: 1 });
   });
 });
+
+describe("ndw_traffic_now: a bij place that stands in", () => {
+  test("a town for an unknown street is flagged", async () => {
+    const r = await now({ bij: "Nergensweg 's-Hertogenbosch" });
+    expect(r.bij).toEqual({ naam: "'s-Hertogenbosch", benadering: true });
+  });
+});

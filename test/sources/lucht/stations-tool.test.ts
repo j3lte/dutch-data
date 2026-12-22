@@ -60,3 +60,10 @@ describe("lucht_stations", () => {
     expect(r.notities?.[0]).toContain("unavailable");
   });
 });
+
+describe("lucht_stations: a bij place that stands in", () => {
+  test("an answer that lacks a word of the question is flagged", async () => {
+    const r = await run({ bij: "Nergensweg Overschie" });
+    expect(r.bij).toMatchObject({ benadering: true });
+  });
+});
