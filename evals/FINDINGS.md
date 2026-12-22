@@ -230,7 +230,7 @@ cases before `task-mix-08`.
 | share of calls that errored | 8.8 % | 7.4 % | 6.6 % | 2.4 % |
 | tokens in, mean | 102 292 | 132 283 | 83 797 | 123 532 |
 
-**Opus is not measured.** Add it with `bun run eval:skills --set tasks --model claude-opus-5-5 --runs 2`, then
+**Opus is being measured** on Opus 5.6: `bun run eval:skills --set tasks --model claude-opus-5-6 --runs 2`, then
 rebuild the baseline from all three reports with `bun run eval:baseline:tasks <haiku.json> <sonnet.json> <opus.json>`.
 
 ### First run: the server alone is as correct as with skills
