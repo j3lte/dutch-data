@@ -11,6 +11,7 @@ function capped(n: number, cap: number, pagination = true): Route {
   return (u) => {
     if (!u.pathname.endsWith("/query"))
       return json({ name: "l", fields: [{ name: "OBJECTID", type: "esriFieldTypeOID" }], advancedQueryCapabilities: { supportsPagination: pagination } });
+    if (u.searchParams.get("returnCountOnly")) return json({ count: n });
     const off = Number(u.searchParams.get("resultOffset"));
     const ids = Array.from({ length: Math.min(cap, n - off) }, (_, i) => off + i + 1);
     return json({ features: ids.map((id) => ({ attributes: { OBJECTID: id } })), ...(off + ids.length < n ? { exceededTransferLimit: true } : {}) });
@@ -33,7 +34,8 @@ describe("ArcGIS paging without maxRecordCount", () => {
     const r = await run(5000, capped(5, 2));
     expect(r.ids).toEqual([1, 2, 3, 4, 5]);
     expect(r.meer).toBeUndefined();
-    expect(offsets()).toEqual(["0", "2", "4"]);
+    // null: the count, asked once when the short last page carries no flag
+    expect(offsets()).toEqual(["0", "2", "4", null]);
   });
 
   test("without paging support a short page is not the whole layer", async () => {
@@ -41,5 +43,39 @@ describe("ArcGIS paging without maxRecordCount", () => {
     expect(r.ids).toEqual([1, 2]);
     expect(r.meer).toBe(true);
     expect(r.let?.join(" ")).toContain("paging");
+  });
+});
+
+/** At most `cap` rows per page and never an exceededTransferLimit flag; the layer reports no maxRecordCount. */
+function silent(n: number, cap: number, pagination = true): Route {
+  const flagged = capped(n, cap, pagination);
+  return async (u, call) => {
+    const res = (await flagged(u, call))!;
+    const { exceededTransferLimit: _, ...body } = (await res.json()) as Record<string, unknown>;
+    return json(body);
+  };
+}
+
+describe("ArcGIS without maxRecordCount and without the flag", () => {
+  function counts(): number {
+    return world().calls.filter((c) => c.url.includes("returnCountOnly")).length;
+  }
+
+  test("a short page is checked against one count and paged on", async () => {
+    const r = await run(5000, silent(5, 2));
+    expect(r.ids).toEqual([1, 2, 3, 4, 5]);
+    expect(r.meer).toBeUndefined();
+    expect(counts()).toBe(1);
+  });
+
+  test("without paging support: the note", async () => {
+    const r = await run(5000, silent(5, 2, false));
+    expect(r.ids).toEqual([1, 2]);
+    expect(r.let?.join(" ")).toContain("paging");
+  });
+
+  test("a full page needs no count", async () => {
+    await run(2, silent(5, 2));
+    expect(counts()).toBe(0);
   });
 });

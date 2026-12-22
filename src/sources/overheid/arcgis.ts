@@ -273,6 +273,14 @@ function hasMore(j: ArcgisQuery, got: number): boolean {
   return got > 0 && Boolean(j.exceededTransferLimit || j.properties?.exceededTransferLimit);
 }
 
+/**
+ * A layer without maxRecordCount that sends no flag at all tells nothing about a short page: the count does.
+ */
+function silentShort(l: Layer, j: ArcgisQuery, got: number, asked: number): boolean {
+  if (l.info.maxRecordCount !== null || got === 0 || got >= asked) return false;
+  return j.exceededTransferLimit === undefined && j.properties?.exceededTransferLimit === undefined;
+}
+
 /** Why paging must stop early with only the first `n` rows, as a note for the answer. */
 export function pagingNote(t: Taken, more: boolean, pages: boolean, n: number): string | undefined {
   // a whole page seen before: the server ignored resultOffset and sent the first page again
@@ -287,15 +295,22 @@ const fetchRows = Effect.fn("overheid.fetchRows")(function* (l: Layer, s: Spec, 
   const notes: string[] = [];
   const idOf = rowId(Boolean(s.geo), l.oid);
   let first = "";
+  // asked at most once, for a server that sends no flag
+  let total: number | undefined;
   // sequential on purpose: each page depends on whether the previous one said there is more
   for (let off = s.offset ?? 0; rows.length < s.limit; ) {
-    const u = rowUrl(l, p, off, Math.min(p.page, s.limit - rows.length));
+    const asked = Math.min(p.page, s.limit - rows.length);
+    const u = rowUrl(l, p, off, asked);
     first ||= u;
     const j = yield* arcgisQuery(u);
     const got: Row[] = s.geo ? ((j.features ?? []) as Row[]) : attributes(j.features);
     const taken = take(rows, seen, got, idOf, s.limit);
     off += got.length;
-    const more = hasMore(j, got.length);
+    let more = hasMore(j, got.length);
+    if (!more && silentShort(l, j, got.length, asked)) {
+      total ??= (yield* arcgisCount(l)).totaal ?? 0;
+      more = off < total;
+    }
     const note = pagingNote(taken, more, p.pages, rows.length);
     if (note) notes.push(note);
     if (note || !more) break;
