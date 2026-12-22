@@ -12,7 +12,7 @@
  * waiters and with its own stale notes, so a caller that is interrupted does not cancel it for the others; when the
  * last caller waiting for it is gone, it is interrupted. A caller with clearly less time than the flight stops waiting
  * before its deadline and runs `load` itself: with no time left for upstream, that answers from what `Cache` has
- * stored, or fails with the load's own deadline error. Not under a key without a time limit: such a load may only run
+ * stored. When that fails on the deadline too, it takes what the flight still brings in the time left. Not under a key without a time limit: such a load may only run
  * once at a time. Time comes from `Clock`; every layer starts empty.
  *
  * Keys can come from a caller (an area name) or change over time (a data generation), so storing a value drops the
@@ -23,7 +23,7 @@
 import { Clock, Context, Effect, Fiber, Layer, Ref } from "effect";
 import { recordNotes, StaleNotes, type StaleNote } from "./cache/stale.ts";
 import { Deadline, type DeadlineRef } from "./deadline.ts";
-import { boundedWait, movingDeadline, outlasts, runFlight, type Waiting } from "./flight.ts";
+import { boundedWait, lastResort, movingDeadline, outlasts, runFlight, type Waiting } from "./flight.ts";
 
 export const MAX_EXPIRING = 300;
 export const STALE_MS = 60_000;
@@ -131,7 +131,7 @@ const wait = Effect.fn("core.memo.wait")(function* <A, E, R>(flight: Flight, dea
     yield* recordNotes(yield* Ref.get(flight.notes));
     return yield* exit;
   });
-  return yield* boundedWait(shared, deadline, load, () => outlasts(flight.waiting, deadline));
+  return yield* boundedWait(shared, deadline, lastResort(load, deadline), () => outlasts(flight.waiting, deadline));
 });
 
 function make(): Context.Service.Shape<typeof Memo> {

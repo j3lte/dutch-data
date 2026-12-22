@@ -294,9 +294,9 @@ describe("Memo", () => {
       drive(
         Effect.gen(function* () {
           const memo = yield* Memo;
-          const started = yield* Clock.currentTimeMillis;
           const call = (seconds: number) =>
             Effect.gen(function* () {
+              const started = yield* Clock.currentTimeMillis;
               const exit = yield* Effect.exit(memo.get("k", 1000, load).pipe(withDeadline("t", seconds)));
               const error = Exit.isSuccess(exit) ? undefined : exit.cause.reasons.find(Cause.isFailReason)?.error;
               const inTime = (yield* Clock.currentTimeMillis) - started < seconds * 1000;
@@ -346,12 +346,13 @@ describe("Memo", () => {
     ["one caller", [0]],
     ["two callers with the same deadline", [0, 0]],
     ["two callers a few ms apart", [0, 5]],
-  ])("a load that ends inside the margin is waited for by the caller with the latest deadline (%s)", async (_, starts) => {
+    ["two callers 2 s apart", [0, 2000]],
+  ])("a load that ends inside the margin still answers every caller in time for it (%s)", async (_, starts) => {
     let runs = 0;
     // the download ends 5.1 s before the deadline, then 2 s of parsing; with no time left a download fails at once
     const load = Effect.gen(function* () {
-      runs++;
       if ((yield* attemptBudget(170_000)) === undefined) return yield* new UpstreamError({ source: "cbs", status: 0, message: "cut", reason: "deadline" });
+      runs++;
       yield* Effect.sleep(54_900);
       yield* Effect.sleep(2000);
       return "value";

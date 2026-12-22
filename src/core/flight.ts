@@ -21,6 +21,9 @@ export type Waiting = Map<object, DeadlineRef>;
  */
 const JOIN_GRACE_MS = 1_000;
 
+/** Kept free before a caller's hard stop, so that it gets its own error and not `ToolTimeout`. */
+const HARD_STOP_MS = 1_000;
+
 /**
  * Returns once a caller with `deadline` has waited as long as it may; a moving one is read again each time. While
  * `mayStop` says no, it goes on waiting and asks again: a later caller may change the answer.
@@ -44,6 +47,17 @@ export const boundedWait = Effect.fn("core.boundedWait")(function* <A, E, R, B, 
 ): Effect.fn.Return<A | B, E | E2, R | R2> {
   if (deadline === undefined) return yield* joined;
   return yield* Effect.raceFirst(joined, Effect.flatMap(waitedOut(deadline, mayStop), () => expired));
+});
+
+/**
+ * `run` for a caller that stopped waiting for a flight. Its deadline failure is held back until `HARD_STOP_MS` before
+ * the caller's hard stop: the flight may still end in that time, and `boundedWait` takes whichever comes first.
+ */
+export const lastResort = Effect.fn("core.lastResort")(function* <A, E, R>(run: Effect.Effect<A, E, R>, deadline: DeadlineRef): Effect.fn.Return<A, E, R> {
+  const exit = yield* Effect.exit(run);
+  const end = resolveDeadline(deadline);
+  if (Exit.isFailure(exit) && end !== undefined && cutByDeadline(exit.cause)) yield* Effect.sleep(Math.max(0, end - HARD_STOP_MS - (yield* Clock.currentTimeMillis)));
+  return yield* exit;
 });
 
 /** The deadline a flight runs under: the latest of its waiting callers', none when one of them has none. */
