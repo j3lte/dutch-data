@@ -10,6 +10,7 @@ import type { Population } from "../cbs/lib.ts";
 import { population } from "./population.ts";
 import { DATASETS, geoTitles, isWijkBuurt, plainName, tableFor, type DatasetName, type Geo } from "./regions.ts";
 import { periodFilter, resolveCategories, resolvePeriodGroups } from "./selection.ts";
+import { pushTo } from "../../lib/multimap.ts";
 import { num, round } from "../../lib/numbers.ts";
 import { and, lit, or } from "../../lib/odata.ts";
 import { slug } from "../../lib/text.ts";
@@ -35,6 +36,8 @@ export interface QuerySpec {
   /** Category spec (see selection.ts); default the total. */
   soort?: string | undefined;
   periode?: string | undefined;
+  /** Period groups already worked out (compare.ts narrows a year to some of its months): used instead of `periode`, from the monthly table. */
+  groups?: Map<string, string[]> | undefined;
   /** Analysis mode: fetch only the main topic (`topic`, else the first count) plus `extra` keys. */
   one?: boolean;
   topic?: string | undefined;
@@ -159,7 +162,7 @@ interface TablePlan {
 }
 
 /** The table for the level and the period groups against its code list. */
-const tableAndGroups = Effect.fn("politie.tableAndGroups")(function* (ds: DatasetName, kind: string, periode: string | undefined): PolFn<TablePlan> {
+export const tableAndGroups = Effect.fn("politie.tableAndGroups")(function* (ds: DatasetName, kind: string, periode: string | undefined): PolFn<TablePlan> {
   // wijk/buurt: complete years come from the yearly table, everything else from the monthly one
   const t = yield* fromPure(() => tableFor(ds, kind, false));
   const groups = yield* resolvePeriodGroups(t, periode);
@@ -292,10 +295,10 @@ export function catClause(ck: string | undefined, cats: readonly DimItem[] | nul
   return or(cats.map((c) => `${ck} eq ${lit(c.Key.padEnd(6))}`));
 }
 
-/** Period key → the label of the group it is summed into. */
-function periodIndex(groups: ReadonlyMap<string, readonly string[]>): Map<string, string> {
-  const p2g = new Map<string, string>();
-  for (const [lab, ks] of groups) for (const k of ks) p2g.set(k, lab);
+/** Period key → the labels of the groups it is summed into (`2025,2025-03` puts March in both). */
+function periodIndex(groups: ReadonlyMap<string, readonly string[]>): Map<string, string[]> {
+  const p2g = new Map<string, string[]>();
+  for (const [lab, ks] of groups) for (const k of ks) pushTo(p2g, k, lab);
   return p2g;
 }
 
@@ -315,7 +318,7 @@ interface TopicKey {
 interface SumContext {
   gk: string;
   ck: string | undefined;
-  p2g: Map<string, string>;
+  p2g: Map<string, string[]>;
   catTitle: Map<string, string>;
   tkeys: readonly TopicKey[];
 }
@@ -399,10 +402,12 @@ function addPairs(a: Acc, r: RawRow, pairs: readonly PctPair[]): void {
   }
 }
 
-/** Add one fetched row (one period key) to its cell. */
+/** Add one fetched row (one period key) to the cell of each group that holds its period. */
 function addRow(s: Sums, x: SumContext, r: RawRow, ord: number): void {
-  const per = x.p2g.get(String(r.Perioden));
-  if (per === undefined) return;
+  for (const per of x.p2g.get(String(r.Perioden)) ?? []) addToCell(s, x, r, per, ord);
+}
+
+function addToCell(s: Sums, x: SumContext, r: RawRow, per: string, ord: number): void {
   const code = String(r[x.gk]).trim();
   const sc = x.ck ? String(r[x.ck]).trim() : undefined;
   const id = `${code}|${sc ?? ""}|${per}`;
@@ -452,8 +457,8 @@ export function unpackSums(st: StoredSums, tkeys: readonly TopicKey[]): Sums {
 }
 
 /** Cache key of the summed cells: the URL, and how its period keys are grouped (the same URL sums differently per grouping). */
-export function cellsKey(apiUrl: string, p2g: ReadonlyMap<string, string>, stamp: string): string {
-  return `cells:${stamp}:${apiUrl}|${[...p2g].map(([k, g]) => `${k}=${g}`).join(",")}`;
+export function cellsKey(apiUrl: string, p2g: ReadonlyMap<string, readonly string[]>, stamp: string): string {
+  return `cells:${stamp}:${apiUrl}|${[...p2g].map(([k, g]) => `${k}=${g.join("+")}`).join(",")}`;
 }
 
 /** Region titles: the names the caller resolved, the rest looked up (unless titles are off). */
@@ -551,14 +556,15 @@ export function finishCells(s: Sums, f: Finish): { cells: Cell[]; onvolledig: st
 
 /** One server call: filter on geo + category + periods, select only the needed topics, sum months client-side. */
 export const query = Effect.fn("politie.query")(function* (q: QuerySpec): PolFn<QueryResult> {
-  const { t, groups } = yield* tableAndGroups(q.ds, yield* fromPure(() => queryKind(q)), q.periode);
+  const kind = yield* fromPure(() => queryKind(q));
+  const { t, groups } = q.groups ? { t: yield* fromPure(() => tableFor(q.ds, kind, false)), groups: q.groups } : yield* tableAndGroups(q.ds, kind, q.periode);
   const [gk, ck, allTopics] = yield* Effect.all([geoKey(t), catKey(t), topics(t)], { concurrency: "unbounded" });
   // string topics (47018/47024 Gemeentenaam, SoortRegio) are blank on wijk/buurt rows: skip
   const tps = yield* fromPure(() => selectTopics(allTopics.filter((p) => p.Datatype !== "String"), q));
   const catCount = ck ? Effect.map(dim(t, ck), (d) => d.length) : Effect.succeed(0);
   const [cats, nCats] = yield* Effect.all([resolveCategories(t, q.soort, DATASETS[q.ds].totaal), catCount], { concurrency: "unbounded" });
   yield* fromPure(() => checkRowCount(q, groups.size, cats));
-  const keys = [...groups.values()].flat();
+  const keys = [...new Set([...groups.values()].flat())];
   yield* fromPure(() => checkFeedBudget(estimateRows(q, keys.length, cats)));
   const cc = catClause(ck, cats, nCats);
   const pf = periodFilter(keys);

@@ -97,7 +97,11 @@ Connect the server:
 - Ranking/map fields (`politie_ranking`, `politie_geojson`): `within` takes a provincie (`"Gelderland"`,
   `"Utrecht (PV)"`), politie-eenheid (`"Amsterdam (RE)"`, `RE05`), landsdeel (`LD03`) or veiligheidsregio (`VR13`) for
   level gemeente, and a gemeente for wijk/buurt. `compareTo` uses the period syntax and adds `vorig`, `verschil`,
-  `verschilPct` (ranked by change). `minBase` (default 20): the minimum count in `compareTo` for a % change; for a
+  `verschilPct` (ranked by change).
+  When the two sides hold a different number of months (an incomplete year against a whole one), the longer year is
+  cut to the same months (`2025 (t/m november)` in `periode`); where that can't be done the call is refused with a
+  usable pair. Periods that overlap (`2025,2025-03`) are refused. An area with numbers for only some months is not
+  ranked (on a map: no value) and is named in `onvolledig`. `minBase` (default 20): the minimum count in `compareTo` for a % change; for a
   percentage topic the minimum summed base (meldingen, misdrijven) of each period, shown as `basis`.
 - `politie_trend` `from`/`to`: years, default the last 10 (from = latest − 9, not before the table's first year). The
   current, incomplete year is labelled `(t/m <maand>)` and gets no % change: "this year vs last year" is

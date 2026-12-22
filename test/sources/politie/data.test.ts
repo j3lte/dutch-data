@@ -589,8 +589,8 @@ describe("cached summed cells", () => {
     // a partial sum (a month missing) is still flagged from the cached cells
     const r = await call<{ onvolledig: string[]; ranking: Row[] }>("politie_ranking", { level: "buurt", within: "Amsterdam", period: "2026", top: 3 });
     const again = await call<{ onvolledig: string[]; ranking: Row[] }>("politie_ranking", { level: "buurt", within: "Amsterdam", period: "2026", top: 3 });
-    expect(r.onvolledig).toEqual(["BU0363AB02 (BU0363AB02) 0.0.0 2026 (t/m februari): 1 of 2 months"]);
-    expect(r.ranking.map((x) => [x.code, x.nu])).toEqual([["BU0363AB01", 240], ["BU0363AE02", 180], ["BU0363AB02", 60]]);
+    expect(r.onvolledig).toEqual(["Jordaan-Zuid (BU0363AB02)"]);
+    expect(r.ranking.map((x) => [x.code, x.nu])).toEqual([["BU0363AB01", 240], ["BU0363AE02", 180]]);
     expect(again).toEqual(r);
   });
 
