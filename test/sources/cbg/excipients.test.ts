@@ -62,6 +62,11 @@ describe("the assessed list and the table", () => {
     expect(classify(ingredient("ei") as never, name, "hulp")).toBeUndefined();
     expect(classify(ingredient("parabenen") as never, name, "stof")).toBeUndefined();
   });
+
+  test("salts, electrolytes and synthetic substances are not of biological origin", () => {
+    const plain = ["NATRIUMCHLORIDE", "NATRIUM (NA+)", "CHLORIDE (CL-)", "KALIUMCHLORIDE (E 508)", "IPRATROPIUMBROMIDE 1-WATER", "ICATIBANTACETAAT"];
+    expect(all("gluten", plain, "stof")).toEqual(each(plain, "no"));
+  });
 });
 
 describe("what each ingredient is", () => {
