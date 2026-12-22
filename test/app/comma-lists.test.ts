@@ -23,6 +23,14 @@ describe("comma lists", () => {
     ["rivm_health", "gebied"],
     ["rivm_vaccination", "regio"],
     ["tk_group_by", "properties"],
+    ["cbs_neighbourhood", "areas"],
+    ["cbs_origin", "countries"],
+    ["cbs_migration_by_country", "countries"],
+    ["cbs_migration_by_country", "measures"],
+    ["politie_crimes", "category"],
+    ["politie_crimes", "period"],
+    ["politie_trend", "category"],
+    ["politie_breakdown", "period"],
   ])("%s takes a list for %s", (name, parameter) => {
     const { parameters } = tool(name);
     const out = normalizeArgs(inputJsonSchema(parameters), { [parameter]: ["GM0344", "GM0363"] }, commaLists(parameters));

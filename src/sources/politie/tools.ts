@@ -23,9 +23,9 @@ const REGIONS = optStr(`Names/codes, comma list, one level: ${REGION_EXAMPLES}.`
 
 const LEVEL = optOneOf("Level for name lookup.", LEVELS);
 
-const CATEGORY = optStr("Fragment ('woning'), code ('1.1.1'), prefix ('1.4'), list or 'alle'.", TRIM);
+const CATEGORY = optStr("Fragment ('woning'), code ('1.1.1'), prefix ('1.4'), list or 'alle'.", { ...TRIM, commaList: true });
 
-const PERIOD = optStr("laatste, laatste:N (N months), 2025, 2025-03, 2020..2025 or list.", TRIM);
+const PERIOD = optStr("laatste, laatste:N (N months), 2025, 2025-03, 2020..2025 or list.", { ...TRIM, commaList: true });
 
 function perInhabitant(description: string) {
   return boolDefault(description, false);
