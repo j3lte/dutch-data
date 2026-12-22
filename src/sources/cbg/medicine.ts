@@ -1,0 +1,194 @@
+/** cbg_medicine: one product by registration number or name; a number shared by strengths gives all of them. */
+import { Effect } from "effect";
+import { AVAILABILITY, fileOf, frame, url, value, values } from "./answer.ts";
+import type { Register } from "./file.ts";
+import { vocabulary } from "./filters.ts";
+import { askedNumber, euParts, parts, type Asked } from "./numbers.ts";
+import { register } from "./register.ts";
+import { closest } from "../../lib/closest.ts";
+import { norm } from "../../lib/text.ts";
+import { hasAll, haystack, words } from "./words.ts";
+
+/** Full records up to this many rows; more (16 strengths of one name, 31 of one EU number) are listed short. */
+const FULL = 4;
+const MAX_LISTED = 40;
+const MAX_CANDIDATES = 10;
+const MAX_IMPORTS = 10;
+
+interface Found {
+  rows: number[];
+  melding?: string;
+}
+
+function where(reg: Register, test: (i: number) => boolean): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < reg.nummer.length; i++) if (test(i)) out.push(i);
+  return out;
+}
+
+/** The rows of an EU number; a presentation the file lists narrows them, another one is said to be unknown. */
+function byEu(reg: Register, asked: Extract<Asked, { kind: "eu" }>): Found {
+  const rows: number[] = [];
+  const listed: number[] = [];
+  const { part } = asked;
+  reg.nummer.forEach((nummer, i) => {
+    const eu = euParts(nummer);
+    if (eu?.base !== asked.base) return;
+    rows.push(i);
+    if (part !== null && eu.from <= part && part <= eu.to) listed.push(i);
+  });
+  if (listed.length) return { rows: listed };
+  if (part === null || rows.length === 0) return { rows };
+  return { rows, melding: `The register does not say which strength or pack presentation ${String(part).padStart(3, "0")} is: every row of ${asked.base} is given.` };
+}
+
+/** The row's own number is enough; a reference typed along that is not the file's is pointed out. */
+function byNational(reg: Register, asked: Extract<Asked, { kind: "national" }>): Found {
+  const rows = where(reg, (i) => reg.soort[i] !== "EU" && Number(parts(reg.nummer[i] as string).own) === asked.own);
+  const [first] = rows;
+  if (first === undefined || asked.reference === null || Number(parts(reg.nummer[first] as string).reference) === asked.reference) return { rows };
+  return { rows, melding: `The register has this number as ${reg.nummer[first] as string}.` };
+}
+
+function byNumber(reg: Register, asked: Asked): Found {
+  if (asked.kind === "eu") return byEu(reg, asked);
+  if (asked.kind === "national") return byNational(reg, asked);
+  return { rows: where(reg, (i) => reg.pagina[i] === `~nl/${asked.id}`) };
+}
+
+/** The registration number without the presentation and parallel-import parts: rows that share it are one product. */
+function product(reg: Register, i: number): string {
+  const nummer = reg.nummer[i] as string;
+  return euParts(nummer)?.base ?? nummer;
+}
+
+interface Named extends Found {
+  kandidaten: number[];
+}
+
+/** The exact name; else all words, and only when those fit one registration number. */
+function byName(reg: Register, name: string): Named {
+  const wanted = norm(name);
+  const exact = where(reg, (i) => norm(reg.naam[i] as string) === wanted);
+  if (exact.length) return { rows: exact, kandidaten: [] };
+  const asked = words(name);
+  const loose = asked.length ? where(reg, (i) => hasAll(haystack(reg.naam[i] as string), asked)) : [];
+  if (loose.length && new Set(loose.map((i) => product(reg, i))).size === 1) return { rows: loose, kandidaten: [], melding: `"${name}" is not an exact name in the register; these are the registrations whose name has all its words.` };
+  return { rows: [], kandidaten: loose };
+}
+
+/** Which other rows are a copy of this one. */
+function imports(reg: Register, i: number) {
+  if (reg.soort[i] === "EU") return {};
+  const own = Number(parts(reg.nummer[i] as string).own);
+  const rows = where(reg, (j) => (reg.nummer[j] as string).includes("//") && Number(parts(reg.nummer[j] as string).reference) === own);
+  if (rows.length === 0) return {};
+  return { parallelImports: { aantal: rows.length, nummers: rows.slice(0, MAX_IMPORTS).map((j) => reg.nummer[j] as string) } };
+}
+
+function reference(reg: Register, i: number) {
+  const number = parts(reg.nummer[i] as string);
+  if (number.reference === null) return {};
+  const found = where(reg, (j) => reg.soort[j] !== "EU" && j !== i && Number(parts(reg.nummer[j] as string).own) === Number(number.reference))[0];
+  const of = { nummer: number.reference, naam: found === undefined ? null : (reg.naam[found] as string) };
+  return number.duplicate ? { duplicaatVan: of } : { parallelImportVan: of };
+}
+
+/** "N02BE01 - Paracetamol" as code and name. */
+function atc(entry: string): { code: string; naam: string } {
+  const [code = entry, ...name] = entry.split(" - ");
+  return { code, naam: name.join(" - ") };
+}
+
+/**
+ * The leaflet and SmPC. A centrally registered (EU) product has neither on its own: the file links EMA's product
+ * information, one PDF with both, which must not read as "no leaflet".
+ */
+function leaflet(reg: Register, i: number): Record<string, string | null> {
+  const smpc = url(reg.smpc[i] as string);
+  if (reg.soort[i] === "EU" && !reg.bijsluiter[i]) return { productinformatie: smpc };
+  return { bijsluiter: url(reg.bijsluiter[i] as string), smpc };
+}
+
+function documents(reg: Register, i: number) {
+  const extra = { beoordelingsrapport: url(reg.par[i] as string), beoordelingsrapportSamenvatting: url(reg.spar[i] as string), risicomateriaal: url(reg.armm[i] as string) };
+  const news = reg.nieuws.find((n) => n[0] === i);
+  return {
+    pagina: url(reg.pagina[i] as string),
+    ...leaflet(reg, i),
+    ...(reg.bijsluiterDatum[i] ? { bijsluiterGewijzigd: reg.bijsluiterDatum[i] } : {}),
+    ...(reg.smpcDatum[i] ? { smpcGewijzigd: reg.smpcDatum[i] } : {}),
+    ...Object.fromEntries(Object.entries(extra).filter(([, v]) => v !== null)),
+    ...(news ? { nieuws: { url: news[1], datum: news[2] } } : {}),
+  };
+}
+
+function full(reg: Register, i: number) {
+  const potentie = reg.potentie[i] as string;
+  const hulp = reg.hulp[i];
+  return {
+    nummer: reg.nummer[i] as string,
+    soort: reg.soort[i] as string,
+    naam: reg.naam[i] as string,
+    houder: value(reg, "houder", reg.houder[i]),
+    ingeschreven: reg.ingeschreven[i] as string,
+    aflevering: (value(reg, "aflevering", reg.aflevering[i]) ?? "").split("; "),
+    vorm: value(reg, "vorm", reg.vorm[i]),
+    toediening: value(reg, "route", reg.route[i]),
+    werkzameStoffen: values(reg, "stof", reg.stof[i] ?? []),
+    ...(potentie ? { potentie: potentie.split("#").map((p) => p.trim()).filter(Boolean) } : {}),
+    atc: values(reg, "atc", reg.atc[i] ?? []).map(atc),
+    hulpstoffen: hulp ? values(reg, "hulp", hulp) : null,
+    extraMonitoring: reg.monitoring[i] === 1,
+    procedurenummer: reg.procedure[i] || null,
+    ...reference(reg, i),
+    ...imports(reg, i),
+    ...documents(reg, i),
+  };
+}
+
+function brief(reg: Register, i: number) {
+  return {
+    nummer: reg.nummer[i] as string,
+    naam: reg.naam[i] as string,
+    vorm: value(reg, "vorm", reg.vorm[i]),
+    aflevering: value(reg, "aflevering", reg.aflevering[i]),
+    pagina: url(reg.pagina[i] as string),
+    ...leaflet(reg, i),
+  };
+}
+
+function hit(reg: Register, found: Found) {
+  const { rows, melding } = found;
+  const short = rows.length > FULL;
+  const notes = [melding, short ? `${rows.length} registrations${rows.length > MAX_LISTED ? `, ${MAX_LISTED} listed` : ""}: ask one by its exact name for the full record.` : undefined].filter(Boolean);
+  return {
+    gevonden: true,
+    totaal: rows.length,
+    ...(notes.length ? { melding: notes.join(" ") } : {}),
+    registraties: short ? rows.slice(0, MAX_LISTED).map((i) => brief(reg, i)) : rows.map((i) => full(reg, i)),
+    ...frame(reg),
+    letOp: `${frame(reg).letOp} ${AVAILABILITY}`,
+  };
+}
+
+function miss(reg: Register, asked: string, kandidaten: readonly number[], isNumber: boolean) {
+  const gone = `"${asked}" is not in ${fileOf(reg)}: it may be withdrawn (withdrawn products are removed), newer than the file${isNumber ? " or mistyped" : " or spelled differently"}.`;
+  const near = isNumber || kandidaten.length ? [] : closest(words(asked)[0] ?? "", vocabulary(reg.naam));
+  return {
+    gevonden: false,
+    totaal: 0,
+    melding: kandidaten.length ? `No single product is named "${asked}". Ask one of the candidates by number.` : gone,
+    registraties: [],
+    ...(kandidaten.length ? { totaalKandidaten: kandidaten.length, kandidaten: kandidaten.slice(0, MAX_CANDIDATES).map((i) => ({ nummer: reg.nummer[i] as string, naam: reg.naam[i] as string })) } : {}),
+    ...(near.length ? { bedoelde: near } : {}),
+    ...frame(reg),
+  };
+}
+
+export const medicine = Effect.fn("cbg.medicine")(function* (middel: string) {
+  const reg = yield* register();
+  const asked = askedNumber(middel);
+  const found = asked ? { ...byNumber(reg, asked), kandidaten: [] } : byName(reg, middel);
+  return found.rows.length ? hit(reg, found) : miss(reg, middel.trim(), found.kandidaten, asked !== undefined);
+});
