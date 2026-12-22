@@ -119,7 +119,7 @@ const READING =
 
 const RULES =
   "Never answer figures, law text, rulings or votes from memory: query and cite the table id, ECLI, artikel or " +
-  "document id the tools return. Results are TOON unless set to JSON; long texts under a `--- path ---` header.";
+  "document id the tools return. Neither tool nor model guarantees the data: tell the user to check the source before a decision. Results are TOON unless set to JSON; long texts under a `--- path ---` header.";
 
 describe("MCP toolkit", () => {
   test("PROTOCOLS: the five revisions, newest first", () => {

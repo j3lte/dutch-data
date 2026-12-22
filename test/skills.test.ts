@@ -194,6 +194,13 @@ describe.each(skills)("skill %s", (name) => {
     expect(section).toMatch(/https:\/\/[a-z0-9.-]+\.nl\//);
   });
 
+  test("says to give the source, and that the data is not guaranteed", () => {
+    expect(text).toContain(
+      "4. Never answer from memory. Always give the source (id or link) so the user can check it. Neither the tool\n" +
+        "   nor the model can guarantee the data: for a decision that matters, the user should check the source itself.\n",
+    );
+  });
+
   test("no shell commands or client-specific tool prefixes", () => {
     for (const file of markdownFiles(join(skillsDir, name))) {
       const md = readFileSync(file, "utf8");
