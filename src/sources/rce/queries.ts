@@ -61,8 +61,9 @@ function values(variable: string, terms: readonly string[]): string {
   return `VALUES ${variable} { ${terms.join(" ")} }`;
 }
 
+/** STR: Virtuoso reorders tests, and a string function on a value that is no string fails the whole query. */
 function contains(variable: string, word: string): string {
-  return `CONTAINS(LCASE(${variable}), ${literal(word)})`;
+  return `CONTAINS(LCASE(STR(${variable})), ${literal(word)})`;
 }
 
 function textClause(word: string, i: number): string {
@@ -97,7 +98,10 @@ export function where(f: Filters): string {
 
 export const LISTS = {
   gemeenten: `${PREFIXES} SELECT DISTINCT ?a WHERE { ?s ceo:heeftJuridischeStatus rm:${STATUS.rijksmonument} ; ${REL}/ceo:gemeentenaam ?a } LIMIT 2000`,
-  woonplaatsen: `${PREFIXES} SELECT DISTINCT ?a WHERE { ?s ceo:heeftJuridischeStatus rm:${STATUS.rijksmonument} ; ${BAG}/ceo:woonplaatsnaam ?a } LIMIT 10000`,
+  // per gemeente too: many woonplaats names occur twice (Laren). DISTINCT inside, as for every group
+  woonplaatsen:
+    `${PREFIXES} SELECT ?a ?b (COUNT(?s) AS ?n) WHERE { { SELECT DISTINCT ?s ?a ?b WHERE { ?s ceo:heeftJuridischeStatus rm:${STATUS.rijksmonument} ; ${REL} ?r . ` +
+    "?r ceo:heeftBAGRelatie/ceo:woonplaatsnaam ?a OPTIONAL { ?r ceo:gemeentenaam ?b } } } } GROUP BY ?a ?b LIMIT 10000",
   functies:
     `${PREFIXES} SELECT DISTINCT ?c (STR(?l) AS ?label) ?b WHERE { { SELECT DISTINCT ?used WHERE { ?s ${FUNCTION} ?used } } ` +
     "?used skos:broader* ?c . ?c skos:prefLabel ?l OPTIONAL { ?c skos:broader ?b } } LIMIT 10000",
@@ -148,7 +152,7 @@ const SHORT_FACTS = [
   fact("punt", '?s ceo:heeftGeometrie/geo:asWKT ?w . FILTER(STRSTARTS(STR(?w), "POINT")) BIND(STR(?w) AS ?a)'),
 ];
 
-const BEGIN = fact("begin", "?s ceo:heeftOmschrijving/ceo:omschrijving ?t . BIND(SUBSTR(?t, 1, 200) AS ?a)");
+const BEGIN = fact("begin", "?s ceo:heeftOmschrijving/ceo:omschrijving ?t . BIND(SUBSTR(STR(?t), 1, 200) AS ?a)");
 
 const COMPLEX =
   "?cx ceo:heeftRijksmonument ?s ; ceo:complexnummer ?a . OPTIONAL { ?cx ceo:heeftNaam/ceo:naam ?b } " +
@@ -217,7 +221,7 @@ export const MAX_AT_ADDRESS = 20;
  */
 export function addressQuery(a: AddressKeys): string {
   // the register's huisnummer may carry the letter and toevoeging ("2 A"); the number is digits only, so safe in a regex
-  const number = `?x ceo:huisnummer ?h . FILTER(REGEX(?h, "^${Number(a.huisnummer)}([^0-9]|$)"))`;
+  const number = `?x ceo:huisnummer ?h . FILTER(REGEX(STR(?h), "^${Number(a.huisnummer)}([^0-9]|$)"))`;
   const ways = [
     ...(a.postcode ? [`{ ?x ceo:postcode ${literal(a.postcode)} . ${number} }`] : []),
     ...(a.straat && a.woonplaats ? [`{ ?x ceo:openbareRuimte ${literal(a.straat)} ; ceo:woonplaatsnaam ${literal(a.woonplaats)} . ${number} }`] : []),
@@ -226,10 +230,17 @@ export function addressQuery(a: AddressKeys): string {
   return `${PREFIXES} SELECT DISTINCT ?nr ("adres" AS ?k) ?a ?b ?c ?d ?e ?f ?g WHERE { ${ways.join(" UNION ")} ?r ceo:heeftBAGRelatie ?x . ?s ${REL} ?r ; ceo:rijksmonumentnummer ?nr . ${ADDRESS_FIELDS} } LIMIT 500`;
 }
 
-/** The architects whose name matched, with their number of monuments: several people can share a surname. */
+/** One more than is listed, so the answer knows whether there are more. */
+export const SHOWN_ARCHITECTS = 8;
+
+/**
+ * The architects whose name matched, with their number of monuments: several people can share a surname. Grouped over
+ * DISTINCT pairs: Virtuoso repeats groups otherwise.
+ */
 function architectsBranch(f: Filters, count: string): string {
   if (!f.architect?.length) return "";
-  return ` UNION { SELECT ("architect" AS ?k) (?actor AS ?a) (COUNT(DISTINCT ?s) AS ${count}) WHERE { ${where(f)} } GROUP BY ?actor ORDER BY DESC(${count}) LIMIT 8 }`;
+  const pairs = `{ SELECT DISTINCT ?s ?actor WHERE { ${where(f)} } }`;
+  return ` UNION { SELECT ("architect" AS ?k) (?actor AS ?a) (COUNT(DISTINCT ?s) AS ${count}) WHERE { ${pairs} } GROUP BY ?actor ORDER BY DESC(${count}) LIMIT ${SHOWN_ARCHITECTS + 1} }`;
 }
 
 function totalBranch(f: Filters): string {
@@ -268,14 +279,19 @@ const GROUPS: Record<Per, string> = {
   aard: "?s ceo:heeftMonumentAard/skos:prefLabel ?l . BIND(STR(?l) AS ?a)",
 };
 
-/** Groups with their counts, the total, and how many monuments have no gemeente: one request. */
+/**
+ * Groups with their counts, the total, and how many monuments have no gemeente: one request that computes the matching
+ * monuments once (`?k` says what a row is about). Groups are counted over DISTINCT pairs: Virtuoso repeats groups
+ * otherwise. A query that matches nothing still answers the end row, so no answer is never read as zero.
+ */
 export function countQuery(f: Filters, per: Per): string {
-  const w = where(f);
+  const facts =
+    `{ SELECT DISTINCT ?s WHERE { ${where(f)} } } VALUES ?k { "rij" "totaal" "zonderGemeente" } ` +
+    `OPTIONAL { ${GROUPS[per]} FILTER(?k = "rij") } ` +
+    `OPTIONAL { ?s ${REL}/ceo:gemeentenaam ?any FILTER(?k = "zonderGemeente") } FILTER(!BOUND(?any))`;
   return (
     `${PREFIXES} SELECT ?k ?a ?n WHERE { ` +
-    `{ SELECT ("rij" AS ?k) ?a (COUNT(DISTINCT ?s) AS ?n) WHERE { ${w} OPTIONAL { ${GROUPS[per]} } } GROUP BY ?a } ` +
-    `UNION { SELECT ("totaal" AS ?k) (COUNT(DISTINCT ?s) AS ?n) WHERE { ${w} } } ` +
-    `UNION { SELECT ("zonderGemeente" AS ?k) (COUNT(DISTINCT ?s) AS ?n) WHERE { ${w} FILTER NOT EXISTS { ?s ${REL}/ceo:gemeentenaam ?any } } }` +
-    `${architectsBranch(f, "?n")} } LIMIT 3000`
+    `{ SELECT ?k ?a (COUNT(DISTINCT ?s) AS ?n) WHERE { { SELECT DISTINCT ?k ?s ?a WHERE { ${facts} } } } GROUP BY ?k ?a } ` +
+    `UNION { BIND("einde" AS ?k) }${architectsBranch(f, "?n")} } LIMIT 3000`
   );
 }

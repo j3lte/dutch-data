@@ -37,6 +37,10 @@ test.each([
   ['1" } #', undefined],
   ["", undefined],
   ["12345678", undefined],
+  ["rijksmonumentnummer: 518422", "518422"],
+  ["RM 518422", "518422"],
+  ["rijksmonument nr. 518422", "518422"],
+  ["monumentnr. 9", "9"],
 ])("monumentNumber(%p)", (input, expected) => {
   expect(monumentNumber(input)).toBe(expected);
 });
@@ -53,7 +57,10 @@ test.each<[string, string[]]>([
   ["“art nouveau”", ["art nouveau"]],
   ['open "quote', ["open", "quote"]],
   ["P.J.H. Cuypers", ["p.j.h.", "cuypers"]],
-  ["a b c d e f g h", ["a", "b", "c", "d", "e", "f"]],
+  ["a b c d e f g h", ["a", "b", "c", "d", "e", "f", "g", "h"]],
+  ["de grote kerk met de hoge toren in Delft", ["grote", "kerk", "hoge", "toren", "delft"]],
+  ["toren Toren \"de toren\" toren", ["toren", "de toren"]],
+  ["de van het", []],
   [' " , ', []],
   ['"  " "()"', []],
 ])("textTerms(%p): words and quoted phrases", (input, expected) => {
@@ -62,12 +69,12 @@ test.each<[string, string[]]>([
 
 describe("textFilter", () => {
   test.each(["molen", "korenmolen", "art nouveau"])("5 letters and more match anywhere: %s", (term) => {
-    expect(textFilter("?t", term)).toBe(`CONTAINS(LCASE(?t), "${term}")`);
+    expect(textFilter("?t", term)).toBe(`CONTAINS(LCASE(STR(?t)), "${term}")`);
   });
 
   /** The pattern as the endpoint reads it: out of the string literal, run as a regex. */
   function pattern(term: string): RegExp {
-    const m = /^REGEX\(LCASE\(\?t\), ("(?:[^"\\]|\\.)*")\)$/.exec(textFilter("?t", term));
+    const m = /^REGEX\(LCASE\(STR\(\?t\)\), ("(?:[^"\\]|\\.)*")\)$/.exec(textFilter("?t", term));
     if (!m) throw new Error(textFilter("?t", term));
     return new RegExp(readLiteral(m[1] as string), "u");
   }

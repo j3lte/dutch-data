@@ -30,7 +30,9 @@ const NOT_WORD = /[\s,]+/;
 /** Shorter words match only a whole word: "hof" would otherwise take in "kerkhof". */
 const MIN_HEAD = 4;
 /** A category that lists different things ("Boerderijen, molens en bedrijven") stands for none of them alone. */
-const ENUMERATION = /,.* en /;
+const ENUMERATION = /,.* en |(?:a|s|en) en \S+(?:s|en)$/;
+/** A label ending that is no compound of the word ("piëdestal" is no stal). */
+const FALSE_COMPOUNDS: ReadonlySet<string> = new Set(["piedestal"]);
 
 /** Everyday words the thesaurus spells otherwise. */
 const SYNONYMS: ReadonlyMap<string, readonly string[]> = new Map(Object.entries({
@@ -42,6 +44,9 @@ const SYNONYMS: ReadonlyMap<string, readonly string[]> = new Map(Object.entries(
   raadhuis: ["stadhuis", "raadhuis", "gemeentehuis"],
   gemeentehuis: ["stadhuis", "raadhuis", "gemeentehuis"],
   kerkgebouw: ["kerk"],
+  bunker: ["bunker", "kazemat"],
+  windmolen: ["windmolen", "molen"],
+  musea: ["museum"],
 }));
 
 export function cleanLabel(label: string): string {
@@ -72,7 +77,7 @@ function headMatches(name: string, terms: ReadonlySet<string>): boolean {
   if (terms.has(name)) return true;
   const last = name.split(SPACE).at(-1) ?? "";
   for (const t of terms) {
-    if (last === t || (t.length >= MIN_HEAD && !t.includes(" ") && last.endsWith(t))) return true;
+    if (last === t || (t.length >= MIN_HEAD && !t.includes(" ") && !FALSE_COMPOUNDS.has(last) && last.endsWith(t))) return true;
   }
   return false;
 }

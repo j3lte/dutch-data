@@ -76,3 +76,29 @@ test("everyday words for a function the register names otherwise", () => {
   expect(of("pakhuizen")).toEqual(["p"]);
   expect(of("stadhuizen")).toEqual(["r"]);
 });
+
+test.each<[string, string[]]>([
+  ["stallen", ["stal"]],
+  ["stal", ["stal"]],
+  ["piedestal", ["pied"]],
+  ["begraafplaats", ["graf", "kerkhof"]],
+  ["begraafplaatsen", ["graf", "kerkhof"]],
+  ["bunkers", ["kaz", "kolen"]],
+  ["windmolens", ["molen", "water"]],
+  ["musea", ["museum"]],
+])("%s", (input, expected) => {
+  const list = [
+    c("stal", "Koeienstal"),
+    c("pied", "Piëdestal"),
+    c("graf", "Begraafplaats(B)"),
+    c("kerkhof", "Kloosterbegraafplaats"),
+    c("uit", "Uitvaartcentra en begraafplaatsen"),
+    c("aula", "Aula", "uit"),
+    c("kaz", "Kazemat (B)"),
+    c("kolen", "Kolenbunker"),
+    c("molen", "Molen"),
+    c("water", "Watermolen"),
+    c("museum", "Museum"),
+  ];
+  expect(matchFunctions(input, list)?.ids.toSorted()).toEqual(expected.toSorted());
+});

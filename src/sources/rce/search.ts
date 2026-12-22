@@ -4,11 +4,11 @@
  */
 import { Effect } from "effect";
 import { inputError } from "../../core/errors.ts";
-import { km } from "../../lib/geo.ts";
+import { boxAround, metres } from "../../lib/geo.ts";
 import { locate, type Loc } from "../shared/pdok.ts";
 import { ATTRIBUTION, NATIONAL_NOTE, PDOK_CALLER, select, totalOf, type RceError, type RceServices, type Row } from "./client.ts";
-import { hasFilter, resolveFilters, type Applied, type FilterInput } from "./filters.ts";
-import { boxQuery, searchQuery, shortQuery } from "./queries.ts";
+import { hasFilter, resolveFilters, surnameOnly, type Applied, type FilterInput } from "./filters.ts";
+import { boxQuery, searchQuery, SHOWN_ARCHITECTS, shortQuery } from "./queries.ts";
 import { byMonument, listRow, pointOf, type ListRow } from "./shape.ts";
 import { monumentNumber } from "./sparql.ts";
 
@@ -18,13 +18,27 @@ export interface SearchInput extends FilterInput {
   limit: number;
 }
 
-const METRES_PER_DEGREE = 111_320;
 const AREA_TYPES: ReadonlySet<string> = new Set(["gemeente", "woonplaats", "provincie", "wijk", "buurt"]);
 const FILTER_HINT = "Give at least one of gemeente, woonplaats, provincie, bij, functie, tekst, architect, bouwjaarVan/bouwjaarTot or aard.";
 
-export function architects(rows: readonly Row[], count: "b" | "n"): { architecten?: { naam: string; aantal: number }[] } {
+const GEMEENTE_NOTE = "A few hundred monuments have no gemeente in the register and cannot match a gemeente.";
+
+export interface Architects {
+  fields: { architecten?: { naam: string; aantal: number }[] };
+  notities: string[];
+}
+
+export function architects(rows: readonly Row[], count: "b" | "n"): Architects {
   const found = rows.filter((r) => r.k === "architect" && r.a).map((r) => ({ naam: r.a as string, aantal: Number(r[count]) }));
-  return found.length ? { architecten: found.sort((a, b) => b.aantal - a.aantal) } : {};
+  if (!found.length) return { fields: {}, notities: [] };
+  found.sort((a, b) => b.aantal - a.aantal);
+  const more = found.length > SHOWN_ARCHITECTS ? ` Only the ${SHOWN_ARCHITECTS} architects with the most monuments are listed.` : "";
+  return { fields: { architecten: found.slice(0, SHOWN_ARCHITECTS) }, notities: [`\`architecten\` shows who matched.${more}`] };
+}
+
+/** The filters as answered, with what is said about a gemeente filter in a list. */
+function listNotes(applied: Applied): string[] {
+  return [...(applied.filters.gemeenten ? [GEMEENTE_NOTE] : []), ...applied.notities];
 }
 
 function rowsOf(rows: readonly Row[], numbers: readonly string[]): ListRow[] {
@@ -40,7 +54,7 @@ const fetchRows = Effect.fn("rce.fetchRows")(function* (numbers: readonly string
   return numbers.length ? rowsOf(yield* select(shortQuery(numbers)), numbers) : [];
 });
 
-function answer(applied: Applied, totaal: number, rows: unknown[], extra: Record<string, unknown> = {}) {
+function answer(applied: Applied, totaal: number, rows: unknown[], extra: Record<string, unknown> = {}, notities: string[] = []) {
   return {
     gefilterd: applied.gefilterd,
     ...extra,
@@ -48,17 +62,28 @@ function answer(applied: Applied, totaal: number, rows: unknown[], extra: Record
     ...(totaal > rows.length ? { getoond: rows.length } : {}),
     ...(totaal === 0 ? { melding: "No rijksmonument matches these filters." } : {}),
     rows,
-    notities: [...applied.notities, NATIONAL_NOTE],
+    notities: [...listNotes(applied), ...notities, NATIONAL_NOTE],
     bron: ATTRIBUTION,
   };
 }
 
-const listed = Effect.fn("rce.listed")(function* (applied: Applied, limit: number): Effect.fn.Return<unknown, RceError, RceServices> {
-  if (!hasFilter(applied.filters)) return yield* inputError("no filter given", FILTER_HINT);
-  const rows = yield* select(searchQuery(applied.filters, limit));
-  const totaal = yield* totalOf(rows, "a");
+const page = Effect.fn("rce.page")(function* (applied: Applied, limit: number): Effect.fn.Return<{ rows: Row[]; totaal: number }, RceError, RceServices> {
+  const rows = yield* select(searchQuery(applied.filters, limit), { narrow: "Please narrow the filters or lower limit." });
+  return { rows, totaal: yield* totalOf(rows, "a") };
+});
+
+const listed = Effect.fn("rce.listed")(function* (asked: Applied, limit: number): Effect.fn.Return<unknown, RceError, RceServices> {
+  if (!hasFilter(asked.filters)) return yield* inputError("no filter given", FILTER_HINT);
+  let applied = asked;
+  let { rows, totaal } = yield* page(applied, limit);
+  const surname = totaal === 0 ? surnameOnly(applied) : undefined;
+  if (surname) {
+    applied = surname;
+    ({ rows, totaal } = yield* page(applied, limit));
+  }
   const numbers = rows.flatMap((r) => (r.k === "nr" && r.a && monumentNumber(r.a) ? [r.a] : [])).sort((a, b) => Number(a) - Number(b));
-  return answer(applied, totaal, yield* fetchRows(numbers), architects(rows, "b"));
+  const found = architects(rows, "b");
+  return answer(applied, totaal, yield* fetchRows(numbers), found.fields, found.notities);
 });
 
 const centre = Effect.fn("rce.centre")(function* (bij: string): Effect.fn.Return<Loc, RceError, RceServices> {
@@ -67,28 +92,31 @@ const centre = Effect.fn("rce.centre")(function* (bij: string): Effect.fn.Return
   return at;
 });
 
-function box(at: Loc, metres: number): [number, number, number, number] {
-  const dLat = metres / METRES_PER_DEGREE;
-  const dLon = dLat / Math.cos((at.lat * Math.PI) / 180);
-  return [at.lon - dLon, at.lat - dLat, at.lon + dLon, at.lat + dLat];
-}
-
-/** [number, metres] of the monuments within the radius, nearest first. */
-function within(rows: readonly Row[], at: Loc, metres: number): [string, number][] {
+/** [number, whole metres] of the monuments within the radius, nearest first. */
+function within(rows: readonly Row[], at: Loc, radiusM: number): [string, number][] {
   const out: [string, number][] = [];
   for (const r of rows) {
     const p = pointOf(r.a);
     if (!r.nr || !p) continue;
-    const d = Math.round(km(at, p) * 1000);
-    if (d <= metres) out.push([r.nr, d]);
+    const d = metres(at, p);
+    if (d <= radiusM) out.push([r.nr, d]);
   }
-  return out.sort((a, b) => a[1] - b[1] || Number(a[0]) - Number(b[0]));
+  return out.sort((a, b) => a[1] - b[1] || Number(a[0]) - Number(b[0])).map(([nr, d]) => [nr, Math.round(d)]);
 }
 
-const near = Effect.fn("rce.near")(function* (applied: Applied, bij: string, input: SearchInput): Effect.fn.Return<unknown, RceError, RceServices> {
+const inCircle = Effect.fn("rce.inCircle")(function* (applied: Applied, at: Loc, radiusM: number): Effect.fn.Return<[string, number][], RceError, RceServices> {
+  return within(yield* select(boxQuery(applied.filters, boxAround(at, radiusM)), { narrow: "Lower straalM or add a filter." }), at, radiusM);
+});
+
+const near = Effect.fn("rce.near")(function* (asked: Applied, bij: string, input: SearchInput): Effect.fn.Return<unknown, RceError, RceServices> {
   const at = yield* centre(bij);
-  const inBox = yield* select(boxQuery(applied.filters, box(at, input.straalM)));
-  const all = within(inBox, at, input.straalM);
+  let applied = asked;
+  let all = yield* inCircle(applied, at, input.straalM);
+  const surname = all.length === 0 ? surnameOnly(applied) : undefined;
+  if (surname) {
+    applied = surname;
+    all = yield* inCircle(applied, at, input.straalM);
+  }
   const shown = new Map(all.slice(0, input.limit));
   const notities = [
     "Distances are to the monument's point; the few monuments without a point are not found by a radius.",

@@ -38,6 +38,15 @@ describe("matchPlace", () => {
     expect(matchPlace("Den Haag", PLACES)).toEqual({ names: ["'s-Gravenhage", "'S-Gravenhage"], also: [] });
   });
 
+  test.each<[string, readonly string[], string[]]>([
+    ["Hengelo (Gld)", GEMEENTEN, ["Hengelo (O)"]],
+    ["Bergen (Gld)", GEMEENTEN, ["Bergen (L)", "Bergen (NH)"]],
+    ["Enschede (NH)", GEMEENTEN, ["Enschede"]],
+    ["Hengelo (NH)", PLACES, ["Hengelo", "Hengelo (Gld)"]],
+  ])("a province that fits no candidate is not dropped: %p", (input, all, unfit) => {
+    expect(matchPlace(input, all)).toEqual({ unfit });
+  });
+
   test.each(["Schaesberg", "", "  "])("unknown %p", (input) => {
     expect(matchPlace(input, GEMEENTEN)).toBeUndefined();
   });

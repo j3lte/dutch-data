@@ -7,9 +7,9 @@
  */
 import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
-import { UpstreamError, type SourceUnavailable, type ToolInputError } from "../../core/errors.ts";
-import { requestParsed } from "../../core/http/request-parsed.ts";
-import type { Upstream } from "../../core/http/upstream.ts";
+import { inputError, UpstreamError, type SourceUnavailable, type ToolInputError } from "../../core/errors.ts";
+import { parse } from "../../core/http/odata.ts";
+import { Upstream } from "../../core/http/upstream.ts";
 import { cacheKey } from "../../lib/cache-key.ts";
 import type { PdokCaller } from "../shared/pdok.ts";
 
@@ -22,8 +22,8 @@ export const PDOK_CALLER: PdokCaller = { source: SOURCE, breakerKey: "rce-pdok" 
 export const THROTTLE = { key: SOURCE, perSecond: 4 } as const;
 export const DAY_S = 86_400;
 export const LIST_TTL_S = 30 * DAY_S;
-/** The heaviest filters take seconds, an unlucky one tens: one retry, not the default three. */
-const TIMEOUT_MS = 30_000;
+/** The heaviest filters take seconds, an unlucky one more: one retry, not the default three, both within a tool's 60 s. */
+export const TIMEOUT_MS = 20_000;
 const RETRIES = 1;
 
 export type RceError = ToolInputError | UpstreamError | SourceUnavailable;
@@ -46,37 +46,73 @@ function toRows(body: Bindings): Effect.Effect<Row[], UpstreamError> {
 }
 
 const LAST_LIMIT = /LIMIT (\d+)$/;
+const NARROW = "Add a filter (gemeente, woonplaats, functie) or a smaller radius.";
 
 /** As many rows as the query's LIMIT: there may be more, and facts cut off silently would read as absent. */
-function wholeAnswer(rows: Row[], query: string): Effect.Effect<Row[], UpstreamError> {
+function wholeAnswer(rows: Row[], query: string, narrow: string): Effect.Effect<Row[], ToolInputError> {
   const limit = Number(LAST_LIMIT.exec(query)?.[1] ?? Infinity);
   if (rows.length < limit) return Effect.succeed(rows);
-  const message = `the register answer reached the query limit of ${limit} rows and would be incomplete; narrow the filters or the radius`;
-  return Effect.fail(new UpstreamError({ source: SOURCE, status: 200, reason: "status", message }));
+  return Effect.fail(inputError(`the register answer reached the query limit of ${limit} rows and would be incomplete`, narrow));
+}
+
+function isJson(body: string): boolean {
+  try {
+    JSON.parse(body);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The body of a 400 is Virtuoso's compile error, not a result: a query this input makes it cannot run. */
+function bindings(body: string, url: string): Effect.Effect<Bindings, ToolInputError | UpstreamError> {
+  if (!isJson(body)) return Effect.fail(inputError("the register could not run this query", "Use fewer words or filters."));
+  return parse<Bindings>(body, url, SOURCE, 200);
+}
+
+export interface SelectOptions {
+  ttlSeconds?: number;
+  /** The register must have rows: an empty answer is an error. */
+  required?: boolean;
+  /** What to do when the answer does not fit the query's LIMIT. */
+  narrow?: string;
 }
 
 /**
  * One SELECT, its rows cached. An answer cut at the LIMIT, or an empty list where the register must have rows
- * (`required`), is an error and never stored.
+ * (`required`), is an error and never stored. A 2xx body that is no JSON (a maintenance page) is an outage.
  */
-export const select = Effect.fn("rce.select")(function* (query: string, ttlSeconds: number = DAY_S, required = false): Effect.fn.Return<Row[], RceError, RceServices> {
+export const select = Effect.fn("rce.select")(function* (query: string, o: SelectOptions = {}): Effect.fn.Return<Row[], RceError, RceServices> {
   const cache = yield* Cache;
+  const up = yield* Upstream;
   const url = `${ENDPOINT}?query=${encodeURIComponent(query)}`;
-  const request = requestParsed<Bindings>({ source: SOURCE, url, throttle: THROTTLE, timeoutMs: TIMEOUT_MS, retries: RETRIES, headers: { accept: "application/sparql-results+json" } });
+  const request = up.text({
+    source: SOURCE,
+    url,
+    throttle: THROTTLE,
+    timeoutMs: TIMEOUT_MS,
+    retries: RETRIES,
+    headers: { accept: "application/sparql-results+json" },
+    allowStatus: [400],
+    acceptBody: isJson,
+    acceptBodyMessage: "the register answered something that is not data; try again in a few minutes",
+  });
   const fetch = request.pipe(
+    Effect.flatMap((body) => bindings(body, url)),
     Effect.flatMap(toRows),
-    Effect.flatMap((rows) => wholeAnswer(rows, query)),
+    Effect.flatMap((rows) => wholeAnswer(rows, query, o.narrow ?? NARROW)),
     Effect.filterOrFail(
-      (rows) => !required || rows.length > 0,
+      (rows) => !o.required || rows.length > 0,
       () => new UpstreamError({ source: SOURCE, status: 200, reason: "status", message: "the register returned an empty list; try again later" }),
     ),
   );
-  return yield* cache.cached({ source: SOURCE, key: cacheKey("q", url), ttlSeconds }, fetch);
+  return yield* cache.cached({ source: SOURCE, key: cacheKey("q", url), ttlSeconds: o.ttlSeconds ?? DAY_S }, fetch);
 });
 
 /** A count query always answers a total: without one the answer is broken, not zero. */
 export function totalOf(rows: readonly Row[], column: "a" | "n"): Effect.Effect<number, UpstreamError> {
-  const value = rows.find((r) => r.k === "totaal")?.[column];
+  // a count grouped by ?k has no total row when nothing matches: its end row says the answer is whole
+  const value = rows.find((r) => r.k === "totaal")?.[column] ?? (rows.some((r) => r.k === "einde") ? "0" : undefined);
   if (value === undefined) return Effect.fail(new UpstreamError({ source: SOURCE, status: 200, reason: "status", message: "the register answered no total; try again later" }));
   return Effect.succeed(Number(value));
 }

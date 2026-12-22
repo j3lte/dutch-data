@@ -5,7 +5,7 @@ import type { Provincie } from "../../lib/provinces.ts";
 import type { RceError, RceServices } from "./client.ts";
 import { resolveFunctie, resolveGemeente, resolveWoonplaats } from "./lists.ts";
 import type { Aard, Filters } from "./queries.ts";
-import { textTerms } from "./sparql.ts";
+import { MAX_TERMS, textTerms } from "./sparql.ts";
 
 export interface FilterInput {
   gemeente?: string;
@@ -31,14 +31,32 @@ export function hasFilter(f: Filters): boolean {
 }
 
 const YEAR_NOTE =
-  "bouwjaar: only monuments with a dated construction event in the register can match (about 16 500 of 63 132, on the first year of the period); undated ones are left out, so this is not a full count.";
-const GEMEENTE_NOTE = "About 339 monuments have no gemeente in the register and cannot match a gemeente.";
-const ARCHITECT_NOTE = "architect is matched as text in the name of a person with the architect role; `architecten` shows who matched.";
+  "bouwjaar: only monuments with a dated construction event in the register can match (about a quarter of the monuments, on the first year of the period); undated ones are left out, so this is not a full count.";
+const ARCHITECT_NOTE =
+  "architect is matched as text in the name of a person with the architect role; only about one monument in ten has one, so also search the name with tekst.";
 
 function words(field: string, value: string | undefined): Effect.Effect<string[] | undefined, ReturnType<typeof inputError>> {
   if (value === undefined) return Effect.succeed(undefined);
   const out = textTerms(value);
-  return out.length ? Effect.succeed(out) : Effect.fail(inputError(`${field} holds no word to search for`, "Give one or more words."));
+  if (!out.length) return Effect.fail(inputError(`${field} holds no word to search for`, "Give one or more words."));
+  if (out.length > MAX_TERMS) return Effect.fail(inputError(`${field} has ${out.length} words, more than the register can search at once`, `Use at most ${MAX_TERMS}, or put a phrase in quotes ("art nouveau").`));
+  return Effect.succeed(out);
+}
+
+/**
+ * An architect of several words that matched nothing, on the longest word only: the register writes "Rietveld, G.Th.",
+ * not "Gerrit Rietveld". Of equal lengths the last one, where the surname usually is.
+ */
+export function surnameOnly(applied: Applied): Applied | undefined {
+  const asked = applied.filters.architect;
+  if (!asked || asked.length < 2) return undefined;
+  const word = asked.reduce((best, w) => (w.length >= best.length ? w : best));
+  const note = `No monument matches all of "${asked.join(" ")}" as architect: this answer is for "${word}" only, which can include others of that name.`;
+  return {
+    filters: { ...applied.filters, architect: [word] },
+    gefilterd: { ...applied.gefilterd, architect: word },
+    notities: [...applied.notities, note],
+  };
 }
 
 function years(from: number | undefined, to: number | undefined): Partial<Applied> {
@@ -53,13 +71,17 @@ function years(from: number | undefined, to: number | undefined): Partial<Applie
 const gemeentePart = Effect.fn("rce.gemeentePart")(function* (input: string | undefined): Effect.fn.Return<Partial<Applied>, RceError, RceServices> {
   if (input === undefined) return {};
   const m = yield* resolveGemeente(input);
-  return { filters: { gemeenten: m.names }, gefilterd: { gemeente: m.names.join("; ") }, notities: [GEMEENTE_NOTE] };
+  return { filters: { gemeenten: m.names }, gefilterd: { gemeente: m.names.join("; ") } };
 });
 
-const woonplaatsPart = Effect.fn("rce.woonplaatsPart")(function* (input: string | undefined): Effect.fn.Return<Partial<Applied>, RceError, RceServices> {
+const woonplaatsPart = Effect.fn("rce.woonplaatsPart")(function* (input: string | undefined, gemeente: boolean): Effect.fn.Return<Partial<Applied>, RceError, RceServices> {
   if (input === undefined) return {};
   const m = yield* resolveWoonplaats(input);
   const notities = m.also?.length ? [`Not included, other woonplaats names: ${m.also.join("; ")}.`] : [];
+  if (!gemeente && m.gemeenten.length > 1) {
+    const each = m.gemeenten.map(([name, n]) => `${name} ${n}`).join(", ");
+    notities.push(`${m.names[0]} lies in more than one gemeente, all counted here; monuments per gemeente before other filters: ${each}. Add gemeente for one of them.`);
+  }
   return { filters: { woonplaatsen: m.names }, gefilterd: { woonplaats: m.names.join("; ") }, notities };
 });
 
@@ -80,7 +102,7 @@ export const resolveFilters = Effect.fn("rce.resolveFilters")(function* (input: 
   if (from !== undefined && to !== undefined && from > to) return yield* inputError("bouwjaarVan is after bouwjaarTot", "Swap the two years.");
   const tekst = yield* words("tekst", input.tekst);
   const architect = yield* words("architect", input.architect);
-  const resolved = yield* Effect.all([gemeentePart(input.gemeente), woonplaatsPart(input.woonplaats), functiePart(input.functie)], { concurrency: 3 });
+  const resolved = yield* Effect.all([gemeentePart(input.gemeente), woonplaatsPart(input.woonplaats, input.gemeente !== undefined), functiePart(input.functie)], { concurrency: 3 });
   const parts: Partial<Applied>[] = [
     plainParts(input),
     ...resolved,

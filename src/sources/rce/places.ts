@@ -5,7 +5,8 @@
 import { fold } from "../../lib/closest.ts";
 import { base, placeAlias } from "../../lib/text.ts";
 
-export type PlaceMatch = { names: string[]; also?: string[] } | { ambiguous: string[] };
+/** `unfit`: the name exists, the typed province fits none of the places. */
+export type PlaceMatch = { names: string[]; also?: string[] } | { ambiguous: string[] } | { unfit: string[] };
 
 /** What people write after a namesake for the bracketed abbreviation. */
 const PROVINCE_WORDS: ReadonlyMap<string, readonly string[]> = new Map(Object.entries({
@@ -49,6 +50,7 @@ function related(names: readonly string[], all: readonly string[], key: string):
 /**
  * The register names meant by `input`: the exact name (in every spelling), else the namesake with the typed province,
  * else the one name it is the stem of. Two places under one stem are ambiguous; an exact name lists its namesakes.
+ * A typed province that fits no place is never dropped.
  */
 export function matchPlace(input: string, all: readonly string[]): PlaceMatch | undefined {
   const typed = input.trim().replace(TYPE_WORD, "");
@@ -61,5 +63,6 @@ export function matchPlace(input: string, all: readonly string[]): PlaceMatch | 
   const stem = fold(base(typed));
   const found = all.filter((n) => stems(n).includes(stem));
   if (!found.length) return undefined;
+  if (QUALIFIER.test(typed)) return { unfit: found };
   return new Set(found.map(wholeKey)).size === 1 ? { names: found } : { ambiguous: found };
 }

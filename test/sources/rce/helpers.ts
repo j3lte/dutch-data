@@ -17,7 +17,16 @@ export const fixture = (name: string): unknown => JSON.parse(readFileSync(new UR
 export const table = (rows: readonly Binding[]) => ({ results: { bindings: rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, { value: v }]))) } });
 
 const GEMEENTEN = ["Enschede", "'s-Gravenhage", "Bergen (L)", "Bergen (NH)", "Hengelo (O)", "Amsterdam", "Utrecht"];
-const WOONPLAATSEN = ["Enschede", "'s-Gravenhage", "'S-Gravenhage", "Hengelo", "Hengelo (Gld)"];
+const WOONPLAATSEN: Binding[] = [
+  { a: "Enschede", b: "Enschede", n: "129" },
+  { a: "'s-Gravenhage", b: "'s-Gravenhage", n: "10" },
+  { a: "'S-Gravenhage", b: "'s-Gravenhage", n: "2" },
+  { a: "Hengelo", b: "Hengelo (O)", n: "74" },
+  { a: "Hengelo", n: "1" },
+  { a: "Hengelo (Gld)", b: "Bronckhorst", n: "30" },
+  { a: "Laren", b: "Lochem", n: "36" },
+  { a: "Laren", b: "Laren", n: "85" },
+];
 const ID = "https://data.cultureelerfgoed.nl/term/id/rn/2/";
 const concept = (n: number, label: string, parent?: number): Binding => ({ c: `${ID}00000000-0000-0000-0000-00000000000${n}`, label, ...(parent ? { b: `${ID}00000000-0000-0000-0000-00000000000${parent}` } : {}) });
 const FUNCTIONS = [concept(1, "Industrie- en poldermolen"), concept(2, "Molen", 1), concept(3, "Korenmolen", 1), concept(4, "Woonhuis(K)")];
@@ -31,7 +40,7 @@ export interface Fake {
 const LIST_ANSWERS: readonly (readonly [(q: string) => boolean, Binding[]])[] = [
   [(q) => q.includes("SELECT DISTINCT ?c (STR(?l)"), FUNCTIONS],
   [(q) => q.includes("ceo:gemeentenaam ?a } LIMIT 2000"), GEMEENTEN.map((a) => ({ a }))],
-  [(q) => q.includes("ceo:woonplaatsnaam ?a } LIMIT 10000"), WOONPLAATSEN.map((a) => ({ a }))],
+  [(q) => q.includes("GROUP BY ?a ?b LIMIT 10000"), WOONPLAATSEN],
 ];
 
 function route(fake: Fake): Route {

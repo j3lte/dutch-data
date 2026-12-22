@@ -25,10 +25,12 @@ const NOT_PROTECTED: Partial<Record<Status, string>> = {
   onbekend: "The register gives no legal status: do not present it as a rijksmonument.",
 };
 
+const MONUMENT = { narrow: "This is more than one answer holds: read it on its register page (monumentenregister.cultureelerfgoed.nl)." };
+
 const byNumber = Effect.fn("rce.byNumber")(function* (input: string, o: DetailOptions): Effect.fn.Return<unknown, RceError, RceServices> {
   const nummer = monumentNumber(input);
   if (!nummer) return yield* inputError(`"${input}" is not a rijksmonumentnummer`, "Give digits only (518422), or use adres for an address.");
-  const facts = byMonument(yield* select(detailQuery(nummer))).get(nummer);
+  const facts = byMonument(yield* select(detailQuery(nummer), MONUMENT)).get(nummer);
   if (!facts) return { rijksmonument: false, melding: `The register has no monument with number ${nummer}: it is not a rijksmonument number.`, monumenten: [], bron: ATTRIBUTION };
   const m = detail(nummer, facts, o);
   const melding = NOT_PROTECTED[m.status];
@@ -83,11 +85,11 @@ function verdict(here: readonly Facts[], besides: number): { rijksmonument: bool
 const byAddress = Effect.fn("rce.byAddress")(function* (input: string, o: DetailOptions): Effect.fn.Return<unknown, RceError, RceServices> {
   const { doc, approx } = yield* findAddressDoc<AddressDoc>(PDOK_CALLER, input, "postcode,adresseerbaarobject_id", PLACE_HINT);
   const { query, asked } = keys(doc);
-  const at = byMonument(yield* select(addressQuery(query)).pipe(Effect.map((rows) => rows.filter((r) => r.nr && monumentNumber(r.nr)))));
+  const at = byMonument(yield* select(addressQuery(query), MONUMENT).pipe(Effect.map((rows) => rows.filter((r) => r.nr && monumentNumber(r.nr)))));
   const { here, beside } = split(at, asked);
   const numbers = [...here, ...beside].slice(0, MAX_AT_ADDRESS).map(([n]) => n);
   const full = numbers.length === 1;
-  const found = byMonument(numbers.length ? yield* select(full ? detailQuery(numbers[0] as string) : shortQuery(numbers)) : []);
+  const found = byMonument(numbers.length ? yield* select(full ? detailQuery(numbers[0] as string) : shortQuery(numbers), MONUMENT) : []);
   /** A list row shows the address asked about, not another one of the monument. */
   const row = ([n, matched]: [string, Facts]) => {
     const [first] = addressesOf(matched);
