@@ -49,7 +49,8 @@ Connect the server:
 
 ## Workflow
 
-1. An address or a monument number goes straight to `rce_monument` (`"Dam 9 Amsterdam"`, `"1012JS 9"`, `518422`).
+1. An address, a monument number or a complex number goes straight to `rce_monument` (`"Dam 9 Amsterdam"`,
+   `"1012JS 9"`, `518422`).
 2. A building by name ("het stadhuis van …"): `rce_search` with `tekst` and `gemeente` or `woonplaats`, then
    `rce_monument` with the number.
 3. A kind of building: `functie` (`"molens"`, `"kerk"`, `"kasteel"`). It matches the **original** use. `tekst`
@@ -59,27 +60,38 @@ Connect the server:
 ## Interpreting results
 
 - Cite "Rijksdienst voor het Cultureel Erfgoed (RCE), CC BY 4.0" and the monument's register page (`pagina`).
-- **Only rijksmonumenten (national).** `rijksmonument: false` does not mean "not a monument": it can be a
-  gemeentelijk or provinciaal monument, which this register does not contain. Say that.
-- A number with status "geen rijksmonument" (removed from the register) or "voorbeschermd" is not a rijksmonument.
+- `rijksmonument` is `true`, `false` or `null`. `false` only when the register itself says so (status "geen
+  rijksmonument" or "voorbeschermd"). `null` is **not** a no: nothing is registered under that address or number.
+- **4,901 of the 63,132 monuments have no BAG address** (2026-12-22), so an address lookup cannot find them.
+  `kandidaten` lists those within 75 m: compare them with the building (the Anne Frank House, Prinsengracht 263, is
+  one) before saying anything. Without a candidate it is most likely not a rijksmonument.
+- **Only rijksmonumenten (national).** A building can still be a gemeentelijk or provinciaal monument, which this
+  register does not contain. Say that.
+- A complex number answers `complex`: its parts with their own status and the `complexen/<nr>` page. A monument
+  in a complex lists it under `complexen`.
 - An address result can name other additions at the same house number (`ookOpDitHuisnummer`): those are not the
-  asked address.
-- **Built year is known for about 16,500 of the 63,132 monuments.** A `bouwjaarVan`/`bouwjaarTot` result is never a
-  full list or count; say so.
-- **About 339 monuments have no gemeente**: they cannot match `gemeente` and are in no row per gemeente.
+  asked address. A `melding` that a monument is registered at the plain number means the letter or toevoeging
+  may not be part of it.
+- **Built year is known for 16,514 of the 63,132 monuments** (2026-12-22). A `bouwjaarVan`/`bouwjaarTot` result is
+  never a full list or count; say so.
+- **339 monuments have no gemeente** (2026-12-22): they cannot match `gemeente` and are in no row per gemeente.
   `zonderGemeente` in `rce_count` gives the number for the filters used.
 - A monument with several original functions counts in each: rows per function add up to more than the total.
 - A search around a point misses the few monuments without coordinates.
 - Lists show one address per monument (`meerAdressen` says how many more); one monument shows the first 20.
-- A large monument or a complex has other parts, each with its own number.
 
 ## Gotchas
 
 - Gemeenten go by their current name. A former gemeente is often a `woonplaats`.
 - Two gemeenten are called Bergen: give `"Bergen (L)"` or `"Bergen (NH)"`.
+- Some woonplaats names occur in several gemeenten (Laren): they are counted together and `notities` gives the
+  number per gemeente. Add `gemeente` for one of them.
+- `tekst` and `architect` take at most 4 words; put a phrase in quotes.
 - The description is the text written at listing, often decades old: the present use can differ.
-- `architect` is a text match on the name of a person with the architect role; `architecten` in the result shows
-  who matched (several people can share a surname).
+- `architect` is a text match on the name of a person with the architect role, and only about 5,600 monuments (9%)
+  have one (2026-12-22). Search the name with `tekst` too: the Rietveld Schröder House names Rietveld only in its
+  description. Several words that match nothing are retried on the longest one; `architecten` shows who matched
+  (several people can share a surname).
 
 ## Direct API fallback
 
@@ -106,7 +118,7 @@ The numbers at a postcode and house number, with their status:
 
 ```sparql
 SELECT DISTINCT ?nr ?status WHERE {
-  ?x ceo:postcode "1012JS" ; ceo:huisnummer ?h . FILTER(REGEX(?h, "^9([^0-9]|$)"))
+  ?x ceo:postcode "1012JS" ; ceo:huisnummer ?h . FILTER(REGEX(STR(?h), "^9([^0-9]|$)"))
   ?r ceo:heeftBAGRelatie ?x . ?s ceo:heeftBasisregistratieRelatie ?r ;
   ceo:rijksmonumentnummer ?nr ; ceo:heeftJuridischeStatus ?status
 } LIMIT 20

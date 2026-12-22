@@ -28,7 +28,8 @@ const monumentTool = defineTool({
   title: "One national monument",
   description:
     "Is this a rijksmonument (Dutch national monument)? Status, function, style, architect, description, " +
-    "complex, register page. No gemeentelijke/provinciale monuments.",
+    "complex, register page. rijksmonument null: nothing registered under that address or number, not a no. " +
+    "No gemeentelijke/provinciale monuments.",
   parameters: Schema.Struct({
     nummer: optStr("Rijksmonumentnummer, e.g. 518422", { trim: true, min: 1 }),
     adres: optStr("Address: 'Dam 9 Amsterdam' or '1012JS 9'", WORDS),

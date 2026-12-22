@@ -19,7 +19,7 @@ Each case is one headless `claude -p` run. There are three sets:
   </picture>
 </p>
 
-Trigger and routing runs load the whole plugin, so the 20 skills compete as they do for a user. A skill loaded after
+Trigger and routing runs load the whole plugin, so the 23 skills compete as they do for a user. A skill loaded after
 the first tool call still counts as loaded. Task runs really call the tools, in two arms: the server alone (`mcp`) and
 the plugin with its skills (`skill`).
 
