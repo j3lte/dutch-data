@@ -92,7 +92,7 @@ Connect the server:
   `ophelderingen_pct`; reactietijd `totaal` (number of Prio 1 meldingen, default) or `relatief` (% on site within 15
   minutes). `politie_year_to_date` sums months, so it takes count topics only.
 - `perInhabitant`: adds `inwoners` and per-1000 rates from CBS population on 1 January of the period's year (wijk/buurt:
-  Kerncijfers wijken en buurten; eenheid: the sum of its gemeenten). There is no population for woonplaatsen.
+  Kerncijfers wijken en buurten; eenheid, provincie, landsdeel: the sum of today's gemeenten). There is no population for woonplaatsen.
   The police tables file every year under today's gemeenten, so for years before a herindeling the inwoners of the
   gemeenten of then are summed; after a split (Haaren, 2021) the first year in today's borders is used. `bevolking`
   says when either happened or another year than the crimes' was used.

@@ -38,6 +38,8 @@ const POP: Record<string, Partial<Record<string, number>>> = {
   GM0363: { "2024": 800_000, "2025": 815_000 },
   GM9004: { "2024": 14_000 },
   GM0373: { "2024": 29_000, "2025": 30_000 },
+  // 03759ned's own provincie rows are in that year's borders: never used for police rates
+  PV26: { "2024": 999_000, "2025": 999_000 },
 };
 
 const BEVOLKING: FakeTable = {
@@ -86,6 +88,12 @@ describe("police rates across a herindeling", () => {
     const o = await inwoners("GM0373");
     expect(o.years).toEqual([29_000, 30_000]);
     expect(o.bevolking).not.toContain("GM0373");
+  });
+
+  test("a provincie is summed over its gemeenten of today, not read in the year's own borders", async () => {
+    const o = await inwoners("PV26");
+    // GM0344 (+ GM9001 before the merger) + GM0307 (split predecessor: its 2025)
+    expect(o.years).toEqual([187_000, 192_000]);
   });
 
   test("a series takes at most two population requests", async () => {

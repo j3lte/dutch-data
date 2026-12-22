@@ -1,6 +1,6 @@
 /**
  * Inhabitants for politie per-1000 rates: the cbs population lookup (src/sources/cbs/population.ts), with each
- * politie-eenheid (RE) summed from its member gemeenten. The police tables file every year under today's gemeenten,
+ * politie-eenheid (RE), provincie and landsdeel summed from its member gemeenten. The police tables file every year under today's gemeenten,
  * 03759ned counts each year in that year's borders: before a herindeling the gemeenten of then are summed. A split
  * gemeente can't be summed, so its receivers take the first year in today's borders. `bron` says both.
  */
@@ -12,14 +12,17 @@ import { hierarchy } from "./regions.ts";
 
 type ByCode = Readonly<Record<string, Herindeling[]>>;
 
-/** Member gemeenten per politie-eenheid (RE) code. */
-const eenheidMembers = Effect.fn("politie.eenheidMembers")(function* (codes: readonly string[]): PolFn<Map<string, string[]>> {
-  const reCodes = codes.filter((c) => c.startsWith("RE"));
-  const reMembers = new Map<string, string[]>();
-  if (!reCodes.length) return reMembers;
+/** 47013NED files these in today's borders, 03759ned in each year's own: summed over their gemeenten. */
+const SUMMED = /^(RE|PV|LD)/;
+
+/** Member gemeenten per politie-eenheid, provincie and landsdeel code. */
+const summedMembers = Effect.fn("politie.summedMembers")(function* (codes: readonly string[]): PolFn<Map<string, string[]>> {
+  const summed = codes.filter((c) => SUMMED.test(c));
+  const out = new Map<string, string[]>();
+  if (!summed.length) return out;
   const h = yield* hierarchy();
-  for (const c of reCodes) reMembers.set(c, h.members.get(c) ?? []);
-  return reMembers;
+  for (const c of summed) out.set(c, h.members.get(c) ?? []);
+  return out;
 });
 
 /** `predecessor date` of every gemeente that went to more than one receiver on that date. */
@@ -127,7 +130,7 @@ function todaysBorders(pop: Population, parts: ReadonlyMap<string, Part>, member
 
 /** Population per code and year, in today's borders; `prefix` (GM, BU0363, …) asks for a whole level in one call. */
 export const population = Effect.fn("politie.population")(function* (codes: readonly string[], years: readonly number[], prefix?: string): PolFn<Population> {
-  const members = yield* eenheidMembers(codes);
+  const members = yield* summedMembers(codes);
   const gms = [...new Set([...codes, ...[...members.values()].flat()])].filter((c) => c.startsWith("GM"));
   const her: ByCode = gms.length ? yield* herindelingenByCode() : {};
   const split = splits(her);
@@ -140,7 +143,8 @@ export const population = Effect.fn("politie.population")(function* (codes: read
     for (const c of p.codes) askedCodes.add(c);
     askedYears.add(p.year);
   }
-  const pop = yield* populationOf([...askedCodes], [...askedYears], prefix);
+  // a level request for provincies or landsdelen would leave the gemeenten to sum out
+  const pop = yield* populationOf([...askedCodes], [...askedYears], members.size ? undefined : prefix);
   const notes: Notes = { summed: new Map(), split: new Map(), other: new Map() };
   for (const [key, part] of parts) {
     const [code = "", year] = key.split(" ");
