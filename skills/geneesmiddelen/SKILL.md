@@ -88,7 +88,7 @@ In this order of weight.
   and the product's page (`pagina`).
 - `aflevering` is the dispensing status: prescription only, pharmacy, pharmacy or drugstore, or general sale. One
   medicine can have several, by pack size. `zonder_recept` leaves out those that need a prescription for some pack
-  sizes and counts them in `notities`: report that number.
+  sizes; if a note gives a number of them, report it.
 - A number with `//` is a parallel import, with `=` a duplicate registration; the part after it is the registration it
   comes from.
 - `zelfdeNaam`: several register entries share this number and name; it says what differs.
