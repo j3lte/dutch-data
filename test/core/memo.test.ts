@@ -374,6 +374,31 @@ describe("Memo", () => {
     expect(runs).toBe(1);
   });
 
+  test("the stale note of a short caller's own cut run does not reach the fresh shared value", async () => {
+    const load = Effect.gen(function* () {
+      if ((yield* attemptBudget(170_000)) === undefined) {
+        const notes = yield* Effect.serviceOption(StaleNotes);
+        if (notes._tag === "Some") yield* Ref.update(notes.value, (all) => [...all, NOTE]);
+        return yield* new UpstreamError({ source: "cbs", status: 0, message: "cut", reason: "deadline" });
+      }
+      yield* Effect.sleep(57_500);
+      return "value";
+    });
+    const out = await runTest(
+      drive(
+        Effect.gen(function* () {
+          const memo = yield* Memo;
+          const call = (seconds: number) => Effect.forkChild(noted(memo.get("k", 1000, load).pipe(withDeadline("t", seconds))));
+          const callers = [yield* call(60), yield* call(180)];
+          return yield* Effect.forEach(callers, Fiber.join);
+        }),
+        100,
+      ),
+      { clock: "test" },
+    );
+    expect(out).toEqual([["value", []], ["value", []]]);
+  });
+
   test("a key without a time limit is not loaded again for a stale note: the note is replayed", async () => {
     let runs = 0;
     const load = Effect.gen(function* () {

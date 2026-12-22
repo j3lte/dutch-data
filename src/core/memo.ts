@@ -131,7 +131,14 @@ const wait = Effect.fn("core.memo.wait")(function* <A, E, R>(flight: Flight, dea
     yield* recordNotes(yield* Ref.get(flight.notes));
     return yield* exit;
   });
-  return yield* boundedWait(shared, deadline, lastResort(load, deadline), () => outlasts(flight.waiting, deadline));
+  // its stale notes count only when its value does: the flight may still win while a cut run is held back
+  const own = Effect.gen(function* () {
+    const notes = Ref.makeUnsafe<StaleNote[]>([]);
+    const value = yield* lastResort(load, deadline).pipe(Effect.provideService(StaleNotes, notes));
+    yield* recordNotes(yield* Ref.get(notes));
+    return value;
+  }) as Effect.Effect<A, E, R>;
+  return yield* boundedWait(shared, deadline, own, () => outlasts(flight.waiting, deadline));
 });
 
 function make(): Context.Service.Shape<typeof Memo> {
