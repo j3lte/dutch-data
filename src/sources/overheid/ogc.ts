@@ -134,9 +134,9 @@ function conformanceOf(base: string): Effect.Effect<{ filter: boolean; casei: bo
   return cachedFor("ogc-conformance", confUrl, DAY, fetch);
 }
 
-/** Without Part 3 the queryables only declare which equality parameters exist: fetched when a `=` filter asks. */
+/** Without Part 3 the queryables only declare which equality parameters exist: fetched when a filter asks. */
 const ogcCaps = Effect.fn("overheid.ogcCaps")(function* (base: string, id: string, conf: { filter: boolean; casei: boolean }, filters: readonly Cond[]): Effect.fn.Return<Caps, ToolFailure, Upstream | Cache> {
-  if (!conf.filter && !filters.some((c) => c.op === "=")) return { filter: false, casei: false, queryables: [] };
+  if (!conf.filter && !filters.length) return { filter: false, casei: false, queryables: [] };
   const props = yield* queryableProps(base, id);
   if (!props) return { ...conf, queryables: [], undeclared: !conf.filter };
   return { ...conf, queryables: props.map((p) => p.veld), types: columnTypes(props) };

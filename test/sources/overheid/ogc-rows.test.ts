@@ -182,3 +182,13 @@ describe("a collection too large to keep", () => {
     expect(out.after).toBe(2);
   });
 });
+
+test("without Part 3: a declared field the server leaves out can be filtered with any operator", async () => {
+  const route: Route = (u) => {
+    if (u.pathname.endsWith("/conformance")) return json({ conformsTo: [] });
+    if (u.pathname.endsWith("/queryables")) return json({ properties: { naam: { type: "string" }, leeg: { type: "integer" } } });
+    return json({ features: [{ id: 1, properties: { naam: "a" }, geometry }], links: [] });
+  };
+  const r = await runTest(ogc(URL_C, spec({ count: true }, "leeg<5")), { route });
+  expect(r.totaal).toBe(0);
+});
