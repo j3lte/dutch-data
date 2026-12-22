@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Schema } from "effect";
 import { normalizeArgs, paramHints } from "../../src/core/param-alias.ts";
-import { commaList, inputJsonSchema, optBool, optStr, optStrList, optNumList, str, strList } from "../../src/core/schema.ts";
+import { commaLists, inputJsonSchema, optBool, optStr, optStrList, optNumList, str, strList } from "../../src/core/schema.ts";
 
 const tableSchema = inputJsonSchema(Schema.Struct({ table: str("Table."), all: Schema.optionalKey(Schema.Boolean) }));
 const lawSchema = inputJsonSchema(Schema.Struct({ wet: str("Law."), zoekterm: optStr("Words.") }));
@@ -64,15 +64,15 @@ describe("normalizeArgs", () => {
   });
 
   describe("a number or a list for a string parameter", () => {
-    const schema = inputJsonSchema(
-      Schema.Struct({
-        period: optStr("Period."),
-        regions: optStr(commaList("Names or codes, comma list."), { trim: true }),
-        naam: optStr("One name."),
-        limit: Schema.optionalKey(Schema.Int),
-        flag: optBool("A flag."),
-      }),
-    );
+    const params = Schema.Struct({
+      period: optStr("Period."),
+      regions: optStr("Names or codes, comma list.", { trim: true, commaList: true }),
+      naam: optStr("One name."),
+      limit: Schema.optionalKey(Schema.Int),
+      flag: optBool("A flag."),
+    });
+    const schema = inputJsonSchema(params);
+    const lists = commaLists(params);
 
     test.each<[string, unknown, unknown]>([
       ["a whole number becomes its digits", { period: 2024 }, { period: "2024" }],
@@ -88,13 +88,22 @@ describe("normalizeArgs", () => {
       ["an empty list stays", { regions: [] }, { regions: [] }],
       ["a list for one name stays", { naam: ["Ede", "Zwolle"] }, { naam: ["Ede", "Zwolle"] }],
     ])("%s", (_, input, expected) => {
-      expect(normalizeArgs(schema, input)).toEqual(expected);
+      expect(normalizeArgs(schema, input, lists)).toEqual(expected);
     });
 
     test("marking a comma list adds nothing to the schema", () => {
-      const plain = inputJsonSchema(Schema.Struct({ a: optStr("Plain, comma list.") }));
-      const marked = inputJsonSchema(Schema.Struct({ a: optStr(commaList("Plain, comma list.")) }));
-      expect(JSON.stringify(marked)).toBe(JSON.stringify(plain));
+      const plain = Schema.Struct({ a: optStr("Plain, comma list.") });
+      const marked = Schema.Struct({ a: optStr("Plain, comma list.", { commaList: true }) });
+      expect(inputJsonSchema(marked)).toEqual(inputJsonSchema(plain));
+    });
+
+    test("the mark is on the field, not on its description", () => {
+      const marked = Schema.Struct({
+        a: str("Same words.", { commaList: true }),
+        b: optStr("Same words."),
+        c: str("Checked.", { min: 1, trim: true, commaList: true }),
+      });
+      expect([...commaLists(marked)].sort()).toEqual(["a", "c"]);
     });
   });
 

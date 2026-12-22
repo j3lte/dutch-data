@@ -20,7 +20,7 @@ import { argLengthError } from "./arg-length.ts";
 import { enumHints } from "./enum-hint.ts";
 import { clientMessage, ToolInputError } from "./errors.ts";
 import { normalizeArgs, paramHints } from "./param-alias.ts";
-import { inputJsonSchema } from "./schema.ts";
+import { commaLists, inputJsonSchema } from "./schema.ts";
 import type { ToolDef, ToolServices } from "./tool.ts";
 
 export interface ToolOutcome {
@@ -79,7 +79,7 @@ function inputError(error: Schema.SchemaError, schema: unknown, input: unknown):
 function decodeInput(tool: ToolDef, input: unknown): Effect.Effect<unknown, ToolInputError> {
   const open = Object.keys(tool.parameters.fields).length === 0;
   const schema = inputJsonSchema(tool.parameters);
-  const normalized = open ? input : normalizeArgs(schema, input);
+  const normalized = open ? input : normalizeArgs(schema, input, commaLists(tool.parameters));
   const decoded = Schema.decodeUnknownEffect(tool.parameters)(normalized, { errors: "all", onExcessProperty: open ? "ignore" : "error" });
   // the helpers in schema.ts build schemas without decoding services
   return (decoded as Effect.Effect<unknown, Schema.SchemaError>).pipe(Effect.mapError((e) => inputError(e, schema, normalized)));

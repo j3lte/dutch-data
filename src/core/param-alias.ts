@@ -9,7 +9,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { nearest } from "../lib/closest.ts";
 import { DEFAULT_MAX_ARG_LENGTH } from "./arg-length.ts";
-import { isCommaList } from "./schema.ts";
 
 type Json = Record<string, unknown>;
 
@@ -119,11 +118,11 @@ function listScalar(schema: Json): "string" | "number" | undefined {
  * number too large to be exact; nothing is padded or rounded), a list of strings joined for a comma list (not when an
  * item holds a comma itself, which would split it). Anything else comes back as it is.
  */
-function asString(schema: Json, value: unknown): unknown {
+function asString(schema: Json, value: unknown, commaList: boolean): unknown {
   const types = typesOf(schema);
   if (types.size !== 1 || !types.has("string")) return value;
   if (Number.isSafeInteger(value)) return String(value);
-  if (!Array.isArray(value) || value.length === 0 || !isCommaList(schema.description)) return value;
+  if (!Array.isArray(value) || value.length === 0 || !commaList) return value;
   if (!value.every((item): item is string => typeof item === "string" && !item.includes(","))) return value;
   const joined = value.join(",");
   // the length check of the call ran on the items: don't let joining them pass it
@@ -154,24 +153,25 @@ export function aliasTarget(key: string, names: readonly string[]): string | und
 }
 
 /** Rename or drop one unknown key when exactly one canonical parameter fits it; else leave it for the decoder. */
-function applyAlias(out: Json, key: string, properties: Json): void {
+function applyAlias(out: Json, key: string, properties: Json, commaLists: ReadonlySet<string>): void {
   const targets = targetsOf(key, properties);
   const canonical = targets[0];
   const schema = canonical === undefined ? undefined : properties[canonical];
   if (targets.length !== 1 || canonical === undefined || !isObject(schema)) return;
-  const value = asString(schema, out[key]);
+  const isList = commaLists.has(canonical);
+  const value = asString(schema, out[key], isList);
   if (!fits(schema, value)) return;
   if (!has(out, canonical)) {
     out[canonical] = value;
     delete out[key];
-  } else if (isDeepStrictEqual(asString(schema, out[canonical]), value)) delete out[key];
+  } else if (isDeepStrictEqual(asString(schema, out[canonical], isList), value)) delete out[key];
 }
 
 /** Each given parameter in the shape its schema wants: a string repaired ({@link asString}), a single item wrapped. */
-function reshape(out: Json, properties: Json): void {
+function reshape(out: Json, properties: Json, commaLists: ReadonlySet<string>): void {
   for (const [name, schema] of Object.entries(properties)) {
     if (!isObject(schema) || out[name] === undefined) continue;
-    const value = asString(schema, out[name]);
+    const value = asString(schema, out[name], commaLists.has(name));
     out[name] = value;
     const scalar = listScalar(schema);
     if (scalar !== undefined && typeof value === scalar) out[name] = [value];
@@ -183,12 +183,12 @@ function reshape(out: Json, properties: Json): void {
  * string parameter wants ({@link asString}), and a single string or number wrapped for a list parameter. A key stays as it is when it is ambiguous, its value does not fit, or the canonical parameter is
  * also present with another value: strict decoding then refuses it and {@link paramHints} says why. Never mutates.
  */
-export function normalizeArgs(jsonSchema: unknown, input: unknown): unknown {
+export function normalizeArgs(jsonSchema: unknown, input: unknown, commaLists: ReadonlySet<string> = new Set()): unknown {
   const properties = propertiesOf(jsonSchema);
   if (!properties || !isObject(input)) return input;
   const out: Json = { ...input };
-  for (const key of Object.keys(input)) if (!has(properties, key)) applyAlias(out, key, properties);
-  reshape(out, properties);
+  for (const key of Object.keys(input)) if (!has(properties, key)) applyAlias(out, key, properties, commaLists);
+  reshape(out, properties, commaLists);
   return out;
 }
 

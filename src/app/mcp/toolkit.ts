@@ -6,6 +6,7 @@
 import { Context, Effect, Layer, Schema } from "effect";
 import { McpProtocol, McpSchema, McpServer, Tool, Toolkit } from "effect/ai";
 import { normalizeArgs } from "../../core/param-alias.ts";
+import { commaLists } from "../../core/schema.ts";
 import { inputHints, MAX_ISSUES, moreIssues, runTool } from "../../core/runner.ts";
 import type { Config } from "../../core/config.ts";
 import type { Source, ToolDef, ToolServices } from "../../core/tool.ts";
@@ -233,9 +234,9 @@ function withErrorHint(error: McpSchema.InvalidParams, schema: unknown, payload:
  * `handle` with the common parameter aliases applied before the decode, and hint lines added to a failed parameter
  * decode (on the normalized input, so a hint names what the decoder saw).
  */
-function hintedHandle(handle: Handle, schema: unknown): Handle {
+function hintedHandle(handle: Handle, schema: unknown, lists: ReadonlySet<string> | undefined): Handle {
   return (payload) => {
-    const normalized = normalizeArgs(schema, payload) as typeof payload;
+    const normalized = normalizeArgs(schema, payload, lists) as typeof payload;
     return handle(normalized).pipe(
       Effect.map((result) => withResultHint(result, schema, normalized)),
       Effect.mapError((error) => (error instanceof McpSchema.InvalidParams ? withErrorHint(error, schema, normalized) : error)),
@@ -245,15 +246,16 @@ function hintedHandle(handle: Handle, schema: unknown): Handle {
 
 /**
  * McpServer with `addTool` wrapped, which is the documented way to change what a Toolkit registers (McpServer's own
- * docs: wrap the service with object spread to override `addTool`; toolkit registration calls it).
+ * docs: wrap the service with object spread to override `addTool`; toolkit registration calls it). The wrapper only
+ * sees the wire tool, so it takes the tools' comma lists (schema.ts `commaLists`) by name.
  */
-const leanToolServer = Layer.effect(
+const leanToolServer = (lists: ReadonlyMap<string, ReadonlySet<string>>) => Layer.effect(
   McpServer.McpServer,
   Effect.gen(function* () {
     const server = yield* McpServer.McpServer;
     return McpServer.McpServer.of({
       ...server,
-      addTool: (o) => server.addTool({ ...o, tool: slimTool(o.tool), handle: hintedHandle(o.handle, o.tool.inputSchema) }),
+      addTool: (o) => server.addTool({ ...o, tool: slimTool(o.tool), handle: hintedHandle(o.handle, o.tool.inputSchema, lists.get(o.tool.name)) }),
     });
   }),
 );
@@ -284,5 +286,6 @@ export function toolRegistrations(config: Config, list: readonly Source[] = sour
     }),
   );
   const mappers = Object.fromEntries(defs.map((d) => [d.name, content]));
-  return McpServer.toolkit(kit, { content: mappers } as never).pipe(Layer.provide(handlers), Layer.provide(leanToolServer)) as Layer.Layer<never, never, ToolServices | McpServer.McpServer>;
+  const lists = new Map(defs.map((d) => [d.name, commaLists(d.parameters)]));
+  return McpServer.toolkit(kit, { content: mappers } as never).pipe(Layer.provide(handlers), Layer.provide(leanToolServer(lists))) as Layer.Layer<never, never, ToolServices | McpServer.McpServer>;
 }
