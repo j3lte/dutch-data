@@ -5,7 +5,7 @@ import type { Provincie } from "../../lib/provinces.ts";
 import type { RceError, RceServices } from "./client.ts";
 import { resolveFunctie, resolveGemeente, resolveWoonplaats } from "./lists.ts";
 import type { Aard, Filters } from "./queries.ts";
-import { textWords } from "./sparql.ts";
+import { textTerms } from "./sparql.ts";
 
 export interface FilterInput {
   gemeente?: string;
@@ -37,7 +37,7 @@ const ARCHITECT_NOTE = "architect is matched as text in the name of a person wit
 
 function words(field: string, value: string | undefined): Effect.Effect<string[] | undefined, ReturnType<typeof inputError>> {
   if (value === undefined) return Effect.succeed(undefined);
-  const out = textWords(value);
+  const out = textTerms(value);
   return out.length ? Effect.succeed(out) : Effect.fail(inputError(`${field} holds no word to search for`, "Give one or more words."));
 }
 
@@ -85,7 +85,7 @@ export const resolveFilters = Effect.fn("rce.resolveFilters")(function* (input: 
     plainParts(input),
     ...resolved,
     years(from, to),
-    tekst ? { filters: { words: tekst }, gefilterd: { tekst: tekst.join(" ") } } : {},
+    tekst ? { filters: { words: tekst }, gefilterd: { tekst: tekst.map((t) => (t.includes(" ") ? `"${t}"` : t)).join(" ") } } : {},
     architect ? { filters: { architect }, gefilterd: { architect: architect.join(" ") }, notities: [ARCHITECT_NOTE] } : {},
   ];
   const out: Applied = { filters: {}, gefilterd: {}, notities: [] };

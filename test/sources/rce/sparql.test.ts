@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { conceptRef, literal, monumentNumber, textWords } from "../../../src/sources/rce/sparql.ts";
+import { conceptRef, literal, monumentNumber, textFilter, textTerms } from "../../../src/sources/rce/sparql.ts";
 
 /** Reads a SPARQL "…" literal back as the server would: it must be one literal, closed only at its end. */
 function readLiteral(s: string): string {
@@ -47,9 +47,40 @@ test("conceptRef only takes a concept uuid", () => {
   expect(conceptRef("https://example.org/fea024ba-83a0-4418-afbe-3b7b4588797e")).toBeUndefined();
 });
 
-test("textWords: lower case, at most 6, no empty words", () => {
-  expect(textWords('  Art  Nouveau, "tegels" ')).toEqual(["art", "nouveau", "tegels"]);
-  expect(textWords("P.J.H. Cuypers")).toEqual(["p.j.h.", "cuypers"]);
-  expect(textWords("a b c d e f g h")).toHaveLength(6);
-  expect(textWords(' " , ')).toEqual([]);
+test.each<[string, string[]]>([
+  ['  Art  Nouveau, "tegels" ', ["art", "nouveau", "tegels"]],
+  ['"Art   Nouveau" tegels', ["art nouveau", "tegels"]],
+  ["“art nouveau”", ["art nouveau"]],
+  ['open "quote', ["open", "quote"]],
+  ["P.J.H. Cuypers", ["p.j.h.", "cuypers"]],
+  ["a b c d e f g h", ["a", "b", "c", "d", "e", "f"]],
+  [' " , ', []],
+  ['"  " "()"', []],
+])("textTerms(%p): words and quoted phrases", (input, expected) => {
+  expect(textTerms(input)).toEqual(expected);
+});
+
+describe("textFilter", () => {
+  test.each(["molen", "korenmolen", "art nouveau"])("5 letters and more match anywhere: %s", (term) => {
+    expect(textFilter("?t", term)).toBe(`CONTAINS(LCASE(?t), "${term}")`);
+  });
+
+  /** The pattern as the endpoint reads it: out of the string literal, run as a regex. */
+  function pattern(term: string): RegExp {
+    const m = /^REGEX\(LCASE\(\?t\), ("(?:[^"\\]|\\.)*")\)$/.exec(textFilter("?t", term));
+    if (!m) throw new Error(textFilter("?t", term));
+    return new RegExp(readLiteral(m[1] as string), "u");
+  }
+
+  test("shorter words only at the start of a word", () => {
+    const art = pattern("art");
+    for (const hit of ["art nouveau", "de art-deco", "(artistiek)", "één art"]) expect(art.test(hit)).toBe(true);
+    for (const miss of ["kwart", "partij", "éart"]) expect(art.test(miss)).toBe(false);
+  });
+
+  test.each([".*", "a|b", "(x", "x)+", "[a]", "a{2}", "^$", "x\\", 'a"b', "?", "\\u00"])("regex syntax is plain text: %p", (term) => {
+    const re = pattern(term);
+    expect(re.test(`zie ${term} hier`)).toBe(true);
+    expect(re.test("zie abba aaxx hier")).toBe(false);
+  });
 });

@@ -8,7 +8,7 @@
  * - province: `heeftProvincie` on the same relation covers 63 131 of 63 132, the gemeente names only 62 793.
  */
 import type { Provincie } from "../../lib/provinces.ts";
-import { literal } from "./sparql.ts";
+import { literal, textFilter } from "./sparql.ts";
 
 const PREFIXES = [
   "PREFIX ceo:<https://linkeddata.cultureelerfgoed.nl/def/ceo#>",
@@ -66,7 +66,8 @@ function contains(variable: string, word: string): string {
 }
 
 function textClause(word: string, i: number): string {
-  return `FILTER EXISTS { ?s ceo:heeftOmschrijving/ceo:omschrijving|ceo:heeftNaam/ceo:naam ?t${i} . FILTER(${contains(`?t${i}`, word)}) }`;
+  // a join, not FILTER EXISTS: three times as fast. Every count and list is DISTINCT, so two matching texts count once
+  return `?s ceo:heeftOmschrijving/ceo:omschrijving|ceo:heeftNaam/ceo:naam ?t${i} . FILTER(${textFilter(`?t${i}`, word)})`;
 }
 
 /** Actor and role come as a concept or as text: the text is read. */
@@ -110,17 +111,38 @@ function fact(k: string, pattern: string): string {
   return `{ ${pattern} BIND("${k}" AS ?k) }`;
 }
 
-const ADDRESS_FACT = fact(
-  "adres",
-  `?s ${BAG} ?x . OPTIONAL { ?x ceo:openbareRuimte ?a } OPTIONAL { ?x ceo:huisnummer ?b } OPTIONAL { ?x ceo:postcode ?c } OPTIONAL { ?x ceo:woonplaatsnaam ?d } ` +
-    "OPTIONAL { ?x ceo:huisletter ?e } OPTIONAL { ?x ceo:huisnummerToevoeging ?f } OPTIONAL { ?x ceo:verblijfsobjectIdentificatie ?g }",
-);
+/** The address relations of ?s bound to ?x, and their fields as ?a…?g. */
+const ADDRESS_FIELDS =
+  "OPTIONAL { ?x ceo:openbareRuimte ?a } OPTIONAL { ?x ceo:huisnummer ?b } OPTIONAL { ?x ceo:postcode ?c } OPTIONAL { ?x ceo:woonplaatsnaam ?d } " +
+  "OPTIONAL { ?x ceo:huisletter ?e } OPTIONAL { ?x ceo:huisnummerToevoeging ?f } OPTIONAL { ?x ceo:verblijfsobjectIdentificatie ?g }";
+
+/** One address as text, "street|number|postcode|place|letter|addition": what is counted and, for a list, sampled. */
+const ADDRESS_KEY = `BIND(CONCAT(${["a", "b", "c", "d", "e", "f"].map((v) => `COALESCE(STR(?${v}), "")`).join(', "|", ')}) AS ?key)`;
+
+/** The ?s of `subjects`, with their address relations. The subjects come first: an aggregate over all addresses is slow. */
+function addressesOfSubjects(subjects: string): string {
+  return `{ ${subjects} } ?s ${BAG} ?x . ${ADDRESS_FIELDS}`;
+}
+
+/** Some monuments have 500 addresses: a list takes one per monument and their number. */
+function oneAddress(subjects: string): string {
+  return fact("eenAdres", `{ SELECT ?s (MIN(?key) AS ?a) (COUNT(DISTINCT ?key) AS ?b) WHERE { ${addressesOfSubjects(subjects)} ${ADDRESS_KEY} } GROUP BY ?s }`);
+}
+
+export const SHOWN_ADDRESSES = 20;
+
+/** The first addresses of one monument (shorter house numbers first, so 9 comes before 10), and how many there are. */
+function firstAddresses(subjects: string): string[] {
+  return [
+    fact("adres", `{ SELECT DISTINCT ?s ?a ?b ?c ?d ?e ?f ?g WHERE { ${addressesOfSubjects(subjects)} } ORDER BY ?a STRLEN(?b) ?b ?e ?f LIMIT ${SHOWN_ADDRESSES} }`),
+    fact("aantalAdressen", `{ SELECT ?s (COUNT(DISTINCT ?key) AS ?a) WHERE { ${addressesOfSubjects(subjects)} ${ADDRESS_KEY} } GROUP BY ?s }`),
+  ];
+}
 
 /** What a list row and a short answer need. */
 const SHORT_FACTS = [
   fact("status", "?s ceo:heeftJuridischeStatus ?a ."),
   fact("naam", "?s ceo:heeftNaam/ceo:naam ?a ."),
-  ADDRESS_FACT,
   fact("gemeente", `?s ${REL}/ceo:gemeentenaam ?a .`),
   fact("functie", `?s ${FUNCTION}/skos:prefLabel ?l . BIND(STR(?l) AS ?a)`),
   fact("punt", '?s ceo:heeftGeometrie/geo:asWKT ?w . FILTER(STRSTARTS(STR(?w), "POINT")) BIND(STR(?w) AS ?a)'),
@@ -156,16 +178,26 @@ function facts(subjects: string, branches: readonly string[]): string {
   return `{ ${subjects} } { ${branches.join(" UNION ")} }`;
 }
 
-function byNumbers(numbers: readonly string[]): string {
-  return `SELECT DISTINCT ?s ?nr WHERE { ${values("?nr", numbers.map(literal))} ?s ceo:rijksmonumentnummer ?nr } LIMIT ${numbers.length * 2}`;
+/** The facts of a list: the short ones and one address. */
+function listFacts(subjects: string): string {
+  return facts(subjects, [...SHORT_FACTS, BEGIN, oneAddress(subjects)]);
 }
 
-export function detailQuery(numbers: readonly string[]): string {
-  return `${PREFIXES} SELECT DISTINCT ${COLUMNS} WHERE { ${facts(byNumbers(numbers), DETAIL_FACTS)} } LIMIT 3000`;
+/**
+ * The monuments with these numbers. A number is on several subjects (18883 on four), only one of which has a status:
+ * the monument. No LIMIT here, the numbers bound it and a short one dropped whole monuments.
+ */
+function byNumbers(numbers: readonly string[]): string {
+  return `SELECT DISTINCT ?s ?nr WHERE { ${values("?nr", numbers.map(literal))} ?s ceo:rijksmonumentnummer ?nr ; ceo:heeftJuridischeStatus ?any }`;
+}
+
+export function detailQuery(nummer: string): string {
+  const subjects = byNumbers([nummer]);
+  return `${PREFIXES} SELECT DISTINCT ${COLUMNS} WHERE { ${facts(subjects, [...DETAIL_FACTS, ...firstAddresses(subjects)])} } LIMIT 3000`;
 }
 
 export function shortQuery(numbers: readonly string[]): string {
-  return `${PREFIXES} SELECT DISTINCT ${COLUMNS} WHERE { ${facts(byNumbers(numbers), [...SHORT_FACTS, BEGIN])} } LIMIT 10000`;
+  return `${PREFIXES} SELECT DISTINCT ${COLUMNS} WHERE { ${listFacts(byNumbers(numbers))} } LIMIT 10000`;
 }
 
 export interface AddressKeys {
@@ -179,7 +211,10 @@ export interface AddressKeys {
 
 export const MAX_AT_ADDRESS = 20;
 
-/** The numbers of the monuments (any status) at an address: by postcode, by street and place, or by BAG object. */
+/**
+ * The register addresses at an address, with the number of their monument (any status): found by postcode, by street
+ * and place, or by BAG object. Only the addresses at this house number, not all of a monument's.
+ */
 export function addressQuery(a: AddressKeys): string {
   // the register's huisnummer may carry the letter and toevoeging ("2 A"); the number is digits only, so safe in a regex
   const number = `?x ceo:huisnummer ?h . FILTER(REGEX(?h, "^${Number(a.huisnummer)}([^0-9]|$)"))`;
@@ -188,7 +223,7 @@ export function addressQuery(a: AddressKeys): string {
     ...(a.straat && a.woonplaats ? [`{ ?x ceo:openbareRuimte ${literal(a.straat)} ; ceo:woonplaatsnaam ${literal(a.woonplaats)} . ${number} }`] : []),
     ...(a.vbo ? [`{ ?x ceo:verblijfsobjectIdentificatie ${literal(a.vbo)} }`] : []),
   ];
-  return `${PREFIXES} SELECT DISTINCT ?nr WHERE { ${ways.join(" UNION ")} ?r ceo:heeftBAGRelatie ?x . ?s ${REL} ?r ; ceo:rijksmonumentnummer ?nr } LIMIT ${MAX_AT_ADDRESS}`;
+  return `${PREFIXES} SELECT DISTINCT ?nr ("adres" AS ?k) ?a ?b ?c ?d ?e ?f ?g WHERE { ${ways.join(" UNION ")} ?r ceo:heeftBAGRelatie ?x . ?s ${REL} ?r ; ceo:rijksmonumentnummer ?nr . ${ADDRESS_FIELDS} } LIMIT 500`;
 }
 
 /** The architects whose name matched, with their number of monuments: several people can share a surname. */
@@ -201,13 +236,16 @@ function totalBranch(f: Filters): string {
   return `{ SELECT ("totaal" AS ?k) (COUNT(DISTINCT ?s) AS ?a) WHERE { ${where(f)} } }`;
 }
 
-/** The total and the first `limit` monuments by register number, in one request. */
+/**
+ * The total and the numbers of the first `limit` monuments. Their facts come from `shortQuery`: repeating the filters
+ * inside the fact branches took up to 28 s for words with construction years.
+ */
 export function searchQuery(f: Filters, limit: number): string {
-  const page = `SELECT DISTINCT ?s ?nr WHERE { ${where(f)} ?s ceo:rijksmonumentnummer ?nr } ORDER BY xsd:integer(?nr) LIMIT ${limit}`;
-  return `${PREFIXES} SELECT DISTINCT ${COLUMNS} WHERE { ${totalBranch(f)}${architectsBranch(f, "?b")} UNION { ${facts(page, [...SHORT_FACTS, BEGIN])} } } LIMIT 10000`;
+  const page = `SELECT ("nr" AS ?k) (?nr AS ?a) WHERE { { SELECT DISTINCT ?nr WHERE { ${where(f)} ?s ceo:rijksmonumentnummer ?nr } ORDER BY xsd:integer(?nr) LIMIT ${limit} } }`;
+  return `${PREFIXES} SELECT ?k ?a ?b WHERE { ${totalBranch(f)}${architectsBranch(f, "?b")} UNION { ${page} } } LIMIT 3000`;
 }
 
-export const MAX_IN_BOX = 20_000;
+const MAX_IN_BOX = 20_000;
 
 /** One point per monument inside the box `[minLon, minLat, maxLon, maxLat]`; the caller measures the distance. */
 export function boxQuery(f: Filters, [w, s, e, n]: readonly [number, number, number, number]): string {

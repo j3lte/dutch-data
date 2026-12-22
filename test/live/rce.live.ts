@@ -25,6 +25,9 @@ export const cases: LiveCase[] = [
       const dam = await obj("rce_monument", { adres: "Dam 9 Amsterdam" });
       const numbers = rows(dam.monumenten).map((x) => x.nummer);
       assert(dam.rijksmonument === true && numbers.includes("518312"), `Dam 9: ${JSON.stringify(numbers)}`);
+      // 18883 is on four subjects, only one of them the monument
+      const shared = await obj("rce_monument", { nummer: "18883" });
+      assert(shared.rijksmonument === true, `18883: ${JSON.stringify(shared.melding)}`);
       const geen = await obj("rce_monument", { nummer: "531006" });
       assert(geen.rijksmonument === false && /NOT protected/.test(String(geen.melding)), JSON.stringify(geen.melding));
     },

@@ -114,6 +114,12 @@ export function addressesOf(facts: Facts): RegisterAddress[] {
 
 const BY_NUMBER = new Intl.Collator("nl", { numeric: true });
 
+/** The one address of a list row, from the query's "street|number|postcode|place|letter|addition". */
+function fromKey(key: string): RegisterAddress {
+  const [straat, huisnummer, postcode, woonplaats, huisletter, toevoeging] = key.split("|").map((v) => v || undefined);
+  return { ...(straat ? { straat } : {}), ...(huisnummer ? { huisnummer } : {}), ...(postcode ? { postcode } : {}), ...(woonplaats ? { woonplaats } : {}), ...(huisletter ? { huisletter } : {}), ...(toevoeging ? { toevoeging } : {}) };
+}
+
 function addressLines(facts: Facts): string[] {
   return [...new Set(addressesOf(facts).map(addressLine))].filter(Boolean).sort(BY_NUMBER.compare);
 }
@@ -141,8 +147,6 @@ function firstWords(facts: Facts): string | null {
   return `${t.slice(0, BEGIN_CHARS).replace(/\s\S*$/, "")}…`;
 }
 
-const MAX_ADDRESSES = 20;
-
 export interface ListRow {
   nummer: string;
   status?: Status;
@@ -158,15 +162,15 @@ export interface ListRow {
 
 /** One row of a list. `status` is given only where it is not plainly "rijksmonument". */
 export function listRow(nummer: string, facts: Facts): ListRow {
-  const lines = addressLines(facts);
+  const one = facts.get("eenAdres")?.[0];
   const point = pointOf(texts(facts, "punt")[0]);
   const status = statusOf(texts(facts, "status"));
   return {
     nummer,
     ...(status === "rijksmonument" ? {} : { status }),
     naam: texts(facts, "naam")[0] ?? firstWords(facts),
-    adres: lines[0] ?? null,
-    meerAdressen: Math.max(0, lines.length - 1),
+    adres: (one?.a && addressLine(fromKey(one.a))) || null,
+    meerAdressen: Math.max(0, Number(one?.b ?? 0) - 1),
     gemeente: texts(facts, "gemeente")[0] ?? null,
     functie: texts(facts, "functie").join("; ") || null,
     lat: point?.lat ?? null,
@@ -258,6 +262,7 @@ export function detail(nummer: string, facts: Facts, o: DetailOptions) {
   const point = pointOf(texts(facts, "punt")[0]);
   const provincie = texts(facts, "provincie")[0];
   const complex = complexOf(facts, o.maxOnderdelen);
+  const aantalAdressen = Number(texts(facts, "aantalAdressen")[0] ?? lines.length);
   const ingeschreven = texts(facts, "ingeschreven").sort()[0];
   return {
     nummer,
@@ -265,8 +270,8 @@ export function detail(nummer: string, facts: Facts, o: DetailOptions) {
     status,
     naam: texts(facts, "naam")[0] ?? null,
     ...present("aard", texts(facts, "aard")),
-    ...present("adressen", lines.slice(0, MAX_ADDRESSES)),
-    ...(lines.length > MAX_ADDRESSES ? { meerAdressen: lines.length - MAX_ADDRESSES } : {}),
+    ...present("adressen", lines),
+    ...(aantalAdressen > lines.length ? { aantalAdressen } : {}),
     gemeente: texts(facts, "gemeente")[0] ?? null,
     ...(provincie ? { provincie: provinceName(provincie) } : {}),
     ...present("oorspronkelijkeFunctie", texts(facts, "functie")),
@@ -277,7 +282,7 @@ export function detail(nummer: string, facts: Facts, o: DetailOptions) {
     ...description(facts, o.maxTekens),
     ...(complex ? { complex } : {}),
     ...(point ?? {}),
-    ...present("bagVerblijfsobjecten", [...new Set(addressesOf(facts).flatMap((a) => (a.vbo ? [a.vbo] : [])))].sort().slice(0, MAX_ADDRESSES)),
+    ...present("bagVerblijfsobjecten", [...new Set(addressesOf(facts).flatMap((a) => (a.vbo ? [a.vbo] : [])))].sort()),
     pagina: pageUrl(nummer),
   };
 }

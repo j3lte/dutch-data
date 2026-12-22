@@ -56,7 +56,7 @@ describe("rce_monument by number", () => {
 describe("rce_monument by address", () => {
   const PDOK = fixture("pdok-dam9.json") as { response: { docs: Obj[] } };
   const pdok = (more: Obj = {}) => () => ({ response: { numFound: 1, docs: [{ ...PDOK.response.docs[0], ...more }] } });
-  const register = (q: string) => (q.includes("SELECT DISTINCT ?nr WHERE") ? table([{ nr: "518313" }, { nr: "518312" }]) : fixture("short-dam9.json"));
+  const register = (q: string) => (q.includes('("adres" AS ?k) ?a') ? table(["518313", "518312"].map((nr) => ({ nr, k: "adres", a: "Dam", b: "9", c: "1012JS", d: "Amsterdam" }))) : fixture("short-dam9.json"));
 
   test("several monuments at one address, by number", async () => {
     const r = await call("rce_monument", { adres: "Dam 9 Amsterdam" }, { pdok: pdok(), register });
@@ -73,13 +73,11 @@ describe("rce_monument by address", () => {
   });
 
   test("a monument under another letter at the same number is not claimed for the address", async () => {
-    const other = table([
-      { nr: "1", k: "status", a: RM },
-      { nr: "1", k: "adres", a: "Dam", b: "9 B", c: "1012JS", d: "Amsterdam" },
-    ]);
+    const found = table([{ nr: "1", k: "adres", a: "Dam", b: "9 B", c: "1012JS", d: "Amsterdam" }]);
+    const other = table([{ nr: "1", k: "status", a: RM }]);
     const r = await call("rce_monument", { adres: "Dam 9 Amsterdam" }, {
       pdok: pdok({ huisletter: "A", adresseerbaarobject_id: "" }),
-      register: (q) => (q.includes("SELECT DISTINCT ?nr WHERE") ? table([{ nr: "1" }]) : other),
+      register: (q) => (q.includes('("adres" AS ?k) ?a') ? found : other),
     });
     expect(r).toMatchObject({ rijksmonument: false, monumenten: [] });
     expect((r.ookOpDitHuisnummer as Obj[]).map((m) => m.nummer)).toEqual(["1"]);
@@ -92,17 +90,26 @@ describe("rce_monument by address", () => {
 });
 
 describe("rce_search", () => {
-  test("total and rows from one query", async () => {
-    const r = await call("rce_search", { gemeente: "gemeente Enschede", tekst: "Molen", limit: 3 }, { register: (q) => (q.includes('("totaal" AS ?k)') ? fixture("search-molens.json") : undefined) });
+  test("total and page numbers first, then the facts of that page: the filters run in one query only", async () => {
+    const register = (q: string) => (q.includes('("totaal" AS ?k)') ? fixture("search-molens-page.json") : q.includes('("eenAdres" AS ?k)') ? fixture("search-molens-facts.json") : undefined);
+    const r = await call("rce_search", { gemeente: "gemeente Enschede", tekst: "Molen", limit: 3 }, { register });
     const rows = r.rows as Obj[];
     expect(r).toMatchObject({ gefilterd: { gemeente: "Enschede", tekst: "molen" }, bron: BRON });
-    expect(r.totaal).toBeGreaterThanOrEqual(rows.length);
-    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.map((x) => x.nummer)).toEqual(["15304", "18883"]);
+    expect(r.totaal).toBe(2);
     for (const row of rows) expect(row.pagina).toBe(`${PAGE}${row.nummer}`);
-    // the gemeente list once, then one search
-    expect(queries()).toHaveLength(2);
-    expect(queries()[1]).toContain("SELECT DISTINCT");
-    expect(queries()[1]).toContain("LIMIT 3");
+    // the gemeente list once, then the page, then its facts
+    const [, page, facts] = queries();
+    expect(queries()).toHaveLength(3);
+    expect(page).toContain("LIMIT 3");
+    expect(facts).not.toContain("gemeentenaam ?gm");
+    expect(facts).not.toContain("?t0");
+  });
+
+  test("nothing found: no second query", async () => {
+    const r = await call("rce_search", { provincie: "Utrecht" }, { register: () => table([{ k: "totaal", a: "0" }]) });
+    expect(r).toMatchObject({ totaal: 0, rows: [] });
+    expect(queries()).toHaveLength(1);
   });
 
   test.each<[Obj, string, string]>([
@@ -168,9 +175,10 @@ describe("rce_count", () => {
 });
 
 describe("upstream trouble has its own message", () => {
-  test("a server error", async () => {
+  test("a server error, after one retry: a heavy query is not repeated more often", async () => {
     const e = await fails("rce_count", {}, { register: () => new Response("boom", { status: 500 }) });
     expect(e._tag).toBe("UpstreamError");
+    expect(queries()).toHaveLength(2);
   });
 
   test.each(["rce_count", "rce_search"])("%s: an answer without a total is not read as zero", async (name) => {
@@ -195,12 +203,14 @@ describe("user text never becomes query syntax", () => {
   const total: Fake = { register: (q) => (q.includes('("totaal" AS ?k)') ? table([{ k: "totaal", n: "0" }]) : undefined) };
 
   test.each(["tekst", "architect"])("%s", async (field) => {
-    await call("rce_count", { [field]: "plain" }, total);
-    const plain = skeleton(queries()[0] ?? "");
-    for (const word of HOSTILE) {
+    // a short and a long word build different filters for tekst: compare like with like
+    const skeletonFor = async (word: string) => {
       await call("rce_count", { [field]: word }, total);
-      expect(skeleton(queries()[0] ?? "")).toBe(plain);
-    }
+      return skeleton(queries()[0] ?? "");
+    };
+    const short = await skeletonFor("abc");
+    const long = await skeletonFor("plainword");
+    for (const word of HOSTILE) expect(await skeletonFor(word)).toBe(word.length > 4 ? long : short);
   });
 
   test.each(["gemeente", "woonplaats", "functie"])("%s only selects values from the register's own lists", async (field) => {
@@ -210,4 +220,140 @@ describe("user text never becomes query syntax", () => {
       expect(queries().every((q) => !q.includes("UNION{"))).toBe(true);
     }
   });
+});
+
+describe("many addresses and query limits", () => {
+  test("a list asks one address and the number of addresses per monument, not all of them", async () => {
+    const page = table([{ k: "totaal", a: "1" }, { k: "nr", a: "532233" }]);
+    const facts = table([
+      { nr: "532233", k: "status", a: RM },
+      { nr: "532233", k: "eenAdres", a: "Dam|1|1012JS|Amsterdam||", b: "513" },
+    ]);
+    const r = await call("rce_search", { provincie: "Utrecht" }, { register: (q) => (q.includes('("totaal" AS ?k)') ? page : facts) });
+    expect((r.rows as Obj[])[0]).toMatchObject({ adres: "Dam 1, 1012JS Amsterdam", meerAdressen: 512 });
+    expect(queries()[1]).toContain("COUNT(DISTINCT ?key)");
+  });
+
+  test("one monument: the first addresses and the total", async () => {
+    const some = Array.from({ length: 20 }, (_, i) => ({ nr: "532233", k: "adres", a: "Dam", b: String(i + 1) }));
+    const rows = table([{ nr: "532233", k: "status", a: RM }, ...some, { nr: "532233", k: "aantalAdressen", a: "513" }]);
+    const r = await call("rce_monument", { nummer: "532233" }, { register: () => rows });
+    expect(monuments(r)[0]).toMatchObject({ aantalAdressen: 513 });
+    expect(monuments(r)[0]?.adressen).toHaveLength(20);
+    expect(queries()[0]).toMatch(/ORDER BY \?a STRLEN\(\?b\) \?b[^}]* LIMIT 20/);
+  });
+
+  /** As many rows as the query's own LIMIT allows: there may be more. */
+  const full: Fake = {
+    register: (q) => {
+      const limit = Number(/LIMIT (\d+)$/.exec(q)?.[1]);
+      return table(Array.from({ length: limit }, (_, i) => ({ nr: String(i + 1), k: "status", a: RM, n: "1" })));
+    },
+  };
+
+  test.each<[string, Obj]>([
+    ["rce_monument", { nummer: "1" }],
+    ["rce_search", { provincie: "Utrecht" }],
+    ["rce_count", { provincie: "Utrecht" }],
+  ])("%s: an answer as long as its LIMIT is an error, never cut facts", async (name, input) => {
+    const e = await fails(name, input, full);
+    expect(e._tag).toBe("UpstreamError");
+    expect(e.message).toContain("incomplete");
+  });
+});
+
+test("the provinces and the ones without a province add up to the total", async () => {
+  const P = "http://standaarden.overheid.nl/owms/terms/";
+  const rows = table([
+    { k: "rij", a: `${P}Fryslan`, n: "3" },
+    { k: "rij", a: `${P}Utrecht_(provincie)`, n: "5" },
+    { k: "rij", n: "1" },
+    { k: "totaal", n: "9" },
+  ]);
+  const r = await call("rce_count", {}, { register: () => rows });
+  const sum = (r.rows as Obj[]).reduce((n, x) => n + Number(x.aantal), 0);
+  expect(sum + Number(r.zonderProvincie)).toBe(r.totaal as number);
+  expect((r.rows as Obj[]).map((x) => x.naam)).toEqual(["Utrecht", "Friesland"]);
+});
+
+// 18883 is on four subjects in the register, only one of which is the monument (with a status)
+test.each<[string, Obj]>([
+  ["rce_monument", { nummer: "18883" }],
+  ["rce_search", { provincie: "Utrecht" }],
+])("%s: a number is looked up on the subject with a status, without a LIMIT that drops monuments", async (name, input) => {
+  const page = table([{ k: "totaal", a: "1" }, { k: "nr", a: "18883" }]);
+  await call(name, input, { register: (q) => (q.includes('("totaal" AS ?k)') ? page : undefined) });
+  const lookup = /SELECT DISTINCT \?s \?nr WHERE \{[^{}]*\{[^{}]*\}[^{}]*\}( LIMIT \d+)?/.exec(queries().at(-1) ?? "");
+  expect(lookup?.[0]).toContain("ceo:heeftJuridischeStatus");
+  expect(lookup?.[1]).toBeUndefined();
+});
+
+/** The rules that live in the query text: an offline register cannot show their effect, so the text is checked. */
+describe("rules of every register query", () => {
+  const PROTECTED = /\?s ceo:heeftJuridischeStatus rm:b2d9a59a-fe1e-4552-9a05-3c2acddff864 \./g;
+  const times = (q: string, re: RegExp) => q.match(re)?.length ?? 0;
+  const page = table([{ k: "totaal", a: "1", n: "1" }, { k: "nr", a: "1" }]);
+  const fake: Fake = { register: (q) => (q.includes('("totaal" AS ?k)') ? page : undefined) };
+  const at = { response: { numFound: 1, docs: [{ type: "adres", weergavenaam: "Dam 9, 1012JS Amsterdam", centroide_ll: "POINT(4.894385 52.372729)" }] } };
+  const near: Fake = { pdok: () => at, register: (q) => (q.includes("geof:sfWithin") ? table([{ nr: "1", a: "POINT(4.894385 52.372729)" }]) : undefined) };
+
+  /** Every query of a search, a radius search, a count per gemeente and a monument lookup. */
+  async function allQueries(): Promise<{ filtered: string[]; all: string[] }> {
+    const filtered: string[] = [];
+    const all: string[] = [];
+    const runs: [string, Obj, Fake][] = [
+      ["rce_search", { gemeente: "Enschede", architect: "Cuypers" }, fake],
+      ["rce_search", { gemeente: "Enschede", bij: "Dam 9 Amsterdam" }, near],
+      ["rce_count", { gemeente: "Enschede", per: "gemeente", architect: "Cuypers" }, fake],
+      ["rce_monument", { nummer: "1" }, fake],
+    ];
+    for (const [name, input, f] of runs) {
+      await call(name, input, f);
+      for (const q of queries()) {
+        all.push(q);
+        if (q.includes("?gm") && !q.endsWith("LIMIT 2000")) filtered.push(q);
+      }
+    }
+    return { filtered, all };
+  }
+
+  test("only protected monuments are searched and counted, in every part of the query", async () => {
+    const { filtered } = await allQueries();
+    // search: total, architects, page; radius: the box; count: rows, total, without gemeente, architects
+    expect(filtered.map((q) => times(q, PROTECTED))).toEqual([3, 1, 4]);
+    for (const q of filtered) expect(times(q, PROTECTED)).toBe(times(q, /VALUES \?gm/g));
+  });
+
+  test("the register repeats triples: every count and every list of numbers is DISTINCT", async () => {
+    for (const q of (await allQueries()).all) {
+      expect(q).not.toMatch(/COUNT\((?!DISTINCT )/);
+      expect(q).not.toMatch(/SELECT (\?s )?\?nr WHERE/);
+    }
+  });
+
+  test("gemeente is only ever read from the registration that holds the current one", async () => {
+    const { all } = await allQueries();
+    const uses = all.flatMap((q) => q.match(/\S*ceo:gemeentenaam/g) ?? []);
+    expect(uses.length).toBeGreaterThan(5);
+    expect(new Set(uses)).toEqual(new Set(["ceo:heeftBasisregistratieRelatie/ceo:gemeentenaam"]));
+  });
+
+  test("values the register itself gave are escaped too", async () => {
+    const odd = 'Odd" } x\\';
+    const list = (q: string) => (q.includes("ceo:gemeentenaam ?a } LIMIT 2000") ? table([{ a: odd }]) : q.includes('("totaal" AS ?k)') ? page : undefined);
+    await call("rce_count", { gemeente: odd }, { register: list });
+    expect(queries()[1]).toContain('VALUES ?gm { "Odd\\" } x\\\\" }');
+    const box = table([{ nr: '1" }', a: "POINT(4.894385 52.372729)" }]);
+    await call("rce_search", { bij: "Dam 9 Amsterdam" }, { pdok: () => at, register: (q) => (q.includes("geof:sfWithin") ? box : undefined) });
+    expect(queries()[1]).toContain('VALUES ?nr { "1\\" }" }');
+  });
+});
+
+test("an address whose only monument is not protected is not reported as one", async () => {
+  const doc = { type: "adres", weergavenaam: "Dam 9, 1012JS Amsterdam", huisnummer: 9, postcode: "1012JS", straatnaam: "Dam", woonplaatsnaam: "Amsterdam" };
+  const found = table([{ nr: "1", k: "adres", a: "Dam", b: "9", c: "1012JS", d: "Amsterdam" }]);
+  const gone = table([{ nr: "1", k: "status", a: "https://data.cultureelerfgoed.nl/term/id/rn/2/3e79bb7c-b459-4998-a9ed-78d91d069227" }]);
+  const r = await call("rce_monument", { adres: "Dam 9 Amsterdam" }, { pdok: () => ({ response: { numFound: 1, docs: [doc] } }), register: (q) => (q.includes('("adres" AS ?k) ?a') ? found : gone) });
+  expect(r.rijksmonument).toBe(false);
+  expect(r.melding).toContain("NOT protected");
 });

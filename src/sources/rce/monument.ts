@@ -8,7 +8,7 @@ import { inputError } from "../../core/errors.ts";
 import { findAddressDoc, type AdresDoc } from "../shared/pdok.ts";
 import { ATTRIBUTION, PDOK_CALLER, select, type RceError, type RceServices } from "./client.ts";
 import { addressQuery, detailQuery, MAX_AT_ADDRESS, shortQuery, type AddressKeys } from "./queries.ts";
-import { addressesOf, byMonument, detail, isSameAddress, listRow, statusOf, type AskedAddress, type DetailOptions, type Facts, type Status } from "./shape.ts";
+import { addressesOf, addressLine, byMonument, detail, isSameAddress, listRow, statusOf, type AskedAddress, type DetailOptions, type Facts, type Status } from "./shape.ts";
 import { monumentNumber } from "./sparql.ts";
 
 export interface MonumentInput extends DetailOptions {
@@ -28,7 +28,7 @@ const NOT_PROTECTED: Partial<Record<Status, string>> = {
 const byNumber = Effect.fn("rce.byNumber")(function* (input: string, o: DetailOptions): Effect.fn.Return<unknown, RceError, RceServices> {
   const nummer = monumentNumber(input);
   if (!nummer) return yield* inputError(`"${input}" is not a rijksmonumentnummer`, "Give digits only (518422), or use adres for an address.");
-  const facts = byMonument(yield* select(detailQuery([nummer]))).get(nummer);
+  const facts = byMonument(yield* select(detailQuery(nummer))).get(nummer);
   if (!facts) return { rijksmonument: false, melding: `The register has no monument with number ${nummer}: it is not a rijksmonument number.`, monumenten: [], bron: ATTRIBUTION };
   const m = detail(nummer, facts, o);
   const melding = NOT_PROTECTED[m.status];
@@ -71,8 +71,8 @@ function split(found: ReadonlyMap<string, Facts>, asked: AskedAddress): { here: 
 }
 
 /** The answer's flag and message for the monuments at an address. */
-function verdict(here: readonly [string, Facts][], besides: number): { rijksmonument: boolean; melding?: string } {
-  const statuses = here.map(([, f]) => statusOf((f.get("status") ?? []).flatMap((r) => (r.a ? [r.a] : []))));
+function verdict(here: readonly Facts[], besides: number): { rijksmonument: boolean; melding?: string } {
+  const statuses = here.map((f) => statusOf((f.get("status") ?? []).flatMap((r) => (r.a ? [r.a] : []))));
   if (statuses.includes("rijksmonument")) return { rijksmonument: true };
   const first = statuses[0];
   if (first) return { rijksmonument: false, melding: NOT_PROTECTED[first] ?? NOT_HERE };
@@ -83,17 +83,25 @@ function verdict(here: readonly [string, Facts][], besides: number): { rijksmonu
 const byAddress = Effect.fn("rce.byAddress")(function* (input: string, o: DetailOptions): Effect.fn.Return<unknown, RceError, RceServices> {
   const { doc, approx } = yield* findAddressDoc<AddressDoc>(PDOK_CALLER, input, "postcode,adresseerbaarobject_id", PLACE_HINT);
   const { query, asked } = keys(doc);
-  const numbers = (yield* select(addressQuery(query))).flatMap((r) => (r.nr && monumentNumber(r.nr) ? [r.nr] : []));
+  const at = byMonument(yield* select(addressQuery(query)).pipe(Effect.map((rows) => rows.filter((r) => r.nr && monumentNumber(r.nr)))));
+  const { here, beside } = split(at, asked);
+  const numbers = [...here, ...beside].slice(0, MAX_AT_ADDRESS).map(([n]) => n);
   const full = numbers.length === 1;
-  const rows = numbers.length ? yield* select(full ? detailQuery(numbers) : shortQuery(numbers)) : [];
-  const { here, beside } = split(byMonument(rows), asked);
+  const found = byMonument(numbers.length ? yield* select(full ? detailQuery(numbers[0] as string) : shortQuery(numbers)) : []);
+  /** A list row shows the address asked about, not another one of the monument. */
+  const row = ([n, matched]: [string, Facts]) => {
+    const [first] = addressesOf(matched);
+    return { ...listRow(n, found.get(n) ?? new Map()), ...(first ? { adres: addressLine(first) } : {}) };
+  };
+  const shown = new Set(numbers);
+  const show = <T>(list: [string, Facts][], as: (e: [string, Facts]) => T): T[] => list.filter(([n]) => shown.has(n)).map(as);
   return {
     adres: doc.weergavenaam,
     ...(approx ? { benadering: true } : {}),
-    ...verdict(here, beside.length),
-    monumenten: here.map(([n, f]) => (full ? detail(n, f, o) : listRow(n, f))),
-    ...(beside.length ? { ookOpDitHuisnummer: beside.map(([n, f]) => listRow(n, f)) } : {}),
-    ...(numbers.length >= MAX_AT_ADDRESS ? { onvolledig: `only the first ${MAX_AT_ADDRESS} monuments at this number` } : {}),
+    ...verdict(show(here, ([n]) => found.get(n) ?? new Map()), beside.length),
+    monumenten: show(here, (e) => (full ? detail(e[0], found.get(e[0]) ?? new Map(), o) : row(e))),
+    ...(beside.length ? { ookOpDitHuisnummer: show(beside, row) } : {}),
+    ...(at.size > MAX_AT_ADDRESS ? { onvolledig: `only ${MAX_AT_ADDRESS} of the ${at.size} monuments at this number` } : {}),
     bron: ATTRIBUTION,
   };
 });

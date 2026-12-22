@@ -8,8 +8,9 @@ import { km } from "../../lib/geo.ts";
 import { locate, type Loc } from "../shared/pdok.ts";
 import { ATTRIBUTION, PDOK_CALLER, select, totalOf, type RceError, type RceServices, type Row } from "./client.ts";
 import { hasFilter, resolveFilters, type Applied, type FilterInput } from "./filters.ts";
-import { boxQuery, MAX_IN_BOX, searchQuery, shortQuery } from "./queries.ts";
+import { boxQuery, searchQuery, shortQuery } from "./queries.ts";
 import { byMonument, listRow, pointOf, type ListRow } from "./shape.ts";
+import { monumentNumber } from "./sparql.ts";
 
 export interface SearchInput extends FilterInput {
   bij?: string;
@@ -34,6 +35,11 @@ function rowsOf(rows: readonly Row[], numbers: readonly string[]): ListRow[] {
   });
 }
 
+/** The list rows of these monuments, in this order. */
+const fetchRows = Effect.fn("rce.fetchRows")(function* (numbers: readonly string[]): Effect.fn.Return<ListRow[], RceError, RceServices> {
+  return numbers.length ? rowsOf(yield* select(shortQuery(numbers)), numbers) : [];
+});
+
 function answer(applied: Applied, totaal: number, rows: unknown[], extra: Record<string, unknown> = {}) {
   return {
     gefilterd: applied.gefilterd,
@@ -51,8 +57,8 @@ const listed = Effect.fn("rce.listed")(function* (applied: Applied, limit: numbe
   if (!hasFilter(applied.filters)) return yield* inputError("no filter given", FILTER_HINT);
   const rows = yield* select(searchQuery(applied.filters, limit));
   const totaal = yield* totalOf(rows, "a");
-  const numbers = [...byMonument(rows).keys()].sort((a, b) => Number(a) - Number(b));
-  return answer(applied, totaal, rowsOf(rows, numbers), architects(rows, "b"));
+  const numbers = rows.flatMap((r) => (r.k === "nr" && r.a && monumentNumber(r.a) ? [r.a] : [])).sort((a, b) => Number(a) - Number(b));
+  return answer(applied, totaal, yield* fetchRows(numbers), architects(rows, "b"));
 });
 
 const centre = Effect.fn("rce.centre")(function* (bij: string): Effect.fn.Return<Loc, RceError, RceServices> {
@@ -84,16 +90,14 @@ const near = Effect.fn("rce.near")(function* (applied: Applied, bij: string, inp
   const inBox = yield* select(boxQuery(applied.filters, box(at, input.straalM)));
   const all = within(inBox, at, input.straalM);
   const shown = new Map(all.slice(0, input.limit));
-  const rows = shown.size ? yield* select(shortQuery([...shown.keys()])) : [];
   const notities = [
     "Distances are to the monument's point; the few monuments without a point are not found by a radius.",
-    ...(inBox.length >= MAX_IN_BOX ? ["Too many monuments in this square: the total is a lower bound."] : []),
     ...applied.notities,
   ];
   return answer(
     { ...applied, gefilterd: { ...applied.gefilterd, straalM: input.straalM }, notities },
     all.length,
-    rowsOf(rows, [...shown.keys()]).map((r) => ({ afstandM: shown.get(r.nummer) as number, ...r })),
+    (yield* fetchRows([...shown.keys()])).map((r) => ({ afstandM: shown.get(r.nummer) as number, ...r })),
     { bij: { naam: at.naam, lat: at.lat, lon: at.lon, ...(at.benadering ? { benadering: true } : {}) } },
   );
 });

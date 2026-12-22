@@ -9,9 +9,14 @@ const CONCEPT = /^https:\/\/data\.cultureelerfgoed\.nl\/term\/id\/rn\/2\/([0-9a-
 const NUMBER_WORD = /^\s*(?:rijksmonument(?:nummer)?|monument(?:nummer)?|nummer|nr\.?|#)?\s*/i;
 const SPACE_OR_DOT = /[\s.]/g;
 const MONUMENT_NUMBER = /^[1-9]\d{0,6}$/;
-const WORD_BREAK = /[\s,;"]+/;
+/** A quoted phrase, or a word; a quote without its partner is skipped. */
+const TERM = /["“”„]([^"“”„]*)["“”„]|([^\s,;"“”„]+)/g;
+const SPACES = /\s+/g;
+const REGEX_SYNTAX = /[.*+?^${}()|[\]\\]/g;
+/** Words this short sit inside too many others ("art" in "kwart"): they must start a word. */
+const SHORT_WORD = 4;
 const HAS_LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
-const MAX_WORDS = 6;
+const MAX_TERMS = 6;
 
 /**
  * `s` as a SPARQL string literal, quotes included. Backslash and quote are escaped, so the value can never end the
@@ -34,7 +39,18 @@ export function conceptRef(iri: string): string | undefined {
   return id ? `rm:${id}` : undefined;
 }
 
-/** The words of a text search, lower case (queries compare with LCASE). */
-export function textWords(text: string): string[] {
-  return text.toLowerCase().split(WORD_BREAK).filter((w) => HAS_LETTER_OR_DIGIT.test(w)).slice(0, MAX_WORDS);
+/** The words and quoted phrases of a text search, lower case (queries compare with LCASE). */
+export function textTerms(text: string): string[] {
+  const out: string[] = [];
+  for (const [, phrase, word] of text.toLowerCase().matchAll(TERM)) {
+    const term = (phrase ?? word ?? "").replace(SPACES, " ").trim();
+    if (HAS_LETTER_OR_DIGIT.test(term)) out.push(term);
+  }
+  return out.slice(0, MAX_TERMS);
+}
+
+/** The test that `variable` holds `term`: anywhere for 5 characters and more (Dutch compounds), else at a word start. */
+export function textFilter(variable: string, term: string): string {
+  if ([...term].length > SHORT_WORD) return `CONTAINS(LCASE(${variable}), ${literal(term)})`;
+  return `REGEX(LCASE(${variable}), ${literal(`(^|[^\\p{L}\\p{N}])${term.replace(REGEX_SYNTAX, "\\$&")}`)})`;
 }
