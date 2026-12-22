@@ -36,7 +36,7 @@ describe("passthrough tools under their v4 keys", () => {
       GestartOp: "2026-12-01T00:00:00+01:00",
       ZaakActor: [{ ActorNaam: "A", ActorFractie: "SGP", Relatie: "Indiener" }],
       Document: [{ DocumentNummer: "2026D1", Soort: "Motie", Datum: "2026-12-01T00:00:00+01:00", Volgnummer: 3 }],
-      Besluit: [{ BesluitSoort: "Stemmen - aangenomen", BesluitTekst: "Aangenomen.", StemmingsSoort: "Hoofdelijk" }],
+      Besluit: [{ BesluitSoort: "Stemmen - aangenomen", BesluitTekst: "Aangenomen.", StemmingsSoort: "Hoofdelijk", Datum: null }],
       Activiteit: [{ Nummer: "2026A1", Soort: "Stemmingen", Datum: "2026-12-02T00:00:00+01:00", Status: "Uitgevoerd" }],
       GerelateerdNaar: [{ Nummer: "2026Z0", Soort: "Motie", Onderwerp: "O" }],
     });

@@ -183,7 +183,7 @@ describe("references", () => {
   });
   test("vote filter per reference kind", () => {
     expect(voteFilter("2026z26558")).toBe("Nummer eq '2026Z26558'");
-    expect(voteFilter("2026D61434")).toBe("Document/any(d: d/Nummer eq '2026D61434')");
+    expect(voteFilter("2026D61434")).toBe("Document/any(d: d/Verwijderd eq false and d/Nummer eq '2026D61434')");
     expect(voteFilter("37020-XIV nr 87")).toContain("d/Ondernummer eq 87");
     expect(voteFilter("37020-XIV nr 87")).toContain("k/Nummer eq 37020 and k/Toevoeging eq 'XIV'");
     // no toevoeging means "the dossier without one", not every 36600-* dossier
@@ -352,3 +352,29 @@ function setCentral(zip: Uint8Array, field: number, value: number): void {
 function setCentralUncompressedSize(zip: Uint8Array, size: number): void {
   setCentral(zip, 24, size);
 }
+
+describe("motieParts over visual lines (PDF text)", () => {
+  const PDF = `De Kamer,
+gehoord de beraadslaging,
+constaterende dat de richtlijnen verplichten tot bescherming, maar niet expliciet
+vragen om stikstofreductie, en dat de sector zelf
+vraagt om duidelijkheid;
+verzoekt de regering het natuurbeleid te herzien door per gebied
+uit te gaan van de staat van de natuur,
+en gaat over tot de orde van de dag.
+Van der Plas`;
+
+  test("a clause runs to the next opener or the closing formula; a wrapped line is no dictum", () => {
+    const m = motieParts(PDF, [], true);
+    expect(m?.constaterende).toEqual([
+      "constaterende dat de richtlijnen verplichten tot bescherming, maar niet expliciet vragen om stikstofreductie, en dat de sector zelf vraagt om duidelijkheid;",
+    ]);
+    expect(m?.dictum).toEqual(["verzoekt de regering het natuurbeleid te herzien door per gebied uit te gaan van de staat van de natuur,"]);
+  });
+
+  test("no closing formula: PDF text gives nothing, XML text one line per clause", () => {
+    const cut = PDF.slice(0, PDF.indexOf("en gaat over"));
+    expect(motieParts(cut, [], true)).toBeUndefined();
+    expect(motieParts("verzoekt de regering iets te doen.\nVan der Plas", [])?.dictum).toEqual(["verzoekt de regering iets te doen."]);
+  });
+});

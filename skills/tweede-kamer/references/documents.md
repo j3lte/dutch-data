@@ -60,6 +60,8 @@ only that activiteit (a plenary verslag covers the whole day). Its `verslag` fie
 `De Kamer, gehoord de beraadslaging,` → `constaterende …` → `overwegende …` → dictum (`verzoekt de
 regering …`, `spreekt uit …`, `roept … op`) → `en gaat over tot de orde van de dag.` → signatories.
 `tk_text` returns these as `motie.{constaterende, overwegende, dictum, indieners}`.
+A clause runs to the next opener or "en gaat over tot de orde van de dag"; for PDF text without that formula there is no
+`motie` (read `tekst`).
 Gewijzigde moties are separate documents (`Motie (gewijzigd/nader)`), linked via the same Zaak or
 `Zaak.VervangenDoor`.
 

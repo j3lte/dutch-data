@@ -2,7 +2,8 @@
  * Fractie names as people type them ("GL-PvdA", "Partij voor de Dieren", "cu") against the two name spaces of the
  * gegevensmagazijn: `Fractie.Afkorting` (tk_members filters on it) and `FractieNaam` on Stemming and ZaakActor (votes,
  * motions, ranking), where 6 of 44 names are no afkorting ("GroenLinks" for GL, "NSC", "Keijzer" for "Lid Keijzer").
- * An input that works today is never rewritten: the lookups run only after a call found nothing.
+ * An input that works today is never rewritten: the name lookups run only after a call found nothing (the Fractie rows
+ * alone are also read, cached, for the note of fractie-history.ts).
  */
 import { Effect } from "effect";
 import { inputError, type ToolInputError } from "../../core/errors.ts";
@@ -32,6 +33,15 @@ const ALIAS: ReadonlyMap<string, string> = new Map([
   ["glpvda", "GroenLinks-PvdA"],
   // "CU" is the common short form of ChristenUnie
   ["cu", "ChristenUnie"],
+]);
+
+/** The vote spellings (live 2026-12-22) that are neither the afkorting nor the NaamNL, or only the NaamNL: by afkorting. */
+export const VOTE_NAMES: ReadonlyMap<string, string> = new Map([
+  ["BRINK", "Brinkman"],
+  ["GL", "GroenLinks"],
+  ["Groep Keijzer", "Keijzer"],
+  ["Nieuw Sociaal Contract", "NSC"],
+  ["vKA", "Van Kooten-Arissen"],
 ]);
 
 const MAX_SUGGESTIONS = 3;
@@ -105,9 +115,14 @@ export function resolveFractie(input: string, entries: readonly FractieEntry[]):
 type Space = "afkorting" | "actor";
 
 /** Every Fractie row, inactive ones too: a fractie that split or merged is still named in old votes. */
-function fractieRows(): Tk<Fractie[]> {
+export function fractieRows(): Tk<Fractie[]> {
   return Effect.map(
-    list<Fractie>("Fractie", { $filter: ND, $select: "Id,Afkorting,NaamNL", $orderby: "Afkorting,Id" }, Number.POSITIVE_INFINITY, TTL.fractieNames),
+    list<Fractie>(
+      "Fractie",
+      { $filter: ND, $select: "Id,Afkorting,NaamNL,DatumActief,DatumInactief", $orderby: "Afkorting,Id" },
+      Number.POSITIVE_INFINITY,
+      TTL.fractieNames,
+    ),
     (r) => r.rows,
   );
 }
@@ -116,7 +131,8 @@ function fractieRows(): Tk<Fractie[]> {
 export function afkortingEntries(): Tk<FractieEntry[]> {
   return Effect.map(fractieRows(), (rows) => {
     const out: FractieEntry[] = [];
-    for (const f of rows) if (f.Afkorting) out.push({ name: f.Afkorting, keys: f.NaamNL ? [f.Afkorting, f.NaamNL] : [f.Afkorting] });
+    for (const f of rows)
+      if (f.Afkorting) out.push({ name: f.Afkorting, keys: [f.Afkorting, f.NaamNL, VOTE_NAMES.get(f.Afkorting)].filter((k): k is string => !!k) });
     return out;
   });
 }

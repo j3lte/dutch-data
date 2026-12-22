@@ -261,6 +261,18 @@ export const cases: LiveCase[] = [
     },
   },
   {
+    // a long dossier: newest first, the total and what is older, and offset reaching it
+    name: "dossier paging 21501-02",
+    async run() {
+      const first = obj(await callTool("tk_dossier", { dossier: "21501-02" }));
+      const next = obj(await callTool("tk_dossier", { dossier: "21501-02", offset: 100 }));
+      const total = Number(first.documentenTotaal);
+      assert(total > 2000 && first.documentenMeer === total - 100, `totaal/meer, got ${first.documentenTotaal}/${first.documentenMeer}`);
+      assert(next.documentenMeer === total - 200, `meer after offset 100, got ${next.documentenMeer}`);
+      assert(Number(arr(next.documenten)[0]?.nr) < Number(arr(first.documenten).at(-1)?.nr), "offset reaches older documents");
+    },
+  },
+  {
     // the begroting was aangenomen on 2024-12-12; a later "uitstellen" besluit must not be its outcome
     name: "dossier outcome 36600-XXIII",
     async run() {

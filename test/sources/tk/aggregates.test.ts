@@ -13,7 +13,7 @@ describe("aggregates", () => {
   test("tk_voting_behaviour twice makes its aggregate requests once", async () => {
     const calls = mock((url) => {
       if (entity(url) === "Stemming") return json({ value: [{ Soort: "Voor", n: 3 }] });
-      if (entity(url) === "Besluit") return json({ value: [] });
+      if (entity(url) === "Besluit" || entity(url) === "Fractie") return json({ value: [] });
       return undefined;
     });
     const first = await call("tk_voting_behaviour", { party: "PVV", ...PAST });
@@ -26,12 +26,12 @@ describe("aggregates", () => {
   test("tk_voting_behaviour with compareWith twice makes its counts and aggregates once", async () => {
     const calls = mock((url) => {
       if (entity(url) === "Stemming") return json(param(url, "$top") === "0" ? { "@odata.count": 4, value: [] } : { value: [{ Soort: "Voor", n: 3 }] });
-      if (entity(url) === "Besluit") return json({ value: [] });
+      if (entity(url) === "Besluit" || entity(url) === "Fractie") return json({ value: [] });
       return undefined;
     });
     const first = await call("tk_voting_behaviour", { party: "PVV", compareWith: "VVD", ...PAST });
     const n = calls.length;
-    expect(calls.filter((c) => param(new URL(c.url), "$top") === "0")).toHaveLength(2);
+    expect(calls.filter((c) => param(new URL(c.url), "$top") === "0")).toHaveLength(3);
     expect(await call("tk_voting_behaviour", { party: "PVV", compareWith: "VVD", ...PAST })).toEqual(first);
     expect(calls).toHaveLength(n);
   });
@@ -54,7 +54,7 @@ describe("aggregates", () => {
     expect(reads).toHaveLength(1);
     const expand = param(new URL(reads[0]?.url ?? ""), "$expand");
     expect(expand).toContain("Zaak(");
-    expect(expand).toContain("$select=Naam,FractieNaam,Soort)");
+    expect(expand).toContain("$select=Naam,FractieNaam,Soort,Vergissing)");
     expect(behaviour.hoofdelijk?.stemmingen).toBe(1);
     expect(dissenters.hoofdelijkeStemmingen).toBe(1);
     expect(dissenters.metAfwijkers).toBe(1);

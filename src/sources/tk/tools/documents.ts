@@ -9,14 +9,14 @@ import { actorLabel, finalBesluit, kamerstuk, outcome } from "../analysis.ts";
 import { documentText, fetchXmlText, kamerstukRef, resolveDocument, resourceUrl, type DocText } from "../documents.ts";
 import { NoPdfTextError, type PdfText } from "../../../core/pdf-text.ts";
 import { fileToText } from "../files.ts";
-import type { Document, Kamerstukdossier, Zaak } from "../model.ts";
-import { clean, count, dateRange, isGuid, list, listChunked, lower, ND, PAGE, SOURCE_ID, trim, truncatedNavs, TTL, votesTtl, type ListResult, type Tk, type TkError, type TkFn } from "../odata.ts";
+import type { Besluit, Document, Kamerstukdossier, Zaak } from "../model.ts";
+import { BESLUIT_ORDER, BESLUIT_ORDER_DESC, clean, count, dateRange, isGuid, list, listChunked, lower, ND, PAGE, SOURCE_ID, trim, truncatedNavs, TTL, votesTtl, type ListResult, type Tk, type TkError, type TkFn } from "../odata.ts";
 import { DOC_NR, ZAAK_NR } from "../numbers.ts";
 import { idIn, personIds } from "../persons.ts";
 import { addDays, day, dayAt } from "../../../lib/dates.ts";
 import { and, lit } from "../../../lib/odata.ts";
 import { DOCUMENT_REF, member, ONDERWERP, party, since, top, until } from "../schemas.ts";
-import { ANTWOORD, answerState, GROUP_BY, questionStats, type GroupBy } from "../question-stats.ts";
+import { ANTWOORD, answerState, INTREKKING, GROUP_BY, questionStats, type GroupBy } from "../question-stats.ts";
 import { publicationUrl, sruSearch } from "../sru.ts";
 import { toV4Keys, type RowShape } from "../v4-names.ts";
 import { motieParts } from "../xml.ts";
@@ -72,10 +72,17 @@ const DOCUMENT_SHAPE: RowShape = {
   navs: { DocumentActor: { entity: "DocumentActor" }, Kamerstukdossier: DOSSIER_NAV, Zaak: ZAAK_REF, BijlageDocument: DOCUMENT },
 };
 
+/** A zaak's besluiten with the day of their agendapunt, oldest first; one without a day comes last. */
+function datedBesluiten(rows: readonly Besluit[]): Record<string, unknown>[] {
+  return rows
+    .map(({ Agendapunt, ...b }) => ({ ...b, Datum: day(Agendapunt?.Activiteit?.Datum) }))
+    .sort((a, b) => (a.Datum ?? "9999").localeCompare(b.Datum ?? "9999"));
+}
+
 const caseTool = defineTool({
   name: "tk_case",
   title: "One zaak with everything around it",
-  description: "One zaak by number: soort, status, actors, dossier, documents, besluiten with outcomes, activiteiten. Per-fractie " + "vote: tk_vote.",
+  description: "One zaak by number: soort, status, actors, dossier, documents, dated besluiten with outcomes, activiteiten. Per-fractie " + "vote: tk_vote.",
   parameters: Schema.Struct({ zaak: str("Zaak number (2026Z26558) or GUID", { min: 1 }) }),
   readOnly: true,
   positional: ["zaak"],
@@ -91,14 +98,15 @@ const caseTool = defineTool({
         $expand:
           `ZaakActor($filter=${ND};$select=Naam,FractieNaam,Rol),Kamerstukdossier($filter=${ND};$select=Nummer,Toevoeging,Titel),` +
           `Document($filter=${ND};$orderby=Datum;$select=Nummer,Soort,Onderwerp,Datum,Ondernummer),` +
-          `Besluit($filter=${ND};$select=Soort,BesluitTekst,Tekst),` +
+          `Besluit($filter=${ND};$orderby=${BESLUIT_ORDER};$select=Soort,BesluitTekst,Tekst;$expand=Agendapunt($select=Id;$expand=Activiteit($select=Datum))),` +
           `Activiteit($filter=${ND};$orderby=Datum;$select=Nummer,Soort,Onderwerp,Datum,Status),` +
           `GerelateerdNaar($filter=${ND};$select=Nummer,Soort,Onderwerp),VervangenDoor($filter=${ND};$select=Nummer,Soort,Onderwerp)`,
       },
       1,
     );
     if (!rows[0]) return yield* inputError(`zaak ${zaak} not found`, "Find zaak numbers with tk_search or tk_motions.");
-    return { ...(toV4Keys(clean(rows[0]), CASE_SHAPE) as Record<string, unknown>), ...nestedNote(rows) };
+    const zaakRow = { ...rows[0], ...(rows[0].Besluit ? { Besluit: datedBesluiten(rows[0].Besluit as Besluit[]) } : {}) };
+    return { ...(toV4Keys(clean(zaakRow), CASE_SHAPE) as Record<string, unknown>), ...nestedNote(rows) };
   }),
 });
 
@@ -201,6 +209,7 @@ const documentTool = defineTool({
 });
 
 const MAX_DOSSIER_DOCS = 2000;
+const DOSSIER_DOCS = 100;
 /** Zaken counted per dossier: a bigger one (a begroting with thousands of moties) is cut, with a note. */
 const MAX_DOSSIER_ZAKEN = 2000;
 
@@ -247,24 +256,58 @@ function dossierZaakList(inDossier: string, soorten: string, max: number, orderb
       $select: "Nummer,Soort,Onderwerp,Datum,Afgedaan",
       $orderby: orderby,
       $expand:
-        `Besluit($filter=${ND} and startswith(Soort,'Stemmen');$orderby=Agendapunt/Activiteit/Datum desc;` +
+        `Besluit($filter=${ND} and startswith(Soort,'Stemmen');$orderby=${BESLUIT_ORDER_DESC};` +
         "$select=Soort;$expand=Agendapunt($select=Id;$expand=Activiteit($select=Datum)))",
     },
     max,
   );
 }
 
+/** A page of a dossier's documents, newest volgnummer first; documents without one come last, newest first. */
+function dossierDocs(inDossier: string, max: number, offset: number | undefined): Tk<ListResult<Document>> {
+  return list<Document>(
+    "Document",
+    {
+      $filter: and(ND, inDossier),
+      $orderby: "Ondernummer desc,Datum desc,Id",
+      $count: "true",
+      $skip: offset,
+      $select: "Nummer,Ondernummer,Soort,Onderwerp,Datum",
+    },
+    max,
+  );
+}
+
+/** Total, how many older ones are left, and the rows. */
+function documentPage(docs: ListResult<Document>, offset: number, all: boolean | undefined): Record<string, unknown> {
+  const total = docs.count ?? offset + docs.rows.length;
+  const meer = Math.max(0, total - offset - docs.rows.length);
+  return {
+    documentenTotaal: total,
+    documentenMeer: meer,
+    ...(all && meer ? { let_op: `all geeft max ${MAX_DOSSIER_DOCS} documenten: oudere met offset ${offset + docs.rows.length}` } : {}),
+    documenten: docs.rows.map((d) => ({
+      nr: d.Ondernummer ?? null,
+      soort: d.Soort ?? null,
+      onderwerp: trim(d.Onderwerp),
+      datum: day(d.Datum),
+      document: d.Nummer ?? null,
+    })),
+  };
+}
+
 const dossier = defineTool({
   name: "tk_dossier",
   title: "Kamerstukdossier overview",
-  description: "A kamerstukdossier: status, wetsvoorstellen with their deciding vote, moties and amendementen per outcome, documents " + "by volgnummer.",
+  description: "A kamerstukdossier: status, wetsvoorstellen with their deciding vote, moties and amendementen per outcome, documents " + "newest volgnummer first.",
   parameters: Schema.Struct({
     dossier: str('Dossier number[-toevoeging], e.g. "36600-VII"', { min: 1 }),
-    all: optBool(`All documents (max ${MAX_DOSSIER_DOCS})`),
+    all: optBool(`All documents (max ${MAX_DOSSIER_DOCS}) instead of the newest ${DOSSIER_DOCS}`),
+    offset: optInt("Skip this many newest documents, to reach older ones", { min: 0 }),
   }),
   readOnly: true,
   positional: ["dossier"],
-  handler: Effect.fn("tk.tk_dossier")(function* ({ dossier: ref, all }) {
+  handler: Effect.fn("tk.tk_dossier")(function* ({ dossier: ref, all, offset }) {
     const m = DOSSIER.exec(ref.trim());
     if (!m) return yield* inputError(`can't parse dossier "${ref}"`, 'Use the dossier number with optional toevoeging, e.g. "37097" or "36600-VII".');
     const nr = m[1];
@@ -276,11 +319,7 @@ const dossier = defineTool({
     const [ks, docs, wet, bew] = yield* Effect.all(
       [
         list<Kamerstukdossier>("Kamerstukdossier", { $filter: and(ND, kf("")), $select: "Nummer,Toevoeging,Titel,Afgesloten,AantalDocumenten,Kamer" }, 1),
-        list<Document>(
-          "Document",
-          { $filter: and(ND, inDossier), $orderby: "Ondernummer,Id", $select: "Nummer,Ondernummer,Soort,Onderwerp,Datum" },
-          all ? MAX_DOSSIER_DOCS : 500,
-        ),
+        dossierDocs(inDossier, all ? MAX_DOSSIER_DOCS : DOSSIER_DOCS, offset),
         // wetsvoorstellen and begrotingen: few, always all of them, in the server's order
         dossierZaakList(inDossier, "(Soort eq 'Wetgeving' or Soort eq 'Initiatiefwetgeving' or Soort eq 'Begroting')", Number.POSITIVE_INFINITY, "Nummer"),
         // moties and amendementen can run to thousands: the newest MAX_DOSSIER_ZAKEN, a stable cut
@@ -302,13 +341,7 @@ const dossier = defineTool({
               "Beperk met een toevoeging (bijv. 36600-VII) of zoek de moties met tk_motions.",
           }
         : {}),
-      documenten: docs.rows.map((d) => ({
-        nr: d.Ondernummer ?? null,
-        soort: d.Soort ?? null,
-        onderwerp: trim(d.Onderwerp),
-        datum: day(d.Datum),
-        document: d.Nummer ?? null,
-      })),
+      ...documentPage(docs, offset ?? 0, all),
     };
   }),
 });
@@ -321,15 +354,25 @@ interface QuestionFilter {
   until?: string;
 }
 
+/**
+ * One lambda for the indiener's person and fractie, so member and party must match the same indiener: with a lambda
+ * each, their `Verwijderd` clauses push a query with every filter over the server's 100-node $filter limit.
+ */
+function indienerClause(party: string | undefined, ids: readonly string[] | undefined): string | undefined {
+  if (!party && !ids) return undefined;
+  const who = and(ids && idIn("a/Persoon_Id", ids), party && `a/FractieNaam eq ${lit(party)}`);
+  return `ZaakActor/any(a: a/Verwijderd eq false and a/Rol eq 'Indiener' and ${who})`;
+}
+
 function questionClauses(o: QuestionFilter, ids: readonly string[] | undefined): (string | undefined | false)[] {
   const ANTW = `startswith(d/Soort,'${ANTWOORD}')`;
   return [
     ...dateRange("Datum", o.since, o.until),
-    o.open && `not Document/any(d: d/Verwijderd eq false and ${ANTW})`,
-    ids && `ZaakActor/any(a: a/Rol eq 'Indiener' and ${idIn("a/Persoon_Id", ids)})`,
-    o.party && `ZaakActor/any(a: a/Rol eq 'Indiener' and a/FractieNaam eq ${lit(o.party)})`,
+    // withdrawn questions are not open either: no answer will come
+    o.open && `not Document/any(d: d/Verwijderd eq false and (${ANTW} or d/Soort eq ${lit(INTREKKING)}))`,
+    indienerClause(o.party, ids),
     o.addressedTo &&
-      `ZaakActor/any(a: a/Rol eq 'Gericht aan' and (contains(tolower(a/Naam),${lower(o.addressedTo)}) or contains(tolower(a/Functie),${lower(o.addressedTo)})))`,
+      `ZaakActor/any(a: a/Verwijderd eq false and a/Rol eq 'Gericht aan' and (contains(tolower(a/Naam),${lower(o.addressedTo)}) or contains(tolower(a/Functie),${lower(o.addressedTo)})))`,
   ];
 }
 
@@ -412,7 +455,7 @@ const questions = defineTool({
   name: "tk_questions",
   title: "Schriftelijke vragen and answers",
   description:
-    "Schriftelijke vragen newest first, with gericht aan, beantwoord (date or false) and dagenOpen. groupBy: answer times per group " +
+    "Schriftelijke vragen newest first, with gericht aan, beantwoord (date, false or 'ingetrokken') and dagenOpen. groupBy: answer times per group " +
     "(default: last year). Who asks most: tk_ranking.",
   parameters: Schema.Struct({
     open: optBool("Only unanswered questions"),
@@ -455,7 +498,8 @@ const questions = defineTool({
 });
 
 function questionRow(z: Zaak, now: number): Record<string, unknown> {
-  const { antwoord, uitstel } = answerState(z.Document ?? []);
+  const { antwoord, uitstel, ingetrokken } = answerState(z.Document ?? []);
+  const unanswered = ingetrokken ? "ingetrokken" : false;
   const indiener: string[] = [];
   const aan: string[] = [];
   for (const a of z.ZaakActor ?? []) {
@@ -468,9 +512,9 @@ function questionRow(z: Zaak, now: number): Record<string, unknown> {
     onderwerp: trim(z.Onderwerp),
     indiener: indiener.join(", "),
     gerichtAan: aan.join(", "),
-    beantwoord: antwoord === undefined ? false : (antwoord ?? true),
+    beantwoord: antwoord === undefined ? unanswered : (antwoord ?? true),
     uitstelMededeling: uitstel,
-    dagenOpen: antwoord === undefined && z.Datum ? Math.floor((now - Date.parse(z.Datum)) / 864e5) : null,
+    dagenOpen: unanswered === false && antwoord === undefined && z.Datum ? Math.floor((now - Date.parse(z.Datum)) / 864e5) : null,
   };
 }
 
@@ -581,7 +625,7 @@ const readDocument = Effect.fn("tk.readDocument")(function* (q: string, max: num
     return yield* Effect.fail(err);
   }
   const t: DocText = r.success;
-  const motie = MOTIE.test(d.Soort ?? "") ? motieParts(t.text, t.ondertekenaars) : undefined;
+  const motie = MOTIE.test(d.Soort ?? "") ? motieParts(t.text, t.ondertekenaars ?? [], t.bron === "pdf") : undefined;
   return { ...meta, bron: t.bron, ...(motie ? { motie } : {}), ...extra, ...textWindow(t.text, max, offset) };
 });
 
