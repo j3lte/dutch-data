@@ -68,6 +68,12 @@ describe("ER and KC", () => {
     expect(out.gebied).toEqual({ type: "niet-ingezetenen", naam: "Niet-ingezetenen" });
   });
 
+  test("a body asked as gemeente is still an openbaar lichaam", async () => {
+    const bodies: Route = (url, c) => (url.pathname.endsWith("/gemeenten") ? csv() : byElection(url, c));
+    const out = await call(resultsTool, { verkiezing: "KC2023", gemeente: "Saba" }, bodies);
+    expect(out.gebied).toEqual({ type: "openbaar lichaam", naam: "Saba" });
+  });
+
   test("a trend needs the openbaar lichaam, and says which there are", async () => {
     const message = await fails(trendTool, { soort: "ER" });
     expect(message).toContain("openbaarLichaam");

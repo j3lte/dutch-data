@@ -186,7 +186,9 @@ const gemeenteResult = Effect.fn("kiesraad.gemeenteResult")(function* (area: Are
   const g = yield* findGemeente(area, input, root);
   const id = yield* gemeenteRegionId(area, g, root);
   const data = yield* fetchRegion(area.election, id, area.live);
-  const result = fromRegion(area.election, { type: "gemeente", naam: g.naam, ...(g.code === "" ? {} : { code: g.code }) }, data, false);
+  // the KC's "gemeenten" are the Caribbean bodies and the voters abroad
+  const type = area.election.soort === "KC" ? bodyType(g.naam) : "gemeente";
+  const result = fromRegion(area.election, { type, naam: g.naam, ...(g.code === "" ? {} : { code: g.code }) }, data, false);
   result.notes.push(...doubleNote(input, g.code, Number(area.election.datum.slice(0, 4))));
   return result;
 });
