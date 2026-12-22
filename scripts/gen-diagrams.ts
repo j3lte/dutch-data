@@ -79,6 +79,26 @@ function esc(s: string): string {
   return s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
+const NARROW = new Set("iljtfrI.,:;'|!()[]/ -");
+const WIDE = new Set("mwMW@%");
+
+/** Rough width of `s` in px: the font depends on the reader's system, so this is on the wide side of Helvetica. */
+function textWidth(s: string, size: number, mono: boolean): number {
+  let em = 0;
+  for (const ch of s) {
+    if (mono) em += 0.61;
+    else if (NARROW.has(ch)) em += 0.33;
+    else if (WIDE.has(ch)) em += 0.88;
+    else em += ch >= "A" && ch <= "Z" ? 0.72 : 0.57;
+  }
+  return em * size;
+}
+
+/** Fails the run when text does not fit: a list that grew (one more source) otherwise spills out of its box unseen. */
+function mustFit(what: string, needed: number, room: number): void {
+  if (needed > room) throw new Error(`diagram: "${what}" needs ${Math.ceil(needed)} px, its box has ${room}: make the box bigger or the text shorter`);
+}
+
 /** One drawing surface for one theme. Every method appends SVG and returns nothing. */
 class Canvas {
   private readonly parts: string[] = [];
@@ -113,6 +133,9 @@ class Canvas {
     );
     const lineH = 16;
     const block = 16 + lines.length * lineH;
+    mustFit(`${title} (height)`, block, h - 12);
+    mustFit(title, textWidth(title, 14, o.mono === true), w - 10);
+    for (const line of lines) mustFit(line, textWidth(line, 12, false), w - 10);
     const top = y + (h - block) / 2 + 13;
     const anchor = o.align === "start" ? "start" : "middle";
     const tx = o.align === "start" ? x + 14 : x + w / 2;
@@ -124,6 +147,23 @@ class Canvas {
       this.parts.push(
         `<text x="${tx}" y="${top + 4 + (i + 1) * lineH}" text-anchor="${anchor}" font-family="${SANS}" font-size="12" fill="${this.t.muted}">${esc(line)}</text>`,
       );
+    });
+  }
+
+  /** A box with a bold title and a list under it in columns, read top to bottom. The height follows the list. */
+  listBox(x: number, y: number, w: number, title: string, items: readonly string[], columns: number): void {
+    const rows = Math.ceil(items.length / columns);
+    const h = 52 + rows * 18;
+    mustFit(`${title} (height)`, y + h, this.h - 12);
+    this.parts.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="${this.t.fill}" stroke="${this.t.line}" stroke-width="1.5"/>`);
+    this.parts.push(
+      `<text x="${x + w / 2}" y="${y + 26}" text-anchor="middle" font-family="${SANS}" font-size="14" font-weight="600" fill="${this.t.text}">${esc(title)}</text>`,
+    );
+    const columnW = (w - 28) / columns;
+    items.forEach((item, i) => {
+      mustFit(item, textWidth(item, 12, false), columnW - 6);
+      const tx = x + 18 + Math.floor(i / rows) * columnW;
+      this.parts.push(`<text x="${tx}" y="${y + 50 + (i % rows) * 18}" font-family="${SANS}" font-size="12" fill="${this.t.muted}">${esc(item)}</text>`);
     });
   }
 
@@ -229,14 +269,14 @@ const PUBLIC_SOURCES = [
 
 const overview: Diagram = {
   name: "overview",
-  width: 1040,
-  height: 440,
+  width: 1200,
+  height: 380,
   title: "How dutch-data is used",
   desc: `Four kinds of clients reach the same tools: Claude Code through the plugin and other MCP clients over stdio, web clients over HTTP, and a person through the CLI. Every tool call goes through the cache to the official APIs of ${PUBLIC_SOURCES.length} Dutch public sources.`,
   draw(c) {
     c.heading(20, 28, "Who calls");
     c.box(20, 44, 230, 64, "Claude Code", ["plugin: skills + MCP server"]);
-    c.box(20, 128, 230, 64, "Desktop and CLI clients", ["Claude Desktop, Cursor, Codex, Gemini"]);
+    c.box(20, 128, 230, 64, "Desktop and CLI clients", ["Claude Desktop, Cursor,", "Codex, Gemini CLI"]);
     c.box(20, 212, 230, 64, "Web and remote clients", ["claude.ai, ChatGPT, xAI API"]);
     c.box(20, 296, 230, 64, "A terminal", ["you, or an agent's shell"]);
 
@@ -244,7 +284,7 @@ const overview: Diagram = {
     c.box(350, 86, 150, 106, "mcp", ["stdio server"], { mono: true });
     c.box(350, 212, 150, 64, "serve", ["HTTP server"], { mono: true });
     c.box(350, 296, 150, 48, "<source> <cmd>", [], { mono: true });
-    c.box(570, 86, 160, 106, "Tools", ["one definition each:", "input check, result format,", "deadline over MCP"], { kind: "accent" });
+    c.box(570, 86, 160, 106, "Tools", ["one definition each:", "input check, format,", "deadline over MCP"], { kind: "accent" });
     c.box(570, 252, 160, 92, "Cache", ["one SQLite file", "per source"]);
 
     c.arrow([[250, 76], [290, 76], [290, 118], [350, 118]]);
@@ -257,7 +297,7 @@ const overview: Diagram = {
     c.arrow([[650, 192], [650, 252]], { label: "read, store", at: [656, 226], anchor: "start" });
 
     c.heading(830, 28, "Official APIs");
-    c.box(830, 44, 190, 376, `${PUBLIC_SOURCES.length} public sources`, PUBLIC_SOURCES);
+    c.listBox(830, 44, 350, `${PUBLIC_SOURCES.length} public sources`, PUBLIC_SOURCES, 2);
     c.arrow([[730, 139], [830, 139]], { label: "HTTPS,", at: [780, 124] });
     c.label(780, 160, "read-only");
   },
@@ -356,9 +396,9 @@ const release: Diagram = {
     c.heading(250, 28, "release.yml on main");
     c.box(250, 44, 170, 64, "version", ["bumps version, changelog,", "rebuilds dist/"], { mono: true });
     c.box(250, 196, 130, 64, "pack", ["checks, tests, build,", "npm pack"], { mono: true });
-    c.box(430, 156, 130, 48, "smoke", ["Bun and Node matrix"], { mono: true });
+    c.box(430, 156, 130, 48, "smoke", ["Bun, Node matrix"], { mono: true });
     c.box(430, 228, 130, 48, "docker-smoke", ["image, /healthz"], { mono: true });
-    c.box(620, 196, 130, 64, "publish", ["npm, with provenance"], { mono: true, kind: "accent" });
+    c.box(620, 196, 130, 64, "publish", ["npm,", "with provenance"], { mono: true, kind: "accent" });
     c.box(850, 156, 170, 48, "github-release", ["tag, notes, skill zips"], { mono: true });
     c.box(850, 228, 170, 48, "docker", ["GHCR, amd64 + arm64"], { mono: true });
 
