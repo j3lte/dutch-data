@@ -55,4 +55,17 @@ describe("text search", () => {
   test("an empty word list finds nothing", () => {
     expect(findPassages("tekst", [], 10)).toEqual({ passages: [], more: false, scattered: false });
   });
+
+  test("ligatures match their letters, offsets stay in the original text", () => {
+    const text = `${"x ".repeat(300)}o\ufb03ci\u00eble \ufb01etsen en \ufb02at`;
+    for (const words of [["officiele"], ["fietsen"], ["flat"]]) {
+      const [p] = findPassages(text, words, 5).passages;
+      expect(p!.fragment).toContain("\ufb01etsen");
+      expect(p!.offset).toBeGreaterThan(300);
+      expect(p!.offset).toBeLessThan(text.length);
+    }
+    expect(queryWords("\ufb01etsen")).toEqual(["fietsen"]);
+    const early = `\ufb03 `.repeat(200) + "doel";
+    expect(findPassages(early, ["doel"], 5).passages[0]!.offset).toBe(early.indexOf("doel") - 200);
+  });
 });
