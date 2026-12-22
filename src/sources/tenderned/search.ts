@@ -40,20 +40,22 @@ const MOVED_NOTE = "sluitingsDatum is that of each publication: a later notice c
 
 /** What `open` counts, for search and count alike. */
 export function openNotes(open: boolean | undefined): string[] {
-  return open ? [OPEN_NOTE] : [];
+  return open ? [OPEN_NOTE, MOVED_NOTE] : [];
 }
 
 /** The rows of a terminated procedure: the termination itself, and others of its kenmerk on this page. */
 function terminatedNotes(rows: readonly Obj[]): string[] {
-  const ended = new Set(rows.filter((r) => r.isVroegtijdigeBeeindiging === true || (r.typePublicatie as Obj | undefined)?.code === "VBE").map((r) => r.kenmerk));
-  if (ended.size === 0) return [];
-  const ids = rows.filter((r) => ended.has(r.kenmerk)).map((r) => r.publicatieId);
+  const own = new Set(rows.filter((r) => r.isVroegtijdigeBeeindiging === true || (r.typePublicatie as Obj | undefined)?.code === "VBE"));
+  if (own.size === 0) return [];
+  const ended = new Set([...own].map((r) => r.kenmerk).filter((k) => k !== undefined && k !== null));
+  const ids = rows.filter((r) => own.has(r) || ended.has(r.kenmerk)).map((r) => r.publicatieId);
   return [`Terminated early, not open for bids: ${ids.join(", ")}.`];
 }
 
 function stateNotes(i: SearchInput, rows: readonly Obj[]): string[] {
   const tenders = codesOf(NOTICE_TYPES, i.publicatieType).includes("AAO");
-  return [...openNotes(i.open), ...terminatedNotes(rows), ...(tenders ? [MOVED_NOTE] : [])];
+  // a Set: open says MOVED_NOTE too
+  return [...new Set([...openNotes(i.open), ...terminatedNotes(rows), ...(tenders ? [MOVED_NOTE] : [])])];
 }
 
 interface Page {

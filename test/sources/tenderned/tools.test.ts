@@ -602,6 +602,35 @@ describe("the current state of a procedure", () => {
     expect((out.notes as string[])[0]).toContain("The procedure was terminated early: not open for bids.");
   });
 
+  const ENDED = "The procedure was terminated early: not open for bids.";
+  const self = (main: Obj, rel: Obj[], latest: Obj) =>
+    tnRoute({
+      "/publicaties/454829": () => json(main),
+      "/publicaties/455233": () => json(latest),
+      "/publicaties/454829/documenten": () => json(fixture("documenten-454829.json")),
+      "/publicaties/454829/gerelateerd": () => json(rel),
+      "/publicaties/454829/html": () => json({ html: fixtureText("notice-eforms.html") }),
+    });
+  const vbe = { ...AAO, aankondigingCode: { code: "VBE", omschrijving: "Vroegtijdige beëindiging" } };
+
+  test.each([
+    ["alone", vbe, [], AAO],
+    ["flagged, alone", { ...AAO, isVroegtijdigBeeindigd: true }, [], AAO],
+    ["with a later rectification without the flag", vbe, [row(455233, "2026-12-22T15:10:00")], newer("REC", "Rectificatie")],
+    ["with a later notice that cannot be read", vbe, [row(1, "2026-12-30T00:00:00")], AAO],
+  ])("a termination read itself is said to be one: %s", async (_, main, rel, latest) => {
+    const { out } = await call("tenderned_tender", { publicatieId: "454829" }, self(main, rel, latest));
+    const notes = (out.notes as string[]).join(" ");
+    expect(notes.split(ENDED)).toHaveLength(2);
+  });
+
+  test("a newer award: not open for bids, whatever closing date it states", async () => {
+    const { out } = await call("tenderned_tender", { publicatieId: "454829" }, routeFor(related, newer("AGO", "Aankondiging van een gegunde opdracht")));
+    const first = (out.notes as string[])[0] as string;
+    expect(first).toContain("The procedure was awarded: not open for bids.");
+    expect(first).not.toContain("replaces");
+  });
+
   test("older notices only: no extra request", async () => {
     const { out, queries } = await call("tenderned_tender", { publicatieId: "454829" }, routeFor([row(436615, "2026-08-20T04:00:00")], newer("REC", "Rectificatie")));
     expect(out.actueel).toBeUndefined();
@@ -632,6 +661,17 @@ describe("what search and count say about open and terminated", () => {
     expect(await notes("tenderned_count", { open: true })).toContain("counts publications, not tenders");
     expect(await notes("tenderned_search", {})).not.toContain("counts publications");
     expect(await notes("tenderned_search", {})).toContain("455199, 450000");
+  });
+
+  test("open: closing dates can have moved, said once", async () => {
+    for (const input of [{ open: true }, { open: true, publicatieType: ["AAO"] }]) expect((await notes("tenderned_search", input)).split("tenderned_tender shows the current")).toHaveLength(2);
+    expect(await notes("tenderned_count", { open: true })).toContain("tenderned_tender shows the current");
+  });
+
+  test("a row without a kenmerk does not mark the others without one", async () => {
+    const bare = [{ publicatieId: "1", typePublicatie: { code: "VBE" } }, { publicatieId: "2", typePublicatie: { code: "AAO" } }];
+    const { out } = await call("tenderned_search", {}, tnRoute({ "/publicaties": () => json({ content: bare, totalElements: 2 }) }));
+    expect(JSON.stringify(out.notes)).toContain("not open for bids: 1.");
   });
 
   test("an AAO filter: closing dates can have moved", async () => {

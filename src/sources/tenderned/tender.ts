@@ -93,24 +93,35 @@ interface Current {
   fout: string[];
 }
 
+const ENDED = "The procedure was terminated early: not open for bids.";
+const AWARDED = "The procedure was awarded: not open for bids.";
+
+function isTermination(d: Obj): boolean {
+  return d.isVroegtijdigBeeindigd === true || (d.aankondigingCode as Obj | undefined)?.code === "VBE";
+}
+
 /** What a newer notice changes for somebody who wants to bid. */
-function change(now: Obj, ended: boolean, before: unknown): string {
-  if (ended) return " The procedure was terminated early: not open for bids.";
+function change(now: Obj, latest: Obj, before: unknown): string {
+  if (latest.isGegund === true || now.typeCode === "AGO") return ` ${AWARDED}`;
   const date = now.sluitingsDatum;
   if (!date || date === before) return "";
   return before ? ` Its closing date ${date} replaces ${before}.` : ` Its closing date: ${date}.`;
 }
 
-/** The newest notice after this one, read so that a moved closing date or a termination is not missed. */
+/**
+ * The newest notice after this one, read so that a moved closing date, an award or a termination is not missed. A
+ * termination read itself stays one: a later rectification need not repeat it, and may not be readable.
+ */
 const current = Effect.fn("tenderned.current")(function* (main: Obj, related: readonly Obj[], closes: unknown): Effect.fn.Return<Current, never, Upstream | Cache> {
+  const own = isTermination(main) ? [ENDED] : [];
   const id = newerRelated(main, related);
-  if (id === undefined) return { fields: {}, notes: [], fout: [] };
+  if (id === undefined) return { fields: {}, notes: own, fout: [] };
   const read = yield* part(`nieuwste (${id})`, tnGet<Obj>(`/publicaties/${id}`, [], { ttlSeconds: PERSON_S, staleSeconds: PERSON_S }));
-  if (!read.ok) return { fields: {}, notes: [`${id} is a newer notice of this procedure, not read: check it with tenderned_tender.`], fout: [read.fout] };
+  if (!read.ok) return { fields: {}, notes: [...own, `${id} is a newer notice of this procedure, not read: check it with tenderned_tender.`], fout: [read.fout] };
   const now = currentState(read.value);
-  const ended = now.typeCode === "VBE" || read.value.isVroegtijdigBeeindigd === true;
   const what = `${id} (${now.type}, ${now.publicatieDatum}) is a newer notice of this procedure: see actueel.`;
-  return { fields: { actueel: now }, notes: [`${what}${change(now, ended, closes)}`], fout: [] };
+  const state = own.length || isTermination(read.value) ? ` ${ENDED}` : change(now, read.value, closes);
+  return { fields: { actueel: now }, notes: [`${what}${state}`], fout: [] };
 });
 
 export const tnTender = Effect.fn("tenderned.tender")(function* (input: TenderInput): Effect.fn.Return<unknown, TnError, Upstream | Cache> {

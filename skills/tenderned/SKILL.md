@@ -67,8 +67,8 @@ Dates are `YYYY`, `YYYY-MM` or `YYYY-MM-DD`, `tot` inclusive.
    names start with the words: one is picked, several are counted together (OR; Rijkswaterstaat is split in many units,
    all "Rijkswaterstaat …"); a note names them and says how many other buyers that merely mention the name were left out.
    None: refused with candidates ("Den Bosch" also matches museums and schools): pick one by exact name or id, or look
-   them up with `tenderned_buyers`. An exact name counts that body only: a note says when other units are named
-   after it ("Gemeente Amsterdam, …"); pass their ids (max 5 values) to include them, or say they are left out.
+   them up with `tenderned_buyers`. An exact name counts that body only: a note says when other buyers have a name that
+   starts with it ("Gemeente Amsterdam, …"); pass their ids (max 5 values) to include them, or say they are left out.
 2. Search with the filters you have. Newest first by default; `sortering` relevantie only together with `zoek`.
 3. Open tenders: `open` true (closing date in the future), usually with `publicatieType` AAO or a `cpv`. `totaal`
    then counts publications, not tenders, and includes rectifications and terminated procedures (a note names those
@@ -93,7 +93,8 @@ Dates are `YYYY`, `YYYY-MM` or `YYYY-MM-DD`, `tot` inclusive.
   `72000000` (IT services) covers `72200000` (software) and below. Give the most specific code that fits; several codes
   are OR'ed.
 - `regio` is the place of performance (NUTS province or code), not the buyer's seat. Utrecht (NL35, older NL31) and
-  Zuid-Holland (NL36, older NL33) were renumbered: the tools search both codes.
+  Zuid-Holland (NL36, older NL33) were renumbered, as were some sub-regions elsewhere (NL32A, NL415, …): the tools
+  search old and new codes.
 - `typeOpdracht` W werken, D diensten, L leveringen. `niveau` EU (European procedure) or NL (national).
 - Winners (winnaars) and amounts (bedragen) come only from eForms notices (2023 onwards). For older notices set
   `tekst` true and read the text; the result says which layout the notice has. Amounts are best-effort: say that they
