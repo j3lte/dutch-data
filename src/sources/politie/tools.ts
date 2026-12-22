@@ -106,7 +106,7 @@ const methodologyTool = defineTool({
 const findRegionTool = defineTool({
   name: "politie_find_region",
   title: "Find Politie region codes",
-  description: "Region codes by name, any level. For ambiguous names and wijk/buurt codes.",
+  description: "Region codes by name, any level, exact names first. For ambiguous names and wijk/buurt codes. More than `top` hits: `{totaal, let, regios}`.",
   parameters: Schema.Struct({
     query: str("Name or part, e.g. 'jordaan'.", { min: 1, trim: true }),
     level: optOneOf("Only this level.", LEVELS),

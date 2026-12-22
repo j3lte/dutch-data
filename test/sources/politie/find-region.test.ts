@@ -1,0 +1,57 @@
+/** politie_find_region: the best names first, a cut list is said, an outage is not an empty answer (review 2026-12-22). */
+import { describe, expect, test } from "bun:test";
+import { fakePolitie } from "../../fixtures/politie/fake.ts";
+import { json } from "../../support/effect.ts";
+import { call, outcome, useRoute, useSession } from "./harness.ts";
+
+type Hit = { code: string; naam: string; kind: string };
+useSession();
+
+/** The wijk/buurt search answers with these titles. */
+function wijken(titles: [string, string][]): void {
+  const f = fakePolitie();
+  useRoute((u) =>
+    u.pathname.includes("47022NED/WijkenEnBuurten") && u.searchParams.get("$filter")?.includes("substringof")
+      ? json({ value: titles.map(([Key, Title]) => ({ Key, Title, Municipality: "GM0344" })) })
+      : f(u),
+  );
+}
+
+const names = (hits: Hit[]): string[] => hits.map((h) => h.naam);
+
+describe("politie_find_region order", () => {
+  test("exact name, then gemeenten and larger regions, then names starting with it, then fragments", async () => {
+    wijken([
+      ["BU03440001", "Oud-Amersfoortkwartier"],
+      ["BU03440002", "Amersfoortseweg"],
+    ]);
+    const o = await call<Hit[]>("politie_find_region", { query: "Amers" });
+    expect(names(o)).toEqual(["Amersfoort", "Amersfoortseweg (GM0344)", "Oud-Amersfoortkwartier (GM0344)"]);
+  });
+
+  test("an exact wijk or woonplaats comes before a region that only contains the name", async () => {
+    const o = await call<Hit[]>("politie_find_region", { query: "Haren" });
+    expect(o[0]?.naam).toBe("Haren");
+  });
+
+  test("a cut list says how many there are", async () => {
+    wijken(Array.from({ length: 8 }, (_, i) => [`BU0344000${i}`, `Amersfoortlaan ${i}`]));
+    const o = await call<{ totaal: number; regios: Hit[]; let: string }>("politie_find_region", { query: "Amersfoort", top: 3 });
+    expect(o.totaal).toBe(9);
+    expect(o.regios.map((h) => h.code)[0]).toBe("GM0307");
+    expect(o.regios).toHaveLength(3);
+    expect(o.let).toContain("top");
+  });
+
+  test("an outage of the wijk/buurt search is a failure, not fewer hits", async () => {
+    const f = fakePolitie();
+    useRoute((u) => (u.pathname.includes("/WijkenEnBuurten") ? new Response("down", { status: 503 }) : f(u)));
+    const r = await outcome("politie_find_region", { query: "Amersfoort" });
+    expect(r.isError).toBe(true);
+  });
+
+  test("no wijk/buurt of that name is no error", async () => {
+    wijken([]);
+    expect(names(await call<Hit[]>("politie_find_region", { query: "Amersfoort" }))).toEqual(["Amersfoort"]);
+  });
+});

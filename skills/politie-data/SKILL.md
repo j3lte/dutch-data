@@ -126,6 +126,9 @@ Connect the server:
 
 ## Output
 
+`politie_find_region` lists exact names first, then gemeenten and larger regions. When more match than `top` it returns
+`{totaal, let, regios}` instead of a list.
+
 Data tools: `{tabel, bron, rijen: [{regio, code, soort, soortCode, periode, <measure>…}]}`. `politie_trend` returns
 `reeksen[].jaren`
 with `verschilPct`; with perMaand `reeksen[].maanden` = 12 rows `{maand, gemiddelde, perDag, index, indexPerDag,
