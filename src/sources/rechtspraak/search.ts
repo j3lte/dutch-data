@@ -201,6 +201,8 @@ export interface ScanResult {
   /** Offset for the next call, when more results exist. */
   volgende?: number;
   hits: Hit[];
+  /** Stopped at the deepest offset a split search reaches: more may match, and no offset leads there. */
+  diep?: true;
   /** With a text filter: the absolute offset of each hit (hits are scattered), to resume after a cut-off output. */
   posities?: number[];
 }
@@ -235,6 +237,21 @@ function scanPage(s: Scan, r: Page, skip: number, room: number, re: RegExp, limi
   return s.hits.length >= limit || r.hits.length < PAGE_MAX || s.from >= s.totaal;
 }
 
+/** A split search merges every part's pages from the start, so it reaches no further than this. */
+const DEEPEST = SCAN_MAX * PAGE_MAX;
+
+function depthOf(z: Zoek): number {
+  return parts(z).length > 1 ? DEEPEST : Number.POSITIVE_INFINITY;
+}
+
+/** Where the next call goes on: `volgende`, or `diep` when no call can. */
+function goOn(out: ScanResult, next: number, depth: number): ScanResult {
+  if (next >= out.totaal) return out;
+  if (next < depth) out.volgende = next;
+  else out.diep = true;
+  return out;
+}
+
 /**
  * Up to `limit` hits (≤ SCAN_MAX pages), optionally only those whose case number + summary match `re` (a phrase
  * alternation from phraseRegex, client-side: the service has no full-text search). With `re` the scan is sequential on purpose: it stops as soon as `limit`
@@ -244,22 +261,22 @@ export const searchMany = Effect.fn("rechtspraak.searchMany")(function* (z: Zoek
   const pages = Math.min(opt.pages ?? SCAN_MAX, SCAN_MAX);
   const start = opt.from ?? 0;
   const re = opt.re;
-  if (!re) return yield* listPages(z, limit, start, pages);
+  const depth = depthOf(z);
+  if (start >= depth) return yield* inputError(`offset too deep for this many courts (max ${DEEPEST} results)`, "Name fewer courts or narrow the date.");
+  if (!re) return yield* listPages(z, limit, start, pages, depth);
   const s: Scan = { from: start, totaal: Number.NaN, gescand: 0, hits: [], posities: [] };
-  const budget = pages * PAGE_MAX;
+  const budget = Math.min(pages * PAGE_MAX, depth - start);
   while (s.gescand < budget) {
     const { base, page } = yield* alignedPage(z, s.from);
     if (scanPage(s, page, s.from - base, budget - s.gescand, re, limit)) break;
   }
-  const out: ScanResult = { totaal: s.totaal, gescand: s.gescand, hits: s.hits, posities: s.posities };
-  if (s.from < s.totaal) out.volgende = s.from;
-  return out;
+  return goOn({ totaal: s.totaal, gescand: s.gescand, hits: s.hits, posities: s.posities }, s.from, depth);
 });
 
-const listPages = Effect.fn("rechtspraak.listPages")(function* (z: Zoek, limit: number, start: number, pages: number): Effect.fn.Return<ScanResult, SearchError, Upstream | Cache> {
+const listPages = Effect.fn("rechtspraak.listPages")(function* (z: Zoek, limit: number, start: number, pages: number, depth: number): Effect.fn.Return<ScanResult, SearchError, Upstream | Cache> {
   const first = yield* alignedPage(z, start);
   const totaal = first.page.totaal;
-  const end = Math.min(start + limit, totaal, start + pages * PAGE_MAX);
+  const end = Math.min(start + limit, totaal, start + pages * PAGE_MAX, depth);
   const hits = first.page.hits.slice(start - first.base, end - first.base);
   if (first.page.hits.length === PAGE_MAX && first.base + PAGE_MAX < end) {
     const bases: number[] = [];
@@ -271,7 +288,5 @@ const listPages = Effect.fn("rechtspraak.listPages")(function* (z: Zoek, limit: 
     });
   }
   const from = start + hits.length;
-  const out: ScanResult = { totaal, gescand: hits.length, hits };
-  if (from < totaal) out.volgende = from;
-  return out;
+  return goOn({ totaal, gescand: hits.length, hits }, from, depth);
 });
