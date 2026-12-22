@@ -98,7 +98,7 @@ const caseTool = defineTool({
         $expand:
           `ZaakActor($filter=${ND};$select=Naam,FractieNaam,Rol),Kamerstukdossier($filter=${ND};$select=Nummer,Toevoeging,Titel),` +
           `Document($filter=${ND};$orderby=Datum;$select=Nummer,Soort,Onderwerp,Datum,Ondernummer),` +
-          `Besluit($filter=${ND};$select=Soort,BesluitTekst,Tekst;$expand=Agendapunt($select=Id;$expand=Activiteit($select=Datum))),` +
+          `Besluit($filter=${ND};$orderby=Volgorde,Id;$select=Soort,BesluitTekst,Tekst;$expand=Agendapunt($select=Id;$expand=Activiteit($select=Datum))),` +
           `Activiteit($filter=${ND};$orderby=Datum;$select=Nummer,Soort,Onderwerp,Datum,Status),` +
           `GerelateerdNaar($filter=${ND};$select=Nummer,Soort,Onderwerp),VervangenDoor($filter=${ND};$select=Nummer,Soort,Onderwerp)`,
       },
@@ -256,7 +256,7 @@ function dossierZaakList(inDossier: string, soorten: string, max: number, orderb
       $select: "Nummer,Soort,Onderwerp,Datum,Afgedaan",
       $orderby: orderby,
       $expand:
-        `Besluit($filter=${ND} and startswith(Soort,'Stemmen');$orderby=Agendapunt/Activiteit/Datum desc;` +
+        `Besluit($filter=${ND} and startswith(Soort,'Stemmen');$orderby=Agendapunt/Activiteit/Datum desc,Volgorde desc,Id;` +
         "$select=Soort;$expand=Agendapunt($select=Id;$expand=Activiteit($select=Datum)))",
     },
     max,

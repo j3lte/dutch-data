@@ -54,7 +54,7 @@ const BUSY_MONTH_CHUNKS = { concurrency: 4, cache: true, halves: true } as const
 /** A zaak's vote besluiten in vote order (a zaak can be voted on, aangehouden, voted again). */
 function xStemmen(perPersoon = false): string {
   return (
-    `Besluit($filter=${ND} and startswith(Soort,'Stemmen');$orderby=${BESLUIT_DATUM};` +
+    `Besluit($filter=${ND} and startswith(Soort,'Stemmen');$orderby=${BESLUIT_DATUM},Volgorde,Id;` +
     `$select=Id,Soort,BesluitTekst,Tekst;$expand=${X_BESLUIT_DATUM},` +
     `Stemming($filter=${ND};$select=Soort,Naam,FractieNaam,FractieGrootte,Vergissing${perPersoon ? ",Persoon_Id" : ""}))`
   );
