@@ -1,0 +1,243 @@
+/**
+ * The fixed SPARQL templates. Values come in already checked: strings go through `literal`, concept ids are `rm:<uuid>`
+ * (`conceptRef`), numbers are numbers. Every query ends in a LIMIT.
+ *
+ * Choices checked against the data (2026-12-22):
+ * - gemeentenaam on the BasisregistratieRelatie is the current gemeente (never the one on the BRK relation, which has
+ *   old names, and never one graph only).
+ * - province: `heeftProvincie` on the same relation covers 63 131 of 63 132, the gemeente names only 62 793.
+ */
+import type { Provincie } from "../../lib/provinces.ts";
+import { literal } from "./sparql.ts";
+
+const PREFIXES = [
+  "PREFIX ceo:<https://linkeddata.cultureelerfgoed.nl/def/ceo#>",
+  "PREFIX rm:<https://data.cultureelerfgoed.nl/term/id/rn/2/>",
+  "PREFIX skos:<http://www.w3.org/2004/02/skos/core#>",
+  "PREFIX geo:<http://www.opengis.net/ont/geosparql#>",
+  "PREFIX geof:<http://www.opengis.net/def/function/geosparql/>",
+  "PREFIX xsd:<http://www.w3.org/2001/XMLSchema#>",
+].join(" ");
+
+export const STATUS = {
+  rijksmonument: "b2d9a59a-fe1e-4552-9a05-3c2acddff864",
+  geen: "3e79bb7c-b459-4998-a9ed-78d91d069227",
+  voorbeschermd: "2e93edd1-098f-4f31-ae7e-72cb77f4d2ca",
+} as const;
+
+export const AARD = {
+  gebouwd: "rm:fc966a68-8863-4970-a83e-110f96006c21",
+  archeologisch: "rm:b673c8c1-5d93-496d-8f9e-89133d579d77",
+} as const;
+export type Aard = keyof typeof AARD;
+
+/** The event "vervaardiging" (construction). */
+const BUILT = "rm:a88b115d-ad65-4403-99aa-31210af8bd6d";
+
+const PROVINCE_TERM: Partial<Record<Provincie, string>> = { Friesland: "Fryslan", Groningen: "Groningen_(provincie)", Utrecht: "Utrecht_(provincie)", Zeeland: "Zeeland_(provincie)" };
+
+export function provinceIri(p: Provincie): string {
+  return `http://standaarden.overheid.nl/owms/terms/${PROVINCE_TERM[p] ?? p}`;
+}
+
+export const REL = "ceo:heeftBasisregistratieRelatie";
+const BAG = `${REL}/ceo:heeftBAGRelatie`;
+const FUNCTION = "ceo:heeftOorspronkelijkeFunctie/ceo:heeftFunctieNaam";
+
+export interface Filters {
+  gemeenten?: readonly string[];
+  woonplaatsen?: readonly string[];
+  provincie?: Provincie;
+  /** Concept refs. */
+  functies?: readonly string[];
+  words?: readonly string[];
+  architect?: readonly string[];
+  jaarVan?: number;
+  jaarTot?: number;
+  aard?: Aard;
+}
+
+function values(variable: string, terms: readonly string[]): string {
+  return `VALUES ${variable} { ${terms.join(" ")} }`;
+}
+
+function contains(variable: string, word: string): string {
+  return `CONTAINS(LCASE(${variable}), ${literal(word)})`;
+}
+
+function textClause(word: string, i: number): string {
+  return `FILTER EXISTS { ?s ceo:heeftOmschrijving/ceo:omschrijving|ceo:heeftNaam/ceo:naam ?t${i} . FILTER(${contains(`?t${i}`, word)}) }`;
+}
+
+/** Actor and role come as a concept or as text: the text is read. */
+function architectClause(words: readonly string[]): string {
+  const all = words.map((w) => contains("?actor", w)).join(" && ");
+  return `?s ceo:heeftGebeurtenis/ceo:heeftActorEnRol ?act . ?act ceo:heeftActor ?actor ; ceo:heeftRol ?rol . FILTER(isLiteral(?actor) && ${all} && isLiteral(?rol) && ${contains("?rol", "architect")})`;
+}
+
+function yearClause(from: number | undefined, to: number | undefined): string {
+  const tests = [...(from === undefined ? [] : [`YEAR(?begin) >= ${from}`]), ...(to === undefined ? [] : [`YEAR(?begin) <= ${to}`])];
+  return `?s ceo:heeftGebeurtenis ?built . ?built ceo:heeftGebeurtenisNaam ${BUILT} ; ceo:heeftDatering/ceo:heeftBeginDatering/ceo:datum ?begin . FILTER(${tests.join(" && ")})`;
+}
+
+/** The graph pattern of the protected monuments that pass the filters; ?s is the monument. */
+export function where(f: Filters): string {
+  const out = [`?s ceo:heeftJuridischeStatus rm:${STATUS.rijksmonument} .`];
+  if (f.gemeenten) out.push(`${values("?gm", f.gemeenten.map(literal))} ?s ${REL}/ceo:gemeentenaam ?gm .`);
+  if (f.woonplaatsen) out.push(`${values("?wp", f.woonplaatsen.map(literal))} ?s ${BAG}/ceo:woonplaatsnaam ?wp .`);
+  if (f.provincie) out.push(`?s ${REL}/ceo:heeftProvincie <${provinceIri(f.provincie)}> .`);
+  if (f.functies) out.push(`${values("?fn", f.functies)} ?s ${FUNCTION} ?fn .`);
+  if (f.aard) out.push(`?s ceo:heeftMonumentAard ${AARD[f.aard]} .`);
+  if (f.architect?.length) out.push(architectClause(f.architect));
+  if (f.jaarVan !== undefined || f.jaarTot !== undefined) out.push(yearClause(f.jaarVan, f.jaarTot));
+  out.push(...(f.words ?? []).map(textClause));
+  return out.join(" ");
+}
+
+export const LISTS = {
+  gemeenten: `${PREFIXES} SELECT DISTINCT ?a WHERE { ?s ceo:heeftJuridischeStatus rm:${STATUS.rijksmonument} ; ${REL}/ceo:gemeentenaam ?a } LIMIT 2000`,
+  woonplaatsen: `${PREFIXES} SELECT DISTINCT ?a WHERE { ?s ceo:heeftJuridischeStatus rm:${STATUS.rijksmonument} ; ${BAG}/ceo:woonplaatsnaam ?a } LIMIT 10000`,
+  functies:
+    `${PREFIXES} SELECT DISTINCT ?c (STR(?l) AS ?label) ?b WHERE { { SELECT DISTINCT ?used WHERE { ?s ${FUNCTION} ?used } } ` +
+    "?used skos:broader* ?c . ?c skos:prefLabel ?l OPTIONAL { ?c skos:broader ?b } } LIMIT 10000",
+};
+
+/** Columns every row query returns: the monument, the kind of fact, up to seven values. */
+const COLUMNS = "?nr ?k ?a ?b ?c ?d ?e ?f ?g";
+
+/** One `?k` branch: a pattern binding ?a…?g for the monument ?s. */
+function fact(k: string, pattern: string): string {
+  return `{ ${pattern} BIND("${k}" AS ?k) }`;
+}
+
+const ADDRESS_FACT = fact(
+  "adres",
+  `?s ${BAG} ?x . OPTIONAL { ?x ceo:openbareRuimte ?a } OPTIONAL { ?x ceo:huisnummer ?b } OPTIONAL { ?x ceo:postcode ?c } OPTIONAL { ?x ceo:woonplaatsnaam ?d } ` +
+    "OPTIONAL { ?x ceo:huisletter ?e } OPTIONAL { ?x ceo:huisnummerToevoeging ?f } OPTIONAL { ?x ceo:verblijfsobjectIdentificatie ?g }",
+);
+
+/** What a list row and a short answer need. */
+const SHORT_FACTS = [
+  fact("status", "?s ceo:heeftJuridischeStatus ?a ."),
+  fact("naam", "?s ceo:heeftNaam/ceo:naam ?a ."),
+  ADDRESS_FACT,
+  fact("gemeente", `?s ${REL}/ceo:gemeentenaam ?a .`),
+  fact("functie", `?s ${FUNCTION}/skos:prefLabel ?l . BIND(STR(?l) AS ?a)`),
+  fact("punt", '?s ceo:heeftGeometrie/geo:asWKT ?w . FILTER(STRSTARTS(STR(?w), "POINT")) BIND(STR(?w) AS ?a)'),
+];
+
+const BEGIN = fact("begin", "?s ceo:heeftOmschrijving/ceo:omschrijving ?t . BIND(SUBSTR(?t, 1, 200) AS ?a)");
+
+const COMPLEX =
+  "?cx ceo:heeftRijksmonument ?s ; ceo:complexnummer ?a . OPTIONAL { ?cx ceo:heeftNaam/ceo:naam ?b } " +
+  "OPTIONAL { ?cx ceo:heeftRijksmonument ?part . FILTER(?part != ?s) ?part ceo:rijksmonumentnummer ?c ; ceo:heeftJuridischeStatus ?e . OPTIONAL { ?part ceo:heeftNaam/ceo:naam ?d } }";
+
+/** Everything about one monument. */
+const DETAIL_FACTS = [
+  ...SHORT_FACTS,
+  BEGIN,
+  fact("omschrijving", "?s ceo:heeftOmschrijving/ceo:omschrijving ?a ."),
+  fact("provincie", `?s ${REL}/ceo:heeftProvincie ?a .`),
+  fact("huidig", "?s ceo:heeftHuidigeFunctie/ceo:heeftFunctieNaam/skos:prefLabel ?l . BIND(STR(?l) AS ?a)"),
+  fact("aard", "?s ceo:heeftMonumentAard/skos:prefLabel ?l . BIND(STR(?l) AS ?a)"),
+  fact("stijl", "?s ceo:heeftStijlEnCultuur/ceo:heeftStijlEnCultuurNaam/skos:prefLabel ?l . BIND(STR(?l) AS ?a)"),
+  fact("ingeschreven", "?s ceo:datumInschrijvingInMonumentenregister ?a ."),
+  fact(
+    "periode",
+    "?s ceo:heeftGebeurtenis ?ev . OPTIONAL { ?ev ceo:heeftGebeurtenisNaam/skos:prefLabel ?n . FILTER(LANG(?n) != \"en\") BIND(STR(?n) AS ?a) } " +
+      "OPTIONAL { ?ev ceo:heeftDatering/ceo:heeftBeginDatering/ceo:datum ?b } OPTIONAL { ?ev ceo:heeftDatering/ceo:heeftEindDatering/ceo:datum ?c } " +
+      "OPTIONAL { ?ev ceo:heeftActorEnRol ?ar . OPTIONAL { ?ar ceo:heeftActor ?d . FILTER(isLiteral(?d)) } OPTIONAL { ?ar ceo:heeftRol ?e . FILTER(isLiteral(?e)) } }",
+  ),
+  fact("complex", COMPLEX),
+];
+
+/** Rows about the monuments that the subquery `subjects` (binding ?s ?nr) selects. */
+function facts(subjects: string, branches: readonly string[]): string {
+  return `{ ${subjects} } { ${branches.join(" UNION ")} }`;
+}
+
+function byNumbers(numbers: readonly string[]): string {
+  return `SELECT DISTINCT ?s ?nr WHERE { ${values("?nr", numbers.map(literal))} ?s ceo:rijksmonumentnummer ?nr } LIMIT ${numbers.length * 2}`;
+}
+
+export function detailQuery(numbers: readonly string[]): string {
+  return `${PREFIXES} SELECT DISTINCT ${COLUMNS} WHERE { ${facts(byNumbers(numbers), DETAIL_FACTS)} } LIMIT 3000`;
+}
+
+export function shortQuery(numbers: readonly string[]): string {
+  return `${PREFIXES} SELECT DISTINCT ${COLUMNS} WHERE { ${facts(byNumbers(numbers), [...SHORT_FACTS, BEGIN])} } LIMIT 10000`;
+}
+
+export interface AddressKeys {
+  postcode?: string;
+  /** Digits only. */
+  huisnummer: string;
+  straat?: string;
+  woonplaats?: string;
+  vbo?: string;
+}
+
+export const MAX_AT_ADDRESS = 20;
+
+/** The numbers of the monuments (any status) at an address: by postcode, by street and place, or by BAG object. */
+export function addressQuery(a: AddressKeys): string {
+  // the register's huisnummer may carry the letter and toevoeging ("2 A"); the number is digits only, so safe in a regex
+  const number = `?x ceo:huisnummer ?h . FILTER(REGEX(?h, "^${Number(a.huisnummer)}([^0-9]|$)"))`;
+  const ways = [
+    ...(a.postcode ? [`{ ?x ceo:postcode ${literal(a.postcode)} . ${number} }`] : []),
+    ...(a.straat && a.woonplaats ? [`{ ?x ceo:openbareRuimte ${literal(a.straat)} ; ceo:woonplaatsnaam ${literal(a.woonplaats)} . ${number} }`] : []),
+    ...(a.vbo ? [`{ ?x ceo:verblijfsobjectIdentificatie ${literal(a.vbo)} }`] : []),
+  ];
+  return `${PREFIXES} SELECT DISTINCT ?nr WHERE { ${ways.join(" UNION ")} ?r ceo:heeftBAGRelatie ?x . ?s ${REL} ?r ; ceo:rijksmonumentnummer ?nr } LIMIT ${MAX_AT_ADDRESS}`;
+}
+
+/** The architects whose name matched, with their number of monuments: several people can share a surname. */
+function architectsBranch(f: Filters, count: string): string {
+  if (!f.architect?.length) return "";
+  return ` UNION { SELECT ("architect" AS ?k) (?actor AS ?a) (COUNT(DISTINCT ?s) AS ${count}) WHERE { ${where(f)} } GROUP BY ?actor ORDER BY DESC(${count}) LIMIT 8 }`;
+}
+
+function totalBranch(f: Filters): string {
+  return `{ SELECT ("totaal" AS ?k) (COUNT(DISTINCT ?s) AS ?a) WHERE { ${where(f)} } }`;
+}
+
+/** The total and the first `limit` monuments by register number, in one request. */
+export function searchQuery(f: Filters, limit: number): string {
+  const page = `SELECT DISTINCT ?s ?nr WHERE { ${where(f)} ?s ceo:rijksmonumentnummer ?nr } ORDER BY xsd:integer(?nr) LIMIT ${limit}`;
+  return `${PREFIXES} SELECT DISTINCT ${COLUMNS} WHERE { ${totalBranch(f)}${architectsBranch(f, "?b")} UNION { ${facts(page, [...SHORT_FACTS, BEGIN])} } } LIMIT 10000`;
+}
+
+export const MAX_IN_BOX = 20_000;
+
+/** One point per monument inside the box `[minLon, minLat, maxLon, maxLat]`; the caller measures the distance. */
+export function boxQuery(f: Filters, [w, s, e, n]: readonly [number, number, number, number]): string {
+  const corners = [[w, s], [e, s], [e, n], [w, n], [w, s]].map(([x = 0, y = 0]) => `${x.toFixed(6)} ${y.toFixed(6)}`);
+  const box = `"POLYGON((${corners.join(",")}))"^^geo:wktLiteral`;
+  return (
+    `${PREFIXES} SELECT ?nr (SAMPLE(STR(?pt)) AS ?a) WHERE { ${where(f)} ?s ceo:rijksmonumentnummer ?nr ; ceo:heeftGeometrie/geo:asWKT ?pt . ` +
+    `FILTER(STRSTARTS(STR(?pt), "POINT")) FILTER(geof:sfWithin(?pt, ${box})) } GROUP BY ?nr LIMIT ${MAX_IN_BOX}`
+  );
+}
+
+export type Per = "gemeente" | "provincie" | "functie" | "aard";
+
+/** What binds the group value ?a, inside an OPTIONAL: a monument without one forms the group without ?a. */
+const GROUPS: Record<Per, string> = {
+  gemeente: `?s ${REL}/ceo:gemeentenaam ?a .`,
+  provincie: `?s ${REL}/ceo:heeftProvincie ?a .`,
+  // one group per name: "Boerderij (M)" and "Boerderij(M)" are two concepts for one function
+  functie: `?s ${FUNCTION} ?fn . ?fn skos:prefLabel ?l . BIND(REPLACE(STR(?l), "\\\\s*\\\\([^)]*\\\\)\\\\s*$", "") AS ?a)`,
+  aard: "?s ceo:heeftMonumentAard/skos:prefLabel ?l . BIND(STR(?l) AS ?a)",
+};
+
+/** Groups with their counts, the total, and how many monuments have no gemeente: one request. */
+export function countQuery(f: Filters, per: Per): string {
+  const w = where(f);
+  return (
+    `${PREFIXES} SELECT ?k ?a ?n WHERE { ` +
+    `{ SELECT ("rij" AS ?k) ?a (COUNT(DISTINCT ?s) AS ?n) WHERE { ${w} OPTIONAL { ${GROUPS[per]} } } GROUP BY ?a } ` +
+    `UNION { SELECT ("totaal" AS ?k) (COUNT(DISTINCT ?s) AS ?n) WHERE { ${w} } } ` +
+    `UNION { SELECT ("zonderGemeente" AS ?k) (COUNT(DISTINCT ?s) AS ?n) WHERE { ${w} FILTER NOT EXISTS { ?s ${REL}/ceo:gemeentenaam ?any } } }` +
+    `${architectsBranch(f, "?n")} } LIMIT 3000`
+  );
+}
