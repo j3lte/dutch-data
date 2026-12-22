@@ -1,7 +1,8 @@
 /**
  * Exam candidates and passes per school location, profile and sex: the one file download of this source
  * (duo.nl "examenkandidaten en geslaagden", five school years), fetched only for an exam question and kept 7 days as
- * shaped rows. Rates are computed from candidates and passes, never from the file's percentages.
+ * shaped rows. Rates are computed from candidates and passes; the file's percentage of a cell only narrows what its
+ * hidden counts can be (percentages are never averaged).
  */
 import { Clock, Effect } from "effect";
 import type { Scope } from "effect";
@@ -11,13 +12,15 @@ import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
 import { splitCsvLine } from "../../lib/csv.ts";
 import { dayAt } from "../../lib/dates.ts";
 import { officialProvince, type Provincie } from "../../lib/provinces.ts";
-import { addExam, cell, emptyExam, lowestRate, passRate, show, SMALL_NOTE, type Exam } from "./cells.ts";
+import { addExam, cell, emptyExam, passRate, rateBounds, show, SMALL_NOTE, type Exam } from "./cells.ts";
 import { changed, SOURCE, text, THROTTLE, unknown, type DuoError, type DuoServices } from "./client.ts";
-import { placeKey, resolveGemeente } from "./places.ts";
-import { loadSchools, nameTest } from "./schools.ts";
+import { placeKey, provinces, resolveGemeente } from "./places.ts";
+import { nameTest } from "./schools.ts";
 
 export const EXAM_TTL = 7 * 86_400;
-export const EXAM_PAGE = "https://duo.nl/open_onderwijsdata/voortgezet-onderwijs/aantal-leerlingen/examenkandidaten-en-geslaagden.jsp";
+export const EXAM_PAGE = "https://duo.nl/open_onderwijsdata/voortgezet-onderwijs/examens/examens-vmbo-havo-vwo.jsp";
+/** Where DUO sends a request for a file it does not have (2026-12-22). */
+const MISSING_PATH = "/system/error/404";
 const EXAM_FILES = "https://duo.nl/open_onderwijsdata/images/examenkandidaten-en-geslaagden-";
 export const MAX_EXAM_BYTES = 16 * 1024 * 1024;
 export const DEFAULT_MIN_CANDIDATES = 20;
@@ -27,14 +30,20 @@ export type Sex = (typeof SEXES)[number];
 export const EXAM_GROUPS = ["school", "gemeente", "provincie", "onderwijstype", "profiel", "jaar"] as const;
 export type ExamGroup = (typeof EXAM_GROUPS)[number];
 
+export interface ExamCell {
+  kandidaten: number | "<5";
+  geslaagd: number | "<5";
+  percentage: number | null;
+}
+
 export interface ExamRow {
   brin: string;
   naam: string;
   gemeente: string;
   type: string;
   profiel: string;
-  /** Per school year: candidates and passes for totaal, man and vrouw (in SEXES order). */
-  jaren: (number | "<5")[][];
+  /** Per school year: candidates, passes and percentage (null when empty) for totaal, man and vrouw (in SEXES order). */
+  jaren: ExamCell[][];
 }
 
 export interface ExamData {
@@ -45,7 +54,7 @@ export interface ExamData {
 
 const YEAR_COLUMN = /^EXAMENKANDIDATEN SCHOOLJAAR (\d{4})-\d{4} - TOTAAL$/;
 
-/** Where each year's six numbers are, by header name. */
+/** Where each year's nine numbers are, by header name. */
 function columns(header: readonly string[]): { years: number[]; at: number[][] } {
   const index = new Map(header.map((h, i) => [h, i]));
   const years = header.flatMap((h) => {
@@ -54,12 +63,18 @@ function columns(header: readonly string[]): { years: number[]; at: number[][] }
   });
   years.sort((a, b) => a - b);
   const at = years.map((y) =>
-    SEXES.flatMap((s) => ["EXAMENKANDIDATEN", "GESLAAGDEN"].map((c) => index.get(`${c} SCHOOLJAAR ${y}-${y + 1} - ${s.toUpperCase()}`) ?? -1)),
+    SEXES.flatMap((s) => ["EXAMENKANDIDATEN", "GESLAAGDEN", "SLAAGPERC"].map((c) => index.get(`${c} SCHOOLJAAR ${y}-${y + 1} - ${s.toUpperCase()}`) ?? -1)),
   );
   return { years, at };
 }
 
 const NEEDED = ["VESTIGINGSCODE", "INSTELLINGSNAAM VESTIGING", "GEMEENTENAAM", "ONDERWIJSTYPE VO", "OPLEIDINGSNAAM"];
+
+/** The three columns of one sex and year. */
+function examCell(c: readonly string[], cols: readonly number[], from: number): ExamCell {
+  const percentage = text(c[cols[from + 2] as number]);
+  return { kandidaten: cell(c[cols[from] as number]), geslaagd: cell(c[cols[from + 1] as number]), percentage: percentage === "" ? null : Number(percentage) };
+}
 
 /** The exam CSV as rows; undefined when it is not that file. */
 export function parseExams(csv: string): ExamData | undefined {
@@ -79,31 +94,37 @@ export function parseExams(csv: string): ExamData | undefined {
       gemeente: text(c[gemeente]),
       type: text(c[type]),
       profiel: text(c[profiel]),
-      jaren: at.map((cols) => cols.map((k) => cell(c[k]))),
+      jaren: at.map((cols) => SEXES.map((_, i) => examCell(c, cols, i * 3))),
     });
   }
   return { years, rows };
 }
 
-function fileSpec(endYear: number): RequestSpec {
+function fileSpec(endYear: number, missing: () => void): RequestSpec {
   return {
     source: SOURCE,
     url: `${EXAM_FILES}${endYear - 5}-${endYear}.csv`,
     throttle: THROTTLE,
-    allowRedirect: (u) => u.hostname === "duo.nl",
-    allowStatus: [404],
+    // the redirect to the error page is how a missing file looks: note it and do not follow
+    allowRedirect: (u) => {
+      const gone = u.hostname === "duo.nl" && u.pathname.includes(MISSING_PATH);
+      if (gone) missing();
+      return !gone && u.hostname === "duo.nl" && u.pathname.endsWith(".csv");
+    },
     maxBytes: MAX_EXAM_BYTES,
     timeoutMs: 60_000,
   };
 }
 
-/** One five-year window; undefined when DUO has no such file (it answers 200 with an HTML error page). */
+/** One five-year window; undefined only when DUO says it has no such file. Anything else that is not the file fails. */
 const fetchWindow = Effect.fn("duo.examWindow")(function* (endYear: number): Effect.fn.Return<ExamData | undefined, DuoError, Upstream | Scope.Scope> {
   const up = yield* Upstream;
-  const spec = fileSpec(endYear);
-  const res = yield* up.request(spec);
-  if (res.status === 404 || (res.headers["content-type"] ?? "").includes("html")) return undefined;
-  return parseExams(yield* up.read(res, spec));
+  let missing = false;
+  const spec = fileSpec(endYear, () => (missing = true));
+  const file = Effect.flatMap(up.request(spec), (res) => up.read(res, spec));
+  const csv = yield* file.pipe(Effect.catchTag("UpstreamError", (e) => (missing ? Effect.succeed(undefined) : Effect.fail(e))));
+  if (csv === undefined) return undefined;
+  return parseExams(csv) ?? (yield* Effect.fail(changed(`the exam file of ${endYear} is not the CSV it was; see ${EXAM_PAGE}`)));
 }, Effect.scoped);
 
 /** The newest window: try the one ending this year, then up to two older ones. */
@@ -118,7 +139,7 @@ const fetchExams = Effect.fn("duo.fetchExams")(function* (thisYear: number): Eff
 export const examData = Effect.fn("duo.examData")(function* (): Effect.fn.Return<ExamData, DuoError, DuoServices> {
   const cache = yield* Cache;
   const now = yield* Clock.currentTimeMillis;
-  return yield* cache.cached({ source: SOURCE, key: "exams", ttlSeconds: EXAM_TTL }, fetchExams(Number(dayAt(now).slice(0, 4))));
+  return yield* cache.cached({ source: SOURCE, key: "exams:2", ttlSeconds: EXAM_TTL }, fetchExams(Number(dayAt(now).slice(0, 4))));
 });
 
 export const schoolYear = (y: number): string => `${y}-${y + 1}`;
@@ -190,20 +211,19 @@ export interface GroupRequest {
 }
 
 export function groupExams(rows: readonly ExamRow[], q: GroupRequest): { groups: Group[]; total: Exam } {
-  const at = SEXES.indexOf(q.sex) * 2;
+  const at = SEXES.indexOf(q.sex);
   const groups = new Map<string, Group>();
   const total = emptyExam();
   for (const r of rows) {
     for (const i of q.years) {
-      const values = r.jaren[i] as (number | "<5")[];
-      const candidates = values[at] as number | "<5";
-      if (candidates === 0) continue;
-      const label = labelOf(r, q.per, q.data[i] as number, q.provincies.get(r.brin) ?? "onbekend");
+      const { kandidaten, geslaagd, percentage } = (r.jaren[i] as ExamCell[])[at] as ExamCell;
+      if (kandidaten === 0) continue;
+      const label = labelOf(r, q.per, q.data[i] as number, q.provincies.get(placeKey(r.gemeente)) ?? "onbekend");
       const key = Object.values(label).join("|");
       let group = groups.get(key);
       if (!group) groups.set(key, (group = { label, exam: emptyExam() }));
-      addExam(group.exam, candidates, values[at + 1] as number | "<5");
-      addExam(total, candidates, values[at + 1] as number | "<5");
+      addExam(group.exam, kandidaten, geslaagd, percentage ?? undefined);
+      addExam(total, kandidaten, geslaagd, percentage ?? undefined);
     }
   }
   return { groups: [...groups.values()], total };
@@ -221,19 +241,32 @@ export interface ExamsInput extends ExamFilter {
   limit: number;
 }
 
+/** Best first: the highest certain (lowest possible) rate, then the highest possible one. */
+function best(a: Group, b: Group): number {
+  const [x, y] = [rateBounds(a.exam), rateBounds(b.exam)];
+  return (y?.low ?? 0) - (x?.low ?? 0) || (y?.high ?? 0) - (x?.high ?? 0);
+}
+
+/** Worst first: the lowest highest-possible rate, then the lowest possible one. */
+function worst(a: Group, b: Group): number {
+  const [x, y] = [rateBounds(a.exam), rateBounds(b.exam)];
+  return (x?.high ?? 0) - (y?.high ?? 0) || (x?.low ?? 0) - (y?.low ?? 0);
+}
+
+const RULE = {
+  hoog: "Ranked on the lowest possible rate, then the highest possible one, then candidates.",
+  laag: "Ranked on the highest possible rate, then the lowest possible one, then candidates.",
+} as const;
+
 /** Rows in order; rankings leave out groups under the minimum number of candidates. */
 export function order(groups: readonly Group[], per: ExamGroup, minimum: number, direction: "hoog" | "laag"): { kept: Group[]; small: number } {
   if (!RANKED.has(per)) {
     return { kept: [...groups].sort((a, b) => Object.values(a.label).join("|").localeCompare(Object.values(b.label).join("|"), "nl")), small: 0 };
   }
-  const sign = direction === "hoog" ? -1 : 1;
-  const kept = groups.filter((g) => g.exam.candidates.min >= minimum).sort((a, b) => sign * (lowestRate(a.exam) - lowestRate(b.exam)) || b.exam.candidates.min - a.exam.candidates.min);
+  const rank = direction === "hoog" ? best : worst;
+  const kept = groups.filter((g) => g.exam.candidates.min >= minimum).sort((a, b) => rank(a, b) || b.exam.candidates.min - a.exam.candidates.min);
   return { kept, small: groups.length - kept.length };
 }
-
-const provinceMap = Effect.fn("duo.provinces")(function* (): Effect.fn.Return<Map<string, string>, DuoError, DuoServices> {
-  return new Map((yield* loadSchools("vo")).map((s) => [s.brin, s.provincie]));
-});
 
 function yearIndexes(data: ExamData, per: ExamGroup, jaar: number | undefined): number[] | ToolInputError {
   if (jaar === undefined) return per === "jaar" ? data.years.map((_, i) => i) : [data.years.length - 1];
@@ -242,19 +275,25 @@ function yearIndexes(data: ExamData, per: ExamGroup, jaar: number | undefined): 
   return i >= 0 ? [i] : inputError(`no exam figures for school year ${schoolYear(jaar)}`, `jaar is the first year of a school year; the file holds ${range}`);
 }
 
-/** Rows of one province; schools no longer in the address list cannot be placed. */
+/** Rows of one province, by the municipality each row names. */
 function inProvince(rows: ExamRow[], provincies: ReadonlyMap<string, string>, p: Provincie | undefined): ExamRow[] {
   if (!p) return rows;
   const wanted = placeKey(officialProvince(p));
-  return rows.filter((r) => placeKey(provincies.get(r.brin) ?? "") === wanted);
+  return rows.filter((r) => placeKey(provincies.get(placeKey(r.gemeente)) ?? "") === wanted);
 }
 
-function notes(o: { total: Exam; per: ExamGroup; small: number; minimum: number; provincie: boolean }): string[] {
-  const out = [`Source file: ${EXAM_PAGE}. Passes count after the second sitting as DUO publishes them; percentages are computed here from candidates and passes.`];
+function notes(o: { total: Exam; per: ExamGroup; small: number; minimum: number; direction: "hoog" | "laag" }): string[] {
+  const out = [`Source file: ${EXAM_PAGE}. Pass rates come from candidates and passes; where DUO hides a count, its percentage for that cell narrows the rate.`];
   if (o.total.candidates.min !== o.total.candidates.max || o.total.passed.min !== o.total.passed.max) out.push(SMALL_NOTE);
-  if (RANKED.has(o.per)) out.push(`Ranking: ${o.small} group(s) with fewer than ${o.minimum} candidates left out. Small groups differ a lot from year to year by chance.`);
-  if (o.provincie) out.push("Province comes from the current address list: closed locations fall under 'onbekend' and outside a province filter.");
+  if (RANKED.has(o.per)) {
+    out.push(`${RULE[o.direction]} ${o.small} group(s) with fewer than ${o.minimum} candidates left out. Small groups differ a lot from year to year by chance.`);
+  }
   return out;
+}
+
+/** The profile names a filter took: "N&T" also matches the combined profiles. */
+function matched(rows: readonly ExamRow[], profiel: string | undefined): { profielen?: string[] } {
+  return profiel ? { profielen: [...new Set(rows.map((r) => r.profiel))].sort((a, b) => a.localeCompare(b, "nl")) } : {};
 }
 
 export const examsRun = Effect.fn("duo.exams")(function* (input: ExamsInput) {
@@ -266,17 +305,19 @@ export const examsRun = Effect.fn("duo.exams")(function* (input: ExamsInput) {
   const found = filterExams(data.rows, input, gemeente?.naam);
   if (!Array.isArray(found)) return yield* Effect.fail(found);
   const needsProvince = per === "provincie" || input.provincie !== undefined;
-  const provincies = needsProvince ? yield* provinceMap() : new Map<string, string>();
+  const provincies = needsProvince ? yield* provinces() : new Map<string, string>();
   const rows = inProvince(found, provincies, input.provincie);
   const { groups, total } = groupExams(rows, { per, sex: input.geslacht ?? "totaal", years, data: data.years, provincies });
-  const { kept, small } = order(groups, per, input.minKandidaten, input.volgorde ?? "hoog");
+  const direction = input.volgorde ?? "hoog";
+  const { kept, small } = order(groups, per, input.minKandidaten, direction);
   const shown = kept.slice(0, input.limit);
   return {
     schooljaar: years.map((i) => schoolYear(data.years[i] as number)).join(", "),
     ...(gemeente ? { gemeente: gemeente.naam } : {}),
+    ...matched(rows, input.profiel),
     totaal: figures(total),
     ...(shown.length < kept.length ? { afgekapt: `${shown.length} of ${kept.length} rows; raise limit for more` } : {}),
     rows: shown.map((g) => ({ ...g.label, ...figures(g.exam) })),
-    notes: [...notes({ total, per, small, minimum: input.minKandidaten, provincie: needsProvince }), ...(rows.length === 0 ? ["No secondary school exam candidates match this selection."] : [])],
+    notes: [...notes({ total, per, small, minimum: input.minKandidaten, direction }), ...(rows.length === 0 ? ["No secondary school exam candidates match this selection."] : [])],
   };
 });

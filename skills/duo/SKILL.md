@@ -1,6 +1,6 @@
 ---
 name: duo
-description: "Dutch schools and education figures from DUO Onderwijsdata (duo_* tools): find primary, secondary, special, mbo and hbo/wo schools with address, board and BRIN code; per school pupils, advice to secondary school, doorstroomtoets, reference levels, prognosis and exam results; exam pass rates per school, gemeente and province; mbo, hbo and university students, first-years and graduates. Use whenever the user asks about a Dutch school or student numbers, even when DUO isn't named (\"basisscholen in Enschede\", \"slagingspercentage havo per school\", \"hoeveel leerlingen heeft deze school\", \"hoeveel studenten heeft Saxion\", \"welk schooladvies krijgen leerlingen\", \"secondary school exam results\"). Not for national education statistics or education level of the population (cbs-data), school buildings on a map (pdok), or DUO student loans and diplomas of a person."
+description: "Dutch schools and education figures from DUO Onderwijsdata (duo_* tools): find primary, secondary, special, mbo and hbo/wo schools with address, board and BRIN code; per school pupils, advice to secondary school, doorstroomtoets, reference levels, prognosis (exam results on request); exam pass rates per school, gemeente and province; mbo, hbo and university students, first-years and graduates. Use whenever the user asks about a Dutch school or student numbers, even when DUO isn't named (\"basisscholen in Enschede\", \"slagingspercentage havo per school\", \"hoeveel leerlingen heeft deze school\", \"hoeveel studenten heeft Saxion\", \"welk schooladvies krijgen leerlingen\", \"secondary school exam results\"). Not for national education statistics or education level of the population (cbs-data), school buildings on a map (pdok), or DUO student loans and diplomas of a person."
 ---
 
 # DUO Onderwijsdata (schools, pupils, exams, students)
@@ -31,7 +31,7 @@ Connect the server:
 ## When to use
 
 - Which schools are in a place, or a school's address, board, BRIN → `duo_schools`
-- Everything on one school (pupils per year, advice, final test, reference levels, exams) → `duo_school`
+- One school (pupils per year, advice, final test, reference levels) → `duo_school`
 - Exam pass rates, comparing schools or municipalities → `duo_exams`
 - mbo, hbo and university students, first-years, graduates → `duo_students`
 - Kwaliteitsoordelen (inspection ratings), pupils by age or home postcode, funding, forecasts, other tables → `duo_query`
@@ -42,7 +42,7 @@ Connect the server:
 | Need | Tool | Key arguments |
 |---|---|---|
 | Find schools | `duo_schools` | `zoek`, `gemeente`, `plaats`, `postcode`, `niveau`, `denominatie`, `bestuur`, `limit`, `offset` |
-| One school | `duo_school` | `school`, `niveau`, `jaren` |
+| One school | `duo_school` | `school`, `niveau`, `jaren`, `examens` |
 | Exam results | `duo_exams` | `school`, `gemeente`, `provincie`, `onderwijstype`, `profiel`, `jaar`, `geslacht`, `per`, `minKandidaten`, `volgorde`, `limit` |
 | Students | `duo_students` | `onderwijs`, `maat`, `per`, `instelling`, `gemeente`, `provincie`, `onderdeel`, `opleiding`, `geslacht`, `jaar`, `limit` |
 | Any table | `duo_query` | `dataset`, `tabel`, `schema`, `filter`, `zoek`, `kolommen`, `sorteer`, `limit`, `offset` |
@@ -50,6 +50,8 @@ Connect the server:
 ## Workflow
 
 1. A named school: `duo_school` with the name; if it lists several locations, take the BRIN6 code.
+   Exam results are one file download from duo.nl: only when the user asks about them, `examens: true` on
+   `duo_school`, or `duo_exams`.
 2. "Best schools": `duo_exams` with `per` "school" and an `onderwijstype`; keep the minimum number of candidates and say
    that small groups swing from year to year. Pass rates say little about school quality on their own.
 3. Always give the school year with a figure, and name DUO.
@@ -57,16 +59,24 @@ Connect the server:
 ## Small groups
 
 DUO hides groups of 1 to 4 people: `<5` (-1 in the data). Never add or average them as numbers. The tools give totals
-as a range ("93-96") when one is included; quote the range.
+as a range ("93-96") when one is included; quote the range. A pass rate can be a single number or a narrower range
+than the counts suggest: DUO publishes the percentage of each cell, also where it hides the counts. Rankings with
+`volgorde` "hoog" sort on the lowest possible rate, "laag" on the highest possible one.
 
 ## Gotchas
 
 - A BRIN code has 4 characters (the school, `00AH`); 6 characters name one location (`00AH00`).
 - `jaar` is the first year of a school year: 2024 = 2024-2025. Graduates (hbo/wo) are per diploma year.
-- Schooladviezen come as numeric codes: DUO publishes no list of what they mean. Do not translate them.
+- Numeric codes: DUO publishes no code list. The names below were derived by comparing DUO's data with its own files,
+  so say so when it matters.
+  - `ADVIES` (schooladviezen): 1 VSO, 2 PRO, 3 VMBO-B, 4 VMBO-B/K, 5 VMBO-K, 6 VMBO-K/GT, 7 VMBO-GT, 8 VMBO-GT/HAVO,
+    9 HAVO, 10 HAVO/VWO, 11 VWO, 12 unknown. Checked for 2021-2022 to 2024-2025; older years are assumed the same.
+  - `DOORSTROOMTOETS_PO` (reference levels): 0011 CET, 0012 ROUTE 8, 0013 IEP, 0014 DIA, 0016 AMN, 0017 DOE, 0018 LIB.
+- One school's test rows are per `leerjaar` (group 7 and 8); `gemiddeldeScore` null means DUO gives none.
+- `instelling` in `duo_students` must be one institution: a name that matches several is an error listing the codes.
 - Secondary school pupil counts in `duo_school` come from a table that ends in an old school year.
 - zittenblijvers are only pupils of 12 or older still in group 8.
-- mbo gemeente and provincie are the institution's, not where students live.
+- mbo gemeente and provincie are the institution's, not where students live or are taught.
 - hbo/wo: no table combines sex with programme or study form. `inschrijvingen` counts second enrolments too.
 - Former municipalities and villages: give the current gemeente, or `plaats`.
 
@@ -84,4 +94,5 @@ keep to a few requests per second.
 
 - Resource ids can change: take them from `package_search`. `filters` matches exactly (gemeente names in upper case);
   an unknown value gives `total` 0, not an error. `datastore_search_sql` is blocked and `distinct=true` is incomplete.
-- `-1` means 1 to 4 people.
+- `-1` in a count column means 1 to 4 people.
+- Text values are padded in some years ("LIB       "): an exact filter must send every spelling.

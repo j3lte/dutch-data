@@ -10,6 +10,13 @@ async function obj(name: string, input: Record<string, unknown> = {}): Promise<R
   return (await callTool(name, input)) as Row;
 }
 
+/** The ends of a count or rate: 5 is [5, 5], "5-8" is [5, 8]. */
+function ends(x: unknown): [number, number] {
+  const [low, high = low] = String(x).split("-").map(Number);
+  assert(Number.isFinite(low) && Number.isFinite(high) && (low as number) <= (high as number), `not a count or range: ${JSON.stringify(x)}`);
+  return [low as number, high as number];
+}
+
 function rows(x: unknown): Row[] {
   assert(Array.isArray(x), `expected an array, got ${JSON.stringify(x)}`);
   return x as Row[];
@@ -39,7 +46,9 @@ export const cases: LiveCase[] = [
     async run() {
       const r = await obj("duo_exams", { gemeente: "Enschede", onderwijstype: "havo", per: "school" });
       assert(Number(String(r.schooljaar).slice(0, 4)) >= 2024, `schooljaar ${String(r.schooljaar)}`);
-      assert(rows(r.rows).length > 0 && r.totaal !== undefined, JSON.stringify(r));
+      assert(rows(r.rows).length > 0, JSON.stringify(r));
+      const [low, high] = ends((r.totaal as Row).percentage);
+      assert(low > 40 && high <= 100, `pass rate ${low}-${high}`);
     },
   },
   {
@@ -49,10 +58,12 @@ export const cases: LiveCase[] = [
       const mbo = await obj("duo_students", { onderwijs: "mbo" });
       for (const r of [hbo, mbo]) {
         const d = rows(r.rows);
-        assert(d.length >= 5 && parseInt(String(d.at(-1)?.aantal), 10) > 300_000, JSON.stringify(d));
+        const [low, high] = ends(d.at(-1)?.aantal);
+        assert(d.length >= 5 && low > 300_000 && high < 700_000, JSON.stringify(d));
       }
       const first = await obj("duo_students", { onderwijs: "mbo", maat: "eerstejaars" });
-      assert(parseInt(String(rows(first.rows)[0]?.aantal), 10) > 100_000, JSON.stringify(first.rows));
+      const [low, high] = ends(rows(first.rows)[0]?.aantal);
+      assert(low > 100_000 && high < 300_000, JSON.stringify(first.rows));
     },
   },
   {

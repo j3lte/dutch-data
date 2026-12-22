@@ -5,10 +5,11 @@
  */
 import { Effect } from "effect";
 import { inputError, type ToolInputError } from "../../core/errors.ts";
+import { fold } from "../../lib/closest.ts";
 import { officialProvince, type Provincie } from "../../lib/provinces.ts";
 import { add, cell, emptyCount, show, SMALL_NOTE, type Count } from "./cells.ts";
 import { allRows, datasets, text, unknown, type DuoError, type DuoServices, type Row } from "./client.ts";
-import { placeKey, resolveGemeente, type Gemeente } from "./places.ts";
+import { placeKey, provinces, resolveGemeente, type Gemeente } from "./places.ts";
 import { nameTest } from "./schools.ts";
 
 export const SECTORS = ["mbo", "hbo", "wo", "ho"] as const;
@@ -216,34 +217,66 @@ export function mboRefusal(q: StudentsInput): ToolInputError | undefined {
   return undefined;
 }
 
-const mboRows = Effect.fn("duo.mboRows")(function* (q: StudentsInput): Effect.fn.Return<Student[], DuoError, DuoServices> {
+interface Loaded {
+  rows: Student[];
+  /** mbo: the same students from the table that does not split them, so a total has no more hidden cells than needed. */
+  undivided?: Student[];
+  /** mbo: the totals table, to name institutions. */
+  institutions?: Student[];
+}
+
+const mboRows = Effect.fn("duo.mboRows")(function* (q: StudentsInput): Effect.fn.Return<Loaded, DuoError, DuoServices> {
   const refusal = mboRefusal(q);
   if (refusal) return yield* Effect.fail(refusal);
   const totals = mboTotals(yield* allRows(MBO, MBO_TOTALS));
   const places = placesOf(totals);
-  if (q.maat === "eerstejaars") return yield* mboStarters(q.jaar, places, new Map(totals.map((s) => [s.brin, s.instelling])));
-  if (q.maat === "gediplomeerd") return mboWide(yield* allRows("gediplomeerde-mbo-studenten", "Gediplomeerden"), places);
+  const institutions = totals;
+  if (q.maat === "eerstejaars") return { rows: yield* mboStarters(q.jaar, places, new Map(totals.map((s) => [s.brin, s.instelling]))), institutions };
+  if (q.maat === "gediplomeerd") return { rows: mboWide(yield* allRows("gediplomeerde-mbo-studenten", "Gediplomeerden"), places), institutions };
   const detail = needs(q).sex || needs(q).programme || q.onderdeel !== undefined || q.per === "onderdeel" || q.per === "niveau";
-  return detail ? mboWide(yield* allRows(MBO, MBO_DETAIL), places) : totals;
+  if (!detail) return { rows: totals, institutions };
+  const rows = mboWide(yield* allRows(MBO, MBO_DETAIL), places);
+  const split = q.geslacht !== undefined || q.onderdeel !== undefined || q.opleiding !== undefined;
+  return { rows, institutions, ...(split ? {} : { undivided: totals }) };
 });
 
 type Test = (s: Student) => boolean;
 
-function values(rows: readonly Student[], key: "instelling" | "onderdeel" | "opleiding"): string[] {
+type NameKey = "instelling" | "onderdeel" | "opleiding";
+
+function values(rows: readonly Student[], key: NameKey): string[] {
   return [...new Set(rows.map((r) => r[key]).filter(Boolean))];
 }
 
-function nameFilter(rows: readonly Student[], key: "instelling" | "onderdeel" | "opleiding", input: string): Test | ToolInputError {
+/** One institution, never a sum of several: a BRIN code, else the exact name, else words that match only one. */
+function institution(rows: readonly Student[], input: string): Test | ToolInputError {
   const code = input.trim().toUpperCase();
-  if (key === "instelling" && rows.some((r) => r.brin === code)) return (s) => s.brin === code;
+  if (rows.some((r) => r.brin === code)) return (s) => s.brin === code;
+  const exact = rows.filter((r) => fold(r.instelling) === fold(input));
+  const match = nameTest(input);
+  const hits = new Map((exact.length > 0 ? exact : rows.filter((r) => match(r.instelling))).map((r) => [r.brin, `${r.brin} ${r.instelling}`]));
+  const [first, second] = hits.keys();
+  if (first === undefined) return unknown("instelling", input, values(rows, "instelling"));
+  if (second !== undefined) return inputError(`"${input}" matches ${hits.size} institutions`, `give one code or the full name: ${[...hits.values()].slice(0, 10).join("; ")}`);
+  return (s) => s.brin === first;
+}
+
+function nameFilter(rows: readonly Student[], key: "onderdeel" | "opleiding", input: string): Test | ToolInputError {
   const match = nameTest(input);
   if (rows.some((r) => match(r[key]))) return (s) => match(s[key]);
   return unknown(key, input, values(rows, key));
 }
 
+/** Which sectors and programmes a filter took: words can match several. */
+export function matchedNames(rows: readonly Student[], q: StudentsInput): { onderdelen?: string[]; opleidingen?: string[] } {
+  const list = (key: NameKey) => values(rows, key).sort((a, b) => a.localeCompare(b, "nl"));
+  const capped = (all: string[]) => (all.length > 20 ? [...all.slice(0, 20), `… and ${all.length - 20} more`] : all);
+  return { ...(q.onderdeel ? { onderdelen: capped(list("onderdeel")) } : {}), ...(q.opleiding ? { opleidingen: capped(list("opleiding")) } : {}) };
+}
+
 export function filterStudents(rows: readonly Student[], q: StudentsInput, gemeente: Gemeente | undefined): Student[] | ToolInputError {
   const tests: (Test | ToolInputError)[] = [];
-  if (q.instelling) tests.push(nameFilter(rows, "instelling", q.instelling));
+  if (q.instelling) tests.push(institution(rows, q.instelling));
   if (q.onderdeel) tests.push(nameFilter(rows, "onderdeel", q.onderdeel));
   if (q.opleiding) tests.push(nameFilter(rows, "opleiding", q.opleiding));
   if (gemeente) tests.push((s) => s.gemeentecode === gemeente.code);
@@ -301,30 +334,53 @@ export function studentNotes(q: StudentsInput): string[] {
     if (q.maat === "eerstejaars") out.push("First-years are students new to mbo; one year per call.");
   } else {
     out.push(q.maat === "gediplomeerd" ? "jaar is the diploma year." : "jaar is the study year by its first calendar year (2024 = 2024-2025).");
+    if (q.maat === "eerstejaars") out.push("First-years are people new to higher education as a whole (hbo and wo together, each counted once); hbo masters are left out.");
     out.push("Funded institutions only; private (aangewezen) ones are not in these figures. opleidingsvorm: VT full-time, DT part-time, DU dual.");
   }
   return out;
 }
 
+/** mbo figures are filed under the institution's own municipality: an empty one says where the nearby ones are. */
+const elsewhere = Effect.fn("duo.elsewhere")(function* (gemeente: Gemeente, institutions: readonly Student[]): Effect.fn.Return<string, DuoError, DuoServices> {
+  const province = (yield* provinces()).get(placeKey(gemeente.naam)) ?? "";
+  const near = new Set(institutions.filter((s) => placeKey(s.provincie) === placeKey(province)).map((s) => `${s.instelling} (${s.gemeente})`));
+  const listed = near.size > 0 ? ` Registered in ${province}: ${[...near].slice(0, 8).join("; ")}.` : "";
+  return `mbo figures are filed under the municipality an institution is registered in, not where it teaches: ask with instelling.${listed}`;
+});
+
+/** The total: from the undivided table when the rows only split it, else the sum of the rows. */
+function totalOf(q: StudentsInput, loaded: Loaded, gemeente: Gemeente | undefined, jaar: number | undefined, sum: Count): Count {
+  if (!loaded.undivided) return sum;
+  const found = filterStudents(loaded.undivided, q, gemeente);
+  if (!Array.isArray(found)) return sum;
+  const total = emptyCount();
+  for (const r of found) if (jaar === undefined || r.jaar === jaar) add(total, r.n);
+  return total;
+}
+
 export const studentsRun = Effect.fn("duo.students")(function* (q: StudentsInput) {
   const gemeente = q.gemeente ? yield* resolveGemeente(q.gemeente) : undefined;
-  const all = q.onderwijs === "mbo" ? yield* mboRows(q) : yield* hoRows(q);
-  const years = [...new Set(all.map((r) => r.jaar))].sort((a, b) => a - b);
-  const picked = ofYear(all, q, years);
+  const loaded: Loaded = q.onderwijs === "mbo" ? yield* mboRows(q) : { rows: yield* hoRows(q) };
+  const years = [...new Set(loaded.rows.map((r) => r.jaar))].sort((a, b) => a - b);
+  const picked = ofYear(loaded.rows, q, years);
   if ("_tag" in picked) return yield* Effect.fail(picked);
   const found = filterStudents(picked.rows, q, gemeente);
   if (!Array.isArray(found)) return yield* Effect.fail(found);
-  const { rows, total } = sumStudents(found, q.per);
+  const summed = sumStudents(found, q.per);
+  const { rows } = summed;
+  const total = totalOf(q, loaded, gemeente, picked.jaar, summed.total);
   const shown = rows.slice(0, q.limit);
-  const ranged = total.min !== total.max;
+  const ranged = summed.total.min !== summed.total.max;
+  const away = rows.length === 0 && gemeente && loaded.institutions ? [yield* elsewhere(gemeente, loaded.institutions)] : [];
   return {
     onderwijs: q.onderwijs,
     maat: q.maat,
     ...(picked.jaar === undefined ? {} : { jaar: picked.jaar }),
     ...(gemeente ? { gemeente: gemeente.naam } : {}),
+    ...matchedNames(found, q),
     ...(q.per === "jaar" ? {} : { totaal: show(total) }),
     ...(shown.length < rows.length ? { afgekapt: `${shown.length} of ${rows.length} rows; raise limit for more` } : {}),
     rows: shown.map((g) => ({ ...g.label, aantal: show(g.count) })),
-    notes: [...studentNotes(q), ...(ranged ? [SMALL_NOTE] : []), ...(rows.length === 0 ? ["No students match this selection."] : [])],
+    notes: [...studentNotes(q), ...(ranged ? [SMALL_NOTE] : []), ...(rows.length === 0 ? ["No students match this selection.", ...away] : [])],
   };
 });

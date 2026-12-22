@@ -143,7 +143,7 @@ export const allRows = Effect.fn("duo.allRows")(function* (
 /** Unknown input: an error that names the nearest known values. */
 export function unknown(what: string, input: string, known: readonly string[], hint?: string): ToolInputError {
   const near = closest(input, known, { max: 5 });
-  return inputError(`unknown ${what} "${input}"`, near.length > 0 ? `did you mean: ${near.join(", ")}?` : (hint ?? `known: ${known.slice(0, 30).join(", ")}`));
+  return inputError(`unknown ${what} "${input}"`, near.length > 0 ? `did you mean: ${near.join("; ")}?` : (hint ?? `known: ${known.slice(0, 30).join("; ")}`));
 }
 
 export function text(v: unknown): string {

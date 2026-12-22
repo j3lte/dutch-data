@@ -5,7 +5,7 @@
 import { Effect } from "effect";
 import { inputError } from "../../core/errors.ts";
 import { fold } from "../../lib/closest.ts";
-import { placeAlias } from "../../lib/text.ts";
+import { norm, placeAlias } from "../../lib/text.ts";
 import { allRows, text, unknown, type DuoError, type DuoServices, type Row } from "./client.ts";
 
 export interface Gemeente {
@@ -25,11 +25,24 @@ export const gemeenten = Effect.fn("duo.gemeenten")(function* (): Effect.fn.Retu
   return [...byCode].map(([code, naam]) => ({ code, naam }));
 });
 
+/** Province per municipality (by `placeKey` of its name). */
+export const provinces = Effect.fn("duo.provinces")(function* (): Effect.fn.Return<Map<string, string>, DuoError, DuoServices> {
+  const rows = yield* allRows(BO_LOCATIONS.dataset, BO_LOCATIONS.resource, { fields: ["GEMEENTENAAM", "PROVINCIE"] });
+  return new Map(rows.map((r) => [placeKey(text(r.GEMEENTENAAM)), text(r.PROVINCIE)]));
+});
+
+/** The one municipality whose name starts with these whole words ("Nuenen" for NUENEN CA). */
+function byFirstWords(input: string, all: readonly Gemeente[]): Gemeente | undefined {
+  const wanted = `${norm(input)} `;
+  const hits = all.filter((g) => `${norm(g.naam)} `.startsWith(wanted));
+  return hits.length === 1 ? hits[0] : undefined;
+}
+
 export function matchGemeente(input: string, all: readonly Gemeente[]): Gemeente | undefined {
   const code = CODE.exec(input.trim())?.[1]?.padStart(4, "0");
   if (code) return all.find((g) => g.code === code);
   const key = placeKey(input);
-  return all.find((g) => placeKey(g.naam) === key);
+  return all.find((g) => placeKey(g.naam) === key) ?? byFirstWords(input, all);
 }
 
 /**

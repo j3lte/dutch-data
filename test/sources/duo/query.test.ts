@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { markSmall, parseFilters, searchWords, sortClause } from "../../../src/sources/duo/query.ts";
+import { markSmall, parseFilters, pickTable, searchWords, sortClause } from "../../../src/sources/duo/query.ts";
 import { json } from "../../support/effect.ts";
 import { call, fails, type Obj, type Tables } from "./helpers.ts";
 
@@ -26,7 +26,7 @@ describe("query building", () => {
   });
 
   test("-1 is shown as <5", () => {
-    expect(markSmall([{ a: -1, b: 3 }], ["a", "b"])).toEqual({ rows: [{ a: "<5", b: 3 }], small: true });
+    expect(markSmall([{ AANTAL: -1, b: -1 }], ["AANTAL", "b"])).toEqual({ rows: [{ AANTAL: "<5", b: -1 }], small: true });
   });
 });
 
@@ -54,5 +54,40 @@ describe("duo_query", () => {
   test("a table that holds an HTML error page is an error", async () => {
     const broken: Tables = { "Leerlingen po per vestiging": [{ "<!doctype html>": "<html>" }] };
     expect((await fails("duo_query", { dataset: "poleerlingen-v1" }, { tables: broken })).message).toContain("HTML error page");
+  });
+});
+
+const TOETS = "Gemiddelde eindscores per vestiging in het bo en sbo";
+const padded: Tables = {
+  [TOETS]: [
+    { DOORSTROOMTOETS_PO: "LIB       ", PEILJAAR: 2023, GEMEENTENAAM: "ENSCHEDE", GEMIDDELDE_UITSLAG: -1, AANTAL_LEERLINGEN: -1 },
+    { DOORSTROOMTOETS_PO: "LIB", PEILJAAR: 2023, GEMEENTENAAM: "ENSCHEDE", GEMIDDELDE_UITSLAG: 200, AANTAL_LEERLINGEN: 9 },
+    { DOORSTROOMTOETS_PO: "CET       ", PEILJAAR: 2022, GEMEENTENAAM: "ZWOLLE", GEMIDDELDE_UITSLAG: 530, AANTAL_LEERLINGEN: 12 },
+  ],
+};
+
+describe("filter values as DUO pads them", () => {
+  test("every raw variant of a value is sent, in any case", async () => {
+    const r = await call("duo_query", { dataset: "wpo-eindscores", filter: ["DOORSTROOMTOETS_PO=LIB", "PEILJAAR=2023", "GEMEENTENAAM=Enschede"] }, { tables: padded });
+    expect(r.totaal).toBe(2);
+  });
+
+  test("only count columns turn -1 into <5", async () => {
+    const r = await call("duo_query", { dataset: "wpo-eindscores", filter: ["PEILJAAR=2023"] }, { tables: padded });
+    expect((r.rows as Obj[])[0]).toMatchObject({ GEMIDDELDE_UITSLAG: -1, AANTAL_LEERLINGEN: "<5" });
+  });
+});
+
+describe("dataset and table lists", () => {
+  test("datasets are paged", async () => {
+    const r = await call("duo_query", { limit: 2 });
+    expect(r.volgende).toBe(2);
+    expect((await call("duo_query", { limit: 2, offset: 2 })).datasets).not.toEqual(r.datasets);
+  });
+
+  test("of two tables with one name, the one changed last is read, and the answer says so", () => {
+    const table = (id: string, modified: string) => ({ id, name: "x_leerweg", datastore: true, modified });
+    const set = { name: "p", title: "p", resources: [table("old", "2025-01-01"), table("new", "2026-01-01")] };
+    expect(pickTable(set, "x_leerweg")).toMatchObject({ id: "new", twin: true });
   });
 });

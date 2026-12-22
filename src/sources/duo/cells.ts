@@ -40,54 +40,83 @@ export function show(c: Count): number | string {
 /** Note for a result that holds at least one "<5" or range. */
 export const SMALL_NOTE = 'DUO hides groups of 1 to 4 people ("<5"): a total that includes one is a range "lowest-highest".';
 
-/** Exam candidates and passes, plus the pass/fail pairs that give the lowest and the highest possible pass rate. */
+/** One possible content of an exam cell: [passes, candidates]. */
+type Pair = readonly [number, number];
+
+/**
+ * Exam candidates and passes. `fixed` sums the cells that can hold one pair only; `open` holds, per other cell, every
+ * pair that fits what DUO shows of it, so the rate of the sum has exact bounds.
+ */
 export interface Exam {
   candidates: Count;
   passed: Count;
-  low: { passed: number; failed: number };
-  high: { passed: number; failed: number };
+  fixed: [number, number];
+  open: (readonly Pair[])[];
 }
 
 export function emptyExam(): Exam {
-  return { candidates: emptyCount(), passed: emptyCount(), low: { passed: 0, failed: 0 }, high: { passed: 0, failed: 0 } };
+  return { candidates: emptyCount(), passed: emptyCount(), fixed: [0, 0], open: [] };
 }
 
-/** What one cell of candidates and passes can hold: [fewest passes, most failures] and [most passes, fewest failures]. */
-function bounds(c: number | "<5", p: number | "<5"): [number, number, number, number] {
-  if (c === SMALL) {
-    if (p === SMALL) return [LOW, HIGH - LOW, HIGH, 0];
-    return [p, Math.max(0, HIGH - p), p, Math.max(0, LOW - p)];
-  }
-  if (p !== SMALL) return [p, c - p, p, c - p];
-  const lowest = Math.min(LOW, c);
-  const highest = Math.min(HIGH, c);
-  return [lowest, c - lowest, highest, c - highest];
+const values = (v: number | "<5", most: number): number[] => (v === SMALL ? Array.from({ length: Math.min(HIGH, most) }, (_, i) => LOW + i) : [v]);
+
+/** DUO prints the pass rate with at most one decimal, also next to hidden counts. */
+const fits = ([p, c]: Pair, percentage: number): boolean => Math.abs((100 * p) / c - percentage) <= 0.05 + 1e-9;
+
+/** The pairs one cell can hold, narrowed by DUO's percentage when any pair fits it. */
+function pairs(candidates: number | "<5", passed: number | "<5", percentage: number | undefined): readonly Pair[] {
+  const all = values(candidates, HIGH).flatMap((c) => {
+    const hit = values(passed, c).filter((p) => p <= c);
+    return hit.map((p): Pair => [p, c]);
+  });
+  const fitting = percentage === undefined ? [] : all.filter((x) => fits(x, percentage));
+  if (fitting.length > 0) return fitting;
+  // a cell that contradicts itself is taken as printed
+  return all.length > 0 ? all : [[Number(passed) || 0, Number(candidates) || 0]];
 }
 
-export function addExam(total: Exam, candidates: number | "<5", passed: number | "<5"): void {
+export function addExam(total: Exam, candidates: number | "<5", passed: number | "<5", percentage?: number): void {
   if (candidates === 0) return;
   add(total.candidates, candidates);
   add(total.passed, passed);
-  const [lowPassed, lowFailed, highPassed, highFailed] = bounds(candidates, passed);
-  total.low.passed += lowPassed;
-  total.low.failed += lowFailed;
-  total.high.passed += highPassed;
-  total.high.failed += highFailed;
+  const possible = pairs(candidates, passed, percentage);
+  const [first, second] = possible;
+  if (first && !second) {
+    total.fixed[0] += first[0];
+    total.fixed[1] += first[1];
+  } else total.open.push(possible);
 }
 
-function percentage(x: { passed: number; failed: number }): number {
-  return round((100 * x.passed) / (x.passed + x.failed), 1);
+/**
+ * The highest (`sign` 1) or lowest (-1) ratio Σpasses / Σcandidates over one pair per cell (Dinkelbach): pick per cell
+ * the pair that adds most above the current ratio until the ratio stops moving.
+ */
+function extreme(e: Exam, sign: 1 | -1): number {
+  let ratio = 0.5;
+  for (let step = 0; step < 100; step++) {
+    let [passed, candidates] = e.fixed;
+    for (const cellPairs of e.open) {
+      const value = ([p, c]: Pair) => sign * (p - ratio * c);
+      const best = cellPairs.reduce((a, b) => (value(b) > value(a) ? b : a));
+      passed += best[0];
+      candidates += best[1];
+    }
+    const next = passed / candidates;
+    if (Math.abs(next - ratio) < 1e-12) return next;
+    ratio = next;
+  }
+  return ratio;
 }
 
-/** The pass rate in %, from candidates and passes: a number, a range "lo-hi", or null without candidates. */
-export function passRate(e: Exam): number | string | null {
+/** The lowest and highest possible pass rate in %, or null without candidates. */
+export function rateBounds(e: Exam): { low: number; high: number } | null {
   if (e.candidates.max === 0) return null;
-  const lo = percentage(e.low);
-  const hi = percentage(e.high);
-  return lo === hi ? lo : `${lo}-${hi}`;
+  return { low: round(100 * extreme(e, -1), 1), high: round(100 * extreme(e, 1), 1) };
 }
 
-/** The lowest possible pass rate, for ranking. */
-export function lowestRate(e: Exam): number {
-  return e.candidates.max === 0 ? 0 : percentage(e.low);
+/** The pass rate in %: a number, a range "lo-hi", or null without candidates. */
+export function passRate(e: Exam): number | string | null {
+  const b = rateBounds(e);
+  if (!b) return null;
+  return b.low === b.high ? b.low : `${b.low}-${b.high}`;
 }

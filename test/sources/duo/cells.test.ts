@@ -7,9 +7,9 @@ function total(...values: unknown[]) {
   return show(c);
 }
 
-function rate(...pairs: [unknown, unknown][]) {
+function rate(...cells: [unknown, unknown, number?][]) {
   const e = emptyExam();
-  for (const [c, p] of pairs) addExam(e, cell(c), cell(p));
+  for (const [c, p, perc] of cells) addExam(e, cell(c), cell(p), perc);
   return passRate(e);
 }
 
@@ -37,5 +37,19 @@ describe("small cells", () => {
     expect(rate([10, "<5"])).toBe("10-40");
     expect(rate([2, "<5"])).toBe("50-100");
     expect(rate(["<5", 0])).toBe(0);
+  });
+
+  test("DUO's published percentage limits what a hidden cell can hold", () => {
+    expect(rate(["<5", "<5", 50])).toBe(50);
+    expect(rate(["<5", "<5", 100])).toBe(100);
+    expect(rate(["5", "<5", 60])).toBe(60);
+    // 12 of 20, plus 1 to 4 who all passed: 13/21 up to 16/24
+    expect(rate([20, 12, 60], ["<5", "<5", 100])).toBe("61.9-66.7");
+    // exact bounds of a sum of independent cells, not the sum of the lowest passes over the sum of the lowest candidates
+    expect(rate(["<5", "<5", 50], ["<5", "<5", 100])).toBe("60-83.3");
+  });
+
+  test("a percentage that fits no pair is not used to narrow", () => {
+    expect(rate(["<5", "<5", 7])).toBe("25-100");
   });
 });

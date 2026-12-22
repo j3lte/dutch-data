@@ -3,6 +3,7 @@ import { Effect } from "effect";
 import type { SourceUnavailable, UpstreamError } from "../../core/errors.ts";
 import { round } from "../../lib/numbers.ts";
 import { add, cell, emptyCount, passRate, show, SMALL_NOTE, type Count } from "./cells.ts";
+import { ADVICE_NOTE, adviceName } from "./codes.ts";
 import { allRows, text, type DuoError, type DuoServices, type Row } from "./client.ts";
 import { examData, groupExams, schoolYear, type ExamData } from "./exams.ts";
 import { loadSchools, pickSchool, type Niveau, type School } from "./schools.ts";
@@ -65,14 +66,26 @@ export function finalTests(rows: readonly Row[], jaren: number): Out[] {
   const years = new Set(newest(rows, "PEILJAAR", jaren));
   return rows
     .filter((r) => years.has(Number(r.PEILJAAR)))
-    .sort((a, b) => Number(a.PEILJAAR) - Number(b.PEILJAAR))
+    .sort((a, b) => Number(a.PEILJAAR) - Number(b.PEILJAAR) || Number(a.LEERJAAR) - Number(b.LEERJAAR))
     .map((r) => ({
       schooljaar: schoolYear(Number(r.PEILJAAR)),
+      leerjaar: Number(r.LEERJAAR),
       toets: text(r.DOORSTROOMTOETS_PO),
-      gemiddeldeScore: Number(r.GEMIDDELDE_UITSLAG),
+      gemiddeldeScore: score(r.GEMIDDELDE_UITSLAG),
       leerlingen: show(countOf(r.AANTAL_LEERLINGEN)),
       ontheffingen: r.AANTAL_ONTHEFFINGEN === null ? 0 : show(countOf(r.AANTAL_ONTHEFFINGEN)),
     }));
+}
+
+/** DUO leaves the score empty, or writes -1, for a group it hides: no score, never 0. */
+function score(v: unknown): number | null {
+  const n = v === null || v === "" ? Number.NaN : Number(v);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+/** Advice codes with their names, where a code has one. */
+function named(rows: Out[]): Out[] {
+  return rows.map(({ adviescode, ...years }) => ({ adviescode, advies: adviceName(Number(adviescode)), ...years }));
 }
 
 function countOf(v: unknown): Count {
@@ -107,7 +120,7 @@ const poParts = Effect.fn("duo.poParts")(function* (s: School, jaren: number) {
   return yield* Effect.all(
     {
       leerlingen: of(PO_TABLES.leerlingen, (r) => perYear(r, "PEILJAAR", "AANTAL_LEERLINGEN", jaren)),
-      schooladviezen: of(PO_TABLES.advies, (r) => pivot(r, "ADVIES", "adviescode", jaren)),
+      schooladviezen: of(PO_TABLES.advies, (r) => named(pivot(r, "ADVIES", "adviescode", jaren))),
       doorstroomtoets: of(PO_TABLES.eindtoets, (r) => finalTests(r, jaren)),
       referentieniveaus: of(PO_TABLES.referentieniveaus, (r) => pivot(r, "REFERENTIENIVEAU", "niveau", jaren)),
       zittenblijversLeerjaar8: of(PO_TABLES.zittenblijvers, (r) => perYear(r, "PEILJAAR", "AANTAL_LEERLINGEN", jaren)),
@@ -129,11 +142,14 @@ export function schoolExams(data: ExamData, brin: string, jaren: number): Out[] 
   return out;
 }
 
-const voParts = Effect.fn("duo.voParts")(function* (s: School, jaren: number) {
+const EXAMS_NOT_FETCHED = (brin: string) =>
+  `niet opgehaald: exam results are one file download from duo.nl. Ask for them with examens=true, or use duo_exams with school="${brin}".`;
+
+const voParts = Effect.fn("duo.voParts")(function* (s: School, jaren: number, examens: boolean) {
   const filters: Filters = { "BRIN NUMMER": [s.brin.slice(0, 4)], VESTIGINGSNUMMER: [String(Number(s.brin.slice(4)))] };
   return yield* Effect.all(
     {
-      examens: part(Effect.map(examData(), (d) => schoolExams(d, s.brin, jaren))),
+      examens: examens ? part(Effect.map(examData(), (d) => schoolExams(d, s.brin, jaren))) : Effect.succeed<unknown>(EXAMS_NOT_FETCHED(s.brin)),
       leerlingenOud: part(Effect.map(allRows(VO_PUPILS.dataset, VO_PUPILS.resource, { filters }), (r) => perYear(r, "SCHOOLJAAR", "AANTAL LEERLINGEN", jaren, true))),
     },
     { concurrency: 2 },
@@ -142,13 +158,14 @@ const voParts = Effect.fn("duo.voParts")(function* (s: School, jaren: number) {
 
 const PO_NOTES = [
   "A school year starts on 1 October of the count year. Prognoses are estimates by DUO and get less certain further ahead.",
-  "schooladviezen are DUO's numeric codes: DUO publishes no list of what the numbers mean (its page 'schooladviezen' on duo.nl names the advice types), so do not translate them.",
-  "doorstroomtoets scores are raw averages per test (each test has its own scale) and can differ from scholenopdekaart.nl.",
+  ADVICE_NOTE,
+  "doorstroomtoets scores are raw averages per test (each test has its own scale) and can differ from scholenopdekaart.nl; gemiddeldeScore null: DUO gives none.",
   "zittenblijvers counts only pupils of 12 or older still in group 8, not all repeaters.",
 ];
-const VO_NOTES = ["Exam pass rates are computed from candidates and passes. leerlingenOud comes from a DUO table that ends in an old school year (see the years): not the current size."];
+const VO_NOTES = ["leerlingenOud comes from a DUO table that ends in an old school year (see the years): not the current size."];
+const EXAM_NOTE = "Exam pass rates come from candidates and passes; DUO's percentage per cell narrows the rate where a count is hidden.";
 
-export const schoolRun = Effect.fn("duo.school")(function* (input: { school: string; niveau?: Niveau | undefined; jaren: number }) {
+export const schoolRun = Effect.fn("duo.school")(function* (input: { school: string; niveau?: Niveau | undefined; jaren: number; examens?: boolean | undefined }) {
   const found = pickSchool(yield* loadSchools(input.niveau), input.school);
   if ("_tag" in found) return yield* Effect.fail(found);
   const { gemeentecode, ...school } = found;
@@ -156,6 +173,9 @@ export const schoolRun = Effect.fn("duo.school")(function* (input: { school: str
   if (found.niveau === "bo" || found.niveau === "so") {
     return { ...head, ...(yield* poParts(found, input.jaren)), notes: [...PO_NOTES, SMALL_NOTE] };
   }
-  if (found.niveau === "vo") return { ...head, ...(yield* voParts(found, input.jaren)), notes: [...VO_NOTES, SMALL_NOTE] };
+  if (found.niveau === "vo") {
+    const examens = input.examens === true;
+    return { ...head, ...(yield* voParts(found, input.jaren, examens)), notes: [...(examens ? [EXAM_NOTE] : []), ...VO_NOTES, SMALL_NOTE] };
+  }
   return { ...head, notes: [`Student and graduate numbers: duo_students with instelling="${found.brin}".`] };
 });

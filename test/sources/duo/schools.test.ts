@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { call, fails, type Obj } from "./helpers.ts";
+import { BO_ROWS, call, fails, type Obj } from "./helpers.ts";
 
 const names = (r: Obj): string[] => (r.scholen as Obj[]).map((s) => String(s.naam));
 
@@ -40,7 +40,7 @@ describe("duo_school", () => {
   test("series carry their school year; a failing or empty part is noted, the rest stays", async () => {
     const r = await call("duo_school", { school: "00AP", niveau: "bo" }, { tables: po });
     expect(r.leerlingen).toEqual([{ schooljaar: "2024-2025", aantal: 89 }, { schooljaar: "2025-2026", aantal: 84 }]);
-    expect(r.schooladviezen).toEqual([{ adviescode: 11, "2024-2025": "<5" }]);
+    expect(r.schooladviezen).toEqual([{ adviescode: 11, advies: "VWO", "2024-2025": "<5" }]);
     expect((r.doorstroomtoets as Obj).fout).toContain("404");
     expect((r.school as Obj).gemeentecode).toBe("GM0637");
   });
@@ -53,5 +53,29 @@ describe("duo_school", () => {
 
   test("an unknown name lists near names", async () => {
     expect((await fails("duo_school", { school: "WereldWys", niveau: "bo" })).hint).toContain("WereldWijs");
+  });
+});
+
+describe("places and words", () => {
+  const towns = {
+    "Alle vestigingen in het basisonderwijs": [
+      ...BO_ROWS,
+      { ...BO_ROWS[1], VESTIGINGSCODE: "50AA00", VESTIGINGSNAAM: "Twickel", PLAATSNAAM: "HENGELO OV", GEMEENTENUMMER: "0164", GEMEENTENAAM: "HENGELO" },
+      { ...BO_ROWS[1], VESTIGINGSCODE: "51AA00", VESTIGINGSNAAM: "Dorpsschool", PLAATSNAAM: "NUENEN", GEMEENTENUMMER: "0820", GEMEENTENAAM: "NUENEN CA" },
+    ],
+  };
+
+  test("plaats without DUO's province letters, gemeente without its suffix", async () => {
+    expect(names(await call("duo_schools", { plaats: "Hengelo", niveau: "bo" }, { tables: towns }))).toEqual(["Twickel"]);
+    expect((await call("duo_schools", { gemeente: "Nuenen", niveau: "bo" }, { tables: towns })).gemeente).toBe("NUENEN CA (GM0820)");
+  });
+
+  test("search text without words is an input error", async () => {
+    for (const input of [{ zoek: "!!" }, { bestuur: "&" }]) expect((await fails("duo_schools", input))._tag).toBe("SchemaError");
+  });
+
+  test("a denomination that secondary schools do not use is said, not silently dropped", async () => {
+    const r = await call("duo_schools", { denominatie: "Gereformeerd vrijgemaakt" });
+    expect((r.notes as string[]).join(" ")).toContain("secondary schools");
   });
 });

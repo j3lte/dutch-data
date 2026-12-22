@@ -105,10 +105,15 @@ export interface SchoolFilter {
 
 type Test = (s: School) => boolean;
 
+const PROVINCE_LETTERS = / (GR|GN|FR|DR|OV|GLD|UT|NH|ZH|ZL|NB|LB|FL)$/;
+
 /** Keep the schools whose `field` is the wanted value; a value nobody has is an error with the near ones. */
 function valueTest(all: readonly School[], field: "plaats" | "denominatie", input: string): Test | ToolInputError {
   const key = placeKey(input);
   if (all.some((s) => placeKey(s[field]) === key)) return (s) => placeKey(s[field]) === key;
+  // DUO writes a town that exists twice with its province: "HENGELO OV", "HENGELO GLD"
+  const bare = (s: School) => placeKey(s.plaats.replace(PROVINCE_LETTERS, ""));
+  if (field === "plaats" && all.some((s) => bare(s) === key)) return (s) => bare(s) === key;
   return unknown(field, input, [...new Set(all.map((s) => s[field]).filter(Boolean))]);
 }
 
@@ -140,9 +145,20 @@ export interface SchoolsInput extends SchoolFilter {
   offset?: number | undefined;
 }
 
+/** vo lists another denomination vocabulary: say when a value leaves every secondary school out. */
+export function vocabularyNote(all: readonly School[], denominatie: string | undefined): string[] {
+  if (!denominatie) return [];
+  const secondary = all.filter((s) => s.niveau === "vo");
+  const key = placeKey(denominatie);
+  if (secondary.length === 0 || secondary.some((s) => placeKey(s.denominatie) === key)) return [];
+  const known = [...new Set(secondary.map((s) => s.denominatie).filter(Boolean))].sort().join("; ");
+  return [`No secondary schools in this list: DUO records them with another vocabulary (${known}), so "${denominatie}" matches none of them.`];
+}
+
 export const schoolsRun = Effect.fn("duo.schools")(function* (input: SchoolsInput) {
   const gemeente = input.gemeente ? yield* resolveGemeente(input.gemeente) : undefined;
-  const found = filterSchools(yield* loadSchools(input.niveau), input, gemeente?.code);
+  const all = yield* loadSchools(input.niveau);
+  const found = filterSchools(all, input, gemeente?.code);
   if (!Array.isArray(found)) return yield* Effect.fail(found);
   const offset = input.offset ?? 0;
   const rows = found
@@ -155,7 +171,7 @@ export const schoolsRun = Effect.fn("duo.schools")(function* (input: SchoolsInpu
     ...(gemeente ? { gemeente: `${gemeente.naam} (GM${gemeente.code})` } : {}),
     ...(next < found.length ? { volgende: next } : {}),
     scholen: rows,
-    notes: ["Current address lists (DUO, refreshed monthly). mbo and ho rows are institutions, the others locations."],
+    notes: ["Current address lists (DUO, refreshed monthly). mbo and ho rows are institutions, the others locations.", ...vocabularyNote(all, input.denominatie)],
   };
 });
 

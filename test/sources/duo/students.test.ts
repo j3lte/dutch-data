@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { hoTableName, hoVariant, type StudentsInput } from "../../../src/sources/duo/students.ts";
+import { hoTableName, hoVariant, studentNotes, type StudentsInput } from "../../../src/sources/duo/students.ts";
 import { world } from "../../support/effect.ts";
 import { call, fails, type Obj, type Tables } from "./helpers.ts";
 
@@ -86,5 +86,64 @@ describe("duo_students", () => {
     expect((await fails("duo_students", { onderwijs: "hbo", jaar: 2001 }, { tables })).hint).toContain("2024, 2025");
     expect((await fails("duo_students", { onderwijs: "hbo", instelling: "Saxon Hoge School" }, { tables })).message).toContain("unknown instelling");
     expect((await fails("duo_students", { onderwijs: "mbo", maat: "inschrijvingen" }, { tables })).message).toContain("no inschrijvingen");
+  });
+});
+
+const named = (brin: string, naam: string, aantal: number, extra: Obj = {}): Obj =>
+  ho(2025, "Utrecht", "0344", { INSTELLINGSCODE_ACTUEEL: brin, INSTELLINGSNAAM_ACTUEEL: naam, OPLEIDINGSVORM: "VT", AANTAL_INGESCHREVENEN: aantal, ...extra });
+const several: Tables = {
+  "Ingeschrevenen hoger beroepsonderwijs inclusief opleidingsvorm in het domein hoger onderwijs": [
+    named("25DW", "Hogeschool Utrecht", 35064),
+    named("25KB", "HKU Hogeschool voor de Kunsten Utrecht", 4122, { ONDERDEEL: "TAAL EN CULTUUR" }),
+    named("21PL", "Universiteit van Amsterdam", 100),
+    named("21PM", "Vrije Universiteit Amsterdam", 200),
+  ],
+};
+
+describe("names that match several institutions", () => {
+  test("an exact name wins", async () => {
+    expect((await call("duo_students", { onderwijs: "hbo", instelling: "hogeschool utrecht" }, { tables: several })).rows).toEqual([{ jaar: 2025, aantal: 35064 }]);
+  });
+
+  test("otherwise it is an error that lists them, never a sum", async () => {
+    const e = await fails("duo_students", { onderwijs: "hbo", instelling: "universiteit amsterdam" }, { tables: several });
+    expect(e.hint).toContain("21PL Universiteit van Amsterdam; 21PM Vrije Universiteit Amsterdam");
+  });
+
+  test("a sector filter names what it matched", async () => {
+    const r = await call("duo_students", { onderwijs: "hbo", onderdeel: "taal" }, { tables: several });
+    expect(r.onderdelen).toEqual(["TAAL EN CULTUUR"]);
+  });
+});
+
+describe("mbo extras", () => {
+  const starters: Tables = {
+    ...tables,
+    "2025 nieuw-instromende-studenten-per-instelling-niveau-leerweg-beroepsopleiding-met-soorten-instroom": [
+      { INSTELLINGSCODE: "27DV", NIVEAU: 2, LEERWEG: "BBL", "BEROEPSOPLEIDING NAAM": "Timmerman", AANTAL: 40, "INSTROOM MBO": "J" },
+      { INSTELLINGSCODE: "27DV", NIVEAU: 2, LEERWEG: "BOL", "BEROEPSOPLEIDING NAAM": "Kok", AANTAL: -1, "INSTROOM MBO": "J" },
+      { INSTELLINGSCODE: "27DV", NIVEAU: 3, LEERWEG: "BOL", "BEROEPSOPLEIDING NAAM": "Kok", AANTAL: 25, "INSTROOM MBO": "N" },
+    ],
+  };
+
+  test("first-years are those new to mbo", async () => {
+    const r = await call("duo_students", { onderwijs: "mbo", maat: "eerstejaars", jaar: 2025 }, { tables: starters });
+    expect(r.rows).toEqual([{ jaar: 2025, aantal: "41-44" }]);
+  });
+
+  test("by sex, the total comes from the undivided table", async () => {
+    const r = await call("duo_students", { onderwijs: "mbo", per: "geslacht" }, { tables });
+    expect([r.jaar, r.totaal]).toEqual([2025, "301-304"]);
+  });
+
+  test("an empty municipality names the institutions of the province", async () => {
+    const r = await call("duo_students", { onderwijs: "mbo", gemeente: "Enschede" }, { tables });
+    expect((r.notes as string[]).join(" ")).toContain("ROC van Twente (HENGELO)");
+  });
+
+  test("first-year notes say who counts", async () => {
+    const notes = studentNotes(input({ maat: "eerstejaars" })).join(" ");
+    expect(notes).toContain("new to higher education");
+    expect(notes).toContain("hbo masters");
   });
 });

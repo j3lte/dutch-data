@@ -353,7 +353,7 @@ When upgrading Effect (`effect`, `@effect/platform-node`, `@effect/platform-bun`
   lower those cache periods, and in development and live tests download each big feed once per run (one live case
   per command, a temp `CACHE_DIR` reused across runs, local copies for exploring the XML).
 - **Exception: the DUO exam file.** The `duo` source reads DUO's datastore one query at a time; exam results are
-  only published as a file, so `duo_exams`, and `duo_school` for a secondary school, download one CSV from duo.nl
+  only published as a file, so `duo_exams`, and `duo_school` only when asked with `examens=true`, download one CSV from duo.nl
   (about 4 MB, at most 16 MB), keep the rows cut from it for 7 days and fetch nothing else from the site. No other
   tool downloads it, and no other DUO file is downloaded. A missing five-year window answers 200 with HTML: the
   source then tries the one before (at most 3).
