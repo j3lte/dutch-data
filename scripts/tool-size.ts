@@ -75,6 +75,8 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   rce: 3_700, // 3 534
   // 2026-12-22: roo_organisation, roo_search and roo_changes
   roo: 3_700, // 3 662
+  // 2026-12-22 (#134): cbg_search and cbg_medicine; search has fourteen filters
+  cbg: 2_600, // 2 331
 };
 
 export interface ToolSize {
