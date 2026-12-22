@@ -46,7 +46,7 @@ const WINDOW_NOTE =
   "A value dated D is the rain from 08 UTC on the day before to 08 UTC on D, so a month or year is shifted by 16 hours too; knmi_daily and knmi_summary (RH, weather stations) count 00-24 UTC and differ per day.";
 const LAG_NOTE = "KNMI adds the gauges after validation, per ten days and up to about a month late; for the latest weeks use knmi_daily (weather stations, 2 days behind).";
 const HOMOGENEITY_NOTE = "Series are not homogenised (gauge moves, observer changes): no trend claims from them.";
-const CALENDAR_NOTE = "kalendermaand: complete months only (no missing day); sums and day counts averaged per year, rdMax over all years with its date; jaren = months used.";
+const CALENDAR_NOTE = "kalendermaand: sums and day counts averaged per year over the months without a missing day (jaren = months used); rdMax over all data with its date.";
 const EMPTY_NOTE = "No values: the gauge may be closed, not open yet, or have a gap in this period; bij picks a gauge that has the data.";
 const UNITS = { RD: "mm in 24 hours" };
 const SUM_UNITS = { neerslag: "mm", dagen: "natteDagen RD ≥ 1 mm; zeerNatteDagen RD ≥ 10 mm" };

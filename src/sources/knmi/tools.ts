@@ -76,7 +76,7 @@ const summaryTool = defineTool({
     "Weather aggregated from KNMI daily data (from 1901, De Bilt): per month, year, season (meteorological), calendar " +
     "month or the whole period. Temperature means, extremes with date, day counts (ijsdagen, vorstdagen, zomerse en " +
     "tropische dagen), rain sums and wet days, sun, wind. kalendermaand over e.g. 1991-2020 gives a climate-normal " +
-    "style mean to compare with. Not homogenised: no trend claims. compleet = no missing days.",
+    "style mean to compare with. Not homogenised: no trend claims. compleet = no missing day in any value used.",
   parameters: Schema.Struct({
     stations: optStrList("Codes or names, at most 5: ['260', 'De Bilt']. Or bij.", { max: 5, item: { min: 1, trim: true } }),
     bij: optStr(BIJ, { trim: true, min: 2 }),

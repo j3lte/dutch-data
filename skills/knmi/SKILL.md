@@ -102,8 +102,8 @@ Connect the server:
 - A daily value covers the UT day (00-24 UT). An hourly `tijd` is the end of the hour in local time (Amsterdam); the
   value covers the hour before it.
 - Trace values (-1, less than 0.05 mm or h) are shown as 0 and the result says so.
-- `null` is a missing value, not 0. `compleet` in a summary row is true only when no day is missing; `...Ontbrekend`
-  counts the missing days. `dekking` is the share of days with data (hours for `knmi_hourly`).
+- `null` is a missing value, not 0. `compleet` in a summary row is true only when no day is missing in any value shown
+  (gusts and SP only count where the station measured them); `...Ontbrekend` counts the missing days of TG, RH, SQ, FG. `dekking` is the share of days with data (hours for `knmi_hourly`).
 - Day counts in `knmi_summary` (`eenheden.dagen` lists them): warmeDagen TX ≥ 20 °C, zomerseDagen ≥ 25, tropischeDagen ≥ 30,
   vorstdagen TN < 0, ijsdagen TX < 0, strengeVorstdagen TN < -10, natteDagen RH ≥ 1 mm, zeerNatteDagen ≥ 10 mm.
 - A heat wave (hittegolf, KNMI definition: at least 5 consecutive days with TX ≥ 25 °C, of which at least 3 with
@@ -116,7 +116,8 @@ Connect the server:
 - `knmi_summary` seasons are meteorological (winter = December-February, labelled "winter 2024/25") and follow the
   KNMI convention that a season belongs to the year it ends in: `van 2025 per seizoen` gives winter 2024/25, lente,
   zomer and herfst 2025 (no winter 2025/26). `kalendermaand` averages the complete months of the same calendar month
-  over the years (`jaren` says how many).
+  over the years, per `variabelen` group (`jaren` says how many; `tgJaren`, `rhJaren`, `sqJaren`, `fgJaren` where the
+  groups differ). Its extremes come from all data, also of months left out of the means.
 - `bij` without `variabelen` picks the nearest station on temperature alone; a note names the default groups it does
   not measure (those fields are empty). Name `variabelen` to get the nearest station that measures them.
 

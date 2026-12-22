@@ -174,7 +174,7 @@ describe("knmi_rain by station", () => {
     const r = await rain({ stations: ["550"], van: "2020", tot: "2022", per: "kalendermaand" }, rainRoute((_s, d) => (d === "2021-07-14" ? undefined : d.startsWith("2020") ? 10 : 20)));
     expect(rows(r)[6]).toMatchObject({ periode: "07", compleet: false, jaren: 2, rdSom: 46.5 });
     expect(rows(r)[0]).toMatchObject({ periode: "01", compleet: true, jaren: 3 });
-    expect(notes(r)).toContain("complete months only");
+    expect(notes(r)).toContain("months without a missing day");
   });
   test("a period from before 1901 is answered, not clipped", async () => {
     const r = await rain({ stations: ["550"], van: "1899", tot: "1900", per: "jaar" });

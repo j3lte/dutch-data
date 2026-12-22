@@ -38,7 +38,8 @@ const DAY_COUNTS: Readonly<Partial<Record<Group, string>>> = {
 
 const HOMOGENEITY_NOTE =
   "Series are not homogenised (station moves, method changes): no trend claims from them. Homogenised temperature series exist for 235, 260, 280, 310, 380: https://www.knmi.nl/nederland-nu/klimatologie/daggegevens";
-const CALENDAR_NOTE = "kalendermaand: mean over complete months only (no missing day); means averaged, sums and day counts averaged per year, extremes over all years with their date; jaren = months used.";
+const CALENDAR_NOTE =
+  "kalendermaand: means, sums and day counts are per year over the months without a missing day, per variabelen group; extremes over all data with their date; jaren = months used (tgJaren, rhJaren, sqJaren, fgJaren where the groups differ).";
 const CHUNK_NOTE = "bron: one URL per station over the whole period; the data was fetched in decade chunks of it.";
 
 type Fail = ToolInputError | UpstreamError | SourceUnavailable;

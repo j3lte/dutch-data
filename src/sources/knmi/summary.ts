@@ -28,7 +28,7 @@ export function codesFor(groups: readonly Group[]): string[] {
 
 const SUMS = [
   "tgS", "tgN", "tnS", "tnN", "txS", "txN", "frost", "ijs", "streng", "warm", "zomer", "trop",
-  "rhS", "rhN", "nat", "zeer", "sqS", "sqN", "spS", "spN", "fgS", "fgN",
+  "rhS", "rhN", "nat", "zeer", "sqS", "sqN", "spS", "spN", "fgS", "fgN", "fhxN", "fxxN",
 ] as const;
 type SumKey = (typeof SUMS)[number];
 const EXTS = ["tnMin", "txMax", "rhMax", "fhxMax", "fxxMax"] as const;
@@ -168,9 +168,15 @@ function addWind(a: Acc, r: CsvRow, c: Cols): void {
     a.fgN++;
   }
   const fhx = val(r, c.FHX);
-  if (fhx !== null) consider(a.fhxMax, fhx, r.datum, true);
+  if (fhx !== null) {
+    a.fhxN++;
+    consider(a.fhxMax, fhx, r.datum, true);
+  }
   const fxx = val(r, c.FXX);
-  if (fxx !== null) consider(a.fxxMax, fxx, r.datum, true);
+  if (fxx !== null) {
+    a.fxxN++;
+    consider(a.fxxMax, fxx, r.datum, true);
+  }
 }
 
 /** The accumulator of a month `YYYY-MM`, made on first use. */
@@ -404,16 +410,31 @@ function statsOf(a: Acc, groups: readonly Group[], inside: number): Row {
   return out;
 }
 
-/** Fully inside the period and not one day missing for the main code of any chosen group. */
+/** The day counts a group's means, sums and day counts need: a month lacking one of these days is not used for them. */
+const CORE_N: Readonly<Record<Group, readonly SumKey[]>> = { temperatuur: ["tgN", "tnN", "txN"], neerslag: ["rhN"], zon: ["sqN"], wind: ["fgN"] };
+/**
+ * Columns judged on their own: a station may have the group and never have had these (gusts in early years), so
+ * only a gap in a month that does have them counts.
+ */
+const OWN_N: Readonly<Partial<Record<Group, readonly SumKey[]>>> = { zon: ["spN"], wind: ["fhxN", "fxxN"] };
+
+function hasCore(a: Acc, g: Group, inside: number): boolean {
+  return CORE_N[g].every((k) => a[k] === inside);
+}
+
+/** Fully inside the period and not one day missing in any value the chosen groups show. */
 function complete(a: Acc, groups: readonly Group[], inside: number, full: number): boolean {
-  return inside === full && groups.every((g) => a[MAIN_N[g]] === inside);
+  return inside === full && groups.every((g) => hasCore(a, g, inside) && (OWN_N[g] ?? []).every((k) => a[k] === 0 || a[k] === inside));
 }
 
 /** Keys of the kalendermaand stats averaged over the years (the rest is extremes with dates, or missing counts). */
-const MEAN_KEYS = [
+const MEAN_KEYS = new Set([
   "tgGem", "tnGem", "txGem", "vorstdagen", "ijsdagen", "strengeVorstdagen", "warmeDagen", "zomerseDagen", "tropischeDagen",
   "rhSom", "natteDagen", "zeerNatteDagen", "sqSom", "spGem", "fgGem",
-] as const;
+]);
+
+/** The column that says over how many years a group's figures are, where the groups of a station differ. */
+const YEARS_KEY: Readonly<Record<Group, string>> = { temperatuur: "tgJaren", neerslag: "rhJaren", zon: "sqJaren", wind: "fgJaren" };
 
 function averaged(list: readonly Row[], key: string): number | null {
   let sum = 0;
@@ -475,18 +496,52 @@ function plainRow(station: number, b: Bucket, c: Ctx): Row | null {
   return { station, periode: b.ext.label, compleet: complete(a, c.measured ?? c.groups, inside, daysInclusive(b.ext.van, b.ext.tot)), ...statsOf(a, c.groups, inside) };
 }
 
-function isComplete(p: Part, c: Ctx): boolean {
-  return complete(p.acc, c.measured ?? c.groups, overlap(p.ext, c.period), daysInclusive(p.ext.van, p.ext.tot));
+function insideOf(p: Part, c: Ctx): number {
+  return overlap(p.ext, c.period);
 }
 
-/** A calendar month: the complete months only; means averaged, sums and day counts averaged per year, extremes over all. */
-function calendarRow(station: number, b: Bucket, c: Ctx, occurrences: number): Row | null {
-  const used = b.parts.filter((p) => isComplete(p, c));
-  if (!used.length) return null;
-  const base = statsOf(mergedOf(used), c.groups, used.reduce((s, p) => s + overlap(p.ext, c.period), 0));
-  const monthly = used.map((p) => statsOf(p.acc, c.groups, overlap(p.ext, c.period)));
-  for (const k of MEAN_KEYS) if (k in base) base[k] = averaged(monthly, k);
-  return { station, periode: b.ext.label, compleet: used.length === occurrences, jaren: used.length, ...base };
+function fullDays(p: Part): number {
+  return daysInclusive(p.ext.van, p.ext.tot);
+}
+
+/** One group of a calendar month: extremes over all its data, the rest over the months complete for the group. */
+function calendarGroup(all: Acc, b: Bucket, c: Ctx, g: Group): { stats: Row; years: number } {
+  const used = b.parts.filter((p) => insideOf(p, c) === fullDays(p) && hasCore(p.acc, g, fullDays(p)));
+  const monthly = used.map((p) => STATS[g](p.acc, 0));
+  const stats = STATS[g](all, 0);
+  for (const k of Object.keys(stats)) if (MEAN_KEYS.has(k)) stats[k] = averaged(monthly, k);
+  return { stats, years: used.length };
+}
+
+interface CalendarRow {
+  row: Row;
+  years: Map<Group, number>;
+}
+
+function calendarRow(station: number, b: Bucket, c: Ctx, occurrences: number): CalendarRow | null {
+  const all = mergedOf(b.parts);
+  if (!c.groups.some((g) => all[MAIN_N[g]] > 0)) return null;
+  const years = new Map<Group, number>();
+  const row: Row = {};
+  for (const g of c.groups) {
+    const got = calendarGroup(all, b, c, g);
+    years.set(g, got.years);
+    Object.assign(row, got.stats);
+  }
+  const whole = b.parts.filter((p) => complete(p.acc, c.measured ?? c.groups, insideOf(p, c), fullDays(p))).length;
+  return { row: { station, periode: b.ext.label, compleet: whole === occurrences, ...row }, years };
+}
+
+/** `jaren` once where the groups with data agree in every row, else one column per group. */
+function withYears(found: readonly CalendarRow[], groups: readonly Group[]): Row[] {
+  // a group the station has no value of at all says nothing about the years of the others
+  const seen = groups.filter((g) => found.some((f) => (f.years.get(g) ?? 0) > 0));
+  const agree = found.every((f) => new Set(seen.map((g) => f.years.get(g))).size <= 1);
+  return found.map(({ row, years }) => {
+    const { station, periode, compleet, ...stats } = row;
+    const jaren = agree ? { jaren: seen[0] === undefined ? 0 : years.get(seen[0]) } : Object.fromEntries(groups.map((g) => [YEARS_KEY[g], years.get(g)]));
+    return { station, periode, compleet, ...jaren, ...stats };
+  });
 }
 
 export interface StationRows {
@@ -497,17 +552,17 @@ export interface StationRows {
   dekking: number;
 }
 
-/** All rows of one station; a bucket without any value, or a calendar month without a complete month, is left out (counted). */
-export function stationRows(station: number, st: State, c: Ctx): StationRows {
+function calendarRows(station: number, st: State, c: Ctx): Row[] {
   const months = monthsOf(c.period);
-  const rows: Row[] = [];
-  for (const b of bucketsOf(st, c)) {
-    const row = c.per === "kalendermaand" ? calendarRow(station, b, c, months.filter((ym) => ym.slice(5, 7) === b.ext.label).length) : plainRow(station, b, c);
-    if (row) rows.push(row);
-  }
+  const found = bucketsOf(st, c).flatMap<CalendarRow>((b) => calendarRow(station, b, c, months.filter((ym) => ym.slice(5, 7) === b.ext.label).length) ?? []);
+  return withYears(found, c.groups).sort((x, y) => String(x.periode).localeCompare(String(y.periode)));
+}
+
+/** All rows of one station; a bucket without any value is left out (counted, but not for kalendermaand). */
+export function stationRows(station: number, st: State, c: Ctx): StationRows {
+  const rows: Row[] = c.per === "kalendermaand" ? calendarRows(station, st, c) : bucketsOf(st, c).flatMap<Row>((b) => plainRow(station, b, c) ?? []);
   // expected labels of the period minus rows: also the buckets before the station's first data (no CSV rows at all)
   const leftOut = c.per === "kalendermaand" ? 0 : bucketCount(c.per, c.period) - rows.length;
-  if (c.per === "kalendermaand") rows.sort((x, y) => String(x.periode).localeCompare(String(y.periode)));
   const main = MAIN_N[c.groups[0] ?? "temperatuur"];
   let n = 0;
   for (const a of st.months.values()) n += a[main];
