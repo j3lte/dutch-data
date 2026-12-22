@@ -306,9 +306,9 @@ describe("an end date the seed knows ahead, without an event", () => {
 describe("14: what nothing held in place", () => {
   test("requests are spaced, and answers are kept a day and may stand in for seven", async () => {
     const seen: Record<string, unknown>[] = [];
-    const upstream = { text: (o: Record<string, unknown>) => Effect.sync(() => (seen.push(o), '[{"uri":"a/b/c"}]')) };
+    const upstream = { text: (o: Record<string, unknown>) => Effect.sync(() => (seen.push(o), '[{"uri":"a/b/c","type":"x/Gemeente","label":"c"}]')) };
     const cache = { cached: (o: Record<string, unknown>, e: Effect.Effect<unknown>) => (seen.push(o), e) };
-    await open().run(api.eventIds().pipe(Effect.provideService(Upstream, upstream as never), Effect.provideService(Cache, cache as never)));
+    await open().run(api.listOrgs().pipe(Effect.provideService(Upstream, upstream as never), Effect.provideService(Cache, cache as never)));
     expect(seen).toContainEqual(expect.objectContaining({ ttlSeconds: 86_400, staleSeconds: 7 * 86_400 }));
     expect(seen).toContainEqual(expect.objectContaining({ throttle: { key: "roo", perSecond: 4 }, breakerKey: "roo" }));
   });
@@ -364,7 +364,7 @@ describe("14: what nothing held in place", () => {
 
   test("seed statuses beyond those checked: roo_search says so", async () => {
     const out = await call(searchTool, { zoek: "Stichting Proef" }, { route: proefRoute, seed: proef });
-    expect(notes(out)).toContain("15 organisaties zonder classificatie");
+    expect(notes(out)).toContain("15 organisaties (geen gemeente");
   });
 
   test("20: the candidate list says so too, and that it is cut", async () => {
@@ -373,7 +373,7 @@ describe("14: what nothing held in place", () => {
     const out = await call(organisationTool, { organisatie: "Stichting Proef" }, { route: proefRoute, seed });
     expect(out.organisaties).toHaveLength(20);
     expect(notes(out)).toContain("20 van 25");
-    expect(notes(out)).toContain("10 organisaties zonder classificatie");
+    expect(notes(out)).toContain("10 organisaties (geen gemeente");
   });
 });
 

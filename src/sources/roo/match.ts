@@ -51,6 +51,8 @@ export function readQuery(input: string): Query {
 const SHORT = new Map([
   ...ABBREVIATIONS,
   ...Object.entries({
+    // the register writes RVS for the Raad voor Volksgezondheid en Samenleving and nothing for the Raad van State
+    rvs: "raad van state",
     lnv: "ministerie van landbouw visserij voedselzekerheid en natuur",
     lvvn: "ministerie van landbouw visserij voedselzekerheid en natuur",
     def: "ministerie van defensie",

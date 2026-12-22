@@ -19,6 +19,8 @@ export interface Names {
   now: ReadonlyMap<string, string>;
   /** By hv_ id. */
   was: Readonly<Record<string, Version>>;
+  /** hv_ ids whose name could not be fetched. */
+  failed?: ReadonlySet<string>;
 }
 
 /** An event the register kept only to say it was wrong names no organisation. */
@@ -36,6 +38,10 @@ function named(codes: readonly string[], day: string, names: Names): string {
   return codes.map((c) => `${nameOn(c, day, names)} (${c})`).join("; ");
 }
 
+function whyNoName(versie: string, names: Names): string {
+  return names.failed?.has(versie) ? "De eerdere naam is niet opgehaald." : "Het register geeft de eerdere naam niet.";
+}
+
 /** A state change has one organisation: before it had the version's name, after it the name it had from that day. */
 function sides(e: ChangeEvent, names: Names): { voor: string; na: string; opmerking: string | null } {
   const before = e.datum === "" ? "" : dayBefore(e.datum);
@@ -43,7 +49,7 @@ function sides(e: ChangeEvent, names: Names): { voor: string; na: string; opmerk
   const old = e.versie === undefined ? undefined : names.was[e.versie];
   if (old === undefined) {
     const voor = named([...e.opgeheven, ...e.blijft], before, names);
-    const lost = e.versie === undefined ? null : "Het register geeft de eerdere naam niet.";
+    const lost = e.versie === undefined ? null : whyNoName(e.versie, names);
     return { voor: voor || "nieuw", na: na || "geen opvolger geregistreerd", opmerking: e.opmerking ?? lost };
   }
   const voor = `${old.naam} (${old.code})`;

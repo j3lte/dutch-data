@@ -55,7 +55,7 @@ const inProvince = Effect.fn("roo.inProvince")(function* (orgs: readonly Org[], 
 function withWords(orgs: readonly Org[], zoek: string): Org[] {
   const need = words(zoek).split(" ").filter((w) => w !== "");
   return orgs.filter((o) => {
-    const name = ` ${words(o.naam)}`;
+    const name = ` ${words(o.naam)} ${words(o.afk ?? "")}`;
     return need.every((w) => name.includes(` ${w}`));
   });
 }
@@ -105,8 +105,6 @@ const FILTERS = ["zoek", "soort", "provincie", "onder", "status"] as const;
 /** Why nothing is listed: the filters in force, and what a name would have matched without the others. */
 function emptyNotes(input: SearchInput, all: readonly Org[], named: readonly Org[] | undefined, matched: number): string[] {
   const out = [`Geen treffers met ${FILTERS.flatMap((f) => (input[f] === undefined ? [] : [`${f}="${input[f]}"`])).join(", ")}.`];
-  if (input.status === "opgeheven" && input.onder !== undefined) out.push("onder kent alleen classificaties die nu gelden; die hebben opgeheven organisaties niet.");
-  if (input.status === "opgeheven" && input.provincie !== undefined) out.push("provincie kent alleen de gemeenten van nu (CBS-gebiedsindeling), geen opgeheven.");
   if (input.zoek === undefined || matched > 0) return out;
   if (named !== undefined && named.length > 0) {
     out.push(`"${input.zoek}" is wel gevonden, maar valt buiten de andere filters: ${named.slice(0, 5).map(label).join(", ")}.`);
@@ -117,12 +115,31 @@ function emptyNotes(input: SearchInput, all: readonly Org[], named: readonly Org
   return out;
 }
 
+/** Filters that only know bodies of now. */
+function nowOnly(input: SearchInput): string[] {
+  if (input.status === "bestaand") return [];
+  return [
+    ...(input.onder === undefined ? [] : ["onder kent alleen classificaties die nu gelden; die hebben opgeheven organisaties niet."]),
+    ...(input.provincie === undefined ? [] : ["provincie kent alleen de gemeenten van nu (CBS-gebiedsindeling), geen opgeheven."]),
+  ];
+}
+
+/** At most this many former bodies that match the name are named when the status filter hides them. */
+const NAMED_MAX = 5;
+
+function hiddenNote(input: SearchInput, hidden: readonly Org[], statuses: ReadonlyMap<string, Status>): string {
+  const count = `${hidden.length} opgeheven niet getoond (status "opgeheven" of "alle" toont ze)`;
+  if (input.zoek === undefined || hidden.length > NAMED_MAX) return `${count}.`;
+  const who = hidden.map((o) => `${label(o)}, laatste dag ${lastDay(statuses.get(o.code))}`).join("; ");
+  return `${count}: ${who}. roo_changes zegt wat ervan geworden is.`;
+}
+
 /** Why the list is what it is: what was left out or cut off. */
 function notes(input: SearchInput, matched: readonly Org[], shown: number, total: number, statuses: ReadonlyMap<string, Status>): string[] {
-  const out: string[] = [];
+  const out: string[] = nowOnly(input);
   const of = (status: Status["status"]) => matched.filter((o) => statuses.get(o.code)?.status === status);
-  const former = of("opgeheven").length;
-  if (input.status === "bestaand" && former > 0) out.push(`${former} opgeheven niet getoond (status "opgeheven" of "alle" toont ze).`);
+  const former = of("opgeheven");
+  if (input.status === "bestaand" && former.length > 0) out.push(hiddenNote(input, former, statuses));
   const later = input.status === "bestaand" ? of("nog niet opgericht") : [];
   if (later.length > 0) out.push(`Nog niet opgericht en niet geteld: ${later.map((o) => `${label(o)}, begint ${statuses.get(o.code)?.sinds}`).join("; ")}.`);
   if (total > shown) out.push(`${shown} van ${total} getoond; verhoog max of verfijn.`);
@@ -150,7 +167,7 @@ export const search = Effect.fn("roo.search")(function* (input: SearchInput): Ef
   const unchecked = shown.filter((o) => statuses.get(o.code)?.seed === true).length;
   const remarks = [...(rows.length === 0 ? emptyNotes(input, all, named, matched.length) : []), ...notes(input, matched, shown.length, rows.length, statuses), ...line.notes];
   if (left > 0) remarks.push(`Van ${left} organisaties is niet gecontroleerd of ze bestaan (status "onbekend", of niet getoond bij status "opgeheven"); roo_organisation controleert er een.`);
-  if (unchecked > 0) remarks.push(`Van ${unchecked} organisaties zonder classificatie is het bestaan gecontroleerd op ${seed.gecontroleerd}, niet nu; roo_organisation controleert er een.`);
+  if (unchecked > 0) remarks.push(`Van ${unchecked} organisaties (geen gemeente, provincie, waterschap of ministerie) is het bestaan gecontroleerd op ${seed.gecontroleerd}, niet nu; roo_organisation controleert er een.`);
   return {
     aantal: rows.length,
     organisaties: shown.map((o) => row(o, statuses.get(o.code))),

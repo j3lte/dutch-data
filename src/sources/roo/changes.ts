@@ -99,18 +99,24 @@ const about = Effect.fn("roo.about")(function* (input: string, notes: string[]):
 });
 
 /** Whether it still exists. */
-const standing = Effect.fn("roo.standing")(function* (who: Asked, line: Timeline): RooFn<About> {
-  const { statuses, facts } = yield* knownStatuses([who.code], line);
+const standing = Effect.fn("roo.standing")(function* (who: Asked, line: Timeline): RooFn<{ about: About; notes: string[] }> {
+  const { statuses, facts, line: told } = yield* knownStatuses([who.code], line);
   const s = statuses.get(who.code);
   if (unsettled(statuses, [who.code]).length > 0 || (s?.status === "opgeheven" && s.tot === undefined)) yield* verify([who.code], statuses, facts, 1);
   const found = statuses.get(who.code);
-  return { ...who, status: found?.status ?? "onbekend", tot: lastDay(found) };
+  return { about: { ...who, status: found?.status ?? "onbekend", tot: lastDay(found) }, notes: told.notes };
 });
 
 function emptyNote(who: About | undefined, missed: number): string {
   if (missed > 0) return "Onder de opgehaalde gebeurtenissen past er geen; niet alle nieuwe zijn opgehaald, vraag met type of organisatie.";
   if (who === undefined) return "Geen wijzigingsgebeurtenissen die hierbij passen.";
   return `Het register heeft geen wijzigingsgebeurtenis voor ${who.naam} die hierbij past; dat zegt niets over of de organisatie bestaat (zie organisatie.status).`;
+}
+
+/** What was cut off, or why there is nothing. */
+function countNotes(total: number, shown: number, who: About | undefined, missed: number): string[] {
+  if (total === 0) return [emptyNote(who, missed)];
+  return total > shown ? [`${shown} van ${total} getoond (nieuwste eerst); verfijn met van, tot, type of soort, of verhoog max.`] : [];
 }
 
 export const changes = Effect.fn("roo.changes")(function* (input: ChangesInput): Effect.fn.Return<object, RooError | ToolInputError, RooServices> {
@@ -120,12 +126,12 @@ export const changes = Effect.fn("roo.changes")(function* (input: ChangesInput):
   const notes: string[] = [];
   const found = input.organisatie === undefined ? undefined : yield* about(input.organisatie, notes);
   const prefer = input.type === undefined ? (found === undefined ? [] : [segmentOf(found.code)]) : SEGMENTS[input.type];
-  const [orgs, line] = yield* Effect.all([api.listOrgs(), timeline(prefer)], { concurrency: 2 });
+  const [orgs, line] = yield* Effect.all([api.listOrgs(), timeline(prefer, found === undefined ? undefined : new Set([found.code]))], { concurrency: 2 });
   const who = found === undefined ? undefined : yield* standing(found, line);
   const filter: Filter = {
     from,
     to,
-    codes: who === undefined ? undefined : new Set([who.code]),
+    codes: who === undefined ? undefined : new Set([who.about.code]),
     segments: input.type === undefined ? undefined : SEGMENTS[input.type],
     kinds: input.soort === undefined ? undefined : KIND_NAMES[input.soort],
   };
@@ -133,12 +139,12 @@ export const changes = Effect.fn("roo.changes")(function* (input: ChangesInput):
   const day = yield* today;
   const shown = hits.slice(0, input.max);
   const now = new Map(orgs.map((o: Org) => [o.code, o.naam]));
-  const names = { now, was: yield* versions(shown) };
-  notes.push(...line.notes, ...select(line.dropped, filter, []).map((e) => droppedNote(e, now)));
-  if (hits.length > shown.length) notes.push(`${shown.length} van ${hits.length} getoond (nieuwste eerst); verfijn met van, tot, type of soort, of verhoog max.`);
-  if (hits.length === 0) notes.push(emptyNote(who, line.missed));
+  const { was, failed, notes: unnamed } = yield* versions(line.events, shown);
+  const names = { now, was, failed };
+  notes.push(...(who?.notes ?? line.notes), ...unnamed, ...select(line.dropped, filter, []).map((e) => droppedNote(e, now)));
+  notes.push(...countNotes(hits.length, shown.length, who?.about, line.missed));
   return {
-    ...(who === undefined ? {} : { organisatie: who }),
+    ...(who === undefined ? {} : { organisatie: who.about }),
     aantal: hits.length,
     wijzigingen: shown.map((e) => changeRow(e, names, day)),
     ...(notes.length === 0 ? {} : { opmerkingen: notes }),

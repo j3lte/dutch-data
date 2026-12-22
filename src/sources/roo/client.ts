@@ -8,6 +8,7 @@
  */
 import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
+import { withDeadline } from "../../core/deadline.ts";
 import { UpstreamError, type SourceUnavailable } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
 import { compactEvent, eventId, type ChangeEvent, type RawEvent } from "./events.ts";
@@ -28,6 +29,18 @@ const DAY_S = 86_400;
 const STALE_S = 7 * DAY_S;
 const NOT_DATA = "Register van Overheidsorganisaties answered with a page (HTML) instead of data";
 
+/** What `extra` gives when the request failed. */
+export const FAILED = Symbol("roo: not fetched");
+export type Failed = typeof FAILED;
+
+/** The hard stop of an extra request; its attempts get this less the deadline margin, then a stored answer stands in. */
+const EXTRA_S = 15;
+
+/** A request the answer can do without: a failing or silent register gives `FAILED`, never an error. */
+export function extra<A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A | Failed, never, R> {
+  return withDeadline("roo", EXTRA_S)(effect).pipe(Effect.catch(() => Effect.succeed(FAILED)));
+}
+
 function looksJson(body: string): boolean {
   const first = body.trimStart()[0];
   return first === "{" || first === "[";
@@ -40,7 +53,9 @@ function outage(url: string, message: string): UpstreamError {
 
 const getJson = Effect.fn("roo.getJson")(function* (url: string): RooFn<unknown> {
   const up = yield* Upstream;
-  const body = yield* up.text({ source: SOURCE, url, throttle: { key: SOURCE, perSecond: 4 }, breakerKey: SOURCE, acceptBody: looksJson, acceptBodyMessage: NOT_DATA });
+  // the change events have their own cutoff: their outage must not close the register's other parts
+  const breakerKey = url.startsWith(`${BASE}/wijzigingsgebeurtenissen`) ? `${SOURCE}-events` : SOURCE;
+  const body = yield* up.text({ source: SOURCE, url, throttle: { key: SOURCE, perSecond: 4 }, breakerKey, acceptBody: looksJson, acceptBodyMessage: NOT_DATA });
   return yield* Effect.try({ try: () => JSON.parse(body) as unknown, catch: () => outage(url, "Register van Overheidsorganisaties sent broken JSON") });
 });
 

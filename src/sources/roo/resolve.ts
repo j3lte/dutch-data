@@ -1,7 +1,7 @@
 /** From what was typed to the organisation(s) it means, or a ToolInputError that says what to try. */
 import { Effect } from "effect";
 import { inputError, type ToolInputError } from "../../core/errors.ts";
-import { byDomain, identify, listOrgs, type DomainHit, type RooError, type RooFn, type RooServices } from "./client.ts";
+import { byDomain, extra, FAILED, identify, listOrgs, type DomainHit, type RooError, type RooFn, type RooServices } from "./client.ts";
 import type { Identifiers } from "./shape.ts";
 import { findOrgs, readQuery, type Found, type Org, type Query } from "./match.ts";
 import { RooSeed } from "./seed.ts";
@@ -46,7 +46,8 @@ export const allOrgs = Effect.fn("roo.allOrgs")(function* (): RooFn<Org[]> {
 export const orgsFor = Effect.fn("roo.orgsFor")(function* (codes: readonly string[]): RooFn<ReadonlyMap<string, Org>> {
   const seeded = seededOrgs(yield* RooSeed);
   if (codes.every((c) => seeded.has(c))) return seeded;
-  return new Map((yield* listOrgs()).map((o) => [o.code, o]));
+  const live = yield* extra(listOrgs());
+  return live === FAILED ? seeded : new Map(live.map((o) => [o.code, o]));
 });
 
 const byNumber = Effect.fn("roo.resolveNumber")(function* (q: Query): Resolving {

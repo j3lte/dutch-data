@@ -62,7 +62,7 @@ export function detailsNeeded(list: readonly Listed[], active: ReadonlySet<strin
 export interface Before {
   gecontroleerd: string;
   former: Readonly<Record<string, string>>;
-  events: readonly { id: string; datum: string }[];
+  events: readonly { id: string; datum: string; versie?: string }[];
 }
 
 const LISTS = new Set(["list", "active", "events"]);
@@ -72,7 +72,8 @@ const BODY = /^(gm|pv|ws|mnre|oorg|so|zb|col)\d+$/;
 export function isChangeable(name: string, before: Before): boolean {
   if (LISTS.has(name)) return true;
   if (BODY.test(name)) return (before.former[name] ?? "9999") >= before.gecontroleerd && before.former[name] !== "";
-  const event = before.events.find((e) => e.id.endsWith(`/${name}`));
+  // an event, or the earlier state behind it: an announced rename can still move
+  const event = before.events.find((e) => e.id.endsWith(`/${name}`) || e.versie === name);
   return event !== undefined && (event.datum === "" || event.datum > before.gecontroleerd);
 }
 

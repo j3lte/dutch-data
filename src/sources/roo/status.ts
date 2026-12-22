@@ -2,16 +2,16 @@
  * Whether an organisation still exists. The list endpoint holds former and current ones alike and gives no end date,
  * so three things are put together, cheapest first:
  *   1. former: the seed's former organisations and the change events whose date has come;
- *   2. current: an active classification (`classificaties?actief=true`, one request). Checked 2026-12-22: exactly the
- *      342 gemeenten, 12 provincies, 21 waterschappen and 12 ministeries that exist;
- *   3. otherwise (mostly zbo's and committees without a classification) the organisation's own end date, one request
- *      each, only for as many as are shown.
+ *   2. current: an active classification (`classificaties?actief=true`, one request), trusted only for a gemeente,
+ *      provincie, waterschap or ministerie: checked 2026-12-22, exactly the 342, 12, 21 and 12 that exist. Other
+ *      bodies can keep one for years after their end, so it only says they existed when the seed was made;
+ *   3. otherwise the organisation's own end date, one request each, only for as many as are shown.
  * For an organisation that an announced event touches, once its date has come, its record and its classification have
  * the last word (see timeline.ts).
  */
 import { Clock, Effect } from "effect";
 import { dayAt } from "../../lib/dates.ts";
-import { activeClasses, detail, type RooFn } from "./client.ts";
+import { activeClasses, detail, extra, FAILED, type Failed, type RooFn } from "./client.ts";
 import { dayBefore, endedByEvents, type ChangeEvent } from "./events.ts";
 import { lifeOf, type Dates, type Life } from "./model.ts";
 import { RooSeed } from "./seed.ts";
@@ -56,13 +56,28 @@ export interface Facts {
   ending: ReadonlyMap<string, string>;
   /** Organisations of an announced event whose date has come. */
   open: ReadonlySet<string>;
+  /** Empty when they could not be fetched. */
   active: ReadonlyMap<string, unknown>;
   current: ReadonlySet<string>;
 }
 
-export function facts(seed: Seed, line: Timeline, day: string, active: ReadonlyMap<string, unknown>): Facts {
+/** Without the classifications nothing confirms an announced event, so none makes a body former: only its record. */
+export function facts(seed: Seed, line: Timeline, day: string, active: ReadonlyMap<string, unknown> | Failed): Facts {
+  const announced = new Set(line.announced);
   const open = new Set(line.announced.filter((e) => e.datum <= day).flatMap(touched));
-  return { day, former: formerOn(seed, day, line.events), ending: endingAfter(seed, line.events, day), open, active, current: new Set(seed.current) };
+  const unconfirmed = active === FAILED;
+  const former = formerOn(seed, day, unconfirmed ? line.events.filter((e) => !announced.has(e)) : line.events);
+  return { day, former, ending: endingAfter(seed, line.events, day), open, active: unconfirmed ? new Map() : active, current: new Set(seed.current) };
+}
+
+export const NO_CLASSES = "De classificaties zijn niet opgehaald (storing): het bestaan volgt nu uit de gegevens van elke organisatie zelf.";
+
+/** The types for which an active classification says it exists now (see the header). */
+const TRUSTED = /^(?:gm|pv|ws|mnre)\d/;
+
+/** It has an active classification. */
+function classified(code: string, until: { tot?: string }): Status {
+  return { status: "bestaat", ...(TRUSTED.test(code) ? {} : { seed: true as const }), ...until };
 }
 
 /** What is known without asking for any organisation's record. */
@@ -70,10 +85,10 @@ export function knownStatus(code: string, f: Facts): Status {
   const tot = f.ending.get(code);
   const until = tot === undefined ? {} : { tot };
   // an announced event is not the last word: an active classification says it is still there
-  if (f.open.has(code) && f.active.has(code)) return { status: "bestaat", ...until };
+  if (f.open.has(code) && f.active.has(code)) return classified(code, until);
   const end = f.former.get(code);
   if (end !== undefined) return { status: "opgeheven", ...(end === "" ? {} : { tot: end }) };
-  if (f.active.has(code)) return { status: "bestaat", ...until };
+  if (f.active.has(code)) return classified(code, until);
   return f.current.has(code) ? { status: "bestaat", seed: true, ...until } : { status: "onbekend" };
 }
 
@@ -90,8 +105,9 @@ function statusOf(life: Life): Status {
   return { status: life.status, ...(life.tot === undefined ? {} : { tot: life.tot }), ...(life.status === "nog niet opgericht" && life.sinds ? { sinds: life.sinds } : {}) };
 }
 
-const checked = Effect.fn("roo.checkedStatus")(function* (code: string, f: Facts): RooFn<Status> {
-  const d = yield* detail(code);
+const checked = Effect.fn("roo.checkedStatus")(function* (code: string, f: Facts): RooFn<Status | Failed> {
+  const d = yield* extra(detail(code));
+  if (d === FAILED) return FAILED;
   if (d === undefined) return { status: "onbekend" };
   return statusOf(lifeFrom(code, d, f));
 });
@@ -100,7 +116,11 @@ const checked = Effect.fn("roo.checkedStatus")(function* (code: string, f: Facts
 export const verify = Effect.fn("roo.verify")(function* (codes: readonly string[], into: Map<string, Status>, f: Facts, cap: number): RooFn<void> {
   const asked = codes.slice(0, cap);
   const found = yield* Effect.forEach(asked, (code) => checked(code, f), { concurrency: 4 });
-  asked.forEach((code, i) => into.set(code, found[i] as Status));
+  // without an answer the cheap status stays, which says it was not checked
+  asked.forEach((code, i) => {
+    const now = found[i];
+    if (now !== undefined && now !== FAILED) into.set(code, now);
+  });
 });
 
 /** Records asked for organisations that an announced event touches: there are few. */
@@ -115,8 +135,10 @@ export interface Known {
 /** The cheap status of every code; those an announced event touches are checked against their record. */
 export const knownStatuses = Effect.fn("roo.knownStatuses")(function* (codes: readonly string[], line?: Timeline): RooFn<Known> {
   const seed = yield* RooSeed;
-  const events = line ?? (yield* timeline());
-  const f = facts(seed, events, yield* today, yield* activeClasses());
+  const timed = line ?? (yield* timeline([], new Set(codes)));
+  const active = yield* extra(activeClasses());
+  const events = active === FAILED ? { ...timed, notes: [...timed.notes, NO_CLASSES] } : timed;
+  const f = facts(seed, events, yield* today, active);
   const statuses = new Map(codes.map((c) => [c, knownStatus(c, f)]));
   yield* verify(codes.filter((c) => f.open.has(c)), statuses, f, OPEN_CAP);
   return { statuses, facts: f, line: events };

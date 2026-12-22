@@ -47,7 +47,8 @@ export function detail(r: RawDetail): Detail {
   };
 }
 
-const GENERAL = /^algemeen$/i;
+/** "algemeen", "algemene vraag", "algemeen (helpdesk)". */
+const GENERAL = /^algeme(?:en|ne)/i;
 interface RawContact {
   contactformulieren?: { url?: string }[];
   emailadressen?: { email?: string; label?: string }[];
@@ -62,11 +63,14 @@ export interface Contact {
   contactformulier?: string;
   /** An address labelled "algemeen" was left out: it may be a person's. */
   achtergehouden?: true;
+  /** The only general phone number was a mobile one. */
+  mobielWeggelaten?: true;
 }
 
 /** Only what is labelled "algemeen": other labels can be a person or a desk for one. */
 export function contact(r: RawContact, owner: Owner): Contact {
-  const telefoon = r.telefoonnummers?.find((t) => GENERAL.test(t.label ?? "") && !isMobile(t.nummer ?? ""))?.nummer;
+  const phones = (r.telefoonnummers ?? []).flatMap((t) => (GENERAL.test(t.label ?? "") && t.nummer !== undefined ? [t.nummer] : []));
+  const telefoon = phones.find((n) => !isMobile(n));
   const sites = r.internetadressen ?? [];
   const website = (sites.find((s) => GENERAL.test(s.label ?? "")) ?? sites[0])?.url;
   const urls = sites.map((s) => s.url ?? "");
@@ -79,6 +83,7 @@ export function contact(r: RawContact, owner: Owner): Contact {
     ...(website === undefined ? {} : { website }),
     ...(form === undefined ? {} : { contactformulier: form }),
     ...(general.some((e) => !isDeskMailbox(e, owner, urls)) ? { achtergehouden: true as const } : {}),
+    ...(telefoon === undefined && phones.length > 0 ? { mobielWeggelaten: true as const } : {}),
   };
 }
 

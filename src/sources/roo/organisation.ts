@@ -2,15 +2,16 @@
 import { Effect } from "effect";
 import { inputError, type ToolInputError } from "../../core/errors.ts";
 import * as api from "./client.ts";
-import type { RooError, RooFn, RooServices } from "./client.ts";
+import { extra, FAILED, type Failed, type RooError, type RooFn, type RooServices } from "./client.ts";
 import type { Org } from "./match.ts";
 import { BRON, pageUrl, PAGES, segmentOf, type Life } from "./model.ts";
 import { orgsFor, resolve, type Resolved } from "./resolve.ts";
 import { changeRow, droppedNote, involves, isEmpty, newestFirst, type ChangeRow } from "./rows.ts";
 import { RooSeed } from "./seed.ts";
+import type { ChangeEvent } from "./events.ts";
 import type { Owner } from "./personal.ts";
 import type { Addresses, Contact, Detail, Identifiers } from "./shape.ts";
-import { facts, knownStatuses, lastDay, lifeFrom, today, unsettled, verify, type Status } from "./status.ts";
+import { facts, formerOn, knownStatuses, lastDay, lifeFrom, NO_CLASSES, today, unsettled, verify, type Status } from "./status.ts";
 import { timeline, touched, versions, type Timeline } from "./timeline.ts";
 
 export const PARTS = ["beschrijving", "regelingen", "woo", "classificaties", "domeinen"] as const;
@@ -22,7 +23,7 @@ const CHANGES_MAX = 5;
 /** Why statuses in a candidate list may be old. */
 function uncheckedNote(statuses: ReadonlyMap<string, Status>, codes: readonly string[], checkedOn: string): string[] {
   const n = codes.filter((c) => statuses.get(c)?.seed === true).length;
-  return n === 0 ? [] : [`Van ${n} organisaties zonder classificatie is het bestaan gecontroleerd op ${checkedOn}, niet nu; roo_organisation controleert er een.`];
+  return n === 0 ? [] : [`Van ${n} organisaties (geen gemeente, provincie, waterschap of ministerie) is het bestaan gecontroleerd op ${checkedOn}, niet nu; roo_organisation controleert er een.`];
 }
 
 /** Several organisations answer to the input: which they are and whether they exist. */
@@ -52,27 +53,42 @@ function droppedNotes(code: string, line: Timeline, names: ReadonlyMap<string, s
 }
 
 /** The newest changes that involve the organisation: the same events as roo_changes. */
-const changesOf = Effect.fn("roo.changesOf")(function* (code: string, line: Timeline, names: ReadonlyMap<string, string>, day: string): RooFn<{ rows: ChangeRow[]; total: number }> {
+const changesOf = Effect.fn("roo.changesOf")(function* (code: string, line: Timeline, names: ReadonlyMap<string, string>, day: string): RooFn<{ rows: ChangeRow[]; total: number; notes: string[] }> {
   const codes = new Set([code]);
   const events = line.events.filter((e) => !isEmpty(e) && involves(e, codes)).sort(newestFirst);
   const shown = events.slice(0, CHANGES_MAX);
-  const was = yield* versions(shown);
-  return { rows: shown.map((e) => changeRow(e, { now: names, was }, day)), total: events.length };
+  const { was, failed, notes } = yield* versions(line.events, shown);
+  return { rows: shown.map((e) => changeRow(e, { now: names, was, failed }, day)), total: events.length, notes };
 });
 
-type Contacts = Contact & Addresses;
+interface Contacts {
+  contact: Contact | undefined | Failed;
+  addresses: Addresses | undefined | Failed;
+}
 
 const contactsOf = Effect.fn("roo.contacts")(function* (code: string, owner: Owner): RooFn<Contacts> {
-  const [contact, addresses] = yield* Effect.all([api.contact(code, owner), api.addresses(code)], { concurrency: 2 });
-  return { ...contact, ...addresses };
+  const [contact, addresses] = yield* Effect.all([extra(api.contact(code, owner)), extra(api.addresses(code))], { concurrency: 2 });
+  return { contact, addresses };
 });
+
+const WITHHELD: readonly [keyof Contact, string][] = [
+  ["achtergehouden", "Een e-mailadres is weggelaten omdat het van een persoon kan zijn."],
+  ["mobielWeggelaten", "Een mobiel nummer is weggelaten omdat het van een persoon kan zijn."],
+];
 
 /** The contact fields as shown, with what has to be said about them. */
 function contactPart(c: Contacts): Extra {
-  const { achtergehouden, ...fields } = c;
-  const withheld = achtergehouden ? ["Een e-mailadres is weggelaten omdat het van een persoon kan zijn."] : [];
-  const reach = [fields.telefoon, fields.email, fields.bezoekadres, fields.postadres].some((x) => x !== undefined);
-  return { fields, notes: [...withheld, ...(reach ? [] : ["Het register heeft geen contactgegevens (adres, telefoon of e-mail) voor deze organisatie."])] };
+  const contact: Contact = c.contact === FAILED ? {} : (c.contact ?? {});
+  const { achtergehouden: _mail, mobielWeggelaten: _mobile, ...shown } = contact;
+  const fields = { ...shown, ...(c.addresses === FAILED ? {} : c.addresses) };
+  const failed = [
+    ...(c.contact === FAILED ? ["De contactgegevens (telefoon, e-mail, website) zijn niet opgehaald (storing)."] : []),
+    ...(c.addresses === FAILED ? ["Het adres is niet opgehaald (storing)."] : []),
+  ];
+  const withheld = WITHHELD.flatMap(([key, note]) => (contact[key] ? [note] : []));
+  const reach = ["telefoon", "email", "bezoekadres", "postadres"].some((k) => k in fields);
+  const none = reach || failed.length + withheld.length > 0 ? [] : ["Het register heeft geen contactgegevens (adres, telefoon of e-mail) voor deze organisatie."];
+  return { fields, notes: [...failed, ...withheld, ...none] };
 }
 
 interface Extra {
@@ -114,54 +130,89 @@ function present(fields: Record<string, string | undefined>): Record<string, str
 }
 
 /** Life by the record, the events and, after an announced change, the classifications. */
-const lifeOfRecord = Effect.fn("roo.lifeOfRecord")(function* (d: Detail, line: Timeline, day: string): RooFn<Life> {
+const lifeOfRecord = Effect.fn("roo.lifeOfRecord")(function* (d: Detail, line: Timeline, day: string): RooFn<{ life: Life; notes: string[] }> {
   const seed = yield* RooSeed;
   const announced = line.announced.some((e) => touched(e).includes(d.code));
-  return lifeFrom(d.code, d, facts(seed, line, day, announced ? yield* api.activeClasses() : new Map()));
+  const active = announced ? yield* extra(api.activeClasses()) : new Map<string, string[]>();
+  return { life: lifeFrom(d.code, d, facts(seed, line, day, active)), notes: active === FAILED ? [NO_CLASSES] : [] };
 });
 
 function nameOf(orgs: ReadonlyMap<string, Org>, code: string | undefined): string | undefined {
   return code === undefined ? undefined : `${orgs.get(code)?.naam ?? code} (${code})`;
 }
 
+/** The bodies that took over from `code`, by the change events. */
+function successors(code: string, events: readonly ChangeEvent[]): string[] {
+  return [...new Set(events.filter((e) => e.opgeheven.includes(code)).flatMap((e) => [...e.nieuw, ...e.blijft]))];
+}
+
+/** The register can still name an abolished ministry as the responsible one. */
+const ministryNotes = Effect.fn("roo.ministryNotes")(function* (code: string | undefined, line: Timeline, day: string): RooFn<string[]> {
+  const ended = formerOn(yield* RooSeed, day, line.events);
+  if (code === undefined || !ended.has(code)) return [];
+  const next = successors(code, line.events);
+  const orgs = yield* orgsFor([code, ...next]);
+  const last = ended.get(code) || "datum niet in het register";
+  const into = next.length === 0 ? "" : `; overgegaan in ${next.map((c) => nameOf(orgs, c)).join(", ")}`;
+  return [`Het verantwoordelijke ministerie in het register, ${nameOf(orgs, code)}, is opgeheven (laatste dag ${last})${into}.`];
+});
+
 interface Found {
   record: Detail;
   life: Life;
-  ids: Identifiers | undefined;
+  ids: Identifiers | undefined | Failed;
   orgs: ReadonlyMap<string, Org>;
   line: Timeline;
+  notes: string[];
 }
 
-/** The record, its life, its codes and the names it refers to. */
+/** The record, its life, its codes and the names it refers to. Only the record itself can fail the call. */
 const lookUp = Effect.fn("roo.lookUp")(function* (code: string, r: Resolved, day: string): Effect.fn.Return<Found, RooError | ToolInputError, RooServices> {
   const record = yield* api.detail(code);
   if (record === undefined) return yield* inputError(`No organisation with code ${code} in the Register van Overheidsorganisaties`, "Give a name, or find the code with roo_search.");
-  const line = yield* timeline([segmentOf(code)]);
-  const [life, ids, orgs] = yield* Effect.all(
-    [lifeOfRecord(record, line, day), r.ids === undefined ? api.identifiers(code) : Effect.succeed<Identifiers | undefined>(r.ids), orgsFor([code, ...(record.ministerie === undefined ? [] : [record.ministerie])])],
-    { concurrency: 3 },
+  const line = yield* timeline([segmentOf(code)], new Set([code]));
+  const [lived, ids, orgs, ministry] = yield* Effect.all(
+    [
+      lifeOfRecord(record, line, day),
+      r.ids === undefined ? extra(api.identifiers(code)) : Effect.succeed<Identifiers | undefined>(r.ids),
+      orgsFor([code, ...(record.ministerie === undefined ? [] : [record.ministerie])]),
+      ministryNotes(record.ministerie, line, day),
+    ],
+    { concurrency: 4 },
   );
-  return { record, life, ids, orgs, line };
+  return { record, life: lived.life, ids, orgs, line, notes: [...lived.notes, ...ministry] };
+});
+
+/** The codes and the page link; without them it is said why there is none. */
+function identity(ids: Identifiers | undefined | Failed, naam: string): { codes: Omit<Identifiers, "naam">; bron: string; notes: string[] } {
+  if (ids === FAILED) return { codes: {}, bron: PAGES, notes: ["De nummers (KvK, OIN, RSIN) en de paginalink zijn niet opgehaald (storing)."] };
+  const { naam: pageName, ...codes } = ids ?? {};
+  if (codes.systeemId === undefined) return { codes, bron: PAGES, notes: ["Het register geeft voor deze organisatie geen systeemId, dus geen directe paginalink."] };
+  return { codes, bron: pageUrl(codes.systeemId, pageName ?? naam), notes: [] };
+}
+
+const partOf = Effect.fn("roo.part")(function* (part: Part, code: string, max: number, day: string): Effect.fn.Return<Extra, never, RooServices> {
+  const got = yield* extra(PART[part](code, max, day));
+  return got === FAILED ? { fields: {}, notes: [`Onderdeel ${part} is niet opgehaald (storing).`] } : got;
 });
 
 const one = Effect.fn("roo.one")(function* (code: string, parts: readonly Part[], max: number, r: Resolved): Effect.fn.Return<object, RooError | ToolInputError, RooServices> {
   const day = yield* today;
-  const { record: d, life, ids, orgs, line } = yield* lookUp(code, r, day);
+  const { record: d, life, ids, orgs, line, notes } = yield* lookUp(code, r, day);
   // a former body's address and number are history: not shown, not asked
   const current = life.status !== "opgeheven";
   const [contacts, extras] = yield* Effect.all(
     [
       current ? Effect.map(contactsOf(code, d), contactPart) : Effect.succeed<Extra>({ fields: {}, notes: [] }),
-      current ? Effect.forEach(parts, (p) => PART[p](code, max, day), { concurrency: 4 }) : Effect.succeed<Extra[]>([]),
+      current ? Effect.forEach(parts, (p) => partOf(p, code, max, day), { concurrency: 4 }) : Effect.succeed<Extra[]>([]),
     ],
     { concurrency: 2 },
   );
-  const { naam: pageName, ...codes } = ids ?? {};
+  const { codes, bron, notes: noPage } = identity(ids, d.naam);
   const names = new Map([...orgs.values()].map((o) => [o.code, o.naam]));
   const changes = yield* changesOf(code, line, names, day);
   const cutChanges = changes.total > changes.rows.length ? [`${changes.rows.length} van ${changes.total} wijzigingen getoond; alle: roo_changes.`] : [];
-  const noPage = codes.systeemId === undefined ? ["Het register geeft voor deze organisatie geen systeemId, dus geen directe paginalink."] : [];
-  const all = [...r.notes, ...droppedNotes(code, line, names), ...line.notes, ...cutChanges, ...contacts.notes, ...extras.flatMap((x) => x.notes), ...noPage];
+  const all = [...r.notes, ...droppedNotes(code, line, names), ...line.notes, ...notes, ...changes.notes, ...cutChanges, ...contacts.notes, ...extras.flatMap((x) => x.notes), ...noPage];
   const provincie = d.provincie === undefined ? undefined : orgs.get(d.provincie)?.naam.replace(/^provincie /, "");
   return {
     naam: d.naam,
@@ -173,7 +224,7 @@ const one = Effect.fn("roo.one")(function* (code: string, parts: readonly Part[]
     ...Object.assign({}, ...extras.map((x) => x.fields)),
     ...(changes.rows.length === 0 ? {} : { wijzigingen: changes.rows }),
     ...(all.length === 0 ? {} : { opmerkingen: all }),
-    bron: codes.systeemId === undefined ? PAGES : pageUrl(codes.systeemId, pageName ?? d.naam),
+    bron,
     register: BRON,
   };
 });
