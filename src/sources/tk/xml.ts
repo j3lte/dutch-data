@@ -43,8 +43,16 @@ type Clause = "constaterende" | "overwegende" | "dictum";
 
 /** "en gaat over tot de orde van de dag", which ends the last clause (in PDF text it can itself wrap). */
 const SLOT = /^en gaat over tot\b/i;
+/** The same formula inside a line; in full, so "en gaat over tot actie" in a clause does not end it. */
+const INLINE_SLOT = /\ben\s+gaat\s+over\s+tot\s+de\s+orde\b/i;
 /** A line after which a new sentence may start; a comma is where visual lines wrap, so it does not count. */
 const CLAUSE_END = /[;.:]$/;
+/** Openers that no wrapped line starts with by chance: they open a clause whatever precedes them. */
+const STRONG =
+  /^(constaterende\b|overwegende\b|(verzoekt|roept|draagt)\s+(\S+\s+){0,2}?(de\s+(regering|staatssecretaris|minister)|het\s+presidium)\b|(roept|draagt)\b.*\bop\b|spreekt\b.*\buit\b)/i;
+/** Page footer of a Kamerstuk PDF: it can fall in the middle of a clause. */
+const FOOTER = /^(kst-\d[\w-]*$|ISSN\s+\d|[’']s-Gravenhage\s+\d{4}|Tweede Kamer, vergaderjaar\s+\d{4})/;
+const PAGE_NUMBER = /^\d{1,3}$/;
 
 function opens(line: string): Clause | undefined {
   if (CONSTATERENDE.test(line)) return "constaterende";
@@ -52,17 +60,50 @@ function opens(line: string): Clause | undefined {
   return DICTUM.test(line) ? "dictum" : undefined;
 }
 
+/** PDF lines without page footers, and without the blank lines and page numbers around them. */
+function withoutFooters(lines: readonly string[]): string[] {
+  const out: string[] = [];
+  let footer = false;
+  for (const l of lines) {
+    if (FOOTER.test(l)) {
+      while (out.length && !out.at(-1)) out.pop();
+      footer = true;
+    } else if (!footer || (l && !PAGE_NUMBER.test(l))) {
+      out.push(l);
+      footer = false;
+    }
+  }
+  return out;
+}
+
+/** What precedes the closing formula on line i ("" when it starts there); undefined when it does not start there. */
+function beforeSlot(lines: readonly string[], i: number): string | undefined {
+  const line = lines[i] ?? "";
+  if (SLOT.test(line)) return "";
+  const at = INLINE_SLOT.exec(`${line} ${lines[i + 1] ?? ""} ${lines[i + 2] ?? ""}`)?.index;
+  return at !== undefined && at < line.length ? line.slice(0, at).trim() : undefined;
+}
+
+/**
+ * The clause line `l` opens. In PDF text "vraagt", "stelt" and "van mening" also start wrapped lines, so inside a
+ * clause they open one only after its end; an XML paragraph is a whole line.
+ */
+function opener(l: string, midSentence: boolean): Clause | undefined {
+  const kind = l ? opens(l) : undefined;
+  return kind && midSentence && !STRONG.test(l) ? undefined : kind;
+}
+
 /** Whole clauses up to the closing formula; undefined without it. */
-function wholeClauses(lines: readonly string[]): [Clause, string][] | undefined {
+function wholeClauses(lines: readonly string[], visualLines: boolean): [Clause, string][] | undefined {
   const out: [Clause, string[]][] = [];
   let ended = true;
-  for (const l of lines) {
-    if (SLOT.test(l)) return out.map(([kind, parts]) => [kind, parts.join(" ")]);
-    let kind = l ? opens(l) : undefined;
-    // "vraagt", "stelt", "van mening" also start wrapped lines; inside a clause they open one only after its end
-    if (kind && kind !== "constaterende" && !/^overwegende\b/i.test(l) && out.length && !ended) kind = undefined;
+  for (let i = 0; i < lines.length; i++) {
+    const head = beforeSlot(lines, i);
+    const l = head ?? (lines[i] as string);
+    const kind = opener(l, visualLines && out.length > 0 && !ended);
     if (kind) out.push([kind, [l]]);
     else if (l) out.at(-1)?.[1].push(l);
+    if (head !== undefined) return out.map(([k, parts]) => [k, parts.join(" ")]);
     ended = !l || CLAUSE_END.test(l);
   }
   return undefined;
@@ -87,7 +128,7 @@ export function motieParts(text: string, indieners?: string[]): MotieParts;
 export function motieParts(text: string, indieners: string[], visualLines: boolean): MotieParts | undefined;
 export function motieParts(text: string, indieners: string[] = [], visualLines = false): MotieParts | undefined {
   const lines = text.split("\n").map((l) => l.trim());
-  const clauses = wholeClauses(lines) ?? (visualLines ? undefined : lineClauses(lines));
+  const clauses = wholeClauses(visualLines ? withoutFooters(lines) : lines, visualLines) ?? (visualLines ? undefined : lineClauses(lines));
   if (!clauses) return undefined;
   const res: MotieParts = { constaterende: [], overwegende: [], dictum: [], indieners };
   for (const [kind, line] of clauses) res[kind].push(line);
