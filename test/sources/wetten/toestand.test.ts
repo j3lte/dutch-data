@@ -30,7 +30,7 @@ test("isToestand", () => {
 test("artikelen and citeertitel", () => {
   const t = parseToestand(small, PEIL);
   expect(t.citeertitel).toBe("Algemene wet bestuursrecht");
-  expect(t.artikelen.map((a) => a.nr)).toEqual(["1:1", "3:4", "3:30", "9:36", "1"]);
+  expect(t.artikelen.map((a) => a.nr)).toEqual(["1:1", "3:4", "3:30", "9:36", "1", "Bijlage"]);
 });
 
 test("pad, label, kop and bijlage", () => {
@@ -146,7 +146,7 @@ test("a 3.4 MB toestand parses linearly", () => {
   const t0 = performance.now();
   const t = parseToestand(xml, PEIL);
   const ms = performance.now() - t0;
-  expect(t.artikelen.length).toBe(5 * reps);
+  expect(t.artikelen.length).toBe(5 * reps + 1); // and the bijlage's own unit
   expect(ms).toBeLessThan(500);
 });
 
@@ -174,8 +174,8 @@ const WITH_LIJST = `<toestand><wetgeving><citeertitel>Opiumwet</citeertitel>
 
 test("bijlage text outside artikelen is a unit of its own, named by its label", () => {
   const t = parseToestand(WITH_LIJST, PEIL);
-  // Bijlage 2 holds only artikelen: no unit of headings
-  expect(t.artikelen.map((a) => a.nr)).toEqual(["2", "1", "Lijst I"]);
+  // Bijlage 2 holds only artikelen: its unit is the headings and their names
+  expect(t.artikelen.map((a) => a.nr)).toEqual(["2", "1", "Lijst I", "Bijlage 2"]);
   expect(t.artikelen[2]).toMatchObject({ label: "Lijst I", pad: "bijlage", inBijlage: true, tekst: "heroïne\ndiamorfine", status: "geldend", inWerking: "2026-11-26", bron: "Stb.2026-405" });
 });
 
@@ -185,7 +185,7 @@ test.each(["Lijst I", "lijst i", "bijlage I"])("selectArtikel reads the bijlage 
 });
 
 test("a bijlage that is not there suggests the ones that are", () => {
-  expect(selectArtikel(parseToestand(WITH_LIJST, PEIL), { artikel: "Lijst IX" })).toEqual({ suggestions: ["Lijst I"] });
+  expect(selectArtikel(parseToestand(WITH_LIJST, PEIL), { artikel: "Lijst IX" })).toEqual({ suggestions: ["Lijst I", "Bijlage 2"] });
 });
 
 const SUBS = `<toestand><artikel label="Artikel 2"><kop><nr>2</nr></kop><al>Onder rijden wordt verstaan:</al><lijst><li><li.nr>a.</li.nr><al>fietsen;</al></li><li><li.nr>b.</li.nr><al>lopen.</al></li></lijst></artikel>
@@ -199,4 +199,36 @@ test("sub on an artikel without leden selects from the artikel text", () => {
 
 test("sub without a lid on an artikel with leden names the leden that have it", () => {
   expect(selectArtikel(parseToestand(SUBS, PEIL), { artikel: "3", onderdeel: "b" })).toEqual({ suggestions: ["3 lid 2 sub b"] });
+});
+
+const units = (xml: string) => parseToestand(xml, PEIL).artikelen.filter((a) => a.pad === "bijlage");
+
+test("a bijlage of artikelen is a unit too: its headings and the list of its artikelen", () => {
+  const xml = `<toestand><bijlage label="Bijlage 2"><kop><label>Bijlage</label> <nr>2</nr> <titel>Bevoegdheid</titel></kop><divisie><kop><nr>1</nr>
+    <titel>Geen beroep</titel></kop><artikel label="Artikel 5"><kop><nr>5</nr><titel>Termijn</titel></kop><al>Zes weken.</al></artikel></divisie></bijlage></toestand>`;
+  expect(units(xml)).toMatchObject([{ nr: "Bijlage 2", kop: "Bevoegdheid", tekst: "1 Geen beroep\nArtikel 5 Termijn" }]);
+});
+
+test.each([
+  ["<plaatje><illustratie naam='a.png'/></plaatje>", "(alleen afbeeldingen: zie de link)"],
+  ["", "(geen tekst in deze versie)"],
+])("a bijlage without text says so: %p", (body, tekst) => {
+  expect(units(`<toestand><bijlage label="Bijlage 3"><kop><nr>3</nr></kop>${body}</bijlage></toestand>`)).toMatchObject([{ nr: "Bijlage 3", tekst }]);
+});
+
+test("unnumbered bijlagen get their own label each", () => {
+  const xml = `<toestand><bijlage><al>een</al></bijlage><bijlage><al>twee</al></bijlage><bijlage label="Bijlage 1"><al>x</al></bijlage></toestand>`;
+  expect(units(xml).map((a) => [a.nr, a.label, a.tekst])).toEqual([
+    ["Bijlage (1)", "Bijlage (1)", "een"],
+    ["Bijlage (2)", "Bijlage (2)", "twee"],
+    ["Bijlage 1", "Bijlage 1", "x"],
+  ]);
+  const r = selectArtikel(parseToestand(xml, PEIL), { artikel: "bijlage (2)" });
+  expect("artikel" in r && r.tekst).toBe("twee");
+});
+
+test("a kop further down is not the bijlage's own: the text before it stays", () => {
+  const xml = `<toestand><bijlage label="Bijlage A"><al>Vooraf.</al><paragraaf><kop><titel>Deel</titel></kop><al>Daarna.</al></paragraaf></bijlage></toestand>`;
+  expect(units(xml)[0]?.tekst).toBe("Vooraf.\nDeel\nDaarna.");
+  expect(units(xml)[0]?.kop).toBeUndefined();
 });

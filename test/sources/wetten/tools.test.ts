@@ -680,7 +680,7 @@ describe("wetten_text", () => {
 
   test("neither artikel nor zoekterm: table of contents and the start of the text", async () => {
     const out = await call("wetten_text", { wet: "Awb", chars: 200 });
-    expect(out.inhoud.map((r: { artikel: string }) => r.artikel)).toEqual(["1:1", "3:4", "3:30", "9:36", "1"]);
+    expect(out.inhoud.map((r: { artikel: string }) => r.artikel)).toEqual(["1:1", "3:4", "3:30", "9:36", "1", "Bijlage"]);
     expect(out.artikelen_totaal).toBe(5);
     expect(out.begin.length).toBeLessThanOrEqual(200);
   });

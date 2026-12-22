@@ -6,8 +6,8 @@
  * deep (a lijst inside a li), so list items are NOT read with `elements`: a lid is flattened to lines by a fixed
  * number of regex passes, which does not care about nesting.
  *
- * A bijlage can hold its content outside any `<artikel>` (the lists of the Opiumwet): that text is a unit of its own,
- * numbered by the bijlage's label, after the artikelen.
+ * A bijlage can hold its content outside any `<artikel>` (the lists of the Opiumwet), so every bijlage is a unit of its
+ * own too, numbered by its label, after the artikelen: its own text, with a line for each artikel in it.
  */
 import { attr, ENTITY_CASE, elements, firstElement, firstText, text } from "../../lib/xml-scan.ts";
 import { decode } from "../../lib/xml.ts";
@@ -45,7 +45,7 @@ const LIDNR = /<lidnr\b[^>]*>[\s\S]*?<\/lidnr>/g;
 const META = /<meta-data\b[\s\S]*?<\/meta-data>/g;
 // entry/row/br separate too: bare `<entry>a</entry><entry>b</entry>` must not read "ab"
 const BLOCK_OPEN = /<(?:li|al|lijst|entry|row|br)(?=[\s>/])[^>]*>/g;
-const BLOCK_CLOSE = /<\/(?:al|li|lijst|entry|row)>/g;
+const BLOCK_CLOSE = /<\/(?:al|li|lijst|entry|row|kop)>/g;
 // the li number and the al after it stay on one line: "a. text"
 const LI_NR_END = /<\/li\.nr>\s*(?:<al(?=[\s>])[^>]*>)?/g;
 const TAG = /<[^>]+>/g;
@@ -59,10 +59,12 @@ const NR_SPLIT = /^(\d+)([a-z]*)$/i;
 const NR_SEPARATOR = /[.:](?=[^.:]*$)/;
 // an artikel never nests in an artikel
 const ARTIKEL_ELEMENT = /<artikel(?=[\s>/])[^>]*?(?:\/>|>[\s\S]*?<\/artikel>)/g;
-/** The end of a bijlage's own kop: no artikel or divisie before it. */
-const OWN_KOP = /^(?:(?!<artikel|<divisie)[\s\S])*?<\/kop>/;
-/** Text of its own; what is left of a bijlage of artikelen is only the headings above them. */
-const OWN_TEXT = /<(?:al|entry)[\s>]/;
+/** A bijlage's own kop is its first element; a kop further down heads a part of it. */
+const OWN_KOP = /^\s*<kop(?=[\s>])[^>]*>[\s\S]*?<\/kop>/;
+const KOP_ELEMENT = /<kop(?=[\s>])[^>]*>[\s\S]*?<\/kop>/g;
+const PICTURE = /<(?:plaatje|illustratie)(?=[\s>/])/;
+const ONLY_PICTURES = "(alleen afbeeldingen: zie de link)";
+const NO_TEXT = "(geen tekst in deze versie)";
 const BIJLAGE_NR = /^bijlage\s+(\S+)$/i;
 export const BIJLAGE_PAD = "bijlage";
 const ROOT_CLOSE = "</toestand>";
@@ -76,10 +78,8 @@ export function isToestand(xml: string): boolean {
 
 export function parseToestand(xml: string, peildatum: string): Toestand {
   const artikelen = elements(xml, "artikel").map((e) => parseArtikel(e.open, e.inner, peildatum));
-  for (const e of elements(xml, "bijlage")) {
-    const unit = parseBijlage(e.open, e.inner, peildatum);
-    if (unit) artikelen.push(unit);
-  }
+  const bijlagen = elements(xml, "bijlage").map((e) => parseBijlage(e.open, e.inner, peildatum));
+  for (const unit of uniqueLabels(bijlagen)) artikelen.push(unit);
   const citeEl = firstElement(xml, "citeertitel");
   const citeertitel = citeEl ? text(citeEl.inner.replace(META, "")) : undefined;
   return citeertitel ? { citeertitel, artikelen } : { artikelen };
@@ -119,14 +119,28 @@ function withSource(a: Artikel, open: string): Artikel {
   return a;
 }
 
-function parseBijlage(open: string, inner: string, peildatum: string): Artikel | undefined {
-  const own = inner.replace(ARTIKEL_ELEMENT, "").replace(META, "");
+/** "Artikel 5 Termijn" in place of the artikel: its text is read on its own. */
+function artikelLine(element: string): string {
+  const open = element.slice(0, element.indexOf(">") + 1);
+  const kopXml = firstElement(element, "kop")?.inner ?? "";
+  const label = attr(open, "label") ?? `Artikel ${firstText(kopXml, "nr") ?? ""}`;
+  return `<al>${label} ${firstText(kopXml, "titel") ?? ""}</al>`;
+}
+
+/** The lines of a bijlage below its own kop; headings on one line each. */
+function bijlageText(body: string): string {
+  const listed = body.replace(ARTIKEL_ELEMENT, artikelLine).replace(KOP_ELEMENT, (kop) => kop.replace(WS, " "));
+  const tekst = flatten(listed).join("\n");
+  if (tekst) return tekst;
+  return PICTURE.test(body) ? ONLY_PICTURES : NO_TEXT;
+}
+
+function parseBijlage(open: string, inner: string, peildatum: string): Artikel {
+  const own = inner.replace(META, "");
   const kopXml = OWN_KOP.exec(own)?.[0] ?? "";
-  const body = own.slice(kopXml.length);
-  if (!OWN_TEXT.test(body)) return undefined;
   const kopNr = firstText(kopXml, "nr");
   const label = attr(open, "label") ?? (kopNr ? `Bijlage ${kopNr}` : "Bijlage");
-  const tekst = flatten(body).join("\n");
+  const tekst = bijlageText(own.slice(kopXml.length));
   const a: Artikel = {
     nr: label,
     label,
@@ -139,6 +153,20 @@ function parseBijlage(open: string, inner: string, peildatum: string): Artikel |
   const kop = firstText(kopXml, "titel");
   if (kop) a.kop = kop;
   return withSource(a, open);
+}
+
+/** Bijlagen that share a label (several without a number) are told apart: "Bijlage (1)", "Bijlage (2)". */
+function uniqueLabels(units: readonly Artikel[]): Artikel[] {
+  const total = new Map<string, number>();
+  for (const u of units) total.set(u.label, (total.get(u.label) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  return units.map((u) => {
+    if (total.get(u.label) === 1) return u;
+    const n = (seen.get(u.label) ?? 0) + 1;
+    seen.set(u.label, n);
+    const label = `${u.label} (${n})`;
+    return { ...u, nr: label, label };
+  });
 }
 
 function joinLeden(leden: { nr: string; tekst: string }[]): string {
