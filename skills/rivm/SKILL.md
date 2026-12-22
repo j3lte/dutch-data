@@ -83,6 +83,8 @@ There is no raw tool: use `cbs_query` or `cbs_raw` on the table id.
   Corona monitor.
 - Some measures exist for one age group only (broze gezondheid 65+, fietsen naar school of werk 18-65). Without
   `leeftijd` you get that age, named in the measure's title: repeat it in your answer. There is no vaping measure.
+- Other age groups (75-plussers, jongeren) are not in these tables. National figures per age group are at CBS
+  (`cbs_search_tables`, e.g. `85766NED` for loneliness): never give 65+ as the answer for 75+.
 - A four-year period rolls on every year (`2020-2023`, `2021-2024`): they overlap, so do not read them as separate
   years. `overledenen` in a four-year period is the sum over four years.
 - Per gemeente, causes of death and life expectancy exist only for four-year periods, only for men and women

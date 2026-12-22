@@ -24,7 +24,7 @@ export const healthTool = defineTool({
     trend: boolDefault(`${TREND} maat.`, false),
     ranglijst: optOneOf("Rank areas on maat.", ["gemeenten", "wijken", "buurten"]),
     binnen: optStr("Gemeente to rank wijken or buurten in (required for buurten)."),
-    leeftijd: optOneOf("Age group; default 18+, or the age a maat is published for.", ["18+", "18-65", "65+"]),
+    leeftijd: optOneOf("Age group; default 18+, or the age a maat is published for. Other ages, e.g. 75+: cbs_search_tables.", ["18+", "18-65", "65+"]),
     marges: boolDefault("Add the 95% interval.", false),
     top: intDefault("Ranked areas to return.", 10, { min: 1, max: 50 }),
     volgorde: oneOfDefault("Ranking: highest or lowest first.", ["hoog", "laag"], "hoog"),
