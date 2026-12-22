@@ -1,8 +1,8 @@
 /**
  * Which stations a daily/hourly call reads and the one request that fetches them: named stations (`stations`) or the
  * nearest ones to a place (`bij`). With `bij` and a period inside the profile window the profile alone decides (one
- * request for the chosen station); otherwise the nearest candidates are fetched together and the one with the most
- * values for the main variable wins.
+ * request for the chosen station); otherwise the nearest candidates are fetched together and the nearest with at
+ * least 90 % of the values for the main variable wins, else the one with the most.
  */
 import { Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";

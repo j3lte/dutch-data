@@ -4,7 +4,7 @@
  * folded into its compact state and dropped, so 1901-2026 × 5 stations never exists as 230 000 rows.
  *
  * Station choice with `bij` costs no extra request: of the (at most 3) candidates the profile/history table allows, the
- * nearest one whose years of data cover most of the period wins (the nearest on a tie). `dekking` in the result then
+ * nearest one with data in at least 90 % of the years wins, else the one with the most. `dekking` in the result then
  * reports the real share of days with a value.
  */
 import { Effect } from "effect";
@@ -17,7 +17,7 @@ import { CHUNK_TIMEOUT_MS, DAY_S, dailyUrl, fetchDailyEach, knmiToday } from "./
 import { checkChoice, stationCount, variablesGiven, type StationArgs } from "./select.ts";
 import { RAIN_NOTE } from "./shape.ts";
 import { clampPeriod, decadeChunks, latestDay, resolvePeriod, type Chunk, type Period } from "./period.ts";
-import { fetchStations, leftOutNote, nearbyStations, lackingGroups, resolveStations, unmeasuredNote, type Ranked, type Station } from "./stations.ts";
+import { fetchStations, leftOutNote, nearbyStations, lackingGroups, nearestEnough, resolveStations, unmeasuredNote, type Ranked, type Station } from "./stations.ts";
 import {
   addChunk, bucketCount, codesFor, effectiveEnd, estimateBytes, GROUPS, newState, stationRows, widenPeriod,
   type Ctx, type Group, type Per, type State,
@@ -71,18 +71,10 @@ function yearsOverlap(s: Station, p: Period): number {
   return Math.max(0, b - a + 1);
 }
 
-/** The candidate whose history covers most of the period; the nearest on a tie (candidates come nearest first). */
+/** The candidate `nearestEnough` takes by its years of data in the period (candidates come nearest first). */
 export function bestCandidate(cands: readonly Ranked[], p: Period): Ranked | undefined {
-  let best: Ranked | undefined;
-  let bestYears = -1;
-  for (const c of cands) {
-    const y = yearsOverlap(c.station, p);
-    if (y > bestYears) {
-      best = c;
-      bestYears = y;
-    }
-  }
-  return best;
+  const years = Number(p.tot.slice(0, 4)) - Number(p.van.slice(0, 4)) + 1;
+  return nearestEnough(cands, (c) => yearsOverlap(c.station, p) / years);
 }
 
 interface Picked {

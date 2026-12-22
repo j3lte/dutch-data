@@ -74,6 +74,8 @@ Connect the server:
 - A history question ("sinds 1950", "in 1976") needs a station with data in that period: `knmi_stations` shows
   `sinds` and `tot` (years with data). De Bilt (260) has daily data from 1901. With `bij`, a closed station can be
   chosen when it covers the period.
+- `bij` takes the nearest station with at least 90 % of the period, else the one with the most. It can lack days:
+  check `dekking` (1 only when nothing is missing) or `compleet`.
 - Coastal and water stations (IJmond, Hoek van Holland, platforms, lightships) often measure only wind. `meet` in
   `knmi_stations` lists what a station measures now; with `bij`, ask for what you need and the tool skips stations that lack it.
 - Closed stations (210 Valkenburg, 265 Soesterberg, 311 Hoofdplaat, 391 Arcen) have history only. A name like "Valkenburg"

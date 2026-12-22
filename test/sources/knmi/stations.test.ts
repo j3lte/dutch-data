@@ -188,6 +188,22 @@ describe("pickByCoverage", () => {
     ]);
   });
 
+  test("the nearest with at least 90 % of the days beats a complete one further away", () => {
+    const month = Array.from({ length: 31 }, (_, i) => `2025-01-${String(i + 1).padStart(2, "0")}`);
+    const csv = csvOf([
+      ...month.slice(1).map((d): [number, string, number | null] => [260, d, 10]),
+      ...month.map((d): [number, string, number | null] => [380, d, 11]),
+    ]);
+    const p = pickByCoverage(cands, csv, "TG", 31);
+    expect(p?.chosen.station.code).toBe(260);
+    expect(p?.coverage[0]?.dekking).toBe(0.96);
+  });
+
+  test("dekking is 1 only when nothing is missing", () => {
+    const csv = csvOf(Array.from({ length: 999 }, (_, i): [number, string, number | null] => [260, String(i), 1]));
+    expect(pickByCoverage(cands, csv, "TG", 1000)?.coverage[0]?.dekking).toBe(0.99);
+  });
+
   test("a tie goes to the nearest", () => {
     const csv = csvOf(days.slice(0, 2).flatMap((d): [number, string, number | null][] => [[380, d, 1], [260, d, 2]]));
     expect(pickByCoverage(cands, csv, "TG", 4)?.chosen.station.code).toBe(260);

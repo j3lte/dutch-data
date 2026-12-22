@@ -11,7 +11,7 @@ import { nearest } from "../../lib/geo.ts";
 import type { Provincie } from "../../lib/provinces.ts";
 import type { Period } from "./period.ts";
 import seedJson from "./rain-stations.json" with { type: "json" };
-import { describe, MAX_DISTANCE_KM, type Named } from "./stations.ts";
+import { describe, ENOUGH, MAX_DISTANCE_KM, type Named } from "./stations.ts";
 
 export interface RainStation extends Named {
   lat: number | null;
@@ -40,8 +40,6 @@ export function spanShare(s: RainStation, p: Period): number {
   return van > tot ? 0 : daysInclusive(van, tot) / daysInclusive(p.van, p.tot);
 }
 
-/** From this share of days on, a gauge counts as having the period: a nearer one beats a slightly more complete one. */
-export const ENOUGH = 0.9;
 const MAX_CANDIDATES = 3;
 
 export interface RankedGauge {

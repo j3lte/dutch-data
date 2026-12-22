@@ -14,10 +14,10 @@ import { fetchRain, fetchRainEnd, isRefusal, knmiToday, RAIN_LAG_DAYS, rainUrl }
 import type { CsvRow, KnmiCsv } from "./csv.ts";
 import { historyOf } from "./history.ts";
 import { resolvePeriod, type Period } from "./period.ts";
-import { emptyGaugesError, ENOUGH, GAUGE_HINT, FIRST_RAIN_DAY, nearbyGauges, noGaugeError, RAIN_STATIONS, spanShare, type RainStation, type RankedGauge } from "./rain-stations.ts";
+import { emptyGaugesError, GAUGE_HINT, FIRST_RAIN_DAY, nearbyGauges, noGaugeError, RAIN_STATIONS, spanShare, type RainStation, type RankedGauge } from "./rain-stations.ts";
 import { locateForGauge } from "./rain-place.ts";
 import { checkChoice, stationCount, type StationArgs } from "./select.ts";
-import { describe, resolveStations } from "./stations.ts";
+import { describe, nearestEnough, resolveStations } from "./stations.ts";
 import { addChunk, bucketCount, estimateBytes, newState, PERS, stationRows, widenPeriod, type Per } from "./summary.ts";
 
 export const RAIN_PERS = ["dag", ...PERS] as const;
@@ -173,11 +173,7 @@ function share(s: Series | undefined, p: Period): number {
 
 /** The nearest candidate with (nearly) every day, else the one with most days (the nearest on a tie); undefined when all are empty. */
 export function chooseGauge(cands: readonly RankedGauge[], shareOf: (code: number) => number): RankedGauge | undefined {
-  const good = cands.find((c) => shareOf(c.station.code) >= ENOUGH);
-  if (good) return good;
-  let best: RankedGauge | undefined;
-  for (const c of cands) if (shareOf(c.station.code) > (best ? shareOf(best.station.code) : 0)) best = c;
-  return best;
+  return nearestEnough(cands, (c) => shareOf(c.station.code));
 }
 
 /** Which nearer gauges were passed over: the fetched ones, also without any value, and others that existed for a part of the period. */

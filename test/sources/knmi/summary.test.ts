@@ -171,6 +171,9 @@ describe("helpers", () => {
     const p = { van: "1960-01-01", tot: "2000-12-31" };
     expect(bestCandidate([st(1, 1990, null), st(2, 1950, 2005), st(3, 1950, 2005)], p)?.station.code).toBe(2);
     expect(bestCandidate([st(1, 1950, null), st(2, 1950, null)], p)?.station.code).toBe(1);
+    // from 90 % of the years on, the nearer station is enough
+    expect(bestCandidate([st(1, 1964, null), st(2, 1950, null)], p)?.station.code).toBe(1);
+    expect(bestCandidate([st(1, 1965, null), st(2, 1950, null)], p)?.station.code).toBe(2);
     expect(bestCandidate([], p)).toBeUndefined();
   });
 });
