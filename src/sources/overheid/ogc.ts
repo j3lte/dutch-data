@@ -3,7 +3,8 @@
  * Features Part 3, PDOK), else equality as query parameters; bbox; paging via `links[rel=next]`. Client-side:
  * other filters, group, order, count (PDOK has no `numberMatched`: counting means paging, max 10 000 features).
  * A non-queryable property in a server filter is an HTTP 400 on PDOK; no `skipGeometry`/`properties`. There is no
- * server offset (PDOK pages with a cursor), so `offset` means fetching every feature before it.
+ * server offset (PDOK pages with a cursor), so `offset` means fetching every feature before it. No parameter leaves
+ * the geometry out (342 gemeenten: 10 MB), so without server-side filtering the attribute rows of a scan are kept.
  */
 import { Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
@@ -21,6 +22,9 @@ const CQL2_TEXT = /cql2-text$/;
 const CASEI = /case-insensitive-comparison$/;
 const TIMEOUT_MS = 60_000;
 const PAGE = 1000;
+/** Attribute rows kept per collection for this long (as fresh as a row query) and up to this many characters of JSON. */
+const ROWS_TTL = 15 * 60;
+const MAX_KEPT_CHARS = 4_000_000;
 /** Query parameters of OGC API Features (Parts 1–3, CRS) and common paging: never a property filter parameter. */
 const RESERVED = new Set([
   "f",
@@ -335,6 +339,51 @@ function ignoredNote(st: Paged, p: Plan): string | undefined {
   );
 }
 
+/**
+ * A scan without geometry that sends the server no filter at all (no Part 3): answered from the whole collection's
+ * rows. An equality filter still goes as a query parameter (the server may honour it and send only the matches), and a
+ * plain count stays a request (numberMatched may answer it).
+ */
+function fromRowsFits(s: Spec, caps: Caps, p: Plan): boolean {
+  return !caps.filter && !s.geo && p.scan && !p.server.length && (s.filters.length > 0 || needsScan(s, []));
+}
+
+interface Snapshot {
+  /** Features without geometry; null when they were too many to keep. */
+  feats: Row[] | null;
+  complete: boolean;
+  looped: boolean;
+}
+
+function withoutGeometry(features: readonly Row[]): Row[] {
+  return features.map((f) => ({ id: f.id, properties: f.properties }));
+}
+
+/** Every filter runs here, on every feature of the collection (up to the scan cap). */
+function wholePlan(s: Spec, want: number): Plan {
+  return { server: [], local: s.filters, verify: [], check: undefined, scan: true, want, cap: MAX_SCAN, countOnly: false };
+}
+
+/** The query answered from the collection's attribute rows, kept under the collection URL (with the bbox, if any). */
+const fromRows = Effect.fn("overheid.ogcFromRows")(function* (col: { base: string; id: string }, s: Spec, caps: Caps, want: number): Effect.fn.Return<Result, ToolFailure, Upstream | Cache> {
+  const p = wholePlan(s, want);
+  const url = itemsUrl(col, s, caps, p);
+  const fetch = Effect.map(fetchPages(url, p), (st): Snapshot => ({ feats: withoutGeometry(st.feats), complete: st.complete, looped: st.looped }));
+  // what this call fetched, for when it is too large to keep
+  let fresh: Snapshot | undefined;
+  const marked = Effect.map(fetch, (snap) => {
+    fresh = snap;
+    return JSON.stringify(snap.feats).length > MAX_KEPT_CHARS ? { ...snap, feats: null } : snap;
+  });
+  const kept = yield* cachedFor("ogc-rows", url, ROWS_TTL, marked);
+  // the marker of a too large collection (stored earlier): fetch again
+  const snap = fresh ?? (kept.feats ? kept : yield* fetch);
+  const feats = snap.feats ?? [];
+  const capped = !snap.complete && feats.length >= MAX_SCAN;
+  const f: Fetched = { request: url, feats, laag: col.id, complete: snap.complete, capped, looped: snap.looped };
+  return yield* fromPure(() => finish(f, s, p.local));
+});
+
 export const ogc = Effect.fn("overheid.ogc")(function* (endpoint: string, s: Spec): Effect.fn.Return<Result, ToolFailure, Upstream | Cache> {
   const want = yield* fromPure(() => depth(s));
   // the collection list and the conformance declaration are independent: a cold start loads both at once
@@ -345,6 +394,7 @@ export const ogc = Effect.fn("overheid.ogc")(function* (endpoint: string, s: Spe
   const conf = yield* confExit;
   const caps = yield* ogcCaps(col.base, col.id, conf);
   const p = plan(s, caps, want);
+  if (fromRowsFits(s, caps, p)) return yield* fromRows(col, s, caps, want);
   const first = itemsUrl(col, s, caps, p);
   const st = yield* fetchPages(first, p);
   const r = yield* fromPure(() => finish(fetched(first, col.id, st, p, caps.queryables), s, p.verify.length ? [...p.local, ...p.verify] : p.local));
