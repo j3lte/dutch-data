@@ -89,7 +89,27 @@ describe("rws_water_now", () => {
     const newest = Math.max(...(LATEST as { WaarnemingenLijst: { MetingenLijst: { Tijdstip: string }[] }[] }).WaarnemingenLijst.flatMap((w) => w.MetingenLijst.map((m) => Date.parse(m.Tijdstip))));
     const ask = (now: number) => runDriven(Effect.andThen(TestClock.setTime(now), callE("rws_water_now", { locaties: ["hoekvanholland"] })), { clock: "test", route: latestRoute });
     expect(String((await ask(newest + 3_600_000)).let ?? "")).not.toContain("old");
-    expect(String((await ask(newest + 30 * 3_600_000)).let)).toMatch(/hoekvanholland \S+ is \d+ hours old/);
+    expect(String((await ask(newest + 30 * 3_600_000)).let)).toMatch(/hoekvanholland WATHTE \w+ is \d+ hours old/);
+  });
+  function series(procestype: string, hoedanigheid: string, tijd: string): unknown {
+    return { Locatie: { Code: "hoekvanholland", Naam: "Hoek van Holland" }, AquoMetadata: { Grootheid: { Code: "WATHTE" }, Hoedanigheid: { Code: hoedanigheid }, ProcesType: procestype }, MetingenLijst: [{ Tijdstip: tijd, Meetwaarde: { Waarde_Numeriek: 1 } }] };
+  }
+  async function notes(...list: unknown[]): Promise<unknown> {
+    const route = routes((u) => (u.pathname.endsWith("/OphalenLaatsteWaarnemingen") ? json({ Succesvol: true, WaarnemingenLijst: list }) : undefined));
+    const now = Date.parse("2026-12-18T12:00:00Z");
+    const r = await runDriven(Effect.andThen(TestClock.setTime(now), callE("rws_water_now", { locaties: ["hoekvanholland"] })), { clock: "test", route });
+    return r.let;
+  }
+  test("an old series next to a current one of the same kind is not named", async () => {
+    expect(await notes(series("meting", "NAP", "2026-12-18T11:50:00Z"), series("meting", "MSL", "2026-12-18T02:00:00Z"))).toBeUndefined();
+  });
+  test("the old series is named by procestype: a current verwachting does not excuse an old meting", async () => {
+    expect(await notes(series("meting", "NAP", "2026-12-18T02:00:00Z"), series("verwachting", "NAP", "2026-12-18T13:00:00Z"))).toEqual(["Not current: hoekvanholland WATHTE meting is 10 hours old."]);
+  });
+  test("hoedanigheid is named when they differ", async () => {
+    expect(await notes(series("meting", "NAP", "2026-12-18T02:00:00Z"), series("astronomisch", "MSL", "2026-12-18T02:00:00Z"))).toEqual([
+      "Not current: hoekvanholland WATHTE meting NAP is 10 hours old, hoekvanholland WATHTE astronomisch MSL is 10 hours old.",
+    ]);
   });
   test("resolves names, one POST with every code, rows for each", async () => {
     const r = (await call("rws_water_now", { locaties: ["Lobith", "hoekvanholland"] }, latestRoute)) as { waarnemingen: Obj[] };

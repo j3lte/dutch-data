@@ -47,10 +47,36 @@ function missingNote(locs: readonly RwsLocation[], rows: readonly { locatie: str
 
 /** A "latest" value can be a station's last one before it went quiet. A forecast lies ahead, so never counts. */
 const OLD_HOURS = 3;
+
+function hoursOld(r: NowRow, nowMs: number): number {
+  return Math.floor((nowMs - Date.parse(r.tijd)) / 3_600_000);
+}
+
+function seriesKey(r: NowRow): string {
+  return `${r.locatie} ${r.grootheid} ${r.procestype}`;
+}
+
+/** The location + grootheid pairs whose rows differ in hoedanigheid (NAP, MSL): there the name needs it. */
+function mixed(rows: readonly NowRow[]): Set<string> {
+  const first = new Map<string, string | null>();
+  const out = new Set<string>();
+  for (const r of rows) {
+    const k = `${r.locatie} ${r.grootheid}`;
+    const seen = first.get(k);
+    if (seen === undefined) first.set(k, r.hoedanigheid);
+    else if (seen !== r.hoedanigheid) out.add(k);
+  }
+  return out;
+}
+
 function oldNotes(rows: readonly NowRow[], nowMs: number): string[] {
+  // one current row (another hoedanigheid or unit) answers the question for its kind
+  const current = new Set(rows.filter((r) => hoursOld(r, nowMs) < OLD_HOURS).map(seriesKey));
+  const differ = mixed(rows);
   const old = rows.flatMap((r) => {
-    const hours = Math.floor((nowMs - Date.parse(r.tijd)) / 3_600_000);
-    return hours >= OLD_HOURS ? [`${r.locatie} ${r.grootheid} is ${hours} hours old`] : [];
+    if (current.has(seriesKey(r))) return [];
+    const how = differ.has(`${r.locatie} ${r.grootheid}`) && r.hoedanigheid ? ` ${r.hoedanigheid}` : "";
+    return [`${seriesKey(r)}${how} is ${hoursOld(r, nowMs)} hours old`];
   });
   return old.length > 0 ? [`Not current: ${[...new Set(old)].join(", ")}.`] : [];
 }
