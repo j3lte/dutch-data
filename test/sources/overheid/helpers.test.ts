@@ -9,7 +9,7 @@ import { parseCond, type Row } from "../../../src/sources/overheid/spec.ts";
 describe("OGC API: which filters run on the server", () => {
   const part3: Caps = { filter: true, casei: true, queryables: ["naam", "code"] };
   const part3NoCasei: Caps = { ...part3, casei: false };
-  const plain: Caps = { filter: false, casei: false, queryables: [] };
+  const plain: Caps = { filter: false, casei: false, queryables: ["naam", "limit", "BBOX"] };
   test.each([
     ["Part 3: = on a queryable", part3, "naam=Utrecht", true],
     ["Part 3: >= on a queryable", part3, "code>=10", true],
@@ -19,7 +19,8 @@ describe("OGC API: which filters run on the server", () => {
     ["Part 3: ~ with a % wildcard stays local", part3, "naam~50%", false],
     ["Part 3: ~ with a _ wildcard stays local", part3, "naam~a_b", false],
     ["Part 3: ~ with a backslash stays local", part3, "naam~a\\b", false],
-    ["no Part 3: = as a query parameter", plain, "naam=Utrecht", true],
+    ["no Part 3: = on a declared name as a query parameter", plain, "naam=Utrecht", true],
+    ["no Part 3: an undeclared name stays local", plain, "code=1", false],
     ["no Part 3: other operators stay local", plain, "naam!=Utrecht", false],
     ["no Part 3: ~ stays local", plain, "naam~berg", false],
     ["no Part 3: a reserved parameter name stays local", plain, "limit=5", false],

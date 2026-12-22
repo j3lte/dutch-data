@@ -10,7 +10,7 @@ import type { Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
 import { sqlString } from "../../lib/sql.ts";
 import { cachedFor, DAY, getJson, SOURCE } from "./http.ts";
-import { aggName, isNum, likeEscape, type Agg, type Cond, type Result, type Row, type Spec } from "./spec.ts";
+import { aggName, aggregateOnly, isNum, likeEscape, notesOf, type Agg, type Cond, type Result, type Row, type Spec } from "./spec.ts";
 
 const SOCRATA = /^https?:\/\/([^/]+)\/(?:resource|api\/(?:v3\/)?views)\/([a-z0-9]{4}-[a-z0-9]{4})/i;
 /** URLs built on this host by this module are trusted (fixed public host, our own path and query). */
@@ -31,6 +31,20 @@ function cond(c: Cond): string {
   return `${c.veld} ${c.op} ${sqlString(c.waarde)}`;
 }
 
+/** $select, $group, $order, $limit, $offset of an answer with rows (groups, or the plain rows). */
+function setRowParams(p: URLSearchParams, s: Spec, name: string, aggExpr: string): void {
+  if (s.group) {
+    p.set("$select", [...s.group, `${aggExpr} as ${name}`].join(","));
+    p.set("$group", s.group.join(","));
+    p.set("$order", `${s.order?.veld ?? name} ${!s.order || s.order.desc ? "DESC" : "ASC"}`);
+  } else {
+    if (s.select?.length) p.set("$select", s.select.join(","));
+    if (s.order) p.set("$order", `${s.order.veld} ${s.order.desc ? "DESC" : "ASC"}`);
+  }
+  p.set("$limit", String(s.limit));
+  if (s.offset) p.set("$offset", String(s.offset));
+}
+
 /** SoQL URL in a fixed parameter order: $select, $group, $order, $limit, $offset, $where. */
 export function socrataUrl(endpoint: string, s: Spec): string {
   const { domain, id } = socrataParts(endpoint);
@@ -40,26 +54,21 @@ export function socrataUrl(endpoint: string, s: Spec): string {
   const name = aggName(agg);
   const aggExpr = agg.fn === "count" ? "count(*)" : `${agg.fn}(${agg.veld})`;
   const p = new URLSearchParams();
-  if (s.count && !s.group) {
-    p.set("$select", `${aggExpr} as ${name}`);
-  } else {
-    if (s.group) {
-      p.set("$select", [...s.group, `${aggExpr} as ${name}`].join(","));
-      p.set("$group", s.group.join(","));
-      p.set("$order", `${s.order?.veld ?? name} ${!s.order || s.order.desc ? "DESC" : "ASC"}`);
-    } else {
-      if (s.select?.length) p.set("$select", s.select.join(","));
-      if (s.order) p.set("$order", `${s.order.veld} ${s.order.desc ? "DESC" : "ASC"}`);
-    }
-    p.set("$limit", String(s.limit));
-    if (s.offset) p.set("$offset", String(s.offset));
-  }
+  if (aggregateOnly(s)) p.set("$select", `${aggExpr} as ${name}${s.count ? ",count(*) as aantal" : ""}`);
+  else if (s.count && !s.group) p.set("$select", `${aggExpr} as ${name}`);
+  else setRowParams(p, s, name, aggExpr);
   if (wheres.length) p.set("$where", wheres.map((w) => `(${w})`).join(" AND "));
   return `https://${domain}/resource/${id}.json?${p}`;
 }
 
 function trusted(url: string): boolean {
   return new URL(url).hostname === RDW_HOST;
+}
+
+/** An aggregate without group: its one row. A sum over nothing comes back without the column. */
+function aggregateResult(url: string, rows: readonly Row[], s: Spec, name: string): Result {
+  const { aantal, ...row } = rows[0] ?? {};
+  return { request: url, ...(s.count ? { totaal: Number(aantal ?? 0) } : {}), rijen: [{ [name]: row[name] ?? null }] };
 }
 
 /** Rows with aggregate columns as numbers; a count without group is one number. */
@@ -70,12 +79,15 @@ function socrataResult(url: string, rows: Row[], s: Spec): Result {
     const v = r[name];
     if (v !== undefined && isNum(String(v))) r[name] = Number(v);
   }
+  if (aggregateOnly(s)) return aggregateResult(url, rows, s, name);
   if (s.count && !s.group) {
     const first = rows[0];
     const v = first ? Object.values(first)[0] : 0;
     return { request: url, totaal: Number(v ?? 0), rijen: [] };
   }
-  return { request: url, rijen: rows };
+  // Socrata cuts the groups itself: a full page is all we can tell
+  const full = Boolean(s.group) && rows.length >= s.limit;
+  return { request: url, rijen: rows, ...notesOf(full ? ["limit bereikt: mogelijk meer groepen (offset)"] : []) };
 }
 
 export const socrata = Effect.fn("overheid.socrata")(function* (endpoint: string, s: Spec): Effect.fn.Return<Result, ToolFailure, Upstream> {

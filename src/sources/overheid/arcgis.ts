@@ -12,7 +12,7 @@ import type { Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
 import { sqlString } from "../../lib/sql.ts";
 import { cachedFor, DAY, getJson, SOURCE } from "./http.ts";
-import { aggName, isNum, LIKE_WILDCARD, likeEscape, notesOf, type Cond, type Result, type Row, type Spec } from "./spec.ts";
+import { aggName, aggregateOnly, GROUPS_CUT, LIKE_WILDCARD, likeEscape, literal, notesOf, type Agg, type Cond, type Result, type Row, type Spec } from "./spec.ts";
 
 const TIMEOUT_MS = 60_000;
 const SERVICE = /(FeatureServer|MapServer)$/;
@@ -48,9 +48,24 @@ function contains(c: Cond): string {
   return `UPPER(${c.veld}) LIKE ${sqlString(`%${likeEscape(v)}%`)} ESCAPE '\\'`;
 }
 
-export function arcgisWhere(s: Spec): string {
+const NUMBER_FIELD = /^esriFieldType(SmallInteger|Integer|BigInteger|Single|Double|OID)$/;
+
+/** Field name (lower case: ArcGIS ignores case) → whether it is a number column. */
+function numberFields(fields: readonly ArcgisField[]): Map<string, boolean> {
+  const out = new Map<string, boolean>();
+  for (const f of fields) out.set(f.name.toLowerCase(), NUMBER_FIELD.test(f.type));
+  return out;
+}
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** Field types that take a `DATE '…'` literal: standardized queries refuse or misread a plain string. */
+const DATE_TYPES: ReadonlySet<string> = new Set(["esriFieldTypeDate", "esriFieldTypeDateOnly"]);
+
+export function arcgisWhere(s: Spec, fields: readonly ArcgisField[] = []): string {
+  const numeric = numberFields(fields);
+  const dates = new Set(fields.filter((f) => DATE_TYPES.has(f.type)).map((f) => f.name.toLowerCase()));
   const parts = s.filters.map((c) =>
-    c.op === "~" ? contains(c) : `${c.veld} ${c.op === "!=" ? "<>" : c.op} ${isNum(c.waarde) ? c.waarde : sqlString(c.waarde)}`,
+    c.op === "~" ? contains(c) : `${c.veld} ${c.op === "!=" ? "<>" : c.op} ${dates.has(c.veld.toLowerCase()) && ISO_DAY.test(c.waarde) ? `DATE '${c.waarde}'` : literal(c.waarde, numeric.get(c.veld.toLowerCase()))}`,
   );
   if (s.where) parts.push(`(${s.where})`);
   return parts.join(" AND ") || "1=1";
@@ -150,9 +165,9 @@ export interface Taken {
   dupes: number;
 }
 
-function baseParams(s: Spec): Record<string, string> {
+function baseParams(s: Spec, fields: readonly ArcgisField[]): Record<string, string> {
   return {
-    where: arcgisWhere(s),
+    where: arcgisWhere(s, fields),
     f: "json",
     ...(s.bbox ? { geometry: s.bbox.join(","), geometryType: "esriGeometryEnvelope", inSR: "4326", spatialRel: "esriSpatialRelIntersects" } : {}),
   };
@@ -171,17 +186,41 @@ function arcgisCount(l: Layer): Effect.Effect<Result, ToolFailure, Upstream> {
   return Effect.map(arcgisQuery(u), (j) => ({ request: u, totaal: j.count ?? 0, rijen: [], ...laagOf(l.laag) }));
 }
 
+function statistics(l: Layer, agg: Agg): string {
+  return JSON.stringify([{ statisticType: agg.fn, onStatisticField: agg.veld ?? l.oid ?? "OBJECTID", outStatisticFieldName: aggName(agg) }]);
+}
+
+/** An aggregate without group: one statistics row, and the row count beside it when asked. */
+const arcgisAggregate = Effect.fn("overheid.arcgisAggregate")(function* (l: Layer, s: Spec, agg: Agg): Effect.fn.Return<Result, ToolFailure, Upstream> {
+  const u = `${l.url}/query?${new URLSearchParams({ ...l.base, outStatistics: statistics(l, agg) })}`;
+  const count = s.count ? Effect.map(arcgisCount(l), (r) => r.totaal) : Effect.succeed(undefined);
+  const [j, totaal] = yield* Effect.all([arcgisQuery(u), count], { concurrency: 2 });
+  const rows = attributes(j.features);
+  // over no features some servers answer no statistics row: the other backends answer one with null
+  return { request: u, ...(totaal === undefined ? {} : { totaal }), rijen: rows.length ? rows : [{ [aggName(agg)]: null }], ...laagOf(l.laag) };
+});
+
+/** Which cut the groups ran into: our limit (limit or offset shows more) or the server's own cap (neither does). */
+function groupsNote(n: number, to: number, serverCut: boolean): string | undefined {
+  if (serverCut && n <= to) return `de server geeft niet meer dan ${n} groepen: verklein met filter of where`;
+  return n > to ? GROUPS_CUT : undefined;
+}
+
 /** group: outStatistics + groupByFieldsForStatistics, ordered by the aggregate (largest first) unless asked otherwise. */
 function arcgisGroup(l: Layer, s: Spec, group: readonly string[]): Effect.Effect<Result, ToolFailure, Upstream> {
   const agg = s.agg ?? { fn: "count" };
-  const stat = [{ statisticType: agg.fn, onStatisticField: agg.veld ?? l.oid ?? "OBJECTID", outStatisticFieldName: aggName(agg) }];
   const u = `${l.url}/query?${new URLSearchParams({
     ...l.base,
-    outStatistics: JSON.stringify(stat),
+    outStatistics: statistics(l, agg),
     groupByFieldsForStatistics: group.join(","),
     orderByFields: `${s.order?.veld ?? aggName(agg)} ${s.order && !s.order.desc ? "ASC" : "DESC"}`,
   })}`;
-  return Effect.map(arcgisQuery(u), (j) => ({ request: u, rijen: attributes(j.features).slice(0, s.limit), ...laagOf(l.laag) }));
+  const from = s.offset ?? 0;
+  return Effect.map(arcgisQuery(u), (j) => {
+    const all = attributes(j.features);
+    const note = groupsNote(all.length, from + s.limit, Boolean(j.exceededTransferLimit));
+    return { request: u, rijen: all.slice(from, from + s.limit), ...laagOf(l.laag), ...notesOf(note ? [note] : []) };
+  });
 }
 
 /** Object ids detect a server that ignores resultOffset (it repeats the first page): with `select`, ask the id too. */
@@ -239,8 +278,20 @@ export function take(rows: Row[], seen: Set<unknown>, got: readonly Row[], idOf:
   return { fresh, dupes };
 }
 
-function hasMore(j: ArcgisQuery, got: number, page: number): boolean {
-  return got > 0 && got >= page && Boolean(j.exceededTransferLimit || j.properties?.exceededTransferLimit);
+/**
+ * The server's own word, not the page size: a layer without maxRecordCount may page below the size asked for, so a
+ * short page is not the last one.
+ */
+function hasMore(j: ArcgisQuery, got: number): boolean {
+  return got > 0 && Boolean(j.exceededTransferLimit || j.properties?.exceededTransferLimit);
+}
+
+/**
+ * A layer without maxRecordCount that sends no flag at all tells nothing about a short page: the count does.
+ */
+function silentShort(l: Layer, j: ArcgisQuery, got: number, asked: number): boolean {
+  if (l.info.maxRecordCount !== null || got === 0 || got >= asked) return false;
+  return j.exceededTransferLimit === undefined && j.properties?.exceededTransferLimit === undefined;
 }
 
 /** Why paging must stop early with only the first `n` rows, as a note for the answer. */
@@ -251,21 +302,68 @@ export function pagingNote(t: Taken, more: boolean, pages: boolean, n: number): 
   return undefined;
 }
 
+/** Most requests spent on a server with a low page cap. */
+const MAX_PAGES = 100;
+
+/** A first page so small that filling the limit would take more than MAX_PAGES requests. */
+function capNote(firstOfMore: boolean, got: number, left: number, n: number): string | undefined {
+  if (!firstOfMore || 1 + Math.ceil(left / got) <= MAX_PAGES) return undefined;
+  return `server geeft maar ${got} rijen per keer: alleen de eerste ${n} rijen, resultaat onvolledig; verfijn met filter, where of bbox`;
+}
+
+/** The page as text when its rows carry no id: the same page twice then shows that resultOffset is ignored. */
+function contentKey(got: readonly Row[], idOf: (r: Row) => unknown): string | undefined {
+  return got.length && got.every((r) => (idOf(r) ?? undefined) === undefined) ? JSON.stringify(got) : undefined;
+}
+
+/** `take`, except that a page without ids equal to the one before counts as duplicates only. */
+function takeNew(rows: Row[], seen: Set<unknown>, got: readonly Row[], idOf: (r: Row) => unknown, limit: number, repeated: boolean): Taken {
+  return repeated ? { fresh: 0, dupes: got.length } : take(rows, seen, got, idOf, limit);
+}
+
+/** The count, or undefined when the server refuses it: the rows already read must not be lost for it. */
+function countOrUnknown(l: Layer): Effect.Effect<number | undefined, never, Upstream> {
+  return arcgisCount(l).pipe(
+    Effect.map((r) => r.totaal),
+    Effect.orElseSucceed(() => undefined),
+  );
+}
+
+/** The layer's count, asked at most once per answer, for a server that sends no flag. */
+interface LazyCount {
+  total?: number;
+}
+
+/** Whether rows lie past `off`. A server that refuses the count leaves that unknown, with a note. */
+const countSaysMore = Effect.fn("overheid.countSaysMore")(function* (l: Layer, c: LazyCount, off: number, n: number, notes: string[]): Effect.fn.Return<boolean, never, Upstream> {
+  const total = (c.total ??= yield* countOrUnknown(l));
+  if (total === undefined) notes.push(`de server meldt niet of er meer dan ${n} rijen zijn`);
+  return off < (total ?? 0);
+});
+
 const fetchRows = Effect.fn("overheid.fetchRows")(function* (l: Layer, s: Spec, p: RowPlan): Effect.fn.Return<{ first: string; rows: Row[]; notes: string[] }, ToolFailure, Upstream> {
   const rows: Row[] = [];
   const seen = new Set<unknown>();
   const notes: string[] = [];
   const idOf = rowId(Boolean(s.geo), l.oid);
   let first = "";
+  const count: LazyCount = {};
+  let last: string | undefined;
   // sequential on purpose: each page depends on whether the previous one said there is more
-  for (let off = s.offset ?? 0; rows.length < s.limit; off += p.page) {
-    const u = rowUrl(l, p, off, Math.min(p.page, s.limit - rows.length));
+  for (let off = s.offset ?? 0; rows.length < s.limit; ) {
+    // without an object id a repeated page is only recognised when every page is asked at the same size
+    const asked = l.oid ? Math.min(p.page, s.limit - rows.length) : p.page;
+    const u = rowUrl(l, p, off, asked);
     first ||= u;
     const j = yield* arcgisQuery(u);
     const got: Row[] = s.geo ? ((j.features ?? []) as Row[]) : attributes(j.features);
-    const taken = take(rows, seen, got, idOf, s.limit);
-    const more = hasMore(j, got.length, p.page);
-    const note = pagingNote(taken, more, p.pages, rows.length);
+    const page = contentKey(got, idOf);
+    const taken = takeNew(rows, seen, got, idOf, s.limit, page !== undefined && page === last);
+    last = page;
+    off += got.length;
+    let more = hasMore(j, got.length);
+    if (!more && silentShort(l, j, got.length, asked)) more = yield* countSaysMore(l, count, off, rows.length, notes);
+    const note = pagingNote(taken, more, p.pages, rows.length) ?? capNote(more && u === first, got.length, s.limit - rows.length, rows.length);
     if (note) notes.push(note);
     if (note || !more) break;
   }
@@ -286,12 +384,14 @@ const arcgisRows = Effect.fn("overheid.arcgisRows")(function* (l: Layer, s: Spec
   if (!p.pages && s.offset)
     return yield* inputError(`layer ${l.laag ?? l.url} does not support paging (no resultOffset)`, "Narrow with filter, where or bbox instead of offset.");
   const r = yield* fetchRows(l, s, p);
-  return { request: r.first, rijen: withoutField(r.rows, p.extraOid), ...laagOf(l.laag), ...notesOf(r.notes) };
+  const meer = r.notes.length > 0 || r.rows.length >= s.limit;
+  return { request: r.first, rijen: withoutField(r.rows, p.extraOid), ...laagOf(l.laag), ...notesOf(r.notes), ...(meer ? { meer } : {}) };
 });
 
 export const arcgis = Effect.fn("overheid.arcgis")(function* (endpoint: string, s: Spec): Effect.fn.Return<Result, ToolFailure, Upstream | Cache> {
   const { url, info } = yield* arcgisLayer(endpoint, s.laag);
-  const l: Layer = { url, info, laag: info.name ?? undefined, oid: oidField(info.fields), base: baseParams(s) };
+  const l: Layer = { url, info, laag: info.name ?? undefined, oid: oidField(info.fields), base: baseParams(s, info.fields) };
+  if (s.agg && aggregateOnly(s)) return yield* arcgisAggregate(l, s, s.agg);
   if (s.count && !s.group) return yield* arcgisCount(l);
   if (s.group) return yield* arcgisGroup(l, s, s.group);
   return yield* arcgisRows(l, s);

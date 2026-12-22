@@ -2,8 +2,10 @@
  * OGC API Features (PDOK and others). Server-side: CQL2-text filters on the collection's queryables (OGC API
  * Features Part 3, PDOK), else equality as query parameters; bbox; paging via `links[rel=next]`. Client-side:
  * other filters, group, order, count (PDOK has no `numberMatched`: counting means paging, max 10 000 features).
- * A non-queryable property in a server filter is an HTTP 400 on PDOK; no `skipGeometry`/`properties`. There is no
- * server offset (PDOK pages with a cursor), so `offset` means fetching every feature before it.
+ * A non-queryable property in a server filter, or an unknown query parameter, is an HTTP 400 on PDOK; no
+ * `skipGeometry`/`properties`. There is no server offset (PDOK pages with a cursor), so `offset` means fetching every
+ * feature before it. No parameter leaves the geometry out (342 gemeenten: 10 MB), so the attribute rows of a scan
+ * that sends the server no filter are kept.
  */
 import { Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
@@ -13,7 +15,7 @@ import type { ToolFailure } from "../../core/tool.ts";
 import { sqlString } from "../../lib/sql.ts";
 import { featureRow, finish, MAX_SCAN, type Fetched } from "./features.ts";
 import { cachedFor, DAY, getJson } from "./http.ts";
-import { condFilter, isNum, LIKE_WILDCARD, needsScan, type Cond, type Result, type Row, type Spec } from "./spec.ts";
+import { aggregateOnly, condFilter, literal, LIKE_WILDCARD, needsScan, type Cond, type Result, type Row, type Spec } from "./spec.ts";
 
 const OGC_BASE = /^(.*\/ogc\/v\d[^/]*)(?:\/collections\/([^/?#]+))?/;
 const FILTER_CONF = /ogcapi-features-3\/[\d.]+\/conf\/filter$/;
@@ -21,6 +23,9 @@ const CQL2_TEXT = /cql2-text$/;
 const CASEI = /case-insensitive-comparison$/;
 const TIMEOUT_MS = 60_000;
 const PAGE = 1000;
+/** Attribute rows kept per collection for this long (as fresh as a row query) and up to this many characters of JSON. */
+const ROWS_TTL = 15 * 60;
+const MAX_KEPT_CHARS = 4_000_000;
 /** Query parameters of OGC API Features (Parts 1–3, CRS) and common paging: never a property filter parameter. */
 const RESERVED = new Set([
   "f",
@@ -72,16 +77,26 @@ const ogcCollection = Effect.fn("overheid.ogcCollection")(function* (endpoint: s
   return { base, id: c.id };
 });
 
+type ColumnType = "number" | "text" | "boolean";
+
+const BOOLEAN = /^(true|false)$/i;
+
+/** A filter value by the column's type; CQL2 writes a boolean bare. */
+function typed(v: string, type: ColumnType | undefined): string {
+  if (type === "boolean" && BOOLEAN.test(v)) return v.toLowerCase();
+  return literal(v, type === undefined ? undefined : type === "number");
+}
+
 /**
  * CQL2-text for conditions the server can evaluate (Part 3 filter, queryable properties). LIKE values are sent as
  * they are: escaping differs per backend (PDOK's GeoPackage/SQLite has no escape character), so ogc() keeps a `~`
  * value with %, _ or a backslash local.
  */
-export function cql2(cs: readonly Cond[], casei: boolean): string {
+export function cql2(cs: readonly Cond[], casei: boolean, types?: Caps["types"]): string {
   return cs
     .map((c) => {
       if (c.op === "~") return casei ? `CASEI(${c.veld}) LIKE CASEI(${sqlString(`%${c.waarde}%`)})` : `${c.veld} LIKE ${sqlString(`%${c.waarde}%`)}`;
-      return `${c.veld} ${c.op === "!=" ? "<>" : c.op} ${isNum(c.waarde) ? c.waarde : sqlString(c.waarde)}`;
+      return `${c.veld} ${c.op === "!=" ? "<>" : c.op} ${typed(c.waarde, types?.get(c.veld))}`;
     })
     .join(" AND ");
 }
@@ -90,6 +105,10 @@ export interface Caps {
   filter: boolean;
   casei: boolean;
   queryables: string[];
+  /** No Part 3 and no /queryables document: which parameters exist is unknown, not "none". */
+  undeclared?: boolean;
+  /** Per queryable: number, text or boolean; absent when the type is something else or not told. */
+  types?: ReadonlyMap<string, ColumnType>;
 }
 
 /**
@@ -115,13 +134,23 @@ function conformanceOf(base: string): Effect.Effect<{ filter: boolean; casei: bo
   return cachedFor("ogc-conformance", confUrl, DAY, fetch);
 }
 
-const ogcCaps = Effect.fn("overheid.ogcCaps")(function* (base: string, id: string, conf: { filter: boolean; casei: boolean }): Effect.fn.Return<Caps, ToolFailure, Upstream | Cache> {
-  if (!conf.filter) return { filter: false, casei: false, queryables: [] };
-  return { ...conf, queryables: yield* queryables(base, id) };
+/** Without Part 3 the queryables only declare which equality parameters exist: fetched when a filter asks. */
+const ogcCaps = Effect.fn("overheid.ogcCaps")(function* (base: string, id: string, conf: { filter: boolean; casei: boolean }, filters: readonly Cond[]): Effect.fn.Return<Caps, ToolFailure, Upstream | Cache> {
+  if (!conf.filter && !filters.length) return { filter: false, casei: false, queryables: [] };
+  const props = yield* queryableProps(base, id);
+  if (!props) return { ...conf, queryables: [], undeclared: !conf.filter };
+  return { ...conf, queryables: props.map((p) => p.veld), types: columnTypes(props) };
 });
 
-function queryables(base: string, id: string): Effect.Effect<string[], ToolFailure, Upstream | Cache> {
-  return Effect.map(queryableProps(base, id), (props) => (props ? props.map((p) => p.veld) : []));
+const COLUMN_TYPES: ReadonlyMap<string, ColumnType> = new Map([["integer", "number"], ["number", "number"], ["string", "text"], ["boolean", "boolean"]]);
+
+function columnTypes(props: readonly QueryableProp[]): Map<string, ColumnType> {
+  const out = new Map<string, ColumnType>();
+  for (const p of props) {
+    const type = COLUMN_TYPES.get(p.type ?? "");
+    if (type !== undefined) out.set(p.veld, type);
+  }
+  return out;
 }
 
 type QueryableDoc = { properties?: Record<string, { type?: string; format?: string; title?: string }> } | undefined;
@@ -168,6 +197,8 @@ interface Plan {
   cap: number;
   /** numberMatched answers a count when every filter ran on the server. */
   countOnly: boolean;
+  /** No geometry asked: it is dropped page by page. */
+  strip: boolean;
 }
 
 /** What paging fetched. */
@@ -197,12 +228,13 @@ function depth(s: Spec): number {
 }
 
 /**
- * Server-side: CQL2 for queryable properties (incl. ~ via LIKE); without Part 3 only equality as query params, and
- * never for a property named like one of the request's own parameters (limit, f, bbox, …).
+ * Server-side: only queryable properties (PDOK answers 400 to anything else). CQL2 (incl. ~ via LIKE); without Part 3
+ * only equality as query params, and never for a property named like one of the request's own parameters (limit, f,
+ * bbox, …). A server that declares nothing gets every equality (re-checked here; a 400 sends the filter back here).
  */
 export function serverSide(c: Cond, caps: Caps, queryable: ReadonlySet<string>): boolean {
+  if (!caps.undeclared && !queryable.has(c.veld)) return false;
   if (!caps.filter) return c.op === "=" && !RESERVED.has(c.veld.toLowerCase());
-  if (!queryable.has(c.veld)) return false;
   return c.op !== "~" || (caps.casei && !LIKE_WILDCARD.test(c.waarde) && !BACKSLASH.test(c.waarde));
 }
 
@@ -213,7 +245,7 @@ function plan(s: Spec, caps: Caps, want: number): Plan {
   for (const c of s.filters) (serverSide(c, caps, queryable) ? server : local).push(c);
   // A plain query parameter for an unknown property is ignored by many servers: re-check those rows locally.
   const verify = caps.filter ? [] : server;
-  const check = verify.length ? condFilter(verify) : undefined;
+  const check = verify.length ? condFilter(verify, true) : undefined;
   const scan = needsScan(s, local) || Boolean(s.count);
   return {
     server,
@@ -224,14 +256,15 @@ function plan(s: Spec, caps: Caps, want: number): Plan {
     want,
     // re-checked rows may fail, so keep paging (up to the scan cap) until enough of them pass
     cap: scan || check ? MAX_SCAN : want,
-    countOnly: Boolean(s.count) && !local.length && !s.group,
+    countOnly: Boolean(s.count) && !local.length && !s.group && !aggregateOnly(s),
+    strip: !s.geo,
   };
 }
 
 function itemsUrl(col: { base: string; id: string }, s: Spec, caps: Caps, p: Plan): string {
   const q = new URLSearchParams({ f: "json", limit: String(Math.min(PAGE, p.scan ? PAGE : p.want)) });
   if (caps.filter && p.server.length) {
-    q.set("filter", cql2(p.server, caps.casei));
+    q.set("filter", cql2(p.server, caps.casei, caps.types));
     q.set("filter-lang", "cql2-text");
   } else for (const c of p.server) q.set(c.veld, c.waarde);
   if (s.bbox) q.set("bbox", s.bbox.join(","));
@@ -240,11 +273,11 @@ function itemsUrl(col: { base: string; id: string }, s: Spec, caps: Caps, p: Pla
 }
 
 /** Add one page; returns its feature count. */
-function addPage(st: Paged, j: FeaturePage, check: Plan["check"]): number {
+function addPage(st: Paged, j: FeaturePage, { check, strip }: Plan): number {
   st.matched ??= j.numberMatched;
   const page = j.features ?? [];
   for (const f of page) {
-    st.feats.push(f);
+    st.feats.push(strip ? { id: f.id, properties: f.properties } : f);
     if (!check) continue;
     if (check(featureRow(f))) st.passed++;
     else st.dropped = true;
@@ -295,7 +328,7 @@ const fetchPages = Effect.fn("overheid.fetchPages")(function* (first: string, p:
     // `next` comes from the server's response: fetched public-only like every other URL here
     const j: FeaturePage = yield* getJson<FeaturePage>(next, { timeoutMs: TIMEOUT_MS });
     // the re-check throws on an unknown field (an input error)
-    const n = yield* fromPure(() => addPage(st, j, p.check));
+    const n = yield* fromPure(() => addPage(st, j, p));
     if (pageDone(st, n, p)) break;
     next = nextPage(j, st, p, seen);
     if (!next) st.complete = !st.looped;
@@ -303,11 +336,11 @@ const fetchPages = Effect.fn("overheid.fetchPages")(function* (first: string, p:
   return st;
 });
 
-function fetched(first: string, id: string, st: Paged, p: Plan): Fetched {
+function fetched(first: string, id: string, st: Paged, p: Plan, velden: readonly string[]): Fetched {
   const capped = (p.scan || Boolean(p.check)) && !st.complete && !st.enough && st.feats.length >= MAX_SCAN;
   // numberMatched counts what the server filtered: valid only when nothing had to be filtered here
   const matched = !p.local.length && !st.dropped ? st.matched : undefined;
-  return { request: first, feats: st.feats, laag: id, matched, complete: st.complete, capped, looped: st.looped };
+  return { request: first, feats: st.feats, laag: id, velden, matched, complete: st.complete, capped, looped: st.looped };
 }
 
 /**
@@ -325,6 +358,56 @@ function ignoredNote(st: Paged, p: Plan): string | undefined {
   );
 }
 
+/** What is kept of a scan, as JSON text: the features without geometry. */
+interface Snapshot {
+  feats: Row[];
+  complete: boolean;
+  looped: boolean;
+}
+
+function fits(json: unknown): boolean {
+  return typeof json === "string" && json.length <= MAX_KEPT_CHARS;
+}
+
+/** Every filter runs here, on every feature of the collection (up to the scan cap). */
+function wholePlan(s: Spec, p: Plan): Plan {
+  return { server: [], local: s.filters, verify: [], check: undefined, scan: true, want: p.want, cap: MAX_SCAN, countOnly: false, strip: true };
+}
+
+/** The query answered from the collection's attribute rows, kept under the collection URL (with the bbox, if any). */
+const fromRows = Effect.fn("overheid.ogcFromRows")(function* (col: { base: string; id: string }, s: Spec, caps: Caps, asked: Plan): Effect.fn.Return<Result, ToolFailure, Upstream | Cache> {
+  const p = wholePlan(s, asked);
+  const url = itemsUrl(col, s, caps, p);
+  // stringified once, here: the cache stores a string as it is
+  const fetch = Effect.map(fetchPages(url, p), (st) => JSON.stringify({ feats: st.feats, complete: st.complete, looped: st.looped } satisfies Snapshot));
+  // too large to keep: not stored, but calls in flight together still share the one download
+  const snap = JSON.parse(yield* cachedFor("ogc-rows", url, ROWS_TTL, fetch, undefined, fits)) as Snapshot;
+  const feats = snap.feats;
+  const capped = !snap.complete && feats.length >= MAX_SCAN;
+  const f: Fetched = { request: url, feats, laag: col.id, velden: caps.queryables, complete: snap.complete, capped, looped: snap.looped };
+  return yield* fromPure(() => finish(f, s, p.local));
+});
+
+type Collected = { base: string; id: string };
+
+/** Run the query as planned for what the server can filter. */
+const answer = Effect.fn("overheid.ogcAnswer")(function* (col: Collected, s: Spec, caps: Caps, want: number): Effect.fn.Return<Result, ToolFailure, Upstream | Cache> {
+  const p = plan(s, caps, want);
+  // every feature is needed and the server can narrow none of it: the collection's rows answer, kept for the next query.
+  // Not a plain count: it stops after the page that carries numberMatched, so it must not share the rows' cache key.
+  if (p.scan && !p.server.length && !s.geo && !p.countOnly) return yield* fromRows(col, s, caps, p);
+  const first = itemsUrl(col, s, caps, p);
+  const st = yield* fetchPages(first, p);
+  const r = yield* fromPure(() => finish(fetched(first, col.id, st, p, caps.queryables), s, p.verify.length ? [...p.local, ...p.verify] : p.local));
+  const ignored = ignoredNote(st, p);
+  if (ignored) r.let = [...(r.let ?? []), ignored];
+  return r;
+});
+
+function badRequest(err: unknown): boolean {
+  return err instanceof UpstreamError && err.status === 400;
+}
+
 export const ogc = Effect.fn("overheid.ogc")(function* (endpoint: string, s: Spec): Effect.fn.Return<Result, ToolFailure, Upstream | Cache> {
   const want = yield* fromPure(() => depth(s));
   // the collection list and the conformance declaration are independent: a cold start loads both at once
@@ -333,14 +416,10 @@ export const ogc = Effect.fn("overheid.ogc")(function* (endpoint: string, s: Spe
   const noConf = Effect.succeed({ filter: false, casei: false });
   const [col, confExit] = yield* Effect.all([ogcCollection(endpoint, s.laag), Effect.exit(base ? conformanceOf(base) : noConf)], { concurrency: 2 });
   const conf = yield* confExit;
-  const caps = yield* ogcCaps(col.base, col.id, conf);
-  const p = plan(s, caps, want);
-  const first = itemsUrl(col, s, caps, p);
-  const st = yield* fetchPages(first, p);
-  const r = yield* fromPure(() => finish(fetched(first, col.id, st, p), s, p.verify.length ? [...p.local, ...p.verify] : p.local));
-  const ignored = ignoredNote(st, p);
-  if (ignored) r.let = [...(r.let ?? []), ignored];
-  return r;
+  const caps = yield* ogcCaps(col.base, col.id, conf, s.filters);
+  if (!caps.undeclared) return yield* answer(col, s, caps, want);
+  // the parameter was a guess: refused (400) means every filter runs here
+  return yield* answer(col, s, caps, want).pipe(Effect.catchIf(badRequest, () => answer(col, s, { ...caps, undeclared: false }, want)));
 });
 
 export const ogcSchema = Effect.fn("overheid.ogcSchema")(function* (endpoint: string, laag?: string): Effect.fn.Return<Row, ToolFailure, Upstream | Cache> {

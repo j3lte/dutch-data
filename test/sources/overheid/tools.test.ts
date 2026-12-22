@@ -589,14 +589,15 @@ describe("overheid_query", () => {
     expect(e).toBeInstanceOf(ToolInputError);
     expect((e as ToolInputError).hint).toContain("gemeentegebied, provinciegebied");
   });
-  test("OGC API: an unknown field in a local filter is an input error, not an internal error", async () => {
-    const e = await fails("overheid_query", { dataset: `${PUBLIC}/x/ogc/v1/collections/c`, type: "ogc-api", filter: ["nope>1"] }, (u) => {
+  test("OGC API: a local filter on a field on no feature is an input error with the fields", async () => {
+    const route: Route = (u) => {
       if (u.pathname.endsWith("/conformance")) return json({ conformsTo: [] });
       if (u.pathname.endsWith("/items")) return json({ features: [{ id: 1, properties: { a: 1 } }], links: [] });
       return undefined;
-    });
-    expect(e).toBeInstanceOf(ToolInputError);
-    expect(e.message).toContain("nope");
+    };
+    const e = await fails("overheid_query", { dataset: `${PUBLIC}/x/ogc/v1/collections/c`, type: "ogc-api", filter: ["nope>1"] }, route);
+    expect(e.message).toContain("unknown field 'nope'");
+    expect((e as ToolInputError).hint).toContain("id, a");
   });
   test("WFS: feature type from capabilities, FES filter, count via resultType=hits", async () => {
     const route: Route = (u) => {
@@ -736,10 +737,11 @@ describe("overheid_query: bbox, paging, totals, filters per protocol", () => {
   function q(c: FetchCall): URLSearchParams {
     return new URL(c.url).searchParams;
   }
-  /** OGC server without Part 3 (no CQL2): equality goes out as query parameters. */
+  /** OGC server without Part 3 (no CQL2): equality on a declared name (queryables) goes out as a query parameter. */
   function ogcRoute(items: (u: URL) => unknown, conformance: unknown = { conformsTo: [] }): Route {
     return (u) => {
       if (u.pathname.endsWith("/conformance")) return json(conformance);
+      if (u.pathname.endsWith("/queryables")) return json({ properties: { naam: { type: "string" }, limit: { type: "string" } } });
       if (u.pathname.endsWith("/items")) return json(items(u));
       return undefined;
     };

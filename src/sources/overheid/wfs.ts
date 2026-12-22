@@ -9,9 +9,9 @@ import type { Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
 import { getFeatureParams, type FeatureCollection } from "../../lib/wfs.ts";
 import { escapeXml } from "../../lib/xml.ts";
-import { finish, MAX_SCAN } from "./features.ts";
+import { featureRow, finish, MAX_SCAN, type Fetched } from "./features.ts";
 import { cachedFor, DAY, getJson, getText } from "./http.ts";
-import { needsScan, notesOf, type Cond, type Result, type Row, type Spec } from "./spec.ts";
+import { groupBy, needsScan, notesOf, type Cond, type Result, type Row, type Spec } from "./spec.ts";
 
 const FEATURE_TYPE = /<(?:wfs:)?FeatureType\b[\s\S]*?<(?:wfs:)?Name>([^<]+)<\/(?:wfs:)?Name>/g;
 const NUMBER_MATCHED = /numberMatched="(\d+)"/;
@@ -93,6 +93,9 @@ interface Paged {
   feats: Row[];
   matched: number | undefined;
   complete: boolean;
+  /** Ids (or contents) seen: a page of nothing new means startIndex is ignored. */
+  seen: Set<unknown>;
+  repeated: boolean;
 }
 
 /** The FES filter carries the conditions and the bbox. */
@@ -115,8 +118,9 @@ function wfsCount(q: WfsQuery): Effect.Effect<Result, ToolFailure, Upstream> {
 /** Properties a group scan reads: the group fields and the aggregated one. Undefined when every property is needed. */
 function neededProperties(s: Spec): string | undefined {
   // geometry (geo, or a bbox filter) and plain rows need the full feature; a comma in a name can't be listed
-  if (!s.group || s.geo || s.bbox) return undefined;
-  const names = [...s.group, ...(s.agg?.veld ? [s.agg.veld] : [])];
+  const by = groupBy(s);
+  if (!by || s.geo || s.bbox) return undefined;
+  const names = [...by, ...(s.agg?.veld ? [s.agg.veld] : [])];
   return names.some((n) => n.includes(",")) ? undefined : [...new Set(names)].join(",");
 }
 
@@ -137,10 +141,27 @@ const PAGE_CONCURRENCY = 3;
 
 type Page = FeatureCollection<Row>;
 
-/** Feed one page into the state; true when it was short (the scan ends there). */
+/** A feature without a usable id. */
+function noId(f: Row): boolean {
+  return f.id === undefined || f.id === null || f.id === "";
+}
+
+/** A page whose features were all seen before, by id, or by content when they carry none. */
+function repeats(seen: Set<unknown>, got: readonly Row[]): boolean {
+  const keys = got.map((f) => (noId(f) ? JSON.stringify(f) : f.id));
+  const old = keys.length > 0 && keys.every((k) => seen.has(k));
+  for (const k of keys) seen.add(k);
+  return old;
+}
+
+/** Feed one page into the state; true when the scan ends there: the page was short, or held nothing new. */
 function take(st: Paged, j: Page, page: number): boolean {
-  st.matched ??= j.numberMatched;
+  st.matched ??= total(j);
   const got = j.features ?? [];
+  if (repeats(st.seen, got)) {
+    st.repeated = true;
+    return true;
+  }
   for (const f of got) st.feats.push(f);
   if (got.length >= page) return false;
   st.complete = true;
@@ -172,46 +193,103 @@ const firstPage = Effect.fn("overheid.firstPage")(function* (q: WfsQuery, s: Spe
     return Effect.map(getJson<Page>(url, { timeoutMs: TIMEOUT_MS }), (j) => ({ j, url, lean }));
   };
   if (neededProperties(s) === undefined) return yield* fetch(false);
-  return yield* fetch(true).pipe(Effect.catchIf(rejectedProperties, () => fetch(false)));
+  const head = yield* fetch(true).pipe(Effect.catchIf(rejectedProperties, () => fetch(false)));
+  const got = head.j.features ?? [];
+  // more pages to come and no ids: only whole features tell a repeated page from the next one
+  const more = got.length >= page || (total(head.j) ?? 0) > from + got.length;
+  return head.lean && more && got.some(noId) ? yield* fetch(false) : head;
 });
 
+/** Most requests spent on a server with a low page cap. */
+const MAX_PAGES = 100;
+
 /**
- * Up to `want` features; a scan pages from the start and applies offset locally, otherwise the server skips via
- * startIndex. The first page runs alone (it tells how many there are); with a stated total, the pages that total
- * (capped by `want`) would fill run PAGE_CONCURRENCY at a time and are read in order, so rows and their order equal
- * the sequential scan's. A scan is complete only when a page comes back short: if every page was full (the server
- * understated its total), paging goes on sequentially.
+ * The size to page by: the asked one, unless the first page is short while numberMatched says there is more, which is
+ * a server with a lower page cap; then the rows it did give (when that takes at most MAX_PAGES requests; else the
+ * answer is cut, with a note).
  */
-const fetchFeatures = Effect.fn("overheid.fetchFeatures")(function* (q: WfsQuery, s: Spec, scan: boolean, want: number): Effect.fn.Return<Paged, ToolFailure, Upstream> {
-  const page = Math.min(PAGE, want);
-  const from = scan ? 0 : (s.offset ?? 0);
-  const st: Paged = { first: "", feats: [], matched: undefined, complete: false };
-  const head = yield* firstPage(q, s, page, from);
-  st.first = head.url;
-  if (take(st, head.j, page) || st.feats.length >= want) return st;
-  const get = (start: number) => getJson<Page>(pageUrl(q, s, page, start, head.lean), { timeoutMs: TIMEOUT_MS });
+function pageSize(j: Page, page: number, from: number, want: number): number {
+  const got = j.features?.length ?? 0;
+  const known = total(j);
+  // a server that ignores count gives more than asked: step by what it gives, or pages overlap
+  if (got > page) return got;
+  if (got === 0 || got === page || known === undefined || from + got >= known) return page;
+  return Math.ceil(Math.min(want, known - from) / got) <= MAX_PAGES ? got : page;
+}
+
+/** The pages after the first, `page` rows each. */
+const fetchRest = Effect.fn("overheid.fetchRest")(function* (st: Paged, head: { j: Page; get: (start: number) => Effect.Effect<Page, ToolFailure, Upstream> }, page: number, from: number, want: number): Effect.fn.Return<void, ToolFailure, Upstream> {
   let next = from + page;
   const known = total(head.j);
   if (known !== undefined) {
     const rest = Math.max(0, Math.ceil((Math.min(want, known - from) - page) / page));
-    const pages = yield* Effect.forEach(Array.from({ length: rest }, (_, i) => next + page * i), get, { concurrency: PAGE_CONCURRENCY });
-    for (const j of pages) if (take(st, j, page)) return st;
+    const pages = yield* Effect.forEach(Array.from({ length: rest }, (_, i) => next + page * i), head.get, { concurrency: PAGE_CONCURRENCY });
+    for (const j of pages) if (take(st, j, page)) return;
     next += page * rest;
   }
-  for (; st.feats.length < want; next += page) if (take(st, yield* get(next), page)) break;
+  // past the stated total some servers answer 4xx instead of an empty page
+  const past = (start: number) => head.get(start).pipe(Effect.catchIf((e) => known !== undefined && start >= known && rejectedProperties(e), () => Effect.succeed<Page>({ features: [] })));
+  for (; st.feats.length < want; next += page) if (take(st, yield* past(next), page)) return;
+});
+
+/**
+ * Up to `want` features; a scan pages from the start and applies offset locally, otherwise the server skips via
+ * startIndex. The first page runs alone (it tells how many there are, and how large a page the server gives); with a
+ * stated total, the pages that total (capped by `want`) would fill run PAGE_CONCURRENCY at a time and are read in
+ * order, so rows and their order equal the sequential scan's. A scan is complete only when a page comes back short:
+ * if every page was full (the server understated its total), paging goes on sequentially.
+ */
+const fetchFeatures = Effect.fn("overheid.fetchFeatures")(function* (q: WfsQuery, s: Spec, scan: boolean, want: number): Effect.fn.Return<Paged & { lean: boolean }, ToolFailure, Upstream> {
+  const asked = Math.min(PAGE, want);
+  const from = scan ? 0 : (s.offset ?? 0);
+  const head = yield* firstPage(q, s, asked, from);
+  const st = { first: head.url, feats: [] as Row[], matched: undefined, complete: false, repeated: false, seen: new Set(), lean: head.lean } as Paged & { lean: boolean };
+  const page = pageSize(head.j, asked, from, want);
+  if (!take(st, head.j, page) && st.feats.length < want) {
+    const get = (start: number) => getJson<Page>(pageUrl(q, s, page, start, head.lean), { timeoutMs: TIMEOUT_MS });
+    yield* fetchRest(st, { j: head.j, get }, page, from, want);
+  }
+  // a capped page size need not divide `want`, and a server may ignore count: both run past it
+  if (st.feats.length > want) {
+    st.feats.length = want;
+    st.complete = false;
+  }
   return st;
 });
+
+/**
+ * A server may ignore an unknown propertyName and answer features without it: one full feature then gives the field
+ * list, so a misspelled group or aggregate field is told apart.
+ */
+const fullFields = Effect.fn("overheid.wfsFullFields")(function* (q: WfsQuery, s: Spec, st: Paged & { lean: boolean }): Effect.fn.Return<string[] | undefined, ToolFailure, Upstream> {
+  const names = st.lean ? (neededProperties(s)?.split(",") ?? []) : [];
+  const missing = names.some((n) => n !== "id" && !st.feats.some((f) => Object.hasOwn((f.properties as Row | undefined) ?? {}, n)));
+  if (!missing || !st.feats.length) return undefined;
+  const j = yield* getJson<Page>(pageUrl(q, s, 1, 0, false), { timeoutMs: TIMEOUT_MS });
+  const f = j.features?.[0];
+  return f ? Object.keys(featureRow(f)) : undefined;
+});
+
+/** The scan's outcome for the finishing step: capped at `want`, or short of numberMatched. */
+function outcome(st: Paged, s: Spec, scan: boolean, want: number): Pick<Fetched, "complete" | "capped" | "short"> {
+  const from = scan ? 0 : (s.offset ?? 0);
+  // the server stopped giving features before numberMatched was reached
+  const ended = st.complete || st.repeated;
+  const short = ended && (st.matched === undefined ? st.repeated : st.matched > from + st.feats.length);
+  return { complete: ended && !short, capped: scan && !ended && st.feats.length >= want, short };
+}
 
 export const wfs = Effect.fn("overheid.wfs")(function* (endpoint: string, s: Spec): Effect.fn.Return<Result, ToolFailure, Upstream | Cache> {
   const base = endpoint.split("?")[0] as string;
   const q = wfsQuery(base, yield* wfsType(base, s.laag), s);
-  if (s.count && !s.group) return yield* wfsCount(q);
+  if (s.count && !groupBy(s)) return yield* wfsCount(q);
   const scan = needsScan(s, []);
   const want = scan ? MAX_SCAN : s.limit;
   const st = yield* fetchFeatures(q, s, scan, want);
   const local: Spec = scan ? s : { ...s, offset: 0 };
-  const capped = scan && !st.complete && st.feats.length >= want;
-  const r = yield* fromPure(() => finish({ request: st.first, feats: st.feats, laag: q.type, matched: st.matched, complete: st.complete, capped }, local, []));
+  const velden = yield* fullFields(q, s, st);
+  const fetched: Fetched = { request: st.first, feats: st.feats, laag: q.type, matched: st.matched, ...outcome(st, s, scan, want), ...(velden ? { velden } : {}) };
+  const r = yield* fromPure(() => finish(fetched, local, []));
   if (q.notes.length) r.let = [...(r.let ?? []), ...q.notes];
   return r;
 });

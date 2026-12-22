@@ -2,8 +2,9 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { Effect, Schema } from "effect";
+import { Effect, Ref, Schema } from "effect";
 import { TestClock } from "effect/testing";
+import { StaleNotes, type StaleNote } from "../../../src/core/cache/stale.ts";
 import { UpstreamSettings } from "../../../src/core/http/settings.ts";
 import type { ToolDef, ToolServices } from "../../../src/core/tool.ts";
 import { source } from "../../../src/sources/overheid/index.ts";
@@ -203,5 +204,39 @@ describe("overheid_query groups and paging", () => {
     const r = await session(csvGroups, callE({ dataset: CSV, group: ["k"], limit: 5, offset: 1000 }));
     expect(r.rijen).toEqual([]);
     expect(r.totaal).toBe(6);
+  });
+});
+
+describe("an answer built from stale attribute rows", () => {
+  test("is not stored as fresh: a later call still says it is stale", async () => {
+    let down = false;
+    const route: Route = (u) => {
+      if (u.pathname.endsWith("/conformance")) return json({ conformsTo: [] });
+      if (u.pathname.endsWith("/queryables")) return json({}, 404);
+      if (down) return json({}, 503);
+      return json({ features: [{ id: 1, properties: { g: "a" } }], links: [] });
+    };
+    const input = { dataset: `${OGC}/collections/c`, type: "ogc-api", group: ["g"] };
+    const noted = Effect.gen(function* () {
+      const ref = yield* Ref.make<StaleNote[]>([]);
+      const r = yield* drive(callE(input).pipe(Effect.provideService(StaleNotes, ref)));
+      return { r, notes: (yield* Ref.get(ref)).length };
+    });
+    const out = await runTest(
+      Effect.gen(function* () {
+        const first = yield* noted;
+        down = true;
+        yield* TestClock.adjust("20 hours");
+        const second = yield* noted;
+        yield* TestClock.adjust("50 minutes");
+        const third = yield* noted;
+        return { first, second, third };
+      }),
+      { route, clock: "test" },
+    );
+    expect(out.first.notes).toBe(0);
+    expect(out.second.notes).toBeGreaterThan(0);
+    expect(out.third.notes).toBeGreaterThan(0);
+    expect(out.third.r.rijen).toEqual(out.first.r.rijen);
   });
 });

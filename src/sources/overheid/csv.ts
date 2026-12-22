@@ -2,7 +2,8 @@
  * CSV downloads, streamed: delimiter sniffed from the header, quoted fields and quoted newlines handled, every
  * row fed straight into the client-side engine (filters/groups applied while reading, nothing kept that the answer
  * doesn't need). Reading stops as soon as the answer is known (no group/order/count: the first offset+limit matches)
- * or at MAX_CSV_BYTES. URLs come from callers or catalog records: public-only.
+ * or at MAX_CSV_BYTES. Government files are often windows-1252, mostly undeclared. URLs come from callers or catalog
+ * records: public-only.
  */
 import { Effect, type Scope } from "effect";
 import { fromPure, inputError, ToolInputError } from "../../core/errors.ts";
@@ -10,7 +11,7 @@ import { Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
 import { splitCsvLine } from "../../lib/csv.ts";
 import { open, requestSpec } from "./http.ts";
-import { createSink, notesOf, type Result, type Row, type Sink, type Spec } from "./spec.ts";
+import { createSink, groupBy, notesOf, type Result, type Row, type Sink, type Spec } from "./spec.ts";
 
 export { splitCsvLine };
 
@@ -173,6 +174,112 @@ export function createLineSplitter(
   };
 }
 
+/** Bytes of a stream → text; `end` gives what was still held. */
+interface Decoder {
+  decode(chunk: Uint8Array): string;
+  end(): string;
+}
+
+const UTF8 = /^utf-?8$/i;
+const CHARSET = /charset\s*=\s*"?([^\s;"]+)/i;
+
+function declared(contentType: string): Decoder | undefined {
+  const label = CHARSET.exec(contentType)?.[1];
+  // "utf-8" is often a server default over a windows-1252 file: sniffing keeps real UTF-8 as it is
+  if (!label || UTF8.test(label)) return undefined;
+  try {
+    return streamed(new TextDecoder(label as ConstructorParameters<typeof TextDecoder>[0]));
+  } catch {
+    return undefined; // a label no decoder knows: sniff instead
+  }
+}
+
+function streamed(d: TextDecoder): Decoder {
+  return { decode: (chunk) => d.decode(chunk, { stream: true }), end: () => d.decode() };
+}
+
+/** Byte order marks, which say more than a Content-Type does. */
+const BOMS = [
+  { mark: [0xef, 0xbb, 0xbf], label: "utf-8" },
+  { mark: [0xff, 0xfe], label: "utf-16le" },
+  { mark: [0xfe, 0xff], label: "utf-16be" },
+];
+
+function bomDecoder(b: Uint8Array): Decoder | undefined {
+  const bom = BOMS.find((x) => x.mark.every((byte, i) => b[i] === byte));
+  return bom ? streamed(new TextDecoder(bom.label as ConstructorParameters<typeof TextDecoder>[0])) : undefined;
+}
+
+/**
+ * What the non-ASCII bytes (from `at`) say: windows-1252 only when the sequences that are no UTF-8 outnumber the
+ * UTF-8 characters, so one broken byte does not decide. Undefined when they are only the start of a character.
+ */
+function sniff(b: Uint8Array, at: number): "utf-8" | "windows-1252" | undefined {
+  let valid = 0;
+  let invalid = 0;
+  for (const c of new TextDecoder("utf-8").decode(b.subarray(at), { stream: true })) {
+    if (c === "\ufffd") invalid++;
+    else if (c > "\u007f") valid++;
+  }
+  if (!valid && !invalid) return undefined;
+  return invalid > valid ? "windows-1252" : "utf-8";
+}
+
+/**
+ * UTF-8 or windows-1252, decided at the first non-ASCII bytes (ASCII reads the same in both, and a government file
+ * may be ASCII for megabytes). A character cut at a chunk end is held until the next chunk tells.
+ */
+function sniffingDecoder(): Decoder {
+  let chosen: Decoder | undefined;
+  let held = new Uint8Array(0);
+  const ascii = new TextDecoder("utf-8");
+  function undecided(chunk: Uint8Array): string {
+    const b = held.length ? Buffer.concat([held, chunk]) : chunk;
+    held = new Uint8Array(0);
+    const at = b.findIndex((x) => x >= 0x80);
+    if (at < 0) return ascii.decode(b);
+    const label = sniff(b, at);
+    if (!label) {
+      held = new Uint8Array(b.subarray(at));
+      return ascii.decode(b.subarray(0, at));
+    }
+    chosen = streamed(new TextDecoder(label));
+    return chosen.decode(b);
+  }
+  return {
+    decode: (chunk) => (chosen ? chosen.decode(chunk) : undecided(chunk)),
+    // bytes still held never made a UTF-8 character
+    end: () => (chosen ? chosen.end() : new TextDecoder("windows-1252").decode(held)),
+  };
+}
+
+/** A byte order mark's encoding, else the declared charset, else sniffed. Waits for the three bytes a mark can take. */
+function csvDecoder(contentType: string): Decoder {
+  let chosen: Decoder | undefined;
+  let held = new Uint8Array(0);
+  function choose(b: Uint8Array): Decoder {
+    chosen = bomDecoder(b) ?? declared(contentType) ?? sniffingDecoder();
+    return chosen;
+  }
+  return {
+    decode(chunk) {
+      if (chosen) return chosen.decode(chunk);
+      const b = held.length ? Buffer.concat([held, chunk]) : chunk;
+      if (b.length < 3) {
+        held = new Uint8Array(b);
+        return "";
+      }
+      held = new Uint8Array(0);
+      return choose(b).decode(b);
+    },
+    end() {
+      if (chosen) return chosen.end();
+      const d = choose(held);
+      return d.decode(held) + d.end();
+    },
+  };
+}
+
 /** A streamed CSV read: bytes in, rows into the sink, stopping when the sink has its answer or at MAX_CSV_BYTES. */
 interface CsvReader {
   push(chunk: Uint8Array): boolean;
@@ -185,11 +292,10 @@ interface CsvReader {
   error?: unknown;
 }
 
-function csvReader(sink: Sink): CsvReader {
+function csvReader(sink: Sink, decoder: Decoder): CsvReader {
   let header: string[] | undefined;
   let d = ",";
   let chars = 0;
-  const decoder = new TextDecoder("utf-8");
   const lines = createLineSplitter((line) => {
     if (!line.trim()) return false;
     if (!header) {
@@ -209,7 +315,7 @@ function csvReader(sink: Sink): CsvReader {
       return lines.unterminated;
     },
     push(chunk) {
-      const text = decoder.decode(chunk, { stream: true });
+      const text = decoder.decode(chunk);
       chars += text.length;
       try {
         if (lines.push(text)) return true;
@@ -221,7 +327,7 @@ function csvReader(sink: Sink): CsvReader {
       return r.tooBig;
     },
     end() {
-      lines.push(decoder.decode());
+      lines.push(decoder.end());
       lines.end();
     },
   };
@@ -242,20 +348,20 @@ export const csv = Effect.fn("overheid.csv")(
     if (NOT_CSV.test(ct))
       return yield* inputError(`not a CSV file but ${ct}: ${url}`, "Pick a CSV resource with `resource` (see overheid_dataset), or another access type.");
     const sink = createSink(s, s.filters);
-    const reader = csvReader(sink);
+    const reader = csvReader(sink, csvDecoder(ct));
     const scanned = yield* upstream.scan(res, spec, (chunk) => reader.push(chunk));
     if (reader.error !== undefined) return yield* sinkFailure(reader.error);
     const partial = scanned.stopped || scanned.over || reader.unterminated;
     if (!partial) yield* fromPure(() => reader.end());
     const tooBig = reader.tooBig || scanned.over;
-    const { rijen, totaal } = sink.result();
-    const notes = tooBig ? [`gestopt na ${MAX_CSV_BYTES / 1048576} MB; resultaten onvolledig`] : [];
+    const { rijen, totaal, let: engineNotes = [] } = sink.result();
+    const notes = [...engineNotes, ...(tooBig ? [`gestopt na ${MAX_CSV_BYTES / 1048576} MB; resultaten onvolledig`] : [])];
     if (reader.unterminated)
       notes.push(`geen afsluitend aanhalingsteken binnen ${MAX_LINE / 1048576} MB: rijen daarna zijn niet gelezen; resultaten onvolledig`);
     return {
       request: url,
       ...(partial ? {} : { totaal }),
-      rijen: s.count && !s.group ? [] : rijen,
+      rijen: s.count && !groupBy(s) ? [] : rijen,
       ...notesOf(notes),
     };
   },

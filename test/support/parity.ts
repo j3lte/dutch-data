@@ -91,7 +91,7 @@ const ADDED_SINCE_020: Record<string, Record<string, Record<string, unknown>>> =
       description: "Area name ('Utrecht', 'provincie Gelderland', 'Lombok Utrecht'): rows inside it only. OGC API, ArcGIS, WFS.",
     },
     // the output columns named (a count is `aantal`); the input is the same
-    agg: { type: "string", description: "With group/count: 'count' (column `aantal`) or 'sum|avg|min|max:veld' (column `<fn>_<veld>`)." },
+    agg: { type: "string", description: "'count' (column `aantal`) or 'sum|avg|min|max:veld' (column `<fn>_<veld>`; alone: one row)." },
     order: { type: "string", description: "'veld' or 'veld desc'; order a count by `aantal`." },
   },
   // the classification years reach back to 1996 (#42); an old call decodes the same
