@@ -83,7 +83,7 @@ const searchTablesTool = defineTool({
   title: "Search CBS tables",
   description:
     "Find CBS StatLine tables (Dutch official statistics) by Dutch title words (all must match) when you lack a table id. Best " +
-    "first. Next: cbs_table_info. Not for election results (kiesraad_results) or vehicle registrations by make " +
+    "first; more title matches than `limit`: `{totaal, let, tabellen}`. Next: cbs_table_info. Not for election results (kiesraad_results) or vehicle registrations by make " +
     "(rdw_fleet_count).",
   parameters: Schema.Struct({
     query: str("Title words, e.g. `werkloosheid gemeente`.", { min: 1, trim: true }),
@@ -268,7 +268,7 @@ const queryTool = defineTool({
   name: "cbs_query",
   title: "Query any CBS table",
   description:
-    "Fetch a slice of any CBS table (call cbs_table_info first). Unset dimensions take their total code and time the latest period (the last whole year where there is one; `let` says if newer months exist): " +
+    "Fetch a slice of any CBS table (call cbs_table_info first). Unset dimensions take their total code and time the latest period (whole years first; `let` names newer months): " +
     "read `vast`. A column per measure. One measure over several periods " +
     "adds vorige_periode, vorige_waarde, verschil, verschil_pct per series; compareTo ranks regions on the change between two periods. " +
     "Rows mix hierarchy levels: never sum all. null = unknown, not 0.",

@@ -15,28 +15,32 @@ export const cases: LiveCase[] = [
   {
     name: "search",
     async run() {
-      const hits = (await callTool("cbs_search_tables", { query: "bevolking leeftijd regio" })) as { id: string }[];
+      const r = (await callTool("cbs_search_tables", { query: "bevolking leeftijd regio" })) as { id: string }[] | { tabellen: { id: string }[] };
+      const hits = Array.isArray(r) ? r : r.tabellen;
       assert(hits.some((x) => x.id === "03759ned"), `03759ned not in ${hits.map((x) => x.id).join(",")}`);
     },
   },
   {
     name: "search english",
     async run() {
-      const hits = (await callTool("cbs_search_tables", { query: "population nationality", english: true })) as { id: string }[];
+      const r = (await callTool("cbs_search_tables", { query: "population nationality", english: true })) as { id: string }[] | { tabellen: { id: string }[] };
+      const hits = Array.isArray(r) ? r : r.tabellen;
       assert(hits[0]?.id.endsWith("ENG"), `first hit ${hits[0]?.id}`);
     },
   },
   {
     name: "search descriptions",
     async run() {
-      const hits = (await callTool("cbs_search_tables", { query: "werkloosheid", deep: true })) as { id: string }[];
+      const r = (await callTool("cbs_search_tables", { query: "werkloosheid", deep: true })) as { id: string }[] | { tabellen: { id: string }[] };
+      const hits = Array.isArray(r) ? r : r.tabellen;
       assert(hits.length >= 2, `only ${hits.length} hits`);
     },
   },
   {
     name: "search politie catalog",
     async run() {
-      const hits = (await callTool("cbs_search_tables", { query: "misdrijven", catalog: "Politie" })) as { id: string; api: string }[];
+      const r = (await callTool("cbs_search_tables", { query: "misdrijven", catalog: "Politie", limit: 100 })) as { id: string; api: string }[] | { tabellen: { id: string; api: string }[] };
+      const hits = Array.isArray(r) ? r : r.tabellen;
       assert(hits.length > 0 && hits.every((h) => h.api === "v3"), "no v3 Politie tables");
     },
   },

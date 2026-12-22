@@ -120,6 +120,12 @@ describe("cbs_search_tables", () => {
     await call("cbs_search_tables", { query: "bevolking leeftijd" });
     expect(calls.length).toBe(n);
   });
+  test("a cut list says how many title matches there are", async () => {
+    const r = await call<{ totaal: number; let: string; tabellen: { id: string }[] }>("cbs_search_tables", { query: "bevolking regio", limit: 2 });
+    expect(r.totaal).toBe(3);
+    expect(r.tabellen.map((h) => h.id)).toEqual(["03759ned", "85458NED"]);
+    expect(r.let).toContain("2 of 3");
+  });
   test("no title hit → description search (1 call); discontinued only when asked", async () => {
     const hits = await call<{ id: string }[]>("cbs_search_tables", { query: "werkloosheid" });
     expect(hits.map((h) => h.id)).toEqual(["80590ned"]);

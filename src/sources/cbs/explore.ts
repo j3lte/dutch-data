@@ -52,14 +52,20 @@ function hit(e: CatEntry): SearchHit {
 type Explore<A> = Effect.Effect<A, MetaError, MetaServices>;
 type ExploreFn<A> = Effect.fn.Return<A, MetaError, MetaServices>;
 
+/** When more titles match than are returned: how many, so the list is not taken for all of them. */
+export type SearchResult = SearchHit[] | { totaal: number; let: string; tabellen: SearchHit[] };
+
 /** Search the catalog titles; no hit (or `deep`): also v4 descriptions server-side, then partial title matches. */
-export const searchTables = Effect.fn("cbs.searchTables")(function* (input: SearchInput): ExploreFn<SearchHit[]> {
+export const searchTables = Effect.fn("cbs.searchTables")(function* (input: SearchInput): ExploreFn<SearchResult> {
   const wanted = input.catalog?.trim();
   const cat = wanted ? yield* derdenCatalog(wanted) : yield* catalog();
   const sopts = { all: !!input.includeDiscontinued, lang: input.english ? "en" : wanted ? "all" : "nl", top: input.limit ?? 15 };
-  const hits = searchCatalog(cat, input.query, sopts);
-  if ((!hits.length || input.deep) && !input.english && !wanted) return (yield* deepSearch(cat, input.query, hits, sopts)).map(hit);
-  return hits.map(hit);
+  const matches = searchCatalog(cat, input.query, { ...sopts, top: cat.length });
+  const hits = matches.slice(0, sopts.top);
+  const deep = (!hits.length || input.deep) && !input.english && !wanted;
+  const tabellen = (deep ? yield* deepSearch(cat, input.query, hits, sopts) : hits).map(hit);
+  if (matches.length <= sopts.top) return tabellen;
+  return { totaal: matches.length, let: `${sopts.top} of ${matches.length} title matches shown: add a word or raise limit.`, tabellen };
 });
 
 /** Tables of one third-party catalog on dataderden.cbs.nl ("derden": all of them). */
