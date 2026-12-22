@@ -182,11 +182,11 @@ interface Decoder {
 
 const CHARSET = /charset\s*=\s*"?([^\s;"]+)/i;
 
-function declared(contentType: string): TextDecoder | undefined {
+function declared(contentType: string): Decoder | undefined {
   const label = CHARSET.exec(contentType)?.[1];
   if (!label) return undefined;
   try {
-    return new TextDecoder(label as ConstructorParameters<typeof TextDecoder>[0]);
+    return streamed(new TextDecoder(label as ConstructorParameters<typeof TextDecoder>[0]));
   } catch {
     return undefined; // a label no decoder knows: sniff instead
   }
@@ -196,18 +196,31 @@ function streamed(d: TextDecoder): Decoder {
   return { decode: (chunk) => d.decode(chunk, { stream: true }), end: () => d.decode() };
 }
 
-function hasBom(b: Uint8Array): boolean {
-  return b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf;
+/** Byte order marks, which say more than a Content-Type does. */
+const BOMS = [
+  { mark: [0xef, 0xbb, 0xbf], label: "utf-8" },
+  { mark: [0xff, 0xfe], label: "utf-16le" },
+  { mark: [0xfe, 0xff], label: "utf-16be" },
+];
+
+function bomDecoder(b: Uint8Array): Decoder | undefined {
+  const bom = BOMS.find((x) => x.mark.every((byte, i) => b[i] === byte));
+  return bom ? streamed(new TextDecoder(bom.label as ConstructorParameters<typeof TextDecoder>[0])) : undefined;
 }
 
-/** What the first non-ASCII bytes (from `at`) say; undefined when they are only the start of a UTF-8 character. */
+/**
+ * What the non-ASCII bytes (from `at`) say: windows-1252 only when the sequences that are no UTF-8 outnumber the
+ * UTF-8 characters, so one broken byte does not decide. Undefined when they are only the start of a character.
+ */
 function sniff(b: Uint8Array, at: number): "utf-8" | "windows-1252" | undefined {
-  try {
-    const seen = new TextDecoder("utf-8", { fatal: true }).decode(b.subarray(at), { stream: true });
-    return seen ? "utf-8" : undefined;
-  } catch {
-    return "windows-1252";
+  let valid = 0;
+  let invalid = 0;
+  for (const c of new TextDecoder("utf-8").decode(b.subarray(at), { stream: true })) {
+    if (c === "\ufffd") invalid++;
+    else if (c > "\u007f") valid++;
   }
+  if (!valid && !invalid) return undefined;
+  return invalid > valid ? "windows-1252" : "utf-8";
 }
 
 /**
@@ -223,7 +236,7 @@ function sniffingDecoder(): Decoder {
     held = new Uint8Array(0);
     const at = b.findIndex((x) => x >= 0x80);
     if (at < 0) return ascii.decode(b);
-    const label = hasBom(b) ? "utf-8" : sniff(b, at);
+    const label = sniff(b, at);
     if (!label) {
       held = new Uint8Array(b.subarray(at));
       return ascii.decode(b.subarray(0, at));
@@ -238,9 +251,31 @@ function sniffingDecoder(): Decoder {
   };
 }
 
+/** A byte order mark's encoding, else the declared charset, else sniffed. Waits for the three bytes a mark can take. */
 function csvDecoder(contentType: string): Decoder {
-  const d = declared(contentType);
-  return d ? streamed(d) : sniffingDecoder();
+  let chosen: Decoder | undefined;
+  let held = new Uint8Array(0);
+  function choose(b: Uint8Array): Decoder {
+    chosen = bomDecoder(b) ?? declared(contentType) ?? sniffingDecoder();
+    return chosen;
+  }
+  return {
+    decode(chunk) {
+      if (chosen) return chosen.decode(chunk);
+      const b = held.length ? Buffer.concat([held, chunk]) : chunk;
+      if (b.length < 3) {
+        held = new Uint8Array(b);
+        return "";
+      }
+      held = new Uint8Array(0);
+      return choose(b).decode(b);
+    },
+    end() {
+      if (chosen) return chosen.end();
+      const d = choose(held);
+      return d.decode(held) + d.end();
+    },
+  };
 }
 
 /** A streamed CSV read: bytes in, rows into the sink, stopping when the sink has its answer or at MAX_CSV_BYTES. */
