@@ -86,7 +86,7 @@ export function makeMetaSource(data: readonly Source[]): Source {
       "Which Dutch data sources this server has, whether each is enabled, and its tools. For questions " +
       "about this server itself; not needed before a source tool: call that directly. Not for government data " +
       "outside these sources: use overheid_route.",
-    parameters: Schema.Struct({ details: optBool("Also licence, homepage, keys and cache stats.") }),
+    parameters: Schema.Struct({ details: optBool("Add licence, homepage, keys, cache.") }),
     readOnly: true,
     alwaysLoad: true,
     handler: Effect.fn("app.dutch_data_sources")(function* ({ details = false }) {

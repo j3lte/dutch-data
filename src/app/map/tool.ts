@@ -278,8 +278,8 @@ export const mapTool = defineTool({
     "Gemeenten, provincies, wijken, buurten, COROP, veiligheids-, GGD-, politie-, arbeidsmarktregio's and more, 1995 to now. " +
     "Join `statcode` (GM0014) to cbs_query/politie codes. No `regio` lists every type and what it is.",
   parameters: Schema.Struct({
-    regio: optStr("Region type, e.g. gemeente, provincie, wijk; a search word lists matching types.", { trim: true }),
-    jaar: optInt("Year of the division; default this year. Take the year of your figures.", { min: 1990, max: 2100 }),
+    regio: optStr("Region type, e.g. gemeente; a search word lists types.", { trim: true }),
+    jaar: optInt("Take the year of your figures; default this year.", { min: 1990, max: 2100 }),
     projectie: oneOfDefault("wgs84 (lon/lat, web maps) or rd (EPSG:28992).", PROJECTIES, "wgs84"),
     formaat: oneOfDefault("geojson, or topojson (smaller).", FORMATEN, "geojson"),
   }),
