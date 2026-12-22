@@ -14,6 +14,10 @@ function product(name: string, values: Record<string, string> = {}): string {
 const EXTRA = [
   product("Deelmix 500/65 mg tabletten"),
   product("Deeldrank 50/5 mg/ml drank"),
+  product("Prikmiddel 5 mg tabletten"),
+  product("Prikmiddel 10 mg/ml, oplossing 5 ml"),
+  product("Splitpil 200 mg", { AFLEVERSTATUS: "Uitsluitend recept$SEMICOLON$ Uitsluitend apotheek of drogist", HULPSTOFFEN: "MAÏSZETMEEL", WERKZAMESTOFFEN: "PARACETAMOL" }),
+  product("Splitpil 400 mg", { AFLEVERSTATUS: "Uitsluitend apotheek", HULPSTOFFEN: "MAÏSZETMEEL", WERKZAMESTOFFEN: "PARACETAMOL" }),
 ];
 const s = shared({ body: file(EXTRA) });
 afterAll(() => s.dispose());
@@ -60,5 +64,40 @@ describe("REG-3: an extract without a named solvent is never 'not listed' for al
   test("the reason says the solvent may be unnamed", () => {
     expect(classify(alcohol, "RHEI EXTRACTUM", "stof")).toMatchObject({ why: expect.stringContaining("unnamed solvent") });
     expect(classify(alcohol, "ECHINACEA ANGUSTIFOLIA SPAG", "stof")).not.toBe("has");
+  });
+});
+
+describe("REG-4: an amount in tekst is found only where a name writes it", () => {
+  test("loose words of another strength do not count", async () => {
+    expect(await found("Prikmiddel 5 mg")).toEqual(["Prikmiddel 5 mg tabletten"]);
+    expect(await found("Prikmiddel 10 mg/ml")).toEqual(["Prikmiddel 10 mg/ml, oplossing 5 ml"]);
+  });
+
+  test("a strength no name writes says so", async () => {
+    const r = await s.call("cbg_search", { tekst: "Prikmiddel 20 mg" });
+    expect(r.totaal).toBe(0);
+    expect(r.melding).toContain("another strength");
+  });
+});
+
+describe("REG-9: zonder_recept says what needs a prescription for some pack sizes", () => {
+  const search = (input: Obj) => s.call("cbg_search", { tekst: "Splitpil", ...input });
+
+  test("their number, and how to see them", async () => {
+    const r = await search({ aflevering: "zonder_recept" });
+    expect(names(r)).toEqual(["Splitpil 400 mg"]);
+    expect(r.notities).toContainEqual(expect.stringMatching(/^1 more registration needs a prescription for some pack sizes only.*aflevering recept/s));
+  });
+
+  test("when only those match, it is not 'no registration'", async () => {
+    const r = await search({ tekst: "Splitpil 200", aflevering: "zonder_recept" });
+    expect(r.totaal).toBe(0);
+    expect(r.melding).toBeUndefined();
+    expect((r.notities as string[])[0]).toStartWith("1 more");
+  });
+
+  test("they count under the other filters only", async () => {
+    expect((await search({ aflevering: "zonder_recept", zonder: ["lactose"] })).notities ?? []).toHaveLength(1);
+    expect((await search({ aflevering: "vrij", tekst: "Splitpil" })).notities).toBeUndefined();
   });
 });

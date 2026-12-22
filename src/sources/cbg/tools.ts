@@ -16,7 +16,7 @@ export const searchTool = defineTool({
     stof: optStrList("Active substances, Dutch; all must be in it.", { max: 10 }),
     atc: optStr("ATC code prefix (J07 = vaccines) or English class name.", { trim: true }),
     houder: optStr("Licence holder.", { trim: true }),
-    aflevering: optOneOf("Dispensing status; drogist = 'apotheek of drogist', vrij = general sale.", CHANNELS),
+    aflevering: optOneOf("Dispensing status; drogist = 'apotheek of drogist', vrij = general sale. zonder_recept: no pack size needs one.", CHANNELS),
     vorm: optStr("Form, e.g. tablet, zalf.", { trim: true }),
     toediening: optStr("Route, e.g. oraal.", { trim: true }),
     zonder: optStrList("Leave out what lists one of these: gluten, lactose, melk, soja, ei, pinda, noten, vis, gelatine, suiker, E numbers; others are refused.", { max: 10 }),

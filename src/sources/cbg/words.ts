@@ -85,11 +85,6 @@ export function writes(hay: string, amount: Amount): boolean {
   return after.some((rest) => rest.startsWith("per ") === amount.per);
 }
 
-/** The name has this amount only in the other way: "1 mg/ml" for "1 mg". */
-export function clashes(hay: string, amount: Amount): boolean {
-  return hay.includes(` ${amount.text} `) && !writes(hay, amount);
-}
-
 /** A number as a name writes it, thousands apart included: never only its last part. */
 const AMOUNT = /(?:(?<![a-z\d.,])\d{1,2}[ \u00a0](?=\d{3}(?!\d))(?!100[ \u00a0]*ie\/))?\d+(?:[.,]\d+|[ \u00a0]000(?!\d))*/.source;
 /** "100/25 mg": both numbers carry the unit. */

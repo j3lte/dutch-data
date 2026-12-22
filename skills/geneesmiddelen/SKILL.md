@@ -79,13 +79,15 @@ In this order of weight.
    `ethinylestradiol`) or `atc`. `per` (`stof`, `vorm`, `houder`, `aflevering`) gives the breakdown.
 3. For an allergy, use `zonder` with the allergen and report all the counts, not only the rows. A strength that is
    not found under a name gives candidates with their strengths: an amount per ml or dose is another strength.
+   `cbg_search` `tekst` with an amount finds only the names that write that strength.
 
 ## Interpreting results
 
 - Cite "College ter Beoordeling van Geneesmiddelen (CBG), Geneesmiddeleninformatiebank", the number, the file date
   and the product's page (`pagina`).
 - `aflevering` is the dispensing status: prescription only, pharmacy, pharmacy or drugstore, or general sale. One
-  medicine can have several, by pack size.
+  medicine can have several, by pack size. `zonder_recept` leaves out those that need a prescription for some pack
+  sizes and counts them in `notities`: report that number.
 - A number with `//` is a parallel import, with `=` a duplicate registration; the part after it is the registration it
   comes from.
 - `zelfdeNaam`: several register entries share this number and name; it says what differs.

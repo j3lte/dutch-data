@@ -4,9 +4,9 @@ import { inputError, type ToolInputError } from "../../core/errors.ts";
 import { AVAILABILITY, fileOf, frame, numberNote, shortRow } from "./answer.ts";
 import { breakdown, type Per } from "./breakdown.ts";
 import type { Register } from "./file.ts";
-import { compile, type Criteria, type Test, type Unknown } from "./filters.ts";
+import { compile, partlyPrescription, type Criteria, type Test, type Unknown } from "./filters.ts";
 import { register } from "./register.ts";
-import { words } from "./words.ts";
+import { amounts, words } from "./words.ts";
 import { bevatTerms, withAll, without, zonderTerms, type Term, type UnclearRows, type Without } from "./without.ts";
 
 export interface SearchInput extends Criteria {
@@ -98,8 +98,11 @@ function notes(reg: Register, input: SearchInput, numbers: readonly string[]): s
   return out;
 }
 
-function noMatch(reg: Register, onbekend: readonly Unknown[]) {
-  const why = onbekend.length ? onbekend.map((u) => u.melding).join(" ") : "Each filter may match, but no registration passes all of them: drop one.";
+const STRENGTH = " tekst finds an amount only where a name writes it (per ml or dose is another strength): search without it to see the strengths.";
+
+function noMatch(reg: Register, onbekend: readonly Unknown[], tekst: string | undefined) {
+  const all = onbekend.length ? onbekend.map((u) => u.melding).join(" ") : "Each filter may match, but no registration passes all of them: drop one.";
+  const why = amounts(words(tekst ?? "")).length ? `${all}${STRENGTH}` : all;
   const bedoelde = onbekend.flatMap((u) => u.bedoelde);
   return {
     melding: `No registration in ${fileOf(reg)} matches. ${why} A product that is not in it may be spelled differently, withdrawn (withdrawn ones are removed) or newer than the file.`,
@@ -124,6 +127,18 @@ function excipientFilter(reg: Register, rows: readonly number[], contains: reado
     part: { ...(having ? { bevat: withPart(having, contains) } : {}), ...(left ? { zonder: withoutPart(left, avoid) } : {}) },
     aside: (having?.misschien.rows.length ?? 0) + (left ? left.bevatHet + left.nietIngevuld + left.onduidelijk.rows.length : 0),
   };
+}
+
+/** The registrations zonder_recept leaves out because only some pack sizes need a prescription. */
+function partly(reg: Register, input: SearchInput, contains: readonly Term[], avoid: readonly Term[]): number {
+  const { aflevering, ...rest } = input;
+  if (aflevering !== "zonder_recept") return 0;
+  const tests = [...compile(reg, rest).tests, partlyPrescription(reg)];
+  return excipientFilter(reg, passing(reg, tests), contains, avoid, input).rows.length;
+}
+
+function partlyNote(n: number): string {
+  return `${n} more ${n === 1 ? "registration needs" : "registrations need"} a prescription for some pack sizes only: not counted here. aflevering recept with the same filters includes them; per aflevering shows each one's categories.`;
 }
 
 /** What no filter can answer: refused, since ignoring it would answer another question. */
@@ -151,12 +166,13 @@ export const search = Effect.fn("cbg.search")(function* (input: SearchInput) {
   const { tests, onbekend } = compile(reg, input);
   const found = excipientFilter(reg, passing(reg, tests), contains, avoid, input);
   const list = shown(reg, found.rows, input.max, found.door);
-  const extra = notes(reg, input, list.rows.map((r) => r.nummer));
+  const some = partly(reg, input, contains, avoid);
+  const extra = [...notes(reg, input, list.rows.map((r) => r.nummer)), ...(some ? [partlyNote(some)] : [])];
   return {
     ...list,
     ...found.part,
     ...(input.per && found.rows.length ? { verdeling: breakdown(reg, found.rows, input.per) } : {}),
-    ...(found.rows.length === 0 && found.aside === 0 ? noMatch(reg, onbekend) : {}),
+    ...(found.rows.length === 0 && found.aside === 0 && some === 0 ? noMatch(reg, onbekend, input.tekst) : {}),
     ...(extra.length ? { notities: extra } : {}),
     ...frame(reg),
     letOp: `${frame(reg).letOp} ${AVAILABILITY}`,

@@ -5,7 +5,7 @@
  */
 import { closest } from "../../lib/closest.ts";
 import type { Dictionary, Register } from "./file.ts";
-import { amounts, clashes, has, hasAll, haystack, words } from "./words.ts";
+import { amounts, has, hasAll, haystack, words, writes } from "./words.ts";
 
 export const CHANNELS = ["recept", "apotheek", "drogist", "vrij", "zonder_recept"] as const;
 export type Channel = (typeof CHANNELS)[number];
@@ -94,7 +94,8 @@ function textFilter(reg: Register, c: Criteria, out: Compiled): void {
   const perWord = wanted.map((w) => ({ word: w, test: textWord(reg, names, w) }));
   out.tests.push(...perWord.map((p) => p.test));
   const strengths = amounts(wanted);
-  if (strengths.length) out.tests.push((i) => !strengths.some((a) => clashes(names[i] as string, a)));
+  // an amount counts only as a name writes it: its number and unit loose are in "10 mg/ml, oplossing 5 ml" too
+  if (strengths.length) out.tests.push((i) => strengths.every((a) => writes(names[i] as string, a)));
   const nowhere = perWord.filter((p) => !reg.naam.some((_, i) => p.test(i)));
   let vocab: string[] | undefined;
   for (const { word } of nowhere) {
@@ -179,6 +180,12 @@ function otherFilters(reg: Register, c: Criteria, out: Compiled): void {
   if (aflevering) out.tests.push(inColumn(reg.aflevering, ids(reg, "aflevering", (s) => channels(s).has(aflevering))));
   if (extraMonitoring !== undefined) out.tests.push((i) => reg.monitoring[i] === (extraMonitoring ? 1 : 0));
   if (sinds !== undefined) out.tests.push((i) => (reg.ingeschreven[i] as string) >= sinds);
+}
+
+/** Rows that need a prescription in some pack sizes only: in none of the categories of zonder_recept. */
+export function partlyPrescription(reg: Register): Test {
+  const some = (s: string) => channels(s).has("recept") && channels(s).size > 1;
+  return inColumn(reg.aflevering, ids(reg, "aflevering", some));
 }
 
 export function compile(reg: Register, c: Criteria): Compiled {
