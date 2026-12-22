@@ -525,3 +525,32 @@ describe("knmi_summary notes on completeness", () => {
     expect(notes(calendar)).toContain("fewer years");
   });
 });
+
+describe("gap notes", () => {
+  const gusts = (d: string): Day => ({ ...FULL, FXX: d.endsWith("-10") ? null : 120 });
+
+  test("a chosen group the station lacks does not hide the column that makes a row incomplete", () => {
+    const st = newState();
+    addChunk(st, parseKnmiCsv(csvOf("2025-01-01", "2025-01-31", (d) => ({ ...gusts(d), RH: null }))));
+    const ctx: Ctx = { per: "maand", groups: ["neerslag", "wind"], period: { van: "2025-01-01", tot: "2025-01-31" }, measured: ["wind"] };
+    expect(stationRows(260, st, ctx).gaps).toEqual({ columns: ["FXX"], periods: ["2025-01"] });
+  });
+
+  test("seasons stay in time order, calendar months in month order", () => {
+    const seasons = run("seizoen", "2023-12-01", "2024-11-30", gusts, ["wind"]).gaps?.periods;
+    expect(seasons).toEqual(["winter 2023/24", "lente 2024", "zomer 2024", "herfst 2024"]);
+    const months = run("kalendermaand", "2023-12-01", "2024-02-29", gusts, ["wind"]).gaps?.periods;
+    expect(months).toEqual(["01", "02", "12"]);
+  });
+
+  test("the same number of other months is named too", () => {
+    const f = (d: string): Day => ({ ...FULL, TG: d === "2023-04-05" ? null : 100, TN: d === "2024-04-05" ? null : 50 });
+    expect(run("kalendermaand", "2023-04-01", "2024-04-30", (d) => (d.slice(5, 7) === "04" ? f(d) : undefined), ["temperatuur"], { van: "2023-01-01", tot: "2024-12-31" }).fewer).toEqual(["TN", "TX"]);
+  });
+
+  test("every calendar month is named in the note", async () => {
+    const cell: Cell = (_s, d, _h, c) => (c === "TG" && d.endsWith("-10") ? null : 100);
+    const r = await summary({ stations: ["260"], van: "2024", variabelen: ["temperatuur"], per: "kalendermaand" }, cell);
+    expect(notes(r)).toContain("lacks days (01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12).");
+  });
+});

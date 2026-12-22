@@ -528,7 +528,7 @@ function gapsIn(found: readonly Gapped[]): Gaps | undefined {
   const hit = found.filter((f) => f.keys.length > 0);
   if (hit.length === 0) return undefined;
   const columns = [...new Set(hit.flatMap((f) => f.keys.map((k) => k.slice(0, -1).toUpperCase())))];
-  return { columns, periods: hit.map((f) => f.periode).sort() };
+  return { columns, periods: hit.map((f) => f.periode) };
 }
 
 /** The gaps of an incomplete row whose `...Ontbrekend` columns are all 0: those count the main columns only. */
@@ -536,7 +536,8 @@ function unexplained(b: Bucket, c: Ctx): Gapped {
   const a = mergedOf(b.parts);
   const inside = overlap(b.ext, c.period);
   const groups = judged(a, c);
-  const counted = c.groups.every((g) => a[MAIN_N[g]] === inside);
+  // an unmeasured group without a value is not judged: its ...Ontbrekend does not explain the row
+  const counted = groups.every((g) => a[MAIN_N[g]] === inside);
   const whole = complete(a, groups, inside, daysInclusive(b.ext.van, b.ext.tot));
   return { periode: b.ext.label, keys: counted && !whole ? gapsOf(a, groups, inside) : [] };
 }
@@ -561,10 +562,14 @@ function fullMonths(b: Bucket, c: Ctx, column: SumKey): Part[] {
   return b.parts.filter((p) => insideOf(p, c) === fullDays(p) && p.acc[column] === fullDays(p));
 }
 
+function sameMonths(a: readonly Part[], b: readonly Part[]): boolean {
+  return a.length === b.length && a.every((p) => b.includes(p));
+}
+
 /** One group of a calendar month: extremes over all its data, each mean over the months complete for its column. */
 function calendarGroup(all: Acc, b: Bucket, c: Ctx, g: Group): { stats: Row; years: number; fewer: string[] } {
   const stats = STATS[g](all, 0);
-  const years = fullMonths(b, c, MAIN_N[g]).length;
+  const main = fullMonths(b, c, MAIN_N[g]);
   const fewer = new Set<string>();
   for (const k of Object.keys(stats)) {
     const column = COLUMN_OF[k];
@@ -572,9 +577,9 @@ function calendarGroup(all: Acc, b: Bucket, c: Ctx, g: Group): { stats: Row; yea
     const used = fullMonths(b, c, column);
     stats[k] = averaged(used.map((p) => STATS[g](p.acc, 0)), k);
     const name = SIDE_COLUMNS[column];
-    if (name !== undefined && all[column] > 0 && used.length !== years) fewer.add(name);
+    if (name !== undefined && all[column] > 0 && !sameMonths(used, main)) fewer.add(name);
   }
-  return { stats, years, fewer: [...fewer] };
+  return { stats, years: main.length, fewer: [...fewer] };
 }
 
 interface CalendarRow {
@@ -633,7 +638,7 @@ function calendarRows(station: number, st: State, c: Ctx): { rows: Row[]; fewer:
   const months = monthsOf(c.period);
   const found = bucketsOf(st, c).flatMap<CalendarRow>((b) => calendarRow(station, b, c, months.filter((ym) => ym.slice(5, 7) === b.ext.label).length) ?? []);
   const rows = withYears(found, c.groups).sort((x, y) => String(x.periode).localeCompare(String(y.periode)));
-  return { rows, fewer: [...new Set(found.flatMap((f) => f.fewer))].sort(), gaps: found.map((f) => f.gaps) };
+  return { rows, fewer: [...new Set(found.flatMap((f) => f.fewer))].sort(), gaps: found.map((f) => f.gaps).sort((x, y) => x.periode.localeCompare(y.periode)) };
 }
 
 /** All rows of one station; a bucket without any value is left out (counted, but not for kalendermaand). */

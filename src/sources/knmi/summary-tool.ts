@@ -154,8 +154,8 @@ function leftOutOf(code: number, leftOut: number, first: string, last: string, e
   return [`station ${code}: ${leftOut} ${leftOut === 1 ? "bucket" : "buckets"} without data left out${dataSpan(first, last, end)}`];
 }
 
-/** Periods named one by one in the note on missing days. */
-const MAX_PERIODS = 5;
+/** Periods named one by one in the note on missing days: enough for every calendar month. */
+const MAX_PERIODS = 12;
 
 function gapNotes(code: number, gaps: StationRows["gaps"]): string[] {
   if (!gaps) return [];
