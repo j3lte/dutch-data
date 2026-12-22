@@ -105,7 +105,7 @@ const queryTool = defineTool({
   name: "duo_query",
   title: "Query any DUO education table",
   description:
-    "Any other DUO open education table (staff, forecasts, inspection ratings, pupils by age or postcode, …): without dataset lists " +
+    "Any other DUO open education table (forecasts, inspection ratings, funding, pupils by age or postcode, …): without dataset lists " +
     "datasets; schema=true shows columns; then filter, search, sort and page rows. No sums.",
   parameters: Schema.Struct({
     dataset: name("Dataset name from the list"),

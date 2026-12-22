@@ -1,6 +1,6 @@
 ---
 name: overheid-data
-description: Decide which Dutch government open data source or API answers a data need, and how to access it — routes to the cbs-data, politie-data, tweede-kamer, rechtspraak, wetten, rws, ndw, rdw, pdok, luchtmeetnet, knmi, tenderned, raadsinformatie, algoritmeregister, rijksfinancien and woo skills when they cover it, otherwise finds the dataset in the data.overheid.nl catalog (~21 000 datasets, CKAN) with endpoint, license and access restrictions, and queries it through its own API (RDW Socrata, ArcGIS, PDOK OGC API/WFS). Covers PDOK BGT/BRT, other RDW datasets, KNMI radar/forecasts, Rijkswaterstaat, officiële publicaties, DUO and Kiesraad. Use whenever the user asks where/how to get Dutch government data ("is er open data over…", "welke API heeft…", "waar vind ik gegevens over laadpalen/bomen/parkeren", "waterstanden opvragen", "TenderNed-datasets downloaden", "gemeentegrenzen als GeoJSON", "zoek op data.overheid.nl"), or before writing code against an unfamiliar Dutch government source.
+description: Decide which Dutch government open data source or API answers a data need, and how to access it — routes to the cbs-data, politie-data, tweede-kamer, rechtspraak, wetten, rws, ndw, rdw, pdok, luchtmeetnet, knmi, tenderned, raadsinformatie, algoritmeregister, rijksfinancien, woo and duo skills when they cover it, otherwise finds the dataset in the data.overheid.nl catalog (~21 000 datasets, CKAN) with endpoint, license and access restrictions, and queries it through its own API (RDW Socrata, ArcGIS, PDOK OGC API/WFS). Covers PDOK BGT/BRT, other RDW datasets, KNMI radar/forecasts, Rijkswaterstaat, officiële publicaties and Kiesraad. Use whenever the user asks where/how to get Dutch government data ("is er open data over…", "welke API heeft…", "waar vind ik gegevens over laadpalen/bomen/parkeren", "waterstanden opvragen", "TenderNed-datasets downloaden", "gemeentegrenzen als GeoJSON", "zoek op data.overheid.nl"), or before writing code against an unfamiliar Dutch government source.
 ---
 
 # Overheid open data: welke bron, welke API?
@@ -18,6 +18,9 @@ an address) go to the `luchtmeetnet` skill (`lucht_now`, `lucht_series`, `lucht_
 
 Woo documents (open.overheid.nl: Woo-besluiten, beslisnota's, published reports and their PDF text) go to the `woo`
 skill (`woo_search`, `woo_document`).
+
+Schools, exam results and pupil and student numbers (DUO) go to the `duo` skill (`duo_schools`, `duo_school`, `duo_exams`,
+`duo_students`, `duo_query`).
 
 Officiële bekendmakingen (Gemeenteblad, Provinciaal blad, Waterschapsblad, Staatscourant, Staatsblad; permits such as
 omgevingsvergunningen and evenementenvergunningen; verkeersbesluiten) go to the `bekendmakingen` skill

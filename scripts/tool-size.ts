@@ -65,6 +65,8 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   rijksfin: 4_000, // 3 636
   // 2026-12-22: woo_search and woo_document; measured + ~10 %
   woo: 2_900, // 2 602
+  // 2026-12-22: five duo_* tools; duo_students and duo_exams carry the province and group enums. Measured + ~10 %
+  duo: 7_000, // 6 383
 };
 
 export interface ToolSize {

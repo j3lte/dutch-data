@@ -1,0 +1,92 @@
+[
+  {
+    "id": "duo-raak-01",
+    "vraag": "Welke basisscholen zijn er in Deventer en onder welk bestuur vallen ze?",
+    "verwacht": "duo",
+    "soort": "raak"
+  },
+  {
+    "id": "duo-raak-02",
+    "vraag": "Wat is het slagingspercentage voor vwo per middelbare school in Amersfoort?",
+    "verwacht": "duo",
+    "soort": "raak"
+  },
+  {
+    "id": "duo-raak-03",
+    "vraag": "Hoeveel leerlingen telt basisschool De Klimop in Zwolle en hoe veranderde dat de laatste jaren?",
+    "verwacht": "duo",
+    "soort": "raak"
+  },
+  {
+    "id": "duo-raak-04",
+    "vraag": "Hoeveel studenten stonden er het afgelopen studiejaar ingeschreven bij Hogeschool Saxion?",
+    "verwacht": "duo",
+    "soort": "raak"
+  },
+  {
+    "id": "duo-raak-05",
+    "vraag": "Welke schooladviezen kregen de leerlingen van groep 8 op de school met BRIN 00AP?",
+    "verwacht": "duo",
+    "soort": "raak"
+  },
+  {
+    "id": "duo-raak-06",
+    "vraag": "In welke provincie haalden de minste havo-kandidaten hun diploma?",
+    "verwacht": "duo",
+    "soort": "raak"
+  },
+  {
+    "id": "duo-raak-07",
+    "vraag": "Hoeveel eerstejaars mbo-studenten zijn er per opleidingsrichting?",
+    "verwacht": "duo",
+    "soort": "raak"
+  },
+  {
+    "id": "duo-raak-08",
+    "vraag": "How many university students are enrolled in Groningen, split by men and women?",
+    "verwacht": "duo",
+    "soort": "raak"
+  },
+  {
+    "id": "duo-raak-09",
+    "vraag": "Geef het adres en de BRIN-code van het Kottenpark-lyceum.",
+    "verwacht": "duo",
+    "soort": "raak"
+  },
+  {
+    "id": "duo-raak-10",
+    "vraag": "Hoeveel wo-diploma's zijn er per onderdeel uitgereikt?",
+    "verwacht": "duo",
+    "soort": "raak"
+  },
+  {
+    "id": "duo-bijna-01",
+    "vraag": "Welk deel van de inwoners van Enschede is hoogopgeleid?",
+    "verwacht": "cbs-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "duo-bijna-02",
+    "vraag": "Hoe hoog zijn de onderwijsuitgaven in de rijksbegroting van OCW?",
+    "verwacht": "rijksfinancien",
+    "soort": "bijna"
+  },
+  {
+    "id": "duo-bijna-03",
+    "vraag": "Welke moties over het lerarentekort zijn dit jaar aangenomen?",
+    "verwacht": "tweede-kamer",
+    "soort": "bijna"
+  },
+  {
+    "id": "duo-bijna-04",
+    "vraag": "Wat is het bouwjaar en de oppervlakte van het schoolgebouw op Lyceumlaan 30 in Enschede?",
+    "verwacht": "pdok",
+    "soort": "bijna"
+  },
+  {
+    "id": "duo-bijna-05",
+    "vraag": "Hoe vraag ik mijn eigen diploma-uittreksel op bij DUO?",
+    "verwacht": null,
+    "soort": "bijna"
+  }
+]

@@ -101,7 +101,7 @@ describe("routing", () => {
       const text = JSON.stringify(b);
       expect(text).not.toContain("bun ");
       expect(text).not.toContain(".ts ");
-      if (b.skill) expect(b.skill.tools).toMatch(/^(cbs|politie|tk|rechtspraak|rdw|pdok|lucht|knmi|tenderned|bekendmakingen|raad|algoritmes|rijksfin|woo|wetten|rws|ndw)_\*$/);
+      if (b.skill) expect(b.skill.tools).toMatch(/^(cbs|politie|tk|rechtspraak|rdw|pdok|lucht|knmi|tenderned|bekendmakingen|raad|algoritmes|rijksfin|woo|duo|wetten|rws|ndw)_\*$/);
     }
   });
   test("every data source with its own tools is named by a registry source", () => {
@@ -254,6 +254,9 @@ describe("classify", () => {
   });
   test("woo publications are the primary route with the woo skill", () => {
     expect(advise(route("woo-besluiten over stikstof"), [], [], ["stikstof"])[0]).toStartWith("Gedekt door skill woo (tools woo_*)");
+  });
+  test("school questions are the primary route with the duo skill", () => {
+    expect(advise(route("slagingspercentage middelbare scholen Enschede"), [], [], ["enschede"])[0]).toStartWith("Gedekt door skill duo (tools duo_*)");
   });
   test("tenderned is the primary route with a filled-in skill example", () => {
     expect(advise(route("openstaande aanbestedingen software"), [], [], ["openstaande", "aanbestedingen", "software"])[0]).toStartWith("Gedekt door skill tenderned (tools tenderned_*)");

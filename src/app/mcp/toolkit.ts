@@ -36,7 +36,7 @@ type Content = Array<{ type: "text"; text: string }>;
  */
 const SOURCE_PHRASE: Record<string, string> = {
   cbs: "CBS StatLine: official statistics (population, economy, income, housing, neighbourhoods).",
-  politie: "Politie: registered crime and nuisance per area, wanted and missing persons, police news.",
+  politie: "Politie: crime and nuisance per area, wanted/missing persons, police news.",
   tk: "Tweede Kamer: MPs, parties, votes, motions, documents, debates.",
   rechtspraak: "Rechtspraak: published court rulings (ECLI) and judges.",
   wetten: "wetten.overheid.nl: law text in force, per artikel and date.",
@@ -45,14 +45,15 @@ const SOURCE_PHRASE: Record<string, string> = {
   rdw: "RDW: vehicles by kenteken, fleet counts, APK, recalls, parking.",
   pdok: "PDOK/Kadaster: addresses, buildings (BAG), parcels, gemeente/wijk/buurt of a point.",
   lucht: "Luchtmeetnet: air quality now (NO2, PM10, PM2.5, O3, LKI), series, forecast.",
-  knmi: "KNMI: weather history (temperature, sun, wind, rain per town), daily since 1901.",
+  knmi: "KNMI: weather history (temperature, sun, wind, rain), daily since 1901.",
   tenderned: "TenderNed: public tenders, buyers.",
   bekendmakingen: "Bekendmakingen: permits, besluiten (Gemeenteblad).",
   raad: "Raadsinformatie: council papers, moties.",
   algoritmes: "Algoritmeregister: government algorithms and AI.",
   rijksfin: "Rijksfinanciën: rijksbegroting, subsidy recipients.",
   woo: "Woo: published government documents.",
-  overheid: "data.overheid.nl: other government datasets and APIs (PDOK maps, Kiesraad).",
+  duo: "DUO: schools, exams, students.",
+  overheid: "data.overheid.nl: other datasets and APIs (PDOK maps, Kiesraad).",
 };
 
 const META_ID = "dutch-data";
