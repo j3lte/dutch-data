@@ -1,0 +1,4 @@
+# Codex skill metadata (picker name and description). Model-invoked: no policy block.
+interface:
+  display_name: "Dutch registered medicines"
+  short_description: "What a registered medicine contains, who holds it and its leaflet (CBG)"

@@ -39,6 +39,9 @@ The algorithms and AI systems that government bodies registered (Algoritmeregist
 The rijksbegroting (amounts per ministry and artikel, ontwerpbegroting vs jaarverslag) and who received how much subsidy go
 to the `rijksfinancien` skill (`rijksfin_budget`, `rijksfin_instruments`). Fiscale regelingen and zbo's stay here (which zbo's exist: `overheidsorganisaties`).
 
+Registered medicines (what one contains, holder, prescription status, leaflet) go to the `geneesmiddelen` skill
+(`cbg_search`, `cbg_medicine`).
+
 ## Data access: MCP tools first, direct API as fallback
 
 1. **Use the tools** of the `dutch-data` MCP server. The tools are named here as the server names them (for

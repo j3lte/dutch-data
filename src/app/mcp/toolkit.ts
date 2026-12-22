@@ -57,6 +57,7 @@ const SOURCE_PHRASE: Record<string, string> = {
   kiesraad: "Kiesraad: election results.",
   rce: "RCE: rijksmonumenten.",
   roo: "ROO: government organisations, their codes, addresses, mergers.",
+  cbg: "CBG: registered medicines, excipients, leaflet links.",
   overheid: "data.overheid.nl: other government datasets and APIs.",
 };
 

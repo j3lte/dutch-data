@@ -71,6 +71,8 @@ describe("routing", () => {
     ["adres van het ministerie van defensie", "roo"],
     ["adres ministerie van Financiën", "roo"],
     ["fusie van gemeenten", "roo"],
+    ["welke medicijnen zijn er met metformine", "cbg"],
+    ["waar vind ik de bijsluiter van een geneesmiddel", "cbg"],
     ["gemeenteblad parkeerverordening", "officiele-publicaties"],
     ["woo-besluiten over stikstof", "open-overheid"], // hyphenated word split
     ["aanbestedingen van de gemeente Utrecht", "tenderned"],
@@ -114,7 +116,7 @@ describe("routing", () => {
       const text = JSON.stringify(b);
       expect(text).not.toContain("bun ");
       expect(text).not.toContain(".ts ");
-      if (b.skill) expect(b.skill.tools).toMatch(/^(cbs|politie|tk|rechtspraak|rdw|pdok|lucht|knmi|tenderned|bekendmakingen|raad|algoritmes|rijksfin|woo|duo|rivm|kiesraad|rce|roo|wetten|rws|ndw)_\*$/);
+      if (b.skill) expect(b.skill.tools).toMatch(/^(cbs|politie|tk|rechtspraak|rdw|pdok|lucht|knmi|tenderned|bekendmakingen|raad|algoritmes|rijksfin|woo|duo|rivm|kiesraad|rce|roo|cbg|wetten|rws|ndw)_\*$/);
     }
   });
   test("every data source with its own tools is named by a registry source", () => {

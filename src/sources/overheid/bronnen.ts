@@ -138,6 +138,16 @@ export const BRONNEN: readonly Bron[] = [
     skill: { naam: "overheidsorganisaties", tools: "roo_*", voorbeelden: ["adres, telefoon, KvK of OIN van een gemeente, waterschap, ministerie of zbo", "bestaat een gemeente nog en wat is ermee gebeurd (herindelingen, ook aangekondigde)", "welke organisaties van een soort er zijn"] },
   },
   {
+    id: "cbg",
+    naam: "Geneesmiddeleninformatiebank",
+    beheerder: "College ter Beoordeling van Geneesmiddelen (CBG)",
+    wat: "In Nederland geregistreerde geneesmiddelen: werkzame stoffen, hulpstoffen, handelsvergunninghouder, met of zonder recept, vorm, links naar bijsluiter en SmPC. Geen prijzen, tekorten, vergoeding of medisch advies.",
+    trefwoorden: ["geneesmiddel", "geneesmiddelen", "medicijn", "medicijnen", "medicatie", "bijsluiter", "bijsluiters", "rvg", "rvh", "werkzame stof", "hulpstoffen", "handelsvergunning", "geneesmiddeleninformatiebank", "cbg"],
+    api: { type: "CSV", basis: "https://www.geneesmiddeleninformatiebank.nl/metadata.csv", docs: "https://www.geneesmiddeleninformatiebank.nl", sleutel: "geen" },
+    geverifieerd: "live",
+    skill: { naam: "geneesmiddelen", tools: "cbg_*", voorbeelden: ["welke medicijnen met een werkzame stof zijn er geregistreerd, met of zonder recept", "wat zit er in een medicijn (hulpstoffen, allergenen) en wie is de houder", "de bijsluiter van een medicijn of RVG-nummer"] },
+  },
+  {
     id: "bag-brk",
     naam: "BAG en kadastrale percelen (Kadaster via PDOK)",
     beheerder: "Kadaster / PDOK",
