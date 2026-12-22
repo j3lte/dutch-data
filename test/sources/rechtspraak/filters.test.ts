@@ -272,6 +272,18 @@ describe("courts abolished in 2013", () => {
     expect(await courts(court, date)).toEqual(want);
   });
 
+  test.each([
+    [["RBUTR", "RBMNE"], "2020", '"RBUTR" bestond niet in deze periode en is niet meegeteld'],
+    [["RBMNE", "Hoge Raad"], "2005", '"RBMNE" bestond niet in deze periode en is niet meegeteld'],
+    [["Rechtbank Arnhem"], "2020", '"Rechtbank Arnhem" bestond niet in deze periode:'],
+  ])("%p in %s: a court that did not exist then is named, never dropped silently", async (court, date, note) => {
+    expect(String((await filtersOf({ court, date })).uitleg.let)).toContain(note);
+  });
+
+  test.each(["Utrecht", "rechtbanken", "Rechtbank Den Haag"])("no such note when %s covers the period by another court", async (court) => {
+    expect((await filtersOf({ court: [court], date: "2010" })).uitleg.let).toBeUndefined();
+  });
+
   test("Oost-Nederland coming in through a place is noted: it counts the whole region", async () => {
     const note = async (court: string, date: string) => String((await filtersOf({ court: [court], date })).uitleg.let ?? "");
     expect(await note("Arnhem", "2013-02")).toContain("Oost-Nederland");

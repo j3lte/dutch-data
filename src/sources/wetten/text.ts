@@ -31,9 +31,6 @@ import { liveSearch, liveVersion, SOURCE, THROTTLE, uniqueRegelingen } from "./s
 import { type Artikel, BIJLAGE_PAD, isToestand, parseToestand, namesBijlage, refOf, targetOf, selectArtikel, statusAt, type Toestand } from "./toestand.ts";
 import type { BwbVersion } from "./types.ts";
 
-const ONE_WORD = /^\p{L}+$/u;
-/** A Roman number, a single letter, or a word such labels are made of. */
-const LABEL_WORD = /^(?:[ivxlcdm]+|\p{L}|enig)$|(?:tabel|lijst|bijlage|staat|model|formulier|hangsel|annex|appendix|reglement|protocol|toelichting)$/iu;
 const REPOSITORY_HOST = "repository.officiele-overheidspublicaties.nl";
 const TOESTAND_MAX_BYTES = 25 * 1024 * 1024;
 const TOESTAND_TIMEOUT_MS = 60_000;
@@ -71,18 +68,11 @@ interface Ctx {
 
 // ---------- input ----------
 
-/**
- * Refused without reading the law: nothing, or one plain word that no number or label is. Anything else may be a label
- * of this law ("Model K 1", "Tarieventabel"), which only its text can tell.
- */
-function unnameable(text: string): boolean {
-  return text === "" || (ONE_WORD.test(text) && !LABEL_WORD.test(text));
-}
-
 function refPlan(artikel: string): RefPlan | ToolInputError {
   const r = parseArtikelRef(artikel);
   if ("ref" in r) return { ref: r.ref };
-  if ("error" in r) return unnameable(artikel.trim()) ? inputError(r.error) : { ref: { artikel: artikel.trim() }, refused: r.error };
+  // any other text may be a label of this law ("Model K 1", "Overzicht"), which only the law can tell
+  if ("error" in r) return artikel.trim() ? { ref: { artikel: artikel.trim() }, refused: r.error } : inputError(r.error);
   const colon = parseArtikelRef(r.suggestion);
   if (!("ref" in colon)) return inputError(`Onbekend artikelformaat '${artikel}'.`, `Bedoel je '${r.suggestion}'?`);
   // never converted: the dotted number is looked up as written, the colon form only suggested

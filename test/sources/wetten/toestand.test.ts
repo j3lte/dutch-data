@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { type Artikel, isToestand, parseToestand, selectArtikel } from "../../../src/sources/wetten/toestand.ts";
 
@@ -274,4 +274,20 @@ test.each([
   ],
 ])("%s keeps every value in its column", (_name, rows, tekst) => {
   expect(find(tgroup(rows), PEIL, "1").tekst).toBe(tekst);
+});
+
+describe("a table with odd column names keeps every cell", () => {
+  const table = (specs: string, cells: string) =>
+    parseToestand(`<toestand><artikel label="Artikel 1" bwb-ng-variabel-deel="/Artikel1"><kop><nr>1</nr></kop><table><tgroup>${specs}<tbody><row>${cells}</row></tbody></tgroup></table></artikel></toestand>`, "2026-12-22").artikelen[0]?.tekst;
+  const cell = (name: string, tekst: string) => `<entry${name ? ` colname="${name}"` : ""}><al>${tekst}</al></entry>`;
+
+  test.each([
+    // Omgevingsregeling, tabel 4.26a: the column "Periode" was lost
+    ["a colnum given twice", '<colspec colname="col1" colnum="1"/><colspec colname="col2" colnum="2"/><colspec colname="col3" colnum="2"/>', cell("col1", "a") + cell("col2", "b") + cell("col3", "c")],
+    ["columns without a name", "<colspec/><colspec/><colspec/>", cell("", "a") + cell("", "b") + cell("", "c")],
+    ["a name used twice in a row", '<colspec colname="c1"/><colspec colname="c2"/><colspec colname="c3"/>', cell("c1", "a") + cell("c1", "b") + cell("c3", "c")],
+    ["names no column has", "", cell("x", "a") + cell("y", "b") + cell("z", "c")],
+  ])("%s", (_, specs, cells) => {
+    expect(table(specs, cells)).toBe("a | b | c");
+  });
 });

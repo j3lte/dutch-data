@@ -216,13 +216,14 @@ const PLAATS_VOOR_2013: ReadonlyMap<string, readonly string[]> = new Map(Object.
 const DATED_TYPES: ReadonlySet<string> = new Set(["Rechtbank", "Gerechtshof"]);
 
 /** False for a rechtbank or hof that was not there at any time in [from, to]. */
-function existed(i: Instantie, [from, to]: readonly [string, string]): boolean {
-  return !DATED_TYPES.has(i.type) || !((i.eind !== null && i.eind < from) || (i.begin !== null && i.begin > to));
+export function existed(i: Instantie, period: readonly [string, string] | undefined): boolean {
+  if (!period || !DATED_TYPES.has(i.type)) return true;
+  const [from, to] = period;
+  return !((i.eind !== null && i.eind < from) || (i.begin !== null && i.begin > to));
 }
 
 /** The courts that existed in the period; all of them when none did, as no court would mean every court. */
 export function existingIn(courts: readonly Instantie[], period: readonly [string, string] | undefined): readonly Instantie[] {
-  if (!period) return courts;
   const kept = courts.filter((i) => existed(i, period));
   return kept.length > 0 ? kept : courts;
 }

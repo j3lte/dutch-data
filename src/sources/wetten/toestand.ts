@@ -230,10 +230,20 @@ function spaceSegment(seg: string): string {
   return m?.[1] && m[2] ? `${m[1]} ${m[2]}` : seg;
 }
 
-/** Where each named column of a table stands, from 0. */
+/**
+ * Where each named column of a table stands, from 0. Real laws repeat a `colnum` for different columns (1, 2, 2): one
+ * that does not go up is ignored for the next column.
+ */
 function columnsOf(tgroup: string): Map<string, number> {
-  const specs = [...tgroup.matchAll(COLSPEC)].map((m) => m[0]);
-  return new Map(specs.map((spec, i) => [attr(spec, "colname") ?? "", Number(attr(spec, "colnum") ?? i + 1) - 1]));
+  const columns = new Map<string, number>();
+  let next = 0;
+  for (const [spec] of tgroup.matchAll(COLSPEC)) {
+    const at = Math.max(next, Number(attr(spec, "colnum") ?? 0) - 1 || 0);
+    const name = attr(spec, "colname");
+    if (name) columns.set(name, at);
+    next = at + 1;
+  }
+  return columns;
 }
 
 interface Table {
@@ -246,11 +256,15 @@ function cellText(inner: string): string {
   return inner.replace(BLOCK_OPEN, " ").replace(BLOCK_CLOSE, " ").replace(WS, " ").trim();
 }
 
-/** The columns a cell covers: the ones it names, else the first from `next` that no cell from above covers. */
+/**
+ * The columns a cell covers: the ones it names, else the first from `next` that no cell from above covers. A named
+ * column that this row already filled counts as unnamed: a cell never replaces another.
+ */
 function spanOf(attrs: string, table: Table, next: number): [number, number] {
-  const named = table.columns.get(attr(attrs, "namest") ?? attr(attrs, "colname") ?? "");
-  let start = named ?? next;
-  if (named === undefined) while (table.held[start]) start++;
+  const column = table.columns.get(attr(attrs, "namest") ?? attr(attrs, "colname") ?? "");
+  const named = column !== undefined && column >= next;
+  let start = named ? column : next;
+  if (!named) while (table.held[start]) start++;
   return [start, Math.max(start, table.columns.get(attr(attrs, "nameend") ?? "") ?? start)];
 }
 

@@ -929,10 +929,16 @@ describe("every reference a tool shows reads back its own artikel", () => {
 });
 
 describe("a text that names no artikel", () => {
-  test("is refused before any request", async () => {
-    const err = await failure("wetten_text", { wet: AWB, artikel: "asdf" });
-    expect(String((err as Error).message)).toContain("Onbekend artikelformaat");
+  test("is refused, an empty one before any request", async () => {
+    expect(String(((await failure("wetten_text", { wet: AWB, artikel: "asdf" })) as Error).message)).toContain("Onbekend artikelformaat");
+    expect(String(((await failure("wetten_text", { wet: AWB, artikel: " " })) as Error).message)).toContain("Geen artikelnummer");
     expect(world().calls).toHaveLength(0);
+  });
+
+  test.each(["Overzicht", "Bijlagen", "Kaart", "Tarieven", "Voorschriften"])("but a bijlage of one word is read by the label inhoud shows: %s", async (label) => {
+    const o = { route: routes({ repo: `<toestand><wetgeving><citeertitel>Awb</citeertitel><artikel label="Artikel 1" bwb-ng-variabel-deel="/Artikel1"><kop><nr>1</nr></kop><al>een</al></artikel><bijlage label="${label}"><al>tekst</al></bijlage></wetgeving></toestand>` }) };
+    expect((await call("wetten_text", { wet: AWB }, o)).inhoud.map((r: { artikel: string }) => r.artikel)).toEqual(["1", label]);
+    expect((await call("wetten_text", { wet: AWB, artikel: label }, o)).artikelen[0].tekst).toBe("tekst");
   });
 });
 
