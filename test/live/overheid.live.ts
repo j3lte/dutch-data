@@ -241,8 +241,8 @@ export const cases: LiveCase[] = [
       }
       const big = obj(await callTool("overheid_query", { dataset: PDOK_BG, layer: "gemeentegebied", gebied: "Utrecht", count: true }));
       assert(big.gebied === "Gemeente Utrecht (gemeente)", `gebied ${String(big.gebied)}`);
-      // the envelope of Gemeente Utrecht touches its neighbours: more than 1, far fewer than all 342
-      assert(typeof big.totaal === "number" && big.totaal > 1 && big.totaal < 50, `totaal ${String(big.totaal)}`);
+      // the neighbours lie in the envelope too, but the count is of what lies inside the boundary: Utrecht itself
+      assert(big.totaal === 1, `totaal ${String(big.totaal)}`);
       const wfs = obj(
         await callTool("overheid_query", {
           dataset: "https://service.pdok.nl/kadaster/brk-bestuurlijke-gebieden/wfs/v1_0",
@@ -251,7 +251,7 @@ export const cases: LiveCase[] = [
           count: true,
         }),
       );
-      assert(typeof wfs.totaal === "number" && wfs.totaal > 1 && wfs.totaal < 50, `wfs totaal ${String(wfs.totaal)}`);
+      assert(wfs.totaal === 1, `wfs totaal ${String(wfs.totaal)}`);
     },
   },
   {
