@@ -22,7 +22,7 @@ import type { Loaded } from "./types.ts";
 // ---------- shared field descriptions ----------
 
 const TABLE = str("Table id, e.g. `03759ned`.", { min: 1, trim: true });
-const REGIONS = optStr("Names or codes, comma list, e.g. `Utrecht (PV)`, `GM*`. Default NL01.");
+const REGIONS = optStr("Names or codes, comma list, e.g. `Utrecht (PV)`, `GM*`. Default NL01.", { commaList: true });
 const LEVEL = optOneOf("All areas of this level.", LEVELS);
 const WITHIN = optStr("Parent area for `level`, e.g. `Zeeland`.");
 const PERIOD = optStr("`2025`, `2015..2025`, `2025-03`, `2025Q1`, `laatste`, `laatste:N` (N years).");
@@ -168,7 +168,7 @@ const queryParameters = Schema.Struct({
   level: LEVEL,
   within: WITHIN,
   period: PERIOD,
-  measures: optStr("Ids, keys or title fragments, comma list. Default all."),
+  measures: optStr("Ids, keys or title fragments, comma list. Default all.", { commaList: true }),
   top: top("Top N; needs exactly one measure. Server-side, except with compareTo, perInhabitant or aggregateTo."),
   ascending: ASC,
   compareTo: COMPARE_TO,
@@ -440,7 +440,7 @@ const neighbourhoodTool = defineTool({
     areas: optStr("Names or codes, e.g. `Jordaan,BU0363AD01`. Omit to list `within`."),
     within: optStr("Gemeente of the areas, or whose to list."),
     level: optOneOf("Without `areas`: list wijken (default) or buurten.", ["gemeente", "wijk", "buurt"]),
-    measures: optStr("Instead of the profile: titles, keys or ids, comma list."),
+    measures: optStr("Instead of the profile: titles, keys or ids, comma list.", { commaList: true }),
     rankBy: optStr("Rank on this one measure."),
     top: top("With rankBy: how many (default 10)."),
     ascending: ASC,

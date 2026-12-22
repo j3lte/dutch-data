@@ -58,7 +58,7 @@ const groupByTool = defineTool({
   description: "Server-side groupby with counts, largest first: distributions, rankings and exact Soort/Status values without " + "downloading rows.",
   parameters: Schema.Struct({
     entitySet,
-    properties: str('Comma-separated properties, e.g. "Naam,FractieNaam"', { min: 1 }),
+    properties: str('Comma-separated properties, e.g. "Naam,FractieNaam"', { min: 1, commaList: true }),
     filter,
     top: optInt(`Only the N largest groups; default all (up to ${MAX_APPLY_PAGES * PAGE})`, { min: 1, max: PAGE }),
   }),

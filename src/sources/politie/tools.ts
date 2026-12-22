@@ -19,7 +19,7 @@ const REGION_EXAMPLES = "'Utrecht', 'Utrecht (PV)', 'Amsterdam (RE)'";
 
 const TRIM = { trim: true } as const;
 
-const REGIONS = optStr(`Names/codes, comma list, one level: ${REGION_EXAMPLES}.`, TRIM);
+const REGIONS = optStr(`Names/codes, comma list, one level: ${REGION_EXAMPLES}.`, { ...TRIM, commaList: true });
 
 const LEVEL = optOneOf("Level for name lookup.", LEVELS);
 
@@ -206,7 +206,7 @@ const clearanceTool = defineTool({
   title: "Clearance rates (ophelderingen)",
   description: "Ophelderingen and % per politie-eenheid and NL only, quarterly. Hidden since Oct 2024: null, not 0.",
   parameters: Schema.Struct({
-    regions: optStr("Eenheden, comma list: 'Amsterdam (RE)', RE05, NL01.", TRIM),
+    regions: optStr("Eenheden, comma list: 'Amsterdam (RE)', RE05, NL01.", { ...TRIM, commaList: true }),
     category: CATEGORY,
     period: PERIOD,
     maxRows: MAX_ROWS,
