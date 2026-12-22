@@ -12,7 +12,7 @@ import { json, type Route, testSession, type TestSession } from "../../support/e
 
 let session: TestSession;
 const cbs = fakeCbs(ALL_TABLES);
-const route: Route = (u) => (u.pathname.endsWith("/03759ned/RegioSCodes") ? json({ value: [{ Identifier: "GM0363", Description: "Gemeentelijke herindeling per 24-03-2022, ontvangen van:\r\n- Weesp (GM0457),\r\n" }, { Identifier: "GM0344", Description: null }] }) : cbs(u));
+const route: Route = (u) => (u.pathname.endsWith("/03759ned/RegioSCodes") ? json({ value: [{ Identifier: "GM0363", Description: "Gemeentelijke herindeling per 24-03-2022, ontvangen van:\r\n- Weesp (GM0457),\r\n" }, { Identifier: "GM0457", Description: "Opgeheven per 24-03-2022, overgegaan naar:\r\n- Amsterdam (GM0363),\r\n" }, { Identifier: "GM0344", Description: null }] }) : cbs(u));
 
 beforeEach(() => {
   session = testSession({ route });

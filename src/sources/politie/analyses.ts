@@ -5,6 +5,7 @@
 import { Clock, Effect } from "effect";
 import { fromPure, inputError } from "../../core/errors.ts";
 import { portal, type PolFn } from "./client.ts";
+import { planSides } from "./compare.ts";
 import { agentsNear, responsible } from "./live.ts";
 import { catKey, dim, topics, type DimItem, type Prop } from "./meta.ts";
 import { boundaries, locate, type Boundary } from "./pdok.ts";
@@ -272,6 +273,10 @@ interface Side {
   num: number;
   den: number;
   missing: boolean;
+  /** Period groups with a complete number. */
+  known: number;
+  /** Any number at all. */
+  valued: boolean;
   inw: number | null;
 }
 
@@ -384,7 +389,9 @@ interface CollectContext {
   k: string;
   parts: PctParts | undefined;
   vs: string | undefined;
+  /** Labels of each side; a label can be on both (overlapping periods). */
   curLabs: Set<string>;
+  prevLabs: Set<string>;
   rates: boolean;
   /** Per cell the topics known in only some of its months (QueryResult.partial). */
   partial?: ReadonlyMap<Cell, ReadonlySet<string>> | undefined;
@@ -394,27 +401,34 @@ interface CollectContext {
 function sideOf(g: Area, cur: boolean): Side {
   const existing = cur ? g.nu : g.vorig;
   if (existing) return existing;
-  const side: Side = { sum: 0, cells: 0, num: 0, den: 0, missing: false, inw: null };
+  const side: Side = { sum: 0, cells: 0, num: 0, den: 0, missing: false, known: 0, valued: false, inw: null };
   if (cur) g.nu = side;
   else g.vorig = side;
   return side;
 }
 
-function addParts(side: Side, c: Cell, parts: PctParts, partial: ReadonlySet<string> | undefined): void {
+/** True when both counts of the cell are known over all its months. */
+function addParts(side: Side, c: Cell, parts: PctParts, partial: ReadonlySet<string> | undefined): boolean {
   const a = num(c[parts.num]);
   const d = num(c[parts.den]);
+  if (a != null || d != null) side.valued = true;
   // one unknown month makes the combined share unknown, also inside a summed cell (its counts cover other months)
-  if (a == null || d == null || partial?.has(parts.num) || partial?.has(parts.den)) side.missing = true;
-  else {
-    side.num += a;
-    side.den += d;
+  if (a == null || d == null || partial?.has(parts.num) || partial?.has(parts.den)) {
+    side.missing = true;
+    return false;
   }
+  side.num += a;
+  side.den += d;
+  return true;
 }
 
 function addToSide(side: Side, c: Cell, v: number | null, x: CollectContext): void {
   side.cells++;
   side.sum += v ?? 0;
-  if (x.parts) addParts(side, c, x.parts, x.partial?.get(c));
+  if (v != null) side.valued = true;
+  const partial = x.partial?.get(c);
+  const complete = x.parts ? addParts(side, c, x.parts, partial) : v != null && !partial?.has(x.k);
+  if (complete) side.known++;
   if (x.rates) side.inw = num(c.inwoners);
 }
 
@@ -423,15 +437,37 @@ export function collectAreas(cells: readonly Cell[], x: CollectContext): Map<str
   const byGeo = new Map<string, Area>();
   for (const c of cells) {
     const v = num(c[x.k]);
-    if (JUNK.test(c.regio) || (v == null && !x.parts)) continue;
+    if (JUNK.test(c.regio)) continue;
     let g = byGeo.get(c.code);
     if (!g) {
       g = { regio: c.regio, code: c.code };
       byGeo.set(c.code, g);
     }
-    addToSide(sideOf(g, !x.vs || x.curLabs.has(c.periode)), c, v, x);
+    // the area is known even without a number: it is listed as incomplete, not dropped
+    if (v == null && !x.parts) continue;
+    if (!x.vs || x.curLabs.has(c.periode)) addToSide(sideOf(g, true), c, v, x);
+    if (x.vs && x.prevLabs.has(c.periode)) addToSide(sideOf(g, false), c, v, x);
   }
   return byGeo;
+}
+
+/** A side without numbers, or with numbers for some of its months only: its sum is not the period's. */
+function unfinished(side: Side | undefined, groups: number): boolean {
+  return !side?.valued || side.known < groups;
+}
+
+/** An area that can't be compared or ranked (compareTo: on either side). */
+function incompleteArea(g: Area, sides: { cur: Set<string>; prev: Set<string> }, vs: string | undefined): boolean {
+  return unfinished(g.nu, sides.cur.size) || (!!vs && unfinished(g.vorig, sides.prev.size));
+}
+
+/** Most incomplete areas listed by name; the rest are counted. */
+const MAX_INCOMPLETE = 20;
+
+function areaNames(list: readonly Area[]): string[] {
+  const out = list.slice(0, MAX_INCOMPLETE).map((g) => (g.regio === g.code ? g.code : `${g.regio} (${g.code})`));
+  if (list.length > MAX_INCOMPLETE) out.push(`… en ${list.length - MAX_INCOMPLETE} andere`);
+  return out;
 }
 
 /** The value of one side: the sum of counts; for a % one cell's own value, several cells' share of summed counts. */
@@ -523,9 +559,11 @@ interface AreaValues {
   rates: boolean;
   min: number;
   minInw: number;
-  labs: string[];
-  curLabs: Set<string>;
+  /** The periods of the output: nu and vorig with compareTo. */
+  periode: string[] | { nu: string[]; vorig: string[] };
   list: AreaRow[];
+  /** Areas left out because some months are unknown. */
+  incomplete: Area[];
   vs: string | undefined;
 }
 
@@ -533,12 +571,14 @@ interface AreaValues {
 const areaValues = Effect.fn("politie.areaValues")(function* (o: AreaInput, keepSmall: boolean): PolFn<AreaValues> {
   const { niveau, wb, prefix, geos } = yield* areaScope(o);
   const { cat, isPct, parts, rates, per, vs } = yield* areaPlan(o, niveau);
+  const sides = yield* planSides(o.dataset, niveau, per, vs);
   const r = yield* query({
     ds: o.dataset,
     ...(prefix ? { prefix } : {}),
     ...(geos ? { geos } : {}),
     soort: cat?.Key,
     periode: vs ? `${per},${vs}` : per,
+    groups: sides.groups,
     one: true,
     topic: o.topic,
     titles: !wb,
@@ -547,21 +587,25 @@ const areaValues = Effect.fn("politie.areaValues")(function* (o: AreaInput, keep
   const k = slug((yield* fromPure(() => pickTopic(r.topics, o.topic))).Title);
   const min = o.minBase;
   const minInw = o.minInhabitants ?? MIN_INHABITANTS[niveau] ?? 0;
-  const labs = sortedPeriods(r.cells);
-  const curLabs = new Set((yield* resolvePeriodGroups(r.table, per)).keys());
-  const byGeo = collectAreas(r.cells, { k, parts, vs, curLabs, rates, partial: r.partial });
+  const periode = vs ? { nu: [...sides.cur].sort(), vorig: [...sides.prev].sort() } : sortedPeriods(r.cells);
+  const byGeo = collectAreas(r.cells, { k, parts, vs, curLabs: sides.cur, prevLabs: sides.prev, rates, partial: r.partial });
   // rankings drop small areas (rates on a few hundred inhabitants are noise); maps keep them with rate null
   const x: RowContext = { isPct, parts, rates, vs, min, floor: Math.max(minInw, 1), keepSmall };
   const list: AreaRow[] = [];
+  const incomplete: Area[] = [];
   for (const g of byGeo.values()) {
+    if (incompleteArea(g, sides, vs)) {
+      incomplete.push(g);
+      continue;
+    }
     const row = areaRow(g, x);
     if (row) list.push(row);
   }
-  return { r, k, cat, niveau, prefix, isPct, parts, rates, min, minInw, labs, curLabs, list, vs };
+  return { r, k, cat, niveau, prefix, isPct, parts, rates, min, minInw, periode, list, incomplete, vs };
 });
 
 /** Titles (+ gemeente) for wijk/buurt rows, fetched only for the rows shown. */
-const nameWB = Effect.fn("politie.nameWB")(function* (table: string, rowsOut: AreaRow[]): PolFn<void> {
+const nameWB = Effect.fn("politie.nameWB")(function* (table: string, rowsOut: { regio: string; code: string; gemeente?: string | null }[]): PolFn<void> {
   const [tt, gm] = yield* Effect.all([
     geoTitles(
       table,
@@ -574,6 +618,15 @@ const nameWB = Effect.fn("politie.nameWB")(function* (table: string, rowsOut: Ar
     g.gemeente = gm.get(`GM${g.code.slice(2, 6)}`) ?? null;
   }
 });
+
+const INCOMPLETE_NOTE = "Gebieden in onvolledig missen cijfers voor (een deel van) een periode en zijn niet gerangschikt.";
+
+/** What a reader of the ranking has to know. */
+function rankingNote(a: AreaValues): string {
+  const lets = a.incomplete.length ? [INCOMPLETE_NOTE] : [];
+  if (!a.isPct && !a.rates) lets.push("Absolute aantallen: grote gebieden staan bovenaan. Gebruik perInhabitant voor een eerlijke vergelijking.");
+  return lets.join(" ");
+}
 
 /** Top/bottom areas by count, per-1000 rate, or change vs another period. */
 export const ranking = Effect.fn("politie.ranking")(function* (o: AreaInput & { ascending?: boolean | undefined; top: number }): PolFn<Record<string, unknown>> {
@@ -588,7 +641,7 @@ export const ranking = Effect.fn("politie.ranking")(function* (o: AreaInput & { 
     return sign * (x.v - y.v);
   });
   const shown = keyed.slice(0, o.top).map((x) => x.g);
-  if (isWijkBuurt(a.niveau)) yield* nameWB(a.r.table, shown);
+  if (isWijkBuurt(a.niveau)) yield* nameWB(a.r.table, [...shown, ...a.incomplete.slice(0, MAX_INCOMPLETE)]);
   const out: Record<string, unknown> = {
     ...src(a.r.table),
     onderwerp: a.rates ? `${a.k} per 1000 inwoners` : a.k,
@@ -596,17 +649,18 @@ export const ranking = Effect.fn("politie.ranking")(function* (o: AreaInput & { 
   };
   const filter = a.prefix ?? o.within;
   if (filter) out.filter = filter;
-  out.periode = a.vs ? { nu: [...a.curLabs], vorig: a.labs.filter((l) => !a.curLabs.has(l)) } : a.labs;
+  out.periode = a.periode;
   if (a.cat) out.soort = a.cat.Title;
   out.aantalGebieden = a.list.length;
   if (a.vs || a.parts) out.minimumBasis = a.min;
-  flagPartial(out, a.r);
+  if (a.incomplete.length) out.onvolledig = areaNames(a.incomplete);
   if (a.rates) {
     out.minimumInwoners = a.minInw;
     out.bevolking = a.r.bevolking;
   }
   out.ranking = shown.map((g, i) => ({ rang: i + 1, ...g }));
-  if (!a.isPct && !a.rates) out.let = "Absolute aantallen: grote gebieden staan bovenaan. Gebruik perInhabitant voor een eerlijke vergelijking.";
+  const note = rankingNote(a);
+  if (note) out.let = note;
   return out;
 });
 
@@ -647,9 +701,10 @@ function mapFeatures(bounds: readonly Boundary[], a: AreaValues, metric: Metric,
   for (const g of a.list) byCode.set(g.code, g);
   // gemeenten within a provincie/eenheid/…: the boundaries are national, keep only the members
   const onlyListed = within && a.niveau === "GM";
+  const unfinishedCodes = new Set(a.incomplete.map((g) => g.code));
   const feats: Feat[] = [];
   for (const f of bounds) {
-    if (onlyListed && !byCode.has(f.code)) continue;
+    if (onlyListed && !byCode.has(f.code) && !unfinishedCodes.has(f.code)) continue;
     const v = byCode.get(f.code);
     const m = v ? (v[metric] as number | null | undefined) : null;
     feats.push({ type: "Feature", geometry: f.geometry, properties: featureProps(f, v, a), v: m ?? Number.NEGATIVE_INFINITY });
@@ -683,21 +738,45 @@ export const geojson = Effect.fn("politie.geojson")(function* (o: GeoJsonInput):
     grenzen: b.bron,
     onderwerp: a.k,
     soort: a.cat?.Title,
-    periode: a.labs,
+    periode: a.periode,
     niveau: a.niveau,
     features: features.length,
     featuresTotaal: total,
     zonderWaarde,
     precisie: o.precision,
   };
-  if (capped) metadata.let = `Afgekapt: de ${o.maxFeatures} gebieden met de hoogste ${metric} van ${total}. Verhoog maxFeatures of gebruik within.`;
-  flagPartial(metadata, a.r);
+  const lets = capped ? [`Afgekapt: de ${o.maxFeatures} gebieden met de hoogste ${metric} van ${total}. Verhoog maxFeatures of gebruik within.`] : [];
+  if (a.incomplete.length) {
+    metadata.onvolledig = areaNames(a.incomplete);
+    lets.push(INCOMPLETE_NOTE);
+  }
+  if (lets.length) metadata.let = lets.join(" ");
   if (a.rates) {
     metadata.bevolking = a.r.bevolking;
     metadata.minimumInwonersVoorPer1000 = a.minInw;
   }
   return { type: "FeatureCollection", metadata, features };
 });
+
+/** One area's crimes over the 12 months: unknown (not 0) without a number, and a note when months are missing. */
+function sum12(cells: readonly Cell[], code: string, months: number): { area: Record<string, unknown>; note?: string } {
+  let n = 0;
+  let known = 0;
+  let first: Cell | undefined;
+  for (const c of cells) {
+    if (c.code !== code) continue;
+    first ??= c;
+    const v = num(c.geregistreerde_misdrijven);
+    if (v == null) continue;
+    n += v;
+    known++;
+  }
+  const inw = first ? num(first.inwoners) : null;
+  const total = known ? n : null;
+  const area = { regio: first?.regio ?? null, code, misdrijven12m: total, inwoners: inw, per1000: total != null && inw ? round((1000 * total) / inw, 1) : null };
+  if (known === months && known) return { area };
+  return { area, note: known ? `${code}: ${known} van ${months} maanden.` : `${code}: geen cijfers in deze 12 maanden.` };
+}
 
 /** One-stop safety profile for an address or buurt: buurt vs wijk vs gemeente per 1000 (same 12 months), top types, overlast, wijkagent. */
 export const profile = Effect.fn("politie.profile")(function* (location: string): PolFn<Record<string, unknown>> {
@@ -719,22 +798,6 @@ export const profile = Effect.fn("politie.profile")(function* (location: string)
   const span = `${ms[0] ?? ""}..${ms[ms.length - 1] ?? ""}`;
   const gmNow = yield* query({ ds: "misdrijven", geos: [{ code: gm, naam: "", kind: "GM" }], periode: span, one: true, rates: true });
 
-  function sum12(cells: Cell[], code: string): Record<string, unknown> {
-    let n = 0;
-    let regio: string | null = null;
-    let inw: number | null = null;
-    let seen = false;
-    for (const c of cells) {
-      if (c.code !== code) continue;
-      if (!seen) {
-        regio = c.regio;
-        inw = num(c.inwoners);
-        seen = true;
-      }
-      n += num(c.geregistreerde_misdrijven) ?? 0;
-    }
-    return { regio, code, misdrijven12m: n, inwoners: inw, per1000: inw ? round((1000 * n) / inw, 1) : null };
-  }
   function top5(cells: Cell[], k: string): Record<string, unknown> {
     let tot: number | null = null;
     const items: { soort: string; aantal: number }[] = [];
@@ -746,10 +809,13 @@ export const profile = Effect.fn("politie.profile")(function* (location: string)
     items.sort((x, y) => y.aantal - x.aantal);
     return { periode: cells[0]?.periode ?? null, totaal: tot, top: items.slice(0, 5) };
   }
-  const areas = [sum12(wbNow.cells, bu), sum12(wbNow.cells, wk), sum12(gmNow.cells, gm)];
+  const months = [sum12(wbNow.cells, bu, ms.length), sum12(wbNow.cells, wk, ms.length), sum12(gmNow.cells, gm, ms.length)];
+  const areas = months.map((m) => m.area);
   const buInw = areas[0]?.inwoners as number | null;
-  const out: Record<string, unknown> = { locatie: loc.naam, periode12m: span, vergelijking: areas };
-  if (buInw != null && buInw < 500) out.let = "Weinig inwoners in deze buurt: per-1000 cijfers zijn instabiel (winkel-/uitgaansgebied?).";
+  const out: Record<string, unknown> = { locatie: loc.naam, ...(loc.benadering ? { benadering: true } : {}), periode12m: span, vergelijking: areas };
+  const lets = months.flatMap((m) => (m.note ? [m.note] : []));
+  if (buInw != null && buInw < 500) lets.push("Weinig inwoners in deze buurt: per-1000 cijfers zijn instabiel (winkel-/uitgaansgebied?).");
+  if (lets.length) out.let = lets.join(" ");
   out.misdrijvenBuurt = top5(soorten.cells, "geregistreerde_misdrijven");
   out.overlastBuurt = top5(overlast.cells, "geregistreerde_overlast");
   out.wijkagenten = ag.filter((w) => responsible(w, loc)).map((w) => ({ naam: w.naam ?? null, werkgebied: w.werkgebied ?? null, url: w.url ?? null }));

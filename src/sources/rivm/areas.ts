@@ -20,6 +20,8 @@ export interface Area {
   soort: Kind;
   /** Another area the same name could have meant, not chosen. */
   ook?: string;
+  /** Set when the name asked was only part of this area's name. */
+  deel?: string;
 }
 
 const KEY_WIDTH = 10;
@@ -74,13 +76,13 @@ function choices(list: readonly Area[], gms: ReadonlyMap<string, string>): strin
     .join("; ");
 }
 
-/** Exact titles first, else titles containing the name. */
-function closestTitles(list: readonly Area[], name: string): Area[] {
+/** Exact titles first, else titles containing the name (`whole` false). */
+function closestTitles(list: readonly Area[], name: string): { named: Area[]; whole: boolean } {
   // "Wijk 07 Ter Apel" is called Ter Apel
   const n = norm(name);
   const titled = list.filter((a) => norm(a.naam) === n || norm(a.naam.replace(WIJK_NUMBER, "")) === n);
   const exact = titled.length ? titled : byName(list, name);
-  return exact.length ? exact : [...list];
+  return exact.length ? { named: exact, whole: true } : { named: [...list], whole: false };
 }
 
 /** A wijk wins over the buurt of the same name inside it. */
@@ -102,9 +104,12 @@ const wijkBuurt = Effect.fn("rivm.wijkBuurt")(function* (table: string, name: st
   const starts = within.flatMap((gm) => ["WK", "BU"].map((p) => `startswith(Key,'${p}${gm.code.slice(2)}')`));
   const scope = starts.length ? ` and ${or(starts)}` : "";
   const found = (yield* codes(table, DIM, `${titles}${scope}`)).map(toArea).filter((a) => a.soort === "wijk" || a.soort === "buurt");
-  const named = closestTitles(found, name);
+  const { named, whole } = closestTitles(found, name);
   const hits = preferWijk(named);
-  if (hits.length === 1) return chosen(hits[0] as Area, named);
+  if (hits.length === 1) {
+    const hit = chosen(hits[0] as Area, named);
+    return whole ? hit : { ...hit, deel: name };
+  }
   const names = new Map(gms.map((g) => [g.code, g.naam]));
   if (hits.length > 1) return yield* inputError(`"${name}" matches ${hits.length} wijken/buurten`, `Add the gemeente in brackets or pass a code: ${choices(hits, names)}.`);
   return yield* inputError(`no gemeente, wijk or buurt "${name}"`, "Check the spelling, or pass a CBS code (GM, WK or BU). A merged gemeente goes by its new name.");
@@ -155,10 +160,11 @@ export const resolveAreas = Effect.fn("rivm.resolveAreas")(function* (table: str
 });
 
 /** The areas for the answer, and what else a name could have meant. */
-export function areaHead(areas: readonly Area[]): { gebieden: Area[]; ook_mogelijk?: string } {
-  const gebieden = areas.map(({ ook: _, ...a }) => a);
+export function areaHead(areas: readonly Area[]): { gebieden: Area[]; ook_mogelijk?: string; deelmatch?: string } {
+  const gebieden = areas.map(({ ook: _, deel: __, ...a }) => a);
   const ook = areas.flatMap((a) => a.ook ?? []).join("; ");
-  return ook ? { gebieden, ook_mogelijk: ook } : { gebieden };
+  const deel = areas.flatMap((a) => (a.deel ? [`"${a.deel}" is only part of the name ${a.naam} [${a.code}]`] : [])).join("; ");
+  return { gebieden, ...(ook ? { ook_mogelijk: ook } : {}), ...(deel ? { deelmatch: deel } : {}) };
 }
 
 /** The areas plus (for a single one) the levels above it, Nederland last. */

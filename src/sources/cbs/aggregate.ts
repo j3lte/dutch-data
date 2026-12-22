@@ -20,7 +20,7 @@ import { gebieden, gebiedenBron, type Gebied } from "./regions.ts";
 import { GEBIEDEN, V4_DATA_FROM } from "./tables.ts";
 import { isGeo, isTime } from "./select.ts";
 import type { Cell, Column, Measure, Query, Result, Row } from "./types.ts";
-import { withTrend } from "./trend.ts";
+import { dropPrevious, withTrend } from "./trend.ts";
 import { addNote, codeOf, rankOn, withoutKeys } from "./util.ts";
 
 export const AGGREGATE_TO = ["veiligheidsregio", "ggd", "arbeidsmarktregio", "corop", "provincie"] as const;
@@ -651,7 +651,7 @@ export const aggregateQuery = Effect.fn("cbs.aggregateQuery")(function* (q: Quer
   if (o.top === undefined) {
     withTrend(q, result);
     yield* markMemberChanges(result, spec, members);
-    return result;
+    return dropPrevious(result);
   }
   const m = spec.measures[0] as Measure;
   result.rijen = rankOn(result.rijen, m.key, o).rows;

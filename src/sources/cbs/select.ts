@@ -92,6 +92,18 @@ export function resolvePeriods(codes: Code[], expr: string): string[] {
   return [...out];
 }
 
+const PART_YEAR = /^(\d{4})(MM|KW)(\d\d)$/;
+
+/** "laatste" means the last whole year where a table has years: what months or quarters after it exist, if any. */
+export function newerThanLatest(codes: readonly Code[]): string | undefined {
+  const year = codes.filter((c) => YEAR_CODE.test(c.id)).at(-1)?.id.slice(0, 4);
+  if (!year) return undefined;
+  const m = codes.map((c) => c.id.match(PART_YEAR)).filter((x) => x !== null && (x[1] as string) > year).at(-1);
+  if (!m) return undefined;
+  const [, y, kind, n] = m as unknown as [string, string, string, string];
+  return kind === "MM" ? `newer: ${y}-${n} (laatste:1m)` : `newer: ${y}Q${Number(n)} (laatste:1k)`;
+}
+
 /** One item of a period expression → codes: `laatste[:N[jmkq]]`, a range `a..b`, one period, or a code prefix. */
 function periodPart(ix: PeriodIndex, part: string): readonly string[] {
   const m = part.match(LATEST);

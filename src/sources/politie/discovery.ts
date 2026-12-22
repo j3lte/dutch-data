@@ -1,6 +1,6 @@
 /** Discovery: tables, table info, methodology text, region and category lookups, hierarchy, address → codes, raw OData. */
 import { Clock, Effect } from "effect";
-import { fromPure, inputError } from "../../core/errors.ts";
+import { fromPure, inputError, ToolInputError } from "../../core/errors.ts";
 import { CAP, HOST, portal, rows, type Params, type Pol, type PolFn, type RawRow } from "./client.ts";
 import { dim, politieTable, politieTables, props, tableInfo, type DimItem, type Prop, type TableInfo, type TableRow } from "./meta.ts";
 import { locate } from "./pdok.ts";
@@ -15,9 +15,10 @@ import {
   levelName,
   levelPrefix,
   membersOf,
+  plainName,
   regioNames,
   resolveGeo,
-  searchWijkBuurt,
+  searchWijkBuurtTiered,
   type DatasetName,
   type Geo,
   type Level,
@@ -103,7 +104,7 @@ function methodologyOf(t: string, text: string, section: number | undefined): Re
 }
 
 /** Region codes by name: gemeenten, provincies, eenheden, landsdelen (47013), woonplaatsen (47015), wijken/buurten (47022). */
-export const findRegion = Effect.fn("politie.findRegion")(function* (q: string, level: Level | undefined, gemeente: string | undefined, top: number): PolFn<unknown[]> {
+export const findRegion = Effect.fn("politie.findRegion")(function* (q: string, level: Level | undefined, gemeente: string | undefined, top: number): PolFn<unknown> {
   const want = levelPrefix(level);
   const wantWb = !want || isWijkBuurt(want);
   const wantRegio = !want || !isWijkBuurt(want);
@@ -111,8 +112,8 @@ export const findRegion = Effect.fn("politie.findRegion")(function* (q: string, 
   const gm = gemeente?.trim() ? (yield* resolveGeo(gemeente, "misdrijven", "GM")).code : undefined;
   const [wb, lists] = yield* Effect.all(
     [
-      // no wijk/buurt match is an empty answer here, not an error (as before: any failure of the search)
-      wantWb ? Effect.orElseSucceed(searchWijkBuurt(q, want, "misdrijven", gm), (): Geo[] => []) : Effect.succeed<Geo[]>([]),
+      // no wijk/buurt match is an empty answer here, not an error; an outage stays one
+      wantWb ? noMatchAsEmpty(searchWijkBuurtTiered(q, want, "misdrijven", gm).pipe(Effect.map((h) => h.all))) : Effect.succeed<Geo[]>([]),
       wantRegio ? Effect.all([dim("47013NED", "RegioS"), dim("47015NED", "Plaatsen")], { concurrency: "unbounded" }) : Effect.succeed<DimItem[][]>([]),
     ],
     { concurrency: "unbounded" },
@@ -120,19 +121,45 @@ export const findRegion = Effect.fn("politie.findRegion")(function* (q: string, 
   return regionHits(wb, lists, { q, want, top });
 });
 
-function regionHits(wb: readonly Geo[], lists: readonly (readonly DimItem[])[], o: { q: string; want: string | undefined; top: number }): unknown[] {
+function noMatchAsEmpty(search: Pol<Geo[]>): Pol<Geo[]> {
+  return search.pipe(Effect.catchIf((e): e is ToolInputError => e instanceof ToolInputError, () => Effect.succeed<Geo[]>([])));
+}
+
+/** Order within one rank: gemeenten and larger regions, then woonplaatsen, wijken and buurten. */
+const KIND_ORDER: Record<string, number> = { WP: 1, WK: 2, BU: 3 };
+
+/** A later word of `name` starts with the query (Súdwest-Fryslân for "fryslan"). */
+function startsAWord(name: string, nq: string): boolean {
+  for (let i = name.indexOf(nq, 1); i > 0; i = name.indexOf(nq, i + 1)) if (!/[\p{L}\p{N}]/u.test(name[i - 1] as string)) return true;
+  return false;
+}
+
+/** Order of the hits: the exact name (or base name), names that start with the query, a later word of it, fragments. */
+function hitRank(g: Geo, nq: string, bq: string): number {
+  const name = plainName(g.naam);
+  const n = norm(name);
+  if (n === nq || base(name) === bq) return 0;
+  if (n.startsWith(nq) || base(name).startsWith(bq)) return 1;
+  return startsAWord(n, nq) ? 2 : 3;
+}
+
+/** The first `top` hits; when more match, how many, so the list is not taken for all of them. */
+function regionHits(wb: readonly Geo[], lists: readonly (readonly DimItem[])[], o: { q: string; want: string | undefined; top: number }): unknown {
   const { want, top } = o;
   const nq = norm(o.q);
   // "Den Haag" and "s Hertogenbosch" are not substrings of "'s-Gravenhage (gemeente)": compare the base names too
   const bq = base(o.q);
-  const res: Geo[] = [];
-  for (const g of wb) res.push(g);
+  const res: Geo[] = [...wb];
   for (const list of lists)
     for (const x of list) {
       const kind = x.Key.slice(0, 2);
       if ((!want || kind === want) && (norm(x.Title).includes(nq) || base(x.Title) === bq)) res.push({ code: x.Key, naam: x.Title, kind });
     }
-  return res.slice(0, top).map((g) => ({ code: g.code, naam: g.naam, kind: levelName(g.kind) }));
+  // stable: hits of one rank and kind keep their order
+  const ranked = res.map((g) => ({ g, r: hitRank(g, nq, bq), k: KIND_ORDER[g.kind] ?? 0 })).sort((a, b) => a.r - b.r || a.k - b.k);
+  const regios = ranked.slice(0, top).map(({ g }) => ({ code: g.code, naam: g.naam, kind: levelName(g.kind) }));
+  if (res.length <= top) return regios;
+  return { totaal: res.length, let: `${regios.length} of ${res.length} shown: raise top, or add level (gemeente narrows wijken/buurten only).`, regios };
 }
 
 /** Category codes of a dataset (crime types, overlast types), optionally filtered. */

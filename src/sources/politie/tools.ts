@@ -106,7 +106,7 @@ const methodologyTool = defineTool({
 const findRegionTool = defineTool({
   name: "politie_find_region",
   title: "Find Politie region codes",
-  description: "Region codes by name, any level. For ambiguous names and wijk/buurt codes.",
+  description: "Region codes by name, any level, exact names first. For ambiguous names and wijk/buurt codes. More than `top` hits: `{totaal, let, regios}`.",
   parameters: Schema.Struct({
     query: str("Name or part, e.g. 'jordaan'.", { min: 1, trim: true }),
     level: optOneOf("Only this level.", LEVELS),
@@ -315,7 +315,7 @@ const rankingTool = defineTool({
   name: "politie_ranking",
   title: "Rank areas",
   description:
-    "Rank areas on one category by count, per-1000 rate or change. Counts favour big cities: use perInhabitant for 'veiligste'.",
+    "Rank areas on one category by count, per-1000 rate or change. Counts favour big cities: use perInhabitant for 'veiligste'. compareTo compares equal months.",
   parameters: Schema.Struct({
     ...areaFields,
     ascending: boolDefault("Lowest first (safest).", false),

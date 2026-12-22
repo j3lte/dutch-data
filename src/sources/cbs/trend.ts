@@ -3,6 +3,7 @@
  * varying dimension), its value, the difference and the difference in %. Only when the answer is one numeric
  * measure over a varying time dimension; a wide (several measures), ranked or period-fixed result stays as it is.
  */
+import { withoutKeys } from "./util.ts";
 import { num, round } from "../../lib/numbers.ts";
 import { isTime } from "./select.ts";
 import type { Query, Result, Row } from "./types.ts";
@@ -57,14 +58,25 @@ export function trendSpec(q: Query, r: Result): TrendSpec | undefined {
   return spec;
 }
 
+const PREVIOUS = new Set(["vorige_periode", "vorige_waarde"]);
+
+/**
+ * The previous period and its value are the row before in the same series: repeating them costs tokens on every row.
+ * Last step, after anything that reads `vorige_periode`.
+ */
+export function dropPrevious(r: Result): Result {
+  if (r.kolommen.verschil) r.rijen = r.rijen.map((row) => withoutKeys(row, PREVIOUS).rest);
+  return r;
+}
+
 /** Add the trend columns to a cbs_query result (in place) and describe them in `kolommen`; inert results pass. */
 export function withTrend(q: Query, r: Result): Result {
   const spec = trendSpec(q, r);
   if (!spec) return r;
   addTrend(r.rijen, spec);
   const unit = r.kolommen[spec.value]?.eenheid;
-  r.kolommen.verschil = { id: "berekend", titel: `${spec.value} min vorige_waarde (vorige periode van dezelfde reeks)`, ...(unit ? { eenheid: unit } : {}) };
-  r.kolommen.verschil_pct = { id: "berekend", titel: "verschil in % van |vorige_waarde|", eenheid: "%" };
+  r.kolommen.verschil = { id: "berekend", titel: `${spec.value} min die van de vorige periode in deze rijen (zelfde reeks)`, ...(unit ? { eenheid: unit } : {}) };
+  r.kolommen.verschil_pct = { id: "berekend", titel: "verschil in % van de vorige |waarde|", eenheid: "%" };
   return r;
 }
 

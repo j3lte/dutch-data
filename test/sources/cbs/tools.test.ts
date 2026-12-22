@@ -21,8 +21,8 @@ import { getMeta } from "../../../src/sources/cbs/meta.ts";
 import { buildQuery, plan, run } from "../../../src/sources/cbs/query.ts";
 import type { Result } from "../../../src/sources/cbs/types.ts";
 import { GEBIEDEN_REQUESTS_PER_YEAR, GEBIEDEN_V3_REQUESTS } from "../../../src/sources/cbs/aggregate.ts";
-import { fakeCbs } from "../../fixtures/cbs/fake.ts";
-import { ALL_TABLES, GEBIEDEN_2012, GEBIEDEN_ROWS, gebiedenTable, MISDRIJVEN, POLITIE } from "../../fixtures/cbs/tables.ts";
+import { type FakeTable, fakeCbs } from "../../fixtures/cbs/fake.ts";
+import { ALL_TABLES, KWB_2025, GEBIEDEN_2012, GEBIEDEN_ROWS, gebiedenTable, MISDRIJVEN, POLITIE } from "../../fixtures/cbs/tables.ts";
 import { drive, json, testSession, type FetchCall, type Route, type TestSession } from "../../support/effect.ts";
 import { expectParity } from "../../support/parity.ts";
 
@@ -120,6 +120,12 @@ describe("cbs_search_tables", () => {
     await call("cbs_search_tables", { query: "bevolking leeftijd" });
     expect(calls.length).toBe(n);
   });
+  test("a cut list says how many title matches there are", async () => {
+    const r = await call<{ totaal: number; let: string; tabellen: { id: string }[] }>("cbs_search_tables", { query: "bevolking regio", limit: 2 });
+    expect(r.totaal).toBe(3);
+    expect(r.tabellen.map((h) => h.id)).toEqual(["03759ned", "85458NED"]);
+    expect(r.let).toContain("2 of 3");
+  });
   test("no title hit → description search (1 call); discontinued only when asked", async () => {
     const hits = await call<{ id: string }[]>("cbs_search_tables", { query: "werkloosheid" });
     expect(hits.map((h) => h.id)).toEqual(["80590ned"]);
@@ -196,18 +202,18 @@ describe("cbs_query", () => {
     expect(calls.length - before).toBe(1); // warm: one data request
     expect(r.vast).toEqual({ BurgerlijkeStaat: "Totaal burgerlijke staat (T001019)", Geslacht: "Totaal mannen en vrouwen (T001038)", Leeftijd: "Totaal (10000)" });
     expect(r.rijen).toEqual([
-      { RegioS: "GM0344", RegioS_titel: "Utrecht (gemeente)", Perioden: "2024JJ00", Perioden_titel: "2024", bevolking_op_1_januari: 4 * 2 * 106 * 1, vorige_periode: null, vorige_waarde: null, verschil: null, verschil_pct: null },
-      { RegioS: "GM0344", RegioS_titel: "Utrecht (gemeente)", Perioden: "2025JJ00", Perioden_titel: "2025", bevolking_op_1_januari: 4 * 2 * 106 * 2, vorige_periode: "2024JJ00", vorige_waarde: 848, verschil: 848, verschil_pct: 100 },
-      { RegioS: "GM0518", RegioS_titel: "'s-Gravenhage (gemeente)", Perioden: "2024JJ00", Perioden_titel: "2024", bevolking_op_1_januari: 6 * 2 * 106 * 1, vorige_periode: null, vorige_waarde: null, verschil: null, verschil_pct: null },
-      { RegioS: "GM0518", RegioS_titel: "'s-Gravenhage (gemeente)", Perioden: "2025JJ00", Perioden_titel: "2025", bevolking_op_1_januari: 6 * 2 * 106 * 2, vorige_periode: "2024JJ00", vorige_waarde: 1272, verschil: 1272, verschil_pct: 100 },
+      { RegioS: "GM0344", RegioS_titel: "Utrecht (gemeente)", Perioden: "2024JJ00", Perioden_titel: "2024", bevolking_op_1_januari: 4 * 2 * 106 * 1, verschil: null, verschil_pct: null },
+      { RegioS: "GM0344", RegioS_titel: "Utrecht (gemeente)", Perioden: "2025JJ00", Perioden_titel: "2025", bevolking_op_1_januari: 4 * 2 * 106 * 2, verschil: 848, verschil_pct: 100 },
+      { RegioS: "GM0518", RegioS_titel: "'s-Gravenhage (gemeente)", Perioden: "2024JJ00", Perioden_titel: "2024", bevolking_op_1_januari: 6 * 2 * 106 * 1, verschil: null, verschil_pct: null },
+      { RegioS: "GM0518", RegioS_titel: "'s-Gravenhage (gemeente)", Perioden: "2025JJ00", Perioden_titel: "2025", bevolking_op_1_januari: 6 * 2 * 106 * 2, verschil: 1272, verschil_pct: 100 },
     ]);
     expect(r.voorlopig).toEqual([]);
     expect(r.kolommen).toEqual({
       bevolking_op_1_januari: { id: "M000352", titel: "Bevolking op 1 januari", eenheid: "aantal" },
-      verschil: { id: "berekend", titel: "bevolking_op_1_januari min vorige_waarde (vorige periode van dezelfde reeks)", eenheid: "aantal" },
-      verschil_pct: { id: "berekend", titel: "verschil in % van |vorige_waarde|", eenheid: "%" },
+      verschil: { id: "berekend", titel: "bevolking_op_1_januari min die van de vorige periode in deze rijen (zelfde reeks)", eenheid: "aantal" },
+      verschil_pct: { id: "berekend", titel: "verschil in % van de vorige |waarde|", eenheid: "%" },
     });
-    expect(formatResult(r, "toon")).toContain("rijen[4]{RegioS,RegioS_titel,Perioden,Perioden_titel,bevolking_op_1_januari,vorige_periode,vorige_waarde,verschil,verschil_pct}:");
+    expect(formatResult(r, "toon")).toContain("rijen[4]{RegioS,RegioS_titel,Perioden,Perioden_titel,bevolking_op_1_januari,verschil,verschil_pct}:");
   });
   test("no trend columns on several measures or a fixed period", async () => {
     const wide = await call("cbs_query", { table: "03759ned", region: "NL01", period: "2024..2025" });
@@ -235,6 +241,15 @@ describe("cbs_query", () => {
     // GM0362 is not in the fake 03759ned: one gemeente left, so RegioS is fixed (vast) and the row has only the value
     expect(r.vast.RegioS).toBe("Amsterdam (GM0363)");
     expect(r.rijen).toEqual([{ bevolking_op_1_januari: 8 * 2 * 106 * 2 }]);
+  });
+  test.each([
+    ["2025", ["GM0307", "GM0344", "GM0999"], false],
+    ["2026", ["GM0307", "GM0344"], false],
+    ["2025..2026", ["GM0307", "GM0344", "GM0999"], true],
+  ])("within a region takes the gemeenten of the period's year: %s", async (period, codes, combined) => {
+    const r = await call("cbs_query", { table: "85999NED", within: "VR09", period, measures: "M1" });
+    expect([...new Set(r.rijen.map((x) => x.RegioS as string))].sort()).toEqual(codes);
+    expect((r.let ?? "").includes("combined")).toBe(combined);
   });
   test.each(["__proto__=1", '{"__proto__":"1"}', "constructor=1"])("filters %s is refused as an unknown dimension", async (filters) => {
     // a plain object would drop "__proto__" (or match "constructor") and query the whole table instead
@@ -688,6 +703,23 @@ describe("demographic shortcuts", () => {
   });
 });
 
+describe("cbs_search_tables deep", () => {
+  const tables: FakeTable[] = [
+    { ...KWB_2025, id: "11111NED", title: "Zonnestroom" },
+    { ...KWB_2025, id: "22222NED", title: "Energie", description: "onder meer zonnestroom" },
+  ];
+  test("description matches added to title matches are said", async () => {
+    route = fakeCbs(tables);
+    const r = await call<{ let: string; tabellen: { id: string }[] }>("cbs_search_tables", { query: "zonnestroom", deep: true });
+    expect(r.tabellen.map((x) => x.id)).toEqual(["11111NED", "22222NED"]);
+    expect(r.let).toBe("1 title match, then 1 whose description matches.");
+  });
+  test("a plain title search has no note", async () => {
+    route = fakeCbs(tables);
+    expect(Array.isArray(await call("cbs_search_tables", { query: "zonnestroom" }))).toBe(true);
+  });
+});
+
 describe("cbs_neighbourhood", () => {
   test("profile from the newest table, WOZ and income filled from the previous year", async () => {
     const r = await call<Result & { jaar: string; aangevuld?: string }>("cbs_neighbourhood", { areas: "Jordaan" });
@@ -726,6 +758,37 @@ describe("cbs_neighbourhood", () => {
       ["BU03441041", 1093],
     ]);
     expect(r.let).toContain("no values for this yet");
+  });
+  test.each([
+    ["one still empty", "Aantal inwoners,Gemiddelde WOZ-waarde van woningen", { aantal_inwoners: 19_355, gemiddelde_woz_waarde_van_woningen: 556 }],
+    ["one not in the newest table", "Aantal inwoners,Gemiddeld inkomen per inwoner", { aantal_inwoners: 19_355, gemiddeld_inkomen_per_inwoner: 45.8 }],
+    ["none in the newest table", "Gemiddeld inkomen per inwoner", { gemiddeld_inkomen_per_inwoner: 45.8 }],
+  ])("explicit measures are filled from the older table: %s", async (_n, measures, row) => {
+    const r = await call<Result & { jaar: string; aangevuld?: string; let?: string }>("cbs_neighbourhood", { areas: "Jordaan", measures });
+    expect(r.rijen).toEqual([row]);
+    const older = Object.keys(row).at(-1) as string;
+    expect(r.kolommen[older]?.jaar).toBe("2025");
+    expect(`${r.aangevuld ?? ""} ${r.let ?? ""}`).toContain("86165NED");
+  });
+  test("a measure only two tables back is found when the table in between has nothing to add", async () => {
+    const older: FakeTable = {
+      ...KWB_2025,
+      id: "85984NED",
+      title: "Kerncijfers wijken en buurten 2024",
+      measures: [{ id: "M000300", title: "Personen per soort uitkering; Bijstand", group: "Sociale zekerheid" }],
+      value: () => 1_200,
+    };
+    route = fakeCbs([...ALL_TABLES, older]);
+    const r = await call<Result & { aangevuld?: string }>("cbs_neighbourhood", { areas: "Jordaan", measures: "Aantal inwoners,Personen per soort uitkering; Bijstand" });
+    expect(r.rijen).toEqual([{ aantal_inwoners: 19_355, personen_per_soort_uitkering_bijstand: 1_200 }]);
+    expect(r.aangevuld).toContain("85984NED (2024)");
+  });
+  test("measures the newest table answers cost no older metadata", async () => {
+    await call("cbs_neighbourhood", { areas: "Jordaan", measures: "Aantal inwoners" });
+    expect(calls.filter((c) => c.url.includes("86165NED"))).toEqual([]);
+  });
+  test("a measure no table has is still refused", async () => {
+    await expect(call("cbs_neighbourhood", { areas: "Jordaan", measures: "Aantal inwoners,Zonnepanelen" })).rejects.toThrow(/no measure matches "Zonnepanelen" in 86358NED/);
   });
   test("listing wijken of a gemeente; top without rankBy is refused", async () => {
     const r = await call<Result>("cbs_neighbourhood", { within: "Amsterdam", measures: "Aantal inwoners" });

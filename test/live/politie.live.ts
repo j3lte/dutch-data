@@ -54,7 +54,9 @@ export const cases: LiveCase[] = [
   {
     name: "find_region wijk",
     async run() {
-      const r = rows(await callTool("politie_find_region", { query: "jordaan" }));
+      const found = await callTool("politie_find_region", { query: "jordaan" });
+      // a cut list comes as {totaal, let, regios}
+      const r = rows((found as { regios?: unknown }).regios ?? found);
       assert(r[0]?.code === "WK0363AB", `first ${JSON.stringify(r[0])}`);
     },
   },
