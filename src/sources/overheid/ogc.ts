@@ -77,6 +77,16 @@ const ogcCollection = Effect.fn("overheid.ogcCollection")(function* (endpoint: s
   return { base, id: c.id };
 });
 
+type ColumnType = "number" | "text" | "boolean";
+
+const BOOLEAN = /^(true|false)$/i;
+
+/** A filter value by the column's type; CQL2 writes a boolean bare. */
+function typed(v: string, type: ColumnType | undefined): string {
+  if (type === "boolean" && BOOLEAN.test(v)) return v.toLowerCase();
+  return literal(v, type === undefined ? undefined : type === "number");
+}
+
 /**
  * CQL2-text for conditions the server can evaluate (Part 3 filter, queryable properties). LIKE values are sent as
  * they are: escaping differs per backend (PDOK's GeoPackage/SQLite has no escape character), so ogc() keeps a `~`
@@ -86,7 +96,7 @@ export function cql2(cs: readonly Cond[], casei: boolean, types?: Caps["types"])
   return cs
     .map((c) => {
       if (c.op === "~") return casei ? `CASEI(${c.veld}) LIKE CASEI(${sqlString(`%${c.waarde}%`)})` : `${c.veld} LIKE ${sqlString(`%${c.waarde}%`)}`;
-      return `${c.veld} ${c.op === "!=" ? "<>" : c.op} ${literal(c.waarde, types?.get(c.veld))}`;
+      return `${c.veld} ${c.op === "!=" ? "<>" : c.op} ${typed(c.waarde, types?.get(c.veld))}`;
     })
     .join(" AND ");
 }
@@ -97,8 +107,8 @@ export interface Caps {
   queryables: string[];
   /** No Part 3 and no /queryables document: which parameters exist is unknown, not "none". */
   undeclared?: boolean;
-  /** Per queryable: a number column (true) or text (false); absent when the type is something else or not told. */
-  types?: ReadonlyMap<string, boolean>;
+  /** Per queryable: number, text or boolean; absent when the type is something else or not told. */
+  types?: ReadonlyMap<string, ColumnType>;
 }
 
 /**
@@ -132,13 +142,13 @@ const ogcCaps = Effect.fn("overheid.ogcCaps")(function* (base: string, id: strin
   return { ...conf, queryables: props.map((p) => p.veld), types: columnTypes(props) };
 });
 
-const NUMERIC_TYPES: ReadonlyMap<string, boolean> = new Map([["integer", true], ["number", true], ["string", false]]);
+const COLUMN_TYPES: ReadonlyMap<string, ColumnType> = new Map([["integer", "number"], ["number", "number"], ["string", "text"], ["boolean", "boolean"]]);
 
-function columnTypes(props: readonly QueryableProp[]): Map<string, boolean> {
-  const out = new Map<string, boolean>();
+function columnTypes(props: readonly QueryableProp[]): Map<string, ColumnType> {
+  const out = new Map<string, ColumnType>();
   for (const p of props) {
-    const numeric = NUMERIC_TYPES.get(p.type ?? "");
-    if (numeric !== undefined) out.set(p.veld, numeric);
+    const type = COLUMN_TYPES.get(p.type ?? "");
+    if (type !== undefined) out.set(p.veld, type);
   }
   return out;
 }

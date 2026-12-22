@@ -52,3 +52,16 @@ test("ArcGIS: the layer's field types decide, whatever the case of the name", as
   const q = world().calls.map((c) => new URL(c.url)).find((u) => u.pathname.endsWith("/query"));
   expect(q?.searchParams.get("where")).toBe("code = '12' AND Jaar = 0999");
 });
+
+test("OGC: a queryable declared boolean takes bare true or false", async () => {
+  await runTest(ogc(`${PUBLIC}/x/ogc/v1/collections/c`, spec("geldig=True", "actief!=false", "naam=true")), {
+    route: (u) => {
+      if (u.pathname.endsWith("/conformance"))
+        return json({ conformsTo: ["http://www.opengis.net/spec/ogcapi-features-3/1.0/conf/filter", "http://www.opengis.net/spec/cql2/1.0/conf/cql2-text"] });
+      if (u.pathname.endsWith("/queryables")) return json({ properties: { geldig: { type: "boolean" }, actief: { type: "boolean" }, naam: { type: "string" } } });
+      return json({ features: [] });
+    },
+  });
+  const items = world().calls.map((c) => new URL(c.url)).find((u) => u.pathname.endsWith("/items"));
+  expect(items?.searchParams.get("filter")).toBe("geldig = true AND actief <> false AND naam = 'true'");
+});
