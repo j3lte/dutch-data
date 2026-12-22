@@ -453,15 +453,13 @@ const behaviourOf = Effect.fn("tk.behaviourOf")(function* (q: BehaviourQuery): T
   function other(extra: string): string {
     return `Besluit/Stemming/any(s: s/Verwijderd eq false and s/Persoon_Id eq null and s/FractieNaam eq ${lit(v ?? "")} and ${extra})`;
   }
-  // compareWith's own declared mistakes: its vote rows are not read otherwise
-  const theirs = v && v.toLowerCase() !== f.toLowerCase() ? and(FRACTIE_STEM, `FractieNaam eq ${lit(v)}`, ...dateRange(STEM_DATUM, s, u), "Vergissing eq true") : undefined;
   const [{ rows: g }, both, same, hd, theirMistakes] = yield* Effect.all(
     [
       groupBy<{ Soort?: string; Vergissing?: boolean | null; n: number }>("Stemming", "Soort,Vergissing", { filter: base, ttlSeconds: votesTtl(u, t) }),
       v ? count("Stemming", and(base, "Soort ne 'Niet deelgenomen'", other("s/Soort ne 'Niet deelgenomen'")), votesTtl(u, t)) : Effect.succeed(0),
       v ? count("Stemming", and(base, "Soort ne 'Niet deelgenomen'", other("s/Soort eq $it/Soort")), votesTtl(u, t)) : Effect.succeed(0),
       q.onlyHand ? Effect.succeed(null) : hoofdelijkAlsFractie(s, u),
-      theirs ? count("Stemming", theirs, votesTtl(u, t)) : Effect.succeed(0),
+      theirMistakeRows(q),
     ],
     { concurrency: 4 },
   );
@@ -486,6 +484,13 @@ const behaviourOf = Effect.fn("tk.behaviourOf")(function* (q: BehaviourQuery): T
     let_op: Object.keys(stemmen).length ? mistakeNote(vergist) : "geen stemmen gevonden: controleer de afkorting (tk_parties, hoofdlettergevoelig) of de periode",
   };
 });
+
+/** compareWith's declared mistakes on fractie rows: its vote rows are not read otherwise. */
+function theirMistakeRows({ party, compareWith: v, since: s, until: u, today: t }: BehaviourQuery): Tk<number> {
+  if (!v || v.toLowerCase() === party.toLowerCase()) return Effect.succeed(0);
+  const filter = and(FRACTIE_STEM, `FractieNaam eq ${lit(v)}`, ...dateRange(STEM_DATUM, s, u), "Vergissing eq true");
+  return count("Stemming", filter, votesTtl(u, t));
+}
 
 /** The split count of a fractie, however its name is cased (the counts above match case-insensitively too). */
 function gesplitstFor(gesplitst: Readonly<Record<string, number>>, fractie: string): number {
