@@ -166,7 +166,7 @@ function keptFeatures(rows: readonly Row[], byRow: ReadonlyMap<Row, Row>, select
  * Filter and order on the feature rows first, then project: a filter may use a column that `select` drops. The rows
  * are featureRow's (id + properties), as without geo, so a filter or order on `id` works the same either way.
  */
-function geoFeatures(job: Job): { kept: Row[]; counted: Counted; fields: Fields } {
+function geoFeatures(job: Job): { kept: Row[]; counted: Counted; fields: Fields; notes: string[] } {
   const { f, s, local } = job;
   const rows = f.feats.map(featureRow);
   const fields = fieldsOf(rows, job);
@@ -182,7 +182,7 @@ function geoFeatures(job: Job): { kept: Row[]; counted: Counted; fields: Fields 
     }
   }
   const res = sink.result();
-  return { kept: keptFeatures(res.rijen, byRow, s.select), counted: { n: res.totaal, sawAll: f.complete && !stopped }, fields };
+  return { kept: keptFeatures(res.rijen, byRow, s.select), counted: { n: res.totaal, sawAll: f.complete && !stopped }, fields, notes: res.let ?? [] };
 }
 
 /** The total (none when a filter could not be judged) and the notes, those on unjudged filters first. */
@@ -199,7 +199,7 @@ export function finish(f: Fetched, s: Spec, local: readonly Cond[]): Result {
   const partial = partialNotes(f);
   if (s.geo && !groupBy(s) && !s.count) {
     const g = geoFeatures(job);
-    return { request: f.request, ...tail, rijen: g.kept, ...judged(job, g.counted, g.fields, partial) };
+    return { request: f.request, ...tail, rijen: g.kept, ...judged(job, g.counted, g.fields, [...partial, ...g.notes]) };
   }
   const rows = f.feats.map(featureRow);
   const fields = fieldsOf(rows, job);

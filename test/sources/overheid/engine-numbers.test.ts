@@ -33,7 +33,6 @@ describe("aggregates read decimal commas", () => {
     const r = run([{ g: "a", v: "1,234" }, { g: "a", v: "1.234" }], { group: ["g"], agg: { fn: "sum", veld: "v" } });
     expect(r.rijen).toEqual([{ g: "a", sum_v: 2.468 }]);
     expect(r.let?.join(" ")).toContain("dubbelzinnig");
-    expect(run([{ g: "a", v: "1.234" }], { group: ["g"], agg: { fn: "sum", veld: "v" } }).let).toBeUndefined();
   });
 
   test("values with a unit or a euro sign are reported, not guessed; empty values are not", () => {
@@ -71,5 +70,101 @@ describe("comparisons", () => {
   test("dates and codes keep comparing as text", () => {
     expect(ws(run([{ v: "2024-02-01" }, { v: "2023-12-31" }], {}, ["v>=2024-01-01"]))).toEqual(["2024-02-01"]);
     expect(ws(run([{ v: "12E3" }], {}, ["v=12000"]))).toEqual([]);
+  });
+});
+
+function column(values: readonly string[]): Row[] {
+  return values.map((v) => ({ g: "a", v }));
+}
+
+describe("thousands marks", () => {
+  test.each([
+    ["two dot groups are thousands", ["1.234.567", "1000"], 1235567, false],
+    ["two comma groups are thousands", ["1,234,567", "2"], 1234569, false],
+    ["1,234 beside 1,234.56 is English thousands", ["1,234", "1,234.56"], 2468.56, false],
+    ["whatever the order", ["1,234.56", "1,234"], 2468.56, false],
+    ["a lone 1.234 is read as a decimal, with a note", ["1.234", "12.345", "987"], 1000.579, true],
+    ["a lone 1,234 too", ["1,234", "2"], 3.234, true],
+    ["coordinates", ["52.123", "4.89"], 57.013, true],
+  ] as const)("sum: %s", (_name, values, want, noted) => {
+    const r = run(column(values), { agg: { fn: "sum", veld: "v" } });
+    expect(r.rijen[0]!.sum_v).toBeCloseTo(want, 6);
+    expect(r.let?.join(" ").includes("dubbelzinnig") ?? false).toBe(noted);
+  });
+
+  test("min and max of English thousands", () => {
+    const rows = column(["1,234", "1,234.56", "2,000"]);
+    expect(run(rows, { agg: { fn: "min", veld: "v" } }).rijen).toEqual([{ min_v: 1234 }]);
+    expect(run(rows, { agg: { fn: "max", veld: "v" } }).rijen).toEqual([{ max_v: 2000 }]);
+  });
+
+  test.each([
+    ["filter", {}, ["v>1000"], ["1.234.567", "5000"]],
+    ["count", { count: true }, ["v>1000"], []],
+    ["order", { order: { veld: "v", desc: true } }, [], ["1.234.567", "5000", "1.234"]],
+    ["grouped order", { group: ["v"], order: { veld: "v", desc: true } }, [], ["1.234.567", "5000", "1.234"]],
+  ] as const)("%s: thousands count, a lone 1.234 gets a note", (_name, s, filters, want) => {
+    const r = run(column(["1.234.567", "1.234", "5000"]), s, [...filters]);
+    expect(r.rijen.map((x) => x.v)).toEqual([...want]);
+    expect(r.let?.join(" ")).toContain("dubbelzinnig");
+  });
+
+  test("a text filter on a lone value gets no note", () => {
+    expect(run(column(["1.234"]), {}, ["g=a"]).let).toBeUndefined();
+  });
+});
+
+describe("codes compare as text", () => {
+  test.each([
+    ["leading zero", ["0363", "363"], "v=363", ["363"]],
+    ["leading zero in the value", ["0363", "363"], "v=0363", ["0363"]],
+    ["leading zero, not equal", ["0363", "363"], "v!=363", ["0363"]],
+    ["phone number", ["0612345678", "612345678"], "v=0612345678", ["0612345678"]],
+    ["18 digits", ["123456789012345678", "123456789012345679"], "v=123456789012345678", ["123456789012345678"]],
+    ["a list", ["1,2", "1,20"], "v=1,2", ["1,2"]],
+    ["decimal comma against a dot", ["12,5", "12,50"], "v=12.5", ["12,5", "12,50"]],
+    ["a dot value against a comma filter", ["12.5", "13"], "v=12,5", ["12.5"]],
+    ["English against Dutch", ["1,234.5"], "v=1.234,5", ["1,234.5"]],
+  ] as const)("%s", (_name, values, filter, want) => {
+    expect(run(column(values), {}, [filter]).rijen.map((x) => x.v)).toEqual([...want]);
+  });
+});
+
+describe("cells that are no number", () => {
+  test.each(["<1000", "<=1000", ">1", ">=1"])("a cell without a digit never passes v%s", (op) => {
+    expect(run(column(["onbekend", "n.v.t.", "-", "zzz"]), {}, [`v${op}`]).rijen).toEqual([]);
+  });
+
+  test("dates still compare", () => {
+    expect(run(column(["2024-02-01", "2023-01-01"]), {}, ["v>=2024-01-01"]).rijen.map((x) => x.v)).toEqual(["2024-02-01"]);
+  });
+
+  test("a blank cell is not 0", () => {
+    const r = run(column([" ", "\t", "5"]), { agg: { fn: "avg", veld: "v" } });
+    expect(r.rijen).toEqual([{ avg_v: 5 }]);
+    expect(r.let).toBeUndefined();
+  });
+});
+
+describe("min and max of ISO dates", () => {
+  const dates = column(["2024-01-02", "2023-01-02", "2025-03-01T10:00:00Z", ""]);
+
+  test.each([
+    ["min", "2023-01-02"],
+    ["max", "2025-03-01T10:00:00Z"],
+  ] as const)("%s", (fn, want) => {
+    const r = run(dates, { agg: { fn, veld: "v" } });
+    expect(r.rijen).toEqual([{ [`${fn}_v`]: want }]);
+    expect(r.let).toBeUndefined();
+  });
+
+  test("dates mixed with numbers are reported", () => {
+    const r = run(column(["2024-01-02", "7"]), { agg: { fn: "max", veld: "v" } });
+    expect(r.rijen).toEqual([{ max_v: 7 }]);
+    expect(r.let?.join(" ")).toContain("datums");
+  });
+
+  test("a sum does not add dates", () => {
+    expect(run(dates, { agg: { fn: "sum", veld: "v" } }).rijen).toEqual([{ sum_v: null }]);
   });
 });
