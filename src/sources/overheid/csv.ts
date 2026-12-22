@@ -186,7 +186,7 @@ function declared(contentType: string): TextDecoder | undefined {
   const label = CHARSET.exec(contentType)?.[1];
   if (!label) return undefined;
   try {
-    return new TextDecoder(label);
+    return new TextDecoder(label as ConstructorParameters<typeof TextDecoder>[0]);
   } catch {
     return undefined; // a label no decoder knows: sniff instead
   }

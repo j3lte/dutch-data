@@ -31,6 +31,20 @@ function cond(c: Cond): string {
   return `${c.veld} ${c.op} ${sqlString(c.waarde)}`;
 }
 
+/** $select, $group, $order, $limit, $offset of an answer with rows (groups, or the plain rows). */
+function setRowParams(p: URLSearchParams, s: Spec, name: string, aggExpr: string): void {
+  if (s.group) {
+    p.set("$select", [...s.group, `${aggExpr} as ${name}`].join(","));
+    p.set("$group", s.group.join(","));
+    p.set("$order", `${s.order?.veld ?? name} ${!s.order || s.order.desc ? "DESC" : "ASC"}`);
+  } else {
+    if (s.select?.length) p.set("$select", s.select.join(","));
+    if (s.order) p.set("$order", `${s.order.veld} ${s.order.desc ? "DESC" : "ASC"}`);
+  }
+  p.set("$limit", String(s.limit));
+  if (s.offset) p.set("$offset", String(s.offset));
+}
+
 /** SoQL URL in a fixed parameter order: $select, $group, $order, $limit, $offset, $where. */
 export function socrataUrl(endpoint: string, s: Spec): string {
   const { domain, id } = socrataParts(endpoint);
@@ -40,28 +54,21 @@ export function socrataUrl(endpoint: string, s: Spec): string {
   const name = aggName(agg);
   const aggExpr = agg.fn === "count" ? "count(*)" : `${agg.fn}(${agg.veld})`;
   const p = new URLSearchParams();
-  if (aggregateOnly(s)) {
-    p.set("$select", `${aggExpr} as ${name}${s.count ? ",count(*) as aantal" : ""}`);
-  } else if (s.count && !s.group) {
-    p.set("$select", `${aggExpr} as ${name}`);
-  } else {
-    if (s.group) {
-      p.set("$select", [...s.group, `${aggExpr} as ${name}`].join(","));
-      p.set("$group", s.group.join(","));
-      p.set("$order", `${s.order?.veld ?? name} ${!s.order || s.order.desc ? "DESC" : "ASC"}`);
-    } else {
-      if (s.select?.length) p.set("$select", s.select.join(","));
-      if (s.order) p.set("$order", `${s.order.veld} ${s.order.desc ? "DESC" : "ASC"}`);
-    }
-    p.set("$limit", String(s.limit));
-    if (s.offset) p.set("$offset", String(s.offset));
-  }
+  if (aggregateOnly(s)) p.set("$select", `${aggExpr} as ${name}${s.count ? ",count(*) as aantal" : ""}`);
+  else if (s.count && !s.group) p.set("$select", `${aggExpr} as ${name}`);
+  else setRowParams(p, s, name, aggExpr);
   if (wheres.length) p.set("$where", wheres.map((w) => `(${w})`).join(" AND "));
   return `https://${domain}/resource/${id}.json?${p}`;
 }
 
 function trusted(url: string): boolean {
   return new URL(url).hostname === RDW_HOST;
+}
+
+/** An aggregate without group: its one row. A sum over nothing comes back without the column. */
+function aggregateResult(url: string, rows: readonly Row[], s: Spec, name: string): Result {
+  const { aantal, ...row } = rows[0] ?? {};
+  return { request: url, ...(s.count ? { totaal: Number(aantal ?? 0) } : {}), rijen: [{ [name]: row[name] ?? null }] };
 }
 
 /** Rows with aggregate columns as numbers; a count without group is one number. */
@@ -72,11 +79,7 @@ function socrataResult(url: string, rows: Row[], s: Spec): Result {
     const v = r[name];
     if (v !== undefined && isNum(String(v))) r[name] = Number(v);
   }
-  // a sum over nothing comes back without the column
-  if (aggregateOnly(s)) {
-    const { aantal, ...row } = rows[0] ?? {};
-    return { request: url, ...(s.count ? { totaal: Number(aantal ?? 0) } : {}), rijen: [{ [name]: row[name] ?? null }] };
-  }
+  if (aggregateOnly(s)) return aggregateResult(url, rows, s, name);
   if (s.count && !s.group) {
     const first = rows[0];
     const v = first ? Object.values(first)[0] : 0;
