@@ -36,6 +36,7 @@ describe("the note on a query", () => {
   test("an unset or plain `laatste` period says what is newer", async () => {
     expect(await let_({})).toContain("newer: 2026-11 (laatste:1m)");
     expect(await let_({ Perioden: "laatste" })).toContain("newer: 2026-11");
+    expect(await let_({ Perioden: "laatste:1" })).toContain("newer: 2026-11");
   });
   test("a period the caller chose says nothing", async () => {
     expect(await let_({ Perioden: "2025" })).not.toContain("newer");

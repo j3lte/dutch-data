@@ -653,7 +653,7 @@ export const buildQuery = Effect.fn("cbs.buildQuery")(function* (table: string, 
   return q;
 });
 
-const PLAIN_LATEST = /^\s*(laatste|latest|last)?\s*$/i;
+const PLAIN_LATEST = /^\s*((laatste|latest|last)(\s*:\s*1)?)?\s*$/i;
 
 /** What is newer than the period the default (or a plain "laatste") picked. */
 function unsaidNewer(meta: Meta, cls: Record<string, CodeList>, lower: ReadonlyMap<string, string>): string | undefined {
