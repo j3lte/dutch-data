@@ -1,12 +1,12 @@
 /** kiesraad_trend: one soort over the years in one region. */
 import { Effect } from "effect";
 import { inputError, ToolInputError, fromPure } from "../../core/errors.ts";
-import { areaOf, areaResult, checkAreaInput, csvPlaces, fromCsv, type AreaResult, type Gebied } from "./area.ts";
+import { areaOf, areaResult, checkAreaInput, csvPlaces, elsewhere, fromCsv, type AreaResult, type Gebied } from "./area.ts";
 import { fetchCsv, type CsvGemeente, type KiesraadFn } from "./client.ts";
 import { ELECTIONS, hasExport, SOORT_NAMES, type Election, type Soort } from "./elections.ts";
-import { matchLists } from "./parties.ts";
+import { matchLists, partyNames } from "./parties.ts";
 import { doubleNote, pickGemeente, statedCode } from "./regions.ts";
-import { CREDIT, ekNotes, listNotes, listRows, shareNote, type ListOut } from "./shape.ts";
+import { addNumbered, CREDIT, ekNotes, listNotes, listRows, shareNote, twiceNotes, type ListOut } from "./shape.ts";
 
 export interface TrendInput {
   soort: Soort;
@@ -112,7 +112,7 @@ const gemeenteCode = Effect.fn("kiesraad.trendGemeente")(function* (input: strin
     const hit = yield* fromPure(() => pickGemeente(input, csvPlaces(csv)));
     if (hit) return hit.code;
   }
-  return yield* inputError(`unknown gemeente "${input}"`, "No election in this period has it; try an earlier van, or the CBS code.");
+  return yield* inputError(`unknown gemeente "${input}"`, elsewhere(input) ?? "No election in this period has it; try an earlier van, or the CBS code.");
 });
 
 /** A gemeente from one CSV per election, which every other gemeente question reuses. */
@@ -160,12 +160,22 @@ function select(rows: readonly ListOut[], partijen: readonly string[] | undefine
   return { rows: rows.filter((r) => wanted.has(r.lijst)), none };
 }
 
+/** A joint list asked for where its parties ran alone: their own lists. */
+function alone(code: string, partij: string, names: readonly string[], year: number): string[] {
+  const parties = partyNames(partij);
+  if (parties.length < 2) return [];
+  const own = parties.flatMap((party) => matchLists(party, names, year));
+  if (own.length === 0) return [];
+  const listed = [...new Set(own)].map((name) => `"${name}"`).join(", ");
+  return [`${code}: no list of ${partij} together; on their own: ${listed}.`];
+}
+
 interface Table {
   rijen: TrendRow[];
   geenLijst: { verkiezing: string; partij: string }[];
   seen: Set<string>;
   shown: { election: Election; rows: ListOut[] }[];
-  /** Notes on what procent is of. */
+  /** Notes on what procent is of and on lists added or left out. */
   shares: string[];
 }
 
@@ -177,10 +187,16 @@ function table(points: readonly Point[], input: TrendInput): Table {
     out.shares.push(...shareNote(election.code, area.lijsten, area.opkomst?.geldig ?? null));
     for (const l of lists) all.push(l.lijst);
     const picked = select(lists, input.partijen, Number(election.datum.slice(0, 4)));
-    for (const partij of picked.none) out.geenLijst.push({ verkiezing: election.code, partij });
+    for (const partij of picked.none) {
+      out.geenLijst.push({ verkiezing: election.code, partij });
+      out.shares.push(...alone(election.code, partij, lists.map((l) => l.lijst), Number(election.datum.slice(0, 4))));
+    }
+    out.shares.push(...twiceNotes(election.code, area.twice));
     out.shown.push({ election, rows: picked.rows });
-    for (const r of picked.rows) {
-      out.seen.add(r.lijst);
+    for (const r of picked.rows) out.seen.add(r.lijst);
+    const summed = addNumbered(picked.rows);
+    out.shares.push(...summed.notes.map((note) => `${election.code}: ${note}`));
+    for (const r of summed.rows) {
       const weighted = election.soort === "EK" ? { gewogen: r.gewogen ?? null, gewogenPct: r.gewogenPct ?? null } : {};
       out.rijen.push({ verkiezing: election.code, datum: election.datum, lijst: r.lijst, stemmen: r.stemmen, procent: r.procent, zetels: r.zetels, ...weighted });
     }
@@ -194,10 +210,12 @@ function table(points: readonly Point[], input: TrendInput): Table {
 function notes(gathered: Gathered, input: TrendInput, found: Table): string[] {
   const first = gathered.points[0]?.election;
   const national = (input.gemeente ?? input.provincie ?? input.openbaarLichaam) === undefined;
-  const out = first ? listNotes(first, [...found.seen], national, input.partijen !== undefined) : [];
+  const shown = { national, asked: input.partijen !== undefined, seats: found.rijen.some((r) => r.zetels !== null) };
+  const out = first ? listNotes(first, [...found.seen], shown) : [];
   out.push(...ekNotes(found.shown), ...found.shares);
   if (input.partijen === undefined) out.push(`The ${TOP_LISTS} biggest lists per election; name partijen for others.`);
-  if (gathered.missing.length > 0) out.push("ontbreekt: elections without this place. A former gemeente has its own name and code.");
+  const former = input.gemeente === undefined ? "" : " A former gemeente has its own name and code.";
+  if (gathered.missing.length > 0) out.push(`ontbreekt: elections without this place.${former}`);
   if (gathered.former?.length) out.push(`Some of those have a former gemeente with this name, not joined here: ${gathered.former.join(", ")}. Ask for it by code.`);
   out.push(...(gathered.twins ?? []));
   if (input.gemeente !== undefined && hasExport(input.soort)) out.push("Per gemeente no turnout here: kiesraad_results gives it per election.");

@@ -54,7 +54,8 @@ Connect the server:
 
 ## Workflow
 
-1. Name the election as the user does: `"TK2025"`, `"gemeenteraad 2026"`, `"PS"` (the newest). A code is the kind
+1. Name the election as the user does: `"TK2025"`, `"gemeenteraad 2026"`, `"PS"` (the newest), `"Tweede Kamer 29 oktober 2025"`.
+   A year alone is the Tweede Kamer, else what was held that year. A code is the kind
    plus the date (`TK20251029`). Kinds: TK, PS, GR, EP, EK, WS (waterschap), NR (referendum), ER (eilandsraad), KC
    (kiescollege).
 2. Areas go by name or CBS code (`"Den Haag"`, `GM0153`). Where two gemeenten share a name (Bergen, Hengelo until
@@ -68,6 +69,7 @@ Connect the server:
   `GroenLinks-PvdA` finds the lists that hold both, in any spelling. A list of one party with or under a local name
   ("Gemeentebelangen-VVD", "PGA/PvdA") counts for that party, the whole of it: say so. Short names that can be
   words or other initials (SP, LP, DENK, Volt) count only as a part of their own. In a trend, say when a party stood alone and when it shared a list: the change is not the party's own gain or loss.
+- Old elections have numbered lists of one party ("CHU 1", "CHU 2"): a trend or ranking adds them and says so.
 - Gemeenteraad elections are dominated by local parties; the national total groups them as "Lokale partijen".
 - **Gemeenten merge.** A former gemeente has its own name and code; a merged one has no results before the merger.
   `ontbreekt` in a trend lists the elections without that gemeente.

@@ -34,10 +34,15 @@ export interface Election {
   gemeenten: readonly string[];
 }
 
-/** EK and ER results stop at province and openbaar lichaam. */
+/** EK results stop at the province, ER and KC at the openbaar lichaam. */
 export function hasGemeenten(soort: Soort): boolean {
-  return soort !== "EK" && soort !== "ER";
+  return soort !== "EK" && soort !== "ER" && soort !== "KC";
 }
+
+/** Results the databank does not have. */
+export const MISSING_RESULTS: Readonly<Record<string, string>> = {
+  WS20150318: "WS20150318: waterschap Vechtstromen is missing in the databank.",
+};
 
 /** The soorten whose per-gemeente export has rows; NR, EK, ER and KC answer a header only. */
 export function hasExport(soort: Soort): boolean {
@@ -100,7 +105,9 @@ const WORDS: Record<Soort, readonly string[]> = {
 const BY_WORD: ReadonlyMap<string, Soort> = new Map(SOORTEN.flatMap((s) => WORDS[s].map((w) => [w, s] as const)));
 
 const CODE = /^([a-z]{2})\s?(\d{8})$/;
-const YEAR = /(19|20)\d{2}/;
+/** A year, or "2026-03" for a month. */
+const YEAR = /(19|20)\d{2}(-\d{2})?/;
+const ELECTIONS_WORD = /^verkiezing(?:en)?$/;
 const SUFFIX = /(?:s?verkiezing(?:en)?)$/;
 const CODE_HINT = "Give the full code (soort + yyyymmdd, e.g. TK20251029): a newer election than this list has is then tried live.";
 
@@ -158,14 +165,22 @@ function inYear(soort: Soort, year: string): Resolved {
   const pick = general[0] ?? (all.length === 1 ? all[0] : undefined);
   if (pick) return known(pick, all.filter((e) => e !== pick).map((e) => e.code));
   if (all.length > 0) throw inputError(`several ${SOORT_NAMES[soort]} elections in ${year}`, `Give the code: ${all.map((e) => e.code).join(", ")}.`);
-  throw inputError(`no ${SOORT_NAMES[soort]} election in ${year} in the list`, `Nearest: ${nearby(soort, Number(year))}. ${CODE_HINT}`);
+  throw inputError(`no ${SOORT_NAMES[soort]} election in ${year} in the list`, `Nearest: ${nearby(soort, Number(year.slice(0, 4)))}. ${CODE_HINT}`);
 }
 
 const ISO_DATE = /\b((?:19|20)\d{2})-(\d{1,2})-(\d{1,2})\b/;
 const DUTCH_DATE = /\b(\d{1,2})-(\d{1,2})-((?:19|20)\d{2})\b/;
+const MONTHS = ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"];
+const WRITTEN_DATE = new RegExp(`\\b(?:(\\d{1,2}) )?(${MONTHS.join("|")}) ((?:19|20)\\d{2})\\b`);
 
-function pad(n: string | undefined): string {
-  return (n ?? "").padStart(2, "0");
+function pad(n: string | number | undefined): string {
+  return String(n ?? "").padStart(2, "0");
+}
+
+/** "29 oktober 2025" → the digits of a code; "maart 2026" → "2026-03". */
+function written(_: string, day: string | undefined, month: string, year: string): string {
+  const m = pad(MONTHS.indexOf(month) + 1);
+  return day === undefined ? `${year}-${m}` : `${year}${m}${pad(day)}`;
 }
 
 /** A date as the digits of a code, without punctuation and the words around the soort. */
@@ -174,9 +189,29 @@ function tidy(input: string): string {
     .replace(ISO_DATE, (_, y, m, d) => `${y}${pad(m)}${pad(d)}`)
     .replace(DUTCH_DATE, (_, d, m, y) => `${y}${pad(m)}${pad(d)}`)
     .replace(/[-.,;:()'"]+/g, " ")
-    .replace(/\b(?:van|de|uit|in)\b|^\s*verkiezing(?:en)?\b/g, " ")
+    .replace(/\b(?:van|de|uit|in)\b|^\s*verkiezing(?:en)?\b(?! (?:van )?\d)/g, " ")
     .replace(/\s+/g, " ")
-    .trim();
+    .trim()
+    .replace(WRITTEN_DATE, written);
+}
+
+/** The votes on the islands alone: no year means them unless they are asked for. */
+const ISLANDS: ReadonlySet<Soort> = new Set(["ER", "KC"]);
+
+/** The soort of a year or month without one: Tweede Kamer when held, else the only soort that was. */
+function soortOf(year: string, words: string): Soort {
+  const held = ELECTIONS.filter((e) => e.subtype === null && e.datum.startsWith(year));
+  const soorten = [...new Set(held.map((e) => e.soort))].filter((s) => !ISLANDS.has(s));
+  if (words === "" && soorten.includes("TK")) return "TK";
+  if (soorten.length === 1) return soorten[0] as Soort;
+  if (soorten.length === 0) return "TK";
+  throw inputError(`several elections in ${year}`, `Give the soort or the code: ${held.map((e) => e.code).join(", ")}.`);
+}
+
+/** The soort the words name; without one, a date is Tweede Kamer and a year is what was held. */
+function soortIn(words: string, year: string | undefined, dated: string | undefined): Soort | undefined {
+  if (year !== undefined && (words === "" || ELECTIONS_WORD.test(words))) return soortOf(year, words);
+  return words === "" && dated !== undefined ? "TK" : parseSoort(words);
 }
 
 /** `verkiezing`: a code, soort + year or date, a year (Tweede Kamer) or a soort (the newest). */
@@ -187,7 +222,7 @@ export function resolveElection(input?: string): Resolved {
   const dated = /\b((?:19|20)\d{6})\b/.exec(q)?.[1];
   const year = dated === undefined ? YEAR.exec(q)?.[0] : undefined;
   const rest = q.replace(dated ?? year ?? "", " ").replace(/\s+/g, " ").trim();
-  const soort = rest === "" && (year ?? dated) !== undefined ? "TK" : parseSoort(rest);
+  const soort = soortIn(rest, year, dated);
   if (!soort) throw inputError(`unknown election "${input}"`, `Use a soort (${SOORTEN.map((s) => `${s} = ${SOORT_NAMES[s]}`).join(", ")}), optionally with a year, or a code. ${CODE_HINT}`);
   if (dated !== undefined) return byCode(soort, dated);
   if (year !== undefined) return inYear(soort, year);

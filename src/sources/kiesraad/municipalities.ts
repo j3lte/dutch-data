@@ -8,7 +8,7 @@ import { hasGemeenten, pageUrl, resolveElection, SOORT_NAMES, type Resolved } fr
 import { matchLists } from "./parties.ts";
 import { pickRegion } from "./regions.ts";
 import { head, ran, type Head } from "./results.ts";
-import { CREDIT, listNotes, turnoutNote } from "./shape.ts";
+import { addNumbered, CREDIT, listNotes, turnoutNote, twiceNotes } from "./shape.ts";
 
 export interface MunicipalitiesInput {
   verkiezing?: string | undefined;
@@ -57,21 +57,24 @@ function ranked<T>(rows: T[], value: (row: T) => number | null, volgorde: "hoog"
   });
 }
 
-function partyRows(csv: readonly CsvGemeente[], party: string, year: number): { rows: PartyRow[]; names: Set<string>; without: number; all: string[] } {
+function partyRows(csv: readonly CsvGemeente[], party: string, year: number): { rows: PartyRow[]; names: Set<string>; without: number; all: string[]; numbered: Set<string> } {
   const all = new Set<string>();
   for (const g of csv) for (const l of g.lijsten) all.add(l.naam);
   // matched once over all names, not per gemeente
   const names = new Set(matchLists(party, [...all], year));
   const rows: PartyRow[] = [];
   let without = 0;
+  const numbered = new Set<string>();
   for (const g of csv) {
     let total = 0;
     for (const l of g.lijsten) total += l.stemmen;
     const own = g.lijsten.filter((l) => names.has(l.naam));
     if (own.length === 0) without++;
-    for (const l of own) rows.push({ gemeente: g.naam, code: g.code, lijst: l.naam, stemmen: l.stemmen, procent: share(l.stemmen, total, 2), zetels: l.zetels });
+    const summed = addNumbered(own.map((l) => ({ gemeente: g.naam, code: g.code, lijst: l.naam, stemmen: l.stemmen, procent: share(l.stemmen, total, 2), zetels: l.zetels })));
+    for (const row of summed.rows) rows.push(row);
+    for (const note of summed.notes) numbered.add(note);
   }
-  return { rows, names, without, all: [...all] };
+  return { rows, names, without, all: [...all], numbered };
 }
 
 function winnerRows(csv: readonly CsvGemeente[], chart: readonly ChartRow[]): WinnerRow[] {
@@ -153,6 +156,10 @@ function postalNote(postal: readonly CsvGemeente[], lists: ReadonlySet<string>):
   });
 }
 
+function twiceIn(csv: readonly CsvGemeente[]): string[] {
+  return csv.flatMap((g) => twiceNotes(g.naam, g.twice));
+}
+
 const partyRanking = Effect.fn("kiesraad.partyRanking")(function* (r: Resolved, s: Scope, input: MunicipalitiesInput) {
   const party = input.partij as string;
   if (s.csv.length === 0) return yield* inputError(`no votes per gemeente for ${r.election.code}`, "Leave partij out for the biggest answer and turnout, or use kiesraad_results per gemeente.");
@@ -161,18 +168,19 @@ const partyRanking = Effect.fn("kiesraad.partyRanking")(function* (r: Resolved, 
   const names = [...new Set(found.rows.map((row) => row.lijst))];
   const rows = ranked(found.rows, (row) => row.procent, input.volgorde);
   const postal = postalNote(yield* fetchPostal(r.election), found.names);
-  const notes = ["procent: share of the gemeente's votes. A gemeente without the list is not ranked.", ...postal, ...listNotes(r.election, names, false, true)];
+  const shape = { national: false, asked: true };
+  const notes = ["procent: share of the gemeente's votes. A gemeente without the list is not ranked.", ...found.numbered, ...twiceIn(s.csv), ...postal, ...listNotes(r.election, names, shape)];
   return output(r, s, input, rows, { lijsten: names, zonderLijst: found.without }, notes);
 });
 
 export const municipalities = Effect.fn("kiesraad.municipalities")(function* (input: MunicipalitiesInput): KiesraadFn<MunicipalitiesOutput> {
   const r = yield* fromPure(() => resolveElection(input.verkiezing));
-  if (!hasGemeenten(r.election.soort)) return yield* inputError(`${SOORT_NAMES[r.election.soort]} has no results per gemeente`,  `Use kiesraad_results with ${r.election.soort === "ER" ? "openbaarLichaam" : "provincie"}.`);
+  if (!hasGemeenten(r.election.soort)) return yield* inputError(`${SOORT_NAMES[r.election.soort]} has no results per gemeente`,  `Use kiesraad_results with ${r.election.soort === "EK" ? "provincie" : "openbaarLichaam"}.`);
   const s = yield* scope(r, input);
   if (input.partij !== undefined) return yield* partyRanking(r, s, input);
   const chart = s.chart ?? [];
   const rows = s.csv.length > 0 ? winnerRows(s.csv, chart) : yield* chartOnly(r, chart);
   if (rows.length === 0) return yield* inputError(`no overview per gemeente for ${r.election.code}`, "Use kiesraad_results with gemeente.");
   const postal = s.csv.length > 0 ? postalNote(yield* fetchPostal(r.election), new Set()) : [];
-  return output(r, s, input, ranked(rows, (row) => row.opkomstPct, input.volgorde), {}, ["Sorted on turnout (whole %, as published; null where the election has none).", ...turnoutNote(rows.slice(0, input.top).map((w) => (w as WinnerRow).opkomstPct)), ...postal]);
+  return output(r, s, input, ranked(rows, (row) => row.opkomstPct, input.volgorde), {}, ["Sorted on turnout (whole %, as published; null where the election has none).", ...turnoutNote(rows.slice(0, input.top).map((w) => (w as WinnerRow).opkomstPct)), ...twiceIn(s.csv), ...postal]);
 });

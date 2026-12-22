@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { Effect, Schema } from "effect";
 import type { ToolDef } from "../../../src/core/tool.ts";
 import { electionsTool, municipalitiesTool, resultsTool, trendTool } from "../../../src/sources/kiesraad/tools.ts";
-import { json, testSession, type Route, type TestSession } from "../../support/effect.ts";
+import { drive, json, testSession, type Route, type TestSession } from "../../support/effect.ts";
 import { route } from "./fake.ts";
 
 let session: TestSession | undefined;
@@ -41,15 +41,15 @@ const byElection: Route = (url, call) => {
 };
 
 function call(tool: ToolDef, input: unknown, r: Route = byElection): Promise<any> {
-  session ??= testSession({ route: r });
+  session ??= testSession({ route: r, clock: "test" });
   const decoded = Schema.decodeUnknownSync(tool.parameters as unknown as Schema.Codec<unknown>)(input) as never;
-  return session.run(tool.handler(decoded) as Effect.Effect<unknown, never, never>);
+  return session.run(drive(tool.handler(decoded) as Effect.Effect<unknown, never, never>));
 }
 
 async function fails(tool: ToolDef, input: unknown, r: Route = byElection): Promise<string> {
-  session ??= testSession({ route: r });
+  session ??= testSession({ route: r, clock: "test" });
   const decoded = Schema.decodeUnknownSync(tool.parameters as unknown as Schema.Codec<unknown>)(input) as never;
-  const error = await session.run(Effect.flip(tool.handler(decoded)) as unknown as Effect.Effect<{ message: string; hint?: string }, never, never>);
+  const error = await session.run(drive(Effect.flip(tool.handler(decoded)) as unknown as Effect.Effect<{ message: string; hint?: string }, never, never>));
   return `${error.message} ${error.hint ?? ""}`;
 }
 
@@ -68,11 +68,6 @@ describe("ER and KC", () => {
     expect(out.gebied).toEqual({ type: "niet-ingezetenen", naam: "Niet-ingezetenen" });
   });
 
-  test("a body asked as gemeente is still an openbaar lichaam", async () => {
-    const bodies: Route = (url, c) => (url.pathname.endsWith("/gemeenten") ? csv() : byElection(url, c));
-    const out = await call(resultsTool, { verkiezing: "KC2023", gemeente: "Saba" }, bodies);
-    expect(out.gebied).toEqual({ type: "openbaar lichaam", naam: "Saba" });
-  });
 
   test("a trend needs the openbaar lichaam, and says which there are", async () => {
     const message = await fails(trendTool, { soort: "ER" });

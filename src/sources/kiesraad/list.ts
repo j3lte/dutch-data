@@ -1,5 +1,5 @@
 /** kiesraad_elections: the elections the databank has, from the seed alone. */
-import { ELECTIONS, hasGemeenten, SOORT_NAMES, stationsAvailable, type Election, type Soort } from "./elections.ts";
+import { ELECTIONS, hasGemeenten, MISSING_RESULTS, SOORT_NAMES, stationsAvailable, type Election, type Soort } from "./elections.ts";
 import { CREDIT } from "./shape.ts";
 
 export interface ElectionsInput {
@@ -51,6 +51,7 @@ function wanted(e: Election, input: ElectionsInput): boolean {
 
 /** What a `stembureaus: true` row does not say. */
 const INCOMPLETE: Readonly<Record<string, string>> = {
+  ...MISSING_RESULTS,
   TK20170315: "TK20170315: the station file is incomplete, 109 gemeenten missing (among them Amsterdam, Rotterdam and 's-Gravenhage).",
 };
 

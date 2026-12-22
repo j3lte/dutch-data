@@ -4,7 +4,7 @@ import { Effect, Schema } from "effect";
 import type { ToolDef } from "../../../src/core/tool.ts";
 import { parseCsv } from "../../../src/sources/kiesraad/client.ts";
 import { municipalitiesTool, stationsTool, trendTool } from "../../../src/sources/kiesraad/tools.ts";
-import { testSession, type Route, type TestSession } from "../../support/effect.ts";
+import { drive, testSession, type Route, type TestSession } from "../../support/effect.ts";
 import { route } from "./fake.ts";
 
 const HEAD = "﻿Gemeente;Code;AmsterdamseCode;Partij;AantalStemmen;AantalZetels;";
@@ -21,7 +21,7 @@ afterEach(async () => {
 });
 
 function open(r: Route): TestSession {
-  session = testSession({ route: r });
+  session = testSession({ route: r, clock: "test" });
   return session;
 }
 
@@ -50,7 +50,7 @@ describe("postal votes (codes from 9000)", () => {
 
   test("are no gemeente: not ranked, not counted, their votes named in a note", async () => {
     const s = open(exports(body));
-    const out = await s.run(run(municipalitiesTool, { verkiezing: "TK2025", partij: "VVD" }));
+    const out = await s.run(drive(run(municipalitiesTool, { verkiezing: "TK2025", partij: "VVD" })));
     expect(out.gemeenten.map((g: any) => g.gemeente)).toEqual(["Aa"]);
     expect(out.aantalGemeenten).toBe(1);
     expect(out.toelichting.join(" ")).toContain("NBSB");
@@ -59,7 +59,7 @@ describe("postal votes (codes from 9000)", () => {
 
   test("are not found by name", async () => {
     const s = open(exports(body));
-    const error = await s.run(Effect.flip(run(trendTool, { gemeente: "NBSB", van: 2025 })));
+    const error = await s.run(drive(Effect.flip(run(trendTool, { gemeente: "NBSB", van: 2025 }))));
     expect(error.message).toContain("NBSB");
   });
 });
@@ -72,7 +72,7 @@ describe("an election the site does not have", () => {
     [stationsTool, { gemeente: "Enschede", verkiezing: "TK20270317" }],
   ])("is one request and says so", async (tool, input) => {
     const s = open(nothing);
-    const error = await s.run(Effect.flip(run(tool, input)));
+    const error = await s.run(drive(Effect.flip(run(tool, input))));
     expect(error._tag).toBe("ToolInputError");
     expect(error.message).toContain("TK20270317");
     expect(s.world.calls).toHaveLength(1);
@@ -82,10 +82,10 @@ describe("an election the site does not have", () => {
 describe("an export without rows", () => {
   test("of an election that has votes is a failure, asked again next time", async () => {
     const s = open(exports(HEAD));
-    const error = await s.run(Effect.flip(run(municipalitiesTool, { verkiezing: "TK2025", partij: "VVD" })));
+    const error = await s.run(drive(Effect.flip(run(municipalitiesTool, { verkiezing: "TK2025", partij: "VVD" }))));
     expect(error._tag).toBe("UpstreamError");
     expect(error.message).toContain("no rows");
-    await s.run(Effect.flip(run(municipalitiesTool, { verkiezing: "TK2025", partij: "VVD" })));
+    await s.run(drive(Effect.flip(run(municipalitiesTool, { verkiezing: "TK2025", partij: "VVD" }))));
     expect(s.world.calls).toHaveLength(2);
   });
 });

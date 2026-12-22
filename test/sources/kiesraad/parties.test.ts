@@ -192,9 +192,55 @@ test("local names and the parties of a joint list", () => {
 test("the note says what a counted list is", () => {
   const election = resolveElection("GR2022").election;
   const names = ["PvdA/GL", "PGA/PvdA", "FWM-PvdA", "D66 Montferland", "CDA West Betuwe"];
-  expect(listNotes(election, names, false, true)).toEqual([
+  expect(listNotes(election, names, { national: false, asked: true })).toEqual([
     'Gezamenlijke lijst van (joint list of) "PvdA/GL" (GroenLinks + PvdA): one list, counted whole; its votes are not split between the parties.',
-    'Lijst van een partij samen met of onder een lokale naam (one party with or under a local name): "PGA/PvdA" (PvdA), "FWM-PvdA" (PvdA), "D66 Montferland" (D66) and 1 more. The whole list is counted.',
+    'Lijst van een partij samen met of onder een lokale naam (one party with or under a local name): "PGA/PvdA" (PvdA), "D66 Montferland" (D66), "CDA West Betuwe" (CDA) and 1 more. The whole list is counted.',
   ]);
-  expect(listNotes(election, names, false)).toHaveLength(1);
+  expect(listNotes(election, names, { national: false })).toHaveLength(1);
+});
+
+// full names, abbreviations and numbered lists of the old exports
+test.each([
+  ["CPN", "Communistische Partij Holland", 1922],
+  ["CHU", "CHU 1", 1918],
+  ["CHU", "CHU 2", 1922],
+  ["Vrijheidsbond", "Vrijheidsbond 3", 1922],
+  ["PPR", "Politieke Partij Radikalen (PPR)", 1982],
+  ["RPF", "Reformatorische Politieke Federatie (RPF)", 1982],
+  ["GPV", "Gereformeerd Politiek Verbond (GPV)", 1982],
+  ["SDAP", "Sociaal-Democratische Arbeiderspartij", 1939],
+  ["LN", "Leefbaar Nederland", 2002],
+  ["Leefbaar Nederland", "LN", 2003],
+  ["CD", "Centrumdemocraten", 1994],
+  ["Centrumdemocraten", "CD", 1989],
+  ["VDB", "Vrijzinnig-Democratische Bond (VDB)", 1935],
+  ["VDB", "Vrijzinnig-Democratische Bond", 1939],
+  ["BP", "Boeren Partij", 1970],
+  ["Boerenpartij", "BP", 1971],
+  ["KNP", "Katholieke Nationale Partij", 1952],
+  ["NSB", "Nationaal-Socialistische Beweging (NSB)", 1935],
+  ["NSB", "Nationaal-Socialistische Beweging", 1939],
+  ["CP", "Centrumpartij", 1984],
+  ["CDU", "Christen-Democratische Unie", 1935],
+  ["HGSP", "Hervormd Gereformeerde Staatspartij", 1935],
+  ["LSP", "Liberale Staatspartij", 1931],
+  ["PvdV", "Partij van de Vrijheid", 1946],
+  ["RKPN", "Rooms Katholieke Partij Nederland", 1974],
+  ["RSP", "Revolutionair-Socialistische Partij", 1929],
+])("%s is %s", (query, name, year) => {
+  expect(matchLists(query, [name, "D66"], year)).toEqual([name]);
+  expect(isLocal(name)).toBe(false);
+});
+
+test.each([
+  ["BBB", "BBB-NDB", 2006],
+  ["BBB", "BBB-NDB", undefined],
+  ["BBB", "BBB Peel en Maas", 2006],
+])("%s is not %s (%p)", (query, name, year) => {
+  expect(matchLists(query, [name], year)).toEqual([]);
+});
+
+test("a numbered list asked in full is that one alone", () => {
+  expect(matchLists("CHU 2", ["CHU 1", "CHU 2"], 1922)).toEqual(["CHU 2"]);
+  expect(matchLists("Bond van Vrije Liberalen", ["Bond van Vrije Liberalen 1", "Bond van Vrije Liberalen 2"], 1918)).toHaveLength(2);
 });

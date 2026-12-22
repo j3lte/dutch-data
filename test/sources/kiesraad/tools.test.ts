@@ -9,7 +9,7 @@ import type { ToolDef } from "../../../src/core/tool.ts";
 import { ttlSeconds } from "../../../src/sources/kiesraad/client.ts";
 import { source } from "../../../src/sources/kiesraad/index.ts";
 import { electionsTool, municipalitiesTool, resultsTool, stationsTool, trendTool } from "../../../src/sources/kiesraad/tools.ts";
-import { json, runDriven, testSession, type Route, type TestSession } from "../../support/effect.ts";
+import { drive, json, runDriven, testSession, type Route, type TestSession } from "../../support/effect.ts";
 import { route } from "./fake.ts";
 
 let session: TestSession | undefined;
@@ -23,7 +23,7 @@ type Row = Record<string, unknown>;
 type Out = Record<string, unknown> & { lijsten: Row[]; kandidaten: Row[]; rijen: Row[]; gemeenten: Row[]; stembureaus: Row[]; verkiezingen: Row[]; toelichting: string[] };
 
 function open(): TestSession {
-  session ??= testSession({ route });
+  session ??= testSession({ route, clock: "test" });
   return session;
 }
 
@@ -32,11 +32,11 @@ function decode(tool: ToolDef, input: unknown): never {
 }
 
 function call(tool: ToolDef, input: unknown): Promise<Out> {
-  return open().run(tool.handler(decode(tool, input)) as Effect.Effect<Out, never, never>);
+  return open().run(drive(tool.handler(decode(tool, input)) as Effect.Effect<Out, never, never>));
 }
 
 async function fails(tool: ToolDef, input: unknown): Promise<string> {
-  const error = await open().run(Effect.flip(tool.handler(decode(tool, input))) as unknown as Effect.Effect<{ message: string; hint?: string }, never, never>);
+  const error = await open().run(drive(Effect.flip(tool.handler(decode(tool, input))) as unknown as Effect.Effect<{ message: string; hint?: string }, never, never>));
   return `${error.message} ${error.hint ?? ""}`;
 }
 
@@ -128,7 +128,7 @@ describe("kiesraad_trend", () => {
 describe("gemeente seats", () => {
   test("only a gemeenteraad has seats per gemeente: elsewhere the export repeats the total on every row", async () => {
     const csv = "Gemeente;Code;AmsterdamseCode;Partij;AantalStemmen;AantalZetels;\nEnschede;G0153;10364;VVD;14009;31;\n";
-    session = testSession({ route: (u, c) => (u.pathname.endsWith("/gemeenten") ? new Response(csv) : route(u, c)) });
+    session = testSession({ route: (u, c) => (u.pathname.endsWith("/gemeenten") ? new Response(csv) : route(u, c)), clock: "test" });
     const out = await call(trendTool, { gemeente: "Enschede", partijen: ["VVD"], van: 2025 });
     expect(out.rijen[0]).toMatchObject({ stemmen: 14009, zetels: null });
   });

@@ -136,7 +136,7 @@ const inFile = Effect.fn("kiesraad.stationBody")(function* (election: Election, 
   const { file } = yield* fileOf(election);
   const places = indexPlaces(Object.entries(file).map(([code, g]) => ({ code: `GM${code}`, naam: g.naam })));
   const hit = yield* fromPure(() => pickGemeente(input, places));
-  return hit ?? (yield* notInElection(input, election, []));
+  return hit ?? (yield* inputError(`"${input}" is not in the station file of ${election.code}`, "kiesraad_results with openbaarLichaam has its result."));
 });
 
 /** The gemeente by the election's own names and codes, which the small export has: asked before the big file. */
@@ -283,12 +283,12 @@ function shaped(r: Resolved, found: Found, gemeente: StationGemeente, url: strin
   const lists = totals(gemeente).map(([naam]) => naam);
   if (input.partij === undefined) {
     const shown = lists.slice(0, COLUMNS);
-    return output(r, found, all, voteRows(stations, shown, input.top), url, extra, [`Columns: the ${shown.length} biggest lists in the gemeente, the rest as overig.`, ...listNotes(r.election, shown, false)]);
+    return output(r, found, all, voteRows(stations, shown, input.top), url, extra, [`Columns: the ${shown.length} biggest lists in the gemeente, the rest as overig.`, ...listNotes(r.election, shown, { national: false })]);
   }
   const names = matchLists(input.partij, lists);
   if (names.length === 0) throw inputError(`no list "${input.partij}" in ${found.naam}`, ran(input.partij, lists));
   const rows = partyRows(stations, new Set(names), input);
-  return output(r, found, all, rows, url, { ...extra, lijsten: names }, [`Sorted on share; stations with fewer than ${input.minStemmen} votes left out.`, ...listNotes(r.election, names, false, true)]);
+  return output(r, found, all, rows, url, { ...extra, lijsten: names }, [`Sorted on share; stations with fewer than ${input.minStemmen} votes left out.`, ...listNotes(r.election, names, { national: false, asked: true })]);
 }
 
 export const stations = Effect.fn("kiesraad.stations")(function* (input: StationsInput): Effect.fn.Return<StationsOutput, KiesraadError, KiesraadServices | Memo> {

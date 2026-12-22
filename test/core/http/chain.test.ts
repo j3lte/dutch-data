@@ -77,6 +77,8 @@ describe("a certificate that does not verify", () => {
 const OPENSSL = spawnSync("openssl", ["version"]).status === 0;
 // the probe is TypeScript: a Node without type stripping cannot run it
 const NODE = spawnSync("node", ["-e", "process.exit(process.features.typescript ? 0 : 1)"]).status === 0;
+// in CI a missing or too old Node is a failure, not a skip
+const PROBE_NODE = NODE || Boolean(process.env.CI);
 
 /** A throwaway root, an intermediate and a leaf for localhost; the server will send the leaf only. */
 function makeChain(dir: string): void {
@@ -124,7 +126,7 @@ describe.skipIf(!OPENSSL && !process.env.CI)("a server that leaves its intermedi
     return new Promise((resolve) => child.on("close", () => resolve(out.trim())));
   }
 
-  const runtimes = [process.execPath, ...(NODE ? ["node"] : [])];
+  const runtimes = [process.execPath, ...(PROBE_NODE ? ["node"] : [])];
 
   test.each(runtimes)(
     "%s: fails without the option, works with it, and still needs a trusted root",

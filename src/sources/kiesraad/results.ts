@@ -6,7 +6,7 @@ import { areaOf, areaResult, type AreaInput, type AreaResult, type Gebied, type 
 import { fetchCandidates, type KiesraadFn, type ListRow } from "./client.ts";
 import { resolveElection, type Election, type Resolved } from "./elections.ts";
 import { isJoint, isLocal, matchLists } from "./parties.ts";
-import { CREDIT, ekNotes, listNotes, listRows, shareNote, turnoutNote, type ListOut } from "./shape.ts";
+import { CREDIT, ekNotes, listNotes, listRows, shareNote, turnoutNote, twiceNotes, type ListOut } from "./shape.ts";
 
 export interface ResultsInput extends AreaInput {
   verkiezing?: string | undefined;
@@ -64,10 +64,11 @@ function notesOf(r: Resolved, area: AreaResult, rows: readonly ListOut[], asked:
   return [
     ...area.notes,
     ...(uncounted ? ["No votes were counted here."] : []),
+    ...twiceNotes(`${r.election.code}, ${area.gebied.naam}`, area.twice),
     ...shareNote(r.election.code, area.lijsten, area.opkomst?.geldig ?? null),
     ...turnoutNote([area.opkomst?.opkomstPct]),
     ...ekNotes([{ election: r.election, rows }]),
-    ...listNotes(r.election, rows.map((l) => l.lijst), area.gebied.type === "land", asked),
+    ...listNotes(r.election, rows.map((l) => l.lijst), { national: area.gebied.type === "land", asked, seats: rows.some((l) => l.zetels !== null) }),
   ];
 }
 

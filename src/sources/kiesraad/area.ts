@@ -6,8 +6,8 @@
 import { Effect } from "effect";
 import { inputError, type ToolInputError, fromPure } from "../../core/errors.ts";
 import { closest, fold } from "../../lib/closest.ts";
-import { fetchChart, fetchCsv, fetchRegion, type ChartRow, type CsvGemeente, type KiesraadFn, type ListRow, type RegionData } from "./client.ts";
-import { ELECTIONS, hasGemeenten, pageUrl, SOORT_NAMES, type Election, type Resolved } from "./elections.ts";
+import { fetchChart, fetchCsv, fetchRegion, type ChartRow, type CsvGemeente, type KiesraadFn, type ListRow, type RegionData, type Twice } from "./client.ts";
+import { ELECTIONS, hasGemeenten, MISSING_RESULTS, pageUrl, SOORT_NAMES, type Election, type Resolved } from "./elections.ts";
 import { doubleNote, indexPlaces, pickGemeente, pickRegion, statedCode, type Place, type Places, type Region } from "./regions.ts";
 
 export interface AreaInput {
@@ -41,6 +41,8 @@ export interface AreaResult {
   regionId: number | null;
   opkomst: Turnout | null;
   lijsten: ListRow[];
+  /** Rows written twice. */
+  twice?: Twice[];
   vraag: string | null;
   opmerking: string | null;
   notes: string[];
@@ -59,13 +61,28 @@ function turnout(d: RegionData): Turnout {
   return { kiesgerechtigden: d.kiesgerechtigden, opkomstPct: d.opkomstPct, uitgebracht: d.opkomst, geldig: d.geldig, blanco: d.blanco, ongeldig: d.ongeldig };
 }
 
+/** As the export is read: a second row of a list with the same votes is the same row again. */
+function onceEach(election: Election, lists: readonly ListRow[]): { lijsten: ListRow[]; twice?: Twice[] } {
+  if (election.soort === "WS") return { lijsten: [...lists] };
+  const seen = new Set<string>();
+  const twice: Twice[] = [];
+  const lijsten = lists.filter((l) => {
+    const stemmen = l.stemmen ?? 0;
+    const key = `${l.naam}\n${stemmen}`;
+    if (stemmen === 0 || !seen.has(key)) return seen.add(key);
+    twice.push({ naam: l.naam, stemmen });
+    return false;
+  });
+  return { lijsten, ...(twice.length > 0 ? { twice } : {}) };
+}
+
 function fromRegion(election: Election, gebied: Gebied, d: RegionData, national: boolean): AreaResult {
   return {
     gebied,
     url: pageUrl(election.code, national ? undefined : d.stemregioId),
     regionId: d.stemregioId,
     opkomst: turnout(d),
-    lijsten: d.lijsten,
+    ...onceEach(election, d.lijsten),
     vraag: d.vraag,
     opmerking: d.opmerking,
     notes: [],
@@ -81,6 +98,7 @@ export function fromCsv(election: Election, g: CsvGemeente): AreaResult {
     regionId: null,
     opkomst: null,
     lijsten: g.lijsten.map((l) => ({ id: 0, naam: l.naam, stemmen: l.stemmen, gewogen: null, zetels: l.zetels, kandidaten: false })),
+    ...(g.twice === undefined ? {} : { twice: g.twice }),
     vraag: null,
     opmerking: null,
     notes: [CSV_NOTE],
@@ -91,7 +109,7 @@ const CARIBBEAN = /bonaire|saba|eustatius/i;
 const PROVINCES = new Set(["groningen", "friesland", "fryslan", "drenthe", "overijssel", "gelderland", "utrecht", "noordholland", "zuidholland", "zeeland", "noordbrabant", "brabant", "limburg", "flevoland"]);
 
 /** For a name that is another kind of place: the parameter it goes in. */
-function elsewhere(input: string): string | undefined {
+export function elsewhere(input: string): string | undefined {
   if (CARIBBEAN.test(input)) return `${input} is an openbaar lichaam: give it as openbaarLichaam.`;
   if (PROVINCES.has(fold(input))) return `${input} is a provincie: give it as provincie.`;
   return undefined;
@@ -118,7 +136,8 @@ export const notInElection = Effect.fn("kiesraad.notInElection")(function* (inpu
   if (other !== undefined) return yield* inputError(message, other);
   const near = closest(input, names);
   const hint = near.length > 0 ? `Did you mean: ${near.join(", ")}? ` : "";
-  return yield* inputError(message, `${hint}Names and codes are those of the election's day: a former gemeente has its own name, a newly merged one is missing from older elections.`);
+  const why = MISSING_RESULTS[election.code] ?? "Names and codes are those of the election's day: a former gemeente has its own name, a newly merged one is missing from older elections.";
+  return yield* inputError(message, `${hint}${why}`);
 });
 
 /** The general Tweede Kamer election nearest in time: whose gemeente names and codes a referendum can borrow. */
@@ -186,9 +205,7 @@ const gemeenteResult = Effect.fn("kiesraad.gemeenteResult")(function* (area: Are
   const g = yield* findGemeente(area, input, root);
   const id = yield* gemeenteRegionId(area, g, root);
   const data = yield* fetchRegion(area.election, id, area.live);
-  // the KC's "gemeenten" are the Caribbean bodies and the voters abroad
-  const type = area.election.soort === "KC" ? bodyType(g.naam) : "gemeente";
-  const result = fromRegion(area.election, { type, naam: g.naam, ...(g.code === "" ? {} : { code: g.code }) }, data, false);
+  const result = fromRegion(area.election, { type: "gemeente", naam: g.naam, ...(g.code === "" ? {} : { code: g.code }) }, data, false);
   result.notes.push(...doubleNote(input, g.code, Number(area.election.datum.slice(0, 4))));
   return result;
 });
@@ -201,10 +218,13 @@ const waterResult = Effect.fn("kiesraad.waterResult")(function* (area: Area, inp
     const hit = yield* fromPure(() => pickGemeente(input.gemeente as string, csvPlaces(csv)));
     if (!hit) return yield* notInElection(input.gemeente as string, election, csv.map((g) => g.naam));
     const result = fromCsv(election, hit);
-    result.notes.push("A gemeente in two waterschappen has its votes added. For turnout give waterschap too.");
+    if (hit.opgeteld) result.notes.push("A gemeente in two waterschappen has its votes added. For turnout give waterschap too.");
     return result;
   }
-  const water = yield* fromPure(() => pickRegion("waterschap", input.waterschap as string, root.regios.Waterschap));
+  const missing = MISSING_RESULTS[election.code];
+  const water = yield* fromPure(() => pickRegion("waterschap", input.waterschap as string, root.regios.Waterschap)).pipe(
+    Effect.catchTag("ToolInputError", (problem) => Effect.fail(missing === undefined ? problem : inputError(problem.message, missing))),
+  );
   const page = yield* fetchRegion(election, water.id, area.live);
   if (input.gemeente === undefined) return fromRegion(election, { type: "waterschap", naam: water.naam }, page, false);
   const names = indexPlaces(page.regios.Gemeente.map((r) => ({ code: "", naam: r.naam, id: r.id })));
@@ -258,7 +278,8 @@ export function checkAreaInput(election: Election, input: AreaInput): ToolInputE
   }
   if (input.waterschap !== undefined && election.soort !== "WS") return inputError(`${SOORT_NAMES[election.soort]} has no results per waterschap`, "waterschap goes with WS elections only.");
   if (input.gemeente !== undefined && !hasGemeenten(election.soort)) {
-    return inputError(`${SOORT_NAMES[election.soort]} has no results per gemeente`, "Use provincie or openbaarLichaam, or leave the region out.");
+    const instead = election.soort === "EK" ? "provincie" : "openbaarLichaam";
+    return inputError(`${SOORT_NAMES[election.soort]} has no results per gemeente`, `Use ${instead}, or leave the region out.`);
   }
   return undefined;
 }

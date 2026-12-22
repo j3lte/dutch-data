@@ -2,7 +2,7 @@
 import { pct, share } from "../../lib/numbers.ts";
 import type { ListRow } from "./client.ts";
 import type { Election } from "./elections.ts";
-import { isJoint, isLocal, partyNames } from "./parties.ts";
+import { isJoint, isLocal, partyNames, unnumbered } from "./parties.ts";
 
 export const CREDIT = "Kiesraad, CC0";
 
@@ -88,9 +88,14 @@ export function turnoutNote(pcts: readonly (number | null | undefined)[]): strin
 
 const EXAMPLES = 3;
 
-/** `"PGA/PvdA" (PvdA), "FWM-PvdA" (PvdA) and 2 more`. */
+/** `"PGA/PvdA" (PvdA), "FWM-PvdA" (PvdA) and 2 more`: one example for each set of parties. */
 function examples(names: readonly string[]): string {
-  const shown = names.slice(0, EXAMPLES).map((name) => `"${name}" (${partyNames(name).join(" + ")})`);
+  const sets = new Map<string, string>();
+  for (const name of names) {
+    const parties = partyNames(name).join(" + ");
+    if (!sets.has(parties)) sets.set(parties, name);
+  }
+  const shown = [...sets].slice(0, EXAMPLES).map(([parties, name]) => `"${name}" (${parties})`);
   const rest = names.length - shown.length;
   return `${shown.join(", ")}${rest > 0 ? ` and ${rest} more` : ""}`;
 }
@@ -105,11 +110,65 @@ function mixedNotes(names: readonly string[], asked: boolean): string[] {
   ];
 }
 
+export interface Shown {
+  /** Totals over the whole country. */
+  national: boolean;
+  /** A party was asked for. */
+  asked?: boolean;
+  /** The rows have seats. */
+  seats?: boolean;
+}
+
 /** The caveats of the lists shown, each once. */
-export function listNotes(election: Election, names: readonly string[], national: boolean, asked = false): string[] {
+export function listNotes(election: Election, names: readonly string[], { national, asked = false, seats = false }: Shown): string[] {
   const notes = mixedNotes(names, asked);
-  if (national && (election.soort === "GR" || election.soort === "PS" || election.soort === "WS")) {
+  if (national && seats && (election.soort === "GR" || election.soort === "PS" || election.soort === "WS")) {
     notes.push("National totals add up separate elections: zetels are over all councils together.");
   }
   return notes;
+}
+
+interface Countable {
+  lijst: string;
+  stemmen: number | null;
+  procent: number | null;
+  zetels: number | null;
+  gewogen?: number | null;
+  gewogenPct?: number | null;
+}
+
+function plus(a: number | null, b: number | null): number | null {
+  return a === null && b === null ? null : Math.round(((a ?? 0) + (b ?? 0)) * 100) / 100;
+}
+
+function added<T extends Countable>(a: T, b: T, lijst: string): T {
+  const weighted = a.gewogen === undefined ? {} : { gewogen: plus(a.gewogen, b.gewogen ?? null), gewogenPct: plus(a.gewogenPct ?? null, b.gewogenPct ?? null) };
+  return { ...a, lijst, stemmen: plus(a.stemmen, b.stemmen), procent: plus(a.procent, b.procent), zetels: plus(a.zetels, b.zetels), ...weighted };
+}
+
+/** The numbered lists of one party as one row; `notes` names what was added. */
+export function addNumbered<T extends Countable>(rows: readonly T[]): { rows: T[]; notes: string[] } {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const base = unnumbered(row.lijst);
+    const group = groups.get(base);
+    if (group) group.push(row);
+    else groups.set(base, [row]);
+  }
+  const out: T[] = [];
+  const notes: string[] = [];
+  for (const [base, group] of groups) {
+    if (group.length === 1) out.push(group[0] as T);
+    else {
+      out.push(group.reduce((a, b) => added(a, b, base)));
+      const names = group.map((row) => `"${row.lijst}"`).sort();
+      notes.push(`${names.join(", ")} are numbered lists of one party: added as "${base}".`);
+    }
+  }
+  return { rows: out, notes };
+}
+
+/** A list the databank writes twice with the same votes, counted once. */
+export function twiceNotes(where: string, twice: readonly { naam: string; stemmen: number }[] = []): string[] {
+  return twice.map((l) => `${where}: "${l.naam}" stands twice with ${l.stemmen} votes: counted once. Probably two lists for which the databank gives one figure, so one is not in the shares.`);
 }

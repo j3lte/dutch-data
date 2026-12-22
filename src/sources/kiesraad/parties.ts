@@ -40,17 +40,31 @@ const PARTIES: readonly (readonly string[])[] = [
   ["unie55"],
   ["ds70"],
   ["evp", "evangelischevolkspartij"],
-  ["rpf"],
-  ["gpv"],
+  ["rpf", "reformatorischepolitiekefederatie"],
+  ["gpv", "gereformeerdpolitiekverbond"],
   ["arp", "antirevolutionairepartij"],
   ["chu", "christelijkhistorischeunie"],
   ["kvp", "katholiekevolkspartij"],
   ["rksp", "roomskatholiekestaatspartij"],
-  ["sdap"],
-  ["cpn", "communistischepartijvannederland"],
+  ["sdap", "sociaaldemocratischearbeiderspartij"],
+  ["cpn", "communistischepartijvannederland", "communistischepartijholland"],
   ["psp", "pacifistischsocialistischepartij", "psp92"],
-  ["ppr", "politiekepartijradicalen"],
+  ["ppr", "politiekepartijradicalen", "politiekepartijradikalen"],
   ["gnp"],
+  ["ln", "leefbaarnederland"],
+  ["cd", "centrumdemocraten"],
+  ["cp", "centrumpartij"],
+  ["vdb", "vrijzinnigdemocratischebond"],
+  ["bp", "boerenpartij"],
+  ["knp", "katholiekenationalepartij"],
+  ["nsb", "nationaalsocialistischebeweging"],
+  ["cdu", "christendemocratischeunie"],
+  ["hgsp", "hervormdgereformeerdestaatspartij"],
+  ["lsp", "liberalestaatspartij"],
+  ["pvdv", "partijvandevrijheid"],
+  ["rkpn", "roomskatholiekepartijnederland"],
+  ["rsp", "revolutionairsocialistischepartij"],
+  ["vrijheidsbond"],
 ];
 
 const KEYS: ReadonlyMap<string, string> = new Map(PARTIES.flatMap((names) => names.map((name) => [name, names[0] as string] as const)));
@@ -59,21 +73,33 @@ const KEYS: ReadonlyMap<string, string> = new Map(PARTIES.flatMap((names) => nam
 const AMBIGUOUS: ReadonlySet<string> = new Set([
   "sp", "socialistischepartij", "lp", "cu", "gl", "denk", "volt", "voltnederland", "50plus", "nsc", "lpf", "fortuyn", "trots", "aov", "unie55", "bvnl", "fnp", "groenen", "degroenen", "alde",
   "ds70", "evp", "rpf", "gpv", "arp", "chu", "kvp", "katholiekevolkspartij", "rksp", "sdap", "cpn", "psp", "ppr", "gnp",
+  "ln", "cd", "cp", "vdb", "bp", "knp", "nsb", "cdu", "hgsp", "lsp", "pvdv", "rkpn", "rsp",
 ]);
 
 /** How a party is written in a note; the others are their key in capitals. */
 const LABELS: Readonly<Record<string, string>> = {
-  pvda: "PvdA", d66: "D66", gl: "GroenLinks", volt: "Volt", vanderegio: "vandeRegio", pvdd: "PvdD", fvd: "FvD", groenen: "De Groenen", piratenpartij: "Piratenpartij", trots: "Trots op Nederland",
+  pvda: "PvdA", d66: "D66", gl: "GroenLinks", volt: "Volt", vanderegio: "vandeRegio", pvdd: "PvdD", fvd: "FvD", groenen: "De Groenen", piratenpartij: "Piratenpartij", trots: "Trots op Nederland", pvdv: "PvdV", vrijheidsbond: "Vrijheidsbond",
 };
 
-/** The SP began in 1971; before that "Socialistische Partij" was another party. */
-const SP_SINCE = 1971;
+/** The first election of a party whose name or letters were another's before: "Socialistische Partij", "BBB". */
+const SINCE: ReadonlyMap<string, number> = new Map([
+  ["sp", 1971],
+  ["bbb", 2019],
+]);
 
 /** Tried in turn: a part that is a party's name is not cut further ("Christen-Democratisch Appèl"). */
 const SEPARATORS = [/[()[\]/+|_,&]/, /\s+en\s+/i, /[-–—]/];
 
-/** Other parties whose hyphenated name ends in a party's. */
-const OTHER_PARTIES: ReadonlySet<string> = new Set(["nationaalsocialistischepartij", "revolutionairsocialistischepartij"]);
+/** Other parties that hold a party's name or letters. */
+const OTHER_PARTIES: ReadonlySet<string> = new Set(["nationaalsocialistischepartij", "bbbndb"]);
+
+/** "CHU 1", "Vrijheidsbond 3": one party's lists in one election. */
+const NUMBERED = /\s+[1-9]$/;
+
+/** The name without the number of a numbered list. */
+export function unnumbered(name: string): string {
+  return name.replace(NUMBERED, "");
+}
 
 /** "ex-VVD", "voorheen PvdA", "los van het CDA": the word is glued to what follows, so it is no party's name. */
 const NEGATION = /\b(ex|voorheen|niet|geen|zonder|anti|(?:los|vrij) van(?: de| het)?)[\s-]+|\b(oud)-/gi;
@@ -90,8 +116,9 @@ interface Reading {
 }
 
 function party(folded: string, year: number | undefined): string | undefined {
-  if (folded === "socialistischepartij" && year !== undefined && year < SP_SINCE) return undefined;
-  return KEYS.get(folded);
+  const key = KEYS.get(folded);
+  if (key === undefined || (year !== undefined && year < (SINCE.get(key) ?? 0))) return undefined;
+  return key;
 }
 
 function read(piece: string, year: number | undefined, into: Reading, level: number): Reading {
@@ -140,7 +167,8 @@ function explained(name: string): boolean {
 }
 
 function reading(name: string, year?: number): Reading {
-  const said = unsaid(name);
+  const said = unnumbered(unsaid(name));
+  if (OTHER_PARTIES.has(fold(said))) return { parties: new Set(), others: [fold(said)] };
   if (explained(said)) return { parties: new Set(), others: said.split(/[()]/).map(fold).filter((k) => k !== "") };
   const out = read(said, year, { parties: new Set(), others: [] }, 0);
   for (const key of standing(said, year)) out.parties.add(key);
@@ -170,7 +198,7 @@ function bracketKeys(name: string): string[] {
 
 /** What else a list answers to than its parties and its full name. */
 function otherKeys(name: string, r: Reading): string[] {
-  return r.parties.size === 0 ? bracketKeys(name) : r.others;
+  return r.parties.size === 0 ? bracketKeys(unnumbered(name)) : r.others;
 }
 
 /** 0 the full name, 1 a list of just these parties, 2 one with a local name too, 3 a joint list with more. */
@@ -199,9 +227,10 @@ function byName(query: string, q: Reading, names: readonly string[], year: numbe
 export function matchLists(query: string, names: readonly string[], year?: number): string[] {
   const folded = fold(query);
   if (folded === "") return [];
+  const exact = names.filter((name) => fold(name) === folded);
+  if (NUMBERED.test(query) && exact.length > 0) return exact;
   const q = reading(query, year);
   if (q.parties.size > 0 && q.others.length === 0) return byParties(q.parties, names, folded, year);
-  const exact = names.filter((name) => fold(name) === folded);
   if (exact.length > 0) return exact;
   return q.parties.size > 1 ? byParties(q.parties, names, folded, year) : byName(query, q, names, year);
 }

@@ -83,3 +83,26 @@ test("station files", () => {
   expect(stationsAvailable("GR20180321")).toBe(true);
   expect(stationsAvailable("GR20220316")).toBe(false);
 });
+
+describe("dates and years in words", () => {
+  test.each([
+    ["Tweede Kamer 29 oktober 2025", "TK20251029"],
+    ["de Tweede Kamerverkiezingen van 29 oktober 2025", "TK20251029"],
+    ["gemeenteraadsverkiezingen maart 2026", "GR20260318"],
+    ["2026", "GR20260318"],
+    ["de verkiezingen van 2026", "GR20260318"],
+    ["2023", "TK20231122"],
+  ])("%s", (input, code) => {
+    expect(resolveElection(input).election.code).toBe(code);
+  });
+
+  test("a year with several soorten names them", () => {
+    let hint = "";
+    try {
+      resolveElection("de verkiezingen van 2023");
+    } catch (error) {
+      hint = (error as { hint?: string }).hint ?? "";
+    }
+    for (const code of ["TK20231122", "PS20230315", "WS20230315", "EK20230530"]) expect(hint).toContain(code);
+  });
+});

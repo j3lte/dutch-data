@@ -219,6 +219,15 @@ export interface CsvGemeente {
   ams: number | null;
   naam: string;
   lijsten: CsvList[];
+  /** Votes of two waterschappen were added. */
+  opgeteld?: boolean;
+  /** Rows written twice. */
+  twice?: Twice[];
+}
+
+export interface Twice {
+  naam: string;
+  stemmen: number;
 }
 
 const CSV_HEADER = "Gemeente;Code;AmsterdamseCode;Partij;AantalStemmen;AantalZetels";
@@ -227,14 +236,15 @@ const CSV_HEADER = "Gemeente;Code;AmsterdamseCode;Partij;AantalStemmen;AantalZet
  * A gemeente in two waterschappen has a list twice, with its votes split over them: `water` adds them. Elsewhere a
  * second row with the same votes is the same row again.
  */
-function addList(lists: Map<string, CsvList>, list: CsvList, water: boolean): void {
+function addList(out: CsvGemeente, lists: Map<string, CsvList>, list: CsvList, water: boolean): void {
   const key = water ? list.naam : `${list.naam}\n${list.stemmen}`;
   const hit = lists.get(key);
   if (!hit) lists.set(key, list);
   else if (water) {
+    out.opgeteld = true;
     hit.stemmen += list.stemmen;
     if (list.zetels !== null) hit.zetels = (hit.zetels ?? 0) + list.zetels;
-  }
+  } else if (list.stemmen > 0) (out.twice ??= []).push({ naam: list.naam, stemmen: list.stemmen });
 }
 
 /** Codes from 9000 are postal votes (Briefstemmen, NBSB), not a gemeente. */
@@ -255,7 +265,7 @@ export function parseCsv(csv: string, water = false): CsvGemeente[] {
       hit = { out: { code: `GM${code.slice(1)}`, ams: dutchNumber(ams), naam, lijsten: [] }, lists: new Map() };
       gemeenten.set(code, hit);
     }
-    addList(hit.lists, { naam: lijst.trim(), stemmen: dutchNumber(stemmen) ?? 0, zetels: dutchNumber(zetels) }, water);
+    addList(hit.out, hit.lists, { naam: lijst.trim(), stemmen: dutchNumber(stemmen) ?? 0, zetels: dutchNumber(zetels) }, water);
   }
   return [...gemeenten.values()].map(({ out, lists }) => ({ ...out, lijsten: [...lists.values()].sort((a, b) => b.stemmen - a.stemmen) }));
 }
