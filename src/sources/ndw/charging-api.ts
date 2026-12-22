@@ -6,7 +6,7 @@
  * Completeness is judged per box against that box's own total: the data changes between requests.
  * The reduced rows of a box are one cached value (the status is live: fresh a minute, stale up to 10).
  */
-import { Clock, Effect } from "effect";
+import { Clock, Data, Effect } from "effect";
 import type { Headers } from "effect/http";
 import { Cache } from "../../core/cache/cache.ts";
 import { inputError, type SourceUnavailable, type ToolInputError, UpstreamError } from "../../core/errors.ts";
@@ -21,13 +21,16 @@ const PAGE = 1000;
 const MAX_LOCATIONS = 20 * PAGE;
 /** Bounds on the splitting: more than 1 000 locations on one spot never fit a page. */
 const MAX_DEPTH = 6;
-const MAX_REQUESTS = 60;
+/** 20 000 locations need up to this many boxes (checked against the national file, 2026-12-22). */
+const MAX_REQUESTS = 100;
 const CONCURRENCY = 4;
 /**
- * Extra rounds of a page after `request` gave up: a body that breaks off after the headers is only retried here, and
- * dotnl answers 429 in bursts, also at 4 requests a second (2026-12-22), which can outlast the retries of one request.
+ * Retries of one page within its request (429, 5xx, network; Retry-After respected; one failure for the breaker).
+ * 5 because dotnl answers 429 with `retry-after: 1` in bursts of some seconds, also at 4 requests a second (2026-12-22).
  */
-const PAGE_RETRIES = 2;
+const RETRIES = 5;
+/** A body that breaks off after the headers is past those retries: the page is asked again. */
+const BODY_RETRIES = 2;
 /** Above this, `power_max` is a typing error of the operator (120 MW and 1.2 MW occur); 0 means unknown. */
 const MAX_KW = 1000;
 const TYPES: Record<string, string> = { IEC_62196_T2: "Type 2", IEC_62196_T2_COMBO: "CCS", CHADEMO: "CHAdeMO", IEC_62196_T1: "Type 1" };
@@ -149,23 +152,30 @@ interface Answer {
   total: number | null;
 }
 
-function transient(e: unknown): boolean {
-  return e instanceof UpstreamError && (e.status === 429 || e.reason === "network" || e.reason === "timeout");
+/** The headers arrived, the body did not. */
+class BrokenBody extends Data.TaggedError("BrokenBody")<{ error: UpstreamError }> {}
+
+function broken(error: UpstreamError): UpstreamError | BrokenBody {
+  return error.reason === "network" || error.reason === "timeout" ? new BrokenBody({ error }) : error;
 }
 
 const page = Effect.fn("ndw.chargingPage")(function* (box: Bbox) {
   const up = yield* Upstream;
   const url = `${DOTNL}?bbox=${box.join(",")}`;
-  const spec = { source: SOURCE, url, breakerKey: BREAKER, throttle: { key: BREAKER, perSecond: 5 } };
+  const spec = { source: SOURCE, url, breakerKey: BREAKER, retries: RETRIES, throttle: { key: BREAKER, perSecond: 5 } };
   const once = Effect.scoped(
     Effect.gen(function* () {
       // `request`, not `json`: the total is only in a header
       const res = yield* up.request(spec);
-      return { box, features: yield* features(yield* up.read(res, spec), url), total: totalOf(res.headers) } satisfies Answer;
+      const body = yield* up.read(res, spec).pipe(Effect.mapError(broken));
+      return { box, features: yield* features(body, url), total: totalOf(res.headers) } satisfies Answer;
     }),
   );
-  // a try the deadline leaves no time for fails `deadline`, which is not retried
-  return yield* Effect.retry(once, { times: PAGE_RETRIES, while: transient });
+  // only a broken body: what `request` gave up on is not asked again
+  return yield* once.pipe(
+    Effect.retry({ times: BODY_RETRIES, while: (e) => e._tag === "BrokenBody" }),
+    Effect.catchTag("BrokenBody", (e) => Effect.fail(e.error)),
+  );
 });
 
 /** A full page that is, or may be, short of the box's locations. */
@@ -204,14 +214,26 @@ interface Walk {
   missing: boolean;
 }
 
+/** Both answers of one box together, under the later total. Features without an id are the first answer's. */
+function merged(first: Answer, second: Answer): Answer {
+  const seen = new Set(first.features.map((f) => text(f.id)));
+  const added = second.features.filter((f) => text(f.id) !== null && !seen.has(text(f.id)));
+  return { box: first.box, features: [...first.features, ...added], total: second.total ?? first.total };
+}
+
 /**
  * A short answer that is not a full page is asked once more, and only then accepted as incomplete: so a passing gap
- * upstream does not replace a complete cached answer (the stale fallback) with a partial one.
+ * upstream does not replace a complete cached answer (the stale fallback) with a partial one. The second ask can only
+ * add: when it fails or answers less, the first stands.
  */
 const settle = Effect.fn("ndw.chargingSettle")(function* (walk: Walk, a: Answer) {
   if (!short(a) || crowded(a) || walk.requests >= MAX_REQUESTS) return a;
   walk.requests++;
-  return yield* page(a.box);
+  return yield* page(a.box).pipe(
+    Effect.map((second) => merged(a, second)),
+    // still short, so `take` marks it missing
+    Effect.catchTags({ UpstreamError: () => Effect.succeed(a), SourceUnavailable: () => Effect.succeed(a) }),
+  );
 });
 
 /** Keeps a box's features and returns the quarters to ask when it is too full for one answer. */

@@ -193,8 +193,6 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "RDW",
     wat: "Gekentekende voertuigen (merk, model, brandstof, APK-vervaldatum, emissie, gewicht), parkeerdata (garages, tarieven, gebieden), erkende bedrijven.",
     trefwoorden: ["rdw", "kenteken", "kentekens", "voertuig", "voertuigen", "auto", "autos", "apk", "brandstof", "elektrisch", "parkeren", "parkeergarage", "motor", "vrachtwagen"],
-    // "elektrische auto opladen" is about charging points (ndw), not the vehicle register
-    uitsluiten: ["opladen", "laadplek", "laadplekken"],
     skill: { naam: "rdw", tools: "rdw_*", voorbeelden: ["voertuigaantallen per merk, brandstof of bouwjaar voor '<woorden>' (rdw_fleet_count)", "voertuig opzoeken op kenteken (rdw_vehicle) of APK-historie en terugroepacties (rdw_apk)", "parkeergarages en P+R van een gemeente (rdw_parking)"] },
     api: {
       type: "Socrata SODA (JSON/CSV, SoQL)",
@@ -475,7 +473,7 @@ export const BRONNEN: readonly Bron[] = [
     naam: "NDW verkeersdata",
     beheerder: "Nationaal Dataportaal Wegverkeer",
     wat: "Actuele en historische verkeersintensiteiten, snelheden, files, wegwerkzaamheden, matrixborden (DATEX II) en laadpunten voor elektrische auto's (DOT-NL).",
-    trefwoorden: ["verkeer", "files", "file", "verkeersintensiteit", "snelheid", "wegwerkzaamheden", "snelweg", "ndw", "datex", "laadpaal", "laadpalen", "laadpunt", "laadpunten", "oplaadpunt", "oplaadpunten", "oplaadpaal", "oplaadpalen", "laadstation", "laadstations", "laadplein", "laadpleinen", "laadplek", "laadplekken", "laadinfrastructuur", "laadinfrastructuren", "snelladen", "opladen", "auto opladen", "charge point", "charge points", "ev charging", "ev charger", "ev chargers", "charge my", "snellader", "snelladers", "charging point", "charging points", "charging station", "charging stations"],
+    trefwoorden: ["verkeer", "files", "file", "verkeersintensiteit", "snelheid", "wegwerkzaamheden", "snelweg", "ndw", "datex", "laadpaal", "laadpalen", "laadpunt", "laadpunten", "oplaadpunt", "oplaadpunten", "oplaadpaal", "oplaadpalen", "laadstation", "laadstations", "laadplein", "laadpleinen", "laadplek", "laadplekken", "laadinfrastructuur", "laadinfrastructuren", "snelladen", "auto opladen", "mijn auto opladen", "elektrische auto opladen", "elektrisch opladen", "charge point", "charge points", "ev charging", "ev charger", "ev chargers", "charge my car", "charge my electric", "charge my ev", "snellader", "snelladers", "charging point", "charging points", "charging station", "charging stations"],
     // parking garages with charging capacity are RDW's, a traffic decision about a charging point is a publication
     uitsluiten: ["parkeergarage", "parkeergarages", "verkeersbesluit", "verkeersbesluiten"],
     skill: { naam: "ndw", tools: "ndw_*", voorbeelden: ["verkeerssituatie nu voor '<woorden>' (files, ongevallen, wegwerkzaamheden)", "files op een weg (bv. A2)", "is een brug open (bv. bij Haarlem)", "laadpalen in een gemeente of bij een adres (ook alleen vrij of snelladers)"] },

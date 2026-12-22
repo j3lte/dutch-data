@@ -272,6 +272,15 @@ describe("ndw_charging: input", () => {
     expect((r.let ?? []).includes(note)).toBe(noted);
   });
 
+  test.each([
+    ["Noord Holland", "Noord-Holland"],
+    ["zuid  holland", "Zuid-Holland"],
+    ["Noordbrabant", "Noord-Brabant"],
+  ])("gebied %s is the provincie %s however it is spaced", async (gebied, province) => {
+    const r = await ask({ gebied }, routes([feature({ id: "a", lat: 51.919, lon: 4.475 })], { area: { type: "woonplaats", weergavenaam: "Santpoort-Noord" } }));
+    expect(r.let?.[0]).toBe(`This is the woonplaats Santpoort-Noord, not the provincie; ask 'provincie ${province}'.`);
+  });
+
   test("exactly 1 square degree is allowed", async () => {
     await ask({ bbox: [4.1, 51.1, 5.1, 52.1] });
     expect(dotnlCalls()).toHaveLength(1);
@@ -369,12 +378,12 @@ describe("ndw_charging: more than one page", () => {
     expect(dotnlCalls()).toHaveLength(25);
   });
 
-  test("the splitting stops at 60 requests", async () => {
-    // 15 spots of 1 100, one in each of 15 of the 16 second-level boxes: more than 60 requests could separate
-    const spots = Array.from({ length: 15 }, (_, k) => Array.from({ length: 1100 }, (_, i) => f(`k${k}-${i}`, 4.4711 + (k % 4) * 0.0025, 51.9111 + Math.floor(k / 4) * 0.005))).flat();
+  test("the splitting stops at 100 requests", async () => {
+    // 16 spots of 1 100, one in each second-level box: no splitting separates them
+    const spots = Array.from({ length: 16 }, (_, k) => Array.from({ length: 1100 }, (_, i) => f(`k${k}-${i}`, 4.4711 + (k % 4) * 0.0025, 51.9111 + Math.floor(k / 4) * 0.005))).flat();
     const r = await ask({ bbox: BOX, limit: 1 }, routes(spots));
-    // 1 + 4 + 16, then 9 full boxes split: 57; a 10th would make 61
-    expect(dotnlCalls()).toHaveLength(57);
+    // 1 + 4 + 16 + 64, then 3 full boxes split: 97; a 4th would make 101
+    expect(dotnlCalls()).toHaveLength(97);
     expect(r.let?.join(" ")).toMatch(/incomplete/);
   });
 
@@ -405,6 +414,33 @@ describe("ndw_charging: more than one page", () => {
     const r = await ask({ bbox: BOX }, routes([f("a")], { total: 2 }));
     expect(r.let?.join(" ")).toMatch(/incomplete/);
     expect(dotnlCalls()).toHaveLength(2);
+  });
+
+  const nine = Array.from({ length: 900 }, (_, i) => f(`m${i}`, 4.4701 + (i % 30) * 0.0003, 51.9101 + Math.floor(i / 30) * 0.0006));
+  test.each<[string, () => Response]>([
+    ["much shorter", () => json({ type: "FeatureCollection", features: nine.slice(1, 11) }, 200, { "x-total-count": "900" })],
+    ["failing", () => text("down", 503)],
+  ])("the second ask of a short answer is %s: the first is kept, with the note", async (_name, second) => {
+    let n = 0;
+    const route: Route = (u, c) => (n++ === 0 ? routes(nine.slice(1), { total: 900 })(u, c) : second());
+    const r = await ask({ bbox: BOX, limit: 1 }, route);
+    expect(r.aantal).toBe(899);
+    expect(r.let?.join(" ")).toMatch(/incomplete.*899 of 900/);
+  });
+
+  test("two short answers that add up to the total are complete", async () => {
+    let n = 0;
+    const route: Route = (u, c) => routes(n++ === 0 ? [f("a")] : [f("b")], { total: 2 })(u, c);
+    const r = await ask({ bbox: BOX }, route);
+    expect(ids(r)).toEqual(["a", "b"]);
+    expect(r.let).toBeUndefined();
+  });
+
+  test("the latest total counts: a location gone at the second ask is not missed", async () => {
+    let n = 0;
+    const route: Route = (u, c) => (n++ === 0 ? routes([f("a")], { total: 2 })(u, c) : routes([f("a")])(u, c));
+    const r = await ask({ bbox: BOX }, route);
+    expect(r.let).toBeUndefined();
   });
 
   test("a short quarter makes the answer incomplete, however many locations were read", async () => {
@@ -446,24 +482,55 @@ describe("ndw_charging: more than one page", () => {
   });
 
   /** What dotnl sends when its limit is reached, also below the documented 10 requests a second. */
-  const limited = () => new Response("Too Many Requests", { status: 429, headers: { "retry-after": "1" } });
+  const limited = (after = "1") => new Response("Too Many Requests", { status: 429, headers: { "retry-after": after } });
+  const unreachable: Route = () => {
+    throw new TypeError("fetch failed");
+  };
 
-  test("a quarter that is rate limited longer than one request retries still answers", async () => {
+  test("a quarter that is refused five times still answers", async () => {
     let refused = 0;
     const list = spread(1500);
-    const route: Route = (u, c) => (u.searchParams.get("bbox")?.startsWith("4.475,51.92") && refused++ < 6 ? limited() : routes(list)(u, c));
+    const route: Route = (u, c) => (u.searchParams.get("bbox")?.startsWith("4.475,51.92") && refused++ < 5 ? limited() : routes(list)(u, c));
     const r = await ask({ bbox: BOX, limit: 1 }, route);
     expect(r.aantal).toBe(1500);
     expect(r.let).toBeUndefined();
-    expect(dotnlCalls()).toHaveLength(11);
+    expect(dotnlCalls()).toHaveLength(10);
   });
 
-  test("a rate limit that does not end fails after three rounds; a 503 gets one", async () => {
-    const e = await failure({ bbox: BOX }, limited);
-    expect((e as UpstreamError).status).toBe(429);
-    expect(dotnlCalls()).toHaveLength(12);
-    await failure({ bbox: BOX }, () => text("down", 503));
-    expect(dotnlCalls()).toHaveLength(4);
+  test.each<[string, Route, number, number, RegExp]>([
+    ["a rate limit without end", () => limited(), 6, 429, /429/],
+    ["a long retry-after", () => limited("60"), 1, 429, /retry after 60 s/],
+    ["an unreachable dotnl", unreachable, 6, 0, /fetch failed|connection/i],
+  ])("%s is one exchange per page", async (_name, route, requests, status, message) => {
+    const e = (await failure({ bbox: BOX }, route)) as UpstreamError;
+    expect(e).toBeInstanceOf(UpstreamError);
+    expect(e.status).toBe(status);
+    expect(e.message).toMatch(message);
+    expect(dotnlCalls()).toHaveLength(requests);
+  });
+
+  test("a failed page is one failure for the breaker: a second call still asks", async () => {
+    const [a, b] = await runDriven(Effect.all([Effect.flip(chargingAt(input({ bbox: BOX }), NOW)), Effect.flip(chargingAt(input({ bbox: BOX }), NOW))]), { route: () => limited() });
+    expect([a._tag, b._tag]).toEqual(["UpstreamError", "UpstreamError"]);
+  });
+
+  test.each<[string, Route]>([
+    ["a rate limit without end", () => limited()],
+    ["a long retry-after", () => limited("60")],
+    ["an unreachable dotnl", unreachable],
+  ])("%s: the stored rows answer", async (_name, broke) => {
+    let down = false;
+    const [first, second] = await runDriven(
+      Effect.gen(function* () {
+        const a = yield* drive(chargingAt(input({ bbox: BOX }), NOW));
+        down = true;
+        yield* TestClock.adjust("2 minutes");
+        const b = yield* drive(chargingAt(input({ bbox: BOX }), NOW));
+        return [a, b];
+      }),
+      { route: (u, c) => (down ? broke(u, c) : routes()(u, c)) },
+    );
+    expect(second).toEqual(first as never);
   });
 
   test("a failing quarter fails the call: no partial answer", async () => {
@@ -582,6 +649,17 @@ describe("ndw_charging: duplicates", () => {
     expect(await flag([twin(), { ...base, cpo: null }])).toEqual({ old: null, new: null });
   });
 
+  test("a filter that drops the newest of three still counts the pole once", async () => {
+    const list = [
+      feature({ ...base, av: [{ vrij: 0 }] }),
+      feature(twin({ av: [{ vrij: 1 }] })),
+      feature(twin({ id: "third", cpo: "ENE", updated: "2026-12-21T07:00:00Z", av: [{ vrij: 2 }] })),
+    ];
+    const r = await ask({ bbox: BOX, alleenVrij: true }, routes(list));
+    expect(r.totalen).toEqual({ aansluitingen: 4, vrij: 3, mogelijkDubbel: { locaties: 1, aansluitingen: 2, vrij: 2 } });
+    expect(r.let?.join(" ")).toMatch(/more than once/);
+  });
+
   test("the twin may lie just outside the asked area", async () => {
     // the outline ends at lat 51.9195, its box is fetched rounded outward
     const wkt = "POLYGON((4.474 51.918,4.477 51.918,4.477 51.919495,4.474 51.919495,4.474 51.918))";
@@ -601,7 +679,7 @@ describe("ndw_charging: duplicates", () => {
     const pair = [feature(twin({ av: [{ vrij: 1 }] })), feature({ ...base, av: [{ vrij: 0 }] })];
     const all = await ask({ bbox: BOX }, routes(pair));
     expect(all.totalen.mogelijkDubbel).toEqual({ locaties: 1, aansluitingen: 2, vrij: 1 });
-    expect(all.let?.join(" ")).toMatch(/twice/);
+    expect(all.let?.join(" ")).toMatch(/more than once/);
     const free = await ask({ bbox: BOX, alleenVrij: true }, routes(pair));
     expect(free.totalen.mogelijkDubbel).toBeUndefined();
     expect(free.let).toBeUndefined();
@@ -727,7 +805,8 @@ describe("ndw_charging: cache and upstream", () => {
     [610, false],
   ])("stale for 10 minutes: after %d s the stored rows answer: %s", async (seconds, answers) => {
     let down = false;
-    const route: Route = (u, c) => (down ? text("oops", 500) : routes()(u, c));
+    // refused with a long wait: fails at once, so the retries do not move the clock past the limit
+    const route: Route = (u, c) => (down ? new Response("Too Many Requests", { status: 429, headers: { "retry-after": "60" } }) : routes()(u, c));
     const exit = await runDrivenExit(
       Effect.gen(function* () {
         yield* drive(chargingAt(input({ bbox: BOX }), NOW));

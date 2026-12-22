@@ -22,7 +22,9 @@ const WORD_SPLIT = /[^\p{L}\p{N}]+/u;
 /** As a gebied these resolve to a village called Nederland. */
 const COUNTRY = /^(heel\s+)?(nederland|(the\s+)?netherlands)$/i;
 const NATIONAL_FILE = "https://opendata.ndw.nu/charging_point_locations.geojson.gz";
-const PROVINCE_BY_LOWER = new Map<string, string>([...PROVINCIES, "Fryslân"].map((p) => [p.toLowerCase(), p]));
+/** "Noord Holland" finds a village too: spaces and hyphens do not tell names apart. */
+const NAME_GAPS = /[\s-]+/g;
+const PROVINCE_BY_KEY = new Map<string, string>([...PROVINCIES, "Fryslân"].map((p) => [provinceKey(p), p]));
 /** Area types smaller than a gemeente: a provincie's name that lands there is surprising. */
 const SMALL_AREAS = new Set(["woonplaats", "wijk", "buurt"]);
 const LIMITS = `lon ${NL_WGS84.minLon}-${NL_WGS84.maxLon}, lat ${NL_WGS84.minLat}-${NL_WGS84.maxLat}`;
@@ -104,8 +106,12 @@ const nearScope = Effect.fn("ndw.chargingNear")(function* (bij: string, km: numb
   return { head: { bij: { ...placeUsed(at), km } }, box: outward(boxAround(at, km * 1000)), holds: (r) => away(r) <= km * 1000, metres: away } satisfies Scope;
 });
 
+function provinceKey(name: string): string {
+  return name.toLowerCase().replace(NAME_GAPS, "");
+}
+
 function notProvince(gebied: string, area: { naam: string; type: string }): string | undefined {
-  const province = PROVINCE_BY_LOWER.get(gebied.toLowerCase());
+  const province = PROVINCE_BY_KEY.get(provinceKey(gebied));
   if (province === undefined || !SMALL_AREAS.has(area.type)) return undefined;
   return `This is the ${area.type} ${area.naam}, not the provincie; ask 'provincie ${province}'.`;
 }
@@ -223,15 +229,35 @@ function nearest(a: Match, b: Match): number {
   return a.afstand - b.afstand || a.row.id.localeCompare(b.row.id);
 }
 
-/** `mogelijkDubbel` is what to subtract for a lower estimate: flagged matches whose newer twin matches too. */
+/** The matches that stand for a pole another match already stands for: in a group of twins all but the newest. */
+function repeats(matches: readonly Match[], twins: ReadonlyMap<string, string>): Match[] {
+  const newest = new Map<string, Match>();
+  const out: Match[] = [];
+  for (const m of matches) {
+    // a flagged entry is no twin, so the twin id (or the row's own) names the group
+    const pole = twins.get(m.row.id) ?? m.row.id;
+    const kept = newest.get(pole);
+    if (!kept) newest.set(pole, m);
+    else if (byNewest(m.row, kept.row) < 0) {
+      newest.set(pole, m);
+      out.push(kept);
+    } else out.push(m);
+  }
+  return out;
+}
+
+/**
+ * `mogelijkDubbel` is what to subtract for a lower estimate. A repeated entry goes whole, also a connector type its
+ * twin lacks (0 of 1 145 pairs nationwide, 2026-12-22).
+ */
 function totals(matches: readonly Match[], twins: ReadonlyMap<string, string>) {
-  const found = new Set(matches.map((m) => m.row.id));
   const all = { aansluitingen: 0, vrij: 0 };
-  const twice = { locaties: 0, aansluitingen: 0, vrij: 0 };
   for (const m of matches) {
     all.aansluitingen += m.totaal;
     all.vrij += m.vrij;
-    if (!found.has(twins.get(m.row.id) ?? "")) continue;
+  }
+  const twice = { locaties: 0, aansluitingen: 0, vrij: 0 };
+  for (const m of repeats(matches, twins)) {
     twice.locaties++;
     twice.aansluitingen += m.totaal;
     twice.vrij += m.vrij;
@@ -250,7 +276,7 @@ interface Facts {
 }
 
 function doubleNote(f: Facts): string | undefined {
-  return f.dubbel ? "Some poles are listed by two operators (mogelijkDubbelVan) and counted twice: subtract totalen.mogelijkDubbel for a lower estimate." : undefined;
+  return f.dubbel ? "Some poles are listed by two or more operators (mogelijkDubbelVan) and counted more than once: subtract totalen.mogelijkDubbel for a lower estimate." : undefined;
 }
 
 function oldNote(f: Facts): string | undefined {

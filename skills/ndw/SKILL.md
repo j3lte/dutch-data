@@ -147,13 +147,13 @@ flags.) Then read the file with `jq` or `head`. The first run downloads the feed
   `aansluitingen` and `vrij`. Sorted by distance with `bij` (`afstandM`), else by highest kW, then most free.
   - `totaal - vrij` is not "in use": `totaal` also counts removed, broken and unknown connectors, and a charge point
     with CCS and CHAdeMO counts in both rows.
-  - `mogelijkDubbelVan`: the same pole listed by a second operator (mostly TotalEnergies and Velian). Nothing is
+  - `mogelijkDubbelVan`: the same pole listed by another operator (mostly TotalEnergies and Velian). Nothing is
     dropped: subtract `totalen.mogelijkDubbel` for a lower estimate and give both numbers.
   - The status is what the operator last sent: some feeds are stuck for days or weeks (`bijgewerkt`, `let`).
   - No prices: `tarieven` are ids into the tariff file (see "Direct API fallback"). No history and no municipality
     field: an area is its PDOK outline or a box.
-  - One call reads at most 20 000 locations and 1 square degree: many provincies are too large (provincie Utrecht
-    fits). For a national count use the GeoJSON file below; `gebied: Nederland` is refused.
+  - One call reads at most 20 000 locations and 1 square degree: Friesland, Gelderland,
+    Noord-Brabant and Zuid-Holland are too large, the other provincies fit. For a national count use the GeoJSON file below; `gebied: Nederland` is refused.
   - Check `gebied.naam`: an ambiguous name gives one match (`Bergen` is Bergen (L); ask `Bergen (NH)` for the other).
     A provincie name that is also a village needs `provincie Zeeland` (`let` says so).
 
