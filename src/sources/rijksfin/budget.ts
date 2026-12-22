@@ -3,6 +3,7 @@ import { Clock, Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, type ToolInputError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
+import { fold } from "../../lib/closest.ts";
 import { dayAt } from "../../lib/dates.ts";
 import { aggregate, joinFases, LEVELS, matchName, sortRows, totals, type BudgetRow, type Fase, type Group, type Joined, type Level, type Totals } from "./budget-data.ts";
 import { chaptersOf, isChapterCode, relatedChapters, resolveChapterName, type Chapter } from "./chapters.ts";
@@ -241,6 +242,21 @@ function shapeYear(y: YearTables, p: Plan, thisYear: number): YearOut {
   return { jaar: y.jaar, rows: sortRows(rows), notes, chapter };
 }
 
+/** The answer names the hoofdstuk once, by the first year: say where the years of a range name it otherwise. */
+function renamedNote(outs: readonly YearOut[]): string[] {
+  const named = new Map<string, { naam: string; jaren: number[] }>();
+  for (const { jaar, chapter } of outs) {
+    if (!chapter) continue;
+    const key = fold(chapter.naam);
+    const seen = named.get(key);
+    if (seen) seen.jaren.push(jaar);
+    else named.set(key, { naam: chapter.naam, jaren: [jaar] });
+  }
+  if (named.size < 2) return [];
+  const list = [...named.values()].map((n) => `${n.jaren.join(", ")} "${n.naam}"`);
+  return [`the hoofdstuk is named differently per year: ${list.join("; ")}`];
+}
+
 /** Uniform row keys: only the phases asked for (and verschil when both). */
 function rowOf(r: Joined, p: Plan, jaar: number | undefined): Record<string, unknown> {
   const row: Record<string, unknown> = {};
@@ -293,7 +309,7 @@ export function shape(p: Plan, years: readonly YearTables[], thisYear: number): 
   if (p.range && !years.some(hasTable)) throw noTables(years[0] as YearTables, p, thisYear);
   checkArtikel(p, years);
   const outs = years.map((y) => shapeYear(y, p, thisYear));
-  const notes = [...generalNotes(p), ...outs.flatMap((o) => o.notes)];
+  const notes = [...generalNotes(p), ...renamedNote(outs), ...outs.flatMap((o) => o.notes)];
   const all = p.level === "hoofdstuk" && p.hoofdstuk === undefined;
   let meer = 0;
   const rijen: Record<string, unknown>[] = [];
