@@ -15,7 +15,7 @@ export const healthTool = defineTool({
   name: "rivm_health",
   title: "RIVM health per neighbourhood",
   description:
-    "Health, mental health, loneliness, smoking/drinking/weight/exercise, noise and money worries per gemeente, wijk or buurt (RIVM model estimates, %, age 18+). Profile next to the levels above, trend of one maat, or ranglijst. Not national CBS health tables (cbs_*) or air quality (lucht_*).",
+    "Health, mental health, loneliness, smoking/drinking/weight/exercise, noise and money worries per gemeente, wijk or buurt (RIVM model estimates, %, only ages 18+, 18-65 or 65+). Profile next to the levels above, trend of one maat, or ranglijst. Not national CBS health tables (cbs_*) or air quality (lucht_*).",
   parameters: Schema.Struct({
     gebied: optStr(AREAS),
     maat: optStr("One measure, e.g. roken, eenzaam, obesitas, goed ervaren gezondheid."),
