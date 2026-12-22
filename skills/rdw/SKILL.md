@@ -79,7 +79,8 @@ There is no raw tool: for any other RDW dataset use `overheid_query` (skill `ove
   list was cut (`afgekapt`). `request` is the exact Socrata URL used: cite it. Group values are RDW's own spelling and
   can be reused as filters.
 - `rdw_parking`: one row per area with `capaciteit`, `laadpunten` (charging points), `maxHoogteCm`, `lat`/`lon`
-  (garages), `exploitant` and `actief`. `gemeente` says which areamanagerid was matched.
+  (garages), `exploitant` and `actief`. `laadpunten` is the capacity a garage registered, not the public charging
+  points: those, and which are free, are `ndw_charging`. `gemeente` says which areamanagerid was matched.
 
 ## Gotchas
 

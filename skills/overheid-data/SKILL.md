@@ -13,6 +13,8 @@ Vehicle questions (what a kenteken is, APK, recalls, counts of registered vehicl
 skill (`rdw_vehicle`, `rdw_apk`, `rdw_fleet_count`, `rdw_parking`). Other RDW datasets stay here, through
 `overheid_query`.
 
+Charging points for electric cars (laadpalen: where, free now, power) go to the `ndw` skill (`ndw_charging`).
+
 Air quality questions (luchtkwaliteit, fijnstof, NO2, ozon, LKI, smog; now, a station's series, stations, a forecast at
 an address) go to the `luchtmeetnet` skill (`lucht_now`, `lucht_series`, `lucht_stations`, `lucht_forecast`).
 
@@ -174,7 +176,7 @@ paste a key into the chat. RDW needs no key (an app token would only raise the r
   gemeente) over a single gemeente's portal.
 - Catalog metadata can be stale: check `gewijzigd`, `frequentie`, `niet_open` (NON_PUBLIC/RESTRICTED, status niet
   beschikbaar) before recommending a dataset.
-- A local portal missing a topic (e.g. laadpalen in Rotterdam) doesn't mean the data doesn't exist: say what was
+- A local portal missing a topic (e.g. trees in Rotterdam) doesn't mean the data doesn't exist: say what was
   searched, offer national alternatives, and never present another gemeente's dataset as the asked-for one.
 
 ## Direct API fallback
