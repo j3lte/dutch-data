@@ -148,3 +148,16 @@ describe("ndw_bridge_openings: url", () => {
     expect(none.url).toBe("https://docs.ndw.nu/producten/situatieberichten-v3/planningsfeed-brugopeningen/");
   });
 });
+
+describe("ndw_bridge_openings: an opening with an end time", () => {
+  const xml = withOpenings([opening("p1", "NLTEST1", "2026-12-18T15:30:00Z", "2026-12-18T15:50:00Z", 53.2, 6.5).replace("riskOf", "certain")]);
+  const test1 = async (now: number) => (await openings({ naam: "Verre" }, xml, now)).rows[0];
+
+  test("is open now while it runs", async () => {
+    expect(await test1(T0)).toMatchObject({ nuOpen: true });
+  });
+  test("is gone once the end has passed, and not open before the start", async () => {
+    expect(await test1(T0 + 3_600_000)).toBeUndefined();
+    expect(await test1(T0 - 3_600_000)).toMatchObject({ nuOpen: false });
+  });
+});

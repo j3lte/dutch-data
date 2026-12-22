@@ -119,7 +119,8 @@ function measures(l: RwsLocation, w: Wanted): boolean {
 }
 
 function hasGrootheid(l: RwsLocation, grootheid: string): boolean {
-  return l.grootheden.some((g) => g.endsWith(`:${grootheid}`));
+  const suffix = `:${grootheid}`.toLowerCase();
+  return l.grootheden.some((g) => g.toLowerCase().endsWith(suffix));
 }
 
 /** Every query token is a prefix of a name token, or part of the code (a name has a handful of tokens). */

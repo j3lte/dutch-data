@@ -140,11 +140,11 @@ interface Row {
 }
 
 function isOpen(o: Opening, now: number): boolean {
-  return o.zeker && o.eind === null && o.start <= now;
+  return o.zeker && o.start <= now && (o.eind === null || o.eind > now);
 }
 
 function staleSince(openingen: readonly Opening[], now: number): { openSinds?: string } {
-  const old = openingen.find((o) => isOpen(o, now) && now - o.start > STALE_MS);
+  const old = openingen.find((o) => o.eind === null && isOpen(o, now) && now - o.start > STALE_MS);
   return old ? { openSinds: amsterdamIso(old.start) } : {};
 }
 
@@ -157,7 +157,7 @@ function toRow(g: Group, now: number): Row | null {
   const first = next[0];
   if (!first) return null;
   const openingen = next.slice(0, NEXT).map((o) => ({ van: amsterdamIso(o.start), tot: o.eind === null ? null : amsterdamIso(o.eind) }));
-  const nuOpen = g.openingen.some((o) => isOpen(o, now) && now - o.start <= STALE_MS);
+  const nuOpen = g.openingen.some((o) => isOpen(o, now) && (o.eind !== null || now - o.start <= STALE_MS));
   return { brug: g.brug, nuOpen, ...staleSince(g.openingen, now), openingen, _next: first.start };
 }
 

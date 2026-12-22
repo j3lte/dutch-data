@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { Effect, Schema } from "effect";
+import { TestClock } from "effect/testing";
 import { sources } from "../../../src/app/registry.ts";
 import { ToolInputError, UpstreamError } from "../../../src/core/errors.ts";
 import { UpstreamSettings } from "../../../src/core/http/settings.ts";
@@ -53,6 +54,13 @@ describe("rws_locations", () => {
     expect(r.locaties.map((l) => l.code)).toEqual(["lobith.bovenrijn.haven", "lobith.bovenrijn.tolkamer"]);
     expect(r.locaties[1]).toEqual({ code: "lobith.bovenrijn.tolkamer", naam: "Lobith Tolkamer", lat: 51.855, lon: 6.11, grootheden: ["OW:WATHTE", "OW:Q"] });
   });
+  test("a cut list carries the total; grootheid in any case", async () => {
+    const cut = await call("rws_locations", { query: "lobith", limit: 1 }, routes());
+    expect(cut.totaal).toBe(2);
+    expect((await call("rws_locations", { query: "lobith" }, routes())).totaal).toBeUndefined();
+    const r = (await call("rws_locations", { query: "lobith", grootheid: "wathte" }, routes())) as { locaties: Obj[] };
+    expect(r.locaties.map((l) => l.code)).toEqual(["lobith.bovenrijn.tolkamer"]);
+  });
   test("narrowed to a grootheid", async () => {
     const r = (await call("rws_locations", { query: "lobith", grootheid: "WATHTE" }, routes())) as { locaties: Obj[] };
     expect(r.locaties.map((l) => l.code)).toEqual(["lobith.bovenrijn.tolkamer"]);
@@ -76,6 +84,12 @@ describe("rws_water_now", () => {
   test("a location without recent data: named in a let note, not silently missing", async () => {
     const r = await call("rws_water_now", { locaties: ["hoekvanholland", "denhelder"] }, latestRoute);
     expect(String(r.let)).toContain("denhelder");
+  });
+  test("a value older than a few hours is named with its age", async () => {
+    const newest = Math.max(...(LATEST as { WaarnemingenLijst: { MetingenLijst: { Tijdstip: string }[] }[] }).WaarnemingenLijst.flatMap((w) => w.MetingenLijst.map((m) => Date.parse(m.Tijdstip))));
+    const ask = (now: number) => runDriven(Effect.andThen(TestClock.setTime(now), callE("rws_water_now", { locaties: ["hoekvanholland"] })), { clock: "test", route: latestRoute });
+    expect(String((await ask(newest + 3_600_000)).let ?? "")).not.toContain("old");
+    expect(String((await ask(newest + 30 * 3_600_000)).let)).toMatch(/hoekvanholland \S+ is \d+ hours old/);
   });
   test("resolves names, one POST with every code, rows for each", async () => {
     const r = (await call("rws_water_now", { locaties: ["Lobith", "hoekvanholland"] }, latestRoute)) as { waarnemingen: Obj[] };

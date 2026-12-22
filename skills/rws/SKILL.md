@@ -58,7 +58,7 @@ Connect the server:
 | Latest values | `rws_water_now` | `locaties` (≤ 10 names or codes), `grootheid`, `compartiment` |
 | Series, forecast, tide | `rws_water_series` | `locatie`, `soort`, `van`, `tot` (local YYYY-MM-DD or YYYY-MM-DDTHH:MM), `grootheid` |
 | Period statistics, exceedance | `rws_water_series` | `samenvatting: true`, `boven`, `onder` (≤ 366 days) |
-| Find location codes | `rws_locations` | `query`, `grootheid` |
+| Find location codes | `rws_locations` | `query`, `grootheid`; `totaal` when the list is cut at `limit` |
 | Count accidents | `rws_accident_count` | `jaar`/`jaarTot`, `gemeente`, `provincie`, `afloop`, `groepeerOp`, `perInwoners` |
 | List accidents | `rws_accidents` | the same filters, `limit` |
 | Road, or what is at a km | `rws_road` | `wegnummer` (A2, N201), `km` |

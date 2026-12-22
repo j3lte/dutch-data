@@ -125,9 +125,10 @@ flags.) Then read the file with `jq` or `head`. The first run downloads the feed
   ring), `90 advies` = advised speed, `X` = lane closed, `naar links`/`naar rechts` = merge, `open`, `einde` (end of
   restrictions), `""` = blank; ` (knippert)` = flashing lights. `rijbaan` `L`/`R` is the main carriageway (R = km
   rising); lower-case letters are parallel carriageways and ramps. Gantries that show nothing are left out unless
-  `ookLeeg`; `sinds` is when the display last changed.
+  `ookLeeg`; `sinds` is when the display last changed. With 0 rows a `let` note says whether the gantries there are blank or
+  there are none.
 - `ndw_bridge_openings`: per bridge (RIS index code `ris`) the next 5 openings; `nuOpen` = an opening is in
-  progress (certain, no end time, started less than 2 hours ago). `naamBron` says where the name comes from:
+  progress (certain, started, and its end still ahead; without an end time only when it started less than 2 hours ago). `naamBron` says where the name comes from:
   `FIS (nearest, <m> m)` = the nearest FIS bridge within 150 m, `VILD` = the AlertC point's name, null = unnamed.
 
 ## Gotchas

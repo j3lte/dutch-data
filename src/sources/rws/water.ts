@@ -9,7 +9,7 @@ import { resolveLocation, type RwsLocation, type Wanted } from "./catalog.ts";
 import { catalog, ddapiQuery } from "./ddapi.ts";
 import { compactSeries, type CompactSeries, type Distinguishing, hasData, type PlainSeries, plainSeries, tellApart } from "./compact.ts";
 import { wallMs } from "../shared/wall.ts";
-import { ddapiFailure, latestRows } from "./observations.ts";
+import { ddapiFailure, latestRows, type NowRow } from "./observations.ts";
 import { ddapiTime, DIRECTION_NOTE, isDirection, type Quarter, quarterChunks, seriesBounds, shapeSeries, type Soort } from "./series.ts";
 import { addChunk, coverageNotes, finishSummary, MAX_SUMMARY_DAYS, newSummary, type Thresholds } from "./summary.ts";
 
@@ -39,10 +39,20 @@ export function checked(raw: unknown): unknown {
 }
 
 /** Locations asked for that came back without a recent value: said, never silently left out. */
-function missingNote(locs: readonly RwsLocation[], rows: readonly { locatie: string }[]): object {
+function missingNote(locs: readonly RwsLocation[], rows: readonly { locatie: string }[]): string[] {
   const seen = new Set(rows.map((r) => r.locatie));
   const missing = locs.filter((l) => !seen.has(l.code)).map((l) => l.code);
-  return missing.length > 0 ? { let: [`No recent ${missing.length === 1 ? "value" : "values"} for: ${missing.join(", ")}.`] } : {};
+  return missing.length > 0 ? [`No recent ${missing.length === 1 ? "value" : "values"} for: ${missing.join(", ")}.`] : [];
+}
+
+/** A "latest" value can be a station's last one before it went quiet. A forecast lies ahead, so never counts. */
+const OLD_HOURS = 3;
+function oldNotes(rows: readonly NowRow[], nowMs: number): string[] {
+  const old = rows.flatMap((r) => {
+    const hours = Math.floor((nowMs - Date.parse(r.tijd)) / 3_600_000);
+    return hours >= OLD_HOURS ? [`${r.locatie} ${r.grootheid} is ${hours} hours old`] : [];
+  });
+  return old.length > 0 ? [`Not current: ${[...new Set(old)].join(", ")}.`] : [];
 }
 
 export const waterNow = Effect.fn("rws.waterNow")(function* (i: { locaties: readonly string[]; grootheid: string; compartiment: string }): Effect.fn.Return<object, WaterError, Upstream | Memo | Cache> {
@@ -54,7 +64,8 @@ export const waterNow = Effect.fn("rws.waterNow")(function* (i: { locaties: read
   const key = `latest:${JSON.stringify(body)}`;
   const raw = yield* ddapiQuery("/ONLINEWAARNEMINGENSERVICES/OphalenLaatsteWaarnemingen", body, 30_000, { key, ttlSeconds: 300, staleSeconds: 3_600 });
   const rows = latestRows(yield* fromPure(() => checked(raw)));
-  return { bron: "Rijkswaterstaat WaterWebservices (DD-API)", url: WATER_URL, waarnemingen: rows, ...missingNote(locs, rows) };
+  const lets = [...missingNote(locs, rows), ...oldNotes(rows, yield* Clock.currentTimeMillis)];
+  return { bron: "Rijkswaterstaat WaterWebservices (DD-API)", url: WATER_URL, waarnemingen: rows, ...(lets.length > 0 ? { let: lets } : {}) };
 });
 
 function oneSeries(w: PlainSeries & Distinguishing, direction: boolean): object {
