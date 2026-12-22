@@ -287,7 +287,9 @@ const AZO = [
   "ZONNEGEEL FCF (E 110)",
   "ZONNEGEEL FCF ALUMINIUMLAK (E 110)",
 ];
-const SOLVENT = "an extract made with ethanol: how much is left is not given";
+const SOLVENT = "an extract or tincture made with ethanol or an unnamed solvent: how much is left is not given";
+/** Ethanol named; or an extract, tincture or spagyric preparation whose name gives no solvent that is no alcohol. */
+const ETHANOL_OR_UNNAMED = /\bETHANOL(ISCH)?\b|^(?!.*(?:\b(?:WATER|WATERIGE?|AQUOSUM|ETHYLACETAAT)\b|HEPTAAN)).*(?:EXTRACT|TINCTUUR|TINCTURA|\bSPAG\b)/i;
 
 export const INGREDIENTS: readonly Ingredient[] = [
   {
@@ -471,7 +473,7 @@ export const INGREDIENTS: readonly Ingredient[] = [
       [SOLVENT, ["ZOETHOUTWORTELEXTRACT", "TUCATINIB HEMI-ETHANOLAAT", "DARUNAVIRETHANOLAAT", "THYME EXTRACT (IN)", "EXTRACTUM FLUIDUM THYMI VULGARAE (IN)", "SACCHAROMYCETIS VIVI EXTRACTUM"]],
       ["a phospholipid concentrate that may hold ethanol", ["PHOSAL 53 MCT"]],
     ],
-    pattern: [SOLVENT, /\bETHANOL(ISCH)?\b/i],
+    pattern: [SOLVENT, ETHANOL_OR_UNNAMED],
   },
   { namen: ["azokleurstoffen", "azokleurstof", "azo", "azo dyes", "azo dye", "azo colours", "e102", "e110", "e122", "e123", "e124", "e129", "e151"], has: AZO, unclear: [["an azo compound, not a colour", ["DISPERS BLAUW 106", "OLSALAZINE DINATRIUM", "SULFASALAZINE"]]] },
   {

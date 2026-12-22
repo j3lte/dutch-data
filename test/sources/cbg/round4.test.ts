@@ -39,3 +39,26 @@ describe("REG-13: the numbers of a combination share the unit", () => {
     expect(classify(ingredient("titaandioxide") as never, "KALIUMALUMINIUMSILICAAT (E 555)", "hulp")).toBeDefined();
   });
 });
+
+describe("REG-3: an extract without a named solvent is never 'not listed' for alcohol", () => {
+  const alcohol = ingredient("alcohol") as never;
+  const ASSESSED_NAMES = ASSESSED.split("\n").map((l) => l.replace(/^[?*]/, ""));
+  /** Solvents that are no alcohol, as the names write them. */
+  const NAMED = /\b(WATER|WATERIG(E)?|AQUOSUM|ETHYLACETAAT)\b|HEPTAAN/i;
+  const extracts = ASSESSED_NAMES.filter((name) => /EXTRACT|TINCTUUR|TINCTURA|\bSPAG\b/i.test(name));
+
+  test("every such name of the register", () => {
+    expect(extracts.length).toBeGreaterThan(100);
+    const unnamed = extracts.filter((name) => /ETHANOL/i.test(name) || !NAMED.test(name));
+    for (const role of ["stof", "hulp"] as const) expect(unnamed.filter((name) => classify(alcohol, name, role) === undefined)).toEqual([]);
+  });
+
+  test("a named solvent that is no alcohol stays 'not listed'", () => {
+    for (const name of ["VALERIANAE EXTRACTUM AQUOSUM SICCUM (LN)", "HARPAGOPHYTI RADIX, DROOG EXTRACT, WATER (1,5-2,5 = 1)", "WATERIG EXTRACT VAN FELIS CATUS"]) expect(classify(alcohol, name, "stof")).toBeUndefined();
+  });
+
+  test("the reason says the solvent may be unnamed", () => {
+    expect(classify(alcohol, "RHEI EXTRACTUM", "stof")).toMatchObject({ why: expect.stringContaining("unnamed solvent") });
+    expect(classify(alcohol, "ECHINACEA ANGUSTIFOLIA SPAG", "stof")).not.toBe("has");
+  });
+});

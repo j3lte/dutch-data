@@ -50,8 +50,8 @@ In this order of weight.
    list the ingredient (`nietVermeld`); that is no proof it is absent. The leaflet and the pharmacist decide. Report
    the counts that were set aside:
    - `onduidelijk`: a name that may hold it (starch for gluten, lecithin for soya or egg, gelatin for fish), a flavour,
-     ink, coating or mixture of unnamed content, a substance of biological origin (for a food allergen), or a name not
-     judged yet. These count neither way. `toonOnduidelijk` lists them.
+     ink, coating or mixture of unnamed content, a substance of biological origin (for a food allergen), an extract,
+     tincture or spagyric preparation whose solvent is not named (for alcohol), or a name not judged yet. These count neither way. `toonOnduidelijk` lists them.
    - `hulpstoffenNietIngevuld`: no excipients filled in, so nobody can say.
    - `glucose` counts lactose. For `varkensgelatine` and `rundergelatine` most gelatine is unclear: the register
      does not always give the animal.
