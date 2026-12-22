@@ -4,6 +4,7 @@
  * offset/limit, in one streaming pass (rows are fed one by one; grouping keeps running aggregates, not values).
  */
 import { inputError, type ToolInputError } from "../../core/errors.ts";
+import { sqlString } from "../../lib/sql.ts";
 
 export type Row = Record<string, unknown>;
 export type Op = "=" | "!=" | ">" | ">=" | "<" | "<=" | "~";
@@ -148,6 +149,17 @@ function aggNumber(v: unknown): number | undefined {
   if (typeof v === "string" && v.includes(",")) return commaNumber(v.trim());
   const x = Number(v);
   return Number.isFinite(x) ? x : undefined;
+}
+
+/** Digits that are a code, not a quantity: a leading zero, or more than a number holds exactly (BAG ids: 16). */
+const CODE_LIKE = /^-?0\d|(\d\D*){16}/;
+
+/**
+ * A filter value in CQL2 or ArcGIS SQL. The column's type decides: a number column takes a bare number, any other a
+ * quoted one (a bare one matches nothing on a text column, without an error). Unknown type: bare unless it is a code.
+ */
+export function literal(v: string, numeric: boolean | undefined): string {
+  return isNum(v) && (numeric ?? !CODE_LIKE.test(v)) ? v : sqlString(v);
 }
 
 const LIKE_SPECIAL = /[\\%_]/g;

@@ -12,7 +12,7 @@ import type { Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
 import { sqlString } from "../../lib/sql.ts";
 import { cachedFor, DAY, getJson, SOURCE } from "./http.ts";
-import { aggName, aggregateOnly, GROUPS_CUT, isNum, LIKE_WILDCARD, likeEscape, notesOf, type Agg, type Cond, type Result, type Row, type Spec } from "./spec.ts";
+import { aggName, aggregateOnly, GROUPS_CUT, LIKE_WILDCARD, likeEscape, literal, notesOf, type Agg, type Cond, type Result, type Row, type Spec } from "./spec.ts";
 
 const TIMEOUT_MS = 60_000;
 const SERVICE = /(FeatureServer|MapServer)$/;
@@ -48,9 +48,19 @@ function contains(c: Cond): string {
   return `UPPER(${c.veld}) LIKE ${sqlString(`%${likeEscape(v)}%`)} ESCAPE '\\'`;
 }
 
-export function arcgisWhere(s: Spec): string {
+const NUMBER_FIELD = /^esriFieldType(SmallInteger|Integer|BigInteger|Single|Double|OID)$/;
+
+/** Field name (lower case: ArcGIS ignores case) → whether it is a number column. */
+function numberFields(fields: readonly ArcgisField[]): Map<string, boolean> {
+  const out = new Map<string, boolean>();
+  for (const f of fields) out.set(f.name.toLowerCase(), NUMBER_FIELD.test(f.type));
+  return out;
+}
+
+export function arcgisWhere(s: Spec, fields: readonly ArcgisField[] = []): string {
+  const numeric = numberFields(fields);
   const parts = s.filters.map((c) =>
-    c.op === "~" ? contains(c) : `${c.veld} ${c.op === "!=" ? "<>" : c.op} ${isNum(c.waarde) ? c.waarde : sqlString(c.waarde)}`,
+    c.op === "~" ? contains(c) : `${c.veld} ${c.op === "!=" ? "<>" : c.op} ${literal(c.waarde, numeric.get(c.veld.toLowerCase()))}`,
   );
   if (s.where) parts.push(`(${s.where})`);
   return parts.join(" AND ") || "1=1";
@@ -150,9 +160,9 @@ export interface Taken {
   dupes: number;
 }
 
-function baseParams(s: Spec): Record<string, string> {
+function baseParams(s: Spec, fields: readonly ArcgisField[]): Record<string, string> {
   return {
-    where: arcgisWhere(s),
+    where: arcgisWhere(s, fields),
     f: "json",
     ...(s.bbox ? { geometry: s.bbox.join(","), geometryType: "esriGeometryEnvelope", inSR: "4326", spatialRel: "esriSpatialRelIntersects" } : {}),
   };
@@ -307,7 +317,7 @@ const arcgisRows = Effect.fn("overheid.arcgisRows")(function* (l: Layer, s: Spec
 
 export const arcgis = Effect.fn("overheid.arcgis")(function* (endpoint: string, s: Spec): Effect.fn.Return<Result, ToolFailure, Upstream | Cache> {
   const { url, info } = yield* arcgisLayer(endpoint, s.laag);
-  const l: Layer = { url, info, laag: info.name ?? undefined, oid: oidField(info.fields), base: baseParams(s) };
+  const l: Layer = { url, info, laag: info.name ?? undefined, oid: oidField(info.fields), base: baseParams(s, info.fields) };
   if (s.agg && aggregateOnly(s)) return yield* arcgisAggregate(l, s, s.agg);
   if (s.count && !s.group) return yield* arcgisCount(l);
   if (s.group) return yield* arcgisGroup(l, s, s.group);

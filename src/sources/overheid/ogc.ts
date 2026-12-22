@@ -13,7 +13,7 @@ import type { ToolFailure } from "../../core/tool.ts";
 import { sqlString } from "../../lib/sql.ts";
 import { featureRow, finish, MAX_SCAN, type Fetched } from "./features.ts";
 import { cachedFor, DAY, getJson } from "./http.ts";
-import { aggregateOnly, condFilter, isNum, LIKE_WILDCARD, needsScan, type Cond, type Result, type Row, type Spec } from "./spec.ts";
+import { aggregateOnly, condFilter, literal, LIKE_WILDCARD, needsScan, type Cond, type Result, type Row, type Spec } from "./spec.ts";
 
 const OGC_BASE = /^(.*\/ogc\/v\d[^/]*)(?:\/collections\/([^/?#]+))?/;
 const FILTER_CONF = /ogcapi-features-3\/[\d.]+\/conf\/filter$/;
@@ -77,11 +77,11 @@ const ogcCollection = Effect.fn("overheid.ogcCollection")(function* (endpoint: s
  * they are: escaping differs per backend (PDOK's GeoPackage/SQLite has no escape character), so ogc() keeps a `~`
  * value with %, _ or a backslash local.
  */
-export function cql2(cs: readonly Cond[], casei: boolean): string {
+export function cql2(cs: readonly Cond[], casei: boolean, types?: Caps["types"]): string {
   return cs
     .map((c) => {
       if (c.op === "~") return casei ? `CASEI(${c.veld}) LIKE CASEI(${sqlString(`%${c.waarde}%`)})` : `${c.veld} LIKE ${sqlString(`%${c.waarde}%`)}`;
-      return `${c.veld} ${c.op === "!=" ? "<>" : c.op} ${isNum(c.waarde) ? c.waarde : sqlString(c.waarde)}`;
+      return `${c.veld} ${c.op === "!=" ? "<>" : c.op} ${literal(c.waarde, types?.get(c.veld))}`;
     })
     .join(" AND ");
 }
@@ -90,6 +90,8 @@ export interface Caps {
   filter: boolean;
   casei: boolean;
   queryables: string[];
+  /** Per queryable: a number column (true) or text (false); absent when the type is something else or not told. */
+  types?: ReadonlyMap<string, boolean>;
 }
 
 /**
@@ -117,11 +119,19 @@ function conformanceOf(base: string): Effect.Effect<{ filter: boolean; casei: bo
 
 const ogcCaps = Effect.fn("overheid.ogcCaps")(function* (base: string, id: string, conf: { filter: boolean; casei: boolean }): Effect.fn.Return<Caps, ToolFailure, Upstream | Cache> {
   if (!conf.filter) return { filter: false, casei: false, queryables: [] };
-  return { ...conf, queryables: yield* queryables(base, id) };
+  const props = (yield* queryableProps(base, id)) ?? [];
+  return { ...conf, queryables: props.map((p) => p.veld), types: columnTypes(props) };
 });
 
-function queryables(base: string, id: string): Effect.Effect<string[], ToolFailure, Upstream | Cache> {
-  return Effect.map(queryableProps(base, id), (props) => (props ? props.map((p) => p.veld) : []));
+const NUMERIC_TYPES: ReadonlyMap<string, boolean> = new Map([["integer", true], ["number", true], ["string", false]]);
+
+function columnTypes(props: readonly QueryableProp[]): Map<string, boolean> {
+  const out = new Map<string, boolean>();
+  for (const p of props) {
+    const numeric = NUMERIC_TYPES.get(p.type ?? "");
+    if (numeric !== undefined) out.set(p.veld, numeric);
+  }
+  return out;
 }
 
 type QueryableDoc = { properties?: Record<string, { type?: string; format?: string; title?: string }> } | undefined;
@@ -231,7 +241,7 @@ function plan(s: Spec, caps: Caps, want: number): Plan {
 function itemsUrl(col: { base: string; id: string }, s: Spec, caps: Caps, p: Plan): string {
   const q = new URLSearchParams({ f: "json", limit: String(Math.min(PAGE, p.scan ? PAGE : p.want)) });
   if (caps.filter && p.server.length) {
-    q.set("filter", cql2(p.server, caps.casei));
+    q.set("filter", cql2(p.server, caps.casei, caps.types));
     q.set("filter-lang", "cql2-text");
   } else for (const c of p.server) q.set(c.veld, c.waarde);
   if (s.bbox) q.set("bbox", s.bbox.join(","));
