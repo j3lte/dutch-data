@@ -8,7 +8,7 @@
     {
       "name": "dutch-data",
       "source": "./",
-      "version": "0.8.0",
+      "version": "0.9.0",
       "description": "Query Dutch public data (CBS, Politie, Tweede Kamer, Rechtspraak, wetten, Rijkswaterstaat, NDW, RDW, PDOK, Luchtmeetnet, KNMI, TenderNed, Officiële bekendmakingen, Raadsinformatie, Algoritmeregister, Rijksfinanciën, Woo documents, DUO education, RIVM, Kiesraad election results, Rijksmonumenten, Register van Overheidsorganisaties, CBG registered medicines, data.overheid.nl) from Claude Code",
       "category": "data",
       "tags": ["netherlands", "open-data", "statistics", "government"]

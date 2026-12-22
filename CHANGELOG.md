@@ -1,5 +1,32 @@
 # @j3lte/dutch-data
 
+## 0.9.0
+
+### Minor Changes
+
+- [#140](https://github.com/j3lte/dutch-data/pull/140) [`006cec7`](https://github.com/j3lte/dutch-data/commit/006cec7e6db15c6c02377c97ebc40a3d174470eb) - New source `cbg`: medicines registered in the Netherlands (CBG). Search by substance, holder, prescription status
+  or excipient, and read one medicine with its leaflet link (`cbg_search`, `cbg_medicine`). `zonder` gives where a
+  fixed set of ingredients is not listed; unclear names count neither way. No medical advice. New skill
+  `geneesmiddelen`.
+
+- [#135](https://github.com/j3lte/dutch-data/pull/135) [`886a5d0`](https://github.com/j3lte/dutch-data/commit/886a5d0745edfa96f7c1cb684febcca239f226ac) - New source `kiesraad`: Dutch election and referendum results since 1918.
+  
+  - `kiesraad_results`, `kiesraad_trend`, `kiesraad_municipalities`: votes, seats and candidates per gemeente, provincie or waterschap
+  - `kiesraad_polling_stations`: votes per polling station; `kiesraad_elections`: which elections exist
+  - A DOCX with a wrong CRC or size is now refused (`tk_text`)
+
+- [#137](https://github.com/j3lte/dutch-data/pull/137) [`55d4c99`](https://github.com/j3lte/dutch-data/commit/55d4c995fe2aeb6683f4bfb9c3575d7a5866c6b9) - New source `rce`: the Dutch national monuments register (Rijksdienst voor het Cultureel Erfgoed). Check an address
+  or number, search by place, function, architect or point, and count. New skill `rijksmonumenten`.
+  `dutch_data_sources` now says it is not needed before a source tool.
+
+- [#138](https://github.com/j3lte/dutch-data/pull/138) [`26f7cb4`](https://github.com/j3lte/dutch-data/commit/26f7cb49b828febb46dde0b8277ac17393e10e95) - New source `roo`: the Register van Overheidsorganisaties. Look up a government body (address, KvK, OIN, whether it
+  still exists), list bodies by type, find one by its abbreviation, and follow mergers and renames. No people. New skill `overheidsorganisaties`.
+
+### Patch Changes
+
+- [#139](https://github.com/j3lte/dutch-data/pull/139) [`d0ff055`](https://github.com/j3lte/dutch-data/commit/d0ff05507d8a1e69c6d25ef02506585b4374035a) - Disclaimer: the data is passed on as the source publishes it but is not guaranteed. Skills, server instructions,
+  `dutch_data_sources`, `--help` and the README now say to cite the source and check it.
+
 ## 0.8.0
 
 ### Minor Changes
