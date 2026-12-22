@@ -86,7 +86,8 @@ Dates are `YYYY`, `YYYY-MM` or `YYYY-MM-DD`, `tot` inclusive.
 - CPV codes are 8 digits (`72000000`; an optional check digit `-5` is accepted). A code includes its sub-codes:
   `72000000` (IT services) covers `72200000` (software) and below. Give the most specific code that fits; several codes
   are OR'ed.
-- `regio` is the place of performance (NUTS province or code), not the buyer's seat.
+- `regio` is the place of performance (NUTS province or code), not the buyer's seat. Utrecht (NL35, older NL31) and
+  Zuid-Holland (NL36, older NL33) were renumbered: the tools search both codes.
 - `typeOpdracht` W werken, D diensten, L leveringen. `niveau` EU (European procedure) or NL (national).
 - Winners (winnaars) and amounts (bedragen) come only from eForms notices (2023 onwards). For older notices set
   `tekst` true and read the text; the result says which layout the notice has. Amounts are best-effort: say that they
@@ -119,7 +120,7 @@ Base `https://www.tenderned.nl/papi/tenderned-rs-tns/v2`.
 | Newest publications | `https://www.tenderned.nl/papi/tenderned-rs-tns/v2/publicaties?page=0&size=10` |
 | AAO count in 2025 (`totalElements`) | `https://www.tenderned.nl/papi/tenderned-rs-tns/v2/publicaties?page=0&size=1&publicatieType=AAO&publicatieDatumVanaf=2025-01-01&publicatieDatumTot=2025-12-31` |
 | Open tenders, CPV 72000000 (with sub-codes) | `https://www.tenderned.nl/papi/tenderned-rs-tns/v2/publicaties?page=0&size=10&sluitingsDatumPreset=TKM&cpvCodes=72000000-0` |
-| Free text plus province (NUTS) | `https://www.tenderned.nl/papi/tenderned-rs-tns/v2/publicaties?page=0&size=10&search=software&nutsCodes=NL35` |
+| Free text plus province (NUTS) | `https://www.tenderned.nl/papi/tenderned-rs-tns/v2/publicaties?page=0&size=10&search=software&nutsCodes=NL35&nutsCodes=NL31` |
 | Find a buyer id | `https://www.tenderned.nl/papi/tenderned-rs-tns/v2/aanbestedendediensten?page=0&size=10&search=Utrecht` |
 | Publications of one buyer, diensten or werken | `https://www.tenderned.nl/papi/tenderned-rs-tns/v2/publicaties?page=0&size=10&aanbestedendeDienstId=bc92f1f7ef587563dcb1295f3d23420d&typeOpdracht=D&typeOpdracht=W` |
 | One publication | `https://www.tenderned.nl/papi/tenderned-rs-tns/v2/publicaties/454829` |

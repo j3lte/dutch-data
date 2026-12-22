@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { NOTICE_TYPES, REGIONS, labelOf, lookupCode, resolveCode } from "../../../src/sources/tenderned/codes.ts";
-import { cpvParam, filterEntries, queryString, regionCode } from "../../../src/sources/tenderned/filters.ts";
+import { cpvParam, filterEntries, queryString, regionCodes } from "../../../src/sources/tenderned/filters.ts";
 
 function failure(fn: () => unknown): string {
   try {
@@ -11,6 +11,24 @@ function failure(fn: () => unknown): string {
   }
   return "";
 }
+
+describe("NUTS 2024 renumbered Utrecht and Zuid-Holland: both codes are searched", () => {
+  test.each([
+    ["Utrecht", ["NL35", "NL31"]],
+    ["NL31", ["NL35", "NL31"]],
+    ["Zuid-Holland", ["NL36", "NL33"]],
+    ["nl350", ["NL350", "NL310"]],
+    ["NL33C", ["NL366", "NL33C"]],
+    ["NL365", ["NL365", "NL33B"]],
+    ["NL411", ["NL411"]],
+  ])("%s", (asked, codes) => {
+    expect(regionCodes(asked)).toEqual(codes);
+  });
+
+  test("each code once in the query", () => {
+    expect(filterEntries({ regio: ["Zuid-Holland", "NL33"] })).toEqual([["nutsCodes", "NL36"], ["nutsCodes", "NL33"]]);
+  });
+});
 
 describe("codes", () => {
   test("a code, its label and a loose spelling all resolve", () => {
@@ -26,13 +44,11 @@ describe("codes", () => {
     expect(labelOf(NOTICE_TYPES, "ZZZ")).toBe("ZZZ");
   });
   test("provinces: names, accents and the usual short forms", () => {
-    expect(regionCode("Utrecht")).toBe("NL35");
-    expect(regionCode("Fryslân")).toBe("NL12");
-    expect(regionCode("friesland")).toBe("NL12");
-    expect(regionCode("Noord-Brabant")).toBe("NL41");
-    expect(regionCode("nl350")).toBe("NL350");
+    expect(regionCodes("Fryslân")).toEqual(["NL12"]);
+    expect(regionCodes("friesland")).toEqual(["NL12"]);
+    expect(regionCodes("Noord-Brabant")).toEqual(["NL41"]);
     expect(REGIONS.rows).toHaveLength(12);
-    expect(failure(() => regionCode("Atlantis"))).toContain("NUTS");
+    expect(failure(() => regionCodes("Atlantis"))).toContain("NUTS");
   });
 });
 
@@ -81,6 +97,7 @@ describe("filterEntries", () => {
       ["cpvCodes", "72000000-0"],
       ["cpvCodes", "45000000-1"],
       ["nutsCodes", "NL35"],
+      ["nutsCodes", "NL31"],
       ["nutsCodes", "NL411"],
       ["publicatieDatumVanaf", "2025-01-01"],
       ["publicatieDatumTot", "2025-06-30"],

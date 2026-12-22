@@ -107,6 +107,29 @@ export const REGIONS: CodeTable = {
   ],
 };
 
+/**
+ * NUTS 2024 renumbered Utrecht (NL31 → NL35) and Zuid-Holland (NL33 → NL36), sub-regions included. A publication keeps
+ * the code of its day and the filter matches it literally, without overlap (2026-12-22: NL35 3 369 + NL31 1 169 =
+ * 4 538 for both), so each asks for both.
+ */
+const RENUMBERED: readonly (readonly [now: string, old: string])[] = [
+  ["NL35", "NL31"],
+  ["NL350", "NL310"],
+  ["NL36", "NL33"],
+  ["NL361", "NL332"],
+  ["NL362", "NL333"],
+  ["NL363", "NL337"],
+  ["NL364", "NL33A"],
+  ["NL365", "NL33B"],
+  ["NL366", "NL33C"],
+];
+const BOTH: ReadonlyMap<string, readonly string[]> = new Map(RENUMBERED.flatMap((pair) => pair.map((code) => [code, pair] as const)));
+
+/** The codes one NUTS code stands for, the present one first. */
+export function nutsVintages(code: string): readonly string[] {
+  return BOTH.get(code) ?? [code];
+}
+
 /** Names people use that the table's label does not carry, folded. */
 const ALIASES: ReadonlyMap<string, string> = new Map([
   ["fryslan", "NL12"],

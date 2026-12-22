@@ -470,6 +470,15 @@ describe("tenderned_count", () => {
     expect((out.groepen as Obj[]).length).toBe(12);
   });
 
+  test("groupBy regio: Zuid-Holland and Utrecht count their old codes too, in one group", async () => {
+    const { out, queries } = await call("tenderned_count", { groupBy: "regio", regio: ["Zuid-Holland", "NL33", "Utrecht"] }, counting(() => 2));
+    expect((out.groepen as Obj[]).map((g) => [g.waarde, g.label])).toEqual([["NL36", "Zuid-Holland"], ["NL35", "Utrecht"]]);
+    expect(queries[0]).toContain("nutsCodes=NL36&nutsCodes=NL33&");
+    expect(queries[1]).toContain("nutsCodes=NL35&nutsCodes=NL31&");
+    const all = await call("tenderned_count", { groupBy: "regio" }, counting(() => 2));
+    expect(all.queries.filter((q) => /nutsCodes=NL3[56]&nutsCodes=NL3[13]&/.test(q))).toHaveLength(2);
+  });
+
   test("groupBy cpv needs the codes and counts each", async () => {
     const { out, queries } = await call("tenderned_count", { groupBy: "cpv", cpv: ["72000000", "45000000"] }, counting(() => 3));
     expect((out.groepen as Obj[]).map((g) => g.waarde)).toEqual(["72000000", "45000000"]);

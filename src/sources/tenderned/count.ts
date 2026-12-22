@@ -12,8 +12,8 @@ import type { Upstream } from "../../core/http/upstream.ts";
 import { daysInMonth, unitBounds } from "../../lib/dates.ts";
 import { resolveBuyers, tooMany, type Resolved } from "./buyers.ts";
 import { tnToday, type TnError } from "./client.ts";
-import { BUYER_TYPES, CONTRACT_TYPES, labelOf, NATURES, NOTICE_TYPES, PROCEDURES, REGIONS, SCOPES, type CodeTable } from "./codes.ts";
-import { codesOf, cpvParam, filterEntries, MAX_BUYERS, MAX_CPV, rangeOf, regionCode, type Entries, type Filters } from "./filters.ts";
+import { BUYER_TYPES, CONTRACT_TYPES, labelOf, NATURES, NOTICE_TYPES, nutsVintages, PROCEDURES, REGIONS, SCOPES, type CodeTable } from "./codes.ts";
+import { codesOf, cpvParam, filterEntries, MAX_BUYERS, MAX_CPV, rangeOf, regionCodes, type Entries, type Filters } from "./filters.ts";
 import { coverageNotes, listPage, withBuyers } from "./search.ts";
 
 export const GROUP_BYS = ["jaar", "maand", "publicatieType", "procedure", "typeOpdracht", "niveau", "soortOpdrachtgever", "regio", "aard", "cpv", "opdrachtgever"] as const;
@@ -95,10 +95,11 @@ function scopeGroups(f: Filters, ids: readonly string[]): Plan {
 }
 
 function regionGroups(f: Filters, ids: readonly string[]): Plan {
-  const codes = f.regio?.length ? [...new Set(f.regio.map(regionCode))] : REGIONS.rows.map((r) => r[0]);
+  // one group per present code; its request also asks for the code it replaced
+  const codes = f.regio?.length ? [...new Set(f.regio.map((r) => regionCodes(r)[0] as string))] : REGIONS.rows.map((r) => r[0]);
   return {
     base: filterEntries(without(f, "regio"), ids),
-    groups: codes.map((c) => ({ waarde: c, label: labelOf(REGIONS, c), entries: [["nutsCodes", c]] })),
+    groups: codes.map((c) => ({ waarde: c, label: labelOf(REGIONS, c), entries: nutsVintages(c).map((code): [string, string] => ["nutsCodes", code]) })),
     partition: false,
     named: Boolean(f.regio?.length),
     notes: ["regio is the place of performance, not the buyer's seat; a publication can name several places, so the groups can overlap"],
