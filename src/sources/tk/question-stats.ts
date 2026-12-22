@@ -8,7 +8,7 @@ import type { Actor, Document, Zaak } from "./model.ts";
 
 export const ANTWOORD = "Antwoord schriftelijke vragen";
 const UITSTEL = "Mededeling (uitstel antwoord)";
-const INTREKKING = "Mededeling (intrekking schriftelijke vragen)";
+export const INTREKKING = "Mededeling (intrekking schriftelijke vragen)";
 /** Reglement van Orde: an answer within three weeks, else a mededeling van uitstel. */
 const TERMIJN = 21;
 

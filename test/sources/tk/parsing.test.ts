@@ -183,7 +183,7 @@ describe("references", () => {
   });
   test("vote filter per reference kind", () => {
     expect(voteFilter("2026z26558")).toBe("Nummer eq '2026Z26558'");
-    expect(voteFilter("2026D61434")).toBe("Document/any(d: d/Nummer eq '2026D61434')");
+    expect(voteFilter("2026D61434")).toBe("Document/any(d: d/Verwijderd eq false and d/Nummer eq '2026D61434')");
     expect(voteFilter("37020-XIV nr 87")).toContain("d/Ondernummer eq 87");
     expect(voteFilter("37020-XIV nr 87")).toContain("k/Nummer eq 37020 and k/Toevoeging eq 'XIV'");
     // no toevoeging means "the dossier without one", not every 36600-* dossier

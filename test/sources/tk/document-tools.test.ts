@@ -957,7 +957,7 @@ describe("member filters on tk_questions", () => {
     const calls = mock(persons());
     await call("tk_questions", { member: "caroline van der plas" });
     const f = filterOf(calls[1]);
-    expect(f).toContain(`ZaakActor/any(a: a/Rol eq 'Indiener' and a/Persoon_Id in (${PLAS}))`);
+    expect(f).toContain(`ZaakActor/any(a: a/Verwijderd eq false and a/Rol eq 'Indiener' and a/Persoon_Id in (${PLAS}))`);
     expect(f).not.toContain("a/Naam");
   });
   test("more people match than an id list should hold → ToolInputError asking for more of the name", async () => {

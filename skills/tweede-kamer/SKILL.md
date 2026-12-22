@@ -40,17 +40,17 @@ Connect the server:
 | Person profile (fracties, commissies, contact, loopbaan, nevenfuncties, reizen, geschenken) | `tk_person` name `"van der plas"`, details true (1) |
 | Fracties, seats, chair, members | `tk_parties` [includeMembers] [includeInactive] (1) |
 | Commissies and members | `tk_committees` committee `"DiZa"` or `"digitale zaken"` (2 parallel) |
-| Moties/amendementen with outcome (period, fractie, lid, onderwerp, uitslag) | `tk_motions` since `"2026-11-01"`, party `"SGP"`, query `"stikstof"`, outcome `"aangenomen"` [kind `"Amendement"`] (1) |
+| Moties/amendementen with outcome (period, fractie, lid, onderwerp, uitslag) | `tk_motions` since `"2026-11-01"`, party `"SGP"`, query `"stikstof"`, outcome `"aangenomen"` [kind `"Amendement"`] (1; outcome = the deciding vote, `totaal` counts "ever voted so", `let_op` says what was dropped) |
 | Exact vote on one item (hoofdelijk: per member, split fracties under `verdeeld`, absent members under `afwezigeLeden`) | `tk_vote` reference `"2026Z26558"` / `"2026D61434"` / `"37020-XIV nr 87"` (1) |
 | Everything voted on a day, narrowed server-side (e.g. adopted moties SGP opposed) | `tk_votes` [date `"2026-12-10"`] party `"SGP"`, vote `"Tegen"`, kind `"Motie"`, outcome `"aangenomen"` (default: last vote day; only until: the last vote day on or before it) (1 count + 1–4) |
 | A fractie's vote counts / agreement of two fracties | `tk_voting_behaviour` party `"PVV"`, since `"2026-09-01"`, compareWith `"VVD"` (3 counts + 1 hoofdelijk) |
 | Agreement matrix of all fracties + "voted with the result" % + participation (% niet deelgenomen) per fractie | `tk_agreement_matrix` since `"2026-09-01"` [table true] [parties `["PVV","VVD"]`] (1 count + ~12 parallel, 5–20 s) |
 | Members voting against their fractie (hoofdelijk only) | `tk_dissenters` since `"2026-01-01"` (1) |
-| Adoption rate of moties/amendementen per fractie or lid | `tk_success_rate` [kind `"Amendement"`] [per `"lid"`] (3 aggregates) |
+| Adoption rate of moties/amendementen per fractie or lid | `tk_success_rate` [kind `"Amendement"`] [per `"lid"`] (3 aggregates; an outcome is "ever voted so") |
 | Most active members (moties, schriftelijke vragen, …) | `tk_ranking` kind `"Schriftelijke vragen"` [per `"fractie"`] (1 aggregate), then e.g. `tk_questions` member for that person's open ones |
-| Zaak with documents, besluiten, activiteiten | `tk_case` zaak `"2026Z26558"` (1) |
+| Zaak with documents, besluiten, activiteiten | `tk_case` zaak `"2026Z26558"` (1; besluiten dated, oldest first) |
 | Bill / dossier history and outcomes | `tk_dossier` dossier `"37097"` / `"36600-VII"` (4 parallel; documents newest volgnummer first: 100, all: up to 2 000, older ones with offset, `documentenTotaal`/`documentenMeer` say how many; every wetsvoorstel, counts the newest 2 000 moties and amendementen, a bigger dossier gets an `opmerking` saying the counts are a lower bound: narrow with a toevoeging) |
-| Written questions, answered or not | `tk_questions` [open true] [member] [party] [addressedTo `"financiën"`] (1) |
+| Written questions, answered or not | `tk_questions` [open true: unanswered and not withdrawn] [member] [party] [addressedTo `"financiën"`] (1) |
 | Answer times of written questions per ministry, fractie or lid (which ministry answers slowest, share within 3 weeks) | `tk_questions` groupBy `"gerichtAan"`\|`"fractie"`\|`"lid"` [since] [until] (default: the last year) [party] [member] [addressedTo] → per group `n`, `beantwoord`, `open`, `mediaanDagen`, `gemDagen`, `pctBinnen21`, `pctMetUitstel`, `langstOpen` (1 count + ≤ 12 parallel; max 4 000 questions, a year has ~2 000–3 100) |
 | Find zaken/documents by title | `tk_search` query `"woningbouw"` [target `"document"`] [kind `"Motie"`] (1) |
 | **Full-text search** in kamerstukken, Handelingen, Kamervragen of Tweede and Eerste Kamer (body text, back to 1995) | `tk_fulltext_search` query `"\"vaste lasten\" mantelzorg"` [chamber `"TK"`\|`"EK"`] [kind `"kamerstuk"`\|`"handelingen"`\|`"antwoorden"`\|`"vragen"`\|`"staatsblad"`] [subrubriek `"Motie"`] [dossier `"37020-XIV"`] [since] [relevance] → read a hit with `tk_text` reference = its `lezen` (1) |

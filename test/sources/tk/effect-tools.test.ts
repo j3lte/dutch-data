@@ -870,7 +870,7 @@ describe("member filters match every word of the name", () => {
     const calls = mock(persons([], [PLAS, OTHER]));
     await call("tk_motions", { member: "van der plas", party: "BBB", query: "stikstof", outcome: "aangenomen", since: "2024-01-01" });
     const f = filterOf(calls[1]);
-    expect(f).toContain(`ZaakActor/any(a: (a/Rol eq 'Indiener' or a/Rol eq 'Medeindiener') and a/Persoon_Id in (${PLAS},${OTHER}))`);
+    expect(f).toContain(`ZaakActor/any(a: a/Verwijderd eq false and (a/Rol eq 'Indiener' or a/Rol eq 'Medeindiener') and a/Persoon_Id in (${PLAS},${OTHER}))`);
     expect(f).not.toContain("a/Naam");
   });
   // tk_questions: document-tools.test.ts

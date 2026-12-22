@@ -7,6 +7,7 @@ import {
   agreementMatrix,
   countBy,
   dissenters,
+  finalBesluit,
   fractiePositions,
   fractieStanden,
   matrixTable,
@@ -100,6 +101,23 @@ function hoofdelijkAlsFractie(s: string, u?: string): Tk<DerivedVotes> {
   return Effect.map(hoofdelijkBesluiten(s, u), fractiePositions);
 }
 
+/**
+ * The outcome filter of the query matches any besluit a zaak ever had (the server cannot compare besluiten). The rows
+ * come with all their vote besluiten, so the ones another vote decided are dropped here. "uitstellen" never decides.
+ */
+function decidedAs(rows: readonly Zaak[], wanted: string | undefined): Zaak[] {
+  if (!wanted || wanted === "uitstellen") return [...rows];
+  // vote order as fetched, finalBesluit wants newest first
+  return rows.filter((z) => finalBesluit([...(z.Besluit ?? [])].reverse())?.Soort === `Stemmen - ${wanted}`);
+}
+
+/** What the outcome filter did not check: rows dropped, or a totaal that still counts "ever". */
+function outcomeNote(wanted: string | undefined, dropped: number, cut: boolean): string | undefined {
+  if (!wanted || (!dropped && !cut)) return undefined;
+  if (wanted === "uitstellen") return "uitstellen = ooit uitgesteld; een latere stemming kan beslist hebben";
+  return `totaal telt ooit "${wanted}" gestemd${dropped ? `; ${dropped} weggelaten omdat een andere stemming besliste` : ""}`;
+}
+
 const motions = defineTool({
   name: "tk_motions",
   title: "Moties / amendementen with outcome",
@@ -122,8 +140,11 @@ const motions = defineTool({
     const { value, party } = o.party
       ? yield* orResolved(first, { space: "actor", party: o.party, empty: (r) => r.rows.length === 0, rerun: load })
       : { value: first, party: undefined };
-    const let_op = party ? yield* periodNote([party], [], o) : undefined;
-    return { totaal: value.count ?? value.rows.length, getoond: value.rows.length, let_op, items: value.rows.map((z) => zaakSummary(z)) };
+    const fractie = party ? yield* periodNote([party], [], o) : undefined;
+    const rows = decidedAs(value.rows, o.outcome);
+    const totaal = value.count ?? value.rows.length;
+    const let_op = joinNotes(outcomeNote(o.outcome, value.rows.length - rows.length, totaal > value.rows.length), fractie);
+    return { totaal, getoond: rows.length, let_op, items: rows.map((z) => zaakSummary(z)) };
   }),
 });
 
@@ -146,8 +167,8 @@ function motionRows(o: MotionQuery, party: string | undefined, ids: readonly str
         ND,
         `Soort eq ${lit(o.kind)}`,
         ...dateRange("Datum", o.since, o.until),
-        party && `ZaakActor/any(a: a/Rol eq 'Indiener' and a/FractieNaam eq ${lit(party)})`,
-        ids && `ZaakActor/any(a: (a/Rol eq 'Indiener' or a/Rol eq 'Medeindiener') and ${idIn("a/Persoon_Id", ids)})`,
+        party && `ZaakActor/any(a: a/Verwijderd eq false and a/Rol eq 'Indiener' and a/FractieNaam eq ${lit(party)})`,
+        ids && `ZaakActor/any(a: a/Verwijderd eq false and (a/Rol eq 'Indiener' or a/Rol eq 'Medeindiener') and ${idIn("a/Persoon_Id", ids)})`,
         o.query && `contains(tolower(Onderwerp),${lower(o.query)})`,
         o.outcome && `Besluit/any(b: b/Verwijderd eq false and b/Soort eq ${lit(`Stemmen - ${o.outcome}`)})`,
       ),
@@ -164,7 +185,7 @@ function motionRows(o: MotionQuery, party: string | undefined, ids: readonly str
 /** Zaak filter for a vote reference: 2026Z…, 2026D… or a kamerstuk. */
 export function voteFilter(q: string): string {
   if (isZaakNummer(q)) return `Nummer eq ${lit(q.toUpperCase())}`;
-  if (isDocumentNummer(q)) return `Document/any(d: d/Nummer eq ${lit(q.toUpperCase())})`;
+  if (isDocumentNummer(q)) return `Document/any(d: d/Verwijderd eq false and d/Nummer eq ${lit(q.toUpperCase())})`;
   const ks = parseKamerstuk(q);
   if (ks) return `${kamerstukClause(ks)} and Document/any(d: d/Ondernummer eq ${ks.volgnummer} and d/Verwijderd eq false)`;
   throw inputError(`can't parse vote reference "${q}"`, 'Use a zaak number (2026Z26558), document number (2026D61434) or kamerstuk ("37020-XIV nr 87").');
@@ -230,7 +251,7 @@ interface VoteNarrowing {
  */
 function voteNarrowing(o: VoteNarrowing): string {
   return and(
-    o.kind && `Zaak/any(z: z/Soort eq ${lit(o.kind)})`,
+    o.kind && `Zaak/any(z: z/Verwijderd eq false and z/Soort eq ${lit(o.kind)})`,
     o.outcome && `Soort eq ${lit(`Stemmen - ${o.outcome}`)}`,
     o.vote && o.party && `Stemming/any(x: x/Verwijderd eq false and x/FractieNaam eq ${lit(o.party)} and x/Soort eq ${lit(o.vote)})`,
   );
@@ -536,7 +557,7 @@ const success = defineTool({
     const perLid = per === "lid";
     const props = perLid ? "Naam,FractieNaam" : "FractieNaam";
     function base(extra?: string): string {
-      return and(ND, "Rol eq 'Indiener'", `Zaak/Soort eq ${lit(kind)}`, ...dateRange("Zaak/Datum", s, u), extra);
+      return and(ND, "Rol eq 'Indiener'", "Zaak/Verwijderd eq false", `Zaak/Soort eq ${lit(kind)}`, ...dateRange("Zaak/Datum", s, u), extra);
     }
     function uit(x: string): string {
       return `Zaak/Besluit/any(b: b/Verwijderd eq false and b/Soort eq 'Stemmen - ${x}')`;
@@ -556,7 +577,7 @@ const success = defineTool({
       since: s,
       until: u ?? null,
       items: perLid ? items.slice(0, n) : items,
-      noot: "pctAangenomen = aangenomen / (aangenomen + verworpen); telt alleen eerste indiener",
+      noot: "pctAangenomen = aangenomen / (aangenomen + verworpen); telt alleen eerste indiener; uitslag = ooit zo gestemd (met beide uitslagen telt in beide)",
       let_op: joinNotes(afgekapt ? "te veel groepen: niet alle indieners zijn meegeteld; kies een kortere periode" : undefined, fractie),
     };
   }),
@@ -588,7 +609,7 @@ const ranking = defineTool({
     // within votesTtl(until) (up to a day).
     const load = (party: string | undefined) =>
       groupBy<ActorCount>("ZaakActor", perFractie ? "FractieNaam" : "Naam,FractieNaam", {
-        filter: and(ND, `Rol eq ${lit(relation)}`, `Zaak/Soort eq ${lit(kind)}`, ...dateRange("Zaak/Datum", s, u), party && `FractieNaam eq ${lit(party)}`),
+        filter: and(ND, `Rol eq ${lit(relation)}`, "Zaak/Verwijderd eq false", `Zaak/Soort eq ${lit(kind)}`, ...dateRange("Zaak/Datum", s, u), party && `FractieNaam eq ${lit(party)}`),
         orderby: "n desc",
         top: n,
         ttlSeconds: votesTtl(u, t),

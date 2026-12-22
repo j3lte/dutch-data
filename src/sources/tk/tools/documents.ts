@@ -9,14 +9,14 @@ import { actorLabel, finalBesluit, kamerstuk, outcome } from "../analysis.ts";
 import { documentText, fetchXmlText, kamerstukRef, resolveDocument, resourceUrl, type DocText } from "../documents.ts";
 import { NoPdfTextError, type PdfText } from "../../../core/pdf-text.ts";
 import { fileToText } from "../files.ts";
-import type { Document, Kamerstukdossier, Zaak } from "../model.ts";
+import type { Besluit, Document, Kamerstukdossier, Zaak } from "../model.ts";
 import { clean, count, dateRange, isGuid, list, listChunked, lower, ND, PAGE, SOURCE_ID, trim, truncatedNavs, TTL, votesTtl, type ListResult, type Tk, type TkError, type TkFn } from "../odata.ts";
 import { DOC_NR, ZAAK_NR } from "../numbers.ts";
 import { idIn, personIds } from "../persons.ts";
 import { addDays, day, dayAt } from "../../../lib/dates.ts";
 import { and, lit } from "../../../lib/odata.ts";
 import { DOCUMENT_REF, member, ONDERWERP, party, since, top, until } from "../schemas.ts";
-import { ANTWOORD, answerState, GROUP_BY, questionStats, type GroupBy } from "../question-stats.ts";
+import { ANTWOORD, answerState, INTREKKING, GROUP_BY, questionStats, type GroupBy } from "../question-stats.ts";
 import { publicationUrl, sruSearch } from "../sru.ts";
 import { toV4Keys, type RowShape } from "../v4-names.ts";
 import { motieParts } from "../xml.ts";
@@ -72,10 +72,17 @@ const DOCUMENT_SHAPE: RowShape = {
   navs: { DocumentActor: { entity: "DocumentActor" }, Kamerstukdossier: DOSSIER_NAV, Zaak: ZAAK_REF, BijlageDocument: DOCUMENT },
 };
 
+/** A zaak's besluiten with the day of their agendapunt, oldest first; one without a day comes last. */
+function datedBesluiten(rows: readonly Besluit[]): Record<string, unknown>[] {
+  return rows
+    .map(({ Agendapunt, ...b }) => ({ ...b, Datum: day(Agendapunt?.Activiteit?.Datum) }))
+    .sort((a, b) => (a.Datum ?? "9999").localeCompare(b.Datum ?? "9999"));
+}
+
 const caseTool = defineTool({
   name: "tk_case",
   title: "One zaak with everything around it",
-  description: "One zaak by number: soort, status, actors, dossier, documents, besluiten with outcomes, activiteiten. Per-fractie " + "vote: tk_vote.",
+  description: "One zaak by number: soort, status, actors, dossier, documents, dated besluiten with outcomes, activiteiten. Per-fractie " + "vote: tk_vote.",
   parameters: Schema.Struct({ zaak: str("Zaak number (2026Z26558) or GUID", { min: 1 }) }),
   readOnly: true,
   positional: ["zaak"],
@@ -91,14 +98,15 @@ const caseTool = defineTool({
         $expand:
           `ZaakActor($filter=${ND};$select=Naam,FractieNaam,Rol),Kamerstukdossier($filter=${ND};$select=Nummer,Toevoeging,Titel),` +
           `Document($filter=${ND};$orderby=Datum;$select=Nummer,Soort,Onderwerp,Datum,Ondernummer),` +
-          `Besluit($filter=${ND};$select=Soort,BesluitTekst,Tekst),` +
+          `Besluit($filter=${ND};$select=Soort,BesluitTekst,Tekst;$expand=Agendapunt($select=Id;$expand=Activiteit($select=Datum))),` +
           `Activiteit($filter=${ND};$orderby=Datum;$select=Nummer,Soort,Onderwerp,Datum,Status),` +
           `GerelateerdNaar($filter=${ND};$select=Nummer,Soort,Onderwerp),VervangenDoor($filter=${ND};$select=Nummer,Soort,Onderwerp)`,
       },
       1,
     );
     if (!rows[0]) return yield* inputError(`zaak ${zaak} not found`, "Find zaak numbers with tk_search or tk_motions.");
-    return { ...(toV4Keys(clean(rows[0]), CASE_SHAPE) as Record<string, unknown>), ...nestedNote(rows) };
+    const zaakRow = { ...rows[0], ...(rows[0].Besluit ? { Besluit: datedBesluiten(rows[0].Besluit as Besluit[]) } : {}) };
+    return { ...(toV4Keys(clean(zaakRow), CASE_SHAPE) as Record<string, unknown>), ...nestedNote(rows) };
   }),
 });
 
@@ -346,15 +354,25 @@ interface QuestionFilter {
   until?: string;
 }
 
+/**
+ * One lambda for the indiener's person and fractie: with a lambda each, their `Verwijderd` clauses push a query with
+ * every filter over the server's 100-node $filter limit.
+ */
+function indienerClause(party: string | undefined, ids: readonly string[] | undefined): string | undefined {
+  if (!party && !ids) return undefined;
+  const who = and(ids && idIn("a/Persoon_Id", ids), party && `a/FractieNaam eq ${lit(party)}`);
+  return `ZaakActor/any(a: a/Verwijderd eq false and a/Rol eq 'Indiener' and ${who})`;
+}
+
 function questionClauses(o: QuestionFilter, ids: readonly string[] | undefined): (string | undefined | false)[] {
   const ANTW = `startswith(d/Soort,'${ANTWOORD}')`;
   return [
     ...dateRange("Datum", o.since, o.until),
-    o.open && `not Document/any(d: d/Verwijderd eq false and ${ANTW})`,
-    ids && `ZaakActor/any(a: a/Rol eq 'Indiener' and ${idIn("a/Persoon_Id", ids)})`,
-    o.party && `ZaakActor/any(a: a/Rol eq 'Indiener' and a/FractieNaam eq ${lit(o.party)})`,
+    // withdrawn questions are not open either: no answer will come
+    o.open && `not Document/any(d: d/Verwijderd eq false and (${ANTW} or d/Soort eq ${lit(INTREKKING)}))`,
+    indienerClause(o.party, ids),
     o.addressedTo &&
-      `ZaakActor/any(a: a/Rol eq 'Gericht aan' and (contains(tolower(a/Naam),${lower(o.addressedTo)}) or contains(tolower(a/Functie),${lower(o.addressedTo)})))`,
+      `ZaakActor/any(a: a/Verwijderd eq false and a/Rol eq 'Gericht aan' and (contains(tolower(a/Naam),${lower(o.addressedTo)}) or contains(tolower(a/Functie),${lower(o.addressedTo)})))`,
   ];
 }
 
@@ -437,7 +455,7 @@ const questions = defineTool({
   name: "tk_questions",
   title: "Schriftelijke vragen and answers",
   description:
-    "Schriftelijke vragen newest first, with gericht aan, beantwoord (date or false) and dagenOpen. groupBy: answer times per group " +
+    "Schriftelijke vragen newest first, with gericht aan, beantwoord (date, false or 'ingetrokken') and dagenOpen. groupBy: answer times per group " +
     "(default: last year). Who asks most: tk_ranking.",
   parameters: Schema.Struct({
     open: optBool("Only unanswered questions"),
@@ -480,7 +498,8 @@ const questions = defineTool({
 });
 
 function questionRow(z: Zaak, now: number): Record<string, unknown> {
-  const { antwoord, uitstel } = answerState(z.Document ?? []);
+  const { antwoord, uitstel, ingetrokken } = answerState(z.Document ?? []);
+  const unanswered = ingetrokken ? "ingetrokken" : false;
   const indiener: string[] = [];
   const aan: string[] = [];
   for (const a of z.ZaakActor ?? []) {
@@ -493,9 +512,9 @@ function questionRow(z: Zaak, now: number): Record<string, unknown> {
     onderwerp: trim(z.Onderwerp),
     indiener: indiener.join(", "),
     gerichtAan: aan.join(", "),
-    beantwoord: antwoord === undefined ? false : (antwoord ?? true),
+    beantwoord: antwoord === undefined ? unanswered : (antwoord ?? true),
     uitstelMededeling: uitstel,
-    dagenOpen: antwoord === undefined && z.Datum ? Math.floor((now - Date.parse(z.Datum)) / 864e5) : null,
+    dagenOpen: unanswered === false && antwoord === undefined && z.Datum ? Math.floor((now - Date.parse(z.Datum)) / 864e5) : null,
   };
 }
 
