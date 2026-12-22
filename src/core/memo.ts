@@ -1,17 +1,18 @@
 /**
- * Memo: a value kept in memory per key for a short time, shared by every call of this process. For parsed data that
- * is expensive to rebuild on each call although `Cache` still holds it (the CBS catalog: ~6 000 entries, 2 MB of
- * JSON, resolved by nearly every cbs call). The value is shared, not copied: callers must not mutate it.
+ * Memo: a value kept in memory per key for a short time, shared by every call of this process. For parsed data that is
+ * expensive to rebuild on each call although `Cache` still holds it (the CBS catalog: ~6 000 entries, 2 MB of JSON,
+ * resolved by nearly every cbs call). The value is shared, not copied: callers must not mutate it.
  *
  * Only successes are kept; a failure is not, so the next call loads again. A value that came with a stale note (a
- * `Cache` fallback inside the load) is kept with its notes, which every hit gets too, but for `STALE_MS` at most:
- * long enough that a source that is down is not asked again on every call, short enough to notice it is back. Calls that miss at once share one load (a flight, as in `Cache`):
- * it runs detached, under the latest deadline of its waiters and with its own stale notes, so a caller that is
- * interrupted does not cancel it for the others; when the last caller waiting for it is gone, it is interrupted.
- * A caller with less time than the flight stops waiting before its deadline and runs `load` itself: with no time left
- * for upstream, that answers from what `Cache` has stored, or fails with the load's own deadline error. Not under a
- * key without a time limit: such a load may only run once at a time.
- * Time comes from `Clock`; every layer starts empty.
+ * `Cache` fallback inside the load) is kept with its notes, which every hit gets too, but for `STALE_MS` at most: long
+ * enough that a source that is down is not asked again on every call, short enough to notice it is back.
+ *
+ * Calls that miss at once share one load (a flight, as in `Cache`): it runs detached, under the latest deadline of its
+ * waiters and with its own stale notes, so a caller that is interrupted does not cancel it for the others; when the
+ * last caller waiting for it is gone, it is interrupted. A caller with less time than the flight stops waiting before
+ * its deadline and runs `load` itself: with no time left for upstream, that answers from what `Cache` has stored, or
+ * fails with the load's own deadline error. Not under a key without a time limit: such a load may only run once at a
+ * time. Time comes from `Clock`; every layer starts empty.
  *
  * Keys can come from a caller (an area name) or change over time (a data generation), so storing a value drops the
  * expired ones and keeps at most `MAX_EXPIRING` with a time limit, the oldest going first. An entry without a limit

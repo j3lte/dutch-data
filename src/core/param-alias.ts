@@ -116,7 +116,8 @@ function listScalar(schema: Json): "string" | "number" | undefined {
 /**
  * `value` as the string a string-only property wants: a whole number as its digits (never a fraction, a boolean, or a
  * number too large to be exact; nothing is padded or rounded), a list of strings joined for a comma list, its empty
- * items dropped (not joined when an item holds a comma itself, which would split it). Anything else comes back as it is.
+ * items dropped (not joined when an item holds a comma itself, which would split it). Anything else comes back as it
+ * is.
  */
 function asString(schema: Json, value: unknown, commaList: boolean): unknown {
   const types = typesOf(schema);
@@ -189,8 +190,9 @@ function reshape(out: Json, properties: Json, commaLists: ReadonlySet<string>): 
 
 /**
  * A copy of `input` with known aliases renamed to the tool's parameter, a whole number or a list made the string a
- * string parameter wants ({@link asString}), and a single string or number wrapped for a list parameter. A key stays as it is when it is ambiguous, its value does not fit, or the canonical parameter is
- * also present with another value: strict decoding then refuses it and {@link paramHints} says why. Never mutates.
+ * string parameter wants ({@link asString}), and a single string or number wrapped for a list parameter. A key stays as
+ * it is when it is ambiguous, its value does not fit, or the canonical parameter is also present with another value:
+ * strict decoding then refuses it and {@link paramHints} says why. Never mutates.
  */
 export function normalizeArgs(jsonSchema: unknown, input: unknown, commaLists: ReadonlySet<string> = new Set()): unknown {
   const properties = propertiesOf(jsonSchema);
