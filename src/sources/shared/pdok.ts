@@ -58,8 +58,13 @@ export interface Loc {
   gemeente?: string;
   wijk?: string;
   buurt?: string;
-  /** A fuzzy fallback matched (not the exact street + number). */
+  /** A fuzzy fallback matched (not the exact street + number), or the name lacks words of the query. */
   benadering?: boolean;
+}
+
+/** What an answer to a `bij` or near question says about the place it used. */
+export function placeUsed(l: Loc): { naam: string; benadering?: true } {
+  return { naam: l.naam, ...(l.benadering ? { benadering: true as const } : {}) };
 }
 
 interface LocDoc {
@@ -198,6 +203,10 @@ export function reversePage<D = PdokDoc>(c: PdokCaller, point: ReversePoint, typ
 /** toLoc as a step (a doc without a coordinate is an input error). */
 function fromLoc(d: LocDoc, approx = false): Pdok<Loc> {
   return fromPure(() => toLoc(d, approx));
+}
+
+function flagged(l: Loc, approx: boolean): Loc {
+  return approx ? { ...l, benadering: true } : l;
 }
 
 /** postcode → an address in it (postcode docs carry no wijk/buurt codes). */
@@ -392,6 +401,25 @@ function wordsOf(s: string): string[] {
     .filter(Boolean);
 }
 
+const POSTCODE_IN_TEXT = /\b\d{4}\s?[a-z]{2}\b/gi;
+const APOSTROPHES = /'/g;
+
+/** The words of a query or name for `unnamed`: aliases applied per comma part ("Den Haag"), no postcodes or apostrophes. */
+function placeWords(s: string): string[] {
+  return s
+    .replace(POSTCODE_IN_TEXT, " ")
+    .split(",")
+    .flatMap((part) => wordsOf(placeAlias(part) ?? part))
+    .map((w) => w.replace(APOSTROPHES, ""));
+}
+
+/** True when the name lacks a word of the query: PDOK answered with something else (a town for an unknown street). */
+function unnamed(name: string, query: string): boolean {
+  const words = placeWords(query);
+  const own = wordsOf(name).map((w) => w.replace(APOSTROPHES, ""));
+  return words.some((w) => !own.some((x) => x.startsWith(w)));
+}
+
 /** The input words that start no word of the name ("den" starts no word of "De Wolden"). */
 function missing(name: string, words: readonly string[]): string[] {
   const n = wordsOf(name);
@@ -438,9 +466,9 @@ const placeOrStreet = Effect.fn("shared.pdok.placeOrStreet")(function* (c: PdokC
   if (!best) return undefined;
   if (best.rest.length && next) {
     const st = yield* ask(c, next.p);
-    if (st && missing(streetPart(st), best.rest).length === 0) return yield* fromLoc(st, next.approx);
+    if (st && missing(streetPart(st), best.rest).length === 0) return yield* fromLoc(st);
   }
-  return yield* fromLoc(best.doc, a.approx);
+  return yield* fromLoc(best.doc);
 });
 
 /** The queries to try for an input, best first: a CBS code, a postcode, else an address or place. */
@@ -463,14 +491,16 @@ export const locate = Effect.fn("shared.pdok.locate")(function* (c: PdokCaller, 
   if (lacksLetters(s)) return yield* noLetters(input);
   // fallbacks depend on the previous answer: sequential
   const attempts = attemptsFor(s);
+  // a place or street query is judged by its words; an address query by which attempt answered
+  const byName = attempts.some((a) => a.place);
   for (const [i, a] of attempts.entries()) {
     if (a.place) {
       const l = yield* placeOrStreet(c, a, attempts[i + 1]);
-      if (l) return l;
+      if (l) return flagged(l, unnamed(l.naam, s));
       continue;
     }
     const d = yield* ask(c, a.p);
-    if (d) return yield* fromLoc(d, a.approx);
+    if (d) return yield* fromLoc(d, byName ? unnamed(d.weergavenaam, s) : a.approx);
   }
   return yield* inputError(`location not found: ${input}`, "Try 'Straat 12, Plaats', a postcode with huisnummer ('3511AB 99') or a gemeente/wijk/buurt code.");
 });

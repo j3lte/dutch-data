@@ -178,7 +178,26 @@ describe("locate: places and streets (#23)", () => {
 
   test.each(["Coolsingel, Rotterdam", "Coolsingel Rotterdam"])("a street without a number is the street, not the gemeente: %s", async (input) => {
     const l = await runTest(locate(CALLER, input), { route });
-    expect(l).toMatchObject({ naam: "Coolsingel, Rotterdam", type: "weg", lat: 51.92, lon: 4.479, benadering: true });
+    expect(l).toMatchObject({ naam: "Coolsingel, Rotterdam", type: "weg", lat: 51.92, lon: 4.479 });
+    expect(l.benadering).toBeUndefined();
+  });
+
+  test("an unknown street that resolves to its town is flagged", async () => {
+    const l = await runTest(locate(CALLER, "Nergensweg Rotterdam"), { route: (u) => (/type:\(gemeente/.test(u.searchParams.get("fq") ?? "") ? docs(GEMEENTE, WOONPLAATS) : docs()) });
+    expect(l).toMatchObject({ type: "woonplaats", benadering: true });
+  });
+
+  test.each<[string, string]>([
+    ["rotterdam", "Rotterdam, Rotterdam, Zuid-Holland"],
+    ["Sudwest Fryslan", "Súdwest-Fryslân, Súdwest-Fryslân, Fryslân"],
+    ["Den Haag", "'s-Gravenhage, 's-Gravenhage, Zuid-Holland"],
+    ["s Gravenhage", "'s-Gravenhage, 's-Gravenhage, Zuid-Holland"],
+    ["Kalverstr. Amsterdam", "Kalverstraat, Amsterdam"],
+    ["St. Michielsgestel", "Sint-Michielsgestel, Sint-Michielsgestel, Noord-Brabant"],
+    ["3511 AB Utrecht", "Utrecht, Utrecht, Utrecht"],
+  ])("another spelling of the name is not flagged: %s", async (input, weergavenaam) => {
+    const l = await runTest(locate(CALLER, input), { route: () => docs({ type: "woonplaats", weergavenaam, centroide_ll: "POINT(5 52)" }) });
+    expect(l.benadering).toBeUndefined();
   });
 
   test("a town is its woonplaats point, not the gemeente centroid (the port, for Rotterdam)", async () => {
