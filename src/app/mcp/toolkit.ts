@@ -36,9 +36,9 @@ type Content = Array<{ type: "text"; text: string }>;
  */
 const SOURCE_PHRASE: Record<string, string> = {
   cbs: "CBS StatLine: official statistics (population, economy, income, housing, neighbourhoods).",
-  politie: "Politie: registered crime and nuisance per area, wanted/missing persons, news.",
+  politie: "Politie: registered crime and nuisance per area, wanted/missing persons, police news.",
   tk: "Tweede Kamer: MPs, parties, votes, motions, documents, debates.",
-  rechtspraak: "Rechtspraak: court rulings (ECLI), judges.",
+  rechtspraak: "Rechtspraak: court rulings (ECLI) and judges.",
   wetten: "wetten.overheid.nl: law text in force, per artikel and date.",
   rws: "Rijkswaterstaat: water levels, registered road accidents (BRON, not CBS), roads, bridges, locks.",
   ndw: "NDW: traffic jams, roadworks and matrix signs now.",
@@ -56,7 +56,8 @@ const SOURCE_PHRASE: Record<string, string> = {
   rivm: "RIVM: health, vaccination, deaths, care costs.",
   kiesraad: "Kiesraad: election results.",
   rce: "RCE: rijksmonumenten.",
-  overheid: "data.overheid.nl: other datasets and APIs.",
+  roo: "ROO: government organisations, their codes, addresses, mergers.",
+  overheid: "data.overheid.nl: other government datasets and APIs.",
 };
 
 const META_ID = "dutch-data";
@@ -67,7 +68,8 @@ const MAP_LINE = `- Boundary maps (GeoJSON/TopoJSON URL) of gemeenten, provincie
 
 /**
  * How to read a result, so a model neither retries a real empty answer nor trusts a failed one. Claude Code cuts
- * instructions at 4,096 characters (2,048 before v2.1.296): a test keeps the whole text under 2,048.
+ * instructions at 4,096 characters (2,048 before v2.1.296), so the rules come before the source lines: an old client
+ * loses only the last of those. A test keeps the rules and the first ten lines under 2,048, the whole under 3,000.
  */
 const READING =
   " A result with isError true is a failure: its message says what went wrong and, for bad input, the fix. " +
@@ -86,11 +88,11 @@ export function instructions(config: Config, list: readonly Source[] = sources):
   const raw = enabledTools(config, list)
     .filter((t) => t.raw)
     .map((t) => t.name);
-  let text =
-    `Dutch public data:\n${lines.join("\n")}\nNever answer figures, law text, rulings or votes from memory: query ` +
+  let rules =
+    "Dutch public data.\nNever answer figures, law text, rulings or votes from memory: query " +
     "and cite the table id, ECLI, artikel or document id the tools return. Results are TOON unless set to JSON; long texts under a `--- path ---` header.";
-  if (raw.length) text += ` The raw passthroughs (${raw.join(", ")}) are only for what the specific tools don't cover.`;
-  return text + READING;
+  if (raw.length) rules += ` The raw passthroughs (${raw.join(", ")}) are only for what the specific tools don't cover.`;
+  return `${rules}${READING}\nSources:\n${lines.join("\n")}`;
 }
 
 /**

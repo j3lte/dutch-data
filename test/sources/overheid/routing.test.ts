@@ -65,6 +65,12 @@ describe("routing", () => {
     ["slagingspercentage examens per school", "duo"],
     ["is dit pand een rijksmonument", "rce"],
     ["lijst van monumenten in een gemeente", "rce"],
+    ["welke gemeenten krijgen een herindeling", "roo"],
+    ["is dit een zelfstandig bestuursorgaan", "roo"],
+    ["wat is het OIN van een waterschap", "roo"],
+    ["adres van het ministerie van defensie", "roo"],
+    ["adres ministerie van Financiën", "roo"],
+    ["fusie van gemeenten", "roo"],
     ["gemeenteblad parkeerverordening", "officiele-publicaties"],
     ["woo-besluiten over stikstof", "open-overheid"], // hyphenated word split
     ["aanbestedingen van de gemeente Utrecht", "tenderned"],
@@ -108,7 +114,7 @@ describe("routing", () => {
       const text = JSON.stringify(b);
       expect(text).not.toContain("bun ");
       expect(text).not.toContain(".ts ");
-      if (b.skill) expect(b.skill.tools).toMatch(/^(cbs|politie|tk|rechtspraak|rdw|pdok|lucht|knmi|tenderned|bekendmakingen|raad|algoritmes|rijksfin|woo|duo|rivm|kiesraad|rce|wetten|rws|ndw)_\*$/);
+      if (b.skill) expect(b.skill.tools).toMatch(/^(cbs|politie|tk|rechtspraak|rdw|pdok|lucht|knmi|tenderned|bekendmakingen|raad|algoritmes|rijksfin|woo|duo|rivm|kiesraad|rce|roo|wetten|rws|ndw)_\*$/);
     }
   });
   test("every data source with its own tools is named by a registry source", () => {

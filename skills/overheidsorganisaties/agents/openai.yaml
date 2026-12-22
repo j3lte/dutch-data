@@ -1,0 +1,4 @@
+# Codex skill metadata (picker name and description). Model-invoked: no policy block.
+interface:
+  display_name: "Dutch government organisations"
+  short_description: "Address, codes and status of government bodies, and their mergers (ROO)"

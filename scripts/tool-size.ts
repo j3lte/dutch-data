@@ -73,6 +73,8 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   kiesraad: 5_500, // 5 041
   // 2026-12-22: rce_monument, rce_search and rce_count; search and count share nine filters
   rce: 3_700, // 3 534
+  // 2026-12-22: roo_organisation, roo_search and roo_changes
+  roo: 3_700, // 3 662
 };
 
 export interface ToolSize {

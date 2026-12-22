@@ -39,7 +39,7 @@ export interface Summary {
 }
 
 const ROUTER = "dutch-data";
-export const FAMILIES = ["cbs", "politie", "tk", "rechtspraak", "wetten", "rws", "ndw", "rdw", "pdok", "lucht", "knmi", "tenderned", "bekendmakingen", "raad", "algoritmes", "rijksfin", "woo", "duo", "rivm", "kiesraad", "rce", "overheid", "dutch-data"] as const;
+export const FAMILIES = ["cbs", "politie", "tk", "rechtspraak", "wetten", "rws", "ndw", "rdw", "pdok", "lucht", "knmi", "tenderned", "bekendmakingen", "raad", "algoritmes", "rijksfin", "woo", "duo", "rivm", "kiesraad", "rce", "roo", "overheid", "dutch-data"] as const;
 const TOTAL = "totaal";
 export const NO_EXPECTED = "(geen)";
 

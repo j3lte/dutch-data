@@ -1,0 +1,98 @@
+[
+  {
+    "id": "org-raak-01",
+    "vraag": "Wat is het bezoekadres en algemene telefoonnummer van de gemeente Tilburg?",
+    "verwacht": "overheidsorganisaties",
+    "soort": "raak"
+  },
+  {
+    "id": "org-raak-02",
+    "vraag": "Bestaat de gemeente Weesp eigenlijk nog?",
+    "verwacht": "overheidsorganisaties",
+    "soort": "raak"
+  },
+  {
+    "id": "org-raak-03",
+    "vraag": "Welke gemeenten worden in 2027 samengevoegd?",
+    "verwacht": "overheidsorganisaties",
+    "soort": "raak"
+  },
+  {
+    "id": "org-raak-04",
+    "vraag": "Ik heb het KvK-nummer van Waterschap Vallei en Veluwe nodig voor een factuur. Wat is dat?",
+    "verwacht": "overheidsorganisaties",
+    "soort": "raak"
+  },
+  {
+    "id": "org-raak-05",
+    "vraag": "Bij welke overheidsorganisatie hoort OIN 00000001001589623000?",
+    "verwacht": "overheidsorganisaties",
+    "soort": "raak"
+  },
+  {
+    "id": "org-raak-06",
+    "vraag": "Aan welke overheidsinstantie behoort de website nza.nl?",
+    "verwacht": "overheidsorganisaties",
+    "soort": "raak"
+  },
+  {
+    "id": "org-raak-07",
+    "vraag": "Waar kan ik bij de provincie Utrecht terecht met een Woo-verzoek?",
+    "verwacht": "overheidsorganisaties",
+    "soort": "raak"
+  },
+  {
+    "id": "org-raak-08",
+    "vraag": "Uit welke gemeenten is Voorne aan Zee ontstaan, en sinds wanneer?",
+    "verwacht": "overheidsorganisaties",
+    "soort": "raak"
+  },
+  {
+    "id": "org-raak-09",
+    "vraag": "Can you list all Dutch water authorities with their official websites?",
+    "verwacht": "overheidsorganisaties",
+    "soort": "raak"
+  },
+  {
+    "id": "org-raak-10",
+    "vraag": "Welke waterschappen zijn de afgelopen vijftien jaar gefuseerd of opgeheven?",
+    "verwacht": "overheidsorganisaties",
+    "soort": "raak"
+  },
+  {
+    "id": "org-bijna-01",
+    "vraag": "Wat is het bevolkingsaantal van elke gemeente in de provincie Drenthe?",
+    "verwacht": "cbs-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "org-bijna-02",
+    "vraag": "Welke Kamerleden zitten er op dit moment namens het CDA?",
+    "verwacht": "tweede-kamer",
+    "soort": "bijna"
+  },
+  {
+    "id": "org-bijna-03",
+    "vraag": "Heeft het UWV risicomodellen geregistreerd die uitkeringsaanvragen beoordelen?",
+    "verwacht": "algoritmeregister",
+    "soort": "bijna"
+  },
+  {
+    "id": "org-bijna-04",
+    "vraag": "Wat heeft Waterschap Rivierenland dit jaar aanbesteed?",
+    "verwacht": "tenderned",
+    "soort": "bijna"
+  },
+  {
+    "id": "org-bijna-05",
+    "vraag": "Op welk adres zit het Stedelijk Gymnasium in Leeuwarden en hoeveel leerlingen heeft het?",
+    "verwacht": "duo",
+    "soort": "bijna"
+  },
+  {
+    "id": "org-bijna-06",
+    "vraag": "Waar is het dichtstbijzijnde politiebureau in Amersfoort en wanneer kan ik er terecht?",
+    "verwacht": "politie-data",
+    "soort": "bijna"
+  }
+]

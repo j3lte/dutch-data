@@ -128,6 +128,16 @@ export const BRONNEN: readonly Bron[] = [
     skill: { naam: "rijksmonumenten", tools: "rce_*", voorbeelden: ["is een adres of nummer een rijksmonument (bv. Dam 9 Amsterdam)", "rijksmonumenten zoeken op plaats, functie, architect of rond een adres", "rijksmonumenten tellen per gemeente, provincie of functie"] },
   },
   {
+    id: "roo",
+    naam: "Register van Overheidsorganisaties",
+    beheerder: "Logius",
+    wat: "Overheidsorganisaties (gemeenten, provincies, waterschappen, ministeries, zbo's, samenwerkingsorganisaties): adres, contact, KvK, OIN, RSIN, webdomeinen, of ze nog bestaan, herindelingen en andere wijzigingen. Geen personen.",
+    trefwoorden: ["overheidsorganisatie", "overheidsorganisaties", "organisatieregister", "bestuursorgaan", "zelfstandig bestuursorgaan", "zbo", "herindeling", "herindelingen", "gemeentefusie", "gemeentefusies", "fusie van gemeenten", "gemeenten fuseren", "adres van het ministerie", "adres ministerie", "adres van de provincie", "adres provincie", "adres van het waterschap", "adres waterschap", "bezoekadres", "postadres", "oin", "roo"],
+    api: { type: "REST (JSON)", basis: "https://api-organisaties.overheid.nl/v1", docs: "https://api-organisaties.overheid.nl/v1/openapi.json", sleutel: "geen" },
+    geverifieerd: "live",
+    skill: { naam: "overheidsorganisaties", tools: "roo_*", voorbeelden: ["adres, telefoon, KvK of OIN van een gemeente, waterschap, ministerie of zbo", "bestaat een gemeente nog en wat is ermee gebeurd (herindelingen, ook aangekondigde)", "welke organisaties van een soort er zijn"] },
+  },
+  {
     id: "bag-brk",
     naam: "BAG en kadastrale percelen (Kadaster via PDOK)",
     beheerder: "Kadaster / PDOK",

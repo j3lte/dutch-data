@@ -1,6 +1,6 @@
 ---
 name: dutch-data
-description: Entry point for Dutch public data — routes to the source. Use when the user asks about the Netherlands with a factual/data angle (statistics, population, municipalities, neighbourhoods, crime, police, parliament, votes, motions, laws in progress and in force, court rulings, water levels, traffic jams, roadworks and matrix signs now, kenteken, APK, addresses, buildings, percelen, air quality, KNMI weather history, aanbestedingen, bekendmakingen (Gemeenteblad, vergunningen), council documents, rijksbegroting, subsidies, algorithms, Woo documents, schools (DUO), health, elections, monuments, datasets/APIs, "volgens CBS", "hoeveel …in Nederland", "welke partij stemde …", "uitspraak van de rechtbank …", "is er open data over …"), even if no source is named. Then load its skill (cbs-data, politie-data, tweede-kamer, rechtspraak, wetten, rws, ndw, rdw, pdok, luchtmeetnet, knmi, tenderned, bekendmakingen, raadsinformatie, algoritmeregister, rijksfinancien, woo, duo, rivm, kiesraad, rijksmonumenten, overheid-data).
+description: Entry point for Dutch public data — routes a question to the right source. Use whenever the user asks about the Netherlands with a factual/data angle (statistics, population, municipalities, neighbourhoods, crime, police, parliament, votes, motions, laws in progress and in force, court rulings, water levels, traffic jams, roadworks and matrix signs now, kenteken, APK, addresses, buildings, percelen, air quality, KNMI weather history, aanbestedingen, bekendmakingen (Gemeenteblad, vergunningen), council documents, rijksbegroting, subsidies, algorithms, Woo documents, schools (DUO), health, elections, monuments, government organisations, datasets/APIs, "volgens CBS", "hoeveel …in Nederland", "welke partij stemde …", "uitspraak van de rechtbank …", "is er open data over …"), even when no source is named. Then load the source skill its routing table names.
 ---
 
 # Dutch public data
@@ -62,7 +62,8 @@ Connect the server:
 | Health per gemeente, wijk or buurt (health, loneliness, smoking, weight, noise, money worries), vaccination uptake, causes of death, life expectancy, care costs | `rivm` | `rivm_health`, `rivm_vaccination`, `rivm_mortality`, `rivm_care_costs` |
 | Elections and referendums since 1918: results per gemeente, provincie or waterschap, turnout, seats, candidate votes, a party over the years or per gemeente, votes per polling station | `kiesraad` | `kiesraad_results`, `kiesraad_trend`, `kiesraad_municipalities`, `kiesraad_polling_stations`, `kiesraad_elections` |
 | National monuments (rijksmonumenten): is an address or number protected, its architect and history; monuments by place, function, architect or near a point; counts. No gemeentelijke monuments or museums | `rijksmonumenten` | `rce_monument`, `rce_search`, `rce_count` |
-| Anything else from government: which dataset or API answers a need (maps/BGT/BRT and other PDOK datasets, fiscale regelingen and zbo's, other RDW datasets, KNMI forecasts and radar (key needed), bulk TenderNed dataset files, local regulations (CVDR), local datasets); querying Socrata/ArcGIS/OGC API/WFS/CSV datasets | `overheid-data` | `overheid_route` |
+| Government bodies themselves: address, phone, website, KvK/OIN, whether a gemeente, waterschap, ministerie or zbo still exists, lists of them, mergers (herindeling), splits and renames. No people | `overheidsorganisaties` | `roo_organisation`, `roo_search`, `roo_changes` |
+| Anything else from government: which dataset or API answers a need (maps/BGT/BRT and other PDOK datasets, fiscale regelingen and zbo finances, other RDW datasets, KNMI forecasts and radar (key needed), bulk TenderNed dataset files, local regulations (CVDR), local datasets); querying Socrata/ArcGIS/OGC API/WFS/CSV datasets | `overheid-data` | `overheid_route` |
 
 Overlaps:
 - Address to area: exact containing gemeente, wijk, buurt, waterschap and perceel of a point or address → `pdok_locate`;
@@ -80,6 +81,7 @@ Overlaps:
 - Health: local figures, vaccination, causes of death and care costs → `rivm`; national health surveys, hospital care and population → `cbs-data`; measured air quality → `luchtmeetnet`; police nuisance reports → `politie-data`.
 - Elections: results at the polls → `kiesraad`; seats in the Tweede Kamer today → `tk_parties`; votes in parliament → `tweede-kamer`; votes in a council → `raadsinformatie`; no opinion polls in any source.
 - Monuments: protected status, architect or history of a building → `rijksmonumenten`; bouwjaar and size of an ordinary building → `pdok`; permits for work on a monument → `bekendmakingen`.
+- Government bodies: one body's address, codes, existence and mergers → `overheidsorganisaties`; gemeenten per provincie or region with figures → `cbs-data`; what a body published → `bekendmakingen` or `woo`.
 - Court case *counts* are CBS statistics (`cbs-data`); individual rulings are `rechtspraak`.
 - Per-inhabitant rates: `politie-data` adds CBS population itself, `cbs_query` with perInhabitant true for a CBS count table (bijstand, bedrijfsvestigingen, …); for other sources divide by `cbs_population`.
 - Totals per veiligheidsregio, GGD-regio, arbeidsmarktregio or COROP from a gemeente table: `cbs_query` with aggregateTo (counts only).
@@ -116,4 +118,5 @@ Without the tools, each source skill ends with ready-to-run requests. The public
 | RIVM (StatLine) | `https://dataderden.cbs.nl/ODataApi/OData/` (keyless, CC BY 4.0; tables `50…NED`) | `rivm` |
 | Kiesraad | `https://www.verkiezingsuitslagen.nl` (CSV per election, CC0; station files on data.overheid.nl) | `kiesraad` |
 | Rijksmonumenten (RCE) | `https://api.linkeddata.cultureelerfgoed.nl/datasets/rce/cho/services/cho/sparql` (keyless SPARQL, CC BY 4.0) | `rijksmonumenten` |
+| Register van Overheidsorganisaties | `https://api-organisaties.overheid.nl/v1/` (keyless JSON, CC0) | `overheidsorganisaties` |
 | data.overheid.nl | `https://data.overheid.nl/data/api/3/action/` (CKAN) | `overheid-data` |
