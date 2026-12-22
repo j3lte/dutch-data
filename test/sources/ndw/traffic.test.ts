@@ -316,3 +316,51 @@ describe("ndw_traffic_now: an accident with a jam in one situation", () => {
     expect(r.situaties).toMatchObject([{ id: "X", soort: "file", wat: ["stationaryTraffic", "Accident"] }]);
   });
 });
+
+describe("ndw_traffic_now: soort file without a jam", () => {
+  const STILL = "<sit:abnormalTrafficType>stationaryTraffic</sit:abnormalTrafficType>";
+  function at(code: number): string {
+    return `<loc:alertCMethod4PrimaryPointLocation><loc:alertCLocation><loc:specificLocation>${code}</loc:specificLocation></loc:alertCLocation></loc:alertCMethod4PrimaryPointLocation>`;
+  }
+  /** Roadworks with a bare traffic record at an AlertC point. */
+  function works(id: string, code: number): string {
+    return `<sit:situation id="${id}"><sit:situationRecord xsi:type="sit:MaintenanceWorks" id="${id}a">${at(code)}</sit:situationRecord><sit:situationRecord xsi:type="sit:AbnormalTraffic" id="${id}b">${STILL}</sit:situationRecord></sit:situation>`;
+  }
+  const XML = `<mc:payload>${works("A", 9398)}${works("B", 9398)}${works("C", 7000)}</mc:payload>`;
+  const route: Route = (u, c) => (u.pathname.endsWith("actueel_beeld.xml.gz") ? new Response(gzipSync(XML)) : routes(u, c));
+  async function files(input: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return await runDriven(callE("ndw_traffic_now", { soort: "file", ...input }), { route });
+  }
+  function note(n: string): string[] {
+    return [`No jams reported here now. ${n} slow or stationary traffic without a delay or queue length (soort alles).`];
+  }
+
+  test("a let says what else reports slow traffic, over the same road", async () => {
+    const r = await files({ wegnummer: "A50" });
+    expect(r.aantal).toBe(0);
+    expect(r.let).toEqual(note("2 roadworks or accidents here report"));
+    expect((await files({ wegnummer: "A1" })).let).toEqual(note("1 roadworks or accident here reports"));
+  });
+
+  test("also with groepeerOp", async () => {
+    expect((await files({ groepeerOp: "weg" })).let).toEqual(note("3 roadworks or accidents here report"));
+  });
+
+  test("none of those either: just that there is no jam", async () => {
+    expect((await files({ wegnummer: "A99" })).let).toEqual(["No jams reported here now."]);
+  });
+
+  test("another soort with 0 rows gets no such note", async () => {
+    expect(await runDriven(callE("ndw_traffic_now", { soort: "ongeval" }), { route })).not.toHaveProperty("let");
+  });
+});
+
+describe("ndw_traffic_now totalen: accidents listed as file", () => {
+  const XML = `<mc:payload><sit:situation id="X"><sit:situationRecord xsi:type="sit:Accident" id="a"></sit:situationRecord><sit:situationRecord xsi:type="sit:AbnormalTraffic" id="b"><sit:queueLength>2000</sit:queueLength></sit:situationRecord></sit:situation><sit:situation id="Y"><sit:situationRecord xsi:type="sit:Accident" id="c"></sit:situationRecord></sit:situation></mc:payload>`;
+  const route: Route = (u, c) => (u.pathname.endsWith("actueel_beeld.xml.gz") ? new Response(gzipSync(XML)) : routes(u, c));
+
+  test("ongevalMetFile counts the accidents that perSoort has under file", async () => {
+    const r: Record<string, unknown> = await runDriven(callE("ndw_traffic_now"), { route });
+    expect(r.totalen).toMatchObject({ perSoort: { file: 1, ongeval: 1 }, ongevalMetFile: 1 });
+  });
+});

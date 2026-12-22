@@ -48,6 +48,8 @@ export interface TrafficRow {
   _onbekend: boolean;
   /** has an Accident record, also when the soort is file */
   _ongeval: boolean;
+  /** has an AbnormalTraffic record: slow or stationary traffic, also when the soort is not file */
+  _traag: boolean;
 }
 
 interface Snapshot {
@@ -122,6 +124,7 @@ function toRow(s: Situation, vild: Map<number, VildPoint>): TrafficRow {
     _start: isoMs(s.start) ?? 0,
     _onbekend: s.alertc.primair !== null && p === undefined,
     _ongeval: accident,
+    _traag: s.types.includes("AbnormalTraffic"),
   };
 }
 
@@ -224,13 +227,21 @@ const near = Effect.fn("ndw.near")(function* (rows: TrafficRow[], bij: string | 
   return { rows: nearest(rows, at, NEAR_KM, (r) => r, (r, afstandKm): TrafficRow => ({ ...r, afstandKm })), bij: placeUsed(at) };
 });
 
-function shown(r: TrafficRow): Omit<TrafficRow, "_start" | "_onbekend" | "_ongeval"> {
-  const { _start, _onbekend, _ongeval, ...rest } = r;
+function shown(r: TrafficRow): Omit<TrafficRow, "_start" | "_onbekend" | "_ongeval" | "_traag"> {
+  const { _start, _onbekend, _ongeval, _traag, ...rest } = r;
   return rest;
 }
 
-function notes(rows: readonly TrafficRow[], t: Totalen): { let?: string[] } {
-  const out: string[] = [];
+/** No jam is not "nothing reported": say what else in the same place reports slow traffic (`here`: every soort). */
+function noJam(here: readonly TrafficRow[]): string {
+  const n = here.filter((r) => r._traag && r.soort !== "file").length;
+  if (n === 0) return "No jams reported here now.";
+  const what = n === 1 ? "roadworks or accident here reports" : "roadworks or accidents here report";
+  return `No jams reported here now. ${n} ${what} slow or stationary traffic without a delay or queue length (soort alles).`;
+}
+
+function notes(rows: readonly TrafficRow[], t: Totalen, none: string | undefined): { let?: string[] } {
+  const out: string[] = none === undefined ? [] : [none];
   const n = rows.filter((r) => r._onbekend).length;
   if (n > 0) out.push(`${n} situation(s) have an AlertC code VILD doesn't know: weg and van are null there (lat/lon still given).`);
   const { fileKm, vertragingMin } = t.onbekend;
@@ -245,9 +256,10 @@ export const TRAFFIC_URL = "https://docs.ndw.nu/producten/situatieberichten-v3/a
 
 export const trafficNow = Effect.fn("ndw.trafficNow")(function* (i: TrafficInput) {
   const snap = yield* snapshot();
-  const typed = ofSoort(snap.rows, i.soort);
-  const inProv = yield* inProvince(onRoad(typed, i.wegnummer), i.provincie);
-  const { rows, bij } = yield* near(inProv, i.bij);
+  const inProv = yield* inProvince(onRoad(snap.rows, i.wegnummer), i.provincie);
+  const { rows: here, bij } = yield* near(inProv, i.bij);
+  const rows = ofSoort(here, i.soort);
+  const none = i.soort === "file" && rows.length === 0 ? noJam(here) : undefined;
   const totalen = totals(rows);
   return {
     ...(bij ? { bij } : {}),
@@ -255,7 +267,7 @@ export const trafficNow = Effect.fn("ndw.trafficNow")(function* (i: TrafficInput
     totaalLandelijk: snap.rows.length,
     totalen,
     ...(yield* grouped(rows, i)),
-    ...notes(rows, totalen),
+    ...notes(rows, totalen, none),
     bron: `NDW actueel beeld, ${snap.tijd ?? "unknown time"}`,
     url: TRAFFIC_URL,
   };

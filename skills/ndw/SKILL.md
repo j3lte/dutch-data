@@ -93,11 +93,14 @@ flags.) Then read the file with `jq` or `head`. The first run downloads the feed
   when the secondary point lies on one (a jam onto a junction). `van`/`tot` are VILD point names (junctions, exits;
   no hectometre posts: for those use `rws_road` with the road and a km), `vertragingMin` the delay in minutes,
   `fileKm` the queue length, `sinds` the start (local time). Sorted by delay, then queue, then newest; with `bij` by
-  distance (`afstandKm`). `aantal` counts after filters, `totaalLandelijk` every situation in the feed.
+  distance (`afstandKm`). `aantal` counts after filters, `totaalLandelijk` every situation in the
+  feed, of all soorten (not only the asked one). With `soort: file` and no jam, a `let` note counts the roadworks and
+  accidents there that report slow or stationary traffic without a delay or queue length.
 - `totalen` (always there) sums every situation left after the filters, also the ones `limit` cuts off: answer "how
   many km of jam" from it, never by adding up the rows. `perSoort` counts per soort, `fileKmTotaal` and
   `vertragingMinTotaal` add up queue km and delay minutes, `langsteFile` is the longest queue (`weg`, `van`, `tot`,
-  `km`, jams only). `onbekend` counts jams (soort `file`) without a queue length or delay: they are left out of the
+  `km`, jams only). `ongevalMetFile` (when any) counts accidents that are in `perSoort.file`, so `soort: ongeval`
+  lists `perSoort.ongeval` + `ongevalMetFile`. `onbekend` counts jams (soort `file`) without a queue length or delay: they are left out of the
   sums, so a sum is a lower bound (a `let` note says "ondergrens"). Often most jams have neither, outside rush hour:
   then report the number of jams, not only the km. Queue km on an accident or roadworks counts in the sums. Delay minutes added up over jams on different roads are a rough
   measure, not anyone's travel time. Snapshot only: NDW keeps no history, so no "filezwaarte" over a day.
