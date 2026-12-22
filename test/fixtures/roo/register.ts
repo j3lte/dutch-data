@@ -63,13 +63,14 @@ export const DETAILS: Record<string, Record<string, unknown>> = {
   so9999: { einddatum: "2026-01-31" },
 };
 
-export const PEOPLE = ["Pietje Verzonnen", "j.verzonnen@enschede.nl", "klaas.bedacht@enschede.nl", "06-12345678", "Ingrid Fictief", "ingrid.fictief@enschede.nl", "Domeinhouder Denkbeeld"];
+export const PEOPLE = ["Pietje Verzonnen", "j.verzonnen@enschede.nl", "klaas.bedacht@enschede.nl", "kbedacht@enschede.nl", "Klaas Bedacht", "06-12345678", "Ingrid Fictief", "ingrid.fictief@enschede.nl", "Domeinhouder Denkbeeld"];
 
 export const CONTACT = {
   contactformulieren: [{ label: "Omgevingsloket", taalcode: "nl-NL", url: "https://www.enschede.nl/contact" }],
   emailadressen: [
     { email: "j.verzonnen@enschede.nl", label: "algemeen" },
     { email: "klaas.bedacht@enschede.nl", label: "Klaas Bedacht" },
+    { email: "kbedacht@enschede.nl", label: "Klaas Bedacht" },
     { email: "postbus20@enschede.nl", label: "algemeen" },
   ],
   internetadressen: [{ url: "https://www.enschede.nl", label: "algemeen" }],
