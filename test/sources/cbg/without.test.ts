@@ -28,7 +28,7 @@ const UNKNOWN: readonly Case[] = [
 const AVOIDED: Readonly<Record<string, readonly Case[]>> = {
   pinda: [{ stof: "ARACHIS HYPOGAEA SEMEN LICHT GEROOSTERD GEDEELTELIJK ONTVET, GEPOEDERD" }],
   ei: [{ stof: "LEVEND VERZWAKT GELE KOORTSVIRUSVACCIN, STAM 17D-204 GEPRODUCEERD IN GESPECIFICEERDE PATHOGEENVRIJE KIPPENEMBRYO'S" }, { stof: "HEPATITIS A VIRUSANTIGEEN, GEINACTIVEERD" }],
-  vis: [{ stof: "TRIGLYCERIDEN MET OMEGA-3-VETZUREN" }, { stof: "PROTAMINESULFAAT" }, { hulp: "PROTAMINESULFAAT" }, { hulp: "SQUALEEN" }, { hulp: "GELATIN, HYDROLYZED (RI)" }, { hulp: "COLLAGEEN, EQUINE" }, { hulp: "POLYGELINE" }],
+  vis: [{ stof: "TRIGLYCERIDEN MET OMEGA-3-VETZUREN" }, { stof: "PROTAMINESULFAAT" }, { hulp: "PROTAMINESULFAAT" }, { hulp: "SQUALEEN" }, { hulp: "GELATIN, HYDROLYZED (RI)" }],
   gelatine: [{ hulp: "GELATIN, HYDROLYZED (RI)" }, { hulp: "COLLAGEEN, EQUINE" }, { hulp: "POLYGELINE" }],
   fructose: [{ hulp: "ISOMALT (E 953)" }, { hulp: "MALTITOL (E 965)" }, { hulp: "MALTITOL, VLOEIBAAR (E 965)" }, { hulp: "ISOMALTULOSE" }, { stof: "LACTITOL 1-WATER (E 966)" }],
   ricinusolie: [{ hulp: "MACROGOLGLYCEROLHYDROXYSTEARAAT" }, { hulp: "STEROTEX K (RI)" }],
@@ -112,7 +112,8 @@ describe("cbg_search zonder, what it accepts", () => {
       soja: ["soybean oil", "soya"],
       lactose: ["lactose monohydraat"],
       parabenen: ["methylparaben", "E218"],
-      gelatine: ["varkensgelatine", "E441"],
+      gelatine: ["gelatin", "E441"],
+      varkensgelatine: ["pork gelatin"],
       glucose: ["dextrose"],
       titaandioxide: ["titaniumdioxide", "titanium dioxide", "E171", "E 171"],
       sorbitol: ["E420"],

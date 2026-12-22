@@ -38,7 +38,7 @@ describe("the assessed list and the table", () => {
     expect(words.filter((w, n) => words.indexOf(w) !== n)).toEqual([]);
     for (const word of words) expect(ingredient(word)?.namen).toContain(word);
     expect(SUPPORTED).toContain("titaandioxide");
-    expect(SUPPORTED.length).toBe(31);
+    expect(SUPPORTED.length).toBe(33);
   });
 
   test("every assessed name has a class for every ingredient: unknown content is never 'not listed'", () => {

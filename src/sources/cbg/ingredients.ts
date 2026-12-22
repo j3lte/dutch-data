@@ -11,6 +11,20 @@
  * https://www.ema.europa.eu/en/documents/scientific-guideline/annex-european-commission-guideline-excipients-labelling-package-leaflet-medicinal-products-human-use-sante-2017-11668-revision-2_en.pdf
  * Milk, egg, fish, tree nuts, gelatin and titanium dioxide are not in that annex; people ask for them. When in doubt a
  * name is unclear: a wrong "not listed" can harm somebody with an allergy.
+ *
+ * Two rules hold for the whole list of assessed names.
+ *
+ * Biological origin (the "*" in assessed.ts). A substance is marked when it is, or is made in or from, cells, tissues,
+ * fluids or organisms: preparations of plants, animals, fungi and bacteria, proteins purified from blood, tissue or
+ * urine, everything made in living cells (antibodies, enzymes, cytokines, insulins and other recombinant hormones, gene
+ * and cell therapies) and polysaccharides of animal or plant origin. Not marked: one defined chemical compound however
+ * it is made (an antibiotic from fermentation, an alkaloid, a vitamin), a synthetic peptide or oligonucleotide, and
+ * metals, salts and minerals.
+ *
+ * Fats. An oil, fat, wax ester or glyceride whose source the name does not give may come from soya, peanut, sesame or a
+ * nut: unclear for all four. A phospholipid of unnamed source may come from soya or egg. A tocopherol of any form may
+ * come from soya oil. A name saying coconut is unclear for nuts. A defined derivative of one fatty acid or fatty alcohol
+ * (a stearate, palmitate, laurate, lauryl sulphate, polysorbate) is not listed.
  */
 
 /** Reason, then the names it holds for. */
@@ -42,6 +56,7 @@ const STARCH = [
 ];
 /** Made from a starch whose plant is not named. */
 const FROM_STARCH = [
+  "AMMONIA CARAMEL (E 150c)",
   "AMYLOPECTIN (RI)",
   "CARAMEL (E 150a)",
   "DEXTRATEN",
@@ -59,6 +74,105 @@ const FROM_STARCH = [
 ];
 const PLANT_OIL = ["PLANTAARDIGE OLIE", "PLANTAARDIGE OLIE, GEDEELTELIJK GEHYDREERD", "PLANTAARDIGE OLIE, GEHYDREERD", "PLANTAARDIGE VETTEN", "VEGETABLE OIL ADSORBATE (RI)", "STEROTEX K (RI)"];
 const LECITHIN = "LECITHINE (E 322)";
+const UNNAMED_GLYCERIDES = [
+  "AZIJNZUURESTERS VAN MONO- EN DIGLYCERIDEN VAN VETZUREN (E 472a)",
+  "BIS-DIGLYCEROLPOLYACYLADIPINAAT-2",
+  "CAPRYL, CAPROYL, CAPRINEZURE MONO, DI, TRIGLYCERIDES",
+  "CAPRYLOCAPROYLMACROGOLGLYCERIDEN",
+  "CITROENZUURESTERS VAN MONO- EN DIGLYCERIDEN VAN VETZUREN (E 472c)",
+  "GLYCEROL MONOCAPRILAAT, TYPE I",
+  "GLYCEROL MONOCAPRYLOCAPRAAT, TYPE I",
+  "GLYCEROLDIBEHENAAT",
+  "GLYCEROLDISTEARAAT",
+  "GLYCEROLMONOLAURAAT (E 471)",
+  "GLYCEROLMONOLINOLEAAT",
+  "GLYCEROLMONOSTEARAAT (E 471)",
+  "GLYCEROLMONOSTEARAAT 40-55 (E 471)",
+  "GLYCEROLPALMITOSTEARAAT",
+  "GLYCEROLSTEARAAT",
+  "HARD VET",
+  "LAUROYLMACROGOLGLYCERIDEN",
+  "MACROGOL 20 GLYCEROL MONOSTEARAAT",
+  "MACROGOL GLYCEROL MONOSTEARATE",
+  "MACROGOL-30-ETHER GLYCEROLMONOSTEARAAT",
+  "MONO- EN DIGLYCERIDEN VAN VETZUREN (E 471)",
+  "MONO- EN DIGLYCERIDEN VAN VETZUREN, MIDDENLANGE KETEN (E 471)",
+  "MONO-, DI-  EN TRIGLYCERIDE VAN VETZUREN",
+  "MONOGLYCERIDEN, GEACETYLEERD (E 472A)",
+  "MONOGLYCERIDEN, GEDIACETYLEERD",
+  "OLEOYL MACROGOLGLYCERIDES",
+  "STEAROYLMACROGOLGLYCERIDEN",
+  "TRICAPRILIN",
+  "TRIGLYCERIDEN MIDDELLANGE KETEN",
+];
+/** Oils, fats and glycerides whose plant or animal the name does not give. */
+const UNNAMED_FAT = [...PLANT_OIL, ...UNNAMED_GLYCERIDES];
+const COCONUT = [
+  "COCAMIDE DEA",
+  "COCAMIDOPROPYLAMINE OXIDE",
+  "COCOBETAINE",
+  "COCOYLCAPRYLOCAPRAAT",
+  "KOKOSNOOTOLIE, GERAFFINEERD",
+  "MACROGOLGLYCEROLCOCOAAT",
+  "TRIGLYCERID OF COCONUT (IN)",
+];
+const TOCOPHEROLS = [
+  "TOCOFEROL (E 306)",
+  "TOCOFEROL, ALFA (OPTISCHE ROTATIE ONBEKEND)",
+  "TOCOFEROL, D-ALFA (E 307)",
+  "TOCOFEROL, D-ALFA ACETAAT",
+  "TOCOFEROL, D-ALFA WATERSTOFSUCCINAAT",
+  "TOCOFEROL, DL-ALFA (E 307)",
+  "TOCOFEROL, DL-ALFA ACETAAT",
+  "TOCOFERSOLAN",
+  "TOCOPHEROLUM (HO)",
+];
+const PHOSPHOLIPIDS = [
+  "DIERUCOYLFOSFATIDYLCHOLINE",
+  "DIMYRISTOYL PHOSPHATIDYLCHOLINE (RI)",
+  "DIOLEOYL PHOSPHATIDYL SERINE SODIUM (RI)",
+  "DIOLEOYLPHOSPHATIDYLCHOLINE",
+  "DIPALMITOYL-L-alpha-PHOSPHATIDYLCHOLINE",
+  "DIPALMITOYLPHOSPHATIDYLGLYCEROLNATRIUM",
+  "DISTEAROYLFOSFATIDYLCHOLINE, DL-",
+  "DISTEAROYLFOSFATIDYLGLYCEROL NATRIUM",
+  "N-(METHOXYPOLYETHYLEENGLYCOL 5000 CARBAMOYL)-1,2-DIPALMITOYL-SN-GLYCERO-3-PHOSPHATIDYLETHANOLAMINENATRIUM",
+  "PALMITOYL-OLEOLYLFOSFATIDYLCHOLINE (RI)",
+  "PHOSPHATIDYLGLYCEROL (RI)",
+];
+const ALBUMINS = [
+  "ALBUMINE, HUMAAN",
+  "HUMAAN ALBUMINE",
+  "HUMAAN ALBUMINE NANOCOLLOIDAAL",
+  "HUMAAN ALBUMINE OPLOSSING",
+  "HUMAAN ALBUMINE, GESTABILISEERD",
+  "HUMAAN SERUMALBUMINE",
+  "RECOMBINANT HUMAAN ALBUMINE, AFGELEID VAN GIST",
+  "RECOMBINANT HUMAAN SERUM ALBUMINE, AFGELEID VAN RIJST",
+];
+const CULTURE_MEDIA = [
+  "BASAAL MEDIUM EAGLE",
+  "DULBECCO'S GEMODIFICEERD EAGLES MEDIUM",
+  "MEDIUM 199",
+  "MEDIUM 199 MET HANKS ZOUTEN",
+  "MINIMAAL ESSENTIEEL MEDIUM EAGLE",
+  "MULTI-COMPONENT MEDIUM 199",
+];
+const IRON_SUGARS = [
+  "IJZER DERISOMALTOSE",
+  "IJZER(III)-HYDROXIDEDEXTRAANCOMPLEX",
+  "IJZER(III)CARBOXYMALTOSE",
+];
+/** Made of a sugar and sorbitol or mannitol. */
+const SUGAR_ALCOHOLS = [
+  "ISOMALT (E 953)",
+  "MALTITOL (E 965)",
+  "MALTITOL, VLOEIBAAR (E 965)",
+];
+const LACTULOSES = ["LACTULOSE", "LACTULOSE, VLOEIBAAR"];
+const LACTITOL = "LACTITOL 1-WATER (E 966)";
+/** A detergent made of lactose. */
+const LACTOBIONAMIDE = "[N-(3-CHOLAMIDOPROPYL)-N-(3-LACTOBIONAMIDOPROPYL)]-CHOLAMIDE";
 const JUICE = ["FRAMBOZENSAP, GECONCENTREERD", "VLIERBESSENSAPCONCENTRAAT", "ZWARTEBESSENSIROOP"];
 const CARAMEL = ["AMMONIA CARAMEL (E 150c)", "CARAMEL (E 150a)"];
 const MILK_PROTEIN = ["CASEÏNE HYDROLYSAAT", "FORMALDEHYD-CASEIN (RI)", "MELK EIWITTEN CONCENTRAAT"];
@@ -112,6 +226,7 @@ const SUCROSE_COMPLEXES = [
 const SORBITOLS = [
   "ANIDRISORB 85/70 (RI)",
   "SOLIDS FROM SORBITOL 70 PER CENT (NON - CRYSTALLISING) (RI)",
+  "COPOLYMEER VAN CALCIUM SORBITOL 2-FLUOROACRYLZUUR, DIVINYLBENZEEN, 1,7-OCTADIEEN (91-4-5)",
   "SORBITOL (E 420)",
   "SORBITOL VLOEIBAAR, GEDEELTELIJK GEDEHYDRATEERD",
   "SORBITOL, VLOEIBAAR (KRISTALLISEERBAAR of NIET-KRISTALLISEERBAAR (E 420)",
@@ -128,7 +243,12 @@ const GELATINS = [
   "GELATINE, GEMODIFICEERD, GESUCCINYLEERD (MOLECUULGEWICHT ONBEKEND)",
   "GELATINE, GESUCCINYLEERD (32500 Da)",
 ];
-const COLLAGEN = ["COLLAGEEN, EQUINE", "LAURILDIMONIUM HYDROXYPROPYL GEHYDROLYSEERD COLLAGEEN", "POLYGELINE"];
+const LAURYL_COLLAGEN = "LAURILDIMONIUM HYDROXYPROPYL GEHYDROLYSEERD COLLAGEEN";
+const COLLAGEN = ["COLLAGEEN, EQUINE", LAURYL_COLLAGEN, "POLYGELINE"];
+const PORK_GELATINE = "GELATINE, GEHYDROLYSEERD, AFKOMSTIG VAN VARKEN";
+/** Gelatins and collagen of which the name gives no animal. */
+const ANIMAL_UNNAMED = [...GELATINS.filter((n) => !/VARKEN|VIS$/.test(n)), LAURYL_COLLAGEN, "POLYGELINE"];
+const NO_ANIMAL = "the register does not give the animal";
 const PARABENS = [
   "BUTYLPARAHYDROXYBENZOAAT",
   "ETHYLPARAHYDROXYBENZOAAT (E 214)",
@@ -166,16 +286,17 @@ export const INGREDIENTS: readonly Ingredient[] = [
     unclear: [
       ["starch of an unnamed plant may come from wheat", STARCH],
       ["made from starch of an unnamed plant, which may be wheat or barley", FROM_STARCH],
+      ["couch grass, a relative of wheat", ["TRITICUM REPENS"]],
     ],
   },
   {
     namen: ["lactose", "melksuiker", "lactose monohydraat", "lactose monohydrate", "milk sugar"],
     has: LACTOSE,
     unclear: [
-      ["made from milk, which holds lactose", [...MILK_PROTEIN, "LACTOBIONZUUR", "LAC VACCINIUM DEFLORATUM", "LACTULOSE", "LACTULOSE, VLOEIBAAR"]],
+      ["made from milk, which holds lactose", [...MILK_PROTEIN, "LACTOBIONZUUR", "LAC VACCINIUM DEFLORATUM", ...LACTULOSES]],
       ["a homeopathic trituration is ground in lactose", TRITURATION],
       ["caramel may be made from milk sugar", CARAMEL],
-      ["made from lactose", ["ERYTROMYCINELACTOBIONAAT", "LACTITOL 1-WATER (E 966)"]],
+      ["made from lactose", ["ERYTROMYCINELACTOBIONAAT", LACTITOL, LACTOBIONAMIDE]],
     ],
   },
   {
@@ -184,7 +305,7 @@ export const INGREDIENTS: readonly Ingredient[] = [
     has: [...LACTOSE, ...MILK_PROTEIN, "LAC VACCINIUM DEFLORATUM"],
     unclear: [
       ["a homeopathic trituration is ground in lactose", TRITURATION],
-      ["made from milk or possibly so", [...CARAMEL, "LACTOBIONZUUR", "LACTULOSE", "LACTULOSE, VLOEIBAAR"]],
+      ["made from milk or possibly so", [...CARAMEL, "LACTOBIONZUUR", ...LACTULOSES, LACTITOL, "ERYTROMYCINELACTOBIONAAT", LACTOBIONAMIDE]],
     ],
   },
   {
@@ -208,8 +329,9 @@ export const INGREDIENTS: readonly Ingredient[] = [
     ],
     unclear: [
       ["lecithin of unnamed origin may come from soya or egg", [LECITHIN]],
-      ["a vegetable oil of an unnamed plant", PLANT_OIL],
-      ["vitamin E is often made from soya oil", ["TOCOFEROL (E 306)", "TOCOFEROL, ALFA (OPTISCHE ROTATIE ONBEKEND)", "TOCOFEROL, D-ALFA (E 307)", "TOCOFEROL, D-ALFA ACETAAT", "TOCOFEROL, D-ALFA WATERSTOFSUCCINAAT", "TOCOFERSOLAN"]],
+      ["a phospholipid of unnamed origin may come from soya or egg", PHOSPHOLIPIDS],
+      ["a fat or oil of unnamed origin", UNNAMED_FAT],
+      ["vitamin E is often made from soya oil", TOCOPHEROLS],
     ],
   },
   {
@@ -222,27 +344,32 @@ export const INGREDIENTS: readonly Ingredient[] = [
       "LECITHINE, EI (E 322)",
       "LEVEND VERZWAKT GELE KOORTSVIRUSVACCIN, STAM 17D-204 GEPRODUCEERD IN GESPECIFICEERDE PATHOGEENVRIJE KIPPENEMBRYO'S",
     ],
-    unclear: [["lecithin of unnamed origin may come from soya or egg", [LECITHIN]]],
+    unclear: [
+      ["lecithin of unnamed origin may come from soya or egg", [LECITHIN]],
+      ["a phospholipid of unnamed origin may come from soya or egg", PHOSPHOLIPIDS],
+    ],
+    pattern: ["influenza vaccines are usually made on eggs", /INFLUENZA(?!E)|ACHTIGE STAM/],
   },
   {
     namen: ["pinda", "pindas", "arachide", "aardnoot", "pindaolie", "arachideolie", "peanut", "peanuts", "peanut oil", "arachis"],
     food: true,
     has: ["ARACHIDEOLIE", "ARACHIS HYPOGAEA SEMEN LICHT GEROOSTERD GEDEELTELIJK ONTVET, GEPOEDERD"],
-    unclear: [["a vegetable oil of an unnamed plant", PLANT_OIL], ["arachidic acid may be made from peanut oil", ["CALCIUM ARACHINATE (RI)"]]],
+    unclear: [["a fat or oil of unnamed origin", UNNAMED_FAT], ["arachidic acid may be made from peanut oil", ["CALCIUM ARACHINATE (RI)"]]],
   },
   {
     namen: ["sesam", "sesamzaad", "sesamolie", "sesame", "sesame oil"],
     food: true,
     has: ["SESAMOLIE, GEZUIVERD"],
-    unclear: [["a vegetable oil of an unnamed plant", PLANT_OIL]],
+    unclear: [["a fat or oil of unnamed origin", UNNAMED_FAT]],
   },
   {
     namen: ["noten", "noot", "boomnoten", "nuts", "nut", "tree nuts"],
     food: true,
     has: ["AMANDELOLIE", "ANACARDIUM OCCIDENTALE"],
     unclear: [
-      ["a vegetable oil of an unnamed plant", PLANT_OIL],
-      ["from coconut or a nut-bearing plant", ["KOKOSNOOTOLIE, GERAFFINEERD", "TRIGLYCERID OF COCONUT (IN)", "MASTIEK", "ANACARDIUM ORIENTALE"]],
+      ["a fat or oil of unnamed origin", UNNAMED_FAT],
+      ["from coconut or a nut-bearing plant", [...COCONUT, "MASTIEK", "ANACARDIUM ORIENTALE"]],
+      ["pollen of trees, among them hazel", ["ALLERGOIDEN VAN BOOMPOLLEN AFKOMSTIG VAN ALNUS GLUTINOSA (ELS), BETULA VERRUCOSA (BERK) EN CORYLUS AVELLANA (HAZELAAR)"]],
     ],
   },
   {
@@ -257,13 +384,15 @@ export const INGREDIENTS: readonly Ingredient[] = [
       "VISOLIE, RIJK AAN OMEGA-3-ZUREN",
     ],
     unclear: [
-      ["gelatin or collagen of unnamed origin may come from fish", [...GELATINS.filter((n) => !/VARKEN|VIS$/.test(n)), ...COLLAGEN]],
+      ["gelatin or collagen of unnamed origin may come from fish", ANIMAL_UNNAMED.filter((n) => n !== "POLYGELINE")],
       ["protamine is made from fish sperm", ["INSULINE ASPART, PROTAMINE", "INSULINE ISOFAAN, HUMAAN", "INSULINE LISPRO PROTAMINE COMPLEX", "PROTAMINEHYDROCHLORIDE", "PROTAMINESULFAAT"]],
       ["may be made from fish or fish oil", ["CALCITONINE, ZALM", "DOCOSAHEXAEENZUUR", "DOCOSAHEXAEENZUURETHYLESTER", "EICOSAPENTAEENZUUR", "EICOSAPENTAEENZUURETHYLESTER", "ETHYLICOSAPENT", "SQUALEEN"]],
     ],
   },
+  { namen: ["varkensgelatine", "pork gelatin", "porcine gelatin"], food: true, has: [PORK_GELATINE], unclear: [[NO_ANIMAL, ANIMAL_UNNAMED]] },
+  { namen: ["rundergelatine", "beef gelatin", "bovine gelatin"], food: true, has: [], unclear: [[NO_ANIMAL, ANIMAL_UNNAMED]] },
   {
-    namen: ["gelatine", "gelatin", "varkensgelatine", "rundergelatine", "e441"],
+    namen: ["gelatine", "gelatin", "e441"],
     food: true,
     has: GELATINS,
     unclear: [["collagen or a product made from it", COLLAGEN]],
@@ -278,7 +407,7 @@ export const INGREDIENTS: readonly Ingredient[] = [
     namen: ["sulfiet", "sulfieten", "sulfite", "sulfites", "sulphite", "sulphites", "metabisulfiet", "e220", "e221", "e222", "e223", "e224", "e226", "e227", "e228"],
     has: ["KALIUMMETABISULFIET (E 224)", "NATRIUMMETABISULFIET (E 223)", "NATRIUMSULFIET 0-WATER (E 221)", "SULFIET (SO3)2-", "SULFIETEN INCLUSIEF METABISULFIETEN", "ZWAVELDIOXIDE (E 220)"],
     unclear: [
-      ["a compound that can give off sulphite", ["NATRIUMFORMALDEHYDESULFOXYLAAT", "NATRIUMTHIOSULFAAT 5-WATER"]],
+      ["a compound that can give off sulphite", ["NATRIUMFORMALDEHYDESULFOXYLAAT", "NATRIUMTHIOSULFAAT 0-WATER", "NATRIUMTHIOSULFAAT 5-WATER", "GOUDTRINATRIUMDITHIOSULFAAT 2-WATER"]],
       ["a fruit juice or syrup may hold a preservative", JUICE],
     ],
   },
@@ -288,10 +417,11 @@ export const INGREDIENTS: readonly Ingredient[] = [
     unclear: [
       ["a fruit juice or syrup may hold a preservative", JUICE],
       ["a salt or relative of benzoic acid", ["ALOGLIPTINEBENZOAAT", "BENZALDEHYDE", "BENZOICUM ACIDUM", "DEXAMETHASON NATRIUMMETASULFOBENZOAAT", "METRONIDAZOLBENZOAAT", "RIZATRIPTANBENZOAAT", "PERUBALSEM"]],
+      ["breaks down to benzoic acid", ["BENZOYLPEROXIDE 0-WATER", "BENZOYLPEROXIDE n-WATER"]],
     ],
   },
   { namen: ["benzylalcohol", "benzyl alcohol", "e1519"], has: ["BENZYLALCOHOL (E 1519)"], unclear: [["can hold or give off benzyl alcohol", ["BENZYLBENZOAAT", "DICHLOORBENZYLALCOHOL", "PERUBALSEM"]]] },
-  { namen: ["benzalkonium", "benzalkoniumchloride", "benzalkonium chloride"], has: ["BENZALKONIUM BROMIDE (RI)", "BENZALKONIUMCHLORIDE", "BENZODODECINIUMBROMIDE", "CETALKONIUMCHLORIDE"] },
+  { namen: ["benzalkonium", "benzalkoniumchloride", "benzalkonium chloride"], has: ["BENZALKONIUM BROMIDE (RI)", "BENZALKONIUMCHLORIDE", "BENZODODECINIUMBROMIDE", "CETALKONIUMCHLORIDE"], unclear: [["a related quaternary ammonium compound", ["CETRIMIDE", "CETRIMONIUMCHLORIDE", "MIRIPIRIUMCHLORIDE"]]] },
   {
     namen: ["sorbinezuur", "sorbaat", "sorbaten", "sorbic acid", "sorbate", "sorbates", "kaliumsorbaat", "potassium sorbate", "e200", "e202", "e203"],
     has: ["KALIUMSORBAAT (E 202)", "SORBINEZUUR (E 200)"],
@@ -326,10 +456,13 @@ export const INGREDIENTS: readonly Ingredient[] = [
       "TINCTURA THYMI COMPOSITUM",
       "VALERIAANWORTEL, TINCTUUR (ETHANOL-WATER 58-42 v,v)(1 = 10-11)",
     ],
-    unclear: [[SOLVENT, ["ZOETHOUTWORTELEXTRACT", "TUCATINIB HEMI-ETHANOLAAT", "DARUNAVIRETHANOLAAT"]]],
+    unclear: [
+      [SOLVENT, ["ZOETHOUTWORTELEXTRACT", "TUCATINIB HEMI-ETHANOLAAT", "DARUNAVIRETHANOLAAT", "THYME EXTRACT (IN)", "EXTRACTUM FLUIDUM THYMI VULGARAE (IN)", "SACCHAROMYCETIS VIVI EXTRACTUM"]],
+      ["a phospholipid concentrate that may hold ethanol", ["PHOSAL 53 MCT"]],
+    ],
     pattern: [SOLVENT, /\bETHANOL(ISCH)?\b/i],
   },
-  { namen: ["azokleurstoffen", "azokleurstof", "azo", "azo dyes", "azo dye", "azo colours", "e102", "e110", "e122", "e123", "e124", "e129", "e151"], has: AZO },
+  { namen: ["azokleurstoffen", "azokleurstof", "azo", "azo dyes", "azo dye", "azo colours", "e102", "e110", "e122", "e123", "e124", "e129", "e151"], has: AZO, unclear: [["an azo compound, not a colour", ["DISPERS BLAUW 106", "OLSALAZINE DINATRIUM", "SULFASALAZINE"]]] },
   {
     namen: ["aspartaam", "aspartame", "e951"],
     has: ["ASPARTAAM (E 951)"],
@@ -340,15 +473,18 @@ export const INGREDIENTS: readonly Ingredient[] = [
     has: ["ASPARTAAM (E 951)", "FENYLALANINE, (L-)"],
     unclear: [
       ["may give or hold phenylalanine", ["NEOTAAM (E 961)", "AMINOZUREN (AANTAL 12)", "AMINOZUREN (AANTAL 15)", "CALCIUM DI (2-OXO-3-FENYLPROPIONAAT)"]],
-      ["a culture medium holds amino acids", ["BASAAL MEDIUM EAGLE", "DULBECCO'S GEMODIFICEERD EAGLES MEDIUM", "MEDIUM 199", "MEDIUM 199 MET HANKS ZOUTEN", "MINIMAAL ESSENTIEEL MEDIUM EAGLE", "MULTI-COMPONENT MEDIUM 199"]],
+      ["a culture medium holds amino acids", CULTURE_MEDIA],
+      ["a protein holds phenylalanine, in an amount not given", [...MILK_PROTEIN, ...GELATINS, ...COLLAGEN, ...ALBUMINS]],
     ],
   },
   {
     namen: ["suiker", "suikers", "sugar", "sugars"],
-    has: [...SUCROSES, ...GLUCOSES, ...MALTOSES, "DEXTRATEN", "FRUCTOSE", "HONING", "ISOMALTULOSE"],
+    has: [...SUCROSES, ...GLUCOSES, ...MALTOSES, "ANIDULAFUNGINE, FRUCTOSE MENGSEL", "DEXTRATEN", "FRUCTOSE", "HONING", "ISOMALTULOSE"],
     unclear: [
       ["a juice, syrup or caramel holds sugar in an amount not given", [...JUICE, ...CARAMEL]],
-      [DERIVED, [...SUGAR_ESTERS, "POLYDEXTROSE (E 1200)"]],
+      [DERIVED, [...SUGAR_ESTERS, ...SUGAR_ALCOHOLS, ...LACTULOSES, LACTITOL, "POLYDEXTROSE (E 1200)", "MACROGOL 120 METHYL GLUCOSE DIOLAAT"]],
+      ["iron bound to a sugar", IRON_SUGARS],
+      ["a culture medium holds sugar", CULTURE_MEDIA],
       ["a sucrose compound or formulation", SUCROSE_COMPLEXES],
       ["made from starch, holding some sugar", ["DEXTRINE", "MALTODEXTRINE", "STARCH,  HYDROLYSED", "ZETMEEL, GEDEELTELIJK GEHYDROLYSEERD", "MAÏSZETMEEL, GEHYDROLYSEERD"]],
       ["a sugar or breaks down into one", ["DEMANNOSE", "TREHALOSE (Alpha, Alpha-)  2-WATER"]],
@@ -365,11 +501,15 @@ export const INGREDIENTS: readonly Ingredient[] = [
   },
   {
     namen: ["glucose", "dextrose", "druivensuiker"],
-    has: [...GLUCOSES, ...MALTOSES, ...SUCROSES, "DEXTRATEN", "HONING"],
+    has: [...GLUCOSES, ...MALTOSES, ...SUCROSES, ...LACTOSE, "DEXTRATEN", "HONING"],
     unclear: [
       ["a sucrose compound or formulation", SUCROSE_COMPLEXES],
       ["a juice, syrup or caramel holds sugar in an amount not given", [...JUICE, ...CARAMEL]],
-      [DERIVED, [...SUGAR_ESTERS, "POLYDEXTROSE (E 1200)"]],
+      [DERIVED, [...SUGAR_ESTERS, ...SUGAR_ALCOHOLS, ...LACTULOSES, LACTITOL, "POLYDEXTROSE (E 1200)", "MACROGOL 120 METHYL GLUCOSE DIOLAAT"]],
+      ["made from milk, which may hold lactose", [...MILK_PROTEIN, "ERYTROMYCINELACTOBIONAAT", "LACTOBIONZUUR", "LAC VACCINIUM DEFLORATUM", LACTOBIONAMIDE]],
+      ["a homeopathic trituration is ground in lactose", TRITURATION],
+      ["dextran or iron bound to a sugar", ["DEXTRAAN", "DEXTRAAN 40", "DEXTRAAN 70", ...IRON_SUGARS]],
+      ["a culture medium holds sugar", CULTURE_MEDIA],
       ["made from starch or breaks down into glucose", ["DEXTRINE", "ICODEXTRINE", "ISOMALTULOSE", "MALTODEXTRINE", "STARCH,  HYDROLYSED", "ZETMEEL, GEDEELTELIJK GEHYDROLYSEERD", "MAÏSZETMEEL, GEHYDROLYSEERD", "TREHALOSE (Alpha, Alpha-)  2-WATER"]],
     ],
   },
@@ -392,18 +532,22 @@ export const INGREDIENTS: readonly Ingredient[] = [
     unclear: [
       ["a sucrose compound or formulation", SUCROSE_COMPLEXES],
       ["a juice, syrup or caramel holds sugar in an amount not given", [...JUICE, ...CARAMEL]],
-      [DERIVED, SUGAR_ESTERS],
+      [DERIVED, [...SUGAR_ESTERS, "POLYDEXTROSE (E 1200)", "POLYOXYETHYLEEN (40) SORBITOLSEPTAOLEAAT"]],
     ],
   },
   {
     namen: ["galactose"],
     has: [...LACTOSE, "LACTULOSE", "LACTULOSE, VLOEIBAAR"],
     unclear: [
-      ["made from milk or lactose", [...MILK_PROTEIN, "ERYTROMYCINELACTOBIONAAT", "LACTITOL 1-WATER (E 966)", "LACTOBIONZUUR", "LAC VACCINIUM DEFLORATUM", ...CARAMEL]],
+      ["made from milk or lactose", [...MILK_PROTEIN, "ERYTROMYCINELACTOBIONAAT", LACTITOL, "LACTOBIONZUUR", "LAC VACCINIUM DEFLORATUM", LACTOBIONAMIDE, ...CARAMEL]],
       ["a homeopathic trituration is ground in lactose", TRITURATION],
     ],
   },
-  { namen: ["sorbitol", "e420"], has: SORBITOLS },
+  {
+    namen: ["sorbitol", "e420"],
+    has: SORBITOLS,
+    unclear: [["a sugar alcohol or polymer that gives or holds sorbitol", [...SUGAR_ALCOHOLS, LACTITOL, "POLYDEXTROSE (E 1200)", "POLYOXYETHYLEEN (40) SORBITOLSEPTAOLEAAT"]]],
+  },
   {
     namen: ["ricinusolie", "wonderolie", "castorolie", "castor oil"],
     has: [
@@ -423,6 +567,6 @@ export const INGREDIENTS: readonly Ingredient[] = [
   {
     namen: ["titaandioxide", "titaniumdioxide", "titanium dioxide", "titaan dioxide", "e171"],
     has: ["TITAANDIOXIDE (E 171)", "TITANII DIOXIDUM (LN)", "VOORVERPAKTE KOLOM GEVULD MET TITANIUMDIOXIDE EN AFGEDICHT MET POLYMEER AFSLUITERS"],
-    unclear: [["may be pigmented with titanium dioxide", ["POLYESTERFOLIE BEKLEED MET GEPIGMENTEERD POLYETHYLEEN, THERMOPLASTISCH POLYMEER EN ALLUMINIUM", "TITANIC HYDROXIDE (IN)"]]],
+    unclear: [["may hold titanium", ["POLYBUTYLTITANATE (RI)", "POLYESTERFOLIE BEKLEED MET GEPIGMENTEERD POLYETHYLEEN, THERMOPLASTISCH POLYMEER EN ALLUMINIUM", "TITANIC HYDROXIDE (IN)"]]],
   },
 ];
