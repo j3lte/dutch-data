@@ -96,7 +96,7 @@ describe("units named after an exact match", () => {
   test.each(["Gemeente Amsterdam", "Amsterdam"])("%s counts the body itself and says which units it leaves out", (name) => {
     const picked = pickBuyers(name, units);
     expect(picked.buyers).toEqual([units[0] as Buyer]);
-    expect(picked.note).toContain(`3 other units are named "Gemeente Amsterdam, …"`);
+    expect(picked.note).toContain(`4 other buyers have a name that starts with "Gemeente Amsterdam"`);
     expect(picked.note).toContain("Gemeente Amsterdam, Metro en Tram");
     expect(picked.note).toContain("tenderned_buyers");
     expect(picked.note).toContain("max 5");
@@ -104,10 +104,15 @@ describe("units named after an exact match", () => {
   });
 
   test("a page of more hits says at least", () => {
-    expect(pickBuyers("Gemeente Amsterdam", units, 250).note).toContain("At least 3 other units");
+    expect(pickBuyers("Gemeente Amsterdam", units, 250).note).toContain("At least 4 other buyers");
+  });
+
+  test.each(["Gemeente Utrecht (Vastgoed)", "Gemeente Utrecht - Noord", "Gemeente Utrecht: Noord", "Gemeente Utrecht / Noord"])("%s starts with the name", (other) => {
+    expect(pickBuyers("Gemeente Utrecht", buyers("Gemeente Utrecht", other)).note).toContain(other);
   });
 
   test("a longer name of another body is no unit", () => {
-    expect(pickBuyers("Gemeente Bergen", buyers("Gemeente Bergen", "Gemeente Bergen op Zoom", "Gemeente Bergen (L.)"))).not.toHaveProperty("note");
+    expect(pickBuyers("Gemeente Bergen", buyers("Gemeente Bergen", "Gemeente Bergen op Zoom"))).not.toHaveProperty("note");
+    expect(pickBuyers("Gemeente Geldrop", buyers("Gemeente Geldrop", "Gemeente Geldrop-Mierlo"))).not.toHaveProperty("note");
   });
 });
