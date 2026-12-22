@@ -775,7 +775,7 @@ function sum12(cells: readonly Cell[], code: string, months: number): { area: Re
   const total = known ? n : null;
   const area = { regio: first?.regio ?? null, code, misdrijven12m: total, inwoners: inw, per1000: total != null && inw ? round((1000 * total) / inw, 1) : null };
   if (known === months && known) return { area };
-  return { area, note: known ? `${code}: ${known} of ${months} months.` : `${code}: no figures in these 12 months.` };
+  return { area, note: known ? `${code}: ${known} van ${months} maanden.` : `${code}: geen cijfers in deze 12 maanden.` };
 }
 
 /** One-stop safety profile for an address or buurt: buurt vs wijk vs gemeente per 1000 (same 12 months), top types, overlast, wijkagent. */

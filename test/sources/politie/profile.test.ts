@@ -30,13 +30,13 @@ describe("neighbourhood profile with missing months", () => {
     buurtRows(change);
     const o = await profile();
     expect(o.vergelijking[0]).toMatchObject({ code: "BU0363AE02", misdrijven12m: null, per1000: null });
-    expect(o.let).toContain("BU0363AE02: no figures");
+    expect(o.let).toContain("BU0363AE02: geen cijfers");
   });
 
   test("some months: the count says how many", async () => {
     buurtRows((rows) => rows.map((x) => (isBuurt(x) && x.Perioden === "2026MM02" ? { ...x, GeregistreerdeMisdrijven_1: null } : x)));
     const o = await profile();
-    expect(o.let).toContain("BU0363AE02: 11 of 12 months");
+    expect(o.let).toContain("BU0363AE02: 11 van 12 maanden");
   });
 
   test("all months: no note about months", async () => {
