@@ -128,12 +128,12 @@ test.each([
 
 test("adjacent cells, rows and line breaks do not glue together", () => {
   const xml = `<toestand><artikel bwb-ng-variabel-deel="/H/Artikel1"><kop><nr>1</nr></kop><table><row><entry>a</entry><entry>b</entry></row><row><entry>c</entry></row></table><al>x<br/>y</al></artikel></toestand>`;
-  expect(find(xml, PEIL, "1").tekst).toBe("a\nb\nc\nx\ny");
+  expect(find(xml, PEIL, "1").tekst).toBe("a | b\nc\nx\ny");
 });
 
-test("real table artikel keeps one cell per line", () => {
+test("real table artikel keeps one row per line", () => {
   const a = find(fixture("toestand-table.xml"), PEIL, "1", true);
-  expect(a.tekst.split("\n").slice(0, 5)).toEqual(["Tabel:", "Feitnr.", "Omschrijving", "Artikel", "Tarieftekst"]);
+  expect(a.tekst.split("\n").slice(0, 3)).toEqual(["Tabel:", "Feitnr. | Omschrijving | Artikel | Tarieftekst", "| | | | 1 | 2 | 3 | 4"]);
 });
 
 test("a 3.4 MB toestand parses linearly", () => {
@@ -176,7 +176,7 @@ test("bijlage text outside artikelen is a unit of its own, named by its label", 
   const t = parseToestand(WITH_LIJST, PEIL);
   // Bijlage 2 holds only artikelen: its unit is the headings and their names
   expect(t.artikelen.map((a) => a.nr)).toEqual(["2", "1", "Lijst I", "Bijlage 2"]);
-  expect(t.artikelen[2]).toMatchObject({ label: "Lijst I", pad: "bijlage", inBijlage: true, tekst: "heroïne\ndiamorfine", status: "geldend", inWerking: "2026-11-26", bron: "Stb.2026-405" });
+  expect(t.artikelen[2]).toMatchObject({ label: "Lijst I", pad: "bijlage", inBijlage: true, tekst: "heroïne | diamorfine", status: "geldend", inWerking: "2026-11-26", bron: "Stb.2026-405" });
 });
 
 test.each(["Lijst I", "lijst i", "bijlage I"])("selectArtikel reads the bijlage asked as %s", (artikel) => {
@@ -249,4 +249,14 @@ test("an artikel of a named bijlage", () => {
   expect(r).toMatchObject({ tekst: "Bijlage een." });
   expect(r).not.toHaveProperty("buiten");
   expect(selectArtikel(t, { artikel: "9", bijlage: "Bijlage 2" })).toEqual({ suggestions: ["Bijlage 2 artikel 5", "Bijlage 2 artikel 1"] });
+});
+
+test("a table keeps one line per row and its empty cells", () => {
+  const xml = `<toestand><artikel label="Artikel 1"><kop><nr>1</nr></kop><table><row><entry><al>zink</al></entry><entry/><entry><al>5</al>
+    <al>mg</al></entry></row><row><entry></entry><entry>lood</entry><entry> </entry></row><row><entry/><entry/></row></table></artikel></toestand>`;
+  expect(find(xml, PEIL, "1").tekst).toBe("zink | | 5 mg\n| lood |");
+});
+
+test.each(["[Vervallen]", "[Vervallen.]", "Vervallen", "Door vernummering vervallen.", "[Door vernummering vervallen]"])("%s is vervallen", (al) => {
+  expect(find(`<toestand><artikel label="Artikel 1"><kop><nr>1</nr></kop><al>${al}</al></artikel></toestand>`, PEIL, "1").status).toBe("vervallen");
 });

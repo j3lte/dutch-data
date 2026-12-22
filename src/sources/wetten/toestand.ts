@@ -49,11 +49,13 @@ const BLOCK_CLOSE = /<\/(?:al|li|lijst|entry|row|kop)>/g;
 // the li number and the al after it stay on one line: "a. text"
 const LI_NR_END = /<\/li\.nr>\s*(?:<al(?=[\s>])[^>]*>)?/g;
 const TAG = /<[^>]+>/g;
+const ROW = /<row(?=[\s>])[^>]*>([\s\S]*?)<\/row>/g;
+const ENTRY = /<entry(?=[\s>/])[^>]*?(?:\/>|>([\s\S]*?)<\/entry>)/g;
 const WS = /\s+/g;
 const NEWLINES = /\r?\n/;
 const SEGMENT = /^([A-Za-z]+?)(\d.*)$/;
 const MARKER = /^([a-z0-9]+)(?:°\.?|[.)])(?:\s|$)/i;
-const VERVALLEN_TEXT = /^vervallen\.?$/i;
+const VERVALLEN_TEXT = /^\[?\s*(?:door vernummering )?vervallen\.?\s*\]?\.?$/i;
 const NUMERIC = /^\d+$/;
 const NR_SPLIT = /^(\d+)([a-z]*)$/i;
 const NR_SEPARATOR = /[.:](?=[^.:]*$)/;
@@ -202,12 +204,19 @@ function spaceSegment(seg: string): string {
   return m?.[1] && m[2] ? `${m[1]} ${m[2]}` : seg;
 }
 
+/** One table row as one line, empty cells kept, so a value stays in its column. */
+function rowLine(cells: string): string {
+  const texts = [...cells.matchAll(ENTRY)].map((m) => (m[1] ?? "").replace(BLOCK_OPEN, " ").replace(BLOCK_CLOSE, " ").replace(WS, " ").trim());
+  return texts.some(Boolean) ? `\n${texts.join(" | ")}\n` : "";
+}
+
 /** Inner XML of a lid or artikel → one line per `<al>`/`<li>`, a li's number kept in front ("a. text"). */
 function flatten(inner: string): string[] {
   const flat = inner
     .replace(META, "")
     .replace(LIDNR, "")
     .replace(LI_NR_END, " ")
+    .replace(ROW, (_, cells: string) => rowLine(cells))
     .replace(BLOCK_OPEN, "\n")
     .replace(BLOCK_CLOSE, "\n")
     .replace(TAG, "");
