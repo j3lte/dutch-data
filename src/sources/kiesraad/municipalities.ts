@@ -5,7 +5,7 @@ import { share } from "../../lib/numbers.ts";
 import { chartFinder, reference } from "./area.ts";
 import { fetchChart, fetchCsv, fetchPostal, fetchRegion, type ChartRow, type CsvGemeente, type KiesraadFn } from "./client.ts";
 import { hasGemeenten, pageUrl, resolveElection, SOORT_NAMES, type Resolved } from "./elections.ts";
-import { matchLists } from "./parties.ts";
+import { matchLists, unnumbered } from "./parties.ts";
 import { pickRegion } from "./regions.ts";
 import { head, ran, type Head } from "./results.ts";
 import { addNumbered, CREDIT, listNotes, turnoutNote, twiceNotes } from "./shape.ts";
@@ -56,26 +56,66 @@ interface ListCount {
 
 /** Lists named in the count: gemeenteraad elections have hundreds of local ones. */
 const MAX_COUNTED = 10;
+/** Ties named one by one. */
+const MAX_TIES = 5;
 
-function countBiggest(rows: readonly WinnerRow[]): { counted: ListCount[]; notes: string[] } {
-  const by = new Map<string, number>();
-  for (const { grootste } of rows) if (grootste !== null) by.set(grootste, (by.get(grootste) ?? 0) + 1);
-  const all = [...by].map(([lijst, gemeenten]) => ({ lijst, gemeenten })).sort((a, b) => b.gemeenten - a.gemeenten);
-  const rest = all.length - MAX_COUNTED;
-  return { counted: all.slice(0, MAX_COUNTED), notes: rest > 0 ? [`grootsteLijsten: ${rest} more lists are the biggest somewhere; grootste finds one.`] : [] };
+const COUNT_NOTE = "grootsteLijsten counts per list name as on the ballot: one party can appear under several names.";
+
+interface Winner {
+  row: WinnerRow;
+  /** The lists with the most votes: more than one on a tie. */
+  top: readonly string[];
 }
 
-/** The gemeenten whose biggest list is one of `party`'s, and the count over all of them. */
-function whereBiggest(rows: readonly WinnerRow[], party: string | undefined, r: Resolved) {
-  const { counted, notes } = countBiggest(rows);
-  if (party === undefined) return { rows: [...rows], counted, notes };
-  const all = [...new Set(rows.flatMap((w) => w.grootste ?? []))];
-  const names = new Set(matchLists(party, all, Number(r.election.datum.slice(0, 4))));
-  const kept = rows.filter((w) => w.grootste !== null && names.has(w.grootste));
-  const own = countBiggest(kept).counted;
+function countBiggest(winners: readonly Winner[]): ListCount[] {
+  const by = new Map<string, number>();
+  for (const { top } of winners) for (const name of top) by.set(name, (by.get(name) ?? 0) + 1);
+  return [...by].map(([lijst, gemeenten]) => ({ lijst, gemeenten })).sort((a, b) => b.gemeenten - a.gemeenten);
+}
+
+function tieNotes(winners: readonly Winner[]): string[] {
+  const tied = winners.filter((w) => w.top.length > 1);
+  const named = tied.slice(0, MAX_TIES).map((w) => `${w.row.gemeente}: ${w.top.map((n) => `"${n}"`).join(" and ")} have the same votes.`);
+  if (tied.length === 0) return [];
+  const rest = tied.length - named.length;
+  return [...named, ...(rest > 0 ? [`${rest} more gemeenten have a tie.`] : []), "A tie counts for each list in grootsteLijsten and grootste finds it by either."];
+}
+
+interface Biggest {
+  rows: WinnerRow[];
+  counted: ListCount[];
+  notes: string[];
+  /** The lists of the party asked for that are the biggest somewhere. */
+  kept: string[];
+}
+
+/**
+ * The gemeenten whose biggest list is one of `party`'s, and the count over all of them. A party is matched against
+ * `names`, every list of the election, so that a name nobody has is an error and not an empty answer.
+ */
+function whereBiggest(winners: readonly Winner[], party: string | undefined, names: readonly string[], r: Resolved): Biggest | ToolInputError {
+  const all = countBiggest(winners);
+  const shown = all.slice(0, MAX_COUNTED);
+  const matched = party === undefined ? undefined : new Set(matchLists(party, names, Number(r.election.datum.slice(0, 4))));
+  if (matched?.size === 0) return inputError(`no list "${party}" in ${r.election.code}`, ran(party as string, [...names]));
   // the party asked for is in the count, also when it falls outside the first ones
-  const extra = own.filter((c) => !counted.some((x) => x.lijst === c.lijst));
-  return { rows: kept, counted: [...counted, ...extra], notes: [...notes, `${kept.length} gemeenten where "${party}" is the biggest list.`] };
+  const counted = [...shown, ...all.filter((c) => matched?.has(c.lijst) === true && !shown.includes(c))];
+  const rest = all.length - counted.length;
+  const rows = matched === undefined ? winners.map((w) => w.row) : winners.flatMap((w) => keptRow(w, matched));
+  const notes = [
+    COUNT_NOTE,
+    ...(rest > 0 ? [`grootsteLijsten: ${rest} more ${rest === 1 ? "list is" : "lists are"} the biggest somewhere; grootste finds one.`] : []),
+    ...tieNotes(winners),
+    ...(matched === undefined ? [] : [`${rows.length} gemeenten where "${party}" is the biggest list.`]),
+  ];
+  const kept = matched === undefined ? [] : [...new Set(rows.flatMap((w) => w.grootste ?? []))];
+  return { rows, counted, notes, kept };
+}
+
+/** The row under the list that was asked for, when the gemeente is kept. */
+function keptRow(w: Winner, matched: ReadonlySet<string>): WinnerRow[] {
+  const own = w.top.find((name) => matched.has(name));
+  return own === undefined ? [] : [{ ...w.row, grootste: own }];
 }
 
 /** Nulls last, whichever way the rows are sorted. */
@@ -109,14 +149,33 @@ function partyRows(csv: readonly CsvGemeente[], party: string, year: number): { 
   return { rows, names, without, all: [...all], numbered };
 }
 
-function winnerRows(csv: readonly CsvGemeente[], chart: readonly ChartRow[]): WinnerRow[] {
+/** The biggest list(s) of one gemeente, the numbered lists of a party added first. */
+function biggestOf(g: CsvGemeente) {
+  const summed = addNumbered(g.lijsten.map((l) => ({ lijst: l.naam, stemmen: l.stemmen, procent: null, zetels: null })));
+  let total = 0;
+  let most = 0;
+  for (const l of summed.rows) {
+    total += l.stemmen ?? 0;
+    most = Math.max(most, l.stemmen ?? 0);
+  }
+  const top = summed.rows.filter((l) => l.stemmen === most).map((l) => l.lijst);
+  return { top, procent: top.length > 0 ? share(most, total, 2) : null, notes: summed.notes };
+}
+
+function winnerRows(csv: readonly CsvGemeente[], chart: readonly ChartRow[]): { winners: Winner[]; numbered: string[] } {
   const find = chartFinder(chart);
-  return csv.map((g) => {
-    let total = 0;
-    for (const l of g.lijsten) total += l.stemmen;
-    const first = g.lijsten[0];
-    return { gemeente: g.naam, code: g.code, grootste: first?.naam ?? null, procent: first ? share(first.stemmen, total, 2) : null, opkomstPct: find(g)?.opkomstPct ?? null };
+  const numbered = new Set<string>();
+  const winners = csv.map((g) => {
+    const { top, procent, notes } = biggestOf(g);
+    for (const note of notes) numbered.add(note);
+    return { row: { gemeente: g.naam, code: g.code, grootste: top[0] ?? null, procent, opkomstPct: find(g)?.opkomstPct ?? null }, top };
   });
+  return { winners, numbered: [...numbered] };
+}
+
+/** Every list name of the election, numbered lists under their party. */
+function listNames(csv: readonly CsvGemeente[]): string[] {
+  return [...new Set(csv.flatMap((g) => g.lijsten.map((l) => unnumbered(l.naam))))];
 }
 
 /** The gemeenten of a provincie: the ids its result page lists, joined to the export through the chart. */
@@ -145,21 +204,26 @@ const chartOf = Effect.fn("kiesraad.chartOf")(function* (r: Resolved) {
 interface Scope {
   csv: readonly CsvGemeente[];
   chart: readonly ChartRow[] | undefined;
+  /** The whole export, also under a provincie. */
+  all: readonly CsvGemeente[];
   provincie?: string;
 }
 
 const scope = Effect.fn("kiesraad.scope")(function* (r: Resolved, input: MunicipalitiesInput): KiesraadFn<Scope> {
   const csv = yield* fetchCsv(r.election);
-  if (input.provincie !== undefined) return yield* inProvince(r, input.provincie, csv);
+  if (input.provincie !== undefined) return { ...(yield* inProvince(r, input.provincie, csv)), all: csv };
   // a party ranking needs the export only, also one over the gemeenten where a list is the biggest
-  return { csv, chart: input.partij === undefined ? yield* chartOf(r) : undefined };
+  return { csv, all: csv, chart: input.partij === undefined ? yield* chartOf(r) : undefined };
 });
 
 /** Referendum: the export is empty, the chart still has the biggest answer and the turnout; codes are borrowed. */
-const chartOnly = Effect.fn("kiesraad.chartOnly")(function* (r: Resolved, chart: readonly ChartRow[]): KiesraadFn<WinnerRow[]> {
+const chartOnly = Effect.fn("kiesraad.chartOnly")(function* (r: Resolved, chart: readonly ChartRow[]): KiesraadFn<Winner[]> {
   if (chart.length === 0) return [];
   const codes = new Map((yield* fetchCsv(reference(r.election))).map((g) => [g.ams, g.code]));
-  return chart.map((c) => ({ gemeente: c.naam, code: c.code ?? codes.get(c.ams) ?? null, grootste: c.grootste, procent: null, opkomstPct: c.opkomstPct }));
+  return chart.map((c) => ({
+    row: { gemeente: c.naam, code: c.code ?? codes.get(c.ams) ?? null, grootste: c.grootste, procent: null, opkomstPct: c.opkomstPct },
+    top: c.grootste === null ? [] : [c.grootste],
+  }));
 });
 
 function output(r: Resolved, s: Scope, input: MunicipalitiesInput, rows: (PartyRow | WinnerRow)[], extra: Partial<MunicipalitiesOutput>, notes: string[]): MunicipalitiesOutput {
@@ -195,15 +259,19 @@ function twiceIn(csv: readonly CsvGemeente[]): string[] {
 const partyRanking = Effect.fn("kiesraad.partyRanking")(function* (r: Resolved, s: Scope, input: MunicipalitiesInput) {
   const party = input.partij as string;
   if (s.csv.length === 0) return yield* inputError(`no votes per gemeente for ${r.election.code}`, "Leave partij out for the biggest answer and turnout, or use kiesraad_results per gemeente.");
-  const biggest = input.grootste === undefined ? undefined : whereBiggest(winnerRows(s.csv, []), input.grootste, r);
+  const year = Number(r.election.datum.slice(0, 4));
+  const all = listNames(s.all);
+  const biggest = input.grootste === undefined ? undefined : whereBiggest(winnerRows(s.csv, []).winners, input.grootste, all, r);
+  if (biggest !== undefined && !("rows" in biggest)) return yield* biggest;
   const codes = new Set(biggest?.rows.map((w) => w.code));
-  const found = partyRows(biggest ? s.csv.filter((g) => codes.has(g.code)) : s.csv, party, Number(r.election.datum.slice(0, 4)));
-  if (found.rows.length === 0 && biggest?.rows.length !== 0) return yield* inputError(`no list "${party}" in ${r.election.code}`, ran(party, found.all));
+  const found = partyRows(biggest ? s.csv.filter((g) => codes.has(g.code)) : s.csv, party, year);
+  // under grootste the party may be nowhere in the gemeenten kept: only a name no list has is an error then
+  if (found.rows.length === 0 && (biggest === undefined || matchLists(party, all, year).length === 0)) return yield* inputError(`no list "${party}" in ${r.election.code}`, ran(party, found.all));
   const names = [...new Set(found.rows.map((row) => row.lijst))];
   const rows = ranked(found.rows, (row) => row.procent, input.volgorde);
   const postal = postalNote(yield* fetchPostal(r.election), found.names);
-  const shape = { national: false, asked: true };
-  const notes = ["procent: share of the gemeente's votes. A gemeente without the list is not ranked.", ...found.numbered, ...twiceIn(s.csv), ...postal, ...listNotes(r.election, names, shape)];
+  const shown = [...new Set([...names, ...(biggest?.kept ?? [])])];
+  const notes = ["procent: share of the gemeente's votes. A gemeente without the list is not ranked.", ...found.numbered, ...twiceIn(s.csv), ...postal, ...listNotes(r.election, shown, { national: false, asked: true })];
   const extra = { lijsten: names, zonderLijst: found.without, ...(biggest ? { grootsteLijsten: biggest.counted } : {}) };
   return output(r, s, input, rows, extra, [...notes, ...(biggest?.notes ?? [])]);
 });
@@ -214,14 +282,18 @@ export const municipalities = Effect.fn("kiesraad.municipalities")(function* (in
   const s = yield* scope(r, input);
   if (input.partij !== undefined) return yield* partyRanking(r, s, input);
   const chart = s.chart ?? [];
-  const rows = s.csv.length > 0 ? winnerRows(s.csv, chart) : yield* chartOnly(r, chart);
-  if (rows.length === 0) return yield* inputError(`no overview per gemeente for ${r.election.code}`, "Use kiesraad_results with gemeente.");
+  const found = s.csv.length > 0 ? winnerRows(s.csv, chart) : { winners: yield* chartOnly(r, chart), numbered: [] };
+  if (found.winners.length === 0) return yield* inputError(`no overview per gemeente for ${r.election.code}`, "Use kiesraad_results with gemeente.");
   const postal = s.csv.length > 0 ? postalNote(yield* fetchPostal(r.election), new Set()) : [];
-  const biggest = whereBiggest(rows, input.grootste, r);
+  const names = s.all.length > 0 ? listNames(s.all) : found.winners.flatMap((w) => w.top);
+  const biggest = whereBiggest(found.winners, input.grootste, [...new Set(names)], r);
+  if (!("rows" in biggest)) return yield* biggest;
   const sorted = ranked(biggest.rows, (row) => row.opkomstPct, input.volgorde);
   const notes = [
     "Sorted on turnout (whole %, as published; null where the election has none).",
     ...biggest.notes,
+    ...found.numbered,
+    ...listNotes(r.election, biggest.kept, { national: false, asked: true }),
     ...turnoutNote(sorted.slice(0, input.top).map((w) => w.opkomstPct)),
     ...twiceIn(s.csv),
     ...postal,

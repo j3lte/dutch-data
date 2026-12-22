@@ -72,7 +72,11 @@ Connect the server:
   `GroenLinks-PvdA` finds the lists that hold both, in any spelling. A list of one party with or under a local name
   ("Gemeentebelangen-VVD", "PGA/PvdA") counts for that party, the whole of it: say so. Short names that can be
   words or other initials (SP, LP, DENK, Volt) count only as a part of their own. In a trend, say when a party stood alone and when it shared a list: the change is not the party's own gain or loss.
-- Old elections have numbered lists of one party ("CHU 1", "CHU 2"): a trend or ranking adds them and says so.
+- Old elections have numbered lists of one party ("CHU 1", "CHU 2"): a trend, a ranking and the biggest list add them
+  and say so.
+- `grootsteLijsten` counts per list name as on the ballot, so one party can appear under several names; under
+  `provincie` it counts that provincie's gemeenten only. A tie counts for each list, is named in a note, and `grootste`
+  finds it by either.
 - Gemeenteraad elections are dominated by local parties; the national total groups them as "Lokale partijen".
 - **Gemeenten merge.** A former gemeente has its own name and code; a merged one has no results before the merger.
   `ontbreekt` in a trend lists the elections without that gemeente.
