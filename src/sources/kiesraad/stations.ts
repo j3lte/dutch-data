@@ -14,7 +14,7 @@ import { csvPlaces, notInElection } from "./area.ts";
 import { fetchCsv, request, SOURCE, STALE_S, type KiesraadError, type KiesraadFn, type KiesraadServices } from "./client.ts";
 import { ELECTIONS, resolveElection, SOORT_NAMES, STATION_CODES, stationsAvailable, type Election, type Resolved, type Soort } from "./elections.ts";
 import { matchLists } from "./parties.ts";
-import { pickGemeente } from "./regions.ts";
+import { doubleNote, indexPlaces, pickGemeente } from "./regions.ts";
 import { head, ran, type Head } from "./results.ts";
 import { CREDIT, listNotes } from "./shape.ts";
 import { readStationZip, type StationFile, type StationGemeente, type StationGroep, type Stembureau } from "./station-file.ts";
@@ -77,10 +77,13 @@ function unreadable(url: string, message: string): UpstreamError {
   return new UpstreamError({ source: SOURCE, status: 0, message, url, reason: "refused" });
 }
 
-const download = Effect.fn("kiesraad.stationFile")(function* (url: string): KiesraadFn<StationFile> {
+const download = Effect.fn("kiesraad.stationFile")(function* (url: string, election: Election): KiesraadFn<StationFile> {
   const up = yield* Upstream;
   const zip = yield* up.bytes({ ...request(url), breakerKey: CKAN_KEY, maxBytes: MAX_ZIP, timeoutMs: 60_000 });
-  return yield* readStationZip(zip).pipe(Effect.mapError((e) => unreadable(url, e.message)));
+  return yield* readStationZip(zip).pipe(
+    // a ZIP with other formats only (OSV XML)
+    Effect.mapError((e) => ("reason" in e && e.reason === "not-found" ? noFile(election) : unreadable(url, e.message))),
+  );
 });
 
 /** One station file at a time per process: unpacking and reducing one costs tens of MB. */
@@ -94,16 +97,20 @@ function noFile(election: Election): ToolInputError {
   return inputError(`no polling-station file for ${election.code}`, `Elections with one: ${STATION_CODES.join(", ")}.`);
 }
 
-/** The newest election with a file, of the soort asked for; a code after the last known one is tried. */
+/** A general election of the same soort that year: the dataset of that year is its file, not this code's. */
+function taken(election: Election): boolean {
+  return ELECTIONS.some((e) => e.soort === election.soort && e.subtype === null && e.datum.slice(0, 4) === election.datum.slice(0, 4));
+}
+
+/** An election with a file, of the soort asked for; one newer than the list is tried. */
 function stationElection(input: string | undefined): Resolved {
   const r = resolveElection(input ?? STATION_CODES.find((c) => c.startsWith("TK")));
   if (stationsAvailable(r.election.code)) return r;
-  const newest = STATION_CODES.filter((c) => c.startsWith(r.election.soort)).map((c) => c.slice(2))[0];
-  const later = newest !== undefined && r.election.code.slice(2) > newest;
   // a soort without a year means the newest one that has a file
   const soortOnly = input !== undefined && !/\d/.test(input);
-  if (soortOnly && newest !== undefined) return { election: ELECTIONS.find((e) => e.code === `${r.election.soort}${newest}`) as Election, andere: [], live: false };
-  if (!later) throw noFile(r.election);
+  const newest = STATION_CODES.find((c) => c.startsWith(r.election.soort));
+  if (soortOnly && newest !== undefined) return { election: ELECTIONS.find((e) => e.code === newest) as Election, andere: [], live: false };
+  if (!r.live || newest === undefined || taken(r.election)) throw noFile(r.election);
   return r;
 }
 
@@ -113,7 +120,7 @@ const fileOf = Effect.fn("kiesraad.fileOf")(function* (election: Election): Effe
   if (!found) return yield* noFile(election);
   const url = found.zips[0] as string;
   if (!url.startsWith("https://data.overheid.nl/")) return yield* unreadable(url, "the catalogue points outside data.overheid.nl");
-  const file = yield* cache.cached({ source: SOURCE, key: `stations:${election.code}`, ttlSeconds: FILE_TTL_S, staleSeconds: STALE_S }, oneAtATime(download(url)));
+  const file = yield* cache.cached({ source: SOURCE, key: `stations:${election.code}`, ttlSeconds: FILE_TTL_S, staleSeconds: STALE_S }, oneAtATime(download(url, election)));
   return { file, url: `https://data.overheid.nl/dataset/${found.name}` };
 });
 
@@ -122,8 +129,19 @@ interface Found {
   naam: string;
 }
 
+type FileFn<A> = Effect.fn.Return<A, KiesraadError, KiesraadServices | Memo>;
+
+/** Bonaire, Saba and Sint Eustatius are in the station files, not in the per-gemeente export. */
+const inFile = Effect.fn("kiesraad.stationBody")(function* (election: Election, input: string): FileFn<Found> {
+  const { file } = yield* fileOf(election);
+  const places = indexPlaces(Object.entries(file).map(([code, g]) => ({ code: `GM${code}`, naam: g.naam })));
+  const hit = yield* fromPure(() => pickGemeente(input, places));
+  return hit ?? (yield* notInElection(input, election, []));
+});
+
 /** The gemeente by the election's own names and codes, which the small export has: asked before the big file. */
-const gemeenteOf = Effect.fn("kiesraad.stationGemeente")(function* (election: Election, input: string): KiesraadFn<Found> {
+const gemeenteOf = Effect.fn("kiesraad.stationGemeente")(function* (election: Election, input: string): FileFn<Found> {
+  if (/bonaire|saba|eustatius|^(?:gm)?900\d$/i.test(input)) return yield* inFile(election, input);
   const csv = yield* fetchCsv(election);
   const hit = yield* fromPure(() => pickGemeente(input, csvPlaces(csv)));
   if (hit) return { code: hit.code, naam: hit.naam };
@@ -277,5 +295,7 @@ export const stations = Effect.fn("kiesraad.stations")(function* (input: Station
   const r = yield* fromPure(() => stationElection(input.verkiezing));
   const found = yield* gemeenteOf(r.election, input.gemeente);
   const { file, url } = yield* fileOf(r.election);
-  return yield* fromPure(() => shaped(r, found, fileEntry(file, found, r.election), url, input));
+  const out = yield* fromPure(() => shaped(r, found, fileEntry(file, found, r.election), url, input));
+  out.toelichting.push(...doubleNote(input.gemeente, found.code, Number(r.election.datum.slice(0, 4))));
+  return out;
 });
