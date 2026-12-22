@@ -1936,5 +1936,55 @@
     "eerste_tool": [
       "woo_document"
     ]
+  },
+  {
+    "id": "route-192",
+    "vraag": "Welke middelbare scholen staan er in Apeldoorn?",
+    "skills": [
+      "duo"
+    ],
+    "eerste_tool": [
+      "duo_schools"
+    ]
+  },
+  {
+    "id": "route-193",
+    "vraag": "Vergelijk de havo-slagingspercentages van de scholen in Hengelo.",
+    "skills": [
+      "duo"
+    ],
+    "eerste_tool": [
+      "duo_exams"
+    ]
+  },
+  {
+    "id": "route-194",
+    "vraag": "Hoeveel studenten studeren er aan de Universiteit Twente en hoe liep dat de laatste vijf jaar?",
+    "skills": [
+      "duo"
+    ],
+    "eerste_tool": [
+      "duo_students"
+    ]
+  },
+  {
+    "id": "route-195",
+    "vraag": "Hoe scoort basisschool met BRIN 00AP op de doorstroomtoets?",
+    "skills": [
+      "duo"
+    ],
+    "eerste_tool": [
+      "duo_school"
+    ]
+  },
+  {
+    "id": "route-196",
+    "vraag": "Welke kwaliteitsoordelen staan er in de open data van DUO voor de besturen in het voortgezet onderwijs?",
+    "skills": [
+      "duo"
+    ],
+    "eerste_tool": [
+      "duo_query"
+    ]
   }
 ]

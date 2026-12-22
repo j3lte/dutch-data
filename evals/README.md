@@ -242,7 +242,7 @@ Run the same cases, model and `--runs` before and after the change, and put both
   `null`. `soort` is `raak` (the question should load `verwacht`) or `bijna` (a near miss that should not load this
   file's skill). Ids are `<prefix>-<soort>-<nn>`, numbered per soort, e.g. `cbs-raak-01`, `wet-bijna-03`. Ids are stable: a
   removed or moved question leaves a gap (the baseline keys its results by id), never a renumbering. Prefixes: cbs,
-  politie, tk, rs, wet, rws, ndw, rdw, pdok, lucht, knmi, tn, bm, raad, alg, rf, woo, ovh, dd.
+  politie, tk, rs, wet, rws, ndw, rdw, pdok, lucht, knmi, tn, bm, raad, alg, rf, woo, duo, ovh, dd.
 - `evals/routing.json`: an array of `{ "id", "vraag", "skills", "eerste_tool" }`. `skills` are the skills that should
   load (may be empty). `eerste_tool` lists the accepted first tools. Ids are `route-NNN`.
 - `evals/tasks.json`: an array of task cases, see below.

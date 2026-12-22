@@ -50,7 +50,7 @@ describe("Effect.fn", () => {
     expect(names.size).toBeGreaterThan(250);
     const dupes = [...names].filter(([, files]) => files.length > 1);
     expect(dupes).toEqual([]);
-    const bad = [...names.keys()].filter((n) => !/^(core|app|cbs|politie|tk|rechtspraak|overheid|wetten|rws|ndw|rdw|pdok|lucht|knmi|tenderned|bekendmakingen|raad|algoritmes|rijksfin|woo|shared)\.[A-Za-z0-9_.]+$/.test(n));
+    const bad = [...names.keys()].filter((n) => !/^(core|app|cbs|politie|tk|rechtspraak|overheid|wetten|rws|ndw|rdw|pdok|lucht|knmi|tenderned|bekendmakingen|raad|algoritmes|rijksfin|woo|duo|shared)\.[A-Za-z0-9_.]+$/.test(n));
     expect(bad).toEqual([]);
   });
 });

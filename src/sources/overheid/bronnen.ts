@@ -285,10 +285,11 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "Dienst Uitvoering Onderwijs",
     wat: "Scholen en vestigingen (adressen, BRIN), leerlingen- en studentenaantallen, examenresultaten, zittenblijvers, diploma's, per school/gemeente.",
     trefwoorden: ["duo", "school", "scholen", "basisschool", "middelbare", "leerlingen", "studenten", "examen", "examens", "slagingspercentage", "brin", "mbo", "hbo", "universiteit", "onderwijs", "diploma"],
-    api: { type: "CKAN + CSV-downloads", basis: "https://onderwijsdata.duo.nl/api/3/action/package_search", docs: "https://onderwijsdata.duo.nl", sleutel: "geen" },
+    api: { type: "CKAN datastore + CSV-downloads", basis: "https://onderwijsdata.duo.nl/api/3/action/package_search", docs: "https://onderwijsdata.duo.nl", sleutel: "geen" },
     catalogusOrg: "dienst-uitvoering-onderwijs",
     geverifieerd: "live",
-    let: "Bestanden zijn CSV per peiljaar; de catalogus geeft de directe downloadlinks. Onderwijs-statistiek op hoger niveau: CBS.",
+    skill: { naam: "duo", tools: "duo_*", voorbeelden: ["scholen in een gemeente met adres en BRIN (bv. Enschede)", "cijfers van een school: leerlingen, advies, doorstroomtoets, examens", "slagingspercentages per school of gemeente; mbo-/hbo-/wo-studenten per instelling"] },
+    let: "Datastore-API per tabel (package_search geeft de resource-id's); examenresultaten als CSV op duo.nl. -1 betekent 1 t/m 4 personen. Onderwijs-statistiek op hoger niveau: CBS.",
   },
   {
     id: "kiesraad",

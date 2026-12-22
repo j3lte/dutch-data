@@ -1,7 +1,7 @@
 {
   "name": "@j3lte/dutch-data",
   "version": "0.7.0",
-  "description": "Dutch public data (CBS, Politie, Tweede Kamer, Rechtspraak, wetten, Rijkswaterstaat, NDW, RDW, PDOK, Luchtmeetnet, KNMI, TenderNed, Officiële bekendmakingen, Raadsinformatie, Algoritmeregister, Rijksfinanciën, Woo documents, data.overheid.nl) for LLM agents: CLI, MCP server and Claude skills",
+  "description": "Dutch public data (CBS, Politie, Tweede Kamer, Rechtspraak, wetten, Rijkswaterstaat, NDW, RDW, PDOK, Luchtmeetnet, KNMI, TenderNed, Officiële bekendmakingen, Raadsinformatie, Algoritmeregister, Rijksfinanciën, Woo documents, DUO education, data.overheid.nl) for LLM agents: CLI, MCP server and Claude skills",
   "type": "module",
   "license": "MIT",
   "author": "Jelte Lagendijk (https://github.com/j3lte)",
@@ -23,7 +23,9 @@
     "wetten",
     "mcp",
     "model-context-protocol",
-    "claude"
+    "claude",
+    "duo",
+    "onderwijs"
   ],
   "bin": {
     "dutch-data": "dist/dutch-data.js"

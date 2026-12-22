@@ -95,7 +95,9 @@ location code (below), or from a shell write it to a file with the CLI's `--full
 Answers carry `"Succesvol":true` and `WaarnemingenLijst`.
 
 ## DUO ✅
-CKAN at `https://onderwijsdata.duo.nl/api/3/action/package_search?q=…` (same API as data.overheid.nl); resources are CSV per peiljaar.
+Covered by the `duo_*` tools (skill `duo`); use these patterns only for what they lack. No key, CC BY. CKAN with datastore:
+- `https://onderwijsdata.duo.nl/api/3/action/package_search?rows=200` → datasets and resource ids.
+- `…/datastore_search?resource_id=<id>&filters={"GEMEENTENAAM":"ENSCHEDE"}&limit=100` → rows; `-1` = 1 to 4 people.
 
 ## OpenBesluitvorming (formerly Open Raadsinformatie) ✅
 `api.openraadsinformatie.nl` is offline; openraadsinformatie.nl now opens OpenBesluitvorming. Covered by the `raad_*` tools (skill `raadsinformatie`: `raad_search`, `raad_document`, `raad_sources`); use these patterns only for what they lack. No key, JSON:

@@ -1,0 +1,530 @@
+{
+ "success": true,
+ "result": {
+  "count": 21,
+  "results": [
+   {
+    "name": "adressen_mbo",
+    "title": "Adressen mbo",
+    "resources": [
+     {
+      "id": "9aedc028-b38b-48d7-a158-7fd360d5fc30",
+      "name": "Adressen bevoegde gezagen mbo",
+      "datastore_active": true,
+      "last_modified": "2026-12-03T08:49:53.908000"
+     },
+     {
+      "id": "1a946297-a7ca-48d5-9ae8-19ad73bf8176",
+      "name": "Adressen instellingen",
+      "datastore_active": true,
+      "last_modified": "2026-12-03T08:50:22.737521"
+     }
+    ]
+   },
+   {
+    "name": "adressen_ho",
+    "title": "Adressen in het hoger onderwijs",
+    "resources": [
+     {
+      "id": "a521ddc2-b8d9-43d5-97df-1e700ee9f8c5",
+      "name": "Adressen van besturen in het hoger onderwijs",
+      "datastore_active": true,
+      "last_modified": "2026-12-03T08:48:47.879851"
+     },
+     {
+      "id": "bf1da9c6-c688-4873-91b1-b12c9ac2c132",
+      "name": "Adressen van instellingen in het hoger onderwijs",
+      "datastore_active": true,
+      "last_modified": "2026-12-03T08:49:13.501572"
+     }
+    ]
+   },
+   {
+    "name": "adressen_bo",
+    "title": "Adressen van hoofdvestigingen, vestigingen en besturen in het basisonderwijs",
+    "resources": [
+     {
+      "id": "d06cc759-ec8c-4430-91ad-14631b6c7bed",
+      "name": "Adressen bevoegde gezagen basisonderwijs",
+      "datastore_active": true,
+      "last_modified": "2026-12-03T08:47:16.535072"
+     },
+     {
+      "id": "9801fdea-01bc-43cc-8e4e-3e03a2bbbbf8",
+      "name": "Adresgegevens van hoofdvestingen in het basisonderwijs",
+      "datastore_active": true,
+      "last_modified": "2026-12-03T08:47:45.641367"
+     },
+     {
+      "id": "dcc9c9a5-6d01-410b-967f-810557588ba4",
+      "name": "Alle vestigingen in het basisonderwijs",
+      "datastore_active": true,
+      "last_modified": "2026-12-03T08:48:12.797363"
+     }
+    ]
+   },
+   {
+    "name": "adressen_so",
+    "title": "Adressen van instellingen, vestigingen en besturen in het speciaal onderwijs",
+    "resources": [
+     {
+      "id": "cb92b932-6b7f-4948-b405-4dd97e561aba",
+      "name": "Adressen van besturen in het speciaal onderwijs",
+      "datastore_active": true,
+      "last_modified": "2026-12-03T08:45:04.274058"
+     },
+     {
+      "id": "8a215187-9687-485b-af5c-6db50ed53d63",
+      "name": "Adressen van instellingen in het speciaal onderwijs",
+      "datastore_active": true,
+      "last_modified": "2026-12-03T08:45:50.521410"
+     },
+     {
+      "id": "8f0f1639-712d-4adb-bb59-cabd43730dc8",
+      "name": "Adressen van vestigingen in het speciaal onderwijs",
+      "datastore_active": true,
+      "last_modified": "2026-12-03T08:46:31.561426"
+     }
+    ]
+   },
+   {
+    "name": "adressen_vo",
+    "title": "Adressen van instellingen, vestigingen en besturen in het voortgezet onderwijs",
+    "resources": [
+     {
+      "id": "bfc13171-de6b-4a3b-a095-e05d312107c4",
+      "name": "Adressen van besturen in het voortgezet onderwijs",
+      "datastore_active": true,
+      "last_modified": "2026-12-03T08:42:31.746854"
+     },
+     {
+      "id": "0ef14f5e-89bf-4e92-b28e-8d323b7b8dbc",
+      "name": "Adressen van instellingen in het voortgezet onderwijs",
+      "datastore_active": true,
+      "last_modified": "2026-12-03T08:43:15.849611"
+     },
+     {
+      "id": "5187f8d5-ff9c-4284-8e06-4311f0354956",
+      "name": "Adressen van vestigingen in het voortgezet onderwijs",
+      "datastore_active": true,
+      "last_modified": "2026-12-03T08:43:44.898908"
+     }
+    ]
+   },
+   {
+    "name": "p04hogdipl",
+    "title": "Gediplomeerden in het hoger onderwijs in het domein soort diploma soort hoger onderwijs",
+    "resources": [
+     {
+      "id": "e7b2aabd-1c10-4990-a33c-bf558f02ed12",
+      "name": "Gediplomeerden hoger beroepsonderwijs inclusief geslacht",
+      "datastore_active": true,
+      "last_modified": "2026-04-08T13:00:43.461366"
+     },
+     {
+      "id": "4938e55f-45f5-4f74-a512-baa2db99f5a9",
+      "name": "Gediplomeerden wetenschappelijk onderwijs inclusief geslacht",
+      "datastore_active": true,
+      "last_modified": "2026-04-08T13:01:18.103587"
+     },
+     {
+      "id": "0488fa97-d0ba-4285-9569-19bf26050204",
+      "name": "Gediplomeerden hoger beroepsonderwijs niveau opleiding",
+      "datastore_active": true,
+      "last_modified": "2026-07-10T11:39:32.918604"
+     },
+     {
+      "id": "3f2541ca-6acd-4b98-ac08-7b68d05bb06a",
+      "name": "Gediplomeerden hoger beroepsonderwijs inclusief opleidingsvorm",
+      "datastore_active": true,
+      "last_modified": "2026-04-08T13:02:11.873522"
+     },
+     {
+      "id": "63dc7252-5538-42b1-98ac-19b8ba7522dd",
+      "name": "Gediplomeerden wetenschappelijk onderwijs inclusief opleidingsvorm in het domein hoger onderwijs",
+      "datastore_active": true,
+      "last_modified": "2026-04-08T13:02:32.955918"
+     },
+     {
+      "id": "b74aeac5-ea8c-4697-a909-3aaae7e25f09",
+      "name": "Gediplomeerden wetenschappelijk onderwijs niveau opleiding",
+      "datastore_active": true,
+      "last_modified": "2026-04-08T13:02:51.316785"
+     }
+    ]
+   },
+   {
+    "name": "p03hoinschr",
+    "title": "Inschrijvingen in het hoger onderwijs",
+    "resources": [
+     {
+      "id": "50c36789-8073-41ad-88bd-5dc178d091cb",
+      "name": "Inschrijvingen hoger beroepsonderwijs inclusief geslacht",
+      "datastore_active": true,
+      "last_modified": "2026-04-08T12:58:06.473540"
+     },
+     {
+      "id": "3cd18619-a881-4ec5-bba1-53cd47af712c",
+      "name": "Inschrijvingen wetenschappelijk onderwijs inclusief geslacht",
+      "datastore_active": true,
+      "last_modified": "2026-04-08T12:58:32.869465"
+     },
+     {
+      "id": "9ec2ffc8-6121-485f-acda-1838d8c44a93",
+      "name": "Inschrijvingen hoger beroepsonderwijs niveau opleiding",
+      "datastore_active": true,
+      "last_modified": "2026-07-10T11:36:12.232356"
+     },
+     {
+      "id": "6a012a57-4664-4e6c-bd4a-82c7e3f587cd",
+      "name": "Inschrijvingen hoger beroepsonderwijs inclusief opleidingsvorm",
+      "datastore_active": true,
+      "last_modified": "2026-04-08T12:59:20.031196"
+     },
+     {
+      "id": "2a95ae4e-3d9b-49cf-bebd-5a3e5a289e52",
+      "name": "Inschrijvingen wetenschappelijk onderwijs inclusief opleidingsvorm in het domein hoger onderwijs",
+      "datastore_active": true,
+      "last_modified": "2026-04-08T12:59:43.538991"
+     },
+     {
+      "id": "84b7bec1-0774-4e0a-bcdf-1ac460f2fc2e",
+      "name": "Inschrijvingen wetenschappelijk onderwijs niveau opleiding",
+      "datastore_active": true,
+      "last_modified": "2026-04-08T13:00:02.603764"
+     }
+    ]
+   },
+   {
+    "name": "p02ho1ejrs",
+    "title": "Eerstejaars ingeschrevenen hoger onderwijs in het domein hoger onderwijs",
+    "resources": [
+     {
+      "id": "5338f63e-af6a-434c-8086-c4584767c3fc",
+      "name": "Eerstejaarsingeschrevenen hoger beroepsonderwijs inclusief geslacht in het domein hoger onderwijs",
+      "datastore_active": true,
+      "last_modified": "2026-04-08T12:55:31.055485"
+     },
+     {
+      "id": "2e0a58a1-f7aa-4ed6-9a76-65bc569edcfc",
+      "name": "Eerstejaarsingeschrevenen wetenschappelijk onderwijs inclusief geslacht in het domein hoger onderwijs",
+      "datastore_active": true,
+      "last_modified": "2026-04-08T12:55:52.578253"
+     },
+     {
+      "id": "0f594842-cca9-4f17-8cbc-e502dba408b4",
+      "name": "Eerstejaarsingeschrevenen hoger beroepsonderwijs niveau opleiding in het domein hoger onderwijs",
+      "datastore_active": true,
+      "last_modified": "2026-07-10T11:35:39.738146"
+     },
+     {
+      "id": "2ddccc54-ae20-45dd-ba0a-5af9a69ef713",
+      "name": "Eerstejaarsingeschrevenen hoger beroepsonderwijs inclusief opleidingsvorm in het domein hoger onderwijs",
+      "datastore_active": true,
+      "last_modified": "2026-04-08T12:56:37.050118"
+     },
+     {
+      "id": "5639a642-bf6a-4fad-a8ab-d4bf62010c0c",
+      "name": "Eerstejaarsingeschrevenen wetenschappelijk onderwijs inclusief opleidingsvorm in het domein hoger onderwijs",
+      "datastore_active": true,
+      "last_modified": "2026-04-08T12:57:17.564010"
+     },
+     {
+      "id": "1a67316d-db9f-415c-8057-8c47bee19d44",
+      "name": "Eerstejaarsingeschrevenen wetenschappelijk onderwijs niveau opleiding in het domein hoger onderwijs",
+      "datastore_active": true,
+      "last_modified": "2026-04-08T12:57:35.753075"
+     }
+    ]
+   },
+   {
+    "name": "p01hoinges",
+    "title": "Ingeschrevenen hoger onderwijs in het domein hoger onderwijs",
+    "resources": [
+     {
+      "id": "c454d7e1-b9b1-4460-b9ff-55938c85788e",
+      "name": "Ingeschrevenen hoger beroepsonderwijs inclusief geslacht in het domein hoger onderwijs",
+      "datastore_active": true,
+      "last_modified": "2026-04-08T12:51:36.650779"
+     },
+     {
+      "id": "b88721ef-9787-4299-afc7-5d74380d29ba",
+      "name": "Ingeschrevenen wetenschappelijk onderwijs inclusief geslacht in het domein hoger onderwijs",
+      "datastore_active": true,
+      "last_modified": "2026-04-08T12:51:59.131510"
+     },
+     {
+      "id": "7761bd6a-b87b-4389-a943-829872116f92",
+      "name": "Ingeschrevenen hoger beroepsonderwijs niveau opleiding in het domein hoger onderwijs",
+      "datastore_active": true,
+      "last_modified": "2026-07-10T11:34:51.569240"
+     },
+     {
+      "id": "ef11448c-e8c3-4afe-899f-67f90a3c3be0",
+      "name": "Ingeschrevenen hoger beroepsonderwijs inclusief opleidingsvorm in het domein hoger onderwijs",
+      "datastore_active": true,
+      "last_modified": "2026-04-08T12:52:47.467870"
+     },
+     {
+      "id": "f9a16992-8f11-4579-809c-bcdbc93c9d2b",
+      "name": "Ingeschrevenen wetenschappelijk onderwijs inclusief opleidingsvorm in het domein hoger onderwijs",
+      "datastore_active": true,
+      "last_modified": "2026-04-08T12:53:10.293743"
+     },
+     {
+      "id": "6a7e10c1-6ae8-4949-89da-b6e59151698c",
+      "name": "Ingeschrevenen wetenschappelijk onderwijs niveau opleiding in het domein hoger onderwijs",
+      "datastore_active": true,
+      "last_modified": "2026-04-08T12:53:34.032670"
+     }
+    ]
+   },
+   {
+    "name": "wpoprognoses",
+    "title": "Prognoses bo en sbo per vestiging",
+    "resources": [
+     {
+      "id": "f27c0d5c-59a0-41b9-b23f-f3a7ee03d4ba",
+      "name": "Prognoses bo en sbo per vestiging",
+      "datastore_active": true,
+      "last_modified": "2026-07-03T10:18:40.030357"
+     }
+    ]
+   },
+   {
+    "name": "instromende-mbo-studenten",
+    "title": "Instromende mbo-studenten",
+    "resources": [
+     {
+      "id": "49498b8b-f8d8-4585-b2ca-1a11c95f6dcd",
+      "name": "2021 nieuw-instromende-studenten-per-instelling-hoofdgroep-leerweg-beroepsopleiding-niveau-vooropleiding",
+      "datastore_active": true,
+      "last_modified": "2026-02-02T10:01:30.102514"
+     },
+     {
+      "id": "27338ecd-da65-4bd3-85c5-ca7b3a213d9f",
+      "name": "2021 nieuw-instromende-studenten-per-instelling-niveau-leerweg-beroepsopleiding-met-soorten-instroom",
+      "datastore_active": true,
+      "last_modified": "2026-02-02T10:00:56.423307"
+     },
+     {
+      "id": "0c6e7e5f-da10-4b9b-8d88-165459e9c0eb",
+      "name": "2022 nieuw-instromende-studenten-per-instelling-hoofdgroep-leerweg-beroepsopleiding-niveau-vooropleiding",
+      "datastore_active": true,
+      "last_modified": "2026-02-02T10:02:20.212513"
+     },
+     {
+      "id": "4c92ba29-dd5d-4639-8432-b49af11cd716",
+      "name": "2022 nieuw-instromende-studenten-per-instelling-niveau-leerweg-beroepsopleiding-met-soorten-instroom",
+      "datastore_active": true,
+      "last_modified": "2026-02-02T10:04:02.569956"
+     },
+     {
+      "id": "006ad0f5-b02c-4bad-b966-970e460937c6",
+      "name": "2023 nieuw-instromende-studenten-per-instelling-hoofdgroep-leerweg-beroepsopleiding-niveau-vooropleiding",
+      "datastore_active": true,
+      "last_modified": "2026-02-02T10:04:50.750679"
+     },
+     {
+      "id": "c439fbbc-3a02-4c8e-a7f4-672db50e0427",
+      "name": "2023 nieuw-instromende-studenten-per-instelling-niveau-leerweg-beroepsopleiding-met-soorten-instroom",
+      "datastore_active": true,
+      "last_modified": "2026-02-02T10:05:24.594997"
+     },
+     {
+      "id": "3d88cd62-7b2f-4602-b242-3c4051f64cd3",
+      "name": "2024 nieuw-instromende-studenten-per-instelling-hoofdgroep-leerweg-beroepsopleiding-niveau-vooropleiding",
+      "datastore_active": true,
+      "last_modified": "2026-02-02T10:06:32.226606"
+     },
+     {
+      "id": "b66983af-5ab1-45f5-9683-afc5836da84b",
+      "name": "2024 nieuw-instromende-studenten-per-instelling-niveau-leerweg-beroepsopleiding-met-soorten-instroom",
+      "datastore_active": true,
+      "last_modified": "2026-02-02T10:07:05.723915"
+     },
+     {
+      "id": "cdb82e0e-3fff-4839-b4a0-8b852bc3f212",
+      "name": "2025 nieuw-instromende-studenten-per-instelling-hoofdgroep-leerweg-beroepsopleiding-niveau-vooropleiding",
+      "datastore_active": true,
+      "last_modified": "2026-02-02T10:08:06.311805"
+     },
+     {
+      "id": "9c9d219f-242a-4406-bf4d-60a8f76f34f5",
+      "name": "2025 nieuw-instromende-studenten-per-instelling-niveau-leerweg-beroepsopleiding-met-soorten-instroom",
+      "datastore_active": true,
+      "last_modified": "2026-02-02T10:09:19.971338"
+     }
+    ]
+   },
+   {
+    "name": "mbo-studenten-per-instelling",
+    "title": "Mbo-studenten per instelling",
+    "resources": [
+     {
+      "id": "0f1fba7c-5003-459d-8845-20ff055b9dc1",
+      "name": "Studenten per instelling bevoegd gezag plaats gemeente provincie van de instelling en leerweg",
+      "datastore_active": true,
+      "last_modified": "2026-02-02T09:51:41.957480"
+     },
+     {
+      "id": "8d25e951-92ed-48ca-b4a9-4185f4835748",
+      "name": "Student per instelling bevoegd gezag plaats gemeente provincie van de instelling en sectorkamer",
+      "datastore_active": true,
+      "last_modified": "2026-02-02T09:51:53.029658"
+     },
+     {
+      "id": "0cf33778-666c-4a6d-bd58-0b4d1ddefb61",
+      "name": "Studenten per instelling plaats van de instelling sectorkamer leerweg opleiding niveau geslacht",
+      "datastore_active": true,
+      "last_modified": "2026-02-02T09:52:09.607787"
+     },
+     {
+      "id": "2442d620-b5ac-42ba-92ea-f7b3c31e918e",
+      "name": "Studenten per instelling bevoegd gezag gemeente instelling leerweg beroepsopleiding verblijfsjaar",
+      "datastore_active": true,
+      "last_modified": "2026-02-02T09:52:19.682215"
+     },
+     {
+      "id": "4ca1ec61-61aa-46f2-b01f-b657633fadf0",
+      "name": "Studenten per instelling plaats instelling leerweg woongemeente woonprovincie leeftijdscategorie",
+      "datastore_active": true,
+      "last_modified": "2026-02-02T09:52:34.707723"
+     },
+     {
+      "id": "99053b39-5852-4645-914c-d6d16421b266",
+      "name": "Studenten per instelling bevoegd gezag plaats van de instelling beroepsopleiding woonprovincie",
+      "datastore_active": true,
+      "last_modified": "2026-02-02T09:52:49.115292"
+     }
+    ]
+   },
+   {
+    "name": "gediplomeerde-mbo-studenten",
+    "title": "Gediplomeerde mbo-studenten",
+    "resources": [
+     {
+      "id": "aa057440-a653-41c4-8d73-d63cb0556135",
+      "name": "Gediplomeerden",
+      "datastore_active": true,
+      "last_modified": "2025-02-05T11:58:10.224343"
+     }
+    ]
+   },
+   {
+    "name": "wpozittenblijvers-v1",
+    "title": "Zittenblijvers in het bo en sbo per vestiging",
+    "resources": [
+     {
+      "id": "df7297a9-70a3-4a3a-b4a6-d289c7d16014",
+      "name": "Aantal zittenblijvers bo en sbo per schoolvestiging",
+      "datastore_active": true,
+      "last_modified": "2026-01-09T07:42:35.198161"
+     }
+    ]
+   },
+   {
+    "name": "poleerlingen-v1",
+    "title": "Leerlingen po per vestiging",
+    "resources": [
+     {
+      "id": "9278ae97-4014-49f4-91fc-8cc255c2595d",
+      "name": "Leerlingen po per vestiging",
+      "datastore_active": true,
+      "last_modified": "2026-01-09T07:36:59.601244"
+     }
+    ]
+   },
+   {
+    "name": "wporeferentieniveau-v1",
+    "title": "Referentieniveau per toets en vestiging.",
+    "resources": [
+     {
+      "id": "89920163-8b28-4e1a-b322-c3bb90f74f41",
+      "name": "Referentieniveau per toets en vestiging",
+      "datastore_active": true,
+      "last_modified": "2026-01-09T07:23:09.496849"
+     }
+    ]
+   },
+   {
+    "name": "wpo-eindscores",
+    "title": "Gemiddelde eindscores per vestiging bo en sbo",
+    "resources": [
+     {
+      "id": "be21eafb-63fa-4230-80a8-bbd73b3a79ff",
+      "name": "Gemiddelde eindscores per vestiging in het bo en sbo",
+      "datastore_active": true,
+      "last_modified": "2026-01-09T07:26:22.362458"
+     }
+    ]
+   },
+   {
+    "name": "wpoadvies-v1",
+    "title": "Leerlingen bo en sbo per vestiging naar advies",
+    "resources": [
+     {
+      "id": "454c5dd4-6815-4b52-ae2f-b9eebc6afa6d",
+      "name": "Leerlingen bo en sbo per vestiging naar advies",
+      "datastore_active": true,
+      "last_modified": "2026-01-09T07:21:49.342142"
+     }
+    ]
+   },
+   {
+    "name": "leerling_so_en_vso-v1",
+    "title": "Leerlingen SO en VSO",
+    "resources": [
+     {
+      "id": "fe64829d-06c9-443c-8f98-8be4d6f5bbb7",
+      "name": "Leerlingen so en vso per samenwerkingsverband naar bekostigingscategorie",
+      "datastore_active": false,
+      "last_modified": "2023-03-23T15:36:22.395465"
+     },
+     {
+      "id": "f8af6861-5630-4594-a6be-712dd2041389",
+      "name": "Leerlingen so en vso per samenwerkingsverband, residenti�le plaatsen",
+      "datastore_active": true,
+      "last_modified": "2023-03-23T15:36:23.603156"
+     },
+     {
+      "id": "d1021ca3-8978-4659-bb59-4a8d896fb884",
+      "name": "Leerlingen so en vso per samenwerkingsverband naar uitstroomprofiel",
+      "datastore_active": true,
+      "last_modified": "2023-03-23T15:36:24.439846"
+     }
+    ]
+   },
+   {
+    "name": "oordelen-v02",
+    "title": "Kwaliteitsoordelen bevoegde gezagen, po, so en vo",
+    "resources": [
+     {
+      "id": "b48d6835-0534-4008-82c8-1754b9080113",
+      "name": "Kwaliteitsoordelen po, so en vso",
+      "datastore_active": true,
+      "last_modified": "2023-03-23T15:37:15.147985"
+     },
+     {
+      "id": "754124e9-4cc4-479c-b1ee-2d94f077335c",
+      "name": "Kwaliteitsoordelen bevoegd gezag",
+      "datastore_active": true,
+      "last_modified": "2023-03-23T15:37:16.506174"
+     }
+    ]
+   },
+   {
+    "name": "01voins-v1",
+    "title": "VO-leerlingen per vestiging naar onderwijstype, sector en afdeling.",
+    "resources": [
+     {
+      "id": "d49219cc-2f36-4c2d-8007-b385ba44ec8d",
+      "name": "VO-leerlingen per vestiging naar onderwijstype, sector en afdeling.",
+      "datastore_active": true,
+      "last_modified": "2023-03-23T15:13:30.726666"
+     }
+    ]
+   }
+  ]
+ }
+}

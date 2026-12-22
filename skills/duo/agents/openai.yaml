@@ -1,0 +1,4 @@
+# Codex skill metadata (picker name and description). Model-invoked: no policy block.
+interface:
+  display_name: "DUO education"
+  short_description: "Dutch schools, exam results, pupil and student numbers"
