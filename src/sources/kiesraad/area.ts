@@ -7,7 +7,7 @@ import { Effect } from "effect";
 import { inputError, type ToolInputError, fromPure } from "../../core/errors.ts";
 import { closest, fold } from "../../lib/closest.ts";
 import { fetchChart, fetchCsv, fetchRegion, type ChartRow, type CsvGemeente, type KiesraadFn, type ListRow, type RegionData, type Twice } from "./client.ts";
-import { ELECTIONS, hasGemeenten, MISSING_RESULTS, pageUrl, SOORT_NAMES, type Election, type Resolved } from "./elections.ts";
+import { ELECTIONS, hasGemeenten, MISSING_RESULTS, pageUrl, SOORT_NAMES, type Election, type Resolved, type Soort } from "./elections.ts";
 import { doubleNote, indexPlaces, pickGemeente, pickRegion, statedCode, type Place, type Places, type Region } from "./regions.ts";
 
 export interface AreaInput {
@@ -76,13 +76,31 @@ function onceEach(election: Election, lists: readonly ListRow[]): { lijsten: Lis
   return { lijsten, ...(twice.length > 0 ? { twice } : {}) };
 }
 
+/** The areas that are a body of this kind of election themselves. */
+const BODIES: Partial<Record<Soort, readonly Gebied["type"][]>> = {
+  PS: ["provincie"],
+  GR: ["gemeente"],
+  WS: ["waterschap"],
+  ER: ["openbaar lichaam"],
+  KC: ["openbaar lichaam", "niet-ingezetenen"],
+};
+
+/**
+ * A lower region page repeats the seats of the whole body, which are not that area's. The national page stays: for
+ * GR, PS and WS it adds the bodies up, and `listNotes` says so.
+ */
+function ownSeats(soort: Soort, gebied: Gebied, lists: ListRow[]): ListRow[] {
+  if (gebied.type === "land" || BODIES[soort]?.includes(gebied.type)) return lists;
+  return lists.map((l) => ({ ...l, zetels: null }));
+}
+
 function fromRegion(election: Election, gebied: Gebied, d: RegionData, national: boolean): AreaResult {
   return {
     gebied,
     url: pageUrl(election.code, national ? undefined : d.stemregioId),
     regionId: d.stemregioId,
     opkomst: turnout(d),
-    ...onceEach(election, d.lijsten),
+    ...onceEach(election, ownSeats(election.soort, gebied, d.lijsten)),
     vraag: d.vraag,
     opmerking: d.opmerking,
     notes: [],

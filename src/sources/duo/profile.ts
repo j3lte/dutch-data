@@ -6,7 +6,7 @@ import { add, cell, emptyCount, passRate, show, SMALL_NOTE, type Count } from ".
 import { ADVICE_NOTE, adviceName } from "./codes.ts";
 import { allRows, text, type DuoError, type DuoServices, type Row } from "./client.ts";
 import { examData, groupExams, schoolYear, type ExamData } from "./exams.ts";
-import { loadSchools, pickSchool, type Niveau, type School } from "./schools.ts";
+import { brinCode, loadSchools, pickSchool, type Niveau, type School } from "./schools.ts";
 
 type Filters = Record<string, readonly string[]>;
 type Out = Record<string, unknown>;
@@ -166,7 +166,7 @@ const VO_NOTES = ["leerlingenOud comes from a DUO table that ends in an old scho
 const EXAM_NOTE = "Exam pass rates come from candidates and passes; DUO's percentage per cell narrows the rate where a count is hidden.";
 
 export const schoolRun = Effect.fn("duo.school")(function* (input: { school: string; niveau?: Niveau | undefined; jaren: number; examens?: boolean | undefined }) {
-  const found = pickSchool(yield* loadSchools(input.niveau), input.school);
+  const found = pickSchool(yield* loadSchools(input.niveau, brinCode(input.school)), input.school);
   if ("_tag" in found) return yield* Effect.fail(found);
   const { gemeentecode, ...school } = found;
   const head = { school: { ...school, gemeentecode: `GM${gemeentecode}` } };

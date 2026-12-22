@@ -14,10 +14,10 @@ import { fetchRain, fetchRainEnd, isRefusal, knmiToday, RAIN_LAG_DAYS, rainUrl }
 import type { CsvRow, KnmiCsv } from "./csv.ts";
 import { historyOf } from "./history.ts";
 import { resolvePeriod, type Period } from "./period.ts";
-import { emptyGaugesError, ENOUGH, GAUGE_HINT, FIRST_RAIN_DAY, nearbyGauges, noGaugeError, RAIN_STATIONS, spanShare, type RainStation, type RankedGauge } from "./rain-stations.ts";
+import { emptyGaugesError, GAUGE_HINT, FIRST_RAIN_DAY, nearbyGauges, noGaugeError, RAIN_STATIONS, spanShare, type RainStation, type RankedGauge } from "./rain-stations.ts";
 import { locateForGauge } from "./rain-place.ts";
 import { checkChoice, stationCount, type StationArgs } from "./select.ts";
-import { describe, resolveStations } from "./stations.ts";
+import { coverageShare, describe, nearestEnough, resolveStations } from "./stations.ts";
 import { addChunk, bucketCount, estimateBytes, newState, PERS, stationRows, widenPeriod, type Per } from "./summary.ts";
 
 export const RAIN_PERS = ["dag", ...PERS] as const;
@@ -46,7 +46,7 @@ const WINDOW_NOTE =
   "A value dated D is the rain from 08 UTC on the day before to 08 UTC on D, so a month or year is shifted by 16 hours too; knmi_daily and knmi_summary (RH, weather stations) count 00-24 UTC and differ per day.";
 const LAG_NOTE = "KNMI adds the gauges after validation, per ten days and up to about a month late; for the latest weeks use knmi_daily (weather stations, 2 days behind).";
 const HOMOGENEITY_NOTE = "Series are not homogenised (gauge moves, observer changes): no trend claims from them.";
-const CALENDAR_NOTE = "kalendermaand: complete months only (no missing day); sums and day counts averaged per year, rdMax over all years with its date; jaren = months used.";
+const CALENDAR_NOTE = "kalendermaand: sums and day counts averaged per year over the months without a missing day (jaren = months used); rdMax over all data with its date.";
 const EMPTY_NOTE = "No values: the gauge may be closed, not open yet, or have a gap in this period; bij picks a gauge that has the data.";
 const UNITS = { RD: "mm in 24 hours" };
 const SUM_UNITS = { neerslag: "mm", dagen: "natteDagen RD ≥ 1 mm; zeerNatteDagen RD ≥ 10 mm" };
@@ -167,24 +167,21 @@ interface Picked extends Fetched {
   plaats?: string;
 }
 
+/** Unrounded: the choice of a gauge compares it with the 90 % mark; what is shown is rounded down. */
 function share(s: Series | undefined, p: Period): number {
-  return round(Math.min(1, (s?.n ?? 0) / daysInclusive(p.van, p.tot)), 2);
+  return Math.min(1, (s?.n ?? 0) / daysInclusive(p.van, p.tot));
 }
 
 /** The nearest candidate with (nearly) every day, else the one with most days (the nearest on a tie); undefined when all are empty. */
 export function chooseGauge(cands: readonly RankedGauge[], shareOf: (code: number) => number): RankedGauge | undefined {
-  const good = cands.find((c) => shareOf(c.station.code) >= ENOUGH);
-  if (good) return good;
-  let best: RankedGauge | undefined;
-  for (const c of cands) if (shareOf(c.station.code) > (best ? shareOf(best.station.code) : 0)) best = c;
-  return best;
+  return nearestEnough(cands, (c) => shareOf(c.station.code));
 }
 
 /** Which nearer gauges were passed over: the fetched ones, also without any value, and others that existed for a part of the period. */
 function skippedNote(best: RankedGauge, others: readonly RankedGauge[], shareOf: (g: RankedGauge) => number): string[] {
   const nearer = others.filter((g) => g.afstandKm < best.afstandKm).sort((a, b) => a.afstandKm - b.afstandKm);
   if (!nearer.length) return [];
-  const list = nearer.slice(0, MAX_SKIPPED_LISTED).map((g) => `${g.station.code} ${g.station.naam} (${g.afstandKm} km, ${Math.round(shareOf(g) * 100)}% of the days)`);
+  const list = nearer.slice(0, MAX_SKIPPED_LISTED).map((g) => `${g.station.code} ${g.station.naam} (${g.afstandKm} km, ${Math.floor(shareOf(g) * 100)}% of the days)`);
   return [`nearer gauges not used, too little data in this period: ${list.join("; ")}`];
 }
 
@@ -256,7 +253,7 @@ function bucketRows(code: number, s: Series, per: Per, period: Period): Built {
 function build(code: number, s: Series | undefined, per: RainPer, p: Period | null): Built {
   if (!s || !p) return { rows: [], dekking: 0, note: null };
   const b = per === "dag" ? dayRows(code, s, p) : bucketRows(code, s, per, p);
-  return { ...b, dekking: share(s, p) };
+  return { ...b, dekking: coverageShare(s.n, daysInclusive(p.van, p.tot)) };
 }
 
 interface NoteIn {

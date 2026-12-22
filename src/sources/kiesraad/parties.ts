@@ -93,8 +93,8 @@ const SEPARATORS = [/[()[\]/+|_,&]/, /\s+en\s+/i, /[-–—]/];
 /** Other parties that hold a party's name or letters. */
 const OTHER_PARTIES: ReadonlySet<string> = new Set(["nationaalsocialistischepartij", "bbbndb"]);
 
-/** "CHU 1", "Vrijheidsbond 3": one party's lists in one election. */
-const NUMBERED = /\s+[1-9]$/;
+/** "CHU 1", "Vrijheidsbond 3": one party's lists in one election. "Blanco lijst 8" is a nameless list with its ballot number. */
+const NUMBERED = /(?<!^blanco\s+lijst\s*)\s+[1-9]$/i;
 
 /** The name without the number of a numbered list. */
 export function unnumbered(name: string): string {

@@ -126,3 +126,25 @@ describe("profile filter and file errors", () => {
     expect(fileCalls()).toBe(3);
   });
 });
+
+describe("exam rows under a gemeente name the address list no longer has", () => {
+  const csv = examCsv([
+    { brin: "99ZZ00", naam: "Gesloten", gemeente: "ENSCHEDE", cells: ["10", "9", "90"] },
+    { brin: "98YY00", naam: "Elders", gemeente: "OUDDORP", cells: ["10", "5", "50"] },
+    { brin: "98YY00", naam: "Elders", gemeente: "OUDDORP", profiel: "HAVO - E&M", cells: ["10", "5", "50"] },
+  ]);
+  const noted = async (input: Obj) => ((await call("duo_exams", input, exams(csv))).notes as string[]).join(" ");
+
+  test.each([{ gemeente: "Enschede" }, { provincie: "Overijssel" }])("are counted when a filter leaves them out: %o", async (input) => {
+    expect(await noted(input)).toContain("2 rows (1 school location) name a gemeente that is not in today's address list (OUDDORP): not in this selection.");
+  });
+
+  test("are counted per provincie, where they stand under onbekend", async () => {
+    expect(await noted({ per: "provincie" })).toContain("(OUDDORP): under provincie \"onbekend\".");
+  });
+
+  test("no note where no gemeente is matched or all are known", async () => {
+    expect(await noted({})).not.toContain("address list");
+    expect(await noted({ gemeente: "Enschede", school: "99ZZ" })).not.toContain("address list");
+  });
+});

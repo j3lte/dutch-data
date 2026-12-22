@@ -9,7 +9,6 @@ import type { Cache } from "../../core/cache/cache.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { closest, fold } from "../../lib/closest.ts";
 import { nearest } from "../../lib/geo.ts";
-import { round } from "../../lib/numbers.ts";
 import { addDays } from "../../lib/dates.ts";
 import type { Provincie } from "../../lib/provinces.ts";
 import { locate, type Loc, type PdokCaller } from "../shared/pdok.ts";
@@ -284,9 +283,29 @@ export interface Pick {
   coverage: Coverage[];
 }
 
+/** From this share of the period on, a station or gauge counts as having it: a nearer one beats a slightly more complete one. */
+export const ENOUGH = 0.9;
+
+/** Share of the expected rows with a value, 2 decimals rounded down: 1 only when nothing is missing. */
+export function coverageShare(n: number, expected: number): number {
+  return expected > 0 ? Math.min(1, Math.floor((n * 100) / expected) / 100) : 0;
+}
+
 /**
- * Of the candidates (nearest first) the one with the most non-null values for `mainCode`; the nearest on a tie.
- * `expected` = rows a complete series would have (days, or hours). null when no candidate has any value.
+ * Of candidates (nearest first) the first with at least ENOUGH of the period, else the one with the most (the nearest
+ * on a tie); undefined when none has any.
+ */
+export function nearestEnough<T>(cands: readonly T[], shareOf: (c: T) => number): T | undefined {
+  const good = cands.find((c) => shareOf(c) >= ENOUGH);
+  if (good !== undefined) return good;
+  let best: T | undefined;
+  for (const c of cands) if (shareOf(c) > (best === undefined ? 0 : shareOf(best))) best = c;
+  return best;
+}
+
+/**
+ * The station `nearestEnough` takes by the non-null values for `mainCode`. `expected` = rows a complete series would
+ * have (days, or hours). `dekking` is rounded down: 1 only when nothing is missing. null when no candidate has any value.
  */
 export function pickByCoverage(cands: readonly Ranked[], csv: KnmiCsv, mainCode: string, expected: number): Pick | null {
   const col = csv.columns.indexOf(mainCode);
@@ -294,17 +313,10 @@ export function pickByCoverage(cands: readonly Ranked[], csv: KnmiCsv, mainCode:
   if (col >= 0) for (const r of csv.rows) if (r.v[col] !== null && r.v[col] !== undefined) counts.set(r.stn, (counts.get(r.stn) ?? 0) + 1);
   const coverage = cands.map((c) => {
     const n = counts.get(c.station.code) ?? 0;
-    return { code: c.station.code, naam: c.station.naam, afstandKm: c.afstandKm, n, dekking: expected > 0 ? round(Math.min(1, n / expected), 2) : 0 };
+    return { code: c.station.code, naam: c.station.naam, afstandKm: c.afstandKm, n, dekking: coverageShare(n, expected) };
   });
-  let best = -1;
-  let bestN = 0;
-  for (const [i, c] of coverage.entries()) {
-    if (c.n > bestN) {
-      best = i;
-      bestN = c.n;
-    }
-  }
-  const chosen = cands[best];
+  const best = nearestEnough(coverage, (c) => c.n / Math.max(1, expected));
+  const chosen = best && cands[coverage.indexOf(best)];
   return chosen ? { chosen, coverage } : null;
 }
 
