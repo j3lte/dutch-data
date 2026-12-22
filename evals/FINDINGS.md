@@ -2,8 +2,9 @@
 
 What the eval runs found, and what was changed because of them. How to run the evals is in [README.md](README.md).
 
-All runs: 2026-12-20, plugin 0.5.1, Claude Code 2.1.353. The stored numbers are in `evals/baseline.json` (triggers and
-routing) and `evals/baseline-tasks.json` (tasks).
+Runs: 2026-12-20 on plugin 0.5.1 and Claude Code 2.1.353, unless a section says otherwise; Opus 5.6 on 2026-12-22 on
+plugin 0.9.0 and Claude Code 2.1.355. "Opus" without a number is Opus 5.5. The stored numbers are in
+`evals/baseline.json` (triggers and routing) and `evals/baseline-tasks.json` (tasks).
 
 ## What we know
 
@@ -19,7 +20,39 @@ routing) and `evals/baseline-tasks.json` (tasks).
    of 5 cases between two single runs means nothing.
 5. **Open suspicion: #90 may have cost Haiku about 5 points of routing.** See "How much a run moves".
 
+6. **Opus 5.6 answers the whole task set correctly, with and without skills**, in 1.9 calls per run either way. It opens
+   the expected skill in 73 % of the cases that have one and goes straight to that source's tools in another 22 %.
+
 ## Triggers and routing
+
+### Opus 5.6 on plugin 0.9.0
+
+One run per case on the whole set (413 trigger and 223 routing cases, 636 runs, none failed), then three more runs of
+every case that ended somewhere else than expected.
+
+- **Routing: 219 of 223** first tools right. In the reruns route-002 and route-085 were right 3 of 3. The other two
+  repeated and turned out to be fair first steps, now accepted: route-203 (`politie_ranking` gives nuisance for all
+  ten wijken of Enschede in one call) and route-041 (`tk_committees` for the Presidium: Opus looks up who chairs the
+  Kamer now instead of trusting its memory). Scored with those lists the same run is 221 of 223.
+- **Skills:** of the 376 cases that expect a skill, 275 opened it, 81 went straight to a tool of that source, 20 did
+  neither. All 37 cases that expect no skill opened none.
+- **Of the 20, most are fair.** Twelve are the multi-source cases of the dutch-data router: Opus
+  opens the separate source skills or calls their tools, in every rerun. In `rdw-raak-02` it asks for the kenteken
+  that the question leaves out. `ovh-raak-08`, `ovh-raak-12` and `wet-bijna-04` expect overheid-data, but the duo, pdok
+  and bekendmakingen sources that Opus picks now cover the question. Four are near misses that stay as they are:
+  `alg-bijna-01`, `kies-bijna-05` (reads the electorate from the election result, not from CBS), `lucht-bijna-01` (a
+  weather forecast: no tool at all) and `rf-bijna-02`.
+
+On the cases that the stored Opus 5.5 baseline has too:
+
+| | cases | Opus 5.5, plugin 0.5.1, 3 runs | Opus 5.6, plugin 0.9.0, 1 run |
+| --- | --- | --- | --- |
+| right first tool | 121 | 96.7 % | 97.5 % |
+| expected skill opened, or none where none is expected | 172 | 58.3 % | 72.1 % |
+
+Model and plugin changed together, so this does not say which of the two did it.
+
+`evals/baseline.json` still holds Opus 5.5: `eval:baseline` needs the same number of runs for every model.
 
 ### Stored baseline
 
@@ -230,8 +263,28 @@ cases before `task-mix-08`.
 | share of calls that errored | 8.8 % | 7.4 % | 6.6 % | 2.4 % |
 | tokens in, mean | 102 292 | 132 283 | 83 797 | 123 532 |
 
-**Opus is being measured** on Opus 5.6: `bun run eval:skills --set tasks --model claude-opus-5-6 --runs 2`, then
-rebuild the baseline from all three reports with `bun run eval:baseline:tasks <haiku.json> <sonnet.json> <opus.json>`.
+### Opus 5.6 on plugin 0.9.0
+
+40 cases, 2 runs per case per arm (160 runs). `eval:tasks:verify` confirmed all 40 expected answers against live data
+on the same day.
+
+| | `mcp` | `skill` |
+| --- | --- | --- |
+| correct | 80 / 80 | 78 / 80 |
+| dutch-data calls per run, mean | 1.86 | 1.84 |
+| runs with an error call | 3 | 4 |
+| share of calls that errored | 3.4 % | 5.4 % |
+| runs using a raw tool | 2 | 1 |
+| identifier followed (follow cases) | 7 / 12 | 7 / 12 |
+| tokens in, mean | 92 508 | 136 553 |
+| list price, all runs | $11.62 | $22.32 |
+
+- **Both misses are one outage.** `task-ovh-03` failed twice in the `skill` arm while data.overheid.nl answered HTTP
+  502. Run again it was 2 of 2.
+- **Skills buy Opus nothing measurable here**: the same calls and the same correctness, for 48 % more input tokens and
+  almost twice the cost.
+- Apart from the outage three calls were refused: 'Lobith' names several water locations (`task-rws-02`), and km 3 on
+  the A12 does not exist (`task-rws-03`, twice).
 
 ### First run: the server alone is as correct as with skills
 
@@ -412,8 +465,8 @@ Ranked by expected gain.
 2. **A new routing baseline with 2 or 3 runs per case**, including route-122 to route-126, for every model: the
    stored per-case results predate the wider lists of "Fair first steps accepted". A full run takes about 35 minutes
    per run of the set on Haiku.
-3. **Opus on the task set.** Not measured. Start with a sample of the tasks: the full set with 2 runs per arm is
-   144 Opus runs.
+3. **Trigger cases that expect overheid-data** for a question that a newer source now answers: `ovh-raak-08`,
+   `ovh-raak-12`, `wet-bijna-04`. Move or reword them.
 4. **route-088 on Haiku**: `rws_road` first on main, in both runs. Read what #90 changed in the `rws_road` and
    `rws_accidents` descriptions.
 5. **route-018 and route-045** need another approach than a description sentence (see "Tried, no gain" below):
