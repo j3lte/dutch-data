@@ -50,7 +50,9 @@ const BLOCK_CLOSE = /<\/(?:al|li|lijst|entry|row|kop)>/g;
 const LI_NR_END = /<\/li\.nr>\s*(?:<al(?=[\s>])[^>]*>)?/g;
 const TAG = /<[^>]+>/g;
 const ROW = /<row(?=[\s>])[^>]*>([\s\S]*?)<\/row>/g;
-const ENTRY = /<entry(?=[\s>/])[^>]*?(?:\/>|>([\s\S]*?)<\/entry>)/g;
+const ENTRY = /<entry(?=[\s>/])([^>]*?)(?:\/>|>([\s\S]*?)<\/entry>)/g;
+const TGROUP = /<tgroup(?=[\s>])[^>]*>[\s\S]*?<\/tgroup>/g;
+const COLSPEC = /<colspec(?=[\s/>])[^>]*>/g;
 const WS = /\s+/g;
 const NEWLINES = /\r?\n/;
 const SEGMENT = /^([A-Za-z]+?)(\d.*)$/;
@@ -228,10 +230,53 @@ function spaceSegment(seg: string): string {
   return m?.[1] && m[2] ? `${m[1]} ${m[2]}` : seg;
 }
 
-/** One table row as one line, empty cells kept, so a value stays in its column. */
-function rowLine(cells: string): string {
-  const texts = [...cells.matchAll(ENTRY)].map((m) => (m[1] ?? "").replace(BLOCK_OPEN, " ").replace(BLOCK_CLOSE, " ").replace(WS, " ").trim());
-  return texts.some(Boolean) ? `\n${texts.join(" | ")}\n` : "";
+/** Where each named column of a table stands, from 0. */
+function columnsOf(tgroup: string): Map<string, number> {
+  const specs = [...tgroup.matchAll(COLSPEC)].map((m) => m[0]);
+  return new Map(specs.map((spec, i) => [attr(spec, "colname") ?? "", Number(attr(spec, "colnum") ?? i + 1) - 1]));
+}
+
+interface Table {
+  columns: ReadonlyMap<string, number>;
+  /** Per column: how many more rows a cell from above covers. */
+  held: number[];
+}
+
+function cellText(inner: string): string {
+  return inner.replace(BLOCK_OPEN, " ").replace(BLOCK_CLOSE, " ").replace(WS, " ").trim();
+}
+
+/** The columns a cell covers: the ones it names, else the first from `next` that no cell from above covers. */
+function spanOf(attrs: string, table: Table, next: number): [number, number] {
+  const named = table.columns.get(attr(attrs, "namest") ?? attr(attrs, "colname") ?? "");
+  let start = named ?? next;
+  if (named === undefined) while (table.held[start]) start++;
+  return [start, Math.max(start, table.columns.get(attr(attrs, "nameend") ?? "") ?? start)];
+}
+
+/** One table row as one line, empty and covered columns kept, so a value stays in its column. */
+function rowLine(cells: string, table: Table): string {
+  const line: string[] = [];
+  const below: [number, number][] = [];
+  let next = 0;
+  for (const m of cells.matchAll(ENTRY)) {
+    const attrs = m[1] ?? "";
+    const [start, end] = spanOf(attrs, table, next);
+    line[start] = cellText(m[2] ?? "");
+    const rows = Number(attr(attrs, "morerows") ?? 0);
+    if (rows > 0) for (let c = start; c <= end; c++) below.push([c, rows]);
+    next = end + 1;
+  }
+  table.held.forEach((rows, c) => {
+    if (rows > 0) table.held[c] = rows - 1;
+  });
+  for (const [c, rows] of below) table.held[c] = rows;
+  return line.some(Boolean) ? `\n${Array.from(line, (v) => v ?? "").join(" | ")}\n` : "";
+}
+
+function tableLines(xml: string, columns: ReadonlyMap<string, number>): string {
+  const table: Table = { columns, held: [] };
+  return xml.replace(ROW, (_, cells: string) => rowLine(cells, table));
 }
 
 /** Inner XML of a lid or artikel → one line per `<al>`/`<li>`, a li's number kept in front ("a. text"). */
@@ -240,7 +285,9 @@ function flatten(inner: string): string[] {
     .replace(META, "")
     .replace(LIDNR, "")
     .replace(LI_NR_END, " ")
-    .replace(ROW, (_, cells: string) => rowLine(cells))
+    .replace(TGROUP, (tgroup) => tableLines(tgroup, columnsOf(tgroup)))
+    // rows that stand in no tgroup
+    .replace(ROW, (_, cells: string) => rowLine(cells, { columns: new Map(), held: [] }))
     .replace(BLOCK_OPEN, "\n")
     .replace(BLOCK_CLOSE, "\n")
     .replace(TAG, "");

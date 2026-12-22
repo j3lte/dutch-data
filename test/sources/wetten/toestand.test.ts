@@ -260,3 +260,18 @@ test("a table keeps one line per row and its empty cells", () => {
 test.each(["[Vervallen]", "[Vervallen.]", "Vervallen", "Door vernummering vervallen.", "[Door vernummering vervallen]"])("%s is vervallen", (al) => {
   expect(find(`<toestand><artikel label="Artikel 1"><kop><nr>1</nr></kop><al>${al}</al></artikel></toestand>`, PEIL, "1").status).toBe("vervallen");
 });
+
+const tgroup = (rows: string) =>
+  `<toestand><artikel label="Artikel 1"><kop><nr>1</nr></kop><table><tgroup cols="3"><colspec colname="c1" colnum="1"/><colspec colname="c2" colnum="2"/><colspec colname="c3" colnum="3"/><tbody>${rows}</tbody></tgroup></table></artikel></toestand>`;
+
+test.each([
+  ["a cell that names a later column", '<row><entry colname="c1">zink</entry><entry colname="c3">5</entry></row>', "zink | | 5"],
+  ["a cell over two columns", '<row><entry namest="c1" nameend="c2">zware metalen</entry><entry>mg</entry></row>', "zware metalen | | mg"],
+  [
+    "a cell over three rows",
+    '<row><entry morerows="2">zink</entry><entry>lucht</entry><entry>5</entry></row><row><entry>water</entry><entry>6</entry></row><row><entry colname="c3">7</entry></row><row><entry>lood</entry></row>',
+    "zink | lucht | 5\n| water | 6\n| | 7\nlood",
+  ],
+])("%s keeps every value in its column", (_name, rows, tekst) => {
+  expect(find(tgroup(rows), PEIL, "1").tekst).toBe(tekst);
+});
