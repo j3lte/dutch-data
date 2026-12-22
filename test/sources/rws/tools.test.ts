@@ -111,6 +111,11 @@ describe("rws_water_now", () => {
       "Not current: hoekvanholland WATHTE meting NAP is 10 hours old, hoekvanholland WATHTE astronomisch MSL is 10 hours old.",
     ]);
   });
+  test("grootheid in any case is asked as the catalogue spells it", async () => {
+    await call("rws_water_now", { locaties: ["hoekvanholland"], grootheid: "wathte" }, latestRoute);
+    const post = world().calls.find((c) => c.url.includes("OphalenLaatsteWaarnemingen"));
+    expect(JSON.parse(post?.body ?? "{}").AquoPlusWaarnemingMetadataLijst).toEqual([{ AquoMetadata: { Compartiment: { Code: "OW" }, Grootheid: { Code: "WATHTE" } } }]);
+  });
   test("resolves names, one POST with every code, rows for each", async () => {
     const r = (await call("rws_water_now", { locaties: ["Lobith", "hoekvanholland"] }, latestRoute)) as { waarnemingen: Obj[] };
     const posts = world().calls.filter((c) => c.url.includes("OphalenLaatsteWaarnemingen"));
@@ -143,6 +148,15 @@ describe("rws_water_now", () => {
 });
 
 describe("rws_water_series", () => {
+  test("grootheid in any case is asked and echoed as the catalogue spells it", async () => {
+    const answer = { Succesvol: true, WaarnemingenLijst: [{ AquoMetadata: { Eenheid: { Code: "cm" }, ProcesType: "meting" }, MetingenLijst: [{ Tijdstip: "2026-12-18T10:00:00.000+01:00", Meetwaarde: { Waarde_Numeriek: 1 } }] }] };
+    const route = routes((u) => (u.pathname.endsWith("/OphalenWaarnemingen") ? json(answer) : undefined));
+    const r = await call("rws_water_series", { locatie: "hoekvanholland", grootheid: "wathte", van: "2026-12-18", tot: "2026-12-19" }, route);
+    expect(r.grootheid).toBe("WATHTE");
+    const post = world().calls.find((c) => c.url.includes("/OphalenWaarnemingen"));
+    expect(JSON.parse(post?.body ?? "{}").AquoPlusWaarnemingMetadata.AquoMetadata.Grootheid).toEqual({ Code: "WATHTE" });
+  });
+
   const SERIES = { Succesvol: true, WaarnemingenLijst: [{ Locatie: { Code: "hoekvanholland", Naam: "Hoek van Holland" }, AquoMetadata: { Compartiment: { Code: "OW" }, Grootheid: { Code: "WATHTE" }, Hoedanigheid: { Code: "NAP" }, Eenheid: { Code: "cm" }, ProcesType: "verwachting" }, MetingenLijst: [{ Tijdstip: "2026-12-18T14:00:00.000+01:00", Meetwaarde: { Waarde_Numeriek: 12 } }, { Tijdstip: "2026-12-18T14:10:00.000+01:00", Meetwaarde: { Waarde_Numeriek: 15 } }] }] };
   test("no data (DD-API answers 204, empty body): ToolInputError, not an upstream refusal", async () => {
     const e = await fails("rws_water_series", { locatie: "hoekvanholland", soort: "verwachting", van: "2020-01-01", tot: "2020-01-02" }, routes((u) => (u.pathname.endsWith("/OphalenWaarnemingen") ? new Response(null, { status: 204 }) : undefined)));

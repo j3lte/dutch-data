@@ -5,7 +5,7 @@ import { fromPure, inputError, type SourceUnavailable, type ToolInputError, type
 import { Upstream } from "../../core/http/upstream.ts";
 import type { Memo } from "../../core/memo.ts";
 import { amsterdamFormatter, amsterdamIso } from "../../lib/dates.ts";
-import { resolveLocation, type RwsLocation, type Wanted } from "./catalog.ts";
+import { resolveLocation, type RwsLocation, spelled, type Wanted } from "./catalog.ts";
 import { catalog, ddapiQuery } from "./ddapi.ts";
 import { compactSeries, type CompactSeries, type Distinguishing, hasData, type PlainSeries, plainSeries, tellApart } from "./compact.ts";
 import { wallMs } from "../shared/wall.ts";
@@ -22,9 +22,11 @@ export function aquo(w: Wanted): { Compartiment: { Code: string }; Grootheid: { 
   return { Compartiment: { Code: w.compartiment }, Grootheid: { Code: w.grootheid } };
 }
 
-export const resolveAll = Effect.fn("rws.resolveAll")(function* (names: readonly string[], want: Wanted): Effect.fn.Return<RwsLocation[], WaterError, Upstream | Memo | Cache> {
+/** Location names → locations that measure `asked`; `want` is `asked` as the catalogue spells it, to send upstream. */
+export const resolveAll = Effect.fn("rws.resolveAll")(function* (names: readonly string[], asked: Wanted): Effect.fn.Return<{ locs: RwsLocation[]; want: Wanted }, WaterError, Upstream | Memo | Cache> {
   const ix = yield* catalog();
-  return yield* fromPure(() => names.map((n) => resolveLocation(ix, n, want)));
+  const want = spelled(ix, asked);
+  return { want, locs: yield* fromPure(() => names.map((n) => resolveLocation(ix, n, want))) };
 });
 
 /** What a DD-API answer with `Succesvol: false` is: about the request (no data, unknown combination). */
@@ -82,8 +84,7 @@ function oldNotes(rows: readonly NowRow[], nowMs: number): string[] {
 }
 
 export const waterNow = Effect.fn("rws.waterNow")(function* (i: { locaties: readonly string[]; grootheid: string; compartiment: string }): Effect.fn.Return<object, WaterError, Upstream | Memo | Cache> {
-  const want = { grootheid: i.grootheid, compartiment: i.compartiment };
-  const locs = yield* resolveAll(i.locaties, want);
+  const { locs, want } = yield* resolveAll(i.locaties, { grootheid: i.grootheid, compartiment: i.compartiment });
   // sorted: the same set in another order is one request, one stored answer and one row order
   const codes = locs.map((l) => l.code).sort();
   const body = { LocatieLijst: codes.map((Code) => ({ Code })), AquoPlusWaarnemingMetadataLijst: [{ AquoMetadata: aquo(want) }] };
@@ -256,13 +257,13 @@ const plainChunks = Effect.fn("rws.plainChunks")(function* (loc: RwsLocation, wa
   return { chunks: all, empty };
 });
 
-export const waterSeries = Effect.fn("rws.waterSeries")(function* (i: SeriesInput): Effect.fn.Return<object, WaterError, Upstream | Memo | Cache> {
-  const want = { grootheid: i.grootheid, compartiment: i.compartiment };
+export const waterSeries = Effect.fn("rws.waterSeries")(function* (asked: SeriesInput): Effect.fn.Return<object, WaterError, Upstream | Memo | Cache> {
   const nowMs = yield* Clock.currentTimeMillis;
-  const summary = isSummary(i);
-  const [a, b] = yield* fromPure(() => seriesBounds(i.soort, i.van, i.tot, new Date(nowMs), summary ? MAX_SUMMARY_DAYS : undefined));
-  const [loc] = yield* resolveAll([i.locatie], want);
-  if (!loc) return yield* inputError(`no location '${i.locatie}'`, "Find the code with rws_locations.");
+  const summary = isSummary(asked);
+  const [a, b] = yield* fromPure(() => seriesBounds(asked.soort, asked.van, asked.tot, new Date(nowMs), summary ? MAX_SUMMARY_DAYS : undefined));
+  const { locs: [loc], want } = yield* resolveAll([asked.locatie], { grootheid: asked.grootheid, compartiment: asked.compartiment });
+  if (!loc) return yield* inputError(`no location '${asked.locatie}'`, "Find the code with rws_locations.");
+  const i = { ...asked, grootheid: want.grootheid };
   if (summary) return yield* waterSummary(i, loc, a, b, nowMs);
   const { chunks, empty } = yield* plainChunks(loc, want, i.soort, a, b, nowMs);
   const found = chunks.filter((c) => c.fail === undefined);
