@@ -45,7 +45,17 @@ function textOnly(terms: readonly Term[]) {
   return { alleenOpTekst: free, waarschuwing: `${free.join(", ")}: matched on the text of the names only; other names for it are missed.` };
 }
 
-const SUGAR_AND_LACTOSE = "suiker leaves lactose (milk sugar) out: ask it too if it matters.";
+/** Said when a term was read as this ingredient. */
+const REMARKS: Readonly<Record<string, string>> = {
+  suiker: "suiker leaves lactose (milk sugar) out: ask it too if it matters.",
+  glucose: "lactose counts as glucose: it is made of glucose and galactose.",
+  varkensgelatine: "The register does not always give the animal of a gelatine; fish gelatine is not counted.",
+  rundergelatine: "The register does not always give the animal of a gelatine; fish gelatine is not counted.",
+};
+
+function remarks(terms: readonly Term[]): string[] {
+  return [...new Set(terms.map((t) => REMARKS[t.als ?? ""]).filter((r) => r !== undefined))];
+}
 
 function withoutPart(w: Without, terms: readonly Term[]) {
   const unclear = w.onduidelijk.rows.length;
@@ -59,7 +69,7 @@ function withoutPart(w: Without, terms: readonly Term[]) {
     melding: [
       `The rows are those where the register does not list it; that is no proof it is absent. Left out: ${w.bevatHet} that list it, ${unclear} with a name that may hold it, ${w.nietIngevuld} with no excipients filled in.`,
       unclear ? "toonOnduidelijk lists the unclear ones." : "",
-      terms.some((t) => t.als === "suiker") ? SUGAR_AND_LACTOSE : "",
+      ...remarks(terms),
       "Manufacturing residues are not named: the leaflet (bijsluiter) is decisive, ask a pharmacist.",
     ]
       .filter(Boolean)
@@ -74,6 +84,7 @@ function withPart(found: ReturnType<typeof withAll>, terms: readonly Term[]) {
     ...(maybe ? { misschienOok: { ...unclearPart(found.misschien), melding: `${maybe} more may have it, by a name that does not say: not counted as "with".` } } : {}),
     ...readAs(terms),
     ...textOnly(terms),
+    ...(remarks(terms).length ? { melding: remarks(terms).join(" ") } : {}),
   };
 }
 
@@ -116,7 +127,7 @@ function excipientFilter(reg: Register, rows: readonly number[], contains: reado
 /** What no filter can answer: refused, since ignoring it would answer another question. */
 function refused(input: SearchInput): ToolInputError | undefined {
   if (input.toonOnduidelijk && !input.zonder?.length) return inputError("toonOnduidelijk only works with zonder.", "Add zonder, or leave toonOnduidelijk out.");
-  if (input.tekst !== undefined && words(input.tekst).length === 0) return inputError(`tekst "${input.tekst}" has no word to search for.`);
+  if (input.tekst !== undefined && words(input.tekst).every((w) => w === "%")) return inputError(`tekst "${input.tekst}" has no word to search for.`);
   const { sinds } = input;
   if (sinds !== undefined && !isDate(sinds)) return inputError(`sinds "${sinds}" is not a date.`, "Use YYYY or YYYY-MM-DD.");
   return undefined;

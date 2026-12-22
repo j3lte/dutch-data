@@ -240,3 +240,14 @@ describe("the size of the table", () => {
     `);
   });
 });
+
+describe("finding 25: influenza vaccines and egg", () => {
+  test("a strain name gives egg as the reason; Haemophilus is not influenza", () => {
+    const egg = ingredient("ei")!;
+    const why = { why: "influenza vaccines are usually made on eggs" };
+    for (const name of NAMES.filter((n) => /ACHTIGE STAM|INFLUENZA(?!E)/.test(n))) expect([name, classify(egg, name, "stof")]).toEqual([name, why]);
+    const haemophilus = NAMES.filter((n) => n.includes("HAEMOPHILUS"));
+    expect(haemophilus.length).toBeGreaterThan(0);
+    for (const name of haemophilus) expect([name, classify(egg, name, "stof")]).not.toEqual([name, why]);
+  });
+});

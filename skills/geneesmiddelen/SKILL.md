@@ -33,7 +33,7 @@ Connect the server:
 
 ## When to use
 
-- Which medicines are registered with a substance, by a holder, without prescription, or without an excipient →
+- Which medicines are registered with a substance, by a holder, without prescription, or where an excipient is not listed →
   `cbg_search`
 - One medicine by RVG, RVH or EU number or by name: what is in it, who holds it, the leaflet → `cbg_medicine`
 - Not this source: how many people use a medicine → `cbs-data`; care and medicine costs per region, vaccination
@@ -53,6 +53,8 @@ In this order of weight.
      ink, coating or mixture of unnamed content, a substance of biological origin (for a food allergen), or a name not
      judged yet. These count neither way. `toonOnduidelijk` lists them.
    - `hulpstoffenNietIngevuld`: no excipients filled in, so nobody can say.
+   - `glucose` counts lactose. For `varkensgelatine` and `rundergelatine` most gelatine is unclear: the register
+     does not always give the animal.
    - `zonder` answers for the ingredients it names in its error and refuses others: then say so and send the question
      to the leaflet or a pharmacist. `bevat` also takes free text (`alleenOpTekst`: only names holding it were found).
    - Manufacturing residues are not named.

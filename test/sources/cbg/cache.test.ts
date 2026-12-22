@@ -3,7 +3,6 @@ import { Effect, Ref, Schema } from "effect";
 import { McpProtocol, McpTest } from "effect/ai";
 import { TestClock } from "effect/testing";
 import { toolRegistrations } from "../../../src/app/mcp/toolkit.ts";
-import { Breaker, type BreakerState } from "../../../src/core/breaker.ts";
 import { StaleNotes, type StaleNote } from "../../../src/core/cache/stale.ts";
 import { CacheStore } from "../../../src/core/cache/store.ts";
 import { AppConfig } from "../../../src/core/config.ts";
@@ -136,17 +135,6 @@ describe("one download, revalidated", () => {
       await s.run(spoil as Effect.Effect<void, never, TestServices>);
       expect((await s.look()).totaal).toBe(1);
       expect(s.calls().map((c) => c.headers["if-none-match"])).toEqual(['"a-1"', undefined]);
-    } finally {
-      await s.dispose();
-    }
-  });
-
-  test("a body that is not the register counts against the source", async () => {
-    const s = session({ body: "<html>storing</html>\n" });
-    const state = Effect.flatMap(Breaker, (b) => b.state("cbg"));
-    try {
-      await expect(s.look()).rejects.toThrow();
-      expect(await s.run(state as Effect.Effect<BreakerState, never, TestServices>)).toMatchObject({ _tag: "closed", failures: [expect.any(Number)] });
     } finally {
       await s.dispose();
     }

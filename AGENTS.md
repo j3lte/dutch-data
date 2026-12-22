@@ -366,7 +366,9 @@ When upgrading Effect (`effect`, `@effect/platform-node`, `@effect/platform-bun`
   cached value of under 1 MB) and asks again at most once a day with `If-None-Match`, so the file is downloaded only
   after it changed. A body that is not the whole register is refused and the stored rows answer for at most 30 days: a
   wrong header, a cut line, too few rows, fewer bytes than an uncompressed `Content-Length`, or a tenth fewer rows than
-  the stored file. A file cut at a line end with little missing cannot be seen on a first download without
+  the stored file. A refusal is remembered for a day, so that file too is downloaded at most once a day; a whole file
+  with a tenth fewer rows is accepted when it is offered again a day later (same `ETag`, or without one the same number
+  of rows). A file cut at a line end with little missing cannot be seen on a first download without
   `Content-Length`. "Not listed" answers rest on `src/sources/cbg/assessed.ts`, every excipient and substance name that
   was judged; a name outside it is unclear. After a new file, `bun scripts/cbg-names.ts <metadata.csv>` shows the new
   names (`--write` adds them as unknown); judge them there and in `ingredients.ts`. No

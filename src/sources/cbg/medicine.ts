@@ -45,10 +45,22 @@ function byEu(reg: Register, asked: Extract<Asked, { kind: "eu" }>): Found {
 
 /** The row's own number is enough; a reference typed along that is not the file's is pointed out. */
 function byNational(reg: Register, asked: Extract<Asked, { kind: "national" }>): Found {
-  const rows = where(reg, (i) => reg.soort[i] !== "EU" && Number(parts(reg.nummer[i] as string).own) === asked.own);
-  const [first] = rows;
-  if (first === undefined || asked.reference === null || Number(parts(reg.nummer[first] as string).reference) === asked.reference) return { rows };
-  return { rows, melding: `The register has this number as ${reg.nummer[first] as string}.` };
+  const all = where(reg, (i) => reg.soort[i] !== "EU" && Number(parts(reg.nummer[i] as string).own) === asked.own);
+  const sameKind = all.filter((i) => asked.soort === undefined || reg.soort[i]?.trim() === asked.soort);
+  const rows = sameKind.length ? sameKind : all;
+  const notes = [sameKind.length ? undefined : otherKind(reg, rows, asked), otherReference(reg, rows, asked)].filter(Boolean);
+  return notes.length ? { rows, melding: notes.join(" ") } : { rows };
+}
+
+/** RVH asked, RVG found, or the other way round. */
+function otherKind(reg: Register, [first]: readonly number[], asked: Extract<Asked, { kind: "national" }>): string | undefined {
+  if (first === undefined) return undefined;
+  return `The register has ${reg.soort[first]?.trim() as string} ${reg.nummer[first] as string}, not ${asked.soort as string}.`;
+}
+
+function otherReference(reg: Register, [first]: readonly number[], asked: Extract<Asked, { kind: "national" }>): string | undefined {
+  if (first === undefined || asked.reference === null || Number(parts(reg.nummer[first] as string).reference) === asked.reference) return undefined;
+  return `The register has this number as ${reg.nummer[first] as string}.`;
 }
 
 function byNumber(reg: Register, asked: Asked): Found {

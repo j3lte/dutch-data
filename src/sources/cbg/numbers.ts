@@ -1,16 +1,16 @@
 /** Registration numbers as people type them. */
 
 export type Asked =
-  | { kind: "national"; own: number; reference: number | null }
+  | { kind: "national"; own: number; reference: number | null; soort?: "RVG" | "RVH" }
   | { kind: "eu"; base: string; part: number | null; to: number | null }
   | { kind: "page"; id: string };
 
 const PAGE = /^(?:https?:\/\/\S*\/(?:nl|en)\/)?(cp\d+)$/i;
 // RVG 1, rvg-nr: 1, RVG nummer 1, H01364; a parallel import with //, = or one /
-const NATIONAL = /^(?:https?:\/\/\S*\/(?:nl|en)\/)?(?:(?:rvg|rvh|h)[\s:.-]*)?(?:(?:nummer|nr|no)[\s:.]*)?(\d{1,6})(?:\s*(?:\/\/|=|\/)\s*(\d{1,6}))?$/i;
+const NATIONAL = /^(?:https?:\/\/\S*\/(?:nl|en)\/)?(?:(rvg|rvh|h)[\s:.-]*)?(?:(?:nummer|nr|no)[\s:.]*)?(\d{1,6})(?:\s*(?:\/\/|=|\/)\s*(\d{1,6}))?$/i;
 const EU = /^eu[\s/.:-]*(\d)[\s/.-]+(\d\d)[\s/.-]+(\d{3,4})(?:[\s/.-]+(\d{3})(?:\s*-\s*(\d{3}))?)?$/i;
 /** What looks meant as a number, so that a failure to read it is not called a withdrawn product. */
-const NUMBERISH = /^(?:rvg|rvh|eu)\b[^a-z]*\d|^(?:rvg|rvh)\s*(?:nr|no|nummer)?[\s:.-]*\d|^[\d\s/.=-]+$/i;
+const NUMBERISH = /^(?:rvg|rvh|eu)[^a-z]*\d|^(?:rvg|rvh)\s*(?:nr|no|nummer)?[\s:.-]*\d|^[\d\s/.=-]+$/i;
 
 export function looksLikeNumber(s: string): boolean {
   return NUMBERISH.test(s.trim());
@@ -30,7 +30,13 @@ export function askedNumber(s: string): Asked | undefined {
   const eu = EU.exec(t);
   if (eu) return { kind: "eu", base: euBase(eu[1] as string, eu[2] as string, eu[3] as string), part: eu[4] ? Number(eu[4]) : null, to: eu[5] ? Number(eu[5]) : null };
   const m = NATIONAL.exec(t);
-  return m ? { kind: "national", own: Number(m[1]), reference: m[2] ? Number(m[2]) : null } : undefined;
+  return m ? national(m) : undefined;
+}
+
+/** `H01364` is how a homeopathic number is written short. */
+function national([, prefix, own, reference]: RegExpExecArray): Asked {
+  const soort = prefix === undefined ? undefined : prefix.toLowerCase() === "rvg" ? "RVG" : "RVH";
+  return { kind: "national", own: Number(own), reference: reference ? Number(reference) : null, ...(soort ? { soort } : {}) };
 }
 
 /**

@@ -19,7 +19,7 @@ export const searchTool = defineTool({
     aflevering: optOneOf("Dispensing status; drogist = 'apotheek of drogist', vrij = general sale.", CHANNELS),
     vorm: optStr("Form, e.g. tablet, zalf.", { trim: true }),
     toediening: optStr("Route, e.g. oraal.", { trim: true }),
-    zonder: optStrList("Ingredients not listed: gluten, lactose, melk, soja, ei, pinda, noten, vis, gelatine, suiker, E numbers; others are refused.", { max: 10 }),
+    zonder: optStrList("Leave out what lists one of these: gluten, lactose, melk, soja, ei, pinda, noten, vis, gelatine, suiker, E numbers; others are refused.", { max: 10 }),
     bevat: optStrList("Excipients or substances it must have.", { max: 10 }),
     toonOnduidelijk: optBool("With zonder: list the unclear ones instead."),
     extraMonitoring: optBool("Under additional monitoring."),

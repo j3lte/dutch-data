@@ -46,6 +46,7 @@ export const ROWS = FIXTURE.trimEnd().split("\n").length - 1;
 
 export interface Fake {
   body?: string;
+  /** "": no ETag. */
   etag?: string;
   modified?: string;
   /** Answer 500. */
@@ -58,8 +59,8 @@ export function route(fake: Fake = {}): Route {
     if (url.href !== "https://www.geneesmiddeleninformatiebank.nl/metadata.csv") return undefined;
     if (fake.down) return text("down", 500);
     const etag = fake.etag ?? '"a-1"';
-    const headers = { etag, "last-modified": fake.modified ?? "Wed, 09 Dec 2026 05:44:55 GMT", "content-type": "application/octet-stream" };
-    if (call.headers["if-none-match"] === etag) return new Response(null, { status: 304, headers });
+    const headers = { ...(etag ? { etag } : {}), "last-modified": fake.modified ?? "Wed, 09 Dec 2026 05:44:55 GMT", "content-type": "application/octet-stream" };
+    if (etag && call.headers["if-none-match"] === etag) return new Response(null, { status: 304, headers });
     return new Response(fake.body ?? BODY, { headers });
   };
 }
