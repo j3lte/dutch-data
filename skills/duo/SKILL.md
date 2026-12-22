@@ -80,6 +80,8 @@ than the counts suggest: DUO publishes the percentage of each cell, also where i
 - mbo gemeente and provincie are the institution's, not where students live or are taught.
 - hbo/wo: no table combines sex with programme or study form. `inschrijvingen` counts second enrolments too.
 - Former municipalities and villages: give the current gemeente, or `plaats`.
+- The exam file can keep a gemeente name from before a merger. `duo_exams` cannot place those rows under a current
+  gemeente: a note counts them and names the old gemeente.
 
 ## Direct API fallback
 

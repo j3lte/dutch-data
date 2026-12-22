@@ -14,7 +14,7 @@ import { dayAt } from "../../lib/dates.ts";
 import { officialProvince, type Provincie } from "../../lib/provinces.ts";
 import { addExam, cell, emptyExam, passRate, rateBounds, show, SMALL_NOTE, type Exam } from "./cells.ts";
 import { changed, SOURCE, text, THROTTLE, unknown, type DuoError, type DuoServices } from "./client.ts";
-import { placeKey, provinces, resolveGemeente } from "./places.ts";
+import { gemeenten, placeKey, provinces, resolveGemeente } from "./places.ts";
 import { nameTest } from "./schools.ts";
 
 export const EXAM_TTL = 7 * 86_400;
@@ -282,6 +282,27 @@ function inProvince(rows: ExamRow[], provincies: ReadonlyMap<string, string>, p:
   return rows.filter((r) => placeKey(provincies.get(placeKey(r.gemeente)) ?? "") === wanted);
 }
 
+/** Exam rows under a gemeente name today's address list lacks (the file keeps names from before a merger). */
+function unlistedNote(rows: readonly ExamRow[], known: ReadonlySet<string>, where: string): string[] {
+  const lost = rows.filter((r) => !known.has(placeKey(r.gemeente)));
+  if (lost.length === 0) return [];
+  const schools = new Set(lost.map((r) => r.brin)).size;
+  const names = [...new Set(lost.map((r) => r.gemeente))].sort((a, b) => a.localeCompare(b, "nl")).join(", ");
+  const one = lost.length === 1;
+  const at = `${schools} school ${schools === 1 ? "location" : "locations"}`;
+  return [`${lost.length} ${one ? "row" : "rows"} (${at}) ${one ? "names" : "name"} a gemeente that is not in today's address list (${names}): ${where}.`];
+}
+
+/** The count of those rows, whenever the answer filters or groups on the gemeente. */
+const leftOutByName = Effect.fn("duo.unlisted")(function* (data: ExamData, input: ExamsInput, provincies: ReadonlyMap<string, string>) {
+  const grouped = input.per === "provincie" && input.provincie === undefined && input.gemeente === undefined;
+  if (!grouped && input.provincie === undefined && input.gemeente === undefined) return [];
+  const rows = filterExams(data.rows, input, undefined);
+  if (!Array.isArray(rows)) return [];
+  const known = provincies.size > 0 ? new Set(provincies.keys()) : new Set((yield* gemeenten()).map((g) => placeKey(g.naam)));
+  return unlistedNote(rows, known, grouped ? 'under provincie "onbekend"' : "not in this selection");
+});
+
 function notes(o: { total: Exam; per: ExamGroup; small: number; minimum: number; direction: "hoog" | "laag" }): string[] {
   const out = [`Source file: ${EXAM_PAGE}. Pass rates come from candidates and passes; where DUO hides a count, its percentage for that cell narrows the rate.`];
   if (o.total.candidates.min !== o.total.candidates.max || o.total.passed.min !== o.total.passed.max) out.push(SMALL_NOTE);
@@ -311,6 +332,7 @@ export const examsRun = Effect.fn("duo.exams")(function* (input: ExamsInput) {
   const direction = input.volgorde ?? "hoog";
   const { kept, small } = order(groups, per, input.minKandidaten, direction);
   const shown = kept.slice(0, input.limit);
+  const unlisted = yield* leftOutByName(data, input, provincies);
   return {
     schooljaar: years.map((i) => schoolYear(data.years[i] as number)).join(", "),
     ...(gemeente ? { gemeente: gemeente.naam } : {}),
@@ -318,6 +340,6 @@ export const examsRun = Effect.fn("duo.exams")(function* (input: ExamsInput) {
     totaal: figures(total),
     ...(shown.length < kept.length ? { afgekapt: `${shown.length} of ${kept.length} rows; raise limit for more` } : {}),
     rows: shown.map((g) => ({ ...g.label, ...figures(g.exam) })),
-    notes: [...notes({ total, per, small, minimum: input.minKandidaten, direction }), ...(rows.length === 0 ? ["No secondary school exam candidates match this selection."] : [])],
+    notes: [...notes({ total, per, small, minimum: input.minKandidaten, direction }), ...unlisted, ...(rows.length === 0 ? ["No secondary school exam candidates match this selection."] : [])],
   };
 });
