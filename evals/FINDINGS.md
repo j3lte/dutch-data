@@ -19,7 +19,6 @@ plugin 0.9.0 and Claude Code 2.1.355. "Opus" without a number is Opus 5.5. The s
 4. **Haiku routing moves by chance.** The same commit scores between 100 and 107 of 121 from run to run. A difference
    of 5 cases between two single runs means nothing.
 5. **Open suspicion: #90 may have cost Haiku about 5 points of routing.** See "How much a run moves".
-
 6. **Opus 5.6 answers the whole task set correctly, with and without skills**, in 1.9 calls per run either way. It opens
    the expected skill in 73 % of the cases that have one and goes straight to that source's tools in another 22 %.
 
