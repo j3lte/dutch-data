@@ -5,7 +5,7 @@ import { closest, fold } from "../../lib/closest.ts";
 import { areaOf, areaResult, type AreaInput, type AreaResult, type Gebied, type Turnout } from "./area.ts";
 import { fetchCandidates, type KiesraadFn, type ListRow } from "./client.ts";
 import { resolveElection, type Election, type Resolved } from "./elections.ts";
-import { isJoint, matchLists } from "./parties.ts";
+import { isJoint, isLocal, matchLists } from "./parties.ts";
 import { CREDIT, ekNotes, listNotes, listRows, shareNote, turnoutNote, type ListOut } from "./shape.ts";
 
 export interface ResultsInput extends AreaInput {
@@ -51,7 +51,7 @@ function oneList(party: string, lists: readonly ListRow[], year: number): ListRo
   const hits = matchLists(party, names, year);
   const exact = hits.filter((n) => fold(n) === fold(party));
   const own = hits.filter((n) => !isJoint(n));
-  const pick = [exact, own, hits].find((some) => some.length === 1)?.[0];
+  const pick = [exact, own.filter((n) => !isLocal(n)), own, hits].find((some) => some.length === 1)?.[0];
   const list = lists.find((l) => l.naam === pick);
   if (list) return list;
   if (hits.length === 0) return inputError(`no list "${party}" here`, ran(party, names));
@@ -59,7 +59,7 @@ function oneList(party: string, lists: readonly ListRow[], year: number): ListRo
 }
 
 /** `only`: the one list shown, with its notes; shares stay over all lists. */
-function notesOf(r: Resolved, area: AreaResult, rows: readonly ListOut[]): string[] {
+function notesOf(r: Resolved, area: AreaResult, rows: readonly ListOut[], asked: boolean): string[] {
   const uncounted = rows.length > 0 && rows.every((l) => l.stemmen === 0);
   return [
     ...area.notes,
@@ -67,14 +67,14 @@ function notesOf(r: Resolved, area: AreaResult, rows: readonly ListOut[]): strin
     ...shareNote(r.election.code, area.lijsten, area.opkomst?.geldig ?? null),
     ...turnoutNote([area.opkomst?.opkomstPct]),
     ...ekNotes([{ election: r.election, rows }]),
-    ...listNotes(r.election, rows.map((l) => l.lijst), area.gebied.type === "land"),
+    ...listNotes(r.election, rows.map((l) => l.lijst), area.gebied.type === "land", asked),
   ];
 }
 
 function output(r: Resolved, area: AreaResult, extra: Partial<ResultsOutput>, only?: string): ResultsOutput {
   const all = listRows(r.election, area.lijsten);
   const rows = only === undefined ? all : all.filter((l) => l.lijst === only);
-  const notes = notesOf(r, area, rows);
+  const notes = notesOf(r, area, rows, only !== undefined);
   return {
     ...head(r),
     gebied: area.gebied,

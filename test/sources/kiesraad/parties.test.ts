@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { isJoint, matchLists } from "../../../src/sources/kiesraad/parties.ts";
+import { resolveElection } from "../../../src/sources/kiesraad/elections.ts";
+import { listNotes } from "../../../src/sources/kiesraad/shape.ts";
+import { isJoint, isLocal, matchLists, partyNames } from "../../../src/sources/kiesraad/parties.ts";
 
 const LISTS = [
   "D66",
@@ -70,10 +72,10 @@ describe("matchLists", () => {
   ];
 
   test.each([
-    ["GroenLinks-PvdA", ["GroenLinks-PvdA", "GroenLinks & PvdA", "PvdA-GroenLinks", "GROENLINKS-PvdA-Progressief Schiedam", "Progressief Woerden (PvdA/GroenLinks)", "PvdA | GroenLinks", "PvdA en GroenLinks", "PRO21 (D66, GroenLinks-PvdA)"]],
+    ["GroenLinks-PvdA", ["GroenLinks-PvdA", "GroenLinks & PvdA", "PvdA-GroenLinks", "PvdA | GroenLinks", "PvdA en GroenLinks", "GROENLINKS-PvdA-Progressief Schiedam", "Progressief Woerden (PvdA/GroenLinks)", "PRO21 (D66, GroenLinks-PvdA)"]],
     ["CDA", ["CDA-ChristenUnie"]],
     ["D66", ["PRO21 (D66, GroenLinks-PvdA)", "Pro'98 (Pro Barneveld, PvdA, D66)"]],
-    ["VVD", []],
+    ["VVD", ["Gemeentebelangen-VVD"]],
     ["Gemeentebelangen-VVD", ["Gemeentebelangen-VVD"]],
     ["Progressief Woerden", ["Progressief Woerden (PvdA/GroenLinks)"]],
     ["Progressief Woerden (PvdA/GroenLinks)", ["Progressief Woerden (PvdA/GroenLinks)"]],
@@ -122,6 +124,77 @@ test.each([
   "Volkspartij voor Vrijheid en Democratie (VVD)",
   "GroenLinksaf",
   "Gemeentebelangen-VVD",
+  "CDA West Betuwe",
 ])("one list: %s", (name) => {
   expect(isJoint(name)).toBe(false);
+});
+
+// one party among local names, as the exports write them: the list counts for it
+test.each([
+  ["PvdA", "Hart voor Rooi / Partij van de Arbeid"],
+  ["PvdA", "PGA/PvdA"],
+  ["PvdA", "P.G.A./P.v.d.A."],
+  ["PvdA", "FWM-PvdA"],
+  ["PvdA", "Elburg Beleid / PvdA"],
+  ["VVD", "Gemeentebelangen-VVD"],
+  ["VVD", "Wij zijn Geldrop-Mierlo | VVD"],
+  ["GroenLinks", "Progressief Westerveld D66 GROENLINKS"],
+  ["D66", "P.v.d.A. D66 GROENLINKS Samen Verder Beesel"],
+  ["GroenLinks", "DUS! GROENLINKS en D66"],
+  ["CDA", "CDA West Betuwe"],
+  ["D66", "D66 Montferland"],
+  ["BBB", "BBB Peel en Maas"],
+  ["SGP", "Christelijk Sociaal Den Haag - SGP"],
+  ["SP", "GL/SP/D66"],
+  ["CPN", "CPN (De Visser)"],
+  ["PSP", "PSP'92 Gelderland"],
+  ["LPF", "Lijst Pim Fortuyn Breda (LPF)"],
+  ["50PLUS", "Partij Welzijn Maasgouw-50PLUS"],
+  ["Trots", "TROTS op Nederland voor échte Democratie"],
+])("%s is in %s", (query, name) => {
+  expect(matchLists(query, [name], 2022)).toEqual([name]);
+});
+
+test.each([
+  ["KVP", "Rooms Katholieke Volks Partij"],
+  ["VVD", "Vrij van VVD"],
+  ["VVD", "ex-VVD"],
+  ["VVD", "Lijst Jansen (ex VVD)"],
+  ["PvdA", "Gemeentebelangen voorheen PvdA"],
+  ["PvdA", "Fractie voorheen Partij van de Arbeid"],
+  ["CDA", "Los van het CDA"],
+  ["GroenLinks", "GroenLinksaf"],
+  ["SP", "Nationaal-Socialistische Partij"],
+  ["SP", "Revolutionair-Socialistische Partij"],
+  ["SP", "Onafhankelijk Socialistische Partij"],
+  ["LP", "LP (Lokale partijen)"],
+  ["LPF", "LPF (Lokale Politieke Federatie)"],
+  ["AOV", "Almelose Ouderen Verbond (A.O.V.)"],
+  ["DENK", "Eerst denk dan doe"],
+  ["D66", "D66OMMEN"],
+])("%s is not in %s", (query, name) => {
+  expect(matchLists(query, [name], 2022)).not.toContain(name);
+});
+
+test("a party's own list goes before the lists with a local name", () => {
+  expect(matchLists("VVD", ["Gemeentebelangen-VVD", "VVD/D66", "VVD (Volkspartij voor Vrijheid en Democratie)"])).toEqual([
+    "VVD (Volkspartij voor Vrijheid en Democratie)",
+    "Gemeentebelangen-VVD",
+    "VVD/D66",
+  ]);
+});
+
+test("local names and the parties of a joint list", () => {
+  expect([isLocal("PGA/PvdA"), isLocal("CDA West Betuwe"), isLocal("PvdA/GL"), isLocal("Democraten 66 (D66) - ALDE"), isLocal("Dorpspartij")]).toEqual([true, true, false, false, false]);
+  expect(partyNames("GL/P.v.d.A./Progressief Rhenen")).toEqual(["GroenLinks", "PvdA"]);
+});
+
+test("the note says what a counted list is", () => {
+  const election = resolveElection("GR2022").election;
+  const names = ["PvdA/GL", "PGA/PvdA", "FWM-PvdA", "D66 Montferland", "CDA West Betuwe"];
+  expect(listNotes(election, names, false, true)).toEqual([
+    'Gezamenlijke lijst van (joint list of) "PvdA/GL" (GroenLinks + PvdA): one list, counted whole; its votes are not split between the parties.',
+    'Lijst van een partij samen met of onder een lokale naam (one party with or under a local name): "PGA/PvdA" (PvdA), "FWM-PvdA" (PvdA), "D66 Montferland" (D66) and 1 more. The whole list is counted.',
+  ]);
+  expect(listNotes(election, names, false)).toHaveLength(1);
 });

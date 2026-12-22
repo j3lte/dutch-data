@@ -288,7 +288,7 @@ function shaped(r: Resolved, found: Found, gemeente: StationGemeente, url: strin
   const names = matchLists(input.partij, lists);
   if (names.length === 0) throw inputError(`no list "${input.partij}" in ${found.naam}`, ran(input.partij, lists));
   const rows = partyRows(stations, new Set(names), input);
-  return output(r, found, all, rows, url, { ...extra, lijsten: names }, [`Sorted on share; stations with fewer than ${input.minStemmen} votes left out.`, ...listNotes(r.election, names, false)]);
+  return output(r, found, all, rows, url, { ...extra, lijsten: names }, [`Sorted on share; stations with fewer than ${input.minStemmen} votes left out.`, ...listNotes(r.election, names, false, true)]);
 }
 
 export const stations = Effect.fn("kiesraad.stations")(function* (input: StationsInput): Effect.fn.Return<StationsOutput, KiesraadError, KiesraadServices | Memo> {

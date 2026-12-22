@@ -2,7 +2,7 @@
 import { pct, share } from "../../lib/numbers.ts";
 import type { ListRow } from "./client.ts";
 import type { Election } from "./elections.ts";
-import { isJoint } from "./parties.ts";
+import { isJoint, isLocal, partyNames } from "./parties.ts";
 
 export const CREDIT = "Kiesraad, CC0";
 
@@ -86,10 +86,28 @@ export function turnoutNote(pcts: readonly (number | null | undefined)[]): strin
   return pcts.some((p) => (p ?? 0) > 100) ? ["Turnout above 100%: people from elsewhere may vote there (kiezerspas), as on the Wadden islands."] : [];
 }
 
+const EXAMPLES = 3;
+
+/** `"PGA/PvdA" (PvdA), "FWM-PvdA" (PvdA) and 2 more`. */
+function examples(names: readonly string[]): string {
+  const shown = names.slice(0, EXAMPLES).map((name) => `"${name}" (${partyNames(name).join(" + ")})`);
+  const rest = names.length - shown.length;
+  return `${shown.join(", ")}${rest > 0 ? ` and ${rest} more` : ""}`;
+}
+
+/** What a list of more than one party, or of a party and a local name, counts for. */
+function mixedNotes(names: readonly string[], asked: boolean): string[] {
+  const joint = names.filter(isJoint);
+  const local = asked ? names.filter(isLocal) : [];
+  return [
+    ...(joint.length > 0 ? [`Gezamenlijke lijst van (joint list of) ${examples(joint)}: one list, counted whole; its votes are not split between the parties.`] : []),
+    ...(local.length > 0 ? [`Lijst van een partij samen met of onder een lokale naam (one party with or under a local name): ${examples(local)}. The whole list is counted.`] : []),
+  ];
+}
+
 /** The caveats of the lists shown, each once. */
-export function listNotes(election: Election, names: readonly string[], national: boolean): string[] {
-  const notes: string[] = [];
-  if (names.some(isJoint)) notes.push("A joint list (A / B) is one list: its votes are not split between the parties.");
+export function listNotes(election: Election, names: readonly string[], national: boolean, asked = false): string[] {
+  const notes = mixedNotes(names, asked);
   if (national && (election.soort === "GR" || election.soort === "PS" || election.soort === "WS")) {
     notes.push("National totals add up separate elections: zetels are over all councils together.");
   }

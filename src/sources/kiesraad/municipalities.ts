@@ -161,7 +161,7 @@ const partyRanking = Effect.fn("kiesraad.partyRanking")(function* (r: Resolved, 
   const names = [...new Set(found.rows.map((row) => row.lijst))];
   const rows = ranked(found.rows, (row) => row.procent, input.volgorde);
   const postal = postalNote(yield* fetchPostal(r.election), found.names);
-  const notes = ["procent: share of the gemeente's votes. A gemeente without the list is not ranked.", ...postal, ...listNotes(r.election, names, false)];
+  const notes = ["procent: share of the gemeente's votes. A gemeente without the list is not ranked.", ...postal, ...listNotes(r.election, names, false, true)];
   return output(r, s, input, rows, { lijsten: names, zonderLijst: found.without }, notes);
 });
 

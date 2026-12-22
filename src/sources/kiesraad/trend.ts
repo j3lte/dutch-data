@@ -194,7 +194,7 @@ function table(points: readonly Point[], input: TrendInput): Table {
 function notes(gathered: Gathered, input: TrendInput, found: Table): string[] {
   const first = gathered.points[0]?.election;
   const national = (input.gemeente ?? input.provincie ?? input.openbaarLichaam) === undefined;
-  const out = first ? listNotes(first, [...found.seen], national) : [];
+  const out = first ? listNotes(first, [...found.seen], national, input.partijen !== undefined) : [];
   out.push(...ekNotes(found.shown), ...found.shares);
   if (input.partijen === undefined) out.push(`The ${TOP_LISTS} biggest lists per election; name partijen for others.`);
   if (gathered.missing.length > 0) out.push("ontbreekt: elections without this place. A former gemeente has its own name and code.");

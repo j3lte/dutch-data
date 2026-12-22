@@ -65,8 +65,9 @@ Connect the server:
 
 - Cite the election code and date, the `url` and "Kiesraad, CC0".
 - **A joint list (GROENLINKS / Partij van de Arbeid) is one list.** Its votes cannot be split between the parties.
-  `GroenLinks-PvdA` finds the lists that hold both, in any spelling. A local list that names one national party among
-  other words ("Gemeentebelangen-VVD") is not counted as that party: ask for it by its full name. In a trend, say when a party stood alone and when it shared a list: the change is not the party's own gain or loss.
+  `GroenLinks-PvdA` finds the lists that hold both, in any spelling. A list of one party with or under a local name
+  ("Gemeentebelangen-VVD", "PGA/PvdA") counts for that party, the whole of it: say so. Short names that can be
+  words or other initials (SP, LP, DENK, Volt) count only as a part of their own. In a trend, say when a party stood alone and when it shared a list: the change is not the party's own gain or loss.
 - Gemeenteraad elections are dominated by local parties; the national total groups them as "Lokale partijen".
 - **Gemeenten merge.** A former gemeente has its own name and code; a merged one has no results before the merger.
   `ontbreekt` in a trend lists the elections without that gemeente.
