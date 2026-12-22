@@ -47,7 +47,9 @@ export function openNotes(open: boolean | undefined): string[] {
 function terminatedNotes(rows: readonly Obj[]): string[] {
   const own = new Set(rows.filter((r) => r.isVroegtijdigeBeeindiging === true || (r.typePublicatie as Obj | undefined)?.code === "VBE"));
   if (own.size === 0) return [];
-  const ended = new Set([...own].map((r) => r.kenmerk).filter((k) => k !== undefined && k !== null));
+  const ended = new Set([...own].map((r) => r.kenmerk));
+  ended.delete(undefined);
+  ended.delete(null);
   const ids = rows.filter((r) => own.has(r) || ended.has(r.kenmerk)).map((r) => r.publicatieId);
   return [`Terminated early, not open for bids: ${ids.join(", ")}.`];
 }
