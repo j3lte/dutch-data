@@ -73,6 +73,12 @@ function narrow(long: Groups, short: readonly string[], avail: ReadonlySet<strin
   return new Map([[monthsLabel(months), months]]);
 }
 
+/** The same months on both sides would compare a period with itself. */
+function assertDifferent(cur: readonly string[], prev: readonly string[], per: string, vs: string): void {
+  if (cur.join() !== prev.join()) return;
+  throw inputError(`period "${per}" and compareTo "${vs}" are the same months`, `Give compareTo other months, e.g. "${span(cur.map((k) => fromIdx(monthIdx(k) - 12)))}".`);
+}
+
 function sidesOf(cur: Groups, prev: Groups, groups?: Map<string, string[]>): Sides {
   return { cur: new Set(cur.keys()), prev: new Set(prev.keys()), ...(groups ? { groups } : {}) };
 }
@@ -87,6 +93,7 @@ export const planSides = Effect.fn("politie.planSides")(function* (ds: DatasetNa
   const prev = yield* resolvePeriodGroups(t, vs);
   const prevMonths = monthsOf(prev);
   yield* fromPure(() => assertNoOverlap(prevMonths, vs));
+  yield* fromPure(() => assertDifferent(curMonths, prevMonths, per, vs));
   if (curMonths.length === prevMonths.length) return sidesOf(cur, prev);
   // only the monthly table has the months to narrow to
   const avail = new Set(yield* periods(yield* fromPure(() => tableFor(ds, niveau, false))));

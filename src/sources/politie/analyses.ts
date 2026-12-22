@@ -389,7 +389,9 @@ interface CollectContext {
   k: string;
   parts: PctParts | undefined;
   vs: string | undefined;
+  /** Labels of each side; a label can be on both (overlapping periods). */
   curLabs: Set<string>;
+  prevLabs: Set<string>;
   rates: boolean;
   /** Per cell the topics known in only some of its months (QueryResult.partial). */
   partial?: ReadonlyMap<Cell, ReadonlySet<string>> | undefined;
@@ -435,20 +437,28 @@ export function collectAreas(cells: readonly Cell[], x: CollectContext): Map<str
   const byGeo = new Map<string, Area>();
   for (const c of cells) {
     const v = num(c[x.k]);
-    if (JUNK.test(c.regio) || (v == null && !x.parts)) continue;
+    if (JUNK.test(c.regio)) continue;
     let g = byGeo.get(c.code);
     if (!g) {
       g = { regio: c.regio, code: c.code };
       byGeo.set(c.code, g);
     }
-    addToSide(sideOf(g, !x.vs || x.curLabs.has(c.periode)), c, v, x);
+    // the area is known even without a number: it is listed as incomplete, not dropped
+    if (v == null && !x.parts) continue;
+    if (!x.vs || x.curLabs.has(c.periode)) addToSide(sideOf(g, true), c, v, x);
+    if (x.vs && x.prevLabs.has(c.periode)) addToSide(sideOf(g, false), c, v, x);
   }
   return byGeo;
 }
 
-/** A side with numbers for some of its months only: its sum is not the period's. */
+/** A side without numbers, or with numbers for some of its months only: its sum is not the period's. */
 function unfinished(side: Side | undefined, groups: number): boolean {
-  return !!side?.valued && side.known < groups;
+  return !side?.valued || side.known < groups;
+}
+
+/** An area that can't be compared or ranked (compareTo: on either side). */
+function incompleteArea(g: Area, sides: { cur: Set<string>; prev: Set<string> }, vs: string | undefined): boolean {
+  return unfinished(g.nu, sides.cur.size) || (!!vs && unfinished(g.vorig, sides.prev.size));
 }
 
 /** Most incomplete areas listed by name; the rest are counted. */
@@ -549,8 +559,8 @@ interface AreaValues {
   rates: boolean;
   min: number;
   minInw: number;
-  labs: string[];
-  curLabs: Set<string>;
+  /** The periods of the output: nu and vorig with compareTo. */
+  periode: string[] | { nu: string[]; vorig: string[] };
   list: AreaRow[];
   /** Areas left out because some months are unknown. */
   incomplete: Area[];
@@ -577,22 +587,21 @@ const areaValues = Effect.fn("politie.areaValues")(function* (o: AreaInput, keep
   const k = slug((yield* fromPure(() => pickTopic(r.topics, o.topic))).Title);
   const min = o.minBase;
   const minInw = o.minInhabitants ?? MIN_INHABITANTS[niveau] ?? 0;
-  const labs = sortedPeriods(r.cells);
-  const curLabs = sides.cur;
-  const byGeo = collectAreas(r.cells, { k, parts, vs, curLabs, rates, partial: r.partial });
+  const periode = vs ? { nu: [...sides.cur].sort(), vorig: [...sides.prev].sort() } : sortedPeriods(r.cells);
+  const byGeo = collectAreas(r.cells, { k, parts, vs, curLabs: sides.cur, prevLabs: sides.prev, rates, partial: r.partial });
   // rankings drop small areas (rates on a few hundred inhabitants are noise); maps keep them with rate null
   const x: RowContext = { isPct, parts, rates, vs, min, floor: Math.max(minInw, 1), keepSmall };
   const list: AreaRow[] = [];
   const incomplete: Area[] = [];
   for (const g of byGeo.values()) {
-    if (unfinished(g.nu, sides.cur.size) || unfinished(g.vorig, sides.prev.size)) {
+    if (incompleteArea(g, sides, vs)) {
       incomplete.push(g);
       continue;
     }
     const row = areaRow(g, x);
     if (row) list.push(row);
   }
-  return { r, k, cat, niveau, prefix, isPct, parts, rates, min, minInw, labs, curLabs, list, incomplete, vs };
+  return { r, k, cat, niveau, prefix, isPct, parts, rates, min, minInw, periode, list, incomplete, vs };
 });
 
 /** Titles (+ gemeente) for wijk/buurt rows, fetched only for the rows shown. */
@@ -610,9 +619,11 @@ const nameWB = Effect.fn("politie.nameWB")(function* (table: string, rowsOut: { 
   }
 });
 
+const INCOMPLETE_NOTE = "Gebieden in onvolledig missen cijfers voor (een deel van) een periode en zijn niet gerangschikt.";
+
 /** What a reader of the ranking has to know. */
 function rankingNote(a: AreaValues): string {
-  const lets = a.incomplete.length ? ["Gebieden in onvolledig missen maanden en zijn niet gerangschikt."] : [];
+  const lets = a.incomplete.length ? [INCOMPLETE_NOTE] : [];
   if (!a.isPct && !a.rates) lets.push("Absolute aantallen: grote gebieden staan bovenaan. Gebruik perInhabitant voor een eerlijke vergelijking.");
   return lets.join(" ");
 }
@@ -638,7 +649,7 @@ export const ranking = Effect.fn("politie.ranking")(function* (o: AreaInput & { 
   };
   const filter = a.prefix ?? o.within;
   if (filter) out.filter = filter;
-  out.periode = a.vs ? { nu: [...a.curLabs], vorig: a.labs.filter((l) => !a.curLabs.has(l)) } : a.labs;
+  out.periode = a.periode;
   if (a.cat) out.soort = a.cat.Title;
   out.aantalGebieden = a.list.length;
   if (a.vs || a.parts) out.minimumBasis = a.min;
@@ -727,15 +738,19 @@ export const geojson = Effect.fn("politie.geojson")(function* (o: GeoJsonInput):
     grenzen: b.bron,
     onderwerp: a.k,
     soort: a.cat?.Title,
-    periode: a.labs,
+    periode: a.periode,
     niveau: a.niveau,
     features: features.length,
     featuresTotaal: total,
     zonderWaarde,
     precisie: o.precision,
   };
-  if (capped) metadata.let = `Afgekapt: de ${o.maxFeatures} gebieden met de hoogste ${metric} van ${total}. Verhoog maxFeatures of gebruik within.`;
-  if (a.incomplete.length) metadata.onvolledig = areaNames(a.incomplete);
+  const lets = capped ? [`Afgekapt: de ${o.maxFeatures} gebieden met de hoogste ${metric} van ${total}. Verhoog maxFeatures of gebruik within.`] : [];
+  if (a.incomplete.length) {
+    metadata.onvolledig = areaNames(a.incomplete);
+    lets.push(INCOMPLETE_NOTE);
+  }
+  if (lets.length) metadata.let = lets.join(" ");
   if (a.rates) {
     metadata.bevolking = a.r.bevolking;
     metadata.minimumInwonersVoorPer1000 = a.minInw;

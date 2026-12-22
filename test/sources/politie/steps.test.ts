@@ -202,7 +202,7 @@ describe("area steps", () => {
   test("collectAreas: a cell whose counts cover different months makes the area's share unknown", () => {
     const full = { regio: "A", code: "RE03", periode: "2025", ophelderingen: 60, geregistreerde_misdrijven: 200, ophelderingen_pct: 30 };
     const partialCell = { regio: "B", code: "RE05", periode: "2025", ophelderingen: 60, geregistreerde_misdrijven: 300, ophelderingen_pct: 30 };
-    const x = { k: "ophelderingen_pct", parts, vs: undefined, curLabs: new Set<string>(), rates: false, partial: new Map([[partialCell, new Set(["ophelderingen"])]]) };
+    const x = { k: "ophelderingen_pct", parts, vs: undefined, curLabs: new Set<string>(), prevLabs: new Set<string>(), rates: false, partial: new Map([[partialCell, new Set(["ophelderingen"])]]) };
     const areas = collectAreas([full, partialCell], x);
     expect(sideValue(areas.get("RE03")?.nu, true, parts)).toBe(30);
     expect(sideValue(areas.get("RE05")?.nu, true, parts)).toBeNull();
