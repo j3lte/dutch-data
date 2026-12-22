@@ -89,3 +89,25 @@ describe("pickBuyers", () => {
     expect(message(() => pickBuyers("Nergens", []))).toContain("no buyer named");
   });
 });
+
+describe("units named after an exact match", () => {
+  const units = buyers("Gemeente Amsterdam", "Gemeente Amsterdam, Metro en Tram", "Gemeente Amsterdam, Stadsdeel Oost", "Gemeente Amsterdam - Waternet", "Gemeente Amsterdam (oud)", "Museum Gemeente Amsterdam");
+
+  test.each(["Gemeente Amsterdam", "Amsterdam"])("%s counts the body itself and says which units it leaves out", (name) => {
+    const picked = pickBuyers(name, units);
+    expect(picked.buyers).toEqual([units[0] as Buyer]);
+    expect(picked.note).toContain(`3 other units are named "Gemeente Amsterdam, …"`);
+    expect(picked.note).toContain("Gemeente Amsterdam, Metro en Tram");
+    expect(picked.note).toContain("tenderned_buyers");
+    expect(picked.note).toContain("max 5");
+    expect(picked.note).not.toContain("at least");
+  });
+
+  test("a page of more hits says at least", () => {
+    expect(pickBuyers("Gemeente Amsterdam", units, 250).note).toContain("At least 3 other units");
+  });
+
+  test("a longer name of another body is no unit", () => {
+    expect(pickBuyers("Gemeente Bergen", buyers("Gemeente Bergen", "Gemeente Bergen op Zoom", "Gemeente Bergen (L.)"))).not.toHaveProperty("note");
+  });
+});

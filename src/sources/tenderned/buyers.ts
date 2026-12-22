@@ -58,6 +58,27 @@ function pickByPrefix(name: string, q: string, hits: readonly Buyer[]): Picked |
   return { buyers: picked.hits, ...(other ? { note: `"${name}" is Gemeente ${name}; ${other.naam} is also a buyer (use its name or id for that one)` } : {}) };
 }
 
+/** How a unit's name goes on after the body's name: "Gemeente Amsterdam, …", never "Gemeente Bergen op Zoom". */
+const UNIT = /^\s*[,:/–-]/;
+const MAX_UNITS = 3;
+
+/** Says which units of a picked body are not counted: they are buyers of their own. */
+function unitsNote(picked: Buyer, hits: readonly Buyer[], more: boolean): string | undefined {
+  const own = picked.naam.toLowerCase();
+  const units = hits.filter((h) => h.naam.toLowerCase().startsWith(own) && UNIT.test(h.naam.slice(own.length)));
+  if (units.length === 0) return undefined;
+  const some = units.slice(0, MAX_UNITS).map((h) => h.naam).join("; ");
+  const count = `${more ? "At least " : ""}${units.length} other ${units.length === 1 ? "unit is" : "units are"} named "${picked.naam}, …" (e.g. ${some})`;
+  return `${count}: not counted. To include them, name their ids (max 5 opdrachtgever values); tenderned_buyers lists them.`;
+}
+
+function withUnits(picked: Picked, hits: readonly Buyer[], more: boolean): Picked {
+  const [first] = picked.buyers;
+  const units = first ? unitsNote(first, hits, more) : undefined;
+  if (!units) return picked;
+  return { ...picked, note: picked.note ? `${picked.note}. ${units}` : units };
+}
+
 /**
  * Exact name, else "Gemeente <name>", else "Provincie <name>", else the hits whose name starts with the query words (1 to MAX_BUYERS: Rijkswaterstaat
  * is split in many units, all named "Rijkswaterstaat …") counted together, else an error with candidates. Hits that merely
@@ -68,9 +89,10 @@ export function pickBuyers(name: string, hits: readonly Buyer[], total: number =
   const q = words(name);
   if (hits.length === 0) throw inputError(`no buyer named "${name}"`, "Try a shorter name with tenderned_buyers.");
   const exact = hits.filter((h) => words(h.naam) === q);
-  if (exact.length) return { buyers: exact };
+  const more = total > hits.length;
+  if (exact.length) return withUnits({ buyers: exact }, hits, more);
   const byPrefix = pickByPrefix(name, q, hits);
-  if (byPrefix) return byPrefix;
+  if (byPrefix) return withUnits(byPrefix, hits, more);
   const starts = hits.filter((h) => `${words(h.naam)} `.startsWith(`${q} `));
   if (starts.length >= 1 && starts.length <= MAX_BUYERS && total <= hits.length) {
     const left = hits.length - starts.length;
