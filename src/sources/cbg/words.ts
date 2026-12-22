@@ -136,6 +136,31 @@ export function haystack(s: string): string {
   return ` ${words(s).join(" ")} `;
 }
 
+/** The amounts of the combination a question writes ("5/10 mg"), in its order; none when it writes no combination. */
+function combination(s: string): string[] {
+  const text = tidy(sameUnits(norm(s)).replace(BEFORE_PER, "").replace(PER, " per "));
+  const [match] = text.matchAll(CHAIN);
+  return match ? amounts(split(spread(match[0], match[1]!, match[2]!))).map((a) => a.text) : [];
+}
+
+/**
+ * Names are matched whatever the order of a combination's strengths, so none is hidden. The order follows the
+ * substances, which a name rarely states: say which names write another one.
+ */
+export function orderNote(asked: string, names: readonly string[]): string | undefined {
+  const chain = combination(asked);
+  if (chain.length < 2) return undefined;
+  const written = chain.join(" ");
+  const sorted = (list: readonly string[]) => [...list].sort().join(" ");
+  const other = names.filter((name) => {
+    const own = combination(name);
+    return own.join(" ") !== written && sorted(own) === sorted(chain);
+  });
+  if (other.length === 0) return undefined;
+  const numbers = chain.map((a) => a.split(" ")[0]).join("/");
+  return `${other.length} of these names write the strengths in another order than ${numbers} (e.g. "${other[0]}"): in a combination the order follows the substances, so these can be other strengths.`;
+}
+
 /** A haystack per reading of a name. */
 export function haystacks(s: string): string[] {
   return readings(s).map((r) => ` ${r.join(" ")} `);

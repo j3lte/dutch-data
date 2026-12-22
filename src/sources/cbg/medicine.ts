@@ -7,7 +7,7 @@ import { askedNumber, euParts, looksLikeNumber, parts, type Asked } from "./numb
 import { register } from "./register.ts";
 import { closest } from "../../lib/closest.ts";
 import { norm } from "../../lib/text.ts";
-import { amounts, fits, hasAll, haystack, haystacks, readings, startsAs, strengthOf, withoutAmounts, words } from "./words.ts";
+import { amounts, fits, hasAll, haystack, haystacks, orderNote, readings, startsAs, strengthOf, withoutAmounts, words } from "./words.ts";
 
 /** Full records up to this many rows; more (16 strengths of one name, 31 of one EU number) are listed short. */
 const FULL = 4;
@@ -255,5 +255,8 @@ export const medicine = Effect.fn("cbg.medicine")(function* (middel: string) {
   const reg = yield* register();
   const asked = askedNumber(middel);
   const found = asked ? { ...byNumber(reg, asked), kandidaten: [] } : byName(reg, middel);
-  return found.rows.length ? hit(reg, found) : miss(reg, middel.trim(), found, asked !== undefined);
+  const out = found.rows.length ? hit(reg, found) : miss(reg, middel.trim(), found, asked !== undefined);
+  // over every name that has the words, not only those shown: the other order may be the one meant
+  const order = asked ? undefined : orderNote(middel, having(reg, readings(middel)).map((i) => reg.naam[i] as string));
+  return order ? { ...out, melding: [(out as { melding?: string }).melding, order].filter(Boolean).join(" ") } : out;
 });

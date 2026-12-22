@@ -6,7 +6,7 @@ import { breakdown, type Per } from "./breakdown.ts";
 import type { Register } from "./file.ts";
 import { channelTest, compile, partlyPrescription, type Criteria, type Test, type Unknown } from "./filters.ts";
 import { register } from "./register.ts";
-import { amounts, withoutAmounts, words } from "./words.ts";
+import { amounts, orderNote, withoutAmounts, words } from "./words.ts";
 import { bevatTerms, withAll, without, zonderTerms, type Term, type UnclearRows, type Without } from "./without.ts";
 
 export interface SearchInput extends Criteria {
@@ -170,7 +170,8 @@ export const search = Effect.fn("cbg.search")(function* (input: SearchInput) {
   const list = shown(reg, found.rows, input.max, found.door);
   // zonder_recept leaves out what needs a prescription for some pack sizes only: say how many
   const some = aflevering === "zonder_recept" ? excipientFilter(reg, passing(reg, [...tests, partlyPrescription(reg)]), contains, avoid, input).rows.length : 0;
-  const extra = [...notes(reg, input, list.rows.map((r) => r.nummer)), ...(some ? [partlyNote(some)] : [])];
+  const order = orderNote(input.tekst ?? "", found.rows.map((i) => reg.naam[i] as string));
+  const extra = [...notes(reg, input, list.rows.map((r) => r.nummer)), ...(some ? [partlyNote(some)] : []), ...(order ? [order] : [])];
   return {
     ...list,
     ...found.part,

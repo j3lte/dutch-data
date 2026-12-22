@@ -81,6 +81,8 @@ In this order of weight.
 3. For an allergy, use `zonder` with the allergen and report all the counts, not only the rows. A strength that is
    not found under a name gives candidates with their strengths: an amount per ml or dose is another strength.
    `cbg_search` `tekst` with an amount finds only the names that write that strength.
+   For a combination ("5/10 mg") the order follows the substances, and both orders are found: when a note says some
+   names write another order, do not count or pick those as the asked strength without saying so.
 
 ## Interpreting results
 
