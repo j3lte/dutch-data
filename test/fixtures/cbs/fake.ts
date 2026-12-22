@@ -36,6 +36,8 @@ export interface FakeMeasure {
   group?: string;
   unit?: string;
   type?: "Long" | "Double" | "String";
+  /** v4 PresentationType: "Relative" for averages and medians. */
+  presentation?: "Absolute" | "Relative";
 }
 
 export type Obs = Record<string, string>;
@@ -212,7 +214,7 @@ function v4Route(t: FakeTable, entity: string, url: URL): Response {
     case "MeasureCodes": {
       const groups = new Map(measureGroups(t).map((g) => [g.title, g.id]));
       return json({
-        value: t.measures.map((m) => ({ Identifier: m.id, Title: m.title, Unit: m.unit ?? "aantal", Decimals: 0, DataType: m.type ?? "Long", MeasureGroupId: m.group ? groups.get(m.group) : null })),
+        value: t.measures.map((m) => ({ Identifier: m.id, Title: m.title, Unit: m.unit ?? "aantal", Decimals: 0, DataType: m.type ?? "Long", PresentationType: m.presentation ?? "Absolute", MeasureGroupId: m.group ? groups.get(m.group) : null })),
       });
     }
     case "MeasureGroups":

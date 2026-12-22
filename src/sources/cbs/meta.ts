@@ -77,7 +77,9 @@ export const getMeta = Effect.fn("cbs.getMeta")(function* (id: string, forceV3 =
   const e = yield* findTable(id);
   const backend = (e.v4 || (forceV4 && e.v4Behind)) && !forceV3 ? "v4" : "v3";
   // a value built from a failed optional part is answered but not stored (valid is checked before storing)
-  const meta = yield* cachedMeta<Meta, CbsError, Upstream>(`meta:${backend}:${e.id}`, (m) => m.stamp === e.stamp && !m.partial, backend === "v4" ? metaV4(e) : metaV3(e));
+  // v4 metadata stored without `shape` 2 lacks PresentationType
+  const fresh = (m: Meta): boolean => m.stamp === e.stamp && !m.partial && (m.backend !== "v4" || m.shape === 2);
+  const meta = yield* cachedMeta<Meta, CbsError, Upstream>(`meta:${backend}:${e.id}`, fresh, backend === "v4" ? metaV4(e) : metaV3(e));
   const { partial: _partial, ...whole } = meta;
   return lagNote(e, backend, whole);
 });
@@ -117,6 +119,7 @@ interface V4MeasureCode {
   Decimals?: number | null;
   DataType?: string | null;
   MeasureGroupId?: string | null;
+  PresentationType?: string | null;
 }
 
 interface V4Group {
@@ -162,7 +165,7 @@ const metaV4 = Effect.fn("cbs.metaV4")(function* (e: CatEntry): Effect.fn.Return
     [
       cbsJson<V4Properties>(`${b}/Properties${qs({ $select: PROPERTIES_SELECT })}`),
       cbsJson<ODataPage<V4Dimension>>(`${b}/Dimensions`),
-      cbsJson<ODataPage<V4MeasureCode>>(`${b}/MeasureCodes${qs({ $select: "Identifier,Title,Unit,Decimals,DataType,MeasureGroupId" })}`),
+      cbsJson<ODataPage<V4MeasureCode>>(`${b}/MeasureCodes${qs({ $select: "Identifier,Title,Unit,Decimals,DataType,MeasureGroupId,PresentationType" })}`),
       optional(cbsJson<ODataPage<V4Group>>(`${b}/MeasureGroups${qs({ $select: "Id,Title,ParentId" })}`), { value: [] }),
     ],
     { concurrency: 4 },
@@ -179,6 +182,7 @@ function v4Meta(e: CatEntry, props: V4Properties, p: { dims: V4Dimension[]; mcod
   const meta: Meta = {
     id: e.id,
     backend: "v4",
+    shape: 2,
     host: e.host,
     catalog: e.catalog,
     title: props.Title?.trim() ?? e.title,
@@ -188,7 +192,7 @@ function v4Meta(e: CatEntry, props: V4Properties, p: { dims: V4Dimension[]; mcod
     dims: p.dims.map((d) => ({ id: d.Identifier, title: d.Title, kind: d.Kind, groups: !!d.ContainsGroups, mapYear: d.MapYear || null })),
     measures: measureKeys(
       p.mcodes.map((m) =>
-        measureOf({ id: m.Identifier, title: m.Title, group: groupPath(g, m.MeasureGroupId), unit: m.Unit, decimals: m.Decimals, type: m.DataType }),
+        measureOf({ id: m.Identifier, title: m.Title, group: groupPath(g, m.MeasureGroupId), unit: m.Unit, decimals: m.Decimals, type: m.DataType, presentation: m.PresentationType }),
       ),
     ),
     bron: bronOf(e),
@@ -212,6 +216,8 @@ interface MeasureFields {
   unit: string | null | undefined;
   decimals: number | null | undefined;
   type: string | null | undefined;
+  /** v4 only. */
+  presentation?: string | null | undefined;
 }
 
 export function measureOf(f: MeasureFields): Omit<Measure, "key"> {
@@ -220,6 +226,7 @@ export function measureOf(f: MeasureFields): Omit<Measure, "key"> {
   if (f.unit != null) out.unit = f.unit;
   if (f.decimals != null) out.decimals = f.decimals;
   if (f.type != null) out.type = f.type;
+  if (f.presentation === "Relative") out.relative = true;
   return out;
 }
 

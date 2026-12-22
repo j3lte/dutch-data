@@ -68,11 +68,15 @@ export interface Measure {
   decimals?: number;
   /** Long | Double | String | … */
   type?: string;
+  /** CBS presents it as relative (an average or median, though the unit looks like a count's). */
+  relative?: true;
 }
 
 export interface Meta {
   id: string;
   backend: "v4" | "v3";
+  /** Version of the stored v4 metadata's fields. */
+  shape?: number;
   /** v3 host (unused for v4). */
   host: string;
   catalog: string;

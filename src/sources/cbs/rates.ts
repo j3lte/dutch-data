@@ -40,7 +40,8 @@ export function rateMeasure(ms: readonly Measure[]): Measure {
 
 /** A count: adds up over inhabitants and areas (the unit and title rules above). */
 export function isCount(m: Measure): boolean {
-  return m.type !== "String" && !!parseUnit(m.unit) && !NOT_COUNT_TITLE.test(m.title);
+  // the group too: 70072ned's "Type: Eenoudergezin" is an average only by its group
+  return m.type !== "String" && !m.relative && !!parseUnit(m.unit) && !NOT_COUNT_TITLE.test(m.title) && !NOT_COUNT_TITLE.test(m.group ?? "");
 }
 
 /** Refuse a measure that is not a count, with `hint` (the rule of the caller). */
