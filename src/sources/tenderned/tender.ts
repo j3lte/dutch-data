@@ -4,7 +4,7 @@
  * that fails is null with a line in `fout`; the rest stays valid. A newer related notice (a rectification, a
  * termination) is one more request: it is the current state of the procedure.
  */
-import { Effect } from "effect";
+import { Clock, Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, type ToolInputError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
@@ -101,27 +101,54 @@ function isTermination(d: Obj): boolean {
 }
 
 /** What a newer notice changes for somebody who wants to bid. */
-function change(now: Obj, latest: Obj, before: unknown): string {
-  if (latest.isGegund === true || now.typeCode === "AGO") return ` ${AWARDED}`;
+/** IDA sets up a dynamic purchasing system: it takes new candidates and mini-competitions until its closing date. */
+function isPurchasingSystem(d: Obj): boolean {
+  return (d.opdrachtAardCode as Obj | undefined)?.code === "IDA";
+}
+
+interface State {
+  /** A purchasing system (on either notice): only its closing date ends it. */
+  system: boolean;
+  now: number;
+}
+
+function passed(date: unknown, state: State): boolean {
+  return typeof date === "string" && Date.parse(date) < state.now;
+}
+
+function ended(date: unknown, state: State): string {
+  const runs = state.system && typeof date === "string" && !passed(date, state);
+  return runs ? ` An early termination was published; the closing date is still ${date}: it can be about one mini-competition.` : ` ${ENDED}`;
+}
+
+/** isGegund is already true on the notice that opens a purchasing system, and one award can be for one lot. */
+function awarded(date: unknown, latest: Obj, state: State): string {
+  if (passed(date, state) || (!state.system && latest.afgerondeAanbesteding === true)) return ` ${AWARDED}`;
+  const closes = date ? `the closing date is still ${date}` : "no closing date is given";
+  return ` An award was published; ${closes}, and an award can be for one lot or mini-competition.`;
+}
+
+function change(now: Obj, latest: Obj, before: unknown, state: State): string {
+  if (latest.isGegund === true || now.typeCode === "AGO") return awarded(now.sluitingsDatum ?? before, latest, state);
   const date = now.sluitingsDatum;
   if (!date || date === before) return "";
   return before ? ` Its closing date ${date} replaces ${before}.` : ` Its closing date: ${date}.`;
 }
 
-/**
- * The newest notice after this one, read so that a moved closing date, an award or a termination is not missed. A
- * termination read itself stays one: a later rectification need not repeat it, and may not be readable.
- */
 const current = Effect.fn("tenderned.current")(function* (main: Obj, related: readonly Obj[], closes: unknown): Effect.fn.Return<Current, never, Upstream | Cache> {
-  const own = isTermination(main) ? [ENDED] : [];
+  const ms = yield* Clock.currentTimeMillis;
+  const terminated = isTermination(main);
+  const own = terminated ? [ended(closes, { system: isPurchasingSystem(main), now: ms }).trim()] : [];
   const id = newerRelated(main, related);
   if (id === undefined) return { fields: {}, notes: own, fout: [] };
   const read = yield* part(`nieuwste (${id})`, tnGet<Obj>(`/publicaties/${id}`, [], { ttlSeconds: PERSON_S, staleSeconds: PERSON_S }));
   if (!read.ok) return { fields: {}, notes: [...own, `${id} is a newer notice of this procedure, not read: check it with tenderned_tender.`], fout: [read.fout] };
   const now = currentState(read.value);
   const what = `${id} (${now.type}, ${now.publicatieDatum}) is a newer notice of this procedure: see actueel.`;
-  const state = own.length || isTermination(read.value) ? ` ${ENDED}` : change(now, read.value, closes);
-  return { fields: { actueel: now }, notes: [`${what}${state}`], fout: [] };
+  const state = { system: isPurchasingSystem(main) || isPurchasingSystem(read.value), now: ms };
+  const end = terminated || isTermination(read.value);
+  const says = end ? ended(now.sluitingsDatum ?? closes, state) : change(now, read.value, closes, state);
+  return { fields: { actueel: now }, notes: [`${what}${says}`], fout: [] };
 });
 
 export const tnTender = Effect.fn("tenderned.tender")(function* (input: TenderInput): Effect.fn.Return<unknown, TnError, Upstream | Cache> {
