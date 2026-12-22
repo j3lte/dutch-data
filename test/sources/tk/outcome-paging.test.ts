@@ -49,3 +49,15 @@ describe("tk_motions outcome paging", () => {
     expect(((await call("tk_motions", { outcome: "uitstellen" })) as R).let_op).toContain("ooit uitgesteld");
   });
 });
+
+describe("tk_motions outcome paging while moties are filed", () => {
+  test("a motie that moved to the next page is not shown twice or counted as dropped", async () => {
+    // Z97 is on the first page and, after a new motie shifted the rows, again on the second
+    const page1 = [zaak(100, "aangehouden"), zaak(99, "aangehouden", "verworpen"), zaak(97, "aangehouden")];
+    const page2 = [zaak(97, "aangehouden"), zaak(96, "aangehouden")];
+    mock((u) => json({ "@odata.count": 5, value: new URL(u).searchParams.has("$skip") ? page2 : page1 }));
+    const r = (await call("tk_motions", { outcome: "aangehouden", top: 3 })) as { items: { nummer: string }[]; let_op?: string };
+    expect(r.items.map((i) => i.nummer)).toEqual(["2026Z100", "2026Z97", "2026Z96"]);
+    expect(r.let_op).toContain("; 1 weggelaten omdat");
+  });
+});

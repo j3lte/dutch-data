@@ -117,8 +117,10 @@ const MAX_OUTCOME_PAGES = 3;
 
 interface Decided {
   rows: Zaak[];
-  /** Zaken read from the server, dropped ones included. */
+  /** Rows read from the server (the next $skip), dropped and repeated ones included. */
   seen: number;
+  /** Zaken another vote decided. */
+  dropped: number;
   totaal: number;
 }
 
@@ -129,22 +131,33 @@ const decidedPage = Effect.fn("tk.decidedPage")(function* (
   next: (skip: number) => Tk<ListResult<Zaak>>,
 ): TkFn<Decided> {
   const totaal = first.count ?? first.rows.length;
-  const rows = decidedAs(first.rows, o.outcome);
-  let seen = first.rows.length;
+  const nummers = new Set<Zaak["Nummer"]>();
+  const rows: Zaak[] = [];
+  let seen = 0;
+  let dropped = 0;
+  // a motie filed between two requests shifts the rows: one already seen comes again
+  function take(page: readonly Zaak[]): void {
+    const fresh = page.filter((z) => !nummers.has(z.Nummer));
+    for (const z of fresh) nummers.add(z.Nummer);
+    const decided = decidedAs(fresh, o.outcome);
+    rows.push(...decided);
+    seen += page.length;
+    dropped += fresh.length - decided.length;
+  }
+  take(first.rows);
   for (let page = 1; page < MAX_OUTCOME_PAGES && rows.length < o.top && seen < totaal; page++) {
     const more = yield* next(seen);
     if (!more.rows.length) break;
-    seen += more.rows.length;
-    rows.push(...decidedAs(more.rows, o.outcome));
+    take(more.rows);
   }
-  return { rows, seen, totaal };
+  return { rows, seen, dropped, totaal };
 });
 
 /** What the outcome filter did not check: rows dropped or never read, a totaal that still counts "ever". */
 function outcomeNote(wanted: string | undefined, d: Decided, top: number): string | undefined {
   if (!wanted) return undefined;
   if (wanted === "uitstellen") return "uitstellen = ooit uitgesteld; een latere stemming kan beslist hebben";
-  const dropped = d.seen - d.rows.length;
+  const { dropped } = d;
   if (!dropped && d.totaal <= d.rows.length) return undefined;
   const unseen = d.rows.length < top && d.seen < d.totaal ? `; ${d.seen} van ${d.totaal} bekeken, verhoog top of vernauw de periode` : "";
   return `totaal telt ooit "${wanted}" gestemd${dropped ? `; ${dropped} weggelaten omdat een andere stemming besliste` : ""}${unseen}`;
