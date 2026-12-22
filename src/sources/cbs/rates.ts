@@ -11,7 +11,7 @@ import type { MetaError, MetaServices } from "./meta.ts";
 import { populationOf, type Population } from "./population.ts";
 import { isExpanded, planWithin, run } from "./query.ts";
 import { isGeo, isTime } from "./select.ts";
-import { withTrend } from "./trend.ts";
+import { dropPrevious, withTrend } from "./trend.ts";
 import type { Cell, Column, Measure, Query, Result, Row } from "./types.ts";
 import { addNote, codeOf, rankOn } from "./util.ts";
 
@@ -282,7 +282,7 @@ export const rateQuery = Effect.fn("cbs.rateQuery")(function* (q: Query, t: Rate
   const out = ranked ? r : withTrend(q, r);
   yield* withRates(out, t.m, t, { minInhabitants: o.minInhabitants, ranked, population: agg?.population });
   if (!ranked && agg) yield* agg.markChanges(out);
-  if (!ranked) return out;
+  if (!ranked) return dropPrevious(out);
   const k = rankOn(out.rijen, "per1000", o);
   out.rijen = k.rows;
   return out;

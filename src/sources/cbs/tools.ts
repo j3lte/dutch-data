@@ -17,7 +17,7 @@ import { buildQuery, MAX_ROWS, plan, planWithin, run } from "./query.ts";
 import { geoSel, LEVELS, regionLookup } from "./regions.ts";
 import { addNote } from "./util.ts";
 import { isGeo, isTime } from "./select.ts";
-import { withTrend } from "./trend.ts";
+import { dropPrevious, withTrend } from "./trend.ts";
 import type { Meta, Loaded } from "./types.ts";
 
 // ---------- shared field descriptions ----------
@@ -261,7 +261,7 @@ const queryResult = Effect.fn("cbs.queryResult")(function* (input: QueryInput, f
   if (cmp) return yield* runCompare(q, cmp, { ...input, aggregate: agg && aggregator(agg), rates: rt && { target: rt, minInhabitants: input.minInhabitants } });
   if (rt) return yield* rateQuery(q, rt, { ...input, aggregate: agg && aggregator(agg) });
   if (agg) return yield* aggregateQuery(q, agg, input);
-  return withTrend(q, yield* run(q, yield* planWithin(q, input.maxRows)));
+  return dropPrevious(withTrend(q, yield* run(q, yield* planWithin(q, input.maxRows))));
 });
 
 const queryTool = defineTool({
@@ -270,7 +270,7 @@ const queryTool = defineTool({
   description:
     "Fetch a slice of any CBS table (call cbs_table_info first). Unset dimensions take their total code and time the latest period (whole years first; `let` names newer months): " +
     "read `vast`. A column per measure. One measure over several periods " +
-    "adds vorige_periode, vorige_waarde, verschil, verschil_pct per series; compareTo ranks regions on the change between two periods. " +
+    "adds verschil, verschil_pct against the series' previous period; compareTo ranks regions on the change between two periods. " +
     "Rows mix hierarchy levels: never sum all. null = unknown, not 0.",
   parameters: queryParameters,
   readOnly: true,

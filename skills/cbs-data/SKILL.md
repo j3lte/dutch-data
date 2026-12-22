@@ -71,10 +71,10 @@ numbers are filtered on — read it), `kolommen` = column key → measure id/tit
 + `<Dim>_titel` of each varying dimension and one column per measure. `voorlopig` lists provisional periods (`[]` =
 none); `legeRijenWeggelaten` counts all-null rows dropped (historical codes in a group/prefix selection); `let` is a
 note to pass on. Computed columns (`pct`, `saldo_*`) are in `kolommen` with `id: "berekend"` and their base.
-`cbs_query` with one numeric measure over several periods adds `vorige_periode`, `vorige_waarde`, `verschil` and
-`verschil_pct` to every row: the previous period present in the result for the same series (same codes on every
-other dimension), never across frequencies (a year is not compared with a quarter). `vorige_periode` may skip
-periods you didn't select: name it when quoting a change. `verschil_pct` is null when the previous value is 0 or
+`cbs_query` with one numeric measure over several periods adds `verschil` and `verschil_pct` to every row, against
+the previous period present in the result for the same series (same codes on every other dimension), never across
+frequencies (a year is not compared with a quarter). That period may skip periods you didn't select: name it when
+quoting a change. `verschil_pct` is null when the previous value is 0 or
 null. Months and quarters are not seasonally adjusted: month on month is not a trend; compare the same month a
 year earlier (select both) or use a seasonally adjusted measure. Several measures, `top` or a single period give no
 trend columns. With `compareTo` (one period against `period`, default the latest) the rows are one per series

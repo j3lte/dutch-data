@@ -57,14 +57,23 @@ export function trendSpec(q: Query, r: Result): TrendSpec | undefined {
   return spec;
 }
 
+/**
+ * The previous period and its value are the row before in the same series: repeating them costs tokens on every row.
+ * Last step, after anything that reads `vorige_periode`.
+ */
+export function dropPrevious(r: Result): Result {
+  if (r.kolommen.verschil) for (const row of r.rijen) (delete row.vorige_periode, delete row.vorige_waarde);
+  return r;
+}
+
 /** Add the trend columns to a cbs_query result (in place) and describe them in `kolommen`; inert results pass. */
 export function withTrend(q: Query, r: Result): Result {
   const spec = trendSpec(q, r);
   if (!spec) return r;
   addTrend(r.rijen, spec);
   const unit = r.kolommen[spec.value]?.eenheid;
-  r.kolommen.verschil = { id: "berekend", titel: `${spec.value} min vorige_waarde (vorige periode van dezelfde reeks)`, ...(unit ? { eenheid: unit } : {}) };
-  r.kolommen.verschil_pct = { id: "berekend", titel: "verschil in % van |vorige_waarde|", eenheid: "%" };
+  r.kolommen.verschil = { id: "berekend", titel: `${spec.value} min die van de vorige periode in deze rijen (zelfde reeks)`, ...(unit ? { eenheid: unit } : {}) };
+  r.kolommen.verschil_pct = { id: "berekend", titel: "verschil in % van de vorige |waarde|", eenheid: "%" };
   return r;
 }
 

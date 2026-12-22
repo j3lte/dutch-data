@@ -202,18 +202,18 @@ describe("cbs_query", () => {
     expect(calls.length - before).toBe(1); // warm: one data request
     expect(r.vast).toEqual({ BurgerlijkeStaat: "Totaal burgerlijke staat (T001019)", Geslacht: "Totaal mannen en vrouwen (T001038)", Leeftijd: "Totaal (10000)" });
     expect(r.rijen).toEqual([
-      { RegioS: "GM0344", RegioS_titel: "Utrecht (gemeente)", Perioden: "2024JJ00", Perioden_titel: "2024", bevolking_op_1_januari: 4 * 2 * 106 * 1, vorige_periode: null, vorige_waarde: null, verschil: null, verschil_pct: null },
-      { RegioS: "GM0344", RegioS_titel: "Utrecht (gemeente)", Perioden: "2025JJ00", Perioden_titel: "2025", bevolking_op_1_januari: 4 * 2 * 106 * 2, vorige_periode: "2024JJ00", vorige_waarde: 848, verschil: 848, verschil_pct: 100 },
-      { RegioS: "GM0518", RegioS_titel: "'s-Gravenhage (gemeente)", Perioden: "2024JJ00", Perioden_titel: "2024", bevolking_op_1_januari: 6 * 2 * 106 * 1, vorige_periode: null, vorige_waarde: null, verschil: null, verschil_pct: null },
-      { RegioS: "GM0518", RegioS_titel: "'s-Gravenhage (gemeente)", Perioden: "2025JJ00", Perioden_titel: "2025", bevolking_op_1_januari: 6 * 2 * 106 * 2, vorige_periode: "2024JJ00", vorige_waarde: 1272, verschil: 1272, verschil_pct: 100 },
+      { RegioS: "GM0344", RegioS_titel: "Utrecht (gemeente)", Perioden: "2024JJ00", Perioden_titel: "2024", bevolking_op_1_januari: 4 * 2 * 106 * 1, verschil: null, verschil_pct: null },
+      { RegioS: "GM0344", RegioS_titel: "Utrecht (gemeente)", Perioden: "2025JJ00", Perioden_titel: "2025", bevolking_op_1_januari: 4 * 2 * 106 * 2, verschil: 848, verschil_pct: 100 },
+      { RegioS: "GM0518", RegioS_titel: "'s-Gravenhage (gemeente)", Perioden: "2024JJ00", Perioden_titel: "2024", bevolking_op_1_januari: 6 * 2 * 106 * 1, verschil: null, verschil_pct: null },
+      { RegioS: "GM0518", RegioS_titel: "'s-Gravenhage (gemeente)", Perioden: "2025JJ00", Perioden_titel: "2025", bevolking_op_1_januari: 6 * 2 * 106 * 2, verschil: 1272, verschil_pct: 100 },
     ]);
     expect(r.voorlopig).toEqual([]);
     expect(r.kolommen).toEqual({
       bevolking_op_1_januari: { id: "M000352", titel: "Bevolking op 1 januari", eenheid: "aantal" },
-      verschil: { id: "berekend", titel: "bevolking_op_1_januari min vorige_waarde (vorige periode van dezelfde reeks)", eenheid: "aantal" },
-      verschil_pct: { id: "berekend", titel: "verschil in % van |vorige_waarde|", eenheid: "%" },
+      verschil: { id: "berekend", titel: "bevolking_op_1_januari min die van de vorige periode in deze rijen (zelfde reeks)", eenheid: "aantal" },
+      verschil_pct: { id: "berekend", titel: "verschil in % van de vorige |waarde|", eenheid: "%" },
     });
-    expect(formatResult(r, "toon")).toContain("rijen[4]{RegioS,RegioS_titel,Perioden,Perioden_titel,bevolking_op_1_januari,vorige_periode,vorige_waarde,verschil,verschil_pct}:");
+    expect(formatResult(r, "toon")).toContain("rijen[4]{RegioS,RegioS_titel,Perioden,Perioden_titel,bevolking_op_1_januari,verschil,verschil_pct}:");
   });
   test("no trend columns on several measures or a fixed period", async () => {
     const wide = await call("cbs_query", { table: "03759ned", region: "NL01", period: "2024..2025" });

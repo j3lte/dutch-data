@@ -494,8 +494,8 @@ describe("requests stay small", () => {
 
   test("life expectancy names a region without a figure", async () => {
     session = testSession({
-      route: async (u) => {
-        const r = await route(u);
+      route: async (u, init) => {
+        const r = await route(u, init);
         if (!r || !u.pathname.endsWith("/TypedDataSet")) return r;
         const body = (await r.json()) as { value: Record<string, unknown>[] };
         return json({ value: body.value.filter((x) => !String(Object.values(x)).includes("GM0153")) });
