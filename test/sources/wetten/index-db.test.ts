@@ -769,3 +769,106 @@ describe("searchAllArtikelen and versions", () => {
     expect(r).toEqual({ now: ["2025-01-01 besluit nieuw"], past: ["2020-01-01 besluit oud"], older: ["2018-01-01 besluit ooit"], before: [] });
   });
 });
+
+// ---------- a file of schema 1 ----------
+
+/** The tables as schema 1 made them: `laws` without the validity dates. */
+const V1 = `
+  PRAGMA application_id = ${WETTEN_APPLICATION_ID};
+  PRAGMA journal_mode = WAL;
+  CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+  CREATE TABLE lease (id INTEGER PRIMARY KEY CHECK (id = 1), owner TEXT NOT NULL, expires_at INTEGER NOT NULL, ttl_ms INTEGER NOT NULL);
+  CREATE TABLE versions (id INTEGER PRIMARY KEY, gen INTEGER NOT NULL, bwb_id TEXT NOT NULL, geldig_vanaf TEXT NOT NULL,
+    geldig_tot TEXT, titel TEXT NOT NULL, citeertitel TEXT, afkorting TEXT, type TEXT NOT NULL, authority TEXT,
+    rechtsgebied TEXT NOT NULL, overheidsdomein TEXT NOT NULL, zicht_vanaf TEXT NOT NULL, toestand_uri TEXT NOT NULL,
+    xml_url TEXT NOT NULL, modified TEXT NOT NULL, UNIQUE (gen, bwb_id, geldig_vanaf));
+  CREATE TABLE laws (xml_url TEXT PRIMARY KEY, bwb_id TEXT NOT NULL, titel TEXT NOT NULL, citeertitel TEXT,
+    bytes INTEGER NOT NULL, read_at INTEGER NOT NULL);
+  CREATE TABLE artikelen (id INTEGER PRIMARY KEY, xml_url TEXT NOT NULL, seq INTEGER NOT NULL, nr TEXT NOT NULL,
+    label TEXT NOT NULL, kop TEXT, pad TEXT NOT NULL, in_bijlage INTEGER NOT NULL, in_werking TEXT, bron TEXT,
+    status TEXT NOT NULL, leden TEXT NOT NULL, tekst TEXT NOT NULL, UNIQUE (xml_url, seq));
+  PRAGMA user_version = 1;
+`;
+
+const V1_FTS = ["versions|titel, citeertitel, afkorting, rechtsgebied, overheidsdomein, authority", "artikelen|kop, tekst"]
+  .map((spec) => {
+    const [table, cols] = spec.split("|") as [string, string];
+    const values = (row: string) => cols.split(", ").map((c) => `${row}.${c}`).join(", ");
+    const del = `INSERT INTO ${table}_fts(${table}_fts, rowid, ${cols}) VALUES ('delete', old.id, ${values("old")});`;
+    return `CREATE VIRTUAL TABLE ${table}_fts USING fts5(${cols}, content='${table}', content_rowid='id', tokenize="unicode61 remove_diacritics 2");
+      CREATE TRIGGER ${table}_ai AFTER INSERT ON ${table} BEGIN INSERT INTO ${table}_fts(rowid, ${cols}) VALUES (new.id, ${values("new")}); END;
+      CREATE TRIGGER ${table}_ad AFTER DELETE ON ${table} BEGIN ${del} END;`;
+  })
+  .join("\n");
+
+const writeV1 = Effect.fn("test.wetten.v1")(function* (fts: boolean) {
+  const db = yield* Effect.promise(() => openDb(join(world().cacheDir, INDEX_FILE)));
+  db.exec(V1);
+  if (fts) db.exec(V1_FTS);
+  db.exec(`INSERT INTO meta VALUES ('fts', '${fts ? 1 : 0}'), ('generation', '1'), ('last_gen', '1'), ('built_at', '1'), ('coverage_from', '2026-12-18'), ('coverage_to', '2026-12-18')`);
+  db.prepare("INSERT INTO versions (gen, bwb_id, geldig_vanaf, titel, type, rechtsgebied, overheidsdomein, zicht_vanaf, toestand_uri, xml_url, modified) VALUES (1, ?, '2020-01-01', ?, 'wet', '[]', '[]', '2020-01-01', '', ?, '2026-01-01')").run(AWB.bwbId, AWB.titel, AWB.xmlUrl);
+  db.prepare("INSERT INTO laws VALUES (?, ?, ?, NULL, 1, 1)").run(AWB.xmlUrl, AWB.bwbId, AWB.titel);
+  db.exec(`INSERT INTO artikelen (xml_url, seq, nr, label, pad, in_bijlage, status, leden, tekst) VALUES ('${AWB.xmlUrl}', 0, '1:1', 'Artikel 1:1', '', 0, 'geldend', '[]', 'oud')`);
+  db.close();
+});
+
+/** What a migrated index answers: the versions still there, the laws gone and storable again. */
+const afterMigration = Effect.fn("test.wetten.migrated")(function* (db: IndexDb) {
+  const versions = yield* db.search({ query: "bestuursrecht", peildatum: "2026-12-18", max: 5 });
+  const generation = (yield* db.state()).generation;
+  const old = yield* db.getLaw(AWB.bwbId, AWB.xmlUrl);
+  yield* db.putLaw(AWB, AWB_TEKST);
+  const stored = yield* db.searchArtikelen(AWB.bwbId, AWB.xmlUrl, "belangen");
+  return { versions: versions.map((v) => v.bwbId), generation, old, stored: stored.map((a) => a.nr) };
+});
+
+const MIGRATED = { versions: [AWB.bwbId], generation: 1, old: undefined, stored: ["3:4"] };
+
+describe("a file of schema 1 is converted, not rebuilt", () => {
+  test.each([
+    ["with FTS5", true, {}],
+    ["without FTS5", false, { fts: false }],
+  ])("%s: the versions stay, artikelen are stored anew", async (_name, fts, options) => {
+    const out = await runTest(
+      Effect.gen(function* () {
+        yield* writeV1(fts);
+        const db = yield* openIndexDb(options);
+        const result = yield* afterMigration(db);
+        yield* db.close();
+        return { result, header: yield* Effect.promise(() => header(join(world().cacheDir, INDEX_FILE))) };
+      }),
+    );
+    expect(out.result).toEqual(MIGRATED);
+    expect(out.header.version).toBe(WETTEN_INDEX_SCHEMA_VERSION);
+  });
+
+  test("two opening it at once", async () => {
+    const out = await runTest(
+      Effect.gen(function* () {
+        yield* writeV1(true);
+        const handles = [yield* openIndexDb(), yield* openIndexDb()];
+        const states = yield* Effect.forEach(handles, (db) => db.state(), { concurrency: 2 });
+        const result = yield* afterMigration(handles[1] as IndexDb);
+        for (const db of handles) yield* db.close();
+        return { states: states.map((s) => [s.available, s.generation]), result };
+      }),
+    );
+    expect(out.states).toEqual([[true, 1], [true, 1]]);
+    expect(out.result).toEqual(MIGRATED);
+  });
+
+  test("laws are looked up by regeling and date through an index", async () => {
+    const names = await runTest(
+      Effect.gen(function* () {
+        const db = yield* openIndexDb();
+        yield* db.state();
+        yield* db.close();
+        const raw = yield* Effect.promise(() => openDb(join(world().cacheDir, INDEX_FILE)));
+        const rows = raw.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'laws'").all<{ name: string }>();
+        raw.close();
+        return rows.map((r) => r.name);
+      }),
+    );
+    expect(names).toContain("laws_bwb");
+  });
+});

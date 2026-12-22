@@ -7,7 +7,8 @@
  *   SQLITE_BUSY is retried on Effect.sleep (src/core/sqlite-file.ts); a damaged file is deleted and rebuilt; a file
  *   that can't be opened is retried after RETRY_OPEN_MS. `CACHE_DISABLED` gives an index that is never available.
  * - Own stamp `application_id = 0x64647769` ("ddwi", not the store's "ddca"), so `CacheStore.clear` never takes it for
- *   a cache file; its own WETTEN_INDEX_SCHEMA_VERSION: another version deletes and recreates only this file.
+ *   a cache file; its own WETTEN_INDEX_SCHEMA_VERSION: another version deletes and recreates only this file, except 1,
+ *   which is converted in place (the versions stay, the stored laws are read again).
  * - Generations: a build writes into a fresh generation that search does not see; `switchGeneration` makes it current
  *   and drops the older ones in one transaction, so a build killed halfway never shows a half index. Writers of a
  *   generation must hold the lease (one row, owner + expiry: one build across processes).
@@ -177,6 +178,7 @@ const BASE_SCHEMA = `
   CREATE TABLE IF NOT EXISTS laws (xml_url TEXT PRIMARY KEY, bwb_id TEXT NOT NULL, titel TEXT NOT NULL,
     citeertitel TEXT, geldig_vanaf TEXT NOT NULL, geldig_tot TEXT, bytes INTEGER NOT NULL, read_at INTEGER NOT NULL);
   CREATE INDEX IF NOT EXISTS laws_read ON laws(read_at);
+  CREATE INDEX IF NOT EXISTS laws_bwb ON laws(bwb_id, geldig_vanaf);
   CREATE TABLE IF NOT EXISTS artikelen (id INTEGER PRIMARY KEY, xml_url TEXT NOT NULL, seq INTEGER NOT NULL,
     nr TEXT NOT NULL, label TEXT NOT NULL, kop TEXT, pad TEXT NOT NULL, in_bijlage INTEGER NOT NULL,
     in_werking TEXT, bron TEXT, status TEXT NOT NULL, leden TEXT NOT NULL, tekst TEXT NOT NULL,
@@ -239,12 +241,21 @@ function probeFts(db: SqliteDb): boolean {
   }
 }
 
+/**
+ * Schema 1 stored laws without their validity dates and bijlage units: they go and are read again when asked. The
+ * versions, which take a rebuild of minutes, are the same in both and stay. Triggers go with their table.
+ */
+const DROP_LAWS_OF_1 = "DROP TABLE IF EXISTS artikelen_fts; DROP TABLE IF EXISTS artikelen; DROP TABLE IF EXISTS laws";
+const CONVERTIBLE = 1;
+
 function initialise(db: SqliteDb, fts: boolean): void {
   // the stamp goes in before WAL mode, so a new file's header carries it from the first write
   db.exec(`PRAGMA application_id = ${WETTEN_APPLICATION_ID}`);
   db.exec("PRAGMA journal_mode = WAL");
   db.exec("PRAGMA synchronous = NORMAL");
   inTransaction(db, () => {
+    // read under the write lock: another process may have converted the file since it was judged
+    if (userVersion(db) === CONVERTIBLE) db.exec(DROP_LAWS_OF_1);
     db.exec(`PRAGMA user_version = ${WETTEN_INDEX_SCHEMA_VERSION}`);
     db.exec(BASE_SCHEMA);
     if (fts) db.exec(FTS_SCHEMA);
@@ -263,7 +274,7 @@ function setup(db: SqliteDb, stamped: boolean, allowFts: boolean): Setup {
   const ftsHere = allowFts && probeFts(db);
   if (tables > 0) {
     const version = userVersion(db);
-    if (version !== WETTEN_INDEX_SCHEMA_VERSION) return { kind: "reset", why: `version ${version}` };
+    if (version !== WETTEN_INDEX_SCHEMA_VERSION && version !== CONVERTIBLE) return { kind: "reset", why: `version ${version}` };
     const built = fileHasFts(db);
     if (built && !ftsHere) return { kind: "reset", why: "built with FTS5, which this runtime lacks" };
     // a file built without FTS5 stays so (LIKE): recreating it would make runtimes take turns wiping it
