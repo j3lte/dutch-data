@@ -53,7 +53,7 @@ const ALWAYS = /^(constaterende|overwegende)\b/i;
 const ADDRESSED =
   /^((verzoekt|vraagt|roept|draagt)\s+(\S+\s+){0,2}?(de\s+(regering|staatssecretaris(sen)?|ministers?|bewinds(persoon|personen|lieden)|kamer|voorzitter)|het\s+(kabinet|presidium))\b|spreekt\s+(als\s+haar\s+(mening|oordeel)|haar\b|zich\s+uit\b|uit\b))/i;
 /** Page footer of a Kamerstuk PDF: it can fall in the middle of a clause. */
-const FOOTER = /^(kst-\d[\w-]*$|ISSN\s+\d|[’']s-Gravenhage\s+\d{4}|Tweede Kamer, vergaderjaar\s+\d{4})/;
+const FOOTER = /^(kst-\d[\w-]*$|ISSN\s+\d|[‘’']s-Gravenhage\s+\d{4}|Tweede Kamer, vergaderjaar\s+\d{4})/;
 const PAGE_NUMBER = /^\d{1,3}$/;
 
 function opens(line: string): Clause | undefined {
@@ -62,15 +62,32 @@ function opens(line: string): Clause | undefined {
   return DICTUM.test(line) ? "dictum" : undefined;
 }
 
-/** PDF lines without page footers, and without the blank lines and page numbers around them. */
+/** Drop the trailing blank lines, and before them a page number: a number with a blank line above it. */
+function trimPageEnd(out: string[]): void {
+  while (out.length && !out.at(-1)) out.pop();
+  if (!PAGE_NUMBER.test(out.at(-1) ?? "") || out.at(-2)) return;
+  out.pop();
+  while (out.length && !out.at(-1)) out.pop();
+}
+
+/**
+ * PDF lines without page footers, and without the blank lines and page numbers around them. After a footer at most one
+ * number line is a page number, and only with a blank line after it: else it is part of the sentence.
+ */
 function withoutFooters(lines: readonly string[]): string[] {
   const out: string[] = [];
   let footer = false;
-  for (const l of lines) {
+  let numbered = false;
+  for (const [i, l] of lines.entries()) {
     if (FOOTER.test(l)) {
-      while (out.length && !out.at(-1)) out.pop();
+      if (!footer) trimPageEnd(out);
       footer = true;
-    } else if (!footer || (l && !PAGE_NUMBER.test(l))) {
+      numbered = false;
+    } else if (footer && !l) {
+      continue;
+    } else if (footer && !numbered && PAGE_NUMBER.test(l) && !lines[i + 1]) {
+      numbered = true;
+    } else {
       out.push(l);
       footer = false;
     }

@@ -63,3 +63,28 @@ describe("motieParts dictum openers inside a sentence (PDF lines)", () => {
     expect(motie(`overwegende dat de uitstoot oploopt,\n${dictum}`)?.dictum).toEqual([dictum.replace("\n", " ")]);
   });
 });
+
+describe("motieParts around page footers", () => {
+  const clauses = (body: string) => motieParts(`${body}\nen gaat over tot de orde van de dag.`, [], true);
+  const FOOT = "kst-36984-35\nISSN 0921 - 7371";
+
+  test.each(["’s-Gravenhage 2026", "‘s-Gravenhage 2026", "'s-Gravenhage 2026"])("footer %j", (town) => {
+    expect(clauses(`overwegende dat de\n\n${town}\n\nnorm geldt;`)?.overwegende).toEqual(["overwegende dat de norm geldt;"]);
+  });
+
+  test("a page number on its own before the footer is left out", () => {
+    expect(clauses(`overwegende dat de\n\n1\n\n${FOOT}\n\nnorm geldt;`)?.overwegende).toEqual(["overwegende dat de norm geldt;"]);
+  });
+
+  test("a number that ends a line of the sentence before the footer stays", () => {
+    expect(clauses(`overwegende dat de norm van\n30\n${FOOT}\n\ndagen geldt;`)?.overwegende).toEqual(["overwegende dat de norm van 30 dagen geldt;"]);
+  });
+
+  test("a number after the footer with text right after it stays", () => {
+    expect(clauses(`overwegende dat de norm van\n\n${FOOT}\n\n30\ndagen geldt;`)?.overwegende).toEqual(["overwegende dat de norm van 30 dagen geldt;"]);
+  });
+
+  test("only one number after a footer is a page number", () => {
+    expect(clauses(`overwegende dat de norm van\n\n${FOOT}\n\n2\n\n30\n\ndagen geldt;`)?.overwegende).toEqual(["overwegende dat de norm van 30 dagen geldt;"]);
+  });
+});
