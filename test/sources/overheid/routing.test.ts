@@ -156,6 +156,19 @@ describe("advise", () => {
     const ranked = rank(route("fietsenstallingen"), [cbsHit, cbsHit]);
     expect(ranked.some((m) => m.bron.id === "cbs" && m.op.includes("2 catalogus-treffers"))).toBe(true);
   });
+  test("an RIVM StatLine hit counts for rivm only when the question already names a RIVM topic", () => {
+    const hit = hitView(
+      toHit({
+        name: "r",
+        title: "r",
+        identifier: "https://dataderden.cbs.nl/ODataApi/OData/50151NED",
+        authority: "http://standaarden.overheid.nl/owms/terms/Rijksinstituut_voor_Volksgezondheid_en_Milieu",
+      }),
+    );
+    expect(rank(route("vaccinatiegraad"), Array(8).fill(hit))[0]?.bron.id).toBe("rivm");
+    expect(rank(route("drinkwater"), [hit, hit]).map((m) => m.bron.id)).not.toContain("rivm");
+  });
+
 });
 
 describe("classify", () => {
