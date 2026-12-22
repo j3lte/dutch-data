@@ -265,8 +265,12 @@ export function take(rows: Row[], seen: Set<unknown>, got: readonly Row[], idOf:
   return { fresh, dupes };
 }
 
-function hasMore(j: ArcgisQuery, got: number, page: number): boolean {
-  return got > 0 && got >= page && Boolean(j.exceededTransferLimit || j.properties?.exceededTransferLimit);
+/**
+ * The server's own word, not the page size: a layer without maxRecordCount may page below the size asked for, so a
+ * short page is not the last one.
+ */
+function hasMore(j: ArcgisQuery, got: number): boolean {
+  return got > 0 && Boolean(j.exceededTransferLimit || j.properties?.exceededTransferLimit);
 }
 
 /** Why paging must stop early with only the first `n` rows, as a note for the answer. */
@@ -284,13 +288,14 @@ const fetchRows = Effect.fn("overheid.fetchRows")(function* (l: Layer, s: Spec, 
   const idOf = rowId(Boolean(s.geo), l.oid);
   let first = "";
   // sequential on purpose: each page depends on whether the previous one said there is more
-  for (let off = s.offset ?? 0; rows.length < s.limit; off += p.page) {
+  for (let off = s.offset ?? 0; rows.length < s.limit; ) {
     const u = rowUrl(l, p, off, Math.min(p.page, s.limit - rows.length));
     first ||= u;
     const j = yield* arcgisQuery(u);
     const got: Row[] = s.geo ? ((j.features ?? []) as Row[]) : attributes(j.features);
     const taken = take(rows, seen, got, idOf, s.limit);
-    const more = hasMore(j, got.length, p.page);
+    off += got.length;
+    const more = hasMore(j, got.length);
     const note = pagingNote(taken, more, p.pages, rows.length);
     if (note) notes.push(note);
     if (note || !more) break;
