@@ -32,6 +32,10 @@ describe("the order of the strengths of a combination", () => {
     expect(out.melding).toContain(NOTE);
   });
 
+  test.each(["Orderam 5/10", "Orderam 5 / 10"])("without a unit too: %s", async (tekst) => {
+    expect(notes(await search(tekst))).toContain("1 of these names write the strengths in another order than 5/10");
+  });
+
   test("a single other-order product is found, with the note", async () => {
     const out = await medicine("Solo 5/10 mg");
     expect(names(out.registraties)).toEqual(["Solo 10/5 mg tabletten"]);

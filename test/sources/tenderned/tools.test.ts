@@ -625,6 +625,7 @@ describe("the current state of a procedure", () => {
   });
 
   const award = newer("AGO", "Aankondiging van een gegunde opdracht", { isGegund: true, sluitingsDatum: "2099-11-30T00:00:00" });
+  const OPEN = { sluitingsDatum: "2099-11-30T00:00:00" };
   const DPS = { opdrachtAardCode: { code: "IDA", omschrijving: "Instellen van dynamisch aankoopsysteem" } };
   const firstNote = async (main: Obj, latest: Obj) => {
     const { out } = await call("tenderned_tender", { publicatieId: "454829" }, self(main, related, latest));
@@ -632,9 +633,9 @@ describe("the current state of a procedure", () => {
   };
 
   test.each([
-    ["per lot", AAO, award],
+    ["per lot", { ...AAO, ...OPEN }, award],
     ["a running purchasing system", { ...AAO, ...DPS, isGegund: true, sluitingsDatum: "2099-11-30T00:00:00" }, { ...award, ...DPS }],
-    ["a running purchasing system marked done", { ...AAO, ...DPS }, { ...award, ...DPS, afgerondeAanbesteding: true }],
+    ["a running purchasing system marked done", { ...AAO, ...DPS, ...OPEN }, { ...award, ...DPS, afgerondeAanbesteding: true }],
   ])("an award is not the end while the closing date is ahead: %s", async (_, main, latest) => {
     const first = await firstNote(main, latest);
     expect(first).toContain("An award was published; the closing date is still 2099-11-30T00:00:00+01:00, and an award can be for one lot or mini-competition.");
@@ -651,11 +652,20 @@ describe("the current state of a procedure", () => {
     expect(first).not.toContain("replaces");
   });
 
-  test("an early termination inside a running purchasing system does not close it", async () => {
-    const dps = { ...DPS, sluitingsDatum: "2099-11-30T00:00:00" };
-    const first = await firstNote({ ...AAO, ...dps }, newer("VBE", "Vroegtijdige beëindiging", dps));
-    expect(first).toContain("An early termination was published; the closing date is still 2099-11-30T00:00:00+01:00");
-    expect(first).not.toContain("not open");
+  // 453281 on 241809: kind IDY, "Het dynamische aankoopsysteem is beëindigd", closing date 2029 repeated
+  test.each(["IDA", "IDY"])("an early termination ends a purchasing system too, whatever closing date it repeats (%s)", async (code) => {
+    const dps = { opdrachtAardCode: { code }, sluitingsDatum: "2099-11-30T00:00:00" };
+    expect(await firstNote({ ...AAO, ...dps }, newer("VBE", "Vroegtijdige beëindiging", dps))).toContain("The procedure was terminated early: not open for bids.");
+  });
+
+  test("an award under kind IDY does not close the purchasing system", async () => {
+    const idy = { opdrachtAardCode: { code: "IDY" }, afgerondeAanbesteding: true };
+    expect(await firstNote({ ...AAO, ...idy }, { ...award, ...idy })).not.toContain("not open");
+  });
+
+  test("an award with another closing date does not call it unchanged", async () => {
+    const first = await firstNote({ ...AAO, sluitingsDatum: "2098-01-10T12:00:00" }, award);
+    expect(first).toContain("the closing date is 2099-11-30T00:00:00+01:00");
   });
 
   test("older notices only: no extra request", async () => {

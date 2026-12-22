@@ -136,12 +136,20 @@ export function haystack(s: string): string {
   return ` ${words(s).join(" ")} `;
 }
 
-/** The amounts of the combination a question writes ("5/10 mg"), in its order; none when it writes no combination. */
+/**
+ * The amounts of the combination a text writes ("5/10 mg"), in its order; none when it writes no combination. Without a
+ * unit ("5/10") they are bare numbers.
+ */
 function combination(s: string): string[] {
   const text = tidy(sameUnits(norm(s)).replace(BEFORE_PER, "").replace(PER, " per "));
   const [match] = text.matchAll(CHAIN);
-  return match ? amounts(split(spread(match[0], match[1]!, match[2]!))).map((a) => a.text) : [];
+  if (!match) return [];
+  const members = split(spread(match[0], match[1]!, match[2]!));
+  const own = amounts(members).map((a) => a.text);
+  return own.length > 0 ? own : members.filter((w) => NUMBER.test(w));
 }
+
+const numberOf = (amount: string) => amount.split(" ")[0] ?? "";
 
 /**
  * Names are matched whatever the order of a combination's strengths, so none is hidden. The order follows the
@@ -150,14 +158,15 @@ function combination(s: string): string[] {
 export function orderNote(asked: string, names: readonly string[]): string | undefined {
   const chain = combination(asked);
   if (chain.length < 2) return undefined;
+  const bare = chain.every((a) => NUMBER.test(a));
   const written = chain.join(" ");
   const sorted = (list: readonly string[]) => [...list].sort().join(" ");
   const other = names.filter((name) => {
-    const own = combination(name);
+    const own = bare ? combination(name).map(numberOf) : combination(name);
     return own.join(" ") !== written && sorted(own) === sorted(chain);
   });
   if (other.length === 0) return undefined;
-  const numbers = chain.map((a) => a.split(" ")[0]).join("/");
+  const numbers = chain.map(numberOf).join("/");
   return `${other.length} of these names write the strengths in another order than ${numbers} (e.g. "${other[0]}"): in a combination the order follows the substances, so these can be other strengths.`;
 }
 

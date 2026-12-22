@@ -75,7 +75,8 @@ Dates are `YYYY`, `YYYY-MM` or `YYYY-MM-DD`, `tot` inclusive.
    on the page): do not report it as a number of open tenders. A later notice can move or end a closing date: before
    saying one tender is open or when it closes, read it with `tenderned_tender` and follow `actueel`.
    A published award does not always end it: with the closing date still ahead, a tender per lot or a dynamic
-   purchasing system (`aardCode` IDA, one award per mini-competition) can still take bids. Report what the note says.
+   purchasing system (`aardCode` IDA or IDY, one award per mini-competition) can still take bids. A termination
+   (VBE) does end it. Report what the note says.
 4. Details of a hit: `tenderned_tender` with its `publicatieId`. Winners and amounts: see below.
 5. Counts: `tenderned_count`, with `groupBy` for a breakdown (max 12 groups): `jaar`, `maand` (at most 24 months, default
    the last 12), `publicatieType`, `procedure`, `typeOpdracht`, `niveau`, `soortOpdrachtgever`, `regio`, `aard`, `cpv`,
