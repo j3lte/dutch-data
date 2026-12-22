@@ -56,7 +56,7 @@ Connect the server:
 | Methodology | `cbs_methodology` table `"37259ned"` (lists `secties`) → section 1 |
 | Raw OData | `cbs_raw` path `"CBS/03759ned/Observations"`, params `{"$filter": "…", "$select": "…"}` (no `$top` given: `$top=limit+1` is added; `afgekapt` marks a cut-off; v3 hosts show at most 9 999 rows; a cut result has `totaal` on v4 when params have a `$filter` (none on v3), and `let` says how to go on: `$skip` (v4 needs a fixed `$orderby`), a narrower `$filter`) |
 
-Selections: `region`/`regions` wins over `level`/`within`; `within` without `level` lists gemeenten; a group title like
+Selections: `region`/`regions` wins over `level`/`within`; `within` without `level` lists gemeenten (of a COROP, GGD or veiligheidsregio: as in the period's year, for several years all of them together, which `let` says); a group title like
 `@Utrecht (PV)` errors when several groups share it. `laatste:N` = the last N periods counted in **years** unless
 suffixed (`laatste:12m` months, `laatste:4k`/`4q` quarters; a table without years: its last N periods); period codes
 such as `2025JJ00` work too. Note: the politie tools count `laatste:N` in months. A month or quarter the table lacks

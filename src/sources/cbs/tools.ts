@@ -15,9 +15,10 @@ import { neighbourhood } from "./neighbourhood.ts";
 import { rateQuery, rateTarget } from "./rates.ts";
 import { buildQuery, MAX_ROWS, plan, planWithin, run } from "./query.ts";
 import { geoSel, LEVELS, regionLookup } from "./regions.ts";
+import { addNote } from "./util.ts";
 import { isGeo, isTime } from "./select.ts";
 import { withTrend } from "./trend.ts";
-import type { Loaded } from "./types.ts";
+import type { Meta, Loaded } from "./types.ts";
 
 // ---------- shared field descriptions ----------
 
@@ -193,24 +194,34 @@ interface CountOnly {
   urls?: string[];
 }
 
+/** The period asked: a filter on the time dimension wins over `period`. */
+function askedPeriod(meta: Meta, f: Record<string, string>, input: QueryInput): string | undefined {
+  const time = meta.dims.find(isTime)?.id.toLowerCase();
+  return Object.entries(f).find(([k]) => k.toLowerCase() === time)?.[1] ?? input.period;
+}
+
 /** filters, plus region/level/within on the geo dimension and period on the time dimension unless filters set them. */
-const queryFilters = Effect.fn("cbs.queryFilters")(function* (input: QueryInput): Effect.fn.Return<{ f: Record<string, string>; loaded: Loaded }, MetaError, MetaServices> {
+const queryFilters = Effect.fn("cbs.queryFilters")(function* (input: QueryInput): Effect.fn.Return<{ f: Record<string, string>; loaded: Loaded; note: string | undefined }, MetaError, MetaServices> {
   const f = yield* fromPure(() => parseFilters(input.filters));
   const meta = yield* getMeta(input.table, input.v3);
   const loaded: Loaded = { meta, cls: {} };
+  let note: string | undefined;
   const keys = new Set(Object.keys(f).map((k) => k.toLowerCase()));
   const g = meta.dims.find(isGeo);
   if (g && !keys.has(g.id.toLowerCase())) {
     // aggregateTo sums gemeenten: no region asked means all of them
     const level = input.level ?? (input.aggregateTo && !input.region && !input.within ? "gemeente" : undefined);
-    const gs = yield* geoSel(meta, { regions: input.region, level, within: input.within }, loaded);
+    const notes: string[] = [];
+    const period = askedPeriod(meta, f, input);
+    const gs = yield* geoSel(meta, { regions: input.region, level, within: input.within, period, compareTo: input.compareTo, notes }, loaded);
     if (gs) f[g.id] = gs;
+    note = notes[0];
   } else if (!g && (input.region || input.level || input.within)) {
     return yield* inputError(`${meta.id} has no region dimension`, `Dimensions: ${meta.dims.map((d) => d.id).join(", ")}.`);
   }
   const t = meta.dims.find(isTime);
   if (t && input.period && !keys.has(t.id.toLowerCase())) f[t.id] = input.period;
-  return { f, loaded };
+  return { f, loaded, note };
 });
 
 /** The size of a query before fetching; aggregateTo adds the cold Gebieden in Nederland requests of each classification year (an upper bound). */
@@ -234,6 +245,25 @@ function checkRateOptions(input: QueryInput): void {
   if (input.minInhabitants !== undefined) throw inputError("minInhabitants filters rates", "Add perInhabitant: true.");
 }
 
+/** cbs_query on the selection made: plain, counted, compared, per inhabitant or aggregated. */
+const queryResult = Effect.fn("cbs.queryResult")(function* (input: QueryInput, f: Record<string, string>, loaded: Loaded) {
+  const table = input.table;
+  const cmp = input.compareTo ? yield* compareFilter(table, f, input.compareTo, input.v3, loaded) : undefined;
+  // with compareTo `top` ranks the change after pairing, with perInhabitant per1000 after the join: never the
+  // values server-side
+  const clientRank = !!cmp || !!input.perInhabitant || !!input.aggregateTo;
+  const q = yield* buildQuery(table, f, input.measures, { top: clientRank ? undefined : input.top, asc: input.ascending, v3: input.v3, loaded });
+  // checked before countOnly: an estimate for a call that would be refused helps no one
+  if (cmp) yield* fromPure(() => compareMeasure(q.measures, input.sortBy));
+  const agg = input.aggregateTo ? yield* fromPure(() => aggregateTarget(q, input.aggregateTo as AggregateTo)) : undefined;
+  const rt = input.perInhabitant ? yield* fromPure(() => rateTarget(q)) : undefined;
+  if (input.countOnly) return yield* countOnly(q, agg);
+  if (cmp) return yield* runCompare(q, cmp, { ...input, aggregate: agg && aggregator(agg), rates: rt && { target: rt, minInhabitants: input.minInhabitants } });
+  if (rt) return yield* rateQuery(q, rt, { ...input, aggregate: agg && aggregator(agg) });
+  if (agg) return yield* aggregateQuery(q, agg, input);
+  return withTrend(q, yield* run(q, yield* planWithin(q, input.maxRows)));
+});
+
 const queryTool = defineTool({
   name: "cbs_query",
   title: "Query any CBS table",
@@ -250,21 +280,10 @@ const queryTool = defineTool({
     const table = input.table.trim();
     yield* fromPure(() => checkSortBy(input.sortBy, input.compareTo));
     yield* fromPure(() => checkRateOptions(input));
-    const { f, loaded } = yield* queryFilters({ ...input, table });
-    const cmp = input.compareTo ? yield* compareFilter(table, f, input.compareTo, input.v3, loaded) : undefined;
-    // with compareTo `top` ranks the change after pairing, with perInhabitant per1000 after the join: never the
-    // values server-side
-    const clientRank = !!cmp || !!input.perInhabitant || !!input.aggregateTo;
-    const q = yield* buildQuery(table, f, input.measures, { top: clientRank ? undefined : input.top, asc: input.ascending, v3: input.v3, loaded });
-    // checked before countOnly: an estimate for a call that would be refused helps no one
-    if (cmp) yield* fromPure(() => compareMeasure(q.measures, input.sortBy));
-    const agg = input.aggregateTo ? yield* fromPure(() => aggregateTarget(q, input.aggregateTo as AggregateTo)) : undefined;
-    const rt = input.perInhabitant ? yield* fromPure(() => rateTarget(q)) : undefined;
-    if (input.countOnly) return yield* countOnly(q, agg);
-    if (cmp) return yield* runCompare(q, cmp, { ...input, aggregate: agg && aggregator(agg), rates: rt && { target: rt, minInhabitants: input.minInhabitants } });
-    if (rt) return yield* rateQuery(q, rt, { ...input, aggregate: agg && aggregator(agg) });
-    if (agg) return yield* aggregateQuery(q, agg, input);
-    return withTrend(q, yield* run(q, yield* planWithin(q, input.maxRows)));
+    const { f, loaded, note } = yield* queryFilters({ ...input, table });
+    const out = yield* queryResult({ ...input, table }, f, loaded);
+    if (note) addNote(out as { let?: string }, note);
+    return out;
   }),
 });
 

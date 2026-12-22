@@ -236,6 +236,15 @@ describe("cbs_query", () => {
     expect(r.vast.RegioS).toBe("Amsterdam (GM0363)");
     expect(r.rijen).toEqual([{ bevolking_op_1_januari: 8 * 2 * 106 * 2 }]);
   });
+  test.each([
+    ["2025", ["GM0307", "GM0344", "GM0999"], false],
+    ["2026", ["GM0307", "GM0344"], false],
+    ["2025..2026", ["GM0307", "GM0344", "GM0999"], true],
+  ])("within a region takes the gemeenten of the period's year: %s", async (period, codes, combined) => {
+    const r = await call("cbs_query", { table: "85999NED", within: "VR09", period, measures: "M1" });
+    expect([...new Set(r.rijen.map((x) => x.RegioS as string))].sort()).toEqual(codes);
+    expect((r.let ?? "").includes("combined")).toBe(combined);
+  });
   test.each(["__proto__=1", '{"__proto__":"1"}', "constructor=1"])("filters %s is refused as an unknown dimension", async (filters) => {
     // a plain object would drop "__proto__" (or match "constructor") and query the whole table instead
     await expect(call("cbs_query", { table: "03759ned", filters })).rejects.toThrow(/has no dimension (__proto__|constructor)/);
