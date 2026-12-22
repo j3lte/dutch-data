@@ -8,11 +8,9 @@ import { type SourceUnavailable, UpstreamError } from "../../core/errors.ts";
 import { followNextLinks, getJson, type ODataSpec, type PageLike } from "../../core/http/odata.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { RawRow } from "../../lib/odata.ts";
+import { capAsUpstream, isRowCap, V3_CAP } from "../../lib/odata-cap.ts";
 
-/** v3 ODataApi row cap (HTTP 500 above). */
-export const V3_CAP = 10_000;
-
-const CAP_MESSAGE = /less than 10000 records/;
+export { capAsUpstream, V3_CAP };
 
 /** v3 ODataApi refused a result over 10 000 rows: retry on the ODataFeed. */
 export class CapError extends Data.TaggedError("CapError")<{ message: string }> {}
@@ -20,12 +18,7 @@ export class CapError extends Data.TaggedError("CapError")<{ message: string }> 
 /** The row-cap 500 as a CapError (`refuse` of getJson: failed without a retry, the Feed answers it). */
 export function capRefusal(body: string, message: string): CapError | undefined {
   // the raw body: dataderden's plain-text cap message can be longer than the parsed message keeps
-  return CAP_MESSAGE.test(body) ? new CapError({ message }) : undefined;
-}
-
-/** The row-cap 500 where nothing falls back to the Feed: a refusal of `source` (never retried, never a stale fallback). */
-export function capAsUpstream(source: string, body: string, message: string): UpstreamError | undefined {
-  return CAP_MESSAGE.test(body) ? new UpstreamError({ source, status: 500, message, reason: "refused" }) : undefined;
+  return isRowCap(body) ? new CapError({ message }) : undefined;
 }
 
 export interface V3Options extends Omit<ODataSpec, "refuse" | "badRequest"> {
