@@ -49,7 +49,7 @@ Each source's file has a budget. The budgets add up to 1305 MB of stored bodies.
 | `tenderned`, `rce`, `cbg` | 30 MB each |
 
 - `CACHE_MAX_MB=N` (a positive whole number) sets all twenty-four to N MB instead.
-- `dutch-data cache stats` and the `cache` block of `dutch_data_sources` show each source's `maxMb`.
+- `dutch-data cache stats` and the `cache` block of `dutch_data_sources` (`details: true`) show each source's `maxMb`.
 - Worst case on disk, wetten index included: about 1.7 GB by default.
 - With `CACHE_MAX_MB=N`: 24 × N MB plus about 415 MB.
 

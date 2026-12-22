@@ -492,7 +492,7 @@ const HELP = `dutch-data ${VERSION} — Dutch public data (CBS, Politie, Tweede 
 Usage:
   dutch-data mcp [--toon|--json]          stdio MCP server (for Claude Code, Cursor, Codex, …)
   dutch-data serve [--toon|--json]        HTTP MCP server on HOST:PORT (default 127.0.0.1:3000, path /mcp)
-  dutch-data sources                      list sources, enabled state and tools
+  dutch-data sources [--details]          list sources, enabled state and tools (--details: licence, cache)
   dutch-data map [list [word] | get <regio> [--year N] [--projection wgs84|rd] [--format geojson|topojson]
                   [--download <file>]]    boundary map URLs (GeoJSON/TopoJSON) of gemeenten, provincies, wijken, …
   dutch-data <source> [<command> …]       run a tool; omit the command to list them
