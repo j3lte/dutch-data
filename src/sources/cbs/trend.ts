@@ -3,6 +3,7 @@
  * varying dimension), its value, the difference and the difference in %. Only when the answer is one numeric
  * measure over a varying time dimension; a wide (several measures), ranked or period-fixed result stays as it is.
  */
+import { withoutKeys } from "./util.ts";
 import { num, round } from "../../lib/numbers.ts";
 import { isTime } from "./select.ts";
 import type { Query, Result, Row } from "./types.ts";
@@ -57,12 +58,14 @@ export function trendSpec(q: Query, r: Result): TrendSpec | undefined {
   return spec;
 }
 
+const PREVIOUS = new Set(["vorige_periode", "vorige_waarde"]);
+
 /**
  * The previous period and its value are the row before in the same series: repeating them costs tokens on every row.
  * Last step, after anything that reads `vorige_periode`.
  */
 export function dropPrevious(r: Result): Result {
-  if (r.kolommen.verschil) for (const row of r.rijen) (delete row.vorige_periode, delete row.vorige_waarde);
+  if (r.kolommen.verschil) r.rijen = r.rijen.map((row) => withoutKeys(row, PREVIOUS).rest);
   return r;
 }
 
