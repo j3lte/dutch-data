@@ -71,6 +71,8 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   rivm: 5_400, // 5 144
   // 2026-12-22: the five kiesraad tools (election results); measured + ~10 %
   kiesraad: 5_500, // 5 041
+  // 2026-12-22: rce_monument, rce_search and rce_count; search and count share nine filters
+  rce: 3_700, // 3 534
 };
 
 export interface ToolSize {

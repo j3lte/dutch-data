@@ -58,7 +58,8 @@
     ["woo", "search", "warmtenet", "--organisatie", "gemeente Utrecht", "--limit", "5"],
     ["duo", "schools", "kottenpark", "--niveau", "vo"],
     ["rivm", "health", "Enschede", "--maat", "roken"],
-    ["kiesraad", "results", "TK2025", "--gemeente", "Enschede"]
+    ["kiesraad", "results", "TK2025", "--gemeente", "Enschede"],
+    ["rce", "monument", "Dam 9 Amsterdam"]
   ],
   "laws": [
     "Awb",

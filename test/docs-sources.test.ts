@@ -39,6 +39,7 @@ const SHORT_FORMS: Readonly<Record<string, string>> = {
   duo: "DUO",
   rivm: "RIVM",
   kiesraad: "Kiesraad",
+  rce: "Rijksmonumenten",
   overheid: "data.overheid.nl",
 };
 
