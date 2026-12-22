@@ -79,11 +79,12 @@ const liveRows = Effect.fn("wetten.liveRows")(function* (input: SearchInput, pei
   return byTitle.versions.length > 0 ? byTitle : yield* liveFind({ afkorting: input.query, ...filters });
 });
 
-/** What `max` cut off: the total when known, else that there is more. Rows added by short name count too. */
-function cutOff(totaal: number | undefined, found: number, shown: number, max: number): { totaal?: number; meer?: true } {
-  const known = totaal === undefined ? undefined : Math.max(totaal, found);
-  if (known !== undefined) return known > shown ? { totaal: known } : {};
-  return found > shown || shown === max ? { meer: true } : {};
+/** What `max` cut off: the total when it is larger than what is shown, or that there is more when it is not known. */
+function cutOff(totaal: number | undefined, found: number, shown: number): { totaal?: number; meer?: true } {
+  if (totaal === undefined) return { meer: true };
+  // rows added by short name count too
+  const known = Math.max(totaal, found);
+  return known > shown ? { totaal: known } : {};
 }
 
 const indexRows = Effect.fn("wetten.indexRows")(function* (input: SearchInput, peildatum: string) {
@@ -125,13 +126,13 @@ const afkortingFirst = Effect.fn("wetten.afkortingFirst")(function* (rows: BwbVe
   return hits.length > 0 ? uniqueRegelingen([...hits, ...rows]) : rows;
 });
 
-/**
- * Hits from laws read before. A stored version the index knows to be superseded on the date is left out; one the index
- * cannot confirm carries its own date (`versie`), in the link too.
- */
-const contentHits = Effect.fn("wetten.contentHits")(function* (query: string, peildatum: string, today: string) {
+/** How many stored artikelen are read to fill the hits when superseded versions drop out: the second is the bound. */
+const HIT_READS = [CONTENT_HITS + DEDUPE_SLACK, CONTENT_HITS * 20];
+
+/** At most `limit` stored hits, less those the index knows to be superseded; `more` when the limit was reached. */
+const storedHits = Effect.fn("wetten.storedHits")(function* (query: string, peildatum: string, today: string, limit: number) {
   const db = yield* indexDb();
-  const hits = yield* db.searchAllArtikelen(query, CONTENT_HITS + DEDUPE_SLACK, peildatum);
+  const hits = yield* db.searchAllArtikelen(query, limit, peildatum);
   const rows = yield* Effect.forEach(hits, (h) =>
     Effect.map(db.byBwbId(h.bwbId, peildatum), (known) => {
       if (known && known.geldigVanaf > h.geldigVanaf) return undefined;
@@ -141,18 +142,32 @@ const contentHits = Effect.fn("wetten.contentHits")(function* (query: string, pe
     }),
   );
   // bijlagen without a number share the regeling's link: the number tells them apart
-  return [...new Map(rows.flatMap((r) => (r ? [[`${r.url} ${r.artikel}`, r] as const] : []))).values()].slice(0, CONTENT_HITS);
+  const unique = [...new Map(rows.flatMap((r) => (r ? [[`${r.url} ${r.artikel}`, r] as const] : []))).values()];
+  return { rows: unique.slice(0, CONTENT_HITS), more: hits.length === limit };
+});
+
+/**
+ * Hits from laws read before. A stored version the index knows to be superseded on the date is left out; one the index
+ * cannot confirm carries its own date (`versie`), in the link too.
+ */
+const contentHits = Effect.fn("wetten.contentHits")(function* (query: string, peildatum: string, today: string) {
+  let found = yield* storedHits(query, peildatum, today, HIT_READS[0] as number);
+  if (found.rows.length < CONTENT_HITS && found.more) found = yield* storedHits(query, peildatum, today, HIT_READS[1] as number);
+  return found.rows;
 });
 
 export const searchLaws = Effect.fn("wetten.searchLaws")(function* (input: SearchInput): Effect.fn.Return<Record<string, unknown>, ToolFailure, ToolServices> {
   const today = dayAt(yield* Clock.currentTimeMillis);
   const peildatum = input.peildatum ?? today;
   const { note, state } = yield* checkIndex();
-  const fromIndex = note === "ready" && state !== undefined && covers(state, peildatum, today);
-  const found: LiveFound = fromIndex ? yield* indexRows(input, peildatum) : yield* liveRows(input, peildatum);
-  const versions = yield* aliasFirst(uniqueRegelingen(found.versions), input, peildatum, fromIndex);
+  // nothing later than today is known: a later peildatum is today's law, which the index holds
+  const asOf = peildatum > today ? today : peildatum;
+  const fromIndex = note === "ready" && state !== undefined && covers(state, asOf, today);
+  const on = fromIndex ? asOf : peildatum;
+  const found: LiveFound = fromIndex ? yield* indexRows(input, on) : yield* liveRows(input, on);
+  const versions = yield* aliasFirst(uniqueRegelingen(found.versions), input, on, fromIndex);
   const rows = versions.slice(0, input.max).map((v) => searchRow(v, peildatum, today));
-  const inTekst = yield* contentHits(input.query, peildatum, today);
+  const inTekst = yield* contentHits(input.query, asOf, today);
   const notes: string[] = [];
   if (peildatum > today) notes.push(NOTE_LATER);
   if (!fromIndex) notes.push(`${liveReason(note, (yield* AppConfig).cacheDisabled)}; ${NOTE_LIVE}`);
@@ -160,7 +175,7 @@ export const searchLaws = Effect.fn("wetten.searchLaws")(function* (input: Searc
   return {
     peildatum,
     regelingen: rows,
-    ...cutOff(found.totaal, versions.length, rows.length, input.max),
+    ...cutOff(found.totaal, versions.length, rows.length),
     ...(inTekst.length > 0 ? { in_tekst: inTekst } : {}),
     ...(notes.length > 0 ? { let: notes } : {}),
   };

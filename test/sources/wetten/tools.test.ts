@@ -882,3 +882,48 @@ describe("a later peildatum", () => {
     expect(out.let.join(" ")).toContain("vandaag");
   });
 });
+
+describe("wetten_search at the edges", () => {
+  const LATER = "2099-01-01";
+
+  test("a later peildatum is answered from the local index, as of today", async () => {
+    spawned = [];
+    const out = await runDriven(
+      Effect.gen(function* () {
+        yield* seed([version("BWBR0000001", "Wet zorg")]);
+        return yield* callE("wetten_search", { query: "wet zorg", peildatum: LATER });
+      }),
+      { route: routes() },
+    );
+    expect(out.peildatum).toBe(LATER);
+    expect(out.regelingen).toHaveLength(1);
+    expect(out.let.join(" ")).not.toContain("live gezocht");
+    expect(sruQueries()).toEqual([]);
+  });
+
+  test("total unknown: meer, also when fewer rows than max came out", async () => {
+    const two = [1, 2].map((n): Rec => ({ id: `BWBR000000${n}`, titel: `Wet zorg ${n}`, vanaf: "2020-01-01", xml: `${REPO}/x/${n}.xml` }));
+    const route: Route = (u) => (u.hostname === "zoekservice.overheid.nl" ? text(sru(two).replace("<numberOfRecords>2<", "<numberOfRecords>900<")) : undefined);
+    const out = await call("wetten_search", { query: "zorg", max: 5 }, { route, env: { WETTEN_INDEX: "off" } });
+    expect(out.regelingen).toHaveLength(2);
+    expect(out).toMatchObject({ meer: true });
+  });
+
+  test("in_tekst reads past superseded versions until five remain", async () => {
+    spawned = [];
+    const id = (n: number) => `BWBR00000${String(n).padStart(2, "0")}`;
+    const ids = Array.from({ length: 30 }, (_, n) => n);
+    const out = await runDriven(
+      Effect.gen(function* () {
+        const db = yield* seed(ids.map((n) => version(id(n), `Wet ${n}`, { geldigVanaf: n < 20 ? "2025-01-01" : "2020-01-01" })));
+        for (const n of ids) {
+          const artikel = { nr: "1", label: "Artikel 1", pad: "", inBijlage: false, status: "geldend" as const, leden: [], tekst: "naald" };
+          yield* db.putLaw(version(id(n), `Wet ${n}`, { xmlUrl: `${REPO}/${id(n)}/x.xml` }), { artikelen: [artikel] });
+        }
+        return yield* callE("wetten_search", { query: "naald" });
+      }),
+      { route: routes() },
+    );
+    expect(out.in_tekst.map((h: { bwb_id: string }) => h.bwb_id)).toEqual([20, 21, 22, 23, 24].map(id));
+  });
+});
