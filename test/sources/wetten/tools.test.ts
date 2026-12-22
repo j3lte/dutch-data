@@ -803,3 +803,25 @@ describe("wetten_search says how many matched when max cuts", () => {
     expect(out.totaal).toBe(max ? 3 : undefined);
   });
 });
+
+// ---------- a long artikel ----------
+
+describe("a long artikel", () => {
+  const LONG = `<toestand><wetgeving><citeertitel>Lang</citeertitel><artikel label="Artikel 1"><kop><nr>1</nr></kop><al>${"vul ".repeat(100)}naald ${"vul ".repeat(100)}</al></artikel></wetgeving></toestand>`;
+  const long = { route: routes({ repo: LONG }) };
+
+  test("offset and volgende read it to the end", async () => {
+    const first = (await call("wetten_text", { wet: AWB, artikel: "1", chars: 500 }, long)).artikelen[0];
+    expect(first).toMatchObject({ ingekort: true, volgende: 500 });
+    const rest = (await call("wetten_text", { wet: AWB, artikel: "1", chars: 500, offset: first.volgende }, long)).artikelen[0];
+    expect(rest.vanaf).toBe(500);
+    expect(rest.volgende).toBeUndefined();
+    expect((first.tekst + rest.tekst).length).toBe(805);
+  });
+
+  test("a zoekterm row shows the text around the word", async () => {
+    const row = (await call("wetten_text", { wet: AWB, zoekterm: "naald", chars: 100 }, long)).artikelen[0];
+    expect(row.tekst).toContain("naald");
+    expect(row.vanaf).toBeGreaterThan(0);
+  });
+});

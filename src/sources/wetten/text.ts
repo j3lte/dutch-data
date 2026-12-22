@@ -19,7 +19,8 @@ import { Upstream } from "../../core/http/upstream.ts";
 import { Memo } from "../../core/memo.ts";
 import type { ToolFailure, ToolServices } from "../../core/tool.ts";
 import { dayAt } from "../../lib/dates.ts";
-import { boundText } from "../../lib/output.ts";
+import { boundText, textWindow } from "../../lib/output.ts";
+import { findPassages, foldAligned, queryWords } from "../../lib/passages.ts";
 import { norm } from "../../lib/text.ts";
 import { aliasFor, bwBoekOf } from "./aliases.ts";
 import { indexDb } from "./index-db.ts";
@@ -45,6 +46,7 @@ export interface TextInput {
   zoekterm?: string;
   peildatum?: string;
   chars: number;
+  offset: number;
 }
 
 /** The artikel asked for; a dotted number ("3.4", real in the Omgevingswet: "2.1") carries the colon form to suggest. */
@@ -223,8 +225,8 @@ const storedOne = Effect.fn("wetten.storedArtikel")(function* (v: BwbVersion, pl
   return one.citeertitel ? { citeertitel: one.citeertitel, artikelen: [one.artikel] } : { artikelen: [one.artikel] };
 });
 
-function artikelRow(bwbId: string, a: Artikel, tekst: string, chars: number, ctx: Ctx): Record<string, unknown> {
-  const cut = boundText(tekst, chars);
+function artikelRow(bwbId: string, a: Artikel, tekst: string, offset: number, chars: number, ctx: Ctx): Record<string, unknown> {
+  const window = textWindow(tekst, chars, offset);
   return {
     artikel: a.nr,
     titel: a.kop ?? null,
@@ -233,8 +235,9 @@ function artikelRow(bwbId: string, a: Artikel, tekst: string, chars: number, ctx
     in_werking_sinds: a.inWerking ?? null,
     gewijzigd_bij: a.bron ?? null,
     url: jciUrl(bwbId, a.nr, ctx.peildatum, ctx.today),
-    tekst: cut.text,
-    ...(cut.truncated ? { ingekort: true } : {}),
+    ...(offset ? { vanaf: offset } : {}),
+    tekst: window.tekst,
+    ...(window.afgekapt ? { ingekort: true, volgende: window.volgende } : {}),
   };
 }
 
@@ -242,23 +245,35 @@ function refLabel(ref: ArtikelRef): string {
   return `${ref.artikel}${ref.lid ? ` lid ${ref.lid}` : ""}${ref.onderdeel ? ` sub ${ref.onderdeel}` : ""}`;
 }
 
-function oneArtikel(v: BwbVersion, t: Toestand, plan: RefPlan, ctx: Ctx): Record<string, unknown> | ToolInputError {
+function oneArtikel(v: BwbVersion, t: Toestand, plan: RefPlan, offset: number, ctx: Ctx): Record<string, unknown> | ToolInputError {
   const sel = selectArtikel(t, plan.ref);
-  if ("artikel" in sel) return { artikelen: [artikelRow(v.bwbId, sel.artikel, sel.tekst, ctx.chars, ctx)] };
+  if ("artikel" in sel) return { artikelen: [artikelRow(v.bwbId, sel.artikel, sel.tekst, offset, ctx.chars, ctx)] };
   if (plan.suggestion) return inputError(`Artikel '${refLabel(plan.ref)}' staat niet in ${v.titel}.`, `Bedoel je '${plan.suggestion}'? Een dubbele punt scheidt hoofdstuk en artikel (3:4).`);
   const near = sel.suggestions.length > 0 ? ` Dichtstbij: ${sel.suggestions.join(", ")}.` : "";
   ctx.notes.push(`Artikel ${refLabel(plan.ref)} niet gevonden in deze versie (${v.geldigVanaf}).${near}`);
   return { artikelen: [], suggesties: sel.suggestions };
 }
 
+/** Where a hit's text starts: at the top, or around the first word when that lies past what `chars` shows. */
+function hitStart(tekst: string, words: readonly string[], chars: number): number {
+  const first = words[0];
+  if (first === undefined || tekst.length <= chars) return 0;
+  // where all words stand close together, else the first one
+  const from = findPassages(tekst, words, 1).passages[0]?.offset ?? 0;
+  const at = foldAligned(tekst).indexOf(first, from);
+  return at + first.length <= chars ? 0 : at - Math.floor(chars / 4);
+}
+
 /** Rows for every hit until `chars` is spent across them; what did not fit is counted in a note. */
-function hitRows(v: BwbVersion, hits: readonly Artikel[], ctx: Ctx): Record<string, unknown>[] {
+function hitRows(v: BwbVersion, hits: readonly Artikel[], zoekterm: string, ctx: Ctx): Record<string, unknown>[] {
   const rows: Record<string, unknown>[] = [];
   let left = ctx.chars;
+  const words = queryWords(zoekterm);
   for (const a of hits.slice(0, MAX_HITS)) {
     if (left <= 0) break;
-    rows.push(artikelRow(v.bwbId, a, a.tekst, left, ctx));
-    left -= a.tekst.length;
+    const start = hitStart(a.tekst, words, left);
+    rows.push(artikelRow(v.bwbId, a, a.tekst, start, left, ctx));
+    left -= a.tekst.length - start;
   }
   if (rows.length < hits.length) ctx.notes.push(`${hits.length} artikelen gevonden, ${rows.length} getoond: verfijn de zoekterm of verhoog chars`);
   return rows;
@@ -278,7 +293,7 @@ const matching = Effect.fn("wetten.matchingArtikelen")(function* (v: BwbVersion,
   const db = yield* indexDb();
   const hits = indexed ? yield* db.searchArtikelen(v.bwbId, v.xmlUrl, zoekterm) : searchInMemory(t, zoekterm);
   if (hits.length === 0) ctx.notes.push(`Geen artikelen of bijlagen met alle woorden '${zoekterm}' in deze versie.`);
-  return { artikelen: hitRows(v, hits, ctx) };
+  return { artikelen: hitRows(v, hits, zoekterm, ctx) };
 });
 
 /**
@@ -314,7 +329,7 @@ function contents(t: Toestand, ctx: Ctx): Record<string, unknown> {
 
 const body = Effect.fn("wetten.textBody")(function* (v: BwbVersion, t: Toestand, input: TextInput, plan: RefPlan | undefined, indexed: boolean, ctx: Ctx): Effect.fn.Return<Record<string, unknown>, ToolInputError, ToolServices> {
   if (plan) {
-    const one = oneArtikel(v, t, plan, ctx);
+    const one = oneArtikel(v, t, plan, input.offset, ctx);
     return one instanceof ToolInputError ? yield* one : one;
   }
   if (input.zoekterm) return yield* matching(v, t, input.zoekterm, indexed, ctx);
