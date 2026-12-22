@@ -37,7 +37,7 @@ Connect the server:
 - One station over hours or days, peaks, averages, hours above a limit → `lucht_series`
 - Which stations are near a place, in a gemeente, measure ozone, or are traffic stations → `lucht_stations`
 - Air quality at an address tomorrow or the next hours (modelled) → `lucht_forecast`
-- Not this source: weather, temperature, wind → `overheid-data` (KNMI); water levels → `rws`; emissions per sector or
+- Not this source: weather, temperature, wind → `knmi`; water levels → `rws`; emissions per sector or
   year, national totals → `cbs-data`; validated years of data → data.rivm.nl (see Gotchas)
 
 ## Tools

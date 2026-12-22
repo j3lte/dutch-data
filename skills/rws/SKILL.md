@@ -49,7 +49,7 @@ Connect the server:
 - Waterway bridges, locks, lock chambers, berths, with operating hours → `rws_waterway_objects`
 - Closed bridges, locks or fairways (Notices to Skippers) → `rws_closures` (experimental)
 - Other DD-API services or grootheden the tools don't cover → `rws_raw`
-- Not this source: weather (KNMI) → `knmi`; air quality → `overheid-data`; traffic jams, accidents and roadworks now, bridge openings → `ndw`
+- Not this source: weather (KNMI) → `knmi`; air quality → `luchtmeetnet`; traffic jams, accidents and roadworks now, bridge openings → `ndw`
 
 ## Tools
 
