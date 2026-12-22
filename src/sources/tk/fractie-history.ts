@@ -3,7 +3,8 @@
  * where `PRO` votes begin. Nothing is merged; a short note gives the dates and, when the seats show it, the other name.
  * The feed has no predecessor field, so the link comes from the seats: A was succeeded by B when B started within
  * LINK_DAYS of A's end and more than half of A's last members sat in B at its start. A split-off is not a link (the
- * old fractie goes on), and neither is an election, after which the members scatter or stay.
+ * old fractie goes on), and neither is an election, after which the members scatter or stay. A fractie with one member
+ * left passes this rule when that member goes on: the note says so instead of calling it a successor.
  */
 import { Effect } from "effect";
 import { addDays, day, today } from "../../lib/dates.ts";
@@ -21,7 +22,16 @@ export interface Period {
   until?: string | undefined;
 }
 
-/** One Fractie row with its days; `name` as votes and tk_parties spell it. */
+/** The vote spellings (live 2026-12-22) that are neither the afkorting nor the NaamNL, or only the NaamNL: by afkorting. */
+const VOTE_NAMES: ReadonlyMap<string, string> = new Map([
+  ["BRINK", "Brinkman"],
+  ["GL", "GroenLinks"],
+  ["Groep Keijzer", "Keijzer"],
+  ["Nieuw Sociaal Contract", "NSC"],
+  ["vKA", "Van Kooten-Arissen"],
+]);
+
+/** One Fractie row with its days; `name` as votes spell it, which every fractie input accepts. */
 interface Span {
   id: string;
   name: string;
@@ -33,14 +43,17 @@ interface Span {
 export interface Link {
   from: Span;
   to: Span;
+  /** `from` had one member left: that member went on as `to`, which is no successor party. */
+  sole: boolean;
 }
 
 export function spans(rows: readonly Fractie[]): Span[] {
   const out: Span[] = [];
   for (const f of rows) {
-    const name = f.Afkorting ?? f.NaamNL;
-    if (!f.Id || !name) continue;
-    const keys = [name, f.NaamNL ?? name].map((k) => k.toLowerCase());
+    const own = f.Afkorting ?? f.NaamNL;
+    if (!f.Id || !own) continue;
+    const name = VOTE_NAMES.get(own) ?? own;
+    const keys = [own, f.NaamNL ?? own, name].map((k) => k.toLowerCase());
     out.push({ id: f.Id, name, keys, start: day(f.DatumActief), end: day(f.DatumInactief) });
   }
   return out;
@@ -134,7 +147,8 @@ const linksOf = Effect.fn("tk.fractieLinks")(function* (changed: readonly Span[]
     else seats.set(id, [seat]);
   }
   const out = new Map<string, Link>();
-  for (const [from, to] of pairs) if (succeeded(from, to, seats)) out.set(`${from.id} ${to.id}`, { from, to });
+  for (const [from, to] of pairs)
+    if (succeeded(from, to, seats)) out.set(`${from.id} ${to.id}`, { from, to, sole: membersAt(seats.get(from.id) ?? [], from.end as string, "last").size === 1 });
   return [...out.values()];
 });
 
@@ -142,14 +156,27 @@ function names(xs: readonly Span[]): string {
   return xs.map((s) => s.name).join(" en ");
 }
 
+/** "(voorganger A)", or for a fractie that had one member left "(enige lid kwam van A)". */
+function cameFrom(links: readonly Link[]): string {
+  if (!links.length) return "";
+  const from = names(links.map((l) => l.from));
+  return links.every((l) => l.sole) ? ` (enige lid kwam van ${from})` : ` (voorganger ${from})`;
+}
+
+function wentTo(links: readonly Link[]): string {
+  if (!links.length) return "";
+  const to = names(links.map((l) => l.to));
+  return links.every((l) => l.sole) ? ` (enige lid verder als ${to})` : ` (opvolger ${to})`;
+}
+
 /** "PRO: vanaf 2026-06-09 (voorganger GroenLinks-PvdA)" for one row of an asked name. */
 function askedPart(s: Span, links: readonly Link[], p: Period): string | undefined {
-  const before = links.filter((l) => l.to.id === s.id).map((l) => l.from);
-  const after = links.filter((l) => l.from.id === s.id).map((l) => l.to);
+  const before = links.filter((l) => l.to.id === s.id);
+  const after = links.filter((l) => l.from.id === s.id);
   const parts: string[] = [];
   // without a since every fractie "starts inside": only a predecessor makes that worth saying
-  if (startsInside(s, p) && (p.since !== undefined || before.length)) parts.push(`vanaf ${s.start}${before.length ? ` (voorganger ${names(before)})` : ""}`);
-  if (endsInside(s, p) || (s.end !== null && s.end < today())) parts.push(`t/m ${s.end}${after.length ? ` (opvolger ${names(after)})` : ""}`);
+  if (startsInside(s, p) && (p.since !== undefined || before.length)) parts.push(`vanaf ${s.start}${cameFrom(before)}`);
+  if (endsInside(s, p) || (s.end !== null && s.end < today())) parts.push(`t/m ${s.end}${wentTo(after)}`);
   return parts.length ? `${s.name}: ${parts.join(", ")}` : undefined;
 }
 
@@ -172,7 +199,9 @@ const listedNote = Effect.fn("tk.listedFractieNote")(function* (listed: readonly
   const links = yield* linksOf(changed, all);
   const parts: string[] = [];
   // a change outside the period says nothing about these figures
-  for (const l of links) if (startsInside(l.to, p) || endsInside(l.from, p)) parts.push(`${l.from.name} t/m ${l.from.end} → ${l.to.name} vanaf ${l.to.start}`);
+  for (const l of links)
+    if (startsInside(l.to, p) || endsInside(l.from, p))
+      parts.push(`${l.from.name} t/m ${l.from.end}${l.sole ? ", enige lid verder als" : " →"} ${l.to.name} vanaf ${l.to.start}`);
   return parts.length ? `aparte rijen, niet samengeteld: ${parts.join("; ")}` : undefined;
 });
 
