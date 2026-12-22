@@ -300,7 +300,7 @@ type VoteItem = Record<string, unknown> & { zaak: string | null; soort: string |
  */
 function voteItems(rows: readonly Besluit[], party: string | undefined, vote: string | undefined): VoteItem[] {
   const items: VoteItem[] = [];
-  const marked = rows.some((b) => b.Stemming?.some((r) => r.Vergissing));
+  let marked = false;
   for (const b of rows) {
     const standen = fractieStanden(b);
     const own: Positie | null = party ? (standen.get(party)?.positie ?? null) : null;
@@ -312,8 +312,11 @@ function voteItems(rows: readonly Besluit[], party: string | undefined, vote: st
     const item = party
       ? { ...head, [party]: own, stemmingsSoort: soort }
       : { ...head, voorFracties: t.voorFracties, tegenFracties: t.tegenFracties, stemmingsSoort: soort };
-    items.push(marked ? { ...item, vergissing: t.vergissing?.join(", ") ?? null } : item);
+    marked ||= Boolean(t.vergissing?.length);
+    items.push({ ...item, vergissing: t.vergissing?.join(", ") ?? null });
   }
+  // the column only when a kept row has one, so the rows stay a table
+  if (!marked) for (const i of items) delete i.vergissing;
   return items.sort((a, b) => String(a.zaak).localeCompare(String(b.zaak)));
 }
 
@@ -450,17 +453,20 @@ const behaviourOf = Effect.fn("tk.behaviourOf")(function* (q: BehaviourQuery): T
   function other(extra: string): string {
     return `Besluit/Stemming/any(s: s/Verwijderd eq false and s/Persoon_Id eq null and s/FractieNaam eq ${lit(v ?? "")} and ${extra})`;
   }
-  const [{ rows: g }, both, same, hd] = yield* Effect.all(
+  // compareWith's own declared mistakes: its vote rows are not read otherwise
+  const theirs = v && v.toLowerCase() !== f.toLowerCase() ? and(FRACTIE_STEM, `FractieNaam eq ${lit(v)}`, ...dateRange(STEM_DATUM, s, u), "Vergissing eq true") : undefined;
+  const [{ rows: g }, both, same, hd, theirMistakes] = yield* Effect.all(
     [
       groupBy<{ Soort?: string; Vergissing?: boolean | null; n: number }>("Stemming", "Soort,Vergissing", { filter: base, ttlSeconds: votesTtl(u, t) }),
       v ? count("Stemming", and(base, "Soort ne 'Niet deelgenomen'", other("s/Soort ne 'Niet deelgenomen'")), votesTtl(u, t)) : Effect.succeed(0),
       v ? count("Stemming", and(base, "Soort ne 'Niet deelgenomen'", other("s/Soort eq $it/Soort")), votesTtl(u, t)) : Effect.succeed(0),
       q.onlyHand ? Effect.succeed(null) : hoofdelijkAlsFractie(s, u),
+      theirs ? count("Stemming", theirs, votesTtl(u, t)) : Effect.succeed(0),
     ],
     { concurrency: 4 },
   );
   const stemmen: Record<string, number> = {};
-  let vergist = hd ? mistakes(hd.besluiten, [f]) : 0;
+  let vergist = theirMistakes + (hd ? mistakes(hd.besluiten, v ? [f, v] : [f]) : 0);
   for (const r of g) {
     if (r.Soort) stemmen[r.Soort] = (stemmen[r.Soort] ?? 0) + r.n;
     if (r.Vergissing) vergist += r.n;

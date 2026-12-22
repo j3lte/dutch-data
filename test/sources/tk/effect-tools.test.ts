@@ -415,8 +415,8 @@ describe("votes", () => {
     const r = (await call("tk_voting_behaviour", { party: "PVV", since: "2026-09-01", compareWith: "VVD" })) as Record<string, unknown>;
     expect(r.stemmen).toEqual({ Voor: 11, Tegen: 5 });
     expect(r.vergelijk).toEqual({ met: "VVD", gezamenlijkeStemmingen: 13, gelijk: 9, percentageGelijk: 69.2 });
-    // 3 counts/aggregates + 1 hoofdelijk + the Fractie rows of the period note
-    expect(calls).toHaveLength(5);
+    // 4 counts/aggregates + 1 hoofdelijk + the Fractie rows of the period note
+    expect(calls).toHaveLength(6);
   });
 
   test("tk_agreement_matrix: chunked handopsteken + hoofdelijk, nested and table output", async () => {

@@ -31,7 +31,7 @@ describe("aggregates", () => {
     });
     const first = await call("tk_voting_behaviour", { party: "PVV", compareWith: "VVD", ...PAST });
     const n = calls.length;
-    expect(calls.filter((c) => param(new URL(c.url), "$top") === "0")).toHaveLength(2);
+    expect(calls.filter((c) => param(new URL(c.url), "$top") === "0")).toHaveLength(3);
     expect(await call("tk_voting_behaviour", { party: "PVV", compareWith: "VVD", ...PAST })).toEqual(first);
     expect(calls).toHaveLength(n);
   });

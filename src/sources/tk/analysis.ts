@@ -300,6 +300,8 @@ export interface FractiePosition {
   Soort: Positie;
   /** A member of the fractie declared their vote a mistake. */
   Vergissing?: true;
+  /** How many members did. */
+  vergissingen?: number;
 }
 
 export interface DerivedBesluit {
@@ -320,11 +322,12 @@ export function fractiePositions(rows: readonly Besluit[]): DerivedVotes {
   const besluiten: DerivedBesluit[] = [];
   for (const b of rows) {
     const Stemming: FractiePosition[] = [];
-    const mistaken = new Set<string | null | undefined>();
-    for (const r of b.Stemming ?? []) if (r.Vergissing) mistaken.add(r.FractieNaam);
+    const mistaken = new Map<string | null | undefined, number>();
+    for (const r of b.Stemming ?? []) if (r.Vergissing) mistaken.set(r.FractieNaam, (mistaken.get(r.FractieNaam) ?? 0) + 1);
     for (const [f, s] of fractieStanden(b, true)) {
       if (s.positie === "verdeeld") gesplitst[f] = (gesplitst[f] ?? 0) + 1;
-      Stemming.push(mistaken.has(f) ? { FractieNaam: f, Soort: s.positie, Vergissing: true } : { FractieNaam: f, Soort: s.positie });
+      const n = mistaken.get(f);
+      Stemming.push(n ? { FractieNaam: f, Soort: s.positie, Vergissing: true, vergissingen: n } : { FractieNaam: f, Soort: s.positie });
     }
     besluiten.push({ Id: b.Id, Soort: b.Soort ?? null, Stemming });
   }
@@ -367,7 +370,7 @@ export function mistakes(rows: readonly MatrixBesluit[], only?: Iterable<string>
   const wanted = only && new Set([...only].map((n) => n.toLowerCase()));
   let n = 0;
   for (const b of rows)
-    for (const r of b.Stemming ?? []) if (r.Vergissing && (!wanted || wanted.has(r.FractieNaam?.toLowerCase() ?? ""))) n++;
+    for (const r of b.Stemming ?? []) if (r.Vergissing && (!wanted || wanted.has(r.FractieNaam?.toLowerCase() ?? ""))) n += r.vergissingen ?? 1;
   return n;
 }
 
@@ -382,6 +385,8 @@ export interface MatrixVote {
   FractieNaam?: string | null;
   Soort?: string | null;
   Vergissing?: boolean | null;
+  /** Set on a position derived from a hoofdelijke stemming: its members with a vergissing. */
+  vergissingen?: number;
 }
 
 export interface MatrixBesluit {
