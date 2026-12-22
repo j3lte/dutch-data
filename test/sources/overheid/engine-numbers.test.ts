@@ -85,7 +85,7 @@ describe("thousands marks", () => {
     ["whatever the order", ["1,234.56", "1,234"], 2468.56, false],
     ["a lone 1.234 is read as a decimal, with a note", ["1.234", "12.345", "987"], 1000.579, true],
     ["a lone 1,234 too", ["1,234", "2"], 3.234, true],
-    ["coordinates", ["52.123", "4.89"], 57.013, true],
+    ["coordinates", ["52.123", "4.89"], 57.013, false],
   ] as const)("sum: %s", (_name, values, want, noted) => {
     const r = run(column(values), { agg: { fn: "sum", veld: "v" } });
     expect(r.rijen[0]!.sum_v).toBeCloseTo(want, 6);
@@ -166,5 +166,33 @@ describe("min and max of ISO dates", () => {
 
   test("a sum does not add dates", () => {
     expect(run(dates, { agg: { fn: "sum", veld: "v" } }).rijen).toEqual([{ sum_v: null }]);
+  });
+});
+
+describe("the decimal mark a column proves", () => {
+  test.each([
+    ["comma, by 1.234,56", ["1.234", "1.234,56"], 2468.56, false],
+    ["comma, by 987,50", ["1.234", "987,50"], 2221.5, false],
+    ["comma, by 1.234.567", ["1.234", "1.234.567"], 1235801, false],
+    ["comma leaves 1,234 a decimal", ["1,234", "12,5"], 13.734, false],
+    ["dot, by 4.89", ["1,234", "4.89"], 1238.89, false],
+    ["dot, by 52.1234", ["1,234", "52.1234"], 1286.1234, false],
+    ["dot, by 0.500", ["1,234", "0.500"], 1234.5, false],
+    ["dot, by 1234.567", ["1,234", "1234.567"], 2468.567, false],
+    ["dot, by 1,234,567", ["1,234", "1,234,567"], 1235801, false],
+    ["both proven: decimal, noted", ["1.234", "4.89", "12,5"], 18.624, true],
+    ["none proven: decimal, noted", ["1.234", "987"], 988.234, true],
+  ] as const)("%s", (_name, values, want, noted) => {
+    const r = run(column(values), { agg: { fn: "sum", veld: "v" } });
+    expect(r.rijen[0]!.sum_v).toBeCloseTo(want, 6);
+    expect(r.let?.join(" ").includes("dubbelzinnig") ?? false).toBe(noted);
+  });
+
+  test.each([
+    ["the column confirms the decimal reading", ["1.234", "4.89"], false],
+    ["the column says it is a thousand", ["1.234", "4,89"], true],
+  ] as const)("in an order: %s", (_name, values, noted) => {
+    const r = run(column(values), { order: { veld: "v", desc: false } });
+    expect(r.let?.join(" ").includes("dubbelzinnig") ?? false).toBe(noted);
   });
 });

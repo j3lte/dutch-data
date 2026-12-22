@@ -139,6 +139,8 @@ const MARKS = /[.,]/g;
 /** "1.234" and "1,234": a thousand or a decimal. Read as a decimal, with a note. */
 const LONE_DOT = /^-?[1-9]\d{0,2}\.\d{3}$/;
 const LONE_COMMA = /^-?[1-9]\d{0,2},\d{3}$/;
+/** A dot that can only be a decimal mark: "4.89", "52.1234", "0.500", "1234.567". */
+const DOT_DECIMAL = /^-?(\d+\.(\d{1,2}|\d{4,})|0\.\d+|\d{4,}\.\d+)$/;
 const HAS_DIGIT = /\d/;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}($|[T ])/;
 
@@ -146,6 +148,13 @@ function commaNumber(v: string): number | undefined {
   if (THOUSANDS.test(v)) return Number(v.replace(MARKS, ""));
   if (DUTCH_DECIMAL.test(v)) return Number(v.replaceAll(".", "").replace(",", "."));
   return ENGLISH_DECIMAL.test(v) ? Number(v.replaceAll(",", "")) : undefined;
+}
+
+/** The decimal mark a value proves for its column, if it proves one. */
+function decimalMark(v: string): "." | "," | undefined {
+  if (DOT_DECIMAL.test(v) || ENGLISH_DECIMAL.test(v)) return ".";
+  if (THOUSANDS.test(v)) return v.includes(",") ? "." : ",";
+  return v.includes(",") && DUTCH_DECIMAL.test(v) && !LONE_COMMA.test(v) ? "," : undefined;
 }
 
 /** A value written as a plain or decimal-comma number: what comparing and ordering treat as one (not "12E3" or a date). */
@@ -274,14 +283,33 @@ function assertSpecFields(s: Spec, conds: readonly Compiled[], known: ReadonlySe
 }
 
 /** Columns holding a lone "1.234" or "1,234", with the first such value: for the note. */
-type Lone = Map<string, string>;
+type Lone = Map<string, { dot?: string; comma?: string; marks: Set<string> }>;
 
 function seeLone(lone: Lone, veld: string, v: unknown): void {
-  if (typeof v === "string" && !lone.has(veld) && (LONE_DOT.test(v) || LONE_COMMA.test(v))) lone.set(veld, v);
+  if (typeof v !== "string") return;
+  let e = lone.get(veld);
+  if (!e) lone.set(veld, (e = { marks: new Set() }));
+  if (LONE_DOT.test(v)) e.dot ??= v;
+  else if (LONE_COMMA.test(v)) e.comma ??= v;
+  else {
+    const mark = decimalMark(v);
+    if (mark) e.marks.add(mark);
+  }
+}
+
+/** The lone value whose reading as a decimal the column does not confirm. */
+function doubtful(e: { dot?: string; comma?: string; marks: Set<string> }): string | undefined {
+  if (e.marks.size !== 1) return e.dot ?? e.comma;
+  return e.marks.has(".") ? e.comma : e.dot;
 }
 
 function loneNotes(lone: Lone): string[] {
-  return [...lone].map(([veld, v]) => `veld ${veld}: waarden als '${v}' zijn dubbelzinnig (duizendtal of decimaal) en als decimaal getal gelezen`);
+  const notes: string[] = [];
+  for (const [veld, e] of lone) {
+    const v = doubtful(e);
+    if (v !== undefined) notes.push(`veld ${veld}: waarden als '${v}' zijn dubbelzinnig (duizendtal of decimaal) en als decimaal getal gelezen`);
+  }
+  return notes;
 }
 
 function passes(r: Row, conds: readonly Compiled[], lone?: Lone): boolean {
@@ -324,6 +352,17 @@ function unknownField(veld: string, known: ReadonlySet<string>): ToolInputError 
   );
 }
 
+/** Sum and extremes of the lone "1,234" or "1.234" values of a group. */
+interface Part {
+  sum: number;
+  min: number;
+  max: number;
+}
+
+function emptyPart(): Part {
+  return { sum: 0, min: Number.POSITIVE_INFINITY, max: Number.NEGATIVE_INFINITY };
+}
+
 interface Group {
   key: Row;
   n: number;
@@ -332,9 +371,8 @@ interface Group {
   min: number;
   max: number;
   /** The "1,234" values, apart: a column that also writes "1,234.56" makes them thousands. */
-  lsum: number;
-  lmin: number;
-  lmax: number;
+  comma: Part;
+  dot: Part;
   /** Earliest and latest ISO date, for min and max. */
   from?: string;
   to?: string;
@@ -347,7 +385,7 @@ interface Folded {
   numbers: number;
   dates: number;
   /** A value such as "1,234.56" or "1,234,567": the column writes thousands with a comma. */
-  english: boolean;
+  marks: Set<string>;
   loneDot: string | undefined;
   loneComma: string | undefined;
 }
@@ -357,7 +395,8 @@ function foldedNotes(f: Folded, veld: string, lone: Lone): string[] {
   const notes: string[] = [];
   if (f.notNumbers) notes.push(`${f.notNumbers} waarden van ${veld} zijn geen getal en niet meegeteld (bv. '${f.example}')`);
   if (f.dates && f.numbers) notes.push(`${f.dates} datums van ${veld} niet meegeteld: de kolom mengt datums en getallen`);
-  seeLone(lone, veld, f.loneDot ?? (f.english ? undefined : f.loneComma));
+  // a column that proves one decimal mark settles both lone forms
+  if (f.marks.size !== 1) seeLone(lone, veld, f.loneDot ?? f.loneComma);
   return notes;
 }
 
@@ -378,7 +417,7 @@ function groupOf(groups: Map<string, Group>, by: readonly string[], r: Row): Gro
     const key: Row = {};
     for (let i = 0; i < by.length; i++) key[by[i] as string] = vals[i];
     const [low, high] = [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
-    e = { key, n: 0, sum: 0, cnt: 0, min: low, max: high, lsum: 0, lmin: low, lmax: high };
+    e = { key, n: 0, sum: 0, cnt: 0, min: low, max: high, comma: emptyPart(), dot: emptyPart() };
     groups.set(k, e);
   }
   return e;
@@ -397,25 +436,28 @@ function foldOther(e: Group, v: unknown, f: Folded, fn: AggFn): void {
   else if (!f.notNumbers++) f.example = s.slice(0, 40);
 }
 
-/** A "1,234" is kept apart until the whole column has been read. */
-function foldComma(e: Group, x: number, v: string, f: Folded): void {
-  f.loneComma ??= v;
-  e.lsum += x;
-  if (x < e.lmin) e.lmin = x;
-  if (x > e.lmax) e.lmax = x;
+function foldPart(p: Part, x: number): void {
+  p.sum += x;
+  if (x < p.min) p.min = x;
+  if (x > p.max) p.max = x;
 }
 
+/** A lone "1,234" or "1.234" is kept apart until the whole column has been read. */
 function foldNumber(e: Group, x: number, v: unknown, f: Folded): void {
   e.cnt++;
   f.numbers++;
-  if (typeof v === "string") {
-    if (LONE_COMMA.test(v)) return foldComma(e, x, v, f);
-    if (LONE_DOT.test(v)) f.loneDot ??= v;
-    else if (v.includes(",") && notation(v) === "english") f.english = true;
+  if (typeof v !== "string") return foldPart(e, x);
+  if (LONE_COMMA.test(v)) {
+    f.loneComma ??= v;
+    return foldPart(e.comma, x);
   }
-  e.sum += x;
-  if (x < e.min) e.min = x;
-  if (x > e.max) e.max = x;
+  if (LONE_DOT.test(v)) {
+    f.loneDot ??= v;
+    return foldPart(e.dot, x);
+  }
+  const mark = decimalMark(v);
+  if (mark) f.marks.add(mark);
+  foldPart(e, x);
 }
 
 /** Fold one value into the group; blank values don't count. */
@@ -426,9 +468,25 @@ function accumulate(e: Group, v: unknown, f: Folded, fn: AggFn): void {
   else foldNumber(e, x, v, f);
 }
 
-/** The group with its "1,234" values folded in: `scale` 1000 when they turned out to be thousands. */
-function settled(e: Group, scale: number): Group {
-  return { ...e, sum: e.sum + e.lsum * scale, min: Math.min(e.min, e.lmin * scale), max: Math.max(e.max, e.lmax * scale) };
+/** What the lone forms are multiplied by: 1000 when the column's decimal mark is the other one. */
+interface Scale {
+  comma: number;
+  dot: number;
+}
+
+function scaleOf(marks: ReadonlySet<string>): Scale {
+  if (marks.size !== 1) return { comma: 1, dot: 1 };
+  return marks.has(".") ? { comma: 1000, dot: 1 } : { comma: 1, dot: 1000 };
+}
+
+/** The group with its lone values folded in. */
+function settled(e: Group, k: Scale): Group {
+  return {
+    ...e,
+    sum: e.sum + e.comma.sum * k.comma + e.dot.sum * k.dot,
+    min: Math.min(e.min, e.comma.min * k.comma, e.dot.min * k.dot),
+    max: Math.max(e.max, e.comma.max * k.comma, e.dot.max * k.dot),
+  };
 }
 
 /** A group's aggregate value; a group without numbers has none (null), except its count. */
@@ -440,7 +498,7 @@ const AGG_VALUE: Record<AggFn, (e: Group) => number | string | null> = {
   max: (e) => (e.cnt === 0 ? (e.to ?? null) : e.max),
 };
 
-function groupRows(groups: ReadonlyMap<string, Group>, agg: Agg, scale: number): Row[] {
+function groupRows(groups: ReadonlyMap<string, Group>, agg: Agg, scale: Scale): Row[] {
   const name = aggName(agg);
   const value = AGG_VALUE[agg.fn];
   const rs: Row[] = [];
@@ -552,7 +610,7 @@ export function createSink(s: Spec, local: readonly Cond[], known?: ReadonlySet<
   const enough = by || s.order || s.count ? Number.POSITIVE_INFINITY : off + s.limit;
   let matched = 0;
   let checked = false;
-  const folded: Folded = { notNumbers: 0, example: "", numbers: 0, dates: 0, english: false, loneDot: undefined, loneComma: undefined };
+  const folded: Folded = { notNumbers: 0, example: "", numbers: 0, dates: 0, marks: new Set(), loneDot: undefined, loneComma: undefined };
   const lone: Lone = new Map();
   const keep = (r: Row): Row => (s.select && !by ? project(r, s.select) : r);
   return {
@@ -586,7 +644,7 @@ export function createSink(s: Spec, local: readonly Cond[], known?: ReadonlySet<
       if (groups) {
         const order = s.order ?? { veld: aggName(agg), desc: true };
         const notes = foldedNotes(folded, agg.veld ?? "", lone);
-        const rows = groupRows(groups, agg, folded.english ? 1000 : 1);
+        const rows = groupRows(groups, agg, scaleOf(folded.marks));
         for (const row of rows) seeLone(lone, order.veld, row[order.veld]);
         if (groups.size > off + s.limit) notes.push(GROUPS_CUT);
         return { rijen: sortRows(rows, order).slice(off, off + s.limit), totaal: matched, ...notesOf([...notes, ...loneNotes(lone)]) };

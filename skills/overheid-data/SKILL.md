@@ -114,10 +114,11 @@ inside the boundary by fetching the features (max 10 000): past that the answer 
 | `wfs` | FES 2.0 filters, count (`resultType=hits`) | group, order (also on GeoJSON with geo true) |
 | `download` (CSV) | — (streamed; stops as soon as the first `limit` matches are in when there is no group/order/count — then no `totaal`) | everything; delimiter sniffed, charset from Content-Type else UTF-8 or windows-1252 |
 
-- Filtering, ordering and aggregating done here read decimal commas ("1.234,56") and thousands ("1.234.567", or
-  "1,234" in a column that also writes "1,234.56"). A lone "1.234" or "1,234" is read as a decimal, with a note:
-  check what the column means. `=`/`!=` compare codes as text ("0363" is not "363"). An empty value, or one without
-  a digit ("onbekend"), never passes `<` `>` against a number.
+- Filtering, ordering and aggregating done here read decimal commas ("1.234,56") and thousands ("1.234.567").
+  `sum`/`avg`/`min`/`max` read a lone "1.234" or "1,234" by the decimal mark the rest of the column uses. Without such
+  proof, and always in a filter or order, it is read as a decimal; a note says so unless the column confirms it.
+  `=`/`!=` compare codes as text ("0363" is not "363"). An empty value, or one without a digit ("onbekend"), never
+  passes `<` `>` against a number.
   `sum`/`avg`/`min`/`max` skip values that are no number (units, €) and say so in `let`; a group with none gives null.
   `min`/`max` also take ISO dates.
 - `agg` `sum`/`avg`/`min`/`max` without `group` gives one row (`sum_veld`); `totaal` is always the number of matching
