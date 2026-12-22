@@ -10,7 +10,7 @@ import { km, nearest as nearestRows } from "../../lib/geo.ts";
 import { norm } from "../../lib/text.ts";
 import { firstText } from "../../lib/xml-scan.ts";
 import { type FisObject, fisList } from "../shared/fis.ts";
-import { locate } from "../shared/pdok.ts";
+import { locate, placeUsed } from "../shared/pdok.ts";
 import { vildPoints } from "../shared/vild.ts";
 import { type Situation, situations } from "./datex.ts";
 import { feedXml, SOURCE } from "./feed.ts";
@@ -176,9 +176,9 @@ function nameMatch(query: string | undefined): (r: Row) => boolean {
 }
 
 const near = Effect.fn("ndw.bridgesNear")(function* (rows: Row[], bij: string | undefined) {
-  if (bij === undefined) return rows;
+  if (bij === undefined) return { hits: rows };
   const at = yield* locate(PDOK, bij);
-  return nearestRows(rows, at, NEAR_KM, (r) => r.brug, (r, afstandKm): Row => ({ ...r, brug: { ...r.brug, afstandKm } }));
+  return { hits: nearestRows(rows, at, NEAR_KM, (r) => r.brug, (r, afstandKm): Row => ({ ...r, brug: { ...r.brug, afstandKm } })), bij: placeUsed(at) };
 });
 
 function staleNote(rows: readonly Row[]): { let?: string[] } {
@@ -205,8 +205,9 @@ export const bridgeOpeningsAt = Effect.fn("ndw.bridgeOpeningsAt")(function* (i: 
     .flatMap((g) => toRow(g, now) ?? [])
     .filter(nameMatch(i.naam))
     .sort(byOpen);
-  const hits = yield* near(rows, i.bij);
+  const { hits, bij } = yield* near(rows, i.bij);
   return {
+    ...(bij ? { bij } : {}),
     aantal: hits.length,
     bruggen: hits.slice(0, i.limit).map(shown),
     ...staleNote(hits),

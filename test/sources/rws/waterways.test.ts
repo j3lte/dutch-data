@@ -59,6 +59,7 @@ describe("findWaterwayObjects", () => {
 
   test("bij: nearest first with afstandKm, farther than 25 km dropped", async () => {
     const r = await runDriven(findWaterwayObjects({ soort: "brug", bij: "Rotterdam", metBedieningstijden: false, limit: 20 }), { route });
+    expect(r.bij).toMatchObject({ naam: expect.any(String) });
     expect(r.objecten.map((o) => [o.naam, o.afstandKm])).toEqual([["Erasmusbrug", 1.3]]);
   });
 

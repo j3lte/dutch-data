@@ -125,6 +125,7 @@ describe("ndw_traffic_now", () => {
 
   test("bij: within 15 km, nearest first, with the distance", async () => {
     const r = await now({ bij: "'s-Hertogenbosch" });
+    expect(r.bij).toMatchObject({ naam: expect.any(String) });
     expect(r.rows.map((x) => x.id)).toEqual(["NLRWS_0005607949"]);
     expect(r.rows[0]?.afstandKm).toBe(3.9);
   });

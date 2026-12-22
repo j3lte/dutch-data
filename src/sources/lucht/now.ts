@@ -12,7 +12,7 @@ import { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
 import { amsterdamIso } from "../../lib/dates.ts";
 import { nearest } from "../../lib/geo.ts";
-import { locate } from "../shared/pdok.ts";
+import { locate, placeUsed } from "../shared/pdok.ts";
 import { pages, SOURCE, utcParam, type LkiItem, type Measurement } from "./client.ts";
 import { CORE } from "./components.ts";
 import { lkiKlasse, LKI_NOTE, type LkiKlasse } from "./lki.ts";
@@ -55,6 +55,7 @@ export interface NowRow {
 }
 
 export interface NowResult {
+  bij?: ReturnType<typeof placeUsed>;
   eenheid: string;
   tijdNotitie: string;
   lkiNotitie: string;
@@ -181,6 +182,7 @@ export const nowLookup = Effect.fn("lucht.now")(function* (input: NowInput, seed
   for (const b of built) if (b.row.tijd === null) notities.push(`${b.row.nummer} ${b.row.naam}: no value in the last 3 hours (station offline or not yet reported)`);
   const lag = built.flatMap((b) => b.lag);
   return {
+    ...(place ? { bij: placeUsed(place) } : {}),
     eenheid: EENHEID,
     tijdNotitie: TIME_END_NOTE,
     lkiNotitie: LKI_NOTE,

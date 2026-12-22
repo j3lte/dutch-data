@@ -16,7 +16,7 @@ import { nearest } from "../../lib/geo.ts";
 import { roadKey } from "../../lib/roads.ts";
 import { norm } from "../../lib/text.ts";
 import { elements, firstElement, firstText } from "../../lib/xml-scan.ts";
-import { locate } from "../shared/pdok.ts";
+import { locate, placeUsed } from "../shared/pdok.ts";
 import { NDW, SOURCE } from "./feed.ts";
 import { kmFlag, limitFlag, parseFlags } from "./flags.ts";
 import { streamItems } from "./stream.ts";
@@ -202,9 +202,9 @@ function byWorst(a: Row, b: Row): number {
 }
 
 const near = Effect.fn("ndw.travelNear")(function* (list: Row[], o: Opts) {
-  if (o.bij === undefined) return list;
+  if (o.bij === undefined) return { hits: list.sort(o.traag === undefined ? byWorst : bySpeed) };
   const at = yield* locate(PDOK, o.bij);
-  return nearest(list, at, o.km, (r) => r, (r, afstandKm): Row => ({ ...r, afstandKm }));
+  return { hits: nearest(list, at, o.km, (r) => r, (r, afstandKm): Row => ({ ...r, afstandKm })), bij: placeUsed(at) };
 });
 
 /** The NDW docs page of the feed (checked 2026-12-20). */
@@ -230,8 +230,8 @@ export const travelCommand = Effect.fn("ndw.travelCommand")(function* (
     if (slow(r)) rows.push(r);
   }
   // --traag asks for the slowest; the default for the most delayed (MONIBAS segments have no delay)
-  const hits = o.bij === undefined ? rows.sort(o.traag === undefined ? byWorst : bySpeed) : yield* near(rows, o);
+  const { hits, bij } = yield* near(rows, o);
   const rijen = hits.slice(0, o.limit);
   if (format === "ndjson") return formatResult(rijen, format);
-  return formatResult({ aantal: hits.length, getoond: rijen.length, rijen, bron: `NDW reistijden, ${localIso(measured.tijd) ?? "unknown time"}`, url: TRAVEL_URL }, format);
+  return formatResult({ ...(bij ? { bij } : {}), aantal: hits.length, getoond: rijen.length, rijen, bron: `NDW reistijden, ${localIso(measured.tijd) ?? "unknown time"}`, url: TRAVEL_URL }, format);
 });

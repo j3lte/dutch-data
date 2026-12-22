@@ -9,7 +9,7 @@ import { inPoly, nearest } from "../../lib/geo.ts";
 import { officialProvince, PROVINCIES, type Provincie } from "../../lib/provinces.ts";
 import { roadKey } from "../../lib/roads.ts";
 import { firstText } from "../../lib/xml-scan.ts";
-import { type Area, locate, locateArea } from "../shared/pdok.ts";
+import { type Area, locate, locateArea, placeUsed } from "../shared/pdok.ts";
 import { type VildPoint, vildPoints } from "../shared/vild.ts";
 import { type Situation, type Soort, situations } from "./datex.ts";
 import { feedXml, SOURCE } from "./feed.ts";
@@ -228,9 +228,9 @@ const grouped = Effect.fn("ndw.grouped")(function* (rows: TrafficRow[], i: Traff
 });
 
 const near = Effect.fn("ndw.near")(function* (rows: TrafficRow[], bij: string | undefined) {
-  if (bij === undefined) return rows;
+  if (bij === undefined) return { rows };
   const at = yield* locate(PDOK, bij);
-  return nearest(rows, at, NEAR_KM, (r) => r, (r, afstandKm): TrafficRow => ({ ...r, afstandKm }));
+  return { rows: nearest(rows, at, NEAR_KM, (r) => r, (r, afstandKm): TrafficRow => ({ ...r, afstandKm })), bij: placeUsed(at) };
 });
 
 function shown(r: TrafficRow): Omit<TrafficRow, "_start" | "_onbekend" | "_ongeval"> {
@@ -256,9 +256,10 @@ export const trafficNow = Effect.fn("ndw.trafficNow")(function* (i: TrafficInput
   const snap = yield* snapshot();
   const typed = ofSoort(snap.rows, i.soort);
   const inProv = yield* inProvince(onRoad(typed, i.wegnummer), i.provincie);
-  const rows = yield* near(inProv, i.bij);
+  const { rows, bij } = yield* near(inProv, i.bij);
   const totalen = totals(rows);
   return {
+    ...(bij ? { bij } : {}),
     aantal: rows.length,
     totaalLandelijk: snap.rows.length,
     totalen,

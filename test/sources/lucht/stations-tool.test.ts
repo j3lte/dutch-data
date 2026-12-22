@@ -46,6 +46,7 @@ describe("lucht_stations", () => {
 
   test("bij: nearest first with afstandKm; limit cuts but totaal counts all matches", async () => {
     const r = await run({ bij: "Overschie", limit: 2 });
+    expect(r.bij).toMatchObject({ naam: expect.any(String) });
     expect(r.totaal).toBe(4); // NL10404 has no coordinates
     expect(r.stations.map((s) => s.nummer)).toEqual(["NL01491", "NL01493"]);
     expect(r.stations[0]?.afstandKm).toBeLessThan(1);

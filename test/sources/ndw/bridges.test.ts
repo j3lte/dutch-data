@@ -99,6 +99,7 @@ describe("ndw_bridge_openings", () => {
 
   test("bij: within 15 km, nearest first", async () => {
     const r = await openings({ bij: "Haarlem" });
+    expect(r.bij).toMatchObject({ naam: expect.any(String) });
     expect(r.rows.map((b) => b.brug.ris)).toEqual(["NLHAA002020469800079"]);
     expect(r.rows[0]?.brug.afstandKm).toBe(0.9);
   });

@@ -65,6 +65,7 @@ describe("findAssets", () => {
     const r = await runDriven(findAssets({ soort: "gemaal", bij: "Houten", alleenAantal: false, limit: 20 }), {
       route: route([obj("Ver", 5.2, 52.1), obj("Dichtbij", 5.101, 52.1), obj("Te ver", 5.5, 52.1)]),
     });
+    expect(r.gebied).toBeString();
     expect(r.objecten.map((o) => [o.naam, o.afstandKm])).toEqual([
       ["Dichtbij", 0.1],
       ["Ver", 6.8],

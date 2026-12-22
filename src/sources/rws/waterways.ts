@@ -9,7 +9,7 @@ import type { Upstream } from "../../core/http/upstream.ts";
 import type { Memo } from "../../core/memo.ts";
 import { nearest } from "../../lib/geo.ts";
 import { type Bediening, type FisObject, type FisType, fairwayNames, fisList, operatingTimes } from "../shared/fis.ts";
-import { locate } from "../shared/pdok.ts";
+import { locate, placeUsed } from "../shared/pdok.ts";
 import { normalise } from "./catalog.ts";
 import { coord } from "./roads.ts";
 
@@ -81,7 +81,7 @@ const nearby = Effect.fn("rws.waterwayNear")(function* (rows: WaterwayObject[], 
   const p = yield* locate(PDOK, bij);
   // This source tested the 0.1 km rounded distance against the radius; `nearest` tests the 2-decimal one, so the radius
   // gets the 0.04 km the rounding used to give (a 25.04 km object stays in, as before).
-  return nearest(rows, p, NEAR_KM + 0.04, (r) => r, (r, afstandKm): WaterwayObject => ({ ...r, afstandKm }));
+  return { rows: nearest(rows, p, NEAR_KM + 0.04, (r) => r, (r, afstandKm): WaterwayObject => ({ ...r, afstandKm })), bij: placeUsed(p) };
 });
 
 /** Operating-times id per object: its own, or for a chamber its lock's (chambers have none). */
@@ -114,11 +114,11 @@ const filtered = Effect.fn("rws.waterwayFilter")(function* (i: WaterwayInput, ob
   }
   const rows = list.map((o) => toRow(o, names));
   if (i.bij !== undefined) return yield* nearby(rows, i.bij);
-  return rows.sort((a, b) => a.naam.localeCompare(b.naam, "nl"));
+  return { rows: rows.sort((a, b) => a.naam.localeCompare(b.naam, "nl")) };
 });
 
 export const findWaterwayObjects = Effect.fn("rws.findWaterwayObjects")(function* (i: WaterwayInput): Effect.fn.Return<
-  { soort: WaterwaySoort; aantal: number; objecten: WaterwayObject[]; bron: string; url: string },
+  { soort: WaterwaySoort; bij?: ReturnType<typeof placeUsed>; aantal: number; objecten: WaterwayObject[]; bron: string; url: string },
   Err,
   Svc
 > {
@@ -127,8 +127,8 @@ export const findWaterwayObjects = Effect.fn("rws.findWaterwayObjects")(function
   }
   const type = WATERWAY_SOORTEN[i.soort];
   const [objects, names] = yield* Effect.all([fisList(FIS_CALLER, type), fairwayNames(FIS_CALLER)], { concurrency: 2 });
-  const rows = yield* filtered(i, objects, names);
+  const { rows, ...near } = yield* filtered(i, objects, names);
   const page = rows.slice(0, i.limit);
   const objecten = i.metBedieningstijden ? yield* withHours(page, objects, type) : page;
-  return { soort: i.soort, aantal: rows.length, objecten, bron: BRON, url: FIS_URL };
+  return { soort: i.soort, ...near, aantal: rows.length, objecten, bron: BRON, url: FIS_URL };
 });

@@ -62,6 +62,7 @@ describe("dutch-data ndw roadworks-planned", () => {
 
   test("--bij: within --km (default 10), nearest first", async () => {
     const r = await planned(["--van", "2026-12-01", "--tot", "2027-12-31", "--bij", "Katwijk"]);
+    expect(r.bij).toMatchObject({ naam: expect.any(String) });
     expect(ids(r)).toEqual([KATWIJK]);
     expect(typeof r.rijen[0]?.afstandKm).toBe("number");
   });

@@ -144,6 +144,8 @@ Connect the server:
 
 ## Gotchas
 
+- With `bij` the answer names the place used (`bij`, or `gebied` for assets); `benadering: true` means the name differs
+  from the question (an unknown street can resolve to its town): check it before you report.
 - Lobith and other river stations also report old yearly maxima; `rws_water_now` drops series that are more than
   2 days behind the newest one of that location.
 - Accident counts changed little between releases, but BRON is updated yearly: cite the year and the WFS filter.

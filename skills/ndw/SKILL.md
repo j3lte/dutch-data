@@ -133,6 +133,8 @@ flags.) Then read the file with `jq` or `head`. The first run downloads the feed
 
 ## Gotchas
 
+- With `bij` the answer names the place used; `benadering: true` means the name differs from the question (an unknown
+  street can resolve to its town): check it before you report.
 - The road comes from the AlertC code through VILD, not from the feed: near junctions it can be the crossing road.
   A code VILD doesn't know gives `weg: null` (the row stays, with lat/lon); a `let` note says how many.
 - DRIP texts (the roadside route panels) are not in this source: NDW publishes most of them as images.

@@ -13,7 +13,7 @@ import { addDays, isDay, nlDate } from "../../lib/dates.ts";
 import { nearest } from "../../lib/geo.ts";
 import { roadKey } from "../../lib/roads.ts";
 import { norm } from "../../lib/text.ts";
-import { locate } from "../shared/pdok.ts";
+import { locate, placeUsed } from "../shared/pdok.ts";
 import { type VildPoint, vildPoints } from "../shared/vild.ts";
 import { type Situation, type Soort, situations } from "./datex.ts";
 import { NDW, SOURCE } from "./feed.ts";
@@ -172,9 +172,9 @@ function matches(o: Opts): (r: PlannedRow) => boolean {
 }
 
 const near = Effect.fn("ndw.plannedNear")(function* (list: PlannedRow[], o: Opts) {
-  if (o.bij === undefined) return list;
+  if (o.bij === undefined) return { hits: list };
   const at = yield* locate(PDOK, o.bij);
-  return nearest(list, at, o.km, (r) => r, (r, afstandKm): PlannedRow => ({ ...r, afstandKm }));
+  return { hits: nearest(list, at, o.km, (r) => r, (r, afstandKm): PlannedRow => ({ ...r, afstandKm })), bij: placeUsed(at) };
 });
 
 function shown(r: PlannedRow): Omit<PlannedRow, "_start" | "_eind" | "_tekst"> {
@@ -194,8 +194,8 @@ export const plannedCommand = Effect.fn("ndw.plannedCommand")(function* (
   if (f.help) return PLANNED_USAGE;
   const o = options(f, yield* Clock.currentTimeMillis);
   if (o instanceof ToolInputError) return yield* o;
-  const hits = yield* near((yield* rows()).filter(matches(o)), o);
+  const { hits, bij } = yield* near((yield* rows()).filter(matches(o)), o);
   const rijen = hits.slice(0, o.limit).map(shown);
   if (format === "ndjson") return formatResult(rijen, format);
-  return formatResult({ aantal: hits.length, getoond: rijen.length, van: localIso(new Date(o.van).toISOString()), tot: localIso(new Date(o.tot).toISOString()), rijen, bron: "NDW planningsfeed wegwerkzaamheden en evenementen (opendata.ndw.nu)", url: PLANNED_URL }, format);
+  return formatResult({ ...(bij ? { bij } : {}), aantal: hits.length, getoond: rijen.length, van: localIso(new Date(o.van).toISOString()), tot: localIso(new Date(o.tot).toISOString()), rijen, bron: "NDW planningsfeed wegwerkzaamheden en evenementen (opendata.ndw.nu)", url: PLANNED_URL }, format);
 });
