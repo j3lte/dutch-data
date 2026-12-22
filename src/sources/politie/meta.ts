@@ -66,12 +66,12 @@ export function tableStamp(t: string): Pol<string> {
     return m ? String(m) : NO_STAMP;
   };
   // flipped: a success is a failure worth remembering; a failure carries the rows, or a deadline's cut, which says
-  // nothing about the catalog and so is not kept
+  // nothing about the catalog and so is not kept (and stays that error, so a shared load sees it and can run again)
   const failedCatalog = catalogRows().pipe(
-    Effect.matchEffect({ onFailure: (e) => (e._tag === "UpstreamError" && e.reason === "deadline" ? Effect.fail(undefined) : Effect.succeed(e)), onSuccess: (rows) => Effect.fail(rows) }),
+    Effect.matchEffect({ onFailure: (e) => (e._tag === "UpstreamError" && e.reason === "deadline" ? Effect.fail(e) : Effect.succeed(e)), onSuccess: (rows) => Effect.fail(rows) }),
   );
   return Effect.flatMap(Memo, (memo) => memo.get(STAMP_FAILED_KEY, STAMP_FAILED_MS, failedCatalog)).pipe(
-    Effect.match({ onFailure: (rows) => (rows ? stampOf(rows) : NO_STAMP), onSuccess: () => NO_STAMP }),
+    Effect.match({ onFailure: (x) => (Array.isArray(x) ? stampOf(x) : NO_STAMP), onSuccess: () => NO_STAMP }),
   );
 }
 
