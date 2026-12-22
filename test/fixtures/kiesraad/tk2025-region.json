@@ -1,0 +1,149 @@
+{
+ "Info": {
+  "KaartId": 67,
+  "Id": 1876,
+  "Code": "TK20251029",
+  "Name": "Tweede Kamer",
+  "Date": "29 oktober 2025",
+  "Opkomst": null,
+  "UitgebrachteStemmen": null,
+  "Opmerking": "<b>LET OP!</b> Voorbeeld.",
+  "Voor1918": false,
+  "IsReferendum": false,
+  "StemmingId": 10926,
+  "DateStemming": "29-10-2025",
+  "HeeftZetelsBijGemeentes": false,
+  "HeeftGemeentes": true,
+  "HeeftStembureaus": false
+ },
+ "Stemregio": {
+  "OngeldigeStemmenPercentage": "0,18%",
+  "BlancoStemmenPercentage": "0,28%",
+  "StemmingId": 10926,
+  "StemregioId": 745696,
+  "Naam": "Ommen",
+  "Kiesgerechtigden": "14.917",
+  "OpkomstPercentage": "87,99%",
+  "AantalZetels": null,
+  "AantalGeldigeStemmen": "13.066",
+  "AantalBlancoStemmen": "37",
+  "AantalOngeldigeStemmen": "23",
+  "AantalGeldigeBlancoStemmen": null,
+  "AantalOngeldigeBlancoStemmen": null,
+  "AantalStembriefjes": null,
+  "Stemwaarde": null,
+  "Partij": [
+   {
+    "KandidatenlijstId": 613006,
+    "AantalGewogenstemmen": null,
+    "AantalStemmen": "2.883",
+    "AantalZetels": null,
+    "Percentage": "22,06%",
+    "Naam": "CDA",
+    "HasKandidaten": false,
+    "PartijUri": "cda"
+   },
+   {
+    "KandidatenlijstId": 613017,
+    "AantalGewogenstemmen": null,
+    "AantalStemmen": "1.700",
+    "AantalZetels": null,
+    "Percentage": "13,01%",
+    "Naam": "VVD",
+    "HasKandidaten": false,
+    "PartijUri": "vvd"
+   },
+   {
+    "KandidatenlijstId": 613013,
+    "AantalGewogenstemmen": null,
+    "AantalStemmen": "1.659",
+    "AantalZetels": null,
+    "Percentage": "12,7%",
+    "Naam": "PVV (Partij voor de Vrijheid)",
+    "HasKandidaten": false,
+    "PartijUri": "pvv-partij-voor-de-vrijheid"
+   },
+   {
+    "KandidatenlijstId": 613008,
+    "AantalGewogenstemmen": null,
+    "AantalStemmen": "1.432",
+    "AantalZetels": null,
+    "Percentage": "10,96%",
+    "Naam": "D66",
+    "HasKandidaten": false,
+    "PartijUri": "d66"
+   },
+   {
+    "KandidatenlijstId": 613011,
+    "AantalGewogenstemmen": null,
+    "AantalStemmen": "886",
+    "AantalZetels": null,
+    "Percentage": "6,78%",
+    "Naam": "GROENLINKS / Partij van de Arbeid (PvdA)",
+    "HasKandidaten": false,
+    "PartijUri": "groenlinks-partij-van-de-arbeid-pvda-3"
+   }
+  ],
+  "Opkomst": "13.126",
+  "Referendumvraag": "",
+  "Kandidaten": null,
+  "TotaalKiesgerechtigden": null,
+  "TotaalOpkomst": null,
+  "SubStemregios": null,
+  "Kiesdrempel": null,
+  "HeeftPersonenUitslag": null,
+  "Opmerkingen": null,
+  "HeeftUitslagdocument": false
+ },
+ "Json": null,
+ "Regios": {
+  "Regios": [
+   {
+    "Id": 2,
+    "Options": [
+     {
+      "Id": 745610,
+      "Value": "-",
+      "IsRoot": false
+     },
+     {
+      "Id": 745613,
+      "Value": "Drenthe",
+      "IsRoot": false
+     },
+     {
+      "Id": 745615,
+      "Value": "Flevoland",
+      "IsRoot": false
+     },
+     {
+      "Id": 745612,
+      "Value": "Fryslân",
+      "IsRoot": false
+     }
+    ],
+    "Name": "Provincie",
+    "Selected": 745614
+   },
+   {
+    "Id": 3,
+    "Options": [
+     {
+      "Id": 745614,
+      "Value": "-",
+      "IsRoot": false
+     },
+     {
+      "Id": 745688,
+      "Value": "Enschede",
+      "IsRoot": false
+     }
+    ],
+    "Name": "Gemeente",
+    "Selected": 745696
+   }
+  ]
+ },
+ "PieChart": [],
+ "KiesdistrictenSelectionVoor1918": null
+}
