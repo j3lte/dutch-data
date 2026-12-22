@@ -31,17 +31,48 @@ describe("rce_monument by number", () => {
 
   test("the other parts of its complex", async () => {
     const r = await call("rce_monument", { nummer: "530908", maxOnderdelen: 1 }, answers("detail-530908.json"));
-    expect(monuments(r)[0]?.complex).toEqual({
-      nummer: "530907",
-      naam: "2e Vrijzinnig Christelijk Lyceum",
-      aantalAndere: 2,
-      onderdelen: [{ nummer: "530909", naam: null, status: "rijksmonument", pagina: `${PAGE}530909` }],
-    });
+    expect(monuments(r)[0]?.complexen).toEqual([
+      { nummer: "530907", naam: "2e Vrijzinnig Christelijk Lyceum", aantalAndere: 2, onderdelen: [{ nummer: "530909", naam: null, status: "rijksmonument", pagina: `${PAGE}530909` }] },
+    ]);
   });
 
-  test("an unknown number is an answer, not an error", async () => {
+  test("an unknown number is an answer, not an error, and no verdict", async () => {
     const r = await call("rce_monument", { nummer: "999999" });
-    expect(r).toEqual({ rijksmonument: false, melding: expect.stringContaining("no monument with number 999999"), monumenten: [], bron: BRON });
+    expect(r).toEqual({ rijksmonument: null, melding: expect.stringContaining("no monument or complex with number 999999"), monumenten: [], bron: BRON });
+  });
+
+  test("a complex number gives the complex, its parts with status and the complex page", async () => {
+    const part = (nr: string, c: string) => ({ nr, k: "onderdeel", a: "2e Lyceum", c });
+    const rows = table([part("530909", RM), part("530908", RM), part("531546", "x/3e79bb7c-b459-4998-a9ed-78d91d069227")]);
+    const r = await call("rce_monument", { nummer: "530907", maxOnderdelen: 2 }, { register: (q) => (q.includes('ceo:complexnummer "530907"') ? rows : undefined) });
+    expect(r).toMatchObject({
+      rijksmonument: null,
+      monumenten: [],
+      complex: {
+        nummer: "530907",
+        naam: "2e Lyceum",
+        aantalOnderdelen: 3,
+        onderdelen: [{ nummer: "530908", status: "rijksmonument", pagina: `${PAGE}530908` }, { nummer: "530909" }],
+        pagina: "https://monumentenregister.cultureelerfgoed.nl/complexen/530907",
+      },
+    });
+    expect(r.melding).toContain("number of a complex");
+  });
+
+  test("two complexes are both shown", async () => {
+    const rows = table([
+      { nr: "1", k: "status", a: RM },
+      { nr: "1", k: "complex", a: "10", b: "Eerste" },
+      { nr: "1", k: "complex", a: "11", b: "Tweede" },
+    ]);
+    const r = await call("rce_monument", { nummer: "1" }, { register: () => rows });
+    expect((monuments(r)[0]?.complexen as Obj[]).map((c) => c.naam)).toEqual(["Eerste", "Tweede"]);
+  });
+
+  test("function labels without code suffixes, each once", async () => {
+    const rows = table([{ nr: "1", k: "status", a: RM }, { nr: "1", k: "functie", a: "Boerderij (M)" }, { nr: "1", k: "functie", a: "Boerderij(M)" }]);
+    const r = await call("rce_monument", { nummer: "1" }, { register: () => rows });
+    expect(monuments(r)[0]?.oorspronkelijkeFunctie).toEqual(["Boerderij"]);
   });
 
   test.each<[Obj, string]>([
@@ -66,23 +97,61 @@ describe("rce_monument by address", () => {
     expect(queries()).toHaveLength(2);
   });
 
-  test("an address without a monument says so, and what the register does not contain", async () => {
-    const r = await call("rce_monument", { adres: "Dam 9 Amsterdam" }, { pdok: pdok() });
-    expect(r).toMatchObject({ rijksmonument: false, monumenten: [], bron: BRON });
-    expect(r.melding).toContain("gemeentelijk or provinciaal");
-    expect(queries()).toHaveLength(1);
+  /** Dam 9 with no register address; `near` are protected monuments without a BAG address around the point. */
+  const unregistered = (near: [string, string][]): Fake => ({
+    pdok: pdok({ centroide_ll: "POINT(4.894385 52.372729)" }),
+    register: (q) => {
+      if (q.includes("geof:sfWithin")) return table(near.map(([nr, a]) => ({ nr, a })));
+      if (q.includes('("eenAdres" AS ?k)')) return table(near.flatMap(([nr]) => [{ nr, k: "status", a: RM }, { nr, k: "naam", a: `naam ${nr}` }, { nr, k: "functie", a: "Woonhuis(K)" }]));
+      return undefined;
+    },
   });
 
+  test("an address without a match is not a no: null, and the near monuments without an address", async () => {
+    const r = await call("rce_monument", { adres: "Dam 9 Amsterdam" }, unregistered([["4296", "POINT(4.894385 52.373062)"], ["9", "POINT(4.894385 52.375)"]]));
+    expect(r).toMatchObject({ rijksmonument: null, monumenten: [], bron: BRON });
+    expect(r.kandidaten).toEqual([{ nummer: "4296", naam: "naam 4296", functie: "Woonhuis", afstandM: 37, pagina: `${PAGE}4296` }]);
+    expect(r.melding).toContain("No monument is registered under this address");
+    expect(r.melding).toContain("kandidaten");
+    expect(queries()[1]).toContain("FILTER NOT EXISTS { ?s ceo:heeftBasisregistratieRelatie/ceo:heeftBAGRelatie");
+  });
+
+  test("at most five candidates, nearest first", async () => {
+    const near = [7, 6, 5, 4, 3, 2].map((n): [string, string] => [String(n), `POINT(4.894385 ${52.372729 + n / 100_000})`]);
+    const r = await call("rce_monument", { adres: "Dam 9 Amsterdam" }, unregistered(near));
+    expect((r.kandidaten as Obj[]).map((k) => k.nummer)).toEqual(["2", "3", "4", "5", "6"]);
+  });
+
+  test("an ordinary address: most likely not a rijksmonument, and what the register does not contain", async () => {
+    const r = await call("rce_monument", { adres: "Dam 9 Amsterdam" }, unregistered([]));
+    expect(r).toMatchObject({ rijksmonument: null, monumenten: [] });
+    expect(r.kandidaten).toBeUndefined();
+    expect(r.melding).toContain("most likely not a rijksmonument");
+    expect(r.melding).toContain("Gemeentelijke");
+    expect(queries()).toHaveLength(2);
+  });
+
+  const found = (b: string, more: Obj = {}) => table([{ nr: "1", k: "adres", a: "Dam", b, c: "1012JS", d: "Amsterdam", ...more } as Record<string, string>]);
+  const protectedOne = table([{ nr: "1", k: "status", a: RM }]);
+  const at = (b: string, more: Obj = {}) => (q: string) => (q.includes('("adres" AS ?k) ?a') ? found(b, more) : q.includes("geof:sfWithin") ? undefined : protectedOne);
+
   test("a monument under another letter at the same number is not claimed for the address", async () => {
-    const found = table([{ nr: "1", k: "adres", a: "Dam", b: "9 B", c: "1012JS", d: "Amsterdam" }]);
-    const other = table([{ nr: "1", k: "status", a: RM }]);
-    const r = await call("rce_monument", { adres: "Dam 9 Amsterdam" }, {
-      pdok: pdok({ huisletter: "A", adresseerbaarobject_id: "" }),
-      register: (q) => (q.includes('("adres" AS ?k) ?a') ? found : other),
-    });
-    expect(r).toMatchObject({ rijksmonument: false, monumenten: [] });
+    const r = await call("rce_monument", { adres: "Dam 9 Amsterdam" }, { pdok: pdok({ huisletter: "A", adresseerbaarobject_id: "" }), register: at("9 B") });
+    expect(r).toMatchObject({ rijksmonument: null, monumenten: [] });
     expect((r.ookOpDitHuisnummer as Obj[]).map((m) => m.nummer)).toEqual(["1"]);
     expect(r.melding).toContain("another letter");
+  });
+
+  test("registered at the plain number: claimed with a note when the BAG objects cannot be compared", async () => {
+    const r = await call("rce_monument", { adres: "Dam 9 Amsterdam" }, { pdok: pdok({ huisletter: "A" }), register: at("9") });
+    expect(r.rijksmonument).toBe(true);
+    expect(r.melding).toContain("registered at number 9 without a letter");
+  });
+
+  test("registered at the plain number as another BAG object: beside, not claimed", async () => {
+    const r = await call("rce_monument", { adres: "Dam 9 Amsterdam" }, { pdok: pdok({ huisletter: "A", adresseerbaarobject_id: "0363010000614573" }), register: at("9", { g: "0363010000000001" }) });
+    expect(r).toMatchObject({ rijksmonument: null, monumenten: [] });
+    expect((r.ookOpDitHuisnummer as Obj[]).map((m) => m.nummer)).toEqual(["1"]);
   });
 
   test("an unknown address is bad input", async () => {
@@ -399,7 +468,7 @@ test.each<[string, Obj]>([
 ])("%s: a number is looked up on the subject with a status, without a LIMIT that drops monuments", async (name, input) => {
   const page = table([{ k: "totaal", a: "1" }, { k: "nr", a: "18883" }]);
   await call(name, input, { register: (q) => (q.includes('"totaal"') ? page : undefined) });
-  const lookup = /SELECT DISTINCT \?s \?nr WHERE \{[^{}]*\{[^{}]*\}[^{}]*\}( LIMIT \d+)?/.exec(queries().at(-1) ?? "");
+  const lookup = /SELECT DISTINCT \?s \?nr WHERE \{[^{}]*\{[^{}]*\}[^{}]*\}( LIMIT \d+)?/.exec(queries().find((q) => q.includes("VALUES ?nr")) ?? "");
   expect(lookup?.[0]).toContain("ceo:heeftJuridischeStatus");
   expect(lookup?.[1]).toBeUndefined();
 });

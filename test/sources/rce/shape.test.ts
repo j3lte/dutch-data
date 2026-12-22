@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { addressLine, isSameAddress, statusOf, type AskedAddress, type RegisterAddress, type Status } from "../../../src/sources/rce/shape.ts";
+import { addressLine, matchAddress, statusOf, type AddressMatch, type AskedAddress, type RegisterAddress, type Status } from "../../../src/sources/rce/shape.ts";
 
 const RM = "https://data.cultureelerfgoed.nl/term/id/rn/2/b2d9a59a-fe1e-4552-9a05-3c2acddff864";
 const GEEN = "https://data.cultureelerfgoed.nl/term/id/rn/2/3e79bb7c-b459-4998-a9ed-78d91d069227";
@@ -30,14 +30,27 @@ describe("register addresses (huisnummer may hold letter and toevoeging)", () =>
   });
 
   const asked: AskedAddress = { huisnummer: "9", huisletter: "A", toevoeging: "", vbo: "0363010000614573" };
-  test.each([
-    ["same letter", a("9", { huisletter: "a" }), true],
-    ["letter inside the number", a("9 A"), true],
-    ["the whole number", a("9"), true],
-    ["another letter", a("9 B"), false],
-    ["another letter, same BAG object", a("9 B", { vbo: "0363010000614573" }), true],
-    ["another number", a("19"), false],
-  ])("%s", (_name, address, same) => {
-    expect(isSameAddress(address, asked)).toBe(same);
+  test.each<[string, RegisterAddress, AddressMatch]>([
+    ["same letter", a("9", { huisletter: "a" }), "exact"],
+    ["letter inside the number", a("9 A"), "exact"],
+    ["the letter written as toevoeging", a("9", { toevoeging: "A" }), "exact"],
+    ["the plain number, no BAG object in the register", a("9"), "plain"],
+    ["the plain number, another BAG object", a("9", { vbo: "0363010000000001" }), undefined],
+    ["the plain number, the same BAG object", a("9", { vbo: "0363010000614573" }), "exact"],
+    ["another letter", a("9 B"), undefined],
+    ["another letter, same BAG object", a("9 B", { vbo: "0363010000614573" }), "exact"],
+    ["another number", a("19"), undefined],
+    ["two numbers joined", a("9 + 9a"), "exact"],
+  ])("%s", (_name, address, match) => {
+    expect(matchAddress(address, asked)).toBe(match as AddressMatch);
+  });
+
+  test.each<[RegisterAddress, Partial<AskedAddress>]>([
+    [a("718 H"), { huisnummer: "718", toevoeging: "H" }],
+    [a("2 /1"), { huisnummer: "2", toevoeging: "1" }],
+    [a("2", { toevoeging: "01" }), { huisnummer: "2", toevoeging: "1" }],
+    [a("2", { huisletter: "A", toevoeging: "2" }), { huisnummer: "2", huisletter: "A", toevoeging: "2" }],
+  ])("other notations of one suffix: %p", (address, asked) => {
+    expect(matchAddress(address, { huisnummer: "", huisletter: "", toevoeging: "", vbo: "", ...asked })).toBe("exact");
   });
 });

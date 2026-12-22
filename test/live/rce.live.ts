@@ -1,6 +1,6 @@
 /**
  * Live smoke tests against the SPARQL endpoint of the Rijksdienst voor het Cultureel Erfgoed (keyless) and PDOK. Network.
- * `CACHE_DIR=$(mktemp -d) bun run test:live rce [case]`. About 15 register requests at 4/s.
+ * `CACHE_DIR=$(mktemp -d) bun run test:live rce [case]`. About 35 register requests at 4/s.
  */
 import { assert, callTool, rejects, type LiveCase } from "./index.ts";
 
@@ -60,6 +60,37 @@ export const cases: LiveCase[] = [
       assert(Number(r.totaal) > 50 && d.length === 5 && d.every((x, i) => x <= 200 && x >= (d[i - 1] ?? 0)), JSON.stringify(d));
       const c = await obj("rce_search", { architect: "Cuypers", limit: 2 });
       assert(Number(c.totaal) > 40 && rows(c.architecten).every((a) => /cuypers/i.test(String(a.naam))), JSON.stringify(c.architecten));
+    },
+  },
+  {
+    name: "monument: a protected building without a BAG address is no flat no; a complex number",
+    async run() {
+      const r = await obj("rce_monument", { adres: "Prinsengracht 263 Amsterdam" });
+      assert(r.rijksmonument === null && rows(r.kandidaten).some((k) => k.nummer === "4296"), JSON.stringify(r).slice(0, 400));
+      const c = await obj("rce_monument", { nummer: "530907" });
+      const complex = c.complex as Row;
+      assert(c.rijksmonument === null && rows(complex.onderdelen).length >= 3 && String(complex.pagina).endsWith("/complexen/530907"), JSON.stringify(c).slice(0, 400));
+    },
+  },
+  {
+    name: "search: an architect of one or several words",
+    async run() {
+      for (const architect of ["P.J.H. Cuypers", "PJH Cuypers", "Gerrit Rietveld", "Rietveld"]) {
+        const r = await obj("rce_search", { architect, limit: 1 });
+        assert(Number(r.totaal) > 5, `${architect}: ${String(r.totaal)}`);
+      }
+    },
+  },
+  {
+    name: "count: each function once, with an architect and with words; a woonplaats in two gemeenten",
+    async run() {
+      for (const input of [{ architect: "Berlage" }, { tekst: "kerk toren brug huis", bouwjaarVan: 1500 }]) {
+        const r = await obj("rce_count", { per: "functie", top: 400, ...input });
+        const names = rows(r.rows).map((x) => String(x.naam));
+        assert(Number(r.totaal) > 5 && names.length > 5 && new Set(names).size === names.length, `${String(r.totaal)}: ${names.join("; ")}`);
+      }
+      const laren = await obj("rce_count", { woonplaats: "Laren" });
+      assert(/Laren \d+, Lochem \d+/.test(JSON.stringify(laren.notities)), JSON.stringify(laren.notities));
     },
   },
 ];

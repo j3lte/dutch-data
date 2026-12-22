@@ -4,12 +4,12 @@
  */
 import { Effect } from "effect";
 import { inputError } from "../../core/errors.ts";
-import { boxAround, metres } from "../../lib/geo.ts";
+import { boxAround } from "../../lib/geo.ts";
 import { locate, type Loc } from "../shared/pdok.ts";
 import { ATTRIBUTION, NATIONAL_NOTE, PDOK_CALLER, select, totalOf, type RceError, type RceServices, type Row } from "./client.ts";
 import { hasFilter, resolveFilters, surnameOnly, type Applied, type FilterInput } from "./filters.ts";
 import { boxQuery, searchQuery, SHOWN_ARCHITECTS, shortQuery } from "./queries.ts";
-import { byMonument, listRow, pointOf, type ListRow } from "./shape.ts";
+import { byMonument, listRow, within, type ListRow } from "./shape.ts";
 import { monumentNumber } from "./sparql.ts";
 
 export interface SearchInput extends FilterInput {
@@ -91,18 +91,6 @@ const centre = Effect.fn("rce.centre")(function* (bij: string): Effect.fn.Return
   if (AREA_TYPES.has(at.type)) return yield* inputError(`"${bij}" is a ${at.type} (${at.naam}), not a point`, "For bij give an address, postcode + number or a coordinate; for a whole place use gemeente or woonplaats.");
   return at;
 });
-
-/** [number, whole metres] of the monuments within the radius, nearest first. */
-function within(rows: readonly Row[], at: Loc, radiusM: number): [string, number][] {
-  const out: [string, number][] = [];
-  for (const r of rows) {
-    const p = pointOf(r.a);
-    if (!r.nr || !p) continue;
-    const d = metres(at, p);
-    if (d <= radiusM) out.push([r.nr, d]);
-  }
-  return out.sort((a, b) => a[1] - b[1] || Number(a[0]) - Number(b[0])).map(([nr, d]) => [nr, Math.round(d)]);
-}
 
 const inCircle = Effect.fn("rce.inCircle")(function* (applied: Applied, at: Loc, radiusM: number): Effect.fn.Return<[string, number][], RceError, RceServices> {
   return within(yield* select(boxQuery(applied.filters, boxAround(at, radiusM)), { narrow: "Lower straalM or add a filter." }), at, radiusM);

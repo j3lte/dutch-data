@@ -55,6 +55,8 @@ export interface Filters {
   jaarVan?: number;
   jaarTot?: number;
   aard?: Aard;
+  /** Only monuments the register has no BAG address for. */
+  zonderAdres?: boolean;
 }
 
 function values(variable: string, terms: readonly string[]): string {
@@ -93,6 +95,7 @@ export function where(f: Filters): string {
   if (f.architect?.length) out.push(architectClause(f.architect));
   if (f.jaarVan !== undefined || f.jaarTot !== undefined) out.push(yearClause(f.jaarVan, f.jaarTot));
   out.push(...(f.words ?? []).map(textClause));
+  if (f.zonderAdres) out.push(`FILTER NOT EXISTS { ?s ${BAG} ?bag }`);
   return out.join(" ");
 }
 
@@ -193,6 +196,14 @@ function listFacts(subjects: string): string {
  */
 function byNumbers(numbers: readonly string[]): string {
   return `SELECT DISTINCT ?s ?nr WHERE { ${values("?nr", numbers.map(literal))} ?s ceo:rijksmonumentnummer ?nr ; ceo:heeftJuridischeStatus ?any }`;
+}
+
+/** The parts of the complex with this number, each with its status. */
+export function complexQuery(nummer: string): string {
+  return (
+    `${PREFIXES} SELECT DISTINCT ?nr ("onderdeel" AS ?k) ?a ?b ?c WHERE { ?cx ceo:complexnummer ${literal(nummer)} ; ceo:heeftRijksmonument ?s . ` +
+    "?s ceo:rijksmonumentnummer ?nr ; ceo:heeftJuridischeStatus ?c . OPTIONAL { ?cx ceo:heeftNaam/ceo:naam ?a } OPTIONAL { ?s ceo:heeftNaam/ceo:naam ?b } } LIMIT 3000"
+  );
 }
 
 export function detailQuery(nummer: string): string {

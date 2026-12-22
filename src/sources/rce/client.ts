@@ -35,6 +35,10 @@ export function pageUrl(nummer: string): string {
   return `https://monumentenregister.cultureelerfgoed.nl/monumenten/${nummer}`;
 }
 
+export function complexPageUrl(nummer: string): string {
+  return `https://monumentenregister.cultureelerfgoed.nl/complexen/${nummer}`;
+}
+
 interface Bindings {
   results?: { bindings?: Record<string, { value: string }>[] };
 }

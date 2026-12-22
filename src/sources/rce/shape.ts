@@ -1,7 +1,8 @@
 /** Query rows → monuments: the rows of one monument are grouped by kind of fact and deduplicated. */
-import { wktPoint } from "../../lib/geo.ts";
+import { metres, wktPoint } from "../../lib/geo.ts";
 import { round } from "../../lib/numbers.ts";
 import { pageUrl, type Row } from "./client.ts";
+import { cleanLabel } from "./functions.ts";
 import { STATUS } from "./queries.ts";
 
 export type Status = "rijksmonument" | "geen rijksmonument" | "voorbeschermd" | "onbekend";
@@ -36,31 +37,39 @@ export interface AskedAddress {
   vbo: string;
 }
 
-const NUMBER_AND_REST = /^\s*(\d+)[\s-]*(.*)$/;
-const LETTER_AND_REST = /^([a-z])(?![a-z0-9])[\s-]*(.*)$/i;
+const NUMBER_AND_REST = /^\s*(\d+)(.*)$/;
+const SEPARATORS = /[^A-Z0-9]/g;
+const LEADING_ZEROS = /(^|[A-Z])0+(?=\d)/g;
 const DIGITS = /^\d+$/;
 
-interface Parts {
-  nummer: string;
-  letter: string;
-  toevoeging: string;
+/** A letter and toevoeging as one comparable text: no separators, no leading zeros ("A-01" → "A1"). */
+function suffix(text: string): string {
+  return text.toUpperCase().replace(SEPARATORS, "").replace(LEADING_ZEROS, "$1");
 }
 
-/** The register's huisnummer can be "2 A" or "1 D 1"; its own letter and toevoeging fields win when present. */
-function partsOf(a: RegisterAddress): Parts {
-  const [, nummer = "", rest = ""] = NUMBER_AND_REST.exec(a.huisnummer ?? "") ?? [];
-  if (a.huisletter || a.toevoeging) return { nummer, letter: (a.huisletter ?? "").toUpperCase(), toevoeging: (a.toevoeging ?? "").toUpperCase() };
-  const [, letter = "", tail] = LETTER_AND_REST.exec(rest) ?? [];
-  return { nummer, letter: letter.toUpperCase(), toevoeging: (tail ?? rest).toUpperCase() };
+/**
+ * The numbers with their suffix in a register address. The huisnummer can be "2 A", "1 D 1", "2 /1" or "9 + 9a"; its
+ * own letter and toevoeging fields win when present.
+ */
+function partsOf(a: RegisterAddress): { nummer: string; suffix: string }[] {
+  const own = a.huisletter || a.toevoeging ? suffix(`${a.huisletter ?? ""}-${a.toevoeging ?? ""}`) : undefined;
+  return (a.huisnummer ?? "").split("+").flatMap((part) => {
+    const [, nummer, rest = ""] = NUMBER_AND_REST.exec(part) ?? [];
+    return nummer ? [{ nummer, suffix: own ?? suffix(rest) }] : [];
+  });
 }
 
-/** Whether a register address covers the asked one: the same BAG object, the same suffix, or the whole number. */
-export function isSameAddress(a: RegisterAddress, asked: AskedAddress): boolean {
-  if (asked.vbo && a.vbo === asked.vbo) return true;
-  const p = partsOf(a);
-  if (p.nummer !== asked.huisnummer) return false;
-  if (!p.letter && !p.toevoeging) return true;
-  return p.letter === asked.huisletter.toUpperCase() && p.toevoeging === asked.toevoeging.toUpperCase();
+/** `exact`: this address. `plain`: the number without the asked letter or toevoeging, which may include it. */
+export type AddressMatch = "exact" | "plain" | undefined;
+
+/** Whether a register address covers the asked one. A plain number that is another BAG object does not. */
+export function matchAddress(a: RegisterAddress, asked: AskedAddress): AddressMatch {
+  if (asked.vbo && a.vbo === asked.vbo) return "exact";
+  const wanted = suffix(`${asked.huisletter}-${asked.toevoeging}`);
+  const same = partsOf(a).filter((p) => p.nummer === asked.huisnummer);
+  if (same.some((p) => p.suffix === wanted)) return "exact";
+  const otherObject = !!a.vbo && !!asked.vbo;
+  return same.some((p) => !p.suffix) && !otherObject ? "plain" : undefined;
 }
 
 function houseNumber(a: RegisterAddress): string {
@@ -114,6 +123,11 @@ export function addressesOf(facts: Facts): RegisterAddress[] {
 
 const BY_NUMBER = new Intl.Collator("nl", { numeric: true });
 
+/** Function labels without their code suffixes, each once. */
+function functions(facts: Facts, k: string): string[] {
+  return [...new Set(texts(facts, k).map(cleanLabel))];
+}
+
 /** The one address of a list row, from the query's "street|number|postcode|place|letter|addition". */
 function fromKey(key: string): RegisterAddress {
   const [straat, huisnummer, postcode, woonplaats, huisletter, toevoeging] = key.split("|").map((v) => v || undefined);
@@ -133,6 +147,18 @@ export interface Point {
 export function pointOf(wkt: string | undefined): Point | undefined {
   const p = wktPoint(wkt);
   return p ? { lon: round(p[0], 6), lat: round(p[1], 6) } : undefined;
+}
+
+/** [number, whole metres] of the box query's monuments within the radius, nearest first. */
+export function within(rows: readonly Row[], at: Point, radiusM: number): [string, number][] {
+  const out: [string, number][] = [];
+  for (const r of rows) {
+    const p = pointOf(r.a);
+    if (!r.nr || !p) continue;
+    const d = metres(at, p);
+    if (d <= radiusM) out.push([r.nr, d]);
+  }
+  return out.sort((a, b) => a[1] - b[1] || Number(a[0]) - Number(b[0])).map(([nr, d]) => [nr, Math.round(d)]);
 }
 
 const HEADING = /^\s*(?:inleiding|omschrijving|waardering)\b[\s:.]*/i;
@@ -172,7 +198,7 @@ export function listRow(nummer: string, facts: Facts): ListRow {
     adres: (one?.a && addressLine(fromKey(one.a))) || null,
     meerAdressen: Math.max(0, Number(one?.b ?? 0) - 1),
     gemeente: texts(facts, "gemeente")[0] ?? null,
-    functie: texts(facts, "functie").join("; ") || null,
+    functie: functions(facts, "functie").join("; ") || null,
     lat: point?.lat ?? null,
     lon: point?.lon ?? null,
     pagina: pageUrl(nummer),
@@ -209,27 +235,30 @@ export interface Complex {
   onderdelen: { nummer: string; naam: string | null; status: Status; pagina: string }[];
 }
 
-function complexOf(facts: Facts, max: number): Complex | undefined {
-  const rows = facts.get("complex") ?? [];
-  const first = rows[0];
-  if (!first?.a) return undefined;
+/** The parts of a complex by number, at most `max`, from rows with a part's number, name and status. */
+export function partsList(rows: readonly { nummer: string; naam: string | undefined; status: string | undefined }[], max: number): { aantal: number; onderdelen: Complex["onderdelen"] } {
   const parts = new Map<string, { naam: string | null; status: string[] }>();
-  let naam: string | null = null;
   for (const r of rows) {
-    if (r.a !== first.a) continue;
-    naam ??= r.b ?? null;
-    if (!r.c) continue;
-    const part = parts.get(r.c) ?? { naam: r.d ?? null, status: [] };
-    if (r.e) part.status.push(r.e);
-    parts.set(r.c, part);
+    const part = parts.get(r.nummer) ?? { naam: r.naam ?? null, status: [] };
+    if (r.status) part.status.push(r.status);
+    parts.set(r.nummer, part);
   }
   const numbers = [...parts.keys()].sort(BY_NUMBER.compare);
   return {
-    nummer: first.a,
-    naam,
-    aantalAndere: numbers.length,
+    aantal: numbers.length,
     onderdelen: numbers.slice(0, max).map((n) => ({ nummer: n, naam: parts.get(n)?.naam ?? null, status: statusOf(parts.get(n)?.status ?? []), pagina: pageUrl(n) })),
   };
+}
+
+/** The complexes a monument is part of, with their other parts: a few monuments are in two. */
+function complexesOf(facts: Facts, max: number): Complex[] {
+  const rows = facts.get("complex") ?? [];
+  const numbers = [...new Set(rows.flatMap((r) => (r.a ? [r.a] : [])))].sort(BY_NUMBER.compare);
+  return numbers.map((nummer) => {
+    const own = rows.filter((r) => r.a === nummer);
+    const { aantal, onderdelen } = partsList(own.flatMap((r) => (r.c ? [{ nummer: r.c, naam: r.d, status: r.e }] : [])), max);
+    return { nummer, naam: own.find((r) => r.b)?.b ?? null, aantalAndere: aantal, onderdelen };
+  });
 }
 
 function present<T>(key: string, list: T[]): Record<string, T[]> {
@@ -261,7 +290,6 @@ export function detail(nummer: string, facts: Facts, o: DetailOptions) {
   const lines = addressLines(facts);
   const point = pointOf(texts(facts, "punt")[0]);
   const provincie = texts(facts, "provincie")[0];
-  const complex = complexOf(facts, o.maxOnderdelen);
   const aantalAdressen = Number(texts(facts, "aantalAdressen")[0] ?? lines.length);
   const ingeschreven = texts(facts, "ingeschreven").sort()[0];
   return {
@@ -274,13 +302,13 @@ export function detail(nummer: string, facts: Facts, o: DetailOptions) {
     ...(aantalAdressen > lines.length ? { aantalAdressen } : {}),
     gemeente: texts(facts, "gemeente")[0] ?? null,
     ...(provincie ? { provincie: provinceName(provincie) } : {}),
-    ...present("oorspronkelijkeFunctie", texts(facts, "functie")),
-    ...present("huidigeFunctie", texts(facts, "huidig")),
+    ...present("oorspronkelijkeFunctie", functions(facts, "functie")),
+    ...present("huidigeFunctie", functions(facts, "huidig")),
     ...present("stijl", texts(facts, "stijl")),
     ...present("periodes", periods(facts)),
     ...(ingeschreven ? { ingeschreven } : {}),
     ...description(facts, o.maxTekens),
-    ...(complex ? { complex } : {}),
+    ...present("complexen", complexesOf(facts, o.maxOnderdelen)),
     ...(point ?? {}),
     ...present("bagVerblijfsobjecten", [...new Set(addressesOf(facts).flatMap((a) => (a.vbo ? [a.vbo] : [])))].sort()),
     pagina: pageUrl(nummer),
