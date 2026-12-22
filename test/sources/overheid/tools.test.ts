@@ -589,14 +589,15 @@ describe("overheid_query", () => {
     expect(e).toBeInstanceOf(ToolInputError);
     expect((e as ToolInputError).hint).toContain("gemeentegebied, provinciegebied");
   });
-  test("OGC API: a field on no feature in a local filter gives 0 rows with a note", async () => {
-    const r = await call("overheid_query", { dataset: `${PUBLIC}/x/ogc/v1/collections/c`, type: "ogc-api", filter: ["nope>1"] }, (u) => {
+  test("OGC API: a local filter on a field on no feature is an input error with the fields", async () => {
+    const route: Route = (u) => {
       if (u.pathname.endsWith("/conformance")) return json({ conformsTo: [] });
       if (u.pathname.endsWith("/items")) return json({ features: [{ id: 1, properties: { a: 1 } }], links: [] });
       return undefined;
-    });
-    expect(r.rijen).toEqual([]);
-    expect((r.let as string[]).join(" ")).toContain("veld 'nope' staat op geen");
+    };
+    const e = await fails("overheid_query", { dataset: `${PUBLIC}/x/ogc/v1/collections/c`, type: "ogc-api", filter: ["nope>1"] }, route);
+    expect(e.message).toContain("unknown field 'nope'");
+    expect((e as ToolInputError).hint).toContain("id, a");
   });
   test("WFS: feature type from capabilities, FES filter, count via resultType=hits", async () => {
     const route: Route = (u) => {
