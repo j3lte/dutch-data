@@ -38,7 +38,7 @@ import type { Artikel, ArtikelStatus, Toestand } from "./toestand.ts";
 import type { BwbVersion } from "./types.ts";
 
 export const INDEX_FILE = "wetten-index.db";
-/** 2: stored laws hold their bijlage units; a file of 1 would keep answering without them. */
+/** 2: stored laws hold their bijlage units and validity dates; a file of 1 would keep answering without them. */
 export const WETTEN_INDEX_SCHEMA_VERSION = 2;
 /** `PRAGMA application_id` of the index file: "ddwi" (dutch-data wetten index). */
 export const WETTEN_APPLICATION_ID = 0x64647769;
@@ -89,6 +89,8 @@ export interface IndexQuery {
 export interface ArtikelHit {
   bwbId: string;
   titel: string;
+  /** `geldig_vanaf` of the stored version the hit is from. */
+  geldigVanaf: string;
   artikel: Artikel;
 }
 
@@ -136,8 +138,11 @@ export interface IndexDb {
   getArtikel(bwbId: string, xmlUrl: string, nr: string): Effect.Effect<StoredArtikel | undefined>;
   /** Artikelen of one stored law containing every word, in document order. */
   searchArtikelen(bwbId: string, xmlUrl: string, words: string): Effect.Effect<Artikel[]>;
-  /** Artikelen containing every word across the stored (downloaded) laws, best first. */
-  searchAllArtikelen(words: string, max: number): Effect.Effect<ArtikelHit[]>;
+  /**
+   * Artikelen containing every word across the stored (downloaded) laws, best first: per regeling only its newest
+   * stored version in force on `peildatum`.
+   */
+  searchAllArtikelen(words: string, max: number, peildatum: string): Effect.Effect<ArtikelHit[]>;
   evictLaws(maxMb: number): Effect.Effect<void>;
   /**
    * Closes the handle (checkpoints the WAL); the next call reopens. Not called by `cache clear`: the cache store removes
@@ -168,7 +173,7 @@ const BASE_SCHEMA = `
   CREATE INDEX IF NOT EXISTS versions_bwb ON versions(bwb_id, gen);
   CREATE INDEX IF NOT EXISTS versions_xml ON versions(xml_url);
   CREATE TABLE IF NOT EXISTS laws (xml_url TEXT PRIMARY KEY, bwb_id TEXT NOT NULL, titel TEXT NOT NULL,
-    citeertitel TEXT, bytes INTEGER NOT NULL, read_at INTEGER NOT NULL);
+    citeertitel TEXT, geldig_vanaf TEXT NOT NULL, geldig_tot TEXT, bytes INTEGER NOT NULL, read_at INTEGER NOT NULL);
   CREATE INDEX IF NOT EXISTS laws_read ON laws(read_at);
   CREATE TABLE IF NOT EXISTS artikelen (id INTEGER PRIMARY KEY, xml_url TEXT NOT NULL, seq INTEGER NOT NULL,
     nr TEXT NOT NULL, label TEXT NOT NULL, kop TEXT, pad TEXT NOT NULL, in_bijlage INTEGER NOT NULL,
@@ -774,11 +779,13 @@ function putLaw(db: SqliteDb, now: number, v: BwbVersion, t: Toestand): void {
       bytes += Buffer.byteLength(a.tekst) + Buffer.byteLength(leden);
       insert.run(...artikelParams(v.xmlUrl, seq, a, leden));
     });
-    db.prepare("INSERT OR REPLACE INTO laws (xml_url, bwb_id, titel, citeertitel, bytes, read_at) VALUES (?, ?, ?, ?, ?, ?)").run(
+    db.prepare("INSERT OR REPLACE INTO laws (xml_url, bwb_id, titel, citeertitel, geldig_vanaf, geldig_tot, bytes, read_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(
       v.xmlUrl,
       v.bwbId,
       v.titel,
       t.citeertitel ?? null,
+      v.geldigVanaf,
+      v.geldigTot,
       bytes,
       now,
     );
@@ -835,27 +842,37 @@ function searchArtikelen(db: SqliteDb, fts: boolean, bwbId: string, xmlUrl: stri
   return db.prepare(sql).all<ArtikelRow>(bwbId, xmlUrl, ...words.map(likeArg)).map(toArtikel);
 }
 
-type HitRow = ArtikelRow & { bwb_id: string; law_titel: string };
+type HitRow = ArtikelRow & { bwb_id: string; law_titel: string; geldig_vanaf: string };
 
 function toHit(r: HitRow): ArtikelHit {
-  return { bwbId: r.bwb_id, titel: r.law_titel, artikel: toArtikel(r) };
+  return { bwbId: r.bwb_id, titel: r.law_titel, geldigVanaf: r.geldig_vanaf, artikel: toArtikel(r) };
 }
 
-function searchAll(db: SqliteDb, fts: boolean, input: string, max: number): ArtikelHit[] {
+/**
+ * The stored versions that may answer for a date: in force by their stored dates, and no newer stored version of the
+ * regeling started by then (the stored end date of a version read while it was open-ended stays empty).
+ */
+const LAWS_ON = `SELECT l.xml_url FROM laws l WHERE l.geldig_vanaf <= ? AND (l.geldig_tot IS NULL OR l.geldig_tot >= ?)
+  AND NOT EXISTS (SELECT 1 FROM laws n WHERE n.bwb_id = l.bwb_id AND n.geldig_vanaf > l.geldig_vanaf AND n.geldig_vanaf <= ?)`;
+
+function searchAll(db: SqliteDb, fts: boolean, input: string, max: number, peildatum: string): ArtikelHit[] {
   const words = wordsOf(input);
   if (words.length === 0 || max < 1) return [];
-  const cols = `${A_COLS}, l.bwb_id, coalesce(l.citeertitel, l.titel) AS law_titel`;
+  const cols = `${A_COLS}, l.bwb_id, coalesce(l.citeertitel, l.titel) AS law_titel, l.geldig_vanaf`;
+  const on = [peildatum, peildatum, peildatum];
   if (fts) {
     // rank and cut inside FTS, then join only those: a common word hits tens of thousands of artikelen. The limit can
     // go first because every FTS row has its artikel (triggers) and its law (written and evicted in one transaction)
     const sql = `SELECT ${cols} FROM (SELECT rowid AS id, bm25(artikelen_fts, 2, 1) AS score FROM artikelen_fts
-      WHERE artikelen_fts MATCH ? ORDER BY score, rowid LIMIT ?) h JOIN artikelen a ON a.id = h.id JOIN laws l ON l.xml_url = a.xml_url
+      WHERE artikelen_fts MATCH ? AND rowid IN (SELECT id FROM artikelen WHERE xml_url IN (${LAWS_ON}))
+      ORDER BY score, rowid LIMIT ?) h JOIN artikelen a ON a.id = h.id JOIN laws l ON l.xml_url = a.xml_url
       ORDER BY h.score, h.id`;
-    return db.prepare(sql).all<HitRow>(ftsMatch(words), max).map(toHit);
+    return db.prepare(sql).all<HitRow>(ftsMatch(words), ...on, max).map(toHit);
   }
   const all = words.map(() => `${A_HAY} LIKE ? ESCAPE '\\'`).join(" AND ");
-  const sql = `SELECT ${cols} FROM artikelen a JOIN laws l ON l.xml_url = a.xml_url WHERE ${all} ORDER BY l.read_at DESC, a.seq LIMIT ?`;
-  return db.prepare(sql).all<HitRow>(...words.map(likeArg), max).map(toHit);
+  const sql = `SELECT ${cols} FROM artikelen a JOIN laws l ON l.xml_url = a.xml_url WHERE ${all} AND a.xml_url IN (${LAWS_ON})
+    ORDER BY l.read_at DESC, a.seq LIMIT ?`;
+  return db.prepare(sql).all<HitRow>(...words.map(likeArg), ...on, max).map(toHit);
 }
 
 function evict(db: SqliteDb, maxMb: number): void {
@@ -903,7 +920,7 @@ function make(st: St): IndexDb {
     getLaw: (bwbId, xmlUrl) => withDb<Toestand | undefined>(st, undefined, (db, now) => getLaw(db, now, bwbId, xmlUrl)),
     getArtikel: (bwbId, xmlUrl, nr) => withDb<StoredArtikel | undefined>(st, undefined, (db, now) => getArtikel(db, now, bwbId, xmlUrl, nr)),
     searchArtikelen: (bwbId, xmlUrl, words) => withDb<Artikel[]>(st, [], (db, _now, fts) => searchArtikelen(db, fts, bwbId, xmlUrl, words)),
-    searchAllArtikelen: (words, max) => withDb<ArtikelHit[]>(st, [], (db, _now, fts) => searchAll(db, fts, words, max)),
+    searchAllArtikelen: (words, max, peildatum) => withDb<ArtikelHit[]>(st, [], (db, _now, fts) => searchAll(db, fts, words, max, peildatum)),
     evictLaws: (maxMb) => withDb(st, undefined, (db) => evict(db, maxMb)),
     close: () => closeIndex(st),
   };

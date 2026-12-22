@@ -366,6 +366,23 @@ describe("wetten_search", () => {
     expect(out.after.let.join(" ")).toContain("eerder gelezen");
   });
 
+  test.each([
+    ["the index confirms the stored version: no date", "2026-12-11", [{ url: `https://wetten.overheid.nl/jci1.3:c:${AWB}&artikel=3:4` }]],
+    ["the index is older than the stored version: its date, in the link too", "2020-01-01", [{ versie: "2026-12-11", url: `https://wetten.overheid.nl/jci1.3:c:${AWB}&artikel=3:4&g=2026-12-11` }]],
+    ["the index knows a newer version: no hit from the old one", "2026-12-15", []],
+  ])("in_tekst, %s", async (_name, geldigVanaf, rows) => {
+    spawned = [];
+    const out = await runDriven(
+      Effect.gen(function* () {
+        yield* callE("wetten_text", { wet: AWB, artikel: "3:4" });
+        yield* seed([version(AWB, "Algemene wet bestuursrecht", { geldigVanaf })]);
+        return yield* callE("wetten_search", { query: "belangen" });
+      }),
+      { route: routes() },
+    );
+    expect((out.in_tekst ?? []).map((h: { url: string; versie?: string }) => ({ url: h.url, ...(h.versie ? { versie: h.versie } : {}) }))).toEqual(rows);
+  });
+
   test("CACHE_DISABLED: live only, said in the result, no child", async () => {
     const out = await call("wetten_search", { query: "Algemene wet bestuursrecht" }, { env: { CACHE_DISABLED: "true" } });
     expect(spawned).toEqual([]);

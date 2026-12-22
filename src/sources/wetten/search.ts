@@ -108,9 +108,23 @@ const afkortingFirst = Effect.fn("wetten.afkortingFirst")(function* (rows: BwbVe
   return hits.length > 0 ? uniqueRegelingen([...hits, ...rows]) : rows;
 });
 
+/**
+ * Hits from laws read before. A stored version the index knows to be superseded on the date is left out; one the index
+ * cannot confirm carries its own date (`versie`), in the link too.
+ */
 const contentHits = Effect.fn("wetten.contentHits")(function* (query: string, peildatum: string, today: string) {
-  const hits = yield* (yield* indexDb()).searchAllArtikelen(query, CONTENT_HITS);
-  return hits.map((h) => ({ bwb_id: h.bwbId, regeling: h.titel, artikel: h.artikel.nr, url: jciUrl(h.bwbId, h.artikel.nr, peildatum, today) }));
+  const db = yield* indexDb();
+  const hits = yield* db.searchAllArtikelen(query, CONTENT_HITS + DEDUPE_SLACK, peildatum);
+  const rows = yield* Effect.forEach(hits, (h) =>
+    Effect.map(db.byBwbId(h.bwbId, peildatum), (known) => {
+      if (known && known.geldigVanaf > h.geldigVanaf) return undefined;
+      const versie = known?.geldigVanaf === h.geldigVanaf ? undefined : h.geldigVanaf;
+      const url = jciUrl(h.bwbId, h.artikel.nr, versie ?? peildatum, today);
+      return { bwb_id: h.bwbId, regeling: h.titel, artikel: h.artikel.nr, ...(versie ? { versie } : {}), url };
+    }),
+  );
+  // an artikel of a bijlage can share its number, and so its link, with one in the body
+  return [...new Map(rows.flatMap((r) => (r ? [[r.url, r] as const] : []))).values()].slice(0, CONTENT_HITS);
 });
 
 export const searchLaws = Effect.fn("wetten.searchLaws")(function* (input: SearchInput): Effect.fn.Return<Record<string, unknown>, ToolFailure, ToolServices> {

@@ -334,7 +334,7 @@ describe("versions", () => {
           hits: yield* db.search({ query: "bestuursrecht", peildatum: "2026-12-18", max: 5 }),
           exact: yield* db.search({ query: "Algemene wet bestuursrecht", peildatum: "2026-12-18", max: 5 }),
           arts: yield* db.searchArtikelen(AWB.bwbId, AWB.xmlUrl, "belangen besluit"),
-          all: yield* db.searchAllArtikelen("motivering", 5),
+          all: yield* db.searchAllArtikelen("motivering", 5, "2026-12-18"),
         };
       }),
     );
@@ -604,7 +604,7 @@ describe("searchAllArtikelen ranking", () => {
       Effect.gen(function* () {
         const db = yield* indexDb();
         yield* seedRanked(db);
-        return yield* db.searchAllArtikelen("besluit", 3);
+        return yield* db.searchAllArtikelen("besluit", 3, "2026-12-18");
       }),
     );
     expect(hits.map((h) => `${h.bwbId} ${h.artikel.nr}`)).toEqual(["BWBR0000004 9", "BWBR0000001 1", "BWBR0000002 1"]);
@@ -628,12 +628,12 @@ describe("searchAllArtikelen ranking", () => {
         const db = yield* openIndexDb().pipe(Effect.provide(spy));
         yield* seedRanked(db);
         prepared.length = 0;
-        yield* db.searchAllArtikelen("besluit", 3);
+        yield* db.searchAllArtikelen("besluit", 3, "2026-12-18");
         const sql = prepared.find((q) => q.includes("artikelen_fts MATCH"));
         yield* db.close();
         if (!sql) throw new Error("no fts query prepared");
         const raw = yield* Effect.promise(() => openDb(join(world().cacheDir, INDEX_FILE)));
-        const rows = raw.prepare(`EXPLAIN QUERY PLAN ${sql}`).all<{ detail: string }>('"besluit"*', 3);
+        const rows = raw.prepare(`EXPLAIN QUERY PLAN ${sql}`).all<{ detail: string }>('"besluit"*', "2026-12-18", "2026-12-18", "2026-12-18", 3);
         raw.close();
         return rows.map((x) => x.detail);
       }),
@@ -658,7 +658,7 @@ describe("laws", () => {
           byId: yield* db.byBwbId(AWB.bwbId, "2026-12-18"),
           arts: yield* db.searchArtikelen(AWB.bwbId, AWB.xmlUrl, "belangen"),
           none: yield* db.searchArtikelen(AWB.bwbId, AWB.xmlUrl, "kinderopvang"),
-          all: yield* db.searchAllArtikelen("besluit", 5),
+          all: yield* db.searchAllArtikelen("besluit", 5, "2026-12-18"),
         };
       }),
     );
@@ -694,8 +694,8 @@ describe("laws", () => {
           a: yield* db.getLaw(a.bwbId, a.xmlUrl),
           b: yield* db.getLaw(b.bwbId, b.xmlUrl),
           c: yield* db.getLaw(c.bwbId, c.xmlUrl),
-          bravo: yield* db.searchAllArtikelen("bravo", 5),
-          alfa: yield* db.searchAllArtikelen("alfa", 5),
+          bravo: yield* db.searchAllArtikelen("bravo", 5, "2026-12-18"),
+          alfa: yield* db.searchAllArtikelen("alfa", 5, "2026-12-18"),
         };
       }),
       { clock: "test" },
@@ -726,7 +726,7 @@ describe("disabled", () => {
           renew: yield* db.renewLease("a"),
           law: yield* db.getLaw(AWB.bwbId, AWB.xmlUrl),
           arts: yield* db.searchArtikelen(AWB.bwbId, AWB.xmlUrl, "belangen"),
-          all: yield* db.searchAllArtikelen("besluit", 5),
+          all: yield* db.searchAllArtikelen("besluit", 5, "2026-12-18"),
           file: existsSync(join(world().cacheDir, INDEX_FILE)),
         };
       }),
@@ -747,5 +747,25 @@ describe("disabled", () => {
       { env: { CACHE_DIR: join(import.meta.dir, "index-db.test.ts", "sub") } },
     );
     expect(st.available).toBe(false);
+  });
+});
+
+describe("searchAllArtikelen and versions", () => {
+  test.each([true, false])("only the newest stored version in force on the date, fts %p", async (fts) => {
+    const r = await runTest(
+      Effect.gen(function* () {
+        const db = yield* openIndexDb({ fts });
+        const law = (geldigVanaf: string, geldigTot: string | null = null) => version("BWBR0000001", "Wet", { geldigVanaf, geldigTot });
+        yield* db.putLaw(law("2018-01-01", "2019-12-31"), { artikelen: [artikel("1", "besluit ooit")] });
+        // stored while it was open-ended, superseded since
+        yield* db.putLaw(law("2020-01-01"), { artikelen: [artikel("1", "besluit oud")] });
+        yield* db.putLaw(law("2025-01-01"), { artikelen: [artikel("1", "besluit nieuw")] });
+        const hits = (dag: string) => db.searchAllArtikelen("besluit", 5, dag).pipe(Effect.map((hs) => hs.map((h) => `${h.geldigVanaf} ${h.artikel.tekst}`)));
+        const out = { now: yield* hits("2026-12-18"), past: yield* hits("2021-01-01"), older: yield* hits("2019-01-01"), before: yield* hits("2000-01-01") };
+        yield* db.close();
+        return out;
+      }),
+    );
+    expect(r).toEqual({ now: ["2025-01-01 besluit nieuw"], past: ["2020-01-01 besluit oud"], older: ["2018-01-01 besluit ooit"], before: [] });
   });
 });

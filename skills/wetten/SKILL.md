@@ -71,7 +71,8 @@ Connect the server:
 
 ## Interpreting results
 
-- `in_tekst` (`wetten_search`) are artikelen of laws that were read before. `wetten_text`: `status` says whether the
+- `in_tekst` (`wetten_search`) are artikelen of laws that were read before; `versie` marks a hit whose stored version
+  could not be confirmed as the one in force on the peildatum (read it again with `wetten_text`). `wetten_text`: `status` says whether the
   artikel is in force on the peildatum; `gewijzigd_bij` names the amending law (null if unchanged since the original).
   Without an artikel: `artikelen_totaal`, `inhoud [{artikel, titel, pad}]` (bijlagen have `pad: bijlage`), `begin`.
   `zoekterm` searches bijlagen too.
