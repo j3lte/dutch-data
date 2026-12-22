@@ -13,7 +13,7 @@ const searchParameters = Schema.Struct({
   zoek: optStr('Words and/or "quoted phrases"; all must occur', { trim: true, min: 1 }),
   alleenTitel: optBool("Match zoek in the title only (needs zoek)"),
   blad: optOneOf("Publication; default all seven", BLAD_VALUES),
-  organisatie: optStr("Gemeente, provincie, waterschap or ministerie: 'Utrecht', 'Den Haag'", { trim: true, min: 1 }),
+  organisatie: optStr("Gemeente, provincie, waterschap or ministerie: 'Utrecht', 'Den Haag', 'provincie Utrecht'", { trim: true, min: 1 }),
   organisatietype: optOneOf("Separates gemeente Utrecht from provincie Utrecht", ORGANISATIETYPES),
   soort: optStr("Rubriek: omgevingsvergunning, evenementenvergunning, verkeersbesluit, verordening, …", { trim: true, min: 1 }),
   activiteit: optStr("Vergunning activity: bouwen, kappen, slopen, milieu, …", { trim: true, min: 1 }),

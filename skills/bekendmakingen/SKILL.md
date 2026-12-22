@@ -84,7 +84,7 @@ shares the rate limit of these tools).
 - **Exact organisation names:** the tool resolves `organisatie` ("Den Haag" → 's-Gravenhage, case-insensitive). An
   ambiguous or unknown name is an error that lists the candidates ("Bergen (NH)", "Bergen (L)"): pick one.
 - **Gemeente and provincie Utrecht (and similar pairs) share a name:** add `blad` gemeenteblad or provinciaalblad, or
-  `organisatietype`, otherwise both are counted (a note says so). `organisatie` in the result is the published name
+  `organisatietype`, or write "gemeente Utrecht" / "provincie Utrecht"; otherwise both are counted (a note says so). `organisatie` in the result is the published name
   when it differs from what you gave.
 - **Geo coverage is partial:** `bij` finds publications that have a point location within `straalM` plus those whose
   location text names the street and place. Publications that only mark an area (polygon) elsewhere on the street, or

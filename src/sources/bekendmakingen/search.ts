@@ -4,7 +4,7 @@ import type { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { SRU_MAX_START } from "../shared/koop-sru.ts";
-import { groupCounts, locateBij, resolveCreator, searchPage, verifyTerms, type Page, type Paging, type Rd } from "./client.ts";
+import { groupCounts, locateBij, prefixType, resolveCreator, searchPage, verifyTerms, type Page, type Paging, type Rd } from "./client.ts";
 import { isPersonRubriek, soortValue, type Filters, type Geo } from "./cql.ts";
 import { BRON, moreGroupsNote, NOTE_CAP, NOTE_ESTIMATE, NOTE_GEO, NOTE_ORG, NOTE_SOORT_OVERLAP, SHARED_NAMES, sharedNameNote } from "./notes.ts";
 
@@ -46,7 +46,8 @@ function filtersOf(i: SearchInput, soort: string | undefined, creator: string | 
     zoek: i.zoek,
     alleenTitel: i.alleenTitel,
     blad: i.blad,
-    organisatietype: i.organisatietype,
+    // the prefix is dropped from the name, so what it said is kept as the type
+    organisatietype: i.organisatietype ?? prefixType(i.organisatie ?? ""),
     creator,
     soort,
     activiteit: i.activiteit?.trim().toLowerCase(),

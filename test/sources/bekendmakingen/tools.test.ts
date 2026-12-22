@@ -226,6 +226,26 @@ describe("bekendmakingen_search", () => {
     expect((r.notities as string[]).includes(note)).toBe(warned);
   });
 
+  test.each([
+    ["gemeente Utrecht", "gemeente"],
+    ["Provincie Utrecht", "provincie"],
+  ])("%s: the prefix names the body", async (organisatie, type) => {
+    const seen: SruRequest[] = [];
+    const route = sru((r) => (r.query.includes("dt.creator all") ? facetXml("dt.creator", [["Utrecht", 900]]) : undefined), seen);
+    const out = await runDriven(viaRunner(searchTool, { organisatie }), { route, clock: "test" });
+    expect(seen.at(-1)?.query).toContain(`w.organisatietype=="${type}"`);
+    expect(seen.at(-1)?.query).toContain('dt.creator=="Utrecht"');
+    expect((JSON.parse(out.text) as Obj).notities).not.toContain(expect.stringContaining("both are counted"));
+  });
+
+  test("a given organisatietype wins over the prefix", async () => {
+    const seen: SruRequest[] = [];
+    const route = sru((r) => (r.query.includes("dt.creator all") ? facetXml("dt.creator", [["Utrecht", 900]]) : undefined), seen);
+    await runDriven(viaRunner(searchTool, { organisatie: "gemeente Utrecht", organisatietype: "provincie" }), { route, clock: "test" });
+    expect(seen.at(-1)?.query).toContain('w.organisatietype=="provincie"');
+    expect(seen.at(-1)?.query).not.toContain('w.organisatietype=="gemeente"');
+  });
+
   test("a resolved organisatie name that differs from the input is returned", async () => {
     const route = sru((r) => (r.query.includes("dt.creator all") ? facetXml("dt.creator", [["'s-Gravenhage", 9]]) : undefined));
     const out = await runDriven(viaRunner(searchTool, { organisatie: "Den Haag" }), { route, clock: "test" });
