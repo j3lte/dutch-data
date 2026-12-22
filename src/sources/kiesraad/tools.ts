@@ -81,10 +81,11 @@ export const municipalitiesTool = defineTool({
   name: "kiesraad_municipalities",
   title: "Election result per gemeente",
   description:
-    "Compare all gemeenten in one election: with partij its share per gemeente, highest or lowest first; without, biggest list and turnout. Rows carry GM codes (dutch_data_map).",
+    "Compare all gemeenten in one election: with partij its share per gemeente, highest or lowest first; without, biggest list and turnout, with a count of gemeenten per biggest list (within provincie if given). grootste keeps the gemeenten where that party is the biggest. Rows carry GM codes (dutch_data_map).",
   parameters: Schema.Struct({
     verkiezing: optStr(VERKIEZING),
     partij: optStr("Party, e.g. VVD."),
+    grootste: optStr("Only the gemeenten where this party is the biggest list."),
     provincie: optStr(PROVINCIE),
     volgorde: oneOfDefault(VOLGORDE, ["hoog", "laag"], "hoog"),
     top: intDefault("Gemeenten to return.", 20, { min: 1, max: 400 }),

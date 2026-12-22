@@ -37,6 +37,8 @@ Connect the server:
 - What an election gave, nationally or in a gemeente, provincie, waterschap or openbaar lichaam → `kiesraad_results`
 - A party or all big lists over the years → `kiesraad_trend`
 - Which gemeenten voted most or least for a party, turnout per gemeente → `kiesraad_municipalities`
+- Where a party was the biggest, and in how many gemeenten → `kiesraad_municipalities` with `grootste`; without
+  `partij` the answer counts gemeenten per biggest list (`grootsteLijsten`)
 - Where in a gemeente people voted what → `kiesraad_polling_stations`
 - Which elections there were (dates, turnout history, herindeling, station files) → `kiesraad_elections`. Not needed
   before the other tools: they take `"TK2025"` or `"waterschap 2023"`.
@@ -50,7 +52,7 @@ Connect the server:
 | Which elections | `kiesraad_elections` | `soort`, `van`, `tot`, `herindeling`, `max` |
 | One result, candidates | `kiesraad_results` | `verkiezing`, `gemeente`, `provincie`, `waterschap`, `openbaarLichaam`, `kandidaten`, `max` |
 | Over the years | `kiesraad_trend` | `soort`, `gemeente`, `provincie`, `openbaarLichaam`, `partijen`, `van`, `tot` |
-| All gemeenten | `kiesraad_municipalities` | `verkiezing`, `partij`, `provincie`, `volgorde`, `top` |
+| All gemeenten | `kiesraad_municipalities` | `verkiezing`, `partij`, `grootste`, `provincie`, `volgorde`, `top` |
 | Polling stations | `kiesraad_polling_stations` | `gemeente`, `verkiezing`, `partij`, `zoek`, `minStemmen`, `volgorde`, `top` |
 
 ## Workflow

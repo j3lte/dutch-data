@@ -13,6 +13,7 @@ import { addNumbered, CREDIT, listNotes, turnoutNote, twiceNotes } from "./shape
 export interface MunicipalitiesInput {
   verkiezing?: string | undefined;
   partij?: string | undefined;
+  grootste?: string | undefined;
   provincie?: string | undefined;
   volgorde: "hoog" | "laag";
   top: number;
@@ -40,10 +41,41 @@ export interface MunicipalitiesOutput extends Head {
   lijsten?: string[];
   aantalGemeenten: number;
   zonderLijst?: number;
+  /** In how many gemeenten each list is the biggest, most first; over all gemeenten, not the rows shown. */
+  grootsteLijsten?: ListCount[];
   gemeenten: (PartyRow | WinnerRow)[];
   toelichting?: string[];
   url: string;
   bron: string;
+}
+
+interface ListCount {
+  lijst: string;
+  gemeenten: number;
+}
+
+/** Lists named in the count: gemeenteraad elections have hundreds of local ones. */
+const MAX_COUNTED = 10;
+
+function countBiggest(rows: readonly WinnerRow[]): { counted: ListCount[]; notes: string[] } {
+  const by = new Map<string, number>();
+  for (const { grootste } of rows) if (grootste !== null) by.set(grootste, (by.get(grootste) ?? 0) + 1);
+  const all = [...by].map(([lijst, gemeenten]) => ({ lijst, gemeenten })).sort((a, b) => b.gemeenten - a.gemeenten);
+  const rest = all.length - MAX_COUNTED;
+  return { counted: all.slice(0, MAX_COUNTED), notes: rest > 0 ? [`grootsteLijsten: ${rest} more lists are the biggest somewhere; grootste finds one.`] : [] };
+}
+
+/** The gemeenten whose biggest list is one of `party`'s, and the count over all of them. */
+function whereBiggest(rows: readonly WinnerRow[], party: string | undefined, r: Resolved) {
+  const { counted, notes } = countBiggest(rows);
+  if (party === undefined) return { rows: [...rows], counted, notes };
+  const all = [...new Set(rows.flatMap((w) => w.grootste ?? []))];
+  const names = new Set(matchLists(party, all, Number(r.election.datum.slice(0, 4))));
+  const kept = rows.filter((w) => w.grootste !== null && names.has(w.grootste));
+  const own = countBiggest(kept).counted;
+  // the party asked for is in the count, also when it falls outside the first ones
+  const extra = own.filter((c) => !counted.some((x) => x.lijst === c.lijst));
+  return { rows: kept, counted: [...counted, ...extra], notes: [...notes, `${kept.length} gemeenten where "${party}" is the biggest list.`] };
 }
 
 /** Nulls last, whichever way the rows are sorted. */
@@ -119,7 +151,7 @@ interface Scope {
 const scope = Effect.fn("kiesraad.scope")(function* (r: Resolved, input: MunicipalitiesInput): KiesraadFn<Scope> {
   const csv = yield* fetchCsv(r.election);
   if (input.provincie !== undefined) return yield* inProvince(r, input.provincie, csv);
-  // a party ranking needs the export only
+  // a party ranking needs the export only, also one over the gemeenten where a list is the biggest
   return { csv, chart: input.partij === undefined ? yield* chartOf(r) : undefined };
 });
 
@@ -163,14 +195,17 @@ function twiceIn(csv: readonly CsvGemeente[]): string[] {
 const partyRanking = Effect.fn("kiesraad.partyRanking")(function* (r: Resolved, s: Scope, input: MunicipalitiesInput) {
   const party = input.partij as string;
   if (s.csv.length === 0) return yield* inputError(`no votes per gemeente for ${r.election.code}`, "Leave partij out for the biggest answer and turnout, or use kiesraad_results per gemeente.");
-  const found = partyRows(s.csv, party, Number(r.election.datum.slice(0, 4)));
-  if (found.rows.length === 0) return yield* inputError(`no list "${party}" in ${r.election.code}`, ran(party, found.all));
+  const biggest = input.grootste === undefined ? undefined : whereBiggest(winnerRows(s.csv, []), input.grootste, r);
+  const codes = new Set(biggest?.rows.map((w) => w.code));
+  const found = partyRows(biggest ? s.csv.filter((g) => codes.has(g.code)) : s.csv, party, Number(r.election.datum.slice(0, 4)));
+  if (found.rows.length === 0 && biggest?.rows.length !== 0) return yield* inputError(`no list "${party}" in ${r.election.code}`, ran(party, found.all));
   const names = [...new Set(found.rows.map((row) => row.lijst))];
   const rows = ranked(found.rows, (row) => row.procent, input.volgorde);
   const postal = postalNote(yield* fetchPostal(r.election), found.names);
   const shape = { national: false, asked: true };
   const notes = ["procent: share of the gemeente's votes. A gemeente without the list is not ranked.", ...found.numbered, ...twiceIn(s.csv), ...postal, ...listNotes(r.election, names, shape)];
-  return output(r, s, input, rows, { lijsten: names, zonderLijst: found.without }, notes);
+  const extra = { lijsten: names, zonderLijst: found.without, ...(biggest ? { grootsteLijsten: biggest.counted } : {}) };
+  return output(r, s, input, rows, extra, [...notes, ...(biggest?.notes ?? [])]);
 });
 
 export const municipalities = Effect.fn("kiesraad.municipalities")(function* (input: MunicipalitiesInput): KiesraadFn<MunicipalitiesOutput> {
@@ -182,5 +217,14 @@ export const municipalities = Effect.fn("kiesraad.municipalities")(function* (in
   const rows = s.csv.length > 0 ? winnerRows(s.csv, chart) : yield* chartOnly(r, chart);
   if (rows.length === 0) return yield* inputError(`no overview per gemeente for ${r.election.code}`, "Use kiesraad_results with gemeente.");
   const postal = s.csv.length > 0 ? postalNote(yield* fetchPostal(r.election), new Set()) : [];
-  return output(r, s, input, ranked(rows, (row) => row.opkomstPct, input.volgorde), {}, ["Sorted on turnout (whole %, as published; null where the election has none).", ...turnoutNote(rows.slice(0, input.top).map((w) => (w as WinnerRow).opkomstPct)), ...twiceIn(s.csv), ...postal]);
+  const biggest = whereBiggest(rows, input.grootste, r);
+  const sorted = ranked(biggest.rows, (row) => row.opkomstPct, input.volgorde);
+  const notes = [
+    "Sorted on turnout (whole %, as published; null where the election has none).",
+    ...biggest.notes,
+    ...turnoutNote(sorted.slice(0, input.top).map((w) => w.opkomstPct)),
+    ...twiceIn(s.csv),
+    ...postal,
+  ];
+  return output(r, s, input, sorted, { grootsteLijsten: biggest.counted }, notes);
 });
