@@ -57,7 +57,7 @@ const waterSeriesTool = defineTool({
   title: "Rijkswaterstaat water series and forecasts",
   description:
     "Measured, forecast (verwachting) or tide (astronomisch) values of one location over a period, at most 93 days; long " +
-    "periods come as hourly or daily min/gem/max. samenvatting/boven/onder: stats and threshold exceedance over up to 366 " +
+    "periods come as hourly or daily min/gem/max (a direction: vector mean only). samenvatting/boven/onder: stats and threshold exceedance over up to 366 " +
     "days. Default: last 24 h measured, next 48 h otherwise. Latest only: rws_water_now.",
   parameters: Schema.Struct({
     locatie: str("Location name or code, e.g. 'Vlissingen'; a name matching several locations returns their codes.", { trim: true, min: 2 }),

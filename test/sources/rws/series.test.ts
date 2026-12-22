@@ -101,3 +101,15 @@ describe("shapeSeries", () => {
     expect(b.punten[0]).toMatchObject({ min: 1, max: 1, n: 3 });
   });
 });
+
+describe("shapeSeries: a direction", () => {
+  test("buckets carry the vector mean and no min or max: 350° and 10° give 0°, not 180°", () => {
+    const s = shapeSeries(every10min("2026-12-01T00:00:00Z", 1_000, (i) => (i % 2 ? 10 : 350)), true);
+    expect(s.resolutie).toBe("uur");
+    expect(s.punten[0]).toEqual({ tijd: "2026-12-01T01:00:00+01:00", gem: 0, n: 6 });
+  });
+  test("opposite directions have no mean", () => {
+    const s = shapeSeries(every10min("2026-12-01T00:00:00Z", 1_000, (i) => (i % 2 ? 90 : 270)), true);
+    expect(s.punten[0]).toMatchObject({ gem: null });
+  });
+});

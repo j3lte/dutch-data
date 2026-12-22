@@ -465,3 +465,29 @@ describe("url: where the data comes from (one field per result)", () => {
     expect((await call("rws_accidents", { gemeente: "Utrecht", limit: 5 }, bron(() => 7, []))).url).toBe(ACCIDENTS);
   });
 });
+
+describe("rws_water_series: wind direction", () => {
+  const catalog = CATALOG as { LocatieLijst: { Locatie_MessageID: number; Code: string }[]; AquoMetadataLijst: object[]; AquoMetadataLocatieLijst: object[] };
+  const at = catalog.LocatieLijst.find((l) => l.Code === "hoekvanholland")?.Locatie_MessageID;
+  const windy = {
+    ...catalog,
+    AquoMetadataLijst: [...catalog.AquoMetadataLijst, { AquoMetadata_MessageID: 9999, Compartiment: { Code: "LT" }, Grootheid: { Code: "WINDRTG" } }],
+    AquoMetadataLocatieLijst: [...catalog.AquoMetadataLocatieLijst, { AquoMetaData_MessageID: 9999, Locatie_MessageID: at }],
+  };
+  const answer = {
+    Succesvol: true,
+    WaarnemingenLijst: [
+      {
+        AquoMetadata: { ProcesType: "meting", Eenheid: { Code: "graad" }, Grootheid: { Code: "WINDRTG" } },
+        MetingenLijst: ["00:00", "00:10"].map((t, i) => ({ Tijdstip: `2026-12-01T${t}:00.000+01:00`, Meetwaarde: { Waarde_Numeriek: i ? 10 : 350 } })),
+      },
+    ],
+  };
+  const route: Route = (u) => (u.pathname.endsWith("/OphalenCatalogus") ? json(windy) : json(answer));
+
+  test("the summary says it is a vector mean", async () => {
+    const r = await call("rws_water_series", { locatie: "hoekvanholland", grootheid: "WINDRTG", compartiment: "LT", van: "2026-12-01", tot: "2026-12-01", samenvatting: true }, route);
+    expect(r.series).toMatchObject([{ samenvatting: { gem: 0, n: 2 } }]);
+    expect(String(r.let)).toContain("vector mean");
+  });
+});

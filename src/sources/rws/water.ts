@@ -9,7 +9,7 @@ import { resolveLocation, type RwsLocation, type Wanted } from "./catalog.ts";
 import { catalog, ddapiQuery } from "./ddapi.ts";
 import { compactSeries, type CompactSeries, type Distinguishing, hasData, type PlainSeries, plainSeries, tellApart } from "./compact.ts";
 import { ddapiFailure, latestRows } from "./observations.ts";
-import { ddapiTime, type Quarter, quarterChunks, seriesBounds, shapeSeries, type Soort } from "./series.ts";
+import { ddapiTime, DIRECTION_NOTE, isDirection, type Quarter, quarterChunks, seriesBounds, shapeSeries, type Soort } from "./series.ts";
 import { addChunk, coverageNotes, finishSummary, MAX_SUMMARY_DAYS, newSummary, type Thresholds } from "./summary.ts";
 
 /** The DD-API water data, as the Rijkswaterstaat open data portal describes it (checked 2026-12-20). */
@@ -56,11 +56,11 @@ export const waterNow = Effect.fn("rws.waterNow")(function* (i: { locaties: read
   return { bron: "Rijkswaterstaat WaterWebservices (DD-API)", url: WATER_URL, waarnemingen: rows, ...missingNote(locs, rows) };
 });
 
-function oneSeries(w: PlainSeries & Distinguishing): object {
+function oneSeries(w: PlainSeries & Distinguishing, direction: boolean): object {
   const iso = amsterdamFormatter();
   const punten = w.points.map((p) => ({ tijd: iso(p.ms), waarde: p.v }));
   const { parameter, eenheid, meetapparaat } = w;
-  return { procestype: w.procestype, hoedanigheid: w.hoedanigheid, ...(parameter ? { parameter } : {}), ...(eenheid ? { eenheid } : {}), ...(meetapparaat ? { meetapparaat } : {}), ...shapeSeries(punten) };
+  return { procestype: w.procestype, hoedanigheid: w.hoedanigheid, ...(parameter ? { parameter } : {}), ...(eenheid ? { eenheid } : {}), ...(meetapparaat ? { meetapparaat } : {}), ...shapeSeries(punten, direction) };
 }
 
 interface SeriesInput {
@@ -146,6 +146,10 @@ function thresholds(i: SeriesInput): Thresholds {
   return t;
 }
 
+function directionNotes(grootheid: string): string[] {
+  return isDirection(grootheid) ? [DIRECTION_NOTE] : [];
+}
+
 function emptyNote(empty: readonly [number, number][]): string[] {
   return empty.length > 0 ? [`No data from ${empty.map(([a, b]) => `${amsterdamIso(a)} to ${amsterdamIso(b)}`).join(", ")}.`] : [];
 }
@@ -168,7 +172,7 @@ const waterSummary = Effect.fn("rws.waterSummary")(function* (i: SeriesInput, lo
   const { b, notes } = yield* fromPure(() => clampToNow(i.soort, a, end, nowMs));
   const quarters = quarterChunks(a, b);
   const chunks = yield* quarterSeriesAll(loc.code, want, i.soort, quarters, nowMs);
-  const state = newSummary(thresholds(i));
+  const state = newSummary(thresholds(i), isDirection(i.grootheid));
   const empty: [number, number][] = [];
   let eenheid = "";
   chunks.forEach((c, n) => {
@@ -183,7 +187,7 @@ const waterSummary = Effect.fn("rws.waterSummary")(function* (i: SeriesInput, lo
   });
   if (state.series.size === 0) return yield* noObservations("No data for this location, grootheid and period");
   const series = finishSummary(state, b);
-  const lets = [...notes, ...emptyNote(empty), ...coverageNotes(series, a, b)];
+  const lets = [...notes, ...directionNotes(i.grootheid), ...emptyNote(empty), ...coverageNotes(series, a, b)];
   return { locatie: loc.code, naam: loc.naam, grootheid: i.grootheid, eenheid, van: ddapiTime(a), tot: ddapiTime(b), series, ...(lets.length > 0 ? { let: lets } : {}), url: WATER_URL };
 });
 
@@ -223,6 +227,6 @@ export const waterSeries = Effect.fn("rws.waterSeries")(function* (i: SeriesInpu
   const found = chunks.filter((c) => c.fail === undefined);
   const first = found[0];
   if (!first) return yield* noObservations(chunks[0]?.fail ?? "the DD-API found no data");
-  const lets = emptyNote(empty);
-  return { locatie: loc.code, naam: loc.naam, grootheid: i.grootheid, eenheid: first.eenheid, van: ddapiTime(a), tot: ddapiTime(b), series: tellApart(plainSeries(found, a, b), (w) => `${w.procestype}|${w.hoedanigheid}`, (w) => w.extra).map(oneSeries), ...(lets.length > 0 ? { let: lets } : {}), url: WATER_URL };
+  const lets = [...directionNotes(i.grootheid), ...emptyNote(empty)];
+  return { locatie: loc.code, naam: loc.naam, grootheid: i.grootheid, eenheid: first.eenheid, van: ddapiTime(a), tot: ddapiTime(b), series: tellApart(plainSeries(found, a, b), (w) => `${w.procestype}|${w.hoedanigheid}`, (w) => w.extra).map((w) => oneSeries(w, isDirection(i.grootheid))), ...(lets.length > 0 ? { let: lets } : {}), url: WATER_URL };
 });

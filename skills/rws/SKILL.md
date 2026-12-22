@@ -75,6 +75,8 @@ Connect the server:
   `stapMinuten`, `eersteTijd`/`laatsteTijd`, `samenvatting` `{min, minTijd, max, maxTijd, gem, p10, p50, p90, n,
   ontbrekend, twijfelachtig, nietNormaal}` and per threshold `{drempel, aantalMetingen, uren, dagenMetOverschrijding,
   eerste, laatste}`.
+  - A direction (`WINDRTG`, `WR1`, `Th0`, `Th3`, `STROOMRTG`, degrees): `gem` is the vector mean (350° and 10° give
+    0°), and there is no min, max or percentile, in the summary and in hourly or daily buckets alike.
   - Computed from the raw values, sorted and de-duplicated (the DD-API can repeat or reorder a series across
     entries), not from bucket means. `stapMinuten` is the most common interval (10 for nearly everything, 1440 for
     an Etmaalgemiddelde series). Each value counts until the next one, at most one step: that weights `gem` and
