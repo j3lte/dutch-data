@@ -112,11 +112,42 @@ function decidedAs(rows: readonly Zaak[], wanted: string | undefined): Zaak[] {
   return rows.filter((z) => finalBesluit([...(z.Besluit ?? [])].reverse())?.Soort === `Stemmen - ${wanted}`);
 }
 
-/** What the outcome filter did not check: rows dropped, or a totaal that still counts "ever". */
-function outcomeNote(wanted: string | undefined, dropped: number, cut: boolean): string | undefined {
-  if (!wanted || (!dropped && !cut)) return undefined;
+/** tk_motions requests in all to fill a page that the outcome filter thinned. */
+const MAX_OUTCOME_PAGES = 3;
+
+interface Decided {
+  rows: Zaak[];
+  /** Zaken read from the server, dropped ones included. */
+  seen: number;
+  totaal: number;
+}
+
+/** `first` page narrowed to the deciding outcome, filled up from the next pages while rows are short. */
+const decidedPage = Effect.fn("tk.decidedPage")(function* (
+  first: ListResult<Zaak>,
+  o: { outcome?: string | undefined; top: number },
+  next: (skip: number) => Tk<ListResult<Zaak>>,
+): TkFn<Decided> {
+  const totaal = first.count ?? first.rows.length;
+  const rows = decidedAs(first.rows, o.outcome);
+  let seen = first.rows.length;
+  for (let page = 1; page < MAX_OUTCOME_PAGES && rows.length < o.top && seen < totaal; page++) {
+    const more = yield* next(seen);
+    if (!more.rows.length) break;
+    seen += more.rows.length;
+    rows.push(...decidedAs(more.rows, o.outcome));
+  }
+  return { rows, seen, totaal };
+});
+
+/** What the outcome filter did not check: rows dropped or never read, a totaal that still counts "ever". */
+function outcomeNote(wanted: string | undefined, d: Decided, top: number): string | undefined {
+  if (!wanted) return undefined;
   if (wanted === "uitstellen") return "uitstellen = ooit uitgesteld; een latere stemming kan beslist hebben";
-  return `totaal telt ooit "${wanted}" gestemd${dropped ? `; ${dropped} weggelaten omdat een andere stemming besliste` : ""}`;
+  const dropped = d.seen - d.rows.length;
+  if (!dropped && d.totaal <= d.rows.length) return undefined;
+  const unseen = d.rows.length < top && d.seen < d.totaal ? `; ${d.seen} van ${d.totaal} bekeken, verhoog top of vernauw de periode` : "";
+  return `totaal telt ooit "${wanted}" gestemd${dropped ? `; ${dropped} weggelaten omdat een andere stemming besliste` : ""}${unseen}`;
 }
 
 const motions = defineTool({
@@ -136,16 +167,18 @@ const motions = defineTool({
   readOnly: true,
   handler: Effect.fn("tk.tk_motions")(function* (o) {
     const ids = o.member ? yield* personIds(o.member) : undefined;
-    const load = (party: string | undefined) => motionZaken(o, party, ids);
-    const first = yield* load(o.party);
+    const load = (party: string | undefined, skip?: number) => motionZaken(o, party, ids, skip);
+    const noteFor = (party: string) => periodNote([party], [], o);
+    // the note needs its own requests: they run beside the moties
+    const [first, early] = yield* Effect.all([load(o.party), o.party ? noteFor(o.party) : Effect.succeed(undefined)], { concurrency: 2 });
     const { value, party } = o.party
-      ? yield* orResolved(first, { space: "actor", party: o.party, empty: (r) => r.rows.length === 0, rerun: load })
+      ? yield* orResolved(first, { space: "actor", party: o.party, empty: (r) => r.rows.length === 0, rerun: (name) => load(name) })
       : { value: first, party: undefined };
-    const fractie = party ? yield* periodNote([party], [], o) : undefined;
-    const rows = decidedAs(value.rows, o.outcome);
-    const totaal = value.count ?? value.rows.length;
-    const let_op = joinNotes(outcomeNote(o.outcome, value.rows.length - rows.length, totaal > value.rows.length), fractie);
-    return { totaal, getoond: rows.length, let_op, items: motionRows(rows.map((z) => zaakSummary(z))) };
+    const fractie = party === o.party ? early : party && (yield* noteFor(party));
+    const decided = yield* decidedPage(value, o, (skip) => load(party, skip));
+    const items = decided.rows.slice(0, o.top);
+    const let_op = joinNotes(outcomeNote(o.outcome, decided, o.top), fractie);
+    return { totaal: decided.totaal, getoond: items.length, let_op, items: motionRows(items.map((z) => zaakSummary(z))) };
   }),
 });
 
@@ -160,7 +193,7 @@ interface MotionQuery {
 }
 
 /** The zaken of one kind for a first indiener's fractie name (or any), with their votes. */
-function motionZaken(o: MotionQuery, party: string | undefined, ids: readonly string[] | undefined): Tk<ListResult<Zaak>> {
+function motionZaken(o: MotionQuery, party: string | undefined, ids: readonly string[] | undefined, skip?: number): Tk<ListResult<Zaak>> {
   return list<Zaak>(
     "Zaak",
     {
@@ -175,6 +208,7 @@ function motionZaken(o: MotionQuery, party: string | undefined, ids: readonly st
       ),
       $orderby: "Datum desc,Nummer desc",
       $count: "true",
+      $skip: skip ? String(skip) : undefined,
       $select: "Id,Nummer,Soort,Onderwerp,Datum",
       $expand: `${X_ZAAK_BASE},${xStemmen()}`,
     },
