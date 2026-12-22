@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { MIN_ROWS, registerReader, type Register } from "../../../src/sources/cbg/file.ts";
-import { FIXTURE, HEADER, ROWS } from "./helpers.ts";
+import { BODY, FIXTURE, HEADER, ROWS } from "./helpers.ts";
 
 const META = { etag: '"x"', bestandVan: "2026-12-09" };
 
@@ -95,4 +95,30 @@ describe("a body that is not the register is refused", () => {
     expect(MIN_ROWS).toBeGreaterThanOrEqual(15_000);
     expect(() => read(FIXTURE, { minRows: MIN_ROWS })).toThrow(/rows/);
   });
+});
+
+describe("a malformed line", () => {
+  const bad = "999|half a row\n";
+
+  test("is skipped and counted while the share is small", () => {
+    const reg = read(`${BODY}${bad}${bad}`);
+    expect(reg.overgeslagen).toBe(2);
+    expect(reg.nummer).toHaveLength(MIN_ROWS + ROWS);
+    expect(read(BODY).overgeslagen).toBe(0);
+  });
+
+  test("more than 0.5 % of them refuse the file", () => {
+    const limit = Math.floor((MIN_ROWS + ROWS) * 0.005);
+    expect(read(`${BODY}${bad.repeat(limit)}`).overgeslagen).toBe(limit);
+    expect(() => read(`${BODY}${bad.repeat(limit + 2)}`)).toThrow(/fields/);
+  });
+
+  test("a changed header or a cut-off file is still refused", () => {
+    expect(() => read(BODY.replace("HULPSTOFFEN|", "HULPSTOF|"))).toThrow(/no column/);
+    expect(() => read(BODY.slice(0, -30))).toThrow(/cut off/);
+  });
+});
+
+test("one big chunk reads the same as many", () => {
+  expect(read(BODY, { chunk: 1000 })).toEqual(read(BODY));
 });

@@ -7,6 +7,7 @@ import { StaleNotes, type StaleNote } from "../../../src/core/cache/stale.ts";
 import { AppConfig } from "../../../src/core/config.ts";
 import { UpstreamSettings } from "../../../src/core/http/settings.ts";
 import { source } from "../../../src/sources/cbg/index.ts";
+import { register } from "../../../src/sources/cbg/register.ts";
 import { tools } from "../../../src/sources/cbg/tools.ts";
 import { drive, runTest, testSession, world, type TestServices } from "../../support/effect.ts";
 import { BODY, call, callE, file, FIXTURE, route, row, type Fake, type Obj } from "./helpers.ts";
@@ -30,6 +31,27 @@ function session(fake: Fake) {
     calls: () => s.world.calls,
   };
 }
+
+describe("the parsed register", () => {
+  test("is read from the cache once and shared by the calls that follow; a new file replaces it", async () => {
+    const fake: Fake = {};
+    const s = session(fake);
+    const read = () => s.run(drive(register()));
+    try {
+      await read();
+      const second = await read();
+      expect(await read()).toBe(second);
+      fake.etag = '"a-2"';
+      fake.body = file([ONE]);
+      await s.later(DAY + 60_000);
+      expect((await read()).nummer).toContain("777777");
+      expect((await read()).nummer).toContain("777777");
+      expect(s.calls()).toHaveLength(2);
+    } finally {
+      await s.dispose();
+    }
+  });
+});
 
 describe("one download, revalidated", () => {
   test("within a day nothing is fetched; after it the ETag answers for the file", async () => {
@@ -148,6 +170,17 @@ describe("through MCP", () => {
     const result = await viaMcp({ body: "<html></html>\n" }, "cbg_search", {});
     expect(result.isError).toBe(true);
     expect(JSON.stringify(result.content)).toContain("not the register file");
+  });
+});
+
+describe("skipped lines", () => {
+  test("every answer says that lines are missing", async () => {
+    const fake = { body: file(["999|half a row"]) };
+    for (const [name, input] of [["cbg_search", { tekst: "ozempic" }], ["cbg_medicine", { middel: "99999" }]] as const) {
+      const r = await call(name, input, fake);
+      expect(r.onvolledig).toContain("1 line of the register file could not be read");
+    }
+    expect((await call("cbg_search", { tekst: "ozempic" })).onvolledig).toBeUndefined();
   });
 });
 
