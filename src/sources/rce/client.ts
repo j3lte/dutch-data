@@ -115,8 +115,7 @@ export const select = Effect.fn("rce.select")(function* (query: string, o: Selec
 
 /** A count query always answers a total: without one the answer is broken, not zero. */
 export function totalOf(rows: readonly Row[], column: "a" | "n"): Effect.Effect<number, UpstreamError> {
-  // a count grouped by ?k has no total row when nothing matches: its end row says the answer is whole
-  const value = rows.find((r) => r.k === "totaal")?.[column] ?? (rows.some((r) => r.k === "einde") ? "0" : undefined);
+  const value = rows.find((r) => r.k === "totaal")?.[column];
   if (value === undefined) return Effect.fail(new UpstreamError({ source: SOURCE, status: 200, reason: "status", message: "the register answered no total; try again later" }));
   return Effect.succeed(Number(value));
 }

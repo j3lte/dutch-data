@@ -253,7 +253,7 @@ describe("rce_count", () => {
 
   /** Answers a count query: no hits while the query still holds `miss`. */
   const architectFake = (miss: string): Fake => ({
-    register: (q) => (q.includes(miss) ? table([{ k: "einde" }]) : table([{ k: "totaal", n: "2" }, { k: "architect", a: "Rietveld, G.Th.", n: "2" }, { k: "einde" }])),
+    register: (q) => (q.includes(miss) ? table([{ k: "totaal", n: "0" }]) : table([{ k: "totaal", n: "2" }, { k: "architect", a: "Rietveld, G.Th.", n: "2" }])),
   });
 
   test("architect of several words without a hit: the longest word only, and it says so", async () => {
@@ -273,32 +273,20 @@ describe("rce_count", () => {
 
   test("more than eight architects: says that only eight are listed", async () => {
     const many = Array.from({ length: 9 }, (_, i) => ({ k: "architect", a: `Cuypers ${i}`, n: String(9 - i) }));
-    const r = await call("rce_count", { architect: "Cuypers" }, { register: () => table([{ k: "totaal", n: "45" }, ...many, { k: "einde" }]) });
+    const r = await call("rce_count", { architect: "Cuypers" }, { register: () => table([{ k: "totaal", n: "45" }, ...many]) });
     expect(r.architecten).toHaveLength(8);
     expect((r.notities as string[]).join(" ")).toContain("8 architects with the most monuments");
   });
 
   test("a group name twice is an error, not two rows", async () => {
-    const rows = table([{ k: "rij", a: "Winkel", n: "1" }, { k: "rij", a: "Winkel", n: "1" }, { k: "totaal", n: "2" }, { k: "einde" }]);
+    const rows = table([{ k: "rij", a: "Winkel", n: "1" }, { k: "rij", a: "Winkel", n: "1" }, { k: "totaal", n: "2" }]);
     const e = await fails("rce_count", { per: "functie" }, { register: () => rows });
     expect(e._tag).toBe("UpstreamError");
     expect(e.message).toContain('"Winkel" twice');
   });
 
-  test("no match: the query answers only its end row", async () => {
-    const r = await call("rce_count", { provincie: "Utrecht" }, { register: () => table([{ k: "einde" }]) });
-    expect(r).toMatchObject({ totaal: 0, rows: [] });
-  });
-
-  test("the matching monuments are computed once, and grouped over distinct pairs", async () => {
-    await call("rce_count", { tekst: "toren", per: "functie" }, { register: () => table([{ k: "einde" }]) });
-    const [q = ""] = queries();
-    expect(q.match(/CONTAINS/g)).toHaveLength(1);
-    expect(q).toContain("SELECT DISTINCT ?k ?s ?a");
-  });
-
   test("a woonplaats in two gemeenten: counted together, with the number per gemeente", async () => {
-    const register = (q: string) => (q.includes('"totaal"') ? table([{ k: "totaal", n: "121" }, { k: "einde" }]) : undefined);
+    const register = (q: string) => (q.includes('"totaal"') ? table([{ k: "totaal", n: "121" }]) : undefined);
     const r = await call("rce_count", { woonplaats: "Laren" }, { register });
     expect((r.notities as string[]).join(" ")).toContain("Laren 85, Lochem 36");
     const one = await call("rce_count", { woonplaats: "Laren", gemeente: "Enschede" }, { register });
@@ -318,7 +306,7 @@ describe("what every list and count says about the register", () => {
   });
 
   test("the size of the gaps, without figures that age", async () => {
-    const register = (q: string) => (q.includes('"totaal"') ? table([{ k: "totaal", a: "0", n: "0" }, { k: "einde" }]) : undefined);
+    const register = (q: string) => (q.includes('"totaal"') ? table([{ k: "totaal", a: "0", n: "0" }]) : undefined);
     const input = { gemeente: "Enschede", bouwjaarVan: 1900, architect: "Cuypers" };
     const search = ((await call("rce_search", input, { register })).notities as string[]).join(" ");
     expect(search).toContain("about a quarter of the monuments");
@@ -367,7 +355,7 @@ describe("upstream trouble has its own message", () => {
   });
 
   test("each attempt gets 20 seconds: the retry fits inside the tool's 60", async () => {
-    await call("rce_count", {}, { register: () => table([{ k: "einde" }]) });
+    await call("rce_count", {}, { register: () => table([{ k: "totaal", n: "0" }]) });
     expect(TIMEOUT_MS).toBe(20_000);
   });
 
@@ -504,8 +492,8 @@ describe("rules of every register query", () => {
 
   test("only protected monuments are searched and counted, in every part of the query", async () => {
     const { filtered } = await allQueries();
-    // search: total, architects, page; radius: the box; count: the subjects, architects
-    expect(filtered.map((q) => times(q, PROTECTED))).toEqual([3, 1, 2]);
+    // search: total, architects, page; radius: the box; count: rows, total, without gemeente, architects
+    expect(filtered.map((q) => times(q, PROTECTED))).toEqual([3, 1, 4]);
     for (const q of filtered) expect(times(q, PROTECTED)).toBe(times(q, /VALUES \?gm/g));
   });
 

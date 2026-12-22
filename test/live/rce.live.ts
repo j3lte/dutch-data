@@ -89,6 +89,9 @@ export const cases: LiveCase[] = [
         const names = rows(r.rows).map((x) => String(x.naam));
         assert(Number(r.totaal) > 5 && names.length > 5 && new Set(names).size === names.length, `${String(r.totaal)}: ${names.join("; ")}`);
       }
+      // all of the register per function: selecting the monuments once for the three figures broke here
+      const all = await obj("rce_count", { per: "functie", top: 400 });
+      assert(Number(all.totaal) > 60_000 && Number(all.groepen) > 500, `${String(all.totaal)} in ${String(all.groepen)}`);
       const laren = await obj("rce_count", { woonplaats: "Laren" });
       assert(/Laren \d+, Lochem \d+/.test(JSON.stringify(laren.notities)), JSON.stringify(laren.notities));
     },

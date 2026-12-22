@@ -291,18 +291,17 @@ const GROUPS: Record<Per, string> = {
 };
 
 /**
- * Groups with their counts, the total, and how many monuments have no gemeente: one request that computes the matching
- * monuments once (`?k` says what a row is about). Groups are counted over DISTINCT pairs: Virtuoso repeats groups
- * otherwise. A query that matches nothing still answers the end row, so no answer is never read as zero.
+ * Groups with their counts, the total, and how many monuments have no gemeente: one request. Groups are counted over
+ * DISTINCT pairs: Virtuoso repeats groups otherwise. The filters stand in each branch: selecting the monuments once and
+ * spreading them over the three fails nationally per function (HTTP 500, "Max row length is exceeded").
  */
 export function countQuery(f: Filters, per: Per): string {
-  const facts =
-    `{ SELECT DISTINCT ?s WHERE { ${where(f)} } } VALUES ?k { "rij" "totaal" "zonderGemeente" } ` +
-    `OPTIONAL { ${GROUPS[per]} FILTER(?k = "rij") } ` +
-    `OPTIONAL { ?s ${REL}/ceo:gemeentenaam ?any FILTER(?k = "zonderGemeente") } FILTER(!BOUND(?any))`;
+  const w = where(f);
   return (
     `${PREFIXES} SELECT ?k ?a ?n WHERE { ` +
-    `{ SELECT ?k ?a (COUNT(DISTINCT ?s) AS ?n) WHERE { { SELECT DISTINCT ?k ?s ?a WHERE { ${facts} } } } GROUP BY ?k ?a } ` +
-    `UNION { BIND("einde" AS ?k) }${architectsBranch(f, "?n")} } LIMIT 3000`
+    `{ SELECT ("rij" AS ?k) ?a (COUNT(DISTINCT ?s) AS ?n) WHERE { { SELECT DISTINCT ?s ?a WHERE { ${w} OPTIONAL { ${GROUPS[per]} } } } } GROUP BY ?a } ` +
+    `UNION { SELECT ("totaal" AS ?k) (COUNT(DISTINCT ?s) AS ?n) WHERE { ${w} } } ` +
+    `UNION { SELECT ("zonderGemeente" AS ?k) (COUNT(DISTINCT ?s) AS ?n) WHERE { ${w} FILTER NOT EXISTS { ?s ${REL}/ceo:gemeentenaam ?any } } }` +
+    `${architectsBranch(f, "?n")} } LIMIT 3000`
   );
 }
