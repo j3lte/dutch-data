@@ -11,7 +11,7 @@
  */
 import { attr, ENTITY_CASE, elements, firstElement, firstText, text } from "../../lib/xml-scan.ts";
 import { decode } from "../../lib/xml.ts";
-import { BIJLAGE_REF, type ArtikelRef } from "./refs.ts";
+import { BIJLAGE_REF, parseArtikelRef, type ArtikelRef } from "./refs.ts";
 
 export type ArtikelStatus = "geldend" | "vervallen" | "nog niet in werking";
 
@@ -67,6 +67,8 @@ const KOP_ELEMENT = /<kop(?=[\s>])[^>]*>[\s\S]*?<\/kop>/g;
 const PICTURE = /<(?:plaatje|illustratie)(?=[\s>/])/;
 const ONLY_PICTURES = "(alleen afbeeldingen: zie de link)";
 const NO_TEXT = "(geen tekst in deze versie)";
+const UNNUMBERED = /^Bijlage(?: \(\d+\))?$/;
+const NUMBERED_PAD = /^Bijlage \S/;
 const BIJLAGE_NR = /^bijlage\s+(\S+)$/i;
 export const BIJLAGE_PAD = "bijlage";
 const ROOT_CLOSE = "</toestand>";
@@ -79,12 +81,34 @@ export function isToestand(xml: string): boolean {
 }
 
 export function parseToestand(xml: string, peildatum: string): Toestand {
-  const artikelen = elements(xml, "artikel").map((e) => parseArtikel(e.open, e.inner, peildatum));
-  const bijlagen = elements(xml, "bijlage").map((e) => parseBijlage(e.open, e.inner, peildatum));
-  for (const unit of uniqueLabels(bijlagen)) artikelen.push(unit);
+  const bijlagen = elements(xml, "bijlage");
+  const units = uniqueLabels(bijlagen.map((e) => parseBijlage(e.open, e.inner, peildatum)));
+  const owners = ownersOf(bijlagen, units);
+  const artikelen = elements(xml, "artikel").map((e) => inUnit(parseArtikel(e.open, e.inner, peildatum), owners.get(e.open + e.inner)?.shift()));
+  for (const unit of units) artikelen.push(unit);
   const citeEl = firstElement(xml, "citeertitel");
   const citeertitel = citeEl ? text(citeEl.inner.replace(META, "")) : undefined;
   return citeertitel ? { citeertitel, artikelen } : { artikelen };
+}
+
+/** Which bijlage each artikel element stands in: the label of its unit, in document order for equal elements. */
+function ownersOf(bijlagen: readonly { inner: string }[], units: readonly Artikel[]): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  bijlagen.forEach((b, i) => {
+    for (const e of elements(b.inner, "artikel")) {
+      const key = e.open + e.inner;
+      out.set(key, [...(out.get(key) ?? []), units[i]?.label ?? ""]);
+    }
+  });
+  return out;
+}
+
+/** An artikel of a bijlage starts its path with that bijlage's label: it is shown and asked by it. */
+function inUnit(a: Artikel, label: string | undefined): Artikel {
+  // a bijlage without a number of its own leaves the one its artikelen carry ("/Bijlage2/…")
+  if (!label || (UNNUMBERED.test(label) && NUMBERED_PAD.test(a.pad))) return a;
+  const below = a.pad.split(" › ").slice(a.inBijlage ? 1 : 0);
+  return { ...a, inBijlage: true, pad: [label, ...below].filter(Boolean).join(" › ") };
 }
 
 function parseArtikel(open: string, inner: string, peildatum: string): Artikel {
@@ -231,23 +255,67 @@ function flatten(inner: string): string[] {
 /** `buiten`: the bijlage an artikel was found in when the law itself has no such number. */
 export type Selection = { artikel: Artikel; tekst: string; buiten?: string } | { suggestions: string[] };
 
-const BIJLAGE_WORD = /^bijlage\s*/i;
 const SPACE = /\s+/g;
+/** What stands between a bijlage's label and the number of its artikel. */
+const THEN_ARTIKEL = /^\s+(?:artikel|art\.?)\s+(.+)$/i;
 
-/** "Bijlage 2" for an artikel of a bijlage; undefined for the law's own artikelen and the bijlage units. */
+/** The label of the bijlage an artikel stands in; undefined for the law's own artikelen and the bijlage units. */
 export function bijlageOf(a: Artikel): string | undefined {
   if (!a.inBijlage || a.pad === BIJLAGE_PAD) return undefined;
-  return `Bijlage ${(a.pad.split(" › ")[0] ?? "").replace(BIJLAGE_WORD, "")}`.trim();
+  return a.pad.split(" › ")[0] || "Bijlage";
 }
 
-/** How an artikel is asked for and linked: "Bijlage 2 artikel 5" for one of a bijlage. */
+/** How an artikel is asked for: "Lijst I artikel 9" for one of a bijlage. */
 export function refOf(a: Artikel): string {
   const bijlage = bijlageOf(a);
   return bijlage ? `${bijlage} artikel ${a.nr}` : a.nr;
 }
 
-function sameBijlage(a: Artikel, bijlage: string): boolean {
-  return bijlageOf(a)?.replace(SPACE, "").toLowerCase() === bijlage.replace(SPACE, "").toLowerCase();
+/** What a link to it names: the law's own number, a bijlage, or an artikel of one. */
+export function targetOf(a: Artikel): string | { bijlage: string; artikel?: string } {
+  if (a.pad === BIJLAGE_PAD) return { bijlage: a.nr };
+  const bijlage = bijlageOf(a);
+  return bijlage ? { bijlage, artikel: a.nr } : a.nr;
+}
+
+const plain = (label: string) => label.replace(SPACE, "").toLowerCase();
+
+/** The artikelen of the bijlage named; "Bijlage I" also names the one whose label ends on that number ("Lijst I"). */
+function artikelenOf(t: Toestand, bijlage: string): Artikel[] {
+  const named = t.artikelen.filter((a) => plain(bijlageOf(a) ?? "") === plain(bijlage));
+  const num = BIJLAGE_NR.exec(bijlage)?.[1]?.toLowerCase();
+  if (named.length > 0 || !num) return named;
+  const label = t.artikelen.map(bijlageOf).find((l) => l?.toLowerCase().endsWith(` ${num}`));
+  return label ? t.artikelen.filter((a) => bijlageOf(a) === label) : [];
+}
+
+/**
+ * A reference read against the law's own labels, which may be anything: a bijlage called "Bijlage bij artikel 3" is
+ * that bijlage, not artikel 3 of one; "Model K 1 artikel 3" is artikel 3 of "Model K 1".
+ */
+function labelled(t: Toestand, ref: ArtikelRef): ArtikelRef {
+  if (ref.bijlage !== undefined) {
+    const whole = `${ref.bijlage} artikel ${ref.artikel}`;
+    const { bijlage: _, ...rest } = ref;
+    return t.artikelen.some((a) => a.pad === BIJLAGE_PAD && plain(a.nr) === plain(whole)) ? { ...rest, artikel: whole } : ref;
+  }
+  return findArtikel(t, ref.artikel) ? ref : (splitLabel(t, ref.artikel) ?? ref);
+}
+
+/** Whether the reference is read as an artikel of a bijlage this law has. */
+export function namesBijlage(t: Toestand, ref: ArtikelRef): boolean {
+  return labelled(t, ref).bijlage !== undefined;
+}
+
+function splitLabel(t: Toestand, asked: string): ArtikelRef | undefined {
+  for (const label of new Set(t.artikelen.map(bijlageOf))) {
+    if (!label || !asked.toLowerCase().startsWith(label.toLowerCase())) continue;
+    const nr = THEN_ARTIKEL.exec(asked.slice(label.length))?.[1];
+    if (!nr) continue;
+    const parsed = parseArtikelRef(nr);
+    return { ...("ref" in parsed ? parsed.ref : { artikel: nr }), bijlage: label };
+  }
+  return undefined;
 }
 
 /** The main text before a bijlage; "bijlage I" also names the bijlage whose label ends on that number ("Lijst I"). */
@@ -261,15 +329,15 @@ function findArtikel(t: Toestand, nr: string): Artikel | undefined {
 }
 
 export function selectArtikel(t: Toestand, ref: ArtikelRef): Selection {
-  const { bijlage } = ref;
-  if (bijlage !== undefined) return withinBijlage(t, ref, bijlage);
-  const found = select(t, ref);
+  const target = labelled(t, ref);
+  if (target.bijlage !== undefined) return withinBijlage(t, target, target.bijlage);
+  const found = select(t, target);
   const buiten = "artikel" in found ? bijlageOf(found.artikel) : undefined;
   return buiten ? { ...found, buiten } : found;
 }
 
 function withinBijlage(t: Toestand, ref: ArtikelRef, bijlage: string): Selection {
-  const own = t.artikelen.filter((a) => sameBijlage(a, bijlage)).map((a) => ({ ...a, inBijlage: false }));
+  const own = artikelenOf(t, bijlage).map((a) => ({ ...a, inBijlage: false }));
   const { bijlage: _, ...rest } = ref;
   const found = select({ artikelen: own }, rest);
   if ("artikel" in found) return { ...found, artikel: { ...found.artikel, inBijlage: true } };

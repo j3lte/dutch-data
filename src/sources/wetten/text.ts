@@ -28,9 +28,12 @@ import { checkIndex, type IndexNote } from "./indexer.ts";
 import { type ArtikelRef, jciUrl, parseArtikelRef, parseWetInput, type WetInput } from "./refs.ts";
 import { NOTE_LATER } from "./search.ts";
 import { liveSearch, liveVersion, SOURCE, THROTTLE, uniqueRegelingen } from "./sru.ts";
-import { type Artikel, BIJLAGE_PAD, isToestand, parseToestand, refOf, selectArtikel, statusAt, type Toestand } from "./toestand.ts";
+import { type Artikel, BIJLAGE_PAD, isToestand, parseToestand, namesBijlage, refOf, targetOf, selectArtikel, statusAt, type Toestand } from "./toestand.ts";
 import type { BwbVersion } from "./types.ts";
 
+const ONE_WORD = /^\p{L}+$/u;
+/** A Roman number, a single letter, or a word such labels are made of. */
+const LABEL_WORD = /^(?:[ivxlcdm]+|\p{L}|enig)$|(?:tabel|lijst|bijlage|staat|model|formulier|hangsel|annex|appendix|reglement|protocol|toelichting)$/iu;
 const REPOSITORY_HOST = "repository.officiele-overheidspublicaties.nl";
 const TOESTAND_MAX_BYTES = 25 * 1024 * 1024;
 const TOESTAND_TIMEOUT_MS = 60_000;
@@ -68,10 +71,18 @@ interface Ctx {
 
 // ---------- input ----------
 
+/**
+ * Refused without reading the law: nothing, or one plain word that no number or label is. Anything else may be a label
+ * of this law ("Model K 1", "Tarieventabel"), which only its text can tell.
+ */
+function unnameable(text: string): boolean {
+  return text === "" || (ONE_WORD.test(text) && !LABEL_WORD.test(text));
+}
+
 function refPlan(artikel: string): RefPlan | ToolInputError {
   const r = parseArtikelRef(artikel);
   if ("ref" in r) return { ref: r.ref };
-  if ("error" in r) return artikel.trim() ? { ref: { artikel: artikel.trim() }, refused: r.error } : inputError(r.error);
+  if ("error" in r) return unnameable(artikel.trim()) ? inputError(r.error) : { ref: { artikel: artikel.trim() }, refused: r.error };
   const colon = parseArtikelRef(r.suggestion);
   if (!("ref" in colon)) return inputError(`Onbekend artikelformaat '${artikel}'.`, `Bedoel je '${r.suggestion}'?`);
   // never converted: the dotted number is looked up as written, the colon form only suggested
@@ -231,13 +242,13 @@ const storedOne = Effect.fn("wetten.storedArtikel")(function* (v: BwbVersion, pl
 function artikelRow(bwbId: string, a: Artikel, tekst: string, offset: number, chars: number, ctx: Ctx): Record<string, unknown> {
   const window = textWindow(tekst, chars, offset);
   return {
-    artikel: a.nr,
+    artikel: refOf(a),
     titel: a.kop ?? null,
     pad: a.pad,
     status: statusAt(a, ctx.peildatum),
     in_werking_sinds: a.inWerking ?? null,
     gewijzigd_bij: a.bron ?? null,
-    url: jciUrl(bwbId, refOf(a), ctx.peildatum, ctx.today),
+    url: jciUrl(bwbId, targetOf(a), ctx.peildatum, ctx.today),
     ...(offset ? { vanaf: offset } : {}),
     tekst: window.tekst,
     ...(window.afgekapt ? { ingekort: true, volgende: window.volgende } : {}),
@@ -255,7 +266,7 @@ function oneArtikel(v: BwbVersion, t: Toestand, plan: RefPlan, offset: number, c
     if (offset && offset >= sel.tekst.length) ctx.notes.push(`offset ${offset} ligt voorbij het einde van de tekst (${sel.tekst.length} tekens).`);
     return { artikelen: [artikelRow(v.bwbId, sel.artikel, sel.tekst, offset, ctx.chars, ctx)] };
   }
-  if (plan.refused) return inputError(plan.refused);
+  if (plan.refused && !namesBijlage(t, plan.ref)) return inputError(plan.refused);
   if (plan.suggestion) return inputError(`Artikel '${refLabel(plan.ref)}' staat niet in ${v.titel}.`, `Bedoel je '${plan.suggestion}'? Een dubbele punt scheidt hoofdstuk en artikel (3:4).`);
   const near = sel.suggestions.length > 0 ? ` Dichtstbij: ${sel.suggestions.join(", ")}.` : "";
   ctx.notes.push(`Artikel ${refLabel(plan.ref)} niet gevonden in deze versie (${v.geldigVanaf}).${near}`);
@@ -322,7 +333,7 @@ export function beginOf(artikelen: readonly Artikel[], chars: number): { text: s
 }
 
 function tocRow(a: Artikel): Record<string, unknown> {
-  return { artikel: a.nr, titel: a.kop ?? null, pad: a.pad };
+  return { artikel: refOf(a), titel: a.kop ?? null, pad: a.pad };
 }
 
 /** The first artikelen, then every bijlage with text of its own (read one by its label). */
@@ -386,7 +397,7 @@ export const readLaw = Effect.fn("wetten.readLaw")(function* (input: TextInput):
   const resolved = yield* resolveWet(wet, plan?.ref, ctx.peildatum, note);
   if ("candidates" in resolved) return candidatesAnswer(input, resolved.candidates, ctx);
   const v = yield* versionFor(resolved.bwbId, ctx);
-  if (ctx.peildatum > today) ctx.notes.push(NOTE_LATER);
+  if (v && ctx.peildatum > today) ctx.notes.push(NOTE_LATER);
   if (!v) return withNotes({ bwb_id: resolved.bwbId, peildatum: ctx.peildatum, artikelen: [] }, [`Geen versie van ${resolved.bwbId} geldig op ${ctx.peildatum} (nog niet of niet meer in werking).`, ...ctx.notes]);
   const local = localPlan(plan, v.bwbId);
   const t = (yield* storedOne(v, local)) ?? (yield* loadToestand(v, ctx.peildatum));

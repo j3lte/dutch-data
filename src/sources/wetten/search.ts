@@ -13,7 +13,7 @@ import { dayAt } from "../../lib/dates.ts";
 import { aliasFor } from "./aliases.ts";
 import { type IndexState, indexDb } from "./index-db.ts";
 import { checkIndex, type IndexNote } from "./indexer.ts";
-import { refOf } from "./toestand.ts";
+import { refOf, targetOf } from "./toestand.ts";
 import { jciUrl } from "./refs.ts";
 import { isSruBody, liveFind, type LiveFound, liveSearch, liveVersion, parseRecords, SOURCE, sruDiagnostic, sruUrl, THROTTLE, uniqueRegelingen } from "./sru.ts";
 import type { BwbVersion } from "./types.ts";
@@ -137,8 +137,8 @@ const storedHits = Effect.fn("wetten.storedHits")(function* (query: string, peil
     Effect.map(db.byBwbId(h.bwbId, peildatum), (known) => {
       if (known && known.geldigVanaf > h.geldigVanaf) return undefined;
       const versie = known?.geldigVanaf === h.geldigVanaf ? undefined : h.geldigVanaf;
-      const url = jciUrl(h.bwbId, refOf(h.artikel), versie ?? peildatum, today);
-      return { bwb_id: h.bwbId, regeling: h.titel, artikel: h.artikel.nr, ...(versie ? { versie } : {}), url };
+      const url = jciUrl(h.bwbId, targetOf(h.artikel), versie ?? peildatum, today);
+      return { bwb_id: h.bwbId, regeling: h.titel, artikel: refOf(h.artikel), ...(versie ? { versie } : {}), url };
     }),
   );
   // bijlagen without a number share the regeling's link: the number tells them apart

@@ -104,11 +104,21 @@ function bijlagePart(label: string): string {
   return nr ? `&bijlage=${nr}` : "";
 }
 
-/** `&artikel=`, `&bijlage=` with its number (a label without one links the regeling), or both. */
-function linkPart(artikel: string): string {
-  const within = IN_BIJLAGE_REF.exec(artikel);
-  if (within?.[1] && within[2]) return `${bijlagePart(within[1])}${artikelPart(within[2])}`;
-  return BIJLAGE_REF.test(artikel) ? bijlagePart(artikel) : artikelPart(artikel);
+/** What a link names besides the regeling: an artikel, a bijlage, or an artikel of one. */
+export type LinkTarget = string | { bijlage: string; artikel?: string };
+
+/** A bijlage without a number in its label can't be named: the regeling, never the law's own artikel of that number. */
+function inBijlagePart(bijlage: string, artikel: string | undefined): string {
+  const part = bijlagePart(bijlage);
+  return part && artikel ? `${part}${artikelPart(artikel)}` : part;
+}
+
+/** `&artikel=`, `&bijlage=` with its number, or both. */
+function linkPart(target: LinkTarget): string {
+  if (typeof target !== "string") return inBijlagePart(target.bijlage, target.artikel);
+  const within = IN_BIJLAGE_REF.exec(target);
+  if (within?.[1] && within[2]) return inBijlagePart(within[1], within[2]);
+  return BIJLAGE_REF.test(target) ? bijlagePart(target) : artikelPart(target);
 }
 
 /**
@@ -116,7 +126,7 @@ function linkPart(artikel: string): string {
  * for a past date: without it the site shows the version in force now, which is what a link for today means, and
  * what a later date gets too (its version is not known yet).
  */
-export function jciUrl(bwbId: string, artikel: string | undefined, peildatum: string, today: string): string {
+export function jciUrl(bwbId: string, artikel: LinkTarget | undefined, peildatum: string, today: string): string {
   const art = artikel ? linkPart(artikel) : "";
   const g = peildatum >= today ? "" : `&g=${peildatum}`;
   return `https://wetten.overheid.nl/jci1.3:c:${bwbId}${art}${g}`;

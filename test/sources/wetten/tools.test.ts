@@ -680,7 +680,7 @@ describe("wetten_text", () => {
 
   test("neither artikel nor zoekterm: table of contents and the start of the text", async () => {
     const out = await call("wetten_text", { wet: "Awb", chars: 200 });
-    expect(out.inhoud.map((r: { artikel: string }) => r.artikel)).toEqual(["1:1", "3:4", "3:30", "9:36", "1", "Bijlage"]);
+    expect(out.inhoud.map((r: { artikel: string }) => r.artikel)).toEqual(["1:1", "3:4", "3:30", "9:36", "Bijlage 2 artikel 1", "Bijlage"]);
     expect(out.artikelen_totaal).toBe(5);
     expect(out.begin.length).toBeLessThanOrEqual(200);
   });
@@ -876,10 +876,71 @@ describe("what is asked and what comes back", () => {
   });
 });
 
+describe("every reference a tool shows reads back its own artikel", () => {
+  const artikel = (variabel: string, nr: string, tekst: string) => `<artikel label="Artikel ${nr}" bwb-ng-variabel-deel="${variabel}"><kop><nr>${nr}</nr></kop><al>${tekst}</al></artikel>`;
+  const XML = `<toestand><wetgeving><citeertitel>Awb</citeertitel>${artikel("/Artikel7", "7", "eerste")}
+    <bijlage><al>kop een</al>${artikel("/Bijlage/Artikel7", "7", "tweede")}</bijlage>
+    <bijlage><al>kop twee</al>${artikel("/Bijlage/Artikel7", "7", "derde")}</bijlage>
+    <bijlage label="Lijst I">${artikel("/BijlageI/Artikel9", "9", "zesde")}</bijlage>
+    <bijlage label="Model K 1">${artikel("/BijlageK1/Artikel3", "3", "vierde")}${artikel("/BijlageK1/Artikel4", "A 1", "achtste")}</bijlage>
+    <bijlage label="Bijlage bij artikel 3"><al>vijfde</al>${artikel("/Bijlagebij/Artikel2", "2", "zevende")}</bijlage></wetgeving></toestand>`;
+  const o = { route: routes({ repo: XML }) };
+  const read = async (ref: string) => (await call("wetten_text", { wet: AWB, artikel: ref }, o)).artikelen[0];
+
+  test("in inhoud", async () => {
+    const out = await call("wetten_text", { wet: AWB }, o);
+    const refs: string[] = out.inhoud.map((r: { artikel: string }) => r.artikel);
+    expect(new Set(refs).size).toBe(refs.length);
+    const seen = [];
+    for (const ref of refs) {
+      const row = await read(ref);
+      expect(row.artikel).toBe(ref);
+      seen.push(row.tekst.split("\n")[0]);
+    }
+    expect(seen.sort()).toEqual(["Artikel 3", "Artikel 9", "achtste", "derde", "eerste", "kop een", "kop twee", "tweede", "vierde", "vijfde", "zesde", "zevende"].sort());
+  });
+
+  test.each([
+    ["Bijlage (2) artikel 7", "derde"],
+    ["Lijst I artikel 9", "zesde"],
+    ["Bijlage I artikel 9", "zesde"],
+    ["model k 1 art. 3", "vierde"],
+    ["Bijlage bij artikel 3", "vijfde"],
+  ])("%s", async (ref, tekst) => {
+    expect((await read(ref)).tekst.split("\n")[0]).toBe(tekst);
+  });
+
+  test("a bijlage without a number links the regeling, not the law's own artikel", async () => {
+    expect((await read("Bijlage (2) artikel 7")).url).toBe(`https://wetten.overheid.nl/jci1.3:c:${AWB}`);
+    expect((await read("Lijst I artikel 9")).url).toBe(`https://wetten.overheid.nl/jci1.3:c:${AWB}&bijlage=I&artikel=9`);
+    expect((await read("Bijlage bij artikel 3")).url).toBe(`https://wetten.overheid.nl/jci1.3:c:${AWB}`);
+  });
+
+  test("a missing artikel of a bijlage suggests that bijlage's", async () => {
+    expect((await call("wetten_text", { wet: AWB, artikel: "Model K 1 artikel 99" }, o)).suggesties).toContain("Model K 1 artikel 3");
+  });
+
+  test("zoekterm and in_tekst show the same reference", async () => {
+    const [row] = (await call("wetten_text", { wet: AWB, zoekterm: "zesde" }, o)).artikelen;
+    expect(row.artikel).toBe("Lijst I artikel 9");
+    const found = await runDriven(Effect.andThen(callE("wetten_text", { wet: AWB }), callE("wetten_search", { query: "zesde" })), o);
+    expect(found.in_tekst.map((h: { artikel: string }) => h.artikel)).toEqual(["Lijst I artikel 9"]);
+  });
+});
+
+describe("a text that names no artikel", () => {
+  test("is refused before any request", async () => {
+    const err = await failure("wetten_text", { wet: AWB, artikel: "asdf" });
+    expect(String((err as Error).message)).toContain("Onbekend artikelformaat");
+    expect(world().calls).toHaveLength(0);
+  });
+});
+
 describe("a later peildatum", () => {
-  test("is noted also when no version is found", async () => {
+  test("without a version does not also say that today's is shown", async () => {
     const out = await call("wetten_text", { wet: AWB, artikel: "1", peildatum: "2099-01-01" }, { route: (u) => (u.hostname === "zoekservice.overheid.nl" ? text(sru([])) : undefined) });
-    expect(out.let.join(" ")).toContain("vandaag");
+    expect(out.let.join(" ")).toContain("Geen versie");
+    expect(out.let.join(" ")).not.toContain("vandaag geldt");
   });
 });
 
