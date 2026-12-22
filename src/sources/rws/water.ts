@@ -89,6 +89,14 @@ const SHORT_TTL_S = 600;
 const PAST_TTL_S = 30 * 86_400;
 
 /**
+ * `tot` is exclusive (van D, tot D+1 is one day), but the default measured period ends at the current 10-minute step:
+ * its point at that moment is the newest there is, so it stays.
+ */
+function shownEnd(i: SeriesInput, b: number): number {
+  return i.van === undefined && i.tot === undefined ? b + 1 : b;
+}
+
+/**
  * How long a stored answer for a period ending at `end` stands. A period that ended before the current 10-minute step
  * keeps its values for 30 days. It is not final: checked values replace unchecked ones later (observed 2026-12-20:
  * values 10 days old come back with `Statuswaarde: "Ongecontroleerd"`, values from January 2024 with
@@ -224,5 +232,5 @@ export const waterSeries = Effect.fn("rws.waterSeries")(function* (i: SeriesInpu
   const first = found[0];
   if (!first) return yield* noObservations(chunks[0]?.fail ?? "the DD-API found no data");
   const lets = [...directionNotes(i.grootheid), ...emptyNote(empty)];
-  return { locatie: loc.code, naam: loc.naam, grootheid: i.grootheid, eenheid: first.eenheid, van: ddapiTime(a), tot: ddapiTime(b), series: tellApart(plainSeries(found, a, b), (w) => `${w.procestype}|${w.hoedanigheid}`, (w) => w.extra).map((w) => oneSeries(w, isDirection(i.grootheid))), ...(lets.length > 0 ? { let: lets } : {}), url: WATER_URL };
+  return { locatie: loc.code, naam: loc.naam, grootheid: i.grootheid, eenheid: first.eenheid, van: ddapiTime(a), tot: ddapiTime(b), series: tellApart(plainSeries(found, a, shownEnd(i, b)), (w) => `${w.procestype}|${w.hoedanigheid}`, (w) => w.extra).map((w) => oneSeries(w, isDirection(i.grootheid))), ...(lets.length > 0 ? { let: lets } : {}), url: WATER_URL };
 });

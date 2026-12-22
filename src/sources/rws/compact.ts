@@ -167,7 +167,7 @@ function slotFor(slots: Slot[], c: number): Slot | undefined {
 }
 
 /**
- * The series of one or more answers (quarter chunks of one period) for `[from, to]`. Entries of one answer are never
+ * The series of one or more answers (quarter chunks of one period) for `[from, to)`. Entries of one answer are never
  * merged (each was its own row before); an entry continues the same series of an earlier chunk, and then the point
  * both neighbouring chunks hold (the DD-API includes both ends) is kept once.
  */
@@ -197,7 +197,7 @@ function addPoints(s: PlainSeries, e: CompactEntry, from: number, to: number): v
   for (let i = 0; i < ms.length; i++) {
     const at = ms[i] ?? 0;
     const value = e.v[i];
-    if (at >= from && at <= to && typeof value === "number") s.points.push({ ms: at, v: value });
+    if (at >= from && at < to && typeof value === "number") s.points.push({ ms: at, v: value });
   }
 }
 
