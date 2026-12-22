@@ -12,15 +12,17 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Context, Effect, Layer, Result, type Scope } from "effect";
-import { fromPure, inputError, isTooLarge, ToolInputError } from "../../core/errors.ts";
+import { inputError, isTooLarge, ToolInputError } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
 import { NoPdfTextError, PdfText, type PdfResult } from "../../core/pdf-text.ts";
 import { SOURCE_ID, type TkError } from "./odata.ts";
 import { xmlToText } from "../../lib/xml-text.ts";
-import { readZipEntry, ZipError } from "./zip.ts";
+import { readZipEntry, type ZipError } from "../../lib/zip.ts";
 
 /** Kamer documents are a few MB at most; refuse anything absurd. */
 const MAX_FILE_BYTES = 64 * 1024 * 1024;
+/** word/document.xml of a long Kamer report is a few MB; anything this large is not a document to read here. */
+export const MAX_DOCX_ENTRY_BYTES = 32 * 1024 * 1024;
 const TRAILING_SPACE = /[ \t]+\n/g;
 const BLANK_LINES = /\n{3,}/g;
 
@@ -184,17 +186,18 @@ const download = Effect.fn("tk.download")(
 );
 
 /** Text of a DOCX (word/document.xml). A broken or hostile archive is a ToolInputError pointing at `url`. */
-export function docxToText(bytes: Uint8Array, url = "the file's resource URL (tk_document)"): string {
-  let xml: Uint8Array | undefined;
-  try {
-    xml = readZipEntry(bytes, "word/document.xml");
-  } catch (err) {
-    if (err instanceof ZipError) throw unreadable("DOCX", url, err);
-    throw err;
-  }
-  if (!xml) throw inputError("the DOCX has no word/document.xml", `Open the file: ${url}`);
-  return xmlToText(new TextDecoder().decode(xml));
-}
+export const docxToText = Effect.fn("tk.docxToText")(
+  function* (bytes: Uint8Array, url: string = "the file's resource URL (tk_document)"): Effect.fn.Return<string, ToolInputError | ZipError> {
+    const entry = yield* readZipEntry(bytes, (name) => name === "word/document.xml", { maxBytes: MAX_DOCX_ENTRY_BYTES });
+    return xmlToText(new TextDecoder().decode(entry.bytes));
+  },
+  (effect, _bytes, url = "the file's resource URL (tk_document)") =>
+    effect.pipe(
+      Effect.catchTag("ZipError", (e) =>
+        Effect.fail(e.reason === "not-found" ? inputError("the DOCX has no word/document.xml", `Open the file: ${url}`) : unreadable("DOCX", url, e)),
+      ),
+    ),
+);
 
 /** Text of a PDF or DOCX file at `url`. */
 export const fileToText = Effect.fn("tk.fileToText")(function* (url: string, contentType: string): Effect.fn.Return<PdfResult, TkError, Upstream | PdfText> {
@@ -202,7 +205,7 @@ export const fileToText = Effect.fn("tk.fileToText")(function* (url: string, con
   if (!kind || kind === "doc") return yield* inputError(`no text extractor for ${contentType || "this file type"}`, `Open the file directly: ${url}`);
   if (kind === "docx") {
     const bytes = yield* download(url);
-    return { text: yield* fromPure(() => docxToText(bytes, url)), bron: "docx" };
+    return { text: yield* docxToText(bytes, url), bron: "docx" };
   }
   const pdf = yield* PdfText;
   // check before downloading: without a reader the bytes are useless

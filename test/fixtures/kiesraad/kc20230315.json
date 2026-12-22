@@ -1,0 +1,83 @@
+{
+ "Info": {
+  "StemmingId": 10925,
+  "IsReferendum": false
+ },
+ "Stemregio": {
+  "StemregioId": 745607,
+  "Naam": "Bonaire",
+  "Kiesgerechtigden": "14.620",
+  "Opkomst": "8.977",
+  "OpkomstPercentage": "61,4%",
+  "AantalGeldigeStemmen": "8.646",
+  "AantalBlancoStemmen": "221",
+  "AantalOngeldigeStemmen": "110",
+  "Partij": [
+   {
+    "KandidatenlijstId": 612997,
+    "Naam": "DEMOKRAT",
+    "AantalStemmen": "3.212",
+    "AantalGewogenstemmen": null,
+    "AantalZetels": "3",
+    "HasKandidaten": true
+   },
+   {
+    "KandidatenlijstId": 612998,
+    "Naam": "UPB",
+    "AantalStemmen": "2.275",
+    "AantalGewogenstemmen": null,
+    "AantalZetels": "2",
+    "HasKandidaten": true
+   },
+   {
+    "KandidatenlijstId": 612996,
+    "Naam": "MPB",
+    "AantalStemmen": "1.451",
+    "AantalGewogenstemmen": null,
+    "AantalZetels": "2",
+    "HasKandidaten": true
+   },
+   {
+    "KandidatenlijstId": 612999,
+    "Naam": "Jaap Kos",
+    "AantalStemmen": "892",
+    "AantalGewogenstemmen": null,
+    "AantalZetels": "1",
+    "HasKandidaten": true
+   },
+   {
+    "KandidatenlijstId": 613000,
+    "Naam": "M21",
+    "AantalStemmen": "816",
+    "AantalGewogenstemmen": null,
+    "AantalZetels": "1",
+    "HasKandidaten": true
+   }
+  ]
+ },
+ "Regios": {
+  "Regios": [
+   {
+    "Name": "Gemeente",
+    "Options": [
+     {
+      "Id": 745607,
+      "Value": "Bonaire"
+     },
+     {
+      "Id": 745606,
+      "Value": "Niet-ingezetenen"
+     },
+     {
+      "Id": 745609,
+      "Value": "Saba"
+     },
+     {
+      "Id": 745608,
+      "Value": "Sint Eustatius"
+     }
+    ]
+   }
+  ]
+ }
+}

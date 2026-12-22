@@ -1,0 +1,36 @@
+{
+ "KandidaatUitslag": [
+  {
+   "Naam": "R.A.A. (Rob) Jetten",
+   "Gekozen": true,
+   "AantalStemmen": "1.209.849",
+   "AantalGewogenStemmen": null,
+   "Percentage": "67,57%",
+   "Aanbeveling": null
+  },
+  {
+   "Naam": "A. (Anne-Marijke) Podt",
+   "Gekozen": true,
+   "AantalStemmen": "147.553",
+   "AantalGewogenStemmen": null,
+   "Percentage": "8,24%",
+   "Aanbeveling": null
+  },
+  {
+   "Naam": "W. (Wieke) Paulusma",
+   "Gekozen": true,
+   "AantalStemmen": "47.800",
+   "AantalGewogenStemmen": null,
+   "Percentage": "2,67%",
+   "Aanbeveling": null
+  },
+  {
+   "Naam": "J.J. (Hanneke) van der Werf",
+   "Gekozen": true,
+   "AantalStemmen": "43.259",
+   "AantalGewogenStemmen": null,
+   "Percentage": "2,42%",
+   "Aanbeveling": null
+  }
+ ]
+}

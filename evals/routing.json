@@ -2057,5 +2057,77 @@
     "eerste_tool": [
       "politie_nuisance"
     ]
+  },
+  {
+    "id": "route-204",
+    "vraag": "Wat was de uitslag van de Tweede Kamerverkiezingen van 2025 in Hengelo?",
+    "skills": [
+      "kiesraad"
+    ],
+    "eerste_tool": [
+      "kiesraad_results"
+    ]
+  },
+  {
+    "id": "route-205",
+    "vraag": "Hoe heeft de VVD zich in Apeldoorn ontwikkeld bij de Tweede Kamerverkiezingen sinds 2006?",
+    "skills": [
+      "kiesraad"
+    ],
+    "eerste_tool": [
+      "kiesraad_trend"
+    ]
+  },
+  {
+    "id": "route-206",
+    "vraag": "In welke vijf gemeenten haalde de BBB in 2023 het hoogste percentage?",
+    "skills": [
+      "kiesraad"
+    ],
+    "eerste_tool": [
+      "kiesraad_municipalities"
+    ]
+  },
+  {
+    "id": "route-207",
+    "vraag": "Waar in Enschede stemden relatief de meeste mensen op de SP bij de laatste Kamerverkiezingen, per stembureau?",
+    "skills": [
+      "kiesraad"
+    ],
+    "eerste_tool": [
+      "kiesraad_polling_stations"
+    ]
+  },
+  {
+    "id": "route-208",
+    "vraag": "Welke gemeenteraadsherindelingsverkiezingen waren er sinds 2018?",
+    "skills": [
+      "kiesraad"
+    ],
+    "eerste_tool": [
+      "kiesraad_elections"
+    ]
+  },
+  {
+    "id": "route-209",
+    "vraag": "Hoeveel zetels heeft GroenLinks-PvdA op dit moment in de Tweede Kamer?",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_parties"
+    ]
+  },
+  {
+    "id": "route-210",
+    "vraag": "Welke fracties stemden tegen de laatste aangenomen motie over wonen?",
+    "skills": [
+      "tweede-kamer"
+    ],
+    "eerste_tool": [
+      "tk_motions",
+      "tk_votes",
+      "tk_search"
+    ]
   }
 ]

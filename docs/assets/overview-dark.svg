@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 420" width="1040" height="420" role="img" aria-labelledby="t d">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 440" width="1040" height="440" role="img" aria-labelledby="t d">
 <title id="t">How dutch-data is used</title>
-<desc id="d">Four kinds of clients reach the same tools: Claude Code through the plugin and other MCP clients over stdio, web clients over HTTP, and a person through the CLI. Every tool call goes through the cache to the official APIs of 20 Dutch public sources.</desc>
+<desc id="d">Four kinds of clients reach the same tools: Claude Code through the plugin and other MCP clients over stdio, web clients over HTTP, and a person through the CLI. Every tool call goes through the cache to the official APIs of 21 Dutch public sources.</desc>
 <defs><marker id="arrow-plain" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#6c9bd1"/></marker><marker id="arrow-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#ff8a3d"/></marker><marker id="arrow-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#ff8a80"/></marker><marker id="arrow-ghost" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#3b5f8a"/></marker></defs>
-<rect width="1040" height="420" rx="12" fill="#0d1117"/>
+<rect width="1040" height="440" rx="12" fill="#0d1117"/>
 <text x="20" y="28" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" letter-spacing="0.6" fill="#9fb0c6">WHO CALLS</text>
 <rect x="20" y="44" width="230" height="64" rx="8" fill="#16243a" stroke="#6c9bd1" stroke-width="1.5"/>
 <text x="135" y="73" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#e8eef6">Claude Code</text>
@@ -49,28 +49,29 @@
 <polyline points="650,192 650,252" fill="none" stroke="#6c9bd1" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-plain)"/>
 <text x="656" y="226" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6" stroke="#0d1117" stroke-width="4" paint-order="stroke" stroke-linejoin="round">read, store</text>
 <text x="830" y="28" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" letter-spacing="0.6" fill="#9fb0c6">OFFICIAL APIS</text>
-<rect x="830" y="44" width="190" height="356" rx="8" fill="#16243a" stroke="#6c9bd1" stroke-width="1.5"/>
-<text x="925" y="67" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#e8eef6">20 public sources</text>
-<text x="925" y="87" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">CBS StatLine</text>
-<text x="925" y="103" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">Politie</text>
-<text x="925" y="119" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">Tweede Kamer</text>
-<text x="925" y="135" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">Rechtspraak</text>
-<text x="925" y="151" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">wetten.overheid.nl</text>
-<text x="925" y="167" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">Rijkswaterstaat</text>
-<text x="925" y="183" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">NDW</text>
-<text x="925" y="199" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">RDW</text>
-<text x="925" y="215" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">PDOK</text>
-<text x="925" y="231" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">Luchtmeetnet</text>
-<text x="925" y="247" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">KNMI</text>
-<text x="925" y="263" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">TenderNed</text>
-<text x="925" y="279" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">Officiële bekendmakingen</text>
-<text x="925" y="295" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">Raadsinformatie</text>
-<text x="925" y="311" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">Algoritmeregister</text>
-<text x="925" y="327" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">Rijksfinanciën</text>
-<text x="925" y="343" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">Woo documents</text>
-<text x="925" y="359" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">DUO</text>
-<text x="925" y="375" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">RIVM</text>
-<text x="925" y="391" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">data.overheid.nl</text>
+<rect x="830" y="44" width="190" height="376" rx="8" fill="#16243a" stroke="#6c9bd1" stroke-width="1.5"/>
+<text x="925" y="69" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#e8eef6">21 public sources</text>
+<text x="925" y="89" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">CBS StatLine</text>
+<text x="925" y="105" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">Politie</text>
+<text x="925" y="121" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">Tweede Kamer</text>
+<text x="925" y="137" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">Rechtspraak</text>
+<text x="925" y="153" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">wetten.overheid.nl</text>
+<text x="925" y="169" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">Rijkswaterstaat</text>
+<text x="925" y="185" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">NDW</text>
+<text x="925" y="201" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">RDW</text>
+<text x="925" y="217" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">PDOK</text>
+<text x="925" y="233" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">Luchtmeetnet</text>
+<text x="925" y="249" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">KNMI</text>
+<text x="925" y="265" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">TenderNed</text>
+<text x="925" y="281" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">Officiële bekendmakingen</text>
+<text x="925" y="297" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">Raadsinformatie</text>
+<text x="925" y="313" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">Algoritmeregister</text>
+<text x="925" y="329" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">Rijksfinanciën</text>
+<text x="925" y="345" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">Woo documents</text>
+<text x="925" y="361" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">DUO</text>
+<text x="925" y="377" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">RIVM</text>
+<text x="925" y="393" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">Kiesraad</text>
+<text x="925" y="409" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6">data.overheid.nl</text>
 <polyline points="730,139 830,139" fill="none" stroke="#6c9bd1" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-plain)"/>
 <text x="780" y="124" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6" stroke="#0d1117" stroke-width="4" paint-order="stroke" stroke-linejoin="round">HTTPS,</text>
 <text x="780" y="160" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9fb0c6" stroke="#0d1117" stroke-width="4" paint-order="stroke" stroke-linejoin="round">read-only</text>

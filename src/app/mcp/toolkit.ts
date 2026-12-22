@@ -54,7 +54,8 @@ const SOURCE_PHRASE: Record<string, string> = {
   woo: "Woo: government documents.",
   duo: "DUO: schools, exams, students.",
   rivm: "RIVM: health, vaccination, deaths, care costs.",
-  overheid: "data.overheid.nl: other government datasets and APIs (Kiesraad).",
+  kiesraad: "Kiesraad: election results.",
+  overheid: "data.overheid.nl: other government datasets and APIs.",
 };
 
 const META_ID = "dutch-data";
@@ -68,7 +69,7 @@ const MAP_LINE = `- Boundary maps (GeoJSON/TopoJSON URL) of gemeenten, provincie
  * instructions at 4,096 characters (2,048 before v2.1.296): a test keeps the whole text under 2,048.
  */
 const READING =
-  " A result with isError true is a failure: its message says what went wrong and, for bad input, what to change. " +
+  " A result with isError true is a failure: its message says what went wrong and, for bad input, the fix. " +
   "Zero results without isError is a real empty answer, not a failure. A `fout` field marks one part that failed " +
   "(a bijlage, a video, an unknown ECLI); the rest of that result is valid.";
 
@@ -86,8 +87,8 @@ export function instructions(config: Config, list: readonly Source[] = sources):
     .map((t) => t.name);
   let text =
     `Dutch public data:\n${lines.join("\n")}\nNever answer figures, law text, rulings or votes from memory: query ` +
-    "and cite the table id, ECLI, artikel or document id the tools return. Results are TOON unless configured as JSON; long texts under a `--- path ---` header.";
-  if (raw.length) text += ` The raw passthroughs (${raw.join(", ")}) are only for queries the specific tools don't cover.`;
+    "and cite the table id, ECLI, artikel or document id the tools return. Results are TOON unless set to JSON; long texts under a `--- path ---` header.";
+  if (raw.length) text += ` The raw passthroughs (${raw.join(", ")}) are only for what the specific tools don't cover.`;
   return text + READING;
 }
 

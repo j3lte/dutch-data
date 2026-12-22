@@ -1,7 +1,7 @@
 /** Shared offline helpers for the tk tests: URL helpers, fixtures and an in-memory zip (DOCX) builder. */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { deflateRawSync } from "node:zlib";
+import { crc32, deflateRawSync } from "node:zlib";
 
 const API = "/OData/v5/";
 
@@ -33,6 +33,7 @@ export function makeZip(files: Record<string, string>, deflate = true): Uint8Arr
     lv.setUint32(0, 0x04034b50, true);
     lv.setUint16(4, 20, true);
     lv.setUint16(8, deflate ? 8 : 0, true);
+    lv.setUint32(14, crc32(raw), true);
     lv.setUint32(18, data.length, true);
     lv.setUint32(22, raw.length, true);
     lv.setUint16(26, nameBytes.length, true);
@@ -41,6 +42,7 @@ export function makeZip(files: Record<string, string>, deflate = true): Uint8Arr
     const cv = new DataView(cen.buffer);
     cv.setUint32(0, 0x02014b50, true);
     cv.setUint16(10, deflate ? 8 : 0, true);
+    cv.setUint32(16, crc32(raw), true);
     cv.setUint32(20, data.length, true);
     cv.setUint32(24, raw.length, true);
     cv.setUint16(28, nameBytes.length, true);

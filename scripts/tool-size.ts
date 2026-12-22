@@ -69,6 +69,8 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   duo: 7_000, // 6 383
   // 2026-12-22: rivm_health, rivm_vaccination, rivm_mortality and rivm_care_costs; measured + ~5 %
   rivm: 5_400, // 5 144
+  // 2026-12-22: the five kiesraad tools (election results); measured + ~10 %
+  kiesraad: 5_500, // 5 041
 };
 
 export interface ToolSize {

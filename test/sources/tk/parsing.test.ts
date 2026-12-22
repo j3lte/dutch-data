@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { Exit, Schema } from "effect";
 import { ToolInputError } from "../../../src/core/errors.ts";
 import { documentFilter, parseKamerstuk } from "../../../src/sources/tk/documents.ts";
+import { Effect } from "effect";
 import { docxToText, fileKind } from "../../../src/sources/tk/files.ts";
 import { addDays, isDay, nlDate, today } from "../../../src/lib/dates.ts";
 import { share as pct } from "../../../src/lib/numbers.ts";
@@ -15,8 +16,14 @@ import { voteFilter } from "../../../src/sources/tk/tools/votes.ts";
 import { decode } from "../../../src/lib/xml.ts";
 import { motieParts, parseVlos, rankVerslagen, signatories, stripBom } from "../../../src/sources/tk/xml.ts";
 import { xmlToText } from "../../../src/lib/xml-text.ts";
-import { readZipEntry, ZipError } from "../../../src/sources/tk/zip.ts";
 import { DOCUMENT_XML, fixture, makeZip } from "./tk-helpers.ts";
+
+/** The ToolInputError docxToText fails with. */
+async function docxFailure(bytes: Uint8Array, url?: string): Promise<ToolInputError> {
+  const error = await Effect.runPromise(Effect.flip(docxToText(bytes, url)));
+  expect(error).toBeInstanceOf(ToolInputError);
+  return error as ToolInputError;
+}
 
 describe("odata helpers", () => {
   test("nlDate uses the Amsterdam offset (winter/summer), passes ISO through", () => {
@@ -292,53 +299,41 @@ describe("files and zip", () => {
     expect(fileKind("application/msword")).toBe("doc");
     expect(fileKind("image/png")).toBeNull();
   });
-  test("readZipEntry: deflated and stored entries, missing entry", () => {
+  test("docxToText: deflated and stored entries", async () => {
     for (const deflate of [true, false]) {
       const zip = makeZip({ "[Content_Types].xml": "<Types/>", "word/document.xml": DOCUMENT_XML }, deflate);
-      const bytes = readZipEntry(zip, "word/document.xml");
-      expect(new TextDecoder().decode(bytes)).toBe(DOCUMENT_XML);
-      expect(readZipEntry(zip, "word/missing.xml")).toBeUndefined();
+      expect(await Effect.runPromise(docxToText(zip))).toContain("\n");
     }
   });
-  test("readZipEntry rejects non-zip data", () => {
-    expect(() => readZipEntry(new TextEncoder().encode("%PDF-1.7 not a zip at all, just some bytes"), "x")).toThrow(ZipError);
-  });
-  test("readZipEntry refuses an entry whose central-directory size is over the cap", () => {
+  test("docxToText refuses an entry whose central-directory size is over the cap", async () => {
     const zip = makeZip({ "word/document.xml": "<w:p>x</w:p>" });
     setCentralUncompressedSize(zip, 33 * 1024 * 1024);
-    expect(() => readZipEntry(zip, "word/document.xml")).toThrow(/too large/);
+    expect((await docxFailure(zip)).message).toContain("is too large (33 MB)");
   });
-  test("readZipEntry stops inflating at the cap when the header lies (zip bomb)", () => {
+  test("docxToText stops inflating at the cap when the header lies (zip bomb)", async () => {
     const zip = makeZip({ "word/document.xml": "a".repeat(33 * 1024 * 1024) });
     setCentralUncompressedSize(zip, 100);
-    expect(() => readZipEntry(zip, "word/document.xml")).toThrow(ZipError);
+    expect((await docxFailure(zip)).message).toContain("inflates to more than 32 MB");
   });
-  test("readZipEntry: corrupt offsets, sizes and deflate data are ZipErrors", () => {
+  test("docxToText: corrupt offsets, sizes, CRC and deflate data", async () => {
     const base = makeZip({ "word/document.xml": DOCUMENT_XML });
     const badOffset = base.slice();
     setCentral(badOffset, 42, 0x7fffffff);
-    expect(() => readZipEntry(badOffset, "word/document.xml")).toThrow(ZipError);
     const badSize = base.slice();
     setCentral(badSize, 20, 0x7fffffff);
-    expect(() => readZipEntry(badSize, "word/document.xml")).toThrow(ZipError);
+    const badCrc = base.slice();
+    setCentral(badCrc, 16, 1);
     const garbage = makeZip({ "word/document.xml": DOCUMENT_XML });
     garbage.fill(0xff, 40, 80); // inside the deflate stream of the first entry
-    expect(() => readZipEntry(garbage, "word/document.xml")).toThrow(ZipError);
+    for (const zip of [badOffset, badSize, badCrc, garbage]) expect((await docxFailure(zip)).message).toStartWith("could not read the DOCX's text: corrupt");
   });
-  test("docxToText: zip problems become a ToolInputError with the file URL", () => {
+  test("docxToText: zip problems become a ToolInputError with the file URL", async () => {
     for (const bytes of [new TextEncoder().encode("not a zip at all, but long enough to scan"), makeZip({ "x.xml": "<a/>" })]) {
-      let err: unknown;
-      try {
-        docxToText(bytes, "https://example.test/Document/d/resource");
-      } catch (e) {
-        err = e;
-      }
-      expect(err).toBeInstanceOf(ToolInputError);
-      expect((err as ToolInputError).hint).toContain("https://example.test/Document/d/resource");
+      expect((await docxFailure(bytes, "https://example.test/Document/d/resource")).hint).toContain("https://example.test/Document/d/resource");
     }
   });
-  test("DOCX → text: paragraphs, tabs, breaks, entities", () => {
-    const t = docxToText(makeZip({ "word/document.xml": DOCUMENT_XML }));
+  test("DOCX → text: paragraphs, tabs, breaks, entities", async () => {
+    const t = await Effect.runPromise(docxToText(makeZip({ "word/document.xml": DOCUMENT_XML })));
     expect(t).toBe("Beslisnota\nBedrag: € 10 & meer\nRegel\ntwee"); // tabs collapse to a space like all horizontal whitespace
   });
 });

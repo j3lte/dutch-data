@@ -41,7 +41,7 @@ const STEP2 = /^2\. [\s\S]*?(?=^3\. )/m;
  * Skills with a step 2 of their own: sources without a raw tool name their fallback there. Every other skill gets the
  * standard text, so a stale copy of it is replaced when the standard changes.
  */
-export const CUSTOM_STEP2 = new Set(["rdw", "luchtmeetnet", "bekendmakingen", "raadsinformatie", "algoritmeregister", "woo", "duo", "rivm"]);
+export const CUSTOM_STEP2 = new Set(["rdw", "luchtmeetnet", "bekendmakingen", "raadsinformatie", "algoritmeregister", "woo", "duo", "rivm", "kiesraad"]);
 
 /** The own step 2 of a skill in CUSTOM_STEP2, as the existing block has it. */
 function ownStep2(name: string | undefined, existing: string): string | undefined {

@@ -1,0 +1,43 @@
+{
+ "success": true,
+ "result": {
+  "results": [
+   {
+    "title": "Verkiezingsuitslag Tweede Kamer 2025",
+    "name": "verkiezingsuitslag-tweede-kamer-2025",
+    "resources": [
+     {
+      "name": "Verkiezingsuitslag Tweede Kamer 2025 (Deel 1)",
+      "url": "https://data.overheid.nl/sites/default/files/dataset/a16f3352-c9ce-4831-a314-f989d442a258/resources/Verkiezingsuitslag%20Tweede%20Kamer%202025%20%28Deel%201%29.zip"
+     },
+     {
+      "name": "Verkiezingsuitslag Tweede Kamer 2025 (Deel 2)",
+      "url": "https://data.overheid.nl/sites/default/files/dataset/a16f3352-c9ce-4831-a314-f989d442a258/resources/Verkiezingsuitslag%20Tweede%20Kamer%202025%20%28Deel%202%29.zip"
+     },
+     {
+      "name": "Verkiezingsuitslag Tweede Kamer 2025 (Deel 3)",
+      "url": "https://data.overheid.nl/sites/default/files/dataset/a16f3352-c9ce-4831-a314-f989d442a258/resources/Verkiezingsuitslag%20Tweede%20Kamer%202025%20%28Deel%203%29.zip"
+     },
+     {
+      "name": "Verkiezingsuitslag Tweede Kamer 2025 (CSV Formaat)",
+      "url": "https://data.overheid.nl/sites/default/files/dataset/a16f3352-c9ce-4831-a314-f989d442a258/resources/Verkiezingsuitslag%20Tweede%20Kamer%202025%20%28CSV%20Formaat%29.zip"
+     }
+    ]
+   },
+   {
+    "title": "Verkiezingsuitslag Tweede Kamer 2017",
+    "name": "verkiezingsuitslag-tweede-kamer-2017",
+    "resources": [
+     {
+      "name": "Verkiezingsuitslag Tweede Kamer 2017",
+      "url": "https://data.overheid.nl/sites/default/files/dataset/5f636036-1634-4c7b-8ac9-8c0b4995ff4d/resources/Dataset_TK2017.zip"
+     },
+     {
+      "name": "Verkiezingsuitslagen Tweede Kamer 2017 (CSV formaat)",
+      "url": "https://data.overheid.nl/sites/default/files/dataset/5f636036-1634-4c7b-8ac9-8c0b4995ff4d/resources/Verkiezingsuitslagen%20Tweede%20Kamer%202017%20%28CSV%20formaat%29.zip"
+     }
+    ]
+   }
+  ]
+ }
+}

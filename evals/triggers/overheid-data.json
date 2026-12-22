@@ -18,10 +18,10 @@
     "soort": "raak"
   },
   {
-    "id": "ovh-raak-09",
+    "id": "ovh-bijna-09",
     "vraag": "Wat was de opkomst in Leiden bij de gemeenteraadsverkiezingen van 2022?",
-    "verwacht": "overheid-data",
-    "soort": "raak"
+    "verwacht": "kiesraad",
+    "soort": "bijna"
   },
   {
     "id": "ovh-raak-12",

@@ -1,0 +1,223 @@
+{
+ "Info": {
+  "StemmingId": 10921,
+  "IsReferendum": false
+ },
+ "Stemregio": {
+  "StemregioId": 744780,
+  "Naam": "Nederland",
+  "Kiesgerechtigden": "616",
+  "Opkomst": "616",
+  "OpkomstPercentage": "100%",
+  "AantalGeldigeStemmen": "616",
+  "AantalBlancoStemmen": "0",
+  "AantalOngeldigeStemmen": "0",
+  "Partij": [
+   {
+    "KandidatenlijstId": 600179,
+    "Naam": "BBB",
+    "AantalStemmen": "137",
+    "AantalGewogenstemmen": "36.976",
+    "AantalZetels": "16",
+    "HasKandidaten": true
+   },
+   {
+    "KandidatenlijstId": 600187,
+    "Naam": "Partij van de Arbeid (P.v.d.A.)",
+    "AantalStemmen": "68",
+    "AantalGewogenstemmen": "15.862",
+    "AantalZetels": "7",
+    "HasKandidaten": true
+   },
+   {
+    "KandidatenlijstId": 600181,
+    "Naam": "VVD",
+    "AantalStemmen": "67",
+    "AantalGewogenstemmen": "22.194",
+    "AantalZetels": "10",
+    "HasKandidaten": true
+   },
+   {
+    "KandidatenlijstId": 600188,
+    "Naam": "GROENLINKS",
+    "AantalStemmen": "55",
+    "AantalGewogenstemmen": "17.313",
+    "AantalZetels": "7",
+    "HasKandidaten": true
+   },
+   {
+    "KandidatenlijstId": 600184,
+    "Naam": "CDA",
+    "AantalStemmen": "47",
+    "AantalGewogenstemmen": "13.136",
+    "AantalZetels": "6",
+    "HasKandidaten": true
+   },
+   {
+    "KandidatenlijstId": 600185,
+    "Naam": "D66",
+    "AantalStemmen": "37",
+    "AantalGewogenstemmen": "11.144",
+    "AantalZetels": "5",
+    "HasKandidaten": true
+   },
+   {
+    "KandidatenlijstId": 600174,
+    "Naam": "PVV (Partij voor de Vrijheid)",
+    "AantalStemmen": "34",
+    "AantalGewogenstemmen": "10.922",
+    "AantalZetels": "4",
+    "HasKandidaten": true
+   },
+   {
+    "KandidatenlijstId": 600177,
+    "Naam": "Partij voor de Dieren",
+    "AantalStemmen": "27",
+    "AantalGewogenstemmen": "8.560",
+    "AantalZetels": "3",
+    "HasKandidaten": true
+   },
+   {
+    "KandidatenlijstId": 600173,
+    "Naam": "JA21",
+    "AantalStemmen": "24",
+    "AantalGewogenstemmen": "8.289",
+    "AantalZetels": "3",
+    "HasKandidaten": true
+   },
+   {
+    "KandidatenlijstId": 600178,
+    "Naam": "SP (Socialistische Partij)",
+    "AantalStemmen": "24",
+    "AantalGewogenstemmen": "7.404",
+    "AantalZetels": "3",
+    "HasKandidaten": true
+   },
+   {
+    "KandidatenlijstId": 600182,
+    "Naam": "ChristenUnie",
+    "AantalStemmen": "23",
+    "AantalGewogenstemmen": "6.595",
+    "AantalZetels": "3",
+    "HasKandidaten": true
+   },
+   {
+    "KandidatenlijstId": 600180,
+    "Naam": "Forum voor Democratie",
+    "AantalStemmen": "17",
+    "AantalGewogenstemmen": "4.866",
+    "AantalZetels": "2",
+    "HasKandidaten": true
+   },
+   {
+    "KandidatenlijstId": 600176,
+    "Naam": "Onafhankelijke Politiek Nederland (OPNL)",
+    "AantalStemmen": "17",
+    "AantalGewogenstemmen": "3.183",
+    "AantalZetels": "1",
+    "HasKandidaten": true
+   },
+   {
+    "KandidatenlijstId": 600183,
+    "Naam": "Staatkundig Gereformeerde Partij (SGP)",
+    "AantalStemmen": "17",
+    "AantalGewogenstemmen": "4.436",
+    "AantalZetels": "2",
+    "HasKandidaten": true
+   },
+   {
+    "KandidatenlijstId": 600186,
+    "Naam": "Volt",
+    "AantalStemmen": "14",
+    "AantalGewogenstemmen": "4.826",
+    "AantalZetels": "2",
+    "HasKandidaten": true
+   },
+   {
+    "KandidatenlijstId": 600175,
+    "Naam": "50PLUS",
+    "AantalStemmen": "8",
+    "AantalGewogenstemmen": "3.264",
+    "AantalZetels": "1",
+    "HasKandidaten": true
+   }
+  ]
+ },
+ "Regios": {
+  "Regios": [
+   {
+    "Name": "Provincie",
+    "Options": [
+     {
+      "Id": 744780,
+      "Value": "-"
+     },
+     {
+      "Id": 744793,
+      "Value": "Bonaire"
+     },
+     {
+      "Id": 744796,
+      "Value": "Buitenland"
+     },
+     {
+      "Id": 744783,
+      "Value": "Drenthe"
+     },
+     {
+      "Id": 744785,
+      "Value": "Flevoland"
+     },
+     {
+      "Id": 744782,
+      "Value": "Fryslân"
+     },
+     {
+      "Id": 744786,
+      "Value": "Gelderland"
+     },
+     {
+      "Id": 744781,
+      "Value": "Groningen"
+     },
+     {
+      "Id": 744792,
+      "Value": "Limburg"
+     },
+     {
+      "Id": 744791,
+      "Value": "Noord-Brabant"
+     },
+     {
+      "Id": 744788,
+      "Value": "Noord-Holland"
+     },
+     {
+      "Id": 744784,
+      "Value": "Overijssel"
+     },
+     {
+      "Id": 744795,
+      "Value": "Saba"
+     },
+     {
+      "Id": 744794,
+      "Value": "Sint Eustatius"
+     },
+     {
+      "Id": 744787,
+      "Value": "Utrecht"
+     },
+     {
+      "Id": 744790,
+      "Value": "Zeeland"
+     },
+     {
+      "Id": 744789,
+      "Value": "Zuid-Holland"
+     }
+    ]
+   }
+  ]
+ }
+}

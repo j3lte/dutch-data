@@ -113,7 +113,7 @@ const MAP_LINE = "- Boundary maps (GeoJSON/TopoJSON URL) of gemeenten, provincie
 
 /** How to read results: the sentence every instructions variant ends with. */
 const READING =
-  " A result with isError true is a failure: its message says what went wrong and, for bad input, what to change. " +
+  " A result with isError true is a failure: its message says what went wrong and, for bad input, the fix. " +
   "Zero results without isError is a real empty answer, not a failure. A `fout` field marks one part that failed " +
   "(a bijlage, a video, an unknown ECLI); the rest of that result is valid.";
 
@@ -133,15 +133,15 @@ describe("MCP toolkit", () => {
         "- Xyz Data\n" +
         MAP_LINE +
         "Never answer figures, law text, rulings or votes from memory: query and cite the table id, ECLI, artikel or " +
-        "document id the tools return. Results are TOON unless configured as JSON; " +
-        "long texts under a `--- path ---` header. The raw passthroughs (tk_raw) are only for queries the specific tools don't cover." +
+        "document id the tools return. Results are TOON unless set to JSON; " +
+        "long texts under a `--- path ---` header. The raw passthroughs (tk_raw) are only for what the specific tools don't cover." +
         READING,
     );
     expect(instructions({ ...base, rawTools: false, sources: ["tk"] } as Config, list)).toBe(
       "Dutch public data:\n- Tweede Kamer: MPs, parties, votes, motions, documents, debates.\n" +
         MAP_LINE +
         "Never answer figures, law text, rulings or votes from memory: query and cite the table id, ECLI, artikel or " +
-        "document id the tools return. Results are TOON unless configured as JSON; long texts under a `--- path ---` header." +
+        "document id the tools return. Results are TOON unless set to JSON; long texts under a `--- path ---` header." +
         READING,
     );
   });

@@ -1,0 +1,50 @@
+{
+ "IsAmsterdamseCode": false,
+ "UitslagPerRegio": [
+  {
+   "StemregioId": 745688,
+   "RegioCode": "G0153",
+   "AmsterdamseCode": null,
+   "RegioNaam": "Enschede",
+   "Grootste": "PVV (Partij voor de Vrijheid)",
+   "GrootsteKleur": "#FF00FF",
+   "OpkomstPercentage": 73
+  },
+  {
+   "StemregioId": 745836,
+   "RegioCode": "G0518",
+   "AmsterdamseCode": null,
+   "RegioNaam": "'s-Gravenhage",
+   "Grootste": "D66",
+   "GrootsteKleur": "#9afe2e",
+   "OpkomstPercentage": 69
+  },
+  {
+   "StemregioId": 745712,
+   "RegioCode": "G0184",
+   "AmsterdamseCode": null,
+   "RegioNaam": "Urk",
+   "Grootste": "Staatkundig Gereformeerde Partij (SGP)",
+   "GrootsteKleur": "#81F7F3",
+   "OpkomstPercentage": 89
+  },
+  {
+   "StemregioId": 745959,
+   "RegioCode": "G0893",
+   "AmsterdamseCode": null,
+   "RegioNaam": "Bergen",
+   "Grootste": "PVV (Partij voor de Vrijheid)",
+   "GrootsteKleur": "#FF00FF",
+   "OpkomstPercentage": 79
+  },
+  {
+   "StemregioId": 745812,
+   "RegioCode": "G0373",
+   "AmsterdamseCode": null,
+   "RegioNaam": "Bergen",
+   "Grootste": "VVD",
+   "GrootsteKleur": "#0101DF",
+   "OpkomstPercentage": 86
+  }
+ ]
+}

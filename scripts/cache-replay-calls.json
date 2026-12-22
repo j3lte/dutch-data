@@ -57,7 +57,8 @@
     ["rijksfin", "budget", "2025", "--hoofdstuk", "X", "--top", "5"],
     ["woo", "search", "warmtenet", "--organisatie", "gemeente Utrecht", "--limit", "5"],
     ["duo", "schools", "kottenpark", "--niveau", "vo"],
-    ["rivm", "health", "Enschede", "--maat", "roken"]
+    ["rivm", "health", "Enschede", "--maat", "roken"],
+    ["kiesraad", "results", "TK2025", "--gemeente", "Enschede"]
   ],
   "laws": [
     "Awb",

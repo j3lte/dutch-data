@@ -1,0 +1,169 @@
+{
+ "Info": {
+  "KaartId": 67,
+  "Id": 1876,
+  "Code": "TK20251029",
+  "Name": "Tweede Kamer",
+  "Date": "29 oktober 2025",
+  "Opkomst": null,
+  "UitgebrachteStemmen": null,
+  "Opmerking": "<b>LET OP!</b> Voorbeeld.",
+  "Voor1918": false,
+  "IsReferendum": false,
+  "StemmingId": 10926,
+  "DateStemming": "29-10-2025",
+  "HeeftZetelsBijGemeentes": false,
+  "HeeftGemeentes": true,
+  "HeeftStembureaus": false
+ },
+ "Stemregio": {
+  "OngeldigeStemmenPercentage": "0,27%",
+  "BlancoStemmenPercentage": "0,38%",
+  "StemmingId": 10926,
+  "StemregioId": 745610,
+  "Naam": "Nederland",
+  "Kiesgerechtigden": "13.589.128",
+  "OpkomstPercentage": "78,3%",
+  "AantalZetels": null,
+  "AantalGeldigeStemmen": "10.571.990",
+  "AantalBlancoStemmen": "40.128",
+  "AantalOngeldigeStemmen": "28.206",
+  "AantalGeldigeBlancoStemmen": null,
+  "AantalOngeldigeBlancoStemmen": null,
+  "AantalStembriefjes": null,
+  "Stemwaarde": null,
+  "Partij": [
+   {
+    "KandidatenlijstId": 613008,
+    "AantalGewogenstemmen": null,
+    "AantalStemmen": "1.790.634",
+    "AantalZetels": "26",
+    "Percentage": "16,94%",
+    "Naam": "D66",
+    "HasKandidaten": true,
+    "PartijUri": "d66"
+   },
+   {
+    "KandidatenlijstId": 613013,
+    "AantalGewogenstemmen": null,
+    "AantalStemmen": "1.760.966",
+    "AantalZetels": "26",
+    "Percentage": "16,66%",
+    "Naam": "PVV (Partij voor de Vrijheid)",
+    "HasKandidaten": true,
+    "PartijUri": "pvv-partij-voor-de-vrijheid"
+   },
+   {
+    "KandidatenlijstId": 613017,
+    "AantalGewogenstemmen": null,
+    "AantalStemmen": "1.505.829",
+    "AantalZetels": "22",
+    "Percentage": "14,24%",
+    "Naam": "VVD",
+    "HasKandidaten": true,
+    "PartijUri": "vvd"
+   },
+   {
+    "KandidatenlijstId": 613011,
+    "AantalGewogenstemmen": null,
+    "AantalStemmen": "1.352.163",
+    "AantalZetels": "20",
+    "Percentage": "12,79%",
+    "Naam": "GROENLINKS / Partij van de Arbeid (PvdA)",
+    "HasKandidaten": true,
+    "PartijUri": "groenlinks-partij-van-de-arbeid-pvda-3"
+   },
+   {
+    "KandidatenlijstId": 613006,
+    "AantalGewogenstemmen": null,
+    "AantalStemmen": "1.246.874",
+    "AantalZetels": "18",
+    "Percentage": "11,79%",
+    "Naam": "CDA",
+    "HasKandidaten": true,
+    "PartijUri": "cda"
+   }
+  ],
+  "Opkomst": "10.640.324",
+  "Referendumvraag": "",
+  "Kandidaten": null,
+  "TotaalKiesgerechtigden": null,
+  "TotaalOpkomst": null,
+  "SubStemregios": null,
+  "Kiesdrempel": null,
+  "HeeftPersonenUitslag": null,
+  "Opmerkingen": null,
+  "HeeftUitslagdocument": false
+ },
+ "Json": null,
+ "Regios": {
+  "Regios": [
+   {
+    "Id": 2,
+    "Options": [
+     {
+      "Id": 745610,
+      "Value": "-",
+      "IsRoot": false
+     },
+     {
+      "Id": 745613,
+      "Value": "Drenthe",
+      "IsRoot": false
+     },
+     {
+      "Id": 745615,
+      "Value": "Flevoland",
+      "IsRoot": false
+     },
+     {
+      "Id": 745612,
+      "Value": "Fryslân",
+      "IsRoot": false
+     }
+    ],
+    "Name": "Provincie",
+    "Selected": null
+   },
+   {
+    "Id": 3,
+    "Options": [
+     {
+      "Id": 745610,
+      "Value": "-",
+      "IsRoot": false
+     },
+     {
+      "Id": 745959,
+      "Value": "Bergen",
+      "IsRoot": false
+     },
+     {
+      "Id": 745812,
+      "Value": "Bergen",
+      "IsRoot": false
+     },
+     {
+      "Id": 745688,
+      "Value": "Enschede",
+      "IsRoot": false
+     },
+     {
+      "Id": 745836,
+      "Value": "'s-Gravenhage",
+      "IsRoot": false
+     },
+     {
+      "Id": 745712,
+      "Value": "Urk",
+      "IsRoot": false
+     }
+    ],
+    "Name": "Gemeente",
+    "Selected": 745610
+   }
+  ]
+ },
+ "PieChart": [],
+ "KiesdistrictenSelectionVoor1918": null
+}

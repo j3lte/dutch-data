@@ -1,0 +1,159 @@
+{
+ "Info": {
+  "StemmingId": 10863,
+  "IsReferendum": false
+ },
+ "Stemregio": {
+  "StemregioId": 663252,
+  "Naam": "Nederland",
+  "Kiesgerechtigden": "163.562",
+  "Opkomst": "163.562",
+  "OpkomstPercentage": "100%",
+  "AantalGeldigeStemmen": "163.087",
+  "AantalBlancoStemmen": "475",
+  "AantalOngeldigeStemmen": null,
+  "Partij": [
+   {
+    "KandidatenlijstId": 498537,
+    "Naam": "CDA",
+    "AantalStemmen": "43.501",
+    "AantalGewogenstemmen": null,
+    "AantalZetels": "21",
+    "HasKandidaten": false
+   },
+   {
+    "KandidatenlijstId": 497292,
+    "Naam": "VVD",
+    "AantalStemmen": "31.360",
+    "AantalGewogenstemmen": null,
+    "AantalZetels": "14",
+    "HasKandidaten": false
+   },
+   {
+    "KandidatenlijstId": 498538,
+    "Naam": "PvdA",
+    "AantalStemmen": "31.032",
+    "AantalGewogenstemmen": null,
+    "AantalZetels": "14",
+    "HasKandidaten": false
+   },
+   {
+    "KandidatenlijstId": 497291,
+    "Naam": "SP",
+    "AantalStemmen": "25.231",
+    "AantalGewogenstemmen": null,
+    "AantalZetels": "12",
+    "HasKandidaten": false
+   },
+   {
+    "KandidatenlijstId": 496375,
+    "Naam": "CU",
+    "AantalStemmen": "9.706",
+    "AantalGewogenstemmen": null,
+    "AantalZetels": "4",
+    "HasKandidaten": false
+   },
+   {
+    "KandidatenlijstId": 496376,
+    "Naam": "GL",
+    "AantalStemmen": "9.074",
+    "AantalGewogenstemmen": null,
+    "AantalZetels": "4",
+    "HasKandidaten": false
+   },
+   {
+    "KandidatenlijstId": 495559,
+    "Naam": "SGP",
+    "AantalStemmen": "3.690",
+    "AantalGewogenstemmen": null,
+    "AantalZetels": "2",
+    "HasKandidaten": false
+   },
+   {
+    "KandidatenlijstId": 497290,
+    "Naam": "PvdD",
+    "AantalStemmen": "3.366",
+    "AantalGewogenstemmen": null,
+    "AantalZetels": "1",
+    "HasKandidaten": false
+   },
+   {
+    "KandidatenlijstId": 495558,
+    "Naam": "D66",
+    "AantalStemmen": "3.270",
+    "AantalGewogenstemmen": null,
+    "AantalZetels": "2",
+    "HasKandidaten": false
+   },
+   {
+    "KandidatenlijstId": 496377,
+    "Naam": "Onafhankelijke Senaatsfractie",
+    "AantalStemmen": "2.857",
+    "AantalGewogenstemmen": null,
+    "AantalZetels": "1",
+    "HasKandidaten": false
+   }
+  ]
+ },
+ "Regios": {
+  "Regios": [
+   {
+    "Name": "Provincie",
+    "Options": [
+     {
+      "Id": 663252,
+      "Value": "-"
+     },
+     {
+      "Id": 663503,
+      "Value": "Drenthe"
+     },
+     {
+      "Id": 663616,
+      "Value": "Flevoland"
+     },
+     {
+      "Id": 663414,
+      "Value": "Fryslân"
+     },
+     {
+      "Id": 663678,
+      "Value": "Gelderland"
+     },
+     {
+      "Id": 663352,
+      "Value": "Groningen"
+     },
+     {
+      "Id": 664136,
+      "Value": "Limburg"
+     },
+     {
+      "Id": 664070,
+      "Value": "Noord-Brabant"
+     },
+     {
+      "Id": 663831,
+      "Value": "Noord-Holland"
+     },
+     {
+      "Id": 663565,
+      "Value": "Overijssel"
+     },
+     {
+      "Id": 663766,
+      "Value": "Utrecht"
+     },
+     {
+      "Id": 663981,
+      "Value": "Zeeland"
+     },
+     {
+      "Id": 663918,
+      "Value": "Zuid-Holland"
+     }
+    ]
+   }
+  ]
+ }
+}

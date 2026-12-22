@@ -98,6 +98,7 @@ income, prices, housing, economy, health, education, safety) and [references/rec
 - Health per gemeente/wijk/buurt, vaccination uptake, causes of death per gemeente, life expectancy, care costs per
   neighbourhood → the `rivm` skill (`rivm_health`, `rivm_vaccination`, `rivm_mortality`, `rivm_care_costs`). Other
   RIVM tables, youth health (`50131NED`) among them, work with `cbs_query`.
+- Election results (votes, turnout, seats per gemeente) → the `kiesraad` skill (`kiesraad_results`).
 - Court rulings → `rechtspraak`. Case counts are CBS: prosecution/trial `85812NED` (to 2023); all-court `70229ned`
   stopped in 2016.
 - Kamerleden, votes, moties, kamerstukken → `tweede-kamer`.

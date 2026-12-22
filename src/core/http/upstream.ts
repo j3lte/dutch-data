@@ -37,7 +37,7 @@ import { Breaker } from "../breaker.ts";
 import { Cache, type CacheRoute } from "../cache/cache.ts";
 import { attemptBudget, fitsBudget } from "../deadline.ts";
 import { SourceUnavailable, UpstreamError, type UpstreamReason } from "../errors.ts";
-import { checkPublicUrl, detectPinning, HostResolver, isNotPublicRefusal, pinnedWire, type Pinning, type Wire } from "./public-url.ts";
+import { checkPublicUrl, completingChain, detectPinning, HostResolver, isNotPublicRefusal, pinnedWire, type Pinning, type Wire } from "./public-url.ts";
 import { UpstreamSettings, type UpstreamSettingsShape } from "./settings.ts";
 import { throttleWait, type Slots, type ThrottleSpec, type Windows } from "./throttle.ts";
 
@@ -53,6 +53,8 @@ export interface RequestSpec {
   /** Retries after the first attempt. Default `UpstreamSettings.retries`. */
   retries?: number;
   throttle?: ThrottleSpec;
+  /** PEM intermediate certificates a server leaves out of its TLS chain (`completingChain`). */
+  intermediates?: readonly string[];
   /** Refuse non-public targets (caller-supplied URLs), checked on every redirect hop. */
   publicOnly?: boolean;
   /** Which redirect targets are followed; another one is refused before it is requested. Default: any http(s). */
@@ -132,6 +134,8 @@ interface Ctx {
   stats: Map<string, HttpStats>;
   /** How `publicOnly` requests are pinned, per resolver (one in practice; tests bring their own). */
   pins: Map<HostResolver, Pinning>;
+  /** Fetch options per `intermediates` list, so its connections are pooled. */
+  chains: Map<readonly string[], Record<string, unknown>>;
 }
 
 /** One request of a redirect chain. */
@@ -243,11 +247,23 @@ function redirectHop(spec: RequestSpec, hop: Hop, status: number, location: stri
 }
 
 /** The fetch error's own message, as the old client reported it. */
-function transportMessage(e: HttpClientError.HttpClientError): Outcome {
+function transportMessage(e: HttpClientError.HttpClientError, completed: boolean): Outcome {
   const cause = transportCause(e);
   const err = cause instanceof Error ? cause : undefined;
   if (err?.name === "TimeoutError" || err?.name === "AbortError") return { _tag: "failed", reason: "timeout", message: "timeout" };
-  return { _tag: "failed", reason: "network", message: err?.message || String(cause ?? e.message) };
+  const message = certificateMessage(err, completed) ?? (err?.message || String(cause ?? e.message));
+  return { _tag: "failed", reason: "network", message };
+}
+
+const CERTIFICATE_CODE = /CERT|UNABLE_TO_|SELF_SIGNED/;
+
+/** A failed certificate check, which Node hides behind "fetch failed"; undefined for other failures. */
+function certificateMessage(err: Error | undefined, completed: boolean): string | undefined {
+  const inner = (err?.cause instanceof Error ? err.cause : err) as (Error & { code?: unknown }) | undefined;
+  if (!inner || typeof inner.code !== "string" || !CERTIFICATE_CODE.test(inner.code)) return undefined;
+  // `completed`: the spec brings the intermediate its server leaves out, so the server's chain is what changed
+  const changed = completed ? "; the site's certificate chain changed: update dutch-data or report it" : "";
+  return `TLS certificate check failed (${inner.code}: ${inner.message})${changed}`;
 }
 
 /** The fetch's own error behind a transport failure. */
@@ -259,19 +275,29 @@ function transportCause(e: HttpClientError.HttpClientError): unknown {
  * One request of the chain, no redirect handling. `wire` (a `publicOnly` hop) says where it really goes: a connection
  * the connect-time check refuses (DNS rebinding) is a refusal like the first check's.
  */
-function sendHop(ctx: Ctx, spec: RequestSpec, hop: Hop, wire: Wire | undefined): Effect.Effect<Outcome, UpstreamError, Scope.Scope> {
+function sendHop(ctx: Ctx, spec: RequestSpec, hop: Hop, wire: Wire | undefined, chain: Record<string, unknown> | undefined): Effect.Effect<Outcome, UpstreamError, Scope.Scope> {
   const sent = wire ? { ...hop, url: wire.url, headers: wire.headers } : hop;
   return ctx.client.execute(buildRequest(sent)).pipe(
     Effect.map((res): Outcome => ({ _tag: "response", res })),
     Effect.catchTag("HttpClientError", (e) =>
       isNotPublicRefusal(transportCause(e))
         ? fail({ ...spec, url: hop.url }, "refused", `host ${new URL(hop.url).hostname} resolves to a non-public address`)
-        : Effect.succeed(transportMessage(e)),
+        : Effect.succeed(transportMessage(e, chain !== undefined)),
     ),
     Effect.provideService(HttpClient.TracerPropagationEnabled, false),
-    Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual", ...wire?.init }),
+    Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual", ...chain, ...wire?.init }),
   );
 }
+
+/** The fetch options for a spec with `intermediates`, built once per list. */
+const chainFor = Effect.fn("core.chainFor")(function* (ctx: Ctx, intermediates: readonly string[] | undefined): Effect.fn.Return<Record<string, unknown> | undefined> {
+  if (!intermediates) return undefined;
+  const known = ctx.chains.get(intermediates);
+  if (known) return known;
+  const chain = yield* completingChain(intermediates);
+  ctx.chains.set(intermediates, chain);
+  return chain;
+});
 
 /** This instance's pinning for the current `HostResolver`, detected once. */
 const pinningFor = Effect.fn("core.pinningFor")(function* (ctx: Ctx): Effect.fn.Return<Pinning> {
@@ -296,7 +322,9 @@ const follow = Effect.fn("core.follow")(function* (ctx: Ctx, x: Exchange): Effec
   let hop = x.first;
   for (let n = 0; n <= maxRedirects; n++) {
     const wire = yield* guardHop(ctx, x, hop);
-    const out = yield* sendHop(ctx, x.spec, hop, wire);
+    // the extra certificates are for the server that was asked: a redirect to another host gets the normal trust
+    const sameHost = new URL(hop.url).host === new URL(x.first.url).host;
+    const out = yield* sendHop(ctx, x.spec, hop, wire, sameHost ? yield* chainFor(ctx, x.spec.intermediates) : undefined);
     if (out._tag === "failed") return out;
     const location = redirectLocation(out.res);
     if (location === undefined) return out;
@@ -646,7 +674,7 @@ const make = Effect.gen(function* () {
   const client = HttpClient.withScope(yield* HttpClient.HttpClient);
   const breaker = yield* Breaker;
   const cache = yield* Cache;
-  const ctx: Ctx = { client, slots: new Map(), windows: new Map(), stats: new Map(), pins: new Map() };
+  const ctx: Ctx = { client, slots: new Map(), windows: new Map(), stats: new Map(), pins: new Map(), chains: new Map() };
   // the response lives until the read is done: then the scope closes and the fetch is released
   function body<A>(spec: RequestSpec, consume: Consume<A>): Effect.Effect<A, Errors> {
     return Effect.scoped(run(ctx, breaker, spec, consume));
