@@ -5,10 +5,13 @@
  * its leden. Same-name nesting in real toestanden: never for `<artikel>` or `<lid>`, but `<lijst>`/`<li>` nest two
  * deep (a lijst inside a li), so list items are NOT read with `elements`: a lid is flattened to lines by a fixed
  * number of regex passes, which does not care about nesting.
+ *
+ * A bijlage can hold its content outside any `<artikel>` (the lists of the Opiumwet), so every bijlage is a unit of its
+ * own too, numbered by its label, after the artikelen: its own text, with a line for each artikel in it.
  */
 import { attr, ENTITY_CASE, elements, firstElement, firstText, text } from "../../lib/xml-scan.ts";
 import { decode } from "../../lib/xml.ts";
-import type { ArtikelRef } from "./refs.ts";
+import { BIJLAGE_REF, parseArtikelRef, type ArtikelRef } from "./refs.ts";
 
 export type ArtikelStatus = "geldend" | "vervallen" | "nog niet in werking";
 
@@ -42,18 +45,34 @@ const LIDNR = /<lidnr\b[^>]*>[\s\S]*?<\/lidnr>/g;
 const META = /<meta-data\b[\s\S]*?<\/meta-data>/g;
 // entry/row/br separate too: bare `<entry>a</entry><entry>b</entry>` must not read "ab"
 const BLOCK_OPEN = /<(?:li|al|lijst|entry|row|br)(?=[\s>/])[^>]*>/g;
-const BLOCK_CLOSE = /<\/(?:al|li|lijst|entry|row)>/g;
+const BLOCK_CLOSE = /<\/(?:al|li|lijst|entry|row|kop)>/g;
 // the li number and the al after it stay on one line: "a. text"
 const LI_NR_END = /<\/li\.nr>\s*(?:<al(?=[\s>])[^>]*>)?/g;
 const TAG = /<[^>]+>/g;
+const ROW = /<row(?=[\s>])[^>]*>([\s\S]*?)<\/row>/g;
+const ENTRY = /<entry(?=[\s>/])([^>]*?)(?:\/>|>([\s\S]*?)<\/entry>)/g;
+const TGROUP = /<tgroup(?=[\s>])[^>]*>[\s\S]*?<\/tgroup>/g;
+const COLSPEC = /<colspec(?=[\s/>])[^>]*>/g;
 const WS = /\s+/g;
 const NEWLINES = /\r?\n/;
 const SEGMENT = /^([A-Za-z]+?)(\d.*)$/;
 const MARKER = /^([a-z0-9]+)(?:°\.?|[.)])(?:\s|$)/i;
-const VERVALLEN_TEXT = /^vervallen\.?$/i;
+const VERVALLEN_TEXT = /^\[?\s*(?:door vernummering )?vervallen\.?\s*\]?\.?$/i;
 const NUMERIC = /^\d+$/;
 const NR_SPLIT = /^(\d+)([a-z]*)$/i;
 const NR_SEPARATOR = /[.:](?=[^.:]*$)/;
+// an artikel never nests in an artikel
+const ARTIKEL_ELEMENT = /<artikel(?=[\s>/])[^>]*?(?:\/>|>[\s\S]*?<\/artikel>)/g;
+/** A bijlage's own kop is its first element; a kop further down heads a part of it. */
+const OWN_KOP = /^\s*<kop(?=[\s>])[^>]*>[\s\S]*?<\/kop>/;
+const KOP_ELEMENT = /<kop(?=[\s>])[^>]*>[\s\S]*?<\/kop>/g;
+const PICTURE = /<(?:plaatje|illustratie)(?=[\s>/])/;
+const ONLY_PICTURES = "(alleen afbeeldingen: zie de link)";
+const NO_TEXT = "(geen tekst in deze versie)";
+const UNNUMBERED = /^Bijlage(?: \(\d+\))?$/;
+const NUMBERED_PAD = /^Bijlage \S/;
+const BIJLAGE_NR = /^bijlage\s+(\S+)$/i;
+export const BIJLAGE_PAD = "bijlage";
 const ROOT_CLOSE = "</toestand>";
 
 /** The closing tag must end the document: a body cut off mid-way is not a toestand and must never be cached. */
@@ -64,10 +83,34 @@ export function isToestand(xml: string): boolean {
 }
 
 export function parseToestand(xml: string, peildatum: string): Toestand {
-  const artikelen = elements(xml, "artikel").map((e) => parseArtikel(e.open, e.inner, peildatum));
+  const bijlagen = elements(xml, "bijlage");
+  const units = uniqueLabels(bijlagen.map((e) => parseBijlage(e.open, e.inner, peildatum)));
+  const owners = ownersOf(bijlagen, units);
+  const artikelen = elements(xml, "artikel").map((e) => inUnit(parseArtikel(e.open, e.inner, peildatum), owners.get(e.open + e.inner)?.shift()));
+  for (const unit of units) artikelen.push(unit);
   const citeEl = firstElement(xml, "citeertitel");
   const citeertitel = citeEl ? text(citeEl.inner.replace(META, "")) : undefined;
   return citeertitel ? { citeertitel, artikelen } : { artikelen };
+}
+
+/** Which bijlage each artikel element stands in: the label of its unit, in document order for equal elements. */
+function ownersOf(bijlagen: readonly { inner: string }[], units: readonly Artikel[]): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  bijlagen.forEach((b, i) => {
+    for (const e of elements(b.inner, "artikel")) {
+      const key = e.open + e.inner;
+      out.set(key, [...(out.get(key) ?? []), units[i]?.label ?? ""]);
+    }
+  });
+  return out;
+}
+
+/** An artikel of a bijlage starts its path with that bijlage's label: it is shown and asked by it. */
+function inUnit(a: Artikel, label: string | undefined): Artikel {
+  // a bijlage without a number of its own leaves the one its artikelen carry ("/Bijlage2/…")
+  if (!label || (UNNUMBERED.test(label) && NUMBERED_PAD.test(a.pad))) return a;
+  const below = a.pad.split(" › ").slice(a.inBijlage ? 1 : 0);
+  return { ...a, inBijlage: true, pad: [label, ...below].filter(Boolean).join(" › ") };
 }
 
 function parseArtikel(open: string, inner: string, peildatum: string): Artikel {
@@ -82,7 +125,6 @@ function parseArtikel(open: string, inner: string, peildatum: string): Artikel {
   }));
   const tekst = leden.length > 0 ? joinLeden(leden) : flatten(afterKop).join("\n");
   const inWerking = attr(open, "inwerking");
-  const bron = attr(open, "bron");
   const artikelNr = nr || lastSegment(variabel).replace(/^Artikel/, "");
   const a: Artikel = {
     nr: artikelNr,
@@ -94,9 +136,65 @@ function parseArtikel(open: string, inner: string, peildatum: string): Artikel {
     tekst,
   };
   if (kop) a.kop = kop;
+  return withSource(a, open);
+}
+
+function withSource(a: Artikel, open: string): Artikel {
+  const inWerking = attr(open, "inwerking");
+  const bron = attr(open, "bron");
   if (inWerking) a.inWerking = inWerking;
   if (bron) a.bron = bron;
   return a;
+}
+
+/** "Artikel 5 Termijn" in place of the artikel: its text is read on its own. */
+function artikelLine(element: string): string {
+  const open = element.slice(0, element.indexOf(">") + 1);
+  const kopXml = firstElement(element, "kop")?.inner ?? "";
+  const label = attr(open, "label") ?? `Artikel ${firstText(kopXml, "nr") ?? ""}`;
+  return `<al>${label} ${firstText(kopXml, "titel") ?? ""}</al>`;
+}
+
+/** The lines of a bijlage below its own kop; headings on one line each. */
+function bijlageText(body: string): string {
+  const listed = body.replace(ARTIKEL_ELEMENT, artikelLine).replace(KOP_ELEMENT, (kop) => kop.replace(WS, " "));
+  const tekst = flatten(listed).join("\n");
+  if (tekst) return tekst;
+  return PICTURE.test(body) ? ONLY_PICTURES : NO_TEXT;
+}
+
+function parseBijlage(open: string, inner: string, peildatum: string): Artikel {
+  const own = inner.replace(META, "");
+  const kopXml = OWN_KOP.exec(own)?.[0] ?? "";
+  const kopNr = firstText(kopXml, "nr");
+  const label = attr(open, "label") ?? (kopNr ? `Bijlage ${kopNr}` : "Bijlage");
+  const tekst = bijlageText(own.slice(kopXml.length));
+  const a: Artikel = {
+    nr: label,
+    label,
+    pad: BIJLAGE_PAD,
+    inBijlage: true,
+    status: statusOf(attr(open, "status"), tekst, attr(open, "inwerking"), peildatum),
+    leden: [],
+    tekst,
+  };
+  const kop = firstText(kopXml, "titel");
+  if (kop) a.kop = kop;
+  return withSource(a, open);
+}
+
+/** Bijlagen that share a label (several without a number) are told apart: "Bijlage (1)", "Bijlage (2)". */
+function uniqueLabels(units: readonly Artikel[]): Artikel[] {
+  const total = new Map<string, number>();
+  for (const u of units) total.set(u.label, (total.get(u.label) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  return units.map((u) => {
+    if (total.get(u.label) === 1) return u;
+    const n = (seen.get(u.label) ?? 0) + 1;
+    seen.set(u.label, n);
+    const label = `${u.label} (${n})`;
+    return { ...u, nr: label, label };
+  });
 }
 
 function joinLeden(leden: { nr: string; tekst: string }[]): string {
@@ -132,12 +230,78 @@ function spaceSegment(seg: string): string {
   return m?.[1] && m[2] ? `${m[1]} ${m[2]}` : seg;
 }
 
+/**
+ * Where each named column of a table stands, from 0. Real laws repeat a `colnum` for different columns (1, 2, 2): one
+ * that does not go up is ignored for the next column.
+ */
+function columnsOf(tgroup: string): Map<string, number> {
+  const columns = new Map<string, number>();
+  let next = 0;
+  for (const [spec] of tgroup.matchAll(COLSPEC)) {
+    const at = Math.max(next, Number(attr(spec, "colnum") ?? 0) - 1 || 0);
+    const name = attr(spec, "colname");
+    if (name) columns.set(name, at);
+    next = at + 1;
+  }
+  return columns;
+}
+
+interface Table {
+  columns: ReadonlyMap<string, number>;
+  /** Per column: how many more rows a cell from above covers. */
+  held: number[];
+}
+
+function cellText(inner: string): string {
+  return inner.replace(BLOCK_OPEN, " ").replace(BLOCK_CLOSE, " ").replace(WS, " ").trim();
+}
+
+/**
+ * The columns a cell covers: the ones it names, else the first from `next` that no cell from above covers. A named
+ * column that this row already filled counts as unnamed: a cell never replaces another.
+ */
+function spanOf(attrs: string, table: Table, next: number): [number, number] {
+  const column = table.columns.get(attr(attrs, "namest") ?? attr(attrs, "colname") ?? "");
+  const named = column !== undefined && column >= next;
+  let start = named ? column : next;
+  if (!named) while (table.held[start]) start++;
+  return [start, Math.max(start, table.columns.get(attr(attrs, "nameend") ?? "") ?? start)];
+}
+
+/** One table row as one line, empty and covered columns kept, so a value stays in its column. */
+function rowLine(cells: string, table: Table): string {
+  const line: string[] = [];
+  const below: [number, number][] = [];
+  let next = 0;
+  for (const m of cells.matchAll(ENTRY)) {
+    const attrs = m[1] ?? "";
+    const [start, end] = spanOf(attrs, table, next);
+    line[start] = cellText(m[2] ?? "");
+    const rows = Number(attr(attrs, "morerows") ?? 0);
+    if (rows > 0) for (let c = start; c <= end; c++) below.push([c, rows]);
+    next = end + 1;
+  }
+  table.held.forEach((rows, c) => {
+    if (rows > 0) table.held[c] = rows - 1;
+  });
+  for (const [c, rows] of below) table.held[c] = rows;
+  return line.some(Boolean) ? `\n${Array.from(line, (v) => v ?? "").join(" | ")}\n` : "";
+}
+
+function tableLines(xml: string, columns: ReadonlyMap<string, number>): string {
+  const table: Table = { columns, held: [] };
+  return xml.replace(ROW, (_, cells: string) => rowLine(cells, table));
+}
+
 /** Inner XML of a lid or artikel → one line per `<al>`/`<li>`, a li's number kept in front ("a. text"). */
 function flatten(inner: string): string[] {
   const flat = inner
     .replace(META, "")
     .replace(LIDNR, "")
     .replace(LI_NR_END, " ")
+    .replace(TGROUP, (tgroup) => tableLines(tgroup, columnsOf(tgroup)))
+    // rows that stand in no tgroup
+    .replace(ROW, (_, cells: string) => rowLine(cells, { columns: new Map(), held: [] }))
     .replace(BLOCK_OPEN, "\n")
     .replace(BLOCK_CLOSE, "\n")
     .replace(TAG, "");
@@ -149,23 +313,120 @@ function flatten(inner: string): string[] {
   return lines;
 }
 
-export type Selection = { artikel: Artikel; tekst: string } | { suggestions: string[] };
+/** `buiten`: the bijlage an artikel was found in when the law itself has no such number. */
+export type Selection = { artikel: Artikel; tekst: string; buiten?: string } | { suggestions: string[] };
+
+const SPACE = /\s+/g;
+/** What stands between a bijlage's label and the number of its artikel. */
+const THEN_ARTIKEL = /^\s+(?:artikel|art\.?)\s+(.+)$/i;
+
+/** The label of the bijlage an artikel stands in; undefined for the law's own artikelen and the bijlage units. */
+export function bijlageOf(a: Artikel): string | undefined {
+  if (!a.inBijlage || a.pad === BIJLAGE_PAD) return undefined;
+  return a.pad.split(" › ")[0] || "Bijlage";
+}
+
+/** How an artikel is asked for: "Lijst I artikel 9" for one of a bijlage. */
+export function refOf(a: Artikel): string {
+  const bijlage = bijlageOf(a);
+  return bijlage ? `${bijlage} artikel ${a.nr}` : a.nr;
+}
+
+/** What a link to it names: the law's own number, a bijlage, or an artikel of one. */
+export function targetOf(a: Artikel): string | { bijlage: string; artikel?: string } {
+  if (a.pad === BIJLAGE_PAD) return { bijlage: a.nr };
+  const bijlage = bijlageOf(a);
+  return bijlage ? { bijlage, artikel: a.nr } : a.nr;
+}
+
+const plain = (label: string) => label.replace(SPACE, "").toLowerCase();
+
+/** The artikelen of the bijlage named; "Bijlage I" also names the one whose label ends on that number ("Lijst I"). */
+function artikelenOf(t: Toestand, bijlage: string): Artikel[] {
+  const named = t.artikelen.filter((a) => plain(bijlageOf(a) ?? "") === plain(bijlage));
+  const num = BIJLAGE_NR.exec(bijlage)?.[1]?.toLowerCase();
+  if (named.length > 0 || !num) return named;
+  const label = t.artikelen.map(bijlageOf).find((l) => l?.toLowerCase().endsWith(` ${num}`));
+  return label ? t.artikelen.filter((a) => bijlageOf(a) === label) : [];
+}
+
+/**
+ * A reference read against the law's own labels, which may be anything: a bijlage called "Bijlage bij artikel 3" is
+ * that bijlage, not artikel 3 of one; "Model K 1 artikel 3" is artikel 3 of "Model K 1".
+ */
+function labelled(t: Toestand, ref: ArtikelRef): ArtikelRef {
+  if (ref.bijlage !== undefined) {
+    const whole = `${ref.bijlage} artikel ${ref.artikel}`;
+    const { bijlage: _, ...rest } = ref;
+    return t.artikelen.some((a) => a.pad === BIJLAGE_PAD && plain(a.nr) === plain(whole)) ? { ...rest, artikel: whole } : ref;
+  }
+  return findArtikel(t, ref.artikel) ? ref : (splitLabel(t, ref.artikel) ?? ref);
+}
+
+/** Whether the reference is read as an artikel of a bijlage this law has. */
+export function namesBijlage(t: Toestand, ref: ArtikelRef): boolean {
+  return labelled(t, ref).bijlage !== undefined;
+}
+
+function splitLabel(t: Toestand, asked: string): ArtikelRef | undefined {
+  for (const label of new Set(t.artikelen.map(bijlageOf))) {
+    if (!label || !asked.toLowerCase().startsWith(label.toLowerCase())) continue;
+    const nr = THEN_ARTIKEL.exec(asked.slice(label.length))?.[1];
+    if (!nr) continue;
+    const parsed = parseArtikelRef(nr);
+    return { ...("ref" in parsed ? parsed.ref : { artikel: nr }), bijlage: label };
+  }
+  return undefined;
+}
+
+/** The main text before a bijlage; "bijlage I" also names the bijlage whose label ends on that number ("Lijst I"). */
+function findArtikel(t: Toestand, nr: string): Artikel | undefined {
+  const want = nr.toLowerCase();
+  const matches = t.artikelen.filter((a) => a.nr.toLowerCase() === want);
+  const exact = matches.find((a) => !a.inBijlage) ?? matches[0];
+  const num = BIJLAGE_NR.exec(nr)?.[1]?.toLowerCase();
+  if (exact || !num) return exact;
+  return t.artikelen.find((a) => a.pad === BIJLAGE_PAD && a.nr.toLowerCase().endsWith(` ${num}`));
+}
 
 export function selectArtikel(t: Toestand, ref: ArtikelRef): Selection {
-  const want = ref.artikel.toLowerCase();
-  const matches = t.artikelen.filter((a) => a.nr.toLowerCase() === want);
-  const artikel = matches.find((a) => !a.inBijlage) ?? matches[0];
+  const target = labelled(t, ref);
+  if (target.bijlage !== undefined) return withinBijlage(t, target, target.bijlage);
+  const found = select(t, target);
+  const buiten = "artikel" in found ? bijlageOf(found.artikel) : undefined;
+  return buiten ? { ...found, buiten } : found;
+}
+
+function withinBijlage(t: Toestand, ref: ArtikelRef, bijlage: string): Selection {
+  const own = artikelenOf(t, bijlage).map((a) => ({ ...a, inBijlage: false }));
+  const { bijlage: _, ...rest } = ref;
+  const found = select({ artikelen: own }, rest);
+  if ("artikel" in found) return { ...found, artikel: { ...found.artikel, inBijlage: true } };
+  return { suggestions: found.suggestions.map((nr) => `${own[0] ? refOf({ ...own[0], inBijlage: true, nr }) : nr}`) };
+}
+
+function select(t: Toestand, ref: ArtikelRef): Selection {
+  const artikel = findArtikel(t, ref.artikel);
   if (!artikel) return { suggestions: nearestNumbers(t.artikelen, ref.artikel) };
-  if (ref.lid === undefined) return { artikel, tekst: artikel.tekst };
+  if (ref.lid === undefined) return ref.onderdeel === undefined ? { artikel, tekst: artikel.tekst } : withoutLid(artikel, ref.onderdeel);
   const lid = artikel.leden.find((l) => l.nr.toLowerCase() === ref.lid?.toLowerCase());
   if (!lid) return { suggestions: artikel.leden.map((l) => `${artikel.nr} lid ${l.nr}`) };
   if (ref.onderdeel === undefined) return { artikel, tekst: lid.tekst };
-  const onderdeel = selectOnderdeel(lid.tekst.split("\n"), ref.onderdeel);
-  if (!onderdeel) {
-    const markers = markersOf(lid.tekst.split("\n")).map((m) => `${artikel.nr} lid ${lid.nr} sub ${m}`);
-    return { suggestions: markers };
-  }
-  return { artikel, tekst: onderdeel };
+  return onderdeelOf(artikel, lid.tekst, ref.onderdeel, `${artikel.nr} lid ${lid.nr}`);
+}
+
+function onderdeelOf(artikel: Artikel, tekst: string, onderdeel: string, at: string): Selection {
+  const lines = tekst.split("\n");
+  const found = selectOnderdeel(lines, onderdeel);
+  return found ? { artikel, tekst: found } : { suggestions: markersOf(lines).map((m) => `${at} sub ${m}`) };
+}
+
+/** "2 sub b": the artikel's own list; with leden the lid is needed, so name the leden that have that onderdeel. */
+function withoutLid(artikel: Artikel, onderdeel: string): Selection {
+  if (artikel.leden.length === 0) return onderdeelOf(artikel, artikel.tekst, onderdeel, artikel.nr);
+  const want = onderdeel.toLowerCase();
+  const having = artikel.leden.filter((l) => markersOf(l.tekst.split("\n")).includes(want));
+  return { suggestions: having.map((l) => `${artikel.nr} lid ${l.nr} sub ${want}`) };
 }
 
 function markerOf(line: string): string | undefined {
@@ -211,6 +472,7 @@ function numberParts(nr: string): { prefix: string; n: number; suffix: string } 
 /** Artikel numbers with the same prefix ("3:", "2.") closest in number to the one asked for, at most five. */
 function nearestNumbers(artikelen: Artikel[], nr: string): string[] {
   const want = numberParts(nr);
+  if (BIJLAGE_REF.test(nr)) return artikelen.filter((a) => a.pad === BIJLAGE_PAD).slice(0, 10).map((a) => a.nr);
   if (!want) return [];
   const scored: { nr: string; d: number }[] = [];
   for (const a of artikelen) {

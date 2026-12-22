@@ -78,6 +78,7 @@ export function fitSearchRows(rows: Row[], r: ScanResult, o: { offset: number; l
     return { rows: rows.slice(0, fit), volgende, let: note };
   }
   const shown: ShownRows = { rows, volgende: r.volgende };
+  if (r.diep) shown.let = `Gestopt bij resultaat 5000 van ${r.totaal}: verder gaat het niet met zoveel instanties. Noem minder court(s) of versmal date.`;
   if (o.filtered && r.volgende !== undefined && rows.length < o.limit)
     shown.let = `Tekstfilter is client-side: ${r.gescand} van ${r.totaal} gescand. Verfijn met date/court/area of ga verder met offset ${r.volgende}.`;
   return shown;

@@ -8,7 +8,7 @@ import { fromPure, inputError, type ToolInputError } from "../../core/errors.ts"
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { RechtspraakError } from "./client.ts";
 import { dateRange } from "./dates.ts";
-import { indexInstanties, instanties, matchInstantie, matchRechtsgebied, rechtsgebieden, type Instantie, type Rechtsgebied } from "./lists.ts";
+import { indexInstanties, instanties, bringsOostNederland, existed, existingIn, matchInstantie, matchRechtsgebied, rechtsgebieden, type Instantie, type Rechtsgebied } from "./lists.ts";
 import { count, type Zoek } from "./search.ts";
 import { splitValues } from "./text.ts";
 
@@ -39,14 +39,31 @@ function areaLabel(r: Rechtsgebied): string {
   return r.ouder ? `${r.ouder} › ${r.naam}` : `${r.naam} (incl. subgebieden)`;
 }
 
-/** Court names → creator URIs (deduplicated); the labels list every match, in input order. */
-function courtClause(f: Filters, list: Instantie[], courts: string[]): void {
+const NOTE_OOST = "Rechtbank Oost-Nederland (januari t/m maart 2013) telt voor heel Oost-Nederland mee, niet alleen voor deze plaats.";
+
+function addLet(f: Filters, note: string): void {
+  f.uitleg.let = typeof f.uitleg.let === "string" ? `${f.uitleg.let}. ${note}` : note;
+}
+
+/** Courts asked for of which none existed in the period: left out next to others, or a sure 0 when asked alone. */
+function absentNote(absent: readonly string[], left: boolean): string {
+  return `${absent.map((q) => `"${q}"`).join(", ")} bestond niet in deze periode${left ? " en is niet meegeteld" : ""}: de rechtbanken en hoven zijn in 2013 samengevoegd.`;
+}
+
+/**
+ * Court names → creator URIs (deduplicated); the labels list every match that existed in the period, in input order.
+ */
+function courtClause(f: Filters, list: Instantie[], courts: string[], period: [string, string] | undefined): void {
   const idx = indexInstanties(list);
-  const hits: Instantie[] = [];
-  for (const q of courts) for (const i of matchInstantie(idx, q)) hits.push(i);
+  const asked = courts.map((q) => ({ q, courts: matchInstantie(idx, q, period?.[0] ?? "") }));
+  const hits = asked.flatMap((a) => a.courts);
   if (!hits.length) throw inputError(`no current court for "${courts.join(", ")}"`, "See rechtspraak_values (list: \"courts\").");
-  f.zoek.instanties = [...new Set(hits.map((i) => i.id))];
-  f.uitleg.instanties = hits.map(courtLabel);
+  const kept = existingIn(hits, period);
+  f.zoek.instanties = [...new Set(kept.map((i) => i.id))];
+  f.uitleg.instanties = kept.map(courtLabel);
+  const absent = asked.filter((a) => a.courts.length > 0 && !a.courts.some((i) => existed(i, period))).map((a) => a.q);
+  if (absent.length > 0) addLet(f, absentNote(absent, absent.length < courts.length));
+  if (courts.some(bringsOostNederland) && kept.some((i) => i.afkorting === "RBONE")) addLet(f, NOTE_OOST);
 }
 
 function areaClause(f: Filters, list: Rechtsgebied[], areas: string[]): void {
@@ -66,7 +83,7 @@ function parketClause(f: Filters): void {
   const z = f.zoek;
   if (z.type !== "Conclusie" || !z.instanties?.includes(HR)) return;
   z.instanties = [...new Set(z.instanties.map((u) => (u === HR ? PHR : u)))];
-  f.uitleg.let = "conclusies bij de Hoge Raad komen van het Parket (PHR): instantie aangepast";
+  addLet(f, "conclusies bij de Hoge Raad komen van het Parket (PHR): instantie aangepast");
 }
 
 function dateClause(f: Filters, input: FilterInput): void {
@@ -99,7 +116,7 @@ type FilterEffectFn<A> = Effect.fn.Return<A, RechtspraakError | ToolInputError, 
 /** The filters from the (already loaded) value lists and the input; throws ToolInputError for an unknown name or date. */
 function applyClauses(input: FilterInput, courts: string[], areas: string[], instList: Instantie[] | undefined, rgList: Rechtsgebied[] | undefined): Filters {
   const f: Filters = { zoek: { alleenDoc: !input.includeWithoutText, sort: input.oldestFirst ? "ASC" : "DESC" }, uitleg: {} };
-  if (instList) courtClause(f, instList, courts);
+  if (instList) courtClause(f, instList, courts, input.date ? dateRange(input.date) : undefined);
   if (rgList) areaClause(f, rgList, areas);
   for (const clause of INPUT_CLAUSES) clause(f, input);
   f.uitleg.alleenMetTekst = Boolean(f.zoek.alleenDoc);
@@ -120,7 +137,7 @@ export const buildFilters = Effect.fn("rechtspraak.buildFilters")(function* (inp
  * 0 hits with return=DOC: count without it (1 request). Tuchtrecht, for one, is indexed without text here (the text
  * is on tuchtrecht.overheid.nl).
  */
-export const withoutTextNote = Effect.fn("rechtspraak.withoutTextNote")(function* (f: Filters, totaal: number): Effect.fn.Return<{ let?: string }, RechtspraakError, Upstream | Cache> {
+export const withoutTextNote = Effect.fn("rechtspraak.withoutTextNote")(function* (f: Filters, totaal: number): Effect.fn.Return<{ let?: string }, RechtspraakError | ToolInputError, Upstream | Cache> {
   if (totaal !== 0 || !f.zoek.alleenDoc) return {};
   const n = yield* count({ ...f.zoek, alleenDoc: false });
   return n

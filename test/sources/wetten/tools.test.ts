@@ -366,6 +366,23 @@ describe("wetten_search", () => {
     expect(out.after.let.join(" ")).toContain("eerder gelezen");
   });
 
+  test.each([
+    ["the index confirms the stored version: no date", "2026-12-11", [{ url: `https://wetten.overheid.nl/jci1.3:c:${AWB}&artikel=3:4` }]],
+    ["the index is older than the stored version: its date, in the link too", "2020-01-01", [{ versie: "2026-12-11", url: `https://wetten.overheid.nl/jci1.3:c:${AWB}&artikel=3:4&g=2026-12-11` }]],
+    ["the index knows a newer version: no hit from the old one", "2026-12-15", []],
+  ])("in_tekst, %s", async (_name, geldigVanaf, rows) => {
+    spawned = [];
+    const out = await runDriven(
+      Effect.gen(function* () {
+        yield* callE("wetten_text", { wet: AWB, artikel: "3:4" });
+        yield* seed([version(AWB, "Algemene wet bestuursrecht", { geldigVanaf })]);
+        return yield* callE("wetten_search", { query: "belangen" });
+      }),
+      { route: routes() },
+    );
+    expect((out.in_tekst ?? []).map((h: { url: string; versie?: string }) => ({ url: h.url, ...(h.versie ? { versie: h.versie } : {}) }))).toEqual(rows);
+  });
+
   test("CACHE_DISABLED: live only, said in the result, no child", async () => {
     const out = await call("wetten_search", { query: "Algemene wet bestuursrecht" }, { env: { CACHE_DISABLED: "true" } });
     expect(spawned).toEqual([]);
@@ -672,7 +689,7 @@ describe("wetten_text", () => {
 
   test("neither artikel nor zoekterm: table of contents and the start of the text", async () => {
     const out = await call("wetten_text", { wet: "Awb", chars: 200 });
-    expect(out.inhoud.map((r: { artikel: string }) => r.artikel)).toEqual(["1:1", "3:4", "3:30", "9:36", "1"]);
+    expect(out.inhoud.map((r: { artikel: string }) => r.artikel)).toEqual(["1:1", "3:4", "3:30", "9:36", "Bijlage 2 artikel 1", "Bijlage"]);
     expect(out.artikelen_totaal).toBe(5);
     expect(out.begin.length).toBeLessThanOrEqual(200);
   });
@@ -730,5 +747,259 @@ describe("MCP server mode", () => {
     expect(out.isError ?? false).toBe(false);
     expect(world().forks).toContainEqual({ key: "wetten-index", started: true });
     expect(spawned).toEqual([]);
+  });
+});
+
+// ---------- a peildatum after today ----------
+
+describe("a peildatum after today", () => {
+  const LATER = "2099-01-01";
+
+  test("wetten_text: a note says this is today's text, and the link does not claim the date", async () => {
+    const out = await call("wetten_text", { wet: AWB, artikel: "9:36", peildatum: LATER });
+    expect(out.let.join(" ")).toContain("vandaag");
+    expect(out.artikelen[0].url).toBe(`https://wetten.overheid.nl/jci1.3:c:${AWB}&artikel=9:36`);
+  });
+
+  test("wetten_search says the same", async () => {
+    const out = await call("wetten_search", { query: "algemene wet bestuursrecht", peildatum: LATER }, { env: { WETTEN_INDEX: "off" } });
+    expect(out.let.join(" ")).toContain("vandaag");
+    expect(out.regelingen[0].url).not.toContain("&g=");
+  });
+
+  test("today gives no such note", async () => {
+    const out = await call("wetten_text", { wet: AWB, artikel: "3:4" });
+    expect(out.let).toBeUndefined();
+  });
+});
+
+// ---------- how many matched ----------
+
+describe("wetten_search says how many matched when max cuts", () => {
+  const MANY = [1, 2, 3].map((n): Rec => ({ id: `BWBR000000${n}`, titel: `Wet zorg ${n}`, vanaf: "2020-01-01", xml: `${REPO}/x/${n}.xml` }));
+  function live(total: number): Route {
+    return (u) => (u.hostname === "zoekservice.overheid.nl" ? text(sru(MANY).replace("<numberOfRecords>3<", `<numberOfRecords>${total}<`)) : undefined);
+  }
+  const off = { env: { WETTEN_INDEX: "off" } };
+
+  test("live, all records fetched: the total", async () => {
+    const out = await call("wetten_search", { query: "zorg", max: 2 }, { route: live(3), ...off });
+    expect(out.regelingen).toHaveLength(2);
+    expect(out).toMatchObject({ totaal: 3 });
+  });
+
+  test("live, more records than the window: meer", async () => {
+    const out = await call("wetten_search", { query: "zorg", max: 2 }, { route: live(900), ...off });
+    expect(out).toMatchObject({ meer: true });
+    expect(out.totaal).toBeUndefined();
+  });
+
+  test("nothing cut: neither", async () => {
+    const out = await call("wetten_search", { query: "zorg", max: 3 }, { route: live(3), ...off });
+    expect(out.totaal).toBeUndefined();
+    expect(out.meer).toBeUndefined();
+  });
+
+  test.each([undefined, 1])("from the index: the total (max %p)", async (max) => {
+    spawned = [];
+    const out = await runDriven(
+      Effect.gen(function* () {
+        yield* seed(MANY.map((r) => version(r.id, r.titel)));
+        return yield* callE("wetten_search", { query: "wet zorg", ...(max ? { max } : {}) });
+      }),
+      { route: routes() },
+    );
+    expect(out.totaal).toBe(max ? 3 : undefined);
+  });
+});
+
+// ---------- a long artikel ----------
+
+describe("a long artikel", () => {
+  const LONG = `<toestand><wetgeving><citeertitel>Lang</citeertitel><artikel label="Artikel 1"><kop><nr>1</nr></kop><al>${"vul ".repeat(100)}naald ${"vul ".repeat(100)}</al></artikel></wetgeving></toestand>`;
+  const long = { route: routes({ repo: LONG }) };
+
+  test("offset and volgende read it to the end", async () => {
+    const first = (await call("wetten_text", { wet: AWB, artikel: "1", chars: 500 }, long)).artikelen[0];
+    expect(first).toMatchObject({ ingekort: true, volgende: 500 });
+    const rest = (await call("wetten_text", { wet: AWB, artikel: "1", chars: 500, offset: first.volgende }, long)).artikelen[0];
+    expect(rest.vanaf).toBe(500);
+    expect(rest.volgende).toBeUndefined();
+    expect((first.tekst + rest.tekst).length).toBe(805);
+  });
+
+  test("a zoekterm row shows the text around the word", async () => {
+    const row = (await call("wetten_text", { wet: AWB, zoekterm: "naald", chars: 100 }, long)).artikelen[0];
+    expect(row.tekst).toContain("naald");
+    expect(row.vanaf).toBeGreaterThan(0);
+  });
+});
+
+describe("an artikel that only a bijlage has", () => {
+  const XML = `<toestand><wetgeving><citeertitel>Awb</citeertitel><bijlage label="Bijlage 2"><artikel label="Artikel 5" bwb-ng-variabel-deel="/Bijlage2/Artikel5"><kop><nr>5</nr></kop><al>Bijlage vijf.</al></artikel></bijlage></wetgeving></toestand>`;
+  const o = { route: routes({ repo: XML }) };
+
+  test.each(["5", "Bijlage 2 artikel 5"])("asked as %s: its link keeps the bijlage", async (artikel) => {
+    const out = await call("wetten_text", { wet: AWB, artikel }, o);
+    expect(out.artikelen[0]).toMatchObject({ tekst: "Bijlage vijf.", url: `https://wetten.overheid.nl/jci1.3:c:${AWB}&bijlage=2&artikel=5` });
+    expect((out.let ?? []).join(" ").includes("staat in Bijlage 2, niet in de wet zelf")).toBe(artikel === "5");
+  });
+});
+
+describe("what is asked and what comes back", () => {
+  const bijlage = (label: string, body: string) => `<bijlage label="${label}"><al>${body}</al></bijlage>`;
+  const XML = `<toestand><wetgeving><citeertitel>Awb</citeertitel><artikel label="Artikel 1"><kop><nr>1</nr></kop><al>${"vul ".repeat(100)}naald</al></artikel>${bijlage("Model K 1", "Stembiljet.")}${bijlage("Tarieventabel", "Tarief.")}</wetgeving></toestand>`;
+  const o = { route: routes({ repo: XML }) };
+  const text = (input: Record<string, unknown>) => call("wetten_text", { wet: AWB, ...input }, o);
+
+  test.each(["Model K 1", "tarieventabel"])("a label the law lists is read: %s", async (artikel) => {
+    expect((await text({ artikel })).artikelen[0].artikel.toLowerCase()).toBe(artikel.toLowerCase());
+  });
+
+  test("a label the law does not have stays refused", async () => {
+    const err = await failure("wetten_text", { wet: AWB, artikel: "Model Z" }, o);
+    expect(String((err as Error).message)).toContain("Onbekend artikelformaat");
+  });
+
+  test("a zoekterm row near the end of a text starts no further than chars before it", async () => {
+    const row = (await text({ zoekterm: "naald", chars: 200 })).artikelen[0];
+    expect(row.vanaf).toBe(405 - 200);
+    expect(row.tekst).toEndWith("naald");
+  });
+
+  test("offset past the end says so", async () => {
+    const out = await text({ artikel: "1", offset: 9000 });
+    expect(out.let.join(" ")).toContain("offset 9000 ligt voorbij het einde van de tekst (405 tekens)");
+  });
+
+  test("offset without artikel says it is not used", async () => {
+    expect((await text({ offset: 10 })).let.join(" ")).toContain("offset geldt alleen met artikel");
+  });
+
+  test.each([
+    ["II", []],
+    ["bijlage 2.1", ["Model K 1", "Tarieventabel"]],
+    ["Lijst X", ["Model K 1", "Tarieventabel"]],
+  ])("suggestions for a missing %s", async (artikel, suggesties) => {
+    expect((await text({ artikel })).suggesties).toEqual(suggesties);
+  });
+});
+
+describe("every reference a tool shows reads back its own artikel", () => {
+  const artikel = (variabel: string, nr: string, tekst: string) => `<artikel label="Artikel ${nr}" bwb-ng-variabel-deel="${variabel}"><kop><nr>${nr}</nr></kop><al>${tekst}</al></artikel>`;
+  const XML = `<toestand><wetgeving><citeertitel>Awb</citeertitel>${artikel("/Artikel7", "7", "eerste")}
+    <bijlage><al>kop een</al>${artikel("/Bijlage/Artikel7", "7", "tweede")}</bijlage>
+    <bijlage><al>kop twee</al>${artikel("/Bijlage/Artikel7", "7", "derde")}</bijlage>
+    <bijlage label="Lijst I">${artikel("/BijlageI/Artikel9", "9", "zesde")}</bijlage>
+    <bijlage label="Model K 1">${artikel("/BijlageK1/Artikel3", "3", "vierde")}${artikel("/BijlageK1/Artikel4", "A 1", "achtste")}</bijlage>
+    <bijlage label="Bijlage bij artikel 3"><al>vijfde</al>${artikel("/Bijlagebij/Artikel2", "2", "zevende")}</bijlage></wetgeving></toestand>`;
+  const o = { route: routes({ repo: XML }) };
+  const read = async (ref: string) => (await call("wetten_text", { wet: AWB, artikel: ref }, o)).artikelen[0];
+
+  test("in inhoud", async () => {
+    const out = await call("wetten_text", { wet: AWB }, o);
+    const refs: string[] = out.inhoud.map((r: { artikel: string }) => r.artikel);
+    expect(new Set(refs).size).toBe(refs.length);
+    const seen = [];
+    for (const ref of refs) {
+      const row = await read(ref);
+      expect(row.artikel).toBe(ref);
+      seen.push(row.tekst.split("\n")[0]);
+    }
+    expect(seen.sort()).toEqual(["Artikel 3", "Artikel 9", "achtste", "derde", "eerste", "kop een", "kop twee", "tweede", "vierde", "vijfde", "zesde", "zevende"].sort());
+  });
+
+  test.each([
+    ["Bijlage (2) artikel 7", "derde"],
+    ["Lijst I artikel 9", "zesde"],
+    ["Bijlage I artikel 9", "zesde"],
+    ["model k 1 art. 3", "vierde"],
+    ["Bijlage bij artikel 3", "vijfde"],
+  ])("%s", async (ref, tekst) => {
+    expect((await read(ref)).tekst.split("\n")[0]).toBe(tekst);
+  });
+
+  test("a bijlage without a number links the regeling, not the law's own artikel", async () => {
+    expect((await read("Bijlage (2) artikel 7")).url).toBe(`https://wetten.overheid.nl/jci1.3:c:${AWB}`);
+    expect((await read("Lijst I artikel 9")).url).toBe(`https://wetten.overheid.nl/jci1.3:c:${AWB}&bijlage=I&artikel=9`);
+    expect((await read("Bijlage bij artikel 3")).url).toBe(`https://wetten.overheid.nl/jci1.3:c:${AWB}`);
+  });
+
+  test("a missing artikel of a bijlage suggests that bijlage's", async () => {
+    expect((await call("wetten_text", { wet: AWB, artikel: "Model K 1 artikel 99" }, o)).suggesties).toContain("Model K 1 artikel 3");
+  });
+
+  test("zoekterm and in_tekst show the same reference", async () => {
+    const [row] = (await call("wetten_text", { wet: AWB, zoekterm: "zesde" }, o)).artikelen;
+    expect(row.artikel).toBe("Lijst I artikel 9");
+    const found = await runDriven(Effect.andThen(callE("wetten_text", { wet: AWB }), callE("wetten_search", { query: "zesde" })), o);
+    expect(found.in_tekst.map((h: { artikel: string }) => h.artikel)).toEqual(["Lijst I artikel 9"]);
+  });
+});
+
+describe("a text that names no artikel", () => {
+  test("is refused, an empty one before any request", async () => {
+    expect(String(((await failure("wetten_text", { wet: AWB, artikel: "asdf" })) as Error).message)).toContain("Onbekend artikelformaat");
+    expect(String(((await failure("wetten_text", { wet: AWB, artikel: " " })) as Error).message)).toContain("Geen artikelnummer");
+    expect(world().calls).toHaveLength(0);
+  });
+
+  test.each(["Overzicht", "Bijlagen", "Kaart", "Tarieven", "Voorschriften"])("but a bijlage of one word is read by the label inhoud shows: %s", async (label) => {
+    const o = { route: routes({ repo: `<toestand><wetgeving><citeertitel>Awb</citeertitel><artikel label="Artikel 1" bwb-ng-variabel-deel="/Artikel1"><kop><nr>1</nr></kop><al>een</al></artikel><bijlage label="${label}"><al>tekst</al></bijlage></wetgeving></toestand>` }) };
+    expect((await call("wetten_text", { wet: AWB }, o)).inhoud.map((r: { artikel: string }) => r.artikel)).toEqual(["1", label]);
+    expect((await call("wetten_text", { wet: AWB, artikel: label }, o)).artikelen[0].tekst).toBe("tekst");
+  });
+});
+
+describe("a later peildatum", () => {
+  test("without a version does not also say that today's is shown", async () => {
+    const out = await call("wetten_text", { wet: AWB, artikel: "1", peildatum: "2099-01-01" }, { route: (u) => (u.hostname === "zoekservice.overheid.nl" ? text(sru([])) : undefined) });
+    expect(out.let.join(" ")).toContain("Geen versie");
+    expect(out.let.join(" ")).not.toContain("vandaag geldt");
+  });
+});
+
+describe("wetten_search at the edges", () => {
+  const LATER = "2099-01-01";
+
+  test("a later peildatum is answered from the local index, as of today", async () => {
+    spawned = [];
+    const out = await runDriven(
+      Effect.gen(function* () {
+        yield* seed([version("BWBR0000001", "Wet zorg")]);
+        return yield* callE("wetten_search", { query: "wet zorg", peildatum: LATER });
+      }),
+      { route: routes() },
+    );
+    expect(out.peildatum).toBe(LATER);
+    expect(out.regelingen).toHaveLength(1);
+    expect(out.let.join(" ")).not.toContain("live gezocht");
+    expect(sruQueries()).toEqual([]);
+  });
+
+  test("total unknown: meer, also when fewer rows than max came out", async () => {
+    const two = [1, 2].map((n): Rec => ({ id: `BWBR000000${n}`, titel: `Wet zorg ${n}`, vanaf: "2020-01-01", xml: `${REPO}/x/${n}.xml` }));
+    const route: Route = (u) => (u.hostname === "zoekservice.overheid.nl" ? text(sru(two).replace("<numberOfRecords>2<", "<numberOfRecords>900<")) : undefined);
+    const out = await call("wetten_search", { query: "zorg", max: 5 }, { route, env: { WETTEN_INDEX: "off" } });
+    expect(out.regelingen).toHaveLength(2);
+    expect(out).toMatchObject({ meer: true });
+  });
+
+  test("in_tekst reads past superseded versions until five remain", async () => {
+    spawned = [];
+    const id = (n: number) => `BWBR00000${String(n).padStart(2, "0")}`;
+    const ids = Array.from({ length: 30 }, (_, n) => n);
+    const out = await runDriven(
+      Effect.gen(function* () {
+        const db = yield* seed(ids.map((n) => version(id(n), `Wet ${n}`, { geldigVanaf: n < 20 ? "2025-01-01" : "2020-01-01" })));
+        for (const n of ids) {
+          const artikel = { nr: "1", label: "Artikel 1", pad: "", inBijlage: false, status: "geldend" as const, leden: [], tekst: "naald" };
+          yield* db.putLaw(version(id(n), `Wet ${n}`, { xmlUrl: `${REPO}/${id(n)}/x.xml` }), { artikelen: [artikel] });
+        }
+        return yield* callE("wetten_search", { query: "naald" });
+      }),
+      { route: routes() },
+    );
+    expect(out.in_tekst.map((h: { bwb_id: string }) => h.bwb_id)).toEqual([20, 21, 22, 23, 24].map(id));
   });
 });

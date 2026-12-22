@@ -18,14 +18,16 @@ import { Upstream } from "../../core/http/upstream.ts";
 import { Memo } from "../../core/memo.ts";
 import type { ToolFailure, ToolServices } from "../../core/tool.ts";
 import { dayAt } from "../../lib/dates.ts";
-import { boundText } from "../../lib/output.ts";
+import { boundText, textWindow } from "../../lib/output.ts";
+import { findPassages, foldAligned, queryWords } from "../../lib/passages.ts";
 import { norm } from "../../lib/text.ts";
 import { aliasFor, bwBoekOf } from "./aliases.ts";
 import { indexDb } from "./index-db.ts";
 import { checkIndex, type IndexNote } from "./indexer.ts";
 import { type ArtikelRef, jciUrl, parseArtikelRef, parseWetInput, type WetInput } from "./refs.ts";
+import { NOTE_LATER } from "./search.ts";
 import { liveSearch, liveVersion, SOURCE, THROTTLE, uniqueRegelingen } from "./sru.ts";
-import { type Artikel, isToestand, parseToestand, selectArtikel, statusAt, type Toestand } from "./toestand.ts";
+import { type Artikel, BIJLAGE_PAD, isToestand, parseToestand, namesBijlage, refOf, targetOf, selectArtikel, statusAt, type Toestand } from "./toestand.ts";
 import type { BwbVersion } from "./types.ts";
 
 const REPOSITORY_HOST = "repository.officiele-overheidspublicaties.nl";
@@ -43,12 +45,15 @@ export interface TextInput {
   zoekterm?: string;
   peildatum?: string;
   chars: number;
+  offset: number;
 }
 
 /** The artikel asked for; a dotted number ("3.4", real in the Omgevingswet: "2.1") carries the colon form to suggest. */
 interface RefPlan {
   ref: ArtikelRef;
   suggestion?: string;
+  /** Not a notation: still looked up as a label of the law ("Model K 1"), and this is the error when it has none. */
+  refused?: string;
 }
 
 type Resolved = { bwbId: string } | { candidates: BwbVersion[] };
@@ -65,7 +70,8 @@ interface Ctx {
 function refPlan(artikel: string): RefPlan | ToolInputError {
   const r = parseArtikelRef(artikel);
   if ("ref" in r) return { ref: r.ref };
-  if ("error" in r) return inputError(r.error);
+  // any other text may be a label of this law ("Model K 1", "Overzicht"), which only the law can tell
+  if ("error" in r) return artikel.trim() ? { ref: { artikel: artikel.trim() }, refused: r.error } : inputError(r.error);
   const colon = parseArtikelRef(r.suggestion);
   if (!("ref" in colon)) return inputError(`Onbekend artikelformaat '${artikel}'.`, `Bedoel je '${r.suggestion}'?`);
   // never converted: the dotted number is looked up as written, the colon form only suggested
@@ -199,48 +205,68 @@ const loadToestand = Effect.fn("wetten.loadToestand")(function* (v: BwbVersion, 
  * Undefined (read the whole law) when the law or the number is not stored: the number's suggestions come from all of them.
  */
 const storedOne = Effect.fn("wetten.storedArtikel")(function* (v: BwbVersion, plan: RefPlan | undefined): Effect.fn.Return<Toestand | undefined, never, ToolServices> {
-  if (!plan) return undefined;
+  // a bijlage's artikel is looked up in the whole law: the row by number alone is the law's own
+  if (!plan || plan.ref.bijlage) return undefined;
   const one = yield* (yield* indexDb()).getArtikel(v.bwbId, v.xmlUrl, plan.ref.artikel);
   if (!one) return undefined;
   return one.citeertitel ? { citeertitel: one.citeertitel, artikelen: [one.artikel] } : { artikelen: [one.artikel] };
 });
 
-function artikelRow(bwbId: string, a: Artikel, tekst: string, chars: number, ctx: Ctx): Record<string, unknown> {
-  const cut = boundText(tekst, chars);
+function artikelRow(bwbId: string, a: Artikel, tekst: string, offset: number, chars: number, ctx: Ctx): Record<string, unknown> {
+  const window = textWindow(tekst, chars, offset);
   return {
-    artikel: a.nr,
+    artikel: refOf(a),
     titel: a.kop ?? null,
     pad: a.pad,
     status: statusAt(a, ctx.peildatum),
     in_werking_sinds: a.inWerking ?? null,
     gewijzigd_bij: a.bron ?? null,
-    url: jciUrl(bwbId, a.nr, ctx.peildatum, ctx.today),
-    tekst: cut.text,
-    ...(cut.truncated ? { ingekort: true } : {}),
+    url: jciUrl(bwbId, targetOf(a), ctx.peildatum, ctx.today),
+    ...(offset ? { vanaf: offset } : {}),
+    tekst: window.tekst,
+    ...(window.afgekapt ? { ingekort: true, volgende: window.volgende } : {}),
   };
 }
 
 function refLabel(ref: ArtikelRef): string {
-  return `${ref.artikel}${ref.lid ? ` lid ${ref.lid}` : ""}${ref.onderdeel ? ` sub ${ref.onderdeel}` : ""}`;
+  return `${ref.bijlage ? `${ref.bijlage} artikel ` : ""}${ref.artikel}${ref.lid ? ` lid ${ref.lid}` : ""}${ref.onderdeel ? ` sub ${ref.onderdeel}` : ""}`;
 }
 
-function oneArtikel(v: BwbVersion, t: Toestand, plan: RefPlan, ctx: Ctx): Record<string, unknown> | ToolInputError {
+function oneArtikel(v: BwbVersion, t: Toestand, plan: RefPlan, offset: number, ctx: Ctx): Record<string, unknown> | ToolInputError {
   const sel = selectArtikel(t, plan.ref);
-  if ("artikel" in sel) return { artikelen: [artikelRow(v.bwbId, sel.artikel, sel.tekst, ctx.chars, ctx)] };
+  if ("artikel" in sel) {
+    if (sel.buiten) ctx.notes.push(`Artikel ${plan.ref.artikel} staat in ${sel.buiten}, niet in de wet zelf.`);
+    if (offset && offset >= sel.tekst.length) ctx.notes.push(`offset ${offset} ligt voorbij het einde van de tekst (${sel.tekst.length} tekens).`);
+    return { artikelen: [artikelRow(v.bwbId, sel.artikel, sel.tekst, offset, ctx.chars, ctx)] };
+  }
+  if (plan.refused && !namesBijlage(t, plan.ref)) return inputError(plan.refused);
   if (plan.suggestion) return inputError(`Artikel '${refLabel(plan.ref)}' staat niet in ${v.titel}.`, `Bedoel je '${plan.suggestion}'? Een dubbele punt scheidt hoofdstuk en artikel (3:4).`);
   const near = sel.suggestions.length > 0 ? ` Dichtstbij: ${sel.suggestions.join(", ")}.` : "";
   ctx.notes.push(`Artikel ${refLabel(plan.ref)} niet gevonden in deze versie (${v.geldigVanaf}).${near}`);
   return { artikelen: [], suggesties: sel.suggestions };
 }
 
+/** Where a hit's text starts: at the top, or around the first word when that lies past what `chars` shows. */
+function hitStart(tekst: string, words: readonly string[], chars: number): number {
+  const first = words[0];
+  if (first === undefined || tekst.length <= chars) return 0;
+  // where all words stand close together, else the first one
+  const from = findPassages(tekst, words, 1).passages[0]?.offset ?? 0;
+  const at = foldAligned(tekst).indexOf(first, from);
+  // never so late that less than `chars` is left
+  return at + first.length <= chars ? 0 : Math.min(at - Math.floor(chars / 4), tekst.length - chars);
+}
+
 /** Rows for every hit until `chars` is spent across them; what did not fit is counted in a note. */
-function hitRows(v: BwbVersion, hits: readonly Artikel[], ctx: Ctx): Record<string, unknown>[] {
+function hitRows(v: BwbVersion, hits: readonly Artikel[], zoekterm: string, ctx: Ctx): Record<string, unknown>[] {
   const rows: Record<string, unknown>[] = [];
   let left = ctx.chars;
+  const words = queryWords(zoekterm);
   for (const a of hits.slice(0, MAX_HITS)) {
     if (left <= 0) break;
-    rows.push(artikelRow(v.bwbId, a, a.tekst, left, ctx));
-    left -= a.tekst.length;
+    const start = hitStart(a.tekst, words, left);
+    rows.push(artikelRow(v.bwbId, a, a.tekst, start, left, ctx));
+    left -= a.tekst.length - start;
   }
   if (rows.length < hits.length) ctx.notes.push(`${hits.length} artikelen gevonden, ${rows.length} getoond: verfijn de zoekterm of verhoog chars`);
   return rows;
@@ -259,8 +285,8 @@ function searchInMemory(t: Toestand, zoekterm: string): Artikel[] {
 const matching = Effect.fn("wetten.matchingArtikelen")(function* (v: BwbVersion, t: Toestand, zoekterm: string, indexed: boolean, ctx: Ctx) {
   const db = yield* indexDb();
   const hits = indexed ? yield* db.searchArtikelen(v.bwbId, v.xmlUrl, zoekterm) : searchInMemory(t, zoekterm);
-  if (hits.length === 0) ctx.notes.push(`Geen artikelen met alle woorden '${zoekterm}' in deze versie.`);
-  return { artikelen: hitRows(v, hits, ctx) };
+  if (hits.length === 0) ctx.notes.push(`Geen artikelen of bijlagen met alle woorden '${zoekterm}' in deze versie.`);
+  return { artikelen: hitRows(v, hits, zoekterm, ctx) };
 });
 
 /**
@@ -279,16 +305,24 @@ export function beginOf(artikelen: readonly Artikel[], chars: number): { text: s
   return boundText(parts.join("\n\n"), chars);
 }
 
+function tocRow(a: Artikel): Record<string, unknown> {
+  return { artikel: refOf(a), titel: a.kop ?? null, pad: a.pad };
+}
+
+/** The first artikelen, then every bijlage with text of its own (read one by its label). */
 function contents(t: Toestand, ctx: Ctx): Record<string, unknown> {
-  const inhoud = t.artikelen.slice(0, TOC_ARTIKELEN).map((a) => ({ artikel: a.nr, titel: a.kop ?? null, pad: a.pad }));
-  if (t.artikelen.length > TOC_ARTIKELEN) ctx.notes.push(`inhoud: de eerste ${TOC_ARTIKELEN} van ${t.artikelen.length} artikelen; vraag een artikel of gebruik zoekterm`);
+  const artikelen = t.artikelen.filter((a) => a.pad !== BIJLAGE_PAD);
+  const bijlagen = t.artikelen.filter((a) => a.pad === BIJLAGE_PAD);
+  const inhoud = [...artikelen.slice(0, TOC_ARTIKELEN), ...bijlagen.slice(0, TOC_ARTIKELEN)].map(tocRow);
+  if (artikelen.length > TOC_ARTIKELEN) ctx.notes.push(`inhoud: de eerste ${TOC_ARTIKELEN} van ${artikelen.length} artikelen; vraag een artikel of gebruik zoekterm`);
+  if (bijlagen.length > TOC_ARTIKELEN) ctx.notes.push(`inhoud: de eerste ${TOC_ARTIKELEN} van ${bijlagen.length} bijlagen`);
   const begin = beginOf(t.artikelen, ctx.chars);
-  return { artikelen_totaal: t.artikelen.length, inhoud, begin: begin.text, ...(begin.truncated ? { ingekort: true } : {}) };
+  return { artikelen_totaal: artikelen.length, inhoud, begin: begin.text, ...(begin.truncated ? { ingekort: true } : {}) };
 }
 
 const body = Effect.fn("wetten.textBody")(function* (v: BwbVersion, t: Toestand, input: TextInput, plan: RefPlan | undefined, indexed: boolean, ctx: Ctx): Effect.fn.Return<Record<string, unknown>, ToolInputError, ToolServices> {
   if (plan) {
-    const one = oneArtikel(v, t, plan, ctx);
+    const one = oneArtikel(v, t, plan, input.offset, ctx);
     return one instanceof ToolInputError ? yield* one : one;
   }
   if (input.zoekterm) return yield* matching(v, t, input.zoekterm, indexed, ctx);
@@ -330,11 +364,13 @@ export const readLaw = Effect.fn("wetten.readLaw")(function* (input: TextInput):
   if (plan instanceof ToolInputError) return yield* plan;
   // an artikel from the Juriconnect id counts too
   if (plan && input.zoekterm) ctx.notes.push("artikel en zoekterm samen gegeven: artikel gebruikt, zoekterm genegeerd");
+  if (!plan && input.offset) ctx.notes.push("offset geldt alleen met artikel: genegeerd");
   const { note, state } = yield* checkIndex();
   if ((yield* AppConfig).cacheDisabled) ctx.notes.push("cache uitgeschakeld (CACHE_DISABLED): tekst live opgehaald en niet bewaard");
   const resolved = yield* resolveWet(wet, plan?.ref, ctx.peildatum, note);
   if ("candidates" in resolved) return candidatesAnswer(input, resolved.candidates, ctx);
   const v = yield* versionFor(resolved.bwbId, ctx);
+  if (v && ctx.peildatum > today) ctx.notes.push(NOTE_LATER);
   if (!v) return withNotes({ bwb_id: resolved.bwbId, peildatum: ctx.peildatum, artikelen: [] }, [`Geen versie van ${resolved.bwbId} geldig op ${ctx.peildatum} (nog niet of niet meer in werking).`, ...ctx.notes]);
   const local = localPlan(plan, v.bwbId);
   const t = (yield* storedOne(v, local)) ?? (yield* loadToestand(v, ctx.peildatum));

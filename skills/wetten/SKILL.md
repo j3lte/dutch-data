@@ -52,7 +52,7 @@ Connect the server:
 | Artikelen with a word | `wetten_text` wet `"Awb"`, zoekterm `"zorgvuldigheid"` (every word must occur) |
 | Paste a JCI id | `wetten_text` wet `"jci1.3:c:BWBR0005537&artikel=3:4&g=2024-01-01"` (`jci1.31` is accepted too; the date in the id is the peildatum) |
 | Past version | `wetten_text` … peildatum `"2019-07-01"` |
-| More text per artikel | `chars` up to 20 000 (default 4 000; `ingekort` says the text was cut) |
+| More text per artikel | `chars` up to 20 000 (default 4 000; `ingekort` says the text was cut) · read on with `artikel` and `offset` = its `volgende` (a zoekterm row with `vanaf` starts near the word) |
 | Own CQL on the SRU | `wetten_raw` query `overheidbwb.titel all "kinderopvang" and overheidbwb.geldigheidsdatum=2026-12-18` |
 
 ## Workflow
@@ -61,19 +61,28 @@ Connect the server:
    then `wetten_text` with the `bwb_id`.
 2. **Ambiguous name** (`Ow`, a short word): pick one of the `kandidaten` and call again with its `bwb_id` as `wet`.
    Never guess.
-3. **Artikel notation:** `3:4` (hoofdstuk:artikel, as in Awb and BW), `1a` (letter suffix), `6:162 lid 2 sub b`. The
-   Burgerlijk Wetboek is split in boeken: `BW boek 6` + artikel `162`, or `BW` + `6:162`.
+3. **Artikel notation:** `3:4` (hoofdstuk:artikel, as in Awb and BW), `1a` (letter suffix), `6:162 lid 2 sub b`, `2.3.5`
+   (three parts, as written) and Roman `II`. A `sub` of an artikel with leden needs its lid. The
+   Burgerlijk Wetboek is split in boeken: `BW boek 6` + artikel `162`, or `BW` + `6:162`. A bijlage (the lists of the
+   Opiumwet, tariffs, tables) is read by its label as artikel: `Lijst I`, `Bijlage 2`. An artikel of a bijlage is
+   `Bijlage 2 artikel 5`; a bare number that only a bijlage has gets a note, so do not present it as the law's own.
+   Unnumbered bijlagen are `Bijlage (1)`, `Bijlage (2)`.
+   Pass `artikel` values back as `inhoud`, `zoekterm` and `in_tekst` give them (`Lijst I artikel 9`).
 4. **Missing artikel:** the answer has `artikelen: []` and `suggesties`, or a note with the nearest artikelen. Report
    that it isn't in that version; check the `peildatum` (the artikel may be vervallen or not yet in force).
 5. **Cite:** `bwb_id`, regeling title, artikel, `versie_geldig_vanaf` and the artikel's `url`.
 
 ## Interpreting results
 
-- `in_tekst` (`wetten_search`) are artikelen of laws that were read before. `wetten_text`: `status` says whether the
+- `in_tekst` (`wetten_search`) are artikelen of laws that were read before; `versie` marks a hit whose stored version
+  could not be confirmed as the one in force on the peildatum (read it again with `wetten_text`). `wetten_text`: `status` says whether the
   artikel is in force on the peildatum; `gewijzigd_bij` names the amending law (null if unchanged since the original).
-  Without an artikel: `artikelen_totaal`, `inhoud [{artikel, titel, pad}]`, `begin`.
-- `url` is a wetten.overheid.nl deep link (Juriconnect, `jci1.3:c:<BWBR>&artikel=<nr>`). It carries `&g=<date>` when the
-  peildatum isn't today, so the link opens the same version you read.
+  Without an artikel: `artikelen_totaal`, `inhoud [{artikel, titel, pad}]` (bijlagen have `pad: bijlage`), `begin`.
+  `zoekterm` searches bijlagen too.
+- `totaal` (or `meer: true` when it is not known) says `max` cut the `regelingen` list: raise `max` or narrow the query.
+- A `peildatum` after today gets today's text, with a note: changes that take effect later are not visible here.
+- `url` is a wetten.overheid.nl deep link (Juriconnect, `jci1.3:c:<BWBR>&artikel=<nr>`, `&bijlage=<nr>` for a bijlage). It carries `&g=<date>` when the
+  peildatum is in the past, so the link opens the same version you read.
 - `let` = notes to pass on. The ones that matter:
   - "de lokale index wordt op de achtergrond opgebouwd": search runs live on title words only and isn't ranked. It
     improves by itself once the index is built (a full metadata listing, about 23 sequential SRU requests, once per

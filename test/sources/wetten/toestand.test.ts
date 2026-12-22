@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { type Artikel, isToestand, parseToestand, selectArtikel } from "../../../src/sources/wetten/toestand.ts";
 
@@ -30,7 +30,7 @@ test("isToestand", () => {
 test("artikelen and citeertitel", () => {
   const t = parseToestand(small, PEIL);
   expect(t.citeertitel).toBe("Algemene wet bestuursrecht");
-  expect(t.artikelen.map((a) => a.nr)).toEqual(["1:1", "3:4", "3:30", "9:36", "1"]);
+  expect(t.artikelen.map((a) => a.nr)).toEqual(["1:1", "3:4", "3:30", "9:36", "1", "Bijlage"]);
 });
 
 test("pad, label, kop and bijlage", () => {
@@ -128,12 +128,12 @@ test.each([
 
 test("adjacent cells, rows and line breaks do not glue together", () => {
   const xml = `<toestand><artikel bwb-ng-variabel-deel="/H/Artikel1"><kop><nr>1</nr></kop><table><row><entry>a</entry><entry>b</entry></row><row><entry>c</entry></row></table><al>x<br/>y</al></artikel></toestand>`;
-  expect(find(xml, PEIL, "1").tekst).toBe("a\nb\nc\nx\ny");
+  expect(find(xml, PEIL, "1").tekst).toBe("a | b\nc\nx\ny");
 });
 
-test("real table artikel keeps one cell per line", () => {
+test("real table artikel keeps one row per line", () => {
   const a = find(fixture("toestand-table.xml"), PEIL, "1", true);
-  expect(a.tekst.split("\n").slice(0, 5)).toEqual(["Tabel:", "Feitnr.", "Omschrijving", "Artikel", "Tarieftekst"]);
+  expect(a.tekst.split("\n").slice(0, 3)).toEqual(["Tabel:", "Feitnr. | Omschrijving | Artikel | Tarieftekst", "| | | | 1 | 2 | 3 | 4"]);
 });
 
 test("a 3.4 MB toestand parses linearly", () => {
@@ -146,7 +146,7 @@ test("a 3.4 MB toestand parses linearly", () => {
   const t0 = performance.now();
   const t = parseToestand(xml, PEIL);
   const ms = performance.now() - t0;
-  expect(t.artikelen.length).toBe(5 * reps);
+  expect(t.artikelen.length).toBe(5 * reps + 1); // and the bijlage's own unit
   expect(ms).toBeLessThan(500);
 });
 
@@ -159,4 +159,135 @@ test("meta-data (bron publications, dates) never reaches the text or the citeert
   expect(t.citeertitel).toBe("Burgerlijk Wetboek Boek 6");
   expect(t.artikelen[0]?.tekst).toBe("Verbintenissen kunnen slechts ontstaan, indien dit uit de wet voortvloeit.");
   expect(t.artikelen[1]?.tekst).toBe("1. Eerste lid.");
+});
+
+const WITH_LIJST = `<toestand><wetgeving><citeertitel>Opiumwet</citeertitel>
+<artikel label="Artikel 2"><kop><nr>2</nr></kop><al>Verboden is een middel van lijst I.</al></artikel>
+<bijlage bwb-ng-variabel-deel="/BijlageI" label="Lijst I" inwerking="2026-11-26" bron="Stb.2026-405">
+<kop><label>Lijst</label><nr>I</nr></kop>
+<table><tgroup><tbody><row><entry><al>heroïne</al></entry><entry><al>diamorfine</al></entry></row></tbody></tgroup></table>
+</bijlage>
+<bijlage bwb-ng-variabel-deel="/Bijlage2" label="Bijlage 2"><kop><label>Bijlage</label><nr>2</nr><titel>Regeling</titel></kop>
+<divisie><kop><titel>Kop</titel></kop><artikel label="Artikel 1"><kop><nr>1</nr></kop><al>Tekst een.</al></artikel></divisie>
+</bijlage>
+</wetgeving></toestand>`;
+
+test("bijlage text outside artikelen is a unit of its own, named by its label", () => {
+  const t = parseToestand(WITH_LIJST, PEIL);
+  // Bijlage 2 holds only artikelen: its unit is the headings and their names
+  expect(t.artikelen.map((a) => a.nr)).toEqual(["2", "1", "Lijst I", "Bijlage 2"]);
+  expect(t.artikelen[2]).toMatchObject({ label: "Lijst I", pad: "bijlage", inBijlage: true, tekst: "heroïne | diamorfine", status: "geldend", inWerking: "2026-11-26", bron: "Stb.2026-405" });
+});
+
+test.each(["Lijst I", "lijst i", "bijlage I"])("selectArtikel reads the bijlage asked as %s", (artikel) => {
+  const r = selectArtikel(parseToestand(WITH_LIJST, PEIL), { artikel });
+  expect("artikel" in r && r.artikel.label).toBe("Lijst I");
+});
+
+test("a bijlage that is not there suggests the ones that are", () => {
+  expect(selectArtikel(parseToestand(WITH_LIJST, PEIL), { artikel: "Lijst IX" })).toEqual({ suggestions: ["Lijst I", "Bijlage 2"] });
+});
+
+const SUBS = `<toestand><artikel label="Artikel 2"><kop><nr>2</nr></kop><al>Onder rijden wordt verstaan:</al><lijst><li><li.nr>a.</li.nr><al>fietsen;</al></li><li><li.nr>b.</li.nr><al>lopen.</al></li></lijst></artikel>
+<artikel label="Artikel 3"><kop><nr>3</nr></kop><lid><lidnr>1</lidnr><al>Niets.</al></lid><lid><lidnr>2</lidnr><al>Verboden:</al><lijst><li><li.nr>b.</li.nr><al>zwemmen.</al></li></lijst></lid></artikel></toestand>`;
+
+test("sub on an artikel without leden selects from the artikel text", () => {
+  const t = parseToestand(SUBS, PEIL);
+  expect(selectArtikel(t, { artikel: "2", onderdeel: "b" })).toMatchObject({ tekst: "b. lopen." });
+  expect(selectArtikel(t, { artikel: "2", onderdeel: "z" })).toEqual({ suggestions: ["2 sub a", "2 sub b"] });
+});
+
+test("sub without a lid on an artikel with leden names the leden that have it", () => {
+  expect(selectArtikel(parseToestand(SUBS, PEIL), { artikel: "3", onderdeel: "b" })).toEqual({ suggestions: ["3 lid 2 sub b"] });
+});
+
+const units = (xml: string) => parseToestand(xml, PEIL).artikelen.filter((a) => a.pad === "bijlage");
+
+test("a bijlage of artikelen is a unit too: its headings and the list of its artikelen", () => {
+  const xml = `<toestand><bijlage label="Bijlage 2"><kop><label>Bijlage</label> <nr>2</nr> <titel>Bevoegdheid</titel></kop><divisie><kop><nr>1</nr>
+    <titel>Geen beroep</titel></kop><artikel label="Artikel 5"><kop><nr>5</nr><titel>Termijn</titel></kop><al>Zes weken.</al></artikel></divisie></bijlage></toestand>`;
+  expect(units(xml)).toMatchObject([{ nr: "Bijlage 2", kop: "Bevoegdheid", tekst: "1 Geen beroep\nArtikel 5 Termijn" }]);
+});
+
+test.each([
+  ["<plaatje><illustratie naam='a.png'/></plaatje>", "(alleen afbeeldingen: zie de link)"],
+  ["", "(geen tekst in deze versie)"],
+])("a bijlage without text says so: %p", (body, tekst) => {
+  expect(units(`<toestand><bijlage label="Bijlage 3"><kop><nr>3</nr></kop>${body}</bijlage></toestand>`)).toMatchObject([{ nr: "Bijlage 3", tekst }]);
+});
+
+test("unnumbered bijlagen get their own label each", () => {
+  const xml = `<toestand><bijlage><al>een</al></bijlage><bijlage><al>twee</al></bijlage><bijlage label="Bijlage 1"><al>x</al></bijlage></toestand>`;
+  expect(units(xml).map((a) => [a.nr, a.label, a.tekst])).toEqual([
+    ["Bijlage (1)", "Bijlage (1)", "een"],
+    ["Bijlage (2)", "Bijlage (2)", "twee"],
+    ["Bijlage 1", "Bijlage 1", "x"],
+  ]);
+  const r = selectArtikel(parseToestand(xml, PEIL), { artikel: "bijlage (2)" });
+  expect("artikel" in r && r.tekst).toBe("twee");
+});
+
+test("a kop further down is not the bijlage's own: the text before it stays", () => {
+  const xml = `<toestand><bijlage label="Bijlage A"><al>Vooraf.</al><paragraaf><kop><titel>Deel</titel></kop><al>Daarna.</al></paragraaf></bijlage></toestand>`;
+  expect(units(xml)[0]?.tekst).toBe("Vooraf.\nDeel\nDaarna.");
+  expect(units(xml)[0]?.kop).toBeUndefined();
+});
+
+const IN_BIJLAGE = `<toestand><artikel label="Artikel 1" bwb-ng-variabel-deel="/Artikel1"><kop><nr>1</nr></kop><al>Wet.</al></artikel>
+<bijlage label="Bijlage 2"><artikel label="Artikel 1" bwb-ng-variabel-deel="/Bijlage2/Artikel1"><kop><nr>1</nr></kop><al>Bijlage een.</al></artikel>
+<artikel label="Artikel 5" bwb-ng-variabel-deel="/Bijlage2/Artikel5"><kop><nr>5</nr></kop><al>Bijlage vijf.</al></artikel></bijlage></toestand>`;
+
+test("a number found only in a bijlage is marked as such", () => {
+  const t = parseToestand(IN_BIJLAGE, PEIL);
+  expect(selectArtikel(t, { artikel: "5" })).toMatchObject({ tekst: "Bijlage vijf.", buiten: "Bijlage 2" });
+  expect(selectArtikel(t, { artikel: "1" })).not.toHaveProperty("buiten");
+});
+
+test("an artikel of a named bijlage", () => {
+  const t = parseToestand(IN_BIJLAGE, PEIL);
+  const r = selectArtikel(t, { artikel: "1", bijlage: "bijlage 2" });
+  expect(r).toMatchObject({ tekst: "Bijlage een." });
+  expect(r).not.toHaveProperty("buiten");
+  expect(selectArtikel(t, { artikel: "9", bijlage: "Bijlage 2" })).toEqual({ suggestions: ["Bijlage 2 artikel 5", "Bijlage 2 artikel 1"] });
+});
+
+test("a table keeps one line per row and its empty cells", () => {
+  const xml = `<toestand><artikel label="Artikel 1"><kop><nr>1</nr></kop><table><row><entry><al>zink</al></entry><entry/><entry><al>5</al>
+    <al>mg</al></entry></row><row><entry></entry><entry>lood</entry><entry> </entry></row><row><entry/><entry/></row></table></artikel></toestand>`;
+  expect(find(xml, PEIL, "1").tekst).toBe("zink | | 5 mg\n| lood |");
+});
+
+test.each(["[Vervallen]", "[Vervallen.]", "Vervallen", "Door vernummering vervallen.", "[Door vernummering vervallen]"])("%s is vervallen", (al) => {
+  expect(find(`<toestand><artikel label="Artikel 1"><kop><nr>1</nr></kop><al>${al}</al></artikel></toestand>`, PEIL, "1").status).toBe("vervallen");
+});
+
+const tgroup = (rows: string) =>
+  `<toestand><artikel label="Artikel 1"><kop><nr>1</nr></kop><table><tgroup cols="3"><colspec colname="c1" colnum="1"/><colspec colname="c2" colnum="2"/><colspec colname="c3" colnum="3"/><tbody>${rows}</tbody></tgroup></table></artikel></toestand>`;
+
+test.each([
+  ["a cell that names a later column", '<row><entry colname="c1">zink</entry><entry colname="c3">5</entry></row>', "zink | | 5"],
+  ["a cell over two columns", '<row><entry namest="c1" nameend="c2">zware metalen</entry><entry>mg</entry></row>', "zware metalen | | mg"],
+  [
+    "a cell over three rows",
+    '<row><entry morerows="2">zink</entry><entry>lucht</entry><entry>5</entry></row><row><entry>water</entry><entry>6</entry></row><row><entry colname="c3">7</entry></row><row><entry>lood</entry></row>',
+    "zink | lucht | 5\n| water | 6\n| | 7\nlood",
+  ],
+])("%s keeps every value in its column", (_name, rows, tekst) => {
+  expect(find(tgroup(rows), PEIL, "1").tekst).toBe(tekst);
+});
+
+describe("a table with odd column names keeps every cell", () => {
+  const table = (specs: string, cells: string) =>
+    parseToestand(`<toestand><artikel label="Artikel 1" bwb-ng-variabel-deel="/Artikel1"><kop><nr>1</nr></kop><table><tgroup>${specs}<tbody><row>${cells}</row></tbody></tgroup></table></artikel></toestand>`, "2026-12-22").artikelen[0]?.tekst;
+  const cell = (name: string, tekst: string) => `<entry${name ? ` colname="${name}"` : ""}><al>${tekst}</al></entry>`;
+
+  test.each([
+    // Omgevingsregeling, tabel 4.26a: the column "Periode" was lost
+    ["a colnum given twice", '<colspec colname="col1" colnum="1"/><colspec colname="col2" colnum="2"/><colspec colname="col3" colnum="2"/>', cell("col1", "a") + cell("col2", "b") + cell("col3", "c")],
+    ["columns without a name", "<colspec/><colspec/><colspec/>", cell("", "a") + cell("", "b") + cell("", "c")],
+    ["a name used twice in a row", '<colspec colname="c1"/><colspec colname="c2"/><colspec colname="c3"/>', cell("c1", "a") + cell("c1", "b") + cell("c3", "c")],
+    ["names no column has", "", cell("x", "a") + cell("y", "b") + cell("z", "c")],
+  ])("%s", (_, specs, cells) => {
+    expect(table(specs, cells)).toBe("a | b | c");
+  });
 });
