@@ -50,8 +50,9 @@ In this order of weight.
    list the ingredient (`nietVermeld`); that is no proof it is absent. The leaflet and the pharmacist decide. Report
    the counts that were set aside:
    - `onduidelijk`: a name that may hold it (starch for gluten, lecithin for soya or egg, gelatin for fish), a flavour,
-     ink, coating or mixture of unnamed content, a substance of biological origin (for a food allergen), or a name not
-     judged yet. These count neither way. `toonOnduidelijk` lists them.
+     ink, coating or mixture of unnamed content, a substance of biological origin (for a food allergen), an extract,
+     tincture or spagyric preparation whose solvent is not named, an oleoresin, a pressed juice or a homeopathic product without
+     listed alcohol (for alcohol), or a name not judged yet. These count neither way. `toonOnduidelijk` lists them.
    - `hulpstoffenNietIngevuld`: no excipients filled in, so nobody can say.
    - `glucose` counts lactose. For `varkensgelatine` and `rundergelatine` most gelatine is unclear: the register
      does not always give the animal.
@@ -79,13 +80,17 @@ In this order of weight.
    `ethinylestradiol`) or `atc`. `per` (`stof`, `vorm`, `houder`, `aflevering`) gives the breakdown.
 3. For an allergy, use `zonder` with the allergen and report all the counts, not only the rows. A strength that is
    not found under a name gives candidates with their strengths: an amount per ml or dose is another strength.
+   `cbg_search` `tekst` with an amount finds only the names that write that strength.
+   For a combination ("5/10 mg") the order follows the substances, and both orders are found: when a note says some
+   names write another order, do not count or pick those as the asked strength without saying so.
 
 ## Interpreting results
 
 - Cite "College ter Beoordeling van Geneesmiddelen (CBG), Geneesmiddeleninformatiebank", the number, the file date
   and the product's page (`pagina`).
 - `aflevering` is the dispensing status: prescription only, pharmacy, pharmacy or drugstore, or general sale. One
-  medicine can have several, by pack size.
+  medicine can have several, by pack size. `zonder_recept` leaves out those that need a prescription for some pack
+  sizes; if a note gives a number of them, report it.
 - A number with `//` is a parallel import, with `=` a duplicate registration; the part after it is the registration it
   comes from.
 - `zelfdeNaam`: several register entries share this number and name; it says what differs.

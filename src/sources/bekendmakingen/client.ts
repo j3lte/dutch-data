@@ -89,13 +89,20 @@ const termList = Effect.fn("bekendmakingen.termList")(function* (key: string, cq
   return yield* cache.cached({ source: SOURCE, key: `t:${key}`, ttlSeconds: TTL.terms, valid: (v) => keepEmpty || v.length > 0 }, fetch);
 });
 
-const GEMEENTE_PREFIX = /^gemeente\s+/i;
+const BODY_PREFIX = /^(gemeente|provincie)\s+/i;
 /** The index splits words at an apostrophe: "'s-Gravenhage" is found by "Gravenhage". */
 const LEADING_S = /^(?:['’‘`]?s)-/i;
 
-/** The name to look for: alias applied ("Den Haag" is published as 's-Gravenhage), no "Gemeente " in front. */
+/** The name to look for: alias applied ("Den Haag" is published as 's-Gravenhage), no "Gemeente " or "Provincie " in front. */
 export function creatorName(input: string): string {
-  return placeAlias(input) ?? input.trim().replace(GEMEENTE_PREFIX, "");
+  // the prefix first: "gemeente Den Haag" must reach the alias, not the small creator "Den Haag"
+  const bare = input.trim().replace(BODY_PREFIX, "");
+  return placeAlias(bare) ?? bare;
+}
+
+/** "gemeente Utrecht" says which of the two bodies: its organisatietype, or undefined. */
+export function prefixType(input: string): string | undefined {
+  return input.trim().match(BODY_PREFIX)?.[1]?.toLowerCase();
 }
 
 /** The published name for a wanted one: the exact (case-insensitive) one, else the only candidate, else the candidates (none, or several). */

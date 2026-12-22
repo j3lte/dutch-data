@@ -67,9 +67,16 @@ Dates are `YYYY`, `YYYY-MM` or `YYYY-MM-DD`, `tot` inclusive.
    names start with the words: one is picked, several are counted together (OR; Rijkswaterstaat is split in many units,
    all "Rijkswaterstaat …"); a note names them and says how many other buyers that merely mention the name were left out.
    None: refused with candidates ("Den Bosch" also matches museums and schools): pick one by exact name or id, or look
-   them up with `tenderned_buyers`.
+   them up with `tenderned_buyers`. An exact name counts that body only: a note says when other buyers have a name that
+   starts with it ("Gemeente Amsterdam, …"); pass their ids (max 5 values) to include them, or say they are left out.
 2. Search with the filters you have. Newest first by default; `sortering` relevantie only together with `zoek`.
-3. Open tenders: `open` true (closing date in the future), usually with `publicatieType` AAO or a `cpv`.
+3. Open tenders: `open` true (closing date in the future), usually with `publicatieType` AAO or a `cpv`. `totaal`
+   then counts publications, not tenders, and includes rectifications and terminated procedures (a note names those
+   on the page): do not report it as a number of open tenders. A later notice can move or end a closing date: before
+   saying one tender is open or when it closes, read it with `tenderned_tender` and follow `actueel`.
+   A published award does not always end it: with the closing date still ahead, a tender per lot or a dynamic
+   purchasing system (`aardCode` IDA or IDY, one award per mini-competition) can still take bids. A termination
+   (VBE) does end it. Report what the note says.
 4. Details of a hit: `tenderned_tender` with its `publicatieId`. Winners and amounts: see below.
 5. Counts: `tenderned_count`, with `groupBy` for a breakdown (max 12 groups): `jaar`, `maand` (at most 24 months, default
    the last 12), `publicatieType`, `procedure`, `typeOpdracht`, `niveau`, `soortOpdrachtgever`, `regio`, `aard`, `cpv`,
@@ -81,12 +88,16 @@ Dates are `YYYY`, `YYYY-MM` or `YYYY-MM-DD`, `tot` inclusive.
 ## Interpreting results
 
 - `publicatieType`: MAC marktconsultatie, VAK vooraankondiging, AAO aankondiging opdracht, REC rectificatie, AGO
-  aankondiging gegunde opdracht, AAW aankondiging van een wijziging. One procedure has several publications.
-- **AAO vs AGO counting:** count AAO for "tenders started", AGO for "awards". Counting all types double-counts procedures.
+  aankondiging gegunde opdracht, AAW aankondiging van een wijziging, VBE vroegtijdige beëindiging (no filter of its own:
+  TenderNed ignores a filter on it; AGO returns them too). One procedure has several publications.
+- **AAO vs AGO counting:** count AAO for "tenders started". An AGO count includes early terminations (VBE),
+  so it is not a number of awards: say so. Counting all types double-counts procedures.
 - CPV codes are 8 digits (`72000000`; an optional check digit `-5` is accepted). A code includes its sub-codes:
   `72000000` (IT services) covers `72200000` (software) and below. Give the most specific code that fits; several codes
   are OR'ed.
-- `regio` is the place of performance (NUTS province or code), not the buyer's seat.
+- `regio` is the place of performance (NUTS province or code), not the buyer's seat. Utrecht (NL35, older NL31) and
+  Zuid-Holland (NL36, older NL33) were renumbered, as were some sub-regions elsewhere (NL32A, NL415, …): the tools
+  search old and new codes.
 - `typeOpdracht` W werken, D diensten, L leveringen. `niveau` EU (European procedure) or NL (national).
 - Winners (winnaars) and amounts (bedragen) come only from eForms notices (2023 onwards). For older notices set
   `tekst` true and read the text; the result says which layout the notice has. Amounts are best-effort: say that they
@@ -119,7 +130,7 @@ Base `https://www.tenderned.nl/papi/tenderned-rs-tns/v2`.
 | Newest publications | `https://www.tenderned.nl/papi/tenderned-rs-tns/v2/publicaties?page=0&size=10` |
 | AAO count in 2025 (`totalElements`) | `https://www.tenderned.nl/papi/tenderned-rs-tns/v2/publicaties?page=0&size=1&publicatieType=AAO&publicatieDatumVanaf=2025-01-01&publicatieDatumTot=2025-12-31` |
 | Open tenders, CPV 72000000 (with sub-codes) | `https://www.tenderned.nl/papi/tenderned-rs-tns/v2/publicaties?page=0&size=10&sluitingsDatumPreset=TKM&cpvCodes=72000000-0` |
-| Free text plus province (NUTS) | `https://www.tenderned.nl/papi/tenderned-rs-tns/v2/publicaties?page=0&size=10&search=software&nutsCodes=NL35` |
+| Free text plus province (NUTS) | `https://www.tenderned.nl/papi/tenderned-rs-tns/v2/publicaties?page=0&size=10&search=software&nutsCodes=NL35&nutsCodes=NL31` |
 | Find a buyer id | `https://www.tenderned.nl/papi/tenderned-rs-tns/v2/aanbestedendediensten?page=0&size=10&search=Utrecht` |
 | Publications of one buyer, diensten or werken | `https://www.tenderned.nl/papi/tenderned-rs-tns/v2/publicaties?page=0&size=10&aanbestedendeDienstId=bc92f1f7ef587563dcb1295f3d23420d&typeOpdracht=D&typeOpdracht=W` |
 | One publication | `https://www.tenderned.nl/papi/tenderned-rs-tns/v2/publicaties/454829` |

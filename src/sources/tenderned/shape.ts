@@ -170,6 +170,35 @@ export function documentRow(d: Obj): Obj {
   };
 }
 
+/** The newest related notice published after `main`, or undefined. The list's dates are full local timestamps. */
+export function newerRelated(main: Obj, related: readonly Obj[]): string | undefined {
+  let at = str(main.publicatieDatum) ?? "";
+  let newest: string | undefined;
+  for (const r of related) {
+    const when = str(r.publicatieDatum) ?? "";
+    const id = idOf(r.publicatieId);
+    if (id && when > at) {
+      at = when;
+      newest = id;
+    }
+  }
+  return newest;
+}
+
+/** A later notice of the procedure, from its detail: what it is and the closing date it states. */
+export function currentState(d: Obj): Obj {
+  const id = idOf(d.publicatieId);
+  const type = obj(d.aankondigingCode);
+  return {
+    publicatieId: id,
+    publicatieDatum: dayOf(d.publicatieDatum),
+    typeCode: str(type.code),
+    type: str(type.omschrijving) ?? str(d.typePublicatie),
+    sluitingsDatum: closing(d.sluitingsDatum),
+    url: id ? publicationUrl(id) : null,
+  };
+}
+
 /** One row of /publicaties/{id}/gerelateerd. */
 export function relatedRow(r: Obj): Obj {
   return { publicatieId: idOf(r.publicatieId), publicatieDatum: dayOf(r.publicatieDatum), type: str(r.typePublicatie) };

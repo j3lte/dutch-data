@@ -73,6 +73,8 @@ shares the rate limit of these tools).
 - `soort` is the rubriek as published (the permit kind or document kind), not the blad. Older records have two types:
   rows show the rubriek. `groepeerOp=soort` counts such a record under its old label and under its rubriek, so the
   groups can add up to more than `totaal`.
+- `groepeerOp` returns at most `top` groups (default 20, max 100). A note says when there may be more: raise `top`
+  before you call a list complete or add up its counts.
 - `groepeerOp` ignores `limit`, `start` and `relevantie`; `alleenTitel` needs `zoek`; `straalM` only works with `bij`.
   `bij` can also be a coordinate ("52.09,5.12"), which is matched by point only.
 - `bron` and the licence are in the result; keep the `url` in the answer.
@@ -82,7 +84,10 @@ shares the rate limit of these tools).
 - **Exact organisation names:** the tool resolves `organisatie` ("Den Haag" → 's-Gravenhage, case-insensitive). An
   ambiguous or unknown name is an error that lists the candidates ("Bergen (NH)", "Bergen (L)"): pick one.
 - **Gemeente and provincie Utrecht (and similar pairs) share a name:** add `blad` gemeenteblad or provinciaalblad, or
-  `organisatietype`, otherwise both are counted.
+  `organisatietype`, or write "gemeente Utrecht" / "provincie Utrecht"; otherwise both are counted (a note says so). `organisatie` in the result is the published name
+  when it differs from what you gave.
+- **A prefix is a type:** "gemeente …" or "provincie …" in `organisatie` also sets `organisatietype`. With 0 hits a note
+  says so: retry without the prefix if that body may not be meant ("gemeente Limburg" is a provincie).
 - **Geo coverage is partial:** `bij` finds publications that have a point location within `straalM` plus those whose
   location text names the street and place. Publications that only mark an area (polygon) elsewhere on the street, or
   have no location, are missed. For complete coverage of a gemeente use `organisatie` + `soort` without `bij`.

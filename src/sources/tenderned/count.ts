@@ -12,9 +12,9 @@ import type { Upstream } from "../../core/http/upstream.ts";
 import { daysInMonth, unitBounds } from "../../lib/dates.ts";
 import { resolveBuyers, tooMany, type Resolved } from "./buyers.ts";
 import { tnToday, type TnError } from "./client.ts";
-import { BUYER_TYPES, CONTRACT_TYPES, labelOf, NATURES, NOTICE_TYPES, PROCEDURES, REGIONS, SCOPES, type CodeTable } from "./codes.ts";
-import { codesOf, cpvParam, filterEntries, MAX_BUYERS, MAX_CPV, rangeOf, regionCode, type Entries, type Filters } from "./filters.ts";
-import { coverageNotes, listPage, withBuyers } from "./search.ts";
+import { BUYER_TYPES, CONTRACT_TYPES, labelOf, NATURES, NOTICE_TYPES, nutsVintages, PROCEDURES, REGIONS, SCOPES, type CodeTable } from "./codes.ts";
+import { codesOf, cpvParam, filterEntries, MAX_BUYERS, MAX_CPV, rangeOf, regionCodes, type Entries, type Filters } from "./filters.ts";
+import { coverageNotes, listPage, openNotes, withBuyers } from "./search.ts";
 
 export const GROUP_BYS = ["jaar", "maand", "publicatieType", "procedure", "typeOpdracht", "niveau", "soortOpdrachtgever", "regio", "aard", "cpv", "opdrachtgever"] as const;
 export type GroupBy = (typeof GROUP_BYS)[number];
@@ -65,6 +65,10 @@ const CODE_KINDS: Readonly<Record<string, CodeKind>> = {
   aard: { key: "aard", api: "aardVanDeOpdracht", table: NATURES, partition: false },
 };
 
+/** The API ignores a VBE filter, but its AGO filter returns terminations (form EF29), and its REC also MAC rows. */
+const TYPE_GROUPS_NOTE = "AGO also counts early terminations (VBE), and groups can overlap (REC also returns MAC rows)";
+const AGO_NOTE = "AGO also counts early terminations (VBE): this is not a number of awards";
+
 function without(f: Filters, ...keys: (keyof Filters)[]): Filters {
   const copy: Record<string, unknown> = { ...f };
   for (const k of keys) copy[k] = undefined;
@@ -79,7 +83,7 @@ function codeGroups(f: Filters, kind: CodeKind, ids: readonly string[]): Plan {
     groups: codes.map((c) => ({ waarde: c, label: labelOf(kind.table, c), entries: [[kind.api, c]] })),
     partition: kind.partition && !given?.length,
     named: Boolean(given?.length),
-    notes: [],
+    notes: kind.table === NOTICE_TYPES ? [TYPE_GROUPS_NOTE] : [],
   };
 }
 
@@ -95,10 +99,11 @@ function scopeGroups(f: Filters, ids: readonly string[]): Plan {
 }
 
 function regionGroups(f: Filters, ids: readonly string[]): Plan {
-  const codes = f.regio?.length ? [...new Set(f.regio.map(regionCode))] : REGIONS.rows.map((r) => r[0]);
+  // one group per present code; its request also asks for the code it replaced
+  const codes = f.regio?.length ? [...new Set(f.regio.map((r) => regionCodes(r)[0] as string))] : REGIONS.rows.map((r) => r[0]);
   return {
     base: filterEntries(without(f, "regio"), ids),
-    groups: codes.map((c) => ({ waarde: c, label: labelOf(REGIONS, c), entries: [["nutsCodes", c]] })),
+    groups: codes.map((c) => ({ waarde: c, label: labelOf(REGIONS, c), entries: nutsVintages(c).map((code): [string, string] => ["nutsCodes", code]) })),
     partition: false,
     named: Boolean(f.regio?.length),
     notes: ["regio is the place of performance, not the buyer's seat; a publication can name several places, so the groups can overlap"],
@@ -239,12 +244,13 @@ const countOf = Effect.fn("tenderned.count1")(function* (entries: Entries): Effe
 });
 
 function singleNotes(f: Filters): string[] {
-  return coverageNotes(rangeOf(f.van, undefined, "van", "tot").van);
+  const awards = codesOf(NOTICE_TYPES, f.publicatieType).includes("AGO") ? [AGO_NOTE] : [];
+  return [...awards, ...coverageNotes(rangeOf(f.van, undefined, "van", "tot").van)];
 }
 
 const countPlain = Effect.fn("tenderned.countPlain")(function* (f: Filters): Effect.fn.Return<unknown, TnError, Upstream | Cache> {
   const { entries, resolved } = yield* withBuyers(f);
-  const notes = [...singleNotes(f), ...(resolved?.notes ?? [])];
+  const notes = [...openNotes(f.open), ...singleNotes(f), ...(resolved?.notes ?? [])];
   return { totaal: yield* countOf(entries), ...(resolved ? { opdrachtgevers: resolved.buyers } : {}), ...(notes.length ? { notes } : {}) };
 });
 
@@ -254,7 +260,7 @@ export const tnCount = Effect.fn("tenderned.count")(function* (input: CountInput
   const counts = yield* Effect.forEach(plan.groups, (g) => countOf([...plan.base, ...g.entries]), { concurrency: 4 });
   const sum = counts.reduce((a, b) => a + b, 0);
   const totaal = plan.partition ? sum : yield* countOf(totalEntries(plan));
-  const notes = [...plan.notes, ...(plan.buyers?.notes ?? [])];
+  const notes = [...openNotes(input.open), ...plan.notes, ...(plan.buyers?.notes ?? [])];
   return {
     totaal,
     groupBy: input.groupBy,
