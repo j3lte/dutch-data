@@ -711,9 +711,12 @@ describe("locate: other ways to write a place are not flagged", () => {
     expect(l.naam).toBe("Hengelo, Bronckhorst, Gelderland");
   });
 
-  test("A'dam is asked as Amsterdam (PDOK knows no A'dam)", async () => {
-    await runTest(locate(CALLER, "A'dam"), { route: answers([doc("woonplaats", "Amsterdam, Amsterdam, Noord-Holland", "0363")]) });
-    expect(new URL(world().calls[0]?.url ?? "").searchParams.get("q")).toBe("Amsterdam");
+  test.each([
+    ["A'dam", "Amsterdam"],
+    ["Snits", "Sneek"],
+  ])("%s is asked as %s (PDOK doesn't know it)", async (input, q) => {
+    await runTest(locate(CALLER, input), { route: answers([doc("woonplaats", `${q}, ${q}, Fryslân`, "1900")]) });
+    expect(new URL(world().calls[0]?.url ?? "").searchParams.get("q")).toBe(q);
   });
 
   test.each<[string, string]>([

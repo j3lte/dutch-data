@@ -272,13 +272,14 @@ interface AddressInput {
 
 const COUNTRY = /,\s*(?:nederland|netherlands|nl)\s*$/i;
 const ADAM = /\ba['\u2018\u2019]dam\b/gi;
+const SNITS = /\bsnits\b/gi;
 
 /**
  * The query as the Locatieserver understands it: without a trailing country (it would read "Nederland" as the village
- * of that name) and with "A'dam" written out.
+ * of that name) and with "A'dam" and the Frisian "Snits" written out (it knows neither).
  */
 function tidy(s: string): string {
-  return s.replace(COUNTRY, "").replace(ADAM, "Amsterdam");
+  return s.replace(COUNTRY, "").replace(ADAM, "Amsterdam").replace(SNITS, "Sneek");
 }
 
 /** Text before and after the last comma: "straat 12, Plaats". */
@@ -394,7 +395,7 @@ function placeAttempts(s: string): Attempt[] {
 const PLACE_RANK: Record<string, number> = { woonplaats: 0, gemeente: 1, wijk: 2, buurt: 3 };
 const MARKS = /\p{M}/gu;
 const CURLY = /[\u2018\u2019]/g;
-/** Other ways to write a word of a place name: "St. Michielsgestel", "Hengelo Gld", "1e Jan Steenstraat", Frisian "Snits". */
+/** Other ways to write a word of a place name: "St. Michielsgestel", "Hengelo Gld", "1e Jan Steenstraat". */
 const ABBREV: Record<string, string> = {
   st: "sint",
   gld: "gelderland",
@@ -406,7 +407,6 @@ const ABBREV: Record<string, string> = {
   "1e": "eerste",
   "2e": "tweede",
   "3e": "derde",
-  snits: "sneek",
 };
 /** Words that say what kind of thing is meant, not its name. */
 const TYPE_WORDS: ReadonlySet<string> = new Set(["gemeente", "stad", "plaats"]);
