@@ -60,33 +60,28 @@ function typeGroups(z: Zoek): Group[] {
   return (["Uitspraak", "Conclusie"] as const).map((t) => ({ label: t, zoek: { ...z, type: t } }));
 }
 
-/** Names of the chosen areas (the `area` filter); undefined without one. */
-function chosenAreaNames(list: readonly Rechtsgebied[], ids: readonly string[] | undefined): Set<string> | undefined {
-  if (!ids) return undefined;
-  const chosen = new Set(ids);
-  const names = new Set<string>();
-  for (const r of list) if (chosen.has(r.id)) names.add(r.naam);
-  return names;
-}
-
-/** A sub-area, of one of `parents` when given. */
-function isSubArea(r: Rechtsgebied, parents: ReadonlySet<string> | undefined): boolean {
-  return r.ouder !== null && (!parents || parents.has(r.ouder));
-}
-
 type GroupEffect = Effect.Effect<Group[], RechtspraakError | ToolInputError, Upstream | Cache>;
 
-/** The sub-areas of the `area` filter; without one, the main areas (`mainByDefault`) or every sub-area. */
-function areaGroups(z: Zoek, mainByDefault: boolean): GroupEffect {
-  return Effect.map(rechtsgebieden(), (list) => {
-    const parents = chosenAreaNames(list, z.rechtsgebieden);
-    const mainAreas = mainByDefault && !parents;
-    const sel = list.filter((r) => (mainAreas ? !r.ouder : isSubArea(r, parents)));
-    return sel.map((r) => ({ label: r.ouder ? `${r.ouder} › ${r.naam}` : r.naam, zoek: { ...z, rechtsgebieden: [r.id] } }));
-  });
+/** Names of the chosen areas (the `area` filter) that are a main area. */
+function mainNames(list: readonly Rechtsgebied[], chosen: ReadonlySet<string>): Set<string> {
+  return new Set(list.filter((r) => !r.ouder && chosen.has(r.id)).map((r) => r.naam));
 }
 
-/** groupBy area: the 4 main areas, or the sub-areas of `area`. */
+/** The areas to count: the sub-areas of a chosen main area, a chosen sub-area itself; without a choice the default. */
+function areasToCount(list: readonly Rechtsgebied[], ids: readonly string[] | undefined, mainByDefault: boolean): Rechtsgebied[] {
+  if (!ids) return list.filter((r) => mainByDefault !== (r.ouder !== null));
+  const chosen = new Set(ids);
+  const parents = mainNames(list, chosen);
+  return list.filter((r) => r.ouder !== null && (parents.has(r.ouder) || chosen.has(r.id)));
+}
+
+function areaGroups(z: Zoek, mainByDefault: boolean): GroupEffect {
+  return Effect.map(rechtsgebieden(), (list) =>
+    areasToCount(list, z.rechtsgebieden, mainByDefault).map((r) => ({ label: r.ouder ? `${r.ouder} › ${r.naam}` : r.naam, zoek: { ...z, rechtsgebieden: [r.id] } })),
+  );
+}
+
+/** groupBy area: the 4 main areas, or the sub-areas of `area` (a chosen sub-area: itself). */
 function mainAreaGroups(z: Zoek): GroupEffect {
   return areaGroups(z, true);
 }

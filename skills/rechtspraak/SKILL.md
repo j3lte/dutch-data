@@ -81,7 +81,7 @@ on old rulings). With summaryRegex also `tekstfilter` and `gescand` (entries sca
 wetten.overheid.nl link (rare, mostly older rulings). `ingekort` says the text was cut (by `chars`, or by the ~250 KB
 output cap when many rulings are read with chars 0: ask fewer ECLIs per call, or use part / match).
 `rechtspraak_count` groupBy `year` defaults to the last 10 years and `month` to this year (both stay within `date` when
-given); `area` splits into the 4 main areas (or the sub-areas of `area`), `subarea` into all 28 (or those of `area`),
+given); `area` splits into the 4 main areas (or the sub-areas of `area`; a chosen sub-area is its own group), `subarea` into all 28 (or those of `area`),
 `court` into the main courts of the period (20 today, plus those abolished in 2013 when
 `date` reaches back or is absent) or each of `court`.
 `rechtspraak_chain`: oldest first; `samenvatting` is cut at 300 characters, and a linked ruling that isn't published

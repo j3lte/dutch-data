@@ -127,7 +127,20 @@ describe("count groups", () => {
       { rechtsgebieden: [`${RG}strafrecht`] },
       ["Strafrecht › Europees strafrecht", "Strafrecht › Internationaal strafrecht", "Strafrecht › Materieel strafrecht", "Strafrecht › Penitentiair strafrecht", "Strafrecht › Strafprocesrecht"],
     ],
-    ["area", { rechtsgebieden: [`${RG}bestuursrecht_belastingrecht`] }, []], // a sub-area has no sub-areas
+    ["area", { rechtsgebieden: [`${RG}bestuursrecht_belastingrecht`] }, ["Bestuursrecht › Belastingrecht"]], // a sub-area is its own group
+    ["subarea", { rechtsgebieden: [`${RG}bestuursrecht_belastingrecht`] }, ["Bestuursrecht › Belastingrecht"]],
+    [
+      "area",
+      { rechtsgebieden: [`${RG}bestuursrecht_belastingrecht`, `${RG}strafrecht`] },
+      [
+        "Bestuursrecht › Belastingrecht",
+        "Strafrecht › Europees strafrecht",
+        "Strafrecht › Internationaal strafrecht",
+        "Strafrecht › Materieel strafrecht",
+        "Strafrecht › Penitentiair strafrecht",
+        "Strafrecht › Strafprocesrecht",
+      ],
+    ],
     [
       "subarea",
       { rechtsgebieden: [`${RG}strafrecht`] },
