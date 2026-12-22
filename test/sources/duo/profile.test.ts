@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { world } from "../../support/effect.ts";
-import { call, fails, VO_ROWS, type Obj, type Tables } from "./helpers.ts";
+import { Effect } from "effect";
+import { TestClock } from "effect/testing";
+import { drive, runTest, world } from "../../support/effect.ts";
+import { call, callE, duoRoute, fails, TODAY, VO_ROWS, type Obj, type Tables } from "./helpers.ts";
 
 const at = { INSTELLINGSCODE: "00AP", VESTIGINGSCODE: "00", TYPE_PO: "BO" };
 const eind = (peiljaar: number, leerjaar: number, score: number | null): Obj => ({ ...at, PEILJAAR: peiljaar, LEERJAAR: leerjaar, DOORSTROOMTOETS_PO: "LIB       ", GEMIDDELDE_UITSLAG: score, AANTAL_LEERLINGEN: 8, AANTAL_ONTHEFFINGEN: null });
@@ -71,5 +73,22 @@ describe("duo_school by BRIN code", () => {
     expect(e.hint).toContain("32JK01");
     expect(searches().filter((u) => u.searchParams.get("filters")?.includes('"INSTELLINGSCODE":["32JK"]'))).toHaveLength(5);
     expect(searches()).toHaveLength(6);
+  });
+});
+
+describe("duo_school after duo_schools", () => {
+  test.each([{ niveau: "vo" }, {}])("takes the whole address lists from the cache %o", async (niveau) => {
+    const searches = () => world().calls.filter((c) => c.url.includes("datastore_search")).map((c) => c.url);
+    const both = Effect.gen(function* () {
+      yield* TestClock.setTime(TODAY);
+      yield* callE("duo_schools", { plaats: "Enschede", ...niveau });
+      const before = searches().length;
+      const got = yield* callE("duo_school", { school: "00AH00", ...niveau });
+      return { got: got as Obj, added: searches().slice(before) };
+    });
+    const out = await runTest(drive(both), { route: duoRoute({ tables: vo }), clock: "test" });
+    expect((out.got.school as Obj).bestuur).toBe("Stichting Voorbeeldonderwijs");
+    // the pupil table only
+    expect(out.added).toHaveLength(1);
   });
 });

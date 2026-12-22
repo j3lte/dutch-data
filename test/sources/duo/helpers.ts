@@ -134,7 +134,7 @@ function tool(name: string): ToolDef {
 }
 
 /** Decode like the CLI, then run the handler. */
-function callE(name: string, input: Obj): Effect.Effect<Obj, unknown, ToolServices> {
+export function callE(name: string, input: Obj): Effect.Effect<Obj, unknown, ToolServices> {
   const t = tool(name);
   const decoded = Schema.decodeUnknownEffect(t.parameters)(input) as Effect.Effect<ToolDef["parameters"]["Type"], Schema.SchemaError>;
   return Effect.flatMap(decoded, (i) => t.handler(i) as Effect.Effect<Obj, unknown, ToolServices>);

@@ -117,11 +117,15 @@ function url(id: string, q: Query): string {
   return `${API}/datastore_search?${p.toString()}`;
 }
 
+function rowsRoute(address: string) {
+  return { source: SOURCE, key: cacheKey("rows", address), ttlSeconds: TTL_DAY };
+}
+
 export const search = Effect.fn("duo.search")(function* (id: string, q: Query): Effect.fn.Return<Records, DuoError, DuoServices> {
   const cache = yield* Cache;
   const address = url(id, q);
   return yield* cache.cached(
-    { source: SOURCE, key: cacheKey("rows", address), ttlSeconds: TTL_DAY },
+    rowsRoute(address),
     Effect.map(requestParsed<RawRecords>(spec(address), refusal), (r) => ({
       total: r.result.total,
       fields: r.result.fields.map((f) => f.id).filter((f) => f !== "_id"),
@@ -138,6 +142,14 @@ export const allRows = Effect.fn("duo.allRows")(function* (
 ): Effect.fn.Return<Row[], DuoError, DuoServices> {
   const r = yield* search(yield* tableId(dataset, resource), { ...q, limit: ALL_ROWS });
   return r.total > r.records.length ? yield* Effect.fail(changed(`"${resource}" has ${r.total} rows, more than can be read at once`)) : r.records;
+});
+
+/** The rows `allRows` would give, only when the cache already holds them fresh. */
+export const peekRows = Effect.fn("duo.peekRows")(function* (dataset: string, resource: string, q: Omit<Query, "limit" | "offset"> = {}): Effect.fn.Return<Row[] | undefined, DuoError, DuoServices> {
+  const cache = yield* Cache;
+  const address = url(yield* tableId(dataset, resource), { ...q, limit: ALL_ROWS });
+  const hit = yield* cache.peek<Records>(rowsRoute(address));
+  return hit && hit.total <= hit.records.length ? hit.records : undefined;
 });
 
 /** Unknown input: an error that names the nearest known values. */

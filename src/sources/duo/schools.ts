@@ -3,7 +3,7 @@ import { Effect } from "effect";
 import { inputError, type ToolInputError } from "../../core/errors.ts";
 import { fold } from "../../lib/closest.ts";
 import { norm } from "../../lib/text.ts";
-import { allRows, text, unknown, type DuoError, type DuoServices, type Row } from "./client.ts";
+import { allRows, peekRows, text, unknown, type DuoError, type DuoServices, type Row } from "./client.ts";
 import { placeKey, resolveGemeente } from "./places.ts";
 
 export const NIVEAUS = ["bo", "so", "vo", "mbo", "ho"] as const;
@@ -66,10 +66,13 @@ export function toSchool(niveau: Niveau, r: Row, boards: ReadonlyMap<string, str
 
 const BOARD_FIELDS = ["BEVOEGD GEZAG NUMMER", "BEVOEGD GEZAG NAAM"];
 
-/** With a BRIN code only its rows are asked, then only their boards. */
+/** With a BRIN code: the whole lists when the cache has them, else only its rows and then only their boards. */
 const listRows = Effect.fn("duo.listRows")(function* (list: List, brin: string | undefined) {
   const everyBoard = allRows(list.dataset, list.boards, { fields: BOARD_FIELDS });
   if (brin === undefined) return yield* Effect.all([allRows(list.dataset, list.locations), everyBoard], { concurrency: 2 });
+  const whole = yield* peekRows(list.dataset, list.locations);
+  const allBoards = whole && (yield* peekRows(list.dataset, list.boards, { fields: BOARD_FIELDS }));
+  if (whole && allBoards) return [whole, allBoards] as const;
   const rows = yield* allRows(list.dataset, list.locations, { filters: { [brin.length === 4 ? "INSTELLINGSCODE" : "VESTIGINGSCODE"]: [brin] } });
   if (rows.length === 0) return [rows, [] as Row[]] as const;
   const numbers = [...new Set(rows.map((r) => text(r["BEVOEGD GEZAG NUMMER"])))];
