@@ -2,7 +2,8 @@
  * Dev-only generator for src/sources/roo/changes-seed.json:
  *   - every change event (wijzigingsgebeurtenissen), one request each: too many for a tool call;
  *   - the earlier state (name) behind each Toestandswijziging;
- *   - which organisations had already ended, which the list endpoint does not say.
+ *   - which organisations had already ended, which the list endpoint does not say;
+ *   - every body's code, type and name, so that a lookup by name needs no list request.
  * Events and versions do not change once registered, except future ones, which the tools fetch again.
  *
  *   bun run scripts/roo-changes.ts <raw-dir>
@@ -50,8 +51,9 @@ export interface SeedInput {
   details: readonly Detail[];
 }
 
-export function detailsNeeded(list: readonly Listed[], active: ReadonlySet<string>): string[] {
-  return list.filter((o) => !active.has(o.uri) && !EXACT.has(typeFromUri(o.type))).map((o) => o.uri);
+/** Bodies without a classification whose end date no event gives: their own record has to say. */
+export function detailsNeeded(list: readonly Listed[], active: ReadonlySet<string>, ended: ReadonlyMap<string, string>): string[] {
+  return list.filter((o) => !active.has(o.uri) && !(EXACT.has(typeFromUri(o.type)) && ended.has(codeOf(o.uri)))).map((o) => o.uri);
 }
 
 function formerOf(input: SeedInput, events: readonly ChangeEvent[]): Map<string, string> {
@@ -80,7 +82,8 @@ export function buildSeed(input: SeedInput): Seed {
     events,
     was: versionsById(input.versions),
     former: Object.fromEntries([...former].toSorted((a, b) => a[0].localeCompare(b[0]))),
-    current: detailsNeeded(input.list, input.active).map(codeOf).filter((c) => !former.has(c)).toSorted(),
+    current: input.list.filter((o) => !input.active.has(o.uri)).map((o) => codeOf(o.uri)).filter((c) => !former.has(c)).toSorted(),
+    namen: input.list.map((o): Seed["namen"][number] => [codeOf(o.uri), typeFromUri(o.type), o.label]).toSorted((a, b) => a[0].localeCompare(b[0])),
   };
 }
 
@@ -128,8 +131,9 @@ async function main(dir: string): Promise<void> {
     if (e?.versie !== undefined) versions.push(await fetchVersion(dir, e, rawEvent));
   }
   const details: Detail[] = [];
-  for (const uri of detailsNeeded(list, active)) details.push(await raw<Detail>(dir, `${codeOf(uri)}.json`, org(uri)));
   const today = new Date().toISOString().slice(0, 10);
+  const ended = endedByEvents(events.map(compactEvent).filter((e) => e !== undefined), today);
+  for (const uri of detailsNeeded(list, active, ended)) details.push(await raw<Detail>(dir, `${codeOf(uri)}.json`, org(uri)));
   const seed = buildSeed({ today, list, active, events, versions, details });
   const clash = [...endedByEvents(seed.events, today).keys()].filter((c) => classified.some((o) => codeOf(o.uri) === c));
   console.error(`ended by an event, yet classified: ${clash.join(", ") || "none"}`);

@@ -17,7 +17,7 @@ export const organisationTool = defineTool({
     "Official record of one Dutch government body (gemeente, provincie, waterschap, ministerie, zbo, agency, joint body): status (exists or opgeheven, with date), address, phone, general e-mail, website, KvK/OIN/RSIN and code, recent mergers or renames. onderdelen adds joint arrangements, Woo index (where it publishes), classifications (WNT, Woo) or web domains. Several matches give a list with codes. No names of officials or staff (MPs: tk_*).",
   parameters: Schema.Struct({
     organisatie: str("Name, abbreviation, code (gm0153, mnre1034), KvK, OIN, RSIN or web domain.", { min: 2, trim: true }),
-    onderdelen: Schema.optionalKey(Schema.Array(oneOf("Part.", PARTS)).annotate({ description: "Extra parts to fetch." })),
+    onderdelen: Schema.optionalKey(Schema.Array(oneOf("Part.", PARTS)).annotate({ description: "Extra parts; beschrijving is the body's own text." })),
     max: intDefault("Rows per part (regelingen, domeinen).", 50, { min: 1, max: 1000 }),
   }),
   readOnly: true,

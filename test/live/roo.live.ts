@@ -2,6 +2,8 @@
  * Live smoke tests against api-organisaties.overheid.nl (network, keyless). Not part of `bun test`:
  *   CACHE_DIR=$(mktemp -d) bun run test:live roo
  */
+import { dayAt } from "../../src/lib/dates.ts";
+import { countAfter, type Sides } from "../support/roo-counts.ts";
 import { assert, callTool, rejects, type LiveCase } from "./index.ts";
 
 interface Org {
@@ -27,21 +29,33 @@ async function call<T>(name: string, input: Record<string, unknown>): Promise<T>
   return (await callTool(name, input)) as T;
 }
 
-/** The counts that show what is current is told apart from what was (2026-12-22; herindelingen change them). */
+/**
+ * The official counts on the day below, and the code prefix of each kind. They show that what is current is told apart
+ * from what was; later changes (herindelingen) move the expected number.
+ */
+const COUNTED_ON = "2026-12-22";
+const DAY_AFTER = "2026-12-23";
 const COUNTS = [
-  ["gemeente", 342],
-  ["provincie", 12],
-  ["waterschap", 21],
-  ["ministerie", 12],
+  ["gemeente", "gm", 342],
+  ["provincie", "pv", 12],
+  ["waterschap", "ws", 21],
+  ["ministerie", "mnre", 12],
 ] as const;
+
+async function changesSince(type: string): Promise<Sides[]> {
+  const today = dayAt(Date.now());
+  if (today < DAY_AFTER) return [];
+  return (await call<{ wijzigingen: Sides[] }>("roo_changes", { type, van: DAY_AFTER, tot: today, max: 300 })).wijzigingen;
+}
 
 export const cases: LiveCase[] = [
   {
     name: "as many current gemeenten, provincies, waterschappen and ministeries as there are",
     async run() {
-      for (const [soort, expected] of COUNTS) {
+      for (const [soort, prefix, counted] of COUNTS) {
+        const expected = countAfter(counted, prefix, await changesSince(soort));
         const out = await call<Listed>("roo_search", { soort, max: 700 });
-        assert(out.aantal === expected, `${soort}: ${out.aantal}, expected ${expected}`);
+        assert(out.aantal === expected, `${soort}: ${out.aantal}, expected ${expected} (${counted} on ${COUNTED_ON})`);
       }
     },
   },

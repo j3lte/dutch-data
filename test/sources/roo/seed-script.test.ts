@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import seedJson from "../../../src/sources/roo/changes-seed.json" with { type: "json" };
 import { buildSeed, detailsNeeded } from "../../../scripts/roo-changes.ts";
 
 const ID = "https://identifier.overheid.nl/tooi/id/";
@@ -19,7 +20,23 @@ const active = new Set([`${ID}gemeente/gm0002`, `${ID}zbo/zb000003`]);
 
 describe("the seed of the change events", () => {
   test("details are only asked for bodies without a classification that are not geographic", () => {
-    expect(detailsNeeded(list, active)).toEqual([`${ID}zbo/zb000001`, `${ID}zbo/zb000002`]);
+    expect(detailsNeeded(list, active, new Map([["gm0001", "2018-12-31"]]))).toEqual([`${ID}zbo/zb000001`, `${ID}zbo/zb000002`]);
+  });
+
+  test("a former geographic body that no event ended is asked for its end date", () => {
+    expect(detailsNeeded(list, active, new Map())).toContain(`${ID}gemeente/gm0001`);
+    const seed = buildSeed({ today: "2026-12-22", list, active, events: [], versions: [], details: [{ uri: `${ID}gemeente/gm0001`, einddatum: "2017-12-20" }] });
+    expect(seed.former).toEqual({ gm0001: "2017-12-20" });
+  });
+
+  test("the names of all bodies are kept, so a lookup by name needs no list", () => {
+    const seed = buildSeed({ today: "2026-12-22", list, active, events: [], versions: [], details: [] });
+    expect(seed.namen).toContainEqual(["zb000001", "zbo", "Gestopt"]);
+    expect(seed.namen).toHaveLength(5);
+  });
+
+  test("in the committed seed every former body has its last day", () => {
+    expect(Object.entries(seedJson.former).filter(([, tot]) => tot === "")).toEqual([]);
   });
 
   test("former: every geographic body without a classification, and others with a past end date", () => {

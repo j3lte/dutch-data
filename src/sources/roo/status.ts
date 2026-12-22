@@ -36,6 +36,11 @@ export interface Status {
   seed?: true;
 }
 
+/** The last day to show: a former body never gets an empty one without a word. */
+export function lastDay(s: Status | undefined): string | null {
+  return s?.tot ?? (s?.status === "opgeheven" ? "datum niet in het register" : null);
+}
+
 const CURRENT = new Set(SEED.current);
 
 /** What is known without asking for any organisation's record. */

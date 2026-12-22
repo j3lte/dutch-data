@@ -98,7 +98,15 @@ export function version(code: string, hv: string): Effect.Effect<Version | undef
 }
 
 export function detail(code: string): Effect.Effect<shape.Detail | undefined, RooError, RooServices> {
-  return orNotFound(read(`detail:${code}`, orgPath(code), shape.detail));
+  const path = orgPath(code);
+  const url = `${BASE}${path}`;
+  const fetch = getJson(url).pipe(
+    Effect.flatMap((raw) => {
+      const record = raw as Parameters<typeof shape.detail>[0];
+      return typeof record.uri === "string" ? Effect.succeed(shape.detail(record)) : Effect.fail(outage(url, `Register van Overheidsorganisaties returned an empty record for ${code}`));
+    }),
+  );
+  return orNotFound(Cache.use((cache) => cache.cached({ source: SOURCE, key: `detail:${code}`, ttlSeconds: DAY_S, staleSeconds: STALE_S }, fetch)));
 }
 
 /** One sub-resource of an organisation; undefined when the register has none (404). */
@@ -115,9 +123,16 @@ export const arrangements = (code: string) => part(code, "gemeenschappelijke-reg
 export const classifications = (code: string) => part(code, "classificaties", shape.classifications);
 export const domains = (code: string) => part(code, "domeinen", shape.domains);
 
-/** The code of the organisation with this KvK number, OIN or RSIN. */
-export function identify(kind: string, value: string): Effect.Effect<string | undefined, RooError, RooServices> {
-  return orNotFound(read(`id:${kind}:${value}`, `/overheidsorganisaties/identificatie?${kind}=${value}`, (raw: { uri?: string }) => (raw.uri === undefined ? null : codeOf(raw.uri)))).pipe(Effect.map((c) => c ?? undefined));
+export interface Identified {
+  code: string;
+  ids: shape.Identifiers;
+}
+
+/** The organisation with this KvK number, OIN or RSIN; the answer holds all its codes, so none is asked twice. */
+export function identify(kind: string, value: string): Effect.Effect<Identified | undefined, RooError, RooServices> {
+  type Raw = Parameters<typeof shape.identifiers>[0] & { uri?: string };
+  const shaped = (raw: Raw) => (raw.uri === undefined ? null : { code: codeOf(raw.uri), ids: shape.identifiers(raw) });
+  return orNotFound(read(`id:${kind}:${value}`, `/overheidsorganisaties/identificatie?${kind}=${value}`, shaped)).pipe(Effect.map((c) => c ?? undefined));
 }
 
 export interface DomainHit {

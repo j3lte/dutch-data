@@ -11,7 +11,7 @@ import { findOrgs, type Org } from "./match.ts";
 import { BRON, PAGES, type OrgType } from "./model.ts";
 import { label } from "./resolve.ts";
 import { SEED } from "./seed.ts";
-import { knownStatuses, unsettled, verify, type Status } from "./status.ts";
+import { knownStatuses, lastDay, unsettled, verify, type Status } from "./status.ts";
 
 export const UNDER = ["Woo", "WNT", "overheidswerkgever"] as const;
 const CLASS: Readonly<Record<(typeof UNDER)[number], string>> = { Woo: "Woo", WNT: "WNT-instelling", overheidswerkgever: "Overheidswerkgever" };
@@ -87,8 +87,8 @@ function byName(a: Org, b: Org): number {
   return sortName(a).localeCompare(sortName(b), "nl") || a.code.localeCompare(b.code);
 }
 
-function row(o: Org, s: Status | undefined) {
-  return { code: o.code, naam: o.naam, soort: o.type, status: s?.status ?? "onbekend", tot: s?.tot ?? null };
+export function row(o: Org, s: Status | undefined) {
+  return { code: o.code, naam: o.naam, soort: o.type, status: s?.status ?? "onbekend", tot: lastDay(s) };
 }
 
 /** Why the list is what it is: what was left out, cut off or not checked, and where to look when it is empty. */

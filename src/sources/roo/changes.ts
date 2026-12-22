@@ -10,7 +10,7 @@ import { resolve } from "./resolve.ts";
 import { changeRow, involves, isEmpty, newestFirst } from "./rows.ts";
 import { SEED } from "./seed.ts";
 import type { Version } from "./seed-format.ts";
-import { knownStatuses, today, unsettled, verify } from "./status.ts";
+import { knownStatuses, lastDay, today, unsettled, verify } from "./status.ts";
 
 export const KINDS = ["samenvoeging", "uitbreiding", "herschikking", "opheffing", "oprichting", "splitsing", "toestandswijziging"] as const;
 /** "splitsing" covers the register's Afsplitsing and Opsplitsing. */
@@ -111,7 +111,7 @@ const about = Effect.fn("roo.about")(function* (input: string, notes: string[]):
   if (!names.has(code)) return yield* inputError(`No organisation with code ${code} in the Register van Overheidsorganisaties`, "Give a name, or find the code with roo_search.");
   notes.push(...r.notes);
   const found = statuses.get(code);
-  return { code, naam: names.get(code) as string, status: found?.status ?? "onbekend", tot: found?.tot ?? null };
+  return { code, naam: names.get(code) as string, status: found?.status ?? "onbekend", tot: lastDay(found) };
 });
 
 /** An announced change can still be moved or dropped: ask it again. */

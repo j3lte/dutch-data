@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { Effect, Schema } from "effect";
 import type { ToolDef } from "../../../src/core/tool.ts";
 import { source } from "../../../src/sources/roo/index.ts";
+import { row as searchRow } from "../../../src/sources/roo/search.ts";
 import { changesTool, organisationTool, searchTool } from "../../../src/sources/roo/tools.ts";
 import { PEOPLE } from "../../fixtures/roo/register.ts";
 import { json, testSession, text, type Route, type TestSession } from "../../support/effect.ts";
@@ -93,12 +94,14 @@ describe("roo_organisation", () => {
       register: "Register van Overheidsorganisaties (Logius), publiek domein",
     });
     expect(out.codes).toEqual({ code: "gm0153", kvk: "08215195", oin: "00000001001589623000", rsin: "001589623", systeemId: "25100" });
-    expect(paths().every((p) => !p.includes("classificaties"))).toBe(true);
+    // name from the seed's list: record, codes, contact, address
+    expect(paths().toSorted()).toEqual(["overheidsorganisaties/gemeente/gm0153", "overheidsorganisaties/gemeente/gm0153/adressen", "overheidsorganisaties/gemeente/gm0153/contact", "overheidsorganisaties/gemeente/gm0153/identificatie"]);
+    expect(out.beschrijving).toBeUndefined();
     expect(open().world.calls.every((c) => c.method === "GET")).toBe(true);
   });
 
   test("no people: none of the invented names, addresses or numbers in the answer", async () => {
-    const out = await call(organisationTool, { organisatie: "gm0153", onderdelen: ["regelingen", "woo", "classificaties", "domeinen"] });
+    const out = await call(organisationTool, { organisatie: "gm0153", onderdelen: ["regelingen", "woo", "classificaties", "domeinen", "beschrijving"] });
     const answer = JSON.stringify(out);
     for (const person of PEOPLE) expect(answer).not.toContain(person);
     expect(answer).not.toContain("verzonnen");
@@ -106,11 +109,35 @@ describe("roo_organisation", () => {
   });
 
   test("no people in the cache file either", async () => {
-    await call(organisationTool, { organisatie: "gm0153", onderdelen: ["regelingen", "woo", "classificaties", "domeinen"] });
+    await call(organisationTool, { organisatie: "gm0153", onderdelen: ["regelingen", "woo", "classificaties", "domeinen", "beschrijving"] });
     const dir = open().world.cacheDir;
     const stored = readdirSync(dir).map((f) => readFileSync(join(dir, f), "latin1")).join("");
     expect(stored).toContain("postbus20@enschede.nl");
     for (const person of PEOPLE) expect(stored).not.toContain(person);
+  });
+
+  test("the body's own description only when asked, without addresses or numbers", async () => {
+    const out = await call(organisationTool, { organisatie: "gm0153", onderdelen: ["beschrijving"] });
+    expect(out.beschrijving).toBe("De gemeenteraad is het hoogste bestuursorgaan. Vragen? Mail [e-mail] of bel [telefoon].");
+    expect(JSON.stringify(Schema.toJsonSchemaDocument(organisationTool.parameters).schema)).toContain("body's own text");
+  });
+
+  test("by KvK number: the codes come with the search, not asked twice", async () => {
+    await call(organisationTool, { organisatie: "KvK 08215195" });
+    expect(paths()).toHaveLength(4);
+    expect(paths().filter((p) => p.includes("identificatie"))).toEqual(["overheidsorganisaties/identificatie?kvkNummer=08215195"]);
+  });
+
+  test("a name the seed's list lacks is looked for in the live list", async () => {
+    const out = await call(organisationTool, { organisatie: "Regeling Nieuwe Utrechtse Werken" });
+    expect(out.status).toBe("opgeheven");
+    expect(paths()).toContain("overheidsorganisaties");
+  });
+
+  test("part of a name: says that the register has no body of that name, and what this is", async () => {
+    const out = await call(organisationTool, { organisatie: "Belastingdienst" });
+    expect(notes(out)).toContain('Het register kent geen organisatie met de naam "Belastingdienst"');
+    expect(notes(out)).toContain("Directoraat-generaal Belastingdienst (oorg10104)");
   });
 
   test("onderdelen: joint arrangements, Woo index, classifications and domains", async () => {
@@ -162,7 +189,7 @@ describe("roo_organisation", () => {
       ["gm0373", "gemeente Bergen (NH)", "bestaat"],
       ["gm0893", "gemeente Bergen (LI)", "bestaat"],
     ]);
-    expect(paths()).toEqual(["overheidsorganisaties", "overheidsorganisaties/classificaties?actief=true"]);
+    expect(paths()).toEqual(["overheidsorganisaties/classificaties?actief=true"]);
   });
 
   test("a former one among two of a name is shown as opgeheven", async () => {
@@ -190,6 +217,7 @@ describe("roo_organisation", () => {
 
   test.each([
     ["Enschde", /ToolInputError: .*Enschde.*gemeente Enschede \(gm0153\)/],
+    ["ODRUU", /ToolInputError: .*full name/],
     ["zzzzqqq", /ToolInputError: .*zzzzqqq.*roo_search/],
     ["gm9999", /ToolInputError: .*gm9999/],
     ["12345678", /ToolInputError: .*KvK.*12345678/],
@@ -277,6 +305,14 @@ describe("roo_search", () => {
   });
 });
 
+describe("a former body without a known last day", () => {
+  test("says so instead of null", () => {
+    const org = { code: "ws0001", type: "waterschap", naam: "waterschap X" } as const;
+    expect(searchRow(org, { status: "opgeheven" }).tot).toBe("datum niet in het register");
+    expect(searchRow(org, { status: "bestaat" }).tot).toBeNull();
+  });
+});
+
 describe("roo_changes", () => {
   test("gemeenten that change on 1 January 2027", async () => {
     const out = await call(changesTool, { type: "gemeente", van: "2027-01-01", tot: "2027-01-01" });
@@ -325,6 +361,20 @@ describe("roo_changes", () => {
     const out = await call(changesTool, { organisatie: "Voorne aan Zee" }, without);
     expect(out.wijzigingen).toEqual([]);
     expect(notes(out)).toContain("geen wijzigingsgebeurtenis");
+  });
+
+  test("a state change registered after the seed: the old name is asked", async () => {
+    const id = "https://identifier.overheid.nl/tooi/id/gemeente/";
+    const event = { uri: `${id}wzg_99000002`, type: "https://identifier.overheid.nl/tooi/def/ont/Toestandswijziging", tijdstipWijziging: "2026-12-01T00:00:00+01:00", invalidated: [`${id}hv_99000002`], used: [`${id}gm0153`] };
+    const renamed: Route = (url, c) => {
+      const path = decodeURIComponent(url.pathname);
+      if (path === "/v1/wijzigingsgebeurtenissen") return json([{ uri: event.uri }]);
+      if (path.endsWith("/wzg_99000002")) return json(event);
+      if (path.includes("/historische-versies/") && path.endsWith("hv_99000002")) return json({ uri: `${id}hv_99000002`, label: "gemeente Eschede", einddatumHV: "2026-11-30", specializationOf: `${id}gm0153` });
+      return route(url, c);
+    };
+    const out = await call(changesTool, { van: "2026-12-01" }, renamed);
+    expect(out.wijzigingen).toEqual([expect.objectContaining({ soort: "Toestandswijziging", voor: "gemeente Eschede (gm0153)", na: "gemeente Enschede (gm0153)", opmerking: null })]);
   });
 
   test("a cut list says so", async () => {
