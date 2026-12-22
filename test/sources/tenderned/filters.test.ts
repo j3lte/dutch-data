@@ -37,7 +37,7 @@ describe("codes", () => {
     expect(lookupCode(NOTICE_TYPES, "nonsense-xyz")).toBeUndefined();
   });
   test("an unknown value says which values exist", () => {
-    expect(failure(() => resolveCode(NOTICE_TYPES, "VBE"))).toContain("AAO");
+    expect(failure(() => resolveCode(NOTICE_TYPES, "XYZ"))).toContain("AAO");
   });
   test("labels", () => {
     expect(labelOf(NOTICE_TYPES, "AGO")).not.toBe("AGO");

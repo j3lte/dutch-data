@@ -14,7 +14,7 @@ import { resolveBuyers, tooMany, type Resolved } from "./buyers.ts";
 import { tnToday, type TnError } from "./client.ts";
 import { BUYER_TYPES, CONTRACT_TYPES, labelOf, NATURES, NOTICE_TYPES, nutsVintages, PROCEDURES, REGIONS, SCOPES, type CodeTable } from "./codes.ts";
 import { codesOf, cpvParam, filterEntries, MAX_BUYERS, MAX_CPV, rangeOf, regionCodes, type Entries, type Filters } from "./filters.ts";
-import { coverageNotes, listPage, withBuyers } from "./search.ts";
+import { coverageNotes, listPage, openNotes, withBuyers } from "./search.ts";
 
 export const GROUP_BYS = ["jaar", "maand", "publicatieType", "procedure", "typeOpdracht", "niveau", "soortOpdrachtgever", "regio", "aard", "cpv", "opdrachtgever"] as const;
 export type GroupBy = (typeof GROUP_BYS)[number];
@@ -65,6 +65,9 @@ const CODE_KINDS: Readonly<Record<string, CodeKind>> = {
   aard: { key: "aard", api: "aardVanDeOpdracht", table: NATURES, partition: false },
 };
 
+/** The API ignores a VBE filter, and its REC also returns MAC rows. */
+const TYPE_GROUPS_NOTE = "early terminations (VBE) are in none of these groups, and groups can overlap (REC also returns MAC rows)";
+
 function without(f: Filters, ...keys: (keyof Filters)[]): Filters {
   const copy: Record<string, unknown> = { ...f };
   for (const k of keys) copy[k] = undefined;
@@ -79,7 +82,7 @@ function codeGroups(f: Filters, kind: CodeKind, ids: readonly string[]): Plan {
     groups: codes.map((c) => ({ waarde: c, label: labelOf(kind.table, c), entries: [[kind.api, c]] })),
     partition: kind.partition && !given?.length,
     named: Boolean(given?.length),
-    notes: [],
+    notes: kind.table === NOTICE_TYPES ? [TYPE_GROUPS_NOTE] : [],
   };
 }
 
@@ -245,7 +248,7 @@ function singleNotes(f: Filters): string[] {
 
 const countPlain = Effect.fn("tenderned.countPlain")(function* (f: Filters): Effect.fn.Return<unknown, TnError, Upstream | Cache> {
   const { entries, resolved } = yield* withBuyers(f);
-  const notes = [...singleNotes(f), ...(resolved?.notes ?? [])];
+  const notes = [...openNotes(f.open), ...singleNotes(f), ...(resolved?.notes ?? [])];
   return { totaal: yield* countOf(entries), ...(resolved ? { opdrachtgevers: resolved.buyers } : {}), ...(notes.length ? { notes } : {}) };
 });
 
@@ -255,7 +258,7 @@ export const tnCount = Effect.fn("tenderned.count")(function* (input: CountInput
   const counts = yield* Effect.forEach(plan.groups, (g) => countOf([...plan.base, ...g.entries]), { concurrency: 4 });
   const sum = counts.reduce((a, b) => a + b, 0);
   const totaal = plan.partition ? sum : yield* countOf(totalEntries(plan));
-  const notes = [...plan.notes, ...(plan.buyers?.notes ?? [])];
+  const notes = [...openNotes(input.open), ...plan.notes, ...(plan.buyers?.notes ?? [])];
   return {
     totaal,
     groupBy: input.groupBy,

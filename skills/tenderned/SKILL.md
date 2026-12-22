@@ -67,9 +67,13 @@ Dates are `YYYY`, `YYYY-MM` or `YYYY-MM-DD`, `tot` inclusive.
    names start with the words: one is picked, several are counted together (OR; Rijkswaterstaat is split in many units,
    all "Rijkswaterstaat …"); a note names them and says how many other buyers that merely mention the name were left out.
    None: refused with candidates ("Den Bosch" also matches museums and schools): pick one by exact name or id, or look
-   them up with `tenderned_buyers`.
+   them up with `tenderned_buyers`. An exact name counts that body only: a note says when other units are named
+   after it ("Gemeente Amsterdam, …"); pass their ids (max 5 values) to include them, or say they are left out.
 2. Search with the filters you have. Newest first by default; `sortering` relevantie only together with `zoek`.
-3. Open tenders: `open` true (closing date in the future), usually with `publicatieType` AAO or a `cpv`.
+3. Open tenders: `open` true (closing date in the future), usually with `publicatieType` AAO or a `cpv`. `totaal`
+   then counts publications, not tenders, and includes rectifications and terminated procedures (a note names those
+   on the page): do not report it as a number of open tenders. A later notice can move or end a closing date: before
+   saying one tender is open or when it closes, read it with `tenderned_tender` and follow `actueel`.
 4. Details of a hit: `tenderned_tender` with its `publicatieId`. Winners and amounts: see below.
 5. Counts: `tenderned_count`, with `groupBy` for a breakdown (max 12 groups): `jaar`, `maand` (at most 24 months, default
    the last 12), `publicatieType`, `procedure`, `typeOpdracht`, `niveau`, `soortOpdrachtgever`, `regio`, `aard`, `cpv`,
@@ -81,7 +85,9 @@ Dates are `YYYY`, `YYYY-MM` or `YYYY-MM-DD`, `tot` inclusive.
 ## Interpreting results
 
 - `publicatieType`: MAC marktconsultatie, VAK vooraankondiging, AAO aankondiging opdracht, REC rectificatie, AGO
-  aankondiging gegunde opdracht, AAW aankondiging van een wijziging. One procedure has several publications.
+  aankondiging gegunde opdracht, AAW aankondiging van een wijziging, VBE vroegtijdige beëindiging (in rows only:
+  TenderNed ignores a filter on it, so `groupBy` publicatieType leaves them out). One procedure has several
+  publications.
 - **AAO vs AGO counting:** count AAO for "tenders started", AGO for "awards". Counting all types double-counts procedures.
 - CPV codes are 8 digits (`72000000`; an optional check digit `-5` is accepted). A code includes its sub-codes:
   `72000000` (IT services) covers `72200000` (software) and below. Give the most specific code that fits; several codes

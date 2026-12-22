@@ -12,10 +12,15 @@ export interface CodeTable {
   /** The tool parameter, for messages. */
   param: string;
   rows: readonly CodeRow[];
+  /** Values that exist but cannot be asked for, folded → why. */
+  refused?: ReadonlyMap<string, string>;
 }
+
+const NO_TERMINATIONS = "TenderNed ignores a filter on it. Rows of an early termination have typeCode VBE: search without this filter and read typeCode.";
 
 export const NOTICE_TYPES: CodeTable = {
   param: "publicatieType",
+  refused: new Map(["VBE", "Vroegtijdige beëindiging"].map((v) => [fold(v), NO_TERMINATIONS])),
   rows: [
     ["MAC", "Marktconsultatie"],
     ["VAK", "Vooraankondiging"],
@@ -164,6 +169,8 @@ export function lookupCode(t: CodeTable, value: string): string | undefined {
 
 /** The code for a code or label; ToolInputError listing the codes otherwise. */
 export function resolveCode(t: CodeTable, value: string): string {
+  const why = t.refused?.get(fold(value));
+  if (why) throw inputError(`${t.param} "${value}" cannot be filtered on: ${why}`);
   const code = lookupCode(t, value);
   if (code === undefined) throw codeError(t, value);
   return code;

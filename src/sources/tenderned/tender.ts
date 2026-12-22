@@ -1,7 +1,8 @@
 /**
  * tenderned_tender: one publication in full. Four requests in parallel: the detail (must succeed; 404 = unknown id),
  * documents, related notices and the notice HTML (amounts and winners of eForms notices, optionally the text). A part
- * that fails is null with a line in `fout`; the rest stays valid.
+ * that fails is null with a line in `fout`; the rest stays valid. A newer related notice (a rectification, a
+ * termination) is one more request: it is the current state of the procedure.
  */
 import { Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
@@ -9,7 +10,7 @@ import { fromPure, inputError, type ToolInputError } from "../../core/errors.ts"
 import type { Upstream } from "../../core/http/upstream.ts";
 import { absolute, DAY_S, PERSON_S, tnGet, type TnError } from "./client.ts";
 import { noticeFacts, noticeText, type Notice } from "./notice.ts";
-import { detail, documentRow, relatedRow } from "./shape.ts";
+import { currentState, detail, documentRow, newerRelated, relatedRow } from "./shape.ts";
 
 type Obj = Record<string, unknown>;
 
@@ -86,6 +87,32 @@ function noticePart(p: Part<StoredNotice>, i: TenderInput): { fields: Obj; notes
   return { fields: { bedragen: facts.bedragen, winnaars: facts.winnaars, ...rest }, notes: [...notes, ...(more ?? [])] };
 }
 
+interface Current {
+  fields: Obj;
+  notes: string[];
+  fout: string[];
+}
+
+/** What a newer notice changes for somebody who wants to bid. */
+function change(now: Obj, ended: boolean, before: unknown): string {
+  if (ended) return " The procedure was terminated early: not open for bids.";
+  const date = now.sluitingsDatum;
+  if (!date || date === before) return "";
+  return before ? ` Its closing date ${date} replaces ${before}.` : ` Its closing date: ${date}.`;
+}
+
+/** The newest notice after this one, read so that a moved closing date or a termination is not missed. */
+const current = Effect.fn("tenderned.current")(function* (main: Obj, related: readonly Obj[], closes: unknown): Effect.fn.Return<Current, never, Upstream | Cache> {
+  const id = newerRelated(main, related);
+  if (id === undefined) return { fields: {}, notes: [], fout: [] };
+  const read = yield* part(`nieuwste (${id})`, tnGet<Obj>(`/publicaties/${id}`, [], { ttlSeconds: PERSON_S, staleSeconds: PERSON_S }));
+  if (!read.ok) return { fields: {}, notes: [`${id} is a newer notice of this procedure, not read: check it with tenderned_tender.`], fout: [read.fout] };
+  const now = currentState(read.value);
+  const ended = now.typeCode === "VBE" || read.value.isVroegtijdigBeeindigd === true;
+  const what = `${id} (${now.type}, ${now.publicatieDatum}) is a newer notice of this procedure: see actueel.`;
+  return { fields: { actueel: now }, notes: [`${what}${change(now, ended, closes)}`], fout: [] };
+});
+
 export const tnTender = Effect.fn("tenderned.tender")(function* (input: TenderInput): Effect.fn.Return<unknown, TnError, Upstream | Cache> {
   const id = yield* fromPure(() => publicationId(input.publicatieId));
   const base = `/publicaties/${id}`;
@@ -93,19 +120,24 @@ export const tnTender = Effect.fn("tenderned.tender")(function* (input: TenderIn
     [
       tnGet<Obj>(base, [], { ttlSeconds: PERSON_S, staleSeconds: PERSON_S, notFound: unknownId(id) }),
       part("documenten", tnGet<Docs>(`${base}/documenten`, [], { ttlSeconds: DAY_S })),
-      part("gerelateerd", tnGet<Obj[]>(`${base}/gerelateerd`, [], { ttlSeconds: DAY_S })),
+      // an hour: a rectification of today must show
+      part("gerelateerd", tnGet<Obj[]>(`${base}/gerelateerd`, [], { ttlSeconds: PERSON_S })),
       part("tekst", tnGet<StoredNotice>(`${base}/html`, [], { ttlSeconds: PERSON_S, staleSeconds: PERSON_S, stored: { prefix: "notice:v1", shape: storedNotice } })),
     ],
     { concurrency: 4 },
   );
   const notice = noticePart(read, input);
-  const fout = [docs, related, read].flatMap((p) => (p.ok ? [] : [p.fout]));
+  const shaped = detail(main);
+  const latest = yield* current(main, related.ok ? related.value : [], shaped.sluitingsDatum);
+  const fout = [...[docs, related, read].flatMap((p) => (p.ok ? [] : [p.fout])), ...latest.fout];
+  const notes = [...latest.notes, ...notice.notes];
   return {
-    ...detail(main),
+    ...shaped,
+    ...latest.fields,
     gerelateerd: related.ok ? related.value.map(relatedRow) : null,
     ...documents(docs),
     ...notice.fields,
-    ...(notice.notes.length ? { notes: notice.notes } : {}),
+    ...(notes.length ? { notes } : {}),
     ...(fout.length ? { fout } : {}),
   };
 });
