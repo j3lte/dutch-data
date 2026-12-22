@@ -116,7 +116,7 @@ describe("CACHE_MAX_MB and the per-source budgets", () => {
 
   test("set: it overrides every source", async () => {
     const got = await budgets({ CACHE_MAX_MB: "7" });
-    expect(Object.keys(got)).toHaveLength(22);
+    expect(Object.keys(got)).toHaveLength(23);
     expect(Object.values(got).every((n) => n === 7)).toBe(true);
   });
 
@@ -138,13 +138,13 @@ describe("CACHE_MAX_MB and the per-source budgets", () => {
 });
 
 describe("the real registry (every data source since Task 23)", () => {
-  test("the twenty-two data sources in their README order, after the meta source", () => {
+  test("the twenty-three data sources in their README order, after the meta source", () => {
     expect(sources.map((s) => s.id)).toEqual(["dutch-data", "cbs", "politie", "tk", "rechtspraak", "wetten", "rws", "ndw", "rdw", "pdok", "lucht", "knmi", "tenderned", "bekendmakingen", "raad", "algoritmes", "rijksfin", "woo", "duo", "rivm", "kiesraad", "rce", "roo", "overheid"]);
   });
 
   test("every real data source states its licence", () => {
     const data = sources.filter((s) => s.id !== "dutch-data");
-    expect(data).toHaveLength(22);
+    expect(data).toHaveLength(23);
     for (const s of data) expect([s.id, (s.licence ?? "").length > 0]).toEqual([s.id, true]);
     expect(sources.find((s) => s.id === "dutch-data")?.licence).toBeUndefined();
   });

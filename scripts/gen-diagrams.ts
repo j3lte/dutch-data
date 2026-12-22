@@ -223,6 +223,7 @@ const PUBLIC_SOURCES = [
   "RIVM",
   "Kiesraad",
   "Rijksmonumenten",
+  "Overheidsorganisaties",
   "data.overheid.nl",
 ];
 

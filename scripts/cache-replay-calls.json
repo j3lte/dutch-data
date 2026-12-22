@@ -59,7 +59,8 @@
     ["duo", "schools", "kottenpark", "--niveau", "vo"],
     ["rivm", "health", "Enschede", "--maat", "roken"],
     ["kiesraad", "results", "TK2025", "--gemeente", "Enschede"],
-    ["rce", "monument", "Dam 9 Amsterdam"]
+    ["rce", "monument", "Dam 9 Amsterdam"],
+    ["roo", "organisation", "gm0153"]
   ],
   "laws": [
     "Awb",

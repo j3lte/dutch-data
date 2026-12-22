@@ -40,6 +40,7 @@ const SHORT_FORMS: Readonly<Record<string, string>> = {
   rivm: "RIVM",
   kiesraad: "Kiesraad",
   rce: "Rijksmonumenten",
+  roo: "Register van Overheidsorganisaties",
   overheid: "data.overheid.nl",
 };
 

@@ -38,20 +38,20 @@ The sections below give the details: [when a source is down](#when-a-source-is-d
 
 ## Size budgets
 
-Each source's file has a budget. The budgets add up to 1225 MB of stored bodies.
+Each source's file has a budget. The budgets add up to 1275 MB of stored bodies.
 
 | Source | Budget |
 |---|---|
 | `cbs`, `tk`, `rechtspraak`, `knmi`, `kiesraad` | 100 MB each |
 | `politie` | 25 MB |
-| `rws`, `overheid`, `ndw`, `rdw`, `pdok`, `wetten`, `bekendmakingen`, `raad`, `rijksfin`, `woo`, `duo`, `rivm` | 50 MB each |
+| `rws`, `overheid`, `ndw`, `rdw`, `pdok`, `wetten`, `bekendmakingen`, `raad`, `rijksfin`, `woo`, `duo`, `rivm`, `roo` | 50 MB each |
 | `lucht`, `algoritmes` | 20 MB each |
 | `tenderned`, `rce` | 30 MB each |
 
-- `CACHE_MAX_MB=N` (a positive whole number) sets all twenty-two to N MB instead.
+- `CACHE_MAX_MB=N` (a positive whole number) sets all twenty-three to N MB instead.
 - `dutch-data cache stats` and the `cache` block of `dutch_data_sources` show each source's `maxMb`.
-- Worst case on disk, wetten index included: about 1.6 GB by default.
-- With `CACHE_MAX_MB=N`: 22 × N MB plus about 415 MB.
+- Worst case on disk, wetten index included: about 1.7 GB by default.
+- With `CACHE_MAX_MB=N`: 23 × N MB plus about 415 MB.
 
 ## Lifetimes
 
@@ -104,6 +104,7 @@ Each source's file has a budget. The budgets add up to 1225 MB of stored bodies.
 | `kiesraad` dataset catalogue on data.overheid.nl | 1 day | Finds the station file of an election |
 | `rce_*` query results | 1 day | Per query; the register changes daily |
 | `rce` value lists (gemeenten, woonplaatsen, functions) | 30 days | Used to read typed names |
+| `roo` lists, records and change events | 1 day | Per request, shaped before it is stored (no contact persons); stale up to 7 days when the register is down |
 | Wetten law text | no time limit | Part of the wetten index, bounded by size |
 
 A corrected table is fetched again:

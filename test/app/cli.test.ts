@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Cause, Effect, Exit, Fiber, Runtime, Schema } from "effect";
 import { CliError, cliMain, helpText, parseToolArgs, processModeOf, runCli, splitFlag, takePositional, type CliIO, stdoutFailed } from "../../src/app/cli.ts";
-import { makeMetaSource } from "../../src/app/registry.ts";
+import { makeMetaSource, sources } from "../../src/app/registry.ts";
 import { Cache } from "../../src/core/cache/cache.ts";
 import { AppConfig } from "../../src/core/config.ts";
 import { openDb } from "../../src/db/index.ts";
@@ -486,9 +486,9 @@ describe("main.ts (spawned)", () => {
 
   test("OUTPUT_FORMAT=json + mcp --toon answers in TOON (the flag wins)", async () => {
     const text = await sourcesText(mcp(["--toon"], { OUTPUT_FORMAT: "json" }));
-    // TOON on the real registry: indented keys, a counted list of the twenty-one sources, inline tool lists
+    // TOON on the real registry: indented keys, a counted list of the data sources, inline tool lists
     expect(text).toStartWith("server:\n  name: dutch-data\n");
-    expect(text).toContain("\nsources[22]:\n  - id: cbs\n");
+    expect(text).toContain(`\nsources[${sources.length - 1}]:\n  - id: cbs\n`);
     expect(text).toContain("\n  - id: tk\n    name: Tweede Kamer open data\n");
     expect(text).toMatch(/\n {4}tools\[32\]: tk_members,tk_person,[a-z_,]+,tk_raw\n/);
     expect(() => JSON.parse(text)).toThrow();
