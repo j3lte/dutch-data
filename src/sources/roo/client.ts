@@ -14,6 +14,7 @@ import { compactEvent, eventId, type ChangeEvent, type RawEvent } from "./events
 import type { Org } from "./match.ts";
 import { codeOf, ID_BASE, typeFromUri, uriOf } from "./model.ts";
 import type { Version } from "./seed-format.ts";
+import type { Owner } from "./personal.ts";
 import * as shape from "./shape.ts";
 
 export const SOURCE = "roo";
@@ -114,7 +115,7 @@ function part<R, A>(code: string, name: string, shaped: (raw: R) => A): Effect.E
   return orNotFound(read(`${name}:${code}`, `${orgPath(code)}/${name}`, shaped));
 }
 
-export const contact = (code: string) => part(code, "contact", shape.contact);
+export const contact = (code: string, owner: Owner) => part(code, "contact", (raw: Parameters<typeof shape.contact>[0]) => shape.contact(raw, owner));
 export const addresses = (code: string) => part(code, "adressen", shape.addresses);
 export const description = (code: string) => part(code, "beschrijving", shape.description);
 export const identifiers = (code: string) => part(code, "identificatie", shape.identifiers);
@@ -139,10 +140,12 @@ export interface DomainHit {
   domein: string;
   code: string;
   naam: string;
+  /** The last day of the registration, when it has one. */
+  tot?: string;
 }
 
 export function byDomain(host: string): Effect.Effect<DomainHit[], RooError, RooServices> {
-  return read(`domain:${host}`, `/overheidsorganisaties/domein?domein=${encodeURIComponent(host)}`, (raw: { domein: string; organisatie?: { uri?: string; label?: string } }[]) =>
-    raw.flatMap((d) => (d.organisatie?.uri === undefined ? [] : [{ domein: d.domein.toLowerCase(), code: codeOf(d.organisatie.uri), naam: d.organisatie.label ?? "" }])),
+  return read(`domain:${host}`, `/overheidsorganisaties/domein?domein=${encodeURIComponent(host)}`, (raw: { domein: string; eindDatum?: string; organisatie?: { uri?: string; label?: string } }[]) =>
+    raw.flatMap((d) => (d.organisatie?.uri === undefined ? [] : [{ domein: d.domein.toLowerCase(), code: codeOf(d.organisatie.uri), naam: d.organisatie.label ?? "", ...(d.eindDatum === undefined ? {} : { tot: d.eindDatum }) }])),
   );
 }

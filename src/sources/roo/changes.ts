@@ -5,12 +5,11 @@ import * as api from "./client.ts";
 import type { RooError, RooFn, RooServices } from "./client.ts";
 import type { ChangeEvent } from "./events.ts";
 import type { Org } from "./match.ts";
-import { BRON, PAGES, type OrgType } from "./model.ts";
+import { BRON, PAGES, segmentOf, type OrgType } from "./model.ts";
 import { resolve } from "./resolve.ts";
-import { changeRow, involves, isEmpty, newestFirst } from "./rows.ts";
-import { SEED } from "./seed.ts";
-import type { Version } from "./seed-format.ts";
+import { changeRow, droppedNote, involves, isEmpty, newestFirst } from "./rows.ts";
 import { knownStatuses, lastDay, today, unsettled, verify } from "./status.ts";
+import { timeline, versions, type Timeline } from "./timeline.ts";
 
 export const KINDS = ["samenvoeging", "uitbreiding", "herschikking", "opheffing", "oprichting", "splitsing", "toestandswijziging"] as const;
 /** "splitsing" covers the register's Afsplitsing and Opsplitsing. */
@@ -44,21 +43,6 @@ export interface ChangesInput {
   max: number;
 }
 
-/** Events registered after the seed, and announced events shown, are asked: at most this many per call. */
-const NEW_CAP = 20;
-const FUTURE_CAP = 10;
-
-/** The register's events: the seed's, without those it withdrew, plus the newer ones. */
-const allEvents = Effect.fn("roo.allEvents")(function* (notes: string[]): RooFn<ChangeEvent[]> {
-  const live = yield* api.eventIds();
-  const seeded = new Map(SEED.events.map((e) => [e.id, e]));
-  const added = live.filter((id) => !seeded.has(id));
-  const fetched = yield* Effect.forEach(added.slice(0, NEW_CAP), api.event, { concurrency: 4 });
-  if (added.length > NEW_CAP) notes.push(`${added.length - NEW_CAP} nieuwe gebeurtenissen in het register zijn niet opgehaald.`);
-  const known = live.flatMap((id) => seeded.get(id) ?? []);
-  return [...known, ...fetched.filter((e) => e !== undefined)];
-});
-
 /** YYYY or YYYY-MM-DD → the first (`end`: last) day it covers. */
 function bound(value: string | undefined, end: boolean): string | undefined {
   if (value === undefined || value.length > 4) return value;
@@ -90,52 +74,41 @@ function select(events: readonly ChangeEvent[], f: Filter, notes: string[]): Cha
   return hits.sort(newestFirst);
 }
 
-interface About {
+interface Asked {
   code: string;
   naam: string;
+}
+
+interface About extends Asked {
   status: string;
   tot: string | null;
 }
 
-/** The organisation asked about, and whether it still exists. */
-const about = Effect.fn("roo.about")(function* (input: string, notes: string[]): Effect.fn.Return<About, RooError | ToolInputError, RooServices> {
+/** The organisation asked about: one, or the codes to choose from. */
+const about = Effect.fn("roo.about")(function* (input: string, notes: string[]): Effect.fn.Return<Asked, RooError | ToolInputError, RooServices> {
   const r = yield* resolve(input);
   const names = new Map((yield* api.listOrgs()).map((o) => [o.code, o.naam]));
   const [code, ...more] = r.codes;
   if (code === undefined || more.length > 0) {
     return yield* inputError(`"${input}" names ${r.codes.length} organisations`, `Give one code: ${r.codes.slice(0, 20).map((c) => `${names.get(c) ?? c} (${c})`).join(", ")}.`);
   }
-  const statuses = yield* knownStatuses([code]);
-  const s = statuses.get(code);
-  if (unsettled(statuses, [code]).length > 0 || (s?.status === "opgeheven" && s.tot === undefined)) yield* verify([code], statuses, 1);
-  if (!names.has(code)) return yield* inputError(`No organisation with code ${code} in the Register van Overheidsorganisaties`, "Give a name, or find the code with roo_search.");
+  const naam = names.get(code);
+  if (naam === undefined) return yield* inputError(`No organisation with code ${code} in the Register van Overheidsorganisaties`, "Give a name, or find the code with roo_search.");
   notes.push(...r.notes);
-  const found = statuses.get(code);
-  return { code, naam: names.get(code) as string, status: found?.status ?? "onbekend", tot: lastDay(found) };
+  return { code, naam };
 });
 
-/** An announced change can still be moved or dropped: ask it again. */
-const refreshed = Effect.fn("roo.refreshed")(function* (events: readonly ChangeEvent[], day: string, notes: string[]): RooFn<ChangeEvent[]> {
-  const ahead = events.filter((e) => e.datum > day);
-  if (ahead.length > FUTURE_CAP) notes.push(`${ahead.length - FUTURE_CAP} toekomstige wijzigingen zijn niet opnieuw opgevraagd (stand van ${SEED.gecontroleerd}).`);
-  const again = yield* Effect.forEach(ahead.slice(0, FUTURE_CAP), (e) => api.event(e.id), { concurrency: 4 });
-  const fresh = new Map(ahead.slice(0, FUTURE_CAP).map((e, i) => [e.id, again[i]]));
-  return events.map((e) => fresh.get(e.id) ?? e);
+/** Whether it still exists. */
+const standing = Effect.fn("roo.standing")(function* (who: Asked, line: Timeline): RooFn<About> {
+  const { statuses, facts } = yield* knownStatuses([who.code], line);
+  const s = statuses.get(who.code);
+  if (unsettled(statuses, [who.code]).length > 0 || (s?.status === "opgeheven" && s.tot === undefined)) yield* verify([who.code], statuses, facts, 1);
+  const found = statuses.get(who.code);
+  return { ...who, status: found?.status ?? "onbekend", tot: lastDay(found) };
 });
 
-/** The earlier names of state changes registered after the seed. */
-const versions = Effect.fn("roo.versions")(function* (events: readonly ChangeEvent[]): RooFn<Record<string, Version>> {
-  const missing = events.filter((e) => e.versie !== undefined && SEED.was[e.versie] === undefined && e.blijft.length === 1).slice(0, 5);
-  const found = yield* Effect.forEach(missing, (e) => api.version(e.blijft[0] as string, e.versie as string), { concurrency: 4 });
-  const out: Record<string, Version> = { ...SEED.was };
-  missing.forEach((e, i) => {
-    const v = found[i];
-    if (v !== undefined) out[e.versie as string] = v;
-  });
-  return out;
-});
-
-function emptyNote(who: About | undefined): string {
+function emptyNote(who: About | undefined, missed: number): string {
+  if (missed > 0) return "Onder de opgehaalde gebeurtenissen past er geen; niet alle nieuwe zijn opgehaald, vraag met type of organisatie.";
   if (who === undefined) return "Geen wijzigingsgebeurtenissen die hierbij passen.";
   return `Het register heeft geen wijzigingsgebeurtenis voor ${who.naam} die hierbij past; dat zegt niets over of de organisatie bestaat (zie organisatie.status).`;
 }
@@ -145,20 +118,25 @@ export const changes = Effect.fn("roo.changes")(function* (input: ChangesInput):
   const to = bound(input.tot, true);
   if (from !== undefined && to !== undefined && from > to) return yield* inputError(`van (${input.van}) is after tot (${input.tot})`, "Swap them.");
   const notes: string[] = [];
-  const who = input.organisatie === undefined ? undefined : yield* about(input.organisatie, notes);
-  const [orgs, events] = yield* Effect.all([api.listOrgs(), allEvents(notes)], { concurrency: 2 });
-  const hits = select(events, {
+  const found = input.organisatie === undefined ? undefined : yield* about(input.organisatie, notes);
+  const prefer = input.type === undefined ? (found === undefined ? [] : [segmentOf(found.code)]) : SEGMENTS[input.type];
+  const [orgs, line] = yield* Effect.all([api.listOrgs(), timeline(prefer)], { concurrency: 2 });
+  const who = found === undefined ? undefined : yield* standing(found, line);
+  const filter: Filter = {
     from,
     to,
     codes: who === undefined ? undefined : new Set([who.code]),
     segments: input.type === undefined ? undefined : SEGMENTS[input.type],
     kinds: input.soort === undefined ? undefined : KIND_NAMES[input.soort],
-  }, notes);
+  };
+  const hits = select(line.events, filter, notes);
   const day = yield* today;
-  const shown = yield* refreshed(hits.slice(0, input.max), day, notes);
-  const names = { now: new Map(orgs.map((o: Org) => [o.code, o.naam])), was: yield* versions(shown) };
+  const shown = hits.slice(0, input.max);
+  const now = new Map(orgs.map((o: Org) => [o.code, o.naam]));
+  const names = { now, was: yield* versions(shown) };
+  notes.push(...line.notes, ...select(line.dropped, filter, []).map((e) => droppedNote(e, now)));
   if (hits.length > shown.length) notes.push(`${shown.length} van ${hits.length} getoond (nieuwste eerst); verfijn met van, tot, type of soort, of verhoog max.`);
-  if (hits.length === 0) notes.push(emptyNote(who));
+  if (hits.length === 0) notes.push(emptyNote(who, line.missed));
   return {
     ...(who === undefined ? {} : { organisatie: who }),
     aantal: hits.length,

@@ -1,64 +1,19 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { Effect, Schema } from "effect";
-import type { ToolDef } from "../../../src/core/tool.ts";
+import { Schema } from "effect";
 import { source } from "../../../src/sources/roo/index.ts";
 import { row as searchRow } from "../../../src/sources/roo/search.ts";
 import { changesTool, organisationTool, searchTool } from "../../../src/sources/roo/tools.ts";
 import { PEOPLE } from "../../fixtures/roo/register.ts";
-import { json, testSession, text, type Route, type TestSession } from "../../support/effect.ts";
-import { NEW_EVENT, onDay, route } from "./fake.ts";
+import { json, text, type Route } from "../../support/effect.ts";
+import { NEW_EVENT, route } from "./fake.ts";
+import { call, decode, fails, notes, open, paths, reset, row } from "./harness.ts";
 
-let session: TestSession | undefined;
-
-async function reset(): Promise<void> {
-  await session?.dispose();
-  session = undefined;
-}
+/** Without the event list and the announced events, which every status question asks. */
+const orgPaths = () => paths().filter((p) => !p.startsWith("wijzigingsgebeurtenissen"));
 
 afterEach(reset);
-
-type Row = Record<string, unknown>;
-type Out = Record<string, unknown> & {
-  codes: Row;
-  organisaties: Row[];
-  wijzigingen: Row[];
-  opmerkingen?: string[];
-  domeinen: Row[];
-  regelingen: Row[];
-};
-
-function open(r: Route = route): TestSession {
-  session ??= testSession({ route: r, clock: "test" });
-  return session;
-}
-
-function decode(tool: ToolDef, input: unknown): never {
-  return Schema.decodeUnknownSync(tool.parameters as unknown as Schema.Codec<unknown>)(input) as never;
-}
-
-function call(tool: ToolDef, input: unknown, r?: Route): Promise<Out> {
-  return open(r).run(onDay(tool.handler(decode(tool, input)) as Effect.Effect<Out, never, never>));
-}
-
-async function fails(tool: ToolDef, input: unknown, r?: Route): Promise<string> {
-  const flipped = Effect.flip(tool.handler(decode(tool, input))) as unknown as Effect.Effect<{ _tag: string; message: string; hint?: string }, never, never>;
-  const error = await open(r).run(onDay(flipped));
-  return `${error._tag}: ${error.message} ${error.hint ?? ""}`;
-}
-
-function paths(): string[] {
-  return open().world.calls.map((c) => decodeURIComponent(new URL(c.url).pathname + new URL(c.url).search).replace("/v1/", "").replaceAll("https://identifier.overheid.nl/tooi/id/", ""));
-}
-
-function notes(out: Out): string {
-  return (out.opmerkingen ?? []).join(" ");
-}
-
-function row(out: Out, code: string): Row | undefined {
-  return out.organisaties.find((o) => o.code === code);
-}
 
 describe("roo source", () => {
   test("id, licence, three read-only tools with a compact description", () => {
@@ -95,7 +50,7 @@ describe("roo_organisation", () => {
     });
     expect(out.codes).toEqual({ code: "gm0153", kvk: "08215195", oin: "00000001001589623000", rsin: "001589623", systeemId: "25100" });
     // name from the seed's list: record, codes, contact, address
-    expect(paths().toSorted()).toEqual(["overheidsorganisaties/gemeente/gm0153", "overheidsorganisaties/gemeente/gm0153/adressen", "overheidsorganisaties/gemeente/gm0153/contact", "overheidsorganisaties/gemeente/gm0153/identificatie"]);
+    expect(orgPaths().toSorted()).toEqual(["overheidsorganisaties/gemeente/gm0153", "overheidsorganisaties/gemeente/gm0153/adressen", "overheidsorganisaties/gemeente/gm0153/contact", "overheidsorganisaties/gemeente/gm0153/identificatie"]);
     expect(out.beschrijving).toBeUndefined();
     expect(open().world.calls.every((c) => c.method === "GET")).toBe(true);
   });
@@ -124,7 +79,7 @@ describe("roo_organisation", () => {
 
   test("by KvK number: the codes come with the search, not asked twice", async () => {
     await call(organisationTool, { organisatie: "KvK 08215195" });
-    expect(paths()).toHaveLength(4);
+    expect(orgPaths()).toHaveLength(4);
     expect(paths().filter((p) => p.includes("identificatie"))).toEqual(["overheidsorganisaties/identificatie?kvkNummer=08215195"]);
   });
 
@@ -137,7 +92,7 @@ describe("roo_organisation", () => {
   test("part of a name: says that the register has no body of that name, and what this is", async () => {
     const out = await call(organisationTool, { organisatie: "Belastingdienst" });
     expect(notes(out)).toContain('Het register kent geen organisatie met de naam "Belastingdienst"');
-    expect(notes(out)).toContain("Directoraat-generaal Belastingdienst (oorg10104)");
+    expect(notes(out)).toContain("Directoraat-generaal Belastingdienst (oorg12368)");
   });
 
   test("onderdelen: joint arrangements, Woo index, classifications and domains", async () => {
@@ -189,7 +144,7 @@ describe("roo_organisation", () => {
       ["gm0373", "gemeente Bergen (NH)", "bestaat"],
       ["gm0893", "gemeente Bergen (LI)", "bestaat"],
     ]);
-    expect(paths()).toEqual(["overheidsorganisaties/classificaties?actief=true"]);
+    expect(orgPaths()).toEqual(["overheidsorganisaties/classificaties?actief=true"]);
   });
 
   test("a former one among two of a name is shown as opgeheven", async () => {
@@ -240,7 +195,7 @@ describe("roo_search", () => {
     expect(row(out, "gm0501")).toBeUndefined();
     expect(row(out, "gm1696")).toMatchObject({ status: "bestaat", tot: "2026-12-31" });
     expect(notes(out)).toContain("opgeheven");
-    expect(paths()).toEqual(["overheidsorganisaties", "overheidsorganisaties/classificaties?actief=true"]);
+    expect(orgPaths()).toEqual(["overheidsorganisaties", "overheidsorganisaties/classificaties?actief=true"]);
   });
 
   test("former ones when asked, each with its last day", async () => {
@@ -250,7 +205,7 @@ describe("roo_search", () => {
   });
 
   test("a body without a classification is checked before it is shown", async () => {
-    const out = await call(searchTool, { zoek: "Commissie Zonder" });
+    const out = await call(searchTool, { zoek: "Cultureel Erfgoed" });
     // in the seed as existing, but the detail route has the last word
     expect(row(out, "oorg10003")).toMatchObject({ status: "bestaat" });
     expect(paths()).toContain("overheidsorganisaties/oorg/oorg10003");
@@ -277,10 +232,10 @@ describe("roo_search", () => {
       const added1 = added.find((o) => decodeURIComponent(url.pathname).endsWith(o.uri));
       return added1 === undefined ? route(url, c) : json(added1);
     };
-    const out = await call(searchTool, { zoek: "Nieuw Orgaan" }, more);
+    const out = await call(searchTool, { zoek: "Nieuw Orgaan" }, { route: more });
     expect(out.organisaties.filter((o) => o.status === "onbekend")).toHaveLength(5);
     expect(notes(out)).toContain("5 organisaties is niet gecontroleerd");
-    const former = await call(searchTool, { zoek: "Nieuw Orgaan", status: "opgeheven" }, more);
+    const former = await call(searchTool, { zoek: "Nieuw Orgaan", status: "opgeheven" }, { route: more });
     expect(notes(former)).toContain("niet gecontroleerd");
   });
 
@@ -295,7 +250,7 @@ describe("roo_search", () => {
 
   test("by classification", async () => {
     const out = await call(searchTool, { onder: "WNT" });
-    expect(out.organisaties.map((o) => o.code).toSorted()).toEqual(["gm0153", "zb000068"]);
+    expect(out.organisaties.map((o) => o.code).toSorted()).toEqual(["gm0153", "zb000117"]);
   });
 
   test("no match is said as such, with the nearest names", async () => {
@@ -358,7 +313,7 @@ describe("roo_changes", () => {
 
   test("an event the register withdrew is not told", async () => {
     const without: Route = (url, c) => (url.pathname === "/v1/wijzigingsgebeurtenissen" ? json([{ uri: NEW_EVENT.uri }]) : route(url, c));
-    const out = await call(changesTool, { organisatie: "Voorne aan Zee" }, without);
+    const out = await call(changesTool, { organisatie: "Voorne aan Zee" }, { route: without });
     expect(out.wijzigingen).toEqual([]);
     expect(notes(out)).toContain("geen wijzigingsgebeurtenis");
   });
@@ -373,14 +328,14 @@ describe("roo_changes", () => {
       if (path.includes("/historische-versies/") && path.endsWith("hv_99000002")) return json({ uri: `${id}hv_99000002`, label: "gemeente Eschede", einddatumHV: "2026-11-30", specializationOf: `${id}gm0153` });
       return route(url, c);
     };
-    const out = await call(changesTool, { van: "2026-12-01" }, renamed);
+    const out = await call(changesTool, { van: "2026-12-01" }, { route: renamed });
     expect(out.wijzigingen).toEqual([expect.objectContaining({ soort: "Toestandswijziging", voor: "gemeente Eschede (gm0153)", na: "gemeente Enschede (gm0153)", opmerking: null })]);
   });
 
   test("a cut list says so", async () => {
     const out = await call(changesTool, { type: "gemeente", max: 2 });
     expect(out.wijzigingen).toHaveLength(2);
-    expect(notes(out)).toMatch(/2 van \d{3}/);
+    expect(notes(out)).toMatch(/2 van \d+/);
   });
 
   test("two of a name: asked which", async () => {
@@ -411,10 +366,10 @@ describe("outages", () => {
 
   test.each([[0], [1], [2]])("503, HTML and an empty list each fail with their own message: tool %d", async (i) => {
     const [tool, input] = calls[i]!;
-    expect(await fails(tool, input, down)).toMatch(/UpstreamError: .*503/);
+    expect(await fails(tool, input, { route: down })).toMatch(/UpstreamError: .*503/);
     await reset();
-    expect(await fails(tool, input, html)).toMatch(/UpstreamError: .*HTML/);
+    expect(await fails(tool, input, { route: html })).toMatch(/UpstreamError: .*HTML/);
     await reset();
-    expect(await fails(tool, input, empty)).toMatch(/UpstreamError: .*empty/);
+    expect(await fails(tool, input, { route: empty })).toMatch(/UpstreamError: .*empty/);
   });
 });

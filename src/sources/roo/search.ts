@@ -6,12 +6,13 @@ import type { Memo } from "../../core/memo.ts";
 import { words } from "../../lib/prefix-pick.ts";
 import { officialProvince, type Provincie } from "../../lib/provinces.ts";
 import { gebieden, type MetaError } from "../cbs/lib.ts";
-import { activeClasses, listOrgs, type RooError, type RooServices } from "./client.ts";
+import { activeClasses, type RooError, type RooServices } from "./client.ts";
 import { findOrgs, type Org } from "./match.ts";
 import { BRON, PAGES, type OrgType } from "./model.ts";
-import { label } from "./resolve.ts";
-import { SEED } from "./seed.ts";
-import { knownStatuses, lastDay, unsettled, verify, type Status } from "./status.ts";
+import { allOrgs, label } from "./resolve.ts";
+import { RooSeed } from "./seed.ts";
+import type { Seed } from "./seed-format.ts";
+import { formerOn, knownStatuses, lastDay, today, unsettled, verify, type Status } from "./status.ts";
 
 export const UNDER = ["Woo", "WNT", "overheidswerkgever"] as const;
 const CLASS: Readonly<Record<(typeof UNDER)[number], string>> = { Woo: "Woo", WNT: "WNT-instelling", overheidswerkgever: "Overheidswerkgever" };
@@ -50,17 +51,25 @@ const inProvince = Effect.fn("roo.inProvince")(function* (orgs: readonly Org[], 
   return orgs.filter((o) => o.type === "gemeente" && inside.has(o.code));
 });
 
+/** Every word typed starts a word of the name: "Ede" is not in "Enschede". */
 function withWords(orgs: readonly Org[], zoek: string): Org[] {
   const need = words(zoek).split(" ").filter((w) => w !== "");
   return orgs.filter((o) => {
-    const name = words(o.naam);
-    return need.every((w) => name.includes(w));
+    const name = ` ${words(o.naam)}`;
+    return need.every((w) => name.includes(` ${w}`));
   });
 }
 
-const narrow = Effect.fn("roo.narrow")(function* (all: readonly Org[], input: SearchInput): Effect.fn.Return<Org[], SearchError, SearchServices> {
-  let rows = input.soort === undefined ? [...all] : all.filter((o) => o.type === input.soort);
-  if (input.zoek !== undefined) rows = withWords(rows, input.zoek);
+/** The bodies `zoek` means: by words of the name, and as a whole name, earlier name or abbreviation. */
+function meant(all: readonly Org[], zoek: string, was: Seed["was"], former: ReadonlySet<string>): Org[] {
+  const found = findOrgs(zoek, all, was, former);
+  const whole = found.hoe === "deel" ? [] : [...found.hits, ...found.ook];
+  return [...new Set([...whole, ...withWords(all, zoek)])];
+}
+
+const narrow = Effect.fn("roo.narrow")(function* (all: readonly Org[], input: SearchInput, named: readonly Org[] | undefined): Effect.fn.Return<Org[], SearchError, SearchServices> {
+  let rows = named === undefined ? [...all] : [...named];
+  if (input.soort !== undefined) rows = rows.filter((o) => o.type === input.soort);
   if (input.provincie !== undefined) rows = keep(rows, yield* inProvince(all, input.soort, input.provincie));
   if (input.onder !== undefined) {
     const active = yield* activeClasses();
@@ -76,9 +85,9 @@ function keep(rows: readonly Org[], only: readonly Org[]): Org[] {
 }
 
 function wanted(status: Status | undefined, which: SearchInput["status"]): boolean {
-  const former = status?.status === "opgeheven";
   if (which === "alle") return true;
-  return which === "opgeheven" ? former : !former;
+  const former = status?.status === "opgeheven";
+  return which === "opgeheven" ? former : !former && status?.status !== "nog niet opgericht";
 }
 
 const sortName = (o: Org) => words(o.naam).replace(/^(gemeente|provincie|ministerie van|waterschap) /, "");
@@ -91,16 +100,32 @@ export function row(o: Org, s: Status | undefined) {
   return { code: o.code, naam: o.naam, soort: o.type, status: s?.status ?? "onbekend", tot: lastDay(s) };
 }
 
-/** Why the list is what it is: what was left out, cut off or not checked, and where to look when it is empty. */
-function notes(input: SearchInput, all: readonly Org[], matched: readonly Org[], shown: number, total: number, statuses: ReadonlyMap<string, Status>): string[] {
-  const out: string[] = [];
-  const former = matched.filter((o) => statuses.get(o.code)?.status === "opgeheven").length;
-  if (input.status === "bestaand" && former > 0) out.push(`${former} opgeheven niet getoond (status "opgeheven" of "alle" toont ze).`);
-  if (total > shown) out.push(`${shown} van ${total} getoond; verhoog max of verfijn.`);
-  if (matched.length === 0 && input.zoek !== undefined) {
-    const near = findOrgs(input.zoek, all, SEED.was, new Set()).near;
-    out.push(`Geen naam met "${input.zoek}" in dit register${near.length > 0 ? `; het dichtstbij: ${near.map(label).join(", ")}` : ""}.`);
+const FILTERS = ["zoek", "soort", "provincie", "onder", "status"] as const;
+
+/** Why nothing is listed: the filters in force, and what a name would have matched without the others. */
+function emptyNotes(input: SearchInput, all: readonly Org[], named: readonly Org[] | undefined, matched: number): string[] {
+  const out = [`Geen treffers met ${FILTERS.flatMap((f) => (input[f] === undefined ? [] : [`${f}="${input[f]}"`])).join(", ")}.`];
+  if (input.status === "opgeheven" && input.onder !== undefined) out.push("onder kent alleen classificaties die nu gelden; die hebben opgeheven organisaties niet.");
+  if (input.status === "opgeheven" && input.provincie !== undefined) out.push("provincie kent alleen de gemeenten van nu (CBS-gebiedsindeling), geen opgeheven.");
+  if (input.zoek === undefined || matched > 0) return out;
+  if (named !== undefined && named.length > 0) {
+    out.push(`"${input.zoek}" is wel gevonden, maar valt buiten de andere filters: ${named.slice(0, 5).map(label).join(", ")}.`);
+  } else {
+    const near = findOrgs(input.zoek, all, {}, new Set()).near;
+    out.push(`Niet gevonden onder "${input.zoek}"${near.length > 0 ? `; het dichtstbij: ${near.map(label).join(", ")}` : ""}. Probeer de volledige naam of een deel ervan.`);
   }
+  return out;
+}
+
+/** Why the list is what it is: what was left out or cut off. */
+function notes(input: SearchInput, matched: readonly Org[], shown: number, total: number, statuses: ReadonlyMap<string, Status>): string[] {
+  const out: string[] = [];
+  const of = (status: Status["status"]) => matched.filter((o) => statuses.get(o.code)?.status === status);
+  const former = of("opgeheven").length;
+  if (input.status === "bestaand" && former > 0) out.push(`${former} opgeheven niet getoond (status "opgeheven" of "alle" toont ze).`);
+  const later = input.status === "bestaand" ? of("nog niet opgericht") : [];
+  if (later.length > 0) out.push(`Nog niet opgericht en niet geteld: ${later.map((o) => `${label(o)}, begint ${statuses.get(o.code)?.sinds}`).join("; ")}.`);
+  if (total > shown) out.push(`${shown} van ${total} getoond; verhoog max of verfijn.`);
   return out;
 }
 
@@ -109,21 +134,23 @@ const NEW_CAP = 20;
 const SHOWN_CAP = 10;
 
 export const search = Effect.fn("roo.search")(function* (input: SearchInput): Effect.fn.Return<object, SearchError, SearchServices> {
-  const all = yield* listOrgs();
-  const matched = (yield* narrow(all, input)).sort(byName);
-  const statuses = yield* knownStatuses(matched.map((o) => o.code));
+  const seed = yield* RooSeed;
+  const all = yield* allOrgs();
+  const named = input.zoek === undefined ? undefined : meant(all, input.zoek, seed.was, new Set(formerOn(seed, yield* today).keys()));
+  const matched = (yield* narrow(all, input, named)).sort(byName);
+  const { statuses, facts, line } = yield* knownStatuses(matched.map((o) => o.code));
   const unknown = matched.map((o) => o.code).filter((c) => statuses.get(c)?.status === "onbekend");
-  yield* verify(unknown, statuses, NEW_CAP);
+  yield* verify(unknown, statuses, facts, NEW_CAP);
   const listed = () => matched.filter((o) => wanted(statuses.get(o.code), input.status));
   const first = listed().slice(0, input.max).map((o) => o.code);
-  yield* verify(unsettled(statuses, first).filter((c) => statuses.get(c)?.seed === true), statuses, SHOWN_CAP);
+  yield* verify(unsettled(statuses, first).filter((c) => statuses.get(c)?.seed === true), statuses, facts, SHOWN_CAP);
   const rows = listed();
   const shown = rows.slice(0, input.max);
   const left = matched.filter((o) => statuses.get(o.code)?.status === "onbekend").length;
   const unchecked = shown.filter((o) => statuses.get(o.code)?.seed === true).length;
-  const remarks = notes(input, all, matched, shown.length, rows.length, statuses);
+  const remarks = [...(rows.length === 0 ? emptyNotes(input, all, named, matched.length) : []), ...notes(input, matched, shown.length, rows.length, statuses), ...line.notes];
   if (left > 0) remarks.push(`Van ${left} organisaties is niet gecontroleerd of ze bestaan (status "onbekend", of niet getoond bij status "opgeheven"); roo_organisation controleert er een.`);
-  if (unchecked > 0) remarks.push(`Van ${unchecked} organisaties zonder classificatie is het bestaan gecontroleerd op ${SEED.gecontroleerd}, niet nu; roo_organisation controleert er een.`);
+  if (unchecked > 0) remarks.push(`Van ${unchecked} organisaties zonder classificatie is het bestaan gecontroleerd op ${seed.gecontroleerd}, niet nu; roo_organisation controleert er een.`);
   return {
     aantal: rows.length,
     organisaties: shown.map((o) => row(o, statuses.get(o.code))),

@@ -4,14 +4,16 @@
  *   - the earlier state (name) behind each Toestandswijziging;
  *   - which organisations had already ended, which the list endpoint does not say;
  *   - every body's code, type and name, so that a lookup by name needs no list request.
+ *   - the register's own abbreviation (afkorting) of every body that exists, from its record.
  * Events and versions do not change once registered, except future ones, which the tools fetch again.
  *
  *   bun run scripts/roo-changes.ts <raw-dir>
  *
- * Every raw answer is kept in <raw-dir> and an answer that is there is not asked again. Refresh: delete list.json,
- * active.json, events.json and the files of future events there, then run again.
+ * Every raw answer is kept in <raw-dir>, so a broken run goes on where it was. A refresh is the same command: what
+ * can have changed since the committed seed (the lists, the bodies that existed, the events after its check date) is
+ * asked again once the kept answer is a week old; the rest is never asked twice.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { compactEvent, endedByEvents, type ChangeEvent, type RawEvent } from "../src/sources/roo/events.ts";
 import { codeOf, typeFromUri } from "../src/sources/roo/model.ts";
@@ -33,6 +35,7 @@ interface Listed {
 export interface Detail {
   uri: string;
   einddatum?: string;
+  afkorting?: string;
 }
 
 export interface RawVersion {
@@ -51,20 +54,49 @@ export interface SeedInput {
   details: readonly Detail[];
 }
 
-/** Bodies without a classification whose end date no event gives: their own record has to say. */
+/** Every body's own record (afkorting, end date), but not a geographic one an event already ended. */
 export function detailsNeeded(list: readonly Listed[], active: ReadonlySet<string>, ended: ReadonlyMap<string, string>): string[] {
-  return list.filter((o) => !active.has(o.uri) && !(EXACT.has(typeFromUri(o.type)) && ended.has(codeOf(o.uri)))).map((o) => o.uri);
+  return list.filter((o) => active.has(o.uri) || !(EXACT.has(typeFromUri(o.type)) && ended.has(codeOf(o.uri)))).map((o) => o.uri);
 }
 
+export interface Before {
+  gecontroleerd: string;
+  former: Readonly<Record<string, string>>;
+  events: readonly { id: string; datum: string }[];
+}
+
+const LISTS = new Set(["list", "active", "events"]);
+const BODY = /^(gm|pv|ws|mnre|oorg|so|zb|col)\d+$/;
+
+/** Whether the answer kept as `<name>.json` can have changed since the seed `before` was made. */
+export function isChangeable(name: string, before: Before): boolean {
+  if (LISTS.has(name)) return true;
+  if (BODY.test(name)) return (before.former[name] ?? "9999") >= before.gecontroleerd && before.former[name] !== "";
+  const event = before.events.find((e) => e.id.endsWith(`/${name}`));
+  return event !== undefined && (event.datum === "" || event.datum > before.gecontroleerd);
+}
+
+const RUN_MS = 7 * 86_400_000;
+
+export function reusable(changeable: boolean, ageMs: number): boolean {
+  return !changeable || ageMs < RUN_MS;
+}
+
+/**
+ * Bodies with an end date → their last day, also one still ahead; not one an announced event is about, which can still
+ * move (the tools ask those again).
+ */
 function formerOf(input: SeedInput, events: readonly ChangeEvent[]): Map<string, string> {
   const ended = endedByEvents(events, input.today);
+  const announced = new Set(events.filter((e) => e.datum > input.today).flatMap((e) => [...e.opgeheven, ...e.blijft]));
   const former = new Map<string, string>();
   for (const o of input.list) {
     const code = codeOf(o.uri);
     if (!input.active.has(o.uri) && EXACT.has(typeFromUri(o.type))) former.set(code, ended.get(code) ?? "");
   }
   for (const d of input.details) {
-    if (d.einddatum !== undefined && d.einddatum < input.today) former.set(codeOf(d.uri), d.einddatum);
+    const code = codeOf(d.uri);
+    if (d.einddatum !== undefined && (d.einddatum < input.today || !announced.has(code))) former.set(code, d.einddatum);
   }
   return former;
 }
@@ -74,29 +106,44 @@ function versionsById(versions: readonly RawVersion[]): Record<string, Version> 
   return Object.fromEntries(rows.toSorted((a, b) => a[0].localeCompare(b[0])));
 }
 
+/** Code, type and name of every body, with the abbreviation of one that still exists. */
+function namesOf(input: SeedInput, former: ReadonlyMap<string, string>): Seed["namen"] {
+  const short = new Map(input.details.map((d) => [codeOf(d.uri), d.afkorting?.trim()]));
+  const rows = input.list.map((o): Seed["namen"][number] => {
+    const code = codeOf(o.uri);
+    const afk = former.has(code) ? undefined : short.get(code);
+    return afk ? [code, typeFromUri(o.type), o.label, afk] : [code, typeFromUri(o.type), o.label];
+  });
+  return rows.toSorted((a, b) => a[0].localeCompare(b[0]));
+}
+
 export function buildSeed(input: SeedInput): Seed {
   const events = input.events.map(compactEvent).filter((e) => e !== undefined).toSorted((a, b) => a.datum.localeCompare(b.datum) || a.id.localeCompare(b.id));
   const former = formerOf(input, events);
+  const gone = new Map([...former].filter(([, tot]) => tot < input.today));
   return {
     gecontroleerd: input.today,
     events,
     was: versionsById(input.versions),
     former: Object.fromEntries([...former].toSorted((a, b) => a[0].localeCompare(b[0]))),
-    current: input.list.filter((o) => !input.active.has(o.uri)).map((o) => codeOf(o.uri)).filter((c) => !former.has(c)).toSorted(),
-    namen: input.list.map((o): Seed["namen"][number] => [codeOf(o.uri), typeFromUri(o.type), o.label]).toSorted((a, b) => a[0].localeCompare(b[0])),
+    current: input.list.filter((o) => !input.active.has(o.uri)).map((o) => codeOf(o.uri)).filter((c) => !gone.has(c)).toSorted(),
+    namen: namesOf(input, gone),
   };
 }
 
 let requests = 0;
+let before: Before = { gecontroleerd: "", former: {}, events: [] };
 
-/** One GET, throttled, kept in `file`. */
-async function raw<T>(dir: string, file: string, path: string): Promise<T> {
+/** One GET, throttled, kept in `file`. With `mayLack`, a 404 is an answer too, kept as null. */
+async function raw<T>(dir: string, file: string, path: string, mayLack = false): Promise<T> {
   const at = join(dir, file);
-  if (!existsSync(at)) {
+  const kept = existsSync(at) && reusable(isChangeable(file.replace(/\.json$/, ""), before), Date.now() - statSync(at).mtimeMs);
+  if (!kept) {
     await new Promise((r) => setTimeout(r, 300));
     const res = await fetch(`${BASE}${path}`, { headers: { "user-agent": UA, accept: "application/json" } });
-    if (!res.ok) throw new Error(`${res.status} ${path}`);
-    const body = await res.text();
+    const lacks = mayLack && res.status === 404;
+    if (!res.ok && !lacks) throw new Error(`${res.status} ${path}`);
+    const body = lacks ? "null" : await res.text();
     JSON.parse(body);
     writeFileSync(at, body);
     requests++;
@@ -106,14 +153,16 @@ async function raw<T>(dir: string, file: string, path: string): Promise<T> {
 
 const org = (uri: string) => `/overheidsorganisaties/${encodeURIComponent(uri)}`;
 
-async function fetchVersion(dir: string, e: ChangeEvent, rawEvent: RawEvent): Promise<RawVersion> {
+/** null for a version the register names in an event but does not have (seen on ws0155). */
+async function fetchVersion(dir: string, e: ChangeEvent, rawEvent: RawEvent): Promise<RawVersion | null> {
   const hv = (rawEvent.invalidated ?? []).find((u) => codeOf(u) === e.versie) as string;
   const of = (rawEvent.used ?? [])[0] as string;
-  return raw<RawVersion>(dir, `${codeOf(hv)}.json`, `${org(of)}/historische-versies/${encodeURIComponent(hv)}`);
+  return raw<RawVersion | null>(dir, `${codeOf(hv)}.json`, `${org(of)}/historische-versies/${encodeURIComponent(hv)}`, true);
 }
 
 async function main(dir: string): Promise<void> {
   mkdirSync(dir, { recursive: true });
+  before = JSON.parse(readFileSync(OUT, "utf8")) as Seed;
   const list = await raw<Listed[]>(dir, "list.json", "/overheidsorganisaties");
   const classified = await raw<{ uri: string }[]>(dir, "active.json", "/overheidsorganisaties/classificaties?actief=true");
   const active = new Set(classified.map((c) => c.uri));
@@ -128,12 +177,16 @@ async function main(dir: string): Promise<void> {
     const rawEvent = await raw<RawEvent>(dir, `${codeOf(uri)}.json`, `/wijzigingsgebeurtenissen/${encodeURIComponent(uri)}`);
     events.push(rawEvent);
     const e = compactEvent(rawEvent);
-    if (e?.versie !== undefined) versions.push(await fetchVersion(dir, e, rawEvent));
+    const version = e?.versie === undefined ? null : await fetchVersion(dir, e, rawEvent);
+    if (version !== null) versions.push(version);
   }
   const details: Detail[] = [];
   const today = new Date().toISOString().slice(0, 10);
   const ended = endedByEvents(events.map(compactEvent).filter((e) => e !== undefined), today);
-  for (const uri of detailsNeeded(list, active, ended)) details.push(await raw<Detail>(dir, `${codeOf(uri)}.json`, org(uri)));
+  for (const uri of detailsNeeded(list, active, ended)) {
+    details.push(await raw<Detail>(dir, `${codeOf(uri)}.json`, org(uri)));
+    if (requests % 100 === 0) console.error(`${details.length} records, ${requests} requests`);
+  }
   const seed = buildSeed({ today, list, active, events, versions, details });
   const clash = [...endedByEvents(seed.events, today).keys()].filter((c) => classified.some((o) => codeOf(o.uri) === c));
   console.error(`ended by an event, yet classified: ${clash.join(", ") || "none"}`);

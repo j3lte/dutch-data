@@ -5,6 +5,7 @@
  * organisation's state before the change, not an organisation that ended.
  */
 import { codeOf } from "./model.ts";
+import { clean } from "./personal.ts";
 
 export interface ChangeEvent {
   /** "gemeente/wzg_00065222": the last two segments of its URI. */
@@ -42,22 +43,25 @@ function codes(uris: readonly string[] | undefined): string[] {
   return (uris ?? []).map(codeOf).sort();
 }
 
+/** "hv_13185323", also with the body's code before it: "ws0155_hv04193490". */
+const VERSION = /(^|_)hv_?\d+$/;
+
 export function compactEvent(raw: RawEvent): ChangeEvent | undefined {
   const { uri, type, tijdstipWijziging } = raw;
   if (uri === undefined || type === undefined) return undefined;
   const ended = codes(raw.invalidated);
-  const versie = ended.find((c) => c.startsWith("hv_"));
+  const versie = ended.find((c) => VERSION.test(c));
   return {
     id: eventId(uri),
     soort: codeOf(type),
     datum: tijdstipWijziging?.slice(0, 10) ?? "",
     ...(raw.tijdstipRegistratie === undefined ? {} : { geregistreerd: raw.tijdstipRegistratie.slice(0, 10) }),
-    opgeheven: ended.filter((c) => !c.startsWith("hv_")),
+    opgeheven: ended.filter((c) => !VERSION.test(c)),
     nieuw: codes(raw.generated),
     blijft: codes(raw.used),
     ...(versie === undefined ? {} : { versie }),
     ...(raw.heeftJuridischeGrondslag === undefined ? {} : { grondslag: raw.heeftJuridischeGrondslag }),
-    ...(raw.editorialNote === undefined ? {} : { opmerking: raw.editorialNote }),
+    ...(raw.editorialNote === undefined ? {} : { opmerking: clean(raw.editorialNote) }),
   };
 }
 

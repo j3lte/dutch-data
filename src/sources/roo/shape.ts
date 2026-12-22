@@ -4,6 +4,7 @@
  * a new field upstream must not come through by itself.
  */
 import { codeOf, typeFromUri, type OrgType } from "./model.ts";
+import { clean, isDeskMailbox, isMobile, type Owner } from "./personal.ts";
 
 export interface Detail {
   code: string;
@@ -14,6 +15,10 @@ export interface Detail {
   einddatum?: string;
   /** Code of the provincie (gemeenten only). */
   provincie?: string;
+  /** Code of the responsible ministry (zbo's and other bodies that have one). */
+  ministerie?: string;
+  /** "ja" or "nee": whether the Kaderwet zelfstandige bestuursorganen applies. */
+  kaderwetZbo?: string;
 }
 
 interface RawDetail {
@@ -24,6 +29,8 @@ interface RawDetail {
   begindatum?: string;
   einddatum?: string;
   ligtInProvincie?: string;
+  verantwoordelijkMinisterie?: string;
+  kaderwetVanToepassing?: string;
 }
 
 export function detail(r: RawDetail): Detail {
@@ -35,19 +42,12 @@ export function detail(r: RawDetail): Detail {
     ...(r.begindatum === undefined ? {} : { begindatum: r.begindatum }),
     ...(r.einddatum === undefined ? {} : { einddatum: r.einddatum }),
     ...(r.ligtInProvincie === undefined ? {} : { provincie: codeOf(r.ligtInProvincie) }),
+    ...(r.verantwoordelijkMinisterie === undefined ? {} : { ministerie: codeOf(r.verantwoordelijkMinisterie) }),
+    ...(r.kaderwetVanToepassing === undefined ? {} : { kaderwetZbo: r.kaderwetVanToepassing }),
   };
 }
 
 const GENERAL = /^algemeen$/i;
-/** A local part with a separator and no word for a desk reads as a person: "j.jansen", "piet_de_vries". */
-const DESK = /info|gemeente|provincie|waterschap|post|contact|secretariaat|griffie|communicatie|loket|klant|service|algemeen|mail|bestuur|receptie|woo|publiek/i;
-const MOBILE = /^(?:\+31|0031|0)\s?-?\s?6[\s-]?\d/;
-
-export function isPersonalEmail(email: string): boolean {
-  const local = email.split("@")[0] ?? "";
-  return /[._]/.test(local) && !DESK.test(local);
-}
-
 interface RawContact {
   contactformulieren?: { url?: string }[];
   emailadressen?: { email?: string; label?: string }[];
@@ -60,20 +60,25 @@ export interface Contact {
   email?: string;
   website?: string;
   contactformulier?: string;
+  /** An address labelled "algemeen" was left out: it may be a person's. */
+  achtergehouden?: true;
 }
 
 /** Only what is labelled "algemeen": other labels can be a person or a desk for one. */
-export function contact(r: RawContact): Contact {
-  const telefoon = r.telefoonnummers?.find((t) => GENERAL.test(t.label ?? "") && !MOBILE.test(t.nummer ?? ""))?.nummer;
-  const email = r.emailadressen?.find((e) => GENERAL.test(e.label ?? "") && e.email !== undefined && !isPersonalEmail(e.email))?.email;
+export function contact(r: RawContact, owner: Owner): Contact {
+  const telefoon = r.telefoonnummers?.find((t) => GENERAL.test(t.label ?? "") && !isMobile(t.nummer ?? ""))?.nummer;
   const sites = r.internetadressen ?? [];
   const website = (sites.find((s) => GENERAL.test(s.label ?? "")) ?? sites[0])?.url;
+  const urls = sites.map((s) => s.url ?? "");
+  const general = (r.emailadressen ?? []).flatMap((e) => (GENERAL.test(e.label ?? "") && e.email !== undefined ? [e.email] : []));
+  const email = general.find((e) => isDeskMailbox(e, owner, urls));
   const form = r.contactformulieren?.[0]?.url;
   return {
     ...(telefoon === undefined ? {} : { telefoon }),
     ...(email === undefined ? {} : { email }),
     ...(website === undefined ? {} : { website }),
     ...(form === undefined ? {} : { contactformulier: form }),
+    ...(general.some((e) => !isDeskMailbox(e, owner, urls)) ? { achtergehouden: true as const } : {}),
   };
 }
 
@@ -108,19 +113,20 @@ export interface Addresses {
 }
 
 export function addresses(rows: RawAddress[]): Addresses {
-  const of = (type: string) => rows.find((a) => a.adresType === type);
+  const of = (type: string) => {
+    const found = rows.find((a) => a.adresType === type);
+    return found === undefined ? "" : addressLine(found);
+  };
   const visit = of("Bezoekadres");
   const post = of("Postadres");
-  return { ...(visit === undefined ? {} : { bezoekadres: addressLine(visit) }), ...(post === undefined ? {} : { postadres: addressLine(post) }) };
+  return { ...(visit === "" ? {} : { bezoekadres: visit }), ...(post === "" ? {} : { postadres: post }) };
 }
 
-const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
-const MOBILE_IN_TEXT = /(?:\+31|0031|\b0)[\s-]?6(?:[\s-]?\d){8}/g;
 const DESCRIPTION_MAX = 600;
 
 export function description(r: { beschrijving?: string }): string {
-  const clean = (r.beschrijving ?? "").replace(EMAIL, "[e-mail]").replace(MOBILE_IN_TEXT, "[telefoon]").replace(/\s+/g, " ").trim();
-  return clean.length > DESCRIPTION_MAX ? `${clean.slice(0, DESCRIPTION_MAX).trimEnd()}… (ingekort, zie de pagina)` : clean;
+  const text = clean(r.beschrijving ?? "");
+  return text.length > DESCRIPTION_MAX ? `${text.slice(0, DESCRIPTION_MAX).trimEnd()}… (ingekort, zie de pagina)` : text;
 }
 
 export interface Identifiers {
@@ -174,10 +180,25 @@ export function arrangements(rows: { label?: string; bijbehorendRegionaalSamenwe
   });
 }
 
-export function classifications(rows: { type?: string; startDatum?: string }[]): { type: string; sinds: string | null }[] {
-  return rows.map((r) => ({ type: r.type ?? "", sinds: r.startDatum ?? null }));
+/** The last day of a registration that has one. */
+const until = (eindDatum: string | undefined) => (eindDatum === undefined ? {} : { tot: eindDatum });
+
+export interface Classification {
+  type: string;
+  sinds: string | null;
+  tot?: string;
 }
 
-export function domains(rows: { domein?: string; gebruiksdoel?: string }[]): { domein: string; gebruik: string | null }[] {
-  return rows.map((r) => ({ domein: r.domein ?? "", gebruik: r.gebruiksdoel ?? null }));
+export function classifications(rows: { type?: string; startDatum?: string; eindDatum?: string }[]): Classification[] {
+  return rows.map((r) => ({ type: r.type ?? "", sinds: r.startDatum ?? null, ...until(r.eindDatum) }));
+}
+
+export interface Domain {
+  domein: string;
+  gebruik: string | null;
+  tot?: string;
+}
+
+export function domains(rows: { domein?: string; gebruiksdoel?: string; eindDatum?: string }[]): Domain[] {
+  return rows.map((r) => ({ domein: r.domein ?? "", gebruik: r.gebruiksdoel ?? null, ...until(r.eindDatum) }));
 }

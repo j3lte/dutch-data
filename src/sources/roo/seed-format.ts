@@ -12,7 +12,7 @@ import type { OrgType } from "./model.ts";
 
 export interface Seed {
   /** Code, type and name of every body: a lookup by name needs no list request. */
-  namen: [code: string, type: OrgType, naam: string][];
+  namen: [code: string, type: OrgType, naam: string, afkorting?: string][];
   gecontroleerd: string;
   events: ChangeEvent[];
   /** By hv_ id. */

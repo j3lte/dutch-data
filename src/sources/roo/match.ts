@@ -11,6 +11,8 @@ export interface Org {
   type: OrgType;
   /** As the register writes it: "gemeente Bergen (NH)". */
   naam: string;
+  /** The register's own abbreviation. */
+  afk?: string;
 }
 
 export interface Query {
@@ -87,6 +89,8 @@ export interface Found {
   near: Org[];
   /** The name matched only in part, or was an earlier name. */
   hoe?: "deel" | "oude naam";
+  /** What was typed is one body's name and another's abbreviation. */
+  beide?: true;
 }
 
 interface Typed {
@@ -112,6 +116,9 @@ const short: Tier = (all, t) => {
   const long = expandAbbreviation([...t.variants][0] as string, SHORT);
   return long === undefined ? [] : all.filter((n) => n.full === long || n.core === long);
 };
+
+/** The register's own abbreviation of a body. */
+const registered: Tier = (all, t) => all.filter((n) => n.org.afk !== undefined && (t.variants.has(words(n.org.afk)) || (n.org.type === t.kind && words(n.org.afk) === t.rest)));
 
 const partial: Tier = (all, t) => {
   const need = t.rest.split(" ").filter((w) => w !== "");
@@ -147,14 +154,30 @@ function split(hits: Org[], former: ReadonlySet<string>, hoe?: Found["hoe"]): Fo
   return { hits: picked, ook: current.length > 0 ? hits.filter((o) => former.has(o.code)) : [], near: [], ...(hoe === undefined ? {} : { hoe }) };
 }
 
+const unique = (orgs: readonly Org[]) => [...new Set(orgs)];
+
+/**
+ * A name and an abbreviation can be the same letters ("Duo+" and DUO), so both are asked. When all of them are former,
+ * a living body that had the name is put before them.
+ */
+function whole(all: readonly Named[], orgs: readonly Org[], was: Readonly<Record<string, Version>>, former: ReadonlySet<string>, t: Typed): Found | undefined {
+  const tier = [exact, loose].map((f) => f(all, t)).find((hits) => hits.length > 0) ?? [];
+  const byName = tier.map((n) => n.org);
+  const byShort = unique([...short(all, t), ...registered(all, t)].map((n) => n.org));
+  const hits = unique([...byName, ...byShort]);
+  if (hits.length === 0) return undefined;
+  const living = hits.some((o) => !former.has(o.code)) ? [] : byOldName(orgs, was, t).filter((o) => !former.has(o.code));
+  if (living.length > 0) return { hits: [...living, ...hits], ook: [], near: [], hoe: "oude naam" };
+  const both = byName.length > 0 && byShort.some((o) => !byName.includes(o));
+  return { ...split(hits, former), ...(both ? { beide: true as const } : {}) };
+}
+
 export function findOrgs(q: string, orgs: readonly Org[], was: Readonly<Record<string, Version>>, former: ReadonlySet<string>): Found {
   const t = typed(q);
   if (fold(q) === "") return { hits: [], ook: [], near: [] };
   const all = orgs.map((o) => named(o, o.naam));
-  for (const tier of [exact, loose, short]) {
-    const hits = tier(all, t).map((n) => n.org);
-    if (hits.length > 0) return split(hits, former);
-  }
+  const found = whole(all, orgs, was, former, t);
+  if (found !== undefined) return found;
   const old = byOldName(orgs, was, t);
   if (old.length > 0) return split(old, former, "oude naam");
   const part = partial(all, t).map((n) => n.org);

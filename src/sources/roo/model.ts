@@ -9,8 +9,13 @@ const SEGMENT: Readonly<Record<string, string>> = { gm: "gemeente", pv: "provinc
 
 export const CODE = /^(gm|pv|ws|mnre|oorg|so|zb|col)\d+$/;
 
+/** The path segment of a code, which also starts the ids of its change events: "gm0153" → "gemeente". */
+export function segmentOf(code: string): string {
+  return SEGMENT[code.replace(/\d+$/, "")] ?? "";
+}
+
 export function uriOf(code: string): string {
-  return `${ID_BASE}${SEGMENT[code.replace(/\d+$/, "")]}/${code}`;
+  return `${ID_BASE}${segmentOf(code)}/${code}`;
 }
 
 /** The last segment of a URI: "…/gemeente/gm0153" → "gm0153". */

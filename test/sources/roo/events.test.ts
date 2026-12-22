@@ -77,4 +77,15 @@ describe("change events", () => {
     expect(ended.get("gm0501")).toBe("2022-12-31");
     expect(ended.has("gm1696")).toBe(false);
   });
+
+  test("a state change whose version id has the code before it (seen on ws0155)", () => {
+    const e = compactEvent({ ...rename, used: [`${ID}waterschap/ws0155`], invalidated: [`${ID}waterschap/ws0155_hv04193490`] });
+    expect(e?.versie).toBe("ws0155_hv04193490");
+    expect(e?.opgeheven).toEqual([]);
+  });
+
+  test("an editorial note is cleaned like a description: no e-mail address or mobile number", () => {
+    const e = compactEvent({ ...merger, editorialNote: "Vraag het iemand@example.org of bel (06) 12 34 56 78." });
+    expect(e?.opmerking).toBe("Vraag het [e-mail] of bel [telefoon].");
+  });
 });

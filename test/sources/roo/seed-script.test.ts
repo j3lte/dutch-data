@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import seedJson from "../../../src/sources/roo/changes-seed.json" with { type: "json" };
-import { buildSeed, detailsNeeded } from "../../../scripts/roo-changes.ts";
+import { buildSeed, detailsNeeded, isChangeable, reusable } from "../../../scripts/roo-changes.ts";
 
 const ID = "https://identifier.overheid.nl/tooi/id/";
 const DEF = "https://identifier.overheid.nl/tooi/def/ont/";
@@ -19,8 +19,44 @@ const list = [
 const active = new Set([`${ID}gemeente/gm0002`, `${ID}zbo/zb000003`]);
 
 describe("the seed of the change events", () => {
-  test("details are only asked for bodies without a classification that are not geographic", () => {
-    expect(detailsNeeded(list, active, new Map([["gm0001", "2018-12-31"]]))).toEqual([`${ID}zbo/zb000001`, `${ID}zbo/zb000002`]);
+  test("every body's own record is asked (its afkorting), but not a geographic one an event ended", () => {
+    const asked = detailsNeeded(list, active, new Map([["gm0001", "2018-12-31"]]));
+    expect(asked).toEqual(list.map((o) => o.uri).filter((u) => !u.endsWith("gm0001")));
+  });
+
+  test("the register's afkorting of a body that exists goes with its name, that of a former one does not", () => {
+    const seed = buildSeed({
+      today: "2026-12-22",
+      list,
+      active,
+      events: [],
+      versions: [],
+      details: [
+        { uri: `${ID}zbo/zb000003`, afkorting: "MC" },
+        { uri: `${ID}zbo/zb000001`, afkorting: "GS", einddatum: "2020-05-01" },
+      ],
+    });
+    expect(seed.namen).toContainEqual(["zb000003", "zbo", "Met classificatie", "MC"]);
+    expect(seed.namen).toContainEqual(["zb000001", "zbo", "Gestopt"]);
+  });
+
+  test("a refresh asks again what can have changed, and nothing else", () => {
+    const before = { gecontroleerd: "2026-12-22", former: { zb000001: "2020-05-01" }, events: [{ id: "so/wzg_1", datum: "2027-01-01" }, { id: "so/wzg_2", datum: "2019-01-01" }, { id: "so/wzg_3", datum: "" }] };
+    expect(isChangeable("zb000002", before)).toBe(true);
+    expect(isChangeable("zb000001", before)).toBe(false);
+    expect(isChangeable("wzg_1", before)).toBe(true);
+    expect(isChangeable("wzg_3", before)).toBe(true);
+    expect(isChangeable("wzg_2", before)).toBe(false);
+    expect(isChangeable("hv_1", before)).toBe(false);
+    expect(isChangeable("list", before)).toBe(true);
+    expect(isChangeable("events", before)).toBe(true);
+  });
+
+  test("a kept answer that can change is used again within one run, not at a later refresh", () => {
+    const day = 86_400_000;
+    expect(reusable(true, 2 * day)).toBe(true);
+    expect(reusable(true, 8 * day)).toBe(false);
+    expect(reusable(false, 800 * day)).toBe(true);
   });
 
   test("a former geographic body that no event ended is asked for its end date", () => {
@@ -56,5 +92,22 @@ describe("the seed of the change events", () => {
     expect(seed.current).toEqual(["zb000002"]);
     expect(seed.was).toEqual({ hv_9: { code: "gm0002", naam: "gemeente Vroeger", tot: "2018-12-31" } });
     expect(seed.events.map((e) => e.id)).toEqual(["gemeente/wzg_1"]);
+  });
+
+  test("an end date still ahead is kept too, unless an announced event is about the body: that can still move", () => {
+    const seed = buildSeed({
+      today: "2026-12-22",
+      list,
+      active,
+      events: [{ uri: `${ID}zbo/wzg_2`, type: `${DEF}Opheffing`, tijdstipWijziging: "2027-01-01T00:00:00+01:00", invalidated: [`${ID}zbo/zb000002`] }],
+      versions: [],
+      details: [
+        { uri: `${ID}zbo/zb000003`, einddatum: "2028-04-30", afkorting: "MC" },
+        { uri: `${ID}zbo/zb000002`, einddatum: "2026-12-31" },
+      ],
+    });
+    expect(seed.former).toEqual({ gm0001: "", zb000003: "2028-04-30" });
+    expect(seed.namen).toContainEqual(["zb000003", "zbo", "Met classificatie", "MC"]);
+    expect(seed.current).toContain("zb000002");
   });
 });

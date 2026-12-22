@@ -1,5 +1,6 @@
 /**
- * A cut of the Register van Overheidsorganisaties in the shape of its answers (2026-12-22). The people, their phone
+ * A cut of the Register van Overheidsorganisaties in the shape of its answers (2026-12-22), with the register's own
+ * codes and names (but so9999, which stands for a body registered after the seed). The people, their phone
  * numbers and e-mail addresses are invented: they must never come out of a tool or land in a cache file.
  */
 const ID = "https://identifier.overheid.nl/tooi/id/";
@@ -34,24 +35,34 @@ export const LIST = [
   org("ministerie/mnre1034", "Ministerie", "ministerie van Binnenlandse Zaken en Koninkrijksrelaties"),
   org("ministerie/mnre1058", "Ministerie", "ministerie van Justitie en Veiligheid"),
   org("ministerie/mnre1182", "Ministerie", "ministerie van Klimaat en Groene Groei"),
+  org("ministerie/mnre1040", "Ministerie", "ministerie van Economische Zaken"),
+  org("ministerie/mnre1045", "Ministerie", "ministerie van Economische Zaken en Klimaat"),
+  org("ministerie/mnre1150", "Ministerie", "ministerie van Landbouw, Natuur en Voedselkwaliteit"),
+  org("ministerie/mnre1153", "Ministerie", "ministerie van Landbouw, Visserij, Voedselzekerheid en Natuur"),
+  org("so/so0868", "Samenwerkingsorganisatie", "Duo+"),
+  org("oorg/oorg10148", "Overheidsorganisatie", "Dienst Uitvoering Onderwijs"),
+  org("oorg/oorg10102", "Overheidsorganisatie", "Nederlandse Voedsel- en Warenautoriteit"),
   org("oorg/oorg10123", "Overheidsorganisatie", "Rijksinstituut voor Volksgezondheid en Milieu"),
-  org("oorg/oorg10104", "Overheidsorganisatie", "Directoraat-generaal Belastingdienst"),
-  org("oorg/oorg10003", "Overheidsorganisatie", "Commissie Zonder Classificatie"),
-  org("zbo/zb000068", "Zbo", "Uitvoeringsinstituut Werknemersverzekeringen"),
+  org("oorg/oorg12368", "Overheidsorganisatie", "Directoraat-generaal Belastingdienst"),
+  org("oorg/oorg10003", "Overheidsorganisatie", "Rijksdienst voor het Cultureel Erfgoed"),
+  org("zbo/zb000117", "Zbo", "Uitvoeringsinstituut Werknemersverzekeringen"),
   org("so/so0697", "Samenwerkingsorganisatie", "Omgevingsdienst regio Utrecht"),
   // in no seed: a body registered after it was made
   org("so/so9999", "Samenwerkingsorganisatie", "Regeling Nieuwe Utrechtse Werken"),
 ];
 
 /** Bodies with an active classification: `classificaties?actief=true`. */
-const ACTIVE_CODES = ["gm0153", "gm0344", "gm0307", "gm0363", "gm0362", "gm0373", "gm0893", "gm0518", "gm0402", "gm1696", "gm1842", "gm1992", "pv23", "pv26", "pv27", "ws0372", "mnre1034", "mnre1058", "oorg10123", "oorg10104", "zb000068"];
+const ACTIVE_CODES = ["gm0153", "gm0344", "gm0307", "gm0363", "gm0362", "gm0373", "gm0893", "gm0518", "gm0402", "gm1696", "gm1842", "gm1992", "pv23", "pv26", "pv27", "ws0372", "mnre1034", "mnre1045", "mnre1058", "mnre1153", "so0868", "oorg10148", "oorg10102", "oorg10123", "oorg12368", "zb000117"];
 
-const WNT = new Set(["gm0153", "zb000068"]);
+const WNT = new Set(["gm0153", "zb000117"]);
 
 export const ACTIVE = LIST.filter((o) => ACTIVE_CODES.some((c) => o.uri.endsWith(`/${c}`))).map((o) => ({
   ...o,
   classificaties: [{ type: "Woo", startDatum: "2022-05-01" }, ...(WNT.has(o.uri.split("/").at(-1) ?? "") ? [{ type: "WNT-instelling" }] : [])],
 }));
+
+/** The register's own abbreviations of these bodies, as the seed keeps them. */
+export const AFKORTINGEN: Readonly<Record<string, string>> = { zb000117: "UWV", oorg10148: "DUO", oorg10102: "NVWA", mnre1034: "BZK" };
 
 /** Detail answers where they differ from the list entry. */
 export const DETAILS: Record<string, Record<string, unknown>> = {

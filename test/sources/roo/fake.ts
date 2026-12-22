@@ -1,15 +1,14 @@
 /** Offline routes for the roo tool tests, and a clock fixed on the day the fixtures were cut. */
 import { Clock, Effect, Fiber } from "effect";
 import { TestClock } from "effect/testing";
-import seedJson from "../../../src/sources/roo/changes-seed.json" with { type: "json" };
+import { TEST_SEED } from "../../fixtures/roo/seed.ts";
 import { codeOf, uriOf } from "../../../src/sources/roo/model.ts";
-import type { Seed } from "../../../src/sources/roo/seed-format.ts";
 import { fakeCbs } from "../../fixtures/cbs/fake.ts";
 import { ALL_TABLES } from "../../fixtures/cbs/tables.ts";
 import * as R from "../../fixtures/roo/register.ts";
 import { json, type Route } from "../../support/effect.ts";
 
-export const SEED = seedJson as unknown as Seed;
+export const SEED = TEST_SEED;
 export const NOW = Date.parse("2026-12-22T12:00:00Z");
 
 const ID = "https://identifier.overheid.nl/tooi/id/";
@@ -104,9 +103,9 @@ function register(url: URL): Response {
 export const route: Route = (url) => (url.hostname === "api-organisaties.overheid.nl" ? register(url) : cbs(url));
 
 /** Run on a TestClock that starts at NOW, moved on until the effect is done (throttle waits, backoff). */
-export function onDay<A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> {
+export function onDay<A, E, R>(effect: Effect.Effect<A, E, R>, now = NOW): Effect.Effect<A, E, R> {
   return Effect.gen(function* () {
-    if ((yield* Clock.currentTimeMillis) < NOW) yield* TestClock.setTime(NOW);
+    if ((yield* Clock.currentTimeMillis) < now) yield* TestClock.setTime(now);
     const fiber = yield* Effect.forkChild(effect);
     for (let i = 0; i < 5_000; i++) {
       yield* Effect.promise(() => new Promise<void>((r) => setTimeout(r, 0)));
