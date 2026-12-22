@@ -153,6 +153,13 @@ function hasPlace(s: Situation): boolean {
   return s.alertc.primair !== null || s.lat !== null;
 }
 
+/** Slow or stationary traffic must stay visible when the situation is not a file. */
+function keepAbnormal(s: Situation, type: string, seen: Set<string>): void {
+  if (type !== "AbnormalTraffic" || seen.has(type)) return;
+  seen.add(type);
+  s.details.push(type);
+}
+
 function addRecord(s: Situation, open: string, rec: string, seen: Set<string>, soorten: Set<Soort>): void {
   const type = (attr(open, "xsi:type") ?? "").replace(/^sit:/, "");
   const cause = firstText(rec, "sit:causeType") ?? null;
@@ -161,11 +168,7 @@ function addRecord(s: Situation, open: string, rec: string, seen: Set<string>, s
   s.types.push(type);
   const before = s.details.length;
   details(rec, s.details, seen);
-  // slow or stationary traffic must stay visible when the situation is not a file
-  if (type === "AbnormalTraffic" && s.details.length === before && !seen.has(type)) {
-    seen.add(type);
-    s.details.push(type);
-  }
+  if (s.details.length === before) keepAbnormal(s, type, seen);
   s.start ??= firstText(rec, "com:overallStartTime") ?? null;
   s.eind ??= firstText(rec, "com:overallEndTime") ?? null;
   s.zeker ||= firstText(rec, "sit:probabilityOfOccurrence") === "certain";
