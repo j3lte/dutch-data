@@ -81,7 +81,10 @@ Connect the server:
 - **Eilandsraad and Kiescollege have no national result**: each openbaar lichaam is its own election. Without a body
   `kiesraad_results` shows the one the databank puts first, by name; `kiesraad_trend` needs `openbaarLichaam`.
 - Postal votes (Briefstemmen, NBSB) are no gemeente: left out of rankings and named in a note.
-- Per gemeente the export has no turnout, blank or invalid counts, and no seats except for gemeenteraad.
+- **Seats belong to the body elected**: the country (Tweede Kamer, Eerste Kamer, European Parliament), a provincie
+  (PS), waterschap (WS), gemeente (GR) or openbaar lichaam (eilandsraad, kiescollege). `zetels` is null for any other
+  area. National `zetels` of GR, PS and WS add all councils up.
+- Per gemeente the export has no turnout, blank or invalid counts.
 - **Polling-station figures are research data, not the official result.** A station code is not unique: cite it with
   the name. Some files leave gemeenten out (TK2017 lacks 109, among them Amsterdam, Rotterdam and Den Haag); the
   error says so, and `kiesraad_results` has the total.
@@ -115,4 +118,6 @@ verification off.
 | Station files (ZIP per election) | `https://data.overheid.nl/data/api/3/action/package_search?fq=authority:*Kiesraad&rows=200` |
 
 - An unknown election or region answers HTTP 500 with an empty body.
+- A region page repeats the seats of the whole body: `AantalZetels` of a gemeente in a Tweede Kamer election is the
+  national figure, not the gemeente's.
 - The routes `detailJson` and `KandidaatJson` are what the site's own page calls: undocumented.

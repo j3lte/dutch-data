@@ -37,7 +37,7 @@ export const resultsTool = defineTool({
   name: "kiesraad_results",
   title: "Election result",
   description:
-    "Official result of one election for Nederland or one provincie, gemeente, waterschap or openbaar lichaam: turnout, votes, % and seats per list; referendum answers. Also candidates and their voorkeurstemmen (kandidaten). Seats in the Tweede Kamer today: tk_parties.",
+    "Official result of one election for Nederland or one provincie, gemeente, waterschap or openbaar lichaam: turnout, votes, % and seats per list (seats only for the body elected: null for a part of it); referendum answers. Also candidates and their voorkeurstemmen (kandidaten). Seats in the Tweede Kamer today: tk_parties.",
   parameters: Schema.Struct({
     verkiezing: optStr(VERKIEZING),
     gemeente: optStr(GEMEENTE),
