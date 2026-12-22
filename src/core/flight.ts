@@ -2,7 +2,8 @@
  * What a shared load (`Cache`, `Memo`) does about deadlines: it serves several calls at once, so it runs under the
  * latest deadline of the calls still waiting for it, never only that of the call that started it.
  */
-import { Cause, Effect, Exit } from "effect";
+import { Cause, Effect, Exit, Ref } from "effect";
+import type { StaleNote } from "./cache/stale.ts";
 import type { MovingDeadline } from "./deadline.ts";
 import { UpstreamError } from "./errors.ts";
 
@@ -37,12 +38,14 @@ function cutByDeadline(cause: Cause.Cause<unknown>): boolean {
 /**
  * The flight's work. An attempt takes its time budget when it starts, so a caller joining later with more time
  * cannot stretch it: when the deadline cut the work and a caller with more time joined meanwhile, it runs again for
- * that caller. Each rerun needs a later deadline than the last, so it ends.
+ * that caller. Each rerun needs a later deadline than the last, so it ends. `notes` are the flight's stale notes:
+ * those of the cut attempt do not describe what the next one answers, so they go.
  */
-export const runFlight = Effect.fn("core.runFlight")(function* <A, E, R>(run: Effect.Effect<A, E, R>, waiting: Waiting): Effect.fn.Return<A, E, R> {
+export const runFlight = Effect.fn("core.runFlight")(function* <A, E, R>(run: Effect.Effect<A, E, R>, waiting: Waiting, notes: Ref.Ref<StaleNote[]>): Effect.fn.Return<A, E, R> {
   for (;;) {
     const before = flightDeadline(waiting);
     const exit = yield* Effect.exit(run);
     if (Exit.isSuccess(exit) || !cutByDeadline(exit.cause) || !extended(before, flightDeadline(waiting))) return yield* exit;
+    yield* Ref.set(notes, []);
   }
 });

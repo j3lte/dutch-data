@@ -253,6 +253,32 @@ describe("Memo", () => {
     expect(out).toEqual([[true, 1], [false, 1], [false, 1], [false, 1], [true, 1], [false, 1]]);
   });
 
+  test("the note of an attempt that was cut does not stick to the next attempt's fresh value", async () => {
+    let loads = 0;
+    const load = Effect.gen(function* () {
+      if (++loads > 1) return "fresh";
+      const notes = yield* Effect.serviceOption(StaleNotes);
+      if (notes._tag === "Some") yield* Ref.update(notes.value, (all) => [...all, NOTE]);
+      yield* Effect.sleep(5000);
+      return yield* new UpstreamError({ source: "cbs", status: 0, message: "cut", reason: "deadline" });
+    });
+    const out = await run(
+      Effect.gen(function* () {
+        const memo = yield* Memo;
+        const get = noted(memo.get("k", 60_000, load));
+        const first = yield* Effect.forkChild(Effect.exit(get.pipe(Effect.provideService(Deadline, 10_000))));
+        yield* Effect.yieldNow;
+        const second = yield* Effect.forkChild(get.pipe(Effect.provideService(Deadline, 60_000)));
+        yield* Effect.yieldNow;
+        yield* TestClock.adjust(5000);
+        yield* Fiber.join(first);
+        return { second: yield* Fiber.join(second), kept: yield* get };
+      }),
+    );
+    expect(out).toEqual({ second: ["fresh", []], kept: ["fresh", []] });
+    expect(loads).toBe(2);
+  });
+
   test("a waiter with more time than the first one is not cut by the first one's deadline", async () => {
     let loads = 0;
     // like an upstream attempt: it gets the time budget in force when it starts

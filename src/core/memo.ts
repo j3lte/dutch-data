@@ -93,7 +93,7 @@ const join = Effect.fn("core.memo.join")(function* <A, E, R>(st: State, key: str
   });
   // registered below before it can run: forkDetach only schedules the fiber
   const fiber = yield* Effect.forkDetach(
-    runFlight(load, waiting).pipe(
+    runFlight(load, waiting, notes).pipe(
       Effect.tap(keep),
       Effect.provideService(Deadline, movingDeadline(waiting)),
       Effect.provideService(StaleNotes, notes),

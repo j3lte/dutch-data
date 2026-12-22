@@ -186,7 +186,7 @@ const join = Effect.fn("core.cache.join")(function* <E, R>(flights: Flights, id:
   // waiting callers' latest) and its stale notes (the flight's own, copied to every caller). It does not start
   // before it is registered below.
   const fiber = yield* Effect.forkDetach(
-    runFlight(run, waiting).pipe(Effect.provideService(Deadline, movingDeadline(waiting)), Effect.provideService(StaleNotes, notes), Effect.ensuring(forget)),
+    runFlight(run, waiting, notes).pipe(Effect.provideService(Deadline, movingDeadline(waiting)), Effect.provideService(StaleNotes, notes), Effect.ensuring(forget)),
   );
   const flight: Flight = { token, fiber, waiting, notes };
   flights.set(id, flight);
