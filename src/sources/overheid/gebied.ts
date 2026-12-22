@@ -97,6 +97,8 @@ export function areaCountNotes(area: Area, noGeometry: number, partial: boolean)
   const notes: string[] = [];
   if (noGeometry) notes.push(`${noGeometry} rijen zonder coördinaten niet meegeteld`);
   if (partial)
-    notes.push(`niet de hele rechthoek rond ${area.naam} doorzocht: totaalMinimaal is een ondergrens; verfijn met filter of neem een kleiner gebied`);
+    notes.push(
+      `niet de hele rechthoek rond ${area.naam} doorzocht (hooguit de eerste ${MAX_SCAN} features): totaalMinimaal is een ondergrens; verfijn met filter of neem een kleiner gebied`,
+    );
   return notes;
 }

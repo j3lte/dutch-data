@@ -188,6 +188,7 @@ describe("overheid_query gebied", () => {
     expect(r.totaal).toBeUndefined();
     expect(r.totaalMinimaal).toBe(5000);
     expect((r.let as string[]).join(" ")).toContain("ondergrens");
+    expect((r.let as string[]).join(" ")).toContain("de eerste 10000 features");
   });
 
   test.each([
