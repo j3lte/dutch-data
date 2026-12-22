@@ -355,8 +355,8 @@ interface QuestionFilter {
 }
 
 /**
- * One lambda for the indiener's person and fractie, so member and party must match the same indiener: with a lambda each, their `Verwijderd` clauses push a query with
- * every filter over the server's 100-node $filter limit.
+ * One lambda for the indiener's person and fractie, so member and party must match the same indiener: with a lambda
+ * each, their `Verwijderd` clauses push a query with every filter over the server's 100-node $filter limit.
  */
 function indienerClause(party: string | undefined, ids: readonly string[] | undefined): string | undefined {
   if (!party && !ids) return undefined;
