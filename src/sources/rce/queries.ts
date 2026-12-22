@@ -8,7 +8,7 @@
  * - province: `heeftProvincie` on the same relation covers 63 131 of 63 132, the gemeente names only 62 793.
  */
 import type { Provincie } from "../../lib/provinces.ts";
-import { literal, textFilter } from "./sparql.ts";
+import { literal, textFilter, wordStart } from "./sparql.ts";
 
 const PREFIXES = [
   "PREFIX ceo:<https://linkeddata.cultureelerfgoed.nl/def/ceo#>",
@@ -52,6 +52,8 @@ export interface Filters {
   functies?: readonly string[];
   words?: readonly string[];
   architect?: readonly string[];
+  /** The architect words must start a word of the name. */
+  architectWordStart?: boolean;
   jaarVan?: number;
   jaarTot?: number;
   aard?: Aard;
@@ -74,8 +76,10 @@ function textClause(word: string, i: number): string {
 }
 
 /** Actor and role come as a concept or as text: the text is read. */
-function architectClause(words: readonly string[]): string {
-  const all = words.map((w) => contains("?actor", w)).join(" && ");
+function architectClause(words: readonly string[], atWordStart = false): string {
+  // a source often follows the name after ";" ("…; Stad Leeuwarden"): its words are not the architect's
+  const name = `STRBEFORE(CONCAT(STR(?actor), ";"), ";")`;
+  const all = words.map((w) => (atWordStart ? wordStart(`LCASE(${name})`, w) : `CONTAINS(LCASE(${name}), ${literal(w)})`)).join(" && ");
   return `?s ceo:heeftGebeurtenis/ceo:heeftActorEnRol ?act . ?act ceo:heeftActor ?actor ; ceo:heeftRol ?rol . FILTER(isLiteral(?actor) && ${all} && isLiteral(?rol) && ${contains("?rol", "architect")})`;
 }
 
@@ -92,7 +96,7 @@ export function where(f: Filters): string {
   if (f.provincie) out.push(`?s ${REL}/ceo:heeftProvincie <${provinceIri(f.provincie)}> .`);
   if (f.functies) out.push(`${values("?fn", f.functies)} ?s ${FUNCTION} ?fn .`);
   if (f.aard) out.push(`?s ceo:heeftMonumentAard ${AARD[f.aard]} .`);
-  if (f.architect?.length) out.push(architectClause(f.architect));
+  if (f.architect?.length) out.push(architectClause(f.architect, f.architectWordStart));
   if (f.jaarVan !== undefined || f.jaarTot !== undefined) out.push(yearClause(f.jaarVan, f.jaarTot));
   out.push(...(f.words ?? []).map(textClause));
   if (f.zonderAdres) out.push(`FILTER NOT EXISTS { ?s ${BAG} ?bag }`);
@@ -269,12 +273,16 @@ export function searchQuery(f: Filters, limit: number): string {
 
 const MAX_IN_BOX = 20_000;
 
-/** One point per monument inside the box `[minLon, minLat, maxLon, maxLat]`; the caller measures the distance. */
+/**
+ * One point per monument inside the box `[minLon, minLat, maxLon, maxLat]`; the caller measures the distance. With an
+ * architect filter ?b holds the matched names, "|" between them: the caller counts them within the radius.
+ */
 export function boxQuery(f: Filters, [w, s, e, n]: readonly [number, number, number, number]): string {
   const corners = [[w, s], [e, s], [e, n], [w, n], [w, s]].map(([x = 0, y = 0]) => `${x.toFixed(6)} ${y.toFixed(6)}`);
   const box = `"POLYGON((${corners.join(",")}))"^^geo:wktLiteral`;
+  const matched = f.architect?.length ? ` (GROUP_CONCAT(DISTINCT STR(?actor); SEPARATOR="|") AS ?b)` : "";
   return (
-    `${PREFIXES} SELECT ?nr (SAMPLE(STR(?pt)) AS ?a) WHERE { ${where(f)} ?s ceo:rijksmonumentnummer ?nr ; ceo:heeftGeometrie/geo:asWKT ?pt . ` +
+    `${PREFIXES} SELECT ?nr (SAMPLE(STR(?pt)) AS ?a)${matched} WHERE { ${where(f)} ?s ceo:rijksmonumentnummer ?nr ; ceo:heeftGeometrie/geo:asWKT ?pt . ` +
     `FILTER(STRSTARTS(STR(?pt), "POINT")) FILTER(geof:sfWithin(?pt, ${box})) } GROUP BY ?nr LIMIT ${MAX_IN_BOX}`
   );
 }

@@ -1,7 +1,7 @@
 /**
  * rce_monument: one monument by number, or what stands at an address. An address is first resolved in the BAG (PDOK),
  * then looked up in the register by postcode, by street and place and by BAG object. A monument is claimed for the
- * address only when its register address covers it (shape.isSameAddress).
+ * address only when its register address covers it (shape.matchAddress).
  */
 import { Effect } from "effect";
 import { inputError } from "../../core/errors.ts";
@@ -10,7 +10,7 @@ import { ATTRIBUTION, complexPageUrl, PDOK_CALLER, select, type RceError, type R
 import { boxAround } from "../../lib/geo.ts";
 import { addressQuery, boxQuery, complexQuery, detailQuery, MAX_AT_ADDRESS, shortQuery, type AddressKeys } from "./queries.ts";
 import { addressesOf, addressLine, byMonument, detail, listRow, matchAddress, partsList, pointOf, statusOf, within, type AskedAddress, type DetailOptions, type Facts, type Point, type Status } from "./shape.ts";
-import { monumentNumber } from "./sparql.ts";
+import { complexNumber, monumentNumber } from "./sparql.ts";
 
 export interface MonumentInput extends DetailOptions {
   nummer?: string;
@@ -19,8 +19,6 @@ export interface MonumentInput extends DetailOptions {
 
 const UNREGISTERED = "No monument is registered under this address.";
 const BESIDE = "One is listed at the same number under another letter or toevoeging: see ookOpDitHuisnummer.";
-const CANDIDATES_NOTE =
-  "Some protected monuments have no address in the register: kandidaten are those within 75 m. Check their pages to see whether one is this building; if none is, it is most likely not a rijksmonument.";
 const UNLIKELY = "It is most likely not a rijksmonument.";
 const LOCAL = "Gemeentelijke and provinciale monuments are not in this register.";
 const NOT_PROTECTED: Partial<Record<Status, string>> = {
@@ -31,7 +29,7 @@ const NOT_PROTECTED: Partial<Record<Status, string>> = {
 
 /** Around the BAG point; the register's point of a building is often some tens of metres off. */
 const NEAR_M = 75;
-const MAX_CANDIDATES = 5;
+const MAX_CANDIDATES = 10;
 
 const MONUMENT = { narrow: "This is more than one answer holds: read it on its register page (monumentenregister.cultureelerfgoed.nl)." };
 
@@ -50,6 +48,8 @@ const byComplex = Effect.fn("rce.byComplex")(function* (nummer: string, o: Detai
 });
 
 const byNumber = Effect.fn("rce.byNumber")(function* (input: string, o: DetailOptions): Effect.fn.Return<unknown, RceError, RceServices> {
+  const complex = complexNumber(input);
+  if (complex) return yield* byComplex(complex, o);
   const nummer = monumentNumber(input);
   if (!nummer) return yield* inputError(`"${input}" is not a rijksmonumentnummer`, "Give digits only (518422), or use adres for an address.");
   const facts = byMonument(yield* select(detailQuery(nummer), MONUMENT)).get(nummer);
@@ -112,6 +112,8 @@ function split(found: ReadonlyMap<string, Facts>, asked: AskedAddress): Split {
 interface Verdict {
   rijksmonument: boolean | null;
   melding?: string;
+  /** Every monument of the address has the status 'geen rijksmonument'. */
+  gone?: boolean;
 }
 
 /** The answer for an address with monuments: false only when the register itself says they are not protected. */
@@ -124,7 +126,8 @@ function verdict(here: readonly (readonly [string, Facts])[], plain: ReadonlySet
     return { rijksmonument: true, melding: `Monument ${numbers} is registered at number ${huisnummer} without a letter or toevoeging: the register does not say whether this unit is part of it.` };
   }
   const first = statuses[0]?.status ?? "onbekend";
-  return { rijksmonument: first === "onbekend" ? null : false, melding: NOT_PROTECTED[first] as string };
+  const gone = statuses.every((s) => s.status === "geen rijksmonument");
+  return { rijksmonument: first === "onbekend" ? null : false, melding: NOT_PROTECTED[first] as string, ...(gone ? { gone } : {}) };
 }
 
 interface Candidate {
@@ -135,28 +138,50 @@ interface Candidate {
   pagina: string;
 }
 
+interface Nearby {
+  kandidaten?: Candidate[];
+  /** All within the radius, also those not listed. */
+  aantalKandidaten?: number;
+}
+
 /**
- * Protected monuments without a BAG address near the point: an address lookup cannot find them (Prinsengracht 263,
+ * Protected monuments without a BAG address near the address: an address lookup cannot find them (Prinsengracht 263,
  * the Anne Frank House, is one).
  */
-const candidatesAt = Effect.fn("rce.candidatesAt")(function* (point: Point): Effect.fn.Return<Candidate[], RceError, RceServices> {
+const candidatesAt = Effect.fn("rce.candidatesAt")(function* (point: Point | undefined): Effect.fn.Return<Nearby, RceError, RceServices> {
+  if (!point) return {};
   const rows = yield* select(boxQuery({ zonderAdres: true }, boxAround(point, NEAR_M)), MONUMENT);
-  const near = within(rows, point, NEAR_M).slice(0, MAX_CANDIDATES);
-  if (!near.length) return [];
+  const all = within(rows, point, NEAR_M);
+  if (!all.length) return {};
+  const near = all.slice(0, MAX_CANDIDATES);
   const facts = byMonument(yield* select(shortQuery(near.map(([n]) => n)), MONUMENT));
-  return near.map(([nummer, afstandM]) => {
+  const kandidaten = near.map(([nummer, afstandM]) => {
     const row = listRow(nummer, facts.get(nummer) ?? new Map());
     return { nummer, naam: row.naam, functie: row.functie, afstandM, pagina: row.pagina };
   });
+  return { kandidaten, aantalKandidaten: all.length };
 });
 
+function candidatesNote({ kandidaten, aantalKandidaten = 0 }: Nearby): string {
+  if (!kandidaten) return "";
+  const which = aantalKandidaten > kandidaten.length ? `the nearest ${kandidaten.length} of ${aantalKandidaten}` : "those";
+  return `Some protected monuments have no address in the register: kandidaten are ${which} within ${NEAR_M} m. Check their pages to see whether one is this building.`;
+}
+
 /** No monument covers the address: not a no, so the near ones without an address are shown. */
-const unmatched = Effect.fn("rce.unmatched")(function* (doc: AddressDoc, besides: boolean): Effect.fn.Return<Verdict & { kandidaten?: Candidate[] }, RceError, RceServices> {
+const unmatched = Effect.fn("rce.unmatched")(function* (doc: AddressDoc, besides: boolean): Effect.fn.Return<Verdict & Nearby, RceError, RceServices> {
   const point = pointOf(doc.centroide_ll);
-  const kandidaten = point ? yield* candidatesAt(point) : [];
-  const near = kandidaten.length ? CANDIDATES_NOTE : point && !besides ? UNLIKELY : "";
+  const nearby = yield* candidatesAt(point);
+  const near = nearby.kandidaten ? candidatesNote(nearby) : point && !besides ? UNLIKELY : "";
   const melding = [UNREGISTERED, besides ? BESIDE : "", near, LOCAL].filter(Boolean).join(" ");
-  return { rijksmonument: null, melding, ...(kandidaten.length ? { kandidaten } : {}) };
+  return { rijksmonument: null, melding, ...nearby };
+});
+
+/** The monuments of the address are not protected: one without an address next door still can be. */
+const withNearby = Effect.fn("rce.withNearby")(function* (doc: AddressDoc, { gone, ...answer }: Verdict): Effect.fn.Return<Verdict & Nearby, RceError, RceServices> {
+  if (!gone) return answer;
+  const nearby = yield* candidatesAt(pointOf(doc.centroide_ll));
+  return { ...answer, melding: [answer.melding, candidatesNote(nearby)].filter(Boolean).join(" "), ...nearby };
 });
 
 const byAddress = Effect.fn("rce.byAddress")(function* (input: string, o: DetailOptions): Effect.fn.Return<unknown, RceError, RceServices> {
@@ -175,7 +200,9 @@ const byAddress = Effect.fn("rce.byAddress")(function* (input: string, o: Detail
   };
   const shown = new Set(numbers);
   const show = <T>(list: Entry[], as: (e: Entry) => T): T[] => list.filter(([n]) => shown.has(n)).map(as);
-  const answer = here.length ? verdict(show(here, ([n]) => [n, factsOf(n)] as const), plain, asked.huisnummer) : yield* unmatched(doc, beside.length > 0);
+  const answer = here.length
+    ? yield* withNearby(doc, verdict(show(here, ([n]) => [n, factsOf(n)] as const), plain, asked.huisnummer))
+    : yield* unmatched(doc, beside.length > 0);
   return {
     adres: doc.weergavenaam,
     ...(approx ? { benadering: true } : {}),

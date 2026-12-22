@@ -83,7 +83,8 @@ test.each<[string, string[]]>([
   ["piedestal", ["pied"]],
   ["begraafplaats", ["graf", "kerkhof"]],
   ["begraafplaatsen", ["graf", "kerkhof"]],
-  ["bunkers", ["kaz", "kolen"]],
+  ["bunkers", ["kaz"]],
+  ["kolenbunker", ["kolen"]],
   ["windmolens", ["molen", "water"]],
   ["musea", ["museum"]],
 ])("%s", (input, expected) => {

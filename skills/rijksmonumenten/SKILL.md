@@ -63,14 +63,16 @@ Connect the server:
 - `rijksmonument` is `true`, `false` or `null`. `false` only when the register itself says so (status "geen
   rijksmonument" or "voorbeschermd"). `null` is **not** a no: nothing is registered under that address or number.
 - **4,901 of the 63,132 monuments have no BAG address** (2026-12-22), so an address lookup cannot find them.
-  `kandidaten` lists those within 75 m: compare them with the building (the Anne Frank House, Prinsengracht 263, is
-  one) before saying anything. Without a candidate it is most likely not a rijksmonument.
+  `kandidaten` lists up to 10 of those within 75 m, nearest first, and `aantalKandidaten` how many there are: compare
+  them with the building (the Anne Frank House, Prinsengracht 263, is one) before saying anything. They also come
+  with an address whose only monument is "geen rijksmonument". Without a candidate an unmatched address is most
+  likely not a rijksmonument.
 - **Only rijksmonumenten (national).** A building can still be a gemeentelijk or provinciaal monument, which this
   register does not contain. Say that.
 - A complex number answers `complex`: its parts with their own status and the `complexen/<nr>` page. A monument
   in a complex lists it under `complexen`.
-- An address result can name other additions at the same house number (`ookOpDitHuisnummer`): those are not the
-  asked address. A `melding` that a monument is registered at the plain number means the letter or toevoeging
+- An address result can name other additions at the same house number (`ookOpDitHuisnummer`): they are not
+  registered under the asked address, but in a split house they can be the same building: compare them. A `melding` that a monument is registered at the plain number means the letter or toevoeging
   may not be part of it.
 - **Built year is known for 16,514 of the 63,132 monuments** (2026-12-22). A `bouwjaarVan`/`bouwjaarTot` result is
   never a full list or count; say so.
@@ -86,12 +88,13 @@ Connect the server:
 - Two gemeenten are called Bergen: give `"Bergen (L)"` or `"Bergen (NH)"`.
 - Some woonplaats names occur in several gemeenten (Laren): they are counted together and `notities` gives the
   number per gemeente. Add `gemeente` for one of them.
-- `tekst` and `architect` take at most 4 words; put a phrase in quotes.
+- `tekst` and `architect` take at most 4 words together; put a phrase in quotes.
 - The description is the text written at listing, often decades old: the present use can differ.
 - `architect` is a text match on the name of a person with the architect role, and only about 5,600 monuments (9%)
   have one (2026-12-22). Search the name with `tekst` too: the Rietveld Schröder House names Rietveld only in its
-  description. Several words that match nothing are retried on the longest one; `architecten` shows who matched
-  (several people can share a surname).
+  description. A name that matches nothing is retried on the surname (before a comma, else the last word), at a
+  word start, so it can take in longer names; after a slow search it is only suggested. `architecten` shows who
+  matched (several people can share a surname).
 
 ## Direct API fallback
 

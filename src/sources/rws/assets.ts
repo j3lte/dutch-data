@@ -36,6 +36,8 @@ const FIELDS = ["naam", "complex_naam", "route", "beheerder", "relatie_tot_weg",
 const PAGE = 2000;
 const MAX_PAGES = 5;
 const NEAR_KM = 10;
+/** The radius gets the 0.04 km that testing the 0.1 km rounded distance used to allow (see rws/waterways.ts). */
+const REACH_KM = NEAR_KM + 0.04;
 const DAY_S = 86_400;
 /** The data.overheid.nl record of DISK beheerobjecten (checked 2026-12-20). */
 export const ASSETS_URL = "https://data.overheid.nl/dataset/53851-disk-beheerobjecten";
@@ -115,9 +117,8 @@ const inGemeente = Effect.fn("rws.assetsInGemeente")(function* (i: AssetInput, w
 
 const nearPlace = Effect.fn("rws.assetsNear")(function* (i: AssetInput, where: string): Effect.fn.Return<Out, Err, Upstream | Cache> {
   const p = yield* locate(PDOK, i.bij ?? "");
-  const { features, capped } = yield* inEnvelope({ ...baseQuery(i.soort, where), envelope: boxAround(p, NEAR_KM * 1000) });
-  // The radius gets the 0.04 km that testing the 0.1 km rounded distance used to allow (see rws/waterways.ts).
-  const hits = nearest(features.map(asset), p, NEAR_KM + 0.04, (a) => a, (a, afstandKm) => ({ ...a, afstandKm }));
+  const { features, capped } = yield* inEnvelope({ ...baseQuery(i.soort, where), envelope: boxAround(p, REACH_KM * 1000) });
+  const hits = nearest(features.map(asset), p, REACH_KM, (a) => a, (a, afstandKm) => ({ ...a, afstandKm }));
   return { soort: i.soort, aantal: hits.length, objecten: i.alleenAantal ? [] : hits.slice(0, i.limit), gebied: p.naam, ...capNote(capped), bron: BRON, url: ASSETS_URL };
 });
 

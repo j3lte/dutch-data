@@ -9,6 +9,7 @@ const BACKSLASH_OR_QUOTE = /[\\"]/g;
 const CONCEPT = /^https:\/\/data\.cultureelerfgoed\.nl\/term\/id\/rn\/2\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
 /** What is written before a number: "RM 518422", "rijksmonument nr. 518422", "rijksmonumentnummer: 518422". */
 const NUMBER_WORD = /^\s*(?:(?:(?:rijks)?monument(?:nummer|nr)?|rm|nummer|nr|#)\s*[.:]?\s*)*/i;
+const COMPLEX_WORD = /^\s*complex(?:nummer|nr)?\s*[.:]?\s*/i;
 const SPACE_OR_DOT = /[\s.]/g;
 const MONUMENT_NUMBER = /^[1-9]\d{0,6}$/;
 /** A quoted phrase, or a word; a quote without its partner is skipped. */
@@ -37,6 +38,11 @@ export function monumentNumber(input: string): string | undefined {
   return MONUMENT_NUMBER.test(digits) ? digits : undefined;
 }
 
+/** The number in "complex 530907", or undefined when the input does not say it is a complex. */
+export function complexNumber(input: string): string | undefined {
+  return COMPLEX_WORD.test(input) ? monumentNumber(input.replace(COMPLEX_WORD, "")) : undefined;
+}
+
 /** A thesaurus concept IRI from the register as its prefixed name, or undefined for anything else. */
 export function conceptRef(iri: string): string | undefined {
   const id = CONCEPT.exec(iri)?.[1];
@@ -58,5 +64,10 @@ export function textFilter(variable: string, term: string): string {
   // STR: Virtuoso reorders tests, and a string function on a value that is no string fails the whole query
   const value = `LCASE(STR(${variable}))`;
   if ([...term].length > SHORT_WORD) return `CONTAINS(${value}, ${literal(term)})`;
+  return wordStart(value, term);
+}
+
+/** The test that the text `value` has a word that starts with `term`. */
+export function wordStart(value: string, term: string): string {
   return `REGEX(${value}, ${literal(`(^|[^\\p{L}\\p{N}])${escapeRegExp(term)}`)})`;
 }

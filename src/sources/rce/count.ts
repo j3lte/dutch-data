@@ -1,5 +1,5 @@
 /** rce_count: protected monuments per gemeente, provincie, function or aard, in one request. */
-import { Effect } from "effect";
+import { Clock, Effect } from "effect";
 import { UpstreamError } from "../../core/errors.ts";
 import { ATTRIBUTION, NATIONAL_NOTE, select, SOURCE, totalOf, type RceError, type RceServices, type Row } from "./client.ts";
 import { resolveFilters, surnameOnly, type Applied, type FilterInput } from "./filters.ts";
@@ -44,21 +44,22 @@ function eachOnce(groups: readonly Group[]): Effect.Effect<void, UpstreamError> 
 }
 
 const counted = Effect.fn("rce.counted")(function* (applied: Applied, per: Per): Effect.fn.Return<{ rows: Row[]; totaal: number }, RceError, RceServices> {
-  const rows = yield* select(countQuery(applied.filters, per), { narrow: "Add a filter or choose another per." });
+  const check = (rows: readonly Row[]) => totalOf(rows, "n").pipe(Effect.andThen(eachOnce(groupsOf(rows, per).groups)));
+  const rows = yield* select(countQuery(applied.filters, per), { narrow: "Add a filter or choose another per.", check });
   return { rows, totaal: yield* totalOf(rows, "n") };
 });
 
 export const count = Effect.fn("rce.count")(function* (input: CountInput): Effect.fn.Return<unknown, RceError, RceServices> {
+  const started = yield* Clock.currentTimeMillis;
   let applied = yield* resolveFilters(input);
   let { rows, totaal } = yield* counted(applied, input.per);
-  const surname = totaal === 0 ? surnameOnly(applied) : undefined;
-  if (surname) {
-    applied = surname;
-    ({ rows, totaal } = yield* counted(applied, input.per));
+  const retry = totaal === 0 ? yield* surnameOnly(applied, started) : undefined;
+  if (retry) {
+    applied = retry.applied;
+    if (retry.again) ({ rows, totaal } = yield* counted(applied, input.per));
   }
   const of = (k: string): number => Number(rows.find((r) => r.k === k)?.n ?? 0);
   const { groups, missing } = groupsOf(rows, input.per);
-  yield* eachOnce(groups);
   const zonderGemeente = of("zonderGemeente");
   const found = architects(rows, "n");
   const notities = [

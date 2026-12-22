@@ -41,6 +41,8 @@ export function complexPageUrl(nummer: string): string {
 
 interface Bindings {
   results?: { bindings?: Record<string, { value: string }>[] };
+  /** Virtuoso's error, sent instead of a result. */
+  message?: string;
 }
 
 function toRows(body: Bindings): Effect.Effect<Row[], UpstreamError> {
@@ -68,10 +70,19 @@ function isJson(body: string): boolean {
   }
 }
 
-/** The body of a 400 is Virtuoso's compile error, not a result: a query this input makes it cannot run. */
+function cannotRun(): ToolInputError {
+  return inputError("the register could not run this query", "Use fewer words or filters.");
+}
+
+/**
+ * The body of a 400 is Virtuoso's compile error, not a result: a query this input makes it cannot run. It comes as
+ * JSON with only a `message`, or as plain text.
+ */
 function bindings(body: string, url: string): Effect.Effect<Bindings, ToolInputError | UpstreamError> {
-  if (!isJson(body)) return Effect.fail(inputError("the register could not run this query", "Use fewer words or filters."));
-  return parse<Bindings>(body, url, SOURCE, 200);
+  if (!isJson(body)) return Effect.fail(cannotRun());
+  return parse<Bindings>(body, url, SOURCE, 200).pipe(
+    Effect.filterOrFail((b) => b.results !== undefined || !b.message?.startsWith("Virtuoso"), cannotRun),
+  );
 }
 
 export interface SelectOptions {
@@ -80,6 +91,8 @@ export interface SelectOptions {
   required?: boolean;
   /** What to do when the answer does not fit the query's LIMIT. */
   narrow?: string;
+  /** What must hold of the rows: an answer that fails it is an error and never stored. */
+  check?: (rows: readonly Row[]) => Effect.Effect<unknown, UpstreamError>;
 }
 
 /**
@@ -109,6 +122,7 @@ export const select = Effect.fn("rce.select")(function* (query: string, o: Selec
       (rows) => !o.required || rows.length > 0,
       () => new UpstreamError({ source: SOURCE, status: 200, reason: "status", message: "the register returned an empty list; try again later" }),
     ),
+    Effect.tap((rows) => o.check?.(rows) ?? Effect.void),
   );
   return yield* cache.cached({ source: SOURCE, key: cacheKey("q", url), ttlSeconds: o.ttlSeconds ?? DAY_S }, fetch);
 });

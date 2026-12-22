@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { TIMEOUT_MS } from "../../../src/sources/rce/client.ts";
-import { call, fails, fixture, queries, table, type Fake, type Obj } from "./helpers.ts";
+import { surnameOf } from "../../../src/sources/rce/filters.ts";
+import { json } from "../../support/effect.ts";
+import { call, fails, fixture, queries, table, testSession, type Fake, type Obj } from "./helpers.ts";
 
 const BRON = "Rijksdienst voor het Cultureel Erfgoed (RCE), CC BY 4.0";
 const PAGE = "https://monumentenregister.cultureelerfgoed.nl/monumenten/";
@@ -57,6 +59,13 @@ describe("rce_monument by number", () => {
       },
     });
     expect(r.melding).toContain("number of a complex");
+  });
+
+  test.each(["complex 530907", "Complexnummer: 530907", "complex nr. 530907"])("%s asks the complex", async (nummer) => {
+    const rows = table([{ nr: "530909", k: "onderdeel", a: "2e Lyceum", c: RM }]);
+    const r = await call("rce_monument", { nummer }, { register: (q) => (q.includes('ceo:complexnummer "530907"') ? rows : undefined) });
+    expect((r.complex as Obj).nummer).toBe("530907");
+    expect(queries()).toHaveLength(1);
   });
 
   test("two complexes are both shown", async () => {
@@ -116,10 +125,19 @@ describe("rce_monument by address", () => {
     expect(queries()[1]).toContain("FILTER NOT EXISTS { ?s ceo:heeftBasisregistratieRelatie/ceo:heeftBAGRelatie");
   });
 
-  test("at most five candidates, nearest first", async () => {
-    const near = [7, 6, 5, 4, 3, 2].map((n): [string, string] => [String(n), `POINT(4.894385 ${52.372729 + n / 100_000})`]);
+  test("at most ten candidates, nearest first, with the number within 75 m, and no guess", async () => {
+    const near = Array.from({ length: 12 }, (_, i): [string, string] => [String(13 - i), `POINT(4.894385 ${52.372729 + (13 - i) / 100_000})`]);
     const r = await call("rce_monument", { adres: "Dam 9 Amsterdam" }, unregistered(near));
-    expect((r.kandidaten as Obj[]).map((k) => k.nummer)).toEqual(["2", "3", "4", "5", "6"]);
+    expect((r.kandidaten as Obj[]).map((k) => k.nummer)).toEqual(["2", "3", "4", "5", "6", "7", "8", "9", "10", "11"]);
+    expect(r.aantalKandidaten).toBe(12);
+    expect(r.melding).toContain("nearest 10 of 12");
+    expect(r.melding).not.toContain("most likely");
+  });
+
+  test("one candidate: no guess either", async () => {
+    const r = await call("rce_monument", { adres: "Dam 9 Amsterdam" }, unregistered([["4296", "POINT(4.894385 52.373062)"]]));
+    expect(r.aantalKandidaten).toBe(1);
+    expect(r.melding).not.toContain("most likely");
   });
 
   test("an ordinary address: most likely not a rijksmonument, and what the register does not contain", async () => {
@@ -231,6 +249,21 @@ describe("rce_search", () => {
     expect(r.totaal).toBe(2);
   });
 
+  test("bij with architect: who matched within the radius, without another request", async () => {
+    const at = { response: { numFound: 1, docs: [{ type: "adres", weergavenaam: "Dam 9, 1012JS Amsterdam", centroide_ll: "POINT(4.894385 52.372729)" }] } };
+    const points = table([
+      { nr: "1", a: "POINT(4.894385 52.373179)", b: "Berlage, H.P.|Cuypers, P.J.H." },
+      { nr: "2", a: "POINT(4.894385 52.373629)", b: "Cuypers, P.J.H." },
+      { nr: "3", a: "POINT(4.894385 52.379)", b: "Cuypers, J." },
+    ]);
+    const short = table([{ nr: "1", k: "status", a: RM }, { nr: "2", k: "status", a: RM }]);
+    const r = await call("rce_search", { bij: "Dam 9 Amsterdam", straalM: 150, architect: "Cuypers" }, { pdok: () => at, register: (q) => (q.includes("geof:sfWithin") ? points : short) });
+    expect(r.architecten).toEqual([{ naam: "Cuypers, P.J.H.", aantal: 2 }, { naam: "Berlage, H.P.", aantal: 1 }]);
+    expect((r.notities as string[]).join(" ")).toContain("`architecten`");
+    expect(queries()).toHaveLength(2);
+    expect(queries()[0]).toContain("GROUP_CONCAT(DISTINCT STR(?actor)");
+  });
+
   test("a whole place is not a point for bij", async () => {
     const at = { response: { numFound: 1, docs: [{ type: "woonplaats", weergavenaam: "Enschede", centroide_ll: "POINT(6.89 52.22)" }] } };
     const e = await fails("rce_search", { bij: "Enschede" }, { pdok: () => at });
@@ -260,7 +293,7 @@ describe("rce_count", () => {
   test("architect: who matched", async () => {
     const r = await call("rce_count", { architect: "Cuypers" }, answers("count-architect.json"));
     expect((r.architecten as Obj[])[0]?.naam).toContain("Cuypers");
-    expect(queries()[0]).toContain('CONTAINS(LCASE(STR(?actor)), "cuypers")');
+    expect(queries()[0]).toContain('CONTAINS(LCASE(STRBEFORE(CONCAT(STR(?actor), ";"), ";")), "cuypers")');
   });
 
   /** Answers a count query: no hits while the query still holds `miss`. */
@@ -268,11 +301,54 @@ describe("rce_count", () => {
     register: (q) => (q.includes(miss) ? table([{ k: "totaal", n: "0" }]) : table([{ k: "totaal", n: "2" }, { k: "architect", a: "Rietveld, G.Th.", n: "2" }])),
   });
 
-  test("architect of several words without a hit: the longest word only, and it says so", async () => {
-    const r = await call("rce_count", { architect: "Gerrit Rietveld" }, architectFake('"gerrit"'));
-    expect(r).toMatchObject({ totaal: 2, gefilterd: { architect: "rietveld" } });
-    expect((r.notities as string[]).join(" ")).toContain('"rietveld" only');
+  test("architect of several words without a hit: the surname only, at a word start, and it says so", async () => {
+    const r = await call("rce_count", { architect: "Johannes Duiker" }, architectFake('"johannes"'));
+    expect(r).toMatchObject({ totaal: 2, gefilterd: { architect: "duiker" } });
+    const notes = (r.notities as string[]).join(" ");
+    expect(notes).toContain('"duiker" only');
+    expect(notes).toContain('"johannes duiker" as architect with these filters');
     expect(queries()).toHaveLength(2);
+    expect(queries()[1]).toContain('"(^|[^\\\\p{L}\\\\p{N}])duiker"');
+  });
+
+  test.each<[string, string[]]>([
+    ["Johannes Duiker", ["duiker"]],
+    ["Michel de Klerk", ["klerk"]],
+    ["Jacobus Johannes Pieter Oud", ["oud"]],
+    ["J.J.P. Oud", ["oud"]],
+    ["A.L. van Gendt", ["gendt"]],
+    ["Alfred Tepe", ["tepe"]],
+    ["C.H. Peters", ["peters"]],
+    ["Rietveld, G.Th.", ["rietveld"]],
+    ["Gendt, Adolf van", ["gendt"]],
+    ["Pierre Cuypers jr.", ["cuypers"]],
+    ["Joseph Cuypers sr", ["cuypers"]],
+    ["Jan Stuyt zn", ["stuyt"]],
+    ["P J Cuypers", ["cuypers"]],
+  ])("surname of %s", (input, expected) => {
+    expect(surnameOf(input)).toEqual(expected);
+  });
+
+  test("a surname that is all that was asked is not retried", async () => {
+    await call("rce_count", { architect: "de Klerk" }, architectFake('"klerk"'));
+    expect(queries()).toHaveLength(1);
+  });
+
+  test("no second search when the first was slow: both would not fit the tool's 60 seconds", async () => {
+    let n = 0;
+    const register = (q: string) => {
+      if (!q.includes('"totaal"')) return undefined;
+      return n++ === 0 ? new Promise<Response>(() => {}) : table([{ k: "totaal", n: "0" }]);
+    };
+    const r = await call("rce_count", { architect: "Johannes Duiker" }, { register });
+    expect(r).toMatchObject({ totaal: 0, gefilterd: { architect: "johannes duiker" } });
+    expect((r.notities as string[]).join(" ")).toContain('architect="duiker"');
+    expect(queries()).toHaveLength(2);
+  });
+
+  test("only the name counts, not the source after \";\"", async () => {
+    await call("rce_count", { architect: "Rotterdam" }, architectFake('"nobody"'));
+    expect(queries()[0]).toContain('LCASE(STRBEFORE(CONCAT(STR(?actor), ";"), ";"))');
   });
 
   test("several words that match are kept, and one word without a hit is not retried", async () => {
@@ -295,6 +371,20 @@ describe("rce_count", () => {
     const e = await fails("rce_count", { per: "functie" }, { register: () => rows });
     expect(e._tag).toBe("UpstreamError");
     expect(e.message).toContain('"Winkel" twice');
+  });
+
+  test("the woonplaats note: monuments without a gemeente, and no gemeente under 1 % of them", async () => {
+    const places = table([
+      { a: "Hoorn", b: "Hoorn", n: "900" },
+      { a: "Hoorn", b: "Terschelling", n: "90" },
+      { a: "Hoorn", b: "Medemblik", n: "3" },
+      { a: "Hoorn", n: "7" },
+    ]);
+    const register = (q: string) => (q.includes("GROUP BY ?a ?b LIMIT 10000") ? places : q.includes('"totaal"') ? table([{ k: "totaal", a: "0" }]) : undefined);
+    const notes = ((await call("rce_search", { woonplaats: "Hoorn" }, { register })).notities as string[]).join(" ");
+    expect(notes).toContain("Hoorn 900, Terschelling 90");
+    expect(notes).not.toContain("Medemblik");
+    expect(notes).toContain("7 without a gemeente");
   });
 
   test("a woonplaats in two gemeenten: counted together, with the number per gemeente", async () => {
@@ -360,10 +450,30 @@ describe("upstream trouble has its own message", () => {
   });
 
   test("a query the endpoint cannot run is bad input with advice, not an outage", async () => {
-    const e = await fails("rce_count", { tekst: "toren" }, { register: () => new Response("Virtuoso 37000 Error SQ200: generated SQL text has exceeded", { status: 400 }) });
+    const body = { message: "Virtuoso 37000 Error SQ200: The length of generated SQL text has exceeded 10000 lines of code\n\nSPARQL query:\nSELECT ?s WHERE { ?s ?p ?o }" };
+    const e = await fails("rce_count", { tekst: "toren" }, { register: () => json(body, 400) });
     expect(e._tag).toBe("ToolInputError");
     expect(e.hint).toContain("fewer words or filters");
     expect(queries()).toHaveLength(1);
+  });
+
+  test("tekst and architect together hold at most four words", async () => {
+    const e = await fails("rce_count", { tekst: "grote hoge toren", architect: "Jan Stuyt" });
+    expect(e.message).toContain("5 words");
+    expect(queries()).toHaveLength(0);
+  });
+
+  test.each<[string, Obj, Record<string, string>[]]>([
+    ["a group twice", { per: "functie" }, [{ k: "rij", a: "Winkel", n: "1" }, { k: "rij", a: "Winkel", n: "1" }, { k: "totaal", n: "2" }]],
+    ["no total", {}, []],
+  ])("a broken answer (%s) is not cached", async (_, input, rows) => {
+    const session = testSession({ register: () => table(rows) });
+    try {
+      for (let i = 0; i < 2; i++) await expect(session.call("rce_count", input)).rejects.toMatchObject({ _tag: "UpstreamError" });
+      expect(queries()).toHaveLength(2);
+    } finally {
+      await session.dispose();
+    }
   });
 
   test("each attempt gets 20 seconds: the retry fits inside the tool's 60", async () => {
@@ -546,4 +656,19 @@ test("an address whose only monument is not protected is not reported as one", a
   const r = await call("rce_monument", { adres: "Dam 9 Amsterdam" }, { pdok: () => ({ response: { numFound: 1, docs: [doc] } }), register: (q) => (q.includes('("adres" AS ?k) ?a') ? found : gone) });
   expect(r.rijksmonument).toBe(false);
   expect(r.melding).toContain("NOT protected");
+});
+
+test("an address whose only monument is not protected also gets the near ones without an address", async () => {
+  const doc = { type: "adres", weergavenaam: "Dam 9, 1012JS Amsterdam", huisnummer: 9, postcode: "1012JS", straatnaam: "Dam", woonplaatsnaam: "Amsterdam", centroide_ll: "POINT(4.894385 52.372729)" };
+  const register = (q: string) => {
+    if (q.includes('("adres" AS ?k) ?a')) return table([{ nr: "1", k: "adres", a: "Dam", b: "9", c: "1012JS", d: "Amsterdam" }]);
+    if (q.includes("geof:sfWithin")) return table([{ nr: "4296", a: "POINT(4.894385 52.373062)" }]);
+    if (q.includes('("eenAdres" AS ?k)')) return table([{ nr: "4296", k: "status", a: RM }]);
+    return table([{ nr: "1", k: "status", a: "https://data.cultureelerfgoed.nl/term/id/rn/2/3e79bb7c-b459-4998-a9ed-78d91d069227" }]);
+  };
+  const r = await call("rce_monument", { adres: "Dam 9 Amsterdam" }, { pdok: () => ({ response: { numFound: 1, docs: [doc] } }), register });
+  expect(r.rijksmonument).toBe(false);
+  expect((r.kandidaten as Obj[]).map((k) => k.nummer)).toEqual(["4296"]);
+  expect(r.melding).toContain("NOT protected");
+  expect(r.melding).toContain("kandidaten");
 });

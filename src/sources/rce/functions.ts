@@ -31,8 +31,8 @@ const NOT_WORD = /[\s,]+/;
 const MIN_HEAD = 4;
 /** A category that lists different things ("Boerderijen, molens en bedrijven") stands for none of them alone. */
 const ENUMERATION = /,.* en |(?:a|s|en) en \S+(?:s|en)$/;
-/** A label ending that is no compound of the word ("piëdestal" is no stal). */
-const FALSE_COMPOUNDS: ReadonlySet<string> = new Set(["piedestal"]);
+/** A label ending that does not stand for the word: "piëdestal" is no stal, a "kolenbunker" no bunker of war. */
+const FALSE_COMPOUNDS: ReadonlySet<string> = new Set(["piedestal", "kolenbunker"]);
 
 /** Everyday words the thesaurus spells otherwise. */
 const SYNONYMS: ReadonlyMap<string, readonly string[]> = new Map(Object.entries({

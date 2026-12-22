@@ -63,6 +63,14 @@ export const resolveGemeente = Effect.fn("rce.resolveGemeente")(function* (input
 export interface Woonplaats extends Named {
   /** The gemeenten the woonplaats lies in, each with its number of monuments there, most first. */
   gemeenten: [string, number][];
+  /** Monuments of the woonplaats that have no gemeente in the register. */
+  zonderGemeente: number;
+}
+
+/** Monuments of these woonplaats names that have no gemeente. */
+function withoutGemeente(rows: readonly Row[], names: readonly string[]): number {
+  const wanted = new Set(names);
+  return rows.reduce((sum, r) => (r.a && !r.b && wanted.has(r.a) ? sum + Number(r.n ?? 0) : sum), 0);
 }
 
 /** Monuments per gemeente over these woonplaats names. */
@@ -76,7 +84,7 @@ function gemeentenOf(rows: readonly Row[], names: readonly string[]): [string, n
 export const resolveWoonplaats = Effect.fn("rce.resolveWoonplaats")(function* (input: string): Effect.fn.Return<Woonplaats, RceError, RceServices> {
   const rows = yield* rowsOf(LISTS.woonplaatsen);
   const m = yield* resolvePlace("woonplaats", input, namesOf(rows));
-  return { ...m, gemeenten: gemeentenOf(rows, m.names) };
+  return { ...m, gemeenten: gemeentenOf(rows, m.names), zonderGemeente: withoutGemeente(rows, m.names) };
 });
 
 const concepts = Effect.fn("rce.concepts")(function* (): Effect.fn.Return<Concept[], RceError, RceServices> {

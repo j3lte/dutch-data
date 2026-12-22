@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { Effect, Schema } from "effect";
 import type { ToolDef, ToolServices } from "../../../src/core/tool.ts";
 import { tools } from "../../../src/sources/rce/tools.ts";
-import { drive, json, runTest, world, type Route } from "../../support/effect.ts";
+import { drive, json, runTest, testSession as session, world, type Route } from "../../support/effect.ts";
 
 export type Obj = Record<string, unknown>;
 export type Binding = Record<string, string>;
@@ -49,7 +49,7 @@ function route(fake: Fake): Route {
     if (u.hostname !== "api.linkeddata.cultureelerfgoed.nl") return undefined;
     const query = u.searchParams.get("query") ?? "";
     const own = fake.register?.(query);
-    if (own instanceof Response) return own;
+    if (own instanceof Response || own instanceof Promise) return own as Response | Promise<Response>;
     return json(own ?? table(LIST_ANSWERS.find(([is]) => is(query))?.[1] ?? []));
   };
 }
@@ -81,4 +81,10 @@ export function call(name: string, input: Obj, fake: Fake = {}): Promise<Obj> {
 
 export function fails(name: string, input: Obj, fake: Fake = {}): Promise<{ message: string; hint?: string; _tag: string }> {
   return runTest(Effect.flip(drive(callE(name, input))), { route: route(fake), clock: "test" }) as Promise<{ message: string; hint?: string; _tag: string }>;
+}
+
+/** Several calls over one cache. */
+export function testSession(fake: Fake): { call: (name: string, input: Obj) => Promise<Obj>; dispose: () => Promise<void> } {
+  const s = session({ route: route(fake), clock: "test" });
+  return { call: (name, input) => s.run(drive(callE(name, input))), dispose: s.dispose };
 }
