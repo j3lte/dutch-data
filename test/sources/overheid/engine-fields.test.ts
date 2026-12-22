@@ -35,7 +35,6 @@ describe("unknown fields in the engine", () => {
   test.each([false, true])("features: a field only a later feature (or the queryables) has is known (geo %p)", (geo) => {
     expect(finish(fetched, spec({ geo, select: ["zeldzaam"], order: { veld: "zeldzaam", desc: true } }), []).rijen).toHaveLength(2);
     expect(finish({ ...fetched, velden: ["leeg"] }, spec({ geo, select: ["leeg"] }), []).rijen).toHaveLength(2);
-    expect(() => finish(fetched, spec({ geo, select: ["nope"] }), [])).toThrow(/unknown field 'nope'/);
-    expect(() => finish(fetched, spec({ geo, order: { veld: "nope", desc: false } }), [])).toThrow(/unknown field 'nope'/);
+    expect(finish(fetched, spec({ geo, select: ["nope"] }), []).let?.join(" ")).toContain("veld 'nope' staat op geen");
   });
 });

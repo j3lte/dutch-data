@@ -118,6 +118,7 @@ inside the boundary by fetching the features (max 10 000): past that the answer 
   `sum`/`avg`/`min`/`max` skip values that are no number (units, €) and say so in `let`; a group with none gives null.
 - `agg` `sum`/`avg`/`min`/`max` without `group` gives one row (`sum_veld`); `totaal` is always the number of matching
   rows, or absent. Groups cut at `limit` get a note.
+- OGC API/WFS: a field on no fetched feature is empty or misspelled: you get rows plus a note, not an error.
 - Geometry-heavy OGC/WFS scans (group/order/non-queryable filters) download full features: filter server-side first.
   OGC API without `geo`: a query whose filters the server can't run (not in the schema, e.g. `code` on BRK gebieden),
   or a group/order without filter, keeps the collection's attribute rows 15 min, so the next costs no download.

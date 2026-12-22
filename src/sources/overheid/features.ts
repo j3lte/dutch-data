@@ -2,7 +2,7 @@
  * Shared last step for GeoJSON feature sources (OGC API Features, WFS): client-side filter/group/order on the
  * fetched features, or GeoJSON features as-is when geometry was asked for.
  */
-import { aggregateOnly, assertKnown, createSink, groupBy, localQuery, notesOf, project, type Cond, type Result, type Row, type Spec } from "./spec.ts";
+import { aggregateOnly, createSink, groupBy, localQuery, notesOf, project, type Cond, type Result, type Row, type Spec } from "./spec.ts";
 
 /** Most features fetched for a client-side scan (group, order, non-server filters, count without numberMatched). */
 export const MAX_SCAN = 10_000;
@@ -47,6 +47,30 @@ function knownFields(rows: readonly Row[], declared: readonly string[] | undefin
   const known = new Set(declared);
   for (const r of rows) for (const k in r) known.add(k);
   return known;
+}
+
+/** The row fields a query reads. A grouped order is left out: it names a group column or the aggregate, checked as such. */
+function readFields(s: Spec, local: readonly Cond[]): string[] {
+  const names = local.map((c) => c.veld);
+  const by = groupBy(s);
+  if (by) names.push(...by, ...(s.agg?.veld ? [s.agg.veld] : []));
+  else if (!s.count) names.push(...(s.order ? [s.order.veld] : []), ...(s.select ?? []));
+  return names;
+}
+
+/**
+ * OGC API and WFS give no complete field list (queryables are only the filterable ones), so a field on none of the
+ * features may be empty everywhere or misspelled: answered with a note, not refused. No features: nothing to judge by.
+ */
+function fieldsOf(rows: readonly Row[], { f, s, local }: Job): { known: Set<string>; notes: string[] } {
+  const known = knownFields(rows, f.velden);
+  const missing = rows.length ? [...new Set(readFields(s, local))].filter((n) => !known.has(n)) : [];
+  if (!missing.length) return { known, notes: [] };
+  const all = [...known];
+  const list = `${all.slice(0, 30).join(", ")}${all.length > 30 ? ", …" : ""}`;
+  const notes = missing.map((n) => `veld '${n}' staat op geen van de ${rows.length} doorzochte features (leeg of verkeerd gespeld?); velden: ${list}`);
+  for (const n of missing) known.add(n);
+  return { known, notes };
 }
 
 /** One finishing job: what was fetched, what was asked, and the filters still to apply here. */
@@ -107,11 +131,10 @@ function keptFeatures(rows: readonly Row[], byRow: ReadonlyMap<Row, Row>, select
  * Filter and order on the feature rows first, then project: a filter may use a column that `select` drops. The rows
  * are featureRow's (id + properties), as without geo, so a filter or order on `id` works the same either way.
  */
-function geoFeatures({ f, s, local }: Job): { kept: Row[]; counted: Counted } {
+function geoFeatures(job: Job): { kept: Row[]; counted: Counted; notes: string[] } {
+  const { f, s, local } = job;
   const rows = f.feats.map(featureRow);
-  const known = knownFields(rows, f.velden);
-  // the sink works without `select` (projected below, per feature), so it is checked here
-  if (rows.length) assertKnown(s.select ?? [], known);
+  const { known, notes } = fieldsOf(rows, job);
   const sink = createSink(propertySpec(s), local, known);
   const byRow = new Map<Row, Row>();
   let stopped = false;
@@ -124,7 +147,7 @@ function geoFeatures({ f, s, local }: Job): { kept: Row[]; counted: Counted } {
     }
   }
   const res = sink.result();
-  return { kept: keptFeatures(res.rijen, byRow, s.select), counted: { n: res.totaal, sawAll: f.complete && !stopped } };
+  return { kept: keptFeatures(res.rijen, byRow, s.select), counted: { n: res.totaal, sawAll: f.complete && !stopped }, notes };
 }
 
 export function finish(f: Fetched, s: Spec, local: readonly Cond[]): Result {
@@ -134,10 +157,11 @@ export function finish(f: Fetched, s: Spec, local: readonly Cond[]): Result {
   const tail = { laag: f.laag, ...(meer ? { meer } : {}), ...partialNotes(f) };
   if (s.geo && !groupBy(s) && !s.count) {
     const g = geoFeatures(job);
-    return { request: f.request, ...totals(job, g.counted), rijen: g.kept, ...tail };
+    return { request: f.request, ...totals(job, g.counted), rijen: g.kept, ...tail, ...notesOf([...(tail.let ?? []), ...g.notes]) };
   }
   const rows = f.feats.map(featureRow);
-  const res = localQuery(rows, s, local, knownFields(rows, f.velden));
-  const notes = [...(tail.let ?? []), ...(res.let ?? [])];
+  const fields = fieldsOf(rows, job);
+  const res = localQuery(rows, s, local, fields.known);
+  const notes = [...(tail.let ?? []), ...(res.let ?? []), ...fields.notes];
   return { request: f.request, ...totals(job, { n: res.totaal, sawAll: f.complete }), rijen: s.count && !groupBy(s) ? [] : res.rijen, ...tail, ...notesOf(notes) };
 }
