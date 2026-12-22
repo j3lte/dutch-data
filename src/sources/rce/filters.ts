@@ -88,7 +88,7 @@ export const surnameOnly = Effect.fn("rce.surnameOnly")(function* (applied: Appl
   return {
     applied: {
       ...applied,
-      filters: { ...applied.filters, architect: surname, architectWordStart: true },
+      filters: { ...applied.filters, architect: surname, architectWholeWord: true },
       gefilterd: { ...applied.gefilterd, architect: word },
       notities: [...applied.notities, `${miss}: this answer is for "${word}" only, which can include others of that name.`],
     },

@@ -8,7 +8,7 @@
  * - province: `heeftProvincie` on the same relation covers 63 131 of 63 132, the gemeente names only 62 793.
  */
 import type { Provincie } from "../../lib/provinces.ts";
-import { literal, textFilter, wordStart } from "./sparql.ts";
+import { literal, textFilter, wholeWord } from "./sparql.ts";
 
 const PREFIXES = [
   "PREFIX ceo:<https://linkeddata.cultureelerfgoed.nl/def/ceo#>",
@@ -52,8 +52,8 @@ export interface Filters {
   functies?: readonly string[];
   words?: readonly string[];
   architect?: readonly string[];
-  /** The architect words must start a word of the name. */
-  architectWordStart?: boolean;
+  /** The architect words must be whole words of the name. */
+  architectWholeWord?: boolean;
   jaarVan?: number;
   jaarTot?: number;
   aard?: Aard;
@@ -76,10 +76,10 @@ function textClause(word: string, i: number): string {
 }
 
 /** Actor and role come as a concept or as text: the text is read. */
-function architectClause(words: readonly string[], atWordStart = false): string {
+function architectClause(words: readonly string[], asWholeWord = false): string {
   // a source often follows the name after ";" ("…; Stad Leeuwarden"): its words are not the architect's
   const name = `STRBEFORE(CONCAT(STR(?actor), ";"), ";")`;
-  const all = words.map((w) => (atWordStart ? wordStart(`LCASE(${name})`, w) : `CONTAINS(LCASE(${name}), ${literal(w)})`)).join(" && ");
+  const all = words.map((w) => (asWholeWord ? wholeWord(`LCASE(${name})`, w) : `CONTAINS(LCASE(${name}), ${literal(w)})`)).join(" && ");
   return `?s ceo:heeftGebeurtenis/ceo:heeftActorEnRol ?act . ?act ceo:heeftActor ?actor ; ceo:heeftRol ?rol . FILTER(isLiteral(?actor) && ${all} && isLiteral(?rol) && ${contains("?rol", "architect")})`;
 }
 
@@ -96,7 +96,7 @@ export function where(f: Filters): string {
   if (f.provincie) out.push(`?s ${REL}/ceo:heeftProvincie <${provinceIri(f.provincie)}> .`);
   if (f.functies) out.push(`${values("?fn", f.functies)} ?s ${FUNCTION} ?fn .`);
   if (f.aard) out.push(`?s ceo:heeftMonumentAard ${AARD[f.aard]} .`);
-  if (f.architect?.length) out.push(architectClause(f.architect, f.architectWordStart));
+  if (f.architect?.length) out.push(architectClause(f.architect, f.architectWholeWord));
   if (f.jaarVan !== undefined || f.jaarTot !== undefined) out.push(yearClause(f.jaarVan, f.jaarTot));
   out.push(...(f.words ?? []).map(textClause));
   if (f.zonderAdres) out.push(`FILTER NOT EXISTS { ?s ${BAG} ?bag }`);

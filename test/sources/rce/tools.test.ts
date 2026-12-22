@@ -301,14 +301,14 @@ describe("rce_count", () => {
     register: (q) => (q.includes(miss) ? table([{ k: "totaal", n: "0" }]) : table([{ k: "totaal", n: "2" }, { k: "architect", a: "Rietveld, G.Th.", n: "2" }])),
   });
 
-  test("architect of several words without a hit: the surname only, at a word start, and it says so", async () => {
+  test("architect of several words without a hit: the surname only, as a whole word, and it says so", async () => {
     const r = await call("rce_count", { architect: "Johannes Duiker" }, architectFake('"johannes"'));
     expect(r).toMatchObject({ totaal: 2, gefilterd: { architect: "duiker" } });
     const notes = (r.notities as string[]).join(" ");
     expect(notes).toContain('"duiker" only');
     expect(notes).toContain('"johannes duiker" as architect with these filters');
     expect(queries()).toHaveLength(2);
-    expect(queries()[1]).toContain('"(^|[^\\\\p{L}\\\\p{N}])duiker"');
+    expect(queries()[1]).toContain('"(^|[^\\\\p{L}\\\\p{N}])duiker($|[^\\\\p{L}\\\\p{N}])"');
   });
 
   test.each<[string, string[]]>([

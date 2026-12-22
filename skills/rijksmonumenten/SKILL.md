@@ -92,9 +92,9 @@ Connect the server:
 - The description is the text written at listing, often decades old: the present use can differ.
 - `architect` is a text match on the name of a person with the architect role, and only about 5,600 monuments (9%)
   have one (2026-12-22). Search the name with `tekst` too: the Rietveld Schröder House names Rietveld only in its
-  description. A name that matches nothing is retried on the surname (before a comma, else the last word), at a
-  word start, so it can take in longer names; after a slow search it is only suggested. `architecten` shows who
-  matched (several people can share a surname).
+  description. A name that matches nothing is retried on the surname (before a comma, else the last word), as a
+  whole word; after a slow search it is only suggested. `architecten` shows who matched (several people can share a
+  surname).
 
 ## Direct API fallback
 

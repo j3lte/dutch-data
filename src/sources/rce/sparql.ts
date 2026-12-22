@@ -17,6 +17,8 @@ const TERM = /["“”„]([^"“”„]*)["“”„]|([^\s,;"“”„]+)/g;
 const SPACES = /\s+/g;
 /** Words this short sit inside too many others ("art" in "kwart"): they must start a word. */
 const SHORT_WORD = 4;
+/** In a pattern for the endpoint: a character that is no part of a word. */
+const NOT_IN_WORD = "[^\\p{L}\\p{N}]";
 const HAS_LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
 /** More words make a query the endpoint takes many seconds for, or cannot compile at all. */
 export const MAX_TERMS = 4;
@@ -68,6 +70,11 @@ export function textFilter(variable: string, term: string): string {
 }
 
 /** The test that the text `value` has a word that starts with `term`. */
-export function wordStart(value: string, term: string): string {
-  return `REGEX(${value}, ${literal(`(^|[^\\p{L}\\p{N}])${escapeRegExp(term)}`)})`;
+function wordStart(value: string, term: string): string {
+  return `REGEX(${value}, ${literal(`(^|${NOT_IN_WORD})${escapeRegExp(term)}`)})`;
+}
+
+/** The test that `term` stands in the text `value` as whole words: "oud" is not in "Oudkerk". */
+export function wholeWord(value: string, term: string): string {
+  return `REGEX(${value}, ${literal(`(^|${NOT_IN_WORD})${escapeRegExp(term)}($|${NOT_IN_WORD})`)})`;
 }
