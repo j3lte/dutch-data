@@ -18,7 +18,7 @@ function vr(code: string, naam: string, ggd = "GG0001", ggdNaam = "GGD Oud") {
 
 const IN = vr("VR09", "Utrecht");
 const NEW = vr("VR09", "Utrecht", "GG0002", "GGD Nieuw");
-const OUT = vr("VR13", "Amsterdam-Amstelland", "GG0003", "GGD Elders");
+const OUT = { ...vr("VR13", "Amsterdam-Amstelland", "GG0003", "GGD Elders"), PV0001: "PV27", PV0002: "Noord-Holland" };
 const CODES = ["GM0001", "GM0002", "GM0003", "GM0004", "GM0009", "GM0344"];
 
 function year(y: string, rows: Rows): FakeTable {
@@ -97,12 +97,13 @@ describe("within over several years", () => {
     expect(r.notes).toEqual(["within VR09: the gemeenten of 2019 to 2025 combined"]);
   });
 
-  test("a region the first year lacks: the last year's gemeenten and their predecessors, said", async () => {
+  test("a region the first year lacks: the last year's gemeenten and their predecessors in the same provincie, said", async () => {
     const r = await select("GGD Nieuw", "2019..2025");
-    expect(r.codes).toEqual(["GM0001", "GM0002", "GM0003", "GM0004", "GM0009", "GM0344"]);
+    // GM0009 lay in another provincie in 2019, like Leerdam and Zederik before Vijfheerenlanden
+    expect(r.codes).toEqual(["GM0001", "GM0002", "GM0003", "GM0004", "GM0344"]);
     expect(loadedYears()).toEqual(["2019", "2025"]);
     expect(requests()).toBeLessThanOrEqual(17);
-    expect(r.notes).toEqual(["within GGD Nieuw: not in the Gebieden in Nederland of 2019; the gemeenten of 2025 and their predecessors (may include some then outside it)"]);
+    expect(r.notes).toEqual(["within GGD Nieuw: not in the Gebieden in Nederland of 2019; the gemeenten of 2025 and their predecessors in the same provincie"]);
   });
 
   test("a region the last year lacks: the first year's gemeenten, said", async () => {

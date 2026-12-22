@@ -20,7 +20,8 @@ export interface Herindeling {
   codes: string[];
 }
 
-const HEADER = /^(Gemeentelijke herindeling|Ontstaan) per (\d{2})-(\d{2})-(\d{4}), ontvangen van:/;
+/** Nine gemeenten of 2007 to 2011 have "Ontstaan per <date>, uit:", four of them without the comma. */
+const HEADER = /^(Gemeentelijke herindeling|Ontstaan) per (\d{2})-(\d{2})-(\d{4}),? (?:ontvangen van|uit):/;
 const RENAME = /^Naamswijziging per (\d{2})-(\d{2})-(\d{4})/;
 const OLD_NAME = /^oude naam: .*\((GM\d{4})\)/;
 const NEW_NAME = /^nieuwe naam: .*\((GM\d{4})\)/;
@@ -107,7 +108,7 @@ const allHerindelingen = Effect.fn("cbs.allHerindelingen")(function* (): Effect.
   const table = yield* findTable(T_BEV);
   const url = `${V4}/CBS/${T_BEV}/RegioSCodes${qs({ $filter: "startswith(Identifier,'GM')", $select: "Identifier,Description" })}`;
   const load = Effect.map(cbsJson<{ value?: { Identifier?: string; Description?: string | null }[] }>(url), (r): Herindelingen => ({ stamp: table.stamp, byCode: byCodeOf(r.value ?? []) }));
-  return yield* cachedMeta<Herindelingen, CbsError, Upstream>(`herindelingen3:${T_BEV}`, (v) => v.stamp === table.stamp, load);
+  return yield* cachedMeta<Herindelingen, CbsError, Upstream>(`herindelingen4:${T_BEV}`, (v) => v.stamp === table.stamp, load);
 });
 
 /** Every gemeente's herindelingen by code (abolished ones too); a predecessor listed by several was split. */

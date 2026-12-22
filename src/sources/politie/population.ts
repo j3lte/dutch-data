@@ -83,7 +83,7 @@ function yearsText(years: readonly number[]): string {
 function note(head: string, years: ReadonlyMap<string, number[]>): string[] {
   if (!years.size) return [];
   const named = [...years].slice(0, MAX_NAMED).map(([k, ys]) => k.replace("#", yearsText(ys)));
-  if (years.size > MAX_NAMED) named.push(`… ${years.size - MAX_NAMED} more`);
+  if (years.size > MAX_NAMED) named.push(`… nog ${years.size - MAX_NAMED}`);
   return [`${head}: ${named.join("; ")}`];
 }
 
@@ -157,9 +157,9 @@ export const population = Effect.fn("politie.population")(function* (codes: read
   }
   const bron = [
     ...pop.bron,
-    ...note("police figures are in today's borders: inwoners summed over the gemeenten of before the herindeling", notes.summed),
-    ...note("a split gemeente can't be summed: inwoners of the first year in today's borders", notes.split),
-    ...note("no inwoners for that year, another year used", notes.other),
+    ...note("politiecijfers volgen de huidige grenzen: inwoners opgeteld over de gemeenten van vóór de herindeling", notes.summed),
+    ...note("een gesplitste gemeente is niet op te tellen: inwoners van het eerste jaar in de huidige grenzen", notes.split),
+    ...note("geen inwoners voor dat jaar, ander jaar gebruikt", notes.other),
   ];
   return { ...todaysBorders(pop, parts, members), bron };
 });

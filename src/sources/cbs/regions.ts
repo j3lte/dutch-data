@@ -306,6 +306,21 @@ export function predecessorsSince(her: Readonly<Record<string, Herindeling[]>>, 
   return queue.slice(codes.length);
 }
 
+/** Code of the gemeente's provincie in its classification (`PV26`). */
+function provincieOf(g: Gebied): Cell | undefined {
+  return (g.provincies as Record<string, Cell> | undefined)?.code;
+}
+
+/**
+ * Gemeenten of a year in another provincie than the ones already in `members`: without that year's region to compare
+ * with, a predecessor there counts as not having been in it (Leerdam, in Zuid-Holland, before Vijfheerenlanden).
+ */
+function inOtherProvincies(then: readonly Gebied[], members: readonly string[]): Set<string> {
+  const known = new Set(members);
+  const provincies = new Set(then.filter((g) => known.has(g.code)).map(provincieOf));
+  return new Set(then.filter((g) => !provincies.has(provincieOf(g))).map((g) => g.code));
+}
+
 interface Members {
   codes: string[];
   /** What `let` should say when the gemeenten are not those of every year alike. */
@@ -325,9 +340,10 @@ const membersOverYears = Effect.fn("cbs.membersOverYears")(function* (parent: st
   if (!b) return { codes: a as string[], note: `not in the Gebieden in Nederland of ${last}; the gemeenten of ${first}` };
   const her = yield* herindelingenByCode();
   const since = `${first}-01-01`;
-  if (!a) return { codes: [...b, ...predecessorsSince(her, b, since, new Set())], note: `not in the Gebieden in Nederland of ${first}; the gemeenten of ${last} and their predecessors (may include some then outside it)` };
+  const then = yield* gebieden(String(first));
+  if (!a) return { codes: [...b, ...predecessorsSince(her, b, since, inOtherProvincies(then, b))], note: `not in the Gebieden in Nederland of ${first}; the gemeenten of ${last} and their predecessors in the same provincie` };
   // a predecessor that already existed in the first year, outside the region, was not a member then
-  const existed = new Set((yield* gebieden(String(first))).map((g) => g.code));
+  const existed = new Set(then.map((g) => g.code));
   const codes = [...new Set([...a, ...b, ...predecessorsSince(her, b, since, existed)])];
   const same = a.length === codes.length && b.length === codes.length;
   return { codes, note: same ? undefined : `the gemeenten of ${first} to ${last} combined` };

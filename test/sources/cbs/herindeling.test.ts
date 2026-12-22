@@ -17,6 +17,12 @@ describe("herindelingen", () => {
     expect(herindelingen("GM0363", AMSTERDAM)).toEqual([{ datum: "2022-03-24", codes: ["GM0363", "GM0457"] }]);
     expect(herindelingen("GM1992", VOORNE)).toEqual([{ datum: "2023-01-01", codes: ["GM0501", "GM0530", "GM0614"] }]);
   });
+  test.each([
+    ["GM1904", "Ontstaan per 01-01-2011, uit:\r\n- Breukelen (GM0311),\r\n- Loenen (GM0329),\r\n- Maarssen (GM0333)", "2011-01-01", ["GM0311", "GM0329", "GM0333"]],
+    ["GM1598", "Ontstaan per 01-01-2007 uit:\r\n- Obdam (GM0429),\r\n- Wester-Koggenland (GM0558)", "2007-01-01", ["GM0429", "GM0558"]],
+  ])("%s: 'uit:' with and without the comma", (code, text, datum, codes) => {
+    expect(herindelingen(code, text)).toEqual([{ datum, codes }]);
+  });
   test("a herindeling that doesn't list the gemeente itself still counts it; nothing: empty", () => {
     expect(herindelingen("GM0439", "Gemeentelijke herindeling per 01-01-2022, ontvangen van:\r\n- Beemster (GM0370),\r\n")).toEqual([{ datum: "2022-01-01", codes: ["GM0439", "GM0370"] }]);
     expect(herindelingen("GM0344", "")).toEqual([]);
@@ -101,7 +107,7 @@ describe("herindelingen cache sharing", () => {
       await s.run(herindelingenOf("GM0363"));
       const stored = await s.run(
         Effect.gen(function* () {
-          const row = yield* (yield* CacheStore).get("cbs", "herindelingen3:03759ned");
+          const row = yield* (yield* CacheStore).get("cbs", "herindelingen4:03759ned");
           expect(row).toBeDefined();
           return row!;
         }),

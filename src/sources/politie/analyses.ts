@@ -466,7 +466,7 @@ const MAX_INCOMPLETE = 20;
 
 function areaNames(list: readonly Area[]): string[] {
   const out = list.slice(0, MAX_INCOMPLETE).map((g) => (g.regio === g.code ? g.code : `${g.regio} (${g.code})`));
-  if (list.length > MAX_INCOMPLETE) out.push(`… and ${list.length - MAX_INCOMPLETE} more`);
+  if (list.length > MAX_INCOMPLETE) out.push(`… en ${list.length - MAX_INCOMPLETE} andere`);
   return out;
 }
 
