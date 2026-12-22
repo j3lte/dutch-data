@@ -7,6 +7,7 @@ import { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, type ToolInputError, UpstreamError } from "../../core/errors.ts";
 import { pickYears } from "./aggregate.ts";
 import { latestTable } from "./catalog.ts";
+import { herindelingenByCode, type Herindeling } from "./herindeling.ts";
 import { getMeta, gewijzigdOf, META_TTL_S, loadedCodes, type MetaError, type MetaServices } from "./meta.ts";
 import { buildQuery, plan, run } from "./query.ts";
 import { isGeo, isTime, matchCode, resolvePeriods } from "./select.ts";
@@ -282,11 +283,63 @@ const periodYears = Effect.fn("cbs.periodYears")(function* (meta: Meta, o: GeoIn
   return [...new Set(years.values())].sort((a, b) => a - b);
 });
 
-/** The members over all those years together, and whether they differ between the years. */
-const membersIn = Effect.fn("cbs.membersIn")(function* (parent: string, years: readonly number[]): Effect.fn.Return<{ codes: string[]; differ: boolean }, MetaError, MetaServices> {
-  const lists = yield* Effect.forEach(years.length ? years.map(String) : [undefined], (y) => regionMembers(parent, y), { concurrency: 4 });
-  const codes = [...new Set(lists.flatMap((m) => m.gemeenten.map((g) => g.code)))];
-  return { codes, differ: lists.some((m) => m.gemeenten.length !== codes.length) };
+/** The region's members in one year, or undefined when that year's classification lacks it. */
+const membersIfAny = Effect.fn("cbs.membersIfAny")(function* (parent: string, year: number): Effect.fn.Return<string[] | undefined, MetaError, MetaServices> {
+  const groups = matchingRegions(yield* gebieden(String(year)), regionQuery(parent));
+  return groups.size ? membersOf(groups).gemeenten.map((g) => g.code) : undefined;
+});
+
+/** The gemeenten that became one of `codes` after `since`, through chains; `stop` are neither added nor followed. */
+export function predecessorsSince(her: Readonly<Record<string, Herindeling[]>>, codes: readonly string[], since: string, stop: ReadonlySet<string>): string[] {
+  const seen = new Set(codes);
+  const queue = [...codes];
+  // each gemeente is queued once, with a handful of herindelingen
+  for (let i = 0; i < queue.length; i++)
+    for (const h of her[queue[i] as string] ?? []) {
+      if (h.datum <= since) continue;
+      for (const p of h.codes)
+        if (!seen.has(p) && !stop.has(p)) {
+          seen.add(p);
+          queue.push(p);
+        }
+    }
+  return queue.slice(codes.length);
+}
+
+interface Members {
+  codes: string[];
+  /** What `let` should say when the gemeenten are not those of every year alike. */
+  note?: string | undefined;
+}
+
+/**
+ * The members over a range of classification years. Only the first and the last are read (each is up to 8 requests),
+ * plus one request for the herindelingen: at most 17, however long the range. A gemeente that existed only in between
+ * is found as a predecessor of a last-year member. Missed: a gemeente that moved into the region and out of it again
+ * between those two years without a herindeling.
+ */
+const membersOverYears = Effect.fn("cbs.membersOverYears")(function* (parent: string, first: number, last: number): Effect.fn.Return<Members, MetaError, MetaServices> {
+  const [a, b] = yield* Effect.all([membersIfAny(parent, first), membersIfAny(parent, last)], { concurrency: 2 });
+  // neither has it: the input error of the last year
+  if (!a && !b) return { codes: (yield* regionMembers(parent, String(last))).gemeenten.map((g) => g.code) };
+  if (!b) return { codes: a as string[], note: `not in the Gebieden in Nederland of ${last}; the gemeenten of ${first}` };
+  const her = yield* herindelingenByCode();
+  const since = `${first}-01-01`;
+  if (!a) return { codes: [...b, ...predecessorsSince(her, b, since, new Set())], note: `not in the Gebieden in Nederland of ${first}; the gemeenten of ${last} and their predecessors (may include some then outside it)` };
+  // a predecessor that already existed in the first year, outside the region, was not a member then
+  const existed = new Set((yield* gebieden(String(first))).map((g) => g.code));
+  const codes = [...new Set([...a, ...b, ...predecessorsSince(her, b, since, existed)])];
+  const same = a.length === codes.length && b.length === codes.length;
+  return { codes, note: same ? undefined : `the gemeenten of ${first} to ${last} combined` };
+});
+
+/** The members of the region in the classification years of the periods asked. */
+const membersIn = Effect.fn("cbs.membersIn")(function* (parent: string, years: readonly number[]): Effect.fn.Return<Members, MetaError, MetaServices> {
+  const first = years[0];
+  const last = years.at(-1);
+  if (first !== undefined && last !== undefined && first !== last) return yield* membersOverYears(parent, first, last);
+  const m = yield* regionMembers(parent, first === undefined ? undefined : String(first));
+  return { codes: m.gemeenten.map((g) => g.code) };
 });
 
 /** Gemeenten of a higher region via Gebieden in Nederland (only those the table has); other combinations are refused. */
@@ -297,7 +350,7 @@ const gemeentenOf = Effect.fn("cbs.gemeentenOf")(function* (w: WithinInput, load
   const years = yield* periodYears(w.meta, w.asked, loaded);
   const all = yield* membersIn(w.parent, years);
   const members = all.codes.filter((c) => have.has(c));
-  if (all.differ) w.asked.notes?.push(`within ${w.within}: the gemeenten of ${years[0]} to ${years.at(-1)} combined`);
+  if (all.note) w.asked.notes?.push(`within ${w.within}: ${all.note}`);
   if (!members.length) return yield* inputError(`none of the gemeenten of ${w.within} are in ${w.meta.id}`);
   return members.join(",");
 });
