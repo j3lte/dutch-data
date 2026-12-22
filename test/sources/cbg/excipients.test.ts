@@ -1,136 +1,139 @@
 import { describe, expect, test } from "bun:test";
-import { isKnown, match, SUPPORTED } from "../../../src/sources/cbg/excipients.ts";
+import { ASSESSED } from "../../../src/sources/cbg/assessed.ts";
+import { BIOLOGICAL, classify, ingredient, match, NOT_ASSESSED, SUPPORTED, UNKNOWN_CONTENT, type Role } from "../../../src/sources/cbg/excipients.ts";
+import { INGREDIENTS } from "../../../src/sources/cbg/ingredients.ts";
 
-/** Names as the register file writes them. */
-const NAMES = [
-  "NATRIUMMETABISULFIET (E 223)",
-  "SULFIETEN INCLUSIEF METABISULFIETEN",
-  "NATRIUMBENZOAAT (E 211)",
-  "GELATINE, AFKOMSTIG VAN VIS",
-  "VISCOSE",
-  "FORMALDEHYD-CASEIN (RI)",
-  "CASEÏNE HYDROLYSAAT",
-  "MELKZUUR (E 270)",
-  "MELK EIWITTEN CONCENTRAAT",
-  "EI FOSFATIDEN, GEZUIVERD",
-  "LECITHINE, SOYA (E 322)",
-  "LECITHINE, EI (E 322)",
-  "LECITHINE (E 322)",
-  "TARWEZETMEEL",
-  "ZETMEEL, GEPREGELATINEERD",
-  "MAÏSZETMEEL",
-  "BENZYLALCOHOL (E 1519)",
-  "ETHANOL 96 %",
-  "METHYLPARAHYDROXYBENZOAAT (E 218)",
-  "ARACHIDEOLIE",
-  "LACTOSE 1-WATER",
-  "MALTODEXTRINE",
-  "CYCLODEXTRINE, GAMMA",
-  "SUIKERZETMEELBOLLETJES",
-  "STARCH, PREGELATINISED (NOT FROM WHEAT STARCH)",
-  "PLANTAARDIGE OLIE, GEHYDREERD",
-  "GELATINE (E 441)",
-  "GELATINE, GEHYDROLYSEERD, AFKOMSTIG VAN VARKEN",
-  "BUTTER TOFFEE FLAVOUR PHL-135461 (Givaudan)",
-  "ZWAVELDIOXIDE (E 220)",
-  "ZWAVELZUUR (E 513)",
-  "POLYSORBAAT 80 (E 433)",
-  "KALIUMSORBAAT (E 202)",
-  "AMANDELOLIE",
-  "NOOTMUSKAATOLIE",
-  "TARTRAZINE (E 102)",
-  "ALLURAROOD AC (E 129)",
-  "BRILJANTBLAUW FCF (E 133)",
-  "SORBITOL (E 420)",
-  "SACCHAROIDE NATRIUM X-WATER (E 954)",
-  "ASPARTAAM (E 951)",
-  "CASTOROLIE, GEHYDROGENEERD",
-  "MACROGOLGLYCEROLRICINOLEAAT",
-  "TRICINE",
-];
+const LINES = ASSESSED.split("\n");
+const ASSESSED_NAMES = LINES.map((l) => l.replace(/^[?*]/, ""));
+const KNOWN = new Set(ASSESSED_NAMES);
+const listed = (i: (typeof INGREDIENTS)[number]) => [...i.has, ...(i.unclear ?? []).flatMap(([, names]) => names)];
 
-function found(term: string): { has: string[]; unclear: string[] } {
-  const m = match(term, NAMES);
-  return { has: [...m.ids].map((i) => NAMES[i] as string), unclear: [...m.unclear.keys()].map((i) => NAMES[i] as string) };
+/** What `term` makes of one name: "has", "unclear" or "no". */
+function of(term: string, name: string, role: Role = "hulp"): string {
+  const found = ingredient(term);
+  if (!found) throw new Error(`not supported: ${term}`);
+  const c = classify(found, name, role);
+  return c === "has" ? "has" : c ? "unclear" : "no";
 }
+const all = (term: string, names: string[], role: Role = "hulp") => Object.fromEntries(names.map((n) => [n, of(term, n, role)]));
+const each = (names: string[], value: string) => Object.fromEntries(names.map((n) => [n, value]));
 
-describe("excipient terms", () => {
-  test("a Dutch plural matches what the singular does: never only the one name that is written in the plural", () => {
-    const sulfites = [...NAMES.slice(0, 2), "ZWAVELDIOXIDE (E 220)"];
-    expect(found("sulfieten").has).toEqual(sulfites);
-    expect(found("sulfites").has).toEqual(sulfites);
-    expect(found("benzoaten").has).toContain("NATRIUMBENZOAAT (E 211)");
+describe("the assessed list and the table", () => {
+  test("the list is sorted and holds every name once", () => {
+    expect(KNOWN.size).toBe(LINES.length);
+    expect(ASSESSED_NAMES).toEqual([...ASSESSED_NAMES].sort());
+    expect(LINES.length).toBeGreaterThan(4_000);
   });
 
-  test("fish is not viscose; milk is casein and milk protein, not lactic acid", () => {
-    expect(found("vis").has).toEqual(["GELATINE, AFKOMSTIG VAN VIS"]);
-    expect(found("fish").has).toEqual(["GELATINE, AFKOMSTIG VAN VIS"]);
-    expect(found("melk").has).toEqual(["FORMALDEHYD-CASEIN (RI)", "CASEÏNE HYDROLYSAAT", "MELK EIWITTEN CONCENTRAAT", "LACTOSE 1-WATER"]);
-  });
-
-  test("lecithin and vegetable oil of unnamed origin may be soya; lecithin may be egg", () => {
-    expect(found("soja")).toEqual({ has: ["LECITHINE, SOYA (E 322)"], unclear: ["LECITHINE (E 322)", "PLANTAARDIGE OLIE, GEHYDREERD"] });
-    expect(found("ei")).toEqual({ has: ["EI FOSFATIDEN, GEZUIVERD", "LECITHINE, EI (E 322)"], unclear: ["LECITHINE (E 322)"] });
-    expect(found("pinda").unclear).toEqual(["PLANTAARDIGE OLIE, GEHYDREERD"]);
-    expect(found("sesam").unclear).toEqual(["PLANTAARDIGE OLIE, GEHYDREERD"]);
-  });
-
-  test("starch, dextrin and sugar spheres of an unnamed plant may be wheat; cyclodextrin and 'not from wheat' are not", () => {
-    for (const term of ["gluten", "tarwe", "wheat", "coeliakie"])
-      expect(found(term)).toEqual({ has: ["TARWEZETMEEL"], unclear: ["ZETMEEL, GEPREGELATINEERD", "MALTODEXTRINE", "SUIKERZETMEELBOLLETJES"] });
-  });
-
-  test("gelatin of unnamed origin may be fish, pig gelatin is not", () => {
-    expect(found("vis")).toEqual({ has: ["GELATINE, AFKOMSTIG VAN VIS"], unclear: ["GELATINE (E 441)"] });
-    expect(found("gelatine").has).toHaveLength(3);
-    expect(found("gelatine").has).not.toContain("ZETMEEL, GEPREGELATINEERD");
-  });
-
-  test("a flavour named after butter or cream may hold milk", () => {
-    expect(found("melk").unclear).toEqual(["BUTTER TOFFEE FLAVOUR PHL-135461 (Givaudan)"]);
-  });
-
-  test("other allergens", () => {
-    expect(found("alcohol").has).toEqual(["ETHANOL 96 %"]);
-    expect(found("parabenen").has).toEqual(["METHYLPARAHYDROXYBENZOAAT (E 218)"]);
-    expect(found("pinda").has).toEqual(["ARACHIDEOLIE"]);
-    expect(found("sulfiet").has).toContain("ZWAVELDIOXIDE (E 220)");
-    expect(found("sulfiet").has).not.toContain("ZWAVELZUUR (E 513)");
-    expect(found("sorbinezuur").has).toEqual(["KALIUMSORBAAT (E 202)"]);
-    expect(found("noten").has).toEqual(["AMANDELOLIE"]);
-    expect(found("azokleurstoffen").has).toEqual(["TARTRAZINE (E 102)", "ALLURAROOD AC (E 129)"]);
-    expect(found("fructose").has).toEqual(["SUIKERZETMEELBOLLETJES", "SORBITOL (E 420)"]);
-    expect(found("fenylalanine").has).toEqual(["ASPARTAAM (E 951)"]);
-    expect(found("wonderolie").has).toEqual(["CASTOROLIE, GEHYDROGENEERD", "MACROGOLGLYCEROLRICINOLEAAT"]);
-    expect([isKnown("Gluten"), isKnown("glutn")]).toEqual([true, false]);
-  });
-
-  test("every supported allergen is a known term with a reason for what it calls unclear", () => {
-    expect(SUPPORTED.length).toBeGreaterThan(25);
-    for (const name of SUPPORTED) {
-      expect(isKnown(name)).toBe(true);
-      const m = match(name, NAMES);
-      if (m.unclear.size) expect(m.why).toBeTruthy();
+  test("every name the table gives is an assessed name, written the same way, and never in both halves", () => {
+    for (const i of INGREDIENTS) {
+      expect(listed(i).filter((n) => !KNOWN.has(n))).toEqual([]);
+      const unclear = new Set((i.unclear ?? []).flatMap(([, names]) => names));
+      expect(i.has.filter((n) => unclear.has(n))).toEqual([]);
     }
+  });
+
+  test("a word asks for one ingredient only, and every ingredient's first word is offered", () => {
+    const words = INGREDIENTS.flatMap((i) => i.namen);
+    expect(words.filter((w, n) => words.indexOf(w) !== n)).toEqual([]);
+    for (const word of words) expect(ingredient(word)?.namen).toContain(word);
+    expect(SUPPORTED).toContain("titaandioxide");
+    expect(SUPPORTED.length).toBe(31);
+  });
+
+  test("every assessed name has a class for every ingredient: unknown content is never 'not listed'", () => {
+    const unknown = LINES.filter((l) => l.startsWith("?")).map((l) => l.slice(1));
+    expect(unknown.length).toBeGreaterThan(200);
+    for (const i of INGREDIENTS)
+      for (const name of unknown) {
+        const c = classify(i, name, "hulp");
+        if (c !== "has") expect(c?.why).toBeString();
+      }
+  });
+
+  test("a name outside the list is unclear for every ingredient", () => {
+    for (const i of INGREDIENTS) expect(classify(i, "EEN NIEUWE NAAM", "hulp")).toEqual({ why: NOT_ASSESSED });
+    expect(classify(ingredient("gluten") as never, "ZWARTE INKT", "hulp")).toEqual({ why: UNKNOWN_CONTENT });
+  });
+
+  test("biological origin makes an active substance unclear for food allergens only, never an excipient", () => {
+    const name = "PERTUSSISTOXOÏDE, GEINACTIVEERD, GEADSORBEERD";
+    expect(classify(ingredient("ei") as never, name, "stof")).toEqual({ why: BIOLOGICAL });
+    expect(classify(ingredient("ei") as never, name, "hulp")).toBeUndefined();
+    expect(classify(ingredient("parabenen") as never, name, "stof")).toBeUndefined();
   });
 });
 
-describe("a flavouring or a derived substance is not the thing itself", () => {
-  const names = ["SACCHAROSE", "HONINGSMAAKSTOF 503666 A Firmenich", "HONING", "POLYDEXTROSE (E 1200)", "SACCHAROSELAURAAT (E 473)", "SUCROSESTEARAAT (E 473)", "MACROGOL 120 METHYL GLUCOSE DIOLAAT", "POLYOXYETHYLEEN (40) SORBITOLSEPTAOLEAAT", "HAVERSTROO FLAVOUR ZD 49284", "TARWEZETMEEL", "SORBITOL (E 420)", "GLUCOSE 1-WATER"];
-  const of = (term: string) => {
-    const m = match(term, names);
-    return { has: [...m.ids].map((i) => names[i]), unclear: [...m.unclear.keys()].map((i) => names[i]) };
-  };
-
-  test("sugars", () => {
-    expect(of("suiker")).toEqual({ has: ["SACCHAROSE", "HONING", "GLUCOSE 1-WATER"], unclear: ["HONINGSMAAKSTOF 503666 A Firmenich", "POLYDEXTROSE (E 1200)", "SACCHAROSELAURAAT (E 473)", "SUCROSESTEARAAT (E 473)"] });
-    expect(of("saccharose")).toEqual({ has: ["SACCHAROSE"], unclear: ["SACCHAROSELAURAAT (E 473)", "SUCROSESTEARAAT (E 473)"] });
-    expect(of("glucose")).toEqual({ has: ["GLUCOSE 1-WATER"], unclear: ["POLYDEXTROSE (E 1200)"] });
-    expect(of("fructose")).toEqual({ has: ["SACCHAROSE", "HONING", "SORBITOL (E 420)"], unclear: ["HONINGSMAAKSTOF 503666 A Firmenich", "SACCHAROSELAURAAT (E 473)", "SUCROSESTEARAAT (E 473)"] });
-    expect(of("sorbitol")).toEqual({ has: ["SORBITOL (E 420)"], unclear: [] });
+describe("what each ingredient is", () => {
+  test("galactose comes with lactose and lactulose, not only as lactose", () => {
+    expect(all("galactose", ["LACTOSE 1-WATER", "LACTULOSE", "MELKZUUR (E 270)"])).toEqual({ "LACTOSE 1-WATER": "has", LACTULOSE: "has", "MELKZUUR (E 270)": "no" });
+    expect(of("lactose", "LACTULOSE", "stof")).toBe("unclear");
   });
 
-  test("oat straw flavouring", () => {
-    expect(of("gluten")).toEqual({ has: ["TARWEZETMEEL"], unclear: ["HAVERSTROO FLAVOUR ZD 49284"] });
+  test("benzyl alcohol, wool fat, fish gelatin and fish liver oil, egg", () => {
+    expect(of("benzylalcohol", "BENZYLALCOHOL (E 1519)")).toBe("has");
+    expect(of("wolvet", "WOLVETALCOHOLEN")).toBe("has");
+    expect(all("vis", ["GELATINE, AFKOMSTIG VAN VIS", "IECORIS NEGAPRIONIS OLEUM", "GELATINE (E 441)", "GELATINE, GEHYDROLYSEERD, AFKOMSTIG VAN VARKEN"])).toEqual({
+      "GELATINE, AFKOMSTIG VAN VIS": "has",
+      "IECORIS NEGAPRIONIS OLEUM": "has",
+      "GELATINE (E 441)": "unclear",
+      "GELATINE, GEHYDROLYSEERD, AFKOMSTIG VAN VARKEN": "no",
+    });
+  });
+
+  test("an unnamed plant oil may be nut, peanut, sesame or soya", () => {
+    for (const term of ["noten", "pinda", "sesam", "soja"]) expect(of(term, "PLANTAARDIGE OLIE, GEHYDREERD")).toBe("unclear");
+  });
+
+  test("azo dyes, E124 under its other name included; blue and quinoline yellow are not", () => {
+    const azo = ["ZONNEGEEL FCF (E 110)", "PIGMENT ROOD 144", "COCHENILLE ROOD (E 124)", "TARTRAZINE (E 102)"];
+    expect(all("azokleurstoffen", azo)).toEqual(each(azo, "has"));
+    expect(all("azo", ["BRILJANTBLAUW FCF (E 133)", "CHINOLINEGEEL (E 104)"])).toEqual(each(["BRILJANTBLAUW FCF (E 133)", "CHINOLINEGEEL (E 104)"], "no"));
+  });
+
+  test("sugars", () => {
+    expect(all("dextrose", ["GLUCOSE 1-WATER", "SACCHAROSE", "MALTODEXTRINE", "SUCRALOSE (E 955)"])).toEqual({ "GLUCOSE 1-WATER": "has", SACCHAROSE: "has", MALTODEXTRINE: "unclear", "SUCRALOSE (E 955)": "no" });
+    expect(all("suiker", ["SACCHAROSE", "HONING", "FERRIHYDROXIDE SUCROSE COMPLEX", "LACTOSE 1-WATER", "SACCHAROIDE NATRIUM X-WATER (E 954)"])).toEqual({
+      SACCHAROSE: "has",
+      HONING: "has",
+      "FERRIHYDROXIDE SUCROSE COMPLEX": "unclear",
+      "LACTOSE 1-WATER": "no",
+      "SACCHAROIDE NATRIUM X-WATER (E 954)": "no",
+    });
+    expect(of("fructose", "SORBITOL (E 420)")).toBe("has");
+    expect(of("fructose", "ANIDULAFUNGINE 0-WATER, FRUCTOSE VRIJ")).toBe("no");
+  });
+
+  test("gluten: wheat starch has it, an unnamed starch may, maize, potato and 'not from wheat' do not", () => {
+    expect(all("tarwe", ["TARWEZETMEEL", "ZETMEEL, GEPREGELATINEERD", "MAÏSZETMEEL", "AARDAPPELZETMEEL", "STARCH, PREGELATINISED (NOT FROM WHEAT STARCH)"])).toEqual({
+      TARWEZETMEEL: "has",
+      "ZETMEEL, GEPREGELATINEERD": "unclear",
+      "MAÏSZETMEEL": "no",
+      AARDAPPELZETMEEL: "no",
+      "STARCH, PREGELATINISED (NOT FROM WHEAT STARCH)": "no",
+    });
+  });
+
+  test("an extract made with ethanol may hold alcohol; an ethanolamine does not", () => {
+    expect(of("alcohol", "THYMUS KRUID DROOG EXTRACT ETHANOL-WATER (70-30) (6-10 = 1)", "stof")).toBe("unclear");
+    expect(of("alcohol", "ETHANOL 96 %")).toBe("has");
+    expect(of("alcohol", "ETHANOLAMINE")).toBe("no");
+    expect(of("alcohol", "CETYLALCOHOL")).toBe("no");
+  });
+
+  test("dipropylene glycol is not propylene glycol", () => {
+    expect(of("propyleenglycol", "DIPROPYLEENGLYCOL")).toBe("no");
+  });
+});
+
+describe("text that is no supported ingredient", () => {
+  const names = ["POVIDON K 30 (E 1201)", "TARTRAZINE (E 102)", "BRILJANTBLAUW FCF (E 133)", "SACCHAROIDE NATRIUM X-WATER (E 954)", "ZWAVELZUUR (E 513)", "NATRIUMSULFAAT"];
+  const found = (term: string) => [...match(term, names).ids].map((i) => names[i]);
+
+  test("matches the names that hold the text, plurals too, and a number only as a whole word", () => {
+    expect(found("povidonen")).toEqual(["POVIDON K 30 (E 1201)"]);
+    expect(found("E 133")).toEqual(["BRILJANTBLAUW FCF (E 133)"]);
+    expect(found("E10")).toEqual([]);
+    expect(match("povidon", names).als).toBeUndefined();
   });
 });

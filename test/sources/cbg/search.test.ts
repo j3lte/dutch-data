@@ -89,8 +89,8 @@ describe("cbg_search filters", () => {
     expect(await ibu("apotheek")).toEqual(["115530"]);
   });
 
-  test("availability is mentioned where the question is about buying", async () => {
-    expect((await search({ stof: ["ibuprofen"], aflevering: "vrij" })).notities).toContainEqual(expect.stringContaining("not that it is for sale or reimbursed"));
+  test("every answer says that registered is not for sale", async () => {
+    expect((await search({ stof: ["ibuprofen"] })).letOp).toContain("not that it is for sale or reimbursed");
   });
 
   test("additional monitoring and registered since", async () => {
@@ -105,7 +105,7 @@ describe("cbg_search filters", () => {
     const r = await search({ stof: ["lidocaine"], zonder: ["lactose"] });
     expect(numbers(r)).toEqual(["122571//01553"]);
     expect(r.totaal).toBe(1);
-    expect(zonder(r)).toMatchObject({ zonderAangetoond: 1, bevatHet: 0, onduidelijk: { aantal: 0 }, hulpstoffenNietIngevuld: 1 });
+    expect(zonder(r)).toMatchObject({ nietVermeld: 1, bevatHet: 0, onduidelijk: { aantal: 0 }, hulpstoffenNietIngevuld: 1 });
     expect(zonder(r).melding).toContain("leaflet (bijsluiter) is decisive");
   });
 
@@ -139,10 +139,13 @@ describe("cbg_search filters", () => {
     expect(rows(r).find((x) => x.nummer === "20652=53055")?.onduidelijkDoor).toEqual(["NATRIUMZETMEELGLYCOLAAT"]);
   });
 
-  test("an ingredient outside the allergen table is said to be matched on the name only", async () => {
-    const r = await search({ stof: ["paracetamol"], zonder: ["povidon", "gluten"] });
-    expect(zonder(r).alleenOpTekst).toEqual(["povidon"]);
-    expect(zonder(r).melding).toContain("povidon: matched on the text of the names only");
+  test("an ingredient outside the table: zonder refuses, bevat says it matched the text only", async () => {
+    const e = await s.fails("cbg_search", { stof: ["paracetamol"], zonder: ["povidon", "gluten"] });
+    expect(e._tag).toBe("ToolInputError");
+    expect(e.message).toContain("povidon");
+    const r = await search({ stof: ["paracetamol"], bevat: ["povidon"] });
+    expect((r.bevat as Obj).alleenOpTekst).toEqual(["povidon"]);
+    expect((r.bevat as Obj).waarschuwing).toContain("matched on the text of the names only");
   });
 
   test("'with' never takes an unclear ingredient for it; it says how many may have it", async () => {

@@ -1,13 +1,13 @@
 /** cbg_medicine: one product by registration number or name; a number shared by strengths gives all of them. */
 import { Effect } from "effect";
-import { AVAILABILITY, fileOf, frame, numberNote, sameName, substances, url, value, values } from "./answer.ts";
+import { AVAILABILITY, fileOf, frame, homeopathic, kind, monitoring, numberNote, sameName, substances, url, value, values } from "./answer.ts";
 import type { Register } from "./file.ts";
 import { vocabulary } from "./filters.ts";
-import { askedNumber, euParts, parts, type Asked } from "./numbers.ts";
+import { askedNumber, euParts, looksLikeNumber, parts, type Asked } from "./numbers.ts";
 import { register } from "./register.ts";
 import { closest } from "../../lib/closest.ts";
 import { norm } from "../../lib/text.ts";
-import { hasAll, haystack, words } from "./words.ts";
+import { amounts, hasAll, haystack, strengthOf, withoutAmounts, words, writes } from "./words.ts";
 
 /** Full records up to this many rows; more (16 strengths of one name, 31 of one EU number) are listed short. */
 const FULL = 4;
@@ -31,11 +31,12 @@ function byEu(reg: Register, asked: Extract<Asked, { kind: "eu" }>): Found {
   const rows: number[] = [];
   const listed: number[] = [];
   const { part } = asked;
+  const last = asked.to ?? part;
   reg.nummer.forEach((nummer, i) => {
     const eu = euParts(nummer);
     if (eu?.base !== asked.base) return;
     rows.push(i);
-    if (part !== null && eu.from <= part && part <= eu.to) listed.push(i);
+    if (part !== null && last !== null && eu.from <= last && part <= eu.to) listed.push(i);
   });
   if (listed.length) return { rows: listed };
   if (part === null || rows.length === 0) return { rows };
@@ -64,6 +65,8 @@ function product(reg: Register, i: number): string {
 
 interface Named extends Found {
   kandidaten: number[];
+  /** The asked strength no name with these words has; the candidates are its other strengths. */
+  sterkte?: string;
 }
 
 function registrations(n: number): string {
@@ -81,17 +84,38 @@ function byStart(reg: Register, name: string, asked: readonly string[], loose: r
   return { rows, kandidaten: [], melding: `${registrations(rows.length)} with this name "${name.trim()}".${differ}${elsewhere}` };
 }
 
+/** The names that have all words and write every asked amount the asked way. */
+function having(reg: Register, asked: readonly string[]): number[] {
+  if (asked.length === 0) return [];
+  const strengths = amounts(asked);
+  return where(reg, (i) => {
+    const hay = haystack(reg.naam[i] as string);
+    return hasAll(hay, asked) && strengths.every((a) => writes(hay, a));
+  });
+}
+
+/** Nothing has the asked strength: the names that have the rest, to choose from. */
+function otherStrengths(reg: Register, asked: readonly string[]): Named | undefined {
+  const strengths = amounts(asked);
+  const name = withoutAmounts(asked);
+  if (strengths.length === 0 || name.length === 0) return undefined;
+  const all = where(reg, (i) => hasAll(haystack(reg.naam[i] as string), name));
+  const started = all.filter((i) => haystack(reg.naam[i] as string).startsWith(` ${name.join(" ")} `));
+  const kandidaten = started.length ? started : all;
+  return kandidaten.length ? { rows: [], kandidaten, sterkte: strengths.map((a) => a.text).join(", ") } : undefined;
+}
+
 /** The exact name; else the names it starts; else all words, and only when those fit one registration number. */
 function byName(reg: Register, name: string): Named {
   const wanted = norm(name);
   const exact = where(reg, (i) => norm(reg.naam[i] as string) === wanted);
   if (exact.length) return { rows: exact, kandidaten: [] };
   const asked = words(name);
-  const loose = asked.length ? where(reg, (i) => hasAll(haystack(reg.naam[i] as string), asked)) : [];
+  const loose = having(reg, asked);
   const started = byStart(reg, name, asked, loose);
   if (started) return started;
   if (loose.length && new Set(loose.map((i) => product(reg, i))).size === 1) return { rows: loose, kandidaten: [], melding: `"${name}" is not an exact name in the register; these are the registrations whose name has all its words.` };
-  return { rows: [], kandidaten: loose };
+  return (loose.length ? undefined : otherStrengths(reg, asked)) ?? { rows: [], kandidaten: loose };
 }
 
 /** Which other rows are a copy of this one. */
@@ -146,7 +170,7 @@ function full(reg: Register, i: number) {
   const hulp = reg.hulp[i];
   return {
     nummer: reg.nummer[i] as string,
-    soort: reg.soort[i] as string,
+    ...kind(reg, i),
     naam: reg.naam[i] as string,
     houder: value(reg, "houder", reg.houder[i]),
     ingeschreven: reg.ingeschreven[i] as string,
@@ -157,7 +181,7 @@ function full(reg: Register, i: number) {
     ...(potentie ? { potentie: potentie.split("#").map((p) => p.trim()).filter(Boolean) } : {}),
     atc: values(reg, "atc", reg.atc[i] ?? []).map(atc),
     hulpstoffen: hulp ? values(reg, "hulp", hulp) : null,
-    extraMonitoring: reg.monitoring[i] === 1,
+    extraMonitoring: monitoring(reg, i),
     procedurenummer: reg.procedure[i] || null,
     ...reference(reg, i),
     ...sameName(reg, i),
@@ -170,6 +194,7 @@ function brief(reg: Register, i: number) {
   return {
     nummer: reg.nummer[i] as string,
     naam: reg.naam[i] as string,
+    ...homeopathic(reg, i),
     stoffen: substances(reg, i),
     vorm: value(reg, "vorm", reg.vorm[i]),
     aflevering: value(reg, "aflevering", reg.aflevering[i]),
@@ -193,17 +218,29 @@ function hit(reg: Register, found: Found) {
   };
 }
 
-function miss(reg: Register, asked: string, kandidaten: readonly number[], isNumber: boolean) {
-  const gone = `"${asked}" is not in ${fileOf(reg)}: it may be withdrawn (withdrawn products are removed), newer than the file${isNumber ? " or mistyped" : " or spelled differently"}.`;
-  const near = isNumber || kandidaten.length ? [] : closest(words(asked)[0] ?? "", vocabulary(reg.naam));
+function whyMissed(reg: Register, asked: string, found: Named, isNumber: boolean): string {
+  if (found.sterkte) return `The strength ${found.sterkte} was not found under that name in ${fileOf(reg)}. The candidates have the name, each with its own strength; an amount per ml, dose, hour or gram is another strength. Ask one by number.`;
+  if (found.kandidaten.length) return `No single product is named "${asked}". Ask one of the candidates by number.`;
+  if (!isNumber && looksLikeNumber(asked)) return `"${asked}" could not be read as a registration number: write it like RVG 12345, RVH 12345 or EU/1/17/1251, or give the name.`;
+  return `"${asked}" is not in ${fileOf(reg)}: it may be withdrawn (withdrawn products are removed), newer than the file${isNumber ? " or mistyped" : " or spelled differently"}.`;
+}
+
+function candidates(reg: Register, rows: readonly number[]) {
+  const shown = rows.slice(0, MAX_CANDIDATES).map((i) => ({ nummer: reg.nummer[i] as string, naam: reg.naam[i] as string, sterkte: strengthOf(reg.naam[i] as string), ...homeopathic(reg, i) }));
+  return rows.length ? { totaalKandidaten: rows.length, kandidaten: shown } : {};
+}
+
+function miss(reg: Register, asked: string, found: Named, isNumber: boolean) {
+  const near = isNumber || found.kandidaten.length || looksLikeNumber(asked) ? [] : closest(words(asked)[0] ?? "", vocabulary(reg.naam));
   return {
     gevonden: false,
     totaal: 0,
-    melding: kandidaten.length ? `No single product is named "${asked}". Ask one of the candidates by number.` : gone,
+    melding: whyMissed(reg, asked, found, isNumber),
     registraties: [],
-    ...(kandidaten.length ? { totaalKandidaten: kandidaten.length, kandidaten: kandidaten.slice(0, MAX_CANDIDATES).map((i) => ({ nummer: reg.nummer[i] as string, naam: reg.naam[i] as string })) } : {}),
+    ...candidates(reg, found.kandidaten),
     ...(near.length ? { bedoelde: near } : {}),
     ...frame(reg),
+    letOp: `${frame(reg).letOp} ${AVAILABILITY}`,
   };
 }
 
@@ -211,5 +248,5 @@ export const medicine = Effect.fn("cbg.medicine")(function* (middel: string) {
   const reg = yield* register();
   const asked = askedNumber(middel);
   const found = asked ? { ...byNumber(reg, asked), kandidaten: [] } : byName(reg, middel);
-  return found.rows.length ? hit(reg, found) : miss(reg, middel.trim(), found.kandidaten, asked !== undefined);
+  return found.rows.length ? hit(reg, found) : miss(reg, middel.trim(), found, asked !== undefined);
 });

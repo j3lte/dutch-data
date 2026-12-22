@@ -51,8 +51,12 @@ function finish(reader: RegisterReader, meta: { etag: string | null; bestandVan:
   });
 }
 
+/** The register does not lose a tenth of its rows in a week: such a file is cut off. */
+const MIN_SHARE_OF_STORED = 0.9;
+
 interface Stored {
   etag: string | undefined;
+  rijen: number;
   read(): Register | undefined;
 }
 
@@ -64,9 +68,11 @@ const stored = Effect.fn("cbg.stored")(function* (): Effect.fn.Return<Stored | u
   const row = yield* (yield* CacheStore).get(ROUTE.source, ROUTE.key);
   const body = row?.read();
   if (body === undefined) return undefined;
-  // `etag` is among the first keys of the JSON
-  const etag = /"etag":("(?:[^"\\]|\\.)*")/.exec(body.slice(0, 500))?.[1];
+  // `rijen` and `etag` are among the first keys of the JSON
+  const head = body.slice(0, 500);
+  const etag = /"etag":("(?:[^"\\]|\\.)*")/.exec(head)?.[1];
   return {
+    rijen: Number(/"rijen":(\d+)/.exec(head)?.[1] ?? 0),
     etag: etag === undefined ? undefined : (JSON.parse(etag) as string),
     read() {
       try {
@@ -78,6 +84,19 @@ const stored = Effect.fn("cbg.stored")(function* (): Effect.fn.Return<Stored | u
     },
   };
 });
+
+/** The bytes the server said it would send; undefined when it did not say, or said it of a compressed body. */
+function announced(headers: Readonly<Record<string, string | undefined>>): number | undefined {
+  const encoding = headers["content-encoding"];
+  const length = Number(headers["content-length"]);
+  return (encoding === undefined || encoding === "identity") && length > 0 ? length : undefined;
+}
+
+/** Why a body that was read is not to be trusted as the whole file. */
+function short(bytes: number, rows: number, expected: number | undefined, previous: number): string | undefined {
+  if (expected !== undefined && bytes < expected) return `cut off: ${bytes} of ${expected} bytes`;
+  return rows < previous * MIN_SHARE_OF_STORED ? `${rows} rows, far fewer than the ${previous} of the stored file` : undefined;
+}
 
 const download = Effect.fn("cbg.download")(function* (): Effect.fn.Return<Register, Failure, Upstream | CacheStore | Scope.Scope> {
   const up = yield* Upstream;
@@ -94,7 +113,16 @@ const download = Effect.fn("cbg.download")(function* (): Effect.fn.Return<Regist
   const reader = registerReader();
   // past `request` the breaker no longer watches: report a failing or wrong body to it
   const read = up.scan(res, request, (chunk) => reader.push(chunk)).pipe(
-    Effect.flatMap((scanned) => (scanned.over ? Effect.fail(notTheFile(`over ${MAX_BYTES} bytes`)) : finish(reader, { etag: res.headers.etag ?? null, bestandVan: day(res.headers["last-modified"]) }))),
+    Effect.flatMap((scanned) =>
+      scanned.over
+        ? Effect.fail(notTheFile(`over ${MAX_BYTES} bytes`))
+        : finish(reader, { etag: res.headers.etag ?? null, bestandVan: day(res.headers["last-modified"]) }).pipe(
+            Effect.flatMap((reg) => {
+              const why = short(scanned.bytes, reg.rijen, announced(res.headers), previous?.rijen ?? 0);
+              return why ? Effect.fail(notTheFile(why)) : Effect.succeed(reg);
+            }),
+          ),
+    ),
   );
   const reg = yield* read.pipe(Effect.tapError((e) => up.count(request, e)));
   if (reg.overgeslagen) yield* Effect.logWarning(`cbg: ${reg.overgeslagen} unreadable lines of the register file skipped`);

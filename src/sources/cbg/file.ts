@@ -8,6 +8,7 @@
  * so that it does not hold the decoded chunk it was cut from.
  */
 import { Data } from "effect";
+import { collectGarbage } from "../../runtime/index.ts";
 
 export const SITE = "https://www.geneesmiddeleninformatiebank.nl/";
 /** The file had 19 558 rows on 2026-12-09: far below that it is cut off or something else. */
@@ -53,6 +54,8 @@ export interface Register {
   v: 2;
   /** Malformed lines left out. */
   overgeslagen: number;
+  /** Rows read: the next file may not have far fewer. */
+  rijen: number;
   etag: string | null;
   /** The file's Last-Modified day. */
   bestandVan: string | null;
@@ -67,6 +70,7 @@ export interface Register {
   potentie: string[];
   procedure: string[];
   route: number[];
+  /** 1 yes, 0 no, 2 the file says something else. */
   monitoring: number[];
   smpc: string[];
   bijsluiter: string[];
@@ -175,6 +179,7 @@ function emptyRegister(): Register {
   return {
     v: 2,
     overgeslagen: 0,
+    rijen: 0,
     etag: null,
     bestandVan: null,
     nummer: [],
@@ -204,6 +209,8 @@ function emptyRegister(): Register {
   };
 }
 
+const MONITORING: ReadonlyMap<string, number> = new Map([["N", 0], ["Y", 1]]);
+
 function addText(reg: Register, c: Cells): void {
   reg.nummer.push(own(c.REGISTRATIENUMMER));
   reg.soort.push(c.SOORT || "EU");
@@ -211,7 +218,7 @@ function addText(reg: Register, c: Cells): void {
   reg.ingeschreven.push(own(isoDate(c.INSCHRIJVINGSDATUM)));
   reg.potentie.push(own(c.POTENTIE));
   reg.procedure.push(own(c.PROCEDURENUMMER));
-  reg.monitoring.push(c.AANVULLENDEMONITORING === "Y" ? 1 : 0);
+  reg.monitoring.push(MONITORING.get(c.AANVULLENDEMONITORING) ?? 2);
   reg.smpcDatum.push(own(isoDate(c.SMPC_WIJZIG_DATUM)));
   reg.bijsluiterDatum.push(own(isoDate(c.BIJSLUITER_WIJZIG_DATUM)));
 }
@@ -256,14 +263,6 @@ export interface RegisterReader {
   push(chunk: Uint8Array): boolean;
   /** Call once, after the last chunk. Throws RegisterError. */
   finish(meta: { etag: string | null; bestandVan: string | null }): Register;
-}
-
-/**
- * Bun collects lazily: without this the reading garbage is still there while the cache turns the register into JSON and
- * compresses it, some 20 MB at the peak. Node needs no hint.
- */
-function collect(): void {
-  (globalThis as { Bun?: { gc(force: boolean): void } }).Bun?.gc(true);
 }
 
 export function registerReader(minRows = MIN_ROWS): RegisterReader {
@@ -328,7 +327,9 @@ export function registerReader(minRows = MIN_ROWS): RegisterReader {
       complete();
       for (const n of names) reg.dict[n] = [...ids[n].keys()];
       sortByName(reg);
-      collect();
+      reg.rijen = reg.nummer.length;
+      // without this the reading garbage is still there while the cache turns the register into JSON and compresses it
+      collectGarbage();
       return Object.assign(reg, meta);
     },
   };

@@ -5,7 +5,7 @@
  */
 import { closest } from "../../lib/closest.ts";
 import type { Dictionary, Register } from "./file.ts";
-import { has, hasAll, haystack, words } from "./words.ts";
+import { amounts, clashes, has, hasAll, haystack, words } from "./words.ts";
 
 export const CHANNELS = ["recept", "apotheek", "drogist", "vrij", "zonder_recept"] as const;
 export type Channel = (typeof CHANNELS)[number];
@@ -47,6 +47,8 @@ const CLASSES: ReadonlyMap<string, string> = new Map([
   ["antibioticum", "J01"],
   ["antibiotics", "J01"],
 ]);
+/** Substance names shown that hold an unmatched word. */
+const MAX_INSIDE = 10;
 const ATC_CODE = /^[a-z](\d\d([a-z][a-z]?(\d\d)?)?)?$/i;
 
 /** The ids of the dictionary whose name passes. */
@@ -91,6 +93,8 @@ function textFilter(reg: Register, c: Criteria, out: Compiled): void {
   const names = reg.naam.map(haystack);
   const perWord = wanted.map((w) => ({ word: w, test: textWord(reg, names, w) }));
   out.tests.push(...perWord.map((p) => p.test));
+  const strengths = amounts(wanted);
+  if (strengths.length) out.tests.push((i) => !strengths.some((a) => clashes(names[i] as string, a)));
   const nowhere = perWord.filter((p) => !reg.naam.some((_, i) => p.test(i)));
   let vocab: string[] | undefined;
   for (const { word } of nowhere) {
@@ -101,12 +105,21 @@ function textFilter(reg: Register, c: Criteria, out: Compiled): void {
   }
 }
 
+/** A word only matches the start of a word, so say which names hold it further on. */
+function unknownSubstance(reg: Register, term: string): Unknown {
+  const found = unknown("active substance", term, vocabulary(reg.dict.stof));
+  const part = words(term).join(" ");
+  const inside = part.length < 4 ? [] : reg.dict.stof.filter((n) => haystack(n).includes(part));
+  if (inside.length === 0) return found;
+  return { melding: `${found.melding} ${inside.length} substance names hold it inside a word: ${inside.slice(0, MAX_INSIDE).join("; ")}.`, bedoelde: [] };
+}
+
 /** Every substance term must be in one of the row's substances; the words of a term in the same one. */
 function substanceFilter(reg: Register, c: Criteria, out: Compiled): void {
   for (const term of c.stof ?? []) {
     const wanted = words(term);
     const set = ids(reg, "stof", (n) => wanted.length > 0 && hasAll(haystack(n), wanted));
-    if (set.size === 0) out.onbekend.push(unknown("active substance", term, vocabulary(reg.dict.stof)));
+    if (set.size === 0) out.onbekend.push(unknownSubstance(reg, term));
     out.tests.push(inLists(reg.stof, set));
   }
 }
@@ -164,7 +177,7 @@ export function channels(status: string): Set<Channel> {
 function otherFilters(reg: Register, c: Criteria, out: Compiled): void {
   const { aflevering, extraMonitoring, sinds } = c;
   if (aflevering) out.tests.push(inColumn(reg.aflevering, ids(reg, "aflevering", (s) => channels(s).has(aflevering))));
-  if (extraMonitoring !== undefined) out.tests.push((i) => (reg.monitoring[i] === 1) === extraMonitoring);
+  if (extraMonitoring !== undefined) out.tests.push((i) => reg.monitoring[i] === (extraMonitoring ? 1 : 0));
   if (sinds !== undefined) out.tests.push((i) => (reg.ingeschreven[i] as string) >= sinds);
 }
 

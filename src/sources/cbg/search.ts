@@ -1,13 +1,13 @@
 /** cbg_search: the registrations that pass every filter, counted, with the first of them in name order. */
 import { Effect } from "effect";
-import type { ToolInputError } from "../../core/errors.ts";
+import { inputError, type ToolInputError } from "../../core/errors.ts";
 import { AVAILABILITY, fileOf, frame, numberNote, shortRow } from "./answer.ts";
 import { breakdown, type Per } from "./breakdown.ts";
-import type { Matched } from "./excipients.ts";
 import type { Register } from "./file.ts";
 import { compile, type Criteria, type Test, type Unknown } from "./filters.ts";
 import { register } from "./register.ts";
-import { excipientTerms, withAll, without, type UnclearRows, type Without } from "./without.ts";
+import { words } from "./words.ts";
+import { bevatTerms, withAll, without, zonderTerms, type Term, type UnclearRows, type Without } from "./without.ts";
 
 export interface SearchInput extends Criteria {
   per?: Per;
@@ -23,57 +23,63 @@ function passing(reg: Register, tests: readonly Test[]): number[] {
   return out;
 }
 
-function terms(reg: Register, asked: readonly string[] | undefined): Effect.Effect<Matched[], ToolInputError> {
-  const found = excipientTerms(reg, asked ?? []);
+function terms(found: Term[] | ToolInputError): Effect.Effect<Term[], ToolInputError> {
   return Array.isArray(found) ? Effect.succeed(found) : Effect.fail(found);
 }
 
 function unclearPart(unclear: UnclearRows) {
-  return { aantal: unclear.rows.length, ...(unclear.ingredienten.length ? { ingredienten: unclear.ingredienten } : {}) };
+  const more = unclear.namen > unclear.ingredienten.length ? { namenTotaal: unclear.namen } : {};
+  return { aantal: unclear.rows.length, ...(unclear.ingredienten.length ? { ingredienten: unclear.ingredienten } : {}), ...more };
 }
 
-/** Terms outside the allergen table: the names were only searched for the text, so say so. */
-function textOnly(terms: readonly Matched[]) {
-  const free = terms.filter((t) => !t.known).map((t) => t.term);
+/** What each asked term was read as, when that is another word: E102 stands for every azo dye. */
+function readAs(terms: readonly Term[]) {
+  const other = terms.filter((t) => t.als !== undefined && t.als !== t.term.toLowerCase()).map((t) => `${t.term} = ${t.als}`);
+  return other.length ? { gelezenAls: other } : {};
+}
+
+/** Terms of bevat outside the table: the names were only searched for the text, so say so. */
+function textOnly(terms: readonly Term[]) {
+  const free = terms.filter((t) => t.als === undefined).map((t) => t.term);
   if (free.length === 0) return {};
-  return { alleenOpTekst: free, waarschuwing: `${free.join(", ")}: matched on the text of the names only, not a known allergen here; other names for it are missed.` };
+  return { alleenOpTekst: free, waarschuwing: `${free.join(", ")}: matched on the text of the names only; other names for it are missed.` };
 }
 
-function withoutPart(w: Without, terms: readonly Matched[]) {
+const SUGAR_AND_LACTOSE = "suiker leaves lactose (milk sugar) out: ask it too if it matters.";
+
+function withoutPart(w: Without, terms: readonly Term[]) {
   const unclear = w.onduidelijk.rows.length;
-  const free = textOnly(terms);
   return {
-    zonderAangetoond: w.rows.length,
+    nietVermeld: w.rows.length,
     bevatHet: w.bevatHet,
     onduidelijk: unclearPart(w.onduidelijk),
     hulpstoffenNietIngevuld: w.nietIngevuld,
     hulpstoffen: w.hulpstoffen,
-    ...(free.alleenOpTekst ? { alleenOpTekst: free.alleenOpTekst } : {}),
+    ...readAs(terms),
     melding: [
-      `Not counted as "without": ${w.bevatHet} that list it, ${unclear} with an ingredient whose origin is not named, ${w.nietIngevuld} with no excipients filled in.`,
+      `The rows are those where the register does not list it; that is no proof it is absent. Left out: ${w.bevatHet} that list it, ${unclear} with a name that may hold it, ${w.nietIngevuld} with no excipients filled in.`,
       unclear ? "toonOnduidelijk lists the unclear ones." : "",
-      free.waarschuwing ?? "",
-      "Flavours, inks, mixtures and manufacturing residues (e.g. egg in vaccines) are not all named: the leaflet (bijsluiter) is decisive, ask a pharmacist.",
+      terms.some((t) => t.als === "suiker") ? SUGAR_AND_LACTOSE : "",
+      "Manufacturing residues are not named: the leaflet (bijsluiter) is decisive, ask a pharmacist.",
     ]
       .filter(Boolean)
       .join(" "),
   };
 }
 
-function withPart(found: ReturnType<typeof withAll>, terms: readonly Matched[]) {
-  const free = textOnly(terms);
+function withPart(found: ReturnType<typeof withAll>, terms: readonly Term[]) {
   const maybe = found.misschien.rows.length;
   return {
     hulpstoffen: found.hulpstoffen,
-    ...(maybe ? { misschienOok: { ...unclearPart(found.misschien), melding: `${maybe} more may have it, by an ingredient whose origin is not named: not counted as "with".` } } : {}),
-    ...free,
+    ...(maybe ? { misschienOok: { ...unclearPart(found.misschien), melding: `${maybe} more may have it, by a name that does not say: not counted as "with".` } } : {}),
+    ...readAs(terms),
+    ...textOnly(terms),
   };
 }
 
 function notes(reg: Register, input: SearchInput, numbers: readonly string[]): string[] {
   const out: string[] = [];
   if (input.atc !== undefined) out.push(`${reg.atc.filter((a) => a.length === 0).length} registrations without an ATC code (mostly homeopathic) cannot be found by atc.`);
-  if (input.aflevering !== undefined || input.per === "aflevering") out.push(AVAILABILITY);
   const numbered = numberNote(numbers);
   if (numbered) out.push(numbered);
   return out;
@@ -95,7 +101,7 @@ function shown(reg: Register, rows: readonly number[], max: number, door: Readon
 }
 
 /** The rows the excipient terms leave, what to say about them, and how many were set aside. */
-function excipientFilter(reg: Register, rows: readonly number[], contains: readonly Matched[], avoid: readonly Matched[], input: SearchInput) {
+function excipientFilter(reg: Register, rows: readonly number[], contains: readonly Term[], avoid: readonly Term[], input: SearchInput) {
   const having = contains.length ? withAll(reg, rows, contains) : undefined;
   const left = avoid.length ? without(reg, having?.rows ?? rows, avoid) : undefined;
   const unclear = input.toonOnduidelijk ? left?.onduidelijk : undefined;
@@ -107,10 +113,28 @@ function excipientFilter(reg: Register, rows: readonly number[], contains: reado
   };
 }
 
+/** What no filter can answer: refused, since ignoring it would answer another question. */
+function refused(input: SearchInput): ToolInputError | undefined {
+  if (input.toonOnduidelijk && !input.zonder?.length) return inputError("toonOnduidelijk only works with zonder.", "Add zonder, or leave toonOnduidelijk out.");
+  if (input.tekst !== undefined && words(input.tekst).length === 0) return inputError(`tekst "${input.tekst}" has no word to search for.`);
+  const { sinds } = input;
+  if (sinds !== undefined && !isDate(sinds)) return inputError(`sinds "${sinds}" is not a date.`, "Use YYYY or YYYY-MM-DD.");
+  return undefined;
+}
+
+/** YYYY, YYYY-MM or YYYY-MM-DD that the calendar has. */
+function isDate(s: string): boolean {
+  const full = `${s}${"-01-01".slice(s.length - 4)}`;
+  const at = new Date(`${full}T00:00:00Z`);
+  return !Number.isNaN(at.getTime()) && at.toISOString().startsWith(full);
+}
+
 export const search = Effect.fn("cbg.search")(function* (input: SearchInput) {
+  const wrong = refused(input);
+  if (wrong) return yield* Effect.fail(wrong);
   const reg = yield* register();
-  const contains = yield* terms(reg, input.bevat);
-  const avoid = yield* terms(reg, input.zonder);
+  const contains = yield* terms(bevatTerms(reg, input.bevat ?? []));
+  const avoid = yield* terms(zonderTerms(reg, input.zonder ?? []));
   const { tests, onbekend } = compile(reg, input);
   const found = excipientFilter(reg, passing(reg, tests), contains, avoid, input);
   const list = shown(reg, found.rows, input.max, found.door);
@@ -122,5 +146,6 @@ export const search = Effect.fn("cbg.search")(function* (input: SearchInput) {
     ...(found.rows.length === 0 && found.aside === 0 ? noMatch(reg, onbekend) : {}),
     ...(extra.length ? { notities: extra } : {}),
     ...frame(reg),
+    letOp: `${frame(reg).letOp} ${AVAILABILITY}`,
   };
 });

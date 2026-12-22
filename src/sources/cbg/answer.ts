@@ -72,10 +72,26 @@ export function numberNote(numbers: readonly string[]): string | undefined {
   return "A number with // is a parallel import (the same medicine imported from another EU country), with = a duplicate registration (a copy, often a store's own brand); the part after it is the registration it comes from.";
 }
 
+/** Homeopathic products (RVH) are marked wherever a product is shown. */
+export function homeopathic(reg: Register, i: number): { homeopathisch?: true } {
+  return reg.soort[i] === "RVH" ? { homeopathisch: true } : {};
+}
+
+export function kind(reg: Register, i: number): { soort: string; homeopathisch?: true } {
+  return { soort: reg.soort[i] as string, ...homeopathic(reg, i) };
+}
+
+/** null: the file says neither yes nor no. */
+export function monitoring(reg: Register, i: number): boolean | null {
+  const stored = reg.monitoring[i];
+  return stored === 1 ? true : stored === 0 ? false : null;
+}
+
 export function shortRow(reg: Register, i: number) {
   return {
     nummer: reg.nummer[i] as string,
     naam: reg.naam[i] as string,
+    ...homeopathic(reg, i),
     houder: value(reg, "houder", reg.houder[i]),
     stoffen: substances(reg, i),
     vorm: value(reg, "vorm", reg.vorm[i]),
