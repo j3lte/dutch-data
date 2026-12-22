@@ -1,5 +1,6 @@
 /**
- * Live smoke tests against NDW's open DATEX II feeds (opendata.ndw.nu), with VILD (GDR) and FIS for names. Network.
+ * Live smoke tests against NDW's open DATEX II feeds (opendata.ndw.nu), with VILD (GDR) and FIS for names, and the
+ * charging points of DOT-NL. Network.
  * `CACHE_DIR=$(mktemp -d) bun run test:live ndw [case]`. The CLI cases download the big feeds (12 + 13.5 MB gzip):
  * opendata.ndw.nu answers 429 after a few big downloads within minutes, so keep one case per command and reuse the
  * CACHE_DIR when rerunning within the hour.
@@ -92,6 +93,17 @@ export const cases: LiveCase[] = [
     async run() {
       const list = rows((await obj("ndw_bridge_openings", { bij: "Haarlem", limit: 50 })).bruggen);
       assert(list.every((b) => Number((b.brug as Row).afstandKm) <= 15), "a bridge further than 15 km");
+    },
+  },
+  {
+    // the gemeente has over 1 000 charging points: more than one request, and nothing may be missing
+    name: "charging gebied Utrecht",
+    async run() {
+      const r = await obj("ndw_charging", { gebied: "Utrecht", minKw: 50, limit: 100 });
+      assert(Number(r.aantal) > 0 && Number(r.totaalInGebied) > 1000, `aantal ${r.aantal} of ${r.totaalInGebied}`);
+      assert(!String(r.let ?? "").includes("incomplete"), `incomplete: ${r.let}`);
+      assert(rows(r.locaties).every((l) => rows(l.aansluitingen).every((a) => Number(a.kw) >= 50)), "a connector under 50 kW");
+      assert(String(r.bron).startsWith("NDW DOT-NL, 20"), `bron: ${r.bron}`);
     },
   },
   {

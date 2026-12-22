@@ -998,7 +998,8 @@
       "overheid-data"
     ],
     "eerste_tool": [
-      "overheid_route"
+      "overheid_route",
+      "ndw_charging"
     ]
   },
   {
@@ -2314,6 +2315,16 @@
     ],
     "eerste_tool": [
       "cbg_medicine"
+    ]
+  },
+  {
+    "id": "route-229",
+    "vraag": "Waar kan ik nu snelladen in de buurt van het station van Amersfoort, en is daar een plek vrij?",
+    "skills": [
+      "ndw"
+    ],
+    "eerste_tool": [
+      "ndw_charging"
     ]
   }
 ]

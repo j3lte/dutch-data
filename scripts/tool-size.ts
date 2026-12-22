@@ -40,7 +40,8 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   wetten: 3_200, // 2 906
   // the accident tools carry BRON's value lists as enums (provincie, aard, wegbeheerder), rws_assets its 12 asset kinds
   rws: 12_300, // 12 022
-  ndw: 3_500, // 3 281
+  // 2026-12-22 (#142): ndw_charging 1 138 bytes (9 parameters)
+  ndw: 4_900, // 4 419
   // rdw_fleet_count carries the fuel x make refusal, the electric proxy and the hybrid gotchas in its description (3 012)
   rdw: 6_300, // 5 717
   // 2026-12-21 (#101): pdok_features carries the bouwjaar, gebruiksdoel and bbox rules (2 015 bytes), the three other tools

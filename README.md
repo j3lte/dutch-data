@@ -252,13 +252,14 @@ Rijkswaterstaat: water levels, discharges and forecasts; road accidents (BRON); 
 
 ### NDW (Nationaal Dataportaal Wegverkeer) (`ndw`)
 
-NDW: traffic jams, accidents and roadworks on Dutch roads now; bridge openings; matrix signs. https://opendata.ndw.nu
+NDW: traffic jams, accidents and roadworks on Dutch roads now; bridge openings; matrix signs; EV charging points. https://opendata.ndw.nu
 
 | Tool | What it does |
 |---|---|
 | `ndw_traffic_now` | Traffic jams, accidents and roadworks now |
 | `ndw_bridge_openings` | Bridge openings now and planned |
 | `ndw_matrix_signs` | Matrix signs above the lanes now |
+| `ndw_charging` | EV charging points now |
 | `ndw_raw` | Raw NDW DATEX II situations |
 
 CLI only (not MCP tools):

@@ -1,0 +1,397 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "NL-ENE-B6A90AA2-DF7B-48FC-9129-D323A49FDEA0",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          4.47714,
+          51.91856
+        ]
+      },
+      "properties": {
+        "address": "Crispijnstraat 6",
+        "last_updated": "2026-12-21T20:17:55Z",
+        "cpo_id": "ENE",
+        "availabilities": [
+          {
+            "available": 0,
+            "connector_format": "SOCKET",
+            "connector_type": "IEC_62196_T2",
+            "power_max": 22000.0,
+            "power_type": "AC3",
+            "total": 6,
+            "tariff_ids": [
+              "WS048"
+            ]
+          }
+        ],
+        "country": "NLD",
+        "operator_name": "Eneco",
+        "owner_name": "Eneco",
+        "suboperator_name": "Eneco"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "NL-IPK-nl-7010",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          4.476827,
+          51.91848
+        ]
+      },
+      "properties": {
+        "address": "Crispijnstraat 6",
+        "last_updated": "2026-12-22T19:37:44Z",
+        "cpo_id": "IPK",
+        "availabilities": [
+          {
+            "available": 38,
+            "connector_format": "SOCKET",
+            "connector_type": "IEC_62196_T2",
+            "power_max": 7400.0,
+            "power_type": "AC1",
+            "total": 57,
+            "tariff_ids": [
+              "dae785d8-7bb0-4897-b26e-d34efee7be68"
+            ]
+          }
+        ],
+        "country": "NLD",
+        "operator_name": "Interparking Netherlands",
+        "owner_name": "Interparking Netherlands",
+        "suboperator_name": "Interparking Netherlands"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "NL-QPA-6EB42B65-208C-4B3D-BC28-C32FD0A30C8B",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          4.47813,
+          51.920975
+        ]
+      },
+      "properties": {
+        "address": "Aert van Nesstraat 16",
+        "last_updated": "2026-12-18T14:01:08Z",
+        "cpo_id": "QPA",
+        "availabilities": [
+          {
+            "available": 0,
+            "connector_format": "SOCKET",
+            "connector_type": "IEC_62196_T2",
+            "power_max": 11000.0,
+            "power_type": "AC3",
+            "total": 16,
+            "tariff_ids": [
+              "64D5EDB0-DF3C-4841-B5A4-390995EB5B52"
+            ]
+          }
+        ],
+        "country": "NLD",
+        "operator_name": "Q-Park Netherlands",
+        "owner_name": "Q-Park Netherlands",
+        "suboperator_name": "Q-Park Netherlands"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "NL-TCB-268F71F4-A798-4BC2-BFCD-BB8DFE2E8BA6",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          4.474002,
+          51.919106
+        ]
+      },
+      "properties": {
+        "address": "1 Van Oldenbarneveltstraat",
+        "last_updated": "2026-12-21T23:11:07Z",
+        "cpo_id": "TCB",
+        "availabilities": [
+          {
+            "available": 0,
+            "connector_format": "SOCKET",
+            "connector_type": "IEC_62196_T2",
+            "power_max": 11000.0,
+            "power_type": "AC3",
+            "total": 2,
+            "tariff_ids": []
+          }
+        ],
+        "country": "NLD",
+        "operator_name": "TotalEnergies",
+        "owner_name": "TotalEnergies",
+        "suboperator_name": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "NL-TCB-DBEC9AAF-0FC8-49F2-932B-169975FD126A",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          4.475165,
+          51.921478
+        ]
+      },
+      "properties": {
+        "address": "14 Zoutmanstraat",
+        "last_updated": "2026-12-22T07:54:27Z",
+        "cpo_id": "TCB",
+        "availabilities": [
+          {
+            "available": 2,
+            "connector_format": "SOCKET",
+            "connector_type": "IEC_62196_T2",
+            "power_max": 13000.0,
+            "power_type": "AC3",
+            "total": 2,
+            "tariff_ids": []
+          }
+        ],
+        "country": "NLD",
+        "operator_name": "TotalEnergies",
+        "owner_name": "TotalEnergies",
+        "suboperator_name": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "NL-VLN-89035268",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          4.47561,
+          51.918449
+        ]
+      },
+      "properties": {
+        "address": "Karel Doormanhof 2",
+        "last_updated": "2026-12-22T19:08:01Z",
+        "cpo_id": "VLN",
+        "availabilities": [
+          {
+            "available": 3,
+            "connector_format": "SOCKET",
+            "connector_type": "IEC_62196_T2",
+            "power_max": 11040.0,
+            "power_type": "AC3",
+            "total": 4,
+            "tariff_ids": [
+              "558604132"
+            ]
+          }
+        ],
+        "country": "NLD",
+        "operator_name": "Velian",
+        "owner_name": "Velian",
+        "suboperator_name": "Velian"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "NL-VLN-89100045",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          4.474002,
+          51.919106
+        ]
+      },
+      "properties": {
+        "address": "Van oldenbarneveldstraat",
+        "last_updated": "2026-12-22T19:07:14Z",
+        "cpo_id": "VLN",
+        "availabilities": [
+          {
+            "available": 2,
+            "connector_format": "SOCKET",
+            "connector_type": "IEC_62196_T2",
+            "power_max": 22080.0,
+            "power_type": "AC3",
+            "total": 2,
+            "tariff_ids": [
+              "600525333"
+            ]
+          }
+        ],
+        "country": "NLD",
+        "operator_name": "Velian",
+        "owner_name": "Velian",
+        "suboperator_name": "Velian"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "NL-VLN-89262329",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          4.475165,
+          51.921478
+        ]
+      },
+      "properties": {
+        "address": "Zoutmanstraat 14",
+        "last_updated": "2026-12-17T10:57:21Z",
+        "cpo_id": "VLN",
+        "availabilities": [
+          {
+            "available": 0,
+            "connector_format": "SOCKET",
+            "connector_type": "IEC_62196_T2",
+            "power_max": 11040.0,
+            "power_type": "AC3",
+            "total": 2,
+            "tariff_ids": [
+              "600525333"
+            ]
+          }
+        ],
+        "country": "NLD",
+        "operator_name": "Velian",
+        "owner_name": "Velian",
+        "suboperator_name": "Velian"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "NL-VLN-89885303",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          4.475796,
+          51.918236
+        ]
+      },
+      "properties": {
+        "address": "Karel Doormanhof 18",
+        "last_updated": "2026-12-22T17:37:12Z",
+        "cpo_id": "VLN",
+        "availabilities": [
+          {
+            "available": 0,
+            "connector_format": "SOCKET",
+            "connector_type": "IEC_62196_T2",
+            "power_max": 11040.0,
+            "power_type": "AC3",
+            "total": 2,
+            "tariff_ids": [
+              "558604132"
+            ]
+          }
+        ],
+        "country": "NLD",
+        "operator_name": "Velian",
+        "owner_name": "Velian",
+        "suboperator_name": "Velian"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "NL-VLN-90249556",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          4.47621,
+          51.921139
+        ]
+      },
+      "properties": {
+        "address": "Van Ghentstraat 17",
+        "last_updated": "2026-12-22T19:46:34Z",
+        "cpo_id": "VLN",
+        "availabilities": [
+          {
+            "available": 4,
+            "connector_format": "SOCKET",
+            "connector_type": "IEC_62196_T2",
+            "power_max": 11040.0,
+            "power_type": "AC3",
+            "total": 4,
+            "tariff_ids": [
+              "558604132"
+            ]
+          }
+        ],
+        "country": "NLD",
+        "operator_name": "Velian",
+        "owner_name": "Velian",
+        "suboperator_name": "Velian"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "NL-VLN-90832034",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          4.474116,
+          51.918949
+        ]
+      },
+      "properties": {
+        "address": "Mauritsstraat 115",
+        "last_updated": "2026-12-22T18:02:35Z",
+        "cpo_id": "VLN",
+        "availabilities": [
+          {
+            "available": 1,
+            "connector_format": "SOCKET",
+            "connector_type": "IEC_62196_T2",
+            "power_max": 11040.0,
+            "power_type": "AC3",
+            "total": 2,
+            "tariff_ids": [
+              "558604132"
+            ]
+          }
+        ],
+        "country": "NLD",
+        "operator_name": "Velian",
+        "owner_name": "Velian",
+        "suboperator_name": "Velian"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "NL-VLN-90896288",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          4.47545,
+          51.91914
+        ]
+      },
+      "properties": {
+        "address": "Karel Doormanstraat 333",
+        "last_updated": "2026-12-22T18:48:04Z",
+        "cpo_id": "VLN",
+        "availabilities": [
+          {
+            "available": 1,
+            "connector_format": "SOCKET",
+            "connector_type": "IEC_62196_T2",
+            "power_max": 11040.0,
+            "power_type": "AC3",
+            "total": 2,
+            "tariff_ids": [
+              "558604132"
+            ]
+          }
+        ],
+        "country": "NLD",
+        "operator_name": "Velian",
+        "owner_name": "Velian",
+        "suboperator_name": "Velian"
+      }
+    }
+  ]
+}

@@ -72,6 +72,24 @@
     "soort": "raak"
   },
   {
+    "id": "ndw-raak-13",
+    "vraag": "Is er nu een laadpaal vrij bij mij in de straat, de Zoutmanstraat in Rotterdam?",
+    "verwacht": "ndw",
+    "soort": "raak"
+  },
+  {
+    "id": "ndw-raak-14",
+    "vraag": "Waar kan ik in de gemeente Zwolle met minstens 150 kW snelladen?",
+    "verwacht": "ndw",
+    "soort": "raak"
+  },
+  {
+    "id": "ndw-raak-15",
+    "vraag": "How many public EV charging points are there in Delft, and how many are free right now?",
+    "verwacht": "ndw",
+    "soort": "raak"
+  },
+  {
     "id": "ndw-bijna-01",
     "vraag": "Hoeveel verkeersongevallen met doden waren er in 2023 op Rijkswegen in Gelderland?",
     "verwacht": "rws",

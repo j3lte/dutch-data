@@ -39,8 +39,9 @@ Connect the server:
 - How many diesel, petrol, hybrid or electric vehicles → `rdw_fleet_count` dataset `brandstof` (fuel of all vehicle
   kinds, no `voertuigsoort`); electric cars → dataset `voertuigen` with `zonderVerbrandingsmotor` + `voertuigsoort:
   Personenauto`
-- Parking garages, P+R, paid or permit areas, charging points, max height in a gemeente → `rdw_parking`
-- Not this source: car ownership or sales per gemeente, buurt or year → `cbs-data`; traffic jams or roadworks now →
+- Parking garages (their max height and registered charging capacity), P+R, paid or permit areas in a gemeente →
+  `rdw_parking`
+- Not this source: charging points (where, how many, which are free) → `ndw` (`ndw_charging`); car ownership or sales per gemeente, buurt or year → `cbs-data`; traffic jams or roadworks now →
   `ndw`; registered road accidents → `rws`; other RDW datasets (erkende bedrijven, tarieven) → `overheid-data` with
   `overheid_query` (dataset id or catalog name)
 
@@ -79,7 +80,8 @@ There is no raw tool: for any other RDW dataset use `overheid_query` (skill `ove
   list was cut (`afgekapt`). `request` is the exact Socrata URL used: cite it. Group values are RDW's own spelling and
   can be reused as filters.
 - `rdw_parking`: one row per area with `capaciteit`, `laadpunten` (charging points), `maxHoogteCm`, `lat`/`lon`
-  (garages), `exploitant` and `actief`. `gemeente` says which areamanagerid was matched.
+  (garages), `exploitant` and `actief`. `laadpunten` is the capacity a garage registered, not the public charging
+  points: those, and which are free, are `ndw_charging`. `gemeente` says which areamanagerid was matched.
 
 ## Gotchas
 

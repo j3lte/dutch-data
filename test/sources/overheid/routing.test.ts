@@ -79,6 +79,39 @@ describe("routing", () => {
     ["algoritmes van de Belastingdienst", "algoritmeregister"],
     ["welke gemeenten gebruiken AI voor fraudedetectie", "algoritmeregister"],
     ["raadsvoorstel laadpalen gemeenteraad Utrecht", "ori"],
+    ["waar vind ik laadpalen in Nederland", "ndw"],
+    ["hoeveel laadpalen zijn er in Utrecht", "ndw"],
+    ["oplaadpunt in de buurt", "ndw"],
+    ["charging points in Rotterdam", "ndw"],
+    ["waar staat een laadplein", "ndw"],
+    ["zijn er laadpleinen in Ede", "ndw"],
+    ["vrije laadplek in Delft", "ndw"],
+    ["laadinfrastructuur in Zwolle", "ndw"],
+    ["laadinfrastructuur per gemeente", "ndw"],
+    ["waar kan ik snelladen", "ndw"],
+    ["charge point near Dam 1", "ndw"],
+    ["charge points in Utrecht", "ndw"],
+    ["ev charging in Amsterdam", "ndw"],
+    ["ev charger nearby", "ndw"],
+    ["where are ev chargers in Breda", "ndw"],
+    ["where can I charge my electric car", "ndw"],
+    ["elektrische auto opladen", "ndw"],
+    ["laadplek elektrische auto", "ndw"],
+    ["waar kan ik elektrische auto's opladen", "ndw"],
+    ["opladen elektrische auto", "ndw"],
+    ["elektrische voertuigen opladen", "ndw"],
+    ["laadplekken voor elektrische auto's", "ndw"],
+    ["EV opladen in Delft", "ndw"],
+    ["Welke parkeergarages zijn er in Utrecht en hoeveel laadpunten hebben ze?", "rdw"],
+    ["parkeergarage met laadpunten", "rdw"],
+    ["verkeersbesluit laadpaal Utrecht", "officiele-publicaties"],
+    ["parkeergarage met laadplekken in Utrecht", "rdw"],
+    ["in welke parkeergarage kan ik mijn elektrische auto opladen", "rdw"],
+    ["parkeergarage opladen", "rdw"],
+    ["verbruik en opladen van kenteken AB-123-C", "rdw"],
+    ["waar kan ik mijn auto opladen", "ndw"],
+    ["where can I charge my car", "ndw"],
+    ["where can I charge my ev", "ndw"],
     ["rijksbegroting defensie uitgaven", "rijksfinancien"],
     ["hoe stemde de eerste kamer over het wetsvoorstel", "eerste-kamer"],
     ["senaat stemming pensioenwet", "eerste-kamer"],
@@ -90,6 +123,9 @@ describe("routing", () => {
     ["moties over verkiezingen", "tweede-kamer"],
   ])("%s → %s", (q, want) => {
     expect(top(q)).toBe(want);
+  });
+  test.each(["ov-chipkaart opladen", "telefoon opladen", "where can I charge my phone"])("%s is not about charging points", (q) => {
+    expect(route(q).map((m) => m.bron.id)).not.toContain("ndw");
   });
   test("budget words of a gemeente don't route to Rijksfinanciën", () => {
     expect(top("begroting gemeente Amsterdam")).not.toBe("rijksfinancien");
