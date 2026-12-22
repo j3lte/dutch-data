@@ -445,6 +445,27 @@ describe("ndw_charging: more than one page", () => {
     expect(dotnlCalls()).toHaveLength(3);
   });
 
+  /** What dotnl sends when its limit is reached, also below the documented 10 requests a second. */
+  const limited = () => new Response("Too Many Requests", { status: 429, headers: { "retry-after": "1" } });
+
+  test("a quarter that is rate limited longer than one request retries still answers", async () => {
+    let refused = 0;
+    const list = spread(1500);
+    const route: Route = (u, c) => (u.searchParams.get("bbox")?.startsWith("4.475,51.92") && refused++ < 6 ? limited() : routes(list)(u, c));
+    const r = await ask({ bbox: BOX, limit: 1 }, route);
+    expect(r.aantal).toBe(1500);
+    expect(r.let).toBeUndefined();
+    expect(dotnlCalls()).toHaveLength(11);
+  });
+
+  test("a rate limit that does not end fails after three rounds; a 503 gets one", async () => {
+    const e = await failure({ bbox: BOX }, limited);
+    expect((e as UpstreamError).status).toBe(429);
+    expect(dotnlCalls()).toHaveLength(12);
+    await failure({ bbox: BOX }, () => text("down", 503));
+    expect(dotnlCalls()).toHaveLength(4);
+  });
+
   test("a failing quarter fails the call: no partial answer", async () => {
     const list = spread(1500);
     const route: Route = (u, c) => (u.searchParams.get("bbox")?.startsWith("4.475,51.92") ? text("no", 400) : routes(list)(u, c));

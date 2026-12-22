@@ -23,8 +23,11 @@ const MAX_LOCATIONS = 20 * PAGE;
 const MAX_DEPTH = 6;
 const MAX_REQUESTS = 60;
 const CONCURRENCY = 4;
-/** `request` retries until the headers arrive; a body that breaks off after them is only retried here. */
-const BODY_RETRIES = 2;
+/**
+ * Extra rounds of a page after `request` gave up: a body that breaks off after the headers is only retried here, and
+ * dotnl answers 429 in bursts, also at 4 requests a second (2026-12-22), which can outlast the retries of one request.
+ */
+const PAGE_RETRIES = 2;
 /** Above this, `power_max` is a typing error of the operator (120 MW and 1.2 MW occur); 0 means unknown. */
 const MAX_KW = 1000;
 const TYPES: Record<string, string> = { IEC_62196_T2: "Type 2", IEC_62196_T2_COMBO: "CCS", CHADEMO: "CHAdeMO", IEC_62196_T1: "Type 1" };
@@ -147,7 +150,7 @@ interface Answer {
 }
 
 function transient(e: unknown): boolean {
-  return e instanceof UpstreamError && (e.reason === "network" || e.reason === "timeout");
+  return e instanceof UpstreamError && (e.status === 429 || e.reason === "network" || e.reason === "timeout");
 }
 
 const page = Effect.fn("ndw.chargingPage")(function* (box: Bbox) {
@@ -162,7 +165,7 @@ const page = Effect.fn("ndw.chargingPage")(function* (box: Bbox) {
     }),
   );
   // a try the deadline leaves no time for fails `deadline`, which is not retried
-  return yield* Effect.retry(once, { times: BODY_RETRIES, while: transient });
+  return yield* Effect.retry(once, { times: PAGE_RETRIES, while: transient });
 });
 
 /** A full page that is, or may be, short of the box's locations. */
