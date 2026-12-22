@@ -287,9 +287,9 @@ const AZO = [
   "ZONNEGEEL FCF (E 110)",
   "ZONNEGEEL FCF ALUMINIUMLAK (E 110)",
 ];
-const SOLVENT = "an extract or tincture made with ethanol or an unnamed solvent: how much is left is not given";
-/** Ethanol named; or an extract, tincture or spagyric preparation whose name gives no solvent that is no alcohol. */
-const ETHANOL_OR_UNNAMED = /\bETHANOL(ISCH)?\b|^(?!.*(?:\b(?:WATER|WATERIGE?|AQUOSUM|ETHYLACETAAT)\b|HEPTAAN)).*(?:EXTRACT|TINCTUUR|TINCTURA|\bSPAG\b)/i;
+const SOLVENT = "an extract, tincture or pressed juice with ethanol or an unnamed solvent: how much is left is not given";
+/** Ethanol named; an oleoresin (a solvent extract); a pressed juice (often preserved with ethanol); or an extract, tincture or spagyric preparation whose name gives no solvent that is no alcohol. */
+const ETHANOL_OR_UNNAMED = /\bETHANOL(ISCH)?\b|\b(OLEORESIN|PERSSAP)\b|^(?!.*(?:\b(?:WATER|WATERIGE?|AQUOSUM|ETHYLACETAAT)\b|HEPTAAN)).*(?:EXTRACT|TINCTUUR|TINCTURA|\bSPAG\b)/i;
 
 export const INGREDIENTS: readonly Ingredient[] = [
   {
