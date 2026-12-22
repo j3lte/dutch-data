@@ -6,7 +6,8 @@ import { Clock, Effect } from "effect";
 import { inputError, type ToolInputError } from "../../core/errors.ts";
 import { amsterdamIso } from "../../lib/dates.ts";
 import { boxAround, inPoly, metres } from "../../lib/geo.ts";
-import { inNetherlands } from "../../lib/rd.ts";
+import { PROVINCIES } from "../../lib/provinces.ts";
+import { inNetherlands, NL_WGS84 } from "../../lib/rd.ts";
 import { locate, locateArea, placeUsed } from "../shared/pdok.ts";
 import { type Bbox, type ChargeRow, type ChargeSet, chargingIn, type Connector } from "./charging-api.ts";
 import { SOURCE } from "./feed.ts";
@@ -18,6 +19,13 @@ const DEFAULT_KM = 1;
 const DOUBLE_M = 25;
 const OLD_MS = 3 * 86_400_000;
 const WORD_SPLIT = /[^\p{L}\p{N}]+/u;
+/** As a gebied these resolve to a village called Nederland. */
+const COUNTRY = /^(heel\s+)?(nederland|(the\s+)?netherlands)$/i;
+const NATIONAL_FILE = "https://opendata.ndw.nu/charging_point_locations.geojson.gz";
+const PROVINCE_BY_LOWER = new Map<string, string>([...PROVINCIES, "Fryslân"].map((p) => [p.toLowerCase(), p]));
+/** Area types smaller than a gemeente: a provincie's name that lands there is surprising. */
+const SMALL_AREAS = new Set(["woonplaats", "wijk", "buurt"]);
+const LIMITS = `lon ${NL_WGS84.minLon}-${NL_WGS84.maxLon}, lat ${NL_WGS84.minLat}-${NL_WGS84.maxLat}`;
 
 /** The NDW docs page of the API (checked 2026-12-22). */
 export const CHARGING_URL = "https://docs.ndw.nu/en/data-uitwisseling/interface-beschrijvingen/dafne-api/dafne_api_consumer_pull/";
@@ -37,6 +45,8 @@ interface Scope {
   head: { gebied?: { naam: string; type: string }; bij?: { naam: string; benadering?: true; km: number } };
   box: Bbox;
   holds(r: ChargeRow): boolean;
+  /** what the asker should know about the area found */
+  note?: string;
   /** only with `bij` */
   metres?: (r: ChargeRow) => number;
 }
@@ -63,13 +73,19 @@ function inputProblem(i: ChargingInput): ToolInputError | undefined {
   return undefined;
 }
 
+/** Lat first: latitudes of the country are 50-54, longitudes 3-8. */
+function swapped([x0, y0]: Bbox): boolean {
+  return x0 >= 50 && y0 <= 8;
+}
+
 function bboxProblem(box: Bbox): ToolInputError | undefined {
   const [x0, y0, x1, y1] = box;
-  const hint = "Give [minLon, minLat, maxLon, maxLat] in WGS84, e.g. [5.10, 52.08, 5.13, 52.10].";
+  const hint = `Give [minLon, minLat, maxLon, maxLat] in WGS84 within ${LIMITS}, e.g. [5.10, 52.08, 5.13, 52.10].`;
   if (!(x0 < x1 && y0 < y1)) return inputError("bbox needs min < max for both lon and lat", hint);
   const inside = [[x0, y0], [x1, y1]].every(([lon = 0, lat = 0]) => inNetherlands({ kind: "wgs84", lon, lat, swapped: false }));
-  if (!inside) return inputError("bbox is outside the Netherlands (lat and lon swapped?)", hint);
-  if (tooLarge(box)) return inputError("bbox is larger than 1 square degree", "Ask a smaller bbox, or a gemeente, wijk or buurt as gebied.");
+  if (!inside) return inputError(`bbox is outside the Netherlands (${LIMITS})`, swapped(box) ? `These look like lat, lon: swap them. ${hint}` : hint);
+  // the box that is fetched: rounding outward can push a box just over the limit
+  if (tooLarge(outward(box))) return inputError("bbox is larger than 1 square degree", "Ask a smaller bbox, or a gemeente, wijk or buurt as gebied.");
   return undefined;
 }
 
@@ -88,11 +104,21 @@ const nearScope = Effect.fn("ndw.chargingNear")(function* (bij: string, km: numb
   return { head: { bij: { ...placeUsed(at), km } }, box: outward(boxAround(at, km * 1000)), holds: (r) => away(r) <= km * 1000, metres: away } satisfies Scope;
 });
 
+function notProvince(gebied: string, area: { naam: string; type: string }): string | undefined {
+  const province = PROVINCE_BY_LOWER.get(gebied.toLowerCase());
+  if (province === undefined || !SMALL_AREAS.has(area.type)) return undefined;
+  return `This is the ${area.type} ${area.naam}, not the provincie; ask 'provincie ${province}'.`;
+}
+
 const areaScope = Effect.fn("ndw.chargingArea")(function* (gebied: string) {
+  if (COUNTRY.test(gebied.trim())) {
+    return yield* inputError("gebied is the whole country, too large for one call", `National figures: download ${NATIONAL_FILE}. Or ask a gemeente, woonplaats, wijk or buurt.`);
+  }
   const area = yield* locateArea(PDOK, gebied);
   const box = outward(area.bbox);
   if (tooLarge(box)) return yield* inputError(`${area.naam} spans more than 1 square degree, too large for one call`, "Ask a smaller area: a gemeente, woonplaats, wijk or buurt.");
-  return { head: { gebied: { naam: area.naam, type: area.type } }, box, holds: (r) => inPoly(r.lon, r.lat, area.geometry) } satisfies Scope;
+  const note = notProvince(gebied.trim(), area);
+  return { head: { gebied: { naam: area.naam, type: area.type } }, box, holds: (r) => inPoly(r.lon, r.lat, area.geometry), ...(note ? { note } : {}) } satisfies Scope;
 });
 
 const scopeOf = Effect.fn("ndw.chargingScope")(function* (i: ChargingInput) {
@@ -119,9 +145,24 @@ function samePole(older: ChargeRow, newer: ChargeRow): boolean {
   return older.aansluitingen.some((a) => newer.aansluitingen.some((b) => a.type === b.type && a.totaal === b.totaal));
 }
 
+/** A newer location stands for one pole per other operator. */
+function claim(newer: ChargeRow, older: ChargeRow): string {
+  return `${newer.id}\n${older.cpo}`;
+}
+
+/** The newest entry before `list[i]` that is the same pole, unflagged and still free for this operator. */
+function twinOf(list: readonly ChargeRow[], i: number, older: ChargeRow, flagged: ReadonlyMap<string, string>, used: ReadonlySet<string>): ChargeRow | undefined {
+  // at most ~50 locations share an address nationwide: the pairwise loop is bounded
+  for (let j = 0; j < i; j++) {
+    const newer = list[j];
+    if (newer && !flagged.has(newer.id) && !used.has(claim(newer, older)) && samePole(older, newer)) return newer;
+  }
+  return undefined;
+}
+
 /**
- * The same pole listed by two operators (mostly TotalEnergies and Velian): older id → newer id. Each newer one is
- * used once, and a flagged one is no twin, so subtracting the flagged ones never counts a pole zero times.
+ * The same pole listed by two or more operators (mostly TotalEnergies and Velian): older id → newer id. A flagged one
+ * is no twin, so subtracting the flagged ones never counts a pole zero times.
  */
 function doubles(rows: readonly ChargeRow[]): Map<string, string> {
   const groups = new Map<string, ChargeRow[]>();
@@ -136,12 +177,11 @@ function doubles(rows: readonly ChargeRow[]): Map<string, string> {
   const used = new Set<string>();
   for (const list of groups.values()) {
     list.sort(byNewest);
-    // at most ~50 locations share an address nationwide: the pairwise loop is bounded
     for (const [i, older] of list.entries()) {
-      const twin = list.slice(0, i).find((n) => !used.has(n.id) && !out.has(n.id) && samePole(older, n));
+      const twin = twinOf(list, i, older, out, used);
       if (!twin) continue;
       out.set(older.id, twin.id);
-      used.add(twin.id);
+      used.add(claim(twin, older));
     }
   }
   return out;
@@ -204,6 +244,7 @@ interface Facts {
   set: ChargeSet;
   area: readonly ChargeRow[];
   matches: readonly Match[];
+  note: string | undefined;
   dubbel: boolean;
   now: number;
 }
@@ -224,11 +265,18 @@ function unknownPowerNote(f: Facts): string | undefined {
 
 function incompleteNote(f: Facts): string | undefined {
   if (f.set.compleet) return undefined;
-  const of = f.set.totaal === null ? " (NDW gave no total)" : ` of ${f.set.totaal}`;
-  return `The list is incomplete: read ${f.set.gelezen}${of} locations in this box, so counts and totals are too low.`;
+  const { totaal, gelezen } = f.set;
+  // locations can have been added since the first total: only a lower number is worth naming
+  const short = totaal !== null && gelezen < totaal;
+  const of = totaal === null ? " (NDW gave no total)" : short ? ` of ${totaal}` : "";
+  return `The list is incomplete: read ${gelezen}${of} locations in this box, so counts and totals are too low.`;
 }
 
-const NOTES = [incompleteNote, doubleNote, oldNote, unknownPowerNote];
+function areaNote(f: Facts): string | undefined {
+  return f.note;
+}
+
+const NOTES = [areaNote, incompleteNote, doubleNote, oldNote, unknownPowerNote];
 
 function notes(f: Facts): { let?: string[] } {
   const out = NOTES.flatMap((n) => n(f) ?? []);
@@ -265,7 +313,7 @@ export const chargingAt = Effect.fn("ndw.chargingAt")(function* (i: ChargingInpu
     totaalInGebied: area.length,
     totalen,
     locaties: matches.slice(0, i.limit).map((m) => shown(m, scope, twins)),
-    ...notes({ input: i, set, area, matches, dubbel: totalen.mogelijkDubbel !== undefined, now }),
+    ...notes({ input: i, set, area, matches, note: scope.note, dubbel: totalen.mogelijkDubbel !== undefined, now }),
     bron: `NDW DOT-NL, ${amsterdamIso(set.tijd)}`,
     url: CHARGING_URL,
   };

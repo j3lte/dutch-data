@@ -3,6 +3,7 @@
  * A box answers at most 1 000 locations with the box's total in `x-total-count` (undocumented); a box over 1 square
  * degree is refused upstream. The cursor of the `link` header is not used: paging with it skips locations (8 of 2 390
  * around Utrecht, 2026-12-22), while a box of one page is complete. So a fuller box is asked again in four quarters.
+ * Completeness is judged per box against that box's own total: the data changes between requests.
  * The reduced rows of a box are one cached value (the status is live: fresh a minute, stale up to 10).
  */
 import { Clock, Effect } from "effect";
@@ -16,10 +17,14 @@ import { SOURCE } from "./feed.ts";
 export const DOTNL = "https://dotnl.ndw.nu/api/rest/geojson/dynamic-road-status/charge-point-data/v1/features";
 const BREAKER = "ndw-dotnl";
 const PAGE = 1000;
-const MAX_LOCATIONS = 10 * PAGE;
+/** Provincie Utrecht's box holds 10 073 and Rotterdam's 8 155 (2026-12-22). */
+const MAX_LOCATIONS = 20 * PAGE;
 /** Bounds on the splitting: more than 1 000 locations on one spot never fit a page. */
 const MAX_DEPTH = 6;
 const MAX_REQUESTS = 60;
+const CONCURRENCY = 4;
+/** `request` retries until the headers arrive; a body that breaks off after them is only retried here. */
+const BODY_RETRIES = 2;
 /** Above this, `power_max` is a typing error of the operator (120 MW and 1.2 MW occur); 0 means unknown. */
 const MAX_KW = 1000;
 const TYPES: Record<string, string> = { IEC_62196_T2: "Type 2", IEC_62196_T2_COMBO: "CCS", CHADEMO: "CHAdeMO", IEC_62196_T1: "Type 1" };
@@ -56,6 +61,7 @@ export interface ChargeSet {
   tijd: number;
   /** x-total-count of the box; null when NDW sent none */
   totaal: number | null;
+  /** locations read, those without an id left out */
   gelezen: number;
   compleet: boolean;
   rijen: ChargeRow[];
@@ -140,22 +146,33 @@ interface Answer {
   total: number | null;
 }
 
+function transient(e: unknown): boolean {
+  return e instanceof UpstreamError && (e.reason === "network" || e.reason === "timeout");
+}
+
 const page = Effect.fn("ndw.chargingPage")(function* (box: Bbox) {
   const up = yield* Upstream;
   const url = `${DOTNL}?bbox=${box.join(",")}`;
   const spec = { source: SOURCE, url, breakerKey: BREAKER, throttle: { key: BREAKER, perSecond: 5 } };
-  return yield* Effect.scoped(
+  const once = Effect.scoped(
     Effect.gen(function* () {
       // `request`, not `json`: the total is only in a header
       const res = yield* up.request(spec);
       return { box, features: yield* features(yield* up.read(res, spec), url), total: totalOf(res.headers) } satisfies Answer;
     }),
   );
+  // a try the deadline leaves no time for fails `deadline`, which is not retried
+  return yield* Effect.retry(once, { times: BODY_RETRIES, while: transient });
 });
 
 /** A full page that is, or may be, short of the box's locations. */
 function crowded(a: Answer): boolean {
   return a.features.length >= PAGE && (a.total === null || a.total > a.features.length);
+}
+
+/** Fewer locations than the box itself counted. */
+function short(a: Answer): boolean {
+  return a.total !== null && a.features.length < a.total;
 }
 
 /** Four boxes that share their edges, so nothing falls between them (the reader drops repeated ids). */
@@ -172,37 +189,58 @@ function quarters([x0, y0, x1, y1]: Bbox): Bbox[] {
 function tooMany(total: number): ToolInputError {
   return inputError(
     `${total} charging locations in this area, more than the ${MAX_LOCATIONS} one call reads`,
-    "Ask a smaller area: a wijk or buurt as gebied, bij with a smaller km, or a smaller bbox.",
+    "Ask a smaller area: a gemeente, wijk or buurt as gebied, bij with a smaller km, or a smaller bbox.",
   );
+}
+
+/** What the walk over a box and its quarters has spent and found. */
+interface Walk {
+  requests: number;
+  seen: Map<string, Feature>;
+  /** some box could not be read whole */
+  missing: boolean;
+}
+
+/**
+ * A short answer that is not a full page is asked once more, and only then accepted as incomplete: so a passing gap
+ * upstream does not replace a complete cached answer (the stale fallback) with a partial one.
+ */
+const settle = Effect.fn("ndw.chargingSettle")(function* (walk: Walk, a: Answer) {
+  if (!short(a) || crowded(a) || walk.requests >= MAX_REQUESTS) return a;
+  walk.requests++;
+  return yield* page(a.box);
+});
+
+/** Keeps a box's features and returns the quarters to ask when it is too full for one answer. */
+function take(walk: Walk, a: Answer, depth: number, queued: number): Bbox[] {
+  for (const f of a.features) {
+    const id = text(f.id);
+    if (id !== null) walk.seen.set(id, f);
+  }
+  if (crowded(a) && depth < MAX_DEPTH && walk.requests + queued + 4 <= MAX_REQUESTS) return quarters(a.box);
+  // a leaf: what it lacks stays missing
+  if (crowded(a) || short(a)) walk.missing = true;
+  return [];
 }
 
 const load = Effect.fn("ndw.chargingLoad")(function* (box: Bbox) {
   const first = yield* page(box);
   if (first.total !== null && first.total > MAX_LOCATIONS) return yield* tooMany(first.total);
-  const seen = new Map<string, Feature>();
+  const walk: Walk = { requests: 1, seen: new Map(), missing: false };
   let answers: Answer[] = [first];
-  let requests = 1;
-  let cut = false;
   for (let depth = 0; answers.length > 0; depth++) {
     const next: Bbox[] = [];
-    for (const a of answers) {
-      for (const f of a.features) seen.set(String(f.id), f);
-      if (!crowded(a)) continue;
-      if (depth < MAX_DEPTH && requests + next.length + 4 <= MAX_REQUESTS) next.push(...quarters(a.box));
-      else cut = true;
-    }
-    requests += next.length;
+    for (const a of yield* Effect.forEach(answers, (x) => settle(walk, x), { concurrency: CONCURRENCY })) next.push(...take(walk, a, depth, next.length));
+    walk.requests += next.length;
     // level by level: which quarters to ask follows from the answers above them
-    answers = yield* Effect.forEach(next, page, { concurrency: 4 });
+    answers = yield* Effect.forEach(next, page, { concurrency: CONCURRENCY });
   }
   const rijen: ChargeRow[] = [];
-  for (const f of seen.values()) {
+  for (const f of walk.seen.values()) {
     const row = reduce(f);
     if (row) rijen.push(row);
   }
-  // without a total, only a box that had to be cut off shows that something is missing
-  const compleet = first.total === null ? !cut : seen.size >= first.total;
-  return { tijd: yield* Clock.currentTimeMillis, totaal: first.total, gelezen: seen.size, compleet, rijen } satisfies ChargeSet;
+  return { tijd: yield* Clock.currentTimeMillis, totaal: first.total, gelezen: walk.seen.size, compleet: !walk.missing, rijen } satisfies ChargeSet;
 });
 
 export const chargingIn = Effect.fn("ndw.chargingIn")(function* (box: Bbox): Effect.fn.Return<ChargeSet, ToolInputError | UpstreamError | SourceUnavailable, Upstream | Cache> {

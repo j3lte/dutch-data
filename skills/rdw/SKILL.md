@@ -39,8 +39,9 @@ Connect the server:
 - How many diesel, petrol, hybrid or electric vehicles → `rdw_fleet_count` dataset `brandstof` (fuel of all vehicle
   kinds, no `voertuigsoort`); electric cars → dataset `voertuigen` with `zonderVerbrandingsmotor` + `voertuigsoort:
   Personenauto`
-- Parking garages, P+R, paid or permit areas, charging points, max height in a gemeente → `rdw_parking`
-- Not this source: car ownership or sales per gemeente, buurt or year → `cbs-data`; traffic jams or roadworks now →
+- Parking garages (their max height and registered charging capacity), P+R, paid or permit areas in a gemeente →
+  `rdw_parking`
+- Not this source: charging points (where, how many, which are free) → `ndw` (`ndw_charging`); car ownership or sales per gemeente, buurt or year → `cbs-data`; traffic jams or roadworks now →
   `ndw`; registered road accidents → `rws`; other RDW datasets (erkende bedrijven, tarieven) → `overheid-data` with
   `overheid_query` (dataset id or catalog name)
 

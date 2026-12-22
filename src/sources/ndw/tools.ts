@@ -68,7 +68,8 @@ const chargingTool = defineTool({
   title: "EV charging points now",
   description:
     "Electric car charging points in the Netherlands now (NDW DOT-NL): address, operator, per connector type and power " +
-    "how many are free, tariff ids (no prices). One of gebied, bij or bbox.",
+    "how many are free, tariff ids (no prices). aantal counts locations, each with one or more connectors " +
+    "(totalen.aansluitingen); totaal - vrij is not \"in use\". No national count. One of gebied, bij or bbox.",
   parameters: Schema.Struct({
     gebied: optStr("Gemeente, woonplaats, wijk or buurt: inside its outline.", { trim: true, min: 2 }),
     bij: optStr("Place or address: within km, nearest first.", { trim: true, min: 2 }),

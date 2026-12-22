@@ -1,6 +1,6 @@
 ---
 name: ndw
-description: "Dutch road traffic and EV charging right now from NDW (Nationaal Dataportaal Wegverkeer, ndw_* tools): traffic jams with delay and queue length, accidents, broken-down vehicles and roadworks on A and N roads, by road, provincie or place; matrix signs (speed limits, closed lanes); bridge openings now and planned; electric car charging points, which are free and how fast; through the CLI, planned roadworks, events and travel times. Use whenever the user asks about traffic or charging points now, even when NDW isn't named (\"staat er file op de A2\", \"ongeluk op de A12\", \"is de brug open\", \"wanneer gaat de Julianabrug open\", \"welke snelheid staat er boven de A13\", \"wegwerkzaamheden volgend weekend\", \"reistijd A2 nu\", \"vrije laadpaal in de buurt\", \"waar kan ik snelladen in Utrecht\", \"is there a traffic jam near Amsterdam\"). Not for accident statistics (rws) or traffic counts over time."
+description: "Dutch road traffic and EV charging right now from NDW (Nationaal Dataportaal Wegverkeer, ndw_* tools): traffic jams with delay and queue length, accidents, broken-down vehicles and roadworks on A and N roads, by road, provincie or place; matrix signs (speed limits, closed lanes); bridge openings now and planned; electric car charging points, which are free and how fast; through the CLI, planned roadworks, events and travel times. Use whenever the user asks about traffic or charging points now, even when NDW isn't named (\"staat er file op de A2\", \"hoe lang is de file bij Utrecht\", \"ongeluk op de A12\", \"is de brug open\", \"wanneer gaat de Julianabrug open\", \"welke snelheid staat er boven de A13\", \"wegwerkzaamheden in Gelderland nu\", \"wegwerkzaamheden volgend weekend\", \"reistijd A2 nu\", \"vrije laadpaal in de buurt\", \"waar kan ik snelladen in Utrecht\", \"is there a traffic jam near Amsterdam\"). Not for accident statistics (rws) or traffic counts over time."
 ---
 
 # NDW (ndw)
@@ -140,7 +140,7 @@ flags.) Then read the file with `jq` or `head`. The first run downloads the feed
   `FIS (nearest, <m> m)` = the nearest FIS bridge within 150 m, `VILD` = the AlertC point's name, null = unnamed.
 
 - `ndw_charging`: one row per charging location (`adres`, `exploitant`, `lat`/`lon`, `bijgewerkt`), with `aansluitingen`
-  per connector type and power: `type` (Type 2, CCS, CHAdeMO, Type 1), `kw` (null = unknown or impossible upstream
+  per connector type and power: `type` (Type 2, CCS, CHAdeMO, Type 1; any other keeps its raw OCPI name), `kw` (null = unknown or impossible upstream
   value), `stroom` AC/DC, `vrij` and `totaal` connectors, `vasteKabel`, `tarieven` (ids). With `minKw` / `alleenVrij`
   both must hold on the same connector row, and only matching rows are shown and counted. `aantal` counts every matching
   location (not only `limit`), `totaalInGebied` all locations in the area before those filters, `totalen` adds up
@@ -152,8 +152,10 @@ flags.) Then read the file with `jq` or `head`. The first run downloads the feed
   - The status is what the operator last sent: some feeds are stuck for days or weeks (`bijgewerkt`, `let`).
   - No prices: `tarieven` are ids into the tariff file (see "Direct API fallback"). No history and no municipality
     field: an area is its PDOK outline or a box.
-  - One call reads at most 10 000 locations and 1 square degree: a provincie is mostly too large. For a national count
-    use the GeoJSON file below.
+  - One call reads at most 20 000 locations and 1 square degree: many provincies are too large (provincie Utrecht
+    fits). For a national count use the GeoJSON file below; `gebied: Nederland` is refused.
+  - Check `gebied.naam`: an ambiguous name gives one match (`Bergen` is Bergen (L); ask `Bergen (NH)` for the other).
+    A provincie name that is also a village needs `provincie Zeeland` (`let` says so).
 
 ## Gotchas
 

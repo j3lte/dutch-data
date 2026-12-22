@@ -13,7 +13,8 @@ Vehicle questions (what a kenteken is, APK, recalls, counts of registered vehicl
 skill (`rdw_vehicle`, `rdw_apk`, `rdw_fleet_count`, `rdw_parking`). Other RDW datasets stay here, through
 `overheid_query`.
 
-Charging points for electric cars (laadpalen: where, free now, power) go to the `ndw` skill (`ndw_charging`).
+Charging points for electric cars (laadpalen): where they are, how many there are and which are free go to the `ndw`
+skill (`ndw_charging`). Which dataset, API or licence exists for charging points stays here (`overheid_route`).
 
 Air quality questions (luchtkwaliteit, fijnstof, NO2, ozon, LKI, smog; now, a station's series, stations, a forecast at
 an address) go to the `luchtmeetnet` skill (`lucht_now`, `lucht_series`, `lucht_stations`, `lucht_forecast`).

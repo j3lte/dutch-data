@@ -117,8 +117,11 @@ export function parsePoint(text: string): ParsedPoint | undefined {
   return { kind: "wgs84", lat: a, lon: b, swapped: false };
 }
 
-// Loose envelope of European Netherlands; for sanity checks, not borders.
+/** Loose envelope of European Netherlands; for sanity checks, not borders. */
+export const NL_WGS84 = { minLat: 50.6, maxLat: 53.7, minLon: 3.2, maxLon: 7.3 };
+
 export function inNetherlands(p: ParsedPoint): boolean {
-  if (p.kind === "wgs84") return p.lat >= 50.6 && p.lat <= 53.7 && p.lon >= 3.2 && p.lon <= 7.3;
+  const { minLat, maxLat, minLon, maxLon } = NL_WGS84;
+  if (p.kind === "wgs84") return p.lat >= minLat && p.lat <= maxLat && p.lon >= minLon && p.lon <= maxLon;
   return p.x >= 0 && p.x <= 300000 && p.y >= 289000 && p.y <= 629000;
 }

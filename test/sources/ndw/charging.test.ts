@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { Effect, Schema } from "effect";
 import { TestClock } from "effect/testing";
 import { ToolInputError, UpstreamError } from "../../../src/core/errors.ts";
+import { Upstream, type RequestSpec } from "../../../src/core/http/upstream.ts";
 import { chargingAt, type ChargingInput } from "../../../src/sources/ndw/charging.ts";
 import { source } from "../../../src/sources/ndw/index.ts";
 import { drive, json, type Route, runDriven, runDrivenExit, text, world } from "../../support/effect.ts";
@@ -32,7 +33,7 @@ interface F {
   lat?: number;
   lon?: number;
   address?: string | null;
-  cpo?: string;
+  cpo?: string | null;
   updated?: string;
   operator?: string | null;
   owner?: string | null;
@@ -51,7 +52,7 @@ function feature(f: F): Feature {
     properties: {
       address: f.address === undefined ? `Straat ${f.id}` : f.address,
       last_updated: f.updated ?? "2026-12-22T12:00:00Z",
-      cpo_id: f.cpo ?? "AAA",
+      cpo_id: f.cpo === undefined ? "AAA" : f.cpo,
       operator_name: f.operator === undefined ? "Exploitant" : f.operator,
       owner_name: f.owner === undefined ? "Eigenaar" : f.owner,
       availabilities: (f.av ?? [{}]).map(availability),
@@ -60,7 +61,7 @@ function feature(f: F): Feature {
 }
 
 /** How the fake answers a box. Without it: the features inside the box, at most 1 000, with their total. */
-interface Upstream {
+interface Answers {
   /** false: no x-total-count */
   header?: boolean;
   /** what x-total-count claims, whatever the box holds */
@@ -73,7 +74,7 @@ function inBox(f: Feature, [x0 = 0, y0 = 0, x1 = 0, y1 = 0]: number[]): boolean 
 }
 
 /** Like NDW: a box answers at most 1 000 features and the box's total; the cursor link is never needed. */
-function dotnl(list: Feature[], o: Upstream = {}): Route {
+function dotnl(list: Feature[], o: Answers = {}): Route {
   return (u) => {
     if (u.hostname !== "dotnl.ndw.nu" || u.pathname !== PATH) return undefined;
     const box = (u.searchParams.get("bbox") ?? "").split(",").map(Number);
@@ -85,15 +86,21 @@ function dotnl(list: Feature[], o: Upstream = {}): Route {
 
 const WKT = "POLYGON((4.474 51.918,4.477 51.918,4.477 51.9195,4.474 51.9195,4.474 51.918))";
 
-function pdok(o: { wkt?: string } = {}): Route {
+interface Pdok {
+  wkt?: string;
+  /** the area PDOK answers */
+  area?: { type: string; weergavenaam: string };
+}
+
+function pdok(o: Pdok = {}): Route {
   return (u) => {
     if (u.hostname !== "api.pdok.nl") return undefined;
-    if (u.searchParams.get("fl")?.includes("geometrie_ll")) return json({ response: { docs: [{ type: "gemeente", weergavenaam: "Gemeente Testdam", geometrie_ll: o.wkt ?? WKT }] } });
+    if (u.searchParams.get("fl")?.includes("geometrie_ll")) return json({ response: { docs: [{ ...(o.area ?? { type: "gemeente", weergavenaam: "Gemeente Testdam" }), geometrie_ll: o.wkt ?? WKT }] } });
     return json({ response: { docs: [{ type: "adres", weergavenaam: "Zoutmanstraat 14, 3012EV Rotterdam", centroide_ll: "POINT(4.475165 51.921478)" }] } });
   };
 }
 
-function routes(list: Feature[] = FIXTURE, o: { wkt?: string } & Upstream = {}): Route {
+function routes(list: Feature[] = FIXTURE, o: Pdok & Answers = {}): Route {
   const d = dotnl(list, o);
   const p = pdok(o);
   return (u, c) => d(u, c) ?? p(u, c);
@@ -231,12 +238,38 @@ describe("ndw_charging: input", () => {
     ["lat and lon swapped", { bbox: [51.91, 4.47, 51.93, 4.48] }, /outside the Netherlands/],
     ["partly abroad", { bbox: [2, 51.5, 3.5, 52] }, /outside the Netherlands/],
     ["over 1 square degree", { bbox: [4, 51, 5.5, 52] }, /square degree/],
+    ["over 1 square degree once rounded", { bbox: [4.10005, 51.10005, 5.10005, 52.10005] }, /square degree/],
+    ["west of the limit", { bbox: [3.1, 51.2, 3.9, 51.4] }, /outside the Netherlands \(lon 3\.2-7\.3, lat 50\.6-53\.7\)/],
+    ["the country", { gebied: "Nederland" }, /whole country/],
+    ["the country, more words", { gebied: " Heel Nederland " }, /whole country/],
+    ["the country in English", { gebied: "the Netherlands" }, /whole country/],
   ])("%s is an input error before any request", async (_name, i, message) => {
     const e = await failure(i);
     expect(e).toBeInstanceOf(ToolInputError);
     expect((e as ToolInputError).message).toMatch(message);
     expect((e as ToolInputError).hint).toBeTruthy();
     expect(world().calls).toEqual([]);
+  });
+
+  test("the hints say what to do instead", async () => {
+    const hint = async (i: Partial<ChargingInput>) => ((await failure(i)) as ToolInputError).hint;
+    expect(await hint({ gebied: "Nederland" })).toContain("https://opendata.ndw.nu/charging_point_locations.geojson.gz");
+    expect(await hint({ bbox: [3.1, 51.2, 3.9, 51.4] })).toMatch(/lon 3\.2-7\.3, lat 50\.6-53\.7/);
+    expect(await hint({ bbox: [51.91, 4.47, 51.93, 4.48] })).toMatch(/swap/i);
+    expect(await hint({ bbox: [3.1, 51.2, 3.9, 51.4] })).not.toMatch(/swap/i);
+  });
+
+  test.each<[string, string, string, boolean]>([
+    ["Zeeland", "buurt", "Buurt Zeeland", true],
+    ["utrecht", "woonplaats", "Utrecht", true],
+    ["Friesland", "wijk", "Wijk Friesland", true],
+    ["Utrecht", "gemeente", "Gemeente Utrecht", false],
+    ["Lombok", "buurt", "Lombok, Utrecht", false],
+    ["buurt Zeeland", "buurt", "Buurt Zeeland", false],
+  ])("gebied %s answered by a %s says so when the name is a provincie's", async (gebied, type, weergavenaam, noted) => {
+    const r = await ask({ gebied }, routes([feature({ id: "a", lat: 51.919, lon: 4.475 })], { area: { type, weergavenaam } }));
+    const note = `This is the ${type} ${weergavenaam}, not the provincie; ask 'provincie ${gebied.charAt(0).toUpperCase()}${gebied.slice(1)}'.`;
+    expect((r.let ?? []).includes(note)).toBe(noted);
   });
 
   test("exactly 1 square degree is allowed", async () => {
@@ -278,7 +311,10 @@ describe("ndw_charging: input", () => {
 describe("ndw_charging: more than one page", () => {
   const f = (id: string, lon = 4.475, lat = 51.92) => feature({ id, lon, lat });
   /** `n` locations spread over the box, so its quarters each hold fewer. */
-  const spread = (n: number) => Array.from({ length: n }, (_, i) => f(`n${i}`, 4.4701 + (i % 50) * 0.0001975, 51.9101 + Math.floor(i / 50) * 0.0004));
+  const spread = (n: number) => {
+    const rows = Math.ceil(n / 50);
+    return Array.from({ length: n }, (_, i) => f(`n${i}`, 4.4701 + (i % 50) * 0.0001975, 51.9101 + Math.floor(i / 50) * (0.0196 / rows)));
+  };
 
   test("a box over 1 000 locations is asked again in four quarters, without a cursor", async () => {
     const r = await ask({ bbox: BOX, limit: 1 }, routes(spread(2400)));
@@ -306,11 +342,12 @@ describe("ndw_charging: more than one page", () => {
     expect(r.let).toBeUndefined();
   });
 
-  test("more than 10 000 locations fails after the first page", async () => {
-    const e = await failure({ bbox: BOX }, routes([f("a")], { total: 10_001 }));
+  test("20 000 locations is still read, one more fails after the first page", async () => {
+    await ask({ bbox: BOX }, routes([f("a")], { total: 20_000 }));
+    const e = await failure({ bbox: BOX }, routes([f("a")], { total: 20_001 }));
     expect(e).toBeInstanceOf(ToolInputError);
-    expect((e as ToolInputError).message).toMatch(/10001/);
-    expect((e as ToolInputError).hint).toMatch(/smaller/);
+    expect((e as ToolInputError).message).toMatch(/20001.*20000/);
+    expect((e as ToolInputError).hint).toMatch(/smaller.*gemeente, wijk or buurt/);
     expect(dotnlCalls()).toHaveLength(1);
   });
 
@@ -320,7 +357,7 @@ describe("ndw_charging: more than one page", () => {
     expect(r.let?.join(" ")).toMatch(/incomplete.*1 of 5/i);
   });
 
-  test.each<[string, Upstream, RegExp]>([
+  test.each<[string, Answers, RegExp]>([
     ["with a total", {}, /incomplete.*1000 of 1500/i],
     ["without one", { header: false }, /incomplete.*1000.*no total/i],
   ])("more than 1 000 on one spot %s cannot be split: the splitting stops", async (_name, o, note) => {
@@ -328,7 +365,111 @@ describe("ndw_charging: more than one page", () => {
     const r = await ask({ bbox: BOX, limit: 1 }, routes(spot, o));
     expect(r.aantal).toBe(1000);
     expect(r.let?.join(" ")).toMatch(note);
-    expect(dotnlCalls().length).toBeLessThanOrEqual(60);
+    // the box, then 6 levels of 4 quarters around the one full one
+    expect(dotnlCalls()).toHaveLength(25);
+  });
+
+  test("the splitting stops at 60 requests", async () => {
+    // 15 spots of 1 100, one in each of 15 of the 16 second-level boxes: more than 60 requests could separate
+    const spots = Array.from({ length: 15 }, (_, k) => Array.from({ length: 1100 }, (_, i) => f(`k${k}-${i}`, 4.4711 + (k % 4) * 0.0025, 51.9111 + Math.floor(k / 4) * 0.005))).flat();
+    const r = await ask({ bbox: BOX, limit: 1 }, routes(spots));
+    // 1 + 4 + 16, then 9 full boxes split: 57; a 10th would make 61
+    expect(dotnlCalls()).toHaveLength(57);
+    expect(r.let?.join(" ")).toMatch(/incomplete/);
+  });
+
+  /** `list` answers the first request, `later` every next one. */
+  const changing = (list: Feature[], later: Feature[]): Route => {
+    let n = 0;
+    return (u, c) => routes(n++ === 0 ? list : later)(u, c);
+  };
+
+  test("a location that disappears between requests gives no incomplete note", async () => {
+    const list = spread(1500);
+    const r = await ask({ bbox: BOX, limit: 1 }, changing(list, list.slice(1)));
+    expect(r.aantal).toBeGreaterThanOrEqual(1499);
+    expect(r.let).toBeUndefined();
+  });
+
+  test("a short answer is asked once more, and the second one counts", async () => {
+    let n = 0;
+    const list = [f("a"), f("b")];
+    const route: Route = (u, c) => (n++ === 0 ? routes(list.slice(0, 1), { total: 2 })(u, c) : routes(list)(u, c));
+    const r = await ask({ bbox: BOX }, route);
+    expect(ids(r)).toEqual(["a", "b"]);
+    expect(r.let).toBeUndefined();
+    expect(dotnlCalls()).toHaveLength(2);
+  });
+
+  test("short twice: incomplete, without a third request", async () => {
+    const r = await ask({ bbox: BOX }, routes([f("a")], { total: 2 }));
+    expect(r.let?.join(" ")).toMatch(/incomplete/);
+    expect(dotnlCalls()).toHaveLength(2);
+  });
+
+  test("a short quarter makes the answer incomplete, however many locations were read", async () => {
+    const list = spread(1500);
+    const route: Route = (u, c) => {
+      const res = routes(list)(u, c) as Response;
+      if (!u.searchParams.get("bbox")?.startsWith("4.47,51.91,4.475")) return res;
+      return json({ type: "FeatureCollection", features: list.slice(0, 3) }, 200, { "x-total-count": "4" });
+    };
+    const r = await ask({ bbox: BOX, limit: 1 }, route);
+    expect(r.let?.join(" ")).toMatch(/incomplete/);
+  });
+
+  test("features without an id are left out of count and rows alike", async () => {
+    const anon = { type: "Feature", geometry: { type: "Point", coordinates: [4.475, 51.92] }, properties: {} };
+    const r = await ask({ bbox: BOX }, routes([f("a"), anon, { ...anon }], { total: 5 }));
+    expect(ids(r)).toEqual(["a"]);
+    expect(r.let?.join(" ")).toMatch(/1 of 5/);
+  });
+
+  /** A 200 whose body breaks off. */
+  const broken = () => new Response(new ReadableStream({ pull: (c) => c.error(new Error("connection reset")) }), { status: 200 });
+
+  test("a body that breaks off in one quarter is asked again", async () => {
+    let failed = 0;
+    const list = spread(1500);
+    const route: Route = (u, c) => (u.searchParams.get("bbox")?.startsWith("4.475,51.92") && failed++ < 2 ? broken() : routes(list)(u, c));
+    const r = await ask({ bbox: BOX, limit: 1 }, route);
+    expect(r.aantal).toBe(1500);
+    expect(r.let).toBeUndefined();
+    expect(dotnlCalls()).toHaveLength(7);
+  });
+
+  test("a body that keeps breaking off fails after two retries", async () => {
+    const e = await failure({ bbox: BOX }, broken);
+    expect(e).toBeInstanceOf(UpstreamError);
+    expect((e as UpstreamError).reason).toBe("network");
+    expect(dotnlCalls()).toHaveLength(3);
+  });
+
+  test("a failing quarter fails the call: no partial answer", async () => {
+    const list = spread(1500);
+    const route: Route = (u, c) => (u.searchParams.get("bbox")?.startsWith("4.475,51.92") ? text("no", 400) : routes(list)(u, c));
+    expect(await failure({ bbox: BOX }, route)).toBeInstanceOf(UpstreamError);
+  });
+
+  test("requests go through the ndw-dotnl breaker at 5 a second, at most 4 at a time", async () => {
+    const specs: RequestSpec[] = [];
+    let [inFlight, most] = [0, 0];
+    const watched = chargingAt(input({ bbox: BOX, limit: 1 }), NOW).pipe(
+      Effect.updateService(Upstream, (up) => ({
+        ...up,
+        request: (spec: RequestSpec) =>
+          Effect.suspend(() => {
+            specs.push(spec);
+            most = Math.max(most, ++inFlight);
+            return Effect.sleep("3 seconds").pipe(Effect.andThen(up.request(spec)), Effect.ensuring(Effect.sync(() => inFlight--)));
+          }),
+      })),
+    );
+    // 6 000 locations: all four quarters are full, so the next level asks 16 boxes
+    await runDriven(watched, { route: routes(spread(6000)) });
+    expect(specs.length).toBeGreaterThan(20);
+    expect(most).toBe(4);
+    for (const s of specs) expect(s).toMatchObject({ breakerKey: "ndw-dotnl", throttle: { key: "ndw-dotnl", perSecond: 5 } });
   });
 });
 
@@ -388,6 +529,46 @@ describe("ndw_charging: duplicates", () => {
     expect(got).toEqual({ new: null, old: "new", older: null });
   });
 
+  test("three operators on one pole: both older ones point at the newest", async () => {
+    const got = await flag([base, twin(), twin({ id: "third", cpo: "ENE", updated: "2026-12-21T07:00:00Z" })]);
+    expect(got).toEqual({ new: null, old: "new", third: "new" });
+  });
+
+  test("two poles of each operator at one address pair one to one", async () => {
+    const got = await flag([base, { ...base, id: "new2", updated: "2026-12-22T08:00:00Z" }, twin(), twin({ id: "old2", updated: "2026-12-22T06:00:00Z" })]);
+    expect(got).toEqual({ new: null, new2: null, old: "new", old2: "new2" });
+  });
+
+  test("a flagged location is no twin", async () => {
+    // b is a's twin; c is within 25 m of b only, so it stays unflagged
+    const got = await flag([
+      { ...base, id: "a", cpo: "AAA" },
+      twin({ id: "b", cpo: "BBB", lat: 51.92 + 20 * M_LAT }),
+      twin({ id: "c", cpo: "CCC", lat: 51.92 + 40 * M_LAT, updated: "2026-12-21T07:00:00Z" }),
+    ]);
+    expect(got).toEqual({ a: null, b: "a", c: null });
+  });
+
+  test.each<[string, Partial<F>]>([
+    ["no operator code on the older", { cpo: null }],
+    ["no address", { address: "" }],
+  ])("%s: not flagged", async (_name, o) => {
+    const other: F = o.address === "" ? { ...base, address: "" } : base;
+    expect(await flag([twin(o), other])).toEqual({ old: null, new: null });
+  });
+
+  test("no operator code on the newer: not flagged", async () => {
+    expect(await flag([twin(), { ...base, cpo: null }])).toEqual({ old: null, new: null });
+  });
+
+  test("the twin may lie just outside the asked area", async () => {
+    // the outline ends at lat 51.9195, its box is fetched rounded outward
+    const wkt = "POLYGON((4.474 51.918,4.477 51.918,4.477 51.919495,4.474 51.919495,4.474 51.918))";
+    const list = [feature(twin({ lat: 51.919495 - M_LAT })), feature({ ...base, lat: 51.919495 + 0.1 * M_LAT })];
+    const r = await ask({ gebied: "Testdam" }, routes(list, { wkt }));
+    expect(r.locaties.map((l) => [l.id, l.mogelijkDubbelVan])).toEqual([["old", "new"]]);
+  });
+
   test("the fixture's TotalEnergies/Velian pair is flagged, never dropped: the older status points at the newer", async () => {
     const r = await ask();
     expect(r.aantal).toBe(12);
@@ -441,6 +622,30 @@ describe("ndw_charging: order, notes, areas", () => {
     expect((await ask({ bij: "Zoutmanstraat 14, Rotterdam", km: 2 }, routes(list))).totaalInGebied).toBe(3);
   });
 
+  test("a status without a date is null and counts as old", async () => {
+    const r = await ask({ bbox: BOX }, routes([feature({ id: "a", updated: "" })]));
+    expect(r.locaties[0]?.bijgewerkt).toBeNull();
+    expect(r.let?.join(" ")).toMatch(/older than 3 days/);
+  });
+
+  test("bbox: only what lies in the asked box, not in the rounded one that is fetched", async () => {
+    const r = await ask({ bbox: [4.47001, 51.91, 4.48, 51.93] }, routes([feature({ id: "in" }), feature({ id: "out", lon: 4.470005 })]));
+    expect(ids(r)).toEqual(["in"]);
+    expect(r.totaalInGebied).toBe(1);
+  });
+
+  test("bij: the corners of the box are farther than km", async () => {
+    const at = 51.921478;
+    const corner = feature({ id: "corner", lat: at + 900 * M_LAT, lon: 4.475165 + 0.0131 });
+    const r = await ask({ bij: "Zoutmanstraat 14, Rotterdam" }, routes([corner, feature({ id: "a", lat: at, lon: 4.475165 })]));
+    expect(ids(r)).toEqual(["a"]);
+  });
+
+  test("bij: a place that may not be the one asked is marked", async () => {
+    const r = await ask({ bij: "Nergenshuizen" });
+    expect(r.bij?.benadering).toBe(true);
+  });
+
   test("gebied: everything inside the outline, not the whole box", async () => {
     // triangle: its box holds "out", the outline does not
     const wkt = "POLYGON((4.47 51.91,4.48 51.91,4.47 51.93,4.47 51.91))";
@@ -479,6 +684,39 @@ describe("ndw_charging: cache and upstream", () => {
     );
     expect(second).toEqual(first as never);
     expect(dotnlCalls().length).toBeGreaterThan(1);
+  });
+
+  test.each<[string, string, boolean]>([
+    ["TTL 60 s: a hit at 55 s", "55 seconds", false],
+    ["TTL 60 s: fetched again at 65 s", "65 seconds", true],
+  ])("%s", async (_name, later, again) => {
+    await runDriven(
+      Effect.gen(function* () {
+        yield* drive(chargingAt(input({ bbox: BOX }), NOW));
+        yield* TestClock.adjust(later as `${number} seconds`);
+        yield* drive(chargingAt(input({ bbox: BOX }), NOW));
+      }),
+      { route: routes() },
+    );
+    expect(dotnlCalls()).toHaveLength(again ? 2 : 1);
+  });
+
+  test.each<[number, boolean]>([
+    [590, true],
+    [610, false],
+  ])("stale for 10 minutes: after %d s the stored rows answer: %s", async (seconds, answers) => {
+    let down = false;
+    const route: Route = (u, c) => (down ? text("oops", 500) : routes()(u, c));
+    const exit = await runDrivenExit(
+      Effect.gen(function* () {
+        yield* drive(chargingAt(input({ bbox: BOX }), NOW));
+        down = true;
+        yield* TestClock.adjust(`${seconds} seconds` as `${number} seconds`);
+        return yield* drive(chargingAt(input({ bbox: BOX }), NOW));
+      }),
+      { route },
+    );
+    expect(exit._tag).toBe(answers ? "Success" : "Failure");
   });
 
   test.each<[string, Route]>([

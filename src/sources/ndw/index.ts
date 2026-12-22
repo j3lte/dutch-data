@@ -1,7 +1,8 @@
 /**
  * NDW (Nationaal Dataportaal Wegverkeer): Dutch road traffic now (jams, accidents, roadworks) and bridge openings,
- * from the open DATEX II feeds on opendata.ndw.nu, and EV charging points from DOT-NL (dotnl.ndw.nu). Keyless. Road numbers and place names come from AlertC codes
- * through VILD (shared/vild.ts), bridge names from FIS (shared/fis.ts).
+ * from the open DATEX II feeds on opendata.ndw.nu, and EV charging points from DOT-NL (dotnl.ndw.nu). Keyless.
+ * Road numbers and place names come from AlertC codes through VILD (shared/vild.ts), bridge names from FIS
+ * (shared/fis.ts).
  */
 import type { Source } from "../../core/tool.ts";
 import { commands } from "./commands.ts";
