@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { perFractie } from "../../../src/sources/raad/entity.ts";
-import { clock, hasAll, segmentWindow } from "../../../src/sources/raad/find.ts";
+import { allWordMoments, anyWordMoments, clock, segmentWindow } from "../../../src/sources/raad/find.ts";
 
 describe("perFractie", () => {
   const v = (group_name: string | undefined, option: string): Record<string, unknown> => ({ group_name, option });
@@ -15,10 +15,19 @@ describe("perFractie", () => {
   });
 });
 
-describe("hasAll", () => {
-  test("every word, case and accents ignored", () => {
-    expect(hasAll("Het WARMTENET van Utrecht", ["warmtenet", "utrecht"])).toBe(true);
-    expect(hasAll("Het warmtenet", ["warmtenet", "utrecht"])).toBe(false);
+describe("moments", () => {
+  const spoken = (...texts: string[]) => texts.map((t) => ({ opname: "a", t }));
+
+  test("every word, case ignored, in one segment or a few neighbouring ones, without overlap", () => {
+    expect(allWordMoments(spoken("Het WARMTENET van Utrecht"), ["warmtenet", "utrecht"])).toHaveLength(1);
+    expect(allWordMoments(spoken("Het warmtenet"), ["warmtenet", "utrecht"])).toEqual([]);
+    const s = spoken("x", "warmtenet utrecht", "utrecht", "warmtenet");
+    expect(allWordMoments(s, ["warmtenet", "utrecht"]).map((m) => m.text)).toEqual(["warmtenet utrecht", "utrecht warmtenet"]);
+  });
+
+  test("any word, the segments with most words first", () => {
+    const s = spoken("utrecht", "niets", "warmtenet in Utrecht");
+    expect(anyWordMoments(s, ["warmtenet", "utrecht"]).map((m) => [m.text, m.word])).toEqual([["warmtenet in Utrecht", "warmtenet"], ["utrecht", "utrecht"]]);
   });
 });
 

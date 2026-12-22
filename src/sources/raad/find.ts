@@ -13,10 +13,64 @@ export function segmentWindow(text: string, first: string): string {
   return `${start > 0 ? "…" : ""}${raw}${start + SEGMENT_CHARS < text.length ? "…" : ""}`;
 }
 
-/** True when every (folded) word occurs in the segment. */
-export function hasAll(text: string, words: readonly string[]): boolean {
-  const folded = foldAligned(text);
-  return words.every((w) => folded.includes(w));
+/** A moment may run over this many segments of one recording: a sentence is often cut between two. */
+const NEIGHBOURS = 3;
+
+interface Spoken {
+  opname: string;
+  t: string;
+}
+
+export interface Moment<S extends Spoken> {
+  first: S;
+  /** The text of the segments the moment runs over. */
+  text: string;
+}
+
+/** Which of the words each segment holds. */
+function held(segments: readonly Spoken[], words: readonly string[]): string[][] {
+  return segments.map((g) => {
+    const folded = foldAligned(g.t);
+    return words.filter((w) => folded.includes(w));
+  });
+}
+
+/** The last segment of the shortest run from `i` in one recording that holds all `n` words; -1 when there is none. */
+function runEnd(segments: readonly Spoken[], holds: readonly string[][], i: number, n: number): number {
+  const found = new Set<string>();
+  for (let k = i; k < i + NEIGHBOURS && segments[k]?.opname === segments[i]?.opname; k++) {
+    for (const w of holds[k] ?? []) found.add(w);
+    if (found.size === n) return k;
+  }
+  return -1;
+}
+
+/** True when the run i..end needs segment i: it holds a word that no later segment of the run has. */
+function needsFirst(holds: readonly string[][], i: number, end: number): boolean {
+  const later = new Set(holds.slice(i + 1, end + 1).flat());
+  return i === end || (holds[i] ?? []).some((w) => !later.has(w));
+}
+
+/** The moments that hold every word, in one segment or in a few neighbouring ones, without overlap. */
+export function allWordMoments<S extends Spoken>(segments: readonly S[], words: readonly string[]): Moment<S>[] {
+  const holds = held(segments, words);
+  const out: Moment<S>[] = [];
+  for (let i = 0; i < segments.length; i++) {
+    const end = runEnd(segments, holds, i, new Set(words).size);
+    if (end < 0 || !needsFirst(holds, i, end)) continue;
+    out.push({ first: segments[i] as S, text: segments.slice(i, end + 1).map((g) => g.t).join(" ") });
+    i = end;
+  }
+  return out;
+}
+
+/** The segments that hold any of the words, those with most of them first. */
+export function anyWordMoments<S extends Spoken>(segments: readonly S[], words: readonly string[]): (Moment<S> & { word: string })[] {
+  const holds = held(segments, words);
+  return segments
+    .map((g, i) => ({ first: g, text: g.t, word: holds[i]?.[0] ?? "", n: holds[i]?.length ?? 0 }))
+    .filter((m) => m.n > 0)
+    .sort((a, b) => b.n - a.n);
 }
 
 /** Seconds as h:mm:ss ("1:02:03"; under an hour "0:07:05"). */

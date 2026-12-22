@@ -46,7 +46,7 @@ export const documentTool = defineTool({
     id: str("Item id from raad_search, e.g. document:ibabs:gemeente:utrecht:<uuid>", { trim: true, pattern: ID, message: "expected a meeting, document, motion or recording id from raad_search (agenda_item ids are not served: use the meeting id)" }),
     max: intDefault("Characters of text to return", 8000, { min: 500, max: 50000 }),
     offset: optInt("Start of the text window: `volgende` or a treffers offset", { min: 0 }),
-    zoek: optStr("Words (all must occur): lists the passages in the text, or the moments in a meeting's transcripts", { trim: true, min: 2 }),
+    zoek: optStr("Words: passages of a text holding all of them, or moments in a meeting's transcripts (close together, else any)", { trim: true, min: 2 }),
     perLid: optBool("Motion: also every member's vote"),
   }),
   readOnly: true,
