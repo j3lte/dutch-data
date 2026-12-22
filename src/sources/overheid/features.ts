@@ -134,7 +134,7 @@ const LOOPED_NOTE =
  */
 function totals({ f, s, local }: Job, c: Counted): Pick<Result, "totaal" | "totaalMinimaal"> {
   // an aggregate over part of the matches must not stand under their full count
-  if (!s.group && f.matched !== undefined && !(f.short && aggregateOnly(s))) return { totaal: f.matched };
+  if (!s.group && f.matched !== undefined && !((f.short || f.capped) && aggregateOnly(s))) return { totaal: f.matched };
   if (!local.length && !s.group && !s.count && !aggregateOnly(s)) return {};
   if (c.sawAll) return { totaal: c.n };
   if (f.capped || f.looped || f.short) return { totaalMinimaal: c.n };
@@ -146,7 +146,7 @@ function partialNotes(f: Fetched): string[] {
   const notes: string[] = [];
   if (f.capped) notes.push(CAPPED_NOTE);
   if (f.looped) notes.push(LOOPED_NOTE);
-  if (f.short) notes.push(`de server gaf maar ${f.feats.length} van ${f.matched} features (eigen paginagrens): resultaten onvolledig`);
+  if (f.short) notes.push(`de server gaf maar ${f.feats.length} ${f.matched === undefined ? "" : `van ${f.matched} `}features (eigen paginagrens): resultaten onvolledig`);
   return notes;
 }
 
