@@ -160,11 +160,11 @@ function names(xs: readonly Span[]): string {
   return xs.map((s) => s.name).join(" en ");
 }
 
-/** "(voorganger A)", or for a fractie that had one member left "(enige lid kwam van A)". */
+/** "(voorganger A)", or when A had one member left "(het enige lid van A ging hierin verder)". */
 function cameFrom(links: readonly Link[]): string {
   if (!links.length) return "";
   const from = names(links.map((l) => l.from));
-  return links.every((l) => l.sole) ? ` (enige lid kwam van ${from})` : ` (voorganger ${from})`;
+  return links.every((l) => l.sole) ? ` (het enige lid van ${from} ging hierin verder)` : ` (voorganger ${from})`;
 }
 
 function wentTo(links: readonly Link[]): string {

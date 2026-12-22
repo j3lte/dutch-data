@@ -46,7 +46,7 @@ describe("fractie period note", () => {
   test("one member left is not a successor party", async () => {
     expect(await noteOf("tk_voting_behaviour", { party: "50PLUS", since: "2021-01-01", until: "2022-01-01" })).toContain("t/m 2021-05-11 (enige lid verder als Fractie Den Haan)");
     const to = await noteOf("tk_voting_behaviour", { party: "Fractie Den Haan", since: "2021-01-01", until: "2022-01-01" });
-    expect(to).toContain("(enige lid kwam van 50PLUS)");
+    expect(to).toContain("(het enige lid van 50PLUS ging hierin verder)");
     expect(to).not.toContain("voorganger");
   });
 
