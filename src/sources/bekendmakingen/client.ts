@@ -15,7 +15,7 @@ import { inNetherlands, parsePoint, wgs84ToRd } from "../../lib/rd.ts";
 import { placeAlias } from "../../lib/text.ts";
 import { xmlToText } from "../../lib/xml-text.ts";
 import { cqlQuote as q, fetchKoopSru, KOOP_SRU_THROTTLE, koopSruUrl, numberOfRecords, parseFacets } from "../shared/koop-sru.ts";
-import { locate, type Loc } from "../shared/pdok.ts";
+import { locate, type Loc, placeUsed } from "../shared/pdok.ts";
 import { bladClause, buildCql, GROUP_INDEX, isPersonRecord, isPersonRubriek, streetOf, type Filters, type Geo } from "./cql.ts";
 import { PDOK_CALLER, SOURCE, SRU_CALLER, SRU_HINT } from "./notes.ts";
 import { parseRecords, toRow, type Detail, type Row } from "./records.ts";
@@ -163,10 +163,17 @@ function isCoordinate(bij: string): boolean {
   return p !== undefined && inNetherlands(p);
 }
 
-export const locateBij = Effect.fn("bekendmakingen.locateBij")(function* (bij: string, straalM: number): BmFn<{ geo: Geo; rd: Rd }> {
+export interface Bij {
+  geo: Geo;
+  rd: Rd;
+  /** The place used, as the answer names it. */
+  plaats: ReturnType<typeof placeUsed>;
+}
+
+export const locateBij = Effect.fn("bekendmakingen.locateBij")(function* (bij: string, straalM: number): BmFn<Bij> {
   const found = yield* locate(PDOK_CALLER, bij);
   const loc = isCoordinate(bij) ? { ...found, type: "coördinaat" } : found;
-  return yield* fromPure(() => geoFor(loc, straalM));
+  return { ...(yield* fromPure(() => geoFor(loc, straalM))), plaats: placeUsed(loc) };
 });
 
 /** The record of one id (metadata and manifestation URLs), null when the index has none. A miss is not stored: it may be indexed soon. */

@@ -77,6 +77,8 @@ shares the rate limit of these tools).
   before you call a list complete or add up its counts.
 - `groepeerOp` ignores `limit`, `start` and `relevantie`; `alleenTitel` needs `zoek`; `straalM` only works with `bij`.
   `bij` can also be a coordinate ("52.09,5.12"), which is matched by point only.
+- With `bij` the answer names the place used (`bij`); `benadering: true` means its name differs from the question (an
+  unknown or misspelled street): check it before you answer.
 - `bron` and the licence are in the result; keep the `url` in the answer.
 
 ## Gotchas

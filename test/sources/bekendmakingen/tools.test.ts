@@ -160,6 +160,17 @@ describe("bekendmakingen_search", () => {
     expect(q).toContain('w.geometrielabel="Oudegracht" AND w.geometrielabel="Utrecht"');
   });
 
+  test.each([
+    ["Oudegracht, Utrecht", {}, undefined],
+    ["Oudegragt, Utrecht", {}, true],
+    ["Oudegragt, Utrecht", { groepeerOp: "soort" }, true],
+  ])("bij %s %j: the answer names the place used, benadering when its name differs", async (bij, more, benadering) => {
+    const route = either(pdokRoute({ type: "weg", weergavenaam: "Oudegracht, Utrecht", at: "5.1205 52.0905" }), sru());
+    const out = await runDriven(viaRunner(searchTool, { bij, ...more }), { route, clock: "test" });
+    expect(out.isError).toBe(false);
+    expect((JSON.parse(out.text) as Obj).bij).toEqual({ naam: "Oudegracht, Utrecht", ...(benadering ? { benadering } : {}) });
+  });
+
   test("bij a whole woonplaats is an input error without any SRU request", async () => {
     const seen: SruRequest[] = [];
     const route = either(pdokRoute({ type: "woonplaats", weergavenaam: "Utrecht", at: "5.1 52.09" }), sru(() => undefined, seen));
