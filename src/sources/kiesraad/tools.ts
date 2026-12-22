@@ -8,7 +8,7 @@ import { results } from "./results.ts";
 import { stations } from "./stations.ts";
 import { trend } from "./trend.ts";
 
-const VERKIEZING = "Code (TK20251029), soort + year (TK2025, 'gemeenteraad 2026') or soort (newest). Default newest Tweede Kamer.";
+const VERKIEZING = "\"TK\", \"TK2025\" or \"waterschap 2023\" is enough, no code needed; only a type means the newest. Default newest Tweede Kamer.";
 const GEMEENTE = "Gemeente name or CBS code, e.g. Enschede, GM0153.";
 const PROVINCIE = "Provincie, e.g. Overijssel.";
 const SOORT = "TK, PS, GR (gemeenteraad), EP, EK, WS (waterschap), NR (referendum), ER, KC.";
@@ -17,7 +17,8 @@ const VOLGORDE = "Highest or lowest first.";
 export const electionsTool = defineTool({
   name: "kiesraad_elections",
   title: "List Dutch elections",
-  description: "Elections and referendums with results since 1918 (Kiesraad): code, date, turnout, and whether there are figures per gemeente and per polling station. Newest first.",
+  description:
+    "Which elections and referendums there were since 1918 (Kiesraad): date, turnout history, herindeling elections, which have polling-station files. Only for such questions: not needed before the other kiesraad tools. Newest first.",
   parameters: Schema.Struct({
     soort: optOneOf(SOORT, SOORTEN),
     van: optInt("From year."),
@@ -36,14 +37,14 @@ export const resultsTool = defineTool({
   name: "kiesraad_results",
   title: "Election result",
   description:
-    "Official result of one election for Nederland or one provincie, gemeente, waterschap or openbaar lichaam: turnout, votes, % and seats per list; referendum answers. kandidaten: a party's candidates with votes. Seats in the Tweede Kamer today: tk_parties.",
+    "Official result of one election for Nederland or one provincie, gemeente, waterschap or openbaar lichaam: turnout, votes, % and seats per list; referendum answers. Also candidates and their voorkeurstemmen (kandidaten). Seats in the Tweede Kamer today: tk_parties.",
   parameters: Schema.Struct({
     verkiezing: optStr(VERKIEZING),
     gemeente: optStr(GEMEENTE),
     provincie: optStr(PROVINCIE),
     waterschap: optStr("Waterschap (WS only), e.g. Vechtstromen."),
     openbaarLichaam: optStr("Bonaire, Saba or Sint Eustatius."),
-    kandidaten: optStr("Party whose candidates to list, e.g. D66."),
+    kandidaten: optStr("Party whose candidates and voorkeurstemmen to list, e.g. D66."),
     max: intDefault("Candidates to return.", 25, { min: 1, max: 200 }),
   }),
   readOnly: true,
@@ -58,7 +59,7 @@ export const trendTool = defineTool({
   name: "kiesraad_trend",
   title: "Election results over the years",
   description:
-    "One kind of election over the years for Nederland, a provincie or a gemeente: votes, % and seats per list, for given parties or the biggest 8. At most 15 elections per call. Joint lists are matched and named, never split.",
+    "One kind of election over the years for Nederland, a provincie, gemeente or openbaar lichaam: votes, % and seats per list, for given parties or the biggest 8. At most 15 elections per call. Joint lists are matched and named, never split.",
   parameters: Schema.Struct({
     soort: oneOfDefault(SOORT, SOORTEN, "TK"),
     gemeente: optStr(GEMEENTE),
@@ -103,7 +104,7 @@ export const stationsTool = defineTool({
     "Votes per polling station (stembureau) in one gemeente, or stations ranked by a party's share. Only TK 2010-2025, PS and WS 2023, GR 2014 and 2018; research data, not the official result.",
   parameters: Schema.Struct({
     gemeente: str(GEMEENTE, { min: 1, trim: true }),
-    verkiezing: optStr("As in kiesraad_results; default newest Tweede Kamer."),
+    verkiezing: optStr(VERKIEZING),
     partij: optStr("Rank stations on this party's share."),
     zoek: optStr("Part of a station name or postcode."),
     minStemmen: intDefault("With partij: skip stations with fewer votes.", 100, { min: 0, max: 100_000 }),
