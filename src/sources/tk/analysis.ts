@@ -236,6 +236,62 @@ export function zaakSummary(z: Zaak, perPersoon = false): ZaakSummary {
   };
 }
 
+// ---------- tk_motions rows ----------
+
+function joined(xs: readonly string[] | null | undefined, sep = ", "): string | null {
+  return xs?.length ? xs.join(sep) : null;
+}
+
+/** The last vote of a zaak as flat cells. */
+function voteCells(t: Tally | undefined) {
+  return {
+    uitslag: t?.besluit ?? null,
+    stemDatum: t?.datum ?? null,
+    stemmingsSoort: t?.stemmingsSoort ?? null,
+    voor: t?.voor ?? null,
+    tegen: t?.tegen ?? null,
+    voorFracties: joined(t?.voorFracties),
+    tegenFracties: joined(t?.tegenFracties),
+    verdeeld: joined(t?.verdeeld?.map((v) => `${v.fractie} ${v.voor} voor/${v.tegen} tegen`)),
+    nietDeelgenomen: joined(t?.nietDeelgenomen),
+    afwezigeLeden: joined(t?.afwezigeLeden, "; "),
+    vergissing: joined(t?.vergissing),
+  };
+}
+
+/** An earlier vote of a zaak as one phrase: usually a postponement without figures, else all it has. */
+function earlierVote(t: Tally): string {
+  const { uitslag, stemDatum, ...rest } = voteCells(t);
+  const facts = Object.entries(rest).filter(([, v]) => v !== null);
+  const head = `${uitslag} ${stemDatum}`;
+  return facts.length ? `${head} (${facts.map(([k, v]) => `${k} ${v}`).join("; ")})` : head;
+}
+
+/** Columns left out of the table when no row has a value. */
+const OPTIONAL_COLUMNS = ["medeindieners", "stemmingsSoort", "eerder", "verdeeld", "nietDeelgenomen", "afwezigeLeden", "vergissing"] as const;
+
+/**
+ * Zaak summaries as one flat row each, so a list stays a table: names joined, the last vote in columns, earlier ones
+ * under `eerder`. Nothing is dropped but columns that are empty in every row.
+ */
+export function motionRows(zaken: readonly ZaakSummary[]): Record<string, unknown>[] {
+  const rows: Record<string, unknown>[] = zaken.map((z) => {
+    const { indieners, medeindieners, stemmingen, ...head } = z;
+    return {
+      ...head,
+      indieners: joined(indieners, "; "),
+      medeindieners: joined(medeindieners, "; "),
+      ...voteCells(stemmingen.at(-1)),
+      eerder: joined(stemmingen.slice(0, -1).map(earlierVote), "; "),
+    };
+  });
+  const empty = OPTIONAL_COLUMNS.filter((k) => rows.every((r) => r[k] === null));
+  return rows.map((r) => {
+    for (const k of empty) delete r[k];
+    return r;
+  });
+}
+
 // ---------- hoofdelijke stemmingen as fractie positions ----------
 
 export interface FractiePosition {

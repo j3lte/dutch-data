@@ -13,6 +13,7 @@ import {
   successRows,
   tally,
   zaakSummary,
+  motionRows,
 } from "../../../src/sources/tk/analysis.ts";
 import type { Besluit, Zaak } from "../../../src/sources/tk/model.ts";
 
@@ -383,5 +384,32 @@ describe("success rows and countBy", () => {
   });
   test("countBy", () => {
     expect(countBy([{ u: "a" }, { u: "b" }, { u: "a" }, { u: null }], (x) => x.u)).toEqual({ a: 2, b: 1, "?": 1 });
+  });
+});
+
+describe("motionRows: tk_motions items as a table", () => {
+  const vote = { besluit: "aangenomen", datum: "2026-12-17", stemmingsSoort: "Met handopsteken", voor: 80, tegen: 70, voorFracties: ["SGP", "VVD"], tegenFracties: ["PVV"], verdeeld: null, nietDeelgenomen: null, afwezigeLeden: null, vergissing: null };
+  const zaak = { nummer: "2026Z1", soort: "Motie", datum: "2026-12-01", onderwerp: "O", kamerstuk: "1 nr. 2", document: "2026D1", indieners: ["A (SGP)"], medeindieners: null, stemmingen: [vote] };
+
+  test("one vote per zaak: flat columns, empty ones left out", () => {
+    expect(motionRows([zaak])).toEqual([
+      { nummer: "2026Z1", soort: "Motie", datum: "2026-12-01", onderwerp: "O", kamerstuk: "1 nr. 2", document: "2026D1", indieners: "A (SGP)", uitslag: "aangenomen", stemDatum: "2026-12-17", stemmingsSoort: "Met handopsteken", voor: 80, tegen: 70, voorFracties: "SGP, VVD", tegenFracties: "PVV" },
+    ]);
+  });
+
+  test("more votes, splits and no vote keep every fact and one set of columns", () => {
+    const eerder = { ...vote, besluit: "aangehouden", datum: "2026-11-01", stemmingsSoort: null, voor: null, tegen: null, voorFracties: null, tegenFracties: null };
+    const split = { ...vote, stemmingsSoort: "Hoofdelijk", verdeeld: [{ fractie: "BBB", voor: 2, tegen: 1 }], afwezigeLeden: ["B (BBB)"] };
+    const rows = motionRows([{ ...zaak, medeindieners: ["C (VVD)", "D (PVV)"], stemmingen: [eerder, split] }, { ...zaak, nummer: "2026Z2", stemmingen: [] }]);
+    expect(rows[0]).toMatchObject({ medeindieners: "C (VVD); D (PVV)", eerder: "aangehouden 2026-11-01", stemmingsSoort: "Hoofdelijk", verdeeld: "BBB 2 voor/1 tegen", afwezigeLeden: "B (BBB)" });
+    expect(rows[1]).toMatchObject({ nummer: "2026Z2", uitslag: null, eerder: null, verdeeld: null });
+    expect(Object.keys(rows[1] ?? {})).toEqual(Object.keys(rows[0] ?? {}));
+  });
+
+  test("an earlier vote with figures keeps all of them", () => {
+    const eerder = { ...vote, datum: "2026-11-01", stemmingsSoort: "Hoofdelijk", afwezigeLeden: ["B (BBB)"] };
+    expect(motionRows([{ ...zaak, stemmingen: [eerder, vote] }])[0]?.eerder).toBe(
+      "aangenomen 2026-11-01 (stemmingsSoort Hoofdelijk; voor 80; tegen 70; voorFracties SGP, VVD; tegenFracties PVV; afwezigeLeden B (BBB))",
+    );
   });
 });

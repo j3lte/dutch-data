@@ -12,6 +12,7 @@ import {
   fractieStanden,
   matrixTable,
   mergeHoofdelijk,
+  motionRows,
   mistakeNote,
   mistakes,
   successRows,
@@ -121,7 +122,7 @@ function outcomeNote(wanted: string | undefined, dropped: number, cut: boolean):
 const motions = defineTool({
   name: "tk_motions",
   title: "Moties / amendementen with outcome",
-  description: "Moties (or other zaak kinds) newest first, by period, indiener, onderwerp word and outcome, with their votes. One " + "vote in full: tk_vote.",
+  description: "Moties (or other zaak kinds) newest first, by period, indiener, onderwerp word and outcome; one row each, last vote " + "(earlier: `eerder`). One vote: tk_vote.",
   parameters: Schema.Struct({
     kind: strDefault('Zaak.Soort, exact, e.g. "Amendement"', "Motie", { min: 1 }),
     since,
@@ -135,7 +136,7 @@ const motions = defineTool({
   readOnly: true,
   handler: Effect.fn("tk.tk_motions")(function* (o) {
     const ids = o.member ? yield* personIds(o.member) : undefined;
-    const load = (party: string | undefined) => motionRows(o, party, ids);
+    const load = (party: string | undefined) => motionZaken(o, party, ids);
     const first = yield* load(o.party);
     const { value, party } = o.party
       ? yield* orResolved(first, { space: "actor", party: o.party, empty: (r) => r.rows.length === 0, rerun: load })
@@ -144,7 +145,7 @@ const motions = defineTool({
     const rows = decidedAs(value.rows, o.outcome);
     const totaal = value.count ?? value.rows.length;
     const let_op = joinNotes(outcomeNote(o.outcome, value.rows.length - rows.length, totaal > value.rows.length), fractie);
-    return { totaal, getoond: rows.length, let_op, items: rows.map((z) => zaakSummary(z)) };
+    return { totaal, getoond: rows.length, let_op, items: motionRows(rows.map((z) => zaakSummary(z))) };
   }),
 });
 
@@ -159,7 +160,7 @@ interface MotionQuery {
 }
 
 /** The zaken of one kind for a first indiener's fractie name (or any), with their votes. */
-function motionRows(o: MotionQuery, party: string | undefined, ids: readonly string[] | undefined): Tk<ListResult<Zaak>> {
+function motionZaken(o: MotionQuery, party: string | undefined, ids: readonly string[] | undefined): Tk<ListResult<Zaak>> {
   return list<Zaak>(
     "Zaak",
     {
