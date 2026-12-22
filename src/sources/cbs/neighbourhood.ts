@@ -5,13 +5,13 @@
  * carries the table year it comes from.
  */
 import { Effect } from "effect";
-import { fromPure, inputError, UpstreamError } from "../../core/errors.ts";
+import { fromPure, inputError, ToolInputError, UpstreamError } from "../../core/errors.ts";
 import { latestTable } from "./catalog.ts";
 import { SOURCE_ID } from "./http.ts";
 import { getCodes, getMeta, type MetaError, type MetaServices } from "./meta.ts";
 import { buildQuery, MAX_ROWS, planWithin, run } from "./query.ts";
 import { geoSel } from "./regions.ts";
-import { isGeo, matchCode } from "./select.ts";
+import { isGeo, matchCode, resolveMeasures } from "./select.ts";
 import type { CatEntry, Dim, Measure, Meta, Result } from "./types.ts";
 import { norm, splitList } from "../../lib/text.ts";
 import { KWB } from "./tables.ts";
@@ -76,17 +76,73 @@ export const neighbourhood = Effect.fn("cbs.neighbourhood")(function* (input: Ne
   const sel = yield* areaSel(meta, g, input);
   const opts = yield* fromPure(() => rankOptions(input));
   const profile = !input.measures && !input.rankBy;
+  if (input.measures && !input.rankBy && !input.year) return yield* askedMeasures({ t, sel, ms: input.measures, opts }, meta, input.maxRows ?? MAX_ROWS);
   const kq: KwbQuery = { t, sel, ms: measureSpec(meta, input), opts };
   const q = yield* buildQuery(t.id, { [g.id]: sel }, kq.ms, opts);
   const first = yield* run(q, yield* planWithin(q, input.maxRows ?? MAX_ROWS));
-  // explicit measures / rankings: if the newest table has no values yet, use the most recent table that has
+  // rankings: if the newest table has no values yet, use the most recent table that has
   const { r, jaar, note } = !profile && isEmpty(first) && !input.year ? yield* olderWithValues(kq, first) : { r: first, jaar: yearOfTable(t), note: undefined };
   const out = withYear(r, jaar, note);
-  if (profile && r.rijen.length && !input.year) {
-    const filled = yield* fillFromOlder(r, g.id, jaar);
-    if (filled.length) out.aangevuld = `newest table lacks some measures; filled ${filled.join(", ")} — see kolommen[].jaar`;
-  }
+  if (profile && r.rijen.length && !input.year) addFilled(out, yield* fillFromOlder(r, g.id, jaar, missingProfile));
   return out;
+});
+
+function addFilled(out: NeighbourhoodResult, filled: readonly string[]): void {
+  if (filled.length) out.aangevuld = `newest table lacks some measures; filled ${filled.join(", ")} — see kolommen[].jaar`;
+}
+
+/** The asked measures a table has; a name it doesn't know is left out. */
+function knownMeasures(meta: Meta, parts: readonly string[]): Measure[] {
+  return parts.flatMap((p) => {
+    try {
+      return resolveMeasures(meta, p);
+    } catch (e) {
+      if (e instanceof ToolInputError) return [];
+      throw e;
+    }
+  });
+}
+
+/** Explicit `measures`: what the newest table lacks or has no values for comes from the older tables. */
+const askedMeasures = Effect.fn("cbs.askedMeasures")(function* (kq: KwbQuery, meta: Meta, maxRows: number): KwbFn<NeighbourhoodResult> {
+  const parts = splitList(kq.ms);
+  const here = knownMeasures(meta, parts);
+  // nothing of it in the newest table: an older one gives the rows (or the newest one's error stands)
+  if (!here.length) return yield* fromOlderOnly(kq, meta, parts);
+  const g = yield* fromPure(() => geoDim(meta));
+  const q = yield* buildQuery(kq.t.id, { [g.id]: kq.sel }, here.map((m) => m.id).join(","), kq.opts);
+  const r = yield* run(q, yield* planWithin(q, maxRows));
+  const jaar = yearOfTable(kq.t);
+  const out = withYear(r, jaar, undefined);
+  const found = new Set<string>(parts.filter((p) => knownMeasures(meta, [p]).length));
+  const wanted: Wanted = (pm, have) => {
+    for (const p of parts) if (knownMeasures(pm, [p]).length) found.add(p);
+    return knownMeasures(pm, parts).filter((m) => !have.has(norm(m.title)));
+  };
+  if (r.rijen.length) addFilled(out, yield* fillFromOlder(r, g.id, jaar, wanted));
+  for (const p of parts) if (!found.has(p)) yield* fromPure(() => resolveMeasures(meta, p));
+  return out;
+});
+
+/** No asked measure is in the newest table: the newest older table that has them all, or as many as it can. */
+const fromOlderOnly = Effect.fn("cbs.fromOlderOnly")(function* (kq: KwbQuery, meta: Meta, parts: readonly string[]): KwbFn<NeighbourhoodResult> {
+  const jaar = yearOfTable(kq.t);
+  let empty: NeighbourhoodResult | undefined;
+  for (let back = 1; back <= 2; back++) {
+    const pt = yield* olderTable(jaar, back);
+    if (!pt) break;
+    const pm = yield* getMeta(pt.id);
+    if (!parts.every((p) => knownMeasures(pm, [p]).length)) continue;
+    const r = yield* olderResult(pt, kq);
+    if (!r) continue;
+    const out = withYear(r, yearOfTable(pt), `${kq.t.id} (${jaar}) lacks these measures; used ${pt.id}`);
+    if (!isEmpty(r)) return out;
+    empty ??= out;
+  }
+  if (empty) return empty;
+  // no table has them: the newest one's error
+  yield* fromPure(() => resolveMeasures(meta, kq.ms));
+  return yield* inputError(`no measure matches "${kq.ms}" in ${kq.t.id}`, `List measures with cbs_codes (table ${kq.t.id}, dimension Measure).`);
 });
 
 /** The areas named (scoped to the `within` gemeente when given), or the wijken/buurten of `within` (or a `level`). */
@@ -167,10 +223,10 @@ const olderResult = Effect.fn("cbs.olderResult")(function* (pt: CatEntry, kq: Kw
 });
 
 /**
- * Fill profile measures that are absent or all-null from up to two older tables, matched by title. Rows are
+ * Fill the `wanted` measures that are absent or all-null from up to two older tables, matched by title. Rows are
  * matched by area code (codes the older indeling doesn't know stay null). Mutates `r`.
  */
-const fillFromOlder = Effect.fn("cbs.fillFromOlder")(function* (r: Result, geoId: string, jaar: string): KwbFn<string[]> {
+const fillFromOlder = Effect.fn("cbs.fillFromOlder")(function* (r: Result, geoId: string, jaar: string, wanted: Wanted): KwbFn<string[]> {
   const filled: string[] = [];
   const fixed = vastCode(r, geoId);
   for (let back = 1; back <= 2; back++) {
@@ -178,13 +234,16 @@ const fillFromOlder = Effect.fn("cbs.fillFromOlder")(function* (r: Result, geoId
     const prevT = yield* olderTable(jaar, back);
     if (!prevT) break;
     const pm = yield* getMeta(prevT.id);
-    const missing = missingProfile(pm, have);
+    const missing = wanted(pm, have);
     if (!missing.length) break;
     const done = yield* fillFrom(r, { table: prevT, meta: pm, missing, geoId, fixed });
     if (done) filled.push(done);
   }
   return filled;
 });
+
+/** Which measures of an older table to take, given the titles that already have values. */
+type Wanted = (pm: Meta, have: ReadonlySet<string>) => Measure[];
 
 /** Normalized titles of the columns that have a value in some row. */
 function presentTitles(r: Result): Set<string> {

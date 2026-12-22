@@ -727,6 +727,20 @@ describe("cbs_neighbourhood", () => {
     ]);
     expect(r.let).toContain("no values for this yet");
   });
+  test.each([
+    ["one still empty", "Aantal inwoners,Gemiddelde WOZ-waarde van woningen", { aantal_inwoners: 19_355, gemiddelde_woz_waarde_van_woningen: 556 }],
+    ["one not in the newest table", "Aantal inwoners,Gemiddeld inkomen per inwoner", { aantal_inwoners: 19_355, gemiddeld_inkomen_per_inwoner: 45.8 }],
+    ["none in the newest table", "Gemiddeld inkomen per inwoner", { gemiddeld_inkomen_per_inwoner: 45.8 }],
+  ])("explicit measures are filled from the older table: %s", async (_n, measures, row) => {
+    const r = await call<Result & { jaar: string; aangevuld?: string; let?: string }>("cbs_neighbourhood", { areas: "Jordaan", measures });
+    expect(r.rijen).toEqual([row]);
+    const older = Object.keys(row).at(-1) as string;
+    expect(r.kolommen[older]?.jaar).toBe("2025");
+    expect(`${r.aangevuld ?? ""} ${r.let ?? ""}`).toContain("86165NED");
+  });
+  test("a measure no table has is still refused", async () => {
+    await expect(call("cbs_neighbourhood", { areas: "Jordaan", measures: "Aantal inwoners,Zonnepanelen" })).rejects.toThrow(/no measure matches "Zonnepanelen" in 86358NED/);
+  });
   test("listing wijken of a gemeente; top without rankBy is refused", async () => {
     const r = await call<Result>("cbs_neighbourhood", { within: "Amsterdam", measures: "Aantal inwoners" });
     expect(r.rijen.map((x) => x.WijkenEnBuurten)).toEqual(["WK0363AB", "WK036301"]);
