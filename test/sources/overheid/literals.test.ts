@@ -65,3 +65,12 @@ test("OGC: a queryable declared boolean takes bare true or false", async () => {
   const items = world().calls.map((c) => new URL(c.url)).find((u) => u.pathname.endsWith("/items"));
   expect(items?.searchParams.get("filter")).toBe("geldig = true AND actief <> false AND naam = 'true'");
 });
+
+test.each([
+  ["esriFieldTypeDate", "d>=2024-01-01", "d >= DATE '2024-01-01'"],
+  ["esriFieldTypeDateOnly", "D=2024-01-01", "D = DATE '2024-01-01'"],
+  ["esriFieldTypeString", "d=2024-01-01", "d = '2024-01-01'"],
+  ["esriFieldTypeDate", "d>=2024-01-01 10:00:00", "d >= '2024-01-01 10:00:00'"],
+])("ArcGIS %s: %s", (type, filter, out) => {
+  expect(arcgisWhere(spec(filter), [{ name: "d", type }])).toBe(out);
+});

@@ -57,10 +57,15 @@ function numberFields(fields: readonly ArcgisField[]): Map<string, boolean> {
   return out;
 }
 
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** Field types that take a `DATE '…'` literal: standardized queries refuse or misread a plain string. */
+const DATE_TYPES: ReadonlySet<string> = new Set(["esriFieldTypeDate", "esriFieldTypeDateOnly"]);
+
 export function arcgisWhere(s: Spec, fields: readonly ArcgisField[] = []): string {
   const numeric = numberFields(fields);
+  const dates = new Set(fields.filter((f) => DATE_TYPES.has(f.type)).map((f) => f.name.toLowerCase()));
   const parts = s.filters.map((c) =>
-    c.op === "~" ? contains(c) : `${c.veld} ${c.op === "!=" ? "<>" : c.op} ${literal(c.waarde, numeric.get(c.veld.toLowerCase()))}`,
+    c.op === "~" ? contains(c) : `${c.veld} ${c.op === "!=" ? "<>" : c.op} ${dates.has(c.veld.toLowerCase()) && ISO_DAY.test(c.waarde) ? `DATE '${c.waarde}'` : literal(c.waarde, numeric.get(c.veld.toLowerCase()))}`,
   );
   if (s.where) parts.push(`(${s.where})`);
   return parts.join(" AND ") || "1=1";
