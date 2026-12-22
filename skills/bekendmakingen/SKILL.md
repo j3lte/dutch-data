@@ -86,6 +86,8 @@ shares the rate limit of these tools).
 - **Gemeente and provincie Utrecht (and similar pairs) share a name:** add `blad` gemeenteblad or provinciaalblad, or
   `organisatietype`, or write "gemeente Utrecht" / "provincie Utrecht"; otherwise both are counted (a note says so). `organisatie` in the result is the published name
   when it differs from what you gave.
+- **A prefix is a type:** "gemeente …" or "provincie …" in `organisatie` also sets `organisatietype`. With 0 hits a note
+  says so: retry without the prefix if that body may not be meant ("gemeente Limburg" is a provincie).
 - **Geo coverage is partial:** `bij` finds publications that have a point location within `straalM` plus those whose
   location text names the street and place. Publications that only mark an area (polygon) elsewhere on the street, or
   have no location, are missed. For complete coverage of a gemeente use `organisatie` + `soort` without `bij`.

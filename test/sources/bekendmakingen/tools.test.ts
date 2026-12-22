@@ -235,7 +235,25 @@ describe("bekendmakingen_search", () => {
     const out = await runDriven(viaRunner(searchTool, { organisatie }), { route, clock: "test" });
     expect(seen.at(-1)?.query).toContain(`w.organisatietype=="${type}"`);
     expect(seen.at(-1)?.query).toContain('dt.creator=="Utrecht"');
-    expect((JSON.parse(out.text) as Obj).notities).not.toContain(expect.stringContaining("both are counted"));
+    expect(((JSON.parse(out.text) as Obj).notities as string[]).join(" ")).not.toContain("both are counted");
+  });
+
+  test.each([
+    ["no hits for a typed prefix", { organisatie: "gemeente Utrecht" }, 0, true],
+    ["no hits in groups", { organisatie: "gemeente Utrecht", groepeerOp: "soort" }, 0, true],
+    ["hits", { organisatie: "gemeente Utrecht" }, 3, false],
+    ["no prefix", { organisatie: "Utrecht", organisatietype: "gemeente" }, 0, false],
+    ["a given organisatietype", { organisatie: "gemeente Utrecht", organisatietype: "gemeente" }, 0, false],
+  ])("an empty answer says when the organisatietype came from the prefix: %s", async (_, input, hits, said) => {
+    const route = sru((r) => {
+      if (r.query.includes("dt.creator all")) return facetXml("dt.creator", [["Utrecht", 900]]);
+      return hits === 0 ? facetXml("dt.type", [], 0) : undefined;
+    });
+    const out = await runDriven(viaRunner(searchTool, input), { route, clock: "test" });
+    const body = JSON.parse(out.text) as Obj;
+    const notes = ((body.notities ?? []) as string[]).join(" ");
+    expect(body.totaal === 0).toBe(hits === 0);
+    expect(notes.includes('organisatietype gemeente was read from the prefix in "gemeente Utrecht"')).toBe(said);
   });
 
   test("a given organisatietype wins over the prefix", async () => {

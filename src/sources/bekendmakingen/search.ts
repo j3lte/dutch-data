@@ -73,6 +73,13 @@ function nameNotes(f: Filters): string[] {
   return f.creator && SHARED_NAMES.has(f.creator) && !narrowed ? [sharedNameNote(f.creator)] : [];
 }
 
+/** "gemeente Limburg" finds nothing and Limburg is a provincie: say where the type came from. */
+function prefixNotes(i: SearchInput, totaal: number): string[] {
+  const type = prefixType(i.organisatie ?? "");
+  if (totaal > 0 || type === undefined || i.organisatietype !== undefined) return [];
+  return [`organisatietype ${type} was read from the prefix in "${i.organisatie}": drop the prefix if that body is not meant.`];
+}
+
 /** The published name, when it is not what was asked for. */
 function resolvedName(f: Filters, i: SearchInput): Obj {
   return f.creator && f.creator !== i.organisatie ? { organisatie: f.creator } : {};
@@ -111,12 +118,14 @@ function itemsOutput(page: Page, p: Paging, f: Filters, bij: boolean): Obj {
 const items = Effect.fn("bekendmakingen.items")(function* (f: Filters, i: SearchInput, rd: Rd | undefined): SearchFn<Obj> {
   const paging: Paging = { limit: i.limit, start: i.start ?? 1, relevantie: i.relevantie ?? false };
   const page = yield* withTermCheck(f, (g) => searchPage(g, paging, rd));
-  return { ...resolvedName(f, i), ...itemsOutput(page, paging, f, rd !== undefined) };
+  const out = itemsOutput(page, paging, f, rd !== undefined);
+  const notities = [...((out.notities as string[] | undefined) ?? []), ...prefixNotes(i, page.totaal)];
+  return { ...resolvedName(f, i), ...out, ...(notities.length ? { notities } : {}) };
 });
 
 const grouped = Effect.fn("bekendmakingen.grouped")(function* (f: Filters, i: SearchInput, groep: string): SearchFn<Obj> {
   const counts = yield* withTermCheck(f, (g) => groupCounts(g, groep, i.top));
-  const notities = groupNotes(f, i, groep, counts.groepen.length);
+  const notities = [...groupNotes(f, i, groep, counts.groepen.length), ...prefixNotes(i, counts.totaal)];
   return { ...resolvedName(f, i), totaal: counts.totaal, groepen: counts.groepen, notities, bron: BRON };
 });
 
