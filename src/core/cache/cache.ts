@@ -18,7 +18,7 @@
  * neither reads nor writes, so every call fetches and nothing falls back.
  */
 import { Cause, Clock, Context, Effect, Exit, Fiber, Layer, Option, Ref } from "effect";
-import { currentDeadline, Deadline } from "../deadline.ts";
+import { Deadline, type DeadlineRef } from "../deadline.ts";
 import { isFallbackEligible, UpstreamError } from "../errors.ts";
 import { boundedWait, movingDeadline, runFlight, type Waiting } from "../flight.ts";
 import { recordNotes, StaleNotes, staleLimitSeconds, staleReason, type StaleNote } from "./stale.ts";
@@ -67,7 +67,7 @@ interface Settled {
 interface Flight {
   readonly token: object;
   readonly fiber: Fiber.Fiber<Settled, unknown>;
-  readonly waiting: Map<object, number | undefined>;
+  readonly waiting: Waiting;
   readonly notes: Ref.Ref<StaleNote[]>;
 }
 
@@ -163,7 +163,7 @@ const fetchAndStore = Effect.fn("core.fetchAndStore")(function* <A, E, R>(store:
   return { text, kind, value: undefined };
 });
 
-const join = Effect.fn("core.cache.join")(function* <E, R>(flights: Flights, id: string, me: object, deadline: number | undefined, run: Effect.Effect<Settled, E, R>): Effect.fn.Return<Flight, never, R> {
+const join = Effect.fn("core.cache.join")(function* <E, R>(flights: Flights, id: string, me: object, deadline: DeadlineRef, run: Effect.Effect<Settled, E, R>): Effect.fn.Return<Flight, never, R> {
   const existing = flights.get(id);
   if (existing) {
     existing.waiting.set(me, deadline);
@@ -201,7 +201,7 @@ function leave(flights: Flights, id: string, flight: Flight, me: object): Effect
  * to stale data) while the flight goes on for the others. Either way the flight's stale notes so far become the
  * caller's.
  */
-const wait = Effect.fn("core.cache.wait")(function* <E>(flight: Flight, source: string, deadline: number | undefined): Effect.fn.Return<Settled, E | UpstreamError> {
+const wait = Effect.fn("core.cache.wait")(function* <E>(flight: Flight, source: string, deadline: DeadlineRef): Effect.fn.Return<Settled, E | UpstreamError> {
   // sound: a flight id is one route (source + key), and every caller of a route runs the same fetch, whose error is E
   const joined = Fiber.join(flight.fiber) as Effect.Effect<Settled, E>;
   const expired = Effect.suspend(() => Effect.fail(new UpstreamError({ source, status: 0, message: "no time left within the tool's deadline", reason: "deadline" })));
@@ -213,7 +213,7 @@ const wait = Effect.fn("core.cache.wait")(function* <E>(flight: Flight, source: 
 /** Run `run` as the shared flight for `id`, or wait for the one already running. */
 const shared = Effect.fn("core.cache.shared")(function* <E, R>(flights: Flights, id: string, source: string, run: Effect.Effect<Settled, E, R>): Effect.fn.Return<Settled, E | UpstreamError, R> {
   const me = {};
-  const deadline = yield* currentDeadline();
+  const deadline = yield* Deadline;
   return yield* Effect.acquireUseRelease(
     join(flights, id, me, deadline, run),
     (flight) => wait<E>(flight, source, deadline),

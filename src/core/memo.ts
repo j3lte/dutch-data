@@ -20,7 +20,7 @@
  */
 import { Clock, Context, Effect, Fiber, Layer, Ref } from "effect";
 import { recordNotes, StaleNotes, type StaleNote } from "./cache/stale.ts";
-import { currentDeadline, Deadline } from "./deadline.ts";
+import { Deadline, type DeadlineRef } from "./deadline.ts";
 import { boundedWait, movingDeadline, runFlight, type Waiting } from "./flight.ts";
 
 export const MAX_EXPIRING = 300;
@@ -75,7 +75,7 @@ function store(entries: Map<string, Entry>, key: string, entry: Entry, now: numb
 
 /** Join the running load for `key`, or start it: detached, keeping a fresh value, forgotten when it ends. */
 const join = Effect.fn("core.memo.join")(function* <A, E, R>(st: State, key: string, ttlMs: number, me: object, load: Effect.Effect<A, E, R>): Effect.fn.Return<Flight, never, R> {
-  const deadline = yield* currentDeadline();
+  const deadline = yield* Deadline;
   const running = st.flights.get(key);
   if (running) {
     running.waiting.set(me, deadline);
@@ -122,7 +122,7 @@ function leave(st: State, key: string, flight: Flight, me: object): Effect.Effec
  * The load's outcome for one waiter, whose stale notes get the flight's. Past `deadline` (undefined: none) the waiter
  * runs `load` itself instead.
  */
-const wait = Effect.fn("core.memo.wait")(function* <A, E, R>(flight: Flight, deadline: number | undefined, load: Effect.Effect<A, E, R>): Effect.fn.Return<A, E, R> {
+const wait = Effect.fn("core.memo.wait")(function* <A, E, R>(flight: Flight, deadline: DeadlineRef, load: Effect.Effect<A, E, R>): Effect.fn.Return<A, E, R> {
   const shared = Effect.gen(function* () {
     const exit = yield* Effect.exit(Fiber.join(flight.fiber as Fiber.Fiber<A, E>));
     yield* recordNotes(yield* Ref.get(flight.notes));
@@ -143,7 +143,7 @@ function make(): Context.Service.Shape<typeof Memo> {
         return hit.value as A;
       }
       const me = {};
-      const deadline = ttlMs === Number.POSITIVE_INFINITY ? undefined : yield* currentDeadline();
+      const deadline = ttlMs === Number.POSITIVE_INFINITY ? undefined : yield* Deadline;
       return yield* Effect.acquireUseRelease(
         join(st, key, ttlMs, me, load),
         (flight) => wait(flight, deadline, load),

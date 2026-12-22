@@ -317,6 +317,31 @@ describe("Memo", () => {
     ]);
   });
 
+  test("a caller with much time is not given the stale fallback that a shorter caller's deadline forced", async () => {
+    let calls = 0;
+    // the first request answers, the second never does, later ones answer again
+    const route = () => (++calls === 2 ? new Promise<Response>(() => {}) : text(JSON.stringify({ v: calls }), 200, "application/json"));
+    const out = await runTest(
+      drive(
+        Effect.gen(function* () {
+          const upstream = yield* Upstream;
+          const load = (yield* Cache).cached({ source: "t", key: "k", ttlSeconds: 1 }, upstream.json<{ v: number }>({ source: "t", url: "https://example.org/x", timeoutMs: 120_000 }));
+          const memo = yield* Memo;
+          yield* load;
+          yield* TestClock.adjust(2000);
+          const call = (seconds: number) => noted(memo.get("k", 600_000, load).pipe(withDeadline("t", seconds)));
+          const short = yield* Effect.forkChild(call(15));
+          while (calls < 2) yield* Effect.sleep(1);
+          const long = yield* Effect.forkChild(call(170));
+          return { short: yield* Fiber.join(short), long: yield* Fiber.join(long) };
+        }),
+      ),
+      { clock: "test", route },
+    );
+    // the fetch goes on under the long caller's deadline, and the short one is still in time for its answer
+    expect(out).toEqual({ short: [{ v: 3 }, []], long: [{ v: 3 }, []] });
+  });
+
   test("a waiter with more time than the first one is not cut by the first one's deadline", async () => {
     let loads = 0;
     // like an upstream attempt: it gets the time budget in force when it starts

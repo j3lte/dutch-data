@@ -5,11 +5,14 @@
  */
 import { Cause, Clock, Effect, Exit, Ref } from "effect";
 import type { StaleNote } from "./cache/stale.ts";
-import { MARGIN_MS, type MovingDeadline } from "./deadline.ts";
+import { MARGIN_MS, resolveDeadline, type DeadlineRef, type MovingDeadline } from "./deadline.ts";
 import { UpstreamError } from "./errors.ts";
 
-/** The waiting callers of one load, each with the deadline it had when it joined (`undefined` = none). */
-export type Waiting = Map<object, number | undefined>;
+/**
+ * The waiting callers of one load, each with its deadline as it holds it, not the instant it stood for when it joined:
+ * a caller that is itself a shared load gets more time when a later caller joins it, and this one must follow.
+ */
+export type Waiting = Map<object, DeadlineRef>;
 
 /**
  * How far past its margin a caller still waits for a flight. A caller whose deadline is the flight's own sees the
@@ -18,21 +21,32 @@ export type Waiting = Map<object, number | undefined>;
  */
 const JOIN_GRACE_MS = 1_000;
 
+/** Returns once a caller with `deadline` has waited as long as it may; a moving one is read again each time. */
+const waitedOut = Effect.fnUntraced(function* (deadline: DeadlineRef): Effect.fn.Return<void> {
+  for (;;) {
+    const end = resolveDeadline(deadline);
+    if (end === undefined) return yield* Effect.never;
+    const left = end - MARGIN_MS + JOIN_GRACE_MS - (yield* Clock.currentTimeMillis);
+    if (left <= 0) return;
+    yield* Effect.sleep(left);
+  }
+});
+
 /** `joined`, or `expired` once a caller with this `deadline` cannot wait for it any longer; the flight goes on. */
 export const boundedWait = Effect.fn("core.boundedWait")(function* <A, E, R, B, E2, R2>(
   joined: Effect.Effect<A, E, R>,
-  deadline: number | undefined,
+  deadline: DeadlineRef,
   expired: Effect.Effect<B, E2, R2>,
 ): Effect.fn.Return<A | B, E | E2, R | R2> {
   if (deadline === undefined) return yield* joined;
-  const duration = Math.max(0, deadline - MARGIN_MS + JOIN_GRACE_MS - (yield* Clock.currentTimeMillis));
-  return yield* joined.pipe(Effect.timeoutOrElse({ duration, orElse: () => expired }));
+  return yield* Effect.raceFirst(joined, Effect.flatMap(waitedOut(deadline), () => expired));
 });
 
 /** The deadline a flight runs under: the latest of its waiting callers', none when one of them has none. */
 function flightDeadline(waiting: Waiting): number | undefined {
   let latest: number | undefined;
-  for (const d of waiting.values()) {
+  for (const ref of waiting.values()) {
+    const d = resolveDeadline(ref);
     if (d === undefined) return undefined;
     if (latest === undefined || d > latest) latest = d;
   }
