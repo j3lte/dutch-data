@@ -606,7 +606,7 @@ const readDocument = Effect.fn("tk.readDocument")(function* (q: string, max: num
     return yield* Effect.fail(err);
   }
   const t: DocText = r.success;
-  const motie = MOTIE.test(d.Soort ?? "") ? motieParts(t.text, t.ondertekenaars) : undefined;
+  const motie = MOTIE.test(d.Soort ?? "") ? motieParts(t.text, t.ondertekenaars ?? [], t.bron === "pdf") : undefined;
   return { ...meta, bron: t.bron, ...(motie ? { motie } : {}), ...extra, ...textWindow(t.text, max, offset) };
 });
 

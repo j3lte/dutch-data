@@ -39,19 +39,58 @@ export function signatories(xml: string): string[] {
   return out;
 }
 
-/**
- * A motie's clauses: `constaterende …`, `overwegende …`, dictum (`verzoekt de regering …`, `spreekt uit …`).
- * Works on publication-XML text; `indieners` come from signatories().
- */
-export function motieParts(text: string, indieners: string[] = []): MotieParts {
-  const res: MotieParts = { constaterende: [], overwegende: [], dictum: [], indieners };
-  for (const raw of text.split("\n")) {
-    const l = raw.trim();
-    if (!l) continue;
-    if (CONSTATERENDE.test(l)) res.constaterende.push(l);
-    else if (OVERWEGENDE.test(l)) res.overwegende.push(l);
-    else if (DICTUM.test(l)) res.dictum.push(l);
+type Clause = "constaterende" | "overwegende" | "dictum";
+
+/** "en gaat over tot de orde van de dag", which ends the last clause (in PDF text it can itself wrap). */
+const SLOT = /^en gaat over tot\b/i;
+/** A line after which a new sentence may start; a comma is where visual lines wrap, so it does not count. */
+const CLAUSE_END = /[;.:]$/;
+
+function opens(line: string): Clause | undefined {
+  if (CONSTATERENDE.test(line)) return "constaterende";
+  if (OVERWEGENDE.test(line)) return "overwegende";
+  return DICTUM.test(line) ? "dictum" : undefined;
+}
+
+/** Whole clauses up to the closing formula; undefined without it. */
+function wholeClauses(lines: readonly string[]): [Clause, string][] | undefined {
+  const out: [Clause, string[]][] = [];
+  let ended = true;
+  for (const l of lines) {
+    if (SLOT.test(l)) return out.map(([kind, parts]) => [kind, parts.join(" ")]);
+    let kind = l ? opens(l) : undefined;
+    // "vraagt", "stelt", "van mening" also start wrapped lines; inside a clause they open one only after its end
+    if (kind && kind !== "constaterende" && !/^overwegende\b/i.test(l) && out.length && !ended) kind = undefined;
+    if (kind) out.push([kind, [l]]);
+    else if (l) out.at(-1)?.[1].push(l);
+    ended = !l || CLAUSE_END.test(l);
   }
+  return undefined;
+}
+
+/** One line per clause: each XML paragraph is one. */
+function lineClauses(lines: readonly string[]): [Clause, string][] {
+  const out: [Clause, string][] = [];
+  for (const l of lines) {
+    const kind = opens(l);
+    if (kind) out.push([kind, l]);
+  }
+  return out;
+}
+
+/**
+ * A motie's clauses: `constaterende …`, `overwegende …`, dictum (`verzoekt de regering …`, `spreekt uit …`), each up to
+ * the next opener or the closing formula. `indieners` come from signatories(). `visualLines` (PDF text): a line is not
+ * a paragraph, so without the closing formula nothing is returned rather than a cut dictum.
+ */
+export function motieParts(text: string, indieners?: string[]): MotieParts;
+export function motieParts(text: string, indieners: string[], visualLines: boolean): MotieParts | undefined;
+export function motieParts(text: string, indieners: string[] = [], visualLines = false): MotieParts | undefined {
+  const lines = text.split("\n").map((l) => l.trim());
+  const clauses = wholeClauses(lines) ?? (visualLines ? undefined : lineClauses(lines));
+  if (!clauses) return undefined;
+  const res: MotieParts = { constaterende: [], overwegende: [], dictum: [], indieners };
+  for (const [kind, line] of clauses) res[kind].push(line);
   return res;
 }
 
