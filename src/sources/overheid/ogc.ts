@@ -95,6 +95,8 @@ export interface Caps {
   filter: boolean;
   casei: boolean;
   queryables: string[];
+  /** No Part 3 and no /queryables document: which parameters exist is unknown, not "none". */
+  undeclared?: boolean;
   /** Per queryable: a number column (true) or text (false); absent when the type is something else or not told. */
   types?: ReadonlyMap<string, boolean>;
 }
@@ -125,7 +127,8 @@ function conformanceOf(base: string): Effect.Effect<{ filter: boolean; casei: bo
 /** Without Part 3 the queryables only declare which equality parameters exist: fetched when a `=` filter asks. */
 const ogcCaps = Effect.fn("overheid.ogcCaps")(function* (base: string, id: string, conf: { filter: boolean; casei: boolean }, filters: readonly Cond[]): Effect.fn.Return<Caps, ToolFailure, Upstream | Cache> {
   if (!conf.filter && !filters.some((c) => c.op === "=")) return { filter: false, casei: false, queryables: [] };
-  const props = (yield* queryableProps(base, id)) ?? [];
+  const props = yield* queryableProps(base, id);
+  if (!props) return { ...conf, queryables: [], undeclared: !conf.filter };
   return { ...conf, queryables: props.map((p) => p.veld), types: columnTypes(props) };
 });
 
@@ -215,10 +218,10 @@ function depth(s: Spec): number {
 /**
  * Server-side: only queryable properties (PDOK answers 400 to anything else). CQL2 (incl. ~ via LIKE); without Part 3
  * only equality as query params, and never for a property named like one of the request's own parameters (limit, f,
- * bbox, …).
+ * bbox, …). A server that declares nothing gets every equality (re-checked here; a 400 sends the filter back here).
  */
 export function serverSide(c: Cond, caps: Caps, queryable: ReadonlySet<string>): boolean {
-  if (!queryable.has(c.veld)) return false;
+  if (!caps.undeclared && !queryable.has(c.veld)) return false;
   if (!caps.filter) return c.op === "=" && !RESERVED.has(c.veld.toLowerCase());
   return c.op !== "~" || (caps.casei && !LIKE_WILDCARD.test(c.waarde) && !BACKSLASH.test(c.waarde));
 }
@@ -382,15 +385,10 @@ const fromRows = Effect.fn("overheid.ogcFromRows")(function* (col: { base: strin
   return yield* fromPure(() => finish(f, s, p.local));
 });
 
-export const ogc = Effect.fn("overheid.ogc")(function* (endpoint: string, s: Spec): Effect.fn.Return<Result, ToolFailure, Upstream | Cache> {
-  const want = yield* fromPure(() => depth(s));
-  // the collection list and the conformance declaration are independent: a cold start loads both at once
-  const base = OGC_BASE.exec(endpoint)?.[1];
-  // the conformance result is kept as an Exit: a failing collection lookup (a bad `layer`) always wins over it
-  const noConf = Effect.succeed({ filter: false, casei: false });
-  const [col, confExit] = yield* Effect.all([ogcCollection(endpoint, s.laag), Effect.exit(base ? conformanceOf(base) : noConf)], { concurrency: 2 });
-  const conf = yield* confExit;
-  const caps = yield* ogcCaps(col.base, col.id, conf, s.filters);
+type Collected = { base: string; id: string };
+
+/** Run the query as planned for what the server can filter. */
+const answer = Effect.fn("overheid.ogcAnswer")(function* (col: Collected, s: Spec, caps: Caps, want: number): Effect.fn.Return<Result, ToolFailure, Upstream | Cache> {
   const p = plan(s, caps, want);
   // every feature is needed and the server can narrow none of it: the collection's rows answer, kept for the next query.
   // Not a plain count: it stops after the page that carries numberMatched, so it must not share the rows' cache key.
@@ -401,6 +399,24 @@ export const ogc = Effect.fn("overheid.ogc")(function* (endpoint: string, s: Spe
   const ignored = ignoredNote(st, p);
   if (ignored) r.let = [...(r.let ?? []), ignored];
   return r;
+});
+
+function badRequest(err: unknown): boolean {
+  return err instanceof UpstreamError && err.status === 400;
+}
+
+export const ogc = Effect.fn("overheid.ogc")(function* (endpoint: string, s: Spec): Effect.fn.Return<Result, ToolFailure, Upstream | Cache> {
+  const want = yield* fromPure(() => depth(s));
+  // the collection list and the conformance declaration are independent: a cold start loads both at once
+  const base = OGC_BASE.exec(endpoint)?.[1];
+  // the conformance result is kept as an Exit: a failing collection lookup (a bad `layer`) always wins over it
+  const noConf = Effect.succeed({ filter: false, casei: false });
+  const [col, confExit] = yield* Effect.all([ogcCollection(endpoint, s.laag), Effect.exit(base ? conformanceOf(base) : noConf)], { concurrency: 2 });
+  const conf = yield* confExit;
+  const caps = yield* ogcCaps(col.base, col.id, conf, s.filters);
+  if (!caps.undeclared) return yield* answer(col, s, caps, want);
+  // the parameter was a guess: refused (400) means every filter runs here
+  return yield* answer(col, s, caps, want).pipe(Effect.catchIf(badRequest, () => answer(col, s, { ...caps, undeclared: false }, want)));
 });
 
 export const ogcSchema = Effect.fn("overheid.ogcSchema")(function* (endpoint: string, laag?: string): Effect.fn.Return<Row, ToolFailure, Upstream | Cache> {

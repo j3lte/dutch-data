@@ -138,3 +138,29 @@ describe("OGC scans in flight together", () => {
     expect(sum.rijen).toEqual([{ sum_n: 3000 }]);
   });
 });
+
+describe("without Part 3 and without a queryables document", () => {
+  const found = { type: "Feature", id: 20000, properties: { n: 20000 }, geometry };
+
+  function server(onParam: () => Response): Route {
+    const rest = paged(3000);
+    return (u) => (u.pathname.endsWith("/items") && u.searchParams.has("n") ? onParam() : rest(u, undefined as never));
+  }
+
+  test.each([
+    ["rows", {}],
+    ["a count", { count: true }],
+    ["a group", { group: ["n"] }],
+  ])("%s: the equality goes to the server as a parameter", async (_name, x) => {
+    const r = await runTest(ogc(URL_C, spec(x, "n=20000")), { route: server(() => json({ features: [found], numberMatched: 1, links: [] })) });
+    expect(r.rijen.length + (r.totaal ?? 0)).toBeGreaterThan(0);
+    expect(items()).toHaveLength(1);
+    expect(items()[0]!.searchParams.get("n")).toBe("20000");
+  });
+
+  test("a 400 on the parameter: the scan runs here", async () => {
+    const r = await runTest(ogc(URL_C, spec({ count: true }, "n=1")), { route: server(() => json({ title: "unknown query parameter" }, 400)) });
+    expect(r.totaal).toBe(3000);
+    expect(items().filter((u) => u.searchParams.has("n"))).toHaveLength(1);
+  });
+});
