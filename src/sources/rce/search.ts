@@ -6,7 +6,7 @@ import { Effect } from "effect";
 import { inputError } from "../../core/errors.ts";
 import { km } from "../../lib/geo.ts";
 import { locate, type Loc } from "../shared/pdok.ts";
-import { ATTRIBUTION, PDOK_CALLER, select, totalOf, type RceError, type RceServices, type Row } from "./client.ts";
+import { ATTRIBUTION, NATIONAL_NOTE, PDOK_CALLER, select, totalOf, type RceError, type RceServices, type Row } from "./client.ts";
 import { hasFilter, resolveFilters, type Applied, type FilterInput } from "./filters.ts";
 import { boxQuery, searchQuery, shortQuery } from "./queries.ts";
 import { byMonument, listRow, pointOf, type ListRow } from "./shape.ts";
@@ -48,7 +48,7 @@ function answer(applied: Applied, totaal: number, rows: unknown[], extra: Record
     ...(totaal > rows.length ? { getoond: rows.length } : {}),
     ...(totaal === 0 ? { melding: "No rijksmonument matches these filters." } : {}),
     rows,
-    ...(applied.notities.length ? { notities: applied.notities } : {}),
+    notities: [...applied.notities, NATIONAL_NOTE],
     bron: ATTRIBUTION,
   };
 }

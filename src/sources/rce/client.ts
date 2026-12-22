@@ -16,6 +16,8 @@ import type { PdokCaller } from "../shared/pdok.ts";
 export const SOURCE = "rce";
 export const ENDPOINT = "https://api.linkeddata.cultureelerfgoed.nl/datasets/rce/cho/services/cho/sparql";
 export const ATTRIBUTION = "Rijksdienst voor het Cultureel Erfgoed (RCE), CC BY 4.0";
+/** Said with every list and count, so a total is never read as all monuments. */
+export const NATIONAL_NOTE = "Only rijksmonumenten (national): gemeentelijke and provinciale monuments are not in this register.";
 export const PDOK_CALLER: PdokCaller = { source: SOURCE, breakerKey: "rce-pdok" };
 export const THROTTLE = { key: SOURCE, perSecond: 4 } as const;
 export const DAY_S = 86_400;

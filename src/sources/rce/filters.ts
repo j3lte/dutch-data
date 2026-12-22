@@ -31,8 +31,8 @@ export function hasFilter(f: Filters): boolean {
 }
 
 const YEAR_NOTE =
-  "bouwjaar: only monuments with a dated construction event in the register can match (about 16 500 of 63 000, on the first year of the period); undated ones are left out, so this is not a full count.";
-const GEMEENTE_NOTE = "A few hundred monuments have no gemeente in the register and cannot match a gemeente.";
+  "bouwjaar: only monuments with a dated construction event in the register can match (about 16 500 of 63 132, on the first year of the period); undated ones are left out, so this is not a full count.";
+const GEMEENTE_NOTE = "About 339 monuments have no gemeente in the register and cannot match a gemeente.";
 const ARCHITECT_NOTE = "architect is matched as text in the name of a person with the architect role; `architecten` shows who matched.";
 
 function words(field: string, value: string | undefined): Effect.Effect<string[] | undefined, ReturnType<typeof inputError>> {

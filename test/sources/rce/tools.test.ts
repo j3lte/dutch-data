@@ -174,6 +174,25 @@ describe("rce_count", () => {
   });
 });
 
+describe("what every list and count says about the register", () => {
+  const NATIONAL = "Only rijksmonumenten (national): gemeentelijke and provinciale monuments are not in this register.";
+
+  test.each<[string, Obj, string]>([
+    ["rce_search", { provincie: "Utrecht" }, "a"],
+    ["rce_count", { provincie: "Utrecht" }, "n"],
+  ])("%s: only national monuments", async (name, input, column) => {
+    const r = await call(name, input, { register: () => table([{ k: "totaal", [column]: "0" }]) });
+    expect(r.notities).toContain(NATIONAL);
+  });
+
+  test("the size of the gaps: built year and gemeente", async () => {
+    const r = await call("rce_count", { gemeente: "Enschede", bouwjaarVan: 1900 }, { register: (q) => (q.includes('("totaal" AS ?k)') ? table([{ k: "totaal", n: "0" }]) : undefined) });
+    const text = (r.notities as string[]).join(" ");
+    expect(text).toContain("about 16 500 of 63 132");
+    expect(text).toContain("About 339 monuments have no gemeente");
+  });
+});
+
 describe("upstream trouble has its own message", () => {
   test("a server error, after one retry: a heavy query is not repeated more often", async () => {
     const e = await fails("rce_count", {}, { register: () => new Response("boom", { status: 500 }) });

@@ -1,6 +1,6 @@
 /** rce_count: protected monuments per gemeente, provincie, function or aard, in one request. */
 import { Effect } from "effect";
-import { ATTRIBUTION, select, totalOf, type RceError, type RceServices, type Row } from "./client.ts";
+import { ATTRIBUTION, NATIONAL_NOTE, select, totalOf, type RceError, type RceServices, type Row } from "./client.ts";
 import { resolveFilters, type FilterInput } from "./filters.ts";
 import { countQuery, type Per } from "./queries.ts";
 import { architects } from "./search.ts";
@@ -43,6 +43,7 @@ export const count = Effect.fn("rce.count")(function* (input: CountInput): Effec
     ...(zonderGemeente ? [`${zonderGemeente} of these ${totaal} have no gemeente in the register${input.per === "gemeente" ? " and are in no row" : ""}.`] : []),
     ...(input.per === "functie" ? ["A monument with several original functions counts in each: the rows add up to more than totaal."] : []),
     ...applied.notities,
+    NATIONAL_NOTE,
   ];
   return {
     gefilterd: applied.gefilterd,
@@ -54,7 +55,7 @@ export const count = Effect.fn("rce.count")(function* (input: CountInput): Effec
     groepen: groups.length,
     rows: groups.slice(0, input.top),
     ...architects(rows, "n"),
-    ...(notities.length ? { notities } : {}),
+    notities,
     bron: ATTRIBUTION,
   };
 });
