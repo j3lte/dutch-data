@@ -1,0 +1,98 @@
+[
+  {
+    "id": "med-raak-01",
+    "vraag": "Welke paracetamol kun je zonder recept kopen?",
+    "verwacht": "geneesmiddelen",
+    "soort": "raak"
+  },
+  {
+    "id": "med-raak-02",
+    "vraag": "Zit er lactose in Ozempic?",
+    "verwacht": "geneesmiddelen",
+    "soort": "raak"
+  },
+  {
+    "id": "med-raak-03",
+    "vraag": "Wie is de fabrikant van Lanoxin?",
+    "verwacht": "geneesmiddelen",
+    "soort": "raak"
+  },
+  {
+    "id": "med-raak-04",
+    "vraag": "Waar hoort het registratienummer RVG 12345 bij?",
+    "verwacht": "geneesmiddelen",
+    "soort": "raak"
+  },
+  {
+    "id": "med-raak-05",
+    "vraag": "Welke medicijnen met semaglutide zijn er in Nederland geregistreerd?",
+    "verwacht": "geneesmiddelen",
+    "soort": "raak"
+  },
+  {
+    "id": "med-raak-06",
+    "vraag": "Is Thyrax Duotab nog als geneesmiddel geregistreerd?",
+    "verwacht": "geneesmiddelen",
+    "soort": "raak"
+  },
+  {
+    "id": "med-raak-07",
+    "vraag": "Waar vind ik de bijsluiter van omeprazol 20 mg maagsapresistente capsules?",
+    "verwacht": "geneesmiddelen",
+    "soort": "raak"
+  },
+  {
+    "id": "med-raak-08",
+    "vraag": "Bestaat er amoxicilline zonder gluten als hulpstof?",
+    "verwacht": "geneesmiddelen",
+    "soort": "raak"
+  },
+  {
+    "id": "med-raak-09",
+    "vraag": "Welke geneesmiddelen staan onder aanvullende monitoring en zijn sinds 2025 toegelaten?",
+    "verwacht": "geneesmiddelen",
+    "soort": "raak"
+  },
+  {
+    "id": "med-raak-10",
+    "vraag": "Is ibuprofen 600 mg in this country prescription-only, and who holds the licence?",
+    "verwacht": "geneesmiddelen",
+    "soort": "raak"
+  },
+  {
+    "id": "med-bijna-01",
+    "vraag": "Hoeveel wordt er per gemeente uitgegeven aan geneesmiddelen binnen de Zorgverzekeringswet?",
+    "verwacht": "rivm",
+    "soort": "bijna"
+  },
+  {
+    "id": "med-bijna-02",
+    "vraag": "Hoe hoog is de HPV-vaccinatiegraad in Zwolle?",
+    "verwacht": "rivm",
+    "soort": "bijna"
+  },
+  {
+    "id": "med-bijna-03",
+    "vraag": "Hoeveel Nederlanders gebruikten vorig jaar antidepressiva, uitgesplitst naar leeftijd?",
+    "verwacht": "cbs-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "med-bijna-04",
+    "vraag": "Wat staat er in artikel 40 van de Geneesmiddelenwet?",
+    "verwacht": "wetten",
+    "soort": "bijna"
+  },
+  {
+    "id": "med-bijna-05",
+    "vraag": "Aan welke doodsoorzaken overleden mensen in Friesland het vaakst?",
+    "verwacht": "rivm",
+    "soort": "bijna"
+  },
+  {
+    "id": "med-bijna-06",
+    "vraag": "Welke ziekenhuizen hebben dit jaar een aanbesteding voor de levering van geneesmiddelen uitgeschreven?",
+    "verwacht": "tenderned",
+    "soort": "bijna"
+  }
+]
