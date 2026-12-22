@@ -64,3 +64,9 @@ test.each([
 ])("a literal artikel number: %s", (s, ref) => {
   expect(parseArtikelRef(s)).toEqual({ ref });
 });
+
+test("an artikel of a bijlage: asked, read from a Juriconnect id and linked with its bijlage", () => {
+  expect(parseArtikelRef("Bijlage 2 artikel 5 lid 2")).toEqual({ ref: { artikel: "5", bijlage: "Bijlage 2", lid: "2" } });
+  expect(parseJci("jci1.3:c:BWBR0005537&bijlage=2&artikel=5")?.ref).toEqual({ artikel: "5", bijlage: "Bijlage 2" });
+  expect(jciUrl("BWBR0005537", "Bijlage 2 artikel 5", "2026-12-22", "2026-12-22")).toBe("https://wetten.overheid.nl/jci1.3:c:BWBR0005537&bijlage=2&artikel=5");
+});

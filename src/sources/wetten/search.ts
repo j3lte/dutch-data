@@ -13,6 +13,7 @@ import { dayAt } from "../../lib/dates.ts";
 import { aliasFor } from "./aliases.ts";
 import { type IndexState, indexDb } from "./index-db.ts";
 import { checkIndex, type IndexNote } from "./indexer.ts";
+import { refOf } from "./toestand.ts";
 import { jciUrl } from "./refs.ts";
 import { isSruBody, liveFind, type LiveFound, liveSearch, liveVersion, parseRecords, SOURCE, sruDiagnostic, sruUrl, THROTTLE, uniqueRegelingen } from "./sru.ts";
 import type { BwbVersion } from "./types.ts";
@@ -135,12 +136,12 @@ const contentHits = Effect.fn("wetten.contentHits")(function* (query: string, pe
     Effect.map(db.byBwbId(h.bwbId, peildatum), (known) => {
       if (known && known.geldigVanaf > h.geldigVanaf) return undefined;
       const versie = known?.geldigVanaf === h.geldigVanaf ? undefined : h.geldigVanaf;
-      const url = jciUrl(h.bwbId, h.artikel.nr, versie ?? peildatum, today);
+      const url = jciUrl(h.bwbId, refOf(h.artikel), versie ?? peildatum, today);
       return { bwb_id: h.bwbId, regeling: h.titel, artikel: h.artikel.nr, ...(versie ? { versie } : {}), url };
     }),
   );
-  // an artikel of a bijlage can share its number, and so its link, with one in the body
-  return [...new Map(rows.flatMap((r) => (r ? [[r.url, r] as const] : []))).values()].slice(0, CONTENT_HITS);
+  // bijlagen without a number share the regeling's link: the number tells them apart
+  return [...new Map(rows.flatMap((r) => (r ? [[`${r.url} ${r.artikel}`, r] as const] : []))).values()].slice(0, CONTENT_HITS);
 });
 
 export const searchLaws = Effect.fn("wetten.searchLaws")(function* (input: SearchInput): Effect.fn.Return<Record<string, unknown>, ToolFailure, ToolServices> {

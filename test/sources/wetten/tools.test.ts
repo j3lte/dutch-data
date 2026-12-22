@@ -825,3 +825,14 @@ describe("a long artikel", () => {
     expect(row.vanaf).toBeGreaterThan(0);
   });
 });
+
+describe("an artikel that only a bijlage has", () => {
+  const XML = `<toestand><wetgeving><citeertitel>Awb</citeertitel><bijlage label="Bijlage 2"><artikel label="Artikel 5" bwb-ng-variabel-deel="/Bijlage2/Artikel5"><kop><nr>5</nr></kop><al>Bijlage vijf.</al></artikel></bijlage></wetgeving></toestand>`;
+  const o = { route: routes({ repo: XML }) };
+
+  test.each(["5", "Bijlage 2 artikel 5"])("asked as %s: its link keeps the bijlage", async (artikel) => {
+    const out = await call("wetten_text", { wet: AWB, artikel }, o);
+    expect(out.artikelen[0]).toMatchObject({ tekst: "Bijlage vijf.", url: `https://wetten.overheid.nl/jci1.3:c:${AWB}&bijlage=2&artikel=5` });
+    expect((out.let ?? []).join(" ").includes("staat in Bijlage 2, niet in de wet zelf")).toBe(artikel === "5");
+  });
+});

@@ -232,3 +232,21 @@ test("a kop further down is not the bijlage's own: the text before it stays", ()
   expect(units(xml)[0]?.tekst).toBe("Vooraf.\nDeel\nDaarna.");
   expect(units(xml)[0]?.kop).toBeUndefined();
 });
+
+const IN_BIJLAGE = `<toestand><artikel label="Artikel 1" bwb-ng-variabel-deel="/Artikel1"><kop><nr>1</nr></kop><al>Wet.</al></artikel>
+<bijlage label="Bijlage 2"><artikel label="Artikel 1" bwb-ng-variabel-deel="/Bijlage2/Artikel1"><kop><nr>1</nr></kop><al>Bijlage een.</al></artikel>
+<artikel label="Artikel 5" bwb-ng-variabel-deel="/Bijlage2/Artikel5"><kop><nr>5</nr></kop><al>Bijlage vijf.</al></artikel></bijlage></toestand>`;
+
+test("a number found only in a bijlage is marked as such", () => {
+  const t = parseToestand(IN_BIJLAGE, PEIL);
+  expect(selectArtikel(t, { artikel: "5" })).toMatchObject({ tekst: "Bijlage vijf.", buiten: "Bijlage 2" });
+  expect(selectArtikel(t, { artikel: "1" })).not.toHaveProperty("buiten");
+});
+
+test("an artikel of a named bijlage", () => {
+  const t = parseToestand(IN_BIJLAGE, PEIL);
+  const r = selectArtikel(t, { artikel: "1", bijlage: "bijlage 2" });
+  expect(r).toMatchObject({ tekst: "Bijlage een." });
+  expect(r).not.toHaveProperty("buiten");
+  expect(selectArtikel(t, { artikel: "9", bijlage: "Bijlage 2" })).toEqual({ suggestions: ["Bijlage 2 artikel 5", "Bijlage 2 artikel 1"] });
+});

@@ -64,7 +64,9 @@ Connect the server:
 3. **Artikel notation:** `3:4` (hoofdstuk:artikel, as in Awb and BW), `1a` (letter suffix), `6:162 lid 2 sub b`, `2.3.5`
    (three parts, as written) and Roman `II`. A `sub` of an artikel with leden needs its lid. The
    Burgerlijk Wetboek is split in boeken: `BW boek 6` + artikel `162`, or `BW` + `6:162`. A bijlage (the lists of the
-   Opiumwet, tariffs, tables) is read by its label as artikel: `Lijst I`, `Bijlage 2`.
+   Opiumwet, tariffs, tables) is read by its label as artikel: `Lijst I`, `Bijlage 2`. An artikel of a bijlage is
+   `Bijlage 2 artikel 5`; a bare number that only a bijlage has gets a note, so do not present it as the law's own.
+   Unnumbered bijlagen are `Bijlage (1)`, `Bijlage (2)`.
 4. **Missing artikel:** the answer has `artikelen: []` and `suggesties`, or a note with the nearest artikelen. Report
    that it isn't in that version; check the `peildatum` (the artikel may be vervallen or not yet in force).
 5. **Cite:** `bwb_id`, regeling title, artikel, `versie_geldig_vanaf` and the artikel's `url`.

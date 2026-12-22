@@ -28,7 +28,7 @@ import { checkIndex, type IndexNote } from "./indexer.ts";
 import { type ArtikelRef, jciUrl, parseArtikelRef, parseWetInput, type WetInput } from "./refs.ts";
 import { NOTE_LATER } from "./search.ts";
 import { liveSearch, liveVersion, SOURCE, THROTTLE, uniqueRegelingen } from "./sru.ts";
-import { type Artikel, BIJLAGE_PAD, isToestand, parseToestand, selectArtikel, statusAt, type Toestand } from "./toestand.ts";
+import { type Artikel, BIJLAGE_PAD, isToestand, parseToestand, refOf, selectArtikel, statusAt, type Toestand } from "./toestand.ts";
 import type { BwbVersion } from "./types.ts";
 
 const REPOSITORY_HOST = "repository.officiele-overheidspublicaties.nl";
@@ -219,7 +219,8 @@ const loadToestand = Effect.fn("wetten.loadToestand")(function* (v: BwbVersion, 
  * Undefined (read the whole law) when the law or the number is not stored: the number's suggestions come from all of them.
  */
 const storedOne = Effect.fn("wetten.storedArtikel")(function* (v: BwbVersion, plan: RefPlan | undefined): Effect.fn.Return<Toestand | undefined, never, ToolServices> {
-  if (!plan) return undefined;
+  // a bijlage's artikel is looked up in the whole law: the row by number alone is the law's own
+  if (!plan || plan.ref.bijlage) return undefined;
   const one = yield* (yield* indexDb()).getArtikel(v.bwbId, v.xmlUrl, plan.ref.artikel);
   if (!one) return undefined;
   return one.citeertitel ? { citeertitel: one.citeertitel, artikelen: [one.artikel] } : { artikelen: [one.artikel] };
@@ -234,7 +235,7 @@ function artikelRow(bwbId: string, a: Artikel, tekst: string, offset: number, ch
     status: statusAt(a, ctx.peildatum),
     in_werking_sinds: a.inWerking ?? null,
     gewijzigd_bij: a.bron ?? null,
-    url: jciUrl(bwbId, a.nr, ctx.peildatum, ctx.today),
+    url: jciUrl(bwbId, refOf(a), ctx.peildatum, ctx.today),
     ...(offset ? { vanaf: offset } : {}),
     tekst: window.tekst,
     ...(window.afgekapt ? { ingekort: true, volgende: window.volgende } : {}),
@@ -242,12 +243,15 @@ function artikelRow(bwbId: string, a: Artikel, tekst: string, offset: number, ch
 }
 
 function refLabel(ref: ArtikelRef): string {
-  return `${ref.artikel}${ref.lid ? ` lid ${ref.lid}` : ""}${ref.onderdeel ? ` sub ${ref.onderdeel}` : ""}`;
+  return `${ref.bijlage ? `${ref.bijlage} artikel ` : ""}${ref.artikel}${ref.lid ? ` lid ${ref.lid}` : ""}${ref.onderdeel ? ` sub ${ref.onderdeel}` : ""}`;
 }
 
 function oneArtikel(v: BwbVersion, t: Toestand, plan: RefPlan, offset: number, ctx: Ctx): Record<string, unknown> | ToolInputError {
   const sel = selectArtikel(t, plan.ref);
-  if ("artikel" in sel) return { artikelen: [artikelRow(v.bwbId, sel.artikel, sel.tekst, offset, ctx.chars, ctx)] };
+  if ("artikel" in sel) {
+    if (sel.buiten) ctx.notes.push(`Artikel ${plan.ref.artikel} staat in ${sel.buiten}, niet in de wet zelf.`);
+    return { artikelen: [artikelRow(v.bwbId, sel.artikel, sel.tekst, offset, ctx.chars, ctx)] };
+  }
   if (plan.suggestion) return inputError(`Artikel '${refLabel(plan.ref)}' staat niet in ${v.titel}.`, `Bedoel je '${plan.suggestion}'? Een dubbele punt scheidt hoofdstuk en artikel (3:4).`);
   const near = sel.suggestions.length > 0 ? ` Dichtstbij: ${sel.suggestions.join(", ")}.` : "";
   ctx.notes.push(`Artikel ${refLabel(plan.ref)} niet gevonden in deze versie (${v.geldigVanaf}).${near}`);

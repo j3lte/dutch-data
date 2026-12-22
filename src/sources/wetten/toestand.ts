@@ -219,7 +219,27 @@ function flatten(inner: string): string[] {
   return lines;
 }
 
-export type Selection = { artikel: Artikel; tekst: string } | { suggestions: string[] };
+/** `buiten`: the bijlage an artikel was found in when the law itself has no such number. */
+export type Selection = { artikel: Artikel; tekst: string; buiten?: string } | { suggestions: string[] };
+
+const BIJLAGE_WORD = /^bijlage\s*/i;
+const SPACE = /\s+/g;
+
+/** "Bijlage 2" for an artikel of a bijlage; undefined for the law's own artikelen and the bijlage units. */
+export function bijlageOf(a: Artikel): string | undefined {
+  if (!a.inBijlage || a.pad === BIJLAGE_PAD) return undefined;
+  return `Bijlage ${(a.pad.split(" › ")[0] ?? "").replace(BIJLAGE_WORD, "")}`.trim();
+}
+
+/** How an artikel is asked for and linked: "Bijlage 2 artikel 5" for one of a bijlage. */
+export function refOf(a: Artikel): string {
+  const bijlage = bijlageOf(a);
+  return bijlage ? `${bijlage} artikel ${a.nr}` : a.nr;
+}
+
+function sameBijlage(a: Artikel, bijlage: string): boolean {
+  return bijlageOf(a)?.replace(SPACE, "").toLowerCase() === bijlage.replace(SPACE, "").toLowerCase();
+}
 
 /** The main text before a bijlage; "bijlage I" also names the bijlage whose label ends on that number ("Lijst I"). */
 function findArtikel(t: Toestand, nr: string): Artikel | undefined {
@@ -232,6 +252,22 @@ function findArtikel(t: Toestand, nr: string): Artikel | undefined {
 }
 
 export function selectArtikel(t: Toestand, ref: ArtikelRef): Selection {
+  const { bijlage } = ref;
+  if (bijlage !== undefined) return withinBijlage(t, ref, bijlage);
+  const found = select(t, ref);
+  const buiten = "artikel" in found ? bijlageOf(found.artikel) : undefined;
+  return buiten ? { ...found, buiten } : found;
+}
+
+function withinBijlage(t: Toestand, ref: ArtikelRef, bijlage: string): Selection {
+  const own = t.artikelen.filter((a) => sameBijlage(a, bijlage)).map((a) => ({ ...a, inBijlage: false }));
+  const { bijlage: _, ...rest } = ref;
+  const found = select({ artikelen: own }, rest);
+  if ("artikel" in found) return { ...found, artikel: { ...found.artikel, inBijlage: true } };
+  return { suggestions: found.suggestions.map((nr) => `${own[0] ? refOf({ ...own[0], inBijlage: true, nr }) : nr}`) };
+}
+
+function select(t: Toestand, ref: ArtikelRef): Selection {
   const artikel = findArtikel(t, ref.artikel);
   if (!artikel) return { suggestions: nearestNumbers(t.artikelen, ref.artikel) };
   if (ref.lid === undefined) return ref.onderdeel === undefined ? { artikel, tekst: artikel.tekst } : withoutLid(artikel, ref.onderdeel);
