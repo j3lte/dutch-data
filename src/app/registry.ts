@@ -31,12 +31,13 @@ import { source as kiesraad } from "../sources/kiesraad/index.ts";
 import { source as woo } from "../sources/woo/index.ts";
 import { source as duo } from "../sources/duo/index.ts";
 import { source as rce } from "../sources/rce/index.ts";
+import { source as roo } from "../sources/roo/index.ts";
 import { source as rws } from "../sources/rws/index.ts";
 import { source as wetten } from "../sources/wetten/index.ts";
 import { VERSION } from "../version.ts";
 
 /** Data sources, in the order tools are listed. */
-const DATA_SOURCES: readonly Source[] = [cbs, politie, tk, rechtspraak, wetten, rws, ndw, rdw, pdok, lucht, knmi, tenderned, bekendmakingen, raad, algoritmes, rijksfin, woo, duo, rivm, kiesraad, rce, overheid];
+const DATA_SOURCES: readonly Source[] = [cbs, politie, tk, rechtspraak, wetten, rws, ndw, rdw, pdok, lucht, knmi, tenderned, bekendmakingen, raad, algoritmes, rijksfin, woo, duo, rivm, kiesraad, rce, roo, overheid];
 
 const META_ID = "dutch-data";
 

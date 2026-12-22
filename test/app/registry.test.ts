@@ -111,7 +111,7 @@ describe("CACHE_MAX_MB and the per-source budgets", () => {
   }
 
   test("unset: every source keeps its own default", async () => {
-    expect(await budgets({})).toEqual({ cbs: 100, tk: 100, rechtspraak: 100, politie: 25, rws: 50, overheid: 50, ndw: 50, rdw: 50, pdok: 50, lucht: 20, knmi: 100, tenderned: 30, bekendmakingen: 50, raad: 50, algoritmes: 20, rijksfin: 50, woo: 50, duo: 50, wetten: 50, rivm: 50, kiesraad: 100, rce: 30 });
+    expect(await budgets({})).toEqual({ cbs: 100, tk: 100, rechtspraak: 100, politie: 25, rws: 50, overheid: 50, ndw: 50, rdw: 50, pdok: 50, lucht: 20, knmi: 100, tenderned: 30, bekendmakingen: 50, raad: 50, algoritmes: 20, rijksfin: 50, woo: 50, duo: 50, wetten: 50, rivm: 50, kiesraad: 100, rce: 30, roo: 50 });
   });
 
   test("set: it overrides every source", async () => {
@@ -139,7 +139,7 @@ describe("CACHE_MAX_MB and the per-source budgets", () => {
 
 describe("the real registry (every data source since Task 23)", () => {
   test("the twenty-two data sources in their README order, after the meta source", () => {
-    expect(sources.map((s) => s.id)).toEqual(["dutch-data", "cbs", "politie", "tk", "rechtspraak", "wetten", "rws", "ndw", "rdw", "pdok", "lucht", "knmi", "tenderned", "bekendmakingen", "raad", "algoritmes", "rijksfin", "woo", "duo", "rivm", "kiesraad", "rce", "overheid"]);
+    expect(sources.map((s) => s.id)).toEqual(["dutch-data", "cbs", "politie", "tk", "rechtspraak", "wetten", "rws", "ndw", "rdw", "pdok", "lucht", "knmi", "tenderned", "bekendmakingen", "raad", "algoritmes", "rijksfin", "woo", "duo", "rivm", "kiesraad", "rce", "roo", "overheid"]);
   });
 
   test("every real data source states its licence", () => {
@@ -152,8 +152,8 @@ describe("the real registry (every data source since Task 23)", () => {
   test("every data source has at least one raw passthrough, hidden with RAW_TOOLS=false", () => {
     // rdw has no raw tool on purpose: a raw SoQL tool would bypass the plate-list guard (overheid_query is its passthrough)
     // pdok has no raw tool: overheid_get / overheid_query already reach every PDOK URL
-    // lucht, knmi, tenderned, bekendmakingen, raad, algoritmes, rijksfin, woo, duo, rivm, kiesraad and rce have no raw tool: overheid_get is the passthrough
-    for (const s of sources) if (s.id !== "dutch-data" && s.id !== "rdw" && s.id !== "pdok" && s.id !== "lucht" && s.id !== "knmi" && s.id !== "tenderned" && s.id !== "bekendmakingen" && s.id !== "raad" && s.id !== "algoritmes" && s.id !== "rijksfin" && s.id !== "woo" && s.id !== "duo" && s.id !== "rivm" && s.id !== "kiesraad" && s.id !== "rce") expect([s.id, s.tools.some((t) => t.raw)]).toEqual([s.id, true]);
+    // lucht, knmi, tenderned, bekendmakingen, raad, algoritmes, rijksfin, woo, duo, rivm, kiesraad, rce and roo have no raw tool: overheid_get is the passthrough
+    for (const s of sources) if (s.id !== "dutch-data" && s.id !== "rdw" && s.id !== "pdok" && s.id !== "lucht" && s.id !== "knmi" && s.id !== "tenderned" && s.id !== "bekendmakingen" && s.id !== "raad" && s.id !== "algoritmes" && s.id !== "rijksfin" && s.id !== "woo" && s.id !== "duo" && s.id !== "rivm" && s.id !== "kiesraad" && s.id !== "rce" && s.id !== "roo") expect([s.id, s.tools.some((t) => t.raw)]).toEqual([s.id, true]);
     const all = enabledTools(cfg()).map((t) => t.name);
     const noRaw = enabledTools(cfg({ RAW_TOOLS: "false" })).map((t) => t.name);
     expect(all).toContain("tk_raw");
