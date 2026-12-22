@@ -1,11 +1,11 @@
 /** Memo: an in-process value per key for a short time (parsed catalogs), shared by every call of one process. */
 import { describe, expect, test } from "bun:test";
-import { Effect, Exit, Fiber, Ref } from "effect";
+import { Cause, Clock, Effect, Exit, Fiber, Ref } from "effect";
 import { TestClock } from "effect/testing";
 import { Cache } from "../../src/core/cache/cache.ts";
 import { StaleNotes, type StaleNote } from "../../src/core/cache/stale.ts";
 import { Upstream } from "../../src/core/http/upstream.ts";
-import { attemptBudget, Deadline } from "../../src/core/deadline.ts";
+import { attemptBudget, Deadline, withDeadline } from "../../src/core/deadline.ts";
 import { UpstreamError } from "../../src/core/errors.ts";
 import { MAX_EXPIRING, Memo, memoLayer } from "../../src/core/memo.ts";
 import { drive, runTest, text, world } from "../support/effect.ts";
@@ -279,12 +279,51 @@ describe("Memo", () => {
     expect(loads).toBe(2);
   });
 
+  test.each([
+    ["long", 180, 60],
+    ["short", 60, 180],
+  ])("a caller with less time than a shared load stops in time with its own deadline error (%s first)", async (_, first, second) => {
+    // like an upstream attempt that answers after 100 s: with no time for that it fails `deadline`
+    const load = Effect.gen(function* () {
+      const budget = yield* attemptBudget(170_000);
+      if (budget !== undefined && budget >= 100_000) return yield* Effect.as(Effect.sleep(100_000), "value");
+      yield* Effect.sleep(budget ?? 0);
+      return yield* new UpstreamError({ source: "cbs", status: 0, message: "cut", reason: "deadline" });
+    });
+    const out = await runTest(
+      drive(
+        Effect.gen(function* () {
+          const memo = yield* Memo;
+          const started = yield* Clock.currentTimeMillis;
+          const call = (seconds: number) =>
+            Effect.gen(function* () {
+              const exit = yield* Effect.exit(memo.get("k", 1000, load).pipe(withDeadline("t", seconds)));
+              const error = Exit.isSuccess(exit) ? undefined : exit.cause.reasons.find(Cause.isFailReason)?.error;
+              const inTime = (yield* Clock.currentTimeMillis) - started < seconds * 1000;
+              return Exit.isSuccess(exit) ? { seconds, value: exit.value } : { seconds, inTime, tag: error?._tag };
+            });
+          const a = yield* Effect.forkChild(call(first));
+          yield* Effect.sleep(1000);
+          const b = yield* Effect.forkChild(call(second));
+          return [yield* Fiber.join(a), yield* Fiber.join(b)];
+        }),
+        1000,
+      ),
+      { clock: "test" },
+    );
+    expect(out.sort((x, y) => x.seconds - y.seconds)).toEqual([
+      { seconds: 60, inTime: true, tag: "UpstreamError" },
+      { seconds: 180, value: "value" },
+    ]);
+  });
+
   test("a waiter with more time than the first one is not cut by the first one's deadline", async () => {
     let loads = 0;
     // like an upstream attempt: it gets the time budget in force when it starts
     const load = Effect.gen(function* () {
-      loads++;
       const budget = yield* attemptBudget(60_000);
+      // attempts that had time: the short caller's own last resort has none
+      if (budget !== undefined) loads++;
       if (budget === undefined || budget < 20_000) {
         yield* Effect.sleep(budget ?? 0);
         return yield* new UpstreamError({ source: "cbs", status: 0, message: "cut", reason: "deadline" });

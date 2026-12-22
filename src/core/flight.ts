@@ -1,14 +1,33 @@
 /**
  * What a shared load (`Cache`, `Memo`) does about deadlines: it serves several calls at once, so it runs under the
- * latest deadline of the calls still waiting for it, never only that of the call that started it.
+ * latest deadline of the calls still waiting for it, never only that of the call that started it, while each caller
+ * waits for it no longer than its own deadline allows.
  */
-import { Cause, Effect, Exit, Ref } from "effect";
+import { Cause, Clock, Effect, Exit, Ref } from "effect";
 import type { StaleNote } from "./cache/stale.ts";
-import type { MovingDeadline } from "./deadline.ts";
+import { MARGIN_MS, type MovingDeadline } from "./deadline.ts";
 import { UpstreamError } from "./errors.ts";
 
 /** The waiting callers of one load, each with the deadline it had when it joined (`undefined` = none). */
 export type Waiting = Map<object, number | undefined>;
+
+/**
+ * How far past its margin a caller still waits for a flight. A caller whose deadline is the flight's own sees the
+ * flight's deadline failure (cut at the margin) first; a caller with less time than the flight stops waiting here and
+ * still has most of the margin for its stale fallback.
+ */
+const JOIN_GRACE_MS = 1_000;
+
+/** `joined`, or `expired` once a caller with this `deadline` cannot wait for it any longer; the flight goes on. */
+export const boundedWait = Effect.fn("core.boundedWait")(function* <A, E, R, B, E2, R2>(
+  joined: Effect.Effect<A, E, R>,
+  deadline: number | undefined,
+  expired: Effect.Effect<B, E2, R2>,
+): Effect.fn.Return<A | B, E | E2, R | R2> {
+  if (deadline === undefined) return yield* joined;
+  const duration = Math.max(0, deadline - MARGIN_MS + JOIN_GRACE_MS - (yield* Clock.currentTimeMillis));
+  return yield* joined.pipe(Effect.timeoutOrElse({ duration, orElse: () => expired }));
+});
 
 /** The deadline a flight runs under: the latest of its waiting callers', none when one of them has none. */
 function flightDeadline(waiting: Waiting): number | undefined {

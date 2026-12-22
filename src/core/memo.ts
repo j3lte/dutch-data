@@ -8,6 +8,9 @@
  * long enough that a source that is down is not asked again on every call, short enough to notice it is back. Calls that miss at once share one load (a flight, as in `Cache`):
  * it runs detached, under the latest deadline of its waiters and with its own stale notes, so a caller that is
  * interrupted does not cancel it for the others; when the last caller waiting for it is gone, it is interrupted.
+ * A caller with less time than the flight stops waiting before its deadline and runs `load` itself: with no time left
+ * for upstream, that answers from what `Cache` has stored, or fails with the load's own deadline error. Not under a
+ * key without a time limit: such a load may only run once at a time.
  * Time comes from `Clock`; every layer starts empty.
  *
  * Keys can come from a caller (an area name) or change over time (a data generation), so storing a value drops the
@@ -18,7 +21,7 @@
 import { Clock, Context, Effect, Fiber, Layer, Ref } from "effect";
 import { recordNotes, StaleNotes, type StaleNote } from "./cache/stale.ts";
 import { currentDeadline, Deadline } from "./deadline.ts";
-import { movingDeadline, runFlight, type Waiting } from "./flight.ts";
+import { boundedWait, movingDeadline, runFlight, type Waiting } from "./flight.ts";
 
 export const MAX_EXPIRING = 300;
 export const STALE_MS = 60_000;
@@ -115,11 +118,17 @@ function leave(st: State, key: string, flight: Flight, me: object): Effect.Effec
   });
 }
 
-/** The load's outcome for one waiter, whose stale notes get the flight's. */
-const wait = Effect.fn("core.memo.wait")(function* <A, E>(flight: Flight): Effect.fn.Return<A, E> {
-  const exit = yield* Effect.exit(Fiber.join(flight.fiber as Fiber.Fiber<A, E>));
-  yield* recordNotes(yield* Ref.get(flight.notes));
-  return yield* exit;
+/**
+ * The load's outcome for one waiter, whose stale notes get the flight's. Past `deadline` (undefined: none) the waiter
+ * runs `load` itself instead.
+ */
+const wait = Effect.fn("core.memo.wait")(function* <A, E, R>(flight: Flight, deadline: number | undefined, load: Effect.Effect<A, E, R>): Effect.fn.Return<A, E, R> {
+  const shared = Effect.gen(function* () {
+    const exit = yield* Effect.exit(Fiber.join(flight.fiber as Fiber.Fiber<A, E>));
+    yield* recordNotes(yield* Ref.get(flight.notes));
+    return yield* exit;
+  });
+  return yield* boundedWait(shared, deadline, load);
 });
 
 function make(): Context.Service.Shape<typeof Memo> {
@@ -134,9 +143,10 @@ function make(): Context.Service.Shape<typeof Memo> {
         return hit.value as A;
       }
       const me = {};
+      const deadline = ttlMs === Number.POSITIVE_INFINITY ? undefined : yield* currentDeadline();
       return yield* Effect.acquireUseRelease(
         join(st, key, ttlMs, me, load),
-        (flight) => wait<A, E>(flight),
+        (flight) => wait(flight, deadline, load),
         (flight) => leave(st, key, flight, me),
       );
     }),

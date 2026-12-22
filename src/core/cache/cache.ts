@@ -18,9 +18,9 @@
  * neither reads nor writes, so every call fetches and nothing falls back.
  */
 import { Cause, Clock, Context, Effect, Exit, Fiber, Layer, Option, Ref } from "effect";
-import { currentDeadline, Deadline, MARGIN_MS } from "../deadline.ts";
+import { currentDeadline, Deadline } from "../deadline.ts";
 import { isFallbackEligible, UpstreamError } from "../errors.ts";
-import { movingDeadline, runFlight, type Waiting } from "../flight.ts";
+import { boundedWait, movingDeadline, runFlight, type Waiting } from "../flight.ts";
 import { recordNotes, StaleNotes, staleLimitSeconds, staleReason, type StaleNote } from "./stale.ts";
 import { CacheStore, type Kind, type Row } from "./store.ts";
 
@@ -163,13 +163,6 @@ const fetchAndStore = Effect.fn("core.fetchAndStore")(function* <A, E, R>(store:
   return { text, kind, value: undefined };
 });
 
-/**
- * How far past its margin a caller still waits for a flight. A caller whose deadline is the flight's own sees the
- * flight's deadline failure (cut at the margin) first; a caller with less time than the flight stops waiting here and
- * still has most of the margin for its stale fallback.
- */
-const JOIN_GRACE_MS = 1_000;
-
 const join = Effect.fn("core.cache.join")(function* <E, R>(flights: Flights, id: string, me: object, deadline: number | undefined, run: Effect.Effect<Settled, E, R>): Effect.fn.Return<Flight, never, R> {
   const existing = flights.get(id);
   if (existing) {
@@ -211,17 +204,8 @@ function leave(flights: Flights, id: string, flight: Flight, me: object): Effect
 const wait = Effect.fn("core.cache.wait")(function* <E>(flight: Flight, source: string, deadline: number | undefined): Effect.fn.Return<Settled, E | UpstreamError> {
   // sound: a flight id is one route (source + key), and every caller of a route runs the same fetch, whose error is E
   const joined = Fiber.join(flight.fiber) as Effect.Effect<Settled, E>;
-  const now = yield* Clock.currentTimeMillis;
-  const bounded =
-    deadline === undefined
-      ? joined
-      : joined.pipe(
-          Effect.timeoutOrElse({
-            duration: Math.max(0, deadline - MARGIN_MS + JOIN_GRACE_MS - now),
-            orElse: () => Effect.fail(new UpstreamError({ source, status: 0, message: "no time left within the tool's deadline", reason: "deadline" })),
-          }),
-        );
-  const exit = yield* Effect.exit(bounded);
+  const expired = Effect.suspend(() => Effect.fail(new UpstreamError({ source, status: 0, message: "no time left within the tool's deadline", reason: "deadline" })));
+  const exit = yield* Effect.exit(boundedWait(joined, deadline, expired));
   yield* recordNotes(yield* Ref.get(flight.notes));
   return yield* exit;
 });

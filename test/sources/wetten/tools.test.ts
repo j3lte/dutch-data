@@ -3,7 +3,7 @@
 // Every call runs in CLI process mode with the SpawnChild recorder, so no test ever starts a real index child.
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { Clock, Effect, Fiber, Schema } from "effect";
+import { Cause, Clock, Effect, Exit, Fiber, Schema } from "effect";
 import { McpProtocol, McpTest } from "effect/ai";
 import { TestClock } from "effect/testing";
 import { BUDGETS } from "../../../scripts/tool-size.ts";
@@ -552,20 +552,28 @@ describe("wetten_text", () => {
 
   test("a download cut by the deadline of the read that started it: downloaded again for a waiting read with time left", async () => {
     const base = routes();
-    // the first download never answers
-    const route: Route = (u, ctx) => (u.hostname === "repository.officiele-overheidspublicaties.nl" && repoCalls() === 1 ? new Promise<Response>(() => {}) : base(u, ctx));
+    // the first download never answers, the second only once the hurried read is done
+    let release = () => {};
+    const released = new Promise<void>((r) => (release = r));
+    const route: Route = (u, ctx) => {
+      if (u.hostname !== "repository.officiele-overheidspublicaties.nl") return base(u, ctx);
+      return repoCalls() === 1 ? new Promise<Response>(() => {}) : released.then(() => base(u, ctx) as Response);
+    };
     const read = (seconds: number) => callE("wetten_text", { wet: "Awb", artikel: "3:4" }).pipe(withDeadline("t", seconds));
     const out = await runDriven(
       Effect.gen(function* () {
         const hurried = yield* Effect.forkChild(Effect.exit(read(20)));
         yield* until(() => repoCalls() === 1, "the download");
         const patient = yield* Effect.forkChild(Effect.exit(read(170)));
-        // the hurried read may get the second download too, or run out of time first: only the patient one is pinned
-        yield* Fiber.join(hurried);
-        return { patient: yield* Effect.flatten(Fiber.join(patient)) };
+        const cut = yield* Fiber.join(hurried);
+        release();
+        return { hurried: cut, patient: yield* Effect.flatten(Fiber.join(patient)) };
       }),
       { route },
     );
+    // a clean deadline error within its own time, not the hard stop
+    const reason = Exit.isFailure(out.hurried) ? out.hurried.cause.reasons.find(Cause.isFailReason) : undefined;
+    expect(reason?.error).toMatchObject({ _tag: "UpstreamError", reason: "deadline" });
     expect((out.patient as { artikelen: { artikel: string }[] }).artikelen[0]?.artikel).toBe("3:4");
     expect(repoCalls()).toBe(2);
   });
