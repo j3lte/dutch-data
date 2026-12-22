@@ -94,17 +94,46 @@ describe("cbg_medicine by name", () => {
     expect(numbers(await medicine("gardasil, suspensie voor injectie"))).toEqual(["EU/1/06/357"]);
   });
 
-  test("words that fit one registration number give all its rows, marked as a word match", async () => {
+  test("words that start product names are the answer, however many numbers", async () => {
     const r = await medicine("Ozempic");
-    expect(r.totaal).toBe(4);
+    expect(r).toMatchObject({ gevonden: true, totaal: 4 });
+    expect(r.melding).toContain("4 registrations with this name");
+    const two = await medicine("Darunavir Krka");
+    expect(two.totaal).toBe(3);
+    const many = await medicine("paracetamol");
+    expect(many.gevonden).toBe(true);
+    expect(many.totaal).toBeGreaterThan(1);
+    expect(list(many).every((x) => String(x.naam).startsWith("Paracetamol"))).toBe(true);
+    // other names have the word too: said, not mixed in
+    expect(many.melding).toMatch(/\d+ more have these words elsewhere/);
+  });
+
+  test("half a word is not a registration with this name", async () => {
+    expect((await medicine("Ozem")).melding).toContain("not an exact name");
+  });
+
+  test("words that only fit inside names of one product are that product", async () => {
+    const r = await medicine("voorgevulde pen 0,5 mg Ozempic");
+    expect(r).toMatchObject({ gevonden: true, totaal: 1 });
     expect(r.melding).toContain("not an exact name");
   });
 
-  test("words that fit several registrations are candidates, not a hit", async () => {
-    const r = await medicine("paracetamol");
+  test("words inside names of several products are candidates, not a hit", async () => {
+    const r = await medicine("filmomhulde tabletten");
     expect(r).toMatchObject({ gevonden: false, registraties: [] });
-    expect((r.kandidaten as Obj[]).length).toBeGreaterThan(1);
     expect(r.totaalKandidaten).toBeGreaterThan(1);
+  });
+
+  test("a parallel import and a duplicate explain the term", async () => {
+    const p = list(await medicine("126327//01364"))[0] as Obj;
+    expect((p.parallelImportVan as Obj).uitleg).toContain("imported from another EU country");
+    const d = list(await medicine("130352=105945"))[0] as Obj;
+    expect((d.duplicaatVan as Obj).uitleg).toContain("a second registration that is a copy");
+    expect((list(await medicine("01364"))[0]?.parallelImports as Obj).uitleg).toContain("imported");
+  });
+
+  test("twin rows say what differs", async () => {
+    for (const x of list(await medicine("EU/1/17/1237"))) expect(x.zelfdeNaam).toContain("werkzame stoffen");
   });
 
   test("a misspelt name", async () => {

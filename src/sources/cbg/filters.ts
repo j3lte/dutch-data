@@ -4,8 +4,6 @@
  * whole register says so (`onbekend`), so a misspelling is not reported as "there are none".
  */
 import { closest } from "../../lib/closest.ts";
-import { inputError, type ToolInputError } from "../../core/errors.ts";
-import { isKnown, match, type Matched } from "./excipients.ts";
 import type { Dictionary, Register } from "./file.ts";
 import { has, hasAll, haystack, words } from "./words.ts";
 
@@ -176,79 +174,3 @@ export function compile(reg: Register, c: Criteria): Compiled {
   return out;
 }
 
-/** The excipient names each term stands for; a term the register has nothing for is refused, never ignored. */
-export function excipientTerms(reg: Register, terms: readonly string[]): Matched[] | ToolInputError {
-  const out: Matched[] = [];
-  for (const term of terms) {
-    const found = match(term, reg.dict.hulp);
-    if (found.ids.size === 0 && !isKnown(term)) {
-      const near = closest(term, vocabulary(reg.dict.hulp));
-      return inputError(`No excipient in the register matches "${term}".`, `${near.length ? `Did you mean ${near.join(", ")}? ` : ""}Excipients are listed by their Dutch substance names, e.g. lactose, gluten, soja, gelatine, aspartaam, E102.`);
-    }
-    out.push(found);
-  }
-  return out;
-}
-
-/** Rows that contain every one of the terms. */
-export function containsAll(reg: Register, terms: readonly Matched[]): Test[] {
-  return terms.map((t) => inLists(reg.hulp, t.ids));
-}
-
-export interface Without {
-  rows: number[];
-  /** The excipient names that took a row out. */
-  hulpstoffen: string[];
-  bevatHet: number;
-  /** Rows with no excipients filled in: nobody can say they are without. */
-  nietIngevuld: number;
-  /** Rows kept that list a name that may hide one of the terms. */
-  onduidelijk: { aantal: number; namen: string[] };
-}
-
-/** The substance names that are one of the terms: an excipient asked away may also be the active substance. */
-function substanceHits(reg: Register, terms: readonly Matched[]): Set<number> {
-  const out = new Set<number>();
-  for (const t of terms) for (const id of match(t.term, reg.dict.stof).ids) out.add(id);
-  return out;
-}
-
-interface Tally {
-  out: Without;
-  excluded: Set<number>;
-  unclear: Set<number>;
-  usedExcluded: Set<number>;
-  usedUnclear: Set<number>;
-}
-
-function judge(reg: Register, t: Tally, row: number, isSubstance: Test): void {
-  const hulp = reg.hulp[row];
-  const hits = hulp?.filter((id) => t.excluded.has(id)) ?? [];
-  for (const id of hits) t.usedExcluded.add(id);
-  if (hits.length > 0 || isSubstance(row)) {
-    t.out.bevatHet++;
-  } else if (!hulp) {
-    t.out.nietIngevuld++;
-  } else {
-    t.out.rows.push(row);
-    const hidden = hulp.filter((id) => t.unclear.has(id));
-    for (const id of hidden) t.usedUnclear.add(id);
-    if (hidden.length > 0) t.out.onduidelijk.aantal++;
-  }
-}
-
-/** Split the matching rows into those that are without all terms and those that cannot be said to be. */
-export function without(reg: Register, rows: readonly number[], terms: readonly Matched[]): Without {
-  const t: Tally = {
-    out: { rows: [], hulpstoffen: [], bevatHet: 0, nietIngevuld: 0, onduidelijk: { aantal: 0, namen: [] } },
-    excluded: new Set(terms.flatMap((m) => [...m.ids])),
-    unclear: new Set(terms.flatMap((m) => [...m.unclear])),
-    usedExcluded: new Set(),
-    usedUnclear: new Set(),
-  };
-  const isSubstance = inLists(reg.stof, substanceHits(reg, terms));
-  for (const row of rows) judge(reg, t, row, isSubstance);
-  t.out.hulpstoffen = [...t.usedExcluded].map((id) => reg.dict.hulp[id] as string).sort();
-  t.out.onduidelijk.namen = [...t.usedUnclear].map((id) => reg.dict.hulp[id] as string).sort();
-  return t.out;
-}

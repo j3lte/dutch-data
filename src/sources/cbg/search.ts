@@ -1,15 +1,17 @@
 /** cbg_search: the registrations that pass every filter, counted, with the first of them in name order. */
 import { Effect } from "effect";
 import type { ToolInputError } from "../../core/errors.ts";
-import { AVAILABILITY, fileOf, frame, shortRow } from "./answer.ts";
+import { AVAILABILITY, fileOf, frame, numberNote, shortRow } from "./answer.ts";
 import { breakdown, type Per } from "./breakdown.ts";
 import type { Matched } from "./excipients.ts";
 import type { Register } from "./file.ts";
-import { compile, containsAll, excipientTerms, without, type Criteria, type Test, type Unknown, type Without } from "./filters.ts";
+import { compile, type Criteria, type Test, type Unknown } from "./filters.ts";
 import { register } from "./register.ts";
+import { excipientTerms, withAll, without, type UnclearRows, type Without } from "./without.ts";
 
 export interface SearchInput extends Criteria {
   per?: Per;
+  toonOnduidelijk?: boolean;
   max: number;
 }
 
@@ -26,23 +28,54 @@ function terms(reg: Register, asked: readonly string[] | undefined): Effect.Effe
   return Array.isArray(found) ? Effect.succeed(found) : Effect.fail(found);
 }
 
-function withoutPart(w: Without) {
+function unclearPart(unclear: UnclearRows) {
+  return { aantal: unclear.rows.length, ...(unclear.ingredienten.length ? { ingredienten: unclear.ingredienten } : {}) };
+}
+
+/** Terms outside the allergen table: the names were only searched for the text, so say so. */
+function textOnly(terms: readonly Matched[]) {
+  const free = terms.filter((t) => !t.known).map((t) => t.term);
+  if (free.length === 0) return {};
+  return { alleenOpTekst: free, waarschuwing: `${free.join(", ")}: matched on the text of the names only, not a known allergen here; other names for it are missed.` };
+}
+
+function withoutPart(w: Without, terms: readonly Matched[]) {
+  const unclear = w.onduidelijk.rows.length;
+  const free = textOnly(terms);
   return {
-    hulpstoffen: w.hulpstoffen,
+    zonderAangetoond: w.rows.length,
     bevatHet: w.bevatHet,
+    onduidelijk: unclearPart(w.onduidelijk),
     hulpstoffenNietIngevuld: w.nietIngevuld,
-    ...(w.onduidelijk.aantal ? { onduidelijk: w.onduidelijk } : {}),
-    melding:
-      `Left out: ${w.bevatHet} that list it and ${w.nietIngevuld} with no excipients filled in (unknown, not "without"). ` +
-      (w.onduidelijk.aantal ? `${w.onduidelijk.aantal} of the matches list a name that does not say its origin (onduidelijk). ` : "") +
-      "Flavours, inks and other mixtures are named, not their contents: the leaflet (bijsluiter) is decisive, ask a pharmacist.",
+    hulpstoffen: w.hulpstoffen,
+    ...(free.alleenOpTekst ? { alleenOpTekst: free.alleenOpTekst } : {}),
+    melding: [
+      `Not counted as "without": ${w.bevatHet} that list it, ${unclear} with an ingredient whose origin is not named, ${w.nietIngevuld} with no excipients filled in.`,
+      unclear ? "toonOnduidelijk lists the unclear ones." : "",
+      free.waarschuwing ?? "",
+      "Flavours, inks, mixtures and manufacturing residues (e.g. egg in vaccines) are not all named: the leaflet (bijsluiter) is decisive, ask a pharmacist.",
+    ]
+      .filter(Boolean)
+      .join(" "),
   };
 }
 
-function notes(reg: Register, input: SearchInput): string[] {
+function withPart(found: ReturnType<typeof withAll>, terms: readonly Matched[]) {
+  const free = textOnly(terms);
+  const maybe = found.misschien.rows.length;
+  return {
+    hulpstoffen: found.hulpstoffen,
+    ...(maybe ? { misschienOok: { ...unclearPart(found.misschien), melding: `${maybe} more may have it, by an ingredient whose origin is not named: not counted as "with".` } } : {}),
+    ...free,
+  };
+}
+
+function notes(reg: Register, input: SearchInput, numbers: readonly string[]): string[] {
   const out: string[] = [];
   if (input.atc !== undefined) out.push(`${reg.atc.filter((a) => a.length === 0).length} registrations without an ATC code (mostly homeopathic) cannot be found by atc.`);
   if (input.aflevering !== undefined || input.per === "aflevering") out.push(AVAILABILITY);
+  const numbered = numberNote(numbers);
+  if (numbered) out.push(numbered);
   return out;
 }
 
@@ -55,10 +88,23 @@ function noMatch(reg: Register, onbekend: readonly Unknown[]) {
   };
 }
 
-function shown(reg: Register, rows: readonly number[], max: number) {
-  const list = rows.slice(0, max).map((i) => shortRow(reg, i));
+function shown(reg: Register, rows: readonly number[], max: number, door: ReadonlyMap<number, string[]> | undefined) {
+  const list = rows.slice(0, max).map((i) => ({ ...shortRow(reg, i), ...(door ? { onduidelijkDoor: door.get(i) } : {}) }));
   const more = rows.length > list.length ? { meer: `${list.length} of ${rows.length} shown, in name order: narrow the search, use per for a breakdown, or raise max (at most 100).` } : {};
-  return { totaal: rows.length, telt: COUNTS, rows: list, ...more };
+  return { totaal: rows.length, telt: door ? `UNCLEAR ones, neither shown to be with nor without: ${COUNTS}` : COUNTS, rows: list, ...more };
+}
+
+/** The rows the excipient terms leave, what to say about them, and how many were set aside. */
+function excipientFilter(reg: Register, rows: readonly number[], contains: readonly Matched[], avoid: readonly Matched[], input: SearchInput) {
+  const having = contains.length ? withAll(reg, rows, contains) : undefined;
+  const left = avoid.length ? without(reg, having?.rows ?? rows, avoid) : undefined;
+  const unclear = input.toonOnduidelijk ? left?.onduidelijk : undefined;
+  return {
+    rows: unclear?.rows ?? left?.rows ?? having?.rows ?? rows,
+    door: unclear?.door,
+    part: { ...(having ? { bevat: withPart(having, contains) } : {}), ...(left ? { zonder: withoutPart(left, avoid) } : {}) },
+    aside: (having?.misschien.rows.length ?? 0) + (left ? left.bevatHet + left.nietIngevuld + left.onduidelijk.rows.length : 0),
+  };
 }
 
 export const search = Effect.fn("cbg.search")(function* (input: SearchInput) {
@@ -66,15 +112,14 @@ export const search = Effect.fn("cbg.search")(function* (input: SearchInput) {
   const contains = yield* terms(reg, input.bevat);
   const avoid = yield* terms(reg, input.zonder);
   const { tests, onbekend } = compile(reg, input);
-  const base = passing(reg, [...tests, ...containsAll(reg, contains)]);
-  const left = avoid.length ? without(reg, base, avoid) : undefined;
-  const rows = left ? left.rows : base;
-  const extra = notes(reg, input);
+  const found = excipientFilter(reg, passing(reg, tests), contains, avoid, input);
+  const list = shown(reg, found.rows, input.max, found.door);
+  const extra = notes(reg, input, list.rows.map((r) => r.nummer));
   return {
-    ...shown(reg, rows, input.max),
-    ...(left ? { zonder: withoutPart(left) } : {}),
-    ...(input.per && rows.length ? { verdeling: breakdown(reg, rows, input.per) } : {}),
-    ...(rows.length === 0 && !left?.bevatHet && !left?.nietIngevuld ? noMatch(reg, onbekend) : {}),
+    ...list,
+    ...found.part,
+    ...(input.per && found.rows.length ? { verdeling: breakdown(reg, found.rows, input.per) } : {}),
+    ...(found.rows.length === 0 && found.aside === 0 ? noMatch(reg, onbekend) : {}),
     ...(extra.length ? { notities: extra } : {}),
     ...frame(reg),
   };

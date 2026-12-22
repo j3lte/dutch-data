@@ -44,7 +44,11 @@ export const cases: LiveCase[] = [
       const all = await search({ stof: ["paracetamol"], max: 1 });
       const r = await search({ stof: ["paracetamol"], zonder: ["lactose"], max: 1 });
       const z = r.zonder as Row;
-      assert(Number(r.totaal) + Number(z.bevatHet) + Number(z.hulpstoffenNietIngevuld) === all.totaal && Number(z.bevatHet) > 0, brief(r));
+      const unclear = z.onduidelijk as Row;
+      assert(Number(r.totaal) + Number(z.bevatHet) + Number(unclear.aantal) + Number(z.hulpstoffenNietIngevuld) === all.totaal && Number(z.bevatHet) > 0, brief(r));
+      const g = await search({ stof: ["paracetamol"], zonder: ["gluten"], toonOnduidelijk: true, max: 3 });
+      assert(Number(g.totaal) > 0 && rows(g.rows).every((x) => (x.onduidelijkDoor as string[]).length > 0), brief(g));
+      assert((r.onvolledig ?? null) === null, `unreadable lines: ${String(r.onvolledig)}`);
       await rejects(search({ zonder: ["lactsoe"] }), /lactose/);
     },
   },
@@ -59,6 +63,13 @@ export const cases: LiveCase[] = [
       assert(String(m?.bijsluiter).startsWith("https://www.geneesmiddeleninformatiebank.nl/bijsluiters/"), brief(d));
       const x = await medicine("RVG 999999");
       assert(x.gevonden === false, brief(x));
+    },
+  },
+  {
+    name: "a short name lists its registrations",
+    async run() {
+      const r = await medicine("Lanoxin");
+      assert(r.gevonden === true && Number(r.totaal) >= 4 && /registrations with this name/.test(String(r.melding)), brief(r));
     },
   },
   {

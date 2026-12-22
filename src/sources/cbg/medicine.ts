@@ -1,6 +1,6 @@
 /** cbg_medicine: one product by registration number or name; a number shared by strengths gives all of them. */
 import { Effect } from "effect";
-import { AVAILABILITY, fileOf, frame, url, value, values } from "./answer.ts";
+import { AVAILABILITY, fileOf, frame, numberNote, sameName, substances, url, value, values } from "./answer.ts";
 import type { Register } from "./file.ts";
 import { vocabulary } from "./filters.ts";
 import { askedNumber, euParts, parts, type Asked } from "./numbers.ts";
@@ -66,13 +66,30 @@ interface Named extends Found {
   kandidaten: number[];
 }
 
-/** The exact name; else all words, and only when those fit one registration number. */
+function registrations(n: number): string {
+  return `${n} ${n === 1 ? "registration" : "registrations"}`;
+}
+
+/** The names that start with the asked words are the answer; what has them further on is only said to exist. */
+function byStart(reg: Register, name: string, asked: readonly string[], loose: readonly number[]): Named | undefined {
+  const start = ` ${asked.join(" ")} `;
+  const rows = loose.filter((i) => haystack(reg.naam[i] as string).startsWith(start));
+  if (rows.length === 0) return undefined;
+  const more = loose.length - rows.length;
+  const elsewhere = more ? ` ${more} more have these words elsewhere in their name (cbg_search tekst).` : "";
+  const differ = rows.length > 1 ? " They can differ in strength, form, holder or substances." : "";
+  return { rows, kandidaten: [], melding: `${registrations(rows.length)} with this name "${name.trim()}".${differ}${elsewhere}` };
+}
+
+/** The exact name; else the names it starts; else all words, and only when those fit one registration number. */
 function byName(reg: Register, name: string): Named {
   const wanted = norm(name);
   const exact = where(reg, (i) => norm(reg.naam[i] as string) === wanted);
   if (exact.length) return { rows: exact, kandidaten: [] };
   const asked = words(name);
   const loose = asked.length ? where(reg, (i) => hasAll(haystack(reg.naam[i] as string), asked)) : [];
+  const started = byStart(reg, name, asked, loose);
+  if (started) return started;
   if (loose.length && new Set(loose.map((i) => product(reg, i))).size === 1) return { rows: loose, kandidaten: [], melding: `"${name}" is not an exact name in the register; these are the registrations whose name has all its words.` };
   return { rows: [], kandidaten: loose };
 }
@@ -83,7 +100,7 @@ function imports(reg: Register, i: number) {
   const own = Number(parts(reg.nummer[i] as string).own);
   const rows = where(reg, (j) => (reg.nummer[j] as string).includes("//") && Number(parts(reg.nummer[j] as string).reference) === own);
   if (rows.length === 0) return {};
-  return { parallelImports: { aantal: rows.length, nummers: rows.slice(0, MAX_IMPORTS).map((j) => reg.nummer[j] as string) } };
+  return { parallelImports: { uitleg: "The same medicine, imported from another EU country by other companies, each with its own registration.", aantal: rows.length, nummers: rows.slice(0, MAX_IMPORTS).map((j) => reg.nummer[j] as string) } };
 }
 
 function reference(reg: Register, i: number) {
@@ -91,7 +108,8 @@ function reference(reg: Register, i: number) {
   if (number.reference === null) return {};
   const found = where(reg, (j) => reg.soort[j] !== "EU" && j !== i && Number(parts(reg.nummer[j] as string).own) === Number(number.reference))[0];
   const of = { nummer: number.reference, naam: found === undefined ? null : (reg.naam[found] as string) };
-  return number.duplicate ? { duplicaatVan: of } : { parallelImportVan: of };
+  if (number.duplicate) return { duplicaatVan: { ...of, uitleg: "This is a second registration that is a copy of that one, often sold under a store's own brand. It is not an import." } };
+  return { parallelImportVan: { ...of, uitleg: "Another company imported from another EU country the medicine that is registered in the Netherlands under that number; it sells it under this registration, with its own leaflet." } };
 }
 
 /** "N02BE01 - Paracetamol" as code and name. */
@@ -142,6 +160,7 @@ function full(reg: Register, i: number) {
     extraMonitoring: reg.monitoring[i] === 1,
     procedurenummer: reg.procedure[i] || null,
     ...reference(reg, i),
+    ...sameName(reg, i),
     ...imports(reg, i),
     ...documents(reg, i),
   };
@@ -151,17 +170,19 @@ function brief(reg: Register, i: number) {
   return {
     nummer: reg.nummer[i] as string,
     naam: reg.naam[i] as string,
+    stoffen: substances(reg, i),
     vorm: value(reg, "vorm", reg.vorm[i]),
     aflevering: value(reg, "aflevering", reg.aflevering[i]),
     pagina: url(reg.pagina[i] as string),
     ...leaflet(reg, i),
+    ...sameName(reg, i),
   };
 }
 
 function hit(reg: Register, found: Found) {
   const { rows, melding } = found;
   const short = rows.length > FULL;
-  const notes = [melding, short ? `${rows.length} registrations${rows.length > MAX_LISTED ? `, ${MAX_LISTED} listed` : ""}: ask one by its exact name for the full record.` : undefined].filter(Boolean);
+  const notes = [melding, short ? numberNote(rows.map((i) => reg.nummer[i] as string)) : undefined, short ? `${rows.length} registrations${rows.length > MAX_LISTED ? `, ${MAX_LISTED} listed` : ""}: ask one by its exact name for the full record.` : undefined].filter(Boolean);
   return {
     gevonden: true,
     totaal: rows.length,

@@ -95,7 +95,7 @@ describe("cbg_search filters", () => {
 
   test("additional monitoring and registered since", async () => {
     const r = await search({ extraMonitoring: true, sinds: "2019" });
-    expect(numbers(r)).toEqual(["EU/1/20/1528"]);
+    expect(numbers(r)).toEqual(["EU/1/20/1528", "EU/1/22/1667", "EU/1/22/1667"]);
     expect((await search({ stof: ["lidocaine"], sinds: "2026-11-04" })).totaal).toBe(1);
     expect((await search({ stof: ["lidocaine"], sinds: "2026-11-05" })).totaal).toBe(0);
     expect((await search({ stof: ["lidocaine"], extraMonitoring: false })).totaal).toBe(2);
@@ -105,7 +105,7 @@ describe("cbg_search filters", () => {
     const r = await search({ stof: ["lidocaine"], zonder: ["lactose"] });
     expect(numbers(r)).toEqual(["122571//01553"]);
     expect(r.totaal).toBe(1);
-    expect(zonder(r)).toMatchObject({ bevatHet: 0, hulpstoffenNietIngevuld: 1 });
+    expect(zonder(r)).toMatchObject({ zonderAangetoond: 1, bevatHet: 0, onduidelijk: { aantal: 0 }, hulpstoffenNietIngevuld: 1 });
     expect(zonder(r).melding).toContain("leaflet (bijsluiter) is decisive");
   });
 
@@ -116,17 +116,48 @@ describe("cbg_search filters", () => {
     expect(z.bevatHet).toBe(1);
     expect(z.hulpstoffen).toContain("LACTOSE 0-WATER");
     expect((r.totaal as number) + (z.bevatHet as number) + (z.hulpstoffenNietIngevuld as number)).toBe(5);
+    expect(z.alleenOpTekst).toBeUndefined();
   });
 
-  test("gluten is searched as wheat, barley and rye; a starch of no named plant is reported", async () => {
-    const r = await search({ stof: ["furosemide"], zonder: ["gluten"] });
-    expect(r.totaal).toBe(0);
-    expect(zonder(r).hulpstoffen).toEqual(["TARWEZETMEEL"]);
-    const p = await search({ stof: ["paracetamol"], zonder: ["gluten"] });
-    const unclear = zonder(p).onduidelijk as { aantal: number; namen: string[] };
+  test("strict: an unclear ingredient keeps a registration out of 'without', counted apart with the reason", async () => {
+    const all = (await search({ stof: ["paracetamol"] })).totaal as number;
+    const r = await search({ stof: ["paracetamol"], zonder: ["gluten"] });
+    const unclear = zonder(r).onduidelijk as { aantal: number; ingredienten: { naam: string; aantal: number; reden: string }[] };
+    expect(numbers(r)).not.toContain("20652=53055");
     expect(unclear.aantal).toBeGreaterThan(0);
-    expect(unclear.namen).toContain("NATRIUMZETMEELGLYCOLAAT");
-    expect(unclear.namen).not.toContain("MAÏSZETMEEL, GEPREGELATINEERD");
+    expect((r.totaal as number) + unclear.aantal).toBe(all);
+    expect(unclear.ingredienten).toContainEqual({ naam: "NATRIUMZETMEELGLYCOLAAT", aantal: 1, reden: expect.stringContaining("wheat") });
+    expect(unclear.ingredienten.map((i) => i.naam)).not.toContain("MAÏSZETMEEL, GEPREGELATINEERD");
+    expect(zonder(r).melding).toContain("toonOnduidelijk");
+  });
+
+  test("toonOnduidelijk lists the unclear ones instead, each with its ingredient, never as 'without'", async () => {
+    const r = await search({ stof: ["paracetamol"], zonder: ["gluten"], toonOnduidelijk: true });
+    expect(numbers(r)).toContain("20652=53055");
+    expect(r.totaal).toBe((zonder(r).onduidelijk as { aantal: number }).aantal);
+    expect(r.telt).toContain("UNCLEAR");
+    expect(rows(r).find((x) => x.nummer === "20652=53055")?.onduidelijkDoor).toEqual(["NATRIUMZETMEELGLYCOLAAT"]);
+  });
+
+  test("an ingredient outside the allergen table is said to be matched on the name only", async () => {
+    const r = await search({ stof: ["paracetamol"], zonder: ["povidon", "gluten"] });
+    expect(zonder(r).alleenOpTekst).toEqual(["povidon"]);
+    expect(zonder(r).melding).toContain("povidon: matched on the text of the names only");
+  });
+
+  test("'with' never takes an unclear ingredient for it; it says how many may have it", async () => {
+    const r = await search({ stof: ["paracetamol"], bevat: ["gluten"] });
+    expect(r.totaal).toBe(0);
+    expect(r.melding).toBeUndefined();
+    const maybe = (r.bevat as { misschienOok: { aantal: number; ingredienten: Obj[] } }).misschienOok;
+    expect(maybe.aantal).toBeGreaterThan(0);
+    expect(maybe.ingredienten.map((i) => i.naam)).toContain("NATRIUMZETMEELGLYCOLAAT");
+  });
+
+  test("an allergen the register has nothing for: nothing is called 'with', all with a list are 'without'", async () => {
+    const r = await search({ stof: ["paracetamol"], zonder: ["sesam"] });
+    expect(r.totaal).toBe(5);
+    expect(zonder(r).hulpstoffen).toEqual([]);
   });
 
   test("what is asked away may be the active substance itself", async () => {
@@ -134,6 +165,13 @@ describe("cbg_search filters", () => {
     const r = await call("cbg_search", { tekst: "glucose infuus", zonder: ["suiker"] }, { body: file([drip]) });
     expect(r.totaal).toBe(0);
     expect(zonder(r).bevatHet).toBe(1);
+  });
+
+  test("one name under two numbers is not called the same registration", async () => {
+    const twin = (n: string) => row({ REGISTRATIENUMMER: n, SOORT: "RVG ", PRODUCTNAAM: "Dubbelnaam 5 mg", PRODUCTDETAIL_LINK: `https://www.geneesmiddeleninformatiebank.nl/nl/rvg${n}` });
+    const r = await call("cbg_search", { tekst: "dubbelnaam" }, { body: file([twin("888881"), twin("888882")]) });
+    expect(r.totaal).toBe(2);
+    expect(rows(r).map((x) => x.zelfdeNaam)).toEqual([undefined, undefined]);
   });
 
   test("an excipient term that matches nothing is an error, never a list of everything", async () => {
@@ -150,6 +188,21 @@ describe("cbg_search filters", () => {
     expect(numbers(r)).toEqual(["132978//25876"]);
     expect((await search({ bevat: ["E 102"] })).totaal).toBe(1);
     expect((await s.fails("cbg_search", { bevat: ["E10"] }))._tag).toBe("ToolInputError");
+  });
+
+  test("rows that share number and name say so, and what differs", async () => {
+    const r = await search({ tekst: "elebrato" });
+    expect(rows(r)).toHaveLength(2);
+    for (const x of rows(r)) expect(x.zelfdeNaam).toMatch(/2 register entries with this number and name, separate pages.*differ in.*werkzame stoffen/);
+    const v = await search({ tekst: "vegzelma 25" });
+    expect(rows(v)[0]?.zelfdeNaam).toContain("the register file shows no difference");
+    expect(rows(await search({ tekst: "ozempic 1 mg" }))[0]?.zelfdeNaam).toBeUndefined();
+  });
+
+  test("// and = in a number are explained where they are shown", async () => {
+    const r = await search({ houder: "marel" });
+    expect(r.notities).toContainEqual(expect.stringMatching(/\/\/.*parallel import.*=.*copy/));
+    expect((await search({ tekst: "ozempic" })).notities).toBeUndefined();
   });
 
   test("alcohol is ethanol, not every name with ethanol inside", async () => {
