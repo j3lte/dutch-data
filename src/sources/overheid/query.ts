@@ -167,7 +167,8 @@ function groupedPage(type: string, endpoint: string, s: Spec): Query {
   });
 }
 
-function runQuery(type: string, endpoint: string, s: Spec): Query {
+/** The query itself, uncached (for a caller that keeps only its own reduction of the answer). */
+export function runQuery(type: string, endpoint: string, s: Spec): Query {
   switch (type) {
     case "socrata":
       return socrata(endpoint, s);

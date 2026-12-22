@@ -47,6 +47,8 @@ export interface Result {
   rijen: Row[];
   let?: string[];
   laag?: string;
+  /** Feature sources: the server may have more matches than were fetched. Internal, never in the output. */
+  meer?: boolean;
 }
 
 /** An aggregate over all matching rows: it is answered as one row under its own name. A plain count is `totaal`. */

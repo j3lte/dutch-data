@@ -102,8 +102,9 @@ row — RDW kentekens, ~17 M rows: 13–40 s vs ~1 s for `=` with the exact valu
 Socrata and ArcGIS; `group` results are ordered by the aggregate, descending. `gebied` (ArcGIS, OGC API and WFS only,
 not with `bbox`, `group`/`agg` or `offset`): the answer names the area it used (check it), only rows inside its exact
 boundary come back, and the server is asked for 4 × `limit` rows in the surrounding rectangle: when a note says only
-that many were checked, add a `filter` (e.g. on a gemeente or woonplaats column) or raise `limit`; a `count` counts the
-rectangle.
+that many were checked, add a `filter` (e.g. on a gemeente or woonplaats column) or raise `limit`. A `count` counts
+inside the boundary by fetching the features (max 10 000): past that the answer is `totaalMinimaal`, a lower bound, not
+`totaal`.
 
 | Type | Server-side | Client-side |
 |---|---|---|

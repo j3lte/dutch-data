@@ -312,7 +312,8 @@ const arcgisRows = Effect.fn("overheid.arcgisRows")(function* (l: Layer, s: Spec
   if (!p.pages && s.offset)
     return yield* inputError(`layer ${l.laag ?? l.url} does not support paging (no resultOffset)`, "Narrow with filter, where or bbox instead of offset.");
   const r = yield* fetchRows(l, s, p);
-  return { request: r.first, rijen: withoutField(r.rows, p.extraOid), ...laagOf(l.laag), ...notesOf(r.notes) };
+  const meer = r.notes.length > 0 || r.rows.length >= s.limit;
+  return { request: r.first, rijen: withoutField(r.rows, p.extraOid), ...laagOf(l.laag), ...notesOf(r.notes), ...(meer ? { meer } : {}) };
 });
 
 export const arcgis = Effect.fn("overheid.arcgis")(function* (endpoint: string, s: Spec): Effect.fn.Return<Result, ToolFailure, Upstream | Cache> {

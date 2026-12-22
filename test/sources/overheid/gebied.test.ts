@@ -159,10 +159,35 @@ describe("overheid_query gebied", () => {
     expect(r.let).toBeUndefined();
   });
 
-  test("count counts the envelope and says so", async () => {
-    const r = await call({ dataset: OGC, type: "ogc-api", gebied: "Test", count: true }, ogcRoute());
+  test.each(["ogc-api", "arcgis", "wfs"])("%s: count counts only what lies inside the boundary", async (type) => {
+    const route: Route = (u) => {
+      const req = u.searchParams.get("request");
+      if (req === "GetCapabilities") return text(readFileSync(join(FIX, "wfs-capabilities.xml"), "utf8"), 200, "application/xml");
+      if (u.pathname.endsWith("/FeatureServer/0")) return json(JSON.parse(readFileSync(join(FIX, "arcgis-layer.json"), "utf8")));
+      if (u.pathname.endsWith("/conformance")) return json({ conformsTo: [] });
+      return pdok(u) ?? json({ type: "FeatureCollection", features: FEATURES });
+    };
+    const dataset = { "ogc-api": OGC, arcgis: ARC, wfs: WFS }[type];
+    const r = await call({ dataset, type, ...(type === "wfs" ? { layer: "gemeentegebied" } : {}), gebied: "Test", count: true }, route);
     expect(r.gebied).toBe("Gemeente Test (gemeente)");
-    expect((r.let as string[]).join(" ")).toContain("totaal telt de rechthoek rond Gemeente Test");
+    expect(r.totaal).toBe(2);
+    expect(r.totaalMinimaal).toBeUndefined();
+    expect(r.rijen).toEqual([]);
+    expect(r.let).toEqual(["1 rijen zonder coördinaten niet meegeteld"]);
+  });
+
+  test("count over more than the scan cap is a lower bound and says so", async () => {
+    const many = Array.from({ length: 1000 }, (_, i) => pt(i, i % 2 ? 5.05 : 5.3, i % 2 ? 52.05 : 52.3));
+    let page = 0;
+    const route: Route = (u) => {
+      if (u.pathname.endsWith("/conformance")) return json({ conformsTo: [] });
+      if (u.pathname.endsWith("/items")) return json({ features: many, links: [{ rel: "next", href: `${OGC}/items?p=${++page}` }] });
+      return pdok(u);
+    };
+    const r = await call({ dataset: OGC, type: "ogc-api", gebied: "Test", count: true }, route);
+    expect(r.totaal).toBeUndefined();
+    expect(r.totaalMinimaal).toBe(5000);
+    expect((r.let as string[]).join(" ")).toContain("ondergrens");
   });
 
   test.each([

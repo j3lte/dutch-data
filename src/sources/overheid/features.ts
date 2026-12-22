@@ -129,7 +129,9 @@ function geoFeatures({ f, s, local }: Job): { kept: Row[]; counted: Counted } {
 
 export function finish(f: Fetched, s: Spec, local: readonly Cond[]): Result {
   const job: Job = { f, s, local };
-  const tail = { laag: f.laag, ...partialNotes(f) };
+  // a server with its own lower page cap ends a scan "complete" while numberMatched says there is more
+  const meer = !f.complete || (f.matched ?? 0) > f.feats.length;
+  const tail = { laag: f.laag, ...(meer ? { meer } : {}), ...partialNotes(f) };
   if (s.geo && !groupBy(s) && !s.count) {
     const g = geoFeatures(job);
     return { request: f.request, ...totals(job, g.counted), rijen: g.kept, ...tail };

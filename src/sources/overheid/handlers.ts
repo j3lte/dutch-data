@@ -11,14 +11,14 @@ import type { ToolFailure } from "../../core/tool.ts";
 import { classify, type CkanPackage } from "./access.ts";
 import { BRON_BY_ID, BRONNEN } from "./bronnen.ts";
 import { ckan, MAX_ROWS, search, SITE, toHit, type Filters, type PackageSearch, type SearchResult } from "./catalog.ts";
-import { type Capped, DAY, HOUR, open, readCapped, requestSpec, SOURCE } from "./http.ts";
-import { datasetId, isQueryable, query, QUERYABLE, resolveTarget, schema, type Target } from "./query.ts";
+import { cachedFor, canonical, type Capped, DAY, HOUR, open, readCapped, requestSpec, SOURCE } from "./http.ts";
+import { datasetId, isQueryable, query, QUERYABLE, resolveTarget, runQuery, schema, type Target } from "./query.ts";
 import { advise, bronVoor, bronView, hitView, nietOpen, rank, route } from "./routing.ts";
 import { boundJson, boundRows, MAX_OUTPUT_BYTES, uniformRows, type Cut } from "../../lib/output.ts";
 import { groupBy, notesOf, parseAgg, parseFilters, parseOrder, type Result, type Row, type Spec } from "./spec.ts";
 import { fmt, label, licentie, terms } from "./text.ts";
-import { areaLabel, areaNotes, areaSpec, assertGebied, OVERHEID_PDOK, plainRow, withinArea } from "./gebied.ts";
-import { locateArea } from "../shared/pdok.ts";
+import { areaCountNotes, areaLabel, areaNotes, areaSpec, assertGebied, OVERHEID_PDOK, plainRow, withinArea } from "./gebied.ts";
+import { locateArea, type Area } from "../shared/pdok.ts";
 
 /** `get`: largest body read; JSON beyond this is refused, text is cut. */
 export const MAX_GET_BYTES = 512 * 1024;
@@ -311,21 +311,36 @@ function rowOutput(head: Row, r: Result, notes: string[]): Row {
   return { ...head, ...resultHead(r), getoond: b.rows.length, ...notesOf(notes), rijen: b.rows };
 }
 
+/** The count inside an area. Only the number is kept: the features with their geometry are megabytes. */
+const areaCount = Effect.fn("overheid.areaCount")(function* (t: Target, spec: Spec, area: Area): Effect.fn.Return<Result, ToolFailure, Upstream | Cache> {
+  const asked = areaSpec(spec, area);
+  const count = Effect.map(runQuery(t.type, t.endpoint, asked), (r): Result => {
+    const { inside, noGeometry } = withinArea(r.rijen, area);
+    const notes = [...(r.let ?? []), ...areaCountNotes(area, noGeometry, Boolean(r.meer))];
+    const total = r.meer ? { totaalMinimaal: inside.length } : { totaal: inside.length };
+    return { request: r.request, ...total, rijen: [], ...(r.laag ? { laag: r.laag } : {}), ...notesOf(notes) };
+  });
+  return yield* cachedFor(`area-count-${t.type}`, canonical([t.endpoint, asked, areaLabel(area)]), HOUR, count);
+});
+
 /**
- * A query limited to an area: its envelope to the server, then the exact boundary here. Totals count the envelope,
- * so a row answer drops them (a count answer keeps its total, with a note).
+ * A query limited to an area: its envelope to the server, then the exact boundary here. The server's totals count the
+ * envelope, so a row answer drops them.
  */
 const areaQuery = Effect.fn("overheid.areaQuery")(function* (t: Target, i: QueryInput, gebied: string): OutFn {
   yield* fromPure(() => assertGebied(i, t.type));
   const spec = yield* fromPure(() => toSpec(i));
   const area = yield* locateArea(OVERHEID_PDOK, gebied);
+  const head = { ...targetHead(t), gebied: areaLabel(area) };
+  if (spec.count) {
+    const counted = yield* areaCount(t, spec, area);
+    return rowOutput(head, counted, queryNotes(counted, i, t.type, t));
+  }
   const asked = areaSpec(spec, area);
   const r = yield* query(t.type, t.endpoint, asked);
-  const head = { ...targetHead(t), gebied: areaLabel(area) };
-  if (spec.count) return rowOutput(head, r, [...queryNotes(r, i, t.type, t), ...areaNotes({ area, fetched: 0, asked: 0, kept: 0, limit: 0, noGeometry: 0, count: true })]);
   const { inside, noGeometry } = withinArea(r.rijen, area);
   const kept = inside.slice(0, spec.limit);
-  const notes = [...queryNotes(r, i, t.type, t), ...areaNotes({ area, fetched: r.rijen.length, asked: asked.limit, kept: kept.length, limit: spec.limit, noGeometry })];
+  const notes = [...queryNotes(r, i, t.type, t), ...areaNotes({ fetched: r.rijen.length, asked: asked.limit, kept: kept.length, limit: spec.limit, noGeometry })];
   const shaped: Result = { request: r.request, rijen: i.geo ? kept : kept.map((f) => plainRow(t.type, f, spec.select)), ...(r.laag ? { laag: r.laag } : {}) };
   return i.geo ? geoOutput(head, shaped, notes) : rowOutput(head, shaped, notes);
 });
