@@ -1,13 +1,15 @@
 /**
- * Forgiving input for a client that guesses parameter names (no skills loaded): a small alias table, applied to the
- * raw input before decoding, and hints for the input the decoder still refuses. Pure and source-agnostic: it knows
- * parameter names only, never a tool or a source.
+ * Forgiving input for a client that guesses parameter names (no skills loaded): a small alias table and two safe type
+ * repairs, applied to the raw input before decoding, and hints for the input the decoder still refuses.
+ * Source-agnostic: it knows parameter names and schemas only, never a tool or a source.
  *
  * Cost: every pass walks the input's top-level keys once, and each key meets a handful of aliases and the tool's
  * properties (a small constant), so the work is O(keys × properties), nothing quadratic in the input's size.
  */
 import { isDeepStrictEqual } from "node:util";
 import { nearest } from "../lib/closest.ts";
+import { DEFAULT_MAX_ARG_LENGTH } from "./arg-length.ts";
+import { isCommaList } from "./schema.ts";
 
 type Json = Record<string, unknown>;
 
@@ -112,6 +114,22 @@ function listScalar(schema: Json): "string" | "number" | undefined {
   return acceptsType(types, "number") ? "number" : undefined;
 }
 
+/**
+ * `value` as the string a string-only property wants: a whole number as its digits (never a fraction, a boolean, or a
+ * number too large to be exact; nothing is padded or rounded), a list of strings joined for a comma list (not when an
+ * item holds a comma itself, which would split it). Anything else comes back as it is.
+ */
+function asString(schema: Json, value: unknown): unknown {
+  const types = typesOf(schema);
+  if (types.size !== 1 || !types.has("string")) return value;
+  if (Number.isSafeInteger(value)) return String(value);
+  if (!Array.isArray(value) || value.length === 0 || !isCommaList(schema.description)) return value;
+  if (!value.every((item): item is string => typeof item === "string" && !item.includes(","))) return value;
+  const joined = value.join(",");
+  // the length check of the call ran on the items: don't let joining them pass it
+  return joined.length <= DEFAULT_MAX_ARG_LENGTH ? joined : value;
+}
+
 /** True when `value` is a legal value of the property, or a single scalar of a list property's item type. */
 function fits(schema: Json, value: unknown): boolean {
   const type = jsonType(value);
@@ -140,25 +158,29 @@ function applyAlias(out: Json, key: string, properties: Json): void {
   const targets = targetsOf(key, properties);
   const canonical = targets[0];
   const schema = canonical === undefined ? undefined : properties[canonical];
-  if (targets.length !== 1 || canonical === undefined || !isObject(schema) || !fits(schema, out[key])) return;
+  if (targets.length !== 1 || canonical === undefined || !isObject(schema)) return;
+  const value = asString(schema, out[key]);
+  if (!fits(schema, value)) return;
   if (!has(out, canonical)) {
-    out[canonical] = out[key];
+    out[canonical] = value;
     delete out[key];
-  } else if (isDeepStrictEqual(out[canonical], out[key])) delete out[key];
+  } else if (isDeepStrictEqual(asString(schema, out[canonical]), value)) delete out[key];
 }
 
-function wrapSingle(out: Json, properties: Json): void {
+/** Each given parameter in the shape its schema wants: a string repaired ({@link asString}), a single item wrapped. */
+function reshape(out: Json, properties: Json): void {
   for (const [name, schema] of Object.entries(properties)) {
-    const value = out[name];
-    if (!isObject(schema) || value === undefined) continue;
+    if (!isObject(schema) || out[name] === undefined) continue;
+    const value = asString(schema, out[name]);
+    out[name] = value;
     const scalar = listScalar(schema);
     if (scalar !== undefined && typeof value === scalar) out[name] = [value];
   }
 }
 
 /**
- * A copy of `input` with known aliases renamed to the tool's parameter, and a single string or number wrapped for a
- * list parameter. A key stays as it is when it is ambiguous, its value does not fit, or the canonical parameter is
+ * A copy of `input` with known aliases renamed to the tool's parameter, a whole number or a list made the string a
+ * string parameter wants ({@link asString}), and a single string or number wrapped for a list parameter. A key stays as it is when it is ambiguous, its value does not fit, or the canonical parameter is
  * also present with another value: strict decoding then refuses it and {@link paramHints} says why. Never mutates.
  */
 export function normalizeArgs(jsonSchema: unknown, input: unknown): unknown {
@@ -166,7 +188,7 @@ export function normalizeArgs(jsonSchema: unknown, input: unknown): unknown {
   if (!properties || !isObject(input)) return input;
   const out: Json = { ...input };
   for (const key of Object.keys(input)) if (!has(properties, key)) applyAlias(out, key, properties);
-  wrapSingle(out, properties);
+  reshape(out, properties);
   return out;
 }
 

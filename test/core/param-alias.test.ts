@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Schema } from "effect";
 import { normalizeArgs, paramHints } from "../../src/core/param-alias.ts";
-import { inputJsonSchema, optStr, optStrList, optNumList, str, strList } from "../../src/core/schema.ts";
+import { commaList, inputJsonSchema, optBool, optStr, optStrList, optNumList, str, strList } from "../../src/core/schema.ts";
 
 const tableSchema = inputJsonSchema(Schema.Struct({ table: str("Table."), all: Schema.optionalKey(Schema.Boolean) }));
 const lawSchema = inputJsonSchema(Schema.Struct({ wet: str("Law."), zoekterm: optStr("Words.") }));
@@ -17,7 +17,7 @@ describe("normalizeArgs", () => {
     ["renames the snake_case alias", tableSchema, { table_id: "85036NED" }, { table: "85036NED" }],
     ["drops an alias with the same value", tableSchema, { table: "x", id: "x" }, { table: "x" }],
     ["keeps an alias with a different value", tableSchema, { table: "x", id: "y" }, { table: "x", id: "y" }],
-    ["keeps a value of the wrong type", tableSchema, { id: 5 }, { id: 5 }],
+    ["keeps a value of the wrong type", tableSchema, { id: true }, { id: true }],
     ["keeps a key that is no alias", tableSchema, { table: "x", foo: 1 }, { table: "x", foo: 1 }],
     ["wraps a single string for a string list", listSchema, { ecli: "ECLI:NL:HR:2019:2007" }, { ecli: ["ECLI:NL:HR:2019:2007"] }],
     ["wraps a single number for a number list", listSchema, { ecli: [], ids: 5 }, { ecli: [], ids: [5] }],
@@ -42,7 +42,8 @@ describe("normalizeArgs", () => {
     test.each<[string, unknown, unknown, unknown]>([
       ["region -> regions (single wrapped)", regions, { region: "Zwolle" }, { regions: ["Zwolle"] }],
       ["year -> period (string)", period, { year: "2024" }, { period: "2024" }],
-      ["year as a number on a string period stays", period, { year: 2024 }, { year: 2024 }],
+      ["year as a number on a string period becomes its string", period, { year: 2024 }, { period: "2024" }],
+      ["year as a number next to the same period is dropped", period, { period: "2024", year: 2024 }, { period: "2024" }],
       ["$where -> where", odata, { $where: "a = 1" }, { where: "a = 1" }],
       ["$select -> select", odata, { $select: "a" }, { select: "a" }],
       ["location -> locatie", locatie, { location: "Zwolle" }, { locatie: "Zwolle" }],
@@ -57,8 +58,43 @@ describe("normalizeArgs", () => {
       expect(normalizeArgs(schema, input)).toEqual(expected);
     });
 
-    test("year with a number names period in the hint", () => {
-      expect(paramHints(period, { year: 2024 })).toEqual(["`year` is not a parameter of this tool. Did you mean `period`?"]);
+    test("year that does not fit period names it in the hint", () => {
+      expect(paramHints(period, { year: true })).toEqual(["`year` is not a parameter of this tool. Did you mean `period`?"]);
+    });
+  });
+
+  describe("a number or a list for a string parameter", () => {
+    const schema = inputJsonSchema(
+      Schema.Struct({
+        period: optStr("Period."),
+        regions: optStr(commaList("Names or codes, comma list."), { trim: true }),
+        naam: optStr("One name."),
+        limit: Schema.optionalKey(Schema.Int),
+        flag: optBool("A flag."),
+      }),
+    );
+
+    test.each<[string, unknown, unknown]>([
+      ["a whole number becomes its digits", { period: 2024 }, { period: "2024" }],
+      ["digits are kept as typed, no leading zero added", { naam: 363 }, { naam: "363" }],
+      ["a number parameter keeps its number", { limit: 5 }, { limit: 5 }],
+      ["a fraction stays", { period: 2024.5 }, { period: 2024.5 }],
+      ["a number too large to be exact stays", { period: 2 ** 60 }, { period: 2 ** 60 }],
+      ["a boolean stays", { period: true }, { period: true }],
+      ["a list joins for a comma list", { regions: ["Utrecht (PV)", "Zwolle"] }, { regions: "Utrecht (PV),Zwolle" }],
+      ["a list joins through an alias too", { region: ["Ede", "Zwolle"] }, { regions: "Ede,Zwolle" }],
+      ["a list with a comma inside an item stays", { regions: ["Nuenen, Gerwen", "Ede"] }, { regions: ["Nuenen, Gerwen", "Ede"] }],
+      ["a list with a number stays", { regions: ["Ede", 1] }, { regions: ["Ede", 1] }],
+      ["an empty list stays", { regions: [] }, { regions: [] }],
+      ["a list for one name stays", { naam: ["Ede", "Zwolle"] }, { naam: ["Ede", "Zwolle"] }],
+    ])("%s", (_, input, expected) => {
+      expect(normalizeArgs(schema, input)).toEqual(expected);
+    });
+
+    test("marking a comma list adds nothing to the schema", () => {
+      const plain = inputJsonSchema(Schema.Struct({ a: optStr("Plain, comma list.") }));
+      const marked = inputJsonSchema(Schema.Struct({ a: optStr(commaList("Plain, comma list.")) }));
+      expect(JSON.stringify(marked)).toBe(JSON.stringify(plain));
     });
   });
 

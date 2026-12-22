@@ -119,6 +119,22 @@ function plainStrList(o: StrListOptions): Schema.$Array<Schema.String> {
   return first ? list.check(first, ...rest) : list;
 }
 
+const COMMA_LISTS = new Set<string>();
+
+/**
+ * Mark a string parameter as a comma list, so a client that sends an array of strings gets it joined (param-alias.ts):
+ * `optStr(commaList("Names, comma list."))`. The mark is kept here by the description, the one part of a field the
+ * input JSON Schema carries, so it adds nothing to tools/list. Returns the description.
+ */
+export function commaList(description: string): string {
+  COMMA_LISTS.add(description);
+  return description;
+}
+
+export function isCommaList(description: unknown): boolean {
+  return typeof description === "string" && COMMA_LISTS.has(description);
+}
+
 /** A string field. Its type is a codec from string to string: with `trim` the decoded value is trimmed. */
 export function str(description: string, o: StrOptions = {}): Schema.Codec<string, string> {
   const s = plainString(o).annotate({ description });
