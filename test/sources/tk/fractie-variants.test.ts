@@ -96,7 +96,7 @@ describe("tk_voting_behaviour", () => {
   function route(url: URL) {
     const filter = param(url, "$filter");
     const apply = param(url, "$apply");
-    if (entity(url) === "Stemming" && apply.includes("groupby((Soort)")) {
+    if (entity(url) === "Stemming" && apply.includes("groupby((Soort,Vergissing)")) {
       const mine = apply.includes("'GroenLinks-PvdA'") || apply.includes("'PVV'");
       return json({ value: mine ? [{ Soort: "Voor", n: 8 }, { Soort: "Tegen", n: 2 }] : [] });
     }
@@ -150,7 +150,7 @@ describe("tk_voting_behaviour: a case variant counts every vote", () => {
   /** The API compares FractieNaam case-insensitively, so the handopsteken counts match for any case. */
   function route(url: URL) {
     const apply = param(url, "$apply");
-    if (entity(url) === "Stemming" && apply.includes("groupby((Soort)")) return json({ value: [{ Soort: "Voor", n: 5 }, { Soort: "Tegen", n: 2 }] });
+    if (entity(url) === "Stemming" && apply.includes("groupby((Soort,Vergissing)")) return json({ value: [{ Soort: "Voor", n: 5 }, { Soort: "Tegen", n: 2 }] });
     if (entity(url) === "Besluit")
       return json({
         value: [

@@ -54,7 +54,7 @@ describe("aggregates", () => {
     expect(reads).toHaveLength(1);
     const expand = param(new URL(reads[0]?.url ?? ""), "$expand");
     expect(expand).toContain("Zaak(");
-    expect(expand).toContain("$select=Naam,FractieNaam,Soort)");
+    expect(expand).toContain("$select=Naam,FractieNaam,Soort,Vergissing)");
     expect(behaviour.hoofdelijk?.stemmingen).toBe(1);
     expect(dissenters.hoofdelijkeStemmingen).toBe(1);
     expect(dissenters.metAfwijkers).toBe(1);

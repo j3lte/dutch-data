@@ -11,6 +11,8 @@ import {
   fractieStanden,
   matrixTable,
   mergeHoofdelijk,
+  mistakeNote,
+  mistakes,
   successRows,
   tally,
   zaakSummary,
@@ -85,7 +87,7 @@ const hoofdelijkBesluiten = Effect.fn("tk.hoofdelijkBesluiten")(function* (s: st
       $filter: and(ND, "Tekst eq 'Hoofdelijk'", ...dateRange(BESLUIT_DATUM, s, u)),
       $select: "Id,Soort",
       $orderby: "Id",
-      $expand: `Zaak($filter=${ND};$select=Nummer,Onderwerp),Stemming($filter=${ND};$select=Naam,FractieNaam,Soort)`,
+      $expand: `Zaak($filter=${ND};$select=Nummer,Onderwerp),Stemming($filter=${ND};$select=Naam,FractieNaam,Soort,Vergissing)`,
     },
     Number.POSITIVE_INFINITY,
     votesTtl(u ?? t, t),
@@ -236,9 +238,13 @@ function voteNarrowing(o: VoteNarrowing): string {
 
 type VoteItem = Record<string, unknown> & { zaak: string | null; soort: string | null; uitslag: string | null };
 
-/** One row per besluit, sorted by zaak; with party its position (hoofdelijk: majority), with vote only matching ones. */
+/**
+ * One row per besluit, sorted by zaak; with party its position (hoofdelijk: majority), with vote only matching ones.
+ * `vergissing` (who declared a mistake) is a column only when a row has one, so the rows stay a table.
+ */
 function voteItems(rows: readonly Besluit[], party: string | undefined, vote: string | undefined): VoteItem[] {
   const items: VoteItem[] = [];
+  const marked = rows.some((b) => b.Stemming?.some((r) => r.Vergissing));
   for (const b of rows) {
     const standen = fractieStanden(b);
     const own: Positie | null = party ? (standen.get(party)?.positie ?? null) : null;
@@ -247,11 +253,10 @@ function voteItems(rows: readonly Besluit[], party: string | undefined, vote: st
     const t = tally(b, false, standen);
     const head = { zaak: z?.Nummer ?? null, soort: z?.Soort ?? null, onderwerp: trim(z?.Onderwerp), uitslag: t.besluit, voor: t.voor, tegen: t.tegen };
     const soort = t.stemmingsSoort === "Met handopsteken" ? null : t.stemmingsSoort;
-    items.push(
-      party
-        ? { ...head, [party]: own, stemmingsSoort: soort }
-        : { ...head, voorFracties: t.voorFracties, tegenFracties: t.tegenFracties, stemmingsSoort: soort },
-    );
+    const item = party
+      ? { ...head, [party]: own, stemmingsSoort: soort }
+      : { ...head, voorFracties: t.voorFracties, tegenFracties: t.tegenFracties, stemmingsSoort: soort };
+    items.push(marked ? { ...item, vergissing: t.vergissing?.join(", ") ?? null } : item);
   }
   return items.sort((a, b) => String(a.zaak).localeCompare(String(b.zaak)));
 }
@@ -391,7 +396,7 @@ const behaviourOf = Effect.fn("tk.behaviourOf")(function* (q: BehaviourQuery): T
   }
   const [{ rows: g }, both, same, hd] = yield* Effect.all(
     [
-      groupBy<{ Soort?: string; n: number }>("Stemming", "Soort", { filter: base, ttlSeconds: votesTtl(u, t) }),
+      groupBy<{ Soort?: string; Vergissing?: boolean | null; n: number }>("Stemming", "Soort,Vergissing", { filter: base, ttlSeconds: votesTtl(u, t) }),
       v ? count("Stemming", and(base, "Soort ne 'Niet deelgenomen'", other("s/Soort ne 'Niet deelgenomen'")), votesTtl(u, t)) : Effect.succeed(0),
       v ? count("Stemming", and(base, "Soort ne 'Niet deelgenomen'", other("s/Soort eq $it/Soort")), votesTtl(u, t)) : Effect.succeed(0),
       q.onlyHand ? Effect.succeed(null) : hoofdelijkAlsFractie(s, u),
@@ -399,7 +404,11 @@ const behaviourOf = Effect.fn("tk.behaviourOf")(function* (q: BehaviourQuery): T
     { concurrency: 4 },
   );
   const stemmen: Record<string, number> = {};
-  for (const r of g) if (r.Soort) stemmen[r.Soort] = r.n;
+  let vergist = hd ? mistakes(hd.besluiten, [f]) : 0;
+  for (const r of g) {
+    if (r.Soort) stemmen[r.Soort] = (stemmen[r.Soort] ?? 0) + r.n;
+    if (r.Vergissing) vergist += r.n;
+  }
   const h = hd ? mergeHoofdelijk(hd.besluiten, f, v, stemmen) : { gezamenlijk: 0, gelijk: 0 };
   return {
     fractie: f,
@@ -412,7 +421,7 @@ const behaviourOf = Effect.fn("tk.behaviourOf")(function* (q: BehaviourQuery): T
     hoofdelijk: hd
       ? { stemmingen: hd.besluiten.length, meegeteld: "als meerderheid van de aanwezige fractieleden", gesplitst: gesplitstFor(hd.gesplitst, f) }
       : "uitgesloten",
-    let_op: Object.keys(stemmen).length ? undefined : "geen stemmen gevonden: controleer de afkorting (tk_parties, hoofdlettergevoelig) of de periode",
+    let_op: Object.keys(stemmen).length ? mistakeNote(vergist) : "geen stemmen gevonden: controleer de afkorting (tk_parties, hoofdlettergevoelig) of de periode",
   };
 });
 
@@ -462,7 +471,7 @@ const matrix = defineTool({
       [
         listChunked<MatrixBesluit>(
           "Besluit",
-          { $select: "Soort", $orderby: "Id", $expand: `Stemming($filter=${FRACTIE_STEM};$select=FractieNaam,Soort)` },
+          { $select: "Soort", $orderby: "Id", $expand: `Stemming($filter=${FRACTIE_STEM};$select=FractieNaam,Soort,Vergissing)` },
           filterFor,
           s,
           u,
@@ -478,7 +487,7 @@ const matrix = defineTool({
     const hoofdelijk = hd
       ? { stemmingen: hd.besluiten.length, meegeteld: "als meerderheid van de aanwezige fractieleden", gesplitstUitgesloten: hd.gesplitst }
       : "uitgesloten";
-    const let_op = yield* periodNote(names ?? [], m.fracties, { since: s, until: u });
+    const let_op = joinNotes(mistakeNote(mistakes(all, names)), yield* periodNote(names ?? [], m.fracties, { since: s, until: u }));
     if (table) return { van: s, tot: u, stemmingen: m.stemmingen, hoofdelijk, let_op, tabel: matrixTable(m) };
     return {
       van: s,

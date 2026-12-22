@@ -86,7 +86,7 @@ signer) only, not the medeindieners; `lid` is one row per person, listing both f
 
 Hoofdelijke stemmingen record one row per member, no fractie rows. Every vote tool derives a fractie's position from
 the majority of its present members: `tk_vote`/`tk_motions` list a fractie on one side only, put split fracties under
-`verdeeld` (with their voor/tegen counts) and absent members under `afwezigeLeden` (`nietDeelgenomen` holds only
+`verdeeld` (with their voor/tegen counts), declared mistakes under `vergissing` (also a `tk_votes` column; `tk_voting_behaviour` and the matrix note how many) and absent members under `afwezigeLeden` (`nietDeelgenomen` holds only
 fracties with nobody present); `tk_votes` with party shows that majority (`"verdeeld"` on a tie) and `vote` matches
 it. `tk_voting_behaviour` and `tk_agreement_matrix` count those majorities (exact ties left out and reported);
 handRaiseOnly restores fractie-level votes only. Agreement (`percentageGelijk`, the matrix) leaves out votes where either

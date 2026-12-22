@@ -242,6 +242,8 @@ export interface FractiePosition {
   FractieNaam: string;
   /** "verdeeld" (exact tie) and "Niet deelgenomen" (no member present) are no vote, but count for participation. */
   Soort: Positie;
+  /** A member of the fractie declared their vote a mistake. */
+  Vergissing?: true;
 }
 
 export interface DerivedBesluit {
@@ -262,9 +264,11 @@ export function fractiePositions(rows: readonly Besluit[]): DerivedVotes {
   const besluiten: DerivedBesluit[] = [];
   for (const b of rows) {
     const Stemming: FractiePosition[] = [];
+    const mistaken = new Set<string | null | undefined>();
+    for (const r of b.Stemming ?? []) if (r.Vergissing) mistaken.add(r.FractieNaam);
     for (const [f, s] of fractieStanden(b, true)) {
       if (s.positie === "verdeeld") gesplitst[f] = (gesplitst[f] ?? 0) + 1;
-      Stemming.push({ FractieNaam: f, Soort: s.positie });
+      Stemming.push(mistaken.has(f) ? { FractieNaam: f, Soort: s.positie, Vergissing: true } : { FractieNaam: f, Soort: s.positie });
     }
     besluiten.push({ Id: b.Id, Soort: b.Soort ?? null, Stemming });
   }
@@ -302,11 +306,26 @@ export function mergeHoofdelijk(
   return { gezamenlijk, gelijk };
 }
 
+/** Declared mistakes among the rows of these fracties (all without `only`); names compared without case. */
+export function mistakes(rows: readonly MatrixBesluit[], only?: Iterable<string>): number {
+  const wanted = only && new Set([...only].map((n) => n.toLowerCase()));
+  let n = 0;
+  for (const b of rows)
+    for (const r of b.Stemming ?? []) if (r.Vergissing && (!wanted || wanted.has(r.FractieNaam?.toLowerCase() ?? ""))) n++;
+  return n;
+}
+
+/** The note on declared mistakes; nothing when there are none. */
+export function mistakeNote(n: number): string | undefined {
+  return n ? `${n} ${n === 1 ? "vergissing" : "vergissingen"} gemeld; geteld zoals gestemd, de uitslag verandert niet` : undefined;
+}
+
 // ---------- agreement matrix ----------
 
 export interface MatrixVote {
   FractieNaam?: string | null;
   Soort?: string | null;
+  Vergissing?: boolean | null;
 }
 
 export interface MatrixBesluit {
