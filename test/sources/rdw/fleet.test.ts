@@ -178,3 +178,10 @@ describe("rdw_fleet_count and top", () => {
     expect([r.totaal, r.afgekapt]).toEqual([2997, undefined]);
   });
 });
+
+describe("the model filter is a prefix: the result says so", () => {
+  test("with handelsbenaming a short note names how it matches", async () => {
+    const r = await call({ merk: "VOLKSWAGEN", handelsbenaming: "golf" }, [{ voertuigsoort: "Personenauto", aantal: "3" }]);
+    expect(String(r.noot)).toBe("handelsbenaming matches names that start with 'GOLF': 'GOLF PLUS' counts, 'VW GOLF' does not (groupBy handelsbenaming shows the spellings).");
+  });
+});
