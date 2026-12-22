@@ -38,7 +38,7 @@ The sections below give the details: [when a source is down](#when-a-source-is-d
 
 ## Size budgets
 
-Each source's file has a budget. The budgets add up to 1275 MB of stored bodies.
+Each source's file has a budget. The budgets add up to 1305 MB of stored bodies.
 
 | Source | Budget |
 |---|---|
@@ -46,12 +46,12 @@ Each source's file has a budget. The budgets add up to 1275 MB of stored bodies.
 | `politie` | 25 MB |
 | `rws`, `overheid`, `ndw`, `rdw`, `pdok`, `wetten`, `bekendmakingen`, `raad`, `rijksfin`, `woo`, `duo`, `rivm`, `roo` | 50 MB each |
 | `lucht`, `algoritmes` | 20 MB each |
-| `tenderned`, `rce` | 30 MB each |
+| `tenderned`, `rce`, `cbg` | 30 MB each |
 
-- `CACHE_MAX_MB=N` (a positive whole number) sets all twenty-three to N MB instead.
+- `CACHE_MAX_MB=N` (a positive whole number) sets all twenty-four to N MB instead.
 - `dutch-data cache stats` and the `cache` block of `dutch_data_sources` show each source's `maxMb`.
 - Worst case on disk, wetten index included: about 1.7 GB by default.
-- With `CACHE_MAX_MB=N`: 23 × N MB plus about 415 MB.
+- With `CACHE_MAX_MB=N`: 24 × N MB plus about 415 MB.
 
 ## Lifetimes
 
@@ -105,6 +105,7 @@ Each source's file has a budget. The budgets add up to 1275 MB of stored bodies.
 | `rce_*` query results | 1 day | Per query; the register changes daily |
 | `rce` value lists (gemeenten, woonplaatsen, functions) | 30 days | Used to read typed names |
 | `roo` lists, records and change events | 1 day | Per request, shaped before it is stored (no contact persons); stale up to 7 days when the register is down |
+| `cbg` register (one file, about 16 MB) | 1 day | Revalidated with its ETag; stored reduced, about 1 MB compressed; stale up to 30 days. The parsed copy stays in memory for 10 minutes. A server that answers `cbg` calls from a warm cache peaks near 300 MB on Bun and 260 MB on Node, against 150 and 170 MB without them; a first download in a running server takes it to about 500 MB on Bun and 310 MB on Node |
 | Wetten law text | no time limit | Part of the wetten index, bounded by size |
 
 A corrected table is fetched again:

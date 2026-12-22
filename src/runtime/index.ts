@@ -27,6 +27,11 @@ export function runtimeVersion(): string {
   return bunGlobal()?.version ?? process.versions.node;
 }
 
+/** Collect now. Bun collects lazily, so a large parse would stay in memory next to what follows; Node needs no hint. */
+export function collectGarbage(): void {
+  (globalThis as { Bun?: { gc(force: boolean): void } }).Bun?.gc(true);
+}
+
 /** What the entry point needs from the runtime: stdio, an HTTP server, and a main runner with today's exit codes. */
 export interface Platform {
   stdio: Layer.Layer<Stdio.Stdio>;

@@ -2252,5 +2252,66 @@
       "roo_search",
       "roo_organisation"
     ]
+  },
+  {
+    "id": "route-223",
+    "vraag": "Welke ibuprofen is zonder recept te koop bij de drogist?",
+    "skills": [
+      "geneesmiddelen"
+    ],
+    "eerste_tool": [
+      "cbg_search"
+    ]
+  },
+  {
+    "id": "route-224",
+    "vraag": "Zijn er metforminetabletten geregistreerd zonder lactose als hulpstof?",
+    "skills": [
+      "geneesmiddelen"
+    ],
+    "eerste_tool": [
+      "cbg_search"
+    ]
+  },
+  {
+    "id": "route-225",
+    "vraag": "Van welk merk en welke firma is het middel met registratienummer RVG 08963?",
+    "skills": [
+      "geneesmiddelen"
+    ],
+    "eerste_tool": [
+      "cbg_medicine"
+    ]
+  },
+  {
+    "id": "route-226",
+    "vraag": "Geef me de link naar de bijsluiter van Ozempic.",
+    "skills": [
+      "geneesmiddelen"
+    ],
+    "eerste_tool": [
+      "cbg_medicine",
+      "cbg_search"
+    ]
+  },
+  {
+    "id": "route-227",
+    "vraag": "Hoeveel geregistreerde geneesmiddelen bevatten de werkzame stof simvastatine, per firma?",
+    "skills": [
+      "geneesmiddelen"
+    ],
+    "eerste_tool": [
+      "cbg_search"
+    ]
+  },
+  {
+    "id": "route-228",
+    "vraag": "Is EU/1/17/1251 a registered medicine in the Netherlands, and what is in it?",
+    "skills": [
+      "geneesmiddelen"
+    ],
+    "eerste_tool": [
+      "cbg_medicine"
+    ]
   }
 ]

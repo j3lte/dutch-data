@@ -41,6 +41,7 @@ const SHORT_FORMS: Readonly<Record<string, string>> = {
   kiesraad: "Kiesraad",
   rce: "Rijksmonumenten",
   roo: "Register van Overheidsorganisaties",
+  cbg: "CBG registered medicines",
   overheid: "data.overheid.nl",
 };
 
