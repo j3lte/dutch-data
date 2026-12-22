@@ -766,6 +766,10 @@ describe("cbs_neighbourhood", () => {
     expect(r.rijen).toEqual([{ aantal_inwoners: 19_355, personen_per_soort_uitkering_bijstand: 1_200 }]);
     expect(r.aangevuld).toContain("85984NED (2024)");
   });
+  test("measures the newest table answers cost no older metadata", async () => {
+    await call("cbs_neighbourhood", { areas: "Jordaan", measures: "Aantal inwoners" });
+    expect(calls.filter((c) => c.url.includes("86165NED"))).toEqual([]);
+  });
   test("a measure no table has is still refused", async () => {
     await expect(call("cbs_neighbourhood", { areas: "Jordaan", measures: "Aantal inwoners,Zonnepanelen" })).rejects.toThrow(/no measure matches "Zonnepanelen" in 86358NED/);
   });

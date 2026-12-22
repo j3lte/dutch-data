@@ -119,7 +119,10 @@ const askedMeasures = Effect.fn("cbs.askedMeasures")(function* (kq: KwbQuery, me
     for (const p of parts) if (knownMeasures(pm, [p]).length) found.add(p);
     return knownMeasures(pm, parts).filter((m) => !have.has(norm(m.title)));
   };
-  if (r.rijen.length) addFilled(out, yield* fillFromOlder(r, g.id, jaar, wanted, () => parts.every((p) => found.has(p))));
+  // every asked name answered with values: the older tables' metadata would cost requests for nothing
+  const have = presentTitles(r);
+  const complete = parts.every((p) => found.has(p)) && here.every((m) => have.has(norm(m.title)));
+  if (r.rijen.length && !complete) addFilled(out, yield* fillFromOlder(r, g.id, jaar, wanted, () => parts.every((p) => found.has(p))));
   for (const p of parts) if (!found.has(p)) yield* fromPure(() => resolveMeasures(meta, p));
   return out;
 });
