@@ -13,6 +13,7 @@ import { round } from "../../lib/numbers.ts";
 import { qs } from "../../lib/odata.ts";
 import { inNetherlands, parsePoint, rdToWgs84, type ParsedPoint } from "../../lib/rd.ts";
 import { closest } from "../../lib/closest.ts";
+import { officialProvince, PROVINCIES } from "../../lib/provinces.ts";
 import { aliasPhrases, norm, placeAlias } from "../../lib/text.ts";
 
 /** Which source asks: its cache file and stats, and the breaker key PDOK failures count against. */
@@ -273,13 +274,16 @@ interface AddressInput {
 const COUNTRY = /,\s*(?:nederland|netherlands|nl)\s*$/i;
 const ADAM = /\ba['\u2018\u2019]dam\b/gi;
 const SNITS = /\bsnits\b/gi;
+const LJOUWERT = /\bljouwert\b/gi;
+/** Not "Rotterdam The Hague Airport", nor the street "Rotterdam The Hague". */
+const THE_HAGUE = /(?<!rotterdam )\bthe hague\b(?! airport)/gi;
 
 /**
  * The query as the Locatieserver understands it: without a trailing country (it would read "Nederland" as the village
- * of that name) and with "A'dam" and the Frisian "Snits" written out (it knows neither).
+ * of that name) and with "A'dam", "The Hague" and the Frisian "Snits" and "Ljouwert" written out (it knows none of them).
  */
 function tidy(s: string): string {
-  return s.replace(COUNTRY, "").replace(ADAM, "Amsterdam").replace(SNITS, "Sneek");
+  return s.replace(COUNTRY, "").replace(ADAM, "Amsterdam").replace(SNITS, "Sneek").replace(LJOUWERT, "Leeuwarden").replace(THE_HAGUE, "Den Haag");
 }
 
 /** Text before and after the last comma: "straat 12, Plaats". */
@@ -380,13 +384,18 @@ function inPlaatsFq(plaats: string | undefined): string {
   return plaats && !POSTCODE_ONLY.test(plaats) ? ` AND (woonplaatsnaam:"${quote(plaats)}" OR gemeentenaam:"${quote(plaats)}")` : "";
 }
 
+/** The filter for a place: "Amersfoort, Utrecht" names the province, "Lombok, Utrecht" the town of the same name. */
+function placeFq(plaats: string | undefined, inPlaats: string): string {
+  return plaats && inPlaats && PROVINCE_AND_PLACE.has(norm(plaats)) ? inPlaats.replace(/\)$/, ` OR provincienaam:"${quote(plaats)}")`) : inPlaats;
+}
+
 /** No huisnummer: a place (gemeente, woonplaats, wijk, buurt) first, then a street or postcode. */
 function placeAttempts(s: string): Attempt[] {
   const { q, plaats } = splitPlace(s);
-  const inPlaats = inPlaatsFq(plaats);
+  const inPlaats = plaats && isProvince(plaats) ? "" : inPlaatsFq(plaats);
   const text = `${q} ${plaats ?? ""}`.trim();
   return [
-    { p: { q: text, fq: `type:(gemeente OR woonplaats OR wijk OR buurt)${inPlaats}`, rows: AREA_ROWS }, approx: false, place: true },
+    { p: { q: text, fq: `type:(gemeente OR woonplaats OR wijk OR buurt)${placeFq(plaats, inPlaats)}`, rows: AREA_ROWS }, approx: false, place: true },
     { p: { q: text, fq: `type:(weg OR postcode OR adres)${inPlaats}` }, approx: true },
   ];
 }
@@ -432,6 +441,18 @@ function wordsOf(s: string): string[] {
 
 const POSTCODE_IN_TEXT = /\b\d{4}\s?[a-z]{2}\b/gi;
 const APOSTROPHES = /'/g;
+
+/** Provinces whose name is a woonplaats too. */
+const PROVINCE_AND_PLACE: ReadonlySet<string> = new Set(["Groningen", "Utrecht", "Zeeland"].map(norm));
+/** The other provinces: no woonplaats or gemeente has their name. */
+const ONLY_PROVINCE: ReadonlySet<string> = new Set(
+  PROVINCIES.filter((p) => !PROVINCE_AND_PLACE.has(norm(p))).flatMap((p) => [p, officialProvince(p)].map((n) => wordsOf(n).join(" "))),
+);
+
+/** "Zuidlaren, Drenthe", "Hengelo, Gld": a province is no woonplaatsnaam, so it only belongs in the text. */
+function isProvince(plaats: string): boolean {
+  return ONLY_PROVINCE.has(wordsOf(plaats).join(" "));
+}
 
 /** The words of a query or name for `unnamed`, without apostrophes. */
 function bareWords(s: string): string[] {

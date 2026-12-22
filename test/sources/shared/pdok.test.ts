@@ -714,9 +714,39 @@ describe("locate: other ways to write a place are not flagged", () => {
   test.each([
     ["A'dam", "Amsterdam"],
     ["Snits", "Sneek"],
+    ["Ljouwert", "Leeuwarden"],
+    ["The Hague", "Den Haag"],
+    ["Rotterdam The Hague Airport", "Rotterdam The Hague Airport"],
   ])("%s is asked as %s (PDOK doesn't know it)", async (input, q) => {
     await runTest(locate(CALLER, input), { route: answers([doc("woonplaats", `${q}, ${q}, Fryslân`, "1900")]) });
     expect(new URL(world().calls[0]?.url ?? "").searchParams.get("q")).toBe(q);
+  });
+
+  test.each(["Zuidlaren, Drenthe", "Hengelo, Gelderland", "Hengelo, Gld", "Goutum, Fryslân", "Goutum, Friesland", "Bergen, NH"])("%s: a province is text, not a place filter", (input) => {
+    expect(attemptsFor(input)[0]?.p.fq).toBe("type:(gemeente OR woonplaats OR wijk OR buurt)");
+    expect(attemptsFor(input)[0]?.p.q).toBe(input.replace(",", ""));
+  });
+
+  test.each([
+    ["Amersfoort, Utrecht", "Utrecht"],
+    ["Middelburg, Zeeland", "Zeeland"],
+    ["Winschoten, Groningen", "Groningen"],
+  ])("%s: a place in the town or the province of that name, a street in the town only", (input, name) => {
+    const inTown = `woonplaatsnaam:"${name}" OR gemeentenaam:"${name}"`;
+    expect(attemptsFor(input).map((a) => a.p.fq)).toEqual([
+      `type:(gemeente OR woonplaats OR wijk OR buurt) AND (${inTown} OR provincienaam:"${name}")`,
+      `type:(weg OR postcode OR adres) AND (${inTown})`,
+    ]);
+  });
+
+  test("'The Hague' is the city, not a street that carries the words", async () => {
+    const l = await runTest(locate(CALLER, "The Hague"), { route: answers(HAAG, [doc("weg", "Rotterdam The Hague 11, Rotterdam", "0599")]) });
+    expect(l.naam).toBe("'s-Gravenhage, 's-Gravenhage, Zuid-Holland");
+    expect(l.benadering).toBeUndefined();
+  });
+
+  test("an address in 'The Hague' filters on Den Haag", () => {
+    expect(attemptsFor("Spui 70, The Hague")[0]?.p.fq).toContain('woonplaatsnaam:"Den Haag"');
   });
 
   test.each<[string, string]>([

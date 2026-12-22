@@ -130,6 +130,8 @@ describe("meanDirection", () => {
     [[359.999, 359.999], 0],
     [[270], 270],
     [[359.99], 359.99],
+    [[232.02], 232.02],
+    [[232.17], 232.17],
   ])("%j → %d, without float noise, -0 or 360", (degrees, want) => {
     const v = { x: 0, y: 0 };
     for (const d of degrees) addDirection(v, d);
