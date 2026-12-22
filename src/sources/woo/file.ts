@@ -72,8 +72,8 @@ function refused(e: unknown): e is UpstreamError {
   return e instanceof UpstreamError && e.reason === "refused";
 }
 
-/** What the download route answers for a record it has no file of. Handed back: no retry, not counted by the breaker. */
-const NO_FILE_STATUSES = [404, 410, 500, 502, 503, 504] as const;
+/** What the download route answers for a record it has no file of. Handed back: no retry, not counted by the breaker. 502 to 504 are an outage, not an answer. */
+const NO_FILE_STATUSES = [404, 410, 500] as const;
 
 const download = Effect.fn("woo.download")(function* (at: Address): Effect.fn.Return<Uint8Array | FileText, WooError, Upstream> {
   const up = yield* Upstream;

@@ -190,7 +190,23 @@ describe("woo_document", () => {
     expect(world().calls).toHaveLength(1);
   });
 
-  test.each([404, 410, 500, 502, 503])("a record without a file and a download route answering %p: no file, one try, remembered", async (status) => {
+  test.each([502, 503, 504])("a record without a file while the download route is down (%p): an error, not a remembered 'no file'", async (status) => {
+    let down = true;
+    const route = wooRoute(fake([], () => (down ? text("down", status) : text('{"status":500}', 500))));
+    const { first, second } = await runTest(
+      drive(
+        Effect.gen(function* () {
+          const first = yield* viaRunner("woo_document", { id: PDF_ID });
+          down = false;
+          return { first, second: yield* viaRunner("woo_document", { id: PDF_ID }) };
+        }),
+      ).pipe(Effect.provide(reader())),
+      { route, clock: "test" },
+    );
+    expect(first.isError).toBe(true);
+    expect(second.isError).toBeFalsy();
+  });
+  test.each([404, 410, 500])("a record without a file and a download route answering %p: no file, one try, remembered", async (status) => {
     const twice = Effect.gen(function* () {
       yield* callE("woo_document", { id: PDF_ID });
       return yield* callE("woo_document", { id: PDF_ID });
