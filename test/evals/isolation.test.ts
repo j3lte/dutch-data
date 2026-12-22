@@ -17,6 +17,7 @@ const PLUGIN_SKILLS: ReadonlySet<string> = new Set([
   "woo",
   "duo",
   "rivm",
+  "kiesraad",
   "overheid-data",
   "politie-data",
   "rechtspraak",

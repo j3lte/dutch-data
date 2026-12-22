@@ -38,6 +38,7 @@ const SHORT_FORMS: Readonly<Record<string, string>> = {
   woo: "Woo documents",
   duo: "DUO",
   rivm: "RIVM",
+  kiesraad: "Kiesraad",
   overheid: "data.overheid.nl",
 };
 

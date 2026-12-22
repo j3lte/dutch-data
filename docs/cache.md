@@ -38,20 +38,20 @@ The sections below give the details: [when a source is down](#when-a-source-is-d
 
 ## Size budgets
 
-Each source's file has a budget. The budgets add up to 1095 MB of stored bodies.
+Each source's file has a budget. The budgets add up to 1195 MB of stored bodies.
 
 | Source | Budget |
 |---|---|
-| `cbs`, `tk`, `rechtspraak`, `knmi` | 100 MB each |
+| `cbs`, `tk`, `rechtspraak`, `knmi`, `kiesraad` | 100 MB each |
 | `politie` | 25 MB |
 | `rws`, `overheid`, `ndw`, `rdw`, `pdok`, `wetten`, `bekendmakingen`, `raad`, `rijksfin`, `woo`, `duo`, `rivm` | 50 MB each |
 | `lucht`, `algoritmes` | 20 MB each |
 | `tenderned` | 30 MB |
 
-- `CACHE_MAX_MB=N` (a positive whole number) sets all twenty to N MB instead.
+- `CACHE_MAX_MB=N` (a positive whole number) sets all twenty-one to N MB instead.
 - `dutch-data cache stats` and the `cache` block of `dutch_data_sources` show each source's `maxMb`.
-- Worst case on disk, wetten index included: about 1.4 GB by default.
-- With `CACHE_MAX_MB=N`: 20 × N MB plus about 415 MB.
+- Worst case on disk, wetten index included: about 1.6 GB by default.
+- With `CACHE_MAX_MB=N`: 21 × N MB plus about 415 MB.
 
 ## Lifetimes
 
@@ -99,6 +99,9 @@ Each source's file has a budget. The budgets add up to 1095 MB of stored bodies.
 | `woo_document` record and extracted text | 1 hour | Never served older than 1 hour: a withdrawn document disappears. The PDF itself is not stored |
 | `rivm_*` figures | 1 day | Per URL (dimension filter and selected columns) |
 | `rivm` table catalog, column lists and code lists | 7 days | Used to find the newest edition and to resolve names |
+| `kiesraad_*` results, chart, CSV and candidates | 1 hour up to 60 days after the election, 1 day up to a year, then 30 days | Per URL; a stored value stands in for a failed fetch up to 90 days |
+| `kiesraad_polling_stations` station rows | 30 days | One entry per election, reduced from the ZIP; the CSV is not stored |
+| `kiesraad` dataset catalogue on data.overheid.nl | 1 day | Finds the station file of an election |
 | Wetten law text | no time limit | Part of the wetten index, bounded by size |
 
 A corrected table is fetched again:

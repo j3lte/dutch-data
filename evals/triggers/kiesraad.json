@@ -1,0 +1,98 @@
+[
+  {
+    "id": "kies-raak-01",
+    "vraag": "Wat stemde Enschede bij de laatste Tweede Kamerverkiezingen?",
+    "verwacht": "kiesraad",
+    "soort": "raak"
+  },
+  {
+    "id": "kies-raak-02",
+    "vraag": "Hoeveel procent haalde de PvdA in Groningen bij de verkiezingen sinds 2002?",
+    "verwacht": "kiesraad",
+    "soort": "raak"
+  },
+  {
+    "id": "kies-raak-03",
+    "vraag": "In welke gemeenten was de SGP in 2025 het grootst?",
+    "verwacht": "kiesraad",
+    "soort": "raak"
+  },
+  {
+    "id": "kies-raak-04",
+    "vraag": "Hoeveel voorkeurstemmen kreeg de tweede kandidaat van D66 in 2025?",
+    "verwacht": "kiesraad",
+    "soort": "raak"
+  },
+  {
+    "id": "kies-raak-05",
+    "vraag": "Op welk stembureau in Deventer kreeg de VVD relatief de meeste stemmen?",
+    "verwacht": "kiesraad",
+    "soort": "raak"
+  },
+  {
+    "id": "kies-raak-06",
+    "vraag": "Wat was de opkomst bij de waterschapsverkiezingen van 2023 in Zwolle?",
+    "verwacht": "kiesraad",
+    "soort": "raak"
+  },
+  {
+    "id": "kies-raak-07",
+    "vraag": "Hoe stemde Nederland bij het referendum over de Wiv in 2018?",
+    "verwacht": "kiesraad",
+    "soort": "raak"
+  },
+  {
+    "id": "kies-raak-08",
+    "vraag": "Which party won the 2023 provincial elections in Overijssel?",
+    "verwacht": "kiesraad",
+    "soort": "raak"
+  },
+  {
+    "id": "kies-raak-09",
+    "vraag": "Hoe is de zetelverdeling in de Eerste Kamer na de verkiezing van 2023?",
+    "verwacht": "kiesraad",
+    "soort": "raak"
+  },
+  {
+    "id": "kies-raak-10",
+    "vraag": "Welke partij won in 2024 de Europese verkiezingen in Maastricht?",
+    "verwacht": "kiesraad",
+    "soort": "raak"
+  },
+  {
+    "id": "kies-bijna-01",
+    "vraag": "Hoeveel zetels heeft de VVD nu in de Tweede Kamer?",
+    "verwacht": "tweede-kamer",
+    "soort": "bijna"
+  },
+  {
+    "id": "kies-bijna-02",
+    "vraag": "Welke fracties stemden voor de laatste motie over stikstof?",
+    "verwacht": "tweede-kamer",
+    "soort": "bijna"
+  },
+  {
+    "id": "kies-bijna-03",
+    "vraag": "Hoe stemde de gemeenteraad van Enschede over het parkeerbeleid?",
+    "verwacht": "raadsinformatie",
+    "soort": "bijna"
+  },
+  {
+    "id": "kies-bijna-04",
+    "vraag": "Wat zeggen de peilingen op dit moment over de grootste partij?",
+    "verwacht": null,
+    "soort": "bijna"
+  },
+  {
+    "id": "kies-bijna-05",
+    "vraag": "Hoeveel stemgerechtigde inwoners van 18 jaar en ouder woonden er in 2025 in Enschede?",
+    "verwacht": "cbs-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "kies-bijna-06",
+    "vraag": "Wie zijn nu de Kamerleden van D66 en welke nevenfuncties hebben ze?",
+    "verwacht": "tweede-kamer",
+    "soort": "bijna"
+  }
+]

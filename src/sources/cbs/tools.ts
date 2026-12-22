@@ -82,8 +82,8 @@ const searchTablesTool = defineTool({
   title: "Search CBS tables",
   description:
     "Find CBS StatLine tables (Dutch official statistics) by Dutch title words (all must match) when you lack a table id. Best " +
-    "first. Next: cbs_table_info. Not for election results (Kiesraad) or vehicle registrations by make (RDW): use " +
-    "rdw_fleet_count.",
+    "first. Next: cbs_table_info. Not for election results (kiesraad_results) or vehicle registrations by make " +
+    "(rdw_fleet_count).",
   parameters: Schema.Struct({
     query: str("Title words, e.g. `werkloosheid gemeente`.", { min: 1, trim: true }),
     includeDiscontinued: boolDefault("Include discontinued tables.", false),

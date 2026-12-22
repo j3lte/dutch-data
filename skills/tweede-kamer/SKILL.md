@@ -206,8 +206,8 @@ Hard rules (each one is an HTTP 400 or wrong data otherwise):
   query on the law's title (`"\"betaalbare huur\""`: 13 hits, newest first, incl. the act `stb-2024-197`; a dossier
   number also matches unrelated decrees), read it with `tk_text` reference `"stb-2024-197"` — then the current text
   with `wetten` (`wetten_text`).
-- **Elections** (results per gemeente/stembureau): Kiesraad, via `overheid-data` (`overheid_sources` query
-  `"kiesraad"`); seats now: `tk_parties`.
+- **Elections** (results per gemeente/stembureau): the `kiesraad` skill
+  (`kiesraad_results`, `kiesraad_polling_stations`); seats now: `tk_parties`.
 - **Gemeenteraad / Provinciale Staten / waterschap**: OpenBesluitvorming, via the `raadsinformatie`
   skill (`raad_search`, `raad_document`, `raad_sources`).
 - **Woo documents** behind a debate: `woo` (`woo_search`).
