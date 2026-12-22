@@ -4,12 +4,28 @@
  */
 import { round } from "./numbers.ts";
 
-/** Great-circle distance in km, 2 decimals. */
-export function km(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
-  const R = 6371;
+/** Great-circle distance in metres, unrounded. */
+export function metres(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
+  const R = 6_371_000;
   const r = Math.PI / 180;
   const h = Math.sin(((b.lat - a.lat) * r) / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(((b.lon - a.lon) * r) / 2) ** 2;
-  return round(2 * R * Math.asin(Math.sqrt(h)), 2);
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+/** Great-circle distance in km, 2 decimals. */
+export function km(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
+  return round(metres(a, b) / 1000, 2);
+}
+
+/** Metres per degree, rounded down so a circle's box is a little too large rather than too small. */
+const M_PER_DEG_LAT = 110_500;
+const M_PER_DEG_LON_EQUATOR = 111_000;
+
+/** `[minLon, minLat, maxLon, maxLat]` around a circle of `radiusM` metres: a little too large, never too small. */
+export function boxAround(c: { lat: number; lon: number }, radiusM: number): [number, number, number, number] {
+  const dLat = radiusM / M_PER_DEG_LAT;
+  const dLon = radiusM / (M_PER_DEG_LON_EQUATOR * Math.cos((c.lat * Math.PI) / 180));
+  return [c.lon - dLon, c.lat - dLat, c.lon + dLon, c.lat + dLat];
 }
 
 /** A place that may be unknown: a row without coordinates has no distance. */

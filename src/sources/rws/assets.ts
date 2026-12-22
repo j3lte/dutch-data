@@ -7,7 +7,7 @@ import { Effect } from "effect";
 import { inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
 import type { Cache } from "../../core/cache/cache.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
-import { inPoly, nearest } from "../../lib/geo.ts";
+import { boxAround, inPoly, nearest } from "../../lib/geo.ts";
 import { sqlString } from "../../lib/sql.ts";
 import { type GdrFeature, type GdrQuery, gdrQuery, trimmed } from "../shared/gdr.ts";
 import { locate, locateArea } from "../shared/pdok.ts";
@@ -113,16 +113,9 @@ const inGemeente = Effect.fn("rws.assetsInGemeente")(function* (i: AssetInput, w
   return { soort: i.soort, aantal: hits.length, objecten: i.alleenAantal ? [] : hits.slice(0, i.limit), gebied: area.naam, ...capNote(capped), bron: BRON, url: ASSETS_URL };
 });
 
-/** Degrees around a point that hold a NEAR_KM circle (a degree of longitude is ~68 km at 52°N). */
-function around(lat: number, lon: number): [number, number, number, number] {
-  const dLat = NEAR_KM / 111;
-  const dLon = NEAR_KM / (111 * Math.cos((lat * Math.PI) / 180));
-  return [lon - dLon, lat - dLat, lon + dLon, lat + dLat];
-}
-
 const nearPlace = Effect.fn("rws.assetsNear")(function* (i: AssetInput, where: string): Effect.fn.Return<Out, Err, Upstream | Cache> {
   const p = yield* locate(PDOK, i.bij ?? "");
-  const { features, capped } = yield* inEnvelope({ ...baseQuery(i.soort, where), envelope: around(p.lat, p.lon) });
+  const { features, capped } = yield* inEnvelope({ ...baseQuery(i.soort, where), envelope: boxAround(p, NEAR_KM * 1000) });
   // The radius gets the 0.04 km that testing the 0.1 km rounded distance used to allow (see rws/waterways.ts).
   const hits = nearest(features.map(asset), p, NEAR_KM + 0.04, (a) => a, (a, afstandKm) => ({ ...a, afstandKm }));
   return { soort: i.soort, aantal: hits.length, objecten: i.alleenAantal ? [] : hits.slice(0, i.limit), gebied: p.naam, ...capNote(capped), bron: BRON, url: ASSETS_URL };

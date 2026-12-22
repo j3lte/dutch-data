@@ -12,7 +12,7 @@ import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
-import { distanceToGeometry, representativePoint, type Geometry, type Position } from "../../lib/geo.ts";
+import { boxAround, distanceToGeometry, representativePoint, type Geometry, type Position } from "../../lib/geo.ts";
 import { round } from "../../lib/numbers.ts";
 import { qs } from "../../lib/odata.ts";
 import { inNetherlands, parsePoint, wgs84ToRd } from "../../lib/rd.ts";
@@ -29,9 +29,6 @@ const CRS_GEOMETRY_RD = "geometrie: GeoJSON, x/y RD (EPSG:28992)";
 /** PDOK's cap per page; in `bij` mode one page serves the circle. */
 const PAGE = 1000;
 const MAX_SIDE_DEG = 0.05;
-/** Metres per degree, rounded down so the circle's box is a little too large rather than too small. */
-const M_PER_DEG_LAT = 110_500;
-const M_PER_DEG_LON_EQUATOR = 111_000;
 
 export const COLLECTION_IDS = ["pand", "verblijfsobject", "ligplaats", "standplaats", "perceel"] as const;
 export type CollectionId = (typeof COLLECTION_IDS)[number];
@@ -254,9 +251,8 @@ type Where = { mode: "bij"; centre: Punt; naam: string; box: Bbox; notes: string
 
 /** The box around a circle of `radius` m: a little too large, never too small. */
 function circleBox(c: Punt, radius: number): Bbox {
-  const dLat = radius / M_PER_DEG_LAT;
-  const dLon = radius / (M_PER_DEG_LON_EQUATOR * Math.cos((c.lat * Math.PI) / 180));
-  return [round(c.lon - dLon, GEOMETRY_DECIMALS), round(c.lat - dLat, GEOMETRY_DECIMALS), round(c.lon + dLon, GEOMETRY_DECIMALS), round(c.lat + dLat, GEOMETRY_DECIMALS)];
+  const [w, so, e, n] = boxAround(c, radius);
+  return [round(w, GEOMETRY_DECIMALS), round(so, GEOMETRY_DECIMALS), round(e, GEOMETRY_DECIMALS), round(n, GEOMETRY_DECIMALS)];
 }
 
 function checkBox(b: readonly number[]): Bbox {
