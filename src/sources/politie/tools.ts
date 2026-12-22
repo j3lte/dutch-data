@@ -305,7 +305,7 @@ const areaFields = {
   period: PERIOD,
   perInhabitant: perInhabitant("Rank by per-1000 rate."),
   minInhabitants: optInt("Min inwoners for rates (default 500 wijk/buurt, 5000 gemeente).", { min: 0 }),
-  compareTo: optStr("Period to compare with; ranks by change. A longer year is cut to the other side's months.", TRIM),
+  compareTo: optStr("Period to compare with; ranks by change.", TRIM),
   minBase: intDefault("Min compareTo count (summed base for % topics).", 20, { min: 0 }),
   dataset: DATASET,
   topic: TOPIC,
@@ -315,7 +315,7 @@ const rankingTool = defineTool({
   name: "politie_ranking",
   title: "Rank areas",
   description:
-    "Rank areas on one category by count, per-1000 rate or change. Counts favour big cities: use perInhabitant for 'veiligste'.",
+    "Rank areas on one category by count, per-1000 rate or change. Counts favour big cities: use perInhabitant for 'veiligste'. compareTo compares equal months.",
   parameters: Schema.Struct({
     ...areaFields,
     ascending: boolDefault("Lowest first (safest).", false),

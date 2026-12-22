@@ -66,6 +66,11 @@ const allHerindelingen = Effect.fn("cbs.allHerindelingen")(function* (): Effect.
   return yield* cachedMeta<Herindelingen, CbsError, Upstream>(`herindelingen2:${T_BEV}`, (v) => v.stamp === table.stamp, load);
 });
 
+/** Every gemeente's herindelingen by code (abolished ones too); a predecessor listed by several was split. */
+export const herindelingenByCode = Effect.fn("cbs.herindelingenByCode")(function* (): Effect.fn.Return<Readonly<Record<string, Herindeling[]>>, MetaError, MetaServices> {
+  return (yield* allHerindelingen()).byCode;
+});
+
 /** A gemeente's herindelingen from 03759ned (the shared all-gemeenten request, cached for 30 days). */
 export const herindelingenOf = Effect.fn("cbs.herindelingenOf")(function* (code: string): Effect.fn.Return<Herindeling[], MetaError, MetaServices> {
   return (yield* allHerindelingen()).byCode[code] ?? [];

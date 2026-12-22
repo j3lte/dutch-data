@@ -93,6 +93,9 @@ Connect the server:
   minutes). `politie_year_to_date` sums months, so it takes count topics only.
 - `perInhabitant`: adds `inwoners` and per-1000 rates from CBS population on 1 January of the period's year (wijk/buurt:
   Kerncijfers wijken en buurten; eenheid: the sum of its gemeenten). There is no population for woonplaatsen.
+  The police tables file every year under today's gemeenten, so for years before a herindeling the inwoners of the
+  gemeenten of then are summed; after a split (Haaren, 2021) the first year in today's borders is used. `bevolking`
+  says when either happened or another year than the crimes' was used.
   `politie_trend` then computes the % change on the rate.
 - Ranking/map fields (`politie_ranking`, `politie_geojson`): `within` takes a provincie (`"Gelderland"`,
   `"Utrecht (PV)"`), politie-eenheid (`"Amsterdam (RE)"`, `RE05`), landsdeel (`LD03`) or veiligheidsregio (`VR13`) for
