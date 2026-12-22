@@ -60,6 +60,20 @@ describe("RequestSpec.intermediates", () => {
   });
 });
 
+describe("a certificate that does not verify", () => {
+  const down: Route = () => {
+    throw new TypeError("fetch failed", { cause: Object.assign(new Error("unable to verify the first certificate"), { code: "UNABLE_TO_VERIFY_LEAF_SIGNATURE" }) });
+  };
+  const message = (spec: RequestSpec) =>
+    runTest(Effect.flip(Effect.flatMap(Upstream, (up) => up.text({ ...spec, retries: 0 }))), { route: down }).then((e) => e.message);
+
+  test("is named, and with intermediates says the site's chain changed", async () => {
+    expect(await message(SPEC)).toContain("TLS certificate check failed (UNABLE_TO_VERIFY_LEAF_SIGNATURE");
+    expect(await message(SPEC)).toContain("certificate chain changed");
+    expect(await message({ source: "kiesraad", url: "https://a.example/x" })).not.toContain("changed");
+  });
+});
+
 const OPENSSL = spawnSync("openssl", ["version"]).status === 0;
 const NODE = spawnSync("node", ["--version"]).status === 0;
 
