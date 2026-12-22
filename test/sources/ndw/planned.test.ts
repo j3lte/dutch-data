@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Effect, Fiber } from "effect";
 import { TestClock } from "effect/testing";
+import { CacheStore } from "../../../src/core/cache/store.ts";
 import { tools } from "../../../src/sources/ndw/tools.ts";
 import { source } from "../../../src/sources/ndw/index.ts";
 import { dayEnd } from "../../../src/sources/ndw/planned.ts";
@@ -119,5 +120,20 @@ describe("dutch-data ndw roadworks-planned: url", () => {
     const none = await planned(["--van", "2026-12-01", "--tot", "2027-12-31", "--zoek", "bestaatniet"]);
     expect(none.aantal).toBe(0);
     expect(none.url).toBe("https://docs.ndw.nu/producten/situatieberichten-v3/werkzaamheden-evenementen/");
+  });
+});
+
+describe("roadworks-planned: stored rows", () => {
+  test("rows stored under the old classification (planned:v1) are not served", async () => {
+    if (!run) throw new Error("no command");
+    const stored = await runDriven(
+      Effect.gen(function* () {
+        yield* run(["--van", "2026-12-01", "--tot", "2027-12-31"], "json");
+        const store = yield* CacheStore;
+        return [yield* store.get("ndw", "planned:v1"), yield* store.get("ndw", "planned:v2")];
+      }),
+      { route: routes },
+    );
+    expect(stored.map((x) => x !== undefined && x !== null)).toEqual([false, true]);
   });
 });

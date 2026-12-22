@@ -103,7 +103,7 @@ const loadRows = Effect.fn("ndw.plannedRows")(function* () {
 });
 
 const rows = Effect.fn("ndw.planned")(function* () {
-  return yield* (yield* Cache).cached({ source: SOURCE, key: "planned:v1", ttlSeconds: 3600, staleSeconds: 6 * 3600 }, loadRows());
+  return yield* (yield* Cache).cached({ source: SOURCE, key: "planned:v2", ttlSeconds: 3600, staleSeconds: 6 * 3600 }, loadRows());
 });
 
 interface Opts {
