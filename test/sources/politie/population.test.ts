@@ -48,7 +48,7 @@ const BEVOLKING: FakeTable = {
   backend: "v4",
   dims: [
     { id: "RegioS", kind: "GeoDimension", codes: Object.keys(POP).map((id) => ({ id, title: id, description: DESCRIPTIONS[id] ?? "" })) },
-    { id: "Perioden", kind: "TimeDimension", codes: [{ id: "2024JJ00", title: "2024" }, { id: "2025JJ00", title: "2025" }] },
+    { id: "Perioden", kind: "TimeDimension", codes: [{ id: "2023JJ00", title: "2023" }, { id: "2024JJ00", title: "2024" }, { id: "2025JJ00", title: "2025" }] },
   ],
   measures: [{ id: "M000352", title: "Bevolking op 1 januari" }],
   value: (o) => POP[o.RegioS as string]?.[(o.Perioden as string).slice(0, 4)] ?? null,
@@ -99,6 +99,11 @@ describe("police rates across a herindeling", () => {
   test("a series takes at most two population requests", async () => {
     await inwoners("GM0362");
     expect(h.calls.filter((c) => c.url.includes("/03759ned/Observations")).length).toBeLessThanOrEqual(2);
+  });
+
+  test("an abolished gemeente is not asked for the years after it: one population request", async () => {
+    await inwoners("GM0344");
+    expect(h.calls.filter((c) => c.url.includes("/03759ned/Observations")).length).toBe(1);
   });
 
   test("a year the table does not have is named", async () => {

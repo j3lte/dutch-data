@@ -139,12 +139,17 @@ export const population = Effect.fn("politie.population")(function* (codes: read
   for (const c of gms) for (const y of years) parts.set(`${c} ${y}`, partOf(her, split, c, y));
   const askedCodes = new Set(codes.filter((c) => !c.startsWith("GM") && !members.has(c)));
   const askedYears = new Set(years);
+  // each gemeente only for the years it is summed in: after it ended there is no figure to look for
+  const needed = new Map<string, Set<number>>();
   for (const p of parts.values()) {
-    for (const c of p.codes) askedCodes.add(c);
+    for (const c of p.codes) {
+      askedCodes.add(c);
+      needed.set(c, (needed.get(c) ?? new Set()).add(p.year));
+    }
     askedYears.add(p.year);
   }
   // a level request for provincies or landsdelen would leave the gemeenten to sum out
-  const pop = yield* populationOf([...askedCodes], [...askedYears], members.size ? undefined : prefix);
+  const pop = yield* populationOf([...askedCodes], [...askedYears], members.size ? undefined : prefix, undefined, needed);
   const notes: Notes = { summed: new Map(), split: new Map(), other: new Map() };
   for (const [key, part] of parts) {
     const [code = "", year] = key.split(" ");
