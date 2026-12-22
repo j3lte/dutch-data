@@ -21,6 +21,15 @@ describe("NUTS 2024 renumbered Utrecht and Zuid-Holland: both codes are searched
     ["NL33C", ["NL366", "NL33C"]],
     ["NL365", ["NL365", "NL33B"]],
     ["NL411", ["NL411"]],
+    ["NL114", ["NL114", "NL111"]],
+    ["NL111", ["NL114", "NL111"]],
+    ["NL115", ["NL115", "NL113"]],
+    ["NL127", ["NL127", "NL124"]],
+    ["NL128", ["NL128", "NL125"]],
+    ["NL32A", ["NL32A", "NL324"]],
+    ["NL32B", ["NL32B", "NL329"]],
+    ["NL415", ["NL415", "NL412"]],
+    ["NL416", ["NL416", "NL413"]],
   ])("%s", (asked, codes) => {
     expect(regionCodes(asked)).toEqual(codes);
   });

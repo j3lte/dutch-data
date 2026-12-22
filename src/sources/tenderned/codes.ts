@@ -113,8 +113,8 @@ export const REGIONS: CodeTable = {
 };
 
 /**
- * NUTS 2024 renumbered Utrecht (NL31 → NL35) and Zuid-Holland (NL33 → NL36), sub-regions included. A publication keeps
- * the code of its day and the filter matches it literally, without overlap (2026-12-22: NL35 3 369 + NL31 1 169 =
+ * NUTS 2024 renumbered Utrecht (NL31 → NL35) and Zuid-Holland (NL33 → NL36), sub-regions included, and NUTS 2021 and
+ * 2024 renumbered single sub-regions elsewhere (Eurostat correspondence tables). A publication keeps the code of its day and the filter matches it literally, without overlap (2026-12-22: NL35 3 369 + NL31 1 169 =
  * 4 538 for both), so each asks for both.
  */
 const RENUMBERED: readonly (readonly [now: string, old: string])[] = [
@@ -127,6 +127,14 @@ const RENUMBERED: readonly (readonly [now: string, old: string])[] = [
   ["NL364", "NL33A"],
   ["NL365", "NL33B"],
   ["NL366", "NL33C"],
+  ["NL114", "NL111"],
+  ["NL115", "NL113"],
+  ["NL127", "NL124"],
+  ["NL128", "NL125"],
+  ["NL32A", "NL324"],
+  ["NL32B", "NL329"],
+  ["NL415", "NL412"],
+  ["NL416", "NL413"],
 ];
 const BOTH: ReadonlyMap<string, readonly string[]> = new Map(RENUMBERED.flatMap((pair) => pair.map((code) => [code, pair] as const)));
 
