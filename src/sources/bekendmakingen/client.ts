@@ -95,7 +95,9 @@ const LEADING_S = /^(?:['’‘`]?s)-/i;
 
 /** The name to look for: alias applied ("Den Haag" is published as 's-Gravenhage), no "Gemeente " or "Provincie " in front. */
 export function creatorName(input: string): string {
-  return placeAlias(input) ?? input.trim().replace(BODY_PREFIX, "");
+  // the prefix first: "gemeente Den Haag" must reach the alias, not the small creator "Den Haag"
+  const bare = input.trim().replace(BODY_PREFIX, "");
+  return placeAlias(bare) ?? bare;
 }
 
 /** "gemeente Utrecht" says which of the two bodies: its organisatietype, or undefined. */
