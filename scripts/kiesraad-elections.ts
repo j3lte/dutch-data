@@ -13,7 +13,10 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { Effect } from "effect";
+import { completingChain } from "../src/core/http/public-url.ts";
 import { splitCsvLine } from "../src/lib/csv.ts";
+import { INTERMEDIATES } from "../src/sources/kiesraad/ca.ts";
 
 export const BASE = "https://www.verkiezingsuitslagen.nl";
 
@@ -47,10 +50,12 @@ function log(message: string): void {
   process.stderr.write(`${message}\n`);
 }
 
-async function get(path: string): Promise<string> {
+export async function get(path: string): Promise<string> {
   await new Promise((resolve) => setTimeout(resolve, 334));
   const pkg = JSON.parse(readFileSync(join(import.meta.dirname, "..", "package.json"), "utf8")) as { version: string };
-  const response = await fetch(`${BASE}${path}`, { headers: { "User-Agent": `dutch-data/${pkg.version} (+https://github.com/j3lte/dutch-data)` } });
+  // the site sends its leaf certificate only, as for the server (ca.ts)
+  const tls = await Effect.runPromise(completingChain(INTERMEDIATES));
+  const response = await fetch(`${BASE}${path}`, { ...tls, headers: { "User-Agent": `dutch-data/${pkg.version} (+https://github.com/j3lte/dutch-data)` } });
   if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
   return response.text();
 }

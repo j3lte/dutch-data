@@ -75,7 +75,8 @@ describe("a certificate that does not verify", () => {
 });
 
 const OPENSSL = spawnSync("openssl", ["version"]).status === 0;
-const NODE = spawnSync("node", ["--version"]).status === 0;
+// the probe is TypeScript: a Node without type stripping cannot run it
+const NODE = spawnSync("node", ["-e", "process.exit(process.features.typescript ? 0 : 1)"]).status === 0;
 
 /** A throwaway root, an intermediate and a leaf for localhost; the server will send the leaf only. */
 function makeChain(dir: string): void {
@@ -85,13 +86,18 @@ function makeChain(dir: string): void {
   }
   writeFileSync(join(dir, "ca.ext"), "basicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\n");
   writeFileSync(join(dir, "leaf.ext"), "basicConstraints=CA:FALSE\nsubjectAltName=DNS:localhost\nextendedKeyUsage=serverAuth\n");
-  for (const name of ["root", "mid", "leaf"]) openssl("req", "-new", "-newkey", "rsa:2048", "-nodes", "-keyout", `${name}.key`, "-out", `${name}.csr`, "-subj", `/CN=test ${name}`);
+  // EC keys: made in milliseconds, where RSA ones can outlast a hook's time limit
+  for (const name of ["root", "mid", "leaf"]) {
+    openssl("ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", `${name}.key`);
+    openssl("req", "-new", "-key", `${name}.key`, "-out", `${name}.csr`, "-subj", `/CN=test ${name}`);
+  }
   openssl("x509", "-req", "-in", "root.csr", "-signkey", "root.key", "-extfile", "ca.ext", "-days", "2", "-out", "root.pem");
   openssl("x509", "-req", "-in", "mid.csr", "-CA", "root.pem", "-CAkey", "root.key", "-CAcreateserial", "-extfile", "ca.ext", "-days", "2", "-out", "mid.pem");
   openssl("x509", "-req", "-in", "leaf.csr", "-CA", "mid.pem", "-CAkey", "mid.key", "-CAcreateserial", "-extfile", "leaf.ext", "-days", "2", "-out", "leaf.pem");
 }
 
-describe.skipIf(!OPENSSL)("a server that leaves its intermediate out", () => {
+// in CI a missing openssl is a failure, not a skip
+describe.skipIf(!OPENSSL && !process.env.CI)("a server that leaves its intermediate out", () => {
   let dir = "";
   let server: Server;
   let url = "";
@@ -102,7 +108,7 @@ describe.skipIf(!OPENSSL)("a server that leaves its intermediate out", () => {
     server = createServer({ key: readFileSync(join(dir, "leaf.key")), cert: readFileSync(join(dir, "leaf.pem")) }, (_req, res) => res.end("ok"));
     await new Promise<void>((resolve) => server.listen(0, resolve));
     url = `https://localhost:${(server.address() as AddressInfo).port}/`;
-  });
+  }, 60_000);
 
   afterAll(() => {
     server?.close();
@@ -128,6 +134,6 @@ describe.skipIf(!OPENSSL)("a server that leaves its intermediate out", () => {
       expect(completed).toBe("200");
       expect(untrusted).toMatch(/SELF_SIGNED|UNABLE_TO_|CERT/);
     },
-    20_000,
+    60_000,
   );
 });
