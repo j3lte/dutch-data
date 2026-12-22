@@ -1,6 +1,6 @@
 {
   "name": "dutch-data",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Query Dutch public data from Claude Code: CBS StatLine statistics, Politie crime data, Tweede Kamer (parliament), Rechtspraak (court rulings), wetten (laws in force), Rijkswaterstaat (water, road accidents), NDW (road traffic now), RDW (vehicles by kenteken, APK, parking), PDOK (addresses, buildings, parcels), Luchtmeetnet (air quality), KNMI (weather history), TenderNed (public tenders), Officiële bekendmakingen (Gemeenteblad, Staatscourant, permits), Raadsinformatie (council documents, moties), Algoritmeregister (government algorithms), Rijksfinanciën (rijksbegroting, subsidies), Woo documents (open.overheid.nl), DUO education (schools, exam results, students), RIVM (health per neighbourhood, vaccination), Kiesraad (election results), Rijksmonumenten (national monuments), Register van Overheidsorganisaties (government bodies, mergers), CBG registered medicines and data.overheid.nl",
   "author": {
     "name": "Jelte Lagendijk",
