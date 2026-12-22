@@ -45,9 +45,10 @@ tables are picked from the catalog, so a new year needs no code change.
 | Gebieden in Nederland (newest, not a future preliminary year) | gemeente → landsdeel, provincie, veiligheidsregio and **politie-eenheid (`RE0001`)** in one call |
 
 - Politie-eenheid comes from CBS `RE0001`; it equals the union of veiligheidsregio's (RE03 = VR09+14+25 etc.).
-- Rates use the population of the period's year. Gemeenten founded later (e.g. Dijk en Waard 2022) take the
-  nearest year. Old years combine counts in the 2026 indeling with population in the indeling of that year
-  (small mismatch around mergers). Wijk/buurt always use 1-1-2026.
+- Rates use the population of the period's year, in today's borders: for a year before a herindeling the
+  inwoners of the gemeenten of then are summed (Dijk en Waard 2021 = Heerhugowaard + Langedijk). After a split
+  gemeente its receivers take the first year in today's borders. Eenheid, provincie and landsdeel are summed over
+  today's gemeenten. Wijk/buurt always use 1-1-2026.
 - Buurt populations are rounded to 5. Shopping or station buurten have 0–500 inhabitants, so their rates are
   meaningless. Rankings drop areas below minInhabitants (default 500 wijk/buurt, 5000 gemeente).
 
