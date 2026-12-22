@@ -5,6 +5,9 @@
  * its leden. Same-name nesting in real toestanden: never for `<artikel>` or `<lid>`, but `<lijst>`/`<li>` nest two
  * deep (a lijst inside a li), so list items are NOT read with `elements`: a lid is flattened to lines by a fixed
  * number of regex passes, which does not care about nesting.
+ *
+ * A bijlage can hold its content outside any `<artikel>` (the lists of the Opiumwet): that text is a unit of its own,
+ * numbered by the bijlage's label, after the artikelen.
  */
 import { attr, ENTITY_CASE, elements, firstElement, firstText, text } from "../../lib/xml-scan.ts";
 import { decode } from "../../lib/xml.ts";
@@ -54,6 +57,14 @@ const VERVALLEN_TEXT = /^vervallen\.?$/i;
 const NUMERIC = /^\d+$/;
 const NR_SPLIT = /^(\d+)([a-z]*)$/i;
 const NR_SEPARATOR = /[.:](?=[^.:]*$)/;
+// an artikel never nests in an artikel
+const ARTIKEL_ELEMENT = /<artikel(?=[\s>/])[^>]*?(?:\/>|>[\s\S]*?<\/artikel>)/g;
+/** The end of a bijlage's own kop: no artikel or divisie before it. */
+const OWN_KOP = /^(?:(?!<artikel|<divisie)[\s\S])*?<\/kop>/;
+/** Text of its own; what is left of a bijlage of artikelen is only the headings above them. */
+const OWN_TEXT = /<(?:al|entry)[\s>]/;
+const BIJLAGE_NR = /^bijlage\s+(\S+)$/i;
+export const BIJLAGE_PAD = "bijlage";
 const ROOT_CLOSE = "</toestand>";
 
 /** The closing tag must end the document: a body cut off mid-way is not a toestand and must never be cached. */
@@ -65,6 +76,10 @@ export function isToestand(xml: string): boolean {
 
 export function parseToestand(xml: string, peildatum: string): Toestand {
   const artikelen = elements(xml, "artikel").map((e) => parseArtikel(e.open, e.inner, peildatum));
+  for (const e of elements(xml, "bijlage")) {
+    const unit = parseBijlage(e.open, e.inner, peildatum);
+    if (unit) artikelen.push(unit);
+  }
   const citeEl = firstElement(xml, "citeertitel");
   const citeertitel = citeEl ? text(citeEl.inner.replace(META, "")) : undefined;
   return citeertitel ? { citeertitel, artikelen } : { artikelen };
@@ -82,7 +97,6 @@ function parseArtikel(open: string, inner: string, peildatum: string): Artikel {
   }));
   const tekst = leden.length > 0 ? joinLeden(leden) : flatten(afterKop).join("\n");
   const inWerking = attr(open, "inwerking");
-  const bron = attr(open, "bron");
   const artikelNr = nr || lastSegment(variabel).replace(/^Artikel/, "");
   const a: Artikel = {
     nr: artikelNr,
@@ -94,9 +108,37 @@ function parseArtikel(open: string, inner: string, peildatum: string): Artikel {
     tekst,
   };
   if (kop) a.kop = kop;
+  return withSource(a, open);
+}
+
+function withSource(a: Artikel, open: string): Artikel {
+  const inWerking = attr(open, "inwerking");
+  const bron = attr(open, "bron");
   if (inWerking) a.inWerking = inWerking;
   if (bron) a.bron = bron;
   return a;
+}
+
+function parseBijlage(open: string, inner: string, peildatum: string): Artikel | undefined {
+  const own = inner.replace(ARTIKEL_ELEMENT, "").replace(META, "");
+  const kopXml = OWN_KOP.exec(own)?.[0] ?? "";
+  const body = own.slice(kopXml.length);
+  if (!OWN_TEXT.test(body)) return undefined;
+  const kopNr = firstText(kopXml, "nr");
+  const label = attr(open, "label") ?? (kopNr ? `Bijlage ${kopNr}` : "Bijlage");
+  const tekst = flatten(body).join("\n");
+  const a: Artikel = {
+    nr: label,
+    label,
+    pad: BIJLAGE_PAD,
+    inBijlage: true,
+    status: statusOf(attr(open, "status"), tekst, attr(open, "inwerking"), peildatum),
+    leden: [],
+    tekst,
+  };
+  const kop = firstText(kopXml, "titel");
+  if (kop) a.kop = kop;
+  return withSource(a, open);
 }
 
 function joinLeden(leden: { nr: string; tekst: string }[]): string {
@@ -151,10 +193,18 @@ function flatten(inner: string): string[] {
 
 export type Selection = { artikel: Artikel; tekst: string } | { suggestions: string[] };
 
-export function selectArtikel(t: Toestand, ref: ArtikelRef): Selection {
-  const want = ref.artikel.toLowerCase();
+/** The main text before a bijlage; "bijlage I" also names the bijlage whose label ends on that number ("Lijst I"). */
+function findArtikel(t: Toestand, nr: string): Artikel | undefined {
+  const want = nr.toLowerCase();
   const matches = t.artikelen.filter((a) => a.nr.toLowerCase() === want);
-  const artikel = matches.find((a) => !a.inBijlage) ?? matches[0];
+  const exact = matches.find((a) => !a.inBijlage) ?? matches[0];
+  const num = BIJLAGE_NR.exec(nr)?.[1]?.toLowerCase();
+  if (exact || !num) return exact;
+  return t.artikelen.find((a) => a.pad === BIJLAGE_PAD && a.nr.toLowerCase().endsWith(` ${num}`));
+}
+
+export function selectArtikel(t: Toestand, ref: ArtikelRef): Selection {
+  const artikel = findArtikel(t, ref.artikel);
   if (!artikel) return { suggestions: nearestNumbers(t.artikelen, ref.artikel) };
   if (ref.lid === undefined) return { artikel, tekst: artikel.tekst };
   const lid = artikel.leden.find((l) => l.nr.toLowerCase() === ref.lid?.toLowerCase());
@@ -211,7 +261,7 @@ function numberParts(nr: string): { prefix: string; n: number; suffix: string } 
 /** Artikel numbers with the same prefix ("3:", "2.") closest in number to the one asked for, at most five. */
 function nearestNumbers(artikelen: Artikel[], nr: string): string[] {
   const want = numberParts(nr);
-  if (!want) return [];
+  if (!want) return artikelen.filter((a) => a.pad === BIJLAGE_PAD).slice(0, 10).map((a) => a.nr);
   const scored: { nr: string; d: number }[] = [];
   for (const a of artikelen) {
     const p = a.inBijlage ? undefined : numberParts(a.nr);

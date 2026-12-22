@@ -15,6 +15,9 @@ export type WetInput = { bwbId: string } | { jci: JciRef } | { name: string; boe
 const ARTIKEL_PREFIX = /^(?:artikel|art\.?)\s+/i;
 const ARTIKEL_REF =
   /^(\d+[a-z]*(?::\d+[a-z]*)?)(?:\s+lid\s+(\d+[a-z]*))?(?:\s+(?:sub|onder|onderdeel)\s+([a-z0-9]+))?$/i;
+/** A bijlage is asked for by its label: "Lijst I", "Bijlage 2", "Tabel A". */
+const BIJLAGE_REF = /^(?:bijlage|lijst|tabel)(?:\s+\S.*)?$/i;
+const BIJLAGE_LINK = /^(?:bijlage|lijst|tabel)(?:\s+([A-Z0-9.]+))?$/i;
 const DOTTED_ARTIKEL = /^(\d+[a-z]*)\.(\d+[a-z]*)(\s.*)?$/i;
 const JCI_URL = /(?:^|\/)jci\d+\.\d+:c:(BWBR\d{7})((?:&[^&\s]*)*)/i;
 const BWB_ID = /^BWBR\d{7}$/i;
@@ -23,6 +26,7 @@ const BW_BOEK = /^bw\s*(?:boek\s*)?([1-8])$/i;
 export function parseArtikelRef(s: string): { ref: ArtikelRef } | { suggestion: string } | { error: string } {
   const text = s.trim().replace(ARTIKEL_PREFIX, "").trim();
   if (text === "") return { error: "Geen artikelnummer opgegeven. Voorbeeld: '6:162', 'artikel 3:4 lid 2'." };
+  if (BIJLAGE_REF.test(text)) return { ref: { artikel: text } };
   const m = ARTIKEL_REF.exec(text);
   if (m?.[1]) return { ref: buildRef(m[1], m[2], m[3]) };
   const dotted = DOTTED_ARTIKEL.exec(text);
@@ -55,7 +59,8 @@ export function parseJci(s: string): JciRef | undefined {
     if (eq > 0) params.set(part.slice(0, eq).toLowerCase(), safeDecode(part.slice(eq + 1)));
   }
   const out: JciRef = { bwbId };
-  const artikel = params.get("artikel");
+  const bijlage = params.get("bijlage");
+  const artikel = params.get("artikel") ?? (bijlage ? `bijlage ${bijlage}` : undefined);
   if (artikel) out.ref = buildRef(artikel, params.get("lid"), params.get("onderdeel"));
   const g = params.get("g");
   if (g && isDay(g)) out.peildatum = g;
@@ -72,12 +77,19 @@ export function parseWetInput(s: string): WetInput {
   return { name: text };
 }
 
+/** `&artikel=` or, for a bijlage unit, `&bijlage=` with its number; a label without one links the regeling. */
+function linkPart(artikel: string): string {
+  if (!BIJLAGE_REF.test(artikel)) return `&artikel=${encodeURIComponent(artikel).replaceAll("%3A", ":")}`;
+  const nr = BIJLAGE_LINK.exec(artikel)?.[1];
+  return nr ? `&bijlage=${nr}` : "";
+}
+
 /**
- * wetten.overheid.nl deep link (Juriconnect): the regeling, or one artikel of it, as in force on `peildatum`. `&g=` only
+ * wetten.overheid.nl deep link (Juriconnect): the regeling, or one artikel or bijlage of it, as in force on `peildatum`. `&g=` only
  * when that is not today: without it the site shows the version in force now, which is what a link for today means.
  */
 export function jciUrl(bwbId: string, artikel: string | undefined, peildatum: string, today: string): string {
-  const art = artikel ? `&artikel=${encodeURIComponent(artikel).replaceAll("%3A", ":")}` : "";
+  const art = artikel ? linkPart(artikel) : "";
   const g = peildatum === today ? "" : `&g=${peildatum}`;
   return `https://wetten.overheid.nl/jci1.3:c:${bwbId}${art}${g}`;
 }

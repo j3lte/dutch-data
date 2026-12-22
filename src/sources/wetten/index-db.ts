@@ -38,7 +38,8 @@ import type { Artikel, ArtikelStatus, Toestand } from "./toestand.ts";
 import type { BwbVersion } from "./types.ts";
 
 export const INDEX_FILE = "wetten-index.db";
-export const WETTEN_INDEX_SCHEMA_VERSION = 1;
+/** 2: stored laws hold their bijlage units; a file of 1 would keep answering without them. */
+export const WETTEN_INDEX_SCHEMA_VERSION = 2;
 /** `PRAGMA application_id` of the index file: "ddwi" (dutch-data wetten index). */
 export const WETTEN_APPLICATION_ID = 0x64647769;
 /**

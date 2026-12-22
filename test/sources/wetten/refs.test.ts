@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { aliasFor } from "../../../src/sources/wetten/aliases.ts";
-import { parseArtikelRef, parseJci, parseWetInput } from "../../../src/sources/wetten/refs.ts";
+import { jciUrl, parseArtikelRef, parseJci, parseWetInput } from "../../../src/sources/wetten/refs.ts";
 
 test.each([
   ["3:4", { ref: { artikel: "3:4" } }],
@@ -40,4 +40,17 @@ test("aliases", () => {
   expect(aliasFor("bw boek 6")).toBe("BWBR0005289");
   expect(aliasFor("bw8")).toBe("BWBR0005034");
   expect(aliasFor("Ow")).toBeUndefined();
+});
+
+test.each(["Lijst I", "Bijlage 2", "bijlage", "Tabel A"])("a bijlage label is a reference: %s", (s) => {
+  expect(parseArtikelRef(s)).toEqual({ ref: { artikel: s } });
+});
+
+test("a Juriconnect id can name a bijlage", () => {
+  expect(parseJci("jci1.3:c:BWBR0001941&bijlage=I")?.ref).toEqual({ artikel: "bijlage I" });
+});
+
+test("jciUrl links a bijlage unit by its number", () => {
+  expect(jciUrl("BWBR0001941", "Lijst Ia", "2026-12-22", "2026-12-22")).toBe("https://wetten.overheid.nl/jci1.3:c:BWBR0001941&bijlage=Ia");
+  expect(jciUrl("BWBR0001941", "Bijlage", "2026-12-22", "2026-12-22")).toBe("https://wetten.overheid.nl/jci1.3:c:BWBR0001941");
 });

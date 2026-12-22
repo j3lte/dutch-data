@@ -160,3 +160,30 @@ test("meta-data (bron publications, dates) never reaches the text or the citeert
   expect(t.artikelen[0]?.tekst).toBe("Verbintenissen kunnen slechts ontstaan, indien dit uit de wet voortvloeit.");
   expect(t.artikelen[1]?.tekst).toBe("1. Eerste lid.");
 });
+
+const WITH_LIJST = `<toestand><wetgeving><citeertitel>Opiumwet</citeertitel>
+<artikel label="Artikel 2"><kop><nr>2</nr></kop><al>Verboden is een middel van lijst I.</al></artikel>
+<bijlage bwb-ng-variabel-deel="/BijlageI" label="Lijst I" inwerking="2026-11-26" bron="Stb.2026-405">
+<kop><label>Lijst</label><nr>I</nr></kop>
+<table><tgroup><tbody><row><entry><al>heroïne</al></entry><entry><al>diamorfine</al></entry></row></tbody></tgroup></table>
+</bijlage>
+<bijlage bwb-ng-variabel-deel="/Bijlage2" label="Bijlage 2"><kop><label>Bijlage</label><nr>2</nr><titel>Regeling</titel></kop>
+<divisie><kop><titel>Kop</titel></kop><artikel label="Artikel 1"><kop><nr>1</nr></kop><al>Tekst een.</al></artikel></divisie>
+</bijlage>
+</wetgeving></toestand>`;
+
+test("bijlage text outside artikelen is a unit of its own, named by its label", () => {
+  const t = parseToestand(WITH_LIJST, PEIL);
+  // Bijlage 2 holds only artikelen: no unit of headings
+  expect(t.artikelen.map((a) => a.nr)).toEqual(["2", "1", "Lijst I"]);
+  expect(t.artikelen[2]).toMatchObject({ label: "Lijst I", pad: "bijlage", inBijlage: true, tekst: "heroïne\ndiamorfine", status: "geldend", inWerking: "2026-11-26", bron: "Stb.2026-405" });
+});
+
+test.each(["Lijst I", "lijst i", "bijlage I"])("selectArtikel reads the bijlage asked as %s", (artikel) => {
+  const r = selectArtikel(parseToestand(WITH_LIJST, PEIL), { artikel });
+  expect("artikel" in r && r.artikel.label).toBe("Lijst I");
+});
+
+test("a bijlage that is not there suggests the ones that are", () => {
+  expect(selectArtikel(parseToestand(WITH_LIJST, PEIL), { artikel: "Lijst IX" })).toEqual({ suggestions: ["Lijst I"] });
+});

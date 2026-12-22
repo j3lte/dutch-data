@@ -26,7 +26,7 @@ import { indexDb } from "./index-db.ts";
 import { checkIndex, type IndexNote } from "./indexer.ts";
 import { type ArtikelRef, jciUrl, parseArtikelRef, parseWetInput, type WetInput } from "./refs.ts";
 import { liveSearch, liveVersion, SOURCE, THROTTLE, uniqueRegelingen } from "./sru.ts";
-import { type Artikel, isToestand, parseToestand, selectArtikel, statusAt, type Toestand } from "./toestand.ts";
+import { type Artikel, BIJLAGE_PAD, isToestand, parseToestand, selectArtikel, statusAt, type Toestand } from "./toestand.ts";
 import type { BwbVersion } from "./types.ts";
 
 const REPOSITORY_HOST = "repository.officiele-overheidspublicaties.nl";
@@ -276,7 +276,7 @@ function searchInMemory(t: Toestand, zoekterm: string): Artikel[] {
 const matching = Effect.fn("wetten.matchingArtikelen")(function* (v: BwbVersion, t: Toestand, zoekterm: string, indexed: boolean, ctx: Ctx) {
   const db = yield* indexDb();
   const hits = indexed ? yield* db.searchArtikelen(v.bwbId, v.xmlUrl, zoekterm) : searchInMemory(t, zoekterm);
-  if (hits.length === 0) ctx.notes.push(`Geen artikelen met alle woorden '${zoekterm}' in deze versie.`);
+  if (hits.length === 0) ctx.notes.push(`Geen artikelen of bijlagen met alle woorden '${zoekterm}' in deze versie.`);
   return { artikelen: hitRows(v, hits, ctx) };
 });
 
@@ -296,11 +296,19 @@ export function beginOf(artikelen: readonly Artikel[], chars: number): { text: s
   return boundText(parts.join("\n\n"), chars);
 }
 
+function tocRow(a: Artikel): Record<string, unknown> {
+  return { artikel: a.nr, titel: a.kop ?? null, pad: a.pad };
+}
+
+/** The first artikelen, then every bijlage with text of its own (read one by its label). */
 function contents(t: Toestand, ctx: Ctx): Record<string, unknown> {
-  const inhoud = t.artikelen.slice(0, TOC_ARTIKELEN).map((a) => ({ artikel: a.nr, titel: a.kop ?? null, pad: a.pad }));
-  if (t.artikelen.length > TOC_ARTIKELEN) ctx.notes.push(`inhoud: de eerste ${TOC_ARTIKELEN} van ${t.artikelen.length} artikelen; vraag een artikel of gebruik zoekterm`);
+  const artikelen = t.artikelen.filter((a) => a.pad !== BIJLAGE_PAD);
+  const bijlagen = t.artikelen.filter((a) => a.pad === BIJLAGE_PAD);
+  const inhoud = [...artikelen.slice(0, TOC_ARTIKELEN), ...bijlagen.slice(0, TOC_ARTIKELEN)].map(tocRow);
+  if (artikelen.length > TOC_ARTIKELEN) ctx.notes.push(`inhoud: de eerste ${TOC_ARTIKELEN} van ${artikelen.length} artikelen; vraag een artikel of gebruik zoekterm`);
+  if (bijlagen.length > TOC_ARTIKELEN) ctx.notes.push(`inhoud: de eerste ${TOC_ARTIKELEN} van ${bijlagen.length} bijlagen`);
   const begin = beginOf(t.artikelen, ctx.chars);
-  return { artikelen_totaal: t.artikelen.length, inhoud, begin: begin.text, ...(begin.truncated ? { ingekort: true } : {}) };
+  return { artikelen_totaal: artikelen.length, inhoud, begin: begin.text, ...(begin.truncated ? { ingekort: true } : {}) };
 }
 
 const body = Effect.fn("wetten.textBody")(function* (v: BwbVersion, t: Toestand, input: TextInput, plan: RefPlan | undefined, indexed: boolean, ctx: Ctx): Effect.fn.Return<Record<string, unknown>, ToolInputError, ToolServices> {

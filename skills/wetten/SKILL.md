@@ -62,7 +62,8 @@ Connect the server:
 2. **Ambiguous name** (`Ow`, a short word): pick one of the `kandidaten` and call again with its `bwb_id` as `wet`.
    Never guess.
 3. **Artikel notation:** `3:4` (hoofdstuk:artikel, as in Awb and BW), `1a` (letter suffix), `6:162 lid 2 sub b`. The
-   Burgerlijk Wetboek is split in boeken: `BW boek 6` + artikel `162`, or `BW` + `6:162`.
+   Burgerlijk Wetboek is split in boeken: `BW boek 6` + artikel `162`, or `BW` + `6:162`. A bijlage (the lists of the
+   Opiumwet, tariffs, tables) is read by its label as artikel: `Lijst I`, `Bijlage 2`.
 4. **Missing artikel:** the answer has `artikelen: []` and `suggesties`, or a note with the nearest artikelen. Report
    that it isn't in that version; check the `peildatum` (the artikel may be vervallen or not yet in force).
 5. **Cite:** `bwb_id`, regeling title, artikel, `versie_geldig_vanaf` and the artikel's `url`.
@@ -71,8 +72,9 @@ Connect the server:
 
 - `in_tekst` (`wetten_search`) are artikelen of laws that were read before. `wetten_text`: `status` says whether the
   artikel is in force on the peildatum; `gewijzigd_bij` names the amending law (null if unchanged since the original).
-  Without an artikel: `artikelen_totaal`, `inhoud [{artikel, titel, pad}]`, `begin`.
-- `url` is a wetten.overheid.nl deep link (Juriconnect, `jci1.3:c:<BWBR>&artikel=<nr>`). It carries `&g=<date>` when the
+  Without an artikel: `artikelen_totaal`, `inhoud [{artikel, titel, pad}]` (bijlagen have `pad: bijlage`), `begin`.
+  `zoekterm` searches bijlagen too.
+- `url` is a wetten.overheid.nl deep link (Juriconnect, `jci1.3:c:<BWBR>&artikel=<nr>`, `&bijlage=<nr>` for a bijlage). It carries `&g=<date>` when the
   peildatum isn't today, so the link opens the same version you read.
 - `let` = notes to pass on. The ones that matter:
   - "de lokale index wordt op de achtergrond opgebouwd": search runs live on title words only and isn't ranked. It
