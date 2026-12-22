@@ -111,7 +111,7 @@ rectangle.
 | `arcgis` | where, count, group (outStatistics), order, paging | — |
 | `ogc-api` | CQL2 filters on queryables (PDOK), bbox, paging | other filters, group, order, count (`totaal` is the server's `numberMatched` when nothing was filtered here; otherwise counted by paging, max 10 000 features, and hitting that cap gives `totaalMinimaal`, not `totaal`); no server offset: `offset` + `limit` ≤ 10 000 |
 | `wfs` | FES 2.0 filters, count (`resultType=hits`) | group, order (also on GeoJSON with geo true) |
-| `download` (CSV) | — (streamed; stops as soon as the first `limit` matches are in when there is no group/order/count — then no `totaal`) | everything; delimiter sniffed |
+| `download` (CSV) | — (streamed; stops as soon as the first `limit` matches are in when there is no group/order/count — then no `totaal`) | everything; delimiter sniffed, charset from Content-Type else UTF-8 or windows-1252 |
 
 - Filtering, ordering and aggregating done here read decimal commas ("1.234,56"); an empty value never passes `<` `>`.
   `sum`/`avg`/`min`/`max` skip values that are no number (units, €) and say so in `let`; a group with none gives null.
