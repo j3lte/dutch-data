@@ -1,6 +1,6 @@
 ---
 name: overheid-data
-description: Decide which Dutch government open data source or API answers a data need, and how to access it — routes to the cbs-data, politie-data, tweede-kamer, rechtspraak, wetten, rws, ndw, rdw, pdok, luchtmeetnet, knmi, tenderned, raadsinformatie, algoritmeregister, rijksfinancien, woo, duo, rivm, kiesraad and rijksmonumenten skills when they cover it, otherwise finds the dataset in the data.overheid.nl catalog (~21 000 datasets, CKAN) with endpoint, license and access restrictions, and queries it through its own API (RDW Socrata, ArcGIS, PDOK OGC API/WFS). Covers PDOK BGT/BRT, other RDW datasets, KNMI radar/forecasts, Rijkswaterstaat and officiële publicaties. Use whenever the user asks where/how to get Dutch government data ("is er open data over…", "welke API heeft…", "waar vind ik gegevens over laadpalen/bomen/parkeren", "waterstanden opvragen", "TenderNed-datasets downloaden", "gemeentegrenzen als GeoJSON", "zoek op data.overheid.nl"), or before writing code against an unfamiliar Dutch government source.
+description: Decide which Dutch government open data source or API answers a data need, and how to access it — routes to the source's own skill when one covers it, otherwise finds the dataset in the data.overheid.nl catalog (~21 000 datasets, CKAN) with endpoint, license and access restrictions, and queries it through its own API (RDW Socrata, ArcGIS, PDOK OGC API/WFS). Covers PDOK BGT/BRT, other RDW datasets, KNMI radar/forecasts, Rijkswaterstaat and officiële publicaties. Use whenever the user asks where/how to get Dutch government data ("is er open data over…", "welke API heeft…", "waar vind ik gegevens over laadpalen/bomen/parkeren", "waterstanden opvragen", "TenderNed-datasets downloaden", "gemeentegrenzen als GeoJSON", "zoek op data.overheid.nl"), or before writing code against an unfamiliar Dutch government source.
 ---
 
 # Overheid open data: welke bron, welke API?
@@ -37,7 +37,7 @@ The algorithms and AI systems that government bodies registered (Algoritmeregist
 `algoritmeregister` skill (`algoritmes_search`, `algoritmes_detail`).
 
 The rijksbegroting (amounts per ministry and artikel, ontwerpbegroting vs jaarverslag) and who received how much subsidy go
-to the `rijksfinancien` skill (`rijksfin_budget`, `rijksfin_instruments`). Fiscale regelingen and zbo's stay here.
+to the `rijksfinancien` skill (`rijksfin_budget`, `rijksfin_instruments`). Fiscale regelingen and zbo's stay here (which zbo's exist: `overheidsorganisaties`).
 
 ## Data access: MCP tools first, direct API as fallback
 
