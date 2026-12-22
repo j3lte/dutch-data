@@ -119,8 +119,8 @@ inside the boundary by fetching the features (max 10 000): past that the answer 
 - `agg` `sum`/`avg`/`min`/`max` without `group` gives one row (`sum_veld`); `totaal` is always the number of matching
   rows, or absent. Groups cut at `limit` get a note.
 - Geometry-heavy OGC/WFS scans (group/order/non-queryable filters) download full features: filter server-side first.
-  An OGC server without filtering (BRK gebieden): without `geo` and without an `=` filter, group, order, `~`/`!=`/`<`
-  keep the collection's attribute rows 15 min, so the next such query costs no new download.
+  OGC API without `geo`: a query whose filters the server can't run (not in the schema, e.g. `code` on BRK gebieden),
+  or a group/order without filter, keeps the collection's attribute rows 15 min, so the next costs no download.
 - Output is capped at ~250 KB of rows (`let` says when it was cut); CSV downloads stop at 50 MB, and an unterminated
   quoted field at 4 MB (the rows so far come back with a note). `overheid_ckan`
   output is capped the same way (`let` names what was cut: narrow with rows/fl, facet.limit, or limit/offset for

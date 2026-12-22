@@ -166,9 +166,9 @@ export const open = Effect.fn("overheid.open")(
 );
 
 /** `fetch` cached under (kind, url) for `ttl` seconds. Store trimmed values, not whole upstream documents. */
-export const cachedFor = Effect.fn("overheid.cachedFor")(function* <A, E, R>(kind: string, url: string, ttl: number, fetch: Effect.Effect<A, E, R>, staleSeconds?: number): Effect.fn.Return<A, E | UpstreamError, R | Cache> {
+export const cachedFor = Effect.fn("overheid.cachedFor")(function* <A, E, R>(kind: string, url: string, ttl: number, fetch: Effect.Effect<A, E, R>, staleSeconds?: number, valid?: (value: A) => boolean): Effect.fn.Return<A, E | UpstreamError, R | Cache> {
   const cache = yield* Cache;
-  return yield* cache.cached({ source: SOURCE, key: cacheKey(kind, url), ttlSeconds: ttl, ...(staleSeconds === undefined ? {} : { staleSeconds }) }, fetch);
+  return yield* cache.cached({ source: SOURCE, key: cacheKey(kind, url), ttlSeconds: ttl, ...(staleSeconds === undefined ? {} : { staleSeconds }), ...(valid ? { valid } : {}) }, fetch);
 });
 
 /** JSON with object keys sorted at every level: equal values give equal text (a cache key part). */

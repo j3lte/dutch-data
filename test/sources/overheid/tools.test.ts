@@ -736,10 +736,11 @@ describe("overheid_query: bbox, paging, totals, filters per protocol", () => {
   function q(c: FetchCall): URLSearchParams {
     return new URL(c.url).searchParams;
   }
-  /** OGC server without Part 3 (no CQL2): equality goes out as query parameters. */
+  /** OGC server without Part 3 (no CQL2): equality on a declared name (queryables) goes out as a query parameter. */
   function ogcRoute(items: (u: URL) => unknown, conformance: unknown = { conformsTo: [] }): Route {
     return (u) => {
       if (u.pathname.endsWith("/conformance")) return json(conformance);
+      if (u.pathname.endsWith("/queryables")) return json({ properties: { naam: { type: "string" }, limit: { type: "string" } } });
       if (u.pathname.endsWith("/items")) return json(items(u));
       return undefined;
     };

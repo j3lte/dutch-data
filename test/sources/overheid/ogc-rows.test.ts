@@ -1,5 +1,5 @@
 /**
- * OGC API without server-side filtering: a scan without geometry keeps the collection's attribute rows, so another
+ * OGC API: a scan without geometry that sends the server no filter keeps the collection's attribute rows, so another
  * filter or group does not download the geometry again.
  */
 import { describe, expect, test } from "bun:test";
@@ -25,6 +25,22 @@ function route(names: readonly string[], pad = ""): Route {
   };
 }
 
+/** A Part 3 server where `naam` is queryable and `code` is not (PDOK BRK gebieden). Unknown parameters are a 400. */
+function part3(u: URL) {
+  if (u.pathname.endsWith("/conformance"))
+    return json({ conformsTo: ["http://www.opengis.net/spec/ogcapi-features-3/1.0/conf/filter", "http://www.opengis.net/spec/cql2/1.0/conf/cql2-text"] });
+  return declaring(u);
+}
+
+/** A server that declares `naam` in /queryables and answers 400 to any other property parameter. */
+function declaring(u: URL) {
+  if (u.pathname.endsWith("/conformance")) return json({ conformsTo: [] });
+  if (u.pathname.endsWith("/queryables")) return json({ properties: { naam: { type: "string" } } });
+  if ([...u.searchParams.keys()].some((k) => !["f", "limit", "filter", "filter-lang", "crs", "naam"].includes(k))) return json({ title: "unknown query parameter(s)" }, 400);
+  const features = [["a", "0363"], ["b", "0344"]].map(([naam, code]) => ({ type: "Feature", id: naam, properties: { naam, code }, geometry }));
+  return json({ features, links: [] });
+}
+
 function items(): URL[] {
   return world()
     .calls.map((c) => new URL(c.url))
@@ -35,7 +51,7 @@ function both(a: Spec, b: Spec, r: Route): Promise<[Result, Result]> {
   return runTest(Effect.all([ogc(URL_C, a), ogc(URL_C, b)], { concurrency: 1 }), { route: r });
 }
 
-describe("OGC scan without server-side filtering", () => {
+describe("OGC scan without a server-side filter", () => {
   test("another filter, order or count is answered from the kept rows: one download, no filter parameter", async () => {
     const [a, b] = await both(spec({}, "naam~b"), spec({ count: true }, "naam!=b"), route(["a", "b", "c"]));
     expect(a.rijen).toEqual([{ id: "b", naam: "b", pad: "" }]);
@@ -52,13 +68,49 @@ describe("OGC scan without server-side filtering", () => {
     expect(items()).toHaveLength(2);
   });
 
-  test("an equality filter still goes to the server", async () => {
-    await runTest(ogc(URL_C, spec({}, "naam=a")), { route: route(["a", "b"]) });
+  test("Part 3: filters on a field that is not queryable share one download", async () => {
+    const [a, b] = await both(spec({}, "code=0363"), spec({}, "code=0344"), part3);
+    expect(a.rijen.map((r) => r.naam)).toEqual(["a"]);
+    expect(b.rijen.map((r) => r.naam)).toEqual(["b"]);
+    expect(items()).toHaveLength(1);
+    expect(items()[0]!.searchParams.has("filter")).toBe(false);
+  });
+
+  test("Part 3: a group without filters uses the same rows", async () => {
+    await both(spec({}, "code=0363"), spec({ group: ["code"] }), part3);
+    expect(items()).toHaveLength(1);
+  });
+
+  test("Part 3: what the server can filter is still sent, the rest runs here", async () => {
+    const r = await runTest(ogc(URL_C, spec({}, "naam=a", "code=0363")), { route: part3 });
+    expect(items()[0]!.searchParams.get("filter")).toBe("naam = 'a'");
+    expect(r.rijen.map((x) => x.naam)).toEqual(["a"]);
+  });
+
+  test("without Part 3: an equality on a declared parameter goes to the server", async () => {
+    await runTest(ogc(URL_C, spec({}, "naam=a")), { route: declaring });
     expect(items()[0]!.searchParams.get("naam")).toBe("a");
   });
 
+  test("without Part 3: an undeclared parameter is not sent (no 400), the kept rows answer", async () => {
+    const [a, b] = await both(spec({}, "code=0363"), spec({}, "code=0344"), declaring);
+    expect(a.rijen.map((r) => r.naam)).toEqual(["a"]);
+    expect(b.rijen.map((r) => r.naam)).toEqual(["b"]);
+    expect(items()).toHaveLength(1);
+  });
+
+  test("a plain count the server answers with numberMatched is not kept as the collection", async () => {
+    const counting = (u: URL) =>
+      u.pathname.endsWith("/conformance")
+        ? json({ conformsTo: [] })
+        : json({ features: [{ id: 1, properties: { naam: "a" }, geometry }], numberMatched: 7, links: [{ rel: "next", href: `${URL_C}/items?f=json&p=2` }] });
+    const [a, b] = await both(spec({ count: true }), spec({ count: true }), counting);
+    expect([a.totaal, b.totaal]).toEqual([7, 7]);
+    expect(items()).toHaveLength(2);
+  });
+
   test("geo: true asks the server as before", async () => {
-    await runTest(ogc(URL_C, spec({ geo: true }, "naam=a")), { route: route(["a"]) });
+    await runTest(ogc(URL_C, spec({ geo: true }, "naam=a")), { route: declaring });
     expect(items()[0]!.searchParams.get("naam")).toBe("a");
   });
 });

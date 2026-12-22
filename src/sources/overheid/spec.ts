@@ -257,10 +257,13 @@ function passes(r: Row, conds: readonly Compiled[]): boolean {
   return true;
 }
 
-/** AND of conditions, compiled once, for re-checking rows; an unknown field throws on the first row (like the sink). */
-export function condFilter(cs: readonly Cond[]): (r: Row) => boolean {
+/**
+ * AND of conditions, compiled once, for re-checking rows; an unknown field throws on the first row (like the sink),
+ * unless the server declares the fields: then a row may leave an empty one out.
+ */
+export function condFilter(cs: readonly Cond[], declared = false): (r: Row) => boolean {
   const conds = cs.map(compile);
-  let checked = false;
+  let checked = declared;
   return (r: Row): boolean => {
     if (!checked) {
       checked = true;
