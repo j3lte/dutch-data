@@ -25,6 +25,15 @@ describe("motieParts clause ends", () => {
     },
   );
 
+  test("a scan whose text is out of order gives no clauses", () => {
+    const scan = "overwegende dat X;\nverzoekt de regering routes voor\nen gaat over tot de orde van de dag.\nVan der Plas\nwerken, waaronder tenminste een brief aan jongeren,";
+    expect(motieParts(scan, [], true)).toBeUndefined();
+  });
+
+  test.each(["en gaat\nover tot de orde van de dag.", "en gaat over\ntot de orde van de\ndag."])("a wrapped closing formula with signatories is in order: %j", (slot) => {
+    expect(motieParts(`verzoekt de regering Y te doen,\n${slot}\nVan der Plas\nde Groot`, [], true)?.dictum).toEqual(["verzoekt de regering Y te doen,"]);
+  });
+
   test("page footers inside a clause are left out", () => {
     const page = "constaterende dat de richtlijnen verplichten\n\nkst-36984-35\nISSN 0921 - 7371\n’s-Gravenhage 2026\n\nTweede Kamer, vergaderjaar 2026–2027, 36 984 (R2222), nr. 35\n\n1\n\ntot bescherming;\nverzoekt de regering B te doen,\nen gaat over tot de orde van de dag.";
     expect(motieParts(page, [], true)?.constaterende).toEqual(["constaterende dat de richtlijnen verplichten tot bescherming;"]);
@@ -58,6 +67,16 @@ describe("motieParts dictum openers inside a sentence (PDF lines)", () => {
     "spreekt als haar mening\nuit dat de norm gehaald moet worden;",
     "spreekt uit dat de norm gehaald moet worden;",
     "spreekt haar zorgen uit over de norm;",
+    "verzoekt de demissionaire regering de norm te halen;",
+    "verzoekt het demissionaire kabinet de norm te halen;",
+    "roept de demissionaire regering op de norm te halen;",
+    "verzoekt de informateur de norm te halen;",
+    "verzoekt alle ministers de norm te halen;",
+    "verzoekt de Algemene Rekenkamer de norm te onderzoeken;",
+    "verzoekt de vaste commissie de norm te bespreken;",
+    "spreekt de wens uit dat de norm gehaald wordt;",
+    "spreekt zijn afkeuring uit over de norm;",
+    "zegt het vertrouwen in de minister op;",
     "spreekt zich uit voor de norm;",
   ])("after a comma the dictum opens: %j", (dictum) => {
     expect(motie(`overwegende dat de uitstoot oploopt,\n${dictum}`)?.dictum).toEqual([dictum.replace("\n", " ")]);

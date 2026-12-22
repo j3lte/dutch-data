@@ -51,7 +51,11 @@ const CLAUSE_END = /[;.:]$/;
 const ALWAYS = /^(constaterende|overwegende)\b/i;
 /** A dictum opener naming who is addressed, or the Kamer speaking: after a comma it opens a clause inside a sentence. */
 const ADDRESSED =
-  /^((verzoekt|vraagt|roept|draagt)\s+(\S+\s+){0,2}?(de\s+(regering|staatssecretaris(sen)?|ministers?|bewinds(persoon|personen|lieden)|kamer|voorzitter)|het\s+(kabinet|presidium))\b|spreekt\s+(als\s+haar\s+(mening|oordeel)|haar\b|zich\s+uit\b|uit\b))/i;
+  /^((verzoekt|vraagt|roept|draagt)\s+(\S+\s+){0,3}?(regering|kabinet|presidium|staatssecretaris(sen)?|ministers?|bewinds(persoon|personen|lieden)|kamer|rekenkamer|voorzitter|(in)?formateurs?|commissie)\b|spreekt\s+(als\s+haar\s+(mening|oordeel)|haar\b|zich\s+uit\b|uit\b|(de|het|zijn)\s+(\S+\s+){1,3}?uit\b)|zegt\s+(het|haar|zijn)\s+vertrouwen\b)/i;
+/** A line of running text: after the closing formula only signatories follow, so there the PDF's text is out of order. */
+const RUNNING_TEXT = /^[a-z]\S*(\s+\S+){4,}$/;
+/** The rest of a closing formula that wraps. */
+const SLOT_REST = /\borde\b/i;
 /** Page footer of a Kamerstuk PDF: it can fall in the middle of a clause. */
 const FOOTER = /^(kst-\d[\w-]*$|ISSN\s+\d|[‘’']s-Gravenhage\s+\d{4}|Tweede Kamer, vergaderjaar\s+\d{4})/;
 const PAGE_NUMBER = /^\d{1,3}$/;
@@ -113,7 +117,12 @@ function opener(l: string, previous: string | undefined): Clause | undefined {
   return previous.endsWith(",") && ADDRESSED.test(l) ? kind : undefined;
 }
 
-/** Whole clauses up to the closing formula; undefined without it. */
+/** Whether running text follows the closing formula on line `end`: a scan's text layer can hold its pieces shuffled. */
+function outOfOrder(lines: readonly string[], end: number): boolean {
+  return lines.slice(end + 1).some((l) => RUNNING_TEXT.test(l) && !SLOT_REST.test(l));
+}
+
+/** Whole clauses up to the closing formula; undefined without it, or when PDF text is out of order. */
 function wholeClauses(lines: readonly string[], visualLines: boolean): [Clause, string][] | undefined {
   const out: [Clause, string[]][] = [];
   /** The line before, when the sentence runs on from it. */
@@ -124,7 +133,7 @@ function wholeClauses(lines: readonly string[], visualLines: boolean): [Clause, 
     const kind = opener(l, visualLines && out.length > 0 ? open : undefined);
     if (kind) out.push([kind, [l]]);
     else if (l) out.at(-1)?.[1].push(l);
-    if (head !== undefined) return out.map(([k, parts]) => [k, parts.join(" ")]);
+    if (head !== undefined) return visualLines && outOfOrder(lines, i) ? undefined : out.map(([k, parts]) => [k, parts.join(" ")]);
     open = !l || CLAUSE_END.test(l) ? undefined : l;
   }
   return undefined;
