@@ -1,0 +1,15 @@
+{
+  "parkingFacilityDynamicInformation": {
+    "name": "Lubeckplein",
+    "description": "OpenParkeerData",
+    "identifier": "9e43035c-6707-4b47-a263-d62f0c5d5f84",
+    "facilityActualStatus": {
+      "lastUpdated": "1751870878",
+      "statusDescription": "Free",
+      "parkingCapacity": "355",
+      "vacantSpaces": "171",
+      "full": false,
+      "open": true
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "parkingFacilityDynamicInformation": {
+    "description": "Garage Kurhaus (Den Haag)",
+    "identifier": "2e7daa83-19e3-4133-8d57-3911d7681d40",
+    "name": "Garage Kurhaus (Den Haag)",
+    "facilityActualStatus": {
+      "lastUpdated": 1639497736,
+      "open": "true",
+      "full": "false",
+      "parkingCapacity": 238,
+      "vacantSpaces": 224
+    }
+  }
+}
