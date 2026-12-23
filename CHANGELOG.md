@@ -1,5 +1,11 @@
 # @j3lte/dutch-data
 
+## 0.10.1
+
+### Patch Changes
+
+- [#147](https://github.com/j3lte/dutch-data/pull/147) [`14d0a50`](https://github.com/j3lte/dutch-data/commit/14d0a50aa1b603ef0dd370783b11b33141800e13) - Results say more often what a source cannot show: `rechtspraak_search` counts the rulings without a summary that its text filter can miss, and empty `woo_search` and `raad_search` answers say that the source is not complete. `politie_ranking` and `politie_trend` now say that registered crime is not actual crime.
+
 ## 0.10.0
 
 ### Minor Changes
