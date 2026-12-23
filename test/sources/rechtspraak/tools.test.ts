@@ -262,6 +262,22 @@ describe("rechtspraak_search", () => {
     expect(lit.uitspraken[0].ecli).toBe("ECLI:NL:RBAMS:2026:12150");
     expect(performance.now() - t).toBeLessThan(1000);
   });
+  test("summaryRegex: rulings without a summary are counted in a note, hits or not", async () => {
+    const entry = (n: number, summary: string) =>
+      `<entry><id>ECLI:NL:RBAMS:2001:${n}</id><title type="text">ECLI:NL:RBAMS:2001:${n}, Rechtbank Amsterdam, 02-01-2001, 00/${n}</title><summary type="text">${summary}</summary><updated>2013-04-04T00:00:00Z</updated></entry>`;
+    const page = (summaries: string[]) => () =>
+      `<?xml version="1.0" encoding="utf-8"?><feed xmlns="http://www.w3.org/2005/Atom"><subtitle type="text">Aantal gevonden ECLI's: ${summaries.length}</subtitle>${summaries.map((s, i) => entry(i + 1, s)).join("")}</feed>`;
+    const none = await call("rechtspraak_search", { summaryRegex: "huur", limit: 5 }, { page: page(["-", "Koop.", "-"]) });
+    expect(none).toMatchObject({ gescand: 3, uitspraken: [] });
+    expect(none.let).toMatch(/^2 van 3 gescande uitspraken hebben geen samenvatting/);
+    const some = await call("rechtspraak_search", { summaryRegex: "huur", limit: 5 }, { page: page(["-", "Huur.", "Koop."]) });
+    expect(some.uitspraken).toHaveLength(1);
+    expect(some.let).toMatch(/^1 van 3 gescande/);
+    const all = await call("rechtspraak_search", { summaryRegex: "huur", limit: 5 }, { page: page(["Huur.", "Koop."]) });
+    expect(all.let).toBeUndefined();
+    const listed = await call("rechtspraak_search", { limit: 5 }, { page: page(["-", "Koop."]) });
+    expect(listed.let ?? "").not.toMatch(/samenvatting/);
+  });
   test("summaryRegex with regex syntax and no hits: a note says it is no regex", async () => {
     const o = { page: () => fixture("feed-synthetic.xml") };
     for (const p of ["ontruim.*", "huur[0-9]", "^ontruiming$", "\\bontruiming", "(?i)ontruiming", "huur+"]) {

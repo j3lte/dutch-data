@@ -75,7 +75,8 @@ An `ecli` may also be given as an uitspraken.rechtspraak.nl URL; the format is `
 ## Output
 
 `rechtspraak_search`: `filters` shows how names were resolved — check it. `samenvatting` is the inhoudsindicatie (null
-on old rulings). With summaryRegex also `tekstfilter` and `gescand` (entries scanned). Output is capped at ~250 KB
+on old rulings). With summaryRegex also `tekstfilter` and `gescand` (entries scanned); `let`
+says how many of those have no summary, so the filter can miss them: pass that on. Output is capped at ~250 KB
 (`let` says so): continue with `volgende`.
 `rechtspraak_ruling`: one ECLI → object, several → array. `verwijzingen` with `soort: "wet"` carry a
 wetten.overheid.nl link (rare, mostly older rulings). `ingekort` says the text was cut (by `chars`, or by the ~250 KB

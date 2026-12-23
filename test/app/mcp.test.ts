@@ -114,7 +114,7 @@ const MAP_LINE = "- Boundary maps (GeoJSON/TopoJSON URL) of gemeenten, provincie
 /** How to read results: the last of the rules, before the source lines. */
 const READING =
   " A result with isError true is a failure: its message says what went wrong and, for bad input, the fix. " +
-  "Zero results without isError is a real empty answer, not a failure. A `fout` field marks one part that failed " +
+  "Zero results without isError is a real empty answer, not a failure: this source holds no match, which is no proof that nothing exists. A `fout` field marks one part that failed " +
   "(a bijlage, a video, an unknown ECLI); the rest of that result is valid.";
 
 const RULES =

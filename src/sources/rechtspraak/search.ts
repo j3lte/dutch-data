@@ -205,6 +205,8 @@ export interface ScanResult {
   diep?: true;
   /** With a text filter: the absolute offset of each hit (hits are scattered), to resume after a cut-off output. */
   posities?: number[];
+  /** With a text filter: scanned entries without a summary, which can match on their case number only. */
+  zonderSamenvatting?: number;
 }
 
 /** Where a filtered scan stands. */
@@ -214,6 +216,7 @@ interface Scan {
   gescand: number;
   hits: Hit[];
   posities: number[];
+  zonderSamenvatting: number;
 }
 
 /**
@@ -227,6 +230,7 @@ function scanPage(s: Scan, r: Page, skip: number, room: number, re: RegExp, limi
   let k = skip;
   while (k < stop && s.hits.length < limit) {
     const h = r.hits[k++] as Hit;
+    if (h.samenvatting === null) s.zonderSamenvatting++;
     if (re.test(`${h.zaaknummer ?? ""} ${h.samenvatting ?? ""}`)) {
       s.hits.push(h);
       s.posities.push(s.from + (k - 1 - skip));
@@ -264,13 +268,14 @@ export const searchMany = Effect.fn("rechtspraak.searchMany")(function* (z: Zoek
   const depth = depthOf(z);
   if (start >= depth) return yield* inputError(`offset too deep for this many courts (max ${DEEPEST} results)`, "Name fewer courts or narrow the date.");
   if (!re) return yield* listPages(z, limit, start, pages, depth);
-  const s: Scan = { from: start, totaal: Number.NaN, gescand: 0, hits: [], posities: [] };
+  const s: Scan = { from: start, totaal: Number.NaN, gescand: 0, hits: [], posities: [], zonderSamenvatting: 0 };
   const budget = Math.min(pages * PAGE_MAX, depth - start);
   while (s.gescand < budget) {
     const { base, page } = yield* alignedPage(z, s.from);
     if (scanPage(s, page, s.from - base, budget - s.gescand, re, limit)) break;
   }
-  return goOn({ totaal: s.totaal, gescand: s.gescand, hits: s.hits, posities: s.posities }, s.from, depth);
+  const { from, ...found } = s;
+  return goOn(found, from, depth);
 });
 
 const listPages = Effect.fn("rechtspraak.listPages")(function* (z: Zoek, limit: number, start: number, pages: number, depth: number): Effect.fn.Return<ScanResult, SearchError, Upstream | Cache> {

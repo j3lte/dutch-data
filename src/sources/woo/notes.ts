@@ -1,7 +1,8 @@
 /** The notes woo_search adds: what another source reads better, and why a result is empty. */
 import type { Count, Facets } from "./client.ts";
 
-export const NOTE_NO_HITS = "No match: zoek needs all words (no phrases, no OR). Try fewer words or a trailing * (warmte*).";
+export const NOTE_NO_HITS =
+  "No match: zoek needs all words (no phrases, no OR). Try fewer words or a trailing * (warmte*). No hits does not mean there is no document: not every government document is published here.";
 
 export const NOTE_NO_MATCH =
   "No match for these filters. Many documents lack a category, type or theme, and van/tot is the publication date: drop one, or see what there is with groepeerOp.";
