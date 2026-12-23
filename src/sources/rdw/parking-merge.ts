@@ -27,8 +27,8 @@ function one(group: Area[]): Site {
   };
 }
 
-/** The areas with double registrations folded into one site, and how many were folded away. Ended areas stay apart. */
-export function mergeSites(areas: readonly Area[], gemeente: string): { sites: Site[]; merged: number } {
+/** The areas with double registrations folded into one site. Ended areas stay apart. */
+export function mergeSites(areas: readonly Area[], gemeente: string): Site[] {
   const groups = new Map<string, Area[]>();
   const apart: Site[] = [];
   for (const a of areas) {
@@ -36,6 +36,5 @@ export function mergeSites(areas: readonly Area[], gemeente: string): { sites: S
     if (name === "") apart.push(one([a]));
     else pushTo(groups, name, a);
   }
-  const sites = [...apart, ...Array.from(groups.values(), one)];
-  return { sites, merged: areas.length - sites.length };
+  return [...apart, ...Array.from(groups.values(), one)];
 }

@@ -22,6 +22,48 @@ test("at most 25 unclear areas are listed; the note counts them all", () => {
   expect(r.totaal).toBe(0);
 });
 
+describe("zoek", () => {
+  const found = (zoek: string, areas: Area[], o: Partial<Selection> = {}) => answer(areas, { ...GARAGE, mergeFor: undefined, ...o, zoek });
+  const ids = (zoek: string, areas: Area[]) => found(zoek, areas).sites.map((s) => s.row.areaId);
+
+  test("an id written exactly does not bring in one that differs in its marks; without that, marks are ignored", () => {
+    const areas = [area({ areaId: "BDR_A1" }), area({ areaId: "BDR-A1" })];
+    expect(ids("bdr-a1", areas)).toEqual(["BDR-A1"]);
+    expect(ids("BDRA1", areas)).toHaveLength(2);
+  });
+
+  test("an id is matched in full, a name in part", () => {
+    expect(ids("1", [area({ areaId: "1" }), area({ areaId: "11" }), area({ areaId: "X", naam: "Zone 1" })])).toEqual(["1", "X"]);
+  });
+
+  test("what is left out, unclear and merged is counted over the hits only", () => {
+    const areas = [
+      area({ areaId: "A1", naam: "Garage Noord", capaciteit: 5 }),
+      area({ areaId: "A2", naam: "Garage Noord", capaciteit: 5 }),
+      area({ areaId: "B1", naam: "Garage Zuid" }),
+      area({ areaId: "B2", naam: "Garage Zuid" }),
+      area({ areaId: "T1", naam: "Terrein Noord" }, { klasse: "terrein" }),
+      area({ areaId: "T2", naam: "Terrein Zuid" }, { klasse: "terrein" }),
+      area({ areaId: "O2", naam: "Plein Zuid" }, { klasse: "onduidelijk" }),
+    ];
+    const r = found("noord", areas, { mergeFor: "Utrecht" });
+    expect(r.totaal).toBe(1);
+    expect(r.notes[0]).toBe("Left out: 1 lot (PARKEREN areas that are no garage); soort alle lists them.");
+    expect(r.notes[1]).toStartWith("1 double registration of a site was merged");
+    expect(r.leeg).toBeUndefined();
+  });
+
+  test("soort alle without a hit does not point to itself", () => {
+    expect(found("x", [area({}, { klasse: null })], { wanted: undefined, all: true }).notes[0]).toBe('No area here matches zoek "x": without zoek there is 1.');
+  });
+});
+
+test("only unclear areas: not empty for garage, empty for parkride", () => {
+  const areas = [area({ naam: "Plein" }, { klasse: "onduidelijk" })];
+  expect(answer(areas, GARAGE).leeg).toBeUndefined();
+  expect(answer(areas, { ...GARAGE, wanted: "parkride" }).leeg).toEqual({ beeindigd: 0 });
+});
+
 describe("the registration that is kept of a merged site", () => {
   const kept = (...areas: Area[]) => answer(areas, GARAGE).sites.map((s) => [s.row.areaId, s.row.ookAls]);
   const meent = (areaId: string, capaciteit: number | null, start: string) => area({ areaId, naam: "Garage Meent", capaciteit }, { start });

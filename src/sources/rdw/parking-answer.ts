@@ -1,7 +1,7 @@
 /** rdw_parking: which areas the asked soort lists, and the sentences on what the list leaves out or folds. Pure. */
 import { fold } from "../../lib/closest.ts";
 import { mergeSites } from "./parking-merge.ts";
-import type { Area, Site } from "./parking-rows.ts";
+import type { Area, AreaRow, Site } from "./parking-rows.ts";
 import type { GevraagdeKlasse, ParkeerKlasse } from "./parking-soort.ts";
 
 const UNCLEAR_MAX = 25;
@@ -46,8 +46,8 @@ export interface Answer {
   afgekapt?: true;
   sites: Site[];
   onduidelijk?: Unclear[];
-  /** No area at all of the soort, before `zoek`. */
-  leeg: boolean;
+  /** No area at all of the soort, before `zoek`; with how many have ended and were left out. */
+  leeg?: { beeindigd: number };
   notes: string[];
 }
 
@@ -55,18 +55,29 @@ function byName(a: { naam: string | null; areaId: string }, b: { naam: string | 
   return (a.naam ?? a.areaId).localeCompare(b.naam ?? b.areaId, "nl");
 }
 
-function split(areas: readonly Area[], s: Selection): { listed: Area[]; unclear: Unclear[]; leftOut: Map<ParkeerKlasse, number> } {
+interface Split {
+  listed: Area[];
+  unclear: Unclear[];
+  /** The areas of a class not asked for, each with its class. */
+  others: { klasse: ParkeerKlasse; row: AreaRow }[];
+  /** Areas of the soort that ended and were not asked for. */
+  ended: number;
+}
+
+function split(areas: readonly Area[], s: Selection): Split {
   const listed: Area[] = [];
   const unclear: Unclear[] = [];
-  const leftOut = new Map<ParkeerKlasse, number>();
+  const others: Split["others"] = [];
+  let ended = 0;
   for (const a of areas) {
     const { row, klasse } = a;
-    if (!row.actief && !s.ookBeeindigd) continue;
-    if (klasse === null || klasse === s.wanted) listed.push(a);
-    else if (klasse !== "onduidelijk") leftOut.set(klasse, (leftOut.get(klasse) ?? 0) + 1);
+    const asked = klasse === null || klasse === s.wanted;
+    if (!row.actief && !s.ookBeeindigd) ended += Number(asked);
+    else if (asked) listed.push(a);
+    else if (klasse !== "onduidelijk") others.push({ klasse, row });
     else unclear.push({ areaId: row.areaId, naam: row.naam, capaciteit: row.capaciteit, maxHoogteCm: row.maxHoogteCm, einde: row.einde, exploitant: row.exploitant });
   }
-  return { listed, unclear: unclear.sort(byName), leftOut };
+  return { listed, unclear: unclear.sort(byName), others, ended };
 }
 
 function unclearNote(n: number, wanted: GevraagdeKlasse | undefined): string[] {
@@ -76,7 +87,9 @@ function unclearNote(n: number, wanted: GevraagdeKlasse | undefined): string[] {
   return [wanted === "garage" ? `${what}: see \`onduidelijk\`; ${they} ${are} not in \`totaal\`.` : `${what}; soort garage lists ${n === 1 ? "it" : "them"}.`];
 }
 
-function leftOutNote(leftOut: ReadonlyMap<ParkeerKlasse, number>, wanted: GevraagdeKlasse | undefined): string[] {
+function leftOutNote(others: Split["others"], wanted: GevraagdeKlasse | undefined): string[] {
+  const leftOut = new Map<ParkeerKlasse, number>();
+  for (const { klasse } of others) leftOut.set(klasse, (leftOut.get(klasse) ?? 0) + 1);
   const parts: string[] = [];
   for (const [klasse, single, plural] of LEFT_OUT) {
     const n = leftOut.get(klasse);
@@ -94,41 +107,52 @@ function mergedNote(merged: number): string[] {
   ];
 }
 
-/** Whether `zoek` means this area: its id or usage id (in full), or part of its name. Folded: case and marks ignored. */
-function matcher(zoek: string | undefined): (ids: readonly string[], naam: string | null) => boolean {
+type Matcher = (ids: readonly string[], naam: string | null) => boolean;
+
+/**
+ * Whether `zoek` means this area: its id or usage id (in full), or part of its name. Folded: case and marks ignored,
+ * except between ids when one is written exactly so (Amersfoort has both `BDR_A1` and `BDR-A1`).
+ */
+function matcher(zoek: string | undefined, areas: readonly Area[]): Matcher {
   if (zoek === undefined) return () => true;
+  const exact = zoek.toUpperCase();
   const want = fold(zoek);
-  if (want === "") return () => false;
-  return (ids, naam) => ids.some((id) => fold(id) === want) || (naam !== null && fold(naam).includes(want));
+  const known = areas.some((a) => a.row.areaId.toUpperCase() === exact);
+  const same = (id: string): boolean => id.toUpperCase() === exact || (!known && want !== "" && fold(id) === want);
+  return (ids, naam) => ids.some(same) || (want !== "" && naam !== null && fold(naam).includes(want));
 }
 
 function idsOf(site: Site): string[] {
   return [...site.refs.map((r) => r.areaId), ...(site.row.gebruik?.split(", ") ?? [])];
 }
 
-function zoekNote(zoek: string | undefined, found: number): string[] {
-  return zoek === undefined || found > 0 ? [] : [`No area here matches zoek "${zoek}".`];
+/** What a search without a hit means: the gemeente does have such areas, so say how many. */
+function zoekNote(s: Selection, found: number, all: number): string[] {
+  if (s.zoek === undefined || found > 0 || all === 0) return [];
+  const wider = s.all ? "" : ", and soort alle searches every kind of area";
+  return [`No area here matches zoek "${s.zoek}": without zoek there ${all === 1 ? "is" : "are"} ${all}${wider}.`];
 }
 
 export function answer(areas: readonly Area[], s: Selection): Answer {
-  const { listed, unclear, leftOut } = split(areas, s);
-  const { sites, merged } = s.mergeFor === undefined ? { sites: listed.map((a) => ({ row: a.row, refs: [a.ref] })), merged: 0 } : mergeSites(listed, s.mergeFor);
-  const matches = matcher(s.zoek);
+  const { listed, unclear, others, ended } = split(areas, s);
+  const sites = s.mergeFor === undefined ? listed.map((a) => ({ row: a.row, refs: [a.ref] })) : mergeSites(listed, s.mergeFor);
+  const matches = matcher(s.zoek, areas);
   const found = sites.filter((site) => matches(idsOf(site), site.row.naam)).sort((a, b) => byName(a.row, b.row));
   const unclearFound = unclear.filter((u) => matches([u.areaId], u.naam));
   const shown = found.slice(0, s.limit);
+  const all = sites.length + (s.wanted === "garage" ? unclear.length : 0);
   return {
     totaal: found.length,
     ...(found.length > shown.length ? { afgekapt: true as const } : {}),
     sites: shown,
     ...(s.wanted === "garage" && unclearFound.length > 0 ? { onduidelijk: unclearFound.slice(0, UNCLEAR_MAX) } : {}),
-    leeg: sites.length === 0,
+    ...(all === 0 ? { leeg: { beeindigd: ended } } : {}),
     notes: [
-      ...zoekNote(s.zoek, found.length + unclearFound.length),
+      ...zoekNote(s, found.length + unclearFound.length, all),
       ...unclearNote(unclearFound.length, s.wanted),
-      ...leftOutNote(leftOut, s.wanted),
-      ...mergedNote(merged),
-      ...(s.all ? [ALL_NOTE] : []),
+      ...leftOutNote(others.filter((o) => matches([o.row.areaId, o.row.gebruik ?? ""], o.row.naam)), s.wanted),
+      ...mergedNote(found.reduce((n, site) => n + site.refs.length - 1, 0)),
+      ...(s.all && all > 0 ? [ALL_NOTE] : []),
     ],
   };
 }

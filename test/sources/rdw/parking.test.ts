@@ -399,9 +399,13 @@ describe("rdw_parking locations", () => {
     expect((await parking({ gemeente: "Utrecht", zoek: "stadhuis" })).onduidelijk?.map((u) => u.areaId)).toEqual(["STADH"]);
   });
 
+  test("an empty zoek is no search", async () => {
+    expect((await zones({ zoek: "  " })).totaal).toBe(3);
+  });
+
   test("zoek without a match says so, not that there are no zones", async () => {
     const r = await zones({ zoek: "nergens" });
-    expect(r.noot).toBe('No area here matches zoek "nergens".');
+    expect(r.noot).toBe('No area here matches zoek "nergens": without zoek there are 3, and soort alle searches every kind of area.');
     expect(r.totaal).toBe(0);
     expect(r.vormenUrl).toBeUndefined();
   });
@@ -475,34 +479,52 @@ describe("rdw_parking locations while RDW fails", () => {
     const none = { ...ZONES, "mz4f-59fw": [{ areamanagerid: "344", areaid: "BW1", usageid: "BEWONERP" }] };
     const r = await failing({ soort: "betaald" }, ["adw6-9hsg"], zonesRoute(none));
     expect(r.totaal).toBe(0);
-    expect(r.noot).toContain("no paid zones with RDW");
+    expect(r.noot).toContain("has no paid zones registered with RDW");
     expect(r.fout).toBe("Other usage codes not loaded (500: {}).");
   });
 });
 
 describe("rdw_parking gemeente without zones", () => {
   const sets = { ...ZONES, "mz4f-59fw": (ZONES["mz4f-59fw"] as Obj[]).filter((r) => r.usageid !== "BETAALDP") };
-  const FREE = "That does not mean parking is free: see the gemeente's website or the verordening in bekendmakingen_search.";
+  const SEE = "see the gemeente's website or the verordening in bekendmakingen_search.";
+  const FREE = `That does not mean parking is free: ${SEE}`;
+  const CODES = "It has areas under other usage codes: BEWONERP 2, BLAUWEZ 1; soort alle with zoek BEWONERP (or another of these codes) lists them.";
 
   test.each([
-    ["betaald", "paid zones"],
-    ["vergunning", "permit zones"],
-  ])("%s: not an error, not free, and the codes it does register, current areas only, none that has its own soort", async (soort, what) => {
-    const r = await zones({ soort }, sets);
+    ["betaald", `Utrecht has no paid zones registered with RDW. ${FREE}`],
+    ["vergunning", `Utrecht has no permit zones registered with RDW. That does not mean nobody needs a permit: ${SEE}`],
+    ["garage", "Utrecht has no garages registered with RDW."],
+    ["parkride", "Utrecht has no P+R registered with RDW."],
+  ])("%s: not an error, no wrong conclusion, and the codes it does register, current areas only, none that has its own soort", async (soort, none) => {
+    const r = await zones({ soort }, { ...sets, "mz4f-59fw": sets["mz4f-59fw"].filter((x) => x.usageid !== "GARAGEP") });
     expect(r.totaal).toBe(0);
     expect(r.gebieden).toEqual([]);
-    expect(r.noot).toBe(`This gemeente registers no ${what} with RDW. ${FREE} Registered under other codes: BEWONERP 2, BLAUWEZ 1; soort alle with zoek BEWONERP (or another of these codes) lists them.`);
+    expect(r.noot).toBe(`${none} ${CODES}`);
     expect(r.vormenUrl).toBeUndefined();
   });
 
-  test("no area at all: no codes to name", async () => {
-    const r = await zones({}, { ...ZONES, "mz4f-59fw": [] });
-    expect(r.noot).toBe(`This gemeente registers no paid zones with RDW. ${FREE}`);
+  test("no area at all: no codes to name, whatever the soort", async () => {
+    const none = { ...ZONES, "mz4f-59fw": [] };
+    expect((await zones({}, none)).noot).toBe(`Utrecht has no paid zones registered with RDW. ${FREE}`);
+    expect((await zones({ soort: "alle" }, none)).noot).toBe("Utrecht has no parking areas registered with RDW.");
   });
 
-  test("garage: only the codes, without the sentence on free parking", async () => {
-    const r = await zones({ soort: "garage" }, { ...sets, "mz4f-59fw": sets["mz4f-59fw"].filter((x) => x.usageid !== "GARAGEP") });
-    expect(r.noot).toBe("Registered under other codes: BEWONERP 2, BLAUWEZ 1; soort alle with zoek BEWONERP (or another of these codes) lists them.");
+  test("a search in a gemeente without zones says that there are none, not that the search has no hit", async () => {
+    const r = await zones({ zoek: "nergens" }, sets);
+    expect(r.noot).toStartWith("Utrecht has no paid zones registered with RDW.");
+    expect(r.noot).not.toContain("nergens");
+  });
+
+  test("zones that have all ended are counted; with ookBeeindigd they are listed", async () => {
+    const ended = { ...ZONES, "adw6-9hsg": ["ZN", "ZN_A_1", "LEEG"].map((areaid) => ({ areamanagerid: "344", areaid, enddatearea: "20200101" })) };
+    const r = await zones({}, ended);
+    expect(r.totaal).toBe(0);
+    expect(r.noot).toStartWith(`Utrecht has no current paid zones registered with RDW (3 have ended: ookBeeindigd lists them). ${FREE}`);
+    expect((await zones({ ookBeeindigd: true }, ended)).totaal).toBe(3);
+  });
+
+  test("an operator is called by its name", async () => {
+    expect((await zones({ gemeente: "Interparking" }, { ...ZONES, "mz4f-59fw": [] })).noot).toStartWith("Interparking has no paid zones registered with RDW.");
   });
 });
 

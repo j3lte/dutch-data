@@ -115,13 +115,13 @@ export const parkingLookup = Effect.fn("rdw.parking")(function* (input: ParkingI
     all: input.soort === "alle",
     limit: input.limit,
     ookBeeindigd: input.ookBeeindigd,
-    zoek: input.zoek,
+    zoek: input.zoek || undefined,
   });
   const ask = wanted(sites);
   const { places, fout: unplaced } = yield* placesOf(ask, today, input.vorm);
   const located = locate(sites, places, joined.gebied, input.vorm);
   const codes = leeg && input.soort !== "alle" ? yield* part(codesNote(scope, today), (why) => `Other usage codes not loaded (${why}).`) : undefined;
-  const noot = [...(leeg ? noneNote(input.soort) : []), ...(codes?.value ?? []), ...notes, ...located.notes].join(" ");
+  const noot = [...(leeg ? [noneNote(gemeente.naam, input.soort, leeg.beeindigd)] : []), ...(codes?.value ?? []), ...notes, ...located.notes].join(" ");
   const fout = [...unplaced, codes?.fout].filter(Boolean).join(" ");
   return {
     gemeente: { naam: gemeente.naam, areamanagerid: gemeente.id },
