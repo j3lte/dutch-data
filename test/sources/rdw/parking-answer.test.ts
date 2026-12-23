@@ -58,6 +58,11 @@ describe("zoek", () => {
   });
 });
 
+test("an ended lot is no ended garage", () => {
+  const ended = { actief: false, einde: "2020-01-01" };
+  expect(answer([area(ended), area(ended, { klasse: "terrein" })], GARAGE).leeg).toEqual({ beeindigd: 1 });
+});
+
 test("only unclear areas: not empty for garage, empty for parkride", () => {
   const areas = [area({ naam: "Plein" }, { klasse: "onduidelijk" })];
   expect(answer(areas, GARAGE).leeg).toBeUndefined();

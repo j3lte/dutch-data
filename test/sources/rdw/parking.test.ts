@@ -4,6 +4,7 @@ import { TestClock } from "effect/testing";
 import { CacheStore } from "../../../src/core/cache/store.ts";
 import { withDeadline } from "../../../src/core/deadline.ts";
 import { ToolInputError } from "../../../src/core/errors.ts";
+import { entrances } from "../../../src/sources/rdw/parking-geo.ts";
 import { drive, json, runTest, runTestExit, world, type Route } from "../../support/effect.ts";
 import { callE, fixture, quoted, tool, type Obj } from "./support.ts";
 
@@ -366,6 +367,30 @@ describe("rdw_parking locations", () => {
     for (const g of r.gebieden) expect(Object.keys(g)).toEqual(keys);
   });
 
+  test("vorm after the same question without it: the shapes are there", async () => {
+    const base = zonesRoute(ZONES);
+    const run = Effect.gen(function* () {
+      yield* TestClock.setTime(DEC_21);
+      yield* callE("rdw_parking", { gemeente: "Utrecht", soort: "betaald" });
+      return yield* callE("rdw_parking", { gemeente: "Utrecht", soort: "betaald", vorm: true });
+    });
+    const r = (await runTest(drive(run), { clock: "test", route: base })) as unknown as Result;
+    expect(r.gebieden.find((g) => g.areaId === "ZN")?.vorm).toStartWith("POLYGON ((");
+  });
+
+  test("more entrances than fit in one request are asked in batches of 200, none left out", async () => {
+    const ids = Array.from({ length: 450 }, (_, i) => String(i + 1));
+    const base = zonesRoute({ "c653-u9z2": ids.map((id) => ({ areamanagerid: "344", areaid: `G${id}`, entranceexitid: id, vehicleentrance: "1" })) });
+    const gps: Route = (u, c) => {
+      if (!u.pathname.includes("k3dr-ge3w")) return base(u, c);
+      const asked = quoted((u.searchParams.get("$where") ?? "").split(" in ")[1] ?? "");
+      return json(asked.map((id) => ({ locationreference: id, latitude: "52.1", longitude: "5.1" })));
+    };
+    const many = await runTest(drive(entrances(ids.map((id) => ({ manager: "344", areaId: `G${id}` })), "20261221")), { clock: "test", route: gps });
+    expect(many.size).toBe(450);
+    expect(dataCalls().filter((d) => d === "k3dr-ge3w")).toHaveLength(3);
+  });
+
   test("vorm stops at 60 000 characters and says how many shapes are left out", async () => {
     const ring = (i: number) => Array.from({ length: 1500 }, (_, v) => `5.${10000 + v * 3} 52.${10000 + i * 7 + (v % 2) * 50}`).join(", ");
     const ids = ["A", "B", "C"];
@@ -496,7 +521,10 @@ describe("rdw_parking gemeente without zones", () => {
     ["garage", "Utrecht has no garages registered with RDW."],
     ["parkride", "Utrecht has no P+R registered with RDW."],
   ])("%s: not an error, no wrong conclusion, and the codes it does register, current areas only, none that has its own soort", async (soort, none) => {
-    const r = await zones({ soort }, { ...sets, "mz4f-59fw": sets["mz4f-59fw"].filter((x) => x.usageid !== "GARAGEP") });
+    // the garage in the set is one of the codes with a soort of its own; BW2 ends today, so it still counts
+    const areas = soort === "garage" ? sets["mz4f-59fw"].filter((x) => x.usageid !== "GARAGEP") : sets["mz4f-59fw"];
+    const periods = [...(ZONES["adw6-9hsg"] as Obj[]), { areamanagerid: "344", areaid: "BW2", enddatearea: "20261221" }];
+    const r = await zones({ soort }, { ...sets, "mz4f-59fw": areas, "adw6-9hsg": periods });
     expect(r.totaal).toBe(0);
     expect(r.gebieden).toEqual([]);
     expect(r.noot).toBe(`${none} ${CODES}`);

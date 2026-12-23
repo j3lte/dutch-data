@@ -46,7 +46,7 @@ describe("entrancePoints", () => {
   });
 
   test("only current entrances and current points count; the newest point of an entrance", () => {
-    const entrances = [entrance("1", "1", { enddateentranceorexit: "20261224000000" }), entrance("2", "1", { startdateentranceorexit: "20270101000000" }), entrance("3")];
+    const entrances = [entrance("1", "1", { enddateentranceorexit: "20261224000000" }), entrance("2", "1", { startdateentranceorexit: "20270101000000" }), entrance("3", "1", { startdateentranceorexit: "20261224000000" })];
     const points = [at("1", "52.1"), at("2", "52.2"), at("3", "52.3", { startdatelocation: "20200101000000" }), at("3", "52.4", { startdatelocation: "20250101000000" }), at("3", "52.5", { startdatelocation: "20260101000000", enddatelocation: "20260201000000" })];
     expect(pick(entrances, points)).toEqual({ lat: 52.4, lon: 5 });
   });
