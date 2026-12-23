@@ -152,7 +152,8 @@ describe("rdw_fleet_count deadlines", () => {
       const exit = yield* Effect.exit(callE("rdw_fleet_count", { groupBy: ["merk"] }));
       return { exit, ms: (yield* Clock.currentTimeMillis) - t0, calls: world().calls.length };
     });
-    const { exit, ms, calls } = await runTest(drive(started), { clock: "test", route: hang as never });
+    // 500 ms steps: at the default 100 ms the 180 s take 2.5 s of real time, and on a busy machine more than drive's 4 s
+    const { exit, ms, calls } = await runTest(drive(started, 500), { clock: "test", route: hang as never });
     expect(exit._tag).toBe("Failure");
     expect(calls).toBe(2);
     expect(ms).toBeGreaterThanOrEqual(180_000);
