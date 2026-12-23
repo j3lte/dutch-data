@@ -8,7 +8,9 @@ import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { UpstreamError, type SourceUnavailable } from "../../core/errors.ts";
 import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
+import { pct } from "../../lib/numbers.ts";
 import { SOURCE } from "./client.ts";
+import { textOrNull, toNum } from "./fields.ts";
 
 const BASE = "https://npropendata.rdw.nl/parkingdata/v2";
 const INDEX_URL = `${BASE}/`;
@@ -19,7 +21,7 @@ const HOST_SPEC = { source: SOURCE, throttle: { key: HOST_KEY, perSecond: 10 }, 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** The index holds an all-zero id, which the dynamic route refuses. */
 const EMPTY_UUID = "00000000-0000-0000-0000-000000000000";
-/** 547 live entries measured; far fewer means the body is not the index, and it must not be kept for a day. */
+/** 546 live entries measured; far fewer means the body is not the index, and it must not be kept for a day. */
 const MIN_LIVE = 100;
 
 export type Access = "open" | "besloten";
@@ -39,6 +41,7 @@ export interface Assessment {
   vrij: number | null;
   capaciteit: number | null;
   bezettingPct: number | null;
+  /** Negative when the measuring time lies too far in the future (then `verouderd`). */
   minutenOud: number;
 }
 
@@ -48,22 +51,19 @@ function asFields(v: unknown): Fields | undefined {
   return typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Fields) : undefined;
 }
 
-/** Operators send numbers as numbers or as strings. */
-function toNumber(v: unknown): number | null {
-  if (typeof v !== "number" && (typeof v !== "string" || v.trim() === "")) return null;
-  const n = Number(v);
-  return Number.isFinite(n) ? n : null;
-}
-
 /** Operators send booleans as booleans or as strings. */
 function toBoolean(v: unknown): boolean | null {
   if (v === true || v === "true") return true;
   return v === false || v === "false" ? false : null;
 }
 
-function nameOf(info: Fields): string {
-  const name = info.name ?? info.description;
-  return typeof name === "string" ? name : "";
+/** The last second a `Date` can hold: later ones throw when formatted. */
+const MAX_EPOCH_S = 8.64e12;
+
+/** `lastUpdated` in whole seconds (a number, a float or a string); null when it is no usable time. */
+function measuredAt(v: unknown): number | null {
+  const s = toNum(v);
+  return s !== null && s > 0 && s <= MAX_EPOCH_S ? Math.floor(s) : null;
 }
 
 /** A `/dynamic/{uuid}` body; null without a status or a measuring time. Most operators wrap it, some don't. */
@@ -71,15 +71,15 @@ export function parseReading(body: unknown): Reading | null {
   const root = asFields(body);
   const info = asFields(root?.parkingFacilityDynamicInformation) ?? root;
   const status = asFields(info?.facilityActualStatus);
-  const tijd = toNumber(status?.lastUpdated);
+  const tijd = measuredAt(status?.lastUpdated);
   if (!info || !status || tijd === null) return null;
   return {
-    naam: nameOf(info),
+    naam: textOrNull(info.name) ?? textOrNull(info.description) ?? "",
     open: toBoolean(status.open),
     vol: toBoolean(status.full),
-    capaciteit: toNumber(status.parkingCapacity),
-    vrij: toNumber(status.vacantSpaces),
-    tijd: Math.floor(tijd),
+    capaciteit: toNum(status.parkingCapacity),
+    vrij: toNum(status.vacantSpaces),
+    tijd,
   };
 }
 
@@ -87,11 +87,6 @@ export function parseReading(body: unknown): Reading | null {
 const MAX_AGE_MS = 60 * 60_000;
 /** An operator's clock may run ahead; further than this and the time says nothing. */
 const MAX_AHEAD_MS = 15 * 60_000;
-
-/** Free spaces that are negative or exceed the capacity (both occur) make the reading useless. */
-function plausible(vrij: number | null, capaciteit: number | null): boolean {
-  return vrij !== null && capaciteit !== null && vrij >= 0 && vrij <= capaciteit;
-}
 
 /** Whether a reading can be used now; free spaces and occupancy only when it can. */
 export function assess(r: Reading, nowMs: number): Assessment {
@@ -101,9 +96,9 @@ export function assess(r: Reading, nowMs: number): Assessment {
   const capaciteit = r.capaciteit !== null && r.capaciteit > 0 ? r.capaciteit : null;
   const unusable = { vrij: null, capaciteit, bezettingPct: null, minutenOud };
   if (ageMs > MAX_AGE_MS || ageMs < -MAX_AHEAD_MS) return { status: "verouderd", ...unusable };
-  if (r.vrij === null || capaciteit === null || !plausible(r.vrij, capaciteit)) return { status: "onbetrouwbaar", ...unusable };
-  const bezettingPct = Math.round(((capaciteit - r.vrij) / capaciteit) * 100);
-  return { status: "actueel", vrij: r.vrij, capaciteit, bezettingPct, minutenOud };
+  // free spaces that are negative or exceed the capacity both occur
+  if (r.vrij === null || capaciteit === null || r.vrij < 0 || r.vrij > capaciteit) return { status: "onbetrouwbaar", ...unusable };
+  return { status: "actueel", vrij: r.vrij, capaciteit, bezettingPct: pct(capaciteit - r.vrij, capaciteit, 0), minutenOud };
 }
 
 /** One index entry as `[uuid, access]`; undefined for a facility without live data or a usable id. */
@@ -112,7 +107,7 @@ function liveEntry(v: unknown): [string, Access] | undefined {
   if (!entry || typeof entry.dynamicDataUrl !== "string" || entry.dynamicDataUrl === "" || typeof entry.identifier !== "string") return undefined;
   const id = entry.identifier.toLowerCase();
   if (!UUID.test(id) || id === EMPTY_UUID) return undefined;
-  return [id, entry.limitedAccess ? "besloten" : "open"];
+  return [id, toBoolean(entry.limitedAccess) ? "besloten" : "open"];
 }
 
 /** The index reduced to its live facilities; undefined when the body is not the index. */
@@ -155,10 +150,6 @@ function parseObject(body: string): Fields | undefined {
   }
 }
 
-function isObjectBody(body: string): boolean {
-  return parseObject(body) !== undefined;
-}
-
 const fetchReading = Effect.fn("rdw.npr.fetchReading")(function* (id: string): Effect.fn.Return<Reading | null, UpstreamError | SourceUnavailable, Upstream> {
   const up = yield* Upstream;
   const body = yield* up.text({
@@ -169,7 +160,7 @@ const fetchReading = Effect.fn("rdw.npr.fetchReading")(function* (id: string): E
     // answers, not failures: no retry, nothing counted towards the cutoff
     allowStatus: [401, 404],
     // checked on a 2xx only, so an error page is a failure instead of an empty reading
-    acceptBody: isObjectBody,
+    acceptBody: (b) => parseObject(b) !== undefined,
     acceptBodyMessage: "unexpected answer: not a reading",
   });
   return parseReading(parseObject(body));

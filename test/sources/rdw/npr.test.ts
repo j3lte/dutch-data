@@ -13,9 +13,9 @@ import { fixture, type Obj } from "./support.ts";
 const WRAPPED = fixture<Obj>("npr-wrapped.json");
 const UUID = "02b97e2b-bea0-42ce-801c-5462221b28f7";
 
-/** A distinct valid uuid per number, so no call is answered from another's cache row. */
+/** A distinct valid uuid per number, so no call is answered from another's cache row; with letters, for the case tests. */
 function uuid(n: number): string {
-  return `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  return `abcdef00-0000-4000-8000-${String(n).padStart(12, "0")}`;
 }
 
 function errorOf(exit: Exit.Exit<unknown, unknown>): unknown {
@@ -40,8 +40,16 @@ describe("parseReading", () => {
     expect(parseReading(body)).toEqual({ naam: "", open: null, vol: null, capaciteit: null, vrij: null, tijd: 1798063269 });
   });
   test.each([
+    ["trimmed", { name: "P+R Zutphen Station ", description: "x" }, "P+R Zutphen Station"],
+    ["the description for a blank name", { name: " ", description: "Lubeckplein" }, "Lubeckplein"],
+  ])("name: %s", (_name, names, naam) => {
+    expect(parseReading({ ...names, facilityActualStatus: { lastUpdated: 1798063269 } })?.naam).toBe(naam);
+  });
+  test.each([
     ["no status", { name: "x" }],
     ["no lastUpdated", { facilityActualStatus: { open: true } }],
+    ["lastUpdated 0", { facilityActualStatus: { lastUpdated: 0 } }],
+    ["a lastUpdated no Date can hold", { facilityActualStatus: { lastUpdated: 1e15 } }],
     ["not an object", "nee"],
     ["null", null],
     ["an empty wrapper", { parkingFacilityDynamicInformation: {} }],
@@ -60,6 +68,12 @@ describe("assess", () => {
     expect(assess(at(3, { capaciteit: 209, vrij: 167 }), NOW)).toEqual({ status: "actueel", vrij: 167, capaciteit: 209, bezettingPct: 20, minutenOud: 3 });
   });
   test.each([
+    ["empty", 200, 0],
+    ["full", 0, 100],
+  ])("a garage that is %s is actueel", (_name, vrij, bezettingPct) => {
+    expect(assess(at(1, { vrij }), NOW)).toMatchObject({ status: "actueel", vrij, bezettingPct });
+  });
+  test.each([
     [60, "actueel"],
     [61, "verouderd"],
     [-15, "actueel"],
@@ -69,6 +83,9 @@ describe("assess", () => {
   });
   test("a clock a little ahead counts as 0 minutes old", () => {
     expect(assess(at(-2), NOW).minutenOud).toBe(0);
+  });
+  test("a clock far ahead is verouderd, with the minutes negative", () => {
+    expect(assess(at(-120), NOW)).toEqual({ status: "verouderd", vrij: null, capaciteit: 200, bezettingPct: null, minutenOud: -120 });
   });
   test("verouderd returns no free spaces, also when they make no sense", () => {
     expect(assess(at(120, { vrij: -1 }), NOW)).toEqual({ status: "verouderd", vrij: null, capaciteit: 200, bezettingPct: null, minutenOud: 120 });
@@ -107,6 +124,14 @@ describe("liveIndex", () => {
     expect(map[uuid(1)]).toBe("open");
     expect(map[uuid(101)]).toBe("besloten");
     expect(world().calls.map((c) => c.url)).toEqual(["https://npropendata.rdw.nl/parkingdata/v2/"]);
+  });
+
+  test("limitedAccess as a string", async () => {
+    const body = indexBody(100);
+    const entry = (n: number, limitedAccess: string) => ({ identifier: uuid(n), dynamicDataUrl: "https://x/y", limitedAccess });
+    (body.ParkingFacilities as unknown[]).push(entry(201, "false"), entry(202, "true"));
+    const map = await runDriven(liveIndex(), { route: () => json(body) });
+    expect([map[uuid(201)], map[uuid(202)]]).toEqual(["open", "besloten"]);
   });
 
   test("the cache holds only the reduced map", async () => {
@@ -263,19 +288,61 @@ describe("reading", () => {
     expect(world().calls).toHaveLength(2);
   });
 
-  test("a stored reading stands in for a failing source for 10 minutes", async () => {
-    let status = 200;
+  test("no public reading is remembered for 60 seconds too", async () => {
+    await runDriven(Effect.andThen(reading(UUID), reading(UUID)), { route: () => npr(401) });
+    expect(world().calls).toHaveLength(1);
+  });
+
+  test("at most 10 requests a second", async () => {
+    const calls = Effect.gen(function* () {
+      const start = yield* Clock.currentTimeMillis;
+      yield* Effect.forEach(Array.from({ length: 21 }, (_, i) => uuid(i + 1)), reading, { concurrency: "unbounded" });
+      return (yield* Clock.currentTimeMillis) - start;
+    });
+    expect(await runDriven(calls, { route: () => npr(200) })).toBeGreaterThanOrEqual(2_000);
+  });
+
+  test("readings waiting for their turn do not hold up opendata.rdw.nl", async () => {
+    const calls = Effect.gen(function* () {
+      const start = yield* Clock.currentTimeMillis;
+      const readings = Effect.forEach(Array.from({ length: 21 }, (_, i) => uuid(i + 1)), reading, { concurrency: "unbounded" });
+      // half a second later, so the readings are queued first
+      const rows = Effect.sleep(500).pipe(Effect.andThen(soql("keuringen", {})), Effect.andThen(Clock.currentTimeMillis));
+      const [, done] = yield* Effect.all([readings, rows], { concurrency: "unbounded" });
+      return done - start;
+    });
+    const route: Route = (u) => (u.hostname === "npropendata.rdw.nl" ? npr(200) : json([{ a: "1" }]));
+    expect(await runDriven(calls, { route })).toBeLessThan(1_000);
+  });
+
+  test("a facility that hangs gives up after two tries of 10 seconds", async () => {
+    const calls = Effect.gen(function* () {
+      const start = yield* Clock.currentTimeMillis;
+      const exit = yield* Effect.exit(reading(UUID));
+      return { exit, waitedMs: (yield* Clock.currentTimeMillis) - start };
+    });
+    const { exit, waitedMs } = await runDriven(calls, { route: () => new Promise<Response>(() => undefined) });
+    expect((errorOf(exit) as UpstreamError).reason).toBe("timeout");
+    expect(world().calls).toHaveLength(2);
+    expect(waitedMs).toBeLessThan(25_000);
+  });
+
+  test.each<[string, () => Response]>([
+    ["a 503", () => text("down", 503)],
+    ["a page", () => text("<html>", 200, "text/html")],
+  ])("a stored reading stands in for %s, for 10 minutes", async (_name, broken) => {
+    let answer = () => npr(200);
     const calls = Effect.gen(function* () {
       yield* reading(UUID);
-      status = 503;
+      answer = broken;
       yield* TestClock.adjust("5 minutes");
       const stale = yield* reading(UUID);
       yield* TestClock.adjust("6 minutes");
       return { stale, gone: yield* Effect.exit(reading(UUID)) };
     });
-    const { stale, gone } = await runDriven(calls, { route: () => (status === 200 ? npr(200) : text("down", 503)) });
+    const { stale, gone } = await runDriven(calls, { route: () => answer() });
     expect(stale?.vrij).toBe(167);
-    expect(errorOf(gone)).toBeDefined();
+    expect(errorOf(gone)).toBeInstanceOf(UpstreamError);
   });
 
   test("a cutoff on the NPR host does not block opendata.rdw.nl", async () => {
