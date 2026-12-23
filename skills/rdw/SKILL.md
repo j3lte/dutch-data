@@ -83,15 +83,19 @@ There is no raw tool: for any other RDW dataset use `overheid_query` (skill `ove
   list was cut (`afgekapt`). `request` is the exact Socrata URL used: cite it. Group values are RDW's own spelling and
   can be reused as filters.
 - `rdw_parking`: one row per area with `capaciteit`, `laadpunten` (charging points), `maxHoogteCm`, `lat`/`lon`,
-  `locatie`, `exploitant` and `actief`. `locatie` says what the point is: `ingang` (vehicle entrance of a garage, P+R or
-  lot), `vlak` (a point inside the zone's largest part, not an address), `punt` (the registry only has a point),
-  `oudergebied <id>` (a sub-area without a shape, placed by its parent area) or null (nothing registered). `laadpunten` is the capacity a garage registered, not the public charging
-  points: those, and which are free, are `ndw_charging`. `gemeente` says which areamanagerid was matched.
+  `locatie`, `exploitant` and `actief`. `locatie` says what the point is: `ingang` (an entrance of a garage, P+R or lot,
+  for vehicles where RDW says so), `vlak` (a point inside the zone's largest part, not an address), `punt` (the registry
+  only has a point), `oudergebied <id> (<name>)` (a sub-area without a shape: a point inside its parent area, whose name
+  is often the only one there is) or null (nothing current registered). `laadpunten` is the capacity a garage registered,
+  not the public charging points: those, and which are free, are `ndw_charging`. `gemeente` says which areamanagerid was
+  matched.
 - `ookAls` names other registrations of the same site that were merged into the row (with their capacity when it
   differs); `totaal` counts the merged rows. `onduidelijk` lists areas under general parking whose name does not say
   whether they are a garage: mention them, do not count them as garages. `gebruik` holds every RDW usage id of the area
   (`BETAALDP, GPK`). `noot` says what was left out, how many areas have no location, and, for a gemeente without areas
-  of the soort, which other usage codes it registers (`BEWONERP`, `BLAUWEZ`).
+  of the soort, how many have ended and which other usage codes it registers (`BEWONERP`, `BLAUWEZ`).
+- `fout`: the shapes, entrances or other codes could not be loaded. The list of areas is complete; only then can
+  `locatie` be null for an area that does have a place.
 - `vorm` is WKT in lon lat (WGS84), about 1 m precise; null when the area has no shape or the answer is full.
   `vormenUrl` links the registry's own rows with every shape of the gemeente (history included, operators' not).
 

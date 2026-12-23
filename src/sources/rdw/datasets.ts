@@ -1,7 +1,7 @@
 /**
  * The RDW open data sets the rdw tools read, pinned by their Socrata id (https://opendata.rdw.nl/d/<id> is the dataset
  * page). `kolommen` are the column names the tools select or filter on, checked against the live views API
- * (`/api/views/<id>.json`) on 2026-12-21: a wrong name is a 400 `query.soql.no-such-column`. Numeric and date columns
+ * (`/api/views/<id>.json`) on 2026-12-24: a wrong name is a 400 `query.soql.no-such-column`. Numeric and date columns
  * are declared `number` but arrive as strings ("20241203"); null fields are left out of a row.
  */
 
