@@ -74,6 +74,13 @@ describe("routing", () => {
     ["welke medicijnen zijn er met metformine", "cbg"],
     ["waar vind ik de bijsluiter van een geneesmiddel", "cbg"],
     ["gemeenteblad parkeerverordening", "officiele-publicaties"],
+    ["In welke zones van Breda geldt betaald parkeren?", "rdw"],
+    ["waar liggen de parkeerzones van Zwolle", "rdw"],
+    ["parkeervergunning voor vergunninghouders in Apeldoorn", "rdw"],
+    ["parkeergebied voor bewoners", "rdw"],
+    ["is er een blauwe zone in Ede", "rdw"],
+    ["Wat publiceerde de gemeente Haarlem het afgelopen jaar in het Gemeenteblad over de uitbreiding van betaald parkeren?", "officiele-publicaties"],
+    ["verkeersbesluit parkeervergunningen", "officiele-publicaties"],
     ["woo-besluiten over stikstof", "open-overheid"], // hyphenated word split
     ["aanbestedingen van de gemeente Utrecht", "tenderned"],
     ["algoritmes van de Belastingdienst", "algoritmeregister"],

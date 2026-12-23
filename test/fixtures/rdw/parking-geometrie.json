@@ -1,0 +1,27 @@
+[
+ {
+  "areamanagerid": "344",
+  "areaid": "V1",
+  "areageometryastext": "POLYGON ((5.1 52.09, 5.1010 52.09, 5.1010 52.0910, 5.1 52.0910, 5.1 52.09))"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "V1",
+  "areageometryastext": "POLYGON ((5.12 52.09, 5.1220 52.09, 5.1220 52.0920, 5.12 52.0920, 5.12 52.09))"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "z1",
+  "areageometryastext": "POINT (5.11 52.08)"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "KVL",
+  "areageometryastext": "POLYGON ((5.09 52.092, 5.0910 52.092, 5.0910 52.0930, 5.09 52.0930, 5.09 52.092))"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "LOT",
+  "areageometryastext": "POLYGON ((5.08 52.07, 5.0810 52.07, 5.0810 52.0710, 5.08 52.0710, 5.08 52.07))"
+ }
+]

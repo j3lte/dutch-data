@@ -277,7 +277,7 @@ Optional key: `RDW_APP_TOKEN`
 | `rdw_vehicle` | Vehicle by kenteken (RDW) |
 | `rdw_apk` | APK history and recalls by kenteken (RDW) |
 | `rdw_fleet_count` | Vehicle counts (RDW) |
-| `rdw_parking` | Parking areas and garages of a gemeente (RDW) |
+| `rdw_parking` | Paid and permit parking zones, garages, P+R (RDW) |
 
 ### PDOK (Kadaster: BAG addresses and buildings, kadastrale percelen) (`pdok`)
 

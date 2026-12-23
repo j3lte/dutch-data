@@ -19,7 +19,9 @@ describe("DATASETS", () => {
 
   test("the pinned ids", () => {
     expect(DATASETS.voertuigen.id).toBe("m9d7-ebf2");
-    expect(DATASETS.garagesGeo.id).toBe("t5pc-eb34");
+    expect(DATASETS.geometrie.id).toBe("nsk3-v9n7");
+    expect(DATASETS.ingangen.id).toBe("c653-u9z2");
+    expect(DATASETS.gps.id).toBe("k3dr-ge3w");
     expect(datasetPage("brandstof")).toBe("https://opendata.rdw.nl/d/8ys7-d773");
   });
 });

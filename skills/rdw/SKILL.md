@@ -1,6 +1,6 @@
 ---
 name: rdw
-description: "Dutch vehicle registry and parking data from the RDW (rdw_* tools): what a kenteken (licence plate) belongs to (make, model, colour, first registration, mass, fuel, emissions, APK expiry), APK inspection history, defects and open recall actions of one vehicle, counts of registered vehicles by make, model, year, colour or fuel (never lists of plates), and parking garages, park-and-ride and parking areas per gemeente with capacity, charging points and height. Use whenever the user asks about cars, plates or parking in the Netherlands, even when RDW isn't named (\"welke auto is kenteken GTZ-35-H\", \"wanneer moet mijn APK verlopen\", \"is er een terugroepactie\", \"hoeveel Tesla's zijn er in Nederland\", \"hoeveel elektrische auto's\", \"parkeergarages in Utrecht\", \"how many electric cars drive in the Netherlands\", \"look up this licence plate\"). Not for car ownership or sales statistics per gemeente (cbs-data), traffic jams (ndw), road accidents (rws) or other RDW datasets (overheid-data)."
+description: "Dutch vehicle registry and parking data from the RDW (rdw_* tools): what a kenteken (licence plate) belongs to (make, model, colour, first registration, mass, fuel, emissions, APK expiry), APK history, defects and recalls of one vehicle, counts of registered vehicles by make, model, year, colour or fuel (never lists of plates), where paid parking and permit zones are, and parking garages and P+R per gemeente with location, capacity, charging points and height. Use whenever the user asks about cars, plates or parking in the Netherlands, even when RDW isn't named (\"welke auto is kenteken GTZ-35-H\", \"wanneer verloopt mijn APK\", \"is er een terugroepactie\", \"hoeveel Tesla's zijn er\", \"parkeergarages in Utrecht\", \"waar is betaald parkeren in Breda\", \"look up this licence plate\"). Not for car ownership or sales per gemeente (cbs-data), traffic jams (ndw), road accidents (rws) or other RDW datasets (overheid-data)."
 ---
 
 # RDW (rdw)
@@ -39,10 +39,11 @@ Connect the server:
 - How many diesel, petrol, hybrid or electric vehicles → `rdw_fleet_count` dataset `brandstof` (fuel of all vehicle
   kinds, no `voertuigsoort`); electric cars → dataset `voertuigen` with `zonderVerbrandingsmotor` + `voertuigsoort:
   Personenauto`
-- Parking garages (their max height and registered charging capacity), P+R, paid or permit areas in a gemeente →
-  `rdw_parking`
+- Where paid parking (betaald parkeren) and permit zones (vergunninghouders) are; parking garages (their max height
+  and registered charging capacity) and P+R in a gemeente → `rdw_parking`
 - Not this source: charging points (where, how many, which are free) → `ndw` (`ndw_charging`); car ownership or sales per gemeente, buurt or year → `cbs-data`; traffic jams or roadworks now →
-  `ndw`; registered road accidents → `rws`; other RDW datasets (erkende bedrijven, tarieven) → `overheid-data` with
+  `ndw`; registered road accidents → `rws`; a decision or publication about parking → `bekendmakingen`; other RDW datasets
+  (erkende bedrijven, tarieven) → `overheid-data` with
   `overheid_query` (dataset id or catalog name)
 
 ## Tools
@@ -52,7 +53,7 @@ Connect the server:
 | Vehicles by plate (up to 5) | `rdw_vehicle` | `kentekens`, `assen`, `alles` |
 | APK history, defects, recalls of one plate | `rdw_apk` | `kenteken`, `max` |
 | Grouped counts, never plates | `rdw_fleet_count` | `dataset` (voertuigen, brandstof), `groupBy` (up to 2), filters, `top` |
-| Parking areas and garages of a gemeente | `rdw_parking` | `gemeente`, `soort`, `limit`, `ookBeeindigd` |
+| Parking areas and garages of a gemeente | `rdw_parking` | `gemeente`, `soort`, `limit`, `ookBeeindigd`, `vorm`, `zoek` |
 
 There is no raw tool: for any other RDW dataset use `overheid_query` (skill `overheid-data`).
 
@@ -64,7 +65,9 @@ There is no raw tool: for any other RDW dataset use `overheid_query` (skill `ove
    handelsbenaming, kleur), then repeat with the exact value as a filter.
 3. Fuel questions use dataset `brandstof`; make and model questions use dataset `voertuigen`. They cannot be combined
    in one call.
-4. Parking: `rdw_parking` with the gemeente name (a wrong name returns the closest names). Default `soort` is `garage`.
+4. Parking: `rdw_parking` with the gemeente name (a wrong name returns the closest names). Default `soort` is `garage`;
+   `betaald` and `vergunning` give the zones. `zoek` narrows to an area id, usage code or part of a name; `vorm: true`
+   adds the shapes (use it with `zoek`: the answer holds 60 000 characters of shapes).
 5. Answer with the figure and the `bron` dataset page, and say that the register is a snapshot of today.
 
 ## Interpreting results
@@ -79,13 +82,18 @@ There is no raw tool: for any other RDW dataset use `overheid_query` (skill `ove
 - `rdw_fleet_count`: `groepen` largest first (years chronological); `totaal` is the sum of the groups and null when the
   list was cut (`afgekapt`). `request` is the exact Socrata URL used: cite it. Group values are RDW's own spelling and
   can be reused as filters.
-- `rdw_parking`: one row per area with `capaciteit`, `laadpunten` (charging points), `maxHoogteCm`, `lat`/`lon`
-  (garages), `exploitant` and `actief`. `laadpunten` is the capacity a garage registered, not the public charging
+- `rdw_parking`: one row per area with `capaciteit`, `laadpunten` (charging points), `maxHoogteCm`, `lat`/`lon`,
+  `locatie`, `exploitant` and `actief`. `locatie` says what the point is: `ingang` (vehicle entrance of a garage, P+R or
+  lot), `vlak` (a point inside the zone's largest part, not an address), `punt` (the registry only has a point),
+  `oudergebied <id>` (a sub-area without a shape, placed by its parent area) or null (nothing registered). `laadpunten` is the capacity a garage registered, not the public charging
   points: those, and which are free, are `ndw_charging`. `gemeente` says which areamanagerid was matched.
 - `ookAls` names other registrations of the same site that were merged into the row (with their capacity when it
   differs); `totaal` counts the merged rows. `onduidelijk` lists areas under general parking whose name does not say
   whether they are a garage: mention them, do not count them as garages. `gebruik` holds every RDW usage id of the area
-  (`BETAALDP, GPK`). `noot` says what was left out, and names garages that only RDW's old garage list still has.
+  (`BETAALDP, GPK`). `noot` says what was left out, how many areas have no location, and, for a gemeente without areas
+  of the soort, which other usage codes it registers (`BEWONERP`, `BLAUWEZ`).
+- `vorm` is WKT in lon lat (WGS84), about 1 m precise; null when the area has no shape or the answer is full.
+  `vormenUrl` links the registry's own rows with every shape of the gemeente (history included, operators' not).
 
 ## Gotchas
 
@@ -120,8 +128,11 @@ There is no raw tool: for any other RDW dataset use `overheid_query` (skill `ove
 - **Some operator areas are not found by gemeente:** some P+R of Nederlandse Spoorwegen (own prefix `2199_`)
   and a few garages under the id of a gemeente that no longer exists. When a site is missing, ask for the operator
   (`gemeente: Nederlandse Spoorwegen`).
-- The garage coordinates come from a list last updated 2025-03; garages not on it, municipal ones included, mostly have
-  none. Ended areas are left out unless `ookBeeindigd`.
+- **No zones is not free parking:** many gemeenten register no paid or permit zones with RDW, or register them under
+  codes of their own (`BEWONERP`, `VERGUNALG`, `BLAUWEZ`, `BZONE`): `soort: alle` with `zoek` lists those. Zones carry
+  no tariffs or hours in this tool.
+- Some areas have no shape or entrance and so no location. Ended areas are left out unless `ookBeeindigd`; they mostly
+  have no current shape.
 - Counts over the whole register can take up to a minute when the server is slow; the tools wait for it.
 
 ## Direct API fallback
@@ -141,7 +152,9 @@ optional). Plates are stored uppercase without dashes; every value comes back as
 | Parking: garages of a gemeente (under `PARKEREN` also lots and P+R: check the name) | `https://opendata.rdw.nl/resource/mz4f-59fw.json?$where=(areamanagerid='344' OR starts_with(areaid,'344\_')) AND usageid in ('GARAGEP','PARKEREN')` |
 | Parking: name, start and end of those areas | `https://opendata.rdw.nl/resource/adw6-9hsg.json?areamanagerid=344` |
 | Parking: capacity and max height | `https://opendata.rdw.nl/resource/b3us-f26s.json?areamanagerid=344` |
-| Parking: coordinates (garage list of 2025-03) | `https://opendata.rdw.nl/resource/t5pc-eb34.json?$where=starts_with(areaid,'344\_')` |
+| Parking: shapes of zones (WKT, lon lat; a current row has no `enddatearea` or a later one) | `https://opendata.rdw.nl/resource/nsk3-v9n7.json?areamanagerid=344&$limit=5000` |
+| Parking: entrances of garages and P+R | `https://opendata.rdw.nl/resource/c653-u9z2.json?areamanagerid=344&$limit=5000` |
+| Parking: position of entrances (by `entranceexitid`) | `https://opendata.rdw.nl/resource/k3dr-ge3w.json?$where=locationreferencetype='I-O' AND locationreference in ('1','2')` |
 
 - Encode the query (`curl -G --data-urlencode`). Never use a leading wildcard (`like '%x%'`) or an ungrouped count
   on `m9d7-ebf2`: both scan 17 million rows and take a minute or more.

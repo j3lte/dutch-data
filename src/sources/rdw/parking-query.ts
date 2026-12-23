@@ -14,6 +14,7 @@ import { sqlString } from "../../lib/sql.ts";
 import { soql, type Row } from "./client.ts";
 import { inList, selectOf, startsWith, type Field } from "./fields.ts";
 import { beheerderRows, isGemeente, type Beheerder } from "./parking-gemeente.ts";
+import type { AreaRef } from "./parking-rows.ts";
 
 const DAY_SECONDS = 86_400;
 const WEEK_SECONDS = 7 * DAY_SECONDS;
@@ -62,13 +63,13 @@ export function inScope(rows: readonly Row[], scope: Scope): Row[] {
 }
 
 /** `(areamanagerid = 'M' AND areaid in (…))` per manager, or the whole manager when it has many areas; OR-ed. */
-export function joinWhere(entries: Iterable<{ manager: string; areaId: string }>): string {
+export function joinWhere(entries: Iterable<AreaRef>, column = "areaid"): string {
   const ids = new Map<string, string[]>();
   for (const e of entries) pushTo(ids, e.manager, e.areaId);
   return [...ids]
     .map(([manager, areas]) => {
       const m = `areamanagerid = ${sqlString(manager)}`;
-      return areas.length > IN_LIST_MAX ? m : `(${m} AND ${inList("areaid", areas)})`;
+      return areas.length > IN_LIST_MAX ? m : `(${m} AND ${inList(column, areas)})`;
     })
     .join(" OR ");
 }
@@ -78,27 +79,28 @@ export const managers = Effect.fn("rdw.parking.managers")(function* (): Effect.f
   return beheerderRows(rows);
 });
 
-/** The areas of the scope with one of the usage ids (none given: every usage) and, when asked, the garage list. */
-export const firstRound = Effect.fn("rdw.parking.first")(function* (scope: Scope, usage: readonly string[], garageList: boolean): Effect.fn.Return<{ areas: Row[]; garages: Row[] }, UpstreamError | SourceUnavailable, Upstream | AppConfig> {
+/** The areas of the scope with one of the usage ids (none given: every usage). */
+export const firstRound = Effect.fn("rdw.parking.first")(function* (scope: Scope, usage: readonly string[]): Effect.fn.Return<Row[], UpstreamError | SourceUnavailable, Upstream | AppConfig> {
   const inArea = scopeWhere(scope);
   const where = usage.length > 0 ? `${inArea} AND ${inList("usageid", usage)}` : inArea;
-  const [areas, garages] = yield* Effect.all(
-    [
-      soql("parkeergebied", { select: "areamanagerid,areaid,usageid,areaname", where, order: "areaid,usageid", limit: AREA_LIMIT }, { cache: cacheOf(DAY_SECONDS, cacheKey("parking:areas", where)) }),
-      garageList ? soql("garagesGeo", { select: "areamanagerid,areaid,areadesc,location", where: inArea, limit: AREA_LIMIT }, { cache: cacheOf(DAY_SECONDS, cacheKey("parking:garages", inArea)) }) : Effect.succeed<Row[]>([]),
-    ],
-    { concurrency: 2 },
-  );
-  return { areas: inScope(areas, scope), garages: inScope(garages, scope) };
+  const areas = yield* soql("parkeergebied", { select: "areamanagerid,areaid,usageid,areaname", where, order: "areaid,usageid", limit: AREA_LIMIT }, { cache: cacheOf(DAY_SECONDS, cacheKey("parking:areas", where)) });
+  return inScope(areas, scope);
 });
 
-export const secondRound = Effect.fn("rdw.parking.second")(function* (entries: readonly { manager: string; areaId: string }[]): Effect.fn.Return<{ specs: Row[]; gebied: Row[] }, UpstreamError | SourceUnavailable, Upstream | AppConfig> {
+/** The names and periods of the areas. */
+export const gebiedRows = Effect.fn("rdw.parking.gebied")(function* (entries: readonly AreaRef[]): Effect.fn.Return<Row[], UpstreamError | SourceUnavailable, Upstream | AppConfig> {
+  if (entries.length === 0) return [];
+  const where = joinWhere(entries);
+  return yield* soql("gebied", { select: "areamanagerid,areaid,areadesc,startdatearea,enddatearea", where, limit: JOIN_LIMIT }, { cache: cacheOf(DAY_SECONDS, cacheKey("parking:gebied", where)) });
+});
+
+export const secondRound = Effect.fn("rdw.parking.second")(function* (entries: readonly AreaRef[]): Effect.fn.Return<{ specs: Row[]; gebied: Row[] }, UpstreamError | SourceUnavailable, Upstream | AppConfig> {
   if (entries.length === 0) return { specs: [], gebied: [] };
   const where = joinWhere(entries);
   const [specs, gebied] = yield* Effect.all(
     [
       soql("specificaties", { select: selectOf(SPEC_FIELDS, "areamanagerid", "areaid", "startdatespecifications"), where, limit: JOIN_LIMIT }, { cache: cacheOf(DAY_SECONDS, cacheKey("parking:specs", where)) }),
-      soql("gebied", { select: "areamanagerid,areaid,areadesc,startdatearea,enddatearea", where, limit: JOIN_LIMIT }, { cache: cacheOf(DAY_SECONDS, cacheKey("parking:gebied", where)) }),
+      gebiedRows(entries),
     ],
     { concurrency: 2 },
   );

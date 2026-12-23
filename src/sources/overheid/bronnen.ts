@@ -191,9 +191,11 @@ export const BRONNEN: readonly Bron[] = [
     id: "rdw",
     naam: "RDW Open Data",
     beheerder: "RDW",
-    wat: "Gekentekende voertuigen (merk, model, brandstof, APK-vervaldatum, emissie, gewicht), parkeerdata (garages, tarieven, gebieden), erkende bedrijven.",
-    trefwoorden: ["rdw", "kenteken", "kentekens", "voertuig", "voertuigen", "auto", "autos", "apk", "brandstof", "elektrisch", "parkeren", "parkeergarage", "motor", "vrachtwagen"],
-    skill: { naam: "rdw", tools: "rdw_*", voorbeelden: ["voertuigaantallen per merk, brandstof of bouwjaar voor '<woorden>' (rdw_fleet_count)", "voertuig opzoeken op kenteken (rdw_vehicle) of APK-historie en terugroepacties (rdw_apk)", "parkeergarages en P+R van een gemeente (rdw_parking)"] },
+    wat: "Gekentekende voertuigen (merk, model, brandstof, APK-vervaldatum, emissie, gewicht), parkeerdata (garages, P+R, betaald-parkeren- en vergunninggebieden met ligging), erkende bedrijven.",
+    trefwoorden: ["rdw", "kenteken", "kentekens", "voertuig", "voertuigen", "auto", "autos", "apk", "brandstof", "elektrisch", "parkeren", "parkeergarage", "parkeerzone", "parkeerzones", "parkeergebied", "parkeergebieden", "betaald parkeren", "vergunninghouders", "parkeervergunning", "parkeervergunningen", "blauwe zone", "blauwe zones", "motor", "vrachtwagen"],
+    // what a gemeente published about parking is an announcement, not the registry
+    uitsluiten: ["gemeenteblad", "staatscourant", "bekendmaking", "bekendmakingen", "verkeersbesluit", "verkeersbesluiten"],
+    skill: { naam: "rdw", tools: "rdw_*", voorbeelden: ["voertuigaantallen per merk, brandstof of bouwjaar voor '<woorden>' (rdw_fleet_count)", "voertuig opzoeken op kenteken (rdw_vehicle) of APK-historie en terugroepacties (rdw_apk)", "waar betaald parkeren en vergunninggebieden liggen, parkeergarages en P+R van een gemeente (rdw_parking)"] },
     api: {
       type: "Socrata SODA (JSON/CSV, SoQL)",
       basis: "https://opendata.rdw.nl/resource/<4x4-id>.json",

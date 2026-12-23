@@ -1,11 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { onlyInGarageList } from "../../../src/sources/rdw/parking-merge.ts";
 import { areasOf, entriesOf } from "../../../src/sources/rdw/parking-rows.ts";
 import type { Obj } from "./support.ts";
 
 function rows(areas: Obj[], gebied: Obj[] = []) {
   const joined = { specs: new Map(), gebied: new Map(gebied.map((g) => [`${String(g.areamanagerid)}|${String(g.areaid)}`, g])), beheerders: new Map(), today: "2026-12-21" };
-  return areasOf(entriesOf(areas, []).values(), joined, true).map((a) => [a.row.areaId, a.row.naam, a.row.gebruik, a.klasse]);
+  return areasOf(entriesOf(areas).values(), joined, true).map((a) => [a.row.areaId, a.row.naam, a.row.gebruik, a.klasse]);
 }
 
 function usage(areaid: string, usageid: string, areaname?: string): Obj {
@@ -37,13 +36,3 @@ describe("names", () => {
   });
 });
 
-describe("onlyInGarageList", () => {
-  const listed = (areaid: string, areadesc: string): Obj => ({ areamanagerid: "2448", areaid, areadesc });
-
-  test("known by id, by registered name or by description: not named; the rest once, sorted", () => {
-    const entries = entriesOf([usage("A", "GARAGEP", "Nieuwe naam"), usage("B", "PARKEREN", "Kop"), usage("C", "GARAGEP")], []);
-    const gebied = new Map<string, Obj>([["405|C", { areadesc: "Garage Meent" }]]);
-    const garages = [{ ...listed("A", "Oude naam"), areamanagerid: "405" }, listed("X1", "Garage Kop (Hoorn)"), listed("X2", "HOORN-Meent"), listed("X3", "Garage Weg"), listed("X4", "Garage Dicht"), listed("X5", "Garage Weg")];
-    expect(onlyInGarageList(garages, entries, gebied, "Hoorn")).toEqual(["Garage Dicht", "Garage Weg"]);
-  });
-});
