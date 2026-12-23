@@ -1,6 +1,6 @@
 /** Geometry helpers (src/lib/geo.ts): point in polygon, distance, simplification, WKT, bbox. */
 import { describe, expect, test } from "bun:test";
-import { bboxOf, boxAround, distanceToGeometry, inPoly, km, metres, nearest, parseWkt, representativePoint, simplifyGeometry, simplifyRing, wktPoint } from "../../src/lib/geo.ts";
+import { bboxOf, boxAround, distanceToGeometry, inPoly, insidePoint, km, metres, nearest, parseWkt, parseWktParts, representativePoint, simplifyGeometry, simplifyRing, toWkt, wktPoint } from "../../src/lib/geo.ts";
 
 /** Square 0..10 with a hole 4..6, plus a separate island 20..21. */
 const WKT = "MULTIPOLYGON(((0 0,10 0,10 10,0 10,0 0),(4 4,6 4,6 6,4 6,4 4)),((20 20,21 20,21 21,20 21,20 20)))";
@@ -205,4 +205,59 @@ test("metres is km without the rounding", () => {
   const b = { lat: 52.372855, lon: 4.894385 };
   expect(metres(a, b)).toBeCloseTo(14, 0);
   expect(km(a, b)).toBe(0.01);
+});
+
+describe("parseWktParts", () => {
+  const square = "POLYGON ((0 0, 2 0, 2 2, 0 2, 0 0))";
+
+  test("one geometry is one part", () => {
+    expect(parseWktParts(square).map((g) => g.type)).toEqual(["Polygon"]);
+    expect(parseWktParts("POINT (5 52)")).toEqual([{ type: "Point", coordinates: [5, 52] }]);
+  });
+
+  test("a GEOMETRYCOLLECTION is split into its parts, commas inside a part included", () => {
+    const parts = parseWktParts(`GEOMETRYCOLLECTION (LINESTRING (0 0, 1 1), ${square}, MULTIPOLYGON (((5 5, 6 5, 6 6, 5 5))))`);
+    expect(parts.map((g) => g.type)).toEqual(["LineString", "Polygon", "MultiPolygon"]);
+  });
+
+  test.each(["", "nonsense", "GEOMETRYCOLLECTION EMPTY", "GEOMETRYCOLLECTION ()", "GEOMETRYCOLLECTION (POINT (1 2), nonsense)", "GEOMETRYCOLLECTION (POINT (1 2)", "POLYGON ((0 0, x 1, 1 1, 0 0))"])("%j is nothing", (wkt) => {
+    expect(parseWktParts(wkt)).toEqual([]);
+  });
+});
+
+describe("insidePoint", () => {
+  test("a point inside the largest polygon of all parts, not the first", () => {
+    const parts = parseWktParts("GEOMETRYCOLLECTION (MULTIPOLYGON (((20 20, 21 20, 21 21, 20 21, 20 20))), LINESTRING (9 9, 8 8), POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0)))");
+    expect(insidePoint(parts)).toEqual([5, 5]);
+  });
+
+  test("outside the holes", () => {
+    const parts = parseWktParts("POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0), (4 4, 6 4, 6 6, 4 6, 4 4))");
+    const p = insidePoint(parts) as [number, number];
+    expect(inPoly(p[0], p[1], parts[0])).toBe(true);
+  });
+
+  test("without polygons: the first point or line; nothing: null", () => {
+    expect(insidePoint(parseWktParts("POINT (5 52)"))).toEqual([5, 52]);
+    expect(insidePoint(parseWktParts("LINESTRING (0 0, 1 1, 2 2)"))).toEqual([1, 1]);
+    expect(insidePoint([])).toBeNull();
+  });
+});
+
+describe("toWkt", () => {
+  test("one polygon, rounded, holes kept", () => {
+    const parts = parseWktParts("POLYGON ((0.000001 0, 10.123456 0, 10 10, 0 10, 0 0), (4 4, 6 4, 6 6, 4 4))");
+    expect(toWkt(parts, 5)).toBe("POLYGON ((0 0, 10.12346 0, 10 10, 0 10, 0 0), (4 4, 6 4, 6 6, 4 4))");
+  });
+
+  test("the polygons of every part are one MULTIPOLYGON, lines are left out", () => {
+    const parts = [...parseWktParts("GEOMETRYCOLLECTION (LINESTRING (0 0, 1 1), POLYGON ((0 0, 1 0, 1 1, 0 0)))"), ...parseWktParts("POLYGON ((2 2, 3 2, 3 3, 2 2))")];
+    expect(toWkt(parts, 5)).toBe("MULTIPOLYGON (((0 0, 1 0, 1 1, 0 0)), ((2 2, 3 2, 3 3, 2 2)))");
+  });
+
+  test("a POINT when there is only a point; null when nothing is left", () => {
+    expect(toWkt(parseWktParts("POINT (6.8635054 53.325557274)"), 5)).toBe("POINT (6.86351 53.32556)");
+    expect(toWkt(parseWktParts("LINESTRING (0 0, 1 1)"), 5)).toBeNull();
+    expect(toWkt([], 5)).toBeNull();
+  });
 });
