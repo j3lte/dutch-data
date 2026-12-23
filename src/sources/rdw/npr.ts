@@ -11,6 +11,7 @@ import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
 import { SOURCE } from "./client.ts";
 
 const BASE = "https://npropendata.rdw.nl/parkingdata/v2";
+const INDEX_URL = `${BASE}/`;
 /** Throttle and cutoff key: this host must not cut off opendata.rdw.nl. */
 const HOST_KEY = "rdw-npr";
 const HOST_SPEC = { source: SOURCE, throttle: { key: HOST_KEY, perSecond: 10 }, breakerKey: HOST_KEY } satisfies Omit<RequestSpec, "url">;
@@ -122,13 +123,21 @@ function reduceIndex(body: unknown): Record<string, Access> | undefined {
   return live.length < MIN_LIVE ? undefined : Object.fromEntries(live);
 }
 
+/**
+ * A broken index is an outage, so the stored map stands in as after a 5xx: it changes slowly. Made outside the
+ * exchange, so it is not counted for the cutoff, which would close off the readings too.
+ */
+function indexOutage(message: string): UpstreamError {
+  return new UpstreamError({ source: SOURCE, status: 503, message, url: INDEX_URL, reason: "status" });
+}
+
 const fetchIndex = Effect.fn("rdw.npr.fetchIndex")(function* (): Effect.fn.Return<Record<string, Access>, UpstreamError | SourceUnavailable, Upstream> {
   const up = yield* Upstream;
-  const url = `${BASE}/`;
-  const body = yield* up.json<unknown>({ ...HOST_SPEC, url, timeoutMs: 30_000, maxBytes: 16_000_000 });
-  const map = reduceIndex(body);
-  if (!map) return yield* new UpstreamError({ source: SOURCE, status: 200, message: "unexpected answer: not the parking facility index", url, reason: "refused" });
-  return map;
+  // no retry: after a second timeout of 30 s a tool call would have no time left for the readings
+  const request = up.json<unknown>({ ...HOST_SPEC, url: INDEX_URL, timeoutMs: 30_000, retries: 0, maxBytes: 16_000_000 });
+  // refused: a page instead of JSON, or too large
+  const body = yield* request.pipe(Effect.mapError((e) => (e._tag === "UpstreamError" && e.reason === "refused" ? indexOutage(e.message) : e)));
+  return reduceIndex(body) ?? (yield* indexOutage("unexpected answer: not the parking facility index"));
 });
 
 /** Every facility with live data: lowercase uuid to whether its readings are public. The reduced map is what is cached. */

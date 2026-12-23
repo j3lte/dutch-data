@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { Effect, Exit } from "effect";
+import { Clock, Effect, Exit, Ref } from "effect";
 import { TestClock } from "effect/testing";
 import { Cache } from "../../../src/core/cache/cache.ts";
+import { StaleNotes, type StaleNote } from "../../../src/core/cache/stale.ts";
+import { withDeadline } from "../../../src/core/deadline.ts";
 import { UpstreamError } from "../../../src/core/errors.ts";
 import { soql } from "../../../src/sources/rdw/client.ts";
 import { assess, liveIndex, parseReading, reading, type Reading } from "../../../src/sources/rdw/npr.ts";
@@ -124,22 +126,74 @@ describe("liveIndex", () => {
     expect(world().calls).toHaveLength(1);
   });
 
-  test.each([
-    ["no ParkingFacilities", { error: "nee" }],
-    ["fewer than 100 live entries", indexBody(99)],
-    ["a list", []],
-  ])("%s is refused and not cached", async (_name, broken) => {
-    let body: unknown = broken;
+  const BROKEN: [string, () => Response][] = [
+    ["no ParkingFacilities", () => json({ error: "nee" })],
+    ["fewer than 100 live entries", () => json(indexBody(99))],
+    ["a list", () => json([])],
+    ["a page", () => text("<html>onderhoud</html>", 200, "text/html")],
+    ["too large", () => json(indexBody(100), 200, { "content-length": "16000001" })],
+  ];
+
+  test.each(BROKEN)("%s fails and is not cached", async (_name, broken) => {
+    let answer = broken;
     const twice = Effect.gen(function* () {
       const first = yield* Effect.exit(liveIndex());
-      body = indexBody(100);
+      answer = () => json(indexBody(100));
       return { first, second: yield* liveIndex() };
     });
-    const { first, second } = await runDriven(twice, { route: () => json(body) });
+    const { first, second } = await runDriven(twice, { route: () => answer() });
     expect(errorOf(first)).toBeInstanceOf(UpstreamError);
-    expect((errorOf(first) as UpstreamError).reason).toBe("refused");
     expect(Object.keys(second)).toHaveLength(100);
     expect(world().calls).toHaveLength(2);
+  });
+
+  test.each([...BROKEN, ["a 503", () => text("down", 503)] as [string, () => Response]])("%s: the stored map answers, with a note", async (_name, broken) => {
+    let answer = () => json(indexBody(100));
+    const calls = Effect.gen(function* () {
+      yield* liveIndex();
+      answer = broken;
+      yield* TestClock.adjust("2 days");
+      const notes = yield* Ref.make<StaleNote[]>([]);
+      const map = yield* liveIndex().pipe(Effect.provideService(StaleNotes, notes));
+      return { map, notes: yield* Ref.get(notes) };
+    });
+    const { map, notes } = await runDriven(calls, { route: () => answer() });
+    expect(world().calls.length).toBeGreaterThan(1);
+    expect(Object.keys(map)).toHaveLength(100);
+    expect(notes.map((n) => n.source)).toEqual(["rdw"]);
+  });
+
+  test("a broken index does not cut off the readings", async () => {
+    const calls = Effect.gen(function* () {
+      for (let i = 0; i < 6; i++) yield* Effect.exit(liveIndex());
+      return yield* reading(UUID);
+    });
+    const r = await runDriven(calls, { route: (u) => (u.pathname.includes("/dynamic/") ? json(WRAPPED) : json([])) });
+    expect(r?.vrij).toBe(167);
+  });
+
+  test("an index that hangs leaves time for readings within a tool call", async () => {
+    let hangs = false;
+    const route: Route = (u) => {
+      if (u.pathname.includes("/dynamic/")) return json(WRAPPED);
+      return hangs ? new Promise<Response>(() => undefined) : json(indexBody(100));
+    };
+    const calls = Effect.gen(function* () {
+      yield* liveIndex();
+      hangs = true;
+      yield* TestClock.adjust("2 days");
+      const call = Effect.gen(function* () {
+        const start = yield* Clock.currentTimeMillis;
+        const map = yield* liveIndex();
+        const waitedMs = (yield* Clock.currentTimeMillis) - start;
+        return { map, waitedMs, r: yield* reading(UUID) };
+      });
+      return yield* withDeadline("rdw_test", 60)(call);
+    });
+    const { map, waitedMs, r } = await runDriven(calls, { route });
+    expect(Object.keys(map)).toHaveLength(100);
+    expect(waitedMs).toBeLessThan(35_000);
+    expect(r?.vrij).toBe(167);
   });
 });
 
