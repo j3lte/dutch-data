@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { ToolInputError } from "../../../src/core/errors.ts";
-import { beheerderRows, resolveGemeente } from "../../../src/sources/rdw/parking-gemeente.ts";
-import { joinWhere } from "../../../src/sources/rdw/parking.ts";
+import { beheerderRows, isGemeente, relatedManagers, resolveGemeente } from "../../../src/sources/rdw/parking-gemeente.ts";
+import { inScope, joinWhere, scopeWhere } from "../../../src/sources/rdw/parking-query.ts";
 import { fixture } from "./support.ts";
 
 const LIST = beheerderRows(fixture("parking-gebiedsbeheerder.json"));
@@ -52,7 +52,7 @@ describe("resolveGemeente", () => {
 });
 
 describe("joinWhere", () => {
-  const e = (manager: string, areaId: string) => ({ manager, areaId, usage: null, name: null, lat: null, lon: null, geoEnd: null });
+  const e = (manager: string, areaId: string) => ({ manager, areaId });
 
   test("one OR group per manager, every pair kept apart", () => {
     expect(joinWhere([e("344", "P1"), e("344", "P2"), e("2449", "P1")])).toBe("(areamanagerid = '344' AND areaid in ('P1','P2')) OR (areamanagerid = '2449' AND areaid in ('P1'))");
@@ -65,5 +65,58 @@ describe("joinWhere", () => {
 
   test("quotes in an id stay text", () => {
     expect(joinWhere([e("344", "O'K")])).toBe("(areamanagerid = '344' AND areaid in ('O''K'))");
+  });
+});
+
+describe("scope of a gemeente", () => {
+  const list = beheerderRows(
+    [
+      ["344", "Utrecht"],
+      ["1581", "Utrechtse Heuvelrug"],
+      ["518", "'s-Gravenhage"],
+      ["599", "Rotterdam"],
+      ["2449", "Interparking"],
+      ["2582", "Rotterdam The Hague Airport"],
+      ["2590", "Parkeren Utrecht BV"],
+      ["2591", "Utrechtse Parkeer Maatschappij"],
+      ["3000", "Provincie Utrecht"],
+    ].map(([areamanagerid, areamanagerdesc]) => ({ areamanagerid, areamanagerdesc, startdateareamanagerid: "20100101", enddateareamanagerid: "29991231" })),
+  );
+  const related = (input: string) => relatedManagers(resolveGemeente(input, list, TODAY), list, TODAY).map((b) => b.id);
+
+  test.each([
+    // a company with the name as a whole word; no gemeente, no province, no word that only starts with it
+    ["Utrecht", ["2590"]],
+    ["Rotterdam", ["2582"]],
+    // "The Hague" in the airport's name does not make it The Hague's
+    ["'s-Gravenhage", []],
+    // no gemeente, so nothing is related
+    ["Interparking", []],
+  ])("related managers of %s", (input, ids) => {
+    expect(related(input)).toEqual(ids);
+  });
+
+  test("gemeenten are numbered below 2060", () => {
+    expect([isGemeente("2059"), isGemeente("2060")]).toEqual([true, false]);
+  });
+
+  test("a gemeente also takes its areaid prefix; another manager does not", () => {
+    expect(scopeWhere({ id: "599", managers: ["599", "2582"] })).toBe("(areamanagerid in ('599','2582') OR starts_with(areaid, '599\\_') OR starts_with(areaid, '599-'))");
+    expect(scopeWhere({ id: "2449", managers: ["2449"] })).toBe("areamanagerid in ('2449')");
+  });
+
+  test("a prefix row under another gemeente is dropped", () => {
+    const rows = ["344", "2590", "2448", "363"].map((areamanagerid) => ({ areamanagerid, areaid: "344_X" }));
+    expect(inScope(rows, { id: "344", managers: ["344", "2590"] }).map((r) => r.areamanagerid)).toEqual(["344", "2590", "2448"]);
+  });
+
+  test("the id must be the whole prefix: Almere (34) does not get the operators' areas of Utrecht (344)", () => {
+    const rows = ["34_P1", "34-P2", "344_P3", "34X", "34"].map((areaid) => ({ areamanagerid: "2448", areaid }));
+    expect(inScope(rows, { id: "34", managers: ["34"] }).map((r) => r.areaid)).toEqual(["34_P1", "34-P2"]);
+  });
+
+  test("an operator asked by itself keeps its areas under any prefix", () => {
+    const rows = [{ areamanagerid: "2448", areaid: "344_X" }, { areamanagerid: "2449", areaid: "2448_X" }];
+    expect(inScope(rows, { id: "2448", managers: ["2448"] })).toEqual([{ areamanagerid: "2448", areaid: "344_X" }]);
   });
 });

@@ -9,6 +9,7 @@ import { sqlString } from "../../lib/sql.ts";
 import type { SoqlParams } from "./client.ts";
 import type { DatasetKey } from "./datasets.ts";
 import { toRdwDate } from "./dates.ts";
+import { startsWith } from "./fields.ts";
 
 export type FleetDataset = Extract<DatasetKey, "voertuigen" | "brandstof">;
 
@@ -127,7 +128,7 @@ function cmp(col: string, op: ">=" | "<"): (v: FilterValue) => string {
 /** Pre-2011 combustion cars often lack the capacity alone; the cylinder count is empty only for engine-less vehicles. */
 const NO_ENGINE = "cilinderinhoud IS NULL AND aantal_cilinders IS NULL";
 
-/** Clause order is the order in `$where` (stable cache keys). `starts_with`, never `like`: `%` and `_` stay text. */
+/** Clause order is the order in `$where` (stable cache keys). */
 const FILTERS: readonly FilterSpec[] = [
   {
     name: "voertuigsoort",
@@ -139,7 +140,7 @@ const FILTERS: readonly FilterSpec[] = [
     clause: eq("voertuigsoort"),
   },
   { name: "merk", dataset: "voertuigen", value: (i) => upper(i.merk), clause: eq("merk") },
-  { name: "handelsbenaming", dataset: "voertuigen", value: (i) => upper(i.handelsbenaming), clause: (v) => `starts_with(handelsbenaming, ${sqlString(String(v))})` },
+  { name: "handelsbenaming", dataset: "voertuigen", value: (i) => upper(i.handelsbenaming), clause: (v) => startsWith("handelsbenaming", String(v)) },
   { name: "kleur", dataset: "voertuigen", value: (i) => upper(i.kleur), clause: eq("eerste_kleur") },
   // RDW mixes cases ("hatchback", "MPV", a few "Hatchback"): compare upper-cased on both sides
   { name: "inrichting", dataset: "voertuigen", value: (i) => upper(i.inrichting), clause: (v) => `upper(inrichting) = ${sqlString(String(v))}` },

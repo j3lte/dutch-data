@@ -56,7 +56,7 @@ describe("buildFleetQuery: where, select, group", () => {
 
   test("quotes and wildcards in a value stay text", () => {
     expect(q({ merk: "O'NEIL" }).params.where).toBe("merk = 'O''NEIL'");
-    expect(q({ handelsbenaming: "A%_" }).params.where).toBe("starts_with(handelsbenaming, 'A%_')");
+    expect(q({ handelsbenaming: "A%_" }).params.where).toBe("starts_with(handelsbenaming, 'A\\%\\_')");
   });
 
   test("year grouping uses date_extract_y on the _dt twin; the select is fixed and ordered by count", () => {

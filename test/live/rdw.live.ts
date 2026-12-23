@@ -12,6 +12,14 @@ async function obj(name: string, input: Record<string, unknown> = {}): Promise<R
   return (await callTool(name, input)) as Row;
 }
 
+async function garages(gemeente: string, soort = "garage"): Promise<Row[]> {
+  return rows((await obj("rdw_parking", { gemeente, soort, limit: 200 })).gebieden);
+}
+
+function has(list: Row[], areaId: string): boolean {
+  return list.some((g) => g.areaId === areaId);
+}
+
 function rows(x: unknown): Row[] {
   assert(Array.isArray(x), "expected an array");
   return x as Row[];
@@ -71,9 +79,39 @@ export const cases: LiveCase[] = [
   {
     name: "parking garages Utrecht",
     async run() {
-      const r = await obj("rdw_parking", { gemeente: "Utrecht", soort: "garage", limit: 20 });
-      const g = rows(r.gebieden);
-      assert(g.length >= 1 && g.every((x) => x.gebruik === "GARAGEP"), "no Utrecht garages");
+      const g = await garages("Utrecht");
+      assert(g.length >= 5 && g.every((x) => x.gebruik === "GARAGEP" || x.gebruik === "PARKEREN"), "no Utrecht garages");
+    },
+  },
+  {
+    name: "parking garages Rotterdam, under general parking, once each",
+    async run() {
+      const g = await garages("Rotterdam");
+      assert(has(g, "MEENT") && has(g, "OUDEHAVE"), "Meent or Oude Haven missing");
+      const names = g.map((x) => String(x.naam));
+      assert(new Set(names).size === names.length, "a garage name is listed twice");
+    },
+  },
+  {
+    name: "parking garages Zwolle and Amersfoort",
+    async run() {
+      const zwolle = await garages("Zwolle");
+      assert(zwolle.length >= 8, `only ${zwolle.length} Zwolle garages`);
+      assert(has(await garages("Amersfoort"), "GARSTAD"), "the garage of Parkeren Amersfoort BV is missing");
+    },
+  },
+  {
+    name: "parking garages Almere (34): none of Utrecht's (344_…)",
+    async run() {
+      const g = await garages("Almere");
+      assert(g.length > 0 && !g.some((x) => String(x.areaId).startsWith("34") && !String(x.areaId).startsWith("34_")), "another gemeente's garages under Almere");
+    },
+  },
+  {
+    name: "parking P+R Rotterdam, Kralingse Zoom once",
+    async run() {
+      const g = await garages("Rotterdam", "parkride");
+      assert(g.filter((x) => /kralingse zoom/i.test(String(x.naam))).length === 1, "Kralingse Zoom not listed once");
     },
   },
 ];
