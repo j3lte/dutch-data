@@ -7,6 +7,10 @@
  *   6 h), never from the index: the SRU does not list future-dated versions, so the index can keep a version past its
  *   end for up to 30 days (its next full rebuild). Only when that request fails does the index's version answer, with a
  *   note that it was not verified live.
+ * - `opgehaald_op` is when the SRU was last asked: the moment of its answer (kept with the cached value), or for the
+ *   index's version the start of the last build or catch-up. A catch-up counts for every row: it asks what
+ *   changed since the run before, and no version is stamped `modified` before it takes effect (1 275 records checked,
+ *   2026-12-23).
  * - The toestand (one XML per version, immutable) is read from wetten-index.db when stored, else downloaded (25 MiB,
  *   60 s, not through the response cache: it is parsed and stored instead), checked, parsed and stored. Reads of one
  *   version that come in meanwhile share that one download.
@@ -17,14 +21,14 @@ import { inputError, type SourceUnavailable, ToolInputError, UpstreamError } fro
 import { Upstream } from "../../core/http/upstream.ts";
 import { Memo } from "../../core/memo.ts";
 import type { ToolFailure, ToolServices } from "../../core/tool.ts";
-import { dayAt } from "../../lib/dates.ts";
+import { amsterdamIso, dayAt } from "../../lib/dates.ts";
 import { boundText, textWindow } from "../../lib/output.ts";
 import { findPassages, foldAligned, queryWords } from "../../lib/passages.ts";
 import { norm } from "../../lib/text.ts";
 import { aliasFor, bwBoekOf } from "./aliases.ts";
 import { indexDb } from "./index-db.ts";
 import { checkIndex, type IndexNote } from "./indexer.ts";
-import { type ArtikelRef, jciUrl, parseArtikelRef, parseWetInput, type WetInput } from "./refs.ts";
+import { type ArtikelRef, jciUrl, parseArtikelRef, parseWetInput, versionId, type WetInput } from "./refs.ts";
 import { NOTE_LATER } from "./search.ts";
 import { liveSearch, liveVersion, SOURCE, THROTTLE, uniqueRegelingen } from "./sru.ts";
 import { type Artikel, BIJLAGE_PAD, isToestand, parseToestand, namesBijlage, refOf, targetOf, selectArtikel, statusAt, type Toestand } from "./toestand.ts";
@@ -60,7 +64,8 @@ type Resolved = { bwbId: string } | { candidates: BwbVersion[] };
 
 interface Ctx {
   peildatum: string;
-  today: string;
+  /** A Juriconnect id's `&z=`: read the version as seen on this day. */
+  zicht?: string;
   chars: number;
   notes: string[];
 }
@@ -142,21 +147,44 @@ const resolveWet = Effect.fn("wetten.resolveWet")(function* (wet: WetInput, ref:
 
 // ---------- which version, which text ----------
 
-const indexVersion = Effect.fn("wetten.indexVersion")(function* (bwbId: string, ctx: Ctx, e: UpstreamError | SourceUnavailable): Effect.fn.Return<BwbVersion, UpstreamError | SourceUnavailable, ToolServices> {
-  const v = yield* (yield* indexDb()).byBwbId(bwbId, ctx.peildatum);
-  if (!v) return yield* e;
-  ctx.notes.push("versie niet live te controleren (SRU onbereikbaar): versie uit de lokale index, mogelijk verouderd");
-  return v;
+/** A version with the moment its source was last asked (epoch ms); null when the index does not know. */
+interface Checked {
+  version: BwbVersion | undefined;
+  checkedAt: number | null;
+}
+
+const indexVersion = Effect.fn("wetten.indexVersion")(function* (bwbId: string, ctx: Ctx, e: UpstreamError | SourceUnavailable): Effect.fn.Return<Checked, UpstreamError | SourceUnavailable, ToolServices> {
+  const db = yield* indexDb();
+  // the state before the row: a run that ends in between then makes the row look older than it is, never newer
+  const index = yield* db.state();
+  const version = yield* db.byBwbId(bwbId, ctx.peildatum);
+  if (!version) return yield* e;
+  // both are the start of a run: never later than the SRU's real answer
+  const checkedAt = index.caughtUpAt ?? index.builtAt;
+  const from = checkedAt === null ? "" : ` van ${amsterdamIso(checkedAt)}`;
+  ctx.notes.push(`versie niet live te controleren (SRU onbereikbaar): versie uit de lokale index${from}, mogelijk verouderd`);
+  return { version, checkedAt };
 });
 
 /**
  * During an SRU outage the response cache's stale fallback (up to 30 days for this TTL class) answers first, with the
  * runner's stale note; the index version only answers when no stored response exists either.
  */
-const versionFor = Effect.fn("wetten.versionFor")(function* (bwbId: string, ctx: Ctx): Effect.fn.Return<BwbVersion | undefined, ToolFailure, ToolServices> {
-  return yield* liveVersion(bwbId, ctx.peildatum).pipe(
+const checkedVersion = Effect.fn("wetten.checkedVersion")(function* (bwbId: string, ctx: Ctx, zicht: string | undefined): Effect.fn.Return<Checked, ToolFailure, ToolServices> {
+  return yield* liveVersion(bwbId, ctx.peildatum, zicht).pipe(
+    Effect.map(({ version, checkedAt }): Checked => ({ version, checkedAt })),
     Effect.catchTags({ UpstreamError: (e) => indexVersion(bwbId, ctx, e), SourceUnavailable: (e) => indexVersion(bwbId, ctx, e) }),
   );
+});
+
+/** The version as seen on the id's `z`; without one there, the current reading, and whichever differs is said. */
+const versionFor = Effect.fn("wetten.versionFor")(function* (bwbId: string, ctx: Ctx): Effect.fn.Return<Checked, ToolFailure, ToolServices> {
+  const asked = yield* checkedVersion(bwbId, ctx, ctx.zicht);
+  if (ctx.zicht === undefined) return asked;
+  const found = asked.version ? asked : yield* checkedVersion(bwbId, ctx, undefined);
+  const v = found.version;
+  if (v && v.zichtVanaf > ctx.zicht) ctx.notes.push(`de versie zoals zichtbaar op ${ctx.zicht} is niet gevonden: dit is versie ${versionId(v.xmlUrl) ?? v.geldigVanaf}, zichtbaar vanaf ${v.zichtVanaf}`);
+  return found;
 });
 
 function notToestand(url: string, message: string): UpstreamError {
@@ -212,7 +240,7 @@ const storedOne = Effect.fn("wetten.storedArtikel")(function* (v: BwbVersion, pl
   return one.citeertitel ? { citeertitel: one.citeertitel, artikelen: [one.artikel] } : { artikelen: [one.artikel] };
 });
 
-function artikelRow(bwbId: string, a: Artikel, tekst: string, offset: number, chars: number, ctx: Ctx): Record<string, unknown> {
+function artikelRow(v: BwbVersion, a: Artikel, tekst: string, offset: number, chars: number, ctx: Ctx): Record<string, unknown> {
   const window = textWindow(tekst, chars, offset);
   return {
     artikel: refOf(a),
@@ -221,7 +249,7 @@ function artikelRow(bwbId: string, a: Artikel, tekst: string, offset: number, ch
     status: statusAt(a, ctx.peildatum),
     in_werking_sinds: a.inWerking ?? null,
     gewijzigd_bij: a.bron ?? null,
-    url: jciUrl(bwbId, targetOf(a), ctx.peildatum, ctx.today),
+    url: jciUrl(v, targetOf(a)),
     ...(offset ? { vanaf: offset } : {}),
     tekst: window.tekst,
     ...(window.afgekapt ? { ingekort: true, volgende: window.volgende } : {}),
@@ -237,7 +265,7 @@ function oneArtikel(v: BwbVersion, t: Toestand, plan: RefPlan, offset: number, c
   if ("artikel" in sel) {
     if (sel.buiten) ctx.notes.push(`Artikel ${plan.ref.artikel} staat in ${sel.buiten}, niet in de wet zelf.`);
     if (offset && offset >= sel.tekst.length) ctx.notes.push(`offset ${offset} ligt voorbij het einde van de tekst (${sel.tekst.length} tekens).`);
-    return { artikelen: [artikelRow(v.bwbId, sel.artikel, sel.tekst, offset, ctx.chars, ctx)] };
+    return { artikelen: [artikelRow(v, sel.artikel, sel.tekst, offset, ctx.chars, ctx)] };
   }
   if (plan.refused && !namesBijlage(t, plan.ref)) return inputError(plan.refused);
   if (plan.suggestion) return inputError(`Artikel '${refLabel(plan.ref)}' staat niet in ${v.titel}.`, `Bedoel je '${plan.suggestion}'? Een dubbele punt scheidt hoofdstuk en artikel (3:4).`);
@@ -265,7 +293,7 @@ function hitRows(v: BwbVersion, hits: readonly Artikel[], zoekterm: string, ctx:
   for (const a of hits.slice(0, MAX_HITS)) {
     if (left <= 0) break;
     const start = hitStart(a.tekst, words, left);
-    rows.push(artikelRow(v.bwbId, a, a.tekst, start, left, ctx));
+    rows.push(artikelRow(v, a, a.tekst, start, left, ctx));
     left -= a.tekst.length - start;
   }
   if (rows.length < hits.length) ctx.notes.push(`${hits.length} artikelen gevonden, ${rows.length} getoond: verfijn de zoekterm of verhoog chars`);
@@ -329,14 +357,20 @@ const body = Effect.fn("wetten.textBody")(function* (v: BwbVersion, t: Toestand,
   return contents(t, ctx);
 });
 
-function regeling(v: BwbVersion, t: Toestand, peildatum: string): Record<string, unknown> {
+function opgehaaldOp(checkedAt: number | null): string | null {
+  return checkedAt === null ? null : amsterdamIso(checkedAt);
+}
+
+function regeling(v: BwbVersion, t: Toestand, peildatum: string, checkedAt: number | null): Record<string, unknown> {
   return {
     bwb_id: v.bwbId,
     regeling: t.citeertitel ?? v.titel,
     type: v.type,
     peildatum,
+    versie: versionId(v.xmlUrl) ?? null,
     versie_geldig_vanaf: v.geldigVanaf,
     versie_geldig_tot: v.geldigTot,
+    opgehaald_op: opgehaaldOp(checkedAt),
     xml_url: v.xmlUrl,
   };
 }
@@ -345,7 +379,7 @@ function candidatesAnswer(input: TextInput, vs: readonly BwbVersion[], ctx: Ctx)
   return {
     wet: input.wet,
     peildatum: ctx.peildatum,
-    kandidaten: vs.map((v) => ({ bwb_id: v.bwbId, titel: v.titel, type: v.type, url: jciUrl(v.bwbId, undefined, ctx.peildatum, ctx.today) })),
+    kandidaten: vs.map((v) => ({ bwb_id: v.bwbId, titel: v.titel, type: v.type, url: jciUrl(v) })),
     let: [`Meerdere regelingen passen bij '${input.wet}': geef de bwb_id van de bedoelde als wet.`],
   };
 }
@@ -354,12 +388,21 @@ function withNotes(out: Record<string, unknown>, notes: readonly string[]): Reco
   return notes.length > 0 ? { ...out, let: notes } : out;
 }
 
+/** What the call reads. An id's `&z=` belongs to its `&g=`: another peildatum asks for another version. */
+function contextOf(wet: WetInput, input: TextInput, today: string): Ctx {
+  // a Juriconnect id's &g= names the version it cites: the default when no peildatum is given
+  const jci = "jci" in wet ? wet.jci : undefined;
+  const peildatum = input.peildatum ?? jci?.peildatum ?? today;
+  const ctx: Ctx = { peildatum, chars: input.chars, notes: [] };
+  if (jci?.zichtdatum && peildatum === jci.peildatum) ctx.zicht = jci.zichtdatum;
+  if (jci?.ongeldig) ctx.notes.push(`${jci.ongeldig.join(" en ")} in de id: geen bestaande datum (YYYY-MM-DD), genegeerd`);
+  return ctx;
+}
+
 export const readLaw = Effect.fn("wetten.readLaw")(function* (input: TextInput): Effect.fn.Return<Record<string, unknown>, ToolFailure, ToolServices> {
   const today = dayAt(yield* Clock.currentTimeMillis);
   const wet = parseWetInput(input.wet);
-  // a Juriconnect id's &g= names the version it cites: the default when no peildatum is given
-  const jciDate = "jci" in wet ? wet.jci.peildatum : undefined;
-  const ctx: Ctx = { peildatum: input.peildatum ?? jciDate ?? today, today, chars: input.chars, notes: [] };
+  const ctx = contextOf(wet, input, today);
   const plan = planOf(wet, input.artikel);
   if (plan instanceof ToolInputError) return yield* plan;
   // an artikel from the Juriconnect id counts too
@@ -369,11 +412,11 @@ export const readLaw = Effect.fn("wetten.readLaw")(function* (input: TextInput):
   if ((yield* AppConfig).cacheDisabled) ctx.notes.push("cache uitgeschakeld (CACHE_DISABLED): tekst live opgehaald en niet bewaard");
   const resolved = yield* resolveWet(wet, plan?.ref, ctx.peildatum, note);
   if ("candidates" in resolved) return candidatesAnswer(input, resolved.candidates, ctx);
-  const v = yield* versionFor(resolved.bwbId, ctx);
+  const { version: v, checkedAt } = yield* versionFor(resolved.bwbId, ctx);
   if (v && ctx.peildatum > today) ctx.notes.push(NOTE_LATER);
-  if (!v) return withNotes({ bwb_id: resolved.bwbId, peildatum: ctx.peildatum, artikelen: [] }, [`Geen versie van ${resolved.bwbId} geldig op ${ctx.peildatum} (nog niet of niet meer in werking).`, ...ctx.notes]);
+  if (!v) return withNotes({ bwb_id: resolved.bwbId, peildatum: ctx.peildatum, opgehaald_op: opgehaaldOp(checkedAt), artikelen: [] }, [`Geen versie van ${resolved.bwbId} geldig op ${ctx.peildatum} (nog niet of niet meer in werking).`, ...ctx.notes]);
   const local = localPlan(plan, v.bwbId);
   const t = (yield* storedOne(v, local)) ?? (yield* loadToestand(v, ctx.peildatum));
   const out = yield* body(v, t, input, local, state?.available === true, ctx);
-  return withNotes({ ...regeling(v, t, ctx.peildatum), ...out }, ctx.notes);
+  return withNotes({ ...regeling(v, t, ctx.peildatum, checkedAt), ...out }, ctx.notes);
 });

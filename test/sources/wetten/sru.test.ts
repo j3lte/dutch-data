@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
-import { Effect } from "effect";
+import { Clock, Effect } from "effect";
+import { TestClock } from "effect/testing";
 import { ToolInputError, UpstreamError } from "../../../src/core/errors.ts";
-import { cqlEscape, liveSearch, parseRecords, sruUrl } from "../../../src/sources/wetten/sru.ts";
-import { runTest, runTestExit, text, world } from "../../support/effect.ts";
+import { cqlEscape, liveSearch, liveVersion, parseRecords, sruUrl, uniqueRegelingen, VERSION_TTL_S } from "../../../src/sources/wetten/sru.ts";
+import { drive, runTest, runTestExit, text, world } from "../../support/effect.ts";
 
 const xml = await Bun.file(new URL("../../fixtures/wetten/sru-awb.xml", import.meta.url)).text();
 
@@ -74,4 +75,69 @@ test("liveSearch: uses `all`, rejects a non-SRU body and a bad peildatum", async
     const e = await runTest(Effect.flip(liveSearch({ ...search, peildatum })), { route: () => text(xml) });
     expect(e).toBeInstanceOf(ToolInputError);
   }
+});
+
+function sruQueries(): string[] {
+  return world().calls.map((c) => new URL(c.url).searchParams.get("query") ?? "");
+}
+
+test("liveVersion: the version with the moment the SRU answered, kept as long as it is cached", async () => {
+  const out = await runTest(
+    Effect.gen(function* () {
+      const read = () => drive(liveVersion("BWBR0005537", "2026-12-18"));
+      const start = yield* Clock.currentTimeMillis;
+      const first = yield* read();
+      const answered = yield* Clock.currentTimeMillis;
+      yield* TestClock.adjust((VERSION_TTL_S - 60) * 1000);
+      const cached = yield* read();
+      yield* TestClock.adjust(120_000);
+      const beforeRefresh = yield* Clock.currentTimeMillis;
+      const refreshed = yield* read();
+      return { start, first, answered, cached, beforeRefresh, refreshed };
+    }),
+    { route: () => text(xml), clock: "test" },
+  );
+  expect(out.first.version?.bwbId).toBe("BWBR0005537");
+  expect(out.first.checkedAt).toBeGreaterThanOrEqual(out.start);
+  expect(out.first.checkedAt).toBeLessThanOrEqual(out.answered);
+  expect(out.cached).toEqual(out.first);
+  expect(out.refreshed.checkedAt).toBeGreaterThanOrEqual(out.beforeRefresh);
+  expect(sruQueries()).toHaveLength(2);
+});
+
+test("liveVersion: a zichtdatum is asked and cached apart; no version is an answer with its moment too", async () => {
+  const empty = `<searchRetrieveResponse><numberOfRecords>0</numberOfRecords><records></records></searchRetrieveResponse>`;
+  const out = await runTest(
+    Effect.gen(function* () {
+      const seen = yield* liveVersion("BWBR0005537", "2026-08-20", "2026-08-20");
+      const newest = yield* liveVersion("BWBR0005537", "2026-08-20");
+      return { seen, newest };
+    }),
+    { route: () => text(empty) },
+  );
+  expect(out.seen.version).toBeUndefined();
+  expect(out.seen.checkedAt).toBeGreaterThan(0);
+  expect(sruQueries()).toEqual([
+    'dcterms.identifier="BWBR0005537" and overheidbwb.geldigheidsdatum=2026-08-20 and overheidbwb.zichtdatum=2026-08-20',
+    'dcterms.identifier="BWBR0005537" and overheidbwb.geldigheidsdatum=2026-08-20',
+  ]);
+});
+
+test("liveVersion: a zichtdatum that is no day is refused; a refusal or an HTML page is an UpstreamError", async () => {
+  const bad = await runTest(Effect.flip(liveVersion("BWBR0005537", "2026-08-20", "2026-08-20 or x")), { route: () => text(xml) });
+  expect(bad).toBeInstanceOf(ToolInputError);
+  expect(world().calls).toHaveLength(0);
+  const diag = `<searchRetrieveResponse><diagnostics><diagnostic><message>Unsupported index</message></diagnostic></diagnostics></searchRetrieveResponse>`;
+  for (const body of [diag, "<html>oops</html>"]) {
+    const err = await runTest(Effect.flip(liveVersion("BWBR0005537", "2026-08-20")), { route: () => text(body) });
+    expect(err).toBeInstanceOf(UpstreamError);
+  }
+});
+
+test("uniqueRegelingen: the version that started last, in the place of the first", () => {
+  const base = parseRecords(xml).versions[0];
+  if (!base) throw new Error("fixture without records");
+  const v = (bwbId: string, geldigVanaf: string) => ({ ...base, bwbId, geldigVanaf });
+  const rows = uniqueRegelingen([v("BWBR0000001", "2020-01-01"), v("BWBR0000002", "2021-01-01"), v("BWBR0000001", "2026-12-17"), v("BWBR0000001", "2024-01-01")]);
+  expect(rows.map((r) => `${r.bwbId} ${r.geldigVanaf}`)).toEqual(["BWBR0000001 2026-12-17", "BWBR0000002 2021-01-01"]);
 });
